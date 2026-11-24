@@ -5,6 +5,8 @@ import { bindCitySurface, CITY_SURFACE_GLSL } from './city-materials.js';
 import { redStepHeight, redStepWalk } from './times-square.js';
 import { isBroadwayPlaza } from './times-square-crowd.js';
 import { laneLayout } from './lanes.js';
+import { observedPaint, pondCrossing } from './baisley-pond-markings.js';
+import { atGradeStreet, streetArms, stripePaths, stripeSections, stripeEdge, STRIPE_WIDTH } from './street-stripes.js';
 
 // Street surfaces from New York's planimetric survey: every roadbed and
 // sidewalk outline in the city, as mapped from the air. The outlines are
@@ -441,8 +443,32 @@ function paint(writer, heightAt, ax, az, bx, bz, width, color) {
   if (length < .05) return;
   const nx = -dz / length * width / 2, nz = dx / length * width / 2;
   const corners = [[ax - nx, az - nz], [ax + nx, az + nz], [bx + nx, bz + nz], [bx - nx, bz - nz]];
+  paintQuad(writer, heightAt, corners, color);
+}
+
+function paintQuad(writer, heightAt, corners, color) {
   const y = corners.map(([x, z]) => heightAt(x, z) + ROAD_LIFT + .012);
   for (const i of [0, 1, 2, 0, 2, 3]) writer.push(corners[i][0], y[i], corners[i][1], 0, 1, 0, ...color);
+}
+
+function paintObservedCrossing(observed, marks, sample, inCell, onPavement, crossings) {
+  // Each observed bar belongs to its own cell at the tile seam.
+  const [jx, jz] = observed.junction;
+  const stripe = ([ax, az, bx, bz], width) => {
+    if (inCell((ax + bx) / 2, (az + bz) / 2) && onPavement(ax, az) && onPavement(bx, bz))
+      paint(marks, sample, ax, az, bx, bz, width, WHITE);
+  };
+  const { bars, barWidth, stop, stopWidth } = observed;
+  for (const bar of bars) stripe(bar, barWidth);
+  stripe(stop, stopWidth);
+  if (inCell(jx, jz) && onPavement(jx, jz)) {
+    const middle = ([ax, az, bx, bz]) => ({ x: (ax + bx) / 2, z: (az + bz) / 2 });
+    const a = middle(bars[0]), b = middle(bars.at(-1)), span = Math.hypot(b.x - a.x, b.z - a.z);
+    // This crossing is keyed to a surveyed node rather than an intersection polygon.
+    const outline = indexPolygon([[jx - 1, jz - 1], [jx + 1, jz - 1], [jx + 1, jz + 1], [jx - 1, jz + 1]]);
+    crossings.push({ a, b, nx: (b.z - a.z) / span, nz: (a.x - b.x) / span, outline,
+      stopLine: { ax: stop[0], az: stop[1], bx: stop[2], bz: stop[3] } });
+  }
 }
 
 /**
@@ -616,39 +642,55 @@ export async function buildCell(surfaces, roads, { heightAt = () => 0, bounds = 
     return forward < 0 ? 'toward' : 'away';
   };
   const inCell = (x, z) => !bounds || (x >= bounds.minX && x < bounds.maxX && z >= bounds.minZ && z < bounds.maxZ);
+  const traced = new Map();
   for (const line of roads) {
-    if (line.kind === 'tunnel' || line.kind === 'bridge' || line.roadwayType !== 1 || line.fromLevel !== 13 || line.toLevel !== 13 || !(line.width >= 7.5)) continue;
+    const observed = observedPaint(line);
+    if (observed) traced.set(line.id, observed);
+  }
+  const nodes = streetArms(roads), tracedNodes = streetArms(traced.values());
+  const onPavement = (x, z) => carriageway(x, z) && !junction(x, z) && !grid.find(x, z, isRaised);
+  for (const source of roads) {
+    const measured = traced.get(source.id), line = measured || source;
+    if (line.points.length < 2 || !atGradeStreet(line) || !(line.width >= 7.5)) continue;
     await breathe();
     const twoWay = !line.oneway, offsets = [];
     // Kerbside parking takes a lane on each side of all but the narrowest
     // streets; the rest is divided as traffic will use it (lanes.js).
     const { count: lanes, width: laneWidth } = laneLayout(line.width, !twoWay);
     if (twoWay) {
-      offsets.push({ at: -.11, color: YELLOW, dash: 0 }, { at: .11, color: YELLOW, dash: 0 });
-      for (let k = 1; k < lanes; k++) offsets.push({ at: k * laneWidth, color: WHITE, dash: 1 }, { at: -k * laneWidth, color: WHITE, dash: 1 });
+      offsets.push(-STRIPE_WIDTH, STRIPE_WIDTH);
+      for (let k = 1; k < lanes; k++) offsets.push(k * laneWidth, -k * laneWidth);
     } else {
-      for (let k = 1; k < lanes; k++) offsets.push({ at: (k - lanes / 2) * laneWidth, color: WHITE, dash: 1 });
+      for (let k = 1; k < lanes; k++) offsets.push((k - lanes / 2) * laneWidth);
     }
     if (!offsets.length) continue;
-    let travelledLength = 0;
-    for (let i = 1; i < line.points.length; i++) {
-      const a = line.points[i - 1], b = line.points[i], dx = b[0] - a[0], dz = b[1] - a[1], length = Math.hypot(dx, dz);
-      if (length < .5) continue;
-      const tx = dx / length, tz = dz / length, px = -tz, pz = tx;
-      for (const { at, color, dash } of offsets) {
-        // Dashes are three metres on, nine off; solid lines are laid in six-metre runs.
-        const period = dash ? 12 : 6, run = dash ? 3 : 6;
-        for (let s = dash ? (period - travelledLength % period) % period : 0; s < length; s += period) {
-          const e = Math.min(length, s + run);
-          const ax = a[0] + tx * s + px * at, az = a[1] + tz * s + pz * at, bx = a[0] + tx * e + px * at, bz = a[1] + tz * e + pz * at;
-          if (!inCell((ax + bx) / 2, (az + bz) / 2)) continue;
-          // Paint stops short of every junction, and never leaves the roadbed.
-          if (!carriageway(ax, az) || !carriageway(bx, bz) || junction(ax + tx * -4.5, az + tz * -4.5) || junction(bx + tx * 4.5, bz + tz * 4.5)) continue;
-          paint(marks, sample, ax, az, bx, bz, .12, color);
+    // Road tiles extend beyond the current surface cell. Skip distant curves
+    // before tessellating, but retain their arms in the junction lookup above.
+    const margin = line.width / 2 + 4;
+    if (bounds && (line.points.every(p => p[0] < bounds.minX - margin) || line.points.every(p => p[0] > bounds.maxX + margin)
+      || line.points.every(p => p[1] < bounds.minZ - margin) || line.points.every(p => p[1] > bounds.maxZ + margin))) continue;
+    for (const { frames, from, to } of stripePaths(line, measured ? tracedNodes : nodes, junction)) {
+      for (let i = 1; i < frames.length; i++) {
+        const a = frames[i - 1], b = frames[i];
+        for (const offset of offsets) {
+          const solid = twoWay && Math.abs(offset) === STRIPE_WIDTH;
+          for (const [start, end] of stripeSections(a, b, from, to, !solid)) {
+            const mid = stripeEdge(a, b, (start + end) / 2, offset);
+            if (!inCell(...mid) || !onPavement(...mid)) continue;
+            const corners = [stripeEdge(a, b, start, offset - STRIPE_WIDTH / 2), stripeEdge(a, b, start, offset + STRIPE_WIDTH / 2),
+              stripeEdge(a, b, end, offset + STRIPE_WIDTH / 2), stripeEdge(a, b, end, offset - STRIPE_WIDTH / 2)];
+            if (!corners.every(([x, z]) => onPavement(x, z))) continue;
+            // Give mapped crossings their existing approach clearance.
+            if (junction(corners[0][0] - 4.5 * a.nz, corners[0][1] + 4.5 * a.nx)
+              || junction(corners[3][0] + 4.5 * b.nz, corners[3][1] - 4.5 * b.nx)) continue;
+            paintQuad(marks, sample, corners, solid ? YELLOW : WHITE);
+          }
         }
       }
-      travelledLength += length;
     }
+  }
+  if (traced.has(pondCrossing.street) && !junction(...pondCrossing.junction)) {
+    paintObservedCrossing(pondCrossing, marks, sample, inCell, onPavement, crossings);
   }
   for (const entry of entries) {
     if (!entry.junction || !entry.owned || entry.elevated) continue;
