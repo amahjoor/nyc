@@ -7,7 +7,7 @@ import io
 import json
 import shutil
 import subprocess
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFont, ImageOps
 
 GAME = Path(__file__).resolve().parents[1]
 OUT = GAME / 'steam/artwork'
@@ -50,6 +50,8 @@ def render(name, size, emblem, font_file, roads):
             y += advance
     if logo:
         page = page.crop(page.getbbox())
+        # Valve requires one full-size dimension, even when the logo is trimmed.
+        page = ImageOps.contain(page, size, Image.Resampling.LANCZOS)
     page.save(OUT / (name + '.png'), optimize=True)
 
 def main():
