@@ -1,5 +1,7 @@
 import { RENDEZVOUS } from './lobby-protocol.js';
 import { createATM } from './atm.js';
+import { createSkateParks } from './skate-parks.js';
+import { addSkatePlaces, skateArrival } from './skate-sites.js';
 import { createSportsCourts, addCourtPlaces } from './sports-courts.js';
 import { interactWithTrip, tripAction, courierBag } from './driver-work.js';
 import { renderStats, performanceName } from './vehicle-stats.js';
@@ -105,7 +107,7 @@ import { createSkateboard } from './skateboard.js';
 import { createBikeShare, planBikeDocks, createBikeDocks } from './bikes.js';
 import { menuFor } from './menu.js';
 import { createSubway, createSubwayEntrances, SUBWAY_LAYER } from './subway.js';
-import { indexKerbs, snapToKerb } from './street-props.js';
+import { indexKerbs, snapToKerb, grindCurb } from './street-props.js';
 import { formatDistance } from './phone.js';
 
 const $ = id => document.getElementById(id);
@@ -357,7 +359,7 @@ let landscape=null, landscapeRevision=0, landscapeDirty=false, landscapeManifest
 // The opening shot: a slow sweep around the Financial District from the harbor.
 const INTRO={x:-420,z:1760,radius:2700,height:150,aim:150,aside:620,bearing:-.82,sweep:.38};
 let introTime=0;
-let centralPark=null, statue=null, sportsCourts=null, courtData=null;
+let centralPark=null, statue=null, sportsCourts=null, skateParks=null, courtData=null;
 function loadCourts() {
   courtData ||= loadData('courts.json').then(({ courts }) => {
     sportsCourts = createSportsCourts(courts, { scene, heightAt: groundHeight, physics: sim.streetObjects });
@@ -402,6 +404,8 @@ function streetSurface(x,z,options) {
   const deck=roadPilot?.sampleSurface(x,z,{...options,kind:'bridge'}) ?? streetDetail?.sampleSurface(x,z,options)
     ?? (walking ? subwayStairs?.surfaceAt(x,z) : null);
   if(deck)return deck;
+  const skateFloor=walking && skateParks?.surfaceAt(x,z);
+  if(skateFloor)return skateFloor;
   const pier=water?.waterfront.deckAt(x,z);
   if(pier)return {elevation:pier.y+.035,normal:{x:0,y:1,z:0},kind:'pier'};
   const ground=roadPilot?.sampleSurface(x,z,{...options,kind:'ground'}) ?? groundSurface(x,z);
@@ -2519,9 +2523,16 @@ function syncScene(dt,controls) {
     boardMesh.visible=skating;
     if(skating){
       const wheelLift=p.grounded ? .246*Math.abs(Math.sin(p.board.pop)) : 0;
-      boardMesh.position.set(p.x,p.y+wheelLift,p.z);
+      // The deck underside rides lower over a rail than the truck axles do.
+      const railDrop=p.board.grind && p.board.spin ? .06 : 0;
+      boardMesh.position.set(p.x,p.y+wheelLift-railDrop,p.z);
       boardMesh.userData.deck.position.y=.096+.31*p.board.tuck;
-      boardMesh.rotation.set(p.board.pitch+p.board.pop,p.angle+p.board.spin+(p.board.switch?Math.PI:0),p.board.lean);
+      const stance=p.board.spin+(p.board.switch?Math.PI:0);
+      if(p.board.grind){
+        // Tilt along the rail before turning the deck across it.
+        boardMesh.rotation.set(p.board.pitch,p.angle,0);
+        boardMesh.rotateY(stance);
+      }else boardMesh.rotation.set((p.board.switch?-p.board.pitch:p.board.pitch)+p.board.pop,p.angle+stance,p.board.lean);
       boardMesh.userData.deck.rotation.set(0,p.board.shove,p.board.roll);
     }
   }
@@ -2685,7 +2696,7 @@ function syncScene(dt,controls) {
     const limb=(foot?avatar.userData.legs:avatar.userData.arms)[side];
     limb.rotation.x-=reach*(profile.low ? .72 : 1.55);
   }
-  if(skating && avatar.visible){avatar.rotation.y-=Math.PI/2;avatar.position.y+=.09;}
+  if(skating && avatar.visible){avatar.quaternion.copy(boardMesh.quaternion);avatar.rotateY(-Math.PI/2);avatar.position.y+=.09;}
   if(playerBody&&animator){avatar.visible=false;showPlayer(dt,p,playerFloor,eyeView,cycling||openRide);}
   // Capture the player's posed contact before drawing the receiving officer
   // or pedestrian, including when a bystander becomes a simulated actor here.
@@ -3422,6 +3433,7 @@ function frame(now) {
   world.setLocalOrthophoto(ground.localOrthophoto);
   landscape?.setLocalOrthophoto(ground.localOrthophoto);
   landscape?.update(sim.player,{overview:cityView||!started});
+  skateParks?.update(sim.player,started && !cityView && !aloft,landscapeRevision+laneSurfaceRevision);
   sportsCourts?.update(sim.player, started && !cityView && !aloft, landscapeRevision + laneSurfaceRevision);
   centralPark?.update(sim.player,{overview:cityView||!started,eye:camera.position});
   (statue||=createStatueOfLiberty({scene,heightAt:terrainHeight})).update(camera.position);
@@ -3923,6 +3935,7 @@ function loadPlaceNames(){
     // The city's individual landmarks are searched and mapped by name with everything else.
     if(named){const kind=data.kinds.length;data.kinds.push('Landmark');for(const [name,x,z] of named.landmarks)data.places.push([name,x,z,kind,0]);}
     addCourtPlaces(data, courts);
+    addSkatePlaces(data);
     placeIndex=createPlaceIndex(data);gameMap?.setPlaces(createPlaceLayer(data));
   }).catch(()=>{placeIndexReady=null;});
   return placeIndexReady;
@@ -4049,6 +4062,8 @@ async function ensureRoadPilot(){
 }
 async function travel(place,recovery=null){
   if(!place||traveling||!bootReady)return false;
+  const runUp=skateArrival(place);
+  if(runUp)place={...place,...runUp};
   interaction?.close();
   traveling=true;roadEpoch++;input.clear();
   // Leave by the sky. From indoors, or from a map, there is no street on screen to rise from: hold the picture instead.
@@ -4191,7 +4206,8 @@ async function boot() {
   // What stands where, for dressing buildings decoded on the page itself; the background decoders fetch their own.
   await lotsReady();
   cityIndex=index;roadIndex=streets;boroughs=land.boroughs;roadStream=createRoadStream(roadIndex);
-  city={...seed,bounds:roadIndex.bounds,buildings:[],roads:[],boroughs,missionPoints:[],sampleSurface:streetSurface,waterColumn,landscapeContact:(x,z,radius)=>landscape?.contactAt(x,z,radius)};
+  city={...seed,bounds:roadIndex.bounds,buildings:[],roads:[],boroughs,missionPoints:[],sampleSurface:streetSurface,waterColumn,
+    skateCurb:(x,y,z,angle)=>grindCurb(kerbIndex,streetscape,groundHeight,x,y,z,angle),landscapeContact:(x,z,radius)=>landscape?.contactAt(x,z,radius)};
   startupPhase(.1,'Preparing the city renderer…',.3);
   // The frame is antialiased in its own multisampled target, not the canvas.
   renderer=new THREE.WebGLRenderer({canvas,antialias:false,powerPreference:'high-performance'});
@@ -4293,6 +4309,7 @@ async function boot() {
   // on foot. Without them the model answers alone and nothing is lost but detail.
   const signalHints=(x,z)=>({...cityLife.hintsAt(x,z),core:manhattanCore(x,z)});
   sim.setActiveCity({signalHints});
+  skateParks=createSkateParks({scene,heightAt:groundHeight,physics:sim.streetObjects});
   loadCourts().catch(error => console.warn('Court data unavailable', error));
   props=createStreetProps({scene,physics:sim.streetObjects,heightAt:groundHeight});
   storefronts=createStorefronts({scene,roomFor,floorFor,physics:sim.streetObjects,

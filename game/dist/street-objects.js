@@ -75,11 +75,11 @@ export class StreetObjects {
     let nearest=null,best=.27;
     for(const body of cell||[]){
       if(body.kind!=='rail' || body.pose || !(body.half>0))continue;
-      const top=body.y+body.height,dx=x-body.x,dz=z-body.z;
+      const dx=x-body.x,dz=z-body.z;
       const dot=Math.sin(heading)*body.tx+Math.cos(heading)*body.tz;
+      const t=dx*body.tx+dz*body.tz, top=body.y+body.height+(body.slope||0)*t;
       if(Math.abs(dot)<.87 || y<top-.06 || y>top+.13)continue;
-      const t=dx*body.tx+dz*body.tz;
-      if(Math.abs(t)>body.half+.03)continue;
+      if(Math.abs(t)>body.half+.0001)continue;
       const side=Math.abs(dx*body.tz-dz*body.tx);
       if(side>=best)continue;
       best=side;nearest={id:body.id,x:body.x+body.tx*t,y:top,z:body.z+body.tz*t,angle:Math.atan2(body.tx,body.tz)+(dot<0?Math.PI:0)};
@@ -99,13 +99,22 @@ export class StreetObjects {
           // next patrol step. Only moving actors should hit the working animal.
           if(body.kind==='animal' && !actor)continue;
           if(body.kind==='rail' && actor?.board?.grind && actor.board.grind.id===body.id && !body.pose)continue;
+          if(body.skateOnly && actor?.mode!=='skate')continue;
+          // A bank's lip stops a rider approaching the back wall. Someone
+          // travelling out over that lip is already supported by the ramp.
+          if((body.outX || body.outZ) && actor &&
+            (actor.velocityX*body.outX+actor.velocityZ*body.outZ)>0 &&
+            (actor.x-body.x)*body.outX+(actor.z-body.z)*body.outZ<=.025)continue;
           const pose = body.pose;
           // Give the striking bumper time to clear the falling object.
           if (actor && pose && pose.actor === (actor.id ?? 'player') && time < pose.clearAt) continue;
           const tilt = body.kind==='bag' ? 0 : pose?.tilt || 0, sin = Math.sin(tilt), cos = Math.cos(tilt);
           const base = body.y + (pose?.lift || 0);
           const low = Number.isFinite(y) ? y : body.y;
-          const top = base + body.height * cos + body.radius;
+          const alongSlope=body.slope ? clamp((x-body.x)*body.tx+(z-body.z)*body.tz,-body.half,body.half)*body.slope : 0;
+          const lip=base+body.height+alongSlope;
+          if(body.skateEdge && (actor?.mode==='skate' || actor?.mode==='walk') && low>=lip-.035)continue;
+          const top = base + body.height * cos + alongSlope + body.radius;
           if (low > top || low + height < base - body.radius) continue;
           if (body.kind==='rail' && !pose && actor?.mode==='skate' && low>=base+body.height-.015) continue;
           if (body.kind === 'rail' && pose && top < body.y + .12) continue; // Step or drive over a flattened panel.

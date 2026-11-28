@@ -51,9 +51,11 @@ export function animateAir(board,input,dt){
   if(board.grab)board.heldGrab=board.grab;
 }
 
-export function landTrick(board){
-  const trick=TRICKS[board.trick], halfTurns=Math.round(board.spin/Math.PI);
-  const error=Math.abs(board.spin-halfTurns*Math.PI);
+export function landTrick(board,contactYaw=0){
+  // Wheels land along travel. On a rail the deck can also catch crosswise.
+  const rotation=board.spin-contactYaw;
+  const trick=TRICKS[board.trick], halfTurns=Math.round(rotation/Math.PI);
+  const error=Math.abs(rotation-halfTurns*Math.PI);
   const caught=!trick || board.airTime>=trick.duration*.82;
   const clean=caught && error<.86;
   const labels=[];

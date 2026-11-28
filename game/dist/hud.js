@@ -135,8 +135,12 @@ export class HUD {
     if (!$('ride-speed').hidden) this.text('ride-speed-label',trip.car.rideHurry?'ASK FOR NORMAL SPEED':'ASK DRIVER TO HURRY');
     $('touch-equip').hidden = p.mode!=='walk' || Boolean(sim.seat || sim.subway);
     this.text('touch-equip',p.armed?'HOLSTER':'EQUIP');
-    $('toast').textContent = sim.notice || '';
-    $('toast').classList.toggle('visible', Boolean(sim.notice && sim.noticeTime>0));
+    const board=p.board;
+    const trick=skating && (board.grind ? board.grind.label || '50–50 grind' :
+      board.manual ? (board.manual>0?'Manual':'Nose manual') : board.feedback>0 && board.last);
+    const message=trick || (sim.noticeTime>0 && sim.notice) || '';
+    this.text('toast',message);
+    $('toast').classList.toggle('visible',Boolean(message));
     const active=mission.phase==='active' && mission.target;
     if(active) {
       this.text('mission-kicker', mission.kind==='driver'?'D RIDE · '+mission.customer.toUpperCase():mission.kind==='paper' ? 'PAPER ROUND · '+(mission.index+1)+'/'+mission.stops.length : mission.stage === 'pickup' ? 'FOOD PICKUP' : mission.meal ? 'FOOD DROP-OFF' : 'SPECIAL DELIVERY');

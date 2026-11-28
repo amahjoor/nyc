@@ -689,3 +689,11 @@ node scripts/build-context-land.mjs --cache /tmp/nyc-context-land
 Landscape conversion tests need `scripts/requirements-landscape.txt`; AI tests need `scripts/requirements-reconstruction-ai.txt`. Run each suite in its corresponding environment with `python -m unittest discover -s tests -p test_landscape.py -v` or `-p test_reconstruct_imagery.py -v`.
 
 The render and simulation code are separate ES modules. A later Steam build could package a desktop runtime or port the simulation and geographic pipeline into a native game engine; controller support here is an initial implementation, not Steam Deck certification.
+
+### Skating a line
+
+Search the in-game map for **skatepark**. McCarren Park Skatepark in Brooklyn has a curved ledge and a quarter pipe. Flushing Meadows Maloof Skate Plaza in Queens has stair and handrail lines inside the former Astral Fountain. Spawn at the park pin to face into the course.
+
+Press **K** to take out the board. Push with **W**, carve with **A/D**, and hold then release **Space** to ollie. Approach along a rail or raised curb. Land with both trucks lined up for a 50–50, or turn a quarter rotation in the air to catch a boardslide. Pop off and steer the deck back in line to roll away. Downhill handrails carry speed. The Skateboard tab in Controls lists the right-stick flicks.
+
+The outlines use NYC Parks polygons B058-ZN01-SKATEPARK-01 and Q099-ZN06-SKATEPARK-01 at native metre scale. Selected obstacle positions were traced from NYC OTI's March 2024 aerial imagery. Obstacle cross-sections, heights and obscured details are gameplay approximations. [Park footprints](https://data.cityofnewyork.us/d/pvvr-75zk) · [NYC aerial imagery, CC BY 4.0](https://github.com/CityOfNewYork/nyc-geo-metadata/blob/main/Metadata/Metadata_AerialImagery.md) · [McCarren redesign](https://nyskateboarding.com/2016/08/10/closer-look-mccarren-skatepark-v2-2016/) · [Maloof course designer](https://www.sitedesigngroup.com/new-york-corona-maloof)

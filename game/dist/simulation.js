@@ -2132,9 +2132,14 @@ export class Simulation {
     return true;
   }
 
+  _skateRail(x,y,z,angle) {
+    return this.streetObjects.skateRail(x,y,z,angle) || this.city.skateCurb?.(x,y,z,angle);
+  }
+
   _skate(input, dt, jumping) {
     const p = this.player, board = p.board;
     const grounded = p.grounded !== false, wasGrinding=Boolean(board.grind);
+    const railSpin=wasGrinding ? board.spin : 0;
     const pop=board.queued || (jumping ? {name:'ollie',charge:0} : null);
     board.queued=null; board.feedback=Math.max(0,board.feedback-dt);
     board.load=input.load||0; board.kickWait=Math.max(0,board.kickWait-dt);
@@ -2142,18 +2147,29 @@ export class Simulation {
     if(wasGrinding){
       const nextX=p.x+p.velocityX*dt,nextZ=p.z+p.velocityZ*dt;
       const obstacle=this._clipPeople(p,nextX,nextZ) || this._contact(nextX,nextZ,.30,false,p.y,p);
-      const nextRail=!obstacle && !this._nearCar(nextX,nextZ,.30,null,p.y) && this.streetObjects.skateRail(nextX,p.y,nextZ,p.angle);
+      const nextRail=!obstacle && !this._nearCar(nextX,nextZ,.30,null,p.y) && this._skateRail(nextX,p.y,nextZ,p.angle);
       if(nextRail && !pop && p.speed>1){
+        // Only gravity along the rail changes travel speed. Sample along travel
+        // so riding the same handrail uphill reverses its effect.
+        const grade=clamp((nextRail.y-p.y)/(p.speed*dt),-1,1);
+        const drag=railSpin ? 1.65 : 1.05;
+        p.speed=clamp(p.speed-(drag+9.81*grade/(1+grade*grade))*dt,0,12);
         p.x=nextRail.x;p.z=nextRail.z;p.y=nextRail.y;p.angle=nextRail.angle;
-        p.speed=Math.max(0,p.speed-1.05*dt);p.velocityX=Math.sin(p.angle)*p.speed;p.velocityZ=Math.cos(p.angle)*p.speed;
-        board.grind=nextRail;return;
+        p.velocityX=Math.sin(p.angle)*p.speed;p.velocityZ=Math.cos(p.angle)*p.speed;
+        board.pitch=-Math.atan(grade);
+        board.grind=nextRail;
+        if(railSpin)board.grind.label='Boardslide';
+        return;
       }
-      board.last='50–50 grind';board.feedback=1.6;board.grind=null;
+      board.last=board.grind.label || '50–50 grind';board.feedback=1.6;board.grind=null;
       p.grounded=Boolean(pop);p.vy=0;
       if(!pop){board.airTime=0;}
     }
     const launch=Boolean(pop && (grounded || wasGrinding));
-    if(launch)startTrick(board,pop.name,pop.charge);
+    if(launch){
+      startTrick(board,pop.name,pop.charge);
+      board.spin=railSpin;
+    }
     else if(!grounded)animateAir(board,input,dt);
     board.landing = Math.max(0, board.landing - 4*dt);
     board.braking = grounded && !launch && (input.brake || input.forward < -.05) && p.speed > .1;
@@ -2168,7 +2184,7 @@ export class Simulation {
     const carve = grounded ? input.turn * clamp(p.speed*.55,0,2.05)/(1+.065*p.speed) : 0;
     p.angle -= carve * dt;
     board.lean += (carve * .095 - board.lean) * (1 - Math.exp(-8 * dt));
-    const dx = Math.sin(p.angle), dz = Math.cos(p.angle);
+    let dx = Math.sin(p.angle), dz = Math.cos(p.angle);
     if (grounded) {
       const surface = this._sampleSurface?.(p.x, p.z, {mode:'walk', referenceHeight:p.y, transportId:p.transportId});
       const n = surface?.normal;
@@ -2177,7 +2193,15 @@ export class Simulation {
       const stroke = Math.max(0, Math.sin((board.phase-.16) * 2 * Math.PI));
       const force = board.pushing ? input.forward * (1.1 + 7.8 * stroke) : 0;
       const brake = input.brake ? 7 : Math.max(0, -input.forward) * 7;
-      p.speed = clamp(p.speed + (force - brake - (board.manual ? .62 : .25) - .019*p.speed*p.speed - 9.81*slope)*dt, 0, 10);
+      const gravity=-9.81*slope, drag=(board.manual ? .62 : .25)+.019*p.speed*p.speed;
+      const pace=p.speed+(force-brake-drag+gravity)*dt;
+      p.speed=clamp(pace,0,10);
+      if(pace<0 && gravity<-.8 && !brake && !board.pushing){
+        // Rolling back down a bank reverses travel, while both feet keep
+        // their stance on the deck.
+        p.angle+=Math.PI;board.switch=!board.switch;dx=-dx;dz=-dz;
+        board.pitch=-board.pitch;p.speed=-pace;
+      }
 
     }
     p.velocityX = dx*p.speed; p.velocityZ = dz*p.speed;
@@ -2204,16 +2228,21 @@ export class Simulation {
       }
     }
     if(!grounded && !launch && p.vy<=0 && p.speed>1.5 && !wasGrinding){
-      const rail=this.streetObjects.skateRail(p.x,p.y,p.z,p.angle+board.spin);
+      // Velocity must run along the rail even when the deck is broadside.
+      const rail=this._skateRail(p.x,p.y,p.z,p.angle);
       if(rail && (!board.trick || board.airTime>=TRICKS[board.trick].duration*.82)){
-        const forward=Math.cos(rail.angle-p.angle)>=0?rail.angle:rail.angle+Math.PI;
-        board.grind={...rail,angle:forward};p.x=rail.x;p.z=rail.z;p.y=rail.y;p.angle=forward;p.vy=0;
-        const landed=landTrick(board);
-        if(!landed.clean){
-          this.pushPlayer(p.velocityX*.65,p.velocityZ*.65,{fall:true,lift:.45,rest:.35});
-          this._say('Bailed on the rail');return;
+        const approach=Math.atan2(Math.sin(rail.angle-p.angle),Math.cos(rail.angle-p.angle));
+        const deckYaw=board.spin-approach;
+        const quarterTurns=Math.round(deckYaw/(Math.PI/2));
+        const slideYaw=(quarterTurns%2)*(Math.PI/2);
+        if(Math.abs(deckYaw-quarterTurns*Math.PI/2)<(slideYaw ? .36 : .50)){
+          landTrick(board,approach+slideYaw);
+          board.grind=rail;
+          if(slideYaw)board.grind.label='Boardslide';
+          p.x=rail.x;p.z=rail.z;p.y=rail.y;p.angle=rail.angle;p.vy=0;
+          p.speed*=Math.cos(approach);p.velocityX=Math.sin(p.angle)*p.speed;p.velocityZ=Math.cos(p.angle)*p.speed;
+          board.spin=slideYaw;board.manual=0;board.pitch=board.pop=board.lean=0;return;
         }
-        board.manual=0;board.pop=board.lean=0;return;
       }
     }
     this._fall(p,dt,launch);
@@ -2467,10 +2496,12 @@ export class Simulation {
         player.y = (Number.isFinite(player.y) ? player.y : ground || 0) + player.vy * dt;
         return;
       }
-      if (ground !== null && Number.isFinite(player.y) && ground < player.y - STEP_DROP) {
+      if (ground !== null && Number.isFinite(player.y) && ground < player.y - (player.mode==='skate' ? .095 : STEP_DROP)) {
         player.grounded = false;
         player.transportId = null;
-        player.vy = Math.min(0, player.vy || 0) - GRAVITY * dt;
+        player.vy = player.mode==='skate' ? -Math.tan(player.board.pitch)*player.speed :
+          Math.min(0,player.vy || 0);
+        player.vy-=GRAVITY*dt;
         player.y += player.vy * dt;
       }
       return;

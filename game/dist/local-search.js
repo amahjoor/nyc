@@ -25,6 +25,7 @@ export const BOROUGH_NAMES = ['', 'Manhattan', 'Bronx', 'Brooklyn', 'Queens', 'S
 const BOROUGH_WORDS = [[/\b(MANHATTAN|NEW YORK CITY|NEW YORK|NYC|NY)\s*$/, 1], [/\b(THE BRONX|BRONX|BX)\s*$/, 2], [/\b(BROOKLYN|BKLYN|BK)\s*$/, 3], [/\b(QUEENS|QNS)\s*$/, 4], [/\b(STATEN ISLAND|SI)\s*$/, 5]];
 
 const TRADE_QUERIES = new Map(Object.entries({
+  Skatepark: ['SKATE', 'SKATE PARK', 'SKATE PARKS', 'SKATEPARK', 'SKATEPARKS'],
   'Basketball Court': ['BASKETBALL', 'BASKETBALL COURT', 'BASKETBALL COURTS'],
   'Soccer Field': ['SOCCER', 'SOCCER FIELD', 'SOCCER FIELDS', 'SOCCER PITCH'],
   Club: ['CLUB', 'CLUBS', 'NIGHTCLUB', 'NIGHTCLUBS'], Pub: ['PUB', 'PUBS'], Bar: ['BAR', 'BARS'],

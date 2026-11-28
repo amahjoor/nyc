@@ -67,6 +67,20 @@ export function snapToKerb(kerbs, x, z, reach = 9) {
   return best;
 }
 
+export function grindCurb(index,streets,heightAt,x,y,z,heading){
+  const edge=index && snapToKerb(index,x,z,.21);
+  if(!edge)return null;
+  const {tx,tz,nx,nz}=edge, dot=tx*Math.sin(heading)+tz*Math.cos(heading);
+  // The kerb index also contains plaza walkways. Only a sidewalk cap facing
+  // a carriageway catches the trucks. Reject projections past either end.
+  if(Math.abs(dot)<.90 || Math.abs((x-edge.x)*tx+(z-edge.z)*tz)>.0001 ||
+    streets?.surfaceAt(edge.x+nx*.45,edge.z+nz*.45)!=='road' ||
+    streets.surfaceAt(edge.x-nx*.1,edge.z-nz*.1)!=='sidewalk')return null;
+  const top=heightAt(edge.x-nx*.1,edge.z-nz*.1);
+  if(y<top-.05 || y>top+.10)return null;
+  return {x:edge.x,z:edge.z,y:top,angle:Math.atan2(tx,tz)+(dot<0?Math.PI:0),label:'Curb grind'};
+}
+
 function basketGeometry() {
   // Open wire basket: a tapered wall seen from both sides, a rim, and what is in it.
   const wall = new THREE.CylinderGeometry(.3, .25, .86, 14, 1, true); wall.translate(0, .45, 0);
