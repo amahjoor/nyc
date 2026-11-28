@@ -1,5 +1,5 @@
 import { payFor, paymentMethod } from './money.js';
-import { FARE, GATE_Z, clockTime, createSubwayJourney, fareStation } from './subway-service.js';
+import { FARE, GATE_Z, PLATFORM_EDGE, TRACK_FLOOR, platformTrainOffset, trackStrike, clockTime, createSubwayJourney, fareStation } from './subway-service.js';
 import { JOIN, HALL, LIFT_TRAVEL, localFloor, localPoint, worldPoint, stationFrame, platformAt, streetPassage, passage, cabinCamera, trainLeg, turnBetween, clamp } from './subway-space.js';
 import { createSubwayRiders } from './subway-riders.js';
 
@@ -23,7 +23,7 @@ export function createSubwayVisit(table,entrance,now,{$,interaction,sim,pay,exit
     if(transfer?.walking)return {frame:transfer.path.at(transfer.d),z:0,floor:0};
     if(j.z<JOIN)return {frame:entry,z:j.z,floor:localFloor(JOIN,entry.open)};
     if(j.z<HALL)return {frame:access.at((j.z-JOIN)*access.length/(HALL-JOIN)),z:0,floor:0};
-    return {frame:platformFrame,z:j.z,floor:localFloor(j.z,!platformFrame.belowGrade)};
+    return {frame:platformFrame,z:j.z,floor:j.onTrack?TRACK_FLOOR:localFloor(j.z,!platformFrame.belowGrade)};
   }
   function select(service){
     if(service.pattern.stops[service.index]!==j.stop && j.z>=2){
@@ -73,8 +73,6 @@ export function createSubwayVisit(table,entrance,now,{$,interaction,sim,pay,exit
       case 'leave':
         if(j.hasRidden && j.station.lines.includes('SIR') && fareStation(j.station))fare(()=>{j.hasRidden=false;});
         break;
-      case 'board':j.board();break;
-      case 'alight':j.alight();break;
       case 'services':chooseTrain();break;
     }
   }
@@ -84,6 +82,7 @@ export function createSubwayVisit(table,entrance,now,{$,interaction,sim,pay,exit
     const before=pose(),wasTransferring=Boolean(transfer?.walking);
     const warn=j.phase==='dwell' && j.remaining>1.75;
     const wasRunning=j.phase==='running';
+    const oldOffset=platformTrainOffset(j),wasAboard=j.aboard;
     j.update(dt);
     if(warn && j.remaining<=1.75)chime();
     if(j.phase==='running'){
@@ -143,11 +142,12 @@ export function createSubwayVisit(table,entrance,now,{$,interaction,sim,pay,exit
       }
     }else{
       const onLink=!j.aboard && j.z>=JOIN && j.z<HALL;
-      j.walk(dx,onLink?dz*(HALL-JOIN)/access.length:dz);
+      j.walk(dx,onLink?dz*(HALL-JOIN)/access.length:dz,p.y-platformFrame.y);
       if(transfer && beforeZ>=2 && j.z<2){
         transfer.walking=true;transfer.d=0;j.x=-j.x;j.z=2;
       }
     }
+    if(!wasAboard && !wasTransferring && beforeZ>=2 && trackStrike(j,oldOffset,beforeX,beforeZ))sim.hurt(sim.health,'train');
     const after=pose();
     if(after.frame.width)j.x=clamp(j.x,-after.frame.width+.24,after.frame.width-.24);
     const pos=worldPoint(after.frame,j.x,0,after.z);
@@ -165,7 +165,7 @@ export function createSubwayVisit(table,entrance,now,{$,interaction,sim,pay,exit
     if(!j.aboard && j.z<JOIN && portal.kind!==0)floor=portal.y+(portal.open?1:-1)*lift*LIFT_TRAVEL;
     const distance=j.aboard?Math.hypot(j.x-beforeX,j.z-beforeZ):Math.hypot(p.x-pos.x,p.z-pos.z);
     Object.assign(p,{x:pos.x,z:pos.z,speed:Math.min(distance/dt,Math.hypot(p.velocityX,p.velocityZ))});
-    if(p.grounded)p.y=floor;
+    if(p.grounded && !(j.onTrack && beforeX>=PLATFORM_EDGE))p.y=floor;
     else if(j.aboard && lastFloor!==undefined)p.y+=floor-lastFloor;
     lastFloor=floor;
     if(!j.inside && dz<0 && j.z<=JOIN-(portal.kind===0?4.36:1.42))exit();
@@ -182,10 +182,10 @@ export function createSubwayVisit(table,entrance,now,{$,interaction,sim,pay,exit
       j.station.routes+' · '+clockTime(j.now);
     detail.textContent=state;
     const hints={gate:j.entryPaid?'Fare paid · Walk through':fareStation(j.station)?'E · Pay fare   /   Jump + move · Hop gate':'Walk through to the platform',
-      exit:j.leaving?'Follow the exit to the street':'Follow the passage to fare control',leave:'Walk through to exit fare control',board:'E · Board train',alight:'E · Step onto the platform',services:'E · Choose train or transfer'};
+      exit:j.leaving?'Follow the exit to the street':'Follow the passage to fare control',leave:'Walk through to exit fare control',board:'Walk through the open doors',alight:j.nextPlatform?'Walk through an open door to exit':'Last stop · Walk through an open door to exit',services:'E · Choose train or transfer'};
     if(j.action==='leave' && j.hasRidden && j.station.lines.includes('SIR') && fareStation(j.station))hints.leave='E · Pay exit fare   /   Jump + move · Hop gate';
     if(transfer){prompt.textContent=transfer.walking?'Follow the passage to the '+transfer.service.route.name+' platform':'Transfer to '+transfer.service.route.name+' · Walk to the stairs at the end of this platform';return;}
-    prompt.textContent=j.notice||hints[j.action]||(j.aboard?'Stay aboard for the next stop':
+    prompt.textContent=j.onTrack?'Tracks · Climb out at the steps at the platform end':j.notice||hints[j.action]||(j.aboard?'Stay aboard for the next stop':
       j.inside?'Follow the stairs to the platform':'Walk to the fare gates');
   }
   function cameraReach(yaw,pitch,eye){

@@ -211,7 +211,7 @@ test('both directions of the Q bend under Midtown between Lexington Av/63 St and
     const departure=j.options().find(s=>s.pattern.route==='Q' && s.pattern.direction===direction && s.pattern.stops[s.index+1]===to);
     assert.ok(j.select(departure));
     j.x=-2;j.z=12;j.waitForTrain();j.update(j.remaining);j.update(1);
-    assert.ok(j.board());j.update(j.remaining);
+    j.walk(-2,0);assert.ok(j.aboard);j.update(j.remaining);
     assert.equal(j.phase,'running');
     const metres=network.table.trackLengths[departure.pattern.tracks[departure.index]];
     const speed=metres/(j.duration*(1-RAMP_FRACTION));
@@ -258,13 +258,16 @@ test('missed trains depart, terminal riders alight and SIR fare control is at th
   const j=createSubwayJourney(net.table,entrance,2*86400+12*3600);
   const until=fn=>{for(let i=0;i<1600&&!fn();i++)j.update(.1);assert.ok(fn());};
   j.enterPaidArea();j.select(j.options().find(o=>o.pattern.route==='GS'));j.waitForTrain();
-  assert.equal(j.board(),false);
+  j.walk(-.05,0);assert.equal(j.aboard,false);
   until(()=>j.doorsOpen);const missed=j.service;
-  until(()=>j.phase==='departing');assert.equal(j.board(),false);
+  until(()=>j.phase==='departing');j.walk(-.05,0);assert.equal(j.aboard,false);
   until(()=>j.phase==='waiting');j.select(j.options().find(o=>o.pattern.route==='GS'));assert.ok(j.service.time>missed.time);
   j.x=-2.5;j.z=12;j.waitForTrain();until(()=>j.doorsOpen);
-  assert.ok(j.board());until(()=>j.phase==='running');assert.equal(j.alight(),false);
-  until(()=>j.phase==='departing'&&!j.aboard);
+  j.walk(-2,0);assert.ok(j.aboard);until(()=>j.phase==='running');j.walk(2,0);assert.equal(j.aboard,true);
+  until(()=>j.phase==='dwell' && j.doorsOpen);
+  j.update(30);assert.ok(j.aboard && j.doorsOpen,'terminal waits for the rider to walk off');
+  j.walk(2,0);assert.equal(j.aboard,false);
+  until(()=>j.phase==='departing');
   assert.equal(j.platform.name,'Grand Central-42 St');
   assert.equal(j.inside,true);
   for(const name of ['St George','Tompkinsville','Annadale']){
@@ -306,4 +309,47 @@ test('riders step through open doors and retain their cast appearance on the mov
   crowd.draw(view,frame);
   assert.ok(crowd.visible.includes(waiting));assert.ok(Math.abs(waiting.x-300)<7);
   assert.ok(!crowd.visible.some(a=>!a.aboard));
+});
+
+test('walking over the edge drops to the track floor and an approaching train triggers WASTED in either direction',()=>{
+  const network=createSubway(data),station=network.stations.find(s=>s.name==='Prince St');
+  const entry=network.entrancesNear(station.x,station.z,200).find(e=>e.station===station);
+  for(const direction of [0,1]){
+    const portal={...entry,y:8,angle:0,open:false};
+    const frame=platformAt(network.table.platforms[entry.stop],portal,8);
+    const sim=new Simulation({roads:[],buildings:[],bounds:{minX:-40000,maxX:40000,minZ:-40000,maxZ:40000},
+      spawn:worldPoint(frame,-3.2,0,17),sampleSurface:()=>({elevation:8})});
+    sim.endingSeconds=3;sim.cars=[];
+    const v=network.visit(portal,43200,{sim,$:()=>({}),interaction:{},turnCamera(){},chime(){},resolveExit:()=>portal});
+    sim.subway=v;
+    const j=v.journey;
+    j.enterPaidArea();
+    j.select(j.options().find(s=>s.pattern.direction===direction && s.pattern.stops[s.index]===entry.stop));
+    assert.equal(j.service.pattern.direction,direction);
+    j.x=-3.15;j.z=17;j.remaining=15;
+    Object.assign(sim.player,worldPoint(frame,j.x,0,j.z));
+    const dx=-Math.cos(frame.angle),dz=Math.sin(frame.angle);
+    for(let n=0;n<65;n++)sim.step({moveX:dx,moveZ:dz},1/60);
+    assert.ok(j.onTrack && !j.aboard);
+    assert.ok(sim.player.y<frame.y-1 && sim.player.grounded);
+    assert.equal(sim.health,100);
+    j.waitForTrain();
+    for(let n=0;n<300 && !sim.ending;n++)sim.step({},1/60);
+    assert.equal(sim.ending?.kind,'wasted');assert.match(sim.ending.line,/subway train/i);
+  }
+});
+
+test('a car wall blocks boarding, open doorways preserve position along the platform, and the track has a climb-out',()=>{
+  const network=createSubway(data),station=network.stations.find(s=>s.name==='Prince St');
+  const j=createSubwayJourney(network.table,{station,stop:station.stops[0]},43200);
+  j.enterPaidArea();j.phase='dwell';j.duration=10;j.remaining=7;
+  j.x=-3.18;j.z=14;j.walk(-1,0);
+  assert.equal(j.aboard,false);assert.equal(j.onTrack,false);
+  j.z=12.24;j.walk(-.5,0);
+  assert.equal(j.aboard,true);assert.equal(j.z,12.24);
+  j.walk(.6,0);assert.equal(j.aboard,false);assert.equal(j.z,12.24);
+  j.remaining=.15;j.walk(-1,0);assert.equal(j.onTrack,false);
+  j.phase='waiting';j.remaining=40;j.walk(-1,0);assert.ok(j.onTrack);
+  j.walk(1,0,-1.18);assert.ok(j.onTrack);
+  j.z=39;j.walk(1,0,-1.18);assert.equal(j.onTrack,false);
 });

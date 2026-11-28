@@ -61,6 +61,30 @@ export const PLATFORM_EDGE=-3.5, TRAIN_X=-5.05, GATE_Z=-6.5;
 export const BENCHES=[9,24,35];
 export const WAITING_RIDERS=[[-1.15,8.6],[.9,17.4],[-1.6,23.1],[1.25,31.4],[-.55,37.5]];
 export const CAR_CENTRES=[-8,12,32], DOORS=CAR_CENTRES.flatMap(z=>[-6,0,6].map(offset=>z+offset));
+export const TRACK_FLOOR=-1.18, CAR_HALF_LENGTH=9.9;
+const doorAt=z=>z>=2 && z<=40 && DOORS.some(door=>Math.abs(z-door)<=.55);
+export function platformTrainOffset(j){
+  const sign=j.service?.pattern.direction===1?-1:1;
+  if(j.phase==='waiting' && j.remaining<=5)return -sign*72*(j.remaining/5)**2;
+  if(j.phase==='departing')return sign*74*(1-j.remaining/j.duration)**2;
+  return j.phase==='dwell' || j.aboard ? 0 : null;
+}
+function trainSpans(z,offset){
+  return offset!==null && z>=CAR_CENTRES[0]-CAR_HALF_LENGTH+offset-.18 &&
+    z<=CAR_CENTRES.at(-1)+CAR_HALF_LENGTH+offset+.18;
+}
+// Compare the player in train-local coordinates at both ends of the step so
+// even a fast arriving nose cannot pass through a person between frames.
+export function trackStrike(j,oldOffset,oldX,oldZ){
+  if(j.aboard || Math.min(oldX,j.x)>=PLATFORM_EDGE || Math.max(oldX,j.x)<TRAIN_X-1.7)return false;
+  const offset=platformTrainOffset(j);
+  if(offset===oldOffset)return false;
+  const sign=j.service?.pattern.direction===1?-1:1;
+  const from=oldOffset??(-72*sign),to=offset??oldOffset;
+  const a=oldZ-from,b=j.z-to;
+  return Math.max(a,b)>=CAR_CENTRES[0]-CAR_HALF_LENGTH-.18 &&
+    Math.min(a,b)<=CAR_CENTRES.at(-1)+CAR_HALF_LENGTH+.18;
+}
 export function createSubwayJourney(table,entrance,now) {
   const journey={
     origin:entrance,station:entrance.station,stop:entrance.stop||entrance.station.stops[0],now,
@@ -81,25 +105,22 @@ export function createSubwayJourney(table,entrance,now) {
       this.inside=true;this.leaving=false;this.z=GATE_Z+.7;this.notice='';
       this.select(this.options().find(s=>s.pattern.stops[s.index]===this.stop));
     },
-    get atDoor(){return this.x< -1.2 && DOORS.some(z=>Math.abs(z-this.z)<1.8);},
+    get onTrack(){return !this.aboard && this.z>=2 && this.x<PLATFORM_EDGE;},
+    get atDoor(){return doorAt(this.z) && this.x<PLATFORM_EDGE+1.5 && !this.onTrack;},
     get doorsOpen(){return this.phase==='dwell' && this.duration-this.remaining>=.7 && this.remaining>.7;},
-    board(){
-      if(!this.inside || this.aboard || !this.doorsOpen || !this.atDoor)return false;
-      this.aboard=true;this.hasRidden=true;this.x=TRAIN_X+.62;
-      this.z=DOORS.reduce((a,b)=>Math.abs(b-this.z)<Math.abs(a-this.z)?b:a);
-      return true;
-    },
-    alight(){
-      if(!this.aboard || !this.doorsOpen)return false;
-      this.aboard=false;this.x=PLATFORM_EDGE+.48;this.z=clamp(this.z,2.2,39.8);
-      this.notice='';return true;
-    },
-    walk(dx,dz){
+    walk(dx,dz,feet=0){
+      const open=this.doorsOpen && doorAt(this.z);
       if(this.aboard){
         const centre=CAR_CENTRES.reduce((a,b)=>Math.abs(b-this.z)<Math.abs(a-this.z)?b:a);
-        const x=clamp(this.x+dx,TRAIN_X-.55,TRAIN_X+.78),z=clamp(this.z+dz,centre-9.3,centre+9.3);
+        const x=clamp(this.x+dx,TRAIN_X-.55,open?PLATFORM_EDGE+.25:TRAIN_X+(doorAt(this.z)?1.15:.79));
+        if(open && dx>0 && x>=PLATFORM_EDGE){
+          this.aboard=false;this.x=x;this.notice='';return;
+        }
         if(!this.clearRiders || this.clearRiders(x,this.z,true))this.x=x;
-        if(!this.clearRiders || this.clearRiders(this.x,z,true))this.z=z;
+        const z=clamp(this.z+dz,centre-9.3,centre+9.3);
+        if((this.x<=TRAIN_X+.79 || doorAt(z)) && (!this.clearRiders || this.clearRiders(this.x,z,true)))this.z=z;
+        // Closing leaves push a passenger in the vestibule back inside.
+        if(!this.doorsOpen)this.x=Math.min(this.x,TRAIN_X+1.15);
         return;
       }
       // The hall meets one end of the platform. Its side walls continue around the stairs.
@@ -108,7 +129,14 @@ export function createSubwayJourney(table,entrance,now) {
         !(x>2.31 && x<3.19 && z>=3.55 && z<=40.45 && Math.abs((z-4)-6*Math.round((z-4)/6))<.45) &&
         (!this.clearRiders || this.clearRiders(x,z,false));
       const half=this.z < -20 ? .45 : 1.4;
-      const nextX=clamp(this.x+dx,wide?PLATFORM_EDGE+.36:-half,wide?3.1:half);
+      let nextX=clamp(this.x+dx,wide?-6.66:-half,wide?3.1:half);
+      if(wide && this.x>=PLATFORM_EDGE && dx<0 && trainSpans(this.z,platformTrainOffset(this))){
+        if(open && nextX<PLATFORM_EDGE){
+          this.aboard=true;this.hasRidden=true;this.x=nextX;return;
+        }
+        if(!open)nextX=Math.max(PLATFORM_EDGE+.19,nextX);
+      }
+      if(this.onTrack && dx>0 && feet<-.22 && this.z<38.4)nextX=Math.min(nextX,PLATFORM_EDGE-.05);
       if(clear(nextX,this.z))this.x=nextX;
       const min=this.z>=2 && Math.abs(this.x)>1.4 ? 2 : this.inside ? GATE_Z+.35 : -26;
       const nextZ=clamp(this.z+dz,min,this.inside?40:GATE_Z-.35);
@@ -118,7 +146,7 @@ export function createSubwayJourney(table,entrance,now) {
       if(this.aboard)return this.doorsOpen?'alight':null;
       if(!this.inside)return this.z<-10.9?'exit':this.z>=GATE_Z-2.4?'gate':null;
       if(this.z<GATE_Z+1.9)return 'leave';
-      if(this.z<2)return null;
+      if(this.z<2 || this.onTrack)return null;
       if(this.doorsOpen && this.atDoor)return 'board';
       return 'services';
     },
@@ -134,7 +162,10 @@ export function createSubwayJourney(table,entrance,now) {
       if(dt<=0)return;
       const service=this.service;
       if(!service){this.now+=dt*12;return;}
-      this.remaining=Math.max(0,this.remaining-dt);
+      // Keep the terminal doors open until the last passenger steps off.
+      // Leave a full closing interval once the car is empty.
+      const terminalHold=this.phase==='dwell' && this.aboard && !this.nextPlatform;
+      this.remaining=Math.max(terminalHold?1:0,this.remaining-dt);
       // A scheduled ride uses the published times between calls. Give riders
       // a playable door interval even where GTFS has zero scheduled dwell.
       if(this.phase==='running'){
@@ -158,7 +189,6 @@ export function createSubwayJourney(table,entrance,now) {
         const metres=table.trackLengths[service.pattern.tracks[this.index]];
         this.phase='running';this.remaining=this.duration=rideSeconds(metres,seconds);this.legRate=seconds/this.duration;
       }else{
-        if(this.aboard){this.aboard=false;this.x=PLATFORM_EDGE+.48;this.z=clamp(this.z,2.2,39.8);this.notice='Last stop. All passengers off.';}
         this.phase='departing';this.remaining=this.duration=4;
       }
     },

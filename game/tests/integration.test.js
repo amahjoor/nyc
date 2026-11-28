@@ -2969,7 +2969,7 @@ test('subway stairs lead to a fare gate, an R train, a Union Square transfer and
       }
       assert.ok(condition());
     };
-    wait(()=>j.doorsOpen);press('KeyE');assert.ok(j.aboard);
+    wait(()=>j.doorsOpen);walkUntil('KeyD',()=>j.aboard);
     const aboard={x:p.x,z:p.z};
     wait(()=>j.phase==='running' && j.remaining<j.duration*.5);
     const train=view.getObjectByName('Scheduled train');
@@ -2983,7 +2983,7 @@ test('subway stairs lead to a fare gate, an R train, a Union Square transfer and
     assert.ok(Math.hypot(p.x-aboard.x,p.z-aboard.z)>100);
     assert.ok(Math.hypot(app.camera().position.x-p.x,app.camera().position.z-p.z)<5);
     const atStop=name=>wait(()=>j.platform.name===name && j.doorsOpen);
-    atStop('8 St-NYU');atStop('14 St-Union Sq');press('KeyE');assert.equal(j.aboard,false);
+    atStop('8 St-NYU');atStop('14 St-Union Sq');app.face(platform.rotation.y);walkUntil('KeyA',()=>!j.aboard);
     app.face(platform.rotation.y);app.frames(2,100);
     walkUntil('KeyA',()=>j.x>-.4);
     press('KeyE');choose(/L  /);
@@ -2994,8 +2994,8 @@ test('subway stairs lead to a fare gate, an R train, a Union Square transfer and
     assert.equal(j.service.pattern.route,'L');
     walkUntil('KeyD',()=>j.x<=-2.1);
     if(j.phase==='waiting' && j.remaining>4){press('KeyE');choose(/Wait for selected/);}
-    wait(()=>j.doorsOpen);press('KeyE');assert.ok(j.aboard);
-    const next=j.nextPlatform.name;atStop(next);press('KeyE');
+    wait(()=>j.doorsOpen);walkUntil('KeyD',()=>j.aboard);
+    const next=j.nextPlatform.name;atStop(next);app.face(platform.rotation.y);walkUntil('KeyA',()=>!j.aboard);
     const destination=j.station;assert.equal(sim.cash,7);
     app.face(platform.rotation.y);app.frames(2,100);
     walkUntil('KeyA',()=>j.x>-.4);

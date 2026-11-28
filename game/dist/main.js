@@ -3260,7 +3260,7 @@ function updateTouchAction(refresh){
     && !phone?.open&&!interaction?.open&&!busRide&&!subwayVisit&&!sim.ending&&!p.reaction&&!p.move;
   if(!enabled)currentInteractPrompt=null;
   else if(refresh)currentInteractPrompt=interactionPrompt();
-  const transitAction=sim.subway&&({board:'BOARD',alight:'GET OFF',gate:'FARE',services:'TRAINS',leave:'EXIT'}[sim.subway.journey.action]);
+  const transitAction=sim.subway&&({gate:'FARE',services:'TRAINS',leave:'EXIT'}[sim.subway.journey.action]);
   hud.text('touch-enter',transitAction||currentInteractPrompt?.touch||(p.mode==='walk'?'ENTER':'EXIT'));
 }
 

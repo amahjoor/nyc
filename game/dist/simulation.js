@@ -1888,7 +1888,7 @@ export class Simulation {
     this._updateMission(dt,Boolean(this.subway));
     if (this.health <= 0 && !this.ending) {
       const cause = this._downed || 'wreck';
-      const reason = { fire: 'Caught in a vehicle fire.', fight: 'You got knocked out.', police: 'Shot by the police.', fall: 'That fall put you down.', traffic: 'You were run down.' };
+      const reason = { fire: 'Caught in a vehicle fire.', fight: 'You got knocked out.', police: 'Shot by the police.', fall: 'That fall put you down.', traffic: 'You were run down.', train: 'Struck by a subway train.' };
       const line = cause === 'wreck' ? 'Your car was wrecked.' : reason[cause] || 'You were injured.';
       this.end('wasted', line, loss => this.recoverAt('hospital', line + ' ' + loss));
     }
@@ -2049,7 +2049,7 @@ export class Simulation {
 
   toggleSkateboard() {
     const p = this.player;
-    if (this.ending || this.room || this.seat || p.move || p.reaction || p.grounded === false) return false;
+    if (this.ending || this.room || this.subway || this.seat || p.move || p.reaction || p.grounded === false) return false;
     if (p.mode === 'skate') {
       p.mode = 'walk';
       p.board = null;

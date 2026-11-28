@@ -1,6 +1,6 @@
 import * as THREE from './vendor/three.module.min.js';
 import { LANDING, LIFT_TRAVEL, platformAt, streetPassage, localFloor, worldPoint } from './subway-space.js';
-import { PLATFORM_EDGE, TRAIN_X, CAR_CENTRES, BENCHES, GATE_Z, fareStation } from './subway-service.js';
+import { PLATFORM_EDGE, platformTrainOffset, TRAIN_X, CAR_CENTRES, BENCHES, GATE_Z, fareStation } from './subway-service.js';
 
 const clamp=(n,lo,hi)=>Math.max(lo,Math.min(n,hi));
 const stairs=14,landing=LANDING;
@@ -65,6 +65,8 @@ export function createPlatformView(scene) {
   for(let z=2;z<40.5;z+=.75)box(station,0xeac259,PLATFORM_EDGE+.24,.031,z,.39,.019,.055);
   for(const x of [-5.81,-4.32])box(station,0x8a9293,x,-1.05,14,.095,.16,113);
   for(let z=-41;z<69;z+=1.1)box(station,0x4d4640,TRAIN_X,-1.18,z,2.15,.13,.23);
+  for(const z of [38.4,39.85])box(station,steel,PLATFORM_EDGE-.07,-.52,z,.09,1.08,.08);
+  for(const y of [-.92,-.60,-.28])box(station,steel,PLATFORM_EDGE-.12,y,39.12,.13,.075,1.5);
   box(station,0x363838,TRAIN_X,-1.36,15,3.6,.36,112);
   box(underground,0x484841,0,4.28,21,17,.6,39);
   box(underground,tile,3.61,1.82,21,.23,3.8,40);
@@ -272,10 +274,9 @@ export function createPlatformView(scene) {
     tunnel.visible=running && Math.hypot(trainFrame.x-stationFrame.x,trainFrame.z-stationFrame.z)>40;
     movingWalls.visible=!outsideStation;openSides.visible=outsideStation;
     place(tunnel,trainFrame,-sign*((trainFrame.distance||0)%4));
-    train.visible=j.aboard || j.phase==='departing' || j.phase==='dwell' || (j.phase==='waiting'&&j.remaining<5);
-    const offset=j.phase==='waiting'?-sign*72*Math.pow(clamp(j.remaining/5,0,1),2):
-      j.phase==='departing'?sign*74*Math.pow(1-j.remaining/j.duration,2):0;
-    place(train,trainFrame,offset);
+    const offset=platformTrainOffset(j);
+    train.visible=offset!==null;
+    place(train,trainFrame,offset??0);
     const door=j.phase==='dwell'?clamp(Math.min(j.duration-j.remaining,j.remaining)/.7,0,1):0;
     leaves[0].position.z=-door*.73;leaves[1].position.z=door*.73;
   }
