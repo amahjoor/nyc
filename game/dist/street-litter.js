@@ -59,6 +59,18 @@ export function createStreetLitter({ scene = null } = {}) {
           piece.vx += sin * speed * .25 * pull; piece.vz += cos * speed * .25 * pull; piece.spin += (across > 0 ? 1 : -1) * pull * 6; piece.lift = Math.min(.18, piece.lift + pull * .2);
         }
       }
+      // Wheels catch lightweight scraps along the whole frame's path, even
+      // when the board crosses a receipt between two rendered frames.
+      if(dt>0 && focus.mode==='skate' && focus.grounded && focus.speed>.4){
+        const tx=Math.sin(focus.angle),tz=Math.cos(focus.angle);
+        for(const piece of pieces){
+          const dx=piece.x-focus.x,dz=piece.z-focus.z,along=dx*tx+dz*tz;
+          if(along>.42 || along<-.42-focus.speed*dt || Math.abs(dx*tz-dz*tx)>.21 ||
+              Math.abs(piece.y-focus.y)>.14)continue;
+          piece.vx=tx*focus.speed*.43;piece.vz=tz*focus.speed*.43;
+          piece.spin=3;piece.lift=.08;
+        }
+      }
       let at = 0;
       for (const piece of pieces) {
         if (piece.vx || piece.vz) {

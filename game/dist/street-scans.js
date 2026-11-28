@@ -1,5 +1,6 @@
 import * as THREE from './vendor/three.module.min.js';
 import { GLTFLoader } from './vendor/GLTFLoader.min.js';
+import { propInstance } from './prop-instance.js';
 import { KIND } from './places.js';
 import { snapToKerb } from './street-props.js';
 
@@ -19,7 +20,7 @@ const roll = (id, k) => { let h = 2166136261 ^ k; for (const c of String(id)) h 
  * @returns the set. `update(fronts, focus, kerbs, heightAt, shown)` sets the things out by `fronts` (places.js) within
  *   reach of `focus`; it does nothing until the models have arrived, and nothing again until the fronts or the place change.
  */
-export function createStreetScans({ scene = null, base = new URL('./assets/scans/', import.meta.url).href } = {}) {
+export function createStreetScans({ scene = null, physics = null, base = new URL('./assets/scans/', import.meta.url).href } = {}) {
   const group = new THREE.Group(); group.name = 'Scanned street things'; scene?.add(group);
   const models = new Map();
   if (typeof document !== 'undefined') {
@@ -36,27 +37,50 @@ export function createStreetScans({ scene = null, base = new URL('./assets/scans
         group.add(mesh); parts.push(mesh);
       });
       const box = new THREE.Box3().setFromObject(gltf.scene);
-      models.set(name, { parts, floor: box.min.y, count: 0 });
+      models.set(name, { parts, box, floor: box.min.y, count: 0 });
       stale = true;
     }, undefined, () => { /* without it the door is as bare as it was */ });
   }
   let stale = true, laidFronts = null, laidAt = null;
   const matrix = new THREE.Matrix4(), quaternion = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), position = new THREE.Vector3(), scale = new THREE.Vector3();
+  const bodies=[];
   function put(name, x, y, z, turn, size = 1) {
     const model = models.get(name);
     if (!model || model.count >= EACH) return;
     quaternion.setFromAxisAngle(up, turn);
     matrix.compose(position.set(x, y - model.floor * size, z), quaternion, scale.setScalar(size));
     for (const part of model.parts) part.setMatrixAt(model.count, matrix);
+    if(physics && name!=='street_rat'){
+      // Some scan origins are outside their mesh. Use its transformed centre
+      // and long axis so the physical bag or crate stays under its photograph.
+      const box=model.box,extent=box.getSize(new THREE.Vector3()).multiplyScalar(size);
+      const center=box.getCenter(new THREE.Vector3()).applyMatrix4(matrix);
+      const long=Math.max(extent.x,extent.z),radius=Math.min(extent.x,extent.z)/2;
+      const along=turn+(extent.x>extent.z?Math.PI/2:0);
+      const kind=name==='trashbag'?'bag':name==='metal_trash_can'?'basket':'street-scan';
+      const body={kind,id:name+':'+[x,y,z].map(v=>Math.round(v*100)).join(','),
+        x:center.x,y,z:center.z,height:extent.y,radius,half:long/2-radius,
+        tx:Math.sin(along),tz:Math.cos(along),fixed:kind==='street-scan'};
+      if(!body.fixed){
+        const draw=model.parts.map(mesh=>propInstance(mesh,model.count,body,matrix));
+        body.draw=pose=>{for(const update of draw)update(pose);};
+      }
+      bodies.push(body);
+    }
     model.count++;
   }
   return {
     group,
     update(fronts, focus, kerbs, heightAt, shown = true) {
       group.visible = Boolean(shown);
-      if (!shown || !models.size || !fronts?.length) return;
+      if (!shown || !models.size || !fronts?.length) {
+        group.visible=false;
+        if(laidAt){physics?.replace('street-scans',[]);laidAt=null;}
+        return;
+      }
       if (!stale && laidFronts === fronts && laidAt && Math.hypot(focus.x - laidAt.x, focus.z - laidAt.z) < 25) return;
       stale = false; laidFronts = fronts; laidAt = { x: focus.x, z: focus.z };
+      bodies.length=0;
       for (const model of models.values()) model.count = 0;
       for (const front of fronts) {
         if (Math.hypot(front.x - focus.x, front.z - focus.z) > REACH) continue;
@@ -104,8 +128,9 @@ export function createStreetScans({ scene = null, base = new URL('./assets/scans
           }
         }
       }
+      physics?.replace('street-scans',bodies.slice());
       for (const model of models.values()) for (const part of model.parts) { part.count = model.count; part.instanceMatrix.needsUpdate = true; }
     },
-    dispose() { scene?.remove(group); for (const model of models.values()) for (const part of model.parts) { part.geometry.dispose(); part.dispose(); } },
+    dispose() { physics?.replace('street-scans',[]);scene?.remove(group); for (const model of models.values()) for (const part of model.parts) { part.geometry.dispose(); part.dispose(); } },
   };
 }

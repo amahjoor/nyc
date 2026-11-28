@@ -584,7 +584,7 @@ export class Police {
   _nearbyPeople(actor,reach) {
     const sim=this.sim;
     const people=[...this.officers,...this.downOfficers,...(sim._people || []),...sim.bystanders];
-    if(sim.player.mode==='walk')people.push(sim.player);
+    if(sim.player.mode==='walk' || sim.player.mode==='skate')people.push(sim.player);
     return people.filter(p=>p!==actor && !p.gone && !(p.absentUntil>sim.elapsed) &&
       Math.abs(p.x-actor.x)<reach && Math.abs(p.z-actor.z)<reach);
   }

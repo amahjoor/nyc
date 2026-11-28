@@ -110,6 +110,19 @@ export function equipmentFor(job){
   }
   return model;
 }
+// The dog walks beside the handler and the horse extends past the saddle.
+// Their contact follows the loaded animal mesh, including its local offset.
+export function animalBody(model,actor){
+  const geometry=model.userData.animal?.geometry;
+  if(!model.visible || !geometry)return null;
+  if(!geometry.boundingBox)geometry.computeBoundingBox();
+  const {min,max}=geometry.boundingBox,sin=Math.sin(model.rotation.y),cos=Math.cos(model.rotation.y);
+  const cx=(min.x+max.x)/2,cz=(min.z+max.z)/2;
+  const radius=(max.x-min.x)/2;
+  return {id:'animal:'+actor.id,kind:'animal',fixed:true,x:model.position.x+cx*cos+cz*sin,
+    z:model.position.z-cx*sin+cz*cos,y:model.position.y+min.y,height:max.y-min.y,
+    half:Math.max(0,(max.z-min.z)/2-radius),radius,tx:sin,tz:cos};
+}
 export function placeEquipment(model,actor,waterLevel=0){
   const job=actor.post.unit.activity,h=actor.heading;
   const side=job==='dog'?.68:job==='inspect'?.48:0, ahead=job==='motor'?.20:0;

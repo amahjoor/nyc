@@ -88,7 +88,7 @@ function setChairPath(v,from,path) {
   let prev=from;
   for(const next of [...path.points,seat]){
     const count=Math.max(1,Math.ceil(Math.hypot(next.x-prev.x,next.z-prev.z)/.12));
-    for(let i=0;i<=count;i++)seat.clearance.push({x:prev.x+(next.x-prev.x)*i/count,z:prev.z+(next.z-prev.z)*i/count,y:seat.y,look:person.look});
+    for(let i=0;i<=count;i++)seat.clearance.push({reservedSpace:true,x:prev.x+(next.x-prev.x)*i/count,z:prev.z+(next.z-prev.z)*i/count,y:seat.y,look:person.look});
     prev=next;
   }
 }

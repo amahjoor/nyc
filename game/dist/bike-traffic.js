@@ -96,7 +96,7 @@ function riderLimit(r,context,riders,dx,dz) {
     if(t>0 && t<2.2 && at>0 && Math.abs(at-r.speed*t)<3.8)limit=Math.min(limit,Math.max(0,at-3.4)*.62);
   }
   for(const person of context.people||[])yieldTo(person,.83,1.4,!person.gone && !person.cycling);
-  yieldTo(context.player,.88,1.6,!context.player?.mode || context.player.mode==='walk');
+  yieldTo(context.player,.88,1.6,!context.player?.mode || context.player.mode==='walk' || context.player.mode==='skate');
   r.waitingForWalker=pedestrianLimit<r.cruise && pedestrianLimit<=limit;
   return limit;
 }

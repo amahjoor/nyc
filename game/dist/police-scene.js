@@ -1,6 +1,6 @@
 import * as THREE from './vendor/three.module.min.js';
 import { planPolicePosts, createPoliceDetails } from './police-details.js';
-import { equipmentFor, placeEquipment, createPoliceHelicopter } from './police-equipment.js';
+import { equipmentFor, animalBody, placeEquipment, createPoliceHelicopter } from './police-equipment.js';
 import { UNIT } from './police-units.js';
 
 // What of the police is drawn apart from their cars and their officers (which
@@ -112,7 +112,8 @@ export function createPoliceScene(scene, heightAt = () => 0) {
       field.visible = shown;
       police.fieldOfficers.length = 0;
       visibleActors.length=0;
-      if (!shown) return;
+      const animals=[];
+      if (!shown){context.physics?.replace('working-animals',animals);return;}
       deployedIds.clear();
       for(const officer of police.officers||[])deployedIds.add(officer.id);
       for(const officer of police.downOfficers||[])deployedIds.add(officer.id);
@@ -129,7 +130,11 @@ export function createPoliceScene(scene, heightAt = () => 0) {
         const near = Math.hypot(actor.x - context.player.x, actor.z - context.player.z) < 160;
         if (model) {
           model.visible = near && (!['dog','horse'].includes(post.unit.activity) || Boolean(model.userData.animal));
-          if (near) placeEquipment(model, actor, context.waterLevel);
+          if (near){
+            placeEquipment(model,actor,context.waterLevel);
+            const body=animalBody(model,actor);
+            if(body)animals.push(body);
+          }
         }
         if (!near || deployedIds.has(id) || absent) continue;
         visibleActors.push(actor);
@@ -138,6 +143,7 @@ export function createPoliceScene(scene, heightAt = () => 0) {
         if (post.unit.sworn) police.fieldOfficers.push(actor);
         else context.bystanders?.push(actor);
       }
+      context.physics?.replace('working-animals',animals);
     },
     postedNear(player,reach=4){
       return nearestFacing(player,visibleActors,reach);

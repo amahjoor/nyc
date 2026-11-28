@@ -1165,7 +1165,7 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
    * they stagger, and when one bears down on them they start back from it.
    */
   const underWay = [];
-  function traffic(person, dt, cars, player) {
+  function traffic(person, dt, cars, player, playerContacts) {
     person.scare = Math.max(0, (person.scare || 0) - dt);
     if (person.state === 'down') return;
     for (const car of cars) {
@@ -1209,7 +1209,7 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
     }
     person.struck = Math.max(0, (person.struck || 0) - dt);
     // Somebody on foot barging into them.
-    if (player && player.mode === 'walk' && (person.bumped || 0) <= 0 && person.state !== 'fight' && person.state !== 'down') {
+    if (!playerContacts && player && player.mode === 'walk' && (person.bumped || 0) <= 0 && person.state !== 'fight' && person.state !== 'down') {
       const dx = person.x + person.shove[0] - player.x, dz = person.z + person.shove[1] - player.z, d = Math.hypot(dx, dz), pace = Math.hypot(player.velocityX || 0, player.velocityZ || 0);
       if (trafficAtHeight(player,person.y) && d < .62 && d > .001 && pace > 1.2 && (dx * (player.velocityX || 0) + dz * (player.velocityZ || 0)) / (d * pace) > .3) {
         person.bumped = 1.4;
@@ -1368,7 +1368,7 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
 
   return {
     mesh, people, crossing,
-    nearbyPeople: person => neighbours.around(person,3,[]),
+    nearbyPeople: (person,reach=3) => neighbours.around(person,reach,[]),
     get count() { return people.length; },
     /**
      * `context`: walks (the streetscape's list), focus { x, z }, forward [x, z]
@@ -1404,7 +1404,7 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
       }
       for (const body of extraBodies) neighbours.put(body);
       for (const officer of context.officers || []) neighbours.put(officer);
-      if (player?.mode === 'walk') neighbours.put(player);
+      if (player?.mode === 'walk' || player?.mode === 'skate') neighbours.put(player);
       balanceTimer -= dt;
       if (!context.replica && balanceTimer <= 0 && walks.length) {
         balanceTimer = .35;
@@ -1486,7 +1486,7 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
         const startX = person.x, startZ = person.z;
         const fromX = startX+person.shove[0], fromZ = startZ+person.shove[1];
         const others = neighbours.around(person,Math.max(person.state==='walk'?4.8:3,dt*(Math.hypot(person.vx||0,person.vz||0)+4)+1));
-        if (dt > 0 && !person.visit) traffic(person, dt, underWay, player);
+        if (dt > 0 && !person.visit) traffic(person, dt, underWay, player, context.playerContacts);
         if (person.visit && !person.robbery && person.state !== 'shopping') { if(person.visit.detach) person.visit.detach();
           else {person.visit.view.occupied?.delete(person.visit.spot);person.visit.view.visitor=null;}
           person.sitting=false; person.seat=null; person.visit=null; }

@@ -91,7 +91,12 @@ export function clearTravel(person, ux, uz, reach, others, x = bodyX(person), z 
     const distance=Math.max(0,ahead-Math.sqrt(gap*gap-across*across));
     if(distance>=clear)continue;
     clear=distance;
-    if(contact)contact.person=other;
+    if(contact){
+      contact.person=other;
+      const nx=ux*distance-dx, nz=uz*distance-dz, length=Math.hypot(nx,nz);
+      contact.nx=length ? nx/length : -ux;
+      contact.nz=length ? nz/length : -uz;
+    }
   }
   return clear;
 }

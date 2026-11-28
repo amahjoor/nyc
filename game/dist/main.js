@@ -2666,7 +2666,7 @@ function syncScene(dt,controls) {
   if(!modelled&&sim.seat&&!eyeView&&!playerBody)extras.push({x:p.x,y:playerFloor,z:p.z,heading:p.angle,sitting:true,seat:sim.seat,look:PLAYER_LOOK});
   policeScene.drawSharedEquipment(onlineCity?.replica?.equipment, started && !cityView && !aloft && !traveling);
   policeScene.drawDetails(!onlineCity?.replica && started && !cityView && !aloft && !traveling, paused || mapOpen ? 0 : dt,
-    {ground:groundHeight,blocked:(x,z)=>sim.isBlocked(x,z,.33),people:crowd?.people || [],player:p,waterLevel:WATER_LEVEL,
+    {ground:groundHeight,physics:sim.streetObjects,blocked:(x,z)=>sim.isBlocked(x,z,.33),people:crowd?.people || [],player:p,waterLevel:WATER_LEVEL,
       bystanders:sim.bystanders,time:sim.elapsed,incident:sim.heat>0 ? sim.police.lastKnown : null},extras,pedestrians,sim.police);
   avatar.visible=!atmTerminal?.active && (skating||(p.mode==='walk'||cycling||openRide)&&!modelled)&&!sim.seat&&!eyeView;avatar.position.set(p.x,playerFloor,p.z);avatar.rotation.y=p.angle;
   animatePerson(avatar,Math.abs(p.speed)>.1,elapsed,Math.abs(p.speed)/3);
@@ -3489,7 +3489,7 @@ function frame(now) {
     walks:birdsOut?streetscape?.walks()||noStreetFurniture:noStreetFurniture});
   doorDebris?.update(paused||traveling?0:dt);
   // Photographed things set out by the shop fronts: boards, planters, crates, bags at the kerb.
-  (streetScans||=createStreetScans({scene})).update(fronts,sim.player,kerbIndex,groundHeight,started&&!cityView&&!aloft&&!subwayVisit&&!shotIsHigh());
+  (streetScans||=createStreetScans({scene,physics:sim.streetObjects})).update(fronts,sim.player,kerbIndex,groundHeight,started&&!cityView&&!aloft&&!subwayVisit&&!shotIsHigh());
   // What lies in the gutters, and is blown along them by passing cars.
   containerTosses?.update(paused||traveling||cityView||mapOpen?0:dt,sim.room);
   (streetLitter||=createStreetLitter({scene})).update(paused||traveling?0:dt,sim.player,kerbIndex,groundHeight,sim.cars,started&&!cityView&&!aloft&&!sim.room&&!subwayVisit&&!shotIsHigh());
@@ -3517,7 +3517,7 @@ function frame(now) {
     const ahead=camera.getWorldDirection(crowdAhead),flat=Math.hypot(ahead.x,ahead.z)||1;
     // People out of the picture are not drawn. The phone's camera looks its own way, so while it is up they all are.
     if(phoneCameraActive())figures?.look(null);else{camera.updateMatrixWorld();figures?.look(camera);}
-    crowd.update(paused||mapOpen||traveling?0:dt,{replica:Boolean(onlineCity?.replica),walks:streetscape?.walks()||noStreetFurniture,focus:lit,forward:[ahead.x/flat,ahead.z/flat],hours:gfx.hours,weekday,time:sim.elapsed,junctions:sim.junctions,cars:sim.cars,player:sim.player,officers:sim.police.officers.concat(sim.police.downOfficers),enclosedSubway:subwayVisit?.enclosed && !aerialView && !cityView});
+    crowd.update(paused||mapOpen||traveling?0:dt,{replica:Boolean(onlineCity?.replica),walks:streetscape?.walks()||noStreetFurniture,focus:lit,forward:[ahead.x/flat,ahead.z/flat],hours:gfx.hours,weekday,time:sim.elapsed,junctions:sim.junctions,cars:sim.cars,player:sim.player,playerContacts:!sim.busPassenger,officers:sim.police.officers.concat(sim.police.downOfficers),enclosedSubway:subwayVisit?.enclosed && !aerialView && !cityView});
     for(const bump of crowd.bumps)audio.bump(bump.person,bump.pace,sim.elapsed);
     if(crowd.damage){
       sim.hurt(crowd.damage);
@@ -4234,6 +4234,7 @@ async function boot() {
   gfx.passes.push((renderer,scene,camera)=>water.renderMirror(renderer,scene,camera,{enabled:(graphicsQuality==='balanced'||graphicsQuality==='high')&&!gfx.indoors&&(Boolean(viewOverride)||!cityView),scale:graphicsQuality==='high'?.75:.5}));
   sim.moves=true;
   // The crowd answers for itself when a car hits it, and a death or an arrest is watched before what follows.
+  sim.nearbyPeople=(actor,reach)=>crowd?.nearbyPeople(actor,reach);
   sim.peopleReact=true;sim.endingSeconds=2;
   sim.transport=new TransportFleet(sim,{isLand:(x,z)=>water.isLand(x,z)&&!landscape?.waterAt(x,z),isNavigable:water.isNavigable,waterLevel:WATER_LEVEL});
   transportScene=createTransportScene(scene,sim.transport,createPerson);

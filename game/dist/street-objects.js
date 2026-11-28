@@ -82,7 +82,7 @@ export class StreetObjects {
       if(Math.abs(t)>body.half+.03)continue;
       const side=Math.abs(dx*body.tz-dz*body.tx);
       if(side>=best)continue;
-      best=side;nearest={x:body.x+body.tx*t,y:top,z:body.z+body.tz*t,angle:Math.atan2(body.tx,body.tz)+(dot<0?Math.PI:0)};
+      best=side;nearest={id:body.id,x:body.x+body.tx*t,y:top,z:body.z+body.tz*t,angle:Math.atan2(body.tx,body.tz)+(dot<0?Math.PI:0)};
     }
     return nearest;
   }
@@ -95,6 +95,10 @@ export class StreetObjects {
         if (!cell) continue;
         for (const body of cell) {
           if (body.belowGrade && !Number.isFinite(y)) continue;
+          // Static placement queries are also used by the handler to plan the
+          // next patrol step. Only moving actors should hit the working animal.
+          if(body.kind==='animal' && !actor)continue;
+          if(body.kind==='rail' && actor?.board?.grind && actor.board.grind.id===body.id && !body.pose)continue;
           const pose = body.pose;
           // Give the striking bumper time to clear the falling object.
           if (actor && pose && pose.actor === (actor.id ?? 'player') && time < pose.clearAt) continue;
@@ -160,6 +164,8 @@ export class StreetObjects {
     this.onStrike?.(hit,actor,vx,vz,vehicle);
     this.moving.set(body.id, body);
     body.draw?.(pose);
+    // A bag or wire basket takes a noticeable share of a rider's momentum.
+    if(actor?.mode==='skate' && loose)return bag ? .86 : .60;
     const retained = bag ? .995 : loose ? .94 : body.kind === 'lamp' ? .61 : body.kind === 'rail' ? .78 : .84;
     const kg = vehicle && actor.identity?.performance?.kg;
     return kg > 0 ? kg / (kg + 1650*(1/retained-1)) : retained;

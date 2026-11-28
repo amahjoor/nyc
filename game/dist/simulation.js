@@ -14,6 +14,7 @@ import { steerHiredCab } from './ride-driving.js';
 import { roadLevelAt, trafficAtHeight } from './road-level.js';
 import { createFleet, drawVehicle, drawPaint, drawTaxi, WHEEL } from './fleet.js';
 import { walkRoom, roomPoint, roomLocal, roomHasSight, roomOccupants, DOOR } from './room.js';
+import { clearTravel } from './pedestrian-motion.js';
 import { clipRoomWalk } from './room-walk.js';
 import { seatApproach, seatClip, stepSeating } from './seating.js';
 import { PEP, scratch,menuFor } from './menu.js';
@@ -888,7 +889,7 @@ export class Simulation {
       if (!road || road.distance > Math.max(1, finite(road.edge.road.width, 8) / 2 - radius)) keep(landscape);
     }
     if (this.streetObjects.grid.size) keep(this.streetObjects.contact(x,z,radius,baseHeight,actor,this.elapsed,height));
-    if (actor===this.player && actor.mode==='walk') {
+    if (actor===this.player && (actor.mode==='walk' || actor.mode==='skate')) {
       const checkBike=bike=>{
         if(Math.abs(x-bike.x)>1.6 || Math.abs(z-bike.z)>1.6 || baseHeight>bike.y+1.15 || baseHeight+1.6<bike.y)return;
         const tx=Math.sin(bike.angle),tz=Math.cos(bike.angle);
@@ -1103,6 +1104,7 @@ export class Simulation {
             y:body.y, speed:Math.max(0, -(vx*contact.nx+vz*contact.nz)), at:this.elapsed});
           const closing = Math.max(0,-(vx*contact.nx+vz*contact.nz));
           const force = closing*(1-retained);
+          if(previous.board && force>2.8)previous.board.propShock=force;
           if (angle !== null) impactVehicle(previous,force,contact.nx,contact.nz,this.elapsed,contact);
           if (previous.controlled || previous._loose > 0) {
             // A breakaway prop takes momentum along the contact normal.
@@ -1135,7 +1137,71 @@ export class Simulation {
         impactVehicle(previous,closing,hit.nx,hit.nz,this.elapsed,hit);
       }
     }
+    if (previous===this.player && (previous.mode==='walk' || previous.mode==='skate') && !this.room && !this.subway) {
+      const step=this._clipPeople(previous,x,z);
+      if(step)return step;
+    }
     return { x, z, hit };
+  }
+
+  _clipPeople(player,x,z) {
+    const dx=x-player.x, dz=z-player.z, distance=Math.hypot(dx,dz);
+    if(distance<.00001)return null;
+    const people=this.nearbyPeople?.(player,distance+1) ?? [
+      ...(this._people || []), ...this.bystanders, ...this.police.officers,
+      ...this.police.fieldOfficers, ...this.police.downOfficers
+    ];
+    // The broad phase also serves NPC navigation. Filter by the visible body's
+    // posture here so a board can clear a fallen person or pass on another level.
+    const bodies=people.filter(p=>{
+      const bottom=(p.y??0)+(p.rideLift||0);
+      const height=p.reaction?.angle>1.2 || p.state==='down' && !p.reaction ? .4 :
+        p.sitting ? 1.18 : p.look?.height || 1.72;
+      return !p.gone && !(p.absentUntil>this.elapsed) && !p.abandoned &&
+        player.y<bottom+height && player.y+1.65>bottom;
+    });
+    const hit={kind:'person'};
+    const free=clearTravel(player,dx/distance,dz/distance,distance,bodies,player.x,player.z,hit);
+    if(!hit.person)return null;
+    return {x:player.x+dx*free/distance,z:player.z+dz*free/distance,hit};
+  }
+
+  _bumpPerson(hit) {
+    const p=this.player, person=hit.person;
+    const heading=person.heading??person.angle??0;
+    const pace=person.speed ?? person.forwardPace ?? 0;
+    const vx=person.reaction?.vx ?? Math.sin(heading)*pace;
+    const vz=person.reaction?.vz ?? Math.cos(heading)*pace;
+    const closing=(vx-p.velocityX)*hit.nx+(vz-p.velocityZ)*hit.nz;
+    if(closing<1.2 || person.playerBumpUntil>this.elapsed || person.dead || person.reaction?.fall)return closing;
+    person.playerBumpUntil=this.elapsed+1.2;
+    this.onPedestrianBump?.(person,closing);
+    if(this.room && closing<3)return closing;
+    const fall=closing>(p.mode==='skate'?3.7:6.5);
+    const impulse=Math.min(6,closing*.52), ix=-hit.nx*impulse, iz=-hit.nz*impulse;
+    const seat=person.visit?.spot ?? person.spot;
+    if(seat && person.sitting && this.doorway?.occupied){
+      this.doorway.occupied.delete(seat);person.sitting=false;person.seat=null;person.lift=0;
+    }
+    if(this.bystanders.includes(person)){
+      // Vendors and diners are posted scenery until displaced. Their existing
+      // street handoff gives the fallen actor one owner and one rendered body.
+      if(fall && this.peopleReact){
+        person.absentUntil=this.elapsed+60;
+        this.moveEvents.push({kind:'bystanderHit',actor:person,x:person.x,z:person.z,vx:ix,vz:iz,lift:.55});
+      }
+    }else if(this.bikeTraffic?.riders.includes(person)){
+      if(fall && !person.crash){
+        person.crash={x:person.x,y:person.y,z:person.z,heading,lean:0};
+        person.speed=person.returnTime=0;
+        receiveImpulse(person,ix,iz,{fall,lift:.55});
+      }
+    }else{
+      const target=this.police.fieldOfficers.includes(person) ? this.police._respondFromPost(person) : person;
+      target.playerBumpUntil=person.playerBumpUntil;
+      receiveImpulse(target,ix,iz,{fall,lift:fall ? .55 : 0,rest:.5});
+    }
+    return closing;
   }
 
   _findSafePoint(x, z, radius, ignoreCar = null) {
@@ -2075,7 +2141,8 @@ export class Simulation {
     board.manual=grounded && !pop && !board.load && p.speed>.6 ? input.manual||0 : 0;
     if(wasGrinding){
       const nextX=p.x+p.velocityX*dt,nextZ=p.z+p.velocityZ*dt;
-      const nextRail=this.streetObjects.skateRail(nextX,p.y,nextZ,p.angle);
+      const obstacle=this._clipPeople(p,nextX,nextZ) || this._contact(nextX,nextZ,.30,false,p.y,p);
+      const nextRail=!obstacle && !this._nearCar(nextX,nextZ,.30,null,p.y) && this.streetObjects.skateRail(nextX,p.y,nextZ,p.angle);
       if(nextRail && !pop && p.speed>1){
         p.x=nextRail.x;p.z=nextRail.z;p.y=nextRail.y;p.angle=nextRail.angle;
         p.speed=Math.max(0,p.speed-1.05*dt);p.velocityX=Math.sin(p.angle)*p.speed;p.velocityZ=Math.cos(p.angle)*p.speed;
@@ -2118,15 +2185,20 @@ export class Simulation {
     const car = this._nearCar(next.x, next.z, .32, null, p.y);
     const hit = car && !feetClearCar(car,next.x,p.y,next.z) ? car : next.hit;
     p.x = next.x; p.z = next.z;
+    if(board.propShock){
+      this.pushPlayer(p.velocityX*.65,p.velocityZ*.65,{fall:true,lift:.45,rest:.35});
+      return;
+    }
     if (hit) {
       if (hit === car) { p.x += hit.nx*(hit.depth+.001); p.z += hit.nz*(hit.depth+.001); }
-      const closing = -(p.velocityX*hit.nx + p.velocityZ*hit.nz);
+      const closing = hit.person ? this._bumpPerson(hit) : -(p.velocityX*hit.nx + p.velocityZ*hit.nz);
       if (closing > 3.7 && hit.kind !== 'loading') {
         this.pushPlayer(p.velocityX*.60,p.velocityZ*.60,{fall:true,lift:.9,rest:.28});
         return;
       }
-      if (closing > 0) {
-        p.velocityX += closing*hit.nx; p.velocityZ += closing*hit.nz;
+      const inward=Math.max(0,-p.velocityX*hit.nx-p.velocityZ*hit.nz);
+      if (inward > 0) {
+        p.velocityX += inward*hit.nx; p.velocityZ += inward*hit.nz;
         p.speed = Math.hypot(p.velocityX,p.velocityZ);
         if (p.speed > .1) p.angle = Math.atan2(p.velocityX,p.velocityZ);
       }
@@ -2281,11 +2353,7 @@ export class Simulation {
           const contact={};
           [x,z]=clipRoomWalk(view,player,x,z,contact);
           if(contact.person){
-            const pace=Math.hypot(player.velocityX,player.velocityZ);
-            if(pace>1.2 && this.elapsed>=(this._roomBumpAt??0)){
-              this._roomBumpAt=this.elapsed+1.4;
-              this.onPedestrianBump?.(contact.person,pace);
-            }
+            if(!contact.person.reservedSpace)this._bumpPerson(contact);
             moved=roomLocal(room,x,z);
           }
           view.door?.push(at.a + skew*at.b,at.b,moved.a + skew*moved.b,moved.b,PLAYER_RADIUS,dt);
@@ -2328,6 +2396,7 @@ export class Simulation {
     }
     player.speed = Math.hypot(next.x - player.x, next.z - player.z) / dt;
     if (next.hit) {
+      if(next.hit.person)this._bumpPerson(next.hit);
       const inward = player.velocityX * next.hit.nx + player.velocityZ * next.hit.nz;
       if (inward < -3.4 && player.grounded && !(player.bumpUntil>this.elapsed) &&
           ['building','prop','bicycle'].includes(next.hit.kind)) {
