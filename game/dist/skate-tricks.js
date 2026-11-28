@@ -7,6 +7,14 @@ export const TRICKS = {
 
 export function flickStick(state,x,y,dt) {
   const magnitude=Math.hypot(x,y);
+  const depth=Math.abs(y);
+  const inManualBand=Math.abs(x)<.35 && depth>.26 && depth<.65;
+  if(state.locked){
+    // Holding a manual deliberately rearms the next flick. Passing through
+    // this band on the stick's spring-back should not arm another pop.
+    state.manualHold=inManualBand ? (state.manualHold||0)+dt : 0;
+    if(magnitude<.25 || state.manualHold>=.1)state.locked=false;
+  }else state.manualHold=0;
   if(Math.abs(y)>.65 && Math.abs(x)<.54 && !state.end && !state.locked){
     state.end=Math.sign(y);state.charge=0;state.arc=0;state.neutral=0;state.travel=0;
   }
@@ -27,8 +35,9 @@ export function flickStick(state,x,y,dt) {
       trick=x<0?'shove':'frontShove';
     }
     if(trick||state.neutral>.15){state.end=0;state.locked=Boolean(trick);}
-  }else if(magnitude<.25)state.locked=false;
-  return {trick,charge:state.charge||0,loading:Boolean(state.end),manual:!state.end&&!state.locked&&Math.abs(x)<.35&&Math.abs(y)>.26&&Math.abs(y)<.64 ? Math.sign(y):0};
+  }
+  const manual=inManualBand && !state.end ? Math.sign(y)*(depth-.26)/.39 : 0;
+  return {trick,charge:state.charge||0,loading:Boolean(state.end),manual};
 }
 
 export function startTrick(board,name,charge){

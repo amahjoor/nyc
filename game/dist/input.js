@@ -19,6 +19,7 @@ export class Input {
     this.context=context;
     this.controllerLayout='auto';this.ps5=false;this.psControls=new PS5Controls();
     this.lastDevice='keyboard';
+    this.keyManual=0;
     this.stick={};this.skateKeys={Digit1:"kickflip",Digit2:"heelflip",Digit3:"shove",Digit4:"nollie",Digit5:"frontShove"};
     this.lookDelta = 0;
     this.lookVertical = 0;
@@ -74,7 +75,7 @@ export class Input {
       if (e.code === 'ArrowUp' || e.code === 'Space' ||
           (playSurface && !interfaceHandled && this.context() !== 'menu' && playKey && !e.isComposing)) e.preventDefault();
       // Sample held movement even while the phone owns shortcuts and app navigation.
-      if (!e.repeat && e.code.startsWith('Shift') && this.shiftDown == null) this.shiftDown = e.timeStamp;
+      if (!e.repeat && e.code.startsWith('Shift') && !this.skating && this.shiftDown == null) this.shiftDown = e.timeStamp;
       if (!e.repeat) this.keys.add(e.code);
       if (!interfaceHandled && !e.repeat && e.code==='KeyH') this.pressHeadlights('keyboard',e.timeStamp);
       // X doubles as duck in a vehicle, where sample() reads the held key.
@@ -314,13 +315,14 @@ export class Input {
     this.stick={};this.nextTrick=null;this.spaceDown=null;this.spaceTrick=false;this.finger=null;this.skating=false;
     this.jogging=false;this.shiftDown=null;this.padPace=this.tapWindow=this.sprintWindow=0;this.padAim=false;
     this.keys.clear();this.touch.clear();this.aimToggled=false;
+    this.keyManual=0;
     for (const button of this.controlButtons) button.classList.remove('pressed');
   }
   sample(cameraYaw, dt, onFoot = true, skating = false, activity = null) {
     if(this.context()==='menu')this.releaseLook();
     if(this.hornInputs.size && this.context()!=='drive')for(const source of this.hornInputs)this.releaseHorn(source);
     if(this.cabPress && this.cabPress.source!=='pad')this.updateCabPress(true,dt);
-    if(!skating){this.stick={};this.nextTrick=null;this.spaceDown=null;this.finger=null;this.spaceTrick=false;}
+    if(!skating){this.stick={};this.nextTrick=null;this.spaceDown=null;this.finger=null;this.spaceTrick=false;this.keyManual=0;}
     this.skating=skating;this.sampledMode=skating?'skate':onFoot?'walk':'drive';
     let manual=0, grab=0, load=0, pushFoot=1;
     const has = (...keys) => keys.some(key => this.keys.has(key));
@@ -457,7 +459,13 @@ export class Input {
     const pop=this.nextTrick;this.nextTrick=null;
     if(skating){
       if(this.spaceDown!=null||this.finger)load=Math.min(1,(performance.now()-(this.spaceDown??this.finger.at))/380);
-      manual=manual||(run?1:0);grab=grab||(has('KeyJ')?-1:has('KeyL')?1:0);handbrake=false;
+      // A short hold lifts an axle slightly. Feathering the key keeps the deck
+      // low, and holding it for a quarter second reaches full weight transfer.
+      const balance=Number(has('ShiftLeft','ShiftRight'))-Number(has('KeyX'));
+      const delta=balance-this.keyManual;
+      this.keyManual+=Math.sign(delta)*Math.min(Math.abs(delta),dt*(balance ? 4 : 8));
+      manual=this.keyManual || manual || (this.touch.has('run') ? 1 : 0);
+      grab=grab||(has('KeyJ')?-1:has('KeyL')?1:0);handbrake=false;
     }
     return {
       skateTrick:pop?.name,charge:pop?.charge??load,load,manual,grab,pushFoot,

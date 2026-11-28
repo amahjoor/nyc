@@ -1812,7 +1812,7 @@ export class Simulation {
     const normalized = { forward: clamp(finite(input.forward), -1, 1), turn: clamp(finite(input.turn), -1, 1), lift: clamp(finite(input.lift), -1, 1), moveX: clamp(finite(input.moveX), -1, 1), moveZ: clamp(finite(input.moveZ), -1, 1), brake: Boolean(input.brake), handbrake: Boolean(input.handbrake), run: Boolean(input.run), jog: Boolean(input.jog) };
     if (Number.isFinite(input.aimYaw)) normalized.aimYaw = input.aimYaw;
     if(this.player.mode==='skate'){
-      normalized.load=clamp(finite(input.load),0,1);normalized.manual=Math.sign(input.manual||0);
+      normalized.load=clamp(finite(input.load),0,1);normalized.manual=clamp(finite(input.manual),-1,1);
       normalized.grab=Math.sign(input.grab||0);normalized.pushFoot=input.pushFoot===-1?-1:1;
       if(Object.hasOwn(TRICKS,input.skateTrick))this.player.board.queued={name:input.skateTrick,charge:clamp(finite(input.charge),0,1)};
     }
@@ -2165,7 +2165,8 @@ export class Simulation {
     const pop=board.queued || (jumping ? {name:'ollie',charge:0} : null);
     board.queued=null; board.feedback=Math.max(0,board.feedback-dt);
     board.load=input.load||0; board.kickWait=Math.max(0,board.kickWait-dt);
-    board.manual=grounded && !pop && !board.load && p.speed>.6 ? input.manual||0 : 0;
+    const manualPressure=!pop && !board.load ? input.manual||0 : 0;
+    board.manual=grounded && p.speed>.6 ? manualPressure : 0;
     if(wasGrinding){
       const nextX=p.x+p.velocityX*dt,nextZ=p.z+p.velocityZ*dt;
       const obstacle=this._clipPeople(p,nextX,nextZ) || this._contact(nextX,nextZ,.30,false,p.y,p);
@@ -2215,7 +2216,7 @@ export class Simulation {
       const stroke = Math.max(0, Math.sin((board.phase-.16) * 2 * Math.PI));
       const force = board.pushing ? input.forward * (1.1 + 7.8 * stroke) : 0;
       const brake = input.brake ? 7 : Math.max(0, -input.forward) * 7;
-      const gravity=-9.81*slope, drag=(board.manual ? .62 : .25)+.019*p.speed*p.speed;
+      const gravity=-9.81*slope, drag=.25+.37*Math.abs(board.manual)+.019*p.speed*p.speed;
       const pace=p.speed+(force-brake-drag+gravity)*dt;
       p.speed=clamp(pace,0,10);
       if(pace<0 && gravity<-.8 && !brake && !board.pushing){
@@ -2277,6 +2278,7 @@ export class Simulation {
         this._say('Bailed on landing');return;
       }
       board.landing=1;p.speed*=1-.3*landing.error;
+      if(p.speed>.6)board.manual=manualPressure;
     }
     const tilt = p.grounded ? -.15*board.manual : (board.trick==='nollie' ? .27 : -.27)*clamp(p.vy/(board.takeoff||3.25),-.45,1);
     board.pop += (tilt-board.pop)*(1-Math.exp(-18*dt));

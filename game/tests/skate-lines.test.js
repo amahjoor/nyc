@@ -18,6 +18,25 @@ function advance(sim,seconds,input={},fps=60){
   for(let i=0;i<Math.ceil(seconds*fps);i++)sim.step(input,1/fps);
 }
 
+test('a flip lands directly in a pressure-controlled manual and can pop again',()=>{
+  for(const fps of [30,120])for(const pressure of [-.8,.35]){
+    const sim=street(),p=sim.player;
+    sim.toggleSkateboard();p.speed=5;
+    sim.step({skateTrick:'kickflip',charge:1},1/fps);
+    for(let frame=0;!p.grounded && frame<fps*2;frame++){
+      assert.equal(p.board.manual,0);
+      sim.step({manual:pressure},1/fps);
+    }
+    assert.ok(p.grounded);assert.match(p.board.last,/Kickflip/);
+    assert.equal(p.board.manual,pressure);
+    advance(sim,.4,{manual:pressure},fps);
+    assert.ok(Math.abs(p.board.pop+.15*pressure)<.001);
+    sim.step({skateTrick:'nollie',charge:.8,manual:pressure},1/fps);
+    assert.equal(p.board.trick,'nollie');assert.equal(p.board.manual,0);
+    assert.equal(p.grounded,false);
+  }
+});
+
 test('walking and skating both stop at a pedestrian and a posted officer, even at 10 FPS',()=>{
   for(const skating of [false,true])for(const posted of [false,true]){
     const sim=street(),p=sim.player,actor={x:0,y:0,z:1.25,heading:0,look:{height:1.76}};

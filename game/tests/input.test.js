@@ -388,17 +388,55 @@ test('classic controller pacing holds a jog and sustains sprint only while press
   assert.equal(input.sample(0,.1).run,false);
 });
 
+test('keyboard alone links a kickflip, nose manual and nollie and feathers either axle',async t=>{
+  const {Simulation}=await import('../dist/simulation.js');
+  const {input,target,actions}=movementInput(t);
+  navigator.getGamepads=()=>[];
+  const sim=new Simulation({bounds:{minX:-100,maxX:100,minZ:-100,maxZ:100},
+    spawn:{x:0,z:0,angle:0},roads:[],buildings:[]});
+  sim.cars=[];sim.toggleSkateboard();
+  const p=sim.player;
+  const frame=()=>sim.step(input.sample(0,1/60,false,true),1/60);
+  const key=(type,code)=>target.emit(type,{code,target:{tagName:'CANVAS'},timeStamp:performance.now()});
+  frame();
+  key('keydown','KeyW');for(let i=0;i<90;i++)frame();key('keyup','KeyW');
+  assert.ok(p.speed>2);
+  key('keydown','Digit1');frame();key('keyup','Digit1');
+  assert.equal(p.board.trick,'kickflip');
+  key('keydown','KeyX');
+  for(let i=0;i<120&&!p.grounded;i++)frame();
+  assert.equal(p.board.last,'Kickflip');assert.equal(p.board.manual,-1);
+  key('keydown','Digit4');frame();key('keyup','Digit4');key('keyup','KeyX');
+  assert.equal(p.board.trick,'nollie');
+  for(let i=0;i<120&&!p.grounded;i++)frame();
+  assert.equal(p.board.last,'Nollie');assert.equal(p.board.manual,0);
+  for(const [code,sign] of [['ShiftLeft',1],['KeyX',-1]]){
+    key('keydown',code);frame();const shallow=p.board.manual*sign;
+    frame();assert.ok(shallow>0 && shallow<p.board.manual*sign && p.board.manual*sign<1);
+    key('keyup',code);for(let i=0;i<10;i++)frame();assert.equal(p.board.manual,0);
+  }
+  assert.deepEqual(actions,[]);assert.equal(input.jogging,false);
+  key('keydown','KeyX');frame();target.emit('blur');frame();
+  assert.equal(p.board.manual,0);
+});
+
 test('on a board the pad pushes with either foot, brakes, flicks without moving the camera, and steps off',t=>{
   const {input,pad,actions}=movementInput(t);
   const sample=()=>input.sample(0,1/30,false,true);
   pad.buttons[0].pressed=true;assert.equal(sample().forward,1);assert.deepEqual(actions,[]);
   pad.buttons[0].pressed=false;pad.buttons[2].pressed=true;assert.equal(sample().pushFoot,-1);
   pad.buttons[2].pressed=false;pad.buttons[1].pressed=true;assert.equal(sample().forward,-1);
-  pad.buttons[1].pressed=false;pad.axes[3]=.43;assert.equal(sample().manual,1);
+  pad.buttons[1].pressed=false;pad.axes[3]=.43;
+  const shallow=sample().manual;
+  pad.axes[3]=.58;assert.ok(shallow>0 && sample().manual>shallow);
   pad.axes[3]=1;for(let i=0;i<9;i++)sample();
   pad.axes[2]=-.65;pad.axes[3]=-.8;const pop=sample();
   assert.equal(pop.skateTrick,'kickflip');assert.ok(pop.charge>.7);
   assert.equal(sample().skateTrick,undefined);assert.equal(input.lookDelta,0);assert.equal(input.lookVertical,0);
+  pad.axes[2]=0;pad.axes[3]=-.5;
+  for(let i=0;i<5;i++)assert.ok(sample().manual<0);
+  pad.axes[3]=-1;assert.ok(sample().load>0);
+  pad.axes[3]=1;assert.equal(sample().skateTrick,'nollie');
   pad.buttons[7].value=1;assert.equal(sample().grab,1);assert.equal(sample().forward,0);
   pad.buttons[3].pressed=true;sample();assert.deepEqual(actions,['skate']);
 });

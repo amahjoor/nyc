@@ -75,7 +75,7 @@ Keyboard and mouse follow GTA V. On the same PC, a connected DualSense uses GTA 
 | Ollie / nollie | Hold and release Space / 4 | Load right stick down then flick up / reverse the gesture | Right stick |
 | Kickflip / heelflip | 1 / 2 | Load down, flick diagonally up-left / up-right | Right stick |
 | Pop shove-it / frontside shove-it | 3 / 5 | Scoop right stick from down around to left / right | Right stick |
-| Manual / nose manual | Hold Shift for manual | Hold right stick halfway down / up | Right stick |
+| Manual / nose manual | Hold Shift / X. Feather for a lower tilt | Hold right stick halfway down / up | Right stick |
 | Melon / indy grab | Hold J / L in the air | LT / RT | L2 / R2 |
 | Handbrake | Space | RB | Cross |
 | Show cash and health / expand radar | Z | D-pad down | D-pad down |
@@ -697,3 +697,5 @@ Search the in-game map for **skatepark**. McCarren Park Skatepark in Brooklyn ha
 Press **K** to take out the board. Push with **W**, carve with **A/D**, and hold then release **Space** to ollie. Approach along a rail or raised curb. Land with both trucks lined up for a 50–50, or turn a quarter rotation in the air to catch a boardslide. Pop off and steer the deck back in line to roll away. Downhill handrails carry speed. **[** saves your run-up, including heading, speed and stance. **]** retries it, including after a bail. On a board, controller D-pad left and right set and retry the marker. The Skateboard tab in Controls lists the right-stick flicks.
 
 The outlines use NYC Parks polygons B058-ZN01-SKATEPARK-01 and Q099-ZN06-SKATEPARK-01 at native metre scale. Selected obstacle positions were traced from NYC OTI's March 2024 aerial imagery. Obstacle cross-sections, heights and obscured details are gameplay approximations. [Park footprints](https://data.cityofnewyork.us/d/pvvr-75zk) · [NYC aerial imagery, CC BY 4.0](https://github.com/CityOfNewYork/nyc-geo-metadata/blob/main/Metadata/Metadata_AerialImagery.md) · [McCarren redesign](https://nyskateboarding.com/2016/08/10/closer-look-mccarren-skatepark-v2-2016/) · [Maloof course designer](https://www.sitedesigngroup.com/new-york-corona-maloof)
+
+Try a keyboard line at either park. Push with **W** and tap **1** for a kickflip. Hold **X** before touchdown to land in a nose manual, then tap **4** to nollie out. **Shift** balances on the rear wheels. Feather either balance key for a lower tilt. On a controller, right-stick depth sets the tilt. Skate 3 is the reference for board control and repeatable runs. Flatground, boxes and rails at Tompkins Square informed the decision to make everyday NYC curb lines playable as well. [EA's Skate 3 manual](https://www.gamesdatabase.org/Media/SYSTEM/Microsoft_Xbox_360/Manual/formated/Skate_3_-_2010_-_Electronic_Arts.pdf) · [Quartersnacks on Tompkins](https://quartersnacks.com/spots/downtown-manhattan/chinatown-east-village-l-e-s/tompkins-square-park/)
