@@ -96,7 +96,10 @@ import { planRoom, buildRoom, roomKind, hasRoom } from '../dist/interiors.js';
 import { doorBlips } from '../dist/map-blips.js';
 import { plateFor } from '../dist/license-plates.js';
 import { createDemographics } from '../dist/demographics.js';
-import { createTransitNetwork, busJourney } from '../dist/transit-network.js';
+import { busClock, busFare } from '../dist/passenger-bus.js';
+import { createStreetBuses } from '../dist/street-buses.js';
+import { worldPoint } from '../dist/subway-space.js';
+import { createTransitNetwork } from '../dist/transit-network.js';
 import { clockTime } from '../dist/subway-service.js';
 import { createBuses, createBusStops } from '../dist/bus.js';
 import { createSheds, planSheds, createShedMesh } from '../dist/sheds.js';
@@ -364,7 +367,7 @@ async function bootHarness({ stored = null, displayStored = null, unavailableSto
     createStreetDetail:(manifest,options)=>createStreetDetail(manifest,{...options,now:()=>timestamp}),
     renderStats, performanceName, availableCents, formatMoney, payFor, purchaseLimit, vehicleHandling, createDoorDebris, hasAlteredGlazing, carCondition, createCarSmoke, createCentralPark, GUN, carTop, setCarShell, nearestShotActor, shotObstruction, traceShopShot, fitFallPose, shared,
     fingerPose, pinchOffset, setHandSource, isOpen, setOpeningHours, roomPoint, roomLocal, crossesFixture, roomRayDistance, roomOccupants, roomUnderFire, seatApproach, seatEyeOffset, seatHeight, beginRegisterTake, updateClerk, registerAction, fleeShop, inviteCustomer, populateShop, roomOccupantHit, createHumanShop:(meta,options)=>createHumanShop(meta,{...options,base:'./human/'}), createHumanMesh, createMotion, createAnimator, fitPose, gripOffsetFor, writeMovements, createFigures, loadPerson, savePerson, foodPreviewOptions,openFoodCounter,openInventory,stepCounterOrder,promptTableService,browseShop, changeClothes, ownedWearables, wearing, createStreetLitter, createStreetScans, fittedLook, patrolAppearance, carriedItems,createFoodHand,createContainerTosses,
-    createSportsCourts, addCourtPlaces, createStatueOfLiberty, STATUE, castWalkStyle, Landscape, RoadPilot, AbortSignal, createGraphics, createStreetLife, createCityBirds, createWater, WATER_LEVEL, BOARDINGS, TRANSPORT, transportDestination, TransportFleet, createTransportScene, setVehicleLamps, OFFICER_LOOK, createPoliceScene, createCityLife, manhattanCore, createStreetSigns, createCrowd, dress, seeded, KIT, createStreetProps, createPlaceSource, placeName, joinPlaceSources, indexFootprints, solveFrontages, createStorefronts, createInteraction, createATM, CityRides, PhoneBank, createPhoneHand, createPhone, describePlace, createFleet, createVehicleMeshLibrary, designFor, createSwitchShot, createPickerFlight, createTileStore, offersAt, shopRows, planRoom, buildRoom, roomKind, hasRoom, doorBlips, plateFor, createDemographics, characterAt, createTransitNetwork, busJourney, clockTime, createBuses, createBusStops, createSheds, planSheds, createShedMesh, createDining, planDining, createDiningMesh, seatsOf, planStands, vendorOf, createStandMesh, createCollection, planTrash, createTrashMesh, aboveTheStreet, indexBikeLanes, createLaneMarkings, bikeLaneParking, createBikeTraffic, fitCyclist, PEDAL_PERIOD, createSkateboard, createBikeShare, planBikeDocks, createBikeDocks, menuFor, createSubway, createSubwayEntrances, SUBWAY_LAYER, FARE, indexKerbs, snapToKerb, formatDistance,
+    createSportsCourts, addCourtPlaces, createStatueOfLiberty, STATUE, castWalkStyle, Landscape, RoadPilot, AbortSignal, createGraphics, createStreetLife, createCityBirds, createWater, WATER_LEVEL, BOARDINGS, TRANSPORT, transportDestination, TransportFleet, createTransportScene, setVehicleLamps, OFFICER_LOOK, createPoliceScene, createCityLife, manhattanCore, createStreetSigns, createCrowd, dress, seeded, KIT, createStreetProps, createPlaceSource, placeName, joinPlaceSources, indexFootprints, solveFrontages, createStorefronts, createInteraction, createATM, CityRides, PhoneBank, createPhoneHand, createPhone, describePlace, createFleet, createVehicleMeshLibrary, designFor, createSwitchShot, createPickerFlight, createTileStore, offersAt, shopRows, planRoom, buildRoom, roomKind, hasRoom, doorBlips, plateFor, createDemographics, characterAt, createTransitNetwork, busClock, busFare, createStreetBuses, clockTime, createBuses, createBusStops, createSheds, planSheds, createShedMesh, createDining, planDining, createDiningMesh, seatsOf, planStands, vendorOf, createStandMesh, createCollection, planTrash, createTrashMesh, aboveTheStreet, indexBikeLanes, createLaneMarkings, bikeLaneParking, createBikeTraffic, fitCyclist, PEDAL_PERIOD, createSkateboard, createBikeShare, planBikeDocks, createBikeDocks, menuFor, createSubway, createSubwayEntrances, SUBWAY_LAYER, FARE, indexKerbs, snapToKerb, formatDistance,
     // Bundled survey cells only: these tests stay offline.
     createStreetscape:options=>createStreetscape({...options,live:false,now:()=>timestamp}),
     createPhoneLens,
@@ -380,7 +383,7 @@ async function bootHarness({ stored = null, displayStored = null, unavailableSto
     },
   });
   function close() {
-    vm.runInContext('if(typeof gameMap!=="undefined")gameMap?.dispose?.();if(typeof navigation!=="undefined")navigation?.dispose?.();if(typeof roadPilot!=="undefined")roadPilot?.dispose();sportsCourts?.dispose();centralPark?.dispose();landscape?.dispose();streetDetail?.dispose();streetscape?.dispose();streetLife?.dispose();cityBirds?.dispose();parkedCars?.dispose();distantTraffic?.dispose();signs?.dispose();crowd?.dispose();props?.dispose();storefronts?.dispose();subwayView?.dispose();subwayStairs?.dispose();busStops?.dispose();shedMesh?.dispose();diningMesh?.dispose();standMesh?.dispose();trashMesh?.dispose();bikeDocks?.dispose();water?.dispose();world?.dispose();ground?.dispose();gfx?.dispose();',context);
+    vm.runInContext('if(typeof gameMap!=="undefined")gameMap?.dispose?.();if(typeof navigation!=="undefined")navigation?.dispose?.();if(typeof roadPilot!=="undefined")roadPilot?.dispose();sportsCourts?.dispose();centralPark?.dispose();landscape?.dispose();streetDetail?.dispose();streetscape?.dispose();streetLife?.dispose();cityBirds?.dispose();parkedCars?.dispose();distantTraffic?.dispose();signs?.dispose();crowd?.dispose();props?.dispose();storefronts?.dispose();streetBuses?.dispose();subwayView?.dispose();subwayStairs?.dispose();busStops?.dispose();shedMesh?.dispose();diningMesh?.dispose();standMesh?.dispose();trashMesh?.dispose();bikeDocks?.dispose();water?.dispose();world?.dispose();ground?.dispose();gfx?.dispose();',context);
     for (const [key, descriptor] of original) {
       if (descriptor) Object.defineProperty(globalThis, key, descriptor);
       else delete globalThis[key];
@@ -3708,17 +3711,28 @@ test('transit map and curbside boarding follow a scheduled bus to its downstream
     await app.until(()=>app.elements.get('interaction-options').children.some(b=>b.children[0]?.textContent.startsWith('M1 toward')));
     const options=app.elements.get('interaction-options');
     options.children.find(b=>b.children[0].textContent.startsWith('M1 toward')).click();
-    const choice=options.children[2],name=choice.children[0].textContent;choice.click();
-    const journey=game.map.transit.journey;
-    assert.equal(journey.destination.name,name);
+    const vehicle=()=>[...game.streetBuses.vehicles].find(b=>b.stops[b.index]===first && b.canBoard && b.service.pattern.line.name==='M1');
+    for(let n=0;!vehicle() && n<140;n++)app.frames(1,100);
+    const bus=vehicle();assert.ok(bus,'scheduled M1 opens at its mapped curb');
+    const {frame}=bus,curb=worldPoint(frame,-1.77,0,4);
+    assert.equal(game.map.open,false);
+    assert.ok(Math.hypot(curb.x-pole.x,curb.z-pole.z)<17);
+    sim.travelTo({...curb,exact:true});app.face(frame.angle+Math.PI/2);
+    app.key('KeyW');
+    for(let n=0;!sim.busPassenger && n<25;n++)app.frames(1,100);
+    app.key('KeyW',false);assert.equal(sim.busPassenger?.bus,bus);
     assert.equal(sim.cash,10);
-    app.frames(4,100);
-    assert.ok(game.map.transit.marker);
-    app.click('transit-finish');app.click('transit-finish');
-    await app.until(()=>!game.map.open);
-    assert.equal(sim.cash,7);
-    assert.ok(Math.hypot(sim.player.x-journey.destination.x,sim.player.z-journey.destination.z)<20);
-    assert.ok(Math.abs(game.graphics.hours-(journey.arrival%86400)/3600)<.01);
+    app.key('KeyE');app.key('KeyE',false);assert.equal(sim.cash,7);
+    const next=bus.index+1;
+    // Advance the city clock to the next published call without skipping
+    // the normal bus update, passenger movement, or door checks.
+    game.graphics.setHours(((bus.arrivals[next]+2)%86400)/3600);
+    app.frames(2,100);
+    assert.equal(bus.index,next);assert.ok(bus.canExit);
+    app.face(bus.frame.angle-Math.PI/2);app.key('KeyW');
+    for(let n=0;sim.busPassenger && n<35;n++)app.frames(1,100);
+    app.key('KeyW',false);assert.equal(sim.busPassenger,null);
+    assert.ok(Math.hypot(sim.player.x-bus.stops[next].x,sim.player.z-bus.stops[next].z)<20);
     assert.equal(app.errors.length,0,app.errors[0]?.stack);
   }finally{app.close();}
 });

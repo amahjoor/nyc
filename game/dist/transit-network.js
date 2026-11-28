@@ -105,7 +105,7 @@ export function createTransitNetwork(data) {
 }
 
 // Project successive stops onto the ordered route, preserving travel direction on loops.
-function projectStops(network,pattern) {
+export function projectStops(network,pattern) {
   if(pattern.projection)return pattern.projection;
   const points=pattern.shape.points, distances=[0];
   for(let i=1;i<points.length;i++)distances.push(distances[i-1]+Math.hypot(points[i][0]-points[i-1][0],points[i][1]-points[i-1][1]));

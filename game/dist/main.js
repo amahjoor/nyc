@@ -88,7 +88,9 @@ import { offersAt, shopRows, vehicleHandling } from './garage.js';
 import { planRoom, roomKind, hasRoom } from './interiors.js';
 import { doorBlips } from './map-blips.js';
 import { createDemographics } from './demographics.js';
-import { createTransitNetwork, busJourney } from './transit-network.js';
+import { busClock, busFare } from './passenger-bus.js';
+import { createStreetBuses } from './street-buses.js';
+import { createTransitNetwork } from './transit-network.js';
 import { clockTime } from './subway-service.js';
 import { createBuses, createBusStops } from './bus.js';
 import { createSheds, planSheds, createShedMesh } from './sheds.js';
@@ -102,7 +104,7 @@ import { createBikeTraffic } from './bike-traffic.js';
 import { createSkateboard } from './skateboard.js';
 import { createBikeShare, planBikeDocks, createBikeDocks } from './bikes.js';
 import { menuFor } from './menu.js';
-import { createSubway, createSubwayEntrances, SUBWAY_LAYER, FARE } from './subway.js';
+import { createSubway, createSubwayEntrances, SUBWAY_LAYER } from './subway.js';
 import { indexKerbs, snapToKerb } from './street-props.js';
 import { formatDistance } from './phone.js';
 
@@ -274,7 +276,7 @@ const roomSightline=new THREE.Ray(),roomBounds=new THREE.Box3(),roomHit=new THRE
 let demographics=createDemographics(null);
 // The buses: their stops, those drawn nearby, and the one the player is waiting at.
 let buses=null, busStops=null, stopHere=null;
-let transitNetwork=null, transitRequest=null, busTimesRequest=null, busRide=null;
+let transitNetwork=null, transitRequest=null, busTimesRequest=null, streetBuses=null, busClockLocal=false, busRetryAt=0;
 const loadData=async file=>{const response=await fetch('./'+file,{signal:AbortSignal.timeout(20000)});if(!response.ok)throw new Error('The city data could not load. Reload to try again.');return response.json();};
 function loadTransitNetwork(){
   if(!transitRequest)transitRequest=loadData('transit-network.json').then(data=>{
@@ -293,8 +295,22 @@ function loadBusTimes(){
   return busTimesRequest;
 }
 
+function streetBusService(network,times){
+  return streetBuses ||= createStreetBuses({network,timetable:times,scene,sim,
+    kerb:(x,z)=>kerbIndex&&snapToKerb(kerbIndex,x,z,14),heightAt:(x,z)=>streetSurface(x,z,{mode:'drive',referenceHeight:groundHeight(x,z)})?.elevation??groundHeight(x,z),
+    turnCamera:delta=>{yaw+=delta;},paid:()=>{saveProgress('Bus fare');announce('Bus fare paid');},
+    onExit:()=>{if(!subwayVisit)$('subway-status').hidden=true;chaseHeight=null;snapChase=true;}});
+}
+// The subway also writes this shared panel directly between bus rides.
+function setTransitText(id,value){
+  const field=$(id);
+  if(field.textContent!==value)field.textContent=value;
+}
+function setTransitClock(now){
+  gfx.hours=((now%86400)+86400)%86400/3600;weekday=((Math.floor(now/86400)%7)+7)%7;clockWas=gfx.hours;
+}
 async function openBusDepartures(pole){
-  const available=()=>!mapOpen&&!paused&&!traveling&&!busRide&&!sim.room&&sim.player.mode==='walk'&&Math.hypot(sim.player.x-pole.x,sim.player.z-pole.z)<3;
+  const available=()=>!mapOpen&&!paused&&!traveling&&!sim.busPassenger&&!sim.room&&sim.player.mode==='walk'&&Math.hypot(sim.player.x-pole.x,sim.player.z-pole.z)<3;
   try{
     const network=await loadTransitNetwork(),times=await loadBusTimes();
     if(!available())return;
@@ -303,34 +319,17 @@ async function openBusDepartures(pole){
     const now=weekday*86400+gfx.hours*3600,plan=gameMap.transit.trip?.legs[0];
     const rows=network.departures(stop,now,times).map(service=>{
       const {pattern,time}=service,days=Math.floor(time/86400)-Math.floor(now/86400);
-      return {service,name:pattern.line.name+' toward '+pattern.head,note:clockTime(time)+(days?' · '+['Mon','Tue','Wed','Thu','Fri','Sat','Sun'][Math.floor(time/86400)%7]:'')+' · next '+network.stops[pattern.stops[service.k+1]].name};
+      return {service,name:pattern.line.name+' toward '+pattern.head,note:clockTime(time)+(days?' · '+['Mon','Tue','Wed','Thu','Fri','Sat','Sun'][Math.floor(time/86400)%7]:'')+' · next '+network.stops[pattern.stops[service.k+1]].name+' · '+(busFare(pattern.line.name)?'$'+busFare(pattern.line.name).toFixed(2):'Fare-free')};
     });
     interaction.openList(stop.name,rows,({service})=>{
-      const p=service.pattern,choices=[];
-      for(let i=service.k+1;i<p.stops.length;i++)if(!p.noExit.has(i)){
-        choices.push({i,name:network.stops[p.stops[i]].name,note:clockTime(service.base+service.offsets[i])+' · '+(i-service.k)+' stops'});
-      }
-      interaction.openList(p.line.name+' toward '+p.head,choices,({i})=>{
-        const journey=busJourney(network,service,i);
-        busRide={journey,clock:journey.time,paint:0,arriving:false};
-        gameMap.transit.setNetwork(network);
-        gameMap.transit.startRide(journey,finishBusRide);
-      },{available,message:'Choose where to get off.',index:choices.findIndex(c=>p.stops[c.i]===plan?.to.index)});
-    },{available,cash:sim.cash,message:rows.length?'Choose a departure · $'+FARE.toFixed(2):'No departures from this stop.',index:rows.findIndex(r=>r.service.pattern===plan?.pattern)});
+      const fleet=streetBusService(network,times);
+      const clock=busClock(weekday*86400+gfx.hours*3600,now);
+      if(clock>service.time){announce('That bus has departed. Check the next departure.');return;}
+      const when=fleet.waitFor(service);
+      setTransitClock(Math.max(clock,when));
+      announce(service.pattern.line.name+' toward '+service.pattern.head+' · Wait at the front door');
+    },{available,cash:sim.cash,message:rows.length?'Choose a scheduled departure to advance the wait.':'No departures from this stop.',index:rows.findIndex(r=>r.service.pattern===plan?.pattern)});
   }catch{if(available())announce('The bus timetable could not load. Press E to retry.');}
-}
-
-async function finishBusRide(){
-  const ride=busRide;
-  if(!ride||ride.arriving)return;
-  ride.arriving=true;
-  const {journey}=ride,stop=journey.destination;
-  const arrived=await travel({x:stop.x,z:stop.z,name:stop.name,exact:true,busExit:true});
-  busRide=null;gameMap.setPlayer(sim.player);gameMap.transit.endRide();gameMap.setOpen(false);
-  if(!arrived){announce('Could not load the destination. You are still at the boarding stop.');return;}
-  if(!payFor(sim,FARE,'Bus ride'))sim.offence('fare');
-  gfx.setHours((journey.arrival%86400)/3600);weekday=Math.floor(journey.arrival/86400)%7;clockWas=gfx.hours;
-  saveProgress('Bus ride');announce(journey.pattern.line.name+' · '+stop.name+' · '+clockTime(journey.arrival));
 }
 
 // Sidewalk sheds: the buildings permitted one, and those standing nearby.
@@ -550,7 +549,7 @@ const input=new Input(canvas, action, interfaceKey, weaponControls, index=>{
   if(cityView && !mapOpen && navigation?.handlePad(index))return true;
   if(!input.ps5 && index===15 && streetControls() && !interactionPrompt() && (standHere || shopHere || sim?.room)){action('shop');return true;}
   return false;
-},()=>streetControls() || subwayVisit && !paused && !mapOpen && !interaction?.open && !phone?.open ? sim.player.mode : 'menu', activeHeadlightCar);
+},()=>streetControls() || (subwayVisit || sim?.busPassenger) && !paused && !mapOpen && !interaction?.open && !phone?.open ? sim.player.mode : 'menu', activeHeadlightCar);
 const cameraTarget=new THREE.Vector3(), desiredCamera=new THREE.Vector3(), cameraForward=new THREE.Vector3();
 let walkingLookBackYaw=null;
 function walkingControlYaw(){
@@ -702,7 +701,7 @@ let grabbedPerson=null, menuGrapple=false, shoulderSide=1;
 let lockedPerson=null, queuedStrike=null, wheelSelection=null, wheelOpened=0, wheelChanged=false;
 function streetControls(allowPhone=false){
   return Boolean(started && bootReady && sim && !paused && !traveling && !cityView && !aerialView && !mapOpen &&
-    !subwayVisit && !viewOverride && !switchShot.active && !sim.ending && !atmTerminal?.active && (allowPhone || !phone?.open) && !interaction?.open);
+    !subwayVisit && !sim.busPassenger && !viewOverride && !switchShot.active && !sim.ending && !atmTerminal?.active && (allowPhone || !phone?.open) && !interaction?.open);
 }
 function activeHeadlightCar() {
   if (streetControls() && sim.player.mode==='drive' && !sim.vehicle?.destroyed) return sim.vehicle;
@@ -745,7 +744,7 @@ function meleeFocus(controls){
   }
 }
 function weaponControls(){
-  return Boolean(!subwayVisit && started && bootReady && sim?.player.armed && sim.player.mode==='walk' && !sim.player.move && !sim.player.reaction && !sim.seat && !sim.doorway?.take && !sim.ending && !paused && !traveling && !cityView && !aerialView && !viewOverride && !switchShot.active && !mapOpen && !atmTerminal?.active && !phone?.open && !interaction?.open);
+  return Boolean(!subwayVisit && !sim?.busPassenger && started && bootReady && sim?.player.armed && sim.player.mode==='walk' && !sim.player.move && !sim.player.reaction && !sim.seat && !sim.doorway?.take && !sim.ending && !paused && !traveling && !cityView && !aerialView && !viewOverride && !switchShot.active && !mapOpen && !atmTerminal?.active && !phone?.open && !interaction?.open);
 }
 function focusedAim(){return input.aiming && !sim.seat;}
 // The pistol is pointed only while it is being aimed, and for a moment around each shot. The rest of the time it is carried
@@ -894,7 +893,7 @@ function action(name,event) {
   }
   if(name==='unarmed' || name==='pistol'){selectLoadout(name==='pistol'?sim.weaponSlots.indexOf('pistol'):0);return;}
   if(name==='psInteract'){
-    if(subwayVisit)name='interact';
+    if(subwayVisit || sim.busPassenger)name='interact';
     else if(sim.player.mode!=='walk')name='vehicle';
     else {
       const hint=interactionPrompt();
@@ -925,7 +924,7 @@ function action(name,event) {
   if(name==='nextCamera'){
     if(!started || paused || mapOpen || traveling)return;
     if(cityView || aerialView){setView('street');return;}
-    if(firstPerson || subwayVisit){farCamera=false;switchPerspective();}
+    if(firstPerson || subwayVisit || sim.busPassenger){farCamera=false;switchPerspective();}
     else if(!farCamera)action('camera');
     else switchPerspective();
     return;
@@ -941,7 +940,11 @@ function action(name,event) {
     if(name==='map')interaction.close();
     else if(name!=='phone')return;
   }
-  if(busRide)return;
+  if(sim.busPassenger && name==='interact'){
+    if(!mapOpen&&!paused&&!traveling)sim.busPassenger.interact();
+    return;
+  }
+  if(sim.busPassenger && !['pause','map','cash','phone','inventory'].includes(name))return;
   if(subwayVisit && name==='interact'){
     if(!mapOpen&&!paused&&!traveling)subwayVisit.interact();
     return;
@@ -1435,7 +1438,7 @@ $('shadows-button').addEventListener('click',()=>{
 $('time-button').addEventListener('click',()=>{action('time');$('pause-clock').textContent=pauseClock();});
 function fromMenu(run){return event=>{if($('pause-dialog').open)togglePause(false);run(event);};}
 $('view-button').addEventListener('click',()=>action('view'));
-$('first-person-button').addEventListener('click',()=>{if(!busRide)switchPerspective();});
+$('first-person-button').addEventListener('click',()=>{switchPerspective();});
 $('open-map-button').addEventListener('click',fromMenu(()=>action('map')));
 $('city-button').addEventListener('click',fromMenu(()=>{if(!started&&bootReady){$('start-button').click();return;}setView(cityView?'street':'city');}));
 $('road-pilot-mode-button').addEventListener('click',()=>{
@@ -3100,6 +3103,16 @@ function updateCamera(dt) {
   }
   if(shoulderActive){updateShoulderCamera(p);blendShoulderCamera(p,dt);return;}
   yaw+=look;pitch=clamp(pitch+vertical,.17,.85);lookIdle=look||vertical?0:lookIdle+dt;
+  if(sim.busPassenger){
+    const seat=sim.busPassenger,angle=yaw-seat.bus.frame.angle;
+    const dx=-Math.sin(angle),dz=-Math.cos(angle);
+    const side=dx>0?1.10:-1.10,end=dz>0?5.57:-5.57;
+    const back=Math.max(.05,Math.min(1.85,dx?(side-seat.x)/dx:Infinity,dz?(end-seat.z)/dz:Infinity));
+    const sin=Math.sin(yaw),cos=Math.cos(yaw),eye=p.y+1.43;
+    camera.position.set(p.x-sin*back,eye+.19*back,p.z-cos*back);
+    camera.lookAt(p.x+sin*.30,eye,p.z+cos*.30);
+    camera.near=.035;camera.fov=60;camera.updateProjectionMatrix();return;
+  }
   if(subwayVisit){
     const eye=p.y+1.38,cabinEye=subwayVisit.cabinEye(yaw,pitch,eye);
     const back=cabinEye?0:subwayVisit.cameraReach(yaw,pitch,eye);
@@ -3257,11 +3270,11 @@ let currentInteractPrompt=null;
 function updateTouchAction(refresh){
   const p=sim.player;
   const enabled=matchMedia('(pointer:coarse)').matches&&started&&bootReady&&!paused&&!traveling&&!cityView&&!mapOpen&&!switchShot.active&&!viewOverride
-    && !phone?.open&&!interaction?.open&&!busRide&&!subwayVisit&&!sim.ending&&!p.reaction&&!p.move;
+    && !phone?.open&&!interaction?.open&&!sim.busPassenger&&!subwayVisit&&!sim.ending&&!p.reaction&&!p.move;
   if(!enabled)currentInteractPrompt=null;
   else if(refresh)currentInteractPrompt=interactionPrompt();
   const transitAction=sim.subway&&({gate:'FARE',services:'TRAINS',leave:'EXIT'}[sim.subway.journey.action]);
-  hud.text('touch-enter',transitAction||currentInteractPrompt?.touch||(p.mode==='walk'?'ENTER':'EXIT'));
+  hud.text('touch-enter',(sim.busPassenger?(sim.busPassenger.reader?'PAY FARE':'REQUEST STOP'):null)||transitAction||currentInteractPrompt?.touch||(p.mode==='walk'?'ENTER':'EXIT'));
 }
 
 let lastEntry=null, entryTitleUntil=0;
@@ -3328,19 +3341,27 @@ function frame(now) {
       }
     }
     updateGunFeel(dt);updateShoulderLook(controls,dt);
-    if(busRide&&!busRide.arriving){
-      busRide.clock=Math.min(busRide.journey.arrival,busRide.clock+dt*45);
-      busRide.paint-=dt;
-      if(busRide.paint<=0){gameMap.transit.updateRide(busRide.clock);busRide.paint=.16;}
-      if(busRide.clock>=busRide.journey.arrival)finishBusRide();
-    }
     // Nobody steers a player they cannot see: they stand where they were put until the shot comes down.
     if(switchShot.active)controls={forward:0,turn:0,brake:false,run:false,moveX:0,moveZ:0};
     if(switchShot.active!==switchShotLive){switchShotLive=switchShot.active;for(const id of ['hud','mission-panel','wanted','touch-controls'])$(id).classList.toggle('switch-shot',switchShotLive);}
     if(!paused&&!traveling&&!cityView&&!mapOpen&&bootReady){
       if(subwayVisit && interaction?.open)controls={};
-      if(!subwayVisit)selectDoorway();
-      enterSubwayOnFoot(controls);sim.step(controls,dt);cityRides?.update();elapsed+=dt;
+      if(!subwayVisit && !sim.busPassenger)selectDoorway();
+      const p=sim.player,previous={x:p.x,z:p.z};
+      if(!streetBuses && transitNetwork && busStops?.stops.length && sim.elapsed>=busRetryAt){
+        busRetryAt=sim.elapsed+30;
+        loadBusTimes().then(times=>streetBusService(transitNetwork,times)).catch(()=>{});
+      }
+      const busTime=weekday*86400+gfx.hours*3600;
+      busClockLocal=!subwayVisit && streetBuses?.update(busTime,dt,p);
+      // The city normally advances 48 times faster. Near a bus use real
+      // seconds so a scheduled stop lasts long enough to actually walk aboard.
+      if(busClockLocal)setTransitClock(busTime+dt);
+      if(!sim.busPassenger)enterSubwayOnFoot(controls);
+      const wasPassenger=Boolean(sim.busPassenger);
+      sim.step(controls,dt);
+      if(!wasPassenger && !subwayVisit)streetBuses?.streetStep(previous,!interaction?.open && !switchShot.active);
+      cityRides?.update();elapsed+=dt;
     }
     atmTerminal?.check();
     showEnding();
@@ -3356,6 +3377,13 @@ function frame(now) {
     const now=subwayVisit.journey.now;
     gfx.hours=(now%86400)/3600;weekday=Math.floor(now/86400)%7;clockWas=gfx.hours;
     subwayVisit.draw();subwayStairs.openings.cabinAt(subwayVisit.cabin);
+  }
+  if(sim.busPassenger){
+    const ride=sim.busPassenger,bus=ride.bus,{pattern}=bus.service;
+    $('subway-status').hidden=false;
+    setTransitText('subway-location',pattern.line.name+'  '+pattern.head);
+    setTransitText('subway-service',bus.docked?'At '+bus.stops[bus.index].name:'Next stop · '+bus.next.name);
+    setTransitText('subway-action',ride.reader?'E · Pay $'+bus.fare.toFixed(2)+' fare · Walk down the aisle to skip':bus.canExit?'Walk through an open door to exit':bus.requested?'Stop requested':'E · Request next stop');
   }
   const flash = input.headlightFlash;
   if (flash!==flashingHeadlightCar) {
@@ -3414,7 +3442,7 @@ function frame(now) {
   const immersed=cameraWater && camera.position.y<cameraWater.level;
   water.waterfront.underwater(camera.position,Boolean(immersed&&cameraWater.tidal));
   water.waterfront.update(lit,terrainHeight,landscapeRevision,cityView&&!viewOverride);
-  gfx.update(dt,{underwater:Boolean(immersed),focus:lit,overview:(cityView&&!viewOverride)||aloft,paused:paused||mapOpen||Boolean(subwayVisit),height:viewHeight});
+  gfx.update(dt,{underwater:Boolean(immersed),focus:lit,overview:(cityView&&!viewOverride)||aloft,paused:paused||mapOpen||Boolean(subwayVisit)||Boolean(busClockLocal),height:viewHeight});
   // The streets under an aircraft are not driven on: they are fetched again when the view comes down.
   if(bootReady&&!traveling&&!aloft)refreshRoads();
   if(bootReady&&started&&!traveling&&!cityView)refreshParkedCars();
@@ -3651,6 +3679,13 @@ function frame(now) {
     let hint='';
     if(standHere)hint=placeName(standHere.place);
     if(stopHere)hint=stopHere.stop.name+' · '+stopHere.stop.lines.slice(0,5).join(' ');
+    if(stopHere && streetBuses){
+      for(const bus of streetBuses.vehicles){
+        if(bus.canBoard && bus.stops[bus.index].index===stopHere.stop.networkIndex){
+          hint=bus.service.pattern.line.name+' toward '+bus.service.pattern.head+(bus.allDoors?' · Board at either door':' · Walk through the front door');break;
+        }
+      }
+    }
     if(stairHere)hint=stairHere.station.name.toUpperCase()+' · '+stairHere.station.routes+(stairHere.entry===false?' · EXIT ONLY':'');
     if(started && !subwayVisit && !sim.room && !facing && !stairHere && !stopHere && !standHere && !cityView && !mapOpen){
       hint=policeScene.identify(sim.player,sim.police.officers)||'';
@@ -4051,6 +4086,7 @@ async function travel(place,recovery=null){
     placeDestinations=[];
     sim.setActiveCity({roads,buildings,missionPoints:destinationsFor(roads,target)},{spawn:{...target,name:place.name,exact:Boolean(place.exact)}});
     if(sim.mission.phase==='active' && !place.busExit){sim.mission.phase='failed';announce('Travel canceled the active delivery. Your earnings are saved.');}
+    streetBuses?.reset();busClockLocal=false;
     if(subwayVisit){finishSubway();sim.updateGrounding();}
     city=sim.city;yaw=sim.player.angle;roadCell='';chaseHeight=null;chaseEyeOffset=null;
     camera.position.set(sim.player.x-Math.sin(yaw)*12,(sim.player.y||0)+9,sim.player.z-Math.cos(yaw)*12);
@@ -4439,7 +4475,7 @@ async function boot() {
   }).catch(()=>null);
   const b=city.bounds;camera.position.set((b.minX+b.maxX)/2-14000,44000,(b.minZ+b.maxZ)/2+32000);
   navigation=createCityNavigation({canvas,camera,input,bounds:city.bounds,heightAt:terrainHeight,onTravel:travel,onMapPickStart:()=>pickerFlight.cancel(),onMapPick:cue=>audio.interfaceCue(cue),onDestinationSelected:focusCityDestination,getPresets:cityPresets,getDefaultPlaces:defaultCityPresets,searchLocal:findLocally});
-  window.nycGame={graphics:gfx,get playerBody(){return playerBody;},enter:front=>goIn(front),get streetscape(){return streetscape;},get streetLife(){return streetLife;},get policeDetails(){return policeScene.details.actors;},get parkedCars(){return parkedCars;},get distantTraffic(){return distantTraffic;},get world(){return world;},get simulation(){return sim;},get signs(){return signs;},get crowd(){return crowd;},get props(){return props;},get places(){return placeSource;},get storefronts(){return storefronts;},get fronts(){return fronts;},get phone(){return phone;},get fleet(){return fleet;},get subway(){return subway;},get subwayJourney(){return subwayVisit?.journey||null;},get buses(){return buses;},get sheds(){return sheds;},get dining(){return dining;},get standMesh(){return standMesh;},get aloft(){return aloft;},get viewHeight(){return viewHeight;},get trash(){return trashMesh;},get weekday(){return weekday;},set weekday(day){weekday=((day%7)+7)%7;},get map(){return gameMap;},findLocally,get bikeTraffic(){return bikeTraffic;},get bikeShare(){return bikeShare;},get bikeDocks(){return bikeDocks;},get diningMesh(){return diningMesh;},get shedMesh(){return shedMesh;},get busStops(){return busStops;},get demographics(){return demographics;},get subwayStairs(){return subwayStairs;},get cityLife(){return cityLife;},heightAt:(x,z)=>terrainHeight(x,z),travel:place=>travel(place),get streetDetail(){return streetDetail;},get landscape(){return landscape;},get centralPark(){return centralPark;},get statue(){return statue;},setView:view=>{viewOverride=view&&Array.isArray(view.position)&&Array.isArray(view.target)?view:null;},getState:()=>({time:gfx.clock,switching:switchShot.active,player:{...sim.player},heat:sim.heat,health:sim.health,mission:{...sim.mission},cash:sim.cash,deliveries:sim.deliveries,cars:sim.cars.length,parkedCars:sim.cars.filter(car=>car._kerb).length,buildings:buildings.length,totalBuildings:cityIndex.stats.buildingFeatures,stream:world.getStatus(),ground:ground.getStatus(),streetDetail:streetDetail?.getStatus()||null,streetscape:streetscape?.getStatus()||null,landscape:landscape?.getStatus()||null,reconstruction:reconstructionReview?{model:reconstructionReview.model,summary:reconstructionReview.summary}:null,roadReconstruction:roadReconstructionReview?{model:roadReconstructionReview.model,summary:roadReconstructionReview.summary}:null,roadPilot:roadPilot?roadPilot.getStatus():{ready:false,loading:Boolean(roadPilotLoading),error:roadPilotError},navigation:navigation.getState(),map:gameMap.getState(),routeGuidance,cityView,aerialView,firstPersonView:firstPersonActive(),traveling,bootReady,shadows:{enabled:shadowsEnabled,active:renderer.shadowMap.enabled},drawCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles,started,paused})};
+  window.nycGame={graphics:gfx,get playerBody(){return playerBody;},enter:front=>goIn(front),get streetscape(){return streetscape;},get streetLife(){return streetLife;},get policeDetails(){return policeScene.details.actors;},get parkedCars(){return parkedCars;},get distantTraffic(){return distantTraffic;},get world(){return world;},get simulation(){return sim;},get signs(){return signs;},get crowd(){return crowd;},get props(){return props;},get places(){return placeSource;},get storefronts(){return storefronts;},get fronts(){return fronts;},get phone(){return phone;},get fleet(){return fleet;},get subway(){return subway;},get subwayJourney(){return subwayVisit?.journey||null;},get streetBuses(){return streetBuses;},get buses(){return buses;},get sheds(){return sheds;},get dining(){return dining;},get standMesh(){return standMesh;},get aloft(){return aloft;},get viewHeight(){return viewHeight;},get trash(){return trashMesh;},get weekday(){return weekday;},set weekday(day){weekday=((day%7)+7)%7;},get map(){return gameMap;},findLocally,get bikeTraffic(){return bikeTraffic;},get bikeShare(){return bikeShare;},get bikeDocks(){return bikeDocks;},get diningMesh(){return diningMesh;},get shedMesh(){return shedMesh;},get busStops(){return busStops;},get demographics(){return demographics;},get subwayStairs(){return subwayStairs;},get cityLife(){return cityLife;},heightAt:(x,z)=>terrainHeight(x,z),travel:place=>travel(place),get streetDetail(){return streetDetail;},get landscape(){return landscape;},get centralPark(){return centralPark;},get statue(){return statue;},setView:view=>{viewOverride=view&&Array.isArray(view.position)&&Array.isArray(view.target)?view:null;},getState:()=>({time:gfx.clock,switching:switchShot.active,player:{...sim.player},heat:sim.heat,health:sim.health,mission:{...sim.mission},cash:sim.cash,deliveries:sim.deliveries,cars:sim.cars.length,parkedCars:sim.cars.filter(car=>car._kerb).length,buildings:buildings.length,totalBuildings:cityIndex.stats.buildingFeatures,stream:world.getStatus(),ground:ground.getStatus(),streetDetail:streetDetail?.getStatus()||null,streetscape:streetscape?.getStatus()||null,landscape:landscape?.getStatus()||null,reconstruction:reconstructionReview?{model:reconstructionReview.model,summary:reconstructionReview.summary}:null,roadReconstruction:roadReconstructionReview?{model:roadReconstructionReview.model,summary:roadReconstructionReview.summary}:null,roadPilot:roadPilot?roadPilot.getStatus():{ready:false,loading:Boolean(roadPilotLoading),error:roadPilotError},navigation:navigation.getState(),map:gameMap.getState(),routeGuidance,cityView,aerialView,firstPersonView:firstPersonActive(),traveling,bootReady,shadows:{enabled:shadowsEnabled,active:renderer.shadowMap.enabled},drawCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles,started,paused})};
   startupPhase(.35,'Loading streets and buildings…',.58);
   requestAnimationFrame(frame);
   const [roads]=await Promise.all([roadStream.loadAround(seed.spawn),world.prepareAt(seed.spawn,300),landscapeReady]);

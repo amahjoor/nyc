@@ -287,7 +287,9 @@ The bundled regular MTA timetable covers 496 station stops in 445 complexes, inc
 
 ## The buses
 
-Open **Pause → Map → Open map → Transit** to explore subway lines and bus routes, or pin a destination to plan a commute with up to two transfers. Walking links are approximate. At a bus pole press **E**, pick a departure by line, headsign and time, then choose a downstream stop. The ride follows the published shape on the map and advances the game clock to arrival. **Skip to arrival** completes the same ride. A completed bus trip costs the in-game $3 fare.
+Open **Pause → Map → Open map → Transit** to explore subway lines and bus routes, or pin a destination to plan a commute with up to two transfers. Walking links are approximate. Watch the route and destination on the approaching bus. Walk through its open front door, or use either door on Select Bus Service. Press **E** beside the reader to pay ($3 local or $7.25 express), or walk down the aisle to skip payment and risk a fare-evasion report. The Q70 is fare-free. [MTA bus riding guide](https://www.mta.info/guides/riding-the-bus)
+
+Buses follow their scheduled trip through the street. The interior display names the next stop. Press **E** in the aisle to request it, then walk out through an open door. At a bus pole, **E** shows upcoming departures and lets you advance the wait for a particular trip. Buses run near the player, with playable door intervals and an approximation of each curb berth.
 
 The offline network uses the MTA subway and six bus GTFS feeds for the week of November 16, 2026. To rebuild for another service week, run `python scripts/build-transit-network.py --cache /path/to/feed-cache --week YYYY-MM-DD` with a Monday covered by all seven archives. The importer downloads missing archives and writes `dist/transit-network.json` and `dist/bus-timetable.json`. Use a fresh cache to download newer feeds.
 

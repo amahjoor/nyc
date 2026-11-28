@@ -1002,7 +1002,7 @@ export class Simulation {
       car.pitch = -Math.atan2((fl + fr - rl - rr) / 2, axle.front - axle.rear);
       car.roll = Math.atan2((fr + rr - fl - rl) / 2, axle.x * 2);
     }
-    if (this.player.mode==='walk' && this.player.water || this.player.mode === 'transport' || this.subway || this.room || this.seat) return;
+    if (this.player.mode==='walk' && this.player.water || this.player.mode === 'transport' || this.subway || this.busPassenger || this.room || this.seat) return;
     const vehicle = this.player.vehicleId && this.cars.find(car => car.id === this.player.vehicleId);
     if(vehicle && this.player.mode==='passenger'){
       const p=this.player;
@@ -1757,7 +1757,7 @@ export class Simulation {
 
   _tick(input, dt) {
     this.elapsed += dt;
-    if(this.player.mode!=='walk' || this.room || this.subway)this.player.water=null;
+    if(this.player.mode!=='walk' || this.room || this.subway || this.busPassenger)this.player.water=null;
     this.shopping.tick();
     if (this.streetObjects.moving.size) this.streetObjects.step(dt,
       (x,z,r,y)=>this._contact(x,z,r,false,y), (x,z)=>this.groundHeight(x,z));
@@ -1916,7 +1916,7 @@ export class Simulation {
   _hitPeople(car) {
     const speed = vehicleTravelSpeed(car);
     if (!(speed > .02)) return;
-    if (!car.controlled && !this.room && !this.subway?.enclosed && !this.subway?.journey.aboard && this.player.mode !== 'drive' && this.player.mode !== 'passenger' && this.player.mode !== 'transport') this._hitPerson(car, this.player, speed);
+    if (!car.controlled && !this.room && !this.busPassenger && !this.subway?.enclosed && !this.subway?.journey.aboard && this.player.mode !== 'drive' && this.player.mode !== 'passenger' && this.player.mode !== 'transport') this._hitPerson(car, this.player, speed);
     // A crowd that answers for itself (crowd.js) is thrown, staggered and scared there.
     if (!this.peopleReact) for (const person of this._people || []) this._hitPerson(car, person, speed);
     for (const person of this.bystanders) this._hitPerson(car, person, speed, true);
@@ -2049,7 +2049,7 @@ export class Simulation {
 
   toggleSkateboard() {
     const p = this.player;
-    if (this.ending || this.room || this.subway || this.seat || p.move || p.reaction || p.grounded === false) return false;
+    if (this.ending || this.room || this.busPassenger || this.subway || this.seat || p.move || p.reaction || p.grounded === false) return false;
     if (p.mode === 'skate') {
       p.mode = 'walk';
       p.board = null;
@@ -2223,7 +2223,7 @@ export class Simulation {
       this.dodge(input.moveX*Math.cos(player.angle)-input.moveZ*Math.sin(player.angle));
       return;
     }
-    if (jumping && !player.water && !this.subway && this.moves && tryVault(this)) return;
+    if (jumping && !player.water && !this.subway && !this.busPassenger && this.moves && tryVault(this)) return;
     if (this.meleeAction?.target && player.swing>0 && this.elapsed-this.meleeAction.started<meleeMoves[player.swingClip].contact+.035 && player.grounded) {
       input=STILL;
       player.velocityX=player.velocityZ=0;
@@ -2253,6 +2253,7 @@ export class Simulation {
       if (aiming) player.angle = input.aimYaw;
       else if (magnitude > .02 && !sliding) player.angle += turnDelta(player.angle, Math.atan2(desiredX, desiredZ)) * (1 - Math.exp(-16 * dt));
     }
+    if(this.busPassenger){this.busPassenger.walk(player,dt);return;}
     if(this.subway){
       const subway=this.subway,floor=subway.walk(player,dt);
       this._fall(player,dt,jumping,floor);
