@@ -6,6 +6,7 @@ import { createStairwellOpenings, HALF_WIDTH, HALF_LENGTH } from './stairwell-op
 
 import { createTimetable, FARE } from './subway-service.js';
 import { createPlatformView } from './subway-platform.js';
+import { paintSubwaySign } from './subway-signs.js';
 export { SUBWAY_LAYER } from './subway-platform.js';
 import { createSubwayVisit } from './subway-visit.js';
 import { raisedStation } from './subway-space.js';
@@ -18,6 +19,22 @@ const treadHeight = index => index >= STEP_COUNT ? -WELL_DEPTH + .16 : -.08 - in
 export function createSubway(data = null) {
   const stations = (data?.stations || []).map((station, index) => ({ ...station, index, lines: station.routes.split(' ') }));
   const table=createTimetable(data,stations);
+  const routesByName=new Map(Object.values(data?.routes || {}).map(route=>[route.name,route]));
+  const routesAtStop=new Map();
+  for(const pattern of data?.patterns || []){
+    const route=data.routes[pattern.route];
+    for(const stop of pattern.stops){
+      if(!routesAtStop.has(stop))routesAtStop.set(stop,new Set());
+      routesAtStop.get(stop).add(route.name);
+    }
+  }
+  const platformLines=new Map();
+  for(const [stop,served] of routesAtStop){
+    const platform=table.platforms[stop],station=table.stationAt(stop);
+    // The station directory lists daytime lines; special overnight patterns
+    // can also call here and are identified on the live departure board.
+    platformLines.set(platform,station.lines.filter(name=>served.has(name)).map(name=>routesByName.get(name)).filter(Boolean));
+  }
   const grid = new Map();
   for (const station of stations) {
     const entries=new Set(station.entrances.map(e=>e.slice(0,3).join(',')));
@@ -29,8 +46,8 @@ export function createSubway(data = null) {
     }
   }
   const system={
-    stations, table,
-    preview:scene=>createPlatformView(scene),
+    stations, table, routesByName,
+    preview:scene=>createPlatformView(scene,platformLines),
     visit(entrance,now,options){return createSubwayVisit(table,entrance,now,options);},
     /** Entrances within `radius` of (x, z), nearest first: { x, z, kind, station }. */
     entrancesNear(x,z,radius=200){return system.portalsNear(x,z,radius).filter(e=>e.entry);},
@@ -78,15 +95,59 @@ export function createSubway(data = null) {
   return system;
 }
 
+// Nearby entrances of one complex share a painted sign and a draw call.
+// Drop a batch when the last entrance leaves the streamed neighborhood.
+function createEntranceSigns(group, capacity, createCanvas) {
+  const geometry = new THREE.PlaneGeometry(1.64, .46), batches = new Map();
+  const frame = new THREE.Matrix4(), pose = new THREE.Matrix4(), local = new THREE.Matrix4();
+  function remove(id, mesh) {
+    group.remove(mesh); mesh.dispose(); mesh.material.map.dispose(); mesh.material.dispose(); batches.delete(id);
+  }
+  return {
+    update(entrances, subway) {
+      for (const mesh of batches.values()) mesh.count = 0;
+      for (const e of entrances) {
+        if (!e.station) continue;
+        const exitOnly = e.entry === false, isLift = e.kind === 1;
+        const id = [e.station.id ?? e.station.name, exitOnly, isLift].join('/');
+        let mesh = batches.get(id);
+        if (!mesh) {
+          const canvas = createCanvas(); canvas.width = 512; canvas.height = 144;
+          const routes = (e.station.lines || []).map(name => subway.routesByName?.get(name)).filter(Boolean);
+          paintSubwaySign(canvas.getContext('2d'), 512, 144, e.station.name, {
+            routes, detail: exitOnly ? 'Exit only' : isLift ? 'Elevator' : 'Subway'
+          });
+          const map = new THREE.CanvasTexture(canvas); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4;
+          mesh = new THREE.InstancedMesh(geometry, new THREE.MeshBasicMaterial({map}), capacity * 2);
+          mesh.name = e.station.name + ' entrance signs'; mesh.count = 0; mesh.frustumCulled = false;
+          batches.set(id, mesh); group.add(mesh);
+        }
+        frame.makeRotationY(e.angle).setPosition(e.x, e.y, e.z);
+        const stair = e.kind === 0;
+        local.makeRotationY(Math.PI).setPosition(0, stair && e.open ? 3.05 : 2.31, stair ? -2.20 : -.845);
+        mesh.setMatrixAt(mesh.count++, pose.multiplyMatrices(frame, local));
+        if (stair && !e.open) {
+          local.makeRotationY(Math.PI / 2).setPosition(.83, .60, -.85);
+          mesh.setMatrixAt(mesh.count++, pose.multiplyMatrices(frame, local));
+        }
+        mesh.instanceMatrix.needsUpdate = true;
+      }
+      for (const [id, mesh] of batches) if (!mesh.count) remove(id, mesh);
+    },
+    dispose() { for (const [id, mesh] of batches) remove(id, mesh); geometry.dispose(); }
+  };
+}
+
 /**
  * Draw the stair entrances around the player. `subway` is createSubway();
  * `facing(x, z)` gives the direction [x, z] the stair should run in, along
  * the kerb it stands beside, or null. A surveyed kerb also gives its outward
  * normal so a rounded entrance coordinate can be set back onto the sidewalk.
  */
-export function createSubwayEntrances({ scene = null, heightAt = () => 0, facing = () => null, kerbAt = () => null, range = 220, capacity = 96, physics = null } = {}) {
+export function createSubwayEntrances({ scene = null, heightAt = () => 0, facing = () => null, kerbAt = () => null, range = 220, capacity = 96, physics = null, createCanvas = globalThis.document && (() => document.createElement('canvas')) } = {}) {
   const group = new THREE.Group(); group.name = 'Subway entrances'; scene?.add(group);
   const openings = createStairwellOpenings(range, capacity);
+  const signs = createCanvas && createEntranceSigns(group, capacity, createCanvas);
   // The open end is at negative Z. The treads, landing and retaining walls
   // meet under a narrow stone lip that conceals the cut edge of the paving.
   const parts = [], add = (w, h, d, x, y, z, tone) => { const g = new THREE.BoxGeometry(w, h, d).toNonIndexed(); g.translate(x, y, z); parts.push([g, tone]); };
@@ -209,6 +270,7 @@ export function createSubwayEntrances({ scene = null, heightAt = () => 0, facing
         && Math.hypot(focus.x - at.x, focus.z - at.z) < 40) return false;
       at = { subway, kerbs, terrainRevision, x: focus.x, z: focus.z };
       const all=subway ? (subway.portalsNear || subway.entrancesNear)(focus.x,focus.z,range).slice(0,capacity).map(e=>resolve(e,subway)) : [];
+      signs?.update(all,subway);
       const kindOf=e=>e.kind===1?'lift':e.kind===2?'door':e.open?'up':'down';
       const nearby=all.filter(e=>kindOf(e)==='down');
       portals=[];raised=[];
@@ -259,6 +321,6 @@ export function createSubwayEntrances({ scene = null, heightAt = () => 0, facing
       openings.update(frames); openings.setVisible(group.visible);
       return true;
     },
-    dispose() { for(const {mesh} of portalParts){mesh.dispose();mesh.geometry.dispose();mesh.material.dispose();} physics?.replace('rail',[]); physics?.replace('stair-wall',[]); openings.dispose(); rails.dispose(); railGeometry.dispose(); railPaint.dispose(); geometry.dispose(); globe.dispose(); paint.dispose(); glow.dispose(); stairs.dispose(); globes.dispose(); group.removeFromParent(); },
+    dispose() { signs?.dispose(); for(const {mesh} of portalParts){mesh.dispose();mesh.geometry.dispose();mesh.material.dispose();} physics?.replace('rail',[]); physics?.replace('stair-wall',[]); openings.dispose(); rails.dispose(); railGeometry.dispose(); railPaint.dispose(); geometry.dispose(); globe.dispose(); paint.dispose(); glow.dispose(); stairs.dispose(); globes.dispose(); group.removeFromParent(); },
   };
 }

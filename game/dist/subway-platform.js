@@ -1,11 +1,12 @@
 import * as THREE from './vendor/three.module.min.js';
+import { paintSubwaySign } from './subway-signs.js';
 import { LANDING, LIFT_TRAVEL, platformAt, streetPassage, localFloor, worldPoint } from './subway-space.js';
 import { PLATFORM_EDGE, platformTrainOffset, TRAIN_X, CAR_CENTRES, BENCHES, GATE_Z, fareStation } from './subway-service.js';
 
 const clamp=(n,lo,hi)=>Math.max(lo,Math.min(n,hi));
 const stairs=14,landing=LANDING;
 export const SUBWAY_LAYER=3;
-export function createPlatformView(scene) {
+export function createPlatformView(scene,platformLines=new Map()) {
   const root=new THREE.Group(), station=new THREE.Group(), hall=new THREE.Group(), tunnel=new THREE.Group(), train=new THREE.Group(), leaves=[new THREE.Group(),new THREE.Group()];
   root.name='Subway concourse and trains';station.name='Station platform';train.name='Scheduled train';
   scene.add(root);root.add(station,train,tunnel);station.add(hall);train.add(...leaves);
@@ -20,12 +21,12 @@ export function createPlatformView(scene) {
     if(!materials.has(key))materials.set(key,lit?new THREE.MeshStandardMaterial({color,roughness:.69,emissive:color,emissiveIntensity:.045}):new THREE.MeshBasicMaterial({color}));
     return materials.get(key);
   };
-  const box=(parent,color,x,y,z,w,h,d,lit=true,tilt=0)=>{
+  const box=(parent,color,x,y,z,w,h,d,lit=true,tilt=0,roll=0)=>{
     const mat=material(color,lit);
     if(!batches.has(parent))batches.set(parent,new Map());
     const byMat=batches.get(parent);
     if(!byMat.has(mat))byMat.set(mat,[]);
-    byMat.get(mat).push(new THREE.Matrix4().makeRotationX(tilt).scale(new THREE.Vector3(w,h,d)).setPosition(x,y,z));
+    byMat.get(mat).push(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(tilt,0,roll)).scale(new THREE.Vector3(w,h,d)).setPosition(x,y,z));
   };
   function flush(){
     for(const [parent,byMat] of batches)for(const [mat,items] of byMat){
@@ -42,13 +43,21 @@ export function createPlatformView(scene) {
     for(const [cx,cy,cz,angle] of copies){
       const copy=mesh.clone();copy.position.set(cx,cy,cz);copy.rotation.y=angle;parent.add(copy);
     }
-    return (text,stripe='#548a81')=>{
-      ctx.fillStyle='#171b1e';ctx.fillRect(0,0,canvas.width,canvas.height);
-      ctx.fillStyle=stripe;ctx.fillRect(0,0,canvas.width,canvas.height*.11);
-      ctx.fillStyle='#fff8e9';ctx.textAlign='center';ctx.textBaseline='middle';
-      ctx.font='bold '+Math.round(canvas.height*.53)+'px Arial, sans-serif';
-      ctx.fillText(text,canvas.width*.5,canvas.height*.56,canvas.width*.93);tex.needsUpdate=true;
+    tex.anisotropy=4;
+    return (text,options)=>{
+      paintSubwaySign(ctx,canvas.width,canvas.height,text,options);tex.needsUpdate=true;
     };
+  }
+  // Glazed tiles and raised warning domes repeat at their physical scale,
+  // using a single face per surface even on the longest platform sightline.
+  function finishSurface(parent,w,h,repeatX,repeatY,paint) {
+    const canvas=document.createElement('canvas');canvas.width=canvas.height=128;
+    paint(canvas.getContext('2d'));
+    const texture=new THREE.CanvasTexture(canvas);
+    texture.colorSpace=THREE.SRGBColorSpace;texture.wrapS=texture.wrapT=THREE.RepeatWrapping;
+    texture.repeat.set(repeatX,repeatY);texture.anisotropy=8;
+    const mesh=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshStandardMaterial({map:texture,roughness:.62}));
+    parent.add(mesh);labels.push(mesh);return mesh;
   }
 
   const steel=0x728080, iron=0x455e54, cream=0xd2c9ae, tile=0xd6d4be, black=0x202728;
@@ -62,26 +71,64 @@ export function createPlatformView(scene) {
   station.add(underground,outside,cutWalls,gates,stairDown,stairUp);
   box(station,0x747372,0,-.22,21,7,.44,39);
   box(station,0xe1ad39,PLATFORM_EDGE+.24,.012,21,.48,.027,39);
-  for(let z=2;z<40.5;z+=.75)box(station,0xeac259,PLATFORM_EDGE+.24,.031,z,.39,.019,.055);
+  const edgeStrip=finishSurface(station,.48,39,2,162.5,ctx=>{
+    ctx.fillStyle='#d8ab34';ctx.fillRect(0,0,128,128);
+    for(let i=16;i<128;i+=32)for(let j=16;j<128;j+=32){
+      for(const [offset,color,radius] of [[1.5,'#ae8028',7],[-1,'#efd06b',6.5],[0,'#e2b53f',5]]){
+        ctx.beginPath();ctx.arc(i+offset,j+offset,radius,0,Math.PI*2);ctx.fillStyle=color;ctx.fill();
+      }
+    }
+  });
+  edgeStrip.name='Tactile platform edge';edgeStrip.rotation.x=-Math.PI/2;
+  edgeStrip.position.set(PLATFORM_EDGE+.24,.03,21);
   for(const x of [-5.81,-4.32])box(station,0x8a9293,x,-1.05,14,.095,.16,113);
   for(let z=-41;z<69;z+=1.1)box(station,0x4d4640,TRAIN_X,-1.18,z,2.15,.13,.23);
   for(const z of [38.4,39.85])box(station,steel,PLATFORM_EDGE-.07,-.52,z,.09,1.08,.08);
   for(const y of [-.92,-.60,-.28])box(station,steel,PLATFORM_EDGE-.12,y,39.12,.13,.075,1.5);
   box(station,0x363838,TRAIN_X,-1.36,15,3.6,.36,112);
-  box(underground,0x484841,0,4.28,21,17,.6,39);
+  const cutCover=new THREE.Group(),vault=new THREE.Group();
+  cutCover.name='Cut-and-cover station';vault.name='Second Avenue station vault';
+  underground.add(cutCover,vault);
+  box(cutCover,0x484841,0,4.28,21,17,.6,39);
+  // The newer Second Avenue stations use a broad ribbed vault over the
+  // platform, with pale wall panels and stainless steel trim.
+  const vaultY=x=>5.8-.077*(x+1.9)**2;
+  for(let x=-7.5;x<3.7;x+=.7){
+    const y=vaultY(x),rise=vaultY(x+.7)-y;
+    box(vault,0xc2c6c6,x+.35,y+rise/2,21,Math.hypot(.7,rise)+.015,.12,39,true,0,Math.atan2(rise,.7));
+  }
+  box(vault,0xd6d6d1,3.464,1.86,21,.075,3.82,39.8);
+  for(let z=1.6;z<40.82;z+=1.3)box(vault,0xa7aaa7,3.417,1.86,z,.015,3.82,.015);
+  for(let y=.84;y<3.82;y+=.96)box(vault,0xa7aaa7,3.416,y,21,.015,.015,39.8);
+  for(let z=1.8;z<40.5;z+=1.2)box(vault,0x9a9fa0,-1.9,5.73,z,.28,.16,.033);
   box(underground,tile,3.61,1.82,21,.23,3.8,40);
-  for(let y=.25;y<3.75;y+=.35)box(underground,0xacae9f,3.484,y,21,.015,.017,39.8);
-  for(let z=1.5;z<41;z+=.62)box(underground,0xbabcae,3.478,1.8,z,.016,3.6,.012);
-  box(underground,iron,3.46,2.85,21,.025,.29,39.8);
+  const wallTile=finishSurface(cutCover,39.8,3.8,65,12.5,ctx=>{
+    ctx.fillStyle='#a7a69e';ctx.fillRect(0,0,128,128);
+    for(let row=0;row<4;row++)for(let col=-1;col<3;col++){
+      const x=col*64+(row%2)*32,y=row*32;
+      ctx.fillStyle=['#e6e4d9','#eae8df','#e2e1d8','#e8e5db'][((row+col+4)%4)];
+      ctx.fillRect(x+1,y+1,62,30);
+      ctx.fillStyle='#f2f0e7';ctx.fillRect(x+2,y+2,60,1);
+    }
+  });
+  wallTile.position.set(3.48,1.82,21);wallTile.rotation.y=-Math.PI/2;
+  box(underground,0x435454,3.46,.16,21,.034,.32,39.8);
+  box(cutCover,0x344945,3.45,2.89,21,.04,.31,39.8);
+  box(cutCover,0x76958b,3.425,2.89,21,.023,.19,39.8);
   box(underground,0x44423c,-7.4,1.2,17,.36,5.1,77);
   box(outside,0x777e72,.5,3.55,18,6.4,.19,29);
   box(outside,0x728a80,3.45,.77,21,.09,1.55,39);
   for(const x of [-8.3,4.6])box(cutWalls,0x76766d,x,2.7,14,.36,8,111);
   for(let z=4;z<=40;z+=6){
-    box(station,iron,2.75,1.85,z,.23,3.7,.3);
+    box(station,iron,2.75,1.85,z,.13,3.7,.31);
+    for(const dz of [-.16,.16])box(station,iron,2.75,1.85,z+dz,.34,3.7,.055);
+    box(station,iron,2.75,3.52,z,.50,.17,.53);
     box(station,iron,2.75,.14,z,.44,.28,.45);
-    box(underground,iron,-1.95,3.72,z,10.7,.26,.24);
-    box(station,0xffefd1,-.45,3.43,z,1.65,.09,.20,false);
+    box(cutCover,iron,-1.95,3.72,z,10.7,.26,.24);
+    box(vault,0x9fa8a8,2.75,2.16,z,.36,4.32,.38);
+    box(vault,steel,-.45,4.5,z,.06,2.1,.06);
+    box(station,steel,-.45,3.43,z,.31,.16,2.36);
+    for(const x of [-.54,-.36])box(station,0xfff6dd,x,3.33,z,.06,.035,2.22,false);
   }
   for(const z of BENCHES){
     box(station,0x876447,2.2,.50,z,.65,.12,2.9);
@@ -120,13 +167,27 @@ export function createPlatformView(scene) {
     box(gates,black,x,1.05,GATE_Z-.32,.29,.13,.32);
     box(gates,0x79c2a3,x,1.125,GATE_Z-.34,.16,.015,.18,false);
   }
-  const stationLabels=[8,22,36].map(z=>plaque(station,3.40,2.22,z,3.5,.58,-Math.PI/2));
-  const hanging=plaque(station,-2.2,3.28,6,2.35,.38,Math.PI);
-  const departureBoard=plaque(station,-1.95,3.22,16,3.05,.40,Math.PI);
-  const gateSign=plaque(hall,0,2.65,GATE_Z,3.3,.48,Math.PI);
-  const exitSign=plaque(hall,0,2.40,-13.88,2,.54,0);exitSign('Exit to street','#b84c40');
-  const exitArrow=plaque(station,1.22,3.06,3.02,2.15,.40,0);exitArrow('Exit ↑','#b84c40');
-  const trainArrow=plaque(station,1.22,3.06,2.98,2.15,.40,Math.PI);trainArrow('Trains ↑');
+  const streetSign=plaque(hall,0,2.40,-13.88,2.3,.43,0);
+  streetSign('↑ Street',{exit:true});
+  const exitArrow=plaque(station,1.22,2.98,3.04,2.1,.43,0);
+  exitArrow('↑ Street',{exit:true});
+  const trainArrow=plaque(station,1.22,2.98,2.96,2.1,.43,Math.PI);trainArrow('↑ Trains');
+  box(station,black,1.22,2.98,3,2.12,.45,.065);
+  const gateSign=plaque(hall,0,2.68,GATE_Z,3.3,.48,Math.PI);
+  const stationLabels=plaque(station,3.40,2.05,7,3.35,.54,-Math.PI/2,[[3.40,2.05,22,-Math.PI/2],[3.40,2.05,37,-Math.PI/2]]);
+  for(const z of [7,22,37]){
+    box(station,black,3.445,2.05,z,.07,.56,3.37);
+    for(const dz of [-1.26,1.26])box(outside,iron,3.45,1.2,z+dz,.065,2.4,.065);
+  }
+  const tabletGroup=new THREE.Group(); underground.add(tabletGroup);
+  const mosaicTablet=plaque(tabletGroup,3.43,2.10,14,3.83,.79,-Math.PI/2,[[3.43,2.10,30,-Math.PI/2]]);
+  const columns=[4,10,16,22,28,34,40];
+  const columnNames=plaque(station,2.75,1.67,3.78,.68,.29,Math.PI,columns.flatMap(z=>[
+    [2.75,1.67,z+.22,0],...(z===4?[]:[[2.75,1.67,z-.22,Math.PI]])]));
+  for(const z of columns)box(station,black,2.75,1.67,z,.70,.31,.42);
+  const departureBoard=plaque(station,-1.30,2.97,15.93,3.18,.62,Math.PI,[[-1.30,2.97,16.07,0]]);
+  box(station,black,-1.30,2.97,16,3.21,.65,.13);
+  for(const x of [-2.54,-.06])box(station,steel,x,3.50,16,.035,.46,.035);
 
   const metal=0xb9bdba, carLength=19.8, windowTint=0x819e9d;
   Object.assign(material(windowTint),{transparent:true,opacity:.16,depthWrite:false,metalness:.25});
@@ -246,20 +307,32 @@ export function createPlatformView(scene) {
       if(display.structure==='At Grade'){
         for(const group of [hall,gates,stairUp,passageMesh,cabin])group.traverse(o=>o.layers.disable(0));
       }
-      stationLabels.forEach(write=>write(display.name));
-      hanging(display.name);gateSign(fareStation(stationFrame.portal.station)?'Fare control  ·  Trains ↑':'To trains ↑');
+      stationLabels(display.name);columnNames(display.name);
+      // These Broadway local platforms retain mosaic name tablets. Other
+      // stations retain the black enamel identity boards, including open air.
+      const stop=running && travel>.5 ? service.pattern.stops[j.index+1] : j.stop ?? stationFrame.portal.stop;
+      vault.visible=['Q03','Q04','Q05'].includes(stop);cutCover.visible=!vault.visible;
+      tabletGroup.visible=['R21','R22','R23','R26'].includes(stop);
+      if(tabletGroup.visible)mosaicTablet(display.name,{mosaic:true});
+      const routes=platformLines.get(display) || [];
+      gateSign('↑ Trains',{routes});trainArrow('↑ Platform',{routes});
       underground.visible=undergroundStop;outside.visible=!undergroundStop;cutWalls.visible=display.structure==='Open Cut';
       stairDown.visible=stationFrame.belowGrade;stairUp.visible=!stationFrame.belowGrade;gates.visible=fareStation(stationFrame.portal.station);
       hall.position.y=gates.position.y=stationFrame.belowGrade?landing:-landing;
     }
     const freeExit=j.inside && j.z<GATE_Z+1.45 && !(j.hasRidden && j.station.lines.includes('SIR') && fareStation(j.station));
     turnstile.rotation.y=j.entryPaid || freeExit?Math.PI*.48:0;
-    const text=service?service.route.name+'  '+service.pattern.headsign:'';
-    const next=j.nextPlatform?.name,board=text+' '+(next||'');
+    const next=j.nextPlatform?.name;
+    const direction=service && (service.pattern.direction===0?display.north:display.south);
+    const minutes=Math.ceil(j.remaining*12/60);
+    const timing=j.phase==='waiting'?(minutes>1?minutes+' min':'Arriving'):j.phase==='dwell'?'At platform':j.phase==='departing'?'Departing':'';
+    const board=[display.name,service?.route.name,service?.pattern.headsign,direction,next,timing].join('|');
     if(board!==lastTrain){
-      const color=service?'#'+service.route.color:'#808080';
-      departureBoard(text||'Departures',color);carSign(text,color);
-      insideSign(next?service.route.name+'   •   Next stop: '+next:text,'#ce984d');lastTrain=board;
+      const routes=service?[service.route]:[];
+      departureBoard(service?.pattern.headsign || display.name,{routes,detail:service?[direction,timing].filter(Boolean).join('   ·   '):'Trains'});
+      carSign(service?.pattern.headsign || '',{routes});
+      insideSign(next?'Next stop: '+next:service?.pattern.headsign || '',{routes});
+      lastTrain=board;
     }
     const sign=service?.pattern.direction===1?-1:1;
 
