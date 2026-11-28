@@ -4,14 +4,17 @@ import { flickStick } from './skate-tricks.js';
 const browserModifier = event => event.ctrlKey || event.metaKey || event.altKey;
 const textEntry = event => event.target.isContentEditable || ['INPUT','TEXTAREA','SELECT'].includes(event.target.tagName);
 const CAB_TAKEOVER_HOLD = .5;
+const HEADLIGHT_HOLD = .25;
 
 /** Input is sampled each physics frame; one-shot actions run on key-down edges. */
 export class Input {
-  constructor(canvas, action, handleInterfaceKey = () => false, weaponControls = () => false, phoneButton = () => false, context = () => this.sampledMode || 'walk') {
+  constructor(canvas, action, handleInterfaceKey = () => false, weaponControls = () => false, phoneButton = () => false, context = () => this.sampledMode || 'walk', headlightTarget = () => null) {
     this.canvas = canvas;
     this.keys = new Set();
     this.touch = new Set();
     this.hornInputs = new Set();
+    this.headlightPresses = new Map();
+    this.headlightTarget = headlightTarget;
     this.tapSprint=true;
     this.context=context;
     this.controllerLayout='auto';this.ps5=false;this.psControls=new PS5Controls();
@@ -27,7 +30,7 @@ export class Input {
     this.phoneButton = phoneButton;
     const actions = {
       KeyF:'vehicle',KeyE:'interact',KeyR:'lightOrReload',KeyQ:'heavy',
-      KeyV:'nextCamera',KeyP:'pause',Escape:'pause',KeyM:'interactionMenu',KeyH:'lights',ArrowUp:'phone',KeyZ:'status',
+      KeyV:'nextCamera',KeyP:'pause',Escape:'pause',KeyM:'interactionMenu',ArrowUp:'phone',KeyZ:'status',
       KeyU:'useItem',KeyY:'tossEmpty',KeyK:'skate',KeyG:'shop',KeyI:'inventory',F6:'view',
     };
     window.addEventListener('keydown', e => {
@@ -73,6 +76,7 @@ export class Input {
       // Sample held movement even while the phone owns shortcuts and app navigation.
       if (!e.repeat && e.code.startsWith('Shift') && this.shiftDown == null) this.shiftDown = e.timeStamp;
       if (!e.repeat) this.keys.add(e.code);
+      if (!interfaceHandled && !e.repeat && e.code==='KeyH') this.pressHeadlights('keyboard',e.timeStamp);
       // X doubles as duck in a vehicle, where sample() reads the held key.
       if(!interfaceHandled && !e.repeat && e.code==='KeyX' && this.context()==='walk')action('useItem',e);
       if(!interfaceHandled && !e.repeat && e.code==='KeyJ' && this.context()==='walk' && !this.skating)action('grapple');
@@ -86,6 +90,10 @@ export class Input {
     window.addEventListener('keyup', e => {
       this.keys.delete(e.code);
       if(e.code==='KeyE')this.releaseHorn('keyboard');
+      if (e.code==='KeyH') {
+        if (textEntry(e) || browserModifier(e)) this.headlightPresses.delete('keyboard');
+        else this.releaseHeadlights('keyboard',e.timeStamp);
+      }
       if(e.code==='KeyF' && this.cabPress?.source==='keyboard'){
         if(textEntry(e) || browserModifier(e))this.cabPress=null;
         else this.updateCabPress(false,0,e.timeStamp);
@@ -276,9 +284,29 @@ export class Input {
   releaseHorn(source) {
     if (this.hornInputs.delete(source) && !this.hornInputs.size) this.action('hornRelease');
   }
+  pressHeadlights(source, timeStamp) {
+    const car = this.headlightTarget();
+    if (car && !this.headlightPresses.has(source)) this.headlightPresses.set(source,{car,timeStamp,held:0});
+  }
+  cancelHeadlights(source) {
+    this.headlightPresses.delete(source);
+  }
+  releaseHeadlights(source, timeStamp) {
+    const press = this.headlightPresses.get(source);
+    if (!this.headlightPresses.delete(source) || press.car!==this.headlightTarget()) return;
+    const elapsed = Number.isFinite(timeStamp-press.timeStamp) ? (timeStamp-press.timeStamp)/1000 : 0;
+    // A long press only flashes. Releasing it never advances the stored setting.
+    if (Math.max(elapsed,press.held)<HEADLIGHT_HOLD) this.action('lights',{car:press.car});
+  }
+  get headlightFlash() {
+    const car = this.headlightTarget();
+    for (const press of this.headlightPresses.values()) if (press.car===car && press.held>=HEADLIGHT_HOLD) return car;
+    return null;
+  }
   clear() {
     for (const source of this.hornInputs) this.releaseHorn(source);
     this.cabPress=null;
+    this.headlightPresses.clear();
     this.psControls.reset();this.cancelPointer();this.stealthPending=false;
     this.releaseLook();
     if (this.keyWheel || this.padWheel) this.action('weaponCancel');
@@ -324,6 +352,7 @@ export class Input {
     const device=pad ? [pad.index,pad.id,ps5].join('/') : null;
     if(device!==this.padDevice){
       this.releaseHorn('pad');
+      this.headlightPresses.delete('pad');
       if(this.cabPress?.source==='pad')this.cabPress=null;
       if(this.padWheel)this.action('weaponCancel');
       this.padWheel=false;this.padButtons=[];this.viewPress=null;this.psControls.reset();
@@ -392,7 +421,7 @@ export class Input {
           0:combat?'heavy':null,1:walking ? (this.weaponControls()?'reload':'lightOrReload') : null,
           3:skating?'skate':'vehicle',4:walking?'weaponOpen':null,5:walking?'cover':null,
           7:walking?(this.weaponControls()?'fire':'fight'):null,9:'pause',
-          10:(driving || cycling)?'horn':walking?'stealth':null,12:'phone',13:'status',15:driving?'lights':'interact',
+          10:(driving || cycling)?'horn':walking?'stealth':null,12:'phone',13:'status',15:driving?null:'interact',
         };
         this.padLookBack=pressed(11);
         for(let i=0;i<16;i++){
@@ -401,6 +430,7 @@ export class Input {
             if((i===14 || i===15) && this.padWheel)this.action('wheelCycle');
             else if(!this.phoneButton(i)){
               if(i===8)this.viewPress=0;
+              else if(i===15 && driving)this.pressHeadlights('pad');
               else if(i===4 && walking)this.padWheel=this.action('weaponOpen')!==false;
               else if(bindings[i])this.action(bindings[i],{fromPad:true});
             }
@@ -410,6 +440,7 @@ export class Input {
             else if((this.viewPress+=dt)>=.38){this.viewPress=null;this.action('interactionMenu');}
           }
           if(!down && i===4 && this.padWheel){this.padWheel=false;this.action('weaponClose');}
+          if(!down && i===15)this.releaseHeadlights('pad');
           this.padButtons[i]=down;
         }
       }
@@ -417,6 +448,11 @@ export class Input {
       if(this.padWheel && Math.abs(pad.axes[2]||0)>.45)this.action(pad.axes[2]>0?'wheelPistol':'wheelUnarmed');
     } else {if(this.padWheel)this.action('weaponCancel');this.padWheel=false;this.viewPress=null;this.padLookBack=false;this.padButtons=[];this.stick={};this.padPace=this.tapWindow=this.sprintWindow=0;}
     if(!this.padButtons[10])this.releaseHorn('pad');
+    const lightTarget = this.headlightTarget();
+    for (const [source,press] of this.headlightPresses) {
+      if (press.car!==lightTarget) this.headlightPresses.delete(source);
+      else press.held += dt;
+    }
     if (!cycling && (!onFoot || Math.hypot(walkForward, turn) < .01)) {this.jogging=false;this.tapWindow=this.sprintWindow=0;}
     const pop=this.nextTrick;this.nextTrick=null;
     if(skating){

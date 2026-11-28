@@ -8,6 +8,7 @@ import { buildCar, createCarMaterial, createLampMaterial, wheelGeometry, WHEEL, 
 import * as THREE from './vendor/three.module.min.js';
 import { plateFor } from './license-plates.js';
 import { createPlateBatch, createPlateMesh, setPlateGlow } from './vehicle-plates.js';
+import { effectiveHeadlights } from './vehicle-lights.js';
 
 // The city mesh comes from NYC's measured 2014 CityGML survey. Only the
 // documented vertical flattening is applied; no buildings are synthesized.
@@ -400,6 +401,9 @@ function rimOf(id = '', shape = 'sedan') {
 const leftIndicator = createLampMaterial(1), rightIndicator = createLampMaterial(-1);
 const flashingSide = car => hasDriver(car) && !car.controlled ? car.indicator || 0 : 0;
 const manualLamps=createLampMaterial();manualLamps.emissiveIntensity=3.15;
+const highBeamLamps = createLampMaterial(0, 1.8);
+highBeamLamps.name = 'Vehicle high beams';
+highBeamLamps.emissiveIntensity = manualLamps.emissiveIntensity;
 const parkedLamps = createLampMaterial();
 parkedLamps.name = 'Parked car lamps';
 parkedLamps.emissiveIntensity = .02;
@@ -811,8 +815,9 @@ export function updateCarVisuals(mesh, car, dt) {
   poseExterior(mesh.userData.detail, car);
   mesh.userData.detail.lamps.visible = mesh.userData.detail.plates.visible = !car.destroyed;
   const signal = flashingSide(car);
+  const headlights = effectiveHeadlights(car);
   mesh.userData.detail.lamps.material = signal > 0 ? leftIndicator : signal < 0 ? rightIndicator
-    : car.controlled && car.lampsOn!=null ? (car.lampsOn?manualLamps:parkedLamps) : car.parked && !car.controlled ? parkedLamps : carGlow;
+    : headlights === 'high' ? highBeamLamps : headlights === 'normal' ? manualLamps : headlights === 'off' ? parkedLamps : carGlow;
   const steering = Number.isFinite(car._steering) ? car._steering : 0;
   mesh.userData.detail.steeringWheel.rotation.z = -3 * steering;
   const speed = Number.isFinite(car.speed) ? car.speed : 0;

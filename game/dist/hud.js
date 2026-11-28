@@ -95,6 +95,7 @@ export class HUD {
     $('touch-run').hidden=p.mode!=='walk' || Boolean(sim.seat || p.water);
     this.text('touch-skate',skating?'STEP OFF':'BOARD');
     $('touch-horn').hidden=!(cycling || driving) || Boolean(sim.ending || driving && sim.vehicle?.destroyed);
+    $('touch-lights').hidden=!driving || Boolean(sim.ending || sim.vehicle?.destroyed);
     this.text('touch-horn',cycling?'BELL':'HORN');
     this.text('touch-brake',skating?'POP / FLICK':p.mode==='walk'?'JUMP':'BRAKE');
     $('touch-climb').hidden=$('touch-descend').hidden=!flying&&!p.water;

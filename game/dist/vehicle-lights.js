@@ -4,7 +4,18 @@ import * as THREE from './vendor/three.module.min.js';
 // receiver evaluates each light at its own world height, even on stacked roads.
 const TILES = 24, WIDTH = 128;
 const BEAM_START = 2, BEAM_LENGTH = 30, BEAM_WIDTH = 7.5;
+const HIGH_LENGTH = 65, HIGH_WIDTH = 9;
 const TAIL_OFFSET = 3.2, TAIL_RADIUS = 3;
+
+export function headlightSetting(car) {
+  return car.headlights ?? (car.lampsOn === false ? 'off' : car.lampsOn === true ? 'normal' : 'auto');
+}
+
+export function effectiveHeadlights(car) {
+  if (!car.controlled) return car.parked ? 'off' : 'auto';
+  if (car.highBeamFlash) return 'high';
+  return headlightSetting(car);
+}
 
 export class VehicleLights {
   constructor() {
@@ -17,13 +28,15 @@ export class VehicleLights {
     const scale = TILES / span;
     let texels = this.tiles.length;
     for (const car of cars) {
-      if ((car.controlled && car.lampsOn===false) || (car.parked && !car.controlled) || car.destroyed || car.burningSince != null || !Number.isFinite(car.y)) continue;
+      const lamps = effectiveHeadlights(car);
+      if (lamps === 'off' || car.destroyed || car.burningSince != null || !Number.isFinite(car.y)) continue;
+      const high = lamps === 'high', width = high ? HIGH_WIDTH : BEAM_WIDTH;
       const sin = Math.sin(car.angle), cos = Math.cos(car.angle);
-      const end = BEAM_START + BEAM_LENGTH, back = -TAIL_OFFSET - TAIL_RADIUS;
+      const end = BEAM_START + (high ? HIGH_LENGTH : BEAM_LENGTH), back = -TAIL_OFFSET - TAIL_RADIUS;
       const mid = (end + back) / 2, half = (end - back) / 2;
       const cx = car.x + mid * sin, cz = car.z + mid * cos;
-      const rx = half * Math.abs(sin) + BEAM_WIDTH * Math.abs(cos);
-      const rz = half * Math.abs(cos) + BEAM_WIDTH * Math.abs(sin);
+      const rx = half * Math.abs(sin) + width * Math.abs(cos);
+      const rz = half * Math.abs(cos) + width * Math.abs(sin);
       const x0 = Math.max(0, Math.floor((cx - rx - minX) * scale));
       const z0 = Math.max(0, Math.floor((cz - rz - minZ) * scale));
       const x1 = Math.min(TILES - 1, Math.floor((cx + rx - minX) * scale));
@@ -32,7 +45,7 @@ export class VehicleLights {
       const rise = -Math.tan(car.pitch || 0), bank = Math.tan(car.roll || 0);
       for (let z = z0; z <= z1; z++) {
         for (let x = x0; x <= x1; x++) {
-          this.tiles[z * TILES + x].push(car.x, car.y, car.z, cos, sin, rise, bank, 0);
+          this.tiles[z * TILES + x].push(car.x, car.y, car.z, cos, sin, rise, bank, high ? 1 : 0);
           texels += 2;
         }
       }
@@ -71,24 +84,27 @@ vec3 nycVehicleLight( vec3 world, vec2 uv, float normalY, float night ) {
   vec3 light = vec3( 0.0 );
   for ( int i = 0; i < list.y; i++ ) {
     vec4 car = nycCarTexel( list.x + 2 * i );
-    vec3 direction = nycCarTexel( list.x + 2 * i + 1 ).xyz;
+    vec4 direction = nycCarTexel( list.x + 2 * i + 1 );
+    float high = direction.w;
     vec2 delta = world.xz - car.xz;
     float along = dot( delta, vec2( direction.x, car.w ) );
     float across = dot( delta, vec2( car.w, -direction.x ) );
     float above = world.y - ( car.y + along * direction.y + across * direction.z );
     // An underside directly below the tyres faces away from the lamps.
     if ( normalY < -0.4 && above < 0.7 ) continue;
-    float reach = smoothstep( -0.8, -0.2, above ) * ( 1.0 - smoothstep( 0.8, 2.5, above ) );
-    if ( reach <= 0.0 ) continue;
-    float ahead = ( along - ${BEAM_START}.0 ) / ${BEAM_LENGTH}.0;
+    float ground = smoothstep( -0.8, -0.2, above );
+    float reach = ground * ( 1.0 - smoothstep( mix( 0.8, 1.5, high ), mix( 2.5, 4.0, high ), above ) );
+    float ahead = ( along - ${BEAM_START}.0 ) / mix( ${BEAM_LENGTH}.0, ${HIGH_LENGTH}.0, high );
     if ( ahead > 0.0 && ahead < 1.0 ) {
-      float side = across / ( ${BEAM_WIDTH} * mix( 0.16, 1.0, ahead ) );
+      float side = across / ( mix( ${BEAM_WIDTH}, ${HIGH_WIDTH}.0, high ) * mix( 0.16, 1.0, ahead ) );
       float beam = max( 1.0 - side * side, 0.0 ) * pow( 1.0 - ahead, 1.35 ) * smoothstep( 0.0, 0.05, ahead );
-      light += vec3( 1.0, 0.93, 0.78 ) * ( 2.6 * max( night, 0.25 ) * reach * beam );
+      float strength = mix( 2.6, 4.0, high ) * max( night, mix( 0.25, 0.45, high ) );
+      light += vec3( 1.0, 0.93, 0.78 ) * ( strength * reach * beam );
     }
     vec2 tail = vec2( across, along + ${TAIL_OFFSET} ) / ${TAIL_RADIUS}.0;
     float pool = max( 1.0 - dot( tail, tail ), 0.0 );
-    light += vec3( 0.55, 0.03, 0.02 ) * ( night * reach * pow( pool, 2.2 ) );
+    float tailReach = ground * ( 1.0 - smoothstep( 0.8, 2.5, above ) );
+    light += vec3( 0.55, 0.03, 0.02 ) * ( night * tailReach * pow( pool, 2.2 ) );
   }
   return light;
 }`;

@@ -95,7 +95,9 @@ Keyboard and mouse follow GTA V. On the same PC, a connected DualSense uses GTA 
 | City orbit / zoom | Drag / scroll in city view | | — |
 | Place a spawn pin | Double-click the city map or drag the pin | | — |
 | Travel to the pin | Select **Spawn here** | A after choosing a destination | Cross after choosing a destination |
-| Horn / headlights | E / H | L3 / D-pad right | L3 / Circle |
+| Horn | E | L3 | L3 |
+| Cycle headlights / flash high beams | Tap / hold H | Tap / hold D-pad right | Tap / hold Circle |
+| Duck in vehicle | Hold X | | Hold D-pad right |
 | Stealth walk | Left Ctrl | L3 | Circle |
 | Weapon wheel / quick swap | Hold / tap Tab | Hold / tap LB | Hold / tap L1 |
 | Lock on / dodge or hold guard | Right mouse / Space | LT / X | L2 / Cross |

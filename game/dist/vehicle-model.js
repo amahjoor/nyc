@@ -259,28 +259,31 @@ export function createCarMaterial({ instancedPaint = false, bodyPaint = null, do
 }
 
 /** Lamps glow in their own colour: amber-white ahead, red behind. */
-export function createLampMaterial(indicator = 0) {
+export function createLampMaterial(indicator = 0, frontGain = 1) {
   const material = new THREE.MeshStandardMaterial({ vertexColors: true, color: 0xffffff, emissive: 0xffffff, emissiveIntensity: .55, roughness: .25 });
   material.side = THREE.DoubleSide;
   material.name = 'Vehicle lamps';
   material.onBeforeCompile = shader => {
     shader.uniforms.nycIndicator = {value:indicator};
+    shader.uniforms.nycFrontGain = {value:frontGain};
     shader.vertexShader = `uniform float nycIndicator;
 #ifdef USE_INSTANCING
 attribute float aIndicator;
 #endif
 varying float vIndicator;
+varying float vHeadlamp;
 ` + shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
 #ifdef USE_INSTANCING
   float side = aIndicator;
 #else
   float side = nycIndicator;
 #endif
-  vIndicator = step(.45,position.x*side)*step(1.,abs(position.z));`);
-    shader.fragmentShader = 'varying float vIndicator;\n' + shader.fragmentShader;
+  vIndicator = step(.45,position.x*side)*step(1.,abs(position.z));
+  vHeadlamp = step(1.,position.z);`);
+    shader.fragmentShader = 'uniform float nycFrontGain;\nvarying float vIndicator;\nvarying float vHeadlamp;\n' + shader.fragmentShader;
     // A lens is deep in colour until its lamp is lit, and from behind it is the dark back of its housing.
     shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= gl_FrontFacing ? .5 : .03;')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n#ifdef USE_COLOR\ntotalEmissiveRadiance *= vColor.rgb;\n#endif\ntotalEmissiveRadiance = mix(totalEmissiveRadiance,vec3(2.8,.73,.025),vIndicator);\nif ( ! gl_FrontFacing ) totalEmissiveRadiance *= 0.0;');
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n#ifdef USE_COLOR\ntotalEmissiveRadiance *= vColor.rgb;\n#endif\ntotalEmissiveRadiance *= mix(1.,nycFrontGain,vHeadlamp);\ntotalEmissiveRadiance = mix(totalEmissiveRadiance,vec3(2.8,.73,.025),vIndicator);\nif ( ! gl_FrontFacing ) totalEmissiveRadiance *= 0.0;');
   };
   return material;
 }

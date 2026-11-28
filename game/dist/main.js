@@ -6,6 +6,7 @@ import { renderStats, performanceName } from './vehicle-stats.js';
 import { availableCents, formatMoney, payFor, purchaseLimit } from './money.js';
 import { createDoorDebris, doorGlassCenter, hasAlteredGlazing, vehicleShotContacts } from './vehicle-detail.js';
 import { PANEL, strikeVehicleGlass } from './vehicle-damage.js';
+import { headlightSetting } from './vehicle-lights.js';
 import { updateChaseHeight } from './vehicle-presentation.js';
 import { cabinSeatPoint, placeDriverCamera } from './driver-cabin.js';
 import { createSwitchShot, LEVELS, levelsFor, ceilingFor, groundReach, SHOT_FOV, DRIFT } from './switch-shot.js';
@@ -549,7 +550,7 @@ const input=new Input(canvas, action, interfaceKey, weaponControls, index=>{
   if(cityView && !mapOpen && navigation?.handlePad(index))return true;
   if(!input.ps5 && index===15 && streetControls() && !interactionPrompt() && (standHere || shopHere || sim?.room)){action('shop');return true;}
   return false;
-},()=>streetControls() || subwayVisit && !paused && !mapOpen && !interaction?.open && !phone?.open ? sim.player.mode : 'menu');
+},()=>streetControls() || subwayVisit && !paused && !mapOpen && !interaction?.open && !phone?.open ? sim.player.mode : 'menu', activeHeadlightCar);
 const cameraTarget=new THREE.Vector3(), desiredCamera=new THREE.Vector3(), cameraForward=new THREE.Vector3();
 let walkingLookBackYaw=null;
 function walkingControlYaw(){
@@ -703,6 +704,11 @@ function streetControls(allowPhone=false){
   return Boolean(started && bootReady && sim && !paused && !traveling && !cityView && !aerialView && !mapOpen &&
     !subwayVisit && !viewOverride && !switchShot.active && !sim.ending && !atmTerminal?.active && (allowPhone || !phone?.open) && !interaction?.open);
 }
+function activeHeadlightCar() {
+  if (streetControls() && sim.player.mode==='drive' && !sim.vehicle?.destroyed) return sim.vehicle;
+  return null;
+}
+let flashingHeadlightCar = null;
 function selectWheel(slot){
   wheelSelection=slot;
   $('wheel-fists').setAttribute('aria-pressed',String(slot===0));
@@ -901,7 +907,7 @@ function action(name,event) {
   }
   if(name==='vehicleMenu'){
     if(sim.player.mode==='drive' && streetControls())interaction.openList('Vehicle controls',[
-      {name:'Headlights',id:'lights'},{name:'Camera perspective',id:'nextCamera'}],row=>action(row.id));
+      {name:'Cycle headlights',id:'lights'},{name:'Camera perspective',id:'nextCamera'}],row=>action(row.id));
     return;
   }
   if(name==='interactionMenu'){
@@ -1163,9 +1169,13 @@ function action(name,event) {
     }
     farCamera=!farCamera;announce(farCamera?'Camera: wide chase':'Camera: close chase');
   }
-  if(name==='lights' && sim.vehicle && !sim.vehicle.destroyed){
-    const car=sim.vehicle;
-    car.lampsOn=!(car.lampsOn ?? (gfx.state.lightsOn>.4));
+  if(name==='lights'){
+    const car = activeHeadlightCar();
+    if (!car || event?.car && event.car !== car) return;
+    const setting = headlightSetting(car);
+    car.headlights = setting==='high' ? 'off' : setting==='off' ? 'normal' : 'high';
+    announce({normal:'Headlights on',high:'High beams on',off:'Headlights off'}[car.headlights]);
+    return;
   }
   if(name==='horn' && sim.player.mode==='bike')audio.bikeBell(sim.player,true);
   if(name==='horn' && sim.player.mode==='drive' && !sim.vehicle?.destroyed){
@@ -1510,6 +1520,16 @@ touchHorn.addEventListener('pointerdown',event=>{
 for(const type of ['pointerup','pointercancel','lostpointercapture'])
   touchHorn.addEventListener(type,event=>input.releaseHorn('pointer'+event.pointerId));
 touchHorn.addEventListener('click',event=>{if(!event.detail)action('horn');});
+const touchLights = $('touch-lights');
+touchLights.addEventListener('pointerdown',event=>{
+  if (event.button!==0) return;
+  touchLights.setPointerCapture?.(event.pointerId);
+  input.pressHeadlights('lights'+event.pointerId,event.timeStamp);
+});
+touchLights.addEventListener('pointerup',event=>input.releaseHeadlights('lights'+event.pointerId,event.timeStamp));
+for (const type of ['pointercancel','lostpointercapture'])
+  touchLights.addEventListener(type,event=>input.cancelHeadlights('lights'+event.pointerId));
+touchLights.addEventListener('click',event=>{if (!event.detail) action('lights');});
 $('touch-toss').addEventListener('click',()=>action('tossEmpty'));
 $('touch-use').addEventListener('pointerdown',event=>{if(event.button===0)action('useItem',event);});
 $('touch-use').addEventListener('click',event=>{if(event.detail===0)action('useItem');});
@@ -3336,6 +3356,12 @@ function frame(now) {
     const now=subwayVisit.journey.now;
     gfx.hours=(now%86400)/3600;weekday=Math.floor(now/86400)%7;clockWas=gfx.hours;
     subwayVisit.draw();subwayStairs.openings.cabinAt(subwayVisit.cabin);
+  }
+  const flash = input.headlightFlash;
+  if (flash!==flashingHeadlightCar) {
+    if (flashingHeadlightCar) flashingHeadlightCar.highBeamFlash = false;
+    if (flash) flash.highBeamFlash = true;
+    flashingHeadlightCar = flash;
   }
   syncScene(paused||traveling||cityView||mapOpen?0:dt,controls);if(!mapOpen)updateCamera(dt);updateWeaponHUD();
   if(fireRequested){fireRequested=false;fireFromView();}

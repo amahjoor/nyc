@@ -487,7 +487,9 @@ test('bicycle controls pedal with A, sprint on repeated presses and brake with e
 test('DualSense on PC resolves tap and hold once, gates actions by context and preserves PC keys',t=>{
   let armed=false,mode='walk';
   const {input,pad,actions,target}=movementInput(t,undefined,()=>armed);
+  const car = {};
   input.context=()=>mode;
+  input.headlightTarget=()=>mode==='drive' ? car : null;
   pad.id='Sony Interactive Entertainment DualSense Wireless Controller';pad.mapping='standard';
   pad.buttons=Array.from({length:18},()=>({pressed:false,value:0}));
   const sample=(dt=.02)=>input.sample(0,dt,mode==='walk');
@@ -515,6 +517,12 @@ test('DualSense on PC resolves tap and hold once, gates actions by context and p
   mode='drive';tap(10);tap(1);set(0,true);assert.ok(sample().handbrake);set(0,false);set(7,true);
   assert.equal(sample().forward,1);set(7,false);set(6,true);assert.equal(sample().forward,-1);
   set(6,false);assert.deepEqual(actions.splice(0),['horn','lights']);
+  set(1,true);sample(.12);sample(.14);
+  assert.equal(input.headlightFlash,car);
+  mode='menu';sample();mode='drive';set(1,false);sample();
+  assert.equal(input.headlightFlash,null);
+  assert.deepEqual(actions,[]);
+  set(15,true);assert.ok(sample().duck);set(15,false);assert.equal(sample().duck,false);
   set(12,true);sample(.2);sample(.2);set(12,false);sample();tap(12);
   assert.deepEqual(actions.splice(0),['tripInteract','phone']);
   mode='bike';tap(10);assert.deepEqual(actions.splice(0),['horn']);

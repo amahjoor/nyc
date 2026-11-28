@@ -4,6 +4,7 @@ import { parkCab } from './fixtures/parked-cab.js';
 import { createStatueOfLiberty, STATUE } from '../dist/liberty.js';
 import { carCondition, impactVehicle, PANEL } from '../dist/vehicle-damage.js';
 import { createDoorDebris, doorGlassCenter, hasAlteredGlazing } from '../dist/vehicle-detail.js';
+import { headlightSetting } from '../dist/vehicle-lights.js';
 import { renderStats, performanceName } from '../dist/vehicle-stats.js';
 import { availableCents, formatMoney, payFor, purchaseLimit } from '../dist/money.js';
 import { updateChaseHeight } from '../dist/vehicle-presentation.js';
@@ -351,7 +352,7 @@ async function bootHarness({ stored = null, displayStored = null, unavailableSto
   const context = vm.createContext({
     ...globals, performance:{now:()=>timestamp},
     THREE: { ...THREE, WebGLRenderer: RendererStub },
-    doorGlassCenter,
+    doorGlassCenter, headlightSetting,
     vehicleName,
     interactWithTrip,tripAction,courierBag,createCar, createParkedCars, createDistantTraffic, createPerson, updateCarVisuals, Simulation, TRAFFIC_SIGHT, Input, HUD, CityAudio, GameMap, bindMapZoom, Work, warmStreetModel, createStreetIndex, createPlaceIndex, matchPresets, searchLocal, title, createPlaceLayer, createRoutePlanner,
     lotsReady:async()=>false,lots:()=>null,
@@ -555,13 +556,31 @@ test('city sound starts with the game and the horn works from keyboard, pad and 
     app.key('KeyF'); app.key('KeyF', false);
     app.frames(6);
     assert.equal(app.elements.get('touch-horn').hidden, false);
-    app.key('KeyH');app.key('KeyH',false);const lamps=app.simulation().vehicle.lampsOn;
-    assert.equal(typeof lamps,'boolean');app.key('KeyH');app.key('KeyH',false);assert.equal(app.simulation().vehicle.lampsOn,!lamps);
+    const car = app.simulation().vehicle;
+    const tap = () => { app.key('KeyH'); app.key('KeyH',false); };
+    tap(); assert.equal(car.headlights,'high');
+    tap(); assert.equal(car.headlights,'off');
+    app.key('KeyH'); app.frames(20); assert.equal(car.highBeamFlash,true);
+    app.key('KeyH',false); app.frames();
+    assert.equal(car.highBeamFlash,false); assert.equal(car.headlights,'off');
+    tap(); assert.equal(car.headlights,'normal');
+    const lights = app.elements.get('touch-lights');
+    assert.equal(lights.hidden,false);
+    lights.dispatch('pointerdown',{pointerId:8,button:0});
+    app.frames(20); assert.equal(car.highBeamFlash,true);
+    lights.dispatch('pointercancel',{pointerId:8});
+    app.frames(); assert.equal(car.highBeamFlash,false); assert.equal(car.headlights,'normal');
     app.key('KeyE');app.frames(4);
     assert.equal(horn.mock.callCount(),1);assert.equal(horn.mock.calls[0].arguments[1],'hold');
     assert.equal(release.mock.callCount(),0);app.key('KeyE',false);assert.equal(release.mock.callCount(),1);
     const pad = { axes: [0,0,0,0], buttons: Array.from({length:16}, () => ({pressed:false,value:0})) };
     app.pads.push(pad);
+    pad.buttons[15].pressed = true; app.frames(20);
+    assert.equal(car.highBeamFlash,true);
+    pad.buttons[15].pressed = false; app.frames();
+    assert.equal(car.highBeamFlash,false); assert.equal(car.headlights,'normal');
+    pad.buttons[15].pressed = true; app.frames();
+    pad.buttons[15].pressed = false; app.frames(); assert.equal(car.headlights,'high');
     pad.buttons[10].pressed = true;
     app.frames();
     app.pads.pop();app.frames();
@@ -3497,9 +3516,13 @@ test('DualSense on PC selects its own prompts and uses the same melee and vehicl
     set(7,true);app.frames();set(7,false);app.frames();assert.equal(p.rounds,rounds-1);
     press(2);assert.ok(p.reloading>0);app.key('Digit0');app.key('Digit0',false);
     parkCab(sim);press(3);assert.equal(p.mode,'drive');
-    press(1);const lamps=sim.vehicle.lampsOn;
-    set(1,true);app.frames(32);assert.ok(p.duckAmount>.9);set(1,false);app.frames(24);
-    assert.ok(p.duckAmount<.02);assert.equal(sim.vehicle.lampsOn,lamps);
+    press(1); assert.equal(sim.vehicle.headlights,'high');
+    press(1); assert.equal(sim.vehicle.headlights,'off');
+    set(1,true); app.frames(32); assert.equal(sim.vehicle.highBeamFlash,true);
+    set(1,false); app.frames(); assert.equal(sim.vehicle.highBeamFlash,false);
+    assert.equal(sim.vehicle.headlights,'off');
+    set(15,true);app.frames(32);assert.ok(p.duckAmount>.9);set(15,false);app.frames(24);
+    assert.ok(p.duckAmount<.02);
     set(14,true);app.frames(27);set(14,false);app.frames();
     assert.equal(app.elements.get('interaction-title').textContent,'Vehicle controls');press(1);
     press(3);assert.equal(p.mode,'walk');

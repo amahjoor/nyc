@@ -6,7 +6,7 @@ export function dualSense(pad) {
 
 export class PS5Controls {
   reset() {
-    this.square=this.grabHold=this.navigation=this.loadout=this.contextHold=this.lightsTap=this.vehicleMenu=null;
+    this.square=this.grabHold=this.navigation=this.loadout=this.contextHold=this.vehicleMenu=null;
     this.ducking=false;this.blockCross=false;
     this.pace=0;
   }
@@ -23,7 +23,7 @@ export class PS5Controls {
     if(!walking || armed || wheel){this.square=this.grabHold=null;}
     if(!walking || wheel)this.loadout=null;
     if(!vehicle && !cycling)this.contextHold=null;
-    if(mode!=='drive'){this.lightsTap=this.vehicleMenu=null;this.ducking=false;}
+    if(mode!=='drive')this.vehicleMenu=null;
     if(mode==='menu'){this.navigation=null;if(down(0))this.blockCross=true;}
     if(!down(0))this.blockCross=false;
     if(!(walking || swimming) || Math.hypot(vertical,turn)<.08 || input.padAim)this.pace=0;
@@ -42,7 +42,7 @@ export class PS5Controls {
           if(wheel){if(i===0)this.blockCross=true;if(i===9)send('pause');}
           else if(i===2 && walking && !armed)this.square=0;
           else if(i===7 && walking && !armed)this.grabHold=0;
-          else if(i===1 && mode==='drive')this.lightsTap=0;
+          else if(i===1 && mode==='drive')input.pressHeadlights('pad');
           else if(i===14 && mode==='drive')this.vehicleMenu=0;
           else if(i===4 && walking)this.loadout=0;
           else if(i===10 && (walking || swimming) && !input.padAim)this.pace=Math.min(2,(this.pace||0)+1);
@@ -64,11 +64,8 @@ export class PS5Controls {
       if(!down(7))this.grabHold=null;
       else if((this.grabHold+=dt)>=.14){this.grabHold=null;send('grapple');}
     }
-    if(this.lightsTap!=null){
-      if(!down(1)){this.lightsTap=null;send('lights');}
-      else if((this.lightsTap+=dt)>=.22){this.lightsTap=null;this.ducking=true;}
-    }
-    if(!down(1))this.ducking=false;
+    if(!down(1))input.releaseHeadlights('pad');
+    this.ducking=mode==='drive' && down(15);
     if(this.vehicleMenu!=null){
       if(!down(14))this.vehicleMenu=null;
       else if((this.vehicleMenu+=dt)>=.4){this.vehicleMenu=null;send('vehicleMenu');}
