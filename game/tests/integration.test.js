@@ -3,7 +3,7 @@ import { interactWithTrip, tripAction, courierBag } from '../dist/driver-work.js
 import { parkCab } from './fixtures/parked-cab.js';
 import { createStatueOfLiberty, STATUE } from '../dist/liberty.js';
 import { carCondition, impactVehicle, PANEL } from '../dist/vehicle-damage.js';
-import { createDoorDebris, hasAlteredGlazing } from '../dist/vehicle-detail.js';
+import { createDoorDebris, doorGlassCenter, hasAlteredGlazing } from '../dist/vehicle-detail.js';
 import { renderStats, performanceName } from '../dist/vehicle-stats.js';
 import { availableCents, formatMoney, payFor, purchaseLimit } from '../dist/money.js';
 import { updateChaseHeight } from '../dist/vehicle-presentation.js';
@@ -351,6 +351,7 @@ async function bootHarness({ stored = null, displayStored = null, unavailableSto
   const context = vm.createContext({
     ...globals, performance:{now:()=>timestamp},
     THREE: { ...THREE, WebGLRenderer: RendererStub },
+    doorGlassCenter,
     vehicleName,
     interactWithTrip,tripAction,courierBag,createCar, createParkedCars, createDistantTraffic, createPerson, updateCarVisuals, Simulation, TRAFFIC_SIGHT, Input, HUD, CityAudio, GameMap, bindMapZoom, Work, warmStreetModel, createStreetIndex, createPlaceIndex, matchPresets, searchLocal, title, createPlaceLayer, createRoutePlanner,
     lotsReady:async()=>false,lots:()=>null,

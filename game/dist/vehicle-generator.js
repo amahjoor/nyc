@@ -350,7 +350,8 @@ function skin(d, shell, body) {
       const door = x >= shell.cuts[0] && x <= shell.cuts[1] && section >= 5 && section <= 10;
       let part = 'body';
       if (kind === 'glass') {
-        if (section === 9) part = side + (door ? 'Glass' : 'QuarterGlass');
+        // The whole pane ahead of the B-pillar moves with the front door.
+        if (section === 9) part = side + (x < shell.pillars[0][0] ? 'Glass' : 'QuarterGlass');
         else part = x <= d.header ? 'windshield' : x >= d.rearD ? 'rearGlass' : 'roofGlass';
       } else if (door) part = side;
       else if (x > d.faceRun && x < d.cowl-.03 && section >= 10) part = 'hood';

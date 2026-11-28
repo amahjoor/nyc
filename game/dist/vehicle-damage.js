@@ -1,5 +1,6 @@
 // Local +X is the driver's side and +Z is the nose.
 export const PANEL = { left: 1, right: 2, front: 4, rear: 8, roof: 16, leftQuarter:32, rightQuarter:64 };
+const ALL_GLASS = Object.values(PANEL).reduce((mask, pane) => mask | pane, 0);
 export const doorPanel = side => side > 0 ? PANEL.left : PANEL.right;
 export function carCondition(car) {
   const body = car.damage > 0 ? Math.min(99,Math.round(100*(1-car.damage))) : 100;
@@ -25,8 +26,7 @@ export function repairVehicle(car) {
 }
 
 export function vehiclePaneBroken(car,panel) {
-  const group = panel===PANEL.leftQuarter ? PANEL.left : panel===PANEL.rightQuarter ? PANEL.right : panel;
-  return Boolean((car.brokenGlass & group) || (car.shotGlass & panel));
+  return Boolean((car.brokenGlass | car.shotGlass) & panel);
 }
 
 export function strikeVehicleGlass(car, panel, origin) {
@@ -78,14 +78,14 @@ export function impactVehicle(car, speed, nx, nz, time, contact) {
       car.secondFracture.depth = Math.min(1,car.secondFracture.depth+crush);
     }
   }
-  const wasBroken = car.brokenGlass || 0;
+  const wasBroken = vehiclePaneBroken(car,panel);
   const jolt = Math.min(25,speed);
   car.bodyRock = {at:time, weight:0, pitch:along*jolt*.006, roll:-across*jolt*.008, heave:-jolt*.002};
   car.struckAt = time;
   // The bonded windshield stays in its frame. Tempered side and rear panes can fall out.
   if (panel !== PANEL.front && car.dents[panel] > .36) car.brokenGlass = (car.brokenGlass || 0) | panel;
   car.lastImpact = { x:contact?.x ?? car.x, z:contact?.z ?? car.z, speed, nx, nz,
-    shattered: Boolean((car.brokenGlass || 0) & ~wasBroken), dusty:contact?.kind === 'building' };
+    shattered: !wasBroken && vehiclePaneBroken(car,panel), dusty:contact?.kind === 'building' };
   if (car.doorOpen > .3 && doorPanel(car.doorSide) === panel && speed > 5) tearDoor(car);
   const criticalHit = (panel === PANEL.front && car.dents[panel] > .65) ||
     (panel === PANEL.rear && crush > .8) || (car.identity?.performance?.fuel === 'E' && crush > .82);
@@ -107,7 +107,7 @@ export function tearDoor(car) {
 export function stepVehicleFire(car, time) {
   if (car.destroyed || car.burningSince == null || time - car.burningSince < 9) return false;
   car.destroyed = car._wrecked = true;
-  car.damage = 1; car.brokenGlass = 15; car.burningSince = null;
+  car.damage = 1; car.brokenGlass = ALL_GLASS; car.burningSince = null;
   car.parked = true; car._shoved = false; car._loose = 0; car._route = []; car._edge = null;
   car.siren = false;
   return true;

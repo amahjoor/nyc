@@ -2,8 +2,8 @@ import { drivingCity } from './fixtures/parked-cab.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from '../dist/vendor/three.module.min.js';
-import { PANEL, carCondition, impactVehicle, repairVehicle, stepVehicleFire, strikeVehicleGlass } from '../dist/vehicle-damage.js';
-import { createDoorDebris, hasAlteredGlazing, vehicleShotContacts } from '../dist/vehicle-detail.js';
+import { PANEL, carCondition, impactVehicle, repairVehicle, stepVehicleFire, strikeVehicleGlass, vehiclePaneBroken } from '../dist/vehicle-damage.js';
+import { createDoorDebris, doorGlassCenter, hasAlteredGlazing, vehicleShotContacts } from '../dist/vehicle-detail.js';
 import { placeDriverCamera } from '../dist/driver-cabin.js';
 import { createCar, updateCarVisuals } from '../dist/world.js';
 import { designFor } from '../dist/vehicle-designs.js';
@@ -136,6 +136,48 @@ test('entry opens the door, breaks the locked pane or ejects an occupied driver 
     for (let i=0; i<120; i++) stepMove(sim,1/120);
     assert.equal(sim.vehicle,car);
     updateCarVisuals(mesh,car,0); assert.ok(mesh.userData.detail.driver.visible);
+  }
+});
+
+test('locked entry shatters only the chosen pane and leaves chips attached to that door until repair', () => {
+  const model = generateVehicle(designFor('Toyota','Sienna',2015,'minivan'));
+  for (const side of [1,-1]) {
+    const sim = town(), car = fresh(), panel = side > 0 ? PANEL.left : PANEL.right;
+    while (!lockedAt(car)) car.id += 'a';
+    sim.cars = [car];
+    Object.assign(sim.player,{x:side*1.6,z:0,y:0});
+    const mesh = createCar({model}), detail = mesh.userData.detail;
+    const {pieces} = detail, pane = pieces[side > 0 ? 'leftGlass' : 'rightGlass'];
+    const clear = pane.material;
+    assert.ok(beginEntry(sim,car));
+    stepMove(sim,.42);
+    assert.ok(!vehiclePaneBroken(car,panel));
+    stepMove(sim,.02);
+    const events = sim.moveEvents.filter(event=>event.kind==='glass');
+    assert.equal(events.length,1);
+    assert.equal(events[0].car,car);
+    assert.equal(events[0].panel,panel);
+    updateCarVisuals(mesh,car,0);
+    assert.equal(pane.visible,false);
+    for (const intact of [pieces[side > 0 ? 'rightGlass' : 'leftGlass'],pieces.leftQuarterGlass,pieces.rightQuarterGlass,pieces.windshield,pieces.rearGlass]) {
+      assert.ok(intact.visible);
+      assert.equal(intact.material,clear);
+    }
+    const chips = pane.parent.getObjectByName('Broken glass fragments');
+    assert.ok(chips.geometry.attributes.position.count > 0);
+    const center = doorGlassCenter(detail,side,new THREE.Vector3());
+    const outward = new THREE.Vector3(side,0,0);
+    const ray = new THREE.Raycaster(center.clone().addScaledVector(outward,.3),outward.clone().negate(),0,.6);
+    assert.ok(ray.intersectObject(pane).length);
+    assert.equal(ray.intersectObject(chips).length,0,'the middle of the pane is open');
+    stepMove(sim,.25);
+    updateCarVisuals(mesh,car,0);
+    assert.equal(chips.parent,pane.parent);
+    assert.notEqual(pane.parent.rotation.y,0);
+    repairVehicle(car);
+    updateCarVisuals(mesh,car,0);
+    assert.ok(pane.visible && chips.parent===null);
+    assert.equal(pane.material,clear);
   }
 });
 

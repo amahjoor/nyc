@@ -4,7 +4,7 @@ import { createSportsCourts, addCourtPlaces } from './sports-courts.js';
 import { interactWithTrip, tripAction, courierBag } from './driver-work.js';
 import { renderStats, performanceName } from './vehicle-stats.js';
 import { availableCents, formatMoney, payFor, purchaseLimit } from './money.js';
-import { createDoorDebris, hasAlteredGlazing, vehicleShotContacts } from './vehicle-detail.js';
+import { createDoorDebris, doorGlassCenter, hasAlteredGlazing, vehicleShotContacts } from './vehicle-detail.js';
 import { PANEL, strikeVehicleGlass } from './vehicle-damage.js';
 import { updateChaseHeight } from './vehicle-presentation.js';
 import { cabinSeatPoint, placeDriverCamera } from './driver-cabin.js';
@@ -3500,7 +3500,14 @@ function frame(now) {
         Object.assign(actor,{state:'fight',mad:5,hp:3,attack:.8});
       }
       else if(event.kind==='shot')shotFired(event);
-      else if(event.kind==='glass')sim.offence('glass',{x:event.x,z:event.z,message:'Glass all over the seat. Somebody saw that.'});
+      else if(event.kind==='glass'){
+        const { car, side } = event;
+        const detail = carModels.get(car.id)?.userData.detail;
+        const center = doorGlassCenter(detail,side,new THREE.Vector3());
+        const dx = side*Math.cos(car.angle), dz = -side*Math.sin(car.angle);
+        carSmoke?.impact(center?.x ?? event.x-.6*dx, center?.y ?? (car.y||0)+1.25, center?.z ?? event.z-.6*dz, -dx, 0, -dz, 'glass');
+        sim.offence('glass',{x:event.x,z:event.z,message:'Glass all over the seat. Somebody saw that.'});
+      }
       else if(event.kind==='escapeFire'){
         const driver=crowd.throwOut(event.x,event.z,event.heading,gfx.hours,driverAppearance(event.car));
         Object.assign(driver,{state:'flee',mad:5,fireOrigin:{x:event.car.x,z:event.car.z}});

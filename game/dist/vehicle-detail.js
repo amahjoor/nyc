@@ -1,7 +1,7 @@
 // The articulated and batched exteriors classify the same triangles as glazing.
 import * as THREE from './vendor/three.module.min.js';
 import { PANEL, doorPanel, hasDriver, vehiclePaneBroken } from './vehicle-damage.js';
-import { poseGlass, releaseFracture } from './vehicle-glass.js';
+import { clearGlassFragments, poseGlass, poseGlassFragments, releaseFracture } from './vehicle-glass.js';
 import { EXTERIOR_PARTS } from './vehicle-generator.js';
 
 const exteriors = new WeakMap();
@@ -111,6 +111,18 @@ const glassPanels = {
   windshield:PANEL.front,rearGlass:PANEL.rear,roofGlass:PANEL.roof,
   leftGlass:PANEL.left,leftQuarterGlass:PANEL.leftQuarter,rightGlass:PANEL.right,rightQuarterGlass:PANEL.rightQuarter,
 };
+
+export function doorGlassCenter(detail, side, target) {
+  const pane = detail?.pieces[side > 0 ? 'leftGlass' : 'rightGlass'];
+  if (!pane) return null;
+  const { index, attributes: { position } } = pane.geometry;
+  target.set(0,0,0);
+  for (let i = 0; i < index.count; i++) {
+    const vertex = index.getX(i);
+    target.x += position.getX(vertex); target.y += position.getY(vertex); target.z += position.getZ(vertex);
+  }
+  return pane.localToWorld(target.divideScalar(index.count));
+}
 const shotSurface = new THREE.Mesh(undefined,new THREE.MeshBasicMaterial({side:THREE.DoubleSide}));
 const shotRay = new THREE.Raycaster(), shotHits = [];
 const localShot = new THREE.Vector3(), chassisShot = new THREE.Matrix4(), shotTilt = new THREE.Matrix4(), shotInverse = new THREE.Matrix4();
@@ -153,7 +165,10 @@ export function vehicleShotContacts(car, drawn, built, origin, ray, range) {
 // Identical cars share every intact vertex. Only a damaged car gets a private
 // set of positions, shared by its doors, glass and body partitions.
 export function releaseCrumple(detail) {
-  for (const mesh of Object.values(detail.pieces)) releaseFracture(mesh,glass);
+  for (const mesh of Object.values(detail.pieces)) {
+    releaseFracture(mesh,glass);
+    clearGlassFragments(mesh);
+  }
   for (const { mesh, original } of detail.deformed || []) {
     // Three releases attribute buffers on geometry disposal. The material
     // attributes and indices still belong to other vehicles in the scene.
@@ -237,9 +252,13 @@ export function poseExterior(detail, car) {
     door.visible = !(car.missingDoors & flag);
     const pane = pieces[side > 0 ? 'leftGlass' : 'rightGlass'];
     const origin = car.fractureOrigin?.[flag] ?? .5;
-    poseGlass(pane, glass, !vehiclePaneBroken(car,flag), crush, origin, true);
+    const broken = vehiclePaneBroken(car,flag);
+    poseGlass(pane, glass, !broken, crush, origin, true);
+    poseGlassFragments(pane,broken && door.visible && !car.destroyed);
     const quarter = side > 0 ? 'leftQuarterGlass' : 'rightQuarterGlass';
-    poseGlass(pieces[quarter], glass, !vehiclePaneBroken(car,glassPanels[quarter]), crush, origin, true);
+    const quarterBroken = vehiclePaneBroken(car,glassPanels[quarter]);
+    poseGlass(pieces[quarter], glass, !quarterBroken, 0, origin, true);
+    poseGlassFragments(pieces[quarter],quarterBroken && !car.destroyed);
   }
   const frontCrush = dents[PANEL.front] || 0;
   detail.bay.visible = frontCrush > .18;
@@ -266,6 +285,7 @@ export function createDoorDebris(scene) {
       door.updateWorldMatrix(true,false);
       const shell = door.clone();
       shell.visible = true;
+      for (const child of [...shell.children]) if (child.userData.glassFragments) child.removeFromParent();
       shell.traverse(mesh => { if (originalPanels.has(mesh.geometry)) mesh.geometry = originalPanels.get(mesh.geometry); });
       const panel = new THREE.Group(), center = new THREE.Vector3(0, .73, -.51);
       door.matrixWorld.decompose(panel.position,panel.quaternion,panel.scale);

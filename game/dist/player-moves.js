@@ -317,10 +317,10 @@ export function stepMove(sim, dt) {
     const seating = smooth((move.t - move.T + .20) / .20);
     player.x += (car.x + .38 * Math.cos(car.angle) - player.x) * seating;
     player.z += (car.z - .38 * Math.sin(car.angle) - player.z) * seating;
-    if (move.kind === 'breakIn' && passed(.43)) {
+    if (move.kind === 'breakIn' && passed(.43) && !vehiclePaneBroken(car,panel)) {
       car.brokenGlass = (car.brokenGlass || 0) | panel;
       car.damage = Math.min(1, (car.damage || 0) + .025);
-      events.push({ kind: 'glass', x: move.to.x, z: move.to.z });
+      events.push({ kind: 'glass', car, panel, side: move.left, x: move.to.x, z: move.to.z });
     }
     if (move.kind === 'carjack' && passed(.5)) { car.driverEjected = true; events.push({ kind: 'thrown', x: move.to.x - Math.sin(player.angle) * .2, z: move.to.z - Math.cos(player.angle) * .2, heading: player.angle + Math.PI * .6, car }); }
   }
