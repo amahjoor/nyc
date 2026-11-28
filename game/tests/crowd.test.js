@@ -396,6 +396,22 @@ test('the player and shop staff are drawn after the crowd, with their own stride
   crowd.dispose();
 });
 
+test('car occupants use detailed seated figures without drawing the crowd fallback', () => {
+  const crowd = createCrowd({ life: life(0), capacity: 8 });
+  const look = dress('office',seeded(4)), driver = {x:2,y:0,z:3,look,sitting:true,clip:'drive',requiresFigure:true};
+  const context = {walks:[],focus:{x:0,z:0},hours:13,time:0,junctions:[],cars:[]};
+  crowd.setExtras([driver]);
+  crowd.update(.016,context);
+  assert.equal(crowd.mesh.count,0);
+  const submitted = [];
+  crowd.setFigures({group:{},begin(){},end(){},seconds:()=>1,add(...args){submitted.push(args);return true;},dispose(){}});
+  crowd.update(.016,context);
+  assert.equal(submitted.length,1);
+  assert.equal(submitted[0][8],'drive');
+  assert.equal(crowd.mesh.count,0);
+  crowd.dispose();
+});
+
 test('a punch staggers the person in front, and they swing back', () => {
   const crowd = createCrowd({ life: life(0), capacity: 8, range: 40, random: seeded(4) });
   const walks = corner();

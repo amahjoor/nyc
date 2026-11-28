@@ -1626,6 +1626,13 @@ test('entering a cab snaps behind its visible nose and W drives toward that nose
     assert.equal(sim.player.mode,'drive');
     assert.ok(app.camera().position.clone().sub(new THREE.Vector3(cab.x,0,cab.z)).dot(nose)<-3,
       'entry must place the camera behind the cab immediately, before another frame');
+    await app.until(()=>app.window.nycGame.playerBody);
+    cab.brokenGlass = PANEL.left;
+    app.frames();
+    const exterior = app.renderState().scene.children.find(mesh=>mesh.userData.chassis && Math.hypot(mesh.position.x-cab.x,mesh.position.z-cab.z)<.01);
+    assert.ok(exterior && !exterior.userData.detail.driver.visible);
+    assert.ok(app.window.nycGame.playerBody.mesh.visible,'the third-person driver is the player’s detailed character');
+    assert.equal(exterior.userData.detail.pieces.leftGlass.visible,false);
     const visual=app.vehicleVisual(),before={x:cab.x,z:cab.z};
     assert.ok(visual.forward.dot(nose)>.99,'front and rear wheel positions establish the rendered vehicle nose');
     app.key('KeyW');app.frames(18);app.key('KeyW',false);

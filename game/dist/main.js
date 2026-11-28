@@ -2547,7 +2547,6 @@ function syncScene(dt,controls) {
     else if(away<CAR_SIGHT)distantCars.push(car);
   }
   for(const [id,mesh] of carModels)if(!activeCars.has(id)){scene.remove(mesh);carModels.delete(id);}
-  parkedCars?.update(batchedParked,null,camera.position);
   const extras=[], pedestrians=[];
   if(bikeTraffic){
     bikeTraffic.update(p,dt,{networkBikes:onlineCity?.replica?.bikes,visible:started&&!cityView&&!aloft&&!traveling,
@@ -2558,12 +2557,15 @@ function syncScene(dt,controls) {
     pedestrians.push(...bikeTraffic.riders.filter(r=>!r.abandoned));
   }
   function drawDriver(car,seat){
-    if(!crowd?.mesh.visible)return false;
-    const look=driverAppearance(car), scale=look.height/1.76, ahead=.31*scale;
-    extras.push({x:seat.x+Math.sin(car.angle)*ahead,y:seat.y-.54*scale,
-      z:seat.z+Math.cos(car.angle)*ahead,heading:car.angle,look,clip:'drive',carry:car.onPhone?'phone':null,sitting:true,time:elapsed});
+    if(crowd?.mesh.visible){
+      const look=driverAppearance(car), scale=look.height/1.76, ahead=.31*scale;
+      extras.push({x:seat.x+Math.sin(car.angle)*ahead,y:seat.y-.54*scale,
+        z:seat.z+Math.cos(car.angle)*ahead,heading:car.angle,look,clip:'drive',carry:car.onPhone?'phone':null,sitting:true,time:elapsed,requiresFigure:true});
+    }
+    // The cabin model still provides the seat transform in every view.
     return true;
   }
+  parkedCars?.update(batchedParked,drawDriver,camera.position);
   distantTraffic?.update(distantCars,drawDriver,camera.position);
   // Bags are at the kerb from the evening before a collection day until the truck has been the next morning.
   if(gfx){if(clockWas!==null&&gfx.hours<clockWas-12)weekday=(weekday+1)%7;clockWas=gfx.hours;work?.advanceShopClock(weekday,gfx.hours);trashMesh?.show(weekday,gfx.hours);if(trashMesh&&cityView&&!viewOverride)trashMesh.mesh.visible=false;}
@@ -2754,6 +2756,8 @@ function syncScene(dt,controls) {
     const policeHeat=onlineCity?.replica ? Number(car.siren) : sim.heat;
     if(mesh.userData.update)mesh.userData.update(lightClock,car,policeHeat);
     const driver=mesh.userData.detail?.driver;
+    const occupied = driver?.visible;
+    if(driver)driver.visible=false;
     if(p.mode==='passenger' && car.id===p.vehicleId && drawingPlayer && driver){
       const body=playerBody.mesh;
       cabinSeatPoint(driver,car.passengerSeat,driverSeat.set(0,.56,0));
@@ -2761,10 +2765,8 @@ function syncScene(dt,controls) {
       playerBody.bones[playerBody.rig.index.get('pelvis')].getWorldPosition(hipAt);
       body.position.add(driverSeat.sub(hipAt));
     }
-    if(car.onlineDriver && driver){
-      driver.visible=false;
-    }else if(car.controlled && driver && (eyeView || playerBody)){
-      driver.visible=false;
+    // The lobby draws a remote driver's avatar. The cabin still seats a local passenger above.
+    if(!car.onlineDriver && car.controlled && driver){
       if(drawingPlayer){
         const body=playerBody.mesh;
         driver.localToWorld(driverSeat.set(0,.56,0));
@@ -2777,9 +2779,9 @@ function syncScene(dt,controls) {
           reachWithHand(playerBody,side,gripOffset,rim);
         }
       }
-    } else if(driver?.visible && mesh.visible && crowd?.mesh.visible){
+    } else if(!car.onlineDriver && occupied && mesh.visible){
       driver.localToWorld(driverSeat.set(0,.56,0));
-      driver.visible=!drawDriver(car,driverSeat);
+      drawDriver(car,driverSeat);
     }
     // Scene factories may expose lamp meshes for a lightweight police flash.
     if(car.type==='police')for(const [i,light] of (mesh.userData.lights||[]).entries()){
@@ -2801,7 +2803,7 @@ function syncScene(dt,controls) {
         x+=(driverSeat.x-x)*t;z+=(driverSeat.z-z)*t;y+=(driverSeat.y-.54*(look.height/1.76)-y)*t;
         sitting=t>.9;heading=p.angle;
       }
-      extras.push({x,y,z,heading,look,sitting,clip:sitting?'sit':null,
+      extras.push({x,y,z,heading,look,sitting,clip:sitting?'sit':null,requiresFigure:Boolean(cabin && sitting),
         carry:gig.kind==='courier' && (gig.stage==='pickup'||gig.phase==='complete')?'takeout':null,
         stride:cabin && !sitting && gig.stage!=='pickup'?.65:0,phase:elapsed*5});
     }
