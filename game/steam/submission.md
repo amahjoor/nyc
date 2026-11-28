@@ -1,6 +1,8 @@
 # Steamworks submission packet
 
-The publisher can use the copy and media below to fill out the partner dashboard. The desktop builder accepts a lobby URL. The current friends-playtest packages use the [NYC pilot](../lobby/hosting/README.md). Confirm the publisher-controlled production address and native Internet playtests before Steam submission. Steam account access was restored on November 28, 2026. Steam Direct partner onboarding is at the Legal Name & Address step. Once onboarding is complete and the game is created, record its assigned AppID and depot IDs. [Valve review process](https://partner.steamgames.com/doc/store/review_process)
+The publisher can use the copy and media below to fill out the partner dashboard. The desktop builder accepts a lobby URL. The current friends-playtest packages use the [NYC pilot](../lobby/hosting/README.md). Confirm the publisher-controlled production address and native Internet playtests before Steam submission.
+
+The publisher has paid the Steam Direct product submission fee. Check the partner dashboard for outstanding bank, tax or identity steps. If verification is pending, watch the onboarding email for document requests. Once onboarding is complete, use the paid app credit to create the game and record its AppID and depot IDs. The store page and build each go through review after submission. [Valve onboarding](https://partner.steamgames.com/doc/gettingstarted/onboarding) · [Valve review process](https://partner.steamgames.com/doc/store/review_process)
 
 ## Store presence
 
