@@ -840,6 +840,7 @@ export class Simulation {
   /** Call after destination collision/roads are loaded; active jobs survive. */
   travelTo(spawn) {
     const target = this._travelSpawn(spawn);
+    this.skateMarker=null;
     this.transport?.abandon();
     this.bike = null;
     this.shopping.interrupt();
@@ -2134,6 +2135,27 @@ export class Simulation {
 
   _skateRail(x,y,z,angle) {
     return this.streetObjects.skateRail(x,y,z,angle) || this.city.skateCurb?.(x,y,z,angle);
+  }
+
+  skateSession(retry) {
+    const p=this.player, marker=this.skateMarker;
+    if(this.ending || this.room || this.subway || this.busPassenger || this.seat || p.water || p.move || !['walk','skate'].includes(p.mode))return false;
+    if(!retry){
+      if(p.mode!=='skate' || !p.grounded || p.standing || p.board.grind)return false;
+      this.skateMarker={x:p.x,y:p.y,z:p.z,angle:p.angle,speed:p.speed,stance:p.board.switch,transportId:p.transportId};
+      this._say('Session marker set');return true;
+    }
+    if(!marker)return false;
+    const {x,y,z}=marker;
+    if(this.isBlocked(x,z,.32,{baseHeight:y}) || this._nearCar(x,z,.32,null,y) ||
+      this.nearbyPeople?.(marker,1)?.some(person=>person!==p && !person.gone && Math.hypot(person.x-x,person.z-z)<.7)){
+      this._say('Run-up is occupied or still loading');return false;
+    }
+    Object.assign(p,{x,y,z,angle:marker.angle,transportId:marker.transportId,mode:'walk',board:null,
+      reaction:null,standing:null,grounded:true,vy:0,speed:marker.speed,slide:0,
+      velocityX:Math.sin(marker.angle)*marker.speed,velocityZ:Math.cos(marker.angle)*marker.speed});
+    this.toggleSkateboard();p.board.switch=marker.stance;
+    this.updateGrounding();this._say('Back at your session marker');return true;
   }
 
   _skate(input, dt, jumping) {

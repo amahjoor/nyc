@@ -31,7 +31,7 @@ export class PS5Controls {
       2:armed && walking?'reload':null,3:mode==='skate'?'skate':walking && armed && input.padAim?'draw':'psInteract',
       5:walking?'cover':null,7:walking && armed?'fire':null,9:'pause',
       10:(mode==='drive' || cycling)?'horn':null,12:vehicle || cycling ? null:'phone',
-      14:armed && input.padAim?'shoulder':null,15:mode==='passenger'?'driverSpeed':null,[mapButton]:'map'};
+      14:mode==='skate'?'skateMark':armed && input.padAim?'shoulder':null,15:mode==='skate'?'skateRetry':mode==='passenger'?'driverSpeed':null,[mapButton]:'map'};
     for(let i=0;i<pad.buttons.length;i++){
       const pressed=down(i), previous=Boolean(input.padButtons[i]);
       if(pressed && !previous){

@@ -556,3 +556,18 @@ test('PS5 adapter override, disconnect during loadout and transport axes on a sh
   assert.equal(sample('swim').lift,-1);pad.buttons[5].pressed=false;pad.buttons[0].pressed=true;
   assert.equal(sample('swim').lift,1);
 });
+
+test('session markers use distinct button edges on both controller layouts',t=>{
+  const {input,pad,actions}=movementInput(t);
+  while(pad.buttons.length<18)pad.buttons.push({value:0,pressed:false});
+  for(const layout of ['xbox','ps5']){
+    input.controllerLayout=layout;
+    for(const index of [14,15]){
+      pad.buttons[index].pressed=true;
+      input.sample(0,1/60,false,true);
+      input.sample(0,1/60,false,true);
+      pad.buttons[index].pressed=false;input.sample(0,1/60,false,true);
+    }
+    assert.deepEqual(actions.splice(0),['skateMark','skateRetry']);
+  }
+});

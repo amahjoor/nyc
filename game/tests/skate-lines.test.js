@@ -120,6 +120,32 @@ test('the same sloped handrail gains speed downhill and loses speed uphill',()=>
   }
 });
 
+test('session retry restores the run-up after a bail and rejects an occupied marker',()=>{
+  const sim=street(),p=sim.player;sim.toggleSkateboard();
+  Object.assign(p,{angle:.7,speed:3});p.board.switch=true;
+  assert.equal(sim.skateSession(false),true);
+  sim.step({skateTrick:'kickflip',charge:1},.1);assert.equal(sim.skateSession(false),false);
+  sim.pushPlayer(3,2,{fall:true});p.x=5;
+  const person={x:0,y:0,z:0};
+  sim.nearbyPeople=()=>[person];assert.equal(sim.skateSession(true),false);assert.equal(p.x,5);
+  sim.nearbyPeople=()=>[];assert.equal(sim.skateSession(true),true);
+  assert.deepEqual([p.mode,p.x,p.z,p.angle,p.speed,p.board.switch,p.reaction],['skate',0,0,.7,3,true,null]);
+  sim.travelTo({x:10,z:10});assert.equal(sim.skateSession(true),false);
+});
+
+test('boarding transit prevents mounting or returning to a skate marker',()=>{
+  for(const ride of ['busPassenger','subway']){
+    const sim=street();
+    sim.toggleSkateboard();
+    assert.equal(sim.skateSession(false),true);
+    sim.toggleSkateboard();
+    sim[ride]={};
+    assert.equal(sim.toggleSkateboard(),false);
+    assert.equal(sim.skateSession(true),false);
+    assert.equal(sim.player.mode,'walk');
+  }
+});
+
 test('both mapped run-ups, riding surfaces and grind rails share the same world coordinates',()=>{
   const data={places:[],kinds:[]};addSkatePlaces(data);
   const search=createPlaceIndex(data),map=createPlaceLayer(data);

@@ -551,7 +551,7 @@ const input=new Input(canvas, action, interfaceKey, weaponControls, index=>{
     return phone.handlePad(index);
   }
   if(cityView && !mapOpen && navigation?.handlePad(index))return true;
-  if(!input.ps5 && index===15 && streetControls() && !interactionPrompt() && (standHere || shopHere || sim?.room)){action('shop');return true;}
+  if(!input.ps5 && index===15 && sim?.player.mode!=='skate' && streetControls() && !interactionPrompt() && (standHere || shopHere || sim?.room)){action('shop');return true;}
   return false;
 },()=>streetControls() || (subwayVisit || sim?.busPassenger) && !paused && !mapOpen && !interaction?.open && !phone?.open ? sim.player.mode : 'menu', activeHeadlightCar);
 const cameraTarget=new THREE.Vector3(), desiredCamera=new THREE.Vector3(), cameraForward=new THREE.Vector3();
@@ -921,6 +921,8 @@ function action(name,event) {
       if(sim.player.armed)entries.push(['Switch aiming shoulder','shoulder']);
       else if(meleeTarget())entries.push(['Grab nearby pedestrian','grapple']);
     }
+    if(sim.player.mode==='skate')entries.push(['Set skate session marker','skateMark']);
+    if(sim.skateMarker && ['walk','skate'].includes(sim.player.mode))entries.push(['Retry skate line','skateRetry']);
     if(sim.player.mode==='drive')entries.splice(1,0,['Vehicle controls','vehicleMenu']);
     interaction.openList('Interaction menu',entries.map(([name,id])=>({name,id})),row=>action(row.id,{fromMenu:true}));
     return;
@@ -1096,6 +1098,10 @@ function action(name,event) {
   }
   if(name==='stealth'){
     const p=sim.player;if(streetControls() && p.mode==='walk' && p.grounded && !p.move && !p.reaction && !p.water && !sim.seat)p.stealth=!p.stealth;
+    return;
+  }
+  if(name==='skateMark' || name==='skateRetry'){
+    if(streetControls() && sim.skateSession(name==='skateRetry')){input.skating=true;headAnchor=undefined;snapChase=true;}
     return;
   }
   if(name==='skate'){if(!mapOpen&&sim.toggleSkateboard()){input.skating=sim.player.mode==='skate';headAnchor=undefined;snapChase=true;}return;}

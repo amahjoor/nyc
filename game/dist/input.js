@@ -31,7 +31,7 @@ export class Input {
     const actions = {
       KeyF:'vehicle',KeyE:'interact',KeyR:'lightOrReload',KeyQ:'heavy',
       KeyV:'nextCamera',KeyP:'pause',Escape:'pause',KeyM:'interactionMenu',ArrowUp:'phone',KeyZ:'status',
-      KeyU:'useItem',KeyY:'tossEmpty',KeyK:'skate',KeyG:'shop',KeyI:'inventory',F6:'view',
+      BracketLeft:'skateMark',BracketRight:'skateRetry',KeyU:'useItem',KeyY:'tossEmpty',KeyK:'skate',KeyG:'shop',KeyI:'inventory',F6:'view',
     };
     window.addEventListener('keydown', e => {
       this.lastDevice='keyboard';
@@ -421,7 +421,7 @@ export class Input {
           0:combat?'heavy':null,1:walking ? (this.weaponControls()?'reload':'lightOrReload') : null,
           3:skating?'skate':'vehicle',4:walking?'weaponOpen':null,5:walking?'cover':null,
           7:walking?(this.weaponControls()?'fire':'fight'):null,9:'pause',
-          10:(driving || cycling)?'horn':walking?'stealth':null,12:'phone',13:'status',15:driving?null:'interact',
+          10:(driving || cycling)?'horn':walking?'stealth':null,12:'phone',13:'status',14:skating?'skateMark':null,15:skating?'skateRetry':driving?null:'interact',
         };
         this.padLookBack=pressed(11);
         for(let i=0;i<16;i++){
