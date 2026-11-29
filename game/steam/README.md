@@ -21,7 +21,7 @@ The builder verifies Electron 45.4.1 x64 against pinned SHA-256 digests before e
 
 The entire depot directory is the install. Launch from a normal user account. Saves use the persistent application profile on desktop and the site origin on the web. An internet connection supplies detailed city geometry and orthophotos. The desktop client uses authored text replies and local speech synthesis. The development server can use a separate language model service.
 
-A lobby server can be self-hosted. To prefill a public address in all packages, build with `--lobby-url wss://your-actual-host/lobby`. On the public web, the same-origin lobby path is the default. [Server setup and cross-play](../lobby/README.md)
+A lobby server can be self-hosted. To set the public service used by Play Online in all packages, build with `--lobby-url wss://your-actual-host/lobby`. On the public web, the same-origin lobby path is the default. [Server setup and cross-play](../lobby/README.md)
 
 ## SteamPipe
 
