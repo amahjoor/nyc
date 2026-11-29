@@ -77,8 +77,8 @@
         <p id="startup-stage" role="status">Loading the city map…</p>
         <progress id="startup-progress" max="1" value="0" aria-label="City startup progress"></progress>
       </div>
+      <button class="start-button" id="start-online" type="button" hidden><span>Play Online</span><span class="start-arrow" aria-hidden="true">↗</span></button>
       <button class="start-button" id="start-button" type="button" disabled hidden><span>Explore New York</span><span class="start-arrow" aria-hidden="true">↗</span></button>
-      <button class="start-button" id="start-online" type="button" hidden><span>Play with friends</span><span class="start-arrow" aria-hidden="true">↗</span></button>
       <p id="load-error" class="load-error" role="alert" hidden></p>
       <button class="start-button" id="startup-retry" type="button" hidden><span>Reload game</span><span class="start-arrow" aria-hidden="true">↻</span></button>
     </div>
@@ -656,7 +656,11 @@
           <button id="recover-button" type="button" class="pause-option"><span>Recover to start</span></button>
         </div>
       </div>
-      <div class="pause-character"><iframe id="pause-character" title="Your character and outfits"></iframe></div>
+      <div id="online-player-tools" class="pause-column" hidden>
+        <button id="player-outfit" class="pause-option">Change outfit</button>
+        <button id="player-rebuild" class="pause-option">Rebuild character · $100,000</button>
+      </div>
+      <div id="offline-player-tools" class="pause-character"><iframe id="pause-character" title="Your character and outfits"></iframe></div>
     </section>
     <section id="pause-settings" class="pause-panel pause-split" role="tabpanel" aria-labelledby="pause-tab-settings" hidden>
       <div class="pause-list">
@@ -706,16 +710,30 @@
     </section>
     <footer class="pause-foot"><span><kbd>Q</kbd><kbd>E</kbd>Tabs</span><span><kbd>↑</kbd><kbd>↓</kbd>Select</span><button id="resume-button" type="button"><kbd>ESC</kbd>Resume</button></footer>
   </dialog>
+<dialog id="account-dialog" aria-labelledby="account-title">
+  <header><h2 id="account-title">Play Online</h2><button id="account-close" aria-label="Close">×</button></header>
+  <p id="account-status" role="status"></p>
+  <form id="account-form" hidden><fieldset>
+    <label>Username<input id="account-login" autocomplete="username" minlength="3" maxlength="24" pattern="[A-Za-z0-9_]{3,24}" required></label>
+    <label>Password (at least 12 characters)<input id="account-password" type="password" autocomplete="current-password" minlength="12" maxlength="128" required></label>
+    <label id="account-recovery-row" hidden>Recovery key<input id="account-recovery" autocomplete="off"></label>
+    <button id="account-submit" class="studio-primary">Sign in</button>
+    <nav><button type="button" data-account-mode="register">Create account</button><button type="button" data-account-mode="login">Sign in</button><button type="button" data-account-mode="recover">Recover account</button></nav>
+  </fieldset></form>
+  <section id="account-backup" hidden><p>Keep this key with your password. You can use it to recover your character on another device.</p><code id="account-key"></code><button id="account-continue" class="studio-primary">Continue</button></section>
+  <section id="account-studio" hidden><iframe id="account-frame" title="Character studio"></iframe><footer><span id="account-cost"></span><button class="studio-primary" id="account-confirm" disabled>Save character</button></footer></section>
+</dialog>
 <dialog id="lobby-dialog" class="modal" aria-labelledby="lobby-title">
   <form method="dialog"><button class="close-dialog" aria-label="Close lobby">×</button></form>
   <h2 id="lobby-title">Online lobby</h2>
-  <label for="lobby-address">Server address</label>
-  <input id="lobby-address" type="url" spellcheck="false" placeholder="wss://your-server/lobby">
-  <div class="lobby-buttons"><button id="lobby-join">Join lobby</button><button id="lobby-leave" hidden>Disconnect</button></div>
+  <p id="lobby-wallet"></p>
+  <div class="lobby-buttons"><button id="lobby-join">Join public lobby</button><button id="lobby-leave" hidden>Disconnect</button></div>
+  <button id="lobby-logout" hidden>Sign out</button>
   <p id="lobby-status" role="status">Offline</p>
   <div id="lobby-actions" hidden>
+    <div class="lobby-buttons"><button id="lobby-outfit">Change outfit</button><button id="lobby-rebuild">Rebuild character · $100,000</button></div>
     <h3>Nearby players</h3><p id="lobby-near"></p>
-    <div class="lobby-buttons"><button id="lobby-meet">Meet at Broadway &amp; Spring</button><button id="lobby-race">Start Broadway sprint</button></div>
+    <div class="lobby-buttons"><button id="lobby-meet">Meet at Broadway &amp; Spring</button><button id="lobby-race">Start Broadway sprint · $5,000</button></div>
     <label for="lobby-message">Nearby signal</label>
     <div class="lobby-buttons"><select id="lobby-message"></select><button id="lobby-signal">Send</button></div>
   </div>

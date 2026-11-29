@@ -39,6 +39,14 @@
     .swatches button[aria-pressed=true] { border-color: var(--brand-blush); outline-color: var(--brand-blush) }
     .swatches input { width: 28px; height: 24px; padding: 0; border: 0; background: none }
     .swatches button.original { width: auto; border-radius: 4px; background: #253035; padding: 0 6px }
+    .studio-tabs { display:flex; flex-wrap:wrap; gap:5px; margin:8px 0 14px; }
+    .studio-tabs button[aria-pressed=true] { background:var(--brand-cream); color:var(--brand-ink); }
+    html.studio aside { background:#161e20; }
+    html.studio .side-tabs, html.studio .intro, html.studio #save, html.studio #save-outfit { display:none; }
+    html.studio .stage { background:radial-gradient(ellipse at 50% 65%,#667574,#293435); }
+    html.studio .actions { margin:6px 0; }
+    html.studio .studio-mirror { display:flex; gap:6px; align-items:center; }
+    @media(max-width:760px){ html.studio body { grid-template-rows:42% minmax(0,1fr); } }
     .actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 }
     [hidden] { display: none !important }
 
@@ -95,6 +103,8 @@
       <h1>Your character</h1>
       <p>Everybody in the city is grown from a design like this one. Yours is kept in this browser and is who you are the next time you are on foot. <a href="./index.html">Back to the city</a></p>
     </div>
+    <nav class="studio-tabs" id="studio-tabs" aria-label="Character sections" hidden></nav>
+    <label id="studio-mirror" class="studio-mirror" hidden><input type="checkbox" id="mirror" checked> Match left and right</label>
     <nav class="side-tabs"><button id="side-outfits" type="button" aria-pressed="true">Outfits</button><button id="side-design" type="button" aria-pressed="false">Design</button></nav>
     <section id="wardrobe" class="wardrobe" aria-label="Outfits">
       <h3>My outfits</h3>
@@ -103,7 +113,7 @@
       <div id="preset-outfits"></div>
     </section>
     <div id="designer" hidden>
-      <div class="actions"><button id="random">Somebody else</button><button id="reset">Start over</button><button id="save" class="primary">Saved</button></div>
+      <div class="actions"><button id="random">Somebody else</button><button id="reset">Start over</button><button id="undo-section" hidden>Restore section</button><button id="save" class="primary">Saved</button></div>
       <div id="fields"></div>
     </div>
   </aside>

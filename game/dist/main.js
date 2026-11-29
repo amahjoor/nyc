@@ -1,3 +1,4 @@
+import { onlineAccount } from './online-account.js';
 import { RENDEZVOUS } from './lobby-protocol.js';
 import { createATM } from './atm.js';
 import { createSkateParks } from './skate-parks.js';
@@ -839,6 +840,7 @@ function updateUsePress(){
 function action(name,event) {
   if(name==='hornRelease'){audio.releaseHorn();return;}
   if(!sim)return;
+  if($('account-dialog').open)return;
   if($('lobby-dialog')?.open){if(name==='pause'){event?.preventDefault?.();$('lobby-dialog').close();}return;}
   if(atmTerminal?.active){
     if(name==='pause')atmTerminal.close();
@@ -1001,6 +1003,9 @@ function action(name,event) {
         const putOn=item=>{
           keepFirstClothes(getLook(),item);
           const next=fittedLook(getLook(),item);
+          if(onlineLobby?.joined){
+            account.wear(next).catch(error=>announce(error.message));return;
+          }
           sessionAppearance=savePerson(next)?null:next; dressPlayer();
         };
         // At the changing room it is their own clothes; at a piece on a rail, that piece's section; anywhere else, the whole shop.
@@ -1211,8 +1216,16 @@ function switchPerspective(){
     updatePerspectiveButton();
   }
 }
+let account=null;
+function getOnlineAccount(){
+  account ??= onlineAccount({apply:design=>{sessionAppearance=design;dressPlayer();}});
+  return account;
+}
+function offlineAppearance(){
+  sessionAppearance=null;dressPlayer();
+}
 let onlineLobby=null, onlineCity=null, sharedExtras=[];
-async function openOnlineLobby(autoJoin = false) {
+async function openOnlineLobby(autoJoin = false, signedIn = false) {
   if (!onlineLobby) {
     const {createLobbyUI}=await import('./lobby.js');
     const {createOnlineCity}=await import('./online-city.js');
@@ -1223,8 +1236,8 @@ async function openOnlineLobby(autoJoin = false) {
       if(onlineCity.replica && (actor===sim.player || actor===sim.vehicle))
         onlineLobby.contact(['prop',String(hit.body.id),vx,vz,[hit.nx,hit.nz,vehicle]]);
     };
-    onlineLobby=createLobbyUI({scene,layers:[ROOM_LAYER,SUBWAY_LAYER],announce,getShop:()=>bodyShop,
-      city:onlineCity,sampleMotion:()=>({design:playerDesign,pose:capturePose(playerBody,sim.player),
+    onlineLobby=createLobbyUI({scene,account:getOnlineAccount(),offline:offlineAppearance,layers:[ROOM_LAYER,SUBWAY_LAYER],announce,getShop:()=>bodyShop,
+      city:onlineCity,sampleMotion:()=>({pose:capturePose(playerBody,sim.player),
         ride:sim.player.mode==='drive' && sim.vehicle?packCar(sim.vehicle):null,awake:!paused&&!mapOpen&&!document.hidden,heat:sim.heat}),
       sample:()=>{
         if(!started || !sim)return null;
@@ -1242,7 +1255,7 @@ async function openOnlineLobby(autoJoin = false) {
         else if(gameMap.pin?.x===previous.x && gameMap.pin.z===previous.z && gameMap.pin.name===previous.name)gameMap.clearPin();
       }});
   }
-  if (!$('lobby-dialog').open) await onlineLobby.open(autoJoin);
+  if (!$('lobby-dialog').open) await onlineLobby.open(autoJoin,signedIn);
 }
 $('lobby-open')?.addEventListener('click', () => openOnlineLobby());
 function togglePause(force) {
@@ -1275,7 +1288,13 @@ function showPauseTab(index,focus=false){
   $('pause-help').textContent=$('about-help').textContent='';
   if(!$('pause-dialog').open)return;
   if(PAUSE_TABS[pauseTab]==='map')drawPausePreview();
-  if(PAUSE_TABS[pauseTab]==='player'&&!characterOpen){characterOpen=true;characterFrame.setAttribute('src','./character.html?embed');}
+  if(PAUSE_TABS[pauseTab]==='player'){
+    const online=!!onlineLobby?.joined;
+    $('online-player-tools').hidden=!online;
+    $('offline-player-tools').hidden=online;
+    if(online)closeCharacter();
+    else if(!characterOpen){characterOpen=true;characterFrame.setAttribute('src','./character.html?embed');}
+  }
 }
 PAUSE_TABS.forEach((name,i)=>$('pause-tab-'+name).addEventListener('click',()=>showPauseTab(i)));
 function showControls(name){
@@ -1290,6 +1309,9 @@ for(const event of ['pointerover','focusin'])$('pause-dialog').addEventListener(
   if(!option)return;
   $(PAUSE_TABS[pauseTab]==='about'?'about-help':'pause-help').textContent=option.dataset.help||'';
 });
+for(const mode of ['outfit','rebuild'])$('player-'+mode).onclick=async()=>{
+  await account.enter(mode);onlineLobby?.controls();refreshPauseMenu();
+};
 const characterFrame=$('pause-character');
 let characterOpen=false;
 function closeCharacter(){
@@ -1345,6 +1367,7 @@ function movePauseFocus(step){
   items[at<0?(step>0?0:items.length-1):(at+step+items.length)%items.length].focus();
 }
 function pausePad(index){
+  if($('account-dialog').open)return true;
   if($('lobby-dialog')?.open)return onlineLobby.pad(index);
   if($('sources-dialog').open){if(index===1)$('sources-dialog').close();return index!==9;}
   if(index===4||index===5)showPauseTab(pauseTab+(index===5?1:-1),true);
@@ -1369,8 +1392,9 @@ $('start-button').addEventListener('click',()=>{
 });
 $('start-online').addEventListener('click', async () => {
   if (!bootReady || started) return;
+  if (!await getOnlineAccount().enter())return;
   $('start-button').click();
-  if (await travel(RENDEZVOUS)) await openOnlineLobby(true);
+  if (await travel(RENDEZVOUS)) await openOnlineLobby(true,true);
 });
 $('startup-retry').addEventListener('click',()=>window.location.reload());
 const citySoundButton=$('sound-button');

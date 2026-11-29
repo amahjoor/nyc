@@ -6,6 +6,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { resolve, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { openAccounts } from '../lobby/accounts.mjs';
 import { createLobby } from '../lobby/server.mjs';
 
 const [launcher] = process.argv.slice(2);
@@ -42,7 +43,7 @@ async function connect(url) {
   async function call(method, params={}) {
     const seq = ++id;
     return new Promise((resolve,reject) => {
-      const timer = setTimeout(() => { pending.delete(seq); reject(Error(method + ' timed out')); }, 15000);
+      const timer = setTimeout(() => { pending.delete(seq); reject(Error(method + ' timed out')); }, 60000);
       pending.set(seq, msg => {
         clearTimeout(timer); pending.delete(seq);
         if (msg.error) reject(Error(msg.error.message));
@@ -59,7 +60,7 @@ async function connect(url) {
   return {call,evaluate,close:()=>ws.close()};
 }
 
-const lobby = createLobby({limit:4});
+const lobby = createLobby({limit:4,accounts:openAccounts(':memory:'),accountOrigins:new Set(['concrete://game'])});
 let keepProfile = false;
 async function launch(check, quitButton) {
   const portFile = join(profile,'DevToolsActivePort');
@@ -87,6 +88,8 @@ async function launch(check, quitButton) {
     client = await connect(url);
     await client.call('Page.bringToFront');
     await waitFor('playable title screen',()=>client.evaluate("document.getElementById('start-button')?.hidden===false && !document.getElementById('start-button').disabled"));
+    const fixtureUrl='ws://127.0.0.1:'+lobby.server.address().port+'/lobby';
+    await client.evaluate('window.fetch=((original)=>(input,...args)=>input==="./lobby-config.json" ? Promise.resolve(Response.json({url:'+JSON.stringify(fixtureUrl)+'})) : original(input,...args))(window.fetch); true');
     await check(client);
     if (quitButton) {
       assert.equal(await client.evaluate("document.getElementById('quit-game').checkVisibility()"), true);
@@ -107,7 +110,6 @@ async function launch(check, quitButton) {
 try {
   lobby.server.listen(0,'127.0.0.1');
   await once(lobby.server,'listening');
-  const address='ws://127.0.0.1:'+lobby.server.address().port+'/lobby';
   await launch(async ({call,evaluate})=>{
     const click=id=>evaluate('document.getElementById('+JSON.stringify(id)+').click()');
     assert.equal(await evaluate("import('./release-mode.js').then(m=>m.publicBuild)"),true);
@@ -128,23 +130,44 @@ try {
     await waitFor('pause menu',()=>evaluate("document.getElementById('pause-dialog').open"));
     await click('lobby-open');
     await waitFor('lobby dialog',()=>evaluate("document.getElementById('lobby-dialog').open"));
-    await evaluate("document.getElementById('lobby-address').value="+JSON.stringify(address));
     await call('Network.enable');
     await click('lobby-join');
+    await waitFor('account form',()=>evaluate("!document.getElementById('account-form').hidden"));
+    await evaluate("document.querySelector('[data-account-mode=register]').click();document.getElementById('account-login').value='studio_test';document.getElementById('account-password').value=crypto.randomUUID();document.getElementById('account-form').requestSubmit()");
+    await waitFor('recovery key',()=>evaluate("!!document.getElementById('account-key').textContent"));
+    await click('account-continue');
+    await waitFor('sculpting studio',()=>evaluate("!document.getElementById('account-confirm').disabled"));
+    await evaluate("const editor=document.getElementById('account-frame').contentDocument; editor.querySelectorAll('#studio-tabs button')[1].click(); const dial=editor.querySelector('[data-dial^=l-eye]');dial.value=0.32;dial.dispatchEvent(new Event('input'));");
+    await waitFor('fitted face preview',()=>evaluate("document.getElementById('account-frame').contentDocument.getElementById('status').textContent===''"));
+    const studioCapture=await call('Page.captureScreenshot',{format:'jpeg',quality:85});
+    await writeFile(join(evidence,'character-studio.jpg'),Buffer.from(studioCapture.data,'base64'));
+    await click('account-confirm');
     await waitFor('local lobby', async () => {
       const state = await evaluate("({joined: !document.getElementById('lobby-actions').hidden, status: document.getElementById('lobby-status').textContent})");
       if (/^(Disconnected|Could not|Connection blocked)/.test(state.status)) throw Error(state.status);
       return state.joined;
     });
+    await click('lobby-open');
+    await waitFor('public lobby controls',()=>evaluate("document.getElementById('lobby-dialog').open"));
+    await click('lobby-rebuild');
+    await waitFor('rebuild preview',()=>evaluate("!document.getElementById('account-confirm').disabled && document.getElementById('account-dialog').open"));
+    await evaluate("(()=>{const slider=document.getElementById('account-frame').contentDocument.querySelector('[data-dial=height]');slider.value='1.92';slider.dispatchEvent(new Event('input'));})()");
+    await click('account-confirm');
+    await waitFor('insufficient online cash',()=>evaluate("document.getElementById('account-status').textContent.includes('100,000')"));
+    await click('account-close');
     await click('lobby-race');
     await waitFor('Broadway sprint',()=>evaluate("nycGame.map.pin?.name==='Broadway & Spring'"));
-    report.passes.push('Loopback lobby and sprint checkpoint');
+    report.passes.push('Account registration, modular studio, authenticated lobby and sprint checkpoint');
     await evaluate("document.getElementById('lobby-dialog').close()");
     await click('pause-tab-settings');
     await click('interface-sound-button');
     assert.equal(await evaluate("localStorage.getItem('nyc.interface-sounds')"),'off');
   }, true);
   await launch(async ({evaluate})=>{
+    await evaluate("document.getElementById('start-online').click()");
+    await waitFor('returning player auto-joins',()=>evaluate("!document.getElementById('lobby-actions').hidden"));
+    assert.equal(await evaluate("document.getElementById('account-dialog').open"),false);
+    report.passes.push('Play Online restores the saved account and joins directly on relaunch');
     assert.equal(await evaluate("document.getElementById('interface-sound-button').getAttribute('aria-pressed')"),'false');
     report.passes.push('Clean exit and persisted interface sound preference on relaunch');
   });
