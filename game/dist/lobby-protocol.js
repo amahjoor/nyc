@@ -14,3 +14,7 @@ export const SPRINT = [
   {name:'Broadway north', x:312.95,z:-82.63},
   {name:'Broadway finish', x:70.62,z:294.89},
 ];
+
+export const REBUILD_PRICE = 100000;
+export const SPRINT_REWARD = 5000;
+export const WARDROBE_KEYS = ['top','bottom','shoes','hat','glasses','bag','topColour','bottomColour','shoeColour','hatColour','trimColour'];

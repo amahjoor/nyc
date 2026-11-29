@@ -75,3 +75,80 @@ test('friends share one street scene, retain it on late join and elect a new pub
   b.send('scene',{...scene,cars:[]});c.send('state',11,3,20,0,0,'street',1);
   assert.deepEqual((await second).frame.cars,[]);
 });
+
+import { openAccounts } from './accounts.mjs';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join as joinPath } from 'node:path';
+
+test('creation and wardrobe are free, paid edits commit once and accounts survive restart', async t=>{
+  const dir=await mkdtemp(joinPath(tmpdir(),'cj-account-'));
+  let store=openAccounts(joinPath(dir,'world.db'));
+  t.after(async()=>{store.close();await rm(dir,{recursive:true,force:true});});
+  const credentials={login:'test_player',password:'sample.test.password'};
+  const {token,recoveryKey}=await store.request('register',credentials);
+  const rpc=(action,body={})=>store.request(action,body,token);
+  await assert.rejects(rpc('join'),{status:409});
+  const first=await rpc('save',{revision:0,design:{v:2,height:1.65}});
+  assert.equal(first.balance,0);
+  const change={...first.design,height:1.88};
+  await assert.rejects(rpc('save',{revision:1,design:change,acceptPrice:100000,balance:9999999}),{status:409});
+  assert.deepEqual(await rpc('profile'),first);
+  const clothed=await rpc('save',{revision:1,design:{...first.design,topColour:'#102938'}});
+  assert.equal(clothed.revision,2);
+  store.reward(store.identify(token),100000);
+  await assert.rejects(rpc('save',{revision:2,design:change}),{status:400});
+  assert.equal((await rpc('save',{revision:2,design:change,acceptPrice:100000})).balance,0);
+  await assert.rejects(rpc('save',{revision:2,design:change,acceptPrice:100000}),{status:409});
+  store.close();store=openAccounts(joinPath(dir,'world.db'));
+  assert.equal((await rpc('profile')).design.height,1.88);
+  const fresh=await store.request('login',credentials);
+  assert.equal(fresh.balance,0);
+  const ticket=await rpc('join');
+  assert.ok(store.redeem(ticket.ticket));assert.equal(store.redeem(ticket.ticket),null);
+  await store.request('recover',{...credentials,password:'a_new_password_142',key:recoveryKey});
+  await assert.rejects(rpc('profile'),{status:401});
+  await assert.rejects(store.request('login',credentials),{status:401});
+});
+
+test('public lobby uses saved characters, tracks sprint cash, and resists client-side appearance overrides',async t=>{
+  const accounts=openAccounts(':memory:');
+  let clock=0;
+  const lobby=createLobby({accounts,limit:2,clock:()=>clock});
+  t.after(()=>lobby.close());lobby.server.listen(0,'127.0.0.1');await once(lobby.server,'listening');
+  const base='ws://127.0.0.1:'+lobby.server.address().port+'/lobby';
+  const stranger=new WebSocket(base,PROTOCOL);
+  assert.equal((await once(stranger,'close'))[0],4401);
+  async function enter(login,height) {
+    const {token}=await accounts.request('register',{login,password:'test-sample-passw0rd'});
+    await accounts.request('save',{revision:0,design:{v:2,height}},token);
+    const {ticket}=await accounts.request('join',{},token);
+    const ws=new WebSocket(base,[PROTOCOL,'cj-ticket.'+ticket]);
+    await wait(ws,m=>m.type==='welcome');
+    return {ws,token,send:(...args)=>ws.send(JSON.stringify(args))};
+  }
+  const a=await enter('player_a',1.56),b=await enter('player_b',2.05);
+  const lookA=wait(a.ws,m=>m.type==='appearance'),lookB=wait(b.ws,m=>m.type==='appearance');
+  for(const client of [a,b])client.send('state',10,3,21,.1,0,'street',1);
+  assert.equal((await lookA).design.height,2.05);
+  assert.equal((await lookB).design.height,1.56);
+  a.send('appearance',{v:2,height:1.90});
+  a.send('sprint');await wait(a.ws,m=>m.type==='race');
+  for(const [i,p] of SPRINT.entries()){
+    clock+=10000;a.send('state',p.x,3,p.z,0,0,'street',1);
+    await wait(a.ws,m=>i===2?m.type==='finish' && m.balance===5000:m.type==='race' && m.gate===i+1);
+  }
+  assert.equal((await accounts.request('profile',{},a.token)).balance,5000);
+  const saved=await accounts.request('profile',{},a.token);
+  assert.equal(saved.design.height,1.56);
+  const changed=wait(b.ws,m=>m.type==='appearance' && m.design.topColour==='#536281');
+  const response=await fetch('http://127.0.0.1:'+lobby.server.address().port+'/account/save',{
+    method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+a.token},
+    body:JSON.stringify({revision:saved.revision,design:{...saved.design,topColour:'#536281'}})
+  });
+  assert.equal(response.status,200);
+  assert.equal((await changed).design.height,1.56);
+  const disconnected=once(a.ws,'close');
+  await accounts.request('logout',{},a.token);
+  assert.equal((await disconnected)[0],4401);
+});

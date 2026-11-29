@@ -1,7 +1,8 @@
+import {openAccounts, accountRoutes} from './accounts.mjs';
 import {createServer} from 'node:http';
 import {pathToFileURL} from 'node:url';
 import {WebSocketServer, WebSocket} from 'ws';
-import {LEGACY_PROTOCOL,PROTOCOL,TICK_MS,RADIUS,MAX_NEARBY,MODES,SIGNALS,SPRINT,COLOURS} from '../dist/lobby-protocol.js';
+import {LEGACY_PROTOCOL,PROTOCOL,TICK_MS,RADIUS,MAX_NEARBY,MODES,SIGNALS,SPRINT,SPRINT_REWARD,COLOURS} from '../dist/lobby-protocol.js';
 
 import { SCENE_INTERVAL, SCENE_RADIUS, validCar, validScene, validPane } from '../dist/shared-scene.js';
 
@@ -11,12 +12,21 @@ const send = (socket, message) => socket.send(JSON.stringify(message));
 const bounded = (value,limit) => Number.isFinite(value) && Math.abs(value)<=limit;
 const withinGate = (p, gate) => p.space==='street' && Math.hypot(p.x-gate.x,p.z-gate.z)<17;
 
-export function createLobby({limit=512, origins=null, clock=()=>performance.now()}={}) {
+export function createLobby({limit=512, origins=null, accounts=null, accountOrigins=new Set(), clock=()=>performance.now()}={}) {
   if (!Number.isInteger(limit) || limit<1 || limit>4096) throw Error('Capacity must be 1–4096');
   const players = new Map();
+  accounts?.onRevoke(id=>{
+    for(const p of players.values())if(p.account===id)p.ws.close(4401,'Session ended');
+  });
   const startedAt=clock();
   let nextId = 1, best = null;
+  const accountAPI = accounts && accountRoutes(accounts,accountOrigins,(id,profile)=>{
+    for (const p of players.values()) if (p.account===id) {
+      p.profile=profile.design; p.revision=profile.revision;
+    }
+  });
   const server = createServer((req,res)=>{
+    if(accountAPI && req.url.startsWith('/account/')) return void accountAPI(req,res);
     if(req.method==='GET' && req.url==='/health'){
       res.writeHead(200,{'Content-Type':'application/json'});
       return res.end(JSON.stringify({protocol:PROTOCOL,online:players.size,capacity:limit}));
@@ -28,10 +38,17 @@ export function createLobby({limit=512, origins=null, clock=()=>performance.now(
   server.on('upgrade',(req,socket,head)=>{
     const offered=(req.headers['sec-websocket-protocol'] || '').split(',').map(v=>v.trim());
     if(req.url!=='/lobby' || !offered.some(value=>value===PROTOCOL || value===LEGACY_PROTOCOL) ||
-      (origins && !origins.has(req.headers.origin)) || players.size>=limit){
+      (origins && !origins.has(req.headers.origin))){
       socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');return;
     }
-    sockets.handleUpgrade(req,socket,head,ws=>sockets.emit('connection',ws));
+    const credential = offered.find(value=>value.startsWith('cj-ticket.'));
+    const account = accounts?.redeem(credential?.slice(10));
+    sockets.handleUpgrade(req,socket,head,ws=>{
+      if (accounts && !account) return ws.close(4401,'Sign in to play online');
+      if (players.size>=limit) return ws.close(4413,'Lobby full');
+      if (account && [...players.values()].some(p=>p.account===account)) return ws.close(4409,'Account already online');
+      sockets.emit('connection',ws,account);
+    });
   });
   function raceUpdate(p) {
     if(p.gate===null)return;
@@ -52,15 +69,17 @@ export function createLobby({limit=512, origins=null, clock=()=>performance.now(
       const ms=Math.round(now-p.start);
       p.gate=null;
       if(!best || ms<best.ms) best={name:p.name,ms};
-      send(p.ws,{type:'finish',ms});
+      const balance = p.account ? accounts.reward(p.account,SPRINT_REWARD) : undefined;
+      send(p.ws,{type:'finish',ms,balance});
     }else send(p.ws,{type:'race',gate:p.gate});
   }
-  sockets.on('connection',ws=>{
-    const id=nextId++,name=streets[(id-1)%streets.length]+' '+id;
-    const p={ws,id,name,space:'',x:0,y:0,z:0,angle:0,mode:0,tint:(id-1)%COLOURS.length,
+  sockets.on('connection',(ws,account)=>{
+    const id=nextId++, number=account || id, name=streets[(number-1)%streets.length]+' '+number;
+    const p={ws,id,name,account,space:'',x:0,y:0,z:0,angle:0,mode:0,tint:(id-1)%COLOURS.length,
       signal:-1,signalAt:-Infinity,gate:null,alive:true,rate:0,window:Date.now(),seen:false};
     Object.assign(p,{modern:ws.protocol===PROTOCOL,host:0,scene:null,sceneAt:0,profile:null,revision:0,
       profiles:new Map(),pose:null,ride:null,awake:true,heat:0,lastState:0});
+    if (account) { const saved=accounts.profile(account); p.profile=saved.design; p.revision=saved.revision; }
     players.set(id,p);
     send(ws,{type:'welcome',id,name,capacity:limit});
     ws.on('pong',()=>{p.alive=true;});
@@ -86,7 +105,7 @@ export function createLobby({limit=512, origins=null, clock=()=>performance.now(
         Object.assign(p,{x,y,z,angle,mode,space,tint,seen:true});
         p.lastState=now;
         raceUpdate(p);
-      }else if(p.modern && m[0]==='appearance'){
+      }else if(!account && p.modern && m[0]==='appearance'){
         if (!m[1] || m[1].v!==2 || bytes.length>16384 ||
             p.profile && now-p.profileAt<500) return;
         p.profile=m[1];p.profileAt=now;p.revision++;
@@ -201,11 +220,16 @@ export function createLobby({limit=512, origins=null, clock=()=>performance.now(
     for(const p of players.values())p.ws.terminate();
     sockets.close();
     if(server.listening) await new Promise(resolve=>server.close(resolve));
+    accounts?.close();
   }};
 }
 if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href){
   const origins=process.env.LOBBY_ORIGINS?.split(',').map(item=>item.trim());
-  const lobby=createLobby({limit:Number(process.env.LOBBY_CAPACITY||512),origins:origins?new Set(origins):null});
+  const accountOrigins=new Set(['concrete://game',
+    ...(!process.env.PUBLIC_ORIGIN ? ['http://localhost:5173','http://127.0.0.1:5173'] : []),
+    ...(origins || []), ...(process.env.PUBLIC_ORIGIN ? [process.env.PUBLIC_ORIGIN] : [])]);
+  const accounts=openAccounts(process.env.ACCOUNTS_DB || 'accounts.sqlite');
+  const lobby=createLobby({accounts,accountOrigins,limit:Number(process.env.LOBBY_CAPACITY||512),origins:origins?new Set(origins):null});
   lobby.server.listen(Number(process.env.PORT||8787),process.env.HOST||'127.0.0.1',()=>console.log('Lobby listening',lobby.server.address()));
   for(const signal of ['SIGINT','SIGTERM'])process.once(signal,()=>void lobby.close());
 }
