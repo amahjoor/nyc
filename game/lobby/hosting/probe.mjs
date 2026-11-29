@@ -8,22 +8,36 @@ const loopback = ['127.0.0.1', 'localhost', '[::1]'].includes(endpoint.hostname)
 if (endpoint.protocol !== 'wss:' && !(loopback && endpoint.protocol === 'ws:')) {
   throw Error('Supply the public wss:// lobby URL or a loopback test address.');
 }
-const socket = new WebSocket(endpoint, PROTOCOL, {
-  origin: 'concrete://game',
-  handshakeTimeout: 8000
-});
-try {
-  const welcome = await new Promise((resolve, reject) => {
-    const timeout = setTimeout(() => reject(Error('Timed out waiting for lobby welcome')), 10000);
-    socket.once('message', data => { clearTimeout(timeout); resolve(data); });
-    socket.once('error', error => { clearTimeout(timeout); reject(error); });
-    socket.once('close', () => { clearTimeout(timeout); reject(Error('Lobby closed before welcome')); });
-  });
-  const data = JSON.parse(welcome);
-  assert.equal(socket.protocol, PROTOCOL);
-  assert.equal(data.type, 'welcome');
-  assert.ok(Number.isInteger(data.capacity) && data.capacity > 0);
-  console.log('Connected to', endpoint.origin, 'as', data.name, 'with capacity', data.capacity);
-} finally {
-  socket.terminate();
+const accountURL = new URL('/account/profile',endpoint);
+accountURL.protocol = loopback && endpoint.protocol === 'ws:' ? 'http:' : 'https:';
+const response = await fetch(accountURL,{method:'POST',headers:{'Content-Type':'application/json',Origin:'concrete://game'},body:'{}'});
+assert.equal(response.status,401);
+assert.equal(response.headers.get('Access-Control-Allow-Origin'),'concrete://game');
+const protocols=[PROTOCOL];
+if(process.env.CJ_PROBE_SESSION) {
+  accountURL.pathname='/account/join';
+  const ticket=await fetch(accountURL,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+process.env.CJ_PROBE_SESSION},body:'{}'});
+  assert.equal(ticket.status,200);
+  protocols.push('cj-ticket.'+(await ticket.json()).ticket);
 }
+const socket=new WebSocket(endpoint,protocols,{origin:'concrete://game',handshakeTimeout:8000});
+try {
+  await new Promise((resolve,reject)=>{
+    const timeout=setTimeout(()=>reject(Error('Timed out probing lobby')),10000);
+    socket.once('error',error=>{clearTimeout(timeout);reject(error);});
+    socket.once('message',bytes=>{
+      clearTimeout(timeout);
+      try {
+        assert.equal(protocols.length,2);
+        assert.equal(JSON.parse(bytes).type,'welcome');
+        resolve();
+      } catch(error){reject(error);}
+    });
+    socket.once('close',code=>{
+      clearTimeout(timeout);
+      if(protocols.length===1 && code===4401)resolve();
+      else reject(Error('Unexpected lobby close '+code));
+    });
+  });
+  console.log(endpoint.origin,protocols.length===1?'requires a signed-in character':'accepted the signed-in character');
+} finally {socket.terminate();}

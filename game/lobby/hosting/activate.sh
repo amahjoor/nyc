@@ -34,11 +34,13 @@ fi
 if [[ ! -e /etc/concrete-jungle/lobby.env ]]; then
     printf 'LOBBY_CAPACITY=16\n' >/etc/concrete-jungle/lobby.env
 fi
+sed -i '/^PUBLIC_ORIGIN=/d' /etc/concrete-jungle/lobby.env
+printf 'PUBLIC_ORIGIN=https://%s\n' "$host" >> /etc/concrete-jungle/lobby.env
 cat > "$stage/Caddyfile" <<CADDY
 $host {
     encode zstd gzip
     header X-Robots-Tag "noindex, nofollow"
-    @lobby path /lobby /health
+    @lobby path /lobby /health /account/*
     handle @lobby {
         reverse_proxy 127.0.0.1:8787
     }
@@ -73,4 +75,5 @@ fi
 install -m 644 "$stage/Caddyfile" /etc/caddy/Caddyfile
 systemctl enable --now caddy
 systemctl reload caddy
+install -m 700 "$root/game/lobby/hosting/backup-accounts" /etc/cron.daily/concrete-jungle-accounts
 printf '\nLobby ready on host. Verify https://%s/health and wss://%s/lobby from another network.\n' "$host" "$host"
