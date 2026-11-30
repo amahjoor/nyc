@@ -1971,14 +1971,24 @@ function showPlayer(dt,p,floor,eyeView,riding) {
     mesh.position.y=floor;
   }
   else if(skating){
-    const clip=p.board.grind||p.board.manual?'skateBalance':!p.grounded?'skateOllie':p.board.pushing?'skatePush':'skateRoll';
-    moves.sample(clip,clip==='skateOllie'?clamp(p.board.airTime,0,.6):p.board.pushing?p.board.phase:sim.elapsed,pose);
+    const clip=p.board.grind||p.board.manual?'skateBalance':p.board.pushing?'skatePush':'skateRoll';
+    moves.sample(clip,p.board.pushing?p.board.phase:sim.elapsed,pose);
     const shift=-.065*p.board.manual;
     mesh.position.x+=shift*Math.sin(p.angle);mesh.position.z+=shift*Math.cos(p.angle);
-    // The hips open toward the way of travel to push, and sink for the leg that is on the street.
     skateStance=boardMesh.userData.footwork.update(p.board,p,dt);
-    mesh.quaternion.copy(boardMesh.quaternion);mesh.rotateY(skateStance.turn-Math.PI/2);
-    mesh.position.y+=.095-.075*p.board.landing-.20*p.board.load-.33*p.board.tuck-skateStance.drop;
+    // Through a pop the upper body sinks, drives up, tucks and soaks up the landing.
+    skatePose??=moves.newPose();
+    for(const posture of ['crouch','reach','tuck','absorb']){
+      if(skateStance[posture]<.01)continue;
+      moves.sample('skate'+posture[0].toUpperCase()+posture.slice(1),0,skatePose);moves.blend(pose,skatePose,skateStance[posture],pose);
+    }
+    // The rider stays upright over a deck that tips for a pop, and leans further into a carve than
+    // the trucks do. The hips open toward the way of travel to push.
+    if(p.board.grind)mesh.quaternion.copy(boardMesh.quaternion);
+    else mesh.quaternion.setFromEuler(skateEuler.set((p.board.switch?-p.board.pitch:p.board.pitch)+.25*p.board.pop,
+      p.angle+p.board.spin+(p.board.switch?Math.PI:0),p.board.lean+skateStance.lean,'YXZ'));
+    mesh.rotateY(skateStance.turn-Math.PI/2);
+    mesh.position.y+=.095-.33*p.board.tuck+skateStance.hips;
   }
   else if(p.water && !p.grounded && !ending){
     const moving=Math.min(1,Math.abs(p.speed));
@@ -2369,7 +2379,8 @@ function eatFromPlate(body,plate,eating){
 const skateTarget = new THREE.Vector3(), skateRotation = new THREE.Quaternion(), skateParent = new THREE.Quaternion();
 const skateDeck = new THREE.Quaternion(), skateFoot = new THREE.Quaternion(), skateTurn = new THREE.Quaternion(), skateKnee = new THREE.Vector3(), skateAxis = new THREE.Vector3();
 const skateX = new THREE.Vector3(1,0,0), skateY = new THREE.Vector3(0,1,0), skateZ = new THREE.Vector3(0,0,1);
-let skateStance = null;
+let skateStance = null, skatePose = null;
+const skateEuler = new THREE.Euler();
 // During the mantle each foot rises on the approach side before swinging onto
 // its landing spot. Both soles continue sampling the local roof as the gait resumes.
 const vehicleFoot=new THREE.Vector3(), animatedFoot=new THREE.Vector3(), kneeOut=new THREE.Vector3(), toeAt=new THREE.Vector3();

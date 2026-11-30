@@ -13,7 +13,7 @@ import { footHeight, previewSeats, sheetSeats } from '../dist/seating.js';
 import { FIELDS, DEFAULT_DESIGN, tidy, randomDesign, loadDesign, saveDesign } from '../dist/body-designs.js';
 import { createFigures } from '../dist/people-figures.js';
 import { STREET_CLIPS, poseSheet, streetWardrobe } from '../dist/human-crowd.js';
-import { castWalkStyle, OFFICERS, patrolAppearance, patrolLookForMember, memberFor, memberInfo, designOf } from '../dist/human-cast.js';
+import { castWalkStyle, OFFICERS, VARIANT_STEP, patrolAppearance, patrolLookForMember, memberFor, memberInfo, designOf } from '../dist/human-cast.js';
 import { lookOf } from '../dist/human-looks.js';
 import { loadPerson, savePerson } from '../dist/human-designs.js';
 import { gripOffsetFor } from '../dist/body-motion.js';
@@ -159,7 +159,7 @@ test('designs: the dials are bounded, saved in the browser, and anybody can be d
 });
 
 test('the movements nobody recorded are written out, and all of them leave the body in one piece', () => {
-  for (const id of ['skateRoll','skatePush','skateOllie','guard', 'kick', 'lowKick', 'fall', 'vault', 'climb', 'door', 'getIn', 'getOut', 'carjack', 'thrown', 'breakIn', 'handsUp', 'cower', 'flinch', 'knocked', 'lying', 'getUp', 'stumble', 'kneel', 'cuffed', 'cuffing']) {
+  for (const id of ['skateRoll','skatePush','skateCrouch','skateReach','skateTuck','skateAbsorb','guard', 'kick', 'lowKick', 'fall', 'vault', 'climb', 'door', 'getIn', 'getOut', 'carjack', 'thrown', 'breakIn', 'handsUp', 'cower', 'flinch', 'knocked', 'lying', 'getUp', 'stumble', 'kneel', 'cuffed', 'cuffing']) {
     const clip = motion.clip(id); assert.ok(clip.written && clip.seconds > .3, id);
     for (let t = 0; t <= clip.seconds; t += clip.seconds / 6) { const pose = motion.sample(id, t); assert.ok(pose.q.every(Number.isFinite) && pose.pelvis.every(Number.isFinite)); for (let i = 0; i < motion.count; i++) assert.ok(Math.abs(Math.hypot(...pose.q.subarray(i * 4, i * 4 + 4)) - 1) < 1e-3, `${id}: a turn is a turn`); }
   }
@@ -362,7 +362,12 @@ test('street LODs share the textured cast, colours, fitted pose frames and the g
   const geometry=body=>({...body,cloth:new Uint8Array(body.position.length/3)});
   const payload={...sheet,rig,height:built.height,near:geometry(built.pieces[0]),far:geometry(human.build(design,{detail:'far'}).pieces[0]),atlas:{close(){}}};
   let requests=0;
-  const figures=createFigures({motion,capacity:8,grow:{member:async()=>{requests++;return payload;}}});
+  let finishOutfit;
+  const outfit=member+VARIANT_STEP;
+  const figures=createFigures({motion,capacity:8,castOnly:true,grow:{member:async id=>{
+    requests++;
+    return id===outfit?new Promise(resolve=>{finishOutfit=()=>resolve(payload);}):payload;
+  }}});
   try {
     figures.ask(member); figures.ask(member); await new Promise(resolve=>setImmediate(resolve)); assert.equal(requests,1);
     const type=figures.types.get(member), height=1.86;
@@ -410,6 +415,14 @@ test('street LODs share the textured cast, colours, fitted pose frames and the g
       assert.ok(grip.distanceTo(new Vector3().setFromMatrixPosition(placed))<.002,carry+' stays in the drawn palm');
     }
     assert.ok(type.near.mesh.geometry.getAttribute('position').count>type.far.mesh.geometry.getAttribute('position').count);
+    figures.begin();
+    const submitOutfit=()=>figures.add(outfit,0,0,0,0,height,look,5,'idle',0,null,0,0);
+    assert.equal(submitOutfit(),false,'even a loaded version of their face does not substitute for their outfit');
+    figures.end();
+    assert.equal(type.near.mesh.count,0);
+    finishOutfit();await new Promise(resolve=>setImmediate(resolve));
+    figures.begin();assert.equal(submitOutfit(),true);figures.end();
+    assert.equal(figures.types.get(outfit).near.mesh.count,1);
   } finally {figures.dispose();}
 });
 

@@ -41,8 +41,8 @@ const mix = (a, b, t) => t <= 0 ? a : { lead: mixFoot(a.lead, b.lead, t), trail:
 const ROLL = { lead: foot(.215, 0, 22), trail: foot(-.255, 0, 6) };
 const LAND = { lead: foot(.24, 0, 12), trail: foot(-BOLTS, 0, 3) };
 const LOAD = { lead: foot(.10, 0, 8), trail: foot(-.37, .045, 0) };
-const MANUAL = { lead: foot(.235, 0, 12), trail: foot(-.36, .02, 2) };
-const NOSE_MANUAL = { lead: foot(.36, .02, 8), trail: foot(-.235, 0, 4) };
+const MANUAL = { lead: foot(.225, 0, 12), trail: foot(-.345, .02, 2) };
+const NOSE_MANUAL = { lead: foot(.345, .02, 8), trail: foot(-.225, 0, 4) };
 const GRIND = { lead: foot(.238, 0, 12), trail: foot(-BOLTS, 0, 4) };
 const SLIDE = { lead: foot(.25, 0, 2), trail: foot(-.25, 0, 2) };
 const REST = { lead: foot(.19, 0, 62), trail: foot(-.06, TOE_SIDE, 74, { ground: 1 }) };
@@ -127,17 +127,25 @@ export function airStance(t, trick, seconds, from) {
  * The footwork for one rider. Call update() once a frame with the board's state; it returns
  *   feet: { l, r } each { x, y, z, yaw, pitch, tilt, ground } in the board's frame (y is the sole's height),
  *   turn: how far the hips have opened toward the nose (radians; negative toward the tail),
- *   drop: how far the hips have sunk for the leg that is on the ground,
- *   gaze: how far past the rolling stance's look the head and shoulders should turn.
+ *   hips: how far the hips are above (or, negative, below) where they ride when rolling,
+ *   lean: how much further than the deck the body leans into a carve,
+ *   gaze: how far past the rolling stance's look the head and shoulders should turn,
+ *   crouch, reach, tuck, absorb: 0 to 1, how much of each posture the upper body is in.
+ *
+ * A pop is a jump: the rider sinks over the tail, drives up through it with the arms rising,
+ * pulls the knees up so the board can come level under them, opens out again on the way down
+ * and soaks the landing up through the legs. The shoulders lead a spin, and the eyes stay on
+ * the way ahead.
  */
 export function createSkateFootwork() {
   const weight = { push: 0, brake: 0, rest: 0, load: 0, grind: 0, drop: 0, way: 1 };
+  const body = { reach: 0, tuck: 0, absorb: 0, lean: 0, lead: 0, spin: 0 };
   const now = { l: foot(.215, 0, 22), r: foot(-.255, 0, 6) }, out = { l: {}, r: {} };
   let board = null, wasAir = false, launch = ROLL, pushed = { stance: ROLL, down: 0 };
   return {
     update(state, rider, dt) {
       const fresh = state !== board;
-      if (fresh) { board = state; Object.assign(weight, { push: 0, brake: 0, rest: 1, load: 0, grind: 0, drop: 0, way: state.switch ? -1 : 1 }); wasAir = false; }
+      if (fresh) { board = state; Object.assign(weight, { push: 0, brake: 0, rest: 1, load: 0, grind: 0, drop: 0, way: state.switch ? -1 : 1 }); Object.assign(body, { reach: 0, tuck: 0, absorb: 0, lean: 0, lead: 0, spin: state.spin || 0 }); wasAir = false; }
       const way = state.switch ? -1 : 1, lead = way > 0 ? 'l' : 'r', trail = way > 0 ? 'r' : 'l';
       const grounded = rider.grounded !== false, grinding = Boolean(state.grind), air = !grounded && !grinding;
       const speed = Math.abs(rider.speed || 0), mongo = state.pushFoot < 0;
@@ -145,7 +153,8 @@ export function createSkateFootwork() {
       weight.push = approach(weight.push, state.pushing && !busy ? 1 : 0, state.pushing ? 16 : 9, dt);
       weight.brake = approach(weight.brake, state.braking && !busy ? 1 : 0, 11, dt);
       weight.rest = approach(weight.rest, speed < .35 && !state.pushing && !busy ? 1 : 0, 6, dt);
-      weight.load = approach(weight.load, grounded ? clamp01(state.load || 0) : 0, 20, dt);
+      // Coming up out of the crouch is a jump, not a snap: the legs take a tenth of a second to straighten.
+      weight.load = approach(weight.load, grounded ? clamp01(state.load || 0) : 0, grounded ? 20 : 11, dt);
       weight.grind = approach(weight.grind, grinding ? 1 : 0, 18, dt);
       weight.way = approach(weight.way, way, 10, dt);
       if (state.pushing) pushed = pushStance(state.phase || 0, speed, mongo);
@@ -163,6 +172,14 @@ export function createSkateFootwork() {
           trail: { ...now[trail], z: now[trail].z * way, yaw: now[trail].yaw * way, tilt: now[trail].tilt * way } };
         stance = airStance(state.airTime || 0, state.trick, TRICKS[state.trick]?.duration || .45, launch);
       }
+      // The body over the feet.
+      const t = state.airTime || 0, sinking = clamp01(-(rider.vy || 0) / (state.takeoff || 3.25));
+      body.reach = approach(body.reach, air && state.trick ? ease(0, .07, t) * (1 - ease(.12, .28, t)) : 0, 30, dt);
+      body.tuck = approach(body.tuck, air ? (state.trick ? ease(.08, .26, t) : .35) * (1 - ease(.35, .95, sinking)) : 0, 26, dt);
+      body.absorb = approach(body.absorb, grounded ? Math.sin(Math.PI * clamp01(state.landing || 0)) : 0, 40, dt);
+      body.lean = approach(body.lean, grounded && !grinding ? 1.3 * (state.lean || 0) : 0, 8, dt);
+      const spin = state.spin || 0, turning = air && wasAir && dt > 0 ? (spin - body.spin) / dt : 0;
+      body.lead = approach(body.lead, Math.max(-.45, Math.min(.45, turning * .07)), 12, dt); body.spin = spin;
       wasAir = air;
       // A foot changing between the deck and the ground steps over the rail of the deck.
       const stepping = Math.max(weight.push * (1 - weight.push), weight.brake * (1 - weight.brake), weight.rest * (1 - weight.rest)) * 4;
@@ -185,7 +202,10 @@ export function createSkateFootwork() {
       const down = state.pushing ? pushed.down : 0;
       weight.drop = approach(weight.drop, weight.push * (.045 + .085 * down) + .07 * weight.brake + .05 * weight.rest, 14, dt);
       const turn = Math.min(60, 58 * weight.push + 46 * weight.brake + 34 * weight.rest) * D * weight.way;
-      return { feet: out, turn, drop: weight.drop, gaze: (weight.way - 1) * 78.5 * D - turn, push: weight.push, air };
+      const crouch = ease(0, 1, weight.load);
+      const hips = -.20 * crouch - weight.drop + .035 * body.reach - .17 * body.tuck - .13 * body.absorb;
+      return { feet: out, turn, drop: weight.drop, hips, lean: body.lean, gaze: (weight.way - 1) * 78.5 * D - turn + body.lead,
+        crouch, reach: body.reach, tuck: body.tuck, absorb: body.absorb, push: weight.push, air };
     },
   };
 }

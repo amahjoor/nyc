@@ -149,3 +149,35 @@ test('the whole thing through a board: a kickflip from rolling, riding switch, a
   const fresh = sw.update(board(), { grounded: true, speed: 0 }, 1 / FPS);
   assert.ok(fresh.feet.r.ground > .98 && fresh.feet.l.z > .15 && fresh.turn > 25 * D);
 });
+
+test('the body over the feet: sink, drive up, tuck, open out, soak up the landing, lean into a carve, lead a spin', () => {
+  const footwork = createSkateFootwork(), state = board({ takeoff: 4 }), rider = { grounded: true, speed: 5, vy: 0 };
+  const rolling = ride(footwork, state, rider, 1);
+  assert.ok(Math.abs(rolling.hips) < .003 && rolling.crouch < .01 && rolling.reach < .01 && rolling.tuck < .01 && rolling.absorb < .01 && Math.abs(rolling.lean) < .001);
+  state.load = 1;
+  const loaded = ride(footwork, state, rider, .5);
+  assert.ok(loaded.crouch > .98 && loaded.hips < -.19, 'sunk over the tail');
+  // The pop: up through the board, arms rising, then the knees come up.
+  state.load = 0; state.trick = 'ollie'; rider.grounded = false; rider.vy = 4;
+  const air = [];
+  for (let i = 0; i < .8 * FPS; i++) { state.airTime += 1 / FPS; rider.vy -= 9.81 / FPS; const r = footwork.update(state, rider, 1 / FPS); air.push({ t: state.airTime, hips: r.hips, reach: r.reach, tuck: r.tuck, crouch: r.crouch }); }
+  const at = t => air[Math.round(t * FPS) - 1];
+  assert.ok(at(.10).reach > .7 && at(.10).hips > at(.02).hips + .08, 'the hips come up off the crouch as the arms go up');
+  assert.ok(at(.10).crouch < at(.02).crouch && at(.4).reach < .05);
+  assert.ok(at(.38).tuck > .9 && at(.38).hips < -.15, 'knees up at the top');
+  assert.ok(at(.78).tuck < .2 && at(.78).hips > -.05, 'legs out again to meet the ground');
+  for (let i = 1; i < air.length; i++) assert.ok(Math.abs(air[i].hips - air[i - 1].hips) < .02, 'never a jump in the hips from one frame to the next');
+  // Landing: the legs give, and come back.
+  rider.grounded = true; rider.vy = 0; state.trick = null; state.landing = 1;
+  let deepest = 0;
+  const settled = ride(footwork, state, rider, .6, dt => { state.landing = Math.max(0, state.landing - 4 * dt); deepest = Math.min(deepest, footwork.update(state, rider, 0).hips); });
+  assert.ok(deepest < -.10 && Math.abs(settled.hips) < .01 && settled.absorb < .02);
+  // A carve leans the body further than the deck; a spin in the air turns the shoulders ahead of the board.
+  state.lean = .15;
+  assert.ok(Math.abs(ride(footwork, state, rider, 1).lean - .195) < .005);
+  state.lean = 0; rider.grounded = false; state.trick = 'ollie'; state.airTime = 0;
+  const spun = ride(footwork, state, rider, .3, dt => { state.airTime += dt; state.spin += 5 * dt; });
+  assert.ok(spun.gaze > .25 && spun.gaze <= .45 + 1e-9 && Math.abs(spun.lean) < .05);
+  state.spin = 0; rider.grounded = true; state.trick = null;
+  assert.ok(Math.abs(ride(footwork, state, rider, .01).gaze) < .45, 'the spin being zeroed on landing is not read as a turn');
+});

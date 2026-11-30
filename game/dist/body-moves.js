@@ -41,15 +41,25 @@ export function writeMovements(motion) {
     upperarm_l:['z',-53,'x',-12], upperarm_r:['z',49,'x',6], lowerarm_l:['x',16], lowerarm_r:['x',21]};
   motion.define('skateRoll',{seconds:1.2,loop:true,base:'idle',keys:[[0,skater],[.6,{...skater,pelvis:[0,-.094,0]}]]});
   motion.define('skateBalance',{seconds:1.25,loop:true,base:'skateRoll',keys:[
-    [0,{pelvis:[0,-.15,0],'+upperarm_l':['z',31,'x',-13],'+upperarm_r':['z',-29,'x',12]}],
-    [.62,{pelvis:[.01,-.145,0],'+upperarm_l':['z',36,'x',-9],'+upperarm_r':['z',-32,'x',15]}]]});
+    [0,{pelvis:[0,-.15,0],'+upperarm_l':['z',20,'x',-14],'+upperarm_r':['z',-17,'x',10],'+lowerarm_l':['x',30],'+lowerarm_r':['x',24]}],
+    [.62,{pelvis:[.01,-.145,0],'+upperarm_l':['z',25,'x',-9],'+upperarm_r':['z',-21,'x',14],'+lowerarm_l':['x',24],'+lowerarm_r':['x',30]}]]});
   motion.define('skatePush',{seconds:1,loop:true,base:'skateRoll',keys:[
     [0,{'+spine_01':['x',6]}],[.22,{'+spine_01':['x',13],'+upperarm_r':['x',-18],'+upperarm_l':['x',10]}],
     [.51,{'+spine_01':['x',10],'+upperarm_l':['x',-16],'+upperarm_r':['x',12]}],
     [.77,{'+spine_01':['x',7]}]]});
-  motion.define('skateOllie',{seconds:.6,base:'skateRoll',keys:[
-    [0,{pelvis:[0,-.12,0]}],[.25,{pelvis:[0,-.20,0],'+upperarm_l':['z',25],'+upperarm_r':['z',-28]}],
-    [.6,{pelvis:[0,-.10,0]}]]});
+  // What the upper body does through a pop; skate-footwork.js says how much of each, and moves the hips.
+  // Sunk over the tail: folded forward, arms down and back, eyes up.
+  motion.define('skateCrouch',{seconds:1,base:'skateRoll',keys:[[0,{'+spine_01':['x',20],'+spine_03':['x',8],'+Head':['x',-14],
+    '+upperarm_l':['z',-16,'x',20],'+upperarm_r':['z',16,'x',20],'+lowerarm_l':['x',8],'+lowerarm_r':['x',8]}]]});
+  // Driving up off the tail: tall, arms thrown up and out.
+  motion.define('skateReach',{seconds:1,base:'skateRoll',keys:[[0,{'+spine_01':['x',-7],'+upperarm_l':['z',28,'x',-26],'+upperarm_r':['z',-24,'x',-22],
+    '+lowerarm_l':['x',34],'+lowerarm_r':['x',30]}]]});
+  // Knees up at the top: chest over the board, arms out along it with the elbows soft.
+  motion.define('skateTuck',{seconds:1,base:'skateRoll',keys:[[0,{'+spine_01':['x',15],'+Head':['x',-8],'+upperarm_l':['z',15,'x',-12],'+upperarm_r':['z',-11,'x',-6],
+    '+lowerarm_l':['x',40],'+lowerarm_r':['x',32]}]]});
+  // Soaking up the landing: folded over the knees, arms out and ahead.
+  motion.define('skateAbsorb',{seconds:1,base:'skateRoll',keys:[[0,{'+spine_01':['x',18],'+spine_03':['x',6],'+Head':['x',-12],
+    '+upperarm_l':['z',10,'x',-22],'+upperarm_r':['z',-8,'x',-16],'+lowerarm_l':['x',36],'+lowerarm_r':['x',30]}]]});
   const pull={upperarm_l:['y',-94,'z',-8],lowerarm_l:['x',8],upperarm_r:['y',54,'z',-23],lowerarm_r:['x',58],
     thigh_l:['x',-14],calf_l:['x',17],thigh_r:['x',11],calf_r:['x',29]};
   motion.define('swim',{seconds:1.48,loop:true,base:'idle',keys:[[0,pull],[.74,mirror(pull)]]});
