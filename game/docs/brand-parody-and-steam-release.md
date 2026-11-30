@@ -38,7 +38,7 @@ The fictional hoodie uses **Subordinate** on a cream employee-style badge with a
 
 ### The phone and Core
 
-The player's phone is made by **Core**, a fictional company whose mark is an apple eaten down to the core: a joke on the Big Apple and on a familiar phone maker. The outline is original artwork with its own silhouette (a bite from each side, two seeds, an attached stem and no leaf). It takes the idea of a fruit mark and none of the real mark's geometry. It appears on the back of the handset, on the home key and on the power-on screen. Keep it on objects inside the game world. A parody mark used as the game's own icon, on a Steam capsule or on merchandise is the *Jack Daniel's* situation above and needs its own review. [Mark outline](../dist/core-mark.js) · [Handset model](../dist/phone-hand.js)
+The player's phone is made by **Core**, a fictional company whose mark is an apple eaten down to the core: a joke on the Big Apple and on a familiar phone maker. The outline is original artwork with its own silhouette (a bite from each side, two seeds, an attached stem and no leaf). It takes the idea of a fruit mark and none of the real mark's geometry. It appears on the back of the handset, on the home key and on the power-on screen, and it is the browser tab icon. The title itself is the words *Concrete Jungle* alone. The Steam capsules and the desktop client icon are built separately from the tree emblem. A parody mark that identifies the game itself, as the tab icon now does and as a Steam capsule or merchandise would, is the *Jack Daniel's* situation above: review that use before the public release. [Mark outline](../dist/core-mark.js) · [Handset model](../dist/phone-hand.js)
 
 ## What to take into release review
 

@@ -10,6 +10,20 @@ test('the Core mark file is the outline the game draws', () => {
   const css = readFileSync(new URL('../dist/phone.css', import.meta.url), 'utf8');
   assert.equal(css.match(/--core-mark:url\("data:image\/svg\+xml,[^"]* d='([^']+)'/)[1], coreMarkPath());
   assert.equal(css.split('var(--core-mark)').length - 1, 2);
+  // The tab icon is the same mark on a dark tile, as a vector and as the bitmap older browsers ask for.
+  const page = readFileSync(new URL('../dist/index.html', import.meta.url), 'utf8');
+  const icon = readFileSync(new URL('../dist/assets/favicon.svg', import.meta.url), 'utf8');
+  assert.equal(icon.match(/ d="([^"]+)"/)[1], coreMarkPath());
+  assert.match(page, /<link rel="icon" type="image\/svg\+xml" sizes="any" href="\.\/assets\/favicon\.svg">/);
+  assert.deepEqual([...readFileSync(new URL('../dist/assets/favicon.png', import.meta.url)).subarray(16, 24)], [0, 0, 1, 0, 0, 0, 1, 0], 'a 256 pixel square');
+});
+
+test('the title is the words alone, on the start screen and in the pause menu', () => {
+  const page = readFileSync(new URL('../dist/index.html', import.meta.url), 'utf8');
+  const title = page.match(/<g id="brand-title">([\s\S]*?)<\/g>/)[1];
+  assert.doesNotMatch(title, /<image|<path|<use/);
+  assert.deepEqual([...title.matchAll(/<text x="0"[^>]*>([^<]+)</g)].map(found => found[1]), ['Concrete', 'Jungle']);
+  assert.equal(page.split('<svg viewBox="0 0 500 230" aria-hidden="true"><use href="#brand-title"/></svg>').length - 1, 2);
   const calls = [];
   traceCoreMark({ moveTo: (...n) => calls.push(['M', n]), bezierCurveTo: (...n) => calls.push(['C', n]), closePath: () => calls.push(['Z']) });
   assert.equal(calls.filter(([op]) => op === 'M').length, 4, 'a body, a stem and two seeds');
