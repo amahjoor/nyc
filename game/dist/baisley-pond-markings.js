@@ -2,6 +2,12 @@
 // Source: https://tiles.arcgis.com/tiles/yG5s3afENB5iO9fj/arcgis/rest/services/NYC_Orthos_2024/MapServer
 // Zoom 20, columns 309362–309368 and rows 394386–394390, about 11 cm per pixel.
 // Points describe visible paint, including its ends. CSCL still locates the road itself.
+// Locality of the one-metre ground grid. Only street meshes touching this
+// small patch need enough triangles to follow changes of grade within a stripe.
+export function onPondTerrain(minX, minZ, maxX, maxZ) {
+  return minX <= 18110 && maxX >= 17940 && minZ <= 5430 && maxZ >= 5270;
+}
+
 const turn = [18077.31, 5378.99];
 const paintTraces = new Map([
   ['cscl:27927', [[17920.44, 5385.62], [17942.00, 5390.37], [17963.57, 5394.90], [17984.43, 5399.42]]],

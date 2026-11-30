@@ -447,17 +447,60 @@ def build(cache, output, bbox=PILOT_BBOX, region_id="central-park-south", name="
     return manifest
 
 
+def build_baisley_terrain(cache, output, download):
+    """A one-metre ground grid for the walk along 125 Avenue to 155 Street."""
+    import struct
+    region_id = "baisley-pond-bend"
+    bbox = unproject(17940, 5430) + unproject(18110, 5270)
+    width, height = 171, 161
+    path, metadata = acquire_dem(cache, region_id, bbox, width, height, download)
+    grid = decode_terrain(path, bbox, width, height)
+    heights = grid.pop("heights")
+    if any(v is None for v in heights):
+        raise ValueError("Incomplete DEM on the pond bend")
+    offset = math.floor(min(heights))
+    grid.update(heightsUrl=f"./{region_id}.bin", heightEncoding={"type": "uint16", "scale": .001, "offset": offset},
+                sourceQuery=metadata["url"])
+    folder = output / "landscape"
+    (folder / f"{region_id}.bin").write_bytes(struct.pack(f"<{len(heights)}H", *(round((v-offset)*1000) for v in heights)))
+    compact_write(folder / f"{region_id}.json", grid)
+    manifest_path = output / "landscape-index.json"
+    index = json.loads(manifest_path.read_bytes())
+    index["regions"] = [region for region in index["regions"] if region["id"] != region_id]
+    index["regions"].append({"id": region_id, "name": "Baisley Pond · 125 Avenue", "borough": "Queens", "bounds": grid["bounds"],
+                             "bbox": bbox, "terrainUrl": f"./landscape/{region_id}.json", "sourceId": grid["sourceId"],
+                             "view": {"x": 17995.91, "z": 5399.8, "heading": 1.64},
+                             "stats": {"terrainNodes": len(heights), "canopies": 0}})
+    paths = [index["baseTerrain"]["url"], index["baseFeaturesUrl"]]
+    for region in index["regions"]:
+        paths.append(region["terrainUrl"])
+        if region.get("featuresUrl"):
+            paths.append(region["featuresUrl"])
+    size = 0
+    for url in paths:
+        asset = output / url
+        size += asset.stat().st_size
+        packed = json.loads(asset.read_bytes()).get("heightsUrl")
+        if packed:
+            size += (asset.parent / packed).stat().st_size
+    index["stats"]["bytes"] = size
+    compact_write(manifest_path, index)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cache", type=Path, default=Path("/tmp/nyc-landscape"))
     parser.add_argument("--output", type=Path, default=ROOT / "dist")
     parser.add_argument("--download", action="store_true")
+    parser.add_argument("--baisley-pond", action="store_true", help="Rebuild the one-metre terrain at 125 Avenue")
     parser.add_argument("--all-regions", action="store_true", help="Rebuild all five shipped borough demonstration regions")
     parser.add_argument("--bbox", nargs=4, type=float, default=PILOT_BBOX)
     parser.add_argument("--region-id", default="central-park-south")
     parser.add_argument("--name", default="Central Park · The Pond")
     args = parser.parse_args(argv)
-    if args.all_regions:
+    if args.baisley_pond:
+        build_baisley_terrain(args.cache, args.output, args.download)
+    elif args.all_regions:
         for region in REGIONS:
             build(args.cache, args.output, region["bbox"], region["id"], region["name"], args.download)
     else:

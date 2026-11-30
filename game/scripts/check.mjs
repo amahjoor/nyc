@@ -104,7 +104,7 @@ for(const layer of detail.source.layers)if(!/^[a-f0-9]{64}$/.test(layer.sha256)|
 const landscape=JSON.parse(await readFile(resolve(root,'dist/landscape-index.json'),'utf8'));
 if(landscape.regions.length<5||new Set(landscape.regions.map(region=>region.borough)).size!==5)throw new Error('Missing detailed landscape borough coverage');
 if(JSON.stringify(landscape.origin)!==JSON.stringify(index.origin))throw new Error('Landscape coordinate origin does not match buildings');
-const landscapePaths=[landscape.baseTerrain.url,landscape.baseFeaturesUrl,...landscape.regions.flatMap(region=>[region.terrainUrl,region.featuresUrl])];
+const landscapePaths=[landscape.baseTerrain.url,landscape.baseFeaturesUrl,...landscape.regions.flatMap(region=>[region.terrainUrl,region.featuresUrl].filter(Boolean))];
 let landscapeBytes=0;
 for(const path of landscapePaths){
   if(!/^\.\/landscape\/[a-z0-9-]+\.json$/.test(path))throw new Error(`Invalid landscape path: ${path}`);

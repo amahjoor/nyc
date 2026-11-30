@@ -10,8 +10,9 @@ import { ROAD_FINISH_GLSL, roadFinish } from './road-finish.js';
 import { bindStreetContacts } from './street-contact.js';
 import { redStepHeight, redStepWalk } from './times-square.js';
 import { isBroadwayPlaza } from './times-square-crowd.js';
+import { sidewalkRamp, rampDrop, appendRampMesh } from './curb-ramps.js';
 import { laneLayout } from './lanes.js';
-import { observedPaint, pondCrossing } from './baisley-pond-markings.js';
+import { observedPaint, pondCrossing, onPondTerrain } from './baisley-pond-markings.js';
 import { atGradeStreet, streetArms, stripePaths, stripeSections, stripeEdge, STRIPE_WIDTH } from './street-stripes.js';
 
 // Street surfaces from New York's planimetric survey: every roadbed and
@@ -167,15 +168,16 @@ export function layerQuery(kind, bounds, origin = CITY_ORIGIN) {
 export function createStreetSource({ index = null, origin = CITY_ORIGIN, fetcher = globalThis.fetch?.bind(globalThis), cacheStorage = globalThis.caches, live = true, size = 500 } = {}) {
   let store = null;
   const districtFiles = new Map();
-  const inSquare = key => size === 500 && origin.lat === CITY_ORIGIN.lat && origin.lon === CITY_ORIGIN.lon
-    && (key === '2,-8' || key === '2,-9');
-  function squareFile(key,signal) {
+  const districts = new Map([['2,-8', 'times-square'], ['2,-9', 'times-square'],
+    ['35,10', 'baisley-pond'], ['36,10', 'baisley-pond']]);
+  const inDistrict = key => size === 500 && origin.lat === CITY_ORIGIN.lat && origin.lon === CITY_ORIGIN.lon && districts.has(key);
+  function districtFile(key,signal) {
     if (!districtFiles.has(key)) {
-      const url = './times-square/' + key.replace(',', '_') + '.json';
+      const url = './' + districts.get(key) + '/' + key.replace(',', '_') + '.json';
       const loaded = fetcher(url,{signal}).then(async response => {
-        if (!response.ok) throw new Error('Times Square street file unavailable.');
+        if (!response.ok) throw new Error('Bundled street file unavailable.');
         const data = await response.json();
-        if (!Array.isArray(data.surfaces) || !Array.isArray(data.trees)) throw new Error('Incomplete Times Square streets.');
+        if (!Array.isArray(data.surfaces) || !Array.isArray(data.trees)) throw new Error('Incomplete bundled streets.');
         return data;
       }).catch(error => { districtFiles.delete(key); throw error; });
       districtFiles.set(key,loaded);
@@ -201,18 +203,18 @@ export function createStreetSource({ index = null, origin = CITY_ORIGIN, fetcher
   const surveyed = bounds => !regions || regions.some(region => bounds.minX >= region.minX - .01 && bounds.maxX <= region.maxX + .01 && bounds.minZ >= region.minZ - .01 && bounds.maxZ <= region.maxZ + .01);
   return {
     size,
-    has: key => inSquare(key) || Boolean(index?.cells?.[key]) || live,
+    has: key => inDistrict(key) || Boolean(index?.cells?.[key]) || live,
     /** Census trees for a cell, or null when only invented placement is possible. */
     async trees(key, signal) {
-      if (inSquare(key)) {
-        try { return (await squareFile(key,signal)).trees; } catch (error) { if (signal?.aborted) throw error; }
+      if (inDistrict(key)) {
+        try { return (await districtFile(key,signal)).trees; } catch (error) { if (signal?.aborted) throw error; }
       }
       if (!live) return null;
       try { return convertTrees(await rows('trees', cellBounds(key, size), signal), origin); } catch { return null; }
     },
     async load(key, signal) {
-      if (inSquare(key)) {
-        try { return {surfaces:(await squareFile(key,signal)).surfaces,source:'bundled'}; }
+      if (inDistrict(key)) {
+        try { return {surfaces:(await districtFile(key,signal)).surfaces,source:'bundled'}; }
         catch (error) { if (signal?.aborted || !live) throw error; }
       }
       const bundled = index?.cells?.[key], bounds = cellBounds(key, size);
@@ -494,11 +496,12 @@ function drapeTriangles(points, heights, triangles, heightAt, tolerance = .025) 
     const ab = (ax - bx) ** 2 + (az - bz) ** 2, bc = (bx - cx) ** 2 + (bz - cz) ** 2, ca = (cx - ax) ** 2 + (cz - az) ** 2;
     const longest = Math.max(ab, bc, ca);
     let split = false;
-    // The citywide terrain is planar over tens of metres; short edges cannot stray from it.
-    if (longest > 49 && depth < 9) {
+    const fine = onPondTerrain(Math.min(ax,bx,cx), Math.min(az,bz,cz), Math.max(ax,bx,cx), Math.max(az,bz,cz));
+    if (longest > (fine ? .64 : 49) && depth < (fine ? 20 : 9)) {
       const error = (u, v) => Math.abs(heightAt((points[u * 2] + points[v * 2]) / 2, (points[u * 2 + 1] + points[v * 2 + 1]) / 2) - (heights[u] + heights[v]) / 2);
-      split = error(a, b) > tolerance || error(b, c) > tolerance || error(c, a) > tolerance
-        || Math.abs(heightAt((ax + bx + cx) / 3, (az + bz + cz) / 3) - (heights[a] + heights[b] + heights[c]) / 3) > tolerance;
+      const limit = fine ? .004 : tolerance;
+      split = error(a, b) > limit || error(b, c) > limit || error(c, a) > limit
+        || Math.abs(heightAt((ax + bx + cx) / 3, (az + bz + cz) / 3) - (heights[a] + heights[b] + heights[c]) / 3) > limit;
     }
     if (!split) { out.push(a, b, c); continue; }
     const [u, v, w] = longest === ab ? [a, b, c] : longest === bc ? [b, c, a] : [c, a, b];
@@ -560,6 +563,18 @@ function paint(writer, heightAt, ax, az, bx, bz, width, color) {
 }
 
 function paintQuad(writer, heightAt, corners, color) {
+  const [a, b, c, d] = corners;
+  // Keep long paint quads on the finer DEM, including the crosswalk bars.
+  if (onPondTerrain(Math.min(a[0], d[0]), Math.min(a[1], d[1]), Math.max(a[0], d[0]), Math.max(a[1], d[1]))
+    && Math.hypot(d[0] - a[0], d[1] - a[1]) > .5) {
+    const left = [(a[0] + d[0]) / 2, (a[1] + d[1]) / 2], right = [(b[0] + c[0]) / 2, (b[1] + c[1]) / 2];
+    const error = (p, q, m) => Math.abs(heightAt(...m) - (heightAt(...p) + heightAt(...q)) / 2);
+    if (error(a, d, left) > .002 || error(b, c, right) > .002) {
+      paintQuad(writer, heightAt, [a, b, right, left], color);
+      paintQuad(writer, heightAt, [left, right, c, d], color);
+      return;
+    }
+  }
   const y = corners.map(([x, z]) => heightAt(x, z) + ROAD_LIFT + .012);
   for (const i of [0, 1, 2, 0, 2, 3]) writer.push(corners[i][0], y[i], corners[i][1], 0, 1, 0, ...color);
 }
@@ -614,6 +629,7 @@ export async function buildCell(surfaces, roads, { heightAt = () => 0, bounds = 
       lift: isRoadbed || isLot ? ROAD_LIFT : isMedian ? SIDEWALK_LIFT + .006 : isPlaza ? SIDEWALK_LIFT + .003 : isWalk && surface.subtype !== 'interior sidewalk' ? SIDEWALK_LIFT : ROAD_LIFT,
       paving: isMedian ? (surface.subtype === 'grass median' ? PAVING.turf : PAVING.flags) : isPlaza ? (isBroadwayPlaza(surface.id) ? PAVING.broadway : PAVING.plaza) : isWalk && surface.subtype === 'interior sidewalk' ? PAVING.interior : PAVING.flags,
       owned: owned(surface), elevated: false };
+    if (isWalk && entry.raised) entry.ramp = sidewalkRamp(entry.index, insideIndexed, KERB_HEIGHT);
     entries.push(entry);
   }
   // A roadbed carried on a bridge or viaduct has no place on the ground below it.
@@ -700,8 +716,9 @@ export async function buildCell(surfaces, roads, { heightAt = () => 0, bounds = 
       continue;
     }
     // Paving joints follow the street, not the compass.
+    const paving = entry.ramp ? new MeshWriter(3) : walk;
     const [gx, gz] = dominantDirection(surface.polygon), kind = entry.paving;
-    for (const i of draped) walk.push(points[i * 2], heights[i] + lift, points[i * 2 + 1], 0, 1, 0, gx, gz, kind);
+    for (const i of draped) paving.push(points[i * 2], heights[i] + lift, points[i * 2 + 1], 0, 1, 0, gx, gz, kind);
     if (kind === PAVING.broadway) walks.push(...plazaWalks(surface,entry.index));
     if (!entry.raised) continue;
     for (const ring of rings) {
@@ -732,18 +749,18 @@ export async function buildCell(surfaces, roads, { heightAt = () => 0, bounds = 
         // pair that stores the paving axis for a horizontal flag.
         const u=perimeter+(reverse?length:0),v=perimeter+(reverse?0:length);
         perimeter=v;
-        walk.push(left[0], ya + foot, left[1], nx, 0, nz, u, 0, 1); walk.push(right[0], yb + top, right[1], nx, 0, nz, v, 1, 1); walk.push(right[0], yb + foot, right[1], nx, 0, nz, v, 0, 1);
-        walk.push(left[0], ya + foot, left[1], nx, 0, nz, u, 0, 1); walk.push(left[0], ya + top, left[1], nx, 0, nz, u, 1, 1); walk.push(right[0], yb + top, right[1], nx, 0, nz, v, 1, 1);
+        paving.push(left[0], ya + foot, left[1], nx, 0, nz, u, 0, 1); paving.push(right[0], yb + top, right[1], nx, 0, nz, v, 1, 1); paving.push(right[0], yb + foot, right[1], nx, 0, nz, v, 0, 1);
+        paving.push(left[0], ya + foot, left[1], nx, 0, nz, u, 0, 1); paving.push(left[0], ya + top, left[1], nx, 0, nz, u, 1, 1); paving.push(right[0], yb + top, right[1], nx, 0, nz, v, 1, 1);
         // Where the edge meets a carriageway it is a kerb: cap it in stone.
         const kerb = Boolean(grid.find(mx + nx * .45, mz + nz * .45, isRoad));
         if (!kerb) { endRun(); sinceLamp += length * .2; continue; }
         const ix = -nx * .19, iz = -nz * .19, cap = lift + .004;
-        walk.push(left[0], ya+cap, left[1], 0,1,0,u,1,2);
-        walk.push(right[0]+ix, yb+cap, right[1]+iz, 0,1,0,v,2,2);
-        walk.push(right[0], yb+cap, right[1], 0,1,0,v,1,2);
-        walk.push(left[0], ya+cap, left[1], 0,1,0,u,1,2);
-        walk.push(left[0]+ix, ya+cap, left[1]+iz, 0,1,0,u,2,2);
-        walk.push(right[0]+ix, yb+cap, right[1]+iz, 0,1,0,v,2,2);
+        paving.push(left[0], ya+cap, left[1], 0,1,0,u,1,2);
+        paving.push(right[0]+ix, yb+cap, right[1]+iz, 0,1,0,v,2,2);
+        paving.push(right[0], yb+cap, right[1], 0,1,0,v,1,2);
+        paving.push(left[0], ya+cap, left[1], 0,1,0,u,1,2);
+        paving.push(left[0]+ix, ya+cap, left[1]+iz, 0,1,0,u,2,2);
+        paving.push(right[0]+ix, yb+cap, right[1]+iz, 0,1,0,v,2,2);
         // Parking, street trees and lamps belong to the sidewalk's kerb, not to an island's.
         if (!entry.street) continue;
         const ux = dx / length, uz = dz / length;
@@ -765,6 +782,7 @@ export async function buildCell(surfaces, roads, { heightAt = () => 0, bounds = 
       }
       endRun();
     }
+    if (entry.ramp) appendRampMesh(walk, paving, entry.ramp, sample, ROAD_LIFT, SIDEWALK_LIFT);
   }
 
   // --- Paint: lane lines from the centrelines, crossings at junction mouths ------
@@ -1330,6 +1348,22 @@ export function createStreetscape({ scene, index = null, origin = CITY_ORIGIN, h
     }
     return next;
   }
+  function pavementAt(x, z) {
+    // A cell's lookup holds every outline that touches it, so one cell answers.
+    const grid = surfaceGrid(x, z);
+    return grid?.find(x, z, isRaised) || grid?.find(x, z);
+  }
+  function offset(entry, x, z) {
+    if (!entry) return 0;
+    if (!entry.raised) return ROAD_LIFT;
+    return SIDEWALK_LIFT + (entry.ramp ? rampDrop(entry.ramp, x, z, heightAt, ROAD_LIFT, SIDEWALK_LIFT) : 0);
+  }
+  function liftAt(x, z) {
+    const entry = pavementAt(x, z);
+    // Entrance paving lifts a road or bare ground to the sidewalk in a loaded cell.
+    if (!entry?.raised && surfaceGrid(x, z) && entranceGrid?.find(x, z)) return SIDEWALK_LIFT;
+    return offset(entry, x, z);
+  }
   return {
     group, materials,
     update(focus, { overview = false } = {}) {
@@ -1386,11 +1420,19 @@ export function createStreetscape({ scene, index = null, origin = CITY_ORIGIN, h
     },
     /** How far the street surface stands above the bare terrain here. */
     offsetAt(x, z) {
-      // A cell's lookup holds every outline that touches it, so one cell answers.
-      const grid = surfaceGrid(x,z);
-      if (!grid) return 0;
-      if (grid.find(x, z, isRaised) || entranceGrid?.find(x,z)) return SIDEWALK_LIFT;
-      return grid.find(x, z) ? ROAD_LIFT : 0;
+      return liftAt(x, z);
+    },
+    surfaceOnGround(x, z, surface) {
+      const lift = liftAt(x, z);
+      if (!surface || !lift) return surface;
+      const entry = pavementAt(x, z), elevation = surface.elevation + lift;
+      if (!entry?.ramp || lift === SIDEWALK_LIFT) return { ...surface, elevation };
+      // Feet and wheels use the ramp's slope as well as its height. Sample
+      // within the ramp plane so the curb lip is not mistaken for a steep grade.
+      const h = (px, pz) => heightAt(px, pz) + offset(entry, px, pz);
+      const nx = (h(x - .01, z) - h(x + .01, z)) / .02, nz = (h(x, z - .01) - h(x, z + .01)) / .02;
+      const length = Math.hypot(nx, 1, nz);
+      return { ...surface, elevation, normal: { x: nx / length, y: 1 / length, z: nz / length } };
     },
     roadHeightAt(x,z) { return renderedHeight(x,z,isRoad); },
     pavingHeightAt(x,z) { return renderedHeight(x,z); },

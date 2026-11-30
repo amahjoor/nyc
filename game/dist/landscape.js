@@ -793,12 +793,13 @@ export class Landscape {
     // A baked road patch replaces every older terrain LOD, including an
     // overlapping park. Hiding only the base would leave two competing meshes.
     for (const entry of this.cache.values()) cover(entry.material.userData.uniforms, overlays);
+    const waterEntries = entries.filter(([, entry]) => entry.refinesWater);
     for (const material of [this.base.waterMaterial, this.base.reviewedWater?.material]) {
       const coverage = material?.userData.coverage;if (!coverage) continue;
       // Mask only the refined rectangle, not the entire source lake. A lake
       // can cross a detail boundary and must remain visible on its other side.
-      coverage.landscapeWaterCoverageCount.value = entries.length;
-      entries.forEach(([, entry], i) => {
+      coverage.landscapeWaterCoverageCount.value = waterEntries.length;
+      waterEntries.forEach(([, entry], i) => {
         const b = entry.terrain.bounds, f = entry.terrain.frame;coverage.landscapeWaterCoverage.value[i].set(b.minX, b.maxX, b.minZ, b.maxZ);
         coverage.landscapeWaterCoverageFrame.value[i].set(f ? f.x : 0, f ? f.z : 0, f ? f.cos : 1, f ? f.sin : 0);
       });
@@ -823,6 +824,7 @@ export class Landscape {
           // nodes have complete coverage. Missing measurements retain the base.
           if (data.heights?.some(value => value === null || Number.isNaN(value))) throw new Error('Detail terrain contains missing elevation samples.');
           const entry = this._build(prepareTerrain(data, { base: this.base?.terrain, blendMargin: region.blendMargin ?? 20 }), features, id);
+          entry.refinesWater = Boolean(region.featuresUrl);
           this.cache.set(id, entry);this.errors.delete(id);this._coverage();this.onChange();
         } catch (error) {
           if (!this.disposed && this.wanted.has(id) && this.pending.get(id) === controller) this.errors.set(id, { error: error.message, retryAt: this.now() + 5000 });

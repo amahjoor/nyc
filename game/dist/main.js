@@ -481,8 +481,8 @@ const roadHeight=(x,z)=>streetscape?.roadHeightAt(x,z);
 const groundHeight=(x,z)=>terrainHeight(x,z)+(streetscape?.offsetAt(x,z)||0);
 const pavingHeight=(x,z)=>streetscape?.pavingHeightAt?.(x,z)??groundHeight(x,z);
 function groundSurface(x,z){
-  const surface=landscape?.sampleSurface(x,z),lift=streetscape?.offsetAt(x,z)||0;
-  return surface&&lift?{...surface,elevation:surface.elevation+lift}:surface;
+  const surface=landscape?.sampleSurface(x,z);
+  return surface && streetscape ? streetscape.surfaceOnGround(x,z,surface) : surface;
 }
 function waterColumn(x,z,actor) {
   if(!water || water.waterfront.deckAt(x,z))return null;

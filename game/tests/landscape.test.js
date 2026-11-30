@@ -520,3 +520,13 @@ test('travel readiness survives render frames that still follow the previous pla
   const sample = await arriving;close(sample.elevation, 12);assert.equal(f.landscape.preparing.size, 0);
   assert.ok(f.landscape.cache.has('b'));
 });
+
+test('a terrain-only street region refines contact height and preserves the underlying lake', async t => {
+  const f = fixture(t);
+  delete f.landscape.index.regions[0].featuresUrl;
+  f.landscape.index.baseFeaturesUrl = 'base-water';
+  f.files.set('base-water', { version: 1, water: [water] });
+  close((await f.landscape.prepareAt({ x: 2, z: 2 })).elevation, 8);
+  assert.equal(f.landscape.base.water.material.userData.coverage.landscapeWaterCoverageCount.value, 0);
+  assert.equal(f.landscape.waterAt(2, 2).id, 'pond');
+});

@@ -94,14 +94,18 @@ class LandscapeImportTests(unittest.TestCase):
         for region in manifest["regions"]:
             grid_path = ROOT / "dist" / region["terrainUrl"]
             grid = json.loads(grid_path.read_text())
-            features = json.loads((ROOT / "dist" / region["featuresUrl"]).read_text())
+            features = json.loads((ROOT / "dist" / region["featuresUrl"]).read_text()) if region.get("featuresUrl") else {"water": [], "canopies": []}
             self.assertEqual(grid["sourceId"], "nyc-dem-2017")
-            if "heightsUrl" in grid:
+            if grid.get("heightsUrl"):
                 encoding = grid["heightEncoding"]
                 self.assertEqual(encoding["type"], "uint16")
                 raw = (grid_path.parent / grid["heightsUrl"]).read_bytes()
                 self.assertEqual(len(raw), 2 * grid["width"] * grid["height"])
                 heights = (value * encoding["scale"] + encoding["offset"] for value, in struct.iter_unpack("<H", raw))
+            else:
+                heights = grid["heights"]
+                self.assertEqual(len(heights), grid["width"] * grid["height"])
+            if region["stats"].get("trees"):
                 park_dir = ROOT / "dist" / region["id"]
                 park = json.loads((park_dir / "park.json").read_text())
                 self.assertIn("citation", park["sources"]["crowns"])
@@ -111,9 +115,7 @@ class LandscapeImportTests(unittest.TestCase):
                 self.assertEqual((park_dir / trees["url"]).stat().st_size, 2 * len(trees["record"]) * trees["count"])
                 minimum_water_samples = 1 if region["id"] == "central-park" else 3  # Small ponds in Central Park.
             else:
-                heights = grid["heights"]
-                self.assertEqual(len(heights), grid["width"] * grid["height"])
-                self.assertGreater(len(features["canopies"]), 0)
+                self.assertEqual(len(features["canopies"]), region["stats"]["canopies"])
                 minimum_water_samples = 3
             self.assertTrue(all(value is None or -100 < value < 300 for value in heights))
             ids = set()
