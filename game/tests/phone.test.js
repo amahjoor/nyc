@@ -150,7 +150,12 @@ test('the phone opens on its home screen, lists what is nearby, and sends the pl
   assert.equal(phone.screen, 'home', 'it opens on the home screen again');
   click('phone-app-bank');
   assert.deepEqual([$('phone-bank-cash').textContent, $('phone-bank-balance').textContent], ['$1,234.40', '$0']);
-  click('phone-back'); click('phone-app-contacts'); click('phone-contact-mechanic'); assert.equal(phone.screen,'contact');click('phone-contact-call');
+  assert.equal($('phone-back').hidden, true, 'an app one step from Home has no Back button: the home key returns');
+  click('phone-home-key'); assert.equal(phone.screen, 'home');
+  click('phone-app-contacts'); assert.equal($('phone-back').hidden, true);
+  click('phone-contact-mechanic'); assert.equal(phone.screen,'contact');
+  assert.deepEqual([$('phone-back').hidden, $('phone-back').textContent], [false, 'Contacts'], 'deeper screens keep Back');
+  click('phone-contact-call');
   assert.equal(phone.screen,'call');
   assert.equal($('phone-call-status').textContent,'Calling…');
   phone.update(0);

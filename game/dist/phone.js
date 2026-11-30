@@ -344,7 +344,7 @@ export function createPhone({ $, canUse = () => true, isClosed, places = () => [
   function focusScreen(restore=false) {
     const items = controls($('phone-' + screen));
     const remembered=restore && focusHistory.get(screen);
-    const first=items.includes(remembered) ? remembered : items.find(item=>item.tagName==='BUTTON') || items[0] || $('phone-back');
+    const first=items.includes(remembered) ? remembered : items.find(item=>item.tagName==='BUTTON') || items[0] || $(parentScreen()==='home'?'phone-home-key':'phone-back');
     first.focus?.();
   }
   function show(next,backward=false) {
@@ -462,7 +462,7 @@ export function createPhone({ $, canUse = () => true, isClosed, places = () => [
     if(!gesture || !open)return;
     const dx=event.changedTouches[0].clientX-gesture.x, dy=event.changedTouches[0].clientY-gesture.y;
     if(gesture.bottom && dy < -45 && Math.abs(dx)<-dy){event.preventDefault();pressNavigation('phone-home-key');}
-    else if(gesture.left && dx>55 && Math.abs(dy)<dx*.6){event.preventDefault();pressNavigation('phone-back');}
+    else if(gesture.left && dx>55 && Math.abs(dy)<dx*.6){event.preventDefault();pressNavigation(parentScreen()==='home'?'phone-home-key':'phone-back');}
     gesture=null;
   },{passive:false});
   handset.addEventListener('touchcancel',()=>{gesture=null;});
@@ -582,7 +582,8 @@ export function createPhone({ $, canUse = () => true, isClosed, places = () => [
     $('phone-title').textContent=screen==='list'?listing?.title:screen==='thread'?(contact?.name||'Message'):screen==='photo'?(shot?.facing==='selfie'?'Selfie':'Photo'):titles[screen];
     for (const name of Object.keys(titles)) $('phone-'+name).hidden = name !== screen;
     $('phone-toolbar').hidden = screen === 'home';
-    $('phone-back').hidden = screen === 'home';
+    // One step from Home, the home key is the way back: the toolbar keeps Back for deeper screens only.
+    $('phone-back').hidden = screen === 'home' || parentScreen() === 'home';
     $('phone-back').textContent=titles[parentScreen()];
     if(screen==='rides')renderRide(now);
     if(screen==='bank')renderBank($,now);
