@@ -939,7 +939,11 @@ function action(name,event) {
   }
   if(name==='lightOrReload')name=sim.player.armed?'reload':'light';
   if(name==='status'){
-    if(started&&!paused&&!traveling&&bootReady&&!cityView&&!mapOpen&&!sim.ending)hud.showStatus(sim.cash,sim.health,phoneBank.checking/100);
+    if(started&&!paused&&!traveling&&bootReady&&!cityView&&!mapOpen&&!sim.ending){
+      hud.showStatus(sim.cash,sim.health,phoneBank.checking/100);
+      // The same press brings up, or puts away, the controls for what the player is doing.
+      hud.toggleControls(input.lastDevice);
+    }
     return;
   }
   if($('pause-dialog').open&&!$('sources-dialog').open&&(name==='heavy'||name==='interact')){showPauseTab(pauseTab+(name==='interact'?1:-1),true);return;}

@@ -3,6 +3,7 @@ import { GUN } from './player-moves.js';
 import { formatMoney } from './money.js';
 import { title } from './local-search.js';
 import { isAircraft } from './transport-catalog.js';
+import { createControlsCard } from './controls-card.js';
 
 const $ = id => document.getElementById(id);
 
@@ -16,7 +17,10 @@ export class HUD {
     this.lastHealth = null;
     this.gainAt = -Infinity;
     this.previous = {};
+    this.controls = createControlsCard(document);
   }
+  /** Bring up, or put away, the controls for what the player is doing. */
+  toggleControls(device) { return this.controls.toggle(device); }
   text(id, text) { if(this.previous[id] !== text) { $(id).textContent = text; this.previous[id] = text; } }
   attachMap(gameMap) { this.gameMap = gameMap; }
   toggleMap() {
@@ -91,6 +95,7 @@ export class HUD {
     const p=sim.player, driving=p.mode==='drive', passenger=p.mode==='passenger', mission=sim.mission;
     const ride=sim.transport?.active, flying=isAircraft(ride?.spec);
     const cycling=p.mode==='bike', skating=p.mode==='skate';
+    this.controls.update(sim, flying, $('phone')?.hidden === false);
     $('touch-skate').hidden=Boolean(p.water || sim.subway || sim.room || sim.seat || sim.ending || !skating && p.mode!=='walk');
     $('touch-run').hidden=p.mode!=='walk' || Boolean(sim.seat || p.water);
     this.text('touch-skate',skating?'STEP OFF':'BOARD');

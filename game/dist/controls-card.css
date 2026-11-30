@@ -1,0 +1,13 @@
+/* The controls for what the player is doing, brought up with Z. It sits in the status column, under the cash. */
+.controls-card { width:min(340px,calc(100vw - 30px)); margin-top:6px; padding:11px 13px 9px; border-left:3px solid var(--brand-red); background:#11171be0; color:#f6f7f2; text-align:left; }
+.controls-card[hidden] { display:none; }
+.controls-card h2 { margin:0 0 8px; font:700 12px/1 var(--heading); letter-spacing:.18em; text-transform:uppercase; color:#aab2b2; }
+.controls-card-rows { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:3px 12px; }
+.controls-card-rows span { font:700 14px/1.15 var(--heading); letter-spacing:.04em; text-transform:uppercase; white-space:normal; }
+.controls-card-rows kbd { justify-self:end; max-width:176px; white-space:normal; padding:3px 7px; border:1px solid #ffffffb0; border-radius:3px; background:#0009; color:#fff; font:700 11px/1.15 var(--heading); letter-spacing:.04em; text-align:center; }
+.controls-card p { margin:8px 0 0; font:600 11px/1 var(--heading); letter-spacing:.12em; text-transform:uppercase; color:#aab2b2; }
+/* A short window: two rows abreast, so a long list still fits. */
+@media (max-height:620px) {
+  .controls-card { width:min(620px,58vw); }
+  .controls-card-rows { grid-template-columns:repeat(2,minmax(0,1fr) auto); }
+}
