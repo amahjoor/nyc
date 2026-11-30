@@ -81,7 +81,7 @@
 .icon-camera::after { left:17px; top:18px; width:15px; height:15px; border-radius:50%; background:radial-gradient(circle,#8fd0e8 0 4px,#1c2328 5px,#d7dee3 6px); }
 .app-badge { position:absolute; z-index:2; top:-1px; right:calc(50% - 30px); width:9px; height:9px; border-radius:50%; background:#e23d32; box-shadow:0 0 0 1.5px #fff; }
 .phone .phone-home-key { position:absolute; left:calc(50% - 21px); bottom:7px; width:42px; height:42px; border-radius:50%; border:1px solid #060707; background:linear-gradient(155deg,#0b0c0d 32%,#242629 77%,#424446); box-shadow:0 1px 1px #5557,inset 0 1px 2px #050505; }
-.phone-home-key::after { content:""; position:absolute; inset:5px; background:#b5b8bc; mask:var(--core-mark) center / contain no-repeat; }
+.phone-home-key::after { content:""; position:absolute; inset:12px; border-radius:4px; border:1.5px solid #b5b8bc; }
 /* Power-on: the maker's mark, the first time the phone comes out. It never takes a tap. */
 .phone[data-boot="true"] .phone-glass::after { content:""; position:absolute; inset:0; z-index:6; pointer-events:none; background:#000 var(--core-mark) center 45% / 132px auto no-repeat; animation:phone-boot 1.5s ease-out both; }
 @keyframes phone-boot { 0%,64% { opacity:1; } 100% { opacity:0; } }
@@ -188,7 +188,7 @@
 .ride-route::before { left:12px; top:11px; bottom:12px; background:#688370; }
 #phone-rides .phone-action { background:linear-gradient(#4b565a,#283338 50%,#202b2c 51%,#324043); }
 #phone-rides #phone-ride-cancel,#phone-maps #phone-map-stops { background:linear-gradient(white,#e0e5e7); color:#30404e; border-color:#a6afb4; text-shadow:0 1px white; }
-@media(max-height:470px) { .phone { padding-block:27px 37px; bottom:6px; height:calc(100dvh - 12px); } .phone::after,.phone::before {top:12px} .phone .phone-home-key{bottom:3px;width:29px;height:29px;left:calc(50% - 14.5px)} .phone-home-key::after{inset:3px} }
+@media(max-height:470px) { .phone { padding-block:27px 37px; bottom:6px; height:calc(100dvh - 12px); } .phone::after,.phone::before {top:12px} .phone .phone-home-key{bottom:3px;width:29px;height:29px;left:calc(50% - 14.5px)} .phone-home-key::after{inset:8px} }
 
 /* The handset keeps its glass and metal. App controls share a quieter surface. */
 .settings-group { overflow:hidden; border:1px solid #c6cece; border-radius:11px; background:#fff; box-shadow:0 1px 2px #26353a0e; }

@@ -6,10 +6,11 @@ import { CORE_MARK, CORE_MARK_BOX, coreMarkPath, traceCoreMark } from '../dist/c
 test('the Core mark file is the outline the game draws', () => {
   const svg = readFileSync(new URL('../dist/assets/phone/core.svg', import.meta.url), 'utf8');
   assert.equal(svg.match(/ d="([^"]+)"/)[1], coreMarkPath());
-  // The phone's stylesheet carries the same outline inline, for its home key and its power-on screen.
+  // The phone's stylesheet carries the same outline inline, for its power-on screen. The home key keeps its plain square.
   const css = readFileSync(new URL('../dist/phone.css', import.meta.url), 'utf8');
   assert.equal(css.match(/--core-mark:url\("data:image\/svg\+xml,[^"]* d='([^']+)'/)[1], coreMarkPath());
-  assert.equal(css.split('var(--core-mark)').length - 1, 2);
+  assert.equal(css.split('var(--core-mark)').length - 1, 1);
+  assert.doesNotMatch(css.match(/\.phone-home-key::after \{[^}]*\}/)[0], /core-mark/);
   // The tab icon is the same mark with nothing behind it, as a vector that follows the browser's
   // theme and as the bitmap older browsers ask for.
   const page = readFileSync(new URL('../dist/index.html', import.meta.url), 'utf8');
