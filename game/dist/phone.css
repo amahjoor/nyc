@@ -1,6 +1,8 @@
 .phone {
   --ink:#202a32; --muted:#52616a; --accent:#2b5865; --surface:#f2f4f3;
   --phone-skin:#c89a76; --selection:#945f27; color-scheme:light;
+  /* The maker's mark (core-mark.js), inline so it draws whatever type a server gives an .svg file. */
+  --core-mark:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 200'%3E%3Cpath fill='%23f2efe8' d='M100,64 C88,51 62,47 45,60 C42.85,61.72 40.9,63.62 39.14,65.69 C60.06,71.15 75.42,88.99 77.71,110.5 C80,132 68.74,152.67 49.44,162.42 C58.49,173.21 69.24,180 80,180 C90,180 94,175 100,175 C106,175 110,180 120,180 C130.76,180 141.51,173.21 150.56,162.42 C131.26,152.67 120,132 122.29,110.5 C124.58,88.99 139.94,71.15 160.86,65.69 C159.1,63.62 157.15,61.72 155,60 C138,47 112,51 100,64 Z M103.49,65.75 C102.54,52.45 106.09,41.8 114.6,32.34 C115.89,30.9 115.78,28.69 114.34,27.4 C112.9,26.11 110.69,26.22 109.4,27.66 C99.91,38.2 95.46,51.55 96.51,66.25 C96.51,66.25 103.49,65.75 103.49,65.75 Z M93,104 C98,110 99,118 93,124 C87,118 88,110 93,104 Z M107,112 C112,118 113,126 107,132 C101,126 102,118 107,112 Z'/%3E%3C/svg%3E");
   position:fixed; z-index:7; right:clamp(12px,3.5vw,58px); bottom:max(18px,env(safe-area-inset-bottom));
   box-sizing:border-box; width:min(336px,calc(100vw - 24px)); height:min(618px,calc(100dvh - 36px));
   padding:48px 11px 58px; border:2px solid #cad0d1; border-radius:41px;
@@ -79,7 +81,12 @@
 .icon-camera::after { left:17px; top:18px; width:15px; height:15px; border-radius:50%; background:radial-gradient(circle,#8fd0e8 0 4px,#1c2328 5px,#d7dee3 6px); }
 .app-badge { position:absolute; z-index:2; top:-1px; right:calc(50% - 30px); width:9px; height:9px; border-radius:50%; background:#e23d32; box-shadow:0 0 0 1.5px #fff; }
 .phone .phone-home-key { position:absolute; left:calc(50% - 21px); bottom:7px; width:42px; height:42px; border-radius:50%; border:1px solid #060707; background:linear-gradient(155deg,#0b0c0d 32%,#242629 77%,#424446); box-shadow:0 1px 1px #5557,inset 0 1px 2px #050505; }
-.phone-home-key::after { content:""; position:absolute; inset:12px; border-radius:4px; border:1.5px solid #b5b8bc; }
+.phone-home-key::after { content:""; position:absolute; inset:5px; background:#b5b8bc; mask:var(--core-mark) center / contain no-repeat; }
+/* Power-on: the maker's mark, the first time the phone comes out. It never takes a tap. */
+.phone[data-boot="true"] .phone-glass::after { content:""; position:absolute; inset:0; z-index:6; pointer-events:none; background:#000 var(--core-mark) center 45% / 132px auto no-repeat; animation:phone-boot 1.5s ease-out both; }
+@keyframes phone-boot { 0%,64% { opacity:1; } 100% { opacity:0; } }
+.phone[data-reduce-motion="true"] .phone-glass::after { display:none; }
+@media(prefers-reduced-motion:reduce) { .phone .phone-glass::after { display:none; } }
 .phone .phone-sleep { position:absolute; right:38px; top:-8px; width:48px; height:20px; }
 .phone-sleep::after { content:""; position:absolute; top:3px; left:6px; width:36px; height:5px; border-radius:2px 2px 0 0; background:linear-gradient(#9c9d9d,#48494b); }
 .phone input,.phone select { width:100%; border:0; border-radius:11px; margin:4px 0 12px; padding:11px 12px; color:var(--ink); background:#e7e8ed; font-size:14px; }
@@ -181,7 +188,7 @@
 .ride-route::before { left:12px; top:11px; bottom:12px; background:#688370; }
 #phone-rides .phone-action { background:linear-gradient(#4b565a,#283338 50%,#202b2c 51%,#324043); }
 #phone-rides #phone-ride-cancel,#phone-maps #phone-map-stops { background:linear-gradient(white,#e0e5e7); color:#30404e; border-color:#a6afb4; text-shadow:0 1px white; }
-@media(max-height:470px) { .phone { padding-block:27px 37px; bottom:6px; height:calc(100dvh - 12px); } .phone::after,.phone::before {top:12px} .phone .phone-home-key{bottom:3px;width:29px;height:29px;left:calc(50% - 14.5px)} .phone-home-key::after{inset:8px} }
+@media(max-height:470px) { .phone { padding-block:27px 37px; bottom:6px; height:calc(100dvh - 12px); } .phone::after,.phone::before {top:12px} .phone .phone-home-key{bottom:3px;width:29px;height:29px;left:calc(50% - 14.5px)} .phone-home-key::after{inset:3px} }
 
 /* The handset keeps its glass and metal. App controls share a quieter surface. */
 .settings-group { overflow:hidden; border:1px solid #c6cece; border-radius:11px; background:#fff; box-shadow:0 1px 2px #26353a0e; }

@@ -733,6 +733,7 @@ export function createPhone({ $, canUse = () => true, isClosed, places = () => [
     // A quote or live list may replace the focused button while the app stays open.
     if(following && (focused.disabled || focused.closest('[hidden]')))focusScreen();
   }
+  let booted=false;
   const setOpen = (next,navigation) => {
     next = Boolean(next) && canUse();
     if (next === open) return open;
@@ -740,6 +741,8 @@ export function createPhone({ $, canUse = () => true, isClosed, places = () => [
     if(!next && screen==='place')placeSheet.close();
     open = next; stopSearch(); quoteRevision++; quoting=false;
     if(open && navigation)handset.setAttribute('data-navigation',navigation);
+    // The maker's mark shows once, as the phone powers on.
+    handset.setAttribute('data-boot',String(open && !booted));if(open)booted=true;
     if (open) { screen = 'home'; $('phone-search').value = ''; page = 0; }
     render(); onOpenChange(open); if (open) focusScreen();
     return open;

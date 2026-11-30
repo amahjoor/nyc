@@ -1,6 +1,7 @@
 import * as THREE from './vendor/three.module.min.js';
 
 import { viewHand } from './view-hand.js';
+import { CORE_MARK, CORE_MARK_BOX, traceOutline } from './core-mark.js';
 
 const glassDepth=.006;
 const screenNormal=new THREE.Vector3(0,0,1), screenUp=new THREE.Vector3(0,1,0);
@@ -108,7 +109,16 @@ export function createPhoneHand(roomLayer, viewLayer, handset) {
   const glass=new THREE.Mesh(new THREE.PlaneGeometry(.067,.102),display);glass.position.z=.005;
   const home=new THREE.Mesh(new THREE.RingGeometry(.005,.0057,20),rim);home.position.set(0,-.06,.005);
   const speaker=new THREE.Mesh(new THREE.PlaneGeometry(.015,.0014),rim);speaker.position.set(0,.06,.005);
-  phone.add(shell,bezel,glass,home,speaker);
+  // The maker's mark, polished into the back of the case: what everyone but the holder sees.
+  const outline=traceOutline(new THREE.Shape(),CORE_MARK.body);
+  outline.holes=CORE_MARK.seeds.map(seed=>traceOutline(new THREE.Path(),seed));
+  const markShape=new THREE.ShapeGeometry([outline,traceOutline(new THREE.Shape(),CORE_MARK.stem)],8);
+  const markScale=.027/CORE_MARK_BOX.height;
+  // Half a turn in its own plane: the drawing's y runs down, and from behind the case x runs the other way.
+  markShape.translate(-CORE_MARK_BOX.x-CORE_MARK_BOX.width/2,-CORE_MARK_BOX.y-CORE_MARK_BOX.height/2,0).scale(-markScale,-markScale,1);
+  const mark=new THREE.Mesh(markShape,new THREE.MeshStandardMaterial({color:0xc3c8cc,metalness:.85,roughness:.24,side:THREE.DoubleSide}));
+  mark.name='Core mark';mark.position.set(0,.014,-.00485);
+  phone.add(shell,bezel,glass,home,speaker,mark);
   let amount=0, bend=0, tapHold=0, tapX=0, tapY=0, reachSeconds=.085, shift=0;
   const parentOrientation=new THREE.Quaternion(),bodyOrientation=new THREE.Quaternion();
   const point=new THREE.Vector3();

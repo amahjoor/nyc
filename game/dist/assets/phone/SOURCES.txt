@@ -15,3 +15,6 @@ The number in each filename identifies the character seated in the assigned cab.
 
 Thumb reach and press — two poses of the game’s textured player hand, rendered
 with the thumb pad at the same image coordinates and tinted to the player in game.
+
+Core mark (core.svg) — original artwork for the in-game phone and its fictional
+maker: an apple eaten down to the core. The same outline is in core-mark.js.

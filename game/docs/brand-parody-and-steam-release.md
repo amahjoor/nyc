@@ -36,6 +36,10 @@ The search for this release did not identify a U.S. decision specifically approv
 
 The fictional hoodie uses **Subordinate** on a cream employee-style badge with a red outline and upright dark lettering. The game substitutes the artwork and removes the original embossed texture. Review the badge on the actual garment at shopping-preview scale before using it in paid marketing. [Badge artwork](../data/subordinate-hoodie.svg) · [Wardrobe comparison](business-puns/wardrobe.csv)
 
+### The phone and Core
+
+The player's phone is made by **Core**, a fictional company whose mark is an apple eaten down to the core: a joke on the Big Apple and on a familiar phone maker. The outline is original artwork with its own silhouette (a bite from each side, two seeds, an attached stem and no leaf). It takes the idea of a fruit mark and none of the real mark's geometry. It appears on the back of the handset, on the home key and on the power-on screen. Keep it on objects inside the game world. A parody mark used as the game's own icon, on a Steam capsule or on merchandise is the *Jack Daniel's* situation above and needs its own review. [Mark outline](../dist/core-mark.js) · [Handset model](../dist/phone-hand.js)
+
 ## What to take into release review
 
 1. **Capture each featured use.** For each proposed pun, collect the street sign, interior, phone card, associated mission or purchasable item, and any store-page screenshot. Record what is factual, what was invented, and who supplied the artwork. These are the materials a U.S. games/IP lawyer can use to assess a close call.
