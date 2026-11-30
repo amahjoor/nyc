@@ -2,7 +2,8 @@
 export const TRICKS = {
   ollie:{label:'Ollie',duration:.38}, nollie:{label:'Nollie',duration:.40},
   kickflip:{label:'Kickflip',roll:-1,duration:.54}, heelflip:{label:'Heelflip',roll:1,duration:.56},
-  shove:{label:'Pop shove-it',yaw:1,duration:.47}, frontShove:{label:'Frontside shove-it',yaw:-1,duration:.49}
+  // The rider faces -x, so a pop shove-it's tail goes behind them (toward +x) and a frontside one's goes in front.
+  shove:{label:'Pop shove-it',yaw:-1,duration:.47}, frontShove:{label:'Frontside shove-it',yaw:1,duration:.49}
 };
 
 export function flickStick(state,x,y,dt) {

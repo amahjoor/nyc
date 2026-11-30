@@ -44,9 +44,9 @@ export function writeMovements(motion) {
     [0,{pelvis:[0,-.15,0],'+upperarm_l':['z',31,'x',-13],'+upperarm_r':['z',-29,'x',12]}],
     [.62,{pelvis:[.01,-.145,0],'+upperarm_l':['z',36,'x',-9],'+upperarm_r':['z',-32,'x',15]}]]});
   motion.define('skatePush',{seconds:1,loop:true,base:'skateRoll',keys:[
-    [0,{}],[.22,{pelvis:[.04,-.13,.02],'+spine_01':['x',10],'+thigh_r':['z',14],'+upperarm_r':['x',-16]}],
-    [.51,{pelvis:[.06,-.098,0],'+thigh_r':['z',-15],'+upperarm_l':['x',-14]}],
-    [.77,{'+calf_r':['x',24],'+thigh_r':['z',-12]}]]});
+    [0,{'+spine_01':['x',6]}],[.22,{'+spine_01':['x',13],'+upperarm_r':['x',-18],'+upperarm_l':['x',10]}],
+    [.51,{'+spine_01':['x',10],'+upperarm_l':['x',-16],'+upperarm_r':['x',12]}],
+    [.77,{'+spine_01':['x',7]}]]});
   motion.define('skateOllie',{seconds:.6,base:'skateRoll',keys:[
     [0,{pelvis:[0,-.12,0]}],[.25,{pelvis:[0,-.20,0],'+upperarm_l':['z',25],'+upperarm_r':['z',-28]}],
     [.6,{pelvis:[0,-.10,0]}]]});

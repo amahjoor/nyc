@@ -1,4 +1,5 @@
 import * as THREE from './vendor/three.module.min.js';
+import { createSkateFootwork } from './skate-footwork.js';
 
 export function createSkateboard() {
   const board = new THREE.Group();
@@ -51,6 +52,8 @@ export function createSkateboard() {
   for(const part of [...board.children]){part.position.y-=.096;deckPivot.add(part);}
   deckPivot.rotation.order='YXZ';board.add(deckPivot);
   board.userData.deck=deckPivot;
+  // Where the rider's feet go on this board, and off it.
+  board.userData.footwork=createSkateFootwork();
   board.rotation.order='YXZ';
   board.visible=false;
   return board;

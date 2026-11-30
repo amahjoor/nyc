@@ -1975,8 +1975,10 @@ function showPlayer(dt,p,floor,eyeView,riding) {
     moves.sample(clip,clip==='skateOllie'?clamp(p.board.airTime,0,.6):p.board.pushing?p.board.phase:sim.elapsed,pose);
     const shift=-.065*p.board.manual;
     mesh.position.x+=shift*Math.sin(p.angle);mesh.position.z+=shift*Math.cos(p.angle);
-    mesh.quaternion.copy(boardMesh.quaternion);mesh.rotateY(-Math.PI/2);
-    mesh.position.y+=.095-.075*p.board.landing-.20*p.board.load-.33*p.board.tuck;
+    // The hips open toward the way of travel to push, and sink for the leg that is on the street.
+    skateStance=boardMesh.userData.footwork.update(p.board,p,dt);
+    mesh.quaternion.copy(boardMesh.quaternion);mesh.rotateY(skateStance.turn-Math.PI/2);
+    mesh.position.y+=.095-.075*p.board.landing-.20*p.board.load-.33*p.board.tuck-skateStance.drop;
   }
   else if(p.water && !p.grounded && !ending){
     const moving=Math.min(1,Math.abs(p.speed));
@@ -2031,8 +2033,9 @@ function showPlayer(dt,p,floor,eyeView,riding) {
     sightTarget.set(p.x+20*Math.sin(yaw),floor+1.45-20*Math.tan(angle),p.z+20*Math.cos(yaw));
     aimHeldGun(playerBody,playerGun,sightTarget,1.2);
   }
-  if(skating){
-    plantSkateFeet(playerBody,p);
+  if(skating && skateStance){
+    turnSkaterGaze(playerBody,skateStance.gaze);
+    plantSkateFeet(playerBody,skateStance);
     if(p.board.grab){
       boardMesh.localToWorld(skateTarget.set(p.board.grab*.10,.115+.31*p.board.tuck,.035));
       reachWithHand(playerBody,p.board.grab<0?'l':'r',gripOffset,skateTarget);
@@ -2364,6 +2367,9 @@ function eatFromPlate(body,plate,eating){
 }
 
 const skateTarget = new THREE.Vector3(), skateRotation = new THREE.Quaternion(), skateParent = new THREE.Quaternion();
+const skateDeck = new THREE.Quaternion(), skateFoot = new THREE.Quaternion(), skateTurn = new THREE.Quaternion(), skateKnee = new THREE.Vector3(), skateAxis = new THREE.Vector3();
+const skateX = new THREE.Vector3(1,0,0), skateY = new THREE.Vector3(0,1,0), skateZ = new THREE.Vector3(0,0,1);
+let skateStance = null;
 // During the mantle each foot rises on the approach side before swinging onto
 // its landing spot. Both soles continue sampling the local roof as the gait resumes.
 const vehicleFoot=new THREE.Vector3(), animatedFoot=new THREE.Vector3(), kneeOut=new THREE.Vector3(), toeAt=new THREE.Vector3();
@@ -2436,29 +2442,37 @@ function fitVehicleFeet(body,p,car){
     }
   }
 }
-function plantSkateFeet(body,p) {
-  const {rig,bones}=body, phase=p.board.phase;
+// Put each foot where the footwork has it, in the board's frame: on the deck, on the street
+// beside it, or in the air over a turning deck. skate-footwork.js says where and why.
+function plantSkateFeet(body,stance) {
+  const {rig,bones}=body;
+  boardMesh.getWorldQuaternion(skateDeck);
   for(const side of ['l','r']){
-    const ankleIndex=rig.index.get('foot_'+side), ankle=bones[ankleIndex];
-    let x=.045, y=.096, z=side==='l'?.20:-.20;
-    if(side===(p.board.pushFoot<0?'l':'r') && p.board.pushing){
-      const stroke=Math.sin(Math.PI*phase)**2;
-      x+=stroke*.26*p.board.pushFoot;
-      z+=.28*Math.sin(phase*Math.PI*2);
-      y+=phase<.54 ? -.096*Math.sin(Math.PI*phase/.54)**2 : .14*Math.sin(Math.PI*(phase-.54)/.46)**2;
-    }
-    if(side==='r' && p.board.braking){ x+=.22; y=0; z=-.23; }
-    if(!p.grounded && !p.board.grind){
-      const tuck=Math.sin(Math.PI*Math.min(1,p.board.airTime/.55));
-      y+=.14*tuck;z+=(side==='l'?1:-1)*.05*tuck;
-    }
-    y+=.31*p.board.tuck;
-    boardMesh.localToWorld(skateTarget.set(x,y+rig.world[ankleIndex].p[1],z));
-    body.mesh.getWorldQuaternion(skateRotation);
-    skateRotation.multiply(skateParent.fromArray(rig.world[ankleIndex].q));
-    reachJointChain(bones[rig.index.get('thigh_'+side)],bones[rig.index.get('calf_'+side)],ankle,jointOrigin,skateTarget);
+    const ankleIndex=rig.index.get('foot_'+side), ankle=bones[ankleIndex], foot=stance.feet[side];
+    const rest=rig.world[ankleIndex].p, ball=rig.world[rig.index.get('ball_'+side)].p;
+    // The sole's centre is behind the ball of the foot, and a foot up on its toes turns about the ball.
+    const toBall=Math.hypot(ball[0]-rest[0],ball[2]-rest[2]), heading=foot.yaw-Math.PI/2, sin=Math.sin(heading), cos=Math.cos(heading);
+    const back=toBall*(Math.cos(foot.pitch)-.38), rise=rest[1]+.03+toBall*Math.sin(Math.max(0,foot.pitch));
+    boardMesh.localToWorld(skateTarget.set(foot.x-sin*back,foot.y+rise,foot.z-cos*back));
+    skateFoot.setFromAxisAngle(skateZ,foot.roll).multiply(skateTurn.setFromAxisAngle(skateX,foot.tilt))
+      .multiply(skateTurn.setFromAxisAngle(skateY,heading)).multiply(skateTurn.setFromAxisAngle(skateX,foot.pitch));
+    skateRotation.copy(skateDeck).multiply(skateFoot).multiply(skateParent.fromArray(rig.world[ankleIndex].q));
+    // Knees bend out over the toes.
+    skateKnee.set(sin,0,cos).applyQuaternion(skateDeck);
+    reachJointChain(bones[rig.index.get('thigh_'+side)],bones[rig.index.get('calf_'+side)],ankle,jointOrigin,skateTarget,skateKnee,.55);
     ankle.parent.getWorldQuaternion(skateParent);
     ankle.quaternion.copy(skateParent.invert().multiply(skateRotation));
+  }
+}
+// Keep the eyes on the way ahead when the hips open to push, and look the other way riding switch.
+function turnSkaterGaze(body,angle) {
+  if(Math.abs(angle)<.002)return;
+  body.mesh.getWorldQuaternion(skateDeck);skateKnee.set(0,1,0).applyQuaternion(skateDeck);
+  for(const [name,share] of [['spine_01',.23],['spine_03',.18],['Head',.59]]){
+    const bone=body.bones[body.rig.index.get(name)];
+    if(!bone)continue;
+    bone.parent.getWorldQuaternion(skateParent);
+    bone.quaternion.premultiply(skateTurn.setFromAxisAngle(skateAxis.copy(skateKnee).applyQuaternion(skateParent.invert()),angle*share));
   }
 }
 const gripOffset=new THREE.Vector3(0,.075,0), simpleGrip=new THREE.Vector3(0,-.62,.008), cashTarget=new THREE.Vector3();
