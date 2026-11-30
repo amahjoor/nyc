@@ -10,10 +10,13 @@ test('the Core mark file is the outline the game draws', () => {
   const css = readFileSync(new URL('../dist/phone.css', import.meta.url), 'utf8');
   assert.equal(css.match(/--core-mark:url\("data:image\/svg\+xml,[^"]* d='([^']+)'/)[1], coreMarkPath());
   assert.equal(css.split('var(--core-mark)').length - 1, 2);
-  // The tab icon is the same mark on a dark tile, as a vector and as the bitmap older browsers ask for.
+  // The tab icon is the same mark with nothing behind it, as a vector that follows the browser's
+  // theme and as the bitmap older browsers ask for.
   const page = readFileSync(new URL('../dist/index.html', import.meta.url), 'utf8');
   const icon = readFileSync(new URL('../dist/assets/favicon.svg', import.meta.url), 'utf8');
   assert.equal(icon.match(/ d="([^"]+)"/)[1], coreMarkPath());
+  assert.doesNotMatch(icon, /<rect|<circle/, 'no tile behind the mark');
+  assert.match(icon, /prefers-color-scheme:dark/);
   assert.match(page, /<link rel="icon" type="image\/svg\+xml" sizes="any" href="\.\/assets\/favicon\.svg">/);
   assert.deepEqual([...readFileSync(new URL('../dist/assets/favicon.png', import.meta.url)).subarray(16, 24)], [0, 0, 1, 0, 0, 0, 1, 0], 'a 256 pixel square');
 });
