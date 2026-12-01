@@ -41,6 +41,7 @@ Shop door closing — kyles, CC0, https://freesound.org/s/407312/
 Shop door clips sourced from the CC-Sounds pack credited above.
 
 NPC dialogue uses 904 speakers from Piper's English LibriTTS-R medium voice model.
+The bundled model exposes its phoneme durations for lip animation. Recorded mouth cues were aligned with PocketSphinx.
 The common greeting is rendered with Piper, trimmed, level-matched and packed as MP3.
 The eight original recordings use model speakers 12, 45, 76, 101, 207, 311, 530 and 745.
 Training corpus by Heiga Zen and collaborators, restored by Younggun Lee and collaborators.
