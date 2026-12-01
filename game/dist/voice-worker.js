@@ -2,11 +2,15 @@
 // hosts without cross-origin isolation.
 import { env, InferenceSession, Tensor } from './vendor/onnx/ort.wasm.min.mjs';
 import { pronunciationFor } from './voice-pronunciation.js';
+import { sentenceCues } from './speech-motion.js';
+import model from './assets/audio/voices/libritts-r.onnx.json' with {type:'json'};
 
 env.wasm.numThreads = 1;
 env.wasm.wasmPaths = new URL('./vendor/onnx/', import.meta.url).href;
 env.logLevel = 'error';
 const base = new URL('./assets/audio/voices/', import.meta.url);
+const symbols = Object.fromEntries(Object.entries(model.phoneme_id_map).map(([symbol, [id]]) => [id, symbol]));
+const sampleRate = model.audio.sample_rate;
 const engine = Promise.all([
   InferenceSession.create(new URL('libritts-r.onnx', base).href, {executionProviders: ['wasm']}),
   fetch(new URL('phonemes.json', base)).then(response => {
@@ -24,11 +28,12 @@ function pcmForPlayback(raw) {
   let first = 0, last = raw.length;
   while (first < last && Math.abs(raw[first]) < threshold) first++;
   while (last > first && Math.abs(raw[last - 1]) < threshold) last--;
-  const pcm = raw.slice(Math.max(0, first - 180), Math.min(raw.length, last + 420));
+  const trimStart = Math.max(0, first - 180);
+  const pcm = raw.slice(trimStart, Math.min(raw.length, last + 420));
   for (let i = 0; i < pcm.length; i++) {
     pcm[i] *= (.72 / peak) * Math.min(1, i / 32, (pcm.length - 1 - i) / 96);
   }
-  return pcm;
+  return {pcm, trimStart};
 }
 
 const integer = (values, dims) => new Tensor('int64', BigInt64Array.from(values, BigInt), dims);
@@ -47,19 +52,26 @@ async function speak(session, phones, speaker) {
       scales: new Tensor('float32', Float32Array.of(.333, 1, .333), [3]),
       sid: integer([speaker], [1]),
     });
-    sentences.push(pcmForPlayback(result[session.outputNames[0]].data));
+    const raw = result.output.data;
+    const {pcm, trimStart} = pcmForPlayback(raw);
+    const cues = sentenceCues(ids.map(id => symbols[id]), result.phoneme_durations.data,
+      raw.length, trimStart, pcm.length, sampleRate);
+    sentences.push({pcm, cues});
     start = end + 1;
   }
   if (sentences.length === 1) return sentences[0];
-  const pause = Math.round(.16 * 22050);
-  const length = sentences.reduce((sum, pcm) => sum + pcm.length, pause * (sentences.length - 1));
-  const samples = new Float32Array(length);
+  const pause = Math.round(.16 * sampleRate);
+  const length = sentences.reduce((sum, sentence) => sum + sentence.pcm.length, pause * (sentences.length - 1));
+  const samples = new Float32Array(length), cues = [];
   let offset = 0;
   for (const sentence of sentences) {
-    samples.set(sentence, offset);
-    offset += sentence.length + pause;
+    if (offset) cues.push(Math.round(offset * 1000 / sampleRate), '-');
+    const startMs = offset * 1000 / sampleRate;
+    for (let i=0; i<sentence.cues.length; i+=2) cues.push(Math.round(startMs+sentence.cues[i]), sentence.cues[i+1]);
+    samples.set(sentence.pcm, offset);
+    offset += sentence.pcm.length + pause;
   }
-  return samples;
+  return {pcm:samples, cues};
 }
 
 let next = null, running = false;
@@ -75,8 +87,8 @@ self.onmessage = async ({data}) => {
       try {
         const ids = phones ?? await pronunciationFor(text, pronunciations);
         if (next) continue;
-        const pcm = ids.length ? await speak(session, ids, speaker) : null;
-        self.postMessage({ticket, pcm}, pcm ? [pcm.buffer] : []);
+        const line = ids.length ? await speak(session, ids, speaker) : null;
+        self.postMessage({ticket, ...line}, line ? [line.pcm.buffer] : []);
       } catch {
         // A line can fail to render while the model and its other voices remain usable.
         self.postMessage({ticket, pcm:null});
