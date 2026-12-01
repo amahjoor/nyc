@@ -2775,16 +2775,16 @@ function syncScene(dt,controls) {
       const clip=action?.clip || (sim.doorway?.take?'pickUp':null);
       const time=clip==='jab' ? .12+age*2 : clip==='cross' ? .16+age*2 : age ?? sim.doorway?.take?.clipTime;
       extras.push({x:p.x,y:playerFloor,z:p.z,heading:p.angle,phase:playerStride,stride:Math.min(1,pace/1.2),
-        sitting:Boolean(sim.seat),seat:sim.seat,clip,time,look:PLAYER_LOOK,subway:Boolean(subwayVisit)});
+        sitting:Boolean(sim.seat),seat:sim.seat,clip,time,look:PLAYER_LOOK,player:true,subway:Boolean(subwayVisit)});
     }
-    if(cycling&&!eyeView&&!playerBody)extras.push({x:p.x,y:playerFloor,z:p.z,heading:p.angle,cycling:true,clip:p.speed<.18?'cycleStop':'cycle',time:bikePedal,phase:bikePedal*2*Math.PI/PEDAL_PERIOD,look:PLAYER_LOOK});
+    if(cycling&&!eyeView&&!playerBody)extras.push({x:p.x,y:playerFloor,z:p.z,heading:p.angle,cycling:true,clip:p.speed<.18?'cycleStop':'cycle',time:bikePedal,phase:bikePedal*2*Math.PI/PEDAL_PERIOD,look:PLAYER_LOOK,player:true});
     if(openRide&&!eyeView&&!playerBody){
       const offset=type==='motorcycle'?-.38:type==='kayak'?-.24:0;
       extras.push({x:p.x+Math.sin(p.angle)*offset,z:p.z+Math.cos(p.angle)*offset,
-        y:p.y+(type==='kayak' ? -.20 : type==='motorcycle' ? .34 : .22),heading:p.angle,sitting:type!=='scooter',look:PLAYER_LOOK});
+        y:p.y+(type==='kayak' ? -.20 : type==='motorcycle' ? .34 : .22),heading:p.angle,sitting:type!=='scooter',look:PLAYER_LOOK,player:true});
     }
   }
-  if(!modelled&&sim.seat&&!eyeView&&!playerBody)extras.push({x:p.x,y:playerFloor,z:p.z,heading:p.angle,sitting:true,seat:sim.seat,look:PLAYER_LOOK});
+  if(!modelled&&sim.seat&&!eyeView&&!playerBody)extras.push({x:p.x,y:playerFloor,z:p.z,heading:p.angle,sitting:true,seat:sim.seat,look:PLAYER_LOOK,player:true});
   policeScene.drawSharedEquipment(onlineCity?.replica?.equipment, started && !cityView && !aloft && !traveling);
   policeScene.drawDetails(!onlineCity?.replica && started && !cityView && !aloft && !traveling, paused || mapOpen ? 0 : dt,
     {ground:groundHeight,physics:sim.streetObjects,blocked:(x,z)=>sim.isBlocked(x,z,.33),people:crowd?.people || [],player:p,waterLevel:WATER_LEVEL,
@@ -4418,7 +4418,7 @@ async function boot() {
     counter:()=>registerAction(sim)?sim.room.place:null});
   restoreProgress();yaw=sim.player.angle;
   signs=createStreetSigns({scene,physics:sim.streetObjects,heightAt:groundHeight,raised:(x,z)=>{const offset=streetscape?.offsetAt(x,z);return offset ? offset>.1 : null;}});
-  crowd=createCrowd({scene,boroughs,heightAt:(x,z,y)=>streetSurface(x,z,{mode:'walk',referenceHeight:y})?.elevation ?? groundHeight(x,z),blocked:(x,z,y,radius)=>sim.isBlocked(x,z,radius,{baseHeight:y}),isRoad:(x,z)=>streetscape?.surfaceAt(x,z)==='road',
+  crowd=createCrowd({scene,boroughs,castOnly:true,heightAt:(x,z,y)=>streetSurface(x,z,{mode:'walk',referenceHeight:y})?.elevation ?? groundHeight(x,z),blocked:(x,z,y,radius)=>sim.isBlocked(x,z,radius,{baseHeight:y}),isRoad:(x,z)=>streetscape?.surfaceAt(x,z)==='road',
     life:{crowding:(x,z,hours)=>cityLife.crowding(x,z,hours),wardrobe:(x,z,hours)=>cityLife.wardrobe(x,z,hours),
       // Offices, shops and sights fill a street with people from all over the city; at home, and at night, it is the neighbours.
       // How dressed a street is: the shopping streets and the streets of bars most, then where the visitors are.
@@ -4471,7 +4471,7 @@ async function boot() {
     moves=writeMovements(createMotion(meta,new Int16Array(buffer)));
     animator=createAnimator(moves);bodyShop=createHumanShop(meta,{moves});dressPlayer();
     if(typeof Worker!=='undefined' || typeof OffscreenCanvas!=='undefined'){
-      figures=createFigures({motion:moves,grow:bodyShop,scene,capacity:400,layers:[ROOM_LAYER,SUBWAY_LAYER]});crowd.setFigures(figures);
+      figures=createFigures({motion:moves,grow:bodyShop,scene,capacity:400,layers:[ROOM_LAYER,SUBWAY_LAYER],castOnly:true});crowd.setFigures(figures);
     }
     // The character page saves a design in this browser; coming back from it, the player is drawn afresh.
     addEventListener('storage',dressPlayer);addEventListener('focus',dressPlayer);

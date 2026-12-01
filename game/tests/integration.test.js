@@ -246,7 +246,7 @@ function makeDocument() {
   return { document, elements };
 }
 
-async function bootHarness({ stored = null, displayStored = null, unavailableStorage = false, fetchOK = true, geometryOK = true, imageryOK = true, streetFailure = null, landscapeFailure = false, roadPilotFailure = false, navigationFailure = false, baseWaterFailure = false, terrainElevation = 0, coarsePointer = false, holdRoads = () => false, holdLandscape = () => false, beforePlaceNames = null, measuredLandscape = false, extraGeometry = [], geocodeFetch = null, beforeBootReady } = {}) {
+async function bootHarness({ stored = null, displayStored = null, unavailableStorage = false, fetchOK = true, geometryOK = true, imageryOK = true, streetFailure = null, landscapeFailure = false, roadPilotFailure = false, navigationFailure = false, baseWaterFailure = false, terrainElevation = 0, coarsePointer = false, figureWorker = false, holdRoads = () => false, holdLandscape = () => false, beforePlaceNames = null, measuredLandscape = false, extraGeometry = [], geocodeFetch = null, beforeBootReady } = {}) {
   const { document, elements } = makeDocument();
   const window = new EventTarget();
   const pads = [];
@@ -352,6 +352,12 @@ async function bootHarness({ stored = null, displayStored = null, unavailableSto
     return {ok:true,json:async()=>structuredClone(data)};
   };
   const globals = { document, window, navigator, Image: ImageStub, fetch:fetcher };
+  if(figureWorker)globals.Worker=class {
+    constructor(url){if(!url.pathname.endsWith('/human-worker.js'))throw new Error('Worker unavailable in fixture');}
+    // Keep model generation pending while the real street figure renderer starts drawing.
+    postMessage(){}
+    terminate(){}
+  };
   const original = new Map(Object.keys(globals).map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
   for (const [key, value] of Object.entries(globals)) Object.defineProperty(globalThis, key, { value, configurable: true });
   const context = vm.createContext({
@@ -2444,6 +2450,27 @@ test('map pins produce real street routes, live guidance, reroutes and can be cl
     app.click('open-map-button');app.click('game-map-city');clickGameMapPoint(app,app.state().map.pin);
     assert.equal(app.state().map.route,null);assert.equal(app.state().map.pin,null);assert.equal(app.elements.get('route-guide').hidden,true);
     assert.equal(app.errors.length,0,app.errors[0]?.stack);
+  }finally{app.close();}
+});
+
+test('spawning from the Five Boroughs view renders the street with crowd figures enabled',async()=>{
+  const app=await bootHarness({figureWorker:true});
+  try{
+    app.click('start-button');
+    app.frames();
+    assert.equal(app.state().cityView,true);
+    await app.until(()=>app.renderState().scene.getObjectByName('People'),'street figure renderer did not initialize');
+    spawnAtPreset(app,'Central Park');
+    await app.until(()=>!app.state().traveling);
+    await finishArrival(app);
+    const renderer=app.rendererInstances[0], sim=app.simulation();
+    const before=renderer.renderCount;
+    app.frames();
+    sim.player.armed=true;
+    app.frames();
+    assert.equal(renderer.renderCount,before+2);
+    assert.equal(app.state().cityView,false);
+    assert.ok(Math.abs(app.camera().position.y-sim.player.y)<5,'the camera reached the player on the street');
   }finally{app.close();}
 });
 

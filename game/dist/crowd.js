@@ -336,7 +336,7 @@ export function createWalkNetwork(walks, { isRoad = () => true } = {}) {
  * `life` is citylife's lookup (crowding and wardrobe); `heightAt(x, z)` the
  * surface a person stands on; `isRoad(x, z)` whether a point is carriageway.
  */
-export function createCrowd({ scene = null, life, boroughs = [], heightAt = () => 0, isRoad = assumedRoad, blocked = () => false, capacity = 240, range = 120, random = seeded(20260712) } = {}) {
+export function createCrowd({ scene = null, life, boroughs = [], heightAt = () => 0, isRoad = assumedRoad, blocked = () => false, capacity = 240, range = 120, random = seeded(20260712), castOnly = false } = {}) {
   let geometry = personGeometry(), material = createPersonMaterial(), figures = null;
   // Two draws: the modelled figures have a man's body and a woman's, and each person is drawn with their own.
   // Until the figures arrive everyone is in the first.
@@ -1782,6 +1782,7 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
             look.height * grow, look, Math.hypot(px-focus.x,pz-focus.z), clip, approaching ? seat.stepTime : person.time,
             seat ? 'idle' : person.from, person.fromTime, approaching ? 0 : seat ? 1-weight : person.fade, person.carry,person.reaction,person)) continue;
         }
+        if(castOnly)continue;
         const woman = Boolean(look.kit & KIT.woman), to = sinks[figures && woman ? 1 : 0];
         if (to.count >= to.mesh.instanceMatrix.count) continue;
         const at = to.count++, slot = (to === sinks[1] ? capacity : 0) + at;
@@ -1822,7 +1823,7 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
           if (figures.add(extra.member ?? figureOf(look), extra.x, height, extra.z, extra.heading || 0, look.height || 0, look, Math.hypot(extra.x - focus.x, extra.z - focus.z), clip, time, seat && weight < 1 ? 'idle' : extra.from || null, extra.fromTime || 0, seat ? 1 - weight : extra.fade || 0, extra.escape || extra.suspendCarry ? null : extra.carry,extra.reaction,extra.contactActor || extra)) continue;
         }
         // Car occupants use the seated pose of a textured figure when one is ready.
-        if (extra.requiresFigure) continue;
+        if (extra.requiresFigure || castOnly && !extra.player) continue;
         const look = extra.look, scale = (look.height || 1.72) / 1.72, to = sinks[figures && (look.kit & KIT.woman) ? 1 : 0];
         if (to.count >= to.mesh.instanceMatrix.count) continue;
         const at = to.count++;

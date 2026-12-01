@@ -412,6 +412,20 @@ test('car occupants use detailed seated figures without drawing the crowd fallba
   crowd.dispose();
 });
 
+test('gameplay hides unloaded cast members without removing them from the simulation', () => {
+  const crowd=createCrowd({life:life(.08),castOnly:true});
+  const context={walks:corner(),focus:{x:0,z:0},hours:13,time:0};
+  const look=dress('office',seeded(4));
+  crowd.setExtras([{x:0,y:0,z:0,look},{x:2,y:0,z:0,look,player:true}]);
+  crowd.update(.05,context);
+  assert.ok(crowd.count>0);
+  assert.equal(crowd.mesh.count,1,'only the player can use the temporary mesh');
+  const person=crowd.people[0], age=person.age;
+  crowd.update(.1,context);
+  assert.ok(person.age>age,'hidden pedestrians still simulate');
+  crowd.dispose();
+});
+
 test('a punch staggers the person in front, and they swing back', () => {
   const crowd = createCrowd({ life: life(0), capacity: 8, range: 40, random: seeded(4) });
   const walks = corner();
