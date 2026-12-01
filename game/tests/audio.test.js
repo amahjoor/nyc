@@ -617,3 +617,32 @@ test('a walker notices prolonged footsteps behind them, but a stationary neighbo
   const {reactionKind}=await import('../dist/street-reactions.js');
   assert.equal(reactionKind(lines[0].line),'followed');
 });
+
+test('only the playing NPC articulates, including a rate-shifted recording, an interrupted reply and a cached line',async t=>{
+  const audio=useAudio(t);await audio.setEnabled(true);
+  const {ctx,world}=audio, actor={x:1,z:0,sitting:true}, neighbor={x:0,z:1};
+  world.regions=JSON.parse(readFileSync(new URL('../dist/assets/audio/regions.json',import.meta.url)));
+  world.buffer={};world.update({player:{mode:'walk',x:0,z:0},cars:[]},0,true);
+  Object.assign(world.speakerFor(actor),{voice:0,rate:1.25});
+  Object.assign(world.speakerFor(neighbor),{voice:1,rate:.8});
+  ctx.currentTime=1;world.say(actor,13,true);
+  const cues=world.voice.cues;
+  const end=cues.findIndex(v=>v==='M')-1;
+  assert.ok(end>=0);
+  const middle=((cues[end-2]||0)+cues[end])/2000;
+  ctx.currentTime=1+middle/1.25;
+  assert.ok(world.mouthPose(actor)[3]>.75);assert.equal(world.mouthPose(neighbor),null);
+  const signal=new AbortController();
+  world.say(neighbor,13,true,undefined,signal.signal);
+  assert.equal(world.mouthPose(actor),null); signal.abort();assert.equal(world.mouthPose(neighbor),null);
+  const pcm=new Float32Array(22050), line='Meet me here.';
+  world.synthesis={warm(){},render:async()=>({pcm,cues:[300,'M',650,'I',1000,'-']})};
+  ctx.currentTime=5;world.say(actor,line,true);assert.equal(world.mouthPose(actor),null);
+  await new Promise(resolve=>setImmediate(resolve));
+  ctx.currentTime=5.12;assert.ok(world.mouthPose(actor)[3]>.75);
+  ctx.currentTime=7;assert.equal(world.mouthPose(actor),null);
+  world.synthesis.render=()=>assert.fail('expected a cached line');
+  world.say(actor,line,true);ctx.currentTime=7.38;
+  assert.ok(world.mouthPose(actor)[1]>.8);
+  world.update({player:{mode:'walk',x:0,z:0},cars:[]},0,false);assert.equal(world.mouthPose(actor),null);
+});

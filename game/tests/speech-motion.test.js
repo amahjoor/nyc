@@ -1,0 +1,94 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync, readdirSync} from 'node:fs';
+import {mouthPoseAt, sentenceCues} from '../dist/speech-motion.js';
+import {createHuman} from '../dist/human.js';
+import {createFigures} from '../dist/people-figures.js';
+import {createMotion} from '../dist/body-motion.js';
+import {writeMovements} from '../dist/body-moves.js';
+
+test('trimmed acoustic frames drive full lip contact, vowel rounding and silence with continuous transitions',()=>{
+  const durations=Float32Array.of(2,5,2,1,8,12,5,6,2);
+  const cues=sentenceCues(['^','m','_','ˈ','a',' ','f','u','$'],durations,430,20,390,1000);
+  assert.deepEqual(cues,[65,'M',160,'A',280,'-',330,'F',390,'U']);
+  assert.ok(mouthPoseAt(cues,.028)[3]>.75);
+  assert.ok(mouthPoseAt(cues,.105)[0]>.75);
+  assert.deepEqual(mouthPoseAt(cues,.215),[0,0,0,0]);
+  assert.ok(mouthPoseAt(cues,.304)[3]<-.9);
+  assert.ok(mouthPoseAt(cues,.36)[2]>.9);
+  assert.deepEqual(mouthPoseAt(cues,.391),[0,0,0,0]);
+  const approaching=mouthPoseAt(cues,.058), arriving=mouthPoseAt(cues,.065);
+  assert.ok(approaching[0]>0 && arriving[0]>approaching[0] && arriving[3]>0);
+  for (const ms of cues.filter(n=>typeof n==='number')) {
+    const a=mouthPoseAt(cues,(ms-.01)/1000),b=mouthPoseAt(cues,(ms+.01)/1000);
+    assert.ok(a.every((v,i)=>Math.abs(v-b[i])<.005));
+  }
+});
+
+test('every packed utterance has ordered mouth cues fitted to its own recording',()=>{
+  const root=new URL('../dist/assets/audio/',import.meta.url);
+  const read=file=>JSON.parse(readFileSync(new URL(file,root)));
+  const cues=read('voices/recorded-mouth.json'), regions={...read('regions.json')};
+  for(const dir of ['voices/','voices/hello/']) for(const file of readdirSync(new URL(dir,root))) {
+    if (/^\d+\.json$/.test(file)) Object.assign(regions,read(dir+file));
+  }
+  const names=Object.keys(regions).filter(k=>/^line\d+-\d+$/.test(k));
+  assert.deepEqual(Object.keys(cues).sort(),names.sort());
+  for(const name of names){
+    const spans=cues[name]; let start=0, moving=false;
+    for(let i=0; i<spans.length; i+=2) {
+      const end=spans[i];
+      assert.ok(end>start,name);
+      moving ||= mouthPoseAt(spans,(start+end)/2000).some(Boolean);
+      start=end;
+    }
+    assert.ok(moving,name);assert.ok(Math.abs(start-regions[name][1]*1000)<=.501,name);
+  }
+  assert.notDeepEqual(cues['line0-0'],cues['line0-1']);
+});
+
+test('facial sculpts move the lips and lower teeth on the fitted face while the upper teeth stay in place',()=>{
+  const root=new URL('../dist/human/',import.meta.url);
+  const asset=name=>readFileSync(new URL(name,root));
+  const binary=name=>Uint8Array.from(asset(name)).buffer;
+  const meta=JSON.parse(asset('../motion.json')), human=createHuman(JSON.parse(asset('human.json')),binary('body.bin'),binary('parts.bin'),meta);
+  const design={height:1.65,sex:.8,african:.4,asian:.6,wear:['teeth/teeth_base']};
+  const {pieces,mouthShapes}=human.build(design,{speech:true}), skin=pieces.find(p=>p.kind==='skin'), teeth=pieces.find(p=>p.kind==='teeth');
+  let lowerLip=0,spreading=0,upperTeeth=0,lowerTeeth=0,tuck=0;
+  for(let i=0; i<skin.mouth.length; i++){
+    const b=skin.mouth[i]*20;
+    if(skin.position[i*3+1]<1)assert.equal(b,0);
+    if(mouthShapes[b+1]<-.019 && mouthShapes[b+10]>.005)lowerLip++;
+    if(Math.abs(mouthShapes[b+4])>.004)spreading++;
+    if(mouthShapes[b+17]>.002 && mouthShapes[b+18]<-.003)tuck++;
+  }
+  for(const i of teeth.mouth) {
+    if(i===0)upperTeeth++;
+    else if(mouthShapes[i*20+1]<-.01)lowerTeeth++;
+  }
+  assert.ok(lowerLip>10 && spreading>10 && tuck>10);
+  assert.ok(upperTeeth>100 && lowerTeeth>100);
+  assert.deepEqual(skin.position,human.build(design,{skinOnly:true}).pieces[0].position);
+});
+
+test('two instances of the same character keep separate mouths and a reused slot returns to rest',async()=>{
+  const read=name=>readFileSync(new URL('../dist/'+name,import.meta.url));
+  const data=read('motion.bin'), motion=writeMovements(createMotion(JSON.parse(read('motion.json')),new Int16Array(data.buffer,data.byteOffset,data.byteLength/2)));
+  const mesh={position:new Float32Array(9),normal:new Float32Array(9),uv:new Float32Array(6),cloth:new Uint8Array(3),
+    skinIndex:new Uint8Array(12),skinWeight:new Float32Array(12),index:Uint16Array.of(0,1,2)};
+  const member={height:1.7,wide:3,frames:1,poses:new Uint16Array(12),mouthShapes:new Uint16Array(320*4),
+    near:{...mesh,mouth:Uint16Array.of(0,1,2)},far:mesh,atlas:{close(){}}};
+  const actor={}, listener={}, pose=mouthPoseAt([1000,'F'],.5);
+  const figures=createFigures({motion,grow:{member:async()=>member},capacity:3,speechPose:a=>a===actor && pose});
+  try {
+    figures.ask(0);await new Promise(resolve=>setImmediate(resolve));
+    const add=a=>figures.add(0,0,0,0,0,1.7,{top:0,bottom:0},2,'idle',0,null,0,0,null,null,a);
+    figures.begin();add(actor);add(listener);figures.end();
+    const speech=figures.types.get(0).near.speech;
+    assert.deepEqual(speech.array.slice(0,4),Float32Array.from(pose));
+    assert.deepEqual(speech.array.slice(4,8),new Float32Array(4));
+    figures.begin();add(listener);figures.end();
+    assert.deepEqual(speech.array.slice(0,4),new Float32Array(4));
+    assert.equal(figures.types.get(0).far.speech,null);
+  } finally {figures.dispose();}
+});
