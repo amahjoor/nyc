@@ -1533,6 +1533,12 @@ $('hours-button').addEventListener('click',()=>{
   updateHoursButton();
   saveDisplaySettings();
 });
+$('never-wanted-button').addEventListener('click',()=>{
+  neverWanted=!neverWanted;
+  sim.police.setNeverWanted(neverWanted);
+  updateNeverWantedButton();
+  saveDisplaySettings();
+});
 $('shadows-button').addEventListener('click',()=>{
   shadowsEnabled=!shadowsEnabled;
   updateShadowButton();
@@ -1675,6 +1681,11 @@ function updateShadowButton(){
 }
 // Shops and services never close unless the player asks for the hours each kind of place really keeps.
 let actualHours=false;
+let neverWanted=false;
+function updateNeverWantedButton(){
+  $('never-wanted-value').textContent=neverWanted?'ON':'OFF';
+  $('never-wanted-button').setAttribute('aria-pressed',String(neverWanted));
+}
 function updateHoursButton(){
   setOpeningHours(actualHours);
   $('hours-value').textContent=actualHours?'ACTUAL HOURS':'ALWAYS OPEN';
@@ -1686,11 +1697,12 @@ function restoreDisplaySettings(){
     if(saved?.version===1&&graphicsTiers.includes(saved.quality))graphicsQuality=saved.quality;
     if(saved?.version===1&&typeof saved.shadows==='boolean')shadowsEnabled=saved.shadows;
     if(saved?.version===1&&typeof saved.actualHours==='boolean')actualHours=saved.actualHours;
+    neverWanted=saved?.version===1 && saved.neverWanted===true;
   }catch{}
-  updateShadowButton();updateHoursButton();
+  updateShadowButton();updateHoursButton();updateNeverWantedButton();
 }
 function saveDisplaySettings(){
-  try{localStorage.setItem(DISPLAY_KEY,JSON.stringify({version:1,shadows:shadowsEnabled,actualHours,quality:graphicsQuality}));}catch{}
+  try{localStorage.setItem(DISPLAY_KEY,JSON.stringify({version:1,shadows:shadowsEnabled,actualHours,neverWanted,quality:graphicsQuality}));}catch{}
 }
 function resize() {
   if(!renderer)return;
@@ -4473,6 +4485,7 @@ async function boot() {
       return fee;
     },
     onRecovery:recovery=>travel({x:sim.player.x,z:sim.player.z},recovery)});
+  sim.police.setNeverWanted(neverWanted);
   sim.player.age=loadPerson().age;
   subwayStairs=createSubwayEntrances({scene,physics:sim.streetObjects,heightAt:groundHeight,
     kerbAt:(x,z)=>kerbIndex&&snapToKerb(kerbIndex,x,z,12)});

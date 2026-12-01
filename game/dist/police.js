@@ -93,6 +93,7 @@ export class Police {
     this._rng = 0x9e3779b9;
     this._serial = 0;
     this.shotsFired = 0;
+    this.neverWanted = false;
     this.cases = [];
     this.clear();
   }
@@ -117,6 +118,16 @@ export class Police {
   }
 
   get stars() { return clamp(Math.ceil(this.sim.heat - 1e-9), 0, MAX_STARS); }
+
+  setNeverWanted(enabled) {
+    this.neverWanted = enabled;
+    if (enabled) {
+      this.sim.heat = 0;
+      this.sim.spotted = false;
+      this.calls.length = 0;
+      this._standDown();
+    }
+  }
   /** How far from where the player was last seen the search has spread. */
   get searchRadius() { return Math.min(240, 35 + this.searchTime * 5); }
 
@@ -239,6 +250,7 @@ export class Police {
     severity = 1, identified = true, collision = false, localResponse = Boolean(this.sim.room), roomView } = {}) {
     const sim = this.sim, spec = OFFENCES[kind], player = sim.player;
     if (!spec) throw new Error(`no such offence: ${kind}`);
+    if (this.neverWanted) return null;
     const location = localResponse && sim.room ? sim.room : player;
     const at = { x: Number.isFinite(x) ? x : location.x ?? player.x, z: Number.isFinite(z) ? z : location.z ?? player.z };
     const height=Number.isFinite(y)?y:location.floor??player.y;

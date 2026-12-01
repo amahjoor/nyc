@@ -1596,6 +1596,7 @@ export class Simulation {
    * What happens on the street goes through offence(), which needs a witness.
    */
   crime(amount, message = '') {
+    if (this.police.neverWanted) return;
     this.heat = clamp(this.heat + amount, 0, MAX_STARS);
     this._timeSinceCrime = 0;
     this.police.report();

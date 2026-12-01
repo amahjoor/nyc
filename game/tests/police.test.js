@@ -32,6 +32,33 @@ function patrolAt(sim, x, z, angle = 0) {
   return car;
 }
 
+test('Never wanted ends a pursuit, drops pending calls and allows fresh reports once disabled',()=>{
+  const sim=alone(new Simulation(grid({roads:[]}))), police=sim.police;
+  assert.equal(sim.offence('theft',{witnessReport:true}),'called');
+  sim.crime(3);
+  const car=patrolAt(sim,sim.player.x,sim.player.z+3);
+  police.update(.1);
+  assert.equal(police.state,'chase');
+  assert.equal(police.calls.length,1);
+  police.setNeverWanted(true);
+  assert.equal(sim.stars,0);
+  assert.equal(sim.spotted,false);
+  assert.equal(police.state,'clear');
+  assert.equal(police.arrest,0);
+  assert.equal(car.siren,false);
+  assert.equal(police.calls.length,0);
+  assert.equal(sim.offence('gunfire',{witnessReport:true}),null);
+  assert.equal(sim.offence('officerDown',{seen:true}),null);
+  sim.crime(5);
+  assert.equal(sim.stars,0);
+  police.setNeverWanted(false);
+  sim.elapsed+=15;
+  police.update(.1);
+  assert.equal(sim.stars,0);
+  assert.equal(sim.offence('gunfire',{seen:true}),'seen');
+  assert.ok(sim.stars>0);
+});
+
 test('only received reports open cases, anchored to the original scene after pursuit',()=>{
   const sim=alone(new Simulation(grid({roads:[]}))), police=sim.police;
   const at={x:120,z:140};

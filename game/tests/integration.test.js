@@ -2171,11 +2171,32 @@ test('shadow preference persists and survives quality changes and camera switche
     app.click('shadows-button');app.frames();
     assert.equal(app.state().shadows.active,true);
     assert.equal(app.elements.get('shadows-button').getAttribute('aria-pressed'),'true');
-    assert.deepEqual(JSON.parse(app.storage.get('nyc-after-hours-display-v1')),{version:1,shadows:true,actualHours:false,quality:'high'});
+    assert.deepEqual(JSON.parse(app.storage.get('nyc-after-hours-display-v1')),{version:1,shadows:true,actualHours:false,neverWanted:false,quality:'high'});
     app.click('city-button');app.frames();assert.equal(app.state().shadows.active,false);
     app.click('city-button');app.frames();assert.equal(app.state().shadows.active,true);
     app.click('shadows-button');app.frames();assert.equal(app.state().shadows.active,false);
     assert.equal(JSON.parse(app.storage.get('nyc-after-hours-display-v1')).shadows,false);
+  }finally{app.close();}
+});
+
+test('the Never wanted setting restores on load and can be switched during play',async()=>{
+  const app=await bootHarness({displayStored:JSON.stringify({version:1,neverWanted:true})});
+  try{
+    app.click('start-button');app.click('view-button');app.frames();
+    app.key('KeyP');app.click('pause-tab-settings');
+    const button=app.elements.get('never-wanted-button'), sim=app.simulation();
+    assert.equal(app.elements.get('pause-settings').hidden,false);
+    assert.equal(button.getAttribute('aria-pressed'),'true');
+    assert.equal(sim.offence('gunfire',{seen:true}),null);
+    app.click('never-wanted-button');
+    assert.equal(button.getAttribute('aria-pressed'),'false');
+    assert.equal(JSON.parse(app.storage.get('nyc-after-hours-display-v1')).neverWanted,false);
+    sim.crime(2);
+    assert.equal(sim.stars,2);
+    app.click('never-wanted-button');
+    assert.equal(app.elements.get('never-wanted-value').textContent,'ON');
+    assert.equal(JSON.parse(app.storage.get('nyc-after-hours-display-v1')).neverWanted,true);
+    assert.equal(sim.stars,0);
   }finally{app.close();}
 });
 
