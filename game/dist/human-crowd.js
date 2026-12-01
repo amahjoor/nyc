@@ -13,7 +13,10 @@ import { handStrikes, closeStrikes, movingStrikes, standingKicks } from './melee
 // This runs in the worker (it reads pictures with createImageBitmap and
 // paints on an OffscreenCanvas); people-figures.js draws what it makes.
 import { fitCyclist } from './cycling.js';
-import { Matrix4, Quaternion, Vector3 } from './vendor/three.module.min.js';
+import { basketballClips } from './basketball-motion.js';
+import { fitPitchFeet } from './soccer-pose.js';
+import { Vector3 } from './vendor/three.module.min.js';
+import { shearGrip } from './haircut-motion.js';
 import { qmul, qinv, qrot } from './body.js';
 import { FURNITURE_CLIPS, sheetSeats } from './seating.js';
 import { fitPose, gripOffsetFor, walkClip } from './body-motion.js';
@@ -22,7 +25,10 @@ import { lookOf, sharesGarmentDye, wornTop } from './human-looks.js';
 
 export const ATLAS = 512, SHEET_FPS = 15;
 /** The movements people on the street may be seen in. */
-export const STREET_CLIPS = ['idle', 'walk', 'jog', 'sprint', 'sit', ...FURNITURE_CLIPS, 'sitTalk', 'talk', 'hitChest', 'hitHead', 'death', 'guard', ...new Set([...handStrikes,...closeStrikes,...movingStrikes]), ...standingKicks, 'foldBack','reelLeft','reelRight', 'fall', 'flinch', 'knocked', 'lying', 'getUp', 'stumble', 'handsUp', 'cower', 'kneel', 'cuffed', 'cuffing', 'cycle', 'cycleStop', 'horseRide', 'motorRide', 'stretch', 'rowCable', 'cutHair', 'curlWeight', 'giveCash', 'strum', 'aim', 'shoot', 'thrown', 'drive', 'reach', 'pickUp', 'crouch', 'stir', 'chop', 'toss', 'flip', 'lowKick', 'lowSweep'];
+export const STREET_CLIPS = ['idle', 'walk', 'jog', 'sprint', 'sit', ...FURNITURE_CLIPS, 'sitTalk', 'talk', 'hitChest', 'hitHead', 'death', 'guard', ...new Set([...handStrikes,...closeStrikes,...movingStrikes]), ...standingKicks, 'foldBack','reelLeft','reelRight', 'fall', 'flinch', 'knocked', 'lying', 'getUp', 'stumble', 'handsUp', 'cower', 'kneel', 'cuffed', 'cuffing', 'cycle', 'cycleStop', 'horseRide', 'motorRide', 'stretch', 'rowCable', 'cutHair', 'curlWeight', 'giveCash', 'strum', 'aim', 'shoot', 'thrown', 'drive', 'reach', 'pickUp', 'crouch', 'stir', 'chop', 'toss', 'flip', 'lowKick', 'lowSweep', 'pickupKick', ...basketballClips,
+  'soccerDefend', 'soccerShuffleLeft', 'soccerShuffleRight', 'soccerTouchLeft', 'soccerTouchRight', 'soccerPass', 'soccerLob', 'soccerTackle', 'soccerSlide', 'soccerThrowIn',
+  'soccerKeeperSet', 'soccerKeeperCatch', 'soccerKeeperHigh', 'soccerKeeperHold', 'soccerKeeperThrow', 'soccerKeeperDiveLowLeft', 'soccerKeeperDiveLowRight',
+  'soccerKeeperDiveHighLeft', 'soccerKeeperDiveHighRight', 'soccerPracticeCollect', 'soccerCalfLeft', 'soccerCalfRight', 'soccerShoulderRoll'];
 
 /** Keep body columns first and append the three joints of every digit. */
 export function streetBones(bones) {
@@ -83,13 +89,12 @@ export function poseSheet(motion, rig, clips = STREET_CLIPS, walkStyle) {
   const pose = motion.newPose(), fitted = { q: [], pelvis: [0, 0, 0] }, world = [];
   const palms = new Float32Array(frames*3), hand = rig.index.get('hand_l');
   const shears=new Float32Array((rows.get('cutHair')?.count||0)*5);
-  const across=new Vector3(),forward=new Vector3(),normal=new Vector3(),ring=new Vector3(),thumb=new Vector3();
-  const basis=new Matrix4(),turn=new Quaternion();
   const offsets = new Map([null,'cup','tray','fork'].map(kind=>[kind,gripOffsetFor(rig,kind)]));
   for (const row of rows.values()) for (let f = 0; f < row.count; f++) {
     motion.sample(row.id==='walk'?walkClip(walkStyle):row.id, f * row.seconds / (row.loop ? row.count : row.count-1), pose);
     const sip=sheetSeats[row.id] && (row.carry==='cup'||row.carry==='fork') ? Math.max(0,Math.sin(f/row.count*Math.PI*2-.8)) : 0;
     fitPose(motion, rig, pose, fitted, sheetSeats[row.id], row.carry,sip);
+    if(row.id.startsWith('soccer') || row.id.startsWith('basketball') || row.id.startsWith('pickup'))fitPitchFeet(rig,fitted);
     if(row.id==='cycle' || row.id==='cycleStop')fitCyclist(rig,fitted,2*Math.PI*f/row.count,row.id==='cycleStop');
     const style={cutHair:'shears',giveCash:'pinch',curlWeight:'wrap',rowCable:'wrap',cycle:'wrap',cycleStop:'wrap'}[row.id];
     if(style){
@@ -112,17 +117,11 @@ export function poseSheet(motion, rig, clips = STREET_CLIPS, walkStyle) {
     if(row.id==='cutHair'){
       // The two bows receive the thumb and ring finger. Recover the hinge
       // and each blade angle from their current separation and index direction.
-      ring.fromArray(world[rig.index.get('ring_03_l')].p);
-      thumb.fromArray(world[rig.index.get('thumb_03_l')].p);
-      across.subVectors(thumb,ring);
-      const spread=Math.asin(Math.min(.91,across.length()/(2*Math.hypot(.056,.006))))-Math.atan2(.006,.056);
-      across.normalize();
-      forward.fromArray(world[rig.index.get('index_03_l')].p).sub(new Vector3(...wrist.p));
-      normal.crossVectors(forward,across).normalize();
-      forward.crossVectors(across,normal).normalize();
-      turn.setFromRotationMatrix(basis.makeBasis(across,normal,forward)).toArray(shears,f*5);
-      shears[f*5+4]=spread;
-      ring.lerp(thumb,.5).addScaledVector(forward,.056*Math.cos(spread)-.006*Math.sin(spread)).toArray(palms,(row.first+f)*3);
+      const joint=name=>new Vector3(...world[rig.index.get(name+'_l')].p);
+      const grip=shearGrip(joint('hand'),joint('ring_03'),joint('thumb_03'),joint('index_03'));
+      grip.rotation.toArray(shears,f*5);
+      shears[f*5+4]=grip.spread;
+      grip.hinge.toArray(palms,(row.first+f)*3);
     }
 
   }
@@ -219,7 +218,7 @@ function merged(pieces, atlas, clothing, fittedBelt, distant=false, rig=null) {
       skinIndex.push(...piece.skinIndex.subarray(b,b+4)); skinWeight.push(...piece.skinWeight.subarray(b,b+4));
       if (layer) uv.push(piece.uv[u],piece.uv[u+1]);
       else uv.push(...placed.remap(piece.uv[u],piece.uv[u+1]));
-      cloth.push(layer);
+      cloth.push(piece.kind==='hair' ? 255 : layer);
       if (cluster) cells.set(key,vertex);
       return remap[i]=vertex;
     }
@@ -246,7 +245,7 @@ export function streetWardrobe(pieces, design, look, base) {
     // An archive piece keeps its own colours, and has smaller pictures for the street (scripts/garment-paint.mjs).
     const tint=piece.fixedColour || piece.ownColour ? null : slot || (colour?'fixed':null);
     const sized=name=>piece.ownColour && name ? name.replace(/^archive\//,'archive/street/') : name;
-    wardrobe.push({map:textureUrl(sized(piece.map)),normalMap:textureUrl(sized(piece.normalMap)),
+    wardrobe.push({map:textureUrl(sized(piece.map)),normalMap:textureUrl(sized(piece.normalMap)),hat:piece.kind==='hat',
       tint,colour,shade:piece.shade,dyeBase:piece.dyeBase,roughness:piece.kind==='shoes' ? .5 : .85});
     clothing.set(piece,wardrobe.length);
   }
@@ -268,7 +267,18 @@ export async function streetFigure(human, motion, design, base) {
   const a = merged(nearParts, atlas, clothing, fittedBelt,false,near.rig), b = merged(near.pieces, atlas, clothing, fittedBelt,true), sheet = poseSheet(motion, near.rig, STREET_CLIPS, design.walkStyle);
   // Somebody at the far end of the block is thirty pixels tall: a grid three times as wide again is a pixel or two of them.
   const c = merged(near.pieces, atlas, clothing, fittedBelt, DISTANT_GRID);
-  return { near: a, far: b, distant: c, atlas: atlas.bitmap, ...sheet, wardrobe, rig:{bones:near.rig.bones,world:near.rig.world,bind:near.rig.bind,
+  return { near: a, far: b, distant: c, atlas: atlas.bitmap, ...sheet, wardrobe, hair:design.hair, crown:near.marks.crown, rig:{bones:near.rig.bones,world:near.rig.world,bind:near.rig.bind,
       scale:near.rig.scale,stride:near.rig.stride,spread:near.rig.spread,lift:near.rig.lift}, height: near.height,
     transfer: [atlas.bitmap, sheet.poses.buffer, sheet.palms.buffer, sheet.shears.buffer, ...[a, b, c].flatMap(mesh => [mesh.position.buffer, mesh.normal.buffer, mesh.uv.buffer, mesh.cloth.buffer, mesh.skinIndex.buffer, mesh.skinWeight.buffer, mesh.index.buffer])] };
+}
+
+// A finished cut shares the customer's existing skeleton, poses and clothing.
+export async function streetHaircut(human,design,hair,base) {
+  const wear=['hair/'+hair];
+  await human.ready(wear);
+  const {pieces}=human.build({...design,hair,wear},{detail:'near'});
+  const locks=pieces.filter(p=>p.kind==='hair');
+  const atlas=await atlasFor(locks,{hair:design.hairColour},base);
+  const mesh=merged(locks,atlas,new Map(),false);
+  return {mesh,atlas:atlas.bitmap,transfer:[atlas.bitmap,...Object.values(mesh).map(a=>a.buffer)]};
 }

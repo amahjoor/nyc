@@ -2,7 +2,7 @@
 import { loadHuman } from './human.js';
 import { lookOf } from './human-looks.js';
 import { designOf } from './human-cast.js';
-import { streetFigure } from './human-crowd.js';
+import { streetFigure, streetHaircut } from './human-crowd.js';
 import { createMotion } from './body-motion.js';
 import { writeMovements } from './body-moves.js';
 
@@ -17,10 +17,14 @@ async function load() {
 const plain = rig => ({ bones: rig.bones, world: rig.world, bind: rig.bind, scale: rig.scale, stride: rig.stride, spread: rig.spread, factor: rig.factor, lift: rig.lift, height: rig.height });
 
 // { id, design | member, detail }: 'close' is somebody at arm's length; 'street' is the same person for across the street (human-crowd.js).
-self.onmessage = async ({ data: { id, design, member, detail } }) => {
+self.onmessage = async ({ data: { id, design, member, detail, hair } }) => {
   try {
     const { human, motion } = await (ready ||= load());
     const who = design || designOf(member, human);
+    if(detail==='haircut'){
+      const {transfer,...cut}=await streetHaircut(human,who,hair,BASE);
+      self.postMessage({id,...cut},transfer);return;
+    }
     // What they wear may lie in a bin not fetched yet (a later chapter of the archive collection).
     await human.ready(lookOf(who, human).wear);
     if (detail === 'street') { const { transfer, ...figure } = await streetFigure(human, motion, who, BASE); self.postMessage({ id, ...figure }, transfer); return; }
