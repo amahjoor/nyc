@@ -406,6 +406,51 @@ export function buildFacades({ emit, buildings, blocks, DIST, readJson, readBuff
 	}
 	log(`water tanks ${tanks}`);
 
+	// --- sidewalk sheds --------------------------------------------------------------------------------
+	// Construction sheds stand where the city has issued a permit for one (sheds.json): a deck over the
+	// sidewalk on posts, with a green parapet, along every street wall of that building (sheds.js).
+	let sheds = 0;
+	try {
+		const list = readJson("sheds.json").sheds || [];
+		const done = new Set();
+		for (const [x, z] of list) {
+			if (!inCore(x, z)) continue;
+			let bi = buildingAt([x, z]);
+			if (bi < 0) {
+				let best = 15;
+				buildings.forEach((b, i) => {
+					if (!b.core || !b.walls?.length) return;
+					if (x < b.box.minX - 15 || x > b.box.maxX + 15 || z < b.box.minZ - 15 || z > b.box.maxZ + 15) return;
+					const d = Math.min(...b.outline.map((ring) => g.distToRing([x, z], ring)));
+					if (d < best) {
+						best = d;
+						bi = i;
+					}
+				});
+			}
+			if (bi < 0 || done.has(bi) || !buildings[bi].core) continue;
+			done.add(bi);
+			const b = buildings[bi];
+			for (const wall of b.walls || []) {
+				if (wall.length < 3 || wall.height < 6) continue;
+				const base = CONFIG.sidewalkHeight;
+				const at = (u, d) => g.add(g.add(wall.a, g.mul(wall.t, u)), g.mul(wall.n, d));
+				const shed = (name, color, material) => ({ color, material, name, collide: false, shadow: name === "ShedDeck" });
+				emit.add(b.path, g.boxPart(at(wall.length / 2, 1.15), wall.t, wall.length, 2.3, base + 2.6, base + 2.72), shed("ShedDeck", "#8a7a5c", "WoodPlanks"));
+				emit.add(b.path, g.boxPart(at(wall.length / 2, 2.27), wall.t, wall.length, 0.06, base + 2.72, base + 3.87), shed("ShedParapet", "#1d4a34", "SmoothPlastic"));
+				const bays = Math.max(1, Math.round(wall.length / 2.4));
+				for (let i = 0; i <= bays; i++) {
+					const u = Math.min(wall.length - 0.05, Math.max(0.05, (i * wall.length) / bays));
+					emit.add(b.path, g.boxPart(at(u, 2.2), wall.t, 0.07, 0.07, base, base + 2.6), shed("ShedPost", "#8b9094", "Metal"));
+				}
+				sheds++;
+			}
+		}
+	} catch {
+		sheds = 0;
+	}
+	log(`sidewalk sheds on ${sheds} walls`);
+
 	// --- places for the game ---------------------------------------------------------------------------
 	const places = [];
 	for (const wall of walls) {
