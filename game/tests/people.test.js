@@ -579,8 +579,13 @@ test('a car that hits someone knocks them down, one that nearly does makes them 
   assert.equal(other.state, 'down'); assert.equal(other.out, true);
   // Bearing down from twelve metres off: a start, and a step aside.
   const third = someone(-20, 3, { run: walks[0], s: 20 }); crowd.people.push(third);
+  const beforeDodge = third.x;
   crowd.update(.016, context([{ id: 'c', x: -20.4, z: -9, angle: 0, speed: 12, velocityX: 0, velocityZ: 12, controlled: true }]));
-  assert.equal(third.clip, 'flinch'); assert.equal(crowd.scares, 1); assert.ok(third.shove[0] > .5, 'away from the car\'s line'); assert.equal(third.state, 'flee');
+  assert.equal(third.clip, 'flinch'); assert.equal(crowd.scares, 1);
+  assert.ok(third.x > beforeDodge && third.x < beforeDodge + .15, 'starts stepping aside');
+  for (let i = 0; i < 8; i++) crowd.update(.05, context([]));
+  assert.ok(third.x > beforeDodge + .5, 'steps clear of the car’s line');
+  assert.equal(third.state, 'walk');
   // Traffic passing in its lane does not make the sidewalk jump.
   const fourth = someone(-30, 3, { run: walks[0], s: 10 }); crowd.people.push(fourth);
   crowd.update(.016, context([{ id: 'd', x: -30.4, z: -9, angle: 0, speed: 12, velocityX: 0, velocityZ: 12, _edge: {} }]));
