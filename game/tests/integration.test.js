@@ -1943,10 +1943,10 @@ test('superseded address responses and canceled searches cannot restore stale re
     app.elements.get('address-results').children[0].click();
     assert.ok(app.state().navigation.selected);
     submitAddress(app,'another address');await app.until(()=>pending.length===3);
-    app.click('clear-spawn-button');
-    assert.equal(pending[2].signal.aborted,true);
+    app.click('pick-spawn-button');
+    assert.equal(pending[2].signal.aborted,true,'switching to map picking cancels the pending address lookup');
     pending[2].resolve(addressResponse([addressFeature()]));await new Promise(resolve=>setImmediate(resolve));
-    assert.equal(app.state().navigation.selected,null);assert.equal(app.state().navigation.picking,false);
+    assert.equal(app.state().navigation.selected,null);assert.equal(app.state().navigation.picking,true);
     assert.equal(app.state().navigation.searching,false);assert.equal(app.elements.get('address-results').children.length,0);
     assert.equal(app.elements.get('spawn-button').disabled,true);assert.equal(app.elements.get('spawn-pin').hidden,true);
     submitAddress(app,'address before leaving map');await app.until(()=>pending.length===4);
@@ -2000,7 +2000,7 @@ test('double-clicking, dragging a pin and explicit map-pick mode preview geograp
     app.click('address-input');
     assert.ok(app.elements.get('address-results').children.some(row=>row.className==='transportation-result'),
       'opening the search field after a pin selection returns to the full list');
-    app.click('clear-spawn-button');
+    address.value='';address.dispatch('input');
     app.click('pick-spawn-button');assert.equal(app.state().navigation.picking,true);
     const navigation=app.elements.get('city-navigation');
     assert.equal(navigation.classes.has('is-picking'),true);assert.equal(navigation.classes.has('has-spawn'),false);
@@ -2017,13 +2017,15 @@ test('double-clicking, dragging a pin and explicit map-pick mode preview geograp
     assert.equal(navigation.classes.has('is-picking'),true);assert.equal(navigation.classes.has('has-spawn'),true);
     assert.deepEqual(app.state().player,before);
     assert.equal(app.elements.get('spawn-button').disabled,false);assert.equal(app.elements.get('spawn-pin').hidden,false);
-    app.click('clear-spawn-button');assert.equal(app.state().navigation.selected,null);assert.equal(app.state().navigation.picking,false);
-    assert.equal(app.elements.get('address-input').value,'');
-    assert.equal(navigation.classes.has('is-picking'),false);assert.equal(navigation.classes.has('has-spawn'),false);
-    assert.equal(app.elements.get('spawn-pin').hidden,true);
+    app.click('pick-spawn-button');assert.deepEqual(app.state().navigation.selected,selection);
+    assert.equal(app.state().navigation.picking,false);
+    assert.equal(navigation.classes.has('is-picking'),false);assert.equal(navigation.classes.has('has-spawn'),true);
+    assert.equal(app.elements.get('spawn-pin').hidden,false);
     app.click('pick-spawn-button');assert.equal(app.state().navigation.picking,true);
     app.click('view-button');assert.equal(app.state().cityView,false);assert.equal(app.state().navigation.picking,false);
-    assert.equal(navigation.classes.has('is-picking'),false);
+    assert.equal(app.state().navigation.selected,null);assert.equal(address.value,'');
+    assert.equal(navigation.classes.has('is-picking'),false);assert.equal(navigation.classes.has('has-spawn'),false);
+    assert.equal(app.elements.get('spawn-pin').hidden,true);
     assert.equal(app.errors.length,0,app.errors[0]?.stack);
   }finally{app.close();}
 });

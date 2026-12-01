@@ -48,7 +48,6 @@ export function createCityNavigation({ canvas, camera, input, bounds, onTravel, 
     addressInput.disabled=traveling;
     $('address-search-button').disabled=traveling;
     $('pick-spawn-button').disabled=traveling;
-    $('clear-spawn-button').disabled=traveling;
     $('spawn-button').disabled=traveling||!selected;
     $('address-form').setAttribute('aria-busy',String(searching));
     $('pick-spawn-button').setAttribute('aria-pressed',String(picking));
@@ -293,11 +292,6 @@ export function createCityNavigation({ canvas, camera, input, bounds, onTravel, 
     cancelSearch();closeResults();
     setPicking(!picking);
     $('spawn-note').textContent=picking?'Click or drag on the city to place your spawn pin.':'';
-  });
-  $('clear-spawn-button').addEventListener('click',()=>{
-    if(traveling)return;
-    cancelSearch();setPicking(false);clearSelection();
-    closeResults();addressInput.value='';$('travel-note').textContent='';
   });
   $('spawn-button').addEventListener('click',()=>{
     if(visible&&!traveling&&selected)onTravel({...selected});

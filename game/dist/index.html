@@ -92,9 +92,11 @@
       <p id="address-status" class="address-status" role="status"></p>
       <div id="address-results" class="address-results" role="group" aria-label="Destinations" hidden></div>
     </div>
-    <button id="pick-spawn-button" class="secondary-button" aria-pressed="false">Pick on the map</button>
+    <div class="spawn-actions">
+      <button id="pick-spawn-button" class="secondary-button" type="button" aria-pressed="false">Pick on the map</button>
+      <button id="spawn-button" class="primary-button" type="button" disabled>Spawn here <span aria-hidden="true">↗</span></button>
+    </div>
     <p id="spawn-note" class="spawn-note" role="status"></p>
-    <div class="spawn-actions"><button id="spawn-button" class="primary-button" disabled>Spawn here <span aria-hidden="true">↗</span></button><button id="clear-spawn-button" class="clear-spawn-button" title="Clear selection and cancel search">Clear</button></div>
     <p id="travel-note" role="status"></p>
   </section>
   <div id="spawn-pin" class="spawn-pin" aria-hidden="true" title="Drag to move the spawn pin" hidden><span>SPAWN</span><i></i></div>

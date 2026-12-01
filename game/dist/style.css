@@ -386,45 +386,30 @@ body:has(.cash-display:not([hidden])) .mission-panel { top:var(--money-clearance
 .city-navigation #destination-search p { margin-inline: 6px; }
 .city-navigation p:empty { display: none; }
 .city-navigation .secondary-button {
-  display: flex;
-  align-items: center;
   margin: 0;
-  padding: 11px 18px;
+  padding: 10px;
   min-height: 42px;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  color: #fff;
-  font: 700 14px var(--heading);
-  letter-spacing: .06em;
-  text-align: left;
-  text-transform: uppercase;
-}
-#pick-spawn-button { margin-top: 8px; border-top: 1px solid #ffffff1a; }
-.city-navigation .secondary-button:is(:hover:enabled, :focus-visible) { background: var(--brand-cream); color: var(--brand-ink); outline: none; }
-#pick-spawn-button[aria-pressed="true"] { box-shadow: inset 4px 0 var(--brand-red); background: #ffffff1f; }
-.spawn-actions { display: flex; gap: 4px; padding: 6px 12px 0; }
-.spawn-actions .primary-button {
-  flex: 1;
-  min-width: 0;
-  margin: 0;
-  padding: 12px 16px;
-  border-radius: 0;
-  font: 700 15px var(--heading);
-  letter-spacing: .08em;
-  text-transform: uppercase;
-}
-.clear-spawn-button {
   border: 0;
   border-radius: 0;
   background: #ffffff1a;
   color: #fff;
-  padding: 0 16px;
-  font: 700 13px var(--heading);
-  letter-spacing: .08em;
+  font: 700 14px var(--heading);
+  letter-spacing: .06em;
   text-transform: uppercase;
 }
-.clear-spawn-button:hover { background: var(--brand-cream); color: var(--brand-ink); }
+.city-navigation .secondary-button:is(:hover:enabled, :focus-visible) { background: var(--brand-cream); color: var(--brand-ink); outline: none; }
+.city-navigation .secondary-button[aria-pressed="true"] { box-shadow: inset 4px 0 var(--brand-red); background: #ffffff1f; }
+.spawn-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; padding: 8px 12px 0; }
+.spawn-actions .primary-button {
+  min-width: 0;
+  gap: 8px;
+  margin: 0;
+  padding: 10px;
+  border-radius: 0;
+  font: 700 14px var(--heading);
+  letter-spacing: .06em;
+  text-transform: uppercase;
+}
 #spawn-button:disabled { cursor: default; opacity: .45; }
 .spawn-pin span { border-radius: 0; font-family: var(--heading); font-size: 12px; letter-spacing: .12em; }
 .stream-status { top: 24px; }
