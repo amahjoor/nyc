@@ -1405,7 +1405,7 @@ function pauseClock(){return (WEEKDAYS[weekday]||'')+' '+(gfx?.clock||'');}
 function refreshPauseMenu(){
   $('pause-place').textContent=$('district-name').textContent;
   $('pause-clock').textContent=pauseClock();
-  $('pause-cash').textContent=formatMoney(sim.cash);
+  $('pause-cash').textContent=formatMoney(sim.infiniteMoney?Infinity:sim.cash);
   $('pause-checking').textContent=formatMoney(phoneBank.checking/100);
   $('pause-street').textContent=$('street-name').textContent;
   $('pause-coordinates').textContent=$('coordinates').textContent;
@@ -1537,6 +1537,13 @@ $('never-wanted-button').addEventListener('click',()=>{
   neverWanted=!neverWanted;
   sim.police.setNeverWanted(neverWanted);
   updateNeverWantedButton();
+  saveDisplaySettings();
+});
+$('infinite-money-button').addEventListener('click',()=>{
+  infiniteMoney=!infiniteMoney;
+  sim.infiniteMoney=infiniteMoney;
+  updateInfiniteMoneyButton();
+  refreshPauseMenu();
   saveDisplaySettings();
 });
 $('shadows-button').addEventListener('click',()=>{
@@ -1682,6 +1689,11 @@ function updateShadowButton(){
 // Shops and services never close unless the player asks for the hours each kind of place really keeps.
 let actualHours=false;
 let neverWanted=false;
+let infiniteMoney=false;
+function updateInfiniteMoneyButton(){
+  $('infinite-money-value').textContent=infiniteMoney?'ON':'OFF';
+  $('infinite-money-button').setAttribute('aria-pressed',String(infiniteMoney));
+}
 function updateNeverWantedButton(){
   $('never-wanted-value').textContent=neverWanted?'ON':'OFF';
   $('never-wanted-button').setAttribute('aria-pressed',String(neverWanted));
@@ -1698,11 +1710,12 @@ function restoreDisplaySettings(){
     if(saved?.version===1&&typeof saved.shadows==='boolean')shadowsEnabled=saved.shadows;
     if(saved?.version===1&&typeof saved.actualHours==='boolean')actualHours=saved.actualHours;
     neverWanted=saved?.version===1 && saved.neverWanted===true;
+    infiniteMoney=saved?.version===1 && saved.infiniteMoney===true;
   }catch{}
-  updateShadowButton();updateHoursButton();updateNeverWantedButton();
+  updateShadowButton();updateHoursButton();updateNeverWantedButton();updateInfiniteMoneyButton();
 }
 function saveDisplaySettings(){
-  try{localStorage.setItem(DISPLAY_KEY,JSON.stringify({version:1,shadows:shadowsEnabled,actualHours,neverWanted,quality:graphicsQuality}));}catch{}
+  try{localStorage.setItem(DISPLAY_KEY,JSON.stringify({version:1,shadows:shadowsEnabled,actualHours,neverWanted,infiniteMoney,quality:graphicsQuality}));}catch{}
 }
 function resize() {
   if(!renderer)return;
@@ -4480,12 +4493,13 @@ async function boot() {
     onPedestrianBump:(person,pace)=>audio.bump(person,pace,sim.elapsed),onTripPaid:saveProgress,
     onEndingLoss:(kind,carried)=>{
       atmTerminal?.close();
-      const fee=phoneBank.recordEndingLoss(kind,carried,gfx.clock);
+      const fee=sim.infiniteMoney?0:phoneBank.recordEndingLoss(kind,carried,gfx.clock);
       saveProgress();
       return fee;
     },
     onRecovery:recovery=>travel({x:sim.player.x,z:sim.player.z},recovery)});
   sim.police.setNeverWanted(neverWanted);
+  sim.infiniteMoney=infiniteMoney;
   sim.player.age=loadPerson().age;
   subwayStairs=createSubwayEntrances({scene,physics:sim.streetObjects,heightAt:groundHeight,
     kerbAt:(x,z)=>kerbIndex&&snapToKerb(kerbIndex,x,z,12)});
@@ -4662,7 +4676,7 @@ async function boot() {
       socialMinute:work.record.tradingDay*1440+work.record.businessMinute,
       socialAvailable:started && bootReady && !paused && !mapOpen && !cityView && !traveling && !interaction?.open && !sim.ending && !document.hidden,
       onFoot:sim.player.mode==='walk' && !sim.player.armed && !sim.player.water && !sim.ending && !subwayVisit && !sim.busPassenger && !traveling,
-      mapPin:gameMap?.pin,hours:gfx.hours,clock:gfx.clock,cash:sim.cash,purchaseLimit:purchaseLimit(sim),availableChecking:availableCents(sim,'card'),
+      mapPin:gameMap?.pin,hours:gfx.hours,clock:gfx.clock,cash:sim.cash,purchaseLimit:purchaseLimit(sim),availableChecking:sim.infiniteMoney?Infinity:availableCents(sim,'card'),
       jobActive:sim.mission.phase==='active',street:$('street-name').textContent,bank:phoneBank.record(),
     }),
     onMechanic:()=>{if(sim.callMechanic())saveProgress('Roadside assistance');},mechanicQuote:()=>sim.mechanicQuote(),onCab:()=>{if(sim.summonCab())saveProgress('Cab delivery');},

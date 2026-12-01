@@ -2171,7 +2171,7 @@ test('shadow preference persists and survives quality changes and camera switche
     app.click('shadows-button');app.frames();
     assert.equal(app.state().shadows.active,true);
     assert.equal(app.elements.get('shadows-button').getAttribute('aria-pressed'),'true');
-    assert.deepEqual(JSON.parse(app.storage.get('nyc-after-hours-display-v1')),{version:1,shadows:true,actualHours:false,neverWanted:false,quality:'high'});
+    assert.deepEqual(JSON.parse(app.storage.get('nyc-after-hours-display-v1')),{version:1,shadows:true,actualHours:false,neverWanted:false,infiniteMoney:false,quality:'high'});
     app.click('city-button');app.frames();assert.equal(app.state().shadows.active,false);
     app.click('city-button');app.frames();assert.equal(app.state().shadows.active,true);
     app.click('shadows-button');app.frames();assert.equal(app.state().shadows.active,false);
@@ -2197,6 +2197,34 @@ test('the Never wanted setting restores on load and can be switched during play'
     assert.equal(app.elements.get('never-wanted-value').textContent,'ON');
     assert.equal(JSON.parse(app.storage.get('nyc-after-hours-display-v1')).neverWanted,true);
     assert.equal(sim.stars,0);
+  }finally{app.close();}
+});
+
+test('Infinite money restores in Settings, covers purchases and switches back to the saved wallet',async()=>{
+  const app=await bootHarness({displayStored:JSON.stringify({version:1,infiniteMoney:true}),
+    stored:JSON.stringify({version:1,cash:1.25,bank:{checking:50}})});
+  try{
+    app.click('start-button');app.click('view-button');app.frames();
+    app.key('KeyP');app.click('pause-tab-settings');
+    const sim=app.simulation(), stand={kind:'fruitstand'}, item=menuFor(stand).find(row=>row.price>1.25);
+    assert.ok(item);
+    const buy=()=>sim.buy(item,{street:true,place:stand});
+    assert.equal(app.elements.get('infinite-money-button').getAttribute('aria-pressed'),'true');
+    assert.equal(app.elements.get('pause-cash').textContent,'$∞');
+    assert.equal(buy(),true);
+    sim.bank.preferredPayment='cash';
+    assert.equal(buy(),true);
+    assert.deepEqual([sim.cash,sim.bank.checking],[1.25,50]);
+    app.click('infinite-money-button');
+    assert.equal(app.elements.get('pause-cash').textContent,'$1.25');
+    assert.equal(buy(),false);
+    app.click('infinite-money-button');
+    assert.equal(JSON.parse(app.storage.get('nyc-after-hours-display-v1')).infiniteMoney,true);
+    let recovery;
+    sim.end('wasted','Hospital visit',message=>{recovery=message;});
+    assert.match(recovery,/kept your money/);
+    const saved=JSON.parse(app.storage.get('nyc-after-hours-v1'));
+    assert.deepEqual([saved.cash,saved.bank.checking],[1.25,50]);
   }finally{app.close();}
 });
 

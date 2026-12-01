@@ -309,6 +309,7 @@ export class Simulation {
     this.rideHoldCents = 0;
     this.heat = 0;
     this.health = 100;
+    this.infiniteMoney = false;
     this.cash = 0;
     this.shopping=new Shopping(this);
     this.deliveries = 0;
@@ -454,7 +455,7 @@ export class Simulation {
     if (this.police.watching(car)) {
       this.offence('redLight', { seen: true, message: 'A patrol saw you run that red light.' });
     } else if (junction.camera) {
-      const fine = Math.min(availableCents(this,'cash')/100, CAMERA_FINE);
+      const fine = this.infiniteMoney ? 0 : Math.min(availableCents(this,'cash')/100, CAMERA_FINE);
       this.cash -= fine;
       this.cameraFlash = { x: junction.x, z: junction.z, at: this.elapsed };
       this._say(fine ? `Red-light camera. Fine: $${fine}.` : 'Red-light camera.');
@@ -1974,10 +1975,10 @@ export class Simulation {
   end(kind, line, finish) {
     if (this.ending) return;
     const carried = this.cash;
-    this.cash = 0;
+    if(!this.infiniteMoney)this.cash = 0;
     // Settle once, before the cinematic or the asynchronous journey to the facility.
     const feeCents = this.onEndingLoss?.(kind, carried) ?? 0;
-    let loss = carried > 0 ? (kind === 'busted' ? 'Police seized ' : 'Lost ') + formatMoney(carried) + ' in cash.' : 'Wallet was empty.';
+    let loss = this.infiniteMoney ? 'You kept your money.' : carried > 0 ? (kind === 'busted' ? 'Police seized ' : 'Lost ') + formatMoney(carried) + ' in cash.' : 'Wallet was empty.';
     if (feeCents) loss += ' Paid a ' + formatMoney(feeCents / 100) + ' fee from checking.';
     if (!(this.endingSeconds > 0)) { finish(loss); return; }
     this.ending = { kind, line:line + ' ' + loss, t:0, T:this.endingSeconds, finish:() => finish(loss) };

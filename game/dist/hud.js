@@ -38,7 +38,7 @@ export class HUD {
   }
   showStatus(balance, health = null, checking = 0) {
     this.text('hud-checking',formatMoney(checking));
-    this.text('cash', formatMoney(balance));
+    this.text('cash', formatMoney(this.infiniteMoney?Infinity:balance));
     this.cashRoll = null;
     this.revealCash();
     if (health !== null) this.showHealth(health);
@@ -76,7 +76,7 @@ export class HUD {
       cents -= step * Math.round((roll.to - roll.from) * remaining / step);
     } else this.cashRoll = null;
     this.displayedCents = cents;
-    this.text('cash', formatMoney(cents / 100));
+    this.text('cash', formatMoney(this.infiniteMoney?Infinity:cents / 100));
   }
   setRadarExpanded(expanded) {
     this.radarExpanded = expanded;
@@ -114,6 +114,7 @@ export class HUD {
     $('touch-aim').setAttribute('aria-pressed',String(aiming));
     $('touch-reload').hidden=!equipped;
     $('touch-reload').disabled=Boolean(p.reloading>0 || !(p.rounds<GUN.rounds));
+    this.infiniteMoney=sim.infiniteMoney;
     const checking=sim.bank?.checking ?? 0;
     if(this.lastChecking!==undefined && (this.lastChecking!==checking || this.lastWallet!==sim.cash))this.revealCash();
     this.lastWallet=sim.cash;

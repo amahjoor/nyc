@@ -257,6 +257,19 @@ test('the preferred tender covers a purchase in full or falls back without split
   assert.equal(saved.preferredPayment,'cash');
 });
 
+test('Infinite money covers stock purchases while bank transfers still use deposited funds',async()=>{
+  const {PhoneBank}=await import('../dist/phone-services.js');
+  const {listingBySymbol,sharePrice}=await import('../dist/market.js');
+  const bank=new PhoneBank(), sim={cash:0,bank,infiniteMoney:true};
+  const time=12345678, price=sharePrice(listingBySymbol.get('F'),time);
+  assert.equal(bank.trade(sim,'F','buy',1,price,'Noon',time),'');
+  assert.equal(bank.holdings.F.shares,1);
+  assert.equal(bank.checking,0);
+  assert.ok(bank.transfer(sim,'withdraw','1','Noon'));
+  sim.infiniteMoney=false;
+  assert.ok(bank.trade(sim,'F','buy',1,price,'Noon',time));
+});
+
 test('D Ride passengers follow the dispatched driver, can hurry or stop early, and settle on drop-off', async()=>{
   const {CityRides,PhoneBank}=await import('../dist/phone-services.js');
   const {Simulation}=await import('../dist/simulation.js');

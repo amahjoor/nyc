@@ -78,7 +78,8 @@ export class PhoneBank {
     const buying=side==='buy';
     if(!Number.isSafeInteger(amount))return 'This order is too large.';
     if(buying && company.sellOnly)return 'Only sales are available for this legacy holding.';
-    if(buying && amount>availableCents(sim,'card',this))return 'Insufficient available checking balance.';
+    if(buying && !sim.infiniteMoney && amount>availableCents(sim,'card',this))return 'Insufficient available checking balance.';
+    if(buying && !Number.isSafeInteger(position.cost+amount))return 'This order is too large.';
     if(!buying && shares>position.shares)return 'You do not own that many shares.';
     this.sync(sim.cash,clock);
     if(buying)this.holdings[symbol]={shares:position.shares+shares,cost:position.cost+amount};
@@ -89,7 +90,7 @@ export class PhoneBank {
       if(remaining)this.holdings[symbol]={shares:remaining,cost};
       else delete this.holdings[symbol];
     }
-    const change=buying?-amount:amount;
+    const change=buying?(sim.infiniteMoney?0:-amount):amount;
     this.checking+=change;
     this.addEntry((buying?'Bought ':'Sold ')+shares+' '+symbol,change,clock);
     return '';
@@ -312,7 +313,8 @@ export class CityRides {
     Object.assign(car,{passengerSeat:car.passengerSeat || nearestPassengerSeat(car,s.player),parked:false,_cruise:t.cruise,_wait:0,_turn:null});
     t.fastSpeed=roadFigures(vehicleHandling(car)).topSpeed*MPS_PER_MPH;
     t.phase='traveling';t.remaining=route.distance;t.lastProgress=s.elapsed;t.best=Infinity;
-    s.ridePaymentMethod=tender;s.rideHoldCents=cents(t.fare);
+    t.fareCovered=Boolean(s.infiniteMoney);
+    s.ridePaymentMethod=tender;s.rideHoldCents=t.fareCovered?0:cents(t.fare);
     this.seatPassenger(car);this.updatePassenger(t);
     s._say('Riding with '+t.driver.name+'.',6);
     return '';
@@ -367,7 +369,7 @@ export class CityRides {
     const fraction=Math.min(1,Math.max(0,1-t.remaining/Math.max(1,t.tripDistance || 0)));
     const fare=arrived?t.fare:!interrupted && t.requestedStop?Math.round(t.fare*fraction):0;
     this.receipt='Ride ended. No fare charged.';
-    if(fare && payFor(s,fare,'Ride fare',tender)){
+    if(fare && (t.fareCovered || payFor(s,fare,'Ride fare',tender))){
       this.paid();
       this.receipt=(arrived?'Arrived at '+t.destination.name:'Early drop-off')+' · $'+fare;
     }
