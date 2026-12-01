@@ -17,6 +17,13 @@
         "Client": {
           "$path": "src/client"
         }
+      },
+      "$properties": {
+        "CharacterWalkSpeed": 13.8,
+        "CharacterUseJumpPower": false,
+        "CharacterJumpHeight": 4.5,
+        "CameraMaxZoomDistance": 60,
+        "EnableMouseLockOption": false
       }
     },
     "Workspace": {
@@ -27,11 +34,19 @@
       },
       "Map": {
         "$path": "assets/map.rbxm"
+      },
+      "Bounds": {
+        "$path": "assets/bounds.rbxm"
       }
     },
-    "Players": {
+    "Lighting": {
       "$properties": {
-        "CharacterAutoLoads": false
+        "Technology": "Future"
+      }
+    },
+    "SoundService": {
+      "$properties": {
+        "RespectFilteringEnabled": true
       }
     }
   }

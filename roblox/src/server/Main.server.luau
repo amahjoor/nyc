@@ -1,4 +1,8 @@
 --!strict
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local Config = require(ReplicatedStorage.Shared.Config)
-print("Concrete Jungle server", Config.StudsPerMeter)
+local Game = require(script.Parent.Game)
+
+local started, failed = Game.start()
+print(string.format("[Concrete Jungle] server up: %s", table.concat(started, ", ")))
+for name, problem in failed do
+	warn(string.format("[Concrete Jungle] %s failed: %s", name, problem))
+end
