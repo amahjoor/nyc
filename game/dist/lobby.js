@@ -126,7 +126,7 @@ export function createLobbyUI({scene,layers,sample,travel,route,showOnMap,announ
         el('status').textContent='Connected as '+me;
         if (closeOnWelcome && dialog.open) {
           dialog.close();
-          announce('Online at Broadway & Spring · ' + me);
+          announce('Connected to the online lobby · ' + me);
         }
       }else if(joined && m.type==='appearance'){
         designs.set(m.id,m.design);peers.get(m.id)?.character.dress(m.design);

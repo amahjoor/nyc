@@ -12,8 +12,10 @@ function endpoint(){return fetch('./lobby-config.json').then(r=>r.json()).catch(
 
 export function onlineAccount({apply}) {
   const el=id=>document.getElementById('account-'+id);
-  const dialog=el('dialog'), form=el('form'), studio=el('studio'), frame=el('frame');
-  let token='', profile=null, mode='login', pending=null, busy=false, ready=false;
+  const panels=Object.fromEntries([...document.querySelectorAll('[data-account-panel]')].map(dialog=>[dialog.dataset.accountPanel,dialog]));
+  const loginForm=panels.login.querySelector('form'), studio=el('studio'), frame=el('frame');
+  let active=null, challenge=null, codeFrom='login';
+  let token='', profile=null, pending=null, busy=false, ready=false;
   let storageKey='', purpose='join', mounted=false;
   const configured=endpoint().then(url=>{
     storageKey='cj.account.session.'+url.origin;
@@ -25,7 +27,7 @@ export function onlineAccount({apply}) {
     try { if(value)localStorage.setItem(storageKey,value); else localStorage.removeItem(storageKey); } catch {}
   }
   async function rpc(action,body={}) {
-    const url=new URL('/account/'+action,await configured);
+    const url=new URL('/account/v2/'+action,await configured);
     url.protocol=url.protocol==='wss:'?'https:':'http:';
     const headers={'Content-Type':'application/json'};
     if(token) headers.Authorization='Bearer '+token;
@@ -34,41 +36,79 @@ export function onlineAccount({apply}) {
     if(!res.ok) throw Object.assign(Error(data.error || 'The online service is unavailable.'),{status:res.status});
     return data;
   }
+  function showPassword(button,visible) {
+    document.getElementById(button.getAttribute('aria-controls')).type=visible?'text':'password';
+    button.setAttribute('aria-pressed',String(visible));
+  }
+  function hidePasswords(panel) {
+    for(const button of panel.querySelectorAll('[data-account-password-toggle]'))showPassword(button,false);
+  }
   function finish(result) {
-    if(dialog.open)dialog.close();
-    frame.src='about:blank'; mounted=false; ready=false; el('key').textContent='';el('password').value='';el('recovery').value='';
+    if(active){hidePasswords(active);active.close();}
+    active=null; challenge=null;
+    for(const panel of Object.values(panels))panel.querySelector('form').reset();
+    frame.src='about:blank'; mounted=false; ready=false;
     const resolve=pending; pending=null; resolve?.(result);
+  }
+  function status(message) {
+    if(active)active.querySelector('.account-status').textContent=message;
   }
   async function run(fn) {
     if(busy)return;
-    busy=true; el('status').textContent='';
-    form.querySelector('fieldset').disabled=true; el('confirm').disabled=true;
-    el('continue').disabled=true; el('close').disabled=true;
+    busy=true; status('');
+    const fieldset=active?.querySelector('fieldset'), close=active?.querySelector('[data-account-close]');
+    if(fieldset)fieldset.disabled=true;
+    if(close)close.disabled=true;
+    el('confirm').disabled=true;
     try {await fn();} catch(error) {
-      el('status').textContent=error.status ? error.message : 'Could not reach the online service. Try again.';
-      if(error.status===401 && token){remember('');profile=null;showForm('login');}
+      if(error.status===401 && token){remember('');profile=null;showLogin();}
+      status(error.status ? error.message : 'Could not reach the online service. Try again.');
     } finally {
-      busy=false; form.querySelector('fieldset').disabled=false; el('confirm').disabled=!ready;
-      el('continue').disabled=false; el('close').disabled=false;
+      busy=false;
+      if(fieldset)fieldset.disabled=false;
+      if(close)close.disabled=false;
+      el('confirm').disabled=!ready;
+      if(active && document.activeElement===document.body)active.querySelector('input[autofocus]')?.focus();
     }
   }
-  function showForm(next) {
-    mode=next; form.hidden=false;studio.hidden=true;el('backup').hidden=true;
-    el('title').textContent=mode==='register'?'Create an online account':mode==='recover'?'Recover your account':'Sign in to play online';
-    el('password').autocomplete=mode==='login'?'current-password':'new-password';
-    el('recovery-row').hidden=mode!=='recover';el('recovery').required=mode==='recover';
-    el('submit').textContent=mode==='register'?'Create account':mode==='recover'?'Reset password':'Sign in';
-    for(const tab of form.querySelectorAll('[data-account-mode]'))tab.hidden=tab.dataset.accountMode===mode;
-    el('login').focus();
+  function show(panel) {
+    const target=panels[panel];
+    if(active!==target){
+      if(active){
+        hidePasswords(active);
+        for(const input of active.querySelectorAll('input[type="password"],input[name="code"]'))input.value='';
+        active.close();
+      }
+      active=target;
+      active.showModal();
+    }
+    status('');
+  }
+  function showLogin() {
+    studio.hidden=true;
+    loginForm.hidden=false;
+    el('title').textContent='Sign in to play online';
+    show('login');
+    loginForm.elements.login.focus();
+  }
+  function showCode(action,id) {
+    challenge=id; codeFrom=action;
+    const resetting=action==='reset', newPassword=el('new-password');
+    newPassword.hidden=newPassword.disabled=!resetting;
+    el('code-help').textContent=resetting?'If an account uses that email, we’ll send a reset code.':
+      'Enter the code we sent to your email. It expires in 10 minutes.';
+    el('verify').textContent=resetting?'Reset password':'Verify code';
+    show('code');
   }
   function openStudio() {
-    form.hidden=true;el('backup').hidden=true;studio.hidden=false;ready=false;mounted=true;
+    loginForm.hidden=true;studio.hidden=false;ready=false;mounted=true;
     const creating=!profile.design;
     el('title').textContent=creating?'Create your character':purpose==='outfit'?'Change outfit':'Rebuild your character';
     el('cost').textContent=creating?'First character · Free':purpose==='outfit'?'Wardrobe changes are free':
       'Online cash '+dollars(profile.balance)+' · Appearance rebuild '+dollars(REBUILD_PRICE);
     el('confirm').textContent=creating?'Save & play online':purpose==='outfit'?'Save outfit':'Confirm rebuild · '+dollars(REBUILD_PRICE);
     el('confirm').disabled=true;
+    show('login');
     frame.src='./character.html?studio='+(!creating && purpose==='outfit'?'wardrobe':'design');
   }
   function next() {
@@ -83,22 +123,63 @@ export function onlineAccount({apply}) {
       frame.contentWindow.postMessage({type:'studio-design',importLocal:!profile.design,design:profile.design || loadPerson()},location.origin);
     } else if(event.data?.type==='studio-loaded'){
       ready=true;el('confirm').disabled=busy;
-    } else if(event.data?.type==='studio-error')el('status').textContent='The character preview could not load. Close the studio and try again.';
+    } else if(event.data?.type==='studio-error')status('The character preview could not load. Close the studio and try again.');
   });
-  for(const tab of form.querySelectorAll('[data-account-mode]'))tab.onclick=()=>{el('status').textContent='';showForm(tab.dataset.accountMode);};
-  form.onsubmit=event=>{
-    event.preventDefault();
-    void run(async()=>{
-      const result=await rpc(mode,{login:el('login').value,password:el('password').value,key:el('recovery').value});
-      remember(result.token);el('password').value='';el('recovery').value='';
-      profile={design:result.design,revision:result.revision,balance:result.balance};
-      if(result.recoveryKey){
-        form.hidden=true;el('title').textContent='Save your recovery key';
-        el('backup').hidden=false;el('key').textContent=result.recoveryKey;
-      }else next();
-    });
-  };
-  el('continue').onclick=()=>{el('key').textContent='';next();};
+  for(const panel of Object.values(panels)){
+    panel.querySelector('[data-account-close]').onclick=()=>{if(!busy)finish(false);};
+    panel.addEventListener('cancel',event=>{event.preventDefault();if(!busy)finish(false);});
+    for(const button of panel.querySelectorAll('[data-account-password-toggle]'))
+      button.onclick=()=>showPassword(button,button.getAttribute('aria-pressed')==='false');
+    for(const button of panel.querySelectorAll('[data-account-open]'))button.onclick=()=>{
+      const target=button.dataset.accountOpen==='retry'?codeFrom:button.dataset.accountOpen;
+      challenge=null;
+      if(target==='login')showLogin();
+      else show(target);
+    };
+    const form=panel.querySelector('form'), action=form.dataset.accountAction;
+    form.onsubmit=event=>{
+      event.preventDefault();
+      const body=Object.fromEntries(new FormData(form));
+      if(body.confirmPassword!==undefined && body.password!==body.confirmPassword){
+        status('Passwords do not match.');
+        form.elements.confirmPassword.focus();
+        return;
+      }
+      void run(async()=>{
+        if(action==='verify') {
+          body.challenge=challenge;
+        } else {
+          // Older lobbies accept registration immediately and ignore the email address.
+          const service=await rpc('status').catch(error=>{
+            if(error.status===401 || error.status===404)return null;
+            throw error;
+          });
+          if(service?.method!=='email-code'){
+            status('This lobby uses an older sign-in system. Try again after it updates.');
+            return;
+          }
+          if(!service.emailConfigured){
+            status('The lobby cannot send email codes right now. Try again later.');
+            return;
+          }
+        }
+        const result=await rpc(action,body);
+        if(result.needsEmail){
+          panels['link-email'].querySelector('input[name="login"]').value=body.login;
+          show('link-email');
+        } else if(action!=='verify' && result.challenge)showCode(action,result.challenge);
+        else if(action==='verify' && result.token){
+          remember(result.token);
+          profile={design:result.design,revision:result.revision,balance:result.balance};
+          next();
+        } else if(action==='verify' && result.passwordReset) {
+          loginForm.elements.login.value=panels.reset.querySelector('input[name="email"]').value;
+          showLogin();
+          status('Password reset. Sign in with your new password.');
+        } else status('This lobby returned an unexpected sign-in response.');
+      });
+    };
+  }
   el('confirm').onclick=()=>void run(async()=>{
     if(!ready)return;
     try {
@@ -113,30 +194,31 @@ export function onlineAccount({apply}) {
     }
     apply(profile.design);finish(true);
   });
-  el('close').onclick=()=>{if(!busy)finish(false);};
-  dialog.addEventListener('cancel',event=>{event.preventDefault();if(!busy)finish(false);});
   async function enter(goal='join') {
     if(pending)return false;
     purpose=goal;
     const result=new Promise(resolve=>{pending=resolve;});
-    el('status').textContent='';el('title').textContent='Connecting…';
-    form.hidden=studio.hidden=el('backup').hidden=true;
-    dialog.showModal();
+    el('title').textContent='Connecting…';
+    loginForm.hidden=studio.hidden=true;
+    show('login');
     await run(async()=>{
       await configured;
       if(token) {
         profile=await rpc('profile');next();
-      } else showForm('login');
+      } else showLogin();
     });
     return result;
   }
-  return {enter, get profile(){return profile;}, async join(){
+  return {enter, get open(){return active?.open;}, get profile(){return profile;}, async join(){
     const {ticket}=await rpc('join');
     return {url:(await configured).href,ticket};
   }, async wear(design){
     profile=await rpc('save',{design,revision:profile.revision,acceptPrice:0});apply(profile.design);
   }, async logout(){
-    if(token)await rpc('logout');
+    if(token) {
+      try { await rpc('logout'); }
+      catch(error) { if(error.status!==401)throw error; }
+    }
     remember('');profile=null;
   }, updateBalance(value){if(profile)profile.balance=value;}};
 }

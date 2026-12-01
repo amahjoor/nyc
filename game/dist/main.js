@@ -538,7 +538,9 @@ document.addEventListener('change',event=>{
   if(interfaceControl(event.target)?.matches('select'))audio.interfaceCue('confirm');
 },true);
 const canvas=$('world');
+let account=null;
 function interfaceKey(event){
+  if(account?.open)return true;
   if(atmTerminal?.active)return atmTerminal.key(event);
   if(interaction?.open && (event.code==='KeyM' || sim?.busPassenger && event.code==='KeyG') && event.target?.id!=='street-line'){
     if(!event.repeat)interaction.close();
@@ -577,7 +579,7 @@ const input=new Input(canvas, action, interfaceKey, weaponControls, index=>{
   if(cityView && !mapOpen && navigation?.handlePad(index))return true;
   if(!input.ps5 && index===15 && sim?.player.mode!=='skate' && streetControls() && !interactionPrompt() && (standHere || shopHere || sim?.room)){action('shop');return true;}
   return false;
-},()=>streetControls() || (subwayVisit || sim?.busPassenger) && !paused && !mapOpen && !interaction?.open && !phone?.open ? sim.player.mode : 'menu', activeHeadlightCar);
+},()=>!account?.open && (streetControls() || (subwayVisit || sim?.busPassenger) && !paused && !mapOpen && !interaction?.open && !phone?.open) ? sim.player.mode : 'menu', activeHeadlightCar);
 const cameraTarget=new THREE.Vector3(), desiredCamera=new THREE.Vector3(), cameraForward=new THREE.Vector3();
 let walkingLookBackYaw=null;
 function walkingControlYaw(){
@@ -864,7 +866,7 @@ function updateUsePress(){
 function action(name,event) {
   if(name==='hornRelease'){audio.releaseHorn();return;}
   if(!sim)return;
-  if($('account-dialog').open)return;
+  if(account?.open)return;
   if($('lobby-dialog')?.open){if(name==='pause'){event?.preventDefault?.();$('lobby-dialog').close();}return;}
   if(atmTerminal?.active){
     if(name==='pause')atmTerminal.close();
@@ -1250,7 +1252,6 @@ function switchPerspective(){
     updatePerspectiveButton();
   }
 }
-let account=null;
 function getOnlineAccount(){
   account ??= onlineAccount({apply:design=>{sessionAppearance=design;dressPlayer();}});
   return account;
@@ -1401,7 +1402,7 @@ function movePauseFocus(step){
   items[at<0?(step>0?0:items.length-1):(at+step+items.length)%items.length].focus();
 }
 function pausePad(index){
-  if($('account-dialog').open)return true;
+  if(account?.open)return true;
   if($('lobby-dialog')?.open)return onlineLobby.pad(index);
   if($('sources-dialog').open){if(index===1)$('sources-dialog').close();return index!==9;}
   if(index===4||index===5)showPauseTab(pauseTab+(index===5?1:-1),true);
