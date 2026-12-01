@@ -1,0 +1,56 @@
+{
+  "name": "ConcreteJungleManhattan",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {
+      "Shared": {
+        "$path": "src/shared"
+      },
+      "IslandData": {
+        "$path": "build/island/Generated"
+      }
+    },
+    "ServerScriptService": {
+      "Server": {
+        "$path": "src/server"
+      }
+    },
+    "StarterPlayer": {
+      "StarterPlayerScripts": {
+        "Client": {
+          "$path": "src/client"
+        }
+      },
+      "$properties": {
+        "CharacterWalkSpeed": 13.8,
+        "CharacterUseJumpPower": false,
+        "CharacterJumpHeight": 4.5,
+        "CameraMaxZoomDistance": 60,
+        "EnableMouseLockOption": false
+      }
+    },
+    "Workspace": {
+      "$properties": {
+        "StreamingEnabled": true,
+        "StreamingMinRadius": 256,
+        "StreamingTargetRadius": 1400
+      },
+      "Map": {
+        "$path": "assets/map.rbxm"
+      },
+      "Island": {
+        "$path": "assets/island.rbxm"
+      }
+    },
+    "Lighting": {
+      "$properties": {
+        "Technology": "Future"
+      }
+    },
+    "SoundService": {
+      "$properties": {
+        "RespectFilteringEnabled": true
+      }
+    }
+  }
+}
