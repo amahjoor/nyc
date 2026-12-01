@@ -80,3 +80,29 @@ test('glass guards and display cases pass shots through their panes and retain s
   assert.equal(base.distance,1.6);
   assert.equal(fire(.988,1.3).panes.length,1,'the case post stops the shot after the guard');
 });
+
+test('a living fallen NPC can be hit along the body, with open air above it',()=>{
+  const npc={x:0,y:2,z:5,heading:0,state:'down',hp:0,look:{height:1.8},
+    reaction:{fall:true,side:1,forward:0,angle:Math.PI/2}};
+  const ray={x:0,y:0,z:1};
+  const fire=(x,y)=>nearestShotActor({x,y,z:0},ray,15,[npc],[]);
+  assert.equal(fire(1.65,2.32).zone,'head');
+  assert.equal(fire(1.1,2.32).zone,'torso');
+  assert.equal(fire(.32,2.32).zone,'legs');
+  assert.equal(fire(0,3.5),null);
+  npc.dead=true;
+  assert.equal(fire(1.1,2.32),null);
+});
+
+test('a shot entering a shop resolves the visible replica and stops at indoor cover',()=>{
+  const room={x:0,z:0,nx:0,nz:-1,tx:1,tz:0,width:8,depth:6,things:[]};
+  const near={x:2.8,y:0,z:2}, actor={...near,z:3,sceneId:51,sitting:true,seat:{seatHeight:.45}};
+  const view={plan:room,floor:0,actors:[near]};
+  const options={views:[view],people:[actor],officers:[],occupants:()=>[],streetBlocked:()=>false};
+  const fire=y=>traceShopShot({x:2.8,y,z:-2},{x:0,y:0,z:1},12,options);
+  assert.equal(fire(1.3).actor,actor);
+  assert.equal(fire(1.3).zone,'head');
+  assert.equal(fire(1.65).actor,undefined);
+  room.things.push({a:2.8,b:1,w:1,d:.1,h:2,solid:true});
+  assert.equal(fire(1.3).actor,undefined);
+});

@@ -24,7 +24,7 @@ import { createPoliceScene } from './police-scene.js';
 import { shared } from './gfx-common.js';
 import { createCarSmoke } from './car-smoke.js';
 import { GUN, carTop, setCarShell } from './player-moves.js';
-import { shotObstruction, traceShopShot } from './weapon-aim.js';
+import { shotObstruction, shotPose, traceShopShot } from './weapon-aim.js';
 import { Input } from './input.js';
 import { HUD } from './hud.js';
 import { CityAudio } from './audio.js';
@@ -665,6 +665,7 @@ function streetTargets(){
   return bikeTraffic ? sim.bystanders.concat(bikeTraffic.riders.filter(r=>!r.abandoned)) : sim.bystanders;
 }
 function alarmStreet(at,reach,chance,options={}){
+  if(onlineCity?.replica)return 0;
   const bystanders=streetTargets().filter(actor=>actor!==at && !actor.crash);
   return crowd?.alarm(at.x,at.z,reach,chance,{y:at.y,time:sim.elapsed,bystanders,...options});
 }
@@ -1230,14 +1231,14 @@ function getOnlineAccount(){
 function offlineAppearance(){
   sessionAppearance=null;dressPlayer();
 }
-let onlineLobby=null, onlineCity=null, sharedExtras=[];
+let onlineLobby=null, onlineCity=null, sharedExtras=[], shotFigures=[];
 async function openOnlineLobby(autoJoin = false, signedIn = false) {
   if (!onlineLobby) {
     const {createLobbyUI}=await import('./lobby.js');
     const {createOnlineCity}=await import('./online-city.js');
     const {capturePose}=await import('./online-avatar.js');
     const {packCar}=await import('./shared-scene.js');
-    onlineCity=createOnlineCity(sim,crowd,gfx,()=>sharedExtras,day=>{weekday=day;clockWas=gfx.hours;},()=>({bikes:bikeTraffic,rooms:storefronts?.rooms,fronts:storefronts,policeScene}));
+    onlineCity=createOnlineCity(sim,crowd,gfx,()=>sharedExtras,day=>{weekday=day;clockWas=gfx.hours;},()=>({bikes:bikeTraffic,rooms:storefronts?.rooms,fronts:storefronts,policeScene}),applyNpcShot);
     sim.streetObjects.onStrike=(hit,actor,vx,vz,vehicle)=>{
       if(onlineCity.replica && (actor===sim.player || actor===sim.vehicle))
         onlineLobby.contact(['prop',String(hit.body.id),vx,vz,[hit.nx,hit.nz,vehicle]]);
@@ -1736,7 +1737,7 @@ function fireFromView(){
 // little over half of each kick comes back by itself (`settle`), and the rest is the shooter's to pull down.
 const gunFeel={heat:0,kickPitch:0,kickYaw:0,settle:0};
 // A hit on somebody turns the reticle for a moment; a kill turns it red.
-const hitMark={until:0,kill:false};
+const hitMark={until:0,kill:false,pending:null,confirmBy:0};
 /** How far a shot may stray from where the pistol points, in radians: least when aimed and still, most from the hip at a run. */
 function gunSpread(){
   const p=sim.player,aimed=focusedAim(),moving=Math.min(1,Math.hypot(p.velocityX||0,p.velocityZ||0)/6);
@@ -1752,16 +1753,67 @@ function updateGunFeel(dt){
   input.lookVertical+=back-up;input.lookDelta+=side;
 }
 
+// A shop worker, walker and background figure have different owners. Apply the
+// wound to the owner that will draw and advance that person on the next frame.
+function applyNpcShot(figure, direction, zone, view) {
+  const owner=figure.shotOwner || figure.contactActor || figure;
+  // A follower can send another hit before it receives the dismount.
+  const actor=crowd.people.find(person=>person.shotOwner===owner) || figure.contactActor || figure;
+  const police=sim.police;
+  if(actor.dead || actor.health<=0)return true;
+  const officer=police.officers.find(o=>o===actor || o.fieldActor===actor);
+  if(officer || police.fieldOfficers.includes(actor))return police.hitByShot(officer || actor,zone);
+  if(police.downOfficers.some(o=>o.fieldActor===actor))return true;
+  const room=view ?? actor.visit?.view ?? [...(storefronts?.rooms || [])].find(v=>v.actors?.includes(actor));
+  const occupant=room && (room.actors?.includes(actor) || actor.visit?.view===room);
+  if(occupant){
+    fleeShop(room,actor);
+    const dead=crowd.hitByShot(actor,direction,zone);
+    roomOccupantHit(room,actor);
+    return dead;
+  }
+  if(crowd.people.includes(actor))return crowd.hitByShot(actor,direction,zone);
+  let at=figure;
+  if(figure.driverCar){
+    const exit=sim.unseatShotDriver(figure.driverCar);
+    if(!exit)return false;
+    at={...figure,...exit};
+  }else if(actor.leaveBike || sim.bystanders.includes(actor)){
+    if(actor.abandoned || actor.absentUntil>sim.elapsed)return false;
+    actor.leaveBike?.();
+    actor.absentUntil=sim.elapsed+60;
+  }else return crowd.hitRole(figure,direction,zone);
+  const person=crowd.fleeOntoStreet(at);
+  person.shotOwner=owner;
+  return crowd.hitByShot(person,direction,zone);
+}
+
 /** Trace from the reticle to pick a 3D point, then from the muzzle to hit it. */
 function shotFired(event) {
   const police=sim.police, anchor=new THREE.Vector3(event.x,event.y,event.z);
   const room=sim.room, view=room ? sim.doorway : null;
   const direction=event.sight?.direction ?? new THREE.Vector3(Math.sin(event.angle),0,Math.cos(event.angle));
   const muzzle=event.sight?.muzzle ?? anchor.clone().addScaledVector(direction,.35);
-  const people=onlineCity?.replica ? onlineCity.actors : (crowd?.people || []).filter(person=>!person.visit || roomLocal(person.visit.room,person.x,person.z).b<=0);
   const officers=onlineCity?.replica ? [] : police.officers.concat(police.fieldOfficers);
+  const uniformed=new Set([...officers,...police.downOfficers]);
+  const people=[...(crowd?.people || []),...shotFigures].filter(figure=>{
+    const actor=figure.contactActor || figure;
+    return !figure.player && !uniformed.has(actor) && !actor.abandoned && !(actor.absentUntil>sim.elapsed);
+  });
   const views=[...new Set([view,...(storefronts?.rooms || [])])].filter(Boolean);
   const cars=sim.cars.filter(car=>Math.hypot(car.x-event.x,car.z-event.z)<GUN.range+8);
+  const poses=new Map();
+  function poseFor(actor){
+    if(poses.has(actor))return poses.get(actor);
+    const body=uniformed.has(actor) ? officerModels.get(actor.id)?.body : null;
+    const pose=shotPose((person,name)=>{
+      const point=new THREE.Vector3();
+      if(body?.mesh.visible)return body.bones[body.rig.index.get(name)]?.getWorldPosition(point);
+      return figures?.posedJoint(person.contactActor || person,name,point) ? point : null;
+    },actor);
+    poses.set(actor,pose);
+    return pose;
+  }
   const trace=(start,ray,range,step)=>{
     const panes=[], undrawn=[];
     let vehicleStop=Infinity;
@@ -1778,7 +1830,7 @@ function shotFired(event) {
     const bodyAt=(x,y,z)=>undrawn.some(car=>Math.abs(car.x-x)<4 && Math.abs(car.z-z)<4 &&
       y>=(car.y||0)+.12 && (carTop(car,x,z)??-Infinity)>=y);
     const streetBlocked=(x,y,z,buildings)=>streetSightBlocked(x,y,z,buildings) || bodyAt(x,y,z);
-    const trace=traceShopShot(start,ray,Math.min(range,vehicleStop),{views,people,officers,streetBlocked,step});
+    const trace=traceShopShot(start,ray,Math.min(range,vehicleStop),{views,people,officers,streetBlocked,step,poseFor,occupants:onlineCity?.replica ? ()=>[] : undefined});
     const metal=trace.distance===vehicleStop || !trace.actor && trace.solid &&
       bodyAt(start.x+ray.x*(trace.distance+.06),start.y+ray.y*(trace.distance+.06),start.z+ray.z*(trace.distance+.06));
     trace.panes.push(...panes.filter(pane=>pane.distance<=trace.distance));
@@ -1814,28 +1866,21 @@ function shotFired(event) {
   const impact=start.clone().addScaledVector(ray,result.distance);
   police.shots.push({at:sim.elapsed,hit:Boolean(result.actor),x:start.x,y:start.y,z:start.z,tx:impact.x,ty:impact.y,tz:impact.z});
   police.shotsFired++;police.armed=true;gunWatch=20;
-  // Where on them it landed: the top seventh of somebody is their head, and below the hip it is a leg.
-  let zone='torso';
+  const zone=result.zone;
   if(result.actor){
-    const actor=result.actor,floor=(actor.y||0)+(actor.rideLift||0),tall=actor.look?.height||actor.height||1.76,up=(impact.y-floor)/tall;
-    zone=up>.86?'head':up<.47?'legs':'torso';
     carSmoke?.impact(impact.x,impact.y,impact.z,ray.x,ray.y,ray.z,'body');
   }else if(result.distance<GUN.range-.01){
     carSmoke?.impact(impact.x,impact.y,impact.z,ray.x,ray.y,ray.z,result.metal?'metal':'wall');
   }
   if(result.actor?.sceneId && onlineCity?.replica){
     onlineLobby.contact(['shot',result.actor.sceneId,ray.x,ray.z,zone]);
+    hitMark.pending=result.actor;hitMark.confirmBy=sim.elapsed+1;
     hitMark.kill=false;hitMark.until=sim.elapsed+.12;
-  }else if(result.officer){
-    police.hitByShot(result.actor,zone);
-    hitMark.kill=!(result.actor.health>0);hitMark.until=sim.elapsed+(hitMark.kill?.32:.12);
   }else if(result.actor){
-    const {actor,view:targetRoom}=result;
-    if(targetRoom)fleeShop(targetRoom,actor);
-    const dead=crowd.hitByShot(actor,ray,zone);
-    if(targetRoom)roomOccupantHit(targetRoom,actor);
-    hitMark.kill=dead;hitMark.until=sim.elapsed+(dead?.32:.12);
-    sim.offence(dead?'killing':'assault',{x:actor.x,y:actor.y,z:actor.z,message:dead?'You shot somebody dead.':'You shot somebody.'});
+    const actor=result.actor, dead=applyNpcShot(actor,ray,zone,result.view);
+    if(!result.officer)sim.offence(dead?'killing':'assault',{x:actor.x,y:actor.y,z:actor.z,
+      message:dead?'You shot somebody dead.':'You shot somebody.'});
+    hitMark.pending=null;hitMark.kill=dead;hitMark.until=sim.elapsed+(dead?.32:.12);
   }
   alarmStreet({...event,y:sim.player.y},48,.85);
   sim.offence('gunfire',{x:event.x,y:sim.player.y,z:event.z,message:'Gunfire was reported.'});
@@ -1884,6 +1929,10 @@ function updateWeaponHUD(){
   $('aim-dot').classList.toggle('focused',aiming);
   // The reticle is as wide as the cone a shot may leave in: it opens at a run and with each shot, and closes as the gun settles.
   $('aim-dot').style?.setProperty?.('--reticle-size',Math.round(Math.max(14,8+gunSpread()*1600))+'px');
+  if(hitMark.pending){
+    if(sim.elapsed>hitMark.confirmBy || !onlineCity?.replica)hitMark.pending=null;
+    else if(hitMark.pending.dead){hitMark.kill=true;hitMark.until=sim.elapsed+.32;hitMark.pending=null;}
+  }
   $('aim-dot').classList.toggle('hit',sim.elapsed<hitMark.until);
   $('aim-dot').classList.toggle('kill',sim.elapsed<hitMark.until&&hitMark.kill);
   const ammo=$('weapon-status');
@@ -2654,7 +2703,7 @@ function syncScene(dt,controls) {
   function drawDriver(car,seat){
     if(crowd?.mesh.visible){
       const look=driverAppearance(car), scale=look.height/1.76, ahead=.31*scale;
-      extras.push({x:seat.x+Math.sin(car.angle)*ahead,y:seat.y-.54*scale,
+      extras.push({shotOwner:look,driverCar:car,x:seat.x+Math.sin(car.angle)*ahead,y:seat.y-.54*scale,
         z:seat.z+Math.cos(car.angle)*ahead,heading:car.angle,look,clip:'drive',carry:car.onPhone?'phone':null,sitting:true,time:elapsed,requiresFigure:true});
     }
     // The cabin model still provides the seat transform in every view.
@@ -2898,11 +2947,12 @@ function syncScene(dt,controls) {
         x+=(driverSeat.x-x)*t;z+=(driverSeat.z-z)*t;y+=(driverSeat.y-.54*(look.height/1.76)-y)*t;
         sitting=t>.9;heading=p.angle;
       }
-      extras.push({x,y,z,heading,look,sitting,clip:sitting?'sit':null,requiresFigure:Boolean(cabin && sitting),
+      extras.push({shotOwner:look,x,y,z,heading,look,sitting,clip:sitting?'sit':null,requiresFigure:Boolean(cabin && sitting),
         carry:gig.kind==='courier' && (gig.stage==='pickup'||gig.phase==='complete')?'takeout':null,
         stride:cabin && !sitting && gig.stage!=='pickup'?.65:0,phase:elapsed*5});
     }
   }
+  for(let i=0;i<extras.length;i++)extras[i]=crowd.injuredFigure(extras[i],dt);
   if(onlineCity && !onlineCity.replica){
     sharedExtras=extras.filter(actor=>actor.look!==PLAYER_LOOK);
     // Close-up responding officers use individual rigs on the publisher.
@@ -2910,7 +2960,11 @@ function syncScene(dt,controls) {
       if(officer.look && !sharedExtras.some(a=>a.contactActor===officer))sharedExtras.push({...officer,contactActor:officer,heading:officer.angle,clip:officer.reaction?.clip || (officer.aiming?'aim':undefined)});
     }
   }
-  crowd?.setExtras(onlineCity?.replica?onlineCity.actors:extras,onlineCity?.replica?onlineCity.actors:pedestrians);
+  const localActors=[];
+  const cityActors=(onlineCity?.replica?onlineCity.actors:extras).concat(localActors.map(actor=>crowd.injuredFigure(actor,dt)));
+  shotFigures=cityActors;
+  const bodies=onlineCity?.replica?onlineCity.actors:pedestrians;
+  crowd?.setExtras(cityActors,bodies);
   if(sim.mission.phase==='active'&&sim.mission.target){
     marker.visible=true;marker.position.set(sim.mission.target.x,groundHeight(sim.mission.target.x,sim.mission.target.z),sim.mission.target.z);markerDiamond.rotation.y=elapsed*.7;markerDiamond.position.y=5+Math.sin(elapsed*2)*.3;
   }else marker.visible=false;
@@ -3589,7 +3643,11 @@ function frame(now) {
   if(crowd.mesh.visible){
     const ahead=camera.getWorldDirection(crowdAhead),flat=Math.hypot(ahead.x,ahead.z)||1;
     // People out of the picture are not drawn. The phone's camera looks its own way, so while it is up they all are.
-    if(phoneCameraActive())figures?.look(null);else{camera.updateMatrixWorld();figures?.look(camera);}
+    if(phoneCameraActive())figures?.look(null);
+    else{
+      camera.updateMatrixWorld();
+      figures?.look(camera,sim.player.armed ? GUN.range+5 : 0);
+    }
     crowd.update(paused||mapOpen||traveling?0:dt,{replica:Boolean(onlineCity?.replica),walks:streetscape?.walks()||noStreetFurniture,focus:lit,forward:[ahead.x/flat,ahead.z/flat],hours:gfx.hours,weekday,time:sim.elapsed,junctions:sim.junctions,cars:sim.cars,player:sim.player,playerContacts:!sim.busPassenger,officers:sim.police.officers.concat(sim.police.downOfficers),enclosedSubway:subwayVisit?.enclosed && !aerialView && !cityView});
     for(const bump of crowd.bumps)audio.bump(bump.person,bump.pace,sim.elapsed);
     if(crowd.damage){

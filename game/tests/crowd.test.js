@@ -785,3 +785,27 @@ test('new arrivals have standing room and walkers can pass beneath people on ano
   assert.ok(Math.abs(Math.hypot(p.x-sx,p.z-sz)-p.look.pace*.6)<.001);
   crowd.dispose();
 });
+
+test('follow-up torso hits are lethal and a fresh render of the same NPC retains the fall',()=>{
+  const crowd=createCrowd({random:()=>.99}), direction={x:1,z:0};
+  try{
+    const owner={},look={height:1.76};
+    const figure=()=>({x:3,y:2,z:9,heading:0,look,shotOwner:owner});
+    assert.equal(crowd.hitRole(figure(),direction,'legs'),false);
+    const fallen=crowd.injuredFigure(figure(),.8), angle=fallen.reaction.angle;
+    assert.ok(angle>1.5);
+    assert.equal(crowd.hitRole(fallen,direction,'torso'),true);
+    assert.equal(crowd.injuredFigure(figure(),1),fallen);
+    assert.equal(fallen.reaction.angle,angle);
+    assert.equal(fallen.dead,true);
+    assert.equal(fallen.reaction.rest,Infinity);
+    assert.equal(crowd.roleHurt({}),false);
+    const walker={x:0,y:0,z:0,look};
+    assert.equal(crowd.hitByShot(walker,direction,'torso'),false);
+    assert.equal(crowd.hitByShot(walker,direction,'torso'),true);
+    assert.equal(crowd.hitByShot(walker,direction,'legs'),true);
+    assert.equal(walker.wounds,2);
+    const survivor={x:0,y:0,z:0,look};
+    assert.deepEqual([1,2,3].map(()=>crowd.hitByShot(survivor,direction,'legs')),[false,false,true]);
+  }finally{crowd.dispose();}
+});

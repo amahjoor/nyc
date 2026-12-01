@@ -1,3 +1,4 @@
+import { seatHeight } from './seating.js';
 import { roomOccupants, roomShotSpan, shopDoorShot } from './room.js';
 
 // March against the same height-aware collision data used on the street.
@@ -17,42 +18,86 @@ export function shotObstruction(origin, direction, range, blocked, step = .2) {
   return range;
 }
 
-// Intersect a standing actor's cylinder. The horizontal and vertical tests
-// each give an interval along the same 3D ray, including a straight-down shot.
-function actorDistance(origin, direction, actor, radius, range) {
-  const x = origin.x - actor.x - (actor.shove?.[0] || 0);
-  const z = origin.z - actor.z - (actor.shove?.[1] || 0);
-  const floor = (actor.y || 0) + (actor.rideLift || 0);
-  const top = floor + (actor.look?.height || actor.height || 1.76);
-  let enter = .03, exit = range;
-  const horizontal = direction.x ** 2 + direction.z ** 2;
-  const radial = x * x + z * z - radius * radius;
-  if (horizontal > 1e-8) {
-    const toward = x * direction.x + z * direction.z;
-    const discriminant = toward * toward - horizontal * radial;
-    if (discriminant < 0) return Infinity;
-    const span = Math.sqrt(discriminant);
-    enter = Math.max(enter, (-toward - span) / horizontal);
-    exit = Math.min(exit, (-toward + span) / horizontal);
-  } else if (radial > 0) return Infinity;
-  if (Math.abs(direction.y) > 1e-8) {
-    const bottomDistance = (floor - origin.y) / direction.y;
-    const topDistance = (top - origin.y) / direction.y;
-    enter = Math.max(enter, Math.min(bottomDistance, topDistance));
-    exit = Math.min(exit, Math.max(bottomDistance, topDistance));
-  } else if (origin.y < floor || origin.y > top) return Infinity;
-  return enter <= exit ? enter : Infinity;
+// Intersect a finite cylinder oriented along the unit vector up.
+function cylinder(origin, ray, base, up, length, radius, range) {
+  const x=origin.x-base.x, y=origin.y-base.y, z=origin.z-base.z;
+  const h=x*up.x+y*up.y+z*up.z, slope=ray.x*up.x+ray.y*up.y+ray.z*up.z;
+  let enter=.03, exit=range;
+  if(Math.abs(slope)>1e-8){
+    const a=-h/slope, b=(length-h)/slope;
+    enter=Math.max(enter,Math.min(a,b));exit=Math.min(exit,Math.max(a,b));
+  }else if(h<0 || h>length)return null;
+  const radial=x*x+y*y+z*z-h*h-radius*radius, across=1-slope*slope;
+  if(across>1e-8){
+    const toward=x*ray.x+y*ray.y+z*ray.z-h*slope;
+    const discriminant=toward*toward-across*radial;
+    if(discriminant<0)return null;
+    const span=Math.sqrt(discriminant);
+    enter=Math.max(enter,(-toward-span)/across);exit=Math.min(exit,(-toward+span)/across);
+  }else if(radial>0)return null;
+  return enter<=exit ? {distance:enter,height:h+enter*slope} : null;
 }
 
-export function nearestShotActor(origin, direction, range, people, officers) {
+function actorContact(origin,ray,actor,radius,range) {
+  const height=actor.look?.height || actor.height || 1.76;
+  const r=actor.reaction, heading=actor.heading ?? actor.angle ?? 0;
+  const angle=r?.fall ? r.angle*(1-Math.min(1,(r.recover || 0)/1.5)) : actor.clip==='lying' ? Math.PI/2 : 0;
+  const side=r?.side ?? 0, forward=r?.forward ?? -1, lean=Math.sin(angle);
+  const up={x:lean*(side*Math.cos(heading)+forward*Math.sin(heading)),y:Math.cos(angle),
+    z:lean*(forward*Math.cos(heading)-side*Math.sin(heading))};
+  const base={x:actor.x+(actor.shove?.[0] || 0),y:(actor.y || 0)+(actor.rideLift || 0)+lean*radius,
+    z:actor.z+(actor.shove?.[1] || 0)};
+  const hip=actor.sitting && !angle ? (actor.seat ? seatHeight(actor.seat) : .45*height/1.76) : .47*height;
+  const top=hip+.53*height, hit=cylinder(origin,ray,base,up,top,radius,range);
+  if(hit)hit.zone=hit.height>top-.14*height ? 'head' : hit.height<hip ? 'legs' : 'torso';
+  return hit;
+}
+
+// Baked seating, cycling and fall animations can put the head well outside
+// the standing cylinder. Read their submitted joints once per trigger pull.
+const segments=[
+  ['neck_01','Head',.15,'head'],['pelvis','neck_01',.225,'torso'],
+  ...['l','r'].flatMap(side=>[
+    ['upperarm_'+side,'lowerarm_'+side,.10,'torso'],['lowerarm_'+side,'hand_'+side,.09,'torso'],
+    ['thigh_'+side,'calf_'+side,.145,'legs'],['calf_'+side,'foot_'+side,.11,'legs'],
+    ['foot_'+side,'ball_'+side,.085,'legs'],
+  ]),
+];
+
+export function shotPose(jointFor,actor) {
+  const points=new Map(), body=[], scale=(actor.look?.height || 1.76)/1.76;
+  for(const [from,to,radius,zone] of segments){
+    for(const name of [from,to])if(!points.has(name))points.set(name,jointFor(actor,name));
+    const a=points.get(from), b=points.get(to);
+    if(!a || !b)return null;
+    const dx=b.x-a.x,dy=b.y-a.y,dz=b.z-a.z,length=Math.hypot(dx,dy,dz);
+    if(length<.001)continue;
+    const up={x:dx/length,y:dy/length,z:dz/length}, r=radius*scale;
+    const base={x:a.x-up.x*r*.4,y:a.y-up.y*r*.4,z:a.z-up.z*r*.4};
+    body.push({base,up,length:length+r*(zone==='head'?1.65:.8),radius:r,zone});
+  }
+  return body;
+}
+
+export function nearestShotActor(origin, direction, range, people, officers, poseFor) {
   let hit = null, nearest = range;
   for (const [actors, officer, radius] of [[people, false, .32], [officers, true, .33]]) {
     for (const actor of actors) {
-      if (actor.gone || actor.dead || actor.state === 'down' || actor.health <= 0) continue;
-      const distance = actorDistance(origin, direction, actor, radius, nearest);
-      if (distance >= nearest) continue;
-      nearest = distance;
-      hit = { actor, officer, distance };
+      if (actor.player || actor.gone || actor.dead || actor.health <= 0) continue;
+      const x=actor.x-origin.x, y=(actor.y || 0)+(actor.rideLift || 0)-origin.y, z=actor.z-origin.z;
+      const along=Math.max(0,Math.min(nearest,x*direction.x+y*direction.y+z*direction.z));
+      if((x-along*direction.x)**2+(y-along*direction.y)**2+(z-along*direction.z)**2>9)continue;
+      let contact;
+      const body=poseFor?.(actor);
+      if(body){
+        for(const part of body){
+          const hit=cylinder(origin,direction,part.base,part.up,part.length,part.radius,contact?.distance ?? nearest);
+          if(hit)contact={distance:hit.distance,zone:part.zone};
+        }
+      }else contact=actorContact(origin, direction, actor, radius, nearest);
+      if (!contact || contact.distance >= nearest) continue;
+      nearest = contact.distance;
+      hit = { actor, officer, ...contact };
     }
   }
   return hit;
@@ -63,23 +108,23 @@ const shotPoint = (origin, ray, distance) => ({
 });
 
 /** Trace successive stretches of street and furnished room through window openings. */
-export function traceShopShot(origin, ray, range, {views, people, officers, streetBlocked, step}) {
+export function traceShopShot(origin, ray, range, {views, people, officers, streetBlocked, step, occupants = roomOccupants, poseFor}) {
   const doorHits = views.map(view=>shopDoorShot(view,origin,ray,range)).filter(Boolean);
   const leaf = doorHits.reduce((first,hit)=>!hit.id ? Math.min(first,hit.distance) : first,Infinity);
-  const result = traceShotRooms(origin,ray,Math.min(range,leaf),views,people,officers,streetBlocked,step);
+  const result = traceShotRooms(origin,ray,Math.min(range,leaf),views,people,officers,streetBlocked,step,occupants,poseFor);
   result.solid ||= leaf<=result.distance;
   result.panes.push(...doorHits.filter(hit=>hit.id && hit.distance<=result.distance));
   return result;
 }
 
-function traceShotRooms(origin, ray, range, views, people, officers, streetBlocked, step) {
+function traceShotRooms(origin, ray, range, views, people, officers, streetBlocked, step, occupants, poseFor) {
   const spans = views.map(view=>roomShotSpan(view,origin,ray,range))
     .filter(span=>span && (span.startsInside || span.enter)).sort((a,b)=>a.start-b.start);
   const panes = [];
   let cursor = 0, last = null;
   function street(end, next) {
     const start = shotPoint(origin,ray,cursor);
-    const hit = nearestShotActor(start,ray,end-cursor,people,officers.filter(officer=>!officer.room));
+    const hit = nearestShotActor(start,ray,end-cursor,people,officers.filter(officer=>!officer.room),poseFor);
     const limit = hit?.distance ?? end-cursor;
     const blocked = (x,y,z) => {
       const distance = (x-origin.x)*ray.x+(y-origin.y)*ray.y+(z-origin.z)*ray.z;
@@ -102,8 +147,8 @@ function traceShotRooms(origin, ray, range, views, people, officers, streetBlock
     if (span.enter?.id) panes.push(span.enter);
     const start = shotPoint(origin,ray,span.start);
     const stop = Math.min(span.fixture,span.end);
-    const hit = nearestShotActor(start,ray,stop-span.start,roomOccupants(span.view),
-      officers.filter(officer=>officer.room===span.view));
+    const hit = nearestShotActor(start,ray,stop-span.start,people.concat(occupants(span.view)),
+      officers.filter(officer=>officer.room===span.view),poseFor);
     const reached = hit ? span.start+hit.distance : stop;
     panes.push(...span.panes.filter(pane=>pane.distance<=reached));
     if (hit) return {...hit,distance:span.start+hit.distance,panes,view:span.view};

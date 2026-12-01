@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {packActor,packCar,unpackActor,validScene} from '../dist/shared-scene.js';
+import {createOnlineCity} from '../dist/online-city.js';
+import {createCrowd} from '../dist/crowd.js';
 import {StreetObjects} from '../dist/street-objects.js';
 
 test('scene records preserve actor outfits, patrol identity, vehicle glazing and collision geometry',()=>{
@@ -18,4 +20,25 @@ test('scene records preserve actor outfits, patrol identity, vehicle glazing and
   props.applyPose('bin',[32,0,0,0,1,0,0,0,0,0,0,1,1]);
   assert.equal(props.contact(0,0,.3,0),null);assert.equal(props.contact(32,0,.3,0).body.id,'bin');
   assert.equal(props.moving.size,0);
+});
+
+
+test('online shots use the current world position and keep the same actor ID across redraws and injury',()=>{
+  const sim={cars:[],player:{x:10,y:0,z:4},police:{},streetObjects:new StreetObjects()};
+  const crowd=createCrowd(), owner={x:400,y:0,z:0}, look={height:1.76};
+  const draw=()=>crowd.injuredFigure({contactActor:owner,member:1,x:11,y:0,z:4,heading:0,look},.05);
+  const city=createOnlineCity(sim,crowd,{},()=>[draw()],()=>{},()=>({policeScene:{captureEquipment:()=>[]}}),
+    (figure,ray,zone)=>crowd.hitRole(figure,ray,zone));
+  try{
+    const first=city.capture(), id=first.actors[0][17];
+    city.contact(['shot',id,0,1,'legs'],sim.player);
+    assert.equal(draw().state,'down');
+    const wounded=unpackActor(city.capture().actors[0]);
+    assert.equal(wounded.sceneId,id);assert.equal(wounded.wounds,1);
+    city.contact(['shot',id,0,1,'torso'],sim.player);
+    const frame=city.capture();
+    assert.ok(validScene(frame));
+    assert.equal(unpackActor(frame.actors[0]).dead,true);
+    assert.equal(frame.actors[0][17],id);
+  }finally{crowd.dispose();}
 });

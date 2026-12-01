@@ -25,7 +25,7 @@ import { createCarSmoke } from '../dist/car-smoke.js';
 import { fitFallPose } from '../dist/fall-pose.js';
 import { receiveImpulse } from '../dist/character-physics.js';
 import { GUN, carTop, setCarShell } from '../dist/player-moves.js';
-import { nearestShotActor, shotObstruction, traceShopShot } from '../dist/weapon-aim.js';
+import { nearestShotActor, shotObstruction, shotPose, traceShopShot } from '../dist/weapon-aim.js';
 import { shared } from '../dist/gfx-common.js';
 import { resetVehicleDynamics } from '../dist/vehicle-dynamics.js';
 import { Input } from '../dist/input.js';
@@ -357,7 +357,8 @@ async function bootHarness({ stored = null, displayStored = null, unavailableSto
   const context = vm.createContext({
     ...globals, performance:{now:()=>timestamp},
     THREE: { ...THREE, WebGLRenderer: RendererStub },
-    doorGlassCenter, headlightSetting,
+    doorGlassCenter,headlightSetting,
+    createSportsCourts, addCourtPlaces,
     vehicleName,
     interactWithTrip,tripAction,courierBag,createCar, createParkedCars, createDistantTraffic, createPerson, updateCarVisuals, Simulation, TRAFFIC_SIGHT, Input, HUD, CityAudio, GameMap, bindMapZoom, Work, warmStreetModel, createStreetIndex, createPlaceIndex, matchPresets, searchLocal, title, createPlaceLayer, createRoutePlanner,
     lotsReady:async()=>false,lots:()=>null,
@@ -367,7 +368,7 @@ async function bootHarness({ stored = null, displayStored = null, unavailableSto
     },
     updateChaseHeight, cabinSeatPoint, placeDriverCamera, createCityGround, worldToGeographic, atlasZoomFor, createRoadStream, nearestStreet, localDestinations, createCityNavigation,
     createStreetDetail:(manifest,options)=>createStreetDetail(manifest,{...options,now:()=>timestamp}),
-    renderStats, performanceName, availableCents, formatMoney, payFor, purchaseLimit, vehicleHandling, createDoorDebris, hasAlteredGlazing, carCondition, createCarSmoke, createCentralPark, GUN, carTop, setCarShell, nearestShotActor, shotObstruction, traceShopShot, fitFallPose, shared,
+    renderStats, performanceName, availableCents, formatMoney, payFor, purchaseLimit, vehicleHandling, createDoorDebris, hasAlteredGlazing, carCondition, createCarSmoke, createCentralPark, GUN, carTop, setCarShell, nearestShotActor, shotObstruction, shotPose, traceShopShot, fitFallPose, shared,
     fingerPose, pinchOffset, setHandSource, isOpen, setOpeningHours, roomPoint, roomLocal, crossesFixture, roomRayDistance, roomOccupants, roomUnderFire, seatApproach, seatEyeOffset, seatHeight, beginRegisterTake, updateClerk, registerAction, fleeShop, inviteCustomer, populateShop, roomOccupantHit, createHumanShop:(meta,options)=>createHumanShop(meta,{...options,base:'./human/'}), createHumanMesh, createMotion, createAnimator, fitPose, gripOffsetFor, writeMovements, createFigures, loadPerson, savePerson, foodPreviewOptions,openFoodCounter,openInventory,stepCounterOrder,promptTableService,browseShop, changeClothes, ownedWearables, wearing, createStreetLitter, createStreetScans, fittedLook, patrolAppearance, carriedItems,createFoodHand,createContainerTosses,
     createSkateParks, addSkatePlaces, skateArrival, createSportsCourts, addCourtPlaces, createStatueOfLiberty, STATUE, castWalkStyle, Landscape, RoadPilot, AbortSignal, createGraphics, createStreetLife, createCityBirds, createWater, WATER_LEVEL, BOARDINGS, TRANSPORT, transportDestination, TransportFleet, createTransportScene, setVehicleLamps, OFFICER_LOOK, createPoliceScene, createCityLife, manhattanCore, createStreetSigns, createCrowd, dress, seeded, KIT, createStreetProps, createPlaceSource, placeName, joinPlaceSources, indexFootprints, solveFrontages, createStorefronts, createInteraction, createATM, CityRides, PhoneBank, createPhoneHand, createPhone, describePlace, createFleet, createVehicleMeshLibrary, designFor, createSwitchShot, createPickerFlight, createTileStore, offersAt, shopRows, planRoom, buildRoom, roomKind, hasRoom, doorBlips, plateFor, createDemographics, characterAt, createTransitNetwork, busClock, busFare, createStreetBuses, clockTime, createBuses, createBusStops, createSheds, planSheds, createShedMesh, createDining, planDining, createDiningMesh, seatsOf, planStands, vendorOf, createStandMesh, createCollection, planTrash, createTrashMesh, aboveTheStreet, indexBikeLanes, createLaneMarkings, bikeLaneParking, createBikeTraffic, fitCyclist, PEDAL_PERIOD, createSkateboard, createBikeShare, planBikeDocks, createBikeDocks, menuFor, createSubway, createSubwayEntrances, SUBWAY_LAYER, FARE, indexKerbs, snapToKerb, grindCurb, formatDistance,
     // Bundled survey cells only: these tests stay offline.
@@ -3695,6 +3696,7 @@ test('transit map and curbside boarding follow a scheduled bus to its downstream
   try{
     app.click('start-button');
     const game=app.window.nycGame,sim=app.simulation();
+    assert.ok(game,app.errors[0]?.stack || app.elements.get('load-error').textContent);
     game.map.setOpen(true);app.click('game-map-transit');
     await app.until(()=>game.map.transit.network);
     const network=game.map.transit.network;
@@ -3958,4 +3960,34 @@ test('G opens a conversation with one pedestrian and Escape releases them',async
     assert.equal(app.elements.get('interaction').hidden,true);
     assert.equal(person.talkingTo,undefined);
   }finally {app.close();}
+});
+test('shooting a cyclist hits the rider drawn on the bicycle and leaves one injured pedestrian',async()=>{
+  const app=await bootHarness();
+  try{
+    app.click('start-button');app.click('view-button');app.frames(2);
+    const game=app.window.nycGame, sim=app.simulation(), p=sim.player;
+    await app.until(()=>game.bikeTraffic);
+    const bikes=game.bikeTraffic, crowd=game.crowd;
+    const look=dress('casual',seeded(42)), rider={x:p.x+6,y:p.y+3,z:p.z,heading:0,look};
+    rider.leaveBike=()=>{rider.abandoned=true;};
+    bikes.update=()=>{
+      bikes.riders.splice(0,bikes.riders.length,rider);
+      bikes.figures.length=0;
+      if(!rider.abandoned)bikes.figures.push({...rider,contactActor:rider,cycling:true,clip:'cycle'});
+    };
+    sim.cars=[];sim.isBlocked=()=>false;
+    app.frames(1,0);
+    const origin=new THREE.Vector3(p.x,rider.y+look.height*.95,p.z);
+    p.armed=true;p.fireWait=0;
+    assert.ok(sim.fire({origin,direction:new THREE.Vector3(1,0,0),muzzle:origin.clone()}));
+    app.frames(1,0);
+    assert.equal(sim.police.shots.at(-1).hit,true);
+    assert.equal(rider.abandoned,true);
+    const injured=crowd.people.filter(person=>person.look===look);
+    assert.equal(injured.length,1);
+    assert.equal(injured[0].dead,true);
+    app.frames(1,0);
+    assert.equal(bikes.figures.length,0);
+    assert.equal(app.errors.length,0,app.errors[0]?.stack);
+  }finally{app.close();}
 });

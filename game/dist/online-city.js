@@ -4,15 +4,15 @@ import { figureOf } from './crowd.js';
 
 // A neighbourhood has one running game simulation. Followers use its live cars in
 // the normal collision/vehicle lists and its cast in the regular crowd renderer.
-export function createOnlineCity(sim, crowd, gfx, getExtras, setDay, environment) {
+export function createOnlineCity(sim, crowd, gfx, getExtras, setDay, environment, applyNpcShot) {
   let replica = null, actors = [], air = null, lastFrameAt=0;
   const tracked = new Set(), ids=new WeakMap(), bodies=new Map(), replicas=new Map();
   let serial=0;
   function actorRow(person,pedestrian) {
-    const actor=person.contactActor || person;
+    const actor=person.shotOwner || person.contactActor || person;
     if(!ids.has(actor))ids.set(actor,++serial);
     const id=ids.get(actor);
-    bodies.set(id,actor);
+    bodies.set(id,person);
     return packActor(person,person.member ?? figureOf(person.look),id,pedestrian);
   }
   const carIndex = new Map();
@@ -119,11 +119,10 @@ export function createOnlineCity(sim, crowd, gfx, getExtras, setDay, environment
         }
         return;
       }
-      const actor=bodies.get(id);
-      if(!actor || Math.hypot(actor.x-source.x,actor.z-source.z)>(kind==='strike'?5:160))return;
+      const figure=bodies.get(id), actor=figure?.contactActor || figure;
+      if(!figure || Math.hypot(figure.x-source.x,figure.z-source.z)>(kind==='strike'?5:160))return;
       if(kind==='shot'){
-        if(sim.police.officers.includes(actor) || sim.police.fieldOfficers.includes(actor))sim.police.hitByShot(actor,zone);
-        else crowd.hitByShot(actor,{x:dx,z:dz},zone);
+        applyNpcShot(figure,{x:dx,z:dz},zone);
       }else if(kind==='strike'){
         if(sim.police.officers.includes(actor) || sim.police.fieldOfficers.includes(actor))sim.police.strike(source.x,source.z,dx,1,source.y,false,actor);
         else crowd.strike(source.x,source.z,dx,{target:actor,y:source.y,time:sim.elapsed,bystanders:[actor]});

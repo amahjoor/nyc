@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { buildBody, createRig, restWorld, heightOf, palette, PAINT, HAIR, TOPS, BOTTOMS } from '../dist/body.js';
 import { createMotion, createAnimator, fitPose, WALK_CLIP_SPEED, walkClip } from '../dist/body-motion.js';
 import { receiveImpulse,stepImpulse } from '../dist/character-physics.js';
+import { nearestShotActor, shotPose } from '../dist/weapon-aim.js';
 import { fitFallPose } from '../dist/fall-pose.js';
 import { fitBarberHands, fitHaircutCustomer } from '../dist/haircut-motion.js';
 import { fitBasketballHands } from '../dist/basketball-motion.js';
@@ -461,6 +462,14 @@ test('street LODs share the textured cast, colours, fitted pose frames and the g
     assert.ok(figures.contactJoint(falling,'pelvis',marker));
     assert.ok(Number.isFinite(marker.length()) && marker.y>falling.y && marker.y<falling.y+height);
     assert.ok(!figures.contactJoint(second,'pelvis',marker));
+    const joint=(actor,name)=>{
+      const point=new Vector3();
+      return figures.posedJoint(actor,name,point) ? point : null;
+    };
+    const head=joint(falling,'Head');
+    const fired=nearestShotActor({x:head.x,y:head.y+3,z:head.z},{x:0,y:-1,z:0},6,[falling],[],
+      actor=>shotPose(joint,actor));
+    assert.equal(fired?.zone,'head','the shot meets the posed head of the falling rig');
     const shader={uniforms:{},vertexShader:'',fragmentShader:''};
     type.material.onBeforeCompile(shader);
     const palette=shader.uniforms.uNycFalls.value, rowSize=palette.image.width*4;

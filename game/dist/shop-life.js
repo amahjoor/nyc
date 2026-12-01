@@ -1,5 +1,5 @@
 import { crossesFixture, DOOR, roomLocal, roomPoint, roomUnderFire, walkRoom } from './room.js';
-import { receiveImpulse, stepImpulse } from './character-physics.js';
+import { stepImpulse } from './character-physics.js';
 import { pathsFromDoor, peopleInRoom, roomSeatStep, roomWalkStep, shopAisle, yieldShopDoor } from './room-walk.js';
 import { clearTravel } from './pedestrian-motion.js';
 import { startFacilityVisit, serviceMode, stepServiceJobs } from './facility-visits.js';
@@ -106,10 +106,7 @@ export function roomOccupantHit(view, actor) {
   actor.seat = null;
   actor.carry = null;
   actor.lift = 0;
-  if (!actor.visit && actor.state === 'down') {
-    if (actor.dead) actor.escape = null;
-    receiveImpulse(actor,0,0,{fall:true,rest:actor.dead ? Infinity : Math.max(.1,actor.down-2.2)});
-  }
+  if (!actor.visit && actor.dead) actor.escape = null;
 }
 
 export function stepRoomInjury(view, actor, dt) {

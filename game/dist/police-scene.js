@@ -138,7 +138,7 @@ export function createPoliceScene(scene, heightAt = () => 0) {
         }
         if (!near || deployedIds.has(id) || absent) continue;
         visibleActors.push(actor);
-        extras.push({...actor, contactActor:actor, member:actor.look.member, y:actor.y + actor.rideLift, cycling:Boolean(actor.ride)});
+        extras.push({...actor, contactActor:actor, member:actor.look.member, y:actor.y + actor.rideLift, rideLift:0, cycling:Boolean(actor.ride)});
         if (post.unit.activity !== 'boat') pedestrians.push(actor);
         if (post.unit.sworn) police.fieldOfficers.push(actor);
         else context.bystanders?.push(actor);

@@ -27,8 +27,8 @@ export function packActor(p, member, key, pedestrian=false) {
     round(l.height), l.top ?? 0,l.bottom ?? 0,l.skin ?? 0,l.hair ?? 0,l.kit || 0,
     p.reaction?.clip || p.clip || (p.sitting ? 'sit' : (p.walkSpeed || p.stride) ? 'walk' : 'idle'),
     round(p.reaction?.time ?? p.time),round(p.phase), round(p.stride ?? Math.min(1,p.walkSpeed || 0)),
-    Number(!!p.sitting) | Number(!!p.cycling)<<1 | Number(!!p.subway)<<2 | Number(pedestrian)<<3,
-    typeof p.carry === 'string' ? p.carry : '', key, Number(!!p.dead)];
+    Number(!!p.sitting) | Number(!!p.cycling)<<1 | Number(!!p.subway)<<2 | Number(pedestrian)<<3 | Math.min(3,p.wounds || 0)<<4,
+    typeof p.carry === 'string' ? p.carry : '', key, Number(!!p.dead || (p.contactActor || p).health<=0)];
 }
 export function validActor(r) {
   return Array.isArray(r) && r.length === 19 && r.slice(0,11).every(v => finite(v,0xffffff)) &&
@@ -37,7 +37,8 @@ export function validActor(r) {
 }
 export function unpackActor(r) {
   const [x,y,z,heading,member,height,top,bottom,skin,hair,kit,clip,time,phase,stride,flags,carry] = r;
-  return {sceneId:r[17],pedestrian:!!(flags&8),dead:!!r[18],x,y,z,heading,member,look:{height,top,bottom,skin,hair,kit},clip,time,phase,stride,
+  const wounds=(flags>>4)&3;
+  return {sceneId:r[17],pedestrian:!!(flags&8),dead:!!r[18],wounds,wounded:wounds>0,x,y,z,heading,member,look:{height,top,bottom,skin,hair,kit},clip,time,phase,stride,
     sitting:!!(flags&1),cycling:!!(flags&2),subway:!!(flags&4),carry:carry||null};
 }
 export function validScene(s) {

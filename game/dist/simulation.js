@@ -2004,6 +2004,17 @@ export class Simulation {
     return this._nearCar(event.x+dx*.75,event.z+dz*.75,.28,this.player.standing?.id,event.y ?? this.player.y)?.car;
   }
 
+  unseatShotDriver(car) {
+    if (!hasDriver(car) || car.controlled || car.onlineDriver) return null;
+    const x=car.x+1.55*Math.cos(car.angle), z=car.z-1.55*Math.sin(car.angle);
+    const exit=this._findSafePoint(x,z,.3,car.id);
+    resetVehicleDynamics(car,car.speed);
+    Object.assign(car,{driverEjected:true,parked:true,_edge:null,errand:null,evacuating:false,
+      _loose:Math.abs(car.speed)>.7 ? 2 : 0,doorOpen:1,doorSide:1,doorHold:1});
+    if(car.type==='police'){car._abandoned=true;car.siren=false;}
+    return {...exit,y:car.y};
+  }
+
   strikeVehicle(event,power) {
     const car=this.meleeVehicle(event);
     if (!car || (event.vehicleId!=null && car.id!==event.vehicleId)) return false;

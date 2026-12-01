@@ -269,3 +269,16 @@ test('a corner pole strike folds that fender and spreads cracks across its own w
   assert.equal(pieces.leftGlass.material,pieces.windshield.material);
   assert.ok(pieces.leftGlass.visible && !car.lastImpact);
 });
+
+
+test('a shot removes the driver once and a moving car coasts to rest',()=>{
+  const sim=town(), car=sim._makeCar('occupied','sedan',{x:35,z:10},0);
+  Object.assign(car,{parked:false,_edge:{},speed:6});sim.cars=[car];
+  const exit=sim.unseatShotDriver(car);
+  assert.ok(exit && Math.hypot(exit.x-car.x,exit.z-car.z)>1);
+  assert.ok(car.driverEjected && car._loose>0);
+  assert.equal(car._edge,null);
+  assert.equal(sim.unseatShotDriver(car),null);
+  for(let i=0;i<45;i++)sim.step({},.05);
+  assert.ok(car.parked);assert.equal(car.speed,0);assert.ok(car.z>10);
+});

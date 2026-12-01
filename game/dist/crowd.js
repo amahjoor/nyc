@@ -1486,11 +1486,12 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
    * drops them without killing them. Nobody is thrown by a bullet: they fold where they stood. Returns whether they died.
    */
   function hitByShot(person, direction, zone = 'torso') {
+    if (person.dead) return true;
     if (!person.shove) person.shove = [0, 0];
     person.x += person.shove[0]; person.z += person.shove[1]; person.shove[0] = person.shove[1] = 0;
     person.wounds = (person.wounds || 0) + 1; person.wounded = true;
     person.hop = null; person.calm = false;
-    const down = zone !== 'torso' || person.wounds > 1 || random() < .62;
+    const down = person.reaction?.fall || zone !== 'torso' || person.wounds > 1 || random() < .62;
     if (!down) {
       person.hp = Math.min(person.hp ?? 3, 1); person.stun = .7;
       if (person.robbery && person.visit) rejoin(person);
@@ -1498,12 +1499,57 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
       receiveImpulse(person, direction.x * 1.1, direction.z * 1.1, { clip: 'hitChest' }); show(person, 'hitChest', true);
       return false;
     }
-    const dead = zone === 'head' || (zone === 'torso' && random() < .7);
+    const dead = zone === 'head' || person.wounds >= 3 || (zone === 'torso' && (person.wounds > 1 || random() < .7));
     person.state = 'down'; person.down = dead ? 12 : zone === 'legs' ? 14 : 30; person.mad = 0; person.out = dead; person.dead = dead; person.hp = 0;
-    person.reaction = null; person.liftOff = 0;
+    person.liftOff = 0;
     const push = zone === 'head' ? .35 : .7;
-    person.vx = direction.x * push; person.vz = direction.z * push; show(person, 'knocked', true);
+    person.vx = direction.x * push; person.vz = direction.z * push;
+    if (person.reaction?.fall) {
+      person.reaction.rest = dead ? Infinity : person.down;
+      person.reaction.recover = 0;
+    } else {
+      person.reaction = null;
+      receiveImpulse(person,person.vx,person.vz,{fall:true,rest:dead ? Infinity : person.down-2.2});
+      show(person, 'knocked', true);
+    }
     return dead;
+  }
+
+  const roleInjuries = new WeakMap();
+  function hitRole(figure, direction, zone) {
+    const owner = figure.shotOwner || figure.contactActor || figure;
+    let actor = roleInjuries.get(owner);
+    if (!actor) {
+      actor = {shotOwner:owner,wounds:owner.wounds || 0};
+      roleInjuries.set(owner,actor);
+    }
+    if (!actor.reaction) {
+      Object.assign(actor,{x:figure.x,y:figure.y,z:figure.z,heading:figure.heading,look:figure.look,
+        floor:figure.y,member:figure.member,subway:figure.subway,clip:figure.clip,time:figure.time});
+      if(figure.onTransport)actor.anchor={x:figure.x,y:figure.y,z:figure.z,heading:figure.heading};
+    }
+    const dead=hitByShot(actor,direction,zone);
+    // A bus passenger can later return to the sidewalk as the original person.
+    if(owner.look){owner.wounds=actor.wounds;owner.wounded=true;owner.dead=dead;}
+    return dead;
+  }
+
+  function injuredFigure(figure, dt) {
+    const actor = roleInjuries.get(figure.shotOwner || figure.contactActor || figure);
+    if (!actor?.reaction) return figure;
+    const reaction = actor.reaction;
+    if(actor.anchor){
+      const last=actor.anchor, turn=figure.heading-last.heading;
+      const dx=actor.x-last.x, dz=actor.z-last.z;
+      actor.x=figure.x+Math.cos(turn)*dx+Math.sin(turn)*dz;
+      actor.z=figure.z-Math.sin(turn)*dx+Math.cos(turn)*dz;
+      actor.y+=figure.y-last.y;actor.floor+=figure.y-last.y;actor.heading+=turn;
+      Object.assign(last,{x:figure.x,y:figure.y,z:figure.z,heading:figure.heading});
+    }
+    stepImpulse(actor,dt,(_p,x,z)=>({x,z}),()=>actor.floor);
+    actor.clip = reaction.clip;
+    actor.time = reaction.time;
+    return actor.reaction ? actor : figure;
   }
 
   function walkShoppingDriver(person,dt,time,others) {
@@ -1535,6 +1581,10 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
     const person={x:actor.x,z:actor.z,y:actor.y,heading:actor.heading,look:actor.look,state:'flee',mad:5,
         robbery:actor.robbery,run:actor.robbery ? null : nearestRun(actor.x,actor.z),way:1,lane:.65,s:0,shove:[0,0],age:1,
         phase:actor.phase||0,clip:actor.robbery ? 'jog' : null,time:actor.time||0,sample:0};
+    if(actor.wounded){
+      person.wounds=actor.wounds;person.wounded=true;person.hp=actor.hp;
+      person.shotOwner=actor.shotOwner || actor.contactActor || actor;
+    }
     people.push(person);return person;
   }
 
@@ -1842,7 +1892,8 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
       }
     },
     fleeOntoStreet:streetWitness,
-    strike, closest, hitByShot,
+    strike, closest, hitByShot, hitRole, injuredFigure,
+    roleHurt:owner=>Boolean(roleInjuries.get(owner)?.reaction),
     meleeTarget(player,bystanders=[],time=0) {
       const waiting=bystanders.filter(actor=>!(actor.absentUntil>time || actor.downUntil>time));
       return inFront(player.x,player.z,player.angle,1.85,.2,player.y,people.concat(waiting),true);

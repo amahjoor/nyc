@@ -270,12 +270,12 @@ export function createBikeTraffic({scene,index,heightAt,appearance,onDisplaced,o
       if(r.abandoned)continue;
       if(r.crash){
         const returning=Math.hypot(bike.x-r.x,bike.z-r.z)>.18;
-        figures.push({x:r.x,y:r.y,z:r.z,heading:r.heading,look:r.look,reaction:r.reaction,clip:r.reaction?.clip||(returning?'walk':'pickUp'),
+        figures.push({contactActor:r,x:r.x,y:r.y,z:r.z,heading:r.heading,look:r.look,reaction:r.reaction,clip:r.reaction?.clip||(returning?'walk':'pickUp'),
           time:r.reaction?.time??(returning?r.returnTime:(1.34-lean)/1.9),stride:returning?1:0,phase:r.returnTime*5,
           downUntil:r.reaction?.fall && !r.reaction.recover?Infinity:0});
         continue;
       }
-      figures.push({x:r.x,y:r.y,z:r.z,heading:r.heading,look:r.look,
+      figures.push({contactActor:r,x:r.x,y:r.y,z:r.z,heading:r.heading,look:r.look,
         clip:r.footDown===1?'cycleStop':'cycle',from:r.footDown>0&&r.footDown<1?'cycleStop':null,
         fade:r.footDown,fromTime:r.pedal,time:r.pedal,cycling:true,phase});
     }

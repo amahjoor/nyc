@@ -929,7 +929,8 @@ export class Police {
   _down(officer, message, heat, collision = false) {
     const car = this.sim.cars.find(other => other.id === officer.carId) || null;
     this.officers.splice(this.officers.indexOf(officer), 1);
-    if(!officer.reaction?.fall) receiveImpulse(officer,0,0,{fall:true,rest:Infinity});
+    if(officer.reaction?.fall){officer.reaction.rest=Infinity;officer.reaction.recover=0;}
+    else receiveImpulse(officer,0,0,{fall:true,rest:Infinity});
     officer.aiming=officer.cuffing=false;
     officer.downAt=this.sim.elapsed;
     this.downOfficers.push(officer);
@@ -980,6 +981,7 @@ export class Police {
     officer.health -= zone === 'head' ? 200 : zone === 'legs' ? 35 : 60;
     if (officer.health <= 0) this._down(officer, 'Officer down. Every unit is coming.', 1);
     else this.offence('hitOfficer', { x: officer.x, y: officer.y, z: officer.z, message: 'You shot a police officer.' });
+    return officer.health <= 0;
   }
 
   _helicopter(dt) {
