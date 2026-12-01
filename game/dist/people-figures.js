@@ -77,8 +77,10 @@ function skinMaterial(material, poses, falls, colour, wardrobe, hatCrown, mouth)
       }`;
     }
     let fragment = 'flat varying int vLayer;\n';
-    let assign = 'vLayer=cloth==255.?0:int(cloth);';
-    let diffuse = 'if(vLayer==0){\n#include <map_fragment>\n}';
+    let assign = 'vLayer=cloth==255.?0:(cloth==254.?-1:int(cloth));';
+    // Only the inward-facing surface of the oral cavity is visible through the lips.
+    let diffuse = 'if(vLayer<=0){if(vLayer<0 && !gl_FrontFacing)discard;\n#include <map_fragment>\n'
+      +(colour?'if(vLayer<0)diffuseColor.rgb*=.22;':'')+'}';
     if (colour) {
       shader.vertexShader = shader.vertexShader.replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n'+sample+'objectNormal = mat3(nycSkin)*objectNormal;');
       if(surfaces.length){

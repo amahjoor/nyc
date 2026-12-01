@@ -190,6 +190,7 @@ function merged(pieces, atlas, clothing, fittedBelt, distant=false, rig=null) {
   const position=[], normal=[], uv=[], cloth=[], skinIndex=[], skinWeight=[], index=[];
   const mouth=pieces.some(piece=>piece.mouth) ? [] : null;
   const handBones=new Set(rig?.bones.flatMap((b,i)=>/^(lowerarm|hand|thumb|index|middle|ring|pinky)_/.test(b.name)?[i]:[]));
+  const head=rig?.bind[rig.index.get('Head')]?.p;
   for (const piece of pieces) {
     const placed=atlas.place(piece);
     const layer=clothing.get(piece) || 0;
@@ -199,16 +200,31 @@ function merged(pieces, atlas, clothing, fittedBelt, distant=false, rig=null) {
     // Keep the close skin continuous across the wrist. Cluster its other
     // surfaces more finely than the distant mesh, preserving UV seams.
     const closeSkin=rig && piece.kind==='skin';
+    const lining=closeSkin && head && piece.mouth ? new Uint8Array(piece.mouth.length) : null;
+    let lipEdge=-Infinity;
+    if (lining) for (let i=0;i<lining.length;i++) {
+      // The mouth lining occupies its own UV island below the face on the body atlas.
+      if (piece.position[i*3+1]>head[1]-.14 && piece.uv[i*2]>.75 && piece.uv[i*2+1]<.14) {
+        lining[i]=1; lipEdge=Math.max(lipEdge,piece.position[i*3+2]);
+      }
+    }
     const wider=Math.max(1,Number(distant)||1);
     const cellSize=piece.kind==='teeth' ? .003 : closeSkin ? .014 : (piece.kind==='garment' ? .048 : .027) * (fittedBelt ? .55 : 1) * wider;
     const uvGrid=closeSkin?48:piece.kind==='uniform'?(wider>1?24:128):(wider>1?4:8);
     function corner(i) {
       if (remap[i]>=0) return remap[i];
       const p=i*3, u=i*2, b=i*4;
-      const [x,y,z]=piece.position.subarray(p,p+3);
+      let [x,y,z]=piece.position.subarray(p,p+3);
+      if (lining?.[i]) {
+        // Give the lining clearance inside narrow cheeks as the jaw rotates.
+        // Keep its join at the lips in place.
+        const inside=Math.max(0,Math.min(1,(lipEdge-z-.002)/.014));
+        x*=1-.28*inside; z-=.009*inside;
+      }
       let key;
       const mouthRow=piece.mouth?.[i] || 0;
-      const cluster=distant || piece.kind==='teeth' || (closeSkin && !mouthRow && !handBones.has(piece.skinIndex[b]));
+      const face=closeSkin && head && y>head[1]-.10 && z>head[2];
+      const cluster=distant || piece.kind==='teeth' || (closeSkin && !face && !mouthRow && !handBones.has(piece.skinIndex[b]));
       if (cluster) {
         key=[Math.round(x/cellSize),Math.round(y/cellSize),Math.round(z/cellSize),
           Math.floor(piece.uv[u]*uvGrid),Math.floor(piece.uv[u+1]*uvGrid),piece.skinIndex[b],Boolean(mouthRow)].join(',');
@@ -221,7 +237,7 @@ function merged(pieces, atlas, clothing, fittedBelt, distant=false, rig=null) {
       skinIndex.push(...piece.skinIndex.subarray(b,b+4)); skinWeight.push(...piece.skinWeight.subarray(b,b+4));
       if (layer) uv.push(piece.uv[u],piece.uv[u+1]);
       else uv.push(...placed.remap(piece.uv[u],piece.uv[u+1]));
-      cloth.push(piece.kind==='hair' ? 255 : layer);
+      cloth.push(lining?.[i] ? 254 : piece.kind==='hair' ? 255 : layer);
       if (cluster) cells.set(key,vertex);
       return remap[i]=vertex;
     }
