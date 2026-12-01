@@ -24,6 +24,9 @@
         "StreamingEnabled": true,
         "StreamingMinRadius": 256,
         "StreamingTargetRadius": 1400
+      },
+      "Map": {
+        "$path": "assets/map.rbxm"
       }
     },
     "Players": {
