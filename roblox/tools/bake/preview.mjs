@@ -145,12 +145,28 @@ export function render(baked, path, view) {
 			if (look.transparency >= 0.95) continue;
 			const base = hexToRgb(look.color || "#888888");
 			const glow = look.material === "Neon" ? 1.6 : 1;
-			for (const tri of partTriangles(row)) {
-				if (!view.ortho) {
-					const zs = tri.map((p) => v3.dot(v3.sub(p, view.eye), forward));
-					if (zs[0] < near || zs[1] < near || zs[2] < near) continue;
-				}
+			const queue = partTriangles(row);
+			for (let qi = 0; qi < queue.length; qi++) {
+				const tri = queue[qi];
 				const normal = v3.unit(v3.cross(v3.sub(tri[1], tri[0]), v3.sub(tri[2], tri[0])));
+				if (!view.ortho) {
+					// Clip against the near plane so the ground under the camera is drawn.
+					const zs = tri.map((p) => v3.dot(v3.sub(p, view.eye), forward));
+					if (zs[0] < near && zs[1] < near && zs[2] < near) continue;
+					if (zs[0] < near || zs[1] < near || zs[2] < near) {
+						const poly = [];
+						for (let i = 0; i < 3; i++) {
+							const j = (i + 1) % 3;
+							if (zs[i] >= near) poly.push(tri[i]);
+							if (zs[i] >= near !== zs[j] >= near) {
+								const t = (near - zs[i]) / (zs[j] - zs[i]);
+								poly.push(v3.add(tri[i], v3.mul(v3.sub(tri[j], tri[i]), t)));
+							}
+						}
+						for (let i = 1; i + 1 < poly.length; i++) queue.push([poly[0], poly[i], poly[i + 1]]);
+						continue;
+					}
+				}
 				const lit = Math.min(1.25, (0.42 + 0.68 * Math.abs(v3.dot(normal, light)) * (v3.dot(normal, light) > 0 ? 1 : 0.35)) * glow);
 				const [a, b, c] = tri.map(project);
 				const minX = Math.max(0, Math.floor(Math.min(a[0], b[0], c[0])));
