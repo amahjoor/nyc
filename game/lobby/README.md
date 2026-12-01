@@ -8,7 +8,10 @@ The lobby starts at Broadway & Spring. Your email and username are private. Othe
 
 Players see each other's fitted character, clothing and animated pose. Within 180 metres of a neighborhood's simulation host, friends in the same street or interior share traffic, parked cars, pedestrians, police vehicles and officers, bicycles, damaged street furniture, and shop doors and windows. A player driving a car supplies its movement to the group. The lobby elects an active participant to run each neighborhood, relays street interactions, and supplies the city clock. A late joiner receives the current scene. When a host leaves, another nearby player takes over.
 
-World state is session-based. A neighborhood can repopulate when everyone leaves. Money, health, wanted level, inventory and jobs belong to each player. The lobby favors a player with an active pursuit when assigning neighborhood authority. Direct player-versus-player damage and shared mission progress are outside this playtest. A server restart clears the session record. The server accepts preset signals and assigns names from a fixed list.
+World state is session-based. A neighborhood can repopulate when everyone leaves. Money, health, wanted level, inventory and ordinary street jobs belong to each player. The lobby favors a player with an active pursuit when assigning neighborhood authority. Direct player-versus-player damage is outside this playtest. A server restart clears the session record. The server accepts preset signals and assigns names from a fixed list.
+
+
+The server checks the registered business, rebuilds its fixtures and checks the cook’s city position for each action. It runs the oven clock and credits the online wallets of the cooks who worked on the order and are still on shift. Each receives $256 for a counter order or $432 for a street delivery, plus crust and sequence tips. Other cooks can pick up a pie or box left by a departing coworker.
 
 ## Run a lobby
 

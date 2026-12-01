@@ -74,14 +74,14 @@ const validPeer = row => Array.isArray(row) && row.length===9 && Number.isSafeIn
   Number.isInteger(row[6]) && MODES[row[6]] && Number.isInteger(row[7]) && COLOURS[row[7]] &&
   Number.isInteger(row[8]) && row[8]>=-1 && row[8]<SIGNALS.length;
 
-export function createLobbyUI({scene,layers,sample,travel,route,showOnMap,announce,getShop,city,sampleMotion,account,offline}){
+export function createLobbyUI({scene,layers,sample,travel,route,showOnMap,announce,getShop,city,sampleMotion,account,offline,onPickup,pickupShirt}){
   const el=id=>document.getElementById('lobby-'+id);
   const peers=new Map(),dialog=el('dialog');
   const designs=new Map(), motion=new Map(), walkers=[];
   let doorSentAt=-Infinity;
   let id=0, host=0, seconds=0, serverTimeAt=0, publishedAt=-Infinity;
   let socket=null, joined=false, me='',capacity=0,online=0,lastSent=-Infinity,gate=null,best='',lastList='',space=null;
-  let assignedTint=0, connecting=false;
+  let assignedTint=0, connecting=false, pickup=false;
   function controls(){
     el('join').disabled=!!socket || connecting;el('leave').hidden=!socket;
     el('logout').hidden=!account.profile;
@@ -95,7 +95,7 @@ export function createLobbyUI({scene,layers,sample,travel,route,showOnMap,announ
   function reset(message){
     if(gate!==null)route(null,SPRINT[gate]);
     serverTimeAt=0;city.disconnect();designs.clear();motion.clear();host=0;id=0;publishedAt=-Infinity;
-    clearPeers();offline();joined=false;socket=null;gate=null;best='';space=null;
+    clearPeers();offline();joined=false;pickup=false;onPickup?.({court:null});socket=null;gate=null;best='';space=null;
     el('status').textContent=message;el('near').textContent='';el('race').textContent='Start Broadway sprint · $5,000';controls();
   }
   function leave(){
@@ -121,13 +121,15 @@ export function createLobbyUI({scene,layers,sample,travel,route,showOnMap,announ
       let m;try{m=JSON.parse(event.data);}catch{return conn.close(1002,'Invalid lobby message');}
       if(!m || typeof m!=='object')return;
       if(m.type==='welcome' && typeof m.name==='string'){
-        clearTimeout(timeout);joined=true;id=m.id;me=m.name;assignedTint=(m.id-1)%COLOURS.length;capacity=m.capacity;online=1;lastSent=-Infinity;controls();
+        clearTimeout(timeout);joined=true;pickup=m.pickup===true;id=m.id;me=m.name;assignedTint=(m.id-1)%COLOURS.length;capacity=m.capacity;online=1;lastSent=-Infinity;controls();
 
         el('status').textContent='Connected as '+me;
         if (closeOnWelcome && dialog.open) {
           dialog.close();
           announce('Connected to the online lobby · ' + me);
         }
+      }else if(joined && m.type==='pickup'){
+        onPickup?.(m);
       }else if(joined && m.type==='appearance'){
         designs.set(m.id,m.design);peers.get(m.id)?.character.dress(m.design);
       }else if(joined && m.type==='city' && m.space===space){
@@ -215,7 +217,11 @@ export function createLobbyUI({scene,layers,sample,travel,route,showOnMap,announ
     }
     return true;
   }
-  return {walkers,get joined(){return joined;},contact(event) {
+  return {walkers,get joined(){return joined;},get supportsPickup(){return joined&&pickup;},
+    sendPickup(command,value){
+      if(!joined || !pickup || socket?.readyState!==WebSocket.OPEN)return false;
+      socket.send(JSON.stringify(['pickup',command,value]));return true;
+    },contact(event) {
     if(!joined || host===id || socket?.readyState!==WebSocket.OPEN)return;
     if(event[0]==='door'){
       const now=performance.now();
@@ -253,7 +259,7 @@ export function createLobbyUI({scene,layers,sample,travel,route,showOnMap,announ
       p.group.visible=local.visible;
       const state=motion.get(peerId);
       p.figure.visible=!(p.mode>=1 && p.mode<=3 && state?.ride);
-      p.character.frame(state?.pose,p.figure.rotation.y,f,now);
+      p.character.frame(state?.pose,p.figure.rotation.y,f,now,pickupShirt?.(peerId));
     }
   }};
 }

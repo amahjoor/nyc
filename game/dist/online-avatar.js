@@ -1,5 +1,6 @@
 import { createHumanMesh } from './human-mesh.js';
 import { tidyPerson } from './human-designs.js';
+import { withTeamShirt } from './human-looks.js';
 
 // Transmit the final local skeleton, after clothing fit, locomotion and IK. Every
 // client builds its own mesh using the same design and installed garment assets.
@@ -18,23 +19,25 @@ export function capturePose(body, player) {
 
 export function remoteCharacter(group, layers, getShop) {
   let desired=tidyPerson(null), seen=null, body=null, pending=false, disposed=false, retry=0;
+  let shirt=null,seenShirt=null;
   let previousPose='', bytes='', target=null;
   function load(now) {
     const shop=getShop();
-    if(!shop || !desired || desired===seen || pending || now<retry)return;
-    const design=desired;pending=true;
-    shop(design,'near').then(built=>{
-      if(disposed || desired!==design)return;
+    if(!shop || !desired || (desired===seen && seenShirt===shirt) || pending || now<retry)return;
+    const design=desired,colour=shirt;pending=true;
+    shop(withTeamShirt(design,colour),'near').then(built=>{
+      if(disposed || desired!==design || colour!==shirt)return;
       const next=createHumanMesh(built,built.look);
       next.mesh.name='Player character';
       next.mesh.traverse(part=>layers.forEach(layer=>part.layers.enable(layer)));
       if(body){group.remove(body.mesh);body.dispose();}
-      body=next;target=next.mesh.quaternion.clone();group.add(body.mesh);seen=design;
+      body=next;target=next.mesh.quaternion.clone();group.add(body.mesh);seen=design;seenShirt=colour;
     }).catch(()=>{retry=performance.now()+3000;}).finally(()=>{pending=false;});
   }
   return {
     dress(design){desired=tidyPerson(design);},
-    frame(pose,heading,f,now){
+    frame(pose,heading,f,now,teamColour=null){
+      shirt=teamColour;
       load(now);
       if(!body)return;
       body.mesh.rotation.y=heading+(pose?.[3]||0);

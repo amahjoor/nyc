@@ -1,11 +1,15 @@
 import {openAccounts, accountRoutes} from './accounts.mjs';
 import {accountMailer} from './account-mail.mjs';
 import {createServer} from 'node:http';
+import {readFileSync} from 'node:fs';
+import {createPickupSessions} from './pickup-sessions.mjs';
 import {pathToFileURL} from 'node:url';
 import {WebSocketServer, WebSocket} from 'ws';
 import {LEGACY_PROTOCOL,PROTOCOL,TICK_MS,RADIUS,MAX_NEARBY,MODES,SIGNALS,SPRINT,SPRINT_REWARD,COLOURS} from '../dist/lobby-protocol.js';
 
 import { SCENE_INTERVAL, SCENE_RADIUS, validCar, validScene, validPane } from '../dist/shared-scene.js';
+
+const {courts}=JSON.parse(readFileSync(new URL('../dist/courts.json',import.meta.url)));
 
 const streets = ['Canal','Mulberry','Vestry','Bleecker','Mercer','Orchard','Prince','Bowery'];
 const gridKey = (x,z) => Math.floor(x/RADIUS)+','+Math.floor(z/RADIUS);
@@ -15,7 +19,11 @@ const withinGate = (p, gate) => p.space==='street' && Math.hypot(p.x-gate.x,p.z-
 
 export function createLobby({limit=512, origins=null, accounts=null, accountOrigins=new Set(), clock=()=>performance.now()}={}) {
   if (!Number.isInteger(limit) || limit<1 || limit>4096) throw Error('Capacity must be 1–4096');
-  const players = new Map();
+  const players = new Map(), pickup=createPickupSessions(courts,send);
+  let pickupClock=clock();
+  const pickupTimer=setInterval(()=>{
+    const now=clock();pickup.advance((now-pickupClock)/1000,Date.now());pickupClock=now;
+  },1000/60);
   accounts?.onRevoke(id=>{
     for(const p of players.values())if(p.account===id)p.ws.close(4401,'Session ended');
   });
@@ -82,10 +90,10 @@ export function createLobby({limit=512, origins=null, accounts=null, accountOrig
       profiles:new Map(),pose:null,ride:null,awake:true,heat:0,lastState:0});
     if (account) { const saved=accounts.profile(account); p.profile=saved.design; p.revision=saved.revision; }
     players.set(id,p);
-    send(ws,{type:'welcome',id,name,capacity:limit});
+    send(ws,{type:'welcome',id,name,capacity:limit,pickup:p.modern});
     ws.on('pong',()=>{p.alive=true;});
     ws.on('error',()=>ws.terminate());
-    ws.on('close',()=>players.delete(id));
+    ws.on('close',()=>{pickup.leave(p,false);players.delete(id);});
     ws.on('message',(bytes,binary)=>{
       if(ws.readyState!==WebSocket.OPEN) return;
       const now=Date.now();
@@ -94,7 +102,9 @@ export function createLobby({limit=512, origins=null, accounts=null, accountOrig
       let m;
       try{m=JSON.parse(bytes);}catch{return ws.close(1007,'Invalid JSON');}
       if(!Array.isArray(m)) return ws.close(1008,'Invalid message');
-      if(m[0]==='state'){
+      if(p.modern && m[0]==='pickup'){
+        pickup.message(p,m,now);
+      }else if(m[0]==='state'){
         const [,x,y,z,angle,mode,space,tint]=m;
         if(m.length!==8 || !bounded(x,65000) || !bounded(z,65000) || !bounded(y,2500) ||
           !bounded(angle,100) || !Number.isInteger(mode) || !MODES[mode] ||
@@ -105,6 +115,7 @@ export function createLobby({limit=512, origins=null, accounts=null, accountOrig
         }
         Object.assign(p,{x,y,z,angle,mode,space,tint,seen:true});
         p.lastState=now;
+        if(p.pickup && (p.space!=='street' || p.mode!==0))pickup.leave(p);
         raceUpdate(p);
       }else if(!account && p.modern && m[0]==='appearance'){
         if (!m[1] || m[1].v!==2 || bytes.length>16384 ||
@@ -146,6 +157,7 @@ export function createLobby({limit=512, origins=null, accounts=null, accountOrig
     });
   });
   const tick=setInterval(()=>{
+    pickup.broadcast();
     const grid=new Map(), localLists=new Map(), now=Date.now();
     const heading='{"type":"snapshot","online":'+players.size+',"best":'+JSON.stringify(best)+',"near":[';
     for(const p of players.values()) {
@@ -217,7 +229,7 @@ export function createLobby({limit=512, origins=null, accounts=null, accountOrig
     }
   },15000);
   return {server, async close(){
-    clearInterval(tick);clearInterval(heartbeat);
+    clearInterval(tick);clearInterval(heartbeat);clearInterval(pickupTimer);
     for(const p of players.values())p.ws.terminate();
     sockets.close();
     if(server.listening) await new Promise(resolve=>server.close(resolve));

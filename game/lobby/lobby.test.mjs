@@ -287,3 +287,31 @@ test('public lobby uses saved characters, tracks sprint cash, and resists client
   await accounts.request('logout',{},a.token);
   assert.equal((await disconnected)[0],4401);
 });
+for(const sport of ['soccer','basketball'])test('two real clients share pickup '+sport+' and the server rejects a remote join',async t=>{
+  const {courts}=JSON.parse(readFileSync(new URL('../dist/courts.json',import.meta.url)));
+  const id=courts.findIndex(c=>c.sport===sport),court=courts[id];
+  const lobby=createLobby({limit:2});t.after(()=>lobby.close());
+  lobby.server.listen(0,'127.0.0.1');await once(lobby.server,'listening');
+  const url='ws://127.0.0.1:'+lobby.server.address().port+'/lobby';
+  const a=new WebSocket(url,PROTOCOL),b=new WebSocket(url,PROTOCOL);
+  const [one,two]=await Promise.all([a,b].map(ws=>wait(ws,m=>m.type==='welcome')));
+  assert.ok(one.pickup && two.pickup);
+  const send=(ws,row)=>ws.send(JSON.stringify(row));
+  send(a,['state',0,0,0,0,0,'street',0]);
+  send(a,['pickup','join',id]);
+  await wait(a,m=>m.type==='pickup' && m.error);
+  for(const ws of [a,b]){
+    send(ws,['state',court.x,0,court.z,0,0,'street',0]);
+    send(ws,['pickup','join',id]);
+  }
+  const [first,second]=await Promise.all([wait(a,m=>m.court===id),wait(b,m=>m.court===id)]);
+  assert.notEqual(first.state.players[first.slot].team,second.state.players[second.slot].team);
+  const shared=await wait(a,m=>m.court===id && m.state.phase==='play' && m.state.players[second.slot].user===two.id);
+  assert.equal(shared.state.players[first.slot].user,one.id);
+  const before=shared.state.players[first.slot].v;
+  send(a,['pickup','input',[0,1,0,0,1,0,0,0,0]]);
+  await wait(b,m=>m.court===id && m.state.players[first.slot].v>before+.06);
+  b.close();
+  const after=await wait(a,m=>m.court===id && m.state.players[second.slot].user===null);
+  assert.deepEqual(after.state.score,[0,0]);
+});

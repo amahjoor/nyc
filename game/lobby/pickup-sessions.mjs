@@ -1,0 +1,69 @@
+import { createPickupMatch, pickupCourtSize, pickupInput, toCourt, validPickupInput } from '../dist/pickup-match.js';
+
+const idle=[0,0,0,0,0,0,0,0,0];
+
+export function createPickupSessions(courts,send) {
+  const sessions=new Map();
+  function leave(player, notify=true) {
+    const session=player.pickup;
+    if(!session)return;
+    session.match.leave(player.id);
+    session.members.delete(player);
+    player.pickup=null;
+    if(!session.members.size)sessions.delete(session.id);
+    if(notify)send(player.ws,{type:'pickup',court:null});
+  }
+  return {
+    leave,
+    message(player,message,now) {
+      const [,command,value]=message;
+      if(command==='join'){
+        const source=Number.isInteger(value)?courts[value]:null;
+        const court=source && pickupCourtSize(source);
+        const point=court && toCourt(court,player.x,player.z);
+        if(!point || player.space!=='street' || player.mode!==0 || now-player.lastState>2000 ||
+          Math.abs(point.u)>court.length/2+6 || Math.abs(point.v)>court.width/2+6){
+          send(player.ws,{type:'pickup',error:'Walk onto the court to join.'});return;
+        }
+        if(player.pickup?.id===value)return;
+        leave(player,false);
+        let session=sessions.get(value);
+        if(!session){
+          session={id:value,match:createPickupMatch(court),members:new Map()};
+          sessions.set(value,session);
+        }
+        const slot=session.match.join(player.id);
+        if(slot===null){send(player.ws,{type:'pickup',error:'This game is full.'});return;}
+        player.pickup=session;player.pickupAt=now;
+        session.members.set(player,slot);
+        session.match.start();
+        send(player.ws,{type:'pickup',court:value,slot,state:session.match.snapshot()});
+        return;
+      }
+      if(command==='leave'){leave(player);return;}
+      const session=player.pickup;
+      if(!session)return;
+      if(command==='restart'){session.match.start();return;}
+      if(command==='input' && validPickupInput(value)){
+        player.pickupAt=now;
+        session.match.input(session.members.get(player),pickupInput(value,session.match.court.sport));
+      }
+    },
+    advance(seconds,now) {
+      for(const session of sessions.values()){
+        for(const [player,slot] of session.members){
+          if(now-player.pickupAt>8000){leave(player);continue;}
+          if(now-player.pickupAt>360)session.match.input(slot,pickupInput(idle));
+        }
+        session.match.advance(seconds);
+      }
+    },
+    broadcast() {
+      for(const session of sessions.values()){
+        const state=session.match.snapshot();
+        for(const [player,slot] of session.members)if(player.ws.readyState===1 && player.ws.bufferedAmount<65536)
+          send(player.ws,{type:'pickup',court:session.id,slot,state});
+      }
+    }
+  };
+}
