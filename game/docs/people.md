@@ -72,6 +72,38 @@ Punches, running collisions and moving cars transfer momentum on contact. A ligh
 
 Cups and trays follow the fitted palm through turns and seating transitions. A nearby officer facing the player can raise their pistol during an arrest. The officer who moves in to cuff them frees both hands.
 
+## Getting to know someone
+
+Press **G** near a pedestrian and choose **Talk for a while**. Ask **What’s been on your mind lately?** and follow up on something they actually say. Someone whose sister just got a community-radio slot can tell you what they plan to ask on air. A more private person takes longer to offer their number. When they agree, choose **Save**. That conversation, including any hurt feelings, goes with them into Contacts.
+
+Open **Phone → Contacts → Make plans**, or text an invitation such as “Want to grab food?” The NPC can accept, turn you down, or suggest a quieter outing. An accepted plan names a nearby open restaurant, café or bar. Get directions and meet the person on foot. Press **G** at the venue or choose **Join them** on the phone. During the visit you can suggest sharing the house special, ask about their life, or spend the visit looking at your phone. Their response and the venue carry into later conversations. Pending plans survive a reload and can be canceled from the same screen.
+
+Friends can talk about how they feel. A first date requires reciprocated interest. Becoming a couple is a separate conversation. A close friend can want to keep things platonic. Dates are available to adult characters and bar outings to characters aged 21 and over.
+
+### Walking together
+
+Choose **Go for a walk** in **Make plans** or text “Want to go for a walk?” Meet outside the named business and press **G**. You can also take a walk before a meal or stay together after the visit. If you start from inside, your friend waits out front.
+
+Walk down the block and your friend takes a place by your shoulder. In a narrow passage they fall in behind you. They use the surveyed crossings, wait for traffic and the walk signal, and finish crossing when the light changes. Press **G** beside them to catch up, ask them to wait, or choose **Show me the way to the corner** on a mapped sidewalk. When they lead, they slow to a stop if you fall behind. If you split up, **View your plans → Get directions** leads back to their position. Either of you can lead again from there.
+
+Choose **Talk for a while** to open a conversation with this friend on the sidewalk. Walking a block together and following up on something they told you can build closeness. You can say goodbye in person or end the hangout from the phone. Their position, the remaining walk to the corner and shared memories survive a reload.
+
+Moussaïd and colleagues observed that people walking in groups adjust their spacing to pedestrian density and often walk side by side when space permits. NYC DOT distinguishes streets by pedestrian demand and the clear space people need to pass. The game applies those observations to the space available on each block. [Pedestrian group observations](https://doi.org/10.1371/journal.pone.0010047) · [NYC DOT Pedestrian Mobility Plan](https://www.nyc.gov/html/dot/html/pedestrians/pedestrian-mobility.shtml)
+
+### When a friend texts first
+
+A saved friend can suggest a place, check in, bring up your last visit, or send news about someone they mentioned. Ask about the community-radio show on the street, for example, and that friend can later text about their sister going on air. You can answer in your own words or tap a suggested reply. Ask “Where exactly?” or “What time?” to clarify an invitation. It becomes a plan when you accept. Another time is a valid answer. A close friend may check in once after several quiet days. Leaving a message unanswered carries no relationship penalty.
+
+Personality and closeness set the time between messages. Shared plans, quiet hours, work and ongoing conversations affect delivery. Visits and serious disagreements can give a friend a particular reason to reach out. The timing uses the city clock and is tuned for play. Hall’s friendship studies linked shared leisure and catching up to changes in closeness. Liu and colleagues found that people often underestimated how much a friend would appreciate an unexpected check-in. [Hall’s friendship studies](https://doi.org/10.1177/0265407518761225) · [Liu and colleagues on reaching out](https://www.apa.org/pubs/journals/releases/psp-pspi0000402.pdf)
+
+### What shapes a response
+
+The game gives each person a stable level of sociability, warmth, planning, sensitivity and curiosity. These are gameplay adaptations of the five domains in Soto and John’s personality research. Fleeson’s diary studies found substantial variation in how the same person behaved across situations. In the game, a quiet acquaintance can turn down a bar invitation and happily take a booth there with a close friend. [Soto and John, 2017](https://pubmed.ncbi.nlm.nih.gov/27055049/) · [Fleeson, 2001](https://pubmed.ncbi.nlm.nih.gov/11414368/)
+
+A personal tie, an ideal and a flaw give those tendencies something to act on. The sister with the radio slot gives the player a better opening than a personality label would. This draws on the character prompts in D&D’s 2014 rules. Following up on a disclosure takes inspiration from diary research linking perceived responsiveness and disclosure with felt intimacy. [D&D character backgrounds](https://www.dndbeyond.com/sources/dnd/basic-rules-2014/personality-and-background) · [Laurenceau, Barrett and Pietromonaco, 1998](https://pubmed.ncbi.nlm.nih.gov/9599440/)
+
+BitLife’s influence is the short, consequential choice. Concrete Jungle puts that choice at a place you can visit again. The local dialogue model receives the character, the relationship and recent history. The game decides whether a number was exchanged, a date was accepted and a meetup took place. Those decisions also work on a static host. [BitLife, Candywriter](https://apps.apple.com/us/app/bitlife-life-simulator/id1374403536) · [Character rules](../dist/npc-character.js) · [Outings](../dist/social-outings.js)
+
 ## Rebuild
 
 ```sh

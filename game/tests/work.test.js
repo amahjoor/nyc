@@ -161,6 +161,19 @@ test('asking for change leaves the other actions available with the same passerb
   assert.equal(f.sim.cash,cash);
 });
 
+test('a seated pedestrian declines in their own words and stays in their seat',()=>{
+  const f=fixture(),seat={x:3,z:4},spoken=[];
+  Object.assign(f.person,{state:'rest',sitting:true,seat,x:3,z:4});
+  f.work.random=()=>0;
+  f.work.speak=(actor,line)=>{assert.equal(actor,f.person);spoken.push(line);};
+  f.work.street();f.choose('Ask for spare change');
+  assert.equal(spoken.length,1);
+  assert.equal(reactionKind(spoken[0]),'decline');
+  assert.equal(f.sim.notice,'“'+spoken[0]+'”');
+  assert.deepEqual([f.person.state,f.person.sitting,f.person.seat,f.person.x,f.person.z],['rest',true,seat,3,4]);
+  assert.equal(f.sim.cash,0);
+});
+
 test('street donations, wallet theft and till theft have different consequences', () => {
   const f = fixture();f.work.street();assert.equal(f.screen().inPerson, true);f.choose('Ask for spare change');assert.equal(f.sim.cash, 4);assert.equal(f.sim.heat, 0);
   const g=fixture();g.sim.police._random=()=>.9;

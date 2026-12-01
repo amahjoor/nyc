@@ -1,9 +1,13 @@
 import { reactionKind, noteContact } from '../dist/street-reactions.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {Readable} from 'node:stream';
+import {EventEmitter} from 'node:events';
 import {Work} from '../dist/work.js';
 import {encounter,savedConversations,streetReply} from '../dist/street-talk.js';
 import {chatFrames} from '../dist/chat-stream.js';
+import {characterFor, personalQuestion} from '../dist/npc-character.js';
+import {handleStreetChat} from '../scripts/street-chat.mjs';
 
 function fixture(reply) {
   const person={state:'walk',resident:{id:71}},sim={player:{},cash:0};
@@ -142,9 +146,9 @@ test('simultaneous warmups share a model load and recover when GPU allocation fa
 test('saving an offered number connects the same street identity to phone history on a later visit',async()=>{
   const history={bond:'Close friends',mood:'Guarded',unresolvedConflict:'You ditched me.'};
   const contexts=[];let saved;
-  const f=fixture(async(identity,facts,rows)=>{
+  const f=fixture(async(identity,facts)=>{
     contexts.push(facts);
-    return {text:'Yeah, let’s keep in touch.',action:rows.at(-1).text.includes('numbers')?'number':null};
+    return {text:'Nice weather for a walk.'};
   });
   f.work.phone=()=>({
     exchangeNumbers(identity,entry){saved={identity,rows:[...entry.rows]};},
@@ -152,8 +156,19 @@ test('saving an offered number connects the same street identity to phone histor
   });
   f.open();
   await f.panel.send('How’s your day?');
+  assert.ok(!f.panel.options.some(option=>option.name==='Ask to exchange numbers'));
+  await f.panel.send('Want to exchange numbers?');
+  assert.match(f.panel.rows.at(-1).text,/get to know you/);
+  await f.panel.send(personalQuestion);
+  const question=characterFor('resident/71').bond[1];
+  await f.panel.options.find(option=>option.name===question).choose();
+  const closeness=f.work.record.conversations[0].relationship.closeness;
+  await f.panel.send(question);
+  assert.equal(f.work.record.conversations[0].relationship.closeness,closeness);
+  f.panel.close();f.work.restore(structuredClone(f.work.record));f.open();
+  await f.panel.send('Why does that mean so much to you?');
+  await f.panel.send('Is there anything I can do to help?');
   await f.panel.options.find(option=>option.name==='Ask to exchange numbers').choose();
-  assert.ok(contexts.at(-1).actions.includes('number'));
   assert.equal(saved,undefined);
   f.panel.options.find(option=>option.name.startsWith('Save ')).choose();
   assert.equal(saved.identity.key,'resident/71');
@@ -173,4 +188,29 @@ test('a second shove changes the opening and an apology resolves it immediately 
   assert.equal(reactionKind(f.panel.rows.at(-1).text),'apology');
   assert.equal(contexts.length,1);assert.equal(f.person.streetContact,undefined);
   assert.ok(!f.panel.options.some(o=>o.name==='Sorry I bumped into you.'));
+});
+
+test('free-form street dialogue sends the personality and current relationship to the model and applies its event',async t=>{
+  const scenes=[];
+  t.mock.method(globalThis,'fetch',async(url,request)=>{
+    const input=JSON.parse(request.body);
+    if(url==='http://127.0.0.1:11434/api/chat'){
+      scenes.push(JSON.parse(input.messages[0].content.split('\n').at(-1)));
+      const turn={text:'That stung.',action:'none',event:'hurt',followUp:'Can we talk about it?'};
+      return Response.json({message:{content:JSON.stringify(turn)}});
+    }
+    assert.equal(url,'./api/street/chat');
+    const req=Object.assign(Readable.from([Buffer.from(request.body)]),{method:'POST',headers:{'content-type':'application/json'}});
+    const res=new EventEmitter();
+    res.writeHead=status=>{res.status=status;};res.end=body=>{res.body=body;};
+    await handleStreetChat(req,res);
+    return new Response(res.body,{status:res.status,headers:{'content-type':'application/json'}});
+  });
+  const f=fixture(streetReply);f.person.sitting=true;f.open();await f.panel.send('I made fun of your work behind your back.');
+  assert.equal(scenes[0].posture,'seated');
+  assert.ok(scenes[0].personality.includes(characterFor('resident/71').ideal));
+  assert.equal(scenes[0].relationship.mood,'At ease');
+  assert.equal(f.work.record.conversations[0].relationship.tension,3);
+  await f.panel.send('I wanted to talk about yesterday.');
+  assert.equal(scenes[1].relationship.mood,'Guarded');
 });

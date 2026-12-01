@@ -11,6 +11,10 @@ import { searchDestinations } from './geocoder.js';
 import { formatMoney } from './money.js';
 import { advanceRelationship, messageWindow, readRelationship, relationshipContext } from './phone-relationships.js';
 import { mechanicReply, requestContactReply } from './phone-messages.js';
+import {characterFor, characterBrief, personalTurn, interestQuestion, sharesNumber, romanceAllowed} from './npc-character.js';
+import {createOutings, invitationKind, planQuestion, outings} from './social-outings.js';
+import {answerReach, nextReach, reachOut, readCadence, suggestedResponse} from './friend-messages.js';
+import {MEMBERS, outfitCount} from './human-cast.js';
 // The in-game handset shares places, jobs, transport and balances with the world.
 //
 // It is a panel of the page, built in index.html; this module fills it in and
@@ -60,20 +64,23 @@ export function listPlaces(places, { category = 'all', query = '', x = 0, z = 0,
  * the places within reach. The live state supplies the clock, location and
  * wallet and checking balances. App actions go back to the game.
  */
-export function createPhone({ $, canUse = () => true, isClosed, places = () => [], state = () => ({}), onDirections = () => {}, onTransport = () => {}, onWork = () => {}, onDrive = () => {}, onMap = () => {}, onOpenChange = () => {}, onTap = () => {}, onSound = () => {}, showTap = () => true, onMechanic = () => {}, mechanicQuote = () => null, onCab = () => {}, searchMapPlaces, worldMap, loadMapPlaces, previewScene, onCapture = () => '', onTrade = () => '', onPaymentPreference = () => {}, generateMaya, generateContact, streetMemory = () => null, rides, roads = () => [], storage, destinations = () => [], searchCity = async () => [] } = {}) {
-  const titles = {home:'Home', nearby:'Nearby', place:'Place', contacts:'Contacts', contact:'Contact', messages:'Messages', thread:'Message', call:'Call', camera:'Camera', gallery:'Gallery', photo:'Photo', bank:'Bank', market:'Stocks', order:'Stock detail', list:'Work', maps:'Maps', rides:'D Ride', settings:'Settings', wallpaper:'Wallpaper'};
+export function createPhone({ $, canUse = () => true, isClosed, places = () => [], meetingPlaces = places, meet, cornerWalk, chat, speak, notice, readyToMeet, state = () => ({}), onDirections = () => {}, onTransport = () => {}, onWork = () => {}, onDrive = () => {}, onMap = () => {}, onOpenChange = () => {}, onTap = () => {}, onSound = () => {}, showTap = () => true, onMechanic = () => {}, mechanicQuote = () => null, onCab = () => {}, searchMapPlaces, worldMap, loadMapPlaces, previewScene, onCapture = () => '', onTrade = () => '', onPaymentPreference = () => {}, generateMaya, generateContact, streetMemory = () => null, rides, roads = () => [], storage, destinations = () => [], searchCity = async () => [] } = {}) {
+  const titles = {home:'Home', nearby:'Nearby', place:'Place', contacts:'Contacts', contact:'Contact', plans:'Make plans', messages:'Messages', thread:'Message', call:'Call', camera:'Camera', gallery:'Gallery', photo:'Photo', bank:'Bank', market:'Stocks', order:'Stock detail', list:'Work', maps:'Maps', rides:'D Ride', settings:'Settings', wallpaper:'Wallpaper'};
   // Contacts is the address book. Calls start from a person, or from their
   // texts. Messages is the inbox. There is no keypad: these are the only numbers.
   const contacts = [
     {id:'mechanic',name:'Mechanic',initials:'M',role:'Roadside assistance',note:'Repair your current car or a nearby burned-out cab. $'+CALL_OUT+' call-out plus repairs.',call:onMechanic,
       seed:[`Hey, got your number. Call-out is ${formatMoney(CALL_OUT)} if you ever get stuck. Text me what's wrong first.`],
       reply:rows=>mechanicReply(rows,mechanicQuote())},
-    {id:'maya',name:'Maya',initials:'M',role:'Friend',note:'Friend from the city',social:true,seed:['hey you still in the city?'],seedRead:true},
+    {id:'maya',name:'Maya',initials:'M',role:'Friend',note:'Friend from the city',social:true,character:characterFor('maya'),seed:['hey you still in the city?'],seedRead:true},
   ];
   let listing=null, listPage=0, visibleJobs=[], mine=false, contact=null;
   const messagesKey='nyc-phone-messages', photosKey='nyc-phone-photos', SHOTS=8;
   const relationships=new Map(), threads=new Map(), seen=new Map(), replies=new Map(), activity=new Map(), inbox=[];
-  let messageClock=0, messageSerial=0;
+  const cadences=new Map();
+  const plans=createOutings({places:meetingPlaces,state,isClosed,relationships,save:saveThreads,meet,cornerWalk,chat,speak,notice,readyToMeet,onVisit:person=>afterContact(person,true)});
+  let planNote='';
+  let messageClock=0, messageSerial=0, nextSocialCheck=0, lastWalkSave=null;
   const preview=$('message-preview'), previewQueue=[];
   let previewUntil=0;
   preview.hidden=true;
@@ -111,13 +118,23 @@ export function createPhone({ $, canUse = () => true, isClosed, places = () => [
     for(const key of Object.keys(prefs))$('phone-pref-'+key).setAttribute('aria-checked',String(prefs[key]));
   }
   applyPreferences();
+  function contactLook(look) {
+    if (!Number.isInteger(look?.member) || look.member < 0 || look.member >= MEMBERS) return null;
+    const copy={member:look.member, outfit:typeof look.outfit==='string'?look.outfit.slice(0,24):'casual'};
+    if (Number.isInteger(look.variant) && look.variant>=0 && look.variant<outfitCount(look.member)) copy.variant=look.variant;
+    for (const key of ['kit','top','bottom','skin','hair','height','build','pace']) {
+      if (Number.isFinite(look[key])) copy[key]=look[key];
+    }
+    return copy;
+  }
   function streetContact(key,profile) {
     if(!/^(resident|walker)\/.{1,100}$/.test(key) || typeof profile?.name!=='string' || !profile.name.trim())return null;
     const name=profile.name.trim().slice(0,32);
     const background=typeof profile.background==='string'?profile.background.slice(0,240):'';
     const meeting=Array.isArray(profile.meeting)?profile.meeting.slice(-4).filter(row=>['me','them'].includes(row?.who) && typeof row.text==='string').map(({who,text})=>({who,text:text.slice(0,160)})):[];
     const street=typeof profile.street==='string'?profile.street.slice(0,80):'';
-    return {id:key,name,initials:name[0],social:true,role:'Acquaintance',note:street?'Met on '+street:'Met in the city',profile:{name,background,meeting,street}};
+    const look=contactLook(profile.look);
+    return {id:key,name,initials:name[0],social:true,role:'Acquaintance',note:street?'Met on '+street:'Met in the city',character:characterFor(key,look),profile:{name,background,meeting,street,look}};
   }
   function loadPhoneMemory(){
     let saved=null, shots=null;
@@ -129,7 +146,11 @@ export function createPhone({ $, canUse = () => true, isClosed, places = () => [
     }
     for(const person of contacts){
       const record=saved?.[person.id];
-      if(person.social)relationships.set(person.id,readRelationship(record?.relationship ?? (person.profile?{closeness:2}:null)));
+      if(person.social){
+        relationships.set(person.id,readRelationship(record?.relationship ?? (person.profile?{closeness:2}:null)));
+        cadences.set(person.id,readCadence(record?.cadence));
+        plans.restore(person,record?.outing);
+      }
       const rows=Array.isArray(record)?record:Array.isArray(record?.rows)?record.rows:[];
       const clean=rows.filter(row=>row&&(row.who==='me'||row.who==='them')&&typeof row.text==='string').slice(-40);
       threads.set(person.id, clean.length?clean:(person.seed||[]).map(text=>({who:'them',text,time:''})));
@@ -148,7 +169,9 @@ export function createPhone({ $, canUse = () => true, isClosed, places = () => [
     for(const person of contacts){
       const pending=replies.get(person.id);
       data[person.id]={profile:person.profile,seen:seen.get(person.id)||0,rows:threads.get(person.id)||[],pending:Boolean(pending),
-        relationship:relationships.get(person.id),failed:pending?.failed===true,activity:activity.get(person.id)};
+        relationship:relationships.get(person.id),cadence:cadences.get(person.id),failed:pending?.failed===true,activity:activity.get(person.id)};
+      const plan=plans.active;
+      if(plan?.person===person)data[person.id].outing={kind:plan.kind,place:plan.place,walk:plan.walk};
     }
     try{storage?.setItem(messagesKey,JSON.stringify(data));}catch{}
   }
@@ -196,6 +219,11 @@ export function createPhone({ $, canUse = () => true, isClosed, places = () => [
       renderedMessage=last;
     }
     const pending=replies.get(contact.id);
+    const suggestions=pending?[]:suggestedResponse(last,contact);
+    $('phone-thread-suggestions').hidden=!suggestions.length;
+    for (const [i,id] of ['phone-thread-answer','phone-thread-later'].entries()) {
+      $(id).hidden=!suggestions[i];$(id).textContent=suggestions[i] || '';
+    }
     const typingHidden=!pending || pending.failed===true, retryHidden=!pending?.failed;
     const statusChanged=typing.hidden!==typingHidden || retry.hidden!==retryHidden;
     typing.hidden=typingHidden;
@@ -210,15 +238,16 @@ export function createPhone({ $, canUse = () => true, isClosed, places = () => [
     saveThreads();
     show('thread');
   }
-  function sendThread(){
+  function sendThread(suggestion){
     if(screen!=='thread'||!contact)return;
-    const text=$('phone-thread-draft').value.trim().slice(0,140);
+    const text=(typeof suggestion==='string'?suggestion:$('phone-thread-draft').value).trim().slice(0,140);
     if(!text)return;
     const rows=appendMessage(contact,{who:'me',text,time:state().clock||''});
+    afterContact(contact);
     replies.get(contact.id)?.controller?.abort();
     replies.set(contact.id,{until:messageClock+Math.min(2.8,1.1+text.length*.018)});
     seen.set(contact.id,rows.length);
-    $('phone-thread-draft').value='';
+    if(typeof suggestion!=='string')$('phone-thread-draft').value='';
     saveThreads();
     render();
     scrollToLatest();
@@ -251,7 +280,7 @@ export function createPhone({ $, canUse = () => true, isClosed, places = () => [
   }
   function deliverReply(person,pending,reply,interpretation){
     if(replies.get(person.id)!==pending)return;
-    if(person.social)relationships.set(person.id,advanceRelationship(relationships.get(person.id),interpretation,threads.get(person.id)));
+    if(person.social)applyExchange(person,interpretation,threads.get(person.id));
     const reading=open && screen==='thread' && contact===person && atLatest();
     const message=typeof reply==='string'?{text:reply}:reply;
     const rows=appendMessage(person,{...message,who:'them',time:state().clock||''});
@@ -269,10 +298,50 @@ export function createPhone({ $, canUse = () => true, isClosed, places = () => [
       else deliverReply(person,pending,person.reply(rows,now));
     }
   }
+  function afterContact(person, soon=false) {
+    const cadence=cadences.get(person.id);
+    if (!cadence) return;
+    cadence.awaiting=false;cadence.checkedBack=false;
+    const minute=state().socialMinute;
+    if (Number.isSafeInteger(minute)) cadence.due=nextReach(person,relationships.get(person.id),minute,cadence.count,soon);
+  }
+  function receiveFirstText(now) {
+    const minute=now.socialMinute;
+    if (!Number.isSafeInteger(minute) || minute<0 || now.socialAvailable===false) return;
+    let latest=-Infinity, candidate=null, dirty=false;
+    for (const person of contacts) {
+      const c=cadences.get(person.id);
+      if (!c) continue;
+      const bond=relationships.get(person.id);
+      if (c.due==null) {c.due=nextReach(person,bond,minute,c.count,true);dirty=true;}
+      if (c.sent!=null) latest=Math.max(latest,c.sent);
+      const activeThread=open && contact===person && ['thread','call','plans'].includes(screen);
+      const giveSpace=c.awaiting && (c.checkedBack || c.sent==null || bond.closeness<7 || bond.tension ||
+        minute-c.sent<(7-person.character.sociability)*1440);
+      if (c.due>minute || giveSpace || replies.has(person.id) || activeThread || plans.active?.person===person) continue;
+      if (now.hours<9 || now.hours>=21 || now.jobActive) continue;
+      if (!candidate || c.due<cadences.get(candidate.id).due) candidate=person;
+    }
+    if (candidate && minute-latest>=120) {
+      const c=cadences.get(candidate.id),bond=relationships.get(candidate.id);
+      const row=reachOut(candidate,bond,c,now,plans.active?()=>[]:meetingPlaces,isClosed);
+      if (row) {
+        appendMessage(candidate,{...row,who:'them',time:now.clock || '',source:'game'});
+        c.checkedBack=c.awaiting;c.count++;c.sent=minute;c.awaiting=true;
+        if (row.outreach==='news') c.sharedUpdate=true;
+        if (row.outreach==='visit') c.remembered=bond.lastOuting;
+        if (row.outreach==='space') c.addressed=bond.conflict;
+      }
+      c.due=nextReach(candidate,bond,minute,c.count);dirty=true;
+    }
+    if (dirty) {saveThreads();if(open)render();}
+  }
   async function receiveSocialReply(person,pending,rows,now){
     pending.controller=new AbortController();
     const transcript=rows.slice(-messageWindow);
-    const relationship=relationshipContext(relationships.get(person.id));
+    const bond=relationships.get(person.id), relationship=relationshipContext(bond);
+    const romance=romanceAllowed(person.character,bond,now.playerAge);
+    relationship.openToDating &&= romance;
     const previous=transcript.findLast(row=>row.who==='them' && row.placeId!=null);
     const nearby=[];
     const addSpot=(kind,id)=>{
@@ -282,18 +351,27 @@ export function createPhone({ $, canUse = () => true, isClosed, places = () => [
     if(previous && ['food','coffee','pizza'].includes(previous.topic))addSpot(previous.topic,previous.placeId);
     for(const kind of ['pizza','coffee','food'])addSpot(kind);
     try {
-      const context={clock:now.clock,street:now.street,onShift:now.jobActive,nearby,relationship};
+      const plan=plans.active;
+      const context={clock:now.clock,street:now.street,onShift:now.jobActive,nearby,relationship,romance,
+        personality:characterBrief(person.character),plan:plan?.person===person ? planDescription(plan) : ''};
       if(person.profile){
         const encounter=streetMemory(person.id);
         context.contact={...person.profile,meeting:encounter?.rows?.slice(-4) ?? person.profile.meeting,playerName:encounter?.playerName};
       }
-      const answer=await socialModel(transcript,context,pending.controller.signal);
+      const latest=transcript.at(-1).text, invite=invitationKind(latest);
+      const opening=transcript.findLast(row=>row.who==='them');
+      const local=answerReach(opening,latest,person,now,plans.invite) ?? (planQuestion(latest) ? {text:meetingReminder(person.id)} :
+        invite ? {text:plans.invite(person,invite)} : personalTurn(person.character,bond,transcript,now.playerAge));
+      const answer=local || await socialModel(transcript,context,pending.controller.signal);
       const content=typeof answer==='string'?answer:answer?.text;
       const text=typeof content==='string'?content.trim():'';
       if(text && text.length<=240){
         const spot=nearby.find(item=>text.toLowerCase().includes(item.name.toLowerCase()));
         const model=typeof answer?.model==='string'?answer.model.slice(0,100):null;
-        const reply={text,source:answer?.source==='scripted'?'scripted':'model',model,topic:spot?.kind||'chat'};
+        const reply={text,source:local?'game':answer?.source==='scripted'?'scripted':'model',model,topic:spot?.kind||'chat'};
+        if (local?.outreach==='invite') {
+          reply.outreach='invite';reply.offer=local.offer;cadences.get(person.id).awaiting=true;
+        }
         if(spot)reply.placeId=spot.id;
         deliverReply(person,pending,reply,answer);
         return;
@@ -385,7 +463,7 @@ export function createPhone({ $, canUse = () => true, isClosed, places = () => [
     if(screen==='rides' && (!rides?.trip || rides.choosing) && (quote || quoting))return 'rides';
     if(screen==='list' && listing?.board && jobMenu)return 'list';
     if(screen==='list')return listing?.app==='maps' || listing?.app==='rides'?listing.app:listing?.onBack?'list':'home';
-    return ({order:'market',market:marketParent,wallpaper:'settings',place:placeParent,nearby:nearbyParent,contact:'contacts',thread:'messages',call:call?.from||'contact',gallery:'camera',photo:'gallery'})[screen] || 'home';
+    return ({order:'market',market:marketParent,wallpaper:'settings',place:placeParent,nearby:nearbyParent,contact:'contacts',plans:'contact',thread:'messages',call:call?.from||'contact',gallery:'camera',photo:'gallery'})[screen] || 'home';
   }
   function back() {
     if(screen==='list' && listing?.board && jobMenu){
@@ -592,7 +670,7 @@ export function createPhone({ $, canUse = () => true, isClosed, places = () => [
     const following=handset.getAttribute('data-navigation')==='keys' && focused?.closest?.('.phone-screen')?.id==='phone-'+screen;
     handset.hidden = !open;
     if (!open) return;
-    const app=({market:'stocks',order:'stocks',contact:'contacts',wallpaper:'settings',place:'maps',nearby:'maps',list:listing?.app || 'work',call:call?.from==='thread'?'messages':'contacts',thread:'messages',gallery:'camera',photo:'camera'})[screen] || screen;
+    const app=({market:'stocks',order:'stocks',contact:'contacts',plans:'contacts',wallpaper:'settings',place:'maps',nearby:'maps',list:listing?.app || 'work',call:call?.from==='thread'?'messages':'contacts',thread:'messages',gallery:'camera',photo:'camera'})[screen] || screen;
     handset.setAttribute('data-app',app);
     const waiting=unread();
     $('phone-messages-badge').hidden=waiting<1;
@@ -631,7 +709,7 @@ export function createPhone({ $, canUse = () => true, isClosed, places = () => [
     }
     if (screen === 'contacts') {
       const term=$('phone-contact-search').value.trim().toLowerCase();
-      const found=contacts.filter(c=>(c.name+' '+c.role).toLowerCase().includes(term));
+      const found=contacts.filter(c=>(c.name+' '+(c.social?relationshipContext(relationships.get(c.id)).bond:c.role)).toLowerCase().includes(term));
       for(const c of contacts)(c.button ?? $('phone-contact-'+c.id)).hidden=!found.includes(c);
       for(const letter of ['M'])$('phone-letter-'+letter).hidden=!found.some(c=>!c.profile && c.name[0]===letter);
       $('phone-met-label').hidden=!found.some(c=>c.profile);
@@ -643,13 +721,16 @@ export function createPhone({ $, canUse = () => true, isClosed, places = () => [
       $('phone-contact-name').textContent=contact.name;
       const social=contact.social && relationshipContext(relationships.get(contact.id));
       $('phone-contact-role').textContent=social ? social.bond : contact.role;
-      $('phone-contact-note').textContent=social && social.mood!=='At ease' ? contact.note+' · '+social.mood : contact.note;
+      $('phone-contact-note').textContent=[contact.note,social && social.mood!=='At ease' && social.mood,social?.lastOuting].filter(Boolean).join(' · ');
       $('phone-contact-call').textContent='Call '+contact.name;
       $('phone-contact-call').hidden=!contact.call;
       $('phone-contact-message').hidden=!(contact.social || contact.reply);
+      $('phone-contact-plans').hidden=!contact.social;
+      $('phone-contact-plans').textContent=plans.active?.person===contact?'View your plans':'Make plans';
       $('phone-cab-delivery').hidden=contact.id!=='mechanic';
       $('phone-cab-delivery').textContent='Deliver my cab · '+formatMoney(DELIVERY);
     }
+    if(screen==='plans' && contact)renderPlans(now);
     if(screen==='messages'){
       inbox.length=0;
       for(const person of contacts)if((threads.get(person.id)||[]).length)inbox.push(person);
@@ -670,6 +751,7 @@ export function createPhone({ $, canUse = () => true, isClosed, places = () => [
     }
     if(screen==='thread' && contact){
       renderThread();
+      $('phone-thread-plans').hidden=!contact.social;
       $('phone-thread-call').hidden=!contact.call;
       $('phone-thread-call').textContent='Call '+contact.name;
     }
@@ -869,18 +951,98 @@ export function createPhone({ $, canUse = () => true, isClosed, places = () => [
   for(const c of contacts)bindContact(c);
   function exchangeNumbers(identity,entry,street) {
     if(threads.has(identity.key))return;
-    const person=streetContact(identity.key,{name:identity.name,background:identity.story.slice(0,2).join(' '),meeting:entry.rows,street});
-    if(!person)return;
+    const person=streetContact(identity.key,{name:identity.name,background:identity.story.slice(0,2).join(' '),meeting:entry.rows,street,look:identity.look});
+    const bond=readRelationship(entry.relationship ?? {closeness:2});
+    if(!person || !sharesNumber(person.character,bond))return;
     contacts.push(person);threads.set(person.id,[]);seen.set(person.id,0);
-    relationships.set(person.id,readRelationship({closeness:2}));
+    relationships.set(person.id,bond);
+    cadences.set(person.id,readCadence());afterContact(person,true);
     bindContact(person);saveThreads();
     if(open)render();
   }
+  function recognizeContact(identity){
+    const person=contacts.find(item=>item.id===identity.key);
+    if(!person?.profile || person.profile.look)return;
+    const look=contactLook(identity.look);
+    if(look){person.profile.look=look;person.character=characterFor(identity.key,look);saveThreads();}
+  }
+  function applyExchange(person,answer,rows,inPerson=false){
+    const bond=relationships.get(person.id), romance=romanceAllowed(person.character,bond,state().playerAge);
+    relationships.set(person.id,advanceRelationship(bond,answer,rows,{romance,inPerson}));
+  }
+  function recordStreetTurn(identity,answer,rows){
+    const person=contacts.find(item=>item.id===identity.key);
+    if(!person?.social)return false;
+    applyExchange(person,answer,rows,true);
+    afterContact(person,Boolean(answer?.memory));
+    saveThreads();
+    return true;
+  }
   function contactHistory(key){
     if(!relationships.has(key))return null;
-    const {bond,mood,unresolvedConflict,memories}=relationshipContext(relationships.get(key));
-    return {bond,mood,unresolvedConflict,memories,recentTexts:threads.get(key).slice(-4).map(({who,text})=>({who,text}))};
+    const history=relationshipContext(relationships.get(key)), plan=plans.active;
+    return {...history,plan:plan?.person.id===key?planDescription(plan):'',recentTexts:threads.get(key).slice(-4).map(({who,text})=>({who,text}))};
   }
+  function planDescription(plan) {
+    return plan.walk?'out walking together from '+plan.place.name:plan.kind+' at '+plan.place.name;
+  }
+  function inviteOut(key,kind){
+    const person=contacts.find(item=>item.id===key);
+    if(!person?.social || !Object.hasOwn(outings,kind))return '';
+    return plans.invite(person,kind);
+  }
+  function meetingReminder(key) {
+    const plan=plans.active;
+    if (plan?.person.id===key && plan.walk) return 'We’re out walking. You can find me from our plan on your phone.';
+    return plans.active?.person.id===key ? 'We’re meeting at '+plans.active.place.name+'.' : 'We haven’t picked a place to meet.';
+  }
+  function openPlans(key){
+    const person=contacts.find(item=>item.id===key);
+    if(!person?.social || !setOpen(true))return;
+    contact=person;planNote='';show('plans');
+  }
+  function renderPlans(now){
+    const plan=plans.active, ours=plan?.person===contact, status=$('phone-plan-status');
+    const adults=contact.character.age>=18 && now.playerAge>=18;
+    $('phone-plan-meal').hidden=Boolean(plan);
+    $('phone-plan-walk').hidden=Boolean(plan);
+    $('phone-plan-bar').hidden=Boolean(plan) || !(contact.character.age>=21 && now.playerAge>=21);
+    $('phone-plan-date').hidden=Boolean(plan) || !adults;
+    $('phone-plan-feelings').hidden=Boolean(plan) || !adults || relationships.get(contact.id).dating;
+    $('phone-plan-directions').hidden=!ours;
+    $('phone-plan-cancel').hidden=!ours;
+    const reason=ours && plans.unavailable();
+    $('phone-plan-join').hidden=!ours || !plans.arrived() || Boolean(reason);
+    $('phone-plan-join').textContent=ours && plan.walk?'Talk to '+contact.name:'Join them';
+    $('phone-plan-cancel').textContent=ours && plan.walk?'End hangout':'Cancel plans';
+    let description=planNote;
+    if(ours){
+      const point=plan.walk ?? plan.place, distance=formatDistance(Math.hypot(point.x-now.x,point.z-now.z));
+      if (plan.walk) {
+        const status=plan.walk.mode==='guide'?'Showing you the way to the corner.':plan.walk.mode==='wait'?'Waiting here for you.':'Walking with you.';
+        description=plans.arrived()?status:contact.name+' is outside, '+distance+' away. Get directions to meet back up.';
+      } else description=[planNote || 'Meet at '+plan.place.name+'.', reason || (plans.arrived()?'You’re here.':distance+' away.')].join(' ');
+    }else if(plan)description='You have plans with '+plan.person.name+' at '+plan.place.name+'.';
+    status.textContent=description;status.hidden=!description;
+  }
+  const joinOuting=()=>plans.join(()=>setOpen(false));
+  for(const kind of Object.keys(outings))click('phone-plan-'+kind,()=>{
+    if(screen==='plans' && contact?.social){planNote=inviteOut(contact.id,kind);render();}
+  });
+  click('phone-plan-feelings',()=>{
+    if(screen!=='plans' || !contact?.social)return;
+    openThread();$('phone-thread-draft').value=interestQuestion;sendThread();
+  });
+  click('phone-plan-directions',()=>{
+    if(plans.active?.person===contact){
+      const {place,walk}=plans.active;
+      onDirections(walk?{x:walk.x,z:walk.z,name:contact.name}:place);setOpen(false);
+    }
+  });
+  click('phone-plan-join',joinOuting);
+  click('phone-plan-cancel',()=>{const walking=plans.active?.walk;plans.cancel(contact);planNote=walking?'You said goodbye.':'Plans canceled.';render();});
+  click('phone-contact-plans',()=>openPlans(contact?.id));
+  click('phone-thread-plans',()=>openPlans(contact?.id));
   click('phone-contact-call',beginCall);
   click('phone-contact-message',()=>openThread());
   click('phone-app-messages',()=>{inboxPage=0;show('messages');});
@@ -888,6 +1050,11 @@ export function createPhone({ $, canUse = () => true, isClosed, places = () => [
   click('phone-inbox-newer',()=>{inboxPage--;render();});
   for(let i=0;i<ROWS;i++)click('phone-inbox-'+i,()=>{const person=inbox[inboxPage*ROWS+i];if(person)openThread(person);});
   click('phone-thread-send',sendThread);
+  for (const [i,id] of ['phone-thread-answer','phone-thread-later'].entries()) click(id,()=>{
+    if (screen!=='thread' || !contact || replies.has(contact.id)) return;
+    const text=suggestedResponse(threads.get(contact.id).at(-1),contact)[i];
+    if (text) sendThread(text);
+  });
   click('phone-thread-retry',retrySocialReply);
   $('phone-thread-draft').addEventListener('keydown',event=>{
     if(event.key==='Enter' && !event.isComposing){event.preventDefault();activate($('phone-thread-send'),event,sendThread);}
@@ -926,6 +1093,11 @@ export function createPhone({ $, canUse = () => true, isClosed, places = () => [
     get pressPhase() { return touch.phase; },
     get screen() { return screen; },
     get facing() { return facing; },
+    get outing(){return plans.active;},
+    get companion(){return plans.companion;},
+    saveWalk(){if(plans.active?.walk)saveThreads();},
+    canJoinOuting:()=>plans.arrived() && !plans.unavailable(),
+    joinOuting,openPlans,inviteOut,meetingReminder,recognizeContact,recordStreetTurn,relationshipFor:key=>relationships.get(key),
     exchangeNumbers, contactHistory, setOpen, openRidePicker, handleKey, handlePad, focus:()=>focusScreen(true), toggle: navigation => setOpen(!open,navigation),
     /** Show a list to choose from: `rows` of { name, note }; `onPick(row)` is told which. */
     openList(title, rows, onPick, { message = '', keepOpen = false, app = 'work', board = false, refresh = null, onBack = null } = {}) {
@@ -939,6 +1111,13 @@ export function createPhone({ $, canUse = () => true, isClosed, places = () => [
     update(time = 0) {
       receiveReplies(time);
       if(!preview.hidden && time>=previewUntil)nextPreview();
+      if(time>=nextSocialCheck){
+        nextSocialCheck=time+3;receiveFirstText(state());
+        const walk=plans.active?.walk;
+        if (walk && (!lastWalkSave || lastWalkSave.walk!==walk || lastWalkSave.x!==walk.x || lastWalkSave.z!==walk.z || lastWalkSave.mode!==walk.mode)) {
+          lastWalkSave={walk,x:walk.x,z:walk.z,mode:walk.mode};saveThreads();
+        } else if (!walk) lastWalkSave=null;
+      }
       if(!open)return;
       if(screen==='call' && call){
         if(call.began==null)call.began=time;

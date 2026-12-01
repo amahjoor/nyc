@@ -76,6 +76,7 @@ import { beginRegisterTake, updateClerk, registerAction } from './register.js';
 import { fleeShop, inviteCustomer, populateShop, roomOccupantHit } from './shop-life.js';
 import { createStorefronts } from './storefronts.js';
 import { warmStreetModel } from './street-talk.js';
+import { streetKey } from './npc-character.js';
 import { Work } from './work.js';
 import { createInteraction } from './interaction.js';
 import { CityRides, PhoneBank } from './phone-services.js';
@@ -270,7 +271,7 @@ function driverAppearance(car){
   return car.driverAppearance=look;
 }
 const PLAYER_LOOK={top:0xd7774e,bottom:0x1c1d22,skin:0xb98563,hair:0x14110f,kit:0,height:1.76};
-let doorHere=null, roomGroup=null, counterHere=false;
+let doorHere=null, roomGroup=null, counterHere=false, meetingHere=false;
 const ROOM_LAYER=1;
 const HANDHELD_LAYER=2;
 const roomSightline=new THREE.Ray(),roomBounds=new THREE.Box3(),roomHit=new THREE.Vector3();
@@ -309,6 +310,20 @@ function nearbyBusDriver(){
   const ride=sim?.busPassenger;
   if(ride && ride.z>2.8 && !sim.player.armed && !sim.ending && !crowd?.roleHurt(ride.bus.actors.driver))return ride.bus.actors.driver;
   return null;
+}
+function seatedStreetGuest(person) {
+  return person.sitting && person.seat && !subwayVisit && !onlineCity?.replica &&
+    !(person.absentUntil>sim.elapsed || person.downUntil>sim.elapsed);
+}
+function canTalkTo(person) {
+  const p=sim.player;
+  if(person.drivingBus)return person===nearbyBusDriver();
+  if(p.mode!=='walk' || p.armed || sim.room || person.gone || person.dead || person.out || person.reaction ||
+     Math.hypot(person.x-p.x,person.z-p.z,(person.y??0)-(p.y??0))>=5)return false;
+  if(person===meetingActor && person.plan.walk)return phone?.outing===person.plan && phone.canJoinOuting();
+  if(person.post?.unit)return !sim.heat && !subwayVisit && policeScene.isPosted(person) && sim._hasSight(p,person);
+  if(seatedStreetGuest(person) && sim.bystanders.includes(person))return sim._hasSight(p,person);
+  return ['walk','rest','wait'].includes(person.state) && crowd?.people.includes(person) && sim._hasSight(p,person);
 }
 // The subway also writes this shared panel directly between bus rides.
 function setTransitText(id,value){
@@ -993,6 +1008,7 @@ function action(name,event) {
     if(started && bootReady && !paused && !traveling && !mapOpen && !cityView)openInventory({$,sim,interaction,sale:(place,amount,tender)=>work.sale(place,amount,tender),save:saveProgress});
     return;
   }
+  if(name==='shop' && phone?.joinOuting())return;
   if(name==='shop'&&sim.room) {
     if(openFoodCounter({$,sim,interaction,work,sale:(place,amount,tender)=>work.sale(place,amount,tender),save:saveProgress}))return;
     // Indoors, at the counter: what the place sells.
@@ -2637,6 +2653,39 @@ function updateShoppingDrivers() {
   crowd.updateShoppingDrivers(sim,availableKerbParking(),stores,driverAppearance);
 }
 
+let meetingActor=null, meetingInView=false;
+function companionAtVenue(plan, player, dt) {
+  meetingInView=false;
+  const departing=meetingActor?.plan.walk && !onlineCity?.replica && !subwayVisit && !sim.room &&
+    Math.hypot(meetingActor.x-player.x,meetingActor.z-player.z)<75 ? meetingActor : null;
+  if(!crowd?.reserveMeetingGuest(plan?.person.id ?? null,plan?.walk ?? plan?.place,departing))return null;
+  if(!plan){meetingActor=null;return null;}
+  const {person,place,walk}=plan, position=walk ?? place;
+  if(Math.hypot(player.x-position.x,player.z-position.z)>75 || subwayVisit ||
+      (sim.room && (walk || sim.room.place.id!==place.id)) || (!walk && !shopOpen(place)))return null;
+  if(meetingActor?.plan!==plan){
+    const saved=person.profile?.look;
+    const look=saved?.height?saved:dress('casual',seeded(person.character.seed),null,.3,saved?.member ?? (person.id==='maya'?16:null));
+    meetingActor={plan,look,x:place.x,z:place.z,socialContact:person,voiceKey:person.id.split('/').slice(1).join('/') || person.id};
+  }
+  const actor=meetingActor;
+  if(crowd.roleHurt(actor))return actor;
+  meetingInView=true;
+  if(walk){
+    const present=player.mode==='walk' && !player.armed && !player.water && !sim.busPassenger && !sim.ending &&
+      !traveling && !interaction?.open && !phone.open && !document.hidden;
+    const line=crowd.walkWithPlayer(walk,actor,player,dt,{present,cars:sim.cars,junctions:sim.junctions,time:sim.onlineClock??sim.elapsed});
+    if(line){announce(person.name+' · '+line);audio.reply(actor,line);}
+    return actor;
+  }
+  if(sim.room){
+    [actor.x,actor.z]=roomPoint(sim.room,.9,1.2);
+    actor.y=roomGroup?.userData.floorY ?? player.y;
+  }else{actor.x=place.x;actor.z=place.z;actor.y=groundHeight(actor.x,actor.z);}
+  actor.heading=Math.atan2(player.x-actor.x,player.z-actor.z);
+  return actor;
+}
+
 function syncScene(dt,controls) {
   const p=sim.player, eyeView=firstPersonActive();
   const cycling=p.mode==='bike', skating=p.mode==='skate';
@@ -2775,7 +2824,12 @@ function syncScene(dt,controls) {
     const bystanders=sim.bystanders;
     bystanders.length=0;
     if(subwayVisit)bystanders.push(...subwayVisit.actors);
-    if(gfx.hours>=11&&gfx.hours<23)for(const diner of diners)if(!(diner.absentUntil>sim.elapsed) && (!sim.seat||Math.hypot(sim.seat.x-diner.x,sim.seat.z-diner.z)>.2))bystanders.push(diner);
+    if(gfx.hours>=11 && gfx.hours<23 && diners.length){
+      const away=new Set([phone?.companion?.person.id]);
+      for(const person of crowd?.people ?? [])if(person.socialContact)away.add(person.socialContact.id);
+      for(const diner of diners)if(!(diner.absentUntil>sim.elapsed) && !away.has(streetKey(diner)) &&
+        (!sim.seat||Math.hypot(sim.seat.x-diner.x,sim.seat.z-diner.z)>.2))bystanders.push(diner);
+    }
     // A newsstand is minded from before dawn; a fruit cart through the day.
     for(const vendor of vendors)if(!(vendor.absentUntil>sim.elapsed) && (vendor.fruit?gfx.hours>=7&&gfx.hours<20:gfx.hours>=5&&gfx.hours<23))bystanders.push(vendor);
     extras.push(...bystanders);pedestrians.push(...bystanders);
@@ -2974,10 +3028,12 @@ function syncScene(dt,controls) {
     }
   }
   const localActors=busDrivers.concat(transportScene.guests);
+  const companion=companionAtVenue(phone?.companion,p,dt);
+  if(companion)localActors.push(companion);
   const cityActors=(onlineCity?.replica?onlineCity.actors:extras).concat(localActors.map(actor=>crowd.injuredFigure(actor,dt)));
   shotFigures=cityActors;
   const bodies=onlineCity?.replica?onlineCity.actors:pedestrians;
-  crowd?.setExtras(cityActors,bodies);
+  crowd?.setExtras(cityActors,companion?[...bodies,companion]:bodies);
   if(sim.mission.phase==='active'&&sim.mission.target){
     marker.visible=true;marker.position.set(sim.mission.target.x,groundHeight(sim.mission.target.x,sim.mission.target.z),sim.mission.target.z);markerDiamond.rotation.y=elapsed*.7;markerDiamond.position.y=5+Math.sin(elapsed*2)*.3;
   }else marker.visible=false;
@@ -3771,15 +3827,17 @@ function frame(now) {
         const rows=planDining(dining.near(lit.x,lit.z,200),footprints,(x,z)=>Boolean(streetscape?.surfaceAt(x,z)),{fronts});
         const drawn=diningMesh.update(rows);
         // Who is at the tables: the same people at the same chairs each time, with the faces of the neighbourhood. About half the chairs are taken.
-        const lastDiners=new Map(diners.map(d=>[d.x+','+d.z,d.absentUntil]));
+        const lastDiners=new Map(diners.map(d=>[d.id,d]));
         diners=[];patioSeats=[];
         for(const row of rows.slice(0,drawn))for(const seat of seatsOf(row)){
           patioSeats.push(seat);
+          const id='patio/'+seat.x+','+seat.z, previous=lastDiners.get(id);
+          if(previous){previous.seat=seat;diners.push(previous);continue;}
           const random=seeded((Math.round(seat.x*31+seat.z*17)>>>0)||1);
           if(random()>.55)continue;
           const look=dress('casual',random,demographics.tracts?demographics.tonesAt(seat.x,seat.z,.5):null);
           look.kit &= KIT.longHair|KIT.shortSleeves|KIT.woman;
-          diners.push({x:seat.x,y:groundHeight(seat.x,seat.z),seat,z:seat.z,heading:seat.heading,sitting:true,look,carry:random()<.7?'cup':'tray',absentUntil:lastDiners.get(seat.x+','+seat.z)});
+          diners.push({id,x:seat.x,y:groundHeight(seat.x,seat.z),seat,z:seat.z,heading:seat.heading,sitting:true,look,carry:random()<.7?'cup':'tray'});
         }
       }
       // A sign also says what the place is in a language a quarter or more of its neighbours speak at home.
@@ -3855,10 +3913,13 @@ function frame(now) {
       hint=[about.name,about.kind===about.name?'':about.kind,about.grade,about.status].filter(Boolean).join(' · ');
     }
     if(facing && onFoot && facing.out<3.5 && roomKind(facing.front.place) && shopOpen(facing.front.place))doorHere=facing.front;
+    meetingHere=Boolean(phone?.canJoinOuting());
+    if(meetingHere)hint=phone.outing.walk?'G · Talk to '+phone.outing.person.name:'G · Meet '+phone.outing.person.name+' at '+phone.outing.place.name;
     hud.text('place-hint',hint);
     $('place-hint').hidden=!hint;
   }
-  $('touch-shop').hidden=!(sim.room || standHere || shopHere) || Boolean(interaction?.open);
+  $('touch-shop').hidden=!(meetingHere || sim.room || standHere || shopHere) || Boolean(interaction?.open);
+  hud.text('touch-shop',(meetingHere?(phone?.outing?.walk?'TALK':'MEET'):'SHOP'));
   gfx.indoors=camera.layers.isEnabled(ROOM_LAYER);
   gfx.subwayInterior=Boolean(subwayVisit?.enclosed);
   gfx.indoorDepth=subwayVisit?.belowStreet?1:gfx.indoors?clamp(sim.room.b/1.8,0,1):0;
@@ -4050,7 +4111,7 @@ function nearestSeat(){
     for(const seat of props?.seats||[])consider(seat);
     for(const seat of patioSeats){
       if(Math.abs(seat.x-p.x)>best||Math.abs(seat.z-p.z)>best)continue;
-      if(gfx.hours>=11&&gfx.hours<23&&diners.some(d=>!(d.absentUntil>sim.elapsed)&&d.x===seat.x&&d.z===seat.z))continue;
+      if(sim.bystanders.some(d=>d.sitting && !(d.absentUntil>sim.elapsed) && d.x===seat.x && d.z===seat.z))continue;
       const sin=Math.sin(seat.heading), cos=Math.cos(seat.heading);
       const local=pt=>({a:(pt.x-seat.x)*cos-(pt.z-seat.z)*sin,b:(pt.x-seat.x)*sin+(pt.z-seat.z)*cos});
       consider(seat,(from,to)=>!crossesFixture(local(from),local(to),{a:0,b:.58,w:.62,d:.62},.06));
@@ -4407,10 +4468,7 @@ async function boot() {
   }});
   work=new Work({sim,speak:(person,line,phones,signal)=>audio.reply(person,line,phones,signal),
     openTalk:(...args)=>{warmStreetModel();return interaction.openTalk(...args);},streetName:()=>$('street-name').textContent,
-    canTalk:person=>sim.player.mode==='walk' && !sim.player.armed && !sim.room && !person.gone && !person.reaction &&
-      Math.hypot(person.x-sim.player.x,person.z-sim.player.z,(person.y||0)-(sim.player.y||0))<5 &&
-      (person.post?.unit ? !sim.heat && !subwayVisit && policeScene.isPosted(person) && sim._hasSight(sim.player,person) :
-        ['walk','rest','wait'].includes(person.state) && crowd?.people.includes(person)),
+    canTalk:canTalkTo,
     talkPlace:(person,request='')=>{
       const spots=(placeSource?.near(person.x,person.z,250)||[]).filter(p=>shopOpen(p))
         .sort((a,b)=>Math.hypot(a.x-person.x,a.z-person.z)-Math.hypot(b.x-person.x,b.z-person.z));
@@ -4425,10 +4483,16 @@ async function boot() {
     pedestrian:()=>{
       const p=sim.player;
       if(p.mode!=='walk' || sim.room || p.armed)return null;
-      const walker=crowd?.closest(p.x,p.z,4,true);
-      const reach=walker ? Math.hypot(walker.x-p.x,walker.z-p.z) : 4;
+      let closest=null, reach=4;
+      const consider=person=>{
+        const distance=Math.hypot(person.x-p.x,(person.y??0)-(p.y??0),person.z-p.z);
+        if(distance<reach && canTalkTo(person)){closest=person;reach=distance;}
+      };
+      for(const walker of crowd?.people ?? [])consider(walker);
+      for(const guest of sim.bystanders)if(seatedStreetGuest(guest))consider(guest);
       const posted=!sim.heat && !subwayVisit && policeScene.postedNear(p,reach);
-      return posted && sim._hasSight(p,posted) ? posted : walker;
+      if(posted)consider(posted);
+      return closest;
     },
     counter:()=>registerAction(sim)?sim.room.place:null});
   restoreProgress();yaw=sim.player.angle;
@@ -4525,12 +4589,25 @@ async function boot() {
     onPaymentPreference:method=>{phoneBank.preferredPayment=method;saveProgress();},
     onTrade:(symbol,side,shares,price)=>{const error=phoneBank.trade(sim,symbol,side,shares,price,gfx.clock);if(!error)saveProgress();return error;},
     isClosed:closedAfterIncident,places:()=>placeSource.near(sim.player.x,sim.player.z,700),
-    state:()=>({x:sim.player.x,z:sim.player.z,mapPin:gameMap?.pin,hours:gfx.hours,clock:gfx.clock,cash:sim.cash,purchaseLimit:purchaseLimit(sim),availableChecking:availableCents(sim,'card'),jobActive:sim.mission.phase==='active',street:$('street-name').textContent,bank:phoneBank.record()}),
+    meetingPlaces:()=>fronts.map(front=>({...front.place,x:front.x+front.nx*1.8+front.tx,z:front.z+front.nz*1.8+front.tz})),
+    meet:work.meet,cornerWalk:point=>crowd.cornerWalk(point),notice:announce,
+    readyToMeet:plan=>meetingInView && meetingActor?.plan===plan && Math.abs(sim.player.y-meetingActor.y)<=2,
+    chat:plan=>{if(meetingActor?.plan===plan)work.talkWith(meetingActor);},
+    speak:(plan,line,signal)=>{if(meetingActor?.plan===plan)audio.reply(meetingActor,line,undefined,signal);},
+    state:()=>({
+      x:sim.player.x,y:sim.player.y,z:sim.player.z,playerAge:sim.player.age,roomId:sim.room?.place?.id,
+      socialMinute:work.record.tradingDay*1440+work.record.businessMinute,
+      socialAvailable:started && bootReady && !paused && !mapOpen && !cityView && !traveling && !interaction?.open && !sim.ending && !document.hidden,
+      onFoot:sim.player.mode==='walk' && !sim.player.armed && !sim.player.water && !sim.ending && !subwayVisit && !sim.busPassenger && !traveling,
+      mapPin:gameMap?.pin,hours:gfx.hours,clock:gfx.clock,cash:sim.cash,purchaseLimit:purchaseLimit(sim),availableChecking:availableCents(sim,'card'),
+      jobActive:sim.mission.phase==='active',street:$('street-name').textContent,bank:phoneBank.record(),
+    }),
     onMechanic:()=>{if(sim.callMechanic())saveProgress('Roadside assistance');},mechanicQuote:()=>sim.mechanicQuote(),onCab:()=>{if(sim.summonCab())saveProgress('Cab delivery');},
     onDirections:place=>{const name=place.name||describePlace(place,gfx.hours).name;requestDirections({x:place.x,z:place.z}).then(found=>announce(found?'Directions to '+name+'. Follow the highlighted streets.':'No way to '+name+' along mapped streets.'));},
     onTransport:()=>phone.openList('Travel to a boarding point',BOARDINGS.map(stop=>({stop,name:TRANSPORT[stop.type].name,note:stop.place+' · '+stop.borough})),row=>travel(transportDestination(row.stop)),{app:'maps'}),
     onWork:()=>work.board(),onDrive:()=>work.driving('driver','rides'),onMap:()=>action('map'),
     onOpenChange:open=>{$('mission-panel').classList.toggle('behind-phone',open);if(open)input.releaseLook();else if(interaction?.open)interaction.focus();else {canvas.focus();input.resumeLook();}}});
+  window.addEventListener('pagehide',()=>{phone.saveWalk();saveProgress();});
   loadData('street-life.json').then(data=>{cityLife=createCityLife(data);props.setData(data);sim.setActiveCity({signalHints});}).catch(()=>{});
   world=createCityStream(cityIndex,{scene,onCollisionChange:applyBuildings,onStatus:updateStreaming,heightAt:terrainHeight,store:createTileStore()});
   ground=createCityGround({scene,renderer,stairOpenings,onStatus:status=>{if(status.failures)$('imagery-status').textContent='Some aerial tiles are unavailable. NYC imagery will retry as you explore; surveyed geometry loads separately.';}});

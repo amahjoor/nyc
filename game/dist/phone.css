@@ -290,7 +290,9 @@
 .phone[data-dark="true"] #phone-thread { --thread-incoming:#303d43; }
 .phone[data-dark="true"] .thread-log p[data-who="me"] { background:#1f4a40; }
 #phone-thread { --thread-incoming:white; display:flex; flex-direction:column; overflow:hidden; }
-.phone #phone-thread-call { align-self:flex-end; width:auto; min-height:30px; margin:0 0 7px; padding:5px 11px; }
+.phone :is(#phone-thread-call,#phone-thread-plans) { align-self:flex-end; width:auto; min-height:30px; margin:0 0 7px; padding:5px 11px; }
+#phone-plans .phone-sheet { line-height:1.45; margin:0 0 14px; }
+.phone #phone-plan-cancel { background:transparent; color:var(--muted); }
 .thread-scroll { min-height:0; flex:1; overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin; }
 .thread-scroll:focus-visible { outline:2px solid var(--selection); outline-offset:-2px; }
 .thread-log { display:flex; flex-direction:column; gap:6px; }
@@ -320,6 +322,8 @@
 @media(prefers-reduced-motion:reduce) { .typing-dots i { animation:none; } }
 #phone-thread-reply-error { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin:7px 4px 0; color:var(--muted); font-size:12px; }
 .phone #phone-thread-retry { width:auto; margin:0; padding:4px 8px; }
+#phone-thread-suggestions { display:flex; flex-wrap:wrap; gap:5px; padding:4px 0; }
+.phone #phone-thread-suggestions button { width:auto; min-height:30px; margin:0; padding:4px 9px; }
 .phone-row[data-unread="true"] b::before { content:""; display:inline-block; width:7px; height:7px; margin-right:6px; border-radius:50%; background:#d6453d; vertical-align:1px; }
 .compose { display:flex; flex:none; gap:6px; align-items:center; margin-top:10px; }
 .compose input { flex:1; min-width:0; margin:0; }

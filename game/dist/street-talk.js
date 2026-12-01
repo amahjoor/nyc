@@ -2,6 +2,10 @@ import { publicBuild } from './release-mode.js';
 import { recentContact, streetLines } from './street-reactions.js';
 import {asksForPlace,groundedTurn} from './street-intent.js';
 import {chatFrames} from './chat-stream.js';
+import {hashOf} from './human-looks.js';
+import {streetKey, characterFor, characterBrief, personalQuestion, nightOutQuestion, personalTurn, sharesNumber, romanceAllowed} from './npc-character.js';
+import {advanceRelationship, readRelationship, relationshipContext, socialEvents} from './phone-relationships.js';
+import {invitationKind, planQuestion} from './social-outings.js';
 // Each encounter uses a stable cast identity and a small, bounded conversation history.
 const names = ['Sam','Riley','Alex','Jamie','Robin','Jules','Casey','Frankie','Morgan','Drew','Ari','Charlie','Jess','Lee','Nico','Quinn'];
 const stories = [
@@ -14,7 +18,7 @@ const stories = [
 ];
 const clip = (s,n) => typeof s==='string' ? s.trim().slice(0,n) : '';
 const asksForNumber = text => /(?:exchange|swap) numbers|(?:your|my) (?:phone )?number|keep in touch/i.test(text);
-const starters = ['How’s your day going?', 'What do you like about this block?'];
+const starters = ['How’s your day going?', nightOutQuestion];
 
 let lastWarm=-Infinity;
 export function warmStreetModel() {
@@ -24,18 +28,9 @@ export function warmStreetModel() {
   fetch('./api/street/warm',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}).catch(()=>{});
 }
 
-const ephemeralIds=new WeakMap();
 export function streetIdentity(person) {
-  let walker=person.id ?? person.look?.voiceKey ?? person.voiceKey;
-  if (walker==null && person.resident?.id==null) {
-    if(!ephemeralIds.has(person)) ephemeralIds.set(person,globalThis.crypto?.randomUUID?.() ?? Math.random().toString(36).slice(2));
-    walker=ephemeralIds.get(person);
-  }
-  const base = person.resident?.id != null ? 'resident/'+person.resident.id : 'walker/'+walker;
-  let hash=2166136261;
-  for (const ch of base) hash=Math.imul(hash ^ ch.charCodeAt(0),16777619);
-  const seed=hash>>>0;
-  return {key:base,name:names[seed%names.length],story:stories[Math.floor(seed/names.length)%stories.length]};
+  const base=streetKey(person), seed=hashOf(base);
+  return {key:base,name:person.socialContact?.name ?? names[seed%names.length],story:stories[base==='maya'?0:Math.floor(seed/names.length)%stories.length],look:person.look};
 }
 
 export function savedConversations(raw) {
@@ -44,6 +39,7 @@ export function savedConversations(raw) {
     key:entry.key.slice(0,100), rows:entry.rows.slice(-10).filter(r=>['me','them'].includes(r?.who) && clip(r.text,300))
       .map(r=>({who:r.who,text:clip(r.text,300)})),
     playerName:clip(entry.playerName,32),followUp:clip(entry.followUp,95),pastEncounter:clip(entry.pastEncounter,120),
+    relationship:readRelationship(entry.relationship ?? {closeness:2}),
   }));
 }
 
@@ -53,6 +49,14 @@ export function encounter(records,key) {
   records.push(entry);
   if (records.length>32) records.shift();
   return entry;
+}
+
+export function recordStreetTurn(work, identity, entry, answer, rows) {
+  const phone=work.phone?.();
+  if (phone?.recordStreetTurn?.(identity, answer, rows)) return;
+  const state=entry.relationship ?? readRelationship({closeness:2});
+  const romance=romanceAllowed(characterFor(identity.key, identity.look), state, work.sim.player.age);
+  entry.relationship=advanceRelationship(state, answer, rows, {inPerson:true, romance});
 }
 
 function offlineTurn({name,story},facts,rows) {
@@ -67,7 +71,7 @@ function offlineTurn({name,story},facts,rows) {
     return {text:'Want me to check my pockets?',action:'change',followUp:'How’s the rest of your day going?'};
   if (/my name|remember me/.test(latest) && facts.playerName) return {text:`You told me to call you ${facts.playerName}.`,followUp:story[2]};
   if (/your name|who are you/.test(latest)) return {text:`I’m ${name}. ${story[0]}`,followUp:story[2]};
-  if (latest===story[2].toLowerCase()) return {text:story[3],followUp:'Do you come to this block often?'};
+  if (latest===story[2].toLowerCase()) return {text:story[3],followUp:personalQuestion,event:'connection'};
   if (rows.some(row=>row.who==='them' && row.text.includes(story[0])))
     return {text:story[1],followUp:story[2]};
   return {text:story[0]+' '+story[1],followUp:story[2]};
@@ -88,7 +92,8 @@ export async function streetReply(identity,facts,rows,signal,onPartial,onSpeech)
         }
       } else value=await response.json();
       if (clip(value?.text,300)) return {text:clip(value.text,300),followUp:clip(value.followUp,95),
-        action:facts.actions.includes(value.action)?value.action:null,phones:value.phones};
+        action:facts.actions.includes(value.action)?value.action:null,phones:value.phones,
+        event:socialEvents.includes(value.event)?value.event:'ordinary'};
     }
   } catch (error) { if(signal.aborted) throw error; }
   return groundedTurn(facts,rows.at(-1).text) || offlineTurn(identity,facts,rows);
@@ -101,9 +106,15 @@ function streetGreeting(person, entry, contact) {
   return 'greet';
 }
 export function greetPerson(work, person) {
-  const entry = work.record.conversations.find(row => row.key === streetIdentity(person).key);
+  const key=streetKey(person), entry=work.record.conversations.find(row=>row.key===key);
   const contact = recentContact(person, work.sim.elapsed ?? 0);
-  return streetLines.choose(person, streetGreeting(person, entry, contact));
+  const greeting=streetGreeting(person,entry,contact);
+  if (greeting==='greet') {
+    const state=work.phone?.()?.relationshipFor?.(key) ?? entry?.relationship;
+    if (state?.tension>=2) return 'Hey. I’m still bothered by how we left things.';
+    if (state?.closeness>=4) return entry?.playerName ? 'Hey, '+entry.playerName+'! Good to see you again.' : 'Hey! It’s good to see you again.';
+  }
+  return streetLines.choose(person,greeting);
 }
 
 export function talkToPerson(work,person) {
@@ -113,12 +124,19 @@ export function talkToPerson(work,person) {
   let contact=recentContact(person,work.sim.elapsed ?? 0);
   const newContact=contact && !person.streetContact.discussed;
   const needsOpening=!entry.rows.length || newContact;
-  const opening=needsOpening ? streetLines.choose(person,streetGreeting(person,entry,contact)) : null;
+  const opening=needsOpening ? greetPerson(work,person) : null;
   let place=work.talkPlace(person);
   const phone=work.phone?.();
+  const character=characterFor(identity.key,identity.look);
+  phone?.recognizeContact?.(identity);
+  const relationship=()=>phone?.relationshipFor?.(identity.key) ?? entry.relationship ?? readRelationship({closeness:2});
+  const known=()=>phone?.contactHistory?.(identity.key);
   const actions=()=>({
-    number:phone?.exchangeNumbers && entry.rows.some(row=>row.who==='me') && !phone.contactHistory(identity.key) &&
-      {name:'Save '+identity.name+'’s number',choose:()=>phone.exchangeNumbers(identity,entry,work.streetName())},
+    number:phone?.exchangeNumbers && sharesNumber(character,relationship()) && !known() &&
+      {name:'Save '+identity.name+'’s number',choose:()=>{
+        phone.exchangeNumbers(identity,entry,work.streetName());
+        if(known())work.sim._say?.(identity.name+' added to Contacts.');
+      }},
     map:place && {name:'Show '+place.name+' on map',choose:()=>work.guide(place)},
     change:!work.streetActions.ask.has(person) && {name:'Ask for spare change',choose:()=>work.trade(person,'ask',resumeAfter('Could you spare some change?'))},
     coffee:work.record.cart && work.record.cups>0 && !work.streetActions.sell.has(person) &&
@@ -144,11 +162,16 @@ export function talkToPerson(work,person) {
   function draw() {
     const action=actions()[suggested];
     const directions=place && suggested!=='map' ? 'Any places nearby?' : null;
-    const prompts=entry.followUp ? [entry.followUp,directions,'What do you like about this block?'] : [...starters,directions];
-    const choices=[...new Set(prompts.filter(Boolean))].slice(0,entry.followUp?2:3)
+    const prompts=entry.followUp ? [entry.followUp,personalQuestion,directions] : [personalQuestion,...starters,directions];
+    const choices=[...new Set(prompts.filter(Boolean))]
       .map(text=>({name:text,choose:()=>send(text)}));
     if(suggested!=='number' && actions().number) choices.push({name:'Ask to exchange numbers',choose:()=>send('Want to exchange numbers?')});
+    if(known() && phone.openPlans) choices.push({name:'Make plans',choose:()=>{view.close();phone.openPlans(identity.key);}});
     if (contact) choices.unshift({name:'Sorry I bumped into you.',choose:()=>send('Sorry I bumped into you.')});
+    else if (relationship().tension) {
+      const apology=relationship().tension>=2?'I’m sorry I hurt you.':'You deserved better from me.';
+      choices.unshift({name:apology,choose:()=>send(apology)});
+    }
     if (action) choices.unshift({name:action.name,choose:()=>{
       if (session.signal.aborted || !work.canTalk(person) || !actions()[suggested]) return;
       view.close();
@@ -162,6 +185,7 @@ export function talkToPerson(work,person) {
     speech?.abort();
     if (contact && /^(?:sorry\b|i(?:'m| am) sorry\b|my (?:bad|apologies)\b|i apologize\b)/i.test(text)) {
       const answer=streetLines.choose(person,'apology');
+      recordStreetTurn(work,identity,entry,{event:'repair',text:answer},[...entry.rows,{who:'me',text}]);
       entry.rows=[...entry.rows,{who:'me',text},{who:'them',text:answer}].slice(-10);
       contact=null;delete person.streetContact;
       entry.followUp='';suggested=null;draw();work.save();
@@ -175,7 +199,10 @@ export function talkToPerson(work,person) {
     if(looking) place=work.talkPlace(person,text);
     const hour=work.hours(), minute=Math.floor((hour%1)*60);
     const availableActions=actions();
+    const state=relationship(), romance=romanceAllowed(character,state,work.sim.player.age);
     const facts={name:identity.name,background:identity.story[0]+' '+identity.story[1],time:Math.floor(hour)+':'+String(minute).padStart(2,'0'),
+      posture:person.sitting || person.drivingBus ? 'seated' : 'standing',
+      personality:characterBrief(character),relationship:relationshipContext(state),romance,
       recentContact:contact ? {brush:'You and the player brushed shoulders.',shove:'The player just barged into you.',repeat:'The player has bumped into you repeatedly.'}[contact] : '',
       street:work.streetName(),nearby:place?.name || '',pastEncounter:entry.pastEncounter,playerName,
       phoneHistory:phone?.contactHistory?.(identity.key),actions:Object.keys(availableActions).filter(id=>availableActions[id])};
@@ -188,11 +215,24 @@ export function talkToPerson(work,person) {
       voicedText=turn.text;
       work.speak(person,turn.text,turn.phones,speech.signal);
     }
-    try { reply=await work.talkReply(identity,facts,rows,session.signal,partial=>{
+    const invite=invitationKind(text);
+    if (asksForNumber(text)) {
+      reply=known() ? {text:'You’ve already got my number. Send me a text.'} : availableActions.number ?
+        {text:'Yeah, let’s keep in touch.',action:'number'} : {text:'I’d like to get to know you a bit first.',followUp:personalQuestion};
+    } else if (planQuestion(text) && phone?.meetingReminder) {
+      reply={text:phone.meetingReminder(identity.key)};
+    } else if (invite) {
+      reply={text:known() && phone.inviteOut ? phone.inviteOut(identity.key,invite) :
+        availableActions.number ? 'Let’s swap numbers so we can pick a spot.' : 'Let’s get to know each other a bit first.',followUp:personalQuestion};
+    } else {
+      reply=personalTurn(character,state,rows,work.sim.player.age);
+    }
+    try { reply??=await work.talkReply(identity,facts,rows,session.signal,partial=>{
       if(!session.signal.aborted && work.canTalk(person)) view.partial(partial);
     },voice); }
     catch { if (session.signal.aborted) return; reply=offlineTurn(identity,facts,rows); }
     if (session.signal.aborted || !work.canTalk(person)) return;
+    recordStreetTurn(work,identity,entry,reply,rows);
     entry.rows=[...rows,{who:'them',text:reply.text}].slice(-10);
     entry.playerName=playerName;
     entry.followUp=reply.followUp?.length>=9 && reply.followUp.endsWith('?') ? reply.followUp : 'How did you get into that?';

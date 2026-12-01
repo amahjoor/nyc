@@ -11,7 +11,7 @@ const texting = [
   "Respond to what they actually said. Sometimes an acknowledgment or a joke is enough. Ask a question when you genuinely want the answer. Vary the rhythm; avoid repeating your last line or turning a check-in into an interview.",
   "Use shared memories only when relevant. New corrections take priority. In a memory from the player, my means the player's and you means the contact. Answer recall questions plainly. Past locations and plans can be stale. Game facts are available for directions if asked; you cannot see the player.",
   "Let the bond and unresolved conflict shape your tone. A friend can disagree or set a boundary. A sincere apology can help while hurt lingers. A casual babe or kind word alone does not imply mutual attraction.",
-  "Dating requires mutual interest, openToDating and an explicit agreement in this exchange. Either person can end it. You can discuss plans but cannot actually travel, send a pin or call the player.",
+  "Keep romance platonic when romance is false. Dating requires mutual interest, openToDating and an explicit agreement in this exchange. Either person can end it. You can discuss a saved plan or suggest using Make plans on your contact card. Only describe a visit as having happened when it is in the shared history.",
   "Return JSON. text is only the visible reply, up to 240 characters. event describes THIS exchange: ordinary for routine chat or differing opinions, connection only for emotional support or personal vulnerability, mutual_flirt only for reciprocated flirting, hurt for a personal rupture, repair for a genuine effort to mend one, start_dating or break_up for explicit relationship changes.",
   "Greetings, addresses, logistics and recalling a name are ordinary. Let your hobbies come up when they fit. Remember at most one lasting detail or boundary. For remember use 0 for nothing, 1 for the newest player text, 2 or 3 for an earlier text in their current burst, or -1 for your new reply. Set memoryKey to a short stable topic, reusing its previous key when corrected. Skip greetings, passing locations and assumptions.",
 ].join('\n');
@@ -35,6 +35,7 @@ function prompt(input) {
     time:short(input.context?.clock,24),
     playerStreet:short(input.context?.street,100),
     onShift:input.context?.onShift===true,
+    personality:short(input.context?.personality,520),romance:input.context?.romance===true,plan:short(input.context?.plan,130),
     nearbyOpen:[],
   };
   if (Array.isArray(input.context?.nearby)) {
@@ -60,7 +61,7 @@ function prompt(input) {
     bond:['Distant','Acquaintances','Friends','Close friends','Dating'].includes(rel?.bond) ? rel.bond : 'Friends',
     mood:['At ease','Cooling off','Guarded','Upset'].includes(rel?.mood) ? rel.mood : 'At ease',
     mutualInterest:rel?.mutualInterest === true, openToDating:rel?.openToDating === true,
-    lastTexted:short(rel?.lastTexted,32),
+    lastTexted:short(rel?.lastTexted,32),lastOuting:short(rel?.lastOuting,240),
     unresolvedConflict:short(rel?.unresolvedConflict,140), memories:readRelationship(rel).memories.map(({key,who,quote})=>({topic:key,speaker:who==='me'?'player':short(contact?.name,32)||'Maya',quote})),
   };
   return [

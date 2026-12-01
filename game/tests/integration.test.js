@@ -78,6 +78,7 @@ import { fleeShop, inviteCustomer, populateShop, roomOccupantHit } from '../dist
 import { createStorefronts } from '../dist/storefronts.js';
 import { Work } from '../dist/work.js';
 import { warmStreetModel } from '../dist/street-talk.js';
+import { streetKey } from '../dist/npc-character.js';
 import { createInteraction } from '../dist/interaction.js';
 import { createATM } from '../dist/atm.js';
 import { CityRides, PhoneBank } from '../dist/phone-services.js';
@@ -366,7 +367,7 @@ async function bootHarness({ stored = null, displayStored = null, unavailableSto
     doorGlassCenter,headlightSetting,
     createSportsCourts, addCourtPlaces,
     vehicleName,
-    interactWithTrip,tripAction,courierBag,createCar, createParkedCars, createDistantTraffic, createPerson, updateCarVisuals, Simulation, TRAFFIC_SIGHT, Input, HUD, CityAudio, GameMap, bindMapZoom, Work, warmStreetModel, createStreetIndex, createPlaceIndex, matchPresets, searchLocal, title, createPlaceLayer, createRoutePlanner,
+    interactWithTrip,tripAction,courierBag,createCar, createParkedCars, createDistantTraffic, createPerson, updateCarVisuals, Simulation, TRAFFIC_SIGHT, Input, HUD, CityAudio, GameMap, bindMapZoom, Work, warmStreetModel, streetKey, createStreetIndex, createPlaceIndex, matchPresets, searchLocal, title, createPlaceLayer, createRoutePlanner,
     lotsReady:async()=>false,lots:()=>null,
     createCityStream:(fullIndex,options)=>{
       assert.equal(fullIndex.stats.buildingFeatures,index.stats.buildingFeatures);
@@ -3992,7 +3993,10 @@ test('an ATM deposits and withdraws physical cash only while the player is at it
   }finally{app.close();}
 });
 
-test('G opens a conversation with one pedestrian and Escape releases them',async()=>{
+test('G opens a conversation with one pedestrian and can address a closer seated guest',async t=>{
+  const spoken=[];
+  const street=t.mock.method(Work.prototype,'street');
+  t.mock.method(CityAudio.prototype,'reply',(person,line)=>spoken.push({person,line}));
   const app=await bootHarness();
   try {
     app.click('start-button');app.click('view-button');app.frames(2);
@@ -4008,8 +4012,56 @@ test('G opens a conversation with one pedestrian and Escape releases them',async
     app.key('Escape');app.key('Escape',false);
     assert.equal(app.elements.get('interaction').hidden,true);
     assert.equal(person.talkingTo,undefined);
+    const seat={x:p.x+.02,z:p.z,heading:0,seatKind:'chair'};
+    const guest={id:'patio/test',x:seat.x,z:seat.z,y:p.y,seat,sitting:true,look:dress('casual',seeded(811))};
+    game.simulation.bystanders.push(guest);
+    app.key('KeyG');app.key('KeyG',false);
+    assert.equal(guest.talkingTo,p);assert.equal(person.talkingTo,undefined);
+    const interaction=street.mock.calls.at(-1);
+    assert.equal(interaction.arguments[1],guest);
+    interaction.this.random=()=>0;
+    const ask=app.elements.get('interaction-options').children.find(b=>b.children[0].textContent==='Ask for spare change');
+    const cash=game.simulation.cash;
+    ask.click();assert.equal(spoken.at(-1).person,guest);
+    assert.equal(game.simulation.cash,cash);
+    assert.equal(game.simulation.notice,'“'+spoken.at(-1).line+'”');
+    assert.equal(guest.sitting,true);assert.equal(guest.seat,seat);
+    assert.equal(guest.talkingTo,undefined);
   }finally {app.close();}
 });
+
+test('a phone walk meets the named friend outside and G opens their existing conversation',async()=>{
+  const app=await bootHarness();
+  try {
+    app.click('start-button');app.click('view-button');app.frames(2);
+    const game=app.window.nycGame,phone=game.phone,p=game.simulation.player;
+    const front={x:p.x-.8,z:p.z-1,nx:1,nz:0,tx:0,tz:1,
+      place:{id:'walk-test',kind:'coffee',group:'cafe',name:'Canal Coffee',x:p.x,z:p.z}};
+    game.fronts.unshift(front);
+    phone.openPlans('maya');app.click('phone-plan-walk');phone.setOpen(false);
+    assert.equal(phone.outing.place.id,front.place.id);
+    game.fronts.splice(game.fronts.indexOf(front),1);
+    app.frames(2);
+    const pressG=()=>{app.key('KeyG');app.key('KeyG',false);};
+    const choose=name=>{
+      const button=app.elements.get('interaction-options').children.find(b=>b.children[0].textContent===name);
+      assert.ok(button,name);button.click();
+    };
+    assert.equal(phone.canJoinOuting(),true);pressG();assert.equal(phone.outing.walk.mode,'together');app.frames();
+    pressG();choose('Wait here a minute');assert.equal(phone.outing.walk.mode,'wait');
+    pressG();choose('Talk for a while');
+    assert.equal(app.elements.get('street-talk').hidden,false);
+    assert.equal(app.elements.get('interaction-title').textContent,'Maya');
+    const draft=app.elements.get('street-line');draft.value='What’s been on your mind lately?';
+    app.elements.get('street-compose').onsubmit({preventDefault(){}});
+    await app.until(()=>phone.contactHistory('maya').memories.length>0);
+    app.key('Escape');app.key('Escape',false);
+    pressG();choose('Walk with me');assert.equal(phone.outing.walk.mode,'together');
+    pressG();choose('Say goodbye');app.frames();assert.equal(phone.outing,null);
+    assert.equal(app.errors.length,0,app.errors[0]?.stack);
+  }finally {app.close();}
+});
+
 test('shooting a cyclist hits the rider drawn on the bicycle and leaves one injured pedestrian',async()=>{
   const app=await bootHarness();
   try{

@@ -1,4 +1,5 @@
 import {groundedTurn} from '../dist/street-intent.js';
+import {socialEvents} from '../dist/phone-relationships.js';
 import {execFile} from 'node:child_process';
 import {homedir} from 'node:os';
 import {join} from 'node:path';
@@ -8,7 +9,8 @@ const short = (s, limit) => typeof s === 'string' ? s.replace(/\s+/g,' ').trim()
 const actions = ['map','change','coffee','number'];
 const format = {type:'object', properties:{
   text:{type:'string'}, followUp:{type:'string',pattern:'^(What|How|Why|When|Where|Who|Do|Did|Can|Could|Is|Was|Would) [^?]{3,84}\\?$'}, action:{type:'string',enum:['none',...actions]},
-}, required:['text','followUp','action']};
+  event:{type:'string',enum:socialEvents},
+}, required:['text','followUp','action','event']};
 
 const streetModel=process.env.NPC_CHAT_MODEL?.trim() || 'qwen2.5:0.5b';
 const keepAlive='15m';
@@ -51,20 +53,28 @@ function prompt(input) {
   const facts = input.facts || {};
   const scene = {
     name:short(facts.name,32), playerName:short(facts.playerName,32), background:short(facts.background,180), time:short(facts.time,16),
+    personality:short(facts.personality,520), romance:facts.romance===true,
+    posture:facts.posture==='seated'?'seated':'standing',
     street:short(facts.street,80), nearby:short(facts.nearby,100), pastEncounter:short(facts.pastEncounter,120), recentContact:short(facts.recentContact,100),
     actions:actions.filter(id => Array.isArray(facts.actions) && facts.actions.includes(id)),
   };
+  const bond=facts.relationship;
+  if(bond)scene.relationship={bond:short(bond.bond,24),mood:short(bond.mood,20),conflict:short(bond.unresolvedConflict,140),
+    lastOuting:short(bond.lastOuting,240),openToDating:scene.romance && bond.openToDating===true,
+    memories:Array.isArray(bond.memories)?bond.memories.slice(-3).map(row=>({speaker:row?.who==='me'?'player':scene.name,quote:short(row?.quote,160)})):[]};
   const history=facts.phoneHistory;
   if(history)scene.phoneHistory={
-    bond:short(history.bond,24),mood:short(history.mood,16),unresolvedConflict:short(history.unresolvedConflict,140),
+    bond:short(history.bond,24),mood:short(history.mood,16),unresolvedConflict:short(history.unresolvedConflict,140),plan:short(history.plan,130),
     texts:Array.isArray(history.recentTexts)?history.recentTexts.slice(-4).map(row=>({speaker:row?.who==='me'?'player':scene.name,text:short(row?.text,140)})):[],
     memories:Array.isArray(history.memories)?history.memories.slice(-4).map(row=>({speaker:row?.who==='me'?'player':scene.name,text:short(row?.quote,140)})):[],
   };
   return [{role:'system',content:[
     `You are ${scene.name}, chatting face to face. Write your own first-person answer in one short spoken sentence. Answer the latest question directly, using your memories below.`,
+    'Stay in your current posture. Give only the words you say aloud, without stage directions.',
     'Use the exact nearby name for a place recommendation. If none is listed, say you do not know a spot.',
     'Return text (your answer), followUp (a question the player could ask about your answer), and action (usually none). When asked to exchange numbers, use number if you agree and it is available. Use map for directions, change for spare change, coffee for a coffee sale.',
     'The follow-up question should pick up a concrete detail in your reply. Never promise a quest or an errand.',
+    'Speak in character. Use ordinary for small talk, connection for personal disclosure or attentive support, hurt for a personal slight, and repair for making amends. With romance false keep it platonic. With romance true, mutual_flirt means both reciprocated. Only use start_dating with openToDating and explicit agreement, or break_up for an explicit breakup.',
     JSON.stringify(scene),
   ].join('\n')},...rows];
 }
@@ -114,7 +124,7 @@ export function handleStreetChat(req,res) {
     }
     const text=short(turn?.text,300);
     if (!text) return null;
-    return {text,followUp:short(turn.followUp,95),action:actions.includes(turn.action)?turn.action:null,
+    return {text,followUp:short(turn.followUp,95),action:actions.includes(turn.action)?turn.action:null,event:socialEvents.includes(turn.event)?turn.event:'ordinary',
       phones:await phones(text,signal)};
   }});
 }

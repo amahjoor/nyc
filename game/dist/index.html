@@ -302,7 +302,19 @@
         </div>
         <button id="phone-contact-call" class="phone-action">Call</button>
         <button id="phone-contact-message" class="phone-action">Message</button>
+        <button id="phone-contact-plans" class="phone-action" hidden>Make plans</button>
         <button id="phone-cab-delivery" class="phone-action"></button>
+      </div>
+      <div id="phone-plans" class="phone-screen" hidden>
+        <p id="phone-plan-status" class="phone-sheet" role="status" hidden></p>
+        <button id="phone-plan-meal" class="phone-action">Grab food</button>
+        <button id="phone-plan-walk" class="phone-action">Go for a walk</button>
+        <button id="phone-plan-bar" class="phone-action">Go to a bar</button>
+        <button id="phone-plan-feelings" class="phone-action">Text about how you feel</button>
+        <button id="phone-plan-date" class="phone-action">Ask on a date</button>
+        <button id="phone-plan-join" class="phone-action" hidden>Join them</button>
+        <button id="phone-plan-directions" class="phone-action" hidden>Get directions</button>
+        <button id="phone-plan-cancel" class="phone-action" hidden>Cancel plans</button>
       </div>
       <div id="phone-list" class="phone-screen" hidden>
         <div id="phone-job-tools" hidden>
@@ -535,6 +547,7 @@
       </div>
       <div id="phone-thread" class="phone-screen" hidden>
         <button id="phone-thread-call" class="phone-action">Call</button>
+        <button id="phone-thread-plans" class="phone-action" hidden>Make plans</button>
         <div id="phone-thread-scroll" class="thread-scroll" tabindex="0" aria-label="Message history">
           <div id="phone-thread-log" class="thread-log" role="log" aria-label="Messages"></div>
           <div id="phone-thread-typing" role="status" hidden>
@@ -545,6 +558,10 @@
             <span role="status">The local text model couldn’t reply.</span>
             <button id="phone-thread-retry" class="phone-action">Retry</button>
           </div>
+        </div>
+        <div id="phone-thread-suggestions" role="group" aria-label="Suggested replies" hidden>
+          <button id="phone-thread-answer" class="phone-action"></button>
+          <button id="phone-thread-later" class="phone-action" hidden></button>
         </div>
         <div class="compose">
           <input id="phone-thread-draft" type="text" maxlength="140" placeholder="Message" autocomplete="off" aria-label="Message">

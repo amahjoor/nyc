@@ -1,5 +1,5 @@
 import { streetLines } from './street-reactions.js';
-import { greetPerson, encounter, savedConversations, streetIdentity, streetReply, talkToPerson } from './street-talk.js';
+import { greetPerson, encounter, recordStreetTurn, savedConversations, streetIdentity, streetReply, talkToPerson } from './street-talk.js';
 import { hasKitchen,kitchenRole,kitchenTicket,kitchenState,kitchenActions,trayReady,advanceKitchen } from './kitchen-shift.js';
 import { deskTicket } from './service-desk.js';
 import { salesCall } from './sales-calls.js';
@@ -341,6 +341,10 @@ export class Work {
     this.list('Coffee cart', r.cart ? `${r.cups}/12 cups. Walk up to a pedestrian to make a sale.` : 'Start a sidewalk coffee business. Sell each cup for $5 to a different pedestrian.', rows);
   }
 
+  talkWith(person) {
+    talkToPerson(this,person);
+  }
+
   street(message='', person=this.pedestrian()) {
     const rows = [];
     if(person?.drivingBus){
@@ -379,12 +383,12 @@ export class Work {
     }
     if (person) {
       rows.push(option('Say hello', '', () => {
-        if(!this.canTalk(person))return this.sim._say('They have moved on.');
+        if(!this.canTalk(person))return this.sim._say('You can’t talk to them right now.');
         const line=greetPerson(this,person);
         this.speak(person,line);
         this.street(line,person);
       }));
-      if(this.openTalk) rows.push(option('Talk for a while', '', () => talkToPerson(this,person)));
+      if(this.openTalk) rows.push(option('Talk for a while', '', () => this.talkWith(person)));
       const action = (kind, name, note, choose) => {
         const disabled = this.streetActions[kind].has(person);
         return { ...option(name, disabled ? completedStreetAction[kind] : note, choose), disabled };
@@ -394,7 +398,7 @@ export class Work {
       rows.push(action('steal', 'Steal wallet', 'A witness may report it.', () => this.trade(person, 'steal')));
     }
     if (!rows.length) return this.board('Walk up to a pedestrian and press E.');
-    this.streetMenu(person,'Passerby',message,rows);
+    this.streetMenu(person,person.sitting ? streetIdentity(person).name : 'Passerby',message,rows);
   }
 
   streetMenu(person,title,message,rows,available=()=>this.canTalk(person)) {
@@ -420,7 +424,7 @@ export class Work {
   }
 
   trade(person, action, after) {
-    if (!person || !this.canTalk(person)) return this.sim._say('They have moved on.');
+    if (!person || !this.canTalk(person)) return this.sim._say('You can’t talk to them right now.');
     const completed = this.streetActions[action];
     if (completed.has(person)) return this.sim._say(completedStreetAction[action]);
     if (action === 'sell' && (!this.record.cart || this.record.cups < 1)) return this.sim._say('Restock your coffee cart first.');
@@ -430,19 +434,21 @@ export class Work {
     else if (action === 'ask') amount = this.random() < .55 ? 0 : 1 + Math.floor(this.random() * 4);
     else {
       amount = walletCash(person,this.random);
-      person.state = 'flee'; person.mad = 5;
+      if(!person.sitting)person.state='flee';
+      person.mad=5;
       report=this.sim.offence('pickpocket',{x:person.x,y:person.y,z:person.z,victim:person,message:'Wallet theft reported.'});
     }
     const reply=streetLines.choose(person,action==='steal'?'theft':action==='sell'?'coffee':amount?'give':'decline');
-    const entry=encounter(this.record.conversations,streetIdentity(person).key);
+    const identity=streetIdentity(person), entry=encounter(this.record.conversations,identity.key);
     entry.pastEncounter=action==='sell'?'The player sold you a coffee.':action==='steal'?'This player took your wallet.':
       amount?'You gave the player spare change.':'The player asked for change and you declined.';
+    if (action === 'steal') recordStreetTurn(this,identity,entry,{event:'hurt',text:reply},[{who:'me',text:'I took your wallet.'}]);
     this.speak(person, reply);
     if (action === 'ask' && amount) this.sim.moveEvents?.push({kind:'spareChange', x:person.x, y:person.y, z:person.z});
     this.sim.cash += amount; this.save(action==='sell'?'Coffee sale':undefined);
     const theftNotice=report==='called'?' A witness is calling police.':report==='seen'?' Police saw the theft.':'';
     const theft=amount?`Wallet +${formatMoney(amount)}.`:'The wallet had no cash.';
-    this.sim._say(action === 'steal' ? theft+theftNotice : action === 'sell' ? 'Coffee sold. +$5.' : amount ? `They gave you $${amount}.` : 'They shake their head and keep walking.');
+    this.sim._say(action === 'steal' ? theft+theftNotice : action === 'sell' ? 'Coffee sold. +$5.' : amount ? `They gave you $${amount}.` : '“'+reply+'”');
     after?.(reply);
   }
 

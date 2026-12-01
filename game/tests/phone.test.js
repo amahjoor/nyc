@@ -8,6 +8,8 @@ import { KIND } from '../dist/places.js';
 import { createPhone, listPlaces, describePlace, formatDistance, CATEGORIES, ROWS } from '../dist/phone.js';
 import { advanceRelationship, readRelationship, relationshipContext } from '../dist/phone-relationships.js';
 import { handlePhoneChat } from '../scripts/phone-chat.mjs';
+import {characterFor, interestQuestion} from '../dist/npc-character.js';
+import {declinesOuting, invitationKind, readOuting} from '../dist/social-outings.js';
 
 const html = readFileSync(new URL('../dist/index.html', import.meta.url), 'utf8');
 const place = (name, kind, x, z, extra = {}) => ({ id: name, kind, group: KIND[kind].group, name, x, z, bin: 0, area: 0, grade: '', ...extra });
@@ -940,13 +942,15 @@ test('a new street contact keeps their own meeting and corrected memories throug
   }};
   const phone=createPhone({$:ui.$,...options});
   const npc={key:'resident/71',name:'Jules',story:['I sketch buildings.','Especially fire escapes.']};
-  const entry={rows:[{who:'them',text:'I drew that fire escape.'}]};
+  const entry={rows:[{who:'them',text:'I drew that fire escape.'}],relationship:{closeness:5}};
+  phone.exchangeNumbers(npc,{rows:[]},'Mulberry St');
+  assert.equal(ui.$('phone-met-contacts').children.length,0);
   phone.exchangeNumbers(npc,entry,'Mulberry St');
   phone.exchangeNumbers(npc,entry,'Mulberry St');
   assert.equal(ui.$('phone-met-contacts').children.length,1);
   phone.setOpen(true);ui.click('phone-app-contacts');
   ui.$('phone-met-contacts').children[0].click({});
-  assert.equal(ui.$('phone-contact-role').textContent,'Acquaintances');
+  assert.equal(ui.$('phone-contact-role').textContent,'Friends');
   ui.click('phone-contact-message');
   let time=0;
   async function send(text){
@@ -986,6 +990,213 @@ test('a repeated model reply gets one rewrite and memory is taken from the actua
   assert.doesNotMatch(calls[0].messages[0].content,/You are Maya/);
   assert.match(calls[1].messages[0].content,/fresh reply/);
   assert.deepEqual(res.body.memory,{key:'sister',who:'me',quote:'at my sister’s diner'});
+});
+
+test('a friend can reciprocate interest, meet at a real place and remember the date across reloads',async()=>{
+  const storage=memory(), now={hours:18,playerAge:30,x:-80,z:0,onFoot:true};
+  let ui=page(), menu, directions, closed=false, modelContext;
+  const options={storage,state:()=>now,places:around,isClosed:()=>closed,onDirections:place=>{directions=place;},
+    meet:(name,message,choices,available)=>{menu={name,message,choices,available};},
+    generateContact:async(rows,context)=>{modelContext=context;return {text:'I hear you.',event:'ordinary'};}};
+  let phone=createPhone({$:ui.$,...options});
+  const identity={key:'resident/72',name:'Robin',story:['I sketch.','Especially cranes.'],look:{member:3,variant:0,height:1.7}};
+  phone.exchangeNumbers(identity,{rows:[],relationship:{closeness:4}},'Canal St');
+  phone.openPlans(identity.key);ui.click('phone-plan-date');
+  assert.match(ui.$('phone-plan-status').textContent,/how we feel/);assert.equal(phone.outing,null);
+  ui.click('phone-plan-feelings');phone.update(6);
+  assert.equal(phone.relationshipFor(identity.key).chemistry,1);
+  assert.equal(ui.$('phone-thread-log').children.at(-2).children[1].textContent,interestQuestion);
+  ui.click('phone-thread-plans');ui.click('phone-plan-date');
+  assert.equal(phone.outing.kind,'date');assert.equal(phone.outing.place.name,'THUMA');
+  assert.equal(phone.joinOuting(),false);
+  ui.click('phone-plan-directions');assert.equal(directions.id,'THUMA');
+  ui=page();phone=createPhone({$:ui.$,...options});
+  assert.equal(phone.outing.person.id,identity.key);
+  assert.equal(phone.outing.person.profile.look.member,3);
+  assert.match(phone.inviteOut('maya','meal'),/Robin/);
+  now.x=5;now.roomId='different restaurant';assert.equal(phone.canJoinOuting(),false);
+  now.roomId=null;now.onFoot=false;assert.equal(phone.joinOuting(),false);
+  now.onFoot=true;closed=true;assert.equal(phone.joinOuting(),false);
+  closed=false;assert.equal(phone.joinOuting(),true);
+  assert.match(menu.message,/THUMA/);const answer=menu.choices[0].choose;
+  now.x=-80;answer();assert.equal(phone.outing.kind,'date');
+  now.x=5;answer();assert.equal(phone.outing,null);
+  const after=phone.relationshipFor(identity.key);answer();assert.deepEqual(phone.relationshipFor(identity.key),after);
+  assert.equal(after.dating,false);assert.equal(after.chemistry,2);
+  ui=page();phone=createPhone({$:ui.$,...options});
+  assert.match(phone.contactHistory(identity.key).lastOuting,/date at THUMA/);
+  phone.setOpen(true);ui.click('phone-app-contacts');ui.$('phone-met-contacts').children[0].click({});
+  assert.match(ui.$('phone-contact-note').textContent,/date at THUMA/);
+  ui.click('phone-contact-message');ui.$('phone-thread-draft').value='How have you been?';ui.click('phone-thread-send');
+  phone.update(7);await new Promise(resolve=>setImmediate(resolve));
+  assert.match(modelContext.relationship.lastOuting,/date at THUMA/);
+  assert.ok(modelContext.personality.includes(characterFor(identity.key).bond[0]));
+});
+
+test('outings distinguish preferences, ordinary place questions, age and unreciprocated interest',()=>{
+  const friend=readRelationship({closeness:5}), outgoing=characterFor('resident/72',{member:3}), reserved=characterFor('maya');
+  assert.deepEqual(characterFor('resident/72',{member:3}),outgoing);
+  assert.equal(declinesOuting('bar',outgoing,friend,30),'');
+  assert.match(declinesOuting('bar',reserved,friend,30),/quieter/);
+  assert.equal(declinesOuting('bar',reserved,{...friend,closeness:7},30),'');
+  assert.match(declinesOuting('bar',outgoing,friend,19),/food/);
+  assert.match(declinesOuting('date',characterFor('resident/72',{member:0}),friend,30),/friendship/);
+  assert.match(declinesOuting('date',characterFor('resident/75',{member:3}),{...friend,closeness:10},30),/friendship/);
+  assert.equal(invitationKind('Where did we go for dinner?'),null);
+  assert.equal(invitationKind('Want to grab some food?'),'meal');
+  assert.equal(invitationKind('Want to go for a walk?'),'walk');
+  assert.equal(invitationKind('Let’s go to a bar.'),'bar');
+  assert.equal(invitationKind('Would you like to go on a date?'),'date');
+  assert.equal(readOuting({kind:'bar',place:{id:'old',kind:'pizza',name:'Pizza',x:0,z:0}}),null);
+});
+
+test('a friend starts a thread, waits for an answer across reloads, and books the place they actually named',()=>{
+  const storage=memory(), now={socialMinute:600,hours:10,x:0,z:0,playerAge:28}, notices=[];
+  let ui=page(), venues=around();
+  const options={storage,state:()=>now,places:()=>venues,notice:text=>notices.push(text)};
+  let phone=createPhone({$:ui.$,...options});
+  phone.update(0);
+  const saved=()=>JSON.parse(storage.getItem('nyc-phone-messages')).maya;
+  const due=saved().cadence.due;
+  now.socialMinute=due;now.hours=23;phone.update(3);
+  now.hours=12;now.jobActive=true;phone.update(6);
+  now.jobActive=false;now.socialAvailable=false;phone.update(9);
+  assert.equal(notices.length,0);
+  now.socialAvailable=true;phone.update(12);
+  assert.equal(ui.$('message-preview').hidden,false);assert.equal(phone.outing,null);
+  const offer=saved().rows.at(-1).offer;
+  assert.equal(offer.place.name,'THUMA');assert.ok(ui.$('message-preview-text').textContent.includes(offer.place.name));
+  ui=page();phone=createPhone({$:ui.$,...options});phone.update(0);
+  assert.equal(ui.$('message-preview').hidden,true);assert.equal(notices.length,0);
+  phone.setOpen(true);ui.click('phone-app-messages');
+  assert.equal(ui.$('phone-inbox-0').getAttribute('data-unread'),'true');
+  assert.equal(ui.$('phone-inbox-0-name').textContent,'Maya');
+  ui.click('phone-inbox-0');assert.equal(ui.$('phone-thread-answer').textContent,'Yes, meet you there.');
+  ui.$('phone-thread-draft').value='Where exactly?';ui.click('phone-thread-send');phone.update(3);
+  assert.match(saved().rows.at(-1).text,/Out front at THUMA/);assert.equal(phone.outing,null);
+  assert.deepEqual(saved().rows.at(-1).offer,offer);
+  venues=[place('NEW NEAREST','coffee',0,0)];
+  ui.$('phone-thread-draft').value='a different message for later';
+  ui.click('phone-thread-answer');ui.click('phone-thread-answer');phone.update(8);
+  assert.equal(phone.outing.place.name,'THUMA');
+  assert.equal(ui.$('phone-thread-draft').value,'a different message for later');
+  assert.equal(saved().rows.filter(row=>row.who==='me' && row.text.startsWith('Yes')).length,1);
+  assert.equal(ui.$('phone-thread-suggestions').hidden,true);
+});
+
+test('close friends can check back once after several days and leave room between different incoming conversations',()=>{
+  const storage=memory(),now={socialMinute:500,hours:12,playerAge:30,x:0,z:0};
+  const bond={closeness:8},cadence={due:400};
+  storage.setItem('nyc-phone-messages',JSON.stringify({maya:{cadence,relationship:bond},
+    'resident/72':{cadence,relationship:bond,profile:{name:'Robin',look:{member:3}}}}));
+  let phone=createPhone({$:page().$,storage,state:()=>now,places:around});
+  const record=()=>JSON.parse(storage.getItem('nyc-phone-messages'));
+  phone.update(0);assert.equal(record().maya.cadence.count,1);
+  now.socialMinute+=119;phone.update(3);assert.equal(record()['resident/72'].cadence.count,0);
+  now.socialMinute++;phone.update(6);assert.equal(record()['resident/72'].cadence.count,1);
+  now.socialMinute+=8*1440;phone.update(9);now.socialMinute+=121;phone.update(12);
+  assert.equal(record().maya.rows.at(-1).outreach,'hello');assert.equal(record().maya.cadence.count,2);
+  phone=createPhone({$:page().$,storage,state:()=>now,places:around});
+  now.socialMinute+=16*1440;phone.update(0);phone.update(6);assert.equal(record().maya.cadence.count,2);
+  assert.equal(record().maya.relationship.closeness,8);
+});
+
+test('unanswered invitations, closed venues, and a second contact cannot overwrite a plan or penalize a polite decline',()=>{
+  for(const reason of ['decline','expired','closed','other plan']){
+    const storage=memory(),now={socialMinute:720,hours:12,x:0,z:0,playerAge:30};
+    const ui=page();let closed=false;
+    const spot=around().find(p=>p.name==='THUMA'),rows=[{who:'them',text:'Up for a bite at THUMA?',outreach:'invite',offer:{kind:'meal',place:spot,expires:900}}];
+    storage.setItem('nyc-phone-messages',JSON.stringify({maya:{rows,cadence:{awaiting:true,due:721,sent:720}}}));
+    const phone=createPhone({$:ui.$,storage,state:()=>now,places:around,isClosed:()=>closed});
+    const before=phone.relationshipFor('maya').closeness;
+    if(reason==='other plan'){
+      const identity={key:'resident/74',name:'Lee',story:['Local.']};
+      phone.exchangeNumbers(identity,{rows:[],relationship:{closeness:7}},'Canal St');phone.inviteOut(identity.key,'meal');
+    }
+    if(reason==='expired')now.socialMinute=900;
+    if(reason==='closed')closed=true;
+    phone.setOpen(true);ui.click('phone-app-contacts');ui.click('phone-contact-maya');ui.click('phone-contact-message');
+    ui.click(reason==='decline'?'phone-thread-later':'phone-thread-answer');phone.update(4);
+    assert.equal(phone.outing?.person.id,reason==='other plan'?'resident/74':undefined);
+    const reply=JSON.parse(storage.getItem('nyc-phone-messages')).maya.rows.at(-1).text;
+    assert.match(reply,({decline:/Another time/,expired:/window/,closed:/closed/, 'other plan':/Lee/})[reason]);
+    assert.equal(phone.relationshipFor('maya').closeness,before);
+  }
+});
+
+test('an NPC follows up on a disclosed story and leaves a pending player message alone',async()=>{
+  const storage=memory(), now={hours:14,socialMinute:1200,x:0,z:0,playerAge:30}, id='resident/72';
+  const character=characterFor(id,{member:3});
+  storage.setItem('nyc-phone-messages',JSON.stringify({
+    maya:{cadence:{due:5000}},
+    [id]:{profile:{name:'Robin',look:{member:3}},cadence:{due:1000},relationship:{closeness:6,memories:[{key:'people in my life',who:'them',quote:character.bond[0]}]}},
+  }));
+  const ui=page(),phone=createPhone({$:ui.$,storage,state:()=>now,places:around});
+  phone.update(0);
+  phone.setOpen(true);ui.click('phone-app-messages');ui.click('phone-inbox-0');
+  assert.equal(ui.$('phone-thread-answer').textContent,character.update[1]);
+  ui.click('phone-thread-answer');phone.update(.1);
+  assert.equal(phone.relationshipFor(id).closeness,6);
+  phone.update(4);assert.ok(phone.contactHistory(id).memories.some(m=>m.quote===character.update[2]));
+  const saved=JSON.parse(storage.getItem('nyc-phone-messages'));saved[id].rows.push({who:'me',text:'Something else.'});
+  saved[id].cadence.due=1000;saved[id].pending=true;saved[id].failed=true;
+  storage.setItem('nyc-phone-messages',JSON.stringify(saved));
+  const restored=createPhone({$:page().$,storage,state:()=>now,places:around,notice:()=>assert.fail('text interrupted a pending reply')});
+  now.socialMinute+=150;restored.update(80);
+  assert.equal(restored.contactHistory(id).recentTexts.at(-1).text,'Something else.');
+});
+
+test('walk controls follow the companion’s location, survive reload, and preserve the visit for a later text',()=>{
+  let ui=page(),menu,directions;
+  const now={x:5,y:0,z:0,onFoot:true,hours:13,playerAge:28,socialMinute:780},storage=memory(),spoken=[];
+  const options={storage,state:()=>now,places:around,speak:(plan,line,signal)=>spoken.push({plan,line,signal}),
+    meet:(name,text,choices,available,kitchen,slip,close)=>{menu={text,choices,close};},
+    onDirections:spot=>{directions=spot;},cornerWalk:p=>[{x:p.x+5,z:p.z},{x:p.x+10,z:p.z}]};
+  let phone=createPhone({$:ui.$,...options});
+  const choose=text=>{const choice=menu.choices.find(c=>c.name.includes(text));menu.close();choice.choose();};
+  phone.inviteOut('maya','meal');assert.equal(spoken.length,0);
+  phone.joinOuting();const greeting=spoken.at(-1);
+  assert.equal(greeting.plan,phone.outing);assert.ok(menu.text.includes('“'+greeting.line+'”'));
+  choose('splitting');
+  assert.equal(greeting.signal.aborted,true);assert.equal(spoken.at(-1).line,menu.text);
+  assert.equal(phone.companion,greeting.plan);
+  assert.equal(phone.outing,null);const visit=phone.contactHistory('maya').lastOuting;
+  choose('Keep hanging out');const walk=phone.outing.walk;
+  assert.equal(walk.afterVisit,true);phone.joinOuting();choose('Show me');
+  assert.equal(walk.mode,'guide');assert.equal(walk.route.length,2);
+  walk.x+=30;walk.route=[];walk.mode='wait';walk.together=25;
+  phone.saveWalk();
+  ui=page();phone=createPhone({$:ui.$,...options});assert.equal(phone.canJoinOuting(),false);
+  phone.openPlans('maya');ui.click('phone-plan-directions');assert.deepEqual(directions,{name:'Maya',x:35,z:0});
+  now.x=35;now.roomId='elsewhere';assert.equal(phone.joinOuting(),false);
+  now.roomId=null;phone.joinOuting();choose('Walk with me');assert.equal(phone.outing.walk.mode,'together');
+  phone.joinOuting();choose('Catch up');assert.ok(phone.contactHistory('maya').memories.some(m=>m.quote===characterFor('maya').bond[0]));
+  assert.equal(spoken.at(-1).line,menu.text);
+  phone.joinOuting();choose('Say goodbye');assert.equal(phone.outing,null);
+  assert.equal(phone.companion,null);assert.equal(spoken.at(-1).line,'See you around.');
+  assert.ok(phone.contactHistory('maya').lastOuting.startsWith(visit));assert.match(phone.contactHistory('maya').lastOuting,/walk afterward/);
+  now.socialMinute=JSON.parse(storage.getItem('nyc-phone-messages')).maya.cadence.due;
+  phone.update(3);assert.equal(ui.$('message-preview-sender').textContent,'Maya');
+  assert.match(ui.$('message-preview-text').textContent,/house special at THUMA/);
+});
+
+test('a text invitation books an open bar and a distracted visit affects later street interactions',async()=>{
+  const ui=page(), now={hours:12,playerAge:30,x:60,z:60};
+  let menu;
+  const phone=createPhone({$:ui.$,state:()=>now,places:around,meet:(_name,_message,choices)=>{menu=choices;}});
+  const identity={key:'resident/74',name:'Lee',story:['I sketch.'],look:{member:3}};
+  phone.exchangeNumbers(identity,{rows:[],relationship:{closeness:5}},'Canal St');
+  assert.match(phone.inviteOut(identity.key,'bar'),/open bar/);
+  now.hours=19;phone.setOpen(true);ui.click('phone-app-contacts');ui.$('phone-met-contacts').children[0].click({});
+  ui.click('phone-contact-message');ui.$('phone-thread-draft').value='Wanna grab a drink?';ui.click('phone-thread-send');phone.update(5);
+  assert.equal(phone.outing.place.name,'THE EAR INN');
+  assert.equal(phone.joinOuting(),true);menu.at(-1).choose();
+  assert.equal(phone.contactHistory(identity.key).mood,'Guarded');
+  assert.match(phone.inviteOut(identity.key,'meal'),/upset/);
+  phone.recordStreetTurn(identity,{text:'Thanks.',event:'repair'},[{who:'me',text:'I’m sorry I ignored you.'}]);
+  assert.equal(phone.contactHistory(identity.key).mood,'Cooling off');
+  assert.match(phone.inviteOut(identity.key,'meal'),/Meet me/i);
+  phone.openPlans(identity.key);ui.click('phone-plan-cancel');assert.equal(phone.outing,null);
 });
 
 
