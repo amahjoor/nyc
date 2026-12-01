@@ -4,6 +4,7 @@
 //   node tools/cloud.mjs publish build/X.rbxl      publish a place file as the live version
 //   node tools/cloud.mjs save build/X.rbxl         save it as a new version without publishing
 //   node tools/cloud.mjs run tests/cloud/x.luau    run a Luau script on Roblox's servers against the place
+//   node tools/cloud.mjs run x.luau --version 23   the same, against a saved version that is not live
 //
 // The key is never printed.
 
@@ -126,7 +127,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
 			const result = await publish(target, command === "publish");
 			console.log(command === "publish" ? "published" : "saved", JSON.stringify(result));
 		} else if (command === "run") {
-			const result = await run(fs.readFileSync(target, "utf8"));
+			// --version N runs against a saved version instead of the published one.
+			const at = process.argv.indexOf("--version");
+			const version = at > 0 ? process.argv[at + 1] : null;
+			const result = await run(fs.readFileSync(target, "utf8"), { version });
 			for (const line of result.logs) console.log(line);
 			console.log(`-- ${result.state}`, result.results !== undefined ? JSON.stringify(result.results) : "", result.error ? JSON.stringify(result.error) : "");
 			if (result.state !== "COMPLETE") process.exit(1);
