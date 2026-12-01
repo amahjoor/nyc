@@ -16,6 +16,8 @@ export const MAP_CATEGORIES = [
   { id: 'bank', label: 'BANKS', colour: '#5fa8ff', kinds: ['bank'] },
   { id: 'laundry', label: 'LAUNDRY', colour: '#9fe0e0', kinds: ['laundromat', 'cleaners'] },
   { id: 'health', label: 'PHARMACY & HEALTH', colour: '#6fd68a', kinds: ['pharmacy', 'clinic', 'dentist', 'vet', 'optician', 'hospital'] },
+  { id: 'dealers', label: 'CAR DEALERSHIPS', colour: '#51b9cb', kinds: ['dealer'] },
+  { id: 'homes', label: 'HOMES', colour: '#8cc79c', labels: ['Residential property'] },
   { id: 'cars', label: 'GARAGES & PARKING', colour: '#a2a4a0', groups: ['auto'] },
   { id: 'stay', label: 'HOTELS & SHOWS', colour: '#ffd27a', groups: ['hotel'] },
   { id: 'public', label: 'SCHOOLS & PUBLIC', colour: '#8fa0ff', groups: ['public'] },

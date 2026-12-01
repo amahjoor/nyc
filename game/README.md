@@ -6,6 +6,8 @@ The city's shapes are surveyed. How they look is drawn: every wall is dressed as
 
 Explore Manhattan, Brooklyn, Queens, the Bronx and Staten Island from the city view, then arrive on an actual mapped street to walk or drive. The game retains delivery jobs, local traffic, police attention and saved earnings.
 
+Open the phone with **↑** and choose **Homes** to tour, rent or buy a residence, or **Autos** to shop cars and visit a dealer. The map has separate home and dealership filters. [Homes, garages and dealership guide](docs/homes-and-autos.md)
+
 Select **Midtown / Times Square** in the city picker to visit the Broadway plazas. Climb the 27 red steps above the TKTS booth and look south to see the billboard canyon. The display cabinets are fitted to the surveyed buildings. Their layouts and nine photographic campaigns are original to the game. [Night view](docs/times-square-night.jpg) · [Daylight view](docs/times-square-day.jpg)
 
 The [source index](#sources-and-reproducible-pipeline) lists the real datasets, studies and reference material behind the city and its simulation.

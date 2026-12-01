@@ -17,7 +17,7 @@ export function createPhoneExplore({$,click,worldMap,locations,openPlace,summary
     frame=requestAnimationFrame(()=>{frame=0;if(!canvas.closest?.('[hidden]'))paint(last);});
   };
   let filter='all',keyOpen=false;
-  const icons={all:null,eat:'american',coffee:'coffee',grocery:'supermarket',drinks:'bar',barber:'barber',beauty:'salon',clothes:'clothes',bank:'bank',laundry:'laundromat',health:'pharmacy',cars:'repair',stay:'hotel',public:'school',shops:'hardware'};
+  const icons={all:null,eat:'american',coffee:'coffee',grocery:'supermarket',drinks:'bar',barber:'barber',beauty:'salon',clothes:'clothes',bank:'bank',laundry:'laundromat',health:'pharmacy',homes:'homes',dealers:'dealer',cars:'repair',stay:'hotel',public:'school',shops:'hardware'};
   const setKey=open=>{
     keyOpen=open;$('map-key-options').hidden=!open;$('map-key-toggle').setAttribute('aria-expanded',String(open));
   };
@@ -154,7 +154,7 @@ export function createPhoneExplore({$,click,worldMap,locations,openPlace,summary
       minZ:Math.floor((bounds.minZ-margin)/step)*step,maxZ:Math.ceil((bounds.maxZ+margin)/step)*step};
     const candidates=new Map();
     map?.placeLayer?.forEachWithin(query,filter==='all'?null:new Set([filter]),p=>{
-      const kind=KIND[p.kindId];
+      const kind=KIND[p.kindId] || (p.kindId==='homes'?{id:'homes',group:'residential'}:null);
       if(!kind)return;
       const place={name:p.name,x:p.door?.sourceX??p.x,z:p.door?.sourceZ??p.z,kind:kind.id,group:kind.group};
       place.id='map/'+place.x+'/'+place.z+'/'+kind.id;

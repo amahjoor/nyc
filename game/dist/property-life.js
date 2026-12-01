@@ -1,0 +1,210 @@
+import { roomLocal, roomPoint } from './room.js';
+import { nearestStreet } from './road-stream.js';
+import { homePlan, garagePlan, showroomPlan } from './home-plans.js';
+import { buildPremises, createEntrySigns } from './home-interiors.js';
+import { formatMoney } from './money.js';
+
+const gap=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
+const cell=(x,z)=>Math.floor(x/160)+','+Math.floor(z/160);
+export function createPropertyLife({sim,keys,scene,ground,vehicles,dealerFront,menu,notice,transition,ready,directions,travel,phone}) {
+  let active=null,near=[],data=null,lastFocus=null,doors=[],here=null;
+  const signs=createEntrySigns(scene,ground),grid=new Map();
+  function attach(catalog) {
+    data=catalog;grid.clear();lastFocus=null;
+    keys.updateDealers(catalog.auto);
+    for(const item of [...data.housing.buildings,...data.auto.dealers]){
+      const key=cell(item.x,item.z);
+      if(!grid.has(key))grid.set(key,[]);
+      grid.get(key).push(item);
+    }
+  }
+  function doorFor(item,fronts) {
+    if(item.homes)return {...item,source:item};
+    const front=fronts.find(f=>f.place.kind==='dealer' && f.place.x===item.x && f.place.z===item.z) || dealerFront?.(item);
+    if(front)return {...item,...front,tx:-front.nz,tz:front.nx,dealer:true,source:item};
+    const road=nearestStreet(sim.city.roads,item,120);
+    if(!road)return null;
+    const dist=road.distance;
+    const acrossX=Math.cos(road.angle),acrossZ=-Math.sin(road.angle);
+    const side=(road.x-item.x)*acrossX+(road.z-item.z)*acrossZ>=0?1:-1;
+    const nx=acrossX*side,nz=acrossZ*side;
+    // An outdoor lot can have no surveyed storefront. Set its sales sign just off the mapped road.
+    const setback=Math.max(9.5,Math.min(20,dist));
+    return {...item,x:road.x-nx*setback,z:road.z-nz*setback,nx,nz,tx:-nz,tz:nx,dealer:true,source:item};
+  }
+  function update(fronts,playing) {
+    if(active && sim.doorway!==active){active.dispose();active=null;}
+    active?.updateDisplays();
+    if(!playing || !data){if(doors.length)signs.update([]);doors=[];here=null;lastFocus=null;return;}
+    const p=sim.player;
+    if(!lastFocus || gap(lastFocus,p)>10 || lastFocus.fronts!==fronts){
+      lastFocus={x:p.x,z:p.z,fronts};near=[];
+      const ix=Math.floor(p.x/160),iz=Math.floor(p.z/160);
+      for(let i=ix-1;i<=ix+1;i++)for(let j=iz-1;j<=iz+1;j++)for(const item of grid.get(i+','+j)||[])
+        if(gap(item,p)<145)near.push(item);
+      doors=near.map(item=>doorFor(item,fronts)).filter(Boolean);
+      keys.restoreNearby();
+    }
+    signs.update(active?[]:doors.filter(d=>gap(d,p)<100));
+    here=null;
+    if(sim.room || sim.seat || sim.ending || p.water || sim.subway || sim.busPassenger)return;
+    for(const door of doors){
+      const driving=p.mode==='drive' && door.homes?.some(h=>h.spaces && keys.homes.has(h.id));
+      if(!driving && p.mode!=='walk')continue;
+      const local=roomLocal(door,p.x,p.z);
+      if(Math.abs(local.a)>(driving?16:4.8) || local.b>(driving?1:1.7) || local.b<-(driving?25:6.4))continue;
+      if(Math.abs((p.y??0)-ground(p.x,p.z))>3)continue;
+      if(!here || gap(p,door)<gap(p,here))here=door;
+    }
+  }
+  function choices(title,rows,message='',available=()=>true) {
+    menu().openList(title,rows,row=>row.act(),{message,cash:sim.cash,available});
+  }
+  function finishExit() {
+    if(!active || !sim.exitPremises())return false;
+    active.dispose();active=null;transition();return true;
+  }
+  function enter(door,{home=null,level=0,garage=false}={}) {
+    if(!data || !door || sim.player.mode!=='walk' || sim.seat || sim.ending || sim.player.move || sim.player.reaction || sim.subway || sim.busPassenger)return false;
+    if(garage && (!home?.spaces || !keys.homes.has(home.id)))return false;
+    const previous=active;
+    if(sim.room && (!previous || previous.source.id!==door.source.id))return false;
+    const exit=previous?.streetExit || {x:sim.player.x,z:sim.player.z,angle:Math.atan2(door.nx,door.nz)};
+    if(!previous && gap(door,exit)>100)return false;
+    let plan,cars=[],rise=0;
+    if(home){
+      plan=garage?garagePlan(home.spaces):homePlan(home,level);plan.property=home;
+      rise=garage?0:(home.floor-1+level)*home.rise;
+      if(garage)cars=keys.parked(home.id);
+    }else{
+      plan=showroomPlan();plan.name=door.name;
+      cars=data.auto.inventory.get(door.id).filter(c=>!keys.cars.has(c.id)).slice(0,plan.bays.length);
+    }
+    const id=garage?'garage-'+home.id:home?'home-'+home.id+'-'+level:door.id;
+    const offset=home && !garage?home.frontOffset:0;
+    Object.assign(plan,{x:door.x-door.nz*offset,z:door.z+door.nx*offset,nx:door.nx,nz:door.nz,tx:-door.nz,tz:door.nx,
+      place:{id,name:plan.name,kind:home?'residence':'dealer'}});
+    // A level floor spans the sloping lot behind the street door. Include the
+    // sidewalk and rear corners so the exterior pavement stays beneath it.
+    let base=ground(door.x+door.nx,door.z+door.nz);
+    for(const a of [-plan.width/2,0,plan.width/2])for(const b of [0,plan.depth/2,plan.depth]){
+      base=Math.max(base,ground(...roomPoint(plan,a,b)));
+    }
+    const floor=base+.18+rise;
+    if(previous && !finishExit())return false;
+    const view=buildPremises(plan,floor,data.furniture,cars,vehicles);
+    Object.assign(view,{source:door.source,entryDoor:door,streetExit:exit,home,level,garage});
+    if(!sim.enterPremises(view)){view.dispose();return false;}
+    scene.add(view.group);active=view;here=null;transition();
+    notice(garage?'Residents’ garage':home?(keys.homes.has(home.id)?'Home · ':'Open house · ')+home.name:door.name);
+    return true;
+  }
+  function collect(car) {
+    const view=active;
+    if(!view)return;
+    const origin=view.entryDoor,location=view.garage?view.home.id:'dealer';
+    if(!view.garage && car.dealer!==origin.id)return;
+    const error=keys.collect(car.id,location,origin);
+    if(error){notice(error);return;}
+    finishExit();
+    const live=sim.cars.find(c=>c.personalId===car.id);
+    if(live)directions({...live,name:car.name});
+    notice(car.name+' is outside. Walk up and press F to drive.');
+  }
+  function dealerInventory(door,page=0){
+    const available=()=>active?.source.id===door.source.id && !sim.ending;
+    const stock=data.auto.inventory.get(door.id).filter(c=>!keys.cars.has(c.id));
+    const rows=stock.slice(page*5,page*5+5).map(c=>({
+      name:c.name,note:(c.factoryNew?'New':'Pre-owned')+' · '+formatMoney(c.price)+' · '+c.miles.toLocaleString('en-US')+' mi',color:c.color,
+      act:()=>reviewCar(door,c,()=>dealerInventory(door,page))
+    }));
+    if((page+1)*5<stock.length)rows.push({name:'More vehicles',act:()=>dealerInventory(door,page+1)});
+    if(page>0)rows.push({name:'Previous vehicles',act:()=>dealerInventory(door,page-1)});
+    choices(door.name,rows,stock.length+' vehicles available',available);
+  }
+  function reviewCar(door,car,back){
+    choices(car.name,[{name:'Buy for '+formatMoney(car.price),act:()=>{
+      const error=keys.buyCar(car);if(error)notice(error);else{notice('Title issued. Collect your car here.');insideMenu();}
+    }},{name:'Back to inventory',act:back}],(car.factoryNew?'New':'Pre-owned')+' · '+car.miles.toLocaleString('en-US')+' mi · Pickup at '+door.name,
+    ()=>active?.source.id===door.source.id && !sim.ending);
+  }
+  function besideDisplay(){
+    if(active?.plan.style!=='showroom' || !sim.room)return null;
+    let closest=null,range=1.3;
+    for(const [i,car] of active.cars.entries()){
+      const bay=active.plan.bays[i];
+      const distance=Math.hypot(Math.max(0,Math.abs(sim.room.a-bay.a)-1),Math.max(0,Math.abs(sim.room.b-bay.b)-2.35));
+      if(distance<range && !keys.cars.has(car.id)){closest=car;range=distance;}
+    }
+    return closest;
+  }
+  function insideMenu(){
+    const view=active;if(!view)return false;
+    const {entryDoor:door,home,garage,level}=view;
+    const valid=()=>active===view && !sim.ending;
+    const rows=[];
+    if(home){
+      if(garage){
+        for(const car of keys.parked(home.id))rows.push({name:'Take out '+car.name,act:()=>collect(car)});
+        rows.push({name:'Go to residence',act:()=>enter(door,{home})});
+      }else{
+        if(level+1<home.stories)rows.push({name:'Go upstairs',note:'Floor '+(home.floor+level+1),act:()=>enter(door,{home,level:level+1})});
+        if(level>0)rows.push({name:'Go downstairs',note:'Floor '+(home.floor+level-1),act:()=>enter(door,{home,level:level-1})});
+        if(keys.homes.has(home.id) && home.spaces)rows.push({name:'Enter garage',act:()=>enter(door,{home,garage:true})});
+        rows.push({name:keys.homes.has(home.id)?'Property details':'View listing',act:()=>phone().openMarket('homes',home.id)});
+      }
+    }else{
+      rows.push({name:'Browse the sales floor',act:()=>dealerInventory(door)});
+      for(const car of keys.parked('dealer').filter(c=>c.dealer===door.id))rows.push({name:'Collect '+car.name,act:()=>collect(car)});
+    }
+    rows.push({name:'Return to street',act:finishExit});
+    choices(view.plan.name,rows,garage?keys.parked(home.id).length+' of '+home.spaces+' spaces occupied':home?home.label+' · Floor '+(home.floor+level):'Vehicle sales and pickup',valid);
+    return true;
+  }
+  function interact(inspect=false) {
+    const display=inspect && besideDisplay();
+    if(display){reviewCar(active.entryDoor,display,()=>dealerInventory(active.entryDoor));return true;}
+    if(active)return insideMenu();
+    if(!here)return false;
+    const door=here,valid=()=>here?.id===door.id && !sim.ending;
+    if(sim.player.mode==='drive'){
+      const homes=door.homes?.filter(h=>keys.homes.has(h.id)&&h.spaces)||[];
+      choices(door.address,homes.map(h=>({name:'Park in '+h.name,note:keys.parked(h.id).length+' / '+h.spaces,act:()=>{
+        const error=keys.park(h);if(error)notice(error);else {enter(door,{home:h,garage:true});notice('Car parked in your garage.');}
+      }})),'Resident parking',valid);return true;
+    }
+    if(door.dealer){
+      const sameAddress=doors.filter(d=>d.dealer && gap(d,door)<1.6);
+      if(sameAddress.length<2)return enter(door);
+      choices('Auto sales',sameAddress.map(d=>({name:d.name,act:()=>enter(d)})),'Choose a showroom',valid);
+      return true;
+    }
+    const rows=[];
+    for(const h of door.homes){
+      const mine=keys.homes.has(h.id);
+      rows.push({name:(mine?'Enter ':'Tour ')+(h.unit?'unit '+h.unit:h.label),note:h.label+' · Floor '+h.floor,act:()=>enter(door,{home:h})});
+      if(mine && h.spaces)rows.push({name:'Garage · '+h.name,act:()=>enter(door,{home:h,garage:true})});
+    }
+    choices(door.address,rows,door.area,valid);return true;
+  }
+  async function visit(item,isDealer=false,garage=false){
+    if(!data || !ready())return;
+    phone().setOpen(false);
+    let source=isDealer?item:data.housing.buildings.find(b=>b.id===item.building);
+    if(!source)return;
+    if(active?.source.id===source.id && (isDealer || active.home?.id===item.id && active.garage===garage)){insideMenu();return;}
+    if(active)finishExit();
+    if(sim.room || sim.player.mode!=='walk' || gap(sim.player,source)>16){
+      if(!await travel({...source,name:isDealer?item.name:item.address}))return;
+    }
+    const door=doorFor(source,lastFocus?.fronts||[]);
+    if(!enter(door,isDealer?{}:{home:item,garage})){directions(source);notice('Follow the pin to the entrance.');}
+  }
+  return {attach,update,interact,visit,exit:finishExit,get active(){return active;},get here(){return here;},
+    get hint(){
+      const car=besideDisplay();
+      if(car)return car.name+' · '+formatMoney(car.price)+' · E to inspect';
+      return active?active.plan.name+' · G for '+(active.home?'residence options':'vehicle sales'):here?(here.name+' · '+(sim.player.mode==='drive'?'G to park':'E to enter')):'';
+    },
+    get touch(){return active?'OPTIONS':here?(sim.player.mode==='drive'?'PARK':here.dealer?'SHOWROOM':'HOMES'):null;}};
+}

@@ -1,3 +1,7 @@
+import { Ownership } from '../dist/ownership.js';
+import { createPropertyLife } from '../dist/property-life.js';
+import { createHousing,createAutoMarket } from '../dist/property-market.js';
+import { carPortrait } from '../dist/home-interiors.js';
 import { createSkateParks } from '../dist/skate-parks.js';
 import { addSkatePlaces, skateArrival } from '../dist/skate-sites.js';
 import { createSportsCourts, addCourtPlaces } from '../dist/sports-courts.js';
@@ -364,7 +368,7 @@ async function bootHarness({ stored = null, displayStored = null, unavailableSto
   const context = vm.createContext({
     ...globals, performance:{now:()=>timestamp},
     THREE: { ...THREE, WebGLRenderer: RendererStub },
-    doorGlassCenter,headlightSetting,
+    Ownership,createPropertyLife,createHousing,createAutoMarket,carPortrait,doorGlassCenter,headlightSetting,
     createSportsCourts, addCourtPlaces,
     vehicleName,
     interactWithTrip,tripAction,courierBag,createCar, createParkedCars, createDistantTraffic, createPerson, updateCarVisuals, Simulation, TRAFFIC_SIGHT, Input, HUD, CityAudio, GameMap, bindMapZoom, Work, warmStreetModel, streetKey, createStreetIndex, createPlaceIndex, matchPresets, searchLocal, title, createPlaceLayer, createRoutePlanner,
@@ -4139,6 +4143,33 @@ test('a phone walk meets the named friend outside and G opens their existing con
     pressG();choose('Say goodbye');app.frames();assert.equal(phone.outing,null);
     assert.equal(app.errors.length,0,app.errors[0]?.stack);
   }finally {app.close();}
+});
+
+test('Homes signs a lease through the phone and Autos delivers a purchased car to its garage in the same save',async()=>{
+  const balance=7500000,app=await bootHarness({stored:JSON.stringify({version:1,cash:balance})});
+  try{
+    app.click('start-button');app.click('view-button');app.frames(2);
+    await app.until(()=>app.window.nycGame.propertyMarket);
+    const game=app.window.nycGame,el=id=>app.elements.get('phone-estate-'+id);
+    const choose=(where,label)=>{
+      const button=el(where).children.find(b=>b.children[0]?.textContent.startsWith(label));
+      assert.ok(button,'Missing choice '+label);button.click();
+    };
+    app.key('ArrowUp');app.key('ArrowUp',false);app.click('phone-app-homes');app.click('phone-estate-garage');
+    assert.equal(el('garage').getAttribute('aria-pressed'),'true');
+    el('items').children[0].click();
+    choose('actions','Review lease');choose('actions','Sign lease');
+    const [id]=game.ownership.homes.keys(),home=game.propertyMarket.housing.byId.get(id);
+    assert.ok(home.spaces);assert.equal(game.simulation.cash,balance-2*home.rent);
+    game.phone.setOpen(false);app.key('ArrowUp');app.key('ArrowUp',false);app.click('phone-app-autos');
+    el('items').children[0].click();choose('actions','Review purchase');choose('actions','Deliver to '+home.name);choose('actions','Buy car');
+    const saved=JSON.parse(app.storage.get('nyc-after-hours-v1'));
+    assert.equal(saved.ownership.homes[id].deposit,home.rent);
+    assert.equal(saved.ownership.cars.length,1);
+    assert.equal(saved.ownership.cars[0].location,id);
+    assert.equal(saved.cash,balance-2*home.rent-saved.ownership.cars[0].price);
+    assert.equal(app.errors.length,0,app.errors[0]?.stack);
+  }finally{app.close();}
 });
 
 test('shooting a cyclist hits the rider drawn on the bicycle and leaves one injured pedestrian',async()=>{

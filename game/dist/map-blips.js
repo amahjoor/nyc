@@ -46,6 +46,7 @@ export const BLIPS = [
   ['book', 'Books', ['M2.5 5q5-1.6 8.6 1v14q-3.6-2.6-8.6-1ZM21.5 5q-5-1.6-8.6 1v14q3.6-2.6 8.6-1Z']],
   ['pencil', 'Paper & art', ['M4 20.5l1.3-5.4l11.2-11.2q1-1 2 0l1.9 1.9q1 1 0 2l-11.2 11.2Z', '-M14.4 6.4l3.4 3.4l-.9.9l-3.4-3.4Z']],
   ['gift', 'Toys & gifts', ['M3 8h18v4h-18ZM4.5 13h15v8.5h-15Z', '-M11 8h2v13.5h-2Z', '~M12 7.6q-5-6-6.2-2.2q0 2.2 6.2 2.2q6.2 0 6.2-2.2q-1.2-3.8-6.2 2.2']],
+  ['house', 'Homes', ['M2 10.5 12 2l10 8.5-1.8 2.1-1.5-1.2V22H5.4V11.4l-1.6 1.3Z','-M10 15h4v7h-4Z']],
   ['chair', 'Furniture', ['M6.5 4.5h11q2 0 2 2v6h-15v-6q0-2 2-2Z', 'M1.8 11.2q0-1.7 1.7-1.7q1.7 0 1.7 1.7v2.6h13.6v-2.6q0-1.7 1.7-1.7q1.7 0 1.7 1.7v7.3h-20.4Z', 'M3.8 18.5h2.6v2.5h-2.6ZM17.6 18.5h2.6v2.5h-2.6Z', '-M6 12.6h12v.9h-12Z']],
   ['case', 'Luggage & travel', ['M3 8h18v12.5h-18Z', '~M9 8v-3.2h6v3.2', '-M3 13h18v1.4h-18Z']],
   ['shoes', 'Shoes', ['M2.5 7.5h5.5l3 4.3q5 1.6 8.2 2.6q2.3.9 2.3 3.2v1.9h-19Z', '-M2.5 16.6h19v1.1h-19Z']],
@@ -80,7 +81,7 @@ export const BLIP = Object.fromEntries(BLIPS.map(blip => [blip.id, blip]));
 
 // Which picture each kind of place takes (places.js); a kind not named here is a shop.
 const PICTURE = {
-  courts: 'gym', landmark: 'civic',
+  homes: 'house', dealers: 'car', courts: 'gym', landmark: 'civic',
   pizza: 'pizza', chinese: 'noodles', japanese: 'noodles', korean: 'noodles', thai: 'noodles', asian: 'noodles', coffee: 'coffee', juice: 'coffee', bakery: 'bakery', donuts: 'bakery', bagels: 'bakery', icecream: 'icecream',
   burgers: 'burger', chicken: 'burger', sandwiches: 'burger', bbq: 'burger', seafood: 'fish', pub: 'bar', bar: 'bar', club: 'bar',
   mexican: 'eat', latin: 'eat', caribbean: 'eat', italian: 'eat', american: 'eat', kosher: 'eat', indian: 'eat', mediterranean: 'eat', french: 'eat', steakhouse: 'eat', european: 'eat', african: 'eat',
@@ -96,7 +97,7 @@ const PICTURE = {
 export const blipOf = kind => PICTURE[kind] || (kind === 'subway' ? 'subway' : 'shop');
 const CATEGORY_COLOUR = Object.fromEntries(MAP_CATEGORIES.map(category => [category.id, category.colour]));
 /** The colour a kind of place is marked in: that of its chip on the street map. */
-export const blipColour = kind => CATEGORY_COLOUR[kind === 'subway' ? kind : categoryOf(kind)] || '#d0d9d5';
+export const blipColour = kind => CATEGORY_COLOUR[CATEGORY_COLOUR[kind] ? kind : categoryOf(kind)] || '#d0d9d5';
 
 /**
  * The badges for a set of doors.

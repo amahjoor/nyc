@@ -352,6 +352,9 @@ vec3 nycOccupiedShopLocal( vec3 world ) {
 bool nycOccupiedShopOpening( vec3 world ) {
 	vec3 point = nycOccupiedShopLocal( world );
 	float halfWidth = uNycRoomSide.z;
+	// Residential lots use a measured frontage. Clear the occupied volume through the live surveyed shell.
+	if ( uNycRoom.w > 1.5 ) return point.y > -0.4 && point.y < uNycRoomEdges.w + 0.3 &&
+		abs(point.x) < halfWidth + 0.32 && point.z > -2.0 && point.z < uNycRoomEdges.z + 0.2;
 	if ( point.y <= -0.4 || point.y >= 3.25 ) return false;
 	// The room mesh replaces the front wall, including its door and frames.
 	if ( abs( point.z ) < 0.85 && abs( point.x ) < halfWidth ) return true;

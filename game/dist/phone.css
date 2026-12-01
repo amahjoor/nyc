@@ -504,3 +504,38 @@
 #map-key-options [aria-pressed="true"] { background:#3b514f; border-radius:4px; }
 #phone-maps #phone-map-full { background:#33534c; border:1px solid #719084; }
 #phone-maps #phone-map-stops { color:#e6ede5; background:#22343b; text-shadow:none; }
+
+.icon-homes { background:linear-gradient(145deg,#88a181,#304d45); }
+.icon-homes::after { inset:9px; background:#fff4d2; clip-path:polygon(0 43%,50% 0,100% 43%,88% 55%,82% 50%,82% 98%,56% 98%,56% 68%,40% 68%,40% 98%,16% 98%,16% 50%,11% 55%); }
+.icon-autos { background:linear-gradient(145deg,#89b3b7,#274d5d); }
+.icon-autos::after { inset:11px 7px; background:#f4efde; clip-path:polygon(0 53%,12% 46%,24% 16%,69% 16%,80% 42%,94% 48%,100% 66%,98% 83%,85% 83%,82% 95%,72% 95%,68% 83%,28% 83%,25% 95%,15% 95%,11% 82%,0 80%,0 53%,21% 45%,72% 45%,64% 26%,30% 26%,21% 45%); }
+.phone #phone-estate { --paper:#f0eee4; --ink:#243c34; --line:#c2c5b5; --accent:#355c49; padding:13px 12px 12px; color:var(--ink); background:var(--paper); text-shadow:none; }
+.phone[data-app="autos"] #phone-estate { --ink:#23373d; --line:#bdc9c7; --accent:#315661; --paper:#edf0e9; }
+.estate-head { margin-bottom:10px; }
+.estate-head small,.estate-tools,.estate-facts dt { font:600 10px/1.3 Helvetica,sans-serif; letter-spacing:.05em; }
+.estate-head h3 { margin:3px 0; color:inherit; font:600 24px/1.02 Georgia,serif; }
+.estate-head strong { font:700 17px/1.2 Helvetica,sans-serif; }
+.estate-head strong:empty,.estate-facts:empty,#phone-estate-status:empty { display:none; }
+.estate-tabs,.estate-tools,.estate-facts div { display:flex; justify-content:space-between; align-items:center; gap:4px; }
+.phone #phone-estate button { color:var(--ink); background:transparent; border:1px solid var(--line); border-radius:4px; text-shadow:none; min-height:26px; }
+.phone #phone-estate .estate-tabs button { flex:1; padding:4px 2px; font:600 11px/1.2 Helvetica,sans-serif; }
+.phone #phone-estate button[aria-pressed="true"],.phone #phone-estate .estate-primary { background:var(--accent); color:white; }
+.phone #phone-estate-search { width:100%; margin:7px 0 3px; padding:7px; box-sizing:border-box; background:#fffdf6; color:#253a35; border:1px solid var(--line); border-radius:3px; font:12px Helvetica,sans-serif; }
+.estate-tools { margin:2px 0; }
+.estate-home-options { display:flex; align-items:center; gap:5px; margin:3px 0 5px; }
+.phone .estate-home-options select { flex:1; min-width:0; padding:4px; background:#fffdf6; color:var(--ink); border:1px solid var(--line); border-radius:3px; font:12px Helvetica,sans-serif; }
+.phone #phone-estate-garage { padding:4px 7px; font:600 11px Helvetica,sans-serif; }
+.phone #phone-estate-garage[aria-pressed="true"] { background:var(--accent); color:white; }
+.phone #phone-estate-sort { border:0; font:600 11px Helvetica,sans-serif; }
+.estate-items,.estate-actions { display:grid; gap:3px; }
+.phone #phone-estate .estate-row { border-width:1px 0 0; border-radius:0; padding:6px 1px; text-align:left; display:grid; grid-template-columns:minmax(0,1fr) auto; column-gap:5px; font:12px/1.24 Helvetica,sans-serif; }
+.estate-row b { overflow-wrap:anywhere; }
+.estate-row strong { font-size:11px; color:var(--accent); }
+.estate-row small,.estate-actions small { display:block; grid-column:1/-1; font-size:10px; font-weight:400; }
+.estate-facts { margin:6px 0; }
+.estate-facts div { border-bottom:1px solid var(--line); padding:4px 0; align-items:baseline; }
+.estate-facts dd { margin:0; font:12px/1.25 Helvetica,sans-serif; text-align:right; max-width:68%; }
+#phone-estate-preview { width:100%; height:auto; display:block; border-radius:3px; }
+#phone-estate-status { margin:5px 0; font:600 12px/1.3 Helvetica,sans-serif; }
+.phone #phone-estate .estate-actions button { padding:6px 7px; font:600 12px/1.2 Helvetica,sans-serif; }
+.phone #phone-estate button:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }

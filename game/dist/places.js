@@ -236,7 +236,7 @@ export function unpackPlace(row, id, usePuns = punMode) {
  */
 export function createPlaceSource({ load, index = null, prefix = '' } = {}) {
   const cells = new Map();
-  let version = 0;
+  let version = 0, dealerships = null;
   const want = key => {
     if (!index?.cells?.[key] || cells.has(key)) return;
     const cell = { places: null };
@@ -248,6 +248,15 @@ export function createPlaceSource({ load, index = null, prefix = '' } = {}) {
   };
   return {
     setIndex(next) { index = next; cells.clear(); version++; },
+    setDealerships(directory) {
+      dealerships = new Map();
+      for (const [name,x,z,,,,,facility] of directory.places) {
+        const key = placeCellKey(x,z);
+        if (!dealerships.has(key)) dealerships.set(key,[]);
+        dealerships.get(key).push(unpackPlace([x,z,KIND.dealer.index,name,0,0,''],'dealer/'+facility));
+      }
+      version++;
+    },
     get ready() { return Boolean(index); },
     /** Counts up whenever a cell of places arrives. */
     get version() { return version; },
@@ -260,8 +269,11 @@ export function createPlaceSource({ load, index = null, prefix = '' } = {}) {
     /** The loaded places within `radius` of (x, z), nearest first. */
     near(x, z, radius = 200) {
       const found = [];
+      const add = place => { const distance=Math.hypot(place.x-x,place.z-z); if(distance<=radius) found.push({place,distance}); };
       for (let gx = Math.floor((x - radius) / PLACE_CELL); gx <= Math.floor((x + radius) / PLACE_CELL); gx++) for (let gz = Math.floor((z - radius) / PLACE_CELL); gz <= Math.floor((z + radius) / PLACE_CELL); gz++) {
-        for (const place of cells.get(`${gx},${gz}`)?.places || []) { const distance = Math.hypot(place.x - x, place.z - z); if (distance <= radius) found.push({ place, distance }); }
+        const key = `${gx},${gz}`;
+        for (const place of cells.get(key)?.places || []) if (!dealerships || place.kind!=='dealer') add(place);
+        for (const place of dealerships?.get(key) || []) add(place);
       }
       return found.sort((a, b) => a.distance - b.distance).map(entry => entry.place);
     },

@@ -1,3 +1,4 @@
+import { designFor } from './vehicle-designs.js';
 import { stepDriverTrip } from './driver-work.js';
 import { meleeMoves, nextStrike, handGroup, strikeContact } from './melee-moves.js';
 import { TRICKS, startTrick, animateAir, landTrick } from './skate-tricks.js';
@@ -22,6 +23,7 @@ import { PEP, scratch,menuFor } from './menu.js';
 import { Police, MAX_STARS } from './police.js';
 import { vehicleHandling, repairCost, offersAt, PARTS, RESPRAY_PRICE, RESPRAYS, CALL_OUT, DELIVERY, WHEELS, WHEELS_PRICE, PLATES_PRICE } from './garage.js';
 import { plateFor } from './license-plates.js';
+import { streetCarId } from './ownership.js';
 import { availableCents, formatMoney, payFor, paymentMethod, purchaseLimit } from './money.js';
 
 // Simulation units are metres and seconds. A heading of zero points along +Z.
@@ -551,6 +553,27 @@ export class Simulation {
     const floor=this.doorway?.floor ?? (Number.isFinite(room.floor) ? room.floor : this.player.y ?? 0);
     this.room = { ...room, floor, a: at.a, b: at.b };
     this.police.roomEntered();
+    return true;
+  }
+
+  enterPremises(view) {
+    if (this.room || this.seat || this.ending || this.player.mode !== 'walk' || !view?.privateRoom) return false;
+    this.doorway = view;
+    if (!this.enterRoom(view.plan, {a:0,b:.5})) { this.doorway = null; return false; }
+    const {a,b} = view.plan.entry, [x,z] = roomPoint(view.plan,a,b);
+    Object.assign(this.room,{a,b});
+    Object.assign(this.player,{x,z,y:view.floor,angle:Math.atan2(view.plan.nx,view.plan.nz),
+      speed:0,velocityX:0,velocityZ:0,vy:0,grounded:true,water:null,standing:null,transportId:null});
+    return true;
+  }
+
+  exitPremises() {
+    const view = this.doorway;
+    if (!this.room || !view?.privateRoom || this.seat || !view.streetExit) return false;
+    this.room = this.doorway = null;
+    const {x,z,angle} = view.streetExit;
+    Object.assign(this.player,{x,z,angle,y:this.groundHeight(x,z),velocityX:0,velocityZ:0,vy:0,speed:0,grounded:true,standing:null});
+    this.police.roomChanged();
     return true;
   }
 
@@ -1280,6 +1303,22 @@ export class Simulation {
       && this._landscapeContact?.(point.x, point.z, CAR_RADIUS)?.kind !== 'water'
       && !this._carContact(point.x, point.z, angle)
       && !this._nearCar(point.x, point.z, CAR_RADIUS, ignoreId, this.groundHeight(point.x, point.z))) || null;
+  }
+
+  personalCarSpace(origin,id) {
+    const spot = this._pinTaxiPlacement(origin,id);
+    return spot ? {...spot.point,angle:spot.angle} : null;
+  }
+
+  addPersonalCar(record,spot) {
+    const id = streetCarId(record);
+    if (this.cars.some(car=>car.id===id)) return false;
+    const car = this._makeCar(id,'sedan',spot,spot.angle);
+    const {make,model,year,shape,color,plates,rims,mods,damage,destroyed,brokenGlass,missingDoors}=record;
+    Object.assign(car,{personalId:record.id,identity:{make,model,year,shape,asset:designFor(make,model,year,shape)},
+      shape,color,plates,rims,mods:{...mods},damage,destroyed,brokenGlass,missingDoors,_driven:true,parked:true});
+    this.cars.push(car);this.updateGrounding();
+    return true;
   }
 
   _seedCars() {
@@ -2409,9 +2448,10 @@ export class Simulation {
       const skew = room.skew || 0;
       const da = (player.velocityX * room.tx + player.velocityZ * room.tz) * dt - skew * db;
       const b = at.b + db, a = at.a + da;
-      const passage = Math.abs(a+skew*b) <= DOOR / 2 - .10 && at.b >= -1.1 && b > -1.1 && b < .65;
+      const passage = !view?.privateRoom && Math.abs(a+skew*b) <= DOOR / 2 - .10 && at.b >= -1.1 && b > -1.1 && b < .65;
       if (this.room || passage && player.grounded !== false && Math.abs(player.y - view.floor) < .34) {
         let moved = passage ? { a, b } : walkRoom(room, at.a, at.b, da, db, PLAYER_RADIUS);
+        if (view?.privateRoom) moved.b=Math.max(PLAYER_RADIUS,moved.b);
         if (!this.room && view?.closed) moved.b=Math.min(moved.b,-.01);
         if (passage && Math.abs(b) < PLAYER_RADIUS) {
           const gap = DOOR / 2 - Math.sqrt(PLAYER_RADIUS ** 2 - b ** 2);

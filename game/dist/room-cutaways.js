@@ -33,14 +33,14 @@ export function createRoomCutaways() {
     }
     bounds.makeEmpty();
     previous.forEach(({plan, floor}, i) => {
-      texture.image.data.set([plan.x, plan.z, floor, floor + CEILING, plan.tx, plan.tz, plan.nx, plan.nz,
+      texture.image.data.set([plan.x, plan.z, floor, floor + (plan.ceiling || CEILING), plan.tx, plan.tz, plan.nx, plan.nz,
         plan.width / 2, plan.depth, plan.skew || 0, 0], 12 * i);
       for (const a of [-plan.width / 2, plan.width / 2]) for (const b of [0, plan.depth]) {
         const along = a + (plan.skew || 0) * b;
         const x = plan.x + plan.tx * along - plan.nx * b;
         const z = plan.z + plan.tz * along - plan.nz * b;
         bounds.expandByPoint(corner.set(x, floor, z));
-        bounds.expandByPoint(corner.set(x, floor + CEILING, z));
+        bounds.expandByPoint(corner.set(x, floor + (plan.ceiling || CEILING), z));
       }
     });
     uniforms.roomCutMin.value.copy(bounds.min);

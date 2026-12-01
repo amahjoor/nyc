@@ -201,6 +201,8 @@
           <button id="phone-app-messages" class="phone-app" aria-label="Messages"><i class="app-badge" id="phone-messages-badge" hidden></i><i class="app-icon icon-messages" aria-hidden="true"></i><b>Messages</b></button>
           <button id="phone-app-camera" class="phone-app"><i class="app-icon icon-camera" aria-hidden="true"></i><b>Camera</b></button>
           <button id="phone-app-rides" class="phone-app"><i class="app-icon icon-rides" aria-hidden="true"></i><b>D Ride</b></button>
+          <button id="phone-app-homes" class="phone-app"><i class="app-icon icon-homes" aria-hidden="true"></i><b>Homes</b></button>
+          <button id="phone-app-autos" class="phone-app"><i class="app-icon icon-autos" aria-hidden="true"></i><b>Autos</b></button>
           <button id="phone-app-stocks" class="phone-app"><i class="app-icon icon-stocks" aria-hidden="true"></i><b>Stocks</b></button>
         </div>
         <div class="app-dock">
@@ -231,6 +233,24 @@
           <button id="phone-wall-charles" data-paper="charles" aria-pressed="false"><i class="charles-photos" aria-hidden="true"><span></span><span></span><span></span></i>Charles</button>
         </div>
       </div>
+      <section id="phone-estate" class="phone-screen estate-screen" hidden>
+        <header class="estate-head"><small id="phone-estate-kicker"></small><h3 id="phone-estate-heading"></h3><strong id="phone-estate-price"></strong></header>
+        <div id="phone-estate-filters">
+          <div id="phone-estate-tabs" class="estate-tabs"></div>
+          <input id="phone-estate-search" type="search" aria-label="Filter listings" autocomplete="off">
+          <div id="phone-estate-home-options" class="estate-home-options">
+            <select id="phone-estate-design" aria-label="Filter by home design"></select>
+            <button id="phone-estate-garage" type="button" aria-pressed="false">Garage</button>
+          </div>
+          <div class="estate-tools"><span id="phone-estate-count"></span><button id="phone-estate-sort" type="button" aria-label="Change listing sort order">Nearest</button></div>
+        </div>
+        <canvas id="phone-estate-preview" width="390" height="205" hidden></canvas>
+        <dl id="phone-estate-facts" class="estate-facts"></dl>
+        <div id="phone-estate-items" class="estate-items"></div>
+        <p id="phone-estate-status" role="status"></p>
+        <div id="phone-estate-actions" class="estate-actions"></div>
+        <div id="phone-estate-pager" class="phone-pager" hidden><button id="phone-estate-prev" aria-label="Previous listings">‹</button><span id="phone-estate-page"></span><button id="phone-estate-next" aria-label="Next listings">›</button></div>
+      </section>
       <div id="phone-nearby" class="phone-screen" hidden>
         <input id="phone-search" class="phone-search" type="search" placeholder="Search places" aria-label="Search places" autocomplete="off">
         <div class="phone-chips">
@@ -510,7 +530,7 @@
           <span class="map-north" aria-label="North up">N ↑</span><span id="map-scale" aria-label="Map width"></span>
           <div class="phone-map-tools"><button id="map-recenter" aria-label="Center on player" title="Center on player">◎</button><button id="map-zoom-in" aria-label="Zoom in">+</button><button id="map-zoom-out" aria-label="Zoom out">−</button></div>
         </div><div class="phone-map-key"><button id="map-key-toggle" aria-controls="map-key-options" aria-expanded="false">Map key</button>
-        <div id="map-key-options" hidden><button id="mobile-key-all">All places</button><button id="mobile-key-eat">Restaurants</button><button id="mobile-key-coffee">Coffee & bakeries</button><button id="mobile-key-grocery">Groceries</button><button id="mobile-key-drinks">Bars & liquor</button><button id="mobile-key-barber">Barbers</button><button id="mobile-key-beauty">Hair & nails</button><button id="mobile-key-clothes">Clothes & shoes</button><button id="mobile-key-bank">Banks</button><button id="mobile-key-laundry">Laundry</button><button id="mobile-key-health">Health</button><button id="mobile-key-cars">Cars & parking</button><button id="mobile-key-stay">Hotels & shows</button><button id="mobile-key-public">Public places</button><button id="mobile-key-shops">Other shops</button></div></div>
+        <div id="map-key-options" hidden><button id="mobile-key-all">All places</button><button id="mobile-key-eat">Restaurants</button><button id="mobile-key-coffee">Coffee & bakeries</button><button id="mobile-key-grocery">Groceries</button><button id="mobile-key-drinks">Bars & liquor</button><button id="mobile-key-barber">Barbers</button><button id="mobile-key-beauty">Hair & nails</button><button id="mobile-key-clothes">Clothes & shoes</button><button id="mobile-key-bank">Banks</button><button id="mobile-key-laundry">Laundry</button><button id="mobile-key-health">Health</button><button id="mobile-key-homes">Homes</button><button id="mobile-key-dealers">Car dealerships</button><button id="mobile-key-cars">Cars & parking</button><button id="mobile-key-stay">Hotels & shows</button><button id="mobile-key-public">Public places</button><button id="mobile-key-shops">Other shops</button></div></div>
         <h3 id="phone-map-street"></h3><p id="map-no-results" hidden>No matching places in this view.</p>
         <div id="map-discover"><button id="map-pick-0" class="phone-row" hidden><b id="map-pick-0-name"></b><span id="map-pick-0-note"></span></button><button id="map-pick-1" class="phone-row" hidden><b id="map-pick-1-name"></b><span id="map-pick-1-note"></span></button><button id="map-pick-2" class="phone-row" hidden><b id="map-pick-2-name"></b><span id="map-pick-2-note"></span></button></div>
         <button id="phone-map-full" class="phone-action">Open street map</button>

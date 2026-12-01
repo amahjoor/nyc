@@ -1,3 +1,4 @@
+import { createPhoneMarketplace } from './phone-marketplace.js';
 import { publicBuild } from './release-mode.js';
 import { GREEN_CAB } from './simulation.js';
 import { renderBank } from './phone-bank.js';
@@ -38,7 +39,7 @@ export const formatDistance = metres => metres < 160 ? `${Math.max(10, Math.roun
 
 /** What the phone says about a place: its name, what it is, whether it is open now and any inspection grade. */
 export function describePlace(place, hours, isClosed = () => false) {
-  return { name: placeName(place), kind: (KIND[place.kind]?.label || 'Place').toUpperCase(), status: isClosed(place) ? 'TEMPORARILY CLOSED' : isOpen(place.kind, hours) ? 'OPEN' : 'CLOSED', grade: place.grade ? `GRADE ${place.grade}` : '' };
+  return { name: placeName(place), kind: (KIND[place.kind]?.label || (place.kind==='homes'?'Residential property':'Place')).toUpperCase(), status: isClosed(place) ? 'TEMPORARILY CLOSED' : isOpen(place.kind, hours) ? 'OPEN' : 'CLOSED', grade: place.grade ? `GRADE ${place.grade}` : '' };
 }
 
 /**
@@ -64,8 +65,8 @@ export function listPlaces(places, { category = 'all', query = '', x = 0, z = 0,
  * the places within reach. The live state supplies the clock, location and
  * wallet and checking balances. App actions go back to the game.
  */
-export function createPhone({ $, canUse = () => true, isClosed, places = () => [], meetingPlaces = places, meet, cornerWalk, chat, speak, notice, readyToMeet, state = () => ({}), onDirections = () => {}, onTransport = () => {}, onWork = () => {}, onDrive = () => {}, onMap = () => {}, onOpenChange = () => {}, onTap = () => {}, onSound = () => {}, showTap = () => true, onMechanic = () => {}, mechanicQuote = () => null, onCab = () => {}, searchMapPlaces, worldMap, loadMapPlaces, previewScene, onCapture = () => '', onTrade = () => '', onPaymentPreference = () => {}, generateMaya, generateContact, streetMemory = () => null, rides, roads = () => [], storage, destinations = () => [], searchCity = async () => [] } = {}) {
-  const titles = {home:'Home', nearby:'Nearby', place:'Place', contacts:'Contacts', contact:'Contact', plans:'Make plans', messages:'Messages', thread:'Message', call:'Call', camera:'Camera', gallery:'Gallery', photo:'Photo', bank:'Bank', market:'Stocks', order:'Stock detail', list:'Work', maps:'Maps', rides:'D Ride', settings:'Settings', wallpaper:'Wallpaper'};
+export function createPhone({ $, marketplace, canUse = () => true, isClosed, places = () => [], meetingPlaces = places, meet, cornerWalk, chat, speak, notice, readyToMeet, state = () => ({}), onDirections = () => {}, onTransport = () => {}, onWork = () => {}, onDrive = () => {}, onMap = () => {}, onOpenChange = () => {}, onTap = () => {}, onSound = () => {}, showTap = () => true, onMechanic = () => {}, mechanicQuote = () => null, onCab = () => {}, searchMapPlaces, worldMap, loadMapPlaces, previewScene, onCapture = () => '', onTrade = () => '', onPaymentPreference = () => {}, generateMaya, generateContact, streetMemory = () => null, rides, roads = () => [], storage, destinations = () => [], searchCity = async () => [] } = {}) {
+  const titles = {home:'Home', estate:'Listings', nearby:'Nearby', place:'Place', contacts:'Contacts', contact:'Contact', plans:'Make plans', messages:'Messages', thread:'Message', call:'Call', camera:'Camera', gallery:'Gallery', photo:'Photo', bank:'Bank', market:'Stocks', order:'Stock detail', list:'Work', maps:'Maps', rides:'D Ride', settings:'Settings', wallpaper:'Wallpaper'};
   // Contacts is the address book. Calls start from a person, or from their
   // texts. Messages is the inbox. There is no keypad: these are the only numbers.
   const contacts = [
@@ -460,12 +461,14 @@ export function createPhone({ $, canUse = () => true, isClosed, places = () => [
     $('phone-'+next).animate?.([{transform:start,opacity:.65},{transform:'none',opacity:1}],{duration:160,easing:'ease-out'});
   }
   function parentScreen() {
+    if(screen==='estate')return estate.nested?'estate':'home';
     if(screen==='rides' && (!rides?.trip || rides.choosing) && (quote || quoting))return 'rides';
     if(screen==='list' && listing?.board && jobMenu)return 'list';
     if(screen==='list')return listing?.app==='maps' || listing?.app==='rides'?listing.app:listing?.onBack?'list':'home';
     return ({order:'market',market:marketParent,wallpaper:'settings',place:placeParent,nearby:nearbyParent,contact:'contacts',plans:'contact',thread:'messages',call:call?.from||'contact',gallery:'camera',photo:'gallery'})[screen] || 'home';
   }
   function back() {
+    if(screen==='estate' && estate.nested){estate.back();return;}
     if(screen==='list' && listing?.board && jobMenu){
       const trigger=$('phone-job-'+jobMenu);jobMenu=null;render();trigger.focus?.();return;
     }
@@ -670,18 +673,19 @@ export function createPhone({ $, canUse = () => true, isClosed, places = () => [
     const following=handset.getAttribute('data-navigation')==='keys' && focused?.closest?.('.phone-screen')?.id==='phone-'+screen;
     handset.hidden = !open;
     if (!open) return;
-    const app=({market:'stocks',order:'stocks',contact:'contacts',plans:'contacts',wallpaper:'settings',place:'maps',nearby:'maps',list:listing?.app || 'work',call:call?.from==='thread'?'messages':'contacts',thread:'messages',gallery:'camera',photo:'camera'})[screen] || screen;
+    const app=({estate:estate.app,market:'stocks',order:'stocks',contact:'contacts',plans:'contacts',wallpaper:'settings',place:'maps',nearby:'maps',list:listing?.app || 'work',call:call?.from==='thread'?'messages':'contacts',thread:'messages',gallery:'camera',photo:'camera'})[screen] || screen;
     handset.setAttribute('data-app',app);
     const waiting=unread();
     $('phone-messages-badge').hidden=waiting<1;
     $('phone-app-messages').setAttribute('aria-label',waiting?`Messages, ${waiting} unread`:'Messages');
     $('phone-clock').textContent=prefs.clock && Number.isFinite(now.hours) ? formatClock(now.hours,true) : now.clock || '';
-    $('phone-title').textContent=screen==='list'?listing?.title:screen==='thread'?(contact?.name||'Message'):screen==='photo'?(shot?.facing==='selfie'?'Selfie':'Photo'):titles[screen];
+    $('phone-title').textContent=screen==='estate'?estate.title:screen==='list'?listing?.title:screen==='plans'?'Plans with '+contact.name:screen==='thread'?(contact?.name||'Message'):screen==='photo'?(shot?.facing==='selfie'?'Selfie':'Photo'):titles[screen];
     for (const name of Object.keys(titles)) $('phone-'+name).hidden = name !== screen;
     $('phone-toolbar').hidden = screen === 'home';
     // One step from Home, the home key is the way back: the toolbar keeps Back for deeper screens only.
     $('phone-back').hidden = screen === 'home' || parentScreen() === 'home';
     $('phone-back').textContent=titles[parentScreen()];
+    if(screen==='estate')estate.render();
     if(screen==='rides')renderRide(now);
     if(screen==='bank')renderBank($,now);
     if(screen==='market' || screen==='order')renderStocks(screen,now);
@@ -873,6 +877,8 @@ export function createPhone({ $, canUse = () => true, isClosed, places = () => [
     render();
   });
   click('phone-open-wallpaper',()=>show('wallpaper'));
+  const estate=createPhoneMarketplace({$,service:marketplace,show,activate,close:()=>setOpen(false)});
+  for(const app of ['homes','autos'])click('phone-app-'+app,()=>estate.open(app));
   click('phone-app-settings',()=>show('settings'));
   for(const id of papers)click('phone-wall-'+id,()=>{
     paper=id; handset.setAttribute('data-wallpaper',id);
@@ -883,6 +889,16 @@ export function createPhone({ $, canUse = () => true, isClosed, places = () => [
   let placeParent='nearby';
   function openPlace(place){
     if(!place)return;
+    const market=marketplace?.catalog();
+    if(market && place.kind==='homes'){
+      const house=market.housing.buildings.find(h=>h.x===place.x && h.z===place.z);
+      if(house){estate.open('homes',house.id);return;}
+    }
+    if(market && place.kind==='dealer'){
+      const dealer=market.auto.dealers.find(d=>d.x===place.x && d.z===place.z && d.name===place.name) ||
+        market.auto.dealers.find(d=>d.x===place.x && d.z===place.z);
+      if(dealer){estate.open('autos',dealer.id);return;}
+    }
     placeParent=screen;chosen=place;show('place');placeSheet.open(place);
     $('phone-place').scrollTop=0;
   }
@@ -1089,6 +1105,7 @@ export function createPhone({ $, canUse = () => true, isClosed, places = () => [
   click('phone-home-key',home);
   click('phone-close', () => setOpen(false));
   return {
+    openMarket(app,id){if(setOpen(true))estate.open(app,id);},
     get open() { return open; },
     get pressPhase() { return touch.phase; },
     get screen() { return screen; },

@@ -41,7 +41,7 @@ export function createOnlineCity(sim, crowd, gfx, getExtras, setDay, environment
     capture() {
       const visible = p=>Number.isFinite(p.x) && Number.isFinite(p.z) && !p.gone;
       const gap = p=>(p.x-sim.player.x)**2+(p.z-sim.player.z)**2;
-      const cars = sim.cars.filter(visible).sort((a,b)=>gap(a)-gap(b)).slice(0,MAX_CARS).map(packCar).filter(validCar);
+      const cars = sim.cars.filter(car=>!car.personalId && visible(car)).sort((a,b)=>gap(a)-gap(b)).slice(0,MAX_CARS).map(packCar).filter(validCar);
       const walking=new Set(crowd?.people);
       const people = [...walking,...getExtras()].filter(p=>p.look && visible(p));
       people.sort((a,b)=>gap(a)-gap(b));
@@ -66,7 +66,7 @@ export function createOnlineCity(sim, crowd, gfx, getExtras, setDay, environment
     receive(frame) {
       indexCars();
       const local=sim.vehicle;
-      const next=[];
+      const next=sim.cars.filter(car=>car.personalId && car!==local);
       for(const row of frame.cars) {
         if(local && row[0]===String(local.id))continue;
         next.push(updateCar(row));

@@ -1,3 +1,7 @@
+import { createHousing, createAutoMarket } from './property-market.js';
+import { Ownership } from './ownership.js';
+import { createPropertyLife } from './property-life.js';
+import { carPortrait } from './home-interiors.js';
 import { onlineAccount } from './online-account.js';
 import { RENDEZVOUS } from './lobby-protocol.js';
 import { createATM } from './atm.js';
@@ -242,6 +246,25 @@ let placeSource=null, storefronts=null, footprints=indexFootprints([]), fronts=[
 let doors=[], doorsFor=null;
 // The phone, and where a delivery can be sent: the streets around, and the places with a street front.
 const phoneBank=new PhoneBank();
+let ownership,propertyLife,propertyCatalog,propertyRequest;
+const marketFiles=new Map();
+function marketFile(file){
+  if(!marketFiles.has(file))marketFiles.set(file,loadData(file).catch(error=>{marketFiles.delete(file);throw error;}));
+  return marketFiles.get(file);
+}
+function loadPropertyMarket(){
+  propertyRequest ||= Promise.all(['residential-lots.json','dealerships.json','vehicle-catalog.json','assets/homes/furniture.json'].map(marketFile))
+    .then(([lots,places,cars,furniture])=>{
+      propertyCatalog={housing:createHousing(lots),auto:createAutoMarket(places,cars),furniture};
+      propertyLife?.attach(propertyCatalog);return propertyCatalog;
+    }).catch(error=>{propertyRequest=null;throw error;});
+  return propertyRequest;
+}
+function marketDirections(item){
+  gameMap.setPin({name:item.name,x:item.x,z:item.z});
+  announce('Destination set · '+item.name);
+}
+
 let cityRides=null, phoneHand=null, phoneLens=null;
 const lensEye=new THREE.Vector3();
 const phonePalm=new THREE.Vector3(), phoneTarget=new THREE.Vector3();
@@ -1046,6 +1069,14 @@ function action(name,event) {
     if(started && bootReady && !paused && !traveling && !mapOpen && !cityView)openInventory({$,sim,interaction,sale:(place,amount,tender)=>work.sale(place,amount,tender),save:saveProgress});
     return;
   }
+  if((name==='shop' || name==='interact' && sim.player.mode==='walk') && !sim.seat &&
+    started && bootReady && !paused && !traveling && !cityView && !mapOpen && (propertyLife?.here || propertyLife?.active)){
+    if(name==='interact' && propertyLife.active){
+      const seat=nearestSeat();
+      if(seat && sim.sit(seat))return;
+    }
+    if(propertyLife.interact(name==='interact'))return;
+  }
   if(name==='shop' && phone?.joinOuting())return;
   if(name==='shop'&&sim.room) {
     if(openFoodCounter({$,sim,interaction,work,sale:(place,amount,tender)=>work.sale(place,amount,tender),save:saveProgress}))return;
@@ -1726,6 +1757,7 @@ function restoreProgress() {
     const record=JSON.parse(localStorage.getItem(SAVE_KEY)||'null');
     if(record?.version===1){
       work.restore(record.work);
+      ownership.restore(record.ownership);
       if(Array.isArray(record.weapons))for(const id of record.weapons)sim.acquireWeapon(id);
       sim.shopping.restore(record.shopping);
       if(record.purchases && typeof record.purchases==='object') sim.purchases=Object.fromEntries(Object.entries(record.purchases).filter(([sku,n])=>/^[a-z0-9-]+$/.test(sku) && Number.isSafeInteger(n) && n>0));
@@ -1744,7 +1776,7 @@ function saveProgress(entryName) {
   const cab=sim.ownedCab;
   phoneBank.sync(sim.cash,gfx.clock,typeof entryName==='string'?entryName:undefined);
   if(started)phoneBank.sampleBalance(sim.cash,gfx.hours);
-  const value=JSON.stringify({version:1,cash:sim.cash,weapons:sim.weaponSlots.slice(1),bank:phoneBank.record(),deliveries:sim.deliveries,shopping:sim.shopping.record(),purchases:sim.purchases,work:work.record,cab:cab?{mods:cab.mods||null,color:cab.resprays?cab.color:null}:null});
+  const value=JSON.stringify({version:1,cash:sim.cash,ownership:ownership.record(),weapons:sim.weaponSlots.slice(1),bank:phoneBank.record(),deliveries:sim.deliveries,shopping:sim.shopping.record(),purchases:sim.purchases,work:work.record,cab:cab?{mods:cab.mods||null,color:cab.resprays?cab.color:null}:null});
   if(value===savedEarnings)return;
   savedEarnings=value;
   try{localStorage.setItem(SAVE_KEY,value);}catch{/* Earnings remain for the current session. */}
@@ -2794,7 +2826,7 @@ function syncScene(dt,controls) {
   if(sim.room&&!sim.seat&&sim.doorway?.take?.heading!=null)p.angle=sim.doorway.take.heading;
   else if(sim.room&&p.armed&&!sim.seat&&!aerialView&&!cityView)p.angle=yaw;
   const occupiedRoom=sim.room&&sim.doorway;
-  storefronts?.setActive(occupiedRoom||null);
+  storefronts?.setActive(occupiedRoom?.privateRoom?null:occupiedRoom||null);
   roomGroup=occupiedRoom?.group||null;
   if(roomGroup)roomGroup.userData.floorY=occupiedRoom.floor;
   // Kerbside cars are drawn together, and so is traffic more than a few car
@@ -2841,6 +2873,7 @@ function syncScene(dt,controls) {
   distantTraffic?.update(distantCars,drawDriver,camera.position);
   // Bags are at the kerb from the evening before a collection day until the truck has been the next morning.
   if(gfx){if(clockWas!==null&&gfx.hours<clockWas-12)weekday=(weekday+1)%7;clockWas=gfx.hours;work?.advanceShopClock(weekday,gfx.hours);trashMesh?.show(weekday,gfx.hours);if(trashMesh&&cityView&&!viewOverride)trashMesh.mesh.visible=false;}
+  if(started && !paused && !mapOpen && !cityView && !traveling)ownership?.tick();
   // Once the modelled figures are in, the player and whoever is serving are drawn as two of them.
   const modelled=Boolean(crowd?.modelled),pace=Math.abs(p.speed);
   // Indoors the player stands on the room's floor, which is laid level a little above the highest ground under it. Their
@@ -3096,6 +3129,12 @@ function syncScene(dt,controls) {
     }
   }
   const localActors=busDrivers.concat(transportScene.guests);
+  if(occupiedRoom?.plan.style==='showroom'){
+    const r=occupiedRoom.plan,[x,z]=roomPoint(r,-3.25,9.62);
+    occupiedRoom.advisor ||= {x,z,y:occupiedRoom.floor,heading:Math.atan2(r.nx,r.nz),
+      look:dress('office',seeded(occupiedRoom.source.seed)),clip:'idle',requiresFigure:true};
+    localActors.push(occupiedRoom.advisor);
+  }
   const companion=companionAtVenue(phone?.companion,p,dt);
   if(companion)localActors.push(companion);
   const cityActors=(onlineCity?.replica?onlineCity.actors:extras).concat(localActors.map(actor=>crowd.injuredFigure(actor,dt)));
@@ -3297,10 +3336,11 @@ function updateCamera(dt) {
   // Keep the surveyed shell clear of the room's storefront openings.
   if(indoorView&&roomGroup){
     const room=sim.room;
-    shared.uNycRoom.value.set(room.x,roomGroup.userData.floorY,room.z,1);
+    shared.uNycRoom.value.set(room.x,roomGroup.userData.floorY,room.z,sim.doorway?.privateRoom?2:1);
     shared.uNycRoomSide.value.set(room.nx,room.nz,room.width/2,room.skew||0);
     shared.uNycRoomEdges.value.set(room.tx,room.tz,
-      room.returns?.find(edge=>edge.side===-1)?.length||0,room.returns?.find(edge=>edge.side===1)?.length||0);
+      sim.doorway?.privateRoom?room.depth:room.returns?.find(edge=>edge.side===-1)?.length||0,
+      sim.doorway?.privateRoom?room.ceiling:room.returns?.find(edge=>edge.side===1)?.length||0);
   }else shared.uNycRoom.value.w=0;
   if(atmTerminal?.active){
     input.lookDelta=0;input.lookVertical=0;
@@ -3519,6 +3559,7 @@ function interactionPrompt() {
   if(p.mode==='passenger')return vehicle(cityRides?.choosing?'EXIT':'STOP');
   if(cityRides?.canBoard())return vehicle('BOARD');
   if(sim.seat)return interact('STAND');
+  if(propertyLife?.touch && p.mode==='walk')return interact(propertyLife.touch);
   if(p.mode==='walk'&&!sim.room&&!stairHere&&stopHere)return interact('BUS');
   if(sim.doorway?.take)return null;
   if(nearbyATM())return interact('ATM');
@@ -3990,11 +4031,13 @@ function frame(now) {
     if(facing && onFoot && facing.out<3.5 && roomKind(facing.front.place) && shopOpen(facing.front.place))doorHere=facing.front;
     meetingHere=Boolean(phone?.canJoinOuting());
     if(meetingHere)hint=phone.outing.walk?'G · Talk to '+phone.outing.person.name:'G · Meet '+phone.outing.person.name+' at '+phone.outing.place.name;
+    propertyLife?.update(fronts,started&&!paused&&!mapOpen&&!cityView&&!traveling&&!subwayVisit);
+    if(propertyLife?.hint)hint=propertyLife.hint;
     hud.text('place-hint',hint);
     $('place-hint').hidden=!hint;
   }
-  $('touch-shop').hidden=!(meetingHere || sim.room || standHere || shopHere) || Boolean(interaction?.open);
-  hud.text('touch-shop',(meetingHere?(phone?.outing?.walk?'TALK':'MEET'):'SHOP'));
+  $('touch-shop').hidden=!(propertyLife?.touch || meetingHere || sim.room || standHere || shopHere) || Boolean(interaction?.open);
+  hud.text('touch-shop',propertyLife?.touch || (meetingHere?(phone?.outing?.walk?'TALK':'MEET'):'SHOP'));
   gfx.indoors=camera.layers.isEnabled(ROOM_LAYER);
   gfx.subwayInterior=Boolean(subwayVisit?.enclosed);
   gfx.indoorDepth=subwayVisit?.belowStreet?1:gfx.indoors?clamp(sim.room.b/1.8,0,1):0;
@@ -4032,7 +4075,8 @@ function frame(now) {
   if(props.group.visible&&!aloft)props.update(streetscape?.walks()||noStreetFurniture,lit,signs.poles);
   setVehicleLamps(gfx.state.lightsOn);
   const furnishedRooms=storefronts?.rooms;
-  if(furnishedRooms)world.roomCutaways.update(furnishedRooms);
+  if(propertyLife?.active)world.roomCutaways.update([...(furnishedRooms||[]),propertyLife.active]);
+  else if(furnishedRooms)world.roomCutaways.update(furnishedRooms);
   else world.roomCutaways.update(sim.room&&roomGroup?[{plan:sim.room,floor:roomGroup.userData.floorY}]:[]);
   // Above the street nothing of its furniture is drawn; each is shown again by its own update when the view comes down.
   if(aloft)for(const thing of [crowd?.mesh,signs?.group,props?.group,subwayStairs?.group,busStops?.group,shedMesh?.mesh,diningMesh?.mesh,standMesh?.mesh,bikeDocks?.group,trashMesh?.mesh])if(thing)thing.visible=false;
@@ -4200,8 +4244,13 @@ let streetIndex=null, placeIndex=null, placeIndexReady=null;
 // Search, map layers and recovery share one citywide list of places.
 function loadPlaceNames(){
   const read=file=>fetch('./'+file,{signal:AbortSignal.timeout(30000)}).then(response=>response.ok?response.json():null);
-  placeIndexReady||=Promise.all([read('place-names.json'),read('landmarks.json').catch(()=>null),loadCourts().catch(()=>[])]).then(([data,named,courts])=>{
-    if(!data)throw new Error('The citywide places could not load.');
+  placeIndexReady||=Promise.all([read('place-names.json'),read('landmarks.json').catch(()=>null),loadCourts().catch(()=>[]),marketFile('residential-lots.json').catch(()=>null)]).then(([raw,named,courts,lots])=>{
+    if(!raw)throw new Error('The citywide places could not load.');
+    const data={...raw,kinds:[...raw.kinds],places:[...raw.places]};
+    if(lots){
+      const kind=data.kinds.push('Residential property')-1;
+      for(const [bbl,area,address,,,,,,x,z] of lots.lots)data.places.push([address+' · '+area,x,z,kind,Number(bbl[0])]);
+    }
     // The city's individual landmarks are searched and mapped by name with everything else.
     if(named){const kind=data.kinds.length;data.kinds.push('Landmark');for(const [name,x,z] of named.landmarks)data.places.push([name,x,z,kind,0]);}
     addCourtPlaces(data, courts);
@@ -4335,7 +4384,7 @@ async function travel(place,recovery=null){
   const runUp=skateArrival(place);
   if(runUp)place={...place,...runUp};
   interaction?.close();
-  traveling=true;roadEpoch++;input.clear();
+  ownership?.capture();traveling=true;roadEpoch++;input.clear();
   // Leave by the sky. From indoors, or from a map, there is no street on screen to rise from: hold the picture instead.
   camera.getWorldDirection(cameraForward);pickerFlight.cancel();
   const leaving=!subwayVisit&&started&&!cityView&&!aerialView&&!mapOpen&&!sim.room?{x:sim.player.x,y:sim.player.y||0,z:sim.player.z,angle:sim.player.angle}:null;
@@ -4572,7 +4621,13 @@ async function boot() {
       return closest;
     },
     counter:()=>registerAction(sim)?sim.room.place:null});
+  ownership=new Ownership(sim,{day:()=>work.record.tradingDay,save:saveProgress});
+  propertyLife=createPropertyLife({sim,keys:ownership,scene,ground:groundHeight,vehicles:vehicleMeshes,menu:()=>interaction,notice:announce,
+    dealerFront:item=>solveFrontages([{...item,kind:'dealer'}],footprints,(x,z)=>Boolean(streetscape?.surfaceAt(x,z)))[0],
+    transition:()=>{yaw=sim.player.angle;headAnchor=undefined;snapChase=true;input.clear();},ready:()=>bootReady&&!traveling&&!paused,
+    directions:marketDirections,travel,phone:()=>phone});
   restoreProgress();yaw=sim.player.angle;
+  loadPropertyMarket().catch(()=>{});
   signs=createStreetSigns({scene,physics:sim.streetObjects,heightAt:groundHeight,raised:(x,z)=>{const offset=streetscape?.offsetAt(x,z);return offset ? offset>.1 : null;}});
   crowd=createCrowd({scene,boroughs,castOnly:true,heightAt:(x,z,y)=>streetSurface(x,z,{mode:'walk',referenceHeight:y})?.elevation ?? groundHeight(x,z),blocked:(x,z,y,radius)=>sim.isBlocked(x,z,radius,{baseHeight:y}),isRoad:(x,z)=>streetscape?.surfaceAt(x,z)==='road',
     life:{crowding:(x,z,hours)=>cityLife.crowding(x,z,hours),wardrobe:(x,z,hours)=>cityLife.wardrobe(x,z,hours),
@@ -4598,6 +4653,7 @@ async function boot() {
   // The registers' places, and the shops they do not list (OpenStreetMap), read as one.
   const registerPlaces=createPlaceSource({load:url=>loadData(url.replace(/^\.\//,''))}),otherShops=createPlaceSource({load:url=>loadData(url.replace(/^\.\//,'')),prefix:'o'});
   placeSource=joinPlaceSources(registerPlaces,otherShops);
+  marketFile('dealerships.json').then(directory=>registerPlaces.setDealerships(directory)).catch(()=>{});
   loadData('places-index.json').then(index=>registerPlaces.setIndex(index)).catch(()=>{});
   loadData('shops-index.json').then(index=>otherShops.setIndex(index)).catch(()=>{});
   loadData('demographics.json').then(data=>{demographics=createDemographics(data);}).catch(()=>{});
@@ -4619,7 +4675,7 @@ async function boot() {
   sim.setFleet(fleet);
   // Every car in the street is one the game draws (vehicle-generator.js). The scanned exteriors in assets/vehicles are
   // lumpier than those and carry the shadows of their photographs on their glass; the catalog page still shows them.
-  Promise.all(['fleet.json','vehicle-catalog.json','working-vehicles.json','vehicle-performance.json'].map(file=>loadData(file).catch(()=>null)))
+  Promise.all(['fleet.json','vehicle-catalog.json','working-vehicles.json','vehicle-performance.json'].map(file=>(file==='vehicle-catalog.json'?marketFile(file):loadData(file)).catch(()=>null)))
     .then(([base,catalog,working,performance])=>{fleet=createFleet(base,catalog,null,designFor,working,performance);sim.setFleet(fleet);});
   // People are grown here (body.js): the street's cast and the player, once the skeleton and its movements have loaded.
   // Bodies are grown on another thread; where there is none, the blocked-out figures stay.
@@ -4652,7 +4708,11 @@ async function boot() {
       else {canvas.focus();input.resumeLook();}
     },
   });
-  phone=createPhone({$,streetMemory:key=>work.record.conversations.find(entry=>entry.key===key),canUse:()=>!atmTerminal.active && !sim.ending && !traveling,rides:cityRides,showTap:firstPersonActive,onTap:(x,y,instant)=>phoneHand.tap(x,y,instant),onSound:cue=>audio.interfaceCue(cue),roads:()=>sim.city.roads,destinations:()=>roadIndex.places.filter(place=>Math.hypot(place.x-sim.player.x,place.z-sim.player.z)>50),searchCity:findLocally,
+  phone=createPhone({$,marketplace:{
+      catalog:()=>propertyCatalog,load:loadPropertyMarket,keys:ownership,position:()=>sim.player,day:()=>work.record.tradingDay,
+      directions:marketDirections,visit:propertyLife.visit,portrait:(car,canvas)=>carPortrait(renderer,vehicleMeshes,car,canvas),
+      endLease:home=>{const error=ownership.endLease(home.id);if(!error && propertyLife.active?.home?.id===home.id)propertyLife.exit();return error;},
+    },streetMemory:key=>work.record.conversations.find(entry=>entry.key===key),canUse:()=>!atmTerminal.active && !sim.ending && !traveling,rides:cityRides,showTap:firstPersonActive,onTap:(x,y,instant)=>phoneHand.tap(x,y,instant),onSound:cue=>audio.interfaceCue(cue),roads:()=>sim.city.roads,destinations:()=>roadIndex.places.filter(place=>Math.hypot(place.x-sim.player.x,place.z-sim.player.z)>50),searchCity:findLocally,
     worldMap:()=>gameMap,loadMapPlaces:loadPlaceNames,
     searchMapPlaces:async query=>{
       await loadPlaceNames();
@@ -4782,7 +4842,7 @@ async function boot() {
   }).catch(()=>null);
   const b=city.bounds;camera.position.set((b.minX+b.maxX)/2-14000,44000,(b.minZ+b.maxZ)/2+32000);
   navigation=createCityNavigation({canvas,camera,input,bounds:city.bounds,heightAt:terrainHeight,onTravel:travel,onMapPickStart:()=>pickerFlight.cancel(),onMapPick:cue=>audio.interfaceCue(cue),onDestinationSelected:focusCityDestination,getPresets:cityPresets,getDefaultPlaces:defaultCityPresets,searchLocal:findLocally});
-  window.nycGame={graphics:gfx,get playerBody(){return playerBody;},enter:front=>goIn(front),get streetscape(){return streetscape;},get streetLife(){return streetLife;},get policeDetails(){return policeScene.details.actors;},get parkedCars(){return parkedCars;},get distantTraffic(){return distantTraffic;},get world(){return world;},get simulation(){return sim;},get signs(){return signs;},get crowd(){return crowd;},get props(){return props;},get places(){return placeSource;},get storefronts(){return storefronts;},get fronts(){return fronts;},get phone(){return phone;},get fleet(){return fleet;},get subway(){return subway;},get subwayJourney(){return subwayVisit?.journey||null;},get streetBuses(){return streetBuses;},get buses(){return buses;},get sheds(){return sheds;},get dining(){return dining;},get standMesh(){return standMesh;},get aloft(){return aloft;},get viewHeight(){return viewHeight;},get trash(){return trashMesh;},get weekday(){return weekday;},set weekday(day){weekday=((day%7)+7)%7;},get map(){return gameMap;},findLocally,get bikeTraffic(){return bikeTraffic;},get bikeShare(){return bikeShare;},get bikeDocks(){return bikeDocks;},get diningMesh(){return diningMesh;},get shedMesh(){return shedMesh;},get busStops(){return busStops;},get demographics(){return demographics;},get subwayStairs(){return subwayStairs;},get cityLife(){return cityLife;},heightAt:(x,z)=>terrainHeight(x,z),travel:place=>travel(place),get streetDetail(){return streetDetail;},get landscape(){return landscape;},get centralPark(){return centralPark;},get statue(){return statue;},setView:view=>{viewOverride=view&&Array.isArray(view.position)&&Array.isArray(view.target)?view:null;},getState:()=>({time:gfx.clock,switching:switchShot.active,player:{...sim.player},heat:sim.heat,health:sim.health,mission:{...sim.mission},cash:sim.cash,deliveries:sim.deliveries,cars:sim.cars.length,parkedCars:sim.cars.filter(car=>car._kerb).length,buildings:buildings.length,totalBuildings:cityIndex.stats.buildingFeatures,stream:world.getStatus(),ground:ground.getStatus(),streetDetail:streetDetail?.getStatus()||null,streetscape:streetscape?.getStatus()||null,landscape:landscape?.getStatus()||null,reconstruction:reconstructionReview?{model:reconstructionReview.model,summary:reconstructionReview.summary}:null,roadReconstruction:roadReconstructionReview?{model:roadReconstructionReview.model,summary:roadReconstructionReview.summary}:null,roadPilot:roadPilot?roadPilot.getStatus():{ready:false,loading:Boolean(roadPilotLoading),error:roadPilotError},navigation:navigation.getState(),map:gameMap.getState(),routeGuidance,cityView,aerialView,firstPersonView:firstPersonActive(),traveling,bootReady,shadows:{enabled:shadowsEnabled,active:renderer.shadowMap.enabled},drawCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles,started,paused})};
+  window.nycGame={get propertyLife(){return propertyLife;},get propertyMarket(){return propertyCatalog;},get ownership(){return ownership;},graphics:gfx,get playerBody(){return playerBody;},enter:front=>goIn(front),get streetscape(){return streetscape;},get streetLife(){return streetLife;},get policeDetails(){return policeScene.details.actors;},get parkedCars(){return parkedCars;},get distantTraffic(){return distantTraffic;},get world(){return world;},get simulation(){return sim;},get signs(){return signs;},get crowd(){return crowd;},get props(){return props;},get places(){return placeSource;},get storefronts(){return storefronts;},get fronts(){return fronts;},get phone(){return phone;},get fleet(){return fleet;},get subway(){return subway;},get subwayJourney(){return subwayVisit?.journey||null;},get streetBuses(){return streetBuses;},get buses(){return buses;},get sheds(){return sheds;},get dining(){return dining;},get standMesh(){return standMesh;},get aloft(){return aloft;},get viewHeight(){return viewHeight;},get trash(){return trashMesh;},get weekday(){return weekday;},set weekday(day){weekday=((day%7)+7)%7;},get map(){return gameMap;},findLocally,get bikeTraffic(){return bikeTraffic;},get bikeShare(){return bikeShare;},get bikeDocks(){return bikeDocks;},get diningMesh(){return diningMesh;},get shedMesh(){return shedMesh;},get busStops(){return busStops;},get demographics(){return demographics;},get subwayStairs(){return subwayStairs;},get cityLife(){return cityLife;},heightAt:(x,z)=>terrainHeight(x,z),travel:place=>travel(place),get streetDetail(){return streetDetail;},get landscape(){return landscape;},get centralPark(){return centralPark;},get statue(){return statue;},setView:view=>{viewOverride=view&&Array.isArray(view.position)&&Array.isArray(view.target)?view:null;},getState:()=>({time:gfx.clock,switching:switchShot.active,player:{...sim.player},heat:sim.heat,health:sim.health,mission:{...sim.mission},cash:sim.cash,deliveries:sim.deliveries,cars:sim.cars.length,parkedCars:sim.cars.filter(car=>car._kerb).length,buildings:buildings.length,totalBuildings:cityIndex.stats.buildingFeatures,stream:world.getStatus(),ground:ground.getStatus(),streetDetail:streetDetail?.getStatus()||null,streetscape:streetscape?.getStatus()||null,landscape:landscape?.getStatus()||null,reconstruction:reconstructionReview?{model:reconstructionReview.model,summary:reconstructionReview.summary}:null,roadReconstruction:roadReconstructionReview?{model:roadReconstructionReview.model,summary:roadReconstructionReview.summary}:null,roadPilot:roadPilot?roadPilot.getStatus():{ready:false,loading:Boolean(roadPilotLoading),error:roadPilotError},navigation:navigation.getState(),map:gameMap.getState(),routeGuidance,cityView,aerialView,firstPersonView:firstPersonActive(),traveling,bootReady,shadows:{enabled:shadowsEnabled,active:renderer.shadowMap.enabled},drawCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles,started,paused})};
   startupPhase(.35,'Loading streets and buildings…',.58);
   requestAnimationFrame(frame);
   const [roads]=await Promise.all([roadStream.loadAround(seed.spawn),world.prepareAt(seed.spawn,300),landscapeReady]);
