@@ -407,6 +407,8 @@ function streetSurface(x,z,options) {
   if(deck)return deck;
   const skateFloor=walking && skateParks?.surfaceAt(x,z);
   if(skateFloor)return skateFloor;
+  const soccerFloor=walking && sportsCourts?.soccerSurfaceAt(x,z);
+  if(soccerFloor)return soccerFloor;
   const pier=water?.waterfront.deckAt(x,z);
   if(pier)return {elevation:pier.y+.035,normal:{x:0,y:1,z:0},kind:'pier'};
   const ground=roadPilot?.sampleSurface(x,z,{...options,kind:'ground'}) ?? groundSurface(x,z);

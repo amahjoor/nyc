@@ -1,11 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { Scene } from '../dist/vendor/three.module.min.js';
+import { Raycaster, Scene, Vector3 } from '../dist/vendor/three.module.min.js';
 import { createSportsCourts, addCourtPlaces } from '../dist/sports-courts.js';
 import { createPlaceLayer } from '../dist/map-places.js';
 import { createPlaceIndex } from '../dist/local-search.js';
 import { StreetObjects } from '../dist/street-objects.js';
+import { MEMBERS } from '../dist/human-cast.js';
+import { createPickupMatch, fromCourt, PICKUP_STEP, toCourt } from '../dist/pickup-match.js';
+import { createPickupPlay } from '../dist/pickup-play.js';
+import { withTeamShirt } from '../dist/human-looks.js';
 
 const { courts } = JSON.parse(readFileSync(new URL('../dist/courts.json', import.meta.url)));
 test('the map and search take players to the same courts that are drawn on the ground', () => {
@@ -34,7 +38,8 @@ test('court furniture and collision follow terrain revisions, travel and the ove
   const pitch = courts.find(c => c.sport === 'soccer' && Math.hypot(c.x - hoop.x, c.z - hoop.z) > 1000);
   let elevation = 12;
   const view = createSportsCourts([hoop, pitch], { scene, physics, heightAt: () => elevation });
-  const posts = () => [...physics.groups.values()].flat();
+  const furniture = () => [...physics.groups.values()].flat();
+  const posts = () => furniture().filter(body => body.id.startsWith('court-post:'));
   view.update(hoop, true, 0);
   const original = scene.children[0];
   assert.equal(posts().length, 2);
@@ -46,7 +51,8 @@ test('court furniture and collision follow terrain revisions, travel and the ove
   view.update(pitch, true, 1);
   assert.equal(scene.children.length, 1);
   assert.equal(posts().length, 4);
-  assert.ok(posts().every(p => physics.contact(p.x, p.z, .3, elevation, null, 0)?.body.fixed));
+  assert.equal(furniture().filter(p => p.id.startsWith('court-bench:')).length, 5);
+  assert.ok(furniture().every(p => physics.contact(p.x, p.z, .3, elevation, null, 0)?.body.fixed));
   view.update(pitch, false, 1);
   assert.equal(physics.groups.size, 0);
   assert.equal(scene.children.length, 0);
@@ -55,4 +61,89 @@ test('court furniture and collision follow terrain revisions, travel and the ove
   view.dispose();
   assert.equal(physics.groups.size, 0);
   assert.equal(scene.children.length, 0);
+});
+
+test('soccer fields stream in cast practice and warmups before pickup and keep their bench spectators during it', t => {
+  const previous = globalThis.document, brush = new Proxy({}, { get: () => () => {} });
+  globalThis.document = { createElement: () => ({ getContext: () => brush }) };
+  t.after(() => { if (previous) globalThis.document = previous; else delete globalThis.document; });
+  const scene = new Scene(), physics = new StreetObjects(), sounds = new Set();
+  const pitch = courts.find(court => court.park === 'James J Walker Park' && court.sport === 'soccer');
+  const basketball = courts.find(court => court.park === 'Grand Canal Court' && court.sport === 'basketball');
+  let terrain = 8;
+  const view = createSportsCourts([basketball, pitch], { scene, physics, heightAt: () => terrain,
+    sound: (sport, kind) => { assert.equal(sport, 'soccer'); sounds.add(kind); } });
+  t.after(() => view.dispose());
+  view.update(basketball, true, 0);
+  view.updateLife(basketball, 1/60, true);
+  assert.deepEqual(view.actors, []);
+  view.update(pitch, true, 0);
+  view.updateLife(pitch, 1/60, true);
+  const ball = scene.getObjectByName('Soccer practice ball');
+  assert.ok(ball?.visible);
+  assert.equal(view.actors.length, 7);
+  assert.ok(view.actors.every(actor => actor.requiresFigure && actor.look.member >= 0 && actor.look.member < MEMBERS));
+  const watchers = view.actors.filter(actor => actor.sitting);
+  assert.equal(watchers.length, 2);
+  assert.ok(watchers.every(actor => actor.seat.seatKind === 'bench' && toCourt(pitch, actor.x, actor.z).v > pitch.width * .46));
+  const start = ball.position.clone();
+  const runner = {mode:'walk',grounded:true,x:start.x+.15,y:8.06,z:start.z};
+  view.updateLife(runner, .2, true, null, {x:start.x-.9,y:runner.y,z:runner.z});
+  assert.ok(ball.position.x > start.x+.22,'a passing player nudges the ball in their direction of travel');
+  const clips = new Set(), shooters = new Set();
+  let high = 0, hands = false, feet = false;
+  for (let i = 0; i < 4800; i++) {
+    view.updateLife(pitch, 1/60, true);
+    for (const actor of view.actors) {
+      clips.add(actor.clip);
+      if (actor.clip === 'pickupKick') shooters.add(actor);
+      if (actor.soccerGrip?.weight > .9 && ball.position.y-actor.y > .6) hands = true;
+      if (actor.clip?.startsWith('soccerTouch') && ball.position.y-actor.y < .18) feet = true;
+    }
+    high = Math.max(high, ball.position.y);
+  }
+  assert.ok(['soccerCalfLeft','soccerCalfRight','soccerShoulderRoll','idle'].every(clip => clips.has(clip)));
+  assert.ok(hands && feet);
+  assert.ok(clips.has('soccerKeeperCatch') && [...clips].some(clip => clip?.startsWith('soccerKeeperDive')));
+  assert.equal(shooters.size, 2);
+  assert.ok(sounds.has('contact') && sounds.has('save') && sounds.has('score'));
+  assert.ok(high > 9.4);
+  view.updateLife(pitch, 1/60, true, 1);
+  assert.deepEqual(view.actors, watchers);
+  assert.equal(ball.visible, false);
+  view.updateLife(pitch, 1/60, true);
+  assert.ok(ball.visible && view.actors.length === 7);
+  const beforeRevision = ball.position.clone(), roster = [...view.actors];
+  terrain++;
+  view.update(pitch, true, 1);
+  view.updateLife(pitch, 0, true);
+  assert.equal(scene.getObjectByName('Soccer practice ball'),ball);
+  assert.deepEqual(view.actors,roster);
+  assert.ok(Math.abs(ball.position.y-beforeRevision.y-1)<1e-5);
+  assert.equal(ball.position.x,beforeRevision.x);
+  assert.equal(ball.position.z,beforeRevision.z);
+  view.update(pitch, false, 1);
+  view.updateLife(pitch, 0, false);
+  assert.equal(ball.parent, null);
+  assert.deepEqual(view.actors, []);
+});
+
+test('soccer grounding samples the same sloping triangles that players see', t => {
+  const previous = globalThis.document, brush = new Proxy({}, { get: () => () => {} });
+  globalThis.document = { createElement: () => ({ getContext: () => brush }) };
+  t.after(() => { if (previous) globalThis.document = previous; else delete globalThis.document; });
+  const court = {sport:'soccer', x:11, z:17, angle:.8, length:24, width:16};
+  const scene = new Scene(), physics = new StreetObjects();
+  const heightAt = (x,z) => {const {u,v}=toCourt(court,x,z);return 6+.03*u*u+.025*v*v+.03*u*v;};
+  const view = createSportsCourts([court], { scene, physics, heightAt });
+  t.after(() => view.dispose());
+  view.update(court, true, 0);scene.updateMatrixWorld(true);
+  for(const [u,v] of [[3.2,1.3],[-6.1,-2.4],[0,-3.1],[9.9,7.4]]){
+    const {x,z}=fromCourt(court,u,v);
+    const hit = new Raycaster(new Vector3(x,30,z),new Vector3(0,-1,0)).intersectObject(scene.children[0].children[0])[0];
+    const ground = view.soccerSurfaceAt(x,z);
+    assert.equal(ground.kind,'soccer-field');
+    assert.ok(Math.abs(view.floorAt(0,x,z)-hit.point.y)<1e-4);
+    assert.equal(view.floorAt(0,x,z),ground.elevation);
+  }
 });
