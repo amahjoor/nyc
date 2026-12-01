@@ -1,0 +1,59 @@
+// Each affected point gets five displacement texels in the cast member's rest pose.
+// Row zero is stationary. UV seams share the same body point and displacement.
+export const faceColumns = 64, faceTargets = 5;
+const stride = faceTargets*4;
+
+export function sculptSpeechFace(targets, ancestry, scale) {
+  const points = new Map(), rows = [new Float32Array(stride)];
+  const shapes = ['mouth-open', 'mouth-corner-puller', 'mouth-pursing', 'mouth-compression', 'mouth-elevation', 'mouth-eversion'];
+  for (const [family, share] of Object.entries(ancestry)) {
+    if (!share) continue;
+    shapes.forEach((name, shape) => {
+      const target = targets.get('expression/units/'+family+'/'+name);
+      if (!target) return;
+      const unit = share*scale*target.scale;
+      for (let i=0; i<target.points.length; i++) {
+        const p = target.points[i], at = i*3;
+        let x=target.moves[at], y=target.moves[at+1], z=target.moves[at+2];
+        if (shape === 5) {
+          // F/V raises the upper lip and draws the lower lip up and in against
+          // the upper incisors. Use the lower-lip portion of the eversion sculpt.
+          if (y<=0 || z<=0) continue;
+          x=0; z=-z;
+        }
+        let row = points.get(p);
+        if (!row) { row=rows.length; points.set(p,row); rows.push(new Float32Array(stride)); }
+        const k = Math.min(shape,4)*4, data = rows[row];
+        data[k]+=x*unit; data[k+1]+=y*unit; data[k+2]+=z*unit;
+      }
+    });
+  }
+  return {
+    skin(corners) { return Uint16Array.from(corners, p => points.get(p) || 0); },
+    teeth(part) {
+      // The lower teeth share the jaw's body anchors. Upper teeth have stationary anchors.
+      const teeth = new Uint16Array(part.points), shared = new Map();
+      for (let p=0; p<part.points; p++) {
+        const delta = [0,0,0];
+        for (let j=0; j<3; j++) {
+          const i=p*3+j, row=points.get(part.tie[i]);
+          if (row) for (let a=0; a<3; a++) delta[a]+=rows[row][a]*part.share[i];
+        }
+        const key=delta.map(x=>Math.round(x*10000)).join(',');
+        if (key==='0,0,0') continue;
+        let row=shared.get(key);
+        if (!row) {
+          row=rows.length; shared.set(key,row);
+          const data=new Float32Array(stride); data.set(delta); rows.push(data);
+        }
+        teeth[p]=row;
+      }
+      return Uint16Array.from(part.corners, p => teeth[p]);
+    },
+    texture() {
+      const data=new Float32Array(Math.ceil(rows.length/faceColumns)*faceColumns*stride);
+      rows.forEach((row,i)=>data.set(row,i*stride));
+      return data;
+    },
+  };
+}

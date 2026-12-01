@@ -20,6 +20,7 @@
 import { qmul, qinv, qrot, restWorld } from './body.js';
 import { punMode, parodyFabric } from './business-puns.js';
 import { fitPatrolUniform } from './patrol-uniform.js';
+import { sculptSpeechFace } from './speech-face.js';
 import { easeOverWaist, coveredShaft } from './garment-fit.js';
 
 const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
@@ -243,12 +244,13 @@ export function createHuman(meta, bodyBin, partsBin, motion, fetchBin = null) {
    * `design.wear` is the list of parts worn, by 'kind/id'; `detail` is
    * 'close', or 'near' and 'far' for the same person in fewer points.
    */
-  function build(design, { detail = 'close', painted = false, skinOnly = false } = {}) {
+  function build(design, { detail = 'close', painted = false, skinOnly = false, speech = false } = {}) {
     const P = shape(design);
     // Stood on the ground and brought to the height asked for, about the point under the hips.
     let low = Infinity, high = -Infinity;
     for (let i = 0; i < skin.corners.length; i++) { const y = P[skin.corners[i] * 3 + 1]; if (y < low) low = y; if (y > high) high = y; }
     const tall = statureOf(design), k = tall / (high - low);
+    const face = speech && detail === 'close' ? sculptSpeechFace(targets, ancestryOf(design), k) : null;
     for (let i = 0; i < N * 3; i += 3) { P[i] *= k; P[i + 1] = (P[i + 1] - low) * k; P[i + 2] *= k; }
     const rig = rigFor(P, design); rig.height = tall;
     const worn = (design.wear || []).map(key => parts.get(key)).filter(Boolean);
@@ -276,10 +278,11 @@ export function createHuman(meta, bodyBin, partsBin, motion, fetchBin = null) {
     } else {
       const weight = new Float32Array(4);
       pieces.push(piece('skin', 'body', skin.corners, skin.uv, skin.triangles, P, N, i => baseIndex.subarray(i * 4, i * 4 + 4), i => { for (let j = 0; j < 4; j++) weight[j] = baseWeight[i * 4 + j] / 255; return weight; }, hidden, overlap));
+      if (face) pieces[0].mouth = face.skin(skin.corners);
     }
     // The crowd shares its fitted clothes across both draw distances. When
     // it asks for the detailed skin, applying the masks above is sufficient.
-    const visible=skinOnly && !design.uniform ? [] : worn;
+    const visible=skinOnly && !design.uniform ? worn.filter(part=>face && part.kind==='teeth') : worn;
     const under=!painted && visible.find(p=>p.slot==='bottom');
     const fittedUnder=under ? fit(under,P) : null;
     for (const part of visible) {
@@ -289,13 +292,14 @@ export function createHuman(meta, bodyBin, partsBin, motion, fetchBin = null) {
       if((part.overWaist || (under?.liftsHem && part.slot==='top' && !part.tucked && part!==under)) && fittedUnder)easeOverWaist(laid,fittedUnder,under,rig);
       const shaft=part.kind==='shoes' && under?.overBoot ? coveredShaft(laid,fittedUnder,tall) : null;
       const made = piece(part.kind, part.id, part.corners, part.uv, part.triangles, laid.at, part.points, i => laid.bone.subarray(i * 4, i * 4 + 4), i => laid.pull.subarray(i * 4, i * 4 + 4), shaft);
+      if (face && part.kind==='teeth') made.mouth = face.teeth(part);
       Object.assign(made, { map: part.map, normalMap: part.normal, clear: part.clear, twoSided: part.twoSided, depth: part.depth, shade: part.shade, dyeBase:part.dyeBase, slot: part.slot, finish: part.finish, sheer: part.sheer, ownColour: part.ownColour });
       pieces.push(made);
     }
     // Where the face is, for whoever frames it or hangs something on it.
     const marks = {}; for (const name of ['eye_l', 'eye_r', 'crown', 'chin', 'jaw']) marks[name] = place(P, name);
     if (design.uniform) fitPatrolUniform(pieces, rig, marks, design.uniform);
-    return { pieces, rig, height: tall, marks };
+    return { pieces, rig, height: tall, marks, mouthShapes: face?.texture() };
   }
 
   function piece(kind, id, corners, uvs, triangles, at, points, boneOf, pullOf, gone, overlap = 0) {
