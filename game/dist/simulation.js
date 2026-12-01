@@ -15,6 +15,7 @@ import { roadLevelAt, trafficAtHeight } from './road-level.js';
 import { createFleet, drawVehicle, drawPaint, drawTaxi, WHEEL } from './fleet.js';
 import { walkRoom, roomPoint, roomLocal, roomHasSight, roomOccupants, DOOR } from './room.js';
 import { clearTravel } from './pedestrian-motion.js';
+import { BUS_HALF_LENGTH, BUS_HALF_WIDTH } from './passenger-bus.js';
 import { clipRoomWalk } from './room-walk.js';
 import { seatApproach, seatClip, stepSeating } from './seating.js';
 import { PEP, scratch,menuFor } from './menu.js';
@@ -462,6 +463,8 @@ export class Simulation {
 
   /** People in the roadway, as { x, z }. Traffic slows and stops for them. */
   setWalkers(walkers = [], people = walkers) { this._walkers = walkers; this._people = people; }
+
+  setRoadBuses(buses) { this._roadBuses = buses; }
 
   /**
    * How much traffic there is and what it is made of. `level` runs from
@@ -3012,6 +3015,16 @@ export class Simulation {
           if (limit<seenLimit) {seenLimit=limit;seenLeader=other;}
         } else if (limit < desiredSpeed) { desiredSpeed = limit; leader = other; }
       }
+    }
+    for(const bus of this._roadBuses || []){
+      const dx=bus.x-car.x,dz=bus.z-car.z;
+      if(Math.abs(dx)>reach+BUS_HALF_LENGTH || Math.abs(dz)>reach+BUS_HALF_LENGTH || (level && !trafficAtHeight(bus,car.y)))continue;
+      const along=dx*sin+dz*cos,across=Math.abs(dx*cos-dz*sin),turn=bus.angle-car.angle;
+      const forward=Math.abs(Math.cos(turn)),side=Math.abs(Math.sin(turn));
+      const bumper=along-halfLength-BUS_HALF_LENGTH*forward-BUS_HALF_WIDTH*side;
+      if(along<=0 || across>CAR_RADIUS+BUS_HALF_WIDTH*forward+BUS_HALF_LENGTH*side || bumper>=sight)continue;
+      const limit=Math.max(0,(bumper-stoppedGap)/headway);
+      if(limit<desiredSpeed){desiredSpeed=limit;leader=bus;}
     }
     // Sample the whole traffic scene on each look up, including an empty
     // lane. A cut-in between looks can leave too little room to brake.

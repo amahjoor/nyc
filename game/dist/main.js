@@ -3493,6 +3493,7 @@ function frame(now) {
       }
       const busTime=weekday*86400+gfx.hours*3600;
       busClockLocal=!subwayVisit && streetBuses?.update(busTime,dt,p,onlineCity?.replica?null:crowd);
+      sim.setRoadBuses(!subwayVisit?streetBuses?.roadBuses:undefined);
       // The city normally advances 48 times faster. Near a bus use real
       // seconds so a scheduled stop lasts long enough to actually walk aboard.
       if(busClockLocal)setTransitClock(busTime+dt);

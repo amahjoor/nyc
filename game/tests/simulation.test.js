@@ -773,6 +773,20 @@ test('drivers leave braking room behind a moving van and a bumper gap when it st
   assert.ok(follower.speed<.1);
 });
 
+test('traffic stops behind a scheduled bus on the same road level and resumes when it leaves', () => {
+  const sim=new Simulation(crossing()),edge=edgeInto(sim,[0,400],[0,0]);
+  const car=lone(sim,edge,305),point=sim._lanePoint(edge,.45);
+  const bus={...point,y:0,angle:edge.angle};
+  sim.setRoadBuses([bus]);
+  advance(sim,16);
+  const gap=car.z-bus.z-6-2.3;
+  assert.ok(gap>2 && gap<3.5,`stopped ${gap.toFixed(2)} m behind the bus`);
+  assert.ok(car.speed<.1);
+  bus.y=8;
+  advance(sim,5);
+  assert.ok(car.z<bus.z,'a bus on a higher road layer does not hold up the lane below');
+});
+
 test('two NPC drivers make bumper contact when the follower has too little distance to brake', () => {
   const sim = new Simulation(crossing()), edge = edgeInto(sim, [0, 400], [0, 0]);
   const leader = sim._makeCar('slow', 'sedan', sim._lanePoint(edge, .5), edge.angle, edge);

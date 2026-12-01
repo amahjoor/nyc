@@ -5,7 +5,7 @@ import { createBusRiders } from './bus-riders.js';
 const range=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 
 export function createStreetBuses({network,timetable,scene,kerb,heightAt,sim,paid,turnCamera,onExit}){
-  const buses=new Map(),pool=[];
+  const buses=new Map(),pool=[],roadBuses=[];
   let scanIn=0,lastClock,focus,visit=null;
   function add(service,now,player,selected=false){
     // A Sunday trip appears with a negative base after the week wraps.
@@ -29,6 +29,7 @@ export function createStreetBuses({network,timetable,scene,kerb,heightAt,sim,pai
   return {
     get passenger(){return visit;},
     get vehicles(){return buses.values();},
+    get roadBuses(){return roadBuses;},
     waitFor(service){
       const bus=createScheduledBus(network,service,{kerb,heightAt});
       const now=bus.arrivals[service.k]-3;
@@ -51,11 +52,13 @@ export function createStreetBuses({network,timetable,scene,kerb,heightAt,sim,pai
         }
       }
       let localClock=Boolean(visit);
+      roadBuses.length=0;
       for(const [key,bus] of buses){
         bus.update(now,bus===visit?.bus);
         if(bus.finished || bus!==visit?.bus && range(bus.frame,player)>255){remove(key,bus);continue;}
         bus.actors.update(now,dt,crowd);
         bus.draw();
+        roadBuses.push(bus.frame);
         if(range(bus.frame,player)<85)localClock=true;
       }
       return localClock;
@@ -79,6 +82,7 @@ export function createStreetBuses({network,timetable,scene,kerb,heightAt,sim,pai
     reset(){
       if(visit)leave();
       for(const [key,bus] of buses)remove(key,bus);
+      roadBuses.length=0;
       scanIn=0;lastClock=undefined;
     },
     dispose(){this.reset();for(const model of pool)model.dispose();pool.length=0;}
