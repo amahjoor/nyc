@@ -5,6 +5,8 @@ import { carPortrait } from '../dist/home-interiors.js';
 import { createSkateParks } from '../dist/skate-parks.js';
 import { addSkatePlaces, skateArrival } from '../dist/skate-sites.js';
 import { createSportsCourts, addCourtPlaces } from '../dist/sports-courts.js';
+import { createPizzaShift } from '../dist/slice-shift.js';
+import { pizzaVenue } from '../dist/slice-venue.js';
 import { interactWithTrip, tripAction, courierBag } from '../dist/driver-work.js';
 import { parkCab } from './fixtures/parked-cab.js';
 import { createStatueOfLiberty, STATUE } from '../dist/liberty.js';
@@ -74,8 +76,9 @@ import { createMotion, createAnimator, fitPose, gripOffsetFor } from '../dist/bo
 import { writeMovements } from '../dist/body-moves.js';
 import { createFigures } from '../dist/people-figures.js';
 import { createStreetProps } from '../dist/street-props.js';
-import { isOpen, setOpeningHours, createPlaceSource, placeName, joinPlaceSources, indexFootprints, solveFrontages } from '../dist/places.js';
+import { isOpen, setOpeningHours, createPlaceSource, placeName, joinPlaceSources, indexFootprints, solveFrontages, facilityIndex } from '../dist/places.js';
 import { roomPoint, roomLocal, crossesFixture, roomRayDistance, roomOccupants, roomUnderFire } from '../dist/room.js';
+import { pathsFromDoor } from '../dist/room-walk.js';
 import { seatApproach, seatEyeOffset, seatHeight } from '../dist/seating.js';
 import { beginRegisterTake, updateClerk, registerAction } from '../dist/register.js';
 import { fleeShop, inviteCustomer, populateShop, roomOccupantHit } from '../dist/shop-life.js';
@@ -369,8 +372,8 @@ async function bootHarness({ stored = null, displayStored = null, unavailableSto
     ...globals, performance:{now:()=>timestamp},
     THREE: { ...THREE, WebGLRenderer: RendererStub },
     Ownership,createPropertyLife,createHousing,createAutoMarket,carPortrait,doorGlassCenter,headlightSetting,
-    createSportsCourts, addCourtPlaces,
-    vehicleName,
+    createSportsCourts, addCourtPlaces, createPizzaShift,
+    vehicleName, facilityIndex, pizzaVenue,
     interactWithTrip,tripAction,courierBag,createCar, createParkedCars, createDistantTraffic, createPerson, updateCarVisuals, Simulation, TRAFFIC_SIGHT, Input, HUD, CityAudio, GameMap, bindMapZoom, Work, warmStreetModel, streetKey, createStreetIndex, createPlaceIndex, matchPresets, searchLocal, title, createPlaceLayer, createRoutePlanner,
     lotsReady:async()=>false,lots:()=>null,
     createCityStream:(fullIndex,options)=>{
@@ -437,7 +440,7 @@ async function bootHarness({ stored = null, displayStored = null, unavailableSto
         for(let i=0;i<maxSteps && !done();i++)tick();
       },
       simulation: () => vm.runInContext('sim', context),
-      setShopStreet: vm.runInContext('(front)=>{fronts=[front];placeTimer=300;storefronts.update(fronts,front,gfx.hours);}',context),
+      setShopStreet: vm.runInContext('(front,neighbors=[])=>{fronts=[front,...neighbors];placeTimer=300;storefronts.update(fronts,front,gfx.hours);}',context),
       face: vm.runInContext('(heading)=>{yaw=heading;sim.player.angle=heading;headAnchor=null;}',context),
       gameMap: () => vm.runInContext('gameMap', context),
       camera: () => vm.runInContext('({position:camera.position.clone(),quaternion:camera.quaternion.clone(),yaw,near:camera.near,far:camera.far,fov:camera.fov})',context),
@@ -2827,6 +2830,98 @@ test('the haircut view orbits with the pointer and the arrows choose a cut and c
     press('ArrowLeft');choose('Pay for the cut');assert.equal(sim.cash,70);
     press('Escape');app.frames(2);assert.ok(view.hidden && !camera.view.enabled);
     assert.equal(app.errors.length,0,app.errors[0]?.stack);
+  }finally{app.close();}
+});
+
+test('the street interact key works a pizza shift with the same avatar, room, hand props and city wallet',async()=>{
+  const app=await bootHarness();
+  try{
+    app.click('start-button');app.click('view-button');app.frames();
+    const game=app.window.nycGame,sim=game.simulation,shift=game.pizzaShift,feet=sim.player;
+    game.graphics.setHours(13);
+    const footprints=indexFootprints(sim.city.buildings);
+    let view,front;
+    for(const building of sim.city.buildings){
+      const [x,z]=building.polygon[0],place={id:'corner-pizza',group:'food',kind:'pizza',name:'Corner Pizza',x,z};
+      [front]=solveFrontages([place],footprints,()=>true);
+      if(front && (view=game.storefronts.prepare(front))?.plan.kitchen?.stations.some(s=>s.kind==='oven'))break;
+    }
+    assert.ok(view);
+    let neighbor;
+    for(const building of sim.city.buildings){
+      const [x,z]=building.polygon[0],place={id:'pastry-counter',group:'food',kind:'bakery',name:'Corner Bakery',x,z};
+      const [f]=solveFrontages([place],footprints,()=>true);
+      if(f && Math.hypot(f.x-front.x,f.z-front.z)>20 && Math.hypot(f.x-front.x,f.z-front.z)<150 &&
+        !sim.isBlocked(f.x+f.nx*1.45,f.z+f.nz*1.45,.35)){neighbor=f;break;}
+    }
+    assert.ok(neighbor);app.setShopStreet(front,[neighbor]);sim.doorway=view;
+    assert.ok(sim.enterRoom(view.plan,{a:0,b:.4}));
+    const room=sim.room,venue=shift.workplace(),startCash=sim.cash;
+    const till=room.register;
+    const approaches=pathsFromDoor(room,.25,.35).map(n=>({...n,d:Math.hypot(n.a-till.a,n.b-till.b),
+      side:(n.a-till.a)*till.da+(n.b-till.b)*till.db}));
+    const customer=approaches.filter(n=>n.side<-.34 && n.d<1.65).sort((a,b)=>b.d-a.d)[0];
+    const operator=approaches.find(n=>n.side>.34 && n.d<1.2);
+    assert.ok(customer && operator);
+    function atTill(n){
+      const [x,z]=roomPoint(room,n.a,n.b);
+      Object.assign(feet,{x,z,y:room.floor});Object.assign(room,{a:n.a,b:n.b});
+    }
+    const visit=key=>{
+      const spot=venue[key];Object.assign(feet,{x:spot.sx,z:spot.sz,y:spot.floor});
+      Object.assign(room,roomLocal(room,feet.x,feet.z));
+    };
+    const use=(key='KeyE')=>{app.key(key);app.key(key,false);};
+    const doWork=(key,expected)=>{
+      visit(key);assert.equal(shift.prompt()?.op,expected);use();shift.tick(.8);
+    };
+    atTill(operator);assert.equal(registerAction(sim),'drawer');
+    use('KeyG');assert.ok(app.elements.get('interaction-options').children.some(b=>b.children[0].textContent==='Take cash from the register'));
+    use('Escape');assert.ok(!view.take);
+    sim.heat=1;assert.match(shift.prompt().label,/wanted/);use();
+    assert.ok(!shift.active && !view.take);assert.equal(app.elements.get('interaction').hidden,true);
+    sim.heat=0;use();assert.ok(shift.active);use();
+    assert.ok(!view.take && !view.handoff);assert.equal(sim.heat,0);
+    assert.equal(app.elements.get('interaction').hidden,true);shift.leave();
+    atTill(customer);use('KeyG');
+    const rows=app.elements.get('interaction-options').children.map(b=>b.children[0].textContent);
+    assert.equal(rows[0],'Clock in · Slice Rush');assert.ok(rows.slice(1).some(name=>/slice|pie/i.test(name)));
+    assert.ok(!rows.includes('Take cash from the register'));
+    use('Escape');assert.ok(!shift.active);assert.equal(app.elements.get('interaction').hidden,true);
+    assert.equal(shift.prompt()?.op,'clock');use();use();assert.ok(shift.active);
+    assert.equal(sim.cash,startCash);assert.ok(!view.take && !view.handoff);
+    assert.equal(app.elements.get('interaction').hidden,true);
+    for(const op of ['stretch','sauce','cheese','top'])doWork('board',op);
+    const kitchen=game.graphics.scene.getObjectByName('Slice Rush kitchen');
+    assert.ok(kitchen.children.some(c=>c.name.startsWith('Ticket 1')));
+    doWork('board','lift');assert.match(shift.carry,/^pizza/);
+    doWork('oven','load');shift.tick(5);doWork('oven','turn');shift.tick(5);
+    doWork('oven','unload');assert.match(shift.carry,/^pizzaBaked/);
+    doWork('pass','box');doWork('pass','take');assert.equal(shift.carry,'pizzaBox');
+    doWork('register','serve');app.frames(2,100);
+    assert.equal(shift.state.served,1);assert.equal(sim.cash,startCash+47);
+    assert.equal(shift.record.served,1);assert.strictEqual(sim.room,room);assert.strictEqual(sim.player,feet);
+    assert.equal(app.elements.get('kitchen-worktop').hidden,true);
+    assert.equal(app.elements.get('interaction').hidden,true);
+    assert.match(app.elements.get('mission-kicker').textContent,/SLICE RUSH/);
+    for(const op of ['stretch','sauce','cheese','top','lift'])doWork('board',op);
+    doWork('oven','load');shift.tick(11);doWork('oven','unload');doWork('pass','box');doWork('pass','take');
+    assert.equal(shift.state.tickets[1].drop,0);assert.equal(shift.carry,'pizzaBox');
+    atTill(customer);assert.equal(shift.prompt()?.op,'status');use();
+    assert.equal(shift.state.served,1);assert.equal(shift.carry,'pizzaBox');
+    const delivery=shift.state.venue.drops[0];assert.equal(delivery.name,'Corner Bakery');
+    Object.assign(sim.room,{a:0,b:0});assert.ok(sim.leaveRoom());
+    Object.assign(feet,{x:delivery.sx,y:delivery.floor,z:delivery.sz});
+    assert.equal(shift.customer().name,shift.state.tickets[1].customer);
+    assert.equal(shift.prompt().op,'serve');use();assert.equal(shift.state.served,2);
+    assert.equal(sim.cash,startCash+47+65);assert.equal(shift.carry,null);
+    const saved=JSON.parse(app.storage.get('nyc-after-hours-v1'));
+    assert.equal(saved.cash,sim.cash);assert.equal(saved.pizzaShift.served,2);
+    shift.leave();shift.restore(saved.pizzaShift);
+    assert.equal(shift.state.served,2);assert.equal(shift.state.earned,112);
+    shift.connected();assert.equal(shift.active,false);assert.equal(shift.record.served,2);
+    shift.receive({disconnected:true});assert.equal(shift.state.served,2);assert.equal(sim.cash,saved.cash);
+    assert.deepEqual(app.errors,[]);
   }finally{app.close();}
 });
 

@@ -8,6 +8,8 @@ import { menuFor,plateStyle } from './menu.js';
 import { startCounterOrder } from './facility-visits.js';
 import { sharedShopPreview } from './shop-preview.js';
 import { openTableService } from './table-service.js';
+import { withinCheckoutReach } from './checkout-model.js';
+import { beginRegisterTake, registerAction } from './register.js';
 
 const money=n=>'$'+n.toFixed(2);
 const stepName=item=>beverage(item)?'Take a sip':'Take a bite';
@@ -23,10 +25,7 @@ function paymentNote(bag,place){
   return [contents && 'Unpaid basket · '+contents,due && 'Payment due '+money(due)].filter(Boolean).join(' · ');
 }
 export function counterInReach(sim){
-  const room=sim.room,reg=room?.register;
-  if(!reg)return false;
-  const da=room.a-reg.a,db=room.b-reg.b;
-  return Math.hypot(da,db)<1.65;
+  return withinCheckoutReach(sim.room?.register,sim.room);
 }
 function foodPreview($){
   const el=$('shop-preview'),status=$('mirror-status');
@@ -187,7 +186,14 @@ export function openFoodCounter(ctx){
     }});
     if(near.length)rows.push({name:'Browse nearby shelf',run:shelves});
     const shift=atCounter && ctx.work?.counterShift(room);
-    if(shift)rows.push(shift);
+    if(shift){
+      if(place.kind==='pizza')rows.unshift(shift);
+      else rows.push(shift);
+    }
+    const canTakeDrawer=()=>place.kind==='pizza' && ctx.work && !ctx.work.pizzaShift?.active && registerAction(sim)==='drawer';
+    if(atCounter && canTakeDrawer())rows.push({name:'Take cash from the register',run:()=>{
+      if(available() && canTakeDrawer())beginRegisterTake(sim,ctx.work);
+    }});
     interaction.openList(table?'Order at your table':place.name,rows,r=>r.run(),{...foodPreviewOptions(ctx.$),cash:sim.cash,message:paymentNote(bag,place),available:()=>available() && (counterInReach(sim)||Boolean(diningTable(sim,view)))});
   }
   if(atCounter||table)counter();else if(near.length)shelves();

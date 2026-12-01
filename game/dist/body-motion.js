@@ -187,6 +187,7 @@ export function fitPose(motion, rig, pose, out = { q: [], pelvis: [0, 0, 0] }, s
 
 export function carryPose(kind){
   kind=kind?.split('@')[0];
+  if(kind?.startsWith('pizza'))return 'tray';
   if(kind?.startsWith('drink-'))return 'cup';
   if(kind==='fork')return 'fork';
   if(kind?.startsWith('grocery-') || kind?.startsWith('plate-'))return gripForItem(kind)==='support'?'tray':'cup';

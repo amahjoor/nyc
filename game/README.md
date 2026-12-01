@@ -368,10 +368,10 @@ Each dish is modelled the way it is handed over there (`food-kit.js`, `food-dish
 
 ## Earning money
 
-Open **Work** on the phone to browse 23 on-site jobs, driving gigs, phone sales, coffee vending and paper rounds. Choose **Take shift** to book a workplace, use **Show workplace on map** to find it, then return to **My work** on foot to clock in. On-site shifts pay after four tickets. You can leave the work surface and resume a saved ticket.
+Open **Work** on the phone to browse 23 on-site jobs, driving gigs, phone sales, coffee vending and paper rounds. Choose **Take shift** to book a workplace, use **Show workplace on map** to find it, then return to **My work** on foot to clock in. Most on-site shifts pay after four tickets. Pizzerias pay as each pie is served. You can leave the work surface and resume a saved ticket.
 
 - **Fast-food crew** runs the grill at Greene Street Grill. Read the customer's name, burger, topping, side and drink. Select the flat top to load, flip and lift the patty. You can lower a fryer basket and start a fountain drink while the burger cooks. Stop each in the green band, assemble the burger, and serve the customer when the whole tray is ready. Tap the stations and tools or use the interaction menu. The shift pays $80 plus $8 for each correctly prepared, well-timed order.
-- **Pizza, coffee and bakery** shifts use a pizza oven, an espresso bar or a bake oven. You can also clock in at a mapped burger restaurant, pizzeria, coffee shop or bakery. Walk up to its register, choose **M → Nearby interactions** and select **Clock in**.
+- **Coffee and bakery** shifts use an espresso bar or a bake oven. You can also clock in at a mapped burger restaurant, pizzeria, coffee shop or bakery. Walk up to its register, choose **M → Nearby interactions** and select **Clock in**.
 - **Other workplaces** issue trade-specific work slips. For example, a mailroom clerk scans an envelope, sorts it into the tenant's box and closes the slip. A finance associate opens a client ledger and posts the reconciled balance.
 - **Food courier** shows the restaurant, customer's order, drop-off and fee before you accept or decline. Follow directions to the restaurant, get out and press **E** to collect the numbered order at the entrance or from the clerk. Meet the named customer on foot and press **E** to hand over the bag and collect the fee and tip.
 - **D Ride driver** is available from **Work** or **D Ride → Drive with D Ride**. Get into a car and choose a fare. Stop beside the rider and press **E** to pick them up. Drive to their destination, stop and press **E** again. The fare is paid when the rider gets out.
@@ -382,6 +382,16 @@ Open **Work** on the phone to browse 23 on-site jobs, driving gigs, phone sales,
 - **Shop registers** face the cashier, with a separate card reader facing the customer. The game estimates each branch’s daily transactions and typical purchase size, then averages seven game days of sales. The shop’s opening change, share of cash payments and trading hours determine the cash on hand. Purchases appear on the register, and cash payments open the drawer for change. Press **E** at the operator side to reach into the drawer. A clerk who spots your drawn pistol raises their hands, opens the drawer and holds out the cash. Step close and press **E** to take it. Customers head for the door, and the clerk flees when you turn away, holster the pistol or leave. A robbed shop closes for ten real minutes, including across saves. A clerk who escapes before you take the money closes the shop for one minute.
 
 The game anchors retail, convenience-store and bank drawers to historical robbery losses and adjusts those figures to 2025 dollars. Simulated opening change and retained background sales get a 1.7× multiplier for progression, with an additional boost for jewelry, department stores, electronics, phone shops and pawn shops. Cash payments made at the register enter the drawer at face value. [Robbery research and calibration](#register-payout-research)
+
+### Slice Rush
+
+Open **Work → Slice Rush → Find a pizzeria** on the phone, or walk into an open pizzeria. Press **E** from either side of the register to clock in, then head to the dough bench for the first ticket. During a shift, **E** at the register serves a boxed counter order or reminds you where to work next. **G** opens the counter menu for food or shift options. Four tickets share the shop’s dough bench, two oven decks and boxing counter.
+
+Walk up to the marked fixture and use the normal interact control. Stretch the dough, spread tomato sauce, scatter mozzarella and add the ticket’s topping. Lift the pie, carry it to the oven and slide it into a free deck. While it bakes you can start another ticket. Turn it after five seconds, then pull it when the oven bell rings. An unattended pie burns and can be refired. Carry the cooked pie to the pass, cut and box it, and pick up the box for the customer. Counter customers wait in the shop. Street orders go to named doorways on the surrounding block.
+
+Each counter order pays $32 and a delivery pays $54, plus tips for crust and serving in order. Each sale goes straight into the city wallet. Solo shifts save with city progress. To leave early, use the pizzeria counter or **Work → Slice Rush → Clock out**.
+
+In the public online lobby, up to four people can clock in at the same pizzeria. The bench, oven decks and boxed orders are shared. One cook can prep while another bakes, boxes or delivers. Each contributing cook still on shift receives eight times the city rate in their online wallet when the customer receives the box.
 
 ## The police
 

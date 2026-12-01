@@ -73,7 +73,7 @@ import { createFigures } from './people-figures.js';
 import { castWalkStyle, patrolAppearance } from './human-cast.js';
 import { carriedItems,createFoodHand,createContainerTosses } from './carried-items.js';
 import { createStreetProps } from './street-props.js';
-import { createPlaceSource, placeName, isOpen, setOpeningHours, joinPlaceSources, indexFootprints, solveFrontages } from './places.js';
+import { createPlaceSource, placeName, isOpen, setOpeningHours, joinPlaceSources, indexFootprints, solveFrontages, facilityIndex } from './places.js';
 import { roomPoint, roomLocal, crossesFixture, roomRayDistance, roomUnderFire } from './room.js';
 import { seatApproach, seatEyeOffset, seatHeight } from './seating.js';
 import { beginRegisterTake, updateClerk, registerAction } from './register.js';
@@ -82,6 +82,8 @@ import { createStorefronts } from './storefronts.js';
 import { warmStreetModel } from './street-talk.js';
 import { streetKey } from './npc-character.js';
 import { Work } from './work.js';
+import { createPizzaShift } from './slice-shift.js';
+import { pizzaVenue } from './slice-venue.js';
 import { createInteraction } from './interaction.js';
 import { CityRides, PhoneBank } from './phone-services.js';
 import { setHandSource } from './view-hand.js';
@@ -269,6 +271,7 @@ let cityRides=null, phoneHand=null, phoneLens=null;
 const lensEye=new THREE.Vector3();
 const phonePalm=new THREE.Vector3(), phoneTarget=new THREE.Vector3();
 let atmTerminal=null, phone=null, interaction=null, work=null, roadDestinations=[], placeDestinations=[], shopHere=null;
+let pizzaShift=null, cityPizzerias=[];
 // The front the player is standing at if it has a room to go into, and the room they are in.
 // The player and shop staff as the crowd's modelled figures, once those have loaded: where in their stride the player is.
 let playerStride=0, strideClock=0;
@@ -845,7 +848,7 @@ function updatePerspectiveButton(){
   $('perspective-value').textContent=firstPerson?'FIRST PERSON':'THIRD PERSON';
 }
 const closedAfterIncident = place => work.isClosed(place);
-const shopOpen = place => !closedAfterIncident(place) && isOpen(place.kind,gfx.hours);
+const shopOpen = place => !closedAfterIncident(place) && (pizzaShift?.state?.venue.id===place.id || isOpen(place.kind,gfx.hours));
 function atShopCounter(){
   return Boolean(sim.room)&&sim.room.staff.some(spot=>Math.hypot(spot.a-sim.room.a,spot.b-sim.room.b)<2.6);
 }
@@ -1069,6 +1072,10 @@ function action(name,event) {
     if(started && bootReady && !paused && !traveling && !mapOpen && !cityView)openInventory({$,sim,interaction,sale:(place,amount,tender)=>work.sale(place,amount,tender),save:saveProgress});
     return;
   }
+  if(name==='interact' && (sim.room?.place.kind==='pizza' || pizzaShift?.active)){
+    if(!streetControls())return;
+    if(!tripAction(sim) && pizzaShift.interact())return;
+  }
   if((name==='shop' || name==='interact' && sim.player.mode==='walk') && !sim.seat &&
     started && bootReady && !paused && !traveling && !cityView && !mapOpen && (propertyLife?.here || propertyLife?.active)){
     if(name==='interact' && propertyLife.active){
@@ -1243,6 +1250,7 @@ function action(name,event) {
       if(seat&&sim.sit(seat))return;
       if(sim.room){
         if(sim.doorway && Math.hypot(sim.room.a,sim.room.b)<1.6)sim.doorway.door.velocity=-2.8;
+        else if(sim.room.place.kind==='pizza')announce(pizzaShift.guidance());
         else if(event?.code==='KeyE')action('shop');
         return;
       }
@@ -1757,6 +1765,7 @@ function restoreProgress() {
     const record=JSON.parse(localStorage.getItem(SAVE_KEY)||'null');
     if(record?.version===1){
       work.restore(record.work);
+      pizzaShift?.restore(record.pizzaShift);
       ownership.restore(record.ownership);
       if(Array.isArray(record.weapons))for(const id of record.weapons)sim.acquireWeapon(id);
       sim.shopping.restore(record.shopping);
@@ -1776,7 +1785,7 @@ function saveProgress(entryName) {
   const cab=sim.ownedCab;
   phoneBank.sync(sim.cash,gfx.clock,typeof entryName==='string'?entryName:undefined);
   if(started)phoneBank.sampleBalance(sim.cash,gfx.hours);
-  const value=JSON.stringify({version:1,cash:sim.cash,ownership:ownership.record(),weapons:sim.weaponSlots.slice(1),bank:phoneBank.record(),deliveries:sim.deliveries,shopping:sim.shopping.record(),purchases:sim.purchases,work:work.record,cab:cab?{mods:cab.mods||null,color:cab.resprays?cab.color:null}:null});
+  const value=JSON.stringify({version:1,cash:sim.cash,ownership:ownership.record(),weapons:sim.weaponSlots.slice(1),bank:phoneBank.record(),deliveries:sim.deliveries,shopping:sim.shopping.record(),purchases:sim.purchases,work:work.record,pizzaShift:pizzaShift?.record||null,cab:cab?{mods:cab.mods||null,color:cab.resprays?cab.color:null}:null});
   if(value===savedEarnings)return;
   savedEarnings=value;
   try{localStorage.setItem(SAVE_KEY,value);}catch{/* Earnings remain for the current session. */}
@@ -2101,7 +2110,7 @@ function showPlayer(dt,p,floor,eyeView,riding) {
   const striking=p.swing>0 || ['kick','lowKick','stomp'].includes(p.move?.kind);
   const arrest=sim.police?.arrest||0, ending=sim.ending?.kind;
   const visibleOnFoot=!p.water && !sim.seat && !sim.shopping.payment && !phoneHand?.amount &&
-    (striking || p.armed || !(courierBag(sim.mission) || p.carry));
+    (striking || p.armed || !(pizzaShift?.carry || pizzaShift?.gesture || courierBag(sim.mission) || p.carry));
   ownBody=eyeView && p.mode==='walk' && Boolean(ending || arrest>.2 || visibleOnFoot);
   playerBody.setFirstPerson(ownBody ? camera : null);
   mesh.visible=!atmTerminal?.active && Boolean(ownBody || ((p.mode==='walk'||skating||riding||driving)&&!eyeView));
@@ -2140,7 +2149,7 @@ function showPlayer(dt,p,floor,eyeView,riding) {
   if(!mesh.visible && !lensActive && !onlineLobby?.joined && !(eyeView && (p.reaction || traversing)))return;
   mesh.position.set(p.x,floor+(p.lift||0)+(riding?.25:0),p.z);mesh.rotation.set(0,p.angle,0);
   const payment=sim.shopping.payment;
-  const carry=!p.reaction && p.mode==='walk' && !held && !take && !armed && !p.move && !p.swing ? (payment?payment.tender || 'cash':courierBag(sim.mission) || p.carry) : null;
+  const carry=!p.reaction && p.mode==='walk' && !held && !take && !armed && !p.move && !p.swing ? (payment?payment.tender || 'cash':pizzaShift?.carry || courierBag(sim.mission) || p.carry) : null;
   if(grabbedPerson && !p.reaction)moves.sample('clinch',sim.elapsed,pose);
   else if((p.cover || p.stealth && p.speed<.12) && !p.move && !p.reaction && !(p.swing>0) && !gunRaised())moves.sample('crouch',sim.elapsed,pose);
   else if(p.reaction && !ending)moves.sample(p.reaction.clip,p.reaction.time,pose);
@@ -2229,7 +2238,25 @@ function showPlayer(dt,p,floor,eyeView,riding) {
       reachWithHand(playerBody,p.board.grab<0?'l':'r',gripOffset,skateTarget);
     }
   }
+  const kitchenGesture=pizzaShift?.gesture;
+  if(kitchenGesture && !armed && !held && !p.move && !p.reaction){
+    const spot=kitchenGesture.spot,t=kitchenGesture.progress,sweep=Math.sin(Math.PI*t);
+    if(Math.hypot(p.x-spot.x,p.z-spot.z)<1.55){
+      for(const side of (kitchenGesture.op==='stretch'?['r','l']:['r'])){
+        const hand=playerBody.bones[playerBody.rig.index.get('hand_'+side)];
+        hand.localToWorld(handStart.copy(gripOffset));
+        const offset=kitchenGesture.op==='stretch'?(side==='r'?.09:-.09)*sweep:Math.sin(t*Math.PI*2)*.065;
+        const goal=cashTarget.set(spot.x+offset,spot.y+.06+.05*(1-sweep),spot.z).lerp(handStart,1-sweep);
+        reachWithHand(playerBody,side,gripOffset,goal);
+      }
+    }
+  }
   playerItems.begin();
+  if(kitchenGesture?.tool && !armed && !held){
+    const hand=playerBody.bones[playerBody.rig.index.get('hand_r')];
+    const point=hand.localToWorld(gripHere.copy(gripOffset));
+    playerItems.add(kitchenGesture.tool,mesh.worldToLocal(point),0);
+  }
   if(carry){
     if(payment && (carry==='cash' || carry==='card')){
       const hand=playerBody.bones[playerBody.rig.index.get('hand_l')];
@@ -2941,7 +2968,7 @@ function syncScene(dt,controls) {
       const clip=action?.clip || (sim.doorway?.take?'pickUp':null);
       const time=clip==='jab' ? .12+age*2 : clip==='cross' ? .16+age*2 : age ?? sim.doorway?.take?.clipTime;
       extras.push({x:p.x,y:playerFloor,z:p.z,heading:p.angle,phase:playerStride,stride:Math.min(1,pace/1.2),
-        sitting:Boolean(sim.seat),seat:sim.seat,clip,time,look:PLAYER_LOOK,player:true,subway:Boolean(subwayVisit)});
+        sitting:Boolean(sim.seat),seat:sim.seat,clip,time,carry:pizzaShift?.carry,look:PLAYER_LOOK,player:true,subway:Boolean(subwayVisit)});
     }
     if(cycling&&!eyeView&&!playerBody)extras.push({x:p.x,y:playerFloor,z:p.z,heading:p.angle,cycling:true,clip:p.speed<.18?'cycleStop':'cycle',time:bikePedal,phase:bikePedal*2*Math.PI/PEDAL_PERIOD,look:PLAYER_LOOK,player:true});
     if(openRide&&!eyeView&&!playerBody){
@@ -2957,6 +2984,7 @@ function syncScene(dt,controls) {
       bystanders:sim.bystanders,time:sim.elapsed,incident:sim.heat>0 ? sim.police.lastKnown : null},extras,pedestrians,sim.police);
   avatar.visible=!atmTerminal?.active && (skating||(p.mode==='walk'||cycling||openRide)&&!modelled)&&!sim.seat&&!eyeView;avatar.position.set(p.x,playerFloor,p.z);avatar.rotation.y=p.angle;
   animatePerson(avatar,Math.abs(p.speed)>.1,elapsed,Math.abs(p.speed)/3);
+  pizzaShift?.simpleCarry(avatar,avatar.visible && !playerBody && p.mode==='walk');
   const take=sim.room && !sim.seat && sim.doorway?.take;
   if(avatar.visible && avatar.userData.arms?.[1]){
     const arm=avatar.userData.arms[1];
@@ -3129,6 +3157,11 @@ function syncScene(dt,controls) {
     }
   }
   const localActors=busDrivers.concat(transportScene.guests);
+  const guest=pizzaShift?.customer();
+  if(guest){
+    guest.look??=driverAppearance({id:'pizza-'+guest.name});
+    guest.clip='idle';guest.phase=guest.id;guest.time=elapsed;localActors.push(guest);
+  }
   if(occupiedRoom?.plan.style==='showroom'){
     const r=occupiedRoom.plan,[x,z]=roomPoint(r,-3.25,9.62);
     occupiedRoom.advisor ||= {x,z,y:occupiedRoom.floor,heading:Math.atan2(r.nx,r.nz),
@@ -3432,6 +3465,13 @@ function updateCamera(dt) {
     chaseHeight=null;chaseEyeOffset=null;return;
   }
   if(indoorView){
+    const workView=pizzaShift?.cameraPose(yaw,pitch,lookIdle<1.1);
+    if(workView){
+      const {eye,look}=workView;
+      camera.position.set(eye.x,eye.y,eye.z);camera.lookAt(look.x,look.y,look.z);
+      camera.near=.035;camera.fov=61;camera.updateProjectionMatrix();
+      chaseHeight=null;chaseEyeOffset=null;snapChase=false;return;
+    }
     const room=sim.room,floor=roomGroup?.userData.floorY??p.y??0;
     const doorwayGap=Math.hypot(room.a,room.b);
     const targetHeight=(p.y??floor)-floor+THREE.MathUtils.lerp(1.45,playerCentreHeight(),THREE.MathUtils.smoothstep(doorwayGap,.8,1.8));
@@ -3554,6 +3594,8 @@ function interactionPrompt() {
   const p=sim.player, trip=tripAction(sim);
   const interact=touch=>({touch}), vehicle=touch=>({key:'F',touch});
   if(trip)return interact(sim.room?'COLLECT':'CONFIRM');
+  const kitchen=pizzaShift?.prompt();
+  if(kitchen)return interact(kitchen.touch);
   if(sim.canDropPaper())return interact('DELIVER');
   if(p.mode==='skate')return interact('EXIT');
   if(p.mode==='passenger')return vehicle(cityRides?.choosing?'EXIT':'STOP');
@@ -3672,6 +3714,7 @@ function frame(now) {
       if(!sim.busPassenger)enterSubwayOnFoot(controls);
       const wasPassenger=Boolean(sim.busPassenger);
       sim.step(controls,dt);
+      pizzaShift?.tick(dt);
       if(!wasPassenger && !subwayVisit)streetBuses?.streetStep(previous,!interaction?.open && !switchShot.active);
       cityRides?.update();elapsed+=dt;
     }
@@ -3707,7 +3750,8 @@ function frame(now) {
   syncScene(paused||traveling||cityView||mapOpen?0:dt,controls);if(!mapOpen)updateCamera(dt);updateWeaponHUD();
   if(fireRequested){fireRequested=false;fireFromView();}
   if(firstPersonActive() && phoneHand?.amount && !sim.ending)phoneHand.cameraGrip(camera,scene,$('phone').getBoundingClientRect(),innerWidth,innerHeight,renderer);
-  const handItem=firstPersonActive() && sim.player.mode==='walk' && !sim.player.armed && !sim.ending && !sim.player.swing && !sim.player.move && (sim.shopping.payment?sim.shopping.payment.tender || 'cash':courierBag(sim.mission) || sim.player.carry);
+  const workingHands=pizzaShift?.firstPersonHands(firstPersonActive() && !sim.ending && !sim.player.armed && !phone?.open,camera);
+  const handItem=!workingHands && firstPersonActive() && sim.player.mode==='walk' && !sim.player.armed && !sim.ending && !sim.player.swing && !sim.player.move && (sim.shopping.payment?sim.shopping.payment.tender || 'cash':pizzaShift?.carry || courierBag(sim.mission) || sim.player.carry);
   if(handItem && !foodHand)foodHand=createFoodHand(camera,scene,HANDHELD_LAYER);
   const eating=mealMotion(handItem);
   const utensil=phoneHand?.amount && eating && handItem.startsWith('plate-') ? null : eating;
@@ -3787,7 +3831,7 @@ function frame(now) {
     sim.threats=crowd?.threats||[];
     const rideControls=paused || traveling || mapOpen || interaction?.open ? null : cityRides;
     hud.city=sim.city;
-    hud.update(sim,focusedAim(),rideControls);
+    hud.update(sim,focusedAim(),rideControls,pizzaShift?.hud());
     updateJobDirections();updateDirections();saveProgress();updateLocation();updateTimeButton();hudTime=0;
   }
   const surfaceSwimmer=sim.player.water?.tidal && sim.player.y+1.65>=WATER_LEVEL ? sim.player : null;
@@ -4033,6 +4077,8 @@ function frame(now) {
     if(meetingHere)hint=phone.outing.walk?'G · Talk to '+phone.outing.person.name:'G · Meet '+phone.outing.person.name+' at '+phone.outing.place.name;
     propertyLife?.update(fronts,started&&!paused&&!mapOpen&&!cityView&&!traveling&&!subwayVisit);
     if(propertyLife?.hint)hint=propertyLife.hint;
+    const kitchen=pizzaShift?.prompt();
+    if(kitchen && !tripAction(sim))hint='E · '+kitchen.label+(kitchen.op==='clock'?'   G · Order food':'');
     hud.text('place-hint',hint);
     $('place-hint').hidden=!hint;
   }
@@ -4153,6 +4199,26 @@ function insideShopBuilding(front,x,z){
   const building=footprints.at(x,z);
   return Boolean(building&&(!front.building||front.building===building||front.building.id!=null&&front.building.id===building.id));
 }
+async function nearestPizzeria(){
+  if(pizzaShift.active)return {...pizzaShift.state.venue.door,name:pizzaShift.state.venue.name};
+  if(sim.room?.place.kind==='pizza' && pizzaShift.workplace())return {name:sim.room.name,x:sim.room.x,z:sim.room.z};
+  const p=sim.player,byDistance=(a,b)=>Math.hypot(a.x-p.x,a.z-p.z)-Math.hypot(b.x-p.x,b.z-p.z);
+  function canWorkHere(f){
+    if(!shopOpen(f.place))return false;
+    const plan=roomFor(f);
+    return plan?.kitchen && pizzaVenue(plan,floorFor(plan));
+  }
+  const front=fronts.filter(f=>f.place.kind==='pizza').sort(byDistance).find(canWorkHere);
+  if(front)return {name:placeName(front.place),x:front.x,z:front.z};
+  const local=(placeSource?.near(p.x,p.z,900)||[]).filter(q=>q.kind==='pizza').sort(byDistance);
+  const nearby=solveFrontages(local,footprints,(x,z)=>Boolean(streetscape?.surfaceAt(x,z))).sort(byDistance)
+    .find(canWorkHere);
+  if(nearby)return {name:placeName(nearby.place),x:nearby.x,z:nearby.z};
+  const beyond=local.find(q=>Math.hypot(q.x-p.x,q.z-p.z)>250);
+  if(beyond)return {name:placeName(beyond),x:beyond.x,z:beyond.z};
+  if(!cityPizzerias.length)await loadPlaceNames();
+  return cityPizzerias.reduce((best,q)=>!best || byDistance(q,best)<0?q:best,null);
+}
 function roomFor(front){
   return planRoom(front,(x,z)=>insideShopBuilding(front,x,z));
 }
@@ -4246,6 +4312,7 @@ function loadPlaceNames(){
   const read=file=>fetch('./'+file,{signal:AbortSignal.timeout(30000)}).then(response=>response.ok?response.json():null);
   placeIndexReady||=Promise.all([read('place-names.json'),read('landmarks.json').catch(()=>null),loadCourts().catch(()=>[]),marketFile('residential-lots.json').catch(()=>null)]).then(([raw,named,courts,lots])=>{
     if(!raw)throw new Error('The citywide places could not load.');
+    cityPizzerias=raw.places.filter(([name,,,kind])=>raw.kinds[facilityIndex(kind,name,raw.kinds)]==='Pizza').map(([name,x,z])=>({name,x,z}));
     const data={...raw,kinds:[...raw.kinds],places:[...raw.places]};
     if(lots){
       const kind=data.kinds.push('Residential property')-1;
@@ -4454,7 +4521,7 @@ async function travel(place,recovery=null){
 let jobStop=null, jobRouteEpoch=0;
 function updateJobDirections(){
   const m=sim.mission;
-  const target=m.phase==='active' && (m.kind==='courier' || m.kind==='driver') ? m.target : null;
+  const target=pizzaShift?.route() || (m.phase==='active' && (m.kind==='courier' || m.kind==='driver')?m.target:null);
   if(jobStop===target)return;
   if(target){
     requestDirections(target);
@@ -4592,7 +4659,18 @@ async function boot() {
       else phone.focus();
     }else {canvas.focus();input.resumeLook();}
   }});
-  work=new Work({sim,speak:(person,line,phones,signal)=>audio.reply(person,line,phones,signal),
+  pizzaShift=createPizzaShift({sim,scene,layer:ROOM_LAYER,fronts:()=>fronts,ground:groundHeight,
+    blocked:(x,z)=>sim.isBlocked(x,z,.35),nameOf:placeName,network:()=>onlineLobby,announce,
+    faceStation:angle=>{if(!firstPersonActive())yaw=angle;},
+    sound:cue=>audio.interfaceCue(cue),paid:amount=>{sim.cash+=amount;},save:saveProgress,
+    clockInIssue:()=>{
+      if(!shopOpen(sim.room.place))return 'Come back when the pizzeria is open.';
+      if(work.record.shift)return 'Clock out of your current shift in Work first.';
+      if(work.record.booked && work.record.booked!=='pizza')return 'Release your booked shift in Work first.';
+      if(sim.mission.phase==='active')return 'Finish your current job before clocking in.';
+      return '';
+    }});
+  work=new Work({sim,pizzaShift,pizzaSite:nearestPizzeria,speak:(person,line,phones,signal)=>audio.reply(person,line,phones,signal),
     openTalk:(...args)=>{warmStreetModel();return interaction.openTalk(...args);},streetName:()=>$('street-name').textContent,
     canTalk:canTalkTo,
     talkPlace:(person,request='')=>{
@@ -4842,7 +4920,7 @@ async function boot() {
   }).catch(()=>null);
   const b=city.bounds;camera.position.set((b.minX+b.maxX)/2-14000,44000,(b.minZ+b.maxZ)/2+32000);
   navigation=createCityNavigation({canvas,camera,input,bounds:city.bounds,heightAt:terrainHeight,onTravel:travel,onMapPickStart:()=>pickerFlight.cancel(),onMapPick:cue=>audio.interfaceCue(cue),onDestinationSelected:focusCityDestination,getPresets:cityPresets,getDefaultPlaces:defaultCityPresets,searchLocal:findLocally});
-  window.nycGame={get propertyLife(){return propertyLife;},get propertyMarket(){return propertyCatalog;},get ownership(){return ownership;},graphics:gfx,get playerBody(){return playerBody;},enter:front=>goIn(front),get streetscape(){return streetscape;},get streetLife(){return streetLife;},get policeDetails(){return policeScene.details.actors;},get parkedCars(){return parkedCars;},get distantTraffic(){return distantTraffic;},get world(){return world;},get simulation(){return sim;},get signs(){return signs;},get crowd(){return crowd;},get props(){return props;},get places(){return placeSource;},get storefronts(){return storefronts;},get fronts(){return fronts;},get phone(){return phone;},get fleet(){return fleet;},get subway(){return subway;},get subwayJourney(){return subwayVisit?.journey||null;},get streetBuses(){return streetBuses;},get buses(){return buses;},get sheds(){return sheds;},get dining(){return dining;},get standMesh(){return standMesh;},get aloft(){return aloft;},get viewHeight(){return viewHeight;},get trash(){return trashMesh;},get weekday(){return weekday;},set weekday(day){weekday=((day%7)+7)%7;},get map(){return gameMap;},findLocally,get bikeTraffic(){return bikeTraffic;},get bikeShare(){return bikeShare;},get bikeDocks(){return bikeDocks;},get diningMesh(){return diningMesh;},get shedMesh(){return shedMesh;},get busStops(){return busStops;},get demographics(){return demographics;},get subwayStairs(){return subwayStairs;},get cityLife(){return cityLife;},heightAt:(x,z)=>terrainHeight(x,z),travel:place=>travel(place),get streetDetail(){return streetDetail;},get landscape(){return landscape;},get centralPark(){return centralPark;},get statue(){return statue;},setView:view=>{viewOverride=view&&Array.isArray(view.position)&&Array.isArray(view.target)?view:null;},getState:()=>({time:gfx.clock,switching:switchShot.active,player:{...sim.player},heat:sim.heat,health:sim.health,mission:{...sim.mission},cash:sim.cash,deliveries:sim.deliveries,cars:sim.cars.length,parkedCars:sim.cars.filter(car=>car._kerb).length,buildings:buildings.length,totalBuildings:cityIndex.stats.buildingFeatures,stream:world.getStatus(),ground:ground.getStatus(),streetDetail:streetDetail?.getStatus()||null,streetscape:streetscape?.getStatus()||null,landscape:landscape?.getStatus()||null,reconstruction:reconstructionReview?{model:reconstructionReview.model,summary:reconstructionReview.summary}:null,roadReconstruction:roadReconstructionReview?{model:roadReconstructionReview.model,summary:roadReconstructionReview.summary}:null,roadPilot:roadPilot?roadPilot.getStatus():{ready:false,loading:Boolean(roadPilotLoading),error:roadPilotError},navigation:navigation.getState(),map:gameMap.getState(),routeGuidance,cityView,aerialView,firstPersonView:firstPersonActive(),traveling,bootReady,shadows:{enabled:shadowsEnabled,active:renderer.shadowMap.enabled},drawCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles,started,paused})};
+  window.nycGame={get pizzaShift(){return pizzaShift;},get propertyLife(){return propertyLife;},get propertyMarket(){return propertyCatalog;},get ownership(){return ownership;},graphics:gfx,get playerBody(){return playerBody;},enter:front=>goIn(front),get streetscape(){return streetscape;},get streetLife(){return streetLife;},get policeDetails(){return policeScene.details.actors;},get parkedCars(){return parkedCars;},get distantTraffic(){return distantTraffic;},get world(){return world;},get simulation(){return sim;},get signs(){return signs;},get crowd(){return crowd;},get props(){return props;},get places(){return placeSource;},get storefronts(){return storefronts;},get fronts(){return fronts;},get phone(){return phone;},get fleet(){return fleet;},get subway(){return subway;},get subwayJourney(){return subwayVisit?.journey||null;},get streetBuses(){return streetBuses;},get buses(){return buses;},get sheds(){return sheds;},get dining(){return dining;},get standMesh(){return standMesh;},get aloft(){return aloft;},get viewHeight(){return viewHeight;},get trash(){return trashMesh;},get weekday(){return weekday;},set weekday(day){weekday=((day%7)+7)%7;},get map(){return gameMap;},findLocally,get bikeTraffic(){return bikeTraffic;},get bikeShare(){return bikeShare;},get bikeDocks(){return bikeDocks;},get diningMesh(){return diningMesh;},get shedMesh(){return shedMesh;},get busStops(){return busStops;},get demographics(){return demographics;},get subwayStairs(){return subwayStairs;},get cityLife(){return cityLife;},heightAt:(x,z)=>terrainHeight(x,z),travel:place=>travel(place),get streetDetail(){return streetDetail;},get landscape(){return landscape;},get centralPark(){return centralPark;},get statue(){return statue;},setView:view=>{viewOverride=view&&Array.isArray(view.position)&&Array.isArray(view.target)?view:null;},getState:()=>({time:gfx.clock,switching:switchShot.active,player:{...sim.player},heat:sim.heat,health:sim.health,mission:{...sim.mission},cash:sim.cash,deliveries:sim.deliveries,cars:sim.cars.length,parkedCars:sim.cars.filter(car=>car._kerb).length,buildings:buildings.length,totalBuildings:cityIndex.stats.buildingFeatures,stream:world.getStatus(),ground:ground.getStatus(),streetDetail:streetDetail?.getStatus()||null,streetscape:streetscape?.getStatus()||null,landscape:landscape?.getStatus()||null,reconstruction:reconstructionReview?{model:reconstructionReview.model,summary:reconstructionReview.summary}:null,roadReconstruction:roadReconstructionReview?{model:roadReconstructionReview.model,summary:roadReconstructionReview.summary}:null,roadPilot:roadPilot?roadPilot.getStatus():{ready:false,loading:Boolean(roadPilotLoading),error:roadPilotError},navigation:navigation.getState(),map:gameMap.getState(),routeGuidance,cityView,aerialView,firstPersonView:firstPersonActive(),traveling,bootReady,shadows:{enabled:shadowsEnabled,active:renderer.shadowMap.enabled},drawCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles,started,paused})};
   startupPhase(.35,'Loading streets and buildings…',.58);
   requestAnimationFrame(frame);
   const [roads]=await Promise.all([roadStream.loadAround(seed.spawn),world.prepareAt(seed.spawn,300),landscapeReady]);

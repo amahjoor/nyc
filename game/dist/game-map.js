@@ -644,7 +644,7 @@ export class GameMap {
     try { const result = await this.onSpawn({ ...this.pin });if (result === true) this.setOpen(false); } catch (error) { this.setStatus(error?.message || 'That destination is unavailable.'); }
     finally { if (!this.disposed) this.setBusy(false); }
   }
-  update(sim, radarExpanded = false) { this.sim = sim;this.setPlayer(sim.player);this.drawMini(radarExpanded ? 600 : 300);if (this.open) { this.dimensions();if (this.dirty) this.draw(); } }
+  update(sim, radarExpanded = false, workTarget = null) { if(this.workTarget!==workTarget)this.dirty=true;this.workTarget=workTarget;this.sim = sim;this.setPlayer(sim.player);this.drawMini(radarExpanded ? 600 : 300);if (this.open) { this.dimensions();if (this.dirty) this.draw(); } }
   draw() {
     this.dirty = true;if (!this.open || this.disposed) return;
     const ratio = this.ratio = this.dimensions(), context = this.canvas.getContext('2d');context.setTransform(ratio, 0, 0, ratio, 0, 0);
@@ -748,6 +748,11 @@ export class GameMap {
     }
     const pin = this.drag?.preview || this.pin || (this.sim?.mission?.phase === 'active' ? this.sim.mission.target : null);
     if (pin) { const p = mapWorldToScreen(pin, view), x = mini ? clamp(p.x, 12, view.width - 12) : p.x, y = mini ? clamp(p.y, 12, view.height - 12) : p.y;context.fillStyle = '#ff9369';context.strokeStyle = '#1b2529';context.lineWidth = 3;context.beginPath();context.arc(x, y, mini ? 7 : 9, 0, Math.PI * 2);context.fill();context.stroke(); }
+    if(this.workTarget){
+      const p=mapWorldToScreen(this.workTarget,view),x=mini?clamp(p.x,12,view.width-12):p.x,y=mini?clamp(p.y,12,view.height-12):p.y;
+      context.beginPath();context.moveTo(x,y-8);context.lineTo(x+7,y);context.lineTo(x,y+8);context.lineTo(x-7,y);context.closePath();
+      context.fillStyle='#ffbe60';context.fill();context.strokeStyle='#32261a';context.lineWidth=2;context.stroke();
+    }
     // Phone Maps places its own location marker above its tappable business pins.
     if (phone) { context.restore();return; }
     // Civilian traffic stays off the map. Police show once you are wanted, held

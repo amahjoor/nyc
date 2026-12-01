@@ -54,7 +54,8 @@ function ledger(shift) {
 }
 
 export class Work {
-  constructor({ sim, phone, meet, fronts, hours, guide, pedestrian, counter, save, speak = () => {}, openTalk, talkReply = streetReply, talkPlace = () => null, streetName = () => '', canTalk = person => pedestrian() === person, passengerTrip = () => null, random = Math.random, now = Date.now }) {
+  constructor({ sim, phone, meet, fronts, hours, guide, pedestrian, counter, save, pizzaShift, pizzaSite, speak = () => {}, openTalk, talkReply = streetReply, talkPlace = () => null, streetName = () => '', canTalk = person => pedestrian() === person, passengerTrip = () => null, random = Math.random, now = Date.now }) {
+    this.pizzaShift=pizzaShift;this.pizzaSite=pizzaSite;
     Object.assign(this, { sim, phone, meet, fronts, hours, guide, pedestrian, counter, save, speak, openTalk, talkReply, talkPlace, streetName, canTalk, passengerTrip, random, now });
     this.offerSerial=Math.floor(random()*900);this.offers={};
     this.streetActions = { ask: new WeakSet(), sell: new WeakSet(), steal: new WeakSet() };
@@ -128,6 +129,9 @@ export class Work {
   jobs() {
     const s = this.record.shift;
     const rows = Object.keys(EMPLOYERS).map(job => {
+      if(job==='pizza' && this.pizzaShift && s?.job!==job)return {
+        name:'Slice Rush',company:this.pizzaShift.state?.venue.name||'Neighborhood pizzerias',sector:'Food',
+        pay:'Per pie + tips',active:this.pizzaShift.active,note:'Walk-in kitchen work · Solo or online crew',choose:()=>this.pizzaListing()};
       const site=this.site(job);
       return {
         name:site.role, company:site.name, sector:site.sector, distance:distance(this.sim.player,site), wage:site.wage, pay:formatMoney(site.wage)+'–'+formatMoney(site.wage+4*site.bonus)+' / shift', active:s?.job===job || this.record.booked===job,
@@ -148,7 +152,25 @@ export class Work {
     this.list('Work', message, this.jobs(), true);
   }
 
+  pizzaListing(){
+    const shift=this.pizzaShift,site=shift.state?.venue;
+    const route=async()=>{
+      const spot=await this.pizzaSite();
+      if(!spot)return this.board('No pizzeria location is available yet.');
+      this.phone().setOpen(false);this.guide(spot);
+    };
+    const rows=[option(site?'Show my pizzeria on map':'Find a pizzeria',site?.name||'Route to the nearest shop',route)];
+    if(shift.active){
+      const delivery=shift.target();
+      if(delivery?.name)rows.unshift(option('Show delivery address',delivery.name,()=>{this.phone().setOpen(false);this.guide(delivery);}));
+      rows.push(option('Clock out','Keep the pay from served orders',()=>{shift.leave();this.board();}));
+    }else if(shift.prompt()?.op==='clock')rows.unshift(option('Clock in here',this.sim.room.name,()=>{this.phone().setOpen(false);shift.start();}));
+    this.list('Slice Rush',site?site.name+' · '+shift.state.served+'/4 served':
+      'Walk into a pizzeria and clock in at the register. Stretch, top and bake each pie. Turn it for a golden-crust tip. Serve at the counter or take the box to a nearby address.',rows);
+  }
+
   jobListing(job) {
+    if(job==='pizza' && this.pizzaShift && this.record.shift?.job!=='pizza')return this.pizzaListing();
     const site=this.site(job), booked=this.record.booked===job, active=this.record.shift?.job===job;
     const rows=[];
     if(booked || active) {
@@ -171,11 +193,18 @@ export class Work {
     const job=kitchenRole(room.place.kind),shift=this.record.shift;
     if(!job || (this.record.booked && this.record.booked!==job) ||
       (shift && (shift.job!==job || shift.branch?.id!==room.place.id)))return null;
+    if(job==='pizza' && this.pizzaShift && !shift){
+      if(this.pizzaShift.active)return this.pizzaShift.state.venue.id===room.place.id?
+        {name:'Clock out of Slice Rush',note:'Keep your earned tips',run:()=>this.pizzaShift.leave()}:null;
+      return this.pizzaShift.prompt()?.op==='clock'?{name:'Clock in · Slice Rush',note:'Make pizzas in this kitchen',run:()=>this.pizzaShift.start()}:null;
+    }
     const branch={id:room.place.id,name:placeName(room.place),x:room.x,z:room.z};
     return {name:shift?'Resume kitchen shift':'Clock in at '+branch.name,note:EMPLOYERS[job].role,run:()=>this.job(job,true,branch)};
   }
 
   job(job, clockIn=false, branch=null) {
+    if(this.pizzaShift?.active)return this.pizzaListing();
+    if(job==='pizza' && this.pizzaShift && !this.record.shift)return this.pizzaListing();
     const current=this.record.shift, site=branch && !current?{...EMPLOYERS[job],...branch}:this.site(job);
     if ((this.record.booked && this.record.booked !== job) || (current && current.job !== job)) return this.board('Finish your current shift or quit it before taking a different job.');
     const branchId=current?.branch?.id || branch?.id;

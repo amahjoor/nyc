@@ -1,6 +1,7 @@
 // Prop origins are the cup's centre and the tray's underside, in metres.
 import * as THREE from './vendor/three.module.min.js';
 
+import { pizzaPieces } from './slice-props.js';
 import { prepTool } from './prep-tools.js';
 import { roomRayDistance } from './room.js';
 import { viewHand } from './view-hand.js';
@@ -93,11 +94,11 @@ export function carriedItems(capacity,foodOnly=false) {
   const crockery=servingMaterial();
   function ensure(key){
     if(batches[key])return true;
-    if(key.startsWith('prep')){
-      const parts=prepTool(key);
+    if(key.startsWith('prep') || key.startsWith('pizza')){
+      const parts=key.startsWith('pizza')?pizzaPieces(key):prepTool(key);
       if(!parts)return false;
       batches[key]=parts.map(([geometry,color])=>{
-        const mesh=new THREE.InstancedMesh(geometry,new THREE.MeshStandardMaterial({color,roughness:.46}),capacity);
+        const mesh=new THREE.InstancedMesh(geometry,new THREE.MeshStandardMaterial({color,vertexColors:!!geometry.attributes.color,roughness:.46}),capacity);
         mesh.name=key;mesh.count=0;mesh.layers.mask=group.layers.mask;mesh.frustumCulled=false;
         group.add(mesh);return mesh;
       });

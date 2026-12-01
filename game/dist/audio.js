@@ -57,6 +57,17 @@ function makePhoneClick(context, shutter) {
   return buffer;
 }
 
+function makeOvenBell(context) {
+  const rate=24000, buffer=context.createBuffer(1,Math.round(rate*.42),rate);
+  const samples=buffer.getChannelData(0);
+  for(let i=0;i<samples.length;i++){
+    const t=i/rate, phase=2*Math.PI*832*t;
+    samples[i]=Math.min(1,t/.003,(samples.length-i-1)/(rate*.02))*
+      (.15*Math.sin(phase)*Math.exp(-9*t)+.08*Math.sin(2.43*phase)*Math.exp(-19*t));
+  }
+  return buffer;
+}
+
 // A dry register latch followed by two struck metal notes. The higher
 // partials die away first, leaving a short, pitched ring.
 function makeCashCue(context) {
@@ -173,6 +184,7 @@ export class CityAudio {
     this.lastInterfaceCue = now;
     const click = c.createBufferSource();
     if (cue === 'cash') click.buffer = this.cashCue ||= makeCashCue(c);
+    else if (cue === 'ovenBell') click.buffer = this.ovenBell ||= makeOvenBell(c);
     else if (cue === 'phoneTap') click.buffer = this.phoneTap ||= makePhoneClick(c, false);
     else if (cue === 'phoneShutter') click.buffer = this.phoneShutter ||= makePhoneClick(c, true);
     else click.buffer = select

@@ -21,7 +21,7 @@ export function gripForItem(id){
   if(id?.startsWith('plate-hand-') || isWrappedServing(id) || shape==='apple'||shape==='orange')return 'ball';
   if(id==='phone'||id?.startsWith('phone-'))return 'phone';
   if(['fork','jewelBag','cash','card'].includes(id))return 'pinch';
-  if(id?.startsWith('plate-')||['box','pouch'].includes(shape)||['tray','takeout','dishes','shoebox','jewel','guitar','guitar-mahogany'].includes(id))return 'support';
+  if(id?.startsWith('pizza')||id?.startsWith('plate-')||['box','pouch'].includes(shape)||['tray','takeout','dishes','shoebox','jewel','guitar','guitar-mahogany'].includes(id))return 'support';
   return 'wrap';
 }
 const cache=new WeakMap();

@@ -91,7 +91,7 @@ export class HUD {
     clearTimeout(this.healthTimer);
     this.healthTimer = setTimeout(() => { display.hidden = true; }, 4000);
   }
-  update(sim, aiming = false, cityRides = null) {
+  update(sim, aiming = false, cityRides = null, kitchen = null) {
     const p=sim.player, driving=p.mode==='drive', passenger=p.mode==='passenger', mission=sim.mission;
     const ride=sim.transport?.active, flying=isAircraft(ride?.spec);
     const cycling=p.mode==='bike', skating=p.mode==='skate';
@@ -148,7 +148,9 @@ export class HUD {
     this.text('toast',message);
     $('toast').classList.toggle('visible',Boolean(message));
     const active=mission.phase==='active' && mission.target;
-    if(active) {
+    if(kitchen){
+      for(const key of ['kicker','title','description','distance','timer'])this.text('mission-'+key,kitchen[key]);
+    }else if(active) {
       this.text('mission-kicker', mission.kind==='driver'?'D RIDE · '+mission.customer.toUpperCase():mission.kind==='paper' ? 'PAPER ROUND · '+(mission.index+1)+'/'+mission.stops.length : mission.stage === 'pickup' ? 'FOOD PICKUP' : mission.meal ? 'FOOD DROP-OFF' : 'SPECIAL DELIVERY');
       this.text('mission-title', mission.target.name);
       this.text('mission-description', ['driver','courier'].includes(mission.kind)?tripInstruction(mission):mission.kind==='paper'?'Stop on foot or by bike. Press E to leave the bundle.':mission.meal ? `Stop at the marker to ${mission.stage === 'pickup' ? 'collect' : 'deliver'} the ${mission.meal.toLowerCase()}.` : 'Follow the orange marker. Slow to a stop inside the ring to make the drop.');
@@ -161,12 +163,12 @@ export class HUD {
       this.text('mission-description',mission.phase==='complete'?'Your payment is in. Keep exploring or pick up another delivery.':'Find a car and take a delivery job. The city is yours to explore.');
       this.text('mission-distance','FREE ROAM'); this.text('mission-timer','NO RUSH');
     }
-    $('mission-panel').classList?.toggle('idle', !active && mission.phase !== 'complete' && mission.phase !== 'failed');
-    this.text('mission-number',String(sim.deliveries+1).padStart(2,'0'));
-    this.drawMap(sim);
+    $('mission-panel').classList?.toggle('idle', !kitchen && !active && mission.phase !== 'complete' && mission.phase !== 'failed');
+    this.text('mission-number',kitchen?.number||String(sim.deliveries+1).padStart(2,'0'));
+    this.drawMap(sim,kitchen?.route);
   }
-  drawMap(sim) {
-    if (this.gameMap) { this.gameMap.setCity(this.city);this.gameMap.update(sim, this.radarExpanded);return; }
+  drawMap(sim,workTarget=null) {
+    if (this.gameMap) { this.gameMap.setCity(this.city);this.gameMap.update(sim, this.radarExpanded, workTarget);return; }
     const c=this.ctx, size=this.map.width, {bounds,roads,buildings}=this.city;
     const span=this.expanded?Math.max(bounds.maxX-bounds.minX,bounds.maxZ-bounds.minZ)*1.1:this.radarExpanded?480:240;
     const scale=size/span;
@@ -204,8 +206,9 @@ export class HUD {
       c.lineWidth=Math.max(1,r.width*scale*.53);c.beginPath();r.points.forEach(([x,z],i)=>{const [px,py]=xy(x,z);i?c.lineTo(px,py):c.moveTo(px,py);});c.stroke();
     }
     const mission=sim.mission;
-    if(mission.phase==='active'&&mission.target) {
-      const [tx,ty]=xy(mission.target.x,mission.target.z),[px,py]=xy(sim.player.x,sim.player.z);
+    const target=workTarget || (mission.phase==='active' && mission.target);
+    if(target) {
+      const [tx,ty]=xy(target.x,target.z),[px,py]=xy(sim.player.x,sim.player.z);
       c.strokeStyle='#ff996b';c.lineWidth=2;c.setLineDash([5,7]);c.beginPath();c.moveTo(px,py);c.lineTo(tx,ty);c.stroke();c.setLineDash([]);
       c.fillStyle='#ff794f';c.beginPath();c.arc(tx,ty,8,0,Math.PI*2);c.fill();c.strokeStyle='#191d20';c.lineWidth=3;c.stroke();
       // Keep distant destinations visible on the edge of the local map.
