@@ -1,0 +1,26 @@
+Homes and Autos
+
+Kenney Furniture Kit 2.0, Kenney, 2018. The game uses indexed, palette-based versions of 49 meshes. CC0.
+https://kenney.nl/assets/furniture-kit
+The original license is in LICENSE.txt in this directory.
+
+The oak floor is a packed version of Wood Floor by Dimitrios Savva, Poly Haven, CC0.
+https://polyhaven.com/a/wood_floor
+The loft brick and garage concrete reuse the game's Brick Wall 001 and Concrete Floor 02 scans from Poly Haven, CC0.
+https://polyhaven.com/a/brick_wall_001
+https://polyhaven.com/a/concrete_floor_02
+
+The framed architectural prints are resized WebP copies of four photographs in assets/references. Each resized print is licensed CC BY-SA 4.0.
+https://creativecommons.org/licenses/by-sa/4.0/
+
+Haughwout Building from south (2011), Beyond My Ken
+https://commons.wikimedia.org/wiki/File:Haughwout_Building_from_south.jpg
+
+72 Greene Street from north (2012), Beyond My Ken
+https://commons.wikimedia.org/wiki/File:72_Greene_Street_from_north.jpg
+
+101 Spring Street 01 (2014), Elisa.rolle
+https://commons.wikimedia.org/wiki/File:101_Spring_Street_01.JPG
+
+28-31 Greene Street (2014), Elisa.rolle
+https://commons.wikimedia.org/wiki/File:28-31_Greene_Street.JPG

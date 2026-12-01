@@ -9,13 +9,14 @@ uniform bool uCitySurfaceReady;
 
 const surfaces = new Map();
 
-export function bindCitySurface(shader, renderer, name) {
+export function bindCitySurface(shader, renderer, name, textureKey='uCitySurface', readyKey='uCitySurfaceReady') {
   let uniforms = surfaces.get(name);
   if (!uniforms) {
     uniforms = {uCitySurface: {value: null}, uCitySurfaceReady: {value: false}};
     surfaces.set(name, uniforms);
   }
-  Object.assign(shader.uniforms, uniforms);
+  shader.uniforms[textureKey]=uniforms.uCitySurface;
+  shader.uniforms[readyKey]=uniforms.uCitySurfaceReady;
   if (!renderer?.isWebGLRenderer || uniforms.uCitySurface.value) return;
 
   const url = new URL('./assets/materials/' + name + '.webp', import.meta.url);

@@ -1,4 +1,4 @@
-"""Pack the city's three CC0 Poly Haven scans with ImageMagick 7."""
+"""Pack the city's CC0 Poly Haven scans with ImageMagick 7."""
 import json
 from pathlib import Path
 from subprocess import check_output, run
@@ -7,7 +7,7 @@ from urllib.request import Request, urlopen
 
 DEST = Path(__file__).resolve().parents[1] / 'dist/assets/materials'
 SCANS = [('asphalt_04', 'asphalt', 2048), ('concrete_floor_02', 'concrete', 1024),
-         ('brick_wall_001', 'brick', 1024)]
+         ('brick_wall_001', 'brick', 1024), ('wood_floor', 'oak', 768)]
 
 
 def download(url):
