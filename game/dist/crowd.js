@@ -32,6 +32,8 @@ const TAU = Math.PI * 2;
 const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
 const CROSSING_RECHECK = .3;
 const CURB_OFFSETS = [0,-.7,.7,-1.4,1.4,-2.1,2.1];
+const ROAD_DETOUR_WIDTH = 1.4;
+const assumedRoad = () => true;
 
 // Test a walk against a vehicle's footprint in the moving vehicle's frame.
 function meetsVehicle(x, z, dx, dz, width, length) {
@@ -41,23 +43,32 @@ function meetsVehicle(x, z, dx, dz, width, length) {
   return Math.max(0,Math.min(x1,x2),Math.min(z1,z2)) <= Math.min(1,Math.max(x1,x2),Math.max(z1,z2));
 }
 
+function vehicleMotion(car) {
+  const sin=Math.sin(car.angle||0), cos=Math.cos(car.angle||0);
+  const physical=car.controlled || car._loose>0 || car.mode==='drive' || car.mode==='skate';
+  const stationary=(car._kerb || car.parked) && !physical;
+  const speed=stationary?0:car.speed||0;
+  const vx=physical?(car.velocityX??sin*speed):sin*speed;
+  const vz=physical?(car.velocityZ??cos*speed):cos*speed;
+  return {car,sin,cos,vx,vz,speed:Math.hypot(vx,vz)};
+}
+
+function vehicleSweepsPath(motion, x, z, dx, dz, duration, delay, width, length) {
+  const {car,sin,cos,vx,vz}=motion;
+  const fromX=x-car.x-vx*delay, fromZ=z-car.z-vz*delay;
+  const stepX=dx-vx*duration, stepZ=dz-vz*duration;
+  return meetsVehicle(fromX*cos-fromZ*sin,fromX*sin+fromZ*cos,
+    stepX*cos-stepZ*sin,stepX*sin+stepZ*cos,width,length);
+}
+
 function crossingObstructed(person, x, z, cars) {
-  const dx=x-person.x, dz=z-person.z;
-  const duration=Math.hypot(dx,dz)/Math.max(.8,person.look.pace*1.15);
+  const duration=Math.hypot(x-person.x,z-person.z)/Math.max(.8,(person.look.pace || 1.4)*1.15);
   for (const car of cars) {
     if (!trafficAtHeight(car,person.y)) continue;
-    const sin=Math.sin(car.angle||0), cos=Math.cos(car.angle||0);
-    const stationary=(car._kerb || car.parked) && !car.controlled && !(car._loose>0);
-    const speed=stationary?0:car.speed||0;
-    const physical=car.controlled || car._loose>0;
-    const vx=physical?(car.velocityX??sin*speed):sin*speed;
-    const vz=physical?(car.velocityZ??cos*speed):cos*speed;
-    const fromX=person.x-car.x, fromZ=person.z-car.z;
-    const stepX=dx-vx*duration, stepZ=dz-vz*duration;
+    const motion=vehicleMotion(car);
     const width=(car.identity?.asset?.design?.W??1.9)/2+.55;
-    const length=(car.identity?.asset?.design?.L??4.6)/2+.65+Math.min(3,Math.hypot(vx,vz)*.35);
-    if (meetsVehicle(fromX*cos-fromZ*sin,fromX*sin+fromZ*cos,
-      stepX*cos-stepZ*sin,stepX*sin+stepZ*cos,width,length)) return true;
+    const length=(car.identity?.asset?.design?.L??4.6)/2+.65+Math.min(3,motion.speed*.35);
+    if (vehicleSweepsPath(motion,person.x,person.z,x-person.x,z-person.z,duration,0,width,length)) return true;
   }
   return false;
 }
@@ -325,7 +336,7 @@ export function createWalkNetwork(walks, { isRoad = () => true } = {}) {
  * `life` is citylife's lookup (crowding and wardrobe); `heightAt(x, z)` the
  * surface a person stands on; `isRoad(x, z)` whether a point is carriageway.
  */
-export function createCrowd({ scene = null, life, boroughs = [], heightAt = () => 0, isRoad = () => true, blocked = () => false, capacity = 240, range = 120, random = seeded(20260712) } = {}) {
+export function createCrowd({ scene = null, life, boroughs = [], heightAt = () => 0, isRoad = assumedRoad, blocked = () => false, capacity = 240, range = 120, random = seeded(20260712) } = {}) {
   let geometry = personGeometry(), material = createPersonMaterial(), figures = null;
   // Two draws: the modelled figures have a man's body and a woman's, and each person is drawn with their own.
   // Until the figures arrive everyone is in the first.
@@ -596,6 +607,7 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
         return person.detour={run,way,lane:best,end:ahead+way*.9};
       }
       if(firstLane===Infinity && advance>0){
+        if(startRoadDetour(person))return null;
         person.way=-way;person.pass=null;person.detour=null;
         person.steerX=person.steerZ=0;
         return null;
@@ -653,7 +665,7 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
     }
     if(pass)obstacles.push(pass.lead);
     const detour=routePastObstacle(person,pass?.lane ?? preferred,at,others);
-    if(person.way!==way)return false;
+    if(person.way!==way || person.roadDetour)return false;
     const passage=passageFor(person,laneDepth);
     if(passage){
       const forward=Math.abs(passage.lane-laneDepth)>.12 ? .06 : 1.55;
@@ -683,15 +695,122 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
       depth<=Math.max(run.depth/2,run.depth-.28) && !bodyBlocked(person,x,z);
   }
 
+  function onCurbRoute(person,x,z) {
+    const {run}=person, {s}=projectRun(run,x,z), at=along(run,s);
+    const depth=(at.x-x)*at.nx+(at.z-z)*at.nz;
+    const alongRun=(x-at.x)*at.tx+(z-at.z)*at.tz+s;
+    if(alongRun<.015 || alongRun>run.length-.015 || depth>Math.max(run.depth/2,run.depth-.28) ||
+        depth < -ROAD_DETOUR_WIDTH || bodyBlocked(person,x,z))return false;
+    if(depth>=0)return true;
+    return isRoad(x,z) && Math.abs(heightAt(x,z,person.y)-heightAt(at.x,at.z,person.y))<.65;
+  }
+
+  function startRoadDetour(person) {
+    const {run,s,way}=person;
+    const ahead=way>0?run.length-s:s;
+    if(isRoad===assumedRoad || run.plaza || ahead<2.5 || person.age<(person.roadRetryAt||0))return false;
+    person.roadRetryAt=person.age+2;
+    const nearby=neighbours.around(person,12,[]);
+    const parked=streetVehicles.filter(({car,speed})=>speed<.15 && (car.parked || car._kerb) &&
+      Math.abs(car.x-person.x)<15 && Math.abs(car.z-person.z)<15 && trafficAtHeight(car,person.y));
+    const probe={x:0,y:person.y,z:0,look:person.look};
+    const blocked=(x,z)=>{
+      if(!onCurbRoute(person,x,z))return true;
+      probe.x=x;probe.z=z;
+      return !hasStandingRoom(probe,nearby) || parked.some(motion=>{
+        const {car}=motion;
+        return vehicleSweepsPath(motion,x,z,0,0,0,0,(car.identity?.asset?.design?.W??1.9)/2+.35,
+          (car.identity?.asset?.design?.L??4.6)/2+.35);
+      });
+    };
+    for(const reach of [5,8]){
+      const at=along(run,s+way*Math.min(reach,ahead-.35)), lane=Math.min(.6,run.depth/2);
+      const goal={x:at.x-at.nx*lane,z:at.z-at.nz*lane};
+      if(blocked(goal.x,goal.z))continue;
+      const path=localWalkRoute(person,goal,blocked,.4,23), last=path.at(-1);
+      if(!last || Math.hypot(last.x-goal.x,last.z-goal.z)>.4 || !path.some(p=>isRoad(p.x,p.z)))continue;
+      path.push(goal);
+      // Keep the turns and transitions at the curb, skipping redundant grid steps.
+      const start={x:person.x,z:person.z};
+      const turns=path.filter((p,i)=>{
+        const prev=path[i-1]||start, next=path[i+1];
+        return !next || isRoad(prev.x,prev.z)!==isRoad(next.x,next.z) ||
+          Math.abs((p.x-prev.x)*(next.z-p.z)-(p.z-prev.z)*(next.x-p.x))>.001;
+      });
+      person.roadDetour={path:turns,start,index:0,until:person.age+8};
+      person.detour=person.pass=person.walkCheck=null;
+      person.steerX=person.steerZ=0;
+      return true;
+    }
+    return false;
+  }
+
+  function roadRouteClear(person,path,pace) {
+    let delay=0, x=person.x,z=person.z;
+    for(const point of path){
+      const dx=point.x-x,dz=point.z-z,duration=Math.hypot(dx,dz)/pace;
+      if(isRoad(x,z) || isRoad(point.x,point.z)){
+        for(const motion of streetVehicles){
+          const {car,speed}=motion;
+          if(!trafficAtHeight(car,person.y))continue;
+          const reach=speed*(delay+duration)+8;
+          if(Math.abs(car.x-x)>reach || Math.abs(car.z-z)>reach)continue;
+          const width=(car.identity?.asset?.design?.W??1.9)/2+.47;
+          const length=(car.identity?.asset?.design?.L??4.6)/2+.45+Math.min(3,speed*.35);
+          if(vehicleSweepsPath(motion,x,z,dx,dz,duration,delay,width,length))return false;
+        }
+      }
+      x=point.x;z=point.z;delay+=duration;
+    }
+    return true;
+  }
+
+  function followRoadDetour(person,others,dt) {
+    const route=person.roadDetour;
+    if(!route)return false;
+    const inRoad=isRoad(person.x,person.z);
+    const pace=Math.max(1.2,person.look.pace*1.15);
+    let next=route.path[route.index];
+    if((inRoad || isRoad(next.x,next.z)) && !roadRouteClear(person,route.path.slice(route.index),pace)){
+      // If a new hazard arrives after we step off the curb, retrace the route
+      // to the sidewalk when clear. Only wait in the street if boxed in.
+      if(inRoad && !route.returning){
+        const back=route.path.slice(0,route.index).reverse().concat(route.start);
+        if(roadRouteClear(person,back,pace)){
+          route.path=back;route.index=0;route.returning=true;next=back[0];
+        }
+      }
+      if(!inRoad || !roadRouteClear(person,[next],pace)){
+        person.steerX=person.steerZ=person.forwardPace=0;
+        if(!inRoad && person.age>=route.until){person.roadDetour=null;person.way=-person.way;}
+        return true;
+      }
+    }
+    const previousS=person.s;
+    const before=Math.hypot(next.x-person.x,next.z-person.z);
+    walkTowards(person,next.x,next.z,pace*dt,others,(x,z)=>onCurbRoute(person,x,z) &&
+      (!isRoad(x,z) || roadRouteClear(person,[{x,z}],pace)),others,dt);
+    const remaining=Math.hypot(next.x-person.x,next.z-person.z);
+    if(before-remaining>.12*dt)route.until=person.age+8;
+    person.s=projectRun(person.run,person.x,person.z).s;
+    person.forwardPace=Math.max(0,(person.s-previousS)*person.way/dt);
+    if(remaining<.08 && ++route.index===route.path.length){
+      person.roadDetour=null;
+    }else if(!inRoad && person.age>=route.until){
+      person.roadDetour=null;person.way=-person.way;
+    }
+    return true;
+  }
+
   function watchSidewalkProgress(person,others,yielding) {
     const check=person.walkCheck;
-    if(yielding || person.look.pace<.2){person.walkCheck=null;return;}
+    if(person.look.pace<.2 || (yielding && isRoad===assumedRoad)){person.walkCheck=null;return;}
     // Count distance from a fixed point, so quick shuffles do not reset it.
     if(!check || Math.hypot(person.x-check.x,person.z-check.z)>.65){
-      person.walkCheck={x:person.x,z:person.z,until:person.age+1.7+(person.phase||0)% .35};
+      person.walkCheck={x:person.x,z:person.z,since:person.age};
       return;
     }
-    if(person.age<check.until)return;
+    if(person.age-check.since<(yielding?6:1.7)+(person.phase||0)% .35)return;
     const {run,s,way}=person, lane=clamp(person.lane,.32,Math.max(.32,run.depth-.28));
     const stationary=others.filter(p=>(p.walkSpeed ?? p.speed ?? 0)<.18);
     const probe={x:0,y:person.y,z:0,look:person.look};
@@ -706,6 +825,8 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
     const forward=Math.min(6,way>0?run.length-s:s);
     let path=routeTo(forward), last=path.at(-1);
     if(!last || (projectRun(run,last.x,last.z).s-s)*way<Math.min(1.75,forward*.7)){
+      if(startRoadDetour(person))return;
+      if(yielding){person.walkCheck=null;return;}
       path=routeTo(-3);
       if(path.length)person.way=-way;
     }
@@ -839,6 +960,7 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
     if (!dt) return;
     person.age += dt;
     const run = person.run, at = along(run,person.s);
+    if(person.state==='walk' && followRoadDetour(person,others,dt))return;
     const onWalk = sidewalkBounds(person,at);
     recoverStandingRoom(person,others,person.state==='cross' ? (x,z)=>!bodyBlocked(person,x,z) : onWalk);
     if(person.state==='rest'){
@@ -855,6 +977,7 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
       if(followSidewalkRecovery(person,others,dt))return;
       const yielding=walkSidewalk(person,at,others,onWalk,dt);
       person.s = projectRun(run,person.x,person.z).s;
+      if(person.roadDetour)return;
       // If the pavement is too narrow for an oncoming pair, one gives way.
       // Use their direction along the same curb so they don't both turn back.
       if(run.depth<1.5 && person.way<0 && (previousS-person.s)<person.look.pace*dt*.15 &&
@@ -1164,22 +1287,79 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
    * What a moving car does to someone: hit at speed they are thrown down, nudged
    * they stagger, and when one bears down on them they start back from it.
    */
-  const underWay = [];
-  function traffic(person, dt, cars, player, playerContacts) {
+  const streetVehicles = [], underWay = [];
+  const canDodge = person => !person.reaction && !person.grappled && !person.sitting &&
+    ['walk','wait','rest','cross','flee'].includes(person.state);
+
+  function dodgeSpace(person,x,z) {
+    if(person.roadDetour && isRoad(person.x,person.z))return onCurbRoute(person,x,z);
+    if(person.run && person.state!=='cross')return sidewalkBounds(person,along(person.run,person.s))(x,z);
+    return !bodyBlocked(person,x,z);
+  }
+
+  function warnOfApproach(person,motion,others) {
+    if(person.scare>0 || !canDodge(person))return;
+    const {car,vx,vz,speed}=motion, skate=car.mode==='skate';
+    if(speed<(skate ? 1.8 : 2) || !trafficAtHeight(car,person.y) ||
+        (skate && car.y>person.y+(person.look.height||1.72)))return;
+    const dx=person.x+person.shove[0]-car.x,dz=person.z+person.shove[1]-car.z;
+    const ux=vx/speed,uz=vz/speed,ahead=dx*ux+dz*uz,side=dx*uz-dz*ux;
+    const length=skate ? .6 : (car.identity?.asset?.design?.L??4.6)/2+.35;
+    const width=(skate ? .34 : (car.identity?.asset?.design?.W??1.9)/2)+pedestrianRadius(person)+(skate ? .48 : .85);
+    const notice=skate ? .65 : .95;
+    if(ahead<-.35 || ahead>length+speed*notice || Math.abs(side)>length+width) return;
+    if(!vehicleSweepsPath(motion,person.x+person.shove[0],person.z+person.shove[1],
+      (person.gaitX||0)*notice,(person.gaitZ||0)*notice,notice,0,width,length))return;
+    const sideAway=side>=0?1:-1;
+    const directions=[[uz*sideAway,-ux*sideAway],[uz*sideAway*.8+ux*.6,-ux*sideAway*.8+uz*.6],
+      [uz*sideAway*.8-ux*.6,-ux*sideAway*.8-uz*.6]];
+    if(person.roadDetour){
+      const at=along(person.run,person.s), inward=-at.nx*uz+at.nz*ux;
+      if(inward*sideAway>0)directions.unshift([-at.nx,-at.nz]);
+    }
+    person.scare=skate?1.5:2.3;
+    person.trafficDodge={until:.65};
+    for(const [xDir,zDir] of directions){
+      const step=clearTravel(person,xDir,zDir,skate ? .72 : 1.1,others);
+      const x=person.x+xDir*step,z=person.z+zDir*step;
+      if(step<.25 || !dodgeSpace(person,x,z) || !dodgeSpace(person,(person.x+x)/2,(person.z+z)/2))continue;
+      Object.assign(person.trafficDodge,{x,z});
+      break;
+    }
+    person.heading=Math.atan2(-dx,-dz);
+    show(person,'flinch',true);
+    scares++;
+  }
+
+  function stepTrafficDodge(person,dt,others) {
+    const dodge=person.trafficDodge;
+    if(!dodge || !dt)return false;
+    if(!canDodge(person)){person.trafficDodge=null;return false;}
+    dodge.until-=dt;
+    const heading=person.heading;
+    if(dodge.x!==undefined)walkTowards(person,dodge.x,dodge.z,2.8*dt,others,(x,z)=>dodgeSpace(person,x,z));
+    person.heading=heading;
+    person.steerX=person.steerZ=person.forwardPace=0;
+    if(person.run)person.s=projectRun(person.run,person.x,person.z).s;
+    person.age+=dt;
+    if(dodge.until<=0)person.trafficDodge=null;
+    return true;
+  }
+
+  function traffic(person, dt, player, playerContacts, others) {
     person.scare = Math.max(0, (person.scare || 0) - dt);
     if (person.state === 'down') return;
-    for (const car of cars) {
+    for (const motion of underWay) {
+      const {car,sin:fx,cos:fz,vx,vz,speed:v}=motion;
       // Distance first: it is the cheapest question and rules out nearly every car.
       const dx = person.x + person.shove[0] - car.x, dz = person.z + person.shove[1] - car.z;
       if (dx > 30 || dx < -30 || dz > 30 || dz < -30) continue;
-      // A car somebody is driving, or one that has got loose, counts whatever it was doing before.
-      if (!car.controlled && !(car._loose > 0) && (car._kerb || car.parked)) continue;
-      const vx = car.velocityX || Math.sin(car.angle || 0) * (car.speed || 0), vz = car.velocityZ || Math.cos(car.angle || 0) * (car.speed || 0), v = Math.hypot(vx, vz);
-      if (v < 1 || !trafficAtHeight(car, person.y)) continue;
-      const fx = Math.sin(car.angle || 0), fz = Math.cos(car.angle || 0), along = dx * fx + dz * fz, across = dx * fz - dz * fx, ux = vx / v, uz = vz / v;
-      if (Math.abs(along) < 2.55 && Math.abs(across) < 1.2) {
+      if (!trafficAtHeight(car, person.y)) continue;
+      const along = dx * fx + dz * fz, across = dx * fz - dz * fx, ux = vx / v, uz = vz / v;
+      if (car.mode!=='skate' && Math.abs(along) < 2.55 && Math.abs(across) < 1.2) {
         if ((person.struck || 0) > 0) continue;
         person.struck = 1;
+        person.trafficDodge=null;
         // Above about thirty miles an hour nobody gets up; below twenty nearly everybody does.
         const dead = v > 3.5 && random() < clamp((v - 8) / 6, 0, 1);
         struck.push({ car, speed: v, player: Boolean(car.controlled), x: person.x, z: person.z, dead, person });
@@ -1196,16 +1376,8 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
         }
         continue;
       }
-      // Bearing down on them: only a car somebody is driving badly, or one that has got loose, or any car for someone in the roadway.
-      if (person.scare > 0 || !(car.controlled || car._loose > 0 || person.state === 'cross')) continue;
-      const ahead = dx * ux + dz * uz, aside = dx * uz - dz * ux;
-      if (ahead > 0 && ahead < 3 + v * .85 && Math.abs(aside) < (person.state === 'cross' ? 2.2 : 1.5) && v > 3) {
-        person.scare = 3;
-        person.shove[0] += (aside > 0 ? uz : -uz) * 1.3; person.shove[1] += (aside > 0 ? -ux : ux) * 1.3;
-        if (person.state === 'fight') continue;
-        show(person, 'flinch', true); scares++;
-        if (v > 9 && car.controlled && person.state !== 'cross') { person.x += 0; person.state = 'flee'; person.mad = 2.2; person.hop = null; }
-      }
+      if(car.controlled || car===player || car._loose>0 || person.state==='cross' || person.roadDetour && isRoad(person.x,person.z))
+        warnOfApproach(person,motion,others);
     }
     person.struck = Math.max(0, (person.struck || 0) - dt);
     // Somebody on foot barging into them.
@@ -1470,14 +1642,21 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
       crossing.length = 0; sinks[0].count = sinks[1].count = 0;
       damage = 0; counterblow=null; threats.length = 0; struck.length = 0; bumps.length = 0; scares = 0; figures?.begin();
       const gaitEase=1-Math.exp(-dt*12);
-      // A car creeping past is stepped back from. One coming fast is another matter: there is no time, and they are hit or they jump (traffic()).
-      const pace = player ? Math.hypot(player.velocityX || 0, player.velocityZ || 0) : 0, driving = player && player.mode === 'drive' && pace > 2 && pace < 5.5;
       for (let i = people.length - 1; i >= 0; i--) if (people[i].gone || (people[i].robbery && Math.hypot(people[i].x-focus.x,people[i].z-focus.z) > range+70)) people.splice(i, 1);
-      // Cars under way, found once: on a busy street most cars are at the kerb, and every person would look at every one.
-      underWay.length = 0;
-      for (const car of context.cars || []) {
-        if (!car.controlled && !(car._loose > 0) && (car._kerb || car.parked)) continue;
-        if (Math.hypot(car.velocityX || Math.sin(car.angle || 0) * (car.speed || 0), car.velocityZ || Math.cos(car.angle || 0) * (car.speed || 0)) >= 1) underWay.push(car);
+      streetVehicles.length=underWay.length=0;
+      if(dt>0 && people.length){
+        const cars=context.cars || [];
+        for(const car of cars){
+          const motion=vehicleMotion(car);
+          streetVehicles.push(motion);
+          if(motion.speed>=1)underWay.push(motion);
+        }
+        if(player?.mode==='skate' || player?.mode==='drive' &&
+            !cars.some(car=>car===player || (player.vehicleId!=null && car.id===player.vehicleId))){
+          const motion=vehicleMotion(player);
+          if(motion.speed>=1)underWay.push(motion);
+          if(player.mode==='drive')streetVehicles.push(motion);
+        }
       }
       for (let i = 0; i < people.length; i++) {
         const person = people[i];
@@ -1486,7 +1665,7 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
         const startX = person.x, startZ = person.z;
         const fromX = startX+person.shove[0], fromZ = startZ+person.shove[1];
         const others = neighbours.around(person,Math.max(person.state==='walk'?4.8:3,dt*(Math.hypot(person.vx||0,person.vz||0)+4)+1));
-        if (dt > 0 && !person.visit) traffic(person, dt, underWay, player, context.playerContacts);
+        if (dt > 0 && !person.visit) traffic(person, dt, player, context.playerContacts, others);
         if (person.visit && !person.robbery && person.state !== 'shopping') { if(person.visit.detach) person.visit.detach();
           else {person.visit.view.occupied?.delete(person.visit.spot);person.visit.view.visitor=null;}
           person.sitting=false; person.seat=null; person.visit=null; }
@@ -1502,7 +1681,9 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
           combat(person, dt, player, others);
           if (person.state === 'fight' || person.state === 'down') threats.push({ x: person.x, z: person.z, kind: person.state === 'down' ? 'down' : 'fight' });
         } else {
-          if (person.talkingTo && ['walk','rest','wait'].includes(person.state)) {
+          if (stepTrafficDodge(person,dt,others)) {
+            person.walkCheck=null;
+          } else if (person.talkingTo && ['walk','rest','wait'].includes(person.state)) {
             const target=person.talkingTo;
             const angle=Math.atan2(target.x-person.x,target.z-person.z);
             person.heading+=Math.atan2(Math.sin(angle-person.heading),Math.cos(angle-person.heading))*(1-Math.exp(-dt*8));
@@ -1511,12 +1692,7 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
           else if (network) step(person, dt, context, others);
           if (person.gone) continue;
         }
-        if (person.state === 'cross') crossing.push(person);
-        // Step back from a car that is about to brush past.
-        if (driving && trafficAtHeight(player, person.y) && !(person.trafficHitUntil > context.time) && person.state !== 'down') {
-          const dx = person.x - player.x, dz = person.z - player.z, d = Math.hypot(dx, dz);
-          if (d < 3.6 && d > .01) { person.shove[0] = dx / d * (3.6 - d) * .7; person.shove[1] = dz / d * (3.6 - d) * .7; }
-        }
+        if (person.state === 'cross' || person.roadDetour && isRoad(person.x,person.z)) crossing.push(person);
         if (person.robbery && !person.visit && (person.shove[0] || person.shove[1]) &&
             bodyBlocked(person,person.x+person.shove[0],person.z+person.shove[1])) person.shove = [0,0];
         person.shove[0] *= Math.exp(-dt * 2.2); person.shove[1] *= Math.exp(-dt * 2.2);

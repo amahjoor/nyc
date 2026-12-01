@@ -341,9 +341,9 @@ test('cars only strike, startle or nudge pedestrians on the same road level', ()
       crowd.update(1/60, { ...frame, cars: [car], player: car });
       const together = floor === road;
       assert.equal(crowd.struck.length, Number(together && response === 'hit'), response);
-      assert.equal(crowd.scares, Number(together && response === 'flinch'), response);
+      assert.equal(crowd.scares, Number(together && response !== 'hit'), response);
       assert.equal(person.state === 'down', together && response === 'hit', response);
-      if (response === 'step back') assert.equal(Math.hypot(...person.shove) > .1, together);
+      if (response === 'step back' && together) assert.equal(person.clip,'flinch');
       if (!together) {
         assert.equal(crowd.alarm(person.x, person.z, 14, .9, { y: road }), 0, 'a collision on another deck does not scatter the crowd');
         assert.equal(Math.hypot(...person.shove), 0);
@@ -357,11 +357,11 @@ test('people leave with the streets they were on, and step back from a passing c
   const walks = corner(), crowd = createCrowd({ scene: new THREE.Scene(), life: life(.1), capacity: 200, range: 150, random: seeded(9) });
   crowd.update(.016, { walks, focus: { x: 0, z: 0 }, hours: 13, time: 0, junctions: [], cars: [] });
   assert.ok(crowd.count > 30);
-  // A car creeping along the kerb: those within reach are pushed aside, the rest untouched.
+  // A car creeping along the kerb startles people close to its path.
   const victim = crowd.people.find(p => p.run.id === 'ne-ave' && p.state === 'walk');
   crowd.update(.016, { walks, focus: { x: 0, z: 0 }, hours: 13, time: 0, junctions: [], cars: [], player: { mode: 'drive', x: victim.x - 1.5, z: victim.z, velocityX: 0, velocityZ: 4 } });
-  assert.ok(victim.shove[0] > .5, 'pushed away from the car');
-  assert.ok(crowd.people.filter(p => Math.hypot(p.shove[0], p.shove[1]) > .01).length < 6);
+  assert.equal(victim.clip,'flinch');
+  assert.ok(crowd.people.filter(p=>p.clip==='flinch').length<6);
   // Half the streets unload.
   const fewer = walks.slice(0, 3);
   crowd.update(.016, { walks: fewer, focus: { x: 0, z: 0 }, hours: 13, time: 0, junctions: [], cars: [] });
@@ -474,9 +474,9 @@ test('a shop witness gets up after a sprint collision and keeps fleeing through 
   } finally { crowd.dispose(); }
 });
 
-function sidewalk(depth, population=0, blocked, length=60) {
+function sidewalk(depth, population=0, blocked, length=60, isRoad) {
   const path = run('block',[0,0],[0,length],[-1,0],depth);
-  const crowd = createCrowd({life:life(population/path.length),random:seeded(8),blocked});
+  const crowd = createCrowd({life:life(population/path.length),random:seeded(8),blocked,isRoad});
   const frame = {walks:[path],focus:{x:1,z:30},hours:12,junctions:[],cars:[],time:0};
   crowd.update(0,frame);
   crowd.people.length=0;
@@ -485,8 +485,105 @@ function sidewalk(depth, population=0, blocked, length=60) {
     const p = {run:path,s:z,way,lane,x:lane,z,y:0,look,state:'walk',age:2,sample:1,shove:[0,0],phase:0,heading:way>0?0:Math.PI};
     crowd.people.push(p); return p;
   };
-  return {crowd,walker,step(dt){frame.time+=dt;crowd.update(dt,frame);}};
+  return {crowd,walker,frame,step(dt){frame.time+=dt;crowd.update(dt,frame);}};
 }
+
+test('a walker waits for a traffic gap before detouring around a sidewalk closure', () => {
+  const blocked=(x,z,y,r=0)=>x+r>=-.05 && z+r>=23 && z-r<=25;
+  const road=(x,z)=>x<0 && x>-7;
+  for(const hz of [20,60]){
+    const {crowd,walker,step,frame}=sidewalk(3.4,0,blocked,60,road);
+    try {
+      const person=walker(21,1,1.45,1.1);
+      frame.cars=[{x:-1.2,z:13,y:0,angle:0,speed:6}];
+      for(let i=0;i<hz*3;i++){
+        step(1/hz);
+        assert.ok(person.x>=0,'waits on the pavement when the car would reach the detour');
+      }
+      assert.ok(person.roadDetour);
+      frame.cars=[];
+      let detoured=false;
+      for(let i=0;i<hz*9;i++){
+        const {x,z}=person;
+        step(1/hz);
+        assert.ok(!blocked(person.x,person.z,0,.319) && person.x>=-1.4);
+        assert.ok(Math.hypot(person.x-x,person.z-z)<2/hz);
+        if(road(person.x,person.z)){
+          detoured=true;
+          assert.ok(crowd.crossing.includes(person),'traffic yields to the person in the road');
+        }
+      }
+      assert.ok(detoured && person.x>0 && person.z>29 && person.way===1,
+        JSON.stringify({hz,detoured,x:person.x,z:person.z,way:person.way,route:person.roadDetour}));
+      assert.equal(person.roadDetour,null);
+    } finally {crowd.dispose();}
+  }
+});
+
+test('a walker returns to the sidewalk if a vehicle blocks a detour already in progress', () => {
+  const road=(x,z)=>x<0 && x>-7;
+  const blocked=(x,z)=>x>=-.05 && z>=23 && z<=25;
+  const {crowd,walker,step,frame}=sidewalk(3.4,0,blocked,60,road);
+  try {
+    const person=walker(21,1,1.45,1.1);
+    for(let i=0;i<120 && !road(person.x,person.z);i++)step(1/30);
+    assert.ok(road(person.x,person.z));
+    frame.cars=[{x:-1.15,z:person.z+4,y:0,angle:0,speed:0}];
+    const startZ=person.z;
+    for(let i=0;i<90;i++){
+      step(1/30);
+      assert.ok(person.z<startZ+.8 || !road(person.x,person.z));
+      assert.equal(crowd.struck.length,0);
+    }
+    assert.ok(person.x>0 && !crowd.crossing.includes(person));
+  } finally {crowd.dispose();}
+});
+
+test('a sidewalk detour goes around a stalled group only when the curb lane is clear', () => {
+  const road=(x,z)=>x<0 && x>-7;
+  for(const parked of [false,true]){
+    const {crowd,walker,step,frame}=sidewalk(2.8,0,undefined,60,road);
+    try {
+      const person=walker(21,1,1.45,.5);
+      for(const lane of [.38,1.35,2.35])walker(23,1,0,lane);
+      if(parked)frame.cars=[{x:-1.15,z:23,y:0,angle:0,speed:0,parked:true}];
+      let detoured=false;
+      for(let i=0;i<20*18;i++){
+        step(1/20);
+        detoured ||= road(person.x,person.z);
+      }
+      assert.equal(detoured,!parked);
+      if(!parked)assert.ok(person.x>0 && person.z>27);
+    } finally {crowd.dispose();}
+  }
+});
+
+test('near misses from a car or skateboard make a walker flinch and move clear', () => {
+  for(const mode of ['drive','skate']){
+    for(const scenario of ['approaching','departing','far to the side','other level']){
+      const {crowd,walker,step,frame}=sidewalk(4.5);
+      try {
+        const person=walker(25,1,1.4,2.2);
+        const gap=mode==='drive'?1.75:.78, distance=mode==='drive'?6:3;
+        const approaching=scenario==='approaching';
+        frame.player={mode,vehicleId:'mine',x:person.x-(scenario==='far to the side'?4:gap),
+          z:person.z-distance,y:scenario==='other level'?5:0,angle:0,speed:6,
+          velocityX:0,velocityZ:scenario==='departing'?-6:6};
+        if(mode==='drive')frame.cars=[{...frame.player,mode:undefined,id:'mine',controlled:true}];
+        step(1/30);
+        assert.equal(crowd.scares,Number(approaching),`${mode}, ${scenario}`);
+        assert.equal(crowd.struck.length,0);
+        if(approaching){
+          assert.equal(person.clip,'flinch');
+          for(let i=0;i<9;i++)step(1/30);
+          assert.ok(person.x>2.75,'takes a quick step away from the approach');
+          for(let i=0;i<75;i++)step(1/30);
+          assert.ok(person.z>26.5 && person.state==='walk','resumes the original walk');
+        }
+      } finally {crowd.dispose();}
+    }
+  }
+});
 
 test('oncoming walkers pass on a wide sidewalk and yield in a narrow queue', () => {
   for (const hz of [12,60]) {
