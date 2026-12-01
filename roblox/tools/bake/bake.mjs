@@ -85,7 +85,7 @@ for (const surface of surfaces.values()) {
 	const centre = g.centroid(surface.polygon);
 	if (Math.abs(centre[0]) > CONFIG.contextReach || Math.abs(centre[1]) > CONFIG.contextReach) continue;
 	const core = inCore(centre[0], centre[1], 60);
-	const ring = g.simplifyRing(surface.polygon, core ? 0.18 : 0.45);
+	const ring = g.simplifyRing(surface.polygon, core ? 0.28 : 0.8);
 	if (ring.length < 3 || Math.abs(g.signedArea(ring)) < 4) continue;
 	const holes = (surface.holes || []).map((h) => g.simplifyRing(h, 0.3)).filter((h) => h.length >= 3);
 	blocks.push({ id: surface.id, ring, holes, raw: surface.polygon, core, box: g.bbox(ring) });
@@ -103,7 +103,13 @@ log(`blocks ${blocks.length} -> ${emit.summary()}`);
 const buildings = [];
 for (const record of survey.buildings) {
 	const core = record.inPlayableArea;
-	const regions = roofRegions(record, core ? { levelGap: 2.5, minRegion: 15, tolerance: 0.3 } : { levelGap: 7, minRegion: 70, tolerance: 0.9 });
+	const regions = roofRegions(record, core ? { levelGap: 3, minRegion: 22, tolerance: 0.3 } : { levelGap: 8, minRegion: 90, tolerance: 1.2 });
+	for (const region of regions) {
+		// Most lots are near enough to a rectangle that one box will do. In the playable streets the box
+		// must hug the surveyed outline; out in the skyline it only has to look right from a distance.
+		const box = core ? g.fitBox(region.ring, 0.965, 0.45) : g.fitBox(region.ring, 0.8);
+		if (box) region.ring = box.ring;
+	}
 	const outline = record.footprints.map((f) => g.simplifyRing(f.outer, 0.3));
 	let minX = Infinity;
 	let minZ = Infinity;

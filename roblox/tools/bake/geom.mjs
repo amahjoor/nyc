@@ -249,6 +249,48 @@ export function asRectangle(ring, tolerance = 0.25) {
 	return { centre, halfU: lu / 2, halfV: lv / 2, axis: norm(u) };
 }
 
+/**
+ * The smallest box, aligned to one of the ring's own sides, that holds the ring. Returned only if the
+ * ring fills at least `minFill` of it and none of the box's corners is further than `maxGap` from the
+ * ring: then the box can stand in for the ring. Returns the box as a four-point ring too.
+ */
+export function fitBox(ring, minFill, maxGap = Infinity) {
+	if (ring.length < 3) return null;
+	const area = Math.abs(signedArea(ring));
+	let best = null;
+	for (let i = 0; i < ring.length; i++) {
+		const edge = sub(ring[(i + 1) % ring.length], ring[i]);
+		if (len(edge) < 0.5) continue;
+		const u = norm(edge);
+		const v = [-u[1], u[0]];
+		let minU = Infinity;
+		let maxU = -Infinity;
+		let minV = Infinity;
+		let maxV = -Infinity;
+		for (const p of ring) {
+			const pu = dot(p, u);
+			const pv = dot(p, v);
+			if (pu < minU) minU = pu;
+			if (pu > maxU) maxU = pu;
+			if (pv < minV) minV = pv;
+			if (pv > maxV) maxV = pv;
+		}
+		const boxArea = (maxU - minU) * (maxV - minV);
+		if (!best || boxArea < best.boxArea) best = { boxArea, u, v, minU, maxU, minV, maxV };
+	}
+	if (!best || best.boxArea <= 0 || area / best.boxArea < minFill) return null;
+	const at = (pu, pv) => add(mul(best.u, pu), mul(best.v, pv));
+	const corners = [at(best.minU, best.minV), at(best.maxU, best.minV), at(best.maxU, best.maxV), at(best.minU, best.maxV)];
+	if (maxGap < Infinity && corners.some((c) => distToRing(c, ring) > maxGap)) return null;
+	return {
+		centre: at((best.minU + best.maxU) / 2, (best.minV + best.maxV) / 2),
+		halfU: (best.maxU - best.minU) / 2,
+		halfV: (best.maxV - best.minV) / 2,
+		axis: best.u,
+		ring: corners,
+	};
+}
+
 /** Inward (or outward, for negative distances) parallel offset of a ring by mitred corners. */
 export function offsetRing(ringIn, distance) {
 	const ring = cleanRing(ringIn);
