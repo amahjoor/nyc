@@ -1,0 +1,7 @@
+New York, built from the city's own survey. Every building on Manhattan stands at its real footprint and height, on real streets with their real names.
+
+Start in SoHo. Take the yellow cab waiting at the kerb, or walk. Deliver packages against the clock, drive cab fares, carry food orders door to door. Spend what you earn on a coffee, a slice, or a car of your own. Day turns to night, and the lamps and windows come on at dusk.
+
+Early version. SoHo is fully detailed; the rest of the island is still being dressed.
+
+Building survey and street data: City of New York. Street names: OpenStreetMap contributors.

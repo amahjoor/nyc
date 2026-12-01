@@ -4,6 +4,10 @@
 //   node tools/cloud.mjs publish build/X.rbxl      publish a place file as the live version
 //   node tools/cloud.mjs save build/X.rbxl         save it as a new version without publishing
 //   node tools/cloud.mjs run tests/cloud/x.luau    run a Luau script on Roblox's servers against the place
+//   node tools/cloud.mjs image art.png "Name"      upload an image; prints its asset id
+//   node tools/cloud.mjs icon <assetId>            make an uploaded image the experience's icon
+//   node tools/cloud.mjs thumbnails <assetId>...   make uploaded images its page thumbnails, in order
+//   node tools/cloud.mjs describe "Name" text.txt  set the name and description on the experience page
 //   node tools/cloud.mjs run x.luau --version 23   the same, against a saved version that is not live
 //
 // The key is never printed.
@@ -118,6 +122,54 @@ export async function run(script, { timeoutSeconds = 240, version = null } = {})
 	return { path: task.path, state: state.state, results: state.output?.results, error: state.error, logs };
 }
 
+/** Uploads a PNG or JPEG as an image asset owned by the experience's owner. Returns its asset id. */
+export async function uploadImage(file, displayName) {
+	const u = await universe();
+	const owner = (await call("GET", `/cloud/v2/universes/${u}`)).user;
+	if (!owner) throw new Error("this experience is owned by a group; image upload here expects a user");
+	const form = new FormData();
+	form.append(
+		"request",
+		JSON.stringify({
+			assetType: "Image",
+			displayName,
+			description: "Artwork for the experience page",
+			creationContext: { creator: { userId: owner.replace("users/", "") }, assetPrivacy: "OpenUse" },
+		}),
+	);
+	const type = file.endsWith(".png") ? "image/png" : "image/jpeg";
+	form.append("fileContent", new Blob([fs.readFileSync(file)], { type }), path.basename(file));
+	const started = await call("POST", "/assets/v1/assets", { form });
+	const operation = started.path || `operations/${started.operationId}`;
+	for (let i = 0; i < 60; i++) {
+		const state = await call("GET", `/assets/v1/${operation}`);
+		if (state.done) {
+			if (state.error) throw new Error(`upload failed: ${JSON.stringify(state.error)}`);
+			return { assetId: state.response.assetId, moderation: state.response.moderationResult?.moderationState };
+		}
+		await sleep(2000);
+	}
+	throw new Error("the upload did not finish within two minutes");
+}
+
+/** Sets the place's icon, or its detail-page thumbnails, to image assets already uploaded. */
+export async function setArtwork(field, assetIds) {
+	const form = new FormData();
+	const request = { assetId: String(PLACE) };
+	if (field === "icon") request.icon = `assets/${assetIds[0]}`;
+	else request.previews = assetIds.map((id) => ({ asset: `assets/${id}`, altText: "Concrete Jungle" }));
+	form.append("request", JSON.stringify(request));
+	return call("PATCH", `/assets/v1/assets/${PLACE}?updateMask=${field}`, { form });
+}
+
+/** Sets the place's name and description, which are what the experience page shows. */
+export async function describe(displayName, description) {
+	const u = await universe();
+	return call("PATCH", `/cloud/v2/universes/${u}/places/${PLACE}?updateMask=displayName,description`, {
+		body: { displayName, description },
+	});
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
 	const [command, target] = process.argv.slice(2);
 	try {
@@ -126,6 +178,15 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
 		} else if (command === "publish" || command === "save") {
 			const result = await publish(target, command === "publish");
 			console.log(command === "publish" ? "published" : "saved", JSON.stringify(result));
+		} else if (command === "image") {
+			console.log(JSON.stringify(await uploadImage(target, process.argv[4] || path.basename(target))));
+		} else if (command === "icon" || command === "thumbnails") {
+			const result = await setArtwork(command === "icon" ? "icon" : "previews", process.argv.slice(3));
+			console.log(`${command} set`, JSON.stringify(result).slice(0, 200));
+		} else if (command === "describe") {
+			const text = fs.readFileSync(process.argv[4], "utf8").trim();
+			const result = await describe(target, text);
+			console.log("named", result.displayName);
 		} else if (command === "run") {
 			// --version N runs against a saved version instead of the published one.
 			const at = process.argv.indexOf("--version");
