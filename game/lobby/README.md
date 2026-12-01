@@ -10,6 +10,7 @@ Players see each other's fitted character, clothing and animated pose. Within 18
 
 World state is session-based. A neighborhood can repopulate when everyone leaves. Money, health, wanted level, inventory and ordinary street jobs belong to each player. The lobby favors a player with an active pursuit when assigning neighborhood authority. Direct player-versus-player damage is outside this playtest. A server restart clears the session record. The server accepts preset signals and assigns names from a fixed list.
 
+**Slice Rush** is a job in the city’s walk-in pizzerias. Meet at the same register and clock in on foot. Up to four cooks share the actual shop’s prep surfaces, two oven decks and boxing counter. Carry boxes to the counter customer or to the marked street address. The phone’s **Work → Slice Rush** listing can route players to a shop.
 
 The server checks the registered business, rebuilds its fixtures and checks the cook’s city position for each action. It runs the oven clock and credits the online wallets of the cooks who worked on the order and are still on shift. Each receives $256 for a counter order or $432 for a street delivery, plus crust and sequence tips. Other cooks can pick up a pie or box left by a departing coworker.
 

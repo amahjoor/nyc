@@ -1384,6 +1384,7 @@ async function openOnlineLobby(autoJoin = false, signedIn = false) {
         onlineLobby.contact(['prop',String(hit.body.id),vx,vz,[hit.nx,hit.nz,vehicle]]);
     };
     onlineLobby=createLobbyUI({scene,account:getOnlineAccount(),offline:offlineAppearance,layers:[ROOM_LAYER,SUBWAY_LAYER],announce,getShop:()=>bodyShop,
+      onSlice:m=>pizzaShift?.receive(m),onJoined:()=>pizzaShift?.connected(),
       onPickup:message=>pickup?.receive(message),pickupShirt:id=>pickup?.shirtFor(id),city:onlineCity,sampleMotion:()=>({pose:capturePose(playerBody,sim.player),
         ride:sim.player.mode==='drive' && sim.vehicle?packCar(sim.vehicle):null,awake:!paused&&!mapOpen&&!document.hidden,heat:sim.heat}),
       sample:()=>{

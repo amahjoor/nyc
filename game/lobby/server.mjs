@@ -3,6 +3,7 @@ import {accountMailer} from './account-mail.mjs';
 import {createServer} from 'node:http';
 import {readFileSync} from 'node:fs';
 import {createPickupSessions} from './pickup-sessions.mjs';
+import {createSliceSessions} from './slice-sessions.mjs';
 import {pathToFileURL} from 'node:url';
 import {WebSocketServer, WebSocket} from 'ws';
 import {LEGACY_PROTOCOL,PROTOCOL,TICK_MS,RADIUS,MAX_NEARBY,MODES,SIGNALS,SPRINT,SPRINT_REWARD,COLOURS} from '../dist/lobby-protocol.js';
@@ -20,6 +21,8 @@ const withinGate = (p, gate) => p.space==='street' && Math.hypot(p.x-gate.x,p.z-
 export function createLobby({limit=512, origins=null, accounts=null, accountOrigins=new Set(), clock=()=>performance.now()}={}) {
   if (!Number.isInteger(limit) || limit<1 || limit>4096) throw Error('Capacity must be 1–4096');
   const players = new Map(), pickup=createPickupSessions(courts,send);
+  const slices=createSliceSessions({send,accounts,players});
+  let sliceClock=clock();
   let pickupClock=clock();
   const pickupTimer=setInterval(()=>{
     const now=clock();pickup.advance((now-pickupClock)/1000,Date.now());pickupClock=now;
@@ -90,10 +93,10 @@ export function createLobby({limit=512, origins=null, accounts=null, accountOrig
       profiles:new Map(),pose:null,ride:null,awake:true,heat:0,lastState:0});
     if (account) { const saved=accounts.profile(account); p.profile=saved.design; p.revision=saved.revision; }
     players.set(id,p);
-    send(ws,{type:'welcome',id,name,capacity:limit,pickup:p.modern});
+    send(ws,{type:'welcome',id,name,capacity:limit,pickup:p.modern,pizzaShift:p.modern?2:0});
     ws.on('pong',()=>{p.alive=true;});
     ws.on('error',()=>ws.terminate());
-    ws.on('close',()=>{pickup.leave(p,false);players.delete(id);});
+    ws.on('close',()=>{pickup.leave(p,false);slices.leave(p,false);players.delete(id);});
     ws.on('message',(bytes,binary)=>{
       if(ws.readyState!==WebSocket.OPEN) return;
       const now=Date.now();
@@ -102,7 +105,10 @@ export function createLobby({limit=512, origins=null, accounts=null, accountOrig
       let m;
       try{m=JSON.parse(bytes);}catch{return ws.close(1007,'Invalid JSON');}
       if(!Array.isArray(m)) return ws.close(1008,'Invalid message');
-      if(p.modern && m[0]==='pickup'){
+      if(p.modern && m[0]==='pizzaShift'){
+        slices.message(p,m,now);
+        if(p.sliceRoom && p.gate!==null){p.gate=null;send(ws,{type:'race',gate:null});}
+      }else if(p.modern && m[0]==='pickup' && !p.sliceRoom){
         pickup.message(p,m,now);
       }else if(m[0]==='state'){
         const [,x,y,z,angle,mode,space,tint]=m;
@@ -149,7 +155,7 @@ export function createLobby({limit=512, origins=null, accounts=null, accountOrig
         if(ok){p.contactAt=now;send(h.ws,{type:'contact',event:e,space:p.space,source:{x:p.x,y:p.y,z:p.z}});}
       }else if(m[0]==='signal' && Number.isInteger(m[1]) && SIGNALS[m[1]] && now-p.signalAt>1500){
         p.signal=m[1];p.signalAt=now;
-      }else if(m[0]==='sprint' && p.gate===null){
+      }else if(m[0]==='sprint' && p.gate===null && !p.sliceRoom){
         p.gate=0;send(ws,{type:'race',gate:0});
       }else if(m[0]==='cancel'){
         p.gate=null;send(ws,{type:'race',gate:null});
@@ -157,6 +163,7 @@ export function createLobby({limit=512, origins=null, accounts=null, accountOrig
     });
   });
   const tick=setInterval(()=>{
+    const stamp=clock();slices.advance(Math.max(0,stamp-sliceClock)/1000,Date.now());sliceClock=stamp;
     pickup.broadcast();
     const grid=new Map(), localLists=new Map(), now=Date.now();
     const heading='{"type":"snapshot","online":'+players.size+',"best":'+JSON.stringify(best)+',"near":[';
@@ -229,6 +236,7 @@ export function createLobby({limit=512, origins=null, accounts=null, accountOrig
     }
   },15000);
   return {server, async close(){
+    slices.settle(Infinity);
     clearInterval(tick);clearInterval(heartbeat);clearInterval(pickupTimer);
     for(const p of players.values())p.ws.terminate();
     sockets.close();

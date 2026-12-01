@@ -1,4 +1,6 @@
 import * as THREE from './vendor/three.module.min.js';
+import { pieModel } from './slice-rush.js';
+import { pizzaModels } from './slice-props.js';
 import { remoteCharacter } from './online-avatar.js';
 import { SCENE_INTERVAL } from './shared-scene.js';
 import { buildCar, createCarMaterial, wheelGeometry, WHEEL } from './vehicle-model.js';
@@ -74,14 +76,14 @@ const validPeer = row => Array.isArray(row) && row.length===9 && Number.isSafeIn
   Number.isInteger(row[6]) && MODES[row[6]] && Number.isInteger(row[7]) && COLOURS[row[7]] &&
   Number.isInteger(row[8]) && row[8]>=-1 && row[8]<SIGNALS.length;
 
-export function createLobbyUI({scene,layers,sample,travel,route,showOnMap,announce,getShop,city,sampleMotion,account,offline,onPickup,pickupShirt}){
+export function createLobbyUI({scene,layers,sample,travel,route,showOnMap,announce,getShop,city,sampleMotion,account,offline,onPickup,pickupShirt,onSlice,onJoined}){
   const el=id=>document.getElementById('lobby-'+id);
   const peers=new Map(),dialog=el('dialog');
-  const designs=new Map(), motion=new Map(), walkers=[];
+  const designs=new Map(), motion=new Map(), walkers=[], kitchenHands=new Map(), pies=pizzaModels();
   let doorSentAt=-Infinity;
   let id=0, host=0, seconds=0, serverTimeAt=0, publishedAt=-Infinity;
   let socket=null, joined=false, me='',capacity=0,online=0,lastSent=-Infinity,gate=null,best='',lastList='',space=null;
-  let assignedTint=0, connecting=false, pickup=false;
+  let assignedTint=0, connecting=false, pickup=false, slices=false;
   function controls(){
     el('join').disabled=!!socket || connecting;el('leave').hidden=!socket;
     el('logout').hidden=!account.profile;
@@ -95,7 +97,7 @@ export function createLobbyUI({scene,layers,sample,travel,route,showOnMap,announ
   function reset(message){
     if(gate!==null)route(null,SPRINT[gate]);
     serverTimeAt=0;city.disconnect();designs.clear();motion.clear();host=0;id=0;publishedAt=-Infinity;
-    clearPeers();offline();joined=false;pickup=false;onPickup?.({court:null});socket=null;gate=null;best='';space=null;
+    kitchenHands.clear();clearPeers();offline();joined=false;pickup=false;slices=false;onPickup?.({court:null});onSlice?.({disconnected:true});socket=null;gate=null;best='';space=null;
     el('status').textContent=message;el('near').textContent='';el('race').textContent='Start Broadway sprint · $5,000';controls();
   }
   function leave(){
@@ -121,13 +123,22 @@ export function createLobbyUI({scene,layers,sample,travel,route,showOnMap,announ
       let m;try{m=JSON.parse(event.data);}catch{return conn.close(1002,'Invalid lobby message');}
       if(!m || typeof m!=='object')return;
       if(m.type==='welcome' && typeof m.name==='string'){
-        clearTimeout(timeout);joined=true;pickup=m.pickup===true;id=m.id;me=m.name;assignedTint=(m.id-1)%COLOURS.length;capacity=m.capacity;online=1;lastSent=-Infinity;controls();
+        clearTimeout(timeout);joined=true;pickup=m.pickup===true;slices=m.pizzaShift===2;id=m.id;me=m.name;assignedTint=(m.id-1)%COLOURS.length;capacity=m.capacity;online=1;lastSent=-Infinity;controls();
 
         el('status').textContent='Connected as '+me;
         if (closeOnWelcome && dialog.open) {
           dialog.close();
           announce('Connected to the online lobby · ' + me);
         }
+        onJoined?.();
+      }else if(joined && m.type==='pizzaShift'){
+        if(!m.error){
+          kitchenHands.clear();
+          for(const t of m.state?.tickets||[])if(t.holder!=null)kitchenHands.set(t.holder,pieModel(t));
+        }
+        onSlice?.(m);
+      }else if(joined && m.type==='pizzaPay' && Number.isSafeInteger(m.balance)){
+        account.updateBalance(m.balance);controls();
       }else if(joined && m.type==='pickup'){
         onPickup?.(m);
       }else if(joined && m.type==='appearance'){
@@ -218,6 +229,14 @@ export function createLobbyUI({scene,layers,sample,travel,route,showOnMap,announ
     return true;
   }
   return {walkers,get joined(){return joined;},get supportsPickup(){return joined&&pickup;},
+    get supportsSliceRush(){return joined && slices;},
+    sendSlice(...command){
+      if(!joined || !slices || socket?.readyState!==WebSocket.OPEN)return false;
+      const local=sample();
+      if(!local)return false;
+      socket.send(JSON.stringify(['state',local.x,local.y,local.z,local.angle,MODES.indexOf(local.mode),local.space,assignedTint]));
+      socket.send(JSON.stringify(['pizzaShift',...command]));return true;
+    },
     sendPickup(command,value){
       if(!joined || !pickup || socket?.readyState!==WebSocket.OPEN)return false;
       socket.send(JSON.stringify(['pickup',command,value]));return true;
@@ -260,6 +279,15 @@ export function createLobbyUI({scene,layers,sample,travel,route,showOnMap,announ
       const state=motion.get(peerId);
       p.figure.visible=!(p.mode>=1 && p.mode<=3 && state?.ride);
       p.character.frame(state?.pose,p.figure.rotation.y,f,now,pickupShirt?.(peerId));
+      const key=kitchenHands.get(peerId);
+      if(key!==p.pie?.userData.key){
+        p.pie?.removeFromParent();p.pie=null;
+        if(key){
+          p.pie=pies.sample(key);p.pie.userData.key=key;
+          p.pie.traverse(c=>layers.forEach(layer=>c.layers.enable(layer)));p.group.add(p.pie);
+        }
+      }
+      if(p.pie)p.character.placeCarry(p.pie,p.figure.rotation.y);
     }
   }};
 }

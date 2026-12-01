@@ -10,6 +10,12 @@ import {DatabaseSync} from 'node:sqlite';
 import {openAccounts} from './accounts.mjs';
 import {accountMailer} from './account-mail.mjs';
 import {createLobby} from './server.mjs';
+import {planRoom} from '../dist/interiors.js';
+import {pizzaVenue} from '../dist/slice-venue.js';
+import {roomPoint} from '../dist/room.js';
+import {pathsFromDoor} from '../dist/room-walk.js';
+import {withinCheckoutReach} from '../dist/checkout-model.js';
+import {createSliceSessions} from './slice-sessions.mjs';
 import {PROTOCOL,SPRINT} from '../dist/lobby-protocol.js';
 import WebSocket from 'ws';
 
@@ -287,6 +293,75 @@ test('public lobby uses saved characters, tracks sprint cash, and resists client
   await accounts.request('logout',{},a.token);
   assert.equal((await disconnected)[0],4401);
 });
+
+function neighborhoodPizzeria(){
+  const place={id:'0,0:43',name:'NY FRESH PIZZA',kind:'pizza',group:'food',x:56,z:603};
+  const plan=planRoom({place,x:56,z:603,nx:0,nz:-1,tx:1,tz:0,width:7},(x,z)=>z<=613);
+  return pizzaVenue(plan,4);
+}
+test('clock-in checks the licensed shop, actual register and native room before opening a shift',()=>{
+  const sent=[],ws={readyState:1,bufferedAmount:0},p={id:1,ws,seen:true,mode:0,space:'street',x:56,y:4,z:603};
+  const session=createSliceSessions({send:(_,m)=>sent.push(structuredClone(m)),players:new Map([[p.id,p]])});
+  const v=neighborhoodPizzeria();
+  function clock(venue,now){session.message(p,['pizzaShift','clock',venue],now);}
+  clock(v,1000);assert.ok(sent.at(-1).error);
+  p.space='room/0,0:0';clock({...v,id:'0,0:0'},2000);assert.ok(sent.at(-1).error);
+  p.space=v.oven.space;Object.assign(p,{x:500,z:400});clock({...v,register:{...v.register,sx:500,sz:400}},3000);
+  assert.ok(sent.at(-1).error);assert.ok(!p.sliceRoom);
+  Object.assign(p,{x:v.register.sx,z:v.register.sz});clock(v,4000);const initial=sent.at(-1).state;
+  assert.equal(initial.cooks.length,1);
+  const act=(rev,now)=>session.message(p,['pizzaShift','act',initial.run,rev,'stretch',1],now);
+  p.space='street';act(initial.revision,4300);assert.equal(sent.at(-1).state.tickets[0].stage,'waiting');
+  p.space=v.board.space;Object.assign(p,{x:v.board.sx,z:v.board.sz});ws.bufferedAmount=70000;
+  act(initial.revision,4700);assert.equal(sent.at(-1).state.tickets[0].stage,'waiting');
+  ws.bufferedAmount=0;session.advance(.1,5000);assert.equal(sent.at(-1).state.tickets[0].stage,'dough');
+});
+test('two signed-in cooks in the same city pizzeria share a pie and each receives exactly one account payout',async t=>{
+  const inbox=mailbox(),accounts=openAccounts(':memory:',inbox),lobby=createLobby({accounts,clock:()=>performance.now()*12});
+  t.after(()=>lobby.close());lobby.server.listen(0,'127.0.0.1');await once(lobby.server,'listening');
+  const url='ws://127.0.0.1:'+lobby.server.address().port+'/lobby';
+  const place={id:'-1,0:363',name:'PIZZA TWIST',kind:'pizza',group:'food',x:-192,z:367};
+  const plan=planRoom({place,x:place.x,z:place.z,nx:0,nz:-1,tx:1,tz:0,width:7,skew:.32},(x,z)=>z<=place.z+10);
+  const v=pizzaVenue(plan,4),till=plan.register;
+  const approaches=pathsFromDoor(plan,.25,.35).filter(n=>withinCheckoutReach(till,n))
+    .map(n=>({...n,along:(n.a-till.a)*till.da+(n.b-till.b)*till.db,d:Math.hypot(n.a-till.a,n.b-till.b)}))
+    .sort((a,b)=>b.d-a.d);
+  async function cook(login){
+    const {token}=await register(accounts,inbox,login);await accounts.request('save',{revision:0,design:{v:2,height:1.74}},token);
+    const {ticket}=await accounts.request('join',{},token),ws=new WebSocket(url,[PROTOCOL,'cj-ticket.'+ticket]);
+    assert.equal((await wait(ws,m=>m.type==='welcome')).pizzaShift,2);
+    const send=(...m)=>ws.send(JSON.stringify(m));
+    return {ws,token,send,stand:q=>send('state',q.sx,q.floor,q.sz,0,0,q.space,0)};
+  }
+  const a=await cook('baker_one'),b=await cook('runner_two');
+  for(const [c,side] of [[a,-1],[b,1]]){
+    const at=approaches.find(n=>side*n.along>.34);
+    assert.ok(at);
+    const [sx,sz]=roomPoint(plan,at.a,at.b);
+    c.stand({...v.register,sx,sz});const clocked=wait(c.ws,m=>m.type==='pizzaShift' && m.state);c.send('pizzaShift','clock',v);await clocked;
+  }
+  let shared;
+  async function act(c,key,op,want){
+    c.stand(v[key]);
+    await new Promise(r=>setTimeout(r,250));
+    const got=wait(b.ws,m=>m.type==='pizzaShift' && m.state?.tickets[0].stage===want);
+    c.send('pizzaShift','act',1,shared?.revision||2,op,1);shared=(await got).state;
+  }
+  for(const [op,stage] of [['stretch','dough'],['sauce','sauced'],['cheese','cheesed'],['top','prepared']])await act(a,'board',op,stage);
+  await act(b,'board','lift','raw');await act(b,'oven','load','oven');
+  shared=(await wait(b.ws,m=>m.type==='pizzaShift' && m.state?.tickets[0].rang)).state;
+  await act(a,'oven','unload','baked');await act(a,'pass','box','boxed');await act(b,'pass','take','carrying');
+  const paid=Promise.all([a,b].map(c=>wait(c.ws,m=>m.type==='pizzaPay')));
+  await act(b,'register','serve','served');const balances=(await paid).map(m=>m.balance);
+  assert.deepEqual(balances,[shared.earned*8,shared.earned*8]);assert.equal(shared.served,1);
+  const again=wait(b.ws,m=>m.type==='pizzaShift' && m.state);b.send('pizzaShift','act',1,shared.revision,'serve',1);await again;
+  assert.equal((await accounts.request('profile',{},a.token)).balance,balances[0]);
+  assert.equal((await accounts.request('profile',{},b.token)).balance,balances[1]);
+  const remaining=wait(b.ws,m=>m.type==='pizzaShift' && m.state?.cooks.length===1);a.ws.close();await remaining;
+  assert.equal(shared.venue.id,v.id);b.ws.close();
+});
+
+
 for(const sport of ['soccer','basketball'])test('two real clients share pickup '+sport+' and the server rejects a remote join',async t=>{
   const {courts}=JSON.parse(readFileSync(new URL('../dist/courts.json',import.meta.url)));
   const id=courts.findIndex(c=>c.sport===sport),court=courts[id];

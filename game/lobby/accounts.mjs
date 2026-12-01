@@ -244,7 +244,10 @@ export function openAccounts(path, {sendCode, now=Date.now}={}) {
   }
   const addCash=db.prepare('UPDATE players SET balance=balance+? WHERE id=? RETURNING balance');
   function reward(id,dollars){return addCash.get(dollars,id).balance;}
-  return {request,profile,redeem,identify,reward,onRevoke(callback){disconnected=callback;},close:()=>db.close()};
+  function rewardCrew(credits){
+    return transaction(()=>new Map(Array.from(credits,([id,dollars])=>[id,reward(id,dollars)])));
+  }
+  return {request,profile,redeem,identify,reward,rewardCrew,onRevoke(callback){disconnected=callback;},close:()=>db.close()};
 }
 
 export function accountRoutes(accounts, allowedOrigins, updated) {

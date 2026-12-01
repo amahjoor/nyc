@@ -53,6 +53,13 @@ export function remoteCharacter(group, layers, getShop) {
         body.bones[i].quaternion.slerp(target,f);
       }
     },
+    placeCarry(prop,heading){
+      const hand=body?.bones[body.rig.index.get('hand_l')];
+      if(hand){
+        hand.getWorldPosition(prop.position);group.worldToLocal(prop.position);prop.position.y+=.025;
+      }else prop.position.set(.15*Math.cos(heading)+.28*Math.sin(heading),1.02,.28*Math.cos(heading)-.15*Math.sin(heading));
+      prop.rotation.y=heading;
+    },
     dispose(){disposed=true;if(body){group.remove(body.mesh);body.dispose();}}
   };
 }
