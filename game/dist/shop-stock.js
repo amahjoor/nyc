@@ -17,7 +17,7 @@ const haircuts = [['Close crop','short01',25],['Side part','short03',30],['Short
   ['Shag','cortu_shaggy_green_hair',55],['Shoulder length','sonntag78_junglebook_hair',45],['Long and straight','culturalibre_hair_01',50],['Fringe','cortu_straight_bangs',45],
   ['Blunt bob','toigo_blunt_bob',45],['Blunt bob with fringe','toigo_blunt_bob_with_bangs',48],['Curled-under bob','toigo_curled_under_bob',48],['Inverted bob','toigo_inverted_bob',50],
   ['Rounded bob','littleright_bobcut_hair',42],['Bun','rehmanpolanski_hair_bun_brown',40],['French braid','elvs_french_braid_variation',70],['Double braid','elvs_double_mh_braid',75],['Loose braid','elvs_unkempt_french_braid',65]]
-  .map(([name,hair,price])=>({sku:'cut-'+hair,name,price,slot:'hair',design:{hair,hat:'none'},effect:'groom'}));
+  .map(([name,hair,price])=>({sku:'cut-'+hair,name,price,slot:'hair',design:{hair},effect:'groom'}));
 const phones = [
   { sku:'phone-slate', name:'Handset · Slate', price:199, model:'phone', color:'#6e7d86' },
   { sku:'phone-rose', name:'Handset · Rose', price:249, model:'phone', color:'#aa8277' },

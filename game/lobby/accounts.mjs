@@ -230,7 +230,8 @@ export function openAccounts(path, {sendCode, now=Date.now}={}) {
        Object.keys(design.dials).some(key=>!dials.has(key))) throw fail(400,'Choose a design from the character catalog.');
     design.dials = Object.fromEntries(Object.entries(design.dials).sort(([a],[b])=>a.localeCompare(b)));
     const cost = current.design && Object.keys({...current.design,...design}).some(k =>
-      !WARDROBE_KEYS.includes(k) && JSON.stringify(design[k]) !== JSON.stringify(current.design[k])) ? REBUILD_PRICE : 0;
+      !WARDROBE_KEYS.includes(k) && !(body.service==='haircut' && (k==='hair' || k==='hairColour')) &&
+      JSON.stringify(design[k]) !== JSON.stringify(current.design[k])) ? REBUILD_PRICE : 0;
     if (cost && body.acceptPrice !== cost) throw fail(400,'Confirm the rebuild price before saving.');
     if (current.balance < cost) throw fail(409,'You need $100,000 in online cash to rebuild.');
     const serialized = JSON.stringify(design);

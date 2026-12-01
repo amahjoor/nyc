@@ -212,8 +212,8 @@ export function onlineAccount({apply}) {
   return {enter, get open(){return active?.open;}, get profile(){return profile;}, async join(){
     const {ticket}=await rpc('join');
     return {url:(await configured).href,ticket};
-  }, async wear(design){
-    profile=await rpc('save',{design,revision:profile.revision,acceptPrice:0});apply(profile.design);
+  }, async wear(design,service){
+    profile=await rpc('save',{design,revision:profile.revision,acceptPrice:0,service});apply(profile.design);
   }, async logout(){
     if(token) {
       try { await rpc('logout'); }

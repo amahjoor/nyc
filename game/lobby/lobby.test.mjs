@@ -152,6 +152,21 @@ test('creation and wardrobe are free, paid edits commit once and accounts surviv
   assert.ok(store.redeem(ticket.ticket));assert.equal(store.redeem(ticket.ticket),null);
 });
 
+test('a shop haircut saves the cut, dye and original hat on the account',async t=>{
+  const inbox=mailbox(),store=openAccounts(':memory:',inbox);
+  t.after(()=>store.close());
+  const {token}=await register(store,inbox,'haircut_guest');
+  const save=body=>store.request('save',body,token);
+  const first=await save({revision:0,design:{v:2,height:1.75,hat:'fedora01'}});
+  const design={...first.design,hair:'short03',hairColour:'#6d4429'};
+  const styled=await save({revision:first.revision,service:'haircut',design});
+  assert.equal(styled.design.hair,'short03');
+  assert.equal(styled.design.hairColour,'#6d4429');
+  assert.equal(styled.design.hat,'fedora01');
+  assert.equal(styled.balance,first.balance);
+  await assert.rejects(save({revision:styled.revision,service:'haircut',design:{...design,height:1.86}}),{status:400});
+});
+
 test('email verification gates signup and sign-in, and a password reset revokes old access',async t=>{
   const inbox=mailbox();
   let time=0;

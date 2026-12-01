@@ -2747,6 +2747,36 @@ test('the interaction menu opens the shop’s fitting catalog from the sales flo
   }finally{app.close();}
 });
 
+test('the haircut view orbits with the pointer and the arrows choose a cut and color',async()=>{
+  const app=await bootHarness();
+  try{
+    app.click('start-button');app.click('view-button');app.frames(2);
+    const sim=app.simulation(),p=sim.player,{x,z}=p,place={id:'village-barbers',kind:'barber',name:'Village Barbers'};
+    assert.ok(sim.enterRoom({place,name:place.name,x,z,nx:1,nz:0,tx:0,tz:1,width:7,depth:9,things:[],staff:[{a:2,b:6}]}));
+    Object.assign(sim.room,{a:0,b:2});p.x=x-2;sim.cash=100;
+    const view=app.elements.get('haircut-view'),colour=app.elements.get('hair-colour-name');
+    view.getBoundingClientRect=()=>({left:0,top:0,width:1068,height:900});
+    const camera=app.window.nycGame.graphics.camera;
+    const choose=name=>app.elements.get('interaction-options').children.find(button=>button.children[0].textContent===name).click();
+    const press=code=>{app.key(code);app.key(code,false);};
+    const enter=()=>{interactionChoice(app,'Nearby interactions');choose('Hair');app.frames(4);};
+    enter();assert.equal(view.hidden,false);assert.ok(camera.view.enabled);
+    const first=colour.textContent,start=camera.position.clone(),heading=p.angle;
+    press('ArrowRight');app.frames(4);assert.notEqual(colour.textContent,first);
+    assert.ok(camera.position.distanceTo(start)<.04);
+    view.dispatch('pointerdown',{pointerId:1,clientX:500,clientY:390});
+    view.dispatch('pointermove',{pointerId:1,clientX:355,clientY:410});
+    view.dispatch('pointerup',{pointerId:1});app.frames(24);
+    assert.ok(camera.position.distanceTo(start)>.4);assert.equal(p.angle,heading);
+    press('Escape');app.frames(2);assert.equal(sim.cash,100);assert.ok(view.hidden && !camera.view.enabled);
+    enter();assert.equal(colour.textContent,first);press('ArrowDown');press('Enter');
+    assert.equal(app.elements.get('interaction-title').textContent,'Side part');
+    press('ArrowLeft');choose('Pay for the cut');assert.equal(sim.cash,70);
+    press('Escape');app.frames(2);assert.ok(view.hidden && !camera.view.enabled);
+    assert.equal(app.errors.length,0,app.errors[0]?.stack);
+  }finally{app.close();}
+});
+
 test('a burger restaurant accepts a courier pickup at the counter and offers its own playable kitchen',async()=>{
   const app=await bootHarness();
   try{

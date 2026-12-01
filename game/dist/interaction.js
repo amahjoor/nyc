@@ -6,12 +6,43 @@ import { formatMoney } from './money.js';
 export function createInteraction({ $, onOpenChange, checking=()=>null }) {
   const panel = $('interaction'), options = $('interaction-options'), leave = $('interaction-close');
   let session = null, controls = [], selected = 0;
+  const haircutView=$('haircut-view');
+  let orbit=null;
+  function endOrbit(){
+    if(orbit && haircutView.hasPointerCapture?.(orbit.id))haircutView.releasePointerCapture(orbit.id);
+    orbit=null;
+  }
+  haircutView.addEventListener('pointerdown',event=>{
+    if(!session?.haircut || orbit || event.button!==0 || event.isPrimary===false)return;
+    event.preventDefault();
+    orbit={id:event.pointerId,x:event.clientX,y:event.clientY};
+    haircutView.setPointerCapture(event.pointerId);
+  });
+  haircutView.addEventListener('pointermove',event=>{
+    if(!orbit || orbit.id!==event.pointerId)return;
+    session.haircut.orbit((orbit.x-event.clientX)*.009,(event.clientY-orbit.y)*.005);
+    orbit.x=event.clientX;orbit.y=event.clientY;
+  });
+  for(const name of ['pointerup','pointercancel','lostpointercapture'])haircutView.addEventListener(name,event=>{
+    if(orbit?.id===event.pointerId)endOrbit();
+  });
+  function changeColour(step){
+    if(!session?.haircut)return;
+    const {name,value}=session.haircut.colour(step);
+    $('hair-colour-name').textContent=name;
+    $('hair-colour-swatch').style.backgroundColor=value;
+  }
+  for(const [id,step] of [['hair-colour-prev',-1],['hair-colour-next',1]]){
+    $(id).addEventListener('mousedown',e=>e.preventDefault());
+    $(id).addEventListener('click',()=>changeColour(step));
+  }
 
   function close() {
     if (!session) return;
     session.onClose?.();
     session = null;
     controls = [];
+    endOrbit();haircutView.hidden=true;
     panel.hidden = true;
     $('street-talk').hidden=true;
     $('street-history').replaceChildren();$('street-choices').replaceChildren();
@@ -106,12 +137,12 @@ export function createInteraction({ $, onOpenChange, checking=()=>null }) {
     controls[selected].focus();
   }
 
-  function openList(title, rows, onPick, { message = '', cash, available = () => true, index = 0, onClose, onRotate, onFocus, kitchen, slip } = {}) {
+  function openList(title, rows, onPick, { message = '', cash, available = () => true, index = 0, onClose, onRotate, onFocus, haircut, kitchen, slip } = {}) {
     if (!available()) { close(); return; }
     const opening = !session;
     $('street-talk').hidden=true;
     session?.onClose?.();
-    const current = { available, onClose, onRotate, kitchen, slip };
+    const current = { available, onClose, onRotate, haircut, kitchen, slip };
     paper.hidden=!slip;paper.style.transform='';paper.classList.remove('moving');
     if(slip){
       $('work-slip-from').textContent=slip.from;$('work-slip-item').textContent=slip.item;
@@ -119,6 +150,8 @@ export function createInteraction({ $, onOpenChange, checking=()=>null }) {
     }
     $('kitchen-worktop').hidden=!kitchen;
     session = current;
+    endOrbit();haircutView.hidden=!haircut;$('hair-colour').hidden=!haircut;
+    if(haircut)changeColour(0);
     $('interaction-title').textContent = title;
     $('interaction-message').textContent = message;
     $('interaction-message').hidden = !message;
@@ -158,7 +191,10 @@ export function createInteraction({ $, onOpenChange, checking=()=>null }) {
         button.append(note);
       }
       button.addEventListener('focus', () => { selected = controls.indexOf(button); onFocus?.(row); });
-      if(onFocus)button.addEventListener('pointerenter',()=>{if(session===current)onFocus(row);});
+      if(onFocus)button.addEventListener('pointerenter',()=>{
+        if(session!==current || button.disabled)return;
+        if(haircut)button.focus({preventScroll:true});else onFocus(row);
+      });
       button.addEventListener('click', () => {
         if (session !== current || button.disabled) return;
         const valid = available();
@@ -253,8 +289,11 @@ export function createInteraction({ $, onOpenChange, checking=()=>null }) {
       if (key==='Enter') { event.preventDefault();if(!event.repeat && !session.busy)session.send();return true; }
       if (!['ArrowUp','ArrowDown','Tab','Escape'].includes(key)) return true;
     }
-    if (session.onRotate && (key === 'ArrowLeft' || key === 'ArrowRight')) {
-      event.preventDefault(); session.onRotate(key === 'ArrowLeft' ? -.22 : .22); return true;
+    if ((session.haircut || session.onRotate) && (key === 'ArrowLeft' || key === 'ArrowRight')) {
+      event.preventDefault();
+      const step=key==='ArrowLeft'?-1:1;
+      if(session.haircut)changeColour(step);else session.onRotate(step*.22);
+      return true;
     }
     if (['ArrowUp', 'ArrowDown', 'Tab', 'Enter', 'Backspace', 'Escape'].includes(key)) {
       event.preventDefault();

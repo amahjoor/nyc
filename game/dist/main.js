@@ -252,6 +252,7 @@ let playerStride=0, strideClock=0;
 // The player's own body (grown from the design saved by the character page), what moves it, and the street's figures.
 let sessionAppearance=null;
 let playerBody=null, playerDesign='', animator=null, moves=null, figures=null, bodyShop=null;
+let playerHairColour=null;
 let gunSeen=0, brandished=-99;
 let foodHand=null;
 let doorDebris=null, carSmoke=null, playerGun=null, gunWatch=0, endingShown=null;
@@ -565,7 +566,7 @@ const input=new Input(canvas, action, interfaceKey, weaponControls, index=>{
   }
   if(interaction?.open){
     if(index===8){interaction.close();return true;}
-    const key=({0:'Enter',1:'Escape',12:'ArrowUp',13:'ArrowDown'})[index];
+    const key=({0:'Enter',1:'Escape',12:'ArrowUp',13:'ArrowDown',14:'ArrowLeft',15:'ArrowRight'})[index];
     if(key)interaction.handleKey({key,preventDefault(){}});
     return true;
   }
@@ -604,8 +605,8 @@ function phoneCameraActive(){return phone?.open && phone.screen==='camera';}
 let tryOnLook=null, fitting=null, streetLitter=null, streetScans=null;
 // For each part: how high on the body the camera looks (a share of their height), how far back it stands (the same), and
 // how much it rises for each metre it stands back.
-const FITTING={hair:[.9,.36,.05],top:[.68,.8,.06],bottom:[.32,.95,.08],shoes:[.07,.5,.4],bag:[.6,.85,.06]};
-const fittingEye=new THREE.Vector3();
+const FITTING={top:[.68,.8,.06],bottom:[.32,.95,.08],shoes:[.07,.5,.4],bag:[.6,.85,.06]};
+const fittingEye=new THREE.Vector3(),hairFocus=new THREE.Vector3(),hairOrbit=new THREE.Vector3();
 function nearbyATM(){
   const room=sim.room;
   if(room?.style!=='bank' || sim.player.mode!=='walk' || sim.seat || sim.ending)return null;
@@ -661,6 +662,7 @@ function roomStandBack(room,view,height,most){
 }
 /** The camera while something is being tried on: in front of the player, on the part of them being chosen, inside the room. */
 function updateFittingCamera(p,dt){
+  if(fitting.slot==='hair'){updateHaircutCamera(p,dt);return;}
   const room=sim.room,tall=playerBody?.rig.height||PLAYER_LOOK.height||1.76,[at,away,rise]=FITTING[fitting.slot]||FITTING.top;
   const floor=roomGroup?.userData.floorY??p.y??0,height=tall*at+(p.y??floor)-floor,want=tall*away;
   const standBack=turn=>room?roomStandBack(room,p.angle+turn+Math.PI,height,want):want;
@@ -681,6 +683,40 @@ function updateFittingCamera(p,dt){
   camera.lookAt(p.x,floor+height,p.z);
   // Where it cannot stand as far back as it would like, it takes in the same picture with a wider lens.
   camera.near=.025;camera.fov=clamp(2*Math.atan(Math.tan(22*Math.PI/180)*want/back)*180/Math.PI,44,78);camera.updateProjectionMatrix();
+  chaseHeight=null;chaseEyeOffset=null;snapChase=true;
+}
+
+function updateHaircutCamera(p,dt){
+  const room=sim.room,tall=playerBody?.rig.height || PLAYER_LOOK.height;
+  if(playerBody?.mesh.visible)playerBody.eyePosition(hairFocus);
+  else hairFocus.set(p.x,p.y+tall-.12+seatEyeOffset(sim.seat,tall),p.z);
+  // Orbit through the head centre, slightly below the eyes, with the shoulders in frame.
+  hairFocus.x-=Math.sin(p.angle)*.065;hairFocus.z-=Math.cos(p.angle)*.065;
+  hairFocus.y-=.085*tall/1.76;
+  const want=tall*.71;
+  function reach(turn){
+    const a=p.angle+turn,tilt=fitting.tilt;
+    hairOrbit.set(Math.sin(a)*Math.cos(tilt),Math.sin(tilt),Math.cos(a)*Math.cos(tilt));
+    return Math.max(.025,roomRayDistance(room,hairFocus,hairOrbit,want+.055)-.055);
+  }
+  if(fitting.fresh){
+    let best=0;
+    for(const turn of [0,.45,-.45,.9,-.9,1.5,-1.5,2.3,-2.3,Math.PI]){
+      const back=reach(turn);
+      if(back>best+.015){fitting.turn=turn;best=back;}
+      if(back>=want-.02)break;
+    }
+    fitting.angle=fitting.turn;fitting.fresh=false;
+  }
+  fitting.angle=THREE.MathUtils.damp(fitting.angle,fitting.turn,16,dt);
+  const back=reach(fitting.angle);
+  camera.position.copy(hairFocus).addScaledVector(hairOrbit,back);
+  camera.lookAt(hairFocus);camera.near=.018;
+  const rect=$('haircut-view').getBoundingClientRect(),w=rect.width||innerWidth,h=rect.height||innerHeight;
+  const halfHeight=tall*Math.max(.235,.19*h/w);
+  camera.fov=THREE.MathUtils.radToDeg(2*Math.atan(Math.min(1.45,halfHeight/back)*innerHeight/h));
+  // Put the portrait in the middle of the area left open by the style list.
+  camera.setViewOffset(innerWidth,innerHeight,(innerWidth-w)/2-rect.left,(innerHeight-h)/2-rect.top,innerWidth,innerHeight);
   chaseHeight=null;chaseEyeOffset=null;snapChase=true;
 }
 function streetTargets(){
@@ -1030,17 +1066,16 @@ function action(name,event) {
         const getLook=()=>sessionAppearance || loadPerson();
         // What the list rests on is worn by the player's own body for as long as it rests there (null puts back their own).
         const tryOn=look=>{tryOnLook=look;dressPlayer();};
-        // The camera comes round to the part being chosen; ← and → turn it about them. A slot of null lets the camera go.
-        const fit=(slot,turn=0)=>{
+        const fit=(slot,turn=0,tilt=0)=>{
           if(!slot)fitting=null;
-          else if(fitting){fitting.slot=slot;fitting.turn+=turn*1.4;}
-          else fitting={slot,turn:0,fresh:true};
+          else if(fitting?.slot===slot){fitting.turn+=slot==='hair'?turn:turn*1.4;fitting.tilt=clamp(fitting.tilt+tilt,-.30,.55);}
+          else fitting={slot,turn:0,tilt:.035,fresh:true};
         };
         const putOn=item=>{
           keepFirstClothes(getLook(),item);
           const next=fittedLook(getLook(),item);
           if(onlineLobby?.joined){
-            account.wear(next).catch(error=>announce(error.message));return;
+            account.wear(next,item.slot==='hair'?'haircut':undefined).catch(error=>announce(error.message));return;
           }
           sessionAppearance=savePerson(next)?null:next; dressPlayer();
         };
@@ -1972,16 +2007,23 @@ function updateWeaponHUD(){
 }
 function dressPlayer() {
   if(!bodyShop)return;
-  const design=tryOnLook || sessionAppearance || loadPerson(),key=JSON.stringify(design);
+  const design=tryOnLook || sessionAppearance || loadPerson();
+  const {hairColour,...shape}=design,key=JSON.stringify(shape);
+  const dyeChanged=hairColour!==playerHairColour;
+  playerHairColour=hairColour;
   phoneHand?.tone(design.tone);
   if(sim) Object.assign(sim.player,{height:design.height,walkStyle:design.walkStyle,age:design.age});
   Object.assign(PLAYER_LOOK,{height:design.height,kit:design.sex>.5?KIT.woman:0,
     top:parseInt((design.topColour||'#d7774e').slice(1),16),bottom:parseInt((design.bottomColour||'#1c1d22').slice(1),16),
     skin:parseInt((design.tone||'#b98563').slice(1),16),hair:parseInt((design.hairColour||'#14110f').slice(1),16)});
-  if(key===playerDesign)return;
+  if(key===playerDesign){
+    if(dyeChanged)playerBody?.dyeHair(hairColour,design.browColour);
+    return;
+  }
   playerDesign=key;
   bodyShop(design,'close').then(built=>{
     if(key!==playerDesign)return;
+    built.look.hair=playerHairColour;built.look.brows=design.browColour || playerHairColour;
     if(playerBody){
       scene.remove(playerBody.mesh);playerBody.dispose();
       playerGun?.traverse(part=>{part.geometry?.dispose();part.material?.dispose();});
@@ -3201,6 +3243,11 @@ function updateShoulderCamera(p){
   chaseHeight=null;chaseEyeOffset=null;snapChase=true;
 }
 
+function playerCentreHeight(){
+  const tall=playerBody?.rig.height || PLAYER_LOOK.height,standing=tall*.54;
+  return sim.seat?THREE.MathUtils.lerp(standing,seatHeight(sim.seat)+.34*tall/1.76,sim.seat.weight):standing;
+}
+
 function updateCamera(dt) {
   const previousLookBackYaw=walkingLookBackYaw;
   walkingLookBackYaw=null;
@@ -3321,28 +3368,30 @@ function updateCamera(dt) {
   }
   if(indoorView){
     const room=sim.room,floor=roomGroup?.userData.floorY??p.y??0;
-    const targetHeight=1.45+(p.y??floor)-floor+seatEyeOffset(sim.seat,playerBody?.rig.height??PLAYER_LOOK.height);
+    const doorwayGap=Math.hypot(room.a,room.b);
+    const targetHeight=(p.y??floor)-floor+THREE.MathUtils.lerp(1.45,playerCentreHeight(),THREE.MathUtils.smoothstep(doorwayGap,.8,1.8));
     const sin=Math.sin(yaw),cos=Math.cos(yaw);
     const db=sin*room.nx+cos*room.nz,da=-(sin*room.tx+cos*room.tz)-(room.skew||0)*db;
     // Follow the sightline back from the player until a wall or tall fixture
     // would cover the camera. Keep a little space for the near plane.
     const pad=.16,b=Math.max(pad,room.b);
     roomSightline.origin.set(room.a,targetHeight,b);
-    roomSightline.direction.set(da,.45/2.3,db).normalize();
+    roomSightline.direction.set(da,.18,db).normalize();
     roomBounds.min.set(-room.width/2+pad,0,pad);
     roomBounds.max.set(room.width/2-pad,3,room.depth-pad);
     const reach=()=>Math.hypot(roomHit.x-room.a,roomHit.z-b);
-    let back=roomSightline.intersectBox(roomBounds,roomHit)?Math.min(2.3,reach(),Math.max(.03,Math.hypot(room.a,room.b)*1.4)):0;
+    let back=roomSightline.intersectBox(roomBounds,roomHit)?Math.min(2.7,reach(),Math.max(.03,doorwayGap*1.4)):0;
     for(const t of room.things){
-      if(t.y+t.h<targetHeight-pad||t.y>targetHeight+.45+pad)continue;
+      if(t===sim.seat?.fixture)continue;
+      if(t.y+t.h<targetHeight-pad||t.y>targetHeight+.50+pad)continue;
       roomBounds.min.set(t.a-t.w/2-pad,t.y-pad,t.b-t.d/2-pad);
       roomBounds.max.set(t.a+t.w/2+pad,t.y+t.h+pad,t.b+t.d/2+pad);
       if(roomBounds.containsPoint(roomSightline.origin)){back=0;break;}
       if(roomSightline.intersectBox(roomBounds,roomHit))back=Math.min(back,reach());
     }
     const x=p.x-room.nx*(b-room.b),z=p.z-room.nz*(b-room.b);
-    camera.position.set(x-sin*back,floor+targetHeight+.45*back/2.3,z-cos*back);
-    camera.lookAt(x+sin*.25,floor+targetHeight,z+cos*.25);
+    camera.position.set(x-sin*back,floor+targetHeight+.18*back,z-cos*back);
+    camera.lookAt(x,floor+targetHeight,z);
     camera.near=.025;camera.fov=57;camera.updateProjectionMatrix();
     chaseHeight=null;chaseEyeOffset=null;snapChase=false;return;
   }

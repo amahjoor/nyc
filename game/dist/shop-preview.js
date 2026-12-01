@@ -4,6 +4,7 @@ import { createHumanMesh } from './human-mesh.js';
 import { showroomModel,disposeSample } from './showroom-models.js';
 import { fittedLook, purchaseStock, ownsWearable, ownedWearables, wearing } from './shop-stock.js';
 import { fitPose } from './body-motion.js';
+import { HAIR_COLOURS } from './human-looks.js';
 
 import { servingMaterial } from './food-surface.js';
 import { servingGeometry } from './serving-models.js';
@@ -155,6 +156,31 @@ export function browseShop({$,sim,interaction,title,menu,available,order,getLook
   const known=new Set(SECTIONS.map(([slot])=>slot)), odd=worn.filter(item=>!known.has(item.slot));
   if(odd.length)sections.push({slot:'top',name:'More to wear',items:odd});
   const shelves=sections.filter(section=>section.items.length);
+  const colours=Object.entries(HAIR_COLOURS).map(([key,value])=>({
+    name:(key[0].toUpperCase()+key.slice(1)).replace(/[A-Z]/g,(c,i)=>i?' '+c.toLowerCase():c),value
+  }));
+  const currentColour=getLook().hairColour || HAIR_COLOURS.darkBrown;
+  let colourIndex=colours.findIndex(c=>c.value.toLowerCase()===currentColour.toLowerCase());
+  if(colourIndex<0)colourIndex=colours.push({name:'Current shade',value:currentColour})-1;
+  const selectedItem=item=>item.slot==='hair' ? {...item,design:{...item.design,hairColour:colours[colourIndex].value}} : item;
+  function preview(item){
+    const design=item && fittedLook(getLook(),selectedItem(item));
+    if(item?.slot==='hair'){
+      design.hat='none';
+      if(['buffalo hat','horned headpiece'].includes(design.bag))design.bag='none';
+    }
+    tryOn(design);
+  }
+  const hairControls=refresh=>({
+    orbit:(turn,tilt)=>fitting('hair',turn,tilt),
+    colour(step){
+      if(step){
+        colourIndex=(colourIndex+step+colours.length)%colours.length;
+        refresh();
+      }
+      return colours[colourIndex];
+    }
+  });
   // Going from one list to the next closes the first: what was being tried on is only put back if nothing takes its place.
   let leaving=0;
   const stay=()=>clearTimeout(leaving);
@@ -178,6 +204,7 @@ export function browseShop({$,sim,interaction,title,menu,available,order,getLook
   };
   const rack=(section,selected=0,note='')=>{
     stay();fitting(section.slot);
+    const cutting=section.slot==='hair';
     const rows=section.items.map(item=>({name:item.name,note:price(item),item}));
     rows.push(...checkout(()=>rack(section,selected)));
     rows.push({name:'Back to sections',back:true});
@@ -186,7 +213,7 @@ export function browseShop({$,sim,interaction,title,menu,available,order,getLook
     const show=row=>{
       if(row===shown)return;
       shown=row;clearTimeout(timer);
-      timer=setTimeout(()=>{if(shown===row)tryOn(row.item?fittedLook(getLook(),row.item):null);},row.item?140:0);
+      timer=setTimeout(()=>{if(shown===row)preview(row.item||null);},row.item?140:0);
     };
     interaction.openList(section.name+' · '+title,rows,row=>{
       clearTimeout(timer);
@@ -195,21 +222,24 @@ export function browseShop({$,sim,interaction,title,menu,available,order,getLook
       const item=row.item,at=section.items.indexOf(item);
       if(!available())return;
       const acquire=unpaid=>{
-        const result=purchaseStock(sim,shop,item,{unpaid,sale});
+        const chosen=selectedItem(item);
+        const result=purchaseStock(sim,shop,chosen,{unpaid,sale});
         if(!result)return rack(section,at);
-        applyLook(item);tryOn(null);
+        applyLook(chosen);tryOn(null);
         save();
-        rack(section,at,unpaid?'Payment due at the register.':item.slot==='hair'?'Done.':result.paid?'Bought, and on.':'Back on.');
+        rack(section,at,unpaid?'Payment due at the register.':cutting?item.name+' · '+colours[colourIndex].name+' · Paid':result.paid?'Bought, and on.':'Back on.');
       };
       if(ownsWearable(sim,item))return acquire(false);
-      stay();tryOn(fittedLook(getLook(),item));
+      stay();preview(item);
       interaction.openList(item.name,[
         {name:item.slot==='hair'?'Pay for the cut':'Buy and wear',note:price(item),disabled:purchaseLimit(sim)<item.price,unpaid:false},
         {name:item.slot==='hair'?'Get the cut and pay later':'Wear it and pay at checkout',note:price(item)+' due',unpaid:true},
         {name:'Back to selection',back:true},
-      ],choice=>choice.back?rack(section,at):acquire(choice.unpaid),{cash:sim.cash,available,onRotate:delta=>fitting(section.slot,delta),onClose:leave});
-    },{cash:sim.cash,index:selected,available,onFocus:show,onRotate:delta=>fitting(section.slot,delta),onClose:()=>{clearTimeout(timer);leave();},
-      message:note||'↑ ↓ to try on · Enter to select · ← → to turn'});
+      ],choice=>choice.back?rack(section,at):acquire(choice.unpaid),{cash:sim.cash,available,onRotate:delta=>fitting(section.slot,delta),message:cutting?'Drag to turn · ← → Hair color':'',
+        haircut:cutting?hairControls(()=>preview(item)):null,onClose:leave});
+    },{cash:sim.cash,index:selected,available,onFocus:show,onRotate:delta=>fitting(section.slot,delta),
+      haircut:cutting?hairControls(()=>{clearTimeout(timer);preview(shown?.item||null);}):null,onClose:()=>{clearTimeout(timer);leave();},
+      message:note||(cutting?'Drag to turn · ← → Hair color · ↑ ↓ Haircut':'↑ ↓ to try on · Enter to select · ← → to turn')});
     show(rows[selected]);
   };
   const catalog=(selected=0)=>{

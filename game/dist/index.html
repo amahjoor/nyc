@@ -152,9 +152,15 @@
     <aside id="controls-card" class="controls-card" hidden aria-label="Controls for what you are doing"><h2 id="controls-card-title"></h2><div id="controls-card-rows" class="controls-card-rows"></div><p id="controls-card-foot"></p></aside>
   </div>
   <section id="subway-status" hidden aria-label="Transit journey"><strong id="subway-location"></strong><span id="subway-service"></span><span id="subway-action"></span></section>
+  <div id="haircut-view" hidden aria-hidden="true"></div>
   <section id="interaction" class="interaction" hidden aria-labelledby="interaction-title">
     <header><h2 id="interaction-title"></h2><strong id="interaction-balance" hidden></strong></header>
     <p id="interaction-message" hidden></p>
+    <div id="hair-colour" hidden>
+      <button type="button" id="hair-colour-prev" aria-label="Previous hair color">‹</button>
+      <span>Hair color <i class="interaction-swatch" id="hair-colour-swatch" aria-hidden="true"></i><output id="hair-colour-name"></output></span>
+      <button type="button" id="hair-colour-next" aria-label="Next hair color">›</button>
+    </div>
     <div id="work-slip" hidden>
       <small id="work-slip-from"></small>
       <strong id="work-slip-item"></strong>
