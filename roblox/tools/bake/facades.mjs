@@ -37,8 +37,11 @@ const SIGN_FONTS = ["GothamBold", "Oswald", "Merriweather", "Bodoni", "SourceSan
 const BLANK_SIGNS = ["#1b1c1f", "#d8d4c8", "#2f3a45", "#5a2d26", "#22392c", "#3a3f58", "#c9c2ae"];
 const NO_FRONT = new Set(["gas", "parking", "storage", "ferry", "tow", "newsstand", "fruitstand"]);
 
+// Registered names arrive in capitals; the game's own fictional names are already written properly.
 const titleCase = (text) =>
-	text
+	text !== text.toUpperCase()
+		? text
+		: text
 		.toLowerCase()
 		.replace(/(^|[\s\-/&(.])([a-z])/g, (_, lead, ch) => lead + ch.toUpperCase())
 		.replace(/\b(Nyc|Ny|Bbq|Usa|Ii|Iii|Dj|Tv)\b/g, (w) => w.toUpperCase())
