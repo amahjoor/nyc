@@ -5,6 +5,7 @@ import { buildBody, createRig, restWorld, heightOf, palette, PAINT, HAIR, TOPS, 
 import { createMotion, createAnimator, fitPose, WALK_CLIP_SPEED, walkClip } from '../dist/body-motion.js';
 import { receiveImpulse,stepImpulse } from '../dist/character-physics.js';
 import { fitFallPose } from '../dist/fall-pose.js';
+import { fitBarberHands, fitHaircutCustomer } from '../dist/haircut-motion.js';
 import { fitBasketballHands } from '../dist/basketball-motion.js';
 import { fitPitchFeet, fitSoccerGrip } from '../dist/soccer-pose.js';
 import { limbFit } from '../dist/limb-fit.js';
@@ -30,6 +31,40 @@ import { MOVE, startKick, tryVault, beginEntry, stepMove, lockedAt, carTop, carU
 const meta = JSON.parse(readFileSync(new URL('../dist/motion.json', import.meta.url), 'utf8'));
 const file = readFileSync(new URL('../dist/motion.bin', import.meta.url)), words = new Int16Array(file.buffer, file.byteOffset, file.byteLength / 2);
 const motion = writeMovements(createMotion(meta, words));
+
+test('a customer lifts their hat to their lap and the barber cuts along their seated crown',()=>{
+  const binary=name=>Uint8Array.from(readFileSync(new URL('../dist/human/'+name,import.meta.url))).buffer;
+  const human=createHuman(JSON.parse(readFileSync(new URL('../dist/human/human.json',import.meta.url))),binary('body.bin'),binary('parts.bin'),meta);
+  const build=member=>human.build({...designOf(member,human),wear:[]},{detail:'near'});
+  const chair=new Matrix4().makeRotationY(1.6).setPosition(15,4.54,20);
+  const mark=chair.clone().multiply(new Matrix4().makeTranslation(0,-.54,-.70));
+  for(const [customer,barber] of [[48,7],[30,51]]){
+    const guest=build(customer),worker=build(barber),service={duration:1,task:{}};
+    function hatAt(stage,progress,worn=true){
+      service.stage=stage;service.task.time=1-progress;
+      const pose=fitPose(motion,guest.rig,motion.sample('seatLounge',.25),undefined,sheetSeats.seatLounge);
+      return fitHaircutCustomer(guest.rig,pose,service,guest.marks.crown,worn,chair);
+    }
+    assert.equal(hatAt('settling into the chair',0).length(),0);
+    assert.ok(hatAt('settling into the chair',.5).y>.08);
+    const lap=hatAt('settling into the chair',1);
+    assert.ok(lap.y<-.4 && lap.z>.15);
+    const tips=[],openings=[];
+    for(const elapsed of [.125,.167,.54,.91]){
+      assert.equal(hatAt('cutting hair',elapsed,false),null);
+      const pose=fitPose(motion,worker.rig,motion.sample('idle',elapsed));
+      const [comb,left,right]=fitBarberHands(worker.rig,pose,service,mark);
+      const tip=new Vector3(0,0,.073).applyQuaternion(left.rotation).add(left.point);
+      const teeth=new Vector3(0,-.016,.09).applyQuaternion(comb.rotation).add(comb.point);
+      assert.ok(tip.distanceTo(service.crown)<.16 && teeth.distanceTo(service.crown)<.16);
+      tips.push(tip);openings.push(left.rotation.angleTo(right.rotation));
+    }
+    assert.ok(tips.some(tip=>tip.distanceTo(tips[0])>.06));
+    assert.ok(Math.max(...openings)-Math.min(...openings)>.35);
+    assert.ok(hatAt('checking the mirror',0).distanceTo(lap)<.001);
+    assert.equal(hatAt('checking the mirror',1).length(),0);
+  }
+});
 
 test('basketball palms meet the top of a live dribble in either hand and stay above the knee at floor contact',()=>{
   for(const height of [1.55,1.74,1.94])for(const side of ['r','l']){

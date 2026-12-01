@@ -2,7 +2,7 @@
 // body and everything worn over it, each a skinned mesh of its own with its
 // own picture, all hung from one skeleton.
 import * as THREE from './vendor/three.module.min.js';
-import { fitAccessories } from './human-accessories.js';
+import { beardColour, fitAccessories } from './human-accessories.js';
 
 const loader = new THREE.TextureLoader(), pictures = new Map();
 /** A picture from dist/human/tex, loaded once however many people wear it. */
@@ -193,6 +193,14 @@ export function createHumanMesh(built, look = {}) {
   return {
     mesh: group, meshes, bones, rig, setFirstPerson,
     eyePosition(target) { return bones[head].localToWorld(target.copy(eyes)); },
+    dyeHair(colour,brows) {
+      for(const mesh of meshes){
+        if(mesh.name.startsWith('hair/'))mesh.material.color.set(colour);
+        if(mesh.name.startsWith('brows/'))mesh.material.color.set(brows || colour);
+      }
+      const beard=accessories.find(mesh=>mesh.name==='Facial hair');
+      if(beard)beard.material.color.copy(beardColour(colour));
+    },
     eyeOrientation(target) { return bones[head].getWorldQuaternion(target).multiply(eyeRotation); },
     pose(local) {
       for (let i = 0; i < bones.length; i++) { const q = local.q[i]; bones[i].quaternion.set(q[0], q[1], q[2], q[3]); }

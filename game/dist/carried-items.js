@@ -52,6 +52,7 @@ function pieces(foodOnly){
       box(.132,.0004,.047,.044,.001,-.017,0xcbd1aa),
       cylinder(.013,.013,.0005,.044,.0014,-.017,0x72846d)],
     shearA:shear,shearB:shear.map(([geometry,color])=>[geometry.clone().rotateZ(Math.PI),color]),
+    barberComb:combPieces(),
     dumbbell:[handle(.013,.16,0,0xbfc4c6),...[-.098,.098].map(x=>handle(.056,.052,x,0x383b40))],
     jewel:model('ringSample','#e6c681',g=>g.translate(0,.012,0)).concat([box(.079,.016,.071,0,.008,0,0x364942)]),
     shoebox:[box(.27,.13,.18,0,.062,0,0x9b6b4b),box(.276,.023,.186,0,.137,0,0xe7ddc9),
@@ -62,6 +63,18 @@ function pieces(foodOnly){
       model('guitar',item.color,g=>g.translate(0,-.65,0).rotateZ(-.99).translate(0,.02,.07))])),
     jewelBag:[[new THREE.BoxGeometry(.11,.105,.05).translate(0,-.089,0),0x305756],ring(.027,.003,0,-.026,0,0xc7b587)],
   };
+}
+
+function combPieces(){
+  const spine=new THREE.Shape();
+  spine.moveTo(-.045,.007);spine.lineTo(.113,.007);spine.lineTo(.113,-.015);
+  for(let i=15;i>=0;i--){
+    const z=.026+i*.0054;
+    spine.lineTo(z+.003,-.019);spine.lineTo(z,.001);spine.lineTo(z-.001,.001);
+  }
+  spine.lineTo(.017,-.002);spine.lineTo(-.045,-.002);spine.closePath();
+  const comb=new THREE.ExtrudeGeometry(spine,{depth:.004,bevelEnabled:false}).rotateY(-Math.PI/2);
+  return [[comb,0xe6c694]];
 }
 
 // The same parts are drawn once on the player or instanced for the crowd.

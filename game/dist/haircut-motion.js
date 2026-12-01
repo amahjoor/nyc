@@ -1,0 +1,125 @@
+import { Matrix4, Quaternion, Vector3 } from './vendor/three.module.min.js';
+import { qaxis, qinv, qmul, qrot, qslerp } from './body.js';
+import { fingerPose, pinchOffset } from './hand-poses.js';
+import { limbFit } from './limb-fit.js';
+
+const smooth=value=>{const t=Math.max(0,Math.min(1,value));return t*t*(3-2*t);};
+const progress=service=>Math.max(0,Math.min(1,1-service.task.time/service.duration));
+const up=new Vector3(0,1,0);
+
+function turnJoint(rig,pose,chain,name,axis,angle){
+  const i=rig.index.get(name),parent=chain.frame(rig.bones[i].parent).q;
+  pose.q[i]=qmul(qmul(qmul(qinv(parent),qaxis(axis,angle)),parent),pose.q[i]);
+}
+
+// The grip is measured in wrist coordinates. Keep it on the work even when
+// a shorter arm reaches its limit, so an implement always stays in the hand.
+function reach(rig,pose,chain,side,goal,orientation,offset,weight=1){
+  const ids=['upperarm','lowerarm','hand'].map(name=>rig.index.get(name+'_'+side));
+  const rest=ids.map(i=>pose.q[i]);
+  const wrist=goal.clone().sub(new Vector3(...qrot(orientation,offset)));
+  chain.solve(...ids,wrist,orientation,new Vector3(side==='l'?.76:-.76,-1,-.38));
+  if(weight<1)ids.forEach((i,k)=>{pose.q[i]=qslerp(rest[k],pose.q[i],weight);});
+  const placed=chain.frame(ids[2]);
+  return placed.p.add(new Vector3(...qrot(placed.q,offset)));
+}
+
+function pinch(rig,pose,chain,side,goal,direction,weight){
+  const hand=rig.index.get('hand_'+side),bind=rig.world[hand].q;
+  const fingers=new Vector3(...qrot(bind,rig.bones[rig.index.get('middle_01_'+side)].t)).normalize();
+  const wrist=qmul(new Quaternion().setFromUnitVectors(fingers,direction.normalize()).toArray(),bind);
+  for(const [i,q] of fingerPose(rig,'pinch',side))pose.q[i]=qslerp(pose.q[i],q,weight);
+  return reach(rig,pose,chain,side,goal,wrist,pinchOffset(rig,side),weight);
+}
+
+// The crown landmark follows the posed head. The barber and the hat both use
+// this point, including the recline and different cushion and body heights.
+export function fitHaircutCustomer(rig,pose,service,bindCrown,hasHat,matrix){
+  const chain=limbFit(rig,pose),head=rig.index.get('Head'),p=progress(service);
+  const cutting=service.stage==='cutting hair',combing=service.stage==='combing sections';
+  const nod=combing?smooth(p):cutting?1-smooth(p):0;
+  turnJoint(rig,pose,chain,'neck_01',[1,0,0],.12*nod);
+  turnJoint(rig,pose,chain,'Head',[0,1,0],cutting?.13*Math.sin(p*Math.PI*2):0);
+  const frame=chain.frame(head),bind=rig.bind[head];
+  const delta=new Vector3(...bindCrown).sub(new Vector3(...bind.p));
+  const crown=frame.p.clone().add(new Vector3(...qrot(qmul(frame.q,qinv(bind.q)),delta.toArray())));
+  (service.crown??=new Vector3()).copy(crown).applyMatrix4(matrix);
+  service.headScale=delta.length()*new Vector3().setFromMatrixScale(matrix).x/.23;
+  if(!hasHat)return null;
+
+  const removing=service.stage==='settling into the chair',returning=service.stage==='checking the mirror';
+  const gesture=removing?p:returning?1-p:1;
+  const off=smooth((gesture-.30)/.70),scale=rig.scale;
+  const lap=chain.frame(rig.index.get('pelvis')).p.add(new Vector3(0,.12*scale,.27*scale));
+  const hat=crown.clone().lerp(lap,smooth((off-.22)/.78));
+  // Clear the crown and brim, then bring the hat around the face to the lap.
+  hat.y+=.19*scale*Math.sin(Math.PI*smooth(off/.55));
+  hat.z+=.23*scale*Math.sin(Math.PI*off);
+  const brim=hat.clone().add(new Vector3(-.079*scale,-.057*scale,.063*scale));
+  pinch(rig,pose,chain,'r',brim,new Vector3(.5,.25-off*.65,.58),smooth(gesture/.30));
+  return hat.sub(crown);
+}
+
+function toolRotation(forward){
+  const z=forward.clone().normalize(),x=up.clone().cross(z).normalize();
+  return new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(x,z.clone().cross(x),z));
+}
+
+// The thumb and ring finger sit inside the two bows. Their separation controls
+// the opening, and the index finger establishes the direction of the blades.
+export function shearGrip(wrist,ring,thumb,index,scale=1){
+  const across=thumb.clone().sub(ring);
+  const spread=Math.max(0,Math.asin(Math.min(.91,across.length()*scale/(2*Math.hypot(.056,.006))))-Math.atan2(.006,.056));
+  across.normalize();
+  const normal=index.clone().sub(wrist).cross(across).normalize(),forward=across.clone().cross(normal);
+  const rotation=new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(across,normal,forward));
+  const hinge=ring.clone().lerp(thumb,.5).addScaledVector(forward,(.056*Math.cos(spread)-.006*Math.sin(spread))/scale);
+  return {rotation,hinge,spread};
+}
+
+export function fitBarberHands(rig,pose,service,matrix){
+  const chain=limbFit(rig,pose),inverse=matrix.clone().invert(),crown=new Vector3().copy(service.crown).applyMatrix4(inverse);
+  const scale=new Vector3().setFromMatrixScale(matrix).x, yaw=new Quaternion().setFromRotationMatrix(new Matrix4().extractRotation(matrix));
+  const p=progress(service),cut=service.stage==='cutting hair',finish=service.stage==='styling hair';
+  const weight=cut?1:finish?smooth((1-p)/.17):smooth(p/.18);
+  const cycles=cut?6:3,beat=p*cycles,stroke=(1-Math.cos(beat*Math.PI*2))*.5;
+  const bearing=.84*Math.sin((p-.23)*Math.PI*2);
+  const elevation=cut?.22+.85*p+.12*stroke:finish?1.28-1.48*stroke:-.20+1.45*stroke;
+  const radius=service.headScale??1;
+  const surface=new Vector3(.10*Math.sin(bearing)*Math.cos(elevation),
+    -.125+.133*Math.sin(elevation),-.115*Math.cos(bearing)*Math.cos(elevation)).multiplyScalar(radius/scale).add(crown);
+  const tangent=new Vector3(Math.cos(bearing),finish?-.12:.14,Math.sin(bearing)).normalize();
+  // The comb lifts a section from the nape to the crown. Keep the shears just
+  // above its teeth and move along the lifted section for each series of snips.
+  turnJoint(rig,pose,chain,'spine_01',[1,0,0],weight*Math.min(.48,.13+Math.max(0,crown.z-.34)*1.4));
+  turnJoint(rig,pose,chain,'spine_02',[0,1,0],weight*.13*Math.sin(bearing));
+  turnJoint(rig,pose,chain,'Head',[1,0,0],weight*Math.max(.05,Math.min(.40,(rig.world[rig.index.get('Head')].p[1]-surface.y)*1.6)));
+  const combTurn=toolRotation(tangent),combGoal=surface.clone().addScaledVector(tangent,-.087/scale);
+  combGoal.y+=(cut?.007:.022)/scale;
+  const comb=pinch(rig,pose,chain,'r',combGoal,new Vector3(.51,-.21,.82),weight);
+  const parts=[{tool:'barberComb',point:comb.applyMatrix4(matrix),rotation:yaw.clone().multiply(combTurn)}];
+
+  for(const [i,q] of fingerPose(rig,'shears','l'))pose.q[i]=q.slice();
+  const joint=name=>chain.frame(rig.index.get(name+'_l'));
+  const thumb=['thumb_01_l','thumb_02_l','thumb_03_l'].map(name=>rig.index.get(name));
+  const [base,knuckle,tip]=thumb.map(i=>chain.frame(i)),ring=joint('ring_03').p;
+  const open=cut?(1-Math.cos(beat*Math.PI*4))*.5:0;
+  const bow=ring.clone().addScaledVector(tip.p.clone().sub(ring).normalize(),(.013+.041*open)/scale);
+  chain.solve(...thumb,bow,tip.q,knuckle.p.sub(base.p));
+  const hand=joint('hand'),grip=shearGrip(hand.p,ring,joint('thumb_03').p,joint('index_03').p,scale);
+  const offset=qrot(qinv(hand.q),grip.hinge.clone().sub(hand.p).toArray());
+  const direction=tangent.clone().negate();
+  direction.y=cut?.17:-.42;
+  const desired=toolRotation(direction);
+  const wrist=qmul(desired.clone().multiply(grip.rotation.clone().invert()).toArray(),hand.q);
+  const hinge=surface.clone().addScaledVector(direction,-.070/scale);
+  hinge.y+=(cut?.016:-.22)/scale;
+  hinge.z-=(cut?.006:.10)/scale;
+  const actual=reach(rig,pose,chain,'l',hinge,wrist,offset,weight).applyMatrix4(matrix);
+  const turned=yaw.multiply(new Quaternion(...chain.frame(rig.index.get('hand_l')).q))
+    .multiply(new Quaternion(...hand.q).invert()).multiply(grip.rotation);
+  for(const [tool,angle] of [['shearA',-grip.spread],['shearB',grip.spread]]){
+    parts.push({tool,point:actual,rotation:turned.clone().multiply(new Quaternion().setFromAxisAngle(up,angle))});
+  }
+  return parts;
+}

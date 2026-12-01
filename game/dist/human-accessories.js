@@ -2,6 +2,8 @@ import * as THREE from './vendor/three.module.min.js';
 import { punMode } from './business-puns.js';
 import { ARCHIVE_ACCESSORIES, fitPlainJewelry } from './archive-accessories.js';
 
+export const beardColour=hair=>new THREE.Color(hair).lerp(new THREE.Color(.10,.06,.04),.12);
+
 // Accessory geometry is measured in the character's fitted bind pose. Applying
 // the inverse bind matrix once lets a rigid frame or strap follow its own bone.
 export function fitAccessories(built,look,bones,inverses){
@@ -86,7 +88,7 @@ export function fitAccessories(built,look,bones,inverses){
     if(coords.length){
       const hair=new THREE.BufferGeometry();
       for(const [name,data] of [['position',coords],['normal',normals],['color',colours]])hair.setAttribute(name,new THREE.Float32BufferAttribute(data,name==='color'?4:3));
-      const color=new THREE.Color(look.hair).lerp(new THREE.Color(.10,.06,.04),.12);
+      const color=beardColour(look.hair);
       attach('Head','Facial hair',hair,{color,vertexColors:true,roughness:1,transparent:true,alphaTest:.015,depthWrite:false,opacity:style==='stubble'?.52:.94});
     }
   }
