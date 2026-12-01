@@ -646,3 +646,20 @@ test('only the playing NPC articulates, including a rate-shifted recording, an i
   assert.ok(world.mouthPose(actor)[1]>.8);
   world.update({player:{mode:'walk',x:0,z:0},cars:[]},0,false);assert.equal(world.mouthPose(actor),null);
 });
+
+test('muted dialogue still forms the words without creating an audio device',async()=>{
+  const audio=new CityAudio(), actor={x:0,z:0,look:{member:24}}, other={x:1,z:0};
+  const controller=new AbortController();
+  const {silentDialogue}=await import('../dist/silent-dialogue.js');
+  const recording=await silentDialogue(actor,13);
+  assert.ok(recording.cues.includes('M'));
+  const phones=[1,0,25,0,14,0,19,0,33,0,2]; // m, ah, f, oo
+  audio.reply(actor,'Ma foo.',phones,controller.signal);
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(audio.ctx,undefined);
+  assert.deepEqual(audio.silentLine.cues.filter(v=>typeof v==='string'),['M','A','F','U']);
+  audio.silentLine.start=performance.now()/1000-.032;
+  assert.ok(audio.mouthPose(actor)[3]>.7);
+  assert.equal(audio.mouthPose(other),null);
+  controller.abort();assert.equal(audio.mouthPose(actor),null);
+});

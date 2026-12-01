@@ -432,6 +432,7 @@ export class WorldSounds {
     this.talker = actor;
     voice.cues = bank?.cues ?? recordedMouth[clip];
     voice.rate = speaker.rate;
+    voice.signal = signal;
     signal?.addEventListener('abort',()=>{
       if (this.voice!==voice || this.c.currentTime>=this.voiceEnd) return;
       voice.gain.gain.setTargetAtTime(0,this.c.currentTime,.015);
@@ -443,8 +444,10 @@ export class WorldSounds {
     speaker.last = this.c.currentTime;
   }
   mouthPose(actor) {
-    const voice=this.voice, now=this.c.currentTime;
-    if (!this.playing || !voice?.cues || actor!==this.talker || now>=this.voiceEnd) return null;
+    const voice=this.voice;
+    if (!this.playing || actor!==this.talker || !voice?.cues) return null;
+    const now=this.c.currentTime;
+    if (now>=this.voiceEnd) return null;
     return mouthPoseAt(voice.cues,(now-voice.started)*voice.rate);
   }
   horn(car, gesture = 'tap') {

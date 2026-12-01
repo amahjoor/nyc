@@ -22,6 +22,25 @@ function append(cues, end, shape) {
   else cues.push(end, shape);
 }
 
+// Median articulation lengths from the eight full recorded dialogue banks.
+// These supply pacing for text-only conversations when city sound is muted.
+const typicalMs={h:80,E:81,I:76,A:80,U:60,s:100,i:40,L:60,k:80,O:93,M:60,a:40,o:40,R:60,T:50,F:70,S:130};
+export function silentCues(symbols) {
+  const cues=[];
+  let end=0, stress=1;
+  for (const symbol of symbols) {
+    if (symbol==='ˈ' || symbol==='ˌ') {stress=symbol==='ˈ'?1.25:1.12; continue;}
+    if (symbol==='ː' && cues.length) {append(cues,end+=40,cues.at(-1));continue;}
+    const shape=ipaShape.get(symbol);
+    if (!shape) continue;
+    if (shape==='-') {append(cues,end+=/[.!?]/.test(symbol)?185:95,'-');continue;}
+    const vowel='AEIaOiUo'.includes(shape);
+    append(cues,end+=Math.round(typicalMs[shape]*(vowel?stress:1)),shape);
+    if (vowel) stress=1;
+  }
+  return cues;
+}
+
 // The synthesizer's alignment includes stress marks and interleaved blank tokens.
 // Share those frames with the adjacent phones. Keep acoustic pauses as rest.
 export function sentenceCues(symbols, durations, rawLength, trimStart, keptLength, sampleRate) {

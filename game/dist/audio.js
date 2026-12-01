@@ -1,5 +1,6 @@
 import { noteContact } from './street-reactions.js';
 import { WorldSounds } from './world-sounds.js';
+import { mouthPoseAt } from './speech-motion.js';
 import { EnvironmentAudio } from './environment-audio.js';
 import { renderSceneCue } from './scene-audio.js';
 
@@ -111,6 +112,11 @@ export class CityAudio {
   async setEnabled(enabled) {
     const request = this.soundRequest = Symbol();
     if (!enabled) {
+      const voice=this.world?.voice;
+      if (this.enabled && voice?.cues && this.ctx.currentTime<this.world.voiceEnd) {
+        this.silentLine={actor:this.world.talker,cues:voice.cues,rate:voice.rate,signal:voice.signal,
+          start:performance.now()/1000-(this.ctx.currentTime-voice.started)};
+      }
       this.enabled = false;
       this.world?.releaseHorn();
       if (this.sceneVoice) this.sceneVoice.source.stop();
@@ -285,6 +291,7 @@ export class CityAudio {
     thump.connect(body).connect(out); thump.start(t); thump.stop(t + .15);
   }
   update(sim, time, playing, surroundings) {
+    if (!playing) this.silentLine=null;
     if (!this.master) return;
     playing &&= this.enabled;
     const now = this.ctx.currentTime;
@@ -381,6 +388,20 @@ export class CityAudio {
     if (this.enabled) this.world?.effect(family, actor, level, range, exterior);
   }
   reply(actor, text, phones, signal) {
-    if (this.enabled) this.world?.say(actor, text, true, phones, signal);
+    this.silentLine=null;
+    if (this.enabled) return this.world?.say(actor, text, true, phones, signal);
+    if (!actor || signal?.aborted) return;
+    const line=this.silentLine={actor,signal};
+    import('./silent-dialogue.js').then(({silentDialogue})=>silentDialogue(actor,text,phones)).then(timing=>{
+      if (this.silentLine===line && !signal?.aborted && timing) Object.assign(line,timing,{start:performance.now()/1000});
+    }).catch(()=>{if(this.silentLine===line)this.silentLine=null;});
+  }
+  mouthPose(actor) {
+    if (this.enabled && this.world?.voice && this.ctx.currentTime<this.world.voiceEnd) return this.world.mouthPose(actor);
+    const line=this.silentLine;
+    if (!line?.cues || line.actor!==actor || line.signal?.aborted) return null;
+    const seconds=(performance.now()/1000-line.start)*line.rate;
+    if (seconds*1000>=line.cues.at(-2)) {this.silentLine=null;return null;}
+    return mouthPoseAt(line.cues,seconds);
   }
 }
