@@ -5,6 +5,9 @@ import { buildBody, createRig, restWorld, heightOf, palette, PAINT, HAIR, TOPS, 
 import { createMotion, createAnimator, fitPose, WALK_CLIP_SPEED, walkClip } from '../dist/body-motion.js';
 import { receiveImpulse,stepImpulse } from '../dist/character-physics.js';
 import { fitFallPose } from '../dist/fall-pose.js';
+import { fitBasketballHands } from '../dist/basketball-motion.js';
+import { fitPitchFeet, fitSoccerGrip } from '../dist/soccer-pose.js';
+import { limbFit } from '../dist/limb-fit.js';
 import { writeMovements } from '../dist/body-moves.js';
 import { createHuman } from '../dist/human.js';
 import { fitAccessories } from '../dist/human-accessories.js';
@@ -27,6 +30,44 @@ import { MOVE, startKick, tryVault, beginEntry, stepMove, lockedAt, carTop, carU
 const meta = JSON.parse(readFileSync(new URL('../dist/motion.json', import.meta.url), 'utf8'));
 const file = readFileSync(new URL('../dist/motion.bin', import.meta.url)), words = new Int16Array(file.buffer, file.byteOffset, file.byteLength / 2);
 const motion = writeMovements(createMotion(meta, words));
+
+test('basketball palms meet the top of a live dribble in either hand and stay above the knee at floor contact',()=>{
+  for(const height of [1.55,1.74,1.94])for(const side of ['r','l']){
+    const rig=createRig(meta,{height,sex:.45,weight:.5});
+    const readPalm=(clip,z,y)=>{
+      const ball=new Vector3(side==='r'?-.37:.37,y,z);
+      const pose=fitPose(motion,rig,motion.sample(clip,.14));
+      fitBasketballHands(rig,pose,{...ball,dribbleHand:side});
+      const wrist=limbFit(rig,pose).frame(rig.index.get('hand_'+side));
+      const knuckle=rig.bones[rig.index.get('middle_01_'+side)].t;
+      return wrist.p.add(new Vector3(...qrot(wrist.q,knuckle.map(n=>n*.73))));
+    };
+    const palm=readPalm('jog',.29,1.02);
+    assert.ok(Math.abs(palm.y-1.13)<.04 && Math.abs(palm.z-.27)<.045);
+    assert.ok(readPalm('sprint',.35,.12).y>.62);
+    for(const action of ['basketballLayup','basketballDribble','basketballShuffle'])
+      assert.ok(STREET_CLIPS.includes(action+(side==='r'?'Right':'Left')));
+  }
+});
+
+test('practice players meet the ball with both hands on the turf and when carrying it', () => {
+  for (const height of [1.55,1.74,1.94]) {
+    const rig = createRig(meta,{height,sex:.45,weight:.5});
+    const keyframes = [['soccerPracticeCollect',.39,.11,.48],['walk',.30,height*.54,.36]];
+    for (const [clip,time,ballHeight,forward] of keyframes) {
+      const pose = fitPose(motion,rig,motion.sample(clip,time));
+      fitPitchFeet(rig,pose);
+      const ball = new Vector3(0,ballHeight,forward);
+      fitSoccerGrip(rig,pose,new Matrix4().makeTranslation(0,.036,0),{point:ball,weight:1});
+      const {frame} = limbFit(rig,pose);
+      for (const side of ['l','r']) {
+        const wrist=frame(rig.index.get('hand_'+side)),knuckle=rig.bones[rig.index.get('middle_01_'+side)].t;
+        const palm=wrist.p.add(new Vector3(...qrot(wrist.q,knuckle.map(n=>n*.73))));palm.y+=.036;
+        assert.ok(Math.abs(palm.distanceTo(ball)-.11)<.026,`${side} palm at ${clip}, height ${height}`);
+      }
+    }
+  }
+});
 
 test('cast members keep their gait and the three walking styles have distinct arm and leg motion', () => {
   const styles = Array.from({length:100},(_,id)=>castWalkStyle(id));

@@ -1,4 +1,5 @@
 import { meleeMoves } from './melee-moves.js';
+import { writeBasketballMoves } from './basketball-motion.js';
 import { qrot } from './body.js';
 // The movements nobody recorded, written out pose by pose (body-motion.js says how a pose is written).
 //
@@ -13,6 +14,86 @@ const fist = side => { const way = side === 'l' ? -1 : 1, made = {}; for (const 
 const mirror = spec => { const made = {}; for (const [key, turns] of Object.entries(spec)) { const name = key.replace(/_([lr])$/, (_, side) => '_' + (side === 'l' ? 'r' : 'l')); made[name] = key === 'pelvis' ? [-turns[0], turns[1], turns[2]] : turns.map((value, i) => i % 2 && turns[i - 1] !== 'x' ? -value : value); } return made; };
 
 export function writeMovements(motion) {
+  const kickContact={pelvis:[0,-.035,.015],thigh_r:['x',-39,'y',-9],calf_r:['x',22],foot_r:['x',13],'+spine_02':['y',-19,'x',-8]};
+  motion.define('pickupKick',{seconds:.52,base:'idle',keys:[
+    [0,{pelvis:[-.03,-.07,0],hips:['y',14],thigh_r:['x',19],calf_r:['x',61],thigh_l:['x',-16],calf_l:['x',20],upperarm_l:['z',-37,'y',-21]}],
+    [.13,kickContact],[.24,{...kickContact,thigh_r:['x',-63,'y',-13],calf_r:['x',17],'+spine_02':['y',-24,'x',-12]}],
+    [.39,{pelvis:[0,-.055,.025],thigh_l:['x',-10],calf_l:['x',17]}],[.52,{}],
+  ]});
+  writeBasketballMoves(motion,mirror);
+  const defensiveSet={pelvis:[0,-.13,0],hips:['x',7],thigh_l:['x',-26,'z',8],thigh_r:['x',-26,'z',-8],
+    calf_l:['x',39],calf_r:['x',39],foot_l:['x',-13],foot_r:['x',-13],
+    upperarm_l:['z',-62,'y',-20],upperarm_r:['z',62,'y',20],lowerarm_l:['x',-37],lowerarm_r:['x',-37]};
+  const keeperSet={...defensiveSet,pelvis:[0,-.18,.035],hips:['x',13],thigh_l:['x',-34,'z',13],thigh_r:['x',-34,'z',-13],
+    calf_l:['x',52],calf_r:['x',52],foot_l:['x',-18],foot_r:['x',-18],
+    upperarm_l:['z',-48,'y',-23],upperarm_r:['z',48,'y',23],lowerarm_l:['x',-67],lowerarm_r:['x',-67]};
+  for(const [id,stance] of [['soccerDefend',defensiveSet],['soccerKeeperSet',keeperSet]])
+    motion.define(id,{seconds:.8,loop:true,keys:[[0,stance],[.38,{...stance,pelvis:[0,stance.pelvis[1]-.018,stance.pelvis[2]]}]]});
+
+  const shuffle=[defensiveSet,{...defensiveSet,pelvis:[.055,-.12,0],hips:['z',-6,'x',9],
+    thigh_l:['x',-19,'z',27],calf_l:['x',31],thigh_r:['x',-34,'z',-6],calf_r:['x',54]},
+    {...defensiveSet,pelvis:[-.045,-.15,0],hips:['z',5,'x',10],thigh_r:['x',-15,'z',8],calf_r:['x',27]}];
+  const touch={pelvis:[-.025,-.028,.05],hips:['y',-15],thigh_r:['x',-24,'y',28],calf_r:['x',32],foot_r:['x',-8,'y',25],
+    '+spine_02':['y',17],'+upperarm_l':['z',21]};
+  for(const [suffix,transform] of [['Right',pose=>pose],['Left',mirror]]){
+    motion.define('soccerShuffle'+suffix,{seconds:.56,loop:true,keys:shuffle.map((pose,i)=>[i*.18,transform(pose)])});
+    motion.define('soccerTouch'+suffix,{seconds:.22,keys:[[0,{}],[.07,transform(touch)],[.22,{}]]});
+  }
+  motion.define('soccerPass',{seconds:.38,keys:[[0,{...touch,thigh_r:['x',-36,'y',35]}],[.13,touch],[.38,{}]]});
+  motion.define('soccerLob',{seconds:.38,keys:[[0,kickContact],[.14,{...kickContact,pelvis:[-.03,.025,.08],thigh_r:['x',-69],foot_r:['x',-19]}],[.38,{}]]});
+  motion.define('soccerTackle',{seconds:.39,keys:[[0,defensiveSet],[.13,{...defensiveSet,pelvis:[-.035,-.22,.12],
+    hips:['x',19,'y',-15],thigh_r:['x',-50,'y',19],calf_r:['x',10],foot_r:['x',6],upperarm_l:['z',-26,'y',-13]}],
+  [.24,{...defensiveSet,pelvis:[-.025,-.16,.08]}],[.39,{}]]});
+  const slide={pelvis:[-.14,-.63,0],hips:['x',-43,'z',33],thigh_r:['x',-67,'y',12],calf_r:['x',9],foot_r:['x',16],
+    thigh_l:['x',-58,'z',20],calf_l:['x',91],upperarm_l:['z',-32,'y',-30],upperarm_r:['z',59],lowerarm_l:['x',-30]};
+  motion.define('soccerSlide',{seconds:.68,keys:[[0,defensiveSet],[.13,slide],[.32,{...slide,pelvis:[-.13,-.71,.04],hips:['x',-49,'z',37]}],
+    [.54,{...defensiveSet,pelvis:[-.04,-.36,.04],hips:['x',22],thigh_l:['x',-48],calf_l:['x',80]}],[.68,{}]]});
+  const throwSet={pelvis:[0,-.015,-.025],hips:['x',-7],thigh_l:['x',-5],thigh_r:['x',8],calf_l:['x',9],calf_r:['x',9],
+    upperarm_l:['z',58,'y',-34],upperarm_r:['z',-58,'y',34],lowerarm_l:['x',-76],lowerarm_r:['x',-76]};
+  motion.define('soccerThrowIn',{seconds:.64,keys:[[0,throwSet],[.14,{...throwSet,hips:['x',-16],lowerarm_l:['x',-91],lowerarm_r:['x',-91]}],
+    [.26,{...throwSet,hips:['x',13],upperarm_l:['z',24,'y',-75],upperarm_r:['z',-24,'y',75],lowerarm_l:['x',-16],lowerarm_r:['x',-16]}],
+    [.4,{...throwSet,hips:['x',24],upperarm_l:['z',-30,'y',-42],upperarm_r:['z',30,'y',42]}],[.64,{}]]});
+
+  const caught={...keeperSet,pelvis:[0,-.24,.06],hips:['x',20],upperarm_l:['z',-58,'y',-52],upperarm_r:['z',58,'y',52],
+    lowerarm_l:['x',-93],lowerarm_r:['x',-93]};
+  motion.define('soccerKeeperCatch',{seconds:.55,keys:[[0,keeperSet],[.14,{...keeperSet,pelvis:[0,-.29,.05],
+    upperarm_l:['z',-67,'y',-41],upperarm_r:['z',67,'y',41],lowerarm_l:['x',-38],lowerarm_r:['x',-38]}],[.30,caught],[.55,caught]]});
+  const highCatch={pelvis:[0,.28,.025],hips:['x',-4],thigh_l:['x',-8],thigh_r:['x',8],calf_l:['x',14],calf_r:['x',23],
+    upperarm_l:['z',73,'y',-24],upperarm_r:['z',-73,'y',24],lowerarm_l:['x',-14],lowerarm_r:['x',-14]};
+  motion.define('soccerKeeperHigh',{seconds:.64,keys:[[0,keeperSet],[.085,{...keeperSet,pelvis:[0,-.25,.04]}],
+    [.24,highCatch],[.39,{...highCatch,pelvis:[0,.06,.03],lowerarm_l:['x',-61],lowerarm_r:['x',-61]}],
+    [.52,keeperSet],[.64,keeperSet]]});
+  motion.define('soccerKeeperHold',{seconds:1,loop:true,keys:[[0,caught],[.5,{...caught,pelvis:[0,-.21,.06]}]]});
+  motion.define('soccerKeeperThrow',{seconds:.55,keys:[[0,caught],[.12,{pelvis:[0,-.02,.06],hips:['y',-17],
+    upperarm_r:['z',-44,'y',61],lowerarm_r:['x',-35],upperarm_l:['z',-42,'y',-52]}],
+  [.25,{pelvis:[0,-.045,.10],hips:['y',25],upperarm_r:['z',58,'y',79],lowerarm_r:['x',-12]}],[.55,{}]]});
+  for(const [suffix,transform] of [['Left',pose=>pose],['Right',mirror]])for(const high of [false,true]){
+    const stretch={...keeperSet,pelvis:[.12,high?.12:-.29,0],hips:['z',-68,'x',5],
+      thigh_l:['x',-16,'z',16],thigh_r:['x',-27,'z',-13],calf_l:['x',10],calf_r:['x',31],
+      upperarm_l:['z',60,'y',-10],upperarm_r:['z',-41,'y',53],lowerarm_l:['x',-6],lowerarm_r:['x',-38]};
+    const landed={...stretch,pelvis:[.11,-.68,.02],hips:['z',-81,'x',14],calf_r:['x',57]};
+    const recover={...keeperSet,pelvis:[0,-.42,0],hips:['z',-25,'x',28],thigh_r:['x',-67],calf_r:['x',91]};
+    const push={...keeperSet,pelvis:[-.03,-.26,.02],hips:['z',17,'x',15],calf_r:['x',67]};
+    motion.define('soccerKeeperDive'+(high?'High':'Low')+suffix,{seconds:.79,keys:
+      [[0,keeperSet],[.08,push],[.29,stretch],[.46,landed],[.63,recover],[.79,keeperSet]].map(([t,pose])=>[t,transform(pose)])});
+  }
+  const gatherBall={pelvis:[0,-.56,-.08],hips:['x',50],thigh_l:['x',-135,'z',11],thigh_r:['x',-138,'z',-11],
+    calf_l:['x',132],calf_r:['x',134],foot_l:['x',-47],foot_r:['x',-48],'+spine_01':['x',22],'+Head':['x',-11]};
+  motion.define('soccerPracticeCollect',{seconds:.88,base:'idle',keys:[[0,{}],[.35,gatherBall],[.44,gatherBall],[.88,{}]]});
+  const calfSetup={pelvis:[.021,-.035,.013],hips:['x',7],thigh_l:['x',-17],calf_l:['x',13],foot_l:['x',-3],
+    thigh_r:['x',10],calf_r:['x',7],foot_r:['x',-22]};
+  const calfLean={...calfSetup,pelvis:[.023,-.065,.085],hips:['x',12],thigh_l:['x',-34],calf_l:['x',28],
+    thigh_r:['x',8],calf_r:['x',6],foot_r:['x',-26],'+spine_02':['x',6],lowerarm_l:['x',-22],lowerarm_r:['x',-18]};
+  for(const [suffix,transform] of [['Left',pose=>pose],['Right',mirror]]){
+    motion.define('soccerCalf'+suffix,{seconds:3.2,base:'idle',keys:
+      [[0,{}],[.54,calfSetup],[1.12,calfLean],[1.77,calfLean],[2.58,calfSetup],[3.2,{}]].map(([t,pose])=>[t,transform(pose)])});
+  }
+  motion.define('soccerShoulderRoll',{seconds:3.0,base:'idle',keys:[
+    [0,{}],[.48,{'+clavicle_l':['z',11,'y',-10],'+clavicle_r':['z',-11,'y',10],'+spine_02':['x',3]}],
+    [1.03,{'+clavicle_l':['y',15,'z',6],'+clavicle_r':['y',-15,'z',-6],'+spine_02':['x',-6]}],
+    [1.6,{}],[2.1,{'+clavicle_l':['z',8,'y',-7],'+clavicle_r':['z',-8,'y',7],'+Head':['y',-8]}],
+    [2.51,{'+clavicle_l':['y',13],'+clavicle_r':['y',-13],'+spine_02':['x',-4]}],[3,{}]]});
+
   // The recorded sit is rooted between the feet, 33 cm ahead of the hips.
   // Centre the hips over a reference cushion, then fit that cushion to the
   // actual furniture and the sitter's proportions in fitPose().

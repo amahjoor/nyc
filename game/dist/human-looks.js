@@ -63,6 +63,10 @@ export function sharesGarmentDye(piece, main) {
 const RETIRED_TOP = 'male_casualsuit04-top';
 /** The top a design is drawn in. */
 export const wornTop = design => !design.top || design.top === RETIRED_TOP ? 'gallery-box-tee' : design.top;
+/** The training shirt is worn for the match. The wardrobe keeps the player's street outfit. */
+export function withTeamShirt(design, colour) {
+  return colour == null ? design : {...design, top:'relay-polo',topColour:'#'+colour.toString(16).padStart(6,'0')};
+}
 export function lookOf(design, human) {
   const wear = [], colours = {}, garments = human.parts.filter(part => part.kind === 'garment');
   const put = (id, colour) => {
