@@ -1,0 +1,6 @@
+column_width = 110
+indent_type = "Tabs"
+quote_style = "AutoPreferDouble"
+call_parentheses = "Always"
+[sort_requires]
+enabled = false
