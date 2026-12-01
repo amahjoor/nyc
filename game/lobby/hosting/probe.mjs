@@ -8,14 +8,21 @@ const loopback = ['127.0.0.1', 'localhost', '[::1]'].includes(endpoint.hostname)
 if (endpoint.protocol !== 'wss:' && !(loopback && endpoint.protocol === 'ws:')) {
   throw Error('Supply the public wss:// lobby URL or a loopback test address.');
 }
-const accountURL = new URL('/account/profile',endpoint);
+const accountURL = new URL('/account/v2/status',endpoint);
 accountURL.protocol = loopback && endpoint.protocol === 'ws:' ? 'http:' : 'https:';
-const response = await fetch(accountURL,{method:'POST',headers:{'Content-Type':'application/json',Origin:'concrete://game'},body:'{}'});
+const accountRequest={method:'POST',headers:{'Content-Type':'application/json',Origin:'concrete://game'},body:'{}'};
+const status=await fetch(accountURL,{...accountRequest,signal:AbortSignal.timeout(8000)});
+assert.equal(status.status,200,'The lobby must support email-code sign-in');
+const service=await status.json();
+assert.equal(service.method,'email-code');
+assert.equal(service.emailConfigured,true,'Configure RESEND_API_KEY and ACCOUNT_EMAIL_FROM on the lobby');
+accountURL.pathname='/account/v2/profile';
+const response = await fetch(accountURL,{...accountRequest,signal:AbortSignal.timeout(8000)});
 assert.equal(response.status,401);
 assert.equal(response.headers.get('Access-Control-Allow-Origin'),'concrete://game');
 const protocols=[PROTOCOL];
 if(process.env.CJ_PROBE_SESSION) {
-  accountURL.pathname='/account/join';
+  accountURL.pathname='/account/v2/join';
   const ticket=await fetch(accountURL,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+process.env.CJ_PROBE_SESSION},body:'{}'});
   assert.equal(ticket.status,200);
   protocols.push('cj-ticket.'+(await ticket.json()).ticket);

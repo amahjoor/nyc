@@ -15,7 +15,7 @@ The friends playtest runs at [Concrete Jungle NYC](https://concrete-jungle.159-6
 
 2. Set `CJ_IP` to the reported public IPv4. Point the chosen hostname's A record to that address and export `CJ_HOST` with that hostname. A temporary `<dashed-public-IP>.sslip.io` hostname can serve a friends playtest if its DNS and certificate issuance work. Use publisher-controlled DNS for release. The free hostname depends on a third party. [sslip.io](https://sslip.io/)
 
-3. From the repository root, build with the actual address and run the deployment commands below. The first SSH connection asks you to trust the host key. The bootstrap script installs the pinned Node runtime, Caddy and the host firewall. The activation script configures Caddy for this dedicated host. Publish the **web** archive along with the lobby so friends can play directly from a link.
+3. Set `RESEND_API_KEY` and `ACCOUNT_EMAIL_FROM` in the host's root-readable `/etc/concrete-jungle/lobby.env` for email-code sign-in. Use a sender on your verified Resend domain. Build the **web** and lobby archives from the same revision with the actual address. The first SSH connection asks you to trust the host key. The bootstrap script installs the pinned Node runtime, Caddy and the host firewall. Activation configures Caddy, checks that the lobby accepts the desktop origin and has email configured, then switches the web client. Test delivery to a mailbox you control after activation.
 
    ```sh
    set -eu
@@ -35,22 +35,22 @@ The friends playtest runs at [Concrete Jungle NYC](https://concrete-jungle.159-6
    printf '%s  %s\n' "$1" /tmp/web.tar.gz | sha256sum --check
    base=/srv/concrete-jungle
    install -d "$base/releases"
+   exec 9>"$base/releases/.stage.lock"
+   flock 9
    if ! test -d "$base/releases/$1"; then
        stage=$(mktemp -d "$base/releases/.web.XXXXXXXX")
        tar -xzf /tmp/web.tar.gz -C "$stage"
        mv "$stage/web" "$base/releases/$1"
        rmdir "$stage"
    fi
-   ln -sfn "releases/$1" "$base/web.next"
-   mv -Tf "$base/web.next" "$base/web"
    REMOTE
-   ssh -i "$ssh_key" "$remote" bash /tmp/activate.sh "$CJ_HOST" /tmp/lobby-linux.tar.gz "$digest"
+   ssh -i "$ssh_key" "$remote" bash /tmp/activate.sh "$CJ_HOST" /tmp/lobby-linux.tar.gz "$digest" "$web_digest"
    npm ci --prefix game/lobby
    curl -fsS --retry 12 --retry-all-errors "https://$CJ_HOST/health"
    node game/lobby/hosting/probe.mjs "wss://$CJ_HOST/lobby"
    ```
 
-4. Visit the HTTPS root in a WebGL2 browser, select **Play Online** and wait for the street to appear. Open **Pause → Map → Online lobby** for the player list and sprint. Have a second person join from another network, meet at Broadway & Spring and exchange a signal. A successful WebSocket probe verifies the route and protocol. Record the two-player experience separately.
+4. Give desktop playtesters the build from the same handoff. Visit the HTTPS root, select **Play Online → Create account**, enter the emailed code and save a character. From a second network, join with a different verified account in the packaged game. Meet at Broadway & Spring, exchange a signal and start a sprint. Sign out and sign back in with a fresh email code. Relaunch and confirm the same character rejoins. Record both platforms, mail delivery and the two-player result.
 
 ## Two-player street check
 
