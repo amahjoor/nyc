@@ -186,6 +186,15 @@ function showcase(t, w, d, h, hex, { items = 'watches', felt = FELT, seed = 0, d
 }
 
 const PROPS = {
+  basketStack(t,w,d,h){
+    t.box(0,0,w*.86,d*.85,.07,.05,'#414441');
+    for(let i=0;i<6;i++){
+      const y=.12+i*(h-.24)/5;
+      t.box(0,0,w-.035,d-.035,.075,y,'#9d3b31');
+      t.box(0,0,w,d,.023,y+.068,'#b44e3d');
+    }
+    t.box(0,0,w*.77,d*.66,.012,h-.023,'#623831');
+  },
   ...BUSINESS_FIXTURES, ...NEIGHBORHOOD_FIXTURES,
   ...BANK_FIXTURES,
   ...CARE_FIXTURES,

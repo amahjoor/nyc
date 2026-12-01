@@ -35,7 +35,7 @@ try{
   await copy('render-lab');
   await collect('render-lab/atlas.js');
   for(const file of [
-    'motion.bin','motion.json','human','vehicle-catalog.json','working-vehicles.json','assets/vehicles',
+    'motion.bin','motion.json','human','vehicle-catalog.json','working-vehicles.json','assets/vehicles','assets/shop-scenes',
     'liberty-island/statue-island.glb','liberty-island/statue-harbor.glb','assets/fonts/jost.woff2','assets/fonts/jost-LICENSE.txt',
     'vendor/THREE-LICENSE.txt','assets/bank-surfaces.jpg','assets/counter-menu.jpg','assets/food-surfaces.webp',
     'assets/grocery-labels.jpg','assets/shop-editorials.jpg','assets/shop-materials.jpg'

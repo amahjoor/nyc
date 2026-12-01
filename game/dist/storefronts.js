@@ -276,10 +276,10 @@ export function createStorefronts({ createCanvas = () => document.createElement(
     setActive(view) {
       if (active === view) return;
       const pendingClose = active && (isClosed(active.plan.place) || tableData[(faceRows.get(active.plan.place.id)?.[0] || 0) * ROW_SIZE + 3] === 0);
-      if (active) { active.group.userData.indoors.value = 0; active.group.name = 'Through the windows of ' + active.plan.name; }
+      if (active) { active.group.userData.indoors.value = 0; active.group.userData.setSceneDetail(false); active.group.name = 'Through the windows of ' + active.plan.name; }
       closingDoor = !view && pendingClose ? active : null;
       active = view;
-      if (active) { active.group.userData.indoors.value = 1; active.group.name = 'Inside ' + active.plan.name; }
+      if (active) { active.group.userData.indoors.value = 1; active.group.userData.setSceneDetail(true); active.group.name = 'Inside ' + active.plan.name; }
       if (!windowsVisible) floorRevision = -1;
     },
     /** Give the logos that have been fetched: a Map of chain key to { image, width, height, background }. Signs are drawn again. */

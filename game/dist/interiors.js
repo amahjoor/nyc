@@ -7,6 +7,8 @@ import { buildGroceryDisplays } from './grocery-models.js';
 import { buildPharmacyPrint } from './pharmacy-display.js';
 import { buildShopPrint } from './shop-prints.js';
 import { buildSalonMirrors } from './salon-mirrors.js';
+import { furnishShopScenes } from './shop-scenes.js';
+import { buildShopScenes } from './shop-scene-models.js';
 // Going inside.
 //
 // No register holds the inside of a shop. A place's room is laid out by the
@@ -356,6 +358,7 @@ export function planRoom(front, inside = () => true) {
   if(room.register?.podium)room.things.push(room.register.podium);
   if(room.register?.attendant)room.staff.push(room.register.attendant);
   if(kind==='eat' || kind==='bar')openServiceWay(room);
+  room.shopScenes=furnishShopScenes(room);
   return room;
 }
 
@@ -512,6 +515,14 @@ export function buildRoom(room, y = 0, { streetView = false } = {}) {
     } else box(a, b, w, d, h, up, hex);
   }
   let drawer, notes, takeArm;
+  const fixtureRanges=new Map();
+  for(const placement of room.shopScenes || []){
+    if(!placement.fixture)continue;
+    const i=room.things.indexOf(placement.fixture);
+    if(i<0)continue;
+    const start=surfaces[i][0], end=surfaces[i+1]?.[0]??position.length/3;
+    fixtureRanges.set(placement.fixture,{start,count:end-start});
+  }
 
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(position, 3)); geometry.setAttribute('color', new THREE.Float32BufferAttribute(color, 3));
@@ -684,6 +695,9 @@ export function buildRoom(room, y = 0, { streetView = false } = {}) {
     group.add(artwork);
   }
   const disposeMirrors=buildSalonMirrors(room,y,group,streetView?material.onBeforeCompile:null);
+  const scenes=buildShopScenes(group,room,y,geometry,fixtureRanges,windowMask);
+  group.userData.setSceneDetail=on=>on?scenes.activate():scenes.deactivate();
+  if(!streetView)group.userData.sceneReady=scenes.activate();
   const groceries=room.grocerySlots && buildGroceryDisplays(room,y,streetView?material.onBeforeCompile:null);
   if(groceries){group.add(groceries.group);group.userData.syncGroceries=groceries.sync;}
   lightRoomSurface(material,room,y);
@@ -789,6 +803,7 @@ export function buildRoom(room, y = 0, { streetView = false } = {}) {
     group.userData.updateTill(false,false,0);
   }
   group.userData.dispose = () => {
+    scenes.deactivate();
     takeArm?.userData.hand.dispose();
     for(const root of [drawer,notes,takeArm?.userData.sleeve])root?.traverse(part=>{part.geometry?.dispose();part.material?.dispose();});
     groceries?.dispose();

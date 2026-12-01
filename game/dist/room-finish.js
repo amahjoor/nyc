@@ -349,9 +349,9 @@ function shopMaterials(){
   }
   return surfaceAtlas;
 }
-export function lightRoomSurface(material,room,y,textured=false) {
+export function lightRoomSurface(material,room,y,textured=false,instanced=false) {
   const compile=material.onBeforeCompile, previous=material.customProgramCacheKey();
-  material.customProgramCacheKey=()=>previous+'|shop-material-'+Number(textured);
+  material.customProgramCacheKey=()=>previous+'|shop-material-'+Number(textured)+(instanced?'-instanced':'');
   material.onBeforeCompile=function(shader,renderer){
     compile.call(this,shader,renderer);
     shader.uniforms.surfaceAtlas={value:shopMaterials()};
@@ -362,7 +362,7 @@ export function lightRoomSurface(material,room,y,textured=false) {
     shader.uniforms.roomTint={value:new THREE.Color(room.light?.color??0xffecda)};
     const tileAttribute=textured?'':'attribute float surfaceTile; varying float shopTile;\n';
     shader.vertexShader=tileAttribute+'uniform vec3 roomOrigin; uniform vec4 roomBasis; varying vec3 roomPos;\n'+shader.vertexShader.replace(
-      '#include <project_vertex>',`vec3 rel=position-roomOrigin;
+      '#include <project_vertex>',`vec3 rel=${instanced?'(instanceMatrix*vec4(position,1.)).xyz':'position'}-roomOrigin;
       roomPos=vec3(dot(rel.xz,roomBasis.xy),rel.y,-dot(rel.xz,roomBasis.zw));
       ${textured?'':'shopTile=surfaceTile;'}
       #include <project_vertex>`);

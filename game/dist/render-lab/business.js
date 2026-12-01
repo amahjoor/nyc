@@ -78,8 +78,9 @@ function fascia(place,width){
   mesh.name='Street fascia'; mesh.position.set(0,2.61,.08);
   return mesh;
 }
-function roomObject(place,id){
+async function roomObject(place,id){
   const plan=makePlan(place,id),object=buildRoom(plan);
+  await object.userData.sceneReady;
   const street=id==='street',sign=street&&typeof document!=='undefined'&&fascia(place,plan.width);
   if(sign)object.add(sign);
   object.userData.inspectionView=street

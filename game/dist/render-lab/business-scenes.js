@@ -104,6 +104,7 @@ export function sceneEntries({makePlan,actorObject,owned,dispose}){
       let held;
       function cleanup(){held?.dispose();for(const person of people)dispose(person);group.userData.dispose();}
       try{
+        await group.userData.sceneReady;
         const {actors,visit}=replay(plan,group,stage[2]);
         group.userData.inspectionView=shotFor(plan,visit,actors,stage[3]);
         held=carriedItems(actors.length);
