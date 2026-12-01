@@ -1,0 +1,132 @@
+{
+  "market-scale": {
+    "size_m": [
+      0.55,
+      0.36,
+      0.32
+    ],
+    "faces": 6000,
+    "texture": 1024,
+    "prompt": "A New York neighborhood grocer's weighing and bagging station. A stout vintage sage-green enamel mechanical produce scale with a large cream circular dial and bright metal weighing bowl, flanked to the left by a short squared stack of folded kraft paper bags tied with twine. The scale is the focal point. Everything sits close together on one low wooden counter board. No produce for sale on it. Overall 55 cm wide, 32 cm deep and 36 cm high. A single original studio product photograph designed as a reference for image-to-3D reconstruction. Frame the entire complete connected arrangement with a small margin, eye-level three-quarter front from 12 degrees to the object's right and about 12 degrees above, the front dominant and clear depth on the right. Realistic recognizable materials. Broad even diffuse illumination, no hard shadows. Everything rests on the board or tray specified. Only this tabletop assembly isolated against full alpha transparency. No additional furniture, floor, people, walls, logos, legible lettering, border or scenery."
+  },
+  "barber-tools": {
+    "size_m": [
+      0.55,
+      0.25,
+      0.3
+    ],
+    "faces": 6000,
+    "texture": 1024,
+    "prompt": "A working New York barber's station between clients. A low dark walnut organizer with two neatly rolled ivory terry towels, a traditional brown and cream shaving brush in its lather mug, a black electric clipper lying flat at the front and a wide dark comb in its slot. Everything sits on the same compact rectangular black rubber work mat, approximately 55 by 30 cm and 25 cm high. Detailed terry weave, fine wood grain and honest wear. A single original studio product photograph designed as a reference for image-to-3D reconstruction. Frame the entire complete connected arrangement with a small margin, eye-level three-quarter front from 12 degrees to the object's right and about 12 degrees above, the front dominant and clear depth on the right. Realistic recognizable materials. Broad even diffuse illumination, no hard shadows. Everything rests on the board or tray specified. Only this tabletop assembly isolated against full alpha transparency. No additional furniture, floor, people, walls, logos, legible lettering, border or scenery."
+  },
+  "service-pass": {
+    "size_m": [
+      0.58,
+      0.22,
+      0.33
+    ],
+    "faces": 6000,
+    "texture": 1024,
+    "prompt": "An American restaurant's service pass ready before dinner. A shallow rectangular stainless service tray, a short stack of ivory porcelain dinner plates on the left, two nested cream ramekins on the right, three folded white service napkins with a muted blue stripe at the back and a small brass service bell at the right front. Compact coherent group about 58 cm wide, 33 cm deep and 22 cm high. No food. A single original studio product photograph designed as a reference for image-to-3D reconstruction. Frame the entire complete connected arrangement with a small margin, eye-level three-quarter front from 12 degrees to the object's right and about 12 degrees above, the front dominant and clear depth on the right. Realistic recognizable materials. Broad even diffuse illumination, no hard shadows. Everything rests on the board or tray specified. Only this tabletop assembly isolated against full alpha transparency. No additional furniture, floor, people, walls, logos, legible lettering, border or scenery."
+  },
+  "florist-wrap": {
+    "size_m": [
+      0.52,
+      0.47,
+      0.32
+    ],
+    "faces": 6000,
+    "texture": 1024,
+    "prompt": "A neighborhood florist's bouquet-wrapping station. One dark olive enamel bucket holding a small tight bunch of blush dahlias and leafy stems, a squat spool of jute twine and two folded sheets of kraft wrapping paper beside it on a single shallow worn wood florist's tray. Convincing petals, foliage, folded paper edges and twine. About 52 cm wide, 32 cm deep and 47 cm high. A single original studio product photograph designed as a reference for image-to-3D reconstruction. Frame the entire complete connected arrangement with a small margin, eye-level three-quarter front from 12 degrees to the object's right and about 12 degrees above, the front dominant and clear depth on the right. Realistic recognizable materials. Broad even diffuse illumination, no hard shadows. Everything rests on the board or tray specified. Only this tabletop assembly isolated against full alpha transparency. No additional furniture, floor, people, walls, logos, legible lettering, border or scenery."
+  },
+  "book-display": {
+    "size_m": [
+      0.52,
+      0.36,
+      0.3
+    ],
+    "faces": 6000,
+    "texture": 1024,
+    "prompt": "An independent New York bookstore's staff-picks display, a compact two-tier freestanding walnut countertop book cradle holding one upright ochre illustrated hardback with a simple dark botanical illustration, three horizontally stacked clothbound books in muted burgundy and blue, and a small cream recommendation card with indistinct marks. All objects form a cohesive unit on the same low wood base. About 52 cm wide, 30 cm deep and 36 cm high. A single original studio product photograph designed as a reference for image-to-3D reconstruction. Frame the entire complete connected arrangement with a small margin, eye-level three-quarter front from 12 degrees to the object's right and about 12 degrees above, the front dominant and clear depth on the right. Realistic recognizable materials. Broad even diffuse illumination, no hard shadows. Everything rests on the board or tray specified. Only this tabletop assembly isolated against full alpha transparency. No additional furniture, floor, people, walls, logos, legible lettering, border or scenery."
+  },
+  "repair-bench": {
+    "size_m": [
+      0.52,
+      0.32,
+      0.3
+    ],
+    "faces": 6000,
+    "texture": 1024,
+    "prompt": "A neighborhood repair shop's bench in use. A low weathered navy enamel parts organizer with two small drawers, a back rail holding three short-handled screwdrivers with ochre and black grips, a small brass oil can, and a short spool of copper wire. Mounted closely together on a single worn oak work board. Industrial, legible forms and real painted metal patina. About 52 cm wide, 30 cm deep and 32 cm high. A single original studio product photograph designed as a reference for image-to-3D reconstruction. Frame the entire complete connected arrangement with a small margin, eye-level three-quarter front from 12 degrees to the object's right and about 12 degrees above, the front dominant and clear depth on the right. Realistic recognizable materials. Broad even diffuse illumination, no hard shadows. Everything rests on the board or tray specified. Only this tabletop assembly isolated against full alpha transparency. No additional furniture, floor, people, walls, logos, legible lettering, border or scenery."
+  },
+  "reception-desk": {
+    "size_m": [
+      0.5,
+      0.29,
+      0.31
+    ],
+    "faces": 6000,
+    "texture": 1024,
+    "prompt": "A small New York hotel or neighborhood professional front desk ready to receive a visitor: a vintage walnut pigeonhole organizer with several buff paper envelopes, one closed oxblood linen ledger lying at the front and a single small brass reception bell, grouped on one slim dark wood board. Marks on paper are indistinct. About 50 cm wide, 31 cm deep and 29 cm high. A single original studio product photograph designed as a reference for image-to-3D reconstruction. Frame the entire complete connected arrangement with a small margin, eye-level three-quarter front from 12 degrees to the object's right and about 12 degrees above, the front dominant and clear depth on the right. Realistic recognizable materials. Broad even diffuse illumination, no hard shadows. Everything rests on the board or tray specified. Only this tabletop assembly isolated against full alpha transparency. No additional furniture, floor, people, walls, logos, legible lettering, border or scenery."
+  },
+  "tailor-table": {
+    "size_m": [
+      0.54,
+      0.24,
+      0.32
+    ],
+    "faces": 6000,
+    "texture": 1024,
+    "prompt": "A working garment shop's folding and alterations table display. Three compact folded bolts of charcoal wool, herringbone tweed and muted teal linen, two big wooden spools of cream and ochre thread standing behind them and a coiled ivory cloth measuring tape. Laid together on a single small low oak tray about 54 cm across, 32 cm deep and 24 cm tall. Crisp textile weaves and finished selvages. A single original studio product photograph designed as a reference for image-to-3D reconstruction. Frame the entire complete connected arrangement with a small margin, eye-level three-quarter front from 12 degrees to the object's right and about 12 degrees above, the front dominant and clear depth on the right. Realistic recognizable materials. Broad even diffuse illumination, no hard shadows. Everything rests on the board or tray specified. Only this tabletop assembly isolated against full alpha transparency. No additional furniture, floor, people, walls, logos, legible lettering, border or scenery."
+  },
+  "market-baskets": {
+    "size_m": [
+      0.52,
+      0.6,
+      0.38
+    ],
+    "faces": 10000,
+    "texture": 2048,
+    "prompt": "A complete narrow freestanding shopping basket station for a New York neighborhood grocery. A single neat stack of six nested warm red rectangular plastic hand baskets with open slotted sides and two dark handles folded flat on the top basket, resting on a short simple black powder-coated steel dolly on four small wheels. No items or signs. Intended size 52 cm wide, 38 cm deep and 60 cm high. Studio catalog reference for single-image 3D reconstruction, near-frontal three-quarter view from about 12 degrees to the right, modestly above seated eye level, full object and feet visible with small margins. Realistic fine surface and fabric detail. Even diffuse lighting, neutral materials, no cast shadow. Fully transparent background, no room, floor, people, logos or other objects."
+  },
+  "barber-chair": {
+    "size_m": [
+      0.74,
+      1.1,
+      0.86
+    ],
+    "faces": 10000,
+    "texture": 2048,
+    "prompt": "One complete vintage New York barber chair, deep oxblood leather square cushion and padded back with stitched panels, small padded headrest, walnut-topped rounded chrome armrests, sturdy hydraulic pedestal and round dark metal floor base, one connected ribbed steel footrest. Empty upright working chair, modest reflections, beautifully kept with slight wear. Seat cushion approximately 54 cm above the ground, headrest 110 cm high and full width 74 cm, footrest visible front and center. No equipment beside it. Studio catalog reference for single-image 3D reconstruction, near-frontal three-quarter view from about 12 degrees to the right, modestly above seated eye level, full object and feet visible with small margins. Realistic fine surface and fabric detail. Even diffuse lighting, neutral materials, no cast shadow. Fully transparent background, no room, floor, people, logos or other objects."
+  },
+  "florist-stand": {
+    "size_m": [
+      1.5,
+      1.18,
+      0.64
+    ],
+    "faces": 10000,
+    "texture": 2048,
+    "prompt": "A neighborhood florist's complete freestanding stepped display rack, wide low worn dark timber shelves with three galvanized zinc florist buckets on two levels containing tight bunches of yellow mums, pink carnations and white daisies with dark green leaves. Visible stand legs, bucket rims and stems. The back is a simple timber frame. Intended full size 150 cm wide, 64 cm deep and 118 cm tall. Distinct little blossoms of each color, no plastic wrapping and no flower pots. Studio catalog reference for single-image 3D reconstruction, near-frontal three-quarter view from about 12 degrees to the right, modestly above seated eye level, full object and feet visible with small margins. Realistic fine surface and fabric detail. Even diffuse lighting, neutral materials, no cast shadow. Fully transparent background, no room, floor, people, logos or other objects."
+  },
+  "reading-shelf": {
+    "size_m": [
+      1.3,
+      2,
+      0.34
+    ],
+    "faces": 10000,
+    "texture": 2048,
+    "prompt": "A complete freestanding independent bookstore shelving unit. Solid medium walnut wood, three broad shelves tightly stocked with many individually bound hardcover and paperback books with varied and muted spines. A few books on the middle shelf face the aisle, with small cream cards. Top cornice and low kick plinth, simple flat wooden back. The books form a dense continuous grouping within the rack. One piece of furniture 1.3 m wide, .34 m deep and 2.0 m tall. No clearly legible text, no branded titles. Studio catalog reference for single-image 3D reconstruction, near-frontal three-quarter view from about 12 degrees to the right, modestly above seated eye level, full object and feet visible with small margins. Realistic fine surface and fabric detail. Even diffuse lighting, neutral materials, no cast shadow. Fully transparent background, no room, floor, people, logos or other objects."
+  },
+  "diner-booth": {
+    "size_m": [
+      1.2,
+      0.9,
+      0.5
+    ],
+    "faces": 10000,
+    "texture": 2048,
+    "prompt": "One complete midcentury New York diner's freestanding two-person booth bench. Oxide-red piped vinyl upholstered seat 45 cm off the floor and tall gently angled vertically channeled backrest. Cream horizontal welt, chromed end trim and a dark walnut kick plinth. Full width 1.20 m, depth .50 m, height .90 m. The front edge of the seat and the rear of the back are distinct. No table or food. Studio catalog reference for single-image 3D reconstruction, near-frontal three-quarter view from about 12 degrees to the right, modestly above seated eye level, full object and feet visible with small margins. Realistic fine surface and fabric detail. Even diffuse lighting, neutral materials, no cast shadow. Fully transparent background, no room, floor, people, logos or other objects."
+  }
+}
