@@ -1,6 +1,8 @@
 # Concrete Jungle multiplayer
 
-Select **Play Online**. Create an account, keep the recovery key, and save your first character to enter the public lobby at Broadway & Spring. A returning account can sign in from another browser or desktop installation. The username is private. Other players see a stable street nickname and your fitted avatar. Select **Pause → Map → Online lobby** for the player list, signals and three-checkpoint Broadway sprint.
+Select **Play Online** to sign in with your email or username and password, then enter the code sent to your email. To join for the first time, choose **Create account**, verify your email and save a character. Use **Forgot password?** to request a reset code. Players who created an account before email verification can choose **Older account recovery** under **Forgot password?** and use their original recovery key to add an email and keep their character and online cash.
+
+The lobby starts at Broadway & Spring. Your email and username are private. Other players see a stable street nickname and your fitted avatar. Select **Pause → Map → Online lobby** for the player list, signals and three-checkpoint Broadway sprint.
 
 **Pause → Player** opens your online outfit and appearance options. Wardrobe edits are free. Changing body, face or styling costs $100,000 in online cash when confirmed. Finishing the Broadway sprint earns $5,000 online. Online cash and appearance follow the account across devices. Street jobs, shopping cash and bank balances still use the local game save.
 
@@ -14,6 +16,14 @@ From the repository root, use Node 24 or newer.
 
 ```sh
 npm ci --prefix game/lobby
+npm run dev --prefix game/lobby
+```
+
+Open the game at `http://localhost:5173` by running `npm run dev --prefix game` in a second terminal. The development lobby prints signup, sign-in and reset codes in its terminal and keeps its accounts in `game/lobby/accounts.sqlite.dev`.
+
+For real email delivery, set `RESEND_API_KEY` and `ACCOUNT_EMAIL_FROM` in the environment or in the ignored `game/lobby/.env` file. Then use the regular lobby start command.
+
+```sh
 npm start --prefix game/lobby
 ```
 
@@ -40,7 +50,12 @@ The public browser client proposes `wss://<its-own-host>/lobby`. Supply your pub
 | `LOBBY_ORIGINS` | Optional comma-separated browser origins. Include `concrete://game` for the desktop app and the exact public HTTPS origin for web clients. |
 | `PUBLIC_ORIGIN` | Exact HTTPS origin of the web game for account requests. Desktop clients use `concrete://game`. |
 | `ACCOUNTS_DB` | SQLite file for accounts, appearance, sessions and online cash. The installed unit uses `/var/lib/concrete-jungle/accounts.sqlite` across deployments. Back it up with SQLite’s online backup facility and restrict access to the backups. |
+| `RESEND_API_KEY` | Server-side Resend key with permission to send email. |
+| `ACCOUNT_EMAIL_FROM` | Sender address on a domain verified in Resend. Optionally use `Concrete Jungle <play@example.com>`. |
 | `GET /health` | Protocol version, active connections and configured capacity |
+| `POST /account/v2/status` with `{}` | Identifies the email-code sign-in flow and reports whether a mail sender is configured. |
+
+Set the email variables before starting the lobby to enable signup, sign-in codes and password resets. For the hosted service, set them in `/etc/concrete-jungle/lobby.env` and deploy the web and lobby builds together. [Resend email API](https://resend.com/docs/api-reference/emails/send-email)
 
 ## Capacity and testing
 

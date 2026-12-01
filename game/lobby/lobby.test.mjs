@@ -1,6 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {createHash, scryptSync} from 'node:crypto';
 import {once} from 'node:events';
+import {readFileSync} from 'node:fs';
+import {mkdtemp, rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join as joinPath} from 'node:path';
+import {DatabaseSync} from 'node:sqlite';
+import {openAccounts} from './accounts.mjs';
+import {accountMailer} from './account-mail.mjs';
 import {createLobby} from './server.mjs';
 import {PROTOCOL,SPRINT} from '../dist/lobby-protocol.js';
 import WebSocket from 'ws';
@@ -76,17 +84,52 @@ test('friends share one street scene, retain it on late join and elect a new pub
   assert.deepEqual((await second).frame.cars,[]);
 });
 
-import { openAccounts } from './accounts.mjs';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join as joinPath } from 'node:path';
+const password='sample.test.password';
+function mailbox() {
+  const messages=[];
+  return {messages,sendCode:message=>messages.push(message), get code(){return messages.at(-1)?.code;}};
+}
+async function register(store,inbox,login) {
+  const {challenge}=await store.request('register',{login,email:`${login}@example.com`,password,confirmPassword:password});
+  return store.request('verify',{challenge,code:inbox.code});
+}
+
+test('an email client can check sign-in availability before submitting credentials',async t=>{
+  const unconfigured=openAccounts(':memory:');
+  const configured=openAccounts(':memory:',mailbox());
+  t.after(()=>{unconfigured.close();configured.close();});
+  assert.deepEqual(await unconfigured.request('status',{}),{method:'email-code',emailConfigured:false});
+  assert.deepEqual(await configured.request('status',{}),{method:'email-code',emailConfigured:true});
+  await assert.rejects(unconfigured.request('register',{
+    email:'player@example.test',login:'new_player',password,confirmPassword:password,
+  }),{status:503});
+});
+
+test('the email sender submits the account code and reports rejected deliveries',async t=>{
+  const from='Concrete Jungle <play@example.test>',email='player@example.test';
+  assert.equal(accountMailer({ACCOUNT_EMAIL_FROM:from}),undefined);
+  const send=accountMailer({ACCOUNT_EMAIL_FROM:from,RESEND_API_KEY:'test-only'});
+  const post=t.mock.method(globalThis,'fetch',async()=>Response.json({id:'test-message'}));
+  await send({action:'login',email,code:'01234567'});
+  const [url,request]=post.mock.calls[0].arguments;
+  assert.equal(url,'https://api.resend.com/emails');
+  assert.equal(request.method,'POST');
+  assert.equal(request.headers.Authorization,'Bearer test-only');
+  const body=JSON.parse(request.body);
+  assert.equal(body.from,from);
+  assert.deepEqual(body.to,[email]);
+  assert.match(body.subject,/sign-in/i);
+  assert.match(body.text,/01234567/);
+  post.mock.mockImplementation(async()=>new Response(null,{status:403}));
+  await assert.rejects(send({action:'reset',email,code:'00000001'}),/delivery failed/);
+});
 
 test('creation and wardrobe are free, paid edits commit once and accounts survive restart', async t=>{
   const dir=await mkdtemp(joinPath(tmpdir(),'cj-account-'));
-  let store=openAccounts(joinPath(dir,'world.db'));
+  const inbox=mailbox();
+  let store=openAccounts(joinPath(dir,'world.db'),inbox);
   t.after(async()=>{store.close();await rm(dir,{recursive:true,force:true});});
-  const credentials={login:'test_player',password:'sample.test.password'};
-  const {token,recoveryKey}=await store.request('register',credentials);
+  const {token}=await register(store,inbox,'test_player');
   const rpc=(action,body={})=>store.request(action,body,token);
   await assert.rejects(rpc('join'),{status:409});
   const first=await rpc('save',{revision:0,design:{v:2,height:1.65}});
@@ -100,19 +143,96 @@ test('creation and wardrobe are free, paid edits commit once and accounts surviv
   await assert.rejects(rpc('save',{revision:2,design:change}),{status:400});
   assert.equal((await rpc('save',{revision:2,design:change,acceptPrice:100000})).balance,0);
   await assert.rejects(rpc('save',{revision:2,design:change,acceptPrice:100000}),{status:409});
-  store.close();store=openAccounts(joinPath(dir,'world.db'));
+  store.close();store=openAccounts(joinPath(dir,'world.db'),inbox);
   assert.equal((await rpc('profile')).design.height,1.88);
-  const fresh=await store.request('login',credentials);
+  const {challenge}=await store.request('login',{login:'Test_Player',password});
+  const fresh=await store.request('verify',{challenge,code:inbox.code});
   assert.equal(fresh.balance,0);
   const ticket=await rpc('join');
   assert.ok(store.redeem(ticket.ticket));assert.equal(store.redeem(ticket.ticket),null);
-  await store.request('recover',{...credentials,password:'a_new_password_142',key:recoveryKey});
-  await assert.rejects(rpc('profile'),{status:401});
-  await assert.rejects(store.request('login',credentials),{status:401});
+});
+
+test('email verification gates signup and sign-in, and a password reset revokes old access',async t=>{
+  const inbox=mailbox();
+  let time=0;
+  const store=openAccounts(':memory:',{...inbox,now:()=>time});
+  t.after(()=>store.close());
+  const email='Player@example.com', credentials={login:'test_player',email,password,confirmPassword:password};
+  await assert.rejects(store.request('register',{...credentials,confirmPassword:'different password'}),{status:400});
+  assert.equal(inbox.messages.length,0);
+  const signup=await store.request('register',credentials);
+  assert.ok(signup.challenge && !signup.token);
+  assert.equal(inbox.messages.at(-1).email,email);
+  await assert.rejects(store.request('login',{login:email,password}),{status:401});
+  const {token}=await store.request('verify',{...signup,code:inbox.code});
+  await assert.rejects(store.request('verify',{...signup,code:inbox.code}),{status:400});
+  const duplicate=await store.request('register',{...credentials,login:'another_player',email:email.toLowerCase()});
+  await assert.rejects(store.request('verify',{...duplicate,code:inbox.code}),{status:409});
+
+  const timed=await store.request('login',{login:email.toUpperCase(),password});
+  time+=10*60000;
+  await assert.rejects(store.request('verify',{...timed,code:inbox.code}),{status:400});
+  const signIn=await store.request('login',{login:email,password});
+  assert.ok(signIn.challenge && !signIn.token);
+  const signInCode=inbox.code;
+  const wrongCode=signInCode==='11111111'?'22222222':'11111111';
+  for(let i=0;i<5;i++)await assert.rejects(store.request('verify',{...signIn,code:wrongCode}),{status:400});
+  await assert.rejects(store.request('verify',{...signIn,code:signInCode}),{status:400});
+  const pending=await store.request('login',{login:'test_player',password});
+  const pendingCode=inbox.code;
+  await store.request('save',{revision:0,design:{v:2,height:1.65}},token);
+  const {ticket}=await store.request('join',{},token);
+  const sent=inbox.messages.length;
+  const unknown=await store.request('reset',{email:'unknown@example.com'});
+  assert.deepEqual(Object.keys(unknown),['challenge']);
+  assert.equal(inbox.messages.length,sent);
+  const reset=await store.request('reset',{email});
+  const newPassword='sample.changed.password', resetCode=inbox.code;
+  await assert.rejects(store.request('verify',{...unknown,code:resetCode,password:newPassword,confirmPassword:newPassword}),{status:400});
+  await assert.rejects(store.request('verify',{...reset,code:resetCode,password:newPassword,confirmPassword:password}),{status:400});
+  const change={...reset,code:resetCode,password:newPassword,confirmPassword:newPassword};
+  const resetResults=await Promise.allSettled([store.request('verify',change),store.request('verify',change)]);
+  assert.deepEqual(resetResults.find(result=>result.status==='fulfilled')?.value,{passwordReset:true});
+  assert.equal(resetResults.find(result=>result.status==='rejected')?.reason.status,400);
+  assert.equal(store.redeem(ticket),null);
+  await assert.rejects(store.request('profile',{},token),{status:401});
+  await assert.rejects(store.request('verify',{...pending,code:pendingCode}),{status:400});
+  await assert.rejects(store.request('login',{login:email,password}),{status:401});
+  const fresh=await store.request('login',{login:'test_player',password:newPassword});
+  assert.equal((await store.request('verify',{...fresh,code:inbox.code})).design.height,1.65);
+});
+
+test('legacy recovery verifies an email without replacing a saved character or balance',async t=>{
+  const dir=await mkdtemp(joinPath(tmpdir(),'cj-legacy-account-'));
+  const inbox=mailbox(), path=joinPath(dir,'world.db');
+  t.after(()=>rm(dir,{recursive:true,force:true}));
+  const db=new DatabaseSync(path);
+  const digest=value=>createHash('sha256').update(value).digest('hex');
+  db.exec(`CREATE TABLE players (id INTEGER PRIMARY KEY, login TEXT UNIQUE NOT NULL, salt TEXT NOT NULL,
+    hash BLOB NOT NULL, recovery TEXT NOT NULL, design TEXT, revision INTEGER NOT NULL DEFAULT 0,
+    balance INTEGER NOT NULL DEFAULT 0 CHECK(balance >= 0));
+    CREATE TABLE sessions (hash TEXT PRIMARY KEY, player INTEGER NOT NULL, expires INTEGER NOT NULL);`);
+  const salt='legacy salt', key='a'.repeat(64), oldToken='b'.repeat(64);
+  const design={v:2,height:1.88};
+  db.prepare('INSERT INTO players VALUES (1,?,?,?,?,?,2,100)').run('old_player',salt,scryptSync(password,salt,64),digest(key),JSON.stringify(design));
+  db.prepare('INSERT INTO sessions VALUES (?,1,?)').run(digest(oldToken),Date.now()+60000);
+  db.close();
+  const store=openAccounts(path,inbox);
+  t.after(()=>store.close());
+  assert.equal(store.identify(oldToken),undefined);
+  assert.deepEqual(await store.request('login',{login:'old_player',password}),{needsEmail:true});
+  const update={login:'old_player',email:'old_player@example.com',password,confirmPassword:password};
+  await assert.rejects(store.request('link-email',{...update,key:'bad key'}),{status:401});
+  const {challenge}=await store.request('link-email',{...update,key});
+  const linked=await store.request('verify',{challenge,code:inbox.code});
+  assert.deepEqual(await store.request('profile',{},linked.token),{design,revision:2,balance:100});
+  assert.equal(store.identify(oldToken),undefined);
+  await assert.rejects(store.request('link-email',{...update,key}),{status:401});
 });
 
 test('public lobby uses saved characters, tracks sprint cash, and resists client-side appearance overrides',async t=>{
-  const accounts=openAccounts(':memory:');
+  const inbox=mailbox();
+  const accounts=openAccounts(':memory:',inbox);
   let clock=0;
   const lobby=createLobby({accounts,limit:2,clock:()=>clock});
   t.after(()=>lobby.close());lobby.server.listen(0,'127.0.0.1');await once(lobby.server,'listening');
@@ -120,7 +240,7 @@ test('public lobby uses saved characters, tracks sprint cash, and resists client
   const stranger=new WebSocket(base,PROTOCOL);
   assert.equal((await once(stranger,'close'))[0],4401);
   async function enter(login,height) {
-    const {token}=await accounts.request('register',{login,password:'test-sample-passw0rd'});
+    const {token}=await register(accounts,inbox,login);
     await accounts.request('save',{revision:0,design:{v:2,height}},token);
     const {ticket}=await accounts.request('join',{},token);
     const ws=new WebSocket(base,[PROTOCOL,'cj-ticket.'+ticket]);

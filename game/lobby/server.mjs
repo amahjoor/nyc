@@ -1,4 +1,5 @@
 import {openAccounts, accountRoutes} from './accounts.mjs';
+import {accountMailer} from './account-mail.mjs';
 import {createServer} from 'node:http';
 import {pathToFileURL} from 'node:url';
 import {WebSocketServer, WebSocket} from 'ws';
@@ -224,12 +225,25 @@ export function createLobby({limit=512, origins=null, accounts=null, accountOrig
   }};
 }
 if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href){
+  const devMail=process.argv.includes('--dev-mail');
+  if (devMail && (process.env.PUBLIC_ORIGIN || process.env.LOBBY_ORIGINS))
+    throw Error('Development email requires a localhost lobby.');
   const origins=process.env.LOBBY_ORIGINS?.split(',').map(item=>item.trim());
   const accountOrigins=new Set(['concrete://game',
     ...(!process.env.PUBLIC_ORIGIN ? ['http://localhost:5173','http://127.0.0.1:5173'] : []),
     ...(origins || []), ...(process.env.PUBLIC_ORIGIN ? [process.env.PUBLIC_ORIGIN] : [])]);
-  const accounts=openAccounts(process.env.ACCOUNTS_DB || 'accounts.sqlite');
+  const sendCode=devMail
+    ? ({action,code})=>console.log(`Local ${action} code: ${code}`)
+    : accountMailer(process.env);
+  if (!sendCode) console.warn('Set RESEND_API_KEY and ACCOUNT_EMAIL_FROM to enable account email.');
+  const database=devMail ? 'accounts.sqlite.dev' : process.env.ACCOUNTS_DB || 'accounts.sqlite';
+  const accounts=openAccounts(database,{sendCode});
   const lobby=createLobby({accounts,accountOrigins,limit:Number(process.env.LOBBY_CAPACITY||512),origins:origins?new Set(origins):null});
-  lobby.server.listen(Number(process.env.PORT||8787),process.env.HOST||'127.0.0.1',()=>console.log('Lobby listening',lobby.server.address()));
+  const port=devMail ? 8787 : Number(process.env.PORT||8787);
+  const host=devMail ? '127.0.0.1' : process.env.HOST || '127.0.0.1';
+  lobby.server.listen(port,host,()=>{
+    console.log('Lobby listening',lobby.server.address());
+    if (devMail) console.log('Development email codes appear in this terminal.');
+  });
   for(const signal of ['SIGINT','SIGTERM'])process.once(signal,()=>void lobby.close());
 }
