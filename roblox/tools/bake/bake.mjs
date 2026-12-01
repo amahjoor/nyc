@@ -171,6 +171,14 @@ fs.writeFileSync(
 		streets: streetInfo,
 	}),
 );
+// What SoHo already covers, so the island bake (island.mjs) does not lay the same block or building twice.
+fs.writeFileSync(
+	path.join(OUT, "soho-extent.json"),
+	JSON.stringify({
+		blocks: blocks.map((block) => g.centroid(block.raw).map((v) => Math.round(v * 10) / 10)),
+		buildings: buildings.map((b) => ({ id: String(b.id), box: [b.box.minX, b.box.minZ, b.box.maxX, b.box.maxZ].map((v) => Math.round(v * 10) / 10) })),
+	}),
+);
 log(`${emit.count} parts: ${emit.summary()}`);
 log(`looks ${emit.looks.length}, map.json ${(fs.statSync(path.join(OUT, "map.json")).size / 1e6).toFixed(1)} MB`);
 

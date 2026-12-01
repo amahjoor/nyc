@@ -4,8 +4,9 @@
 		lune run tools/bake/pack.luau
 
 	Reads   build/map.json   (parts, in metres) and build/data.json (roads, places, spawn points)
+	        build/island/map.json, if the island bake has been run
 	Writes  assets/map.rbxm  (one Model named Map, which Rojo puts in Workspace)
-	        assets/bounds.rbxm (the walls round SoHo)
+	        assets/bounds.rbxm (the walls round SoHo) and assets/island.rbxm (the rest of Manhattan)
 	        src/shared/Generated/MapData*.luau  (the same data.json, for the game's scripts)
 ]]
 
@@ -200,7 +201,8 @@ local bytes = roblox.serializeModel({ root })
 fs.writeFile("assets/map.rbxm", bytes)
 print(string.format("assets/map.rbxm: %d parts, %d signs, %.2f MB", total, signs, #bytes / 1e6))
 
--- The invisible walls round the neighbourhood are their own model.
+-- The invisible walls round the neighbourhood are their own model: the SoHo-only place uses them,
+-- the whole-island place has the shoreline instead.
 do
 	local bounds, count = pack("build/map.json", "Bounds", function(look)
 		return look.name == "Boundary"
@@ -208,6 +210,16 @@ do
 	local boundsBytes = roblox.serializeModel({ bounds })
 	fs.writeFile("assets/bounds.rbxm", boundsBytes)
 	print(string.format("assets/bounds.rbxm: %d walls", count))
+end
+
+-- The rest of Manhattan, if tools/bake/island.mjs has been run.
+if fs.isFile("build/island/map.json") then
+	local island, count = pack("build/island/map.json", "Island", function()
+		return true
+	end)
+	local islandBytes = roblox.serializeModel({ island })
+	fs.writeFile("assets/island.rbxm", islandBytes)
+	print(string.format("assets/island.rbxm: %d parts, %.2f MB", count, #islandBytes / 1e6))
 end
 
 -- The data the scripts need, as JSON inside ModuleScripts. Long strings are split so no script is huge.
@@ -247,3 +259,7 @@ local function writeData(source: string, folder: string, prefix: string)
 end
 
 writeData("build/data.json", "src/shared/Generated", "MapData")
+-- The island's streets live outside src so that only the whole-island place carries them.
+if fs.isFile("build/island/data.json") then
+	writeData("build/island/data.json", "build/island/Generated", "IslandData")
+end
