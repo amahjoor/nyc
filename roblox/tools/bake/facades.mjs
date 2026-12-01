@@ -274,7 +274,7 @@ export function buildFacades({ emit, buildings, blocks, DIST, readJson, readBuff
 			if (S.belt > 0) slab(0, L, y + S.floor - S.belt, y + S.floor, -0.04, r + 0.07, trimLook);
 			else slab(m - 0.08, L - m + 0.08, y0 - 0.11, y0, -0.04, r + 0.12, { ...trimLook, color: shade(b.colors.trim, 0.9) });
 			// A few windows carry a drawn blind; after dark those are the lit rooms.
-			for (let i = 0; i < bays && lit < 7; i++) {
+			for (let i = 0; i < bays && lit < 4; i++) {
 				if (hash01(`${key}/${k}/${i}`) >= S.lit * 0.55) continue;
 				lit++;
 				const drop = 0.25 + 0.5 * hash01(`${key}/${k}/${i}/drop`);
@@ -299,7 +299,7 @@ export function buildFacades({ emit, buildings, blocks, DIST, readJson, readBuff
 
 		// Street storey
 		if (ground > 0 && wantsShop) {
-			const procedural = (b.flags & FLAG.SHOP) !== 0 ? Math.max(1, Math.round(bays / 2)) : 0;
+			const procedural = (b.flags & FLAG.SHOP) !== 0 ? Math.max(1, Math.round(L / 7.5)) : 0;
 			const shops = Math.max(1, Math.min(Math.max(wall.tenants.length, procedural), Math.max(1, Math.floor(L / 3.2))));
 			const sw = L / shops;
 			const surround = mix(shade(b.colors.wall, 0.55), "#454648", 0.6);
@@ -350,8 +350,8 @@ export function buildFacades({ emit, buildings, blocks, DIST, readJson, readBuff
 			for (const u0 of starts) {
 				const landings = floors.map((y) => y + (sill - 0.09) * S.floor).filter((y) => y < H - S.cornice - 0.5 && y > 2.8);
 				landings.forEach((y, k) => {
-					slab(u0, u0 + span, y - 0.06, y, 0.02, 1.05, iron);
-					slab(u0, u0 + span, y, y + 0.98, 1.0, 1.05, { ...iron, transparency: 0.5, name: "Rail" });
+					// One see-through cage stands for the landing and its railings.
+					slab(u0, u0 + span, y - 0.06, y + 0.95, 0.02, 1.05, { ...iron, transparency: 0.55, name: "Landing" });
 					const next = landings[k + 1];
 					if (next === undefined) return;
 					const from = k % 2 === 0 ? u0 + span * 0.14 : u0 + span * 0.86;
