@@ -196,6 +196,44 @@ export class WorldSounds {
   effect(family, actor, volume, range, exterior = false) {
     this.play(this.variation(family), actor, volume, range, 0.97 + Math.random() * 0.06, exterior);
   }
+  pickupContact(sport, kind, at, force) {
+    if(!this.playing || !this.listener)return;
+    const distanceToBall=distance(at,this.listener);
+    if(distanceToBall>38)return;
+    const time=this.c.currentTime, c=this.c;
+    const metal=kind==='rim', bounce=kind==='bounce', scored=kind==='score',whistle=kind==='whistle';
+    const swish=sport==='basketball' && scored,board=kind==='board';
+    const duration=swish?.19:whistle?.29:metal?.17:(scored || board)?.14:.095;
+    const source=swish?c.createBufferSource():c.createOscillator(),gain=c.createGain();
+    if(swish){
+      if(!this.netSound){
+        this.netSound=c.createBuffer(1,Math.ceil(c.sampleRate*duration),c.sampleRate);
+        const data=this.netSound.getChannelData(0);
+        let last=0;
+        for(let i=0;i<data.length;i++){
+          const noise=Math.random()*2-1;
+          data[i]=(noise-last)*(.35+.16*Math.sin(i/c.sampleRate*165));last=noise;
+        }
+      }
+      source.buffer=this.netSound;
+    }else{
+      const base=whistle?2150:metal?510:board?224:scored?164:sport==='basketball'?(bounce?119+force*22:84):65;
+      source.type=metal || board?'triangle':'sine';
+      source.frequency.setValueAtTime(base,time);
+      source.frequency.exponentialRampToValueAtTime(base*(whistle?1.10:metal?.85:.52),time+duration);
+    }
+    gain.gain.setValueAtTime(.0001,time);
+    gain.gain.exponentialRampToValueAtTime((whistle?.09:.32)*force/(1+distanceToBall*.14)+.0001,time+.009);
+    gain.gain.exponentialRampToValueAtTime(.0001,time+duration);
+    const pan=c.createStereoPanner?.();
+    if(pan){
+      const {x,z}=this.listener, heading=this.yaw||0;
+      pan.pan.value=limit((-(at.x-x)*Math.cos(heading)+(at.z-z)*Math.sin(heading))/12,-1,1);
+      gain.connect(pan).connect(this.output);
+    }else gain.connect(this.output);
+    source.connect(gain);source.start(time);source.stop(time+duration+.01);
+    source.onended=()=>{source.disconnect();gain.disconnect();pan?.disconnect();};
+  }
   vehicleContact(kind, car, other, speed) {
     if (!this.playing || !this.listener || !car || !(speed >= 0.85)) return;
     const person = kind !== 'crash';

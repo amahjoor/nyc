@@ -7,6 +7,10 @@ import { addSkatePlaces, skateArrival } from '../dist/skate-sites.js';
 import { createSportsCourts, addCourtPlaces } from '../dist/sports-courts.js';
 import { createPizzaShift } from '../dist/slice-shift.js';
 import { pizzaVenue } from '../dist/slice-venue.js';
+import { createPickupPlay } from '../dist/pickup-play.js';
+import { withTeamShirt } from '../dist/human-looks.js';
+import { fitBasketballHands } from '../dist/basketball-motion.js';
+import { PICKUP_NAMES } from '../dist/pickup-match.js';
 import { interactWithTrip, tripAction, courierBag } from '../dist/driver-work.js';
 import { parkCab } from './fixtures/parked-cab.js';
 import { createStatueOfLiberty, STATUE } from '../dist/liberty.js';
@@ -29,6 +33,7 @@ import { OFFICER_LOOK } from '../dist/police.js';
 import { createPoliceScene } from '../dist/police-scene.js';
 import { createCarSmoke } from '../dist/car-smoke.js';
 import { fitFallPose } from '../dist/fall-pose.js';
+import { fitPitchFeet } from '../dist/soccer-pose.js';
 import { receiveImpulse } from '../dist/character-physics.js';
 import { GUN, carTop, setCarShell } from '../dist/player-moves.js';
 import { nearestShotActor, shotObstruction, shotPose, traceShopShot } from '../dist/weapon-aim.js';
@@ -372,7 +377,7 @@ async function bootHarness({ stored = null, displayStored = null, unavailableSto
     ...globals, performance:{now:()=>timestamp},
     THREE: { ...THREE, WebGLRenderer: RendererStub },
     Ownership,createPropertyLife,createHousing,createAutoMarket,carPortrait,doorGlassCenter,headlightSetting,
-    createSportsCourts, addCourtPlaces, createPizzaShift,
+    createSportsCourts, addCourtPlaces, createPickupPlay, withTeamShirt, fitBasketballHands, createPizzaShift, PICKUP_NAMES,
     vehicleName, facilityIndex, pizzaVenue,
     interactWithTrip,tripAction,courierBag,createCar, createParkedCars, createDistantTraffic, createPerson, updateCarVisuals, Simulation, TRAFFIC_SIGHT, Input, HUD, CityAudio, GameMap, bindMapZoom, Work, warmStreetModel, streetKey, createStreetIndex, createPlaceIndex, matchPresets, searchLocal, title, createPlaceLayer, createRoutePlanner,
     lotsReady:async()=>false,lots:()=>null,
@@ -382,7 +387,7 @@ async function bootHarness({ stored = null, displayStored = null, unavailableSto
     },
     updateChaseHeight, cabinSeatPoint, placeDriverCamera, createCityGround, worldToGeographic, atlasZoomFor, createRoadStream, nearestStreet, localDestinations, createCityNavigation,
     createStreetDetail:(manifest,options)=>createStreetDetail(manifest,{...options,now:()=>timestamp}),
-    renderStats, performanceName, availableCents, formatMoney, payFor, purchaseLimit, vehicleHandling, createDoorDebris, hasAlteredGlazing, carCondition, createCarSmoke, createCentralPark, GUN, carTop, setCarShell, nearestShotActor, shotObstruction, shotPose, traceShopShot, fitFallPose, shared,
+    renderStats, performanceName, availableCents, formatMoney, payFor, purchaseLimit, vehicleHandling, createDoorDebris, hasAlteredGlazing, carCondition, createCarSmoke, createCentralPark, GUN, carTop, setCarShell, nearestShotActor, shotObstruction, shotPose, traceShopShot, fitFallPose, fitPitchFeet, shared,
     fingerPose, pinchOffset, setHandSource, isOpen, setOpeningHours, roomPoint, roomLocal, crossesFixture, roomRayDistance, roomOccupants, roomUnderFire, seatApproach, seatEyeOffset, seatHeight, beginRegisterTake, updateClerk, registerAction, fleeShop, inviteCustomer, populateShop, roomOccupantHit, createHumanShop:(meta,options)=>createHumanShop(meta,{...options,base:'./human/'}), createHumanMesh, createMotion, createAnimator, fitPose, gripOffsetFor, writeMovements, createFigures, loadPerson, savePerson, foodPreviewOptions,openFoodCounter,openInventory,stepCounterOrder,promptTableService,browseShop, changeClothes, ownedWearables, wearing, createStreetLitter, createStreetScans, fittedLook, patrolAppearance, carriedItems,createFoodHand,createContainerTosses,
     createSkateParks, addSkatePlaces, skateArrival, createSportsCourts, addCourtPlaces, createStatueOfLiberty, STATUE, castWalkStyle, Landscape, RoadPilot, AbortSignal, createGraphics, createStreetLife, createCityBirds, createWater, WATER_LEVEL, BOARDINGS, TRANSPORT, transportDestination, TransportFleet, createTransportScene, setVehicleLamps, OFFICER_LOOK, createPoliceScene, createCityLife, manhattanCore, createStreetSigns, createCrowd, dress, seeded, KIT, createStreetProps, createPlaceSource, placeName, joinPlaceSources, indexFootprints, solveFrontages, createStorefronts, createInteraction, createATM, CityRides, PhoneBank, createPhoneHand, createPhone, describePlace, createFleet, createVehicleMeshLibrary, designFor, createSwitchShot, createPickerFlight, createTileStore, offersAt, shopRows, planRoom, buildRoom, roomKind, hasRoom, doorBlips, plateFor, createDemographics, characterAt, createTransitNetwork, busClock, busFare, createStreetBuses, clockTime, createBuses, createBusStops, createSheds, planSheds, createShedMesh, createDining, planDining, createDiningMesh, seatsOf, planStands, vendorOf, createStandMesh, createCollection, planTrash, createTrashMesh, aboveTheStreet, indexBikeLanes, createLaneMarkings, bikeLaneParking, createBikeTraffic, fitCyclist, PEDAL_PERIOD, createSkateboard, createBikeShare, planBikeDocks, createBikeDocks, menuFor, createSubway, createSubwayEntrances, SUBWAY_LAYER, FARE, indexKerbs, snapToKerb, grindCurb, formatDistance,
     // Bundled survey cells only: these tests stay offline.
@@ -4238,6 +4243,115 @@ test('a phone walk meets the named friend outside and G opens their existing con
     pressG();choose('Say goodbye');app.frames();assert.equal(phone.outing,null);
     assert.equal(app.errors.length,0,app.errors[0]?.stack);
   }finally {app.close();}
+});
+
+test('mapped basketball and soccer courts both launch playable pickup games against the cast',async()=>{
+  const app=await bootHarness();
+  try{
+    app.click('start-button');app.click('view-button');app.frames(4);
+    const game=app.window.nycGame,sim=app.simulation();
+    await app.until(()=>game.pickup);
+    const {courts}=JSON.parse(readFileSync(new URL('../dist/courts.json',import.meta.url)));
+    for(const [park,sport,count] of [['Grand Canal Court','basketball',6],['James J Walker Park','soccer',10]]){
+      const court=courts.find(c=>c.park===park && c.sport===sport);
+      const point={x:court.x,z:court.z,exact:true};
+      sim.travelTo(point);sim.updateGrounding();app.frames(4);
+      const practiceBall=game.graphics.scene.getObjectByName('Soccer practice ball');
+      if(sport==='soccer'){
+        assert.ok(practiceBall?.visible,'a regular visit starts with practice on the field');
+        assert.equal(game.pickup.active,false);
+        assert.equal(app.elements.get('pickup-hud').hidden,true);
+        const ball=practiceBall.position.clone(), angle=Math.PI/2;
+        sim.travelTo({x:ball.x-.72,z:ball.z,angle,exact:true});
+        game.graphics.camera.position.set(ball.x-7,ball.y+2.4,ball.z);
+        app.face(angle);app.frames(2);
+        app.key('KeyW');app.frames(5,100);app.key('KeyW',false);
+        assert.ok(practiceBall.position.x>ball.x+.25,'walking into the park ball moves it');
+      }
+      app.key('KeyE');app.key('KeyE',false);
+      const options=app.elements.get('interaction-options');
+      const start=options.children.find(row=>row.children[0]?.textContent==='Play with NPCs');
+      assert.ok(start,park);start.click();
+      if(sport==='basketball')await app.until(()=>game.playerBody?.meshes.some(m=>m.name==='garment/relay-polo' && m.material.color.getHex()===0x60aeec));
+      app.frames(14,100);
+      assert.equal(game.pickup.state?.phase,'play');
+      assert.equal(game.pickup.state.players.length,count);
+      assert.equal(app.elements.get('pickup-hud').hidden,false);
+      const group=game.graphics.scene.getObjectByName('Pickup match');
+      assert.equal(group.children.filter(m=>m.name==='Pickup teammate' && m.visible).length,count/2-1);
+      assert.equal(group.children.filter(m=>m.name==='Pickup opponent' && m.visible).length,count/2);
+      assert.equal(new Set(game.pickup.actors.map(a=>a.look.top)).size,2);
+      const closeFov=game.graphics.camera.fov;
+      for(const expectedFirst of [false,true,false]){
+        app.key('KeyV');app.key('KeyV',false);app.frames(5);
+        assert.equal(game.getState().firstPersonView,expectedFirst,sport);
+        assert.ok(game.pickup.active);
+        if(sport==='basketball' && expectedFirst){
+          const camera=game.graphics.camera,forward=camera.getWorldDirection(new THREE.Vector3());
+          assert.ok(forward.x*Math.cos(court.angle)+forward.z*Math.sin(court.angle)>.94,'the first-person opening faces the basket');
+          assert.ok(camera.position.y>sim.player.y+1 && camera.position.y<sim.player.y+2.2,'the camera is at player eye level');
+          assert.ok(camera.position.distanceTo(game.playerBody.eyePosition(new THREE.Vector3()))<.03,'the eye stays ahead of the collar when the handler leans');
+        }
+      }
+      app.frames(14,100);
+      assert.ok(Math.abs(game.graphics.camera.fov-closeFov)<1);
+      app.key('KeyZ');app.key('KeyZ',false);assert.equal(app.elements.get('pickup-help').hidden,false);
+      app.key('KeyZ');app.key('KeyZ',false);assert.equal(app.elements.get('pickup-help').hidden,true);
+      if(sport==='soccer'){
+        assert.equal(practiceBall.visible,false,'the practice ball clears for the match');
+        const markers=game.graphics.scene.getObjectsByProperty('name','Pickup team marker');
+        assert.equal(markers.filter(marker=>marker.visible).length,10);
+        assert.ok(markers.every(marker=>marker.userData.draped));
+        const camera=game.graphics.camera;
+        assert.equal(sim.player.inPickup,true);
+        assert.ok(Math.hypot(sim.player.velocityX,sim.player.velocityZ)<.01,'the kickoff teleport adds no velocity');
+        assert.equal(camera.near,.15,'soccer enters with the regular chase camera');
+        const from=camera.position.clone(), at=sim.player;
+        sim.streetObjects.replace('test-low-camera-prop',[{id:'low-prop-under-camera',x:(from.x+at.x)/2,z:(from.z+at.z)/2,
+          y:at.y,radius:.7,height:.85,fixed:true}]);
+        app.frames(3);
+        assert.ok(camera.position.distanceTo(from)<.2,'low pitch furniture does not yank the chase camera in');
+        sim.streetObjects.replace('test-low-camera-prop',[]);
+        const close=camera.fov;
+        app.key('KeyV');app.key('KeyV',false);app.frames(6);
+        assert.equal(game.pickup.active,true);
+        assert.equal(camera.near,.15);
+        assert.notEqual(camera.fov,close,'V cycles the existing perspectives');
+        const p=sim.player;
+        sim.streetObjects.replace('test-field-prop',[{id:'street-prop-inside-pickup',x:p.x,z:p.z,y:p.y,radius:2.4,height:1.8,fixed:true}]);
+        assert.ok(sim.isBlocked(p.x,p.z,.3,{baseHeight:p.y}));
+      }
+      const before={x:sim.player.x,z:sim.player.z};
+      app.key('ShiftLeft');app.key('KeyW');app.frames(7,100);app.key('KeyW',false);app.key('ShiftLeft',false);
+      assert.ok(Math.hypot(sim.player.x-before.x,sim.player.z-before.z)>1);
+      assert.ok(app.elements.get('pickup-energy').value<1);
+      if(sport==='soccer'){
+        assert.equal(sim.player.reaction,null,'street collision never knocks the player down on the pitch');
+        assert.equal(sim.player.grounded,true);
+        sim.streetObjects.replace('test-field-prop',[]);
+        app.key('KeyV');app.key('KeyV',false);app.frames(3);
+        assert.equal(game.getState().firstPersonView,true);
+        const facing=app.camera().quaternion,eye=app.camera().position.clone();
+        app.key('KeyA');
+        for(let i=0;i<36;i++){
+          app.frames();
+          assert.ok(app.camera().quaternion.angleTo(facing)<1e-5,'moving on the field keeps the first-person horizon steady');
+        }
+        app.key('KeyA',false);
+        assert.ok(app.camera().position.distanceTo(eye)>.3,'the steady first-person camera still follows movement');
+      }
+      app.key('Escape');app.key('Escape',false);
+      assert.equal(game.pickup.active,false);
+      assert.equal(app.elements.get('pickup-hud').hidden,true);
+      assert.equal(group.visible,false);assert.equal(sim.player.pickupHands,undefined);
+      if(sport==='soccer'){
+        assert.equal(sim.player.inPickup,undefined);
+        app.frames(2);
+        assert.ok(game.graphics.scene.getObjectByName('Soccer practice ball')?.visible);
+      }
+    }
+    assert.equal(app.errors.length,0,app.errors[0]?.stack);
+  }finally{app.close();}
 });
 
 test('Homes signs a lease through the phone and Autos delivers a purchased car to its garage in the same save',async()=>{

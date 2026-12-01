@@ -42,11 +42,13 @@ export function updateBodyLean(ride, car, dt) {
 }
 
 /** One vertical anchor for the camera eye and aim prevents terrain-induced nodding. */
-export function updateChaseHeight(previous, point, dt, key) {
+export function updateChaseHeight(previous, point, dt, key, followPosition = false) {
   const target=finite(point.y), x=finite(point.x), z=finite(point.z);
   if (!previous || previous.key!==key || Math.hypot(x-previous.x,z-previous.z)>20 || Math.abs(target-previous.height)>4)
     return {x,z,height:target,key};
   const seconds=clamp(finite(dt),0,.25);
-  previous.height=approach(previous.height,target,10,seconds);previous.x=x;previous.z=z;
+  previous.height=approach(previous.height,target,followPosition?8:10,seconds);
+  previous.x=followPosition?approach(previous.x,x,22,seconds):x;
+  previous.z=followPosition?approach(previous.z,z,22,seconds):z;
   return previous;
 }

@@ -12,6 +12,46 @@ import { createPickupPlay } from '../dist/pickup-play.js';
 import { withTeamShirt } from '../dist/human-looks.js';
 
 const { courts } = JSON.parse(readFileSync(new URL('../dist/courts.json', import.meta.url)));
+
+test('the orange online player sees their teammates on both courts and quick shot-button taps reach the lobby',t=>{
+  const previous=globalThis.document,brush=new Proxy({},{get:()=>()=>{}});
+  globalThis.document={createElement:()=>({getContext:()=>brush})};
+  t.after(()=>{if(previous)globalThis.document=previous;else delete globalThis.document;});
+  for(const sport of ['basketball','soccer']){
+    const elements=new Map(),classes=new Map(),inputs=[],shirts=[];
+    const $=id=>{
+      if(!elements.has(id))elements.set(id,{style:{},addEventListener(){},setAttribute(){},classList:{toggle:(name,on)=>classes.set(name,on)}});
+      return elements.get(id);
+    };
+    const scene=new Scene(),sim={player:{x:0,y:0,z:0,angle:0},updateGrounding(){}};
+    const court={sport,x:0,z:0,angle:0,length:sport==='soccer'?42:30,width:sport==='soccer'?26:16};
+    const match=createPickupMatch(court);
+    match.join(41);const slot=match.join(82);match.start();
+    for(let i=0;i<64;i++)match.advance(PICKUP_STEP);
+    const view=createPickupPlay({courts:[court],scene,floorAt:()=>0,turfAt:()=>0,$,sim,notice(){},onTeamChange:()=>shirts.push(view.shirtFor()),
+      lobby:()=>({sendPickup(cmd,row){if(cmd==='input')inputs.push(row);return true;}})});
+    view.enter({id:0,court},true);
+    view.receive({court:0,slot,state:JSON.parse(JSON.stringify(match.snapshot()))});
+    const frame=(keys,ms)=>view.tick(PICKUP_STEP,{moveX:0,moveZ:0,pickupAim:{x:1,z:0}},new Set(keys),ms);
+    frame([],100);
+    const group=scene.getObjectByName('Pickup match');
+    assert.equal(classes.get('orange-side'),true);assert.match($('pickup-score').textContent,/Orange \(you\)/);
+    const street={top:'service-polo',topColour:'#2a2632'};
+    assert.equal(withTeamShirt(street,view.shirtFor(41)).topColour,'#60aeec');
+    assert.equal(withTeamShirt(street,view.shirtFor(82)).topColour,'#ffac66');
+    assert.equal(withTeamShirt(street,view.shirtFor(99)),street);
+    view.receive({court:0,slot,state:match.snapshot()});
+    assert.equal(group.children.filter(m=>m.name==='Pickup teammate' && m.visible).length,match.players.length/2-1);
+    assert.equal(group.children.filter(m=>m.name==='Pickup opponent' && m.visible).length,match.players.length/2);
+    const ball=scene.getObjectByName('Pickup ball');
+    assert.ok(ball.position.toArray().every(Number.isFinite));
+    if(sport==='basketball')assert.ok(Math.abs(ball.quaternion.w)<1,'the seams turn during a stationary dribble');
+    frame(['Space'],106);frame([],114);frame([],130);frame([],160);
+    assert.deepEqual(inputs.map(row=>row[8]),[0,1,0]);
+    view.leave();assert.ok(!group.visible && $('pickup-hud').hidden);
+    assert.deepEqual(shirts,[0xffac66,null]);assert.equal(withTeamShirt(street,view.shirtFor()),street);
+  }
+});
 test('the map and search take players to the same courts that are drawn on the ground', () => {
   const places = { kinds: [], places: [] };
   addCourtPlaces(places, courts);

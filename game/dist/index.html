@@ -151,6 +151,22 @@
     <div id="weapon-status" hidden></div>
     <aside id="controls-card" class="controls-card" hidden aria-label="Controls for what you are doing"><h2 id="controls-card-title"></h2><div id="controls-card-rows" class="controls-card-rows"></div><p id="controls-card-foot"></p></aside>
   </div>
+  <section id="pickup-hud" aria-label="Pickup match" hidden>
+    <div class="pickup-scoreboard">
+      <strong id="pickup-title"></strong>
+      <span id="pickup-score" aria-live="polite"></span><span id="pickup-clock"></span>
+    </div>
+    <div id="pickup-status" hidden>
+      <span class="pickup-ally"><b aria-hidden="true">◆</b> Teammate</span>
+      <span class="pickup-foe"><b aria-hidden="true">▬</b> Opponent</span>
+      <label for="pickup-energy"><span id="pickup-pace">Stamina</span> <progress id="pickup-energy" max="1" value="1" aria-label="Sprint stamina"></progress></label>
+    </div>
+    <p id="pickup-prompt" role="status"></p>
+    <div class="pickup-shot"><progress id="pickup-charge" value="0" max="1" aria-label="Shot power" hidden></progress><i id="pickup-target" hidden></i></div>
+    <div id="pickup-help" hidden><p id="pickup-key-help" class="pickup-keys"></p><p id="pickup-pad-help" class="pickup-pad"></p></div>
+    <div class="pickup-touch"><button id="pickup-pass" type="button">Pass / tackle</button><button id="pickup-lob" type="button">Lob</button><button id="pickup-shoot" type="button">Shoot</button><button id="pickup-guard" type="button">Guard</button><button id="pickup-slide" type="button">Slide tackle</button></div>
+    <div class="pickup-menu"><button id="pickup-controls" type="button" aria-controls="pickup-help" aria-expanded="false">Controls · Z</button><button id="pickup-restart" type="button" hidden>Play again</button><button id="pickup-leave" type="button">Leave game</button></div>
+  </section>
   <section id="subway-status" hidden aria-label="Transit journey"><strong id="subway-location"></strong><span id="subway-service"></span><span id="subway-action"></span></section>
   <div id="haircut-view" hidden aria-hidden="true"></div>
   <section id="interaction" class="interaction" hidden aria-labelledby="interaction-title">

@@ -18,6 +18,41 @@ function movementInput(t, handleInterfaceKey, weaponControls){
   return {input:new Input(target,action=>actions.push(action),handleInterfaceKey,weaponControls),pad,target,actions,document};
 }
 
+test('pickup keeps aim independent from movement and maps shot, pass and sprint without street actions',t=>{
+  const {input,pad,actions}=movementInput(t);
+  pad.axes=[.8,0,0,-.8];
+  pad.buttons[0].pressed=pad.buttons[2].pressed=pad.buttons[7].pressed=true;
+  const controls=input.sample(0,1/60,true,false,'pickup');
+  assert.ok(controls.moveX<0 && controls.moveZ===0);
+  assert.ok(controls.pickupAim.z>0 && controls.pickupAim.x===0);
+  assert.ok(controls.pickup.pass && controls.pickup.shoot && controls.run);
+  assert.deepEqual(actions,[]);
+  pad.buttons[9].pressed=true;
+  input.sample(0,1/60,true,false,'pickup');input.sample(0,1/60,true,false,'pickup');
+  assert.deepEqual(actions,['pause']);
+});
+
+test('both pickup sports orbit with the right stick, cycle the normal view on an edge, and support held sprint on each device',t=>{
+  const {input,pad,actions}=movementInput(t);
+  for(const sport of ['pickup','soccer']){
+    input.clear();pad.axes=[0,-1,.8,.4];pad.buttons.forEach(b=>{b.pressed=false;});
+    const sample=()=>input.sample(.65,1/60,true,false,sport);
+    assert.equal(sample().run,false);
+    for(const source of ['key','touch','pad']){
+      if(source==='key')input.keys.add('ShiftRight');
+      if(source==='touch')input.touch.add('run');
+      if(source==='pad')pad.buttons[7].pressed=true;
+      assert.equal(sample().run,true);
+      input.keys.clear();input.touch.clear();pad.buttons[7].pressed=false;
+    }
+    assert.ok(input.lookDelta<0 && input.lookVertical>0);
+    const before=actions.length;pad.buttons[8].pressed=true;
+    sample();sample();assert.deepEqual(actions.slice(before),['nextCamera']);
+    pad.buttons[8].pressed=false;pad.buttons[sport==='soccer'?1:4].pressed=true;
+    assert.ok(sample().pickup[sport==='soccer'?'slide':'crossover']);assert.equal(actions.length,before+1);
+  }
+});
+
 test('keyboard, touch and controller movement follow the actual camera screen axes',t=>{
   const {input,pad}=movementInput(t);
   for(const yaw of [0,Math.PI/2,Math.PI,-Math.PI/2,.73]){

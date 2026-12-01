@@ -47,3 +47,16 @@ test('shared chase elevation keeps the eye-to-target angle constant across terra
     assert.ok(anchor.height>21.2,'the camera still follows sustained ascent');
   }
 });
+
+test('a pitch camera anchor filters fixed-step position changes and resets on a new view',()=>{
+  let anchor, previousX=0, largestStep=0;
+  for(let frame=0;frame<150;frame++){
+    const point={x:Math.floor(frame/2)*.055,y:2,z:0};
+    anchor=updateChaseHeight(anchor,point,1/120,'soccer-chase',true);
+    if(frame>24)largestStep=Math.max(largestStep,anchor.x-previousX);
+    previousX=anchor.x;
+  }
+  assert.ok(largestStep<.033,'a 60 Hz match moves the 120 Hz camera in smaller increments');
+  const next=updateChaseHeight(anchor,{x:10,y:3,z:2},1/120,'walk');
+  assert.deepEqual(next,{x:10,height:3,z:2,key:'walk'});
+});

@@ -8,6 +8,10 @@ import { createATM } from './atm.js';
 import { createSkateParks } from './skate-parks.js';
 import { addSkatePlaces, skateArrival } from './skate-sites.js';
 import { createSportsCourts, addCourtPlaces } from './sports-courts.js';
+import { createPickupPlay } from './pickup-play.js';
+import { withTeamShirt } from './human-looks.js';
+import { fitBasketballHands } from './basketball-motion.js';
+import { PICKUP_NAMES } from './pickup-match.js';
 import { interactWithTrip, tripAction, courierBag } from './driver-work.js';
 import { renderStats, performanceName } from './vehicle-stats.js';
 import { availableCents, formatMoney, payFor, purchaseLimit } from './money.js';
@@ -68,6 +72,7 @@ import { fittedLook, ownedWearables, wearing } from './shop-stock.js';
 import { loadPerson, savePerson } from './human-designs.js';
 import { fitFallPose } from './fall-pose.js';
 import { createMotion, createAnimator, fitPose, gripOffsetFor } from './body-motion.js';
+import { fitPitchFeet } from './soccer-pose.js';
 import { writeMovements } from './body-moves.js';
 import { createFigures } from './people-figures.js';
 import { castWalkStyle, patrolAppearance } from './human-cast.js';
@@ -408,16 +413,38 @@ let landscape=null, landscapeRevision=0, landscapeDirty=false, landscapeManifest
 // The opening shot: a slow sweep around the Financial District from the harbor.
 const INTRO={x:-420,z:1760,radius:2700,height:150,aim:150,aside:620,bearing:-.82,sweep:.38};
 let introTime=0;
-let centralPark=null, statue=null, sportsCourts=null, skateParks=null, courtData=null;
+let centralPark=null, statue=null, sportsCourts=null, skateParks=null, courtData=null, pickup=null;
 function loadCourts() {
   courtData ||= loadData('courts.json').then(({ courts }) => {
-    sportsCourts = createSportsCourts(courts, { scene, heightAt: groundHeight, physics: sim.streetObjects });
+    sportsCourts = createSportsCourts(courts, { scene, heightAt: groundHeight, physics: sim.streetObjects,
+      sound:(...args)=>audio.pickupContact(...args) });
+    pickup=createPickupPlay({courts,scene,floorAt:sportsCourts.floorAt,turfAt:sportsCourts.turfAt,swish:sportsCourts.swish,$,sim,notice:announce,lobby:()=>onlineLobby,
+      sound:(...args)=>audio.pickupContact(...args),onTeamChange:dressPlayer});
     return courts;
   }).catch(error => {
     courtData = null;
     throw error;
   });
   return courtData;
+}
+function pickupCourt(){
+  const p=sim.player;
+  return pickup && !pickup.active && !account?.open && !$('lobby-dialog')?.open && streetControls() && p.mode==='walk' && p.grounded && !sim.room && !sim.seat &&
+    !p.armed && !p.move && !p.reaction && !p.standing && !p.swing && !p.water ? pickup.nearby() : null;
+}
+function openPickup(target){
+  const options=[{name:'Play with NPCs',shared:false}];
+  if(onlineLobby?.supportsPickup)options.push({name:'Join online pickup at this court',shared:true});
+  else if(!onlineLobby?.joined)options.push({name:'Sign in for online pickup',signIn:true});
+  interaction.openList(PICKUP_NAMES[target.court.sport],options,({shared,signIn})=>{
+    if(signIn){void openOnlineLobby();return;}
+    if(pickupCourt()?.id===target.id){
+      input.clear();pickup.enter(target,shared);snapChase=true;
+      if(pickup.active && target.court.sport==='basketball'){
+        yaw=Math.PI/2-target.court.angle;headTurn=0;lookIdle=0;
+      }
+    }
+  });
 }
 const terrainHeight=(x,z)=>landscape?.sampleHeight(x,z)??0;
 // Where actors stand: the bare terrain plus the street surface laid on it.
@@ -518,6 +545,8 @@ function defaultCityPresets(){
   return [...featured,...places.filter(place=>!featuredDestinations.includes(place.name))];
 }
 let chaseHeight=null, chaseEyeOffset=null;
+let pitchEye=null;
+const pitchEyeMotion=new THREE.Vector3(),pitchEyeTarget=new THREE.Vector3();
 let seatedEyeStart=null;
 let firstPerson=false, headAnchor, headTurn=0, headPitch=0, snapChase=false, ownBody=false;
 const LOOK_BACK_SECONDS=.36;
@@ -606,7 +635,7 @@ const input=new Input(canvas, action, interfaceKey, weaponControls, index=>{
   if(cityView && !mapOpen && navigation?.handlePad(index))return true;
   if(!input.ps5 && index===15 && sim?.player.mode!=='skate' && streetControls() && !interactionPrompt() && (standHere || shopHere || sim?.room)){action('shop');return true;}
   return false;
-},()=>!account?.open && (streetControls() || (subwayVisit || sim?.busPassenger) && !paused && !mapOpen && !interaction?.open && !phone?.open) ? sim.player.mode : 'menu', activeHeadlightCar);
+},()=>pickup?.active?'pickup':!account?.open && (streetControls() || (subwayVisit || sim?.busPassenger) && !paused && !mapOpen && !interaction?.open && !phone?.open) ? sim.player.mode : 'menu', activeHeadlightCar);
 const cameraTarget=new THREE.Vector3(), desiredCamera=new THREE.Vector3(), cameraForward=new THREE.Vector3();
 let walkingLookBackYaw=null;
 function walkingControlYaw(){
@@ -794,7 +823,7 @@ let grabbedPerson=null, menuGrapple=false, shoulderSide=1;
 let lockedPerson=null, queuedStrike=null, wheelSelection=null, wheelOpened=0, wheelChanged=false;
 function streetControls(allowPhone=false){
   return Boolean(started && bootReady && sim && !paused && !traveling && !cityView && !aerialView && !mapOpen &&
-    !subwayVisit && !sim.busPassenger && !viewOverride && !switchShot.active && !sim.ending && !atmTerminal?.active && (allowPhone || !phone?.open) && !interaction?.open);
+    !subwayVisit && !sim.busPassenger && !pickup?.active && !viewOverride && !switchShot.active && !sim.ending && !atmTerminal?.active && (allowPhone || !phone?.open) && !interaction?.open);
 }
 function activeHeadlightCar() {
   if (streetControls() && sim.player.mode==='drive' && !sim.vehicle?.destroyed) return sim.vehicle;
@@ -929,6 +958,15 @@ function action(name,event) {
   if(name==='hornRelease'){audio.releaseHorn();return;}
   if(!sim)return;
   if(account?.open)return;
+  if(pickup?.active){
+    if(name==='status'){pickup.toggleControls();return;}
+    if(name==='pause' || name==='vehicle'){pickup.leave();input.clear();snapChase=true;}
+    if(name!=='nextCamera' && name!=='camera')return;
+  }
+  if(name==='interact' && !interaction?.open){
+    const court=pickupCourt();
+    if(court){openPickup(court);return;}
+  }
   if($('lobby-dialog')?.open){if(name==='pause'){event?.preventDefault?.();$('lobby-dialog').close();}return;}
   if(atmTerminal?.active){
     if(name==='pause')atmTerminal.close();
@@ -2073,7 +2111,7 @@ function updateWeaponHUD(){
 }
 function dressPlayer() {
   if(!bodyShop)return;
-  const design=tryOnLook || sessionAppearance || loadPerson();
+  const design=withTeamShirt(tryOnLook || sessionAppearance || loadPerson(),pickup?.shirtFor());
   const {hairColour,...shape}=design,key=JSON.stringify(shape);
   const dyeChanged=hairColour!==playerHairColour;
   playerHairColour=hairColour;
@@ -2102,7 +2140,7 @@ function dressPlayer() {
   }).catch(error=>{if(key===playerDesign)playerDesign='';console.warn('The player could not be drawn:',error);});
 }
 /** Put the player's body where the player is, in the pose for what they are doing. */
-let traversalPose;
+let traversalPose,pickupBlendPose;
 function showPlayer(dt,p,floor,eyeView,riding) {
   const mesh=playerBody.mesh;
   const lensActive=phoneCameraActive();
@@ -2153,6 +2191,13 @@ function showPlayer(dt,p,floor,eyeView,riding) {
   if(grabbedPerson && !p.reaction)moves.sample('clinch',sim.elapsed,pose);
   else if((p.cover || p.stealth && p.speed<.12) && !p.move && !p.reaction && !(p.swing>0) && !gunRaised())moves.sample('crouch',sim.elapsed,pose);
   else if(p.reaction && !ending)moves.sample(p.reaction.clip,p.reaction.time,pose);
+  else if(p.pickupPose && pickup?.active){
+    const {clip,time,weight}=p.pickupPose;
+    if(weight){
+      pickupBlendPose??=moves.newPose();
+      moves.sample(clip,time,pickupBlendPose);moves.blend(pose,pickupBlendPose,weight,pose);
+    }else moves.sample(clip,time,pose);
+  }
   else if(p.mode==='bike'){
     moves.sample(p.speed<.18?'cycleStop':'cycle',bikePedal,pose);
     mesh.position.y=floor;
@@ -2208,6 +2253,11 @@ function showPlayer(dt,p,floor,eyeView,riding) {
   const eating=mealMotion(carry),lift=eating?.lift||0;
   const eatingPlate=eating && !eating.handheld && carry.startsWith('plate-');
   fitPose(moves,playerBody.rig,pose,playerFitted,seat,carry,eatingPlate && !phoneHand?.amount?0:lift);
+  if(pickup?.active && p.grounded && !ending){
+    const sin=Math.sin(p.angle),cos=Math.cos(p.angle);
+    fitPitchFeet(playerBody.rig,playerFitted,(x,z)=>sportsCourts.floorAt(pickup.courtId,p.x+x*cos+z*sin,p.z-x*sin+z*cos)-p.y);
+  }
+  if(p.pickupHands)fitBasketballHands(playerBody.rig,playerFitted,p.pickupHands);
   if(p.mode==='bike')fitCyclist(playerBody.rig,playerFitted,bikePedal*2*Math.PI/PEDAL_PERIOD,p.speed<.18);
   if(p.reaction?.fall && !ending)fitFallPose(playerBody.rig,playerFitted,p.reaction,p.angle);
   playerBody.pose(playerFitted);
@@ -2813,7 +2863,7 @@ function companionAtVenue(plan, player, dt) {
   return actor;
 }
 
-function syncScene(dt,controls) {
+function syncScene(dt,controls,fieldApproach) {
   const p=sim.player, eyeView=firstPersonActive();
   const cycling=p.mode==='bike', skating=p.mode==='skate';
   if(boardMesh){
@@ -3156,7 +3206,8 @@ function syncScene(dt,controls) {
       if(officer.look && !sharedExtras.some(a=>a.contactActor===officer))sharedExtras.push({...officer,contactActor:officer,heading:officer.angle,clip:officer.reaction?.clip || (officer.aiming?'aim':undefined)});
     }
   }
-  const localActors=busDrivers.concat(transportScene.guests);
+  sportsCourts?.updateLife(p,dt,started&&!cityView&&!aloft&&!traveling&&!subwayVisit,pickup?.courtId,fieldApproach,crowd.roleHurt);
+  const localActors=busDrivers.concat(transportScene.guests,pickup?.actors||[],sportsCourts?.actors||[]);
   const guest=pizzaShift?.customer();
   if(guest){
     guest.look??=driverAppearance({id:'pizza-'+guest.name});
@@ -3179,7 +3230,7 @@ function syncScene(dt,controls) {
   }else marker.visible=false;
 }
 
-function updateFirstPerson(look,vertical,dt){
+function updateFirstPerson(look,vertical,dt,onPitch){
   const p=sim.player, ending=sim.ending, driving=p.mode==='drive'||p.mode==='passenger';
   const ride=sim.transport.active, anchor=ride??(driving?p.vehicleId:p.mode==='bike'?sim.bike:p.mode==='skate'?p.board:sim.seat??null);
   if(headAnchor!==anchor){
@@ -3215,7 +3266,7 @@ function updateFirstPerson(look,vertical,dt){
     camera.rotation.set(-headPitch-ride.pitch,Math.PI+yaw+lookBackTurn,-ride.roll*.5,'YXZ');
   }else{
     if(p.mode==='bike'||p.mode==='skate'||sim.seat){headTurn=clamp(headTurn+look,-1.95,1.95);yaw=p.angle+headTurn;}
-    else{yaw+=look;if(!p.reaction && !p.move && !(p.swing>0 && sim.meleeAction?.target) && !ending)p.angle=yaw;}
+    else{yaw+=look;if(!p.inPickup && !p.reaction && !p.move && !(p.swing>0 && sim.meleeAction?.target) && !ending)p.angle=yaw;}
     const take=sim.room&&!sim.seat&&sim.doorway?.take;
     if(take && !look && !vertical && !ending){
       const dx=take.source.x-p.x,dz=take.source.z-p.z;
@@ -3249,6 +3300,18 @@ function updateFirstPerson(look,vertical,dt){
         eyeGoal.x-=dx*excess; eyeGoal.z-=dz*excess;
       }
       camera.position.copy(eyeGoal);
+    }
+    // A dribbler leans well forward of their standing root. Keep the basketball
+    // camera at the fitted eyes through a crouch, gather and jump.
+    if(onPitch && !(p.inPickup && !pickup.soccer)){
+      const previous=pitchEye,level=(floor??0)+eyeHeight;
+      // Lead the smoothed eye by a fraction of a stride so it stays near the head at sprint speed.
+      const follow={x:p.x+clamp(p.velocityX*.036,-.24,.24),y:p.y,z:p.z+clamp(p.velocityZ*.036,-.24,.24)};
+      pitchEye=updateChaseHeight(pitchEye,follow,dt,'soccer-eye',true);
+      pitchEyeTarget.set(clamp(camera.position.x-p.x,-.12,.12),clamp((camera.position.y-level)*.4,-.065,.055),
+        clamp(camera.position.z-p.z,-.12,.12));
+      pitchEyeMotion.lerp(pitchEyeTarget,pitchEye!==previous?1:1-Math.exp(-dt*10));
+      camera.position.set(pitchEye.x+pitchEyeMotion.x,pitchEye.height+eyeHeight+pitchEyeMotion.y,pitchEye.z+pitchEyeMotion.z);
     }
     if(p.mode==='skate'){
       camera.position.y-=(p.board.pushing ? .04 : 0)+.075*p.board.landing;
@@ -3346,10 +3409,15 @@ function playerCentreHeight(){
 }
 
 function updateCamera(dt) {
+  if(camera.view?.enabled)camera.clearViewOffset();
   const previousLookBackYaw=walkingLookBackYaw;
   walkingLookBackYaw=null;
   const p=sim.player,driving=p.mode==='drive'||p.mode==='passenger';
   const indoorView=started&&sim.room&&!aerialView&&!cityView;
+  const turf=started && p.mode==='walk' && !sim.room && !sim.seat && !subwayVisit && !p.move && !p.reaction && !sim.ending
+    && (pickup?.active || sportsCourts?.soccerSurfaceAt(p.x,p.z));
+  const onPitch=Boolean(turf && (turf===true || p.y-turf.elevation<3));
+  if(!onPitch || !firstPersonActive())pitchEye=null;
   const streetOnFoot=started && p.mode==='walk' && !cityView && !aerialView && !firstPerson && !fitting &&
     !viewOverride && !switchShot.active && !indoorView && !subwayVisit && !traveling && !sim.ending;
   if(!streetOnFoot){shoulderCamera=false;shoulderBlend=null;}
@@ -3440,7 +3508,7 @@ function updateCamera(dt) {
   if(fitting){updateFittingCamera(p,dt);return;}
   if(firstPerson){
     const sensitivity=focusedAim() ? .65 : 1;
-    updateFirstPerson(look*sensitivity,vertical*sensitivity,dt);return;
+    updateFirstPerson(look*sensitivity,vertical*sensitivity,dt,onPitch);return;
   }
   if(shoulderActive){updateShoulderCamera(p);blendShoulderCamera(p,dt);return;}
   yaw+=look;pitch=clamp(pitch+vertical,.17,.85);lookIdle=look||vertical?0:lookIdle+dt;
@@ -3536,9 +3604,16 @@ function updateCamera(dt) {
     }
   }else chaseLookAhead.set(0,0,0);
   const doorwayDistance=sim.doorway?Math.hypot(p.x-sim.doorway.plan.x,p.z-sim.doorway.plan.z):Infinity;
-  const distance=ride?ride.spec.view*(farCamera?1.48:1):driving?(farCamera?14:9.3):Math.min(farCamera?10:6.5,Math.max(.03,doorwayDistance-.15)*1.4);
-  const aimHeight=ride?Math.max(.8,ride.spec.eye[0]*.75):driving?1.1:1.45+seatEyeOffset(sim.seat,playerBody?.rig.height??PLAYER_LOOK.height);
-  const cameraContact=(x,z,d)=>sim.isBlocked(x,z,.2,{ignoreWater:true,baseHeight:ride?p.y+aimHeight+Math.sin(pitch)*d:undefined});
+  const walking=p.mode==='walk' && !onPitch && !ride;
+  const distance=ride?ride.spec.view*(farCamera?1.48:1):driving?(farCamera?14:9.3):Math.min(farCamera?10:walking?4.4:6.5,Math.max(.03,doorwayDistance-.15)*1.4);
+  const aimHeight=ride?Math.max(.8,ride.spec.eye[0]*.75):driving?1.1:walking?
+    THREE.MathUtils.lerp(1.45,playerCentreHeight(),THREE.MathUtils.smoothstep(doorwayDistance,.8,1.8)):
+    1.45+seatEyeOffset(sim.seat,playerBody?.rig.height??PLAYER_LOOK.height);
+  const previousHeight=chaseHeight;
+  chaseHeight=updateChaseHeight(chaseHeight,p,dt,onPitch?'soccer-chase':ride?ride.home.id:driving?'car:'+p.vehicleId:'walk',onPitch);
+  const cameraContact=(x,z,d)=>sim.isBlocked(x,z,.2,{ignoreWater:true,
+    baseHeight:onPitch?chaseHeight.height+aimHeight+Math.sin(pitch)*d-.12:ride?p.y+aimHeight+Math.sin(pitch)*d:undefined,
+    height:onPitch?.24:undefined});
   let safeDistance=distance;
   // Pull the chase camera forward before its sightline crosses a facade.
   // Checking the same collision geometry keeps narrow SoHo streets readable.
@@ -3549,20 +3624,34 @@ function updateCamera(dt) {
     else if(previousLookBackYaw!==null){yaw=previousLookBackYaw+look;snapChase=true;}
   }
   const orbitYaw=(walkingLookBackYaw ?? yaw)+(input.lookingBack ? Math.PI : 0);
-  const sightStep=ride?Math.max(.6,distance/40):.6;
-  for(let d=1;d<=distance;d+=sightStep){
-    if(cameraContact(p.x-Math.sin(orbitYaw)*d,p.z-Math.cos(orbitYaw)*d,d)){safeDistance=Math.max(.9,d-sightStep-.1);break;}
+  const sightStep=onPitch?.4:ride?Math.max(.6,distance/40):.6;
+  const anchor=onPitch?chaseHeight:p, backX=Math.sin(orbitYaw),backZ=Math.cos(orbitYaw);
+  const obstructed=d=>cameraContact(anchor.x-backX*d,anchor.z-backZ*d,d);
+  for(let d=onPitch?Math.min(sightStep,distance):1;d<=distance;d=onPitch?Math.min(distance,d+sightStep):d+sightStep){
+    if(!obstructed(d)){if(d===distance)break;continue;}
+    if(onPitch){
+      let clear=Math.max(0,d-sightStep),blocked=d;
+      for(let probe=0;probe<4;probe++){
+        const mid=(clear+blocked)*.5;
+        if(obstructed(mid))blocked=mid;else clear=mid;
+      }
+      safeDistance=Math.max(.45,clear-.06);
+    }else safeDistance=Math.max(.9,d-sightStep-.1);
+    break;
   }
-  const previousHeight=chaseHeight;
-  chaseHeight=updateChaseHeight(chaseHeight,p,dt,ride?ride.home.id:driving?'car:'+p.vehicleId:'walk');
-  const eyeOffset=(ride?aimHeight+.5:Math.min(1.55,aimHeight+.015*doorwayDistance))+Math.sin(pitch)*safeDistance;
+  if(onPitch){
+    const oldBoom=chaseHeight.boom??safeDistance;
+    chaseHeight.boom=snapChase?safeDistance:Math.min(safeDistance,THREE.MathUtils.damp(oldBoom,safeDistance,13,dt));
+    safeDistance=chaseHeight.boom;
+  }
+  const eyeOffset=(ride?aimHeight+.5:walking?aimHeight+.10:Math.min(1.55,aimHeight+.015*doorwayDistance))+Math.sin(pitch)*safeDistance;
   if(chaseHeight!==previousHeight||chaseEyeOffset===null)chaseEyeOffset=eyeOffset;
   else chaseEyeOffset=THREE.MathUtils.damp(chaseEyeOffset,eyeOffset,safeDistance<3?22:driving?13:8,dt);
   // Eye and aim share the same smoothed elevation. Filtering only the eye
   // while looking at raw terrain height makes every bump pitch the camera.
   const height=chaseHeight.height+chaseEyeOffset;
-  desiredCamera.set(p.x-Math.sin(orbitYaw)*safeDistance,height,p.z-Math.cos(orbitYaw)*safeDistance);
-  if(snapChase){camera.position.copy(desiredCamera);snapChase=false;}
+  desiredCamera.set(anchor.x-backX*safeDistance,height,anchor.z-backZ*safeDistance);
+  if(snapChase || onPitch){camera.position.copy(desiredCamera);snapChase=false;}
   else camera.position.lerp(desiredCamera,1-Math.exp(-dt*(safeDistance<3?22:driving?13:8)));
   camera.position.y=height;
   if(!driving&&!ride&&doorwayDistance<2.5){
@@ -3573,7 +3662,7 @@ function updateCamera(dt) {
   // Clamp inward immediately, then ease back out once the sightline clears.
   const dx=camera.position.x-p.x,dz=camera.position.z-p.z,actualDistance=Math.hypot(dx,dz);
   const eyeStep=ride?Math.max(.4,actualDistance/48):.4;
-  for(let d=.6;d<=actualDistance;d+=eyeStep){
+  for(let d=.6;!onPitch && d<=actualDistance;d+=eyeStep){
     if(cameraContact(p.x+dx*d/actualDistance,p.z+dz*d/actualDistance,d)){
       const ratio=Math.max(.15,d-eyeStep-.1)/actualDistance;
       camera.position.x=p.x+dx*ratio;camera.position.z=p.z+dz*ratio;break;
@@ -3581,7 +3670,7 @@ function updateCamera(dt) {
   }
   const cameraBed=p.water?waterColumn(camera.position.x,camera.position.z)?.bed:null;
   camera.position.y=Math.max(camera.position.y,(cameraBed??terrainHeight(camera.position.x,camera.position.z))+.35);
-  cameraTarget.set(p.x,chaseHeight.height+aimHeight,p.z);
+  cameraTarget.set(anchor.x,chaseHeight.height+aimHeight,anchor.z);
   if(driving)cameraTarget.add(chaseLookAhead);
   camera.lookAt(cameraTarget);
   const targetFov=driving?60+Math.min(9,Math.abs(p.speed)*.24):57;
@@ -3602,6 +3691,7 @@ function interactionPrompt() {
   if(cityRides?.canBoard())return vehicle('BOARD');
   if(sim.seat)return interact('STAND');
   if(propertyLife?.touch && p.mode==='walk')return interact(propertyLife.touch);
+  if(pickupCourt())return interact('PLAY');
   if(p.mode==='walk'&&!sim.room&&!stairHere&&stopHere)return interact('BUS');
   if(sim.doorway?.take)return null;
   if(nearbyATM())return interact('ATM');
@@ -3661,10 +3751,11 @@ function frame(now) {
   if(openingVeiled)showOpening(now);
   if(sim)sim.paintedCrossings=streetscape?.paintedCrossings(sim.junctions);
   let controls={forward:0,turn:0,brake:false,run:false,moveX:0,moveZ:0};
+  let fieldApproach=null,tickPickup=false;
   if(started){
     // Keep polling controller button edges while paused so Start can resume.
     // An action inside sample() may change paused during this same frame.
-    controls=input.sample(walkingControlYaw(),dt,sim.player.mode==='walk'&&!paused&&!mapOpen,sim.player.mode==='skate'&&!paused&&!mapOpen&&!cityView&&!traveling&&!interaction?.open,sim.transport.active?.spec.kind || (sim.player.water?'swim':null));
+    controls=input.sample(walkingControlYaw(),dt,sim.player.mode==='walk'&&!paused&&!mapOpen,sim.player.mode==='skate'&&!paused&&!mapOpen&&!cityView&&!traveling&&!interaction?.open,pickup?.active?(pickup.soccer?'soccer':'pickup'):sim.transport.active?.spec.kind || (sim.player.water?'swim':null));
     if(atmTerminal?.active)controls={forward:0,turn:0,brake:false,run:false,moveX:0,moveZ:0};
     refreshControllerHelp();
     sim.player.duckAmount=sim.player.mode==='drive'
@@ -3699,8 +3790,8 @@ function frame(now) {
     if(switchShot.active!==switchShotLive){switchShotLive=switchShot.active;for(const id of ['hud','mission-panel','wanted','touch-controls'])$(id).classList.toggle('switch-shot',switchShotLive);}
     if(!paused&&!traveling&&!cityView&&!mapOpen&&bootReady){
       if((subwayVisit || sim.busPassenger) && interaction?.open)controls={};
-      if(!subwayVisit && !sim.busPassenger)selectDoorway();
-      const p=sim.player,previous={x:p.x,z:p.z};
+      if(!subwayVisit && !sim.busPassenger && !pickup?.active)selectDoorway();
+      const p=sim.player,previous={x:p.x,y:p.y,z:p.z};
       if(!streetBuses && transitNetwork && busStops?.stops.length && sim.elapsed>=busRetryAt){
         busRetryAt=sim.elapsed+30;
         loadBusTimes().then(times=>streetBusService(transitNetwork,times)).catch(()=>{});
@@ -3711,11 +3802,13 @@ function frame(now) {
       // The city normally advances 48 times faster. Near a bus use real
       // seconds so a scheduled stop lasts long enough to actually walk aboard.
       if(busClockLocal)setTransitClock(busTime+dt);
-      if(!sim.busPassenger)enterSubwayOnFoot(controls);
+      if(!sim.busPassenger && !pickup?.active)enterSubwayOnFoot(controls);
       const wasPassenger=Boolean(sim.busPassenger);
-      sim.step(controls,dt);
+      sim.step(pickup?.active?{}:controls,dt);
+      if(!pickup?.active && !switchShot.active && !sim.room && !sim.seat && !sim.busPassenger && !sim.ending)fieldApproach=previous;
       pizzaShift?.tick(dt);
-      if(!wasPassenger && !subwayVisit)streetBuses?.streetStep(previous,!interaction?.open && !switchShot.active);
+      if(pickup?.active){if(sim.ending)pickup.leave();else tickPickup=true;}
+      if(!wasPassenger && !subwayVisit && !pickup?.active)streetBuses?.streetStep(previous,!interaction?.open && !switchShot.active);
       cityRides?.update();elapsed+=dt;
     }
     atmTerminal?.check();
@@ -3747,7 +3840,9 @@ function frame(now) {
     if (flash) flash.highBeamFlash = true;
     flashingHeadlightCar = flash;
   }
-  syncScene(paused||traveling||cityView||mapOpen?0:dt,controls);if(!mapOpen)updateCamera(dt);updateWeaponHUD();
+  sportsCourts?.update(sim.player, started && !cityView && !aloft, landscapeRevision + laneSurfaceRevision);
+  if(tickPickup)pickup.tick(dt,controls,input.keys,now,firstPersonActive());
+  syncScene(paused||traveling||cityView||mapOpen?0:dt,controls,fieldApproach);if(!mapOpen)updateCamera(dt);updateWeaponHUD();
   if(fireRequested){fireRequested=false;fireFromView();}
   if(firstPersonActive() && phoneHand?.amount && !sim.ending)phoneHand.cameraGrip(camera,scene,$('phone').getBoundingClientRect(),innerWidth,innerHeight,renderer);
   const workingHands=pizzaShift?.firstPersonHands(firstPersonActive() && !sim.ending && !sim.player.armed && !phone?.open,camera);
@@ -3780,7 +3875,6 @@ function frame(now) {
   landscape?.setLocalOrthophoto(ground.localOrthophoto);
   landscape?.update(sim.player,{overview:cityView||!started});
   skateParks?.update(sim.player,started && !cityView && !aloft,landscapeRevision+laneSurfaceRevision);
-  sportsCourts?.update(sim.player, started && !cityView && !aloft, landscapeRevision + laneSurfaceRevision);
   centralPark?.update(sim.player,{overview:cityView||!started,eye:camera.position});
   (statue||=createStatueOfLiberty({scene,heightAt:terrainHeight})).update(camera.position);
   streetDetail?.setLocalOrthophoto(ground.localOrthophoto);
@@ -3881,7 +3975,7 @@ function frame(now) {
     }
     crowd.update(paused||mapOpen||traveling?0:dt,{replica:Boolean(onlineCity?.replica),walks:streetscape?.walks()||noStreetFurniture,focus:lit,forward:[ahead.x/flat,ahead.z/flat],hours:gfx.hours,weekday,time:sim.elapsed,junctions:sim.junctions,cars:sim.cars,player:sim.player,playerContacts:!sim.busPassenger,officers:sim.police.officers.concat(sim.police.downOfficers),enclosedSubway:subwayVisit?.enclosed && !aerialView && !cityView});
     for(const bump of crowd.bumps)audio.bump(bump.person,bump.pace,sim.elapsed);
-    if(crowd.damage){
+    if(crowd.damage && !pickup?.active){
       sim.hurt(crowd.damage);
       if(crowd.counterblow)sim.pushPlayer(crowd.counterblow.vx,crowd.counterblow.vz,{fall:sim.health<30,clip:crowd.counterblow.clip || 'hitChest'});
     }
@@ -4075,6 +4169,8 @@ function frame(now) {
     if(facing && onFoot && facing.out<3.5 && roomKind(facing.front.place) && shopOpen(facing.front.place))doorHere=facing.front;
     meetingHere=Boolean(phone?.canJoinOuting());
     if(meetingHere)hint=phone.outing.walk?'G · Talk to '+phone.outing.person.name:'G · Meet '+phone.outing.person.name+' at '+phone.outing.place.name;
+    const court=pickupCourt();
+    if(court)hint='E · '+PICKUP_NAMES[court.court.sport];
     propertyLife?.update(fronts,started&&!paused&&!mapOpen&&!cityView&&!traveling&&!subwayVisit);
     if(propertyLife?.hint)hint=propertyLife.hint;
     const kitchen=pizzaShift?.prompt();
@@ -4447,6 +4543,7 @@ async function ensureRoadPilot(){
   return roadPilotLoading;
 }
 async function travel(place,recovery=null){
+  pickup?.leave();
   if(!place||traveling||!bootReady)return false;
   const runUp=skateArrival(place);
   if(runUp)place={...place,...runUp};
@@ -4920,7 +5017,7 @@ async function boot() {
   }).catch(()=>null);
   const b=city.bounds;camera.position.set((b.minX+b.maxX)/2-14000,44000,(b.minZ+b.maxZ)/2+32000);
   navigation=createCityNavigation({canvas,camera,input,bounds:city.bounds,heightAt:terrainHeight,onTravel:travel,onMapPickStart:()=>pickerFlight.cancel(),onMapPick:cue=>audio.interfaceCue(cue),onDestinationSelected:focusCityDestination,getPresets:cityPresets,getDefaultPlaces:defaultCityPresets,searchLocal:findLocally});
-  window.nycGame={get pizzaShift(){return pizzaShift;},get propertyLife(){return propertyLife;},get propertyMarket(){return propertyCatalog;},get ownership(){return ownership;},graphics:gfx,get playerBody(){return playerBody;},enter:front=>goIn(front),get streetscape(){return streetscape;},get streetLife(){return streetLife;},get policeDetails(){return policeScene.details.actors;},get parkedCars(){return parkedCars;},get distantTraffic(){return distantTraffic;},get world(){return world;},get simulation(){return sim;},get signs(){return signs;},get crowd(){return crowd;},get props(){return props;},get places(){return placeSource;},get storefronts(){return storefronts;},get fronts(){return fronts;},get phone(){return phone;},get fleet(){return fleet;},get subway(){return subway;},get subwayJourney(){return subwayVisit?.journey||null;},get streetBuses(){return streetBuses;},get buses(){return buses;},get sheds(){return sheds;},get dining(){return dining;},get standMesh(){return standMesh;},get aloft(){return aloft;},get viewHeight(){return viewHeight;},get trash(){return trashMesh;},get weekday(){return weekday;},set weekday(day){weekday=((day%7)+7)%7;},get map(){return gameMap;},findLocally,get bikeTraffic(){return bikeTraffic;},get bikeShare(){return bikeShare;},get bikeDocks(){return bikeDocks;},get diningMesh(){return diningMesh;},get shedMesh(){return shedMesh;},get busStops(){return busStops;},get demographics(){return demographics;},get subwayStairs(){return subwayStairs;},get cityLife(){return cityLife;},heightAt:(x,z)=>terrainHeight(x,z),travel:place=>travel(place),get streetDetail(){return streetDetail;},get landscape(){return landscape;},get centralPark(){return centralPark;},get statue(){return statue;},setView:view=>{viewOverride=view&&Array.isArray(view.position)&&Array.isArray(view.target)?view:null;},getState:()=>({time:gfx.clock,switching:switchShot.active,player:{...sim.player},heat:sim.heat,health:sim.health,mission:{...sim.mission},cash:sim.cash,deliveries:sim.deliveries,cars:sim.cars.length,parkedCars:sim.cars.filter(car=>car._kerb).length,buildings:buildings.length,totalBuildings:cityIndex.stats.buildingFeatures,stream:world.getStatus(),ground:ground.getStatus(),streetDetail:streetDetail?.getStatus()||null,streetscape:streetscape?.getStatus()||null,landscape:landscape?.getStatus()||null,reconstruction:reconstructionReview?{model:reconstructionReview.model,summary:reconstructionReview.summary}:null,roadReconstruction:roadReconstructionReview?{model:roadReconstructionReview.model,summary:roadReconstructionReview.summary}:null,roadPilot:roadPilot?roadPilot.getStatus():{ready:false,loading:Boolean(roadPilotLoading),error:roadPilotError},navigation:navigation.getState(),map:gameMap.getState(),routeGuidance,cityView,aerialView,firstPersonView:firstPersonActive(),traveling,bootReady,shadows:{enabled:shadowsEnabled,active:renderer.shadowMap.enabled},drawCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles,started,paused})};
+  window.nycGame={get pizzaShift(){return pizzaShift;},get propertyLife(){return propertyLife;},get propertyMarket(){return propertyCatalog;},get ownership(){return ownership;},get pickup(){return pickup;},graphics:gfx,get playerBody(){return playerBody;},enter:front=>goIn(front),get streetscape(){return streetscape;},get streetLife(){return streetLife;},get policeDetails(){return policeScene.details.actors;},get parkedCars(){return parkedCars;},get distantTraffic(){return distantTraffic;},get world(){return world;},get simulation(){return sim;},get signs(){return signs;},get crowd(){return crowd;},get props(){return props;},get places(){return placeSource;},get storefronts(){return storefronts;},get fronts(){return fronts;},get phone(){return phone;},get fleet(){return fleet;},get subway(){return subway;},get subwayJourney(){return subwayVisit?.journey||null;},get streetBuses(){return streetBuses;},get buses(){return buses;},get sheds(){return sheds;},get dining(){return dining;},get standMesh(){return standMesh;},get aloft(){return aloft;},get viewHeight(){return viewHeight;},get trash(){return trashMesh;},get weekday(){return weekday;},set weekday(day){weekday=((day%7)+7)%7;},get map(){return gameMap;},findLocally,get bikeTraffic(){return bikeTraffic;},get bikeShare(){return bikeShare;},get bikeDocks(){return bikeDocks;},get diningMesh(){return diningMesh;},get shedMesh(){return shedMesh;},get busStops(){return busStops;},get demographics(){return demographics;},get subwayStairs(){return subwayStairs;},get cityLife(){return cityLife;},heightAt:(x,z)=>terrainHeight(x,z),travel:place=>travel(place),get streetDetail(){return streetDetail;},get landscape(){return landscape;},get centralPark(){return centralPark;},get statue(){return statue;},setView:view=>{viewOverride=view&&Array.isArray(view.position)&&Array.isArray(view.target)?view:null;},getState:()=>({time:gfx.clock,switching:switchShot.active,player:{...sim.player},heat:sim.heat,health:sim.health,mission:{...sim.mission},cash:sim.cash,deliveries:sim.deliveries,cars:sim.cars.length,parkedCars:sim.cars.filter(car=>car._kerb).length,buildings:buildings.length,totalBuildings:cityIndex.stats.buildingFeatures,stream:world.getStatus(),ground:ground.getStatus(),streetDetail:streetDetail?.getStatus()||null,streetscape:streetscape?.getStatus()||null,landscape:landscape?.getStatus()||null,reconstruction:reconstructionReview?{model:reconstructionReview.model,summary:reconstructionReview.summary}:null,roadReconstruction:roadReconstructionReview?{model:roadReconstructionReview.model,summary:roadReconstructionReview.summary}:null,roadPilot:roadPilot?roadPilot.getStatus():{ready:false,loading:Boolean(roadPilotLoading),error:roadPilotError},navigation:navigation.getState(),map:gameMap.getState(),routeGuidance,cityView,aerialView,firstPersonView:firstPersonActive(),traveling,bootReady,shadows:{enabled:shadowsEnabled,active:renderer.shadowMap.enabled},drawCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles,started,paused})};
   startupPhase(.35,'Loading streets and buildings…',.58);
   requestAnimationFrame(frame);
   const [roads]=await Promise.all([roadStream.loadAround(seed.spawn),world.prepareAt(seed.spawn,300),landscapeReady]);

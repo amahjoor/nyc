@@ -362,6 +362,32 @@ export class Input {
       this.padDevice=device;
     }
     this.ps5=ps5;this.padAim=false;this.padGrapple=false;
+    if(activity==='pickup' || activity==='soccer'){
+      const dead=n=>Number.isFinite(n) && Math.abs(n)>.18 ? Math.sign(n)*(Math.abs(n)-.18)/.82 : 0;
+      const pressed=i=>Boolean(pad?.buttons[i]?.pressed || pad?.buttons[i]?.value>.3);
+      const soccer=activity==='soccer';
+      const exit=pressed(9) || !soccer && pressed(1);
+      if(exit && !this.pickupExit)this.action('pause',{fromPad:true});
+      this.pickupExit=exit;
+      const lateral=dead(pad?.axes[0])||turn, ahead=-dead(pad?.axes[1])||walkForward;
+      const aimX=dead(pad?.axes[2]),aimZ=-dead(pad?.axes[3]);
+      if(pad && (pad.axes.some(axis=>Math.abs(axis)>.18) || pad.buttons.some((_,i)=>pressed(i))))this.lastDevice='pad';
+      const world=(x,z)=>({x:Math.sin(cameraYaw)*z-Math.cos(cameraYaw)*x,z:Math.cos(cameraYaw)*z+Math.sin(cameraYaw)*x});
+      const move=world(lateral,ahead);
+      this.lookDelta-=aimX*dt*2;this.lookVertical-=aimZ*dt;
+      const view=pressed(8);
+      if(view && !this.pickupView)this.action('nextCamera',{fromPad:true});
+      this.pickupView=view;
+      const help=pressed(12);
+      if(help && !this.pickupHelp)this.action('status',{fromPad:true});
+      this.pickupHelp=help;
+      const aiming={x:Math.sin(cameraYaw+this.lookDelta),z:Math.cos(cameraYaw+this.lookDelta)};
+      return {moveX:move.x,moveZ:move.z,run:run||pressed(7),pickupAim:aiming,
+        pickup:{pass:pressed(0),lob:pressed(3),shoot:pressed(2),guard:pressed(6),slide:soccer && pressed(1),crossover:!soccer && pressed(4),
+          pad:Boolean(pad) && this.lastDevice==='pad',playstation:ps5}};
+    }
+    this.pickupExit=this.pickupView=this.pickupHelp=false;
+
     let padLift=0;
     if (pad) {
       // Remap the usable stick range continuously. Returning the raw axis

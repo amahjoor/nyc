@@ -670,3 +670,43 @@ body.ending-wasted #hud, body.ending-wasted #mission-panel, body.ending-wasted #
 .account-modal [hidden] { display:none; }
 .account-status:empty { margin:0; }
 #account-frame { width:100%; height: min(68vh,730px); border:0; margin:12px 0; background:#374443; }
+
+#pickup-hud {
+  position:fixed;
+  z-index:6;
+  top:max(1rem,env(safe-area-inset-top));
+  left:max(.75rem,env(safe-area-inset-left));
+  width:min(23rem,calc(100% - 1.5rem));
+  color:#f8f2e7;
+  background:#141a1cee;
+  border:1px solid #fcf4df40;
+  box-shadow:0 .6rem 2rem #0006;
+  font:600 .82rem/1.4 var(--ui);
+}
+.pickup-scoreboard {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.2rem .5rem;padding:.48rem .7rem;border-bottom:1px solid #fcf4df30}
+.pickup-scoreboard strong {font-size:.86rem;color:#fff9ea}
+#pickup-score {font-variant-numeric:tabular-nums;color:#e6edf3}
+#pickup-clock {font-variant-numeric:tabular-nums;color:#ffe097;white-space:nowrap}
+#pickup-status {display:flex;align-items:center;flex-wrap:wrap;gap:.25rem .9rem;margin:.4rem .9rem;font-size:.73rem}
+#pickup-status label {margin-left:auto;display:flex;align-items:center;gap:.4rem}
+#pickup-energy {width:4.3rem;height:.5rem;accent-color:#94d9a8}
+.pickup-ally b,.orange-side .pickup-foe b {color:#60aeec}
+.pickup-foe b,.orange-side .pickup-ally b {color:#ffac66}
+#pickup-hud p {margin:.45rem .9rem}
+#pickup-hud .pickup-keys,#pickup-hud .pickup-pad {color:#b5c2c3;font-size:.72rem}
+.pickup-pad,.using-pad .pickup-keys,.pickup-touch {display:none}
+.using-pad .pickup-pad {display:block}
+.pickup-shot {position:relative;margin:0 .9rem}
+#pickup-charge {display:block;width:100%;height:.65rem;accent-color:#67b9f8}
+#pickup-target {position:absolute;top:-.1rem;height:.85rem;width:.15rem;background:#ffe097}
+.pickup-menu {display:flex;align-items:center;justify-content:flex-end;gap:.45rem;padding:.15rem .7rem .35rem}
+.pickup-menu button,.pickup-touch button {background:#28353b;color:#f8f2e7;border:1px solid #fcf4df40;padding:.35rem .6rem;font:inherit}
+.pickup-menu button {font-size:.7rem;padding:.16rem .4rem}
+#pickup-controls {margin-right:auto}
+#pickup-hud [hidden] {display:none}
+@media(pointer:coarse) {
+  #pickup-hud .pickup-keys,#pickup-hud .pickup-pad,#pickup-controls {display:none}
+  .pickup-touch {display:flex;flex-wrap:wrap;gap:.4rem;padding:.35rem .7rem}
+  .pickup-touch button {touch-action:none;min-height:2.5rem}
+  body:has(#pickup-hud:not([hidden])) .touch-actions button:not(#touch-run) {display:none}
+}

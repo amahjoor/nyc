@@ -374,6 +374,9 @@ export class CityAudio {
   vehicleContact(kind, car, other, speed) {
     if (this.enabled) this.world?.vehicleContact(kind, car, other, speed);
   }
+  pickupContact(sport,kind,at,force){
+    if(this.enabled)this.world?.pickupContact(sport,kind,at,force);
+  }
   effect(family, actor, level, range, exterior = false) {
     if (this.enabled) this.world?.effect(family, actor, level, range, exterior);
   }

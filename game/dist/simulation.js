@@ -1031,7 +1031,7 @@ export class Simulation {
       car.pitch = -Math.atan2((fl + fr - rl - rr) / 2, axle.front - axle.rear);
       car.roll = Math.atan2((fr + rr - fl - rl) / 2, axle.x * 2);
     }
-    if (this.player.mode==='walk' && this.player.water || this.player.mode === 'transport' || this.subway || this.busPassenger || this.room || this.seat) return;
+    if (this.player.inPickup || this.player.mode==='walk' && this.player.water || this.player.mode === 'transport' || this.subway || this.busPassenger || this.room || this.seat) return;
     const vehicle = this.player.vehicleId && this.cars.find(car => car.id === this.player.vehicleId);
     if(vehicle && this.player.mode==='passenger'){
       const p=this.player;
@@ -1904,7 +1904,8 @@ export class Simulation {
       if (this.player.mode === 'transport') this.transport.step(input,dt);
       else if (this.player.mode === 'bike') this._cycle(input, dt);
       else if (this.player.mode === 'skate') this._skate(input, dt, jumping);
-      else if(this.player.mode==='walk')this._walk(input, dt, jumping);
+      // The match advances its own player and projects their feet onto the pitch.
+      else if(this.player.mode==='walk' && !this.player.inPickup)this._walk(input, dt, jumping);
       this._insideJunction = null;
     }
     this.distanceTravelled += distance(before, this.player);
@@ -2085,6 +2086,7 @@ export class Simulation {
 
   pushPlayer(vx,vz,options) {
     const p=this.player;
+    if(p.inPickup)return;
     if (p.mode === 'skate' && !this.ending) { p.mode='walk'; p.board=null; }
     if(p.mode!=='walk' || this.ending) return;
     this.seat=null; p.standing=null; p.move=null; p.swing=0; p.armed=false;
@@ -2092,6 +2094,7 @@ export class Simulation {
   }
 
   _hitPerson(car, person, speed, bystander = false) {
+    if(person===this.player && person.inPickup)return;
     if(person.standing?.id===car.id || person.move?.support?.id===car.id || person.absentUntil>this.elapsed) return;
     const hit = carContact(car, person.x, person.z, PLAYER_RADIUS, person.y);
     if (!hit || feetClearCar(hit,person.x,person.y,person.z)) return;

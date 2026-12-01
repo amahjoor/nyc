@@ -342,6 +342,16 @@ Auto repair and body shops have walk-in service counters, tool chests and displa
 
 Open **M → Courts & Fields**, or search for **basketball** or **soccer** to find a nearby playing area. Grand Canal Court and James J Walker Park are close to SoHo. The game fits painted courts, hoops and goals inside the city's surveyed park footprints. Equipment positions and markings are generated. [NYC Planimetric Database, Open Space (Parks)](https://data.cityofnewyork.us/d/y6ja-fw4f)
 
+Walk onto a court or field and press **E** to start pickup. Basketball is 3-on-3 on one hoop, with a clear beyond the arc after a change of possession, inside- and outside-arc scoring, and a 12-second shot clock. Soccer is 5-on-5 with keepers who catch or parry shots, throw-ins, corners and goal kicks. Fouls give the other side a free kick or a penalty inside the box. NPCs fill open slots. In an updated online lobby, anyone at the same court can join the same match and the server runs the score, possession and ball.
+
+Both sports use the regular close, wide and first-person cameras. Press **V** or the controller's **View/Create** button to cycle them. A diamond over a player marks a teammate. Opponents have a short bar. Move with **WASD** or the left stick and look with the mouse or right stick. Hold **Shift**, **RT/R2** or the touch **Sprint** button to accelerate. Stamina recovers when you ease off. **E** or **Cross/A** passes, calls for a pass or challenges for the ball. **Q** or **Triangle/Y** sends a lob. Hold **R** or **LT/L2** to guard or shield. **Escape** or **Start** leaves the match.
+
+Your team shirt matches the blue or orange side marked **(you)** on the scoreboard. Press **Z** or **D-pad up** to show the match controls.
+
+In basketball, **X** or **LB/L1** crosses the dribble to the other hand. Hold **Space** or **Square/X** to gather and release at the shot marker. Drive toward the hoop for a layup, or plant for a jumper. Press the same button on defense to contest a release or go up for a rebound.
+
+In soccer, hold and release **Space** or **Square/X** to set shot power. **X** or **Circle/B** commits to a slide tackle. On a throw-in, aim infield and press pass for a short throw or lob for distance. For a penalty, aim and release the shot button after setting power.
+
 Planet Fitness has purple cardio lanes and cable stations. Equinox has a strength floor with dumbbell racks and benches. Life Time has lounge seating, towels and wood-framed reformers. Named yoga, Pilates and cycling studios get their own equipment. Members jog on occupied treadmills. Laundromats have front-loading washers, stacked dryers and, where space allows, folding tables and soap dispensers. Post offices have PO boxes, parcel drops and a staffed mailing counter.
 
 Bank of America, Chase, Citi, TD, Wells Fargo and Capital One branches have a self-service lobby, individual teller stations and a consultation desk when the footprint allows. [In-game branch interior](docs/bank-interior.jpg)
