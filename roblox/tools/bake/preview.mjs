@@ -70,6 +70,21 @@ function partTriangles(row) {
 		const t1 = at(sx, sy, sz);
 		return [[f0, b0, t0], [f1, t1, b1], ...quad(f0, f1, b1, b0), ...quad(b0, b1, t1, t0), ...quad(f0, t0, t1, f1)];
 	}
+	if (shape === 3) {
+		// A ball, drawn as a coarse sphere.
+		const tris = [];
+		const rings = 6;
+		const sides = 10;
+		const p = (i, j) => {
+			const lat = (i / rings) * Math.PI;
+			const lon = (j / sides) * Math.PI * 2;
+			return at(Math.sin(lat) * Math.cos(lon) * sx, Math.cos(lat) * sy, Math.sin(lat) * Math.sin(lon) * sz);
+		};
+		for (let i = 0; i < rings; i++) {
+			for (let j = 0; j < sides; j++) tris.push(...quad(p(i, j), p(i, j + 1), p(i + 1, j + 1), p(i + 1, j)));
+		}
+		return tris;
+	}
 	if (shape === 2) {
 		// A Roblox cylinder lies along its local X.
 		const tris = [];
@@ -108,11 +123,45 @@ function partTriangles(row) {
  * @param baked the object written by Emitter.toJSON
  * @param view { eye:[x,y,z], target:[x,y,z], fov (degrees) | ortho (metres across), width, height, sky, filter?(path) }
  */
+const EMISSIVE = {
+	LitWindowWarm: [1.0, 0.82, 0.56],
+	LitWindowCool: [0.86, 0.92, 1.0],
+	StreetLamp: [1.0, 0.94, 0.8],
+};
+
 export function render(baked, path, view) {
 	const { width = 1600, height = 1000 } = view;
+	const night = view.night === true;
+	// After dark: every street lamp throws a pool of light 21 m across (streetlife.js), found through a grid.
+	const lampGrid = new Map();
+	if (night) {
+		for (const group of baked.groups) {
+			for (const row of group.parts) {
+				if (baked.looks[row[13]].name !== "LampLens") continue;
+				const key = `${Math.floor(row[1] / 21)},${Math.floor(row[3] / 21)}`;
+				if (!lampGrid.has(key)) lampGrid.set(key, []);
+				lampGrid.get(key).push([row[1], row[2], row[3]]);
+			}
+		}
+	}
+	const lampLight = (p) => {
+		let sum = 0;
+		const gx = Math.floor(p[0] / 21);
+		const gz = Math.floor(p[2] / 21);
+		for (let ix = gx - 1; ix <= gx + 1; ix++) {
+			for (let iz = gz - 1; iz <= gz + 1; iz++) {
+				for (const lamp of lampGrid.get(`${ix},${iz}`) || []) {
+					if (p[1] > lamp[1] + 0.5) continue;
+					const r = Math.hypot(p[0] - lamp[0], p[2] - lamp[2]) / 21;
+					if (r < 1) sum += (1 - r * r) ** 2.2;
+				}
+			}
+		}
+		return Math.min(1.4, sum);
+	};
 	const color = Buffer.alloc(width * height * 3);
 	const depth = new Float32Array(width * height).fill(Infinity);
-	const sky = hexToRgb(view.sky || "#9fc4e8");
+	const sky = hexToRgb(view.sky || (night ? "#0d1524" : "#9fc4e8"));
 	for (let i = 0; i < width * height; i++) {
 		const t = Math.floor(i / width) / height;
 		color[i * 3] = (sky[0] * (1 - t * 0.25) + 0.25 * t) * 255;
@@ -143,8 +192,21 @@ export function render(baked, path, view) {
 		for (const row of group.parts) {
 			const look = baked.looks[row[13]];
 			if (look.transparency >= 0.95) continue;
-			const base = hexToRgb(look.color || "#888888");
-			const glow = look.material === "Neon" ? 1.6 : 1;
+			let base = hexToRgb(look.color || "#888888");
+			let glow = look.material === "Neon" ? 1.6 : 1;
+			let emissive = false;
+			if (night) {
+				const tag = (look.tags || []).find((t) => EMISSIVE[t]);
+				if (tag) {
+					base = EMISSIVE[tag];
+					emissive = true;
+				} else if ((look.tags || []).includes("ShopSign")) {
+					glow = 3.2;
+				} else if (look.name === "ShopGlass") {
+					base = [0.95, 0.8, 0.55];
+					glow = 2.2;
+				}
+			}
 			const queue = partTriangles(row);
 			for (let qi = 0; qi < queue.length; qi++) {
 				const tri = queue[qi];
@@ -192,9 +254,28 @@ export function render(baked, path, view) {
 						if (z >= depth[i]) continue;
 						depth[i] = z;
 						const fog = view.ortho ? 0 : Math.min(0.55, z / (view.fogDistance || 1400));
-						color[i * 3] = Math.min(255, (base[0] * lit * (1 - fog) + sky[0] * fog) * 255);
-						color[i * 3 + 1] = Math.min(255, (base[1] * lit * (1 - fog) + sky[1] * fog) * 255);
-						color[i * 3 + 2] = Math.min(255, (base[2] * lit * (1 - fog) + sky[2] * fog) * 255);
+						let cr = base[0] * lit;
+						let cg = base[1] * lit;
+						let cb = base[2] * lit;
+						if (night && !emissive) {
+							// Moonlit blue ambient, plus the warm pools under the lamps.
+							const world = [
+								w0 * tri[0][0] + w1 * tri[1][0] + w2 * tri[2][0],
+								w0 * tri[0][1] + w1 * tri[1][1] + w2 * tri[2][1],
+								w0 * tri[0][2] + w1 * tri[1][2] + w2 * tri[2][2],
+							];
+							const pool = lampLight(world) * 0.85;
+							cr = cr * (0.16 * glow + pool * 1.0);
+							cg = cg * (0.18 * glow + pool * 0.86);
+							cb = cb * (0.26 * glow + pool * 0.62);
+						} else if (emissive) {
+							cr = base[0];
+							cg = base[1];
+							cb = base[2];
+						}
+						color[i * 3] = Math.min(255, (cr * (1 - fog) + sky[0] * fog) * 255);
+						color[i * 3 + 1] = Math.min(255, (cg * (1 - fog) + sky[1] * fog) * 255);
+						color[i * 3 + 2] = Math.min(255, (cb * (1 - fog) + sky[2] * fog) * 255);
 					}
 				}
 			}

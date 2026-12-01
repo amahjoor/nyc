@@ -175,15 +175,25 @@ log(`${emit.count} parts: ${emit.summary()}`);
 log(`looks ${emit.looks.length}, map.json ${(fs.statSync(path.join(OUT, "map.json")).size / 1e6).toFixed(1)} MB`);
 
 if (!process.argv.includes("--no-preview")) {
+	// --hq draws at twice the size for build/preview/hq, to be scaled down for smooth edges.
+	const hq = process.argv.includes("--hq");
+	const spawn = [city.spawn.x, city.spawn.z];
 	const views = {
 		overview: { eye: [-520, 620, 760], target: [0, 0, 0], fov: 42, fogDistance: 4000 },
 		plan: { eye: [0, 900, 0.01], target: [0, 0, 0], ortho: 640, width: 1500, height: 1500, light: [0.2, 1, 0.3] },
-		street: { eye: [city.spawn.x - 6, 1.7, city.spawn.z + 12], target: [city.spawn.x + 30, 9, city.spawn.z - 60], fov: 62, fogDistance: 700 },
+		street: { eye: [spawn[0] - 6, 1.7, spawn[1] + 12], target: [spawn[0] + 30, 9, spawn[1] - 60], fov: 62, fogDistance: 700 },
 		corner: { eye: [-40, 14, 30], target: [20, 8, -30], fov: 60, fogDistance: 900 },
+		junction: { eye: [spawn[0] + 46, 2.2, spawn[1] - 62], target: [spawn[0] + 20, 5, spawn[1] - 20], fov: 70, fogDistance: 700 },
+		rooftops: { eye: [spawn[0] - 150, 70, spawn[1] + 170], target: [spawn[0] + 40, 6, spawn[1] - 60], fov: 50, fogDistance: 2400 },
+		night: { eye: [spawn[0] - 6, 1.7, spawn[1] + 12], target: [spawn[0] + 30, 9, spawn[1] - 60], fov: 62, fogDistance: 500, night: true },
+		nightJunction: { eye: [spawn[0] + 46, 2.2, spawn[1] - 62], target: [spawn[0] + 20, 5, spawn[1] - 20], fov: 70, fogDistance: 500, night: true },
 	};
+	const folder = path.join(OUT, "preview", hq ? "hq" : "");
+	fs.mkdirSync(folder, { recursive: true });
 	for (const [name, view] of Object.entries(views)) {
 		if (process.argv.includes("--only") && !process.argv.includes(name)) continue;
-		const n = render(baked, path.join(OUT, "preview", `${name}.png`), view);
+		const sized = hq ? { ...view, width: (view.width || 1600) * 2, height: (view.height || 1000) * 2 } : view;
+		const n = render(baked, path.join(folder, `${name}.png`), sized);
 		log(`preview ${name}: ${n} triangles`);
 	}
 }
