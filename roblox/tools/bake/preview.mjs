@@ -152,8 +152,10 @@ export function render(baked, path, view) {
 				if (!view.ortho) {
 					// Clip against the near plane so the ground under the camera is drawn.
 					const zs = tri.map((p) => v3.dot(v3.sub(p, view.eye), forward));
-					if (zs[0] < near && zs[1] < near && zs[2] < near) continue;
-					if (zs[0] < near || zs[1] < near || zs[2] < near) {
+					// The slack stops a triangle that was just clipped to the plane from being clipped again.
+					const cut = near - 1e-4;
+					if (zs[0] < cut && zs[1] < cut && zs[2] < cut) continue;
+					if (zs[0] < cut || zs[1] < cut || zs[2] < cut) {
 						const poly = [];
 						for (let i = 0; i < 3; i++) {
 							const j = (i + 1) % 3;
