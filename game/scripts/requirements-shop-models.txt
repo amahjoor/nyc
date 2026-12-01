@@ -1,0 +1,13 @@
+# Authoring dependencies tested with Python 3.11. Install the appropriate torch wheel separately.
+numpy==1.26.4
+scipy==1.14.1
+scikit-image==0.24.0
+transformers==4.35.2
+omegaconf==2.3.0
+einops==0.7.0
+trimesh==4.10.1
+imageio==2.38.2
+Pillow>=10
+fast-simplification==0.1.13
+xatlas==0.0.11
+numba==0.61.2
