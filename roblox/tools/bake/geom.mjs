@@ -412,13 +412,33 @@ export function prismWedges(a2, b2, c2, y0, y1, minSize = 0.02) {
 	return out;
 }
 
-/** Fills the prism over a ring with as few parts as it can: one box for a rectangle, wedges otherwise. */
-export function prismParts(ring, y0, y1) {
+/**
+ * Fills the prism over a ring with as few parts as it can: one box for a rectangle, wedges otherwise.
+ * No part comes out longer than `maxSide` metres: Roblox will not take a part over 2048 studs, so a
+ * triangle that is too long is halved until its pieces fit.
+ */
+export function prismParts(ring, y0, y1, maxSide = Infinity) {
 	const clean = cleanRing(ring);
 	const rect = asRectangle(clean);
-	if (rect) return [boxPart(rect.centre, rect.axis, rect.halfU * 2, rect.halfV * 2, y0, y1)];
+	if (rect && rect.halfU * 2 <= maxSide && rect.halfV * 2 <= maxSide) {
+		return [boxPart(rect.centre, rect.axis, rect.halfU * 2, rect.halfV * 2, y0, y1)];
+	}
 	const parts = [];
-	for (const [a, b, c] of triangulate(clean)) parts.push(...prismWedges(a, b, c, y0, y1));
+	const queue = triangulate(clean);
+	while (queue.length) {
+		const tri = queue.pop();
+		const sides = [dist(tri[0], tri[1]), dist(tri[1], tri[2]), dist(tri[2], tri[0])];
+		const longest = sides.indexOf(Math.max(...sides));
+		if (sides[longest] > maxSide) {
+			const p = tri[longest];
+			const q = tri[(longest + 1) % 3];
+			const r = tri[(longest + 2) % 3];
+			const mid = lerp(p, q, 0.5);
+			queue.push([p, mid, r], [mid, q, r]);
+			continue;
+		}
+		parts.push(...prismWedges(tri[0], tri[1], tri[2], y0, y1));
+	}
 	return parts;
 }
 
