@@ -2,7 +2,7 @@
 // hosts without cross-origin isolation.
 import { env, InferenceSession, Tensor } from './vendor/onnx/ort.wasm.min.mjs';
 import { pronunciationFor } from './voice-pronunciation.js';
-import { sentenceCues } from './speech-motion.js';
+import { sentenceCues, silentCues } from './speech-motion.js';
 import model from './assets/audio/voices/libritts-r.onnx.json' with {type:'json'};
 
 env.wasm.numThreads = 1;
@@ -54,8 +54,16 @@ async function speak(session, phones, speaker) {
     });
     const raw = result.output.data;
     const {pcm, trimStart} = pcmForPlayback(raw);
-    const cues = sentenceCues(ids.map(id => symbols[id]), result.phoneme_durations.data,
-      raw.length, trimStart, pcm.length, sampleRate);
+    const pronunciation=ids.map(id => symbols[id]);
+    let cues;
+    if (result.phoneme_durations) {
+      cues=sentenceCues(pronunciation,result.phoneme_durations.data,raw.length,trimStart,pcm.length,sampleRate);
+    } else {
+      // An earlier cached model can still supply audio during a game update.
+      cues=silentCues(pronunciation);
+      const scale=pcm.length*1000/sampleRate/cues.at(-2);
+      for (let i=0;i<cues.length;i+=2) cues[i]=Math.round(cues[i]*scale);
+    }
     sentences.push({pcm, cues});
     start = end + 1;
   }
