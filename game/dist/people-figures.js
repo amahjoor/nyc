@@ -11,6 +11,7 @@ import { fitPitchFeet, fitSoccerGrip } from './soccer-pose.js';
 import { carryPose,fitPose } from './body-motion.js';
 import { carriedItems } from './carried-items.js';
 import { picture, CLOTH_DYE } from './human-mesh.js';
+import { faceColumns, faceTargets } from './speech-face.js';
 
 const SKIN = `
 attribute vec3 aAnim;
@@ -49,17 +50,32 @@ function wardrobeMaps(layers) {
   return {maps,normals,dyes,bases,surfaces,hatLayer:layers.findIndex(layer=>layer.hat)+1};
 }
 
-function skinMaterial(material, poses, falls, colour, wardrobe, hatCrown) {
+function skinMaterial(material, poses, falls, colour, wardrobe, hatCrown, mouth) {
   const {maps,normals,dyes,bases,surfaces}=wardrobe;
   // Shader structure depends on which pieces share samplers. The actual
   // textures, base cloth colours and chosen dyes are material uniforms.
-  const programKey=(colour?'street-wear/'+JSON.stringify(surfaces):'street-depth')+'/'+wardrobe.hatLayer+'/'+Boolean(hatCrown);
+  const programKey=(colour?'street-wear/'+JSON.stringify(surfaces):'street-depth')+'/'+wardrobe.hatLayer+'/'+Boolean(hatCrown)+'/'+Boolean(mouth);
   material.customProgramCacheKey=()=>programKey;
+  if (mouth) material.defaultAttributeValues={...material.defaultAttributeValues, aMouthIndex:[0], aSpeech:[0,0,0,0]};
   material.onBeforeCompile = shader => {
     shader.uniforms.uNycFalls = {value:falls};
     shader.uniforms.uNycPoses = {value:poses};
     const sample = 'nycSkin = nycFrame(aAnim.x)*(1.-aAnim.z) + nycFrame(aAnim.y)*aAnim.z;';
     let vertex = SKIN+'attribute float cloth; attribute vec4 aGroom; flat varying int vLayer;\n';
+    let lips='';
+    if (mouth) {
+      shader.uniforms.uMouth={value:mouth};
+      vertex+='attribute float aMouthIndex; attribute vec4 aSpeech; uniform highp sampler2D uMouth;\n';
+      lips=`if(aMouthIndex>0. && any(notEqual(aSpeech,vec4(0.)))){
+        int row=int(aMouthIndex);
+        ivec2 p=ivec2((row%${faceColumns})*${faceTargets},row/${faceColumns});
+        transformed+=texelFetch(uMouth,p,0).xyz*aSpeech.x
+                    +texelFetch(uMouth,p+ivec2(1,0),0).xyz*aSpeech.y
+                    +texelFetch(uMouth,p+ivec2(2,0),0).xyz*aSpeech.z
+                    +texelFetch(uMouth,p+ivec2(3,0),0).xyz*max(aSpeech.w,0.)
+                    +texelFetch(uMouth,p+ivec2(4,0),0).xyz*max(-aSpeech.w,0.);
+      }`;
+    }
     let fragment = 'flat varying int vLayer;\n';
     let assign = 'vLayer=cloth==255.?0:int(cloth);';
     let diffuse = 'if(vLayer==0){\n#include <map_fragment>\n}';
@@ -116,7 +132,7 @@ function skinMaterial(material, poses, falls, colour, wardrobe, hatCrown) {
     }
     const groom='if(cloth==255. && aGroom.w>0.) transformed=vec3(0.);'+
       (wardrobe.hatLayer?'if(vLayer=='+wardrobe.hatLayer+') transformed+=aGroom.xyz;':'');
-    shader.vertexShader=vertex+shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n'+assign+tuck+'transformed=(nycSkin*vec4(transformed,1.)).xyz;'+groom);
+    shader.vertexShader=vertex+shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n'+assign+tuck+lips+'transformed=(nycSkin*vec4(transformed,1.)).xyz;'+groom);
     shader.fragmentShader=fragment+shader.fragmentShader.replace('#include <map_fragment>',diffuse);
   };
   return material;
@@ -129,6 +145,7 @@ function makeBatch(data, compact, material, depth, capacity) {
     geometry.setAttribute(key,new THREE.BufferAttribute(array,size));
   }
   geometry.setIndex(new THREE.BufferAttribute(data.index,1));
+  if (data.mouth) geometry.setAttribute('aMouthIndex',new THREE.BufferAttribute(data.mouth,1));
   const instance = (name,size=3) => {
     const attr = new THREE.InstancedBufferAttribute(new Float32Array(capacity*size),size).setUsage(THREE.DynamicDrawUsage);
     geometry.setAttribute(name,attr); return attr;
@@ -138,7 +155,8 @@ function makeBatch(data, compact, material, depth, capacity) {
   // The batch itself never moves, only the people in it: its own matrix need not be worked out again each frame.
   mesh.matrixAutoUpdate=false;
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  return {mesh,anim:instance('aAnim'),top:instance('aTop'),bottom:instance('aBottom'),groom:instance('aGroom',4)};
+  return {mesh,anim:instance('aAnim'),top:instance('aTop'),bottom:instance('aBottom'),groom:instance('aGroom',4),
+    speech:data.mouth ? instance('aSpeech',4) : null};
 }
 
 // Beyond DISTANT metres somebody is drawn from their coarsest mesh. Beyond UNSEEN_BEYOND, somebody out of the picture
@@ -147,7 +165,7 @@ const DISTANT=60, UNSEEN_BEYOND=20, SHADOW_REACH=10;
 // Within NEAR metres somebody is drawn from their finest mesh, twenty-five thousand triangles; past it from one of a fifth
 // as many, whose corners are a pixel or two out at that distance.
 const NEAR=22;
-export function createFigures({motion, grow, capacity=320, scene=null, layer=0, layers=[layer], castOnly=false}={}) {
+export function createFigures({motion, grow, capacity=320, scene=null, layer=0, layers=[layer], castOnly=false, speechPose}={}) {
   const {rows} = sheetRows(motion), {compact,kept} = streetBones(motion.bones);
   // Live rows fit active falls and workers in contact with a fixture.
   const stride=kept.length*12, pixels=new Uint16Array(capacity*stride);
@@ -160,11 +178,11 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
   group.name='People'; group.add(props.group); props.group.traverse(part=>layers.forEach(l=>part.layers.enable(l))); scene?.add(group);
   const queue = new Map();
   let loading=0, disposed=false;
-  function materials(bitmap,poses,wardrobe,hatCrown){
+  function materials(bitmap,poses,wardrobe,hatCrown,mouth){
     const map=new THREE.Texture(bitmap);map.flipY=false;map.colorSpace=THREE.SRGBColorSpace;map.needsUpdate=true;
     const options={map,alphaTest:.35,side:THREE.DoubleSide};
-    const material=skinMaterial(new THREE.MeshStandardMaterial({...options,normalMap:wardrobe.normals[0] || null,roughness:.82}),poses,falls,true,wardrobe,hatCrown);
-    const depth=skinMaterial(new THREE.MeshDepthMaterial({...options,depthPacking:THREE.RGBADepthPacking}),poses,falls,false,wardrobe,hatCrown);
+    const material=skinMaterial(new THREE.MeshStandardMaterial({...options,normalMap:wardrobe.normals[0] || null,roughness:.82}),poses,falls,true,wardrobe,hatCrown,mouth);
+    const depth=skinMaterial(new THREE.MeshDepthMaterial({...options,depthPacking:THREE.RGBADepthPacking}),poses,falls,false,wardrobe,hatCrown,mouth);
     return {map,material,depth};
   }
   function addBatch(data,surfaces,name){
@@ -181,12 +199,15 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
       const poses=new THREE.DataTexture(data.poses,data.wide,data.frames,THREE.RGBAFormat,THREE.HalfFloatType);
       poses.needsUpdate=true;
       const wardrobe=wardrobeMaps(data.wardrobe || []);
-      const surfaces=materials(data.atlas,poses,wardrobe,wardrobe.hatLayer && data.crown), batch=mesh=>addBatch(mesh,surfaces,'Person '+member);
+      const width=faceColumns*faceTargets;
+      const mouth=data.mouthShapes && new THREE.DataTexture(data.mouthShapes,width,data.mouthShapes.length/(width*4),THREE.RGBAFormat,THREE.HalfFloatType);
+      if (mouth) mouth.needsUpdate=true;
+      const surfaces=materials(data.atlas,poses,wardrobe,wardrobe.hatLayer && data.crown,mouth), batch=mesh=>addBatch(mesh,surfaces,'Person '+member);
       // The mesh for somebody down the block throws no shadow: it would be a smudge, and it is most of the crowd.
       const distant=data.distant?batch(data.distant):null;
       if(distant)distant.mesh.castShadow=false;
       types.set(member,{near:batch(data.near),far:batch(data.far),distant,height:data.height,rig:data.rig?{...data.rig,index:motion.index}:null,
-        palms:data.palms,shears:data.shears,hair:data.hair,crown:data.crown,hasHat:Boolean(wardrobe.hatLayer),cuts:new Map(),poses,...surfaces});
+        palms:data.palms,shears:data.shears,hair:data.hair,crown:data.crown,hasHat:Boolean(wardrobe.hatLayer),cuts:new Map(),poses,mouth,...surfaces});
     }).catch(error=>{
       if (!disposed) {types.set(member,{retry:performance.now()+15000}); console.warn('Could not load a street figure',member,error);}
     }).finally(()=>{loading--;pump();});
@@ -235,6 +256,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
       surface.material.dispose();surface.depth.dispose();surface.map.dispose();surface.map.image.close();
     }
     entry.poses.dispose();
+    entry.mouth?.dispose();
   }
   const frustum=new THREE.Frustum(), projection=new THREE.Matrix4(), inverse=new THREE.Matrix4(), around=new THREE.Sphere();
   let sight=null, tick=0, shotRange=0;
@@ -314,6 +336,11 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
       const entry=types.get(member), to=distance>NEAR ? (distance>DISTANT && entry.distant ? entry.distant : entry.far) : entry.near;
       if(to.mesh.count>=capacity)return false;
       const at=to.mesh.count++, sample=frames(clip,time,from,fromTime,fade,carry);
+      if (to.speech) {
+        const pose=actor && speechPose?.(actor);
+        if (pose) to.speech.setXYZW(at,...pose);
+        else to.speech.setXYZW(at,0,0,0,0);
+      }
       transform(entry,x,y,z,heading,height); to.mesh.setMatrixAt(at,matrix);
       const prep=actor?.preparation;
       const working=prep && prep.task.time>=0 && !actor.escape && !actor.reaction && !actor.suspendCarry && clip===prep.task.clip;
@@ -394,7 +421,8 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
       for(const entry of types.values()) if(entry?.near) for(const to of levels(entry)) {
         to.mesh.visible=to.mesh.count>0;
         // Only the people drawn are sent: a batch has room for hundreds and usually holds a handful.
-        if(to.mesh.count) for(const attr of [to.anim,to.top,to.bottom,to.groom,to.mesh.instanceMatrix]){
+        if(to.mesh.count) for(const attr of [to.anim,to.top,to.bottom,to.groom,to.speech,to.mesh.instanceMatrix]){
+          if(!attr)continue;
           attr.clearUpdateRanges();attr.addUpdateRange(0,to.mesh.count*attr.itemSize);attr.needsUpdate=true;
         }
       }},
