@@ -122,6 +122,10 @@
       </svg>
       <span class="health-track"><meter id="health-bar" aria-label="Health" min="0" max="100" value="100"></meter></span>
     </div>
+    <div id="message-preview" class="message-preview" role="status" aria-atomic="true" hidden>
+      <span id="message-preview-avatar" class="monogram" aria-hidden="true"></span>
+      <div><strong id="message-preview-sender"></strong><span id="message-preview-text"></span></div>
+    </div>
   </div>
   <div class="hud-status">
     <div id="wanted" class="wanted calm" hidden aria-label="Police attention"><span id="wanted-stars">☆☆☆☆☆</span><span id="wanted-label">KEEP IT CLEAN</span><span id="wanted-evade-track"><span id="wanted-evade"></span></span></div>

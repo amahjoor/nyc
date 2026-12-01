@@ -74,6 +74,9 @@ export function createPhone({ $, canUse = () => true, isClosed, places = () => [
   const messagesKey='nyc-phone-messages', photosKey='nyc-phone-photos', SHOTS=8;
   const relationships=new Map(), threads=new Map(), seen=new Map(), replies=new Map(), activity=new Map(), inbox=[];
   let messageClock=0, messageSerial=0;
+  const preview=$('message-preview'), previewQueue=[];
+  let previewUntil=0;
+  preview.hidden=true;
   let call=null, facing='rear', photos=[], photoSerial=0, shot=null;
   let renderedThread=null, renderedMessage=null;
   let marketParent='bank', nearbyParent='maps';
@@ -220,6 +223,18 @@ export function createPhone({ $, canUse = () => true, isClosed, places = () => [
     render();
     scrollToLatest();
   }
+  function nextPreview(){
+    const next=previewQueue.shift();
+    preview.hidden=!next;
+    if(!next)return;
+    const avatar=$('message-preview-avatar');
+    avatar.setAttribute('class','monogram '+next.person.id);
+    avatar.textContent=next.person.initials;
+    $('message-preview-sender').textContent=next.person.name;
+    $('message-preview-text').textContent=next.text;
+    if(!reducedMotion())preview.animate?.([{opacity:0,transform:'translateY(6px)'},{opacity:1,transform:'none'}],{duration:160,easing:'ease-out'});
+    previewUntil=messageClock+5;
+  }
   function appendMessage(person,message){
     const rows=threads.get(person.id);
     rows.push(message);
@@ -227,6 +242,10 @@ export function createPhone({ $, canUse = () => true, isClosed, places = () => [
     if(rows.length>40){
       rows.shift();
       seen.set(person.id,Math.max(0,(seen.get(person.id)||0)-1));
+    }
+    if(message.who==='them' && !open){
+      previewQueue.push({person,text:message.text});
+      if(preview.hidden)nextPreview();
     }
     return rows;
   }
@@ -744,7 +763,10 @@ export function createPhone({ $, canUse = () => true, isClosed, places = () => [
     if(open && navigation)handset.setAttribute('data-navigation',navigation);
     // The maker's mark shows once, as the phone powers on.
     handset.setAttribute('data-boot',String(open && !booted));if(open)booted=true;
-    if (open) { screen = 'home'; $('phone-search').value = ''; page = 0; }
+    if (open) {
+      previewQueue.length=0;preview.hidden=true;
+      screen = 'home'; $('phone-search').value = ''; page = 0;
+    }
     render(); onOpenChange(open); if (open) focusScreen();
     return open;
   };
@@ -916,6 +938,7 @@ export function createPhone({ $, canUse = () => true, isClosed, places = () => [
     /** Keep the clock, the cash and the distances current while the phone is out. `time` is in seconds. */
     update(time = 0) {
       receiveReplies(time);
+      if(!preview.hidden && time>=previewUntil)nextPreview();
       if(!open)return;
       if(screen==='call' && call){
         if(call.began==null)call.began=time;

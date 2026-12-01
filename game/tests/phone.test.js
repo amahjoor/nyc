@@ -483,6 +483,34 @@ function memory(){
   return {getItem:key=>box.has(key)?box.get(key):null,setItem:(key,value)=>box.set(key,String(value))};
 }
 
+test('texts arriving with the phone away preview in order and stay unread until opened',async()=>{
+  const storage=memory(), {$,click}=page();
+  storage.setItem('nyc-phone-messages',JSON.stringify({
+    mechanic:{pending:true,seen:1,rows:[{who:'me',text:'How much?'}]},
+    maya:{pending:true,seen:1,rows:[{who:'me',text:'Hey, how are you?'}]},
+  }));
+  const answer='just got home, how was your day?';
+  const phone=createPhone({$,storage,generateMaya:async()=>({text:answer})});
+  const preview=$('message-preview');
+  assert.equal(preview.hidden,true);
+  phone.update(2);await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(preview.hidden,false);
+  assert.equal($('message-preview-sender').textContent,'Mechanic');
+  assert.match($('message-preview-text').textContent,/Call-out is \$90/);
+  phone.update(7);
+  assert.equal($('message-preview-sender').textContent,'Maya');
+  assert.equal($('message-preview-text').textContent,answer);
+  phone.update(12);assert.equal(preview.hidden,true);
+  phone.setOpen(true);click('phone-app-messages');
+  for(const i of [0,1])assert.equal($('phone-inbox-'+i).getAttribute('data-unread'),'true');
+  click('phone-inbox-0');
+  $('phone-thread-draft').value='how about tomorrow?';click('phone-thread-send');
+  click('phone-home-key');assert.equal(phone.screen,'home');
+  phone.update(15);await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(preview.hidden,true);
+  phone.setOpen(false);phone.update(20);assert.equal(preview.hidden,true);
+});
+
 test('messages keep the mechanic thread, and a call can start from it',()=>{
   const {$,click}=page(), sent=[];
   const bubble=index=>$('phone-thread-log').children[index];
@@ -544,7 +572,11 @@ test('Maya receives nearby places and can reply after the phone is closed or res
   const restoredUI=page(), restored=createPhone({$:restoredUI.$,...options});
   restored.update(2);
   await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(restoredUI.$('message-preview').hidden,false);
+  assert.equal(restoredUI.$('message-preview-sender').textContent,'Maya');
+  assert.match(restoredUI.$('message-preview-text').textContent,/RAYS/i);
   restored.setOpen(true);restoredUI.click('phone-app-messages');
+  assert.equal(restoredUI.$('message-preview').hidden,true);
   assert.equal(restoredUI.$('phone-inbox-0-name').textContent,'Maya');
   assert.equal(restoredUI.$('phone-inbox-0').getAttribute('data-unread'),'true');
   assert.match(restoredUI.$('phone-inbox-0-note').textContent,/RAYS/i);
