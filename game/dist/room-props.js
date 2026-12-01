@@ -462,7 +462,8 @@ const DRESS = {
     const pies = takeAll(r, thing => thing.h === .05 && thing.color === '#e0a23a');
     takeAll(r, thing => thing.h === .03 && thing.w === .5 && thing.y === 1.1);
     pies.forEach((pie, i) => prop(r, 'pizza', pie.a, pie.b, .62, .62, .05, '#d8a25a', { y: 1.05, solid: false, kind: (r.seed + i) % 3, cut: (r.seed + i) % 2 === 0 }));
-    if (old) prop(r, 'register', old.a + 1.1, Math.max(2.5, old.b - old.d / 2 - .1), .5, .5, .35, DARK, { y: 1.05, solid: false, face: [-1, 0] });
+    const counter=r.things.find(t=>t.solid && t.h===1.05 && t.w===.8);
+    if(counter)prop(r,'register',counter.a+.08,counter.b-counter.d/2+Math.min(.75,counter.d*.48),.5,.5,.35,DARK,{y:1.05,solid:false,face:[-1,0]});
     prop(r, 'menuboard', 0, r.depth - .1, Math.min(3.6, r.width - 2.4), .1, .8, '#0b6b2f', { y: 1.95, solid: false, lines: menuFor(r.place).length });
   },
   // A buy-and-sell: what is in the cases, and the guitars and televisions too big for them on the wall.

@@ -210,15 +210,19 @@ function pizzaKitchen(r,prop) {
   if(pie)station(r,'case',pie,{top:1.07});
   if(counter){
     counter.face=[1,0];
-    const free=freeStretch(r,counter,.6,true);
-    station(r,'pass',counter,{b:free??counter.b,top:1.07});
-    station(r,'board',counter,{b:free??counter.b,top:1.07});
+    station(r,'pass',counter,{b:counter.b-counter.d/2+.26,top:1.06});
+    station(r,'board',counter,{b:counter.b+counter.d/2-.29,top:1.06});
   }
   const lane=r.people.find(p=>p.da===1);
   // Behind the counter the lane is a metre wide: a bench goes against the back wall where the room runs on past the oven.
   if(r.depth-(oven.b+oven.d/2)>=1.5 && r.width>=5){
     const [placed]=line(r,prop,{from:-r.half+.14,to:-r.half+.14+1.5,want:['dough'],deep:.7,hood:false});
-    if(placed){r.kitchen.stations=r.kitchen.stations.filter(s=>s.kind!=='board');station(r,'board',placed.thing,{top:.94});}
+    if(placed){
+      const bench=placed.thing;
+      bench.more={...bench.more,workBoard:true};
+      r.kitchen.stations=r.kitchen.stations.filter(s=>s.kind!=='board');
+      station(r,'board',bench,{b:bench.b-bench.d/2+.22,top:bench.h+.006});
+    }
   }
   const fridge=r.things.find(t=>t.shape==='cooler') || r.things.find(t=>t.solid && !t.shape && t.h===1.9 && t.color==='#d7dde0');
   if(fridge){fridge.face??=[-1,0];station(r,'fountain',fridge,{top:1.0});}

@@ -49,7 +49,14 @@ export const KIND = Object.fromEntries(KINDS.map(kind => [kind.id, kind]));
 // public-facing trade before assigning a map category, frontage, menu or room.
 // Explicit concessions and unrelated retailers keep their recorded trade.
 const FOOD_PERMITS = new Set(['american', 'juice', 'coffee', 'bar', 'club', 'bodega', 'grocery', 'supermarket']);
+const RESTAURANT_GROUPS = new Set(['food', 'dining', 'cafe', 'bar']);
+const PIZZERIA_NAME = /\b(?:pizzas?|pizzeri[ae])\b|^(?:little caesars|domino['’]?s|papa john['’]?s)$/i;
 export function facilityKind(kind, name = '') {
+  if (kind !== 'pizza' && RESTAURANT_GROUPS.has(KIND[kind]?.group) && PIZZERIA_NAME.test(name)) {
+    // A shared sign can list a different counter first, e.g. "Fried Chicken & Pizza".
+    const primary = name.split(/\s*(?:[&/+]|\band\b)\s*/i, 1)[0];
+    if (PIZZERIA_NAME.test(primary) || /\b(?:restaurant|ristorante|trattoria)\b/i.test(primary)) return 'pizza';
+  }
   if (kind === 'secondhand' || kind === 'electronics') {
     if (/\bverizon\b|^t-mobile\b|^at&t\b/i.test(name)) return 'phones';
     if (/\bguitars?\b/i.test(name) && !/pawn|cash for/i.test(name)) return 'music';

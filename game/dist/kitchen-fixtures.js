@@ -344,7 +344,7 @@ export const KITCHEN_FIXTURES={
     t.box(0,-d*.14,cw+.05,cd+.05,.016,h,LO);t.box(0,-d*.14,cw,cd,.22,h+.016,hex);
   },
   /** A pizza bench: marble top, a tray of dough balls, sauce and its ladle, cheese, a round on the go and the peel stood at one end. */
-  doughBench(t,w,d,h,hex=S,{seed=0}={}){
+  doughBench(t,w,d,h,hex=S,{seed=0,workBoard=false}={}){
     const fv=d/2-.035, doors=Math.max(1,Math.round(w/.62)), each=(w-.04)/doors, back=-d/2;
     t.box(0,-.035,w-.06,d-.11,.11,0,DARK);t.box(0,-.0175,w,d-.035,h-.15,.11,hex);
     for(let k=0;k<doors;k++){
@@ -365,7 +365,16 @@ export const KITCHEN_FIXTURES={
       for(const[du,dv]of[[-.05,-.05],[.04,.03],[-.02,.07]])t.ball(cu+du,back+.2+dv,.05,.02,.05,h+.138,'#f5ebbd');
     }
     const ru=Math.min(su-.3,-w*.02)<tu+tw/2-.05?su-.02:Math.min(su-.3,-w*.02), rv=d/2-.21;
-    t.disc(ru,rv,.2,.002,h,'#f5f2e9');t.disc(ru,rv,.15,.012,h+.002,DOUGH);
+    if(workBoard){
+      t.disc(0,d/2-.22,.22,.003,h,'#eee0c5');
+      for(const [i,color] of ['#b8442c','#59824b'].entries()){
+        const u=pu-.06-i*.16;
+        t.box(u,d/2-.13,.14,.13,.044,h,'#9a9c95');
+        t.box(u,d/2-.13,.123,.115,.006,h+.044,color);
+      }
+    }else{
+      t.disc(ru,rv,.2,.002,h,'#f5f2e9');t.disc(ru,rv,.15,.012,h+.002,DOUGH);
+    }
     t.slope(pu,back+.2,h+.004,back+.102,h+.36,.3,.012,WOOD);t.slope(pu,back+.102,h+.36,back+.016,h+.69,.036,.02,WOOD);
   },
   /** A low candy-stove burner carrying a tall stock pot, lid ajar, ladle in. `more.kettle` makes it a wide bagel kettle. */

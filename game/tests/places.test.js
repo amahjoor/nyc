@@ -1,9 +1,29 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { KINDS, KIND, cuisineKind, storeKind, tradeName, placeName, mergePlaces, packPlace, unpackPlace, placeCellKey, PLACE_CELL, createPlaceSource, indexFootprints, solveFrontages, frontWidth, isOpen, signFor, joinPlaceSources, osmKind, brandOf, personalNames } from '../dist/places.js';
+import { KINDS, KIND, cuisineKind, storeKind, tradeName, placeName, mergePlaces, packPlace, unpackPlace, placeCellKey, PLACE_CELL, createPlaceSource, indexFootprints, solveFrontages, frontWidth, isOpen, signFor, joinPlaceSources, osmKind, brandOf, personalNames, facilityIndex } from '../dist/places.js';
 
 const read = path => JSON.parse(readFileSync(new URL(`../dist/${path}`, import.meta.url), 'utf8'));
+
+test('pizza shops with generic restaurant permits have pizzeria kitchens and map categories under either naming mode',()=>{
+  const labels=KINDS.map(k=>k.label);
+  for(const [cell,name] of [['-1_0','PIZZA TWIST'],['-1_-1','LEDO PIZZA'],['1_0',"LIL FRANKIE'S PIZZA"]]){
+    const rows=read('places/'+cell+'.json').places,index=rows.findIndex(row=>row[3]===name);
+    assert.ok(index>=0);
+    const row=rows[index],id=cell.replace('_',',')+':'+index;
+    for(const puns of [false,true]){
+      const place=unpackPlace(row,id,puns);
+      assert.equal(place.kind,'pizza');assert.equal(place.group,'food');
+    }
+    assert.equal(facilityIndex(row[2],name,labels),KIND.pizza.index);
+  }
+  for(const [kind,name] of [['kosher','Amnon Kosher Pizza'],['bar','Famous Original Rays Pizza'],['american','Little Caesars']]){
+    assert.equal(facilityIndex(KIND[kind].index,name,labels),KIND.pizza.index);
+  }
+  for(const [kind,name] of [['italian','Cucina Italiana'],['grocery','Pizza Market'],['chicken','Fried Chicken & Pizza']]){
+    assert.equal(facilityIndex(KIND[kind].index,name,labels),KIND[kind].index);
+  }
+});
 
 test('every kind of place has a plain name, and the registers\' own categories are gathered into them', () => {
   assert.equal(new Set(KINDS.map(kind => kind.id)).size, KINDS.length);

@@ -1,6 +1,10 @@
 // Dimensions include the customer terminal and the receipt printer. Metres.
 export const CHECKOUT_WIDTH = .46, CHECKOUT_DEPTH = .36;
 
+export function withinCheckoutReach(till, at) {
+  return !!till && !!at && Math.hypot(at.a-till.a, at.b-till.b) <= 1.65;
+}
+
 // A counter running into a skewed footprint follows its side wall. The
 // hardware itself stays square. These two unit vectors map its rigid body
 // back into the same room coordinates used by the counters.

@@ -152,14 +152,25 @@ const STYLES = {
   // A pizzeria: pies under glass on the counter, the ovens behind, a ledge to eat at standing, and a few tables.
   pizza(r) {
     r.floor = '#a8442e'; r.wall = '#f2ecdc'; r.light = { color: 0xfff1d6, power: 72 };
-    const from = 2.2, to = Math.max(from + 2.4, r.depth - 2.6);
-    r.add(-r.half + 1.5, (from + to) / 2, .8, to - from, 1.05, WHITE);
-    for (let b = from + .5; b < to - .3; b += .85) { r.add(-r.half + 1.5, b, .66, .66, .05, '#e0a23a', 1.05, false); r.add(-r.half + 1.5, b, .5, .5, .03, ['#c8452e', '#d9c9a0', '#b8402a'][(r.seed + Math.round(b)) % 3], 1.1, false); }
-    r.add(-r.half + 1.85, (from + to) / 2, .04, to - from, .4, GLASS, 1.12, false);
+    const from=Math.min(2.2,r.depth*.45), to=Math.min(r.depth-.52,Math.max(from+2.4,r.depth-2.6));
+    const counter=-r.half+2.04;
+    r.add(counter,(from+to)/2,.8,to-from,1.05,WHITE);
+    // Leave the ends open for stretching dough and boxing the finished pie.
+    for(let b=from+1.02;b<to-.7;b+=.85){
+      r.add(counter,b,.66,.66,.05,'#e0a23a',1.05,false);
+      r.add(counter,b,.5,.5,.03,['#c8452e','#d9c9a0','#b8402a'][(r.seed+Math.round(b))%3],1.1,false);
+    }
+    if(to-from>2.3)r.add(counter+.35,(from+to)/2,.04,to-from-1.2,.4,GLASS,1.12,false);
     const ovenB=to-.65;
     r.add(-r.half + .4, ovenB, .7, 1.26, 1.9, '#3a3d42'); r.add(-r.half + .76, ovenB, .04, 1.2, .3, '#e07b2a', 1.0, false);
-    r.staff(-r.half + .65, ovenB-1.13, 1, 0);
-    for (let b = 2.4; b < r.depth - 1.5; b += 2.0) r.table(r.half - 1.3, b, '#c8452e', '#23272b');
+    r.staff(counter-.94,from+Math.min(.75,(to-from)*.48),1,0);
+    for(let b=2.4;b<r.depth-1.5;b+=2.0){
+      if(r.width>=5.6){r.table(r.half-1.3,b,'#c8452e','#23272b');continue;}
+      // End seats leave the aisle between the table and the pizza counter open.
+      const a=r.half-.39;
+      r.add(a,b,.60,.68,.74,'#c8452e',0,true,'table');
+      for(const end of [-1,1])r.seat(a,b+end*.65,0,-end,0,'#23272b');
+    }
     r.panel(0, 0, r.width - 2, .9, 1.7, '#0b6b2f'); r.add(r.half - .4, r.depth - .8, .7, 1.0, 1.9, '#d7dde0');
   },
   // Chicken and rice: the grill and the spit behind the counter, the platters on a board above, a counter to eat at.
