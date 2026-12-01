@@ -3,6 +3,8 @@ import { vehicleHorn, hornGestures } from './vehicle-horns.js';
 import { dialogue } from './voice-lines.js';
 import { npcVoice, modelSpeakers, recordedSpeakers } from './npc-voices.js';
 import { VoiceSynthesis } from './voice-synthesis.js';
+import { mouthPoseAt } from './speech-motion.js';
+import recordedMouth from './assets/audio/voices/recorded-mouth.json' with {type:'json'};
 import { sirenPath, sirenProfile } from './siren-acoustics.js';
 
 // The core recordings and the variation bank can become playable independently.
@@ -149,7 +151,7 @@ export class WorldSounds {
       pan?.disconnect();
       spatial?.disconnect();
     };
-    const [start, length] = region;
+    const [start, length] = region, started = c.currentTime;
     if (note) {
       source.loop = true;
       source.loopStart = start + region[2];
@@ -168,9 +170,9 @@ export class WorldSounds {
       source.start(c.currentTime, start + offset);
     } else {
       this.transients.add(source);
-      source.start(c.currentTime, start, length);
+      source.start(started, start, length);
     }
-    return { source, filter, gain, pan, spatial, name, length };
+    return { source, filter, gain, pan, spatial, name, length, started };
   }
   play(name, actor, volume, range, rate = 1, exterior = false, bank) {
     if (!this.playing) return;
@@ -392,14 +394,15 @@ export class WorldSounds {
         : this.loadVoice(bankKey, greeting ? 'mp3' : 'flac');
       const cancel=()=>{if(this.pendingSpeech===request)this.pendingSpeech=null;};
       signal?.addEventListener('abort',cancel,{once:true});
-      ready.then(pcm => {
+      ready.then(result => {
         signal?.removeEventListener('abort',cancel);
         if (this.pendingSpeech !== request) return;
         this.pendingSpeech = null;
+        const pcm = result?.pcm ?? result;
         if (synthesize && pcm) {
           const buffer = this.c.createBuffer(1, pcm.length, 22050);
           buffer.copyToChannel(pcm, 0);
-          this.spokenLines.set(name, {buffer, regions: {[name]: [0, buffer.duration]}});
+          this.spokenLines.set(name, {buffer, cues:result.cues, regions: {[name]: [0, buffer.duration]}});
           if (this.spokenLines.size > 32) this.spokenLines.delete(this.spokenLines.keys().next().value);
         }
         if ((!synthesize || pcm || this.synthesis.failed) && this.playing && !actor.gone &&
@@ -427,15 +430,22 @@ export class WorldSounds {
     this.voiceOutside = !deliberate;
     this.voice = voice;
     this.talker = actor;
+    voice.cues = bank?.cues ?? recordedMouth[clip];
+    voice.rate = speaker.rate;
     signal?.addEventListener('abort',()=>{
       if (this.voice!==voice || this.c.currentTime>=this.voiceEnd) return;
       voice.gain.gain.setTargetAtTime(0,this.c.currentTime,.015);
       voice.source.stop(this.c.currentTime+.06);this.voiceEnd=this.c.currentTime;this.nextVoice=this.voiceEnd;
     },{once:true});
-    this.voiceEnd = this.c.currentTime + (bank?.regions || this.regions)[clip][1] / speaker.rate;
+    this.voiceEnd = voice.started + (bank?.regions || this.regions)[clip][1] / speaker.rate;
     const firstTurn = this.exchange?.a === actor && this.exchange.lines[0] === line;
     this.nextVoice = this.voiceEnd + (firstTurn ? .28 : 3);
     speaker.last = this.c.currentTime;
+  }
+  mouthPose(actor) {
+    const voice=this.voice, now=this.c.currentTime;
+    if (!this.playing || !voice?.cues || actor!==this.talker || now>=this.voiceEnd) return null;
+    return mouthPoseAt(voice.cues,(now-voice.started)*voice.rate);
   }
   horn(car, gesture = 'tap') {
     if (!car || !this.playing) return;

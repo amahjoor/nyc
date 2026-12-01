@@ -417,7 +417,7 @@ test('new speakers switch from a packed hello to their own model voice and disca
   pending[0].resolve(Float32Array.of(.5));
   await tick();
   assert.equal(world.pendingSpeech.actor, actor);
-  pending[1].resolve(Float32Array.of(.1, .5, .2));
+  pending[1].resolve({pcm: Float32Array.of(.1, .5, .2), cues: [1, 'A']});
   await tick();
   assert.equal(world.voice.name, 'line13-' + id);
   assert.equal(world.talker, actor);

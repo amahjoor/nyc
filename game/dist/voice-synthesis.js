@@ -10,7 +10,7 @@ export class VoiceSynthesis {
       this.worker.onmessage = ({data}) => {
         if (data.failed) return this.fail();
         if (data.ticket !== this.ticket) return;
-        this.finish?.(data.pcm);
+        this.finish?.(data.pcm ? {pcm:data.pcm, cues:data.cues} : null);
         this.finish = null;
       };
     } catch { this.fail(); }
