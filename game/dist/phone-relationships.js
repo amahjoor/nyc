@@ -1,5 +1,4 @@
-// A contact's social history is saved with the thread. Qwen interprets each
-// exchange, while the game owns the pace of relationship changes.
+// Street conversations, texts and outings use the same relationship rules.
 export const socialEvents = ['ordinary', 'connection', 'mutual_flirt', 'hurt', 'repair', 'start_dating', 'break_up'];
 export const messageWindow = 20;
 const bounded = value => Math.max(0, Math.min(10, value));
@@ -17,7 +16,7 @@ export function readRelationship(saved) {
   return {
     closeness:score(saved?.closeness, 3), tension:score(saved?.tension, 0),
     chemistry:score(saved?.chemistry, 0), dating:saved?.dating === true,
-    conflict:line(saved?.conflict, 140), memories,
+    conflict:line(saved?.conflict, 140), lastOuting:line(saved?.lastOuting, 240), lastPlace:line(saved?.lastPlace,100), memories,
     lastExchangeAt:Number.isSafeInteger(saved?.lastExchangeAt) && saved.lastExchangeAt > 0 ? saved.lastExchangeAt : null,
     recentSignals:Array.isArray(saved?.recentSignals) ? saved.recentSignals.slice(-6).filter(s => typeof s === 'string').map(s => line(s, 140)) : [],
   };
@@ -33,15 +32,15 @@ export function relationshipContext(state, now=Date.now()) {
   }
   return {bond, mood, lastTexted, mutualInterest:state.chemistry >= 2,
     openToDating:!state.dating && state.closeness >= 6 && state.chemistry >= 2 && state.tension === 0,
-    unresolvedConflict:state.conflict, memories:state.memories};
+    unresolvedConflict:state.conflict, lastOuting:state.lastOuting, memories:state.memories};
 }
 
-export function advanceRelationship(previous, answer, rows) {
+export function advanceRelationship(previous, answer, rows, {inPerson=false, romance=true}={}) {
   const state = readRelationship(previous);
   const burst = rows.slice(rows.findLastIndex(row => row.who === 'them') + 1);
   const latest = burst.at(-1)?.text;
   if (!latest) return state;
-  state.lastExchangeAt = Date.now();
+  if (!inPerson) state.lastExchangeAt = Date.now();
   const memory = answer?.memory, key = topic(memory?.key), quote = line(memory?.quote, 240);
   const source = memory?.who === 'them' ? [answer.text] : burst.map(row => row.text);
   if (key && quote && ['me','them'].includes(memory.who) && source.includes(quote)) {
@@ -50,7 +49,7 @@ export function advanceRelationship(previous, answer, rows) {
     state.memories = state.memories.slice(-12);
   }
   const event = answer?.event;
-  const signature = wording(latest);
+  const signature = wording(latest).slice(0,140);
   if (!socialEvents.includes(event) || event === 'ordinary' || state.recentSignals.includes(signature)) return state;
   // A street and neighborhood often arrive as two short texts in response to
   // one question. An address alone is ordinary conversation.
@@ -64,7 +63,7 @@ export function advanceRelationship(previous, answer, rows) {
       state.closeness = bounded(state.closeness + 1);
       break;
     case 'mutual_flirt':
-      if (state.tension < 2) {
+      if (romance && state.tension < 2) {
         state.closeness = bounded(state.closeness + 1);
         state.chemistry = bounded(state.chemistry + 1);
       }
@@ -82,7 +81,7 @@ export function advanceRelationship(previous, answer, rows) {
       }
       break;
     case 'start_dating':
-      if (relationshipContext(state).openToDating) state.dating = true;
+      if (romance && relationshipContext(state).openToDating) state.dating = true;
       break;
     case 'break_up':
       if (state.dating) { state.dating = false; state.chemistry = 0; state.closeness = bounded(state.closeness - 2); }
