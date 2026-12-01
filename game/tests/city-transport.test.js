@@ -1,11 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { Box3 } from '../dist/vendor/three.module.min.js';
+import { Box3, Scene, Vector3 } from '../dist/vendor/three.module.min.js';
 import { Simulation } from '../dist/simulation.js';
 import { TransportFleet } from '../dist/transport.js';
 import { BOARDINGS, TRANSPORT, isAircraft, isWatercraft } from '../dist/transport-catalog.js';
-import { createTransportModel } from '../dist/transport-models.js';
+import { createTransportModel, createTransportScene } from '../dist/transport-models.js';
+import { MEMBERS } from '../dist/human-cast.js';
 import { landPolygons, shorelineQuery, WATER_LEVEL } from '../dist/water.js';
 import { harborLimits } from '../dist/harbor-limits.js';
 
@@ -13,6 +14,28 @@ const json = file => JSON.parse(readFileSync(new URL('../dist/'+file+'.json',imp
 const boroughs = json('boroughs').boroughs, bounds = json('road-index').bounds;
 const isLand = shorelineQuery(landPolygons(boroughs)), inCity = shorelineQuery(harborLimits);
 const isNavigable = (x,z) => inCity(x,z) && !isLand(x,z);
+
+test('yacht guests retain their regular cast identities and follow the moving deck', () => {
+  const scene=new Scene();
+  const ride={home:{id:'chelsea-yacht',type:'yacht',berth:{x:0}},spec:TRANSPORT.yacht,x:8,z:-3,angle:0,roll:0};
+  const transport=createTransportScene(scene,{rides:[ride],altitude:()=>5});
+  transport.update(ride,0,true,false);
+  const guests=transport.guests.slice(), identities=guests.map(guest=>guest.look);
+  assert.equal(guests.length,4);
+  assert.ok(guests.every(guest=>Number.isInteger(guest.look.member) && guest.look.member>=0 && guest.look.member<MEMBERS));
+  const before=guests.map(({x,y,z})=>[x,y,z]);
+  Object.assign(ride,{x:12,z:11,angle:.8,pitch:.2,roll:-.25});
+  transport.update(ride,1,true,false);
+  const yacht=scene.getObjectByName('City transport').children[0];
+  for(const [i,guest] of transport.guests.entries()){
+    assert.equal(guest,guests[i]);assert.equal(guest.look,identities[i]);
+    const feet=[guest.x,guest.y,guest.z];
+    assert.notDeepEqual(feet,before[i]);
+    assert.deepEqual(feet,yacht.localToWorld(new Vector3(...guest.anchor)).toArray());
+  }
+  transport.update(ride,1,false,false);
+  assert.equal(transport.guests.length,0);
+});
 function at(id) {
   const stop = BOARDINGS.find(s=>s.id===id);
   const sim = new Simulation({roads:[],buildings:[],bounds,boroughs,spawn:{...stop.board},sampleSurface:()=>({elevation:1})});

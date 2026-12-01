@@ -2,6 +2,7 @@
 // the tyre contact, skids, waterline or cabin floor, as appropriate.
 import * as THREE from './vendor/three.module.min.js';
 import { TRANSPORT, tramPosition, railPosition } from './transport-catalog.js';
+import { dress, seeded } from './crowd.js';
 
 const WHITE = 0xf0ede2, NAVY = 0x183c52, BLUE = 0x168eb4, SKY = 0x62c9d5, RED = 0xc84539,
   GOLD = 0xffb82c, BLACK = 0x242d32, RUBBER = 0x202127, STEEL = 0x9cabb0, GLASS = 0x3b6578;
@@ -426,13 +427,16 @@ function railway(heightAt) {
   const mesh=p.finish();mesh.name='Port Washington Branch tracks';return mesh;
 }
 
-export function createTransportScene(scene, fleet, createGuest) {
+export function createTransportScene(scene, fleet) {
   const group = new THREE.Group(); group.name = 'City transport'; scene.add(group);
-  const models = new Map();
+  const models = new Map(), guests = [];
+  const guestPoint=new THREE.Vector3(), guestForward=new THREE.Vector3();
   let cables, rails;
   return {
+    guests,
     update(player, time, shown, firstPerson) {
       group.visible = shown;
+      guests.length=0;
       if (!shown) return;
       let nearTram = false, nearRail = false;
       for(const ride of fleet.rides) {
@@ -443,23 +447,24 @@ export function createTransportScene(scene, fleet, createGuest) {
         if(ride.spec.kind==='cable') nearTram=true;
         if(ride.spec.kind==='rail') nearRail=true;
         if(!mesh) { mesh=createTransportModel(ride.home.type); models.set(id,mesh); group.add(mesh); }
-        if(ride.home.type==='yacht' && createGuest){
-          if(!mesh.userData.guests){
-            mesh.userData.guests=[[1.6,-12.4,0xd87658],[-1.55,-12.1,0x568581],[.6,-14.2,0xd4caaa],[-.8,-14.5,0x697fa4]].map(([x,z,color])=>{
-              const guest=createGuest(color);guest.position.set(x,2.49,z);
-              guest.rotation.y=Math.atan2(-x,-13-z);mesh.add(guest);return guest;
-            });
-          }
-          mesh.userData.guests.forEach((guest,i)=>{
-            const beat=time*2.1+i*1.9;
-            guest.rotation.z=.045*Math.sin(beat);guest.userData.arms[i%2].rotation.x=-.65+.38*Math.sin(beat*.6);
-          });
-        }
         mesh.visible=!(active && firstPerson);
         const boat=ride.spec.kind==='boat';
         const bob=boat ? .037*Math.sin(time*1.6+ride.home.berth.x) : 0;
         mesh.position.set(ride.x,fleet.altitude(ride)+bob,ride.z);
         mesh.rotation.set(ride.pitch || 0,ride.angle,(ride.roll || 0)+bob*.15,'YXZ');
+        if(ride.home.type==='yacht' && mesh.visible){
+          mesh.userData.guests ??= [[1.6,-12.4],[-1.55,-12.1],[.6,-14.2],[-.8,-14.5]].map(([x,z],i)=>({
+            onTransport:true,anchor:[x,2.49,z],facing:Math.atan2(-x,-13-z),look:dress('casual',seeded(73441+i*97)),clip:'idle',
+          }));
+          mesh.updateWorldMatrix(true,false);
+          for(const guest of mesh.userData.guests){
+            guestPoint.fromArray(guest.anchor).applyMatrix4(mesh.matrixWorld);
+            guestForward.set(Math.sin(guest.facing),0,Math.cos(guest.facing)).transformDirection(mesh.matrixWorld);
+            Object.assign(guest,{x:guestPoint.x,y:guestPoint.y,z:guestPoint.z,
+              heading:Math.atan2(guestForward.x,guestForward.z),time:time+guest.facing});
+            guests.push(guest);
+          }
+        }
         if(ride.spec.kind==='rotor'){
           mesh.getObjectByName('mainRotor').rotation.y=active ? time*36 : .26;
           mesh.getObjectByName('tailRotor').rotation.x=active ? time*47 : .5;

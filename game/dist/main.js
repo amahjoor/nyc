@@ -2973,7 +2973,7 @@ function syncScene(dt,controls) {
       if(officer.look && !sharedExtras.some(a=>a.contactActor===officer))sharedExtras.push({...officer,contactActor:officer,heading:officer.angle,clip:officer.reaction?.clip || (officer.aiming?'aim':undefined)});
     }
   }
-  const localActors=busDrivers.slice();
+  const localActors=busDrivers.concat(transportScene.guests);
   const cityActors=(onlineCity?.replica?onlineCity.actors:extras).concat(localActors.map(actor=>crowd.injuredFigure(actor,dt)));
   shotFigures=cityActors;
   const bodies=onlineCity?.replica?onlineCity.actors:pedestrians;
@@ -4388,7 +4388,7 @@ async function boot() {
   sim.nearbyPeople=(actor,reach)=>crowd?.nearbyPeople(actor,reach);
   sim.peopleReact=true;sim.endingSeconds=2;
   sim.transport=new TransportFleet(sim,{isLand:(x,z)=>water.isLand(x,z)&&!landscape?.waterAt(x,z),isNavigable:water.isNavigable,waterLevel:WATER_LEVEL});
-  transportScene=createTransportScene(scene,sim.transport,createPerson);
+  transportScene=createTransportScene(scene,sim.transport);
   cityBirds=createCityBirds({scene,heightAt:groundHeight,openWater:water.isNavigable,onTakeoff:at=>audio.wingbeats(at),onCall:(family,at)=>audio.effect(family,at,family==='gull'?.48:.4,family==='gull'?105:31,true)});
   streetLife=createStreetLife({scene,renderer,physics:sim.streetObjects,getLamps:()=>streetscape?.lamps()||noStreetFurniture,getTrees:()=>streetscape?.trees()||noStreetFurniture});
   parkedCars=createParkedCars({capacity:PARKED_LIMIT+8,library:vehicleMeshes});scene.add(parkedCars.group);
