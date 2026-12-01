@@ -4,11 +4,24 @@ import { readFileSync, statSync } from 'node:fs';
 import { modelSpeakers, npcVoice, recordedSpeakers } from '../dist/npc-voices.js';
 import { reactionPhrases, situations, ReactionLines, reactionKind } from '../dist/street-reactions.js';
 import { dialogue } from '../dist/voice-lines.js';
+import { pronunciationFor } from '../dist/voice-pronunciation.js';
 import { patrolAppearance } from '../dist/human-cast.js';
 import { dress, seeded } from '../dist/crowd.js';
 
 const assets = new URL('../dist/assets/audio/', import.meta.url);
 const readJson = path => JSON.parse(readFileSync(new URL(path, assets)));
+
+test('new lines use the bundled English dictionary and keep known Piper phrases verbatim',async()=>{
+  const phrases = readJson('voices/phonemes.json');
+  const line = 'I’ll meet you on Bleecker Street.';
+  const phones = await pronunciationFor(line,phrases);
+  assert.deepEqual(phones,await pronunciationFor("I'll meet you on Bleecker Street.",phrases));
+  assert.ok(phones.length>20 && phones.every(id=>Number.isInteger(id) && id>=0 && id<256));
+  assert.equal(phones[0],1);assert.equal(phones.at(-1),2);
+  const stock = situations.decline.open[0];
+  assert.deepEqual(await pronunciationFor(stock+' '+line,phrases),[...phrases[stock],...phones]);
+  assert.notDeepEqual(phones,await pronunciationFor('I’ll meet you on Canal Street.',phrases));
+});
 
 test('the street cast can draw all 904 model speakers and keeps each identity across encounters', () => {
   assert.deepEqual(modelSpeakers.toSorted((a,b) => a-b), Array.from({length:904}, (_, id) => id));

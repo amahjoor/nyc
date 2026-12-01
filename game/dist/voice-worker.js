@@ -1,6 +1,7 @@
 // Single-threaded inference keeps speech off the rendering thread, including on
 // hosts without cross-origin isolation.
 import { env, InferenceSession, Tensor } from './vendor/onnx/ort.wasm.min.mjs';
+import { pronunciationFor } from './voice-pronunciation.js';
 
 env.wasm.numThreads = 1;
 env.wasm.wasmPaths = new URL('./vendor/onnx/', import.meta.url).href;
@@ -71,9 +72,15 @@ self.onmessage = async ({data}) => {
     while (next) {
       const {ticket, text, speaker, phones} = next;
       next = null;
-      const ids = phones ?? pronunciations[text] ?? text.split(/(?<=[.!?]) /).flatMap(part => pronunciations[part]);
-      const pcm = await speak(session, ids, speaker);
-      self.postMessage({ticket, pcm}, [pcm.buffer]);
+      try {
+        const ids = phones ?? await pronunciationFor(text, pronunciations);
+        if (next) continue;
+        const pcm = ids.length ? await speak(session, ids, speaker) : null;
+        self.postMessage({ticket, pcm}, pcm ? [pcm.buffer] : []);
+      } catch {
+        // A line can fail to render while the model and its other voices remain usable.
+        self.postMessage({ticket, pcm:null});
+      }
     }
   } catch {
     self.postMessage({failed: true});

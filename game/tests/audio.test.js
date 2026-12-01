@@ -431,6 +431,30 @@ test('new speakers switch from a packed hello to their own model voice and disca
   assert.equal(world.voice.name, 'line14-' + world.speakerFor(actor).fallback);
 });
 
+test('a new in-person line renders in the speaker’s voice and a cancelled line stays silent',async t=>{
+  const audio=useAudio(t);
+  await audio.setEnabled(true);
+  const {world}=audio,requests=[];
+  world.update({player:{mode:'walk',x:0,z:0},cars:[]},0,true);
+  world.synthesis={warm(){},render(speaker,text,phones){
+    return new Promise(resolve=>requests.push({speaker,text,phones,resolve}));
+  }};
+  const actor={id:'patio/5',x:1,z:0,sitting:true},controller=new AbortController();
+  const line='I’ll meet you on Bleecker Street.';
+  audio.reply(actor,'I can wait here.',undefined,controller.signal);
+  controller.abort();
+  requests[0].resolve(Float32Array.of(.4,.2));
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(world.voice,undefined);
+  audio.reply(actor,line);
+  assert.equal(requests[1].text,line);assert.equal(requests[1].phones,undefined);
+  assert.equal(requests[1].speaker,requests[0].speaker);
+  requests[1].resolve(Float32Array.of(.1,.5,.2));
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(world.talker,actor);
+  assert.equal(world.voice.source.buffer.getChannelData(0)[1],.5);
+});
+
 test('street recordings follow a turning listener and a traffic bell leaves the player bell available', async t => {
   const audio=useAudio(t);await audio.setEnabled(true);
   const {world,ctx}=audio, player={x:0,y:0,z:0,mode:'bike',speed:0};

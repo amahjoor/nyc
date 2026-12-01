@@ -1,4 +1,4 @@
-import { exchanges, pedestrianSituation, reactionKind, situations, streetLines } from './street-reactions.js';
+import { exchanges, pedestrianSituation, situations, streetLines } from './street-reactions.js';
 import { vehicleHorn, hornGestures } from './vehicle-horns.js';
 import { dialogue } from './voice-lines.js';
 import { npcVoice, modelSpeakers, recordedSpeakers } from './npc-voices.js';
@@ -309,28 +309,28 @@ export class WorldSounds {
     this.effect('cloth', actor, Math.min(0.3, 0.09 + speed * 0.025), 8);
     if (actor.talkingTo || now < (this.nextBump || 0) || now < this.voiceEnd || this.pendingSpeech?.deliberate) return;
     this.nextBump = now + 1.4;
-    this.say(actor, streetLines.choose(actor, situation), true);
+    this.react(actor, situation, true);
   }
-  say(actor, line, deliberate = false, phones, signal) {
+  react(actor, situation, deliberate = false) {
+    this.say(actor, streetLines.choose(actor, situation), deliberate, undefined, undefined, situations[situation].fallback);
+  }
+  say(actor, line, deliberate = false, phones, signal, fallback) {
     if (!this.playing || !actor || actor.dead || actor.out || actor.gone || !this.listener || signal?.aborted) return;
-    const script = !phones && reactionKind(line);
-    if (script) {
+    if (typeof line === 'string') {
+      if (!line.trim()) return;
+      const recording = dialogue.indexOf(line);
+      if (recording >= 0) line = recording;
+    } else if (!Number.isInteger(line) || !dialogue[line]) return;
+    if (typeof line === 'string') {
       this.synthesis.warm();
       if (this.synthesis.failed) {
-        const choices = situations[script].fallback;
-        line = choices[Math.floor(Math.random() * choices.length)];
+        if (!fallback?.length) return;
+        line = fallback[Math.floor(Math.random() * fallback.length)];
       }
     }
-    const scripted = typeof line === 'string' && Boolean(script);
-    if (phones) {
-      const ids=phones;
-      if (this.synthesis.failed || typeof line!=='string' ||
-          !Array.isArray(ids) || ids.length>2048 || ids[0]!==1 || ids.at(-1)!==2 ||
-          !ids.every(id=>Number.isInteger(id) && id>=0 && id<256)) return;
-    } else if (!scripted) {
-      if (typeof line === 'string') line = dialogue.indexOf(line);
-      if (!Number.isInteger(line) || !dialogue[line]) return;
-    }
+    const spoken = typeof line === 'string';
+    if (!spoken || !Array.isArray(phones) || phones.length>2048 || phones[0]!==1 || phones.at(-1)!==2 ||
+        !phones.every(id=>Number.isInteger(id) && id>=0 && id<256)) phones=undefined;
     if (this.c.currentTime < this.nextVoice && !deliberate) return;
     const speaker = this.speakerFor(actor);
     if (!deliberate && this.c.currentTime - speaker.last < 17) return;
@@ -338,19 +338,19 @@ export class WorldSounds {
     if (!deliberate && this.pendingSpeech?.deliberate) return;
     if (speaker.voice >= recordedSpeakers.length) this.synthesis.warm();
     const id = this.synthesis.failed && speaker.voice >= recordedSpeakers.length ? speaker.fallback : speaker.voice;
-    const name = (phones || scripted ? 'conversation-' : 'line') + line + '-' + id;
+    const name = (spoken ? 'conversation-' : 'line') + line + '-' + id;
     const extended = id >= recordedSpeakers.length;
     const greetingPack = 'hello/' + Math.floor((id - recordedSpeakers.length) / 32);
     const greeting = extended && line === 0 && this.c.currentTime >= (this.voiceRetries.get(greetingPack) || 0);
-    const synthesize = scripted || Boolean(phones) || (extended && !greeting);
+    const synthesize = spoken || (extended && !greeting);
     const bankKey = greeting ? greetingPack : id;
     const bank = synthesize ? this.spokenLines.get(name) : this.voiceBanks.get(bankKey);
-    if (!bank && (scripted || phones || extended || (id >= 2 && this.c.currentTime >= (this.voiceRetries.get(id) || 0)))) {
+    if (!bank && (spoken || extended || (id >= 2 && this.c.currentTime >= (this.voiceRetries.get(id) || 0)))) {
       const pending = this.pendingSpeech;
       if (pending && (!deliberate || (pending.actor === actor && pending.line === line && pending.deliberate))) return;
       const request = this.pendingSpeech = {actor, line, deliberate, time: this.c.currentTime};
       const ready = synthesize
-        ? this.synthesis.render(modelSpeakers[id], phones || scripted ? line : dialogue[line], phones)
+        ? this.synthesis.render(modelSpeakers[id], spoken ? line : dialogue[line], phones)
         : this.loadVoice(bankKey, greeting ? 'mp3' : 'flac');
       const cancel=()=>{if(this.pendingSpeech===request)this.pendingSpeech=null;};
       signal?.addEventListener('abort',cancel,{once:true});
@@ -365,9 +365,9 @@ export class WorldSounds {
           if (this.spokenLines.size > 32) this.spokenLines.delete(this.spokenLines.keys().next().value);
         }
         if ((!synthesize || pcm || this.synthesis.failed) && this.playing && !actor.gone &&
-            (!scripted || (!actor.talkingTo || deliberate) && distance(actor,this.listener) < (deliberate ? 12 : 28)) &&
+            (!spoken || (!actor.talkingTo || deliberate) && distance(actor,this.listener) < (deliberate ? 12 : 28)) &&
             (deliberate || this.c.currentTime - request.time < 2.5)) {
-          this.say(actor, line, deliberate, phones, signal);
+          this.say(actor, line, deliberate, phones, signal, fallback);
         }
       });
       return;
@@ -566,7 +566,7 @@ export class WorldSounds {
       let treeRange = 36, workRange = 48;
       for (const [group, bodies] of sim.streetObjects?.groups || []) {
         const shed = group === 'shedPost';
-        if (!shed && group !== 'tree' && !group.startsWith('park-trees')) continue;
+        if (typeof group !== 'string' || !shed && group !== 'tree' && !group.startsWith('park-trees')) continue;
         for (const body of bodies) {
           if (body.pose) continue;
           const d = distance(body, p);
@@ -728,7 +728,7 @@ export class WorldSounds {
       const speaker = this.speakerFor(candidate.actor);
       if (pair && (candidate.actor === pair.a && speaker.line === pair.lines[0] ||
                    candidate.actor === pair.b && speaker.line === pair.lines[1])) speaker.last = -Infinity;
-      if (now - speaker.last >= 17) this.say(candidate.actor, streetLines.choose(candidate.actor, candidate.kind));
+      if (now - speaker.last >= 17) this.react(candidate.actor, candidate.kind);
       return;
     }
     if (unsafe || enclosed || p.mode !== 'walk' || this.synthesis.failed) return;

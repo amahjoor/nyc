@@ -182,7 +182,7 @@ export function talkToPerson(work,person) {
     const rows=[...entry.rows,draftTurn];
     let reply, voicedText;
     function voice(turn) {
-      if(!Array.isArray(turn.phones) || turn.text===voicedText || session.signal.aborted || !work.canTalk(person)) return;
+      if(!turn?.text || turn.text===voicedText || session.signal.aborted || !work.canTalk(person)) return;
       speech?.abort();
       speech=new AbortController();
       voicedText=turn.text;

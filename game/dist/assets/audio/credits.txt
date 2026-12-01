@@ -53,6 +53,10 @@ ONNX Runtime Web 1.20.1 by Microsoft and contributors (MIT).
 Bundled license and third-party notices are in dist/vendor/onnx/.
 https://github.com/microsoft/onnxruntime/tree/v1.20.1
 
+English pronunciation for new dialogue uses the English module of @piper-plus/g2p 0.5.0
+and the CMU Pronouncing Dictionary 0.7b. Their licenses are in dist/vendor/piper-g2p/.
+https://github.com/ayutaz/piper-plus
+
 License terms
 https://creativecommons.org/publicdomain/zero/1.0/
 https://creativecommons.org/licenses/by/3.0/

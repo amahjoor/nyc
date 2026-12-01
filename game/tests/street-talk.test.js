@@ -51,8 +51,11 @@ test('closing an encounter cancels its request and late replies cannot alter the
 
 test('unavailable model still supplies an actionable local reply, and saved dialogue is bounded',async t=>{
   t.mock.method(globalThis,'fetch',async()=>new Response('offline',{status:503}));
-  const f=fixture(streetReply);f.open();await f.panel.send('Any places nearby?');
+  const spoken=[], f=fixture(streetReply);
+  f.work.speak=(_actor,text)=>spoken.push(text);
+  f.open();await f.panel.send('Any places nearby?');
   assert.match(f.panel.rows.at(-1).text,/Corner Slice/);
+  assert.equal(spoken.at(-1),f.panel.rows.at(-1).text);
   assert.ok(f.panel.options.some(r=>r.name==='Show Corner Slice on map'));
   const rows=[];
   for(let i=0;i<40;i++)encounter(rows,'resident/'+i).rows=Array.from({length:16},()=>({who:'me',text:'test'}));
@@ -80,6 +83,22 @@ test('selecting the change suggestion runs one street transaction and resumes th
   assert.equal(reactionKind(f.panel.rows.at(-1).text),'give');
   assert.equal(f.person.talkingTo,f.sim.player);
   assert.equal(f.work.record.conversations[0].pastEncounter,'You gave the player spare change.');
+});
+
+test('a generated reply without pronunciation data speaks the completed caption once',async()=>{
+  const spoken=[],f=fixture(async(_who,_facts,_rows,_signal,partial)=>{
+    partial('The train');
+    return {text:'The train finally showed up.'};
+  });
+  f.work.speak=(actor,text,phones,signal)=>spoken.push({actor,text,phones,signal});
+  f.open();await f.panel.send('How was your commute?');
+  assert.equal(spoken.length,2);
+  const [greeting,answer]=spoken;
+  assert.equal(greeting.signal.aborted,true);
+  assert.equal(answer.actor,f.person);
+  assert.equal(answer.text,f.panel.rows.at(-1).text);
+  assert.equal(answer.phones,undefined);
+  f.panel.close();assert.equal(answer.signal.aborted,true);
 });
 
 test('speech can start before suggestions arrive, plays once, and stops when the conversation closes',async()=>{

@@ -69,8 +69,7 @@ function prompt(input) {
   ].join('\n')},...rows];
 }
 
-// The same English phoneme IDs used by the bundled Piper model. Captions work
-// on hosts without a native phonemizer.
+// Send native Piper pronunciations when available. The client can pronounce the text itself.
 function pronunciation(text,signal) {
   const dir = process.env.PIPER_DIR || join(homedir(),'.local/share/nyc-after-hours/piper');
   return new Promise(resolve => {
