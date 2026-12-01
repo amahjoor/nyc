@@ -151,3 +151,10 @@ body:has(.phone:not([hidden])) .interaction {
 #street-compose { display:flex; gap:6px; }
 #street-line { flex:1; min-width:0; background:#100f12; border:1px solid #786975; border-radius:4px; padding:8px; }
 #street-talk :focus-visible { outline:2px solid var(--brand-cream); outline-offset:-2px; }
+
+@media (max-width:720px) {
+  #interaction.conversation {
+    top:auto; bottom:max(8px,env(safe-area-inset-bottom)); left:12px; right:12px;
+    width:auto; max-height:47dvh;
+  }
+}

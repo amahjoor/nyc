@@ -147,7 +147,7 @@ export function talkToPerson(work,person) {
     delete person.talkingTo;
     session.abort();
     speech?.abort();
-  });
+  },person);
   if (!view) return;
   person.talkingTo=work.sim.player;
   if (opening) entry.rows=[...entry.rows,{who:'them',text:opening}].slice(-10);

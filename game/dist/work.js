@@ -432,7 +432,7 @@ export class Work {
 
   streetMenu(person,title,message,rows,available=()=>this.canTalk(person)) {
     if (!available()) return;
-    this.meet(title,message,rows,available,null,null,()=>{delete person.talkingTo;});
+    this.meet(title,message,rows,available,null,null,()=>{delete person.talkingTo;},person);
     if (this.openTalk) person.talkingTo=this.sim.player;
   }
 

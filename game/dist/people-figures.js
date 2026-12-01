@@ -209,7 +209,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
       const distant=data.distant?batch(data.distant):null;
       if(distant)distant.mesh.castShadow=false;
       types.set(member,{near:batch(data.near),far:batch(data.far),distant,height:data.height,rig:data.rig?{...data.rig,index:motion.index}:null,
-        palms:data.palms,shears:data.shears,hair:data.hair,crown:data.crown,hasHat:Boolean(wardrobe.hatLayer),cuts:new Map(),poses,mouth,...surfaces});
+        palms:data.palms,shears:data.shears,hair:data.hair,crown:data.crown,face:data.face,hasHat:Boolean(wardrobe.hatLayer),cuts:new Map(),poses,mouth,...surfaces});
     }).catch(error=>{
       if (!disposed) {types.set(member,{retry:performance.now()+15000}); console.warn('Could not load a street figure',member,error);}
     }).finally(()=>{loading--;pump();});
@@ -275,12 +275,12 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
     const scale=(height||entry.height)/entry.height;
     return matrix.makeRotationY(heading).scale(size.setScalar(scale)).setPosition(x,y,z);
   }
-  function posedJoint(actor,name,out) {
+  function posedJoint(actor,name,out,face=false) {
     const record=submitted.get(actor);
     if(!record || record.tick!==tick-1)return false;
     const {entry,to,at}=record, i=entry.rig?.index.get(name);
     if (i==null) return false;
-    const [x,y,z]=entry.rig.bind[i].p;
+    const [x,y,z]=face && entry.face || entry.rig.bind[i].p;
     // Decode the exact two skin matrices and interpolation used by the shader,
     // including dynamically fitted rows for falling characters.
     const coord=(row,axis)=>{
@@ -320,6 +320,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
     trackContact(actor) { tracked=actor; },
     contactJoint(actor,name,out) { return actor===tracked && posedJoint(actor,name,out); },
     posedJoint,
+    facePosition:(actor,out)=>posedJoint(actor,'Head',out,true),
     palm(member,actor) {
       const entry=types.get(member); if(!entry?.near)return null;
       const p=palmAt(entry,frames(actor.clip,actor.time,actor.from,actor.fromTime,actor.fade,null),
@@ -382,7 +383,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
         cut.anim.setXYZ(slot,to.anim.getX(at),to.anim.getY(at),to.anim.getZ(at));
         cut.groom.setXYZW(slot,hatOffset?.x||0,hatOffset?.y||0,hatOffset?.z||0,0);
       }
-      if (actor && (actor===tracked || distance<shotRange)) {
+      if (actor && (actor.talkingTo || actor===tracked || distance<shotRange)) {
         submitted.set(actor,{entry,to,at,tick,x:actor.x,y:actor.y||0,z:actor.z});
       }
       for (const key of ['top','bottom']) {

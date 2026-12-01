@@ -288,7 +288,8 @@ export async function streetFigure(human, motion, design, base) {
   const a = merged(nearParts, atlas, clothing, fittedBelt,false,near.rig), b = merged(near.pieces, atlas, clothing, fittedBelt,true), sheet = poseSheet(motion, near.rig, STREET_CLIPS, design.walkStyle);
   // Somebody at the far end of the block is thirty pixels tall: a grid three times as wide again is a pixel or two of them.
   const c = merged(near.pieces, atlas, clothing, fittedBelt, DISTANT_GRID);
-  return { near: a, far: b, distant: c, atlas: atlas.bitmap, ...sheet, wardrobe, mouthShapes, hair:design.hair, crown:near.marks.crown, rig:{bones:near.rig.bones,world:near.rig.world,bind:near.rig.bind,
+  const face=near.marks.eye_l.map((n,i)=>(n+near.marks.eye_r[i])*.34+near.marks.chin[i]*.32);
+  return { near: a, far: b, distant: c, atlas: atlas.bitmap, ...sheet, wardrobe, mouthShapes, face, hair:design.hair, crown:near.marks.crown, rig:{bones:near.rig.bones,world:near.rig.world,bind:near.rig.bind,
       scale:near.rig.scale,stride:near.rig.stride,spread:near.rig.spread,lift:near.rig.lift}, height: near.height,
     transfer: [atlas.bitmap, sheet.poses.buffer, sheet.palms.buffer, sheet.shears.buffer, mouthShapes.buffer, a.mouth.buffer, ...[a, b, c].flatMap(mesh => [mesh.position.buffer, mesh.normal.buffer, mesh.uv.buffer, mesh.cloth.buffer, mesh.skinIndex.buffer, mesh.skinWeight.buffer, mesh.index.buffer])] };
 }

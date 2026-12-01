@@ -75,6 +75,7 @@ import { createMotion, createAnimator, fitPose, gripOffsetFor } from './body-mot
 import { fitPitchFeet } from './soccer-pose.js';
 import { writeMovements } from './body-moves.js';
 import { createFigures } from './people-figures.js';
+import { createConversationCamera } from './conversation-camera.js';
 import { castWalkStyle, patrolAppearance } from './human-cast.js';
 import { carriedItems,createFoodHand,createContainerTosses } from './carried-items.js';
 import { createStreetProps } from './street-props.js';
@@ -637,6 +638,10 @@ const input=new Input(canvas, action, interfaceKey, weaponControls, index=>{
   return false;
 },()=>pickup?.active?'pickup':!account?.open && (streetControls() || (subwayVisit || sim?.busPassenger) && !paused && !mapOpen && !interaction?.open && !phone?.open) ? sim.player.mode : 'menu', activeHeadlightCar);
 const cameraTarget=new THREE.Vector3(), desiredCamera=new THREE.Vector3(), cameraForward=new THREE.Vector3();
+let conversationCamera;
+const conversationEye=new THREE.Vector3();
+const conversationFace=(actor,out)=>figures?.facePosition?.(actor,out);
+const conversationClearance=(from,dir,reach)=>sim.room ? roomRayDistance(sim.room,from,dir,reach) : shotObstruction(from,dir,reach,streetSightBlocked);
 let walkingLookBackYaw=null;
 function walkingControlYaw(){
   if(walkingLookBackYaw!==null)return walkingLookBackYaw;
@@ -3414,6 +3419,9 @@ function updateCamera(dt) {
   const previousLookBackYaw=walkingLookBackYaw;
   walkingLookBackYaw=null;
   const p=sim.player,driving=p.mode==='drive'||p.mode==='passenger';
+  const partner=started && !aerialView && !cityView && !mapOpen && !traveling && !viewOverride && !switchShot.active &&
+    !fitting && !sim.ending && !phone?.open && interaction?.speaker;
+  if (!partner) conversationCamera?.release(p);
   const indoorView=started&&sim.room&&!aerialView&&!cityView;
   const turf=started && p.mode==='walk' && !sim.room && !sim.seat && !subwayVisit && !p.move && !p.reaction && !sim.ending
     && (pickup?.active || sportsCourts?.soccerSurfaceAt(p.x,p.z));
@@ -3507,6 +3515,15 @@ function updateCamera(dt) {
   // Leaving the shop, or its list, ends a fitting however it was left.
   if(fitting&&(!sim.room||!interaction?.open)){fitting=null;if(tryOnLook){tryOnLook=null;dressPlayer();}}
   if(fitting){updateFittingCamera(p,dt);return;}
+  if(partner){
+    const tall=playerBody?.rig.height || PLAYER_LOOK.height;
+    conversationEye.set(p.x,p.y+tall-.12+seatEyeOffset(sim.seat,tall),p.z);
+    if(firstPerson && playerBody?.mesh.visible)playerBody.eyePosition(conversationEye);
+    conversationCamera ??= createConversationCamera(camera);
+    conversationCamera.update({person:partner,player:p,playerEye:conversationEye,firstPerson,facePosition:conversationFace,
+      clearance:conversationClearance,panel:$('interaction').getBoundingClientRect(),width:innerWidth,height:innerHeight,dt});
+    return;
+  }
   if(firstPerson){
     const sensitivity=focusedAim() ? .65 : 1;
     updateFirstPerson(look*sensitivity,vertical*sensitivity,dt,onPitch);return;
@@ -4778,8 +4795,8 @@ async function boot() {
         /eat|food|restaurant|lunch|dinner|breakfast/i.test(request)?p=>['dining','food','cafe'].includes(p.group):null;
       const spot=category?spots.find(category):spots[0];
       return spot && {name:placeName(spot),x:spot.x,z:spot.z};
-    },phone:()=>phone,meet:(title,message,rows,available,kitchen,slip,onClose)=>{
-    interaction.openList(title,rows,row=>row.choose(),{message,available,kitchen,slip,onClose});
+    },phone:()=>phone,meet:(title,message,rows,available,kitchen,slip,onClose,speaker)=>{
+    interaction.openList(title,rows,row=>row.choose(),{message,available,kitchen,slip,onClose,speaker});
   },fronts:()=>fronts,hours:()=>gfx.hours,save:saveProgress,passengerTrip:()=>cityRides?.trip,
     guide:site=>{gameMap.setOpen(true);gameMap.showCity();gameMap.setPin(site);},
     pedestrian:()=>{

@@ -137,12 +137,13 @@ export function createInteraction({ $, onOpenChange, checking=()=>null }) {
     controls[selected].focus();
   }
 
-  function openList(title, rows, onPick, { message = '', cash, available = () => true, index = 0, onClose, onRotate, onFocus, haircut, kitchen, slip } = {}) {
+  function openList(title, rows, onPick, { message = '', cash, available = () => true, index = 0, onClose, onRotate, onFocus, haircut, kitchen, slip, speaker } = {}) {
     if (!available()) { close(); return; }
     const opening = !session;
     $('street-talk').hidden=true;
     session?.onClose?.();
-    const current = { available, onClose, onRotate, haircut, kitchen, slip };
+    const current = { available, onClose, onRotate, haircut, kitchen, slip, speaker };
+    panel.classList.toggle('conversation',Boolean(speaker));
     paper.hidden=!slip;paper.style.transform='';paper.classList.remove('moving');
     if(slip){
       $('work-slip-from').textContent=slip.from;$('work-slip-item').textContent=slip.item;
@@ -220,8 +221,8 @@ export function createInteraction({ $, onOpenChange, checking=()=>null }) {
     } };
   }
 
-  function openTalk(name,available,onClose) {
-    if (!openList(name,[],()=>{}, {available,onClose})) return;
+  function openTalk(name,available,onClose,speaker) {
+    if (!openList(name,[],()=>{}, {available,onClose,speaker})) return;
     const current=session, talk=$('street-talk'), field=$('street-line'), sendButton=$('street-send');
     const choices=$('street-choices'), history=$('street-history'), status=$('street-reply-status');
     talk.hidden=false;
@@ -306,5 +307,5 @@ export function createInteraction({ $, onOpenChange, checking=()=>null }) {
     }
     return true;
   }
-  return { get open() { return Boolean(session); }, openList, openTalk, close, update, handleKey, focus:()=>{if(session)focus(selected);} };
+  return { get open() { return Boolean(session); }, get speaker() { return session?.speaker; }, openList, openTalk, close, update, handleKey, focus:()=>{if(session)focus(selected);} };
 }

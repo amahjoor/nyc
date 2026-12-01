@@ -6,6 +6,8 @@ import {createHuman} from '../dist/human.js';
 import {createFigures} from '../dist/people-figures.js';
 import {createMotion} from '../dist/body-motion.js';
 import {writeMovements} from '../dist/body-moves.js';
+import {createConversationCamera} from '../dist/conversation-camera.js';
+import {PerspectiveCamera, Vector3} from '../dist/vendor/three.module.min.js';
 
 test('trimmed acoustic frames drive full lip contact, vowel rounding and silence with continuous transitions',()=>{
   const durations=Float32Array.of(2,5,2,1,8,12,5,6,2);
@@ -69,6 +71,27 @@ test('facial sculpts move the lips and lower teeth on the fitted face while the 
   assert.ok(lowerLip>10 && spreading>10 && tuck>10);
   assert.ok(upperTeeth>100 && lowerTeeth>100);
   assert.deepEqual(skin.position,human.build(design,{skinOnly:true}).pieces[0].position);
+});
+
+test('the dialogue camera frames a seated face in the available viewport and restores the player view',()=>{
+  const camera=new PerspectiveCamera(58,1,.1,100);
+  camera.position.set(2,2,4); camera.lookAt(0,1,0);
+  const original=camera.quaternion.clone(), view=createConversationCamera(camera);
+  const focus=new Vector3(0,1.2,0);
+  const state={person:{x:0,y:0,z:0,sitting:true,heading:0},player:{x:0,y:0,z:2},playerEye:new Vector3(0,1.65,2),
+    facePosition:(_,v)=>{v.copy(focus);return true;},clearance:()=>.86,dt:1/60};
+  for (const [width,height,panel,firstPerson] of [[1280,800,{left:850,top:22},false],[390,800,{left:12,top:420},true]]) {
+    for(let i=0;i<110;i++)view.update({...state,width,height,panel,firstPerson});
+    camera.updateMatrixWorld();
+    const screen=focus.clone().project(camera);
+    const expected=firstPerson ? [0,1-panel.top/height] : [panel.left/width-1,0];
+    assert.ok(Math.abs(screen.x-expected[0])<.01 && Math.abs(screen.y-expected[1])<.01);
+    if(firstPerson)assert.deepEqual(camera.position,state.playerEye);
+    else assert.ok(camera.position.distanceTo(focus)<.86);
+  }
+  view.release({...state.player,x:1});
+  assert.deepEqual(camera.position.toArray(),[3,2,4]); assert.ok(camera.quaternion.angleTo(original)<1e-6);
+  assert.equal(camera.fov,58);assert.equal(camera.near,.1);assert.equal(camera.view.enabled,false);
 });
 
 test('two instances of the same character keep separate mouths and a reused slot returns to rest',async()=>{
