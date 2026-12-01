@@ -67,10 +67,15 @@ const emit = new Emitter();
 
 const ASPHALT = { color: "#454648", material: "Asphalt", name: "Asphalt" };
 {
+	// Roblox parts stop at 2048 studs a side, so the ground is a grid of slabs well under that.
 	const reach = CONFIG.contextReach + 40;
-	const half = reach / 2;
-	for (const [cx, cz] of [[-half, -half], [half, -half], [-half, half], [half, half]]) {
-		emit.add("Ground", g.boxPart([cx, cz], [1, 0], reach, reach, -2, 0), ASPHALT);
+	const tiles = 4;
+	const size = (reach * 2) / tiles;
+	if (size * CONFIG.studsPerMeter > 2000) throw new Error("ground slab is larger than a Roblox part can be");
+	for (let ix = 0; ix < tiles; ix++) {
+		for (let iz = 0; iz < tiles; iz++) {
+			emit.add("Ground", g.boxPart([-reach + (ix + 0.5) * size, -reach + (iz + 0.5) * size], [1, 0], size, size, -2, 0), ASPHALT);
+		}
 	}
 }
 

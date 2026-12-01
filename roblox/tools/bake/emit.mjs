@@ -38,6 +38,7 @@ export class Emitter {
 		if (shape === undefined) throw new Error(`unknown shape ${part.shape}`);
 		for (const s of part.size) {
 			if (!(s > 0) || !Number.isFinite(s)) throw new Error(`bad size ${part.size} in ${path}`);
+			if (s * 3.5 > 2040) throw new Error(`part in ${path} is ${s} m on a side, more than Roblox allows`);
 		}
 		const row = [shape, ...part.pos.map(round), ...part.right.map(round), ...part.up.map(round), ...part.size.map(round), this.look(look)];
 		if (extra) row.push(extra);
