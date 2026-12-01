@@ -60,7 +60,38 @@ async function connect(url) {
   return {call,evaluate,close:()=>ws.close()};
 }
 
-const lobby = createLobby({limit:4,accounts:openAccounts(':memory:'),accountOrigins:new Set(['concrete://game'])});
+const email='studio@example.test';
+const login='studio_test';
+const inbox=[];
+const accounts=openAccounts(':memory:',{sendCode:message=>inbox.push(message)});
+let legacyLobby=false;
+const lobby=createLobby({limit:4,accountOrigins:new Set(['concrete://game']),accounts:{
+  ...accounts,
+  request(action,...args) {
+    if(legacyLobby && action==='status')throw Object.assign(Error('Sign in to play online.'),{status:401});
+    return accounts.request(action,...args);
+  },
+}});
+
+function submitAccount(evaluate, action, fields) {
+  const selector='dialog[open] form[data-account-action="'+action+'"]';
+  return evaluate(`(() => {
+    const form=document.querySelector(${JSON.stringify(selector)});
+    for(const [name,value] of Object.entries(${JSON.stringify(fields)}))form.elements.namedItem(name).value=value;
+    if(!form.checkValidity())throw Error('Account form is invalid');
+    form.requestSubmit();
+  })()`);
+}
+
+async function verifyEmail(evaluate, action, fields={}) {
+  await waitFor(action+' email code',()=>evaluate("document.querySelector('[data-account-panel=code]').open"));
+  const message=inbox.shift();
+  assert.equal(message?.action,action);
+  assert.equal(message.email,email);
+  assert.match(message.code,/^\d{8}$/);
+  await submitAccount(evaluate,'verify',{code:message.code,...fields});
+}
+
 let keepProfile = false;
 async function launch(check, quitButton) {
   const portFile = join(profile,'DevToolsActivePort');
@@ -88,8 +119,13 @@ async function launch(check, quitButton) {
     client = await connect(url);
     await client.call('Page.bringToFront');
     await waitFor('playable title screen',()=>client.evaluate("document.getElementById('start-button')?.hidden===false && !document.getElementById('start-button').disabled"));
-    const fixtureUrl='ws://127.0.0.1:'+lobby.server.address().port+'/lobby';
-    await client.evaluate('window.fetch=((original)=>(input,...args)=>input==="./lobby-config.json" ? Promise.resolve(Response.json({url:'+JSON.stringify(fixtureUrl)+'})) : original(input,...args))(window.fetch); true');
+    const fixtureOrigin='127.0.0.1:'+lobby.server.address().port;
+    await client.evaluate(`window.fetch=((original)=>(input,...args)=>{
+      const url=new URL(input instanceof Request ? input.url : input,location.href);
+      if(url.href==='concrete://game/lobby-config.json')return Promise.resolve(Response.json({url:${JSON.stringify('ws://'+fixtureOrigin+'/lobby')}}));
+      if(url.pathname.startsWith('/account/') && url.origin!==${JSON.stringify('http://'+fixtureOrigin)})throw Error('Account test left the local lobby');
+      return original(input,...args);
+    })(window.fetch.bind(window)); true`);
     await check(client);
     if (quitButton) {
       assert.equal(await client.evaluate("document.getElementById('quit-game').checkVisibility()"), true);
@@ -121,7 +157,19 @@ try {
     await evaluate("document.querySelector('#address-results button').click()");
     await waitFor('spawn action',()=>evaluate("!document.getElementById('spawn-button').disabled"));
     await click('spawn-button');
-    await waitFor('street gameplay',()=>evaluate("!document.getElementById('map-button').hidden && nycGame.getState().started && !nycGame.getState().switching && !nycGame.getState().traveling"));
+    try {
+      await waitFor('street gameplay',()=>evaluate(`(() => {
+        const state=nycGame.getState(), note=document.getElementById('travel-note').textContent;
+        if(!state.traveling && note)throw Error(note);
+        return !document.getElementById('map-button').hidden && state.started && !state.switching && !state.traveling;
+      })()`),180000);
+    } catch(error) {
+      report.arrival=await evaluate(`(() => {
+        const {started,switching,traveling}=nycGame.getState();
+        return {started,switching,traveling,visibility:document.visibilityState,note:document.getElementById('travel-note').textContent};
+      })()`);
+      throw error;
+    }
     assert.ok(await evaluate("!!document.getElementById('world').getContext('webgl2')"));
     report.passes.push('Public build, SoHo spawn and WebGL2');
     const {data} = await call('Page.captureScreenshot',{format:'jpeg',quality:85});
@@ -132,10 +180,17 @@ try {
     await waitFor('lobby dialog',()=>evaluate("document.getElementById('lobby-dialog').open"));
     await call('Network.enable');
     await click('lobby-join');
-    await waitFor('account form',()=>evaluate("!document.getElementById('account-form').hidden"));
-    await evaluate("document.querySelector('[data-account-mode=register]').click();document.getElementById('account-login').value='studio_test';document.getElementById('account-password').value=crypto.randomUUID();document.getElementById('account-form').requestSubmit()");
-    await waitFor('recovery key',()=>evaluate("!!document.getElementById('account-key').textContent"));
-    await click('account-continue');
+    await waitFor('sign-in form',()=>evaluate("document.querySelector('[data-account-action=login]').checkVisibility()"));
+    await evaluate("document.querySelector('[data-account-open=register]').click()");
+    const password=crypto.randomUUID();
+    const registration={email,login,password,confirmPassword:password};
+    legacyLobby=true;
+    await submitAccount(evaluate,'register',registration);
+    await waitFor('older lobby notice',()=>evaluate("document.querySelector('[data-account-panel=register] .account-status').textContent.includes('older sign-in system')"));
+    assert.equal(inbox.length,0);
+    legacyLobby=false;
+    await submitAccount(evaluate,'register',registration);
+    await verifyEmail(evaluate,'register');
     await waitFor('sculpting studio',()=>evaluate("!document.getElementById('account-confirm').disabled"));
     await evaluate("const editor=document.getElementById('account-frame').contentDocument; editor.querySelectorAll('#studio-tabs button')[1].click(); const dial=editor.querySelector('[data-dial^=l-eye]');dial.value=0.32;dial.dispatchEvent(new Event('input'));");
     await waitFor('fitted face preview',()=>evaluate("document.getElementById('account-frame').contentDocument.getElementById('status').textContent===''"));
@@ -153,12 +208,25 @@ try {
     await waitFor('rebuild preview',()=>evaluate("!document.getElementById('account-confirm').disabled && document.getElementById('account-dialog').open"));
     await evaluate("(()=>{const slider=document.getElementById('account-frame').contentDocument.querySelector('[data-dial=height]');slider.value='1.92';slider.dispatchEvent(new Event('input'));})()");
     await click('account-confirm');
-    await waitFor('insufficient online cash',()=>evaluate("document.getElementById('account-status').textContent.includes('100,000')"));
-    await click('account-close');
+    await waitFor('insufficient online cash',()=>evaluate("document.querySelector('[data-account-panel=login] .account-status').textContent.includes('100,000')"));
+    await evaluate("document.querySelector('[data-account-panel=login] [data-account-close]').click()");
     await click('lobby-race');
     await waitFor('Broadway sprint',()=>evaluate("nycGame.map.pin?.name==='Broadway & Spring'"));
-    report.passes.push('Account registration, modular studio, authenticated lobby and sprint checkpoint');
-    await evaluate("document.getElementById('lobby-dialog').close()");
+    report.passes.push('Email-verified registration, character creation, authenticated lobby and sprint checkpoint');
+    await click('lobby-logout');
+    await waitFor('signed out',()=>evaluate("document.getElementById('lobby-logout').hidden && !document.getElementById('lobby-join').disabled"));
+    await click('lobby-join');
+    await waitFor('sign-in after logout',()=>evaluate("document.querySelector('[data-account-action=login]').checkVisibility()"));
+    await evaluate("document.querySelector('[data-account-open=reset]').click()");
+    await submitAccount(evaluate,'reset',{email});
+    const newPassword=crypto.randomUUID();
+    await verifyEmail(evaluate,'reset',{password:newPassword,confirmPassword:newPassword});
+    await waitFor('reset confirmation',()=>evaluate("document.querySelector('[data-account-panel=login] .account-status').textContent.includes('Password reset')"));
+    await submitAccount(evaluate,'login',{login:email,password:newPassword});
+    await verifyEmail(evaluate,'login');
+    await waitFor('same character rejoins',()=>evaluate("!document.getElementById('lobby-actions').hidden && !document.getElementById('account-dialog').open"));
+    assert.equal(inbox.length,0);
+    report.passes.push('Sign-out, password reset and returning email sign-in with separate local mailbox codes');
     await click('pause-tab-settings');
     await click('interface-sound-button');
     assert.equal(await evaluate("localStorage.getItem('nyc.interface-sounds')"),'off');

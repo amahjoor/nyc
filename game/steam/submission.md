@@ -29,7 +29,7 @@ The publisher is considering a paid base game and optional currency. The [pricin
 
 - Play through combat and death, weapons, robbery, vehicle theft, bars, scratchcards and character customization. Answer Valve's violence, substances, simulated gambling, nudity and age-rating questions from the content players can actually encounter and the publisher's inventory.
 - The development records identify generated shop imagery, including menu photographs and salon imagery. Some NPC speech is prerecorded synthetic speech. The packaged app also synthesizes speech locally at runtime using Piper. The release uses authored text conversations and disables the development dialogue API. Describe the generated assets and runtime speech separately. Verify inputs, applicable model licenses and the safeguards actually present before answering Valve's live-generation questions. [Development records](../README.md) · [Voice credits](../dist/assets/audio/credits.txt) · [Valve content survey](https://partner.steamgames.com/doc/gettingstarted/contentsurvey)
-- Disclose the third-party Concrete Jungle account requirement for multiplayer. The service stores a private username, password hash, recovery-key hash, expiring sessions, character design and online cash. Players receive a preset street nickname and can send preset signals. The lobby receives connection and movement data. Confirm the chosen host's IP logging, retention, support contact and privacy disclosures. Select additional Steam features only when exercised by the reviewed build on the advertised platforms.
+- Disclose the third-party Concrete Jungle account requirement for multiplayer. The service stores an email address, private username, password hash, expiring sessions, character design and online cash. The email provider receives the address and a short-lived verification code. Older accounts retain a recovery-key hash until they link an email. Players receive a preset street nickname and can send preset signals. The lobby receives connection and movement data. Confirm the chosen host's IP logging, retention, support contact and privacy disclosures. Select additional Steam features only when exercised by the reviewed build on the advertised platforms.
 
 ## Depot setup and upload
 
@@ -57,11 +57,11 @@ python3 game/steam/build.py --vdf "$STEAM_APP_ID" "$STEAM_WINDOWS_DEPOT_ID" "$ST
 
 Use after checking these steps on the actual submitted BuildID and production lobby.
 
-> Launch from your Steam library and select Explore New York. Search for SoHo, choose the destination and spawn. Walk with WASD. Open the map with M, change the zoom and return to the street. An Internet connection supplies detailed city geometry and aerial imagery.
+> Launch from your Steam library and select Explore New York for single-player. You can play this mode without a game account. Search for SoHo, choose the destination and spawn. Walk with WASD. Open the map with M, change the zoom and return to the street. An Internet connection supplies detailed city geometry and aerial imagery.
 >
-> For multiplayer, select Play Online at the title screen. Create an online account, save its recovery key, and confirm the free character design. The game joins the public lobby at Broadway & Spring. From an existing session, use Pause → Map → Online lobby. A second player can join on another supported desktop platform. Use Meet at Broadway & Spring, send a signal, then start the Broadway sprint to see the first checkpoint on the map. Compare outfits, then watch the same patrol and civilian cars pass the intersection. Each player keeps their own inventory.
+> Multiplayer requires a Concrete Jungle account and access to its email inbox. Select Play Online → Create account, enter your email, choose a username and password, then enter the eight-digit code from your inbox. Save your free character to join at Broadway & Spring. A returning player can sign in with their email or username, password and a fresh code. A saved session rejoins directly. From single-player, use Pause → Map → Online lobby. Have a second player join with their own account, meet at Broadway & Spring, exchange a signal and start the Broadway sprint. Each player keeps their own inventory.
 >
-> Under Pause → Settings, change Interface sounds, choose Quit to desktop, then launch again to check the saved preference. No separate game account is required.
+> Under Pause → Settings, change Interface sounds, choose Quit to desktop, then launch again to check the saved preference.
 
 ## Submission record
 
