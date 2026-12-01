@@ -4,6 +4,7 @@ import * as THREE from '../dist/vendor/three.module.min.js';
 import { createCrowd, createWalkNetwork, along, dress, chooseOutfit, personGeometry, createPersonMaterial, seeded, KIT } from '../dist/crowd.js';
 import { OUTFITS } from '../dist/citylife.js';
 import { planJunction, crossingAspect } from '../dist/signal-plan.js';
+import {readWalk, stepCompanion} from '../dist/companion-walk.js';
 
 // A stretch of kerb from a to b with the roadway on the side `normal` points to.
 function run(id, a, b, normal, depth = 3.2) {
@@ -159,6 +160,128 @@ test('a street fills to the density the city model asks for, and empties when it
   packed.update(.016, context);
   assert.ok(packed.count <= 120 && packed.count > 100);
   assert.equal(new Set(packed.people.map(p => p.run.id)).size, walks.length);
+});
+
+test('a meetup reserves the actual passerby after their conversation and releases them at the venue',()=>{
+  const walks=corner(), crowd=createCrowd({life:life(.2),capacity:40,range:150,random:seeded(37)});
+  try {
+    crowd.update(.016,{walks,focus:{x:0,z:0},hours:13,time:0,junctions:[],cars:[]});
+    const walker=crowd.people[0], key='walker/'+walker.look.voiceKey;
+    const [x,z]=walks[0].points[0], place={x,z};
+    walker.talkingTo={x:walker.x,z:walker.z};
+    assert.equal(crowd.reserveMeetingGuest(key,place),false);
+    assert.ok(crowd.people.includes(walker));
+    delete walker.talkingTo;
+    assert.equal(crowd.reserveMeetingGuest(key,place),true);
+    assert.ok(!crowd.people.includes(walker));
+    const walk={x,z:z+11};
+    crowd.reserveMeetingGuest(key,walk);
+    assert.ok(!crowd.people.includes(walker),'starting a walk keeps the same person reserved');
+    crowd.reserveMeetingGuest(null);crowd.reserveMeetingGuest(null);
+    assert.deepEqual([walker.x,walker.z],[walk.x,walk.z]);
+    assert.equal(crowd.people.filter(person=>person===walker).length,1);
+  }finally{crowd.dispose();}
+});
+
+test('a companion keeps a shoulder, falls in behind through a narrow gap, and stays put during separation',()=>{
+  const player={x:0,y:0,z:0,angle:0,speed:1.5},look={pace:1.45,build:1,height:1.7};
+  const actor={look},walk=readWalk({x:.98,y:0,z:-.18,mode:'together'});
+  const allowed=(x,z)=>!(z>=8 && z<=15 && Math.abs(x)>.30);
+  const world={present:true,floor:()=>0,road:()=>false,nearby:()=>[player],clear:allowed};
+  let shoulder=false,inFile=false;
+  for(let i=0;i<390;i++){
+    player.z+=.075;
+    const from={x:walk.x,z:walk.z};
+    stepCompanion(walk,actor,player,.05,world);
+    assert.ok(allowed(actor.x,actor.z));assert.ok(Math.hypot(actor.x-from.x,actor.z-from.z)<=.146);
+    if(player.z>3 && player.z<7 && actor.x>.75 && Math.abs(player.z-actor.z)<.8)shoulder=true;
+    if(actor.z>10 && actor.z<14 && player.z>actor.z+.55)inFile=true;
+  }
+  assert.ok(shoulder);assert.ok(inFile);assert.ok(actor.z>26 && actor.x>.75);
+  assert.ok(walk.together>18);
+  const stopped=[walk.x,walk.z];player.x=100;
+  for(let i=0;i<15;i++)stepCompanion(walk,actor,player,.1,world);
+  assert.deepEqual([walk.x,walk.z],stopped);
+  player.x=walk.x;player.z=walk.z+2;world.present=false;
+  stepCompanion(walk,actor,player,.1,world);assert.deepEqual([walk.x,walk.z],stopped);
+  world.present=true;
+  for(let i=0;i<20;i++)stepCompanion(walk,actor,player,.05,world);
+  assert.notDeepEqual([walk.x,walk.z],stopped);
+});
+
+test('a friend leads along the surveyed block, waits for the player, and stops at the corner',()=>{
+  const walks=corner(), crowd=createCrowd({life:life(0),range:140,isRoad});
+  const player={x:11,y:0,z:-29,speed:1.5,mode:'walk'},actor={look:{height:1.7,pace:1.4}};
+  const context={walks,focus:player,junctions:[],cars:[],hours:12,time:0,player,present:true};
+  try{
+    crowd.update(0,context);
+    const walk=readWalk({mode:'guide',x:10,y:0,z:-29,route:crowd.cornerWalk({x:10,y:0,z:-29})});
+    assert.ok(walk.route.length>2);assert.equal(crowd.cornerWalk({x:-500,y:0,z:-500}).length,0);
+    const target=walk.route.at(-1);
+    for(let i=0;i<150;i++)crowd.walkWithPlayer(walk,actor,player,.05,context);
+    const wait=walk.z;assert.ok(wait>-29 && wait<-23);
+    for(let i=0;i<30;i++)crowd.walkWithPlayer(walk,actor,player,.05,context);
+    assert.equal(wait,walk.z);assert.equal(walk.together,0);
+    let greeting;
+    for(let i=0;i<520 && walk.mode==='guide';i++){
+      player.z=walk.z-1;
+      greeting=crowd.walkWithPlayer(walk,actor,player,.05,context);
+      assert.ok(!isRoad(walk.x,walk.z));
+    }
+    assert.equal(walk.mode,'wait');assert.match(greeting,/Here we are/);assert.ok(Math.hypot(walk.x-target.x,walk.z-target.z)<.45);
+  }finally{crowd.dispose();}
+});
+
+test('a friend met away from their original block walks away with the same identity and can meet again',()=>{
+  const crowd=createCrowd({life:life(0),range:120}),walks=corner(), spot={x:10,y:0,z:-20};
+  try{
+    crowd.update(0,{walks,focus:spot,junctions:[],cars:[]});
+    const socialContact={id:'maya',name:'Maya'},look=dress('casual',seeded(4));
+    crowd.reserveMeetingGuest('maya',spot);
+    crowd.reserveMeetingGuest(null,null,{...spot,socialContact,look,voiceKey:'maya',heading:0});
+    const returning=crowd.people.find(p=>p.socialContact===socialContact);assert.ok(returning);
+    assert.equal(returning.state,'walk');assert.equal(returning.look,look);
+    crowd.reserveMeetingGuest('maya',spot);assert.ok(!crowd.people.includes(returning));
+    crowd.reserveMeetingGuest(null);assert.equal(crowd.people.filter(p=>p.socialContact===socialContact).length,1);
+  }finally{crowd.dispose();}
+});
+
+test('a companion keeps pace through long render frames without skipping collision checks',()=>{
+  const follow=dt=>{
+    const player={x:0,y:0,z:0,angle:0,speed:1.85},actor={look:{pace:1.4}};
+    const walk=readWalk({x:1,z:0,y:0,mode:'together'});
+    const world={present:true,floor:()=>0,road:()=>false,clear:()=>true,nearby:()=>[player]};
+    for(let i=0;i<10/dt;i++){player.z+=player.speed*dt;stepCompanion(walk,actor,player,dt,world);}
+    return walk;
+  };
+  const smooth=follow(.05),slow=follow(.25);
+  assert.ok(slow.z>17 && slow.together>16);
+  assert.ok(Math.abs(smooth.z-slow.z)<.5);
+});
+
+test('a companion waits for the walk signal and clear traffic, completes an admitted crossing across reload',()=>{
+  const walks=corner(), j=junction(), crowd=createCrowd({life:life(0),range:140,isRoad});
+  const player={x:10.1,y:0,z:-5.8,angle:0,speed:1.5,mode:'walk'};
+  let actor={look:{height:1.7,pace:1.45}}, walk=readWalk({x:11,y:0,z:-6,mode:'together'});
+  const context={walks,focus:player,junctions:[j],cars:[],player,hours:12,time:0,present:true};
+  const group=j.plan.groups[2], timeFor=aspect=>Array.from({length:240},(_,i)=>i).find(t=>crossingAspect(j.plan,group,t).aspect===aspect);
+  try{
+    crowd.update(0,context);context.time=timeFor('dont');
+    for(let i=0;i<200;i++){
+      player.z=Math.min(7.5,player.z+.08);crowd.walkWithPlayer(walk,actor,player,.05,context);
+      assert.ok(walk.z<=-5,'waits on the original sidewalk');
+    }
+    context.time=timeFor('walk');assert.ok(Number.isFinite(context.time));
+    context.cars=[{x:10.3,z:0,y:0,angle:Math.PI/2,speed:0,parked:true}];
+    for(let i=0;i<50;i++)crowd.walkWithPlayer(walk,actor,player,.05,context);
+    assert.ok(walk.z<=-5);
+    context.cars=[];
+    for(let i=0;i<120 && walk.z<-1;i++)crowd.walkWithPlayer(walk,actor,player,.05,context);
+    assert.ok(walk.crossing && walk.z>=-1,'entered the crossing');
+    walk=readWalk(JSON.parse(JSON.stringify(walk)));actor={look:actor.look};context.time=timeFor('dont');
+    for(let i=0;i<160;i++)crowd.walkWithPlayer(walk,actor,player,.05,context);
+    assert.ok(walk.z>5,'clears the roadway when the light changes');assert.equal(walk.crossing,null);
+  }finally{crowd.dispose();}
 });
 
 test('walkers keep to the sidewalk, turn corners, and wait for the walk signal before crossing', () => {

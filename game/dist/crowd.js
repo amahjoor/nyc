@@ -1,5 +1,7 @@
 import { handGroup, handStrikes, meleeMoves, nextStrike } from './melee-moves.js';
 import { WALK_CLIP_SPEED, strideFactor } from './body-motion.js';
+import {streetKey} from './npc-character.js';
+import {stepCompanion} from './companion-walk.js';
 import { followFloor, receiveImpulse, stepImpulse } from './character-physics.js';
 // People on the sidewalks.
 //
@@ -355,6 +357,7 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
   const people = [], crossing = [], threats = [], struck = [], bumps = [];
   const neighbours = new PedestrianGrid();
   const residents = createStreetPopulation(boroughs,seeded(20260310)), encountered = new Set(), localRuns = new Map(), ridingResidents = new Set();
+  let meetingKey=null, meetingPlace=null, departingGuest=null, visitingGuest=null;
   let damage = 0, scares = 0, counterblow = null;
   // Figures that are not of the crowd but are drawn with it: the player, and whoever serves in a shop.
   let extras = [], extraBodies = [];
@@ -430,7 +433,7 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
     for(const person of people)if(person.resident && here.has(person.resident.id))encountered.add(person.resident.id);
     for(const resident of nearby){
       if(people.length>=capacity)break;
-      if(encountered.has(resident.id) || ridingResidents.has(resident.id))continue;
+      if(encountered.has(resident.id) || ridingResidents.has(resident.id) || meetingKey==='resident/'+resident.id)continue;
       if(!localRuns.has(resident.id)){
         let best=null, distance=60;
         for(const run of walks){
@@ -1605,6 +1608,49 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
     return best;
   }
 
+  function cornerWalk(point) {
+    let best=null, nearest=15;
+    for (const run of source || []) {
+      if (run.stair || run.plaza || run.length<9) continue;
+      const {s,distance}=projectRun(run,point.x,point.z);
+      if (distance>run.depth+3) continue;
+      const at=along(run,s), lane=clamp((at.x-point.x)*at.nx+(at.z-point.z)*at.nz,.65,Math.max(.65,run.depth-.45));
+      const x=at.x-lane*at.nx,z=at.z-lane*at.nz, gap=Math.hypot(x-point.x,z-point.z);
+      if (gap>=nearest || isRoad((x+point.x)/2,(z+point.z)/2) || blocked(x,z,point.y,.32)) continue;
+      nearest=gap;best={run,s,lane};
+    }
+    if (!best) return [];
+    const {run,s,lane}=best, nearEnd=s<run.length/2?.9:run.length-.9;
+    const end=Math.abs(nearEnd-s)>=7?nearEnd:run.length-nearEnd;
+    const count=Math.ceil(Math.abs(end-s)/4);
+    if (count>95) return [];
+    const route=[];
+    for (let i=0;i<=count;i++) {
+      const at=along(run,s+(end-s)*i/count);
+      route.push({x:at.x-at.nx*lane,z:at.z-at.nz*lane});
+    }
+    return route;
+  }
+
+  function companionCrossing(actor, goal, context) {
+    let best=null, nearest=5;
+    for (const end of network?.ends || []) {
+      const gap=Math.hypot(end.x-actor.x,end.z-actor.z);
+      if (gap>=nearest) continue;
+      for (const link of network.linksFrom(end.run,end.end)) {
+        if (link.kind!=='cross') continue;
+        const at=along(link.run,link.end?link.run.length-.6:.6);
+        const landing={x:at.x-at.nx*.9,z:at.z-at.nz*.9};
+        const dx=landing.x-actor.x,dz=landing.z-actor.z,gx=goal.x-actor.x,gz=goal.z-actor.z;
+        if (dx*gx+dz*gz<.72*Math.hypot(dx,dz)*Math.hypot(gx,gz)) continue;
+        const signal=signalFor(link.from,link.to,context.junctions,context.time);
+        if ((signal && signal!=='walk') || crossingObstructed(actor,landing.x,landing.z,context.cars)) continue;
+        nearest=gap;best={from:{x:actor.x,z:actor.z},landing};break;
+      }
+    }
+    return best;
+  }
+
   function canRideBus(person) {
     return !person.gone && !person.reaction && !person.airborne && !person.visit && !person.driverCar && !person.talkingTo &&
       !person.grappled && !person.robbery && !person.roadDetour && ['walk','rest'].includes(person.state);
@@ -1612,6 +1658,16 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
 
   return {
     mesh, people, crossing,
+    cornerWalk,
+    walkWithPlayer(walk,actor,player,dt,context) {
+      const cars=context.cars.filter(car=>Math.abs(car.x-walk.x)<12 && Math.abs(car.z-walk.z)<12);
+      return stepCompanion(walk,actor,player,dt,{
+        present:context.present, floor:heightAt, road:isRoad,
+        clear:(x,z)=>!bodyBlocked(actor,x,z) && Math.abs(heightAt(x,z,actor.y)-actor.y)<.65 && !crossingObstructed(actor,x,z,cars),
+        nearby:()=>neighbours.around(actor,4,[]),
+        crossing:(p,goal)=>companionCrossing(p,goal,context),
+      });
+    },
     nearbyPeople: (person,reach=3) => neighbours.around(person,reach,[]),
     get count() { return people.length; },
     /**
@@ -1706,7 +1762,7 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
         if (people.length > wanted * scale + 6) {
           for (let i = people.length - 1, drop = Math.ceil((people.length - wanted * scale) * .1); i >= 0 && drop > 0; i--) {
             const person = people[i];
-            if ((person.state === 'walk' || (person.state==='rest' && person.run?.plaza)) && !person.resident && !person.driverCar && !visible(person)) { neighbours.remove(person); people.splice(i, 1); drop--; }
+            if ((person.state === 'walk' || (person.state==='rest' && person.run?.plaza)) && !person.resident && !person.driverCar && !person.busWait && !visible(person)) { neighbours.remove(person); people.splice(i, 1); drop--; }
           }
         }
         filled = true;
@@ -1897,6 +1953,44 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
       }
     },
     setExtras(list, bodies = list) { extras = list || []; extraBodies = bodies || []; },
+    // A contact who is still on this sidewalk leaves the ambient crowd for
+    // their visit. An open conversation can finish before they change places.
+    reserveMeetingGuest(key, place, departingActor) {
+      if (key!==meetingKey) {
+        const departing=departingActor?.socialContact?.id===meetingKey ? departingActor : null;
+        if (visitingGuest || departing) {
+          let run=null, near=15;
+          for (const candidate of source || []) {
+            const {distance}=projectRun(candidate,meetingPlace.x,meetingPlace.z);
+            if (distance<near){near=distance;run=candidate;}
+          }
+          if (visitingGuest?.resident) encountered.delete(visitingGuest.resident.id);
+          if (run && people.length<capacity) {
+            const guest=visitingGuest ?? streetWitness(departing);
+            if (visitingGuest) people.push(guest);
+            else {
+              Object.assign(guest,{socialContact:departing.socialContact,voiceKey:departing.voiceKey,mad:0,wait:0,fade:0});
+              const resident=/^resident\/(\d+)$/.exec(meetingKey);
+              if (resident) guest.resident={id:Number(resident[1])};
+            }
+            Object.assign(guest,{x:meetingPlace.x,z:meetingPlace.z,y:heightAt(meetingPlace.x,meetingPlace.z,meetingPlace.y),run});
+            rejoin(guest);neighbours.put(guest);
+          }
+        }
+        meetingKey=key;visitingGuest=null;
+        departingGuest=key ? people.find(person=>streetKey(person)===key) : null;
+      }
+      meetingPlace=place;
+      if (!departingGuest) return true;
+      const slot=people.indexOf(departingGuest);
+      if (slot>=0) {
+        if (departingGuest.talkingTo || departingGuest.visit || departingGuest.driverCar || departingGuest.reaction || departingGuest.busWait ||
+            !['walk','rest','wait'].includes(departingGuest.state)) return false;
+        neighbours.remove(departingGuest);people.splice(slot,1);visitingGuest=departingGuest;
+      }
+      departingGuest=null;
+      return true;
+    },
     busSidewalk,
     queueBusRider(point, angle, {hours, running=false}={}) {
       let nearest=null, distance=running?16:14;
