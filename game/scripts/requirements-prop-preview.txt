@@ -1,0 +1,5 @@
+# CPU-side client for the Microsoft TRELLIS.2 Space. Tested with Python 3.14.
+gradio-client==2.7.2
+huggingface-hub==2.5.0
+trimesh==5.2.2
+Pillow>=10

@@ -1,0 +1,40 @@
+diff --git i/tsr/models/isosurface.py w/tsr/models/isosurface.py
+index 076321b..064daed 100644
+--- i/tsr/models/isosurface.py
++++ w/tsr/models/isosurface.py
+@@ -3,7 +3,6 @@ from typing import Callable, Optional, Tuple
+ import numpy as np
+ import torch
+ import torch.nn as nn
+-from torchmcubes import marching_cubes
+ 
+ 
+ class IsosurfaceHelper(nn.Module):
+@@ -16,6 +15,7 @@ class IsosurfaceHelper(nn.Module):
+ 
+ class MarchingCubeHelper(IsosurfaceHelper):
+     def __init__(self, resolution: int) -> None:
++        from torchmcubes import marching_cubes
+         super().__init__()
+         self.resolution = resolution
+         self.mc_func: Callable = marching_cubes
+diff --git i/tsr/utils.py w/tsr/utils.py
+index 9758f2e..6c93b8b 100644
+--- i/tsr/utils.py
++++ w/tsr/utils.py
+@@ -7,7 +7,6 @@ from typing import Any, Callable, Dict, List, Optional, Tuple, Union
+ import imageio
+ import numpy as np
+ import PIL.Image
+-import rembg
+ import torch
+ import torch.nn as nn
+ import torch.nn.functional as F
+@@ -410,6 +409,7 @@ def remove_background(
+         do_remove = False
+     do_remove = do_remove or force
+     if do_remove:
++        import rembg
+         image = rembg.remove(image, session=rembg_session, **rembg_kwargs)
+     return image
+ 
