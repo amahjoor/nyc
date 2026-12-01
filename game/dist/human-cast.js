@@ -160,23 +160,33 @@ export function chooseVariant(id, random, style = .3) {
   return roll < dressed + .15 ? 0 : 1;
 }
 
-/** The design a number stands for: a member of the cast, in the outfit its thousands say. */
-export function designOf(id, human) {
-  const variant = id >= OFFICERS[0] && id < VARIANT_STEP ? 0 : Math.floor(id / VARIANT_STEP);
-  id %= VARIANT_STEP;
+const ageRanges = {[CHILD]:[10,7], [OLD]:[68,18], [OLDER]:[52,14], [RUNNER]:[19,22]};
+function castMember(id, variant) {
   // Past their own two outfits, each outfit in a member's wardrobe is worn by somebody else of the same kind: another
   // face, age, build, hair and colouring. A hundred members are then several thousand different people.
   const info = memberInfo(id), face=info.officer ? OFFICERS[info.slot] : variant >= 2 ? id + variant * 131 : id;
   const random = mulberry(0x9e3779b1 ^ Math.imul(face + 1, 2654435761));
+  const [youngest, span] = info.officer ? [28,18] : ageRanges[info.kind] ?? [18,32];
+  return {info, random, age:youngest + Math.floor(random() * span)};
+}
+
+export function castAge(member, variant = 0) {
+  return castMember(member, variant).age;
+}
+
+/** The design a number stands for: a member of the cast, in the outfit its thousands say. */
+export function designOf(id, human) {
+  const variant = Math.floor(id / VARIANT_STEP);
+  id %= VARIANT_STEP;
+  const {info, random, age} = castMember(id, variant);
   if (info.officer) {
     const [,height,skin,hair] = patrol[info.slot];
-    const design = somebody(random, human, { sex: Number(info.woman), shares: GROUPS.map(g => Number(g===info.group)), age: 28 + Math.floor(random() * 18) });
+    const design = somebody(random, human, { sex: Number(info.woman), shares: GROUPS.map(g => Number(g===info.group)), age });
     return { ...design, walkStyle:castWalkStyle(id), uniform:info.wardrobe, height, tone:'#'+skin.toString(16), hair,
       top:'male_casualsuit02-top', topColour:null, bottom:'male_elegantsuit01-bottom', bottomColour:'#202939',
       shoes:'shoes01', shoeColour:'#25292d', hat:'none' };
   }
   const shares = GROUPS.map(group => group === info.group ? 1 : 0);
-  const age = info.kind === CHILD ? 10 + Math.floor(random() * 7) : info.kind === OLD ? 68 + Math.floor(random() * 18) : info.kind === OLDER ? 52 + Math.floor(random() * 14) : info.kind === RUNNER ? 19 + Math.floor(random() * 22) : 18 + Math.floor(random() * 32);
   return {...somebody(random, human, { shares, sex: info.woman ? 1 : 0, age, kind: info.line || (info.group === 'white' ? 'european' : null), outfit: info.outfit }),
     ...clothesFor(id, variant),walkStyle:castWalkStyle(id)};
 }

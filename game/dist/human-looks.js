@@ -191,6 +191,6 @@ export function somebody(random, human, { shares = [313, 208, 145, 284, 49], lan
   for (const key of ['african', 'asian', 'european', 'weight', 'muscle', 'height', 'chest', 'firm']) if (Number.isFinite(d[key])) d[key] = Number(d[key].toFixed(3));
   return d;
 }
-function hashOf(text) { let h = 2166136261; for (let i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+export function hashOf(text) { let h = 2166136261; for (let i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
 /** A small seeded source of numbers from 0 to 1. */
 export function mulberry(seed) { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }

@@ -1895,7 +1895,7 @@ function dressPlayer() {
   if(!bodyShop)return;
   const design=tryOnLook || sessionAppearance || loadPerson(),key=JSON.stringify(design);
   phoneHand?.tone(design.tone);
-  if(sim) Object.assign(sim.player,{height:design.height,walkStyle:design.walkStyle});
+  if(sim) Object.assign(sim.player,{height:design.height,walkStyle:design.walkStyle,age:design.age});
   Object.assign(PLAYER_LOOK,{height:design.height,kit:design.sex>.5?KIT.woman:0,
     top:parseInt((design.topColour||'#d7774e').slice(1),16),bottom:parseInt((design.bottomColour||'#1c1d22').slice(1),16),
     skin:parseInt((design.tone||'#b98563').slice(1),16),hair:parseInt((design.hairColour||'#14110f').slice(1),16)});
@@ -4287,6 +4287,7 @@ async function boot() {
       return fee;
     },
     onRecovery:recovery=>travel({x:sim.player.x,z:sim.player.z},recovery)});
+  sim.player.age=loadPerson().age;
   subwayStairs=createSubwayEntrances({scene,physics:sim.streetObjects,heightAt:groundHeight,
     kerbAt:(x,z)=>kerbIndex&&snapToKerb(kerbIndex,x,z,12)});
   const stairOpenings=subwayStairs.openings;

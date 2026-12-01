@@ -13,7 +13,7 @@ import { footHeight, previewSeats, sheetSeats } from '../dist/seating.js';
 import { FIELDS, DEFAULT_DESIGN, tidy, randomDesign, loadDesign, saveDesign } from '../dist/body-designs.js';
 import { createFigures } from '../dist/people-figures.js';
 import { STREET_CLIPS, poseSheet, streetWardrobe } from '../dist/human-crowd.js';
-import { castWalkStyle, OFFICERS, patrolAppearance, patrolLookForMember, memberFor, memberInfo, designOf } from '../dist/human-cast.js';
+import { castWalkStyle, OFFICERS, VARIANT_STEP, patrolAppearance, patrolLookForMember, memberFor, memberInfo, designOf } from '../dist/human-cast.js';
 import { lookOf } from '../dist/human-looks.js';
 import { loadPerson, savePerson } from '../dist/human-designs.js';
 import { gripOffsetFor } from '../dist/body-motion.js';
