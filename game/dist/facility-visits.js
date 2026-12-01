@@ -4,7 +4,7 @@ import { foodId,pantryItem,heldFood,diningTable,beverage } from './shopping.js';
 import { DOOR, roomPoint, roomLocal, roomUnderFire } from './room.js';
 import { floorAt, facePoint, followRoute, peopleInRoom, roomSeatStep, shopAisle, walkingPose } from './room-walk.js';
 import { shopStairRoute } from './shop-entrance.js';
-import { clearTravel, hasStandingRoom } from './pedestrian-motion.js';
+import { clearTravel, hasStandingRoom, pedestrianRadius } from './pedestrian-motion.js';
 import { servingFor,portionKey,isPastry,takeawayServing } from './food-catalog.js';
 import { seatApproach, seatApproachEnd } from './seating.js';
 import { cookDish, workSteps, clearPlate, clearWare, passApproach, stepKitchenChores } from './kitchen-line.js';
@@ -22,7 +22,9 @@ function employees(v) {return v.view.actors.filter(a=>v.room.staff.includes(a.sp
 export function* ask(v, role='server') {
   const {view}=v;
   const staff=employees(v);
-  let employee=staff.find(a=>a.spot.role===role && !a.serviceOwner && !a.requests?.length) || staff.find(a=>a.spot.role===role) || view.clerk || staff[0];
+  const qualified=staff.filter(a=>a.spot.role===role);
+  let employee=qualified.find(a=>!a.serviceOwner && !a.requests?.length) || qualified[0];
+  if(!employee && role!=='barber')employee=view.clerk || staff[0];
   if(!employee)return null;
   employee.requests??=[];
   employee.requests.push(v); v.request=employee;
@@ -31,7 +33,8 @@ export function* ask(v, role='server') {
     yield pause(v.person,'waiting for staff',.22,null,'idle');
     // Nobody waits on one busy member of staff while a colleague stands free.
     if((waited+=.22)<ASK_PATIENCE || employee.escape || employee.gone)continue;
-    const free=employees(v).find(a=>a!==employee && !a.serviceOwner && !a.requests?.length && KITCHEN_ROLES.includes(role)===KITCHEN_ROLES.includes(a.spot.role));
+    const free=employees(v).find(a=>a!==employee && !a.serviceOwner && !a.requests?.length &&
+      (role==='barber' ? a.spot.role==='barber' : KITCHEN_ROLES.includes(role)===KITCHEN_ROLES.includes(a.spot.role)));
     waited=0;
     if(!free)continue;
     employee.requests=employee.requests.filter(req=>req!==v);
@@ -44,7 +47,7 @@ export function done(v) {if(v.employee){release(v.employee);v.employee=null;}}
 function freeSeat(v) {
   const occupied=v.playerSeat?.(), aisle=shopAisle(v.view);
   for(const spot of v.room.seats) {
-    if(v.mode==='barber' && spot.seatKind!=='lounge' && v.room.seats.some(s=>s.seatKind==='lounge'))continue;
+    if(v.mode==='barber' && ['salon','barber'].includes(v.room.place.kind) && spot.fixture?.shape!=='cuttingChair')continue;
     const [x,z]=roomPoint(v.room,spot.a,spot.b);
     if(v.view.occupied.has(spot) || occupied && Math.hypot(x-occupied.x,z-occupied.z)<.25) continue;
     const [fx,fz]=roomPoint(v.room,spot.a+spot.da,spot.b+spot.db);
@@ -346,6 +349,53 @@ function* groceriesVisit(v){
   pay(v);person.carry=slot.id;done(v);leaveQueue(v);
   view.shopping?.shopperStock(v,false);view.claims.delete(slot);v.slot=null;
 }
+function* haircut(v) {
+  const {person,view}=v;
+  const barber=yield* ask(v,'barber');
+  if(!barber)return false;
+  if(!freeSeat(v))return false;
+  yield* sit(v);
+  if(!person.sitting)return false;
+
+  const s=v.spot, aisle=shopAisle(view);
+  const service=v.haircut={};
+  function* stage(actor,phase,seconds,clip) {
+    const task=pause(actor,phase,seconds,actor===barber?s:null,clip);
+    service.stage=phase;
+    service.duration=seconds;
+    service.task=task;
+    yield task;
+  }
+  yield* stage(person,'settling into the chair',1.5,'idle');
+  // A snapped aisle tile can leave the scissors a whole forearm from the head.
+  // Walk to the exact mark, trying the sides if somebody blocks the chair back.
+  let inReach=false;
+  const distance=Math.max(.60,pedestrianRadius(barber)+pedestrianRadius(person)+.07);
+  for(const side of [0,.80,-.80,Math.PI/2,-Math.PI/2]){
+    const angle=v.seat.heading+Math.PI+side;
+    const x=person.x+Math.sin(angle)*distance,z=person.z+Math.cos(angle)*distance;
+    const mark=roomLocal(v.room,x,z);
+    if(Math.abs(mark.a)>v.room.width/2-.18 || mark.b<.18 || mark.b>v.room.depth-.18 ||
+      !hasStandingRoom({x,z,y:view.floor,look:barber.look},peopleInRoom(view,barber)))continue;
+    const path=aisle.route(floorAt(view,barber),mark);
+    if(!path)continue;
+    yield walking(barber,mark,'beside barber chair',path);
+    if(Math.hypot(barber.x-x,barber.z-z)<.075){inReach=true;break;}
+  }
+  if(inReach){
+    yield* stage(barber,'combing sections',2.4,'cutHair');
+    yield* stage(barber,'cutting hair',6.6,'cutHair');
+    if(v.item.design?.hair)person.look.haircut=v.item.design.hair;
+    yield* stage(barber,'styling hair',2.8,'cutHair');
+  }
+  barber.clip='idle';
+  yield walking(barber,barber.spot,'stepping back from the chair',aisle.route(floorAt(view,barber),barber.spot));
+  yield* stage(person,'checking the mirror',1.8,'idle');
+  v.haircut=null;
+  yield* stand(v);
+  return inReach;
+}
+
 function* retail(v,mode) {
   const {person,view}=v;
   const shapes={shoes:'sneaker',apparel:'shirt',phones:'phone',music:'guitar'};
@@ -362,19 +412,20 @@ function* retail(v,mode) {
   let worker=yield* ask(v);
   yield walking(worker,worker.spot,'at counter'); yield pause(worker,'speaking with customer',1.3,floorAt(view,person),'talk');
   leaveQueue(v);
-  if((mode==='shoes'||mode==='barber') && freeSeat(v)) {
-    if(mode==='barber' && view.actors.some(a=>a.spot.role==='barber')){
-      done(v);worker=yield* ask(v,'barber');
-    }
-    if(mode==='shoes')worker.carry='shoebox';
+  if(mode==='barber'){
+    done(v);
+    if(yield* haircut(v))pay(v);
+    done(v);
+    return;
+  }
+  if(mode==='shoes' && freeSeat(v)) {
+    worker.carry='shoebox';
     yield* sit(v);
     const s=v.spot, beside={a:s.a+s.db*.64,b:s.b-s.da*.64};
-    const behind={a:s.a-s.da*.74,b:s.b-s.db*.74};
-    const workAt=mode==='barber' && shopAisle(view).route(floorAt(view,worker),behind) ? behind : beside;
-    yield walking(worker,workAt,mode==='shoes'?'bringing shoes':'beside barber chair');
-    yield pause(worker,mode==='shoes'?'fitting shoes':'cutting hair',mode==='shoes'?2.6:5,s,mode==='shoes'?'crouch':'cutHair');
+    yield walking(worker,beside,'bringing shoes');
+    yield pause(worker,'fitting shoes',2.6,s,'crouch');
     yield* stand(v);
-    if(mode==='shoes')person.carry='shoebox';
+    person.carry='shoebox';
   }
   if(mode==='apparel'){
     const fitting=sample(v,'fittingRoom');
@@ -475,6 +526,7 @@ export function reached(v,task,dt) {
 }
 // A guest who cannot get to where the visit needs them walks back out.
 function bail(v) {
+  v.haircut=null;
   clearWare(v);
   if(v.bailed){v.person.state='walk';v.person.shoppedUntil=(v.view.lastServiceTime||0)+90;v.detach();v.person.visit=null;return;}
   v.bailed=true;v.task=null;
@@ -590,6 +642,7 @@ export function startFacilityVisit(view,person,start,sale,playerSeat,interrupt) 
   v.script=itinerary(v);
   v.bail=()=>bail(v);
   v.detach=(keepSeat=false)=>{
+    v.haircut=null;
     if(person.carry==='cash')person.carry=null;
     if(v.slot){view.shopping?.shopperStock(v,false);view.claims.delete(v.slot);v.slot=null;}
     if(v.drink){view.group?.userData.drinkAt?.(v.drink.pickup,v.drink.kind,false);v.drink=null;}

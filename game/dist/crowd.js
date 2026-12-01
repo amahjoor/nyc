@@ -1899,7 +1899,8 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
         }
         // Stride rate follows pace: about two steps a second at a brisk walk.
         if (!person.visit) person.phase += Math.min(4,person.gaitSpeed || 0)*dt*4.6;
-        to.gaits.setXYZW(at, person.phase, seat && !approaching ? -1 : moving, seat ? weight : 0, look.kit | (woman ? KIT.woman : 0));
+        const kit=person.visit?.haircut ? look.kit & ~KIT.cap : look.kit;
+        to.gaits.setXYZW(at, person.phase, seat && !approaching ? -1 : moving, seat ? weight : 0, kit | (woman ? KIT.woman : 0));
       }
       // Whoever else is drawn with the crowd: sitting, standing, walking at their own pace, or in a movement they name.
       for (const extra of extras) {
@@ -1946,6 +1947,7 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
         const run=nearestRun(actor.x,actor.z);
         if(!run)continue;
         const person=streetWitness({...actor});
+        if(actor.replicaHaircut){person.replicaHaircut=null;person.seat=null;person.sitting=false;}
         Object.assign(person,{run,clip:null,wait:0,bold:false,sample:0,fade:0,
           look:{...actor.look,member:actor.member%VARIANT_STEP,variant:Math.floor(actor.member/VARIANT_STEP),build:1,pace:1.4}});
         rejoin(person);

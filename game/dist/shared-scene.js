@@ -1,4 +1,5 @@
 // Rows carry game data only. Geometry, textures and animation assets come from the installed game.
+import { seatHeight, SEAT_CLIPS } from './seating.js';
 export const SCENE_INTERVAL = 250;
 export const SCENE_RADIUS = 180;
 export const MAX_CARS = 220;
@@ -23,23 +24,46 @@ export function validCar(r) {
 
 export function packActor(p, member, key, pedestrian=false) {
   const l = p.look;
-  return [round(p.x),round(p.y),round(p.z),round(p.heading ?? p.angle,1000),member,
+  const row=[round(p.x),round(p.y),round(p.z),round(p.heading ?? p.angle,1000),member,
     round(l.height), l.top ?? 0,l.bottom ?? 0,l.skin ?? 0,l.hair ?? 0,l.kit || 0,
     p.reaction?.clip || p.clip || (p.sitting ? 'sit' : (p.walkSpeed || p.stride) ? 'walk' : 'idle'),
     round(p.reaction?.time ?? p.time),round(p.phase), round(p.stride ?? Math.min(1,p.walkSpeed || 0)),
     Number(!!p.sitting) | Number(!!p.cycling)<<1 | Number(!!p.subway)<<2 | Number(pedestrian)<<3 | Math.min(3,p.wounds || 0)<<4,
     typeof p.carry === 'string' ? p.carry : '', key, Number(!!p.dead || (p.contactActor || p).health<=0)];
+  const visit=p.sitting ? p.visit : p.clip==='cutHair' && p.serviceOwner;
+  const service=visit?.haircut;
+  if(service?.task && visit.item.design?.hair){
+    const guest=visit.person,height=seatHeight(visit.seat),crown=service.crown;
+    row.push([l.haircut || '',visit.item.design.hair,service.stage,round(Math.max(0,service.task.time)),service.duration,
+      height,visit.seat.seatKind,round(crown?.x ?? guest.x),round(crown?.y ?? guest.y+height+.92*(guest.look.height || 1.76)/1.76),
+      round(crown?.z ?? guest.z),round(service.headScale ?? 1)]);
+  }else if(l.haircut)row.push([l.haircut]);
+  return row;
+}
+const hairStages=['settling into the chair','combing sections','cutting hair','styling hair','checking the mirror'];
+const hairId=id=>typeof id==='string' && /^[a-z\d_-]{1,64}$/.test(id);
+function validHaircut(h){
+  if(!Array.isArray(h))return false;
+  if(h.length===1)return hairId(h[0]);
+  return h.length===11 && (h[0]==='' || hairId(h[0])) && hairId(h[1]) && hairStages.includes(h[2]) &&
+    finite(h[4],30) && h[4]>0 && Number.isFinite(h[3]) && h[3]>=0 && h[3]<=h[4] && finite(h[5],2) && h[5]>0 &&
+    typeof h[6]==='string' && Object.hasOwn(SEAT_CLIPS,h[6]) && h.slice(7,10).every(v=>finite(v)) && finite(h[10],4) && h[10]>0;
 }
 export function validActor(r) {
-  return Array.isArray(r) && r.length === 19 && r.slice(0,11).every(v => finite(v,0xffffff)) &&
+  return Array.isArray(r) && (r.length===19 || r.length===20 && validHaircut(r[19])) && r.slice(0,11).every(v => finite(v,0xffffff)) &&
     Number.isInteger(r[4]) && r[4]>=0 && r[4]<100000 && text(r[11],40) &&
     r.slice(12,16).every(v=>finite(v,1e8)) && text(r[16],40) && Number.isSafeInteger(r[17]) && r[17]>0 && [0,1].includes(r[18]);
 }
 export function unpackActor(r) {
   const [x,y,z,heading,member,height,top,bottom,skin,hair,kit,clip,time,phase,stride,flags,carry] = r;
+  const h=r[19],sitting=!!(flags&1),look={height,top,bottom,skin,hair,kit};
+  if(h?.[0])look.haircut=h[0];
+  const replicaHaircut=h?.length===11?{style:h[1],stage:h[2],task:{time:h[3]},duration:h[4],headScale:h[10],
+    crown:sitting?null:{x:h[7],y:h[8],z:h[9]}}:null;
+  const seat=sitting && replicaHaircut?{seatHeight:h[5],seatKind:h[6]}:null;
   const wounds=(flags>>4)&3;
-  return {sceneId:r[17],pedestrian:!!(flags&8),dead:!!r[18],wounds,wounded:wounds>0,x,y,z,heading,member,look:{height,top,bottom,skin,hair,kit},clip,time,phase,stride,
-    sitting:!!(flags&1),cycling:!!(flags&2),subway:!!(flags&4),carry:carry||null};
+  return {sceneId:r[17],pedestrian:!!(flags&8),dead:!!r[18],wounds,wounded:wounds>0,x,y,z,heading,member,look,clip:seat?null:clip,time,phase,stride,
+    seat,replicaHaircut,sitting,cycling:!!(flags&2),subway:!!(flags&4),carry:carry||null};
 }
 export function validScene(s) {
   return s && Object.keys(s).every(key=>['cars','actors','air','bikes','doors','glass','equipment','props'].includes(key)) && Array.isArray(s.cars) && s.cars.length<=MAX_CARS && s.cars.every(validCar) &&

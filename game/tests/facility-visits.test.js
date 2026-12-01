@@ -48,11 +48,13 @@ function visits(kind,width=7,name=kind) {
           assert.equal(work.task,v.task);
           assert.ok(Math.hypot(v.employee.x-work.x,v.employee.z-work.z)<.9);
         }
-        if(v.phase==='cutting hair' && v.task){
+        if(['combing sections','cutting hair','styling hair'].includes(v.phase) && v.task){
           assert.ok(p.sitting && v.seat.fixture.shape==='cuttingChair');
           assert.equal(v.employee.spot.role,'barber');
-          const point=roomLocal(plan,v.employee.x,v.employee.z);
-          assert.ok(Math.hypot(point.a-v.spot.a,point.b-v.spot.b)<.95);
+          assert.equal(v.employee.clip,'cutHair');
+          assert.equal(v.haircut.task,v.task);
+          assert.ok(Math.hypot(v.employee.x-p.x,v.employee.z-p.z)<.85);
+          if(v.phase==='styling hair')assert.equal(p.look.haircut,v.item.design.hair);
         }
         if(v.phase==='picking up drink' && v.task)assert.ok(group.children.some(c=>c.name==='Drink at pickup' && c.visible));
         if(v.phase.startsWith('Chef · ') && v.task)assert.equal(v.employee.spot.role,'cook');
@@ -134,9 +136,21 @@ test('jeweler gives a sold piece to the buyer and replaces a declined piece for 
   assert.equal(sales.length,2);assert.equal(actors[0].carry,'jewelBag');assert.equal(actors[1].carry,null);
   assert.ok(events.some(e=>!e.show));
 });
+test('barbers and salons finish each queued customer’s cut before releasing the chair',()=>{
+  const service=['settling into the chair','combing sections','cutting hair','styling hair','checking the mirror','standing up'];
+  for(const [kind,name] of [['barber','BARBER'],['salon','ARROJO STUDIO']])for(const width of [4,7]){
+    const {phases,sales,actors}=visits(kind,width,name);
+    assert.equal(sales.length,actors.length);
+    for(const [i,actions] of phases.entries()){
+      assert.deepEqual([...actions].filter(p=>service.includes(p)),service);
+      assert.equal(actors[i].look.haircut,fittingStock(kind)[i].design.hair);
+      assert.ok(!actors[i].sitting && !actors[i].visit);
+    }
+  }
+});
 test('other trades use their own modeled merchandise, workstation or equipment',()=>{
   for(const [kind,name,phase] of [['shoes','FOOT LOCKER','fitting shoes'],['clothes','GU','trying on shirt'],
-    ['music','GUITAR CENTER','auditioning guitar'],['phones','VERIZON','testing handset'],['barber','BARBER','cutting hair'],['salon','ARROJO STUDIO','cutting hair'],
+    ['music','GUITAR CENTER','auditioning guitar'],['phones','VERIZON','testing handset'],
     ['gym','POWERHOUSE GYM','training'],['gym','SOULCYCLE','training'],['gym','SUI YOGA','training']]){
     const {phases,sales}=visits(kind,4,name);
     assert.equal(sales.length,3);assert.ok(phases.some(p=>p.has(phase)),name);

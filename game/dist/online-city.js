@@ -130,6 +130,9 @@ export function createOnlineCity(sim, crowd, gfx, getExtras, setDay, environment
     },
     advance(dt) {
       if(!replica || performance.now()-lastFrameAt>SCENE_INTERVAL*1.5)return;
+      for(const {replicaHaircut} of actors)if(replicaHaircut){
+        const task=replicaHaircut.task;task.time=Math.max(0,task.time-dt);
+      }
       for(const car of sim.cars){
         if(car.controlled || car.onlineDriver || car.parked || car.destroyed)continue;
         car.x+=car.velocityX*dt;car.z+=car.velocityZ*dt;

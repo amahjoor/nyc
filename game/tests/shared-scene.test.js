@@ -1,9 +1,29 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {packActor,packCar,unpackActor,validScene} from '../dist/shared-scene.js';
+import {packActor,packCar,unpackActor,validActor,validScene} from '../dist/shared-scene.js';
 import {createOnlineCity} from '../dist/online-city.js';
 import {createCrowd} from '../dist/crowd.js';
 import {StreetObjects} from '../dist/street-objects.js';
+
+test('nearby players see the same seated haircut, tool targets and finished style',()=>{
+  const client={x:4,y:2,z:3,sitting:true,look:{height:1.75},clip:'idle'};
+  const visit={person:client,seat:{seatKind:'lounge',seatHeight:.55},item:{design:{hair:'short03'}},
+    haircut:{stage:'cutting hair',task:{time:2.4},duration:6.6,headScale:1.1,crown:{x:4.03,y:3.42,z:3.11}}};
+  client.visit=visit;
+  const barber={x:4,y:2,z:2.33,look:{height:1.82},clip:'cutHair',serviceOwner:visit};
+  const record=(person,member)=>{
+    const row=packActor(person,member,member);
+    assert.ok(validActor(row));return unpackActor(row);
+  };
+  const guest=record(client,48),worker=record(barber,7);
+  assert.equal(guest.seat.seatHeight,.55);assert.equal(guest.seat.seatKind,'lounge');
+  assert.equal(guest.replicaHaircut.stage,'cutting hair');assert.equal(guest.replicaHaircut.style,'short03');
+  assert.equal(worker.clip,'cutHair');assert.deepEqual(worker.replicaHaircut.crown,visit.haircut.crown);
+  assert.equal(worker.replicaHaircut.task.time,2.4);
+  client.visit=null;client.sitting=false;client.look.haircut='short03';
+  const finished=record(client,48);assert.equal(finished.look.haircut,'short03');assert.equal(finished.replicaHaircut,null);
+  const row=packActor(barber,7,7);row[19][4]=0;assert.equal(validActor(row),false);
+});
 
 test('scene records preserve actor outfits, patrol identity, vehicle glazing and collision geometry',()=>{
   const police={id:'unit',type:'police',unit:'esu',color:'#223344',x:11.123,y:3,z:20,
