@@ -3,7 +3,9 @@ import { localPoint, worldPoint, turnBetween, clamp } from './subway-space.js';
 import { FARE } from './subway-service.js';
 import { payFor } from './money.js';
 
-const WIDTH=1.28, FRONT=4, REAR=-1.8, DWELL=11, WEEK=7*86400;
+export const BUS_HALF_WIDTH=1.28, BUS_HALF_LENGTH=6, BUS_FRONT_DOOR=4, BUS_REAR_DOOR=-1.8, BUS_FLOOR=.36;
+export const BUS_DOOR_SECONDS=.65;
+const WIDTH=BUS_HALF_WIDTH, FRONT=BUS_FRONT_DOOR, REAR=BUS_REAR_DOOR, DWELL=11, WEEK=7*86400;
 const inDoor=(z,door)=>Math.abs(z-door)<.43;
 export const busClock=(now,base)=>now+Math.round((base-now)/WEEK)*WEEK;
 
@@ -42,7 +44,7 @@ export function createScheduledBus(network,service,{kerb,heightAt,model}){
   function dock(i){
     const stop=stops[i],onRoute=routeFrame(along[i]);
     if(docks.has(i))return docks.get(i);
-    const edge=kerb(stop.x,stop.z);
+    const edge=kerb(stop.x,stop.z,onRoute.angle);
     const curbAngle=edge?Math.atan2(-edge.nz,edge.nx):onRoute.angle;
     // A nearby corner can supply the opposite curb. Keep the surveyed route
     // heading if its curb normal would make this bus drive against traffic.
@@ -67,6 +69,10 @@ export function createScheduledBus(network,service,{kerb,heightAt,model}){
   }
   const bus={model,service,stops,arrivals,departures,index:k,frame:null,door:0,requested:false,
     fare:busFare(pattern.line.name),allDoors:pattern.line.name.endsWith('-SBS'),
+    frameAtStop(i){
+      const frame=dock(i);
+      return {...frame,y:heightAt(frame.x,frame.z)};
+    },
     update(clock,occupied=false){
       const now=busClock(clock,base);
       this.finished=now>departures[last]+2 && !occupied;
@@ -90,7 +96,7 @@ export function createScheduledBus(network,service,{kerb,heightAt,model}){
         const t=f<ramp?f*f/(2*ramp*(1-ramp)):f>1-ramp?1-(1-f)**2/(2*ramp*(1-ramp)):(f-ramp/2)/(1-ramp);
         frame=interpolate(i,t);
       }
-      this.door=this.docked?clamp(Math.min(now-start,terminal&&occupied?1:end-now)/.65,0,1):0;
+      this.door=this.docked?clamp(Math.min(now-start,terminal&&occupied?1:end-now)/BUS_DOOR_SECONDS,0,1):0;
       this.frame={...frame,y:heightAt(frame.x,frame.z)};
       this.canBoard=this.door>=.98 && !terminal && !pattern.noBoard.has(i);
       this.canExit=this.door>=.98 && !pattern.noExit.has(i);
@@ -107,7 +113,7 @@ export function createScheduledBus(network,service,{kerb,heightAt,model}){
 export function busStreetContact(bus,p,previous,allowBoard=true){
   if(!bus.frame || Math.abs(p.y-bus.frame.y)>.85)return null;
   const a=localPoint(bus.frame,previous),b=localPoint(bus.frame,p);
-  if(Math.abs(b.z)>6.2 || Math.abs(b.x)>WIDTH+.22)return null;
+  if(Math.abs(b.z)>BUS_HALF_LENGTH+.2 || Math.abs(b.x)>WIDTH+.22)return null;
   const door=bus.canBoard && (inDoor(b.z,FRONT) || bus.allDoors && inDoor(b.z,REAR)) && allowBoard;
   if(door && a.x<=-WIDTH+.02 && b.x>a.x){
     if(b.x>=-WIDTH)return {x:b.x,z:b.z};
@@ -160,7 +166,7 @@ export function createBusPassenger(bus,at,{sim,turnCamera,exit,paid}){
       const through=bus.canExit && vestibule(z);
       x=clamp(x+dx,through?-1.65:vestibule(z)?-1.05:-.46,.46);
       if(!this.reader || !bus.docked)evade();
-      const point=worldPoint(frame,x,.36,z);
+      const point=worldPoint(frame,x,BUS_FLOOR,z);
       Object.assign(p,{...point,speed:Math.hypot(dx,dz)/dt,grounded:true,vy:0});
       if(through && x< -WIDTH){
         // Clear the door contact volume and land on the sidewalk side.

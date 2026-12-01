@@ -343,6 +343,18 @@ export class Work {
 
   street(message='', person=this.pedestrian()) {
     const rows = [];
+    if(person?.drivingBus){
+      const bus=person.drivingBus;
+      const reply=line=>{
+        if(!this.canTalk(person))return;
+        this.speak(person,line);
+        this.street(line,person);
+      };
+      rows.push(option('Say hello','',()=>reply(greetPerson(this,person))),
+        option('What’s the next stop?','',()=>reply(bus.index===bus.stops.length-1 ? 'This is the last stop.' : `Next stop is ${bus.next.name}.`)));
+      this.streetMenu(person,bus.service.pattern.line.name+' bus driver',message,rows);
+      return;
+    }
     if(person?.post?.unit){
       const unit=person.post.unit;
       const answers={

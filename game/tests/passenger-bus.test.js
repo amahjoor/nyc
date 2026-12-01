@@ -2,7 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createTransitNetwork } from '../dist/transit-network.js';
 import { busFare,busStreetContact,createBusPassenger,createScheduledBus } from '../dist/passenger-bus.js';
-import { worldPoint } from '../dist/subway-space.js';
+import { createBusRiders } from '../dist/bus-riders.js';
+import { createCrowd, dress, seeded } from '../dist/crowd.js';
+import { localPoint, worldPoint } from '../dist/subway-space.js';
 
 function schedule(route='M'){
   const network=createTransitNetwork({week:'fixture',
@@ -68,4 +70,88 @@ test('a stop request stays lit through a pickup-only call',()=>{
   ride.interact();ride.interact();
   bus.update(195,true);assert.ok(bus.requested);assert.equal(bus.canExit,false);
   bus.update(267,true);assert.equal(bus.requested,false);assert.ok(bus.canExit);
+});
+
+function sidewalkBus(){
+  const network=createTransitNetwork({week:'fixture',stops:[[0,0,'First','bus:1'],[0,35,'Second','bus:2'],[0,70,'Third','bus:3']],
+    lines:{'bus:M':['M1','Local','000000']},shapes:[[0,0,0,70]],
+    patterns:[{line:'bus:M',head:'Third',shape:0,stops:[0,1,2],noExit:[1]}]});
+  const service=network.departures(network.stops[0],95,{profiles:[[[[0,24,48],[],[[100,127]]]]]})[0];
+  return createScheduledBus(network,service,{heightAt:()=>0,kerb:(_x,z)=>({x:0,z,nx:1,nz:0})});
+}
+
+test('a sidewalk NPC waits, boards through the door, rides seated and walks away at a permitted stop',()=>{
+  const bus=sidewalkBus();
+  const walks=[{points:[[0,-18],[0,90]],normals:[[1,0]],lengths:[0,108],length:108,depth:3}];
+  const crowd=createCrowd({life:{crowding:()=>.09,wardrobe:()=>({casual:1})},random:seeded(27)});
+  const riders=createBusRiders(bus,13);
+  const step=time=>{
+    bus.update(time);
+    riders.update(time,.05,crowd);
+    crowd.update(.05,{walks,focus:bus.frame,time});
+    const drivers=[],passengers=[];
+    riders.draw(drivers,passengers);
+    return {driver:drivers[0],passenger:passengers[0]};
+  };
+  // Start with the normal sidewalk population, then observe the same person at each stage.
+  step(76);
+  let waiting,boarding,seated,driver,exiting;
+  for(let i=0;i<1405;i++){
+    const time=78+i*.05, frame=step(time);
+    driver??=frame.driver;
+    waiting??=crowd.people.find(person=>person.busWait);
+    if(frame.passenger?.contactActor!==waiting || !waiting)continue;
+    assert.ok(!crowd.people.includes(waiting),'the rider has one active body');
+    if(frame.passenger.sitting){
+      seated=frame.passenger;
+      if(bus.index===1)assert.ok(!bus.canExit);
+    }else if(bus.index===0){
+      boarding=frame.passenger;
+      const local=localPoint(bus.frame,boarding);
+      if(local.x< -1.12)assert.ok(Math.abs(local.z-4)<1.3,'boarding uses the front vestibule');
+    }else if(bus.index===2)exiting=frame.passenger;
+  }
+  assert.ok(waiting && boarding && seated,"the waiting NPC became the bus's seated passenger");
+  assert.equal(driver.clip,'drive');assert.ok(Number.isInteger(driver.look.member));
+  assert.equal(seated.look,waiting.look,'the passenger retains their original cast member and clothes');
+  assert.ok(exiting,'the passenger walks out at the terminal');
+  assert.ok(crowd.people.includes(waiting),'the same NPC returns to the crowd');
+  assert.ok(waiting.z>62 && waiting.x<0,'the NPC continues on the destination sidewalk');
+  riders.reset();crowd.dispose();
+});
+
+for(const blocked of [false,true])test(`a late runner ${blocked?'misses a bus when the path is blocked':'boards behind the regular rider and sits as the bus pulls away'}`,()=>{
+  const bus=sidewalkBus(), departure=bus.departures[0];
+  const run={points:[[0,-25],[0,90]],normals:[[1,0]],lengths:[0,115],length:115,depth:3};
+  const walks=[run], crowd=createCrowd({life:{crowding:()=>0,wardrobe:()=>({casual:1})},
+    blocked:(_x,z)=>blocked && z>-3 && z< -2});
+  const riders=createBusRiders(bus,0);
+  const walker=z=>({run,s:25+z,lane:.64,way:-1,x:-.64,y:0,z,look:{...dress('casual',seeded(59)),pace:1.4},
+    state:'walk',age:2,heading:Math.PI,phase:0,shove:[0,0],steerX:0,steerZ:0});
+  const regular=walker(0), late=walker(-13.2);
+  crowd.people.push(regular);
+  let ran=false, seated=false, movingInAisle=false, returned=false;
+  for(let i=0;i<1170;i++){
+    const time=92+i*.05;
+    if(i===40)crowd.people.push(late);
+    bus.update(time);riders.update(time,.05,crowd);
+    crowd.update(.05,{walks,focus:bus.frame,time});
+    const passengers=[];
+    riders.draw([],passengers);
+    if(late.busWait?.running && late.walkSpeed>2.2)ran=true;
+    const aboard=passengers.find(rider=>rider.contactActor===late);
+    if(aboard){
+      assert.ok(!crowd.people.includes(late));
+      if(time<departure)assert.ok(passengers.some(rider=>rider.contactActor===regular && rider.sitting));
+      if(time>departure && bus.index===0 && !aboard.sitting)movingInAisle=true;
+      seated ||= aboard.sitting;
+    }
+    if(time>departure && !late.busWait && crowd.people.includes(late) && late.state==='walk')returned=true;
+  }
+  assert.ok(ran,'the commuter jogs along the sidewalk');
+  assert.equal(seated,!blocked);
+  assert.equal(movingInAisle,!blocked);
+  assert.ok(returned,'the same NPC returns to ordinary sidewalk walking');
+  assert.equal(bus.departures[0],departure,'the bus did not wait for the runner');
+  riders.reset();crowd.dispose();
 });

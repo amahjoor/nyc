@@ -300,9 +300,15 @@ function loadBusTimes(){
 
 function streetBusService(network,times){
   return streetBuses ||= createStreetBuses({network,timetable:times,scene,sim,
-    kerb:(x,z)=>kerbIndex&&snapToKerb(kerbIndex,x,z,14),heightAt:(x,z)=>streetSurface(x,z,{mode:'drive',referenceHeight:groundHeight(x,z)})?.elevation??groundHeight(x,z),
+    kerb:(x,z,angle)=>kerbIndex&&snapToKerb(kerbIndex,x,z,14,edge=>edge.nx*Math.cos(angle)-edge.nz*Math.sin(angle)>.5),
+    heightAt:(x,z)=>streetSurface(x,z,{mode:'drive',referenceHeight:groundHeight(x,z)})?.elevation??groundHeight(x,z),
     turnCamera:delta=>{yaw+=delta;},paid:()=>{saveProgress('Bus fare');announce('Bus fare paid');},
     onExit:()=>{if(!subwayVisit)$('subway-status').hidden=true;chaseHeight=null;snapChase=true;}});
+}
+function nearbyBusDriver(){
+  const ride=sim?.busPassenger;
+  if(ride && ride.z>2.8 && !sim.player.armed && !sim.ending && !crowd?.roleHurt(ride.bus.actors.driver))return ride.bus.actors.driver;
+  return null;
 }
 // The subway also writes this shared panel directly between bus rides.
 function setTransitText(id,value){
@@ -519,7 +525,7 @@ document.addEventListener('change',event=>{
 const canvas=$('world');
 function interfaceKey(event){
   if(atmTerminal?.active)return atmTerminal.key(event);
-  if(interaction?.open && event.code==='KeyM' && event.target?.id!=='street-line'){
+  if(interaction?.open && (event.code==='KeyM' || sim?.busPassenger && event.code==='KeyG') && event.target?.id!=='street-line'){
     if(!event.repeat)interaction.close();
     return true;
   }
@@ -957,6 +963,11 @@ function action(name,event) {
   }
   if(sim.busPassenger && name==='interact'){
     if(!mapOpen&&!paused&&!traveling)sim.busPassenger.interact();
+    return;
+  }
+  if(sim.busPassenger && name==='shop'){
+    const driver=nearbyBusDriver();
+    if(driver && !mapOpen && !paused && !traveling)work.street('',driver);
     return;
   }
   if(sim.busPassenger && !['pause','map','cash','phone','inventory'].includes(name))return;
@@ -2952,6 +2963,8 @@ function syncScene(dt,controls) {
         stride:cabin && !sitting && gig.stage!=='pickup'?.65:0,phase:elapsed*5});
     }
   }
+  const busDrivers=[];
+  streetBuses?.drawActors(busDrivers,extras,started&&!cityView&&!aloft&&!traveling&&!subwayVisit);
   for(let i=0;i<extras.length;i++)extras[i]=crowd.injuredFigure(extras[i],dt);
   if(onlineCity && !onlineCity.replica){
     sharedExtras=extras.filter(actor=>actor.look!==PLAYER_LOOK);
@@ -2960,7 +2973,7 @@ function syncScene(dt,controls) {
       if(officer.look && !sharedExtras.some(a=>a.contactActor===officer))sharedExtras.push({...officer,contactActor:officer,heading:officer.angle,clip:officer.reaction?.clip || (officer.aiming?'aim':undefined)});
     }
   }
-  const localActors=[];
+  const localActors=busDrivers.slice();
   const cityActors=(onlineCity?.replica?onlineCity.actors:extras).concat(localActors.map(actor=>crowd.injuredFigure(actor,dt)));
   shotFigures=cityActors;
   const bodies=onlineCity?.replica?onlineCity.actors:pedestrians;
@@ -3471,7 +3484,7 @@ function frame(now) {
     if(switchShot.active)controls={forward:0,turn:0,brake:false,run:false,moveX:0,moveZ:0};
     if(switchShot.active!==switchShotLive){switchShotLive=switchShot.active;for(const id of ['hud','mission-panel','wanted','touch-controls'])$(id).classList.toggle('switch-shot',switchShotLive);}
     if(!paused&&!traveling&&!cityView&&!mapOpen&&bootReady){
-      if(subwayVisit && interaction?.open)controls={};
+      if((subwayVisit || sim.busPassenger) && interaction?.open)controls={};
       if(!subwayVisit && !sim.busPassenger)selectDoorway();
       const p=sim.player,previous={x:p.x,z:p.z};
       if(!streetBuses && transitNetwork && busStops?.stops.length && sim.elapsed>=busRetryAt){
@@ -3479,7 +3492,7 @@ function frame(now) {
         loadBusTimes().then(times=>streetBusService(transitNetwork,times)).catch(()=>{});
       }
       const busTime=weekday*86400+gfx.hours*3600;
-      busClockLocal=!subwayVisit && streetBuses?.update(busTime,dt,p);
+      busClockLocal=!subwayVisit && streetBuses?.update(busTime,dt,p,onlineCity?.replica?null:crowd);
       // The city normally advances 48 times faster. Near a bus use real
       // seconds so a scheduled stop lasts long enough to actually walk aboard.
       if(busClockLocal)setTransitClock(busTime+dt);
@@ -3509,7 +3522,8 @@ function frame(now) {
     $('subway-status').hidden=false;
     setTransitText('subway-location',pattern.line.name+'  '+pattern.head);
     setTransitText('subway-service',bus.docked?'At '+bus.stops[bus.index].name:'Next stop · '+bus.next.name);
-    setTransitText('subway-action',ride.reader?'E · Pay $'+bus.fare.toFixed(2)+' fare · Walk down the aisle to skip':bus.canExit?'Walk through an open door to exit':bus.requested?'Stop requested':'E · Request next stop');
+    const prompt=ride.reader?'E · Pay $'+bus.fare.toFixed(2)+' fare · Walk down the aisle to skip':bus.canExit?'Walk through an open door to exit':bus.requested?'Stop requested':'E · Request next stop';
+    setTransitText('subway-action',prompt+(nearbyBusDriver()?' · G · Talk to driver':''));
   }
   const flash = input.headlightFlash;
   if (flash!==flashingHeadlightCar) {

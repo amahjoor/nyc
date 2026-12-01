@@ -306,7 +306,7 @@ export function inviteCustomer(view, people, time, sale, playerSeat = () => null
   for (const person of people) {
     const trip=person.driverCar?.errand;
     if (trip && (trip.phase!=='waiting' || trip.shop.id!==view.plan.place.id)) continue;
-    if (person.state !== 'walk' || (!person.run && !trip) || person.age < .5 || time < (person.shoppedUntil || 0)) continue;
+    if (person.state !== 'walk' || person.busWait || (!person.run && !trip) || person.age < .5 || time < (person.shoppedUntil || 0)) continue;
     const start = roomLocal(room, person.x, person.z);
     const street=view.entry?.stairs && view.groundAt ? view.groundAt(person.x,person.z) : view.floor;
     if (Number.isFinite(person.y) && Math.abs(person.y - street) > 1.6) continue;

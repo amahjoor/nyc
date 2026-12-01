@@ -55,10 +55,11 @@ export function indexKerbs(walks = []) {
  * The nearest point of any kerb within `reach` of (x, z): where it is, which
  * way the roadway lies (`nx`, `nz`) and which way the kerb runs. Null if none.
  */
-export function snapToKerb(kerbs, x, z, reach = 9) {
+export function snapToKerb(kerbs, x, z, reach = 9, matches = null) {
   let best = null;
   for (let gx = Math.floor((x - reach) / CELL); gx <= Math.floor((x + reach) / CELL); gx++) for (let gz = Math.floor((z - reach) / CELL); gz <= Math.floor((z + reach) / CELL); gz++) {
     for (const s of kerbs.get(`${gx},${gz}`) || []) {
+      if(matches && !matches(s))continue;
       const dx = s.bx - s.ax, dz = s.bz - s.az, length2 = dx * dx + dz * dz || 1;
       const t = Math.max(0, Math.min(1, ((x - s.ax) * dx + (z - s.az) * dz) / length2)), px = s.ax + dx * t, pz = s.az + dz * t, d = Math.hypot(px - x, pz - z);
       if (d <= reach && (!best || d < best.distance)) { const length = Math.sqrt(length2); best = { x: px, z: pz, nx: s.nx, nz: s.nz, tx: dx / length, tz: dz / length, distance: d, room: Math.min(s.before + t * length, s.after + (1 - t) * length) }; }

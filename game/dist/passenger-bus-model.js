@@ -22,22 +22,9 @@ function sideWall(body,windows,side,start,end) {
   body.box([x,1.99,end-.025],[.073,1.33,.05],black);
 }
 
-function operator(body) {
-  const skin=0x905f43,shirt=0x91abc8;
+function driverCab(body) {
   body.box([-.66,.71,4.91],[.55,.18,.58],black);
   body.box([-.66,1.03,4.63],[.52,.62,.095],black);
-  body.oval([-.66,1.19,4.91],[.23,.38,.15],shirt);
-  body.oval([-.66,1.69,4.93],[.135,.175,.132],skin);
-  body.oval([-.66,1.82,4.92],[.145,.075,.14],navy);
-  body.oval([-.66,1.8,5.035],[.125,.022,.105],navy);
-  for(const dx of [-.13,.13]){
-    const x=-.66+dx;
-    body.rod([x,.82,4.90],[x,.77,5.23],.093,navy);
-    body.rod([x,.77,5.23],[x,.43,5.32],.074,navy);
-    body.oval([x,.422,5.38],[.085,.06,.13],black);
-    body.rod([x+dx*.52,1.39,4.95],[x+dx*.65,1.16,5.12],.069,shirt);
-    body.rod([x+dx*.65,1.16,5.12],[x,1.21,5.37],.048,skin);
-  }
   body.box([-.66,1.1,5.61],[.96,.27,.49],black,[-.1,0,0]);
   const wheel=new THREE.TorusGeometry(.20,.022,7,24);
   body.add(wheel,black,[-.66,1.24,5.38],[-.75,0,0]);
@@ -168,7 +155,7 @@ export function createPassengerBusModel({createCanvas=()=>document.createElement
   rearReaderParts.box([.98,1.36,-1.07],[.21,.28,.12],black);
   rearReaderParts.box([.98,1.38,-1.14],[.15,.13,.02],0x70c3a8,null,'lamp');
   const rearReader=rearReaderParts.finish();shell.add(rearReader);
-  operator(body);
+  driverCab(body);
   for(const z of [4.84,-2.69]){
     body.box([0,2.5,z+.029],[1.15,.345,.05],black);
     body.box([0,2.727,z+.029],[.13,.14,.05],steel);

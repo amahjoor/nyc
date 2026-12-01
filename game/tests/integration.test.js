@@ -3728,7 +3728,10 @@ test('transit map and curbside boarding follow a scheduled bus to its downstream
     await app.until(()=>game.map.transit.network);
     const network=game.map.transit.network;
     const pattern=network.patterns.find(p=>p.line.id==='bus:M1'&&p.stops.length>20);
-    const first=network.stops[pattern.stops[5]],last=network.stops[pattern.stops[18]];
+    const stops=pattern.stops.map(id=>network.stops[id]);
+    const first=stops.find(stop=>stop.name==='BROADWAY/W 3 ST');
+    const last=stops.find(stop=>stop.name==='BROADWAY/SPRING ST');
+    assert.ok(first && last);
     game.map.setPlayer(first);game.map.setPin(last);
     assert.ok(game.map.transit.trip?.legs.length);
     assert.match(app.elements.get('transit-itinerary').textContent,/Board /);
@@ -3747,15 +3750,34 @@ test('transit map and curbside boarding follow a scheduled bus to its downstream
     const vehicle=()=>[...game.streetBuses.vehicles].find(b=>b.stops[b.index]===first && b.canBoard && b.service.pattern.line.name==='M1');
     for(let n=0;!vehicle() && n<140;n++)app.frames(1,100);
     const bus=vehicle();assert.ok(bus,'scheduled M1 opens at its mapped curb');
+    const drivers=[];
+    game.streetBuses.drawActors(drivers,[],true);
+    assert.ok(drivers.some(driver=>driver.clip==='drive' && Number.isInteger(driver.look.member) &&
+      Math.hypot(driver.x-bus.frame.x,driver.z-bus.frame.z)<6),'the live bus has a driver from the regular cast');
     const {frame}=bus,curb=worldPoint(frame,-1.77,0,4);
     assert.equal(game.map.open,false);
     assert.ok(Math.hypot(curb.x-pole.x,curb.z-pole.z)<17);
+    const sidewalk=worldPoint(frame,-2.12,0,4);
+    assert.ok(game.crowd.busSidewalk(sidewalk,frame.angle),'the front door connects to the mapped sidewalk');
     sim.travelTo({...curb,exact:true});app.face(frame.angle+Math.PI/2);
     app.key('KeyW');
     for(let n=0;!sim.busPassenger && n<25;n++)app.frames(1,100);
     app.key('KeyW',false);assert.equal(sim.busPassenger?.bus,bus);
     assert.equal(sim.cash,10);
+    app.key('KeyG');app.key('KeyG',false);
+    const question=name=>options.children.find(row=>row.children[0]?.textContent===name);
+    assert.ok(question('Say hello'));
+    question('What’s the next stop?').click();
+    assert.equal(app.elements.get('interaction-message').textContent,`Next stop is ${bus.next.name}.`);
+    app.key('KeyG');app.key('KeyG',false);
     app.key('KeyE');app.key('KeyE',false);assert.equal(sim.cash,7);
+    const seatedRider=()=>{
+      const passengers=[];
+      bus.actors.draw([],passengers);
+      return passengers.find(rider=>rider.sitting);
+    };
+    for(let n=0;!seatedRider() && bus.canBoard && n<160;n++)app.frames(1,100);
+    assert.ok(seatedRider(),'a Broadway pedestrian boards the same scheduled bus as the player');
     const next=bus.index+1;
     // Advance the city clock to the next published call without skipping
     // the normal bus update, passenger movement, or door checks.

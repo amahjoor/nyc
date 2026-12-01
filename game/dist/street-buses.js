@@ -1,5 +1,6 @@
 import { busClock, busStreetContact, createBusPassenger, createScheduledBus } from './passenger-bus.js';
 import { createPassengerBusModel } from './passenger-bus-model.js';
+import { createBusRiders } from './bus-riders.js';
 
 const range=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 
@@ -14,10 +15,12 @@ export function createStreetBuses({network,timetable,scene,kerb,heightAt,sim,pai
     bus.update(now);
     if(bus.finished || !selected && range(bus.frame,player)>210)return;
     bus.model=pool.pop()||createPassengerBusModel();
+    bus.actors=createBusRiders(bus,service.pattern.index+busClock(service.base,0));
     scene.add(bus.model.root);buses.set(key,bus);
     return bus;
   }
   function remove(key,bus){
+    bus.actors.reset();
     bus.model.root.removeFromParent();pool.push(bus.model);buses.delete(key);
   }
   function leave(){
@@ -32,7 +35,7 @@ export function createStreetBuses({network,timetable,scene,kerb,heightAt,sim,pai
       this.reset();add(service,now,sim.player,true);scanIn=0;
       return now;
     },
-    update(now,dt,player){
+    update(now,dt,player,crowd){
       const jumped=lastClock!=null && Math.abs(busClock(now,lastClock)-lastClock)>15;
       lastClock=now;
       if((scanIn-=dt)<=0 || jumped || !focus || range(player,focus)>45){
@@ -51,10 +54,17 @@ export function createStreetBuses({network,timetable,scene,kerb,heightAt,sim,pai
       for(const [key,bus] of buses){
         bus.update(now,bus===visit?.bus);
         if(bus.finished || bus!==visit?.bus && range(bus.frame,player)>255){remove(key,bus);continue;}
+        bus.actors.update(now,dt,crowd);
         bus.draw();
         if(range(bus.frame,player)<85)localClock=true;
       }
       return localClock;
+    },
+    drawActors(drivers,passengers,visible){
+      for(const bus of buses.values()){
+        bus.model.root.visible=visible;
+        if(visible)bus.actors.draw(drivers,passengers);
+      }
     },
     streetStep(previous,allowBoard){
       if(visit || sim.player.mode!=='walk' || sim.room || sim.subway || sim.seat)return;

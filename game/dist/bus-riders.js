@@ -1,0 +1,160 @@
+import { dress, KIT, seeded } from './crowd.js';
+import { BUS_DOOR_SECONDS, BUS_FLOOR, BUS_FRONT_DOOR, BUS_REAR_DOOR, BUS_HALF_WIDTH, busClock } from './passenger-bus.js';
+import { localPoint, worldPoint } from './subway-space.js';
+
+const AISLE=.02, WALK_PACE=2.15;
+const SEATS=[[.93,3.2],[-.93,2.51],[.93,1.82],[-.93,1.13],[.93,-.25],[.93,-.94],[.93,-2.33],[-.93,-3.02]]
+  .map(([x,z])=>({x,z}));
+const PASSENGER_SEAT={seatKind:'chair',seatHeight:.456};
+const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
+const walkingTime=(from,path)=>path.reduce((sum,p,i)=>sum+distance(p,path[i-1]||from),0)/WALK_PACE;
+
+export function createBusRiders(bus, seed) {
+  const look={...dress('office',seeded(seed)),top:0x91abc8,bottom:0x123c72};
+  look.kit&=~(KIT.bag|KIT.backpack);
+  const driver={look,clip:'drive',sitting:true,time:0,drivingBus:bus,onTransport:true};
+  const riders=[];
+  const {pattern,base}=bus.service;
+  const exits=bus.stops.map((_,i)=>i).filter(i=>!pattern.noExit.has(i));
+  let queue=null, transfer=null, activeCrowd=null;
+
+  function releaseQueue(){
+    if(queue?.person)activeCrowd.releaseBusWait(queue.person);
+    if(queue?.late)activeCrowd.releaseBusWait(queue.late);
+    queue=null;
+  }
+
+  function finishTransfer(completed){
+    const rider=transfer;
+    transfer=null;
+    if(!rider.exiting && (completed || rider.x>=-BUS_HALF_WIDTH)){
+      Object.assign(rider,{...rider.seat,y:BUS_FLOOR,heading:rider.seat.x>0?-Math.PI/2:Math.PI/2});
+    }else{
+      riders.splice(riders.indexOf(rider),1);
+      activeCrowd.leaveBus(rider.person,rider.sidewalk,rider.frame.angle);
+    }
+  }
+
+  function walkThroughDoor(dt){
+    const rider=transfer;
+    let budget=WALK_PACE*dt;
+    while(budget>0 && rider.path.length){
+      const point=rider.path[0], gap=distance(rider,point);
+      if(gap>.001)rider.heading=Math.atan2(point.x-rider.x,point.z-rider.z);
+      if(gap>budget){
+        const t=budget/gap;
+        for(const axis of ['x','y','z'])rider[axis]+=(point[axis]-rider[axis])*t;
+        return;
+      }
+      Object.assign(rider,point);rider.path.shift();budget-=gap;
+    }
+    if(!rider.path.length)finishTransfer(true);
+  }
+
+  function startExit(rider,crowd,now){
+    const frame=bus.frame;
+    for(const z of [BUS_REAR_DOOR,BUS_FRONT_DOOR]){
+      const sidewalk=crowd.busSidewalk(worldPoint(frame,-2.12,0,z),frame.angle);
+      if(!sidewalk)continue;
+      const outside={...localPoint(frame,sidewalk),y:sidewalk.y-frame.y};
+      const path=[{x:AISLE,y:BUS_FLOOR,z:rider.z},{x:AISLE,y:BUS_FLOOR,z},
+        {x:-BUS_HALF_WIDTH+.16,y:BUS_FLOOR,z},{x:-BUS_HALF_WIDTH-.16,y:outside.y,z},outside];
+      if(now+walkingTime(rider,path)+.75>bus.departures[bus.index] && bus.index!==bus.stops.length-1)continue;
+      Object.assign(rider,{sidewalk,frame,path,exiting:true,call:bus.index});
+      transfer=rider;
+      return true;
+    }
+    return false;
+  }
+
+  function startBoarding(now,crowd,late=false){
+    const seat=SEATS.find(seat=>!riders.some(rider=>rider.seat===seat));
+    const person=late?queue.late:queue.person;
+    if(!seat || !person)return;
+    const point=late?queue.latePoint:queue.point,frame=bus.frame,z=BUS_FRONT_DOOR;
+    const start={...localPoint(frame,person),y:person.y-frame.y};
+    if(start.x>-BUS_HALF_WIDTH || Math.abs(start.y)>.8)return;
+    const path=[{x:-BUS_HALF_WIDTH-.20,y:start.y,z},{x:-BUS_HALF_WIDTH+.16,y:BUS_FLOOR,z},
+      {x:AISLE,y:BUS_FLOOR,z},{x:AISLE,y:BUS_FLOOR,z:seat.z},{...seat,y:BUS_FLOOR}];
+    const deadline=bus.departures[bus.index]-(late?BUS_DOOR_SECONDS:.85);
+    const boardingPath=late?path.slice(0,2):path;
+    if(now+walkingTime(start,boardingPath)>=deadline || !crowd.boardBus(person,point))return;
+    const firstExit=exits.findIndex(i=>i>bus.index);
+    const exit=exits[Math.min(exits.length-1,firstExit+1+((seed+bus.index+riders.length) & 1))];
+    const rider={person,...start,seat,exit,heading:person.heading-frame.angle,sidewalk:point,frame,path,call:bus.index};
+    if(late)queue.late=null;
+    else {queue.person=null;queue.boarded=(queue.boarded||0)+1;}
+    riders.push(rider);transfer=rider;
+  }
+
+  return {
+    driver,
+    update(clock,dt,crowd){
+      if(activeCrowd!==crowd){this.reset();activeCrowd=crowd;}
+      driver.time+=dt;
+      if(!crowd || !dt)return;
+      const now=busClock(clock,base);
+      if(transfer && !crowd.roleHurt(transfer.person)){
+        const stillAtStop=transfer.call===bus.index && bus.docked;
+        const inside=transfer.x>=-BUS_HALF_WIDTH;
+        if(transfer.exiting ? !stillAtStop : !inside && (!stillAtStop || now>=bus.departures[transfer.call]-BUS_DOOR_SECONDS)){
+          finishTransfer(false);
+        }else walkThroughDoor(dt);
+      }
+      const next=bus.docked || now<bus.arrivals[bus.index]?bus.index:bus.index+1;
+      const untilDeparture=bus.departures[next]-now;
+      const canQueue=next<exits.at(-1) && !pattern.noBoard.has(next) && now>=bus.arrivals[next]-16 && untilDeparture>BUS_DOOR_SECONDS;
+      if(queue && (queue.index!==next || !canQueue))releaseQueue();
+      if(canQueue){
+        queue??={index:next,nextScan:now};
+        if(queue.person && (untilDeparture<=2 || !crowd.people.includes(queue.person))){
+          crowd.releaseBusWait(queue.person);queue.person=null;
+        }
+        if(!queue.lateTried && ((seed+next) & 3)===0 && bus.canBoard && bus.index===next && untilDeparture<=6 && riders.length<SEATS.length){
+          queue.lateTried=true;
+          const frame=bus.frame;
+          queue.latePoint=crowd.busSidewalk(worldPoint(frame,-2.12,0,BUS_FRONT_DOOR),frame.angle);
+          if(queue.latePoint)queue.late=crowd.queueBusRider(queue.latePoint,frame.angle+Math.PI/2,{running:true});
+        }
+        if(!queue.person && (queue.boarded||0)<2 && riders.length<SEATS.length && untilDeparture>2 && queue.nextScan<=now){
+          queue.nextScan=now+1;
+          const frame=bus.frameAtStop(next);
+          const point=crowd.busSidewalk(worldPoint(frame,-2.12,0,BUS_FRONT_DOOR),frame.angle);
+          if(point){
+            queue.point=point;
+            const approaching=now<bus.arrivals[next];
+            const hours=((now/3600)%24+24)%24;
+            queue.person=crowd.queueBusRider(point,frame.angle+Math.PI/2,{hours:approaching?hours:undefined});
+          }
+        }
+      }
+      if(transfer)return;
+      if(bus.canExit){
+        const rider=riders.find(r=>r.exit<=bus.index && !crowd.roleHurt(r.person));
+        if(rider && startExit(rider,crowd,now))return;
+      }
+      if(bus.canBoard && queue?.index===bus.index){
+        if(queue.person)startBoarding(now,crowd);
+        else if(queue.late)startBoarding(now,crowd,true);
+      }
+    },
+    draw(drivers,passengers){
+      const frame=bus.frame;
+      Object.assign(driver,worldPoint(frame,.66,BUS_FLOOR,4.91),{heading:frame.angle});
+      drivers.push(driver);
+      for(const rider of riders){
+        const moving=rider===transfer;
+        passengers.push({...worldPoint(frame,rider.x,rider.y,rider.z),heading:frame.angle+rider.heading,
+          look:rider.person.look,contactActor:rider.person,onTransport:true,sitting:!moving,seat:moving?null:PASSENGER_SEAT,stride:moving?.85:0,
+          phase:driver.time*8,time:driver.time});
+      }
+    },
+    reset(){
+      releaseQueue();
+      if(transfer && !activeCrowd.roleHurt(transfer.person))finishTransfer(false);
+      transfer=null;
+      for(const rider of riders)activeCrowd.releaseBusRider(rider.person);
+      riders.length=0;
+    }
+  };
+}

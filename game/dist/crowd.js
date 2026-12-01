@@ -354,7 +354,7 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
   scene?.add(mesh);
   const people = [], crossing = [], threats = [], struck = [], bumps = [];
   const neighbours = new PedestrianGrid();
-  const residents = createStreetPopulation(boroughs,seeded(20260310)), encountered = new Set(), localRuns = new Map();
+  const residents = createStreetPopulation(boroughs,seeded(20260310)), encountered = new Set(), localRuns = new Map(), ridingResidents = new Set();
   let damage = 0, scares = 0, counterblow = null;
   // Figures that are not of the crowd but are drawn with it: the player, and whoever serves in a shop.
   let extras = [], extraBodies = [];
@@ -430,7 +430,7 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
     for(const person of people)if(person.resident && here.has(person.resident.id))encountered.add(person.resident.id);
     for(const resident of nearby){
       if(people.length>=capacity)break;
-      if(encountered.has(resident.id))continue;
+      if(encountered.has(resident.id) || ridingResidents.has(resident.id))continue;
       if(!localRuns.has(resident.id)){
         let best=null, distance=60;
         for(const run of walks){
@@ -1588,6 +1588,28 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
     people.push(person);return person;
   }
 
+  function busSidewalk(point, angle) {
+    const nx=Math.cos(angle),nz=-Math.sin(angle);
+    let best=null, distance=2.5;
+    for(const run of source || []){
+      if(run.plaza || run.stair || run.length<2)continue;
+      const {s:projection,distance:gap}=projectRun(run,point.x,point.z);
+      if(gap>=distance)continue;
+      const s=clamp(projection,.45,run.length-.45),at=along(run,s);
+      if(at.nx*nx+at.nz*nz<.75)continue;
+      const lane=clamp(.64,.32,run.depth-.28);
+      const x=at.x-at.nx*lane,z=at.z-at.nz*lane,y=heightAt(x,z,point.y);
+      if(Math.abs(y-point.y)>.8 || blocked(x,z,y,.32))continue;
+      distance=gap;best={x,y,z,run,s,lane};
+    }
+    return best;
+  }
+
+  function canRideBus(person) {
+    return !person.gone && !person.reaction && !person.airborne && !person.visit && !person.driverCar && !person.talkingTo &&
+      !person.grappled && !person.robbery && !person.roadDetour && ['walk','rest'].includes(person.state);
+  }
+
   return {
     mesh, people, crossing,
     nearbyPeople: (person,reach=3) => neighbours.around(person,reach,[]),
@@ -1739,6 +1761,18 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
             person.heading+=Math.atan2(Math.sin(angle-person.heading),Math.cos(angle-person.heading))*(1-Math.exp(-dt*8));
             person.age+=dt;
           } else if (person.driverCar) walkShoppingDriver(person,dt,context.time,others);
+          else if (person.busWait && canRideBus(person)) {
+            const {point,angle,running}=person.busWait;
+            person.age+=dt;
+            if(Math.hypot(person.x-point.x,person.z-point.z)>.16){
+              const pace=running?3.35:person.look.pace;
+              walkTowards(person,point.x,point.z,pace*dt,others,(x,z)=>onSidewalk(person,x,z),others,dt);
+              person.s=projectRun(person.run,person.x,person.z).s;
+            }else{
+              person.steerX=person.steerZ=0;
+              person.heading+=Math.atan2(Math.sin(angle-person.heading),Math.cos(angle-person.heading))*gaitEase;
+            }
+          }
           else if (network) step(person, dt, context, others);
           if (person.gone) continue;
         }
@@ -1863,6 +1897,52 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
       }
     },
     setExtras(list, bodies = list) { extras = list || []; extraBodies = bodies || []; },
+    busSidewalk,
+    queueBusRider(point, angle, {hours, running=false}={}) {
+      let nearest=null, distance=running?16:14;
+      for(const person of people){
+        if(person.run!==point.run || person.busWait || person.busAgain>walkingTime || !canRideBus(person))continue;
+        const gap=Math.hypot(person.x-point.x,person.z-point.z);
+        if(gap<distance && (!running || gap>=6)){nearest=person;distance=gap;}
+      }
+      if(!nearest && !running && hours!=null && people.length<capacity){
+        // Give a stop its own waiting foot traffic when nobody on this block
+        // is already headed there. Use the same cast and placement as the sidewalk.
+        const {run,s}=point, way=s>run.length/2?-1:1;
+        const near=clamp(s+way*1.5,.4,run.length-.4), far=clamp(s+way*4,.4,run.length-.4);
+        nearest=spawn(run,hours,Math.min(near,far),Math.max(near,far));
+        if(nearest){people.push(nearest);neighbours.put(nearest);}
+      }
+      if(nearest)nearest.busWait={point,angle,running};
+      return nearest;
+    },
+    releaseBusWait(person) {
+      if(person.busWait?.running)person.busAgain=walkingTime+12;
+      person.busWait=null;
+    },
+    boardBus(person, point) {
+      if(!canRideBus(person) || Math.hypot(person.x-point.x,person.z-point.z)>1.2)return false;
+      const index=people.indexOf(person);
+      if(index<0)return false;
+      person.busWait=null;
+      if(person.resident)ridingResidents.add(person.resident.id);
+      neighbours.remove(person);people.splice(index,1);
+      return true;
+    },
+    releaseBusRider(person) {
+      if(person.resident)ridingResidents.delete(person.resident.id);
+    },
+    leaveBus(person, point, heading) {
+      this.releaseBusRider(person);
+      if(!source?.includes(point.run))point=busSidewalk(point,heading);
+      if(!point)return;
+      const {run,s,lane,x,y,z}=point,at=along(run,s);
+      Object.assign(person,{run,s,lane,x,y,z,heading,state:'walk',hop:null,busWait:null,busAgain:walkingTime+45,
+        way:at.tx*Math.sin(heading)+at.tz*Math.cos(heading)>=0?1:-1,shove:[0,0],supportY:y,sample:0,drawn:-1,
+        steerX:0,steerZ:0,gaitSpeed:0,gaitX:0,gaitZ:0,walkCheck:null,sidewalkRecovery:null});
+      if(person.resident)encountered.add(person.resident.id);
+      people.push(person);neighbours.put(person);
+    },
     palm(actor) { return figures?.palm?.(figureOf(actor.look),actor); },
     updateShoppingDrivers(sim,spaces,stores,appearance) {
       sim.planShopStops(spaces,stores);
