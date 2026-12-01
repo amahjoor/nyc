@@ -150,7 +150,7 @@ const facadeInfo = buildFacades({ emit, buildings, blocks, DIST, readJson, readB
 // ---------------------------------------------------------------------------------------------
 // Streets: markings, crossings, lamps, signals, trees and the rest of the street furniture
 
-const roadData = buildRoadData({ city, blocks, CONFIG, log });
+const roadData = buildRoadData({ city, blocks, CONFIG, log, readJson });
 const streetInfo = buildStreets({ emit, city, surfaces, blocks, buildings, roadData, readJson, CONFIG, log, inCore });
 
 // ---------------------------------------------------------------------------------------------
