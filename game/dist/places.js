@@ -175,6 +175,14 @@ export function personalNames(places, rare = 2) {
 /** What a place is called on a sign, on the map and on the phone: its trade name, or failing that the kind of place it is. */
 export const placeName = place => place.name || KIND[place.kind]?.label.toUpperCase() || 'SHOP';
 
+/** Layout, stock and house specials follow the same address across visits. */
+export function placeSeed(place) {
+  const text=`${placeName(place)}|${place.x}|${place.z}`;
+  let h=2166136261;
+  for(let i=0;i<text.length;i++)h=Math.imul(h^text.charCodeAt(i),16777619);
+  return (h^(h>>>15))>>>0;
+}
+
 /** Places are bundled by the square kilometre. */
 export const PLACE_CELL = 1000;
 export const placeCellKey = (x, z) => `${Math.floor(x / PLACE_CELL)},${Math.floor(z / PLACE_CELL)}`;

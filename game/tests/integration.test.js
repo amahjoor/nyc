@@ -332,6 +332,9 @@ async function bootHarness({ stored = null, displayStored = null, unavailableSto
     set src(url) {
       this.url=url;
       if(!url)return;
+      if(url===new URL('../dist/assets/menu-photographs.webp',import.meta.url).href){
+        this.naturalWidth=this.naturalHeight=1254;queueMicrotask(()=>this.onload?.());return;
+      }
       if(url===new URL('../dist/assets/counter-menu.jpg',import.meta.url).href){
         this.naturalWidth=1152;this.naturalHeight=768;queueMicrotask(()=>this.onload?.());return;
       }

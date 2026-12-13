@@ -488,7 +488,7 @@ const DRESS = {
   // The case is full of what they bake, and the racks behind hold loaves.
   bakery(r) {
     const glass = take(r, thing => thing.color === '#a9cbd8' && thing.h === .5); takeAll(r, thing => thing.h === .12 && thing.d === .36);
-    if (glass) prop(r, 'showcase', glass.a, glass.b, glass.w, glass.d, .5, '#e9e4d6', { y: .55, solid: false, face: [0, -1], items: 'pastry', felt: '#f6efe0' });
+    if (glass) prop(r, 'showcase', glass.a, glass.b, glass.w, glass.d, .5, '#e9e4d6', { y: .55, solid: false, face: [0, -1], items: 'pastry', deck: .064, felt: '#f6efe0' });
     takeAll(r, thing => thing.h === .14 && thing.d === .3); const racks = take(r, thing => thing.color === '#b8a888' && thing.h === 2.0);
     if (racks) for (let a = -r.half + 1.0; a < r.half - .7; a += 1.25) prop(r, 'breadrack', a, r.depth - .35, 1.1, .5, 1.9, '#d8d2c4', { face: [0, -1] });
     const counter = r.things.find(thing => thing.color === '#e9e4d6' && thing.h === 1.15);
@@ -543,7 +543,9 @@ const OWN = {
     r.floor = '#6b5a48'; r.wall = '#e9e2d2'; r.light = { color: 0xffeccc, power: 58 };
     for (const side of [-1, 1]) for (let b = 1.7; b + 1.3 < r.depth - .4; b += 1.35) prop(r, 'bookcase', side * (r.half - .18), b + .65, .34, 1.3, 2.1, WOOD, { face: [-side, 0] });
     for (let b = 4.4; b + 1.3 < r.depth - 2.6; b += 1.35) for (const way of [-1, 1]) prop(r, 'bookcase', way * .19, b + .65, .34, 1.3, 1.6, WOOD, { face: [way, 0] });
-    r.add(0, 2.9, Math.min(1.8, r.width - 3.4), .9, .78, WOOD); for (let i = 0; i < 4; i++) r.add(-.6 + i * .4, 2.9, .22, .3, .06 + (i % 3) * .05, pick(SPINE, r.seed + i), .78, false);
+    const span=Math.min(1.8,r.width-3.4), stacks=Math.min(4,Math.floor(span/.28));
+    r.add(0,2.9,span,.9,.78,WOOD);
+    for(let i=0;i<stacks;i++)r.add((i+.5-stacks*.5)*Math.min(.4,span/stacks),2.9,.22,.3,.06+(i%3)*.05,pick(SPINE,r.seed+i),.78,false,'bookStack');
     backCounter(r, WOOD, Math.min(2.2, r.width - 3));
   },
   // A florist: buckets on stepped stands each side, the cooler of arrangements, the bench where they are wrapped.

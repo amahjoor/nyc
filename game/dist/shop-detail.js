@@ -1,0 +1,325 @@
+import {serveHot} from './lunch-line.js';
+import {turnFixtures} from './rotating-fixtures.js';
+import {lightRoomSurface} from './room-finish.js';
+import {windowReveals} from './shop-reveals.js';
+import { diningDetails, diningAxis } from './dining-detail.js';
+import { apparelDetails, displayLighting } from './apparel-detail.js';
+import { menuMount } from './menu-board.js';
+import { pastryDisplay } from './pastry-case.js';
+import { roomModel } from './room-model.js';
+import { LOFT_FINISHES, PENDANT_LIGHTS } from './shop-light.js';
+import { WINDOW_HEAD, WINDOW_SILL } from './room.js';
+
+const brass=0xba8a4f, iron=0x302e2b, walnut=0x794b31, linen=0xffecc4;
+const signs=[0x1b352d,0xcd542b,0xbc8a55,0x2a3c65,0xf5e4c1,0xa83825,0x26382e,0xdfbb84,0x963920,0x1a5361,0x20366b,0xeabcd2];
+
+// Use the same footprint, facing and seat height as the walker and the
+// seated pose. Recesses, upholstery and the bent back fit within it.
+function chair(m,{a,b,w,d,h,y,color,face=[0,1]}) {
+  const [da,db]=face, span=da?d:w, depth=da?w:d, top=y+h;
+  const at=(u,v,up)=>[a+db*u+da*v,b-da*u+db*v,up];
+  const u=span*.5-.032, v=depth*.5-.032;
+  for(const s of [-1,1]) {
+    for(const t of [-1,1]) {
+      const foot=at(s*u,t*v,y+.001), shoulder=at(s*u*.86,t*v*.84,top-.049);
+      m.rod(foot,shoulder,.012,walnut,1,.022);
+      m.rod(foot,at(s*u,t*v,y+.087),.015,brass,5);
+    }
+    m.rod(at(s*u*.86,-v*.84,top-.048),at(s*u*.92,-v*.86,top+.39),.019,walnut,1,.014);
+    m.rod(at(s*u*.95,-v*.94,y+.16),at(s*u*.95,v*.94,y+.16),.009,walnut,1);
+  }
+  m.rounded(a,b,w-.014,d-.014,.031,top-.072,.059,walnut);
+  m.rounded(a,b,w,d,.049,top-.049,.072,color,3);
+  // Continuous curved rail and back cushion.
+  const back=(from,to,thickness,finish,tile)=>{
+    const profile=[];
+    for(let i=-3;i<=3;i++){
+      const x=i/3, offset=x*x*.055-v-.027;
+      const p=(z,near)=>at(x*u*1.11,offset+(near?thickness:0)+(top+.39-z)*.08,z);
+      profile.push([p(from,false),p(from,true),p(to,true),p(to,false)]);
+    }
+    m.skin(profile,finish,tile);
+  };
+  back(top+.204,top+.39,.029,walnut,1);
+  back(top+.221,top+.371,.038,color,3);
+}
+
+function stool(m,{a,b,w,d,h,y,color}) {
+  const r=Math.min(w,d)/2, top=y+h;
+  m.lathe(a,b,[[y+.001,r*.81],[y+.024,r*.78],[y+.06,r*.36],[y+.085,.036],[top-.125,.026],[top-.08,r*.7]],iron,5);
+  m.lathe(a,b,[[top-.084,r*.88],[top-.068,r*.94]],brass,5);
+  m.lathe(a,b,[[top-.068,r*.94],[top-.046,r],[top-.016,r],[top,r*.91]],color,3,16);
+  const step=y+h*.36, loop=[];
+  for(let i=0;i<=12;i++) {
+    const c=Math.cos(i*Math.PI/6),s=Math.sin(i*Math.PI/6);
+    const p=(dr,dh)=>[a+(r*.83+dr)*c,b+(r*.83+dr)*s,step+dh];
+    loop.push([p(-.009,-.006),p(.009,-.006),p(.009,.006),p(-.009,.006)]);
+    if(!(i%4))m.rod([a,b,step],p(0,0),.008,brass);
+  }
+  m.skin(loop,brass,5,false);
+}
+
+function table(m,{a,b,w,d,h,y,color},room) {
+  const top=y+h, r=Math.min(w,d)*.32;
+  const setting=room.style==='fine' && room.things.find(t=>t.shape==='placeSetting' && t.a===a && t.b===b);
+  const marks=setting?(diningAxis(setting,room)?'across':'along'):null;
+  m.rounded(a,b,w,d,.049,top-.049,.048,color,1,marks);
+  m.rounded(a,b,w-.04,d-.04,.021,top-.068,.035,walnut);
+  if(Math.max(w,d)>1.3) {
+    for(const sa of [-1,1])for(const sb of [-1,1]){
+      m.rod([a+sa*(w/2-.08),b+sb*(d/2-.08),y+.001],
+        [a+sa*(w/2-.135),b+sb*(d/2-.135),top-.061],.022,walnut,1,.038,8);
+    }
+  } else {
+    m.lathe(a,b,[[y+.001,r],[y+.025,r*.95],[y+.054,r*.42],[y+.107,.054],[top-.11,.042],[top-.068,r*.61]],iron,5);
+    m.lathe(a,b,[[y+.105,.055],[y+.128,.055]],brass,5);
+  }
+}
+
+function pendants(m,room) {
+  const shade=room.style==='books'?0x274b3b:room.style==='bar'?0xc5793b:0x343f3b;
+  for(let b=1.5;b<room.depth-.25;b+=3)for(const side of [-1,1]) {
+    const a=side*room.width*.24;
+    m.lathe(a,b,[[2.721,.011],[3.02,.011],[3.039,.064],[3.06,.064]],iron,5,8);
+    m.lathe(a,b,[[2.68,.05],[2.77,.038]],brass,5,10);
+    m.lathe(a,b,[[2.582,.193],[2.606,.195],[2.688,.11],[2.702,.051]],shade,5,16);
+    m.lathe(a,b,[[2.572,.196],[2.587,.197]],brass,5,16);
+    m.lathe(a,b,[[2.556,.092],[2.562,.158],[2.575,.179]],linen,7,16);
+  }
+}
+
+function frameArt(m,room,side,b,up,w,h,index) {
+  const near=room.width/2;
+  const put=(x,z,d,width,height,color,tile)=>{
+    if(side)m.box(side*(near-x),b,d,width,height,z,color,tile);
+    else m.box(b,room.depth-x,width,d,height,z,color,tile);
+  };
+  put(.034,up,.045,w,h,iron,1);
+  put(.055,up+.024,.01,w-.048,h-.048,0xe4d2aa,5);
+  put(.064,up+.032,.011,w-.064,h-.064,0xf4ecd8);
+  const pad=Math.min(w,h)*.085;
+  m.picture(side?side*(near-.074):b,side?b:room.depth-.074,up+pad,w-2*pad,h-2*pad,index,side);
+}
+
+function millwork(m,room) {
+  const {width:w,depth:d,style,finish}=room;
+  const dark=style==='clothes'?0x312921:0x4a3329;
+  const rails=[[.074,.103,.046,dark,1],[1.132,.05,.071,dark,1],[1.18,.013,.074,brass,5],
+    [2.918,.113,.094,dark,1],[2.91,.013,.097,brass,5],[3.027,.034,.156,dark,1]];
+  for(const side of [-1,1]) {
+    const start=Math.max(.11,room.returns?.find(edge=>edge.side===side)?.length||0), span=d-start;
+    if(span<.2)continue;
+    for(const [up,h,g,color,tile] of rails)m.box(side*(w-g)/2,d-span/2,g,span,h,up,color,tile);
+    for(let b=start+.15;b<d-.15;b+=3.15) {
+      if(room.things.some(t=>t.shape==='bottleShelf' && side*t.a+t.w/2>w/2-.18 &&
+          Math.abs(t.b-b)<t.d*.5+.114))continue;
+      m.box(side*(w/2-.057),b,.074,.135,2.76,.161,dark,1);
+      for(const up of [.092,1.144,2.79])m.box(side*(w/2-.068),b,.109,.211,.108,up,dark,1);
+      m.box(side*(w/2-.074),b,.116,.212,.016,2.784,brass,5);
+    }
+    if(style==='books'||(style==='coffee'&&side<0))continue;
+    const posters=style==='coffee'?[13,12,0,15]:style==='clothes'?[8,14,10,11]:
+      style==='bakery'?[1,12,13,15]:style==='music'?[11,10,9,8]:[7,14,12,15];
+    let i=0;
+    for(let b=start+1.73;b<d-.75;b+=3.15) {
+      const tile=posters[(i+++(side>0?1:0))%posters.length];
+      const blocked=room.things.some(t=>side*t.a+t.w/2>w/2-.18 && t.y+t.h>1.42 && Math.abs(t.b-b)<(t.d+1.24)/2);
+      if(!blocked)frameArt(m,room,side,b,1.444,1.155,1.188,tile);
+    }
+  }
+  if(style==='books')for(let i=-1;i<=1;i++)frameArt(m,room,0,i*1.2,1.43,1.02,1.246,[12,9,15][i+1]);
+  // Overhead timber and built-up capitals, plus a lit reveal around the
+  // storefront. Keep the walking aperture completely clear.
+  for(let b=2.96;b<d-.14;b+=3) {
+    m.box(0,b,w-.1,.183,.151,2.90,dark,1);
+    m.box(0,b,w-.1,.206,.035,2.87,dark,1);
+    for(const side of [-1,1])m.box(side*(w/2-.151),b,.30,.26,.104,2.793,dark,1);
+  }
+  for(const [up,h,g,color,tile] of rails)m.box(0,d-g*.5,w-.08,g,h,up,color,tile);
+  m.box(0,.109,w-.012,.118,.118,WINDOW_HEAD,dark,1);
+  m.box(0,.154,w-.07,.031,.019,WINDOW_HEAD,linen,7);
+  m.box(0,.081,w-.014,.027,.762,WINDOW_HEAD+.03,dark,1);
+  for(const up of [2.436,2.943])m.box(0,.097,w-.048,.03,.022,up,brass,5);
+  const count=Math.round(w/.77);
+  for(let i=0;i<count;i++) {
+    const a=w*((i+.5)/count-.5);
+    m.box(a,.105,w/count-.06,.028,.44,2.469,finish.feature||dark,1);
+    m.box(a,.123,w/count-.115,.014,.386,2.496,dark,1);
+  }
+  for(const s of [-1,1]){
+    m.box(s*.63,.084,.109,.16,WINDOW_HEAD,.05,dark,1);
+    m.box(s*.582,.121,.021,.062,WINDOW_HEAD,.05,brass,5);
+    const span=w*.5-.67;
+    m.box(s*(.67+span*.5),.095,span,.047,WINDOW_SILL-.03,0,finish.feature||dark,1);
+    m.box(s*(.67+span*.5),.109,span,.054,.061,.015,dark,1);
+    if(w>6)m.box(s*(w*.5+.48)*.5,.076,.043,.047,WINDOW_HEAD-WINDOW_SILL,WINDOW_SILL,dark,1);
+    m.box(s*(.67+span*.5),.107,span,.228,.042,WINDOW_SILL-.044,finish.accent||walnut,1);
+  }
+}
+
+// A paper gusset and heat seal, with the printed face on the bag itself.
+function coffeeBag(m,a,b,y,label,side=0,scale=1) {
+  const point=(u,v,h)=>side?[a+side*v*scale,b+u*scale,y+h*scale]:[a+u*scale,b+v*scale,y+h*scale];
+  const body=(w,d,z)=>[point(-w,-d,z),point(w,-d,z),point(w,d,z),point(-w,d,z)];
+  const kraft=label===2?0xbf915b:signs[label];
+  m.skin([body(.074,.05,0),body(.078,.05,.17),body(.073,.012,.219),body(.077,.012,.242)],kraft,1);
+  const [x,z]=point(0,-.052,.02);
+  m.picture(x,z,y+.02*scale,.14*scale,.144*scale,label,side);
+  m.rod(point(-.077,0,.23),point(.077,0,.23),.011*scale,kraft,0);
+}
+
+function pot(m,a,b,y,size,seed) {
+  const r=size*.24;
+  m.lathe(a,b,[[y,r*.70],[y+.98*r,r],[y+r,r*1.06],[y+1.15*r,r*1.06]],seed%2?0xb7673d:0xe2d5be,2);
+  m.lathe(a,b,[[y+1.15*r,r*.91],[y+1.17*r,r*.92]],0x473328,1,10);
+  for(let i=0;i<16;i++) {
+    const theta=i*2.399+seed*.565, c=Math.cos(theta),s=Math.sin(theta);
+    const reach=size*(.5-i*.021), rise=size*(.19+.034*i);
+    const origin=y+r*1.05, tone=[0x577043,0x526136,0x76854a,0x364f34][(seed+i)&3];
+    const rings=[];
+    for(let k=0;k<=4;k++){
+      const t=k/4, bend=Math.sin(Math.PI*t), w=size*(.006+.106*bend);
+      const x=a+reach*c*t, z=b+reach*s*t, up=origin+rise*t+size*bend*.215;
+      rings.push([[x-s*w,z+c*w,up],[x,z,up-.21*w],[x+s*w,z-c*w,up]]);
+    }
+    // Two sides of a folded leaf. Open edges meet along the stem.
+    for(let k=1;k<rings.length;k++)for(let j=0;j<2;j++)
+      m.quad(rings[k-1][j],rings[k-1][j+1],rings[k][j+1],rings[k][j],tone);
+  }
+}
+
+function coffee(m,room) {
+  const edge=room.width/2;
+  const bar=room.things.find(t=>t.counter==='coffee');
+  if(bar) {
+    const front=bar.b-bar.d/2, end=front+bar.d;
+    for(const up of [.112,.878,.98])m.box(bar.a+.336,bar.b,.024,bar.d,.025,up,brass,5);
+    const low=bar.a+.427;
+    m.rod([low,front+.065,.185],[low,end-.065,.185],.023,brass,5,.023,10);
+    for(let b=front+.08;b<end;b+=.96)m.rod([bar.a+.32,b,.185],[low,b,.185],.019,brass);
+    // Warm task lighting and retail shelving along the working side.
+    for(let b=1.68;b<Math.min(end,room.depth-1.3);b+=3.15){
+      for(const y of [1.73,2.16]){
+        m.box(-edge+.155,b,.266,1.88,.053,y,walnut,1);
+        m.box(-edge+.231,b,.026,1.81,.016,y-.018,linen,7);
+        for(const s of [-1,1])m.rod([-edge+.065,b+s*.81,y-.162],[-edge+.218,b+s*.81,y],.012,brass);
+        for(let j=-4;j<=4;j++) {
+          const tile=(j+5+Math.floor(y))%4;
+          if(j!==4)coffeeBag(m,-edge+.158,b+j*.194,y+.054,tile,-1,1.12);
+          else pot(m,-edge+.159,b+.782,y+.054,.34,4);
+        }
+      }
+    }
+  }
+  let counter=0;
+  for(const t of room.things)if(t.shape==='table' && !t.more?.shared) {
+    pot(m,t.a+.258,t.b+.17,t.y+t.h,.199,counter++);
+    if(counter%2===0){
+      const book=t.h+t.y;
+      m.box(t.a-.15,t.b,.173,.225,.023,book,0xd8c1a1,1);
+      const x=t.a-.15,z=t.b,h=book+.024;
+      m.quad([x-.088*m.right,z-.115,h],[x+.088*m.right,z-.115,h],
+        [x+.088*m.right,z+.115,h],[x-.088*m.right,z+.115,h],0xffffff,0,8+counter%4);
+    }
+  }
+}
+
+function book(m,t,i) {
+  const {a,b,w,d,h,y}=t, label=8+(i%4), dx=m.right*w*.5, dz=d*.5;
+  const count=Math.max(2,Math.round(h/.029));
+  for(let j=0;j<count;j++) {
+    const z=y+j*h/count;
+    m.box(a,b,w-.004,d-.006,h/count-.005,z,0xe6d6bb);
+    m.box(a,b,w,d,.005,z+h/count-.005,signs[label]);
+    m.box(a-dx,b,.008,d,h/count-.003,z,signs[label]);
+  }
+  const top=y+h+.002;
+  m.quad([a-dx,b-dz,top],[a+dx,b-dz,top],[a+dx,b+dz,top],[a-dx,b+dz,top],0xffffff,0,label);
+  // An outward facing copy behind the stack on a folded stand.
+  const front=b+.24;
+  m.box(a,front+.05,.134,.114,.025,y,walnut,1);
+  m.box(a,front+.013,w,.03,d,y,signs[label]);
+  m.picture(a,front-.005,y+.002,w,d,label);
+}
+
+function knit(m,t) {
+  const {a,b,y,color}=t;
+  const style=t.more?.sku||'';
+  const long=/hoodie|river|shirt|knit|long/.test(style);
+  const garment=(height,width,thickness,spread=1)=>{
+    const ring=[];
+    for(const s of [-1,1])for(let j=0;j<=10;j++) {
+      const side=(j/5-1)*s;
+      const ripple=Math.sin(16*side+a*32+height)*spread;
+      ring.push([a+side*width,b+s*(thickness+.009*ripple),y+height+.004*ripple]);
+    }
+    return ring;
+  };
+  m.skin([garment(.014,.193,.033),garment(.042,.201,.032),garment(.36,.19,.028),
+    garment(.52,.204,.025,.72),garment(.57,.158,.022,.6),garment(.612,.062,.025,.1)],color,3);
+  for(const s of [-1,1]){
+    const end=[a+s*(long?.235:.263),b+.01,y+(long?.084:.388)];
+    m.rod([a+s*.155,b,y+.503],end,.078,color,3,long?.044:.069,8);
+    m.rod([a,b,y+.625],[a+s*.16,b,y+.558],.011,walnut,1);
+  }
+  m.rod([a,b,y+.609],[a,b,y+.687],.006,brass);
+  m.lathe(a,b,[[y+.598,.064],[y+.618,.063]],color,3);
+  m.box(a+.053,b-.046,.042,.007,.069,y+.477,0xe4d5b4);
+}
+
+export function shopDetails(room,y) {
+  const model=roomModel(room,y), loft=!room.finish?.care && !room.finish?.noodle && !room.finish?.night && !room.finish?.dealer && LOFT_FINISHES.has(room.style);
+  let dishes;
+  const lunch=room.finish?.family,panes=[],turns=[],servings=[];
+  const drinks=room.kind==='eat' && room.things.some(t=>t.shape==='cooler' && t.h>=1.7);
+  const crystal=drinks||room.finish?.care||room.finish?.night||room.finish?.pizza||room.finish?.dealer||room.finish?.grocer||room.things.some(t=>t.shape==='honors'||t.shape==='exhibit')||room.style==='fine'||lunch==='buns'||lunch==='teaRoom'?roomModel(room,y):null;
+  const fitted=new Set(room.shopScenes?.flatMap(p=>p.fixtures||[]));
+  const cafe=room.finish?.cafe;
+  const newBar=cafe && cafe!=='roast';
+  if(PENDANT_LIGHTS.has(room.style))pendants(model,room);
+  const salon=Boolean(room.finish?.portrait);
+  if(room.style==='clothes'||salon)displayLighting(model,room);
+  const house=room.finish?.house;
+  if(loft && !newBar)millwork(model,room);
+  windowReveals(model,room,!loft && !salon && !lunch && room.style!=='bank');
+  menuMount(model,room);
+  if(room.style==='coffee' && !newBar)coffee(model,room);
+  let bookCount=0;
+  return {
+    // Return true only when this batch supplies the complete fixture. The
+    // original plan remains the source of truth for interactions.
+    draw(t) {
+      if(fitted.has(t))return false;
+      if(t.shape==='hotServery'){
+        dishes??=roomModel(room,y,10);
+        serveHot(model,t,room,dishes);
+        return true;
+      }
+      if(pastryDisplay(model,room,t)||diningDetails(model,t,room,crystal)||apparelDetails(model,t,room))return true;
+      if(t.shape==='mannequin' && room.style==='clothes'){
+        model.rounded(t.a,t.b,t.w,t.d,.033,t.y,.039,iron,5);
+        model.rounded(t.a,t.b,t.w+.002,t.d+.002,.005,t.y+.016,.04,brass,5);
+        return false;
+      }
+      if(t.shape==='chair')chair(model,t);
+      else if(t.shape==='stool')stool(model,t);
+      else if(t.shape==='table')table(model,t,room);
+      else if(t.shape==='bookStack')book(model,t,bookCount++);
+      else if(room.style==='clothes' && t.shape==='shirt')knit(model,t);
+      else if(t.shape==='coffeeBag')coffeeBag(model,t.a,t.b,t.y,(bookCount++)%4);
+      else return false;
+      return true;
+    },
+    mesh(mask){
+      const furniture=model.mesh(mask),glasses=crystal?.mesh(mask,true);
+      if(glasses)furniture.add(glasses);
+      const meals=dishes?.mesh(mask);
+      if(meals){
+        meals.name='Hot food in steam pans';
+        furniture.add(meals);
+      }
+      if(turns.length)this.spin=turnFixtures(room,turns,furniture);
+      return furniture;
+    },
+  };
+}

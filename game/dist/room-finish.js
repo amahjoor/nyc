@@ -1,3 +1,9 @@
+import {bindCounterShades,COUNTER_UNIFORMS,COUNTER_SHADE} from './counter-shade.js';
+import {shadeMap,blindDrop,displayStrips,ROOM_SUN} from './shop-daylight.js';
+import { lunchFloor,lunchWall } from './lunch-finish.js';
+import { bindCitySurface } from './city-materials.js';
+import { bindFloorContacts } from './street-contact.js';
+import { LOFT_FINISHES, lightHeight, SHOP_LIGHT, CRYSTAL_LIGHT } from './shop-light.js';
 import {kitchenWall} from './counter-service.js';
 import * as THREE from './vendor/three.module.min.js';
 import { CEILING, roomPoint } from './room.js';
@@ -55,23 +61,70 @@ function paintFloor(ctx, room, right, random) {
     ctx.strokeStyle = '#d9c99f'; ctx.lineWidth = .025;
     ctx.strokeRect(.45, .46, width - .90, depth - .92);
   }
-  // Pools from the downlights and the broad diffuse daylight at the windows.
-  for (let b=1.35; b<depth; b+=2.8) {
-    for (const x of [width*.23,width*.77]) {
-      const pool=ctx.createRadialGradient(x,b,.1,x,b,1.65);
-      pool.addColorStop(0,'rgba(255,237,194,.19)'); pool.addColorStop(1,'rgba(255,237,194,0)');
-      ctx.fillStyle=pool;ctx.fillRect(x-1.65,b-1.65,3.3,3.3);
+  if (!entry && LOFT_FINISHES.has(room.style)) {
+    const mat=Math.min(width*.48,1.54);
+    ctx.fillStyle='#282629'; ctx.fillRect((width-mat)/2,.085,mat,.87);
+    ctx.fillStyle='#44403c';
+    for(let i=.13;i<.92;i+=.042)ctx.fillRect((width-mat)/2+.04,i,mat-.08,.021);
+  }
+  if(finish.house==='track'){
+    // Inlaid lane marks turn down the length of the rubber floor.
+    for(const sign of [-1,1]){
+      const a=width/2+sign*.904;
+      ctx.fillStyle=finish.accent;
+      ctx.fillRect(a-.031,.153,.062,depth-.52);
+      ctx.fillStyle='#f6f2d8';
+      ctx.fillRect(a+sign*.093-.013,.153,.026,depth-.52);
+      for(let i=0;i<depth-1;i+=.5)ctx.fillRect(a-.037,i+.57,.074,.023);
     }
   }
-  // Contact shadows stay under the fittings as the front turns or mirrors.
+  if(finish.house==='gallery'){
+    for(const inset of [.27,.316]){
+      ctx.lineWidth=.014;ctx.strokeStyle=finish.accent;
+      ctx.strokeRect(inset,inset,width-inset*2,depth-inset*2);
+    }
+  }
+  if(finish.family)lunchFloor(ctx,room);
+  // Bake wide penumbrae and the much sharper contact at individual feet
+  // once in plan view. This stays put even if the player looks away.
+  const shadow=(x,z,w,d,spread,density)=>{
+    for(let i=8;i>=0;i--){
+      const r=.007+spread*(i/8)**1.55;
+      ctx.fillStyle='rgba(12,10,12,'+(density*(1-i*.09)*.17)+')';
+      ctx.beginPath();
+      if(ctx.roundRect)ctx.roundRect(x-w/2-r,z-d/2-r,w+2*r,d+2*r,r);
+      else ctx.rect(x-w/2-r,z-d/2-r,w+2*r,d+2*r);
+      ctx.fill();
+    }
+  };
   for (const thing of room.things) {
     if (!thing.solid || thing.y > .5) continue;
-    const x = width / 2 + right * thing.a;
-    for (let k = 3; k >= 0; k--) {
-      const pad = .035 + k * .046;
-      ctx.fillStyle = 'rgba(23,21,22,.07)';
-      ctx.fillRect(x - thing.w / 2 - pad, thing.b - thing.d / 2 - pad, thing.w + pad * 2, thing.d + pad * 2);
+    const x = width / 2 + right * thing.a, {w,d,b,shape}=thing;
+    if(shape==='serviceBay'){
+      const tall=thing.more.style==='posts';
+      shadow(x,b+.12,1.35,3.853,tall?.884:.539,.473);
+      shadow(x,b,1.976,4.237,.456,.384);
+      for(const s of [-1,1]){
+        if(tall)shadow(x+s*1.306,b,.481,.522,.156,.82);
+        else shadow(x+s*.779,b,.576,4.611,.21,.728);
+      }
+      continue;
     }
+    const chair=shape==='chair' && !thing.manicure, table=shape==='table'||shape==='readingDesk'||shape==='maniTable', stool=shape==='stool'||thing.manicure;
+    const airy=chair||table||stool||shape==='garmentRail';
+    shadow(x+(x-width/2)*.024,b+.06,w,d,airy?.31:.42,airy?.31:.48);
+    if(!airy)shadow(x,b,w,d,.165,.67);
+    else if(chair || table && Math.max(w,d)>1.3) {
+      for(const u of [-1,1])for(const v of [-1,1])
+        shadow(x+u*(w*.5-(chair?.031:.08)),b+v*(d*.5-(chair?.031:.08)),.04,.04,.105,.83);
+    } else if(table||stool)shadow(x,b,w*.55,d*.55,.108,.73);
+  }
+  for(const side of [0,width])shadow(side,depth/2,0,depth,.27,.56);
+  shadow(width/2,depth,width,0,.27,.56);
+  if (room.style==='books' && depth>6 && width>5) {
+    const w=width*.29;
+    ctx.strokeStyle='rgba(215,180,130,.65)';ctx.lineWidth=.025;
+    for(const x of [width*.25,width*.75])ctx.strokeRect(x-w/2,2.04,w,depth-3.61);
   }
 }
 
@@ -187,6 +240,7 @@ function botanicalPrints(ctx, span, f) {
 }
 
 function paintWall(ctx, room) {
+  if(room.finish.family)return lunchWall(ctx,room,room.width,0);
   if(room.finish.counterService)return kitchenWall(ctx,room,room.width);
   if(room.finish.portrait)return paintSalonWall(ctx,room);
   if(room.finish.pharmacy)return paintPrescriptionWall(ctx,room);
@@ -212,12 +266,13 @@ function paintWall(ctx, room) {
       ctx.fillStyle = '#dce1dc'; ctx.fillRect(x + .016, 1.23, .011, 1.52);
     }
   }
-  ctx.fillStyle = f.accent; ctx.fillRect(0, 1.125, w, .028);
+  if(f.house!=='gallery'){ctx.fillStyle = f.accent; ctx.fillRect(0, 1.125, w, .028);}
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = f.ink;
   // Draw at pixel-sized font metrics. This also keeps browser text layout
   // consistent for small point sizes under a scaled canvas transform.
   ctx.save(); ctx.scale(.01, .01);
-  ctx.font = (f.slats ? '500 44px Georgia, serif' : '700 45px Arial, sans-serif');
+  ctx.font = f.house==='gallery'?'400 42px Georgia, serif':f.house==='track'?'italic 900 51px Arial, sans-serif':
+    f.slats?'500 44px Georgia, serif':'700 45px Arial, sans-serif';
   ctx.fillText(f.title, w * 50, 46, (w - .65) * 100);
   ctx.font = '600 14px Arial, sans-serif'; ctx.fillText(f.line, w * 50, 87, (w - .5) * 100);
   ctx.restore();
@@ -226,7 +281,13 @@ function paintWall(ctx, room) {
 // The side walls carry the wayfinding seen at eye level. At a corner the
 // painted wall starts after the last pane of the shop window.
 function paintSide(ctx, room, side, span) {
+  if(room.finish.family)return lunchWall(ctx,room,span,side);
   if(room.finish.counterService)return kitchenWall(ctx,room,span,side);
+  if(room.finish.house==='gallery'){
+    ctx.fillStyle=room.wall;ctx.fillRect(0,0,span,CEILING);
+    ctx.fillStyle='#dccbb3';ctx.fillRect(0,2.87,span,.23);
+    return;
+  }
   const f = room.finish, gym = room.style === 'gym', laundry = room.style === 'laundromat';
   ctx.fillStyle = room.wall; ctx.fillRect(0, 0, span, CEILING);
   const wash = ctx.createLinearGradient(0, 0, 0, CEILING);
@@ -264,7 +325,7 @@ function paintSide(ctx, room, side, span) {
     ctx.stroke();
   }
   if((f.corner==='deli' && side===-1) || (f.portrait && side===1)){paintServiceMenu(ctx,room,side,span);return;}
-  if (span < 1.65 || !f.zones.length) return;
+  if (span < 1.65 || !f.zones.length || LOFT_FINISHES.has(room.style)) return;
   const w = Math.min(3.3, span - .46), x = (span - w) * .5;
   const zone = f.zones[side < 0 ? 0 : 1];
   // One band above each bank of equipment. Keep it above the stacked
@@ -297,7 +358,9 @@ export function buildRoomFinish(room, y) {
   const { width, depth } = room, scale = 72, wallTop = Math.ceil(depth * scale) + 4;
   const canvas = document.createElement('canvas'), floorPixels = Math.ceil(width * scale), sidePixels = Math.ceil(CEILING * scale);
   canvas.width = floorPixels + 2 * (sidePixels + 4); canvas.height = wallTop + sidePixels;
-  const ctx = canvas.getContext('2d');
+  // Read back once on upload. Avoid compiling a GPU raster pass for every
+  // new combination of floor and wall finishes as a block streams in.
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
   if (!ctx) return null;
   const right = room.tx * room.nz - room.tz * room.nx > 0 ? 1 : -1;
   let seed = room.finish.seed;
@@ -312,7 +375,7 @@ export function buildRoomFinish(room, y) {
     const [x, z] = roomPoint(room, a, b);
     positions.push(x, y + up, z); uv.push(u / canvas.width, 1 - v / h);
   }
-  const floorY = .033, leftA = -right * width / 2, rightA = -leftA;
+  const floorY = .001, leftA = -right * width / 2, rightA = -leftA;
   corner(leftA, .06, floorY, 0, .06 * scale); corner(rightA, .06, floorY, floorPixels, .06 * scale);
   corner(rightA, depth, floorY, floorPixels, depth * scale); corner(leftA, depth, floorY, 0, depth * scale);
   corner(leftA, depth - .01, 0, 0, h); corner(rightA, depth - .01, 0, floorPixels, h);
@@ -349,60 +412,68 @@ function shopMaterials(){
   }
   return surfaceAtlas;
 }
-export function lightRoomSurface(material,room,y,textured=false,instanced=false) {
+export function lightRoomSurface(material,room,y,textured=false,instanced=false,smooth=false,crystal=false) {
   const compile=material.onBeforeCompile, previous=material.customProgramCacheKey();
-  material.customProgramCacheKey=()=>previous+'|shop-material-'+Number(textured)+(instanced?'-instanced':'');
+  material.customProgramCacheKey=()=>previous+'|shop-material-'+Number(textured)+(instanced?'-instanced':'')+(smooth?'-smooth':'');
   material.onBeforeCompile=function(shader,renderer){
     compile.call(this,shader,renderer);
+    if(!crystal)bindCounterShades(shader,room);
     shader.uniforms.surfaceAtlas={value:shopMaterials()};
     shader.uniforms.floorTile={value:room.finish?.bank ? 0 : ({wood:1,stone:2,tile:2,rubber:4})[room.finish?.floor]||0};
     shader.uniforms.roomOrigin={value:new THREE.Vector3(room.x,y,room.z)};
     shader.uniforms.roomBasis={value:new THREE.Vector4(room.tx,room.tz,room.nx,room.nz)};
     shader.uniforms.roomSize={value:new THREE.Vector2(room.width,room.depth)};
+    const span=side=>room.returns?.find(edge=>edge.side===side)?.length||0;
+    shader.uniforms.roomWindows={value:new THREE.Vector3(span(-1),span(1),blindDrop(room))};
+    shader.uniforms.roomBlockers={value:shadeMap(room)};
+    shader.uniforms.caseLights={value:displayStrips(room)};
     shader.uniforms.roomTint={value:new THREE.Color(room.light?.color??0xffecda)};
+    const night=room.finish?.night;
+    shader.uniforms.venue={value:night==='dance'?5:night==='loft'?4:night==='cabaret'?3:night?1:0};
+    shader.uniforms.roomTrack={value:room.style==='clothes' || !!room.finish?.portrait};
+    const stations=room.things.filter(t=>t.shape==='stylingStation');
+    shader.uniforms.taskLamps={value:new THREE.Vector4(stations[0]?.b||0,stations.at(-1)?.b||0,stations[0]?.d/2||0,
+      stations.length>1?stations[1].b-stations[0].b:1)};
+    const brick=room.finish?.brick??['coffee','books','bakery','bar','fine','music'].includes(room.style);
+    const bright=room.light?.power??60;
+    shader.uniforms.roomFinish={value:new THREE.Vector4(+brick,Math.min(1.4,bright/62),room.light?.height??lightHeight(room.style),brick?.31:.74)};
+    shader.uniforms.roomSkew={value:room.skew||0};
+    bindCitySurface(shader,renderer,'oak','oakScan','oakReady');
+    bindCitySurface(shader,renderer,'brick','brickScan','brickReady');
+    const curved=smooth?'varying vec3 roomNormal;\n':'';
     const tileAttribute=textured?'':'attribute float surfaceTile; varying float shopTile;\n';
-    shader.vertexShader=tileAttribute+'uniform vec3 roomOrigin; uniform vec4 roomBasis; varying vec3 roomPos;\n'+shader.vertexShader.replace(
+    shader.vertexShader=curved+tileAttribute+'uniform vec3 roomOrigin; uniform vec4 roomBasis; uniform float roomSkew; varying vec3 roomPos,roomEye;\n'+shader.vertexShader.replace(
       '#include <project_vertex>',`vec3 rel=${instanced?'(instanceMatrix*vec4(position,1.)).xyz':'position'}-roomOrigin;
+      vec3 toEye=cameraPosition-(modelMatrix*vec4(roomOrigin,1.)).xyz;
+      roomEye=vec3(dot(toEye.xz,roomBasis.xy),toEye.y,-dot(toEye.xz,roomBasis.zw));
       roomPos=vec3(dot(rel.xz,roomBasis.xy),rel.y,-dot(rel.xz,roomBasis.zw));
+      roomPos.x-=roomPos.z*roomSkew;
+      roomEye.x-=roomEye.z*roomSkew;
       ${textured?'':'shopTile=surfaceTile;'}
+      ${smooth?`vec3 fixtureNormal=${instanced?'mat3(instanceMatrix)*normal':'normal'};
+      roomNormal=vec3(dot(fixtureNormal.xz,roomBasis.xy),fixtureNormal.y,-dot(fixtureNormal.xz,roomBasis.zw));
+      roomNormal.z+=roomNormal.x*roomSkew;`:''}
       #include <project_vertex>`);
-    shader.fragmentShader=`${textured?'':'varying float shopTile;'} uniform float floorTile; uniform sampler2D surfaceAtlas;
-      varying vec3 roomPos; uniform vec3 roomOrigin; uniform vec4 roomBasis; uniform vec2 roomSize; uniform vec3 roomTint;
+    shader.fragmentShader=curved+`${textured?'':'varying float shopTile;'} uniform float floorTile; uniform sampler2D surfaceAtlas;
+      varying vec3 roomPos,roomEye; uniform vec3 roomOrigin; uniform vec4 roomBasis; uniform vec2 roomSize; uniform vec3 roomTint;
+      uniform float venue; uniform vec4 roomFinish; uniform float roomSkew; uniform bool roomTrack; uniform vec4 taskLamps;
+      uniform vec4 caseLights[4];
+      uniform sampler2D oakScan,brickScan;
+      uniform bool oakReady,brickReady;
+      ${crystal?'':COUNTER_UNIFORMS}
+      ${ROOM_SUN}
       `+shader.fragmentShader.replace('#include <opaque_fragment>',`
       vec3 p=roomPos;
       vec3 N=normalize(cross(dFdx(p),dFdy(p)));
       N*=sign(roomBasis.y*roomBasis.z-roomBasis.x*roomBasis.w);
-      float lampZ=clamp(1.5+3.*floor((p.z+.01)/3.),1.5,max(1.5,roomSize.y-.55));
-      vec3 lamp=vec3((p.x<0.?-1.:1.)*roomSize.x*.24,2.95,lampZ)-p;
-      float bounce=.12*smoothstep(0.,1.45,p.y);
-      float beam=max(0.,dot(N,normalize(lamp)))/(1.+.30*dot(lamp,lamp));
-      vec3 windowDir=vec3(0.,1.85,-.4)-p;
-      float windowLight=max(0.,dot(N,normalize(windowDir)))/(1.+.12*dot(windowDir,windowDir));
-      float edge=min(roomSize.x*.5-abs(p.x),roomSize.y-p.z);
-      float occlusion=.85+.15*smoothstep(-.03,.70,max(edge,.02)+max(p.y-.2,0.)*.75);
-      vec3 illumination=vec3(.61+bounce)+mix(vec3(1.),roomTint,.45)*beam*1.35+vec3(.82,.92,1.)*windowLight*.84;
-      outgoingLight*=illumination*occlusion;
       float tile=${textured?'(N.y>.70 && p.y<.1 ? floorTile : 0.)':'shopTile'};
-      vec2 uv=abs(N.y)>.58 ? p.xz : vec2(abs(N.x)>.57?p.z:p.x,p.y);
-      if(tile>.5 && tile<4.5){
-        vec2 atlasOrigin=tile<1.5?vec2(0.,.5):tile<2.5?vec2(.5,.5):tile<3.5?vec2(0.):vec2(.5,0.);
-        vec2 coords=uv*(tile<1.5?vec2(.92,1.6):vec2(tile<2.5?1.1:tile<3.5?8.:2.5));
-        // A mirrored repeat and explicit gradients keep quarter-atlas edges out of the mip footprint.
-        vec2 wrapped=1.-abs(mod(coords,2.)-1.);
-        vec3 fiber=textureGrad(surfaceAtlas,atlasOrigin+.006+.488*wrapped,.488*dFdx(coords),.488*dFdy(coords)).rgb;
-        float mean=tile<1.5?.64:tile<2.5?.67:tile<3.5?.52:.205;
-        float detail=clamp(dot(fiber,vec3(.27,.63,.10))/mean,.48,1.76);
-        outgoingLight*=mix(1.,detail,tile<1.5?.69:.52);
-      }
-      // Brushed steel and glazed surfaces catch the ceiling fixture as the viewer moves.
-      if(tile>4.5){
-        vec3 eye=cameraPosition-roomOrigin;
-        vec3 viewDir=normalize(vec3(dot(eye.xz,roomBasis.xy),eye.y,-dot(eye.xz,roomBasis.zw))-p);
-        float gloss=tile>5.5?65.:32.;
-        float gleam=pow(max(0.,dot(N,normalize(viewDir+normalize(lamp)))),gloss);
-        float sky=pow(max(0.,dot(N,normalize(viewDir+normalize(windowDir)))),gloss*.45);
-        outgoingLight+=roomTint*gleam*.42/(1.+.13*dot(lamp,lamp))+vec3(.82,.90,1.)*sky*.15;
-      }
+      ${smooth?`if(${textured?'':'tile>7.5 && '}dot(roomNormal,roomNormal)>.002) {
+        vec3 bent=normalize(roomNormal);
+        if(dot(bent,N)<0.)bent=-bent;
+        N=normalize(mix(N,bent,tile<9.5?.81:.94));
+      }`:''}
+      ${crystal?CRYSTAL_LIGHT:SHOP_LIGHT+COUNTER_SHADE}
       #include <opaque_fragment>`);
+    bindFloorContacts(shader);
   };
 }

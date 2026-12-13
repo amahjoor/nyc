@@ -71,10 +71,10 @@ test('both storefront windings show the inside of the walls and the tops of furn
       { a: 1, b: 3, w: .5, d: .5, h: .75, y: 0, color: '#888888', shape: 'stool' },
     ];
     const group = buildRoom(room), mesh = group.children[0];
-    const hit = (a, b, y, direction) => {
+    const hit = (a, b, y, direction, target=mesh) => {
       const [x, z] = roomPoint(room, a, b);
       const ray = new THREE.Raycaster(new THREE.Vector3(x, y, z), new THREE.Vector3(...direction));
-      return ray.intersectObject(mesh)[0]?.distance ?? Infinity;
+      return ray.intersectObject(target)[0]?.distance ?? Infinity;
     };
     for (const sign of [-1, 1]) {
       assert.ok(Math.abs(hit(0, 6, 2.8, [sign, 0, 0]) - room.width / 2) < .001);
@@ -82,7 +82,8 @@ test('both storefront windings show the inside of the walls and the tops of furn
       assert.ok(Math.abs(hit(0, 6, 2.8, [0, 0, sign]) - 6) < .09);
     }
     assert.ok(Math.abs(hit(-1, 3, 2, [0, -1, 0]) - 1) < .001);
-    assert.ok(Math.abs(hit(1, 3, 2, [0, -1, 0]) - 1.25) < .001);
+    // The stool is in the indexed furniture batch, separate from the shell.
+    assert.ok(Math.abs(hit(1, 3, 2, [0, -1, 0],group) - 1.25) < .001);
     // The street is seen through the doorway and the windows: nothing of the room is in the way there.
     const out = [0, 0, room.nz];
     assert.equal(hit(0, 6, 1.5, out), Infinity, 'the doorway'); assert.equal(hit(room.width / 4 + .2, 6, 1.5, out), Infinity, 'a window'); assert.ok(hit(room.width / 4 + .2, 6, .4, out) < 6.1, 'the wall under it');

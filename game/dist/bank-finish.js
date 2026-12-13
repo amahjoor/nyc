@@ -136,10 +136,10 @@ export function buildBankFinish(room,y) {
     for(let i=0;i<2;i++) for(let j=0;j<2;j++) {
       const left=a+tileW*i/2+(i?0:.005), right=a+tileW*(i+1)/2-(i?.005:0);
       const near=b+tileD*j/2+(j?0:.005), far=b+tileD*(j+1)/2-(j?.005:0);
-      flat(left,right,near,far,.034,[offsetX+i*116,offsetY+(1-j)*116,116,116],'#f9f8f4',true);
+      flat(left,right,near,far,.001,[offsetX+i*116,offsetY+(1-j)*116,116,116],'#f9f8f4',true);
     }
   }
-  flat(-.69,.69,.09,Math.min(1.10,depth*.24),.038,mat);
+  flat(-.69,.69,.09,Math.min(1.10,depth*.24),.005,mat);
   const desk=room.things.find(t=>t.shape==='branchDesk');
   if(desk) {
     const left=-half+.09, right=desk.a+1.38, near=desk.b-1.08, far=desk.b+1.08;

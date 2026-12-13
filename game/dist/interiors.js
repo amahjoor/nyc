@@ -1,4 +1,6 @@
 import {counterMenu} from './counter-menu.js';
+import { useRoomShade } from './shop-daylight.js';
+import { buildMenu } from './menu-board.js';
 import {checkoutScreens,checkoutDrawer} from './checkout-display.js';
 import {checkoutAxes} from './checkout-model.js';
 import { viewHand } from './view-hand.js';
@@ -18,12 +20,16 @@ import { buildShopScenes } from './shop-scene-models.js';
 // The room is a box built behind the place's front wall. From inside, the
 // street is seen through the doorway and the two windows in that wall.
 import * as THREE from './vendor/three.module.min.js';
-import { KIND, placeName } from './places.js';
+import { KIND, placeName, placeSeed } from './places.js';
 import { blocksShopEntry, CEILING, roomPoint, DOOR, ShopDoor, shopWindowPanes, WINDOW_SILL, WINDOW_HEAD } from './room.js';
 import { roomFixturePanes } from './room-glass.js';
+import { reflectShop } from './street-reflections.js';
 import { roomProps, furnishRoom, OWN_STYLE_OF } from './room-props.js';
 import { planRegister } from './register.js';
 import { SHOP_GLASS_OPACITY, SHOP_GLASS_TINT, SHOP_WINDOW_GLSL } from './shop-window.js';
+import { shopDetails } from './shop-detail.js';
+import { shopDoorFrame, buildShopFront } from './shop-front.js';
+import { PENDANT_LIGHTS } from './shop-light.js';
 import { buildRoomFinish, lightRoomSurface } from './room-finish.js';
 import { menuFor } from './menu.js';
 import { openServiceWay } from './service-way.js';
@@ -60,7 +66,6 @@ const PLAIN = { shop: 'store', eat: 'diner', bar: 'bar', chairs: 'salon', lobby:
 export const roomStyle = place => { const kind = roomKind(place); return kind ? STYLE_OF[place.kind] || PLAIN[kind] : null; };
 
 export { CEILING };
-const hashOf = text => { let h = 2166136261; for (let i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 16777619); } return (h ^ (h >>> 15)) >>> 0; };
 
 const WOOD = '#6b4a32', STEEL = '#8d9498', DARK = '#23272b', WHITE = '#e6e3da', GLASS = '#a9cbd8', BLACK = '#17191b';
 const GOODS = ['#c8452e', '#e0b23a', '#3f7d4e', '#2f5f9e', '#d9d4c2', '#8a4b9e', '#e07b2a', '#3aa0a0'];
@@ -202,7 +207,8 @@ const STYLES = {
   bakery(r) {
     r.floor = '#c9b8a0'; r.wall = '#f6efe0'; r.light = { color: 0xfff1dc, power: 68 };
     const back = Math.min(r.depth - 2.0, 4.8);
-    r.add(0, back, r.width - 1.6, .8, 1.15, '#e9e4d6'); r.add(0, back - .2, r.width - 1.7, .45, .5, GLASS, .55, false);
+    r.add(0, back, r.width - 1.6, .8, 1.15, '#e9e4d6').counter='pastry';
+    r.add(0, back - .2, r.width - 1.7, .45, .5, GLASS, .55, false);
     for (let a = -r.half + 1.3; a < r.half - 1.2; a += .5) r.add(a, back - .22, .4, .36, .12, ['#c9772a', '#e0a23a', '#8a4a2a', '#e8b8c8', '#f1e3c0'][(r.seed + Math.round(a * 2)) % 5], .7, false);
     r.staff(Math.min(.8, r.half - 1.4), back + .8, 0, -1); r.boardAt = back + .15;
     r.add(0, r.depth - .3, r.width - .6, .5, 2.0, '#b8a888'); for (let y = .5; y < 1.9; y += .45) r.add(0, r.depth - .5, r.width - .9, .3, .14, ['#c9772a', '#e0a23a', '#8a4a2a'][Math.round(y * 2) % 3], y, false);
@@ -299,10 +305,17 @@ export function planRoom(front, inside = () => true) {
   let depth = roomDepth(front, inside);
   if (depth < 4) return null;
   depth = Math.min(12, depth - .4);
-  const width = Math.min(9, front.width), half = width / 2, seed = hashOf(`${placeName(place)}|${place.x}|${place.z}`), style = roomStyle(place);
-  const r = { width, half, depth, seed, place, things: [], people: [], seats: [], wall: '#d8d2c4', floor: '#8a8378', light: { color: 0xfff1dc, power: 60 } };
+  const width = Math.min(9, front.width), half = width / 2, seed = placeSeed(place), style = roomStyle(place);
+  const r = { width, half, depth, skew:front.skew||0, seed, place, things: [], people: [], seats: [], wall: '#d8d2c4', floor: '#8a8378', light: { color: 0xfff1dc, power: 60 } };
   // `shape` says how a thing is drawn where it is more than a box: 'table', 'chair', 'bench', 'stool'; `face` is the way a seat faces.
-  r.add = (a, b, w, d, h, color, y = 0, solid = true, shape = null, face = null) => { const thing = { a, b, w, d, h, y, color, solid }; if (color === GLASS && !solid) thing.glass = true; if (shape) thing.shape = shape; if (face) thing.face = face; r.things.push(thing); };
+  r.add = (a, b, w, d, h, color, y = 0, solid = true, shape = null, face = null) => {
+    const thing = { a, b, w, d, h, y, color, solid };
+    if (color === GLASS && !solid) thing.glass = true;
+    if (shape) thing.shape = shape;
+    if (face) thing.face = face;
+    r.things.push(thing);
+    return thing;
+  };
   r.staff = (a, b, da, db) => { r.people.push({ a, b, da, db, facing: db < 0 ? 0 : db > 0 ? 2 : da > 0 ? 3 : 1 }); };
   /** Something to sit on, w by d and `top` high, with someone perhaps on it facing (da, db). */
   r.seat = (a, b, da, db, lift = 0, color = DARK, w = .4, d = .4, top = .45, kind) => {
@@ -323,6 +336,8 @@ export function planRoom(front, inside = () => true) {
   r.aisles = (from, to, near, far, pitch) => { if (far - near < 1.2) return; for (let a = from, i = 0; a <= to; a += pitch, i++) { r.add(a, (near + far) / 2, .55, far - near, 1.7, STEEL); for (let shelf = 0; shelf < 4; shelf++) r.add(a, (near + far) / 2, .62, far - near - .2, .22, GOODS[(seed + i * 3 + shelf) % GOODS.length], .25 + shelf * .4, false); } };
   /** Bottles along the back of a bar. */
   r.bottles = (a, b, along) => { for (let x = -along / 2 + .2; x < along / 2; x += .32) r.add(a + x, b, .14, .14, .32, ['#2f5a3a', '#c9a23f', '#7a1f2a', '#d9d2c0', '#3a2a1e'][(seed + Math.round(x * 5)) % 5], 1.72, false); };
+  r.right=front.tx*front.nz-front.tz*front.nx<0?-1:1;
+  r.returns=(front.returns||[]).map(({side,length})=>({side,length:Math.min(depth,length)}));
   furnishRoom(STYLES, style, r);
   // Whatever a manner of room asks for, the room is the size it is: anything that would stand in the doorway,
   // poke through a wall or reach the ceiling is left out, and so is anyone who would then be standing in the furniture.
@@ -343,7 +358,7 @@ export function planRoom(front, inside = () => true) {
   const seats = r.seats.filter(spot => things.includes(spot.fixture));
   // What is sold is written up where it can be read from the door: over the counter a manner of room has in its
   // middle, or else on the back wall, in front of whatever stands against it.
-  const menu = menuFor(place), board = menu.length && ['eat','bar'].includes(kind) ? { a: 0, b: r.boardAt != null ? r.boardAt - .06 : depth - .62, w: Math.min(3.4, width - 1.4), h: .78, up: 2.12, lines: menu.map(item => [item.name, item.price]) } : null;
+  const menu = menuFor(place), board = menu.length && ['eat','bar'].includes(kind) ? { a: r.boardA||0, b: r.boardAt != null ? r.boardAt - .06 : depth - .62, w: Math.min(3.4, width - 1.4), h: .78, up: 2.12, lines: menu.map(item => [item.name, item.price]) } : null;
   if (kind==='eat' && style!=='coffee' && seats.length && staff.length) {
     staff[0].role??='cook';
     // A second cook on the line stays a cook: the floor is someone else's.
@@ -358,7 +373,7 @@ export function planRoom(front, inside = () => true) {
       if(spots.length)staff.push(spots[0]);
     }
   }
-  const returns = (front.returns || []).map(({ side, length }) => ({ side, length: Math.min(depth, length) }));
+  const returns=r.returns;
   const room = { name: placeName(place), kind, style, board, place, returns, skew: front.skew || 0, x: front.x, z: front.z, tx: front.tx, tz: front.tz, nx: front.nx, nz: front.nz, width, depth, things, staff, seats, wall: r.wall, floor: r.floor, light: r.light };
   const softFloor = ['bar','chairs','lobby'].includes(kind) || ['books','clothes','liquor','music','sushi'].includes(style);
   room.finish = { floor:softFloor ? 'wood' : 'tile', feature:r.wall, accent:r.floor, ink:'#444440',
@@ -375,6 +390,7 @@ export function planRoom(front, inside = () => true) {
 
 /** Build a room as it stands in the world, its floor at height `y`. Returns a group; dispose() frees it. */
 export function buildRoom(room, y = 0, { streetView = false } = {}) {
+  const releaseShade=useRoomShade(room);
   const group = new THREE.Group(); group.name = `Inside ${room.name}`;
   const position = [], color = [], tone = new THREE.Color();
   // The footprint ring can run either way. Mapping local depth to the
@@ -415,9 +431,12 @@ export function buildRoom(room, y = 0, { streetView = false } = {}) {
   box(0, .04, DOOR, wall, CEILING - 2.22, 2.22, room.wall);
   // A dim room has a dark ceiling and its lights turned low.
   const dim = (room.light?.power ?? 60) < 45, above = dim ? tone.set(room.wall).multiplyScalar(.55).getHexString() : 'f2efe6';
-  box(0, room.depth / 2, room.width - .02, room.depth - .02, .03, 0, room.floor); box(0, room.depth / 2, room.width - .02, room.depth - .02, .03, CEILING - .04, room.light?.ceiling || '#' + above);
-  const pendants=['coffee','jewelry','fine','diner'].includes(room.style);
-  if(room.finish?.counterService){
+  // The simulation stands on y. Put the thickness below that level so
+  // the finish does not swallow the bottom three centimetres of each shoe.
+  box(0, room.depth / 2, room.width - .02, room.depth - .02, .008, -.008, room.floor);
+  box(0, room.depth / 2, room.width - .02, room.depth - .02, .03, CEILING - .04, room.light?.ceiling || '#' + above);
+  const pendants=PENDANT_LIGHTS.has(room.style);
+  if(room.finish?.counterService && !room.finish.comedor && (!room.finish.family || room.finish.family==='wok')){
     // Suspended tiles and recessed fluorescent troffers over the service line.
     for(let a=-half+.61;a<half;a+=.61)box(a,room.depth/2,.014,room.depth-.03,.007,CEILING-.047,'#aea99e');
     for(let b=1.22;b<room.depth;b+=1.22)box(0,b,room.width-.03,.016,.007,CEILING-.047,'#aea99e');
@@ -433,7 +452,7 @@ export function buildRoom(room, y = 0, { streetView = false } = {}) {
       box(a, room.depth / 2, .14, length, .06, CEILING - .13, '#676967');
       box(a, room.depth / 2, .084, length - .07, .022, CEILING - .15, room.light.strip);
     }
-  } else if (!pendants && !room.light?.recessed) {
+  } else if (!room.finish?.hall && !pendants && room.style!=='clothes' && !room.light?.recessed) {
     for (let b = 1.5; b < room.depth; b += 3) box(0, b, room.width * (dim ? .12 : .5), dim ? .12 : .5, .05, CEILING - .1, dim ? '#ffd9a0' : '#fffbe8');
   }
   // A cylinder standing on end, shaded like the boxes.
@@ -453,15 +472,7 @@ export function buildRoom(room, y = 0, { streetView = false } = {}) {
       post(a,b,.060,.007,CEILING-.061,'#fff2d3');
     }
   }
-  if(pendants) for(let b=1.5;b<room.depth-.25;b+=3){
-    for(const side of [-1,1]){
-      const a=side*room.width*.24;
-      box(a,b,.018,.018,.32,CEILING-.35,'#494441');
-      post(a,b,.057,.07,CEILING-.39,'#a48964',8);
-      post(a,b,.142,.073,CEILING-.452,'#4f554b',8);
-      post(a,b,.13,.013,CEILING-.464,'#ffe8b9',8);
-    }
-  }
+  const details=shopDetails(room,y);
   const LEG = '#2a2c30', props = roomProps(room, y, position, color);
   const surfaces=[];
   const fixturePanes = roomFixturePanes(room);
@@ -501,22 +512,8 @@ export function buildRoom(room, y = 0, { streetView = false } = {}) {
     if (shape==='register' || thing.more?.pickup) continue;
     if (thing.glass || shape==='tellerPane') continue;
     // What marks the trade is drawn as itself (room-props.js): an oven, a dressed figure, a case of watches.
-    if (props.draw(thing)) continue;
-    if (shape === 'table') {
-      // A top on a pedestal, or on four legs if it is long.
-      box(a, b, w, d, .05, up + h - .05, hex);
-      if (Math.max(w, d) > 1.3) for (const sa of [-1, 1]) for (const sb of [-1, 1]) box(a + sa * (w / 2 - .08), b + sb * (d / 2 - .08), .06, .06, h - .05, up, LEG);
-      else { post(a, b, .05, h - .07, up + .02, LEG); post(a, b, Math.min(w, d) * .32, .02, up, LEG); }
-    } else if (shape === 'chair') {
-      // Seat, four legs, and a back on the side away from the way it faces.
-      box(a, b, w, d, .05, up + h - .05, hex);
-      for (const sa of [-1, 1]) for (const sb of [-1, 1]) box(a + sa * (w / 2 - .03), b + sb * (d / 2 - .03), .035, .035, h - .05, up, LEG);
-      if (face) box(a - face[0] * (w / 2 - .02), b - face[1] * (d / 2 - .02), face[0] ? .04 : w, face[1] ? .04 : d, .42, up + h, hex);
-    } else if (shape === 'stool') {
-      // A round seat on a post with a foot ring.
-      const radius = Math.min(w, d) / 2;
-      post(a, b, radius, .07, up + h - .07, hex, 14); post(a, b, .03, h - .08, up + .01, '#8d9498'); post(a, b, radius * .8, .02, up, '#8d9498', 14); post(a, b, radius * .7, .02, up + h * .38, '#8d9498', 14);
-    } else if (shape === 'bench') {
+    if (details.draw(thing) || props.draw(thing)) continue;
+    if (shape === 'bench') {
       // An upholstered seat on a plinth, with a back on the side away from the way it faces.
       box(a, b, w - .04, d - .04, h - .14, up, LEG); box(a, b, w, d, .14, up + h - .14, hex);
       if (face) box(a - face[0] * (w / 2 - .05), b - face[1] * (d / 2 - .05), face[0] ? .1 : w, face[1] ? .1 : d, .5, up + h, hex);
@@ -612,28 +609,10 @@ export function buildRoom(room, y = 0, { streetView = false } = {}) {
   let menuBoard = null;
   let releaseMenu;
   if (room.board && typeof document !== 'undefined') {
-    const { a, b, w, h, up, lines } = room.board, canvas = document.createElement('canvas'), scale = 256;
-    canvas.width = Math.round(w * scale); canvas.height = Math.round(h * scale);
-    const context = canvas.getContext('2d');
-    context.fillStyle = '#16181a'; context.fillRect(0, 0, canvas.width, canvas.height);
-    context.textBaseline = 'middle'; context.fillStyle = '#f2c230'; context.font = `800 ${Math.round(canvas.height * .15)}px Arial, sans-serif`; context.textAlign = 'center';
-    context.fillText(room.name.slice(0, 34), canvas.width / 2, canvas.height * .12, canvas.width * .94);
-    // Two columns where there is much to list.
-    const columns = lines.length > 4 ? 2 : 1, rows = Math.ceil(lines.length / columns), rowHeight = canvas.height * .74 / rows, size = Math.min(canvas.height * .13, rowHeight * .72), columnWidth = canvas.width / columns;
-    context.font = `600 ${Math.round(size)}px Arial, sans-serif`;
-    lines.forEach(([name, price], i) => {
-      const column = Math.floor(i / rows), x0 = column * columnWidth + canvas.width * .03, x1 = (column + 1) * columnWidth - canvas.width * .03, yy = canvas.height * .26 + (i % rows + .5) * rowHeight;
-      context.textAlign = 'left'; context.fillStyle = '#f4f1e6'; context.fillText(name, x0, yy, (x1 - x0) * .76);
-      context.textAlign = 'right'; context.fillStyle = '#f2c230'; context.fillText(`$${price.toFixed(2)}`, x1, yy);
-    });
-    const lettering = new THREE.CanvasTexture(canvas); lettering.colorSpace = THREE.SRGBColorSpace; lettering.anisotropy = 4;
-    if(room.finish.counterService)releaseMenu=counterMenu(canvas,context,room,lettering);
-    // Read from the door, the room's `a` runs to the right or to the left according to which way round its wall was drawn.
-    const right = Math.sign(room.tx * room.nz - room.tz * room.nx) || 1, corner = (u, v) => { const [x, z] = roomPoint(room, a + (u - .5) * w * right, b); return [x, y + up + v * h, z]; };
-    const plane = new THREE.BufferGeometry();
-    plane.setAttribute('position', new THREE.Float32BufferAttribute([...corner(0, 0), ...corner(1, 0), ...corner(1, 1), ...corner(0, 0), ...corner(1, 1), ...corner(0, 1)], 3));
-    plane.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1], 2));
-    menuBoard = new THREE.Mesh(plane, new THREE.MeshBasicMaterial({ map: lettering, side: THREE.DoubleSide, fog: false })); menuBoard.name = 'Menu board'; menuBoard.frustumCulled = streetView; group.add(menuBoard);
+    const menu=buildMenu(room,y);
+    menuBoard=menu.mesh;releaseMenu=menu.release;
+    menuBoard.frustumCulled=streetView;
+    group.add(menuBoard);
   }
   let caseGlass;
   if (fixturePanes.length) {
@@ -670,7 +649,10 @@ export function buildRoom(room, y = 0, { streetView = false } = {}) {
         vShopPoint.x += shopSkew * vShopPoint.z; vShopEye.x += shopSkew * vShopEye.z;`);
       shader.fragmentShader = vars + 'uniform float shopInside; uniform vec2 shopReturns;\n' + SHOP_WINDOW_GLSL + shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
         bool insideEye = vShopEye.z <= 0.035 && abs(vShopEye.x) <= shopFront.w + 0.06;
-        if (shopInside < 1.5 && (shopInside < 0.5 || !insideEye)) {
+        // A first-person eye leads the feet as a walker pushes through
+        // the door. Only this door may open early, never a party wall.
+        bool threshold = abs(vShopEye.x)<.59 && vShopEye.z>-.39 && vShopEye.y>.0 && vShopEye.y<2.24;
+        if (shopInside < 1.5 && ((shopInside < 0.5 && !threshold) || !insideEye)) {
           vec3 ray = vShopEye - vShopPoint;
           float edge = -1.0;
           if (vShopEye.z > 0.0 && ray.z > 0.001) {
@@ -697,6 +679,14 @@ export function buildRoom(room, y = 0, { streetView = false } = {}) {
     const lamp = new THREE.PointLight(room.light?.color ?? 0xfff1dc, room.light?.power ?? 60, room.depth * 2.5, 1.6), [lx, lz] = roomPoint(room, 0, room.depth / 2);
     lamp.position.set(lx, y + CEILING - .5, lz); group.add(lamp);
   }
+  const furniture=details.mesh(windowMask);
+  if(furniture)group.add(furniture);
+  if(details.bySlice)group.userData.sliceOrder=details.bySlice;
+  if(details.spin){
+    group.userData.turnFixtures=details.spin;
+    if(room.finish?.dealer)group.userData.spinRecords=details.spin;
+  }
+  if(details.slide)group.userData.slideCooler=details.slide;
   const artwork=buildShopPrint(room,y);
   if(artwork){
     for(const m of artwork.material){
@@ -718,6 +708,7 @@ export function buildRoom(room, y = 0, { streetView = false } = {}) {
     color: SHOP_GLASS_TINT, transparent: true, opacity: SHOP_GLASS_OPACITY,
     depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true,
   });
+  reflectShop(glass,room);
   const windowVertices = [];
   const addWindow = (a0,b0,a1,b1) => {
     const [x0,z0] = roomPoint(room,a0,b0), [x1,z1] = roomPoint(room,a1,b1);
@@ -733,19 +724,11 @@ export function buildRoom(room, y = 0, { streetView = false } = {}) {
   // Origin at the jamb. The rotation sign follows the footprint winding.
   const hinge = new THREE.Group(), leaf = new THREE.Group(), [hx, hz] = roomPoint(room, -DOOR / 2, 0);
   hinge.position.set(hx, y, hz); hinge.rotation.y = Math.atan2(-room.tz, room.tx); hinge.add(leaf); group.add(hinge);
-  const frame = new THREE.MeshBasicMaterial({ color: 0x39434a });
-  // One draw for the moving frame, one for its glass.
-  const frameVertices = [];
-  const block = (x, up, w, h, d) => {
-    const pos = unitBox.attributes.position;
-    for (let i=0; i<pos.count; i++) frameVertices.push(x+w*pos.getX(i), up+h*pos.getY(i), d*pos.getZ(i));
-  };
-  block(.026, 1.09, .052, 2.18, .045); block(DOOR - .026, 1.09, .052, 2.18, .045);
-  block(DOOR / 2, .105, DOOR - .1, .21, .045); block(DOOR / 2, 2.145, DOOR - .1, .07, .045);
-  block(DOOR - .13, 1.05, .035, .27, .14); unitBox.dispose();
-  const frameGeometry = new THREE.BufferGeometry();
-  frameGeometry.setAttribute('position', new THREE.Float32BufferAttribute(frameVertices, 3));
-  leaf.add(new THREE.Mesh(frameGeometry, frame));
+  unitBox.dispose();
+  const frame=shopDoorFrame(room);
+  leaf.add(frame);
+  const frontage=streetView?buildShopFront(room):null;
+  if(frontage){frontage.position.y=y;group.add(frontage);}
   const pane = new THREE.Mesh(new THREE.PlaneGeometry(DOOR - .1, 1.9), glass);
   pane.name = 'Storefront door glass';
   pane.position.set(DOOR / 2,1.16,0); leaf.add(pane);
@@ -822,11 +805,12 @@ export function buildRoom(room, y = 0, { streetView = false } = {}) {
     group.userData.updateTill(false,false,0);
   }
   group.userData.dispose = () => {
-    scenes.deactivate();
+    scenes.deactivate();releaseShade();
     takeArm?.userData.hand.dispose();
     for(const root of [drawer,notes,takeArm?.userData.sleeve])root?.traverse(part=>{part.geometry?.dispose();part.material?.dispose();});
     groceries?.dispose();
     disposeMirrors?.();
+    furniture?.traverse(part=>{part.geometry.dispose();part.material.dispose();});
     if(artwork){artwork.geometry.dispose();for(const m of artwork.material)m.dispose();}
     for(const product of serviceMeshes.values())product.geometry.dispose();
     foodMaterial?.dispose();
@@ -837,7 +821,8 @@ export function buildRoom(room, y = 0, { streetView = false } = {}) {
     terminal?.userData.dispose();
     if (print) { print.material.map.dispose(); print.material.dispose(); print.geometry.dispose(); }
     if (finish) { finish.material.map.dispose(); finish.material.dispose(); finish.geometry.dispose(); }
-    frame.dispose(); windowGeometry.dispose(); glass.dispose(); geometry.dispose(); material.dispose(); group.removeFromParent();
+    frontage?.userData.dispose();
+    frame.material.dispose(); windowGeometry.dispose(); glass.dispose(); geometry.dispose(); material.dispose(); group.removeFromParent();
   };
   return group;
 }
