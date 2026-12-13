@@ -1,0 +1,315 @@
+import {beginCounterShades,lightCounter} from './counter-shade.js';
+import {bindSightLine,fadeThreshold} from './figure-view.js';
+import * as THREE from './vendor/three.module.min.js';
+import { lightHeight } from './shop-light.js';
+import { shared } from './gfx-common.js';
+
+// Select a room per person on the CPU. A crowd still costs the same number
+// of draws, and a figure on the street never loops over nearby shops.
+const LIMIT=16, lamps=Array.from({length:LIMIT},()=>new THREE.Vector4());
+const frames=Array.from({length:LIMIT},()=>new THREE.Vector4()), paint=Array.from({length:LIMIT},()=>new THREE.Vector4());
+const playerRoom={value:-1}, colour=new THREE.Color();
+let count=0;
+
+export function roomLightAt(x,y,z) {
+  for(let i=0;i<count;i++) {
+    const f=frames[i], l=lamps[i], dx=x-f.x, dz=z-f.y;
+    if(Math.abs(dx)>17 || Math.abs(dz)>17 || y<l.x-.6 || y>l.x+2.85)continue;
+    const b=-dx*f.z-dz*f.w, a=dx*f.w-dz*f.z-paint[i].w*b;
+    if(b>-.22 && b<l.z+.03 && Math.abs(a)<l.y+.08)return i;
+  }
+  return -1;
+}
+
+export function updateHumanLights(rooms,player) {
+  beginCounterShades();
+  count=0;
+  if(rooms)for(const {plan,floor} of rooms){
+    if(count===LIMIT)break;
+    lightCounter(plan,floor);
+    const {x,z,nx,nz,tx,tz,width,depth,style,light,skew=0}=plan;
+    const sign=Math.sign(tx*nz-tz*nx);
+    frames[count].set(x,z,nx,nz);
+    lamps[count].set(floor,width/2,depth,light?.height??lightHeight(style));
+    colour.set(light?.color??0xffecda);
+    paint[count].set(colour.r,colour.g,colour.b,sign*skew);
+    count++;
+  }
+  playerRoom.value=player?roomLightAt(player.x,player.y,player.z):-1;
+}
+
+const expression=/* glsl */`
+uniform float figureTime;
+uniform vec3 figureEye;
+float expressionSeed() {
+  return fract(dot(figureEye,vec3(3141.59,912.7,512.4)));
+}
+float figureBlink() {
+  float seed=expressionSeed();
+  float t=mod(figureTime+seed*13.2,3.68+seed*2.18);
+  return .07+.93*smoothstep(0.,.075,t)*(1.-smoothstep(.105,.24,t));
+}
+`;
+
+// Rotate the eyes together in their sockets, before bone transforms.
+// Quick changes of focus alternate with longer steady fixations.
+const gaze=/* glsl */`
+{
+  vec3 centre=vec3(sign(position.x)*figureEye.x,figureEye.yz);
+  vec3 delta=position-centre;
+  float t=figureTime*.76+expressionSeed()*48.;
+  float beat=floor(t)+smoothstep(.0,.091,fract(t));
+  // The irises are drawn slightly outside the centre of each globe.
+  // Aim both visual axes at one point before adding a shared saccade.
+  vIris=delta.xy*30./max(.02,figureEye.x)-vec2(sign(position.x)*1.82,-1.23);
+  vec2 angle=vec2(.051*sin(beat*2.42)-.11*sign(position.x),-.067+.023*cos(beat*1.73));
+  delta.xy+=delta.z*angle;
+  delta.z-=dot(delta.xy,angle);
+  transformed=centre+delta;
+}
+`;
+
+const figureLight=/* glsl */`
+{
+  vec3 N=normal*mat3(viewMatrix);
+  vec3 eye=vViewPosition*mat3(viewMatrix);
+  vec3 V=normalize(eye);
+  vec3 P=cameraPosition-eye;
+  float grazing=1.-max(dot(N,V),0.);
+  float edge=grazing*grazing;
+  float skin=float(vFigure.y==1.);
+  bool coil=vFigure.y==6.;
+  float hair=float(vFigure.y==2. || coil);
+  float textile=float(vFigure.y==0.);
+  // Retain the standard material's normal maps, shadowing and local street
+  // lights. Keep sky fill out of downward-facing folds and under the jaw.
+  outgoingLight*=.76+.24*smoothstep(-.67,.61,N.y);
+  float skyEdge=edge*smoothstep(-.42,.47,N.y);
+  vec3 albedo=max(vec3(.0),diffuseColor.rgb);
+  float day=1.-figureNight;
+  vec3 skyRim=vec3(.71,.85,1.)*(.052+.11*day);
+  vec3 sheen=skyRim*skyEdge*(.14+.3*hair+.34*textile+.22*skin);
+  sheen*=.35+sqrt(albedo);
+  float backScatter=max(0.,dot(-V,figureSun));
+  outgoingLight+=albedo*vec3(.35,.095,.052)*skin*edge*backScatter*backScatter*day;
+  outgoingLight+=sheen;
+  // A storefront or headlight should pick out folds as they turn past it.
+  // Reuse the street-light direction recovered for diffuse shading. There's
+  // no extra texture lookup or light loop on a crowd.
+  if(vFigure.x<0. && dot(eye,eye)<1225. && (figureNight>0. || figureWet>0.)) {
+    float reach=1.-smoothstep(484.,1225.,dot(eye,eye));
+    float wrapped=max(0.,.49+.51*dot(N,figureToLamp));
+    vec3 bounce=figureSpill/(1.+figureSpill);
+    vec3 H=figureToLamp+V;
+    float gloss=pow(clamp(dot(N,H)*inversesqrt(max(.0001,dot(H,H))),.0,1.),
+      13.+26.*skin+figureWet*18.);
+    float rim=edge*wrapped*(.33+.47*hair+.31*textile);
+    float shine=.026+.034*hair+.082*skin+figureWet*(.029+.066*textile);
+    vec3 fill=albedo*vec3(.034,.052,.078)*(.66+.54*N.y)*figureNight;
+    fill+=bounce*(albedo*(.085+.08*skin)*wrapped+.22*rim+shine*gloss);
+    fill+=skyRim*(.27+.38*figureWet)*skyEdge*figureNight;
+    outgoingLight+=fill*reach;
+  }
+  #ifdef USE_MAP
+  if(hair>0. && dot(eye,eye)<62.) {
+    // A narrow highlight follows the fibre direction. Work from the
+    // deformed position so a moving head carries its sheen with it.
+    vec2 a=dFdx(vMapUv), b=dFdy(vMapUv);
+    vec3 axis=dFdy(P)*a.x-dFdx(P)*b.x;
+    float scale=dot(axis,axis);
+    vec3 T=axis*inversesqrt(max(1.e-18,scale));
+    vec3 key=normalize(figureSun+vec3(-.21,.32,.07));
+    vec3 H=normalize(V+key);
+    float h=dot(T,H);
+    float gloss=exp2(-29.*h*h);
+    float soft=exp2(-6.*h*h);
+    float facing=clamp(.32+dot(N,key),.0,1.);
+    float light=facing*day*clamp(.21+length(outgoingLight)*3.,.25,1.);
+    vec3 spec=mix(vec3(.94,.83,.69),sqrt(albedo),.51);
+    outgoingLight=mix(outgoingLight,albedo*(.46+.62*day),.22);
+    outgoingLight+=spec*(.095*gloss+.026*soft)*light*(coil?.21:1.);
+  }
+  #endif
+  // A part near the crown gives the underlying cut its comb direction.
+  // Filter each band of fibres independently as it becomes subpixel.
+  if(coil && figureEye.x>.001 && dot(eye,eye)<25.) {
+    // A coiled fibre has no single comb direction. Break the sheen into
+    // ringlets in bind space so each one moves with the head.
+    vec3 p=(vBind-vec3(.0,figureEye.yz))*(.03/figureEye.x);
+    vec3 u=p*421.;
+    vec3 fine=sin(1.91*u.yzx+cos(u.zxy));
+    vec3 wave=sin(u+sin(u.zxy*.47)+.48*fine);
+    float twist=dot(wave.xzy,cos(u.zyx*1.43+fine));
+    float visible=1.-smoothstep(.0012,.005,length(fwidth(p)));
+    float ring=1.-smoothstep(.14,.65,abs(twist+.4));
+    outgoingLight*=1.+(.25*twist-.16*ring)*visible;
+    outgoingLight+=vec3(.034,.031,.027)*ring*visible*day*max(.0,N.y+.32);
+  }else if(hair>0. && figureEye.x>.001 && dot(eye,eye)<25.) {
+    float scale=clamp(figureEye.x/.03,.65,1.4);
+    vec3 q=(vBind-vec3(.0,figureEye.yz))/scale;
+    vec2 radial=vec2(q.x-.022,q.z+.125);
+    float angle=atan(radial.x,radial.y);
+    float arc=.094*angle+.015*sin(angle*2.+q.y*22.)+.0013*sin(9.*angle+42.*q.y);
+    float spread=min(.012,max(.00002,fwidth(arc)));
+    float resolve=1.-smoothstep(.0007,.0028,spread);
+    float large=sin(arc*864.+.45*sin(260.*q.y));
+    float thin=sin(arc*2380.+1.7*sin(arc*700.+q.y*16.));
+    float fibre=sin(arc*4780.+2.4*sin(arc*1011.+q.y*29.));
+    float dye=.154*large*(1.-smoothstep(.002,.005,spread));
+    dye+=.29*thin*resolve+.32*fibre*(1.-smoothstep(.00025,.0012,spread));
+    // Scalp shadows remain visible through even the darkest dye.
+    dye*=mix(.65,.43,smoothstep(.06,.7,albedo.r));
+    outgoingLight*=1.+dye;
+    outgoingLight+=vec3(.006,.005,.004)*(.5+day)*max(.0,N.y+.4)*dye;
+  }
+  int id=int(vFigure.x);
+  if(id>=0) {
+    vec4 f=figureFrame[id], l=figureLamps[id], tint=figureTint[id];
+    vec2 tangent=vec2(f.w,-f.z);
+    vec2 delta=P.xz-f.xy;
+    float z=-dot(delta,f.zw), x=dot(delta,tangent)-z*tint.w;
+    float inside=smoothstep(-.16,.48,z)*(1.-smoothstep(l.y,l.y+.26,abs(x)));
+    inside*=1.-smoothstep(l.z,l.z+.24,z);
+    float h=P.y-l.x;
+    vec3 warm=mix(tint.rgb,vec3(1.,.735,.505),.5);
+    vec3 ambient=warm*(.10+.116*smoothstep(.02,1.42,h))*(.79+.32*N.y);
+    vec3 windowRay=vec3(f.z*(z+.4),1.78-h,f.w*(z+.4));
+    vec3 windowColor=mix(vec3(.09,.12,.2),vec3(1.08,1.2,1.38),day);
+    float through=1./(1.+.23*dot(windowRay,windowRay));
+    float windowCos=dot(N,normalize(windowRay));
+    vec3 light=ambient+windowColor*through*(.25+.84*max(.0,windowCos));
+    vec3 highlight=skyEdge*through*windowColor*.12;
+    float row=floor((z-1.5)/3.);
+    for(int j=0;j<2;j++){
+      float b=1.5+3.*(row+float(j));
+      if(b>l.z || b<0.)continue;
+      for(int k=0;k<2;k++){
+        float a=(float(k)-.5)*l.y*.96;
+        vec2 flatRay=tangent*(a-x+(b-z)*tint.w)-f.zw*(b-z);
+        vec3 ray=vec3(flatRay.x,l.w-h,flatRay.y);
+        float r2=max(.01,dot(ray,ray));
+        vec3 L=ray*inversesqrt(r2);
+        float reach=(1.-smoothstep(1.9,3.,abs(b-z)))/(1.+.54*r2);
+        float nl=dot(N,L), wrap=.1+.14*skin;
+        float power=(.21+1.57*L.y*L.y)*reach;
+        light+=warm*(power*max(0.,(nl+wrap)/(1.+wrap))+.048*reach);
+        float lobe=pow(max(0.,dot(N,normalize(L+V))),mix(14.,58.,skin));
+        highlight+=warm*power*(lobe*(.018+.035*skin+.049*hair)+edge*max(nl,0.)*.084);
+      }
+    }
+    float floorShade=.58+.42*smoothstep(.03,.46,h);
+    vec3 indoor=(albedo*light+highlight)*floorShade*mix(.81,1.,day);
+    outgoingLight=mix(outgoingLight,indoor+.055*min(outgoingLight,vec3(1.)),inside);
+  }
+  #ifdef SCREEN_LIGHT
+    if(vScreen.w>0.) {
+      vec3 ray=vScreen.xyz-P;
+      float r2=dot(ray,ray);
+      vec3 L=ray*inversesqrt(max(.0001,r2));
+      float spread=(1.-smoothstep(.16,.49,r2))*(1.-smoothstep(.02,.3,ray.y));
+      float light=spread*vScreen.w*(.061+.67*figureNight)/(1.+27.*r2);
+      float gloss=pow(max(0.,dot(N,normalize(L+V))),32.);
+      outgoingLight+=vec3(.57,.78,1.)*light*
+        (albedo*(.14+.82*max(0.,dot(N,L)))+gloss*(.075+.43*float(vFigure.y==3.)));
+    }
+  #endif
+  outgoingLight*=1.-(.49*skin+.60*hair+.79*textile)*vOcclusion;
+  if(vFigure.y==5.) {
+    outgoingLight=mix(outgoingLight,albedo*(.46+.35*day),.14);
+  }
+  if(vFigure.y==4.) {
+    // Narrow rim and cool highlight on polished metal.
+    float panel=pow(max(0.,dot(reflect(-V,N),vec3(.20,.932,.30))),34.);
+    outgoingLight+=vec3(.72,.84,.96)*(.052+.15*day)*(.94*edge+1.75*panel);
+  }
+  if(vFigure.y==3.) {
+    // The eye texture is darkened by the eyelids in the shadow map.
+    // Restore soft skylight in the opening and retain the cast member's
+    // own iris hue. Work in millimetres, relative to the moving pupil.
+    float r=length(vIris);
+    float socket=(1.-smoothstep(-3.4,4.8,vIris.y))*(1.-smoothstep(9.,15.,abs(vIris.x)));
+    float pupil=1.-smoothstep(1.8,2.65,r);
+    float iris=1.-smoothstep(5.62,6.27,r);
+    float rim=1.-smoothstep(4.57,5.66,r);
+    float luma=dot(albedo,vec3(.265,.65,.085));
+    float light=.32+.68*day;
+    float angle=atan(vIris.y,vIris.x);
+    float spokes=sin(66.*angle+sin(45.*angle)*1.4+r*1.3);
+    float radial=1.+.17*spokes*(1.-smoothstep(.08,.62,fwidth(r)));
+    vec3 pigment=mix(albedo/max(luma,.034),vec3(1.26,1.07,.9),.35);
+    vec3 stroma=(pigment*.021+albedo*.28+vec3(.007,.004,.002))*radial;
+    stroma=mix(stroma,stroma*vec3(.55,1.26,1.21),smoothstep(1.32,1.84,pigment.r));
+    stroma=mix(vec3(.008,.005,.004),stroma,rim);
+    stroma=mix(stroma,vec3(.0024,.0022,.002),pupil);
+    vec3 white=vec3(.211,.202,.19)*(.16+.65*socket);
+    white*=1.-.83*smoothstep(7.9,13.25,r);
+    white*=1.-.44*smoothstep(2.,5.,abs(vIris.y));
+    vec3 available=mix(white,stroma*(.35+.7*socket),iris);
+    outgoingLight=available*light+min(outgoingLight,available)*.24;
+    // Soft upper reflection from the cornea with paired catchlights.
+    vec2 d=vIris-vec2(1.47,.26);
+    float glint=1.-smoothstep(.2,1.,length(d*vec2(.89,1.12)));
+    glint+=.35*(1.-smoothstep(.085,.52,length(d-vec2(1.24,.22))));
+    float sky=iris*smoothstep(-.8,2.9,vIris.y);
+    outgoingLight+=vec3(.65,.79,.98)*(.032*sky+glint*.84)*(.55+.45*day);
+  }
+}
+`;
+
+export function lightHuman(material,kind,eyes,hasLids=false,shaded=false) {
+  const crowd=kind==='crowd';
+  // Under a fallen hip or elbow, the extra volume of a loose coat should
+  // compress against the pavement. Use the bind height to leave the soles
+  // on their fitted contacts. The floor is in actor space after skinning.
+  const soft=crowd || kind==='garment' || kind==='suit' || kind==='uniform' || kind==='hair' || kind==='hat';
+  const hem=soft?`
+    if(transformed.y<.009 && position.y>.145){
+      float pinch=.009-transformed.y;
+      transformed.y=.001+.008/(1.+125.*pinch);
+    }
+  `:'';
+  const id=kind==='curl'?6:kind==='skin'?1:kind==='hair'?2:kind==='eyes'?3:0;
+  const compile=material.onBeforeCompile, previous=material.customProgramCacheKey();
+  material.customProgramCacheKey=()=>previous+'|figure-'+(crowd?'crowd':id)+(soft?'-hem':'')+(hasLids?'-lids':'')+(shaded?'-contact':'');
+  material.onBeforeCompile=function(shader,renderer) {
+    compile.call(this,shader,renderer);
+    const uniforms=shader.uniforms;
+    uniforms.figureFrame={value:frames};
+    uniforms.figureLamps={value:lamps};
+    uniforms.figureTint={value:paint};
+    uniforms.figureNight=shared.uNycNight;
+    uniforms.figureWet=shared.uNycWet;
+    uniforms.figureSun=shared.uNycSunDir;
+    uniforms.figureRoom=playerRoom;
+    uniforms.figureEye={value:new THREE.Vector3(...(eyes || [0,0,0]))};
+    uniforms.figureTime=shared.uNycTime;
+    const varying=(crowd?'#define SCREEN_LIGHT\nflat varying vec4 vScreen;\n':'')+'flat varying vec3 vFigure; varying vec2 vIris; varying float vOcclusion; varying vec3 vBind;\n';
+    const shade=crowd?'cloth.y/255.':shaded?'aOcclusion':'0.';
+    const pick=crowd?'vec2(aAnim.w,cloth.x==250.?6.:cloth.x==255.?2.:(cloth.x==253.?3.:(cloth.x==252.?4.:(cloth.x==0.?1.:(cloth.x==251.?5.:0.)))))':'vec2(figureRoom,'+id+'.)';
+    // The lens may pass through a customer in a doorway. Fade their whole
+    // figure in the colour pass, so the camera never sees inside the head.
+    const clearance=crowd?`
+      vScreen=vec4(0.);
+      if(aBottom.w>=4.) {
+        vec3 screen=vec3(floor(aTop.w/2048.)*.001,mod(aBottom.w,4.),(mod(aTop.w,2048.)-1024.)*.001);
+        vScreen=vec4((modelMatrix*instanceMatrix*vec4(screen,1.)).xyz,floor(aBottom.w*.25)/255.);
+      }
+      float clearance=sight((modelMatrix*instanceMatrix[3]).xyz,.39);`:'float clearance=1.;';
+    const motion=(hasLids?'transformed+=aLid*figureBlink();':'')
+      +(crowd?'if(cloth.x==253.)'+gaze:id===3?gaze:'');
+    shader.vertexShader=varying+'uniform float figureRoom;\n'+expression+
+      (shaded?'attribute float aOcclusion;\n':'')+(hasLids?'attribute vec3 aLid;\n':'')+
+      shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvIris=vec2(.0);vBind=position;'+motion)
+        .replace('#include <project_vertex>',hem+clearance+'vOcclusion='+shade+';vFigure=vec3('+pick+',clearance);\n#include <project_vertex>');
+    if(crowd)bindSightLine(shader);
+    if(crowd)shader.fragmentShader=shader.fragmentShader.replace('#include <clipping_planes_fragment>',`#include <clipping_planes_fragment>
+      if(vFigure.z<1. && vFigure.z<=${fadeThreshold})discard;`);
+    shader.fragmentShader=varying+`
+      uniform vec4 figureFrame[${LIMIT}],figureLamps[${LIMIT}],figureTint[${LIMIT}];
+      #define NYC_FIGURE
+      vec3 figureSpill=vec3(0.),figureToLamp=vec3(0.,1.,0.);
+      uniform float figureNight,figureWet; uniform vec3 figureSun,figureEye;
+      `+shader.fragmentShader.replace('#include <opaque_fragment>',figureLight+'\n#include <opaque_fragment>');
+  };
+  return material;
+}

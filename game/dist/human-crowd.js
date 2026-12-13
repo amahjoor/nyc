@@ -1,4 +1,12 @@
+import { FINISHES } from './shoe-finish.js';
+import { paintWhiskers, putMetal, fittedMetal } from './street-features.js';
+import { shopApron } from './shop-apron.js';
+import { browMask } from './brow-fit.js';
+import { fibreMap, surfaceLocks } from './hair-locks.js';
+import { contactForClothes } from './body-occlusion.js';
 import { handStrikes, closeStrikes, movingStrikes, standingKicks } from './melee-moves.js';
+import { PANELS, hangingPanels, panelSkin } from './drape.js';
+import { streetStance } from './street-stance.js';
 // Somebody made for the street: seen from across it, not from arm's length.
 //
 // Up close a person is a body and half a dozen things worn, each with its own
@@ -12,11 +20,13 @@ import { handStrikes, closeStrikes, movingStrikes, standingKicks } from './melee
 //
 // This runs in the worker (it reads pictures with createImageBitmap and
 // paints on an OffscreenCanvas); people-figures.js draws what it makes.
+import { PORTRAIT, HEAD_UV } from './face-detail.js';
 import { fitCyclist } from './cycling.js';
 import { basketballClips } from './basketball-motion.js';
 import { fitPitchFeet } from './soccer-pose.js';
 import { Vector3 } from './vendor/three.module.min.js';
 import { shearGrip } from './haircut-motion.js';
+import { plainRig } from './human.js';
 import { qmul, qinv, qrot } from './body.js';
 import { FURNITURE_CLIPS, sheetSeats } from './seating.js';
 import { fitPose, gripOffsetFor, walkClip } from './body-motion.js';
@@ -37,7 +47,8 @@ export function streetBones(bones) {
     if(/^(index|middle|ring|pinky|thumb)_/.test(bone.name))fingers.push(i);
     else body.push(i);
   });
-  const kept=[...body,...fingers],compact=new Int16Array(bones.length);
+  const kept=[...body,...fingers,...Array.from({length:PANELS},(_,i)=>bones.length+i)];
+  const compact=new Int16Array(kept.length);
   kept.forEach((id,column)=>{compact[id]=column;});
   return {kept,compact};
 }
@@ -48,8 +59,9 @@ export function sheetRows(motion, clips = STREET_CLIPS) {
   for (const id of clips) {
     const clip=motion.clip(id), kinds=carried.has(id)?[null,'cup','tray']:id==='drive'?[null,'cup']:[null];
     if(sheetSeats[id])kinds.push('fork');
+    if(id==='idle' || id==='walk')kinds.push('umbrella');
     for(const carry of kinds){
-      const fps=carry==='fork'?8:SHEET_FPS;
+      const fps=carry==='fork'?8:id==='jog'||id==='sprint'?26:SHEET_FPS;
       const count=Math.max(2,Math.round(clip.seconds*fps)+(clip.loop?0:1));
       rows.set(carry ? carry+'/'+id : id, { id, carry, first:frames, count, loop:clip.loop, seconds:clip.seconds });
       frames += count;
@@ -74,8 +86,16 @@ export function writeSkinRow(rig,fitted,kept,world,out,offset){
     const parent = world[bone.parent], r = qrot(parent.q, t);
     world[i] = { p: [parent.p[0] + r[0], parent.p[1] + r[1], parent.p[2] + r[2]], q: qmul(parent.q, fitted.q[i]) };
   });
+  let belt;
+  if(rig.drape){
+    belt={p:rig.bind[rig.index.get('pelvis')].p,q:[0,0,0,1]};
+    const panels=hangingPanels(rig,i=>world[i]);
+    for(let i=0;i<panels.length;i++)world[rig.bones.length+i]=panels[i];
+  }
   kept.forEach((bone, k) => {
-    const bind = rig.bind[bone], q = qmul(world[bone].q, qinv(bind.q)), moved = qrot(q, bind.p), [x, y, z, w] = q, at = offset + k * 12;
+    const bind = rig.bind[bone]||belt;
+    if(!bind)return;
+    const q = qmul(world[bone].q, qinv(bind.q)), moved = qrot(q, bind.p), [x, y, z, w] = q, at = offset + k * 12;
     const m = [1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w), world[bone].p[0] - moved[0], 2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w), world[bone].p[1] - moved[1], 2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y), world[bone].p[2] - moved[2]];
     for (let j = 0; j < 12; j++) out[at + j] = half(m[j]);
   });
@@ -86,14 +106,27 @@ export function writeSkinRow(rig,fitted,kept,world,out,offset){
  */
 export function poseSheet(motion, rig, clips = STREET_CLIPS, walkStyle) {
   const { kept } = streetBones(motion.bones), { rows, frames } = sheetRows(motion, clips), wide = kept.length * 3, out = new Uint16Array(wide * frames * 4);
-  const pose = motion.newPose(), fitted = { q: [], pelvis: [0, 0, 0] }, world = [];
-  const palms = new Float32Array(frames*3), hand = rig.index.get('hand_l');
+  const palms = new Float32Array(frames*3);
   const shears=new Float32Array((rows.get('cutHair')?.count||0)*5);
+  const write=poseWriter(motion,rig,walkStyle);
+  for(const row of rows.values())for(let f=0;f<row.count;f++)write(row,f,out,palms,shears,row.first+f);
+  return { poses: out, palms, shears, wide, frames };
+}
+
+function poseWriter(motion,rig,walkStyle){
+  const {kept}=streetBones(motion.bones),wide=kept.length*3,hand=rig.index.get('hand_l');
+  const pose=motion.newPose(),fitted={q:[],pelvis:[0,0,0]},world=[];
   const offsets = new Map([null,'cup','tray','fork'].map(kind=>[kind,gripOffsetFor(rig,kind)]));
-  for (const row of rows.values()) for (let f = 0; f < row.count; f++) {
-    motion.sample(row.id==='walk'?walkClip(walkStyle):row.id, f * row.seconds / (row.loop ? row.count : row.count-1), pose);
+  return (row,f,out,palms,shears,frame)=>{
+    const time=f * row.seconds / (row.loop ? row.count : row.count-1);
+    motion.sample(row.id==='walk'?walkClip(walkStyle):row.id, time, pose);
     const sip=sheetSeats[row.id] && (row.carry==='cup'||row.carry==='fork') ? Math.max(0,Math.sin(f/row.count*Math.PI*2-.8)) : 0;
-    fitPose(motion, rig, pose, fitted, sheetSeats[row.id], row.carry,sip);
+    // A raised wrap grip brings an umbrella shaft back toward the shoulder.
+    const cover=row.carry==='umbrella',grip=cover?'cup':row.carry;
+    fitPose(motion, rig, pose, fitted, sheetSeats[row.id], grip,cover?.46:sip);
+    if(row.id==='idle' || row.id==='walk' || row.id==='jog' || row.id==='sprint'){
+      streetStance(rig,fitted,time,row.id==='idle'?0:1,Boolean(row.carry),1,row);
+    }
     if(row.id.startsWith('soccer') || row.id.startsWith('basketball') || row.id.startsWith('pickup'))fitPitchFeet(rig,fitted);
     if(row.id==='cycle' || row.id==='cycleStop')fitCyclist(rig,fitted,2*Math.PI*f/row.count,row.id==='cycleStop');
     const style={cutHair:'shears',giveCash:'pinch',curlWeight:'wrap',rowCable:'wrap',cycle:'wrap',cycleStop:'wrap'}[row.id];
@@ -107,12 +140,12 @@ export function poseSheet(motion, rig, clips = STREET_CLIPS, walkStyle) {
         fitted.q[i]=qmul(fitted.q[i],[Math.sin(angle/2),0,0,Math.cos(angle/2)]);
       }
     }
-    writeSkinRow(rig,fitted,kept,world,out,(row.first+f)*wide*4);
-    const wrist = world[hand], offset = qrot(wrist.q,offsets.get(row.carry));
-    for (let axis=0; axis<3; axis++) palms[(row.first+f)*3+axis] = wrist.p[axis]+offset[axis];
+    writeSkinRow(rig,fitted,kept,world,out,frame*wide*4);
+    const wrist = world[hand], offset = qrot(wrist.q,offsets.get(grip));
+    for (let axis=0; axis<3; axis++) palms[frame*3+axis] = wrist.p[axis]+offset[axis];
     if(['giveCash','curlWeight'].includes(row.id)){
       const index=world[rig.index.get('index_03_l')],thumb=world[rig.index.get('thumb_03_l')];
-      for(let axis=0;axis<3;axis++)palms[(row.first+f)*3+axis]=(index.p[axis]+thumb.p[axis])*.5;
+      for(let axis=0;axis<3;axis++)palms[frame*3+axis]=(index.p[axis]+thumb.p[axis])*.5;
     }
     if(row.id==='cutHair'){
       // The two bows receive the thumb and ring finger. Recover the hinge
@@ -121,36 +154,145 @@ export function poseSheet(motion, rig, clips = STREET_CLIPS, walkStyle) {
       const grip=shearGrip(joint('hand'),joint('ring_03'),joint('thumb_03'),joint('index_03'));
       grip.rotation.toArray(shears,f*5);
       shears[f*5+4]=grip.spread;
-      grip.hinge.toArray(palms,(row.first+f)*3);
+      grip.hinge.toArray(palms,frame*3);
     }
+  };
+}
 
+// Every passerby can walk and wait as soon as their worker job finishes.
+// Less common movements use the very same fitter on their first visible
+// samples. Keep a few recent clips for transitions and repeated work.
+export const WALKING_CLIPS=STREET_CLIPS.slice(0,2);
+
+export function posePages(motion,rows,rig,walkStyle,data){
+  const stride=streetBones(motion.bones).kept.length*12;
+  const initial={poses:data.poses,palms:data.palms,first:0};
+  const count=initial.poses.length/stride;
+  const shears=data.shears?.length?data.shears:new Float32Array((rows.get('cutHair')?.count||0)*5);
+  let recent,write;
+  function page(frame){
+    if(frame<count)return initial;
+    recent??=new Map();
+    write??=poseWriter(motion,rig,walkStyle);
+    for(const [row,part] of recent){
+      if(frame<row.first || frame>=row.first+row.count)continue;
+      const i=frame-row.first;
+      if(!part.ready[i]){
+        write(row,i,part.poses,part.palms,shears,i);
+        part.ready[i]=1;
+      }
+      return part;
+    }
+    for(const row of rows.values())if(frame>=row.first && frame<row.first+row.count){
+      if(recent.size>=4)recent.delete(recent.keys().next().value);
+      recent.set(row,{first:row.first,ready:new Uint8Array(row.count),
+        poses:new Uint16Array(stride*row.count),palms:new Float32Array(row.count*3)});
+      return page(frame);
+    }
+    throw RangeError('Street pose outside the motion library');
   }
-  return { poses: out, palms, shears, wide, frames };
+  return {page,shears};
 }
 
 // --- The atlas ---------------------------------------------------------------------------------------
-// Where each kind of thing goes in it, in pixels: [x, y, width, height]. Skin has most of it; what is left over is shared out.
-const CELLS = { skin: [0, 0, 320, 320], top: [320, 0, 192, 192], bottom: [320, 192, 192, 160], hair: [0, 320, 192, 192], shoes: [192, 320, 128, 128], eyes: [192, 448, 64, 64], brows: [256, 448, 64, 64], teeth: [448,448,64,64] };
-const SPARE = [[320, 352, 96, 96], [416, 352, 96, 96], [320, 448, 64, 64], [384, 448, 64, 64]];
+// Pixel rectangles [x, y, width, height] in one packed atlas.
+// Opaque garments use separate shared samplers. Spend that spare room
+// on the face island and eyes, maintaining the same 512-square allocation.
+const COMB=[192,256,64,256];
+const CELLS = {skin:[0,0,256,256],hair:[0,256,192,256],eyes:[256,336,128,128],
+  brows:[384,336,128,112],teeth:[384,448,64,64]};
+const SPARE = [[320,464,64,16]];
 const linear = new Float32Array(256).map((_, v) => { const c = v / 255; return c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4; });
 const encode = c => { const v = Math.max(0, Math.min(1, c)); return Math.round((v <= .0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - .055) * 255); };
 const hexLinear = hex => { const n = parseInt(String(hex).replace('#', ''), 16); return [linear[n >> 16 & 255], linear[n >> 8 & 255], linear[n & 255]]; };
 const pictures = new Map();
 /** A picture from dist/human/tex, no larger than it will be used. */
-function pictureAt(base, name) {
-  if (!pictures.has(name)) pictures.set(name, fetch(base + 'tex/' + name).then(response => response.blob()).then(blob => createImageBitmap(blob, { resizeWidth: 640, resizeHeight: 640, resizeQuality: 'medium' })));
+function pictureAt(base, name, size=640) {
+  if (!pictures.has(name)) pictures.set(name, fetch(base + 'tex/' + name).then(response => response.blob()).then(blob => createImageBitmap(blob, { resizeWidth:size,resizeHeight:size,resizeQuality:'high' })));
   return pictures.get(name);
 }
 
+
+
+const browImages=new Map();
+async function drawBrows(context,placed,pieces,base,look) {
+  const skin=pieces.find(p=>p.kind==='skin'),brow=pieces.find(p=>p.kind==='brows');
+  if(!skin||!brow?.map)return;
+  if(!browImages.has(brow.map)){
+    const size=384,image=await pictureAt(base,brow.map,size);
+    const canvas=new OffscreenCanvas(size,size),ctx=canvas.getContext('2d');
+    ctx.drawImage(image,0,0,size,size);
+    browImages.set(brow.map,ctx.getImageData(0,0,size,size));
+  }
+  const alpha=browMask(skin,brow,PORTRAIT,HEAD_UV,browImages.get(brow.map));
+  if(!alpha)return;
+  const face=context.getImageData(...PORTRAIT);
+  const dye=hexLinear(look.brows || look.hair || '#38241b').map(c=>encode(c*.51));
+  const pixels=face.data;
+  for(let i=0;i<alpha.length;i++){
+    if(!alpha[i])continue;
+    const s=Math.min(.94,alpha[i]*1.37);
+    for(let k=0;k<3;k++){
+      const j=i*4+k;
+      pixels[j]+=s*(dye[k]-pixels[j]);
+    }
+  }
+  context.putImageData(face,PORTRAIT[0],PORTRAIT[1]);
+  placed.delete(brow.kind+'/'+brow.id);
+}
+
+// Downsample only across the lock. Keep all 256 height samples for
+// tapered ends. This fits the existing figure bitmap and draw.
+function addLocks(context,placed,pieces,marks,look,shade){
+  const cut=pieces.find(p=>p.kind==='hair');
+  if(!cut||!marks)return;
+  let opacity;
+  if(cut.id==='short02'){
+    const {remap}=placed.get('hair/'+cut.id),[x,y,w,h]=CELLS.hair;
+    const pixels=context.getImageData(x,y,w,h).data;
+    opacity=(u,v)=>{
+      const [a,b]=remap(u,v);
+      return pixels[4*(Math.floor(a*ATLAS)-x+(Math.floor(b*ATLAS)-y)*w)+3]/255;
+    };
+  }
+  const card=surfaceLocks(cut,marks,opacity);
+  if(!card)return;
+  const [x,y,w,h]=COMB, data=context.createImageData(w,h);
+  const ink=hexLinear(look.hair||'#2a211c'),texels=fibreMap().image.data;
+  for(let i=0;i<w*h;i++){
+    let value=0,alpha=0;
+    for(let j=i*16;j<i*16+16;j+=4){
+      const a=texels[j+3];
+      value+=texels[j]*a;alpha+=a;
+    }
+    if(!alpha)continue;
+    const light=.56+value/(alpha*134);
+    for(let k=0;k<3;k++)data.data[4*i+k]=encode(ink[k]*light);
+    data.data[4*i+3]=Math.min(255,Math.round(alpha*.34));
+  }
+  context.putImageData(data,x,y);
+  const tone=shade?.get(cut);
+  if(tone)shade.set(card,Uint8Array.from(card.roots,i=>tone[i]*.65));
+  placed.set('hair/'+card.id,{cell:COMB,remap:(u,v)=>[(x+1+u*(w-2))/ATLAS,(y+1+v*(h-2))/ATLAS]});
+  return card;
+}
 /**
  * Lay the pictures of somebody's pieces side by side. Returns { bitmap, place }: `place(piece)` gives
  * { remap(u, v) → [u, v] in the atlas }.
  */
-async function atlasFor(pieces, look, base) {
+async function atlasFor(pieces,look,base,height,marks,shade,metal) {
   const canvas = new OffscreenCanvas(ATLAS, ATLAS), context = canvas.getContext('2d', { willReadFrequently: true }), placed = new Map();
   context.fillStyle = '#808080'; context.fillRect(0, 0, ATLAS, ATLAS);
   let spare = 0;
   for (const piece of pieces) {
+    if(piece.kind==='trim'){
+      for(let i=0;i<FINISHES.length;i++){
+        context.fillStyle=FINISHES[i];
+        context.fillRect(320+(i%4)*16,480+(i>>2)*16,16,16);
+      }
+      placed.set('trim/'+piece.id,{remap:(u,v)=>[(320+u*64)/ATLAS,(480+v*32)/ATLAS]});
+      continue;
+    }
     const name = piece.kind === 'skin' ? look.skin : piece.kind === 'eyes' ? look.iris : piece.map;
     if (!name) continue;
     const cell = CELLS[piece.kind === 'garment' ? piece.slot : piece.kind];
@@ -160,23 +302,54 @@ async function atlasFor(pieces, look, base) {
     let u0 = 1, v0 = 1, u1 = 0, v1 = 0;
     for (let i = 0; i < piece.uv.length; i += 2) { const u = piece.uv[i], v = piece.uv[i + 1]; if (u < u0) u0 = u; if (u > u1) u1 = u; if (v < v0) v0 = v; if (v > v1) v1 = v; }
     u0 = Math.max(0, u0 - .004); v0 = Math.max(0, v0 - .004); u1 = Math.min(1, u1 + .004); v1 = Math.min(1, v1 + .004);
-    const image = await pictureAt(base, name), [x, y, w, h] = rect;
-    context.clearRect(x, y, w, h);
-    context.drawImage(image, u0 * image.width, (1 - v1) * image.height, Math.max(1, (u1 - u0) * image.width), Math.max(1, (v1 - v0) * image.height), x, y, w, h);
-    // Skin is brought to its tone, and cloth and hair given their colour, keeping the picture's own light and shade.
-    const tone = piece.kind === 'skin' ? look.tone : null, colour = piece.kind === 'hair' ? look.hair : piece.kind === 'brows' ? look.brows : look.colours?.[key], keyed = colour ? hexLinear(colour) : null;
-    const data = context.getImageData(x, y, w, h), px = data.data, mean = Math.max(.02, piece.shade || .2), solid = !(piece.clear || piece.kind === 'hair' || piece.kind === 'brows');
-    for (let i = 0; i < px.length; i += 4) {
-      let r = linear[px[i]], g = linear[px[i + 1]], b = linear[px[i + 2]];
-      if (tone) { r *= tone[0]; g *= tone[1]; b *= tone[2]; }
-      else if (keyed) { const shade = Math.min(2.6, ((.2126 * r + .7152 * g + .0722 * b) / mean) ** .8); r = keyed[0] * shade; g = keyed[1] * shade; b = keyed[2] * shade; }
-      px[i] = encode(r); px[i + 1] = encode(g); px[i + 2] = encode(b);
-      if (solid) px[i + 3] = 255;
+    const skin=piece.kind==='skin',image=await pictureAt(base,name,skin?960:640);
+    function region([x,y,w,h],[u0,v0,u1,v1]) {
+      context.clearRect(x, y, w, h);
+      context.drawImage(image, u0 * image.width, (1 - v1) * image.height, Math.max(1, (u1 - u0) * image.width), Math.max(1, (v1 - v0) * image.height), x, y, w, h);
+      // Skin is brought to its tone, and cloth and hair given their colour, keeping the picture's own light and shade.
+      const tone = piece.kind === 'skin' ? look.tone : null, colour = piece.kind === 'hair' ? look.hair : piece.kind === 'brows' ? look.brows : look.colours?.[key], keyed = colour ? hexLinear(colour) : null;
+      const scalp=piece.groom && look.scalp && hexLinear(look.scalp);
+      const data = context.getImageData(x, y, w, h), px = data.data, mean = Math.max(.02, piece.shade || .2), solid = !(piece.clear || piece.kind === 'hair' || piece.kind === 'brows');
+      for (let i = 0; i < px.length; i += 4) {
+        let r = linear[px[i]], g = linear[px[i + 1]], b = linear[px[i + 2]];
+        if (tone) { r *= tone[0]; g *= tone[1]; b *= tone[2]; }
+        else if (keyed) { const shade = Math.min(2.6, ((.2126 * r + .7152 * g + .0722 * b) / mean) ** .8); r = keyed[0] * shade; g = keyed[1] * shade; b = keyed[2] * shade; }
+        if(scalp){
+          const density=px[i+3]/255,show=(1-density)**2;
+          const s=Math.min(1,Math.max(0,(Math.abs((i/4%w+.5)/w-.5)-.123)/.277));
+          const tone=.675-.291*s*s*(3-2*s);
+          r+=show*(scalp[0]*tone-r);g+=show*(scalp[1]*tone-g);b+=show*(scalp[2]*tone-b);
+          px[i+3]=Math.min(255,Math.max(0,(density-.023)*2140));
+        }
+        px[i] = encode(r); px[i + 1] = encode(g); px[i + 2] = encode(b);
+        if (solid) px[i + 3] = 255;
+      }
+      context.putImageData(data, x, y);
+      return (u,v)=>[(x+(u-u0)/(u1-u0)*w)/ATLAS, (y+(v1-v)/(v1-v0)*h)/ATLAS];
     }
-    context.putImageData(data, x, y);
-    placed.set(key, { cell:rect, remap:(u,v)=>[(x+(u-u0)/(u1-u0)*w)/ATLAS, (y+(v1-v)/(v1-v0)*h)/ATLAS] });
+    const full=region(rect,[u0,v0,u1,v1]), head=skin && region(PORTRAIT,HEAD_UV);
+    const remap=head?(u,v,y)=>y>height*.82 && u>HEAD_UV[0] && v>HEAD_UV[1] && v<HEAD_UV[3] ? head(u,v) : full(u,v):full;
+    placed.set(key,{cell:rect,remap});
   }
-  return { bitmap: canvas.transferToImageBitmap(), place: piece => placed.get(piece.kind + '/' + piece.id) };
+  await drawBrows(context,placed,pieces,base,look);
+  const tips=paintWhiskers(context,pieces,marks,look);
+  if(tips)placed.set('whiskers/'+tips.id,{remap:(u,v)=>[u,v]});
+  if(metal){
+    putMetal(context);
+    placed.set('metal/'+metal.id,{remap:(u,v)=>[u,v]});
+  }
+  const locks=addLocks(context,placed,pieces,marks,look,shade);
+  // A small copy is enough for a face a few pixels high. Keep the complete
+  // picture off the GPU until this member of the cast reaches the foreground.
+  let preview;
+  if(height){
+    const tile=new OffscreenCanvas(192,192);
+    const ctx=tile.getContext('2d',{willReadFrequently:true});
+    ctx.imageSmoothingQuality='high';
+    ctx.drawImage(canvas,0,0,tile.width,tile.height);
+    preview=tile.transferToImageBitmap();
+  }
+  return { locks, tips, preview, bitmap: canvas.transferToImageBitmap(), place: piece => placed.get(piece.kind + '/' + piece.id) };
 }
 
 // How many times wider than the far mesh's the distant mesh's grid is.
@@ -186,14 +359,15 @@ const DISTANT_GRID = 3;
  * retains its hem, the shoes retain their soles and joints still articulate.
  * `distant` is how coarse: false for the mesh seen close by, true (or 1) for
  * the far one, and a larger number for a grid that many times wider still. */
-function merged(pieces, atlas, clothing, fittedBelt, distant=false, rig=null) {
+function merged(pieces, atlas, clothing, fittedBelt, distant=false, rig=null, shade=null) {
   const position=[], normal=[], uv=[], cloth=[], skinIndex=[], skinWeight=[], index=[];
   const mouth=pieces.some(piece=>piece.mouth) ? [] : null;
   const handBones=new Set(rig?.bones.flatMap((b,i)=>/^(lowerarm|hand|thumb|index|middle|ring|pinky)_/.test(b.name)?[i]:[]));
   const head=rig?.bind[rig.index.get('Head')]?.p;
   for (const piece of pieces) {
+    if(distant && piece.kind==='trim')continue;
     const placed=atlas.place(piece);
-    const layer=clothing.get(piece) || 0;
+    const layer=clothing.get(piece) || 0, tone=shade?.get(piece);
     if (!placed && !layer) continue;
     const cells=new Map(), remap=new Int32Array(piece.position.length/3).fill(-1);
     // A jacket closing over a separate equipment belt needs a closer fit at the waist.
@@ -223,8 +397,8 @@ function merged(pieces, atlas, clothing, fittedBelt, distant=false, rig=null) {
       }
       let key;
       const mouthRow=piece.mouth?.[i] || 0;
-      const face=closeSkin && head && y>head[1]-.10 && z>head[2];
-      const cluster=distant || piece.kind==='teeth' || (closeSkin && !face && !mouthRow && !handBones.has(piece.skinIndex[b]));
+      const face=closeSkin && head && y>head[1]-.186 && z>head[2]-.032;
+      const cluster=distant || piece.kind==='teeth' || (closeSkin && !piece.seam?.[i] && !face && !mouthRow && !handBones.has(piece.skinIndex[b]));
       if (cluster) {
         key=[Math.round(x/cellSize),Math.round(y/cellSize),Math.round(z/cellSize),
           Math.floor(piece.uv[u]*uvGrid),Math.floor(piece.uv[u+1]*uvGrid),piece.skinIndex[b],Boolean(mouthRow)].join(',');
@@ -236,8 +410,8 @@ function merged(pieces, atlas, clothing, fittedBelt, distant=false, rig=null) {
       position.push(x,y,z); normal.push(...piece.normal.subarray(p,p+3));
       skinIndex.push(...piece.skinIndex.subarray(b,b+4)); skinWeight.push(...piece.skinWeight.subarray(b,b+4));
       if (layer) uv.push(piece.uv[u],piece.uv[u+1]);
-      else uv.push(...placed.remap(piece.uv[u],piece.uv[u+1]));
-      cloth.push(lining?.[i] ? 254 : piece.kind==='hair' ? 255 : layer);
+      else uv.push(...placed.remap(piece.uv[u],piece.uv[u+1],y));
+      cloth.push(lining?.[i] ? 254 : piece.kind==='hair' ? (piece.groom==='curl'?250:255) : piece.kind==='eyes'?253:piece.kind==='metal'?252:piece.kind==='whiskers'?251:layer,tone?.[i] || 0);
       if (cluster) cells.set(key,vertex);
       return remap[i]=vertex;
     }
@@ -246,8 +420,34 @@ function merged(pieces, atlas, clothing, fittedBelt, distant=false, rig=null) {
       if (a!==b && b!==c && a!==c) index.push(a,b,c);
     }
   }
-  return {position:Float32Array.from(position), normal:Float32Array.from(normal), uv:Float32Array.from(uv), cloth:Uint8Array.from(cloth), mouth:mouth && Uint16Array.from(mouth),
-    skinIndex:Uint8Array.from(skinIndex), skinWeight:Float32Array.from(skinWeight), index:position.length/3>65535 ? Uint32Array.from(index) : Uint16Array.from(index)};
+  return {position:Float32Array.from(position), ...packStreetAttributes(normal,uv,skinWeight),
+    cloth:Uint8Array.from(cloth), mouth:mouth && Uint16Array.from(mouth),
+    skinIndex:Uint8Array.from(skinIndex), index:position.length/3>65535 ? Uint32Array.from(index) : Uint16Array.from(index)};
+}
+
+// Quantize on the worker, before these meshes cross to the render thread.
+// Round cumulative joint weights so the four bytes always total 255. A
+// small error in their sum would otherwise move the whole skinned vertex.
+export function packStreetAttributes(normals,coordinates,weights) {
+  const skinWeight=new Uint8Array(weights.length);
+  for(let i=0;i<weights.length;i+=4){
+    const total=weights[i]+weights[i+1]+weights[i+2]+weights[i+3];
+    if(total<=0){skinWeight[i]=255;continue;}
+    let exact=0,previous=0;
+    for(let k=0;k<3;k++){
+      exact+=weights[i+k];
+      const end=Math.round(255*exact/total);
+      skinWeight[i+k]=end-previous;previous=end;
+    }
+    skinWeight[i+3]=255-previous;
+  }
+  const normal=new Int8Array(normals.length);
+  for(let i=0;i<normal.length;i++)normal[i]=Math.round(Math.max(-1,Math.min(1,normals[i]))*127);
+  // Preserve unwrapped texture coordinates on pieces with tiled fabric.
+  const unit=coordinates.every(x=>x>=0 && x<=1);
+  const uv=unit?new Uint16Array(coordinates.length):Float32Array.from(coordinates);
+  if(unit)for(let i=0;i<uv.length;i++)uv[i]=Math.round(coordinates[i]*65535);
+  return {skinWeight,normal,uv};
 }
 
 // Layer zero belongs to the personal atlas. Positive layer IDs index the
@@ -273,34 +473,50 @@ export function streetWardrobe(pieces, design, look, base) {
 
 /**
  * Somebody for the street. Returns { near, far, distant, atlas, poses, wide, frames, height, transfer }:
- * three meshes, their textures, and every frame of every street movement for their skeleton.
+ * three meshes, their textures, and the initial street movements for their skeleton.
  */
 export async function streetFigure(human, motion, design, base) {
   const dressed = lookOf(design, human), wear = dressed.wear.filter(key => !key.startsWith('lashes/'));
-  const near = human.build({ ...design, wear:wear.filter(key=>!key.startsWith('teeth/')) }, { detail: 'near' });
+  const near = human.build({ ...design, wear:wear.filter(key=>!key.startsWith('teeth/')) }, { detail: 'near', movingHat:true });
+  if(design.apron){
+    const apron=shopApron(near);
+    if(apron)near.pieces.push(apron);
+  }
   const {wardrobe,clothing}=streetWardrobe(near.pieces,design,dressed.look,base);
   const close=human.build({...design,wear},{detail:'close',skinOnly:true,speech:true});
   const closeSkin=close.pieces.find(p=>p.kind==='skin'), teeth=close.pieces.filter(p=>p.kind==='teeth');
   const nearParts=[...near.pieces.map(p=>p.kind==='skin'?closeSkin:p),...teeth];
-  const atlas = await atlasFor(nearParts.filter(p=>!clothing.has(p)), dressed.look, base);
+  const shade=contactForClothes(nearParts);
+  const metal=fittedMetal(closeSkin,near.marks,near.rig,dressed.look);
+  const atlas=await atlasFor(nearParts.filter(p=>!clothing.has(p)),dressed.look,base,near.height,near.marks,shade,metal);
+  if(metal)nearParts.push(metal);
+  if(atlas.tips)nearParts.push(atlas.tips);
+  if(atlas.locks)nearParts.push(atlas.locks);
   const mouthShapes=Uint16Array.from(close.mouthShapes,half);
   const fittedBelt=near.pieces.some(p=>p.kind==='uniform');
-  const a = merged(nearParts, atlas, clothing, fittedBelt,false,near.rig), b = merged(near.pieces, atlas, clothing, fittedBelt,true), sheet = poseSheet(motion, near.rig, STREET_CLIPS, design.walkStyle);
+  if(near.rig.drape){
+    const skirt=nearParts.find(p=>p.id===near.rig.drape);
+    if(skirt)Object.assign(skirt,panelSkin(near.rig,skirt));
+  }
+  const a=merged(nearParts,atlas,clothing,fittedBelt,false,near.rig,shade);
+  const b=merged(near.pieces,atlas,clothing,fittedBelt,true,null,shade);
+  const sheet=poseSheet(motion, near.rig, WALKING_CLIPS, design.walkStyle);
   // Somebody at the far end of the block is thirty pixels tall: a grid three times as wide again is a pixel or two of them.
-  const c = merged(near.pieces, atlas, clothing, fittedBelt, DISTANT_GRID);
+  const c = merged(near.pieces, atlas, clothing, fittedBelt, DISTANT_GRID,null,shade);
   const face=near.marks.eye_l.map((n,i)=>(n+near.marks.eye_r[i])*.34+near.marks.chin[i]*.32);
-  return { near: a, far: b, distant: c, atlas: atlas.bitmap, ...sheet, wardrobe, mouthShapes, face, hair:design.hair, crown:near.marks.crown, rig:{bones:near.rig.bones,world:near.rig.world,bind:near.rig.bind,
-      scale:near.rig.scale,stride:near.rig.stride,spread:near.rig.spread,lift:near.rig.lift}, height: near.height,
-    transfer: [atlas.bitmap, sheet.poses.buffer, sheet.palms.buffer, sheet.shears.buffer, mouthShapes.buffer, a.mouth.buffer, ...[a, b, c].flatMap(mesh => [mesh.position.buffer, mesh.normal.buffer, mesh.uv.buffer, mesh.cloth.buffer, mesh.skinIndex.buffer, mesh.skinWeight.buffer, mesh.index.buffer])] };
+  return { near: a, far: b, distant: c, atlas: atlas.bitmap, preview:atlas.preview, ...sheet, wardrobe, mouthShapes, face, eyes:near.marks.eye_l, hair:design.hair, crown:near.marks.crown, ears:[near.marks.ear_l,near.marks.ear_r], brim:near.brim, rig:plainRig(near.rig),
+    walkStyle:design.walkStyle, height:near.height,
+    transfer: [atlas.bitmap, atlas.preview, sheet.poses.buffer, sheet.palms.buffer, sheet.shears.buffer, mouthShapes.buffer, a.mouth.buffer, ...[a, b, c].flatMap(mesh => [mesh.position.buffer, mesh.normal.buffer, mesh.uv.buffer, mesh.cloth.buffer, mesh.skinIndex.buffer, mesh.skinWeight.buffer, mesh.index.buffer])] };
 }
 
 // A finished cut shares the customer's existing skeleton, poses and clothing.
 export async function streetHaircut(human,design,hair,base) {
   const wear=['hair/'+hair];
   await human.ready(wear);
-  const {pieces}=human.build({...design,hair,wear},{detail:'near'});
+  const {pieces,marks}=human.build({...design,hair,wear},{detail:'near'});
   const locks=pieces.filter(p=>p.kind==='hair');
-  const atlas=await atlasFor(locks,{hair:design.hairColour},base);
+  const atlas=await atlasFor(locks,{hair:design.hairColour,scalp:design.tone},base,null,marks);
+  if(atlas.locks)locks.push(atlas.locks);
   const mesh=merged(locks,atlas,new Map(),false);
   return {mesh,atlas:atlas.bitmap,transfer:[atlas.bitmap,...Object.values(mesh).map(a=>a.buffer)]};
 }

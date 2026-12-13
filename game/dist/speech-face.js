@@ -3,7 +3,43 @@
 export const faceColumns = 64, faceTargets = 5;
 const stride = faceTargets*4;
 
-export function sculptSpeechFace(targets, ancestry, scale) {
+// Eye movements come from the same fitted expression units as speech.
+// A lash is tied to the skin at three points. Move all three anchors.
+export function sculptEyelids(targets, ancestry, scale) {
+  const lids=new Map();
+  for(const [family,share] of Object.entries(ancestry)) {
+    if(!share)continue;
+    for(const side of ['left','right']) {
+      const target=targets.get('expression/units/'+family+'/eye-'+side+'-closure');
+      if(!target)continue;
+      const weight=scale*share*target.scale;
+      target.points.forEach((p,i)=>{
+        const delta=lids.get(p) || [0,0,0];
+        for(let a=0;a<3;a++)delta[a]+=weight*target.moves[i*3+a];
+        lids.set(p,delta);
+      });
+    }
+  }
+  return lids;
+}
+
+export function lidDisplacements(lids,corners,part) {
+  const offsets=new Float32Array(corners.length*3);
+  corners.forEach((p,i)=>{
+    if(!part) {
+      const delta=lids.get(p);
+      if(delta)offsets.set(delta,i*3);
+      return;
+    }
+    for(let j=p*3;j<p*3+3;j++) {
+      const delta=lids.get(part.tie[j]);
+      if(delta)for(let a=0;a<3;a++)offsets[3*i+a]+=part.share[j]*delta[a];
+    }
+  });
+  return offsets;
+}
+
+export function sculptSpeechFace(targets, ancestry, scale, lids) {
   const points = new Map(), rows = [new Float32Array(stride)];
   const shapes = ['mouth-open', 'mouth-corner-puller', 'mouth-pursing', 'mouth-compression', 'mouth-elevation', 'mouth-eversion'];
   for (const [family, share] of Object.entries(ancestry)) {
@@ -27,6 +63,13 @@ export function sculptSpeechFace(targets, ancestry, scale) {
         data[k]+=x*unit; data[k+1]+=y*unit; data[k+2]+=z*unit;
       }
     });
+  }
+  // Use three unused alpha channels in the existing face texture. This
+  // preserves both the sampler and vertex attribute budgets of a crowd.
+  for(const [p,delta] of lids || []) {
+    if(!points.has(p)){points.set(p,rows.length);rows.push(new Float32Array(stride));}
+    const data=rows[points.get(p)];
+    for(let a=0;a<3;a++)data[4*a+3]=delta[a];
   }
   return {
     skin(corners) { return Uint16Array.from(corners, p => points.get(p) || 0); },

@@ -17,11 +17,16 @@
 // modelled in, which is the pose it is nearest to most of the time.
 //
 // No DOM and no three.js here: this runs in a worker (body-worker.js).
+import { flightPattern, flightFabric, wearableCatalog } from './human-catalog.js';
+import { barberCuts, sculptCut } from './barber-cuts.js';
+import { shoeFinish, rollingContact } from './shoe-finish.js';
+import { fitFringe, brimFit, underBrim } from './hair-fit.js';
 import { qmul, qinv, qrot, restWorld } from './body.js';
 import { punMode, parodyFabric } from './business-puns.js';
 import { fitPatrolUniform } from './patrol-uniform.js';
-import { sculptSpeechFace } from './speech-face.js';
-import { easeOverWaist, coveredShaft } from './garment-fit.js';
+import { sculptSpeechFace, sculptEyelids, lidDisplacements } from './speech-face.js';
+import { drapedSkirt } from './drape.js';
+import { easeNeckline, turnCuffs, setInLining, easeOverWaist, coveredShaft, fitSkirt } from './garment-fit.js';
 
 const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -47,6 +52,12 @@ function frame(along, toward) {
 function hinged(along, axis) {
   const x = unit(along), y = unit(cross(axis, x)), z = cross(x, y);
   return qbasis(x, y, z);
+}
+
+// Both the close player and street actors use these landmarks once they
+// leave the worker. Keep this list shared as new contacts are fitted.
+export function plainRig({bones,gait,drape,world,bind,scale,stride,spread,factor,lift,height,soleHeight,shoeRoll,lips}){
+  return {bones,gait,drape,world,bind,scale,stride,spread,factor,lift,height,soleHeight,shoeRoll,lips};
 }
 
 /** Years to MakeHuman's four ages, each from 0 to 1. Nobody here is younger than ten. */
@@ -83,6 +94,12 @@ export function createHuman(meta, bodyBin, partsBin, motion, fetchBin = null) {
   const from = (buffer, [at, count], Type) => new Type(buffer, at, count);
   const basePosition = from(bodyBin, B.position, Float32Array), baseIndex = from(bodyBin, B.skinIndex, Uint8Array), baseWeight = from(bodyBin, B.skinWeight, Uint8Array);
   const skin = { corners: from(bodyBin, B.skin.corners, Uint16Array), uv: from(bodyBin, B.skin.uv, Float32Array), triangles: from(bodyBin, B.skin.triangles, B.skin.corners[1] > 65536 ? Uint32Array : Uint16Array) };
+  // Two charts of the skin texture can split one physical vertex into
+  // several corners. Mark them once on the base topology so the crowd
+  // decimator doesn't collapse each copy onto a different neighbour.
+  const uses=new Uint8Array(N);
+  for(const point of skin.corners)uses[point]++;
+  const seam=Uint8Array.from(skin.corners,point=>uses[point]>1);
   const targets = new Map(B.targets.map(target => [target.name, { ...target, points: from(bodyBin, [target.at, target.count], Uint16Array), moves: from(bodyBin, [target.moved, target.count * 3], Int16Array) }]));
   const dials = new Map(B.dials.map(dial => [dial.id, dial]));
   const read = (part, buffer) => ({ ...part,
@@ -93,6 +110,19 @@ export function createHuman(meta, bodyBin, partsBin, motion, fetchBin = null) {
     // A cut garment says for itself which bones move each of its points (scripts/garment-shells.mjs).
     skinBone: part.skinBone ? from(buffer, part.skinBone, Uint8Array) : null, skinPull: part.skinPull ? from(buffer, part.skinPull, Uint8Array) : null });
   const parts = new Map(meta.parts.filter(part => !part.bin).map(part => [part.kind + '/' + part.id, read(part, partsBin)]));
+  // The Mercer jacket reuses a fitted flight jacket cut. Only the UVs and
+  // finish differ. The back panel in this pattern is viewed from its lining
+  // so turn it over for embroidered lettering to read correctly in play.
+  const catalog=wearableCatalog(meta.parts);
+  const cut=parts.get('garment/'+flightPattern);
+  if(cut){
+    const uv=cut.uv.slice();
+    for(let i=0;i<uv.length;i+=2){
+      if(uv[i]>.47 && uv[i+1]>.62)uv[i]=1.397-uv[i];
+    }
+    parts.set('garment/'+flightFabric.id,{...cut,...flightFabric,uv});
+  }
+  for(const part of barberCuts)parts.set('hair/'+part.id,part);
   // A part with a `bin` lies in a file of its own (a later chapter of the archive collection), read once somebody wears it.
   const later = new Map(meta.parts.filter(part => part.bin).map(part => [part.kind + '/' + part.id, part])), fetched = new Map();
   const fetchParts = name => Promise.resolve(fetchBin?.(name)).then(buffer => { if (!buffer) { fetched.delete(name); return; } for (const [key, part] of later) if (part.bin === name) parts.set(key, read(part, buffer)); }, () => { fetched.delete(name); });
@@ -244,21 +274,35 @@ export function createHuman(meta, bodyBin, partsBin, motion, fetchBin = null) {
    * `design.wear` is the list of parts worn, by 'kind/id'; `detail` is
    * 'close', or 'near' and 'far' for the same person in fewer points.
    */
-  function build(design, { detail = 'close', painted = false, skinOnly = false, speech = false } = {}) {
+  function build(design, { detail = 'close', painted = false, skinOnly = false, speech = false, movingHat = false } = {}) {
     const P = shape(design);
     // Stood on the ground and brought to the height asked for, about the point under the hips.
     let low = Infinity, high = -Infinity;
     for (let i = 0; i < skin.corners.length; i++) { const y = P[skin.corners[i] * 3 + 1]; if (y < low) low = y; if (y > high) high = y; }
     const tall = statureOf(design), k = tall / (high - low);
-    const face = speech && detail === 'close' ? sculptSpeechFace(targets, ancestryOf(design), k) : null;
+    const lids=detail==='close' && sculptEyelids(targets,ancestryOf(design),k);
+    const face = speech && lids ? sculptSpeechFace(targets, ancestryOf(design), k, lids) : null;
     for (let i = 0; i < N * 3; i += 3) { P[i] *= k; P[i + 1] = (P[i + 1] - low) * k; P[i + 2] *= k; }
     const rig = rigFor(P, design); rig.height = tall;
+    if(design.gait)rig.gait=design.gait;
+    // The central seam of the upper and lower lips on the base topology.
+    // Read *after* individual face morphs and scaling, before any LOD swap.
+    rig.lips=[0,1,2].map(i=>(P[3*474+i]+P[3*493+i])*.5);
     const worn = (design.wear || []).map(key => parts.get(key)).filter(Boolean);
     // What a garment covers is not drawn under it, so that it cannot show through.
     // (`painted`: nothing worn is built but hair and hats; the body is whole, and `cover` says, corner by corner,
     // which of `wear` lies over it, counting from one, so that it can be coloured as if dressed. For somebody far off.)
     const hidden = new Uint8Array(N), cover = painted ? new Uint8Array(N) : null;
-    worn.forEach((part, order) => { if (part.hidden && !part.sheer && part.kind !== 'hair' && part.kind !== 'hat') for (const p of part.hidden) { if (cover) { if (!cover[p]) cover[p] = order + 1; } else hidden[p] = 1; } });
+    worn.forEach((part, order) => {
+      if(!part.hidden || part.sheer || part.kind==='hair' || part.kind==='hat')return;
+      // The lifted hem can reveal the lower calf even though the
+      // standing garment hides it. Shoes still apply their own mask.
+      const hem=drapedSkirt(part.id) ? .18*tall : 0;
+      for(const p of part.hidden){
+        if(cover){if(!cover[p])cover[p]=order+1;}
+        else if(!hem || P[p*3+1]>hem)hidden[p]=1;
+      }
+    });
     const overlap = .026*tall/1.76;
     const pieces = [];
     // The body itself, or the lighter stand-in for it further off.
@@ -277,32 +321,67 @@ export function createHuman(meta, bodyBin, partsBin, motion, fetchBin = null) {
       if (cover) { const over = pieces[0].cover = new Uint8Array(lighter.corners.length); for (let c = 0; c < over.length; c++) { const p = lighter.corners[c] * 3, a = cover[lighter.tie[p]]; over[c] = a && a === cover[lighter.tie[p + 1]] && a === cover[lighter.tie[p + 2]] ? a : 0; } pieces[0].worn = worn.map(part => part.kind + '/' + part.id); }
     } else {
       const weight = new Float32Array(4);
-      pieces.push(piece('skin', 'body', skin.corners, skin.uv, skin.triangles, P, N, i => baseIndex.subarray(i * 4, i * 4 + 4), i => { for (let j = 0; j < 4; j++) weight[j] = baseWeight[i * 4 + j] / 255; return weight; }, hidden, overlap));
-      if (face) pieces[0].mouth = face.skin(skin.corners);
+      pieces.push(piece('skin', 'body', skin.corners, skin.uv, skin.triangles, P, N, i => baseIndex.subarray(i * 4, i * 4 + 4), i => { for (let j = 0; j < 4; j++) weight[j] = baseWeight[i * 4 + j] / 255; return weight; }, hidden, overlap,tall));
+      if (face) {
+        pieces[0].mouth = face.skin(skin.corners);
+        pieces[0].seam = seam;
+      }
+      else if(lids)pieces[0].lid=lidDisplacements(lids,skin.corners);
     }
     // The crowd shares its fitted clothes across both draw distances. When
     // it asks for the detailed skin, applying the masks above is sufficient.
     const visible=skinOnly && !design.uniform ? worn.filter(part=>face && part.kind==='teeth') : worn;
     const under=!painted && visible.find(p=>p.slot==='bottom');
     const fittedUnder=under ? fit(under,P) : null;
+    if(fittedUnder)fitSkirt(fittedUnder,under.id,rig);
+    if(drapedSkirt(under?.id))rig.drape=under.id;
+    // Lobe anchors use the same topology in every body and LOD.
+    const lobe=i=>Array.from(P.subarray(i*3,i*3+3));
+    const marks = {lips:rig.lips,ear_l:lobe(12019),ear_r:lobe(5420)}; for (const name of ['eye_l', 'eye_r', 'crown', 'chin', 'jaw']) marks[name] = place(P, name);
+    const hat=visible.find(p=>p.kind==='hat');
+    const felt=hat && fit(hat,P),brim=felt && brimFit(felt.at);
     for (const part of visible) {
       if (painted && part.kind !== 'hair' && part.kind !== 'hat') continue;
-      const laid = part===under ? fittedUnder : fit(part, P);
+      if(part.groom){
+        pieces.push(sculptCut(part,P,{...skin,baseIndex,baseWeight},marks,rig,!movingHat && brim,normalsOf,design.age));
+        continue;
+      }
+      const laid = part===hat ? felt : part===under ? fittedUnder : fit(part, P);
+      if(part.kind==='hair'){
+        fitFringe(laid.at,part.id,marks.eye_l,marks.crown);
+        if(brim && !movingHat)underBrim(laid.at,brim);
+      }
+      if(part.skinBone && part.slot==='top')easeNeckline(laid,rig);
       // A top that hangs over the waist is eased out over what is under it; cut trousers ask that of any top.
       if((part.overWaist || (under?.liftsHem && part.slot==='top' && !part.tucked && part!==under)) && fittedUnder)easeOverWaist(laid,fittedUnder,under,rig);
       const shaft=part.kind==='shoes' && under?.overBoot ? coveredShaft(laid,fittedUnder,tall) : null;
       const made = piece(part.kind, part.id, part.corners, part.uv, part.triangles, laid.at, part.points, i => laid.bone.subarray(i * 4, i * 4 + 4), i => laid.pull.subarray(i * 4, i * 4 + 4), shaft);
+      if(part.skinBone && part.slot==='top' && !part.sheer && detail!=='far'){
+        if(part.id===design.top+'2')setInLining(made,rig);
+        else turnCuffs(made,part,rig);
+      }
       if (face && part.kind==='teeth') made.mouth = face.teeth(part);
-      Object.assign(made, { map: part.map, normalMap: part.normal, clear: part.clear, twoSided: part.twoSided, depth: part.depth, shade: part.shade, dyeBase:part.dyeBase, slot: part.slot, finish: part.finish, sheer: part.sheer, ownColour: part.ownColour });
+      if(lids && part.kind==='lashes')made.lid=lidDisplacements(lids,part.corners,part);
+      Object.assign(made, { map: part.map, normalMap: part.normal, clear: part.clear, twoSided: part.twoSided || part.id===rig.drape, depth: part.depth, shade: part.shade, dyeBase:part.dyeBase, slot: part.slot, finish: part.finish, sheer: part.sheer, ownColour: part.ownColour });
       pieces.push(made);
+      if(part.kind==='shoes' && detail!=='far'){
+        const trim=shoeFinish(made);
+        if(trim)pieces.push(trim);
+      }
     }
-    // Where the face is, for whoever frames it or hangs something on it.
-    const marks = {}; for (const name of ['eye_l', 'eye_r', 'crown', 'chin', 'jaw']) marks[name] = place(P, name);
     if (design.uniform) fitPatrolUniform(pieces, rig, marks, design.uniform);
-    return { pieces, rig, height: tall, marks, mouthShapes: face?.texture() };
+    // Shoe meshes extend below the model's barefoot origin. Measure once
+    // after tailoring, so changing footwear doesn't bury a thicker sole.
+    let sole=0;
+    for(const piece of pieces)if(piece.kind==='shoes'){
+      for(let i=1;i<piece.position.length;i+=3)sole=Math.min(sole,piece.position[i]);
+    }
+    rig.soleHeight=Math.min(.075,-sole);
+    if(visible.length && !painted)rig.shoeRoll=rollingContact(rig,pieces);
+    return { pieces, rig, height: tall, marks, brim, mouthShapes: face?.texture() };
   }
 
-  function piece(kind, id, corners, uvs, triangles, at, points, boneOf, pullOf, gone, overlap = 0) {
+  function piece(kind, id, corners, uvs, triangles, at, points, boneOf, pullOf, gone, overlap = 0, fullHeight = 0) {
     const n = corners.length, position = new Float32Array(n * 3), skinIndex = new Uint8Array(n * 4), skinWeight = new Float32Array(n * 4);
     for (let i = 0; i < n; i++) {
       const p = corners[i]; position[i * 3] = at[p * 3]; position[i * 3 + 1] = at[p * 3 + 1]; position[i * 3 + 2] = at[p * 3 + 2];
@@ -318,9 +397,31 @@ export function createHuman(meta, bodyBin, partsBin, motion, fetchBin = null) {
       // A face crossing the clothing mask must stay to meet the visible skin.
       // Recess its covered corners so they don't poke through a bent waist.
       const normal = normalsOf(position, corners, triangles, points);
-      const used = new Uint8Array(n);
-      for (const i of index) if (gone[corners[i]]) used[i] = 1;
-      for (let i=0;i<n;i++) if (used[i]) for (let j=i*3;j<i*3+3;j++) position[j] -= normal[j]*overlap;
+      const used = new Uint8Array(points);
+      for (const i of index) if (gone[corners[i]]) used[corners[i]] = 1;
+      if(fullHeight){
+        // Leave a second ring of recessed skin inside a sleeve and the
+        // collar. When an elbow lifts, the sleeve pulls away from the
+        // underlying shoulder and exposes a little more of the arm.
+        const kept=Array.from(index);
+        const from=fullHeight*.58;
+        for(let t=0;t<triangles.length;t+=3){
+          const a=triangles[t],b=triangles[t+1],c=triangles[t+2];
+          if(position[3*a+1]<from)continue;
+          const i=corners[a],j=corners[b],k=corners[c];
+          if(!(gone[i]&&gone[j]&&gone[k]))continue;
+          if(used[i]!==1 && used[j]!==1 && used[k]!==1)continue;
+          kept.push(a,b,c);
+          used[i]||=2;used[j]||=2;used[k]||=2;
+        }
+        index=index.constructor.from(kept);
+      }
+      for(let i=0;i<n;i++){
+        const ring=used[corners[i]];
+        if(!ring)continue;
+        const recess=fullHeight && ring===1 && position[i*3+1]>fullHeight*.63?overlap*.41:overlap;
+        for(let j=i*3;j<i*3+3;j++)position[j]-=normal[j]*recess;
+      }
     }
     const uv = new Float32Array(uvs);
     return { kind, id, position, normal: normalsOf(position, corners, index, points), uv, skinIndex, skinWeight, index: index.slice ? index.slice() : index };
@@ -328,7 +429,7 @@ export function createHuman(meta, bodyBin, partsBin, motion, fetchBin = null) {
 
   return {
     meta, shape, build, ready, rigFor, place,
-    dials: B.dials, parts: meta.parts, skins: meta.skins, irises: meta.irises,
+    dials: B.dials, parts: catalog, skins: meta.skins, irises: meta.irises,
     has: key => parts.has(key) || later.has(key),
   };
 }

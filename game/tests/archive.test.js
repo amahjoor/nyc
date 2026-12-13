@@ -8,7 +8,7 @@ import { tidyPerson, DEFAULT_PERSON } from '../dist/human-designs.js';
 import { lookOf } from '../dist/human-looks.js';
 import { createHuman } from '../dist/human.js';
 import { ARCHIVE_LOOKS } from '../dist/archive-looks.js';
-import { OFFICERS, archiveForMember, fashionForMember, memberInfo, designOf } from '../dist/human-cast.js';
+import { OFFICERS, archiveForMember, fashionForMember, memberInfo, designOf, chooseVariant, clothesFor } from '../dist/human-cast.js';
 
 const assets = new URL('../dist/human/', import.meta.url);
 const manifest = JSON.parse(readFileSync(new URL('human.json', assets)));
@@ -127,6 +127,18 @@ test('buying a piece puts it on, a suit puts on both halves, and what is bought 
   assert.equal(purchaseStock(sim, shop, jacket).paid, 0);
   assert.equal(purchaseStock({ ...sim, cash: 10, purchases: {} }, shop, boots), null);
   for (const piece of ARCHIVE_PIECES) assert.equal(archiveItem(piece).price, piece.price);
+});
+
+test('rigid runway pieces remain selectable but stay out of everyday sidewalk traffic',()=>{
+  const ids=Array.from({length:OFFICERS[0]},(_,id)=>id);
+  const table=ids.find(id=>clothesFor(id)?.bottom==='chalayan-coffee-table-skirt');
+  assert.ok(table!=null);
+  assert.equal(chooseVariant(table,()=>.49,0),1);
+  for(const id of ids)for(const roll of [.02,.24,.51,.71,.98]){
+    const look=clothesFor(id,chooseVariant(id,()=>roll,1));
+    assert.notEqual(look?.bottom,'chalayan-coffee-table-skirt');
+    assert.notEqual(look?.top,'ro-babel-rod-parka');
+  }
 });
 
 test('the adults without a preset walk the street in archive looks, each piece with its street pictures', () => {

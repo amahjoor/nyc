@@ -1,5 +1,6 @@
 // Game stock. Garment and haircut options use IDs from the player character
 // catalog, so the fitting mirror and the character on the street wear the same mesh.
+import { barberCuts } from './barber-cuts.js';
 import { FASHION_LOOKS } from './fashion.js';
 import { archiveStock, archivePiece, archiveItem } from './archive-stock.js';
 const shirts = [
@@ -7,17 +8,29 @@ const shirts = [
   { sku:'shirt-indigo', name:'Button-down · Indigo', price:38, slot:'top', design:{top:'male_casualsuit03-top',topColour:'#425571'} },
   { sku:'knit-sage', name:'Knit pullover · Sage', price:48, slot:'top', design:{top:'male_casualsuit06-top',topColour:'#718075'} },
   { sku:'hoodie-clay', name:'Hoodie · Clay', price:55, slot:'top', design:{top:'male_casualsuit05-top',topColour:'#a3634a'} },
+  { sku:'mercer-flight', name:'Mercer flight jacket', price:95, slot:'top', design:{top:'mercer-flight',topColour:'#192431'} },
 ];
 const sneakers = [
   { sku:'low-chalk', name:'Low tops · Chalk', price:80, slot:'shoes', design:{shoes:'shoes05',shoeColour:'#e7e1d2'} },
   { sku:'high-oxblood', name:'High tops · Oxblood', price:120, slot:'shoes', design:{shoes:'shoes06',shoeColour:'#823f42'} },
   { sku:'runner-graphite', name:'Runners · Graphite', price:95, slot:'shoes', design:{shoes:'shoes02',shoeColour:'#555c61'} },
 ];
-const haircuts = [['Close crop','short01',25],['Side part','short03',30],['Short curls','short04',35],['Rounded afro','afro01',35],['Chin-length bob','bob01',40],['Braids','braid01',65],['Quiff','culturalibre_hair_02',35],['Swept back','culturalibre_hair_05',38],['Short and messy','cortu_short_messy_hair',32],
+const haircuts = [['Close crop','short01',25],['Side part','short03',30],...barberCuts.map(c=>[c.name,c.id,c.price]),['Short curls','short04',35],['Rounded afro','afro01',35],['Chin-length bob','bob01',40],['Braids','braid01',65],['Quiff','culturalibre_hair_02',35],['Swept back','culturalibre_hair_05',38],['Short and messy','cortu_short_messy_hair',32],
   ['Shag','cortu_shaggy_green_hair',55],['Shoulder length','sonntag78_junglebook_hair',45],['Long and straight','culturalibre_hair_01',50],['Fringe','cortu_straight_bangs',45],
   ['Blunt bob','toigo_blunt_bob',45],['Blunt bob with fringe','toigo_blunt_bob_with_bangs',48],['Curled-under bob','toigo_curled_under_bob',48],['Inverted bob','toigo_inverted_bob',50],
   ['Rounded bob','littleright_bobcut_hair',42],['Bun','rehmanpolanski_hair_bun_brown',40],['French braid','elvs_french_braid_variation',70],['Double braid','elvs_double_mh_braid',75],['Loose braid','elvs_unkempt_french_braid',65]]
   .map(([name,hair,price])=>({sku:'cut-'+hair,name,price,slot:'hair',design:{hair},effect:'groom'}));
+// The print index also names the physical sleeve in the record bins.
+export const albums=[
+  ['Night Train','Jazz',18],['Mambo','Latin',22],['East 9th','Punk',16],['Honey','Soul',21],
+  ['Funk','Funk',25],['Quintet','Hard bop',19],['Nightbird','Metal',24],['No Sleep','Hip hop',23],
+].map(([name,genre,price],tile)=>({sku:'lp-'+tile,name:name+' · '+genre+' LP',model:'album',tile,price}));
+
+export function recordShop(place){
+  return place?.kind==='music' &&
+    /\b(?:records?|vinyls?|tapes?|rough trade|turntable|calypso)\b/i.test(place.registeredName||place.name||'');
+}
+
 const phones = [
   { sku:'phone-slate', name:'Handset · Slate', price:199, model:'phone', color:'#6e7d86' },
   { sku:'phone-rose', name:'Handset · Rose', price:249, model:'phone', color:'#aa8277' },
@@ -45,7 +58,7 @@ const archive=Object.entries(archivePrices).flatMap(([slot,prices])=>Object.entr
   const color=firstLook.clothes[dye] ?? (slot==='shoes' ? '#464246' : null);
   return {sku:id,name,price,slot,color,design:{[slot]:id,[dye]:firstLook.clothes[dye]}};
 }));
-const stock={clothes:[...shirts,...archive],department:[...shirts,...sneakers,...archive],shoes:sneakers,barber:haircuts,salon:haircuts,phones,jewelry:jewels,music:instruments};
+const stock={clothes:[...shirts,...archive,...sneakers],sports:[...sneakers,...shirts,...archive.filter(t=>t.slot!=='shoes')],department:[...shirts,...sneakers,...archive],shoes:sneakers,barber:haircuts,salon:haircuts,phones,jewelry:jewels,music:instruments};
 const dyed=(base,sku,name,price,topColour)=>({...base,sku,name,price,design:{...base.design,topColour}});
 const oldNavy=[
   dyed(shirts[0],'crew-navy','Everyday crew · Navy',18,'#324766'),
@@ -75,7 +88,7 @@ export const wearing=(look,item)=>Boolean(look && item?.design) && Object.entrie
 export function fittingStock(place) {
   const kind=typeof place==='string'?place:place.kind, name=place.registeredName ?? place.name ?? '';
   const chain=(kind==='clothes' || kind==='department') && (/\bold navy\b/i.test(name)?oldNavy:/\bt\.?\s*j\.?\s*maxx\b/i.test(name)?tjMaxx:null);
-  const own=chain || stock[kind] || [];
+  const own=recordShop(place)?albums:chain || stock[kind] || [];
   // A house's own shop and the resale shops sell only the archive collection; every other clothing shop has some of it beside its own lines.
   const found=archiveStock(place);
   return found?found.only?found.items:[...own,...found.items]:own;

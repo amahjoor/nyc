@@ -1,21 +1,81 @@
 // Somebody made by human.js as something three.js can draw and bend: the
 // body and everything worn over it, each a skinned mesh of its own with its
 // own picture, all hung from one skeleton.
+import { PANELS, panelSkin, hangingPanels } from './drape.js';
+import { limbFit } from './limb-fit.js';
+import { FINISHES } from './shoe-finish.js';
 import * as THREE from './vendor/three.module.min.js';
 import { beardColour, fitAccessories } from './human-accessories.js';
+import { decodeWardrobe } from './texture-budget.js';
+import { lightHuman } from './human-light.js';
+import { faceDetail } from './face-detail.js';
 
-const loader = new THREE.TextureLoader(), pictures = new Map();
+const loader = new THREE.TextureLoader(), crowdLoader=new THREE.ImageLoader(), pictures = new Map();
+const users=new WeakMap();
+// A full-resolution player texture lives separately from the reference-
+// counted street version. A distant garment upgrades in place, so every
+// material using it sees the same image and shared uniforms stay valid.
+function loadStreetPicture(texture,record,edge){
+  record.edge=edge;
+  const show=(image,flipY)=>{
+    if(users.get(texture)!==record || record.edge!==edge){image.close?.();return;}
+    const prior=texture.image;
+    // A WebGL texture's dimensions are fixed after its first upload.
+    if(prior){
+      texture.dispose();
+      prior.close?.();
+    }
+    texture.image=image;
+    texture.flipY=flipY;
+    texture.needsUpdate=true;
+  };
+  decodeWardrobe(record.url,edge).then(image=>{
+    if(image)show(image,false);
+    else if(users.get(texture)===record && !texture.image && record.edge===edge){
+      crowdLoader.load(record.url,source=>show(source,true));
+    }
+  });
+}
+
+export function refinePicture(texture){
+  const record=users.get(texture);
+  if(record && record.edge<record.limit)loadStreetPicture(texture,record,record.limit);
+}
+
 /** A picture from dist/human/tex, loaded once however many people wear it. */
-export function picture(name, { colour = true, base = './human/tex/' } = {}) {
+export function picture(name, { colour = true, base = './human/tex/', maxEdge=0, distant=false } = {}) {
   if (!name) return null;
   const url = new URL(name, new URL(base, import.meta.url)).href;
-  const key = (colour ? 'colour/' : 'data/') + url;
+  const key = maxEdge + (colour ? '/colour/' : '/data/') + url;
   if (!pictures.has(key)) {
-    const texture = loader.load(url);
+    const texture = maxEdge ? new THREE.Texture() : loader.load(url);
     texture.colorSpace = colour ? THREE.SRGBColorSpace : THREE.NoColorSpace; texture.anisotropy = 8;
+    if(maxEdge) {
+      texture.name='Crowd '+name.slice(name.lastIndexOf('/')+1);
+      texture.anisotropy=4;
+      const record={key,count:0,url,limit:maxEdge};
+      users.set(texture,record);
+      loadStreetPicture(texture,record,distant?Math.min(maxEdge,colour?192:112):maxEdge);
+    }
     pictures.set(key, texture);
   }
-  return pictures.get(key);
+  const texture=pictures.get(key);
+  if(maxEdge){
+    users.get(texture).count++;
+    if(!distant)refinePicture(texture);
+  }
+  return texture;
+}
+
+// Outfit variants share maps. Release the resized copy when the final
+// wearer leaves the cast cache, including a decode still in flight.
+export function releasePicture(texture){
+  const record=users.get(texture);
+  if(!record||--record.count>0)return;
+  users.delete(texture);
+  pictures.delete(record.key);
+  texture.dispose();
+  texture.image?.close?.();
 }
 
 // Tints apply to the main fabric. A different ink (e.g. orange piping on a
@@ -36,21 +96,28 @@ vec3 dyeCloth(vec3 texel, vec3 dye, vec4 base) {
 
 // A picture's own colour set aside, and its light and shade kept: hair of any colour from one head of hair,
 // a shirt of any colour from one shirt. `amount` is how much of the picture's own colour is given up.
-function tinted(material, mean = .2, amount = 1) {
+function tinted(material, mean = .2, amount = 1, scalp = null) {
   material.userData.tint = { value: new THREE.Vector2(amount, 1 / Math.max(.02, mean)) };
   material.onBeforeCompile = shader => {
     shader.uniforms.tint = material.userData.tint;
-    shader.fragmentShader = 'uniform vec2 tint;\n' + shader.fragmentShader.replace('#include <map_fragment>', `
+    if(scalp)shader.uniforms.scalp={value:hex(scalp)};
+    shader.fragmentShader = (scalp?'uniform vec3 scalp;\n':'')+'uniform vec2 tint;\n' + shader.fragmentShader.replace('#include <map_fragment>', `
       #ifdef USE_MAP
         vec4 sampledDiffuseColor = texture2D( map, vMapUv );
         float shade = dot( sampledDiffuseColor.rgb, vec3( 0.2126, 0.7152, 0.0722 ) ) * tint.y;
         // Where the picture is as light as it is on average, the colour asked for; lighter and darker about that.
         vec3 keyed = diffuse * min( pow( shade, 0.8 ), 2.6 );
         diffuseColor.rgb = mix( sampledDiffuseColor.rgb * diffuse, keyed, tint.x );
-        diffuseColor.a *= sampledDiffuseColor.a;
+        ${scalp?`
+          float density=sampledDiffuseColor.a;
+          float reveal=(1.-density)*(1.-density);
+          float side=smoothstep(.123,.40,abs(vMapUv.x-.5));
+          diffuseColor.rgb=mix(diffuseColor.rgb,(.675-.291*side)*scalp,reveal);
+          diffuseColor.a*=smoothstep(.01,.15,density);
+        `:'diffuseColor.a *= sampledDiffuseColor.a;'}
       #endif`);
   };
-  material.customProgramCacheKey = () => 'tinted';
+  material.customProgramCacheKey = () => scalp?'taper':'tinted';
   return material;
 }
 
@@ -62,15 +129,16 @@ const hex = value => new THREE.Color(typeof value === 'number' ? value : value |
  */
 export function materialFor(piece, look = {}) {
   const kind = piece.kind;
+  if(kind==='trim')return new THREE.MeshStandardMaterial({vertexColors:true,roughness:.57});
   if (kind === 'skin') {
     const material = new THREE.MeshStandardMaterial({ map: picture(look.skin), roughness: .52, metalness: 0 });
     // The picture is multiplied toward the tone asked for: [r, g, b] in linear light.
     if (look.tone) material.color.setRGB(look.tone[0], look.tone[1], look.tone[2]);
-    return material;
+    return look.skin ? faceDetail(material,picture('face-detail.webp'),look.skin==='young_lightskinned_male_diffuse2.webp') : material;
   }
   if (kind === 'eyes') return new THREE.MeshStandardMaterial({ map: picture(look.iris || 'brown_eye.webp'), roughness: .12, metalness: 0, envMapIntensity: 1.4 });
   if (kind === 'teeth') return new THREE.MeshStandardMaterial({ map: picture(piece.map), roughness: .35 });
-  if (kind === 'hair') return tinted(new THREE.MeshStandardMaterial({ map: picture(piece.map), color: hex(look.hair || '#2a211c'), roughness: .86, envMapIntensity:.32, alphaTest: .32, alphaToCoverage:true, side: THREE.DoubleSide }), piece.shade);
+  if (kind === 'hair') return tinted(new THREE.MeshStandardMaterial({ map: picture(piece.map), color: hex(look.hair || '#2a211c'), roughness: .86, envMapIntensity:.32, alphaTest: .32, alphaToCoverage:true, side: THREE.DoubleSide }), piece.shade,1,piece.groom && look.scalp);
   if (kind === 'brows' || kind === 'lashes') {
     const material = tinted(new THREE.MeshStandardMaterial({ map: picture(piece.map), color: hex(kind === 'brows' ? look.brows || look.hair || '#2a211c' : '#120d0b'), roughness: .8, transparent: true, alphaTest: .04, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true }), piece.shade);
     material.polygonOffset = true; material.polygonOffsetFactor = -2; material.polygonOffsetUnits = -2;
@@ -112,24 +180,81 @@ export function createHumanMesh(built, look = {}) {
   group.add(bones[0]);
   // The skin hangs from the pose the body was modelled in, not from the skeleton's own rest.
   const one = new THREE.Vector3(1, 1, 1), inverses = rig.bind.map(bind => new THREE.Matrix4().compose(new THREE.Vector3(...bind.p), new THREE.Quaternion(...bind.q), one).invert());
-  const skeleton = new THREE.Skeleton(bones, inverses), meshes = [];
+  const waist=rig.bind[rig.index.get('pelvis')].p;
+  const panels=Array.from({length:rig.drape?PANELS:0},()=>{
+    const pivot=new THREE.Bone();
+    group.add(pivot);
+    return pivot;
+  });
+  function hang(frames){
+    panels.forEach((bone,i)=>{
+      bone.position.fromArray(frames?frames[i].p:waist);
+      if(frames)bone.quaternion.fromArray(frames[i].q);
+      else bone.quaternion.identity();
+    });
+  }
+  hang();
+  const panelInverses=panels.map(()=>new THREE.Matrix4().makeTranslation(...waist).invert());
+  const skeleton = new THREE.Skeleton(bones.concat(panels), inverses.concat(panelInverses)), meshes = [];
   const accessories = fitAccessories(built,look,bones,inverses);
   for (const piece of built.pieces) {
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.BufferAttribute(piece.position, 3));
     geometry.setAttribute('normal', new THREE.BufferAttribute(piece.normal, 3));
     geometry.setAttribute('uv', new THREE.BufferAttribute(piece.uv, 2));
-    geometry.setAttribute('skinIndex', new THREE.BufferAttribute(piece.skinIndex, 4));
-    geometry.setAttribute('skinWeight', new THREE.BufferAttribute(piece.skinWeight, 4));
+    if(piece.kind==='trim'){
+      const colours=new Float32Array(piece.position.length);
+      const inks=FINISHES.map(ink=>new THREE.Color(ink));
+      for(let i=0;i<piece.uv.length;i+=2){
+        const j=Math.floor(piece.uv[i]*4)+4*Math.floor(piece.uv[i+1]*2);
+        inks[j].toArray(colours,i/2*3);
+      }
+      geometry.setAttribute('color',new THREE.BufferAttribute(colours,3));
+    }
+    const fitted=panelSkin(rig,piece);
+    geometry.setAttribute('skinIndex', new THREE.BufferAttribute(fitted.skinIndex, 4));
+    geometry.setAttribute('skinWeight', new THREE.BufferAttribute(fitted.skinWeight, 4));
+    if(piece.occlusion)geometry.setAttribute('aOcclusion',new THREE.BufferAttribute(piece.occlusion,1,true));
+    if(piece.lid)geometry.setAttribute('aLid',new THREE.BufferAttribute(piece.lid,3));
     geometry.setIndex(new THREE.BufferAttribute(piece.index, 1));
-    if (piece.normalMap) geometry.computeTangents?.();
-    const mesh = new THREE.SkinnedMesh(geometry, materialFor(piece, look));
+    // Some cuffs share a single row of UVs. At those vertices the baked
+    // tangent is zero, so normalizing it in the vertex shader poisons the
+    // bloom pass. Three's fragment tangent frame handles collapsed UVs.
+    if(piece.normalMap && geometry.computeTangents) {
+      geometry.computeTangents();
+      const t=geometry.getAttribute('tangent').array;
+      for(const i of piece.index) {
+        const j=4*i;
+        if(!(t[j]*t[j]+t[j+1]*t[j+1]+t[j+2]*t[j+2]>.5)) {
+          geometry.deleteAttribute('tangent');
+          break;
+        }
+      }
+    }
+    const mesh = new THREE.SkinnedMesh(geometry, lightHuman(materialFor(piece,look),piece.groom==='curl'?'curl':piece.kind,built.marks.eye_l,Boolean(piece.lid),Boolean(piece.occlusion)));
     mesh.name = piece.kind + '/' + piece.id; mesh.frustumCulled = false; const fine = piece.kind === 'lashes' || piece.kind === 'brows' || piece.kind === 'eyes' || piece.kind === 'teeth';
     // What sits in the face is too small for the shadow map: it would only be speckled by it.
     mesh.castShadow = !fine; mesh.receiveShadow = !fine;
     // Brows and lashes lie on the skin: they are drawn after it.
     mesh.renderOrder = piece.kind === 'brows' || piece.kind === 'lashes' ? 2 : piece.kind === 'hair' ? 1 : 0;
     group.add(mesh); mesh.bind(skeleton, new THREE.Matrix4()); meshes.push(mesh);
+  }
+  const fade={value:new THREE.Vector4(0,0,0,0)};
+  for(const {material} of [...meshes,...accessories]){
+    const compile=material.onBeforeCompile,key=material.customProgramCacheKey();
+    material.customProgramCacheKey=()=>key+'|chase-fade';
+    material.onBeforeCompile=function(shader,renderer){
+      compile.call(this,shader,renderer);
+      shader.uniforms.figureFade=fade;
+      shader.fragmentShader='uniform vec4 figureFade;\n'+shader.fragmentShader.replace(
+        '#include <clipping_planes_fragment>',`#include <clipping_planes_fragment>
+          // The chase camera can reach the player in a confined space.
+          // Other views and the shadow pass keep a complete silhouette.
+          if (figureFade.w>0. && distance(cameraPosition,figureFade.xyz)<.001) {
+            float pixel=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+            if(pixel<figureFade.w)discard;
+          }`);
+    };
   }
   const head = rig.index.get('Head'), neck = rig.index.get('neck_01');
   const eyes = new THREE.Vector3(...built.marks.eye_l)
@@ -192,6 +317,10 @@ export function createHumanMesh(built, look = {}) {
   const pelvis = rig.index.get('pelvis');
   return {
     mesh: group, meshes, bones, rig, setFirstPerson,
+    clearChaseView(camera,reach) {
+      const eye=camera.position;
+      fade.value.set(eye.x,eye.y,eye.z,1-THREE.MathUtils.smoothstep(reach,.54,1.024));
+    },
     eyePosition(target) { return bones[head].localToWorld(target.copy(eyes)); },
     dyeHair(colour,brows) {
       for(const mesh of meshes){
@@ -200,14 +329,24 @@ export function createHumanMesh(built, look = {}) {
       }
       const beard=accessories.find(mesh=>mesh.name==='Facial hair');
       if(beard)beard.material.color.copy(beardColour(colour));
+      const locks=accessories.find(mesh=>mesh.name==='Swept hair');
+      if(locks)locks.material.color.set(colour);
     },
     eyeOrientation(target) { return bones[head].getWorldQuaternion(target).multiply(eyeRotation); },
     pose(local) {
       for (let i = 0; i < bones.length; i++) { const q = local.q[i]; bones[i].quaternion.set(q[0], q[1], q[2], q[3]); }
       if (local.pelvis) bones[pelvis].position.fromArray(local.pelvis);
+      if(panels.length){
+        const fit=limbFit(rig,local);
+        hang(hangingPanels(rig,i=>{
+          const {p,q}=fit.frame(i);
+          return {p:p.toArray(),q};
+        }));
+      }
     },
     /** Stand as modelled: every bone where the skin was hung from. */
     modelled() {
+      hang();
       const q = bind => new THREE.Quaternion(...bind.q), p = bind => new THREE.Vector3(...bind.p);
       rig.bind.forEach((bind, i) => {
         const parent = rig.bones[i].parent;
@@ -217,7 +356,7 @@ export function createHumanMesh(built, look = {}) {
       });
     },
     /** Stand as the movements' skeleton stands before anything moves it: arms straight out. */
-    rest() { rig.bones.forEach((bone, i) => { bones[i].quaternion.fromArray(bone.q); bones[i].position.fromArray(bone.t); }); },
+    rest() { hang(); rig.bones.forEach((bone, i) => { bones[i].quaternion.fromArray(bone.q); bones[i].position.fromArray(bone.t); }); },
     dispose() { for (const mesh of [...meshes,...accessories]) { mesh.geometry.dispose(); mesh.material.dispose(); } skeleton.dispose(); },
   };
 }

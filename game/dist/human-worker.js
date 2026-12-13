@@ -1,5 +1,6 @@
 // Makes people off the main thread, so that the street does not stop while somebody is being made.
-import { loadHuman } from './human.js';
+import { contactForClothes } from './body-occlusion.js';
+import { loadHuman, plainRig } from './human.js';
 import { lookOf } from './human-looks.js';
 import { designOf } from './human-cast.js';
 import { streetFigure, streetHaircut } from './human-crowd.js';
@@ -13,8 +14,6 @@ async function load() {
   const [human, words] = await Promise.all([loadHuman(meta, BASE), fetch(new URL('./motion.bin', import.meta.url)).then(response => response.arrayBuffer())]);
   return { human, motion: writeMovements(createMotion(meta, new Int16Array(words))) };
 }
-/** A rig as plain values, which is all that can be sent between threads. */
-const plain = rig => ({ bones: rig.bones, world: rig.world, bind: rig.bind, scale: rig.scale, stride: rig.stride, spread: rig.spread, factor: rig.factor, lift: rig.lift, height: rig.height });
 
 // { id, design | member, detail }: 'close' is somebody at arm's length; 'street' is the same person for across the street (human-crowd.js).
 self.onmessage = async ({ data: { id, design, member, detail, hair } }) => {
@@ -30,6 +29,11 @@ self.onmessage = async ({ data: { id, design, member, detail, hair } }) => {
     if (detail === 'street') { const { transfer, ...figure } = await streetFigure(human, motion, who, BASE); self.postMessage({ id, ...figure }, transfer); return; }
     const dressed = lookOf(who, human), built = human.build({ ...who, wear: dressed.wear }, { detail });
     const buffers = built.pieces.flatMap(piece => [piece.position.buffer, piece.normal.buffer, piece.uv.buffer, piece.skinIndex.buffer, piece.skinWeight.buffer, piece.index.buffer]);
-    self.postMessage({ id, pieces: built.pieces, rig: plain(built.rig), height: built.height, marks: built.marks, look: dressed.look }, buffers);
+    for(const piece of built.pieces)if(piece.lid)buffers.push(piece.lid.buffer);
+    for(const [piece,shade] of contactForClothes(built.pieces)){
+      piece.occlusion=shade;
+      buffers.push(shade.buffer);
+    }
+    self.postMessage({ id, pieces: built.pieces, rig: plainRig(built.rig), height: built.height, marks: built.marks, look: dressed.look }, buffers);
   } catch (error) { self.postMessage({ id, error: String(error?.stack || error?.message || error) }); }
 };

@@ -1,3 +1,109 @@
+// Ease the inner edge of an upright collar around the base of the neck.
+// A tightly cut funnel can otherwise pass through the throat as the head
+// tilts. Open shirts and lapels outside this envelope keep their cut.
+export function easeNeckline(upper,rig){
+  const neck=rig.bind[rig.index.get('neck_01')].p;
+  const breadth=Math.abs(rig.bind[rig.index.get('upperarm_l')].p[0]);
+  const s=rig.height/1.76;
+  const width=Math.min(.087,Math.max(.066,breadth/s*.431));
+  const p=upper.at;
+  for(let i=0;i<p.length;i+=3){
+    const h=(p[i+1]-neck[1])/s;
+    if(h<-.121 || h>.106)continue;
+    const x=(p[i]-neck[0])/s,z=(p[i+2]-neck[2])/s-.005;
+    const r=Math.hypot(x,z);
+    if(r>.137 || r<.002)continue;
+    const across=Math.abs(x/r),front=z/r;
+    const lower=Math.max(0,-h);
+    const radius=width+.007*front+.026*Math.min(1,lower*15)*across;
+    const below=Math.max(0,Math.min(1,(h+.121)/.101));
+    const above=Math.min(1,(.106-h)/.048);
+    const influence=below*below*(3-2*below)*above;
+    const push=Math.max(0,radius-r)*influence;
+    p[i]+=s*push*x/r;
+    p[i+2]+=s*push*front;
+    // Fold below the jaw at the throat, retaining the higher back.
+    const top=.039-.054*front;
+    if(h>top && r<.09)p[i+1]-=s*(h-top)*influence*.83;
+  }
+}
+
+// The cut patterns are thin shells. On a raised arm you can see straight
+// up a sleeve, so give its turned edge thickness. Fit only open seams
+// near the elbow or wrist, measured in the actual garment's bind pose.
+const cuffEdges=new WeakMap();
+function edgesOf(part){
+  if(cuffEdges.has(part))return cuffEdges.get(part);
+  const {corners,triangles}=part,open=new Map();
+  for(let j=0;j<triangles.length;j++){
+    const a=triangles[j],b=triangles[j+(j%3===2?-2:1)],u=corners[a],v=corners[b];
+    const key=Math.min(u,v)*part.points+Math.max(u,v);
+    if(!open.delete(key))open.set(key,[a,b]);
+  }
+  const result=Array.from(open.values());cuffEdges.set(part,result);return result;
+}
+
+export function turnCuffs(piece,part,rig){
+  const s=rig.height/1.76,at=name=>rig.bind[rig.index.get(name)].p;
+  const arms=['r','l'].map(side=>['upperarm_','lowerarm_','hand_'].map(k=>at(k+side)));
+  const {position:p}=piece;
+  const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+  const sub=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]];
+  const ends=new Map(),seams=[];
+  function end(i){
+    if(ends.has(i))return ends.get(i);
+    const point=p.subarray(i*3,i*3+3);
+    if(Math.abs(point[0])<.163*s || point[1]<.946*s)return;
+    const [top,mid,tip]=arms[point[0]>0?1:0];
+    const long=point[0]*Math.sign(top[0])>Math.abs(mid[0])-.024*s;
+    const base=long?mid:top,axis=sub(long?tip:mid,base),delta=sub(point,base);
+    const length=Math.hypot(...axis);
+    const t=dot(axis,delta)/(length*length);
+    if(t<.17 || t>1.32)return;
+    const radial=delta.map((v,k)=>v-t*axis[k]),r=Math.hypot(...radial);
+    if(r<.018*s || r>.116*s)return;
+    const e={out:radial.map(v=>v/r),along:axis.map(v=>v/length),size:Math.min(r*.235,.011*s)};
+    ends.set(i,e);return e;
+  }
+  for(const [a,b] of edgesOf(part))if(end(a)&&end(b))seams.push([a,b]);
+  if(seams.length<6 || seams.length>188)return;
+  const n=p.length/3;
+  let next=n;
+  for(const e of ends.values()){e.start=next;next+=2;}
+  for(const [key,width] of [['position',3],['normal',3],['uv',2],['skinIndex',4],['skinWeight',4]]){
+    const src=piece[key],arr=new src.constructor(next*width);
+    arr.set(src);
+    for(const [i,{start,along,out,size}] of ends)for(let j=0;j<2;j++){
+      const a=(start+j)*width;
+      for(let k=0;k<width;k++){
+        let x=src[i*width+k];
+        if(key==='position')x+=size*(j?-.93*out[k]-.1*along[k]:-.19*out[k]+.33*along[k]);
+        if(key==='normal')x=.8*along[k]+(j?-.6:.6)*out[k];
+        arr[a+k]=x;
+      }
+    }
+    piece[key]=arr;
+  }
+  const faces=Array.from(piece.index);
+  for(const [a,b] of seams){
+    const A=ends.get(a).start,B=ends.get(b).start;
+    faces.push(b,a,A,A,B,b,B,A,A+1,A+1,B+1,B);
+  }
+  piece.index=next>65535?Uint32Array.from(faces):Uint16Array.from(faces);
+}
+
+// On a suit the shirt moves under the jacket at the shoulder seam. Keep
+// the collar, shirt front and cuffs at their original depth.
+export function setInLining(piece,rig){
+  const p=piece.position,n=piece.normal,s=rig.height/1.76;
+  for(let i=0;i<p.length;i+=3){
+    const w=Math.min(1,Math.max(0,(Math.abs(p[i])/s-.07)/.06));
+    const h=Math.min(1,Math.max(0,(p[i+1]/s-.76)/.12));
+    const recess=.009*s*w*h;
+    for(let k=0;k<3;k++)p[i+k]-=n[i+k]*recess;
+  }
+}
+
 // Fit an untucked hem to the actual trousers or skirt underneath it. At hip
 // level the two layers also need to follow the same bones when a leg lifts.
 const ROWS=21, SECTORS=48;
@@ -31,6 +137,42 @@ function sampleWaist(lower,part,base,step,center){
     }
   }
   return surface;
+}
+
+// A rigid stepped skirt hangs from its waistband, not from each shin.
+// Softer, flared hems share some motion between the legs. Without that
+// coupling adjacent points near the centre split as the feet pass.
+export function fitSkirt(lower,id,rig) {
+  const rigid=id==='chalayan-coffee-table-skirt';
+  if(!rigid && !['bias-full-skirt','cdg-asymmetric-skirt','cdg-padded-body-skirt','vw-mini-crini-skirt'].includes(id))return;
+  const pelvis=rig.index.get('pelvis'),hip=rig.bind[pelvis].p[1],scale=rig.height/1.76;
+  const {at,bone,pull}=lower;
+  for(let i=0,j=0;i<at.length;i+=3,j+=4){
+    const y=(hip-at[i+1])/scale;
+    if(rigid){
+      if(y<-.061)continue;
+      bone[j]=pelvis;pull[j]=1;
+      for(let k=1;k<4;k++){bone[j+k]=pelvis;pull[j+k]=0;}
+      continue;
+    }
+    if(y<=.08)continue;
+    const s=Math.min(1,(y-.08)/.24),across=Math.min(1,Math.abs(at[i])/(.225*scale));
+    const common=s*s*(3-2*s)*(.58-.27*across);
+    const weights=new Map([[pelvis,common*.68]]);
+    for(let k=0;k<4;k++){
+      const joint=bone[j+k],w=pull[j+k];
+      if(!w)continue;
+      const name=rig.bones[joint].name, alternate=rig.index.get(name.replace(/_([lr])$/,(_,side)=>side==='l'?'_r':'_l'))??joint;
+      weights.set(joint,(weights.get(joint)||0)+w*(1-common));
+      weights.set(alternate,(weights.get(alternate)||0)+w*common*.32);
+    }
+    const best=[...weights].sort((a,b)=>b[1]-a[1]).slice(0,4);
+    const total=best.reduce((sum,k)=>sum+k[1],0);
+    for(let k=0;k<4;k++){
+      bone[j+k]=best[k]?.[0]??pelvis;
+      pull[j+k]=(best[k]?.[1]||0)/total;
+    }
+  }
 }
 
 // Interpolate the lower garment's skinning at the contact triangle. Preserve

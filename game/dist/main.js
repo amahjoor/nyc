@@ -2136,7 +2136,7 @@ function dressPlayer() {
   phoneHand?.tone(design.tone);
   if(sim) Object.assign(sim.player,{height:design.height,walkStyle:design.walkStyle,age:design.age});
   Object.assign(PLAYER_LOOK,{height:design.height,kit:design.sex>.5?KIT.woman:0,
-    top:parseInt((design.topColour||'#d7774e').slice(1),16),bottom:parseInt((design.bottomColour||'#1c1d22').slice(1),16),
+    top:parseInt((design.topColour||'#192431').slice(1),16),bottom:parseInt((design.bottomColour||'#1c1d22').slice(1),16),
     skin:parseInt((design.tone||'#b98563').slice(1),16),hair:parseInt((design.hairColour||'#14110f').slice(1),16)});
   if(key===playerDesign){
     if(dyeChanged)playerBody?.dyeHair(hairColour,design.browColour);
@@ -4046,6 +4046,7 @@ function frame(now) {
   const streetVisible=(!overview||Boolean(viewOverride))&&!aloft;
   const signSpill=world.timesSquare.update(lit,groundHeight,sim.streetObjects,streetVisible,gfx.state.lightsOn,gfx.elapsed);
   streetLife.update(lit,{lights:gfx.state.lightsOn,cars:sim.cars,overview:!streetVisible,
+    rooms:storefronts?.rooms,player:sim.player,
     spots:signSpill.length ? policeScene.spots.concat(signSpill) : policeScene.spots});
   const birdsOut=started&&!cityView&&!aloft&&!traveling&&!switchShot.active&&!sim.room&&!subwayVisit&&!immersed&&gfx.state.sunElevation>-2;
   cityBirds.update(paused||mapOpen?0:dt,{focus:sim.player,forward:trafficAhead,visible:birdsOut,

@@ -87,8 +87,8 @@ export function lookOf(design, human) {
   if (design.hair && design.hair !== 'none') wear.push('hair/' + design.hair);
   wear.push('eyes/low-poly', 'brows/' + (design.brows || 'eyebrow001'), 'lashes/' + ((design.sex ?? 0) > .5 ? 'eyelashes02' : 'eyelashes01'), 'teeth/teeth_base');
   const skin = skinFor(design, human.skins), hair = design.hairColour || HAIR_COLOURS.darkBrown;
-  return { wear: wear.filter(key => human.has(key)), look: { skin: skin.map, tone: skin.tone, hair, brows: design.browColour || hair, iris: (design.eyes || 'brown') + '_eye.webp', colours,
-    beard:design.beard, glasses:design.glasses, bag:design.bag, trimColour:design.trimColour } };
+  return { wear: wear.filter(key => human.has(key)), look: { skin: skin.map, tone: skin.tone, scalp: design.tone || toneOf(design), hair, brows: design.browColour || hair, iris: (design.eyes || 'brown') + '_eye.webp', colours,
+    beard:design.beard, glasses:design.glasses, earring:design.earring, bag:design.bag, trimColour:design.trimColour } };
 }
 
 // --- Somebody -------------------------------------------------------------------------------------

@@ -1,5 +1,6 @@
 import * as THREE from './vendor/three.module.min.js';
 import { shared, supportsFloatTargets } from './gfx-common.js';
+import { updateHumanLights } from './human-light.js';
 import { createLeafMaterial } from './foliage.js';
 import { propId } from './street-objects.js';
 import { VehicleLights } from './vehicle-lights.js';
@@ -245,8 +246,10 @@ export function createStreetLife({ scene, renderer = null, getLamps = () => [], 
      * @param {{x:number,z:number}} focus centre of the light map
      * @param {object} frame lights 0..1 (lamps on), cars with x, z, y, angle and parked, spots for any other light from above
      */
-    update(focus, { lights = 0, cars = [], overview = false, spots = [] } = {}) {
+    update(focus, { lights = 0, cars = [], overview = false, spots = [], rooms = [], player=null } = {}) {
       if (disposed) return;
+      const shops=overview?[]:Array.from(rooms);
+      updateHumanLights(shops,player);
       group.visible = !overview;
       const list = getLamps();
       if (list !== lampSource) placeLamps(list);
@@ -278,6 +281,20 @@ export function createStreetLife({ scene, renderer = null, getLamps = () => [], 
       shared.uNycCarLights.value = vehicleLights.update(cars, minX, minZ, LIGHT_MAP_SPAN);
       // Anything else that throws light on the ground from above: { x, z, y, radius, glow: [r, g, b] }.
       for (const spot of spots) add(spot.x, spot.z, spot.radius, spot.y, spot.glow[0], spot.glow[1], spot.glow[2]);
+      // Warm light reaches out past shop windows in the evening. Split a
+      // wide opening into two pools so it follows the angle of the wall.
+      if(lights>.01)for(const {plan:p,floor} of shops) {
+        const k=lights*Math.min(1.45,(p.light?.power??58)/54);
+        for(const a of [-.254,.254]){
+          add(p.x+p.tx*p.width*a+p.nx*.36,p.z+p.tz*p.width*a+p.nz*.36,
+            Math.min(6.4,p.width*.76),floor,k*.8,k*.51,k*.28);
+        }
+        // Softer light returned by the lit sidewalk and the opposite
+        // wall reaches people further into the street, beyond the awning.
+        const bounce=k*.155;
+        add(p.x+p.nx*2.1,p.z+p.nz*2.1,Math.min(12.6,p.width+5.4),
+          floor,bounce,bounce*.69,bounce*.49);
+      }
       quad.instanceCount = count;
       place.needsUpdate = glow.needsUpdate = true;
       const previous = renderer.getRenderTarget(), autoClear = renderer.autoClear, alpha = renderer.getClearAlpha();
@@ -287,6 +304,7 @@ export function createStreetLife({ scene, renderer = null, getLamps = () => [], 
       renderer.setRenderTarget(previous); renderer.setClearColor(clearColor, alpha); renderer.autoClear = autoClear;
     },
     dispose() {
+      updateHumanLights(null,null);
       if (disposed) return;
       disposed = true;
       physics?.replace('tree', []); physics?.replace('lamp', []);

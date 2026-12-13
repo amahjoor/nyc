@@ -1,0 +1,150 @@
+import { underBrim } from './hair-fit.js';
+
+// Four shop cuts grown on the individual head, in the same bind pose
+// as the original collection. Keep name, price and geometry together.
+export const barberCuts=[
+  ['Low taper','low-taper',32,'crop'],
+  ['Parted wave','parted-wave',38,'swept'],
+  ['Twist top','tight-coils',46,'curl'],
+  ['Rounded twist-out','round-twist',54,'curl']
+].map(([name,id,price,finish])=>({name,id,price,kind:'hair',groom:finish,
+  map:'barber/'+finish+'.webp',clear:true,twoSided:true,shade:.207}));
+
+const {sin,cos,PI,max,min}=Math;
+const smooth=(l,r,x)=>{const t=max(0,min(1,(x-l)/(r-l)));return t*t*(3-2*t)};
+
+// Slice a meridian through the head in bind pose. The first intersection
+// outwards from inside the skull keeps a tight cut behind the ears.
+function scalp(at,skin,marks,head){
+  const {eye_l,crown,ear_l,ear_r}=marks;
+  const sy=(crown[1]-eye_l[1])/.115, sx=Math.abs(ear_l[0]-ear_r[0])/.158;
+  const unit=(sy+sx)*.5, y=eye_l[1]+.006*sy,z=crown[2]+.007*unit;
+  const triangle=[], {corners,triangles}=skin;
+  for(let i=0;i<triangles.length;i+=3){
+    const a=corners[triangles[i]]*3,b=corners[triangles[i+1]]*3,c=corners[triangles[i+2]]*3;
+    if(at[a+1]<y-.094*sy || Math.abs(at[a])>.13*sx)continue;
+    if(at[a+2]>z+.119*unit && at[a+1]<y+.032*sy)continue;
+    triangle.push(a,b,c);
+  }
+  // The lower hairline is partly attached to the neck. Interpolate
+  // the skin weights at the same intersection as the scalp position.
+  const weights=new Float32Array(at.length/3);
+  for(const v of triangle){
+    const j=v/3;
+    for(let k=j*4;k<j*4+4;k++)if(skin.baseIndex[k]===head)weights[j]=skin.baseWeight[k]/255;
+  }
+  function section(theta){
+    const dx=sin(theta),dz=cos(theta),segments=[];
+    function intersect(a,b,s,t){
+      const f=s/(s-t);
+      const x=at[a]+f*(at[b]-at[a]),h=at[a+1]+f*(at[b+1]-at[a+1])-y;
+      const w=at[a+2]+f*(at[b+2]-at[a+2])-z;
+      segments.push(dx*x+dz*w,h,weights[a/3]+f*(weights[b/3]-weights[a/3]));
+    }
+    for(let i=0;i<triangle.length;i+=3){
+      const a=triangle[i],b=triangle[i+1],c=triangle[i+2];
+      const u=dz*at[a]-dx*(at[a+2]-z);
+      const v=dz*at[b]-dx*(at[b+2]-z);
+      const w=dz*at[c]-dx*(at[c+2]-z);
+      if((u>0)!==(v>0))intersect(a,b,u,v);
+      if((v>0)!==(w>0))intersect(b,c,v,w);
+      if((w>0)!==(u>0))intersect(c,a,w,u);
+    }
+    return phi=>{
+      const s=sin(phi),c=cos(phi);
+      let distance=Infinity,pull=1;
+      for(let i=0;i<segments.length;i+=6){
+        const a=segments[i],b=segments[i+1],u=segments[i+3],v=segments[i+4];
+        const m=a*c-b*s,n=u*c-v*s;
+        if((m>0)===(n>0))continue;
+        const t=m/(m-n),d=s*(a+t*(u-a))+c*(b+t*(v-b));
+        if(d>.043*unit && d<distance){
+          distance=d;pull=segments[i+2]+t*(segments[i+5]-segments[i+2]);
+        }
+      }
+      return {distance,pull};
+    }
+  }
+  return {section,y,z,sy,sx,unit};
+}
+
+function hairline(th,style,age){
+  const a=Math.abs(th);
+  const fade=style==='low-taper',coils=style==='tight-coils'||style==='round-twist',classic=style==='parted-wave';
+  const front=style==='round-twist'?1.226:coils?1.078:fade?1.064:classic?1.042:1.087;
+  const templeCut=classic?.159*smooth(32,72,age):0;
+  const b=front-(classic?.056:.013)*smooth(.2,.6,a)-templeCut*(.32+.68*smooth(.06,.48,a));
+  const temple=b+(1.46-b)*smooth(.47,.83,a)+.082*smooth(.75,1.02,a);
+  const sideburn=(fade?.248:.286)*smooth(.824,.998,a)*(1-smooth(1.063,1.412,a));
+  return temple+sideburn+.527*smooth(1.687,2.112,a)+.268*smooth(1.98,2.859,a)
+    -.045*smooth(2.28,2.4,a)*(1-smooth(2.4,2.54,a));
+}
+
+// Longitudes run from nape to nape. Section height is measured along
+// the arc, so a fresh taper follows the temples around both ears. Limit
+// the lattice to about two thousand faces before adding the loose locks.
+export function sculptCut(part,at,skin,marks,rig,brim,normalsOf,age=30){
+  const head=rig.index.get('Head'),neck=rig.index.get('neck_01');
+  const {section,y,z,unit,sy}=scalp(at,skin,marks,head);
+  const top=section(0)(.00001);
+  const crop=part.groom==='crop',curl=part.groom==='curl',round=part.id==='round-twist';
+  const count=56,rows=18,row=rows+1,n=(count+1)*row;
+  const position=new Float32Array(n*3),uv=new Float32Array(n*2),corners=new Uint16Array(n);
+  const skinIndex=new Uint8Array(n*4),skinWeight=new Float32Array(n*4);
+  const flowSign=(Math.floor(marks.eye_l[0]*10000)%2)?1:-1;
+  const faces=[];
+  for(let i=0;i<=count;i++){
+    const theta=PI*(i/(count*.5)-1),angle=Math.abs(theta),limit=hairline(theta,part.id,age);
+    const dx=sin(theta),dz=cos(theta),line=section(theta);
+    const front=1-smooth(.21,1.14,angle);
+    for(let j=0;j<=rows;j++){
+      const k=i*row+j,t=j/rows,phi=t*limit;
+      let {distance:d,pull}=j?line(phi):top;
+      if(!Number.isFinite(d))d=.112*sy;
+      const h=cos(phi),r=sin(phi),side=r*dx,forward=r*dz;
+      const crown=smooth(.02,.725,h);
+      const base=.0015+.00085*sin(29*side+16*forward)*cos(22*forward);
+      const rise=smooth(0,curl?.291:.185,1-t);
+      let lift,drag=0;
+      if(curl){
+        const knots=.0056*sin(24*side+9*h)*cos(32*forward+11*side)
+          +.004*sin(18*side+27*forward-20*h)+.0047*cos(33*side-11*forward+24*h);
+        const comb=round?smooth(-.18,.51,h):smooth(.28,.76,h);
+        const volume=round?.032+.023*comb:.002+.030*comb;
+        lift=(volume+knots*(round?.88:comb))*rise;
+        drag=-.005*crown;
+      }else if(crop){
+        lift=(.0008+.007*crown+.0014*sin(42*h+3*forward)*crown)*rise;
+      }else{
+        // A crown part and a bank of ridges combed across the forehead.
+        const flow=flowSign*side+.09*sin(3*forward)-.365;
+        const channel=1-smooth(.01,.12,Math.abs(flow));
+        const peak=(.008+.032*front*r+.018*max(0,-flowSign*side))*crown;
+        const wave=.003*sin(28*flow+8*forward+3*sin(4*h));
+        lift=rise*(.003+peak+(wave-.012*channel)*crown);
+        // An inward translation near the temple can put the wave
+        // under the skin, especially on a high forehead.
+        drag=-.015*flowSign*crown*(1-channel)*rise*(1-smooth(.08,.614,side*flowSign));
+      }
+      d+=unit*(base+max(0,lift));
+      position[3*k]=side*d+unit*drag;
+      position[3*k+1]=y+h*d;
+      position[3*k+2]=z+forward*d;
+      uv[2*k]=i/count;
+      uv[2*k+1]=1-t;
+      const bind=Math.min(1,Math.max(0,pull));
+      skinIndex[4*k]=head;skinWeight[4*k]=bind;
+      skinIndex[4*k+1]=neck;skinWeight[4*k+1]=1-bind;
+      corners[k]=j?(i%count)*row+j:0;
+      if(i&&j){
+        const a=k-row-1,b=k-1,c=k-row;
+        if(j>1)faces.push(a,c,b);
+        faces.push(b,c,k);
+      }
+    }
+  }
+  if(brim)underBrim(position,brim);
+  const index=Uint16Array.from(faces);
+  const normal=normalsOf(position,corners,index,n);
+  return {...part,position,index,normal,uv,skinIndex,skinWeight};
+}

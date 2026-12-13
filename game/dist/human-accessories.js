@@ -1,5 +1,9 @@
+import {beardCoverage} from './face-hair.js';
 import * as THREE from './vendor/three.module.min.js';
 import { punMode } from './business-puns.js';
+import { beardGrain } from './face-detail.js';
+import { lightHuman } from './human-light.js';
+import { fittedLocks } from './hair-locks.js';
 import { ARCHIVE_ACCESSORIES, fitPlainJewelry } from './archive-accessories.js';
 
 export const beardColour=hair=>new THREE.Color(hair).lerp(new THREE.Color(.10,.06,.04),.12);
@@ -13,8 +17,17 @@ export function fitAccessories(built,look,bones,inverses){
     geometry.applyMatrix4(inverses[index]);
     const mesh=new THREE.Mesh(geometry,new THREE.MeshStandardMaterial(options));
     mesh.name=name; mesh.castShadow=true; bones[index].add(mesh); meshes.push(mesh);
+    return mesh;
   }
   const at=name=>new THREE.Vector3(...rig.bind[rig.index.get(name)].p);
+  const cut=built.pieces.find(piece=>piece.kind==='hair');
+  const layer=cut && !built.pieces.some(piece=>piece.kind==='hat') && fittedLocks(cut,marks);
+  if(layer){
+    const {geometry,map}=layer;
+    const locks=attach('Head','Swept hair',geometry,{map,color:look.hair || '#2a211c',vertexColors:!!geometry.attributes.color,roughness:.68,
+      side:THREE.DoubleSide,alphaTest:.26,alphaToCoverage:true});
+    lightHuman(locks.material,'hair');
+  }
   function tube(points,radius,closed=false){
     return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points,closed),closed?32:16,radius,6,closed);
   }
@@ -52,27 +65,9 @@ export function fitAccessories(built,look,bones,inverses){
     attach('Head','Glasses bridge',tube(bridge,gap*.033),frame);
   }
   if(look.beard && look.beard!=='none'){
-    const skin=built.pieces[0], {position,normal,index}=skin, [cx,chinY]=marks.chin;
-    const height=marks.eye_l[1]-chinY, width=Math.abs(marks.eye_l[0]-marks.eye_r[0]);
-    const coords=[],normals=[],colours=[], alpha=new Float32Array(position.length/3);
-    const style=look.beard;
-    const ramp=(a,b,x)=>THREE.MathUtils.smoothstep(x,a,b);
-    // A feathered mask follows the actual face surface. Interpolate coverage
-    // across triangles so jaw and lip edges remain smooth on a narrow chin.
-    for(let j=0;j<position.length;j+=3){
-      const u=Math.abs(position[j]-cx)/width,v=(position[j+1]-chinY)/height;
-      if(v<-.14 || v>.83 || u>1.4)continue;
-      const band=(low,high)=>ramp(low-.045,low+.02,v)*(1-ramp(high-.02,high+.055,v));
-      const moustache=(1-ramp(.39,.59,u))*band(.36-.065*u,.455-.12*u);
-      const chin=(1-ramp(.23,.42,u))*band(-.045,.21);
-      const cheeks=(1-ramp(1.05,1.31,u))*band(-.08,.19+.50*Math.min(1,u));
-      const lips=ramp(.15,.24,v)*(1-ramp(.36,.40,v))*(1-ramp(.37,.53,u));
-      const coverage=style==='moustache'?moustache:style==='goatee'?Math.max(chin,moustache):
-        style==='chinstrap'?cheeks*band(-.06,.12+.34*u):Math.max(moustache,cheeks);
-      const nearChin=style==='goatee'||style==='moustache';
-      const back=nearChin ? marks.chin[2]-.23*height : marks.jaw[2]-.05*width;
-      alpha[j/3]=coverage*(1-lips)*ramp(back,back+.012,position[j+2]);
-    }
+    const skin=built.pieces[0], {position,normal,index}=skin, chinY=marks.chin[1];
+    const height=marks.eye_l[1]-chinY, style=look.beard;
+    const coords=[],normals=[],colours=[],uv=[],alpha=beardCoverage(skin,marks,style);
     for(let i=0;i<index.length;i+=3){
       const a=index[i]*3,b=index[i+1]*3,c=index[i+2]*3;
       if(Math.max(alpha[a/3],alpha[b/3],alpha[c/3])<.008) continue;
@@ -82,14 +77,19 @@ export function fitAccessories(built,look,bones,inverses){
         const sag=style==='long beard'?height*.28*Math.max(0,1-v/.60):0;
         coords.push(position[j]+normal[j]*depth,position[j+1]+normal[j+1]*depth-sag,position[j+2]+normal[j+2]*depth);
         normals.push(normal[j],normal[j+1],normal[j+2]);
+        uv.push(skin.uv[j/3*2],skin.uv[j/3*2+1]);
         const grain=.65+.35*Math.abs(Math.sin(j*8.321));colours.push(grain,grain,grain,alpha[j/3]);
       }
     }
     if(coords.length){
       const hair=new THREE.BufferGeometry();
+      hair.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
       for(const [name,data] of [['position',coords],['normal',normals],['color',colours]])hair.setAttribute(name,new THREE.Float32BufferAttribute(data,name==='color'?4:3));
       const color=beardColour(look.hair);
-      attach('Head','Facial hair',hair,{color,vertexColors:true,roughness:1,transparent:true,alphaTest:.015,depthWrite:false,opacity:style==='stubble'?.52:.94});
+      const beard=attach('Head','Facial hair',hair,{color,vertexColors:true,roughness:1,transparent:true,alphaTest:.015,
+        polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1,depthWrite:false,opacity:style==='stubble'?.42:.98});
+      beard.castShadow=style!=='stubble';
+      lightHuman(beardGrain(beard.material),'hair');
     }
   }
   if (punMode && /backpack|rucksack/.test(look.bag)) look = {...look, bag:'backpack'};

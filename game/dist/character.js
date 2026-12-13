@@ -1,3 +1,4 @@
+import { wearableCatalog } from './human-catalog.js';
 // The character page: the player's design, every dial of it, and the body it makes.
 import { punMode, parodyLabel } from './business-puns.js';
 import { archiveName, archivePiece, ARCHIVE_PIECES } from './archive-stock.js';
@@ -128,7 +129,8 @@ if (embedded) addEventListener('keydown', event => {
 // --- The dials ------------------------------------------------------------------------------
 const catalog = await (await fetch('./human/human.json')).json();
 const {dials} = catalog.body;
-const list = (kind, slot) => ['none', ...catalog.parts.filter(p => p.kind === kind && (!slot || p.slot === slot && !/\d$/.test(p.id))).map(p => p.id)];
+const styles=wearableCatalog(catalog.parts);
+const list = (kind, slot) => ['none', ...styles.filter(p => p.kind === kind && (!slot || p.slot === slot && !/\d$/.test(p.id))).map(p => p.id)];
 const labelOf = name => name.replace(/_/g,' ').replace(/([a-z])(\d+)/g,'$1 $2').replace(/-/g,' ').replace(/^./, c=>c.toUpperCase());
 function measureLabel(id){
   const readable=id.replace(/-decr-incr$/,'').replace(/^l-/,'left-').replace(/^r-/,'right-')

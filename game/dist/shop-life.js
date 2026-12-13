@@ -7,6 +7,7 @@ import { shopStairRoute } from './shop-entrance.js';
 import { seatApproach, seatApproachEnd } from './seating.js';
 import { menuFor } from './menu.js';
 import { servingFor,portionKey } from './food-catalog.js';
+import { dressStaff } from './human-cast.js';
 import { dress, KIT, seeded } from './crowd.js';
 
 export function populateShop(view, tones) {
@@ -24,13 +25,15 @@ export function populateShop(view, tones) {
   const person = (spot, sitting) => {
     const [x, z] = roomPoint(room, spot.a, spot.b);
     const [fx,fz] = roomPoint(room,spot.a+spot.da,spot.b+spot.db);
-    const staff = room.staff.includes(spot);
-    const look = dress(spot.treadmill ? 'athletic' : staff ? 'staff' : 'casual', random, tones?.(x, z));
+    const staff = (room.staff.includes(spot) && spot.role!=='dj') || spot.fixture?.manicure==='artist';
+    const look = dress(spot.treadmill ? 'athletic' : staff ? 'staff' : room.finish?.night?'evening':'casual',
+      random, tones?.(x, z),room.finish?.night ? .84 : .3);
     look.kit &= KIT.longHair | KIT.shortSleeves | KIT.woman | (spot.treadmill ? KIT.shorts : 0);
-    if (staff) {look.top = foodService ? 0x465448 : 0x5d7082; look.bottom = 0x303239;}
+    if(staff)dressStaff(look,room,spot.role);
     const carry=sitting && servings.length?servings[view.actors.length%servings.length]:null;
     view.actors.push({ x, z, y: view.floor, carry, lift: spot.lift || 0, sitting, spot, seat: sitting ? spot : null, look,
       heading: Math.atan2(fx-x,fz-z) });
+    return view.actors.at(-1);
   };
   for (const spot of room.staff) person(spot, false);
   const cook=view.actors.find(actor=>actor.spot.role==='deliCook');
