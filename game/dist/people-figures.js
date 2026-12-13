@@ -1,5 +1,6 @@
 import {counterShade,counterHands} from './counter-shade.js';
 import {createPhoneChecks,fitStreetPhone} from './street-phone.js';
+import {fitManicure} from './manicure-motion.js';
 import {createConversation,gesture} from './conversation-motion.js';
 import {fitBrace,makeRoom} from './street-balance.js';
 import {coffeeVessel,drinkRhythm,fitDrink,sidewalkCoffee} from './drink-motion.js';
@@ -530,6 +531,10 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
             cutting.crown=new THREE.Vector3(guest.x,guest.y+seatHeight(visit.seat)+.92*(guest.look.height||1.76)/1.76,guest.z);
           }
           for(const part of fitBarberHands(entry.rig,pose,cutting,matrix))props.add(part.tool,part.point,heading,part.rotation);
+        }
+        else if(manicure){
+          const brush=fitManicure(entry.rig,pose,actor.manicure,matrix,dailyTime,props,to.mesh.geometry,kept);
+          if(brush)props.add('polishBrush',brush.point,heading,brush.rotation);
         }
         else if(customer)hatOffset=fitHaircutCustomer(entry.rig,pose,customer,entry.crown,entry.hasHat,matrix);
         else if(hands){fitPitchFeet(entry.rig,pose);fitBasketballHands(entry.rig,pose,hands,(height||entry.height)/entry.height);}

@@ -56,7 +56,23 @@ export function populateShop(view, tones) {
   if (room.register) view.clerk=view.actors[room.register.clerk];
   view.hasDiningSeat = room.seats.some(s=>room.things.some(t=>t.shape==='table' &&
     (t.a-s.a)*s.da+(t.b-s.b)*s.db>0 && Math.hypot(t.a-s.a,t.b-s.b)<1.65));
+  if(room.finish?.studio){
+    const stations=room.things.filter(t=>t.shape==='maniTable');
+    for(const table of stations){
+      const pair=room.seats.filter(s=>s.station===table);
+      if(pair.length!==2 || view.occupied.size+2>=room.seats.length)continue;
+      if(view.occupied.size>=4 || (view.occupied.size && random()<.48))continue;
+      const [x,z]=roomPoint(room,table.a,table.b);
+      const clock=random()*40,contact={};
+      for(const seat of pair){
+        view.occupied.add(seat);
+        const actor=person(seat,true);
+        actor.manicure={x,z,y:view.floor+table.h,clock,contact,artist:seat.fixture.manicure==='artist'};
+      }
+    }
+  }
   for (const seat of room.seats) {
+    if(seat.reading || seat.station || seat.fixture?.spa)continue;
     // Leave at least one place for the player.
     if (!['restaurant','barber','shoes'].includes(mode) && random() < .42 && view.occupied.size < room.seats.length - 1) {
       view.occupied.add(seat); person(seat, true);
@@ -101,6 +117,7 @@ export function fleeShop(view, actor, delay) {
   const room = view.plan, sign = (view.random?.() ?? .5) < .5 ? -1 : 1;
   actor.robbery = { x:room.x, z:room.z, heading:Math.atan2(sign*room.tx, sign*room.tz) };
   delay ??= .12 + (view.random?.() ?? .5) * .78;
+  if(actor.manicure)actor.manicure.contact.stopped=true;
   actor.escape = { delay, retry:0, path:null };
   if (actor.visit) actor.carry = null;
   if (actor.sitting && actor.seat?.path) actor.seat.leaving = true;
@@ -111,6 +128,7 @@ export function fleeShop(view, actor, delay) {
 
 /** Release a hit actor's seat and keep their injury on the room's floor. */
 export function roomOccupantHit(view, actor) {
+  if(actor.manicure)actor.manicure.contact.stopped=true;
   if (actor.sitting) view.occupied.delete(actor.visit?.spot ?? actor.spot);
   actor.sitting = false;
   actor.seat = null;

@@ -1,5 +1,6 @@
 import {counterMenu} from './counter-menu.js';
 import {wineMerchant} from './wine-merchants.js';
+import {planNails} from './nail-studios.js';
 import { useRoomShade } from './shop-daylight.js';
 import { buildMenu } from './menu-board.js';
 import {checkoutScreens,checkoutDrawer} from './checkout-display.js';
@@ -218,15 +219,7 @@ const STYLES = {
     r.staff(-r.half + 1.9, 3.2, -1, 0);
     r.seat(-r.half + .4, 1.7, 1, 0, 0, '#b65a7a', .55, 1.4);
   },
-  // A nail salon: manicure tables in a row, the big pedicure chairs along the wall, bottles of polish by the desk.
-  nails(r) {
-    r.wall = '#f6e6ee'; r.floor = '#d9d2c8'; r.light = { color: 0xfff4f8, power: 72 };
-    r.add(r.half - 1.2, 1.6, 1.6, .6, 1.05, WHITE); r.staff(r.half - 1.2, .95, 0, 1);
-    for (let i = 0; i < 2; i++) r.add(r.half - .15, 1.3, .12, 1.2, .03, '#ffffff', 1.45 + i * .22, false);
-    for (let i = 0; i < 12; i++) r.add(r.half - .2, .85 + (i % 6) * .18, .08, .1, .14, ['#e0559a', '#c8452e', '#8a4b9e', '#e8b8c8', '#b0303a', '#f2c230'][i % 6], 1.48 + Math.floor(i / 6) * .22, false);
-    for (let b = 3.0; b < r.depth - 1.0; b += 1.5) { r.add(-r.half + 1.7, b, 1.0, .55, .76, WHITE); r.seat(-r.half + 2.55, b, -1, 0, 0, '#3a3a40', .42, .42); r.add(-r.half + 1.7, b, .14, .14, .3, '#b8bcc0', .76, false); if (b < r.depth - 1.6) r.staff(-r.half + .85, b, 1, 0); }
-    for (let b = 3.2; b < r.depth - 1.0; b += 1.5) { r.seat(r.half - .75, b, -1, 0, .15, '#8a6a5a', .9, .95, .6); r.add(r.half - .35, b, .3, .95, 1.2, '#8a6a5a', .6, false); r.add(r.half - 1.45, b, .5, .6, .3, '#bcd6e4'); }
-  },
+  nails:planNails,
   // A barber's: three or four chairs facing one long mirror, a bench to wait on, the pole's colours on the wall.
   barber(r) {
     r.wall = '#e8e4da'; r.floor = '#2f3236';
