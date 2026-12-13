@@ -1,5 +1,6 @@
 import {bindCounterShades,COUNTER_UNIFORMS,COUNTER_SHADE} from './counter-shade.js';
 import {comedorFloor,comedorWall} from './comedor-finish.js';
+import {merchantWall,merchantFloor} from './merchant-finish.js';
 import {shadeMap,blindDrop,displayStrips,ROOM_SUN} from './shop-daylight.js';
 import {dinerFloor,dinerWall} from './diner-finish.js';
 import {cafeFloor,cafeWall} from './cafe-finish.js';
@@ -87,6 +88,7 @@ function paintFloor(ctx, room, right, random) {
       ctx.strokeRect(inset,inset,width-inset*2,depth-inset*2);
     }
   }
+  if(finish.merchant)merchantFloor(ctx,room,random);
   if(finish.diner)dinerFloor(ctx,room,random);
   if(finish.cafe)cafeFloor(ctx,room);
   if(finish.comedor)comedorFloor(ctx,room,random);
@@ -247,6 +249,7 @@ function botanicalPrints(ctx, span, f) {
 
 function paintWall(ctx, room) {
   if(room.finish.comedor)return comedorWall(ctx,room,room.width);
+  if(room.finish.merchant)return merchantWall(ctx,room,room.width,0);
   if(room.finish.diner)return dinerWall(ctx,room,room.width,0);
   if(room.finish.cafe && room.finish.cafe!=='roast')return cafeWall(ctx,room,room.width,0);
   if(room.finish.family)return lunchWall(ctx,room,room.width,0);
@@ -291,6 +294,7 @@ function paintWall(ctx, room) {
 // painted wall starts after the last pane of the shop window.
 function paintSide(ctx, room, side, span) {
   if(room.finish.comedor)return comedorWall(ctx,room,span,side);
+  if(room.finish.merchant)return merchantWall(ctx,room,span,side);
   if(room.finish.diner)return dinerWall(ctx,room,span,side);
   if(room.finish.cafe && room.finish.cafe!=='roast')return cafeWall(ctx,room,span,side);
   if(room.finish.family)return lunchWall(ctx,room,span,side);

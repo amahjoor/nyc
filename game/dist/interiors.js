@@ -1,4 +1,5 @@
 import {counterMenu} from './counter-menu.js';
+import {wineMerchant} from './wine-merchants.js';
 import { useRoomShade } from './shop-daylight.js';
 import { buildMenu } from './menu-board.js';
 import {checkoutScreens,checkoutDrawer} from './checkout-display.js';
@@ -95,13 +96,7 @@ const STYLES = {
     r.aisles(-r.half + 2.2, r.half - .7, 4.4, r.depth - 1.7, 1.9);
     r.add(0, r.depth - .5, r.width - .6, .8, 1.0, '#e9edf0'); r.add(0, r.depth - .5, r.width - .8, .7, .25, '#b0303a', 1.0, false); r.panel(0, 0, r.width - 1.2, .5, 2.3, '#2f6b3a');
   },
-  // Wine and liquor: bottles on every wall, bins down the middle, the counter behind a screen by the door.
-  liquor(r) {
-    r.floor = '#5a4636'; r.wall = '#cdbf9f';
-    r.add(-r.half + 1.3, 1.9, 2.2, .7, 1.05, WOOD); r.add(-r.half + 1.3, 2.22, 2.2, .04, 1.2, GLASS, 1.05, false); r.staff(-r.half + 1.3, 1.15, 0, 1);
-    r.shelves(-1, 3.2, r.depth - .5, '#3a2a1e', ['#2f5a3a', '#7a1f2a', '#c9a23f', '#3a2a1e']); r.shelves(1, 1.2, r.depth - .5, '#3a2a1e', ['#7a1f2a', '#2f5a3a', '#d9d2c0', '#c9a23f']);
-    for (let b = 4.2; b < r.depth - 1.6; b += 1.7) { r.add(0, b, 1.5, .9, .75, '#4a3626'); r.add(0, b, 1.4, .8, .22, ['#2f5a3a', '#7a1f2a', '#c9a23f'][(r.seed + Math.round(b)) % 3], .75, false); }
-  },
+  liquor:wineMerchant,
   // Any other shop: goods on the walls and on tables, the till at the back.
   store(r) {
     r.shelves(-1, 1.4, r.depth - 2.4, '#b8b2a4', GOODS); r.shelves(1, 1.4, r.depth - 2.4, '#b8b2a4', GOODS.slice(3).concat(GOODS));
