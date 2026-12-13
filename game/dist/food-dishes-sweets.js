@@ -49,6 +49,24 @@ const paperCup=(k,{r0=3,r1=4.3,h=7,color=W.PAPER,band=null}={})=>{k.ware(lathe([
 export const sweets={
   // ---- bakery ----
   croissant:k=>{small(k,9,[0xd9a04a,0xf3e2b0]);croissant(k,0,0,.3);k.biteAngle=.3;k.biteAt=1.4;},
+  'pineapple-bun':k=>{
+    small(k,8.6,[0xcf8129,0xf7cd68]);
+    const crust=[browned(0x8b481b,.6,.84),mottle(.075,2)];
+    const inside=0xffedbb;
+    k.drop(lathe([[0,0],[4.12,0],[5.21,.84],[5.42,1.94],[4.7,2.07],[0,2.07]],32,{bump:.07,freq:1.3}),
+      0,0,{color:0xda9344,inside,whole:false,paint:crust});
+    k.drop(brick(7.18,.73,5.65,.117),0,1.87,{color:0xffdf7e,whole:false,gloss:.49});
+    // Crosshatched sugar crust. Its warm edges are visible around a bite.
+    const scored=toward(0x9b4713,(p,n,l)=>{
+      const a=Math.cos((l.x+l.z)*2.74),b=Math.cos((l.x-l.z)*2.74);
+      return smooth(.46,.92,Math.max(a,b))*.75;
+    });
+    const cap=[[0,0],[4.94,0],[5.31,.28],[5.49,.79],[5.02,1.53],[4.13,2.14],
+      [3.68,2.36],[2.72,2.65],[2.1,2.82],[1.12,2.91],[0,2.95]];
+    k.drop(lathe(cap,48,{bump:.09,freq:2.4}),0,0,
+      {color:0xe9a439,inside,whole:false,paint:[...crust,scored],gloss:.37});
+    k.biteAt=1.58;k.biteAngle=.36;
+  },
   muffin:k=>{small(k,8,[0xc9903e,0xf3e2b0]);
     k.ware(lathe([[0,0],[2.6,0],[3.4,3.6],[3.3,3.6],[2.5,.2],[0,.2]],24,{wave:a=>1+.03*Math.sin(a*12)}),{color:0xf1e8d6,gloss:.2});
     k.add(lathe([[3.3,3.4],[4.3,4],[4.5,4.9],[3.9,6],[2.4,6.9],[0,7.2]],26,{bump:.09,freq:.7,seed:3}),{color:0xd9a85a,gloss:.3,inside:0xf3e2b0,whole:false,paint:[browned(0x9a5a1e,.6,1),spots(C.blueberry,.16,1.7,4),mottle(.08,1.6)]});

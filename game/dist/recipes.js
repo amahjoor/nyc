@@ -12,6 +12,8 @@ export const DISHES = {
   // by the slice: pies wait under glass, a slice goes back on the deck to order
   pizza: [['case/pie', 'Lifting a plain slice from the pie under the glass', 2, 'turn'], ['oven/pie', 'Sliding it onto the oven deck to crisp the bottom', 4, 'peel'], ['pass', 'Peeling it out onto a paper plate over wax paper', 2, 'turn']],
   'pizza-pepperoni': [['case/pie', 'Taking a pepperoni slice from the pie under the glass', 2, 'turn'], ['oven/pie', 'Reheating it on the deck until the pepperoni cups', 4, 'peel'], ['pass', 'Sliding it onto a paper plate, the grease still bubbling', 2, 'turn']],
+  'pizza-palermo': [['case/tray', 'Lifting an onion and breadcrumb square from the pan', 2.5, 'turn'], ['oven/tray', 'Crisping the base on the oven deck', 4.5, 'peel'], ['pass', 'Sliding the square onto a paper plate', 2, 'turn']],
+  'pizza-vodka': [['case/pie', 'Separating a slice of the vodka pie', 2, 'turn'], ['oven/pie', 'Heating the slice until the sauce bubbles', 4, 'peel'], ['pass', 'Finishing with grated cheese and basil', 2, 'turn']],
   'pizza-sicilian': [['case/tray', 'Cutting a square from the Sicilian pan under the glass', 2.5, 'slice'], ['oven/tray', 'Setting the square on the deck to crisp its fried bottom', 4.5, 'peel'], ['pass', 'Lifting the thick square onto a paper plate', 2, 'turn']],
   'pizza-white': [['case/pie', 'Taking a white slice, ricotta and mozzarella, from the case', 2, 'turn'], ['oven/pie', 'Warming it on the deck until the ricotta just colours', 4, 'peel'], ['pass', 'Sliding it onto a paper plate with a pinch of oregano', 2, 'turn']],
   'pizza-combo': [['case/pie', 'Pulling two plain slices from the pie under the glass', 2.5, 'turn'], ['oven/pie', 'Running both slices onto the deck to reheat', 4, 'peel'], ['pass', 'Overlapping the two slices on a paper plate', 2, 'turn'], ['case/cup', 'Grabbing a cold can of soda from the cooler', 1.5, 'fetch']],
@@ -27,6 +29,16 @@ export const DISHES = {
   'beef-broccoli': [['range/pot', 'Blanching broccoli florets in the water pot', 2.5, 'tongs'], ['wok', 'Passing velveted flank steak through hot oil', 3, 'stir'], ['wok', 'Tossing beef and broccoli, ladling in brown garlic sauce', 3.5, 'toss/ladle'], ['pass', 'Sliding it glossy into a container beside white rice', 2, 'turn']],
   dumplings: [['steam/tray', 'Setting pork-and-chive dumplings in the steamer', 4, 'tongs'], ['wok', 'Crisping them on one side in an oiled wok', 3, 'turn'], ['pass', 'Boxing eight with a cup of soy-ginger dipping sauce', 2.5, 'tongs']],
   'wonton-soup': [['range/pot', 'Dropping pork wontons into boiling water until they float', 4, 'tongs'], ['steam/ladle', 'Ladling clear chicken broth into a container', 2.5, 'ladle'], ['pass/bowl', 'Adding the wontons, scallion and slices of roast pork', 2.5, 'garnish']],
+  mixian: [
+    ['range/pot', 'Loosening thick rice noodles in a wire strainer', 3.5, 'tongs'],
+    ['steam/ladle', 'Ladling hot broth over the noodles and greens', 3, 'pour'],
+    ['board/bowl', 'Adding minced pork and pickled mustard greens', 2.5, 'scoop'],
+    ['pass', 'Spooning on chili oil and chopped scallions', 1.5, 'drizzle'],
+  ],
+  'pineapple-bun': [
+    ['case', 'Lifting a warm golden pineapple bun from the tray', 2, 'tongs'],
+    ['board', 'Tucking a slab of cold butter into the split bun', 2.5, 'place'],
+  ],
   'pork-bun': [['steam/tray', 'Lifting a roast pork bun from the steamer cabinet', 3.5, 'tongs'], ['board', 'Dropping it hot into a wax bag', 2.5, 'fold']],
   // halal carts and gyro counters
   'chicken-rice': [['flat', 'Throwing marinated chicken thighs on the flat-top', 3.5, 'tongs'], ['flat', 'Chopping the chicken on the griddle with two scrapers', 3.5, 'scrape'], ['steam/tray', 'Scooping yellow rice into a foil tray, lettuce beside it', 2.5, 'scoop'], ['pass', 'Piling on the chicken, white sauce and a stripe of red', 2.5, 'drizzle']],
@@ -272,6 +284,11 @@ export const DRINKS = {
   'hot-chocolate': [['espresso', 'Steaming milk with dark chocolate until thick', 4, 'steam'], ['espresso', 'Pouring it into a mug, whipped cream on top', 2, 'milkPour/pipe']],
   tea: [['brew', 'Filling a cup from the hot water tap over a tea bag', 2.5, 'dispense/steep']],
   'green-tea': [['brew/pot', 'Steeping green tea leaves in a small iron pot', 3.5, 'steep'], ['brew', 'Pouring it into a handleless cup', 1.5, 'pour']],
+  'hk-milk-tea': [
+    ['brew', 'Steeping strong black tea in a cloth bag', 4, 'steep'],
+    ['brew', 'Pulling the tea through the cloth into a tin jug', 2, 'strain'],
+    ['brew', 'Pouring it over evaporated milk in a china cup', 2.5, 'pour'],
+  ],
   chai: [['range/pot', 'Boiling black tea with ginger, cardamom and milk', 4, 'stir'], ['brew', 'Pulling it through a strainer into a cup', 2, 'strain']],
   'barley-tea': [['brew', 'Pouring roasted barley tea from the big kettle', 2.5, 'pour']],
   soda: [['fountain', 'Scooping ice and pressing the cup to the soda fountain', 2.5, 'scoop/dispense']],
@@ -359,16 +376,16 @@ export function recipeFor(item, kind) {
 
 // What is seen in the pan, pot or bowl: one colour per family of dishes.
 const TONES = {
-  '#c4432c': 'pizza pizza-pepperoni pizza-sicilian pizza-combo pizza-margherita pasta parm meatballs lasagna small-plate chana tteokbokki kimchi-jjigae jollof goulash tom-yum pollo-guisado nachos',
+  '#c4432c': 'pizza pizza-pepperoni pizza-vodka pizza-palermo pizza-sicilian pizza-combo pizza-margherita pasta parm meatballs lasagna small-plate chana tteokbokki kimchi-jjigae jollof goulash tom-yum pollo-guisado nachos',
   '#d6a23c': 'egg-roll spring-rolls empanada tostones festival fries tenders fried-chicken onion-rings mozz-sticks calamari tempura churros samosa puff-puff latkes fish-chips fish-sandwich schnitzel katsu-curry cutlet-hero chicken-sandwich chips popcorn',
   '#b5521f': 'tso wings korean-fried-chicken jerk suya satay bbq-ribs tikka',
   '#7a4a2b': 'burger burger-deluxe burger-double bacon-burger sliders steak ribeye steak-frites brisket pulled-pork pastrami reuben oxtail bulgogi meatloaf gyro lamb-rice pernil beef-broccoli chopped-cheese duck-confit bratwurst bacon-slab beef-patty meat-pie hot-dog taco tacos cubano shepherds-pie dinner',
   '#c08a4a': 'roast-chicken chicken-potatoes shawarma falafel plantains fried-rice lo-mein pad-thai japchae scallion-pancake dumplings gyoza pierogi lunch lunch-special burrito quesadilla arepa mofongo',
-  '#d9bd8c': 'garlic-knots calzone naan pretzel bagel bagel-everything bialy butter-roll rye challah croissant knish pork-bun hero italian-hero deli-sandwich club blt grilled-cheese croque banh-mi doughnut doughnut-box doughnut-jelly doughnut-sprinkle muffin rugelach cornbread strudel pie crepe pancakes tamales doubles roti injera',
+  '#d9bd8c': 'garlic-knots calzone naan pretzel bagel bagel-everything bialy butter-roll rye challah croissant pineapple-bun knish pork-bun hero italian-hero deli-sandwich club blt grilled-cheese croque banh-mi doughnut doughnut-box doughnut-jelly doughnut-sprinkle muffin rugelach cornbread strudel pie crepe pancakes tamales doubles roti injera',
   '#e2b33a': 'eggs omelette bec egg-cheese bagel-bec curry-goat chicken-rice biryani mac-cheese quiche dosa elote banana mango-cup mango-sticky-rice flan creme-brulee boston-cream banana-pudding banana-split',
   '#5f8f3e': 'saag-paneer spinach collards guacamole edamame caesar greek-salad wedge-salad papaya-salad avocado-toast stir-fry spanakopita pickle-plate egusi summer-rolls',
   '#9fb86a': 'green-curry coleslaw',
-  '#c9a45c': 'wonton-soup matzo-ball pho ramen miso soup onion-soup baklava gulab-jamun',
+  '#c9a45c': 'wonton-soup mixian matzo-ball pho ramen miso soup onion-soup baklava gulab-jamun',
   '#ece2cb': 'pizza-white alfredo hummus cheesecake cannoli tiramisu mochi chowder mushroom-soup baked-potato caprese onigiri kimbap bibimbap cone sundae soft-serve ice-cream-cup ice-cream-sandwich italian-ice cupcake',
   '#f0876a': 'lox grilled-salmon sushi nigiri shrimp-cocktail lobster-roll',
   '#d5402b': 'lobster',
@@ -379,7 +396,7 @@ const TONES = {
   '#f08c1e': 'oranges cut-fruit fruit',
   // drinks
   '#3b2416': 'coffee iced-coffee espresso soda soda-can soda-bottle stout',
-  '#b98b5e': 'latte cappuccino chai boba hot-chocolate egg-cream protein-shake',
+  '#b98b5e': 'latte cappuccino hk-milk-tea chai boba hot-chocolate egg-cream protein-shake',
   '#a8662a': 'tea barley-tea iced-tea whiskey old-fashioned',
   '#8fae4b': 'matcha green-tea green-juice wheatgrass mojito',
   '#e8843a': 'thai-tea orange-juice carrot-juice morir-sonando',

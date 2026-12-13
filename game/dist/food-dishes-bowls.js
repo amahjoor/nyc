@@ -62,6 +62,25 @@ function pail(k,{mound,top,rice=false}){
 
 export const bowls={
   ramen:k=>ramen(k),
+  mixian:k=>soup(k,{r:10.2,h:7.8,color:0xf0eada,band:0xa54129,broth:0xac6d2e,
+    paint:oil(0xd34610,.28),gloss:.87,sticks:true,top:(y,share)=>{
+      F.noodles(k,.3,-.7,{r:5.24*share,h:.43,color:C.riceNoodle,n:Math.round(17*share),thick:.215});
+      const scale=share<1?.64:1;
+      // Minced pork, pickled mustard greens and ribbons of bok choy.
+      for(let i=0;i<34*share;i++){
+        const pork=i<21*share,[a,b]=k.spot((pork?2.8:-2.87)*scale,2.28*scale,2.14*scale);
+        float(k,blob({r:[.62,.44,.47],bump:.16,detail:0}),a,b,y+k.rand(.16,.6),
+          {color:pork?(i%2?0x964324:0xb26938):i%2?0x839033:0x5c7437,paint:mottle(.13,2)});
+      }
+      if(share<1)return;
+      for(let i=0;i<3;i++){
+        const leaf=sheet((u,v)=>[(u-.5)*3.35*Math.sin(.46+v*2.6),
+          .1+.26*Math.sin(u*6.28)+.48*v,(v-.5)*5.13],6,4);
+        float(k,leaf,-5+i*1.08,-2.33-i*.87,y+.13,{rot:[.04,i*.35-.5,.05],
+          color:0x47702d,paint:toward(0xc3dd76,(p,n,l)=>smooth(.55,.06,Math.abs(l.x))*.83)});
+      }
+      F.scallions(k,.18,.08,20,{r:2.54,onFood:y-.05});
+    }}),
   pho:k=>soup(k,{r:10,h:7,color:0xe9e2d2,band:0x3a5a8a,broth:0xb9853a,paint:oil(0xe9c47a,.14),gloss:.9,sticks:true,top:(y,share)=>{
     F.noodles(k,0,.4,{r:5.4*share,h:.5,color:C.riceNoodle,n:Math.round(13*share),thick:.3,flat:.4});if(share<1)return;
     for(let i=0;i<5;i++)float(k,sheet((u,v)=>[(u-.5)*4.4,.2*Math.sin(u*5+i),(v-.5)*2.6],5,2),3+Math.cos(i*1.2)*2.2,-2.4+Math.sin(i*1.2)*2,y+.5,{color:i%2?0x9a5a48:0xb8776a,paint:mottle(.14,2)});

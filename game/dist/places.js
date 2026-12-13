@@ -64,6 +64,16 @@ export function facilityKind(kind, name = '') {
   if (kind === 'secondhand' && /\bjewel(?:ry|lery|lers?|ers?)\b/i.test(name) &&
       !/\b(?:pawn\w*|loans?|cash|buyers?|barber|shoe)\b/i.test(name)) return 'jewelry';
   if (!FOOD_PERMITS.has(kind)) return kind;
+  if(kind==='american'){
+    if(/\b(?:college|law school)$/i.test(name) && !/[/&]|\b(?:cafe|coffee|restaurant|food|kitchen|bar|grill|hotel|at)\b/i.test(name))return 'college';
+    if(/\bchicken\s*(?:&|and)\s*burgers?$/i.test(name))return 'chicken';
+    if(/^(?:mcdonald['’]?s|wendy['’]?s|burger king|shake shack|five guys)\b/i.test(name)
+      || /\bburgers?$/i.test(name) && !/[&/]/.test(name))return 'burgers';
+    if(/^(?:popeyes|kfc|chick-fil-a)\b|\bfried chicken$/i.test(name))return 'chicken';
+    if(/^bluestone lane\b/i.test(name))return 'coffee';
+  }
+  if((kind==='american'||kind==='coffee') && /^dunkin['’]?(?: donuts?)?(?:\s*#?\d+)?$/i.test(name))return 'donuts';
+  if(kind==='bodega' && /\bsushi\b/i.test(name) && !/\b(?:deli|grocer(?:y|ies)|market|shop|mart|supermarket)\b/i.test(name))return 'japanese';
   if (['american', 'bodega', 'grocery'].includes(kind) && /\bcoffee(?: roasters| house| shop| bar)?$/i.test(name) &&
       !/\b(?:bagel|bakery|pizza|sandwich)\b/i.test(name)) return 'coffee';
   if (/\b(?:juice|cafe|café|bar|sportsbar|kitchen|grill|deli|grocery|market|restaurant|coffee|hotel|spa|management)\b/i.test(name)) return kind;
@@ -239,7 +249,7 @@ export function unpackPlace(row, id, usePuns = punMode) {
   const recorded = KINDS[row[2]], kind = recorded && KIND[facilityKind(recorded.id, row[3])];
   return kind ? { id, x: row[0], z: row[1], kind: kind.id, group: kind.group, ...(usePuns && kind.group !== 'public'
     ? {name:aliasForPlace(row[3] || '',kind,row[0],row[1]), registeredName:row[3] || ''}
-    : {name:row[3] || ''}), bin: row[4] || 0, area: row[5] || 0, grade: kind.id === 'gym' ? '' : row[6] || '', ...(kind.id === 'gym' && row[7] ? { discipline: row[7] } : {}) } : null;
+    : {name:row[3] || ''}), bin: row[4] || 0, area: row[5] || 0, grade: kind.id === 'gym' || kind.group === 'public' ? '' : row[6] || '', ...(kind.id === 'gym' && row[7] ? { discipline: row[7] } : {}) } : null;
 }
 
 // ---------------------------------------------------------------------------

@@ -2,11 +2,12 @@
 // hands, tables and saved meals all refer to them.
 const plates={
   // by the slice
-  'Slice':'pizza','Pepperoni slice':'pizza-pepperoni','Sicilian slice':'pizza-sicilian','White slice':'pizza-white','Two slices and a soda':'pizza-combo',
+  'Palermo slice':'pizza-palermo','Vodka slice':'pizza-vodka','Slice':'pizza','Pepperoni slice':'pizza-pepperoni','Sicilian slice':'pizza-sicilian','White slice':'pizza-white','Two slices and a soda':'pizza-combo',
   'Garlic knots':'garlic-knots','Calzone':'calzone','Margherita pie':'pizza-margherita','Margherita pizza':'pizza-margherita',
   // counters and carts
   'Egg roll':'egg-roll','Spring rolls':'spring-rolls','Pork fried rice':'fried-rice',"General Tso's chicken combo":'tso','Chicken lo mein':'lo-mein',
   'Beef with broccoli':'beef-broccoli','Pork dumplings':'dumplings','Wonton soup':'wonton-soup','Roast pork bun':'pork-bun',
+  'Pineapple bun':'pineapple-bun','Rice noodle soup':'mixian',
   'Chicken over rice':'chicken-rice','Lamb over rice':'lamb-rice','Lamb gyro':'gyro','Falafel sandwich':'falafel','Chicken shawarma':'shawarma',
   'Hummus and pita':'hummus','Greek salad':'greek-salad','Spinach pie':'spanakopita','Baklava':'baklava',
   'Taco':'taco','Carnitas tacos':'tacos','Burrito':'burrito','Chips and guacamole':'guacamole','Quesadilla':'quesadilla','Nachos':'nachos','Elote':'elote','Tamales':'tamales','Churros':'churros',
@@ -47,7 +48,7 @@ const drinks={
   'Coffee':'coffee','Coffee, regular':'coffee','Iced coffee':'iced-coffee','Vietnamese iced coffee':'iced-coffee','Espresso':'espresso','Cafe con leche':'latte','Latte':'latte','Cappuccino':'cappuccino',
   'Matcha latte':'matcha','Hot chocolate':'hot-chocolate','Tea':'tea','Hot tea':'green-tea','Masala chai':'chai','Green tea':'green-tea','Barley tea':'barley-tea',
   'Soda':'soda','Can of soda':'soda-can','Bottle of soda':'soda-bottle','Lemonade':'lemonade','Iced tea':'iced-tea','Sweet tea':'iced-tea','Thai iced tea':'thai-tea','Horchata':'horchata','Morir sonando':'morir-sonando',
-  'Agua de jamaica':'jamaica','Sorrel':'sorrel','Bissap':'sorrel','Bubble tea':'boba','Egg cream':'egg-cream','Ginger beer':'ginger-beer','Bottle of water':'water',
+  'Agua de jamaica':'jamaica','Sorrel':'sorrel','Bissap':'sorrel','Hong Kong milk tea':'hk-milk-tea','Bubble tea':'boba','Egg cream':'egg-cream','Ginger beer':'ginger-beer','Bottle of water':'water',
   'Orange juice':'orange-juice','Carrot juice':'carrot-juice','Green juice':'green-juice','Wheatgrass shot':'wheatgrass','Smoothie':'smoothie','Mango lassi':'lassi','Protein shake':'protein-shake','Shake':'shake',
   'Beer':'beer','Stout':'stout','Cocktail':'cocktail','Martini':'martini','Margarita':'margarita','Mojito':'mojito','Old fashioned':'old-fashioned','Whiskey':'whiskey','Vodka soda':'vodka-soda',
   'Glass of red wine':'red-wine','Glass of white wine':'white-wine','Champagne':'champagne','Tequila shot':'shot','Sake':'sake','Soju':'soju','Bottle of wine':'wine',
@@ -74,11 +75,11 @@ export const takeawayServing=item=>{
 };
 const pastries=new Set([
   'doughnut','doughnut-chocolate','doughnut-sprinkle','doughnut-jelly','boston-cream',
-  'croissant','muffin','cookie','bw-cookie','cupcake','butter-roll','pretzel','ice-cream-sandwich',
+  'croissant','muffin','pineapple-bun','cookie','bw-cookie','cupcake','butter-roll','pretzel','ice-cream-sandwich',
 ]);
 export const isPastry=style=>pastries.has(style);
 export const isWrappedServing=key=>key?.startsWith('plate-togo-') && isPastry(portionBase(key).slice(11));
-const sliceStyles=new Set(['pizza','pizza-pepperoni','pizza-white','pizza-sicilian','pizza-combo','small-plate']);
+const sliceStyles=new Set(['pizza','pizza-pepperoni','pizza-white','pizza-sicilian','pizza-palermo','pizza-vodka','pizza-combo','small-plate']);
 export const isSliceServing=style=>sliceStyles.has(style);
 export function portionLevel(key){
   const suffix=key?.split('@')[1];

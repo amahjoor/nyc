@@ -64,7 +64,7 @@ function inspect(ctx,item,rows,back,available,message){
 }
 
 const servingIcons=Object.fromEntries([
-  ['🍕',['pizza','pizza-pepperoni','pizza-sicilian','pizza-white','pizza-combo','pizza-margherita']],
+  ['🍕',['pizza','pizza-pepperoni','pizza-sicilian','pizza-palermo','pizza-vodka','pizza-white','pizza-combo','pizza-margherita']],
   ['🍔',['burger','burger-deluxe','burger-double','bacon-burger','sliders']],
   ['🌭',['hot-dog','bratwurst']], ['🌮',['taco','tacos']], ['🌯',['burrito','gyro','shawarma']],
   ['🍟',['fries','fish-chips']], ['🍗',['fried-chicken','wings','tenders']],

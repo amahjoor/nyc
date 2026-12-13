@@ -228,10 +228,14 @@ function pizzaSlice(k,x,z,yaw,{s=1,top='cheese'}={}){
       const pz=tip+1.2*s+v*(back-edge-tip-1.2*s),half=(pz-tip)/(back-tip)*Wd/2-.7*s,px=(u*2-1)*Math.max(0,half);
       return [px,.14+.09*fbm(px*1.5+seed,2,pz*1.5),pz];
     },12,18);
-    k.add(cheese,{at:[0,.02,0],drape:.001,color:top==='white'?0xf4ecd2:0xf3cd6c,gloss:.62,whole:false,
+    k.add(cheese,{at:[0,.02,0],drape:.001,color:top==='white'?0xf4ecd2:top==='vodka'?0xe56632:0xf3cd6c,gloss:.62,whole:false,
       paint:[top==='white'?spots(0xfffaf0,.35,.8,seed):spots(0xcf6a30,.26,1.25,seed),spots(0xc98a36,.16,2.1,seed+3),mottle(.06,2.4)]});
     const rim=Array.from({length:9},(_,i)=>{const t=i/8-.5;return [t*Wd*.96,k.top(t*Wd*.9,back-.8*s)+.5*s,back-.35*s-1.6*s*t*t];});
     k.add(tube(rim,.98*s,{sides:9,ry:.78*s,taper:t=>(.9+.1*Math.sin(t*Math.PI))*(1+.07*Math.sin(t*23)),steps:24}),{color:0xd8a152,gloss:.25,inside:C.crumb,whole:false,paint:[browned(0x8f531f,.7,1.1),spots(0x4a2c18,.1,2,seed),mottle(.1,1.4)]});
+    if(top==='vodka'){
+      k.sprinkle('fleck',21,{r:4,color:[0xf2ddac,0xfbe7c8],size:.41,onFood:.6,flat:true});
+      k.sprinkle('fleck',5,{r:3.4,color:[0x517523,0x314619],size:1.31,onFood:.6,flat:true});
+    }
     if(top==='pepperoni')for(const [u,v] of [[-2.2,2.8],[2.3,3.4],[0,-.6],[-1.1,-4.4],[2.6,-.2],[-3.6,5]])
       k.drop(lathe([[0,0],[1.25,0],[1.42,.2],[1.3,.25],[1.02,.12],[0,.1]],16),u*s,v*s,{color:0xa52e1e,gloss:.65,whole:true,paint:[outward(0x6e1a12,1,1.4,.7),mottle(.14,2.5)]});
     if(top==='white'){for(const [u,v] of [[-1.8,3],[1.9,1.4],[-.2,-2.6],[2.6,4.6]])F.dollop(k,u*s,v*s,{r:1.5,h:.5,color:0xfbf7ee,gloss:.45});k.sprinkle('fleck',14,{r:5*s,color:[0x4d8a2c,0x2a2a2a],size:.5,onFood:.5,flat:true});}
@@ -243,13 +247,16 @@ function slicePlate(k,{n=1,top='cheese',soda=false}={}){
   else{if(k.level)pizzaSlice(k,-3.1,.4,.18,{s:.82,top});if(k.level===2)pizzaSlice(k,3.3,1,-.5,{s:.82,top});k.cut=false;}
   if(soda)can(k,8.6,-8.4);
 }
-function sicilian(k){
+function sicilian(k,palermo=false){
   W.paperPlate(k,11.5);W.leavings(k,{crumbs:[0xdcae62,0xb9772c],smear:0xa62f1e,n:14});
   k.at(0,0,.3,()=>{
     k.drop(brick(10,2.3,13,.5,{n:36,bump:.05}),0,0,{color:0xdcae62,gloss:.2,inside:0xf3e6c4,whole:false,paint:[toward(0x9a6427,(P,N)=>smooth(.5,-.2,N.y)*.8*(.6+.4*sn(P.x,P.y,P.z))),mottle(.07,1)]});
     const seed=k.rand(9);
     k.add(sheet((u,v)=>[(u-.5)*8.8,.1+.1*fbm(u*9+seed,1,v*12),(v-.5)*11.8],12,16),{at:[0,.03,0],drape:.001,color:0xb23a22,gloss:.6,whole:false,paint:[spots(0xf3d27a,.42,1.1,seed),spots(0xc98a36,.12,2.2,seed),mottle(.08,2)]});
-    k.sprinkle('fleck',12,{r:4,color:[0x4d8a2c],size:.6,onFood:2,flat:true});
+    if(palermo){
+      k.add(sheet((u,v)=>[(u-.5)*8.68,.17+.24*fbm(u*16,seed,v*22),(v-.5)*11.77],19,24),{at:[0,.05,0],drape:.002,color:0xbc753a,gloss:.21,whole:false,paint:[spots(0xeec079,.38,2.4,seed),mottle(.29,3.9)]});
+      k.sprinkle('cube',59,{r:4.5,color:[0xd39556,0xa6652c,0x663617],size:.39,onFood:2});
+    }else k.sprinkle('fleck',12,{r:4,color:[0x4d8a2c],size:.6,onFood:2,flat:true});
   });
   k.biteAngle=-1.4;k.biteAt=1.5;
 }
@@ -360,6 +367,6 @@ export const handheld={
     k.drop(lathe([[0,0],[4.6,0],[5.1,.5],[5.1,1.2],[4.4,1.9],[3.2,2],[2.3,1.3],[1.6,.9],[0,.85]],28,{bump:.06,freq:.5,seed:2}),0,0,{color:0xe3c58a,gloss:.2,inside:C.crumb,whole:false,paint:[browned(0xa9742e,.5,.8),spots(0xf6ecd4,.3,1.4,3),mottle(.07,1)]});
     k.sprinkle('cube',26,{r:1.8,color:[0x8a5a24,0xb9843a,0x6e4a1e],size:.4,onFood:.9});k.sprinkle('seed',16,{r:2,color:[0x2a2a30],size:.3,onFood:.9});k.biteAngle=.2;k.biteAt=1.2;},
   pizza:k=>slicePlate(k),'pizza-pepperoni':k=>slicePlate(k,{top:'pepperoni'}),'small-plate':k=>slicePlate(k,{top:'pepperoni'}),
-  'pizza-white':k=>slicePlate(k,{top:'white'}),'pizza-combo':k=>slicePlate(k,{n:2,soda:true}),'pizza-sicilian':sicilian,
+  'pizza-white':k=>slicePlate(k,{top:'white'}),'pizza-combo':k=>slicePlate(k,{n:2,soda:true}),'pizza-sicilian':k=>sicilian(k),'pizza-palermo':k=>sicilian(k,true),'pizza-vodka':k=>slicePlate(k,{top:'vodka'}),
   'pizza-margherita':k=>pie(k),calzone,'garlic-knots':garlicKnots,
 };

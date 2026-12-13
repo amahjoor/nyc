@@ -2,7 +2,10 @@
 // each is, not its prices: the menus and what they cost are the game's.
 import { dishStyle,drinkStyle } from './food-catalog.js';
 export {plateStyles} from './food-catalog.js';
-import { KIND } from './places.js';
+import { KIND, placeSeed } from './places.js';
+import {houseSlice} from './slice-menu.js';
+import {cafeHouse,cafeSpecials} from './cafe-houses.js';
+import {chineseKitchen,lunchSpecials} from './chinatown.js';
 import { groceries, groceryPrice, groceryStore } from './grocery-stock.js';
 import { fittingStock } from './shop-stock.js';
 
@@ -25,6 +28,9 @@ const MENUS = {
   barber: [['Haircut', 30, 'groom'], ['Shave', 20, 'groom']],
 };
 const KINDS = {
+  coffee: pool(4,[...MENUS.cafe,
+    ['Bubble tea',6,'pep'],['Thai iced tea',5.5,'pep'],['Green tea',3.5,'pep'],['Iced tea',4,'pep'],
+    ['Smoothie',8.5,'pep'],['Green juice',9,'pep'],['Orange juice',5.5,'pep'],['Fruit cup',6,'pep'],['Bagel with lox',15,'meal']]),
   tailor: [['Trouser hem', 18, 'gift'], ['Button replacement', 5, 'gift']],
   copyshop: [['Black and white copies', 1, 'gift'], ['Color print', 2, 'gift'], ['Padded mailer', 3, 'gift']],
   repair: [['Tyre pressure gauge', 8, 'gift'], ['Shop towel', 3, 'gift']],
@@ -32,7 +38,8 @@ const KINDS = {
   american: pool(4,[['Coffee', 2.5, 'pep'], ['Eggs, home fries and toast', 11, 'meal'], ['Burger deluxe', 16, 'meal'], ['Slice of pie', 6, 'meal'],
     ['Pancakes', 13, 'meal'], ['Western omelette', 14, 'meal'], ['Turkey club', 16, 'meal'], ['Grilled cheese', 9, 'meal'], ['Meatloaf', 19, 'meal'], ['Caesar salad', 13, 'meal'], ['Cheesecake', 8, 'pep'], ['Shake', 7, 'pep']]),
   chinese: pool(4,[['Egg roll', 2.5, 'pep'], ['Pork fried rice', 8, 'meal'], ['General Tso\'s chicken combo', 12.5, 'meal'], ['Spring rolls', 4.5, 'meal'],
-    ['Can of soda', 1.5, 'pep'], ['Chicken lo mein', 10.5, 'meal'], ['Beef with broccoli', 13.5, 'meal'], ['Pork dumplings', 8, 'meal'], ['Wonton soup', 5.5, 'meal'], ['Roast pork bun', 2.5, 'pep'], ['Hot tea', 1.5, 'pep']]),
+    ['Can of soda', 1.5, 'pep'], ['Chicken lo mein', 10.5, 'meal'], ['Beef with broccoli', 13.5, 'meal'], ['Pork dumplings', 8, 'meal'], ['Wonton soup', 5.5, 'meal'], ['Roast pork bun', 2.5, 'pep'], ['Hot tea', 1.5, 'pep'],
+    ['Rice noodle soup', 12, 'meal'], ['Hong Kong milk tea', 4.5, 'pep'], ['Pineapple bun', 2.75, 'meal']]),
   mediterranean: pool(3,[['Chicken over rice', 9, 'meal'], ['Lamb gyro', 8, 'meal'], ['Falafel sandwich', 7, 'meal'],
     ['Can of soda', 1.5, 'pep'], ['Lamb over rice', 10, 'meal'], ['Chicken shawarma', 9, 'meal'], ['Hummus and pita', 7, 'meal'], ['Greek salad', 9, 'meal'], ['Spinach pie', 5, 'meal'], ['Baklava', 4, 'pep'], ['Lemonade', 3, 'pep']]),
   mexican: pool(3,[['Taco', 4.5, 'meal'], ['Burrito', 12, 'meal'], ['Chips and guacamole', 7, 'pep'],
@@ -96,17 +103,31 @@ const KINDS = {
   hardware: [['Keys cut', 4, 'gift'], ['Roll of tape', 6, 'gift']], cinema: [['Ticket', 18.5, 'gift'], ['Popcorn', 9.5, 'pep'], ['Soda', 6.5, 'pep'], ['Nachos', 8.5, 'meal'], ['Hot dog', 7.5, 'meal'], ['Candy bar', 5, 'pep']], theatre: [['Ticket', 139, 'gift']], dispensary: [['Pre-roll', 15, 'drink']], smoke: [['Lighter', 2.5, 'gift']],
   newsstand: [['Newspaper', 3, 'gift'], ['Bottle of water', 2, 'pep'], ['Candy bar', 2, 'pep'], ['Lottery scratch-off', 2, 'lottery'], ['Bag of chips', 2, 'pep'], ['Can of soda', 2, 'pep']], fruitstand: [['Banana', .5, 'pep'], ['Bag of oranges', 4, 'pep'], ['Cut fruit', 5, 'meal'], ['Apple', 1, 'pep'], ['Mango with chili', 6, 'pep']],
   pizza: pool(3,[['Slice', 3.5, 'meal'], ['Two slices and a soda', 8, 'meal'], ['Soda', 2.5, 'pep'],
-    ['Pepperoni slice', 4.25, 'meal'], ['Sicilian slice', 4.5, 'meal'], ['White slice', 4.5, 'meal'], ['Garlic knots', 4, 'pep'], ['Calzone', 9, 'meal'], ['Margherita pie', 18, 'meal'], ['Can of soda', 1.5, 'pep']]), coffee: MENUS.cafe, pharmacy: [['Bottle of water', 2.5, 'pep'], ['Aspirin', 7, 'gift']], hotel: [['A room for the night', 280, 'sleep']] };
+    ['Pepperoni slice', 4.25, 'meal'], ['Sicilian slice', 4.5, 'meal'], ['White slice', 4.5, 'meal'], ['Garlic knots', 4, 'pep'], ['Calzone', 9, 'meal'], ['Margherita pie', 18, 'meal'], ['Can of soda', 1.5, 'pep'],
+    ['Palermo slice', 5, 'meal'], ['Vodka slice', 5, 'meal']]),
+  pharmacy: [['Bottle of water', 2.5, 'pep'], ['Aspirin', 7, 'gift']], hotel: [['A room for the night', 280, 'sleep']] };
 
 
 // A place makes its own choice from the rest of the list: the same one every visit.
 const OFFERED=5;
+const localOnly=new Set(['Rice noodle soup','Pineapple bun','Hong Kong milk tea','Palermo slice','Vodka slice',
+  ...KINDS.coffee.slice(MENUS.cafe.length).map(row=>row[0])]);
 function offered(rows,place){
   const staples=rows.staples??rows.length;
   if(place.id==null || rows.length<=staples+OFFERED)return rows;
   let h=2166136261;for(const c of String(place.id))h=Math.imul(h^c.charCodeAt(0),16777619);
-  const rest=rows.slice(staples).map((row,i)=>[Math.imul(h^Math.imul(i+1,0x9e3779b1),0x85ebca6b)>>>0,i]).sort((a,b)=>a[0]-b[0]).slice(0,OFFERED).map(([,i])=>i).sort((a,b)=>a-b);
-  return [...rows.slice(0,staples),...rest.map(i=>rows[staples+i])];
+  // Keep the original indices for saved orders. Reserve space on the board
+  // for the dishes shown in this kitchen's window before filling it out.
+  const specials=place.kind==='chinese'?lunchSpecials[chineseKitchen(place,placeSeed(place))]:
+    place.kind==='pizza'?[houseSlice(place)].filter(Boolean):
+    place.kind==='coffee'?cafeSpecials[cafeHouse(place,placeSeed(place))]:null;
+  const rest=rows.slice(staples).map((row,i)=>[Math.imul(h^Math.imul(i+1,0x9e3779b1),0x85ebca6b)>>>0,i])
+    .filter(([,i])=>!specials || !localOnly.has(rows[staples+i][0]) || specials.includes(rows[staples+i][0]))
+    .sort((a,b)=>a[0]-b[0]);
+  const extra=specials?specials.map(name=>rows.findIndex(row=>row[0]===name)-staples).filter(i=>i>=0):[];
+  for(const [,i] of rest)if(extra.length<OFFERED && !extra.includes(i))extra.push(i);
+  if(!specials)extra.sort((a,b)=>a-b);
+  return [...rows.slice(0,staples),...extra.map(i=>rows[staples+i])];
 }
 // Kitchens that once sold under a generic heading still honour orders saved under it.
 const HEADINGS={'slice-or-small-plate':0,'lunch-special':1,lunch:0,dinner:1};

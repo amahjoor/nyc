@@ -25,6 +25,9 @@ export function servingGeometry(key){
     dishes[dish](bench);
     // At a table the plate is a separate prop while a pastry is lifted to the mouth.
     if(base.startsWith('plate-hand-'))bench.parts=bench.parts.filter(part=>!part.ware);
-  }else drink(bench,drinkOf(base));
+  }else {
+    bench.inHand=base.startsWith('drink-hand-');
+    drink(bench,drinkOf(base));
+  }
   const made=bake(bench,{progressive:Boolean(dish)});cache.set(key,made);return made;
 }

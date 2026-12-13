@@ -23,7 +23,7 @@ export function placeReviews(place,stock){
   const next=n=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return Math.floor(seed/4294967296*n);};
   const pick=list=>list[next(list.length)];
   const names=firstNames.slice();
-  const candidates=stock.filter(item=>item.product || servingFor(item,true) || ['guitar','ringSample','phone'].includes(item.model));
+  const candidates=stock.filter(item=>item.product || servingFor(item,true) || ['guitar','ringSample','phone','album'].includes(item.model));
   const featured=pick(candidates);
   const type=place.kind==='gym'?'gym':place.kind==='hotel'?'hotel':['salon','barber'].includes(place.kind)?'hair':groupFor[place.group] || 'general';
   const line=featured?pick([
