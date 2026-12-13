@@ -25,7 +25,12 @@ const tools={
   prepTurner:()=>[grip(),box(.019,.007,.073,0,-.014,.092,steel),box(.068,.005,.082,0,-.038,.145,steel)],
   prepSpreader:()=>[grip(),oval(0,-.035,.103,.017,.003,.062,steel)],
   prepBrush:()=>[grip(),box(.043,.038,.05,0,-.023,.092,0xd6b67c)],
-  prepPeel:()=>[box(.031,.025,.40,0,0,-.063,wood),box(.227,.008,.237,0,-.018,.22,steel)],
+  prepPeel:()=>[
+    [new CylinderGeometry(.013,.018,.398,12).rotateX(Math.PI/2).translate(0,0,-.094),wood],
+    [new CylinderGeometry(.013,.017,.073,12).rotateX(Math.PI/2).translate(0,0,.072),steel],
+    box(.254,.007,.246,0,-.0175,.167,steel),
+    ...[-1,1].map(s=>cylinder(.005,.005,.002,s*.02,-.013,.077,dark))
+  ],
   prepLadle:()=>spoon(.039,.16),prepScoop:()=>spoon(.035,.13),prepSpoon:()=>spoon(.022,.14),prepBarSpoon:()=>spoon(.011,.18),
   prepWhisk:()=>[pin(.011,.105),...[-.7,.7,0].map(angle=>[new TorusGeometry(.027,.0024,5,16).scale(1,1.6,1).rotateY(angle).translate(0,-.089,0),steel])],
   prepGrater:()=>[box(.07,.125,.033,0,-.04,0,steel),...[-1,0,1].map(i=>box(.05,.004,.004,0,-.04+i*.025,-.018,dark))],

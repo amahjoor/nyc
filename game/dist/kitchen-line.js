@@ -2,7 +2,7 @@
 // work a ticket through it: every dish is made step by step at the equipment
 // that step needs (recipes.js), and what is on the heat can be seen there.
 import { roomPoint } from './room.js';
-import { servingFor,drinkStyle,dishStyle } from './food-catalog.js';
+import { servingFor,drinkStyle,dishStyle,isSliceServing } from './food-catalog.js';
 import { recipeFor, foodTone } from './recipes.js';
 import { floorAt, facePoint, shopAisle } from './room-walk.js';
 import { ask, done, walking, pause, reached } from './facility-visits.js';
@@ -133,14 +133,25 @@ function fillWeight(step,action){
 function startWork(v,worker,station,step,action,duration,phase,item,level=[0,1]){
   const clip=CLIP[action]||'reach';
   const spot=station && workPoint(station,action,worker,v.view);
+  if(v.pie && step.at==='pass' && station?.thing.sliceCounter){
+    spot.a=station.a-.111;
+    spot.b=station.b-.057;
+  }
   const task=pause(worker,phase,duration,spot,clip);
-  if(!spot || gap(floorAt(v.view,worker),spot)>.87)return task;
+  if(!spot || gap(floorAt(v.view,worker),spot)>.87){
+    if(v.pie)leavePeel(v,false);
+    return task;
+  }
   const [x,z]=roomPoint(v.view.plan,spot.a,spot.b);
   const ware=step.ware??WARE[step.at],cup=servingFor(item,true);
   const preparingDrink=!!drinkStyle(typeof item==='string'?item:item?.preparation||item?.name);
   const work={task,duration,action,x,z,y:(v.view.floor||0)+spot.y,ware,cup:cup==='drink-boba'?'drink-boba-open':preparingDrink?cup:'cup',
     level,drink:preparingDrink,pack:preparingDrink && /soda-can|soda-bottle|water|ginger-beer|soju|drink-wine$/.test(cup)?cup:null,station:station.thing.shape};
   worker.preparation=work;v.preparing=worker;
+  if(v.pie && (step.at==='case'||step.at==='oven'||step.at==='pass')){
+    work.stage=step.at;work.slice=v.pie.slice;
+    return task;
+  }
   // Cups in a worker's hand and machine fittings already supply their vessel.
   if(action==='seal' && station.thing.shape==='teaSealer'){
     v.ware=spot;
@@ -151,7 +162,20 @@ function startWork(v,worker,station,step,action,duration,phase,item,level=[0,1])
   }
   return task;
 }
-export function clearWare(v){
+function leavePeel(v,sold){
+  const {worker,slice}=v.pie;
+  if(sold)slice.serve();else slice.restore();
+  worker.peel=null;v.pie=null;
+}
+export function clearWare(v,advance=false){
+  if(v.pie){
+    if(!advance)leavePeel(v,false);
+    else if(v.preparing?.preparation?.stage==='pass')leavePeel(v,true);
+    else if(v.preparing?.preparation?.slice){
+      // Maintain the two-hand grip through the walk to the deck and pass.
+      v.pie.worker.peel={slice:v.pie.slice,stage:'carry',action:'peel',task:{time:.5},duration:1};
+    }
+  }
   if(v.preparing && v.preparing.preparation?.task===v.prepTask)v.preparing.preparation=null;
   v.preparing=null;v.prepTask=null;
   if(v.ware)v.view.group?.userData.cookAt?.(v.ware,null);
@@ -167,25 +191,38 @@ export function* workSteps(v,worker,item,{kinds=null,label=voice(worker)}={}) {
   let last=null,volume=0;
   for(const step of steps){
     if(kinds && !kinds.includes(step.at))continue;
-    const station=stationOf(v.view,step.at)||stationOf(v.view,'board')||stationOf(v.view,'pass');
+    let station=stationOf(v.view,step.at)||stationOf(v.view,'board')||stationOf(v.view,'pass');
+    if(step.at==='case' && v.room.finish?.pizza && isSliceServing(dishStyle(item.name))){
+      const slice=v.view.group?.userData.sliceOrder?.(item.name);
+      if(slice){
+        v.pie={worker,slice};
+        const t=slice.tray;
+        station={kind:'case',thing:t,a:t.a,b:t.b,depth:t.w,y:slice.base,face:t.face,portion:slice};
+      }
+    }
     const phase=label+' · '+step.say;
     for(const action of step.actions){
       if(station){
         const spot=workPoint(station,action,worker,v.view);
         const [fa,fb]=spot.face;
-        const desired={a:spot.a+fa*.39,b:spot.b+fb*.39};
+        // Centre the worker in the lane. Keep space between the apron and
+        // the handle when the blade extends through the oven opening.
+        const reach=v.pie && step.at==='oven'?.59:v.pie && step.at==='case'?.666:.39;
+        const desired={a:spot.a+fa*reach,b:spot.b+fb*reach};
         const aisle=shopAisle(v.view),node=aisle.nearest(desired);
-        const stand=node && gap(node,desired)<.32 && aisle.route(floorAt(v.view,worker),node)?node:standAt(v.view,station,worker);
-        if(stand && gap(floorAt(v.view,worker),stand)>.16)yield walking(worker,stand,phase);
+        const mark=v.pie && aisle.clear(desired,desired,.28)?desired:node;
+        const stand=mark && gap(mark,desired)<.32 && aisle.route(floorAt(v.view,worker),mark)?mark:standAt(v.view,station,worker);
+        if(stand && gap(floorAt(v.view,worker),stand)>.16)yield walking(worker,v.pie?{...stand,reach:true}:stand,phase);
         last=station;
       }
       v.cooking=step;
       const before=volume;volume+=fillWeight(step,action)/total;
       v.prepTask=startWork(v,worker,station,step,action,step.secs/step.actions.length,phase,item,[before,volume]);
       yield v.prepTask;
-      clearWare(v);v.cooking=null;
+      clearWare(v,true);v.cooking=null;
     }
   }
+  if(v.pie)leavePeel(v,false);
   return last;
 }
 /** Whether an item is made behind the counter by whoever serves (a drink, a pastry from the case) and not on the line. */

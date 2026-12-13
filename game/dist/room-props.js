@@ -1,3 +1,4 @@
+import {sliceShop} from './pizzerias.js';
 import {dealerPlans} from './dealer-plans.js';
 import { NEIGHBORHOOD_FIXTURES, NEIGHBORHOOD_ROOMS } from './neighborhood-rooms.js';
 import { COUNTER_FIXTURES, furnishCounterService } from './counter-service.js';
@@ -212,17 +213,50 @@ const PROPS = {
   },
   /** A neck form on a counter with a chain round it. */
   bust(t, w, d, h, hex, { seed = 0 }) { const metal = seed % 2 ? GOLD : CHROME; t.tub(0, 0, .085, h * .78, 0, hex); t.can(0, 0, .04, h * .2, h * .78, hex); t.plate(0, .06, .09, .012, h * .6, metal); for (const s of [-1, 1]) t.plate(s * .04, .058, .012, h * .2, h * .42, metal); t.plate(0, .062, .03, .04, h * .34, seed % 3 ? '#e8f4ff' : '#b0303a', true); },
-  /** A pizzeria's deck oven: two mouths, one lit, on legs, under a hood. */
-  oven(t, w, d, h, hex) {
-    const top = Math.min(h, 1.75);
-    for (const su of [-1, 1]) for (const sv of [-1, 1]) t.box(su * (w / 2 - .06), sv * (d / 2 - .06), .06, .06, .5, 0, DARK);
-    t.box(0, 0, w, d, top - .5, .5, hex); t.box(0, d / 2 - .02, w - .1, .06, .05, .5, DARK);
-    for (const [up, lit] of [[.66, true], [1.14, false]]) {
-      t.box(0, d / 2 + .003, w - .22, .012, .26, up, BLACK); if (lit) { t.box(0, d / 2 + .006, w - .3, .012, .1, up + .02, '#ff8a2a', true); t.box(0, d / 2 + .009, w - .5, .012, .04, up + .03, '#ffd27a', true); }
-      t.box(0, d / 2 + .05, w - .2, .1, .025, up - .03, STEEL); t.rodU(0, d / 2 + .06, w - .5, .014, up + .3, CHROME);
+  /** A refractory stone at 1.005 m, with the mouth open to the peel. */
+  oven(t,w,d,h,hex){
+    const front=d/2, mouth=w-.249, side=w/2;
+    for(const su of [-1,1])for(const sv of [-1,1]){
+      t.box(su*(side-.06),sv*(front-.06),.06,.06,.5,0,DARK);
     }
-    t.box(-w / 2 + .12, d / 2 + .004, .1, .01, .1, top - .2, '#e9e4d6'); t.box(-w / 2 + .12, d / 2 + .012, .04, .01, .04, top - .17, '#b0303a');
-    if (h > top + .15) { t.box(0, .05, w + .1, d + .2, .18, top + .1, STEEL); t.box(0, -d / 4, .34, .34, Math.max(.05, h - top - .28), top + .28, STEEL); }
+    t.box(0,0,w,d,.48,.5,hex);
+    t.box(0,front,w-.12,.037,.329,.56,DARK);
+    t.box(0,front+.021,mouth,.036,.273,.59,BLACK);
+    t.plate(0,front+.041,mouth-.076,.12,.624,'#b34b1f',true);
+    t.plate(0,front+.045,mouth-.094,.028,.628,'#ffac42',true);
+    for(const u of [-1,1])t.box(u*(side-.207),front+.051,.04,.115,.038,.819,STEEL);
+    t.rodU(0,front+.108,mouth-.088,.015,.836,CHROME);
+
+    t.box(0,.038,mouth,d+.066,.025,.98,'#d5a673');
+    t.box(0,-front+.035,mouth,.07,.329,1.005,'#471c0b');
+    for(const s of [-1,1]){
+      t.box(s*(side-.062),0,.124,d,.354,.98,hex);
+      t.box(s*(mouth/2-.004),0,.007,d-.037,.303,1.005,'#673722');
+      t.box(s*(side-.058),front+.002,.091,.015,.618,1.016,'#36393b');
+      for(const y of [1.113,1.316]){
+        t.drum(s*(side-.058),front+.019,.029,.035,y,CHROME);
+        t.drum(s*(side-.058),front+.036,.013,.028,y,BLACK);
+        t.plate(s*(side-.055),front+.044,.004,.016,y+.004,'#eee5c7');
+      }
+      t.plate(s*(side-.058),front+.012,.024,.014,1.459,'#ff6931',true);
+    }
+    for(let i=-2;i<=2;i++){
+      t.box(i*mouth/5,-front+.073,mouth/5-.009,.012,.121,1.029,'#c14c19',true);
+      t.box(i*mouth/5,-front+.081,mouth/5-.018,.009,.036,1.031,'#ffab48',true);
+    }
+    t.box(0,0,w,d,.423,1.334,hex);
+    t.box(0,.022,mouth,d-.024,.026,1.308,'#613622');
+    t.box(0,front+.013,mouth,.026,.237,1.366,'#575955');
+    t.box(0,front+.03,mouth-.067,.019,.189,1.397,STEEL);
+    t.plate(.014,front+.045,.203,.043,1.484,'#9a2724');
+    t.plate(.01,front+.048,.143,.014,1.498,'#f9daae');
+    for(let i=-7;i<8;i++)t.plate(i*.062,front+.004,.048,.021,1.673,'#332d29');
+    if(h>1.91){
+      t.box(0,.05,w+.1,d+.2,.18,1.85,STEEL);
+      t.box(0,-d/4,.34,.34,Math.max(.05,h-2.03),2.03,STEEL);
+      t.box(0,front+.15,w+.1,.037,.051,1.889,DARK);
+      t.box(0,front+.062,mouth,.045,.016,1.838,'#fff6d6',true);
+    }
   },
   /** A pie on its tray: `more.kind` 0 plain, 1 pepperoni, 2 white; `more.cut` leaves a slice out. */
   pizza(t, w, d, h, hex, { kind = 0, cut = false }) {
@@ -455,18 +489,6 @@ const caseRows = (r, from, to, items, hex = '#2a2c30', felt = FELT) => { if (to 
 
 /** What this module adds to a manner of room that interiors.js has already furnished. */
 const DRESS = {
-  // The dark box of an oven becomes a deck oven, the square pies round ones, and the menu goes up on the back wall.
-  pizza(r) {
-    const old = take(r, thing => thing.color === '#3a3d42' && thing.h === 1.9);
-    takeAll(r, thing => thing.color === '#e07b2a' && thing.d === 1.2 && !thing.solid);
-    if (old) prop(r, 'oven', old.a, old.b, old.w, Math.min(old.d, 1.7), 2.5, '#8d9498', { face: [1, 0] });
-    const pies = takeAll(r, thing => thing.h === .05 && thing.color === '#e0a23a');
-    takeAll(r, thing => thing.h === .03 && thing.w === .5 && thing.y === 1.1);
-    pies.forEach((pie, i) => prop(r, 'pizza', pie.a, pie.b, .62, .62, .05, '#d8a25a', { y: 1.05, solid: false, kind: (r.seed + i) % 3, cut: (r.seed + i) % 2 === 0 }));
-    const counter=r.things.find(t=>t.solid && t.h===1.05 && t.w===.8);
-    if(counter)prop(r,'register',counter.a+.08,counter.b-counter.d/2+Math.min(.75,counter.d*.48),.5,.5,.35,DARK,{y:1.05,solid:false,face:[-1,0]});
-    prop(r, 'menuboard', 0, r.depth - .1, Math.min(3.6, r.width - 2.4), .1, .8, '#0b6b2f', { y: 1.95, solid: false, lines: menuFor(r.place).length });
-  },
   // The grill, the coolers and the till are the things themselves.
   bodega(r) {
     const hood = take(r, thing => thing.color === '#5d6468' && thing.y === 1.9), plate = take(r, thing => thing.color === '#8d9498' && thing.h === .9 && thing.d === 1.2);
@@ -509,6 +531,7 @@ const DRESS = {
 
 /** Manners of room this module furnishes by itself, for kinds of place interiors.js gave a room shared with others. */
 const OWN = {
+  pizza:sliceShop,
   ...BUSINESS_ROOMS, ...NEIGHBORHOOD_ROOMS, ...dealerPlans,
   // Books: cases round the walls and back to back down the room, a table of new ones by the door.
   books(r) {
