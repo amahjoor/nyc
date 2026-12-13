@@ -31,7 +31,7 @@ const boards={
 function paint(ctx,room,w,h){
   const {lines}=room.board, custom=boards[room.style];
   const f=room.finish;
-  const [stock,accent]=f.noodle?[f.noodles?'#992918':f.tea?'#405339':f.noodle==='grill'?'#1a3631':'#342724',f.ink]:f.night?[f.dance?'#1b1227':f.wood,f.night==='dance'?'#ffa4e1':f.ink]:f.pizza?[f.pizza==='corner'?f.accent:f.feature,'#ffe6ae']:f.diner?[f.diner==='chrome'?'#862821':f.feature,'#fce3bc']:custom||['#16181a','#f2c230'];
+  const [stock,accent]=f.bakery?[f.feature,f.ink]:f.noodle?[f.noodles?'#992918':f.tea?'#405339':f.noodle==='grill'?'#1a3631':'#342724',f.ink]:f.night?[f.dance?'#1b1227':f.wood,f.night==='dance'?'#ffa4e1':f.ink]:f.pizza?[f.pizza==='corner'?f.accent:f.feature,'#ffe6ae']:f.diner?[f.diner==='chrome'?'#862821':f.feature,'#fce3bc']:custom||['#16181a','#f2c230'];
   const cream='#f9efdc';
   ctx.fillStyle=stock;ctx.fillRect(0,0,w,h);
   ctx.textBaseline='middle';ctx.fillStyle=accent;

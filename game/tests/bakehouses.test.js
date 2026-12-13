@@ -1,0 +1,72 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {planRoom,buildRoom} from '../dist/interiors.js';
+import {pastryTrays} from '../dist/pastry-case.js';
+import {stationOf,plateUp,clearPlate} from '../dist/kitchen-line.js';
+import {shutIn} from '../dist/service-way.js';
+import {counterPath} from '../dist/shop-life.js';
+
+const examples=[
+  ['bakery','Maison Pâtisserie','viennoiserie'],['bakery','Pasticceria','pasticceria'],['bakery','Bread Co','bread'],
+  ['bakery','Cookies','cookies'],['donuts','Donut Pub','counter'],['donuts','Glaze','glaze'],['donuts','Dunkin','commuter'],
+  ['bagels','Kettle Bagels','kettle'],['bagels','Black Seed','hearth'],['bagels','Lox & Bagels','appetizing'],
+  ['icecream','Gelato','gelato'],['icecream','Swirl','swirl'],['icecream','Soda Fountain','fountain'],
+];
+function shop(kind,name,width,depth,hand=1){
+  const x=13,z=-11;
+  return planRoom({x,z,tx:hand,tz:0,nx:0,nz:1,width,skew:.42*hand,
+    returns:[{side:1,length:2.64}],place:{kind,name,x,z}},(_,b)=>b>=z-depth);
+}
+
+test('bakeries, bagel shops, doughnut counters and parlours keep accessible cases, equipment and pickup space',()=>{
+  const sizes=[[4,4],[4.32,7],[5.66,6],[6.8,9.5],[7.5,10],[9,13]];
+  const axes=new Set();
+  for(const [kind,name,style] of examples)for(const [w,d] of sizes)for(const hand of [-1,1]){
+    const r=shop(kind,name,w,d,hand),view={plan:r},id=[name,w,d,hand].join(' ');
+    assert.equal(r.finish.bakery,style,id);
+    assert.ok(r.register&&counterPath(r)&&!shutIn(r).length,id);
+    const base=r.things.find(t=>t.counter==='pastry');
+    const glass=r.things.find(t=>t.shape==='showcase');
+    assert.ok(base&&glass&&r.things.some(t=>t.shape==='breadrack'),id);
+    axes.add(Boolean(glass.face[0]));
+    const buys=pastryTrays(r,glass);
+    assert.ok(buys.length>1,id);
+    for(const {name,price,card} of buys){
+      assert.ok(r.board.lines.some(([text,n])=>text===name&&n===price),id);
+      assert.ok(Math.abs(card[0]-glass.a)<=glass.w*.5&&Math.abs(card[1]-glass.b)<=glass.d*.5,id);
+    }
+    assert.equal(stationOf(view,'case').thing,base,id);
+    if(kind==='icecream')assert.equal(stationOf(view,'scoop').thing.shape,'gelatoWell');
+    const stock=r.things.filter(t=>t.y===base.h&&['coffeeBrewer','toaster','shakeMixer','gelatoWell','register'].includes(t.shape));
+    for(const t of stock){
+      assert.ok(Math.abs(t.a-base.a)+t.w/2<=base.w/2+.001&&Math.abs(t.b-base.b)+t.d/2<=base.d/2+.001,id+' '+t.shape);
+      for(const o of stock)if(t!==o)assert.ok(Math.abs(t.a-o.a)>=(t.w+o.w)/2 || Math.abs(t.b-o.b)>=(t.d+o.d)/2,id);
+    }
+    const ready=r.kitchen.pickup.map(()=>plateUp({view},{name:buys[0].name}));
+    assert.equal(plateUp({view},{name:buys[0].name}),null);
+    for(const plate of ready){
+      assert.ok(plate&&Math.hypot(plate.a-r.register.a,plate.b-r.register.b)>.39,id);
+      for(const t of stock)assert.ok(Math.abs(plate.a-t.a)>=t.w/2+.14||Math.abs(plate.b-t.b)>=t.d/2+.14,id);
+      clearPlate({view},plate);
+    }
+  }
+  assert.equal(axes.size,2);
+});
+
+test('both directions of the serving case and every type of shelf build finite indexed geometry',()=>{
+  for(const [kind,name] of examples){
+    const r=shop(kind,name,8,12),group=buildRoom(r);
+    let vertices=0;
+    try{
+      group.traverse(child=>{
+        const g=child.geometry;
+        if(!g?.attributes.surfaceTile)return;
+        if(g.index)vertices+=g.attributes.position.count;
+        assert.ok(g.attributes.position.array.every(Number.isFinite),name);
+        if(g.index)assert.ok(g.index.array.every(i=>i<g.attributes.position.count),name);
+        else assert.equal(g.attributes.position.count%3,0,name);
+      });
+      assert.ok(vertices>800,name);
+    }finally{group.userData.dispose();}
+  }
+});

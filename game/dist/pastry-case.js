@@ -77,36 +77,122 @@ function torus(m,at,ice,chip){
   }
 }
 
-function cake(m,at,muffin,scoop){
+function cake(m,at,muffin){
   const circle=(r,h,n=12)=>ring(n,t=>at(r*Math.cos(t),r*Math.sin(t),h));
-  if(muffin||scoop){
-    m.skin([circle(.031,0),circle(.043,.055)],scoop?0xf2e2c2:0xb37941,crumb);
+  if(muffin){
+    m.skin([circle(.031,0),circle(.043,.055)],0xb37941,crumb);
     for(let i=0;i<12;i++){
       const t=i*tau/12;
       m.rod(at(.032*Math.cos(t),.032*Math.sin(t),.004),at(.043*Math.cos(t),.043*Math.sin(t),.054),
-        .002,scoop?0xad2e29:0x945021,crumb,.003,4);
+        .002,0x945021,crumb,.003,4);
     }
-    m.skin([circle(.041,.045),circle(.051,.058),circle(.038,.078),circle(.018,.087)],scoop||0xcf852a,crumb);
+    m.skin([circle(.041,.045),circle(.051,.058),circle(.038,.078),circle(.018,.087)],0xcf852a,crumb);
   }else{
     m.skin([circle(.064,0),circle(.065,.017)],0x8c4b22,crumb);
     m.skin([circle(.063,.016),circle(.063,.057),circle(.06,.063)],ivory,crumb);
     m.skin([circle(.06,.06),circle(.057,.066),circle(.041,.068)],0xcd3d27,glaze);
   }
-  if(!scoop)for(let i=0;i<(muffin?5:8);i++){
+  for(let i=0;i<(muffin?5:8);i++){
     const t=tau*i/5,r=muffin?.027:i>4?.01:.032,h=muffin?.081:.069;
     const x=r*Math.sin(t),z=r*Math.cos(t);
     const berry=(y,d)=>ring(6,a=>at(x+d*Math.cos(a),z+d*Math.sin(a),y));
     m.skin([berry(h-.007,.007),berry(h+.003,.011),berry(h+.012,.005)],muffin?0x392436:i%3?0x9c1318:0x331825,glaze);
   }
 }
-function pastry(m,at,name){
+// Packed doughnuts have a sealed centre. Sandwiches split on the
+// horizontal seam, around the actual filling rather than a painted stripe.
+function filled(m,at,name){
+  const circle=(h,r)=>ring(13,t=>at(Math.cos(t)*r,Math.sin(t)*r,h));
+  const boston=/boston/i.test(name);
+  m.skin([circle(.003,.036),circle(.017,.056),circle(.032,.057),circle(.044,.043)],0xcf8634,crumb);
+  m.skin([circle(.028,.058),circle(.041,.052),circle(.048,.037),circle(.053,.012)],
+    boston?0x542a1c:ivory,boston?glaze:crumb);
+  m.rod(at(0,.054,.023),at(0,.059,.022),.009,boston?0xe5af63:0x9c172d,glaze,.006,6);
+}
+
+function spread(m,at,name){
+  const lox=/lox/i.test(name),egg=/egg/i.test(name);
+  const circle=(h,r)=>ring(13,t=>at(Math.cos(t)*r,Math.sin(t)*r,h));
+  const crust=0xc37e2e;
+  m.skin([circle(.005,.047),circle(.013,.066),circle(.027,.068)],crust,crumb);
+  m.skin([circle(.026,.064),circle(.039,.067)],egg?0xf8c547:ivory,crumb);
+  if(lox||egg){
+    for(let j=0;j<3;j++){
+      const leaf=(t,k)=>{
+        const x=t*.053,z=(j-1)*.036+k*.018;
+        return at(x,z,.042+.009*(k+1)*.5+.006*Math.sin(t*5+j));
+      };
+      for(let i=-3;i<3;i++)m.quad(leaf(i/3,1),leaf(i/3,-1),leaf((i+1)/3,-1),leaf((i+1)/3,1),
+        egg?0xa33d17:j===1?0xec895d:0xdf6241,glaze);
+    }
+  }
+  const h=lox||egg?.052:.039;
+  m.skin([circle(h,.069),circle(h+.018,.063),circle(h+.031,.042),circle(h+.029,.024),circle(h,.013)],crust,crumb,false);
+  if(!lox)return;
+  for(let j=0;j<5;j++){
+    const x=Math.cos(j*2.4)*.044;
+    m.rod(at(x,.055,.042),at(x,.059,.043),.004,0x41532a,crumb,.004,5);
+  }
+}
+
+const scoops=[0xfce0ae,0xfaaca4,0x72402d,0xb3c989,0xf4bc5d,0x995072];
+function sundae(m,at,name){
+  const conical=/cone|soft/i.test(name),tall=/sundae/i.test(name);
+  const hoop=(h,r)=>ring(10,t=>at(r*Math.cos(t),r*Math.sin(t),h));
+  const part=(h,a,r,b,tile,c)=>m.skin([hoop(h,a),hoop(r,b)],c,tile);
+  if(conical){
+    part(0,.037,.012,.033,5,brass);
+    part(.009,.023,.046,.027,5,brass);
+    part(.045,.029,.087,.045,14,0xe5a34b);
+    part(.078,.043,.085,.046,9,0xc68636);
+  }else if(tall){
+    part(0,.033,.009,.033,5,steel);
+    part(.009,.012,.043,.009,5,steel);
+    part(.037,.018,.076,.051,5,steel);
+    part(.074,.052,.079,.052,5,ivory);
+  }else{
+    part(.001,.04,.055,.047,6,0xf7e2ca);
+    part(.018,.043,.035,.046,6,0x965552);
+    part(.053,.048,.058,.048,6,ivory);
+  }
+  const base=conical?.089:tall?.081:.059;
+  if(/soft/i.test(name)){
+    const loops=[];
+    for(let j=0;j<=29;j++){
+      const q=j/29,t=6.7*Math.PI*q,r=.036*(1-q**1.76);
+      loops.push(ring(7,u=>{
+        const side=.014*(1-q**6*.98),d=r+Math.cos(u)*side;
+        return at(d*Math.cos(t),d*Math.sin(t),base+.057*q+.019*q**4+Math.sin(u)*side);
+      }));
+    }
+    m.skin(loops,ivory,glaze);
+  }else{
+    const cream=(x,z,h,col)=>m.skin([[0,.03],[.015,.035],[.029,.025],[.039,.01]].map(([y,r])=>
+      ring(9,t=>at(x+Math.sin(t)*r,z+Math.cos(t)*r,h+y))),col,crumb);
+    if(!conical&&!/italian/i.test(name)){
+      cream(-.019,0,base-.009,scoops[2]);
+      cream(.019,0,base-.011,scoops[1]);
+      cream(0,.006,base+.021,scoops[0]);
+    }else cream(0,0,base-.006,/italian/i.test(name)?0xf7ce73:scoops[1]);
+    if(tall)m.rod(at(0,0,base+.061),at(.001,0,base+.071),.009,0xb82317,glaze,.008,7);
+  }
+}
+
+export function pastry(m,at,name){
+  if(/jelly doughnut|boston cream/i.test(name))return filled(m,at,name);
+  if(/bagel/i.test(name)&&/lox|cream cheese|egg/i.test(name))return spread(m,at,name);
+  if(/sundae|cone|soft serve|scoops|banana split|italian ice/i.test(name))return sundae(m,at,name);
+  if(/ice cream sandwich/i.test(name)){
+    const layer=(h,r)=>ring(10,t=>at(r*Math.cos(t),r*Math.sin(t),h));
+    for(const y of [.003,.039])m.skin([layer(y,.058),layer(y+.013,.059)],0x682e1b,crumb);
+    return m.skin([layer(.014,.056),layer(.041,.057)],ivory,crumb);
+  }
   if(/croissant|pastry|rugelach/i.test(name))return crescent(m,at,/rugelach/i.test(name));
-  if(/babka/i.test(name))return twist(m,at);
+  if(/babka|challah/i.test(name))return twist(m,at);
   if(/cookie/i.test(name))return cookie(m,at,/black/i.test(name));
   if(/bagel|bialy/i.test(name))return torus(m,at,null,/everything/i.test(name));
-  if(/doughnut/i.test(name))return torus(m,at,/chocolate/i.test(name)?0x532916:/sprinkle/i.test(name)?0xea8e91:ivory,/sprinkle/i.test(name));
-  if(/cheesecake|muffin/i.test(name))return cake(m,at,/muffin/i.test(name));
-  if(/sundae|ice|scoops/i.test(name))return cake(m,at,false,/sundae/i.test(name)?0xf3cc94:/ice/i.test(name)?0xe48b83:0xc2d7a4);
+  if(/doughnut|half dozen/i.test(name))return torus(m,at,/chocolate/i.test(name)?0x532916:/sprinkle/i.test(name)?0xea8e91:ivory,/sprinkle/i.test(name));
+  if(/cheesecake|muffin|cupcake/i.test(name))return cake(m,at,/muffin|cupcake/i.test(name));
   if(/cannoli/i.test(name)){
     m.rod(at(-.061,0,.028),at(.061,0,.028),.028,0xbf7234,crumb,.028,10);
     for(const s of [-1,1]){
@@ -124,8 +210,10 @@ function pastry(m,at,name){
 export function pastryTrays(room,t) {
   const [da,db]=t.face,w=da?t.d:t.w,d=da?t.w:t.d;
   const goods=(room.board?.lines||[]).filter(([name])=>
-    /roll|loaf|cookie|croissant|cheesecake|cannoli|babka|rugelach|pastry|doughnut|muffin|bagel|bialy|sundae|italian ice|scoops/i.test(name));
+    /roll|loaf|cookie|croissant|cheesecake|cannoli|babka|rugelach|pastry|doughnut|muffin|bagel|bialy|sundae|italian ice|scoops|cone|banana split|ice cream sandwich|soft serve|challah|cupcake|boston cream|half dozen/i.test(name));
   if(!goods.length)goods.push(['Pastry']);
+  const favorite={viennoiserie:/croissant|pastry/i,pasticceria:/cannoli|cheesecake/i,bread:/rye|challah/i,cookies:/cookie|cupcake/i,appetizing:/lox/i}[room.finish?.bakery];
+  if(favorite)goods.sort((a,b)=>Number(favorite.test(b[0]))-Number(favorite.test(a[0])));
   const n=w<1.45?Math.max(1,Math.floor(w/.309)):Math.round(w/.66), pitch=(w-.044)/n;
   const base=t.y+(t.more?.deck??Math.max(.045,t.h-.34));
   const rows=t.h>.44?2:1;
@@ -191,27 +279,42 @@ function pastryCase(m,t,room){
 }
 
 function bakeryBase(m,t,room) {
-  const {a,b,w,d,h}=t;
   const casework=room.things.find(p=>p.shape==='showcase' && p.more?.items==='pastry');
   if(!casework)return false;
-  const lip=b-d/2, up=casework.y;
-  m.box(a,b,w-.086,d-.047,.124,0,dark);
-  m.box(a,b,w,d,up-.103,.103,walnut,1);
-  const bays=Math.max(1,Math.round(w/.762));
+  const {wood,top,accent,feature,modern,fountain,ice}=room.finish;
+  const {box,rounded,width:w,depth:d,rod}=fixtureFrame(m,{...t,face:casework.face});
+  const lip=d*.5,up=casework.y,h=t.h;
+  const trim=fountain||ice?steel:accent;
+  box(0,0,w-.086,d-.047,.122,0,dark);
+  box(0,0,w,d,up-.103,.103,wood,1);
+  const bays=Math.max(1,Math.round(w/(modern?.169:fountain?.292:.762)));
+  const run=w/bays;
   for(let i=0;i<bays;i++){
-    const x=a+w*((i+.5)/bays-.5);
-    m.box(x,lip-.002,w/bays-.056,.018,up-.188,.147,0x3e2520,1);
-    m.box(x,lip-.012,w/bays-.089,.01,up-.228,.164,0x86452f,1);
+    const u=(i+.5)*run-w*.5;
+    if(modern){
+      rounded(u,lip,run-.012,.061,up-.142,.122,.03,feature,6);
+    }else if(fountain){
+      box(u,lip,run-.005,.032,up-.155,.137,top,6);
+      box(u,lip+.016,.108,.006,.069,.257,feature,6);
+    }else{
+      box(u,lip,run-.052,.02,up-.19,.147,0x3e2520,1);
+      box(u,lip+.01,run-.086,.014,up-.226,.164,feature,1);
+      box(u,lip+.021,run-.139,.007,.009,.186,trim,5);
+    }
   }
-  for(const at of [.124,up-.043])m.box(a,lip-.013,w,.028,.026,at,brass,5);
-  // Only the back of the worktop is solid behind the case. A full-width
-  // opaque front would cover the trays and the lower half of the pane.
-  const rear=b+d*.5, start=casework.b+casework.d*.5;
-  if(rear>start)m.box(a,(rear+start)/2,w-.016,rear-start,h-up-.028,up,0x604633,1);
-  m.box(a,b,w+.012,d+.014,.038,h-.101,walnut,1);
-  m.box(a,b,w+.02,d+.02,.012,h-.065,brass,5);
-  m.rounded(a,b,w+.065,d+.067,.053,h-.053,.036,0xf5e8cb,2);
-  for(const side of [-1,1])m.box(a+side*(w/2-.02),b,.04,d,h-up-.09,up,walnut,1);
+  for(const y of [.124,up-.038])box(0,lip,w,.038,.027,y,trim,5);
+  if(fountain){
+    rod([-w/2+.07,lip+.166,.222],[w/2-.07,lip+.166,.222],.026,steel,5);
+    for(let i=0;i<=3;i++)rod([(i/3-.5)*(w-.228),lip,.172],[(i/3-.5)*(w-.228),lip+.166,.222],.021,steel);
+  }
+  // The solid spine ends at the inner pane of glass.
+  const [da,db]=casework.face;
+  const rear=(casework.a-t.a)*da+(casework.b-t.b)*db-(da?casework.w:casework.d)*.5;
+  box(0,(rear-lip)/2,w-.016,lip+rear,h-up-.028,up,wood,1);
+  box(0,0,w+.012,d+.014,.038,h-.101,wood,1);
+  box(0,0,w+.021,d+.024,.013,h-.065,trim,5);
+  rounded(0,0,w+.064,d+.073,.053,h-.053,.036,top,2);
+  for(const s of [-1,1])box(s*(w/2-.02),0,.04,d,h-up-.09,up,wood,1);
   return true;
 }
 

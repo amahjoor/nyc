@@ -1,3 +1,4 @@
+import {bakehouse} from './bakehouses.js';
 import {cleaners,laundromat,tailor} from './garment-care.js';
 import {riceHouse} from './noodle-houses.js';
 import {sliceShop} from './pizzerias.js';
@@ -502,15 +503,6 @@ const DRESS = {
     const till = take(r, thing => thing.color === '#23272b' && thing.y === 1.0 && thing.h === .35);
     if (till) { prop(r, 'register', till.a, till.b, .5, .5, .35, DARK, { y: 1.0, solid: false, face: [0, -1] }); prop(r, 'espresso', till.a - .75, till.b, .7, .4, .5, CHROME, { y: 1.0, solid: false, face: [0, 1] }); }
   },
-  // The case is full of what they bake, and the racks behind hold loaves.
-  bakery(r) {
-    const glass = take(r, thing => thing.color === '#a9cbd8' && thing.h === .5); takeAll(r, thing => thing.h === .12 && thing.d === .36);
-    if (glass) prop(r, 'showcase', glass.a, glass.b, glass.w, glass.d, .5, '#e9e4d6', { y: .55, solid: false, face: [0, -1], items: 'pastry', deck: .064, felt: '#f6efe0' });
-    takeAll(r, thing => thing.h === .14 && thing.d === .3); const racks = take(r, thing => thing.color === '#b8a888' && thing.h === 2.0);
-    if (racks) for (let a = -r.half + 1.0; a < r.half - .7; a += 1.25) prop(r, 'breadrack', a, r.depth - .35, 1.1, .5, 1.9, '#d8d2c4', { face: [0, -1] });
-    const counter = r.things.find(thing => thing.color === '#e9e4d6' && thing.h === 1.15);
-    if (counter) prop(r, 'register', counter.a + counter.w / 2 - .4, counter.b + .1, .5, .5, .35, DARK, { y: 1.15, solid: false, face: [0, 1] });
-  },
   // The spit turns behind the counter, and the platters are up on the board.
   halal(r) {
     const stand = take(r, thing => thing.color === '#8d9498' && thing.w === .45), meat = take(r, thing => thing.color === '#8a4a2a' && thing.y === 1.0);
@@ -528,6 +520,7 @@ const DRESS = {
 
 /** Manners of room this module furnishes by itself, for kinds of place interiors.js gave a room shared with others. */
 const OWN = {
+  bakery:bakehouse,
   cleaners,laundromat,tailor,
   sushi:riceHouse,
   pizza:sliceShop,

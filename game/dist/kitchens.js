@@ -329,28 +329,45 @@ function cafeKitchen(r,prop) {
 // Where things are baked, fried, boiled or scooped behind the case.
 const BAKE_LINES={bakery:['bake','mixer','prep'],donuts:['donuts','mixer','bake'],bagels:['kettle','bake','prep'],icecream:['dip','soft']};
 function bakeKitchen(r,prop) {
-  const counter=r.things.find(t=>t.solid && !t.shape && t.h===1.15), kind=r.place.kind, want=BAKE_LINES[kind]||BAKE_LINES.bakery;
-  if(!counter)return;
-  const behind=r.depth-(counter.b+counter.d/2), deep=Math.min(.85,behind-.7);
-  if(deep>=.55){
-    const across=want.reduce((sum,name)=>sum+MODULES[name][1]+.05,0), to=Math.min(r.half-.14,-r.half+.14+across+.1);
-    // The racks along the back wall give up that end of it.
-    r.things=r.things.filter(t=>!(t.shape==='breadrack' && t.a-t.w/2<to+.05));
-    line(r,prop,{from:-r.half+.14,to,want,deep});
-    const cook=r.people[0];
-    if(cook && cook.b>counter.b)cook.b=Math.min(cook.b,r.depth-deep-.55);
-  }
-  const glass=r.things.find(t=>t.shape==='showcase');
-  if(glass)station(r,'case',counter,{a:glass.a,b:counter.b+.12,top:1.17});
-  if(kind!=='icecream'){
-    const brew=freeStretch(r,counter,.56,false);
-    if(brew!=null)onTop(r,prop,'coffeeBrewer',brew,counter.b+.12,1.15,[0,1],['brew','espresso','fountain']);
-    if(kind==='bagels'){const toast=freeStretch(r,counter,.5,false);if(toast!=null)onTop(r,prop,'toaster',toast,counter.b+.12,1.15,[0,1],['flat']);}
+  const f=r.finish,{a,b,face:[da,db],span,sideBar}=f.bar;
+  const counter=r.things.find(t=>t.counter==='pastry');
+  const face=counter.face,kind=r.place.kind;
+  const place=(u,v=.095)=>[a+db*u+da*v,b-da*u+db*v];
+  const mark=(u,v)=>{
+    const [a,b]=place(u,v);
+    return {a,b};
+  };
+  // Keep the glass visible from the street and the back edge clear for
+  // service. A scoop, toaster and payment terminal never share a mark.
+  const far=-span/2;
+  const pass=span/2-.988;
+  const wellLength=Math.min(span-1.98,1.872);
+  const equipmentEnd=f.ice?far+.538+wellLength:f.bagels&&span>3.347?far+1.146:far+.611;
+  const board=Math.min(pass,equipmentEnd+.399);
+  const top=counter.h;
+  station(r,'case',counter,{...mark(board),top:top+.012});
+  station(r,'board',counter,{...mark(board),top:top+.012});
+  station(r,'pass',counter,{...mark(pass,.026),top:top+.002});
+  const left=pass-equipmentEnd;
+  r.kitchen.pickup=[mark(pass,.026)];
+  if(left>1.07)r.kitchen.pickup.push(mark(pass-.467,.026));
+  if(!f.ice){
+    onTop(r,prop,'coffeeBrewer',...place(far+.361,.051),top,face,['brew','espresso','fountain']);
+    if(f.bagels&&span>3.347)onTop(r,prop,'toaster',...place(far+.921,.059),top,face,['flat']);
   }else{
-    const shake=freeStretch(r,counter,.36,false);
-    if(shake!=null)onTop(r,prop,'shakeMixer',shake,counter.b+.12,1.15,[0,1],['blender']);
+    onTop(r,prop,'shakeMixer',...place(far+.26,.042),top,face,['blender']);
+    // Work from a cold well set into the top of the display unit. The
+    // marked centre is also used by the server's hand motion.
+    const length=wellLength;
+    const [x,z]=place(far+.538+length/2,-.016);
+    prop('gelatoWell',x,z,sideBar?.543:length,sideBar?length:.543,.064,f.top,{face,y:top,solid:false});
+    station(r,'scoop',r.things.at(-1),{top:top+.054});
   }
-  station(r,'pass',counter,{b:counter.b+.1,top:1.17});station(r,'board',counter,{a:counter.a-.3,b:counter.b+.1,top:1.17});
+  if(!f.short){
+    const to=Math.min(...r.things.filter(t=>t.shape==='breadrack').map(t=>t.a-t.w/2-.022),r.half-.066);
+    const want=f.bakery==='hearth'?['bake','kettle','prep']:BAKE_LINES[kind]||BAKE_LINES.bakery;
+    line(r,prop,{from:-r.half+.065,to,want,deep:.741});
+  }
 }
 
 // A bar that serves food fries and grills it in a corner at the back.

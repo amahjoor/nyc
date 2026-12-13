@@ -1,3 +1,4 @@
+import {bakeryFloor,bakeryWall} from './bakery-finish.js';
 import {bindCounterShades,COUNTER_UNIFORMS,COUNTER_SHADE} from './counter-shade.js';
 import {garmentFloor,garmentWall} from './garment-finish.js';
 import {noodleFloor,noodleWall} from './noodle-finish.js';
@@ -106,6 +107,7 @@ function paintFloor(ctx, room, right, random) {
   if(finish.studio)studioFloor(ctx,room,random);
   if(finish.diner)dinerFloor(ctx,room,random);
   if(finish.cafe)cafeFloor(ctx,room);
+  if(finish.bakery)bakeryFloor(ctx,room,random);
   if(finish.care)garmentFloor(ctx,room,random);
   if(finish.noodle)noodleFloor(ctx,room,random);
   if(finish.night)nightFloor(ctx,room,random);
@@ -266,6 +268,7 @@ function botanicalPrints(ctx, span, f) {
 }
 
 function paintWall(ctx, room) {
+  if(room.finish.bakery)return bakeryWall(ctx,room,room.width,0,inscription);
   if(room.finish.care)return garmentWall(ctx,room,room.width,0,inscription);
   if(room.finish.noodle)return noodleWall(ctx,room,room.width);
   if(room.finish.night)return nightWall(ctx,room,room.width);
@@ -320,6 +323,7 @@ function paintWall(ctx, room) {
 // The side walls carry the wayfinding seen at eye level. At a corner the
 // painted wall starts after the last pane of the shop window.
 function paintSide(ctx, room, side, span) {
+  if(room.finish.bakery)return bakeryWall(ctx,room,span,side,inscription);
   if(room.finish.care)return garmentWall(ctx,room,span,side,inscription);
   if(room.finish.noodle)return noodleWall(ctx,room,span,side);
   if(room.finish.night)return nightWall(ctx,room,span,side);
@@ -486,7 +490,7 @@ export function lightRoomSurface(material,room,y,textured=false,instanced=false,
     const stations=room.things.filter(t=>t.shape==='stylingStation');
     shader.uniforms.taskLamps={value:new THREE.Vector4(stations[0]?.b||0,stations.at(-1)?.b||0,stations[0]?.d/2||0,
       stations.length>1?stations[1].b-stations[0].b:1)};
-    const brick=room.finish?.brick??['coffee','books','bakery','bar','fine','music'].includes(room.style);
+    const brick=room.finish?.brick??['coffee','books','bar','fine','music'].includes(room.style);
     const bright=room.light?.power??60;
     shader.uniforms.roomFinish={value:new THREE.Vector4(+brick,Math.min(1.4,bright/62),room.light?.height??lightHeight(room.style),brick?.31:.74)};
     shader.uniforms.roomSkew={value:room.skew||0};

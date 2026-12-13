@@ -149,17 +149,6 @@ const STYLES = {
       for(const side of [-1,1])r.seat(a,2.22+.54*side,0,-side,0,'#0b5d2a');
     }else r.table(-r.half + 1.25, 2.2, '#d9d2c0', '#0b5d2a');
   },
-  // A bakery, a doughnut or bagel shop, an ice-cream parlour: the case full of what they make, the racks behind, somewhere to perch.
-  bakery(r) {
-    r.floor = '#c9b8a0'; r.wall = '#f6efe0'; r.light = { color: 0xfff1dc, power: 68 };
-    const back = Math.min(r.depth - 2.0, 4.8);
-    r.add(0, back, r.width - 1.6, .8, 1.15, '#e9e4d6').counter='pastry';
-    r.add(0, back - .2, r.width - 1.7, .45, .5, GLASS, .55, false);
-    for (let a = -r.half + 1.3; a < r.half - 1.2; a += .5) r.add(a, back - .22, .4, .36, .12, ['#c9772a', '#e0a23a', '#8a4a2a', '#e8b8c8', '#f1e3c0'][(r.seed + Math.round(a * 2)) % 5], .7, false);
-    r.staff(Math.min(.8, r.half - 1.4), back + .8, 0, -1); r.boardAt = back + .15;
-    r.add(0, r.depth - .3, r.width - .6, .5, 2.0, '#b8a888'); for (let y = .5; y < 1.9; y += .45) r.add(0, r.depth - .5, r.width - .9, .3, .14, ['#c9772a', '#e0a23a', '#8a4a2a'][Math.round(y * 2) % 3], y, false);
-    for (let b = 1.7; b < back - 1.3; b += 1.5) r.table(-r.half + 1.2, b, '#f1e3c0', '#8a4a2a');
-  },
   // A hair salon: styling chairs facing mirrors down both walls, the basins at the back, dryers, the desk by the door.
   salon(r) {
     r.wall = '#f1dfe6'; r.floor = '#b8b2a8';
