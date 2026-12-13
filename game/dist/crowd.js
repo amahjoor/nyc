@@ -1913,13 +1913,16 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
           ? 0 : Math.min(1,(person.gaitSpeed ?? look.pace)/.6);
         const seat = person.sitting && person.seat, weight = seat?.weight ?? 1;
         const approaching = seat?.stepSpeed > .05;
+        // Match stride length to the deceleration into a chair. The gait
+        // clock follows distance and the last step blends into the pivot.
+        const braking = approaching ? Math.max(0,1-seat.stepSpeed/Math.max(.8,look.pace||1.32)) : 0;
         const px = person.x + (seat ? 0 : person.shove[0]), pz = person.z + (seat ? 0 : person.shove[1]);
         if (figures) {
           animate(person, dt);
           const clip = approaching ? 'walk' : seat ? seatClip(seat) : person.clip;
           if (figures.add(figureOf(look), px, person.y + (seat ? seatHeight(seat)*weight : 0), pz, person.heading,
             look.height * grow, look, Math.hypot(px-focus.x,pz-focus.z), clip, approaching ? seat.stepTime : person.time,
-            seat ? 'idle' : person.from, person.fromTime, approaching ? 0 : seat ? 1-weight : person.fade, person.carry,person.reaction,person)) continue;
+            seat ? 'idle' : person.from, person.fromTime, approaching ? braking : seat ? 1-weight : person.fade, person.carry,person.reaction,person)) continue;
         }
         if(castOnly)continue;
         const woman = Boolean(look.kit & KIT.woman), to = sinks[figures && woman ? 1 : 0];

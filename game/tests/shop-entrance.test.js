@@ -5,7 +5,7 @@ import { createStorefronts } from '../dist/storefronts.js';
 import { planRoom } from '../dist/interiors.js';
 import { roomPoint,roomLocal } from '../dist/room.js';
 import { planShopEntrance,treadHeight,shopStairRoute } from '../dist/shop-entrance.js';
-import { followRoute,roomWalkStep } from '../dist/room-walk.js';
+import { followRoute,roomWalkStep,yieldShopDoor } from '../dist/room-walk.js';
 import { Simulation } from '../dist/simulation.js';
 
 function front(mirror,skew){
@@ -14,6 +14,47 @@ function front(mirror,skew){
     width:8,tx:mirror*c,tz:mirror*s,nx:-s,nz:c,skew};
 }
 function canvas(){return {getContext:()=>null};}
+
+test('a player coming out gets the centre of the door, then the shopper can come in',()=>{
+  for(const mirror of [-1,1]){
+    const plan={...front(mirror,.28),depth:8,things:[]},floor=1;
+    function at(a,b){
+      const [x,z]=roomPoint(plan,a-plan.skew*b,b);
+      return {x,z,y:floor};
+    }
+    const player={...at(.56,1.08),mode:'walk'};
+    const view={plan,floor,player},actor={...at(-.06,-.35),look:{pace:1.3}};
+    const task={phase:'entering',path:[{a:0,b:0},{a:0,b:1.8}],at:0};
+    for(let i=0;i<60;i++)followRoute(view,actor,task,1/60);
+    assert.equal(task.at,0);
+    assert.ok(Math.hypot(actor.x-plan.x,actor.z-plan.z)>1);
+    Object.assign(player,at(0,-.45));
+    assert.ok(yieldShopDoor(view,actor,1/60));
+    Object.assign(player,at(0,-1.8));
+    for(let i=0;i<240 && task.at<task.path.length;i++)followRoute(view,actor,task,1/60);
+    assert.equal(task.at,task.path.length);
+    Object.assign(actor,at(.25,-.58));
+    for(const pose of [at(-1,.7),{...at(.1,.8),y:floor+3},{...at(0,.8),mode:'car'}]){
+      Object.assign(player,pose);
+      assert.equal(yieldShopDoor(view,actor,1/60),false);
+    }
+  }
+});
+
+test('a shopper clears the near side of a passing runner without doubling back into them',()=>{
+  for(const dir of [-1,1])for(const start of [.31,1.12,1.76]){
+    const plan={x:0,z:0,tx:dir,tz:0,nx:0,nz:1,width:8,depth:8,things:[]};
+    const player={x:-6*dir,z:.7,y:0,mode:'walk',velocityX:dir*8,velocityZ:0};
+    const view={player,plan,floor:0},actor={x:0,y:0,z:start,look:{pace:1.35}};
+    const route={phase:'entering',path:[{a:0,b:0},{a:0,b:1.3}],at:0};
+    for(let i=0;i<100;i++){
+      followRoute(view,actor,route,.05);
+      assert.ok(Math.hypot(actor.x-player.x,actor.z-player.z)>.65);
+      player.x+=player.velocityX*.05;
+    }
+    assert.equal(route.at,route.path.length);
+  }
+});
 
 test('arrivals clear the landing for departing customers on straight and turning stairs',()=>{
   for(const sidewalk of [2,8]){

@@ -1,6 +1,6 @@
 import { crossesFixture, DOOR, roomLocal, roomPoint, roomUnderFire, walkRoom } from './room.js';
 import { stepImpulse } from './character-physics.js';
-import { pathsFromDoor, peopleInRoom, roomSeatStep, roomWalkStep, shopAisle, yieldShopDoor } from './room-walk.js';
+import { pathsFromDoor, peopleInRoom, roomSeatStep, roomWalkStep, shopAisle, yieldShopDoor, shareDoorway } from './room-walk.js';
 import { clearTravel } from './pedestrian-motion.js';
 import { startFacilityVisit, serviceMode, stepServiceJobs } from './facility-visits.js';
 import { shopStairRoute } from './shop-entrance.js';
@@ -441,6 +441,7 @@ export function stepCustomer(person, dt, time, player) {
   }
   const point = visit.path[visit.at], [x,z] = roomPoint(room, point.a, point.b);
   if(!visit.interrupted && visit.at<visit.counter && yieldShopDoor(view,person,dt))return;
+  if(!visit.interrupted && visit.at>visit.counter && shareDoorway(view,person,visit,dt))return;
   const dx = x - person.x, dz = z - person.z, distance = Math.hypot(dx,dz);
   const step = Math.min(distance, dt * (visit.interrupted ? 3.6 : person.look.pace));
   const at = roomLocal(room, person.x, person.z);

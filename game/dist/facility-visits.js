@@ -2,11 +2,11 @@
 // employees, seats, display cases and equipment until the relevant task ends.
 import { foodId,pantryItem,heldFood,diningTable,beverage } from './shopping.js';
 import { DOOR, roomPoint, roomLocal, roomUnderFire } from './room.js';
-import { floorAt, facePoint, followRoute, peopleInRoom, roomSeatStep, shopAisle, walkingPose } from './room-walk.js';
+import { floorAt, facePoint, followRoute, peopleInRoom, roomSeatStep, shopAisle, walkingPose, roomPose } from './room-walk.js';
 import { shopStairRoute } from './shop-entrance.js';
 import { clearTravel, hasStandingRoom, pedestrianRadius } from './pedestrian-motion.js';
 import { servingFor,portionKey,isPastry,takeawayServing } from './food-catalog.js';
-import { seatApproach, seatApproachEnd } from './seating.js';
+import { seatApproach, reserveSeatEntry } from './seating.js';
 import { cookDish, workSteps, clearPlate, clearWare, passApproach, stepKitchenChores } from './kitchen-line.js';
 
 const serviceStyles={bar:'bar',club:'bar',coffee:'cafe', diner:'restaurant',fine:'restaurant',sushi:'restaurant',steamtable:'restaurant',
@@ -17,8 +17,8 @@ const dist=(a,b)=>Math.hypot(a.a-b.a,a.b-b.b);
 export const walking=(actor,point,phase,path)=>({actor,point,phase,path,at:0});
 export const pause=(actor,phase,time,face,clip='reach')=>({actor,phase,time,face,clip});
 const ASK_PATIENCE=14, KITCHEN_ROLES=['cook','deliCook','prep'];
-const release=actor=>{actor.serviceOwner=null;actor.returning=true;actor.carry=null;actor.clip=null;actor.stride=0;};
-function employees(v) {return v.view.actors.filter(a=>v.room.staff.includes(a.spot) && !a.escape && !a.gone);}
+const release=actor=>{actor.serviceOwner=null;actor.returning=true;actor.carry=null;actor.clip=null;actor.stride=0;actor.fade=0;};
+function employees(v) {return v.view.actors.filter(a=>v.room.staff.includes(a.spot) && !a.dj && !a.escape && !a.gone);}
 export function* ask(v, role='server') {
   const {view}=v;
   const staff=employees(v);
@@ -44,6 +44,14 @@ export function* ask(v, role='server') {
   employee.serviceOwner=v; employee.returning=null; v.employee=employee;return employee;
 }
 export function done(v) {if(v.employee){release(v.employee);v.employee=null;}}
+// Check the last side-step as well as the aisle nodes. In a wide
+// wall-side booth the calculated turn can be behind the wall even
+// though both the starting position and the seat are inside the store.
+function seatLane(view,aisle,fixture,from,to){
+  const p=floorAt(view,to),r=view.plan;
+  if(p.b<.148 || p.b>r.depth-.148 || Math.abs(p.a)>r.width*.5-.18)return false;
+  return aisle.clear(floorAt(view,from),p,.10,fixture);
+}
 function freeSeat(v) {
   const occupied=v.playerSeat?.(), aisle=shopAisle(v.view);
   for(const spot of v.room.seats) {
@@ -56,11 +64,21 @@ function freeSeat(v) {
     const table=v.room.things.filter(t=>t.shape==='table' && (t.a-spot.a)*spot.da+(t.b-spot.b)*spot.db>0)
       .sort((a,b)=>dist(a,spot)-dist(b,spot))[0];
     if(v.mode==='restaurant' && (!table || dist(table,spot)>1.65 || v.view.claims.has(table)))continue;
-    const clear=(a,b)=>aisle.clear(floorAt(v.view,a),floorAt(v.view,b),.10,fixture);
-    const candidates=aisle.nodes.filter(n=>dist(n,spot)<1.05).sort((a,b)=>dist(a,spot)-dist(b,spot));
-    for(const node of candidates) {
-      const [fromX,fromZ]=roomPoint(v.room,node.a,node.b), path=seatApproach({x:fromX,z:fromZ},seat,clear);
+    const clear=(a,b)=>seatLane(v.view,aisle,fixture,a,b);
+    // Let the normal walking controller handle most of the way around
+    // the backrest. Reserve the shortest usable turn into the seat.
+    let approach;
+    for(const node of aisle.nodes){
+      const near=dist(node,spot);
+      if(near>=1.05 || (approach && near>=approach.cost))continue;
+      const [fromX,fromZ]=roomPoint(v.room,node.a,node.b);
+      const path=seatApproach({x:fromX,z:fromZ},seat,clear);
       if(!path)continue;
+      const cost=near+path.length;
+      if(!approach || cost<approach.cost)approach={node,fromX,fromZ,path,cost};
+    }
+    if(approach){
+      const {node,fromX,fromZ,path}=approach;
       v.spot=spot; v.view.occupied.add(spot);
       if(v.mode==='restaurant' || v.mode==='cafe' && table && dist(table,spot)<=1.65 && !v.view.claims.has(table)){v.table=table;v.view.claims.set(table,v);}
       v.seat={...seat,fixture,fromX,fromZ,fromY:v.view.floor,path,progress:0,weight:0,
@@ -76,7 +94,7 @@ function chairPath(v,from,others) {
   const {view,person,seat}=v, aisle=shopAisle(view);
   const clear=(a,b)=>{
     const dx=b.x-a.x,dz=b.z-a.z,gap=Math.hypot(dx,dz);
-    return aisle.clear(floorAt(view,a),floorAt(view,b),.10,seat.fixture) &&
+    return seatLane(view,aisle,seat.fixture,a,b) &&
       (!gap || clearTravel(person,dx/gap,dz/gap,gap,others,a.x,a.z)>=gap);
   };
   if(from!==person && !hasStandingRoom({...from,y:view.floor,look:person.look},others))return null;
@@ -85,8 +103,7 @@ function chairPath(v,from,others) {
 function setChairPath(v,from,path) {
   const {seat,person}=v;
   seat.fromX=from.x;seat.fromZ=from.z;seat.path=path;
-  const length=path.length+seatApproachEnd(path,seat,from.x,from.z);
-  seat.duration=Math.max(1.5,3.8*length/person.look.pace);
+  reserveSeatEntry(seat,person.look.pace);
   seat.clearance=[];
   let prev=from;
   for(const next of [...path.points,seat]){
@@ -484,8 +501,11 @@ function* itinerary(v) {
 function move(v,task,dt) {
   const {actor}=task,aisle=shopAisle(v.view);
   if(!task.path) {
-    if(dist(floorAt(v.view,actor),task.point)<.015)return true;
-    const end=aisle.nearest(task.point);
+    if(dist(floorAt(v.view,actor),task.point)<.015){roomPose(actor,'idle',dt);return true;}
+    // The route grid is spaced 25 cm apart. Resolve the final few centimetres
+    // at the package itself, where an extra half-cell can put it out of reach.
+    const p=task.point;
+    const end=p.reach && aisle.clear(p,p) && aisle.nearest(p,true)?p:aisle.nearest(p);
     task.path=end && aisle.route(floorAt(v.view,actor),end);
     if(!task.path)return false;
   }
@@ -508,7 +528,7 @@ function move(v,task,dt) {
     if(dist(at,before)>.62)followRoute(v.view,follower,task.trail,dt);
     walkingPose(follower,dist(at,floorAt(v.view,follower)),dt);
   }
-  if(arrived){actor.clip='idle';actor.stride=0;}
+  if(arrived)roomPose(actor,'idle',0);
   return arrived;
 }
 // A blocked aisle or a sealed counter never holds a visit for good: after a
@@ -546,6 +566,22 @@ function bail(v) {
     yield walking(person,v.start,'back to sidewalk',[...via,v.start]);
   })();
 }
+// A worker finishes the pivot before a timed contact. A carried tool
+// keeps its grip until both the worker and the workpiece are in place.
+function lineUp(view,task,dt){
+  const actor=task.actor;
+  const facing=facePoint(view,actor,task.face,dt);
+  if(actor.preparation?.task!==task)return true;
+  task.turning=!facing;
+  if(!facing)roomPose(actor,'idle',dt);
+  return facing;
+}
+
+function turnTo(watcher,actor,dt){
+  const yaw=Math.atan2(actor.x-watcher.x,actor.z-watcher.z);
+  const diff=yaw-(watcher.heading??yaw);
+  watcher.heading=(watcher.heading??yaw)+Math.max(-5*dt,Math.min(5*dt,Math.atan2(Math.sin(diff),Math.cos(diff))));
+}
 function tick(v,dt,time) {
   if(dt<=0)return;
   stepServiceJobs(v.view,time);
@@ -554,6 +590,12 @@ function tick(v,dt,time) {
   if(!task){v.person.state='walk';v.person.shoppedUntil=time+90;v.detach();v.person.visit=null;return;}
   v.phase=task.phase;
   const actor=task.actor;
+  const watching=actor===v.person?v.employee:v.person;
+  if(watching && !watching.escape && !watching.sitting && task.follower!==watching){
+    roomPose(watching,'idle',dt);
+    const dx=actor.x-watching.x,dz=actor.z-watching.z;
+    if(dx*dx+dz*dz<6.25 && !watching.carry && !v.haircut)turnTo(watching,actor,dt);
+  }
   if(task.point) {
     v.wait=actor===v.person?0:.1;
     if(!reached(v,task,dt))return;
@@ -562,8 +604,9 @@ function tick(v,dt,time) {
     v.wait=.1;roomSeatStep(v.view,actor,task.seating,dt);
     if(task.seating.progress!==(task.seating.leaving?0:1))return;
   } else {
-    if(task.face)facePoint(v.view,actor,task.face);
-    actor.clip=task.clip;actor.stride=0;actor.time=(actor.time||0)+dt;
+    if(task.towards)turnTo(actor,task.towards,dt);
+    else if(task.face && !lineUp(v.view,task,dt))return;
+    roomPose(actor,task.clip,dt);
     v.wait=Math.max(.01,task.time);
     task.time-=dt;if(task.time>0)return;
   }
@@ -799,7 +842,7 @@ export function stepCounterOrder(sim,view,dt){
     if(o.employee){
       const seat=!o.packed && !o.counterOnly && !o.room.grocerySlots && diningTable(sim,view);
       if(seat && !view.claims.has(seat)){o.deliverToSeat(seat);return;}
-      facePoint(view,o.employee,floorAt(view,sim.player));
+      facePoint(view,o.employee,floorAt(view,sim.player),dt);
       if(Math.hypot(sim.player.x-o.employee.x,sim.player.z-o.employee.z)>2.65){
         o.away=(o.away||0)+dt;
         if(o.away>45){sim.shopping.cancelOrder();sim._say('Your uncollected order was canceled.');}
@@ -813,8 +856,8 @@ export function stepCounterOrder(sim,view,dt){
   if(task.point){if(!reached(o,task,dt))return;}
   else{
     if(task.actor!==sim.player){
-      if(task.face)facePoint(view,task.actor,task.face);
-      task.actor.clip=task.clip;task.actor.stride=0;task.actor.time=(task.actor.time||0)+dt;
+      if(task.face && !lineUp(view,task,dt))return;
+      roomPose(task.actor,task.clip,dt);
     }
     task.time-=dt;if(task.time>0)return;
   }

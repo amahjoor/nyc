@@ -53,16 +53,37 @@ export function seatApproach(player, seat, clear = () => true) {
   return route([point(across/divisor,front/divisor)]);
 }
 
+// A guest with a reserved aisle can sit at the near end of a banquette
+// and move along it. Time the turn by its walking distance, independently
+// of the bend at the knees. A long detour around the back of the seat
+// should not turn a one-second descent into several seconds of hovering.
+export function reserveSeatEntry(seat,pace){
+  const {path,fromX,fromZ}=seat;
+  const end=path.points.at(-1);
+  const across=((end?.x??fromX)-seat.x)*Math.cos(seat.heading)
+    -((end?.z??fromZ)-seat.z)*Math.sin(seat.heading);
+  const reach=seatApproachEnd(path,seat,fromX,fromZ);
+  const wide=seat.seatWidth>.75 && Math.abs(across)>reach*.63;
+  const turn=Math.max(.32,1.375*path.length/Math.max(.8,pace||1.32));
+  const sit=.794+Math.min(1,reach)*(wide?.85:.486);
+  seat.duration=turn+sit;
+  seat.entry={turn:turn/seat.duration,across,wide};
+}
+
 // Get alongside the cushion and turn before taking weight off the feet.
 // Running the same path backwards lets a second press interrupt the descent.
 export function stepSeating(player, seat, dt) {
   const direction = seat.leaving ? -1 : 1;
   seat.progress = Math.max(0, Math.min(1, seat.progress + direction * dt / seat.duration));
-  const align = ease(seat.progress / .4);
-  const weight = seat.weight = ease((seat.progress - .4) / .6);
+  const {entry}=seat,turn=entry?.turn??.4;
+  const align = ease(seat.progress / turn);
+  const settle=(seat.progress-turn)/(1-turn);
+  const settleAt = entry ? (entry.wide ? .66 : .918) : 1;
+  const weight = seat.weight = ease(settle/settleAt);
   const previousX = player.x, previousZ = player.z;
   const {points,length} = seat.path;
-  const finalLeg = seat.alignAtSeat ? seatApproachEnd(seat.path,seat,seat.fromX,seat.fromZ) : 0;
+  const toCentre=seat.alignAtSeat && !entry;
+  const finalLeg = toCentre ? seatApproachEnd(seat.path,seat,seat.fromX,seat.fromZ) : 0;
   const along = (length + finalLeg) * align;
   let x=seat.fromX, z=seat.fromZ, start=0;
   for (const p of points) {
@@ -71,12 +92,15 @@ export function stepSeating(player, seat, dt) {
     if (along<=p.distance) break;
     start=p.distance;
   }
-  const onCushion = seat.alignAtSeat ? finalLeg ? Math.max(0,Math.min(1,(along-length)/finalLeg)) : Number(align===1) : weight;
+  // Transfer weight before drawing the legs under the table. Without
+  // clearance reservations, reach the anchor before starting to sit.
+  const slide=entry?.wide?ease((settle-.264)/.736):entry?ease((settle-.084)/.862):weight;
+  const onCushion = toCentre ? finalLeg ? Math.max(0,Math.min(1,(along-length)/finalLeg)) : Number(align===1) : slide;
   player.x = x + (seat.x-x)*onCushion;
   player.z = z + (seat.z-z)*onCushion;
   player.y = seat.fromY + (seat.y-seat.fromY)*ease(seat.progress);
   player.angle = seat.fromAngle + seat.turn * align;
-  seat.stepSpeed = dt > 0 && seat.progress < .4 ? Math.hypot(player.x - previousX, player.z - previousZ) / dt : 0;
+  seat.stepSpeed = dt > 0 && seat.progress < turn ? Math.hypot(player.x - previousX, player.z - previousZ) / dt : 0;
 }
 
 // Measured from the standing eye to the seat plane. Use the same support

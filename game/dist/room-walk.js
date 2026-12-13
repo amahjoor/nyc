@@ -2,7 +2,10 @@ import { crossesFixture, DOOR, roomLocal, roomPoint } from './room.js';
 import { treadHeight } from './shop-entrance.js';
 import { clearTravel, pedestrianRadius, walkTowards } from './pedestrian-motion.js';
 import { stepSeating } from './seating.js';
-import { WALK_CLIP_SPEED } from './body-motion.js';
+import { walkingPace } from './body-motion.js';
+import { castGait } from './human-cast.js';
+
+const paceOf=actor=>walkingPace(castGait(actor.look?.member))*(actor.look?.height||1.76)/1.76;
 
 export function pathsFromDoor(room, step, radius, solids = room.things.filter(t => t.solid)) {
   const queue = [{ a: 0, b: .5, prev: null }], seen = new Set(['0,0.5']);
@@ -58,8 +61,18 @@ export function shopAisle(view) {
 }
 
 export const floorAt=(view,actor)=>roomLocal(view.plan,actor.x,actor.z);
-export function facePoint(view,actor,point) {
-  const [x,z]=roomPoint(view.plan,point.a,point.b);actor.heading=Math.atan2(x-actor.x,z-actor.z);
+export function facePoint(view,actor,point,dt) {
+  const [x,z]=roomPoint(view.plan,point.a,point.b),target=Math.atan2(x-actor.x,z-actor.z);
+  if(dt!==undefined && Number.isFinite(actor.heading)){
+    const delta=target-actor.heading,arc=Math.atan2(Math.sin(delta),Math.cos(delta));
+    const limit=(actor.peel?4.63:6.13)*dt;
+    if(Math.abs(arc)>limit){
+      actor.heading+=Math.sign(arc)*limit;
+      return false;
+    }
+  }
+  actor.heading=target;
+  return true;
 }
 
 export function peopleInRoom(view,actor) {
@@ -90,7 +103,7 @@ export function roomSeatStep(view,actor,seat,dt) {
   }
   Object.assign(actor,pose);
   actor.heading=pose.angle;
-  seat.stepTime=(seat.stepTime || 0)+seat.stepSpeed*dt/(WALK_CLIP_SPEED*(actor.look?.height||1.76)/1.76);
+  seat.stepTime=(seat.stepTime || 0)+seat.stepSpeed*dt/paceOf(actor);
   return true;
 }
 
@@ -128,27 +141,113 @@ export function roomWalkStep(view, actor, x, z, budget, others = peopleInRoom(vi
   return walked;
 }
 
+// The shop clock owns both actors while a service is in progress, even
+// on frames when one of them just watches the other. Never leave a blend
+// from the sidewalk at a fixed weight for the duration of a visit.
+export function roomPose(actor,clip,dt,advance=dt) {
+  if(actor.clip!==clip){
+    actor.from=actor.clip;actor.fromTime=actor.time||0;
+    actor.fade=actor.from && (clip==='walk' || clip==='idle')?1:0;
+    actor.clip=clip;
+  }
+  actor.fade=Math.max(0,(actor.fade||0)-dt*5.5);
+  if(actor.fade && actor.from==='idle')actor.fromTime=(actor.fromTime||0)+dt;
+  actor.time=(actor.time||0)+advance;
+  if(clip!=='walk')actor.stride=0;
+}
+
 export function walkingPose(actor,metres,dt) {
-  const walking=metres>dt*.08, pace=WALK_CLIP_SPEED*(actor.look?.height||1.76)/1.76;
-  actor.clip=walking?'walk':'idle';
-  actor.time=(actor.time||0)+(walking?metres/pace:dt);
+  const walking=metres>dt*.08, pace=paceOf(actor);
+  roomPose(actor,walking?'walk':'idle',dt,walking?metres/pace:dt);
   actor.stride=walking?Math.min(1,metres/(dt*pace)):0;
 }
 
 const leavingRoom=person=>person.escape || person.visit?.task?.phase==='leaving' ||
   person.visit?.task?.phase==='back to sidewalk' || person.visit?.interrupted || person.visit?.at>person.visit?.counter;
 
+// A player has no visit itinerary. If they reach the same narrow opening
+// from outside, an exiting shopper steps back into the aisle to let them
+// by, then lines up with the jamb before resuming the original route.
+export function shareDoorway(view,actor,route,dt) {
+  const player=view.player, room=view.plan;
+  if(player?.mode!=='walk' || actor===player || !route.path?.[route.at] ||
+     Math.abs((player.y??view.floor)-view.floor)>1.3)return false;
+  const at=floorAt(view,actor), next=route.path[route.at];
+  if(!route.yieldInside && (next.b>.56 || at.b<=0 || at.b>1.62))return false;
+  const p=floorAt(view,player), skew=room.skew||0;
+  const a=p.a+skew*p.b;
+  const approaching=p.b> -1.82 && p.b<(route.yieldInside?1.36:.11) && Math.abs(a)<.73;
+  if(!route.yieldInside && !approaching)return false;
+  if(!route.yieldInside){
+    const first=Math.sign(at.a+skew*at.b-a)||1;
+    const clear=shopAisle(view).clear;
+    choose: for(const side of [first,-first])for(const b of [.88,1.18,.58]){
+      const spot={a:.973*side-skew*b,b};
+      if(!insideWalls(room,at,spot,.32)||!clear(at,spot,.26))continue;
+      route.yieldInside=spot;break choose;
+    }
+    if(!route.yieldInside)return false;
+  }
+  const aim=approaching?route.yieldInside:{a:-skew*.51,b:.51};
+  const [x,z]=roomPoint(room,aim.a,aim.b);
+  const gap=Math.hypot(x-actor.x,z-actor.z);
+  if(gap<.04){
+    if(!approaching){delete route.yieldInside;return false;}
+    actor.stride=0;
+  }else{
+    const step=roomWalkStep(view,actor,x,z,Math.min(gap,(actor.look?.pace||1.35)*dt),undefined,null,null,dt);
+    if(!approaching && step<.0001){delete route.yieldInside;return false;}
+    if(view.door && at.b<.86){
+      const moved=floorAt(view,actor);
+      view.door.push(at.a+skew*at.b,at.b,moved.a+skew*moved.b,moved.b,.25,dt);
+    }
+  }
+  return true;
+}
+
 // An arriving customer waits beside the approach while someone comes out.
 // Keep the original route intact so the customer resumes as soon as it clears.
 export function yieldShopDoor(view,actor,dt){
   const room=view.plan,at=floorAt(view,actor),stairs=view.entry?.stairs;
   if(at.b>.14 || (!stairs && at.b<-2.4))return false;
-  const traffic=[...(view.visitors||[]),...(view.actors||[]),view.visitor];
+  const player=view.player;
+  // A runner approaching along the block can cover the whole landing
+  // between two decisions. Someone already past their line finishes going
+  // inside. Everyone else waits on the outer side of the approach.
+  let passing=false;
+  if(player?.mode==='walk' && Math.abs((player.y??view.floor)-view.floor)<1.3){
+    const vx=player.velocityX||0,vz=player.velocityZ||0;
+    const along=vx*room.tx+vz*room.tz,out=vx*room.nx+vz*room.nz;
+    const dx=actor.x-player.x,dz=actor.z-player.z;
+    if(Math.abs(along)>1.5 && Math.abs(out)<.29*Math.abs(along)){
+      const gap=(dx*room.tx+dz*room.tz)*Math.sign(along);
+      const time=gap/Math.abs(along);
+      const lane=at.b+dx*room.nx+dz*room.nz-out*Math.max(0,time);
+      passing=gap> -1.25 && time<.92 && lane<0 && lane> -2.35;
+      if(passing && at.b<=lane){
+        const wait=Math.max(-1.58,lane-.83);
+        actor.stride=0;
+        if(at.b>wait){
+          const x=actor.x+(at.b-wait)*room.nx,z=actor.z+(at.b-wait)*room.nz;
+          roomWalkStep(view,actor,x,z,dt*(actor.look?.pace||1.35),undefined,null,null,dt);
+        }
+        return true;
+      }
+    }
+  }
+  const traffic=[...(view.visitors||[]),...(view.actors||[]),view.visitor,player];
   if(!traffic.some(person=>{
-    if(!person || person===actor || person.gone || !leavingRoom(person))return false;
+    if(!person || person===actor || person.gone)return false;
+    const onFoot=person===player;
+    if(onFoot){
+      if(passing || player.mode!=='walk' || Math.abs((player.y??view.floor)-view.floor)>1.3)return false;
+    }else if(!leavingRoom(person))return false;
     const p=floorAt(view,person),a=p.a+(room.skew||0)*p.b;
+    // The player has no route. Reserve just the doorway and landing, so
+    // someone browsing a window or walking past won't stop the whole queue.
+    if(onFoot && p.b>=0)return p.b<1.42 && Math.abs(a)<.72;
     if(p.b>=0)return p.b<2 && Math.abs(a)<1.05;
-    if(!stairs)return p.b>-1.2 && Math.abs(a)<.75;
+    if(!stairs)return p.b>(onFoot?-1.65:-1.2) && Math.abs(a)<.75;
     const {s,t}=stairs.local(person.x,person.z);
     return s>=stairs.back && s<stairs.toe+.75 && Math.abs(t)<stairs.half;
   }))return false;
@@ -235,6 +334,7 @@ export function followRoute(view,actor,task,dt) {
   let left=dt*(actor.look?.pace||1.35);
   const room=view.plan;
   if(task.phase==='entering' && yieldShopDoor(view,actor,dt))return false;
+  if((task.phase==='leaving'||task.phase==='back to sidewalk') && shareDoorway(view,actor,task,dt))return false;
   if(task.yielding){
     const {guest,x,z}=task.yielding;
     if(guest.visit && !guest.sitting && !guest.escape && guest.visit.task?.actor!==guest && Math.hypot(guest.x-x,guest.z-z)>.04){
@@ -277,11 +377,18 @@ export function followRoute(view,actor,task,dt) {
           Math.hypot(x-other.x,z-other.z)<pedestrianRadius(actor)+pedestrianRadius(other)+.04 &&
           Math.hypot(other.x-actor.x,other.z-actor.z)<pedestrianRadius(actor)+pedestrianRadius(other)+.15;
         if(!others.some(beside)){
-          if(task.bestGap===undefined || remaining < task.bestGap-.04){task.bestGap=remaining;task.stuck=0;}
+          if(task.bestGap===undefined || remaining < task.bestGap-.04){task.bestGap=remaining;task.stuck=0;task.delay=0;}
           else task.stuck+=dt;
-          if(task.stuck>.55 && point.b>=0 && task.rise===undefined){
+          if(task.stuck>.55+(task.delay||0) && point.b>=0 && task.rise===undefined){
             task.yielding=makeRoom(view,actor,point,others);
             const route=!task.yielding && roomDetour(view,actor,point,others);
+            // Wait for a crossing server before taking a long route
+            // behind the counter. Re-evaluate once the lane can clear.
+            if(route && !task.delay && task.phase==='leaving' &&
+                route.some(p=>distance(p,point)>distance(next,point)+.72)){
+              task.delay=1.18;
+              return false;
+            }
             if(route)task.path=[...task.path.slice(0,task.at),...route,...task.path.slice(task.at+1)];
             task.bestGap=undefined;task.stuck=0;
           }

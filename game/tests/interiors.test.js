@@ -200,6 +200,24 @@ test('a player cannot walk through indoor staff or use the threshold to pass thr
   assert.ok(sim.player.z>npc.z+.6,'the same body spacing applies inside');
 });
 
+test('an exiting visitor clears a narrow door for the player and resumes without crossing through them',()=>{
+  for(const skew of [0,-.42,.42]){
+    const room={x:0,z:0,tx:1,tz:0,nx:0,nz:1,width:5,depth:6,things:[],skew};
+    const player={x:0,z:.088,y:0,mode:'walk'};
+    const exit={path:[{a:0,b:-.84},{a:0,b:-2.7}],phase:'back to sidewalk',at:0};
+    const guest={x:.637,z:-.13,y:0,look:{pace:1.4},visit:{task:exit}};
+    const view={plan:room,floor:0,door:new ShopDoor(),player,visitors:new Set([guest])};
+    for(let i=0;i<340 && exit.at<2;i++){
+      followRoute(view,guest,exit,1/60);
+      if(i>=25)player.z=Math.max(-2,player.z-.026);
+      assert.ok(Math.hypot(guest.x-player.x,guest.z-player.z)>.63);
+      if(i===38)assert.ok(guest.z<-.37 && guest.x>.74);
+    }
+    assert.equal(exit.at,2);
+    assert.equal(exit.yieldInside,undefined);
+  }
+});
+
 test('an arriving customer steps aside while another customer crosses the same door',()=>{
   const room={x:0,z:0,tx:1,tz:0,nx:0,nz:1,width:5,depth:6,things:[]};
   const entry={path:[{a:0,b:-.85},{a:0,b:1}],phase:'entering',at:0};
