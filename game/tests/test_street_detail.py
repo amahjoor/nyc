@@ -161,7 +161,9 @@ class StreetDetailImportTests(unittest.TestCase):
     def test_regions_keep_distinct_cells_and_deduplicate_whole_features(self):
         regions = DETAIL.coverage_regions(True)
         self.assertEqual({r["borough"] for r in regions}, {"Manhattan", "Brooklyn", "Queens", "Bronx", "Staten Island"})
-        self.assertEqual(len(regions), 7)
+        landscape = json.loads((ROOT / "dist/landscape-index.json").read_text())
+        expected = {"soho", "brooklyn-bridge"} | {r["id"] for r in landscape["regions"]}
+        self.assertCountEqual([r["id"] for r in regions], expected)
         row = source_row("curb")
         row["the_geom"]["coordinates"] = [[DETAIL.unproject(-1500, 20), DETAIL.unproject(1500, 20)]]
         features = DETAIL.convert_rows("curb", [row])

@@ -96,20 +96,20 @@ class LandscapeImportTests(unittest.TestCase):
             grid = json.loads(grid_path.read_text())
             features = json.loads((ROOT / "dist" / region["featuresUrl"]).read_text())
             self.assertEqual(grid["sourceId"], "nyc-dem-2017")
-            if region["id"] == "central-park":
+            if "heightsUrl" in grid:
                 encoding = grid["heightEncoding"]
                 self.assertEqual(encoding["type"], "uint16")
                 raw = (grid_path.parent / grid["heightsUrl"]).read_bytes()
                 self.assertEqual(len(raw), 2 * grid["width"] * grid["height"])
                 heights = (value * encoding["scale"] + encoding["offset"] for value, in struct.iter_unpack("<H", raw))
-                park_dir = ROOT / "dist/central-park"
+                park_dir = ROOT / "dist" / region["id"]
                 park = json.loads((park_dir / "park.json").read_text())
                 self.assertIn("citation", park["sources"]["crowns"])
                 trees = park["trees"]
                 self.assertGreater(trees["count"], 0)
                 self.assertEqual(trees["count"], region["stats"]["trees"])
                 self.assertEqual((park_dir / trees["url"]).stat().st_size, 2 * len(trees["record"]) * trees["count"])
-                minimum_water_samples = 1  # Small ponds use a single interior DEM sample.
+                minimum_water_samples = 1 if region["id"] == "central-park" else 3  # Small ponds in Central Park.
             else:
                 heights = grid["heights"]
                 self.assertEqual(len(heights), grid["width"] * grid["height"])
