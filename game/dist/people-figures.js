@@ -1,5 +1,6 @@
 import {counterShade,counterHands} from './counter-shade.js';
 import {createPhoneChecks,fitStreetPhone} from './street-phone.js';
+import {fitReader} from './reading-motion.js';
 import {fitManicure} from './manicure-motion.js';
 import {createConversation,gesture} from './conversation-motion.js';
 import {fitBrace,makeRoom} from './street-balance.js';
@@ -532,6 +533,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
           }
           for(const part of fitBarberHands(entry.rig,pose,cutting,matrix))props.add(part.tool,part.point,heading,part.rotation);
         }
+        else if(reading)fitReader(entry.rig,pose,actor.reading,matrix,dailyTime,props);
         else if(manicure){
           const brush=fitManicure(entry.rig,pose,actor.manicure,matrix,dailyTime,props,to.mesh.geometry,kept);
           if(brush)props.add('polishBrush',brush.point,heading,brush.rotation);

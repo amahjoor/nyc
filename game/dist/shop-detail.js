@@ -2,6 +2,7 @@ import {serveHot} from './lunch-line.js';
 import {comedorDetails,comedorFixture} from './comedor-detail.js';
 import {turnFixtures} from './rotating-fixtures.js';
 import {lightRoomSurface} from './room-finish.js';
+import {hallDetails,hallFixture} from './civic-detail.js';
 import {merchantFixture,wineLights} from './wine-display.js';
 import {studioLights,studioFixture} from './studio-detail.js';
 import {windowReveals} from './shop-reveals.js';
@@ -286,6 +287,7 @@ export function shopDetails(room,y) {
   const cafe=room.finish?.cafe;
   const newBar=cafe && cafe!=='roast';
   if(room.finish?.comedor)comedorDetails(model,room,turns);
+  else if(room.finish?.hall)hallDetails(model,room);
   else if(room.finish?.merchant)wineLights(model,room);
   else if(room.finish?.studio)studioLights(model,room);
   else if(room.finish?.diner)dinerDetails(model,room);
@@ -313,6 +315,7 @@ export function shopDetails(room,y) {
         return true;
       }
       if(room.finish?.comedor && comedorFixture(model,t,room))return true;
+      if(room.finish?.hall && hallFixture(model,t,room,crystal))return true;
       if(room.finish?.merchant && merchantFixture(model,t,room))return true;
       if(room.finish?.studio && studioFixture(model,t,room))return true;
       if(room.finish?.diner && dinerFixture(model,t,room))return true;

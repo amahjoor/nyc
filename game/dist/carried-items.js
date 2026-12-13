@@ -1,4 +1,5 @@
 import {propOwner} from './figure-view.js';
+import {bindReaders} from './reading-props.js';
 import {coffeeVessel} from './drink-motion.js';
 // Prop origins are the cup's centre and the tray's underside, in metres.
 import * as THREE from './vendor/three.module.min.js';
@@ -103,6 +104,10 @@ export function carriedItems(capacity,foodOnly=false,centreDrinks=false) {
   let releasePress;
   function ensure(key){
     if(batches[key])return true;
+    if(key==='readerBook'||key==='readerPage'){
+      releasePress=bindReaders(group,batches,capacity);
+      return true;
+    }
     if(key.startsWith('prep') || key.startsWith('pizza')){
       const parts=key.startsWith('pizza')?pizzaPieces(key):prepTool(key);
       if(!parts)return false;

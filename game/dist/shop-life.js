@@ -71,6 +71,19 @@ export function populateShop(view, tones) {
       }
     }
   }
+  const study=room.seats.filter(s=>s.reading);
+  if(study.length){
+    const first=Math.floor(random()*study.length);
+    let n=0;
+    for(let i=0;i<study.length && n<3;i++){
+      const seat=study[(i+first)%study.length];
+      if((i && random()<.56) || view.occupied.size>=room.seats.length-1)continue;
+      const actor=person(seat,true),table=seat.reading;
+      const [x,z]=roomPoint(room,seat.a+seat.da*.566,seat.b+seat.db*.566);
+      actor.reading={x,z,y:view.floor+table.h+.005,edition:(first+n)%4,clock:random()*17,period:7.8+random()*6.27};
+      view.occupied.add(seat);n++;
+    }
+  }
   for (const seat of room.seats) {
     if(seat.reading || seat.station || seat.fixture?.spa)continue;
     // Leave at least one place for the player.

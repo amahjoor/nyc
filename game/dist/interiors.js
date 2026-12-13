@@ -1,4 +1,5 @@
 import {counterMenu} from './counter-menu.js';
+import {furnishHall} from './civic-rooms.js';
 import {wineMerchant} from './wine-merchants.js';
 import {planNails} from './nail-studios.js';
 import { useRoomShade } from './shop-daylight.js';
@@ -252,15 +253,7 @@ const STYLES = {
     for (let b = 3.4; b < r.depth - 1.6; b += 1.8) r.panel(-1, b, 1.1, 1.5, 1.0, GOODS[(r.seed + Math.round(b)) % GOODS.length]);
     for (let b = 3.6; b < r.depth - 3.2; b += 1.3) for (const a of [-.8, .8]) r.add(a, b, .08, .08, .95, '#c9a23f');
   },
-  // A school, a library, a station house: a desk and somewhere to wait.
-  lobby(r) {
-    r.wall = '#ddd6c6'; r.floor = '#6f685e';
-    r.add(0, r.depth - 1.6, Math.min(4, r.width - 2), .8, 1.1, WOOD); r.staff(0, r.depth - .9, 0, -1);
-    const benchLength = Math.min(2, r.depth - 2.75);
-    const sides = r.depth < 5 ? [-1] : [-1, 1];
-    for (const side of sides) r.seat(side * (r.half - .9), Math.min(2.6, r.depth - 2.55 - benchLength/2), -side, 0, 0, '#3f4a5a', .9, benchLength);
-    r.panel(0, 0, Math.min(3, r.width - 2), .9, 1.6, '#2f5f9e');
-  },
+  lobby:furnishHall,
 };
 
 /** How many metres of building lie straight in from a front's door, up to 13. `inside(x, z)` says whether a point is within its building. */
