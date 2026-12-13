@@ -2,11 +2,25 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as THREE from '../dist/vendor/three.module.min.js';
+import { bikeGeometry, rotatingParts, dockingHardware } from '../dist/bicycle-model.js';
+import { cycleBalance, pedalPoint } from '../dist/cycling.js';
 import { createBikeShare, planBikeDocks, createBikeDocks, DOCKS } from '../dist/bikes.js';
 
 const data = JSON.parse(readFileSync(new URL('../dist/bikes.json', import.meta.url), 'utf8'));
 // A kerb along x at z = 0 with the roadway to the south, in reach of anything within 14 m of it.
 const kerb = (x, z) => Math.abs(z) <= 14 ? { x, z: 0, nx: 0, nz: 1, tx: 1, tz: 0 } : null;
+
+test('a station can leave a passage for the shop behind it',()=>{
+  const station={x:12,z:-2,docks:14,name:'A'};
+  const front={x:12,z:-3.8,tx:1,tz:0,nx:0,nz:1};
+  const [row]=planBikeDocks([station],kerb,[],[front]);
+  assert.ok(row && row.bikes.length===station.docks);
+  for(let i=0;i<row.docks;i++){
+    if(row.blocked&(1<<i))continue;
+    assert.ok(Math.abs(row.x+(i-(row.docks-1)/2)*DOCKS.pitch-front.x)>.94);
+  }
+  assert.ok(Math.abs(row.x+row.terminal-front.x)>.94);
+});
 
 test('the bundled stations are the city side of the system, each with its docks and its name', () => {
   assert.ok(data.stations.length > 1500 && data.stations.length < 4000, `${data.stations.length} stations`);
@@ -54,4 +68,64 @@ test('bikes stand in their docks on the sidewalk side of the kerb, nose to the r
   assert.deepEqual(docks.counts, original);
   assert.equal(docks.update([]), 0); assert.deepEqual(docks.counts, { bikes: 0, parts: 0 });
   docks.dispose(); small.dispose(); assert.equal(scene.children.length, 0);
+});
+
+test('the cycle frame, fittings and station hardware have complete surfaces and stable contacts',()=>{
+  const models=Object.values({...rotatingParts(),...dockingHardware()});
+  for(const personal of [true,false])for(const moving of [true,false]){
+    const frame=bikeGeometry(personal,moving);
+    frame.computeBoundingBox();
+    assert.ok(Math.abs(frame.boundingBox.min.y)<1e-6);
+    assert.equal(frame.attributes.finish.array.includes(4),!personal);
+    models.push(frame);
+  }
+  for(const model of models){
+    const count=model.attributes.position.count;
+    for(const attribute of Object.values(model.attributes)){
+      assert.equal(attribute.count,count);
+      assert.ok(attribute.array.every(Number.isFinite));
+    }
+    assert.ok(model.index.array.every(index=>index<count));
+    model.dispose();
+  }
+});
+
+test('the rotating rims and cranks leave the feet level and track the same bank',()=>{
+  const bike=createBikeDocks({capacity:1});
+  const [spokes,arms,pedals]=bike.rental.children[0].children;
+  const matrix=new THREE.Matrix4(),p=new THREE.Vector3();
+  for(const phase of [0,.54,2.63,5.17]){
+    bike.pedal(phase*2,phase);
+    for(let i=0;i<2;i++){
+      const side=i?1:-1;
+      spokes.getMatrixAt(i,matrix);
+      assert.ok(p.setFromMatrixPosition(matrix).distanceTo(new THREE.Vector3(0,.345,.52*side))<1e-6);
+      assert.ok(Math.abs(matrix.elements[6]-Math.sin(phase*2))<1e-6);
+      pedals.getMatrixAt(i,matrix);
+      const foot=new THREE.Vector3(...pedalPoint(side,phase));
+      assert.ok(p.setFromMatrixPosition(matrix).distanceTo(foot)<1e-6);
+      assert.equal(matrix.elements[5],1);
+      arms.getMatrixAt(i,matrix);
+      p.set(0,side*.075,0).applyMatrix4(matrix);
+      assert.ok(Math.abs(p.y-foot.y)+Math.abs(p.z-foot.z)<1e-5);
+    }
+  }
+  bike.dispose();
+});
+
+test('balancing through a turn is continuous at north and independent of frame rate',()=>{
+  const move=fps=>{
+    const state={footDown:1,balanceHeading:Math.PI-.1};
+    for(let i=1;i<=fps;i++)cycleBalance(state,Math.PI-.1+.3*i/fps-(i>fps/3?Math.PI*2:0),6,1/fps);
+    assert.equal(state.footDown,0);
+    assert.ok(state.bank<-.16 && state.bank>-.19);
+    cycleBalance(state,state.balanceHeading,0,.1);
+    assert.ok(state.footDown>0&&state.footDown<1);
+    const bank=state.bank;
+    cycleBalance(state,state.balanceHeading,0,.3);
+    assert.equal(state.footDown,1);
+    assert.ok(Math.abs(state.bank)<.012);
+    return bank;
+  };
+  assert.ok(Math.abs(move(24)-move(90))<1e-5);
 });

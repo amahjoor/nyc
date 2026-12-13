@@ -6,6 +6,10 @@
 // ten. Real stations mostly stand in the parking lane; here they are on the
 // sidewalk side of the kerb, because the game parks cars in that lane, and a
 // long station is cut to the docks that fit.
+import { streetShadows } from './street-shadows.js';
+import { blocksApproach } from './door-access.js';
+import { bikeGeometry, rotatingParts, bicyclePaint, dockingHardware } from './bicycle-model.js';
+export { bikeGeometry };
 import { pedalPoint } from './cycling.js';
 import * as THREE from './vendor/three.module.min.js';
 
@@ -30,13 +34,61 @@ export function createBikeShare(data = null) {
   };
 }
 
+// Keep the station within its uninterrupted stretch of kerb. Try nearby
+// shifts first, leaving gaps in the base plates only when a tree or lamp
+// still needs the space. Never renumber a slot when leaving a gap.
+function clearStation(row,edge,obstacles,fronts){
+  const pitch=DOCKS.pitch, w=row.docks*pitch*.5;
+  const before=edge.before??Infinity,after=edge.after??Infinity;
+  const gaps=[];
+  for(const prop of obstacles){
+    const dx=prop.x-row.x,dz=prop.z-row.z;
+    const a=dx*row.tx+dz*row.tz,b=dx*row.nx+dz*row.nz;
+    if(Math.abs(a)>w+8 || Math.abs(b)>1.48)continue;
+    const tree=prop.kind==='tree'||prop.kind==='sapling';
+    gaps.push({a,half:tree?1.46:.42+(prop.radius??.13)});
+  }
+  const doors=fronts.filter(f=>Math.abs(f.x-row.x)<w+11 && Math.abs(f.z-row.z)<w+11);
+  function obstructed(a) {
+    if(gaps.some(g=>Math.abs(a-g.a)<g.half))return true;
+    return doors.length && blocksApproach(doors,row.x+a*row.tx,row.z+a*row.tz,.33,.83,row.nx,row.nz);
+  }
+  if(!gaps.length && !doors.length && before>w+1.55 && after>w+.85)return true;
+  let best=Infinity;
+  const end=w+.32;
+  for(let j=0;j<=24;j++){
+    const offset=(j%2?1:-1)*Math.ceil(j/2)*pitch*.5;
+    for(const terminal of [-end,end]){
+      const kiosk=terminal+offset;
+      if(kiosk<.76-before || kiosk>after-.76 || obstructed(kiosk))continue;
+      let blocked=0,count=0,full=0;
+      for(let i=0;i<row.docks;i++){
+        const at=offset+(i-(row.docks-1)/2)*pitch;
+        if(at<.87-before || at>after-.87 || obstructed(at)){
+          blocked|=1<<i;count++;
+        } else if(row.bikes[i])full++;
+      }
+      if(count>row.docks-2 || (!full && row.bikes.some(Boolean)))continue;
+      const score=Math.abs(offset)+count*2.46+(terminal>0?.25:0);
+      if(score>=best)continue;
+      best=score;
+      row.blocked=blocked;
+      row.offset=offset;
+      row.terminal=terminal;
+    }
+  }
+  if(!Number.isFinite(best))return false;
+  row.x+=row.tx*row.offset;row.z+=row.tz*row.offset;
+  return true;
+}
+
 /**
  * Where each station's row of docks stands: { x, z, tx, tz, nx, nz, docks, bikes, station },
  * centred at (x, z), running along the kerb (tx, tz), with (nx, nz) toward the
  * roadway; `bikes` says which docks hold one. `kerb(x, z)` is as
  * street-props' snapToKerb() gives it, or null.
  */
-export function planBikeDocks(stations, kerb) {
+export function planBikeDocks(stations,kerb,obstacles=[],fronts=[]) {
   const rows = [];
   for (const station of stations) {
     const edge = kerb(station.x, station.z);
@@ -45,90 +97,40 @@ export function planBikeDocks(stations, kerb) {
     // The same docks are full every time: which, comes from where the station is.
     let state = (Math.imul(station.x | 0, 73856093) ^ Math.imul(station.z | 0, 19349663)) >>> 0 || 1;
     const bikes = Array.from({ length: docks }, () => { state = (Math.imul(state, 1664525) + 1013904223) >>> 0; return state / 4294967296 < .6; });
-    rows.push({ x: edge.x - edge.nx * DOCKS.setback, z: edge.z - edge.nz * DOCKS.setback, tx: edge.tx, tz: edge.tz, nx: edge.nx, nz: edge.nz, docks, bikes, station });
+    const row={ x: edge.x - edge.nx * DOCKS.setback, z: edge.z - edge.nz * DOCKS.setback, tx: edge.tx, tz: edge.tz, nx: edge.nx, nz: edge.nz, docks, bikes, station };
+    if(clearStation(row,edge,obstacles,fronts))rows.push(row);
   }
   return rows;
-}
-
-// One bike, its front wheel toward +z: two wheels, a heavy step-through frame, mudguards, saddle, bars and the rack in front.
-export function bikeGeometry(personal = false, moving = false) {
-  const parts = [], BLUE = personal ? [.49, .105, .055] : [.03, .16, .5], BLACK = [.03, .03, .035], GREY = [.45, .47, .5];
-  const add = (geometry, tone) => { const g = geometry.index ? geometry.toNonIndexed() : geometry; parts.push([g, tone]); };
-  const box = (w, h, d, x, y, z, tone, tilt = 0) => { const g = new THREE.BoxGeometry(w, h, d); if (tilt) g.rotateX(tilt); g.translate(x, y, z); add(g, tone); };
-  for (const z of [-.52, .52]) {
-    const tyre = new THREE.TorusGeometry(.31, .035, 6, 16); tyre.rotateY(Math.PI / 2); tyre.translate(0, .345, z); add(tyre, BLACK);
-    if (personal) continue;
-    const guard = new THREE.TorusGeometry(.36, .02, 4, 10, Math.PI * .9); guard.rotateY(Math.PI / 2); guard.rotateX(z > 0 ? -.2 : .2); guard.translate(0, .345, z); add(guard, BLUE);
-  }
-  function tube(a,b,r,tone,topRadius=r){
-    const start=new THREE.Vector3(...a),end=new THREE.Vector3(...b),dir=end.clone().sub(start);
-    const g=new THREE.CylinderGeometry(topRadius,r,dir.length(),6);
-    g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,1,0),dir.normalize()));
-    g.translate((a[0]+b[0])/2,(a[1]+b[1])/2,(a[2]+b[2])/2);add(g,tone);
-  }
-  const crank=[0,.395,-.03],seat=[0,.90,-.25],head=[0,.89,.38];
-  tube(crank,head,personal ? .023 : .054,BLUE);
-  tube(crank,seat,.029,BLUE);tube(seat,[0,.995,-.28],.02,GREY);
-  if(personal)tube(seat,head,.022,BLUE);
-  else tube([0,.59,-.12],[0,.75,.34],.031,BLUE);
-  tube([0,.72,.43],head,.037,BLUE);tube(head,[0,1.08,.36],.018,GREY);
-  for(const side of [-1,1]){
-    const back=[side*.06,.345,-.52],front=[side*.055,.345,.52];
-    tube(back,[side*.064,.395,-.03],.016,BLUE);tube(back,seat,.017,BLUE);
-    tube(front,[side*.035,.75,.43],.022,BLUE,.028);
-    tube([side*.17,1.08,.36],[side*.264,1.08,.36],.019,BLACK);
-  }
-  const chainWheel=new THREE.CylinderGeometry(.086,.086,.016,12);
-  chainWheel.rotateZ(Math.PI/2);chainWheel.translate(-.084,.395,-.03);add(chainWheel,GREY);
-  tube([-.085,.472,-.03],[-.085,.39,-.52],.007,BLACK);
-  tube([-.085,.318,-.03],[-.085,.31,-.52],.007,BLACK);
-  box(.2,.06,.28,0,1.0,-.28,BLACK);box(.51,.028,.035,0,1.08,.36,GREY);
-  if(!personal){
-    const rack=[0,.80,.62];
-    tube([0,.82,.405],rack,.016,GREY);
-    box(.33,.023,.27,0,.805,.60,GREY);
-    for(const side of [-1,1]){
-      tube([side*.055,.345,.52],[side*.15,.80,.68],.012,GREY);
-      tube([side*.15,.81,.49],[side*.15,.94,.57],.013,GREY);
-      tube([side*.15,.94,.57],[side*.15,.94,.71],.013,GREY);
-    }
-    tube([-.15,.94,.71],[.15,.94,.71],.013,GREY);
-    if(!moving)box(.04,.3,.04,0,.2,-.1,GREY,.5);
-  }
-  if(!moving){
-    for (const z of [-.52,.52]) for(let i=0;i<4;i++)box(.013,.59,.012,0,.345,z,GREY,i*Math.PI/4);
-    for(const side of [-1,1]){const [x,y,z]=pedalPoint(side,0);box(.1,.032,.085,x,y,z,BLACK);}
-  }
-  const position = [], normal = [], color = [];
-  for (const [g, tone] of parts) { const p = g.attributes.position, n = g.attributes.normal; for (let i = 0; i < p.count; i++) { position.push(p.getX(i), p.getY(i), p.getZ(i)); normal.push(n.getX(i), n.getY(i), n.getZ(i)); color.push(...tone); } g.dispose(); }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(position, 3)); geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3)); geometry.setAttribute('color', new THREE.Float32BufferAttribute(color, 3));
-  return geometry;
 }
 
 // Spokes, crank arms and flat pedal platforms share three draws for all riders.
 export function createBikeParts(parent,capacity){
   const group=new THREE.Group();parent?.add(group);
   const steel=new THREE.MeshStandardMaterial({color:0x9dabad,roughness:.49,metalness:.5});
-  function batch(w,h,d,paint,multiplier){
-    const mesh=new THREE.InstancedMesh(new THREE.BoxGeometry(w,h,d),paint,capacity*multiplier);
-    mesh.frustumCulled=false;mesh.count=0;group.add(mesh);return mesh;
+  function batch(geometry,paint,multiplier){
+    const mesh=new THREE.InstancedMesh(geometry,paint,capacity*multiplier);
+    mesh.frustumCulled=false;mesh.receiveShadow=true;mesh.count=0;group.add(mesh);return mesh;
   }
-  const spokes=batch(.014,.60,.012,steel,8),arms=batch(.025,.15,.026,steel,2);
-  const pedals=batch(.10,.030,.09,new THREE.MeshStandardMaterial({color:0x323436}),2);
+  const {wheel:lace,platform}=rotatingParts(),partsPaint=bicyclePaint();
+  const spokes=batch(lace,partsPaint,2),arms=batch(new THREE.BoxGeometry(.023,.15,.022),steel,2);
+  const pedals=batch(platform,partsPaint,2);
   const local=new THREE.Object3D(),base=new THREE.Object3D(),matrix=new THREE.Matrix4();
   function place(mesh,x,y,z,roll=0){
     local.position.set(x,y,z);local.rotation.x=roll;local.updateMatrix();
     matrix.multiplyMatrices(base.matrix,local.matrix);mesh.setMatrixAt(mesh.count++,matrix);
   }
   return {
+    dispose(){
+      for(const mesh of group.children){mesh.dispose();mesh.geometry.dispose();}
+      steel.dispose();partsPaint.dispose();group.removeFromParent();
+    },
     reset(){for(const mesh of group.children)mesh.count=0;},
     draw(x,y,z,heading,wheel,phase,scale=1,lean=0){
       base.position.set(x,y,z);base.scale.setScalar(scale);base.rotation.set(0,heading,lean,'YXZ');base.updateMatrix();
-      for(const axle of [-.52,.52])for(let i=0;i<4;i++)place(spokes,0,.345,axle,wheel+i*Math.PI/4);
+      for(const axle of [-.52,.52])place(spokes,0,.345,axle,wheel);
       for(const side of [-1,1]){
         const [px,py,pz]=pedalPoint(side,phase);
-        place(pedals,px,py,pz);place(arms,px*.77,(py+.395)/2,(pz-.03)/2,phase);
+        place(pedals,px,py,pz);place(arms,px*.62,(py+.395)/2,(pz-.03)/2,phase);
       }
       for(const mesh of group.children)mesh.instanceMatrix.needsUpdate=true;
     }
@@ -138,56 +140,85 @@ export function createBikeParts(parent,capacity){
 /** Draw the rows of planBikeDocks(). */
 export function createBikeDocks({ scene = null, heightAt = () => 0, capacity = 240 } = {}) {
   const group = new THREE.Group(); group.name = 'Citi Bike stations'; scene?.add(group);
-  const bike = bikeGeometry(), paint = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .5, metalness: .3 }); paint.name = 'Citi Bike';
+  const bike = bikeGeometry(), paint = bicyclePaint(); paint.name = 'Citi Bike';
   const rental = new THREE.Mesh(bikeGeometry(false,true), paint); rental.name = 'Borrowed Citi Bike';
-  rental.visible = false; rental.castShadow = true; scene?.add(rental);
+  rental.visible = false; rental.receiveShadow = true; rental.castShadow = true; scene?.add(rental);
   const sharedFrame=rental.geometry;
   let personalFrame;
   const parts=createBikeParts(rental,1);
   const available = [];
-  const bikes = new THREE.InstancedMesh(bike, paint, capacity); bikes.name = 'Citi Bikes'; bikes.count = 0; bikes.frustumCulled = false; bikes.castShadow = true;
-  const box = new THREE.BoxGeometry(1, 1, 1), steel = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .6, metalness: .4 }); steel.name = 'Citi Bike docks';
-  const posts = new THREE.InstancedMesh(box, steel, capacity * 2 + 64); posts.name = 'Citi Bike docks'; posts.count = 0; posts.frustumCulled = false; posts.castShadow = true;
-  group.add(bikes, posts);
-  const matrix = new THREE.Matrix4(), place = new THREE.Vector3(), turn = new THREE.Quaternion(), size = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), up = new THREE.Vector3(0, 1, 0), colour = new THREE.Color();
+  const bikes = new THREE.InstancedMesh(bike, paint, capacity); bikes.name = 'Citi Bikes'; bikes.count = 0; streetShadows(bikes,.025); bikes.castShadow = bikes.receiveShadow = true;
+  const steel=new THREE.MeshStandardMaterial({color:0x484f57,roughness:.55,metalness:.56});
+  function batch(name,geometry,material,count){
+    const mesh=new THREE.InstancedMesh(geometry,material,count);
+    mesh.name=name;mesh.count=0;mesh.castShadow=mesh.receiveShadow=true;
+    group.add(mesh);
+    return mesh;
+  }
+  const fittings=dockingHardware();
+  const posts=batch('Citi Bike docks',fittings.dock,paint,capacity);
+  const signals=batch('Dock indicators',fittings.reader,paint,capacity);
+  const stands=batch('Citi Bike terminals',fittings.kiosk,paint,capacity);
+  const plinth=batch('Citi Bike plates',new THREE.BoxGeometry(1,1,1),steel,capacity*2);
+  group.add(bikes);
+  const matrix=new THREE.Matrix4(),place=new THREE.Vector3(),turn=new THREE.Quaternion(),size=new THREE.Vector3();
+  const up=new THREE.Vector3(0,1,0),ready=new THREE.Color(0x29f99c),empty=new THREE.Color(0x7b92bd);
   return {
     group, rental, available,
     setPersonal(personal){rental.geometry=personal ? (personalFrame??=bikeGeometry(true,true)) : sharedFrame;},
     pedal(wheel,phase){parts.reset();parts.draw(0,0,0,0,wheel,phase);},
-    get counts() { return { bikes: bikes.count, parts: posts.count }; },
+    get counts() { return { bikes: bikes.count, parts: posts.count+signals.count+stands.count+plinth.count }; },
     /** Returns how many stations were drawn whole. */
     update(rows, borrowedId = null) {
-      let b = 0, p = 0, whole = 0;
+      for(const mesh of group.children)mesh.count=0;
       available.length = 0;
       for (const row of rows) {
-        if (b + row.docks > capacity) break;
+        if (posts.count + row.docks > capacity) break;
         // A bike's front wheel, and its dock, are toward the roadway.
         const facing = Math.atan2(row.nx, row.nz);
-        const part = (along, out, y, w, h, d, hex) => {
-          const x = row.x + row.tx * along + row.nx * out, z = row.z + row.tz * along + row.nz * out;
-          place.set(x, heightAt(x, z) + y, z); turn.setFromAxisAngle(up, facing); size.set(w, h, d); matrix.compose(place, turn, size);
-          posts.setMatrixAt(p, matrix); posts.setColorAt(p, colour.setHex(hex)); p++;
-        };
-        for (let i = 0; i < row.docks; i++) {
-          const along = (i - (row.docks - 1) / 2) * DOCKS.pitch;
-          part(along, .78, .4, .16, .8, .22, 0x9da3a8); part(along, .78, .83, .2, .06, .26, 0x2a2c30);
-          if (!row.bikes[i]) continue;
-          const id = `${row.station.x},${row.station.z}/${i}`;
-          if (id === borrowedId) continue;
-          const x = row.x + row.tx * along, z = row.z + row.tz * along;
-          const y = heightAt(x, z);
-          available.push({ id, x, y, z, angle: facing });
-          place.set(x, y, z); turn.setFromAxisAngle(up, facing); matrix.compose(place, turn, one); bikes.setMatrixAt(b++, matrix);
+        turn.setFromAxisAngle(up,facing);
+        function part(mesh,along,out,y=0,w=1,h=1,d=1){
+          const x=row.x+row.tx*along+row.nx*out,z=row.z+row.tz*along+row.nz*out;
+          place.set(x,heightAt(x,z)+y,z);
+          matrix.compose(place,turn,size.set(w,h,d));
+          mesh.setMatrixAt(mesh.count++,matrix);
         }
-        // The plate the docks stand on, and the pay kiosk at one end.
-        part(0, .55, .03, row.docks * DOCKS.pitch + .3, .06, .7, 0x4a4e52);
-        const end = -(row.docks / 2) * DOCKS.pitch - .45;
-        part(end, .6, 1.05, .34, 2.1, .2, 0x2a2c30); part(end, .6, 1.5, .36, .7, .22, 0x1c4f9c);
-        whole++;
+        let start=0;
+        const base=to=>{
+          if(start<to){
+            const mid=(start+to-row.docks)*.5*DOCKS.pitch;
+            part(plinth,mid,.889,.014,(to-start)*DOCKS.pitch+.15,.028,.433);
+          }
+          start=to+1;
+        };
+        for(let i=0;i<row.docks;i++){
+          if(row.blocked & (1<<i)){base(i);continue;}
+          const along=(i-(row.docks-1)/2)*DOCKS.pitch;
+          const id=`${row.station.x},${row.station.z}/${i}`;
+          const parked=row.bikes[i]&&id!==borrowedId;
+          part(posts,along,.983);
+          signals.setColorAt(signals.count,parked?ready:empty);
+          signals.setMatrixAt(signals.count++,matrix);
+          if(!parked)continue;
+          part(bikes,along,0);
+          available.push({id,x:place.x,y:place.y,z:place.z,angle:facing});
+        }
+        base(row.docks);
+        const end=row.terminal ?? (-(row.docks/2)*DOCKS.pitch-.32);
+        part(plinth,end,.739,.023,.509,.046,.623);
+        part(stands,end,.739);
       }
-      bikes.count = b; posts.count = p; bikes.instanceMatrix.needsUpdate = posts.instanceMatrix.needsUpdate = true; if (posts.instanceColor) posts.instanceColor.needsUpdate = true;
-      return whole;
+      for(const mesh of group.children){
+        mesh.instanceMatrix.needsUpdate=true;
+        if(mesh.count)mesh.computeBoundingSphere();
+      }
+      if (signals.instanceColor)signals.instanceColor.needsUpdate=true;
+      return stands.count;
     },
-    dispose() { sharedFrame.dispose(); personalFrame?.dispose(); bike.dispose(); box.dispose(); paint.dispose(); steel.dispose(); bikes.dispose(); posts.dispose(); group.removeFromParent(); rental.removeFromParent(); },
+    dispose(){
+      parts.dispose();sharedFrame.dispose();personalFrame?.dispose();
+      for(const mesh of group.children){mesh.dispose();mesh.geometry.dispose();}
+      steel.dispose();paint.dispose();group.removeFromParent();rental.removeFromParent();
+    },
   };
 }

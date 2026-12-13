@@ -147,12 +147,13 @@ export function writeMovements(motion) {
   const scull={upperarm_l:['z',-44,'y',-32],upperarm_r:['z',44,'y',32],lowerarm_l:['x',55],lowerarm_r:['x',55],
     thigh_l:['x',-29],calf_l:['x',62],thigh_r:['x',7],calf_r:['x',27]};
   motion.define('treadWater',{seconds:1.9,loop:true,base:'idle',keys:[[0,scull],[.95,mirror(scull)]]});
-  const cycling={ '+spine_01':['x',31], upperarm_l:['z',-62,'y',-40],upperarm_r:['z',62,'y',40] };
+  const cycling={ '+spine_01':['x',29], '+neck_01':['x',-16], '+Head':['x',-4], upperarm_l:['z',-62,'y',-40],upperarm_r:['z',62,'y',40] };
   const crank={thigh_l:['x',-84],calf_l:['x',107],foot_l:['x',-12],
     thigh_r:['x',-31],calf_r:['x',43],foot_r:['x',-8]};
   motion.define('cycle',{seconds:.92,loop:true,base:'idle',keys:[
     [0,{...cycling,...crank}], [.46,{...cycling,...mirror(crank)}]]});
-  motion.define('cycleStop',{seconds:.92,loop:true,base:'cycle',keys:[[0,{}]]});
+  motion.define('cycleStop',{seconds:.92,loop:true,base:'cycle',keys:[
+    [0,{'+spine_01':['x',-12],'+neck_01':['x',8],'+Head':['x',2]}]]});
   // Centre the hips above the mount. Spread the knees outside the saddle,
   // leave the boots in the stirrups, and bring both hands up to the reins.
   const reins={hips:[],spine_01:['x',4],spine_02:[],spine_03:[],Head:[],

@@ -114,7 +114,7 @@ import { createDining, planDining, createDiningMesh, seatsOf } from './dining.js
 import { planStands, vendorOf, createStandMesh } from './stands.js';
 import { createCollection, planTrash, createTrashMesh } from './trash.js';
 import { aboveTheStreet } from './aloft.js';
-import { fitCyclist, PEDAL_PERIOD } from './cycling.js';
+import { cycleBalance, fitCyclist, PEDAL_PERIOD } from './cycling.js';
 import { indexBikeLanes, createLaneMarkings, bikeLaneParking } from './bike-lanes.js';
 import { createBikeTraffic } from './bike-traffic.js';
 import { createSkateboard } from './skateboard.js';
@@ -401,7 +401,8 @@ let viewHeight=0, aloft=false;
 // The week starts on today's real weekday and moves on a day each time the game's clock passes midnight.
 let collection=null, trashMesh=null, weekday=(new Date().getDay()+6)%7, clockWas=null;
 // Citi Bike: the stations, and the docks drawn nearby.
-let bikeWheel=0,bikePedal=0;
+let bikeWheel=0,bikePedal=0,bikeStopPose;
+const bikeStance={bank:0,footDown:1,balanceHeading:null};
 let boardMesh=null, bikeLanes=null, bikeTraffic=null, cycleRoutes=null, laneSurfaceRevision=0;
 let bikeShare=null, bikeDocks=null, bikeRows=[], borrowedDock=null;
 let subwayVisit=null, subwayView=null, previewPortal=null, subway=null, subwayStairs=null, stairHere=null, kerbIndex=null, kerbsFor=null;
@@ -2213,8 +2214,15 @@ function showPlayer(dt,p,floor,eyeView,riding) {
     }else moves.sample(clip,time,pose);
   }
   else if(p.mode==='bike'){
-    moves.sample(p.speed<.18?'cycleStop':'cycle',bikePedal,pose);
+    const weight=bikeStance.footDown;
+    moves.sample(weight===1?'cycleStop':'cycle',bikePedal,pose);
+    if(weight>0 && weight<1){
+      bikeStopPose??=moves.newPose();
+      moves.sample('cycleStop',bikePedal,bikeStopPose);
+      moves.blend(pose,bikeStopPose,weight*weight*(3-2*weight),pose);
+    }
     mesh.position.y=floor;
+    mesh.rotateZ(bikeStance.bank);
   }
   else if(skating){
     const clip=p.board.grind||p.board.manual?'skateBalance':p.board.pushing?'skatePush':'skateRoll';
@@ -2272,7 +2280,7 @@ function showPlayer(dt,p,floor,eyeView,riding) {
     fitPitchFeet(playerBody.rig,playerFitted,(x,z)=>sportsCourts.floorAt(pickup.courtId,p.x+x*cos+z*sin,p.z-x*sin+z*cos)-p.y);
   }
   if(p.pickupHands)fitBasketballHands(playerBody.rig,playerFitted,p.pickupHands);
-  if(p.mode==='bike')fitCyclist(playerBody.rig,playerFitted,bikePedal*2*Math.PI/PEDAL_PERIOD,p.speed<.18);
+  if(p.mode==='bike')fitCyclist(playerBody.rig,playerFitted,bikePedal*2*Math.PI/PEDAL_PERIOD,bikeStance.footDown);
   if(p.reaction?.fall && !ending)fitFallPose(playerBody.rig,playerFitted,p.reaction,p.angle);
   playerBody.pose(playerFitted);
   fitStrikeContact(playerBody,sim.meleeAction);
@@ -2901,6 +2909,8 @@ function syncScene(dt,controls,fieldApproach) {
   const openRide=type==='scooter'||type==='motorcycle'||type==='kayak';
   phoneHand?.advance(dt,Boolean(phone?.open && !sim.ending),phone?.pressPhase==='pressing',firstPersonActive());
   transportScene.update(p,elapsed,started&&!cityView,eyeView);
+  if(cycling)cycleBalance(bikeStance,p.angle,p.speed,dt);
+  else if(bikeStance.balanceHeading!==null)Object.assign(bikeStance,{bank:0,footDown:1,balanceHeading:null});
   if(bikeDocks){
     const id=sim.bike?.id??null;
     if(id!==borrowedDock){
@@ -2911,7 +2921,7 @@ function syncScene(dt,controls,fieldApproach) {
       const at=cycling?p:sim.bike;
       if(cycling){bikeDocks.rental.scale.setScalar((playerBody?.rig.height||PLAYER_LOOK.height||1.76)/1.76);bikeWheel+=dt*p.speed/(.345*bikeDocks.rental.scale.x);bikePedal+=dt*Math.min(1.55,Math.abs(p.speed)/4.3);}
       bikeDocks.pedal(bikeWheel,bikePedal*2*Math.PI/PEDAL_PERIOD);
-      bikeDocks.rental.position.set(at.x,at.y,at.z);bikeDocks.rental.rotation.y=at.angle;
+      bikeDocks.rental.position.set(at.x,at.y,at.z);bikeDocks.rental.rotation.set(0,at.angle,bikeStance.bank,'YXZ');
     }
   }
   if(sim.room&&!sim.seat&&sim.doorway?.take?.heading!=null)p.angle=sim.doorway.take.heading;
@@ -4106,7 +4116,9 @@ function frame(now) {
       }
       if(bikeShare&&bikeDocks){
         if(walks!==kerbsFor){kerbsFor=walks;kerbIndex=indexKerbs(walks);}
-        bikeRows=planBikeDocks(bikeShare.near(lit.x,lit.z,200),(x,z)=>snapToKerb(kerbIndex,x,z,14));
+        const obstacles=sim.streetObjects.groups;
+        bikeRows=planBikeDocks(bikeShare.near(lit.x,lit.z,200),(x,z)=>snapToKerb(kerbIndex,x,z,14),
+          [...(obstacles.get('tree')||[]),...(obstacles.get('lamp')||[])],fronts);
         bikeDocks.update(bikeRows,borrowedDock);
       }
       if(dining&&diningMesh){
@@ -4875,7 +4887,7 @@ async function boot() {
   diningMesh=createDiningMesh({scene,heightAt:groundHeight});standMesh=createStandMesh({scene,heightAt:groundHeight});
   loadData('dining.json').then(data=>{dining=createDining(data);frontsFor=null;}).catch(()=>{});
   boardMesh=createSkateboard();scene.add(boardMesh);
-  bikeDocks=createBikeDocks({scene,heightAt:groundHeight});
+  bikeDocks=createBikeDocks({scene,heightAt:pavingHeight});
   sim.dockedBikes=bikeDocks.available;
   loadData('bikes.json').then(data=>{bikeShare=createBikeShare(data);frontsFor=null;}).catch(()=>{});
   loadData('sheds.json').then(data=>{sheds=createSheds(data);frontsFor=null;}).catch(()=>{});

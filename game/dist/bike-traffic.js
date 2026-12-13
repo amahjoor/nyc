@@ -2,8 +2,9 @@
 // offset wheel tracks of two blocks which share a mapped intersection.
 import * as THREE from './vendor/three.module.min.js';
 import { receiveImpulse, stepImpulse } from './character-physics.js';
+import { bicyclePaint } from './bicycle-model.js';
 import { bikeGeometry, createBikeParts } from './bikes.js';
-import { PEDAL_PERIOD } from './cycling.js';
+import { cycleBalance, PEDAL_PERIOD } from './cycling.js';
 import { lanePoint } from './bike-lanes.js';
 import { vehicleAspect, stopDistance } from './signal-plan.js';
 
@@ -116,11 +117,11 @@ function nearestAlong(lane,focus) {
 export function createBikeTraffic({scene,index,heightAt,appearance,onDisplaced,onCrash,onBell,capacity=14,random=Math.random}) {
   const riders=[],bicycles=[],figures=[],matrix=new THREE.Object3D(),meshes=[];
   const parts=createBikeParts(scene,capacity);
-  const paint=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.55,metalness:.26});
+  const paint=bicyclePaint();
   for(const personal of [false,true]){
-    const mesh=new THREE.InstancedMesh(bikeGeometry(personal,true),paint,capacity);
+    const mesh=new THREE.InstancedMesh(bikeGeometry(personal,true,false),paint,capacity);
     mesh.name=personal?'Commuter bicycles':'Citi Bike riders';mesh.count=0;
-    mesh.frustumCulled=false;mesh.castShadow=true;scene?.add(mesh);meshes.push(mesh);
+    mesh.frustumCulled=false;mesh.castShadow=mesh.receiveShadow=true;scene?.add(mesh);meshes.push(mesh);
   }
   let counter=0,spawnIn=0,origin=null;
   function spawn(focus,context){
@@ -158,7 +159,7 @@ export function createBikeTraffic({scene,index,heightAt,appearance,onDisplaced,o
       }else{
         bike.lean=Math.max(0,bike.lean-dt*1.9);
         if(!bike.lean){
-          Object.assign(r,{x:bike.x,y:bike.y,z:bike.z,heading:bike.heading,crash:null,footDown:1});
+          Object.assign(r,{x:bike.x,y:bike.y,z:bike.z,heading:bike.heading,crash:null,footDown:1,bank:0,balanceHeading:bike.heading});
         }
       }
     }
@@ -219,8 +220,7 @@ export function createBikeTraffic({scene,index,heightAt,appearance,onDisplaced,o
     const y=heightAt(direction.x,direction.z,r.edge.lane.level);
     if(y!=null){r.x=direction.x;r.z=direction.z;r.y=y;}
     if(r.speed>.04)r.heading=Math.atan2(direction.dx,direction.dz);
-    const stopped=r.speed<.18?1:0;
-    r.footDown=(r.footDown||0)+Math.max(-dt*3.5,Math.min(dt*3.5,stopped-(r.footDown||0)));
+    cycleBalance(r,r.heading,r.speed,dt);
     r.wheel+=r.speed*dt/(.345*((r.look.height||1.76)/1.76));
     r.pedal+=dt*Math.min(1.55,r.speed/4.3);
   }
@@ -260,7 +260,7 @@ export function createBikeTraffic({scene,index,heightAt,appearance,onDisplaced,o
     while(remaining>1e-6){const slice=Math.min(remaining,1/30);for(const r of riders)if(!r.abandoned)step(r,slice,context);remaining-=slice;}
     for(const r of riders){
       const scale=(r.look.height||1.76)/1.76;
-      const bike=r.crash||r,lean=r.crash?.lean||0;
+      const bike=r.crash||r,lean=r.crash?.lean??r.bank??0;
       bicycles.push({id:'rider-bike-'+r.id,x:bike.x,y:bike.y,z:bike.z,angle:bike.heading,personal:Boolean(r.style),owner:r});
       r.leaveBike??=()=>abandon(r);
       matrix.scale.setScalar(scale);matrix.position.set(bike.x,bike.y,bike.z);matrix.rotation.set(0,bike.heading,lean,'YXZ');matrix.updateMatrix();
