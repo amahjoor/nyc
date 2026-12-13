@@ -860,6 +860,19 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
   }
 
   function followCorner(person, turn) {
+    // Plaza walks start inside the surveyed paving. A short link to one
+    // can still be several metres long. Keep the departure run until the
+    // walker reaches the new surface, without waiting at a traffic light.
+    if(turn.run.plaza && turn.run.plaza!==person.run.plaza){
+      const landing=crossingLanding(person,turn);
+      const distance=Math.hypot(landing.x-person.x,landing.z-person.z);
+      if(distance>.06){
+        person.hop={...turn,from:[person.x,person.z],to:[landing.x,landing.z],distance};
+        person.landing=landing;person.crossStep=null;person.crossStall=0;
+        person.state='cross';person.progress=0;
+        return;
+      }
+    }
     person.run=turn.run;
     person.s=turn.end?turn.run.length:0;
     person.way=turn.end?-1:1;
@@ -927,10 +940,10 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
       return Math.hypot(x-person.x,z-person.z)<5 && !bodyBlocked(person,x,z) &&
         !bodyBlocked(person,(x+person.x)*.5,(z+person.z)*.5);
     });
+    person.state='walk';person.hop=null;person.queuePoint=null;person.curbSpot=null;person.crossingPatience=null;
     if(turn)followCorner(person,turn);
     else person.way=-person.way;
     person.s=projectRun(person.run,person.x,person.z).s;
-    person.state='walk';person.hop=null;person.queuePoint=null;person.curbSpot=null;person.crossingPatience=null;
   }
 
   function chooseCornerLink(person, end) {
@@ -1044,7 +1057,7 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
       // A little quicker than on the sidewalk, as people are with traffic waiting.
       const {s,lane,x,z}=person.landing || crossingLanding(person,hop);
       const goal=person.crossStep || {x,z}, before=Math.hypot(goal.x-person.x,goal.z-person.z);
-      walkTowards(person,goal.x,goal.z,person.look.pace*1.15*dt,others,(x,z)=>!bodyBlocked(person,x,z),others,dt);
+      walkTowards(person,goal.x,goal.z,person.look.pace*(hop.kind==='turn'?1:1.15)*dt,others,(x,z)=>!bodyBlocked(person,x,z),others,dt);
       const dx = hop.to[0]-hop.from[0], dz = hop.to[1]-hop.from[1];
       person.progress = clamp(((person.x-hop.from[0])*dx+(person.z-hop.from[1])*dz)/(hop.distance*hop.distance),0,1);
       const remaining=Math.hypot(x-person.x,z-person.z);

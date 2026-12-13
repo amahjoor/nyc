@@ -112,13 +112,33 @@ test('the local crowd occupies the Broadway plazas and peaks in the sampled dayt
   const onPlaza = () => crowd.people.filter((p) => p.run?.plaza);
   tick(4.5, 0);
   const dawn = onPlaza().length;
-  for (let i = 1; i <= 90; i++) tick(13.5, i * .05);
+  const approaching=new Map();
+  for (let i=1;i<=90;i++){
+    tick(13.5,i*.05);
+    for(const person of crowd.people){
+      if(person.state!=='cross' || person.hop?.kind!=='turn' || !person.hop.run.plaza)continue;
+      const next=person.hop.run;
+      if(!insideIndexed(polygons.get(next.plaza),person.x,person.z)){
+        assert.notEqual(person.run,next);
+        approaching.set(person,next);
+      }
+    }
+  }
   const lunch = onPlaza();
   assert.ok(dawn > 0 && lunch.length > dawn * 3);
   assert.ok(lunch.filter((p) => p.state === 'rest').length > 20);
   assert.ok(lunch.some((p) => p.run.stair && p.y > ground() + 1));
   // A crossing keeps its departure run until the pedestrian reaches the far kerb.
   for (const p of lunch.filter((p) => p.state !== 'cross')) assert.ok(insideIndexed(polygons.get(p.run.plaza), p.x, p.z));
+  assert.ok(approaching.size>0);
+  for(let i=91;i<=196 && approaching.size;i++){
+    tick(13.5,i*.05);
+    for(const [person,destination] of approaching)if(person.run===destination){
+      assert.ok(insideIndexed(polygons.get(destination.plaza),person.x,person.z));
+      approaching.delete(person);
+    }
+  }
+  assert.equal(approaching.size,0);
   crowd.dispose();
   district.dispose();
 });
