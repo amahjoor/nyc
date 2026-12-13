@@ -1,4 +1,5 @@
 import {fittingSheets,sheetOffset,serviceTexture} from './service-art.js';
+import {marketPictures} from './market-finish.js';
 import {studioPrints} from './nail-studios.js';
 import {dinerPrints} from './diner-finish.js';
 import {lunchPrints,menuPhotos} from './lunch-finish.js';
@@ -29,6 +30,7 @@ function editorialTexture(sheet){
 // Indices run left to right from the top row of each contact sheet.
 export function wallPhotos(room){
   const {width,depth,finish:f}=room, prints=[];
+  if(f?.grocer)return {prints:marketPictures(room),sheet:5};
   if(f?.prints)return {prints:f.prints,sheet:f.sheet};
   if(f?.studio)return {prints:studioPrints(room),sheet:4};
   if(f?.diner)return {prints:dinerPrints(room),sheet:3};

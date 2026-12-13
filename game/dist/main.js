@@ -3039,6 +3039,7 @@ function syncScene(dt,controls,fieldApproach) {
   const playerFloor=Number.isFinite(roomFloor)&&p.grounded!==false&&!p.reaction&&Math.abs((p.y??roomFloor)-roomFloor)<.75?roomFloor:p.y??roomGroup?.userData.floorY??0;
   if(storefronts)for(const view of storefronts.rooms){
     if(view.plan.grocerySlots)view.shopping=sim.shopping;
+    view.group.userData.slideCooler?.(view,sim.room,dt);
     view.group.userData.syncGroceries?.(sim.shopping,sim.room?.place.id===view.plan.place.id || Math.hypot(p.x-view.plan.x,p.z-view.plan.z)<14);
     view.nearbyPeople=crowd?.nearbyPeople;
     view.player=p;

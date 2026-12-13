@@ -1,5 +1,6 @@
 import {counterShade,counterHands} from './counter-shade.js';
 import {createPhoneChecks,fitStreetPhone} from './street-phone.js';
+import {fitStockPick} from './stock-motion.js';
 import {fitReader} from './reading-motion.js';
 import {fitManicure} from './manicure-motion.js';
 import {createConversation,gesture} from './conversation-motion.js';
@@ -532,6 +533,11 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
             cutting.crown=new THREE.Vector3(guest.x,guest.y+seatHeight(visit.seat)+.92*(guest.look.height||1.76)/1.76,guest.z);
           }
           for(const part of fitBarberHands(entry.rig,pose,cutting,matrix))props.add(part.tool,part.point,heading,part.rotation);
+        }
+        else if(shelf){
+          const pick=fitStockPick(entry.rig,pose,job.shelf,matrix,1-job.time/job.shelf.duration,time);
+          if(job.shelf.held)props.add(job.shelf.id,pick.point,heading,pick.rotation);
+          carry=null;
         }
         else if(reading)fitReader(entry.rig,pose,actor.reading,matrix,dailyTime,props);
         else if(manicure){

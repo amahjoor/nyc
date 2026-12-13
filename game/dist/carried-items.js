@@ -9,7 +9,7 @@ import { prepTool } from './prep-tools.js';
 import { roomRayDistance } from './room.js';
 import { viewHand } from './view-hand.js';
 import { gripForItem } from './hand-poses.js';
-import { groceries } from './grocery-stock.js';
+import { groceries,groceryGrip } from './grocery-stock.js';
 import { packageGeometry,packageMaterial } from './grocery-models.js';
 import { servingMaterial } from './food-surface.js';
 import { isServing,servingGeometry } from './serving-models.js';
@@ -150,8 +150,10 @@ export function carriedItems(capacity,foodOnly=false,centreDrinks=false) {
           mesh.userData.page.setXYZW(mesh.count,...page);
           mesh.userData.page.needsUpdate=true;
         }
+        const item=groceries[portionBase(kind)];
+        const held=item && groceryGrip(item)?handMatrix.copy(matrix).multiply(offset):matrix;
         if(color!==null){mesh.setColorAt(mesh.count,tint.setHex(color));mesh.instanceColor.needsUpdate=true;}
-        mesh.setMatrixAt(mesh.count++,matrix); mesh.instanceMatrix.needsUpdate = true;
+        mesh.setMatrixAt(mesh.count++,held); mesh.instanceMatrix.needsUpdate = true;
       }
     },
     dispose() { releasePress?.();for(const geometry of held)geometry.dispose();held.clear();for (const mesh of Object.values(batches).flat()) {mesh.dispose(); if(mesh.material!==pantry && mesh.material!==printed && mesh.material!==bottle && mesh.material!==crockery){mesh.geometry.dispose();if(mesh.name.startsWith('sample-'))mesh.material.map?.dispose();mesh.material.dispose();}} pantry?.dispose();printed.dispose();bottle.dispose();crockery.dispose();group.removeFromParent(); },
@@ -164,7 +166,7 @@ export function createContainerTosses(scene,roomLayer,groundAt,blocked){
   function toss(key,origin,angle,room){
     const base=portionBase(key),product=groceries[base];
     const geometry=product?packageGeometry(base,false,0):servingGeometry(key);
-    const surface=product?(product.shape==='bottle'?'bottle':'printed'):'serving';
+    const surface=product?(product.marketTile!=null?'market':product.shape==='bottle'?'bottle':'printed'):'serving';
     if(!materials.has(surface))materials.set(surface,product?packageMaterial(false,surface==='bottle'?'grocery-water':base):servingMaterial());
     const mesh=new THREE.Mesh(geometry,materials.get(surface));
     mesh.name='Thrown container';mesh.userData.item=key;
@@ -227,7 +229,7 @@ export function createFoodHand(camera,scene,layer){
       // while around a mug the knuckles travel past its far side.
       hand.group.rotation.set(0,-.52,support?Math.PI/2:-.14,'YXZ');
       hand.group.rotateX(support?-1.43:-1.26);
-      const bottom=id.startsWith('grocery-')?-.055:0;
+      const item=groceries[portionBase(id)],bottom=item?-groceryGrip(item):0;
       if(support)hand.group.position.set(-.075,bottom-.018,.086);
       else if(thin)hand.group.position.set(-.007,.006,.004);
       else hand.group.position.set(-.040,-.004,-.014);

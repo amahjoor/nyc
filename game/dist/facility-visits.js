@@ -345,17 +345,63 @@ function* workout(v) {
   view.claims.delete(machine);v.display=null;
 }
 
+// Reserving the facing keeps another shopper from choosing it. Leave it
+// on the shelf until the fingers close, even when rendering is skipped.
+function takeFacing(owner,actor,slot,phase,shopping){
+  const [x,z]=roomPoint(owner.room,slot.a,slot.b);
+  const [fx,fz]=roomPoint(owner.room,slot.a+slot.da,slot.b+slot.db);
+  const duration=1.593+Math.max(0,.991-slot.y)*.642+Math.max(0,slot.y-1.4)*.313;
+  const task=pause(actor,phase,duration,slot,'pickUp');
+  task.shelf={x,y:owner.view.floor+slot.y,z,heading:Math.atan2(fx-x,fz-z),index:slot.index,
+    height:slot.y,duration,id:slot.id,held:false};
+  task.lift=()=>{
+    owner.collected=true;
+    task.shelf.held=true;
+    actor.carry=slot.id;
+    if(shopping)shopping.revision++;
+  };
+  return task;
+}
+function pauseComplete(task,dt){
+  task.time-=dt;
+  if(task.shelf && !task.shelf.held && task.time<=task.shelf.duration*.54)task.lift();
+  if(task.shelf && task.time<=0)task.actor.clip='idle';
+  return task.time<=0;
+}
+
+// The same product can have dozens of facings. Prefer a front-facing
+// copy within a comfortable reach and stand closer for overhead shelves.
+export function shelfDistance(height=1.71,level){
+  const low=Math.max(.552,Math.min(.679,.565+.306*(height-1.56)));
+  return level>1.42?.509:level<.691?low:.594;
+}
+function approachShelf(room,slot,actor){
+  const length=shelfDistance(actor.look?.height,slot.y);
+  const d=slot.db?length/Math.hypot(1,room.skew||0):length;
+  return {a:slot.a+d*slot.da,b:slot.b+d*slot.db,reach:true};
+}
+function shelfChoice(view,actor,options,start){
+  const {plan}=view,aisle=shopAisle(view);
+  const limit=(actor.look?.height||1.71)-.091;
+  for(let i=0;i<options.length;i++){
+    const slot=options[(start+i)%options.length];
+    if(slot.y>limit)continue;
+    if(slot.recessed)continue;
+    const at=approachShelf(plan,slot,actor);
+    if(at.b<.245||at.b>plan.depth-.245||Math.abs(at.a)>plan.width/2-.245)continue;
+    if(aisle.clear(at,at,.23)&&aisle.nearest(at,true))return slot;
+  }
+  return options[start];
+}
 function* groceriesVisit(v){
   const {room,view,person}=v,choices=room.grocerySlots.filter(slot=>!view.claims.has(slot) && !view.shopping?.missing(room.place.id,slot.index));
   if(!choices.length)return;
-  const slot=choices[Math.floor(view.random()*choices.length)];
+  const slot=shelfChoice(view,person,choices,Math.floor(view.random()*choices.length));
   v.slot=slot;view.claims.set(slot,v);view.shopping?.shopperStock(v,true);
   v.item=view.menu.find(item=>item.product===slot.id);
-  yield walking(person,{a:slot.a+slot.da*.67,b:slot.b+slot.db*.67},'browsing groceries');
-  yield pause(person,'reading the package',1.8,slot,'idle');
-  yield pause(person,'picking from shelf',.7,slot,'pickUp');
-  v.collected=true;if(view.shopping)view.shopping.revision++;
-  person.carry=slot.id;
+  yield walking(person,approachShelf(room,slot,person),'browsing groceries');
+  yield pause(person,'reading the package',.912,slot,'idle');
+  yield takeFacing(v,person,slot,'picking from shelf',view.shopping);
   yield* queueAtCounter(v);
   const clerk=yield* ask(v);
   yield walking(clerk,clerk.spot,'at checkout');
@@ -608,7 +654,7 @@ function tick(v,dt,time) {
     else if(task.face && !lineUp(v.view,task,dt))return;
     roomPose(actor,task.clip,dt);
     v.wait=Math.max(.01,task.time);
-    task.time-=dt;if(task.time>0)return;
+    if(!pauseComplete(task,dt))return;
   }
   if(v.prepTask===task)clearWare(v);
   v.task=null;
@@ -719,7 +765,8 @@ export function startCounterOrder(sim,view,{item,basket=false,sale}){
     const id=foodId(room.place,item);food=id && pantryItem(id);
     if(!food)return false;
     if(item.product){
-      slot=room.grocerySlots.find(s=>s.id===id && !shopping.missing(room.place.id,s.index));
+      const choices=room.grocerySlots.filter(s=>s.id===id && !shopping.missing(room.place.id,s.index));
+      if(choices.length)slot=shelfChoice(view,view.clerk,choices,0);
       if(!slot){sim._say('That shelf is sold out.');return false;}
     }
   }else if(shopping.basket?.shop!==room.place.id || !shopping.basket.units.length)return false;
@@ -750,9 +797,8 @@ export function startCounterOrder(sim,view,{item,basket=false,sale}){
     }
     const kitchen=sample(o,'kitchenRange')||sample(o,'cookline')||sample(o,'oven')||sample(o,'espresso')||sample(o,'grill')||sample(o,'spit')||employee.spot;
     if(slot){
-      yield walking(employee,{a:slot.a+slot.da*.59,b:slot.b+slot.db*.59},'Fetching '+food.name);
-      yield pause(employee,'Taking item from shelf',.70,slot,'pickUp');
-      o.collected=true;shopping.revision++;
+      yield walking(employee,approachShelf(room,slot,employee),'Fetching '+food.name);
+      yield takeFacing(o,employee,slot,'Taking item from shelf',shopping);
     }else if(basket){
       yield walking(employee,employee.spot,'At checkout');
       yield pause(employee,'Scanning groceries',.65+.35*shopping.basket.units.length,room.register,'pickUp');
@@ -862,7 +908,7 @@ export function stepCounterOrder(sim,view,dt){
       if(task.face && !lineUp(view,task,dt))return;
       roomPose(task.actor,task.clip,dt);
     }
-    task.time-=dt;if(task.time>0)return;
+    if(!pauseComplete(task,dt))return;
   }
   o.task=null;
 }

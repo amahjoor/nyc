@@ -1,5 +1,7 @@
+import {marketCards} from './market-cards.js';
 import * as T from './vendor/three.module.min.js';
-import { groceries,groceryPrice } from './grocery-stock.js';
+import {lightRoomSurface} from './room-finish.js';
+import { groceries } from './grocery-stock.js';
 import { roomPoint } from './room.js';
 import { ingredientMap,PLAIN_UV,printUV } from './food-surface.js';
 import { kitchen,bake } from './food-kit.js';
@@ -7,10 +9,35 @@ import { sodaCan,chipBag } from './food-packaging.js';
 
 const shapes=new Map(), ink=new T.Color();
 export function packageMaterial(street=false,id){
-  const settings={map:ingredientMap(),vertexColors:true,side:T.DoubleSide};
+  const market=groceries[id]?.marketTile!=null;
+  const settings={map:market?marketMap():ingredientMap(),vertexColors:true,side:T.DoubleSide};
   const bottle=id==='grocery-water';
-  return street?new T.MeshBasicMaterial({...settings,fog:false}):new T.MeshStandardMaterial({...settings,roughness:bottle?.23:.46,transparent:bottle});
+  const material=street?new T.MeshBasicMaterial({...settings,fog:false}):new T.MeshStandardMaterial({...settings,roughness:bottle?.23:.46,transparent:bottle});
+  if(market){
+    material.onBeforeCompile=shader=>{
+      // Unprinted seams, metal lids and nutrition panels carry UV (0,0).
+      shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
+      #ifdef USE_MAP
+        if(vMapUv.x>.001){
+          #include <map_fragment>
+        }
+      #endif`);
+    };
+    material.customProgramCacheKey=()=>'market-paper';
+  }
+  return material;
 }
+
+let press;
+export function marketMap(){
+  if(!press && typeof Image!=='undefined'){
+    press=new T.TextureLoader().load(new URL('./assets/market-prints.webp',import.meta.url).href);
+    press.colorSpace=T.SRGBColorSpace;press.anisotropy=4;
+  }
+  return press||null;
+}
+const marketUV=(id,u,v)=>[(id%4+.013+.974*u)*.25,1-(Math.floor(id/4)+.987-.974*v)*.25];
+
 // Coordinates are in metres, +Z is the front with the printed label.
 export function packageGeometry(id,shelf=false,level=2){
   const distant=shelf==='window',key=distant?id+'-window':shelf?id+'-shelf':id+'@'+level;
@@ -32,7 +59,8 @@ export function packageGeometry(id,shelf=false,level=2){
   function vertex(p,c,u,v,label){
     pos.push(...p);ink.set(c);color.push(ink.r,ink.g,ink.b);
     if(clearBottle)color.push(opacity);
-    uv.push(...(label?printUV(item.tile,u,v):PLAIN_UV));
+    if(item.marketTile!=null)uv.push(...(label?marketUV(item.marketTile,u,v):[0,0]));
+    else uv.push(...(label?printUV(item.tile,u,v):PLAIN_UV));
   }
   function quad(a,b,c,d,tint,printed=false,u0=0,u1=1,v0=0,v1=1){
     for(const [p,u,v] of [[a,u0,v0],[b,u1,v0],[c,u1,v1],[a,u0,v0],[c,u1,v1],[d,u0,v1]])vertex(p,tint,u,v,printed);
@@ -84,6 +112,24 @@ export function packageGeometry(id,shelf=false,level=2){
         for(const edge of [0,1])quad([0,y,0],point(edge,j/8),point(edge,(j+1)/8),[0,nextY,0],'#f2ae55');
       }
     }
+  }else if(item.shape==='tin'){
+    const r=id==='grocery-salmon'?.043:.039,h=id==='grocery-salmon'?.074:.112;
+    const n=distant?6:shelf?10:32;
+    lathe([[.001,r*.96],[h-.001,r*.96],[h,r],[h,0]],0xbcb8ab,n);
+    if(!distant){
+      lathe([[0,r],[.005,r+.0015]],0xe4ddc8,n);
+      lathe([[h-.004,r+.001],[h+.002,r+.002],[h+.002,r-.003],[h,r-.003]],0xe8e5ce,n);
+      if(!shelf){
+        for(let k=1;k<=4;k++)lathe([[h,k*.006],[h+.0008,k*.006+.001],[h,k*.006+.002]],0x969385,n);
+        lathe([[0,0],[0,r]],0xc2bcab,n);
+      }
+    }
+    band(r,.004,h-.008,n/2);
+  }else if(item.shape==='oil'){
+    const dark=0x273022;
+    lathe([[0,.029],[.004,.035],[.171,.035],[.193,.017],[.266,.014]],dark,distant?6:shelf?10:32);
+    band(.036,.031,.119,distant?3:shelf?6:16);
+    lathe([[.25,.016],[.275,.016],[.276,0]],0xcba84d,distant?6:12);
   }else if(distant){
     if(item.shape==='bottle'){
       lathe([[0,.030],[.17,.032],[.20,.015],[.22,.014],[.22,0]],'#b7d9e4',6);band(.033,.061,.08,3);
@@ -96,9 +142,19 @@ export function packageGeometry(id,shelf=false,level=2){
       rect(0,0,0,w,h,d,item.color);
       quad([-w/2,0,d/2+.0002],[w/2,0,d/2+.0002],[w/2,h,d/2+.0002],[-w/2,h,d/2+.0002],'#fff',true);
     }
+  }else if(shelf && item.shape==='bottle'){
+    // Moulded shoulder and collar at shelf distance. The handheld version
+    // retains the cap ridges, individual ribs and moving water line.
+    lathe([[0,.026],[.009,.032],[.165,.032],[.18,.028],[.198,.014]],'#cee4e8',9);
+    band(.033,.061,.080,6);
+    lathe([[.198,.015],[.219,.016],[.221,0]],'#f2f3ec',8);
+  }else if(shelf && item.shape==='can'){
+    lathe([[0,.028],[.011,.032],[.108,.032],[.119,.029],[.121,.03],[.119,0]],'#c5c7bf',9);
+    band(.033,.012,.096,6);
+    rect(0,.119,-.002,.011,.002,.017,'#898d88');
   }else if(item.shape==='orange'){
     const rings=[[.002,0],[.002,.011],[.009,.024],[.022,.035],[.040,.040],[.056,.037],[.069,.029],[.077,.015],[.079,.004],[.077,0]];
-    lathe(rings,'#ec912d',shelf?13:36);
+    lathe(rings,'#ec912d',shelf?9:36);
     lathe([[.076,.004],[.079,.0035],[.0792,0]],'#858046',7);
     if(!shelf){
       for(let i=0;i<220;i++){
@@ -114,10 +170,10 @@ export function packageGeometry(id,shelf=false,level=2){
       const radius=r*(1+.028*lobe);
       return [Math.sin(a)*radius,y+(j===7?.0025*lobe:0),Math.cos(a)*radius];
     };
-    for(let j=1;j<rings.length;j++)for(let i=0;i<32;i+=shelf?2:1){
+    for(let j=1;j<rings.length;j++)for(let i=0;i<32;i+=shelf?4:1){
       const stripe=.5+.5*Math.cos(i*1.77+j*.33);
       ink.setRGB(.40+.16*stripe,.042+.045*stripe,.022+.014*stripe);
-      const next=i+(shelf?2:1);
+      const next=i+(shelf?4:1);
       quad(point(j-1,i),point(j-1,next),point(j,next),point(j,i),ink.getHex());
     }
     lathe([[.063,.002],[.079,.0023],[.085,.0017],[.085,0]],'#5c4127',9);
@@ -153,9 +209,11 @@ export function packageGeometry(id,shelf=false,level=2){
         return [(u-.5)*w*(.92+.09*Math.sin(v*Math.PI)),.006+v*(h-.012),
           (back?-1:1)*(.003+(.006+.027*amount)*bulge+.003*Math.sin(i*2.5+j)*bulge+(amount<1?.019*v*v*Math.sin(Math.PI*u):0))];
       };
-      for(let j=0;j<6;j++)for(let i=0;i<8;i++)quad(point(i,j),point(i+1,j),point(i+1,j+1),point(i,j+1),back?item.color:'#ffffff',!back,i/8,(i+1)/8,j/6,(j+1)/6);
+      const step=shelf?2:1;
+      for(let j=0;j<6;j+=step)for(let i=0;i<8;i+=step)quad(point(i,j),point(i+step,j),point(i+step,j+step),
+        point(i,j+step),back?item.color:'#ffffff',!back,i/8,(i+step)/8,j/6,(j+step)/6);
     }
-    for(const y of (level===2?[0,h-.008]:[0])){rect(0,y,0,w,.008,.009,item.color);for(let k=-6;k<=6;k++)rect(k*.0108,y+.001,.005,.0015,.006,.001,'#bca67c');}
+    for(const y of (level===2?[0,h-.008]:[0])){rect(0,y,0,w,.008,.009,item.color);if(!shelf)for(let k=-6;k<=6;k++)rect(k*.0108,y+.001,.005,.0015,.006,.001,'#bca67c');}
     if(amount>0 && amount<1){
       const count=Math.ceil(amount*6);
       for(let i=-2;i<count-2;i++){
@@ -198,9 +256,11 @@ export function packageGeometry(id,shelf=false,level=2){
     }
     quad([-w/2,0,d/2+.0002],[w/2,0,d/2+.0002],[w/2,h,d/2+.0002],[-w/2,h,d/2+.0002],'#ffffff',true);
     // Back-of-pack nutrition panel and barcode visible when turning the product.
-    rect(0,h*.24,-d/2-.0003,w*.72,h*.55,.0005,'#eeeadd');
-    for(let j=0;j<7;j++)rect(0,h*(.31+j*.062),-d/2-.0008,w*(j%2?.54:.60),.0017,.0005,'#47463f');
-    for(let j=0;j<16;j++)rect((j-8)*w*.027,h*.07,-d/2-.0008,w*(j%3?.010:.019),.015,.0005,'#352e27');
+    if(!shelf){
+      rect(0,h*.24,-d/2-.0003,w*.72,h*.55,.0005,'#eeeadd');
+      for(let j=0;j<7;j++)rect(0,h*(.31+j*.062),-d/2-.0008,w*(j%2?.54:.60),.0017,.0005,'#47463f');
+      for(let j=0;j<16;j++)rect((j-8)*w*.027,h*.07,-d/2-.0008,w*(j%3?.010:.019),.015,.0005,'#352e27');
+    }
     if(carton){
       const l=-w/2,r=w/2,peak=h+(level===2?.033:.019);
       for(const s of [-1,1])quad([l,h,s*d/2],[r,h,s*d/2],[r,peak,s*(level===2?.002:.014)],[l,peak,s*(level===2?.002:.014)],'#eee9d8');
@@ -215,53 +275,50 @@ export function packageGeometry(id,shelf=false,level=2){
     const r=Math.hypot(pos[i],pos[i+2]),h=Math.hypot(normals[i],normals[i+2]);
     if(r>.0001){normals[i]=pos[i]*h/r;normals[i+2]=pos[i+2]*h/r;}
   }
+  if(shelf){
+    const finish=item.shape==='tin'||item.shape==='can'?5:item.shape==='oil'||item.shape==='bottle'?10:
+      item.shape==='apple'||item.shape==='orange'?11:0;
+    g.setAttribute('surfaceTile',new T.Uint8BufferAttribute(new Uint8Array(pos.length/3).fill(finish),1));
+  }
   shapes.set(key,g);return g;
 }
 const invisible=new T.Matrix4().makeScale(0,0,0);
 export function buildGroceryDisplays(room,y,mask){
-  const group=new T.Group(),material=packageMaterial(true),units=[],batches=new Map();
+  const group=new T.Group(),units=[],batches=new Map(),materials=new Map();
   group.name='Packaged groceries';
-  material.onBeforeCompile=(shader,renderer)=>{
-    mask?.(shader,renderer);
-    shader.vertexShader='varying float packagingLight;\n'+shader.vertexShader
-      .replace('vec3 local = position - shopFront.xyz','vec3 local = (instanceMatrix * vec4(position,1.)).xyz - shopFront.xyz')
-      .replace('#include <begin_vertex>','#include <begin_vertex>\n packagingLight = .80 + .20 * dot(normalize(mat3(instanceMatrix)*normal),normalize(vec3(-.45,.9,.55)));');
-    shader.fragmentShader='varying float packagingLight;\n'+shader.fragmentShader.replace('#include <opaque_fragment>','outgoingLight *= packagingLight;\n#include <opaque_fragment>');
-  };
-  material.customProgramCacheKey=()=>mask?'printed-stock-window':'printed-stock-indoor';
+  function labelStock(item){
+    const key=item.marketTile!=null?'market':'food';
+    if(materials.has(key))return materials.get(key);
+    const material=packageMaterial(true,item.id);
+    const print=material.onBeforeCompile;
+    material.onBeforeCompile=(shader,renderer)=>{
+      print.call(material,shader,renderer);
+      mask?.(shader,renderer);
+      shader.vertexShader=shader.vertexShader.replace('vec3 local = position - shopFront.xyz',
+        'vec3 local = (instanceMatrix * vec4(position,1.)).xyz - shopFront.xyz');
+    };
+    material.customProgramCacheKey=()=>key+(mask?'-stock-window':'-stock-indoor');
+    lightRoomSurface(material,room,y,false,true,true);
+    materials.set(key,material);return material;
+  }
+  const rotation=new T.Matrix4();
   const orient=slot=>Math.atan2(room.tx*slot.da-room.nx*slot.db,room.tz*slot.da-room.nz*slot.db);
   const matrixFor=(s,up)=>{const [x,z]=roomPoint(room,s.a,s.b);return new T.Matrix4().makeRotationY(orient(s)).setPosition(x,y+up,z);};
   for(const item of Object.values(groceries)){
     const slots=room.grocerySlots.filter(s=>s.id===item.id);
     if(!slots.length)continue;
-    const batch=new T.InstancedMesh(packageGeometry(item.id,true),material,slots.length);batch.name=item.name;
+    const batch=new T.InstancedMesh(packageGeometry(item.id,true),labelStock(item),slots.length);batch.name=item.name;
     batch.instanceMatrix.setUsage(T.DynamicDrawUsage);batches.set(item.id,batch);group.add(batch);
-    slots.forEach((s,i)=>{const matrix=matrixFor(s,s.y);units[s.index]={batch,i,matrix};batch.setMatrixAt(i,matrix);});
+    slots.forEach((s,i)=>{const matrix=matrixFor(s,s.y);
+      const jitter=Math.sin((s.index+room.finish.seed%1234)*14.183);
+      const fruit=item.shape==='orange'||item.shape==='apple';
+      matrix.multiply(rotation.makeRotationY((fruit?2.9:.106)*jitter));
+      units[s.index]={batch,i,matrix};batch.setMatrixAt(i,matrix);
+    });
     batch.computeBoundingSphere();
   }
-  let tickets=null,cardMap=null;
-  if(typeof document!=='undefined'){
-    const count=Object.keys(groceries).length,canvas=document.createElement('canvas');canvas.width=512;canvas.height=count*96;
-    const ctx=canvas.getContext('2d');
-    if(ctx){
-      for(const item of Object.values(groceries)){
-        const top=item.tile*96;ctx.fillStyle='#faf4d8';ctx.fillRect(0,top,512,96);
-        ctx.fillStyle='#3b4934';ctx.fillRect(0,top,12,96);ctx.font='bold 30px sans-serif';ctx.fillText(item.name,23,top+41,329);
-        ctx.font='23px sans-serif';ctx.fillText(item.size,24,top+76);ctx.font='bold 48px sans-serif';ctx.fillText('$'+groceryPrice(room.place,item).toFixed(2),360,top+65,141);
-      }
-      cardMap=new T.CanvasTexture(canvas);cardMap.colorSpace=T.SRGBColorSpace;
-      const positions=[],uv=[];
-      for(const s of room.groceryTickets){
-        const m=matrixFor(s,s.y),tile=groceries[s.id].tile;
-        for(const [u,v] of [[0,0],[1,0],[1,1],[0,0],[1,1],[0,1]]){
-          const p=new T.Vector3((u-.5)*.28,v*.052,0).applyMatrix4(m);positions.push(p.x,p.y,p.z);uv.push(u,1-(tile+1-v)/count);
-        }
-      }
-      const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(positions,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
-      const mat=new T.MeshBasicMaterial({map:cardMap,side:T.DoubleSide,fog:false});if(mask)mat.onBeforeCompile=mask;
-      tickets=new T.Mesh(g,mat);group.add(tickets);
-    }
-  }
+  const tickets=marketCards(room,matrixFor,mask);
+  if(tickets)group.add(tickets);
   let revision=-1,near=true;
   return {group,sync(shop,close=true){
     if(near!==close){
@@ -272,6 +329,6 @@ export function buildGroceryDisplays(room,y,mask){
     units.forEach(({batch,i,matrix},index)=>batch.setMatrixAt(i,shop.missing(room.place.id,index,true)?invisible:matrix));
     for(const batch of batches.values())batch.instanceMatrix.needsUpdate=true;
   },dispose(){
-    for(const batch of batches.values())batch.dispose();material.dispose();tickets?.geometry.dispose();tickets?.material.dispose();cardMap?.dispose();
+    for(const batch of batches.values())batch.dispose();for(const mat of materials.values())mat.dispose();tickets?.geometry.dispose();tickets?.material.map.dispose();tickets?.material.dispose();
   }};
 }

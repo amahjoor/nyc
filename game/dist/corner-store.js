@@ -1,14 +1,12 @@
-import {placeName} from './places.js';
 import {menuFor} from './menu.js';
 import {stockProduceCrate} from './grocery-stock.js';
 
 // Dress the public counter after the grocer has placed its shelves, products
 // and tickets. The same stock locations still serve the shopping interaction.
 export function dressCornerStore(r,prop){
-  const name=placeName(r.place), till=r.things.find(t=>t.shape==='register');
+  const till=r.things.find(t=>t.shape==='register');
   if(!till)return;
-  const market=/\b(MARKET|GROCERY|PRODUCE|FRUIT)\b/i.test(name) && !/\b(DELI|SANDWICH|GRILL)\b/i.test(name);
-  if(market){
+  if(r.finish.farm){
     r.finish.corner='produce';
     const b=r.depth>6.5?.75:Math.min(r.depth-1.02,3.42), a=(r.depth>6.5?1:-1)*(r.half-.59);
     const w=.86,d=.69;
@@ -74,7 +72,10 @@ export const CORNER_FIXTURES={
       for(const v of [-d/2+.019,d/2-.019])t.box(0,v,w,.038,.046,h-.23+k*.062,wood);
     }
     t.box(0,0,.024,d-.04,.17,h-.22,wood);
-    if(looseStock)return;
+    if(looseStock){
+      t.box(0,0,w-.077,d-.078,.069,h-.208,'#876039');
+      return;
+    }
     for(let row=0;row<3;row++)for(let i=0;i<6;i++){
       const x=(i-2.5)*w*.143,z=(row-1)*d*.24, pile=.019*((i+row)%2);
       t.ball(x,z,.054,.056,.054,h-.103+pile,i>=3?'#d78c38':(i+row)%2?'#a34b39':'#ab5141');

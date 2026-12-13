@@ -26,7 +26,7 @@ import { fittingStock } from './shop-stock.js';
 import { BUSINESS_FIXTURES } from './business-fixtures.js';
 import { BANK_FIXTURES } from './bank.js';
 import { productGeometry, chinaCup, sneaker, espressoStation, acousticGuitar, displayPhone, gemstoneRing } from './shop-products.js';
-import { groceryStore, furnishGrocer } from './grocery-stock.js';
+import { groceryStore, furnishGrocer, finishGrocer } from './grocery-stock.js';
 import { BUSINESS_ROOMS } from './business-rooms.js';
 import { CORNER_FIXTURES, coldCaseDeck, dressCornerStore, sandwich } from './corner-store.js';
 import { CARE_FIXTURES, furnishPharmacy, furnishSalon } from './personal-care.js';
@@ -657,6 +657,7 @@ function furnishStyle(styles, style, r) {
     const add=(...args)=>prop(r,...args);
     furnishGrocer(r,add);
     if(r.place.kind==='bodega')dressCornerStore(r,add);
+    finishGrocer(r,add);
     return;
   }
   if (r.place.kind==='salon' || r.place.kind==='barber') { furnishSalon(r,(...args)=>prop(r,...args)); return; }

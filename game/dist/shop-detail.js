@@ -2,6 +2,8 @@ import {serveHot} from './lunch-line.js';
 import {comedorDetails,comedorFixture} from './comedor-detail.js';
 import {turnFixtures} from './rotating-fixtures.js';
 import {lightRoomSurface} from './room-finish.js';
+import {coolerDoors} from './market-doors.js';
+import {drinkCase,marketDetails,marketFixture} from './market-display.js';
 import {hallDetails,hallFixture} from './civic-detail.js';
 import {merchantFixture,wineLights} from './wine-display.js';
 import {studioLights,studioFixture} from './studio-detail.js';
@@ -287,6 +289,7 @@ export function shopDetails(room,y) {
   const cafe=room.finish?.cafe;
   const newBar=cafe && cafe!=='roast';
   if(room.finish?.comedor)comedorDetails(model,room,turns);
+  else if(room.finish?.grocer)marketDetails(model,room);
   else if(room.finish?.hall)hallDetails(model,room);
   else if(room.finish?.merchant)wineLights(model,room);
   else if(room.finish?.studio)studioLights(model,room);
@@ -314,7 +317,12 @@ export function shopDetails(room,y) {
         serveHot(model,t,room,dishes);
         return true;
       }
+      if(drinks && t.shape==='cooler' && t.h>=1.7){
+        drinkCase(model,t,room.finish,crystal,panes);
+        return true;
+      }
       if(room.finish?.comedor && comedorFixture(model,t,room))return true;
+      if(room.finish?.grocer && marketFixture(model,t,room,crystal,panes))return true;
       if(room.finish?.hall && hallFixture(model,t,room,crystal))return true;
       if(room.finish?.merchant && merchantFixture(model,t,room))return true;
       if(room.finish?.studio && studioFixture(model,t,room))return true;
@@ -347,6 +355,7 @@ export function shopDetails(room,y) {
         furniture.add(meals);
       }
       if(turns.length)this.spin=turnFixtures(room,turns,furniture);
+      if(panes.length)this.slide=coolerDoors(room,panes,furniture,glasses);
       return furniture;
     },
   };
