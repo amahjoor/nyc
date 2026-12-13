@@ -185,26 +185,41 @@ export function furnishPharmacy(r,prop){
   }
 }
 
+// Material, profile and chair leather are paired. The room seed includes
+// the street location so two shops under the same sign can differ.
+const salons=[
+  {opening:'stepped',first:2.01,pitch:2.15,wall:'#f3d7b0',panel:'#59402e',floor:'#bcb6a0',seat:'#303b39',ceiling:'#e4d4b6',tile:true},
+  {opening:'oval',first:2.65,pitch:2.51,wall:'#efe0ce',panel:'#a05f49',floor:'#b59883',seat:'#e0b991',ceiling:'#decec2'},
+  {opening:'square',first:2.15,pitch:2.84,wall:'#cec9c1',panel:'#373538',floor:'#aaa399',seat:'#262525',ceiling:'#322e32',tile:true},
+  {opening:'arched',first:2.17,pitch:1.96,wall:'#e6dbc7',panel:'#254137',floor:'#95785d',seat:'#69372c',ceiling:'#514941'}
+];
+
 export function furnishSalon(r,prop){
   const barber=r.place.kind==='barber', wood=barber?'#805c45':'#b18f6c';
-  const leather=barber?'#74453b':'#4e5550', compact=r.depth<5.25;
-  r.wall=barber?'#c4b7a0':'#e6dfd2';r.floor=barber?'#89857c':'#b3a18e';
-  r.light={color:barber?0xffe5c5:0xffefdb,power:70,ceiling:'#e8e1d5',recessed:true};
-  r.finish={floor:barber?'tile':'wood',feature:barber?'#384740':'#8f7969',accent:barber?'#b69b6a':'#bba27f',
+  const finish=salons[r.seed%salons.length];
+  const leather=barber?'#693329':finish.seat, compact=r.depth<5.25;
+  r.wall=finish.wall;r.floor=finish.floor;
+  r.light={color:barber?0xffe5c5:0xffefdb,power:62,ceiling:finish.ceiling,recessed:true};
+  r.finish={floor:barber || finish.tile?'tile':'wood',feature:finish.panel,accent:barber?'#b69b6a':'#bba27f',
+    opening:finish.opening,
     ink:'#fff1d9',title:placeName(r.place),line:'',zones:[],portrait:true,slats:!barber,specials:menuFor(r.place)};
   const deskW=Math.min(1.48,r.width*.29), deskA=r.half-.19-deskW/2;
-  const deskB=compact?r.depth-1.21:1.74;
+  const atRear=r.depth>=7.4 && (finish.opening==='oval' || finish.opening==='stepped');
+  const deskB=compact?r.depth-1.21:atRear?r.depth-2.17:1.74;
   prop('serviceDesk',deskA,deskB,deskW,.64,.99,wood,{trim:'#9d947f',top:'#dcd3c1'});
   prop('register',deskA,deskB-.1,.36,.3,.32,black,{y:.99,solid:false});
-  r.staff(deskA,deskB+(compact?.67:-.71),0,compact?-1:1);
+  r.staff(deskA,deskB+(compact || atRear?.67:-.71),0,compact || atRear?-1:1);
   r.people.at(-1).role='cashier';
-  const first=compact?1.94:2.20, last=r.depth-(barber?.86:1.55);
-  for(let b=first;b<=last;b+=2.04){
+  const first=compact?1.94:r.depth<6.2?2.16:finish.first, last=r.depth-(barber?.95:1.63);
+  const pitch=finish.pitch;
+  for(let i=0,b=first;b<=last;i++,b=first+pitch*i){
     const stationW=barber?1.43:1.18;
-    prop('stylingStation',-r.half+.23,b,.42,stationW,2.35,wood,{barber,face:[1,0]});
+    prop('stylingStation',-r.half+.23,b,.42,stationW,2.35,wood,{barber,index:i,opening:finish.opening,panel:finish.panel,face:[1,0]});
     const a=-r.half+1.22;
     r.seat(a,b,-1,0,.10,leather,.74,.70,.54,'lounge');
     Object.assign(r.things.at(-1),{shape:'cuttingChair',more:{barber}});
+    if(i>0 && pitch>2.36 && r.width>=5.55 && i%2===1)
+      r.add(-r.half+.60,b-pitch/2,.39,.46,.84,finish.panel,0,true,'salonTrolley',[1,0]);
     if(b===first){
       r.staff(a+.18,b+.86,0,-1);
       r.people.at(-1).role='barber';
@@ -216,8 +231,23 @@ export function furnishSalon(r,prop){
   }
   if(!compact)prop('salonBackbar',r.width*.18,r.depth-.245,Math.min(r.width*.42,2.25),.41,.78,wood);
   if(r.depth>=6.5)prop('salonRetail',r.half-.12,r.depth-1.53,.22,1.37,.51,wood,{barber,face:[-1,0],y:1.22,solid:false});
-  if(!compact)for(let b=3.24;b<r.depth-.76;b+=1.15){
-    if(b>5.65)break;
-    r.seat(r.half-.49,b,-1,0,0,barber?'#494740':'#7d7766',.55,.58,.46,'chair');
+  if(compact)return;
+  const from=atRear?1.72:3.18, to=atRear?deskB-1.25:Math.min(6.74,r.depth-.98);
+  const waiting=barber?'#54413b':finish.seat;
+  if(r.width>=5.4 && to-from>=2 && finish.opening!=='stepped'){
+    // The window seating in the clay salon faces inwards around a low
+    // reading table. The other shops keep a long settee against the wall.
+    const paired=atRear && r.width>=6;
+    const b=from+1.19;
+    for(const way of [-1,1]){
+      const a=r.half-(paired?1.19:.542), z=b+way*(paired?1.07:.882);
+      r.seat(a,z,paired?0:-1,paired?-way:0,.025,waiting,paired?1.43:.77,paired?.77:.98,.461,'lounge');
+      r.things.at(-1).more={salon:true};
+    }
+    r.add(r.half-(paired?1.16:.556),b,paired?.97:.62,.589,.43,wood,0,true,'salonReading',[0,-1]);
+    if(!atRear && r.depth>9.8)
+      prop('salonRetail',r.half-.13,6.98,.22,1.37,.51,wood,{barber,face:[-1,0],y:1.22,solid:false});
+  }else for(let b=from;b<=to;b+=.99){
+    r.seat(r.half-.49,b,-1,0,0,waiting,.55,.58,.46,'chair');
   }
 }

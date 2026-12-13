@@ -3,6 +3,7 @@ import {turnFixtures} from './rotating-fixtures.js';
 import {lightRoomSurface} from './room-finish.js';
 import {windowReveals} from './shop-reveals.js';
 import {fashionInterior,fashionFixture,fittingMirror} from './fashion-interiors.js';
+import {salonFitOut,salonDetails} from './salon-detail.js';
 import { diningDetails, diningAxis } from './dining-detail.js';
 import { apparelDetails, displayLighting } from './apparel-detail.js';
 import { menuMount } from './menu-board.js';
@@ -279,6 +280,7 @@ export function shopDetails(room,y) {
   const newBar=cafe && cafe!=='roast';
   if(PENDANT_LIGHTS.has(room.style))pendants(model,room);
   const salon=Boolean(room.finish?.portrait);
+  if(salon)salonFitOut(model,room);
   if(room.style==='clothes'||salon)displayLighting(model,room);
   const house=room.finish?.house;
   if(house)fittingMirror(model,room);
@@ -299,6 +301,7 @@ export function shopDetails(room,y) {
         return true;
       }
       if(house && fashionFixture(model,t,house))return true;
+      if(salon && salonDetails(model,t))return true;
       if(pastryDisplay(model,room,t)||diningDetails(model,t,room,crystal)||apparelDetails(model,t,room))return true;
       if(t.shape==='mannequin' && room.style==='clothes'){
         model.rounded(t.a,t.b,t.w,t.d,.033,t.y,.039,iron,5);

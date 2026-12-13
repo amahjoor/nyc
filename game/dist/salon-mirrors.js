@@ -1,19 +1,25 @@
+import {fittingGlass} from './display-stock.js';
+import {stationOpening} from './salon-detail.js';
 import * as THREE from './vendor/three.module.min.js';
 import {roomPoint,roomLocal} from './room.js';
 
-// The stations share one vertical plane. Capture the room and its figures once
-// for the whole wall, and project that view into each framed opening.
-export function buildSalonMirrors(room,y,group,clip){
+// One pass per visible wall covers all the reflecting openings on that
+// plane, including a full-length rear mirror in a fitted boutique.
+export function buildShopMirrors(room,y,group,clip){
   const stations=room.things.filter(t=>t.shape==='stylingStation');
-  if(!stations.length)return null;
-  const planeA=stations[0].a-stations[0].w/2+.133, points=[], indices=[];
-  for(const t of stations){
-    const start=points.length/3, half=(t.d-.141)/2;
-    for(const [b,up] of [[t.b-half,1.105],[t.b+half,1.105],[t.b+half,2.288],[t.b-half,2.288]]){
-      const [x,z]=roomPoint(room,planeA,b);points.push(x,y+up,z);
+  const rear=fittingGlass(room);
+  if(!stations.length && !rear)return null;
+  const planeA=rear?.a??(stations[0].a-stations[0].w/2+.133);
+  const planeB=rear?.b??0, points=[], indices=[];
+  function polygon(section){
+    const start=points.length/3;
+    for(const [a,b,h] of section){
+      const [x,z]=roomPoint(room,a,b);points.push(x,y+h,z);
     }
-    indices.push(start,start+1,start+2,start,start+2,start+3);
+    for(let k=2;k<section.length;k++)indices.push(start,start+k-1,start+k);
   }
+  if(rear)polygon(rear.outline().map(([a,h])=>[a,planeB,h]));
+  else for(const t of stations)polygon(stationOpening(t).map(([u,h])=>[planeA,t.b+u,h]));
   const geometry=new THREE.BufferGeometry();
   geometry.setAttribute('position',new THREE.Float32BufferAttribute(points,3));geometry.setIndex(indices);
   const material=new THREE.MeshBasicMaterial({color:'#abb6b2',side:THREE.DoubleSide,fog:false});
@@ -32,21 +38,25 @@ export function buildSalonMirrors(room,y,group,clip){
       #include <opaque_fragment>`);
   };
   const mesh=new THREE.Mesh(geometry,material);
-  mesh.name='Styling mirrors';
+  mesh.name=rear?'Fitting mirror':'Styling mirrors';
   const virtual=new THREE.PerspectiveCamera(), plane=new THREE.Plane(), c=new THREE.Vector4(), q=new THREE.Vector4();
   virtual.userData.salonReflection=true;
   const eye=new THREE.Vector3(), direction=new THREE.Vector3(), up=new THREE.Vector3(), anchor=new THREE.Vector3();
-  const [px,pz]=roomPoint(room,planeA,0), skew=room.skew||0;
-  const normal=new THREE.Vector3(room.tx+skew*room.nx,0,room.tz+skew*room.nz).normalize();
+  const [px,pz]=roomPoint(room,planeA,planeB), skew=room.skew||0;
+  const normal=rear?new THREE.Vector3(room.nx,0,room.nz):new THREE.Vector3(room.tx+skew*room.nx,0,room.tz+skew*room.nz).normalize();
   const bias=new THREE.Matrix4().set(.5,0,0,.5,0,.5,0,.5,0,0,.5,.5,0,0,0,1);
   const diffuse=new THREE.HemisphereLight(0xfff3dd,0xaaa695,2.1);
   diffuse.layers.set(1);diffuse.visible=false;group.add(diffuse);
   let target,last=-Infinity;
   mesh.onBeforeRender=(renderer,scene,camera)=>{
     if(!camera.isPerspectiveCamera || camera.userData.salonReflection || !renderer.isWebGLRenderer || renderer.xr.isPresenting)return;
+    // The chase camera can skim a window as a passerby rounds a corner.
+    // Avoid compiling a second set of scene shaders for an unvisited shop.
+    if(group.userData.indoors?.value===0){ready.value=0;return;}
     eye.setFromMatrixPosition(camera.matrixWorld);
     const local=roomLocal(room,eye.x,eye.z);
-    if(local.a<=planeA+.03 || Math.abs(local.a)>room.width/2+.5 || local.b<-.9 || local.b>room.depth+.4 ||
+    const behind=rear?local.b>=planeB-.03:local.a<=planeA+.03;
+    if(behind || Math.abs(local.a)>room.width/2+.5 || local.b<-.9 || local.b>room.depth+.4 ||
       Math.abs(eye.y-group.matrixWorld.elements[13]-y-1.6)>1.7){ready.value=0;return;}
     const now=performance.now();if(ready.value && now-last<32)return;
     target??=new THREE.WebGLRenderTarget(512,384,{depthBuffer:true});
@@ -88,3 +98,5 @@ export function buildSalonMirrors(room,y,group,clip){
   group.add(mesh);
   return ()=>{target?.dispose();material.dispose();geometry.dispose();diffuse.removeFromParent();};
 }
+
+export {buildShopMirrors as buildSalonMirrors};

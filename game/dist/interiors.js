@@ -8,7 +8,7 @@ import { ingredientMap } from './food-surface.js';
 import { buildGroceryDisplays } from './grocery-models.js';
 import { buildPharmacyPrint } from './pharmacy-display.js';
 import { buildShopPrint } from './shop-prints.js';
-import { buildSalonMirrors } from './salon-mirrors.js';
+import { buildShopMirrors } from './salon-mirrors.js';
 import { furnishShopScenes } from './shop-scenes.js';
 import { buildShopScenes } from './shop-scene-models.js';
 // Going inside.
@@ -695,7 +695,7 @@ export function buildRoom(room, y = 0, { streetView = false } = {}) {
     }
     group.add(artwork);
   }
-  const disposeMirrors=buildSalonMirrors(room,y,group,streetView?material.onBeforeCompile:null);
+  const disposeMirrors=buildShopMirrors(room,y,group,streetView?material.onBeforeCompile:null);
   const scenes=buildShopScenes(group,room,y,geometry,fixtureRanges,windowMask);
   group.userData.setSceneDetail=on=>on?scenes.activate():scenes.deactivate();
   if(!streetView)group.userData.sceneReady=scenes.activate();

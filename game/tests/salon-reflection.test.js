@@ -1,0 +1,63 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from '../dist/vendor/three.module.min.js';
+import {planRoom} from '../dist/interiors.js';
+import {counterPath} from '../dist/shop-life.js';
+import {stationOpening} from '../dist/salon-detail.js';
+import {wallPhotos} from '../dist/shop-prints.js';
+import { buildSalonMirrors } from '../dist/salon-mirrors.js';
+
+test('a street camera beside a salon skips the extra scene pass until someone enters',()=>{
+  const room={x:0,z:0,tx:1,tz:0,nx:0,nz:1,width:6,depth:8,
+    things:[{shape:'stylingStation',a:-2.4,w:.48,b:3.4,d:1.36}]};
+  const group=new THREE.Group(),camera=new THREE.PerspectiveCamera();
+  const indoors=group.userData.indoors={value:0};
+  const dispose=buildSalonMirrors(room,0,group),mirrors=group.getObjectByName('Styling mirrors');
+  const scene=new THREE.Scene(),original={},calls=[];
+  const renderer={isWebGLRenderer:true,xr:{enabled:true},shadowMap:{autoUpdate:true},
+    state:{buffers:{depth:{setMask(){}}}},clear(){},
+    getRenderTarget:()=>original,getActiveCubeFace:()=>0,getActiveMipmapLevel:()=>0,
+    setRenderTarget(target){this.target=target;},
+    render(s,c){assert.ok(c.userData.salonReflection);calls.push(s);}};
+  camera.position.set(0,1.66,.46);
+  camera.updateMatrixWorld();
+  try{
+    mirrors.onBeforeRender(renderer,scene,camera);
+    assert.equal(calls.length,0);
+    camera.position.z=-1.89;
+    camera.updateMatrixWorld();
+    indoors.value=1;
+    mirrors.onBeforeRender(renderer,scene,camera);
+    assert.deepEqual(calls,[scene]);
+    assert.equal(indoors.value,1);
+    assert.equal(renderer.target,original);
+    assert.ok(mirrors.visible && renderer.shadowMap.autoUpdate && renderer.xr.enabled);
+  }finally{dispose();}
+});
+
+test('four salon plans fit station lights, sinks, mirrors and seats to the lot',()=>{
+  const profiles=new Set(),pitches=new Set(),portraits=new Set();
+  for(const kind of ['barber','salon'])for(let x=0;x<16;x++)for(const width of [4,7]){
+    const r=planRoom({x,z:0,nx:0,nz:1,tx:1,tz:0,width,place:{name:'Studio',x,z:0,kind}});
+    const stations=r.things.filter(t=>t.shape==='stylingStation');
+    assert.ok(counterPath(r,[r.staff[r.register.clerk]]));
+    assert.ok(stations.length>=3);
+    profiles.add(r.finish.opening);
+    const pitch=stations[1].b-stations[0].b;
+    pitches.add(pitch.toFixed(2));
+    for(const [i,t] of stations.entries()){
+      assert.ok(Math.abs(t.b-stations[0].b-i*pitch)<1e-6);
+      assert.ok(r.seats.some(s=>s.b===t.b && s.fixture.shape==='cuttingChair'));
+      assert.ok(stationOpening(t).every(([u,y])=>Math.abs(u)<t.d*.5 && y>1 && y<2.48));
+    }
+    const {sheet,prints}=wallPhotos(r);
+    portraits.add(sheet+'-'+prints[0].tile);
+    const solids=r.things.filter(t=>t.solid);
+    for(const [i,t] of solids.entries())for(const v of solids.slice(i+1)){
+      assert.ok(Math.abs(t.a-v.a)>=(t.w+v.w)*.5-.005 || Math.abs(t.b-v.b)>=(t.d+v.d)*.5-.005);
+    }
+  }
+  assert.equal(profiles.size,4);
+  assert.equal(pitches.size,4);
+  assert.ok(portraits.size>=4);
+});
