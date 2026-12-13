@@ -1,4 +1,5 @@
 """Pack the city's CC0 Poly Haven scans with ImageMagick 7."""
+import argparse
 import json
 from pathlib import Path
 from subprocess import check_output, run
@@ -7,7 +8,9 @@ from urllib.request import Request, urlopen
 
 DEST = Path(__file__).resolve().parents[1] / 'dist/assets/materials'
 SCANS = [('asphalt_04', 'asphalt', 2048), ('concrete_floor_02', 'concrete', 1024),
-         ('brick_wall_001', 'brick', 1024), ('wood_floor', 'oak', 768)]
+         ('brick_wall_001', 'brick', 1024), ('wood_floor', 'oak', 768),
+         ('cobblestone_pavement', 'setts', 1536), ('park_dirt', 'soil', 768),
+         ('tree_bark_03', 'bark', 768)]
 
 
 def download(url):
@@ -43,7 +46,11 @@ def build(scan, name, size, work):
 
 
 if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--only', choices=[name for _, name, _ in SCANS])
+    args = parser.parse_args()
     DEST.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory() as tmp:
         for scan, name, size in SCANS:
-            build(scan, name, size, Path(tmp))
+            if args.only is None or args.only == name:
+                build(scan, name, size, Path(tmp))
