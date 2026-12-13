@@ -105,6 +105,13 @@ function workPoint(station,action,actor,view){
     else if(['steam','steamFoam'].includes(action)){u=-width*.13-width*.65*.36;v=depth*.35+.044;}
     else {u=width/2+.064;v=depth*.32;}
     y=thing.y;
+  }else if(thing.shape==='gelatoWell' && action==='scoop'){
+    // Offset the stance so the working pans are both within reach of
+    // the right hand, even on the opposite face of a corner building.
+    const {nz,tx,nx,tz,skew=0}=view.plan;
+    const across=Math.sign(nz*tx-nx*tz);
+    u=side*(.099*across+(fa?skew*.285:0));
+    v=side*.176;
   }else if(thing.shape==='teaSealer'){
     u=action==='seal'?0:width*.256;
     v=action==='seal'?.128:.207;
@@ -153,7 +160,16 @@ function startWork(v,worker,station,step,action,duration,phase,item,level=[0,1])
     return task;
   }
   // Cups in a worker's hand and machine fittings already supply their vessel.
-  if(action==='seal' && station.thing.shape==='teaSealer'){
+  const frozen=action==='scoop' && station.thing.shape==='gelatoWell' && dishStyle(item?.preparation||item?.name||item);
+  if(['cone','italian-ice','ice-cream-cup','sundae'].includes(frozen)){
+    // A cone and Italian ice have two named recipe steps but one continuous
+    // hand movement. The scoop and receiver replace the static cookware.
+    work.frozen=frozen;
+    work.pans=station.thing.more.pans.filter(p=>p.flavor).map(p=>{
+      const [x,z]=roomPoint(v.view.plan,p.a,p.b);
+      return {x,z};
+    });
+  }else if(action==='seal' && station.thing.shape==='teaSealer'){
     v.ware=spot;
     work.mesh=v.view.group?.userData.cookAt?.(spot,'filmPress',foodTone(item));
   }else if(ware && (!preparingDrink || ['pot','bowl'].includes(ware)) && !(ware==='cup' && work.pack)){
@@ -189,6 +205,9 @@ export function* workSteps(v,worker,item,{kinds=null,label=voice(worker)}={}) {
   const steps=recipeFor(item,v.room.place.kind)||[];
   const total=steps.reduce((n,step)=>n+step.actions.reduce((sum,act)=>sum+fillWeight(step,act),0),0)||1;
   let last=null,volume=0;
+  const frozen=v.room?.finish?.ice && steps.filter(step=>step.at==='scoop' && step.actions.includes('scoop'));
+  const duration=frozen?frozen.reduce((sum,step)=>sum+step.secs,0):0;
+  let elapsed=0;
   for(const step of steps){
     if(kinds && !kinds.includes(step.at))continue;
     let station=stationOf(v.view,step.at)||stationOf(v.view,'board')||stationOf(v.view,'pass');
@@ -207,17 +226,26 @@ export function* workSteps(v,worker,item,{kinds=null,label=voice(worker)}={}) {
         const [fa,fb]=spot.face;
         // Centre the worker in the lane. Keep space between the apron and
         // the handle when the blade extends through the oven opening.
-        const reach=v.pie && step.at==='oven'?.59:v.pie && step.at==='case'?.666:.39;
+        const cold=station.thing.shape==='gelatoWell' && action==='scoop';
+        const reach=cold?.51:v.pie && step.at==='oven'?.59:v.pie && step.at==='case'?.666:.39;
         const desired={a:spot.a+fa*reach,b:spot.b+fb*reach};
+        if(cold)desired.a-=fb*(v.room.skew||0)*reach;
         const aisle=shopAisle(v.view),node=aisle.nearest(desired);
-        const mark=v.pie && aisle.clear(desired,desired,.28)?desired:node;
+        const mark=(v.pie||cold) && aisle.clear(desired,desired,cold?.24:.28)?desired:node;
         const stand=mark && gap(mark,desired)<.32 && aisle.route(floorAt(v.view,worker),mark)?mark:standAt(v.view,station,worker);
-        if(stand && gap(floorAt(v.view,worker),stand)>.16)yield walking(worker,v.pie?{...stand,reach:true}:stand,phase);
+        if(stand && gap(floorAt(v.view,worker),stand)>(cold?.035:.16)){
+          yield walking(worker,v.pie||cold?{...stand,reach:true}:stand,phase);
+        }
         last=station;
       }
       v.cooking=step;
       const before=volume;volume+=fillWeight(step,action)/total;
-      v.prepTask=startWork(v,worker,station,step,action,step.secs/step.actions.length,phase,item,[before,volume]);
+      const time=step.secs/step.actions.length;
+      v.prepTask=startWork(v,worker,station,step,action,time,phase,item,[before,volume]);
+      if(duration && v.preparing?.preparation?.frozen){
+        v.preparing.preparation.scoopTime={elapsed,duration};
+        elapsed+=time;
+      }
       yield v.prepTask;
       clearWare(v,true);v.cooking=null;
     }

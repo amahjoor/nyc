@@ -10,6 +10,22 @@ const vessel=(r,base,h,x,y,color)=>[new LatheGeometry([[0,0],[base,0],[r,h],[r-.
 const bottle=color=>[cylinder(.035,.035,.15,0,0,0,color),cylinder(.014,.035,.036,0,.093,0,color),cylinder(.014,.014,.069,0,.145,0,color)];
 const spoon=(radius,length)=>[pin(.006,length),oval(0,-length*.82,.008,radius,.012,radius*1.25,steel)];
 const tools={
+  prepWaffle:()=>[
+    cylinder(.044,.009,.137,0,-.012,0,0xd69243),
+    cylinder(.046,.044,.011,0,.053,0,0xebae61),
+    cylinder(.032,.011,.083,0,-.039,0,0xf2d99a),
+    cylinder(.043,.043,.006,0,.06,0,0xb46930),
+  ],
+  prepIceCup:()=>[vessel(.052,.041,.073,0,-.036,0xf3dfbe),
+    cylinder(.052,.05,.021,0,.014,0,0x4a7270)],
+  prepDipper:()=>[
+    cylinder(.016,.015,.109,0,.007,0,0x643624),
+    cylinder(.009,.011,.095,0,-.074,0,steel),
+    [new SphereGeometry(.038,16,8,0,Math.PI*2,0,Math.PI*.52).translate(0,-.123,0),steel],
+    box(.017,.041,.007,.017,-.025,.007,steel)
+  ],
+  prepVanilla:()=>[oval(0,0,0,.037,.035,.038,0xffe5b0),oval(.019,-.015,-.008,.021,.017,.024,0xf7d7a5)],
+  prepBerry:()=>[oval(0,0,0,.039,.035,.037,0xf29f9e),oval(-.015,-.016,.011,.022,.017,.024,0xe78283)],
   // The diner holds each handle at the origin. The two sticks are
   // independent instances so the tips can close on the picked-up bite.
   prepChopstick:()=>[cylinder(.0019,.0039,.235,0,.0345,0,0xc89759),

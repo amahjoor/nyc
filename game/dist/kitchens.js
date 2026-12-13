@@ -358,9 +358,15 @@ function bakeKitchen(r,prop) {
     onTop(r,prop,'shakeMixer',...place(far+.26,.042),top,face,['blender']);
     // Work from a cold well set into the top of the display unit. The
     // marked centre is also used by the server's hand motion.
-    const length=wellLength;
-    const [x,z]=place(far+.538+length/2,-.016);
-    prop('gelatoWell',x,z,sideBar?.543:length,sideBar?length:.543,.064,f.top,{face,y:top,solid:false});
+    const length=wellLength,mid=far+.538+length/2;
+    const [x,z]=place(mid,-.016);
+    const count=2*Math.max(1,Math.round(length/.44)),pitch=(length-.036)/count;
+    const pans=Array.from({length:count},(_,i)=>{
+      const u=(i+.5-count/2)*pitch;
+      const flavor=i===count/2-1?'vanilla':i===count/2?'berry':null;
+      return {u,span:pitch-.022,flavor,...mark(mid+u,.161)};
+    });
+    prop('gelatoWell',x,z,sideBar?.543:length,sideBar?length:.543,.064,f.top,{face,y:top,solid:false,pans});
     station(r,'scoop',r.things.at(-1),{top:top+.054});
   }
   if(!f.short){

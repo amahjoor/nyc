@@ -9,12 +9,11 @@ const flavor=[0xffe5ba,0x793626,0x96c78e,0xdf9487,0xecbb4d,0xb54854,0xb0a377,0xf
 
 function coldWell(m,t){
   const {rounded,width:w,box,point}=fixtureFrame(m,t);
-  const count=Math.max(3,Math.round(w/.22)),pitch=(w-.036)/count;
+  const {pans}=t.more;
   rounded(0,0,w,.552,.034,t.y,.023,chrome,5);
   box(0,0,w-.029,.508,.021,t.y+.026,ink,5);
-  for(let i=0;i<count;i++){
-    const x=(i+.5-count/2)*pitch,span=pitch-.022;
-    const c=flavor[(i+t.more.seed)&7];
+  for(const [i,{u:x,span,flavor:kind}] of pans.entries()){
+    const c=kind==='vanilla'?flavor[0]:kind==='berry'?flavor[3]:flavor[(i+t.more.seed)&7];
     rounded(x,0,span+.012,.492,.009,t.y+.047,.023,chrome,5);
     rounded(x,0,span,.47,.007,t.y+.051,.018,c,9);
     for(let j=0;j<6;j++){
@@ -27,7 +26,7 @@ function coldWell(m,t){
         for(let k=1;k<a.length;k++)m.quad(a[k-1],a[k],b[k],b[k-1],c,9);
       }
     }
-    if(i%2)for(let k=0;k<8;k++)box(x+.049*Math.cos(k*4),-.17+k*.049,.016,.011,.01,t.y+.071,k%3?0x452216:cream,9);
+    if(i%2&&!kind)for(let k=0;k<8;k++)box(x+Math.min(.049,span*.37)*Math.cos(k*4),-.17+k*.049,.016,.011,.01,t.y+.071,k%3?0x452216:cream,9);
   }
 }
 

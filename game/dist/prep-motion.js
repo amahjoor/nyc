@@ -98,8 +98,63 @@ export const techniques={
   crank:a=>pair(rim(.10),hand(-.084,.15+.046*a.cos,-.032+.046*a.wave,'wrap'))
 };
 const wareHeight={pot:.15,bowl:.085,ladle:.08,wok:.085,tray:.035,pan:.073,cup:.13,board:.023,basket:.12};
+// Follow the rim through the transfer. Author the path at the bowl of
+// the dipper, then move the working wrist back along its tilted handle.
+function iceHands(work,local,gap=.471,height=1.72,yaw){
+  const {elapsed=0,duration=work.duration}=work.scoopTime||{};
+  const phase=clamp((elapsed+local*work.duration)/duration);
+  const cone=work.frozen==='cone';
+  const count=['sundae','ice-cream-cup'].includes(work.frozen)?2:1;
+  const turn=Math.min(count-1,Math.floor(phase*count)),p=phase*count-turn;
+  const dip=smooth((p-.061)/.162)-smooth((p-.328)/.212);
+  const move=smooth((p-.337)/.285)-smooth((p-.773)/.197);
+  const press=smooth((p-.57)/.105)-smooth((p-.718)/.117);
+  const roll=smooth((p-.161)/.229)-smooth((p-.789)/.211);
+  const pull=smooth((p-.353)/.186)-smooth((p-.763)/.209);
+  const pitch=-.16-.33*dip+.094*press,tilt=.21-.52*roll+1.482*move;
+  const tuck=clamp((1.79-height)*3.36);
+  const x=.119-(.064+.027*tuck)*move,h=.113+(.007-.055*tuck)*move;
+  const z=-.116-Math.max(0,gap-.436+.113*tuck)*pull;
+  const rim=cone?.073:.052;
+  const deposit=turn?.021:count===2?-.016:0;
+  // Locate the actual pan in the worker's frame. A doorway on a
+  // diagonal block can shear the counter relative to the shoulders.
+  const centre=new Vector3(-.097,0,.034);
+  if(work.pans && yaw){
+    const [a,b]=work.pans;
+    // Start crossing to the other pan on the return swing. A change
+    // of flavour must not teleport the hand between consecutive frames.
+    const t=work.frozen==='ice-cream-cup'?smooth((phase-.436)/.139):0;
+    centre.set(a.x-work.x+t*(b.x-a.x),0,a.z-work.z+t*(b.z-a.z)).applyQuaternion(yaw.clone().invert());
+  }
+  const dx=centre.x+(x+deposit-centre.x)*move;
+  const dy=.107-dip*.093+(h+rim-.064)*move-.042*press;
+  const dz=centre.z+(.056-.101*roll)*dip+(z-centre.z)*move;
+  const handle=new Vector3(0,.124,0).applyEuler(new Euler(pitch,0,tilt));
+  const hands=pair(hand(x,h,z,'wrap',cone?'prepWaffle':'prepIceCup'),
+    hand(dx+handle.x,dy+handle.y,dz+handle.z,'wrap','prepDipper',tilt,pitch));
+  return {hands,rim,turn,p,deposit,phase,berry:turn && work.frozen==='ice-cream-cup'};
+}
+
+function transferScoop(ice,props){
+  const [vessel,dipper]=props;
+  const {p,turn,deposit,rim}=ice;
+  const target=x=>new Vector3(x,rim,0).applyQuaternion(vessel.rotation).add(vessel.point);
+  if(turn)props.push({tool:'prepVanilla',point:target(-.016),rotation:vessel.rotation});
+  if(p<.28)return;
+  // These positions come from the solved palms, so a shorter worker
+  // cannot leave the scoop hanging in space above a moving cup.
+  const point=new Vector3(0,-.127,0).applyQuaternion(dipper.rotation).add(dipper.point);
+  const receive=smooth((p-.647)/.079);
+  point.lerp(target(deposit),receive);
+  const s=.47+.53*smooth((p-.28)/.086);
+  const size=new Vector3(s,s*(1-.18*Math.sin(receive*Math.PI)),s);
+  props.push({tool:ice.berry?'prepBerry':'prepVanilla',point,rotation:vessel.rotation,size});
+}
+
 export function prepHands(work){
   const p=clamp(1-work.task.time/work.duration),angle=2*Math.PI*(work.duration-work.task.time)*({whisk:4,shake:3,slice:1.55,chop:2.7}[work.action]||1.3);
+  if(work.frozen)return iceHands(work,p).hands;
   const arch=Math.sin(Math.PI*p);
   return techniques[work.action]({p,arch,wave:Math.sin(angle),cos:Math.cos(angle),lift:(1-Math.cos(angle))*.5,
     height:wareHeight[work.ware]??.025,press:work.station==='teaSealer',drink:work.drink,blender:work.station==='blenders',cup:work.cup,pack:work.pack});
@@ -113,15 +168,17 @@ export function fitPrepHands(rig,pose,work,matrix){
   const anchor=carrying?new Vector3():new Vector3(work.x,work.y,work.z).applyMatrix4(inverse);
   const scale=new Vector3().setFromMatrixScale(matrix).x;
   const yaw=new Quaternion().setFromRotationMatrix(new Matrix4().extractRotation(matrix));
-  let hands=prepHands(work);
+  const p=clamp(1-work.task.time/work.duration);
+  const ice=work.frozen?iceHands(work,p,anchor.z*scale,rig.height*scale,yaw):null;
+  let hands=ice?.hands||prepHands(work);
   const props=[];
   let source,receiving;
-  const p=clamp(1-work.task.time/work.duration);
   const [before,after]=work.level||[0,1];
   const level=Math.round(8*(before+(after-before)*smooth(p)))/4;
   const mat=work.mesh?.userData?.makisu;
   let engage=mat?(work.action==='spread'?smooth(p*work.duration/.304):
     work.action==='slice'?smooth((1-p)*work.duration/.263):1):smooth(Math.min(p,1-p)*work.duration/.14);
+  if(ice)engage=smooth(Math.min(ice.phase,1-ice.phase)*(work.scoopTime?.duration??work.duration)/.181);
   const serving=work.stage==='pass' && work.slice;
   if(work.slice){
     const pan=work.stage==='case',blend=pan?smooth((p-.438)/.534):carrying?1:serving?1-smooth(p/.553):
@@ -155,7 +212,8 @@ export function fitPrepHands(rig,pose,work,matrix){
   }
   // Hinge at the waist to keep a tall worker's elbows bent above a low board.
   const spine=rig.index.get('spine_01'),parent=frame(rig.bones[spine].parent).q;
-  const reach=anchor.z-(work.slice?.167/scale:0);
+  const stretch=ice?Math.max(0,hands.r.z)*.78/scale:0;
+  const reach=anchor.z-(work.slice?.167/scale:0)+stretch;
   const lean=clamp((reach-.39)*2.69+(1.11-anchor.y)*.91)*(work.slice?.212:.434)*engage;
   pose.q[spine]=qmul(qmul(qmul(qinv(parent),qaxis([1,0,0],lean)),parent),pose.q[spine]);
   // Drop the gaze to the contact. On the walk between stations the
@@ -198,7 +256,7 @@ export function fitPrepHands(rig,pose,work,matrix){
     // Let each collarbone advance on a long reach before the elbow
     // runs out of travel. The shoulder stays relaxed on nearer jobs.
     const clav=id('clavicle');
-    const extension=smooth((anchor.z+(work.slice?h.z/scale:0)-.395*rig.scale)/(.286*rig.scale))*engage;
+    const extension=smooth((anchor.z+(work.slice||ice?h.z/scale:0)-.395*rig.scale)/(.286*rig.scale))*engage;
     const basis=frame(rig.bones[clav].parent).q;
     const push=qaxis([0,1,0],-sign*.417*extension);
     pose.q[clav]=qmul(qmul(qmul(qinv(basis),push),basis),pose.q[clav]);
@@ -281,5 +339,6 @@ export function fitPrepHands(rig,pose,work,matrix){
     const tool=work.action==='extract'?'prepCoffeeFlow':work.action.startsWith('milk')?'prepMilkFlow':work.cup==='drink-red-wine'?'prepWineFlow':'prepPourFlow';
     props.push({tool,point:source.lerp(receiving,.5),rotation:new Quaternion().setFromUnitVectors(new Vector3(0,1,0),delta.normalize()),size:new Vector3(1,length,1)});
   }
+  if(ice && props.length===2)transferScoop(ice,props);
   return props;
 }
