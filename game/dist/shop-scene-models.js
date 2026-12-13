@@ -54,6 +54,10 @@ function fixtureVisibility(geometry, ranges, thing, visible) {
 
 export function buildShopScenes(parent, room, y, geometry, ranges, mask) {
   const placements=room.shopScenes||[], groups=new Map();
+  function showFallback(spots,visible){
+    for(const p of spots)for(const thing of p.fixtures||[p.fixture])
+      fixtureVisibility(geometry,ranges,thing,visible);
+  }
   for(const p of placements){
     if(!groups.has(p.id))groups.set(p.id,[]);
     groups.get(p.id).push(p);
@@ -63,7 +67,7 @@ export function buildShopScenes(parent, room, y, geometry, ranges, mask) {
     if(!current)return;
     for(const {mesh,spots} of current.parts){
       mesh.removeFromParent();mesh.dispose();
-      for(const p of spots)fixtureVisibility(geometry,ranges,p.fixture,true);
+      showFallback(spots,true);
     }
     for(const material of current.materials)material.dispose();
     for(const model of current.models)model.release();
@@ -80,13 +84,30 @@ export function buildShopScenes(parent, room, y, geometry, ranges, mask) {
         const source=await model.ready;
         if(current!==state)return;
         const measured=source.geometry.boundingBox.getSize(new THREE.Vector3());
-        const material=new THREE.MeshBasicMaterial({map:source.material.map,fog:false});
+        const fitted=Boolean(source.geometry.getAttribute('color'));
+        const material=new THREE.MeshBasicMaterial({map:source.material.map,fog:false,vertexColors:fitted,
+          side:fitted?THREE.DoubleSide:THREE.FrontSide});
         if(mask)material.onBeforeCompile=(shader,renderer)=>{
           mask(shader,renderer);
           shader.vertexShader=shader.vertexShader.replace('vec3 local = position - shopFront.xyz',
             'vec3 local = (instanceMatrix * vec4(position,1.)).xyz - shopFront.xyz');
         };
-        lightRoomSurface(material,room,y,true,true);
+        if(id==='diner-booth' && room.finish?.upholstery){
+          // The source has oxblood vinyl, chrome piping and dark plinths.
+          // Select the red leather, retaining its stitched highlights.
+          const compile=material.onBeforeCompile, key=material.customProgramCacheKey();
+          material.customProgramCacheKey=()=>key+'|upholstery';
+          material.onBeforeCompile=function(shader,renderer){
+            compile.call(this,shader,renderer);
+            shader.uniforms.upholstery={value:new THREE.Color(room.finish.upholstery)};
+            shader.fragmentShader='uniform vec3 upholstery;\n'+shader.fragmentShader.replace(
+              '#include <map_fragment>',`#include <map_fragment>
+              float vinyl=smoothstep(.009,.091,diffuseColor.r-max(diffuseColor.g,diffuseColor.b));
+              vec3 dyed=upholstery*diffuseColor.r*2.5+vec3(.43*diffuseColor.b);
+              diffuseColor.rgb=mix(diffuseColor.rgb,dyed,vinyl);`);
+          };
+        }
+        lightRoomSurface(material,room,y,true,true,fitted);
         shareUniforms(material);
         state.materials.push(material);
         const mesh=new THREE.InstancedMesh(source.geometry,material,spots.length);
@@ -97,11 +118,13 @@ export function buildShopScenes(parent, room, y, geometry, ranges, mask) {
           const axes=checkoutAxes(room,...p.face);
           const [fx,fz]=roomPoint(room,p.a+axes.va,p.b+axes.vb);
           pose.position.set(x,y+p.y,z);pose.rotation.y=Math.atan2(fx-x,fz-z);
-          pose.scale.fromArray(p.size).divide(measured);pose.updateMatrix();
+          if(p.size)pose.scale.fromArray(p.size).divide(measured);
+          else pose.scale.setScalar(1);
+          pose.updateMatrix();
           mesh.setMatrixAt(i,pose.matrix);
         });
         parent.add(mesh);state.parts.push({mesh,spots});
-        for(const p of spots)fixtureVisibility(geometry,ranges,p.fixture,false);
+        showFallback(spots,false);
       } catch(error) { if(current===state)console.warn('Could not load '+id,error); }
     }));
     return state.ready;

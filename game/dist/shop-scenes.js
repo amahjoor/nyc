@@ -1,5 +1,6 @@
 import { blocksShopEntry } from './room.js';
 import { checkoutAxes } from './checkout-model.js';
+import { clothingDisplays,forms } from './display-stock.js';
 
 // Each display belongs to a particular activity. Narrow rooms can use the
 // counter alone. The existing room plan owns the aisles, stock and staff.
@@ -72,11 +73,22 @@ function floorDisplays(room) {
   if(kind==='barber'){shape='cuttingChair';id='barber-chair';}
   if(kind==='florist'){shape='flowers';id='florist-stand';}
   if(kind==='books'){shape='bookcase';id='reading-shelf';}
+  if(room.style==='clothes'){
+    shape='mannequin';
+    id=room.place.id==='mercer-clothes'?'mercer-form':'dress-form';
+  }
   if(room.style==='diner'){shape='bench';id='diner-booth';}
   if(!shape)return [];
   const booths=new Set(room.seats.filter(s=>s.seatKind==='booth').map(s=>s.fixture));
   const candidates=room.things.filter(t=>t.shape===shape && (id!=='diner-booth'||booths.has(t))).sort((a,b)=>a.b-b.b);
   return candidates.map(t=>{
+    if(shape==='mannequin'){
+      // Keep the proportions of the posed model. Only the plinth occupies
+      // the walking surface, the sleeves extend a little past either edge.
+      const model=t.more?.model||id;
+      const [width,nativeHeight,depth]=forms[model],height=t.h-.033,scale=height/nativeHeight;
+      return {id:model,a:t.a,b:t.b,y:t.y+.033,face:t.face,size:[width*scale,height,depth*scale],fixture:t};
+    }
     const side=t.face[0]!==0;
     // The 1.10 m chair's cushion measures .56 m in the generated mesh.
     const height=id==='barber-chair'?t.h*1.10/.56:id==='diner-booth'?t.h*2:t.h;
@@ -99,6 +111,7 @@ function entryBaskets(room) {
 export function furnishShopScenes(room) {
   if(!room.place)return [];
   const scenes=floorDisplays(room), kind=room.place.kind;
+  if(room.style==='clothes')scenes.push(...clothingDisplays(room));
   const counter=counters.find(row=>row[4].includes(kind)) || (room.kind==='eat' && foodPass);
   if(counter){
     const display=counterDisplay(room,counter);

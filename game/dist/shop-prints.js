@@ -1,5 +1,6 @@
 import {fittingSheets,sheetOffset,serviceTexture} from './service-art.js';
 import {lunchPrints,menuPhotos} from './lunch-finish.js';
+import {fashionBays} from './display-stock.js';
 import * as THREE from './vendor/three.module.min.js';
 import {CEILING,roomPoint} from './room.js';
 
@@ -47,6 +48,7 @@ export function wallPhotos(room){
       b:island?island.b-island.d/2:depth,h:1.12,up:island?.13:1.08});
     return {prints,sheet:0};
   }
+  if(f?.house)return {prints:fashionBays(room),sheet:1};
   if(!f?.portrait)return {prints:f?.photos||[],sheet:1};
   const barber=room.place.kind==='barber';
   const classic=f.opening===(barber?'stepped':'arched');

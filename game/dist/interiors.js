@@ -524,12 +524,12 @@ export function buildRoom(room, y = 0, { streetView = false } = {}) {
   }
   let drawer, notes, takeArm;
   const fixtureRanges=new Map();
-  for(const placement of room.shopScenes || []){
-    if(!placement.fixture)continue;
-    const i=room.things.indexOf(placement.fixture);
+  for(const placement of room.shopScenes || [])for(const thing of placement.fixtures||[placement.fixture]){
+    if(!thing)continue;
+    const i=room.things.indexOf(thing);
     if(i<0)continue;
     const start=surfaces[i][0], end=surfaces[i+1]?.[0]??position.length/3;
-    fixtureRanges.set(placement.fixture,{start,count:end-start});
+    fixtureRanges.set(thing,{start,count:end-start});
   }
 
   const geometry = new THREE.BufferGeometry();

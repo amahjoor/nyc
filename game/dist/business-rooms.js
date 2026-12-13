@@ -1,3 +1,4 @@
+import {apparel} from './apparel-plans.js';
 import { brandKey, placeName, signFor } from './places.js';
 import { fittingStock } from './shop-stock.js';
 
@@ -342,45 +343,6 @@ function phoneShop(r,prop) {
 }
 
 
-
-function apparel(r,prop) {
-  const discount=/t\.?\s*j\.?\s*maxx/i.test(r.place.name), navy=/old navy/i.test(r.place.name);
-  r.floor=discount?'#b4aca2':'#ba9e7d'; r.wall='#ebe7dd';
-  const accent=navy?'#334763':discount?'#893e48':'#53635b';
-  r.finish={floor:discount?'stone':'wood',feature:accent,accent:'#c8b696',ink:'#fff9ea',title:placeName(r.place),line:'',zones:['APPAREL','FITTING ROOM']};
-  const local=fittingStock(r.place).filter(item=>item.slot==='top');
-  const cloth=local.length?local:fittingStock('clothes').filter(item=>item.slot==='top');
-  prop('mannequin',-r.half+.76,1,.54,.46,1.78,cloth[r.seed%cloth.length].design.topColour);
-  let index=0;
-  const rail=(a,b) => {
-    prop('garmentRail',a,b,1.27,.47,1.50,'#807c72');
-    for(let j=-1;j<=1;j++){
-      const item=cloth[index++%cloth.length];
-      prop('shirt',a+j*.34,b+j*.055,.62,.08,.72,item.design.topColour,{y:.82,solid:false,sku:item.sku});
-    }
-  };
-  rail(r.half-.81,1.28);
-  for (let b=3.23,i=0;b<r.depth-2.15;b+=1.75,i++) rail((i%2?1:-1)*(r.half-.84),b);
-  // Leave an aisle between the middle display and the alternating garment racks.
-  if(r.width>=6 && r.depth>=6){
-    const all=fittingStock(r.place), folded=all.filter(item=>item.slot==='bottom').slice(0,3), pairs=all.filter(item=>item.slot==='shoes').slice(0,2);
-    if(folded.length || pairs.length){
-      const at=2.25;
-      r.add(0,at,1.5,.6,.72,'#8d7a63');
-      folded.forEach((item,i)=>{r.add(-.55+i*.35,at,.29,.42,.07,item.design.bottomColour||'#3a3d45',.72,false);r.things.at(-1).sku=item.sku;});
-      pairs.forEach((item,i)=>prop('sneaker',.52,at-.14+i*.28,.30,.14,.18,item.design.shoeColour??'#464246',{y:.72,solid:false,sku:item.sku,profile:item.design.shoes}));
-    }
-  }
-  const desk=r.half-.89;
-  r.add(desk,r.depth-1.19,1.43,.63,1,'#93806a');
-  prop('register',desk,r.depth-1.19,.4,.4,.35,'#3e4645',{y:1,solid:false});
-  r.staff(desk,r.depth-.53,0,-1);
-  const fitting=-r.half+.70, b=r.depth-.67;
-  prop('fittingRoom',fitting,b,1.24,1.16,2.24,'#635952',{solid:false});
-  // The back wall and the side partition enclose a real changing space.
-  r.add(fitting+.59,b,.055,1.16,2.24,'#635952');
-  r.add(fitting,b+.55,1.24,.055,2.24,'#635952');
-}
 
 function diningRoom(r,prop,fine) {
   const walnut=fine?'#655045':'#99816a', fabric=fine?'#596959':'#954c43';
