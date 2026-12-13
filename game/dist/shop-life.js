@@ -43,6 +43,12 @@ export function populateShop(view, tones) {
     return view.actors.at(-1);
   };
   for (const spot of room.staff) person(spot, false);
+  for(const actor of view.actors){
+    const work=actor.spot.wheel;
+    if(!work)continue;
+    const [x,z]=roomPoint(room,work.a,work.b);
+    actor.wheel={x,z,y:view.floor+work.h,radius:work.radius,phase:random()*9};
+  }
   const cook=view.actors.find(actor=>actor.spot.role==='deliCook');
   if(cook)cook.machine=room.things.find(t=>t.shape==='grill');
   const machine = room.style === 'coffee' && room.things.find(t => ['espresso','blenders','teaSealer','teaWhisk'].includes(t.shape));

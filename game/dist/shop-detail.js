@@ -1,7 +1,9 @@
 import {serveHot} from './lunch-line.js';
 import {comedorDetails,comedorFixture} from './comedor-detail.js';
 import {turnFixtures} from './rotating-fixtures.js';
+import {bayTags} from './service-bay.js';
 import {lightRoomSurface} from './room-finish.js';
+import {garageFixture,garageDetails} from './garage-detail.js';
 import {coolerDoors} from './market-doors.js';
 import {drinkCase,marketDetails,marketFixture} from './market-display.js';
 import {hallDetails,hallFixture} from './civic-detail.js';
@@ -289,6 +291,7 @@ export function shopDetails(room,y) {
   const cafe=room.finish?.cafe;
   const newBar=cafe && cafe!=='roast';
   if(room.finish?.comedor)comedorDetails(model,room,turns);
+  else if(room.finish?.garage)garageDetails(model,room);
   else if(room.finish?.grocer)marketDetails(model,room);
   else if(room.finish?.hall)hallDetails(model,room);
   else if(room.finish?.merchant)wineLights(model,room);
@@ -322,6 +325,7 @@ export function shopDetails(room,y) {
         return true;
       }
       if(room.finish?.comedor && comedorFixture(model,t,room))return true;
+      if(room.finish?.garage && garageFixture(model,t,room))return true;
       if(room.finish?.grocer && marketFixture(model,t,room,crystal,panes))return true;
       if(room.finish?.hall && hallFixture(model,t,room,crystal))return true;
       if(room.finish?.merchant && merchantFixture(model,t,room))return true;
@@ -353,6 +357,11 @@ export function shopDetails(room,y) {
       if(meals){
         meals.name='Hot food in steam pans';
         furniture.add(meals);
+      }
+      if(room.finish?.bay){
+        const plates=bayTags(room,y,mask);
+        lightRoomSurface(plates.material,room,y,true);
+        furniture.add(plates);
       }
       if(turns.length)this.spin=turnFixtures(room,turns,furniture);
       if(panes.length)this.slide=coolerDoors(room,panes,furniture,glasses);

@@ -1,5 +1,6 @@
 import {bindCounterShades,COUNTER_UNIFORMS,COUNTER_SHADE} from './counter-shade.js';
 import {comedorFloor,comedorWall} from './comedor-finish.js';
+import {garageFloor,garageWall} from './garage-finish.js';
 import {marketFloor,marketWall} from './market-finish.js';
 import {hallFloor,hallWall} from './civic-finish.js';
 import {merchantWall,merchantFloor} from './merchant-finish.js';
@@ -91,6 +92,7 @@ function paintFloor(ctx, room, right, random) {
       ctx.strokeRect(inset,inset,width-inset*2,depth-inset*2);
     }
   }
+  if(finish.garage)garageFloor(ctx,room,right,random);
   if(finish.grocer)marketFloor(ctx,room,random);
   if(finish.hall)hallFloor(ctx,room,random);
   if(finish.merchant)merchantFloor(ctx,room,random);
@@ -255,6 +257,7 @@ function botanicalPrints(ctx, span, f) {
 
 function paintWall(ctx, room) {
   if(room.finish.comedor)return comedorWall(ctx,room,room.width);
+  if(room.finish.garage)return garageWall(ctx,room,room.width,0);
   if(room.finish.grocer)return marketWall(ctx,room,room.width,0);
   if(room.finish.hall)return hallWall(ctx,room,room.width,0);
   if(room.finish.merchant)return merchantWall(ctx,room,room.width,0);
@@ -303,6 +306,7 @@ function paintWall(ctx, room) {
 // painted wall starts after the last pane of the shop window.
 function paintSide(ctx, room, side, span) {
   if(room.finish.comedor)return comedorWall(ctx,room,span,side);
+  if(room.finish.garage)return garageWall(ctx,room,span,side);
   if(room.finish.grocer)return marketWall(ctx,room,span,side);
   if(room.finish.hall)return hallWall(ctx,room,span,side);
   if(room.finish.merchant)return merchantWall(ctx,room,span,side);

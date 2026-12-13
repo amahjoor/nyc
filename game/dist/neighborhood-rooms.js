@@ -1,3 +1,4 @@
+import {garageRoom} from './garages.js';
 import { placeName } from './places.js';
 
 export const NEIGHBORHOOD_FIXTURES = {
@@ -90,30 +91,17 @@ export const NEIGHBORHOOD_FIXTURES = {
 };
 
 function serviceShop(r, prop) {
-  const copy = r.place.kind === 'copyshop', paint = r.place.kind === 'bodyshop';
   const desk = r.half - .94, counter = r.depth - 1.40;
-  r.floor = copy ? '#b6b4a8' : '#888e8c'; r.wall = '#e1dfd5';
-  r.finish = { floor: copy ? 'tile' : 'stone', feature: copy ? '#245967' : '#34484c', accent: '#c79351',
-    ink: '#fff2da', title: placeName(r.place), line: copy ? 'PRINT & SHIP' : paint ? 'BODY & PAINT' : 'PARTS & SERVICE', zones: [] };
+  r.floor = '#b6b4a8'; r.wall = '#e1dfd5';
+  r.finish = { floor: 'tile', feature: '#245967', accent: '#c79351',
+    ink: '#fff2da', title: placeName(r.place), line: 'PRINT & SHIP', zones: [] };
   prop('serviceDesk', desk, counter, 1.54, .69, .97, '#697673', { trim: '#98a5a1', top: '#c5c7bc' });
   prop('register', desk, counter, .40, .34, .38, '#465052', { y: .97, solid: false, face: [0, 1] });
   r.staff(desk, counter + .76, 0, -1);
-  if (copy) {
-    for (let b = 1.04; b < r.depth - .62; b += 1.7)
-      prop('copier', -r.half + .55, b, .82, .86, 1.17, '#d7d9d4', { face: [1, 0] });
-    if (counter > 4) prop('writingDesk', r.half - .45, 1.9, .67, 1.40, .86, '#927b63', { face: [-1, 0] });
-    prop('mailSupplies', -r.half + .94, r.depth - .32, 1.57, .53, 1.66, '#71818a');
-  } else {
-    const work = -r.half + .52;
-    prop('toolChest', work, 1.12, .66, 1.18, .95, '#af4540', { face: [1, 0] });
-    prop('pegboard', -r.half + .20, 1.12, .4, 1.35, 1.3, '#6b6359', { face: [1, 0], y: .96, solid: false });
-    if (paint) {
-      for (let i = 0; i < 8; i++) r.add(-r.half + .42 + i % 4 * .27, r.depth - .06,
-        .22, .06, .24, ['#718891', '#4b7166', '#bbaa84', '#af5141', '#d7dad3', '#666971', '#415867', '#944b50'][i],
-        1.20 + Math.floor(i / 4) * .29, false);
-    } else prop('tyreDisplay', -r.half + .91, r.depth - .37, 1.55, .56, .86, '#454c4b');
-    if (counter > 3.1) r.seat(r.half - .42, 1.1, -1, 0, 0, '#596761', .54, .89);
-  }
+  for (let b = 1.04; b < r.depth - .62; b += 1.7)
+    prop('copier', -r.half + .55, b, .82, .86, 1.17, '#d7d9d4', { face: [1, 0] });
+  if (counter > 4) prop('writingDesk', r.half - .45, 1.9, .67, 1.40, .86, '#927b63', { face: [-1, 0] });
+  prop('mailSupplies', -r.half + .94, r.depth - .32, 1.57, .53, 1.66, '#71818a');
 }
 
 function tailor(r, prop) {
@@ -172,4 +160,4 @@ function nightlife(r, prop) {
   for (const y of [1.6, 2.1]) r.panel(1, .6, r.depth - 1.3, .055, y, y > 2 ? '#bc72ac' : '#77aab8');
 }
 
-export const NEIGHBORHOOD_ROOMS = { workshop: serviceShop, copyshop: serviceShop, tailor, bar: nightlife, club: nightlife };
+export const NEIGHBORHOOD_ROOMS = { workshop: garageRoom, copyshop: serviceShop, tailor, bar: nightlife, club: nightlife };

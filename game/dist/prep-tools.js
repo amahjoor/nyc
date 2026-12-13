@@ -10,6 +10,11 @@ const vessel=(r,base,h,x,y,color)=>[new LatheGeometry([[0,0],[base,0],[r,h],[r-.
 const bottle=color=>[cylinder(.035,.035,.15,0,0,0,color),cylinder(.014,.035,.036,0,.093,0,color),cylinder(.014,.014,.069,0,.145,0,color)];
 const spoon=(radius,length)=>[pin(.006,length),oval(0,-length*.82,.008,radius,.012,radius*1.25,steel)];
 const tools={
+  prepPolish:()=>[
+    [new CylinderGeometry(.097,.094,.017,20).rotateX(Math.PI*.5).translate(0,0,.004),0xeda328],
+    [new CylinderGeometry(.089,.091,.017,20).rotateX(Math.PI*.5).translate(0,0,-.011),0x264664],
+    [new TorusGeometry(.089,.006,5,24),0xfcde69],
+  ],
   prepCoffeeFlow:()=>[cylinder(.002,.002,1,0,0,0,0x503020)],
   prepMilkFlow:()=>[cylinder(.003,.003,1,0,0,0,0xe6dfc9)],
   prepWineFlow:()=>[cylinder(.003,.003,1,0,0,0,0x762c36)],
