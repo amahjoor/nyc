@@ -1,11 +1,29 @@
 import test from 'node:test';
+import { DISPLAYS } from '../dist/window-display.js';
 import assert from 'node:assert/strict';
 import * as THREE from '../dist/vendor/three.module.min.js';
 import { shared, NYC_COMMON_GLSL } from '../dist/gfx-common.js';
 import { FACADE_FRAGMENT_PARS, FACADE_FRAGMENT, ATLAS_CELL_HEIGHT } from '../dist/facade.js';
 import { planRoom } from '../dist/interiors.js';
 import { indexFootprints, solveFrontages, KIND } from '../dist/places.js';
-import { drawLogo, LOGO_TRIM, createStorefronts, rasterFronts, drawSign, MAP_SPAN, TABLE_ROWS, ATLAS } from '../dist/storefronts.js';
+import { drawLogo, LOGO_TRIM, createStorefronts, rasterFronts, drawSign, MAP_SPAN, TABLE_ROWS, ATLAS, signTexture } from '../dist/storefronts.js';
+
+test('a new shop uploads only its changed scanlines and keeps the surrounding lettering',()=>{
+  const canvas={width:8,height:6},ctx={canvas,
+    getImageData:(x,y,w,h)=>({data:Uint8Array.from({length:w*h*4},(_,i)=>10*y+x+i)})};
+  const {texture,paint}=signTexture(canvas,ctx);
+  paint(0,0,2,1);
+  assert.deepEqual(texture.updateRanges,[]);
+  texture.onUpdate();
+  paint(2,1,3,2);
+  assert.deepEqual(texture.updateRanges,[{start:136,count:12},{start:104,count:12}]);
+  assert.equal(texture.image.data[136],12);
+  assert.equal(texture.image.data[115],35);
+  assert.equal(texture.image.data[116],0);
+  assert.equal(texture.image.data[161],1);
+  assert.equal(texture.flipY,false);assert.ok(texture.generateMipmaps);
+  texture.dispose();
+});
 
 // A canvas that records the lettering drawn on it.
 function canvas() {
@@ -18,6 +36,42 @@ const place = (id, kind, extra = {}) => ({ id, kind, group: KIND[kind].group, na
 // A front on a wall along z = 0 that faces +z, its middle at x.
 const front = (id, kind, x, extra = {}) => ({ place: place(id, kind, extra), x, z: 0, tx: 1, tz: 0, nx: 0, nz: 1, width: 7, ...extra.front });
 const rowAt = (data, originX, originZ, x, z) => { const o = (Math.floor(z - originZ) * MAP_SPAN + Math.floor(x - originX)) * 2; return data[o] + 256 * data[o + 1]; };
+
+test('fitted Mercer signs survive closing, shutters obstruct only closed shops and the atlas takes over at a distance',()=>{
+  for(const tx of [-1,1]){
+    const scene=new THREE.Scene();
+    const f=front('east','coffee',0,{fictional:true,storeSign:{background:'#182527',lettering:'#f8edcc',tagline:'ESPRESSO'},front:{tx,skew:.42}});
+    const store=createStorefronts({scene,createCanvas:canvas,roomFor:front=>planRoom(front),floorFor:()=>.1,groundAt:()=>.05});
+    const fronts=[f], tick=(time,x=0)=>store.update(fronts,{x,z:0},time,true);
+    const fascia=()=>scene.getObjectByName('Shopfront · EAST');
+    const hits=(x,y)=>{
+      scene.updateMatrixWorld(true);
+      return new THREE.Raycaster(new THREE.Vector3(x,y+.1,2),new THREE.Vector3(0,0,-1)).intersectObject(fascia()).length;
+    };
+    tick(12);
+    assert.equal(store.textures.table.image.data[27],-1);
+    assert.equal(hits(0,1.6),0);
+    assert.equal(hits(-2.6,1.6),0);
+    assert.ok(hits(-1.99,1.6)>0,'the mullion matches the glass divider');
+    assert.ok(hits(0,3.62)>0);
+    const shape=fascia().geometry;
+    assert.ok(shape.index.count<18000);
+    let releases=0;
+    shape.addEventListener('dispose',()=>releases++);
+    tick(23);
+    assert.equal(releases,1);
+    assert.equal([...store.rooms].length,0);
+    assert.ok(hits(0,1.6)>0);
+    assert.equal(store.textures.table.image.data[27],-1);
+    tick(13);
+    assert.equal(hits(0,1.6),0);
+    tick(13,82);
+    assert.equal(fascia(),undefined);
+    assert.equal(store.textures.table.image.data[27],0);
+    store.dispose();
+    assert.equal(scene.children.length,0);
+  }
+});
 
 test('the map gives each front its stretch of wall, and the nearer front wins where two meet', () => {
   const data = new Uint8Array(MAP_SPAN * MAP_SPAN * 2), nearest = new Float32Array(MAP_SPAN * MAP_SPAN), origin = -256;
@@ -59,7 +113,10 @@ test('the three textures follow the fronts, the player and the hour', () => {
   const surface = canvas(), store = createStorefronts({ createCanvas: () => surface });
   assert.equal(shared.uNycPlaceMap.value, store.textures.map); assert.equal(shared.uNycPlaceTable.value, store.textures.table); assert.equal(shared.uNycPlaceAtlas.value, store.textures.atlas);
   assert.equal(shared.uNycPlaceRect.value.w, 0, 'nothing is looked up until there is something to find');
-  assert.deepEqual(surface.drawn.map(item => item.text), ['A', 'B', 'C', 'OPEN'], 'the first cell holds the grade letters and OPEN');
+  assert.deepEqual(surface.drawn.slice(0, 4).map(item => item.text), ['A', 'B', 'C', 'OPEN'], 'the first cell holds the grade letters and OPEN');
+  assert.deepEqual(surface.drawn.slice(4).map(item => item.text), DISPLAYS.map(mark => mark[0]), 'draw the permanent display marks once');
+  assert.equal(ATLAS.width - ATLAS.columns * ATLAS.cellWidth, 2 * 64);
+  assert.equal(ATLAS.height / 512 * 2, DISPLAYS.length);
   assert.deepEqual([surface.width, surface.height, ATLAS.cellHeight, ATLAS.cellWidth], [2048, 4096, ATLAS_CELL_HEIGHT, 8 * ATLAS_CELL_HEIGHT]);
   const fronts = [front('nails', 'nails', 40), front('cafe', 'american', 3, { grade: 'B' }), front('barber', 'barber', -20), front('pub', 'pub', 120), front('beyond', 'bodega', 400)];
   store.update(fronts, { x: 0.4, z: 0 }, 13);

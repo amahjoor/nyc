@@ -9,12 +9,11 @@
 //   inspection grade, and where its lettering is in the atlas;
 //   an atlas of lettering for the nearest places.
 //
-// The shader looks up the middle of each shop front in the map. A front that
-// belongs to a place takes that place's sign; one that belongs to nobody
-// stays as anonymous as it was.
+// Mapped places take priority over the fictional window displays.
 import * as THREE from './vendor/three.module.min.js';
 import { shared } from './gfx-common.js';
 import { ATLAS_CELL_HEIGHT } from './facade.js';
+import { drawDisplayMarks } from './window-display.js';
 import { punMode } from './business-puns.js';
 import { isOpen, signFor, brandKey, placeName } from './places.js';
 import { bankIdentity, drawBankName } from './bank.js';
@@ -22,6 +21,7 @@ import { roomPoint } from './room.js';
 import { buildRoom } from './interiors.js';
 import { planShopEntrance, treadHeight } from './shop-entrance.js';
 import { buildShopSteps } from './shop-steps.js';
+import { buildShopFront } from './shop-front.js';
 
 /** The map covers this many metres square, at a metre to the texel. */
 export const MAP_SPAN = 512;
@@ -89,6 +89,35 @@ export function drawLogo(context, logo, x, y, width, height) {
 /** Added to a front's trim number in the table when its sign is a logo in its own colours. */
 export const LOGO_TRIM = 8;
 
+// Only a handful of new names enter the map when walking along a street.
+// Keep one CPU copy for context restoration. A dirty row is RGBA texels
+// and never spans two rows, as required by Three's DataTexture uploader.
+export function signTexture(canvas,context) {
+  if(context?.canvas!==canvas || typeof context?.getImageData!=='function'){
+    return {texture:new THREE.CanvasTexture(canvas),paint(){}};
+  }
+  const {width,height}=canvas;
+  const pixels=new Uint8Array(width*height*4);
+  const texture=new THREE.DataTexture(pixels,width,height,THREE.RGBAFormat);
+  texture.generateMipmaps=true;
+  texture.needsUpdate=true;
+  let full=true;
+  texture.onUpdate=()=>{full=false;};
+  function paint(x,y,w,h) {
+    const bytes=context.getImageData(x,y,w,h).data;
+    if(!full && texture.updateRanges.length+h>800){
+      texture.clearUpdateRanges();full=true;
+    }
+    for(let i=0;i<h;i++){
+      // Canvas starts at the top. Shader UVs start on the bottom row.
+      const to=((height-y-i-1)*width+x)*4;
+      pixels.set(bytes.subarray(i*w*4,(i+1)*w*4),to);
+      if(!full)texture.addUpdateRange(to,w*4);
+    }
+  }
+  return {texture,paint};
+}
+
 /**
  * Keep the three textures in step with the street fronts around the player.
  * `createCanvas` makes the canvas the lettering is drawn on.
@@ -101,8 +130,10 @@ export function createStorefronts({ createCanvas = () => document.createElement(
   const table = new THREE.DataTexture(tableData, TABLE_WIDTH, TABLE_ROWS, THREE.RGBAFormat, THREE.FloatType);
   table.name = 'Shop signs'; table.magFilter = table.minFilter = THREE.NearestFilter; table.generateMipmaps = false; table.needsUpdate = true;
   const canvas = createCanvas(); canvas.width = ATLAS.width; canvas.height = ATLAS.height;
-  const context = canvas.getContext('2d');
-  const atlas = new THREE.CanvasTexture(canvas);
+  // This large surface is only used as a texture source. Keep it on the
+  // CPU so changing a few labels never stalls the street's GPU queue.
+  const context = canvas.getContext('2d', { willReadFrequently: true });
+  const {texture:atlas,paint:copyInk} = signTexture(canvas,context);
   atlas.name = 'Shop sign lettering'; atlas.colorSpace = THREE.NoColorSpace; atlas.anisotropy = 8; atlas.minFilter = THREE.LinearMipmapLinearFilter; atlas.magFilter = THREE.LinearFilter;
   const cells = ATLAS.columns * ATLAS.rows;
   const rect = cell => { const px = (cell % ATLAS.columns) * ATLAS.cellWidth, py = Math.floor(cell / ATLAS.columns) * ATLAS.cellHeight; return { px, py, u: px / ATLAS.width, v: 1 - (py + ATLAS.cellHeight) / ATLAS.height, w: ATLAS.cellWidth / ATLAS.width, h: ATLAS.cellHeight / ATLAS.height }; };
@@ -113,6 +144,10 @@ export function createStorefronts({ createCanvas = () => document.createElement(
     context.font = `800 ${Math.round(ATLAS.cellHeight * .9)}px Arial, sans-serif`;
     ['A', 'B', 'C'].forEach((letter, i) => context.fillText(letter, px + quarter * (i + .5), py + ATLAS.cellHeight * .54));
     context.font = `800 ${Math.round(ATLAS.cellHeight * .52)}px Arial, sans-serif`; context.fillText('OPEN', px + quarter * 3.5, py + ATLAS.cellHeight * .54);
+    drawDisplayMarks(context);
+    copyInk(px,py,ATLAS.cellWidth,ATLAS.cellHeight);
+    const margin=ATLAS.columns*ATLAS.cellWidth;
+    copyInk(margin,0,ATLAS.width-margin,ATLAS.height);
   }
   const glyphs = rect(0);
   shared.uNycPlaceMap.value = map; shared.uNycPlaceTable.value = table; shared.uNycPlaceAtlas.value = atlas;
@@ -173,6 +208,7 @@ export function createStorefronts({ createCanvas = () => document.createElement(
     if (view) return view;
     const entry=entranceFor(front,plan);
     if (!entry) return null;
+    entry.shutter?.userData.dispose();entry.shutter=null;
     plan=entry.plan;
     const group = buildRoom(plan, 0, { streetView: true }), floor = entry.floor;
     group.position.y = floor; scene.add(group);
@@ -193,13 +229,19 @@ export function createStorefronts({ createCanvas = () => document.createElement(
         tableData.set(roomPoint(view.plan,face.side * view.plan.width / 2,length / 2),offset + 12);
       }
       tableData.set([face.nx, face.nz, view.floor, width], offset + 16);
+      if(face.place.fictional && face.place.storeSign && !face.side)tableData[offset+7]=-1;
     }
     table.needsUpdate = true;
   }
   function updateRooms(focus, visible, hours, walker) {
     const wanted = new Set(), outside=new Set();
     pending = [];
-    for (let row = 1; row <= faces.length; row++) tableData[row * ROW_SIZE + 19] = 0;
+    for (let row = 1; row <= faces.length; row++) {
+      tableData[row*ROW_SIZE+19]=0;
+      // The negative grade slot belongs to a modeled sign. Restore the
+      // distant atlas lettering when that model leaves the scene.
+      if(tableData[row*ROW_SIZE+7]<0)tableData[row*ROW_SIZE+7]=0;
+    }
     for (const front of shown) {
       const id = front.place.id;
       const existing=rooms.get(id);
@@ -233,7 +275,20 @@ export function createStorefronts({ createCanvas = () => document.createElement(
       }
     }
     for (const [id, view] of rooms) if (view !== active && view !== closingDoor && !wanted.has(id) && !policeUsing(view)) release(view);
-    for(const [id,entry] of entries)if(!wanted.has(id) && !outside.has(id) && !rooms.has(id)){
+    for(const [id,entry] of entries){
+      // Original shop signs and shades remain on the building after the
+      // store closes. The interior and its actors can be released as usual.
+      if(outside.has(id) && entry.plan.place.fictional && !rooms.has(id)){
+        if(!entry.shutter){
+          entry.shutter=buildShopFront(entry.plan,true);
+          scene.add(entry.shutter);
+        }
+        entry.shutter.position.y=entry.floor;
+        for(const row of faceRows.get(id)||[])if(!faces[row-1].side)tableData[row*ROW_SIZE+7]=-1;
+      }else if(entry.shutter){
+        entry.shutter.userData.dispose();entry.shutter=null;
+      }
+      if(wanted.has(id) || outside.has(id) || rooms.has(id))continue;
       if(walker && treadHeight(entry.stairs,walker.x,walker.z)!==null)continue;
       removeSteps(entry);entries.delete(id);
     }
@@ -276,10 +331,10 @@ export function createStorefronts({ createCanvas = () => document.createElement(
     setActive(view) {
       if (active === view) return;
       const pendingClose = active && (isClosed(active.plan.place) || tableData[(faceRows.get(active.plan.place.id)?.[0] || 0) * ROW_SIZE + 3] === 0);
-      if (active) { active.group.userData.indoors.value = 0; active.group.userData.setSceneDetail(false); active.group.name = 'Through the windows of ' + active.plan.name; }
+      if (active) { active.group.userData.indoors.value = 0; active.group.name = 'Through the windows of ' + active.plan.name; }
       closingDoor = !view && pendingClose ? active : null;
       active = view;
-      if (active) { active.group.userData.indoors.value = 1; active.group.userData.setSceneDetail(true); active.group.name = 'Inside ' + active.plan.name; }
+      if (active) { active.group.userData.indoors.value = 1; active.detail=true;active.group.userData.setSceneDetail(true); active.group.name = 'Inside ' + active.plan.name; }
       if (!windowsVisible) floorRevision = -1;
     },
     /** Give the logos that have been fetched: a Map of chain key to { image, width, height, background }. Signs are drawn again. */
@@ -341,6 +396,7 @@ export function createStorefronts({ createCanvas = () => document.createElement(
             if (logo) drawLogo(context, logo, px, py, ATLAS.cellWidth, ATLAS.cellHeight);
             else if (wordmark) drawBankName(context, identity, px, py, ATLAS.cellWidth, ATLAS.cellHeight, sign.background);
             else drawSign(context, sign, px, py, ATLAS.cellWidth, ATLAS.cellHeight);
+            copyInk(px,py,ATLAS.cellWidth,ATLAS.cellHeight);
             drawn = true;
           }
           const r = rect(cell);
@@ -366,11 +422,21 @@ export function createStorefronts({ createCanvas = () => document.createElement(
         const { front, plan } = pending.shift();
         panes(ensure(front, plan));
       }
+      // Load the same shelf, salon chair or counter visible from the aisle
+      // before the customer gets to the door. Keep it through departure.
+      for(const view of rooms.values()){
+        const range=view.detail?14:10;
+        const near=view===active || showWindows && (view.plan.x-focus.x)**2+(view.plan.z-focus.z)**2<range*range;
+        if(near!==Boolean(view.detail)){
+          view.detail=near;
+          view.group.userData.setSceneDetail(near);
+        }
+      }
       shared.uNycPlaceRect.value.w = rooms.size ? 2 : shown.length ? 1 : 0;
     },
     dispose() {
       for (const view of rooms.values()) release(view);
-      for(const entry of entries.values())removeSteps(entry);
+      for(const entry of entries.values()){removeSteps(entry);entry.shutter?.userData.dispose();}
       entries.clear();
       rooms.clear(); pending = [];
       map.dispose(); table.dispose(); atlas.dispose();

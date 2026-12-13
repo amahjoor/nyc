@@ -649,6 +649,7 @@ export const brandNames = () => [...new Map(BRANDS.filter(entry => entry[3]).map
 export const brandOf = name => { const found = findBrand(name); return found ? [found[1], found[2]] : null; };
 
 export function signFor(place, language = null) {
+  if(place.fictional && place.storeSign)return {name:placeName(place),...place.storeSign};
   const name = placeName(place), brand = place.registeredName === undefined && brandOf(name), schemes = KIND_SCHEMES[place.kind] || SCHEMES[KIND[place.kind]?.group] || SCHEMES.shop;
   const [background, lettering] = brand || schemes[hashText(`${name}|${place.x}|${place.z}`) % schemes.length];
   // A chain's sign is its name and nothing more.

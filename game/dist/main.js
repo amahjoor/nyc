@@ -22,6 +22,7 @@ import { createDoorDebris, doorGlassCenter, hasAlteredGlazing, vehicleShotContac
 import { PANEL, strikeVehicleGlass } from './vehicle-damage.js';
 import { headlightSetting } from './vehicle-lights.js';
 import { updateChaseHeight, clearTraffic } from './vehicle-presentation.js';
+import { mercerShops, MERCER_STREET } from './mercer.js';
 import { cabinSeatPoint, placeDriverCamera } from './driver-cabin.js';
 import { createSwitchShot, LEVELS, levelsFor, ceilingFor, groundReach, SHOT_FOV, DRIFT } from './switch-shot.js';
 import { detailView, viewFromAbove } from './detail-view.js';
@@ -519,6 +520,7 @@ function audibleFooting(person) {
 let roadPilot=null, roadPilotIndex=null, roadPilotLoading=null, roadPilotError=null, roadPilotRetryAt=0;
 // Public streets near the sights, in the bundled NYC road index's local meters.
 const landmarkArrivals=[
+  MERCER_STREET,
   {name:'Empire State Building',borough:'Manhattan',x:1312,z:-2741},
   {name:'Grand Central Terminal',borough:'Manhattan',x:1992,z:-3154},
   {name:'Rockefeller Center',borough:'Manhattan',x:1890,z:-3893},
@@ -528,7 +530,7 @@ const landmarkArrivals=[
 ];
 const featuredDestinations=[
   'Midtown / Times Square','Central Park','Statue of Liberty','Empire State Building','Brooklyn Bridge approaches',
-  'Grand Central Terminal','Rockefeller Center','SoHo','DUMBO','Coney Island','Prospect Park',
+  'Grand Central Terminal','Rockefeller Center','SoHo','Mercer Street','DUMBO','Coney Island','Prospect Park',
   'Yankee Stadium','Flushing Meadows–Corona Park','St. George',
 ];
 function cityPresets(){
@@ -4203,6 +4205,7 @@ function frame(now) {
       frontsFor={places:placeSource.version,footprints,walks,x:lit.x,z:lit.z};
       const isStreet=(x,z)=>Boolean(streetscape?.surfaceAt(x,z));
       fronts=solveFrontages(placeSource.near(lit.x,lit.z,250),footprints,isStreet);
+      fronts.push(...mercerShops(fronts,footprints,isStreet,lit));
       streetscape?.fitEntrances?.(fronts,lit,footprints);
       world?.facadeDepth?.setShopFronts(fronts);
       // Sheds stand along the street walls of the buildings permitted one.
