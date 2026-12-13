@@ -40,17 +40,39 @@ test('each table has a top, a leg and two chairs, all over the sidewalk, with a 
   const scene = new THREE.Scene(), cafes = createDiningMesh({ scene, heightAt: () => 5 });
   const row = { x: 6, z: 0, tx: 1, tz: 0, nx: 0, nz: 1, tables: 3 };
   assert.equal(cafes.update([row]), 1);
-  const mesh = scene.getObjectByName('Sidewalk cafes'), matrix = new THREE.Matrix4(), at = new THREE.Vector3(), turn = new THREE.Quaternion(), size = new THREE.Vector3();
-  const parts = Array.from({ length: mesh.count }, (_, i) => { mesh.getMatrixAt(i, matrix); matrix.decompose(at, turn, size); return { x: at.x, y: at.y, z: at.z, h: size.y }; });
-  assert.equal(parts.length, 3 * 10 + 4);
-  assert.ok(parts.every(part => part.z > .2 && part.z < 2 && part.y - part.h / 2 >= 5 - 1e-5 && part.y + part.h / 2 < 6.1), 'on the sidewalk, standing on the ground, none taller than a planter');
-  const tops = parts.filter(part => Math.abs(part.y - 5.74) < 1e-5);
-  assert.deepEqual(tops.map(part => +part.x.toFixed(2)), [6 - CAFE.pitch, 6, 6 + CAFE.pitch].map(x => +x.toFixed(2)));
-  const span = [Math.min(...parts.map(part => part.x)), Math.max(...parts.map(part => part.x))];
-  assert.ok(span[1] - span[0] < 3 * CAFE.pitch + 1, 'the row is as long as its tables and no longer');
+  const mesh=scene.getObjectByName('Sidewalk cafes'),matrix=new THREE.Matrix4();
+  const tables=mesh.getObjectByName('Café tables'),chairs=mesh.getObjectByName('Woven café chairs');
+  assert.equal(cafes.parts,3*10+4);
+  assert.equal(tables.count,3);assert.equal(chairs.count,6);
+  assert.equal(mesh.getObjectByName('Sidewalk planters').count,2);
+  const span=new THREE.Box3(),seats=seatsOf(row);
+  for(const batch of mesh.children){
+    const shape=batch.geometry;
+    shape.computeBoundingBox();
+    assert.ok(shape.attributes.position.array.every(Number.isFinite));
+    for(let i=0;i<batch.count;i++){
+      batch.getMatrixAt(i,matrix);
+      const box=shape.boundingBox.clone().applyMatrix4(matrix);
+      assert.ok(box.min.z>.2 && box.max.z<2 && box.min.y>=4.999 && box.max.y<6.1,
+        'the whole model stands on the sidewalk');
+      span.union(box);
+      const center=new THREE.Vector3().setFromMatrixPosition(matrix);
+      if(batch===tables)assert.ok(Math.abs(center.x-6-(i-1)*CAFE.pitch)<1e-5);
+      if(batch===chairs){
+        const seat=seats[i],forward=new THREE.Vector3(0,0,1).transformDirection(matrix);
+        assert.ok(Math.hypot(seat.x-center.x,seat.z-center.z)<1.e-5);
+        assert.ok(Math.abs(forward.x-Math.sin(seat.heading))<1.e-5);
+        const pos=shape.attributes.position;
+        let max=-Infinity;
+        for(let k=0;k<pos.count;k++)if(Math.hypot(pos.getX(k),pos.getZ(k))<.14)max=Math.max(max,pos.getY(k));
+        assert.ok(Math.abs(max-CAFE.seatHeight)<.0001,'the seated pose meets the woven seat');
+      }
+    }
+  }
+  assert.ok(span.max.x-span.min.x<3*CAFE.pitch+1);
   const small = createDiningMesh({ capacity: 40 });
   assert.equal(small.update([row, row]), 1);
-  assert.equal(cafes.update([]), 0); assert.equal(mesh.count, 0);
+  assert.equal(cafes.update([]), 0); assert.ok(mesh.children.every(batch=>batch.count===0));
   cafes.dispose(); small.dispose(); assert.equal(scene.children.length, 0);
 });
 

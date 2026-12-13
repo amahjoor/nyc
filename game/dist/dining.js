@@ -8,6 +8,7 @@
 // the parking lane would stand where the game parks cars.
 import * as THREE from './vendor/three.module.min.js';
 import { wallFinder } from './places.js';
+import { cafeChair,cafeTable,cafeBox,cafeSurface } from './cafe-furniture.js';
 import { DOOR } from './room.js';
 
 const CELL = 256;
@@ -92,48 +93,70 @@ export function seatsOf(row) {
   return seats;
 }
 
-/** Draw the rows of planDining(): every part a box. */
-export function createDiningMesh({ scene = null, heightAt = () => 0, capacity = 4000 } = {}) {
-  const box = new THREE.BoxGeometry(1, 1, 1);
-  const material = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .7, metalness: .15 }); material.name = 'Sidewalk cafes';
-  const mesh = new THREE.InstancedMesh(box, material, capacity); mesh.name = 'Sidewalk cafes'; mesh.count = 0; mesh.frustumCulled = false; mesh.castShadow = true; mesh.receiveShadow = true;
-  scene?.add(mesh);
-  const matrix = new THREE.Matrix4(), place = new THREE.Vector3(), turn = new THREE.Quaternion(), size = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), colour = new THREE.Color();
-  const TOPS = [0xe9e4d8, 0x2a2c30, 0x9a6b3f], CHAIRS = [0x2a2c30, 0xb23a2e, 0x2f5d50, 0xd9c9a3], PLANTER = 0x3a3f44, LEAVES = 0x2f6b34;
-  let drawn = 0;
+/** Keep each row together under the existing ten-parts-per-table budget.
+ * The three repeated models each use one instanced draw for the street. */
+export function createDiningMesh({scene=null,heightAt=()=>0,capacity=4000}={}) {
+  const mesh=new THREE.Group(),material=cafeSurface();
+  mesh.name='Sidewalk cafes';scene?.add(mesh);
+  const tables=Math.floor(capacity/10);
+  function batch(name,model,count){
+    const attr=new THREE.InstancedBufferAttribute(new Float32Array(count*3),3);
+    model.setAttribute('accent',attr);
+    const batch=new THREE.InstancedMesh(model,material,count);
+    batch.name=name;batch.count=0;batch.castShadow=batch.receiveShadow=true;
+    mesh.add(batch);
+    return batch;
+  }
+  const contacts=[];
+  const tops=batch('Café tables',cafeTable(),tables);
+  const chairs=batch('Woven café chairs',cafeChair(CAFE.seatHeight),tables*2);
+  const boxes=batch('Sidewalk planters',cafeBox(),tables*2);
+  const matrix=new THREE.Matrix4(),colour=new THREE.Color();
+  const accents=[0x203433,0x8b332a,0x194d3d,0x273b60];
+  function put(item,x,z,angle){
+    matrix.makeRotationY(angle).setPosition(x,heightAt(x,z),z);
+    item.setMatrixAt(item.count,matrix);
+    const y=matrix.elements[13],planter=item===boxes;
+    contacts.push({x,y,z,angle,w:planter?1.09:.562,d:planter?.416:.56,strength:planter?.8:.41,planter});
+    if(!planter)for(const u of [-.163,.163])for(const v of [-.163,.163]){
+      contacts.push({x:x+u*Math.cos(angle)+v*Math.sin(angle),y,z:z-u*Math.sin(angle)+v*Math.cos(angle),
+        angle,w:.184,d:.184,strength:.83});
+    }
+    item.geometry.attributes.accent.setXYZ(item.count++,colour.r,colour.g,colour.b);
+  }
+  let drawn=0;
   return {
-    mesh,
-    get parts() { return drawn; },
-    /** Set out each row. Returns how many rows were drawn whole. */
-    update(rows) {
-      let n = 0, whole = 0;
-      for (const row of rows) {
-        if (n + row.tables * 10 + 4 > capacity) break;
-        const angle = Math.atan2(row.tx, row.tz), tone = Math.abs(Math.round(row.x * 3 + row.z * 7));
-        // (along the wall, out from it, up from the ground there)
-        const put = (along, out, y, w, h, d, hex) => {
-          const x = row.x + row.tx * along + row.nx * out, z = row.z + row.tz * along + row.nz * out;
-          place.set(x, heightAt(x, z) + y, z); turn.setFromAxisAngle(up, angle); size.set(w, h, d); matrix.compose(place, turn, size);
-          mesh.setMatrixAt(n, matrix); mesh.setColorAt(n, colour.setHex(hex)); n++;
-        };
-        const top = TOPS[tone % TOPS.length], chair = CHAIRS[tone % CHAIRS.length];
-        for (let i = 0; i < row.tables; i++) {
-          const along = (i - (row.tables - 1) / 2) * CAFE.pitch;
-          put(along, CAFE.out, .74, .62, .04, .62, top); put(along, CAFE.out, .36, .07, .72, .07, 0x2a2c30);
-          // A chair to either side along the wall, each facing the table: seat, back and legs.
-          for (const side of [-1, 1]) {
-            const seat = along + side * .58;
-            put(seat, CAFE.out, CAFE.seatHeight - .02, .38, .04, .38, chair); put(seat + side * .19, CAFE.out, .68, .38, .42, .04, chair);
-            put(seat - .15, CAFE.out, .22, .34, .44, .04, 0x2a2c30); put(seat + .15, CAFE.out, .22, .34, .44, .04, 0x2a2c30);
-          }
-        }
-        // A planter closes each end of the row.
-        for (const end of [-1, 1]) { const along = end * (row.tables * CAFE.pitch / 2 + .25); put(along, CAFE.out, .3, 1.5, .6, .38, PLANTER); put(along, CAFE.out, .78, 1.4, .42, .32, LEAVES); }
+    mesh,contacts,
+    get parts(){return drawn;},
+    update(rows){
+      let whole=0;
+      drawn=0;contacts.length=0;
+      for(const batch of mesh.children)batch.count=0;
+      for(const row of rows){
+        const cost=row.tables*10+4;
+        if(row.tables<1 || drawn+cost>capacity)break;
+        const {x,z,tx,tz,nx,nz}=row,angle=Math.atan2(nx,nz);
+        colour.setHex(accents[Math.abs(Math.round(x*3+z*7))%accents.length]);
+        const place=(item,along)=>put(item,x+tx*along+nx*CAFE.out,z+tz*along+nz*CAFE.out,angle);
+        for(let i=0;i<row.tables;i++)place(tops,(i-(row.tables-1)*.5)*CAFE.pitch);
+        for(const seat of seatsOf(row))put(chairs,seat.x,seat.z,seat.heading);
+        // Planters span the sidewalk, perpendicular to the row.
+        const end=row.tables*CAFE.pitch*.5+.25;
+        for(const side of [-1,1])put(boxes,x+tx*side*end+nx*CAFE.out,z+tz*side*end+nz*CAFE.out,
+          angle+side*Math.PI*.5);
         whole++;
+        drawn+=cost;
       }
-      drawn = mesh.count = n; mesh.instanceMatrix.needsUpdate = true; if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+      for(const batch of mesh.children){
+        batch.instanceMatrix.needsUpdate=true;
+        batch.geometry.attributes.accent.needsUpdate=true;
+        if(batch.count)batch.computeBoundingSphere();
+      }
       return whole;
     },
-    dispose() { box.dispose(); material.dispose(); mesh.dispose(); mesh.removeFromParent(); },
+    dispose(){
+      for(const batch of mesh.children){batch.geometry.dispose();batch.dispose();}
+      material.dispose();mesh.removeFromParent();
+    },
   };
 }

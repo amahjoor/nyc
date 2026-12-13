@@ -4130,12 +4130,12 @@ function frame(now) {
         for(const row of rows.slice(0,drawn))for(const seat of seatsOf(row)){
           patioSeats.push(seat);
           const id='patio/'+seat.x+','+seat.z, previous=lastDiners.get(id);
-          if(previous){previous.seat=seat;diners.push(previous);continue;}
+          if(previous){previous.seat=seat;previous.y=pavingHeight(seat.x,seat.z);diners.push(previous);continue;}
           const random=seeded((Math.round(seat.x*31+seat.z*17)>>>0)||1);
           if(random()>.55)continue;
           const look=dress('casual',random,demographics.tracts?demographics.tonesAt(seat.x,seat.z,.5):null);
           look.kit &= KIT.longHair|KIT.shortSleeves|KIT.woman;
-          diners.push({id,x:seat.x,y:groundHeight(seat.x,seat.z),seat,z:seat.z,heading:seat.heading,sitting:true,look,carry:random()<.7?'cup':'tray'});
+          diners.push({id,x:seat.x,y:pavingHeight(seat.x,seat.z),seat,z:seat.z,heading:seat.heading,sitting:true,look,carry:random()<.7?'cup':'tray'});
         }
       }
       // A sign also says what the place is in a language a quarter or more of its neighbours speak at home.
@@ -4896,7 +4896,7 @@ async function boot() {
   shedMesh=createShedMesh({scene,heightAt:groundHeight,physics:sim.streetObjects});
   trashMesh=createTrashMesh({scene,physics:sim.streetObjects,heightAt:pavingHeight});
   fetch('./collection.bin').then(response=>response.ok?response.arrayBuffer():null).then(buffer=>{collection=createCollection(buffer);frontsFor=null;}).catch(()=>{});
-  diningMesh=createDiningMesh({scene,heightAt:groundHeight});standMesh=createStandMesh({scene,heightAt:groundHeight});
+  diningMesh=createDiningMesh({scene,heightAt:pavingHeight});standMesh=createStandMesh({scene,heightAt:groundHeight});
   loadData('dining.json').then(data=>{dining=createDining(data);frontsFor=null;}).catch(()=>{});
   boardMesh=createSkateboard();scene.add(boardMesh);
   bikeDocks=createBikeDocks({scene,heightAt:pavingHeight});
