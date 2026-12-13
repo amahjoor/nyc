@@ -1,3 +1,4 @@
+import { diningRoom, diningSeats } from './chinatown.js';
 // Front-of-house and kitchen fittings for walk-in takeaway and hot lunch counters.
 import {menuFor} from './menu.js';
 import {placeName} from './places.js';
@@ -103,13 +104,17 @@ export const COUNTER_FIXTURES={
 };
 
 export function furnishCounterService(r,prop,steam){
-  const {kind}=r.place, [trim,brass]=palettes[kind]||['#52675c','#bc9971'];
-  const compact=r.depth<5.7, sideLine=steam && !compact && r.width>=4.4;
+  const {kind}=r.place;
+  let [trim,brass]=palettes[kind]||['#52675c','#bc9971'];
+  const compact=r.depth<5.7;
   r.wall='#e9e2d2';r.floor=steam?'#b2a58d':'#b0aba0';
   r.light={color:0xffeed6,power:69,ceiling:'#e7e4d9',recessed:true};
   r.finish={floor:'tile',feature:trim,accent:brass,ink:'#fff4d9',title:placeName(r.place),line:'',zones:[],counterService:true};
-  const deskB=sideLine?2.08:Math.max(1.92,r.depth-(compact?1.56:2.52));
-  const width=sideLine?1.10:Math.min(4.05,r.width-1.23), deskA=sideLine?-r.half+1.31:r.half-.17-width/2;
+  const plan=diningRoom(r);
+  const sideLine=plan?plan.aisle:steam && !compact && r.width>=4.4;
+  if(plan){trim=plan.trim;brass=plan.brass;}
+  const deskB=sideLine?(plan?.deskB??2.08):Math.max(1.92,r.depth-(plan?.inset??(compact?1.56:2.52)));
+  const width=sideLine?(plan?.run??(plan?1.75:1.10)):Math.min(plan?.deskWidth||4.05,r.width-1.23), deskA=sideLine?-r.half+1.31:r.half-.17-width/2;
   const facing=sideLine?[1,0]:[0,-1];
   prop('checkoutCounter',deskA,deskB,sideLine?.63:width,sideLine?width:.66,1.01,trim,{trim:brass,face:facing});
   const tillA=sideLine?deskA:deskA+width*.22;
@@ -126,7 +131,7 @@ export function furnishCounterService(r,prop,steam){
   if(!compact)r.people.at(-1).role='server';
   if(sideLine || !steam){
     const packsA=sideLine?deskA:deskA-width*.32;
-    prop('pickupSupplies',packsA,sideLine?deskB+.32:deskB-.10,.37,.19,.25,'#b29470',{y:1.01,solid:false});
+    prop('pickupSupplies',packsA,sideLine?deskB+(plan?.bags??.32):deskB-.10,.37,.19,.25,'#b29470',{y:1.01,solid:false});
     if(!sideLine && width>=2.4)prop('plates',deskA-width*.11,deskB+.09,.26,.25,.12,paper,{y:1.01,solid:false});
   }
   const toppings=kind==='caribbean'?['#b87940','#d6b977','#7f7645','#995e36']:['#af7947','#dfcd96','#94724e','#80975f','#ae6543'];
@@ -138,8 +143,13 @@ export function furnishCounterService(r,prop,steam){
     prop('hotServery',deskA-width/2+.07+caseW/2,deskB,caseW,.57,.47,steel,{toppings,countertop:true,y:1.01,solid:false});
   }
   const boardW=Math.min(3.4,r.width-1.4);
-  prop('menuboard',0,r.depth-.044,boardW+.045,.064,.84,'#39423d',{y:2.09,solid:false,lines:menuFor(r.place).length});
-  r.boardAt=r.depth-.044;
+  // Suspend the illuminated order board ahead of the exhaust hood.
+  const boardA=plan && !sideLine?Math.min(r.half-boardW/2-.17,deskA):0;
+  const boardB=plan?(sideLine?r.depth-1.47:deskB+.43):r.depth-.044;
+  prop('menuboard',boardA,boardB,boardW+.045,.064,.84,'#39423d',{y:2.09,solid:false,lines:menuFor(r.place).length});
+  r.boardAt=boardB;
+  r.boardA=boardA;
+  if(plan){(plan.serve||diningSeats)(r,plan,deskB,sideLine,prop);return;}
   if(!steam && !compact && r.width>5.5)prop('cooler',r.half-.32,Math.min(2.25,deskB-1.42),.54,1.06,1.85,steel,{face:[-1,0]});
   if(!sideLine && r.width>=6.15 && deskB>5.65){
     const from=3.13, end=deskB-.99, a=r.half-.25;

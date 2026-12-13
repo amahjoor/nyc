@@ -3,6 +3,7 @@ import {turnFixtures} from './rotating-fixtures.js';
 import {lightRoomSurface} from './room-finish.js';
 import {windowReveals} from './shop-reveals.js';
 import {fitCafe,cafeFixture} from './cafe-detail.js';
+import {lunchRoom,lunchFixture} from './lunch-detail.js';
 import {fashionInterior,fashionFixture,fittingMirror} from './fashion-interiors.js';
 import {salonFitOut,salonDetails} from './salon-detail.js';
 import { diningDetails, diningAxis } from './dining-detail.js';
@@ -276,6 +277,7 @@ export function shopDetails(room,y) {
   const lunch=room.finish?.family,panes=[],turns=[],servings=[];
   const drinks=room.kind==='eat' && room.things.some(t=>t.shape==='cooler' && t.h>=1.7);
   const crystal=drinks||room.finish?.care||room.finish?.night||room.finish?.pizza||room.finish?.dealer||room.finish?.grocer||room.things.some(t=>t.shape==='honors'||t.shape==='exhibit')||room.style==='fine'||lunch==='buns'||lunch==='teaRoom'?roomModel(room,y):null;
+  if(lunch)lunchRoom(model,room);
   const fitted=new Set(room.shopScenes?.flatMap(p=>p.fixtures||[]));
   const cafe=room.finish?.cafe;
   const newBar=cafe && cafe!=='roast';
@@ -303,6 +305,7 @@ export function shopDetails(room,y) {
         return true;
       }
       if(house && fashionFixture(model,t,house))return true;
+      if(lunch && lunchFixture(model,t,room,crystal))return true;
       if(cafe && cafeFixture(model,t,room,pot))return true;
       if(salon && salonDetails(model,t))return true;
       if(pastryDisplay(model,room,t)||diningDetails(model,t,room,crystal)||apparelDetails(model,t,room))return true;

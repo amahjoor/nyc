@@ -1,17 +1,21 @@
+import {menuPhotos} from './lunch-finish.js';
 // Paint the real menu and prices into the lightbox texture the room already uses.
 const photos={chinese:0,asian:0,mexican:1,sandwiches:2,caribbean:3,burgers:4,chicken:5};
-let photography;
+const pictures=new Map();
+const menu=new URL('./assets/counter-menu.jpg',import.meta.url);
 
-export function counterMenu(canvas,ctx,room,map){
-  const {width:w,height:h}=canvas, f=room.finish, lines=room.board.lines;
+export function counterMenu(canvas,ctx,room,map,h=canvas.height){
+  const {width:w}=canvas, f=room.finish, lines=room.board.lines;
   const name=room.name.toUpperCase();
-  const tile=/TAQUERIA|TACOS/.test(name)?1:/BURGER/.test(name)?4:photos[room.place.kind], picture=tile===undefined?0:Math.min(h*1.22,w*.31);
+  const lunch=f.family||f.cafe;
+  const tile=lunch?f.cover[0]:/TAQUERIA|TACOS/.test(name)?1:/BURGER/.test(name)?4:photos[room.place.kind], picture=tile===undefined?0:Math.min(h*(lunch?1:1.22),w*.31);
   function paint(image){
     ctx.fillStyle='#f1e8d4';ctx.fillRect(0,0,w,h);
     if(picture && image){
-      const cellW=image.naturalWidth/3, cellH=image.naturalHeight/2;
-      const crop=cellW*.94;
-      ctx.drawImage(image,(tile%3+.03)*cellW,Math.floor(tile/3)*cellH+(cellH-crop*h/picture)/2,crop,crop*h/picture,0,0,picture,h);
+      const cellW=image.naturalWidth/(lunch?4:3), cellH=image.naturalHeight/(lunch?4:2);
+      const crop=Math.min(cellW,cellH*picture/h)*.94;
+      const count=lunch?4:3;
+      ctx.drawImage(image,(tile%count)*cellW+(cellW-crop)/2,Math.floor(tile/count)*cellH+(cellH-crop*h/picture)/2,crop,crop*h/picture,0,0,picture,h);
     }
     const left=(image?picture:0)+w*.024, area=w-left-w*.025;
     ctx.textBaseline='middle';ctx.textAlign='left';
@@ -32,9 +36,10 @@ export function counterMenu(canvas,ctx,room,map){
   paint(null);
   let active=true;
   if(picture && typeof Image!=='undefined'){
-    photography??=new Promise(resolve=>{const photo=new Image();photo.onload=()=>resolve(photo);photo.onerror=()=>resolve(null);
-      photo.src=new URL('./assets/counter-menu.jpg',import.meta.url).href;});
-    photography.then(photo=>{if(active&&photo)paint(photo);});
+    const url=lunch?menuPhotos:menu;
+    if(!pictures.has(url))pictures.set(url,new Promise(resolve=>{const photo=new Image();photo.onload=()=>resolve(photo);photo.onerror=()=>resolve(null);
+      photo.src=url.href;}));
+    pictures.get(url).then(photo=>{if(active&&photo)paint(photo);});
   }
   return ()=>{active=false;};
 }

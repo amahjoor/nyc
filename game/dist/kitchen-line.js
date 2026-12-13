@@ -92,6 +92,12 @@ function workPoint(station,action,actor,view){
   if(station.wareAt){
     v=(station.wareAt.a-station.a)*fa+(station.wareAt.b-station.b)*fb;
   }
+  if(station.kind==='pass' && view.plan.kitchen?.pickup){
+    const pass=passOf(view);
+    const slot=pass.slots.findIndex(s=>typeof s==='number');
+    if(slot>=0)return {...pass.pickup[slot],y,face:[fa*side,fb*side]};
+  }
+  if(station.portion)return {a:station.portion.a,b:station.portion.b,y:station.portion.base,face:station.face};
   if(thing.shape==='espresso'){
     const group=-width*.13-width*.65*.23;
     if(action==='dose'){u=width*.365;v=.079;}
@@ -200,6 +206,10 @@ export function passOf(view) {
   const support=(station?.thing && counter(station.thing) && station.thing) || surfaces.find(t=>Math.abs(t.a-mark.a)<=t.w/2 && Math.abs(t.b-mark.b)<=t.d/2) ||
     surfaces.sort((s,t)=>gap(s,mark)-gap(t,mark))[0];
   if(!support)return view.pass=null;
+  if(room.kitchen?.pickup){
+    const pickup=room.kitchen.pickup;
+    return view.pass={support,slots:pickup.map((_,i)=>i),pickup,mark,top:station.top};
+  }
   const long=Math.max(support.w,support.d), run=Math.min(long,1.5);
   const slots=Array.from({length:Math.max(1,Math.min(3,Math.floor(run/.4)))},(_,i)=>i);
   // Plates go down around the marked spot of a long counter, not all along it.
@@ -212,9 +222,14 @@ export function plateUp(v,item,drink=false) {
   if(!pass)return null;
   const {support,slots,run,centre,top}=pass, index=slots.findIndex(slot=>typeof slot==='number');
   if(index<0)return null;
-  const wide=support.w>=support.d, t=((index+.5)/slots.length-.5)*.8*run, long=wide?support.w:support.d, mid=wide?support.a:support.b;
-  const at=Math.max(mid-long/2+.2,Math.min(mid+long/2-.2,(wide?centre.a:centre.b)+t));
-  const portion=slots[index]={a:wide?at:centre.a,b:wide?centre.b:at,y:drink?top:0,h:top,index,drink,temporary:drink};
+  const wide=support.w>=support.d;
+  let spot=pass.pickup?.[index];
+  if(!spot){
+    const t=((index+.5)/slots.length-.5)*.8*run, long=wide?support.w:support.d, mid=wide?support.a:support.b;
+    const at=Math.max(mid-long/2+.2,Math.min(mid+long/2-.2,(wide?centre.a:centre.b)+t));
+    spot=wide?{a:at,b:centre.b}:{a:centre.a,b:at};
+  }
+  const portion=slots[index]={...spot,y:drink?top:0,h:top,index,drink,temporary:drink};
   if(drink)v.view.group?.userData.drinkAt?.(portion,'mug',true,item);
   else v.view.group?.userData.mealAt?.(portion,true,item);
   return portion;
