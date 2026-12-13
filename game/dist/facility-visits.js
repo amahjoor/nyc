@@ -459,9 +459,58 @@ function* haircut(v) {
   return inReach;
 }
 
+// Keep both ends of the demonstration in the same clear patch of floor.
+// A point one tile past a display can put a clerk on the far side of glass.
+function* demonstration(v,worker) {
+  const {view,person,item}=v,aisle=shopAisle(view);
+  const start=floorAt(view,person),others=peopleInRoom(view,worker).filter(p=>p!==person);
+  const spacing=Math.max(.765,pedestrianRadius(worker)+pedestrianRadius(person)+.014);
+  const inside=Math.sign(-start.a)||1;
+  const choices=[];
+  for(const angle of [0,Math.PI,.68,2.46,1.57,-.72,-2.42,-1.57]){
+    const x=person.x+spacing*(v.room.tx*inside*Math.sin(angle)-v.room.nx*Math.cos(angle));
+    const z=person.z+spacing*(v.room.tz*inside*Math.sin(angle)-v.room.nz*Math.cos(angle));
+    const mark=roomLocal(v.room,x,z);
+    if(Math.abs(mark.a)>v.room.width/2-.26 || mark.b<.33 || mark.b>v.room.depth-.26 ||
+       !aisle.clear(start,mark,.155) || !aisle.clear(mark,mark,.21) || !hasStandingRoom({x,z,y:view.floor,look:worker.look},others))continue;
+    const path=aisle.route(floorAt(view,worker),mark);
+    if(!path)continue;
+    // Prefer a direct approach where the customer needn't step out of the way.
+    const [first]=path;
+    const score=path.length+dist(first,mark)+dist(floorAt(view,worker),mark)+Math.abs(Math.sin(angle))*.37;
+    choices.push({mark,score});
+  }
+  for(const {mark} of choices.sort((a,b)=>a.score-b.score).slice(0,2)){
+    const path=aisle.route(floorAt(view,worker),mark);
+    if(!path)continue;
+    yield walking(worker,mark,'joining demonstration',path);
+    const d=Math.hypot(worker.x-person.x,worker.z-person.z);
+    if(d<.865 && aisle.clear(floorAt(view,worker),floorAt(view,person),.16))break;
+  }
+  const turns=pause(worker,'presenting sample',.653,null,'idle');
+  turns.towards=person;yield turns;
+  const guitar=item.model==='guitar';
+  const near=Math.hypot(worker.x-person.x,worker.z-person.z)<.865 &&
+    aisle.clear(floorAt(view,worker),floorAt(view,person),.14);
+  const stage=(actor,other,phase,seconds,returning=false)=>{
+    const task=pause(actor,phase,seconds,floorAt(view,other),guitar && actor===person?'strum':'idle');
+    task.demo={seconds,model:item.model,offer:actor===worker,partner:near?other:null,returning};
+    return task;
+  };
+  worker.carry=['phone-rose','guitar-mahogany'].includes(item.sku)?item.sku:item.model;
+  const offer=stage(worker,person,guitar?'demonstrating guitar':'demonstrating handset',3.184);
+  if(near){
+    const trial=stage(person,worker,guitar?'auditioning guitar':'testing handset',5.464);
+    offer.handoff=trial;
+    trial.handoff=stage(worker,person,'taking sample back',1.407,true);
+  }
+  yield offer;
+  worker.carry=null;
+}
+
 function* retail(v,mode) {
   const {person,view}=v;
-  const shapes={shoes:'sneaker',apparel:'shirt',phones:'phone',music:'guitar'};
+  const shapes={shoes:'sneaker',apparel:'shirt',phones:'phone',music:v.item.model==='album'?'album':'guitar'};
   const display=v.room.things.find(t=>t.shape===shapes[mode] && t.more?.sku===v.item.sku) || sample(v,shapes[mode]);
   let look;
   if(display) {
@@ -498,14 +547,16 @@ function* retail(v,mode) {
       yield walking(person,caseApproach(fitting),'checking fit');
     }
   }
-  if((mode==='phones' || mode==='music') && display){
-    yield walking(person,look,'at display');
-    yield walking(worker,{a:look.a,b:look.b+.82},'joining demonstration');
-    worker.carry=['phone-rose','guitar-mahogany'].includes(v.item.sku)?v.item.sku:v.item.model;
-    yield pause(worker,mode==='phones'?'demonstrating handset':'demonstrating guitar',2.2,floorAt(view,person));
-    person.carry=worker.carry;worker.carry=null;
-    yield pause(person,mode==='phones'?'testing handset':'auditioning guitar',3,floorAt(view,worker),mode==='music'?'strum':'reach');
+  if(v.item.model==='album' && display){
+    yield walking(person,look,'returning to the bins');
+    person.carry=v.item.sku;
+    const inspect=pause(person,'reading liner notes',3.91,display,'idle');
+    inspect.demo={seconds:inspect.time,model:'album',offer:false};
+    yield inspect;
     person.carry=null;
+  }else if((mode==='phones' || mode==='music') && display){
+    yield walking(person,look,'at display');
+    yield* demonstration(v,worker);
   }
   if(mode==='counter')yield* workSteps(v,worker,v.item);
   pay(v);done(v);
@@ -656,8 +707,19 @@ function tick(v,dt,time) {
     v.wait=Math.max(.01,task.time);
     if(!pauseComplete(task,dt))return;
   }
-  if(v.prepTask===task)clearWare(v);
-  v.task=null;
+  if(task.handoff){
+    // Keep one owner and one visible sample even on the exact frame of release.
+    v.task=task.handoff;
+    v.task.actor.carry=actor.carry;actor.carry=null;
+    roomPose(actor,'idle',0);roomPose(v.task.actor,v.task.clip,0);
+    v.phase=v.task.phase;
+    return;
+  }
+  if(v.prepTask===task)clearWare(v,true);
+  // Finish the transfer in this frame. With the old task gone and
+  // carry still set the server would display the dish a second time.
+  v.task=task.delivery||task.meal?v.script.next().value:null;
+  if(v.task)v.phase=v.task.phase;
 }
 
 function busTable(view,job){
@@ -683,7 +745,7 @@ export function stepServiceJobs(view,time) {
   }
   for(const job of view.cleanups){
     if(!job.server){
-      const server=view.actors.find(a=>view.plan.staff.includes(a.spot) && a.spot.role!=='cook' && !a.serviceOwner && !a.requests?.length && !a.gone && !a.escape);
+      const server=view.actors.find(a=>view.plan.staff.includes(a.spot) && !a.dj && a.spot.role!=='cook' && !a.serviceOwner && !a.requests?.length && !a.gone && !a.escape);
       if(!server)continue;
       const aisle=shopAisle(view),side=aisle.nodes.filter(n=>dist(n,job.table)<1.45)
         .sort((a,b)=>dist(a,job.table)-dist(b,job.table)).find(n=>aisle.route(floorAt(view,server),n));
@@ -735,7 +797,7 @@ export function startFacilityVisit(view,person,start,sale,playerSeat,interrupt) 
   v.bail=()=>bail(v);
   v.detach=(keepSeat=false)=>{
     v.haircut=null;
-    if(person.carry==='cash')person.carry=null;
+    if(person.carry==='cash'||v.task?.demo)person.carry=null;
     if(v.slot){view.shopping?.shopperStock(v,false);view.claims.delete(v.slot);v.slot=null;}
     if(v.drink){view.group?.userData.drinkAt?.(v.drink.pickup,v.drink.kind,false);v.drink=null;}
     clearPortion(v);leaveQueue(v);if(!keepSeat)view.occupied.delete(v.spot);

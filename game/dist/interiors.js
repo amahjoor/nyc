@@ -112,15 +112,6 @@ const STYLES = {
     r.aisles(-r.half + 1.0, r.half - .7, 3.6, r.depth - 2.8, 1.8);
     r.add(0, r.depth - 1.5, r.width - 1.4, .7, 1.15, WHITE); r.add(0, r.depth - .3, r.width - .4, .5, 2.2, '#dfe5e8'); r.panel(0, 0, r.width - 1.6, .45, 2.4, '#b0303a', .56); r.staff(0, r.depth - .9, 0, -1);
   },
-  // A pawnbroker, a jeweller, a buy-and-sell: glass cases round three sides, what is too big for them on the wall behind.
-  cases(r) {
-    r.floor = '#4a4a4e'; r.wall = '#d9d4c6';
-    const run = Math.max(2, r.depth - 3.6);
-    for (const side of [-1, 1]) { r.add(side * (r.half - 1.45), 2.2 + run / 2, .6, run, .85, '#2a2c30'); r.add(side * (r.half - 1.45), 2.2 + run / 2, .56, run - .1, .3, GLASS, .85, false); r.shelves(side, 2.2, 2.2 + run, '#3a3a3e', ['#c9a23f', '#b8bcc0', '#2f5f9e', '#7a1f2a']); }
-    r.add(0, r.depth - 1.5, r.width - 3.4, .6, .85, '#2a2c30'); r.add(0, r.depth - 1.5, r.width - 3.5, .56, .3, GLASS, .85, false);
-    r.staff(0, r.depth - .8, 0, -1); r.staff(-(r.half - .65), 2.2 + run / 2, 1, 0);
-    r.panel(0, 0, r.width - 2, .9, 1.7, '#c9a23f');
-  },
   // Dry cleaners: a counter across the room, and the clothes in their bags on a rail behind it.
   cleaners(r) {
     r.floor = '#9c988c'; r.wall = '#e9e6dc';

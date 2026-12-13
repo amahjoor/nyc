@@ -250,22 +250,6 @@ function postoffice(r, prop) {
   }
 }
 
-function jewelry(r, prop) {
-  r.floor='#afa89f'; r.wall='#eee6db'; r.light={color:0xffedcf,power:68,ceiling:'#e4ded2'};
-  r.finish={floor:'stone',feature:'#48433f',accent:'#c5a472',ink:'#fff1cf',title:placeName(r.place),line:'',zones:['COLLECTION','CONSULTATION']};
-  const left=-r.half+(r.width>=5?1.14:.91), desk=r.half-.86, b=r.depth-1.14;
-  for(let at=1.12,i=0; at<r.depth-.58; at+=1.65,i++)
-    prop('showcase',left,at,.65,1.40,1.04,'#695548',{face:[1,0],items:['rings','watches','chains'][i%3],felt:'#c8beb2'});
-  prop('showcase',desk,1.02,1.32,.63,1.15,'#51453e',{items:'watches',felt:'#4b5553'});
-  r.add(desk,b,1.37,.69,.80,'#796450',0,true,'table');
-  r.staff(desk,b+.66,0,-1);
-  if (b>2.6) r.seat(desk,b-.66,0,1,0,'#686e62',.46,.48);
-  r.add(desk-.26,b,.34,.25,.027,'#464b4c',.80,false);
-  prop('ringSample',desk-.26,b,.065,.065,.06,'#dbc485',{y:.828,solid:false});
-  r.add(left,r.depth-.22,1.04,.37,.92,'#746457');
-  prop('bust',left,r.depth-.24,.21,.19,.36,'#454e4b',{y:.92,solid:false});
-}
-
 function shoes(r, prop) {
   r.floor='#a6a098'; r.wall='#f1ede4'; r.light={color:0xfff8ec,power:75};
   r.finish={floor:'stone',feature:'#3c4345',accent:'#bb7953',ink:'#f4f1e9',title:placeName(r.place),line:'',zones:['FOOTWEAR','FITTING']};
@@ -281,28 +265,6 @@ function shoes(r, prop) {
   const desk=r.half-.91;
   r.add(desk,r.depth-1.15,1.52,.59,.99,'#675d56'); r.staff(desk,r.depth-.51,0,-1);
 }
-
-function phoneShop(r,prop) {
-  r.wall='#ece9e1'; r.floor='#b4afa5'; r.light={color:0xf6f6ef,power:76,strip:'#fff9e7'};
-  const verizon=/verizon/i.test(r.place.name);
-  r.finish={floor:'stone',feature:verizon?'#402e30':'#31454c',accent:verizon?'#da3c39':'#81aaa9',ink:'#f6f2e8',title:placeName(r.place),line:'',zones:['DEMO PHONES','SERVICE']};
-  const tables = Math.max(1,Math.floor((r.depth-1.95)/2.25));
-  const stock=fittingStock('phones');
-  for(let i=0;i<tables;i++){
-    const a=(i%2?1:-1)*(r.half-.76), b=1.19+2.25*i;
-    r.add(a,b,1.16,.70,.91,'#bc9c79',0,true,'table');
-    for (const side of [-1,1]) {
-      r.add(a+side*.29,b,.10,.093,.06,'#626569',.91,false);
-      const item=stock[side<0?0:1];
-      prop('phone',a+side*.29,b,.08,.026,.16,item.color,{y:.97,solid:false,sku:item.sku});
-      r.add(a+side*.29,b-.104,.088,.056,.008,'#f6f2e8',.91,false);
-    }
-  }
-  const desk=r.half-.91;
-  r.add(desk,r.depth-1.19,1.48,.62,1,'#ad957e'); r.staff(desk,r.depth-.50,0,-1);
-}
-
-
 
 function diningRoom(r,prop) {
   const walnut='#655045', fabric='#596959';
@@ -327,5 +289,5 @@ function diningRoom(r,prop) {
     prop('placeSetting',r.half-1.42,b,.65,.53,.12,'#e8e2d2',{y:.74,solid:false});
   }
 }
-export const BUSINESS_ROOMS={bank,waiting,gym,laundromat,postoffice,coffee,jewelry,shoes,tech:phoneShop,clothes:apparel,
+export const BUSINESS_ROOMS={bank,waiting,gym,laundromat,postoffice,coffee,shoes,clothes:apparel,
   diner:luncheonette,fine:diningRoom};

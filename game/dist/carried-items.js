@@ -1,4 +1,6 @@
 import {propOwner} from './figure-view.js';
+import {demoSample,touchScreen} from './demo-samples.js';
+import {albumJacket} from './record-decks.js';
 import {bindReaders} from './reading-props.js';
 import {coffeeVessel} from './drink-motion.js';
 // Prop origins are the cup's centre and the tray's underside, in metres.
@@ -104,6 +106,18 @@ export function carriedItems(capacity,foodOnly=false,centreDrinks=false) {
   let releasePress;
   function ensure(key){
     if(batches[key])return true;
+    if(/^lp-[0-7]$/.test(key)||key.startsWith('sample-')){
+      const samples=key.startsWith('sample-')?demoSample(key.slice(7)):[albumJacket(Number(key.at(-1)))];
+      if(!samples)return false;
+      batches[key]=samples.map(({geometry,material})=>{
+        const mesh=new THREE.InstancedMesh(geometry,material,capacity);
+        mesh.count=0;mesh.layers.mask=group.layers.mask;mesh.frustumCulled=false;mesh.name=key;
+        mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+        touchScreen(mesh,capacity);
+        group.add(mesh);return mesh;
+      });
+      return true;
+    }
     if(key==='readerBook'||key==='readerPage'){
       releasePress=bindReaders(group,batches,capacity);
       return true;

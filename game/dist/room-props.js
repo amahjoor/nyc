@@ -1,3 +1,4 @@
+import {dealerPlans} from './dealer-plans.js';
 import { NEIGHBORHOOD_FIXTURES, NEIGHBORHOOD_ROOMS } from './neighborhood-rooms.js';
 import { COUNTER_FIXTURES, furnishCounterService } from './counter-service.js';
 import { KITCHEN_FIXTURES } from './kitchen-fixtures.js';
@@ -466,14 +467,6 @@ const DRESS = {
     if(counter)prop(r,'register',counter.a+.08,counter.b-counter.d/2+Math.min(.75,counter.d*.48),.5,.5,.35,DARK,{y:1.05,solid:false,face:[-1,0]});
     prop(r, 'menuboard', 0, r.depth - .1, Math.min(3.6, r.width - 2.4), .1, .8, '#0b6b2f', { y: 1.95, solid: false, lines: menuFor(r.place).length });
   },
-  // A buy-and-sell: what is in the cases, and the guitars and televisions too big for them on the wall.
-  cases(r) {
-    const tops = takeAll(r, thing => thing.color === '#a9cbd8' && thing.h === .3), bases = takeAll(r, thing => thing.color === '#2a2c30' && thing.h === .85);
-    bases.forEach((base, i) => prop(r, 'showcase', base.a, base.b, base.w, base.d, 1.0, '#2a2c30', { face: Math.abs(base.a) > .5 ? [-Math.sign(base.a), 0] : [0, -1], items: pick(['watches', 'chains', 'phones', 'rings'], r.seed + i) }));
-    if (!bases.length) for (const top of tops) r.things.push(top);
-    takeAll(r, thing => thing.color === '#c9a23f' && thing.d === .04);
-    for (let a = -r.half + 1.9, i = 0; a < r.half - 1.6; a += .75, i++) i % 3 === 2 ? prop(r, 'tv', a + .15, r.depth - .06, .95, .1, .55, BLACK, { y: 1.5, solid: false }) : prop(r, 'guitar', a, r.depth - .06, .4, .1, 1.05, WOOD, { y: 1.35, solid: false });
-  },
   // The grill, the coolers and the till are the things themselves.
   bodega(r) {
     const hood = take(r, thing => thing.color === '#5d6468' && thing.y === 1.9), plate = take(r, thing => thing.color === '#8d9498' && thing.h === .9 && thing.d === 1.2);
@@ -516,28 +509,7 @@ const DRESS = {
 
 /** Manners of room this module furnishes by itself, for kinds of place interiors.js gave a room shared with others. */
 const OWN = {
-  ...BUSINESS_ROOMS, ...NEIGHBORHOOD_ROOMS,
-  // An optician: frames up both walls, more under glass, the chart and the chair at the back, a desk by the door.
-  optician(r) {
-    r.floor = '#b8b4a8'; r.wall = '#f2f0e8'; r.light = { color: 0xf6faff, power: 82 };
-    const to = r.depth - 3.4;
-    for (const side of [-1, 1]) for (let b = 1.9; b + 1.9 < to; b += 2.1) prop(r, 'frames', side * (r.half - .05), b + .95, .1, 1.9, 1.3, '#d8d6cc', { y: .8, solid: false, face: [-side, 0] });
-    for (let b = 3.2; b < to - .6; b += 2.3) prop(r, 'showcase', 0, b, Math.min(1.8, r.width - 3.4), .6, .95, WHITE, { items: 'glasses', felt: '#e9e6dc' });
-    r.add(-r.half + 1.2, 1.9, 1.8, .7, 1.0, WHITE); prop(r, 'register', -r.half + .7, 1.9, .5, .5, .35, DARK, { y: 1.0, solid: false }); r.staff(-r.half + 1.2, 1.2, 0, 1);
-    prop(r, 'examchair', -r.half + 1.4, r.depth - 1.5, .9, .9, 1.5, '#2f3a46', { face: [1, 0] });
-    prop(r, 'eyechart', r.half - .04, r.depth - 1.5, .06, .5, .9, WHITE, { y: 1.1, solid: false, face: [-1, 0] });
-    r.add(0, r.depth - .3, 1.0, .1, 2.1, '#cfd6da', 0, false); r.staff(-r.half + 2.2, r.depth - 1.2, -1, 0);
-  },
-  // A pawnbroker: the counter behind glass, cases of what was pledged, guitars and tools on the walls.
-  pawn(r) {
-    r.floor = '#4a4a4e'; r.wall = '#d9d4c6';
-    caseRows(r, 2.0, r.depth - 2.6, ['watches', 'chains', 'phones', 'rings']);
-    // The counter is behind a grille: what hangs on the wall can still be seen through it.
-    r.add(-.35, r.depth - 1.7, r.width - 1.3, .7, 1.1, '#2a2c30'); for (let a = -r.half + .45; a < r.half - 1; a += .32) r.add(a, r.depth - 1.4, .03, .03, 1.1, STEEL, 1.1, false); r.add(-.35, r.depth - 1.4, r.width - 1.3, .04, .04, STEEL, 2.2, false); r.staff(0, r.depth - .9, 0, -1);
-    for (let a = -r.half + .8, i = 0; a < r.half - .5; a += 1.05, i++) i % 3 === 1 ? prop(r, 'tv', a + .1, r.depth - .06, .9, .1, .52, BLACK, { y: 1.55, solid: false }) : prop(r, 'guitar', a, r.depth - .06, .4, .1, 1.05, WOOD, { y: 1.35, solid: false });
-    for (const side of [-1, 1]) prop(r, 'pegboard', side * (r.half - .05), 3.2, .1, 1.6, 2.0, '#3a3a3e', { solid: false, face: [-side, 0] });
-    r.panel(0, 0, Math.min(2.6, r.width - 2), .5, 2.3, '#c9a23f', .08);
-  },
+  ...BUSINESS_ROOMS, ...NEIGHBORHOOD_ROOMS, ...dealerPlans,
   // Books: cases round the walls and back to back down the room, a table of new ones by the door.
   books(r) {
     r.floor = '#6b5a48'; r.wall = '#e9e2d2'; r.light = { color: 0xffeccc, power: 58 };
@@ -583,29 +555,6 @@ const OWN = {
     r.add(0, r.depth - .2, r.width - .6, .3, 2.0, '#8a7a66'); for (let a = -r.half + .8, i = 0; a < r.half - .5; a += .3, i++) r.add(a, r.depth - .38, .2, .06, .2, pick(BRIGHT, r.seed + i), 1.2 + (i % 3) * .26, false);
   },
   pharmacy: furnishPharmacy,
-  // Electronics: televisions up the walls, all on, tables of small things, the counter at the back.
-  electronics(r) {
-    r.floor = '#3a3d42'; r.wall = '#e9e9e4'; r.light = { color: 0xf4f8ff, power: 80 };
-    for (const side of [-1, 1]) for (let b = 1.9; b + 1.2 < r.depth - 2.2; b += 1.35) for (const up of [.9, 1.65]) prop(r, 'tv', side * (r.half - .05), b + .6, .1, 1.15, .66, BLACK, { y: up, solid: false, face: [-side, 0], seed: r.seed + Math.round(b * 3) + (up > 1 ? 5 : 0) + (side > 0 ? 2 : 0) });
-    for (let b = 3.0; b < r.depth - 3.2; b += 2.2) prop(r, 'showcase', 0, b, Math.min(2.2, r.width - 3.2), .7, .95, WHITE, { items: 'phones', felt: '#d9d9d2' });
-    backCounter(r, WHITE, Math.min(2.6, r.width - 2.4)); r.panel(0, 0, 2.2, .5, 2.2, '#2f5f9e');
-  },
-  // Instruments: guitars on every wall, amplifiers under them, a keyboard on its stand.
-  music(r) {
-    r.floor='#745d46'; r.wall='#ddd2bd';
-    r.finish={floor:'wood',feature:'#524135',ink:'#f2e6c9',accent:'#bc9864',title:r.place.name,line:'',zones:['ACOUSTICS','PLAY ROOM']};
-    const left=-r.half+.78, stock=fittingStock('music');
-    r.add(left,1.02,1.12,.6,.54,'#5d4536');
-    prop(r,'guitar',left,1.02,.42,.18,.99,stock[0].color,{y:.54,solid:false,sku:stock[0].sku});
-    for(let b=2.65,i=0;b<r.depth-1.37;b+=1.65,i++) {
-      const side=i%2 ? 1 : -1;
-      const item=stock[(i+1)%stock.length];
-      prop(r,'guitar',side*(r.half-.11),b,.20,.41,.99,item.color,{face:[-side,0],y:.95,solid:false,sku:item.sku});
-      r.add(side*(r.half-.28),b,.41,.57,.45,'#514b46');
-    }
-    r.seat(r.half-.78,1.58,-1,0,.28,'#835740',.38,.38,.73);
-    backCounter(r,WOOD,Math.min(2.2,r.width-2.5));
-  },
   // A butcher: the meat laid out in a long cold case, the block and the scale behind it, a few shelves of the rest.
   butcher(r) { fresh(r, 'meat', '#b0303a'); },
   // A fishmonger: the catch on ice in the case.

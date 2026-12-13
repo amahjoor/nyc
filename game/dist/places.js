@@ -57,6 +57,28 @@ export function facilityKind(kind, name = '') {
     const primary = name.split(/\s*(?:[&/+]|\band\b)\s*/i, 1)[0];
     if (PIZZERIA_NAME.test(primary) || /\b(?:restaurant|ristorante|trattoria)\b/i.test(primary)) return 'pizza';
   }
+  // The secondhand dealer licence also covers trade-ins. A repair shop,
+  // a phone counter and a vintage boutique can all have that licence.
+  if(kind==='secondhand'){
+    const pawn=/\bpawn(?:shop|broker)?s?\b|pawn ?broking/i.test(name);
+    if(pawn)return 'pawn';
+    if(/\bcollision\b|\bauto ?body\b|\bbody ?shop\b|\bauto painting\b|\bbody and fender\b/i.test(name))return 'bodyshop';
+    // A used-goods licence is shared by tire depots, record sellers and
+    // instrument dealers. Prefer unambiguous stock and trade words. Keep
+    // ambiguous names and cash buyers in the general resale pool.
+    if(/\b(?:bicycles?|bike shop|cyclery)\b/i.test(name))return 'bikes';
+    if(/\b(?:tires?|flat fix|wheel alignment|lube|automotive|automechanics|auto (?:clinic|experts?|works|radiator|tech)|auto(?:motive)? (?:services?|center|care|repairs?|lube|parts|glass)|(?:car|truck) repairs?)\b/i.test(name))return 'repair';
+    if(/\b(?:records|record (?:shop|store)|musical instruments|music shop)\b|^rudy['’]s music\b|\bwoodwind repair\b/i.test(name) && !/cash for|buyers?/i.test(name))return 'music';
+    if(/\b(?:cellphones?|mobile|phone (?:repair|pros?|shop|store|zone|city|fix)|phones?|smartphones?)\b|^spectrum(?: new york metro)?$/i.test(name) && !/games?|auto|truck|cycle/i.test(name))return 'phones';
+    if(/\b(?:jewels|diamonds?|joyer[ií]a|timepieces?|watch repair)\b/i.test(name) && !/\b(?:buyers?|cash|loan|exchange|refiners?|antiques?|trading|dinosaurs|recycling)\b/i.test(name))return 'jewelry';
+    if(/\b(?:auto|car|automotive|truck) (?:repair|care|service|glass)\b|\btransmissions?\b/i.test(name))return 'repair';
+    if(/\b(?:wireless|cellular|cell phones?|mobile phones?)\b|^(?:boost mobile|metro by t-mobile|ecoatm)\b/i.test(name))return 'phones';
+    if(/^(?:best buy|gamestop)\b|\b(?:electronics?|computers?|laptops?|audio|video games?|mac repair)\b/i.test(name))return 'electronics';
+    if(/^(?:watchfinder|watches? of switzerland)\b|\bwatches\b/i.test(name))return 'jewelry';
+    if(/^(?:2nd street usa|l train vintage|buffalo exchange|the realreal|crossroads trading|beacon['’]s closet)\b/i.test(name)||
+       /\b(?:vintage|resale|used) (?:clothes|clothing|apparel|fashion)\b/i.test(name))return 'clothes';
+    if(/^staples(?: the office superstore)?$/i.test(name))return 'stationery';
+  }
   if (kind === 'secondhand' || kind === 'electronics') {
     if (/\bverizon\b|^t-mobile\b|^at&t\b/i.test(name)) return 'phones';
     if (/\bguitars?\b/i.test(name) && !/pawn|cash for/i.test(name)) return 'music';

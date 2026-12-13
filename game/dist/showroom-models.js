@@ -1,3 +1,4 @@
+import {albumJacket} from './record-decks.js';
 // Full-size samples seen on the inspection turntable. The sales floor uses
 // the same silhouettes in fewer triangles for rooms seen across the street.
 import * as THREE from './vendor/three.module.min.js';
@@ -55,16 +56,18 @@ function handset(group,color){
   piece(group,rounded(.073,.151,.0085,.0064,.00075),frame);
   piece(group,rounded(.0715,.149,.008,.0005,.00028),dark,0,0,.0067);
   piece(group,rounded(.0718,.149,.008,.0005,.00030),finish(color,.41,.32),0,0,-.001);
-  const drawing=document.createElement('canvas');drawing.width=352;drawing.height=740;const ctx=drawing.getContext('2d');
-  const wash=ctx.createLinearGradient(0,0,310,700);wash.addColorStop(0,'#1a354c');wash.addColorStop(.48,'#477985');wash.addColorStop(1,'#29294c');
-  ctx.fillStyle=wash;ctx.fillRect(0,0,352,740);ctx.fillStyle='#ffffff';ctx.font='55px sans-serif';ctx.fillText('9:41',28,128);
-  ctx.font='18px sans-serif';ctx.fillText('Wednesday',30,164);ctx.font='bold 17px sans-serif';ctx.fillText('5G',265,35);ctx.fillRect(302,23,22,10);
-  const apps=['☎','☀','♪','✉','◷','◉','▦','⌖'],swatches=['#527c68','#c38b4e','#a45963','#527c9a','#64737b','#957974','#537471','#5c6c8b'];
-  apps.forEach((symbol,i)=>{const x=24+(i%4)*80,y=495+Math.floor(i/4)*80;ctx.fillStyle=swatches[i];ctx.beginPath();ctx.roundRect(x,y,59,59,14);ctx.fill();ctx.fillStyle='#fff';ctx.font='32px sans-serif';ctx.textAlign='center';ctx.fillText(symbol,x+30,y+41);});
-  ctx.fillStyle='#e0e2da';ctx.fillRect(123,714,106,5);const map=new THREE.CanvasTexture(drawing);map.colorSpace=THREE.SRGBColorSpace;
-  const screen=rounded(.0674,.144,.007,.00005,0),uv=screen.attributes.uv,p=screen.attributes.position;
-  for(let i=0;i<uv.count;i++)uv.setXY(i,p.getX(i)/.0674+.5,p.getY(i)/.144+.5);
-  piece(group,screen,new THREE.MeshBasicMaterial({map}),0,0,.00756);
+  if(typeof document!=='undefined'){
+    const drawing=document.createElement('canvas');drawing.width=352;drawing.height=740;const ctx=drawing.getContext('2d');
+    const wash=ctx.createLinearGradient(0,0,310,700);wash.addColorStop(0,'#1a354c');wash.addColorStop(.48,'#477985');wash.addColorStop(1,'#29294c');
+    ctx.fillStyle=wash;ctx.fillRect(0,0,352,740);ctx.fillStyle='#ffffff';ctx.font='55px sans-serif';ctx.fillText('9:41',28,128);
+    ctx.font='18px sans-serif';ctx.fillText('Wednesday',30,164);ctx.font='bold 17px sans-serif';ctx.fillText('5G',265,35);ctx.fillRect(302,23,22,10);
+    const apps=['☎','☀','♪','✉','◷','◉','▦','⌖'],swatches=['#527c68','#c38b4e','#a45963','#527c9a','#64737b','#957974','#537471','#5c6c8b'];
+    apps.forEach((symbol,i)=>{const x=24+(i%4)*80,y=495+Math.floor(i/4)*80;ctx.fillStyle=swatches[i];ctx.beginPath();ctx.roundRect(x,y,59,59,14);ctx.fill();ctx.fillStyle='#fff';ctx.font='32px sans-serif';ctx.textAlign='center';ctx.fillText(symbol,x+30,y+41);});
+    ctx.fillStyle='#e0e2da';ctx.fillRect(123,714,106,5);const map=new THREE.CanvasTexture(drawing);map.colorSpace=THREE.SRGBColorSpace;
+    const screen=rounded(.0674,.144,.007,.00005,0),uv=screen.attributes.uv,p=screen.attributes.position;
+    for(let i=0;i<uv.count;i++)uv.setXY(i,p.getX(i)/.0674+.5,p.getY(i)/.144+.5);
+    piece(group,screen,new THREE.MeshBasicMaterial({map}),0,0,.00756);
+  }
   piece(group,rounded(.013,.0028,.0014,.00005,0),dark,0,.067,.00768);
   piece(group,rounded(.027,.033,.006,.0008,.001),frame,-.019,.051,-.003);
   for(const [x,y] of [[-.025,.056],[-.015,.046]]){
@@ -111,6 +114,18 @@ function acoustic(group,color){
 
 export function showroomModel(item){
   const group=new THREE.Group();
+  if(item.model==='album'){
+    const {geometry,material}=albumJacket(item.tile);
+    piece(group,geometry,material,-.076,0,0);
+    const vinyl=finish('#17151b',.23,.223),groove=finish('#282931',.167,.317);
+    const record=new THREE.CylinderGeometry(.151,.151,.003,96).rotateX(Math.PI/2);
+    piece(group,record,vinyl,.102,0,-.009);
+    for(const r of [.071,.099,.123,.143,.146])
+      piece(group,new THREE.TorusGeometry(r,.00081,5,96),groove,.102,0,-.007);
+    piece(group,new THREE.CylinderGeometry(.052,.052,.004,48).rotateX(Math.PI/2),finish('#b64627'),.102,0,-.009);
+    piece(group,new THREE.CylinderGeometry(.004,.004,.005,24).rotateX(Math.PI/2),vinyl,.102,0,-.009);
+    return group;
+  }
   ({ringSample:solitaire,phone:handset,guitar:acoustic})[item.model](group,item.color);
   return group;
 }
@@ -118,5 +133,5 @@ export function showroomModel(item){
 export function disposeSample(group){
   const materials=new Set();
   group.traverse(part=>{part.geometry?.dispose();if(part.material)for(const m of [].concat(part.material))materials.add(m);});
-  for(const mat of materials){mat.map?.dispose();mat.dispose();}
+  for(const mat of materials){if(!mat.userData.sharedMap)mat.map?.dispose();mat.dispose();}
 }

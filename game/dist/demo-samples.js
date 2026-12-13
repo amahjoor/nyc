@@ -1,0 +1,85 @@
+import {InstancedBufferAttribute,Vector3,BufferGeometry,Float32BufferAttribute,MeshStandardMaterial} from './vendor/three.module.min.js';
+import {streetScreen} from './handset-screen.js';
+import {showroomModel} from './showroom-models.js';
+import {fittingStock} from './shop-stock.js';
+
+// Bake transforms and material colours just once, the first time someone
+// takes an item down. All the metalwork and trim then take one draw, and
+// the single textured face (phone screen or guitar soundboard) another.
+export function demoSample(kind){
+  const street=kind.startsWith('street-');
+  if(street)kind=kind.slice(7);
+  const stock=fittingStock(kind.startsWith('guitar')?'music':'phones');
+  const item=stock.find(r=>r.sku===kind||r.model===kind);
+  if(!item)return null;
+  const source=showroomModel(item);
+  const parts=new Map(),point=new Vector3(),axis=new Vector3(),retired=new Set();
+  source.updateMatrixWorld(true);
+  for(const mesh of source.children){
+    const g=mesh.geometry,{position,normal,uv}=g.attributes;
+    const shapes=Array.isArray(mesh.material)?g.groups:[{start:0,count:g.index?.count??position.count}];
+    for(const {materialIndex,start,count} of shapes){
+      const mat=Array.isArray(mesh.material)?mesh.material[materialIndex]:mesh.material;
+      const key=mat.map?mat:null;
+      if(!parts.has(key))parts.set(key,{xyz:[],n:[],rgb:[],st:[]});
+      const {xyz,n,rgb,st}=parts.get(key);
+      for(let i=start;i<start+count;i++){
+        const j=g.index?g.index.getX(i):i;
+        point.fromBufferAttribute(position,j).applyMatrix4(mesh.matrixWorld);
+        axis.fromBufferAttribute(normal,j).transformDirection(mesh.matrixWorld);
+        xyz.push(point.x,point.y,point.z);
+        n.push(axis.x,axis.y,axis.z);
+        if(key)st.push(uv.getX(j),uv.getY(j));
+        else rgb.push(mat.color.r,mat.color.g,mat.color.b);
+      }
+      if(!key)retired.add(mat);
+    }
+    g.dispose();
+  }
+  for(const mat of retired)mat.dispose();
+  return [...parts].map(([mat,{xyz,n,st,rgb}])=>{
+    const geometry=new BufferGeometry();
+    geometry.setAttribute('position',new Float32BufferAttribute(xyz,3));
+    geometry.setAttribute('normal',new Float32BufferAttribute(n,3));
+    if(mat)geometry.setAttribute('uv',new Float32BufferAttribute(st,2));
+    else geometry.setAttribute('color',new Float32BufferAttribute(rgb,3));
+    const material=mat || new MeshStandardMaterial({vertexColors:true,roughness:.361,metalness:.167});
+    if(street && mat?.map && mat.isMeshBasicMaterial){
+      streetScreen(mat.map.image,kind==='phone-rose');
+      mat.userData.streetScreen=true;
+    }
+    return {geometry,material};
+  });
+}
+
+// Screen motion follows the same finger trajectory as the underlying
+// gesture. Each shopper controls only the phone in their own hands.
+export function touchScreen(mesh,capacity){
+  const g=mesh.geometry,m=mesh.material;
+  if(!m.isMeshBasicMaterial || !m.map)return;
+  mesh.userData.page=new InstancedBufferAttribute(new Float32Array(4*capacity),4);
+  g.setAttribute('swipe',mesh.userData.page);
+  const street=m.userData.streetScreen;
+  m.customProgramCacheKey=()=>street?'street-phone':'demo-phone';
+  m.onBeforeCompile=shader=>{
+    shader.vertexShader='attribute vec4 swipe; varying vec4 finger;\n'+shader.vertexShader.replace(
+      '#include <begin_vertex>','#include <begin_vertex>\nfinger=swipe;');
+    shader.fragmentShader='varying vec4 finger;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+      vec2 q=vMapUv;
+      ${street?`
+        float y=740.*(1.-q.y);
+        float scroll=y<92.?0.:(y>644.?1.:finger.w);
+        q.y=1.-(y+204.*scroll)/944.;
+      `:`
+        if(q.y>.063 && q.y<.696)q.y=max(.089,q.y-.325*finger.w);
+      `}
+      vec3 col=texture2D(map,q).rgb;
+      vec2 diff=(vMapUv-finger.xy)*vec2(1.,2.136);
+      float contact=length(diff);
+      float down=max(-finger.z,0.);
+      float ring=1.-smoothstep(.003,.016,abs(contact-(.088+.052*finger.z)));
+      col+=vec3(.4,.775,1.)*max(0.,finger.z)*(.52*ring+.236*exp(-contact*6.7));
+      diffuseColor.rgb*=mix(col,vec3(.008,.012,.018),down);
+    `);
+  };
+}

@@ -41,6 +41,45 @@ test('pizza shops with generic restaurant permits have pizzeria kitchens and map
   }
 });
 
+test('the same trade determines the map and the walk-in shop before aliases are applied',()=>{
+  const labels=KINDS.map(k=>k.label);
+  for(const [source,name,trade=source] of [
+    ['secondhand','BAY PARKWAY PAWNBROKERS','pawn'],['secondhand','HUDSON CELLULAR','phones'],
+    ['secondhand','STAPLES','stationery'],['secondhand',"BEACON'S CLOSET",'clothes'],
+    ['secondhand','L TRAIN VINTAGE','clothes'],['secondhand','MOTT WATCHES','jewelry'],
+    ['secondhand','JAS MOBILE TIRE SHOP','repair'],['secondhand','SUNSET FLAT FIX','repair'],
+    ['secondhand','CROWN HEIGHTS BICYCLE SHOP','bikes'],['secondhand',"RUDY’S MUSIC SOHO",'music'],
+    ['secondhand','STERLING RECORD STORE','music'],['secondhand','PHONE FIX STATION','phones'],
+    ['secondhand','PRO LUBE PERFORMANCE','repair'],['secondhand','DOWNTOWN AUTOMOTIVE','repair'],
+    ['secondhand','ALEX TIMEPIECES','jewelry'],['secondhand','JOYERIA NUEVA','jewelry'],
+    ['secondhand','SPECTRUM','phones'],['secondhand','MONO COMPUTER SERVICE','electronics'],
+    ['secondhand','DIAMONDS & DINOSAURS'],['secondhand','THRIFT & MEDIA'],
+    ['secondhand','CITY AUTO AUCTIONS'],
+    ['secondhand','DECO JEWELS','jewelry'],['secondhand','CASH FOR DIAMONDS'],
+    ['secondhand','NORTHSIDE AUTO REPAIR','repair'],['secondhand','C & D COLLISION','bodyshop'],
+    ['secondhand','HERITAGE VINTAGE FURNITURE'],['secondhand','CASH FOR JEWELRY'],
+    ['american','NEW YORK LAW SCHOOL','college'],['american','BROOKLYN COLLEGE','college'],
+    ['american','NEW YORK LAW SCHOOL CAFETERIA'],['american','ROLLS & BOWLS FORDHAM UNIVERSITY'],
+    ['american','STILL GIN/ROCKEFELLER UNIVERSITY'],['american','EQUINOX JUICE BAR'],
+    ['coffee',"DUNKIN' DONUTS #22",'donuts'],['american','CROWN FRIED CHICKEN','chicken'],
+    ['american','SHAKE SHACK','burgers'],['american','SEAFOOD & BURGERS'],
+    ['bodega','SUSHI BY THE BAY','japanese'],['bodega','SUSHI & DELI MARKET'],
+  ]){
+    const row=[103,214,KIND[source].index,name,1,0,'A'];
+    assert.equal(facilityIndex(row[2],name,labels),KIND[trade].index,name);
+    for(const puns of [false,true]){
+      const place=unpackPlace(row,'1,2:3',puns);
+      assert.equal(place.kind,trade,name);
+      assert.equal(place.group,KIND[trade].group);
+      assert.equal(place.registeredName??place.name,name);
+      if(place.group==='public'){
+        assert.equal(place.name,name);
+        assert.equal(place.grade,'');
+      }
+    }
+  }
+});
+
 test('every kind of place has a plain name, and the registers\' own categories are gathered into them', () => {
   assert.equal(new Set(KINDS.map(kind => kind.id)).size, KINDS.length);
   assert.ok(KINDS.every((kind, i) => kind.index === i && kind.label && kind.group && KIND[kind.id] === kind));

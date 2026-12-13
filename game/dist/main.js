@@ -3040,6 +3040,7 @@ function syncScene(dt,controls,fieldApproach) {
   if(storefronts)for(const view of storefronts.rooms){
     if(view.plan.grocerySlots)view.shopping=sim.shopping;
     view.group.userData.slideCooler?.(view,sim.room,dt);
+    if(view.group.visible)view.group.userData.turnFixtures?.(dt);
     view.group.userData.syncGroceries?.(sim.shopping,sim.room?.place.id===view.plan.place.id || Math.hypot(p.x-view.plan.x,p.z-view.plan.z)<14);
     view.nearbyPeople=crowd?.nearbyPeople;
     view.player=p;

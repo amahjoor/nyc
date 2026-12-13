@@ -1,5 +1,6 @@
 import {counterShade,counterHands} from './counter-shade.js';
 import {createPhoneChecks,fitStreetPhone} from './street-phone.js';
+import {fitTrial} from './trial-motion.js';
 import {fitWheelWork} from './wheel-motion.js';
 import {fitStockPick} from './stock-motion.js';
 import {fitReader} from './reading-motion.js';
@@ -534,6 +535,14 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
             cutting.crown=new THREE.Vector3(guest.x,guest.y+seatHeight(visit.seat)+.92*(guest.look.height||1.76)/1.76,guest.z);
           }
           for(const part of fitBarberHands(entry.rig,pose,cutting,matrix))props.add(part.tool,part.point,heading,part.rotation);
+        }
+        else if(trial){
+          const fittedItem=fitTrial(entry.rig,pose,job,(height||entry.height)/entry.height,actor,matrix);
+          if(job.actor===actor){
+            toolFrame.setFromAxisAngle(toolUp,heading).multiply(fittedItem.rotation);
+            props.add(job.demo.model==='album'?carry:'sample-'+carry,fittedItem.position.applyMatrix4(matrix),heading,toolFrame,null,null,fittedItem.touch);
+            carry=null;
+          }
         }
         else if(repair){
           const tool=fitWheelWork(entry.rig,pose,actor.wheel,matrix,dailyTime);
