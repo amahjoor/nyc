@@ -1,6 +1,6 @@
 // A displaced character keeps momentum until contact with the street or a wall.
 // The angle of the falling body drives its pose independently of horizontal travel.
-export const GRAVITY = 9.81, WALK_SPEED = 1.85, JOG_SPEED = 3.95, RUN_SPEED = 8.6;
+export const GRAVITY = 9.81, WALK_SPEED = 1.85, JOG_SPEED = 3.95, RUN_SPEED = 8.6, JUMP_SPEED = 4.15;
 
 const bounded = (value, limit) => Math.max(-limit, Math.min(limit, value));
 const angleTo = (from, to) => Math.atan2(Math.sin(to - from), Math.cos(to - from));

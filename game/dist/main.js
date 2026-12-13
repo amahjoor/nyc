@@ -9,6 +9,7 @@ import { createSkateParks } from './skate-parks.js';
 import { addSkatePlaces, skateArrival } from './skate-sites.js';
 import { createSportsCourts, addCourtPlaces } from './sports-courts.js';
 import { createPickupPlay } from './pickup-play.js';
+import {fitJump} from './jump-motion.js';
 import { withTeamShirt } from './human-looks.js';
 import { fitBasketballHands } from './basketball-motion.js';
 import { PICKUP_NAMES } from './pickup-match.js';
@@ -72,6 +73,7 @@ import { fittedLook, ownedWearables, wearing } from './shop-stock.js';
 import { loadPerson, savePerson } from './human-designs.js';
 import { fitFallPose } from './fall-pose.js';
 import { createMotion, createAnimator, fitPose, gripOffsetFor } from './body-motion.js';
+import { streetStance } from './street-stance.js';
 import { fitPitchFeet } from './soccer-pose.js';
 import { writeMovements } from './body-moves.js';
 import { createFigures } from './people-figures.js';
@@ -2196,6 +2198,8 @@ function showPlayer(dt,p,floor,eyeView,riding) {
     walkStyle: p.walkStyle, speed: p.mode === 'walk' ? (seat?.stepSpeed ?? p.speed) : 0,
     strideScale: playerBody.rig.stride, strideEffort: striding ? p : null,
     grounded: riding || traversing || p.grounded, vy: p.vy, sliding: (p.slide || 0) > 0, impact,
+    jump:p.mode==='walk' && !held && !p.move && !p.reaction && !p.water && !seat && !striking && !armed,
+    clearance:p.grounded?0:p.airGap,
     guard: (p.guard || 0) > 0, aim: armed && (!eyeView || !striking) && gunRaised(), held, heldTime, seat,
   });
   // The phone can look back at this body even when the gameplay camera hides it.
@@ -2275,6 +2279,12 @@ function showPlayer(dt,p,floor,eyeView,riding) {
   const eating=mealMotion(carry),lift=eating?.lift||0;
   const eatingPlate=eating && !eating.handheld && carry.startsWith('plate-');
   fitPose(moves,playerBody.rig,pose,playerFitted,seat,carry,eatingPlate && !phoneHand?.amount?0:lift);
+  if((striding || traversing || animator.jump) && !p.stealth && !p.cover && !grabbedPerson && !(p.guard>0) && !pickup?.active && !animator.playing){
+    // Crossfade shoe corrections over the same frames as the traversal clip.
+    const settle=traversing ? THREE.MathUtils.smoothstep(p.move.t/p.move.T,.83,1) : 1;
+    streetStance(playerBody.rig,playerFitted,sim.elapsed,p.speed,Boolean(carry || phoneHand?.amount),settle);
+    if(animator.jump)fitJump(playerBody.rig,playerFitted,animator.jump,Boolean(carry));
+  }
   if(pickup?.active && p.grounded && !ending){
     const sin=Math.sin(p.angle),cos=Math.cos(p.angle);
     fitPitchFeet(playerBody.rig,playerFitted,(x,z)=>sportsCourts.floorAt(pickup.courtId,p.x+x*cos+z*sin,p.z-x*sin+z*cos)-p.y);

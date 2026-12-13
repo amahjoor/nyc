@@ -4,7 +4,7 @@ import { meleeMoves, nextStrike, handGroup, strikeContact } from './melee-moves.
 import { TRICKS, startTrick, animateAir, landTrick } from './skate-tricks.js';
 import { motorist, phoneGlance } from './motorists.js';
 import { Shopping,foodId,pantryItem } from './shopping.js';
-import { GRAVITY, WALK_SPEED, JOG_SPEED, RUN_SPEED, stepGroundStride, receiveImpulse, stepImpulse } from './character-physics.js';
+import { GRAVITY, WALK_SPEED, JOG_SPEED, RUN_SPEED, JUMP_SPEED, stepGroundStride, receiveImpulse, stepImpulse } from './character-physics.js';
 import { carCondition, collisionLoad, impactVehicle, repairVehicle, stepVehicleFire, hasDriver, doorPanel, tearDoor } from './vehicle-damage.js';
 import { commitVelocity, resetVehicleDynamics, stepVehicleDynamics, stopVehicleRotation, vehicleTravelSpeed } from './vehicle-dynamics.js';
 import { startKick, tryVault, beginEntry, stepMove, fireGun, reloadGun, toggleGun, carTop, carUnder } from './player-moves.js';
@@ -33,7 +33,7 @@ const FIXED_STEP = 1 / 120;
 const PLAYER_RADIUS = 0.4;
 const CAR_RADIUS = 0.92;
 // On foot: a short hop, then gravity. A curb is a step; anything taller is a fall.
-const JUMP_SPEED = 4.15, STEP_DROP = 0.65, FALL_HURT = 10;
+const STEP_DROP = 0.65, FALL_HURT = 10;
 const CAR_HALF_AXLE = 1.12;
 const starterFleet = createFleet();
 // Yellow cabs, and the apple-green ones that serve everywhere outside the Manhattan core.
@@ -2634,6 +2634,7 @@ export class Simulation {
         player.vy = player.mode === 'skate' ? (player.board.takeoff||3.25) : JUMP_SPEED;
         player.grounded = false;
         player.y = (Number.isFinite(player.y) ? player.y : ground || 0) + player.vy * dt;
+        player.airGap=ground===null?null:player.y-ground;
         return;
       }
       if (ground !== null && Number.isFinite(player.y) && ground < player.y - (player.mode==='skate' ? .095 : STEP_DROP)) {
@@ -2643,11 +2644,13 @@ export class Simulation {
           Math.min(0,player.vy || 0);
         player.vy-=GRAVITY*dt;
         player.y += player.vy * dt;
+        player.airGap=player.y-ground;
       }
       return;
     }
     player.vy = Math.max(-32, (player.vy || 0) - GRAVITY * dt);
     player.y = (Number.isFinite(player.y) ? player.y : 0) + player.vy * dt;
+    player.airGap=ground===null?null:Math.max(0,player.y-ground);
     if(player.mode==='walk' && !player.water && ground!==null && player.vy < -7 && player.y>ground+.25){
       this.pushPlayer(player.velocityX,player.velocityZ,{fall:true,rest:.4,impact:-player.vy});
       if(player.reaction){player.reaction.fromHeight=true;player.reaction.clearance=player.y-ground;}

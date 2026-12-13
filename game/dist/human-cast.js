@@ -63,6 +63,24 @@ const walkStyles = Array.from({length:MEMBERS}, (_,id)=>{
 });
 export const castWalkStyle = id => walkStyles[id] ?? 'natural';
 
+// Traits are per person. A jacket change, a new job or a different detail
+// level should leave a person's stride, handedness and posture intact.
+const gaits=walkStyles.map((style,id)=>{
+  const r=mulberry(Math.imul(id+5,0x9e377981));
+  const balance=r()>.5?1:-1, rest=r();
+  return {
+    style, balance, side:r()>.5?1:-1,
+    rest:rest<.2?'wrist':rest<.48?'hip':'loose',
+    bias:.018+r()*.042, width:.003+r()*.052, stagger:.014+r()*.092,
+    phase:r()*Math.PI*2, gaze:r()*2-1, tilt:r()*2-1, lean:r()*2-1,
+    swing:r()*2-1, lag:r()*2-1, elbow:r(), loose:r(),
+    step:.895+.097*r(), run:.92+.118*r(), lift:r()*2-1,
+    track:r()*2-1, roll:r()*2-1, turnout:r()*.165,
+  };
+});
+export const castGait = id => gaits[id];
+
+
 // Deal outfits across the existing adult cast, independently of their face,
 // ancestry and walk cycle. A returning customer keeps the same garments.
 // The full skirt was on every third person behind a counter. A skirt is now for women, and the full one for one woman in three.
@@ -138,14 +156,69 @@ for (let id = 0; id < OFFICERS[0]; id++) {
   }
   wardrobesOf.set(id, outfits);
 }
+// Work clothes come after the existing wardrobe. The same figure ID is
+// used for pose streaming, phone contacts and the person at the counter.
+// Keep these out of the daily rotation, including for off-duty staff.
+const service={top:'service-polo',bottom:'broadcloth-trousers',bottomColour:'#272932',
+  shoes:'shoes01',shoeColour:'#252327',hat:'none'};
+const onDuty=[
+  {...service,topColour:'#e4dac5',apron:true},
+  {...service,topColour:'#242124',apron:true},
+  {...service,top:'nightshift-knit',topColour:'#343337'},
+  {...service,top:'chalkline-jacket',topColour:'#343c4c'},
+  {...service,topColour:'#627881'},
+  {...service,top:'male_worksuit01-top',bottom:'male_worksuit01-bottom',shoes:'shoes05',topColour:'#334854',bottomColour:'#273949'},
+  {...service,top:'gallery-box-tee',topColour:'#ddd9cb',bottomColour:'#827968',shoes:'piped-flats'},
+  {...service,top:'auditorium-tee',topColour:'#39363c',bottom:'waxed-cargos',bottomColour:'#363a3b',shoes:'foldover-boots'},
+  {...service,top:'breakwater-crew',topColour:'#c9d8ea',bottomColour:'#2b2f38',shoes:'shoes04'},
+  {...service,topColour:'#435343',bottomColour:'#827968',shoes:'welt-ankle-boots'},
+  {...service,top:'nightshift-knit',topColour:'#6f6a5c',bottomColour:'#3d4047',shoes:'piped-flats'},
+  {...service,topColour:'#f2f0e9',bottom:'knife-stripe-trousers',bottomColour:'#383944',shoes:'welt-ankle-boots'},
+  {...service,topColour:'#a29f84',apron:true,shoes:'shoes04'},
+  {...service,topColour:'#243539',apron:true},
+];
+const dayCount=id=>2+(wardrobesOf.get(id)?.length || 0);
+const canStaff=id=>id<OFFICERS[0] && id%KINDS!==CHILD;
+const employees=[OLDER,3,4,5,6,7,8,RUNNER];
+
+function staffStyle(look,room,role){
+  if(role==='mechanic')return 5;
+  const f=room.finish,trade=room.place?.kind;
+  const n=(Math.imul(look.member+43,0x69366a9d)^(f?.seed||0))>>>0;
+  const choose=(...choices)=>choices[n%choices.length];
+  if(room.style==='salon' || ['barber','salon','nails'].includes(trade))return choose(1,1,13);
+  if(room.kind==='bar')return choose(1,13);
+  if(room.kind==='eat'){
+    if(role==='server')return f?.cafe?choose(0,12,13):choose(0,1,12);
+    return f?.diner?choose(0,12):0;
+  }
+  if(!f)return room.style==='clothes'?3:room.style==='books'?2:4;
+  if(f.fine || ['hotel','bank','travel'].includes(trade))return choose(3,11,3,10);
+  if(f.sound || trade==='secondhand')return choose(7,2,7,6,8);
+  if(f.cool || ['clinic','pharmacy'].includes(trade))return choose(4,11,8);
+  if(room.style==='clothes')return choose(3,6,10,3);
+  if(room.style==='books' || f.hall)return choose(2,10,9,8);
+  return choose(4,8,6,9,2);
+}
+
+export function dressStaff(look,room,role) {
+  if(!canStaff(look.member))return;
+  const style=staffStyle(look,room,role);
+  const clothes=onDuty[style];
+  look.variant=dayCount(look.member)+style;
+  look.top=parseInt(clothes.topColour.slice(1),16);
+  look.bottom=parseInt(clothes.bottomColour.slice(1),16);
+}
+
 /** The clothes a member wears in one of their outfits, or null for plain everyday clothes. */
 export function clothesFor(id, variant = 0) {
   const dealt = streetLooks.get(id) || archiveLooks.get(id), first = dealt && wearsSkirt(id, dealt) ? dealt.clothes : null;
   if (variant === 1) return null;
+  if (variant>=dayCount(id) && canStaff(id)) return onDuty[variant-dayCount(id)] || first;
   return variant >= 2 ? wardrobesOf.get(id)?.[variant - 2] || first : first;
 }
 /** How many outfits a member has, the look they were dealt and their plain clothes included. */
-export const outfitCount = id => 2 + (wardrobesOf.get(id)?.length || 0);
+export const outfitCount = id => dayCount(id)+(canStaff(id)?onDuty.length:0);
 /**
  * Which of their outfits somebody has on today. `style` (0 to 1) is how dressed the street they are on is: on a shopping
  * street or a street of bars nearly everybody is in a look; on a quiet block more are in plain clothes.
@@ -156,8 +229,25 @@ export function chooseVariant(id, random, style = .3) {
   // Of a wardrobe of dozens, each person is going about in one of a handful at any one time, and the handful moves on
   // every ten minutes: the street stays varied without a new figure having to be made for nearly everybody who appears.
   const IN_USE = 4, turn = Math.floor(Date.now() / 600000);
-  if (roll < dressed && more) return 2 + (turn * IN_USE + id * 7 + Math.floor(random() * Math.min(IN_USE, more))) % more;
-  return roll < dressed + .15 ? 0 : 1;
+  const variant=roll < dressed && more ?
+    2 + (turn * IN_USE + id * 7 + Math.floor(random() * Math.min(IN_USE, more))) % more :
+    roll < dressed + .15 ? 0 : 1;
+  // Rigid runway pieces extend past the walker and through chair backs.
+  // Keep their variant numbers for saved looks and the archive showroom.
+  const clothes=clothesFor(id,variant);
+  if(!clothes)return variant;
+  if(clothes.bottom==='chalayan-coffee-table-skirt' || clothes.top==='ro-babel-rod-parka' ||
+    /mini-crini/.test(clothes.bottom) || /flying-saucer|seven-layer/.test(clothes.top) ||
+    /armadillo|rocking-horse/.test(clothes.shoes))return 1;
+  // Most people pair one print with a quieter piece. Let occasional
+  // bolder looks through on shopping streets without redrawing a name,
+  // walk style or face every time the pedestrian crosses the road.
+  const loud=/patchwork|costume|leopard|tattoo|mesh-|dress|print|corset|skirt|damask|flame|camo/;
+  if(loud.test(clothes.top) || loud.test(clothes.bottom)){
+    const hash=Math.imul(variant+61*id,0x9e3779b1)>>>0;
+    if(hash/4294967296>.08+.27*style)return 1;
+  }
+  return variant;
 }
 
 const ageRanges = {[CHILD]:[10,7], [OLD]:[68,18], [OLDER]:[52,14], [RUNNER]:[19,22]};
@@ -174,6 +264,46 @@ export function castAge(member, variant = 0) {
   return castMember(member, variant).age;
 }
 
+// A person's off-duty expression and grooming survive a uniform change.
+// Draw from an independent stream to preserve the existing wardrobe and IDs.
+function features(id,variant,info,age){
+  const face=variant<2?id:id+variant*131;
+  const pick=mulberry(Math.imul(face+97,0x3e2fba1d));
+  const brow=pick(),tilt=pick(),lid=pick()**2*.29;
+  const expression={
+    'eyebrows-left-extern-up':.32*tilt,
+    'eyebrows-right-extern-up':.3*(1-tilt),
+    'eyebrows-left-inner-up':.21*brow,
+    'eyebrows-right-inner-up':.19*brow,
+    'eye-left-slit':lid,'eye-right-slit':lid*.87,
+    'mouth-corner-puller':.08+.264*pick(),
+    'mouth-compression':.093*pick()
+  };
+  const frames=pick()<.19+Math.min(.22,Math.max(0,age-37)*.007);
+  const glasses=frames?(pick()<.42?'round':'rectangular'):'none';
+  const beard=age>=20 && !info.woman && pick()<.565
+    ? ['stubble','stubble','beard','beard','goatee','moustache'][Math.floor(pick()*6)]:'none';
+  const earring=age>=17 && pick()<(info.woman?.5:.077)?(pick()<.51?'stud':'hoop'):null;
+  return {expression,glasses,beard,earring};
+}
+
+// Vary short silhouettes independently of the body generator. A change of
+// clothes or a fresh colourway shouldn't give the same resident a haircut.
+function streetCut({hair,age},id,variant){
+  const face=variant<2?id:id+variant*131;
+  const pick=(Math.imul(face+79,0x632be5ab)>>>0)/4294967296;
+  if(hair==='short02'){
+    if(pick<.22)return hair;
+    if(pick<.46)return 'low-taper';
+    return age>44 || pick<.73?'parted-wave':'tight-coils';
+  }
+  if(hair==='short03' && pick>.68)return 'parted-wave';
+  if(hair==='short01' && pick<.36)return 'low-taper';
+  if(hair==='short04')return pick<.23?'low-taper':pick<.59?'tight-coils':pick<.82?'round-twist':hair;
+  if(hair==='afro01' && pick>.42)return 'round-twist';
+  return hair;
+}
+
 /** The design a number stands for: a member of the cast, in the outfit its thousands say. */
 export function designOf(id, human) {
   const variant = Math.floor(id / VARIANT_STEP);
@@ -182,13 +312,14 @@ export function designOf(id, human) {
   if (info.officer) {
     const [,height,skin,hair] = patrol[info.slot];
     const design = somebody(random, human, { sex: Number(info.woman), shares: GROUPS.map(g => Number(g===info.group)), age });
-    return { ...design, walkStyle:castWalkStyle(id), uniform:info.wardrobe, height, tone:'#'+skin.toString(16), hair,
+    return { ...design, walkStyle:castWalkStyle(id),gait:castGait(id), uniform:info.wardrobe, height, tone:'#'+skin.toString(16), hair,
       top:'male_casualsuit02-top', topColour:null, bottom:'male_elegantsuit01-bottom', bottomColour:'#202939',
       shoes:'shoes01', shoeColour:'#25292d', hat:'none' };
   }
   const shares = GROUPS.map(group => group === info.group ? 1 : 0);
-  return {...somebody(random, human, { shares, sex: info.woman ? 1 : 0, age, kind: info.line || (info.group === 'white' ? 'european' : null), outfit: info.outfit }),
-    ...clothesFor(id, variant),walkStyle:castWalkStyle(id)};
+  const base=somebody(random, human, { shares, sex: info.woman ? 1 : 0, age, kind: info.line || (info.group === 'white' ? 'european' : null), outfit: info.outfit });
+  return {...base,hair:streetCut(base,id,variant),
+    ...clothesFor(id, variant),...features(id,variant,info,age),walkStyle:castWalkStyle(id),gait:castGait(id)};
 }
 
 /**
@@ -200,7 +331,7 @@ export function memberFor(random, tones = null, outfit = 'casual', woman = rando
   let at = random() * shares.reduce((sum, share) => sum + share, 0), group = 0;
   for (; group < shares.length - 1; group++) { at -= shares[group]; if (at <= 0) break; }
   const r = random();
-  let kind = outfit === 'staff' ? OFFICE[r < .5 ? 0 : 1] : outfit === 'suit' || outfit === 'office' ? (r < .8 ? OFFICE[r < .4 ? 0 : 1] : r < .9 ? OLDER : 3 + Math.floor(random() * 4))
+  let kind = outfit === 'staff' ? employees[Math.floor(r*employees.length)] : outfit === 'suit' || outfit === 'office' ? (r < .8 ? OFFICE[r < .4 ? 0 : 1] : r < .9 ? OLDER : 3 + Math.floor(random() * 4))
     : outfit === 'athletic' ? (r < .75 ? RUNNER : 3 + Math.floor(random() * 4))
     : r < .06 ? CHILD : r < .15 ? OLD : r < .28 ? OLDER : r < .34 ? RUNNER : r < .42 ? OFFICE[r < .38 ? 0 : 1] : 3 + Math.floor(random() * 4);
   // Among those the census calls Asian here, how many speak the languages of the subcontinent at home.

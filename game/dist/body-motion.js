@@ -8,7 +8,9 @@
 // from what a person is doing, which movements to show and how much of each.
 import { qmul, qinv, qrot, qaxis, qslerp, restWorld } from './body.js';
 import { fingerPose, gripForItem, pinchOffset } from './hand-poses.js';
-import { seatHeight, footHeight } from './seating.js';
+import { seatHeight, footHeight, seatClip } from './seating.js';
+import { fitRunningClip, JOG_PACE, SPRINT_PACE } from './running-motion.js';
+import { jumpStep, jumpBlend } from './jump-motion.js';
 
 const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
 const smooth = t => t * t * (3 - 2 * t);
@@ -20,6 +22,7 @@ export const WALK_CLIP_SPEED=1.16;
 export const WALK_STYLES=['natural','relaxed','purposeful'];
 export const walkClip=style=>style==='relaxed'?'walkRelaxed':style==='purposeful'?'walkPurposeful':'walk';
 export const strideFactor=style=>style==='relaxed'?.93:style==='purposeful'?1.08:1;
+export const walkingPace = gait => WALK_CLIP_SPEED*strideFactor(gait?.style)*(gait?.step??1);
 function plantWalkingFeet(motion,style){
   const walk=motion.clip('walk'), baked=[], stance=.55, travel=WALK_CLIP_SPEED*strideFactor(style)*walk.seconds;
   const energy=style==='relaxed'?-1:style==='purposeful'?1:0;
@@ -153,7 +156,23 @@ export function createMotion(meta, words) {
     },
   };
   for(const style of ['relaxed','purposeful','natural'])plantWalkingFeet(motion,style);
+  for(const id of ['jog','sprint'])fitRunningClip(motion,id);
   return motion;
+}
+
+// Seat instances are positioned at the surface of the cushion. A blend
+// of the two precomputed matrix rows would shorten the rotating thigh,
+// and a fully seated hip offset during the blend drops drinks through
+// the table. Bend at the actual joints before fitting the soles.
+export function sitDown(motion,rig,seat,time,fromTime,base,next,out,carry,scale=1){
+  const w=seat.weight,clip=seatClip(seat);
+  motion.sample('idle',fromTime||0,base);
+  motion.sample('seatBrace',0,next);
+  motion.blend(base,next,Math.sin(Math.PI*w),base);
+  motion.sample(clip,time,next);
+  motion.blend(base,next,w,base);
+  const foot=(footHeight(seat)-seatHeight(seat))/scale;
+  return fitPose(motion,rig,base,out,{seatHeight:0,footHeight:foot,weight:w},carry);
 }
 
 /** A pose fitted to one body: the pelvis's travel scaled to the length of its legs. Returns { q: [[x, y, z, w], ...], pelvis }. */
@@ -179,7 +198,9 @@ export function fitPose(motion, rig, pose, out = { q: [], pelvis: [0, 0, 0] }, s
     const up = qrot(qinv(motion.rest[motion.bones[motion.pelvis].parent].q), [0, seatHeight(seat) - .45 * rig.stride, 0]);
     for (let k = 0; k < 3; k++) out.pelvis[k] += weight * (reference[k] * rig.stride - rested[k] + up[k]);
     // The soles take weight before the hips reach the cushion.
-    supportFeet(motion, rig, out, footHeight(seat) * weight, smooth(Math.min(1, weight * 8)));
+    // The first few centimetres are where a straight leg is most likely
+    // to pass through the floor. Finish transferring support early.
+    supportFeet(motion, rig, out, footHeight(seat) * weight, weight);
   }
   if (carry) fitCarryingArm(rig,out,carry,liftDrink);
   return out;
@@ -187,6 +208,7 @@ export function fitPose(motion, rig, pose, out = { q: [], pelvis: [0, 0, 0] }, s
 
 export function carryPose(kind){
   kind=kind?.split('@')[0];
+  if(kind?.startsWith('lp-'))return 'tray';
   if(kind?.startsWith('pizza'))return 'tray';
   if(kind?.startsWith('drink-'))return 'cup';
   if(kind==='fork')return 'fork';
@@ -201,7 +223,7 @@ export function carryPose(kind){
 const elbowTurn = qmul(qaxis(AXES.y, -.6), qaxis(AXES.z, -1.31));
 const forearmTurn = qmul(qaxis(AXES.y, -1.77), qaxis(AXES.z, .20));
 const palmUp = [.5,.5,.5,.5], palmIn = [0,Math.SQRT1_2,Math.SQRT1_2,0];
-function fitCarryingArm(rig, pose, item, liftDrink) {
+export function fitCarryingArm(rig, pose, item, liftDrink) {
   const style=gripForItem(item), kind=style==='support'?'tray':carryPose(item);
   const upper = rig.index.get('upperarm_l'), lower = rig.index.get('lowerarm_l'), hand = rig.index.get('hand_l');
   const clavicle = rig.bones[upper].parent;
@@ -231,6 +253,7 @@ export function gripOffsetFor(rig, kind) {
 // the knee to preserve the posture of the shin, then level the shoe. Short
 // legs may hang free instead of tipping down through the front of a cushion.
 function supportFeet(motion, rig, pose, support, weight) {
+  const plant=smooth(Math.min(1,weight*64));
   const root = pose.q[rig.bones[motion.pelvis].parent], hips = qmul(root, pose.q[motion.pelvis]);
   const pelvisY = qrot(root, pose.pelvis)[1], rest = rig.bind || rig.world;
   for (const side of ['l', 'r']) {
@@ -241,14 +264,33 @@ function supportFeet(motion, rig, pose, support, weight) {
     const ankleY = pelvisY + qrot(hips, rig.bones[thigh].t)[1] + knee[1] + shin[1];
     const reach = Math.hypot(knee[1], knee[2]);
     const target = clamp((knee[1] + support + rest[foot].p[1] - ankleY) / reach, -1, 1);
-    const bend = clamp(Math.atan2(knee[1], knee[2]) - Math.asin(target), -.65, .14) * weight;
-    const bent = qmul(qaxis(AXES.x, bend), upper);
-    pose.q[thigh] = qmul(qinv(hips), bent);
-    pose.q[calf] = qmul(qinv(bent), lower);
+    const bend=clamp(Math.atan2(knee[1],knee[2])-Math.asin(target),-.65,.14);
+    let thighAngle=bend,ankleAngle=0;
+    // Near upright, a thigh by itself has two solutions on opposite
+    // sides of vertical. Keep the foot under its recorded step and fold
+    // both links toward the seated solution to avoid flipping branches.
+    if(weight<.47){
+      const fold=smooth(weight/.47);
+      const lowerReach=Math.hypot(shin[1],shin[2]);
+      const dz=shin[2]+knee[2]+fold*(knee[1]*Math.sin(bend)+knee[2]*(Math.cos(bend)-1));
+      const onFloor=knee[1]+shin[1]+(support+rest[foot].p[1]-ankleY)*plant;
+      // A short leg on a high seat may finish above the floor.
+      const onSeat=shin[1]+knee[1]*Math.cos(bend)-knee[2]*Math.sin(bend);
+      const dy=onFloor+fold*(onSeat-onFloor);
+      const length=clamp(Math.hypot(dy,dz),Math.abs(reach-lowerReach)+1e-6,reach+lowerReach-1e-6);
+      const direction=Math.atan2(dz,-dy);
+      const angle=(a,b)=>Math.acos(clamp((a*a+length*length-b*b)/(2*a*length),-1,1));
+      thighAngle=Math.atan2(knee[2],-knee[1])-direction-angle(reach,lowerReach);
+      ankleAngle=Math.atan2(shin[2],-shin[1])-direction+angle(lowerReach,reach);
+    }
+    const bent=qmul(qaxis(AXES.x,thighAngle),upper);
+    const leg=ankleAngle?qmul(qaxis(AXES.x,ankleAngle),lower):lower;
+    pose.q[thigh]=qmul(qinv(hips),bent);
+    pose.q[calf]=qmul(qinv(bent),leg);
     const shoe = qmul(lower, pose.q[foot]), toe = qrot(shoe, rig.bones[ball].t);
     const pitch = Math.atan2(toe[1], toe[2]);
     const level = Math.atan2(rest[ball].p[1] - rest[foot].p[1], rest[ball].p[2] - rest[foot].p[2]);
-    pose.q[foot] = qmul(qinv(lower), qmul(qaxis(AXES.x, (pitch - level) * weight), shoe));
+    pose.q[foot] = qmul(qinv(leg), qmul(qaxis(AXES.x, (pitch - level) * plant), shoe));
   }
 }
 /** How much an arm hangs at the side in a pose: 1 straight down, 0 once it is level or raised. */
@@ -276,6 +318,7 @@ export function createAnimator(motion) {
   let stride = 0, clock = 0, air = 0, airTime = 0, stance = 0, stanceClip = 'guard', held = 0, heldClip = 'drive', wasGrounded = true, punches = 0;
   let act = null, last = null, lastWeight = 0;
   let bank = 0, pitch = 0, gaze = 0;
+  let jump=null;
   const waist = motion.index.get('spine_01'), neck = motion.index.get('neck_01');
   const turnJoint = (joint, delta) => {
     const parent = motion.rest[motion.bones[joint].parent].q;
@@ -283,9 +326,10 @@ export function createAnimator(motion) {
     q.set(qmul(qmul(qmul(qinv(parent), delta), parent), q));
   };
   const toward = (value, goal, rate, dt) => value + (goal - value) * (1 - Math.exp(-rate * dt));
-  const gaits = [['walk', 2.05], ['jog', 3.5], ['sprint', 7]];
+  const gaits = [['walk', 2.05], ['jog', JOG_PACE], ['sprint', SPRINT_PACE]];
   const animator = {
     get strideCycle() { return stride; },
+    get jump() { return jump; },
     /** Run a movement over the top once. `rate` is how fast, `from` where in it to start, `upperOnly` leaves the legs to walk, `hold` keeps its last pose until stop(). */
     play(clip, { rate = 1, from = 0, upperOnly = false, hold = false, fadeIn = .1, fadeOut = .16 } = {}) {
       if (act) { last = act; lastWeight = act.weight; }
@@ -310,10 +354,18 @@ export function createAnimator(motion) {
       let low = gaits[0], high = gaits[0], t = 0;
       if (speed > gaits[2][1]) low = high = gaits[2];
       else for (let i = 0; i + 1 < gaits.length; i++) if (speed > gaits[i][1]) { low = gaits[i]; high = gaits[i + 1]; t = (speed - gaits[i][1]) / (gaits[i + 1][1] - gaits[i][1]); }
-      const lowLength = motion.clip(low[0]).seconds, highLength = motion.clip(high[0]).seconds, length = lowLength + (highLength - lowLength) * t, pace = low[1] + (high[1] - low[1]) * t;
-      const cadenceSpeed=low[0]==='walk' ? WALK_CLIP_SPEED*strideFactor(s.walkStyle)*(1-t)+high[1]*t : pace;
-      const cadence=clamp(speed/(cadenceSpeed*(s.strideScale||1)),0,2);
-      stride += dt * cadence / length;
+      const lowLength=motion.clip(low[0]).seconds, highLength=motion.clip(high[0]).seconds;
+      // Interpolate actual step distances. Multiplying the blended speed
+      // by the blended duration makes a longer step during acceleration.
+      const pace=low[0]==='walk'?WALK_CLIP_SPEED*strideFactor(s.walkStyle):low[1];
+      const distance=pace*lowLength*(1-t)+high[1]*highLength*t;
+      const cadence=speed/(distance*(s.strideScale || 1));
+      jump=jumpStep(jump,s,dt,stride);
+      if(jump && jump.since<=0){
+        if(!jump.departure && clock>dt)jump.departure=motion.blend(pose,pose,0,motion.newPose());
+        stride=jump.landing;
+      }
+      else stride+=dt*clamp(cadence,0,2.65);
       const phase = stride % 1;
       motion.sample(low[0]==='walk'?walkClip(s.walkStyle):low[0], phase * lowLength, a);
       if (high !== low) { motion.sample(high[0], phase * highLength, b); motion.blend(a, b, t, a); }
@@ -335,17 +387,18 @@ export function createAnimator(motion) {
         turnJoint(waist, qmul(qaxis(AXES.y, gaze * .45), qmul(qaxis(AXES.z, bank), qaxis(AXES.x, pitch))));
         turnJoint(neck, qmul(qaxis(AXES.y, gaze * .55), qmul(qaxis(AXES.z, -.45 * bank), qaxis(AXES.x, -.40 * pitch))));
       }
+      if(jump?.departure && jump.since<0)motion.blend(jump.departure,pose,jumpBlend(jump),pose);
       // In the air: a jump's hang, and past a second of it, a fall.
       const grounded = s.grounded !== false;
       airTime = grounded ? 0 : airTime + dt;
-      air = toward(air, grounded ? 0 : 1, grounded ? 14 : 10, dt);
+      air = jump?0:toward(air, grounded ? 0 : 1, grounded ? 14 : 10, dt);
       if (air > .01) { motion.sample('air', airTime, b);
         if (s.vy>0 && airTime<.22) {
           motion.sample('jumpStart',airTime*.8,c);
           motion.blend(c,b,Math.min(1,airTime/.22),b);
         }
         if (airTime > .85) { motion.sample('fall', clock, c); motion.blend(b, c, Math.min(1, (airTime - .85) * 3), b); } motion.blend(pose, b, air, pose); }
-      if (grounded && !wasGrounded && !act?.hold) {
+      if (grounded && !wasGrounded && !act?.hold && !jump) {
         // Coming down: a hard landing or a dive out of a car is rolled out of, an ordinary one is absorbed.
         if (s.sliding || (s.impact || 0) > 9) animator.play('roll', { rate: 1.45, from: .12, fadeIn: .06, fadeOut: .25 });
         else if ((s.impact || 0) > 3.5) animator.play('land', { rate: 1.6, from: .08, fadeIn: .04, fadeOut: .3 });

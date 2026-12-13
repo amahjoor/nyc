@@ -1,5 +1,6 @@
 import { handGroup, handStrikes, meleeMoves, nextStrike } from './melee-moves.js';
-import { WALK_CLIP_SPEED, strideFactor } from './body-motion.js';
+import { walkingPace } from './body-motion.js';
+import { JOG_PACE, SPRINT_PACE } from './running-motion.js';
 import {streetKey} from './npc-character.js';
 import {stepCompanion} from './companion-walk.js';
 import { followFloor, receiveImpulse, stepImpulse } from './character-physics.js';
@@ -28,7 +29,7 @@ import { roomLocal } from './room.js';
 import { countedSidewalkDensity, plazaVisitorsPerMetre } from './times-square-crowd.js';
 import { OUTFITS, WALKING_PACE } from './citylife.js';
 import { drawTone } from './demographics.js';
-import { castWalkStyle, chooseVariant, clothesFor, memberFor, memberInfo, roughHeight, MEMBERS, KINDS, KIT, VARIANT_STEP } from './human-cast.js';
+import { castGait, chooseVariant, clothesFor, memberFor, memberInfo, roughHeight, MEMBERS, KINDS, KIT, VARIANT_STEP } from './human-cast.js';
 export { KIT };
 
 const TAU = Math.PI * 2;
@@ -1264,12 +1265,15 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
     person.clip = clip; person.time = 0; person.once = once;
   }
   const lengthOf = clip => figures ? figures.seconds(clip) : 1;
+  const striding=clip=>clip==='walk'||clip==='jog'||clip==='sprint';
   function animate(person, dt) {
-    if(person.reaction || person.visit?.task && !person.escape) return;
+    if(person.reaction || person.visit?.script && !person.escape && !person.visit.interrupted) return;
     person.fade = Math.max(0, (person.fade || 0) - dt * 5.5);
     if (person.once) { person.time += dt; if (person.time < lengthOf(person.clip) - .02) return; person.once = false; }
     const speed = person.gaitSpeed ?? person.walkSpeed ?? person.look.pace;
-    let clip = 'walk', rate = speed / (WALK_CLIP_SPEED * strideFactor(castWalkStyle(memberOf(person.look))) * ((person.look.height || 1.76)/1.76));
+    const scale=(person.look.height || 1.76)/1.76;
+    const gait=castGait(memberOf(person.look));
+    let clip='walk', rate=speed/(walkingPace(gait)*scale);
     if(person.grappled){clip='guard';rate=1;}
     else if (person.airborne) {clip='fall';rate=1;}
     else if (person.state === 'down') { clip = 'lying'; rate = 1; }
@@ -1277,11 +1281,24 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
     else if (person.state === 'fight') { clip = 'guard'; rate = 1; }
     else if (person.state === 'cower') { clip = person.held ? 'handsUp' : 'cower'; rate = 1; }
     else if (speed < (person.clip==='idle' ? .14 : .07) || person.visit?.wait > 0) { clip = 'idle'; rate = 1; }
-    else if (speed > .85 && (person.state === 'flee' || person.visit?.interrupted || person.escape)) { clip = 'jog'; rate = speed / 3; }
-    else if (speed > (person.clip==='jog' ? 2.0 : 2.2)) { clip = 'jog'; rate = speed / 3; }
-    const keep = person.clip === clip ? person.time : person.clip === 'walk' || person.clip === 'jog' || !person.clip ? person.time : 0;
-    if (person.clip !== clip) { show(person, clip); person.time = keep; }
-    person.time = (person.time || 0) + dt * rate;
+    else if(speed>(person.clip==='sprint'?5.6:6.05)) {clip='sprint';rate=speed/(SPRINT_PACE*scale*(gait?.run??1));}
+    else if(speed>(person.clip==='jog'?2:2.2) || (speed>.85 && (person.state==='flee'||person.visit?.interrupted||person.escape))) {
+      clip='jog';rate=speed/(JOG_PACE*scale*(gait?.run??1));
+    }
+    if(person.clip!==clip) {
+      const prior=person.clip;
+      const phase=striding(prior) && striding(clip)?(person.time/lengthOf(prior))%1:0;
+      const start=prior?phase*lengthOf(clip):person.time;
+      show(person,clip);
+      person.time=start;
+    }
+    const step=dt*Math.min(rate,2);
+    person.time=(person.time || 0)+step;
+    if(person.fade && person.from) {
+      // Keep the same loading foot on both clips throughout a transition.
+      if(striding(person.from) && striding(clip))person.fromTime+=step*lengthOf(person.from)/lengthOf(clip);
+      else if(person.from==='idle')person.fromTime+=dt;
+    }
   }
   /** Back to walking where they were going, from wherever they have ended up: they drift back to their side of the sidewalk. */
   function rejoin(person) {
