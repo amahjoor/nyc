@@ -3,6 +3,8 @@ import { skyState, formatClock, TIME_PRESETS, DAY_HOURS, ENVIRONMENT_INTENSITY }
 import { shared, CASCADES, installShaderChunks, shareSceneUniforms, createNoiseTexture, supportsFloatTargets } from './gfx-common.js';
 import { Sky } from './sky.js';
 import { PostPipeline } from './post.js';
+import { WEATHER, weatherLight, createRain } from './weather.js';
+import { StreetReflections } from './street-reflections.js';
 
 // Three's stock chunks are extended before any material can compile.
 installShaderChunks();
@@ -37,6 +39,7 @@ export class Graphics {
     if (!this.accelerated && renderer.capabilities) { renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = .9; }
     this.hours = hours; this.timeRate = timeRate; this.clockRunning = true;
     this.elapsed = 0; this.state = null; this.stateHours = NaN;
+    this.weather='clear'; this.rain=null; this.weatherTime=0;
     this.shadowsEnabled = true; this.localShadows = false; this.quality = QUALITY[quality] ? quality : 'balanced';
     this.focus = new THREE.Vector3(); this.frame = 0;
     /** Extra passes drawn before the frame, such as the water's mirror: (renderer, scene, camera) => void. */
@@ -51,9 +54,11 @@ export class Graphics {
     for (let i = 0; i < CASCADES; i++) {
       const light = new THREE.DirectionalLight(0xffffff, i ? 0 : 1);
       light.name = `Sun cascade ${i}`; light.castShadow = true;
-      light.shadow.bias = -.00012 * (i + 1);
+      // Depth bias is a fraction of the full kilometre-scale clip range.
+      // At street level even 0.00012 detaches a shoe by over 30 cm.
+      light.shadow.bias = [-.0000065, -.000037, -.00015][i];
       // Push the lookup off the surface by about a texel to stop acne.
-      light.shadow.normalBias = [.035, .16, .9][i];
+      light.shadow.normalBias = [.018, .095, .66][i];
       scene.add(light, light.target);
       this.cascades.push(light);
     }
@@ -62,6 +67,7 @@ export class Graphics {
     this.fill = new THREE.HemisphereLight(0xffffff, 0x444444, 0); this.fill.name = 'Sky fill'; scene.add(this.fill);
 
     this.sky = new Sky(this.accelerated); scene.add(this.sky.mesh);
+    this.reflections=this.accelerated?new StreetReflections():null;
     this.post = this.accelerated ? new PostPipeline(renderer, { samples: QUALITY[this.quality].samples }) : null;
     if (this.accelerated) {
       renderer.toneMapping = THREE.NoToneMapping; renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -74,6 +80,24 @@ export class Graphics {
   }
 
   get clock() { return formatClock(this.hours); }
+  get weatherName() { return WEATHER[this.weather].name; }
+  setWeather(id) {
+    if(!Object.hasOwn(WEATHER,id))return false;
+    this.weather=id;
+    if(WEATHER[id].rain && !this.rain) {
+      this.rain=createRain();
+      this.scene.add(this.rain.mesh);
+    }
+    if(this.rain)this.rain.mesh.visible=false;
+    this._refreshState(true);
+    this.sky.panoramaDirty=true; this._pendingJump=true;
+    return true;
+  }
+  nextWeather() {
+    const ids=Object.keys(WEATHER);
+    this.setWeather(ids[(ids.indexOf(this.weather)+1)%ids.length]);
+    return this.weather;
+  }
   /** The sky as a panorama texture, for anything that reflects it directly. */
   get skyPanorama() { return this.sky.panorama.texture; }
   /** The preset nearest the current hour, for the HUD. */
@@ -127,7 +151,8 @@ export class Graphics {
   _refreshState(force = false) {
     // The sky drifts slowly. Re-solve it about every seven game seconds.
     if (!force && Math.abs(this.hours - this.stateHours) < .002) return;
-    const state = this.state = skyState(this.hours); this.stateHours = this.hours;
+    const state = this.state = weatherLight(skyState(this.hours),WEATHER[this.weather]); this.stateHours = this.hours;
+    shared.uNycWet.value=WEATHER[this.weather].wet;
     shared.uNycSunDir.value.fromArray(state.keyDirection);
     shared.uNycKeyColor.value.fromArray(state.keyColor);
     shared.uNycAmbientSky.value.fromArray(state.ambientSky);
@@ -144,7 +169,7 @@ export class Graphics {
     if (this.accelerated) {
       // After dark a street is never only moonlit: windows, signs and
       // shopfronts fill it with a low warm light from every side.
-      this.fill.color.setRGB(.075, .06, .045); this.fill.groundColor.setRGB(.05, .04, .03); this.fill.intensity = state.lightsOn;
+      this.fill.color.setRGB(.069, .088, .14); this.fill.groundColor.setRGB(.051, .047, .048); this.fill.intensity = state.lightsOn;
     } else { this.fill.color.fromArray(state.ambientSky); this.fill.groundColor.fromArray(state.ambientGround); }
     this.sky.update(state);
   }
@@ -169,6 +194,8 @@ export class Graphics {
       light.target.position.copy(this._center);
       light.position.copy(this._center).addScaledVector(direction, reach);
       const camera = light.shadow.camera;
+      camera.userData.nycCascade=i;
+      camera.userData.metresPerTexel=texel;
       if (camera.right !== extent || camera.far !== reach + extent * 2.5) {
         camera.left = -extent; camera.right = extent; camera.top = extent; camera.bottom = -extent;
         camera.near = 1; camera.far = reach + extent * 2.5; camera.updateProjectionMatrix();
@@ -196,12 +223,15 @@ export class Graphics {
    * @param {number} dt seconds since the last frame
    * @param {object} view focus point of the action and whether this is the whole-city overview
    */
-  update(dt, { focus, overview = false, paused = false, underwater = false, height = 0 } = {}) {
+  update(dt, { focus, overview = false, paused = false, underwater = false, height = 0, footprints, heightAt } = {}) {
     this.elapsed += dt; this.frame++;
+    if(!paused)this.weatherTime+=dt;
+    this.underwater=underwater;
     shared.uNycTime.value = this.elapsed;
     if (this.clockRunning && !paused) this.hours = (this.hours + dt * this.timeRate) % DAY_HOURS;
     this._refreshState();
     if (focus) this.focus.set(focus.x, focus.y || 0, focus.z);
+    this.reflections?.update(this.focus,footprints,heightAt,!overview && !underwater && !this.subwayInterior && this.quality!=='lite',this.elapsed);
     // Seen from 40 km up, ground haze would read as a grey sheet.
     this.fog.color.fromArray(this.state.fogColor);
     this.fog.density = this.state.fogDensity * (overview ? .45 : 1);
@@ -215,6 +245,8 @@ export class Graphics {
 
   render() {
     const { renderer, scene, camera } = this;
+    const outside=!this.overview && !this.indoors && !this.subwayInterior && !this.underwater;
+    this.rain?.update(Boolean(this.state.rain && outside), this.focus.y, this.weatherTime, this.state.night, this.quality==='lite');
     shareSceneUniforms(scene);
     const exposure=this.subwayInterior?1.12:this.state.exposure;
     if (!this.accelerated) {
@@ -236,15 +268,18 @@ export class Graphics {
     const lowSun = THREE.MathUtils.smoothstep(state.sunElevation, -1.5, 2) * (1 - THREE.MathUtils.smoothstep(state.sunElevation, 16, 34));
     this.post.render(scene, camera, {
       exposure, night: state.night, time: this.elapsed,
+      wet: outside && this.quality!=='lite' ? WEATHER[this.weather].wet : 0,
+      rain: state.rain, weatherTime:this.weatherTime,
       bloom: this.subwayInterior ? .025 : THREE.MathUtils.lerp(.06,.13,state.night),
       // Indoors the contact shading meant for streets blots a room's furniture: most of it is let go.
       occlusion: this.overview ? 0 : 1 - .7 * (this.indoorDepth || 0),
-      sunDirection: state.keyIsMoon ? null : this._sunDirection, shafts: this.subwayInterior || this.overview ? 0 : .5 * lowSun,
+      sunDirection: state.keyIsMoon ? null : this._sunDirection, shafts: this.subwayInterior || this.overview || state.rain ? 0 : .5 * lowSun,
     });
   }
 
   dispose() {
-    this.post?.dispose(); this.sky.dispose();
+    this.rain?.dispose();
+    this.post?.dispose(); this.sky.dispose();this.reflections?.dispose();
     for (const light of this.cascades) { light.shadow.map?.dispose(); this.scene.remove(light, light.target); }
     this.scene.remove(this.fill, this.sky.mesh);
     if (this.scene.fog === this.fog) this.scene.fog = null;

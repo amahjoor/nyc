@@ -1611,6 +1611,12 @@ $('quality-button').addEventListener('click',()=>{
   qualityTimer=slowSeconds=0;
   applyQuality();saveDisplaySettings();
 });
+$('weather-button').addEventListener('click',()=>{
+  if(!gfx)return;
+  gfx.nextWeather();
+  $('weather-value').textContent=gfx.weatherName.toUpperCase();
+  saveDisplaySettings();
+});
 $('hours-button').addEventListener('click',()=>{
   actualHours=!actualHours;
   updateHoursButton();
@@ -1798,7 +1804,7 @@ function restoreDisplaySettings(){
   updateShadowButton();updateHoursButton();updateNeverWantedButton();updateInfiniteMoneyButton();
 }
 function saveDisplaySettings(){
-  try{localStorage.setItem(DISPLAY_KEY,JSON.stringify({version:1,shadows:shadowsEnabled,actualHours,neverWanted,infiniteMoney,quality:graphicsQuality}));}catch{}
+  try{localStorage.setItem(DISPLAY_KEY,JSON.stringify({version:1,shadows:shadowsEnabled,actualHours,neverWanted,infiniteMoney,quality:graphicsQuality,weather:gfx && gfx.weather!=='clear'?gfx.weather:undefined}));}catch{}
 }
 function resize() {
   if(!renderer)return;
@@ -3912,7 +3918,7 @@ function frame(now) {
   const immersed=cameraWater && camera.position.y<cameraWater.level;
   water.waterfront.underwater(camera.position,Boolean(immersed&&cameraWater.tidal));
   water.waterfront.update(lit,terrainHeight,landscapeRevision,cityView&&!viewOverride);
-  gfx.update(dt,{underwater:Boolean(immersed),focus:lit,overview:(cityView&&!viewOverride)||aloft,paused:paused||mapOpen||Boolean(subwayVisit)||Boolean(busClockLocal),height:viewHeight});
+  gfx.update(dt,{underwater:Boolean(immersed),focus:lit,footprints,heightAt:terrainHeight,overview:(cityView&&!viewOverride)||aloft,paused:paused||mapOpen||Boolean(subwayVisit)||Boolean(busClockLocal),height:viewHeight});
   // The streets under an aircraft are not driven on: they are fetched again when the view comes down.
   if(bootReady&&!traveling&&!aloft)refreshRoads();
   if(bootReady&&started&&!traveling&&!cityView)refreshParkedCars();
@@ -4720,6 +4726,10 @@ async function boot() {
   camera=new THREE.PerspectiveCamera(52,innerWidth/innerHeight,10,150000);
   // Sky, sun, haze and the screen-space finish share one time of day.
   gfx=createGraphics({renderer,scene,camera,quality:graphicsQuality});
+  try{
+    const saved=JSON.parse(localStorage.getItem(DISPLAY_KEY)||'null');
+    if(saved?.version===1 && gfx.setWeather(saved.weather))$('weather-value').textContent=gfx.weatherName.toUpperCase();
+  }catch{}
   sim=new Simulation(city,{bank:phoneBank,bankClock:()=>gfx.clock,onVehicleContact:(kind,car,other,speed)=>audio.vehicleContact(kind,car,other,speed),
     onPedestrianBump:(person,pace)=>audio.bump(person,pace,sim.elapsed),onTripPaid:saveProgress,
     onEndingLoss:(kind,carried)=>{

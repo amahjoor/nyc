@@ -2199,6 +2199,23 @@ test('slow street frames step down through Performance to Lite and the quality b
   }finally{app.close();}
 });
 
+test('weather survives a reload, toggles in settings and preserves the display options',async()=>{
+  const app=await bootHarness({displayStored:JSON.stringify({version:1,shadows:false,weather:'drying'})});
+  try {
+    const label=app.elements.get('weather-value');
+    assert.equal(label.textContent,'AFTER RAIN');
+    app.click('start-button');app.click('view-button');app.frames();
+    app.click('weather-button');app.frames();
+    assert.equal(label.textContent,'RAIN');
+    const stored=()=>JSON.parse(app.storage.get('nyc-after-hours-display-v1'));
+    assert.equal(stored().weather,'rain');
+    assert.equal(stored().shadows,false);
+    app.click('weather-button');app.frames();
+    assert.equal(label.textContent,'CLEAR');
+    assert.equal(stored().weather,undefined);
+  } finally {app.close();}
+});
+
 test('shadow preference persists and survives quality changes and camera switches',async()=>{
   const app=await bootHarness({displayStored:JSON.stringify({version:1,shadows:false})});
   try{

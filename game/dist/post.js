@@ -1,5 +1,6 @@
 import * as THREE from './vendor/three.module.min.js';
-import { FullscreenPass, FULLSCREEN_VERTEX } from './gfx-common.js';
+import { FullscreenPass, FULLSCREEN_VERTEX, shared } from './gfx-common.js';
+import { WET_STREET_GLSL } from './wet-street.js';
 
 // The frame is rendered once into a multisampled floating-point target, then
 // finished in screen space: ambient occlusion from the depth buffer, a wide
@@ -56,7 +57,9 @@ void main() {
 	}
 	float r2 = radius * radius;
 	occlusion *= 5.0 / ( r2 * r2 * r2 * float( SAMPLES ) );
-	float result = max( 0.0, 1.0 - occlusion * uIntensity );
+	// Preserve albedo in narrow recesses. A singular depth edge must not
+	// crush the shoe, the kerb and the ground next to it to pure black.
+	float result = 0.24 + 0.76 * exp( -occlusion * uIntensity );
 	// Contact shading is meaningless inside distant haze.
 	result = mix( result, 1.0, smoothstep( 260.0, 520.0, -p.z ) );
 	gl_FragColor = vec4( result, 0.0, 0.0, 1.0 );
@@ -162,6 +165,8 @@ uniform float uNight;
 uniform float uVignette;
 uniform float uSaturation;
 uniform float uContrast;
+uniform vec2 uPixel;
+uniform float uEdgeAA;
 
 vec3 agxContrast( vec3 x ) {
 	vec3 x2 = x * x, x4 = x2 * x2;
@@ -180,8 +185,8 @@ vec3 agx( vec3 color ) {
 	color = inset * color;
 	color = clamp( ( log2( max( color, 1e-10 ) ) + 12.47393 ) / 16.5, 0.0, 1.0 );
 	color = agxContrast( color );
-	float luma = dot( color, vec3( 0.2126, 0.7152, 0.0722 ) );
 	color = pow( max( color, 0.0 ), vec3( uContrast ) );
+	float luma = dot( color, vec3( 0.2126, 0.7152, 0.0722 ) );
 	color = luma + uSaturation * ( color - luma );
 	return clamp( outset * color, 0.0, 1.0 );
 }
@@ -190,8 +195,41 @@ float hash( vec2 p ) {
 	p3 += dot( p3, p3.yzx + 33.33 );
 	return fract( ( p3.x + p3.y ) * p3.z );
 }
+${DEPTH_GLSL}
+${WET_STREET_GLSL}
+// Resolve high-contrast diagonals on tiers without multisampling. Measure
+// edges in compressed luminance so a luminous sign cannot blur the block.
+float edgeLuma(vec3 c) {
+	float light = max(dot(c,vec3(.213,.715,.072))*uExposure,0.);
+	return sqrt(light/(light+.38));
+}
+vec3 streetResolve(vec3 center) {
+	vec3 a=texture2D(tScene,vUv+uPixel*vec2(-1.,1.)).rgb;
+	vec3 b=texture2D(tScene,vUv+uPixel).rgb;
+	vec3 c=texture2D(tScene,vUv-uPixel).rgb;
+	vec3 d=texture2D(tScene,vUv+uPixel*vec2(1.,-1.)).rgb;
+	float m=edgeLuma(center), nw=edgeLuma(a), ne=edgeLuma(b), sw=edgeLuma(c), se=edgeLuma(d);
+	float lo=min(m,min(min(nw,ne),min(sw,se))), hi=max(m,max(max(nw,ne),max(sw,se)));
+	float contrast=hi-lo;
+	if (uEdgeAA>0. && contrast>max(.053,.19*hi)) {
+		vec2 dir = vec2(sw+se-nw-ne,nw+sw-ne-se);
+		float span = max(.055,min(abs(dir.x),abs(dir.y))+.028*(nw+ne+sw+se));
+		dir = clamp(dir/span,-5.,5.)*uPixel;
+		vec3 inner = .5*(texture2D(tScene,vUv+dir/6.).rgb+texture2D(tScene,vUv-dir/6.).rgb);
+		vec3 outer = .5*inner+.25*(texture2D(tScene,vUv+dir*.5).rgb+texture2D(tScene,vUv-dir*.5).rgb);
+		float v=edgeLuma(outer);
+		return mix(center, v<lo || v>hi ? inner : outer, .82);
+	}
+	// A small bounded local contrast lift preserves mortar lines, fabric
+	// and road aggregate without bright halos at silhouettes.
+	vec3 delta = center - .25*(a+b+c+d);
+	vec3 limit = .24*max(center,vec3(.02));
+	return max(vec3(0.),center+clamp(.28*delta,-limit,limit)*(1.-smoothstep(.13,.36,contrast)));
+}
 void main() {
-	vec3 hdr = texture2D( tScene, vUv ).rgb;
+	vec4 source = texture2D(tScene,vUv);
+	vec3 hdr = streetResolve(source.rgb);
+	if(uStreetWet>0. && source.a<-.015)hdr=wetReflection(hdr,clamp(-source.a,0.,1.));
 	float luma = dot( hdr, vec3( 0.2126, 0.7152, 0.0722 ) ) * uExposure;
 	// Occlusion belongs to ambient light. Lit windows, lamps and sunlit
 	// highlights keep their brightness.
@@ -200,10 +238,11 @@ void main() {
 	hdr = mix( hdr, texture2D( tBloom, vUv ).rgb * uBloomScale, uBloom );
 	hdr += texture2D( tShafts, vUv ).rgb * uShafts;
 	vec3 color = agx( hdr * uExposure );
+	color = clamp((color - .4)*1.13 + .416,0.,1.);
 	// Cool shadows against warm highlights; stronger after dark.
 	float tone = dot( color, vec3( 0.2126, 0.7152, 0.0722 ) );
-	vec3 shadowTint = mix( vec3( 0.985, 1.0, 1.02 ), vec3( 0.95, 1.0, 1.07 ), uNight );
-	vec3 highlightTint = mix( vec3( 1.02, 1.0, 0.975 ), vec3( 1.035, 1.0, 0.96 ), uNight );
+	vec3 shadowTint = mix( vec3( 0.94, 0.985, 1.045 ), vec3( 0.85, 0.99, 1.14 ), uNight );
+	vec3 highlightTint = mix( vec3( 1.04, 1.008, 0.955 ), vec3( 1.042, 1.0, 0.945 ), uNight );
 	color *= mix( shadowTint, highlightTint, smoothstep( 0.05, 0.75, tone ) );
 	vec2 lens = ( vUv - 0.5 ) * vec2( uAspect, 1.0 );
 	color *= 1.0 - uVignette * smoothstep( 0.35, 1.25, length( lens ) );
@@ -227,7 +266,7 @@ export class PostPipeline {
     this.settings = { occlusion: true, shafts: true, bloomLevels: BLOOM_LEVELS };
     const depth = { tDepth: { value: null }, uProjection: { value: this.projection } };
     this.occlusion = pass(OCCLUSION_FRAGMENT, { ...depth, uTexel: { value: new THREE.Vector2() }, uResolution: { value: new THREE.Vector2() },
-      uRadius: { value: 1.35 }, uIntensity: { value: 1.25 } });
+      uRadius: { value: 1.25 }, uIntensity: { value: 1.38 } });
     this.occlusionBlur = pass(OCCLUSION_BLUR_FRAGMENT, { ...depth, tOcclusion: { value: null }, uStep: { value: new THREE.Vector2() } });
     this.bloomDown = pass(BLOOM_DOWN_FRAGMENT, { tSource: { value: null }, uTexel: { value: new THREE.Vector2() }, uFirst: { value: 0 } });
     this.bloomUp = pass(BLOOM_UP_FRAGMENT, { tSource: { value: null }, uTexel: { value: new THREE.Vector2() }, uWeight: { value: 1 } });
@@ -235,7 +274,10 @@ export class PostPipeline {
     this.shafts = pass(SHAFTS_FRAGMENT, { ...depth, tScene: { value: null }, uSun: { value: new THREE.Vector2() }, uAspect: { value: 1 } });
     this.composite = pass(COMPOSITE_FRAGMENT, { tScene: { value: null }, tBloom: { value: null }, tOcclusion: { value: null }, tShafts: { value: null },
       uExposure: { value: 1 }, uBloom: { value: .07 }, uBloomScale: { value: 1 }, uOcclusion: { value: 1 }, uShafts: { value: 0 }, uAspect: { value: 1 }, uTime: { value: 0 },
-      uNight: { value: 0 }, uVignette: { value: .3 }, uSaturation: { value: 1.26 }, uContrast: { value: 1.22 } });
+      uPixel:{value:new THREE.Vector2()}, uEdgeAA:{value:0},
+      ...depth, uStreetWet:{value:0}, uFalling:{value:0}, uWeatherTime:{value:0},
+      uToWorld:{value:new THREE.Matrix3()}, uEye:{value:new THREE.Vector3()}, tRoughness:shared.uNycNoise,
+      uNight: { value: 0 }, uVignette: { value: .26 }, uSaturation: { value: 1.32 }, uContrast: { value: 1.17 } });
     const white = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); white.needsUpdate = true;
     const black = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); black.needsUpdate = true;
     this.white = white; this.black = black;
@@ -289,7 +331,9 @@ export class PostPipeline {
     const autoClear = renderer.autoClear;
     renderer.autoClear = true;
     renderer.setRenderTarget(sceneTarget);
-    renderer.render(scene, camera);
+    shared.uNycWetPass.value=look.wet||0;
+    try { renderer.render(scene, camera); }
+    finally { shared.uNycWetPass.value=0; }
 
     const elements = camera.projectionMatrix.elements;
     this.projection.set(elements[0], elements[5], camera.near, camera.far);
@@ -339,6 +383,14 @@ export class PostPipeline {
     }
 
     const c = this.composite.uniforms;
+    c.uStreetWet.value=look.wet||0; c.uFalling.value=look.rain||0; c.uWeatherTime.value=look.weatherTime||0;
+    c.tDepth.value=depth;
+    if(look.wet) {
+      c.uToWorld.value.setFromMatrix4(camera.matrixWorld);
+      c.uEye.value.setFromMatrixPosition(camera.matrixWorld);
+    }
+    c.uPixel.value.set(1/width,1/height);
+    c.uEdgeAA.value = this.samples ? 0 : 1;
     c.tScene.value = sceneTarget.texture;
     c.tBloom.value = levels ? bloom[0].texture : this.black;
     // Each level adds one blurred copy of the frame, so the sum is 'levels' times too bright.

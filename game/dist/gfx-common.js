@@ -24,6 +24,7 @@ export const shared = {
   uNycFogSunColor: { value: new THREE.Color(1, 1, 1) },
   uNycNoise: { value: null },
   uNycWet: { value: 0 },
+  uNycWetPass: { value: 0 },
   // Streetlamp pools and nearby vehicle lights, populated by streetlife.js.
   uNycLightMap: { value: null },
   uNycCarLights: { value: null },
@@ -88,6 +89,7 @@ uniform vec4 uNycFog;
 uniform vec3 uNycFogSunColor;
 uniform sampler2D uNycNoise;
 uniform float uNycWet;
+uniform float uNycWetPass;
 uniform vec4 uNycFire;
 uniform sampler2D uNycLightMap;
 uniform vec4 uNycLightRect;
@@ -256,6 +258,24 @@ const CITY_LIGHT_GLSL = /* glsl */`
 			float nycReach = exp( - max( nycAbove, 0.0 ) * 0.085 ) * smoothstep( -3.0, -0.5, nycAbove ) * ( 1.0 - 0.7 * smoothstep( 5.0, 13.0, nycAbove ) );
 			vec2 nycEdge = min( nycLightUV, 1.0 - nycLightUV );
 			vec3 nycLocalLight = nycLight.rgb * nycReach + nycVehicleLight( nycWorld, nycLightUV, ( geometryNormal * mat3( viewMatrix ) ).y, uNycLights );
+			// Pedestrians passing a lamp should have a lit side and a shadow side.
+			vec3 nycN = geometryNormal * mat3(viewMatrix);
+			float nycFacing = 1.0;
+			if ( nycReach > 0.005 && nycN.y < 0.97 && max(max(nycLight.r,nycLight.g),nycLight.b) > 0.01 ) {
+				vec2 dx = vec2(1.4*uNycLightRect.z,0.0);
+				vec3 along = textureLod(uNycLightMap,nycLightUV+dx,0.).rgb - textureLod(uNycLightMap,nycLightUV-dx,0.).rgb;
+				vec3 across = textureLod(uNycLightMap,nycLightUV+dx.yx,0.).rgb - textureLod(uNycLightMap,nycLightUV-dx.yx,0.).rgb;
+				vec3 luminance = vec3(0.25,0.63,0.12);
+				vec3 source = normalize(vec3(dot(along,luminance),.08+.26*dot(nycLight.rgb,luminance),dot(across,luminance)));
+				nycFacing = .16 + .96*max(0.,dot(source,nycN));
+				#ifdef NYC_FIGURE
+					figureToLamp=source;
+				#endif
+			}
+			vec3 nycLocalLight = nycLight.rgb * nycReach * nycFacing + nycVehicleLight( nycWorld, nycLightUV, nycN.y, uNycLights );
+			#ifdef NYC_FIGURE
+				figureSpill = nycLight.rgb * nycReach * smoothstep(.0,.06,min(nycEdge.x,nycEdge.y));
+			#endif
 			irradiance += nycLocalLight * ( uNycLightRect.w * smoothstep( 0.0, 0.06, min( nycEdge.x, nycEdge.y ) ) );
 		}
 	}

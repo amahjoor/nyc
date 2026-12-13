@@ -15,6 +15,39 @@ function setup(options = {}) {
   return { scene, camera, renderer, graphics: createGraphics({ renderer, scene, camera, ...options }) };
 }
 
+test('weather changes the sky and pavement together, with no indoor or paused falling rain',()=>{
+  const {graphics:g,scene}=setup({hours:13});
+  g.setClockRunning(false);
+  const clear=g.state.keyColor.slice(), fog=g.fog.density;
+  assert.equal(g.weatherName,'Clear');
+  assert.equal(g.rain,null);
+  assert.equal(g.setWeather('__proto__'),false);
+  assert.equal(g.nextWeather(),'drying');
+  assert.equal(g.weatherName,'After rain');
+  assert.ok(shared.uNycWet.value>.5);
+  assert.equal(g.rain,null);
+  assert.equal(g.nextWeather(),'rain');
+  g.update(.25,{focus:{x:0,y:3,z:0}});g.render();
+  const drops=scene.getObjectByName('Rain');
+  assert.ok(drops.visible && drops.geometry.instanceCount>0);
+  assert.ok(g.state.keyColor.every((c,i)=>c<clear[i]));
+  assert.ok(g.fog.density>fog);
+  assert.equal(drops.material.uniforms.uFloor.value,3);
+  g.update(1,{paused:true});g.render();
+  assert.equal(drops.material.uniforms.uSeconds.value,.25);
+  g.indoors=true;g.render();
+  assert.equal(drops.visible,false);
+  g.indoors=false;g.update(.2,{overview:true});g.render();
+  assert.equal(drops.visible,false);
+  g.update(.1,{underwater:true});g.render();
+  assert.equal(drops.visible,false);
+  assert.equal(g.nextWeather(),'clear');
+  assert.deepEqual(g.state.keyColor,clear);
+  assert.equal(shared.uNycWet.value,0);
+  g.dispose();
+  assert.equal(scene.getObjectByName('Rain'),undefined);
+});
+
 test('Three\'s stock shader chunks gain haze, cascaded sun shadows and city light, once', () => {
   installShaderChunks();
   const chunk = THREE.ShaderChunk, lights = chunk.lights_fragment_begin;
