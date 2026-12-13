@@ -3943,7 +3943,9 @@ function frame(now) {
   (statue||=createStatueOfLiberty({scene,heightAt:terrainHeight})).update(camera.position);
   streetDetail?.setLocalOrthophoto(ground.localOrthophoto);
   streetDetail?.update(sim.player,{overview:cityView||!started||aloft});
-  streetscape?.update(sim.player,{overview:cityView||!started||aloft});
+  // During the flight prepareAt owns the destination cells. Selecting
+  // the departing block again here would cancel the new curb survey.
+  if(!traveling)streetscape?.update(sim.player,{overview:cityView||!started||aloft});
   bikeLanes?.update(sim.player,started&&!cityView&&!aloft,landscapeRevision+laneSurfaceRevision);
   roadPilot?.setLocalOrthophoto(ground.localOrthophoto);
   if(started&&!cityView&&roadPilotIndex&&!roadPilot&&!roadPilotLoading&&Date.now()>=roadPilotRetryAt&&nearRoadPilot(sim.player,600))ensureRoadPilot().catch(()=>{});
@@ -4035,9 +4037,11 @@ function frame(now) {
     if(phoneCameraActive())figures?.look(null);
     else{
       camera.updateMatrixWorld();
-      figures?.look(camera,sim.player.armed ? GUN.range+5 : 0);
+      const follow=sim.player.mode==='walk' && !sim.seat && !viewOverride && !firstPersonActive() &&
+        !cityView && !aerialView && !fitting && !switchShot.active && !interaction?.speaker && !sim.ending;
+      figures?.look(camera,sim.player.armed ? GUN.range+5 : 0,follow?sim.player:null);
     }
-    crowd.update(paused||mapOpen||traveling?0:dt,{replica:Boolean(onlineCity?.replica),walks:streetscape?.walks()||noStreetFurniture,focus:lit,forward:[ahead.x/flat,ahead.z/flat],hours:gfx.hours,weekday,time:sim.elapsed,junctions:sim.junctions,cars:sim.cars,player:sim.player,playerContacts:!sim.busPassenger,officers:sim.police.officers.concat(sim.police.downOfficers),enclosedSubway:subwayVisit?.enclosed && !aerialView && !cityView});
+    crowd.update(paused||mapOpen||traveling?0:dt,{replica:Boolean(onlineCity?.replica),walks:streetscape?.walks()||noStreetFurniture,focus:lit,forward:[ahead.x/flat,ahead.z/flat],hours:gfx.hours,rain:gfx.state.rain,weekday,time:sim.elapsed,junctions:sim.junctions,cars:sim.cars,player:sim.player,playerContacts:!sim.busPassenger,officers:sim.police.officers.concat(sim.police.downOfficers),enclosedSubway:subwayVisit?.enclosed && !aerialView && !cityView});
     for(const bump of crowd.bumps)audio.bump(bump.person,bump.pace,sim.elapsed);
     if(crowd.damage && !pickup?.active){
       sim.hurt(crowd.damage);
@@ -4638,7 +4642,10 @@ async function travel(place,recovery=null){
     }
     // Data readiness is a prerequisite for changing the player position.
     placeDestinations=[];
-    sim.setActiveCity({roads,buildings,missionPoints:destinationsFor(roads,target)},{spawn:{...target,name:place.name,exact:Boolean(place.exact)}});
+    const sidewalks=place.exact || place.boarding || place.busExit || place.roadPilot || runUp
+      ? null : streetscape?.arrivals(target,place);
+    sim.setActiveCity({roads,buildings,missionPoints:destinationsFor(roads,target)},
+      {spawn:{...target,sidewalks,name:place.name,exact:Boolean(place.exact)},traffic:cityLife.traffic(target.x,target.z,gfx.hours)});
     if(sim.mission.phase==='active' && !place.busExit){sim.mission.phase='failed';announce('Travel canceled the active delivery. Your earnings are saved.');}
     streetBuses?.reset();busClockLocal=false;
     if(subwayVisit){finishSubway();sim.updateGrounding();}
@@ -4647,6 +4654,9 @@ async function travel(place,recovery=null){
     if(!started)$('start-button').click();
     setView('street');$('travel-note').textContent='';
     switchShot.arrive({x:sim.player.x,y:sim.player.y||0,z:sim.player.z,angle:sim.player.angle});
+    // A new borough can upload several batches of meshes after the fly-in.
+    // Discard samples from the previous block and let those uploads settle.
+    qualityTimer=-2.5;slowSeconds=0;
     clearDirections();gameMap?.setStatus('Spawned at the selected location.');
     if(place.boarding){
       const stop=BOARDINGS.find(s=>s.id===place.boarding);
@@ -5088,7 +5098,8 @@ async function boot() {
   startupPhase(.35,'Loading streets and buildings…',.58);
   requestAnimationFrame(frame);
   const [roads]=await Promise.all([roadStream.loadAround(seed.spawn),world.prepareAt(seed.spawn,300),landscapeReady]);
-  sim.setActiveCity({roads,buildings,isReadyAt:(x,z,radius,y)=>world.isReadyAt(x,z,radius,Number.isFinite(y)?y-terrainHeight(x,z):0),missionPoints:destinationsFor(roads,seed.spawn)},{spawn:seed.spawn});city=sim.city;yaw=sim.player.angle;
+  sim.setActiveCity({roads,buildings,isReadyAt:(x,z,radius,y)=>world.isReadyAt(x,z,radius,Number.isFinite(y)?y-terrainHeight(x,z):0),missionPoints:destinationsFor(roads,seed.spawn)},
+    {spawn:seed.spawn,traffic:cityLife.traffic(seed.spawn.x,seed.spawn.z,gfx.hours)});city=sim.city;yaw=sim.player.angle;
   bootReady=true;cityUp();
   // The streets are in, but the map of the city is still arriving: the bar goes on, and the button comes with the picture (showOpening).
   startupPhase(.6,'Loading the city map…',.97);

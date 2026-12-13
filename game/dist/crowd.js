@@ -22,6 +22,7 @@ import { seatClip, seatHeight } from './seating.js';
 import { crossingAspect } from './signal-plan.js';
 import { trafficAtHeight } from './road-level.js';
 import { PedestrianGrid, clearTravel, hasStandingRoom, limitPedestrianStep, localWalkRoute, pedestrianRadius, recoverStandingRoom, walkTowards } from './pedestrian-motion.js';
+import { allocateWalkers } from './walk-demand.js';
 import { createStreetPopulation } from './street-population.js';
 import { roomLocal } from './room.js';
 import { countedSidewalkDensity, plazaVisitorsPerMetre } from './times-square-crowd.js';
@@ -1080,14 +1081,14 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
   }
 
   function projectRun(run, x, z) {
-    let distance = Infinity, s = 0;
+    let nearest = Infinity, s = 0;
     for (let i = 0; i + 1 < run.points.length; i++) {
       const a = run.points[i], b = run.points[i+1], dx = b[0]-a[0], dz = b[1]-a[1];
       const t = clamp(((x-a[0])*dx+(z-a[1])*dz)/(dx*dx+dz*dz || 1),0,1);
-      const d = Math.hypot(x-a[0]-dx*t,z-a[1]-dz*t);
-      if (d < distance) { distance = d; s = run.lengths[i]+(run.lengths[i+1]-run.lengths[i])*t; }
+      const rx=x-a[0]-dx*t,rz=z-a[1]-dz*t,d=rx*rx+rz*rz;
+      if (d < nearest) { nearest = d; s = run.lengths[i]+(run.lengths[i+1]-run.lengths[i])*t; }
     }
-    return {distance,s};
+    return {distance:Math.sqrt(nearest),s};
   }
 
   // Aim a few metres ahead on the sidewalk, measured from the runner's
@@ -1709,46 +1710,58 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
       if (!context.replica && balanceTimer <= 0 && walks.length) {
         balanceTimer = .35;
         // How many people each stretch should hold, scaled down together if the city asks for more than can be drawn.
-        const near = []; let wanted = 0, plazaHeadroom = 0;
-        for (const run of walks) {
-          const middle = along(run, run.length / 2), d = Math.hypot(middle.x - focus.x, middle.z - focus.z);
-          if (d > range) continue;
-          // The model is asked afresh every few seconds; the hour does not turn faster than that.
-          const weekday=context.weekday ?? 0;
-          if (!(run.crowdedAt >= 0) || Math.abs(context.time-run.crowdedAt)>4 ||
-              Math.abs(hours-run.crowdedHour)>.25 || weekday!==run.crowdedDay) {
-            run.crowded=run.plaza ? plazaVisitorsPerMetre(run,hours,weekday) :
-              countedSidewalkDensity(middle,hours,weekday,WALKING_PACE) ?? life.crowding(middle.x,middle.z,hours);
-            run.crowdedAt=context.time || 0;run.crowdedHour=hours;run.crowdedDay=weekday;
+        const near=[],sections=new Map(),weekday=context.weekday??0;
+        for(const run of walks){
+          const centre=along(run,run.length/2);
+          if(Math.hypot(centre.x-focus.x,centre.z-focus.z)>range+run.length/2)continue;
+          // Keep one walking graph and density sample per kerb. Divide
+          // long runs only for assigning arrivals and counting occupants.
+          // Keep a whole street below the radius as one catchment. When
+          // walkers queue in one half, they still count toward the block.
+          const count=run.length>range?Math.ceil(run.length/(range*.32)):1;
+          const length=run.length/count;
+          const parts=[];
+          for(let i=0;i<count;i++){
+            const start=i*length,end=start+length;
+            const middle=count===1?centre:along(run,start+length/2);
+            const d=Math.hypot(middle.x-focus.x,middle.z-focus.z);
+            if(d>range)continue;
+            if (!(run.crowdedAt >= 0) || Math.abs(context.time-run.crowdedAt)>4 ||
+                Math.abs(hours-run.crowdedHour)>.25 || weekday!==run.crowdedDay) {
+              run.crowded=run.plaza ? plazaVisitorsPerMetre(run,hours,weekday) :
+                countedSidewalkDensity(centre,hours,weekday,WALKING_PACE) ?? life.crowding(centre.x,centre.z,hours);
+              run.crowdedAt=context.time || 0;run.crowdedHour=hours;run.crowdedDay=weekday;
+            }
+            if(run.plaza)run.peakCrowded??=plazaVisitorsPerMetre(run,null,weekday);
+            const reserve=run.plaza?(run.peakCrowded-run.crowded)*length:0;
+            const part={run,middle,start,end,d,want:run.crowded*length,reserve,have:0};
+            near.push(part);parts[i]=part;
           }
-          const want = run.crowded * run.length;
-          // Reserve spare capacity in proportion to how far the plaza is from
-          // its peak. Moderately busy hours should still look different.
-          if(run.plaza){
-            run.peakCrowded ??= plazaVisitorsPerMetre(run,null,weekday);
-            plazaHeadroom+=(run.peakCrowded-run.crowded)*run.length;
-          }
-          near.push({ run, want, middle, d }); wanted += want;
+          if(parts.length)sections.set(run,{parts,count,length});
         }
+        const wanted=allocateWalkers(near,capacity*.96,range);
         // What the camera can see close up; with no camera given, nothing is watching.
         const visible = point => Boolean(forward) && (point.x - focus.x) * forward[0] + (point.z - focus.z) * forward[1] > 0 && Math.hypot(point.x - focus.x, point.z - focus.z) < 70;
         bringInResidents(walks,focus,hours,visible);
-        const demand = plazaHeadroom>0 ? Math.sqrt(wanted*(wanted+plazaHeadroom)) : wanted;
-        const scale = Math.min(1, capacity * .96 / Math.max(demand, 1e-6)), have = new Map();
-        for (const person of people) {
-          const run=person.state==='cross'?person.hop?.run:person.run;
-          have.set(run,(have.get(run)||0)+1);
+        for(const person of people){
+          const hop=person.state==='cross'?person.hop:null;
+          const slot=sections.get(hop?hop.run:person.run);
+          if(!slot)continue;
+          const i=hop?(hop.end?slot.count-1:0):clamp(Math.floor(person.s/slot.length),0,slot.count-1);
+          const part=slot.parts[i];
+          if(part)part.have++;
         }
-        for (const { run, want, middle } of near) {
-          const lack = want * scale - (have.get(run) || 0);
+        for (const { run, want, have, middle, start, end } of near) {
+          const lack = want-have;
           if (lack <= 0 || people.length >= capacity) continue;
           // A stretch that has just been loaded is filled at once. After that,
           // people arrive where the camera is not looking.
           const fresh = !filled || !run.peopled;
-          if (!fresh && visible(middle) && run.length < 90) continue;
+          if (!fresh && visible(middle) && end-start<90) continue;
           const arrivals = fresh ? Math.floor(lack + random()) : (random() < lack ? 1 : 0);
           for (let n = 0; n < arrivals && people.length < capacity; n++) {
-            const person = fresh ? spawn(run,hours,run.length*n/arrivals,run.length*(n+1)/arrivals) : spawn(run,hours,0,run.length,null,true);
+            const span=(end-start)/arrivals;
+            const person=spawn(run,hours,start+span*n,start+span*(n+1),null,!fresh);
             if (!person || (!fresh && visible(person))) continue;
             people.push(person); neighbours.put(person);
           }
@@ -1759,8 +1772,8 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
           const person = people[i], d = Math.hypot(person.x - focus.x, person.z - focus.z);
           if (person.age > 1 && d > range + 25 && person.state !== 'fight' && person.state !== 'flee' && (person.state !== 'down' || d > range + 70)) { neighbours.remove(person); people.splice(i, 1); }
         }
-        if (people.length > wanted * scale + 6) {
-          for (let i = people.length - 1, drop = Math.ceil((people.length - wanted * scale) * .1); i >= 0 && drop > 0; i--) {
+        if (people.length > wanted + 6) {
+          for (let i = people.length - 1, drop = Math.ceil((people.length - wanted) * .1); i >= 0 && drop > 0; i--) {
             const person = people[i];
             if ((person.state === 'walk' || (person.state==='rest' && person.run?.plaza)) && !person.resident && !person.driverCar && !person.busWait && !visible(person)) { neighbours.remove(person); people.splice(i, 1); drop--; }
           }
@@ -1768,7 +1781,7 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
         filled = true;
       }
       crossing.length = 0; sinks[0].count = sinks[1].count = 0;
-      damage = 0; counterblow=null; threats.length = 0; struck.length = 0; bumps.length = 0; scares = 0; figures?.begin();
+      damage = 0; counterblow=null; threats.length = 0; struck.length = 0; bumps.length = 0; scares = 0; figures?.begin(dt,player,context.rain);
       const gaitEase=1-Math.exp(-dt*12);
       for (let i = people.length - 1; i >= 0; i--) if (people[i].gone || (people[i].robbery && Math.hypot(people[i].x-focus.x,people[i].z-focus.z) > range+70)) people.splice(i, 1);
       streetVehicles.length=underWay.length=0;

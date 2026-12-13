@@ -681,7 +681,11 @@ test('five-borough app boots, walks, enters a cab, delivers, saves and pauses th
     assert.equal(app.state().totalBuildings,1083529);
     assert.ok(app.state().ground.loaded>0);
     assert.equal(app.state().bootReady,true);
-    assert.equal(app.state().cars, 15);
+    // The original vehicle roster is joined by local traffic before
+    // the loading screen lifts. Its size depends on the hourly mix.
+    const arrivals=app.simulation().cars.filter(c=>/^traffic-\d{3,}$/.test(c.id));
+    assert.equal(app.state().cars-arrivals.length,15);
+    assert.ok(arrivals.length>0 && arrivals.every(c=>c._edge));
     assert.equal(app.state().cash, 225);
     app.frames(2);
     parkCab(app.simulation());

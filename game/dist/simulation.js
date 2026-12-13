@@ -334,7 +334,7 @@ export class Simulation {
   }
 
   /** Replace loaded map data without resetting a trip, job, or saved progress. */
-  setActiveCity(city = {}, { spawn } = {}) {
+  setActiveCity(city = {}, { spawn, traffic } = {}) {
     if (city.bounds !== undefined && !validBounds(city.bounds)) throw new Error('Invalid city bounds.');
     if (city.loadedBounds != null && !validBounds(city.loadedBounds)) throw new Error('Invalid loaded city bounds.');
     if (spawn && (!Number.isFinite(spawn.x) || !Number.isFinite(spawn.z))) throw new Error('Travel requires finite map coordinates.');
@@ -353,7 +353,10 @@ export class Simulation {
     this._graph = graph;
     if (typeof this.city.signalHints === 'function') this._signalHints = this.city.signalHints;
     if (roadsChanged || city.signalHints !== undefined) this._planJunctions();
-    if (spawn) this.travelTo(spawn);
+    if (spawn) {
+      this.travelTo(spawn);
+      if(traffic)this._arrivalTraffic(traffic);
+    }
     else if (roadsChanged) this._rebindTraffic();
     this.updateGrounding();
     return { player: { x: this.player.x, z: this.player.z }, cars: this.cars.length, loadedBounds: this.loadedBounds };
@@ -478,6 +481,54 @@ export class Simulation {
   setTraffic({ level = 1, taxis = .25, green = false } = {}) {
     this._trafficMix = { taxis: clamp(finite(taxis), 0, 1), green: Boolean(green) };
     this._trafficTarget = Math.round(10 + 52 * clamp(finite(level), 0, 1.2));
+  }
+
+  // Fill part of the hourly traffic target while the destination is still
+  // off screen. Later arrivals always use _joinTraffic's sight distances.
+  _arrivalTraffic(mix){
+    if(this.onlineReplica)return;
+    this.setTraffic(mix);
+    const existing=this.cars.filter(c=>c._edge && c.type!=='police').length;
+    let remaining=Math.min(this._trafficTarget-existing,Math.round(this._trafficTarget*.38));
+    if(remaining<=0)return;
+    const places=[],focus=this.player;
+    for(const edge of this._graph.edges){
+      if(edge.length<30)continue;
+      const near=closestOnSegment(focus.x,focus.z,edge.from.x,edge.from.z,edge.to.x,edge.to.z);
+      if(distance(near,focus)>220)continue;
+      const lateral=Math.abs((focus.x-near.x)*Math.cos(edge.angle)-(focus.z-near.z)*Math.sin(edge.angle));
+      // Keep crosswalks clear and spread the first few cars down the block.
+      const start=Math.max(14,near.t*edge.length-210),end=Math.min(edge.length-14,near.t*edge.length+210);
+      for(let lane=0;lane<edge.lanes;lane++){
+        const slots=Math.max(1,Math.ceil((end-start)/34));
+        for(let n=0;n<slots;n++){
+          const at=start+(n+.21+.58*this._random())*(end-start)/slots;
+          const point=this._lanePoint(edge,at/edge.length,lane),d=distance(point,focus);
+          if(d<27 || d>220)continue;
+          // The player may have arrived on the carriageway. Leave their
+          // approaching lane clear while they take control and step away.
+          if(d<125){
+            const dx=focus.x-point.x,dz=focus.z-point.z,sin=Math.sin(edge.angle),cos=Math.cos(edge.angle);
+            if(dx*sin+dz*cos>0 && Math.abs(dx*cos-dz*sin)<3.25)continue;
+          }
+          // Weight the streets that pass the arrival point, leaving a
+          // smaller share for traffic emerging from adjoining blocks.
+          const weight=(lateral<28?4:1)/(1+(d/81)**2);
+          places.push({edge,lane,point,rank:-Math.log(1-this._random())/weight});
+        }
+      }
+    }
+    places.sort((a,b)=>a.rank-b.rank);
+    for(const {edge,lane,point} of places){
+      const {x,z}=point;
+      if(this._nearCar(x,z,6) || this._carContact(x,z,edge.angle))continue;
+      const car=this._makeCar('traffic-new','sedan',point,edge.angle,edge);
+      this._styleTraffic(car);
+      car._lane=lane;
+      resetVehicleDynamics(car,car._cruise*.48);
+      this.cars.push(car);
+      if(--remaining===0)break;
+    }
   }
 
   _styleTraffic(car) {
@@ -840,6 +891,12 @@ export class Simulation {
       if (!onPier && (this.city.waterColumn?.(spawn.x,spawn.z) || this._landscapeContact?.(spawn.x, spawn.z, PLAYER_RADIUS)?.kind === 'water')) throw new Error('This pin is in water. Choose clear, dry ground.');
       if (this.isBlocked(spawn.x, spawn.z, PLAYER_RADIUS, {ignoreWater:onPier})) throw new Error('This pin is blocked or has not finished loading. Choose clear ground or try again when the city is ready.');
       return { x: spawn.x, z: spawn.z, angle: finite(spawn.angle), name: spawn.name, exact: true };
+    }
+    for(const {x,z,angle} of spawn.sidewalks||[]){
+      if(!Number.isFinite(x+z+angle) || Math.hypot(x-spawn.x,z-spawn.z)>26)continue;
+      if(this.isBlocked(x,z,.55) || this.city.waterColumn?.(x,z) || !this._mappedLand(x,z,PLAYER_RADIUS))continue;
+      if([-4.4,-2,2].some(step=>this.isBlocked(x+Math.sin(angle)*step,z+Math.cos(angle)*step,.32)))continue;
+      return {x,z,angle,name:spawn.name};
     }
     const candidates = [];
     for (const edge of this._graph.edges) {
