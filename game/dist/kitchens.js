@@ -117,11 +117,12 @@ const cookAt=(r,a,b,da,db,role='cook')=>{r.staff(a,b,da,db);r.people.at(-1).role
 
 // A dining room: the whole back of the room is the kitchen, seen over a pass
 // with heat lamps. Servers come round its open end; a drinks station stands by it.
+export const passDepth=depth=>depth>=10.5?2.75:depth>=7?2.4:2.05;
 function diningKitchen(r,prop,fine) {
   take(r,t=>t.shape==='cookline');take(r,t=>t.shape==='plates');
   const old=take(r,t=>t.solid && !t.shape && Math.abs(t.w-1.65)<.01 && Math.abs(t.d-.58)<.01);
   r.people=r.people.filter(p=>!(p.db===-1 && p.b>r.depth-1.5));
-  const strip=r.depth>=10.5?2.75:r.depth>=7?2.4:2.05, passB=r.depth-strip+.3;
+  const strip=passDepth(r.depth), passB=r.depth-strip+.3;
   // Tables give way to the pass and to the way round it.
   clearFloor(r,-r.half,r.half,passB-.9,r.depth);
   const want=fine?['char','range','fryer','prep','fridge','pots','sink']:['flat','fryer','range','prep','fridge','pots','sink'];

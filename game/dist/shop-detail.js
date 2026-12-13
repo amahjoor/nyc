@@ -2,6 +2,7 @@ import {serveHot} from './lunch-line.js';
 import {turnFixtures} from './rotating-fixtures.js';
 import {lightRoomSurface} from './room-finish.js';
 import {windowReveals} from './shop-reveals.js';
+import {dinerDetails,dinerFixture} from './diner-detail.js';
 import {fitCafe,cafeFixture} from './cafe-detail.js';
 import {lunchRoom,lunchFixture} from './lunch-detail.js';
 import {fashionInterior,fashionFixture,fittingMirror} from './fashion-interiors.js';
@@ -281,7 +282,8 @@ export function shopDetails(room,y) {
   const fitted=new Set(room.shopScenes?.flatMap(p=>p.fixtures||[]));
   const cafe=room.finish?.cafe;
   const newBar=cafe && cafe!=='roast';
-  if(newBar)fitCafe(model,room);
+  if(room.finish?.diner)dinerDetails(model,room);
+  else if(newBar)fitCafe(model,room);
   else if(PENDANT_LIGHTS.has(room.style))pendants(model,room);
   const salon=Boolean(room.finish?.portrait);
   if(salon)salonFitOut(model,room);
@@ -304,6 +306,7 @@ export function shopDetails(room,y) {
         serveHot(model,t,room,dishes);
         return true;
       }
+      if(room.finish?.diner && dinerFixture(model,t,room))return true;
       if(house && fashionFixture(model,t,house))return true;
       if(lunch && lunchFixture(model,t,room,crystal))return true;
       if(cafe && cafeFixture(model,t,room,pot))return true;

@@ -1,3 +1,4 @@
+import { luncheonette } from './luncheonettes.js';
 import {coffee} from './cafe-plans.js';
 import {apparel} from './apparel-plans.js';
 import { brandKey, placeName, signFor } from './places.js';
@@ -303,11 +304,11 @@ function phoneShop(r,prop) {
 
 
 
-function diningRoom(r,prop,fine) {
-  const walnut=fine?'#655045':'#99816a', fabric=fine?'#596959':'#954c43';
-  r.floor=fine?'#927961':'#aca79b'; r.wall=fine?'#e4d8c8':'#e7dfce';
-  r.finish={floor:fine?'wood':'tile',feature:fine?'#46514a':'#79433d',accent:'#c4a476',ink:'#fff2d6',title:'',line:'',zones:['DINING ROOM','KITCHEN']};
-  r.light={color:fine?0xffd5aa:0xffedce,power:fine?42:65,ceiling:'#e1d5c2'};
+function diningRoom(r,prop) {
+  const walnut='#655045', fabric='#596959';
+  r.floor='#927961'; r.wall='#e4d8c8';
+  r.finish={floor:'wood',feature:'#46514a',accent:'#c4a476',ink:'#fff2d6',title:'',line:'',zones:['DINING ROOM','KITCHEN']};
+  r.light={color:0xffd5aa,power:42,ceiling:'#e1d5c2'};
   // A working line against the rear wall, floor space for a cook, and a
   // plating pass to one side. Servers walk around its open end to the tables.
   const kitchenA=r.half-1.12, back=r.depth-.35, passB=r.depth-1.89;
@@ -317,10 +318,8 @@ function diningRoom(r,prop,fine) {
   r.staff(kitchenA,back-.79,0,-1);
   for(let b=1.42;b<r.depth-1.4;b+=2.1) {
     const a=-r.half+.76;
-    if (fine) {
-      r.add(a,b,.86,.82,.74,'#e5ddd0',0,true,'table');
-      for(const side of [-1,1]) r.seat(a,b+side*.68,0,-side,0,fabric,.45,.48);
-    } else r.booth(a,b,fabric);
+    r.add(a,b,.86,.82,.74,'#e5ddd0',0,true,'table');
+    for(const side of [-1,1]) r.seat(a,b+side*.68,0,-side,0,fabric,.45,.48);
     prop('placeSetting',a,b,.63,.53,.12,'#ede6d3',{y:.74,solid:false});
   }
   if (r.width>6.3) for (let b=1.46;b<passB-1.08;b+=1.95) {
@@ -329,4 +328,4 @@ function diningRoom(r,prop,fine) {
   }
 }
 export const BUSINESS_ROOMS={bank,waiting,gym,laundromat,postoffice,coffee,jewelry,shoes,tech:phoneShop,clothes:apparel,
-  diner:(r,p)=>diningRoom(r,p,false),fine:(r,p)=>diningRoom(r,p,true)};
+  diner:luncheonette,fine:diningRoom};
