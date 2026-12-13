@@ -1,3 +1,4 @@
+import {expressionGLSL} from './face-motion.js';
 import {beginCounterShades,lightCounter} from './counter-shade.js';
 import {bindSightLine,fadeThreshold} from './figure-view.js';
 import * as THREE from './vendor/three.module.min.js';
@@ -63,6 +64,9 @@ const gaze=/* glsl */`
   // Aim both visual axes at one point before adding a shared saccade.
   vIris=delta.xy*30./max(.02,figureEye.x)-vec2(sign(position.x)*1.82,-1.23);
   vec2 angle=vec2(.051*sin(beat*2.42)-.11*sign(position.x),-.067+.023*cos(beat*1.73));
+  #ifdef SCREEN_LIGHT
+    if(abs(aGroom.w)>1.)angle=vec2(-.11*sign(position.x),-.067)+faceAct(aGroom.w).xy;
+  #endif
   delta.xy+=delta.z*angle;
   delta.z-=dot(delta.xy,angle);
   transformed=centre+delta;
@@ -297,7 +301,7 @@ export function lightHuman(material,kind,eyes,hasLids=false,shaded=false) {
       float clearance=sight((modelMatrix*instanceMatrix[3]).xyz,.39);`:'float clearance=1.;';
     const motion=(hasLids?'transformed+=aLid*figureBlink();':'')
       +(crowd?'if(cloth.x==253.)'+gaze:id===3?gaze:'');
-    shader.vertexShader=varying+'uniform float figureRoom;\n'+expression+
+    shader.vertexShader=varying+'uniform float figureRoom;\n'+expression+(crowd?expressionGLSL:'')+
       (shaded?'attribute float aOcclusion;\n':'')+(hasLids?'attribute vec3 aLid;\n':'')+
       shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvIris=vec2(.0);vBind=position;'+motion)
         .replace('#include <project_vertex>',hem+clearance+'vOcclusion='+shade+';vFigure=vec3('+pick+',clearance);\n#include <project_vertex>');

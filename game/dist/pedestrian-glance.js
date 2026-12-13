@@ -1,7 +1,7 @@
 // Small breaks in the direction of a walk or a held pose. No simulation,
 // camera or steering input is modified. All timers here use game seconds.
 import { DataUtils } from './vendor/three.module.min.js';
-import { FURNITURE_CLIPS } from './seating.js';
+import { FURNITURE_CLIPS, seatHeight } from './seating.js';
 
 const casual=new Set(['idle','walk','talk','sit','sitTalk',...FURNITURE_CLIPS]);
 const clamp=(x,limit)=>Math.max(-limit,Math.min(limit,x));
@@ -38,7 +38,7 @@ export function createGlances() {
     const wander=Math.pow(.5+.5*sin(t*1.48),5);
     let yaw=(walking?.16:.32)*wander*sin(t*.67)+.021*sin(1.67*t);
     let pitch=.029*sin(t*2.07)+.024*wander;
-    let attention=0;
+    let attention=0,eyeYaw=null,eyePitch=null;
     if(target){
       const dx=target.x-x,dz=target.z-z,dist=Math.hypot(dx,dz);
       const ahead=dx*sin(heading)+dz*cos(heading),side=dx*cos(heading)-dz*sin(heading);
@@ -52,9 +52,16 @@ export function createGlances() {
       }
       if(visible && (talking || (time>state.since && time<state.until))){
         const here=y+height*(actor.sitting?.49:.928);
-        const there=(target.y??y)+(target.sitting?1.215:1.61);
-        yaw=clamp(Math.atan2(side,ahead)*.86,.74)+.024*sin(t*1.34);
-        pitch=clamp(Math.atan2(here-there,dist)*.66,.29)+.024*sin(t*2.1);
+        const tall=target.look?.height||target.height||1.735;
+        // Our drawing origin already includes the seat lift. The other
+        // actor's world position is still at floor level.
+        const seat=target.seat||target.spot;
+        const cushion=seat?seatHeight(seat):.45;
+        const there=(target.y??y)+(target.sitting?cushion+tall*.49:tall*.928);
+        eyeYaw=Math.atan2(side,ahead);
+        eyePitch=Math.atan2(here-there,dist);
+        yaw=clamp(eyeYaw*.86,.74)+.024*sin(t*1.34);
+        pitch=clamp(eyePitch*.66,.29)+.024*sin(t*2.1);
         if(talking){
           pitch+=.047*sin(t*7.25)*wander;
           if(social)pitch+=.121*social.nod+.027*social.talk*social.beat;
@@ -75,6 +82,10 @@ export function createGlances() {
     state.attention=(state.attention||0)+(attention-(state.attention||0))*(1-Math.exp(-dt*(attention?5.1:2.6)));
     state.yaw+=clamp((yaw-state.yaw)*response,dt*2.9);
     state.pitch+=clamp((pitch-state.pitch)*response,dt*1.72);
+    // Keep the visual axis on the other face as the slower head motion
+    // arrives. A positive pitch rotates the head toward the ground.
+    state.eyeYaw=clamp((eyeYaw??yaw)-state.yaw,.38);
+    state.eyePitch=clamp(state.pitch-(eyePitch??pitch),.33);
     return state;
   }
   return {begin,pose};

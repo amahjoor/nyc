@@ -1,3 +1,4 @@
+import {createExpressions} from './face-motion.js';
 import {counterShade,counterHands} from './counter-shade.js';
 import {fitPress} from './press-motion.js';
 import {monitorFit} from './headphones.js';
@@ -94,19 +95,27 @@ function skinMaterial(material, poses, falls, colour, wardrobe, brim, mouth, eye
     if (mouth) {
       shader.uniforms.uMouth={value:mouth};
       vertex+='attribute float aMouthIndex; attribute vec4 aSpeech; uniform highp sampler2D uMouth;\n';
-      lips=(colour?`if(aMouthIndex>0. && position.y>figureEye.y-.04) {
+      lips=`if(aMouthIndex>0.){
         int row=int(aMouthIndex);
         ivec2 p=ivec2((row%${faceColumns})*${faceTargets},row/${faceColumns});
-        vec3 closeEye=vec3(texelFetch(uMouth,p,0).w,texelFetch(uMouth,p+ivec2(1,0),0).w,texelFetch(uMouth,p+ivec2(2,0),0).w);
-        transformed+=closeEye*figureBlink();
-      } else `:'')+`if(aMouthIndex>0. && any(notEqual(aSpeech,vec4(0.)))){
-        int row=int(aMouthIndex);
-        ivec2 p=ivec2((row%${faceColumns})*${faceTargets},row/${faceColumns});
-        transformed+=texelFetch(uMouth,p,0).xyz*aSpeech.x
-                    +texelFetch(uMouth,p+ivec2(1,0),0).xyz*aSpeech.y
-                    +texelFetch(uMouth,p+ivec2(2,0),0).xyz*aSpeech.z
-                    +texelFetch(uMouth,p+ivec2(3,0),0).xyz*max(aSpeech.w,0.)
-                    +texelFetch(uMouth,p+ivec2(4,0),0).xyz*max(-aSpeech.w,0.);
+        vec4 endShape=texelFetch(uMouth,p+ivec2(4,0),0);
+        if(endShape.w>0.){${colour?`
+          vec4 up=texelFetch(uMouth,p,0),down=texelFetch(uMouth,p+ivec2(1,0),0);
+          vec4 inner=texelFetch(uMouth,p+ivec2(2,0),0);
+          vec4 face=abs(aGroom.w)>1.?faceAct(aGroom.w):vec4(0.,0.,0.,figureBlink());
+          float brow=face.z*(1.+.21*sign(position.x)*(expressionSeed()*2.-1.));
+          float lift=max(0.,brow),lower=max(0.,-brow);
+          float narrow=clamp(lower*.73+max(0.,aSpeech.y)*.44,0.,.61);
+          vec3 lid=vec3(up.w,down.w,inner.w);
+          transformed+=up.xyz*lift+down.xyz*lower+inner.xyz*(.29*lift);
+          transformed+=mix(endShape.xyz*lift*.47+texelFetch(uMouth,p+ivec2(3,0),0).xyz*narrow,lid,face.w);
+        `:''}}else if(any(notEqual(aSpeech,vec4(0.)))){
+          transformed+=texelFetch(uMouth,p,0).xyz*aSpeech.x
+                      +texelFetch(uMouth,p+ivec2(1,0),0).xyz*aSpeech.y
+                      +texelFetch(uMouth,p+ivec2(2,0),0).xyz*aSpeech.z
+                      +texelFetch(uMouth,p+ivec2(3,0),0).xyz*max(aSpeech.w,0.)
+                      +endShape.xyz*max(-aSpeech.w,0.);
+        }
       }`;
     }
     let fragment = 'flat varying int vLayer;\n';
@@ -216,7 +225,7 @@ const DISTANT=60, UNSEEN_BEYOND=20, SHADOW_REACH=10;
 // as many, whose corners are a pixel or two out at that distance.
 const NEAR=22;
 export function createFigures({motion, grow, capacity=320, scene=null, layer=0, layers=[layer], castOnly=false, speechPose, speechPartner}={}) {
-  const glances=createGlances(),conversation=createConversation(),phoneCheck=createPhoneChecks();
+  const expressions=createExpressions(),glances=createGlances(),conversation=createConversation(),phoneCheck=createPhoneChecks();
   const {rows} = sheetRows(motion), {compact,kept} = streetBones(motion.bones);
   // Live rows fit falls, workers in contact with a fixture and the brief
   // overlap between gaits for pedestrians within a few strides of the camera.
@@ -425,6 +434,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
       umbrellas?.begin();
       const currentRoom=player?roomLightAt(player.x,player.y||0,player.z):-1;
       glances.begin(dt,player,currentRoom);
+      expressions.begin(dt);
       conversation.begin(dt,player,currentRoom);
       submitted.clear();fallCount=used=0;props.begin();ready.length=0;
       for(const [id,entry] of types)if(entry?.near){
@@ -641,9 +651,10 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
         to.anim.setXYZ(at,first,second,sample[2]);
       }
       to.anim.setW(at,room);
-      let attention=0;
+      let attention=0,gaze=null;
       if(actor && entry.rig && distance<13 && !trial && !bite && !customer && !working && !cutting && !reaction && !soccerGrip && !hands){
         let aim=glances.pose(actor,member,clip,x,y,z,heading,height||entry.height,room,social);
+        gaze=aim;
         attention=aim?.attention||0;
         const focus=check?.lift||sip;
         if(aim && focus>0)aim={yaw:aim.yaw*(1-focus),pitch:aim.pitch*(1-focus)};
@@ -656,17 +667,23 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
           }
         }
       }
+      let faceCode=1;
       if(to.speech){
+        const effort=clip==='sprint'?1:clip==='jog'?.57:0;
+        const atWork=working||reading||cutting||bite||manicure;
+        const focus=Math.min(1,check?.lift||sip||(atWork ? .54 : 0));
+        const expression=actor && expressions.pose(actor,member,gaze,social,words,focus,!!(reaction||actor.escape),effort);
+        const smile=expression?.smile||0;
+        faceCode=expression?.code||1;
         if(bite)to.speech.setXYZW(at,.48*bite.open+.064*bite.chew,-.084*bite.open,.054*bite.chew,.068*bite.chew);
         else if(words)to.speech.setXYZW(at,...words);
         else if(reaction || actor?.escape)to.speech.setXYZW(at,.12,-.21,0,.11);
         else if(sip>0)to.speech.setXYZW(at,.042*sip,-.068*sip,.18*sip,-.04*sip);
-        else if(social?.mouth)to.speech.setXYZW(at,.39*social.mouth,.72*attention,.18*social.mouth,.08*social.accent);
-        else if(attention)to.speech.setXYZW(at,.043*attention,attention,0,-.06*attention);
-        else to.speech.setXYZW(at,0,0,0,0);
+        else if(social?.mouth)to.speech.setXYZW(at,.39*social.mouth,smile+.38*attention,.18*social.mouth,.08*social.accent);
+        else to.speech.setXYZW(at,.043*attention,smile+.52*attention,0,attention ? -.06*attention : 0);
       }
       const restyled=cut && cut.mesh.count<capacity;
-      to.groom.setXYZW(at,hatOffset?.x||0,hatOffset?.y||0,hatOffset?.z||0,restyled?1:0);
+      to.groom.setXYZW(at,hatOffset?.x||0,hatOffset?.y||0,hatOffset?.z||0,restyled?faceCode:-faceCode);
       if(restyled){
         const slot=cut.mesh.count++;
         cut.mesh.setMatrixAt(slot,matrix);

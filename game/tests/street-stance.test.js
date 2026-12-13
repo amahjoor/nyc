@@ -38,6 +38,31 @@ function outfit(overrides) {
   return {...design,wear:lookOf(design,human).wear};
 }
 
+test('crowd brow and eyelid rows reproduce the fitted facial expressions without driving the mouth',()=>{
+  const shapes=['eyebrows-*-up','eyebrows-*-down','eyebrows-*-inner-up','eye-*-slit','eye-*-opened-up'];
+  for(const design of [outfit({}),outfit({sex:1,height:1.59,asian:.48,african:.44})]){
+    const crowd=human.build(design,{speech:true,skinOnly:true});
+    const skin=crowd.pieces[0];
+    for(const [column,name] of shapes.entries()){
+      const expression={[name.replace('*','left')]:1,[name.replace('*','right')]:1};
+      const goal=human.build({...design,expression},{skinOnly:true}).pieces[0];
+      let changed=0;
+      for(let i=0;i<skin.mouth.length;i++){
+        const row=skin.mouth[i]*faceTargets*4;
+        const upper=crowd.mouthShapes[row+19]===1;
+        if(upper)assert.ok(skin.position[3*i+1]>crowd.marks.eye_l[1]-.026);
+        for(let axis=0;axis<3;axis++){
+          const move=upper?crowd.mouthShapes[row+column*4+axis]:0;
+          if(Math.abs(move)>.001)changed++;
+          const expected=goal.position[3*i+axis]-skin.position[3*i+axis];
+          assert.ok(Math.abs(expected-move)<.00012,name);
+        }
+      }
+      assert.ok(changed>12,name);
+    }
+  }
+});
+
 test('the fitted eyelids close with the lashes and have the same motion in the speech atlas',()=>{
   for(const design of [outfit({}),outfit({sex:1,height:1.61,asian:.74,european:.22})]){
     const player=human.build(design);

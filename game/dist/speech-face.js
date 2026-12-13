@@ -64,12 +64,35 @@ export function sculptSpeechFace(targets, ancestry, scale, lids) {
       }
     });
   }
-  // Use three unused alpha channels in the existing face texture. This
-  // preserves both the sampler and vertex attribute budgets of a crowd.
-  for(const [p,delta] of lids || []) {
-    if(!points.has(p)){points.set(p,rows.length);rows.push(new Float32Array(stride));}
-    const data=rows[points.get(p)];
-    for(let a=0;a<3;a++)data[4*a+3]=delta[a];
+  // Eyelids and brows occupy a different part of the mesh from the
+  // mouth. The five RGB slots in their rows are free for expression
+  // units. Keep blink XYZ in the existing three alpha channels. A flag
+  // in the last alpha identifies these rows even on a very short face.
+  const upper=['eyebrows-*-up','eyebrows-*-down','eyebrows-*-inner-up','eye-*-slit','eye-*-opened-up'];
+  const upperRow=p=>{
+    let row=points.get(p);
+    if(row && rows[row][19]===0)return null;
+    if(!row){
+      row=rows.length;points.set(p,row);
+      const data=new Float32Array(stride);data[19]=1;rows.push(data);
+    }
+    return rows[row];
+  };
+  for(const [p,delta] of lids||[]){
+    const data=upperRow(p);
+    if(data)for(let a=0;a<3;a++)data[4*a+3]=delta[a];
+  }
+  for(const [family,share] of Object.entries(ancestry)){
+    if(!share)continue;
+    for(const side of ['left','right'])for(const [column,name] of upper.entries()){
+      const target=targets.get('expression/units/'+family+'/'+name.replace('*',side));
+      if(!target)continue;
+      const unit=scale*share*target.scale;
+      target.points.forEach((p,i)=>{
+        const data=upperRow(p);
+        if(data)for(let a=0;a<3;a++)data[4*column+a]+=target.moves[i*3+a]*unit;
+      });
+    }
   }
   return {
     skin(corners) { return Uint16Array.from(corners, p => points.get(p) || 0); },

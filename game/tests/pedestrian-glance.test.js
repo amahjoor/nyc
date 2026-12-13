@@ -3,6 +3,82 @@ import assert from 'node:assert/strict';
 import { DataUtils } from '../dist/vendor/three.module.min.js';
 import { turnHead,createGlances } from '../dist/pedestrian-glance.js';
 
+import {createExpressions,expressionCode} from '../dist/face-motion.js';
+
+test('a listener looks to their partner before the turn, then holds the eyeline through a nod',()=>{
+  const face=createExpressions(),glances=createGlances();
+  const actor={x:4,y:0,z:9,talkingTo:{x:5,y:.1,z:10}};
+  const frame=(dt,nod=0)=>{
+    face.begin(dt);
+    glances.begin(dt,null,-1);
+    const social={nod,beat:0,hello:0,talk:0,target:actor.talkingTo};
+    const look=glances.pose(actor,71,'idle',4,0,9,0,1.7,0,social);
+    const expression=face.pose(actor,71,look,social,null,0,false,0);
+    return {...look,...expression};
+  };
+  const first=frame(1/60);
+  assert.ok(first.x>first.yaw*2 && first.x<.38);
+  let steady;
+  for(let i=0;i<49;i++)steady=frame(1/60);
+  assert.ok(steady.yaw>.61 && Math.abs(steady.x+steady.yaw-Math.PI*.25)<.05);
+  for(let i=0;i<18;i++)steady=frame(1/60,1);
+  assert.ok(steady.y>0 && steady.brow>.15);
+  assert.equal(frame(0).code,steady.code);
+});
+
+test('eye contact follows different heights and the cushion under a seated visitor',()=>{
+  const glances=createGlances(),a={talkingTo:{x:0,y:0,z:1.4,look:{height:1.96}}};
+  const angle=()=>{
+    let pose;
+    for(let i=0;i<60;i++){
+      glances.begin(1/60,null,1);
+      pose=glances.pose(a,4,'idle',0,0,0,0,1.69,1,null);
+    }
+    return pose.pitch-pose.eyePitch;
+  };
+  assert.ok(angle()<-.16);
+  a.talkingTo.look.height=1.52;
+  assert.ok(angle()>.1);
+  Object.assign(a.talkingTo,{sitting:true,seat:{seatHeight:.4}});
+  const chair=angle();
+  a.talkingTo.seat.seatHeight=.717;
+  assert.ok(chair>.27 && angle()<chair-.17);
+});
+
+test('two people wearing the same outfit blink independently and react to a speaker, a phone and a startle',()=>{
+  const face=createExpressions(),a={x:1,z:0},b={x:-1,z:2};
+  let shutA=0,shutB=0,separate=0;
+  const sample=(who,focus=0,alarm=false,words=null)=>face.pose(who,1,null,null,words,focus,alarm,0);
+  for(let i=0;i<600;i++){
+    face.begin(1/60);
+    const first=sample(a),second=sample(b);
+    if(first.lids>.86)shutA++;
+    if(second.lids>.86)shutB++;
+    if(Math.abs(first.lids-second.lids)>.6)separate++;
+  }
+  assert.ok(shutA && shutB && separate>3);
+  for(let i=0;i<12;i++){face.begin(1/60);sample(a,1);sample(b,0,false,[.63,.21,0,0]);}
+  assert.ok(sample(a).y<-.185 && sample(a).brow<-.16);
+  assert.ok(sample(b).brow>.21);
+  for(let i=0;i<10;i++){face.begin(1/60);sample(a,0,true);}
+  assert.ok(sample(a).brow>.54);
+});
+
+test('the four expression fields round trip through a signed float without changing the haircut flag',()=>{
+  for(const x of [-.38,0,.38])for(const y of [-.32,.13,.32])for(const z of [-.83,.27,.83])for(const w of [0,.51,1]){
+    const code=expressionCode(x,y,z,w);
+    for(const sign of [1,-1]){
+      const sent=Math.fround(sign*code);
+      assert.equal(Math.sign(sent),sign);
+      const fields=[1,64,4096,262144].map(k=>Math.floor((Math.abs(sent)-1)/k)%64);
+      for(const [i,v] of [x,y,z,w].entries()){
+        const scale=[80,88,36,63][i];
+        assert.ok(Math.abs(v*scale+(i===3?0:31)-fields[i])<=.501);
+      }
+    }
+  }
+});
+
 test('a shop worker greets somebody on their side of the window, then looks away',()=>{
   const gaze=createGlances(),visitor={x:1.43,y:0,z:1.33},a={spot:{}},b={spot:{}};
   const step=(dt,worker,room)=>{
