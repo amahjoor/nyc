@@ -3677,10 +3677,25 @@ test('both palms plant on the visible panels from the sides, ends and corner of 
       app.key('Space');app.frames();app.key('Space',false);
       assert.equal(p.move?.kind,'climb',model+' '+approach);
       const anchors={},panels=Object.values(exterior.userData.detail.pieces).filter(m=>m.visible && m.parent.visible);
+      // Contact checks alone miss a torso folding below the waist, a
+      // knee flipping on the way over, or a shoe snapping onto a bed rail.
+      const previous=new Map();
       let samples=0;
       while(p.move){
         if(approach==='bed'){cab.angle+=.001;cab.z+=.007;}
         app.frames();
+        for(const name of ['Head','pelvis','hand_l','hand_r','lowerarm_l','lowerarm_r','calf_l','calf_r','foot_l','foot_r']){
+          const joint=body.bones[body.rig.index.get(name)];
+          const point=joint.getWorldPosition(new THREE.Vector3()),last=previous.get(name);
+          const cap=name==='Head'?.128:.18;
+          if(last)assert.ok(point.distanceTo(last)<cap,model+' '+approach+' '+name+' jumped '+point.distanceTo(last));
+          previous.set(name,point);
+          const top=carTop(cab,point.x,point.z);
+          if(top!==null && (name==='Head' || name.startsWith('foot') || name.startsWith('calf'))){
+            const gap=name==='Head'?.315:name.startsWith('foot')?.05:-.02;
+            assert.ok(point.y>=top+gap,model+' '+approach+' '+name+' clearance '+(point.y-top));
+          }
+        }
         if(!p.move || p.move.t/p.move.T<.20 || p.move.t/p.move.T>.66)continue;
         for(const side of (p.move.t/p.move.T>.59 ? ['l'] : ['l','r'])){
           const hand=body.bones[body.rig.index.get('hand_'+side)];

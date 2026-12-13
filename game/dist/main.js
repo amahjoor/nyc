@@ -2510,7 +2510,7 @@ const climbRay=new THREE.Raycaster(), climbDown=new THREE.Vector3(0,-1,0);
 const climbNormal=new THREE.Vector3(), climbForward=new THREE.Vector3(), climbAcross=new THREE.Vector3();
 const climbBasis=new THREE.Matrix4(), climbTurn=new THREE.Quaternion(), handTurn=new THREE.Quaternion();
 const wristTarget=new THREE.Vector3(), palmOffset=new THREE.Vector3(), shoulderShift=new THREE.Vector3();
-const gripFrames=new WeakMap();
+const gripFrames=new WeakMap(), elbowAway=new THREE.Vector3();
 function findCarGrip(mesh,move,side,width,angle){
   const sx=Math.sin(angle),sz=Math.cos(angle), pieces=Object.values(mesh.userData.detail.pieces)
     .filter(panel=>panel.visible && panel.parent.visible);
@@ -2526,7 +2526,7 @@ function findCarGrip(mesh,move,side,width,angle){
       if(!hit)continue;
       climbNormal.copy(hit.face.normal).transformDirection(hit.object.matrixWorld);
       if(climbNormal.y<.36)continue;
-      const cost=Math.abs(depth-.09)+.6*(1-fraction)+.9*Math.abs(hit.point.y-(move.kind==='climb'?move.to.y:start.y))+.28*(1-climbNormal.y);
+      const cost=Math.abs(depth-.09)+.6*(1-fraction)+.9*Math.abs(hit.point.y-(move.kind==='climb'?Math.max(move.to.y,start.y):start.y))+.28*(1-climbNormal.y);
       if(cost>=score)continue;
       score=cost;
       best={panel:hit.object,point:hit.object.worldToLocal(hit.point),normal:hit.face.normal.clone()};
@@ -2537,8 +2537,8 @@ function findCarGrip(mesh,move,side,width,angle){
 }
 function fitVehicleHands(body,p,mesh){
   const move=p.move, phase=move.t/move.T, mantle=move.kind==='climb';
-  const planting=THREE.MathUtils.smoothstep(phase,0,.16);
-  const weight=planting*(1-THREE.MathUtils.smoothstep(phase,mantle?.66:.39,mantle?.82:.54));
+  const planting=THREE.MathUtils.smoothstep(phase,0,mantle?.191:.16);
+  const weight=planting*(1-THREE.MathUtils.smoothstep(phase,mantle?.66:.39,mantle?.856:.54));
   if(!weight)return;
   mesh.updateWorldMatrix(true,true);
   let holds=gripFrames.get(move);
@@ -2552,7 +2552,9 @@ function fitVehicleHands(body,p,mesh){
       if(!grip)continue;
       const offset=new THREE.Vector3().fromArray(rig.bones[rig.index.get('middle_01_'+side)].t).multiplyScalar(.72);
       offset.x+=(side==='l'?1:-1)*.014;
-      holds.hands.push({...grip,side,upper,lower,hand,offset,wrist:new THREE.Vector3(),turn:new THREE.Quaternion()});
+      const start=hand.getWorldPosition(new THREE.Vector3()),begin=hand.getWorldQuaternion(new THREE.Quaternion());
+      const support=fingerPose(rig,'support',side).map(([i,q])=>[bones[i],new THREE.Quaternion().fromArray(q)]);
+      holds.hands.push({...grip,side,upper,lower,hand,offset,start,begin,support,wrist:new THREE.Vector3(),turn:new THREE.Quaternion()});
     }
     gripFrames.set(move,holds);
   }
@@ -2574,13 +2576,22 @@ function fitVehicleHands(body,p,mesh){
     const pelvis=body.bones[body.rig.index.get('pelvis')],spine=body.bones[body.rig.index.get('spine_01')];
     const {thighs,legTurns}=holds;
     thighs.forEach((thigh,i)=>thigh.getWorldQuaternion(legTurns[i]));
-    holds.hands[0].upper.getWorldPosition(shoulderAt);
-    const drop=shoulderAt.y-holds.hands[0].wrist.y;
-    const lean=THREE.MathUtils.smoothstep(drop,.10,1.05)*1.95*weight;
-    for(const [joint,share] of [[pelvis,.68],[spine,.32]]){
+    const hip=pelvis.getWorldPosition(palmOffset);
+    const palm=holds.hands[0];
+    palm.upper.getWorldPosition(shoulderAt);
+    const drop=shoulderAt.y-palm.wrist.y;
+    const sx=Math.sin(p.angle),sz=Math.cos(p.angle);
+    const reach=(shoulderAt.x-hip.x)*sx+(shoulderAt.z-hip.z)*sz;
+    const pitch=Math.atan2(reach,shoulderAt.y-hip.y);
+    // The climb clip already inclines the spine. Target a total pitch
+    // from the actual shoulder rather than adding another full bend.
+    const load=THREE.MathUtils.smoothstep(drop,-.05,1.19);
+    const lean=(.119+1.314*load-pitch)*weight;
+    const neck=body.bones[body.rig.index.get('neck_01')];
+    for(const [joint,angle] of [[pelvis,.74*lean],[spine,.26*lean],[neck,-.43*weight*load]]){
       joint.parent.getWorldQuaternion(climbTurn);
-      reachAxis.set(Math.cos(p.angle),0,-Math.sin(p.angle)).applyQuaternion(climbTurn.invert());
-      joint.quaternion.premultiply(handTurn.setFromAxisAngle(reachAxis,share*lean));
+      reachAxis.set(sz,0,-sx).applyQuaternion(climbTurn.invert());
+      joint.quaternion.premultiply(handTurn.setFromAxisAngle(reachAxis,angle));
     }
     thighs.forEach((thigh,i)=>{
       thigh.parent.getWorldQuaternion(climbTurn);
@@ -2596,10 +2607,23 @@ function fitVehicleHands(body,p,mesh){
     body.mesh.position.addScaledVector(shoulderShift,weight);
   }
   for(const h of holds.hands){
-    const load=mantle && h.side==='r' ? planting*(1-THREE.MathUtils.smoothstep(phase,.59,.76)) : weight;
-    h.hand.getWorldPosition(wristTarget).lerp(h.wrist,load);
-    h.hand.getWorldQuaternion(handTurn).slerp(h.turn,load);
-    reachJointChain(h.upper,h.lower,h.hand,jointOrigin,wristTarget);
+    const sign=h.side==='l'?1:-1;
+    const load=mantle && sign<0 ? planting*(1-THREE.MathUtils.smoothstep(phase,.59,.792)) : weight;
+    h.hand.getWorldPosition(wristTarget);
+    h.hand.getWorldQuaternion(handTurn);
+    let pole=0;
+    if(mantle){
+      if(phase<.2)wristTarget.copy(h.start);
+      else wristTarget.y+=.108*4*load*(1-load);
+      handTurn.slerp(h.begin,1-THREE.MathUtils.smoothstep(phase,.775,.856));
+      const sx=Math.sin(p.angle),sz=Math.cos(p.angle);
+      elbowAway.set(sign*sz-.84*sx,-.23,-sign*sx-.84*sz).normalize();
+      pole=.84*load;
+      for(const [joint,q] of h.support)joint.quaternion.slerp(q,load);
+    }
+    wristTarget.lerp(h.wrist,load);
+    handTurn.slerp(h.turn,load);
+    reachJointChain(h.upper,h.lower,h.hand,jointOrigin,wristTarget,elbowAway,pole);
     h.hand.parent.getWorldQuaternion(climbTurn);
     h.hand.quaternion.copy(climbTurn.invert().multiply(handTurn));
   }
@@ -2610,7 +2634,7 @@ const stridePlants = ['l', 'r'].map(side => ({side, cycle: -1, point: new THREE.
 const soleAt = new THREE.Vector3(), soleOffset = new THREE.Vector3(), ankleGoal = new THREE.Vector3();
 function plantStrideFeet(body, cycle, player) {
   const {bones, rig} = body, speed = player?.speed || 0;
-  const duty = THREE.MathUtils.lerp(.54, .21, THREE.MathUtils.smoothstep(speed, 1.85, 3.95));
+  const duty = .54-.24*THREE.MathUtils.smoothstep(speed,2.05,3.5)-.095*THREE.MathUtils.smoothstep(speed,3.5,7);
   for (const plant of stridePlants) {
     const footCycle = cycle + (plant.side === 'r' ? .5 : 0), phase = footCycle % 1;
     if (speed < .12 || phase >= duty) { plant.cycle = -1; continue; }
@@ -2686,33 +2710,41 @@ function fitVehicleFeet(body,p,car){
       const phase=move.t/move.T, lead=side==='r';
       // Open the knee toward the side while the shin is below the panel.
       // The recorded knee points forward into the door during this part.
-      bendWeight=THREE.MathUtils.smoothstep(phase,.10,.25)*(1-THREE.MathUtils.smoothstep(phase,.55,.75));
+      bendWeight=THREE.MathUtils.smoothstep(phase,.10,.25)*(1-THREE.MathUtils.smoothstep(phase,lead?.71:.815,lead?.842:.94));
       const outward=side==='l'?1:-1;
-      kneeOut.set(outward*sz-.25*sx,0,-outward*sx-.25*sz).normalize();
-      const lift=THREE.MathUtils.smoothstep(phase,lead?.16:.30,lead?.52:.69);
-      const over=THREE.MathUtils.smoothstep(phase,lead?.52:.69,lead?.76:.94);
+      const opening=THREE.MathUtils.smoothstep(phase,lead?.38:.53,lead?.70:.86);
+      const drive=-.25+1.21*opening;
+      kneeOut.set(outward*sz+drive*sx,.168*opening,-outward*sx+drive*sz).normalize();
+      const lift=THREE.MathUtils.smoothstep(phase,lead?.142:.221,lead?.52:.689);
+      const over=THREE.MathUtils.smoothstep(phase,lead?.525:.654,lead?.781:.919);
       flatWeight=THREE.MathUtils.smoothstep(phase,lead?.16:.30,lead?.46:.64)*(1-THREE.MathUtils.smoothstep(phase,.85,1));
       const blend=THREE.MathUtils.smoothstep(phase,.05,.21)*(1-THREE.MathUtils.smoothstep(phase,.86,1));
       const x=move.to.x+sz*width,z=move.to.z-sx*width;
       const top=carTop(car,x,z,.04)??move.to.y;
+      const ridge=Math.max(0,move.grip.y-top)*(1-THREE.MathUtils.smoothstep(phase,lead?.672:.804,lead?.836:.953));
       const bx=move.grip.x-.38*sx+sz*width,bz=move.grip.z-.38*sz-sx*width;
-      vehicleFoot.set(bx+(x-bx)*over,move.from.y+sole+(top-move.from.y)*lift+
-        .14*Math.sin(Math.PI*over),bz+(z-bz)*over).lerp(animatedFoot,1-blend);
+      vehicleFoot.set(bx+(x-bx)*over,move.from.y+sole+(top+ridge-move.from.y)*lift+
+        .045*Math.sin(Math.PI*over),bz+(z-bz)*over).lerp(animatedFoot,1-blend);
     }
     // Include the toe on an upslope, where sampling only the heel cuts the shoe into the hood.
     const beneath=()=>Math.max(carTop(car,vehicleFoot.x,vehicleFoot.z)??-Infinity,
       carTop(car,vehicleFoot.x+.14*sx,vehicleFoot.z+.14*sz)??-Infinity);
     let surface=beneath();
     if(move?.kind==='climb'){
-      const phase=move.t/move.T,release=side==='r'?.52:.69;
+      const phase=move.t/move.T,release=side==='r'?.625:.755;
       const hip=bones[rig.index.get('thigh_'+side)].getWorldPosition(shoulderAt);
-      const tuckedHeight=1-THREE.MathUtils.smoothstep(Math.abs(vehicleFoot.y-hip.y),.13,.43);
-      const back=(vehicleFoot.x-hip.x)*sx+(vehicleFoot.z-hip.z)*sz;
-      const clearance=Math.max(0,back+.23)*tuckedHeight*(1-THREE.MathUtils.smoothstep(phase,release,release+.14));
-      vehicleFoot.x-=sx*clearance;vehicleFoot.z-=sz*clearance;
-      surface=beneath();
-      const tuck=1-THREE.MathUtils.smoothstep(phase,release-.11,release);
-      vehicleFoot.y-=Math.max(0,vehicleFoot.y-hip.y+.20)*tuck;
+      // A fully straight leg has no stable bend plane. Ease into full
+      // extension while the trailing foot leaves the pavement so the
+      // knee starts folding well before this foot clears the rail.
+      const liftOff=THREE.MathUtils.smoothstep(phase,.16,.33)*(1-THREE.MathUtils.smoothstep(phase,.56,.65));
+      if(liftOff){
+        const span=bones[rig.index.get('calf_'+side)].position.length()+ankle.position.length();
+        const gap=vehicleFoot.distanceTo(hip),soft=span*.158;
+        const excess=gap-(span-soft-.007);
+        if(excess>0)vehicleFoot.lerp(hip,liftOff*(excess-soft*(1-Math.exp(-excess/soft)))/gap);
+      }
+      const tuck=1-THREE.MathUtils.smoothstep(phase,release-.125,release);
+      vehicleFoot.y-=Math.max(0,vehicleFoot.y-hip.y+.207)*tuck;
       // Slide the shoe clear of a side panel while lifting it. Raising a
       // street-level foot directly onto the roof here produces a visible pop.
       if(phase<release+.12){

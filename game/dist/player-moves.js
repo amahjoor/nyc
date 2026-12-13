@@ -299,6 +299,9 @@ export function stepMove(sim, dt) {
       player.x=from.x+(braceX-from.x)*approach+(to.x-braceX)*over;
       player.z=from.z+(braceZ-from.z)*approach+(to.z-braceZ)*over;
       player.y=from.y+(to.y-from.y)*smooth((t-.10)/.57);
+      // A truck bed can sit well below its rim. Clear that edge before
+      // dropping into the bed instead of lifting only to the final floor.
+      player.y+=Math.max(0,grip.y-to.y)*smooth((t-.12)/.48)*(1-smooth((t-.723)/.26));
       player.vy=dt>0 ? (player.y-y0)/dt : 0;
     }
     player.grounded=false;
@@ -329,6 +332,8 @@ export function stepMove(sim, dt) {
   if (move.kind==='climb' || move.kind==='vault') {
     Object.assign(player,move.to,{grounded:true,vy:0,transportId:move.transportId||null});
     player.standing=move.kind==='climb' ? move.support : null;
+    // A moving support carries the stance. Its velocity is not a footstep.
+    if(move.kind==='climb')player.velocityX=player.velocityZ=player.speed=0;
     if(move.kind==='vault'){player.velocityX=(move.to.x-move.from.x)/move.T;player.velocityZ=(move.to.z-move.from.z)/move.T;}
   }
   if (move.kind === 'door' || move.kind === 'breakIn' || move.kind === 'carjack') {
