@@ -504,7 +504,7 @@ export async function streetFigure(human, motion, design, base) {
   // Somebody at the far end of the block is thirty pixels tall: a grid three times as wide again is a pixel or two of them.
   const c = merged(near.pieces, atlas, clothing, fittedBelt, DISTANT_GRID,null,shade);
   const face=near.marks.eye_l.map((n,i)=>(n+near.marks.eye_r[i])*.34+near.marks.chin[i]*.32);
-  return { near: a, far: b, distant: c, atlas: atlas.bitmap, preview:atlas.preview, ...sheet, wardrobe, mouthShapes, face, eyes:near.marks.eye_l, hair:design.hair, crown:near.marks.crown, ears:[near.marks.ear_l,near.marks.ear_r], brim:near.brim, rig:plainRig(near.rig),
+  return { near: a, far: b, distant: c, atlas: atlas.bitmap, preview:atlas.preview, ...sheet, wardrobe, mouthShapes, face, eyes:near.marks.iris, hair:design.hair, crown:near.marks.crown, ears:[near.marks.ear_l,near.marks.ear_r], brim:near.brim, rig:plainRig(near.rig),
     walkStyle:design.walkStyle, height:near.height,
     transfer: [atlas.bitmap, atlas.preview, sheet.poses.buffer, sheet.palms.buffer, sheet.shears.buffer, mouthShapes.buffer, a.mouth.buffer, ...[a, b, c].flatMap(mesh => [mesh.position.buffer, mesh.normal.buffer, mesh.uv.buffer, mesh.cloth.buffer, mesh.skinIndex.buffer, mesh.skinWeight.buffer, mesh.index.buffer])] };
 }

@@ -38,6 +38,23 @@ function outfit(overrides) {
   return {...design,wear:lookOf(design,human).wear};
 }
 
+test('the visible eye centre follows both fitted lid rims and survives a distance change',()=>{
+  let low=Infinity,high=-Infinity;
+  for(const id of [1,12,7019,83003,23064,92017]){
+    const design=designOf(id,human);
+    const close=human.build(design,{skinOnly:true}),near=human.build(design,{detail:'near',skinOnly:true});
+    const {eye_l:eye,iris}=close.marks;
+    assert.deepEqual(iris,near.marks.iris);
+    const v=close.pieces[0].position;
+    const upper=v[8438*3+1],lower=v[8468*3+1];
+    assert.ok(lower<iris[1]&&iris[1]<upper);
+    assert.ok(Math.abs(iris[1]-(upper+lower)*.5)<.00001);
+    const offset=iris[1]-eye[1];
+    low=Math.min(low,offset);high=Math.max(high,offset);
+  }
+  assert.ok(high-low>.0018);
+});
+
 test('crowd brow and eyelid rows reproduce the fitted facial expressions without driving the mouth',()=>{
   const shapes=['eyebrows-*-up','eyebrows-*-down','eyebrows-*-inner-up','eye-*-slit','eye-*-opened-up'];
   for(const design of [outfit({}),outfit({sex:1,height:1.59,asian:.48,african:.44})]){

@@ -62,14 +62,16 @@ const gaze=/* glsl */`
   float beat=floor(t)+smoothstep(.0,.091,fract(t));
   // The irises are drawn slightly outside the centre of each globe.
   // Aim both visual axes at one point before adding a shared saccade.
-  vIris=delta.xy*30./max(.02,figureEye.x)-vec2(sign(position.x)*1.82,-1.23);
-  vec2 angle=vec2(.051*sin(beat*2.42)-.11*sign(position.x),-.067+.023*cos(beat*1.73));
+  vIris=delta.xy*30./max(.02,figureEye.x)-vec2(sign(position.x)*1.82,.19);
+  vec2 angle=vec2(.051*sin(beat*2.42)-.119*sign(position.x),.023*cos(beat*1.73));
   #ifdef SCREEN_LIGHT
-    if(abs(aGroom.w)>1.)angle=vec2(-.11*sign(position.x),-.067)+faceAct(aGroom.w).xy;
+    if(abs(aGroom.w)>1.)angle=vec2(-.119*sign(position.x),0.)+faceAct(aGroom.w).xy;
   #endif
-  delta.xy+=delta.z*angle;
-  delta.z-=dot(delta.xy,angle);
-  transformed=centre+delta;
+  // Rotate from +Z to the requested direction without flattening the
+  // cornea on a long glance or pushing the globe through the lid.
+  vec3 forward=normalize(vec3(angle,1.));
+  float a=dot(forward.xy,delta.xy);
+  transformed=centre+vec3(delta.xy+forward.xy*(delta.z-a/(1.+forward.z)),delta.z*forward.z-a);
 }
 `;
 

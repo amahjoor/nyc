@@ -338,6 +338,11 @@ export function createHuman(meta, bodyBin, partsBin, motion, fetchBin = null) {
     // Lobe anchors use the same topology in every body and LOD.
     const lobe=i=>Array.from(P.subarray(i*3,i*3+3));
     const marks = {lips:rig.lips,ear_l:lobe(12019),ear_r:lobe(5420)}; for (const name of ['eye_l', 'eye_r', 'crown', 'chin', 'jaw']) marks[name] = place(P, name);
+    // The eye joint is inside the skull. The visible opening moves
+    // relative to it with the fitted brow, cheeks, age and resting squint.
+    // Sample the upper and lower lash line on the base body topology.
+    const aperture=(P[13352*3+1]+P[13370*3+1])*.5;
+    marks.iris=[marks.eye_l[0],aperture,marks.eye_l[2]];
     const hat=visible.find(p=>p.kind==='hat');
     const felt=hat && fit(hat,P),brim=felt && brimFit(felt.at);
     for (const part of visible) {
