@@ -1,4 +1,5 @@
 import * as THREE from './vendor/three.module.min.js';
+import { cloudField } from './clouds.js';
 import { SKY_GLSL, SUN_IRRADIANCE, MOON_IRRADIANCE } from './atmosphere.js';
 import { shared, FullscreenPass, FULLSCREEN_VERTEX } from './gfx-common.js';
 
@@ -46,13 +47,18 @@ uniform vec3 uCloudSun;
 uniform vec3 uCloudAmbient;
 uniform vec3 uCloudGlow;
 uniform float uCloudCover;
+uniform highp sampler3D tCloudField;
 ${PANORAMA_DIRECTION}
 
-float bank( vec2 p ) {
-    vec2 bend = texture2D( uNycNoise, p * 0.046 ).rg - 0.5;
-    vec3 lobes = texture2D( uNycNoise, p * 0.083 + bend * 0.12 ).rgb;
-    float detail = texture2D( uNycNoise, p * 0.34 + bend * 0.27 ).g;
-    return dot( lobes, vec3( 0.55, 0.28, 0.05 ) ) + detail * 0.12;
+float bank( vec3 p, float cover ) {
+    // Flatten the underside of the cloud and taper the turrets above it.
+    float shape = smoothstep(1.0,1.11,p.y) * (1.-smoothstep(1.18,1.66,p.y));
+    vec3 uv = p*vec3(.215,.245,.215);
+    vec2 cell = textureLod(tCloudField,uv,0.).rg;
+    float core = cell.r + 0.19*shape - cover;
+    if (core < -.065) return 0.;
+    vec2 wisps = textureLod(tCloudField,uv.zxy*3.84+cell.g*.064,0.).rg;
+    return shape * clamp( (core + (wisps.r-.5)*.27 + (cell.g-.5)*.094)*5.5,0.,1.);
 }
 void main() {
     vec3 ray = panoramaDirection( vUv );
@@ -75,20 +81,33 @@ void main() {
         sky = mix( sky, fill + uCloudSun * ( 0.85 + forward ), veil );
         clear *= 1.0 - veil;
 
-        vec2 low = p + vec2( 0.012, 0.004 ) * uNycTime;
-        float threshold = mix( 0.70, 0.32, uCloudCover );
-        float mass = max( bank( low ) - threshold, 0.0 );
-        if ( mass > 0.0 ) {
-            vec2 towardLight = uNycSunDir.xz / ( 0.35 + abs( uNycSunDir.y ) );
-            float nearMass = max( bank( low + towardLight * 0.24 ) - threshold, 0.0 );
-            float farMass = max( bank( low + towardLight * 0.72 ) - threshold, 0.0 );
-            float light = exp( -7.0 * nearMass - 4.0 * farMass );
-            float opacity = horizon * ( 1.0 - exp( -15.0 * mass ) );
-            float rim = forward * exp( -12.0 * mass );
-            vec3 cloud = fill * ( 0.66 + 0.34 * light ) + uCloudSun * ( 0.13 + light * ( 0.87 + 2.0 * rim ) );
-            sky = mix( sky, cloud, opacity );
-            clear *= 1.0 - opacity;
+        // March through a finite cloud deck. A short second ray towards
+        // the sun puts cool shadow on the leeward side of each sunlit bank.
+        vec2 wind = vec2(.0055,.0019)*uNycTime;
+        float threshold = mix(.86,.45,uCloudCover);
+        float transmission = 1.;
+        vec3 light = vec3(0.);
+        vec3 sun = normalize(uNycSunDir);
+        vec3 shaft = vec3(p.x,1.,p.y);
+        float stepSize = min(length(shaft),4.6)*.052;
+        for(int i=0;i<12;i++) {
+            vec3 at = shaft * (1.026+float(i)*.052);
+            at.xz += wind;
+            float mass = bank(at,threshold);
+            if (mass < .002) continue;
+            float occluder = bank(at+sun*.105,threshold)*1.6 + bank(at+sun*.305,threshold)*2.1;
+            float sunlight = exp(-occluder);
+            float attenuation = exp(-stepSize * mass * 10.5);
+            float rim = forward * (1.-mass) * 2.6;
+            vec3 soft = fill * (.45+.73*smoothstep(1.03,1.42,at.y));
+            vec3 scatter = soft + uCloudSun * (.045 + sunlight*(.74+rim));
+            light += scatter * transmission * (1.-attenuation);
+            transmission *= attenuation;
+            if (transmission<.018) break;
         }
+        float clarity = smoothstep(.015,.21,ray.y);
+        sky = mix(sky,light+sky*transmission,clarity);
+        clear *= mix(1.,transmission,clarity);
     }
     gl_FragColor = vec4( sky, clear );
 }`;
@@ -193,7 +212,7 @@ export class Sky {
       depthBuffer: false, generateMipmaps: false });
     this.clearSky.texture.name = 'Clear atmosphere';
     this.panorama = this.clearSky.clone();
-    this.panorama.setSize(1024, 512);
+    this.panorama.setSize(1536, 768);
     this.panorama.texture.name = 'Clouded sky panorama';
     this.lastCloudTime = -Infinity;
     this.panoramaMaterial = new THREE.ShaderMaterial({ vertexShader: FULLSCREEN_VERTEX, fragmentShader: PANORAMA_FRAGMENT, depthTest: false, depthWrite: false,
@@ -205,10 +224,10 @@ export class Sky {
       uCloudSun: { value: new THREE.Color() }, uCloudAmbient: { value: new THREE.Color() }, uCloudGlow: { value: new THREE.Color() },
       uGroundColor: { value: new THREE.Color() }, uHorizonColor: { value: new THREE.Color() }, uSkySaturation: { value: .9 }, uReflection: { value: 0 } };
     this.cloudMaterial = new THREE.ShaderMaterial({ vertexShader: FULLSCREEN_VERTEX, fragmentShader: CLOUD_FRAGMENT,
-      uniforms: { ...this.uniforms, tClearSky: { value: this.clearSky.texture } }, depthTest: false, depthWrite: false });
+      uniforms: { ...this.uniforms, tClearSky: { value: this.clearSky.texture }, tCloudField:{value:cloudField()} }, depthTest: false, depthWrite: false });
     const dome = reflection => {
       const material = new THREE.ShaderMaterial({ vertexShader: DOME_VERTEX, fragmentShader: DOME_FRAGMENT,
-        uniforms: { ...this.uniforms, uReflection: { value: reflection ? 1 : 0 }, uSkySaturation: { value: reflection ? .5 : .9 } },
+        uniforms: { ...this.uniforms, uReflection: { value: reflection ? 1 : 0 }, uSkySaturation: { value: reflection ? .68 : 1.07 } },
         defines: hdr ? {} : { NYC_DIRECT_SKY: 1 },
         depthWrite: false, depthFunc: THREE.LessEqualDepth, fog: false, toneMapped: !hdr });
       const mesh = new THREE.Mesh(this.fullscreen.mesh.geometry, material);
@@ -227,6 +246,7 @@ export class Sky {
   /** Copy a skyState() result into the dome. */
   update(state) {
     const u = this.uniforms, p = this.panoramaMaterial.uniforms;
+    u.uCloudCover.value=state.cloudCover??.42;
     p.uSkySun.value.fromArray(state.sunDirection); p.uSkyMoon.value.fromArray(state.moonDirection);
     p.uMoonIrradiance.value = state.night > 0 && state.moonElevation > -2 ? MOON_IRRADIANCE * state.night : 0;
     p.uSkyNight.value = state.night; p.uSunElevation.value = state.sunElevation;
@@ -237,7 +257,7 @@ export class Sky {
     u.uSunDisc.value.setRGB(sun[0] * 15, sun[1] * 15, sun[2] * 15).multiplyScalar(sunFade > 0 ? 1 : 0);
     // The moon shows once it has risen and the sun is well down.
     const moonUp = THREE.MathUtils.smoothstep(state.moonElevation, -1, 3) * (1 - THREE.MathUtils.smoothstep(state.sunElevation, -6, 2));
-    u.uMoonDisc.value.setRGB(.82, .88, 1).multiplyScalar(.75 * moonUp);
+    u.uMoonDisc.value.setRGB(.82, .88, 1).multiplyScalar(state.rain?0:.75 * moonUp);
     u.uStars.value = state.starVisibility;
     u.uCloudSun.value.copy(scale(state.keyIsMoon ? state.moonColor : state.sunColor, .98 / Math.PI));
     u.uCloudAmbient.value.copy(scale(state.ambientSky, .62 / Math.PI));
@@ -283,6 +303,7 @@ export class Sky {
   }
 
   dispose() {
+    this.cloudMaterial.uniforms.tCloudField.value.dispose();
     this.clearSky.dispose(); this.cloudMaterial.dispose(); this.panorama.dispose(); this.panoramaMaterial.dispose(); this.mesh.material.dispose(); this.reflectionMesh.material.dispose();
     this.reflectionTarget?.dispose(); this.generator?.dispose(); this.fullscreen.dispose();
   }

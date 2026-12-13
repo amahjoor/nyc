@@ -131,9 +131,9 @@ export const SUN_IRRADIANCE = 13;      // Drives the sky integral.
 // Single scattering under-fills the dome, so image-based ambient light is
 // raised to keep open shade near a fifth of direct sun.
 /** How much of the direct sunlight reaches shaded surfaces after one bounce off the city. */
-export const BOUNCE_SHARE = .06;
-export const ENVIRONMENT_INTENSITY = 1.55;
-export const SUN_LIGHT = 6.4;          // Directional light intensity at zero air mass.
+export const BOUNCE_SHARE = .045;
+export const ENVIRONMENT_INTENSITY = .99;
+export const SUN_LIGHT = 8.3;          // Directional light intensity at zero air mass.
 export const MOON_IRRADIANCE = .028;   // Sky glow from a full moon, heavily flattered.
 export const MOON_LIGHT = .2;
 // New York never gets dark: sodium and LED glow fills the lower sky.
@@ -232,14 +232,14 @@ export function skyState(hours) {
   state.fogColor = horizon;
   const sunward = skyRadiance(directionFromAngles(sunAzimuth, clamp(sunElevation, 1.5, 12)), state);
   state.fogSunColor = mix3(horizon, sunward, .75);
-  state.fogDensity = mix(.000105, .00015, night);
+  state.fogDensity = mix(.000153, .00026, night);
 
   // Exposure follows the light the way a camera operator would.
   // A low sun leaves most of a street in shade, so the lens stays open until the sun is well up.
   const day = smoothstep(-2, 24, sunElevation);
   // Not all the way: at night the lens is held where lamps, windows and headlights are what is seen, and what they do
   // not reach is left dark. Opened further, a street at eleven looked like the same street on an overcast afternoon.
-  state.exposure = mix(mix(3.0, 2.0, smoothstep(-12, -2, sunElevation)), .84, day);
+  state.exposure = mix(mix(3.35, 2.25, smoothstep(-12, -2, sunElevation)), .94, day);
   state.starVisibility = smoothstep(-4, -12, sunElevation);
   return state;
 }
