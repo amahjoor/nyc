@@ -7,6 +7,7 @@
 // put along every wall of the building that faces a street, for its whole
 // length. Its size and colour are the common kind, not surveyed.
 import * as THREE from './vendor/three.module.min.js';
+import { shedHardware, shedPaint } from './shed-hardware.js';
 import { wallFinder } from './places.js';
 import { propId } from './street-objects.js';
 
@@ -49,11 +50,12 @@ export function planSheds(points, footprints, isStreet) {
   return runs;
 }
 
-/** Draw sheds along the stretches of planSheds(). Every part is a box: the deck, its parapet, and the posts and rails that hold it up. */
+/** Keep the support and collision model continuous. Batch fittings for nearby bays. */
 export function createShedMesh({ scene = null, heightAt = () => 0, capacity = 6000, physics = null } = {}) {
   const box = new THREE.BoxGeometry(1, 1, 1);
-  const material = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .8, metalness: .1 }); material.name = 'Sidewalk sheds';
+  const material = shedPaint();
   const mesh = new THREE.InstancedMesh(box, material, capacity); mesh.name = 'Sidewalk sheds'; mesh.count = 0; mesh.frustumCulled = false; mesh.castShadow = true; mesh.receiveShadow = true;
+  const fittings=shedHardware(mesh,SHED,Math.ceil(capacity/2));
   scene?.add(mesh);
   const matrix = new THREE.Matrix4(), place = new THREE.Vector3(), turn = new THREE.Quaternion(), size = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), colour = new THREE.Color();
   const GREEN = 0x1d4a34, STEEL = 0x8b9094, WOOD = 0x8a7a5c;
@@ -62,7 +64,8 @@ export function createShedMesh({ scene = null, heightAt = () => 0, capacity = 60
     mesh,
     get parts() { return drawn; },
     /** Stand a shed along each stretch. Returns how many stretches were drawn whole. */
-    update(runs) {
+    update(runs,focus) {
+      fittings.reset();
       let n = 0, whole = 0;
       const posts=[];
       const put = (x, y, z, angle, w, h, d, tone) => {
@@ -89,12 +92,14 @@ export function createShedMesh({ scene = null, heightAt = () => 0, capacity = 60
         // A rail at waist height along the kerb side, and the beam the deck rests on.
         put((run.ax + run.bx) / 2 + run.nx * SHED.depth, top - .08, (run.az + run.bz) / 2 + run.nz * SHED.depth, angle, .08, .16, run.length, STEEL);
         put((run.ax + run.bx) / 2 + run.nx * .15, top - .08, (run.az + run.bz) / 2 + run.nz * .15, angle, .08, .16, run.length, STEEL);
+        fittings.add(run,tx,tz,top,bays,focus);
         whole++;
       }
+      fittings.finish();
       drawn = mesh.count = n; mesh.instanceMatrix.needsUpdate = true; if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
       physics?.replace('shedPost',posts);
       return whole;
     },
-    dispose() { physics?.replace('shedPost',[]); box.dispose(); material.dispose(); mesh.dispose(); mesh.removeFromParent(); },
+    dispose() { fittings.dispose(); physics?.replace('shedPost',[]); box.dispose(); material.dispose(); mesh.dispose(); mesh.removeFromParent(); },
   };
 }

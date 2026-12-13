@@ -202,12 +202,14 @@ export function layoutJunction(junction, { raised = null, crossings = [] } = {})
 }
 
 // --- Sign faces, painted once -------------------------------------------------------
-const GREEN = '#00694b', ROWS = 64;
+const GREEN = '#00694b', MAX_ROWS = 64;
 function bladeWidth(text) {
   return Math.max(.68, Math.min(3.6, .22 + text.length * .086));
 }
-function paintAtlas(canvas, names, columns) {
-  const context = canvas.getContext('2d'), width = canvas.width / columns, row = canvas.height / ROWS;
+function paintAtlas(canvas, names, columns, rows) {
+  // This surface is only read back to upload a texture. Keeping it in CPU
+  // memory prevents a large GPU canvas flush while the player is moving.
+  const context = canvas.getContext('2d',{willReadFrequently:true}), width = canvas.width / columns, row = canvas.height / rows;
   context.clearRect(0, 0, canvas.width, canvas.height);
   context.textBaseline = 'middle'; context.textAlign = 'center';
   // Rows 0 and 1 hold the ONE WAY arrows. Street names begin at row 5.
@@ -217,8 +219,8 @@ function paintAtlas(canvas, names, columns) {
   context.restore();
   context.font = `600 ${Math.round(row * .62)}px "Helvetica Neue", Arial, sans-serif`;
   names.forEach((text, n) => {
-    const cell = n + 5, y = cell % ROWS * row;
-    context.save(); context.translate(Math.floor(cell / ROWS) * width, 0);
+    const cell = n + 5, y = cell % rows * row;
+    context.save(); context.translate(Math.floor(cell / rows) * width, 0);
     context.fillStyle = '#f3f3ee'; context.fillRect(0, y, width, row);
     context.fillStyle = GREEN; context.fillRect(4, y + 3, width - 8, row - 6);
     // Paint in physical blade proportions before stretching into the atlas row.
@@ -321,7 +323,7 @@ export function createStreetSigns({ scene, physics = null, heightAt = () => 0, r
   const dark = new THREE.MeshStandardMaterial({ color: 0x15171a, metalness: .2, roughness: .6 }); dark.name = 'Pedestrian signal housing';
   // A lit lamp is brighter than daylight on the wall behind it; an unlit one is nearly black.
   const lamp = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false, fog: false }); lamp.name = 'Signal lamps';
-  const atlasCanvas = createCanvas(); atlasCanvas.width = 512; atlasCanvas.height = ROWS * 64;
+  const atlasCanvas = createCanvas(); atlasCanvas.width = 512; atlasCanvas.height = 1024;
   const symbolCanvas = createCanvas(); symbolCanvas.width = 1024; symbolCanvas.height = 256;
   const atlas = new THREE.CanvasTexture(atlasCanvas), symbols = new THREE.CanvasTexture(symbolCanvas);
   for (const texture of [atlas, symbols]) { texture.colorSpace = THREE.SRGBColorSpace; texture.anisotropy = 4; }
@@ -378,13 +380,19 @@ export function createStreetSigns({ scene, physics = null, heightAt = () => 0, r
     const count = { poles: 0, arms: 0, heads: 0, lamps: 0, walkers: 0, figures: 0, faces: 0, stops: 0, noEntry: 0 };
     const bodies=[];
     lamps = []; figures = [];
-    const wanted = [...new Set(junctions.flatMap(junction => junction.layout.names.map(name => name.text)))];
-    const columns = Math.ceil((wanted.length + 5) / ROWS);
-    if (!names || wanted.join('|') !== names.join('|')) {
-      names = wanted;
-      const width = Math.min(4096, 512 * columns);
-      if (atlasCanvas.width !== width) { atlas.dispose(); atlasCanvas.width = width; }
-      paintAtlas(atlasCanvas, names, columns); atlas.needsUpdate = true;
+    // A new ordering by distance does not change any lettering. Reuse a
+    // superset until a new name arrives, even if one corner streams out.
+    const wanted = new Set(junctions.flatMap(junction => junction.layout.names.map(name => name.text)));
+    const repaint = !names || [...wanted].some(name => !names.includes(name));
+    if (repaint) names = [...wanted];
+    const columns = Math.ceil((names.length + 5) / MAX_ROWS);
+    const rows = Math.min(MAX_ROWS, Math.max(16, 2 ** Math.ceil(Math.log2(names.length + 5))));
+    if (repaint) {
+      const width = Math.min(4096, 512 * columns), height = rows * 64;
+      if (atlasCanvas.width !== width || atlasCanvas.height !== height) {
+        atlas.dispose(); atlasCanvas.width = width; atlasCanvas.height = height;
+      }
+      paintAtlas(atlasCanvas, names, columns, rows); atlas.needsUpdate = true;
     }
     const cells = meshes.faces.geometry.getAttribute('aCell'), stopCells = meshes.stops.geometry.getAttribute('aCell');
     const room = (name, n = 1) => count[name] + n <= meshes[name].instanceMatrix.count;
@@ -440,7 +448,7 @@ export function createStreetSigns({ scene, physics = null, heightAt = () => 0, r
         const facing = unit(sign.heading), y = ground(sign.x, sign.z) + sign.height;
         place(meshes.faces, count.faces, sign.x + sign.dx + facing[0] * .005, y, sign.z + sign.dz + facing[1] * .005, sign.heading, sign.width ?? size.width, size.height, 1);
         const index = row === null ? names.indexOf(sign.text) + 5 : (sign.right ? 0 : 1);
-        cells.setXYZW(count.faces++, Math.floor(index / ROWS) / columns, 1 - (index % ROWS + 1) / ROWS, 1 / columns, 1 / ROWS);
+        cells.setXYZW(count.faces++, Math.floor(index / rows) / columns, 1 - (index % rows + 1) / rows, 1 / columns, 1 / rows);
       }
     }
     // Further down the avenue only the lamps can be seen: the string of

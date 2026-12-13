@@ -4098,7 +4098,7 @@ function frame(now) {
       fronts=solveFrontages(placeSource.near(lit.x,lit.z,250),footprints,isStreet);
       streetscape?.fitEntrances?.(fronts,lit,footprints);
       // Sheds stand along the street walls of the buildings permitted one.
-      if(sheds&&shedMesh)shedMesh.update(planSheds(sheds.near(lit.x,lit.z,220),footprints,(x,z)=>Boolean(streetscape?.surfaceAt(x,z))));
+      if(sheds&&shedMesh)shedMesh.update(planSheds(sheds.near(lit.x,lit.z,220),footprints,(x,z)=>Boolean(streetscape?.surfaceAt(x,z))),lit);
       if(collection&&trashMesh){
         if(walks!==kerbsFor){kerbsFor=walks;kerbIndex=indexKerbs(walks);}
         trashMesh.setHeaps(planTrash(footprints.near(lit.x,lit.z,150),footprints,isStreet,{fronts,kerb:(x,z)=>snapToKerb(kerbIndex,x,z,12),useAt:(x,z)=>lots()?.at(x,z)?.use??0,daysAt:(x,z)=>collection.daysAt(x,z)}));

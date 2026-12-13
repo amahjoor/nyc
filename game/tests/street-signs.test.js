@@ -128,6 +128,37 @@ test('street names run along their own street; ONE WAY arrows point the way the 
   }
 });
 
+test('walking out of sight of a junction need not upload the same lettering twice',()=>{
+  const jobs=[];
+  const signs=createStreetSigns({createCanvas:()=>{
+    const c=canvas();
+    jobs.push(c);
+    return c;
+  }});
+  try {
+    const block=Array.from({length:40},(_,i)=>({
+      ...junction(arms().map(a=>({...a,name:i+(a.width===18?' AVE':' ST')}))),id:i
+    }));
+    const texture=signs.meshes.faces.material.map;
+    signs.update(block.slice(1,3),block[1]);
+    const initial=texture.version;
+    assert.equal(jobs[0].height,1024);
+    signs.update(block.slice(1,3).reverse(),block[1]);
+    signs.update(block.slice(1,2),block[1]);
+    assert.equal(texture.version,initial);
+    signs.update(block,block[1]);
+    assert.ok(texture.version>initial);
+    assert.equal(jobs[0].height,4096);
+    assert.equal(jobs[0].width,1024);
+    const {faces}=signs.meshes,cells=faces.geometry.getAttribute('aCell');
+    for(let i=0;i<faces.count;i++){
+      assert.ok(cells.getY(i)>=0 && cells.getY(i)+cells.getW(i)<=1);
+      assert.equal(cells.getW(i),1/64);
+      assert.equal(cells.getZ(i),.5);
+    }
+  } finally { signs.dispose(); }
+});
+
 test('both faces share one blade and every blade clears the signal heads', () => {
   const j = junction(arms().map(a => ({ ...a, angle: a.angle + .37, oneway: true, inbound: true, outbound: false })));
   const signs = createStreetSigns({ createCanvas: canvas });
