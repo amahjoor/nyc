@@ -292,10 +292,12 @@ function cafeKitchen(r,prop) {
   const bar=r.things.find(t=>t.solid && !t.shape && Math.abs(t.w-.64)<.01 && t.h===1.01);
   if(!bar)return;
   bar.face=[1,0];
-  const up=1.045, machine=r.things.find(t=>t.shape==='espresso' || t.shape==='blenders'), glass=r.things.find(t=>t.shape==='showcase');
-  if(machine)for(const job of machine.shape==='espresso'?['espresso']:['blender','fountain'])station(r,job,machine,{top:up});
+  const up=1.045, machine=r.things.find(t=>['espresso','blenders','teaSealer','teaWhisk'].includes(t.shape)), glass=r.things.find(t=>t.shape==='showcase');
+  const jobsByMachine={espresso:['espresso'],blenders:['blender','fountain'],
+    teaSealer:['fountain','blender','brew'],teaWhisk:['brew','espresso','blender']};
+  if(machine)for(const job of jobsByMachine[machine.shape])station(r,job,machine,{top:up});
   if(glass)station(r,'case',glass,{top:up+.05});
-  for(const [shape,jobs] of [['toaster',['oven','flat']],[r.place.kind==='juice'?null:'coffeeBrewer',['brew']]]){
+  for(const [shape,jobs] of [['toaster',['oven','flat']],[machine?.shape==='espresso'?'coffeeBrewer':null,['brew']]]){
     if(!shape)continue;
     const at=freeStretch(r,bar,shape==='toaster'?.5:.55,true);
     if(at!=null)onTop(r,prop,shape,bar.a-.04,at,up,[-1,0],jobs);

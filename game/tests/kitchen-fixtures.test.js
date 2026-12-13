@@ -5,7 +5,7 @@ import { KITCHEN_FIXTURES, KITCHEN_SIZES, COOKWARE } from '../dist/kitchen-fixtu
 
 const NAMES = ['gasRange', 'flatTop', 'fryer', 'prepTable', 'reachIn', 'dishSink', 'passShelf', 'exhaustHood', 'doughBench', 'stockBurner', 'tandoor', 'smoker', 'sandwichUnit', 'donutFryer', 'rackOven', 'mixer', 'dipCabinet', 'softServe',
   'riceCooker', 'sodaFountain', 'coffeeBrewer', 'slicer', 'sushiStation', 'shakeMixer', 'toaster', 'cookware'];
-const WARES = ['pan', 'pot', 'wok', 'basket', 'tray', 'pie', 'board', 'bowl', 'plate', 'ladle', 'cup', 'griddle'];
+const WARES = ['filmPress', 'pan', 'pot', 'wok', 'basket', 'tray', 'pie', 'board', 'bowl', 'plate', 'ladle', 'cup', 'griddle'];
 // Options a kitchen may ask for, each drawn as well as the plain piece.
 const OPTIONS = { gasRange: [{ pots: true }], flatTop: [{ char: true }], stockBurner: [{ kettle: true }], cookware: WARES.map(ware => ({ ware })).concat(WARES.map(ware => ({ ware, tone: '#7da455' })), [{ ware: 'no such thing' }, { ware: 'constructor' }]) };
 const frame = { x: 0, z: 0, tx: 1, tz: 0, nx: 0, nz: -1 };

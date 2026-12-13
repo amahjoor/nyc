@@ -1,5 +1,6 @@
 import {bindCounterShades,COUNTER_UNIFORMS,COUNTER_SHADE} from './counter-shade.js';
 import {shadeMap,blindDrop,displayStrips,ROOM_SUN} from './shop-daylight.js';
+import {cafeFloor,cafeWall} from './cafe-finish.js';
 import { lunchFloor,lunchWall } from './lunch-finish.js';
 import { bindCitySurface } from './city-materials.js';
 import { bindFloorContacts } from './street-contact.js';
@@ -84,6 +85,7 @@ function paintFloor(ctx, room, right, random) {
       ctx.strokeRect(inset,inset,width-inset*2,depth-inset*2);
     }
   }
+  if(finish.cafe)cafeFloor(ctx,room);
   if(finish.family)lunchFloor(ctx,room);
   // Bake wide penumbrae and the much sharper contact at individual feet
   // once in plan view. This stays put even if the player looks away.
@@ -240,6 +242,7 @@ function botanicalPrints(ctx, span, f) {
 }
 
 function paintWall(ctx, room) {
+  if(room.finish.cafe && room.finish.cafe!=='roast')return cafeWall(ctx,room,room.width,0);
   if(room.finish.family)return lunchWall(ctx,room,room.width,0);
   if(room.finish.counterService)return kitchenWall(ctx,room,room.width);
   if(room.finish.portrait)return paintSalonWall(ctx,room);
@@ -281,6 +284,7 @@ function paintWall(ctx, room) {
 // The side walls carry the wayfinding seen at eye level. At a corner the
 // painted wall starts after the last pane of the shop window.
 function paintSide(ctx, room, side, span) {
+  if(room.finish.cafe && room.finish.cafe!=='roast')return cafeWall(ctx,room,span,side);
   if(room.finish.family)return lunchWall(ctx,room,span,side);
   if(room.finish.counterService)return kitchenWall(ctx,room,span,side);
   if(room.finish.house==='gallery'){

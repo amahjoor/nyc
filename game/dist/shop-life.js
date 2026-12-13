@@ -21,7 +21,14 @@ export function populateShop(view, tones) {
   const mode = serviceMode(room);
   const foodService = room.kind === 'eat' || room.kind === 'bar';
   view.menu=menuFor(room.place);
-  const servings=foodService?view.menu.map(item=>servingFor(item,true)).filter(Boolean):[];
+  let servings=foodService?view.menu.map(item=>servingFor(item,true)).filter(Boolean):[];
+  if(room.finish?.cafe){
+    const house=servingFor(room.finish.signature,true);
+    const others=servings.filter(key=>key!==house && (key==='mug' || key.startsWith('drink-')));
+    // People at a table can sip the shop's drinks without balancing
+    // plates of food on a closed hand.
+    servings=[others[0]||house,house,...others.slice(1)].filter(Boolean);
+  }
   const person = (spot, sitting) => {
     const [x, z] = roomPoint(room, spot.a, spot.b);
     const [fx,fz] = roomPoint(room,spot.a+spot.da,spot.b+spot.db);
@@ -38,7 +45,7 @@ export function populateShop(view, tones) {
   for (const spot of room.staff) person(spot, false);
   const cook=view.actors.find(actor=>actor.spot.role==='deliCook');
   if(cook)cook.machine=room.things.find(t=>t.shape==='grill');
-  const machine = room.style === 'coffee' && room.things.find(t => t.shape === 'espresso');
+  const machine = room.style === 'coffee' && room.things.find(t => ['espresso','blenders','teaSealer','teaWhisk'].includes(t.shape));
   if (machine) {
     const barista = view.actors.find(actor => Math.hypot(actor.spot.a-machine.a, actor.spot.b-machine.b) < 1.2);
     if (barista) {

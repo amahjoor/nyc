@@ -189,7 +189,7 @@ function* cafe(v) {
   const barista=yield* ask(v);
   yield walking(barista,barista.spot,'taking order');
   yield* tender(v,barista,'ordering and paying');pay(v);
-  const machine=sample(v,'espresso')||sample(v,'blenders');
+  const machine=sample(v,'espresso')||sample(v,'blenders')||sample(v,'teaSealer')||sample(v,'teaWhisk');
   const pickup=v.room.things.find(t=>t.more?.pickup)||machine||barista.spot;
   const counter=v.room.things.find(t=>t.solid && t.a===machine?.a && t.d>1);
   const a=counter?.a ?? barista.spot.a;
@@ -672,6 +672,9 @@ export function startFacilityVisit(view,person,start,sale,playerSeat,interrupt) 
   if(v.mode==='cafe' || v.mode==='bar'){
     const drinks=view.menu.filter(beverage);
     if(drinks.length)v.item=drinks[v.number%drinks.length];
+    const f=v.room.finish;
+    if(['pearl','matcha','press'].includes(f?.cafe) && v.number%3!==2)
+      v.item=drinks.find(item=>item.name===f.signature)||v.item;
   }
   if(v.mode==='jeweler')v.item=view.menu.find(i=>i.model==='ringSample')||v.item;
   if(v.mode==='restaurant'){

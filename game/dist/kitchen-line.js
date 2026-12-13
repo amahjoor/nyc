@@ -99,6 +99,14 @@ function workPoint(station,action,actor,view){
     else if(['steam','steamFoam'].includes(action)){u=-width*.13-width*.65*.36;v=depth*.35+.044;}
     else {u=width/2+.064;v=depth*.32;}
     y=thing.y;
+  }else if(thing.shape==='teaSealer'){
+    u=action==='seal'?0:width*.256;
+    v=action==='seal'?.128:.207;
+    y=thing.y+(action==='seal'?.059:0);
+  }else if(thing.shape==='teaWhisk'){
+    u=0;v=.152;y=thing.y;
+  }else if(thing.shape==='sushiStation'){
+    v=.031*side;
   }else if(thing.shape==='draftTaps'){
     u=['tap','topOff','settle'].includes(action)?0:width/2+.12;
     v=.06;y=thing.y;
@@ -124,11 +132,14 @@ function startWork(v,worker,station,step,action,duration,phase,item,level=[0,1])
   const [x,z]=roomPoint(v.view.plan,spot.a,spot.b);
   const ware=step.ware??WARE[step.at],cup=servingFor(item,true);
   const preparingDrink=!!drinkStyle(typeof item==='string'?item:item?.preparation||item?.name);
-  const work={task,duration,action,x,z,y:(v.view.floor||0)+spot.y,ware,cup:preparingDrink?cup:'cup',
+  const work={task,duration,action,x,z,y:(v.view.floor||0)+spot.y,ware,cup:cup==='drink-boba'?'drink-boba-open':preparingDrink?cup:'cup',
     level,drink:preparingDrink,pack:preparingDrink && /soda-can|soda-bottle|water|ginger-beer|soju|drink-wine$/.test(cup)?cup:null,station:station.thing.shape};
   worker.preparation=work;v.preparing=worker;
   // Cups in a worker's hand and machine fittings already supply their vessel.
-  if(ware && (!preparingDrink || ['pot','bowl'].includes(ware)) && !(ware==='cup' && work.pack)){
+  if(action==='seal' && station.thing.shape==='teaSealer'){
+    v.ware=spot;
+    work.mesh=v.view.group?.userData.cookAt?.(spot,'filmPress',foodTone(item));
+  }else if(ware && (!preparingDrink || ['pot','bowl'].includes(ware)) && !(ware==='cup' && work.pack)){
     v.ware=spot;
     work.mesh=v.view.group?.userData.cookAt?.(spot,ware,step.tone??foodTone(item),{action,item,at:step.at,style:dishStyle(item?.preparation||item?.name)});
   }

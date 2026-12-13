@@ -1,3 +1,4 @@
+import {coffee} from './cafe-plans.js';
 import {apparel} from './apparel-plans.js';
 import { brandKey, placeName, signFor } from './places.js';
 import { fittingStock } from './shop-stock.js';
@@ -246,48 +247,6 @@ function postoffice(r, prop) {
     r.add(a, b + .30, 1.93, .08, .14, '#536772', 2.05, false);
     for (const side of [-1, 1]) r.add(a + side * .92, b + .30, .06, .07, 1.06, '#71818a', 1.01, false);
   }
-}
-
-
-
-// Keep the preparation and pickup ends of a side counter even in a shallow
-// room. The barista works from the wall side and customers approach the aisle.
-function coffee(r, prop) {
-  const bar = -r.half + 1.23, start = .59, end = Math.min(r.depth - .72, 6.45);
-  const top = 1.01, length = end - start, short = length < 3.15, machine = start + (short ? .92 : 1.58);
-  const juice = r.place.kind === 'juice';
-  r.floor = '#b7a68f'; r.wall = '#eae3d4';
-  r.light = { color:0xffe4bd, power:58, ceiling:'#ded7c8' };
-  r.finish = { floor:'stone', feature:'#4d625b', ink:'#fff2de', accent:'#be9567', title:'', line:'', zones:[juice?'JUICE BAR':'ESPRESSO BAR','WINDOW SEATS'] };
-  r.add(bar,(start+end)/2,.64,length,top,'#856a50');
-  r.add(bar,(start+end)/2,.69,length,.035,'#ded5c2',top,false);
-  r.staff(bar-.73,machine,1,0);
-  prop('showcase',bar,start+(short?.28:.52),.57,short?.48:.96,.40,'#766451',{y:top+.035, face:[1,0], solid:false, items:juice?'fruit':'pastry',felt:'#e9dbbb'});
-  prop(juice?'blenders':'espresso',bar,machine,.49,short?.63:.92,.56,'#b9c2b9',{y:top+.035,solid:false,face:[-1,0]});
-  const pickup = short ? start+1.46 : end-.26;
-  prop('cup',bar+.12,pickup,.18,.18,.095,'#f4edde',{y:top+.035,solid:false,pickup:true});
-  r.add(bar+.12,pickup+(short?.115:-.27),.13,.055,.17,'#40504c',top+.035,false);
-  prop('register',bar,short?end-.27:Math.min(end-.53,machine+.77),.38,.36,.38,'#41494a',{y:top+.035,solid:false});
-  r.add(r.half-.26,1.48,.45,1.72,.065,'#967556',.94);
-  for (let b=.98;b<Math.min(r.depth-.42,2.18);b+=.81) r.seat(r.half-.81,b,1,0,.28,'#59665c',.36,.36,.73);
-  for (let b=3.2;b<r.depth-.73;b+=2.10) {
-    const a=r.half-.69;
-    r.add(a,b,.78,.64,.74,'#ad8967',0,true,'table');
-    for(const side of [-1,1]) r.seat(a,b+side*.62,0,-side,0,'#51645c');
-    if (b<4)prop('cup',a+.12,b,.18,.18,.095,'#f4edde',{y:.74,solid:false});
-  }
-  // Coffee retail below the menu, with folded bags, labels and a lower shelf.
-  const merchWidth=Math.min(r.width-1.2,2.8), back=r.depth-.17;
-  for(const up of [.94,1.46]){
-    r.add(0,back,merchWidth,.30,.048,'#947053',up,false);
-    for(let i=0;i<5;i++){
-      const a=(i-2)*merchWidth*.178, pack=juice?'#8f9e72':i%2?'#af7955':'#c19c70';
-      r.add(a,back,.16,.095,.22,pack,up+.048,false);
-      r.add(a,back+.012,.166,.062,.026,pack,up+.267,false);
-      r.add(a,back-.049,.094,.004,.092,i%2?'#e0d8b9':'#495a53',up+.115,false);
-    }
-  }
-  for(let b=start+.19;b<end-.14;b+=.15)r.add(bar+.323,b,.026,.037,.70,'#715540',.16,false);
 }
 
 function jewelry(r, prop) {

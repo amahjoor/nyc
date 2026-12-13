@@ -24,6 +24,32 @@ test('menu items select the actual working sequence even on a shared fixture',()
   assert.deepEqual(actions('sushi'),['spread','place','roll','slice','place']);
 });
 
+test('the barista keeps a level open cup under the moving film press without folding a wrist backward',()=>{
+  const mesh={position:new Vector3()},instance=new Matrix4().makeRotationY(1.38).setPosition(31,4,19);
+  for(const height of [1.51,1.69,1.92])for(const gap of [.368,.49,.641]){
+    const rig=createRig(meta,{height});
+    const at=new Vector3(0,1.104,gap).applyMatrix4(instance);
+    const work={action:'seal',station:'teaSealer',task:{},duration:1.5,level:[1,1],drink:true,
+      cup:'drink-boba-open',ware:'cup',x:at.x,y:at.y,z:at.z,mesh};
+    for(let i=1;i<9;i++){
+      work.task.time=1.5*(1-i/9);
+      const pose=fitPose(motion,rig,motion.sample('idle',i*.1));
+      const [cup]=fitPrepHands(rig,pose,work,instance);
+      assert.ok(isServing(cup.tool));
+      for(const side of ['l','r']){
+        const wrist=rig.index.get('hand_'+side), q=rig.bones[wrist].q;
+        const angle=Math.abs(pose.q[wrist].reduce((a,n,j)=>a+n*q[j],0));
+        assert.ok(angle>Math.cos(Math.PI/6),'wrist bend < 60 degrees');
+      }
+      if(i===4||i===5){
+        const centre=new Vector3(0,1.104,gap-.011).applyMatrix4(instance);
+        assert.ok(cup.point.distanceTo(centre)<.011);
+        assert.ok(Math.abs(mesh.position.y+.051)<.003);
+      }
+    }
+  }
+});
+
 test('both grip centres reach the working area across heights and rotated counters',()=>{
   const instance=new Matrix4().makeRotationY(-1.23).setPosition(8,2,-14);
   const anchor=new Vector3(0,1,.37).applyMatrix4(instance);

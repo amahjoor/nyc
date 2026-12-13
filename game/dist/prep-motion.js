@@ -2,7 +2,7 @@
 // away from their apron. Tool origins are inside the hand at the grip.
 import { Vector3, Quaternion, Euler, Matrix4 } from './vendor/three.module.min.js';
 import { qmul,qaxis,qinv,qrot,qslerp } from './body.js';
-import { fingerPose,pinchOffset } from './hand-poses.js';
+import { fingerPose,pinchOffset,fingertipOffset } from './hand-poses.js';
 import { portionKey } from './food-catalog.js';
 import { limbFit } from './limb-fit.js';
 
@@ -90,7 +90,9 @@ export const techniques={
   tap:a=>fill(a,-Math.PI/4*(1-a.p)),topOff:a=>fill(a),settle:()=>pair(rest(1),rest(-1)),
   dispense:a=>fill(a), open:a=>cap(a,a.pack||'prepBottle'),uncork:a=>cap(a,'prepWineBottle'),
   steep:a=>pair(rim(.08),hand(.017,.18+.022*a.wave,0,'pinch')),
-  seal:a=>pair(holder(.066,a.cup),hand(.073,.149-.025*a.arch,-.01,'support')),
+  seal:a=>a.press?pair(
+    hand(.025,.056,-.011-.089*(1-a.arch),'wrap',a.cup),
+    hand(-.086,.31,-.099+.032*smooth(a.p*3),'point')):pair(holder(.066,a.cup),hand(.073,.149-.025*a.arch,-.01,'support')),
   blend:a=>pair(hand(0,a.blender?.427:.236,0,'support'),hand(-.035,.071,-.105,'point')),
   juice:a=>pair(hand(.072,.14,-.02,'support'),hand(0,.248-.065*a.arch,.005,'wrap','prepPusher')),
   crank:a=>pair(rim(.10),hand(-.084,.15+.046*a.cos,-.032+.046*a.wave,'wrap'))
@@ -100,36 +102,110 @@ export function prepHands(work){
   const p=clamp(1-work.task.time/work.duration),angle=2*Math.PI*(work.duration-work.task.time)*({whisk:4,shake:3,slice:1.55,chop:2.7}[work.action]||1.3);
   const arch=Math.sin(Math.PI*p);
   return techniques[work.action]({p,arch,wave:Math.sin(angle),cos:Math.cos(angle),lift:(1-Math.cos(angle))*.5,
-    height:wareHeight[work.ware]??.025,drink:work.drink,blender:work.station==='blenders',cup:work.cup,pack:work.pack});
+    height:wareHeight[work.ware]??.025,press:work.station==='teaSealer',drink:work.drink,blender:work.station==='blenders',cup:work.cup,pack:work.pack});
 }
 
 // Fit the grip centre, not the wrist joint, to each target. Return actual
 // contact points after reach limiting so a utensil always follows its hand.
 export function fitPrepHands(rig,pose,work,matrix){
-  const {frame,solve}=limbFit(rig,pose),inverse=matrix.clone().invert();
-  const anchor=new Vector3(work.x,work.y,work.z).applyMatrix4(inverse);
+  const {frame,solve,pronate}=limbFit(rig,pose),inverse=matrix.clone().invert();
+  const carrying=work.stage==='carry';
+  const anchor=carrying?new Vector3():new Vector3(work.x,work.y,work.z).applyMatrix4(inverse);
   const scale=new Vector3().setFromMatrixScale(matrix).x;
   const yaw=new Quaternion().setFromRotationMatrix(new Matrix4().extractRotation(matrix));
-  const hands=prepHands(work),props=[];
+  let hands=prepHands(work);
+  const props=[];
   let source,receiving;
   const p=clamp(1-work.task.time/work.duration);
   const [before,after]=work.level||[0,1];
   const level=Math.round(8*(before+(after-before)*smooth(p)))/4;
-  const engage=smooth(Math.min(p,1-p)*work.duration/.14);
+  const mat=work.mesh?.userData?.makisu;
+  let engage=mat?(work.action==='spread'?smooth(p*work.duration/.304):
+    work.action==='slice'?smooth((1-p)*work.duration/.263):1):smooth(Math.min(p,1-p)*work.duration/.14);
+  const serving=work.stage==='pass' && work.slice;
+  if(work.slice){
+    const pan=work.stage==='case',blend=pan?smooth((p-.438)/.534):carrying?1:serving?1-smooth(p/.553):
+      1-smooth(p/.251)+smooth((p-.728)/.268);
+    // The origin is the middle of the peel blade. The grips are behind
+    // it by the same distances in the tool model, regardless of stature.
+    if(pan){
+      anchor.z-=.099*(1-smooth(p/.31))/scale;
+      anchor.y+=.003/scale;
+    }else if(serving){
+      anchor.z-=.158*smooth((p-.557)/.339)/scale;
+      anchor.y+=.009/scale;
+    }else if(!carrying){
+      // Leave the square on the stone, pull the blade back clear, then
+      // slip it under the crust once more before bringing the peel out.
+      const empty=smooth((p-.256)/.159)*(1-smooth((p-.569)/.16));
+      anchor.z+=.096/scale;
+      anchor.z=Math.max(anchor.z,.661/scale);
+      anchor.z-=(.189+.014*Math.sin(Math.PI*8*p))*empty/scale;
+      anchor.y+=(-.007+.004*empty)/scale;
+    }
+    anchor.lerp(new Vector3(.021,1.122,.649).multiplyScalar(rig.scale),blend);
+    anchor.y+=.048*Math.sin(Math.PI*blend)/scale;
+    // Bring a retracted handle alongside the ribs, clear of the apron.
+    // The rear hand slides up the shaft before the elbow folds inward.
+    const tucked=smooth((.652-anchor.z*scale)/.146);
+    anchor.x-=.096*tucked/scale;
+    anchor.z=Math.max(anchor.z,.539/scale);
+    engage=pan?smooth(p/.151):serving?1-smooth((p-.814)/.186):1;
+    hands=pair(hand(0,.014,-.167,'wrap','prepPeel'),hand(0,.014,-.349+.067*tucked,'wrap'));
+  }
   // Hinge at the waist to keep a tall worker's elbows bent above a low board.
   const spine=rig.index.get('spine_01'),parent=frame(rig.bones[spine].parent).q;
-  const lean=clamp((anchor.z-.24)*1.9+(1.02-anchor.y)*.7)*.69*engage;
+  const reach=anchor.z-(work.slice?.167/scale:0);
+  const lean=clamp((reach-.39)*2.69+(1.11-anchor.y)*.91)*(work.slice?.212:.434)*engage;
   pose.q[spine]=qmul(qmul(qmul(qinv(parent),qaxis([1,0,0],lean)),parent),pose.q[spine]);
-  if(work.mesh){
+  // Drop the gaze to the contact. On the walk between stations the
+  // carrier looks ahead over the blade, then back to the next surface.
+  const look=carrying?.069:Math.min(.431,Math.max(.061,.638*(1.57*rig.scale-anchor.y)-lean*.54));
+  const down=engage*(look+.019*Math.sin(work.task.time*3.4));
+  for(const [name,weight] of [['neck_01',.41],['Head',.59]]){
+    const i=rig.index.get(name),basis=frame(rig.bones[i].parent).q;
+    pose.q[i]=qmul(qmul(qmul(qinv(basis),qaxis([1,0,0],down*weight)),basis),pose.q[i]);
+  }
+  if(mat){
+    const heading=Math.atan2(matrix.elements[8],matrix.elements[10]);
+    const {at,top,lift,shift,arrive,made}=mat(p,heading);
+    const press=(x,y,z)=>({...hand(x,y,z,'support'),press:true});
+    // Keep the working posture between successive actions. Each new
+    // grip travels from the last job before taking the weight.
+    const join=smooth(p/.155);
+    const lerp=(a,b)=>a+(b-a)*join;
+    if(work.action==='spread'){
+      const z=-.104+.169*made;
+      hands=pair(...[1,-1].map(s=>press(.064*s,.036+.005*Math.cos(6*Math.PI*p),z+.008*s)));
+    }else if(work.action==='place'){
+      hands=pair(...[1,-1].map(s=>hand(lerp(.063*s,shift+.062*s),
+        lerp(.051,.042+lift)+.079*Math.sin(Math.PI*join),lerp(.048,arrive-.058),'pinch')));
+    }else if(work.action==='roll'){
+      hands=pair(...[1,-1].map(s=>press(.064*s,lerp(.052,top+.016)+.036*Math.sin(Math.PI*join),lerp(-.058,at))));
+    }else if(work.action==='slice'){
+      const stroke=5*clamp((p-.058)/.843),cut=Math.min(4,Math.floor(stroke)),beat=stroke-cut;
+      const high=Math.cos(beat*Math.PI)**2;
+      hands=pair(press(lerp(.064,.092),.076,.071),
+        hand(-.066+.033*cut,.043+.074*high,-.063+.027*Math.sin(beat*Math.PI),'wrap','prepKnife'));
+    }
+  }else if(work.mesh){
     const height=work.action==='toss'?hands.l.y-.105:work.action==='drain'||work.action==='lower'?hands.r.y-.20:0;
-    work.mesh.position.y=height;
+    const press=work.action==='seal' && work.station==='teaSealer';
+    work.mesh.position.y=press?-.051*smooth((p-.24)/.21)*smooth((.76-p)/.21):height;
   }
   for(const side of ['l','r']){
     const h=hands[side],sign=side==='l'?1:-1,id=name=>rig.index.get(name+'_'+side);
+    // Let each collarbone advance on a long reach before the elbow
+    // runs out of travel. The shoulder stays relaxed on nearer jobs.
+    const clav=id('clavicle');
+    const extension=smooth((anchor.z+(work.slice?h.z/scale:0)-.395*rig.scale)/(.286*rig.scale))*engage;
+    const basis=frame(rig.bones[clav].parent).q;
+    const push=qaxis([0,1,0],-sign*.417*extension);
+    pose.q[clav]=qmul(qmul(qmul(qinv(basis),push),basis),pose.q[clav]);
     const tilt=new Quaternion().setFromEuler(new Euler(h.pitch,0,h.tilt));
     const target=anchor.clone().add(new Vector3(h.x,h.y,h.z).divideScalar(scale));
     const i=id('hand'),knuckle=rig.bones[id('middle_01')].t;
-    const grip=h.grip==='pinch'?pinchOffset(rig,side):knuckle.map((v,k)=>v*.73+(k===0 && h.grip==='wrap'?sign*.025:0));
+    const grip=h.press?fingertipOffset(rig,side):h.grip==='pinch'?pinchOffset(rig,side):knuckle.map((v,k)=>v*.73+(k===0 && h.grip==='wrap'?sign*.025:0));
     const restQ=rig.world[i].q;
     const toward=new Vector3(...qrot(restQ,knuckle)).normalize();
     const direction=new Vector3(-sign*.24,h.grip==='support'?-.24:-.47,.78).normalize().applyQuaternion(tilt);
@@ -139,10 +215,25 @@ export function fitPrepHands(rig,pose,work,matrix){
     const normal=new Vector3(inward?-sign:0,inward?-.22:-1,0).applyQuaternion(tilt);
     for(const v of [palm,normal])v.addScaledVector(direction,-v.dot(direction)).normalize();
     const twist=Math.atan2(direction.dot(palm.clone().cross(normal)),palm.dot(normal));
-    const wrist=qmul(qaxis(direction.toArray(),twist),aligned);
-    target.sub(new Vector3(...qrot(wrist,grip)));
+    let wrist=qmul(qaxis(direction.toArray(),twist),aligned);
     const joints=[id('upperarm'),id('lowerarm'),i],base=joints.map(j=>pose.q[j]);
-    solve(id('upperarm'),id('lowerarm'),i,target,wrist,new Vector3(sign*.67,-1,-.48));
+    // Share the axial rotation with the forearm. When a bent wrist
+    // would turn too far back, shorten the wrist rotation and solve
+    // the arm again around the same point in the palm.
+    const goal=new Vector3();
+    for(let iteration=0;iteration<3;iteration++){
+      goal.copy(target).sub(new Vector3(...qrot(wrist,grip)));
+      solve(joints[0],joints[1],i,goal,wrist,new Vector3(sign*.752,-1,-.465));
+      pronate(joints[1],i,.89);
+      const neutral=rig.bones[i].q;
+      const delta=qmul(qinv(neutral),pose.q[i]);
+      const angle=2*Math.acos(Math.min(1,Math.abs(delta[3])));
+      if(angle<=.66 || iteration===2)break;
+      const bend=.66+.15*Math.tanh((angle-.66)/.15);
+      const limited=qslerp(neutral,pose.q[i],bend/angle);
+      wrist=qmul(frame(joints[1]).q,limited);
+      for(let j=0;j<3;j++)pose.q[joints[j]]=base[j];
+    }
     for(const [k,j] of joints.entries())pose.q[j]=qslerp(base[k],pose.q[j],engage);
     for(const [joint,q] of fingerPose(rig,h.grip,side))pose.q[joint]=qslerp(pose.q[joint],q,engage);
     if(h.tool){
@@ -150,6 +241,11 @@ export function fitPrepHands(rig,pose,work,matrix){
       const atWork=actual.p.add(new Vector3(...qrot(actual.q,grip))).applyMatrix4(matrix);
       const rotation=yaw.clone().multiply(new Quaternion(...qmul(actual.q,qinv(wrist)))).multiply(tilt);
       let tool=h.tool;
+      if((work.slice||mat) && engage<.55)continue;
+      if(work.slice && tool==='prepPeel' && (work.stage!=='case' || p>.309) && (!serving || p<.557)){
+        const blade=new Vector3(0,-.014,.167).applyQuaternion(rotation).add(atWork);
+        if(work.stage!=='oven'||p<.256||p>.729)work.slice.lift(blade,rotation);
+      }
       if(tool===work.cup){
         // The model origin is its foot. Grip the bowl or stem as appropriate.
         const stem=/wine|martini|champagne|cocktail/.test(tool);

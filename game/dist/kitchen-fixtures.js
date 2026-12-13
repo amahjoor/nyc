@@ -45,6 +45,11 @@ const decanter=(t,u,v,up,trim)=>{
 
 /** What a cook has on the go: `more.ware` picks one, `tone` colours the food in it. */
 const WARES={
+  filmPress(t,tone){
+    t.post(0,0,.021,.052,.197,'#b5b7b1');
+    t.disc(0,0,.066,.019,.187,'#303638');
+    t.disc(0,0,.056,.005,.182,mix(tone,'#fff1d3',.72));
+  },
   pan(t,tone){
     flames(t,0,0,.104,0,8,.014);
     t.disc(0,0,.125,.04,.029,'#3a3e40');t.disc(0,0,.114,.003,.069,'#232627');t.disc(0,0,.098,.007,.069,tone);
