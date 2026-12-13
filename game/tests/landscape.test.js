@@ -2,13 +2,38 @@ import test from 'node:test';
 import { StreetObjects } from '../dist/street-objects.js';
 import assert from 'node:assert/strict';
 import * as THREE from '../dist/vendor/three.module.min.js';
-import { prepareTerrain, sampleTerrain, buildTerrainGeometry, buildWaterGeometry, buildCanopyGeometry, waterContact, reviewedWaterFeatures, Landscape } from '../dist/landscape.js';
+import { prepareTerrain, sampleTerrain, buildTerrainGeometry, partitionTerrain, buildWaterGeometry, buildCanopyGeometry, waterContact, reviewedWaterFeatures, Landscape } from '../dist/landscape.js';
 
 const bounds = (minX = 0, maxX = 10, minZ = 0, maxZ = 10) => ({ minX, maxX, minZ, maxZ });
 const grid = (overrides = {}) => ({ version: 1, bounds: bounds(), width: 2, height: 2, heights: [0, 10, 20, 30], units: 'meters', verticalDatum: 'NAVD88', sourceId: 'official-dem', ...overrides });
 const close = (actual, expected, tolerance = 1e-5) => assert.ok(Math.abs(actual - expected) <= tolerance, `${actual} should be ${expected}`);
 const water = { id: 'pond', sourceId: 'official-hydrography', polygon: [[0, 0], [10, 0], [10, 10], [0, 10]], holes: [[[4, 4], [6, 4], [6, 6], [4, 6]]], elevation: 3 };
 const crown = { id: 'crown-1', sourceId: 'lidar-crowns', polygon: [[0, 0], [4, 0], [4, 4], [0, 4]], holes: [], maxHeight: 14, p10Height: 4, baseElevation: 7 };
+
+test('partitioning a rotated terrain grid preserves every triangle, hole and shared normal', () => {
+  const terrain=prepareTerrain(grid({width:9,height:7,frame:{x:2,z:3,cos:.8,sin:.6},
+    heights:Array.from({length:63},(_,i)=>i%11===0 ? null : (i*i)%17)}));
+  const full=buildTerrainGeometry(terrain), tiles=partitionTerrain(terrain,3);
+  const triangles = geometry => {
+    const index=geometry.index.array, result=[];
+    for(let i=0; i<index.length; i+=3) result.push(index.slice(i,i+3).join(','));
+    return result;
+  };
+  assert.equal(tiles.length,6);
+  assert.deepEqual(tiles.flatMap(triangles).sort(),triangles(full).sort());
+  for(const piece of tiles) {
+    assert.equal(piece.attributes.position, tiles[0].attributes.position);
+    assert.equal(piece.attributes.normal, tiles[0].attributes.normal);
+    assert.deepEqual(piece.attributes.normal.array, full.attributes.normal.array);
+    for(const i of piece.index.array) {
+      const p=new THREE.Vector3().fromBufferAttribute(piece.attributes.position,i);
+      assert.ok(piece.boundingBox.containsPoint(p));
+      assert.ok(piece.boundingSphere.distanceToPoint(p)<1e-6);
+    }
+    piece.dispose();
+  }
+  full.dispose();
+});
 
 test('terrain datum, coordinate direction, edge nodes and slope follow the measured source', () => {
   const terrain = prepareTerrain(grid());

@@ -70,12 +70,45 @@ export function buildTerrainGeometry(terrain) {
     positions.set([x, finite(terrain.renderedHeights[i]) ? terrain.renderedHeights[i] : 0, z], i * 3);
     if (row === terrain.height - 1 || column === terrain.width - 1) continue;
     const a = i, b = i + 1, c = i + terrain.width, d = c + 1;
-    for (const triangle of [[a, c, b], [b, c, d]]) if (triangle.every(index => finite(terrain.renderedHeights[index]))) indices.push(...triangle);
+    const heights = terrain.renderedHeights;
+    if (finite(heights[b]) && finite(heights[c])) {
+      if (finite(heights[a])) indices.push(a, c, b);
+      if (finite(heights[d])) indices.push(b, c, d);
+    }
   }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));geometry.setIndex(indices);
   geometry.computeVertexNormals();geometry.computeBoundingSphere();geometry.userData.sourceId = terrain.sourceId;
   return geometry;
+}
+
+// The borough-wide grid has missing measurements along the shore. Partition
+// its existing triangles for frustum culling, retaining the exact holes and
+// the shared vertex normals on both sides of every tile boundary.
+export function partitionTerrain(terrain, cells = 96) {
+  const full = buildTerrainGeometry(terrain), {position, normal} = full.attributes;
+  const columns = Math.ceil((terrain.width - 1) / cells), tiles = new Map();
+  const indices = full.index.array, p = new THREE.Vector3();
+  for (let i = 0; i < indices.length; i += 3) {
+    const a = indices[i], b = indices[i+1], c = indices[i+2];
+    // Both triangles have a vertex at the northern and western extremes.
+    const col = Math.min(a % terrain.width, b % terrain.width, c % terrain.width);
+    const key = Math.floor(a / (terrain.width * cells)) * columns + Math.floor(col / cells);
+    let tile = tiles.get(key);
+    if (!tile) {
+      tile = {bounds: new THREE.Box3(), indices: []};
+      tiles.set(key, tile);
+    }
+    tile.indices.push(a,b,c);
+    for (let k = i; k < i+3; k++) tile.bounds.expandByPoint(p.fromBufferAttribute(position, indices[k]));
+  }
+  return Array.from(tiles.values(), tile => {
+    const part = new THREE.BufferGeometry();
+    part.setAttribute('position', position); part.setAttribute('normal', normal); part.setIndex(tile.indices);
+    part.boundingBox = tile.bounds; part.boundingSphere = tile.bounds.getBoundingSphere(new THREE.Sphere());
+    part.userData.sourceId = terrain.sourceId;
+    return part;
+  });
 }
 
 function polygonParts(feature) {
@@ -556,7 +589,12 @@ export class Landscape {
     this.stairOpenings?.clip(material);
     // A large region is drawn in pieces, the far ones coarsely (see terrain-chunks.js).
     const chunks = regionId && terrain.width * terrain.height > 200_000 && terrain.renderedHeights.every(finite) ? buildTerrainChunks(terrain) : null;
-    const mesh = chunks ? new THREE.Group() : new THREE.Mesh(buildTerrainGeometry(terrain), material);
+    const partition = !regionId && terrain.width * terrain.height > 200_000;
+    const mesh = chunks || partition ? new THREE.Group() : new THREE.Mesh(buildTerrainGeometry(terrain), material);
+    if (partition) for (const geometry of partitionTerrain(terrain)) {
+      const piece = new THREE.Mesh(geometry, material);
+      piece.receiveShadow = true; piece.matrixAutoUpdate = false; mesh.add(piece);
+    }
     for (const chunk of chunks || []) for (const level of ['fine', 'coarse']) {
       const piece = new THREE.Mesh(chunk[level], material);piece.receiveShadow = true;piece.visible = level === 'coarse';piece.matrixAutoUpdate = false;chunk[level + 'Mesh'] = piece;mesh.add(piece);
     }
