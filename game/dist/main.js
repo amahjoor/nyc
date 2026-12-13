@@ -3775,12 +3775,36 @@ function updateEntryTitle(){
   title.classList.toggle('leaving',left<.55);
 }
 
+// Changing the render scale resets the WebGL drawing buffer. Decide the
+// tier from the previous frame's duration before drawing the next one.
+function sampleFrameTime(elapsedSeconds){
+  if(started && !paused && !mapOpen && !cityView && !traveling && !switchShot.active && !document.hidden && elapsedSeconds>0){
+    sampledSeconds+=elapsedSeconds;sampledFrames++;
+    if(sampledSeconds>=1){recentFrameMs=1000*sampledSeconds/sampledFrames;sampledSeconds=sampledFrames=0;}
+    if(graphicsQuality!==graphicsTiers[0]){
+      // One long load or a return from a background tab must not decide the tier.
+      const sample=Math.min(.1,elapsedSeconds);
+      qualityTimer+=sample;
+      if(qualityTimer>0 && elapsedSeconds>1/24)slowSeconds+=sample;
+      if(qualityTimer>=5){
+        if(slowSeconds>qualityTimer*.64){
+          graphicsQuality=graphicsTiers[graphicsTiers.indexOf(graphicsQuality)-1];
+          applyQuality();saveDisplaySettings();
+          announce('Switched to '+graphicsQuality+' graphics for smoother streets.');
+        }
+        qualityTimer=slowSeconds=0;
+      }
+    }
+  }
+}
+
 function frame(now) {
   requestAnimationFrame(frame);
   // A death or an arrest is watched at a third of the speed.
   const elapsedSeconds=Math.max(0,(now-(lastFrame||now))/1000);
   const frameSeconds=Math.min(.25,elapsedSeconds);
   const dt=frameSeconds*(sim?.ending ? .36 : 1);lastFrame=now;
+  sampleFrameTime(elapsedSeconds);
   frameCalm.note(elapsedSeconds);
   onlineLobby?.frame(now,frameSeconds);
   updateUsePress();
@@ -4278,24 +4302,6 @@ function frame(now) {
   if(unseen)for(const thing of unseen)thing.visible=true;
   if(phoneCameraActive()){
     phoneLens?.preview({renderer,scene,view:camera,canvas:$('phone-lens'),player:sim.player,eye:playerBody?.eyePosition(lensEye),facing:phone.facing,body:playerBody?.mesh??avatar,hide:phoneHand?.group});
-  }
-  if(started && !paused && !mapOpen && !cityView && !traveling && !document.hidden && elapsedSeconds>0){
-    sampledSeconds+=elapsedSeconds;sampledFrames++;
-    if(sampledSeconds>=1){recentFrameMs=1000*sampledSeconds/sampledFrames;sampledSeconds=sampledFrames=0;}
-    if(graphicsQuality!==graphicsTiers[0]){
-      // One long load or a return from a background tab must not decide the tier.
-      const sample=Math.min(.1,elapsedSeconds);
-      qualityTimer+=sample;
-      if(elapsedSeconds>.035)slowSeconds+=sample;
-      if(qualityTimer>=5){
-        if(slowSeconds>qualityTimer*.64){
-          graphicsQuality=graphicsTiers[graphicsTiers.indexOf(graphicsQuality)-1];
-          applyQuality();saveDisplaySettings();
-          announce('Switched to '+graphicsQuality+' graphics for smoother streets.');
-        }
-        qualityTimer=slowSeconds=0;
-      }
-    }
   }
 }
 
