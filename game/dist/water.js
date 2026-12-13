@@ -135,12 +135,12 @@ void main() {
 	vec3 sky = reflectedSky.rgb;
 	// The city standing over the water, pushed about by the ripples.
 	vec3 scene = sky;
-	if ( uMirror > 0.5 ) {
+	if ( uMirror > 0.0 ) {
 		vec2 uv = vWaterMirror.xy / vWaterMirror.w + slope * vec2( 0.05, 0.09 ) * uChop;
 		vec4 hit = texture2D( tMirror, clamp( uv, 0.001, 0.999 ) );
 		vec2 edge = min( uv, 1.0 - uv );
 		float inFrame = smoothstep( 0.0, 0.025, min( edge.x, edge.y ) );
-		scene = mix( sky, hit.rgb, hit.a * inFrame );
+		scene = mix( sky, hit.rgb, hit.a * inFrame * uMirror );
 	}
 	// The sun's glitter path: a tight highlight scattered by every facet.
 	float glint = max( dot( mirrored, uNycSunDir ), 0.0 );
@@ -213,6 +213,36 @@ export function shorelineQuery(polygons) {
   };
 }
 
+// At street height the skyline in a distant river covers almost no pixels.
+// Keep the sky reflection and fade in the extra city pass near actual banks.
+// Cache the closest point for a short walk, including along narrow inlets.
+function mirrorCoverage(polygons, inLand) {
+  let lastX = Infinity, lastZ = Infinity, bankX, bankZ;
+  return ({x, y, z}) => {
+    if (y >= 90) return 1;
+    if (Math.abs(x - lastX) + Math.abs(z - lastZ) > 24) {
+      lastX = x; lastZ = z; bankX = x; bankZ = z;
+      if (inLand(x,z)) {
+        let closest = Infinity;
+        for (const polygon of polygons) {
+          const b = polygon.bounds;
+          if (x < b.minX || x > b.maxX || z < b.minZ || z > b.maxZ) continue;
+          for (const ring of [polygon.outer, ...polygon.holes]) {
+            for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+              const ax = ring[j][0], az = ring[j][1], dx = ring[i][0] - ax, dz = ring[i][1] - az;
+              const t = THREE.MathUtils.clamp(((x-ax)*dx + (z-az)*dz) / (dx*dx + dz*dz || 1), 0, 1);
+              const px = ax + t*dx, pz = az + t*dz, d2 = (x-px)**2 + (z-pz)**2;
+              if (d2 < closest) { closest = d2; bankX = px; bankZ = pz; }
+            }
+          }
+        }
+      }
+    }
+    const inland = THREE.MathUtils.smoothstep(Math.hypot(x-bankX, z-bankZ), 215, 380);
+    return 1 - inland * (1 - THREE.MathUtils.smoothstep(y, 40, 90));
+  };
+}
+
 /**
  * @param {object} options scene; borough outlines; the city's bounds; the sky panorama texture.
  */
@@ -254,6 +284,7 @@ export function createWater({ scene, boroughs, bounds, panorama = null, stairOpe
   const normal = new THREE.Vector3(0, 1, 0), plane = new THREE.Vector3(0, WATER_LEVEL, 0);
   const reflectedPlane = new THREE.Plane(), clip = new THREE.Vector4(), corner = new THREE.Vector4();
   const inLand = shorelineQuery(polygons), inCity = shorelineQuery(harborLimits);
+  const coverage = mirrorCoverage(polygons, inLand);
   return {
     mesh, material, waterfront,
     /** True where the shoreline says dry land. */
@@ -309,6 +340,10 @@ export function createWater({ scene, boroughs, bounds, panorama = null, stairOpe
     renderMirror(renderer, scene, camera, { enabled = true, scale = .5 } = {}) {
       uniforms.uMirror.value = 0;
       if (disposed || !enabled || !waterNearby || camera.position.y < WATER_LEVEL + .4 || !supportsFloatTargets(renderer)) return false;
+      camera.updateWorldMatrix(true, false);
+      point.setFromMatrixPosition(camera.matrixWorld);
+      const weight = coverage(point);
+      if (weight <= 0) return false;
       renderer.getDrawingBufferSize(size);
       const width = Math.max(2, Math.floor(size.x * scale)), height = Math.max(2, Math.floor(size.y * scale));
       if (!mirrorTarget || mirrorTarget.width !== width || mirrorTarget.height !== height) {
@@ -317,7 +352,6 @@ export function createWater({ scene, boroughs, bounds, panorama = null, stairOpe
         mirrorTarget.texture.name = 'City mirrored in the water';
       }
       // Place a camera at the eye's reflection below the surface, looking back up.
-      point.setFromMatrixPosition(camera.matrixWorld);
       eye.subVectors(plane, point).reflect(normal).negate().add(plane);
       rotation.extractRotation(camera.matrixWorld);
       look.set(0, 0, -1).applyMatrix4(rotation).add(point);
@@ -337,10 +371,14 @@ export function createWater({ scene, boroughs, bounds, panorama = null, stairOpe
       projection[2]=clip.x;projection[6]=clip.y;projection[10]=clip.z+1;projection[14]=clip.w;
       mirrorCamera.projectionMatrixInverse.copy(mirrorCamera.projectionMatrix).invert();
       const target = renderer.getRenderTarget(), shadows = renderer.shadowMap.autoUpdate, autoClear = renderer.autoClear;
-      mesh.visible = false; renderer.shadowMap.autoUpdate = false; renderer.autoClear = true;
-      renderer.setRenderTarget(mirrorTarget); renderer.render(scene, mirrorCamera);
-      renderer.setRenderTarget(target); renderer.shadowMap.autoUpdate = shadows; renderer.autoClear = autoClear; mesh.visible = true;
-      uniforms.tMirror.value = mirrorTarget.texture; uniforms.uMirror.value = 1;
+      const visible = mesh.visible;
+      try {
+        mesh.visible = false; renderer.shadowMap.autoUpdate = false; renderer.autoClear = true;
+        renderer.setRenderTarget(mirrorTarget); renderer.render(scene, mirrorCamera);
+      } finally {
+        renderer.setRenderTarget(target); renderer.shadowMap.autoUpdate = shadows; renderer.autoClear = autoClear; mesh.visible = visible;
+      }
+      uniforms.tMirror.value = mirrorTarget.texture; uniforms.uMirror.value = weight;
       return true;
     },
     dispose() {

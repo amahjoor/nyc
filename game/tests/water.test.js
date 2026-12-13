@@ -32,6 +32,41 @@ test('a mask draws land white on black, north up, and only what is in view', () 
   assert.deepEqual(surface.calls.at(-1), ['fill', '#fff', 'evenodd'], 'holes are cut by the even-odd rule');
 });
 
+test('the city reflection follows the bank and altitude, restoring state even if drawing fails', () => {
+  const scene=new THREE.Scene(), camera=new THREE.PerspectiveCamera();
+  const water=createWater({scene,boroughs:[{polygons:[{outer:[[-700,-700],[700,-700],[700,700],[-700,700]]}]}],
+    bounds:roads.bounds,createCanvas:canvas});
+  const main={}, renderer={
+    extensions:{has:()=>true},capabilities:{},getContext(){},getDrawingBufferSize:size=>size.set(256,192),
+    shadowMap:{autoUpdate:true},autoClear:false,target:main,
+    getRenderTarget(){return this.target;}, setRenderTarget(t){this.target=t;},
+    render(scene,mirror){
+      assert.equal(water.mesh.visible,false);
+      assert.ok(mirror.position.y<0);
+      assert.notEqual(this.target,main);
+    }
+  };
+  const draw=(x,y)=>{
+    camera.position.set(x,y,0);water.update(camera.position);
+    return water.renderMirror(renderer,scene,camera);
+  };
+  assert.equal(draw(0,3),false);
+  assert.equal(water.waterNearby,true,'the wide navigation radius remains independent of the mirror');
+  assert.equal(draw(0,120),true);
+  assert.equal(draw(400,10),true);
+  const weight=water.material.uniforms.uMirror;
+  assert.ok(weight.value>0 && weight.value<1);
+  assert.equal(draw(696,3),true);
+  assert.equal(weight.value,1);
+  assert.equal(draw(820,3),true);
+  renderer.render=()=>{throw new Error('test interruption');};
+  assert.throws(()=>draw(720,3),/test interruption/);
+  assert.equal(renderer.target,main);
+  assert.equal(renderer.shadowMap.autoUpdate,true);assert.equal(renderer.autoClear,false);
+  assert.equal(water.mesh.visible,true);assert.equal(weight.value,0);
+  water.dispose();
+});
+
 test('the water publishes shoreline masks, tracks the player and knows land from sea', () => {
   const scene = new THREE.Scene(), created = [], water = createWater({ scene, boroughs, bounds: roads.bounds, createCanvas: () => { const c = canvas(); created.push(c); return c; } });
   assert.equal(created.length, 2);
