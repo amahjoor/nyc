@@ -4258,7 +4258,7 @@ function frame(now) {
   const flashed=sim.cameraFlash&&sim.elapsed-sim.cameraFlash.at<.11;
   if(flashed!==cameraFlashing){cameraFlashing=flashed;$('world').style.filter=flashed?'brightness(2.2)':'';}
   props.group.visible=crowd.mesh.visible;
-  if(props.group.visible&&!aloft)props.update(streetscape?.walks()||noStreetFurniture,lit,signs.poles);
+  if(props.group.visible&&!aloft)props.update(streetscape?.walks()||noStreetFurniture,lit,signs.poles,bikeRows);
   setVehicleLamps(gfx.state.lightsOn);
   const furnishedRooms=storefronts?.rooms;
   if(propertyLife?.active)world.roomCutaways.update([...(furnishedRooms||[]),propertyLife.active]);
@@ -4267,6 +4267,12 @@ function frame(now) {
   // Above the street nothing of its furniture is drawn; each is shown again by its own update when the view comes down.
   if(aloft)for(const thing of [crowd?.mesh,signs?.group,props?.group,subwayStairs?.group,busStops?.group,shedMesh?.mesh,diningMesh?.mesh,standMesh?.mesh,bikeDocks?.group,trashMesh?.mesh])if(thing)thing.visible=false;
   if(figures)figures.group.visible=crowd.mesh.visible;
+  streetLife.updateContacts(lit,{enabled:streetVisible&&!shotIsHigh(), cars:sim.cars,
+    people:crowd.mesh.visible?crowd.people:[],rooms:storefronts?.rooms,posedJoint:figures?.posedJoint,
+    cycles:bikeTraffic?.bicycles,docked:bikeDocks?.available,rental:sim.bike,hydrants:props.hydrants,baskets:props.bases,
+    patio:diningMesh?.mesh.visible?diningMesh.contacts:[],
+    debris:streetLitter?.mesh.visible?streetLitter.pieces:[],
+    player:subwayVisit?null:sim.player,body:playerBody});
   const unseen=shotIsHigh()?hideStreetScale():null;
   gfx.render();
   if(unseen)for(const thing of unseen)thing.visible=true;
@@ -4865,7 +4871,13 @@ async function boot() {
   sim.setActiveCity({signalHints});
   skateParks=createSkateParks({scene,heightAt:groundHeight,physics:sim.streetObjects});
   loadCourts().catch(error => console.warn('Court data unavailable', error));
-  props=createStreetProps({scene,physics:sim.streetObjects,heightAt:groundHeight});
+  props=createStreetProps({scene,physics:sim.streetObjects,heightAt:pavingHeight,
+    pavement:(x,z)=>streetscape?.surfaceAt(x,z),occupied:(x,z)=>footprints.at(x,z) ||
+      fronts.some(f=>Math.hypot(x-f.x,z-f.z)<1.9)});
+  for(const name of ['hydrants','basins']){
+    afterCityUp.then(()=>fetch('./'+name+'.bin')).then(response=>response.ok?response.arrayBuffer():null)
+      .then(buffer=>props.setInventory(name,buffer)).catch(()=>{});
+  }
   storefronts=createStorefronts({scene,roomFor,floorFor,physics:sim.streetObjects,
     groundAt:(x,z)=>roadPilot?.sampleSurface(x,z,{kind:'ground'})?.elevation??groundHeight(x,z),
     clearApproach:(x,z)=>!footprints.at(x,z) && streetscape?.surfaceAt(x,z)!=='road',

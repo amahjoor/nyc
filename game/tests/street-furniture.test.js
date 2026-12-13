@@ -81,7 +81,7 @@ test('finished cars share geometry and materials, vary by identity, and light up
   setVehicleLamps(5); const bright = lamps(a).material.emissiveIntensity; setVehicleLamps(1); assert.equal(lamps(a).material.emissiveIntensity, bright, 'input is clamped');
   setVehicleLamps(0); assert.equal(lamps(a).material.emissiveIntensity, .55);
   // Finish and lamp colour ride on the stock physical and standard shaders.
-  const paint = { vertexShader: '#include <begin_vertex>', fragmentShader: '#include <color_fragment>\n#include <emissivemap_fragment>\n#include <lights_physical_fragment>' };
+  const paint = { uniforms: {}, vertexShader: '#include <begin_vertex>', fragmentShader: '#include <color_fragment>\n#include <emissivemap_fragment>\n#include <lights_physical_fragment>' };
   createCarMaterial().onBeforeCompile(paint);
   assert.match(paint.fragmentShader, /mix\(vFinish\.x, [\d.]+, lacquer\)/); assert.match(paint.fragmentShader, /mix\(vFinish\.y, [\d.]+, lacquer\)/); assert.match(paint.fragmentShader, /material\.clearcoat \*= vFinish\.z \* nycOutside;/);
   // Seen from inside, the shell is the cabin's lining: matt, unlacquered and not the colour of the paint.
