@@ -14,14 +14,14 @@ import { PICKUP_NAMES } from '../dist/pickup-match.js';
 import { interactWithTrip, tripAction, courierBag } from '../dist/driver-work.js';
 import { parkCab } from './fixtures/parked-cab.js';
 import { createStatueOfLiberty, STATUE } from '../dist/liberty.js';
-import { carCondition, impactVehicle, PANEL } from '../dist/vehicle-damage.js';
-import { createDoorDebris, doorGlassCenter, hasAlteredGlazing } from '../dist/vehicle-detail.js';
+import * as vehicleDamage from '../dist/vehicle-damage.js';
+import * as vehicleDetail from '../dist/vehicle-detail.js';
 import { headlightSetting } from '../dist/vehicle-lights.js';
 import { renderStats, performanceName } from '../dist/vehicle-stats.js';
 import { availableCents, formatMoney, payFor, purchaseLimit } from '../dist/money.js';
 import { updateChaseHeight } from '../dist/vehicle-presentation.js';
 import { cabinSeatPoint, placeDriverCamera } from '../dist/driver-cabin.js';
-import test from 'node:test';
+import test, { afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
@@ -134,6 +134,21 @@ import { formatDistance } from '../dist/phone.js';
 
 // This is application integration QA, not a browser/GPU rendering test. The
 // actual city geometry, physics, input and HUD run; browser primitives are fake.
+// The route index yields between chunks. If the next page starts building
+// immediately its synchronous setup can starve earlier pages' background
+// tasks, keeping dozens of cloned cities alive in a full-suite run.
+const indexing=new Set();
+function trackBikeLanes(data) {
+  const ready=indexBikeLanes(data);
+  indexing.add(ready);
+  return ready;
+}
+afterEach(async()=>{
+  const outstanding=Array.from(indexing);
+  indexing.clear();
+  await Promise.all(outstanding);
+});
+
 const index = JSON.parse(readFileSync(new URL('../dist/city-index.json', import.meta.url), 'utf8'));
 const fixtureResources = new Map([[4341,'soho'],[4,'brooklyn'],[301,'queens'],[2264,'bronx'],[2737,'staten-island']]);
 const fixtureBuffers = new Map([...fixtureResources].map(([resource, name]) => {
@@ -275,7 +290,7 @@ async function bootHarness({ stored = null, displayStored = null, unavailableSto
     extraNodes.push({...index.nodes.find(node=>node.resource===resource),parent:-1});
   }
   const geometryIndex={...fixtureIndex,roots:[...fixtureIndex.roots,...extraNodes.map(node=>node.id)],nodes:[...fixtureIndex.nodes,...extraNodes]};
-  const rendererInstances = [];
+  const rendererInstances = [], timers=new Set();
   let timestamp = 1000;
   class RendererStub {
     constructor() {
@@ -347,6 +362,8 @@ async function bootHarness({ stored = null, displayStored = null, unavailableSto
       return {ok:true,arrayBuffer:async()=>geometryBuffers.get(resource).slice(0)};
     }
     assert.ok(!/^https?:/.test(url),`integration test attempted an external request: ${url}`);
+    const localRoot=new URL('../dist/',import.meta.url).href;
+    if(url.startsWith(localRoot))url='./'+url.slice(localRoot.length);
     // Packed terrain, tree records and landmark models are read as bytes.
     if(url.endsWith('.bin') || url.endsWith('.glb')){const bytes=readFileSync(new URL(`../dist/${url.replace(/^\.\//,'')}`,import.meta.url));return {ok:true,arrayBuffer:async()=>bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength)};}
     let data=JSON.parse(readFileSync(new URL(`../dist/${url.replace(/^\.\//,'')}`,import.meta.url),'utf8'));
@@ -376,7 +393,7 @@ async function bootHarness({ stored = null, displayStored = null, unavailableSto
   const context = vm.createContext({
     ...globals, performance:{now:()=>timestamp},
     THREE: { ...THREE, WebGLRenderer: RendererStub },
-    Ownership,createPropertyLife,createHousing,createAutoMarket,carPortrait,doorGlassCenter,headlightSetting,
+    Ownership,createPropertyLife,createHousing,createAutoMarket,carPortrait,headlightSetting,
     createSportsCourts, addCourtPlaces, createPickupPlay, withTeamShirt, fitBasketballHands, createPizzaShift, PICKUP_NAMES,
     vehicleName, facilityIndex, pizzaVenue,
     interactWithTrip,tripAction,courierBag,createCar, createParkedCars, createDistantTraffic, createPerson, updateCarVisuals, Simulation, TRAFFIC_SIGHT, Input, HUD, CityAudio, GameMap, bindMapZoom, Work, warmStreetModel, streetKey, createStreetIndex, createPlaceIndex, matchPresets, searchLocal, title, createPlaceLayer, createRoutePlanner,
@@ -387,14 +404,18 @@ async function bootHarness({ stored = null, displayStored = null, unavailableSto
     },
     updateChaseHeight, cabinSeatPoint, placeDriverCamera, createCityGround, worldToGeographic, atlasZoomFor, createRoadStream, nearestStreet, localDestinations, createCityNavigation,
     createStreetDetail:(manifest,options)=>createStreetDetail(manifest,{...options,now:()=>timestamp}),
-    renderStats, performanceName, availableCents, formatMoney, payFor, purchaseLimit, vehicleHandling, createDoorDebris, hasAlteredGlazing, carCondition, createCarSmoke, createCentralPark, GUN, carTop, setCarShell, nearestShotActor, shotObstruction, shotPose, traceShopShot, fitFallPose, fitPitchFeet, shared,
+    renderStats, performanceName, availableCents, formatMoney, payFor, purchaseLimit, vehicleHandling, ...vehicleDetail, ...vehicleDamage, createCarSmoke, createCentralPark, GUN, carTop, setCarShell, nearestShotActor, shotObstruction, shotPose, traceShopShot, fitFallPose, fitPitchFeet, shared,
     fingerPose, pinchOffset, setHandSource, isOpen, setOpeningHours, roomPoint, roomLocal, crossesFixture, roomRayDistance, roomOccupants, roomUnderFire, seatApproach, seatEyeOffset, seatHeight, beginRegisterTake, updateClerk, registerAction, fleeShop, inviteCustomer, populateShop, roomOccupantHit, createHumanShop:(meta,options)=>createHumanShop(meta,{...options,base:'./human/'}), createHumanMesh, createMotion, createAnimator, fitPose, gripOffsetFor, writeMovements, createFigures, loadPerson, savePerson, foodPreviewOptions,openFoodCounter,openInventory,stepCounterOrder,promptTableService,browseShop, changeClothes, ownedWearables, wearing, createStreetLitter, createStreetScans, fittedLook, patrolAppearance, carriedItems,createFoodHand,createContainerTosses,
-    createSkateParks, addSkatePlaces, skateArrival, createSportsCourts, addCourtPlaces, createStatueOfLiberty, STATUE, castWalkStyle, Landscape, RoadPilot, AbortSignal, createGraphics, createStreetLife, createCityBirds, createWater, WATER_LEVEL, BOARDINGS, TRANSPORT, transportDestination, TransportFleet, createTransportScene, setVehicleLamps, OFFICER_LOOK, createPoliceScene, createCityLife, manhattanCore, createStreetSigns, createCrowd, dress, seeded, KIT, createStreetProps, createPlaceSource, placeName, joinPlaceSources, indexFootprints, solveFrontages, createStorefronts, createInteraction, createATM, CityRides, PhoneBank, createPhoneHand, createPhone, describePlace, createFleet, createVehicleMeshLibrary, designFor, createSwitchShot, createPickerFlight, createTileStore, offersAt, shopRows, planRoom, buildRoom, roomKind, hasRoom, doorBlips, plateFor, createDemographics, characterAt, createTransitNetwork, busClock, busFare, createStreetBuses, clockTime, createBuses, createBusStops, createSheds, planSheds, createShedMesh, createDining, planDining, createDiningMesh, seatsOf, planStands, vendorOf, createStandMesh, createCollection, planTrash, createTrashMesh, aboveTheStreet, indexBikeLanes, createLaneMarkings, bikeLaneParking, createBikeTraffic, fitCyclist, PEDAL_PERIOD, createSkateboard, createBikeShare, planBikeDocks, createBikeDocks, menuFor, createSubway, createSubwayEntrances, SUBWAY_LAYER, FARE, indexKerbs, snapToKerb, grindCurb, formatDistance,
+    createSkateParks, addSkatePlaces, skateArrival, createSportsCourts, addCourtPlaces, createStatueOfLiberty, STATUE, castWalkStyle, Landscape, RoadPilot, AbortSignal, createGraphics, createStreetLife, createCityBirds, createWater, WATER_LEVEL, BOARDINGS, TRANSPORT, transportDestination, TransportFleet, createTransportScene, setVehicleLamps, OFFICER_LOOK, createPoliceScene, createCityLife, manhattanCore, createStreetSigns, createCrowd, dress, seeded, KIT, createStreetProps, createPlaceSource, placeName, joinPlaceSources, indexFootprints, solveFrontages, createStorefronts, createInteraction, createATM, CityRides, PhoneBank, createPhoneHand, createPhone, describePlace, createFleet, createVehicleMeshLibrary, designFor, createSwitchShot, createPickerFlight, createTileStore, offersAt, shopRows, planRoom, buildRoom, roomKind, hasRoom, doorBlips, plateFor, createDemographics, characterAt, createTransitNetwork, busClock, busFare, createStreetBuses, clockTime, createBuses, createBusStops, createSheds, planSheds, createShedMesh, createDining, planDining, createDiningMesh, seatsOf, planStands, vendorOf, createStandMesh, createCollection, planTrash, createTrashMesh, aboveTheStreet, indexBikeLanes:trackBikeLanes, createLaneMarkings, bikeLaneParking, createBikeTraffic, fitCyclist, PEDAL_PERIOD, createSkateboard, createBikeShare, planBikeDocks, createBikeDocks, menuFor, createSubway, createSubwayEntrances, SUBWAY_LAYER, FARE, indexKerbs, snapToKerb, grindCurb, formatDistance,
     // Bundled survey cells only: these tests stay offline.
     createStreetscape:options=>createStreetscape({...options,live:false,now:()=>timestamp}),
     createPhoneLens,
     LEVELS, levelsFor, ceilingFor, groundReach, SHOT_FOV, DRIFT, detailView, viewFromAbove,
-    setTimeout(callback, delay) { return setTimeout(callback, delay).unref(); },
+    setTimeout(callback, delay) {
+      const timer=setTimeout(()=>{timers.delete(timer);callback();},delay).unref();
+      timers.add(timer);
+      return timer;
+    },
     console: { error: error => errors.push(error), warn: () => {}, log: () => {} },
     matchMedia: () => ({ matches: coarsePointer }),
     innerWidth: 1440, innerHeight: 900, devicePixelRatio: 2,
@@ -405,6 +426,11 @@ async function bootHarness({ stored = null, displayStored = null, unavailableSto
     },
   });
   function close() {
+    // A fresh VM owns each page. Pending canvas fades and travel timeouts
+    // otherwise retain an entire disposed city until their callbacks run.
+    for(const timer of timers)clearTimeout(timer);
+    timers.clear();
+    frames.length=0;
     vm.runInContext('if(typeof gameMap!=="undefined")gameMap?.dispose?.();if(typeof navigation!=="undefined")navigation?.dispose?.();if(typeof roadPilot!=="undefined")roadPilot?.dispose();sportsCourts?.dispose();centralPark?.dispose();landscape?.dispose();streetDetail?.dispose();streetscape?.dispose();streetLife?.dispose();cityBirds?.dispose();parkedCars?.dispose();distantTraffic?.dispose();signs?.dispose();crowd?.dispose();props?.dispose();storefronts?.dispose();streetBuses?.dispose();subwayView?.dispose();subwayStairs?.dispose();busStops?.dispose();shedMesh?.dispose();diningMesh?.dispose();standMesh?.dispose();trashMesh?.dispose();bikeDocks?.dispose();water?.dispose();world?.dispose();ground?.dispose();gfx?.dispose();',context);
     for (const [key, descriptor] of original) {
       if (descriptor) Object.defineProperty(globalThis, key, descriptor);
@@ -519,7 +545,7 @@ test('a crash in the occupied cab keeps rendering through ignition, explosion an
     const pointLights=()=>scene.children.filter(child=>child.isPointLight).length;
     const lightsBefore=pointLights();
     sim.endingSeconds=.5;
-    impactVehicle(cab,38,-Math.sin(cab.angle),-Math.cos(cab.angle),sim.elapsed,
+    vehicleDamage.impactVehicle(cab,38,-Math.sin(cab.angle),-Math.cos(cab.angle),sim.elapsed,
       {x:cab.x+2*Math.sin(cab.angle),z:cab.z+2*Math.cos(cab.angle)});
     app.frames(4,50);
     assert.ok(cab.burningSince!=null && shared.uNycFire.value.w>0);
@@ -944,10 +970,10 @@ test('street view builds surveyed SoHo street surfaces and shares source imagery
     const farCar = sim.cars.find(car => car._kerb && Math.hypot(car.x - sim.player.x, car.z - sim.player.z) > 52);
     const exterior = () => scene.children.find(mesh => mesh.userData.chassis && mesh.position.x === farCar.x && mesh.position.z === farCar.z);
     assert.ok(farCar && !exterior());
-    farCar.dents = { [PANEL.front]: .1 };
+    farCar.dents = { [vehicleDamage.PANEL.front]: .1 };
     app.frames();
     assert.ok(exterior()?.userData.detail.pieces.windshield.visible, 'a cracked windshield keeps its individual mesh');
-    farCar.brokenGlass = PANEL.front;
+    farCar.brokenGlass = vehicleDamage.PANEL.front;
     app.frames();
     assert.equal(exterior()?.userData.detail.pieces.windshield.visible, false, 'a broken windshield stays missing across the street');
     farCar.dents = null;
@@ -1671,7 +1697,7 @@ test('entering a cab snaps behind its visible nose and W drives toward that nose
     assert.ok(app.camera().position.clone().sub(new THREE.Vector3(cab.x,0,cab.z)).dot(nose)<-3,
       'entry must place the camera behind the cab immediately, before another frame');
     await app.until(()=>app.window.nycGame.playerBody);
-    cab.brokenGlass = PANEL.left;
+    cab.brokenGlass = vehicleDamage.PANEL.left;
     app.frames();
     const exterior = app.renderState().scene.children.find(mesh=>mesh.userData.chassis && Math.hypot(mesh.position.x-cab.x,mesh.position.z-cab.z)<.01);
     assert.ok(exterior && !exterior.userData.detail.driver.visible);
