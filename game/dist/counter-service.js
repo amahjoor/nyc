@@ -1,3 +1,4 @@
+import {comedor} from './comedor.js';
 import { diningRoom, diningSeats } from './chinatown.js';
 // Front-of-house and kitchen fittings for walk-in takeaway and hot lunch counters.
 import {menuFor} from './menu.js';
@@ -110,7 +111,7 @@ export function furnishCounterService(r,prop,steam){
   r.wall='#e9e2d2';r.floor=steam?'#b2a58d':'#b0aba0';
   r.light={color:0xffeed6,power:69,ceiling:'#e7e4d9',recessed:true};
   r.finish={floor:'tile',feature:trim,accent:brass,ink:'#fff4d9',title:placeName(r.place),line:'',zones:[],counterService:true};
-  const plan=diningRoom(r);
+  const plan=diningRoom(r)||comedor(r,steam);
   const sideLine=plan?plan.aisle:steam && !compact && r.width>=4.4;
   if(plan){trim=plan.trim;brass=plan.brass;}
   const deskB=sideLine?(plan?.deskB??2.08):Math.max(1.92,r.depth-(plan?.inset??(compact?1.56:2.52)));
