@@ -2508,7 +2508,12 @@ export class Simulation {
       const skew = room.skew || 0;
       const da = (player.velocityX * room.tx + player.velocityZ * room.tz) * dt - skew * db;
       const b = at.b + db, a = at.a + da;
-      const passage = !view?.privateRoom && Math.abs(a+skew*b) <= DOOR / 2 - .10 && at.b >= -1.1 && b > -1.1 && b < .65;
+      // A shoulder brushing a shopper can deflect velocity toward the
+      // jamb. Check the player's intended direction before taking over
+      // from street collision. Finish any crossing already in progress.
+      const inward=-(input.moveX*room.nx+input.moveZ*room.nz);
+      const crossing=this.room || at.b> -PLAYER_RADIUS || inward>magnitude*.17;
+      const passage = crossing && !view?.privateRoom && Math.abs(a+skew*b) <= DOOR / 2 - .10 && at.b >= -1.1 && b > -1.1 && b < .65;
       if (this.room || passage && player.grounded !== false && Math.abs(player.y - view.floor) < .34) {
         let moved = passage ? { a, b } : walkRoom(room, at.a, at.b, da, db, PLAYER_RADIUS);
         if (view?.privateRoom) moved.b=Math.max(PLAYER_RADIUS,moved.b);

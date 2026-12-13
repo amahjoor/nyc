@@ -3,6 +3,7 @@
 export const GRAVITY = 9.81, WALK_SPEED = 1.85, JOG_SPEED = 3.95, RUN_SPEED = 8.6, JUMP_SPEED = 4.15;
 
 const bounded = (value, limit) => Math.max(-limit, Math.min(limit, value));
+export const BRACE_TIME=.38;
 const angleTo = (from, to) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
 
 // The runner can redirect a walking step almost immediately. At speed the
@@ -43,6 +44,13 @@ export function receiveImpulse(actor,vx,vz,{fall=false,lift=0,rest=.45,clip='stu
     vy:(previous?.vy ?? actor.vy ?? 0)+lift,grounded:false,age:0,
     fall:fall||Boolean(previous?.fall),rest,angle:previous?.angle||0,
     spin:Math.min(8,1.8+Math.hypot(vx,vz)*.42),recover:0,clip,time:0};
+  if(!r.fall && clip==='stumble'){
+    // The impact direction stays fixed as friction and collisions slow the
+    // body. Retain the actual distance travelled for the catching step.
+    const speed=Math.hypot(r.vx,r.vz);
+    r.brace={x:actor.x,z:actor.z,vx:r.vx,vz:r.vz,speed,dx:0,dz:0,
+      from:actor.clip,at:actor.time||0};
+  }
   if(r.fall){
     r.clip='knocked'; r.time=.85*r.angle/(Math.PI/2);
     const heading=actor.heading ?? actor.angle ?? 0, sx=Math.sin(heading),sz=Math.cos(heading);
@@ -52,8 +60,11 @@ export function receiveImpulse(actor,vx,vz,{fall=false,lift=0,rest=.45,clip='stu
     if(previous?.fall && previous.angle>1 && previous.forward!=null){
       r.side=previous.side;r.forward=previous.forward;
     }
-    r.spin=Math.min(9,1.8+Math.hypot(speed,lift,impact*.65)*.50);
+    // Gravity accelerates the turn. Limit the starting spin so even a
+    // fast impact leaves room for the leading arm to brace before contact.
+    r.spin=Math.min(4.2,1.18+Math.hypot(speed,lift,impact*.65)*.26);
     r.clearance=previous?.clearance||0;
+    r.down=previous?.down||0;
     r.fromHeight=previous?.fromHeight||false;
     r.rock=previous?.rock||0;
     r.rockSpeed=previous?.fall ? Math.min(3,speed*.3)+(previous.rockSpeed||0) : 0;
@@ -90,11 +101,17 @@ export function stepImpulse(actor,dt,resolve,floor) {
     r.clearance=Math.max(0,actor.y-support);
     const drag=Math.exp(-(r.grounded ? (r.fall?4:7) : .28)*h);
     r.vx*=drag;r.vz*=drag;
-    if(!r.fall){r.time=r.age+(r.poseLead||0);if(r.age>=.38 && r.grounded) break;continue;}
+    if(!r.fall){
+      if(r.brace){r.brace.dx=actor.x-r.brace.x;r.brace.dz=actor.z-r.brace.z;}
+      r.time=r.age+(r.poseLead||0);
+      if(r.age>=BRACE_TIME && r.grounded)break;
+      continue;
+    }
     // Impact rocks the torso; friction and damping settle it while the
     // limbs still carry their own momentum.
     r.rockSpeed+=(-65*r.rock-9*r.rockSpeed)*h;
     r.rock+=r.rockSpeed*h;
+    if(r.grounded && r.angle>=Math.PI/2)r.down=(r.down||0)+h;
     if(r.angle<Math.PI/2) {
       r.spin+=GRAVITY*Math.sin(r.angle)*h;
       r.angle=Math.min(Math.PI/2,r.angle+r.spin*h);
@@ -106,7 +123,7 @@ export function stepImpulse(actor,dt,resolve,floor) {
       else {r.recover+=h;r.clip='getUp';r.time=r.recover;}
     }
   }
-  if(r.grounded && (r.fall ? r.recover>=1.5 : r.age>=.38)){actor.reaction=null;actor.airborne=false;actor.vy=0;}
+  if(r.grounded && (r.fall ? r.recover>=1.5 : r.age>=BRACE_TIME)){actor.reaction=null;actor.airborne=false;actor.vy=0;}
   return true;
 }
 

@@ -722,6 +722,27 @@ test('near misses from a car or skateboard make a walker flinch and move clear',
   }
 });
 
+test('walkers anticipate a runner, leave room and ease back into their own lane',()=>{
+  for(const hz of [12,60])for(const way of [-1,1]){
+    const {frame,crowd,walker,step}=sidewalk(2.45);
+    const runner=frame.player={mode:'walk',x:1.53,y:0,z:13,velocityX:0,velocityZ:8.6,speed:8.6};
+    frame.playerContacts=true;
+    const a=walker(25,way,1.53,runner.x);
+    let close=100;
+    for(let i=0;i<7*hz;i++){
+      const x=a.x,z=a.z;
+      runner.z+=runner.velocityZ/hz;
+      step(1/hz);
+      close=Math.min(close,Math.hypot(runner.x-a.x,runner.z-a.z));
+      assert.ok(a.x>=.32 && a.x<=2.17);
+      assert.ok(Math.hypot(x-a.x,z-a.z)<=a.look.pace/hz+.00001);
+    }
+    assert.ok(close>.64,`pass at ${hz} Hz in direction ${way}: ${close}`);
+    assert.ok(Math.abs(a.x-a.lane)<.06);
+    crowd.dispose();
+  }
+});
+
 test('oncoming walkers pass on a wide sidewalk and yield in a narrow queue', () => {
   for (const hz of [12,60]) {
     const {crowd,walker,step}=sidewalk(3.4);

@@ -10,6 +10,7 @@ import { addSkatePlaces, skateArrival } from './skate-sites.js';
 import { createSportsCourts, addCourtPlaces } from './sports-courts.js';
 import { createPickupPlay } from './pickup-play.js';
 import {fitJump} from './jump-motion.js';
+import {beforeBrace,fitBrace} from './street-balance.js';
 import { withTeamShirt } from './human-looks.js';
 import { fitBasketballHands } from './basketball-motion.js';
 import { PICKUP_NAMES } from './pickup-match.js';
@@ -2209,7 +2210,7 @@ function showPlayer(dt,p,floor,eyeView,riding) {
   const carry=!p.reaction && p.mode==='walk' && !held && !take && !armed && !p.move && !p.swing ? (payment?payment.tender || 'cash':pizzaShift?.carry || courierBag(sim.mission) || p.carry) : null;
   if(grabbedPerson && !p.reaction)moves.sample('clinch',sim.elapsed,pose);
   else if((p.cover || p.stealth && p.speed<.12) && !p.move && !p.reaction && !(p.swing>0) && !gunRaised())moves.sample('crouch',sim.elapsed,pose);
-  else if(p.reaction && !ending)moves.sample(p.reaction.clip,p.reaction.time,pose);
+  else if(p.reaction && !ending)moves.sample(p.reaction.brace?'idle':p.reaction.clip,p.reaction.time,pose);
   else if(p.pickupPose && pickup?.active){
     const {clip,time,weight}=p.pickupPose;
     if(weight){
@@ -2278,6 +2279,7 @@ function showPlayer(dt,p,floor,eyeView,riding) {
   }
   const eating=mealMotion(carry),lift=eating?.lift||0;
   const eatingPlate=eating && !eating.handheld && carry.startsWith('plate-');
+  beforeBrace(p.reaction,playerFitted);
   fitPose(moves,playerBody.rig,pose,playerFitted,seat,carry,eatingPlate && !phoneHand?.amount?0:lift);
   if((striding || traversing || animator.jump) && !p.stealth && !p.cover && !grabbedPerson && !(p.guard>0) && !pickup?.active && !animator.playing){
     // Crossfade shoe corrections over the same frames as the traversal clip.
@@ -2292,6 +2294,7 @@ function showPlayer(dt,p,floor,eyeView,riding) {
   if(p.pickupHands)fitBasketballHands(playerBody.rig,playerFitted,p.pickupHands);
   if(p.mode==='bike')fitCyclist(playerBody.rig,playerFitted,bikePedal*2*Math.PI/PEDAL_PERIOD,bikeStance.footDown);
   if(p.reaction?.fall && !ending)fitFallPose(playerBody.rig,playerFitted,p.reaction,p.angle);
+  if(p.reaction?.brace && !ending)fitBrace(playerBody.rig,playerFitted,p.reaction,p.angle);
   playerBody.pose(playerFitted);
   fitStrikeContact(playerBody,sim.meleeAction);
   if(grabbedPerson){

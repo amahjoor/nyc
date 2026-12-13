@@ -1,3 +1,4 @@
+import { fitLanding } from './ground-recovery.js';
 // Passive limbs follow a falling torso. Integrate the elbow, wrist, knee and
 // ankle in metres, then fit each two-bone chain without changing its length.
 import {Vector3,Quaternion} from './vendor/three.module.min.js';
@@ -57,8 +58,9 @@ export function fitFallPose(rig,pose,r,heading=0){
   const elapsed=s.age==null?0:r.age-s.age;
   const reset=s.age==null || elapsed>.15 || elapsed<0;
   s.age=r.age;
+  if(reset)s.support=[];
   const recover=Math.min(1,(r.recover||0)/.9),weight=1-recover*recover*(3-2*recover);
-  if(weight<=0)return;
+  if(weight<=0)return fitLanding(rig,pose,r,s);
   const pelvis=rig.index.get('pelvis'),hipParent=rig.bones[pelvis].parent;
   const head=rig.index.get('Head');
   for(let i=0;i<world.length;i++){
@@ -141,4 +143,5 @@ export function fitFallPose(rig,pose,r,heading=0){
     updateJoint(rig,pose,world,c);
     aim(rig,pose,world,b,c,target);
   }
+  fitLanding(rig,pose,r,s);
 }

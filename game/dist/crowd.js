@@ -3,6 +3,8 @@ import { walkingPace } from './body-motion.js';
 import { JOG_PACE, SPRINT_PACE } from './running-motion.js';
 import {streetKey} from './npc-character.js';
 import {stepCompanion} from './companion-walk.js';
+import { passPlayer } from './passing-space.js';
+import { passingCue } from './street-balance.js';
 import { followFloor, receiveImpulse, stepImpulse } from './character-physics.js';
 // People on the sidewalks.
 //
@@ -993,7 +995,8 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
       }
       const previousS=person.s;
       if(followSidewalkRecovery(person,others,dt))return;
-      const yielding=walkSidewalk(person,at,others,onWalk,dt);
+      const yielding=!passPlayer(person,at,context.player,others,onWalk,dt) &&
+        walkSidewalk(person,at,others,onWalk,dt);
       person.s = projectRun(run,person.x,person.z).s;
       if(person.roadDetour)return;
       // If the pavement is too narrow for an oncoming pair, one gives way.
@@ -1197,6 +1200,7 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
       person.vx=r.vx; person.vz=r.vz;
       person.clip=r.clip; person.time=r.time; person.fade=0; person.once=false;
       if (!person.reaction) {
+        if(r.brace)person.clip='idle';
         if (r.fall) {
           if (person.calm || person.robbery) rejoin(person);
           else { person.state='flee'; person.mad=3; }
@@ -1900,6 +1904,8 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
           person.gaitX=THREE.MathUtils.lerp(person.gaitX??vx,vx,gaitEase);
           person.gaitZ=THREE.MathUtils.lerp(person.gaitZ??vz,vz,gaitEase);
           person.gaitSpeed=Math.hypot(person.gaitX,person.gaitZ);
+          if(Math.abs(person.x-focus.x)<14 && Math.abs(person.z-focus.z)<14)passingCue(person,others,dt);
+          else if(person.nearPass)person.nearPass=null;
         }
         if(context.enclosedSubway){person.drawn=-1;continue;}
         const look = person.look, grow = Math.min(1, person.age * 3);
