@@ -18,7 +18,7 @@ import { availableCents, formatMoney, payFor, purchaseLimit } from './money.js';
 import { createDoorDebris, doorGlassCenter, hasAlteredGlazing, vehicleShotContacts } from './vehicle-detail.js';
 import { PANEL, strikeVehicleGlass } from './vehicle-damage.js';
 import { headlightSetting } from './vehicle-lights.js';
-import { updateChaseHeight } from './vehicle-presentation.js';
+import { updateChaseHeight, clearTraffic } from './vehicle-presentation.js';
 import { cabinSeatPoint, placeDriverCamera } from './driver-cabin.js';
 import { createSwitchShot, LEVELS, levelsFor, ceilingFor, groundReach, SHOT_FOV, DRIFT } from './switch-shot.js';
 import { detailView, viewFromAbove } from './detail-view.js';

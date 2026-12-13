@@ -3,6 +3,31 @@ const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
 const bodyHeights = {coupe:1.34, suv:1.76, minivan:1.78, pickup:1.84, van:2.12};
 const approach = (value, target, rate, dt) => value + (target - value) * -Math.expm1(-rate * dt);
 
+// At eye level an approaching cab can envelop the lens, even with an
+// unobstructed player. Sample the *drawn* roof along the actual damped boom.
+// Clear it immediately, then ease back down after it leaves the frame.
+export function clearTraffic(eye, aim, chase, cars, roofAt, dt) {
+  const dx=eye.x-aim.x, dz=eye.z-aim.z, length=Math.hypot(dx,dz);
+  let lift=0;
+  if(length>.4)for(const car of cars) {
+    const x=car.x-aim.x,z=car.z-aim.z;
+    if(Math.abs(x)>length+4 || Math.abs(z)>length+4 || Math.abs((car.y||0)-aim.y)>4)continue;
+    const near=clamp((x*dx+z*dz)/(length*length),0,1);
+    if((x-near*dx)**2+(z-near*dz)**2>16)continue;
+    for(let d=length;d>.45;d-=.34) {
+      const t=d/length;
+      const roof=roofAt(car,aim.x+dx*t,aim.z+dz*t,.18);
+      if(roof==null || roof>aim.y+1.6)continue;
+      // Clear a ray to the lower back too. Just clearing the eye-to-head
+      // line lets a roof fill half the frame. Leave room for a cab light.
+      const lower=aim.y-.68,bias=.08+.38*t+(car.type==='taxi'?.16:0);
+      lift=Math.max(lift,(roof+bias-lower)/Math.max(.32,t)+lower-eye.y);
+    }
+  }
+  chase.trafficLift=Math.max(Math.min(1.9,lift),approach(chase.trafficLift||0,0,5,clamp(dt,0,.25)));
+  eye.y+=chase.trafficLift;
+}
+
 /** Visual suspension only. Measured contact heights and driving physics stay intact. */
 export function updateRide(previous, car, dt) {
   const target = { x: finite(car.x), z: finite(car.z), height: finite(car.y), pitch: finite(car.pitch), roll: finite(car.roll) };

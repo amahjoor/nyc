@@ -1,6 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {updateRide,updateChaseHeight} from '../dist/vehicle-presentation.js';
+import {updateRide,updateChaseHeight,clearTraffic} from '../dist/vehicle-presentation.js';
+
+test('a low walking camera clears a car roof immediately and settles without affecting aim',()=>{
+  const aim={x:0,y:1.6,z:0},chase={},eye={x:0,y:1.7,z:-4.4};
+  const roof=(car,x,z)=>Math.abs(x-car.x)<1 && Math.abs(z-car.z)<1?car.y+1.84:null;
+  const look=cars=>{eye.y=1.7;clearTraffic(eye,aim,chase,cars,roof,1/30);return eye.y;};
+  assert.equal(look([{x:0,y:7,z:-4.4},{x:3,y:0,z:-4.4}]),1.7);
+  const raised=look([{x:0,y:0,z:-4.4}]);
+  assert.ok(raised>2 && raised<2.6);
+  assert.ok(look([])<raised && eye.y>1.7);
+  for(let i=0;i<60;i++)look([]);
+  assert.ok(Math.abs(eye.y-1.7)<.001);
+  assert.deepEqual(aim,{x:0,y:1.6,z:0});
+});
 
 test('terrain ripple is absorbed by the body without changing physical support values',()=>{
   let ride, previousRaw=0,previousVisual=0,rawVariation=0,visualVariation=0;
