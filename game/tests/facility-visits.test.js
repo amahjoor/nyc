@@ -16,7 +16,7 @@ function visits(kind,width=7,name=kind) {
   const view={plan,group,floor:2,door:new ShopDoor(),actors:[],occupied:new Set()};
   populateShop(view);
   const actors=Array.from({length:3},(_,i)=>({state:'walk',run:{},age:5,look:{pace:1.5},x:-.42+i*.42,z:2+i*.25,y:2,phase:0}));
-  const phases=actors.map(()=>new Set()),events=[],sales=[];
+  const phases=actors.map(()=>new Set()),events=[],sales=[],preparations=new Set();
   for(const hook of ['mealAt','sampleAt']){
     const render=group.userData[hook];
     group.userData[hook]=(fixture,show,item)=>{events.push({hook,fixture,show,item});render(fixture,show,item);};
@@ -32,6 +32,10 @@ function visits(kind,width=7,name=kind) {
         if(!v)continue;
         v.step(p,.05,t);
         phases[i].add(v.phase);
+        if(v.phase==='waiting for host' && v.task) {
+          const mark=v.task.point;
+          assert.ok(Math.abs(mark.a+(plan.skew||0)*mark.b)>.92);
+        }
         if(v.phase==='drinking' && v.task)assert.ok(p.sitting && portionBase(p.carry)===servingFor(v.item.name,true));
         if(v.phase==='eating' && v.task){
           assert.equal(view.claims.get(v.table),v);
@@ -44,6 +48,8 @@ function visits(kind,width=7,name=kind) {
         }
         if(v.employee?.preparation && !v.task?.point){
           const work=v.employee.preparation;
+          preparations.add(work.station+'/'+work.action);
+          if(work.station==='teaSealer' && work.action==='seal')assert.equal(work.mesh?.userData.ware,'filmPress');
           assert.equal(v.employee.serviceOwner,v);
           assert.equal(work.task,v.task);
           assert.ok(Math.hypot(v.employee.x-work.x,v.employee.z-work.z)<.9);
@@ -82,7 +88,7 @@ function visits(kind,width=7,name=kind) {
     }
     assert.equal(view.claims.size,0);assert.equal(view.queue.length,0);
     assert.ok(view.actors.every(a=>!a.serviceOwner && !a.requests?.length));
-    return {phases,sales,events,actors};
+    return {phases,sales,events,actors,preparations};
   }finally{group.userData.dispose();}
 }
 
@@ -96,6 +102,19 @@ test('café makes paid orders for dine-in and takeaway guests on a shared counte
     assert.equal(actors[1].carry,servingFor('Iced coffee'));assert.equal(actors[0].carry,null);
   }
 });
+test('tea and juice kiosks prepare and hand over their house drinks even when the pickup queue fills',()=>{
+  for(const [kind,name,item,action] of [
+    ['coffee','Bubble Tea','Bubble tea','teaSealer/seal'],
+    ['coffee','Matcha House','Matcha latte','teaWhisk/whisk'],
+    ['juice','Daily Juice','Smoothie','blenders/blend']
+  ])for(const width of [4,7]){
+    const {preparations,actors,sales}=visits(kind,width,name);
+    assert.equal(sales.length,3);
+    assert.equal(actors[1].carry,servingFor(item));
+    assert.ok(preparations.has(action),name+' '+[...preparations].join(', '));
+  }
+});
+
 test('bar patrons receive the drink a bartender prepared at their station',()=>{
   const {phases,sales,actors}=visits('bar',7);
   assert.equal(sales.length,3);
@@ -109,6 +128,7 @@ test('restaurant staff plate, serve and clear the table assigned to each paying 
   for(const [kind,width] of [['american',5],['italian',7],['pizza',4],['pizza',7],['chinese',7],['latin',7]]){
     const {phases,sales,events}=visits(kind,width);
     assert.equal(sales.length,3);
+    if(kind==='italian')assert.ok(phases.some(actions=>actions.has('waiting for host')));
     for(const actions of phases)for(const phase of ['escorting to table','taking table order','serving table','eating','settling check'])assert.ok(actions.has(phase),kind+' '+width+' '+phase+': '+[...actions].join('|'));
     // The kitchen works each plate through its own steps at the line.
     for(const actions of phases)assert.ok([...actions].filter(phase=>phase.startsWith('Chef · ')).length>=2,[...actions].join('|'));
@@ -150,7 +170,7 @@ test('barbers and salons finish each queued customer’s cut before releasing th
 });
 test('other trades use their own modeled merchandise, workstation or equipment',()=>{
   for(const [kind,name,phase] of [['shoes','FOOT LOCKER','fitting shoes'],['clothes','GU','trying on shirt'],
-    ['music','GUITAR CENTER','auditioning guitar'],['phones','VERIZON','testing handset'],
+    ['music','GUITAR CENTER','auditioning guitar'],['music','GENERATION RECORDS','reading liner notes'],['phones','VERIZON','testing handset'],
     ['gym','POWERHOUSE GYM','training'],['gym','SOULCYCLE','training'],['gym','SUI YOGA','training']]){
     const {phases,sales}=visits(kind,4,name);
     assert.equal(sales.length,3);assert.ok(phases.some(p=>p.has(phase)),name);

@@ -10,6 +10,16 @@ const vessel=(r,base,h,x,y,color)=>[new LatheGeometry([[0,0],[base,0],[r,h],[r-.
 const bottle=color=>[cylinder(.035,.035,.15,0,0,0,color),cylinder(.014,.035,.036,0,.093,0,color),cylinder(.014,.014,.069,0,.145,0,color)];
 const spoon=(radius,length)=>[pin(.006,length),oval(0,-length*.82,.008,radius,.012,radius*1.25,steel)];
 const tools={
+  // The diner holds each handle at the origin. The two sticks are
+  // independent instances so the tips can close on the picked-up bite.
+  prepChopstick:()=>[cylinder(.0019,.0039,.235,0,.0345,0,0xc89759),
+    cylinder(.004,.004,.019,0,-.066,0,0x732c1e)],
+  prepSoupSpoon:()=>[box(.008,.148,.004,0,.027,0,steel),oval(0,.116,0,.018,.023,.005,steel)],
+  prepMaki:()=>[cylinder(.018,.018,.026,0,0,0,0x203024),cylinder(.016,.016,.027,0,0,0,0xffefd8),
+    cylinder(.009,.008,.028,0,0,0,0xee8453),box(.005,.028,.009,-.01,0,0,0x8baa64)],
+  prepBite:()=>[oval(0,0,0,.015,.012,.013,0xffffff)],
+  prepBroth:()=>[oval(0,0,.004,.014,.017,.003,0xffffff)],
+  prepNoodles:()=>[-1,0,1].map(k=>cylinder(.0021,.0019,.061+.013*k,k*.005,-.029-k*.006,0,0xf4cf7d)),
   // The grip is 12 cm above the sole. Both are measured from the
   // same point used by the presser's wrist solve.
   prepIron:()=>[

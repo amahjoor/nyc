@@ -19,6 +19,7 @@ import { streetShadows, actorBounds } from './street-shadows.js';
 import { sheetRows, streetBones, writeSkinRow, posePages } from './human-crowd.js';
 import { fitPrepHands } from './prep-motion.js';
 import { fitBarberHands, fitHaircutCustomer } from './haircut-motion.js';
+import {fitDiner,fitDelivery} from './dining-motion.js';
 import { seatHeight, sheetSeats } from './seating.js';
 import { fitBasketballHands } from './basketball-motion.js';
 import { fitFallPose } from './fall-pose.js';
@@ -567,6 +568,16 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
         else if(shelf){
           const pick=fitStockPick(entry.rig,pose,job.shelf,matrix,1-job.time/job.shelf.duration,time);
           if(job.shelf.held)props.add(job.shelf.id,pick.point,heading,pick.rotation);
+          carry=null;
+        }
+        else if(delivery){
+          const served=fitDelivery(entry.rig,pose,job,matrix);
+          props.add(carry,served.point,served.heading);
+          counterShade(room,served.point,.144);
+          carry=null;
+        }
+        else if(eating){
+          bite=fitDiner(entry.rig,pose,job,matrix,props);
           carry=null;
         }
         else if(reading)fitReader(entry.rig,pose,actor.reading,matrix,dailyTime,props);

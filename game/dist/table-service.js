@@ -2,11 +2,12 @@ import { purchaseLimit } from './money.js';
 // Table service. A guest who sits at a table waves the server over, is asked
 // what they would like, orders, watches the kitchen make it, is served, eats,
 // and settles the check before leaving. One ticket stays open for the sitting.
-import { ask, done, walking, pause, reached } from './facility-visits.js';
+import { ask, done, walking, pause, reached, setDown } from './facility-visits.js';
 import { cookDish, workSteps, frontOfHouse, clearPlate, passApproach, passOf, clearWare } from './kitchen-line.js';
 import { diningTable, foodId, pantryItem, heldFood, beverage, servingSize } from './shopping.js';
 import { floorAt, facePoint, shopAisle } from './room-walk.js';
 import { roomLocal, roomPoint } from './room.js';
+import { servingEdge } from './dining-place.js';
 import { menuFor, carriedOrder } from './menu.js';
 import { servingFor, portionKey } from './food-catalog.js';
 import { foodPreviewOptions } from './food-counter.js';
@@ -100,13 +101,19 @@ export function callServer(sim,view,{sale}={}) {
     const name=staffName(view,server), what=lower(d.food.name);
     // A plate being cleared from an earlier course goes first.
     while(view.cleanups.some(job=>job.table===table) || (bag.eating && !d.drink))yield pause(server,name+' has your '+what,.3,null,'idle');
-    yield walking(server,tableEdge(server),name+' is bringing your '+what);
-    yield pause(server,name+' sets down your '+what,.75,table,'reach');
+    const edge=servingEdge(shopAisle(view),room,floorAt(view,server),table,playerAt());
+    yield walking(server,edge||tableEdge(server),name+' is bringing your '+what);
+    const phase=name+' sets down your '+what;
+    yield d.drink?pause(server,phase,.75,table,'reach'):setDown(view,server,phase,table);
     server.carry=null;
     if(d.drink){
       // The glass goes beside the plate, toward the wall side of the table.
       const side=Math.sign(table.a)||1, along=table.w>=table.d;
-      d.spot={...table,a:table.a+(along?-.24*side:0),b:table.b+(along?.12:-.2),y:table.h,temporary:true};
+      // A recessed grill occupies the centre. Keep the drink clear of
+      // the hot grate and the diner's plate.
+      const dx=table.plateOffset??(along?-.24*side:0);
+      const dz=table.plateOffset!=null?.254:along?.12:-.2;
+      d.spot={...table,a:table.a+dx,b:table.b+dz,y:table.h,temporary:true};
       view.group?.userData.drinkAt?.(d.spot,'mug',true,d.food);
     }else view.group?.userData.mealAt?.(table,true,d.food);
     d.state='table';bag.revision++;
@@ -320,7 +327,7 @@ export function callServer(sim,view,{sale}={}) {
     if(!task){bag.cancelOrder();return;}
     if(task.phase)o.phase=task.phase==='waiting for staff'?(o.stage==='fired'?'The kitchen has your ticket':o.phase):task.phase;
     if(line && !line.ready && line.phase!=='waiting for staff')o.phase=line.phase;
-    if(advanceTask(o,task,dt))o.task=null;
+    if(advanceTask(o,task,dt))o.task=task.delivery?o.script.next().value:null;
   };
   function advanceTask(owner,task,dt){
     if(task.point)return reached(owner,task,dt);

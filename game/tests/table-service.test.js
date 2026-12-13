@@ -53,10 +53,11 @@ test('nobody on the staff of an eating place is walled in behind its counter',()
 });
 
 test('an order placed from any table is brought, in the narrow rooms that once left guests waiting for good',()=>{
-  for(const [kind,width,deep] of [['chinese',4,14],['mexican',4,14],['latin',4,14],['mediterranean',4,6],['mediterranean',6,6.5],['coffee',4,14],['burgers',5,9]]){
-    const {view,sim,bag,room,tick,seats}=store(kind,width,deep);
+  for(const [kind,width,deep,name] of [['chinese',7,14,'Rice Noodle House'],['chinese',7,6,'Hong Kong Cafe'],['chinese',4,14],['mexican',4,14],['latin',4,14],['mediterranean',4,6],['mediterranean',6,6.5],['coffee',4,14],['burgers',5,9]]){
+    const {view,sim,bag,room,tick,seats}=store(kind,width,deep,name);
     try{
       const tables=seats();assert.ok(tables.length,kind+' has a table');
+      if(name==='Rice Noodle House')assert.ok(tables.some(spot=>spot.seatKind==='stool'));
       for(const spot of tables){
         sim.room.a=spot.a;sim.room.b=spot.b;[sim.player.x,sim.player.z]=roomPoint(room,spot.a,spot.b);sim.seat={x:sim.player.x,z:sim.player.z};
         const item=menuFor(room.place).find(i=>i.effect==='meal' && !i.product)||menuFor(room.place).find(i=>!i.product);
@@ -65,6 +66,38 @@ test('an order placed from any table is brought, in the narrow rooms that once l
         assert.ok(tick(200,()=>order.ready),`${kind} ${width} by ${deep}: ${order.phase}`);
         bag.cancelOrder();tick(1);
       }
+    }finally{view.group.userData.dispose();}
+  }
+});
+
+test('diner orders use the open edge of the pass and release their plate slot',()=>{
+  // In this plan the plates used to send the server into a one-person
+  // kitchen aisle, where the cook was already at work on the next dish.
+  for(const name of ['Test 8','Test 0']){
+    const {view,room,sim,bag,tick,sitAt,seats}=store('american',7,12,name);
+    try{
+      const pass=room.things.find(t=>t.shape==='passShelf');
+      const seat=seats().find(s=>name==='Test 8'?s.seatKind==='booth'&&s.b>4:s.seatKind==='stool');
+      assert.ok(pass && seat);
+      const table=sitAt(seat);
+      const start=()=>{
+        const item=menuFor(room.place).find(i=>i.effect==='meal');
+        assert.ok(startCounterOrder(sim,view,{item,sale(){}}));
+        const order=bag.order;
+        assert.ok(tick(100,()=>order.task?.phase==='Collecting your order'));
+        assert.equal(view.pass.support,pass);
+        assert.ok(view.pass.slots.includes(order.portion));
+        assert.ok(order.task.point.b<pass.b);
+        return order;
+      };
+      start();
+      bag.cancelOrder();tick(1);
+      assert.ok(view.pass.slots.every(Number.isInteger));
+      const order=start();
+      assert.ok(tick(100,()=>order.ready),order.phase);
+      assert.equal(order.table,table);
+      assert.ok(view.pass.slots.every(Number.isInteger));
+      bag.cancelOrder();
     }finally{view.group.userData.dispose();}
   }
 });

@@ -1,4 +1,4 @@
-import {counterMenu} from './counter-menu.js';
+import {platePosition} from './dining-place.js';
 import {rollingBoard} from './makisu.js';
 import {furnishHall} from './civic-rooms.js';
 import {wineMerchant} from './wine-merchants.js';
@@ -473,18 +473,19 @@ export function buildRoom(room, y = 0, { streetView = false } = {}) {
   // same coordinates as the permanent fixtures so the street-window mask applies.
   const serviceMeshes=new Map();
   let foodMaterial=null,windowMask=null;
-  function showProduct(fixture,shape,visible,item,level=2) {
+  function showProduct(fixture,shape,visible,item,level=2,setting) {
     let product=serviceMeshes.get(fixture);
     if(product && (product.userData.shape!==shape || fixture.temporary && !visible || shape==='mealPlate' &&
       (item && product.userData.order!==item.name || (!visible && fixture.index!==undefined)))){
       product.removeFromParent();product.geometry.dispose();serviceMeshes.delete(fixture);product=null;
     }
-    if(visible && (!product || level!==product.userData.level || item?.name!==product.userData.order)){
+    if(visible && (!product || level!==product.userData.level || item?.name!==product.userData.order || setting!==product.userData.setting)){
       const positions=[],colors=[];
       const isMeal=shape==='mealPlate', isRing=shape==='ringSample';
       const uv=isRing?null:[];
-      roomProps(room,y,positions,colors,uv).draw({shape,a:fixture.a+(isMeal?.1:0),b:fixture.b+(isRing?.08:0),
-        w:.32,d:.28,h:.09,y:isRing?fixture.y+fixture.h-.314:isMeal?fixture.y+fixture.h+.022:fixture.y,face:fixture.face,color:'#ddba79',more:{dish:item?.preparation||item?.name||'',level}});
+      const point=isMeal?platePosition(room,fixture,setting):{
+        a:fixture.a,b:fixture.b+(isRing?.08:0),y:isRing?fixture.y+fixture.h-.314:fixture.y};
+      roomProps(room,y,positions,colors,uv).draw({shape,...point,w:.32,d:.28,h:.09,face:fixture.face,color:'#ddba79',more:{dish:item?.preparation||item?.name||'',level}});
       const g=new THREE.BufferGeometry();
       g.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));g.setAttribute('color',new THREE.Float32BufferAttribute(colors,uv?4:3));
       if(uv){
@@ -504,12 +505,13 @@ export function buildRoom(room, y = 0, { streetView = false } = {}) {
       }
       product.userData.shape=shape;product.userData.level=level;
       product.userData.order=item?.name;
+      product.userData.setting=setting;
     }
     if(product) product.visible=visible;
   }
   group.userData.drinkAt=(pickup,kind,visible,item,level=2)=>showProduct(pickup,kind==='mug'?'drinkMug':'paperCup',visible,item,level);
-  group.userData.mealAt=(table,visible,item,level=2)=>showProduct(table,'mealPlate',visible,item,level);
-  group.userData.mealRemaining=(table,item,level)=>showProduct(table,'mealPlate',true,item,level);
+  group.userData.mealAt=(table,visible,item,level=2,setting)=>showProduct(table,'mealPlate',visible,item,level,setting);
+  group.userData.mealRemaining=(table,item,level,setting)=>showProduct(table,'mealPlate',true,item,level,setting);
   group.userData.sampleAt=(display,visible)=>showProduct(display,'ringSample',visible);
   // What a cook has on the heat or under the knife, where they are working: `ware` null takes it away.
   group.userData.cookAt=(spot,ware,tone='#c98a4b',inUse=false)=>{
@@ -523,7 +525,7 @@ export function buildRoom(room, y = 0, { streetView = false } = {}) {
     }
     if(inUse?.at==='pass' && inUse.style){
       // The plate being finished at the pass is the one that goes to the guest.
-      const table={...spot,a:spot.a-.1,y:spot.y-.022,h:0};
+      const table={...spot,h:0,pass:true};
       showProduct(table,'mealPlate',true,inUse.item);
       const dish=serviceMeshes.get(table);
       serviceMeshes.delete(table);serviceMeshes.set(spot,dish);

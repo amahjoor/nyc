@@ -1,0 +1,143 @@
+// Seated dining. The table is measured in the diner’s body frame once
+// per draw. The wrist travels between the food and the posed lips.
+// The two chopsticks pivot separately about the same pinch.
+import {Matrix4,Quaternion,Vector3} from './vendor/three.module.min.js';
+import {gripOffsetFor} from './body-motion.js';
+import {qaxis,qinv,qmul,qrot,qslerp} from './body.js';
+import {lipPosition} from './drink-motion.js';
+import {limbFit} from './limb-fit.js';
+import {reachHand,wrist} from './hand-contact.js';
+
+const up=new Vector3(0,1,0),X=[1,0,0],Y=[0,1,0];
+const ease=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
+
+export function biteRhythm(task){
+  const {level,duration,style}=task.meal;
+  const p=Math.min(1,Math.max(0,1-task.time/duration));
+  const count=duration>4.68 || style==='roll'?2:1;
+  const t=level?p*count-Math.min(count-1,Math.floor(p*count)):0;
+  const reach=ease(t/.173)*(1-ease((t-.211)/.246));
+  const lift=ease((t-.208)/.28)*(1-ease((t-.56)/.268));
+  const load=ease((t-.173)/.037)*(1-ease((t-.467)/.068));
+  const open=ease((t-.36)/.107)*(1-ease((t-.516)/.064));
+  const chew=ease((t-.56)/.059)*(1-ease((t-.887)/.113))*(.5-.5*Math.cos(33*(t-.56)));
+  return {p,t,lift,reach,load,open,chew};
+}
+
+function turn(rig,pose,chain,bone,axis,radians){
+  const i=rig.index.get(bone),q=chain.frame(rig.bones[i].parent).q;
+  pose.q[i]=qmul(qmul(qmul(qinv(q),qaxis(axis,radians)),q),pose.q[i]);
+}
+
+const tint={miso:0xb3844d,'wonton-soup':0xdda652,'tom-yum':0xce5731,'kimchi-jjigae':0xbe3f24,
+  chowder:0xe9d8b2,bulgogi:0x7b3f23,japchae:0xcc9a59,bibimbap:0xe8843b,
+  dumplings:0xf6cc8b,steak:0x713a2a,ribeye:0x845034,'fried-rice':0xd39853,
+  'greek-salad':0x90a75d,'wedge-salad':0x90a75d,edamame:0x778c32};
+
+function cutlery(props,meal,base,tip,heading,beat){
+  const dir=tip.clone().sub(base).normalize();
+  const axis=dir.clone().cross(up).normalize();
+  const q=new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(axis,dir,axis.clone().cross(dir)));
+  const {utensil,style,food}=meal;
+  const {p,t,reach,load,lift}=beat;
+  if(utensil==='sticks'){
+    const gap=(style==='roll'?.015:.008)*load+.021*reach*(1-load)+.003;
+    for(const sign of [-1,1]){
+      const point=base.clone().addScaledVector(axis,.004*sign);
+      const aim=tip.clone().addScaledVector(axis,gap*sign).sub(point).normalize();
+      props.add('prepChopstick',point,heading,new Quaternion().setFromUnitVectors(up,aim));
+    }
+  }else props.add(utensil==='spoon'?'prepSoupSpoon':'fork',base,heading,q);
+  if(load<=0)return;
+  const size=new Vector3(load,load,load);
+  if(style==='roll'){
+    const turn=new Quaternion().setFromAxisAngle(up,heading).multiply(new Quaternion().setFromAxisAngle(
+      new Vector3(1,0,0),-.29-.536*lift));
+    props.add('prepMaki',tip,heading,turn,null,size);
+  }else if(style==='noodles'){
+    size.y*=.49+1.52*Math.sin(Math.PI*lift);
+    const tilt=.29*Math.sin(t*19)+.06*Math.sin(p*14);
+    const turn=new Quaternion().setFromAxisAngle(up,heading).multiply(new Quaternion().setFromAxisAngle(
+      new Vector3(1,0,0),tilt));
+    props.add('prepNoodles',tip,heading,turn,null,size);
+  }else if(utensil==='spoon'){
+    props.add('prepBroth',tip,heading,q,tint[food]??0xd49953,size);
+  }else{
+    if(style==='fish')size.set(load*1.45,load*.814,load);
+    props.add('prepBite',tip,heading,q,tint[food]??(style==='fish'?0xf68151:0xc68548),size);
+  }
+}
+
+export function fitDiner(rig,pose,task,matrix,props){
+  const chain=limbFit(rig,pose),meal=task.meal;
+  const beat=biteRhythm(task),{lift,load,reach,chew,t}=beat;
+  const plate=new Vector3(meal.x,meal.y,meal.z).applyMatrix4(matrix.clone().invert());
+  const scale=new Vector3().setFromMatrixScale(matrix).x;
+  // Keep the elbow on the open side of the plate, especially where
+  // the diner reaches past the rim of a built-in grill.
+  const sign=plate.x>.084?1:-1,side=sign===1?'l':'r';
+  const yaw=Math.atan2(plate.x,Math.max(.22,plate.z));
+  const s=rig.scale;
+  const lean=.056+.159*lift+reach*(.14+.178*ease((plate.z-.47)/.22));
+  turn(rig,pose,chain,'spine_01',X,lean);
+  turn(rig,pose,chain,'spine_02',Y,.52*yaw*(.6+.4*reach));
+  turn(rig,pose,chain,'neck_01',X,.138+.061*reach-.126*lift);
+  turn(rig,pose,chain,'Head',X,.041+.024*chew+.035*reach-.112*lift);
+  turn(rig,pose,chain,'Head',Y,yaw*(.38-.26*lift));
+  const lips=lipPosition(rig,chain);
+  const spoon=meal.utensil==='spoon',sticks=meal.utensil==='sticks';
+  const length=(spoon?.116:sticks?.148:.119)/scale;
+  const dir=new Vector3(-sign*(.463+.205*lift),-.574-.184*reach+.693*lift,.646-1.572*lift).normalize();
+  const rest=new Vector3(sign*.127*s,.414*s,.401*s);
+  const near=plate.clone();
+  near.x+=sign*.027;near.z-=.022;
+  const aim=rest.lerp(near,reach).lerp(lips,lift);
+  aim.y+=.043*load*(1-lift);
+  aim.z+=.116*Math.sin(Math.PI*lift)+.008*lift;
+  aim.x+=sign*.037*Math.sin(Math.PI*lift);
+  const base=aim.clone().addScaledVector(dir,-length);
+  const q=wrist([sign*.288,.964,.163],[-sign*(.315+.504*lift),-.337+.628*lift,.857-.694*lift]);
+  const contact=reachHand(rig,pose,chain,side,'pinch',q,base,{
+    bendLimit:.497,pole:new Vector3(sign*(.764+.241*lift),-.83,-.373+.36*lift)
+  });
+  const tip=contact.actual.clone().addScaledVector(dir,length);
+  const heading=Math.atan2(matrix.elements[8],matrix.elements[10]);
+  cutlery(props,meal,contact.actual.clone().applyMatrix4(matrix),tip.clone().applyMatrix4(matrix),heading,beat);
+  return {tip,lips,plate,side,...beat};
+}
+
+// As a plate touches down, draw the fingers out along the near lip.
+// The last fraction glides along the table when a diner is seated on
+// the far side. It ends exactly at the room renderer’s plate anchor.
+export function fitDelivery(rig,pose,task,matrix){
+  const {delivery}=task;
+  const p=Math.max(0,Math.min(1,1-task.time/delivery.duration));
+  const set=ease(p/.851),lower=ease((p-.163)/.568),withdraw=ease((p-.752)/.248);
+  const chain=limbFit(rig,pose),hand=rig.index.get('hand_l');
+  const scale=new Vector3().setFromMatrixScale(matrix).x;
+  const goal=new Vector3(delivery.x,delivery.y,delivery.z).applyMatrix4(matrix.clone().invert());
+  const palm=chain.frame(hand),offset=gripOffsetFor(rig,'tray');
+  const start=palm.p.add(new Vector3(...qrot(palm.q,offset)));
+  const angle=Math.atan2(matrix.elements[8],matrix.elements[10]);
+  const delta=delivery.heading-angle;
+  // Boards and platters are symmetric, so turn at most a quarter circle.
+  const heading=angle+Math.atan2(Math.sin(2*delta),Math.cos(2*delta))*.5*set;
+  const centre=start.clone().lerp(goal,set);
+  centre.y=start.y+(goal.y-start.y)*lower+.029*Math.sin(Math.PI*lower);
+  const bend=(.27+.237*ease((goal.z-.49)/.38))*set*(1-.705*withdraw);
+  turn(rig,pose,chain,'spine_01',X,bend);
+  turn(rig,pose,chain,'neck_01',X,.164*set-.081*withdraw);
+  const guide=centre.clone();
+  guide.x+=(.057*set+.066*withdraw)/scale;
+  guide.z-=(.092*set+.162*withdraw)/scale;
+  guide.y+=(.036*lower+.103*withdraw)/scale;
+  const q=qslerp(palm.q,wrist([0,.976,.211],[-.36,-.153,.841]),set);
+  const contact=reachHand(rig,pose,chain,'l','support',q,guide,{
+    offset,pole:new Vector3(.92,-.77,-.463),bendLimit:.602
+  });
+  // Keep the dish on the palm on the way down. Once supported by the
+  // table, let the hand follow the rim as far as the arm will reach.
+  const adjustment=contact.actual.clone().sub(guide).multiplyScalar(1-lower);
+  centre.add(adjustment);
+  return {point:centre.applyMatrix4(matrix),heading,contact};
+}

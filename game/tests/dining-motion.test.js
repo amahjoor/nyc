@@ -1,0 +1,83 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {diningPlace,platePosition} from '../dist/dining-place.js';
+import {setDown} from '../dist/facility-visits.js';
+import {roomPoint} from '../dist/room.js';
+import {readFileSync} from 'node:fs';
+import {createMotion,fitPose} from '../dist/body-motion.js';
+import {writeMovements} from '../dist/body-moves.js';
+import {createHuman} from '../dist/human.js';
+import {Matrix4,Vector3} from '../dist/vendor/three.module.min.js';
+import {sheetSeats} from '../dist/seating.js';
+import {fitDiner,fitDelivery} from '../dist/dining-motion.js';
+import {limbFit} from '../dist/limb-fit.js';
+const read=path=>readFileSync(new URL('../dist/'+path,import.meta.url));
+const binary=name=>Uint8Array.from(read(name)).buffer;
+const meta=JSON.parse(read('motion.json'));
+const motion=writeMovements(createMotion(meta,new Int16Array(binary('motion.bin'))));
+const human=createHuman(JSON.parse(read('human/human.json')),binary('human/body.bin'),
+  binary('human/parts.bin'),meta,name=>binary('human/'+name+'.bin'));
+
+test('service lowers a held dish to its exact table mark on skew and mirrored lots',()=>{
+  const rig=human.build({height:1.73},{detail:'far'}).rig;
+  const table={a:2.36,b:3.8,w:1.157,d:1.011,h:.748,y:0,plateOffset:-.394};
+  for(const tx of [-1,1])for(const skew of [-.47,0,.47]){
+    const room={x:-831,z:621,tx,tz:0,nx:0,nz:1,skew,place:{kind:'korean'},finish:{noodle:'galbi'}};
+    const floor=10.7,seat={a:table.a,b:table.b-.83};
+    const place=diningPlace(room,floor,table,seat,{name:'Kimbap'});
+    const goal=platePosition(room,table,place);
+    assert.ok(Math.abs(goal.a-table.a)>.38 && goal.b>table.b-.32);
+    const server={carry:'plate-kimbap'};
+    const job=setDown({plan:room,floor},server,'service',table,place),end=job.delivery;
+    const [x,z]=roomPoint(room,goal.a,goal.b);
+    assert.equal(x,end.x);
+    assert.equal(z,end.z);
+    assert.equal(place.utensil,'sticks');
+    const matrix=new Matrix4().makeRotationY(tx*1.57).setPosition(x-.61*tx,floor,z);
+    let last;
+    for(let i=0;i<=40;i++){
+      job.time=end.duration*(1-i/40);
+      const pose=fitPose(motion,rig,motion.sample('idle',i/40),undefined,null,server.carry);
+      const {point}=fitDelivery(rig,pose,job,matrix);
+      if(last)assert.ok(point.distanceTo(last)<.055);
+      assert.ok(point.y>=end.y-.0001);
+      last=point;
+    }
+    assert.ok(last.distanceTo(new Vector3(x,floor+goal.y,z))<1e-5);
+  }
+});
+
+test('both hands can close the utensil on the food, meet the lips and withdraw empty',()=>{
+  for(const height of [1.51,1.77,1.95]){
+    const rig=human.build({height},{detail:'far'}).rig;
+    for(const [x,z,style,utensil] of [[0,.464,'roll','sticks'],[.394,.53,'roll','sticks'],
+      [0,.443,'soup','spoon'],[-.394,.57,'bite','fork'],[0,.477,'noodles','sticks']]){
+      const meal={x,y:.344,z,level:2,style,utensil,duration:4};
+      const clip='seatBooth';
+      let loaded=false,tasted=false,down=false;
+      for(let i=0;i<=120;i++){
+        const pose=fitPose(motion,rig,motion.sample(clip,i/51),undefined,sheetSeats[clip]);
+        const items=[];
+        const step=fitDiner(rig,pose,{meal,time:4-i/30},new Matrix4(),{
+          add(id,point,angle,q){
+            assert.ok(point.toArray().every(Number.isFinite)&&Number.isFinite(angle));
+            assert.ok(Math.abs(q.length()-1)<.0001);
+            items.push(id);
+          }
+        });
+        const {tip,lips,plate,lift,reach,side,open}=step;
+        const handles=utensil==='sticks'?2:1;
+        assert.equal(items.length,handles+(step.load>0?1:0));
+        if(utensil==='sticks')assert.ok(items[0]==='prepChopstick' && items[1]===items[0]);
+        if(lift===1 && open>.9){assert.ok(tip.distanceTo(lips)<.012);tasted=true;}
+        if(reach===1){assert.ok(tip.distanceTo(plate)<.06);down=true;}
+        if(step.load>.9)loaded=true;
+        const chain=limbFit(rig,pose);
+        const joint=n=>chain.frame(rig.index.get(n+'_'+side)).p;
+        const h=joint('hand'),e=joint('lowerarm'),a=joint('middle_01');
+        assert.ok(h.clone().sub(e).angleTo(a.sub(h))<.69);
+      }
+      assert.ok(loaded && tasted && down);
+    }
+  }
+});

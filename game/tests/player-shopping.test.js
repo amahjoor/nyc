@@ -64,12 +64,40 @@ test('ordering a bottle fetches that physical facing and hands over the labeled 
     const {sim,room,bag,view,tick,checkout,placeOrder}=store('bodega',width);
     try{
       checkout();const item=menuFor(room.place).find(i=>i.product==='grocery-water');assert.ok(placeOrder(item));
-      const o=bag.order;const states=new Set();tick(70,()=>{states.add(o.phase);return o.ready;});
+      const o=bag.order;const states=new Set(),index=o.slot.index;
+      tick(60,()=>{states.add(o.phase);return o.task?.shelf;});
+      assert.ok(o.task?.shelf);
+      assert.ok(bag.missing(o.shop,index));
+      assert.ok(!bag.missing(o.shop,index,true));
+      assert.ok(!o.employee.carry);
+      const reach=o.task;
+      tick(3,()=>reach.shelf.held);
+      assert.ok(reach.time/reach.shelf.duration<=.54 && reach.time/reach.shelf.duration>.49);
+      assert.ok(bag.missing(o.shop,index,true));
+      assert.equal(o.employee.carry,item.product);
+      tick(55,()=>o.ready);
       assert.ok(states.has('Taking item from shelf'));assert.ok(o.ready,o.phase);assert.equal(o.employee.carry,item.product);
       assert.ok(bag.accept(o));assert.equal(sim.player.carry,item.product);assert.equal(bag.inventory[item.product],1);
       assert.ok(!o.employee);assert.ok(view.actors.every(a=>!a.serviceOwner));
     }finally{view.group.userData.dispose();}
   }
+});
+
+test('an interrupted grocery pickup returns its exact package and releases the clerk',()=>{
+  const {room,bag,view,tick,checkout,placeOrder,sales}=store('grocery',6.3);
+  try{
+    checkout();
+    assert.ok(placeOrder(menuFor(room.place).find(i=>i.product==='grocery-beans')));
+    const order=bag.order;
+    tick(60,()=>order.collected);
+    assert.ok(order.collected);
+    assert.ok(bag.missing(room.place.id,order.slot.index,true));
+    const worker=order.employee;
+    bag.cancelOrder();
+    assert.ok(!worker.carry && !worker.serviceOwner);
+    assert.ok(!bag.missing(room.place.id,order.slot.index));
+    assert.equal(sales.length,0);
+  }finally{view.group.userData.dispose();}
 });
 
 test('unpaid exits can go unnoticed, prompt a return, or generate exactly one witness report',()=>{
