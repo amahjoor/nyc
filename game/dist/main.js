@@ -9,6 +9,7 @@ import { createSkateParks } from './skate-parks.js';
 import { addSkatePlaces, skateArrival } from './skate-sites.js';
 import { createSportsCourts, addCourtPlaces } from './sports-courts.js';
 import { createPickupPlay } from './pickup-play.js';
+import {coffeeVessel,fitDrink} from './drink-motion.js';
 import {fitJump} from './jump-motion.js';
 import {beforeBrace,fitBrace} from './street-balance.js';
 import { withTeamShirt } from './human-looks.js';
@@ -2295,6 +2296,11 @@ function showPlayer(dt,p,floor,eyeView,riding) {
   if(p.mode==='bike')fitCyclist(playerBody.rig,playerFitted,bikePedal*2*Math.PI/PEDAL_PERIOD,bikeStance.footDown);
   if(p.reaction?.fall && !ending)fitFallPose(playerBody.rig,playerFitted,p.reaction,p.angle);
   if(p.reaction?.brace && !ending)fitBrace(playerBody.rig,playerFitted,p.reaction,p.angle);
+  const cup=coffeeVessel(carry);
+  const drink=cup && playerBody.rig.lips && fitDrink(playerBody.rig,playerFitted,cup,{
+    time:sim.elapsed,lift:Math.min(1,lift*1.12),tilt:THREE.MathUtils.smoothstep(lift,.89,1),
+    seated:Boolean(seat),motion:Math.min(1,p.speed/1.25)
+  });
   playerBody.pose(playerFitted);
   fitStrikeContact(playerBody,sim.meleeAction);
   if(grabbedPerson){
@@ -2352,7 +2358,8 @@ function showPlayer(dt,p,floor,eyeView,riding) {
     }
     const hand=playerBody.bones[playerBody.rig.index.get('hand_l')];
     const point=hand.localToWorld(gripHere.fromArray(gripOffsetFor(playerBody.rig,carry)));
-    playerItems.add(carry,mesh.worldToLocal(point),0);
+    if(drink)playerItems.add(carry,drink.position,0,drink.rotation);
+    else playerItems.add(carry,mesh.worldToLocal(point),0);
     if(eatingPlate && !phoneHand?.amount)eatFromPlate(playerBody,point,eating);
     else if(carry==='fork' && eating?.loaded)playerItems.add('morsel',point,0,null,eating.color);
   }

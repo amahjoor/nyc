@@ -1,3 +1,5 @@
+import {propOwner} from './figure-view.js';
+import {coffeeVessel} from './drink-motion.js';
 // Prop origins are the cup's centre and the tray's underside, in metres.
 import * as THREE from './vendor/three.module.min.js';
 
@@ -54,6 +56,10 @@ function pieces(foodOnly){
       cylinder(.013,.013,.0005,.044,.0014,-.017,0x72846d)],
     shearA:shear,shearB:shear.map(([geometry,color])=>[geometry.clone().rotateZ(Math.PI),color]),
     barberComb:combPieces(),
+    lacquer:[[new THREE.SphereGeometry(1,10,7),0xffffff]],
+    polishBrush:[cylinder(.012,.011,.044,0,.005,0,0x24212a),
+      cylinder(.003,.003,.034,0,-.034,0,0xb98544),
+      cylinder(.002,.004,.009,0,-.0555,0,0xc33740)],
     dumbbell:[handle(.013,.16,0,0xbfc4c6),...[-.098,.098].map(x=>handle(.056,.052,x,0x383b40))],
     jewel:model('ringSample','#e6c681',g=>g.translate(0,.012,0)).concat([box(.079,.016,.071,0,.008,0,0x364942)]),
     shoebox:[box(.27,.13,.18,0,.062,0,0x9b6b4b),box(.276,.023,.186,0,.137,0,0xe7ddc9),
@@ -79,11 +85,12 @@ function combPieces(){
 }
 
 // The same parts are drawn once on the player or instanced for the crowd.
-export function carriedItems(capacity,foodOnly=false) {
+export function carriedItems(capacity,foodOnly=false,centreDrinks=false) {
+  const held=new Set(),owner=new THREE.Vector3();
   const group = new THREE.Group(), batches = {};
   for (const [kind, parts] of Object.entries(pieces(foodOnly))) {
     batches[kind] = parts.map(([geometry,color])=>{
-      const mesh = new THREE.InstancedMesh(geometry,new THREE.MeshStandardMaterial({color,vertexColors:!!geometry.attributes.color,roughness:.64}),capacity);
+      const mesh = new THREE.InstancedMesh(geometry,new THREE.MeshStandardMaterial({color,vertexColors:!!geometry.attributes.color,roughness:kind==='lacquer'?.21:.64}),capacity);
       mesh.count = 0; mesh.name = kind; mesh.castShadow = true; mesh.frustumCulled = false;
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); group.add(mesh);
       return mesh;
@@ -91,7 +98,9 @@ export function carriedItems(capacity,foodOnly=false) {
   }
   // Each held product uses exactly the same shape and print as its shelf facing.
   const printed=packageMaterial(),bottle=packageMaterial(false,'grocery-water'),handMatrix=new THREE.Matrix4();
+  let pantry;
   const crockery=servingMaterial();
+  let releasePress;
   function ensure(key){
     if(batches[key])return true;
     if(key.startsWith('prep') || key.startsWith('pizza')){
@@ -106,29 +115,41 @@ export function carriedItems(capacity,foodOnly=false) {
     }
     const base=portionBase(key),item=groceries[base];
     if(!item && !isServing(base))return false;
-    const geometry=item?packageGeometry(base,false,portionLevel(key)):servingGeometry(key);
-    const material=item?(item.shape==='bottle'?bottle:printed):crockery;
+    const heldKey=coffeeVessel(base)?.saucer?key.replace(/^drink-/,'drink-hand-'):key;
+    let geometry=item?packageGeometry(base,false,portionLevel(key)):servingGeometry(heldKey);
+    const cup=centreDrinks && coffeeVessel(base);
+    if(centreDrinks){
+      // A pose sheet tracks the middle of the palm. Leave the shared
+      // table/inspection mesh on its base and recenter only the held copy.
+      geometry=geometry.clone();held.add(geometry);
+      if(cup)geometry.translate(0,-cup.height*cup.grip,0);
+    }
+    const material=item?.marketTile!=null?(pantry??=packageMaterial(false,item.id)):item?(item.shape==='bottle'?bottle:printed):crockery;
     const mesh=new THREE.InstancedMesh(geometry,material,capacity);
     mesh.count=0;mesh.name=key;mesh.frustumCulled=false;mesh.layers.mask=group.layers.mask;
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);batches[key]=[mesh];group.add(mesh);return true;
   }
   const tint=new THREE.Color(),matrix = new THREE.Matrix4(),offset=new THREE.Matrix4().makeTranslation(0,-.055,0);
   return {
-    group,ensure,
+    group,ensure,owner,
     begin() { for (const meshes of Object.values(batches)) for (const mesh of meshes) mesh.count = 0; },
-    add(kind, point, heading, rotation=null, color=null, size=null) {
+    add(kind, point, heading, rotation=null, color=null, size=null, page=null) {
       if(!ensure(kind))return;
       if(rotation)matrix.makeRotationFromQuaternion(rotation);
       else matrix.makeRotationY(heading);
       if(size)matrix.scale(size);
       matrix.setPosition(point);
-      for (const mesh of batches[kind]||[]) if (mesh.count < capacity) {
-        const held=groceries[portionBase(kind)]?handMatrix.copy(matrix).multiply(offset):matrix;
+      for (const mesh of batches[kind]||[]) if (mesh.count < mesh.instanceMatrix.count) {
+        if(centreDrinks)propOwner(mesh,mesh.count,owner);
+        if(page && mesh.userData.page){
+          mesh.userData.page.setXYZW(mesh.count,...page);
+          mesh.userData.page.needsUpdate=true;
+        }
         if(color!==null){mesh.setColorAt(mesh.count,tint.setHex(color));mesh.instanceColor.needsUpdate=true;}
-        mesh.setMatrixAt(mesh.count++,held); mesh.instanceMatrix.needsUpdate = true;
+        mesh.setMatrixAt(mesh.count++,matrix); mesh.instanceMatrix.needsUpdate = true;
       }
     },
-    dispose() { for (const mesh of Object.values(batches).flat()) {mesh.dispose(); if(mesh.material!==printed && mesh.material!==bottle && mesh.material!==crockery){mesh.geometry.dispose();mesh.material.dispose();}} printed.dispose();bottle.dispose();crockery.dispose();group.removeFromParent(); },
+    dispose() { releasePress?.();for(const geometry of held)geometry.dispose();held.clear();for (const mesh of Object.values(batches).flat()) {mesh.dispose(); if(mesh.material!==pantry && mesh.material!==printed && mesh.material!==bottle && mesh.material!==crockery){mesh.geometry.dispose();if(mesh.name.startsWith('sample-'))mesh.material.map?.dispose();mesh.material.dispose();}} pantry?.dispose();printed.dispose();bottle.dispose();crockery.dispose();group.removeFromParent(); },
   };
 }
 

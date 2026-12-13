@@ -9,6 +9,7 @@ const digits=['index','middle','ring','pinky','thumb'];
 const poses={
   wrap:[[38,61,32],[47,67,38],[53,73,40],[58,78,43],[14,25,15]],
   phone:[[12,83,55],[15,88,52],[20,85,49],[35,74,43],[8,23,17]],
+  manicure:[[-2,3,2],[-2,4,2],[-2,3,1],[-4,1,0],[4,8,4]],
   support:[[3,8,5],[4,10,7],[7,14,9],[12,17,12],[4,9,6]],
   pinch:[[61,79,37],[45,63,32],[56,71,41],[63,78,43],[26,38,23]],
   shears:[[14,17,9],[37,44,19],[47,63,32],[24,31,14],[22,33,16]],
@@ -20,9 +21,83 @@ export function gripForItem(id){
   const shape=groceries[id]?.shape;
   if(id?.startsWith('plate-hand-') || isWrappedServing(id) || shape==='apple'||shape==='orange')return 'ball';
   if(id==='phone'||id?.startsWith('phone-'))return 'phone';
-  if(['fork','jewelBag','cash','card'].includes(id))return 'pinch';
+  if(id?.startsWith('lp-')||['fork','jewelBag','cash','card'].includes(id))return 'pinch';
   if(id?.startsWith('pizza')||id?.startsWith('plate-')||['box','pouch'].includes(shape)||['tray','takeout','dishes','shoebox','jewel','guitar','guitar-mahogany'].includes(id))return 'support';
   return 'wrap';
+}
+
+// For a flat press use the pads of the two longest fingers as the
+// contact. A palm-centred target leaves the fingertips above the food
+// on large hands and drives small wrists below the preparation board.
+export function fingertipOffset(rig,side){
+  const rotations=fingerPose(rig,'support',side),saved=cache.get(rig),key='press_'+side;
+  if(!saved.has(key)){
+    const a=digitChain(rig,rotations,side,'index').tip,b=digitChain(rig,rotations,side,'middle').tip;
+    saved.set(key,a.map((v,j)=>(v+b[j])*.5));
+  }
+  return saved.get(key);
+}
+
+// Fit around the actual handset. In the holding wrist's frame X runs
+// through the glass, Y spans the screen and Z runs up its long edge.
+// The short finger cradles the bottom instead of going through a corner.
+export function handsetGrip(rig,scale=1){
+  if(!cache.has(rig))cache.set(rig,new Map());
+  const saved=cache.get(rig),key='handset';
+  if(saved.get(key)?.scale===scale)return saved.get(key);
+  const rotations=fingerPose(rig,'phone').map(([i,q])=>[i,q.slice()]);
+  const left=digitChain(rig,rotations,'l','index').joints[0].p;
+  const low=digitChain(rig,rotations,'l','pinky').joints[0].p;
+  const offset=[.022/scale,left[1]-.032/scale,.089/scale+low[2]];
+  function shape(name,points){
+    for(let k=0;k<points.length;k++){
+      const {joints,tip}=digitChain(rig,rotations,'l',name);
+      const {p,parent,entry}=joints[k],end=joints[k+1]?.p||tip;
+      const [x,y,z]=points[k],target=[z,x,y].map((v,j)=>v/scale+offset[j]);
+      const a=end.map((v,j)=>v-p[j]),b=target.map((v,j)=>v-p[j]);
+      const axis=[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],length=Math.hypot(...axis);
+      if(length<1e-9)continue;
+      const angle=Math.atan2(length,a.reduce((sum,v,j)=>sum+v*b[j],0));
+      entry[1]=qmul(qaxis(qrot(qinv(parent),axis.map(v=>v/length)),angle),entry[1]);
+    }
+  }
+  for(const name of ['index','middle','ring']){
+    const p=digitChain(rig,rotations,'l',name).joints[0].p;
+    const y=(p[2]-offset[2])*scale;
+    shape(name,[[.055,y,-.014],[.049,y,.017],[.026,y,.018]]);
+  }
+  shape('pinky',[[.027,-.088,-.012],[.031,-.086,.012],[.019,-.08,.017]]);
+  shape('thumb',[[-.049,-.021,-.002],[-.05,.019,.017],[-.033,.028,.021]]);
+  const result={scale,rotations,offset};saved.set(key,result);return result;
+}
+
+// Wrap around a cylinder in the wrist's local XY plane. A thumb crosses
+// the near side while the four fingers come around the far side. Fit each
+// joint to its own phalanx length, preserving the spread across the palm.
+export function cupGrip(rig,radius){
+  if(!cache.has(rig))cache.set(rig,new Map());
+  const saved=cache.get(rig),key='cup-'+radius;
+  if(saved.has(key))return saved.get(key);
+  const rotations=fingerPose(rig,'wrap').map(([i,q])=>[i,q.slice()]);
+  const y=rig.bones[rig.index.get('middle_01_l')].t[1]*.628;
+  const offset=[radius+.007,y,.002];
+  for(const name of digits){
+    const sign=name==='thumb'?1:-1;
+    for(let k=0;k<3;k++){
+      const {joints,tip}=digitChain(rig,rotations,'l',name);
+      const {p,parent,entry}=joints[k],q=k===2?tip:joints[k+1].p;
+      const x=p[0]-offset[0],z=p[1]-y,d=Math.hypot(x,z);
+      const len=Math.hypot(q[0]-p[0],q[1]-p[1]);
+      if(d*len<1e-7)continue;
+      const r=radius+.008+p[2]*.043;
+      const step=Math.acos(Math.min(1,Math.max(-1,(d*d+r*r-len*len)/(2*d*r))));
+      const target=Math.atan2(z,x)+sign*step;
+      const delta=Math.atan2(r*Math.sin(target)-z,r*Math.cos(target)-x)-Math.atan2(q[1]-p[1],q[0]-p[0]);
+      const axis=qrot(qinv(parent),[0,0,1]);
+      entry[1]=qmul(qaxis(axis,delta),entry[1]);
+    }
+  }
+  const grip={rotations,offset};saved.set(key,grip);return grip;
 }
 const cache=new WeakMap();
 export function fingerPose(rig,style,side='l'){
