@@ -55,6 +55,7 @@ export function createLeafMaterial({ attribute = false, vertexColors = false, si
 		float through = pow( max( dot( eyeRay, uNycSunDir ), 0.0 ), 3.0 ) * ( 1.0 - uNycNight );
 		float fringe = through * ( 1.0 - edge ) * height * smoothstep( 0.35, 0.68, clump );
 		diffuseColor.rgb *= vec3( 1.0 ) + vec3( 1.15, 0.64, 0.10 ) * fringe;
+		diffuseColor.rgb *= 1.0 - uNycNight*(.43+.16*(1.0-height));
 		// Gaps between boughs read as near-black holes.
 		diffuseColor.rgb *= 1.0 - 0.4 * smoothstep( 0.58, 0.72, texture2D( uNycNoise, w.xy * 1.1 + w.z * 0.83 + 0.4 ).g );
 		vec3 flutter = vec3( leaf, texture2D( uNycNoise, w.zy * 2.1 ).g, clump ) - 0.5;

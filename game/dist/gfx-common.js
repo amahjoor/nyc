@@ -257,7 +257,7 @@ const CITY_LIGHT_GLSL = /* glsl */`
 			// A street lamp throws its light down: little of it reaches above the lamp head.
 			float nycReach = exp( - max( nycAbove, 0.0 ) * 0.085 ) * smoothstep( -3.0, -0.5, nycAbove ) * ( 1.0 - 0.7 * smoothstep( 5.0, 13.0, nycAbove ) );
 			vec2 nycEdge = min( nycLightUV, 1.0 - nycLightUV );
-			vec3 nycLocalLight = nycLight.rgb * nycReach + nycVehicleLight( nycWorld, nycLightUV, ( geometryNormal * mat3( viewMatrix ) ).y, uNycLights );
+			// Recover the dominant horizontal direction from the light map.
 			// Pedestrians passing a lamp should have a lit side and a shadow side.
 			vec3 nycN = geometryNormal * mat3(viewMatrix);
 			float nycFacing = 1.0;

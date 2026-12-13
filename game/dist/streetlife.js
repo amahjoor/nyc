@@ -4,7 +4,9 @@ import { createLeafMaterial } from './foliage.js';
 import { propId } from './street-objects.js';
 import { VehicleLights } from './vehicle-lights.js';
 import { propInstance } from './prop-instance.js';
+import { flaredTrunk, trunkMaterial } from './tree-trunk.js';
 import { StreetContacts } from './street-contact.js';
+import { createStreetBranches, BRANCH_RANGE, BRANCH_LIMIT } from './tree-sprays.js';
 
 // Street furniture and the light it gives. Lamp posts stand where the
 // streetscape places them along surveyed kerbs. After dark their pools of light
@@ -123,9 +125,9 @@ export function createStreetLife({ scene, renderer = null, getLamps = () => [], 
   lenses.name = 'Street lamp lenses'; lenses.count = 0; lenses.frustumCulled = false;
   group.add(posts, lenses);
   // Trees: a trunk and two leafy masses each.
-  const barkMaterial = new THREE.MeshStandardMaterial({ color: 0x3a312a, roughness: .95 }); barkMaterial.name = 'Tree bark';
+  const barkMaterial=trunkMaterial(),branchMaterial=new THREE.MeshStandardMaterial({color:0x493c31,roughness:.96});
   const leafMaterial = createLeafMaterial();
-  const trunkGeometry = new THREE.CylinderGeometry(.36, .5, 1, 7); trunkGeometry.translate(0, .5, 0);
+  const trunkGeometry=flaredTrunk();
   const instanced = (geometry, material, name) => {
     const mesh = new THREE.InstancedMesh(geometry, material, MAX_TREES);
     mesh.name = name; mesh.count = 0; mesh.frustumCulled = false; mesh.castShadow = true; mesh.receiveShadow = true;
@@ -161,13 +163,16 @@ export function createStreetLife({ scene, renderer = null, getLamps = () => [], 
 
   const dummy = new THREE.Object3D(), clearColor = new THREE.Color(), tint = new THREE.Color();
   let lamps = [], lampBodies = [], lampSource = null, treeSource = null, treeCount = 0, treeFocus = null, disposed = false;
+  const branches = renderer?.isWebGLRenderer && typeof Image !== 'undefined'
+    ? createStreetBranches(group,branchMaterial,()=>{treeFocus=null;}) : null;
   function placeTrees(list, focus) {
     treeSource = list; treeFocus = { x: focus.x, z: focus.z };
     // Nearest first, so a crowded district thins from the edge and not at random.
     const near = [];
     for (const tree of list) { const distance = Math.hypot(tree.x - focus.x, tree.z - focus.z); if (distance < TREE_RANGE) near.push([distance, tree]); }
-    if (near.length > MAX_TREES) near.sort((a, b) => a[0] - b[0]);
+    near.sort((a, b) => a[0] - b[0]);
     treeCount = Math.min(near.length, MAX_TREES);
+    let branchCount = 0;
     const stems = [];
     for (let i = 0; i < treeCount; i++) {
       const tree = near[i][1], form = treeForm(tree);
@@ -177,11 +182,21 @@ export function createStreetLife({ scene, renderer = null, getLamps = () => [], 
       dummy.position.set(tree.x, tree.y, tree.z); dummy.rotation.set(0, turn, 0); dummy.scale.set(form.girth, top, form.girth); dummy.updateMatrix();
       trunks.setMatrixAt(i, dummy.matrix);
       dummy.position.set(tree.x, tree.y + top, tree.z); dummy.scale.set(form.radius, form.crown * .6, form.radius * (.86 + .28 * r2)); dummy.updateMatrix();
+      const detail = branches?.ready && near[i][0]<BRANCH_RANGE && branchCount<BRANCH_LIMIT;
+      const core = detail ? .16+.77*THREE.MathUtils.smoothstep(near[i][0],46,BRANCH_RANGE) : 1;
+      if (detail) {
+        dummy.scale.y=form.crown*.47;
+        dummy.updateMatrix();
+        const [red,green,blue]=form.leaf;
+        tint.setRGB(.48+red,.5+green*.87,.77+blue*1.3).multiplyScalar(.78+.42*r2);
+        branches.set(branchCount++,dummy.matrix,tint);
+        dummy.scale.multiplyScalar(core);dummy.updateMatrix();
+      }
       crowns.setMatrixAt(i, dummy.matrix);
-      tint.setRGB(form.leaf[0], form.leaf[1], form.leaf[2]).multiplyScalar(.8 + .45 * r2);
+      tint.setRGB(form.leaf[0], form.leaf[1], form.leaf[2]).multiplyScalar(.27 + .17 * r2);
       crowns.setColorAt(i, tint); tint.multiplyScalar(.9);
       for (let k = 0; k < 2; k++) {
-        const angle = turn + k * 2.4 + r2, reach = form.radius * (.42 + .12 * k), size = .72 - .14 * k;
+        const angle = turn + k * 2.4 + r2, reach = form.radius * (.42 + .12 * k)*core, size = (.72 - .14 * k)*core;
         dummy.position.set(tree.x + Math.cos(angle) * reach, tree.y + top + form.crown * (k ? .2 : -.18), tree.z + Math.sin(angle) * reach);
         dummy.rotation.set(0, angle * 1.7, 0); dummy.scale.set(form.radius * size, form.crown * .56 * size, form.radius * size); dummy.updateMatrix();
         boughs.setMatrixAt(i * 2 + k, dummy.matrix); boughs.setColorAt(i * 2 + k, tint);
@@ -194,12 +209,14 @@ export function createStreetLife({ scene, renderer = null, getLamps = () => [], 
           stem.crownRadius = form.radius;
           const parts = [propInstance(trunks, i, stem), propInstance(crowns, i, stem),
             propInstance(boughs, i * 2, stem), propInstance(boughs, i * 2 + 1, stem)];
+          if (detail) for(const mesh of branches.meshes) parts.push(propInstance(mesh,branchCount-1,stem));
           stem.draw = pose => { for (const draw of parts) draw(pose); };
         }
         stems.push(stem);
       }
     }
     for (const mesh of [trunks, crowns, boughs]) { mesh.count = mesh === boughs ? treeCount * 2 : treeCount; mesh.instanceMatrix.needsUpdate = true; if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true; }
+    branches?.finish(branchCount);
     physics?.replace('tree', stems);
   }
   function placeLamps(list) {
@@ -234,7 +251,7 @@ export function createStreetLife({ scene, renderer = null, getLamps = () => [], 
       const list = getLamps();
       if (list !== lampSource) placeLamps(list);
       const trees = getTrees();
-      if (trees !== treeSource || !treeFocus || Math.hypot(focus.x - treeFocus.x, focus.z - treeFocus.z) > 45) placeTrees(trees, focus);
+      if (trees !== treeSource || !treeFocus || Math.hypot(focus.x - treeFocus.x, focus.z - treeFocus.z) > 17) placeTrees(trees, focus);
       // A lens is far brighter than the wall beside it; let it bloom.
       lensMaterial.color.setRGB(1, .86, .62).multiplyScalar(5.5 * lights);
       if (!target) return;
@@ -255,8 +272,8 @@ export function createStreetLife({ scene, renderer = null, getLamps = () => [], 
         if (Math.abs(lamp.x - focus.x) > reach || Math.abs(lamp.z - focus.z) > reach) continue;
         if (lampBodies[i]?.pose) continue;
         // Most lamps are warm LED; a few old sodium heads remain.
-        const sodium = ((lamp.x * 13.7 + lamp.z * 7.3) % 1 + 1) % 1 < .14, k = lights * (sodium ? 2.5 : 3.1);
-        add(lamp.x + lamp.nx * 2.3, lamp.z + lamp.nz * 2.3, 21, lamp.y - .2, k, k * (sodium ? .6 : .82), k * (sodium ? .25 : .58));
+        const sodium = ((lamp.x * 13.7 + lamp.z * 7.3) % 1 + 1) % 1 < .21, k = lights * (sodium ? 3.35 : 3.05);
+        add(lamp.x + lamp.nx * 2.3, lamp.z + lamp.nz * 2.3, 16.5, lamp.y - .2, k, k * (sodium ? .54 : .83), k * (sodium ? .21 : .69));
       }
       shared.uNycCarLights.value = vehicleLights.update(cars, minX, minZ, LIGHT_MAP_SPAN);
       // Anything else that throws light on the ground from above: { x, z, y, radius, glow: [r, g, b] }.
@@ -274,8 +291,9 @@ export function createStreetLife({ scene, renderer = null, getLamps = () => [], 
       disposed = true;
       physics?.replace('tree', []); physics?.replace('lamp', []);
       posts.geometry.dispose(); lenses.geometry.dispose(); poleMaterial.dispose(); lensMaterial.dispose(); quad.dispose(); splatMaterial.dispose(); target?.dispose();
+      for(const mesh of [trunks,crowns,boughs,posts,lenses])mesh.dispose();
       for (const mesh of [trunks, crowns, boughs]) mesh.geometry.dispose();
-      barkMaterial.dispose(); leafMaterial.dispose();
+      branches?.dispose(); barkMaterial.dispose(); branchMaterial.dispose(); leafMaterial.dispose(); contacts.dispose();
       if (vehicleLights) {
         if (shared.uNycCarLights.value === vehicleLights.texture) shared.uNycCarLights.value = null;
         vehicleLights.dispose();
