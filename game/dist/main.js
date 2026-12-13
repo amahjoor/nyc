@@ -3984,7 +3984,7 @@ function frame(now) {
   (streetScans||=createStreetScans({scene,physics:sim.streetObjects})).update(fronts,sim.player,kerbIndex,groundHeight,started&&!cityView&&!aloft&&!subwayVisit&&!shotIsHigh());
   // What lies in the gutters, and is blown along them by passing cars.
   containerTosses?.update(paused||traveling||cityView||mapOpen?0:dt,sim.room);
-  (streetLitter||=createStreetLitter({scene})).update(paused||traveling?0:dt,sim.player,kerbIndex,groundHeight,sim.cars,started&&!cityView&&!aloft&&!sim.room&&!subwayVisit&&!shotIsHigh());
+  (streetLitter||=createStreetLitter({scene})).update(paused||traveling?0:dt,sim.player,kerbIndex,roadHeight,sim.cars,started&&!cityView&&!aloft&&!sim.room&&!subwayVisit&&!shotIsHigh());
   // One crossing in four has a manhole breathing steam, a little way out from its middle: always the same ones.
   if(carSmoke&&started&&!paused&&!traveling&&!cityView&&!aloft&&!sim.room&&!subwayVisit)for(const junction of sim.junctions){
     const away=Math.hypot(junction.x-sim.player.x,junction.z-sim.player.z);
