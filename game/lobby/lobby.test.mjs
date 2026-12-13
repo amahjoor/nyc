@@ -171,6 +171,12 @@ test('a shop haircut saves the cut, dye and original hat on the account',async t
   assert.equal(styled.design.hat,'fedora01');
   assert.equal(styled.balance,first.balance);
   await assert.rejects(save({revision:styled.revision,service:'haircut',design:{...design,height:1.86}}),{status:400});
+  const dressed=await save({revision:styled.revision,design:{...design,top:'mercer-flight'}});
+  assert.equal(dressed.design.top,'mercer-flight');
+  const trimmed=await save({revision:dressed.revision,service:'haircut',design:{...dressed.design,hair:'parted-wave'}});
+  assert.equal(trimmed.design.hair,'parted-wave');
+  assert.equal(trimmed.design.hat,'fedora01');
+  assert.equal(trimmed.design.top,'mercer-flight');
 });
 
 test('email verification gates signup and sign-in, and a password reset revokes old access',async t=>{

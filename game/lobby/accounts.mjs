@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { wearableCatalog } from '../dist/human-catalog.js';
 import { EYES } from '../dist/human-looks.js';
 import { DatabaseSync } from 'node:sqlite';
 import { createHash, createHmac, randomBytes, randomInt, scrypt, timingSafeEqual } from 'node:crypto';
@@ -41,8 +42,9 @@ function password(body, confirm=false) {
 export function openAccounts(path, {sendCode, now=Date.now}={}) {
   const catalog=JSON.parse(readFileSync(new URL('../dist/human/human.json',import.meta.url)));
   const dials=new Set(catalog.body.dials.map(row=>row.id));
+  const styles=wearableCatalog(catalog.parts);
   const parts=Object.fromEntries(['hair','brows','hat','shoes','top','bottom'].map(key=>
-    [key,new Set(['none',...catalog.parts.filter(p=>p.kind===key || p.kind==='garment' && p.slot===key).map(p=>p.id)])]));
+    [key,new Set(['none',...styles.filter(p=>p.kind===key || p.kind==='garment' && p.slot===key).map(p=>p.id)])]));
   parts.eyes=new Set(EYES);
   const db = new DatabaseSync(path);
   db.exec(`PRAGMA journal_mode=WAL;
