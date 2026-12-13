@@ -952,9 +952,9 @@ test('street view builds surveyed SoHo street surfaces and shares source imagery
     const batchedBodies=()=>parkedGroup.children.filter(child=>/bodies$/.test(child.name)).reduce((sum,child)=>sum+child.count,0);
     await app.until(()=>{
       app.frames();
-      return batchedBodies()+app.parkedModels()===app.state().parkedCars;
+      return batchedBodies()+parkedGroup.userData.culledCount+app.parkedModels()===app.state().parkedCars;
     },'streamed and articulated models cover every parked car');
-    const parked=app.state().parkedCars,individualParked=app.parkedModels(),batched=parked-individualParked;
+    const parked=app.state().parkedCars,individualParked=app.parkedModels(),batched=parked-individualParked-parkedGroup.userData.culledCount;
     assert.ok(parked>20,`${parked} cars are parked around the SoHo spawn`);
     assert.equal(batchedBodies(),batched);
     // Four wheels a car: those close by in full, those down the street as plain rings.

@@ -2958,8 +2958,8 @@ function syncScene(dt,controls,fieldApproach) {
     // The cabin model still provides the seat transform in every view.
     return true;
   }
-  parkedCars?.update(batchedParked,drawDriver,camera.position);
-  distantTraffic?.update(distantCars,drawDriver,camera.position);
+  parkedCars?.update(batchedParked,drawDriver,camera.position,true);
+  distantTraffic?.update(distantCars,drawDriver,camera.position,true);
   // Bags are at the kerb from the evening before a collection day until the truck has been the next morning.
   if(gfx){if(clockWas!==null&&gfx.hours<clockWas-12)weekday=(weekday+1)%7;clockWas=gfx.hours;work?.advanceShopClock(weekday,gfx.hours);trashMesh?.show(weekday,gfx.hours);if(trashMesh&&cityView&&!viewOverride)trashMesh.mesh.visible=false;}
   if(started && !paused && !mapOpen && !cityView && !traveling)ownership?.tick();
@@ -3867,6 +3867,10 @@ function frame(now) {
   sportsCourts?.update(sim.player, started && !cityView && !aloft, landscapeRevision + laneSurfaceRevision);
   if(tickPickup)pickup.tick(dt,controls,input.keys,now,firstPersonActive());
   syncScene(paused||traveling||cityView||mapOpen?0:dt,controls,fieldApproach);if(!mapOpen)updateCamera(dt);updateWeaponHUD();
+  // Auxiliary views can look back through the car or out of a mirror.
+  const streetCamera=phoneCameraActive()||sim.room||cityView||aerialView?null:camera;
+  streetCamera?.updateMatrixWorld();
+  parkedCars?.submit(streetCamera);distantTraffic?.submit(streetCamera);
   if(fireRequested){fireRequested=false;fireFromView();}
   if(firstPersonActive() && phoneHand?.amount && !sim.ending)phoneHand.cameraGrip(camera,scene,$('phone').getBoundingClientRect(),innerWidth,innerHeight,renderer);
   const workingHands=pizzaShift?.firstPersonHands(firstPersonActive() && !sim.ending && !sim.player.armed && !phone?.open,camera);

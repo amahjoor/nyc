@@ -4,6 +4,31 @@ import { readFileSync } from 'node:fs';
 import * as THREE from '../dist/vendor/three.module.min.js';
 import { createWorld, createCar, createParkedCars, createDistantTraffic, carShape, createPerson, updateCarVisuals, GREEN_CAB } from '../dist/world.js';
 
+test('a camera turn reuses parked models and submits the wheels and plates on the visible side',()=>{
+  const lot=createParkedCars({capacity:8});
+  const cars=[-120,-30,8,100].map((z,i)=>({id:'parked-'+i,type:'sedan',shape:'sedan',_kerb:true,
+    x:0,y:0,z,angle:0,color:'#928465',wheelHeights:[0,0,0,0]}));
+  const camera=new THREE.PerspectiveCamera(56,1.5,.05,280);
+  const tyres=lot.group.getObjectByName('Parked car tyres'),far=lot.group.getObjectByName('Parked car tyres, far');
+  const record=()=>lot.update(cars,null,camera.position,true);
+  try {
+    camera.updateMatrixWorld();
+    assert.ok(record());assert.ok(lot.submit(camera));
+    assert.equal(lot.count,4);
+    assert.equal(lot.group.userData.culledCount,1);
+    assert.equal(tyres.count,8,'the car just behind can still cast a shadow');
+    assert.equal(far.count,4);
+    assert.ok(!record());assert.ok(!lot.submit(camera));
+    camera.rotation.y=Math.PI;camera.updateMatrixWorld();
+    assert.ok(!record());assert.ok(lot.submit(camera));
+    assert.equal(lot.group.userData.culledCount,2);
+    assert.equal(tyres.count,4);assert.equal(far.count,4);
+    assert.ok(lot.submit(null),'a reverse view can draw the full set');
+    assert.equal(tyres.count+far.count,16);
+    assert.equal(lot.group.userData.culledCount,0);
+  } finally { lot.dispose(); }
+});
+
 // Geometry can be validated without a GPU. The canvas stand-in only supports
 // procedural texture painting; these checks do not replace browser visual QA.
 globalThis.document = {

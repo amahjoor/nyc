@@ -9,6 +9,7 @@ import * as THREE from './vendor/three.module.min.js';
 import { plateFor } from './license-plates.js';
 import { createPlateBatch, createPlateMesh, setPlateGlow } from './vehicle-plates.js';
 import { effectiveHeadlights } from './vehicle-lights.js';
+import { streetShadows } from './street-shadows.js';
 
 // The city mesh comes from NYC's measured 2014 CityGML survey. Only the
 // documented vertical flattening is applied; no buildings are synthesized.
@@ -441,6 +442,7 @@ function createCarSet({ name, label, capacity, lit, select, library }) {
     const tint = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 3), 3);
     exterior.body.setAttribute('aPaint', tint);
     const body = new THREE.InstancedMesh(exterior.body, model ? exteriorPaint : paint, capacity); body.name = `${label} ${key} bodies`; body.castShadow = true; body.receiveShadow = true;
+    streetShadows(body,.052);
     const lampGeometry = new THREE.BufferGeometry();
     for (const [key,attr] of Object.entries(built.lamps.attributes)) lampGeometry.setAttribute(key,attr);
     lampGeometry.setIndex(built.lamps.index);
@@ -501,6 +503,9 @@ function createCarSet({ name, label, capacity, lit, select, library }) {
   const FIELDS = 13, seen = new Float64Array(capacity * FIELDS), pose = new Float64Array(FIELDS);
   const matrix = new THREE.Matrix4(), interiorMatrix = new THREE.Matrix4(), position = new THREE.Vector3(), quaternion = new THREE.Quaternion(), euler = new THREE.Euler(0, 0, 0, 'YXZ'), one = new THREE.Vector3(1, 1, 1), color = new THREE.Color();
   const visibleCars = [], ids = [], looks = [], colors = [], worn = [], shod = [], wheelScale = new THREE.Vector3();
+  const sight=new THREE.Frustum(), clip=new THREE.Matrix4(), bounds=new THREE.Sphere();
+  const culled=new Uint8Array(capacity);
+  let dirty=false;
   let count = -1;
   const styleOf = car => {
     // A cab or a patrol car wears its own model once that is drawn: its livery is part of the exterior.
@@ -522,7 +527,7 @@ function createCarSet({ name, label, capacity, lit, select, library }) {
      * cars are seen from: those more than FAR_WHEELS metres off are given plain wheels and no upholstery. Without
      * it every car is drawn as if it were close.
      */
-    update(cars = [], drawDriver = null, eye = null) {
+    update(cars = [], drawDriver = null, eye = null, defer = false) {
       let n = 0, changed = false;
       for (const car of cars) {
         if (!select(car) || n >= capacity) continue;
@@ -552,14 +557,34 @@ function createCarSet({ name, label, capacity, lit, select, library }) {
       }
       visibleCars.length = n;
       if (n !== count) changed = true;
-      if (!changed) return false;
       count = n; ids.length = looks.length = colors.length = n;
+      dirty ||= changed;
+      return defer ? changed : this.submit();
+    },
+    // The player and the cabin occupants need their poses before the
+    // camera is placed. Cull only the draw, after the final pose is known.
+    // Leave a margin for nearby shadows, reflections and the longest vans.
+    submit(camera=null) {
+      if(camera)sight.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+      let skipped=0;
+      for(let i=0;i<count;i++){
+        const j=i*FIELDS;
+        bounds.center.set(seen[j],seen[j+1]+1,seen[j+2]);
+        bounds.radius=14;
+        const hidden=camera && !sight.intersectsSphere(bounds)?1:0;
+        if(culled[i]!==hidden){dirty=true;culled[i]=hidden;}
+        skipped+=hidden;
+      }
+      group.userData.culledCount=skipped;
+      if(!dirty)return false;
+      dirty=false;
       for (const item of styles.values()) item.used = 0;
       for (const driver of drivers.values()) driver.count = 0;
       for (const mesh of rims.values()) mesh.count = 0;
       plates.begin();
       let wheel = 0, slot = 0, farWheel = 0, cabin = 0;
       for (const car of visibleCars) {
+        if(culled[slot]){looks[slot++].idle=0;continue;}
         const item = looks[slot], i = item.used++, axle = item.wheels;
         const o = slot++ * FIELDS, x = seen[o], y = seen[o + 1], z = seen[o + 2], angle = seen[o + 3];
         // The same pose a driven car takes at rest: yaw at the root, tilt on the chassis.
