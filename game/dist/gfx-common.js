@@ -52,6 +52,7 @@ export const shared = {
   uNycRoom: { value: new THREE.Vector4(0, 0, 0, 0) },
   uNycRoomSide: { value: new THREE.Vector4(0, 1, 0, 0) },
   uNycRoomEdges: { value: new THREE.Vector4() },
+  uNycShopDepth: { value: 0 },
 };
 
 export const CASCADES = 3;
@@ -105,6 +106,7 @@ uniform vec4 uNycPlaceGlyphs;
 uniform vec4 uNycRoom;
 uniform vec4 uNycRoomSide;
 uniform vec4 uNycRoomEdges;
+uniform float uNycShopDepth;
 // 1 on dry land, 0 over open water. Everything is land until a shoreline is supplied.
 float nycLand( vec2 xz ) {
 	if ( uNycLandRect.w < 0.5 ) return 1.0;

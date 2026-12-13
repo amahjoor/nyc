@@ -3514,9 +3514,10 @@ function updateCamera(dt) {
     if(subwayVisit.enclosed)camera.layers.set(SUBWAY_LAYER);
     else camera.layers.enable(SUBWAY_LAYER);
   }
-  // Keep the surveyed shell clear of the room's storefront openings.
+  // Keep the surveyed shell clear of the shop floor and its openings.
   if(indoorView&&roomGroup){
     const room=sim.room;
+    shared.uNycShopDepth.value=room.depth||0;
     shared.uNycRoom.value.set(room.x,roomGroup.userData.floorY,room.z,sim.doorway?.privateRoom?2:1);
     shared.uNycRoomSide.value.set(room.nx,room.nz,room.width/2,room.skew||0);
     shared.uNycRoomEdges.value.set(room.tx,room.tz,
@@ -4203,6 +4204,7 @@ function frame(now) {
       const isStreet=(x,z)=>Boolean(streetscape?.surfaceAt(x,z));
       fronts=solveFrontages(placeSource.near(lit.x,lit.z,250),footprints,isStreet);
       streetscape?.fitEntrances?.(fronts,lit,footprints);
+      world?.facadeDepth?.setShopFronts(fronts);
       // Sheds stand along the street walls of the buildings permitted one.
       if(sheds&&shedMesh)shedMesh.update(planSheds(sheds.near(lit.x,lit.z,220),footprints,(x,z)=>Boolean(streetscape?.surfaceAt(x,z))),lit);
       if(collection&&trashMesh){

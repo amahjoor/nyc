@@ -85,7 +85,12 @@ export function buildFacadeDepth(wall, facadeMaterial, depthMaterial, cube, fitt
   const fittings = [], paints = [];
   const trim = new THREE.Color(style.palettes[flags & FLAG.PALETTE][1]).multiplyScalar(.82);
   const jamb = new THREE.Color(style.palettes[flags & FLAG.PALETTE][0]).multiplyScalar(.73);
-  const iron = new THREE.Color(0x434343), sash = new THREE.Color(0x514d47);
+  const iron = new THREE.Color(0x383939), sash = new THREE.Color(0x393835);
+  const loft = style.material === MATERIAL.IRON;
+  const stone = style.material === MATERIAL.BROWNSTONE || style.material === MATERIAL.STONE;
+  const recessPaint = trim.clone().multiplyScalar(.52);
+  const enamel = jamb.clone().lerp(trim,.38);
+  const steel = new THREE.Color(0x767471);
   const frame = new THREE.Group();
   frame.name = 'Modeled facade';
   // Local +X points towards decreasing facade U, local +Z is out into the street.
@@ -104,9 +109,9 @@ export function buildFacadeDepth(wall, facadeMaterial, depthMaterial, cube, fitt
     indices.push(start,start+1,start+2,start,start+2,start+3);
   }
   const pose = new THREE.Object3D(), up = new THREE.Vector3(0,1,0);
-  function box(l,r,b,t,back,front,color) {
+  function box(l,r,b,t,back,front,color,angle=0) {
     pose.position.set((localX(l)+localX(r))/2,(b+t)/2,(back+front)/2);
-    pose.scale.set((r-l)*scaleU,t-b,front-back); pose.quaternion.identity();
+    pose.scale.set((r-l)*scaleU,t-b,front-back); pose.rotation.set(angle,0,0);
     pose.updateMatrix(); fittings.push(pose.matrix.clone()); paints.push(color);
   }
   function beam(l,b,d,r,t,e,width,color) {
@@ -115,8 +120,54 @@ export function buildFacadeDepth(wall, facadeMaterial, depthMaterial, cube, fitt
     pose.scale.set(width,dir.length(),width); pose.quaternion.setFromUnitVectors(up,dir.normalize());
     pose.updateMatrix(); fittings.push(pose.matrix.clone()); paints.push(color);
   }
+  // Horizontal bands are clear of the mapped shop openings below. Their
+  // stepped edges catch raking light even when the building is backlit.
+  if (ground && bottom < .1 && top > ground+.25) {
+    box(from,to,ground-.22,ground-.14,0,.145,recessPaint);
+    box(from,to,ground-.14,ground-.07,0,.29,trim);
+    box(from,to,ground-.07,ground+.105,0,.19,enamel);
+    if (loft) {
+      box(from,to,ground+.105,ground+.17,0,.32,trim);
+      if (flags & FLAG.SHOP) {
+        box(from,to,ground*.745,ground*.762,0,.155,iron);
+        box(from,to,ground*.762,ground*.768,0,.19,steel);
+      }
+    }
+    // Canvas shades end above the tallest opening. Keep a little room at
+    // the party walls and between neighbours with different awnings.
+    if ((flags & FLAG.SHOP) && !wall.customShade && ground >= 3.9 && wallLength >= 3.2) {
+      const pitch=.44, reach=1.07, drop=reach*Math.tan(pitch);
+      const y=ground*.743, edge=y-drop, halfLength=reach/Math.cos(pitch)*.5;
+      const shift=seed>=128 ? 1 : 0;
+      for (let k=-shift; k<bays; k+=2) {
+        const l=Math.max(0,k*bay)+.11, r=Math.min(wallLength,(k+2)*bay)-.11;
+        const choice=(seed*19+(k+1)*43+Math.round(wallLength*3))%101;
+        if (choice>39 || r-l<2.25 || l<from+.04 || r>to-.04) continue;
+        const canvas=new THREE.Color([0x202725,0x5b2524,0x243843,0x2f453b,0x292625][choice%5]);
+        const welt=new THREE.Color(choice%4 === 1 ? 0xcaa66d : 0x79766d);
+        box(l,r,y-drop*.5-.024,y-drop*.5+.024,reach*.5-halfLength,reach*.5+halfLength,canvas,pitch);
+        box(l,r,edge-.204,edge+.027,reach-.026,reach+.024,canvas);
+        box(l,r,edge-.178,edge-.155,reach+.023,reach+.027,welt);
+        for (const u of [l+.05,r-.05]) {
+          beam(u,edge-.03,0,u,edge-.03,reach,.026,iron);
+          beam(u,edge-.24,0,u,edge-.03,.54,.018,iron);
+        }
+      }
+    }
+  }
+  function column(u, base, head) {
+    if (u < from+.25 || u > to-.25 || base >= head-.8) return;
+    box(u-.155,u+.155,base,head,-.005,.105,enamel);
+    box(u-.106,u+.106,base+.2,head-.175,.102,.148,trim);
+    box(u-.065,u+.065,base+.27,head-.24,.147,.152,enamel);
+    box(u-.212,u+.212,base,base+.145,0,.195,enamel);
+    box(u-.18,u+.18,base+.145,base+.214,0,.177,trim);
+    box(u-.18,u+.18,head-.19,head-.117,0,.18,trim);
+    box(u-.214,u+.214,head-.117,head,0,.2,enamel);
+    box(u-.253,u+.253,head,head+.083,0,.235,trim);
+  }
   let lastY = bottom;
-  for (const {sill,head} of floors) {
+  for (const {sill,head,base,f} of floors) {
     panel(from,to,lastY,sill);
     let lastU = from;
     for (const [l,r] of windows) {
@@ -129,9 +180,43 @@ export function buildFacadeDepth(wall, facadeMaterial, depthMaterial, cube, fitt
       box(l-.085,r+.085,sill-.115,sill,-recess,.14,trim);
       box(l,r,(head+sill)/2-.023,(head+sill)/2+.023,-recess,-recess+.046,sash);
       if (r-l > 1.55) box((l+r)/2-.022,(l+r)/2+.022,sill,head,-recess,-recess+.055,sash);
+      if (loft) {
+        column((l+r-bay)/2,base+.18,head+.12);
+        box(l-.075,r+.075,head+.10,head+.175,0,.115,enamel);
+        box(l-.16,r+.16,head+.175,head+.238,0,.18,trim);
+        box(l-.115,r+.115,sill-.176,sill-.115,0,.095,recessPaint);
+        box(l,r,head-.43,head-.39,-recess,-recess+.046,sash);
+        for (const x of [.25,.75]) {
+          const u = l+(r-l)*x;
+          box(u-.012,u+.012,sill,head,-recess,-recess+.032,sash);
+        }
+      } else if (stone || style.id === 'prewar') {
+        box(l-.155,r+.155,head+.10,head+.18,0,.16,trim);
+        box((l+r)/2-.087,(l+r)/2+.087,head-.027,head+.23,0,.185,enamel);
+      }
+      // Window air conditioners sit on an individual sill. Avoid the
+      // escape landings, whose stairs and door-width openings stay clear.
+      const variant = ((seed*223 + f*73 + Math.round(l*109)) % 127);
+      if (!loft && !stone && variant < 17 && r-l > .78 && !spans.some(u=>u<r && u+span>l)) {
+        const x = (l+r)/2, front = .36 + variant*.004;
+        box(x-.33,x+.33,sill,sill+.382,-recess,front,steel);
+        box(x-.302,x+.302,sill+.036,sill+.352,front,front+.009,iron);
+        for (let k=0; k<6; k++) {
+          const y=sill+.061+k*.052;
+          box(x-.304,x+.304,y,y+.018,front+.009,front+.027,steel);
+        }
+        beam(x-.246,sill-.39,.008,x-.246,sill,.304,.023,iron);
+        beam(x+.246,sill-.39,.008,x+.246,sill,.304,.023,iron);
+      }
       lastU = r;
     }
     panel(lastU,to,sill,head); lastY = head;
+    if (loft) {
+      const line = base+storey;
+      box(from,to,line-.33,line-.276,0,.237,trim);
+      box(from,to,line-.276,line-.095,0,.135,enamel);
+      box(from,to,line-.095,line-.012,0,.205,trim);
+    }
   }
   panel(from,to,lastY,top);
   if (top < 42 && style.cornice >= .5) {
@@ -214,6 +299,14 @@ function showOriginal(record, first, visible) {
 export function createFacadeDepth(facadeMaterial,depthMaterial) {
   const cube = new THREE.BoxGeometry(), fittings = new THREE.MeshStandardMaterial({roughness:.73,metalness:.17});
   const active = new Map();
+  let shops=[];
+  function customShade(wall){
+    return shops.some(f=>{
+      const x=f.x-wall.x,z=f.z-wall.z,u=x*wall.tx+z*wall.tz;
+      return Math.abs(x*wall.tz-z*wall.tx)<.26 && Math.abs(f.tx*wall.tx+f.tz*wall.tz)>.97 &&
+        u> -f.width*.5 && u<wall.length+f.width*.5;
+    });
+  }
   let pending = [], dirty = true, lastX = Infinity, lastZ = Infinity, enabled = false;
   function release(entry) {
     showOriginal(entry.record,entry.wall.first,true);
@@ -222,6 +315,14 @@ export function createFacadeDepth(facadeMaterial,depthMaterial) {
   }
   return {
     invalidate() { dirty = true; },
+    // A projecting sign or fitted canopy occupies the same space as a
+    // generated awning. Handle both possible arrival orders of the tiles.
+    setShopFronts(fronts) {
+      shops=fronts.filter(f=>f.place.fictional && f.place.storeSign);
+      for(const entry of active.values())if(entry.wall.customShade!==customShade(entry.wall)){
+        release(entry);dirty=true;
+      }
+    },
     update(records,eye,on) {
       if (!on && !enabled) return;
       if (dirty || enabled !== on || Math.hypot(lastX-eye.x,lastZ-eye.z) > 4) {
@@ -255,6 +356,7 @@ export function createFacadeDepth(facadeMaterial,depthMaterial) {
       if (!next) return;
       const {key,record,anchor,at} = next;
       const wall = describe(record.mesh.geometry.attributes.position.array,anchor,at);
+      wall.customShade=customShade(wall);
       const detail = buildFacadeDepth(wall,facadeMaterial,depthMaterial,cube,fittings);
       if (!detail) {
         (record.emptyFronts ||= new Set()).add(wall.first);

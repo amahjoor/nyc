@@ -1455,6 +1455,7 @@ test('a shop visit keeps the same room and occupants on both sides of its swingi
     assert.ok(camera.layers.test(room.children[0].layers));
     // The street is drawn too, to be seen through the doorway and the windows, and the building's own wall is left out in front of the room.
     assert.ok(camera.layers.isEnabled(0));assert.equal(shared.uNycRoom.value.w,1,'the coplanar exterior facade is cut away');assert.equal(shared.uNycRoomSide.value.z,sim.room.width/2);
+    assert.equal(shared.uNycShopDepth.value,plan.depth);
     assert.deepEqual(shared.uNycRoomEdges.value.toArray(), [plan.tx,plan.tz,
       plan.returns.find(edge=>edge.side===-1)?.length||0,plan.returns.find(edge=>edge.side===1)?.length||0]);
     assert.ok(camera.position.y>=floor+1.45&&camera.position.y<=floor+1.901);

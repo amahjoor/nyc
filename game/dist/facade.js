@@ -8,6 +8,7 @@
 // layout and glass shading for recessed windows and projecting ironwork.
 
 import { CITY_SURFACE_GLSL } from './city-materials.js';
+import { DISPLAYS, DISPLAY_GLSL } from './window-display.js';
 import { airports } from './airport-data.js';
 import { lotStyle } from './lots.js';
 import { landmarkStyle, paletteFor } from './landmarks.js';
@@ -287,6 +288,8 @@ const STYLE_TABLES = [
   table('vec3', 'NYC_WALL', palette(0), glslVec3),
   table('vec3', 'NYC_TRIM', palette(1), glslVec3),
   table('vec3', 'NYC_GLASS', palette(2), glslVec3),
+  table('vec3', 'NYC_FASCIA', DISPLAYS.map(mark => srgb(mark[1])), glslVec3),
+  table('vec3', 'NYC_INK', DISPLAYS.map(mark => srgb(mark[2])), glslVec3),
 ].join('\n');
 
 // A wall's length, top and type are the same at all three corners of a
@@ -335,6 +338,7 @@ float nycShopOpening( vec3 point, vec3 normal ) {
 `;
 export const FACADE_FRAGMENT_PARS = /* glsl */`
 ${CITY_SURFACE_GLSL}
+${DISPLAY_GLSL}
 varying vec2 vFacade;
 flat varying vec2 vFacadeWall;
 flat varying vec4 vStyle;
@@ -356,16 +360,38 @@ bool nycOccupiedShopOpening( vec3 world ) {
 	if ( uNycRoom.w > 1.5 ) return point.y > -0.4 && point.y < uNycRoomEdges.w + 0.3 &&
 		abs(point.x) < halfWidth + 0.32 && point.z > -2.0 && point.z < uNycRoomEdges.z + 0.2;
 	if ( point.y <= -0.4 || point.y >= 3.25 ) return false;
+	// The polygon at grade is an approximation. A setback, party wall or
+	// window recess on the survey mesh can cross a finished room. Clear
+	// those fragments only for a camera within the room or its doorway.
+	vec3 eye = nycOccupiedShopLocal( cameraPosition );
+	if ( abs(eye.x) <= halfWidth + 0.09 && eye.z >= -0.85 && eye.z <= uNycShopDepth + 0.12 &&
+	     point.z >= 0.0 && point.z <= uNycShopDepth + 0.06 && abs(point.x) <= halfWidth + 0.06 ) return true;
 	// The room mesh replaces the front wall, including its door and frames.
 	if ( abs( point.z ) < 0.85 && abs( point.x ) < halfWidth ) return true;
 	float side = point.x < 0.0 ? -1.0 : 1.0;
 	float length = side < 0.0 ? uNycRoomEdges.z : uNycRoomEdges.w;
 	float edge = side * halfWidth;
 	if ( length <= 0.44 || abs( point.x - edge ) > 0.85 || point.z < -0.85 || point.z > length + 0.85 ) return false;
-	vec3 ray = nycOccupiedShopLocal( cameraPosition ) - point;
+	vec3 ray = eye - point;
 	if ( abs( ray.x ) <= 0.001 ) return false;
 	vec3 atPane = point + ray * ( ( edge - point.x ) / ray.x );
 	return nycShopPane( vec2( atPane.z - length * 0.5, atPane.y ), -length * 0.5 ) > 0.0;
+}
+// Check an entire strip before printing scenery lettering. A measured
+// tenant may take just one end of this pair of bays. A per-pixel test
+// alone would leave half a second name on the same fascia.
+bool nycUnletteredBand( vec2 center, vec2 width ) {
+  #ifdef USE_FOG
+  if ( uNycPlaceRect.w > 0.5 ) {
+    vec2 at = ( center - uNycPlaceRect.xy ) * uNycPlaceRect.z;
+    for(int i=-1;i<=1;i++) {
+      vec2 p = at + float(i)*width*(0.36*uNycPlaceRect.z);
+      if ( all(greaterThanEqual(p,vec2(0.))) && all(lessThan(p,vec2(1.))) &&
+           any(greaterThan(textureLod(uNycPlaceMap,p,0.).rg,vec2(0.))) ) return true;
+    }
+  }
+  #endif
+  return false;
 }
 ${STYLE_TABLES}
 #define NYC_MAT_BRICK ${MATERIAL.BRICK}
@@ -412,7 +438,8 @@ vec3 nycWall( int material, vec3 base, vec2 at, vec2 pixel, float seed, out floa
 	// Weathering: broad tonal drift, and streaks that run down the wall.
 	float drift = texture2D( uNycNoise, at * 0.041 + seed * 9.0 ).r;
 	float streak = texture2D( uNycNoise, vec2( at.x * 0.19 + seed * 5.0, at.y * 0.013 ) ).g;
-	vec3 color = base * ( 0.86 + 0.25 * drift ) * ( 0.93 + 0.12 * streak );
+	vec3 color = base * ( 0.76 + 0.42 * drift ) * ( 0.85 + 0.25 * streak );
+	color *= mix( 0.58 + 0.22 * drift, 1.0, smoothstep( 0.0, 1.75, at.y + 0.45 * streak ) );
 	roughness = 0.9;
 	if ( material == NYC_MAT_BRICK ) {
 		float close = 1.0 - smoothstep( 0.008, 0.03, size );
@@ -567,6 +594,8 @@ NycFacade nycFacade( vec4 facade, vec4 styleIn, vec3 wallNormal, float facing, v
 	vec2 roomAt = vec2( 0.5 ); float roomDepth = 5.0; float roomHeight = storey;
 	float frame = 0.0, litBoost = 1.0, litChance = litShare, warmth = D.x;
 	float glassReflect = D.y, glassRough = D.z;
+	float displayTile = -1.0, displayWidth = bayWidth;
+	vec2 displayAt = vec2( 0.5 );
 
 	if ( glassWall ) {
 		// Curtain wall: mullions on every bay line, an opaque spandrel hiding
@@ -587,6 +616,9 @@ NycFacade nycFacade( vec4 facade, vec4 styleIn, vec3 wallNormal, float facing, v
 		result.roughness = mix( 0.2, 0.42, metal ); result.metalness = mix( 0.78, 0.9, metal );
 		pane = vec2( bayIndex, isGround > 0.5 ? -1.0 : floorIndex );
 		roomAt = vec2( bayAt, isGround > 0.5 ? v / ground : floorAt ); roomDepth = 9.0; roomHeight = isGround > 0.5 ? ground : storey;
+		displayTile = isGround > 0.5 ? (seed > 0.5 ? 8.0 : 10.0) : 14.0;
+		displayWidth = 3.0 * bayWidth;
+		displayAt = vec2( 1.0 - fract(cellU / 3.0), roomAt.y );
 		// Offices light whole floors at once; the lobby is always on.
 		float floorOn = step( nycHash12( vec2( floorIndex, seed * 251.0 ) ), mix( 0.52, 0.2, uNycLate ) );
 		litChance = mix( floorOn * 0.85, 1.0, isGround ); litBoost = mix( 0.8, 1.15, isGround ); warmth = mix( warmth, 0.75, isGround );
@@ -659,6 +691,7 @@ NycFacade nycFacade( vec4 facade, vec4 styleIn, vec3 wallNormal, float facing, v
 	float streetStorey = ground > 0.0 ? ground : storey;
 	vec4 tenantSign = vec4( 0.0 ), tenantInk = vec4( 0.0 ), tenantLabel = vec4( 0.0 ), tenantAt = vec4( 0.0 );
 	float tenant = 0.0, tenantMiddle = 0.0;
+	bool furnished = false;
 	#ifdef USE_FOG
 	if ( uNycPlaceRect.w > 0.5 && v < streetStorey ) {
 		vec2 placeAt = ( nycFacadeWorld.xz - uNycPlaceRect.xy ) * uNycPlaceRect.z;
@@ -670,7 +703,9 @@ NycFacade nycFacade( vec4 facade, vec4 styleIn, vec3 wallNormal, float facing, v
 			int row = int( tenant );
 			tenantSign = texelFetch( uNycPlaceTable, ivec2( 0, row ), 0 ); tenantInk = texelFetch( uNycPlaceTable, ivec2( 1, row ), 0 );
 			tenantLabel = texelFetch( uNycPlaceTable, ivec2( 2, row ), 0 ); tenantAt = texelFetch( uNycPlaceTable, ivec2( 3, row ), 0 );
-			vec2 outward = texelFetch( uNycPlaceTable, ivec2( 4, row ), 0 ).xy;
+			vec4 aperture = texelFetch( uNycPlaceTable, ivec2( 4, row ), 0 );
+			vec2 outward = aperture.xy;
+			furnished = aperture.w != 0.0;
 			vec2 offset = nycFacadeWorld.xz - tenantAt.xy;
 			float aside = dot( offset, vec2( outward.y, -outward.x ) );
 			if ( abs( aside ) > tenantAt.z || abs( dot( offset, outward ) ) > 0.85 || abs( dot( wallNormal.xz, outward ) ) < 0.94 ) tenant = 0.0;
@@ -682,22 +717,32 @@ NycFacade nycFacade( vec4 facade, vec4 styleIn, vec3 wallNormal, float facing, v
 	if ( ( ground > 0.0 && above < 0.0 && ! glassWall ) || ( tenanted && v < streetStorey ) ) {
 		// A building with no street storey of its own gives a tenant its first floor.
 		float storeyHeight = tenanted ? streetStorey : ground, height = v / storeyHeight;
+		float door = 0.0;
 		if ( tenanted || ( shop && ! blank ) ) {
 			relief = vec2( 0.0 );
 			// Each shop takes two bays: plate glass over a low bulkhead, under a sign band.
-			float shopSeed = nycHash12( tenanted ? tenantAt.xy : vec2( shopIndex, seed * 173.0 ) );
+			// Step through the palette by an irrational interval. Consecutive bays
+			// cannot show the same display, even on long runs of a single wall.
+			float offset = nycHash12( vec2( seed * 173.0, wallLength + 0.37 * wallTop ) );
+			float shopSeed = tenanted ? nycHash12( tenantAt.xy ) : fract( offset + shopIndex * 0.381966 );
 			float glazing = nycPulse( cellU, 0.05, 0.9, cellPixel.x ) * nycBox( height, 0.13, 0.74, pixel.y / storeyHeight );
 			float signBand = nycBox( height, 0.77, 0.95, pixel.y / storeyHeight );
-			// Awning and sign colours, as varied as the shops.
-			vec3 signColor = 0.5 + 0.5 * cos( 6.2831853 * ( shopSeed * 3.0 + vec3( 0.0, 0.33, 0.67 ) ) );
-			signColor = mix( signColor * signColor * 0.7, vec3( shopSeed > 0.5 ? 0.06 : 0.82 ), step( 0.55, fract( shopSeed * 7.0 ) ) );
+			float mark = floor( shopSeed * 16.0 );
+			vec3 signColor = NYC_FASCIA[ int(mark) ];
+			displayTile = mod( mark, 8.0 );
 			float open = step( fract( shopSeed * 13.0 ), 0.72 );
 			// Across the shop from its left as seen from the street, and up its sign band.
-			float across = 1.0 - fract( ( cellU + shopShift ) * 0.5 ), shopWidth = 2.0 * bayWidth, bandHeight = 0.18 * storeyHeight;
+			float firstBay = max( 0.0, 2.0 * shopIndex - shopShift );
+			float lastBay = min( bays, 2.0 * shopIndex - shopShift + 2.0 );
+			float shopWidth = max( lastBay - firstBay, 1.0 ) * bayWidth, bandHeight = 0.18 * storeyHeight;
+			float across = ( lastBay * bayWidth - u ) / shopWidth;
 			float ink = 0.0, card = 0.0, cardInk = 0.0, neon = 0.0, pole = 0.0, logo = 0.0;
 			vec3 logoColor = vec3( 0.0 );
 			if ( tenanted ) {
 				signColor = tenantSign.rgb; open = tenantSign.a;
+				// The sign on a fitted fascia can sit lower than the survey's
+				// first storey. Leave a plain surround behind the physical sign.
+				if ( tenantInk.a < 0.0 ) signBand = 0.0;
 				shopWidth = 2.0 * tenantAt.z;
 				across = 0.5 - dot( nycFacadeWorld.xz - tenantAt.xy, along.xz ) / shopWidth;
 				// The lettering keeps its proportions whatever the shape of the band.
@@ -710,6 +755,7 @@ NycFacade nycFacade( vec4 facade, vec4 styleIn, vec3 wallNormal, float facing, v
 				// A chain's logo is kept in its own colours; anything else is ink, coloured as the sign's lettering.
 				float isLogo = step( 7.5, tenantAt.w );
 				tenantAt.w = mod( tenantAt.w, 8.0 );
+				displayTile = tenantAt.w == 2.0 ? 7.0 : tenantAt.w == 1.0 ? 9.0 : tenantInk.a > 0.0 ? 3.0 : 0.0;
 				ink = lettering.r * lettered * tenantMiddle * signBand * ( 1.0 - isLogo );
 				logo = isLogo * lettered * tenantMiddle * signBand; logoColor = pow( lettering.rgb, vec3( 2.2 ) );
 				// In the window: the health department's grade card, and OPEN in neon where there is a bar.
@@ -725,13 +771,33 @@ NycFacade nycFacade( vec4 facade, vec4 styleIn, vec3 wallNormal, float facing, v
 				// A barber's pole turns beside the door.
 				float poleAt = ( across - 0.012 ) / 0.03;
 				pole = step( 0.5, tenantAt.w ) * step( tenantAt.w, 1.5 ) * tenantMiddle * step( 0.0, poleAt ) * step( poleAt, 1.0 ) * nycBox( height, 0.3, 0.68, pixel.y / storeyHeight ) * close;
+			} else {
+				tenantInk = vec4( NYC_INK[ int(mark) ], 0.0 );
+				if ( signBand > 0.0 && uNycPlaceGlyphs.z > 0.0 ) {
+					vec2 middle = nycFacadeWorld.xz + along.xz * ((across-.5)*shopWidth);
+					bool blocked = nycUnletteredBand(middle,along.xz*shopWidth);
+					float ratio = shopWidth / ( bandHeight * 8.0 );
+					vec2 stretch = 1.14 * max( vec2(ratio, 1.0 / ratio), vec2(1.0) );
+					vec2 at = vec2( across - 0.5, (height - 0.86) / 0.18 ) * stretch + 0.5;
+					vec2 px = pixel / vec2( shopWidth, bandHeight ) * stretch;
+					float inside = nycBox( at.x, 0.0, 1.0, px.x ) * nycBox( at.y, 0.0, 1.0, px.y );
+					if (!blocked && shopWidth>3.08) ink = nycDisplayMark( mark, clamp(at, 0.01, 0.99), px ) * inside * signBand;
+				}
 			}
-			vec3 bandColor = mix( mix( signColor, tenantInk.rgb, ink ), logoColor, logo );
-			vec3 base = mix( wall * 0.55, vec3( 0.07, 0.075, 0.08 ), 0.6 );
-			result.albedo = mix( base, bandColor, signBand );
+			float border = min( min( across, 1.0 - across ) * shopWidth, ( 0.09 - abs( height - 0.86 ) ) * storeyHeight );
+			float gilded = tenanted ? 0.0 : nycLine( border, 0.049, 0.009, size ) * step( 0.32, fract( shopSeed * 41.0 ) );
+			vec3 bandColor = mix( mix( signColor, tenantInk.rgb, max(ink,gilded) ), logoColor, logo );
+			// Recessed panels beneath the plate glass, framed with enamelled steel.
+			vec3 base = mix( signColor, vec3(0.022,0.024,0.026), 0.83 );
+			float bevel = min( ( 0.5 - abs( bayAt - 0.5 ) ) * bayWidth, ( 0.065 - abs( height - 0.065 ) ) * storeyHeight );
+			base *= 0.7 + 0.38 * smoothstep( 0.03, 0.11, bevel ) + nycLine( bevel, 0.087, 0.013, size );
+			float rail = max( nycLine( height, 0.754, 0.004, pixel.y/storeyHeight ), nycLine( height, 0.12, 0.004, pixel.y/storeyHeight ) );
+			result.albedo = mix( mix(base,vec3(0.38,0.25,0.115),rail), bandColor, signBand );
+			result.shade *= 0.72 + 0.28 * smoothstep( 0.0, 0.18, (0.955-height)*storeyHeight );
 			result.roughness = mix( 0.55, 0.7, signBand );
-			// A lit sign, and the canvas of an awning catching street light.
-			result.emissive += bandColor * ( signBand * lights * mix( 0.05, 0.42, open ) * ( 1.0 + 1.6 * ink ) );
+			float painted = smoothstep( 0.18, 0.62, dot(signColor, vec3(0.3,0.6,0.1)) );
+			float backlight = mix( 0.045, 0.34, painted ) + 1.05 * ink + 0.58 * logo + 0.16 * gilded;
+			result.emissive += bandColor * signBand * ( mix(0.11,1.0,open) * lights * backlight + ink * 0.18 );
 			vec2 slide = vec2( eyeAlong, eyeUp ) * ( 0.12 * close / eyeOut ) / vec2( bayWidth, storeyHeight );
 			vec2 seen = vec2( bayAt, height ) - slide;
 			glass = glazing;
@@ -763,32 +829,86 @@ NycFacade nycFacade( vec4 facade, vec4 styleIn, vec3 wallNormal, float facing, v
 				result.metalness = mix( result.metalness, 0.6, doorway * handle );
 				glass = mix( glass, leaf * ( 1.0 - handle ) * ( 1.0 - shutter ), doorway );
 			}
-			frame = ( 1.0 - nycPulse( cellU * 2.0, 0.02, 0.96, cellPixel.x * 2.0 ) ) * close * ( 1.0 - doorway );
+			float transom = nycLine( height, 0.606, 0.006, pixel.y / storeyHeight );
+			float mullion = 1.0 - nycPulse( cellU * 2.0, 0.021, 0.958, cellPixel.x * 2.0 );
+			float edge = min( (0.45 - abs( bayAt-0.5 ))*bayWidth, (0.305 - abs( height-0.435 ))*storeyHeight );
+			frame = max( max( transom, mullion ), 1.0 - smoothstep( 0.012, 0.038 + size, edge ) ) * ( 1.0 - doorway );
+			frame *= 1.0 - smoothstep( 0.12, 0.5, size );
+			displayAt = vec2( across, (height - 0.095) / 0.665 );
+			displayWidth = shopWidth;
+			// The real room owns its doorway, plate glass and furniture. The
+			// remaining high transom should never show another room above it.
+			if ( tenanted && furnished ) {
+				float rib = nycPulse( u/0.037, 0.05, 0.67, pixel.x/0.037 );
+				result.albedo = mix( result.albedo, vec3(0.13,0.15,0.16)*(0.7+0.3*rib), glass );
+				result.emissive += glass * vec3(0.12,0.093,0.062)*(0.58+0.42*rib);
+				result.roughness = mix( result.roughness, 0.29, glass );
+				glass = 0.0;
+			}
 			pane = vec2( shopSeed * 1024.0, -1.0 );
 			roomAt = vec2( tenanted ? across : fract( ( cellU + shopShift ) * 0.5 ), seen.y / 0.78 );
 			roomDepth = 9.0; roomHeight = storeyHeight * 0.78;
 			litChance = open; litBoost = 1.0; warmth = mix( 0.35, 0.8, fract( shopSeed * 5.0 ) );
 			glassColor = ${shopGlass} * 0.48;
-			glassReflect = 0.22; glassRough = 0.06;
+			glassReflect = 0.17; glassRough = 0.105;
 		} else {
 			// A plain base course in the trim stone, with smaller windows.
 			result.albedo = mix( wall, mix( wall, trimColor, 0.6 ), step( 0.5, C.x ) ) * 0.92;
 			float low = 0.5 * ( 1.0 - windowWidth * 0.8 );
 			float opening = blank ? 0.0 : nycPulse( cellU, low, windowWidth * 0.8, cellPixel.x ) * nycBox( height, 0.34, 0.8, pixel.y / ground );
 			// The entrance: a darker door under a transom, in the middle bay.
-			float door = blank ? 0.0 : step( abs( bayIndex - floor( bays * 0.5 ) ), 0.1 ) * nycBox( bayAt, 0.2, 0.8, cellPixel.x ) * nycBox( height, 0.0, 0.72, pixel.y / ground );
+			door = blank ? 0.0 : step( abs( bayIndex - floor( bays * 0.5 ) ), 0.1 ) * nycBox( bayAt, 0.2, 0.8, cellPixel.x ) * nycBox( height, 0.0, 0.72, pixel.y / ground );
 			relief *= ( 1.0 - door ) * ( 1.0 - 0.6 * step( 0.5, C.x ) );
-			result.roughness = mix( result.roughness, 0.75, door );
-			result.albedo = mix( result.albedo, vec3( 0.09, 0.075, 0.06 ), door );
-			result.emissive += vec3( 1.0, 0.78, 0.5 ) * ( 0.5 * lights * door * nycBox( height, 0.58, 0.7, pixel.y / ground ) );
-			glass = opening * ( 1.0 - door );
+			// Timber double doors, bronze pulls, a glazed fanlight and panels.
+			vec2 panelAt = vec2( abs(bayAt - 0.5), height );
+			vec2 panelEdge = min( panelAt - vec2(0.032,0.056), vec2(0.25,0.55) - panelAt ) * vec2(bayWidth,ground);
+			float panelDist = min( panelEdge.x, min(panelEdge.y, abs(height-0.21)*ground - 0.04) );
+			float trim = nycLine(panelDist, 0.014, 0.017, size);
+			float joint = nycLine(bayAt,0.5,0.005,cellPixel.x);
+			vec3 oak = mix( vec3(0.035,0.029,0.023), vec3(0.18,0.072,0.03), seed );
+			oak *= 0.85 + 0.88 * trim - 0.32 * smoothstep(-0.04,0.0,panelDist) - 0.4 * joint;
+			float brass = door * max( nycLine(panelAt.x, 0.037, 0.009, cellPixel.x) * nycBox(v,0.92,1.32,pixel.y),
+				nycLine(v,0.23,0.08,pixel.y)*nycBox(panelAt.x,0.035,0.26,cellPixel.x) );
+			result.albedo = mix( mix(result.albedo,oak,door), vec3(0.7,0.41,0.14), brass );
+			result.roughness = mix( result.roughness, 0.59 - 0.32*brass, door );
+			result.metalness = 0.66 * brass;
+			float fanlight = nycBox(height,0.587,0.694,pixel.y/ground) * nycBox(panelAt.x,0.012,0.265,cellPixel.x);
+			float inset = nycBox(height,0.27,0.527,pixel.y/ground) * nycBox(panelAt.x,0.054,0.23,cellPixel.x);
+			glass = mix( opening, max(fanlight,inset), door );
+			frame = max( nycLine(height,0.555,0.008,pixel.y/ground), nycLine(bayAt,0.5,0.01,cellPixel.x) ) * (1.0 - door);
+			displayTile = door > 0.5 ? ( seed > 0.48 ? 11.0 : 8.0 ) : 12.0 + floor(fract(seed*21.1 + bayIndex*0.3)*4.0);
+			displayAt = vec2( 1.0-bayAt, height / 0.78 );
 			pane = vec2( bayIndex, -1.0 ); roomAt = vec2( bayAt, height ); roomHeight = ground;
-			litChance = litShare * 0.6;
+			litChance = mix( litShare * 0.6, 1.0, door );
 		}
 		// The line where the street storey ends.
 		float trimBand = nycBox( height, 0.955, 1.0, pixel.y / storeyHeight );
 		relief *= 1.0 - trimBand;
 		result.albedo = mix( result.albedo, trimColor * 0.92, trimBand );
+		// Keep the moulded plinth and fluted piers in the facade itself, so
+		// cutaways for doors and real furnished windows always take precedence.
+		if ( !blank && !tenanted ) {
+			float dz = min( bayAt, 1.0-bayAt ) * bayWidth;
+			float reach = shop ? 0.046 * bayWidth : 0.165;
+			float pier = nycBox( dz, -1.0, reach, pixel.x ) * nycBox( height, 0.0, shop ? 0.762 : 0.95, pixel.y/storeyHeight );
+			float cap = nycBox( v, 0.0, 0.47, pixel.y ) + nycBox( height, 0.69, 0.76, pixel.y/storeyHeight );
+			float rib = nycPulse( u/0.057, 0.11, 0.77, pixel.x/0.057 );
+			float shaft = (0.68 + 0.28*rib) * (1.0 - 0.52*pow(min(dz/reach,1.0),2.0));
+			float moulding = 0.68 + 0.3 * nycPulse( v/0.132, 0.12, 0.78, pixel.y/0.132 );
+			vec3 paint = mix( wall, trimColor, 0.38 );
+			if ( shop ) paint = mix( vec3(0.034,0.032,0.029), paint, seed > 0.52 ? 0.71 : 0.04 );
+			result.albedo = mix( result.albedo, paint * mix(shaft,moulding,cap), pier );
+			result.shade *= 0.69 + 0.31 * smoothstep( 0.0, 0.46, v );
+			if ( !shop ) {
+				float course = nycPulse( v/0.432, 0.037, 0.936, pixel.y/0.432 );
+				float joint = nycPulse( u/1.26+0.5*mod(floor(v/0.432),2.0), 0.012, 0.98, pixel.x/1.26 );
+				float stone = ( 1.0 - door ) * (1.0 - pier) * (1.0 - glass);
+				result.shade *= 1.0 - 0.44 * (1.0-course*joint) * stone;
+				float ledge = max(nycLine(height,0.325,0.017,pixel.y/storeyHeight),nycLine(height,0.817,0.017,pixel.y/storeyHeight));
+				result.albedo = mix( result.albedo, trimColor*0.73, ledge*stone );
+				result.lean.y += (0.5-fract(v/0.432))*0.82*(1.0-course)*stone*close;
+			}
+		}
 	}
 
 	// --- Cornice or coping --------------------------------------------------------
@@ -839,18 +959,37 @@ NycFacade nycFacade( vec4 facade, vec4 styleIn, vec3 wallNormal, float facing, v
 		// Curtain walls show few blinds, and those behind tinted glass.
 		float blindDrop = step( glassWall ? 0.93 : 0.45, fract( ident * 5.3 ) ) * fract( ident2 * 3.7 ) * step( -0.5, pane.y );
 		float blind = step( 1.0 - blindDrop, roomAt.y ) * distinct * ( glassWall ? 0.45 : 1.0 );
-		vec3 interior;
-		if ( close > 0.0 && distinct > 0.0 ) {
+		vec3 plain = lamp * ( 0.5 * lit ) + uNycAmbientSky * ( 0.014 * ( 1.0 - lit ) );
+		vec3 interior = plain;
+		float detail = 1.0 - smoothstep( 0.055, 0.23, max(pixel.x/displayWidth,pixel.y/roomHeight) );
+		bool street = pane.y < -0.5;
+		if ( uWindowRoomsReady && detail > 0.0 ) {
+			if ( displayTile < 0.0 ) {
+				displayTile = 12.0 + floor( ident2 * 4.0 );
+				displayAt = vec2( 1.0 - roomAt.x, roomAt.y );
+			}
+			vec2 dim = vec2(displayWidth,roomHeight);
+			vec2 slope = vec2( eyeAlong,-eyeUp ) / (eyeOut * dim);
+			vec3 contents = nycDisplay( displayTile, clamp(displayAt,0.0,1.0), slope, pixel/dim, street ? 1.38 : 1.9 );
+			// Falloff behind the glazing, with warm pools from local fixtures
+			// during business hours and much dimmer light in homes during the day.
+			float power = street ? mix(0.88,0.42,uNycNight) : mix(0.31,0.56,uNycNight);
+			float lampOn = street ? mix(0.62,1.0,litChance) : 0.38;
+			float lighting = mix( lampOn, lit, lights );
+			vec3 filterColor = mix( vec3(0.63,0.79,1.0), vec3(1.0,0.96,0.91), warmth );
+			vec3 light = filterColor * power * (0.023 + lighting) * (0.68 + 0.55 * fract(ident*3.3));
+			float grazing = 1.0 - smoothstep(0.04,0.62,eyeOut);
+			interior = mix( plain, contents * light * (1.0 - 0.52*grazing), detail );
+		} else if ( close > 0.0 && distinct > 0.0 ) {
 			vec3 ray = vec3( - eyeAlong / bayWidth, - eyeUp / roomHeight, eyeOut / roomDepth );
 			vec3 tone = 0.55 + 0.4 * cos( 6.2831853 * ( ident * 2.0 + vec3( 0.0, 0.1, 0.22 ) ) ) * vec3( 0.5, 0.45, 0.4 );
 			vec3 room = nycRoom( clamp( roomAt, 0.0, 1.0 ), ray, tone, lit, lamp, fract( ident * 3.1 ) );
-			vec3 plain = lamp * ( 0.5 * lit ) + uNycAmbientSky * ( 0.03 * ( 1.0 - lit ) );
 			interior = mix( plain, room, close );
-		} else interior = lamp * ( 0.5 * lit ) + uNycAmbientSky * ( 0.03 * ( 1.0 - lit ) );
+		}
 		// A drawn blind glows evenly when the room behind it is lit.
-		vec3 blindColor = vec3( 0.74, 0.7, 0.62 );
+		vec3 blindColor = vec3( 0.74, 0.7, 0.62 ) * (0.67 + 0.33 * nycPulse(v/0.065,0.05,0.76,pixel.y/0.065));
 		interior = mix( interior, blindColor * ( lamp * 0.42 * lit + uNycAmbientSky * 0.05 ), blind );
-		vec3 glassAlbedo = mix( glassColor * 0.5, blindColor * 0.5, blind * 0.6 );
+		vec3 glassAlbedo = mix( glassColor * (street ? 0.055 : 0.15), blindColor * 0.15, blind * 0.55 );
 		float mirror = glassReflect * ( 1.0 - 0.55 * blind );
 		// No two panes are quite flat or quite parallel; reflections break across them.
 		vec2 tilt = ( vec2( fract( ident * 23.3 ), fract( ident2 * 41.7 ) ) - 0.5 ) * ( glassWall ? 0.011 : 0.028 ) * distinct;
@@ -859,6 +998,7 @@ NycFacade nycFacade( vec4 facade, vec4 styleIn, vec3 wallNormal, float facing, v
 		if ( glassWall ) tilt += ( roomAt - 0.5 ) * 0.033 * distinct;
 		vec3 paneLean = along * tilt.x + vec3( 0.0, 1.0, 0.0 ) * tilt.y;
 		vec3 sash = glassWall ? trimColor * 0.6 : mix( trimColor, vec3( 0.07, 0.07, 0.075 ), step( 0.5, fract( seed * 3.3 ) ) );
+		if ( street ) sash = vec3(0.019,0.021,0.024);
 		float pure = glass * ( 1.0 - frame );
 		result.albedo = mix( result.albedo, mix( glassAlbedo, sash, frame ), glass );
 		result.roughness = mix( result.roughness, mix( glassRough, 0.6, frame ), glass );
