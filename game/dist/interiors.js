@@ -1,4 +1,5 @@
 import {counterMenu} from './counter-menu.js';
+import {rollingBoard} from './makisu.js';
 import {furnishHall} from './civic-rooms.js';
 import {wineMerchant} from './wine-merchants.js';
 import {planNails} from './nail-studios.js';
@@ -156,16 +157,6 @@ const STYLES = {
       r.add(a,2.22,.70,.65,.74,'#d9d2c0',0,true,'table');
       for(const side of [-1,1])r.seat(a,2.22+.54*side,0,-side,0,'#0b5d2a');
     }else r.table(-r.half + 1.25, 2.2, '#d9d2c0', '#0b5d2a');
-  },
-  // Sushi and ramen: the bar with the chef behind it, stools along it, small tables, pale wood.
-  sushi(r) {
-    r.floor = '#5a4a3a'; r.wall = '#e9dcc0'; r.light = { color: 0xffe6c0, power: 50 };
-    const from = 2.6, to = r.depth - 1.4;
-    r.add(-r.half + 1.3, (from + to) / 2, .7, to - from, 1.05, '#c9a876'); r.add(-r.half + 1.35, (from + to) / 2, .3, to - from - .2, .22, GLASS, 1.05, false);
-    for (let b = from + .5; b < to - .2; b += .9) r.seat(-r.half + 2.05, b, -1, 0, .28, '#2a1a14', .36, .36, .73);
-    r.staff(-r.half + .55, (from + to) / 2, 1, 0);
-    for (let b = 2.4; b < r.depth - 1.6; b += 1.9) r.table(r.half - 1.3, b, '#c9a876', '#2a1a14');
-    r.panel(-1, from, to - from, .5, 2.2, '#7a1f2a'); r.panel(0, 0, 1.6, 1.2, 1.2, '#17191b');
   },
   // A bakery, a doughnut or bagel shop, an ice-cream parlour: the case full of what they make, the racks behind, somewhere to perch.
   bakery(r) {
@@ -534,6 +525,11 @@ export function buildRoom(room, y = 0, { streetView = false } = {}) {
     const old=serviceMeshes.get(spot);
     if(old){old.removeFromParent();old.geometry.dispose();serviceMeshes.delete(spot);}
     if(!ware)return;
+    if(room.finish?.noodle && inUse?.at==='sushi' && ['sushi','kimbap'].includes(inUse.style)){
+      const mat=rollingBoard(room,y,spot,inUse.style,inUse.action,furniture.material);
+      serviceMeshes.set(spot,mat);group.add(mat);
+      return mat;
+    }
     if(inUse?.at==='pass' && inUse.style){
       // The plate being finished at the pass is the one that goes to the guest.
       const table={...spot,a:spot.a-.1,y:spot.y-.022,h:0};

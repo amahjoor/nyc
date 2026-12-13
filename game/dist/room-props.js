@@ -1,3 +1,4 @@
+import {riceHouse} from './noodle-houses.js';
 import {sliceShop} from './pizzerias.js';
 import {dealerPlans} from './dealer-plans.js';
 import { NEIGHBORHOOD_FIXTURES, NEIGHBORHOOD_ROOMS } from './neighborhood-rooms.js';
@@ -522,15 +523,11 @@ const DRESS = {
     const fridge = take(r, thing => thing.color === '#d7dde0' && thing.h === 1.9); take(r, thing => thing.color === '#7fb0c9' && thing.h === 1.5);
     if (fridge) prop(r, 'cooler', fridge.a, fridge.b, fridge.w, fridge.d, 1.95, '#e9edf0', { face: [-1, 0] });
   },
-  sushi(r) {
-    const glass = take(r, thing => thing.color === '#a9cbd8' && thing.h === .22);
-    if (glass) prop(r, 'showcase', glass.a, glass.b, glass.w, glass.d, .26, '#c9a876', { y: 1.05, solid: false, face: [1, 0], items: 'sushi', felt: '#e9dcc0' });
-  },
-  liquor(r) { const counter = r.things.find(thing => thing.h === 1.05 && thing.solid); if (counter) prop(r, 'register', counter.a + .6, counter.b, .5, .5, .35, DARK, { y: 1.05, solid: false, face: [0, -1] }); },
 };
 
 /** Manners of room this module furnishes by itself, for kinds of place interiors.js gave a room shared with others. */
 const OWN = {
+  sushi:riceHouse,
   pizza:sliceShop,
   ...BUSINESS_ROOMS, ...NEIGHBORHOOD_ROOMS, ...dealerPlans,
   // Books: cases round the walls and back to back down the room, a table of new ones by the door.

@@ -264,31 +264,46 @@ function halalKitchen(r,prop) {
 
 // A sushi bar: the chef's board and rice at the bar, and at the back the stock, the fryer and a burner for what is served hot.
 function sushiKitchen(r,prop) {
-  const bar=r.things.find(t=>t.solid && !t.shape && t.color==='#c9a876' && t.h===1.05), korean=r.place.kind==='korean';
-  if(!bar)return;
-  const glass=r.things.find(t=>t.shape==='showcase');
-  let end=bar.b+bar.d/2;
-  if(r.depth>=6.6){
-    // The bar stops short of the back wall to let the hot kitchen in behind it.
-    const cut=.55;
-    bar.d-=cut;bar.b-=cut/2;end-=cut;
-    const far=r.seats.filter(s=>s.seatKind==='stool' && s.b>end-.3);
-    r.seats=r.seats.filter(s=>!far.includes(s));r.things=r.things.filter(t=>!far.some(s=>t.solid && t.a===s.a && t.b===s.b));
-    line(r,prop,{from:-r.half+.14,to:Math.min(r.half-.14,-r.half+.14+(r.width>=6?3.3:2.3)),want:korean?['char','stock','fryer','range']:['stock','fryer','range','prep'],
-      order:['stock','fryer','range','char','prep'],deep:.7});
+  const counter=r.things.find(t=>t.counter==='sushi');
+  const {korean,grill,short,across,bar}=r.finish;
+  const {a,b,face,span}=bar;
+  const place=(u,v=0)=>[a+face[1]*u+face[0]*v,b-face[0]*u+face[1]*v];
+  // The workstation occupies the end of the counter. Leave one clear
+  // stretch between the case and board for the register and hand-off.
+  const board=span/2-.514,gap=Math.min(1.493,1.088+Math.max(0,span-2.554)*.162);
+  const length=span-.078-.987-gap;
+  const begin=-span/2+.056;
+  const run=Math.min(length,r.finish.tea?1.876:grill?1.227:r.finish.noodles?1.696:3.516);
+  const here=board-.462-gap+.366;
+  prop('register',...place(here),.455,.412,.384,'#22212a',{y:1.05,solid:false,face});
+  if(run>.237){
+    const pos=board-.462-gap-run/2;
+    prop('showcase',...place(pos,-.108),across?run:.339,across?.339:run,.294,r.finish.wood,
+      {y:1.05,solid:false,face:[-face[0],-face[1]],items:'sushi',felt:r.finish.top,deck:.052});
+    station(r,'case',r.things.at(-1),{top:1.114});
   }
-  if(glass){
-    // The case shares the bar with the board the fish is cut on.
-    const keep=Math.max(.9,end-(glass.b-glass.d/2)-1.15);
-    glass.b=glass.b-glass.d/2+keep/2;glass.d=keep;
-    const board=Math.min(end-.55,glass.b+keep/2+.58);
-    onTop(r,prop,'sushiStation',bar.a-.06,board,1.05,[-1,0],['sushi','board']);
-    station(r,'case',glass,{top:1.1});
-    station(r,'pass',bar,{b:Math.min(end-.2,board+.62),a:bar.a+.1,top:1.07});
+  onTop(r,prop,'sushiStation',...place(board,.034),1.05,face,['sushi','board']);
+  // The stretch between till and rice tub holds one or two finished
+  // plates. Working positions and collected portions use the same marks.
+  const spots=Array.from({length:gap>=1.451?2:1},(_,i)=>{
+    const [a,b]=place(here+.516+.391*i,.062);
+    return {a,b};
+  });
+  station(r,'pass',counter,{...spots[0],top:1.051});
+  r.kitchen.pickup=spots;
+  if(!short){
+    const width=across?Math.min(5.337,r.width-.317):Math.min(r.width-1.614,3.528);
+    const from=across?-width/2:-r.half+.11;
+    line(r,prop,{from,to:from+width,want:korean?['char','stock','fryer','range','sink','fridge']:['stock','fryer','range','prep','sink','fridge'],
+      order:['sink','stock','fryer','range','char','prep','fridge'],deep:.719});
+  }else{
+    const tray=r.add(0,r.depth-.172,r.width-.341,.337,.883,r.finish.wood);
+    tray.buffet=true;
+    onTop(r,prop,'riceCooker',-.707,r.depth-.22,.883,[0,-1],['steam']);
   }
+  if(!short && length-run>.672)onTop(r,prop,'riceCooker',...place(begin+.288,.021),1.05,face,[]);
   const chef=r.people[0];
-  if(chef && glass)chef.b=Math.min(end-.6,glass.b+glass.d/2+.5);
-  if(!r.kitchen?.stations.some(s=>s.kind==='steam'))onTop(r,prop,'riceCooker',bar.a-.12,bar.b-bar.d/2+.3,1.05,[-1,0],['steam']);
+  [chef.a,chef.b]=place(here+.293,.738);
 }
 
 // A cafe makes everything at its bar: the machine, a brewer for drip, a toaster for what is eaten warm.
