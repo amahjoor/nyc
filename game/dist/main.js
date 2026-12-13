@@ -3981,7 +3981,7 @@ function frame(now) {
     walks:birdsOut?streetscape?.walks()||noStreetFurniture:noStreetFurniture});
   doorDebris?.update(paused||traveling?0:dt);
   // Photographed things set out by the shop fronts: boards, planters, crates, bags at the kerb.
-  (streetScans||=createStreetScans({scene,physics:sim.streetObjects})).update(fronts,sim.player,kerbIndex,groundHeight,started&&!cityView&&!aloft&&!subwayVisit&&!shotIsHigh());
+  (streetScans||=createStreetScans({scene,physics:sim.streetObjects})).update(fronts,sim.player,kerbIndex,pavingHeight,started&&!cityView&&!aloft&&!subwayVisit&&!shotIsHigh());
   // What lies in the gutters, and is blown along them by passing cars.
   containerTosses?.update(paused||traveling||cityView||mapOpen?0:dt,sim.room);
   (streetLitter||=createStreetLitter({scene})).update(paused||traveling?0:dt,sim.player,kerbIndex,roadHeight,sim.cars,started&&!cityView&&!aloft&&!sim.room&&!subwayVisit&&!shotIsHigh());

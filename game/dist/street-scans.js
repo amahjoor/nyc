@@ -3,6 +3,10 @@ import { GLTFLoader } from './vendor/GLTFLoader.min.js';
 import { propInstance } from './prop-instance.js';
 import { KIND } from './places.js';
 import { snapToKerb } from './street-props.js';
+import { streetShadows } from './street-shadows.js';
+import { fitStreetProps, disposeStreetProps } from './texture-budget.js';
+import { bindCitySurface } from './city-materials.js';
+import { blocksApproach, fitsFrontage, locatePile } from './door-access.js';
 
 // Real things on the sidewalk.
 //
@@ -14,6 +18,35 @@ import { snapToKerb } from './street-props.js';
 const SCANS = ['trashbag', 'standing_chalkboard_01', 'planter_box_01', 'planter_box_02', 'planter_box_03', 'plastic_crate_02', 'wooden_crate_01', 'wooden_crate_02', 'cardboard_box_01',
   'potted_plant_04', 'metal_trash_can', 'painted_wooden_bench', 'outdoor_table_chair_set_01', 'hand_truck', 'street_rat'];
 const EACH = 96, REACH = 95;
+// Each slate in the scan has an inside and an outside face. Project the
+// writing in the plane of the slate, keeping the scanned grain and wood.
+function paintSlate(geometry,material) {
+  geometry.setAttribute('chalk',new THREE.InstancedBufferAttribute(new Uint8Array(EACH),1));
+  material.customProgramCacheKey=()=> 'standing-chalkboard';
+  material.onBeforeCompile=(shader,renderer)=>{
+    bindCitySurface(shader,renderer,'trade-signs','chalkArt','chalkReady');
+    shader.vertexShader='attribute float chalk; varying vec3 slateUV;\n'+shader.vertexShader.replace(
+      '#include <begin_vertex>', `#include <begin_vertex>
+        vec2 p = vec2(.5 + (position.x-.0136)*sign(position.z)/.769, (position.y-.325)/1.11);
+        vec2 slot = vec2(mod(chalk,4.),3.-floor(chalk*.25));
+        slateUV = vec3((slot+.025+.95*p)*.25, normal.z*position.z);`);
+    shader.fragmentShader='uniform sampler2D chalkArt; uniform bool chalkReady; varying vec3 slateUV;\n'+shader.fragmentShader.replace(
+      '#include <map_fragment>', `#include <map_fragment>
+        if (chalkReady && slateUV.z>0.) {
+          vec3 chalkInk = texture2D(chalkArt,slateUV.xy).rgb;
+          diffuseColor.rgb = diffuseColor.rgb*.57 + chalkInk*.91;
+        }`);
+  };
+}
+
+function chalkTile(kind,group,id) {
+  if(group==='cafe')return kind==='juice'||(kind==='coffee'&&id!=='mercer-coffee'&&roll(id,80)<.3)?12:8;
+  if(group==='bar')return id==='mercer-bar'||roll(id,81)<.2?13:9;
+  if(kind==='pizza'||kind==='italian')return 10;
+  if(kind==='american')return 11;
+  if(kind==='mexican')return 14;
+  return 15;
+}
 const roll = (id, k) => { let h = 2166136261 ^ k; for (const c of String(id)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); h = Math.imul(h ^ (h >>> 15), 2246822519); return ((h ^ (h >>> 13)) >>> 0) / 4294967296; };
 
 /**
@@ -23,17 +56,21 @@ const roll = (id, k) => { let h = 2166136261 ^ k; for (const c of String(id)) h 
 export function createStreetScans({ scene = null, physics = null, base = new URL('./assets/scans/', import.meta.url).href } = {}) {
   const group = new THREE.Group(); group.name = 'Scanned street things'; scene?.add(group);
   const models = new Map();
+  let disposed=false;
   if (typeof document !== 'undefined') {
     const loader = new GLTFLoader();
-    for (const name of SCANS) loader.load(`${base}${name}/${name}.gltf`, gltf => {
+    for (const name of SCANS) loader.load(`${base}${name}/${name}.gltf`, async gltf => {
+      await fitStreetProps(gltf.scene);
+      if(disposed){disposeStreetProps(gltf.scene);return;}
       const parts = [];
       gltf.scene.updateMatrixWorld(true);
       gltf.scene.traverse(node => {
         if (!node.isMesh) return;
         // Each part keeps its own place in the object: its position is baked into its points.
         const geometry = node.geometry.clone(); geometry.applyMatrix4(node.matrixWorld);
+        if(node.material.name==='standing_chalkboard_01_board')paintSlate(geometry,node.material);
         const mesh = new THREE.InstancedMesh(geometry, node.material, EACH);
-        mesh.name = 'Scanned ' + name; mesh.count = 0; mesh.castShadow = true; mesh.receiveShadow = true; mesh.frustumCulled = false;
+        mesh.name = 'Scanned ' + name; mesh.count = 0; mesh.castShadow = true; mesh.receiveShadow = true; streetShadows(mesh);
         group.add(mesh); parts.push(mesh);
       });
       const box = new THREE.Box3().setFromObject(gltf.scene);
@@ -44,13 +81,13 @@ export function createStreetScans({ scene = null, physics = null, base = new URL
   let stale = true, laidFronts = null, laidAt = null;
   const matrix = new THREE.Matrix4(), quaternion = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), position = new THREE.Vector3(), scale = new THREE.Vector3();
   const bodies=[];
-  function put(name, x, y, z, turn, size = 1) {
+  let edge;
+  function put(name, x, y, z, turn, size = 1, chalk = 0) {
     const model = models.get(name);
     if (!model || model.count >= EACH) return;
     quaternion.setFromAxisAngle(up, turn);
     matrix.compose(position.set(x, y - model.floor * size, z), quaternion, scale.setScalar(size));
-    for (const part of model.parts) part.setMatrixAt(model.count, matrix);
-    if(physics && name!=='street_rat'){
+    if(name!=='street_rat'){
       // Some scan origins are outside their mesh. Use its transformed centre
       // and long axis so the physical bag or crate stays under its photograph.
       const box=model.box,extent=box.getSize(new THREE.Vector3()).multiplyScalar(size);
@@ -61,13 +98,20 @@ export function createStreetScans({ scene = null, physics = null, base = new URL
       const body={kind,id:name+':'+[x,y,z].map(v=>Math.round(v*100)).join(','),
         x:center.x,y,z:center.z,height:extent.y,radius,half:long/2-radius,
         tx:Math.sin(along),tz:Math.cos(along),fixed:kind==='street-scan'};
-      if(!body.fixed){
+      if(kind!=='bag' && !fitsFrontage(edge,body))return false;
+      if(blocksApproach(laidFronts,body.x,body.z,radius,body.half,body.tx,body.tz))return false;
+      if(physics && !body.fixed){
         const draw=model.parts.map(mesh=>propInstance(mesh,model.count,body,matrix));
         body.draw=pose=>{for(const update of draw)update(pose);};
       }
-      bodies.push(body);
+      if(physics)bodies.push(body);
+    }
+    for (const part of model.parts) {
+      part.setMatrixAt(model.count, matrix);
+      part.geometry.attributes.chalk?.setX(model.count,chalk);
     }
     model.count++;
+    return true;
   }
   return {
     group,
@@ -88,9 +132,12 @@ export function createStreetScans({ scene = null, physics = null, base = new URL
         const face = Math.atan2(nx, nz), side = roll(id, 1) < .5 ? -1 : 1, aside = side * (1.1 + roll(id, 2) * .7);
         const at = (out, along) => [x + nx * out + tx * along, z + nz * out + tz * along];
         const ground = (px, pz) => heightAt(px, pz) || 0;
+        edge=kerbs && snapToKerb(kerbs,x+nx*2.6,z+nz*2.6,7,s=>s.nx*nx+s.nz*nz>.74);
         // Somewhere that serves coffee or a drink puts a board out.
         if ((set === 'cafe' || set === 'bar' || set === 'food' || set === 'dining') && roll(id, 3) < .45) {
-          const [px, pz] = at(1.15, aside); put('standing_chalkboard_01', px, ground(px, pz), pz, face + (roll(id, 4) - .5) * .5);
+          // Keep a clear walking line between the board and kerb furniture.
+          const [px, pz] = at(.43, aside);
+          put('standing_chalkboard_01',px,ground(px,pz),pz,face+(roll(id,4)-.5)*.65,.81,chalkTile(kind,set,id));
         }
         // A planter or a plant by the door of the places that mind how they look.
         if (['clothes', 'salon', 'hotel', 'cosmetics', 'jewelry', 'florist', 'books'].includes(kind) || set === 'dining' || set === 'cafe') {
@@ -118,19 +165,34 @@ export function createStreetScans({ scene = null, physics = null, base = new URL
           else if (pick < .42) { const [qx, qz] = at(1.0, -aside - side * 1.8); put('outdoor_table_chair_set_01', qx, ground(qx, qz), qz, face + (roll(id, 59) - .5) * .4); }
         }
         // Bags at the kerb, as there are outside one door in five on any evening.
-        if (kerbs && roll(id, 12) < .2) {
-          const edge = snapToKerb(kerbs, x + nx * 3, z + nz * 3, 7);
-          if (edge) for (let i = 0, n = 2 + Math.floor(roll(id, 13) * 4); i < n; i++) {
-            const px = edge.x - edge.nx * (.45 + roll(id, 20 + i) * .35) + edge.tx * (i * .52 - n * .26), pz = edge.z - edge.nz * (.45 + roll(id, 20 + i) * .35) + edge.tz * (i * .52 - n * .26);
-            put('trashbag', px, ground(px, pz), pz, roll(id, 30 + i) * 6.28, .85 + roll(id, 40 + i) * .35);
+        if (edge && roll(id, 12) < .2) {
+          if((edge.x-x)*nx+(edge.z-z)*nz<2.06)continue;
+          const n=2+Math.floor(roll(id,13)*4);
+          const pile=locatePile(fronts,edge,edge.x-edge.nx*.63,edge.z-edge.nz*.63,n,side);
+          if(!pile)continue;
+          for(let i=0;i<n;i++){
+            const jitter=(roll(id,20+i)-.5)*.35,along=(i-(n-1)*.5)*.52;
+            const px=pile.x-edge.nx*jitter+edge.tx*along,pz=pile.z-edge.nz*jitter+edge.tz*along;
+            if(!put('trashbag',px,ground(px,pz),pz,roll(id,30+i)*6.28,.85+roll(id,40+i)*.35))continue;
             // And what the bags bring.
             if (i === 0 && roll(id, 60) < .3) put('street_rat', px + edge.tx * .5 - edge.nx * .3, ground(px, pz), pz + edge.tz * .5 - edge.nz * .3, roll(id, 61) * 6.28);
           }
         }
       }
       physics?.replace('street-scans',bodies.slice());
-      for (const model of models.values()) for (const part of model.parts) { part.count = model.count; part.instanceMatrix.needsUpdate = true; }
+      for (const model of models.values()) for (const part of model.parts) {
+        part.count = model.count; part.instanceMatrix.needsUpdate = true;
+        part.visible=part.count>0;
+        if(part.visible)part.computeBoundingSphere();
+        if(part.geometry.attributes.chalk)part.geometry.attributes.chalk.needsUpdate=true;
+      }
     },
-    dispose() { physics?.replace('street-scans',[]);scene?.remove(group); for (const model of models.values()) for (const part of model.parts) { part.geometry.dispose(); part.dispose(); } },
+    dispose() {
+      disposed=true;
+      physics?.replace('street-scans',[]);scene?.remove(group);
+      disposeStreetProps(group);
+      group.clear();
+      models.clear();
+    },
   };
 }
