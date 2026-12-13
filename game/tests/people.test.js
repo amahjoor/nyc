@@ -9,15 +9,21 @@ import { fitFallPose } from '../dist/fall-pose.js';
 import { fitBarberHands, fitHaircutCustomer } from '../dist/haircut-motion.js';
 import { fitBasketballHands } from '../dist/basketball-motion.js';
 import { fitPitchFeet, fitSoccerGrip } from '../dist/soccer-pose.js';
+import {fitDrink,coffeeVessel,sipCycle,lipPosition,sidewalkCoffee} from '../dist/drink-motion.js';
+import {createConversation,gesture} from '../dist/conversation-motion.js';
+import {faceHairMask,fittedMetal,whiskerTips} from '../dist/street-features.js';
+import {cupGrip} from '../dist/hand-poses.js';
+import {streetStance} from '../dist/street-stance.js';
 import { limbFit } from '../dist/limb-fit.js';
 import { writeMovements } from '../dist/body-moves.js';
-import { createHuman } from '../dist/human.js';
+import { createHuman, plainRig } from '../dist/human.js';
+import { reviveRig } from '../dist/human-shop.js';
 import { fitAccessories } from '../dist/human-accessories.js';
 import { portionBase } from '../dist/food-catalog.js';
 import { footHeight, previewSeats, sheetSeats } from '../dist/seating.js';
 import { FIELDS, DEFAULT_DESIGN, tidy, randomDesign, loadDesign, saveDesign } from '../dist/body-designs.js';
 import { createFigures } from '../dist/people-figures.js';
-import { STREET_CLIPS, poseSheet, streetWardrobe } from '../dist/human-crowd.js';
+import { STREET_CLIPS, WALKING_CLIPS, sheetRows, posePages, poseSheet, streetWardrobe, packStreetAttributes } from '../dist/human-crowd.js';
 import { castWalkStyle, OFFICERS, VARIANT_STEP, patrolAppearance, patrolLookForMember, memberFor, memberInfo, designOf } from '../dist/human-cast.js';
 import { lookOf } from '../dist/human-looks.js';
 import { loadPerson, savePerson } from '../dist/human-designs.js';
@@ -32,6 +38,160 @@ import { MOVE, startKick, tryVault, beginEntry, stepMove, lockedAt, carTop, carU
 const meta = JSON.parse(readFileSync(new URL('../dist/motion.json', import.meta.url), 'utf8'));
 const file = readFileSync(new URL('../dist/motion.bin', import.meta.url)), words = new Int16Array(file.buffer, file.byteOffset, file.byteLength / 2);
 const motion = writeMovements(createMotion(meta, words));
+
+test('facing diners take turns, pause for voiced speech and release the pairing when someone moves',()=>{
+  const a={sitting:true,seat:{weight:1},x:0,y:3,z:0,heading:0};
+  const b={...a,seat:{weight:1},z:1.32,heading:Math.PI};
+  const motion=createConversation();
+  let turns=0,was=null,nods=0,raises=0;
+  function frame(room=1,speech=null){
+    motion.begin(1/30,null,-1);
+    return [motion.cue(a,17,1,speech),motion.cue(b,67,room)];
+  }
+  for(let i=0;i<45;i++){
+    const [x,y]=frame(2);
+    assert.ok(!x&&!y,'no exchange across a wall');
+  }
+  for(let i=0;i<625;i++){
+    const [x,y]=frame();
+    if(!x?.target || !y?.target)continue;
+    assert.equal(x.target,b);assert.equal(y.target,a);
+    assert.ok(!x.mouth || !y.mouth);
+    const speaking=x.mouth?'first':y.mouth?'second':null;
+    if(speaking && speaking!==was){was=speaking;turns++;}
+    if(Math.abs(x.nod)+Math.abs(y.nod)>.25)nods++;
+    if(Math.max(x.lift,y.lift)>.6)raises++;
+  }
+  assert.ok(turns>=3 && nods>=9 && raises>30);
+  const [words]=frame(1,[.57,.1,.04,0]);
+  assert.equal(words.mouth,0,'authored audio cues own the mouth');
+  b.seat.leaving=true;
+  for(let i=0;i<55;i++)frame();
+  assert.ok(frame().every(c=>!c));
+});
+
+test('shop greeting follows an arrival once, leading with the free hand and planted feet',()=>{
+  const binary=name=>Uint8Array.from(readFileSync(new URL('../dist/human/'+name,import.meta.url))).buffer;
+  const human=createHuman(JSON.parse(readFileSync(new URL('../dist/human/human.json',import.meta.url))),binary('body.bin'),binary('parts.bin'),meta);
+  const {rig}=human.build({...designOf(19,human),wear:[]},{detail:'near'});
+  const a={x:0,y:0,z:0,heading:0,spot:{},phase:.06}, visitor={x:0,z:1.5};
+  const event=createConversation();
+  const frame=room=>{
+    event.begin(1/60,visitor,room);
+    return event.cue(a,7019,4);
+  };
+  for(let i=0;i<150;i++)assert.ok(!frame(-1));
+  let count=0,up=false,last=null,peak=0;
+  for(let i=0;i<560;i++){
+    const cue=frame(4),t=i/60;
+    if(!up && cue?.lift>.6)count++;
+    up=cue?.lift>.6;
+    if(!cue && !last)continue;
+    const pose=fitPose(motion,rig,motion.sample('idle',t,motion.newPose()));
+    streetStance(rig,pose,t,0,true);
+    const chain=limbFit(rig,pose),foot=rig.index.get('foot_r'),hand=rig.index.get('hand_r');
+    const anchor=chain.frame(foot).p,arm=rig.index.get('lowerarm_l');
+    const free=pose.q[arm].slice();
+    gesture(rig,pose,cue,true);
+    assert.deepEqual(pose.q[arm],free);
+    assert.ok(anchor.distanceTo(chain.frame(foot).p)<.0001);
+    const p=chain.frame(hand).p;
+    if(last)assert.ok(p.distanceTo(last)<.092,'a lift or release must stay continuous');
+    peak=Math.max(peak,p.y);
+    last=cue?p:null;
+  }
+  assert.equal(count,1);
+  assert.ok(peak>rig.height*.7);
+});
+
+test('eyewear fits different faces and beard fibres follow the speaking jaw',()=>{
+  const binary=name=>Uint8Array.from(readFileSync(new URL('../dist/human/'+name,import.meta.url))).buffer;
+  const human=createHuman(JSON.parse(readFileSync(new URL('../dist/human/human.json',import.meta.url))),binary('body.bin'),binary('parts.bin'),meta);
+  for(const member of [1,24,48,53,71,96]){
+    const d=designOf(member,human);
+    const {pieces,marks,rig}=human.build({...d,wear:[]},{detail:'close',speech:true});
+    const skin=pieces[0],head=rig.index.get('Head');
+    assert.equal(fittedMetal(skin,marks,rig,{}),null);
+    for(const glasses of ['rectangular','round']){
+      const piece=fittedMetal(skin,marks,rig,{glasses,earring:'hoop'});
+      assert.ok(piece.index.length/3<1200);
+      assert.ok(piece.position.every(Number.isFinite));
+      assert.ok(piece.uv.every(n=>n>.875 && n<1));
+      for(let i=0;i<piece.skinIndex.length;i+=4)assert.equal(piece.skinIndex[i],head);
+      for(const [x,y,z] of [marks.eye_l,marks.eye_r]){
+        const front=[];
+        for(let i=0;i<piece.position.length;i+=3){
+          const [u,v,w]=piece.position.subarray(i,i+3);
+          if(w>z && Math.sign(u)===Math.sign(x))front.push(Math.hypot(u-x,v-y));
+        }
+        assert.ok(front.length>120 && Math.min(...front)>.009,'the rim leaves a clear pupil');
+      }
+    }
+    const counts=['moustache','goatee','beard'].map(style=>{
+      const mask=faceHairMask(skin,marks,style);
+      const piece=whiskerTips(skin,marks,style);
+      assert.ok(piece.position.every(Number.isFinite) && piece.index.length<=3000);
+      assert.ok(piece.mouth.filter(x=>x!==0).length>piece.mouth.length*.6);
+      assert.ok(piece.uv.every((n,i)=>i%2?n>.906 && n<1:n>.499 && n<.625));
+      return mask.filter(x=>x>.1).length;
+    });
+    assert.ok(counts[0]>80 && counts[1]>counts[0] && counts[2]>counts[1]*2);
+  }
+  const styles=new Set();
+  for(let id=0;id<OFFICERS[0];id++){
+    const a=designOf(id,human),b=designOf(id+VARIANT_STEP,human);
+    for(const key of ['expression','glasses','beard','earring'])assert.deepEqual(a[key],b[key]);
+    if(a.age<20)assert.equal(a.beard,'none');
+    styles.add([a.beard,a.glasses,a.earring].join('/'));
+  }
+  assert.ok(styles.size>=10);
+});
+
+test('cups follow the fingers, meet the lip seam and tilt around it while the body moves',()=>{
+  const binary=name=>Uint8Array.from(readFileSync(new URL('../dist/human/'+name,import.meta.url))).buffer;
+  const human=createHuman(JSON.parse(readFileSync(new URL('../dist/human/human.json',import.meta.url))),binary('body.bin'),binary('parts.bin'),meta);
+  for(const member of [1,15,26,48,73,92]){
+    const built=human.build({...designOf(member,human),wear:[]},{detail:'near'});
+    // Exercise the serialized rig used when a player takes a cup at checkout.
+    const rig=reviveRig(structuredClone(plainRig(built.rig)));
+    assert.deepEqual(rig.lips,built.marks.lips);
+    for(const clip of ['idle','walk','seatChair','seatLounge','seatStool'])for(const item of ['cup','mug@1','drink-latte','drink-boba','drink-espresso','drink-hk-milk-tea']){
+      const vessel=coffeeVessel(item),seat=sheetSeats[clip],scale=member%2?.96:1.035;
+      const label=[member,clip,item].join(' ');
+      let last,prev;
+      for(let frame=0;frame<=40;frame++){
+        const time=frame*.07,phase=sipCycle(time,0);
+        const pose=fitPose(motion,rig,motion.sample(clip,time),undefined,seat,item);
+        if(!seat)streetStance(rig,pose,time,clip==='idle'?0:1,true);
+        const {rotation,position,gripCentre}=fitDrink(rig,pose,vessel,{...phase,time,scale,seated:!!seat,motion:clip==='walk'?1:0});
+        const chain=limbFit(rig,pose),wrist=chain.frame(rig.index.get('hand_l')),arm=chain.frame(rig.index.get('lowerarm_l'));
+        const grip=cupGrip(rig,vessel.handle?.014:vessel.body);
+        const fingers=wrist.p.clone().add(new Vector3(...qrot(wrist.q,grip.offset)));
+        assert.ok(Math.abs(fingers.distanceTo(gripCentre)-(vessel.handle?(vessel.radius+(vessel.reach??.026))/scale:0))<.001,label);
+        const lip=lipPosition(rig,chain).sub(position).applyQuaternion(rotation.invert()).multiplyScalar(scale);
+        if(phase.lift>.999){
+          const gap=vessel.straw?lip.distanceTo(new Vector3(...vessel.straw)):
+            Math.hypot(Math.hypot(lip.x,lip.z)-vessel.radius,lip.y-vessel.height);
+          assert.ok(gap<.004,label+' reaches lip');
+        }
+        if(last){
+          assert.ok(last.distanceTo(position)<.094,label+' cup moves continuously');
+          assert.ok(arm.p.distanceTo(prev)<.096,label+' elbow moves continuously');
+        }
+        last=position;prev=arm.p;
+      }
+    }
+  }
+});
+
+test('a passerby keeps their cup at crossings and hands stay free for errands',()=>{
+  const run={},clip='walk',look={member:11,height:1.8};
+  const holds=(state,opts={})=>sidewalkCoffee({run,state,...opts},look,clip,null,0,-1);
+  for(let i=0;i<400 && !holds('walk');i++)look.height+=.0001;
+  assert.ok(holds('wait') && holds('walk') && holds('cross'));
+  for(const key of ['visit','serviceOwner','onPhone','sitting','preparation','reaction','suspendCarry','talkingTo'])assert.ok(!holds('walk',{[key]:true}));
+  assert.ok(!holds('flee'));
+});
 
 test('a customer lifts their hat to their lap and the barber cuts along their seated crown',()=>{
   const binary=name=>Uint8Array.from(readFileSync(new URL('../dist/human/'+name,import.meta.url))).buffer;
@@ -50,6 +210,29 @@ test('a customer lifts their hat to their lap and the barber cuts along their se
     assert.ok(hatAt('settling into the chair',.5).y>.08);
     const lap=hatAt('settling into the chair',1);
     assert.ok(lap.y<-.4 && lap.z>.15);
+    // Check each hand and the stage boundaries. The worker must be able
+    // to hold the tool without folding the wrist back onto the forearm.
+    const previous=new Map();
+    let clock=0;
+    for(const [stage,duration] of [['combing sections',2.4],['cutting hair',6.6],['styling hair',2.8]]){
+      for(let i=0;i<=duration*20;i++){
+        const progress=i/(duration*20);
+        hatAt(stage,progress,false);
+        const pose=fitPose(motion,worker.rig,motion.sample('idle',clock));
+        fitBarberHands(worker.rig,pose,service,mark);
+        const chain=limbFit(worker.rig,pose);
+        for(const side of ['l','r']){
+          const at=name=>chain.frame(worker.rig.index.get(name+'_'+side)).p;
+          const elbow=at('lowerarm'),hand=at('hand'),knuckle=at('middle_01');
+          const bend=hand.clone().sub(elbow).angleTo(knuckle.sub(hand));
+          const where=[stage,i,side].join(' ');
+          assert.ok(bend<1.11,where+' excessive wrist bend '+bend);
+          if(previous.has(side))assert.ok(hand.distanceTo(previous.get(side))<.18,where+' hand jump');
+          previous.set(side,hand);
+        }
+        clock+=.05;
+      }
+    }
     const tips=[],openings=[];
     for(const elapsed of [.125,.167,.54,.91]){
       assert.equal(hatAt('cutting hair',elapsed,false),null);
@@ -64,6 +247,44 @@ test('a customer lifts their hat to their lap and the barber cuts along their se
     assert.ok(Math.max(...openings)-Math.min(...openings)>.35);
     assert.ok(hatAt('checking the mirror',0).distanceTo(lap)<.001);
     assert.equal(hatAt('checking the mirror',1).length(),0);
+  }
+});
+
+test('shop clothes follow the actual cast member and every apron follows their skeleton',async()=>{
+  const {shopApron}=await import('../dist/shop-apron.js');
+  const {dressStaff,outfitCount,clothesFor}=await import('../dist/human-cast.js');
+  const binary=name=>Uint8Array.from(readFileSync(new URL('../dist/human/'+name,import.meta.url))).buffer;
+  const human=createHuman(JSON.parse(readFileSync(new URL('../dist/human/human.json',import.meta.url))),
+    binary('body.bin'),binary('parts.bin'),meta,name=>binary(name+'.bin'));
+  const jobs=[{kind:'eat'},{style:'salon'},{kind:'bar'},{style:'books'},{style:'clothes'}];
+  for(let member=0;member<OFFICERS[0];member++){
+    if(memberInfo(member).outfit!=='business')continue;
+    for(const job of jobs){
+      const look={member};
+      dressStaff(look,job);
+      assert.ok(look.variant<outfitCount(member));
+      const design=designOf(member+look.variant*VARIANT_STEP,human);
+      assert.equal(design.top,clothesFor(member,look.variant).top);
+      assert.equal(parseInt(design.topColour.slice(1),16),look.top);
+      assert.equal(design.bottom,'broadcloth-trousers');
+      assert.equal(!!design.apron,job.kind==='eat'||job.kind==='bar'||job.style==='salon');
+      if(!design.apron || job.kind==='bar')continue;
+      const {wear}=lookOf(design,human);
+      await human.ready(wear);
+      const fit=human.build({...design,wear},{detail:'near'});
+      const piece=shopApron(fit);
+      assert.ok(piece && piece.index.length/3<1500);
+      for(let i=0;i<piece.position.length;i+=3){
+        const k=i/3*4;
+        const sum=piece.skinWeight.slice(k,k+4).reduce((a,b)=>a+b,0);
+        assert.ok(Math.abs(sum-1)<1e-5 && piece.skinIndex[k]<fit.rig.bones.length);
+        assert.ok(Math.abs(Math.hypot(...piece.normal.subarray(i,i+3))-1)<1e-4);
+      }
+      for(let j=0;j<piece.index.length;j++){
+        const u=piece.index[j]*3,v=piece.index[j%3===2?j-2:j+1]*3,p=piece.position;
+        assert.ok(Math.hypot(p[u]-p[v],p[u+1]-p[v+1],p[u+2]-p[v+2])<.12);
+      }
+    }
   }
 });
 
@@ -428,6 +649,39 @@ test('street outfits retain source textures, underlayers and independent garment
   assert.ok(!clothing.has(pieces.find(p=>p.kind==='skin')));
 });
 
+test('packed street vertices preserve skin influence, lighting and tiled fabrics',()=>{
+  const w=[1,0,0,0,.15,.34,.22,.29,.25,.25,.25,.25];
+  const n=[-.87,.26,.12,0,1,0,0,-1,0],uv=[.17,.78,0,.016,1,.3];
+  const packed=packStreetAttributes(n,uv,w);
+  for(let i=0;i<w.length;i+=4){
+    assert.equal(packed.skinWeight.slice(i,i+4).reduce((a,b)=>a+b,0),255);
+    for(let k=0;k<4;k++)assert.ok(Math.abs(packed.skinWeight[i+k]/255-w[i+k])<1/255);
+  }
+  n.forEach((v,i)=>assert.ok(Math.abs(packed.normal[i]/127-v)<.004));
+  uv.forEach((v,i)=>assert.ok(Math.abs(packed.uv[i]/65535-v)<.00001));
+  assert.equal(packed.skinWeight.byteLength+packed.normal.byteLength+packed.uv.byteLength,33);
+  assert.deepEqual([...packStreetAttributes([],[-1,2],[]).uv],[-1,2]);
+});
+
+test('on-demand street poses and grips exactly match a full animation sheet out of order',()=>{
+  const binary=name=>Uint8Array.from(readFileSync(new URL('../dist/human/'+name,import.meta.url))).buffer;
+  const human=createHuman(JSON.parse(readFileSync(new URL('../dist/human/human.json',import.meta.url))),binary('body.bin'),binary('parts.bin'),meta);
+  const design=designOf(5,human),{rig}=human.build(design,{detail:'near'});
+  const full=poseSheet(motion,rig,STREET_CLIPS,design.walkStyle);
+  const first=poseSheet(motion,rig,WALKING_CLIPS,design.walkStyle);
+  assert.ok(first.poses.byteLength<full.poses.byteLength/10);
+  const {rows}=sheetRows(motion),cache=posePages(motion,rows,rig,design.walkStyle,first);
+  const stride=first.wide*4;
+  for(const row of [...rows.values()].reverse().concat(rows.get('cutHair'))){
+    for(let f=row.count-1;f>=0;f--){
+      const at=row.first+f,part=cache.page(at),j=at-part.first;
+      assert.deepEqual(part.poses.subarray(j*stride,(j+1)*stride),full.poses.subarray(at*stride,(at+1)*stride),row.id);
+      assert.deepEqual(part.palms.subarray(j*3,j*3+3),full.palms.subarray(at*3,at*3+3),row.id);
+    }
+  }
+  assert.deepEqual(cache.shears,full.shears);
+});
+
 test('street LODs share the textured cast, colours, fitted pose frames and the grip on a carried prop', async () => {
   const binary=name=>Uint8Array.from(readFileSync(new URL('../dist/human/'+name,import.meta.url))).buffer;
   const human=createHuman(JSON.parse(readFileSync(new URL('../dist/human/human.json',import.meta.url))),binary('body.bin'),binary('parts.bin'),meta);
@@ -436,7 +690,7 @@ test('street LODs share the textured cast, colours, fitted pose frames and the g
   for(const woman of [true,false]) assert.equal(memberInfo(memberFor(seeded(3),null,'office',woman)).woman,woman);
   assert.ok(STREET_CLIPS.every(id=>motion.clips.has(id)));
   const built=human.build(design,{detail:'near'}), rig=built.rig, sheet=poseSheet(motion,rig);
-  const geometry=body=>({...body,cloth:new Uint8Array(body.position.length/3)});
+  const geometry=body=>({...body,cloth:new Uint8Array(2*body.position.length/3)});
   const payload={...sheet,rig,height:built.height,near:geometry(built.pieces[0]),far:geometry(human.build(design,{detail:'far'}).pieces[0]),atlas:{close(){}}};
   let requests=0;
   let finishOutfit;
@@ -475,26 +729,36 @@ test('street LODs share the textured cast, colours, fitted pose frames and the g
     const palette=shader.uniforms.uNycFalls.value, rowSize=palette.image.width*4;
     assert.deepEqual(palette.updateRanges,[],'the fitted rows are sent whole: sending them row by row makes three ask the card for its settings and wait');
     assert.ok(palette.version>0);
-    assert.deepEqual(type.near.anim.updateRanges,[{start:0,count:type.near.mesh.count*3}],'only the people drawn are sent, not the batch\'s whole capacity');
+    const sharedPoses=shader.uniforms.uNycPoses.value;
+    assert.ok(sharedPoses.image.height<sheet.frames);
+    assert.equal(sharedPoses.image.width,sheet.wide);
+    assert.equal(type.near.anim.itemSize,4,'two poses, blend and room light index');
+    assert.equal(type.near.anim.getW(0),-1,'outside the lit shops');
+    assert.deepEqual(type.near.anim.updateRanges,[{start:0,count:type.near.mesh.count*4}],'only visible instances are sent');
     assert.deepEqual(type.near.mesh.instanceMatrix.updateRanges,[{start:0,count:type.near.mesh.count*16}]);
     assert.notDeepEqual(palette.image.data.subarray(0,rowSize),palette.image.data.subarray(rowSize,rowSize*2));
     assert.equal(type.far.anim.getX(0),-2);
     assert.equal(type.near.anim.getX(0),-1,'the falling citizen draws their own simulated joint matrices');
-    for(const [carry,clip,weight,dist] of [['cup','walk',1,6],['tray','seatChair',.4,6],['tray','seatChair',1,45]]) {
-      figures.begin();
+    for(const [carry,clip,weight,dist] of [['cup','walk',1,6],['tray','seatChair',.4,6],['tray','seatChair',1,45],
+      ['umbrella','walk',.65,6],['umbrella','idle',1,34]]) {
+      const rain=carry==='umbrella';
+      figures.begin(.016,null,rain);
       const y=12+(clip==='seatChair'?.45*weight:0), heading=1.6, time=.32;
-      assert.ok(figures.add(member,7,y,-9,heading,height,look,dist,clip,time,'idle',.2,1-weight,carry));
+      const person=rain?{...look,member:2,height}:look;
+      assert.ok(figures.add(member,7,y,-9,heading,height,person,dist,clip,time,'idle',.2,1-weight,
+        rain?null:carry,null,rain?{state:'walk',run:{}}:null));
       figures.end();
       const to=dist>30?type.far:type.near, matrix=new Matrix4();
       assert.equal(to.mesh.count,1);to.mesh.getMatrixAt(0,matrix);
-      const prop=figures.group.getObjectByName(carry), placed=new Matrix4();prop.getMatrixAt(0,placed);
-      const offset=gripOffsetFor(rig,carry), hand=rig.index.get('hand_l');
+      const prop=figures.group.getObjectByName(rain?'Rain umbrellas':carry), placed=new Matrix4();
+      assert.equal(prop.count,1);prop.getMatrixAt(0,placed);
+      const offset=gripOffsetFor(rig,rain?'cup':carry), hand=rig.index.get('hand_l');
       const modelPoint=qrot(rig.bind[hand].q,offset).map((v,i)=>v+rig.bind[hand].p[i]);
       // Read back exactly the two skinning matrices sampled by the GPU, then
       // move the same point on the bind hand to the drawn instance in the room.
       const compact=motion.bones.slice(0,hand).filter(b=>!/^(index|middle|ring|pinky|thumb)_/.test(b.name)).length;
       const at=(f,k)=>{const start=(f*sheet.wide+compact*3+k)*4;
-        return [...modelPoint,1].reduce((sum,v,i)=>sum+v*DataUtils.fromHalfFloat(sheet.poses[start+i]),0);};
+        return [...modelPoint,1].reduce((sum,v,i)=>sum+v*DataUtils.fromHalfFloat(shader.uniforms.uNycPoses.value.image.data[start+i]),0);};
       const a=to.anim.getX(0), b=to.anim.getY(0), t=to.anim.getZ(0);
       const grip=new Vector3(...[0,1,2].map(i=>at(a,i)*(1-t)+at(b,i)*t)).applyMatrix4(matrix);
       assert.ok(grip.distanceTo(new Vector3().setFromMatrixPosition(placed))<.002,carry+' stays in the drawn palm');
@@ -505,9 +769,26 @@ test('street LODs share the textured cast, colours, fitted pose frames and the g
     assert.equal(submitOutfit(),false,'even a loaded version of their face does not substitute for their outfit');
     figures.end();
     assert.equal(type.near.mesh.count,0);
+    assert.equal(figures.group.getObjectByName('Rain umbrellas').visible,false);
     finishOutfit();await new Promise(resolve=>setImmediate(resolve));
     figures.begin();assert.equal(submitOutfit(),true);figures.end();
     assert.equal(figures.types.get(outfit).near.mesh.count,1);
+    figures.begin();
+    const before=sharedPoses.image.height;
+    assert.ok(figures.add(member,0,0,0,0,height,look,5,'walk',.037,null,0,0));
+    const first=sharedPoses.image.data.slice(0,rowSize);
+    for(const who of [member,outfit])for(const distance of [5,32]){
+      for(let i=(who===member && distance===5?1:0);i<8;i++)
+        assert.ok(figures.add(who,i,0,0,.7,height,look,distance,'walk',i*.087,null,0,0));
+    }
+    figures.end();
+    assert.ok(sharedPoses.image.height>before,'several appearances and distances can outgrow the initial pose table');
+    const otherShader={uniforms:{},vertexShader:'',fragmentShader:''};
+    figures.types.get(outfit).material.onBeforeCompile(otherShader);
+    assert.strictEqual(otherShader.uniforms.uNycPoses.value,sharedPoses);
+    assert.deepEqual(sharedPoses.image.data.slice(0,rowSize),first,'growing the table preserves the first actor');
+    assert.equal(type.near.anim.getX(0),0);
+    assert.ok(figures.types.get(outfit).far.anim.getX(7)>=before);
   } finally {figures.dispose();}
 });
 

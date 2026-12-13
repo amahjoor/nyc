@@ -1,20 +1,33 @@
+import {counterShade,counterHands} from './counter-shade.js';
+import {createPhoneChecks,fitStreetPhone} from './street-phone.js';
+import {createConversation,gesture} from './conversation-motion.js';
+import {fitBrace,makeRoom} from './street-balance.js';
+import {coffeeVessel,drinkRhythm,fitDrink,sidewalkCoffee} from './drink-motion.js';
+import {followFigure} from './figure-view.js';
 // Instanced textured people. Each cast member owns a fitted skeleton, a pose
 // sheet and two meshes over the same atlas. Only the outfit and pose vary per instance.
 import * as THREE from './vendor/three.module.min.js';
-import { sheetRows, streetBones, writeSkinRow } from './human-crowd.js';
+import { streetShadows, actorBounds } from './street-shadows.js';
+import { sheetRows, streetBones, writeSkinRow, posePages } from './human-crowd.js';
 import { fitPrepHands } from './prep-motion.js';
 import { fitBarberHands, fitHaircutCustomer } from './haircut-motion.js';
 import { seatHeight, sheetSeats } from './seating.js';
 import { fitBasketballHands } from './basketball-motion.js';
 import { fitFallPose } from './fall-pose.js';
 import { fitPitchFeet, fitSoccerGrip } from './soccer-pose.js';
-import { carryPose,fitPose } from './body-motion.js';
+import { carryPose,fitPose,walkClip,sitDown } from './body-motion.js';
+import { qslerp } from './body.js';
+import { streetStance } from './street-stance.js';
 import { carriedItems } from './carried-items.js';
-import { picture, CLOTH_DYE } from './human-mesh.js';
+import { createUmbrellas, rainCover } from './umbrella.js';
+import { picture, releasePicture, refinePicture, CLOTH_DYE } from './human-mesh.js';
+import { lightHuman, roomLightAt } from './human-light.js';
+import { createGlances, turnHead } from './pedestrian-glance.js';
+import { crowdDetail } from './face-detail.js';
 import { faceColumns, faceTargets } from './speech-face.js';
 
 const SKIN = `
-attribute vec3 aAnim;
+attribute vec4 aAnim;
 attribute vec4 skinIndex, skinWeight;
 uniform sampler2D uNycPoses,uNycFalls;
 vec4 nycTexel(ivec2 p, bool live) {
@@ -27,46 +40,57 @@ mat4 nycBone(float bone, float row) {
   return mat4(a.x,b.x,c.x,0., a.y,b.y,c.y,0., a.z,b.z,c.z,0., a.w,b.w,c.w,1.);
 }
 mat4 nycFrame(float row) {
-  return nycBone(skinIndex.x,row)*skinWeight.x + nycBone(skinIndex.y,row)*skinWeight.y +
-         nycBone(skinIndex.z,row)*skinWeight.z + nycBone(skinIndex.w,row)*skinWeight.w;
+  mat4 f=nycBone(skinIndex.x,row)*skinWeight.x;
+  if(skinWeight.y>0.)f+=nycBone(skinIndex.y,row)*skinWeight.y;
+  if(skinWeight.z>0.)f+=nycBone(skinIndex.z,row)*skinWeight.z;
+  if(skinWeight.w>0.)f+=nycBone(skinIndex.w,row)*skinWeight.w;
+  return f;
 }
 mat4 nycSkin;
 `;
 // Keep each source image in one sampler even when a shirt, lining and
 // collar share it. Both LODs use the same material and per-instance dyes.
-function wardrobeMaps(layers) {
+function wardrobeMaps(layers,distant=false) {
   const maps=[], normals=[], dyes=[], bases=[];
   function sampler(list,texture) {
     if (!texture) return -1;
     const i=list.indexOf(texture);
-    return i<0 ? list.push(texture)-1 : i;
+    if(i<0)return list.push(texture)-1;
+    releasePicture(texture);
+    return i;
   }
   const surfaces=layers.map(layer=>{
     const fixed=new THREE.Color(layer.colour ?? 0xffffff), base=new THREE.Color(layer.dyeBase ?? 0xffffff);
     dyes.push(new THREE.Vector4(fixed.r,fixed.g,fixed.b,{top:1,bottom:2,fixed:3}[layer.tint] || 0));
     bases.push(new THREE.Vector4(layer.dyeBase ? base.r : -1,base.g,base.b,1/Math.max(.02,layer.shade ?? .2)));
-    return {map:sampler(maps,picture(layer.map)),normal:sampler(normals,picture(layer.normalMap,{colour:false})),roughness:layer.roughness};
+    return {map:sampler(maps,picture(layer.map,{maxEdge:512,distant})),
+      normal:sampler(normals,picture(layer.normalMap,{colour:false,maxEdge:320,distant})),roughness:layer.roughness};
   });
   return {maps,normals,dyes,bases,surfaces,hatLayer:layers.findIndex(layer=>layer.hat)+1};
 }
 
-function skinMaterial(material, poses, falls, colour, wardrobe, hatCrown, mouth) {
+function skinMaterial(material, poses, falls, colour, wardrobe, brim, mouth, eyes) {
   const {maps,normals,dyes,bases,surfaces}=wardrobe;
   // Shader structure depends on which pieces share samplers. The actual
   // textures, base cloth colours and chosen dyes are material uniforms.
-  const programKey=(colour?'street-wear/'+JSON.stringify(surfaces):'street-depth')+'/'+wardrobe.hatLayer+'/'+Boolean(hatCrown)+'/'+Boolean(mouth);
+  const programKey=(colour?'street-wear/'+JSON.stringify(surfaces):'street-depth')+'/'+wardrobe.hatLayer+'/'+Boolean(brim)+'/'+Boolean(mouth);
   material.customProgramCacheKey=()=>programKey;
   if (mouth) material.defaultAttributeValues={...material.defaultAttributeValues, aMouthIndex:[0], aSpeech:[0,0,0,0]};
-  material.onBeforeCompile = shader => {
+  material.onBeforeCompile = (shader,renderer) => {
     shader.uniforms.uNycFalls = {value:falls};
     shader.uniforms.uNycPoses = {value:poses};
-    const sample = 'nycSkin = nycFrame(aAnim.x)*(1.-aAnim.z) + nycFrame(aAnim.y)*aAnim.z;';
-    let vertex = SKIN+'attribute float cloth; attribute vec4 aGroom; flat varying int vLayer;\n';
+    const sample = 'nycSkin=nycFrame(aAnim.x); if(aAnim.z>0.)nycSkin=nycSkin*(1.-aAnim.z)+nycFrame(aAnim.y)*aAnim.z;';
+    let vertex = SKIN+'attribute vec2 cloth; attribute vec4 aGroom; flat varying int vLayer;\n';
     let lips='';
     if (mouth) {
       shader.uniforms.uMouth={value:mouth};
       vertex+='attribute float aMouthIndex; attribute vec4 aSpeech; uniform highp sampler2D uMouth;\n';
-      lips=`if(aMouthIndex>0. && any(notEqual(aSpeech,vec4(0.)))){
+      lips=(colour?`if(aMouthIndex>0. && position.y>figureEye.y-.04) {
+        int row=int(aMouthIndex);
+        ivec2 p=ivec2((row%${faceColumns})*${faceTargets},row/${faceColumns});
+        vec3 closeEye=vec3(texelFetch(uMouth,p,0).w,texelFetch(uMouth,p+ivec2(1,0),0).w,texelFetch(uMouth,p+ivec2(2,0),0).w);
+        transformed+=closeEye*figureBlink();
+      } else `:'')+`if(aMouthIndex>0. && any(notEqual(aSpeech,vec4(0.)))){
         int row=int(aMouthIndex);
         ivec2 p=ivec2((row%${faceColumns})*${faceTargets},row/${faceColumns});
         transformed+=texelFetch(uMouth,p,0).xyz*aSpeech.x
@@ -77,20 +101,21 @@ function skinMaterial(material, poses, falls, colour, wardrobe, hatCrown, mouth)
       }`;
     }
     let fragment = 'flat varying int vLayer;\n';
-    let assign = 'vLayer=cloth==255.?0:(cloth==254.?-1:int(cloth));';
+    let assign = 'vLayer=cloth.x==254.?-1:(cloth.x>=250.?0:int(cloth.x));';
     // Only the inward-facing surface of the oral cavity is visible through the lips.
     let diffuse = 'if(vLayer<=0){if(vLayer<0 && !gl_FrontFacing)discard;\n#include <map_fragment>\n'
       +(colour?'if(vLayer<0)diffuseColor.rgb*=.22;':'')+'}';
     if (colour) {
       shader.vertexShader = shader.vertexShader.replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n'+sample+'objectNormal = mat3(nycSkin)*objectNormal;');
+      vertex+=`attribute vec4 aTop,aBottom;\n`;
       if(surfaces.length){
-        vertex += `attribute vec3 aTop,aBottom; uniform vec4 uDyes[${surfaces.length}], uBases[${surfaces.length}];
+        vertex += `uniform vec4 uDyes[${surfaces.length}], uBases[${surfaces.length}];
           flat varying vec4 vDye, vBase;\n`;
         fragment += CLOTH_DYE+'\nflat varying vec4 vDye, vBase;\n';
         assign += `if(vLayer>0){
           vec4 treatment=uDyes[vLayer-1];
           vBase=uBases[vLayer-1];
-          vDye=vec4(treatment.w==1.?aTop:(treatment.w==2.?aBottom:treatment.rgb),treatment.w);
+          vDye=vec4(treatment.w==1.?aTop.rgb:(treatment.w==2.?aBottom.rgb:treatment.rgb),treatment.w);
         }`;
         shader.uniforms.uDyes={value:dyes}; shader.uniforms.uBases={value:bases};
         maps.forEach((map,i)=>{
@@ -121,30 +146,44 @@ function skinMaterial(material, poses, falls, colour, wardrobe, hatCrown, mouth)
     // Wardrobe pieces here are opaque. Cutout hair and brows still use the
     // personal atlas in both the colour and the shadow pass.
     let tuck='';
-    if(hatCrown){
-      vertex+='uniform vec3 uHatCrown;\n';
-      shader.uniforms.uHatCrown={value:new THREE.Vector3(...hatCrown)};
+    if(brim){
+      vertex+='uniform vec3 uBrim; uniform vec4 uShape;\n';
+      shader.uniforms.uBrim={value:new THREE.Vector3(...brim.origin)};
+      shader.uniforms.uShape={value:new THREE.Vector4(...brim.shape)};
       // Press the hair under the brim while it is on. Release it as the hand lifts the hat.
-      tuck=`if(cloth==255.){
+      tuck=`if(cloth.x==255. || cloth.x==250.){
         float worn=1.-smoothstep(.015,.14,length(aGroom.xyz));
-        float press=worn*smoothstep(-.14,-.055,position.y-uHatCrown.y);
-        transformed.xz=mix(position.xz,uHatCrown.xz,.25*press);
-        transformed.y-=.034*press;
+        vec3 rel=position-uBrim;
+        float h=rel.y-dot(rel.xz,uShape.xy);
+        vec2 offset=rel.xz+uShape.xy*max(0.,h);
+        float radius=length(offset/uShape.zw);
+        float scale=1./max(1.,radius*(1.+.3*smoothstep(0.,.093,h)));
+        transformed.xz+=offset*(scale-1.)*worn*smoothstep(-.053,.011,h);
+        transformed.y+=worn*clamp(-h*.77,0.,.018)*smoothstep(-.064,-.038,h);
+        transformed.y-=max(h-.051,.036*smoothstep(.01,.084,h))*worn;
       }`;
     }
-    const groom='if(cloth==255. && aGroom.w>0.) transformed=vec3(0.);'+
+    const groom='if((cloth.x==255. || cloth.x==250.) && aGroom.w>0.) transformed=vec3(0.);'+
       (wardrobe.hatLayer?'if(vLayer=='+wardrobe.hatLayer+') transformed+=aGroom.xyz;':'');
     shader.vertexShader=vertex+shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n'+assign+tuck+lips+'transformed=(nycSkin*vec4(transformed,1.)).xyz;'+groom);
     shader.fragmentShader=fragment+shader.fragmentShader.replace('#include <map_fragment>',diffuse);
+    // Reserve seven fragment samplers for the atlas, environment and
+    // shadow cascades, including on 16-unit mobile GPUs.
+    if(colour && mouth && renderer?.isWebGLRenderer &&
+        maps.length+normals.length+8<=renderer.capabilities.maxTextures){
+      crowdDetail(shader,picture('face-detail.webp'));
+    }
   };
-  return material;
+  return colour?lightHuman(material,'crowd',eyes):material;
 }
 
 function makeBatch(data, compact, material, depth, capacity) {
   const geometry = new THREE.BufferGeometry();
-  for (const [key,size] of Object.entries({position:3,normal:3,uv:2,cloth:1,skinIndex:4,skinWeight:4})) {
+  for (const [key,size] of Object.entries({position:3,normal:3,uv:2,cloth:2,skinIndex:4,skinWeight:4})) {
     const array = key === 'skinIndex' ? data[key].map(i=>compact[i]) : data[key];
-    geometry.setAttribute(key,new THREE.BufferAttribute(array,size));
+    const normalized=key==='normal' && array instanceof Int8Array ||
+      key==='uv' && array instanceof Uint16Array || key==='skinWeight' && array instanceof Uint8Array;
+    geometry.setAttribute(key,new THREE.BufferAttribute(array,size,normalized));
   }
   geometry.setIndex(new THREE.BufferAttribute(data.index,1));
   if (data.mouth) geometry.setAttribute('aMouthIndex',new THREE.BufferAttribute(data.mouth,1));
@@ -153,11 +192,11 @@ function makeBatch(data, compact, material, depth, capacity) {
     geometry.setAttribute(name,attr); return attr;
   };
   const mesh = new THREE.InstancedMesh(geometry,material,capacity);
-  mesh.count=0; mesh.frustumCulled=false; mesh.castShadow=true; mesh.receiveShadow=true; mesh.customDepthMaterial=depth;
+  mesh.count=0; mesh.castShadow=true; mesh.receiveShadow=true; mesh.customDepthMaterial=depth;
   // The batch itself never moves, only the people in it: its own matrix need not be worked out again each frame.
   mesh.matrixAutoUpdate=false;
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  return {mesh,anim:instance('aAnim'),top:instance('aTop'),bottom:instance('aBottom'),groom:instance('aGroom',4),
+  return {mesh,anim:instance('aAnim',4),top:instance('aTop',4),bottom:instance('aBottom',4),groom:instance('aGroom',4),
     speech:data.mouth ? instance('aSpeech',4) : null};
 }
 
@@ -167,25 +206,66 @@ const DISTANT=60, UNSEEN_BEYOND=20, SHADOW_REACH=10;
 // Within NEAR metres somebody is drawn from their finest mesh, twenty-five thousand triangles; past it from one of a fifth
 // as many, whose corners are a pixel or two out at that distance.
 const NEAR=22;
-export function createFigures({motion, grow, capacity=320, scene=null, layer=0, layers=[layer], castOnly=false, speechPose}={}) {
+export function createFigures({motion, grow, capacity=320, scene=null, layer=0, layers=[layer], castOnly=false, speechPose, speechPartner}={}) {
+  const glances=createGlances(),conversation=createConversation(),phoneCheck=createPhoneChecks();
   const {rows} = sheetRows(motion), {compact,kept} = streetBones(motion.bones);
-  // Live rows fit active falls and workers in contact with a fixture.
+  // Live rows fit falls, workers in contact with a fixture and the brief
+  // overlap between gaits for pedestrians within a few strides of the camera.
   const stride=kept.length*12, pixels=new Uint16Array(capacity*stride);
   const falls=new THREE.DataTexture(pixels,kept.length*3,capacity,THREE.RGBAFormat,THREE.HalfFloatType);
   falls.needsUpdate=true;
+  // Only the movements in use stay in CPU memory for each skeleton.
+  // All outfits on screen sample one small shared texture. Copy just the
+  // two neighbouring frames used for interpolation this tick. Negative
+  // rows continue to refer to the separately fitted live poses.
+  let slots=Math.max(2,Math.min(2*capacity,512)), used=0;
+  let sampled=new Uint16Array(slots*stride);
+  const poses=new THREE.DataTexture(sampled,kept.length*3,slots,THREE.RGBAFormat,THREE.HalfFloatType);
+  poses.name='Pedestrian poses this frame';
+  function samplePose(entry,frame){
+    if(used===slots){
+      slots*=2;
+      const next=new Uint16Array(slots*stride);
+      next.set(sampled);sampled=next;
+      // Keep the shared texture object referenced by all skin materials.
+      poses.dispose();
+      poses.image={data:sampled,width:kept.length*3,height:slots};
+    }
+    const part=entry.page(frame),row=frame-part.first;
+    sampled.set(part.poses.subarray(row*stride,(row+1)*stride),used*stride);
+    return used++;
+  }
   let fallCount=0;
   const fallSample=motion.newPose(),transition=motion.newPose(),fitted={q:[],pelvis:[0,0,0]},world=[];
-  const group = new THREE.Group(), types = new Map(), props = carriedItems(capacity);
+  const previous={q:[],pelvis:[0,0,0]}, gaits=new Set(['idle','walk','jog','sprint']);
+  function stridePose(entry,clip,t,sample,out,carry=null,reserved=false){
+    motion.sample(clip==='walk'?walkClip(entry.walkStyle):clip,t,sample);
+    return streetStance(entry.rig,fitPose(motion,entry.rig,sample,out,null,carry),t,clip==='idle'?0:1,!!carry||reserved,1,motion.clip(clip));
+  }
+  function transitionPose(entry,clip,time,from,fromTime,fade,carry=null,reserved=false) {
+    // Blend interpolated rotations before skinning. Mixing two nearest
+    // matrix samples directly shortens a swinging arm and stutters.
+    const pose=stridePose(entry,clip,time,fallSample,fitted,carry,reserved);
+    if(!fade || !gaits.has(from))return pose;
+    const old=stridePose(entry,from,fromTime,transition,previous,carry,reserved);
+    const w=fade*fade*(3-2*fade);
+    for(let i=0;i<pose.q.length;i++)pose.q[i]=qslerp(pose.q[i],old.q[i],w);
+    for(let i=0;i<3;i++)pose.pelvis[i]+=(old.pelvis[i]-pose.pelvis[i])*w;
+    return pose;
+  }
+  const group = new THREE.Group(), types = new Map(), props = carriedItems(capacity,false,true);
+  let dailyTime=0;
   group.matrixAutoUpdate=false;
   group.name='People'; group.add(props.group); props.group.traverse(part=>layers.forEach(l=>part.layers.enable(l))); scene?.add(group);
   const queue = new Map();
+  let umbrellas=null,wet=false;
   let loading=0, disposed=false;
-  function materials(bitmap,poses,wardrobe,hatCrown,mouth){
+  function materials(bitmap,wardrobe,brim,mouth,eyes){
     const map=new THREE.Texture(bitmap);map.flipY=false;map.colorSpace=THREE.SRGBColorSpace;map.needsUpdate=true;
     const options={map,alphaTest:.35,side:THREE.DoubleSide};
-    const material=skinMaterial(new THREE.MeshStandardMaterial({...options,normalMap:wardrobe.normals[0] || null,roughness:.82}),poses,falls,true,wardrobe,hatCrown,mouth);
-    const depth=skinMaterial(new THREE.MeshDepthMaterial({...options,depthPacking:THREE.RGBADepthPacking}),poses,falls,false,wardrobe,hatCrown,mouth);
-    return {map,material,depth};
+    const material=skinMaterial(new THREE.MeshStandardMaterial({...options,normalMap:wardrobe.normals[0] || null,roughness:.82}),poses,falls,true,wardrobe,brim,mouth,eyes);
+    const depth=skinMaterial(new THREE.MeshDepthMaterial({...options,depthPacking:THREE.RGBADepthPacking}),poses,falls,false,wardrobe,brim,mouth);
+    return {map,material,depth,clothes:[...wardrobe.maps,...wardrobe.normals]};
   }
   function addBatch(data,surfaces,name){
     const to=makeBatch(data,compact,surfaces.material,surfaces.depth,capacity);
@@ -194,31 +274,50 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
   function pump() {
     if (disposed || loading>=3 || !queue.size) return;
     let member, nearest=Infinity;
-    for (const [id,distance] of queue) if (member==null || distance<nearest) {member=id; nearest=distance;}
+    for(const [id,job] of queue){
+      // Walking round a corner or travelling can leave the worker with
+      // dozens of requests for a street that has gone out of view.
+      if(job.last<tick-3){
+        queue.delete(id);
+        types.delete(id);
+      }else if(member==null || job.distance<nearest){
+        member=id;nearest=job.distance;
+      }
+    }
+    if(member==null)return;
     queue.delete(member); loading++;
     grow.member(member).then(data=>{
-      if (disposed) {data.atlas.close(); return;}
-      const poses=new THREE.DataTexture(data.poses,data.wide,data.frames,THREE.RGBAFormat,THREE.HalfFloatType);
-      poses.needsUpdate=true;
-      const wardrobe=wardrobeMaps(data.wardrobe || []);
+      if (disposed) {data.atlas.close();data.preview?.close();return;}
+      const small=nearest>NEAR && Boolean(data.preview);
+      if(!small)data.preview?.close();
+      const wardrobe=wardrobeMaps(data.wardrobe || [],small);
       const width=faceColumns*faceTargets;
       const mouth=data.mouthShapes && new THREE.DataTexture(data.mouthShapes,width,data.mouthShapes.length/(width*4),THREE.RGBAFormat,THREE.HalfFloatType);
       if (mouth) mouth.needsUpdate=true;
-      const surfaces=materials(data.atlas,poses,wardrobe,wardrobe.hatLayer && data.crown,mouth), batch=mesh=>addBatch(mesh,surfaces,'Person '+member);
+      const surfaces=materials(small?data.preview:data.atlas,wardrobe,wardrobe.hatLayer && data.brim,mouth,data.eyes), batch=mesh=>addBatch(mesh,surfaces,'Person '+member);
       // The mesh for somebody down the block throws no shadow: it would be a smudge, and it is most of the crowd.
       const distant=data.distant?batch(data.distant):null;
       if(distant)distant.mesh.castShadow=false;
-      types.set(member,{near:batch(data.near),far:batch(data.far),distant,height:data.height,rig:data.rig?{...data.rig,index:motion.index}:null,
-        palms:data.palms,shears:data.shears,hair:data.hair,crown:data.crown,face:data.face,hasHat:Boolean(wardrobe.hatLayer),cuts:new Map(),poses,mouth,...surfaces});
+      const near=batch(data.near),far=batch(data.far);
+      streetShadows(near.mesh,.033);
+      streetShadows(far.mesh,.055);
+      const rig=data.rig?{...data.rig,index:motion.index}:null;
+      const pages=posePages(motion,rows,rig,data.walkStyle,data);
+      types.set(member,{near,far,distant,portrait:small?data.atlas:null,height:data.height,walkStyle:data.walkStyle,rig,...pages,
+        hair:data.hair,crown:data.crown,ears:data.ears,brim:data.brim,face:data.face,hasHat:Boolean(wardrobe.hatLayer),cuts:new Map(),seen:tick,mouth,...surfaces});
     }).catch(error=>{
       if (!disposed) {types.set(member,{retry:performance.now()+15000}); console.warn('Could not load a street figure',member,error);}
     }).finally(()=>{loading--;pump();});
   }
-  function ask(member,distance=Infinity) {
+  function ask(member,distance=Infinity,last=Infinity) {
     const entry=types.get(member);
     if (entry?.near) return true;
-    if (!types.has(member) || entry?.retry<=performance.now()) {types.set(member,null);queue.set(member,distance);}
-    else if (queue.has(member)) queue.set(member,Math.min(distance,queue.get(member)));
+    if (!types.has(member) || entry?.retry<=performance.now()) {types.set(member,null);queue.set(member,{distance,last});}
+    else if (queue.has(member)){
+      const job=queue.get(member);
+      job.distance=job.last<tick?distance:Math.min(distance,job.distance);
+      job.last=Math.max(last,job.last);
+    }
     pump(); return false;
   }
   function haircutMesh(entry,member,hair){
@@ -228,7 +327,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
     entry.cuts.set(hair,null);
     grow.member(member,'haircut',hair).then(({mesh,atlas})=>{
       if(disposed || types.get(member)!==entry || !mesh.index.length){atlas.close();return;}
-      const surfaces=materials(atlas,entry.poses,wardrobeMaps([]),entry.hasHat && entry.crown);
+      const surfaces=materials(atlas,wardrobeMaps([]),entry.hasHat && entry.brim);
       entry.cuts.set(hair,{...surfaces,batch:addBatch(mesh,surfaces,'Hair '+hair)});
     }).catch(()=>{entry.cuts.set(hair,{retry:performance.now()+15000});});
   }
@@ -236,7 +335,8 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
     const n=(time||0)/row.seconds*(row.loop ? row.count : row.count-1);
     return row.loop ? ((n%row.count)+row.count)%row.count : Math.max(0,Math.min(row.count-1,n));
   };
-  const rowFor=(clip,carry)=>rows.get(carryPose(carry)+'/'+clip) || (carry==='fork' && rows.get('cup/'+clip)) || rows.get(clip) || rows.get('idle');
+  const rowFor=(clip,carry)=>rows.get((carry==='umbrella'?carry:carryPose(carry))+'/'+clip) ||
+    (carry==='fork' && rows.get('cup/'+clip)) || rows.get(clip) || rows.get('idle');
   function frames(clip,time,from,fromTime,fade,carry) {
     const row=rowFor(clip,carry), f=frame(row,time), first=Math.floor(f);
     if (from && fade>0) {
@@ -255,9 +355,10 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
   function disposeEntry(entry){
     for(const {mesh} of levels(entry)){mesh.removeFromParent();mesh.geometry.dispose();mesh.dispose();}
     for(const surface of [entry,...entry.cuts.values()])if(surface?.map){
+      surface.clothes.forEach(releasePicture);
       surface.material.dispose();surface.depth.dispose();surface.map.dispose();surface.map.image.close();
     }
-    entry.poses.dispose();
+    entry.portrait?.close();
     entry.mouth?.dispose();
   }
   const frustum=new THREE.Frustum(), projection=new THREE.Matrix4(), inverse=new THREE.Matrix4(), around=new THREE.Sphere();
@@ -265,15 +366,19 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
   const submitted=new Map();
   let tracked=null;
   const ready=[];
-  const KEPT=320;
+  const KEPT=96;
   const toolFrame=new THREE.Quaternion(),toolNext=new THREE.Quaternion(),toolUp=new THREE.Vector3(0,1,0);
   function palmAt(entry,[a,b,t],matrix) {
-    const axis=i=>entry.palms[a*3+i]*(1-t)+entry.palms[b*3+i]*t;
+    const first=entry.page(a),second=entry.page(b);
+    const axis=i=>first.palms[(a-first.first)*3+i]*(1-t)+second.palms[(b-second.first)*3+i]*t;
     return point.set(axis(0),axis(1),axis(2)).applyMatrix4(matrix);
   }
-  function transform(entry,x,y,z,heading,height) {
+  const bankMatrix=new THREE.Matrix4();
+  function transform(entry,x,y,z,heading,height,bank=0) {
     const scale=(height||entry.height)/entry.height;
-    return matrix.makeRotationY(heading).scale(size.setScalar(scale)).setPosition(x,y,z);
+    matrix.makeRotationY(heading);
+    if(bank)matrix.multiply(bankMatrix.makeRotationZ(bank));
+    return matrix.scale(size.setScalar(scale)).setPosition(x,y,z);
   }
   function posedJoint(actor,name,out,face=false) {
     const record=submitted.get(actor);
@@ -284,7 +389,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
     // Decode the exact two skin matrices and interpolation used by the shader,
     // including dynamically fitted rows for falling characters.
     const coord=(row,axis)=>{
-      const data=row<0 ? pixels : entry.poses.image.data;
+      const data=row<0 ? pixels : sampled;
       const offset=((row<0 ? -1-row : row)*kept.length+compact[i])*12+axis*4;
       const half=THREE.DataUtils.fromHalfFloat;
       return half(data[offset])*x+half(data[offset+1])*y+half(data[offset+2])*z+half(data[offset+3]);
@@ -300,8 +405,19 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
     group,types,rows,ask,seconds:clip=>rowFor(clip).seconds,
     ready:id=>Boolean(types.get(id)?.near),
     get anyReady(){for(const entry of types.values()) if(entry?.near)return true; return false;},
-    begin(){
-      submitted.clear();fallCount=0;props.begin();ready.length=0;
+    begin(dt=0,player=null,rain=false){
+      wet=Boolean(rain);
+      dailyTime+=Math.min(.1,dt);
+      if(wet && !umbrellas){
+        umbrellas=createUmbrellas(capacity);
+        layers.forEach(l=>umbrellas.mesh.layers.enable(l));
+        group.add(umbrellas.mesh);
+      }
+      umbrellas?.begin();
+      const currentRoom=player?roomLightAt(player.x,player.y||0,player.z):-1;
+      glances.begin(dt,player,currentRoom);
+      conversation.begin(dt,player,currentRoom);
+      submitted.clear();fallCount=used=0;props.begin();ready.length=0;
       for(const [id,entry] of types)if(entry?.near){
         if(!castOnly)ready.push(id);
         for(const to of levels(entry))to.mesh.count=0;
@@ -312,7 +428,8 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
      * null. With one, somebody more than UNSEEN_BEYOND metres off who is not in the picture, nor near enough to its
      * edge for their shadow to fall into it, is not drawn. Without one, everybody is.
      */
-    look(camera, rangeForShots=0){
+    look(camera, rangeForShots=0, target=null){
+      followFigure(camera,target);
       shotRange=rangeForShots;
       if(!camera){sight=null;return;}
       sight=frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix,inverse.copy(camera.matrixWorld).invert()));
@@ -329,7 +446,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
     },
     add(member,x,y,z,heading,height,look,distance,clip,time,from,fromTime,fade,carry=null,reaction=null,actor=null) {
       if(sight && distance>UNSEEN_BEYOND && !sight.intersectsSphere(around.set(point.set(x,y+1,z),SHADOW_REACH)))return true;
-      if (!ask(member,distance)) {
+      if (!ask(member,distance,tick)) {
         if(castOnly)return false;
         const own=member%1000;
         if(types.get(own)?.near)member=own;
@@ -337,30 +454,76 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
         else return false;
       }
       const entry=types.get(member), to=distance>NEAR ? (distance>DISTANT && entry.distant ? entry.distant : entry.far) : entry.near;
-      if(to.mesh.count>=capacity)return false;
-      const at=to.mesh.count++, sample=frames(clip,time,from,fromTime,fade,carry);
-      if (to.speech) {
-        const pose=actor && speechPose?.(actor);
-        if (pose) to.speech.setXYZW(at,...pose);
-        else to.speech.setXYZW(at,0,0,0,0);
+      if(distance<=NEAR && entry.portrait){
+        entry.map.dispose();
+        entry.map.image.close();
+        entry.map.image=entry.portrait;
+        entry.map.needsUpdate=true;
+        entry.portrait=null;
+        entry.clothes.forEach(refinePicture);
       }
-      transform(entry,x,y,z,heading,height); to.mesh.setMatrixAt(at,matrix);
-      const prep=actor?.preparation;
-      const working=prep && prep.task.time>=0 && !actor.escape && !actor.reaction && !actor.suspendCarry && clip===prep.task.clip;
+      if(to.mesh.count>=capacity)return false;
+      props.owner.set(x,y,z);
+      const room=roomLightAt(x,y,z);
+      const cover=wet?rainCover(actor,look,clip,from,fade,carry,reaction,room):-1;
+      if(!carry && cover<0 && !reaction && sidewalkCoffee(actor,look,clip,from,fade,room))carry='cup';
+      const at=to.mesh.count++, sample=frames(clip,time,from,fromTime,fade,cover>=0?'umbrella':carry);
+      transform(entry,x,y,z,heading,height,clip==='cycle'||clip==='cycleStop'?actor?.bank:0); to.mesh.setMatrixAt(at,matrix);
+      const prep=actor?.preparation && !actor.preparation.task.turning?actor.preparation:actor?.peel;
+      const working=prep && (prep.slice || prep.task.time>=0) && !actor.escape && !actor.reaction && !actor.suspendCarry && (clip===prep.task.clip || prep.slice);
       const soccerGrip=actor?.soccerGrip, hands=actor?.pickupHands;
+      const job=actor?.visit?.task || actor?.serviceOwner?.task;
+      const delivery=job?.delivery && job.actor===actor && carry && !reaction && !actor.escape && distance<NEAR;
+      const eating=job?.meal && job.actor===actor && sheetSeats[clip] && actor.sitting && entry.rig?.lips &&
+        carry==='fork' && !actor.escape && !reaction && distance<NEAR;
+      const shelf=job?.shelf && job.actor===actor && clip==='pickUp' && !actor.escape && !reaction && distance<NEAR;
+      const trial=job?.demo && !reaction && !actor.escape && distance<NEAR &&
+        (job.actor===actor && carry || job.demo.partner===actor);
+      const playing=!!(actor?.dj || actor?.dancing) && !actor.serviceOwner && !actor.returning &&
+        !actor.escape && !reaction && distance<NEAR && clip==='idle';
+      const pressing=actor?.pressing && !actor.serviceOwner && !actor.returning && !actor.escape && !reaction && distance<NEAR &&
+        clip==='idle' && Math.hypot(actor.pressing.x-x,actor.pressing.z-z)<.81;
+      const repair=actor?.wheel && !actor.serviceOwner && !actor.returning && !actor.escape && !reaction && distance<NEAR &&
+        clip==='idle' && Math.hypot(actor.wheel.x-x,actor.wheel.z-z)<.82;
+      const reading=actor?.reading && actor.sitting && sheetSeats[clip] && !actor.escape && !reaction && distance<NEAR;
+      const manicure=actor?.manicure && !actor.manicure.contact.stopped && actor.sitting && sheetSeats[clip] && !actor.escape && !reaction && distance<NEAR;
       const customer=actor?.sitting && sheetSeats[clip] && (actor.visit?.haircut || actor.replicaHaircut);
       const visit=actor?.serviceOwner;
       const cutting=clip==='cutHair' && !actor?.escape && !reaction && (visit?.haircut || actor?.replicaHaircut);
       if(customer)haircutMesh(entry,member,actor.visit?.item.design?.hair || customer.style);
       const cut=haircutMesh(entry,member,look.haircut);
-      let hatOffset=null;
-      if((reaction?.fall || working || cutting || customer || soccerGrip || hands) && entry.rig && fallCount<capacity){
-        const base=motion.sample(reaction?.fall?reaction.clip:working || cutting?'idle':clip,reaction?.fall?reaction.time:time,fallSample);
+      const vessel=actor && !reaction && distance<NEAR && entry.rig?.lips && coffeeVessel(carry);
+      const seating=sheetSeats[clip] && actor?.sitting && actor.seat?.weight>0 && actor.seat.weight<1 &&
+        entry.rig && !reaction && (!carry || vessel) && distance<NEAR;
+      const words=to.speech && actor && speechPose?.(actor);
+      const social=actor && distance<10 && entry.rig && !reaction && !working && !cutting &&
+        !customer && !trial && !playing && !pressing && !reading && !manicure && !hands && !soccerGrip && !actor.escape && (clip==='idle' || sheetSeats[clip])?
+        conversation.cue(actor,member,room,words,speechPartner?.(actor)):null;
+      const free=social && cover<0 && (!carry || vessel);
+      const passing=entry.rig && !reaction && distance<12 && cover<0 && (!carry || vessel) && actor?.nearPass;
+      const check=entry.rig && distance<NEAR && !reaction && !carry && cover<0 && fallCount<capacity &&
+        phoneCheck(actor,look,clip,dailyTime,room,free || actor?.escape || from && fade>0 && !gaits.has(from));
+      let hatOffset=null,sip=0,drink=null,bite=null,lightXZ=0,lightY=0;
+      if((reaction?.fall || reaction?.brace || working || trial || playing || repair || pressing || shelf || cutting || customer || reading || eating || delivery || manicure || soccerGrip || hands) && entry.rig && fallCount<capacity){
+        const base=motion.sample(reaction?.fall?reaction.clip:reaction?.brace || working && prep.stage!=='carry' || trial || shelf || cutting || delivery?'idle':clip,reaction?.fall?reaction.time:time,fallSample);
+        if(working && prep.stage==='carry' && from && fade>0){
+          motion.blend(base,motion.sample(from==='walk'?'walk':'idle',fromTime,transition),fade,base);
+        }
         if((soccerGrip || hands) && from && fade>0)motion.blend(base,motion.sample(from,fromTime,transition),fade,base);
-        const pose=fitPose(motion,entry.rig,base,fitted,customer?sheetSeats[clip]:null);
+        const pose=fitPose(motion,entry.rig,base,fitted,customer||reading||eating||manicure?sheetSeats[clip]:null,delivery?carry:null);
         if(reaction?.fall)fitFallPose(entry.rig,pose,reaction,heading);
-        else if(working)for(const part of fitPrepHands(entry.rig,pose,prep,matrix))
+        else if(reaction?.brace){
+          const {from,at}=reaction.brace;
+          const enter=reaction.age<.124 && gaits.has(from)?stridePose(entry,from,at,transition,previous):null;
+          fitBrace(entry.rig,pose,reaction,heading,enter);
+        }
+        else if(working)for(const part of fitPrepHands(entry.rig,pose,prep,matrix)){
+          // Kitchen work is authored about a cup's foot. The crowd batch
+          // centres these same cups on a diner's grip.
+          const drink=coffeeVessel(part.tool);
+          if(drink)part.point.add(new THREE.Vector3(0,drink.height*drink.grip,0).applyQuaternion(part.rotation));
           props.add(part.tool,part.point,heading,part.rotation,null,part.size);
+        }
         else if(cutting){
           if(!cutting.crown){
             const guest=visit.person;
@@ -372,27 +535,102 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
         else if(hands){fitPitchFeet(entry.rig,pose);fitBasketballHands(entry.rig,pose,hands,(height||entry.height)/entry.height);}
         else{fitPitchFeet(entry.rig,pose);fitSoccerGrip(entry.rig,pose,matrix,soccerGrip);}
         writeSkinRow(entry.rig,pose,kept,world,pixels,fallCount*stride);
+        if(room>=0 && (pressing || working || manicure || playing || trial || delivery || reading || eating)){
+          counterHands(room,entry.rig,world,matrix);
+        }
         const row=-(++fallCount);
         to.anim.setXYZ(at,row,row,0);
-      }else to.anim.setXYZ(at,...sample);
+      }else if((vessel || free || passing || check || seating) && fallCount<capacity && (clip==='idle' || clip==='walk' || sheetSeats[clip])){
+        const seated=Boolean(sheetSeats[clip]),scale=(height||entry.height)/entry.height;
+        // Fit both contacts before blending, including when the free arm
+        // waves or the other hand is following a cup.
+        let pose;
+        if(seating){
+          pose=sitDown(motion,entry.rig,actor.seat,time,fromTime,fallSample,transition,fitted,carry,scale);
+        }else if(!seated && (!from || !fade || gaits.has(from))){
+          pose=transitionPose(entry,clip,time,from,fromTime,fade,carry,!!check);
+        }else{
+          const base=motion.sample(clip==='walk'?walkClip(entry.walkStyle):clip,time,fallSample);
+          if(from && fade>0)motion.blend(base,motion.sample(from==='walk'?walkClip(entry.walkStyle):from,fromTime,transition),fade,base);
+          pose=fitPose(motion,entry.rig,base,fitted,sheetSeats[clip],carry);
+          if(!seated)streetStance(entry.rig,pose,time,clip==='idle'?0:1,!!vessel);
+        }
+        const rhythm=vessel && drinkRhythm(actor,look,dailyTime,carry);
+        sip=rhythm?.lift||0;
+        if(free)gesture(entry.rig,pose,social,!!vessel,(1-sip)*(1-(fade||0)));
+        if(passing)makeRoom(entry.rig,pose,passing,Boolean(vessel||check));
+        if(check){
+          const phone=fitStreetPhone(entry.rig,pose,check,scale);
+          // Keep the crowd within the vertex attribute limit. The two
+          // spare dye components hold the screen centre to a millimetre
+          // and its brightness. Decode in human-light before instancing.
+          const power=Math.max(0,Math.min(1,(check.lift-.36)*1.78))*(check.rose?.45:1);
+          lightXZ=Math.round(1000*phone.position.x)*2048+Math.round(1000*phone.position.z)+1024;
+          lightY=Math.round(power*255)*4+phone.position.y;
+          toolFrame.setFromAxisAngle(toolUp,heading).multiply(phone.rotation);
+          props.add(check.rose?'sample-street-phone-rose':'sample-street-phone-slate',
+            phone.position.applyMatrix4(matrix),heading,toolFrame,null,null,phone.screen);
+        }
+        if(vessel)drink=fitDrink(entry.rig,pose,vessel,{...rhythm,motion:clip==='walk'?1:0,seated,scale,
+          shelter:passing?.side>0?passing.amount:0});
+        writeSkinRow(entry.rig,pose,kept,world,pixels,fallCount*stride);
+        const row=-(++fallCount);
+        to.anim.setXYZ(at,row,row,0);
+      }else if(distance<14 && !carry && cover<0 && entry.rig && fallCount<capacity && fade>0 && gaits.has(clip) && gaits.has(from)) {
+        const pose=transitionPose(entry,clip,time,from,fromTime,fade);
+        writeSkinRow(entry.rig,pose,kept,world,pixels,fallCount*stride);
+        const row=-(++fallCount);
+        to.anim.setXYZ(at,row,row,0);
+      }else{
+        const first=samplePose(entry,sample[0]);
+        const second=sample[2]>0 && sample[1]!==sample[0] ? samplePose(entry,sample[1]) : first;
+        to.anim.setXYZ(at,first,second,sample[2]);
+      }
+      to.anim.setW(at,room);
+      let attention=0;
+      if(actor && entry.rig && distance<13 && !trial && !bite && !customer && !working && !cutting && !reaction && !soccerGrip && !hands){
+        let aim=glances.pose(actor,member,clip,x,y,z,heading,height||entry.height,room,social);
+        attention=aim?.attention||0;
+        const focus=check?.lift||sip;
+        if(aim && focus>0)aim={yaw:aim.yaw*(1-focus),pitch:aim.pitch*(1-focus)};
+        if(aim){
+          const a=to.anim.getX(at),b=to.anim.getY(at);
+          if(a<0)turnHead(pixels,(-1-a)*stride,entry.rig,compact,aim);
+          else {
+            turnHead(sampled,a*stride,entry.rig,compact,aim);
+            if(b!==a)turnHead(sampled,b*stride,entry.rig,compact,aim);
+          }
+        }
+      }
+      if(to.speech){
+        if(bite)to.speech.setXYZW(at,.48*bite.open+.064*bite.chew,-.084*bite.open,.054*bite.chew,.068*bite.chew);
+        else if(words)to.speech.setXYZW(at,...words);
+        else if(reaction || actor?.escape)to.speech.setXYZW(at,.12,-.21,0,.11);
+        else if(sip>0)to.speech.setXYZW(at,.042*sip,-.068*sip,.18*sip,-.04*sip);
+        else if(social?.mouth)to.speech.setXYZW(at,.39*social.mouth,.72*attention,.18*social.mouth,.08*social.accent);
+        else if(attention)to.speech.setXYZW(at,.043*attention,attention,0,-.06*attention);
+        else to.speech.setXYZW(at,0,0,0,0);
+      }
       const restyled=cut && cut.mesh.count<capacity;
       to.groom.setXYZW(at,hatOffset?.x||0,hatOffset?.y||0,hatOffset?.z||0,restyled?1:0);
       if(restyled){
         const slot=cut.mesh.count++;
         cut.mesh.setMatrixAt(slot,matrix);
-        cut.anim.setXYZ(slot,to.anim.getX(at),to.anim.getY(at),to.anim.getZ(at));
+        cut.anim.setXYZW(slot,to.anim.getX(at),to.anim.getY(at),to.anim.getZ(at),to.anim.getW(at));
         cut.groom.setXYZW(slot,hatOffset?.x||0,hatOffset?.y||0,hatOffset?.z||0,0);
       }
-      if (actor && (actor.talkingTo || actor===tracked || distance<shotRange)) {
+      if (actor && (actor.talkingTo || actor===tracked || distance<Math.max(16,shotRange))) {
         submitted.set(actor,{entry,to,at,tick,x:actor.x,y:actor.y||0,z:actor.z});
       }
       for (const key of ['top','bottom']) {
-        colour.setHex(look[key]); to[key].setXYZ(at,colour.r,colour.g,colour.b);
+        colour.setHex(look[key]); to[key].setXYZW(at,colour.r,colour.g,colour.b,key==='top'?lightXZ:lightY);
       }
       if(clip==='giveCash' && carry==='cash')props.add('cash',palmAt(entry,sample,matrix),heading);
       if(clip==='cutHair' && !cutting){
         const grip=palmAt(entry,sample,matrix),row=rows.get(clip),index=frame(row,time);
         const a=Math.floor(index)*5,b=((Math.floor(index)+1)%row.count)*5,t=index%1;
+        entry.page(row.first+a/5);
+        entry.page(row.first+b/5);
         toolFrame.fromArray(entry.shears,a).slerp(toolNext.fromArray(entry.shears,b),t);
         toolFrame.premultiply(toolNext.setFromAxisAngle(toolUp,heading));
         const spread=entry.shears[a+4]*(1-t)+entry.shears[b+4]*t;
@@ -401,28 +639,37 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
           props.add(part,grip,heading,toolNext);
         }
       }else if(clip==='curlWeight')props.add('dumbbell',palmAt(entry,sample,matrix),heading);
-      if(carry && rowFor(clip,carry).carry) props.add(carry,palmAt(entry,sample,matrix),heading);
+      if(drink){
+        toolFrame.setFromAxisAngle(toolUp,heading).multiply(drink.rotation);
+        props.add(carry,drink.gripCentre.applyMatrix4(matrix),heading,toolFrame);
+      }
+      else if(carry && rowFor(clip,carry).carry) props.add(carry,palmAt(entry,sample,matrix),heading);
+      if(cover>=0)umbrellas.add(cover,palmAt(entry,sample,matrix),heading,height||entry.height,time);
       return true;
     },
     end(){
+      umbrellas?.end();
       // Sent whole: three's way of sending rows first asks the card for three of its settings, and each answer waits
       // for the card to finish everything it has been handed.
       if(fallCount)falls.needsUpdate=true;
+      if(used)poses.needsUpdate=true;
       // A mesh nobody is drawn from this frame is not handed to the renderer at all: there are three for each of a
       // hundred kinds of people, and each would be set up for every pass only to draw nothing.
       // With dozens of outfits to each of a hundred people, figures are kept only while they are being seen: past KEPT of
       // them, the ones longest out of the picture are let go, and built again if that person in that outfit comes back.
       tick++;
       for(const entry of types.values()) if(entry?.near && levels(entry).some(to=>to.mesh.count>0)) entry.seen=tick;
-      if(tick%90===0 && types.size>KEPT){
-        const idle=[...types].filter(([,entry])=>entry?.near && tick-(entry.seen||0)>600).sort((a,b)=>(a[1].seen||0)-(b[1].seen||0));
-        for(const [member,entry] of idle.slice(0,types.size-KEPT)){
+      const excess=types.size-queue.size-loading-KEPT;
+      if(tick%60===0 && excess>0){
+        const idle=[...types].filter(([,entry])=>entry?.near && tick-(entry.seen||0)>120).sort((a,b)=>(a[1].seen||0)-(b[1].seen||0));
+        for(const [member,entry] of idle.slice(0,excess)){
           disposeEntry(entry);
           types.delete(member);
         }
       }
       for(const entry of types.values()) if(entry?.near) for(const to of levels(entry)) {
         to.mesh.visible=to.mesh.count>0;
+        if(to.mesh.visible)actorBounds(to.mesh);
         // Only the people drawn are sent: a batch has room for hundreds and usually holds a handful.
         if(to.mesh.count) for(const attr of [to.anim,to.top,to.bottom,to.groom,to.speech,to.mesh.instanceMatrix]){
           if(!attr)continue;
@@ -430,7 +677,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
         }
       }},
     dispose(){
-      disposed=true;falls.dispose();queue.clear();props.dispose();
+      disposed=true;poses.dispose();falls.dispose();queue.clear();props.dispose();umbrellas?.dispose();
       for(const entry of types.values())if(entry?.near)disposeEntry(entry);
       types.clear();group.removeFromParent();
     },

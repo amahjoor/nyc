@@ -1,0 +1,579 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { qinv, qmul, qrot, restWorld } from '../dist/body.js';
+import { createAnimator, createMotion, fitPose, walkClip, walkingPace, WALK_CLIP_SPEED } from '../dist/body-motion.js';
+import { JOG_PACE, SPRINT_PACE } from '../dist/running-motion.js';
+import { writeMovements } from '../dist/body-moves.js';
+import { fitFallPose } from '../dist/fall-pose.js';
+import { fitJump } from '../dist/jump-motion.js';
+import { fitDrink, coffeeVessel } from '../dist/drink-motion.js';
+import { limbFit } from '../dist/limb-fit.js';
+import { makeRoom, passingCue, fitBrace } from '../dist/street-balance.js';
+import { GRAVITY, JUMP_SPEED, receiveImpulse, stepImpulse } from '../dist/character-physics.js';
+import { designOf, castGait } from '../dist/human-cast.js';
+import { PANELS, hangingPanels, panelSkin } from '../dist/drape.js';
+import { streetBones, writeSkinRow } from '../dist/human-crowd.js';
+import { walkingPose } from '../dist/room-walk.js';
+import { createPhoneChecks, fitStreetPhone } from '../dist/street-phone.js';
+import { streetStance } from '../dist/street-stance.js';
+import { barberCuts } from '../dist/barber-cuts.js';
+import { fittingStock, fittedLook } from '../dist/shop-stock.js';
+import { createHuman } from '../dist/human.js';
+import { DEFAULT_PERSON } from '../dist/human-designs.js';
+import { lookOf } from '../dist/human-looks.js';
+import { surfaceLocks } from '../dist/hair-locks.js';
+import { browMask } from '../dist/brow-fit.js';
+import { HEAD_UV,PORTRAIT } from '../dist/face-detail.js';
+import { faceTargets } from '../dist/speech-face.js';
+
+const read=path=>readFileSync(new URL('../dist/'+path,import.meta.url));
+const binary=name=>Uint8Array.from(read(name)).buffer;
+const meta=JSON.parse(read('motion.json'));
+const motion=writeMovements(createMotion(meta,new Int16Array(binary('motion.bin'))));
+const human=createHuman(JSON.parse(read('human/human.json')),binary('human/body.bin'),
+  binary('human/parts.bin'),meta,name=>binary('human/'+name+'.bin'));
+function outfit(overrides) {
+  const design={...DEFAULT_PERSON,...overrides};
+  return {...design,wear:lookOf(design,human).wear};
+}
+
+test('the fitted eyelids close with the lashes and have the same motion in the speech atlas',()=>{
+  for(const design of [outfit({}),outfit({sex:1,height:1.61,asian:.74,european:.22})]){
+    const player=human.build(design);
+    const crowd=human.build(design,{speech:true,skinOnly:true});
+    const skin=player.pieces[0], lashes=player.pieces.find(p=>p.kind==='lashes');
+    const closed=human.build({...design,expression:{'eye-left-closure':1,'eye-right-closure':1}});
+    assert.equal(skin.lid.length,skin.position.length);
+    assert.ok(Math.min(...lashes.lid)<-.006);
+    let left=0,right=0;
+    for(let i=0;i<skin.lid.length;i+=3) {
+      const row=crowd.pieces[0].mouth[i/3]*faceTargets*4;
+      for(let k=0;k<3;k++)assert.equal(skin.lid[i+k],crowd.mouthShapes[row+4*k+3]);
+      if(!skin.lid[i+1])continue;
+      assert.ok(Math.abs(skin.position[i+1]+skin.lid[i+1]-closed.pieces[0].position[i+1])<.0001);
+      if(skin.lid[i+1]<-.004)skin.position[i]>0?left++:right++;
+    }
+    assert.ok(left>10 && right>10);
+  }
+});
+
+// Sample the actual weighted shoe vertices. A level ankle by itself can
+// leave the toe of a thick sole underground.
+function contact({rig,pieces},id,speed,phase) {
+  const t=phase*motion.clip(id).seconds;
+  const pose=streetStance(rig,fitPose(motion,rig,motion.sample(id,t)),t,speed);
+  return measureShoe({rig,pieces},pose);
+}
+function vertexHeight(rig,world,piece,i) {
+  const point=piece.position.subarray(i*3,i*3+3);
+  let height=0;
+  for(let k=i*4;k<i*4+4;k++) {
+    const weight=piece.skinWeight[k];
+    if(!weight)continue;
+    const j=piece.skinIndex[k], bind=rig.bind[j], b=world[j];
+    const offset=point.map((v,a)=>v-bind.p[a]);
+    height+=weight*(b.p[1]+qrot(qmul(b.q,qinv(bind.q)),offset)[1]);
+  }
+  return height;
+}
+function measureShoe({rig,pieces},pose,side=1) {
+  const world=restWorld(rig.bones.map((bone,i)=>({...bone,
+    t:i===motion.pelvis?pose.pelvis:bone.t,q:pose.q[i]})));
+  let sole=Infinity;
+  for(const shoe of pieces.filter(p=>p.kind==='shoes'||p.kind==='trim'))for(let i=0;i<shoe.position.length/3;i++) {
+    const point=shoe.position.subarray(i*3,i*3+3);
+    if(side*point[0]<0 || point[1]>.18)continue;
+    sole=Math.min(sole,vertexHeight(rig,world,shoe,i));
+  }
+  return {sole,z:world[rig.index.get(side>0?'ball_l':'ball_r')].p[2]};
+}
+
+function pedestrianPose(rig,id,phase,carry=null){
+  const clip=motion.clip(id), time=phase*clip.seconds;
+  const sample=motion.sample(id==='walk'?walkClip(rig.gait.style):id,time);
+  return streetStance(rig,fitPose(motion,rig,sample,undefined,null,carry),time,id==='idle'?0:1,!!carry,1,clip);
+}
+
+test('a pedestrian keeps their gait across outfits and walks the same distance in a shop',async()=>{
+  const traits=new Set(),rests=new Set();
+  for(let id=0;id<100;id++){
+    const g=castGait(id);
+    traits.add(g.step);
+    rests.add(g.rest);
+    assert.equal(designOf(id+2000,human).gait,g);
+    const actor={look:{member:id,height:1.52+.005*id}};
+    walkingPose(actor,.124,.1);
+    assert.equal(actor.clip,'walk');
+    assert.ok(Math.abs(actor.time*walkingPace(g)*actor.look.height/1.76-.124)<1e-6);
+  }
+  assert.equal(traits.size,100);
+  assert.deepEqual(rests,new Set(['wrist','hip','loose']));
+});
+
+test('individual stride sheets roll on the fitted sole without sliding at midstance or popping on wrap',async()=>{
+  for(const id of [83003,7019,23064,12,22072,48,77]){
+    const design=outfit(designOf(id,human));
+    await human.ready(design.wear);
+    const body=human.build(design,{detail:'near'}),{rig}=body;
+    const g=rig.gait;
+    for(const [clip,speed,duty] of [['idle',0,1],['walk',walkingPace(g),.567],['jog',JOG_PACE*g.run,.303],['sprint',SPRINT_PACE*g.run,.206]]){
+      const pose=t=>pedestrianPose(rig,clip,t);
+      const positions=phase=>limbFit(rig,pose(phase));
+      const before=positions(.99999),after=positions(.00001);
+      for(const name of ['foot_l','calf_r','pelvis','Head','hand_l','hand_r']){
+        const i=rig.index.get(name);
+        assert.ok(before.frame(i).p.distanceTo(after.frame(i).p)<.001);
+      }
+      for(const sign of [1,-1]){
+        const shoe=t=>measureShoe(body,pose(t*duty+(sign<0?.5:0)),sign);
+        for(const t of [.003,.24,.5,.72,.978]){
+          const p=shoe(t);
+          assert.ok(Math.abs(p.sole)<.011,`${id} ${clip} ${sign} ${t} sole ${p.sole}`);
+        }
+        const a=clip==='walk'?.26:.345, b=clip==='walk'?.638:.418;
+        const travel=speed*rig.height/1.76*motion.clip(clip).seconds*(b-a)*duty;
+        assert.ok(Math.abs(shoe(a).z-shoe(b).z-travel)<.004,`${id} ${clip} slide`);
+      }
+    }
+  }
+});
+
+test('fitted outsoles and laces stay on the shoe skeleton with a level tread',async()=>{
+  for(const part of human.meta.parts.filter(p=>p.kind==='shoes')){
+    const design=outfit({shoes:part.id});
+    await human.ready(design.wear);
+    const {rig,pieces}=human.build(design,{detail:'near'});
+    const trim=pieces.find(p=>p.kind==='trim');
+    if(!trim){
+      assert.match(part.id,/armadillo|pumps|platform|kiss-|rocking-horse|prosthetic-leg|ghillie|shoes03|santiag/);
+      continue;
+    }
+    const count=trim.position.length/3;
+    assert.ok(count<800);
+    assert.ok(trim.index.every(i=>i<count) && trim.uv.every(u=>u>=0&&u<=1));
+    const heights=[Infinity,Infinity];
+    for(let i=0;i<count;i++){
+      const p=3*i,side=+(trim.position[p]>0);
+      heights[side]=Math.min(heights[side],trim.position[p+1]);
+      assert.ok(Math.abs(Math.hypot(...trim.normal.subarray(p,p+3))-1)<.001);
+      const w=trim.skinWeight.subarray(i*4,i*4+4);
+      assert.ok(Math.abs(w[0]+w[1]+w[2]+w[3]-1)<.001);
+      for(let k=0;k<4;k++)if(w[k]>.001)
+        assert.ok(rig.bones[trim.skinIndex[i*4+k]].name.endsWith(side?'_l':'_r'));
+    }
+    for(const sole of heights)assert.ok(Math.abs(sole+rig.soleHeight)<.007,part.id);
+    if(part.id==='shoes06')assert.ok(trim.position.some((n,i)=>i%3===1&&n>.07),'raised lacing');
+  }
+});
+
+test('shoe soles carry weight above the pavement and plant at travel speed across builds',async()=>{
+  for(const design of [outfit({}),outfit({sex:1,height:1.63,weight:.58}),outfit({height:2.15,muscle:1}),
+    outfit({height:1.87,shoes:'foldover-boots'}),outfit({height:1.67,shoes:'shoes02'})]){
+    await human.ready(design.wear);
+    const body=human.build(design,{detail:'near'});
+    for(const [clip,speed,duty] of [['idle',0,1],['walk',WALK_CLIP_SPEED,.55],['jog',JOG_PACE,.303],['sprint',SPRINT_PACE,.206]]) {
+      const planted=[.25,.4,.5,.6,.73].map(f=>contact(body,clip,speed,f*duty));
+      for(const p of planted)assert.ok(Math.abs(p.sole)<.025,`${clip} ${design.shoes} height ${p.sole}m`);
+      const velocity=(planted[0].z-planted.at(-1).z)/(duty*.48*motion.clip(clip).seconds);
+      const expected=speed*body.rig.stride;
+      assert.ok(Math.abs(velocity-expected)<Math.max(.01,expected*.06),`${clip} ${velocity}m/s vs ${expected}`);
+    }
+  }
+});
+
+
+// The poses here have already been fitted to an individual skeleton, just
+// as in the player renderer. Check actual shoes, including the toe in front
+// of the joint. A foot can reach the pavement before the ankle reaches it.
+test('the visible hands and feet find support through a fall, a pause and the push back up',async()=>{
+  for(const design of [outfit({}),outfit({sex:1,height:1.62,weight:.38,shoes:'shoes02'})]){
+    await human.ready(design.wear);
+    const body=human.build(design,{detail:'near'}),{rig,pieces}=body;
+    const skin=pieces.find(p=>p.kind==='skin');
+    const palms=[[],[]];
+    for(const i of new Set(skin.index)){
+      const bone=rig.bones[skin.skinIndex[4*i]].name;
+      if(/hand|middle|index|ring|thumb|pinky/.test(bone))palms[+(bone.endsWith('_r'))].push(i);
+    }
+    const original=rig.bones.map(b=>b.q.slice());
+    const scratch={q:[],pelvis:[0,0,0]};
+    for(const [x,z,fps] of [[0,1,60],[0,-1,60],[1,0,30],[-.8,.6,30]]){
+      const actor={x:0,z:0,y:0,angle:0};
+      const r=receiveImpulse(actor,x*5,z*5,{fall:true,lift:.7});
+      let last,down=false,up=false;
+      for(let n=0;actor.reaction&&n<4*fps;n++){
+        stepImpulse(actor,1/fps,(_,x,z)=>({x,z}),()=>0);
+        const pose=fitPose(motion,rig,motion.sample(r.clip,r.time),scratch);
+        fitFallPose(rig,pose,r);
+        const {frame}=limbFit(rig,pose),at=name=>frame(rig.index.get(name));
+        const now=['hand_l','hand_r','foot_l','foot_r'].map(at);
+        if(last)for(let i=0;i<now.length;i++){
+          const dot=now[i].q.reduce((v,q,k)=>v+last[i].q[k]*q,0);
+          assert.ok(Math.abs(dot)>.90,'no sudden turn of the hand or shoe');
+          assert.ok(now[i].p.distanceTo(last[i].p)<11/fps);
+        }
+        last=now;
+        if(!down && r.down>.31){
+          down=true;
+          const head=at('Head').p;
+          assert.ok(head.y<.415 && head.x*x+head.z*z>.53,'land along the actual impact');
+          for(const sign of [1,-1]){
+            const {sole}=measureShoe(body,pose,sign);
+            assert.ok(sole>-.012 && sole<.036,'shoe contact '+sole);
+          }
+          if(z===1){
+            const world=rig.bones.map((b,i)=>{const {q,p}=frame(i);return {q,p:p.toArray()};});
+            for(const vertices of palms){
+              let min=Infinity;
+              for(const i of vertices)min=Math.min(min,vertexHeight(rig,world,skin,i));
+              assert.ok(min>-.008 && min<.022,'palm support '+min);
+            }
+          }
+        }
+        if(r.recover>.87 && at('pelvis').p.y>.4 && at('Head').p.y>.8)up=true;
+      }
+      assert.ok(down&&up&&!actor.reaction);
+      assert.deepEqual(rig.bones.map(b=>b.q),original,'reusing the crowd pose preserves bind rotations');
+    }
+  }
+});
+
+test('jumps land in step and absorb impact without arresting a run',async()=>{
+  for(const design of [outfit({}),outfit({sex:1,height:1.63}),outfit({height:1.95,shoes:'foldover-boots'})]){
+    await human.ready(design.wear);
+    const body=human.build(design,{detail:'near'}),{rig}=body;
+    for(const speed of [0,3.95,8.6])for(const drop of [0,1.53]){
+      const animator=createAnimator(motion),dt=1/60;
+      const input={speed,grounded:true,strideScale:rig.stride,jump:true};
+      for(let i=0;i<71;i++)animator.update(dt,input);
+      const launch=drop?0:JUMP_SPEED;
+      let previous,landing,air=false;
+      for(let i=1;i<=82;i++){
+        const t=i*dt,vy=launch-GRAVITY*t,gap=drop+launch*t-GRAVITY*t*t*.5;
+        const onGround=gap<=0;
+        const step=animator.update(dt,{...input,grounded:onGround,vy:onGround?0:vy,
+          clearance:Math.max(0,gap),impact:onGround&&air?-vy:0});
+        const pose=streetStance(rig,fitPose(motion,rig,step),t,speed);
+        if(animator.jump)fitJump(rig,pose,animator.jump);
+        assert.equal(animator.playing,null);
+        assert.ok(pose.q.every(q=>q.every(Number.isFinite)));
+        const current=restWorld(rig.bones.map((b,i)=>({...b,t:i===motion.pelvis?pose.pelvis:b.t,q:pose.q[i]})));
+        if(previous)for(const name of ['hand_l','hand_r','Head']){
+          const id=rig.index.get(name);
+          const travel=Math.hypot(...current[id].p.map((v,j)=>v-previous[id].p[j]));
+          assert.ok(travel<.145,name+' moved '+travel+' m in a single frame');
+        }
+        previous=current;
+        if(i===25 && !drop){
+          const ankles=['l','r'].map(s=>current[rig.index.get('foot_'+s)].p);
+          assert.ok(ankles.every(p=>p[1]>.20));
+          if(speed)assert.ok(Math.abs(ankles[0][2]-ankles[1][2])>.48);
+        }
+        if(onGround && air){
+          const contact=animator.strideCycle%1;
+          assert.ok(contact===0 || contact===.5);
+          const lead=contact===0?1:-1;
+          const plant=measureShoe(body,pose,lead);
+          assert.ok(Math.abs(plant.sole)<.031,'landing '+plant.sole);
+          landing={cycle:animator.strideCycle,side:lead};
+        }
+        if(landing&&animator.strideCycle-landing.cycle<.105){
+          const planted=measureShoe(body,pose,landing.side);
+          assert.ok(Math.abs(planted.sole)<.032,'load '+planted.sole);
+        }
+        air=!onGround;
+      }
+      assert.ok(landing);
+      if(speed)assert.ok(animator.strideCycle>landing.cycle+.42);
+      assert.equal(animator.jump,null);
+    }
+  }
+});
+
+
+test('walkers make room for approaching shoulders, ignoring companions and other floors',()=>{
+  const a={x:0,y:1,z:0,gaitX:0,gaitZ:1.4,state:'walk',heading:0};
+  const b={...a,x:.756,z:.18};
+  const update=()=>passingCue(a,[a,b],1/60);
+  update();assert.ok(!a.nearPass);
+  b.gaitZ=-1.4;b.y=4.7;update();assert.ok(!a.nearPass);
+  b.y=1;
+  for(let i=0;i<11;i++)update();
+  assert.equal(a.nearPass.side,1);
+  assert.ok(a.nearPass.amount>.71);
+  b.x*=-1;update();assert.equal(a.nearPass.side,1);
+  b.z=-1.8;
+  for(let i=0;i<55;i++)update();
+  assert.equal(a.nearPass,null);
+  b.z=.32;
+  for(let i=0;i<11;i++)update();
+  assert.equal(a.nearPass.side,-1);
+  for(const actor of [a,b])assert.equal(actor.gaitX,0);
+});
+
+test('a near pass draws in the drink, changes shoulder clearance and preserves the walking contacts',async()=>{
+  const d=outfit({});
+  await human.ready(d.wear);
+  const {rig}=human.build(d);
+  for(const time of [.08,.41,.77,1.05]){
+    const pose=streetStance(rig,fitPose(motion,rig,motion.sample('walk',time)),time,1.6,true);
+    const other=makeRoom(rig,structuredClone(pose),{side:1,amount:1},true);
+    const frame=(p,key)=>limbFit(rig,p).frame(rig.index.get(key)).p;
+    assert.ok(frame(other,'upperarm_l').z<frame(pose,'upperarm_l').z-.038);
+    const drink=p=>fitDrink(rig,p,coffeeVessel('cup'),{time,shelter:p===pose?0:1});
+    const plain=drink(pose),careful=drink(other);
+    assert.ok(careful.position.x<plain.position.x-.07);
+    assert.ok(careful.rotation.angleTo(plain.rotation)<.001);
+    for(const foot of ['foot_l','foot_r'])assert.ok(frame(pose,foot).distanceTo(frame(other,foot))<1e-6);
+  }
+});
+
+test('a shoulder bump loads the right foot for a rightward push and takes the actual displacement into account',async()=>{
+  const d=outfit({});await human.ready(d.wear);
+  const body=human.build(d,{detail:'near'}),{rig}=body;
+  const frame=(pose,name)=>limbFit(rig,pose).frame(rig.index.get(name)).p;
+  const y=1.65;
+  for(const heading of [0,.53,2.2])for(const side of [-1,1])for(const wall of [true,false]){
+    const sx=Math.sin(heading),sz=Math.cos(heading);
+    const actor={x:5,z:4,y,heading};
+    const r=receiveImpulse(actor,sz*side*3.1,-sx*side*3.1);
+    const pose=()=>fitPose(motion,rig,motion.sample('idle',r.age));
+    const neutral=streetStance(rig,pose(),0,0);
+    const step=(_,x,z)=>wall?{x:5,z:4,hit:{nx:-sz*side,nz:sx*side}}:{x,z};
+    let last=null;
+    for(let i=0;i<24;i++){
+      if(i)stepImpulse(actor,1/60,step,()=>y);
+      const p=fitBrace(rig,pose(),r,heading);
+      const head=frame(p,'Head');
+      if(last)assert.ok(last.distanceTo(head)<.085);
+      last=head;
+      if(i===6){
+        assert.ok((head.x-frame(neutral,'Head').x)*side>.128);
+        const moving=side>0?'foot_l':'foot_r',planted=side>0?'foot_r':'foot_l';
+        assert.ok(frame(p,moving).y>frame(p,planted).y+.063);
+        assert.ok(Math.abs(measureShoe(body,p,-side).sole)<.027);
+        const displacement=frame(p,planted).x-frame(neutral,planted).x;
+        assert.ok(Math.abs(displacement+r.brace.dx*sz-r.brace.dz*sx)<.014);
+      }
+    }
+    assert.equal(actor.reaction,null);
+    assert.ok(last.distanceTo(frame(neutral,'Head'))<.025);
+  }
+});
+
+test('a looping run remains continuous from the last frame to the first',()=>{
+  for(const id of ['jog','sprint']){
+    const seconds=motion.clip(id).seconds;
+    const a=motion.sample(id,seconds-.0001),b=motion.sample(id,.0001);
+    for(let i=0;i<motion.count*4;i+=4){
+      let dot=0;
+      for(let k=i;k<i+4;k++)dot+=a.q[k]*b.q[k];
+      assert.ok(Math.abs(dot)>.9999);
+    }
+  }
+});
+
+test('both brim slopes compress the crown but keep the lower bob and restore it for service',async()=>{
+  for(const design of [outfit({height:1.6,sex:1,hat:'fedora01',hair:'bob01'}),outfit({height:1.87,hat:'fedora_cocked',hair:'bob02'})]){
+    await human.ready(design.wear);
+    const hair=body=>body.pieces.find(p=>p.kind==='hair').position;
+    const worn=human.build(design,{detail:'close'});
+    const free=hair(human.build(design,{detail:'near',movingHat:true}));
+    const plain=hair(human.build({...design,wear:design.wear.filter(key=>!key.startsWith('hat/'))},{detail:'near'}));
+    assert.deepEqual(free,plain);
+    const p=hair(worn),{origin:[x,y,z],shape:[a,b,rx,rz]}=worn.brim;
+    assert.equal(a<-.1,design.hat==='fedora_cocked');
+    let crown=0,loose=0;
+    for(let i=0;i<p.length;i+=3){
+      const dx=free[i]-x,dz=free[i+2]-z;
+      const h=free[i+1]-y-a*dx-b*dz;
+      if(h>.011){
+        assert.ok(p[i+1]<=free[i+1]);
+        assert.ok(Math.hypot((p[i]-x+a*h)/rx,(p[i+2]-z+b*h)/rz)<1.001);
+        crown++;
+      }else if(h<-.065){
+        assert.ok(p[i]===free[i] && p[i+1]===free[i+1] && p[i+2]===free[i+2]);
+        loose++;
+      }
+    }
+    assert.ok(crown>0 && loose>0);
+  }
+});
+
+test('barber and salon fit the same tapered cuts to the head and moving nape',async()=>{
+  for(const {id,map} of barberCuts){
+    const choice=kind=>fittingStock({kind}).find(item=>item.design?.hair===id);
+    const item=choice('barber');
+    assert.equal(item.design.hair,id);
+    assert.equal(item,choice('salon'));
+    assert.ok(human.has('hair/'+id) && read('human/tex/'+map).length>1000);
+    for(const person of [{age:62,height:1.79,weight:.78},{age:20,height:1.58,sex:1}]){
+      const design=outfit(fittedLook(person,item));
+      const {pieces}=human.build(design,{detail:'close'});
+      const hair=pieces.find(p=>p.kind==='hair');
+      assert.equal(hair.id,id);
+      assert.ok(hair.index.length/3<2500);
+      assert.ok(hair.position.every(Number.isFinite) && hair.normal.every(Number.isFinite));
+      assert.ok(hair.skinWeight.some((v,i)=>i%4===1 && v>.15));
+      const n=hair.position.length/3;
+      for(let i=0;i<n;i++){
+        assert.ok(Math.abs(hair.skinWeight[i*4]+hair.skinWeight[i*4+1]-1)<.001);
+        if(hair.uv[2*i]!==0)continue;
+        const other=hair.uv.findIndex((u,j)=>j%2===0 && u===1 && hair.uv[j+1]===hair.uv[i*2+1])/2;
+        assert.ok(other>0);
+        for(let k=0;k<3;k++)assert.ok(Math.abs(hair.position[i*3+k]-hair.position[other*3+k])<.0001);
+      }
+    }
+  }
+});
+
+test('a fitted fringe clears the eyes and hair wisps stay bound to the same bones',async()=>{
+  for(const hair of ['bob01','short03','afro01','toigo_blunt_bob',...barberCuts.map(c=>c.id)]){
+    const design=outfit({sex:1,age:31,height:1.6,hair});
+    await human.ready(design.wear);
+    const {pieces,marks}=human.build(design,{detail:'near'});
+    const cut=pieces.find(p=>p.kind==='hair'), p=cut.position;
+    const card=surfaceLocks(cut,marks);
+    assert.ok(card?.index.length>240);
+    assert.ok(card.index.length/3<3450);
+    assert.ok(card.normal.every(Number.isFinite));
+    assert.ok(card.index.every(i=>i<card.position.length/3));
+    const [,eyeY,eyeZ]=marks.eye_l;
+    if(hair==='bob01')for(let i=0;i<p.length;i+=3){
+      if(Math.abs(p[i])<.042 && p[i+2]>eyeZ-.005)assert.ok(p[i+1]>eyeY+.012);
+    }
+    for(let i=0;i<card.roots.length;i+=17){
+      const root=card.roots[i];
+      assert.deepEqual(card.skinIndex.slice(i*4,i*4+4),cut.skinIndex.slice(root*4,root*4+4));
+      assert.deepEqual(card.skinWeight.slice(i*4,i*4+4),cut.skinWeight.slice(root*4,root*4+4));
+    }
+    const skin=human.build(design,{detail:'close',skinOnly:true}).pieces[0];
+    const brows=pieces.find(p=>p.kind==='brows');
+    const pixels={width:32,height:32,data:new Uint8Array(32*32*4).fill(255)};
+    const ink=browMask(skin,brows,PORTRAIT,HEAD_UV,pixels);
+    const used=ink.filter(k=>k>.3).length;
+    assert.ok(used>65 && used<800,'two brow islands project inside the portrait');
+  }
+});
+
+test('a rigid skirt turns as one piece while textile hems still move between the legs',async()=>{
+  for(const bottom of ['chalayan-coffee-table-skirt','bias-full-skirt']){
+    const design=outfit({bottom,top:'issey-pleats-please-top',sex:1});
+    await human.ready(design.wear);
+    const {rig,pieces}=human.build(design,{detail:'near'});
+    const skirt=pieces.find(p=>p.id===bottom),pelvis=rig.index.get('pelvis');
+    let rigid=0,moving=0;
+    for(let i=0;i<skirt.position.length/3;i++){
+      if(skirt.position[i*3+1]>rig.bind[pelvis].p[1]-.22)continue;
+      const weights=skirt.skinWeight.subarray(i*4,i*4+4);
+      assert.ok(Math.abs(weights.reduce((a,b)=>a+b,0)-1)<1.e-5);
+      if(skirt.skinIndex[i*4]===pelvis && weights[0]===1)rigid++;else moving++;
+    }
+    if(bottom.startsWith('chalayan'))assert.ok(rigid>170 && moving===0);
+    else assert.ok(moving>200);
+  }
+});
+
+test('front and back skirt panels share weights at seams and occupy valid crowd texture columns',async()=>{
+  const design=outfit(designOf(12,human));
+  await human.ready(design.wear);
+  const {rig,pieces}=human.build(design,{detail:'near'});
+  const {kept,compact}=streetBones(motion.bones),base=rig.bones.length;
+  const skirt=pieces.find(p=>p.id===rig.drape);
+  assert.ok(skirt.twoSided);
+  const {skinWeight,skinIndex}=panelSkin(rig,skirt),sections=new Set();
+  const at=new Map();
+  for(let i=0,j=0;i<skinIndex.length;i+=4,j+=3){
+    const weights=skinWeight.slice(i,i+4),indices=skinIndex.slice(i,i+4);
+    assert.ok(Math.abs(weights.reduce((a,b)=>a+b,0)-1)<1e-5);
+    for(const k of indices){
+      assert.equal(kept[compact[k]],k);
+      if(k>=base)sections.add(k);
+    }
+    const p=skirt.position.slice(j,j+3).join(',');
+    if(at.has(p))assert.deepEqual(at.get(p),[indices,weights]);
+    at.set(p,[indices,weights]);
+  }
+  assert.equal(sections.size,PANELS);
+  const world=[],packed=new Uint16Array(kept.length*12);
+  for(const clip of ['idle','walk','jog','sprint']){
+    for(let i=0;i<24;i++){
+      const pose=pedestrianPose(rig,clip,i/24);
+      writeSkinRow(rig,pose,kept,world,packed,0);
+      assert.ok(packed.every(v=>(v&0x7c00)!==0x7c00));
+      const fit=limbFit(rig,pose);
+      const panels=hangingPanels(rig,i=>{
+        const {p,q}=fit.frame(i);
+        return {p:p.toArray(),q};
+      });
+      for(let j=0;j<PANELS;j++){
+        const a=panels[j],b=world[base+j];
+        assert.ok(a.p.every((p,k)=>Math.abs(p-b.p[k])<.001));
+        assert.ok(a.q.every((q,k)=>Math.abs(q-b.q[k])<.001));
+      }
+    }
+  }
+});
+
+test('street readers keep the device through crossings, yielding both hands to tasks',()=>{
+  const update=createPhoneChecks();
+  const walkers=Array.from({length:100},(_,member)=>({
+    run:{},state:'walk',look:{height:1.63+.0023*member,member}
+  }));
+  let readers=0;
+  for(const actor of walkers){
+    const read=(i,clip='idle',room=-1,busy=false)=>update(actor,actor.look,clip,i/30,room,busy);
+    if(!read(0,'walk'))continue;
+    readers++;
+    actor.state='wait';
+    for(let i=1;i<86;i++)read(i);
+    const at=read(86);
+    assert.equal(at.typing,1);
+    assert.equal(at.lift,1);
+    actor.state='cross';
+    for(let i=87;i<=112;i++){
+      const pose=read(i,'walk');
+      assert.equal(pose.rose,at.rose);
+      if(i===87)assert.ok(pose.lift>.95);
+      if(i===112)assert.equal(pose.lift+pose.typing,0);
+    }
+    assert.equal(read(113,'idle',-1,true),undefined);
+    assert.equal(read(114,'idle',0),undefined);
+    for(const flag of ['seat','visit','serviceOwner','reaction','talkingTo','busPassenger']){
+      actor[flag]=true;
+      assert.equal(read(115),undefined);
+      actor[flag]=false;
+    }
+  }
+  assert.ok(readers>5 && readers<30);
+});
+
+test('the other fingertip follows the lit pixel as a held handset scrolls',async()=>{
+  for(const id of [83003,7019,22072]){
+    const design=outfit(designOf(id,human));
+    await human.ready(design.wear);
+    const {rig}=human.build(design,{detail:'near'});
+    const scale=id===7019?.91:1.07;
+    let low=1,high=0,hits=0;
+    for(let i=0;i<60;i++){
+      const pose=pedestrianPose(rig,'idle',i/60);
+      const cue={time:i*.07,seed:.31,typing:1,lift:1};
+      const {position,rotation,screen,left,right}=fitStreetPhone(rig,pose,cue,scale);
+      assert.ok(left.goal.distanceTo(left.actual)<.001);
+      if(screen[2]<.99)continue;
+      hits++;
+      if(screen[3]>.01 && screen[3]<.99){
+        const travel=.144*(screen[1]-.5)+.03;
+        assert.ok(Math.abs(travel-.144*(204/740)*screen[3])<.0001);
+      }
+      const tip=right.actual.clone().sub(position).multiplyScalar(scale).applyQuaternion(rotation.invert());
+      assert.ok(Math.abs(tip.x-(screen[0]-.5)*.0674)<.002);
+      assert.ok(Math.abs(tip.y-(screen[1]-.5)*.144)<.002);
+      assert.ok(tip.z>.011 && tip.z<.019);
+      low=Math.min(low,tip.y);
+      high=Math.max(high,tip.y);
+    }
+    assert.ok(hits>=8 && high-low>.044);
+  }
+});

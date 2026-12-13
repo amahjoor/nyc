@@ -1,0 +1,107 @@
+// Small breaks in the direction of a walk or a held pose. No simulation,
+// camera or steering input is modified. All timers here use game seconds.
+import { DataUtils } from './vendor/three.module.min.js';
+import { FURNITURE_CLIPS } from './seating.js';
+
+const casual=new Set(['idle','walk','talk','sit','sitTalk',...FURNITURE_CLIPS]);
+const clamp=(x,limit)=>Math.max(-limit,Math.min(limit,x));
+const {sin,cos}=Math;
+
+export function createGlances() {
+  const memory=new WeakMap();
+  let time=0,dt=0,listener=null,listenerRoom=-1;
+
+  function begin(step,player,room) {
+    dt=Math.min(step,.12);
+    time+=dt;
+    listener=player;
+    listenerRoom=room;
+  }
+
+  function pose(actor,member,clip,x,y,z,heading,height,room,social) {
+    if(!casual.has(clip) || actor.escape || actor.reaction || actor.suspendCarry || actor.preparation)return null;
+    let state=memory.get(actor);
+    if(!state){
+      if(!(dt>0))return null;
+      const phase=(actor.phase || 0)+member*2.4;
+      state={yaw:0,pitch:0,next:time,since:-2,until:-2,phase:phase%6.283185,
+        choice:.5+.5*sin(phase*1.513+x*.47-z*.33)};
+      memory.set(actor,state);
+    }
+    if(!dt)return state;
+    const {phase,choice}=state;
+    const walking=clip==='walk',staff=actor.spot && !actor.sitting;
+    const target=actor.talkingTo || social?.target || (room===listenerRoom?listener:null);
+    // Glance briefly down the block and back. Keep most of a walk facing
+    // forward. Different people seldom look at a passer-by together.
+    const t=time*(.73+.13*choice)+phase;
+    const wander=Math.pow(.5+.5*sin(t*1.48),5);
+    let yaw=(walking?.16:.32)*wander*sin(t*.67)+.021*sin(1.67*t);
+    let pitch=.029*sin(t*2.07)+.024*wander;
+    let attention=0;
+    if(target){
+      const dx=target.x-x,dz=target.z-z,dist=Math.hypot(dx,dz);
+      const ahead=dx*sin(heading)+dz*cos(heading),side=dx*cos(heading)-dz*sin(heading);
+      const talking=!!(actor.talkingTo || social?.target);
+      const visible=dist>.27 && dist<(staff||talking?4.8:3.16) &&
+        ahead>-.04*dist && Math.abs((target.y??y)-y)<1.24;
+      if(visible && time>=state.next && (staff || choice>.24)){
+        state.since=time+.09+.19*choice;
+        state.until=state.since+(staff?1.9:.47)+.48*choice;
+        state.next=state.until+(staff?1.65:4.65)+2.24*choice;
+      }
+      if(visible && (talking || (time>state.since && time<state.until))){
+        const here=y+height*(actor.sitting?.49:.928);
+        const there=(target.y??y)+(target.sitting?1.215:1.61);
+        yaw=clamp(Math.atan2(side,ahead)*.86,.74)+.024*sin(t*1.34);
+        pitch=clamp(Math.atan2(here-there,dist)*.66,.29)+.024*sin(t*2.1);
+        if(talking){
+          pitch+=.047*sin(t*7.25)*wander;
+          if(social)pitch+=.121*social.nod+.027*social.talk*social.beat;
+        }
+        const greeting=staff && !talking?Math.max(0,time-state.since):0;
+        const nod=greeting<.72?sin(2*Math.PI*greeting/.72)*sin(Math.PI*greeting/.72):0;
+        pitch+=.099*nod;
+        attention=talking?.27:staff?.46:.132;
+      }
+    }
+    if(actor.nearPass && !actor.talkingTo){
+      const {side,amount}=actor.nearPass;
+      yaw+=(side*.41-yaw)*amount;
+      pitch+=.036*amount;
+    }
+    // A bounded speed stops a very close crossing from snapping the head.
+    const response=1-Math.exp(-dt*9.4);
+    state.attention=(state.attention||0)+(attention-(state.attention||0))*(1-Math.exp(-dt*(attention?5.1:2.6)));
+    state.yaw+=clamp((yaw-state.yaw)*response,dt*2.9);
+    state.pitch+=clamp((pitch-state.pitch)*response,dt*1.72);
+    return state;
+  }
+  return {begin,pose};
+}
+
+// Each skin row maps a rest point into the sampled pose. Multiply by
+// a turn around the local joint in the rest frame, so the authored
+// movement carries the head and the neck stays attached to the torso.
+function pivot(data,start,centre,yaw,pitch) {
+  const read=DataUtils.fromHalfFloat,write=DataUtils.toHalfFloat;
+  const sy=sin(yaw),cy=cos(yaw),sp=sin(pitch),cp=cos(pitch);
+  for(let i=start;i<start+12;i+=4) {
+    const x=read(data[i]),y=read(data[i+1]),z=read(data[i+2]);
+    const a=x*cy-z*sy,c=x*sy+z*cy;
+    const b=y*cp+c*sp,d=c*cp-y*sp;
+    const t=read(data[i+3])+(x-a)*centre[0]+(y-b)*centre[1]+(z-d)*centre[2];
+    data[i]=write(a); data[i+1]=write(b); data[i+2]=write(d); data[i+3]=write(t);
+  }
+}
+
+export function turnHead(data,offset,rig,compact,pose) {
+  const head=rig.index.get('Head'),neck=rig.index.get('neck_01');
+  if(head==null || neck==null)return;
+  const {yaw,pitch}=pose;
+  const root=rig.bind[neck].p;
+  const x=offset+compact[neck]*12,y=offset+compact[head]*12;
+  pivot(data,x,root,yaw*.34,pitch*.24);
+  pivot(data,y,root,yaw*.34,pitch*.24);
+  pivot(data,y,rig.bind[head].p,yaw*.66,pitch*.76);
+}

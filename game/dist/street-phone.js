@@ -1,0 +1,108 @@
+import {Vector3,Quaternion} from './vendor/three.module.min.js';
+import {qaxis,qmul,qrot,qinv,qslerp} from './body.js';
+import {limbFit} from './limb-fit.js';
+import {turn} from './standing-reach.js';
+import {reachHand,wrist} from './hand-contact.js';
+import {handsetGrip} from './hand-poses.js';
+
+const X=[1,0,0],Y=[0,1,0],Z=[0,0,1];
+const ease=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
+const hold=wrist([0,0,-1],[-1,0,0]);
+const point=wrist([-.051,.871,-.42],[.643,.339,.869]);
+const flip=qaxis(Y,Math.PI);
+
+// The same walker brings their handset to a halt, checks it and keeps
+// it in hand as they step off the kerb. Animation has no effect on the
+// traffic light or on which path the simulation chooses for that person.
+export function createPhoneChecks(){
+  const memory=new WeakMap();
+  return function phoneCheck(actor,look,clip,time,room,busy){
+    if(!actor?.run || room>=0 || actor.seat || actor.sitting || actor.visit || actor.serviceOwner ||
+       actor.player || actor.escape || actor.preparation || actor.suspendCarry || actor.busPassenger ||
+       actor.onPhone || actor.contactActor || actor.talkingTo || actor.reaction || busy ||
+       (clip!=='idle' && clip!=='walk') || !(look?.height>1.46))return;
+    const state=actor.state;
+    if(state!=='walk' && state!=='wait' && state!=='rest' && state!=='cross')return;
+    const hash=Math.imul(Math.round(look.height*1e7)+13133*(look.member||0),0x7feb352d)>>>0;
+    if(hash%100>=18)return;
+    const seed=hash/4294967296;
+    let m=memory.get(actor);
+    if(!m){
+      m={last:time,paused:false,start:time,lift:0,using:0};
+      memory.set(actor,m);
+    }
+    const dt=Math.min(.1,time-m.last);
+    m.last=time;
+    const paused=(state==='rest' || state==='wait') && clip==='idle';
+    if(paused && !m.paused)m.start=time;
+    m.paused=paused;
+    const elapsed=(time-m.start)%(14.3+seed*11);
+    const walking=(time+47*seed)%(16.4+seed*16);
+    const read=paused && elapsed>.19+.61*seed && elapsed<4.89+5.1*seed;
+    const glance=state==='walk' && walking<1.86+.57*seed;
+    const wanted=read?1:glance?.82:0;
+    const rate=dt/(read?.742:glance?.676:.48);
+    m.lift+=Math.max(-rate,Math.min(rate,wanted-m.lift));
+    m.using+=Math.max(-dt/.263,Math.min(dt/.328,Number(read && m.lift>.84)-m.using));
+    return {seed,time:elapsed,lift:ease(m.lift),typing:ease(m.using),rose:hash%7<2};
+  };
+}
+
+function swipe(time,seed){
+  // A tap, a short upward drag and a pause to read the next few lines.
+  const t=(time*(.94+.23*seed)+seed*4.17)%3.8;
+  const tap=ease((t-.11)/.107)-ease((t-.312)/.144);
+  const stroke=ease((t-.91)/.18)-ease((t-1.729)/.152);
+  const drag=ease((t-1.128)/.547);
+  const settle=ease((t-1.907)/.583);
+  const travel=drag-settle;
+  const x=.012*Math.sin(t*Math.PI*2/3.8+.39)-.01+.008*travel;
+  const hover=1-ease((t-.516)/.467)+ease((t-3.17)/.582);
+  // One screen is 144 mm high. Keep the touched line under the pad
+  // throughout the 204-pixel drag, including the short dwell at rest.
+  const y=-.03+.144*(204/740)*travel+.052*hover;
+  return {x,y,contact:tap+stroke,travel:drag-ease((t-2.866)/.925)};
+}
+
+// The object is a fixed physical size. Solve in one body's coordinates
+// and transform its centre back to the pavement exactly once.
+export function fitStreetPhone(rig,pose,cue,scale=1){
+  const {time,seed,lift,typing}=cue;
+  const chain=limbFit(rig,pose),frame=name=>chain.frame(rig.index.get(name));
+  const touch=swipe(time,seed);
+  const rhythm=time*2.33+seed*8,breath=Math.sin(rhythm),sway=Math.sin(rhythm*.77);
+  const s=rig.height/1.76;
+  turn(rig,pose,chain,'spine_03',X,.084*lift);
+  turn(rig,pose,chain,'spine_02',Y,-.041*lift);
+  const shoulders=frame('upperarm_l').p.lerp(frame('upperarm_r').p,.5);
+  const hang=frame('hand_l').p.sub(shoulders);
+  const down=qmul(qaxis(Y,-1.116),qaxis(X,2.64));
+  const tilt=.441+.145*seed+.036*breath+.027*typing*touch.contact;
+  const reading=qmul(qaxis(Y,.087*sway+.09),qmul(qaxis(X,tilt),qaxis(Z,-.056+.043*breath)));
+  const q=qslerp(down,reading,lift);
+  const high=new Vector3(.042+.029*seed,-.137+.05*seed+.011*breath,.361+.012*sway);
+  const low=new Vector3(.234+rig.spread,-.537+.018*seed,.044+.53*hang.z/s);
+  const goal=shoulders.clone().addScaledVector(low.lerp(high,lift),s);
+  const arc=Math.sin(Math.PI*lift);
+  goal.z+=s*.087*arc;
+  goal.x+=s*.032*arc;
+  const grip=handsetGrip(rig,scale);
+  const left=reachHand(rig,pose,chain,'l','phone',qmul(q,hold),goal,{...grip,pole:new Vector3(.648,-1,-.665)});
+  const position=left.actual;
+  const head=frame('Head'),headBind=rig.bind[rig.index.get('Head')];
+  const view=position.clone().sub(head.p);
+  const forward=qrot(qmul(head.q,qinv(headBind.q)),Z);
+  const yaw=Math.atan2(view.x,view.z)-Math.atan2(forward[0],forward[2]);
+  const pitch=Math.atan2(-view.y,Math.hypot(view.x,view.z))-Math.asin(-forward[1]);
+  turn(rig,pose,chain,'neck_01',Y,Math.max(-.38,Math.min(.38,yaw))*lift);
+  const nod=Math.max(0,Math.min(.765,pitch-.115))*lift;
+  turn(rig,pose,chain,'neck_01',X,.39*nod);
+  turn(rig,pose,chain,'Head',X,.61*nod);
+  const contact=typing*touch.contact;
+  const offset=[touch.x,touch.y,-.057+.042*contact];
+  const target=position.clone().addScaledVector(new Vector3(...qrot(q,offset)),1/scale);
+  const right=reachHand(rig,pose,chain,'r','point',qmul(q,point),target,
+    {amount:typing,pole:new Vector3(-.708,-1,-.575)});
+  const screen=[.5-touch.x/.0674,.5+touch.y/.144,contact-ease((.84-lift)/.53),touch.travel*typing];
+  return {position,rotation:new Quaternion().fromArray(qmul(q,flip)),screen,right,left};
+}
