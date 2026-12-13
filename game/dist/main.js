@@ -449,7 +449,9 @@ function openPickup(target){
 }
 const terrainHeight=(x,z)=>landscape?.sampleHeight(x,z)??0;
 // Where actors stand: the bare terrain plus the street surface laid on it.
+const roadHeight=(x,z)=>streetscape?.roadHeightAt(x,z);
 const groundHeight=(x,z)=>terrainHeight(x,z)+(streetscape?.offsetAt(x,z)||0);
+const pavingHeight=(x,z)=>streetscape?.pavingHeightAt?.(x,z)??groundHeight(x,z);
 function groundSurface(x,z){
   const surface=landscape?.sampleSurface(x,z),lift=streetscape?.offsetAt(x,z)||0;
   return surface&&lift?{...surface,elevation:surface.elevation+lift}:surface;
@@ -4082,7 +4084,9 @@ function frame(now) {
     const walks=streetscape?.walks()||noStreetFurniture;
     if(!frontsFor||frontsFor.places!==placeSource.version||frontsFor.footprints!==footprints||frontsFor.walks!==walks||Math.hypot(lit.x-frontsFor.x,lit.z-frontsFor.z)>30){
       frontsFor={places:placeSource.version,footprints,walks,x:lit.x,z:lit.z};
-      fronts=solveFrontages(placeSource.near(lit.x,lit.z,250),footprints,(x,z)=>Boolean(streetscape?.surfaceAt(x,z)));
+      const isStreet=(x,z)=>Boolean(streetscape?.surfaceAt(x,z));
+      fronts=solveFrontages(placeSource.near(lit.x,lit.z,250),footprints,isStreet);
+      streetscape?.fitEntrances?.(fronts,lit,footprints);
       // Sheds stand along the street walls of the buildings permitted one.
       if(sheds&&shedMesh)shedMesh.update(planSheds(sheds.near(lit.x,lit.z,220),footprints,(x,z)=>Boolean(streetscape?.surfaceAt(x,z))));
       if(collection&&trashMesh){

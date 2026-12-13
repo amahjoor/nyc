@@ -1,7 +1,13 @@
 import * as THREE from './vendor/three.module.min.js';
 import { CITY_ORIGIN, worldToGeographic } from './city-ground.js';
+import { fitPlanting } from './kerb-index.js';
+import { sidewalkArrivals } from './sidewalk-arrival.js';
 import { propInstance } from './prop-instance.js';
 import { bindCitySurface, CITY_SURFACE_GLSL } from './city-materials.js';
+import { wallFinder } from './places.js';
+import { SLAB_WEAR, KERB_WEAR } from './paving-detail.js';
+import { ROAD_FINISH_GLSL, roadFinish } from './road-finish.js';
+import { bindStreetContacts } from './street-contact.js';
 import { redStepHeight, redStepWalk } from './times-square.js';
 import { isBroadwayPlaza } from './times-square-crowd.js';
 import { laneLayout } from './lanes.js';
@@ -333,6 +339,93 @@ class SurfaceGrid {
 
 /** What a walked-on surface is paved with; the shader reads these from each vertex. */
 const PAVING = { flags: 0, face: 1, kerbstone: 2, interior: 3, plaza: 4, turf: 5, broadway: 6 };
+
+// The sidewalk survey can end short of a building's surveyed wall. Trace
+// out from shop doors to the first raised slab. Fill only short gaps and
+// never extend a slab across a mapped road or parking surface.
+// Where tenants share a street wall, a missing stretch normally continues
+// past the shop. Trace the real wall and its aligned neighbours. Constrain
+// this to commercial rows, avoiding detached houses and recessed gardens.
+function commercialWalls(fronts,focus,footprints,find){
+  const near=fronts.filter(f=>Math.hypot(f.x-focus.x,f.z-focus.z)<122);
+  if(!near.length || !footprints)return near;
+  const walls=wallFinder(footprints,(x,z)=>Boolean(find(x,z)?.street));
+  const runs=[], covered=new Set();
+  for(const building of footprints.near(focus.x,focus.z,103)){
+    for(const wall of walls(building)){
+      const {a,b,tx,tz,nx,nz,length}=wall;
+      const x=(a[0]+b[0])*.5,z=(a[1]+b[1])*.5;
+      if(Math.hypot(x-focus.x,z-focus.z)>95+length*.5)continue;
+      let shop=false;
+      for(const f of near){
+        if(f.nx*nx+f.nz*nz<.995)continue;
+        const depth=Math.abs((f.x-x)*nx+(f.z-z)*nz);
+        if(depth>.68)continue;
+        const side=Math.abs((f.x-x)*tx+(f.z-z)*tz)-length*.5;
+        if(side>32)continue;
+        if(depth<.07 && side+Math.min(9,f.width)/2<.11)covered.add(f);
+        shop=true;
+      }
+      if(!shop)continue;
+      // Clip long walls before the more expensive surface searches.
+      const t=(focus.x-x)*tx+(focus.z-z)*tz;
+      const lo=Math.max(-length*.5,t-95),hi=Math.min(length*.5,t+95);
+      if(hi-lo>.05)runs.push({x:x+tx*(lo+hi)*.5,z:z+tz*(lo+hi)*.5,tx,tz,nx,nz,span:hi-lo});
+    }
+  }
+  return runs.concat(near.filter(f=>!covered.has(f)));
+}
+
+export function entrancePaving(fronts,focus,find,heightAt,footprints) {
+  const grid=new SurfaceGrid(5), walk=new MeshWriter(3), directions=new Map();
+  for(const f of commercialWalls(fronts,focus,footprints,find)) {
+    if(Math.hypot(f.x-focus.x,f.z-focus.z)>95+(f.span||0)*.5)continue;
+    const width=f.span??Math.min(9,f.width), count=Math.ceil(width/.95);
+    function line(a) {
+      const x=f.x+f.tx*a,z=f.z+f.tz*a;
+      const sample=d=>find(x+f.nx*d,z+f.nz*d);
+      let low=0;
+      for(let k=0;k<=13;k++){
+        const reach=.035+k*.19, entry=sample(reach);
+        if(!entry){low=reach;continue;}
+        // A whole block of buildings is often one hole inside a sidewalk
+        // ring. The spatial query already excludes the hole itself.
+        if(!entry.street||!entry.raised)return null;
+        let high=reach;
+        for(let j=0;j<4;j++){
+          const m=(low+high)/2;
+          if(sample(m))high=m;else low=m;
+        }
+        const d=high+.012;
+        if(d>.1 && footprints?.at(x+d*f.nx*.5,z+d*f.nz*.5))return null;
+        return {p:[x,z],q:[x+d*f.nx,z+d*f.nz],d};
+      }
+      return null;
+    }
+    let left=line(-width/2);
+    for(let i=1;i<=count;i++){
+      const right=line((i/count-.5)*width);
+      if(left && right && Math.max(left.d,right.d)>.06 && Math.abs(left.d-right.d)<.75){
+        const poly=[left.p,right.p,right.q,left.q];
+        const [mx,mz]=[(left.q[0]+right.q[0])/2,(left.q[1]+right.q[1])/2];
+        const middle=find(mx,mz);
+        if(middle?.street && middle.raised){
+          const h=poly.map(([x,z])=>heightAt(x,z)+SIDEWALK_LIFT);
+          // Avoid spanning a retaining wall on a steep grade.
+          if(h.every(finite) && Math.max(...h)-Math.min(...h)<.41){
+            grid.add({index:indexPolygon(poly)});
+            if(!directions.has(middle))directions.set(middle,dominantDirection(middle.surface.polygon));
+            const [tx,tz]=directions.get(middle);
+            const order=f.tx*f.nz-f.tz*f.nx>0?[0,2,1,2,0,3]:[0,1,2,2,3,0];
+            for(const k of order)walk.push(poly[k][0],h[k],poly[k][1],0,1,0,tx,tz,PAVING.flags);
+          }
+        }
+      }
+      left=right;
+    }
+  }
+  return {grid,geometry:walk.count?walk.geometry('aPaving'):null};
+}
 // Tile the pedestrian interior with walking strips parallel to Broadway. A
 // strip ends at the kerb, a hole, or the steps. Each has room to walk both ways.
 function plazaWalks(surface, index) {
@@ -370,6 +463,26 @@ function plazaWalks(surface, index) {
 }
 
 const isRoad = entry => entry.road, isCarriageway = entry => entry.road && !entry.junction, isJunction = entry => entry.junction, isRaised = entry => entry.raised;
+
+// Small loose objects can be thinner than the error allowed in the
+// terrain drape. Use the actual rendered triangle under each one, keeping
+// just one indexed copy of a road or pavement polygon while its cell is resident.
+export function roadElevation(entry,x,z) {
+  const bed=entry?.bed;
+  if(!bed)return null;
+  const {points:p,heights:h,triangles:t}=bed;
+  for(let i=0;i<t.length;i+=3){
+    const a=t[i],b=t[i+1],c=t[i+2],ax=p[2*a],az=p[2*a+1];
+    const bx=p[2*b]-ax,bz=p[2*b+1]-az,cx=p[2*c]-ax,cz=p[2*c+1]-az;
+    const det=bx*cz-bz*cx;
+    if(Math.abs(det)<1e-9)continue;
+    const u=((x-ax)*cz-(z-az)*cx)/det;
+    if(u<-.0001||u>1.0001)continue;
+    const v=((z-az)*bx-(x-ax)*bz)/det;
+    if(v>=-.0001 && u+v<=1.0001)return h[a]+u*(h[b]-h[a])+v*(h[c]-h[a])+entry.lift;
+  }
+  return null;
+}
 
 /** Cut a triangle until it follows the ground: flat streets cost nothing. */
 function drapeTriangles(points, heights, triangles, heightAt, tolerance = .025) {
@@ -478,7 +591,7 @@ function paintObservedCrossing(observed, marks, sample, inCell, onPavement, cros
  * @param {object} options ground sampler, the cell's bounds, and a time-slicing hook
  */
 export async function buildCell(surfaces, roads, { heightAt = () => 0, bounds = null, pause = async () => {}, excluded = null, census = null, slice = () => 5 } = {}) {
-  const road = new MeshWriter(), walk = new MeshWriter(3), marks = new MeshWriter(3);
+  const road = new MeshWriter(4), walk = new MeshWriter(3), marks = new MeshWriter(3);
   const grid = new SurfaceGrid(), lamps = [], entries = [], trees = [], planted = [], kerbs = [], parking = [], walks = [], crossings = [];
   const sample = (x, z) => { const value = heightAt(x, z); return finite(value) ? value : 0; };
   const owned = surface => {
@@ -522,6 +635,22 @@ export async function buildCell(surfaces, roads, { heightAt = () => 0, bounds = 
     entry.elevated = !under;
   }
   for (const entry of entries) if (!entry.elevated && !(excluded && excluded(entry.surface))) grid.add(entry);
+  // Join centreline attributes to planimetric polygons once when the cell
+  // streams in. Cross streets, junctions and parking lots keep their own finish.
+  for (const line of roads) {
+    if (!atGradeStreet(line)) continue;
+    for (let i=1; i<line.points.length; i++) {
+      const a=line.points[i-1], b=line.points[i];
+      const run=roadFinish(line,a,b);
+      if (!run) continue;
+      const steps=Math.ceil(run.length/12);
+      for (let k=0; k<steps; k++) {
+        const d=run.length*(k+.5)/steps;
+        const entry=grid.find(a[0]+run.tx*d,a[1]+run.tz*d,isCarriageway);
+        if (entry && (!entry.run || entry.run.length<run.length)) entry.run=run;
+      }
+    }
+  }
 
   const fences = [];
   let budget = performance.now(), drawn = 0;
@@ -558,8 +687,16 @@ export async function buildCell(surfaces, roads, { heightAt = () => 0, bounds = 
         }
       }
     }
+    if(entry.road || entry.raised){
+      const Index=heights.length<65536?Uint16Array:Uint32Array;
+      entry.bed={points:new Float32Array(points),heights:new Float32Array(heights),triangles:new Index(draped)};
+    }
     if (entry.asphalt) {
-      for (const i of draped) road.push(points[i * 2], heights[i] + lift, points[i * 2 + 1], 0, 1, 0);
+      const {tx=1,tz=0,offset=0,width=0}=entry.run || {};
+      for (const i of draped) {
+        const x=points[i*2], z=points[i*2+1];
+        road.push(x,heights[i]+lift,z,0,1,0,tx,tz,z*tx-x*tz-offset,width);
+      }
       continue;
     }
     // Paving joints follow the street, not the compass.
@@ -568,7 +705,7 @@ export async function buildCell(surfaces, roads, { heightAt = () => 0, bounds = 
     if (kind === PAVING.broadway) walks.push(...plazaWalks(surface,entry.index));
     if (!entry.raised) continue;
     for (const ring of rings) {
-      let sinceLamp = 18 + (ring.length * 7.3) % 20, run = null;
+      let perimeter = 0, sinceLamp = 18 + (ring.length * 7.3) % 20, run = null;
       // The survey puts a vertex every twenty feet, so a kerb is a run of
       // short edges: it lasts until the kerb ends or turns a corner.
       const endRun = () => {
@@ -584,17 +721,29 @@ export async function buildCell(surfaces, roads, { heightAt = () => 0, bounds = 
         let nx = dz / length, nz = -dx / length;
         const mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2;
         if (insideIndexed(entry.index, mx + nx * .05, mz + nz * .05)) { nx = -nx; nz = -nz; }
-        const ya = sample(a[0], a[1]), yb = sample(b[0], b[1]);
+        // Polygon holes and outer rings can have opposite winding. Order
+        // each edge so the face points out and its top always faces up.
+        const reverse=dx*nz-dz*nx>0;
+        const left=reverse?b:a,right=reverse?a:b;
+        const ya=sample(left[0],left[1]),yb=sample(right[0],right[1]);
         // The kerb face, down to the terrain so no gap shows on a slope.
         const top = lift, foot = -.03;
-        walk.push(a[0], ya + foot, a[1], nx, 0, nz, gx, gz, 1); walk.push(b[0], yb + top, b[1], nx, 0, nz, gx, gz, 1); walk.push(b[0], yb + foot, b[1], nx, 0, nz, gx, gz, 1);
-        walk.push(a[0], ya + foot, a[1], nx, 0, nz, gx, gz, 1); walk.push(a[0], ya + top, a[1], nx, 0, nz, gx, gz, 1); walk.push(b[0], yb + top, b[1], nx, 0, nz, gx, gz, 1);
+        // Pack the distance along the edge and its profile into the same
+        // pair that stores the paving axis for a horizontal flag.
+        const u=perimeter+(reverse?length:0),v=perimeter+(reverse?0:length);
+        perimeter=v;
+        walk.push(left[0], ya + foot, left[1], nx, 0, nz, u, 0, 1); walk.push(right[0], yb + top, right[1], nx, 0, nz, v, 1, 1); walk.push(right[0], yb + foot, right[1], nx, 0, nz, v, 0, 1);
+        walk.push(left[0], ya + foot, left[1], nx, 0, nz, u, 0, 1); walk.push(left[0], ya + top, left[1], nx, 0, nz, u, 1, 1); walk.push(right[0], yb + top, right[1], nx, 0, nz, v, 1, 1);
         // Where the edge meets a carriageway it is a kerb: cap it in stone.
         const kerb = Boolean(grid.find(mx + nx * .45, mz + nz * .45, isRoad));
         if (!kerb) { endRun(); sinceLamp += length * .2; continue; }
         const ix = -nx * .19, iz = -nz * .19, cap = lift + .004;
-        walk.push(a[0], ya + cap, a[1], 0, 1, 0, gx, gz, 2); walk.push(b[0], yb + cap, b[1], 0, 1, 0, gx, gz, 2); walk.push(b[0] + ix, yb + cap, b[1] + iz, 0, 1, 0, gx, gz, 2);
-        walk.push(a[0], ya + cap, a[1], 0, 1, 0, gx, gz, 2); walk.push(b[0] + ix, yb + cap, b[1] + iz, 0, 1, 0, gx, gz, 2); walk.push(a[0] + ix, ya + cap, a[1] + iz, 0, 1, 0, gx, gz, 2);
+        walk.push(left[0], ya+cap, left[1], 0,1,0,u,1,2);
+        walk.push(right[0]+ix, yb+cap, right[1]+iz, 0,1,0,v,2,2);
+        walk.push(right[0], yb+cap, right[1], 0,1,0,v,1,2);
+        walk.push(left[0], ya+cap, left[1], 0,1,0,u,1,2);
+        walk.push(left[0]+ix, ya+cap, left[1]+iz, 0,1,0,u,2,2);
+        walk.push(right[0]+ix, yb+cap, right[1]+iz, 0,1,0,v,2,2);
         // Parking, street trees and lamps belong to the sidewalk's kerb, not to an island's.
         if (!entry.street) continue;
         const ux = dx / length, uz = dz / length;
@@ -807,7 +956,7 @@ export async function buildCell(surfaces, roads, { heightAt = () => 0, bounds = 
       taken.get(key).push(space);
     }
   }
-  // Trees stand where the census found them, on whatever surface is there.
+  // Preserve the raw location until adjoining sidewalk cells are joined.
   for (const tree of census || planted) {
     if (bounds && !(tree.x >= bounds.minX && tree.x < bounds.maxX && tree.z >= bounds.minZ && tree.z < bounds.maxZ)) continue;
     const under = grid.find(tree.x, tree.z);
@@ -843,13 +992,24 @@ float streetPulse( float x, float duty, float width ) {
 	return ( streetPulseArea( x + 0.5 * width, duty ) - streetPulseArea( x - 0.5 * width, duty ) ) / width;
 }`;
 
-export function asphaltMaterial() {
+export function asphaltMaterial({ roadbeds = false } = {}) {
   const material = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .9, metalness: 0 });
   material.name = 'Asphalt';
+  if (roadbeds) material.defines = { ...material.defines, NYC_ROADBEDS: 1 };
   material.onBeforeCompile = (shader, renderer) => {
     bindCitySurface(shader, renderer, 'asphalt');
-    shader.vertexShader = STREET_VERTEX + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvStreetXZ = position.xz;');
-    shader.fragmentShader = `${CITY_SURFACE_GLSL}\nvarying vec2 vStreetXZ;\n${shader.fragmentShader}`.replace('#include <emissivemap_fragment>', /* glsl */`#include <emissivemap_fragment>
+    if (roadbeds) bindCitySurface(shader, renderer, 'setts', 'uNycSetts', 'uNycSettsReady');
+    bindStreetContacts(shader);
+    shader.vertexShader = STREET_VERTEX + `#ifdef NYC_ROADBEDS
+      attribute vec4 aRoad; varying vec4 vRoad;
+      #endif
+    ` + shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      vStreetXZ = position.xz;
+      #ifdef NYC_ROADBEDS
+      vRoad = aRoad;
+      #endif
+    `);
+    shader.fragmentShader = `${CITY_SURFACE_GLSL}\n${ROAD_FINISH_GLSL}\nvarying vec2 vStreetXZ;\n${shader.fragmentShader}`.replace('#include <emissivemap_fragment>', /* glsl */`#include <emissivemap_fragment>
 	{
 		vec2 w = vStreetXZ;
 		float size = max( fwidth( w.x ), fwidth( w.y ) );
@@ -884,6 +1044,9 @@ export function asphaltMaterial() {
 				texture2D( uNycNoise, w * 2.3 + vec2( 0.0, 0.004 ) ).b - grit ) * ( 2.2 * close );
 			dryRoughness = 0.94 - 0.16 * close * grit;
 		}
+		#ifdef NYC_ROADBEDS
+		nycRoadFinish( w, size, drift, mottle, asphalt, slope, dryRoughness, metalnessFactor );
+		#endif
 		diffuseColor.rgb = asphalt * mix( 1.0, 0.55, wet );
 		roughnessFactor = mix( dryRoughness, 0.1, wet );
 		normal = normalize( normal + ( viewMatrix * vec4( slope.x, 0.0, slope.y, 0.0 ) ).xyz * ( 1.0 - wet ) );
@@ -899,6 +1062,7 @@ function pavementMaterial() {
   material.name = 'Sidewalk and kerb';
   material.onBeforeCompile = (shader, renderer) => {
     bindCitySurface(shader, renderer, 'concrete');
+    bindStreetContacts(shader, '(abs(vPaving.z-5.)<.5 ? 0. : .68)');
     shader.vertexShader = `${STREET_VERTEX}attribute vec3 aPaving;\nvarying vec3 vPaving;\n${shader.vertexShader}`
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvStreetXZ = position.xz; vPaving = aPaving;');
     shader.fragmentShader = `${CITY_SURFACE_GLSL}\nvarying vec2 vStreetXZ;\nvarying vec3 vPaving;\n${pulseGLSL}\n${shader.fragmentShader}`.replace('#include <emissivemap_fragment>', /* glsl */`#include <emissivemap_fragment>
@@ -936,12 +1100,9 @@ function pavementMaterial() {
 			float joint = 1.0 - streetPulse( flag.x, 0.984, pixel.x ) * streetPulse( flag.y, 0.984, pixel.y );
 			// Replaced flags are paler than their neighbours.
 			float slab = nycHash12( floor( flag ) );
-			vec3 concrete = vec3( 0.34, 0.33, 0.31 ) * ( 0.8 + 0.3 * tone ) * ( 0.9 + 0.22 * slab * slab );
+			vec3 concrete = vec3( 0.293, 0.285, 0.269 ) * ( 0.8 + 0.3 * tone ) * ( 0.9 + 0.22 * slab * slab );
 			concrete *= 1.0 - 0.5 * joint * ( 1.0 - smoothstep( 0.03, 0.25, size ) );
 			concrete *= 1.0 + close * 0.3 * ( speck - 0.5 );
-			// Gum and old stains, as anywhere people walk.
-			float gum = step( 0.93, texture2D( uNycNoise, w * 0.9 + 0.5 ).b ) * step( 0.6, texture2D( uNycNoise, w * 2.9 ).g );
-			concrete *= 1.0 - 0.45 * gum * close;
 			if ( kind > 3.5 ) concrete *= vec3( 0.62, 0.63, 0.66 ) * ( 0.86 + 0.28 * nycHash12( floor( flag ) + 3.0 ) );
 			else if ( kind > 2.5 ) concrete *= vec3( 0.72, 0.72, 0.74 );
 			roughnessFactor = 0.9;
@@ -956,12 +1117,11 @@ function pavementMaterial() {
 				normal = normalize( normal + ( viewMatrix * vec4( slope.x, 0.0, slope.y, 0.0 ) ).xyz * 0.75 );
 				roughnessFactor = mix( 0.65, 0.97, scan.a );
 			}
-			diffuseColor.rgb = concrete;
+			${SLAB_WEAR}
+			diffuseColor.rgb = concrete * (1.0-.41*uNycWet);
+			roughnessFactor=mix(roughnessFactor,.25,.8*uNycWet);
 		} else {
-			// Kerbstone: bluestone and granite, worn smooth at the top.
-			vec3 stone = vec3( 0.2, 0.205, 0.215 ) * ( 0.8 + 0.4 * tone ) * ( 1.0 + close * 0.5 * ( speck - 0.5 ) );
-			diffuseColor.rgb = stone;
-			roughnessFactor = 0.72;
+			${KERB_WEAR}
 		}
 	}`);
   };
@@ -972,6 +1132,7 @@ export function paintMaterial() {
   const material = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .62, metalness: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
   material.name = 'Road paint';
   material.onBeforeCompile = shader => {
+    bindStreetContacts(shader,'.84');
     shader.vertexShader = `${STREET_VERTEX}attribute vec3 aPaint;\nvarying vec3 vPaint;\n${shader.vertexShader}`
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvStreetXZ = position.xz; vPaint = aPaint;');
     shader.fragmentShader = `varying vec2 vStreetXZ;\nvarying vec3 vPaint;\n${shader.fragmentShader}`.replace('#include <emissivemap_fragment>', /* glsl */`#include <emissivemap_fragment>
@@ -980,6 +1141,8 @@ export function paintMaterial() {
 		float wear = texture2D( uNycNoise, vStreetXZ * 0.23 ).g * 0.55 + texture2D( uNycNoise, vStreetXZ * 1.9 ).b * 0.45;
 		float worn = smoothstep( 0.36, 0.5, wear );
 		diffuseColor.rgb = mix( vec3( 0.075 ), vPaint, 0.35 + 0.65 * worn ) * ( 0.85 + 0.3 * texture2D( uNycNoise, vStreetXZ * 0.07 ).r );
+		diffuseColor.rgb *= 1.0 - .36*uNycWet;
+		roughnessFactor = mix(roughnessFactor,.19,uNycWet);
 	}`);
   };
   return material;
@@ -992,11 +1155,40 @@ export function createStreetscape({ scene, index = null, origin = CITY_ORIGIN, h
   onChange = () => {}, onStatus = () => {}, now = () => Date.now(), radius = 420, maxCells = 14, physics = null } = {}) {
   const source = createStreetSource({ index, origin, fetcher, cacheStorage, live }), size = source.size;
   const group = new THREE.Group(); group.name = 'Street surfaces'; scene?.add(group);
-  const materials = { road: asphaltMaterial(), walk: pavementMaterial(), marks: paintMaterial() };
+  const materials = { road: asphaltMaterial({roadbeds:true}), walk: pavementMaterial(), marks: paintMaterial() };
   if (stairOpenings) for (const material of Object.values(materials)) stairOpenings.clip(material);
   const cells = new Map();
+  let entranceMesh=null, entranceGrid=null, entranceFocus=null;
+  const surfaceGrid=(x,z)=>cells.get(`${Math.floor(x / size)},${Math.floor(z / size)}`)?.grid;
+  function dropEntrances() {
+    if(entranceMesh){entranceMesh.removeFromParent();entranceMesh.geometry.dispose();}
+    entranceMesh=entranceGrid=entranceFocus=null;
+  }
   let wanted = new Set(), disposed = false, serial = 0, terrainRevision = 0, selection = '', active = 0, replacement = null, urgent = 0;
   let crossingCache;
+  function renderedHeight(x,z,filter){
+    let entry=surfaceGrid(x,z)?.find(x,z,filter);
+    if(entry && !entry.owned){
+      // A polygon spanning two cells is only triangulated in the one
+      // containing its centre. The querying grid just holds the outline.
+      const {polygon,id}=entry.surface;
+      let u=0,v=0;
+      for(const p of polygon){u+=p[0];v+=p[1];}
+      entry=surfaceGrid(u/polygon.length,v/polygon.length)?.find(x,z,e=>e.surface.id===id && e.owned);
+    }
+    return roadElevation(entry,x,z);
+  }
+  function placeFurniture(streets){
+    if(!lampsStale && !treesStale)return;
+    lampList=[];treeList=[];
+    lampsStale=treesStale=false;
+    for(const key of wanted){
+      const cell=cells.get(key);
+      if(cell?.lamps)lampList.push(...cell.lamps);
+      if(cell?.trees)treeList.push(...cell.trees);
+    }
+    if(treeList.length)fitPlanting(treeList,lampList,streets.walks(),streets.surfaceAt,(x,z)=>renderedHeight(x,z,isRaised)??heightAt(x,z)+SIDEWALK_LIFT);
+  }
   let lampList = [], treeList = [], parkingList = [], walkList = [], lampsStale = true, treesStale = true, parkingStale = true, walksStale = true;
   const excluded = surface => replacement && surface.polygon.some(([x, z]) => x >= replacement.minX && x <= replacement.maxX && z >= replacement.minZ && z <= replacement.maxZ);
   // Counts describe the cells in use around the player, not everything cached.
@@ -1095,7 +1287,7 @@ export function createStreetscape({ scene, index = null, origin = CITY_ORIGIN, h
       const built = await buildCell(cell.data.surfaces, roads, { heightAt, bounds, excluded, census: cell.census, pause, slice: () => [5, 20, 80][urgent] });
       // Packing each batch for the GPU is its own piece of work; spread them over frames.
       built.geometries = {};
-      for (const [name, attribute] of [['road', null], ['walk', 'aPaving'], ['marks', 'aPaint']]) {
+      for (const [name, attribute] of [['road', 'aRoad'], ['walk', 'aPaving'], ['marks', 'aPaint']]) {
         if (disposed || cell.controller !== controller || !cells.has(cell.key)) break;
         if (built[name].count) { built.geometries[name] = built[name].geometry(attribute); await pause(); }
       }
@@ -1143,6 +1335,10 @@ export function createStreetscape({ scene, index = null, origin = CITY_ORIGIN, h
     update(focus, { overview = false } = {}) {
       if (disposed || !finite(focus?.x) || !finite(focus?.z)) return;
       group.visible = !overview;
+      // A jump to another neighbourhood can complete several frames
+      // before the next frontage search. Drop the old entrance strip
+      // together with its collision lookup on that first street frame.
+      if(!overview && entranceFocus && Math.hypot(focus.x-entranceFocus.x,focus.z-entranceFocus.z)>135)dropEntrances();
       const key = `${Math.floor(focus.x / 60)},${Math.floor(focus.z / 60)},${overview}`;
       if (key !== selection) {
         selection = key;
@@ -1169,29 +1365,45 @@ export function createStreetscape({ scene, index = null, origin = CITY_ORIGIN, h
     async prepareAt(point, timeout = 2500) {
       if (disposed) return false;
       selection = ''; wanted = select(point, radius); pump();
+      lampsStale=treesStale=parkingStale=walksStale=true;
       const ids = [...wanted];
       for (let waited = 0; !disposed && waited < timeout && ids.some(id => { const cell = cells.get(id); return cell && !cell.ready && !cell.failed; }); waited += 60) await new Promise(resolve => setTimeout(resolve, 60));
       return ids.every(id => cells.get(id)?.ready);
     },
+    arrivals(target,place){
+      return sidewalkArrivals(this,target,place);
+    },
+    fitEntrances(fronts,focus,footprints) {
+      if(disposed)return;
+      dropEntrances();
+      const {grid,geometry}=entrancePaving(fronts,focus,(x,z)=>surfaceGrid(x,z)?.find(x,z),heightAt,footprints);
+      if(!geometry)return;
+      entranceGrid=grid;
+      entranceFocus={x:focus.x,z:focus.z};
+      entranceMesh=new THREE.Mesh(geometry,materials.walk);
+      entranceMesh.name='Shop entrance paving';entranceMesh.receiveShadow=true;
+      group.add(entranceMesh);
+    },
     /** How far the street surface stands above the bare terrain here. */
     offsetAt(x, z) {
       // A cell's lookup holds every outline that touches it, so one cell answers.
-      const grid = cells.get(`${Math.floor(x / size)},${Math.floor(z / size)}`)?.grid;
+      const grid = surfaceGrid(x,z);
       if (!grid) return 0;
-      if (grid.find(x, z, isRaised)) return SIDEWALK_LIFT;
+      if (grid.find(x, z, isRaised) || entranceGrid?.find(x,z)) return SIDEWALK_LIFT;
       return grid.find(x, z) ? ROAD_LIFT : 0;
     },
+    roadHeightAt(x,z) { return renderedHeight(x,z,isRoad); },
+    pavingHeightAt(x,z) { return renderedHeight(x,z); },
     /** 'sidewalk', 'road' or null: what the survey says is underfoot. */
     surfaceAt(x, z) {
-      const entry = cells.get(`${Math.floor(x / size)},${Math.floor(z / size)}`)?.grid?.find(x, z);
+      // The frontage solver consumes only the original survey. Never
+      // make its next solution depend on its own supplemental paving.
+      const entry = surfaceGrid(x,z)?.find(x,z);
       return entry ? (entry.road ? 'road' : 'sidewalk') : null;
     },
     /** Lamp positions for the cells in use. The same array is returned until they change. */
     lamps() {
-      if (lampsStale) {
-        lampList = []; lampsStale = false;
-        for (const key of wanted) { const cell = cells.get(key); if (cell?.lamps) lampList.push(...cell.lamps); }
-      }
+      placeFurniture(this);
       return lampList;
     },
     /** Kerbside parking spaces ({ id, x, z, angle, fill }) for the cells in use; the same array until they change. */
@@ -1221,10 +1433,7 @@ export function createStreetscape({ scene, index = null, origin = CITY_ORIGIN, h
     },
     /** Street trees for the cells in use; the same array until they change. */
     trees() {
-      if (treesStale) {
-        treeList = []; treesStale = false;
-        for (const key of wanted) { const cell = cells.get(key); if (cell?.trees) treeList.push(...cell.trees); }
-      }
+      placeFurniture(this);
       return treeList;
     },
     setTerrainSampler(sampler, revision = terrainRevision + 1) {
@@ -1245,6 +1454,7 @@ export function createStreetscape({ scene, index = null, origin = CITY_ORIGIN, h
       disposed = true;
       for (const cell of cells.values()) { cell.controller?.abort(); release(cell); }
       cells.clear(); wanted.clear();
+      dropEntrances();
       fenceGeometry?.dispose(); fenceMaterial.dispose();
       for (const material of Object.values(materials)) material.dispose();
       scene?.remove(group);

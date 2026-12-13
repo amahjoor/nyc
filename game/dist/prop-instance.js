@@ -14,6 +14,7 @@ export function propInstance(mesh, slot, base, rest = null, lens = null) {
     matrix.setPosition(base.x + pose.dx, base.y + pose.lift, base.z + pose.dz);
     matrix.multiply(original);
     mesh.setMatrixAt(slot, matrix);
+    mesh.boundingSphere = null;
     mesh.instanceMatrix.needsUpdate = true;
     if (lens) {
       matrix.makeScale(0, 0, 0);

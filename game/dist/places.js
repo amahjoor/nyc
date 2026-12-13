@@ -369,6 +369,21 @@ const toSegment = (x, z, a, b) => {
   return { t, distance: Math.hypot(a[0] + dx * t - x, a[1] + dz * t - z) };
 };
 
+// Survey vertices also occur along straight walls, e.g. where an upper
+// storey changes. A seam in the mesh is not the end of a shop. Preserve the
+// actual endpoints (including their identity for corner returns) and leave
+// the polygon used for street collisions and indoor bounds entirely intact.
+function shopRing(ring) {
+  const n=ring.length;
+  if(n<4)return ring;
+  const corners=ring.filter(([x,z],i)=>{
+    const a=ring[(i+n-1)%n], b=ring[(i+1)%n];
+    const {t,distance}=toSegment(x,z,a,b);
+    return t<=0 || t>=1 || distance>.025;
+  });
+  return corners.length>=3 ? corners : ring;
+}
+
 /**
  * Finds the walls of a building that face a street, once per building: each
  * { a, b, length, tx, tz, nx, nz } with (nx, nz) pointing out over the sidewalk.
@@ -377,7 +392,7 @@ export function wallFinder(footprints, isStreet) {
   const walls = new Map();
   return building => {
     if (walls.has(building)) return walls.get(building);
-    const list = [], ring = building.polygon;
+    const list = [], ring = shopRing(building.polygon);
     for (let i = 0; i < ring.length; i++) {
       const a = ring[i], b = ring[(i + 1) % ring.length], length = Math.hypot(b[0] - a[0], b[1] - a[1]);
       if (length < 2.2) continue;

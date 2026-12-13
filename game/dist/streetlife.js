@@ -4,6 +4,7 @@ import { createLeafMaterial } from './foliage.js';
 import { propId } from './street-objects.js';
 import { VehicleLights } from './vehicle-lights.js';
 import { propInstance } from './prop-instance.js';
+import { StreetContacts } from './street-contact.js';
 
 // Street furniture and the light it gives. Lamp posts stand where the
 // streetscape places them along surveyed kerbs. After dark their pools of light
@@ -153,6 +154,7 @@ export function createStreetLife({ scene, renderer = null, getLamps = () => [], 
   const mapScene = new THREE.Scene(); mapScene.add(splats);
   const mapCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   const vehicleLights = accelerated ? new VehicleLights() : null;
+  const contacts = new StreetContacts();
   const target = accelerated ? new THREE.WebGLRenderTarget(LIGHT_MAP_SIZE, LIGHT_MAP_SIZE, { type: THREE.HalfFloatType, format: THREE.RGBAFormat,
     minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false, generateMipmaps: false }) : null;
   if (target) { target.texture.name = 'City light map'; shared.uNycLightMap.value = target.texture; }
@@ -219,6 +221,9 @@ export function createStreetLife({ scene, renderer = null, getLamps = () => [], 
     group,
     get lampCount() { return lamps.length; },
     get treeCount() { return treeCount; },
+    updateContacts(focus,actors) {
+      if (!disposed) contacts.update(focus,{...actors, lamps, trees:treeSource || []});
+    },
     /**
      * @param {{x:number,z:number}} focus centre of the light map
      * @param {object} frame lights 0..1 (lamps on), cars with x, z, y, angle and parked, spots for any other light from above

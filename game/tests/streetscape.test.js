@@ -100,6 +100,14 @@ test('a crossroads is built as lifted asphalt, raised sidewalks with kerbs, and 
     const ux = p[i + 3] - p[i], uz = p[i + 5] - p[i + 2], vx = p[i + 6] - p[i], vz = p[i + 8] - p[i + 2];
     assert.ok(uz * vx - ux * vz > 0, 'asphalt triangles face the sky');
   }
+  for(let i=0;i<built.walk.count;i+=3){
+    const start=i*3;
+    const a=new THREE.Vector3().fromArray(built.walk.position,start);
+    const b=new THREE.Vector3().fromArray(built.walk.position,start+3);
+    const c=new THREE.Vector3().fromArray(built.walk.position,start+6);
+    const face=b.sub(a).cross(c.sub(a));
+    assert.ok(face.dot(new THREE.Vector3().fromArray(built.walk.normal,start))>0,'front faces match kerb lighting normals');
+  }
   assert.ok(built.marks.count > 0);
   const paint = [];
   for (let i = 0; i < built.marks.position.length; i += 3) paint.push({ x: built.marks.position[i], z: built.marks.position[i + 2], yellow: built.marks.extra[i] > built.marks.extra[i + 2] * 3 });

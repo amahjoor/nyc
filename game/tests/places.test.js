@@ -1,9 +1,25 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { planRoom } from '../dist/interiors.js';
 import { KINDS, KIND, cuisineKind, storeKind, tradeName, placeName, mergePlaces, packPlace, unpackPlace, placeCellKey, PLACE_CELL, createPlaceSource, indexFootprints, solveFrontages, frontWidth, isOpen, signFor, joinPlaceSources, osmKind, brandOf, personalNames, facilityIndex } from '../dist/places.js';
 
 const read = path => JSON.parse(readFileSync(new URL(`../dist/${path}`, import.meta.url), 'utf8'));
+
+test('a survey joint in a straight storefront leaves a full-width walk-in shop',()=>{
+  const spot={x:.4,z:-.5,name:'Mercer',kind:'clothes',group:'shop',id:'clothes'};
+  for(const change of [0,.01,.22]){
+    const polygon=[[3.7,change],[7.4,0],[7.4,15],[0,15],[0,0]];
+    const building={polygon}, map=indexFootprints([building]);
+    const [front]=solveFrontages([spot],map,(_x,z)=>z<0);
+    assert.equal(building.polygon.length,5);
+    const plan=planRoom(front,(x,z)=>map.at(x,z)===building);
+    if(change<.02) {
+      assert.ok(plan && plan.width>=7 && plan.depth===12);
+      assert.equal(plan.style,'clothes');
+    }else assert.equal(plan,null,'a real change of wall direction still limits the room');
+  }
+});
 
 test('pizza shops with generic restaurant permits have pizzeria kitchens and map categories under either naming mode',()=>{
   const labels=KINDS.map(k=>k.label);
