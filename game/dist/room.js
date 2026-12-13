@@ -213,6 +213,18 @@ export function roomHasSight(view, from, to, fromHeight = 1.42, toHeight = 1.15)
 export class ShopDoor {
   angle = 0;
   velocity = 0;
+  coversView(room,eye,player) {
+    const dx=eye.x-room.x,dz=eye.z-room.z;
+    if(dx*dx+dz*dz>4 || this.angle<.025)return false;
+    const c=Math.cos(this.angle),s=Math.sin(this.angle);
+    const a=dx*room.tx+dz*room.tz+DOOR/2,b=-(dx*room.nx+dz*room.nz);
+    const ax=(player.x-eye.x)*room.tx+(player.z-eye.z)*room.tz;
+    const bx=-((player.x-eye.x)*room.nx+(player.z-eye.z)*room.nz);
+    const start=b*c-a*s,delta=bx*c-ax*s;
+    const t=Math.abs(delta)<1e-6?0:Math.max(0,Math.min(1,-start/delta));
+    const along=(a+t*ax)*c+(b+t*bx)*s;
+    return along>-.06 && along<DOOR+.11 && Math.abs(start+t*delta)<.125;
+  }
   step(dt) {
     for (let remaining = Math.min(dt, .12); remaining > 0; remaining -= 1 / 120) {
       const h = Math.min(remaining, 1 / 120);

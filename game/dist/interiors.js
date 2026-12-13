@@ -767,7 +767,15 @@ export function buildRoom(room, y = 0, { streetView = false } = {}) {
   };
   const door = new ShopDoor();
   group.userData.door = door;
-  group.userData.updateDoor = () => { leaf.rotation.y = (mirrored ? 1 : -1) * door.angle; };
+  group.userData.updateDoor = () => {
+    leaf.rotation.y = (mirrored ? 1 : -1) * door.angle;
+    leaf.visible=true;
+  };
+  group.userData.clearDoorSightline=(eye,player)=>{
+    // The third-person camera stays just inside the shop. A closing
+    // leaf can swing between it and the player for part of a second.
+    leaf.visible=!door.coversView(room,eye,player);
+  };
   if (till) {
     const movingPart=(w,h,d,color)=>{
       const part=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),new THREE.MeshBasicMaterial({color}));

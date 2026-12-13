@@ -89,6 +89,7 @@ import { seatApproach, seatEyeOffset, seatHeight } from './seating.js';
 import { beginRegisterTake, updateClerk, registerAction } from './register.js';
 import { fleeShop, inviteCustomer, populateShop, roomOccupantHit } from './shop-life.js';
 import { createStorefronts } from './storefronts.js';
+import { seesStreet, renderEnclosedShop, doorwayFraming } from './shop-view.js';
 import { warmStreetModel } from './street-talk.js';
 import { streetKey } from './npc-character.js';
 import { Work } from './work.js';
@@ -3599,7 +3600,7 @@ function updateCamera(dt) {
     updateFirstPerson(look*sensitivity,vertical*sensitivity,dt,onPitch);return;
   }
   if(shoulderActive){updateShoulderCamera(p);blendShoulderCamera(p,dt);return;}
-  yaw+=look;pitch=clamp(pitch+vertical,.17,.85);lookIdle=look||vertical?0:lookIdle+dt;
+  yaw+=look;pitch=clamp(pitch+vertical,.035,.85);lookIdle=look||vertical?0:lookIdle+dt;
   if(sim.busPassenger){
     const seat=sim.busPassenger,angle=yaw-seat.bus.frame.angle;
     const dx=-Math.sin(angle),dz=-Math.cos(angle);
@@ -3652,7 +3653,10 @@ function updateCamera(dt) {
     }
     const x=p.x-room.nx*(b-room.b),z=p.z-room.nz*(b-room.b);
     camera.position.set(x-sin*back,floor+targetHeight+.18*back,z-cos*back);
-    camera.lookAt(x,floor+targetHeight,z);
+    // Preserve yaw when the back of the camera reaches the doorway.
+    // The old zero-length eye-to-target ray could reverse walking input.
+    const lead=1.45*(1-THREE.MathUtils.smoothstep(back,.22,1.35));
+    camera.lookAt(x+sin*lead,floor+targetHeight-.083*lead,z+cos*lead);
     camera.near=.025;camera.fov=57;camera.updateProjectionMatrix();
     chaseHeight=null;chaseEyeOffset=null;snapChase=false;return;
   }
@@ -3691,17 +3695,21 @@ function updateCamera(dt) {
       }
     }
   }else chaseLookAhead.set(0,0,0);
-  const doorwayDistance=sim.doorway?Math.hypot(p.x-sim.doorway.plan.x,p.z-sim.doorway.plan.z):Infinity;
-  const walking=p.mode==='walk' && !onPitch && !ride;
-  const distance=ride?ride.spec.view*(farCamera?1.48:1):driving?(farCamera?14:9.3):Math.min(farCamera?10:walking?4.4:6.5,Math.max(.03,doorwayDistance-.15)*1.4);
-  const aimHeight=ride?Math.max(.8,ride.spec.eye[0]*.75):driving?1.1:walking?
+  const doorwayDistance=doorwayFraming(p,sim.doorway?.plan,yaw);
+  const walking=p.mode==='walk' && !onPitch && !ride, cycling=p.mode==='bike';
+  const distance=ride?ride.spec.view*(farCamera?1.48:1):driving?(farCamera?14:9.3):Math.min(farCamera?10:walking?4.4:cycling?4.05+.085*speed:6.5,Math.max(.03,doorwayDistance-.15)*1.4);
+  const aimHeight=ride?Math.max(.8,ride.spec.eye[0]*.75):driving||cycling?1.1:walking?
     THREE.MathUtils.lerp(1.45,playerCentreHeight(),THREE.MathUtils.smoothstep(doorwayDistance,.8,1.8)):
     1.45+seatEyeOffset(sim.seat,playerBody?.rig.height??PLAYER_LOOK.height);
   const previousHeight=chaseHeight;
   chaseHeight=updateChaseHeight(chaseHeight,p,dt,onPitch?'soccer-chase':ride?ride.home.id:driving?'car:'+p.vehicleId:'walk',onPitch);
+  // Test the boom at its elevation. Knee-high objects on the sidewalk
+  // should block feet without being treated as walls by the camera.
+  const streetPitch=pitch-(walking?.235:cycling?.18:0);
   const cameraContact=(x,z,d)=>sim.isBlocked(x,z,.2,{ignoreWater:true,
-    baseHeight:onPitch?chaseHeight.height+aimHeight+Math.sin(pitch)*d-.12:ride?p.y+aimHeight+Math.sin(pitch)*d:undefined,
-    height:onPitch?.24:undefined});
+    baseHeight:onPitch?chaseHeight.height+aimHeight+Math.sin(pitch)*d-.12:ride?p.y+aimHeight+Math.sin(pitch)*d:
+      walking||cycling?chaseHeight.height+aimHeight+.44+Math.sin(streetPitch)*d:undefined,
+    height:onPitch||walking||cycling?.24:undefined});
   let safeDistance=distance;
   // Pull the chase camera forward before its sightline crosses a facade.
   // Checking the same collision geometry keeps narrow SoHo streets readable.
@@ -3732,7 +3740,12 @@ function updateCamera(dt) {
     chaseHeight.boom=snapChase?safeDistance:Math.min(safeDistance,THREE.MathUtils.damp(oldBoom,safeDistance,13,dt));
     safeDistance=chaseHeight.boom;
   }
-  const eyeOffset=(ride?aimHeight+.5:walking?aimHeight+.10:Math.min(1.55,aimHeight+.015*doorwayDistance))+Math.sin(pitch)*safeDistance;
+  // Frame the street at eye level, with room above the shoulders for signs
+  // and the skyline. Return to the torso for a short boom or a tight doorway.
+  const streetFrame=walking&&!sim.seat&&!p.water?THREE.MathUtils.smoothstep(safeDistance,1.3,3.8):0;
+  const rideFrame=cycling?THREE.MathUtils.smoothstep(safeDistance,1.3,3.8):0;
+  const boomPitch=pitch-.235*streetFrame-.18*rideFrame;
+  const eyeOffset=(ride?aimHeight+.5:walking||cycling?aimHeight+.10:Math.min(1.55,aimHeight+.015*doorwayDistance))+Math.sin(boomPitch)*safeDistance;
   if(chaseHeight!==previousHeight||chaseEyeOffset===null)chaseEyeOffset=eyeOffset;
   else chaseEyeOffset=THREE.MathUtils.damp(chaseEyeOffset,eyeOffset,safeDistance<3?22:driving?13:8,dt);
   // Eye and aim share the same smoothed elevation. Filtering only the eye
@@ -3758,7 +3771,13 @@ function updateCamera(dt) {
   }
   const cameraBed=p.water?waterColumn(camera.position.x,camera.position.z)?.bed:null;
   camera.position.y=Math.max(camera.position.y,(cameraBed??terrainHeight(camera.position.x,camera.position.z))+.35);
-  cameraTarget.set(anchor.x,chaseHeight.height+aimHeight,anchor.z);
+  cameraTarget.set(anchor.x,chaseHeight.height+aimHeight+.635*streetFrame+.35*rideFrame,anchor.z);
+  if(walking && doorwayDistance<1.9){
+    const lead=1.45*(1-THREE.MathUtils.smoothstep(safeDistance,.22,1.35));
+    cameraTarget.x+=backX*lead;cameraTarget.z+=backZ*lead;
+    camera.near=THREE.MathUtils.lerp(.025,.15,THREE.MathUtils.smoothstep(safeDistance,.42,1.35));
+  }
+  if(streetFrame>0||rideFrame>0)clearTraffic(camera.position,cameraTarget,chaseHeight,sim.cars,carTop,dt);
   if(driving)cameraTarget.add(chaseLookAhead);
   camera.lookAt(cameraTarget);
   const targetFov=driving?60+Math.min(9,Math.abs(p.speed)*.24):57;
@@ -3959,6 +3978,12 @@ function frame(now) {
   const streetCamera=phoneCameraActive()||sim.room||cityView||aerialView?null:camera;
   streetCamera?.updateMatrixWorld();
   parkedCars?.submit(streetCamera);distantTraffic?.submit(streetCamera);
+  if(playerBody?.clearChaseView){
+    const walker=sim.player;
+    const confined=walker.mode==='walk' && !viewOverride && !firstPersonActive() && !cityView && !aerialView &&
+      !sim.seat && !sim.ending && (sim.room || sim.doorway);
+    playerBody.clearChaseView(camera,confined?Math.hypot(camera.position.x-walker.x,camera.position.z-walker.z):Infinity);
+  }
   if(fireRequested){fireRequested=false;fireFromView();}
   if(firstPersonActive() && phoneHand?.amount && !sim.ending)phoneHand.cameraGrip(camera,scene,$('phone').getBoundingClientRect(),innerWidth,innerHeight,renderer);
   const workingHands=pizzaShift?.firstPersonHands(firstPersonActive() && !sim.ending && !sim.player.armed && !phone?.open,camera);
@@ -4308,6 +4333,8 @@ function frame(now) {
   gfx.indoors=camera.layers.isEnabled(ROOM_LAYER);
   gfx.subwayInterior=Boolean(subwayVisit?.enclosed);
   gfx.indoorDepth=subwayVisit?.belowStreet?1:gfx.indoors?clamp(sim.room.b/1.8,0,1):0;
+  if(gfx.indoors && !firstPersonActive() && !viewOverride && !fitting && !phoneCameraActive())
+    roomGroup?.userData.clearDoorSightline?.(camera.position,sim.player);
   // Subway stairs stand where the MTA lists them, running along the kerb beside them.
   if(subway&&subwayStairs&&!aloft){
     const walks=streetscape?.walks()||noStreetFurniture;
@@ -4354,9 +4381,17 @@ function frame(now) {
     patio:diningMesh?.mesh.visible?diningMesh.contacts:[],
     debris:streetLitter?.mesh.visible?streetLitter.pieces:[],
     player:subwayVisit?null:sim.player,body:playerBody});
-  const unseen=shotIsHigh()?hideStreetScale():null;
-  gfx.render();
-  if(unseen)for(const thing of unseen)thing.visible=true;
+  if(gfx.indoors && sim.doorway?.group && !seesStreet(sim.doorway,camera)){
+    renderEnclosedShop(gfx,sim.doorway,storefronts?.rooms||[],[
+      world.group,landscape?.group,ground?.group,streetscape?.group,streetDetail?.group,
+      parkedCars?.group,distantTraffic?.group,streetLife?.group,bikeDocks?.group,
+      streetScans?.group,props?.group,subwayStairs?.group,signs?.group,water?.waterfront?.group,
+      ...carModels.values(),
+    ]);
+  }else{
+    const unseen=shotIsHigh()?hideStreetScale():null;
+    try{gfx.render();}finally{if(unseen)for(const thing of unseen)thing.visible=true;}
+  }
   if(phoneCameraActive()){
     phoneLens?.preview({renderer,scene,view:camera,canvas:$('phone-lens'),player:sim.player,eye:playerBody?.eyePosition(lensEye),facing:phone.facing,body:playerBody?.mesh??avatar,hide:phoneHand?.group});
   }

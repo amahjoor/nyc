@@ -182,6 +182,22 @@ test('the player goes in on foot, is kept in the room, and comes out on the side
   assert.ok(sim.room,'can turn straight back without a cooldown');
 });
 
+test('a lateral collision on a stoop cannot redirect a passing runner into the shop',()=>{
+  const room=planRoom(front('pizza'),building(30));
+  for(const side of [-1,1]){
+    const sim=new Simulation({bounds:{minX:-50,maxX:50,minZ:-50,maxZ:50},roads:[],
+      buildings:[{id:'b',polygon:[[-20,-30],[40,-30],[40,0],[-20,0]],holes:[]}],
+      spawn:{x:10,z:2}});
+    sim.doorway={plan:room,floor:0,door:new ShopDoor(),actors:[],visitors:new Set()};
+    Object.assign(sim.player,{x:10-.3*side,y:0,z:.49,velocityX:2.2*side,velocityZ:-5.7,grounded:true});
+    for(let i=0;i<65;i++){
+      sim.step({moveX:side,moveZ:-.024,run:true},1/60);
+      assert.ok(!sim.room && sim.player.z>.38);
+    }
+    assert.ok((sim.player.x-10)*side>2);
+  }
+});
+
 test('a player cannot walk through indoor staff or use the threshold to pass through a visitor',()=>{
   const room=planRoom(front('pizza'),building(30));
   const sim=new Simulation({bounds:{minX:-50,maxX:50,minZ:-50,maxZ:50},roads:[],buildings:[],spawn:{x:10,z:2}});
