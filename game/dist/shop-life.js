@@ -10,6 +10,30 @@ import { servingFor,portionKey } from './food-catalog.js';
 import { dressStaff } from './human-cast.js';
 import { dress, KIT, seeded } from './crowd.js';
 
+function musicians(room,actors,floor,person,random){
+  const performer=actors.find(actor=>actor.spot.role==='dj');
+  const unit=room.things.find(t=>t.shape==='djDeck');
+  if(!performer || !unit)return;
+  const [x,z]=roomPoint(room,unit.a,unit.b),[u,v]=roomPoint(room,unit.a,unit.b+1);
+  const bpm=room.finish.dance?118+2*(room.finish.seed%6):92;
+  performer.heading=Math.atan2(x-performer.x,z-performer.z);
+  performer.dj={x,z,y:floor+unit.y,tx:room.tx,tz:room.tz,dx:u-x,dz:v-z,
+    hand:Math.sign(room.tx*room.nz-room.tz*room.nx),bpm,start:random()*6};
+  if(!room.finish.dance || room.width<5.79 || room.depth<6.85)return;
+  // Keep both the centre aisle and the path out of the kitchen clear.
+  const width=room.width;
+  const limit=room.depth-(room.finish.galley?3.27:2.39);
+  const gap=(a,b)=>room.things.every(t=>!t.solid || Math.abs(t.a-a)>t.w/2+.586 || Math.abs(t.b-b)>t.d/2+.551);
+  for(let i=0;i<(width>7.39?5:4);i++){
+    const s=i%2?-1:1,a=s*(Math.min(1.253,width/2-2.418)+random()*.124);
+    const b=limit-Math.floor(i/2)*1.731-random()*.278;
+    if(Math.abs(a)<.764 || b<2.208 || !gap(a,b))continue;
+    const actor=person({a,b,da:-s*(.639+.314*random()),db:i>=2?.67:-.386+random()*.334},false);
+    actor.dancing={lead:random()>.5?1:-1,style:(room.finish.seed+i)%3,bpm,energy:.684+.312*random(),
+      delay:(Math.floor(random()*8)+random()*.205)*60/bpm};
+  }
+}
+
 export function populateShop(view, tones) {
   const room = view.plan;
   const random = seeded(Math.round(room.x * 7919 + room.z * 104729) >>> 0 || 1);
@@ -43,6 +67,7 @@ export function populateShop(view, tones) {
     return view.actors.at(-1);
   };
   for (const spot of room.staff) person(spot, false);
+  if(room.finish?.console)musicians(room,view.actors,view.floor,person,random);
   for(const actor of view.actors){
     const work=actor.spot.wheel;
     if(!work)continue;

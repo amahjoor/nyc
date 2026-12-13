@@ -1,4 +1,6 @@
 import {counterShade,counterHands} from './counter-shade.js';
+import {monitorFit} from './headphones.js';
+import {danceStep,mixRecords} from './music-motion.js';
 import {createPhoneChecks,fitStreetPhone} from './street-phone.js';
 import {fitTrial} from './trial-motion.js';
 import {fitWheelWork} from './wheel-motion.js';
@@ -544,6 +546,11 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
             carry=null;
           }
         }
+        else if(playing && actor.dj){
+          mixRecords(entry.rig,pose,actor.dj,matrix,dailyTime);
+          monitorFit(entry,pose,matrix,props);
+        }
+        else if(playing)danceStep(entry.rig,pose,actor.dancing,dailyTime);
         else if(repair){
           const tool=fitWheelWork(entry.rig,pose,actor.wheel,matrix,dailyTime);
           props.add('prepPolish',tool.point,heading,tool.rotation);

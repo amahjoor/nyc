@@ -1,3 +1,4 @@
+import {nightlife} from './nightlife.js';
 import {garageRoom} from './garages.js';
 import { placeName } from './places.js';
 
@@ -118,46 +119,6 @@ function tailor(r, prop) {
     prop('shirt', rail, .75 + i * .41, .31, .61, .71, tint, { y: .81, solid: false, face: [1, 0] });
   prop('fittingRoom', -r.half + .69, r.depth - .68, 1.23, 1.21, 2.18, '#756553');
   if (back > 3.3) r.seat(r.half - .47, 1.16, -1, 0, 0, '#67776c', .60, .59);
-}
-
-function nightlife(r, prop) {
-  const club = r.place.kind === 'club', pub = r.place.kind === 'pub';
-  const timber = club ? '#393042' : '#715038', accent = club ? '#ac7abb' : '#b59a69';
-  r.wall = club ? '#302939' : '#544539'; r.floor = club ? '#3d3848' : '#705841';
-  r.light = { color: club ? 0xd7b7f2 : 0xffdcab, power: club ? 38 : 47, ceiling: '#443d3f' };
-  const bar = -r.half + 1.00, end = club ? Math.max(2.1, r.depth - 2.25) : r.depth - .53;
-  const start = .65, length = end - start, middle = (end + start) / 2;
-  prop('serviceDesk', bar, middle, .60, length, 1.04, timber, { face: [1, 0], trim: accent, top: '#554941' });
-  r.staff(bar - .60, middle, 1, 0);
-  r.people.at(-1).role = 'cashier';
-  prop('draftTaps', bar, middle, .32, .63, .44, accent, { face: [-1, 0], y: 1.04, solid: false });
-  for (let b = start + .75; b + .70 <= end; b += 1.85)
-    prop('bottleShelf', -r.half + .16, b, .28, 1.44, .39, timber, { y: 1.48, face: [1, 0], solid: false });
-  if (!club) {
-    for (let b = 1.8; b < end - .25; b += 1.18) r.seat(bar + .72, b, -1, 0, .3, '#644939', .4, .4, .76);
-    for (let b = 1.75; b < r.depth - 1; b += 2.70) r.booth(r.half - .80, b, pub ? '#37594d' : '#783e43');
-    const back = r.depth - .24;
-    prop('bottleShelf', 0, back, Math.min(2.8, r.width - 1.6), .31, .39, timber, { y: 1.63, solid: false });
-    for (const side of [-1, 1]) prop('wallSconce', side * (r.half - .30), back, .16, .14, .56, accent, { y: 1.85, solid: false });
-    return;
-  }
-  const booth = r.half - 1.14, b = r.depth - 1.12;
-  r.add(booth, b, 1.72, .67, .99, '#39343f');
-  prop('djDeck', booth, b, 1.35, .53, .14, '#25232b', { y: .99, solid: false, face: [0, 1] });
-  r.staff(booth, b + .65, 0, -1);
-  for (const side of [-1, 1])
-    prop('clubSpeaker', side * (r.half - .29), r.depth - .24, .42, .34, .76, '#292831', { y: 1.18, solid: false });
-  const lounge = r.width >= 6 && b >= 4.3;
-  if (lounge) {
-    for (let at = 2.20; at < b - 1.0; at += 1.9)
-      r.seat(r.half - .39, at, -1, 0, 0, '#693e5b', .62, 1.46);
-    prop('queueRail', r.half - 1.35, .87, .25, 1.12, .89, '#71465b');
-  }
-  const from = bar + .48, to = r.half - (lounge ? .92 : .25);
-  for (let a = from + .30; a < to - .28; a += .64)
-    for (let at = 1.0, i = 0; at < b - .72; at += .64, i++)
-      r.add(a, at, .60, .60, .018, ['#726393', '#906581', '#54838c'][(Math.round((a - from) / .64) + i) % 3], .038, false);
-  for (const y of [1.6, 2.1]) r.panel(1, .6, r.depth - 1.3, .055, y, y > 2 ? '#bc72ac' : '#77aab8');
 }
 
 export const NEIGHBORHOOD_ROOMS = { workshop: garageRoom, copyshop: serviceShop, tailor, bar: nightlife, club: nightlife };

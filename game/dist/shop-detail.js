@@ -1,3 +1,4 @@
+import {nightFixture,nightDetails} from './nightlife-detail.js';
 import {serveHot} from './lunch-line.js';
 import {comedorDetails,comedorFixture} from './comedor-detail.js';
 import {caseOrders} from './by-the-slice.js';
@@ -293,7 +294,8 @@ export function shopDetails(room,y) {
   const fitted=new Set(room.shopScenes?.flatMap(p=>p.fixtures||[]));
   const cafe=room.finish?.cafe;
   const newBar=cafe && cafe!=='roast';
-  if(room.finish?.comedor)comedorDetails(model,room,turns);
+  if(room.finish?.night)nightDetails(model,room,turns);
+  else if(room.finish?.comedor)comedorDetails(model,room,turns);
   else if(room.finish?.pizza)sliceDetails(model,room);
   else if(room.finish?.dealer)dealerDetails(model,room);
   else if(room.finish?.garage)garageDetails(model,room);
@@ -329,6 +331,7 @@ export function shopDetails(room,y) {
         drinkCase(model,t,room.finish,crystal,panes);
         return true;
       }
+      if(room.finish?.night && nightFixture(model,t,room,crystal,turns))return true;
       if(room.finish?.comedor && comedorFixture(model,t,room))return true;
       if(room.finish?.pizza && sliceFixture(model,t,room,crystal,servings))return true;
       if(room.finish?.dealer && dealerFixture(model,t,room,crystal,turns))return true;

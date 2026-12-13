@@ -1,3 +1,4 @@
+import {headphones} from './headphones.js';
 import {propOwner} from './figure-view.js';
 import {demoSample,touchScreen} from './demo-samples.js';
 import {albumJacket} from './record-decks.js';
@@ -122,8 +123,8 @@ export function carriedItems(capacity,foodOnly=false,centreDrinks=false) {
       releasePress=bindReaders(group,batches,capacity);
       return true;
     }
-    if(key.startsWith('prep') || key.startsWith('pizza')){
-      const parts=key.startsWith('pizza')?pizzaPieces(key):prepTool(key);
+    if(key==='monitors' || key.startsWith('prep') || key.startsWith('pizza')){
+      const parts=key==='monitors'?headphones():key.startsWith('pizza')?pizzaPieces(key):prepTool(key);
       if(!parts)return false;
       batches[key]=parts.map(([geometry,color])=>{
         const mesh=new THREE.InstancedMesh(geometry,new THREE.MeshStandardMaterial({color,vertexColors:!!geometry.attributes.color,roughness:.46}),capacity);
