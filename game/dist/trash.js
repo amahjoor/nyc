@@ -12,6 +12,7 @@
 import * as THREE from './vendor/three.module.min.js';
 import { propId } from './street-objects.js';
 import { wallFinder } from './places.js';
+import { locatePile } from './door-access.js';
 
 /** Metres to a cell of the collection grid. */
 export const COLLECTION_CELL = 100;
@@ -46,6 +47,8 @@ export function createCollection(buffer = null) {
 
 const hash = (x, z, salt) => { let h = Math.imul(Math.round(x * 4) | 0, 73856093) ^ Math.imul(Math.round(z * 4) | 0, 19349663) ^ Math.imul(salt, 83492791); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 
+const rowSize=bags=>Math.max(2,Math.ceil(bags/(bags>12?3:bags>5?2:1)));
+
 /**
  * Where the heaps of bags go: one for each building people live in, at the
  * kerb before its longest street wall. `buildings` are surveyed footprints
@@ -55,7 +58,7 @@ const hash = (x, z, salt) => { let h = Math.imul(Math.round(x * 4) | 0, 73856093
  * 3 elevator apartments), and `daysAt(x, z)` its collection days.
  * @returns {{x:number, z:number, tx:number, tz:number, bags:number, days:number}[]}
  */
-export function planTrash(buildings, footprints, isStreet, { kerb, useAt = () => 2, daysAt = () => 0 } = {}) {
+export function planTrash(buildings, footprints, isStreet, { kerb, fronts, useAt = () => 2, daysAt = () => 0 } = {}) {
   const walls = wallFinder(footprints, isStreet), heaps = [];
   for (const building of buildings) {
     const ring = building.polygon;
@@ -69,18 +72,18 @@ export function planTrash(buildings, footprints, isStreet, { kerb, useAt = () =>
     const along = wall.length * (.25 + .5 * hash(cx, cz, 1)), px = wall.a[0] + wall.tx * along, pz = wall.a[1] + wall.tz * along;
     const edge = kerb?.(px + wall.nx * 2.5, pz + wall.nz * 2.5);
     if (!edge) continue;
-    const x = edge.x - edge.nx * .5, z = edge.z - edge.nz * .5;
-    if (heaps.some(other => Math.hypot(other.x - x, other.z - z) < 2.2)) continue;
     // A house puts out two or three bags, a walk-up a handful, an apartment house a heap, more the longer it is.
     const bags = use === 1 ? 2 + Math.floor(hash(cx, cz, 2) * 2) : use === 2 ? 3 + Math.floor(hash(cx, cz, 2) * 4) : Math.min(14, 7 + Math.floor(wall.length / 6 + hash(cx, cz, 2) * 4));
-    heaps.push({ x, z, tx: edge.tx, tz: edge.tz, bags, days });
+    const pile=locatePile(fronts,edge,edge.x-edge.nx*.5,edge.z-edge.nz*.5,rowSize(bags));
+    if(!pile || heaps.some(other=>Math.hypot(other.x-pile.x,other.z-pile.z)<2.2))continue;
+    heaps.push({ ...pile, tx: edge.tx, tz: edge.tz, bags, days });
   }
   return heaps;
 }
 
 /** Where each bag of a heap lies, as { x, z, y, size, turn }: a row along the kerb, the bigger heaps two deep and piled. */
 export function bagsOf(heap) {
-  const bags = [], perRow = Math.max(2, Math.ceil(heap.bags / (heap.bags > 12 ? 3 : heap.bags > 5 ? 2 : 1)));
+  const bags = [], perRow = rowSize(heap.bags);
   for (let i = 0; i < heap.bags; i++) {
     const layer = Math.floor(i / perRow), slot = i % perRow, jitter = hash(heap.x + i, heap.z - i, 3), size = .26 + .1 * hash(heap.x - i, heap.z + i, 4);
     // The second lot sits behind the first, the third on top of both.

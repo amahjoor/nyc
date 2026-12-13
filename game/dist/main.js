@@ -4091,7 +4091,7 @@ function frame(now) {
       if(sheds&&shedMesh)shedMesh.update(planSheds(sheds.near(lit.x,lit.z,220),footprints,(x,z)=>Boolean(streetscape?.surfaceAt(x,z))));
       if(collection&&trashMesh){
         if(walks!==kerbsFor){kerbsFor=walks;kerbIndex=indexKerbs(walks);}
-        trashMesh.setHeaps(planTrash(footprints.near(lit.x,lit.z,150),footprints,(x,z)=>Boolean(streetscape?.surfaceAt(x,z)),{kerb:(x,z)=>snapToKerb(kerbIndex,x,z,12),useAt:(x,z)=>lots()?.at(x,z)?.use??0,daysAt:(x,z)=>collection.daysAt(x,z)}));
+        trashMesh.setHeaps(planTrash(footprints.near(lit.x,lit.z,150),footprints,isStreet,{fronts,kerb:(x,z)=>snapToKerb(kerbIndex,x,z,12),useAt:(x,z)=>lots()?.at(x,z)?.use??0,daysAt:(x,z)=>collection.daysAt(x,z)}));
       }
       if(standMesh){
         if(walks!==kerbsFor){kerbsFor=walks;kerbIndex=indexKerbs(walks);}
@@ -4870,7 +4870,7 @@ async function boot() {
   loadData('demographics.json').then(data=>{demographics=createDemographics(data);}).catch(()=>{});
   busStops=createBusStops({scene,heightAt:groundHeight,kerb:(x,z)=>kerbIndex&&snapToKerb(kerbIndex,x,z,14)});
   shedMesh=createShedMesh({scene,heightAt:groundHeight,physics:sim.streetObjects});
-  trashMesh=createTrashMesh({scene,physics:sim.streetObjects,heightAt:groundHeight});
+  trashMesh=createTrashMesh({scene,physics:sim.streetObjects,heightAt:pavingHeight});
   fetch('./collection.bin').then(response=>response.ok?response.arrayBuffer():null).then(buffer=>{collection=createCollection(buffer);frontsFor=null;}).catch(()=>{});
   diningMesh=createDiningMesh({scene,heightAt:groundHeight});standMesh=createStandMesh({scene,heightAt:groundHeight});
   loadData('dining.json').then(data=>{dining=createDining(data);frontsFor=null;}).catch(()=>{});
