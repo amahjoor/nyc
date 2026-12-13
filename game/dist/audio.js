@@ -396,6 +396,9 @@ export class CityAudio {
       if (this.silentLine===line && !signal?.aborted && timing) Object.assign(line,timing,{start:performance.now()/1000});
     }).catch(()=>{if(this.silentLine===line)this.silentLine=null;});
   }
+  conversationPartner(actor) {
+    return this.enabled ? this.world?.conversationPartner(actor)??null : null;
+  }
   mouthPose(actor) {
     if (this.enabled && this.world?.voice && this.ctx.currentTime<this.world.voiceEnd) return this.world.mouthPose(actor);
     const line=this.silentLine;

@@ -573,6 +573,9 @@ test('nearby pedestrians exchange the two matching lines and abandon a delayed r
   async function playJob(){jobs.at(-1).resolve(new Float32Array(22050));await new Promise(r=>setImmediate(r));}
   tick(1);
   const first=world.exchange.lines;
+  assert.equal(audio.conversationPartner(a),b);
+  assert.equal(audio.conversationPartner(b),a);
+  assert.equal(audio.conversationPartner(p),null);
   assert.equal(jobs.at(-1).text,first[0]);
   await playJob();assert.equal(world.talker,a);
   tick(2.4);assert.equal(jobs.at(-1).text,first[1]);
@@ -582,6 +585,7 @@ test('nearby pedestrians exchange the two matching lines and abandon a delayed r
   await playJob();tick(51.4);assert.equal(world.pendingSpeech.actor,b);
   b.x=12;tick(51.6);await playJob();
   assert.equal(world.exchange,null);assert.equal(world.talker,a);
+  assert.equal(audio.conversationPartner(b),null);
 });
 
 test('a danger interrupts an overheard opening and the same continuous scare only speaks once', async t => {

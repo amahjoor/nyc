@@ -4988,7 +4988,7 @@ async function boot() {
     animator=createAnimator(moves);bodyShop=createHumanShop(meta,{moves});dressPlayer();
     if(typeof Worker!=='undefined' || typeof OffscreenCanvas!=='undefined'){
       figures=createFigures({motion:moves,grow:bodyShop,scene,capacity:400,layers:[ROOM_LAYER,SUBWAY_LAYER],castOnly:true,
-        speechPose:actor=>audio.mouthPose(actor)});crowd.setFigures(figures);
+        speechPose:actor=>audio.mouthPose(actor),speechPartner:actor=>audio.conversationPartner(actor)});crowd.setFigures(figures);
     }
     // The character page saves a design in this browser; coming back from it, the player is drawn afresh.
     addEventListener('storage',dressPlayer);addEventListener('focus',dressPlayer);

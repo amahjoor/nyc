@@ -443,6 +443,11 @@ export class WorldSounds {
     this.nextVoice = this.voiceEnd + (firstTurn ? .28 : 3);
     speaker.last = this.c.currentTime;
   }
+  conversationPartner(actor) {
+    const pair=this.exchange;
+    if(!this.playing || !pair)return null;
+    return pair.a===actor?pair.b:pair.b===actor?pair.a:null;
+  }
   mouthPose(actor) {
     const voice=this.voice;
     if (!this.playing || actor!==this.talker || !voice?.cues) return null;
