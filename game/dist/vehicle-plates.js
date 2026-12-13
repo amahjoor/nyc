@@ -49,27 +49,33 @@ export function plateMaterial() {
     shader.fragmentShader = `uniform sampler2D nycGlyphs;\nuniform vec3 nycInk[${DESIGNS.length}];\nuniform float nycPlateGlow;\nvarying vec4 vPlate;\nvarying vec2 vPlateLook;\n` + shader.fragmentShader
       .replace('#include <map_fragment>', `
         // Which plate of the sheet, then the number over it: each place looks up its own character.
-        float nycDesign = floor( vPlateLook.x + .5 ), nycCount = floor( vPlateLook.y + .5 );
+        // The sign uses the first four positions on the cab's plate.
+        // A negative count distinguishes its backlit acrylic from metal.
+        bool nycTop = vPlateLook.y < 0.;
+        float nycDesign = floor( vPlateLook.x + .5 ), nycCount = floor( abs(vPlateLook.y) + .5 );
         vec2 nycShare = vec2( ${f(1 / ACROSS)}, ${f(1 / ROWS)} );
         vec2 nycArt = ( vec2( mod( nycDesign, ${f(ACROSS)} ), floor( nycDesign / ${f(ACROSS)} ) ) + vec2( vMapUv.x, 1.0 - vMapUv.y ) ) * nycShare;
         vec4 sampledDiffuseColor = textureGrad( map, vec2( nycArt.x, 1.0 - nycArt.y ), dFdx( vMapUv ) * nycShare, dFdy( vMapUv ) * nycShare );
-        float nycPlace = ( vMapUv.x - .5 ) / ${f(PLACE[0])} + nycCount * .5, nycSlot = floor( nycPlace );
-        float nycDown = ( ${f(MIDDLE + PLACE[1] / 2)} - vMapUv.y ) / ${f(PLACE[1])};
+        vec2 nycSize = nycTop ? vec2(.191,.81) : vec2(${f(PLACE[0])},${f(PLACE[1])});
+        if(nycTop)sampledDiffuseColor=vec4(vec3(1.,.891,.675)*
+          (.96-.32*pow(abs(2.*vMapUv.y-1.),4.)),1.);
+        float nycPlace = ( vMapUv.x - .5 ) / nycSize.x + nycCount * .5, nycSlot = floor( nycPlace );
+        float nycDown = .5 + ((nycTop ? .5 : ${f(MIDDLE)}) - vMapUv.y) / nycSize.y;
         if ( nycSlot >= 0.0 && nycSlot < nycCount && nycDown > 0.0 && nycDown < 1.0 ) {
           float nycPair = floor( ( nycSlot < 2.0 ? vPlate.x : nycSlot < 4.0 ? vPlate.y : nycSlot < 6.0 ? vPlate.z : vPlate.w ) + .5 );
           float nycCode = mod( nycSlot, 2.0 ) < .5 ? mod( nycPair, 64.0 ) : floor( nycPair / 64.0 );
           vec2 nycCell = ( vec2( mod( nycCode, ${f(COLUMNS)} ), floor( nycCode / ${f(COLUMNS)} ) ) + vec2( fract( nycPlace ), nycDown ) ) * vec2( ${f(CELL[0] / SHEET)}, ${f(CELL[1] / SHEET)} );
-          vec2 nycScale = vec2( ${f(CELL[0] / SHEET / PLACE[0])}, ${f(CELL[1] / SHEET / PLACE[1])} );
+          vec2 nycScale = vec2( ${f(CELL[0] / SHEET)}, ${f(CELL[1] / SHEET)} ) / nycSize;
           vec2 nycAt = vec2( nycCell.x, 1.0 - nycCell.y ), nycDx = dFdx( vMapUv ) * nycScale, nycDy = dFdy( vMapUv ) * nycScale;
           float nycStamp = textureGrad( nycGlyphs, nycAt, nycDx, nycDy ).r;
           // Stamped proud of the plate: a little light on the upper edge of each stroke, a little shade under it.
           float nycAbove = textureGrad( nycGlyphs, nycAt + vec2( 0.0, .0035 ), nycDx, nycDy ).r, nycBelow = textureGrad( nycGlyphs, nycAt - vec2( 0.0, .0035 ), nycDx, nycDy ).r;
           sampledDiffuseColor.rgb *= 1.0 - .22 * clamp( nycAbove - nycStamp, 0.0, 1.0 );
-          sampledDiffuseColor.rgb = mix( sampledDiffuseColor.rgb, nycInk[ int( nycDesign ) ] * ( 1.0 + .5 * clamp( nycStamp - nycBelow, 0.0, 1.0 ) ), nycStamp );
+          sampledDiffuseColor.rgb = mix( sampledDiffuseColor.rgb, (nycTop?vec3(.003):nycInk[ int( nycDesign ) ]) * ( 1.0 + .5 * clamp( nycStamp - nycBelow, 0.0, 1.0 ) ), nycStamp );
         }
         diffuseColor *= sampledDiffuseColor;`)
       // A plate is reflective sheeting under its own small lamp: it stays readable after dark.
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * nycPlateGlow;');
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * (vPlateLook.y < 0. ? .41 + nycPlateGlow*2.7 : nycPlateGlow);');
   };
   return shared = material;
 }
@@ -107,6 +113,13 @@ export function plateAnchors(built) {
     places = { front: places?.front || { p: [0, min.y + height * .2, max.z + .012], n: [0, 0, 1] }, rear: places?.rear || { p: [0, min.y + height * .42, min.z - .012], n: [0, 0, -1] } };
   }
   anchors = { front: hang(places.front), rear: hang(places.rear) };
+  const cab=built.plates?.cab;
+  if(cab){
+    anchors.roof=[1,-1].map(side=>{
+      const m=hang({p:[0,cab.y,cab.z+side*cab.depth],n:[0,0,side]});
+      return m.scale(new THREE.Vector3(.31/PLATE_SIZE[0],.102/PLATE_SIZE[1],1));
+    });
+  }
   anchored.set(built, anchors);
   return anchors;
 }
@@ -118,9 +131,12 @@ const quad = new THREE.PlaneGeometry(PLATE_SIZE[0], PLATE_SIZE[1]);
  */
 export function createPlateMesh(built, plate) {
   const anchors = plateAnchors(built), ends = plate.front ? [anchors.front, anchors.rear] : [anchors.rear];
+  const plates=ends.length;
+  if(anchors.roof)ends.push(...anchors.roof);
   const [packed, look] = packPlate(plate), count = ends.length * 4, corner = new THREE.Vector3();
   const position = new Float32Array(count * 3), normal = new Float32Array(count * 3), uv = new Float32Array(count * 2), number = new Float32Array(count * 4), looks = new Float32Array(count * 2), index = [];
   ends.forEach((matrix, e) => {
+    if(e===plates)look[1]=-4;
     for (let k = 0; k < 4; k++) {
       const v = e * 4 + k;
       corner.fromBufferAttribute(quad.attributes.position, k).applyMatrix4(matrix).toArray(position, v * 3);
@@ -143,10 +159,10 @@ export function createPlateMesh(built, plate) {
  * for each car, then `end()`.
  */
 export function createPlateBatch(capacity, name = 'Number plates') {
-  const geometry = quad.clone();
-  const number = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 2 * 4), 4), look = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 2 * 2), 2);
+  const geometry = quad.clone(), panels=capacity*4;
+  const number = new THREE.InstancedBufferAttribute(new Float32Array(panels * 4), 4), look = new THREE.InstancedBufferAttribute(new Float32Array(panels * 2), 2);
   geometry.setAttribute('aPlate', number); geometry.setAttribute('aPlateLook', look);
-  const mesh = new THREE.InstancedMesh(geometry, plateMaterial(), capacity * 2);
+  const mesh = new THREE.InstancedMesh(geometry, plateMaterial(), panels);
   mesh.name = name; mesh.count = 0; mesh.frustumCulled = false; mesh.receiveShadow = true;
   const matrix = new THREE.Matrix4(), packed = [], looks = [];
   return {
@@ -155,14 +171,23 @@ export function createPlateBatch(capacity, name = 'Number plates') {
     add(car, built, plate) {
       const anchors = plateAnchors(built);
       packPlate(plate, packed, looks);
-      for (const anchor of plate.front ? [anchors.front, anchors.rear] : [anchors.rear]) {
-        if (mesh.count >= capacity * 2) return;
-        const i = mesh.count++;
-        mesh.setMatrixAt(i, matrix.multiplyMatrices(car, anchor));
-        number.setXYZW(i, packed[0], packed[1], packed[2], packed[3]); look.setXY(i, looks[0], looks[1]);
+      const count=plate.front?2:1;
+      for(let k=0;k<count+(anchors.roof?.length||0);k++){
+        if(mesh.count>=panels)return;
+        const anchor=k>=count?anchors.roof[k-count]:k===0&&plate.front?anchors.front:anchors.rear;
+        const i=mesh.count++;
+        mesh.setMatrixAt(i,matrix.multiplyMatrices(car,anchor));
+        number.setXYZW(i,packed[0],packed[1],packed[2],packed[3]);
+        look.setXY(i,looks[0],k>=count?-4:looks[1]);
       }
     },
-    end() { mesh.visible = mesh.count > 0; mesh.instanceMatrix.needsUpdate = number.needsUpdate = look.needsUpdate = true; },
+    end() {
+      mesh.visible = mesh.count > 0;
+      if(!mesh.visible)return;
+      for(const attr of [mesh.instanceMatrix,number,look]){
+        attr.clearUpdateRanges();attr.addUpdateRange(0,mesh.count*attr.itemSize);attr.needsUpdate=true;
+      }
+    },
     dispose() { geometry.dispose(); mesh.dispose(); },
   };
 }

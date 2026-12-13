@@ -1,5 +1,7 @@
 import * as THREE from './vendor/three.module.min.js';
 import { WHEEL } from './fleet.js';
+import { cabTop, cabDoor } from './cab-markings.js';
+import { reflectBody, finishLamps } from './vehicle-finish.js';
 export { WHEEL };
 
 // Car bodies, lofted from a side profile.
@@ -210,11 +212,19 @@ export function buildCar({ type = 'sedan', shape = 'sedan', paint = 0xbcc5bd } =
     // Wheel wells: dark behind each tyre so the arch is not a hole.
     for (const z of [WHEEL.front, WHEEL.rear]) box(body, side * .5, s.sill + .2, z, .72, .5, .86, [.012, .012, .014], FINISH.rubber);
   }
+  let cab;
   if (type === 'taxi') {
-    // The roof light and the medallion band along the doors.
-    const roof = along(s.top, -.25);
-    box(body, 0, roof + .1, -.25, .7, .16, .3, [.03, .03, .03]); box(lamps, 0, roof + .1, -.25, .6, .11, .32, linear(0xffe5ad));
-    for (const side of [-1, 1]) for (let i = 0; i < 12; i++) box(body, side * (along(s.wide, 0) + .006), along(s.belt, 0) - .3, -1.4 + i * .25, .012, .1, .125, i % 2 ? tone : [.02, .02, .02]);
+    const colors={rubber:[.012,.012,.014],ink:[.01,.012,.015],steel:CHROME,trim:TRIM,paint:tone,cab:linear(0xffe5ad)};
+    const emit=(p,n,kind)=>{
+      const part=kind==='cab'?lamps:body;
+      part.position.push(...p);part.normal.push(...n);part.color.push(...colors[kind]);
+      part.finish?.push(...(kind==='steel'?FINISH.chrome:kind==='paint'?FINISH.paint:FINISH.trim));
+    };
+    cab=cabTop(along(s.top,.1),.1,emit);
+    for(const side of [-1,1])cabDoor((u,v,offset)=>{
+      const z=.38-side*u;
+      return [side*(along(s.wide,z)+offset),along(s.belt,.38)-.31+v,z];
+    },emit,side);
   }
   if (type === 'police') {
     const roof = along(s.top, -.2);
@@ -222,7 +232,7 @@ export function buildCar({ type = 'sedan', shape = 'sedan', paint = 0xbcc5bd } =
     for (const side of [-1, 1]) box(body, side * (along(s.wide, 0) + .006), along(s.belt, 0) - .28, -.1, .012, .2, 2.7, linear(0x254571), FINISH.paint);
   }
   return { body: toGeometry(body), lamps: toGeometry(lamps), roof: along(s.top, -.2),
-    plates: { front: { p: [0, s.sill + .2, 2.268], n: [0, 0, 1] }, rear: { p: [0, tailBelt - .16, -2.268], n: [0, 0, -1] } } };
+    plates: { cab, front: { p: [0, s.sill + .2, 2.268], n: [0, 0, 1] }, rear: { p: [0, tailBelt - .16, -2.268], n: [0, 0, -1] } } };
 }
 
 /**
@@ -254,7 +264,9 @@ export function createCarMaterial({ instancedPaint = false, bodyPaint = null, do
       // Lacquer on the paint and glass only; trim and rubber stay matt.
       .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.clearcoat *= vFinish.z * nycOutside;');
   };
-  if (bodyPaint !== null) material.customProgramCacheKey = () => 'nyc-uniform-car-paint';
+  const compile=material.onBeforeCompile;
+  material.onBeforeCompile=shader=>{compile(shader);reflectBody(shader);};
+  material.customProgramCacheKey=()=>['street-paint',bodyPaint!==null,instancedPaint,doubleSided].join('/');
   return material;
 }
 
@@ -285,6 +297,8 @@ varying float vHeadlamp;
     shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= gl_FrontFacing ? .5 : .03;')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n#ifdef USE_COLOR\ntotalEmissiveRadiance *= vColor.rgb;\n#endif\ntotalEmissiveRadiance *= mix(1.,nycFrontGain,vHeadlamp);\ntotalEmissiveRadiance = mix(totalEmissiveRadiance,vec3(2.8,.73,.025),vIndicator);\nif ( ! gl_FrontFacing ) totalEmissiveRadiance *= 0.0;');
   };
+  const compile=material.onBeforeCompile;
+  material.onBeforeCompile=shader=>{compile(shader);finishLamps(shader);};
   return material;
 }
 

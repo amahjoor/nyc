@@ -9,6 +9,44 @@ import { buildCar } from '../dist/vehicle-model.js';
 
 const design = plate => DESIGNS[plate.design].id;
 
+test('yellow and green cabs keep their number on the same roof when they enter traffic',()=>{
+  for(const built of [buildCar({type:'taxi'}),generateVehicle(designFor('Toyota','Camry',2019,'sedan','taxi')),
+    generateVehicle(designFor('Toyota','Sienna',2019,'van','taxi'))]){
+    const {roof}=plateAnchors(built),cab=built.plates.cab;
+    assert.equal(roof.length,2);
+    assert.ok(cab.y>built.roof && cab.y<built.roof+.3);
+    const batch=createPlateBatch(2);
+    batch.begin();
+    for(const [i,color] of ['#74b541','#f3ba31'].entries()){
+      const plate=plateFor({id:'cab'+i,type:'taxi',color});
+      const local=createPlateMesh(built,plate), g=local.geometry;
+      const m=new THREE.Matrix4().makeRotationY(.71).setPosition(3,8,-9);
+      batch.add(m,built,plate);
+      assert.equal(g.attributes.position.count,16);
+      for(let end=0;end<2;end++){
+        const face=end+2,j=face*4,instance=i*4+face;
+        assert.equal(g.attributes.aPlateLook.getY(j),-4);
+        assert.equal(g.attributes.aPlate.getX(j),packPlate(plate)[0][0]);
+        assert.equal(g.attributes.aPlate.getY(j),packPlate(plate)[0][1]);
+        assert.equal(g.attributes.normal.getZ(j),end?-1:1);
+        assert.equal(batch.mesh.geometry.attributes.aPlateLook.getY(instance),-4);
+        const world=new THREE.Matrix4();
+        batch.mesh.getMatrixAt(instance,world);
+        const visible=new THREE.Vector3().fromBufferAttribute(g.attributes.position,j).applyMatrix4(m);
+        const point=new THREE.Vector3().fromBufferAttribute(batch.mesh.geometry.attributes.position,0).applyMatrix4(world);
+        assert.ok(visible.distanceTo(point)<1e-5);
+      }
+      local.geometry.dispose();
+    }
+    batch.end();assert.equal(batch.mesh.count,8);batch.dispose();
+    for(const g of [built.body,built.lamps]){
+      assert.ok(g.attributes.position.array.every(Number.isFinite));
+      assert.ok(g.attributes.normal.array.every(Number.isFinite));
+      g.dispose();
+    }
+  }
+});
+
 test('a car has one plate, of the kind a car like it carries in the city', () => {
   const car = { id: 'traffic-41', type: 'sedan', identity: { year: 2023 } };
   assert.equal(plateFor(car), plateFor(car), 'the same plate each time it is asked for');

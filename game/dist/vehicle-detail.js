@@ -1,5 +1,6 @@
 // The articulated and batched exteriors classify the same triangles as glazing.
 import * as THREE from './vendor/three.module.min.js';
+import { reflectGlass } from './vehicle-finish.js';
 import { PANEL, doorPanel, hasDriver, vehiclePaneBroken } from './vehicle-damage.js';
 import { clearGlassFragments, poseGlass, poseGlassFragments, releaseFracture } from './vehicle-glass.js';
 import { EXTERIOR_PARTS } from './vehicle-generator.js';
@@ -7,12 +8,13 @@ import { EXTERIOR_PARTS } from './vehicle-generator.js';
 const exteriors = new WeakMap();
 const originalPanels = new WeakMap();
 const glass = new THREE.MeshPhysicalMaterial({
-  color: 0x769399, transparent: true, opacity: .34, roughness: .09, metalness: .12,
+  color: 0x41626c, transparent: true, opacity: .38, roughness: .09, metalness: .12,
   clearcoat: 1, clearcoatRoughness: .045, side: THREE.DoubleSide, depthWrite: false, forceSinglePass: true,
 });
 function lightenInside(shader) {
   shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>',
     '#include <color_fragment>\nif (!gl_FrontFacing) diffuseColor.a *= .16;');
+  reflectGlass(shader);
 }
 glass.onBeforeCompile = lightenInside;
 glass.name = 'Car glass';

@@ -10,6 +10,7 @@ import { plateFor } from './license-plates.js';
 import { createPlateBatch, createPlateMesh, setPlateGlow } from './vehicle-plates.js';
 import { effectiveHeadlights } from './vehicle-lights.js';
 import { streetShadows } from './street-shadows.js';
+import { finishTyres, finishAlloy } from './vehicle-finish.js';
 
 // The city mesh comes from NYC's measured 2014 CityGML survey. Only the
 // documented vertical flattening is applied; no buildings are synthesized.
@@ -327,6 +328,8 @@ const tireMaterial = new THREE.MeshStandardMaterial({ color: 0x17191a, roughness
 const { tyre: wheelTyre } = wheelGeometry();
 // Close-up wheels have a recessed brake rotor, machined spokes and lug bolts.
 const wheelFinish = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: .72, roughness: .31 });
+finishTyres(tireMaterial,WHEEL.radius);
+finishAlloy(wheelFinish,WHEEL.radius);
 function roadWheel({ spokes = 5, aero = false, thin = false, face = 0xb1bac1, barrel = 0xc4cbd0, steel = null } = {}) {
   const batch = new Batches(), group = new THREE.Group(), radius = WHEEL.radius;
   const lathe = profile => new THREE.LatheGeometry(profile.map(([r,x]) => new THREE.Vector2(r*radius,x)),30).rotateZ(Math.PI/2);

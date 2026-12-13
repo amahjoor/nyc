@@ -1,4 +1,6 @@
 import * as THREE from './vendor/three.module.min.js';
+import { doorPull, mirrorHousing, frontWipers } from './vehicle-trim.js';
+import { cabTop, cabDoor } from './cab-markings.js';
 
 // Car exteriors, generated from a design.
 //
@@ -227,7 +229,11 @@ function loft(d) {
     const yLow = Math.min(Math.max(y0, archAt(x)), yBelt - .07), span = yBelt - yLow, cabin = yTop - yBelt, side = flank(x);
     const ys = [yLow, yLow + Math.min(.05, span * .1), yLow + Math.min(.15, span * .25), yLow + span * .46, yLow + span * .72, yBelt - Math.min(.035, span * .08), yBelt];
     const half = [[0, y0], [w * .52, y0], [w * .52, yLow], [side(ys[0]) - .012, ys[0]]];
-    for (let k = 1; k < 7; k++) half.push([side(ys[k]), ys[k]]);
+    // A pressed shoulder catches a narrow run of sky over the side
+    // windows. The lower edge breaks back in above the rocker panel.
+    const crease=[0,.003,-.009,-.005,.008,0,0];
+    const press=smooth(.22,.8,x)*(1-smooth(L-.77,L-.23,x))*smooth(.08,.43,span);
+    for(let k=1;k<7;k++)half.push([side(ys[k])+crease[k]*press,ys[k]]);
     const xb = half.at(-1)[0];
     if (bedZone(x)) {
       // An open bed: the rail, then down the inside to the floor. The tailgate closes it.
@@ -367,8 +373,8 @@ function skin(d, shell, body) {
       const a = at(i, j), b = at(i, j + 1), tri = facing > 0 ? [centre, a, b] : [centre, b, a];
       const n = unit(cross(sub(tri[1], tri[0]), sub(tri[2], tri[0])));
       if (!Number.isFinite(n[0]) || Math.hypot(...sub(a, b)) < 1e-6) continue;
-      // Lit as the one flat face it is: a fan of triangles each catching the sky differently reads as creases.
-      for (const p of tri) body.vertex(p, [0, 0, facing], TONE.paint, FINISH.paint, 1);
+      // Use a single continuous bumper normal field over the triangle fan.
+      for(const p of tri)body.vertex(p,unit([p[0]*.205,(p[1]-centre[1])*.48,facing]),TONE.paint,FINISH.paint,1);
       triangles.push([...tri, n]);
     }
   }
@@ -619,6 +625,16 @@ function frontFace(d, wrap) {
   // The lower intake, fog lamps and the plate.
   const i0 = at(f.intakeLow ?? .08), i1 = at(f.intakeTop ?? .3), iw = f.intakeHalf ?? 30;
   if (f.intake !== false && f.grille !== 'mouth') wrap({ a0: -iw, a1: iw, y0: i0, y1: i1, wide: f.intakeWide ?? [1, .8], kind: 'gloss', off: .006 });
+  if(!f.skid && !d.cargo) {
+    // Splitter and a lip along the lower opening, shaped with the bumper.
+    wrap({a0:-41,a1:41,y0:at(.014),y1:at(.063),round:.07,kind:'trim',off:.011,rows:1,step:5});
+    if(f.grille!=='none' && !f.fog && iw<38 && !['split','stack'].includes(f.lamp)){
+      const duct={a0:38,a1:53,y0:at(.135),y1:at(.395),round:.37,lean:3,rise:.026};
+      layer(duct,'trim',.006);
+      layer(duct,'dark',.012,-.013);
+      wrap({...duct,a0:40,a1:51,y0:at(.261),y1:at(.283),kind:'silver',off:.014,rows:1});
+    }
+  }
   if (f.fog) for (const kind of ['gloss', 'day']) wrap({ a0: 41 - (kind === 'gloss' ? 1.5 : 0), a1: 49 + (kind === 'gloss' ? 1.5 : 0), y0: at(.2) - (kind === 'gloss' ? .015 : 0), y1: at(.2) + .05 + (kind === 'gloss' ? .015 : 0), round: .8, kind, off: kind === 'gloss' ? .005 : .009, step: 2 });
   if (f.skid) wrap({ a0: -34, a1: 34, y0: chin - .01, y1: chin + .07, wide: [.8, 1], kind: 'silver', off: .008 });
   const py = at(f.plateY ?? (f.grille === 'mouth' || f.grille === 'hex' || f.grille === 'spindle' ? .36 : .42));
@@ -717,20 +733,46 @@ export function buildVehicle(design) {
   const triangles = skin(d, shell, body);
   const plates = { front: frontFace(d, wrapper(d, triangles, 'front', body, lamps)), rear: rearFace(d, wrapper(d, triangles, 'rear', body, lamps), shell) };
   const z = x => d.L / 2 - x, { width, belt, top, roofWidth } = shell;
+  const trim = (p,n,kind) => body.vertex(p,n,TONE[kind],FINISH[kind],kind==='paint'?1:0);
+  frontWipers(trim,shell);
+  function accent(side,from,to,height,thickness,kind,door) {
+    const steps=Math.ceil((to-from)/.21);
+    let previous;
+    for(let i=0;i<=steps;i++){
+      const x=lerp(from,to,i/steps),y=height(x);
+      const edge=dy=>[side*(shell.sideAt(x,y+dy)+.012),y+dy,z(x)];
+      const next=[edge(0),edge(thickness)];
+      if(previous) {
+        const [a,b]=previous,[c,e]=next;
+        const normal=unit([side,.24,0]);
+        for(const p of side===1?[a,c,e,a,e,b]:[a,e,c,a,b,e])body.vertex(p,normal,TONE[kind],FINISH[kind],0);
+        if(door) {
+          const start=body.index.length/3;
+          body.panels[start-2]=door;body.panels[start-1]=door;
+        }
+      }
+      previous=next;
+    }
+  }
   for (const side of [-1, 1]) {
     // Door mirrors, on a short arm from the corner of the glass.
     const mx = d.cowl + .2, my = belt(mx) + .09;
     const mirrorStart = body.index.length/3, door = EXTERIOR_PARTS.indexOf(side > 0 ? 'left' : 'right');
-    solid(body, new THREE.SphereGeometry(1, 8, 6), d.mirrorKind ?? 'paint', place(side * (width(mx) + .085), my, z(mx), .1, .062, .055));
+    mirrorHousing(trim,side,width(mx)+.106,my,z(mx),d.mirrorKind ?? 'paint');
     solid(body, new THREE.BoxGeometry(.1, .025, .05), 'gloss', place(side * (width(mx) + .0), my - .03, z(mx), 1, 1, 1));
     for (let i=mirrorStart; i<body.index.length/3; i++) body.panels[i] = door;
     // A handle on each door, just under the belt line.
     const doors = d.doors === 2 ? [shell.cuts[1]] : [shell.cuts[1], shell.cuts[2]];
-    for (const c of doors) {
+    for (const [i,c] of doors.entries()) {
       const hx = c - .17, hy = lerp(shell.floor(hx), belt(hx), .76), start = body.index.length/3;
-      solid(body, new THREE.BoxGeometry(.022, .03, .17), d.handles ?? 'paint', place(side * (width(hx) * .985 + .004), hy, z(hx), 1, 1, 1));
+      const grip=shell.sideAt(hx,hy);
+      doorPull(trim,side,grip,hy,z(hx),d.handles ?? 'paint');
       if (c === doors[0]) for (let i=start; i<body.index.length/3; i++) body.panels[i] = door;
+      const from=Math.max(shell.cuts[i],shell.glass.dlo[0]),to=Math.min(c,shell.glass.dlo[1]);
+      if(to>from)accent(side,from+.007,to-.007,x=>belt(x)-.029,.013,d.blackRoof?'gloss':'silver',i===0?door:0);
     }
+    const rockerA=d.FO+d.arch+.044,rockerB=d.FO+d.WB-d.arch-.044;
+    if(rockerB>rockerA)accent(side,rockerA,rockerB,x=>shell.floor(x)+.042,.031,'trim',0);
     if (d.rails && !d.cargo) {
       const from = d.header + .12, to = d.rearD - .12;
       for (let k = 0; k < 3; k++) {
@@ -749,14 +791,24 @@ export function buildVehicle(design) {
   // Where a patrol car's light bar sits, and anything else that stands on the roof amidships.
   const barAt = d.L / 2 + .2, roof = top(barAt);
   if (d.livery === 'taxi') {
-    // The roof light over the front seats, and the band of squares along the doors.
-    const at = Math.min(d.header + .32, d.rearD - .2), y = top(at);
-    solid(body, new THREE.BoxGeometry(.66, .05, .32), 'check', place(0, y + .018, z(at), 1, 1, 1));
-    solid(lamps, new THREE.BoxGeometry(.58, .11, .26), 'cab', place(0, y + .095, z(at), 1, 1, 1));
-    const from = shell.cuts[0] + .1, to = shell.cuts.at(-1) - .06, squares = Math.max(4, Math.round((to - from) / .13));
-    for (const side of [-1, 1]) for (let k = 0; k < squares; k += 2) {
-      const at2 = lerp(from, to, (k + .5) / squares), y2 = lerp(shell.floor(at2), belt(at2), .55);
-      solid(body, new THREE.BoxGeometry(.012, .1, (to - from) / squares), 'check', place(side * (shell.sideAt(at2, y2) + .002), y2, z(at2), 1, 1, 1));
+    const at=Math.min(d.header+.32,d.rearD-.2);
+    const finishes={steel:'silver',rubber:'dark',ink:'dark',trim:'trim',paint:'paint'};
+    const emit=(p,n,material)=>{
+      const kind=finishes[material];
+      if(material==='cab')lamps.vertex(p,n,TONE.cab);
+      else body.vertex(p,n,TONE[kind],FINISH[kind],kind==='paint'?1:0);
+    };
+    plates.cab=cabTop(top(at),z(at),emit);
+    const [front,pillar]=shell.cuts, middle=(front+pillar)*.5;
+    const badge=lerp(shell.floor(middle),belt(middle),.51);
+    const scale=Math.min(1.08,(pillar-front)*1.26,(belt(middle)-shell.floor(middle))*1.62);
+    for(const side of [-1,1]){
+      const start=body.index.length/3,door=EXTERIOR_PARTS.indexOf(side>0?'left':'right');
+      cabDoor((u,v,offset)=>{
+        const x=middle+side*u,y=badge+v;
+        return [side*(shell.sideAt(x,y)+offset),y,z(x)];
+      },emit,side,scale);
+      for(let i=start;i<body.index.length/3;i++)body.panels[i]=door;
     }
   }
   if (d.livery === 'police' || d.livery === 'emergency-service') {

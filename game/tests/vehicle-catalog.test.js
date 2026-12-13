@@ -144,7 +144,12 @@ test('every intact car pane shares one tint at every detail level', () => {
   const models = [null, generateVehicle(designFor('Toyota', 'RAV4', 2021, 'suv')), decodeVehicleMesh(bufferFor(art[0].url), art[0])];
   const triangles = meshes => meshes.flatMap(mesh => {
     const indices = mesh.geometry.index.array, faces = [];
-    for (let i = 0; i < indices.length; i += 3) faces.push(`${indices[i]},${indices[i + 1]},${indices[i + 2]}`);
+    // Only triangles in the colour pass. A second index range is used
+    // exclusively during the shadow draw.
+    const {start,count}=mesh.geometry.drawRange;
+    const end=Math.min(indices.length,start+count);
+    assert.ok(end>start && (end-start)%3===0);
+    for (let i = start; i < end; i += 3) faces.push(`${indices[i]},${indices[i + 1]},${indices[i + 2]}`);
     return faces;
   }).sort();
   for (const model of models) {
