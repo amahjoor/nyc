@@ -29,6 +29,11 @@ test('bakeries, bagel shops, doughnut counters and parlours keep accessible case
     const glass=r.things.find(t=>t.shape==='showcase');
     assert.ok(base&&glass&&r.things.some(t=>t.shape==='breadrack'),id);
     axes.add(Boolean(glass.face[0]));
+    if(r.finish.bar.sideBar){
+      for(const t of r.things.filter(t=>['chair','booth','table'].includes(t.shape))){
+        assert.ok(t.b+t.d/2<=r.depth-1.84,id+' oven access');
+      }
+    }
     const buys=pastryTrays(r,glass);
     assert.ok(buys.length>1,id);
     for(const {name,price,card} of buys){

@@ -143,7 +143,9 @@ export function bakehouse(r){
     t.cafeSet=true;
     for(const s of [-1,1])r.seat(x,z+s*.609,0,-s,0,seat,bench?.747:.401,bench?.453:.394,.451,bench?'booth':'chair');
   };
-  const tableEnd=sideBar?d-.779:b-.864;
+  // Keep the oven doors and the working strip across the rear line
+  // clear even when the chair nearest the oven has a customer.
+  const tableEnd=sideBar?end:b-.864;
   const tableSide=-sign;
   const minWidth=sideBar?(fountain?5.51:4.807):4.356;
   if(w>minWidth){
