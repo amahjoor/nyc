@@ -73,7 +73,6 @@ export { CEILING };
 
 const WOOD = '#6b4a32', STEEL = '#8d9498', DARK = '#23272b', WHITE = '#e6e3da', GLASS = '#a9cbd8', BLACK = '#17191b';
 const GOODS = ['#c8452e', '#e0b23a', '#3f7d4e', '#2f5f9e', '#d9d4c2', '#8a4b9e', '#e07b2a', '#3aa0a0'];
-const CLOTH = ['#1f2a44', '#7a1f2a', '#d9d2c0', '#2f5a45', '#c9a23f', '#3a3a40', '#b65a7a', '#5f7fa8'];
 
 // Each manner of room, furnished with what the tools below put down. `r` is
 // the room being made: its half-width, depth, the place's own number, and
@@ -112,14 +111,6 @@ const STYLES = {
     r.add(-r.half + 1.2, 1.9, 2.0, .7, 1.0, WHITE); r.staff(-r.half + 1.2, 1.15, 0, 1);
     r.aisles(-r.half + 1.0, r.half - .7, 3.6, r.depth - 2.8, 1.8);
     r.add(0, r.depth - 1.5, r.width - 1.4, .7, 1.15, WHITE); r.add(0, r.depth - .3, r.width - .4, .5, 2.2, '#dfe5e8'); r.panel(0, 0, r.width - 1.6, .45, 2.4, '#b0303a', .56); r.staff(0, r.depth - .9, 0, -1);
-  },
-  // Dry cleaners: a counter across the room, and the clothes in their bags on a rail behind it.
-  cleaners(r) {
-    r.floor = '#9c988c'; r.wall = '#e9e6dc';
-    const back = Math.min(r.depth - 1.2, 4.2);
-    r.add(0, back - 1.2, r.width - 1.6, .7, 1.05, WHITE); r.staff(0, back - .5, 0, -1);
-    for (let row = 0; row * .7 + back + .3 < r.depth - .3; row++) { const b = back + .3 + row * .7; r.add(0, b, r.width - .6, .05, .04, STEEL, 2.0, false); for (let a = -r.half + .5; a < r.half - .4; a += .34) r.add(a, b, .28, .1, 1.2, row % 2 ? '#dfe6ea' : CLOTH[(r.seed + Math.round(a * 3)) % CLOTH.length], .78, false); }
-    r.add(-r.half + .7, 1.6, .5, 1.6, .45, '#3f4a5a');
   },
   // Take-out: the counter straight ahead under a lit menu, the kitchen behind it, a fridge of drinks, a few seats.
   takeout(r) {

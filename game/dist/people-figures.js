@@ -1,4 +1,5 @@
 import {counterShade,counterHands} from './counter-shade.js';
+import {fitPress} from './press-motion.js';
 import {monitorFit} from './headphones.js';
 import {danceStep,mixRecords} from './music-motion.js';
 import {createPhoneChecks,fitStreetPhone} from './street-phone.js';
@@ -551,6 +552,14 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
           monitorFit(entry,pose,matrix,props);
         }
         else if(playing)danceStep(entry.rig,pose,actor.dancing,dailyTime);
+        else if(pressing){
+          const iron=fitPress(entry.rig,pose,actor.pressing,matrix,dailyTime);
+          props.add('prepIron',iron.point,heading,iron.rotation);
+          for(const dz of [-.051,.051]){
+            const base=new THREE.Vector3(0,-.093,dz).applyQuaternion(iron.rotation).add(iron.point);
+            counterShade(room,base,.073);
+          }
+        }
         else if(repair){
           const tool=fitWheelWork(entry.rig,pose,actor.wheel,matrix,dailyTime);
           props.add('prepPolish',tool.point,heading,tool.rotation);

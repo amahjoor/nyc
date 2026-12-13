@@ -1,3 +1,4 @@
+import {cleaners,laundromat,tailor} from './garment-care.js';
 import {riceHouse} from './noodle-houses.js';
 import {sliceShop} from './pizzerias.js';
 import {dealerPlans} from './dealer-plans.js';
@@ -527,6 +528,7 @@ const DRESS = {
 
 /** Manners of room this module furnishes by itself, for kinds of place interiors.js gave a room shared with others. */
 const OWN = {
+  cleaners,laundromat,tailor,
   sushi:riceHouse,
   pizza:sliceShop,
   ...BUSINESS_ROOMS, ...NEIGHBORHOOD_ROOMS, ...dealerPlans,

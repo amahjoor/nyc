@@ -10,6 +10,19 @@ const vessel=(r,base,h,x,y,color)=>[new LatheGeometry([[0,0],[base,0],[r,h],[r-.
 const bottle=color=>[cylinder(.035,.035,.15,0,0,0,color),cylinder(.014,.035,.036,0,.093,0,color),cylinder(.014,.014,.069,0,.145,0,color)];
 const spoon=(radius,length)=>[pin(.006,length),oval(0,-length*.82,.008,radius,.012,radius*1.25,steel)];
 const tools={
+  // The grip is 12 cm above the sole. Both are measured from the
+  // same point used by the presser's wrist solve.
+  prepIron:()=>[
+    oval(0,-.112,.012,.063,.008,.124,steel),
+    box(.105,.017,.16,0,-.104,-.026,dark),
+    oval(0,-.084,.009,.06,.031,.118,0x32798e),
+    box(.089,.075,.037,0,-.06,-.082,0x405763),
+    box(.039,.067,.028,0,-.028,-.068,0x1d2934),
+    box(.035,.081,.033,0,-.033,.077,0x1d2934),
+    box(.033,.028,.154,0,0,.005,0x1d2934),
+    cylinder(.027,.029,.016,0,-.052,.016,0xede6d6),
+    box(.024,.013,.019,0,.015,.054,0xdd4330),
+  ],
   prepPolish:()=>[
     [new CylinderGeometry(.097,.094,.017,20).rotateX(Math.PI*.5).translate(0,0,.004),0xeda328],
     [new CylinderGeometry(.089,.091,.017,20).rotateX(Math.PI*.5).translate(0,0,-.011),0x264664],

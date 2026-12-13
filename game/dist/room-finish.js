@@ -1,4 +1,5 @@
 import {bindCounterShades,COUNTER_UNIFORMS,COUNTER_SHADE} from './counter-shade.js';
+import {garmentFloor,garmentWall} from './garment-finish.js';
 import {noodleFloor,noodleWall} from './noodle-finish.js';
 import {nightFloor,nightWall} from './nightlife-finish.js';
 import {comedorFloor,comedorWall} from './comedor-finish.js';
@@ -105,6 +106,7 @@ function paintFloor(ctx, room, right, random) {
   if(finish.studio)studioFloor(ctx,room,random);
   if(finish.diner)dinerFloor(ctx,room,random);
   if(finish.cafe)cafeFloor(ctx,room);
+  if(finish.care)garmentFloor(ctx,room,random);
   if(finish.noodle)noodleFloor(ctx,room,random);
   if(finish.night)nightFloor(ctx,room,random);
   if(finish.comedor)comedorFloor(ctx,room,random);
@@ -264,6 +266,7 @@ function botanicalPrints(ctx, span, f) {
 }
 
 function paintWall(ctx, room) {
+  if(room.finish.care)return garmentWall(ctx,room,room.width,0,inscription);
   if(room.finish.noodle)return noodleWall(ctx,room,room.width);
   if(room.finish.night)return nightWall(ctx,room,room.width);
   if(room.finish.comedor)return comedorWall(ctx,room,room.width);
@@ -317,6 +320,7 @@ function paintWall(ctx, room) {
 // The side walls carry the wayfinding seen at eye level. At a corner the
 // painted wall starts after the last pane of the shop window.
 function paintSide(ctx, room, side, span) {
+  if(room.finish.care)return garmentWall(ctx,room,span,side,inscription);
   if(room.finish.noodle)return noodleWall(ctx,room,span,side);
   if(room.finish.night)return nightWall(ctx,room,span,side);
   if(room.finish.comedor)return comedorWall(ctx,room,span,side);

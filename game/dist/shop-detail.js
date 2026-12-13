@@ -1,3 +1,5 @@
+import {garmentDetails,garmentFixture} from './garment-detail.js';
+import {laundryMotion} from './laundry-motion.js';
 import {noodleDetails,noodleFixture} from './noodle-detail.js';
 import {nightFixture,nightDetails} from './nightlife-detail.js';
 import {serveHot} from './lunch-line.js';
@@ -295,7 +297,8 @@ export function shopDetails(room,y) {
   const fitted=new Set(room.shopScenes?.flatMap(p=>p.fixtures||[]));
   const cafe=room.finish?.cafe;
   const newBar=cafe && cafe!=='roast';
-  if(room.finish?.noodle)noodleDetails(model,room);
+  if(room.finish?.care)garmentDetails(model,room);
+  else if(room.finish?.noodle)noodleDetails(model,room);
   else if(room.finish?.night)nightDetails(model,room,turns);
   else if(room.finish?.comedor)comedorDetails(model,room,turns);
   else if(room.finish?.pizza)sliceDetails(model,room);
@@ -333,6 +336,7 @@ export function shopDetails(room,y) {
         drinkCase(model,t,room.finish,crystal,panes);
         return true;
       }
+      if(room.finish?.care && garmentFixture(model,t,room,crystal,turns))return true;
       if(room.finish?.noodle && noodleFixture(model,t,room))return true;
       if(room.finish?.night && nightFixture(model,t,room,crystal,turns))return true;
       if(room.finish?.comedor && comedorFixture(model,t,room))return true;
@@ -377,7 +381,7 @@ export function shopDetails(room,y) {
         furniture.add(plates);
       }
       if(servings.length)this.bySlice=caseOrders(room,y,servings,furniture);
-      if(turns.length)this.spin=turnFixtures(room,turns,furniture);
+      if(turns.length)this.spin=room.finish?.care?laundryMotion(room,y,turns,furniture):turnFixtures(room,turns,furniture);
       if(panes.length)this.slide=coolerDoors(room,panes,furniture,glasses);
       return furniture;
     },

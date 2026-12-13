@@ -69,6 +69,11 @@ export function populateShop(view, tones) {
   for (const spot of room.staff) person(spot, false);
   if(room.finish?.console)musicians(room,view.actors,view.floor,person,random);
   for(const actor of view.actors){
+    const board=actor.spot.board;
+    if(board){
+      const [x,z]=roomPoint(room,board.a,board.b);
+      actor.pressing={x,z,y:view.floor+board.h,phase:random()*9};
+    }
     const work=actor.spot.wheel;
     if(!work)continue;
     const [x,z]=roomPoint(room,work.a,work.b);

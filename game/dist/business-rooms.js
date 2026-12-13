@@ -205,26 +205,6 @@ function gym(r, prop) {
   }
 }
 
-function laundromat(r, prop) {
-  r.floor = '#c1c9c5'; r.wall = '#e0e9e2';
-  r.finish = { floor: 'tile', feature: '#38686c', ink: '#f6f2d9', accent: '#aad5c8', title: placeName(r.place), line: 'WASH   •   DRY   •   FOLD', zones: ['WASHERS', 'DRYERS'] };
-  const deskA = r.half - .93;
-  r.add(deskA, r.depth - 1.38, 1.55, .66, .96, '#518987');
-  r.staff(deskA, r.depth - .66, 0, -1);
-  for (let b = .93; b < r.depth - .47; b += 1.0)
-    prop('laundryMachine', -r.half + .54, b, .95, .88, 1.12, '#c8d0ce', { face: [1, 0] });
-  for (let b = 1.0; b < r.depth - 2.3; b += 1.04)
-    prop('laundryMachine', r.half - .55, b, .96, .93, 2.05, '#d6d8cf', { face: [-1, 0], stacked: true });
-  if (r.depth > 5.7 && r.width >= 4.8) {
-    const a = r.width > 6 ? -.55 : 0, b = r.depth - 2.6;
-    r.add(a, b, 1.10, 1.5, .86, '#c3ad91', 0, true, 'table');
-    for (let i = 0; i < 3; i++) r.add(a + .21, b + .21, .44, .34, .048, i === 1 ? '#c1d1cf' : '#f1ede1', .86 + i * .05, false);
-    prop('laundryCart', a, b - 1.25, .62, .8, .82, '#b7bfbc');
-    prop('soapVendor', -r.half + 1.69, r.depth - .35, .75, .56, 1.60, '#578783');
-    if (r.width >= 6.8) r.seat(.12, r.depth - .36, 0, -1, 0, '#687f80', 1.45, .50);
-  }
-}
-
 function postoffice(r, prop) {
   r.floor = '#aaa9a2'; r.wall = '#dddcd3';
   r.finish = { floor: 'tile', feature: '#263e54', ink: '#f4f0e4', accent: '#c86055', title: placeName(r.place), line: 'RETAIL SERVICES', zones: ['PACKING TABLE', 'PO BOXES'] };
@@ -289,5 +269,5 @@ function diningRoom(r,prop) {
     prop('placeSetting',r.half-1.42,b,.65,.53,.12,'#e8e2d2',{y:.74,solid:false});
   }
 }
-export const BUSINESS_ROOMS={bank,waiting,gym,laundromat,postoffice,coffee,shoes,clothes:apparel,
+export const BUSINESS_ROOMS={bank,waiting,gym,postoffice,coffee,shoes,clothes:apparel,
   diner:luncheonette,fine:diningRoom};

@@ -105,20 +105,4 @@ function serviceShop(r, prop) {
   prop('mailSupplies', -r.half + .94, r.depth - .32, 1.57, .53, 1.66, '#71818a');
 }
 
-function tailor(r, prop) {
-  r.floor = '#aa8b71'; r.wall = '#ede3ce';
-  r.finish = { floor: 'wood', feature: '#485e58', accent: '#bc9362', ink: '#f7efda',
-    title: placeName(r.place), line: 'ALTERATIONS & FITTINGS', zones: [] };
-  const desk = r.half - 1.08, back = r.depth - 1.38;
-  r.add(desk, back, 1.82, .74, .87, '#946f52', 0, true, 'table');
-  prop('sewingMachine', desk + .37, back, .56, .26, .37, '#c3c5b8', { y: .87, solid: false, face: [0, 1] });
-  r.staff(desk, back + .73, 0, -1);
-  const rail = -r.half + .54;
-  prop('garmentRail', rail, 1.16, .64, 1.64, 1.52, '#797574', { face: [1, 0] });
-  for (const [i, tint] of ['#3d4957', '#aa835f', '#566659'].entries())
-    prop('shirt', rail, .75 + i * .41, .31, .61, .71, tint, { y: .81, solid: false, face: [1, 0] });
-  prop('fittingRoom', -r.half + .69, r.depth - .68, 1.23, 1.21, 2.18, '#756553');
-  if (back > 3.3) r.seat(r.half - .47, 1.16, -1, 0, 0, '#67776c', .60, .59);
-}
-
-export const NEIGHBORHOOD_ROOMS = { workshop: garageRoom, copyshop: serviceShop, tailor, bar: nightlife, club: nightlife };
+export const NEIGHBORHOOD_ROOMS = { workshop: garageRoom, copyshop: serviceShop, bar: nightlife, club: nightlife };
