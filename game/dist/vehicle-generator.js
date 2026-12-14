@@ -933,8 +933,10 @@ export function generateVehicle(spec) {
   const panels = new Uint8Array(geometry.index.count/3);
   panels.set(built.body.panels);
   geometry.userData.panels = panels;
+  const {screen,band}=built.shell.glass;
+  const sill=built.shell.top(screen[0]+band(screen));
   return { id: spec.id, body: geometry, lamps: built.lamps.geometry(), wheels: spec.wheels || designWheels(built.design), roof: built.roof, plates: built.plates,
-    layout: { width: built.design.W/2, height: built.design.H, mirror: built.mirror,
+    layout: { sill, width: built.design.W/2, height: built.design.H, mirror: built.mirror,
       singleCab: built.design.shape === 'pickup' && built.design.doors === 2,
       belt: Math.min(built.shell.belt(built.shell.cuts[0]),built.shell.belt(built.shell.cuts[1])),
       hinge: built.design.L/2-built.shell.cuts[0],

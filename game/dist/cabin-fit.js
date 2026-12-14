@@ -38,14 +38,21 @@ function roofStrip(geometry,x,centre,H){
   return z=>strip[Math.round((z-start)/step)]||H*.92;
 }
 
-export function measureCabin(geometry,{width,height,hinge,latch}){
+export function measureCabin(geometry,{width,height,hinge,latch,sill}){
   if(profiles.has(geometry))return profiles.get(geometry);
-  const span=hinge-latch,sx=width/.93,sy=height/1.44;
+  // Much of an SUV's extra height is beneath the floor. Raise the
+  // seat and floor together instead of stretching the wheel, dash and
+  // doors until the driver's eyes barely reach the windshield sill.
+  const bodyScale=height/1.44,sy=Math.min(bodyScale,1.04);
+  const span=hinge-latch,sx=width/.93;
   const z0=latch+.36*span,sz=Math.min(1.16,span/1.2);
   const top=roofStrip(geometry,.39*sx+.108,z0,height);
   // The forward samples leave room to look down towards the dashboard.
   const clearance=z=>Math.min(top(z-.14)+.046,top(z),top(z+.14)+.022,top(z+.285)+.128,top(z+.44)+.225);
-  const standard=.56*sy;
+  // Tall delivery vans have a low cowl and a great deal of space above
+  // the head. Use the base of the windshield to limit the floor rise.
+  const base=.56*bodyScale;
+  const standard=base+clamp((sill ?? 0)-.49*sy-base,0,.59*(bodyScale-sy));
   let score=-Infinity,z=z0;
   for(let i=0;i<=18;i++){
     const shift=i*.025,front=z0-shift;

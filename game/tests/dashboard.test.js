@@ -100,3 +100,31 @@ test('seat dials and street guidance share a single texture with a bounded lifet
   group.remove(mesh);
   assert.equal(detail.panel,null);
 });
+
+test('the driver can see the horizon over the controls in tall pickups, delivery vans and high sill SUVs',()=>{
+  const camera=new THREE.PerspectiveCamera(),ray=new THREE.Raycaster();
+  for(const row of [['Ford','F-250',1999,'pickup'],['Hummer','H2',2003,'suv'],['Hummer','H3',2006,'suv'],
+    ['Land Rover','Defender',1990,'suv'],['Toyota','Sequoia',2008,'suv'],['Mercedes-Benz','Sprinter',2007,'van'],
+    ['Nissan','NV',2012,'van'],['Honda','Civic',2020,'sedan']]){
+    const model=generateVehicle(designFor(...row)),mesh=createCar({model,shape:row[3]});
+    const detail=mesh.userData.detail;
+    mesh.updateMatrixWorld(true);
+    for(const height of [1.55,1.76,2.02]){
+      placeDriverCamera(camera,mesh,0,0,null,0,height);
+      ray.set(camera.position,new THREE.Vector3(0,0,1));
+      const who=row[1]+' at '+height;
+      assert.ok(ray.intersectObject(detail.pieces.windshield,false).length,who+' misses glass');
+      assert.equal(ray.intersectObject(detail.steeringWheel.parent,true).length,0,who+' sightline blocked');
+    }
+    // Check the sides of the crash rail as well as the middle. The
+    // windshield is narrower and rolls down toward the two A-pillars.
+    const cabin=detail.steeringWheel.parent;
+    const shell=new THREE.Mesh(model.body,new THREE.MeshBasicMaterial({side:THREE.DoubleSide}));
+    for(const x of [-.76,0,.76]){
+      const corner=cabin.localToWorld(new THREE.Vector3(x,.95,.689));
+      ray.set(corner,new THREE.Vector3(0,1,0));
+      assert.ok(ray.intersectObject(shell,false).length,row[1]+' rail outside shell');
+    }
+    shell.material.dispose();
+  }
+});

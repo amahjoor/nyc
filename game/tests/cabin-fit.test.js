@@ -19,7 +19,7 @@ const human=createHuman(JSON.parse(read('human/human.json')),binary('human/body.
 import {designFor} from '../dist/vehicle-designs.js';
 import {generateVehicle} from '../dist/vehicle-generator.js';
 import {exteriorSupport} from '../dist/vehicle-assets.js';
-const roster=[['Chevrolet','Corvette',2024,'coupe'],['Ford','Mustang',2023,'coupe'],['Honda','Civic',2020,'sedan'],['Toyota','Camry',2019,'sedan'],['Toyota','RAV4',2018,'suv'],['Ford','F-150',2022,'pickup'],['Nissan','NV200',2018,'minivan'],['Mercedes-Benz','Sprinter',2018,'van'],['Porsche','911',2022,'coupe'],['Mazda','MX-5',2016,'coupe'],['MINI','Cooper',2016,'hatchback']];
+const roster=[['Chevrolet','Corvette',2024,'coupe'],['Ford','Mustang',2023,'coupe'],['Honda','Civic',2020,'sedan'],['Toyota','Camry',2019,'sedan'],['Toyota','RAV4',2018,'suv'],['Ford','F-150',2022,'pickup'],['Nissan','NV200',2018,'minivan'],['Mercedes-Benz','Sprinter',2018,'van'],['Porsche','911',2022,'coupe'],['Mazda','MX-5',2016,'coupe'],['MINI','Cooper',2016,'hatchback'],['Ford','F-250',1999,'pickup'],['Hummer','H2',2003,'suv'],['Land Rover','Defender',1990,'suv']];
 
 // Measure the posed skin against the same triangles that form the roof
 // and glass, including the rounding in the crowd shader's half-float rows.
@@ -75,7 +75,7 @@ test('the roof and sloping glass clear short and tall drivers, leaning drivers a
 
 test('both hands turn with the rim without folding the wrists or pushing the elbows through the doors',()=>{
   const bodies=[1.55,1.76,2.02].map(height=>human.build({height},{detail:'near'}).rig);
-  for(const model of [roster[0],roster[2],roster[3],roster[4],['Ford','Transit',2020,'van']]){
+  for(const model of [roster[0],roster[2],roster[3],roster[4],...roster.slice(-3),['Ford','Transit',2020,'van']]){
     const car=generateVehicle(designFor(...model));
     const profile=measureCabin(car.body,car.layout);
     for(const rig of bodies)for(const turn of [-1.62,-1.17,-.82,-.4,0,.37,.79,1.14,1.62]){
