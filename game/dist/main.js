@@ -25,6 +25,7 @@ import { headlightSetting } from './vehicle-lights.js';
 import { updateChaseHeight, clearTraffic } from './vehicle-presentation.js';
 import { neighborhoodShops } from './block-shops.js';
 import { mercerShops, MERCER_STREET } from './mercer.js';
+import { createRearView } from './rear-view.js';
 import { cabinSeatPoint, placeDriverCamera, seatPlayer } from './driver-cabin.js';
 import { createSwitchShot, LEVELS, levelsFor, ceilingFor, groundReach, SHOT_FOV, DRIFT } from './switch-shot.js';
 import { detailView, viewFromAbove } from './detail-view.js';
@@ -4903,6 +4904,17 @@ async function boot() {
     image.onload=()=>water.setContext(image,manifest);
     image.src=manifest.url;
   }).catch(()=>{});
+  const rearView=createRearView();
+  gfx.passes.push((renderer,scene,camera)=>{
+    const id=sim.player.vehicleId;
+    const mesh=id && firstPersonActive() && !mapOpen && !phoneCameraActive() && carModels.get(id);
+    rearView.render(renderer,camera,mesh?.visible ? {
+      mesh,car:sim.cars.find(c=>c.id===id),cars:sim.cars,people:crowd?.people,buses:streetBuses?.roadBuses,
+      modelFor:car=>carModels.get(car.id)?.userData.model||vehicleMeshes.forCar(car),
+      roads:sim.city.roads,wallCount:graphicsQuality==='lite'?0:gfx.reflections?.count,
+      fog:gfx.fog.color,quality:graphicsQuality,time:gfx.elapsed,
+    }:null);
+  });
   gfx.passes.push((renderer,scene,camera)=>water.renderMirror(renderer,scene,camera,{enabled:(graphicsQuality==='balanced'||graphicsQuality==='high')&&!gfx.indoors&&(Boolean(viewOverride)||!cityView),scale:graphicsQuality==='high'?.75:.5}));
   sim.moves=true;
   // The crowd answers for itself when a car hits it, and a death or an arrest is watched before what follows.

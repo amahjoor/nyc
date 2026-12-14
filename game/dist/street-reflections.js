@@ -207,6 +207,55 @@ export function bindReflections(shader) {
   shader.fragmentShader=reflection+shader.fragmentShader;
 }
 
+// A small mirror gives us enough pixels to draw the actual edges in
+// depth order. Four texture reads per vertex reuse the wall survey, even
+// when none of the corresponding buildings is in the forward frustum.
+export function createMirrorWalls(horizon){
+  const geometry=new THREE.InstancedBufferGeometry();
+  geometry.setAttribute('position',new THREE.Float32BufferAttribute([0,0,0, 1,0,0, 1,1,0, 0,1,0],3));
+  geometry.setIndex([0,1,2,0,2,3]);geometry.instanceCount=0;
+  const material=new THREE.ShaderMaterial({
+    side:THREE.DoubleSide,uniforms:{horizon},
+    vertexShader:`
+      uniform highp sampler2D blockWalls;
+      uniform vec3 blockOrigin;
+      varying vec4 bay;
+      varying vec2 facing;
+      varying vec3 world;
+      void main(){
+        int id=gl_InstanceID*4;
+        ivec2 at=ivec2(id%${SIZE},${SIZE}+id/${SIZE});
+        vec2 origin=texelFetch(blockWalls,at,0).rg;
+        vec2 axis=texelFetch(blockWalls,at+ivec2(1,0),0).rg;
+        vec2 extent=texelFetch(blockWalls,at+ivec2(2,0),0).rg;
+        vec2 info=texelFetch(blockWalls,at+ivec2(3,0),0).rg;
+        float x=extent.x*position.x, y=mix(-1.2,info.x,position.y);
+        bay=vec4(x,y,info.x,info.y);
+        facing=vec2(-axis.y,axis.x);
+        vec2 p=blockOrigin.xy+origin+x*axis;
+        world=vec3(p.x,y+extent.y,p.y);
+        gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
+      }`,
+    fragmentShader:`
+      uniform vec3 horizon;
+      varying vec4 bay;
+      varying vec2 facing;
+      varying vec3 world;
+      void main(){
+        vec3 toward=cameraPosition-world;
+        float d=length(toward);
+        vec2 n=dot(toward.xz,facing)<0.?-facing:facing;
+        vec3 face=reflectedWall(bay.x,max(bay.y,0.),bay.z,bay.w,n,.02+d*.0018);
+        face*=mix(.42,1.,smoothstep(-.3,.23,bay.y));
+        gl_FragColor=vec4(mix(face,horizon,smoothstep(18.,118.,d)*.82),1.);
+      }`
+  });
+  bindReflections(material);
+  const wall=new THREE.Mesh(geometry,material);
+  wall.name='Rear walls';wall.frustumCulled=false;
+  return wall;
+}
+
 export function reflectShop(material,room) {
   const outward=new THREE.Vector2(room.nx,room.nz);
   material.onBeforeCompile=shader=>{
