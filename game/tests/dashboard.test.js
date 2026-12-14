@@ -61,6 +61,42 @@ test('a short pickup keeps both the seats and parcel shelf out of the open bed',
   }
 });
 
+test('the open door lights only its own cabin and ground, then fades back to the shared trim',()=>{
+  const group=new THREE.Group(),mesh=createCar(),other=createCar();
+  const detail=mesh.userData.detail,cabin=detail.steeringWheel.parent;
+  const shared=other.userData.detail.steeringWheel.parent.material;
+  assert.equal(cabin.material,shared);
+  const car={doorOpen:.95,doorSide:1,x:2,z:4,angle:.6,speed:0};
+  group.add(mesh,other);
+  updateCarVisuals(mesh,car,.12,{night:true});
+  const lit=detail.courtesy;
+  assert.ok(lit && lit.lit===cabin.material && lit.lit!==shared);
+  const gain=lit.lit.userData.courtesy;
+  assert.ok(gain.value>.8);
+  assert.equal(shared.userData.courtesy.value,0);
+  const x=lit.bulb.position.x;
+  assert.ok(x>detail.width && lit.pool.position.x===x);
+  car.doorOpen=.46;
+  updateCarVisuals(mesh,car,.08,{night:true});
+  assert.ok(lit.bulb.position.x<x && lit.bulb.position.x>detail.width);
+  car.doorSide=-1;
+  updateCarVisuals(mesh,car,.08,{night:true});
+  assert.ok(lit.bulb.position.x<-detail.width);
+  car.doorOpen=0;
+  const before=gain.value;
+  updateCarVisuals(mesh,car,.17);
+  assert.equal(lit.pool.visible,false);
+  assert.ok(gain.value<before && gain.value>0);
+  updateCarVisuals(mesh,car,2);
+  assert.equal(cabin.material,shared);
+  assert.equal(lit.pool.parent,null);
+  car.doorOpen=1;
+  updateCarVisuals(mesh,car,.1,{night:true});
+  group.remove(mesh);
+  assert.equal(detail.courtesy,null);
+  assert.equal(cabin.material,shared);
+});
+
 test('seat dials and street guidance share a single texture with a bounded lifetime',t=>{
   const old=globalThis.document,labels=[],calls=[];
   t.after(()=>{if(old===undefined)delete globalThis.document;else globalThis.document=old;});

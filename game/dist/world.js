@@ -1,3 +1,4 @@
+import { closeCourtesy, updateCourtesy } from './courtesy-light.js';
 import {INSIDE_GRIP} from './door-hardware.js';
 import {closeWipers,updateWipers} from './cabin-rain.js';
 import {closePanel,updatePanel} from './dashboard.js';
@@ -810,7 +811,7 @@ export function createCar({ unit = 'patrol', type = 'sedan', color: tint = 0xbcc
   group.userData.contactShell=built.body;
   const chassis = new THREE.Group();
   const detail = group.userData.detail = fitExterior(chassis, built, model ? modelPaints.get(tint) : carPaint);
-  group.addEventListener('removed', () => { closePanel(detail); closeWipers(detail); releaseCrumple(detail); });
+  group.addEventListener('removed', () => { closePanel(detail); closeWipers(detail); closeCourtesy(detail); releaseCrumple(detail); });
   // Its own number, front and back, unless it is from a state that issues one plate.
   const plates = detail.plates = createPlateMesh(built, plate || plateFor({ id: seed, type, color: '#' + new THREE.Color(tint).getHexString() }));
   chassis.add(plates); group.userData.plate = plates.userData.plate; group.userData.rims = rims;
@@ -887,6 +888,7 @@ export function updateCarVisuals(mesh, car, dt, display=null) {
   if(display || mesh.userData.detail.panel)updatePanel(mesh.userData.detail,car,dt,display);
   if(display?.rain || mesh.userData.detail.wipers)updateWipers(mesh.userData.detail,car,dt,display?.rain);
   poseExterior(mesh.userData.detail, car);
+  if(display || mesh.userData.detail.courtesy)updateCourtesy(mesh.userData.detail,car,dt,display);
   mesh.userData.detail.lamps.visible = mesh.userData.detail.plates.visible = !car.destroyed;
   const signal = flashingSide(car);
   const headlights = effectiveHeadlights(car);

@@ -23,16 +23,24 @@ export function cabinMaterial(){
   texture.needsUpdate=true;
   const surface=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.76});
   surface.name='Cabin leather and satin trim';
-  surface.onBeforeCompile=shader=>{
+  // The roof lamp only reaches this cabin. Share the shader across all
+  // nearby cars and vary a single uniform on the lit upholstery.
+  surface.userData.courtesy={value:0};
+  surface.onBeforeCompile=function(shader){
     shader.uniforms.cabinGrain={value:texture};
-    const varying='varying vec2 cabinCoord;\n';
-    shader.vertexShader=varying+shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
-      cabinCoord=vec2(position.x+.53*position.y,position.z-.76*position.y)*4.2;`);
+    shader.uniforms.courtesy=this.userData.courtesy;
+    const varying='varying vec3 cabinCoord;\n';
+    shader.vertexShader=varying+'uniform float courtesy;\n'+shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+      vec3 fromLamp=(position-vec3(0.,1.32,.12))*vec3(.9,.88,.84);
+      cabinCoord.xy=vec2(position.x+.53*position.y,position.z-.76*position.y)*4.2;
+      cabinCoord.z=courtesy/(.48+dot(fromLamp,fromLamp));`);
     shader.fragmentShader=varying+'uniform sampler2D cabinGrain;\n'+shader.fragmentShader
       .replace('#include <color_fragment>',`#include <color_fragment>
         float metal=smoothstep(.11,.23,min(diffuseColor.r,diffuseColor.b));
-        float grain=(texture2D(cabinGrain,cabinCoord).r-.5)*(1.-metal);
+        float grain=(texture2D(cabinGrain,cabinCoord.xy).r-.5)*(1.-metal);
         diffuseColor.rgb*=1.+.25*grain;`)
+      .replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
+        totalEmissiveRadiance+=vec3(1.,.672,.405)*cabinCoord.z*(diffuseColor.rgb+.005);`)
       .replace('#include <metalnessmap_fragment>',`#include <metalnessmap_fragment>
         metalnessFactor=.59*metal;
         roughnessFactor=mix(.72+.19*grain,.37,metal);`);
