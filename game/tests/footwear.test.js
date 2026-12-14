@@ -20,6 +20,17 @@ test('dress shoes, sneakers, boots and flats can all be tried, bought and put ba
   assert.deepEqual(ownedWearables(sim),stock);
 });
 
+test('specialty stores offer appropriate samples and keep apparel out of shoe fittings',()=>{
+  for(const [name,style] of [['Foot Locker',/geobasket|dunks/],['New Balance',/new-balance/],
+    ['Vans',/ramones|dunk|bape/],['Bared Footwear',/flats/],['Aldo',/heel/],
+    ['Thursday Boot',/welt/],['Stadium Goods',/geobasket/]]){
+    const stock=fittingStock({kind:'shoes',name});
+    assert.ok(stock.every(t=>t.slot==='shoes' && models.has(t.design.shoes)),name);
+    assert.ok(stock.some(t=>style.test(t.sku)),name);
+    assert.deepEqual(stock,fittingStock({kind:'shoes',registeredName:name,name:'Alias'}));
+  }
+});
+
 const bytes=Uint8Array.from(readFileSync(new URL('../dist/assets/footwear.bin',import.meta.url)));
 const models=readFootwear(bytes.buffer);
 

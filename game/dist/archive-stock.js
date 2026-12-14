@@ -5,6 +5,7 @@
 // carry the designers they are known for, the resale shops carry a changing
 // handful of everything, and any other clothing shop keeps a rail of them. Prices are what an original sells for now.
 import { parodyLabel, punMode } from './business-puns.js';
+import {footwearLine,suitsShop} from './shoe-lines.js';
 import { ARCHIVE } from './archive-collection.js';
 
 const byId = new Map(ARCHIVE.map(piece => [piece.id, piece]));
@@ -108,7 +109,9 @@ export function archiveStock(place) {
   for (const [shop, count, dearest] of RESALE) if (shop.test(name)) {
     return { only: true, items: chosen(name, ARCHIVE_PIECES.filter(piece => piece.price <= dearest), count).map(archiveItem) };
   }
-  const [count, sold] = RAILS[kind] || [0];
+  const [count, eligible] = RAILS[kind] || [0];
+  const line=kind==='shoes' && footwearLine(name);
+  const sold=line?piece=>suitsShop(line,piece):eligible;
   const rail = count ? chosen(name, ARCHIVE_PIECES.filter(sold), count) : [];
   return rail.length ? { only: false, items: rail.map(archiveItem) } : null;
 }

@@ -188,10 +188,10 @@ function postoffice(r, prop) {
 function shoes(r, prop) {
   r.floor='#a6a098'; r.wall='#f1ede4'; r.light={color:0xfff8ec,power:75};
   r.finish={floor:'stone',feature:'#3c4345',accent:'#bb7953',ink:'#f4f1e9',title:placeName(r.place),line:'',zones:['FOOTWEAR','FITTING']};
-  const a=-r.half+.72, stock=fittingStock('shoes').slice(0,3);
+  const a=-r.half+.72, stock=fittingStock(r.place).slice(0,3);
   r.add(a,1.02,1.10,.67,.75,'#b9a38c');
   for(const [i,item] of stock.entries())
-    prop('sneaker',a+(i-1)*.32,1.02+(i%2)*.09,.30,.14,.18,item.design.shoeColour,{y:.75,solid:false,sku:item.sku,profile:item.design.shoes});
+    prop('sneaker',a+(i-1)*.32,1.02+(i%2)*.09,.30,.14,.18,item.design.shoeColour||'#464246',{y:.75,solid:false,sku:item.sku,profile:item.design.shoes});
   for (let b=2.19,i=0; b<r.depth-1.0; b+=3.13,i++) {
     prop('shoewall',-r.half+.19,b,.34,1.91,1.67,'#c9c1b5',{face:[1,0],y:.38,solid:false});
   }

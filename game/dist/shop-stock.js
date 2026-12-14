@@ -3,6 +3,7 @@
 import { barberCuts } from './barber-cuts.js';
 import { FASHION_LOOKS } from './fashion.js';
 import { archiveStock, archivePiece, archiveItem } from './archive-stock.js';
+import {footwearLine,everydayPair} from './shoe-lines.js';
 import { booksForSale } from './bookseller.js';
 const shirts = [
   { sku:'tee-chalk', name:'Cotton crew · Chalk', price:25, slot:'top', design:{top:'gallery-box-tee',topColour:'#dfd8ca'} },
@@ -98,6 +99,13 @@ export function fittingStock(place) {
   const own=recordShop(place)?albums:chain || stock[kind] || [];
   // A house's own shop and the resale shops sell only the archive collection; every other clothing shop has some of it beside its own lines.
   const found=archiveStock(place);
+  if(kind==='shoes' && name){
+    const line=footwearLine(name);
+    const shoes=found?.items.filter(item=>item.slot==='shoes')||[];
+    // A house may have just one archival pair, alongside everyday styles.
+    // Reserve the fitting bench for footwear even when the maker sells clothing.
+    return [...own.filter(t=>everydayPair(line,t.design.shoes)),...shoes];
+  }
   return found?found.only?found.items:[...own,...found.items]:own;
 }
 
