@@ -1,5 +1,6 @@
 // Forty-foot low-floor local bus. +Z is forward and −X faces the boarding curb.
 import * as THREE from './vendor/three.module.min.js';
+import {busWheels,wheelArch,AXLES,RADIUS} from './bus-wheels.js';
 import { Parts } from './transport-models.js';
 
 const navy=0x123c72, blue=0x1477b7, yellow=0xffcd49, steel=0x9ba6a9, white=0xe7e9e6;
@@ -8,7 +9,17 @@ const halfDoor=.64;
 
 function sideWall(body,windows,side,start,end) {
   const z=(start+end)/2, length=end-start, x=side*1.245;
-  body.box([x,.82,z],[.068,1.02,length],navy);
+  const skirt=[[start,1.33],[start,.31]];
+  for(const axle of AXLES)if(axle>start && axle<end){
+    skirt.push([axle-.562,.31]);
+    for(let i=0;i<=20;i++){
+      const a=i*Math.PI/20;
+      skirt.push([axle-.562*Math.cos(a),RADIUS+.562*Math.sin(a)]);
+    }
+    skirt.push([axle+.562,.31]);
+  }
+  skirt.push([end,.31],[end,1.33]);
+  body.plate(skirt,.068,navy,[x+.034,0,0]);
   body.box([side*1.28,1.16,z],[.009,.22,length],blue);
   body.box([side*1.284,1.31,z],[.009,.045,length],yellow);
   // Low sills and narrow black mullions let a rider see the street from the aisle.
@@ -71,7 +82,8 @@ export function createPassengerBusModel({createCanvas=()=>document.createElement
     for(const mesh of group.children){mesh.material=glazing;mesh.castShadow=false;}
     parent.add(group);
   }
-  body.box([0,.285,0],[2.54,.15,11.95],0x474d53);
+  const wheels=busWheels(root);
+  body.box([0,.285,0],[2.17,.15,11.95],0x474d53);
   body.box([0,2.85,0],[2.55,.16,11.94],white);
   body.box([0,3.035,-1.2],[1.77,.24,5.25],0xc8d0d2);
   for(let z=-3.3;z<1.1;z+=.34)body.box([0,3.158,z],[1.22,.009,.09],steel);
@@ -86,16 +98,7 @@ export function createPassengerBusModel({createCanvas=()=>document.createElement
       body.box([side*.74,1.33,z],[.069,.153,.067],yellow);
       body.box([side*.701,1.34,z],[.012,.067,.048],0xc84435);
     }
-    for(const z of [-3.76,2.63]){
-      const tire=new THREE.CylinderGeometry(.51,.51,.245,28);
-      body.add(tire,rubber,[side*1.196,.51,z],[0,0,Math.PI/2]);
-      const hub=new THREE.CylinderGeometry(.296,.296,.022,24);
-      body.add(hub,steel,[side*1.326,.51,z],[0,0,Math.PI/2]);
-      for(let i=0;i<8;i++){
-        const a=i*Math.PI/4;
-        body.box([side*1.34,.51+.185*Math.cos(a),z+.185*Math.sin(a)],[.015,.042,.041],black);
-      }
-    }
+    for(const z of AXLES)wheelArch(body,side,z);
     const wallSpans=side<0?[[-5.94,5.93]]:[[-5.94,-1.8-halfDoor],[-1.8+halfDoor,4-halfDoor],[4+halfDoor,5.93]];
     for(const [a,b] of wallSpans)sideWall(body,windows,side,a,b);
     body.plate([[-5.91,2.5],[-5.61,2.28],[-5.22,1.58],[-4.66,1.05],[-3.62,.72],[-2.96,.62],
@@ -179,6 +182,7 @@ export function createPassengerBusModel({createCanvas=()=>document.createElement
   for(const side of [-1,1])mount('Transit livery',label,1.63,.223,[side*1.287,.915,.6],side*Math.PI/2);
 
   return {root,update({route='',headsign='',nextStop='',atStop=false,requested=false,door=0}={}){
+    wheels.tick();
     for(const {pivot,s} of pivots)pivot.rotation.y=s*THREE.MathUtils.clamp(door,0,1)*Math.PI/2;
     rearReader.visible=route.endsWith('-SBS');
     head.write(route+'  '+headsign);tail.write(route);
@@ -187,6 +191,6 @@ export function createPassengerBusModel({createCanvas=()=>document.createElement
     root.removeFromParent();
     root.traverse(part=>part.geometry?.dispose());
     for(const sign of [head,tail,interior,label])sign.dispose();
-    glazing.dispose();
+    wheels.dispose();glazing.dispose();
   }};
 }

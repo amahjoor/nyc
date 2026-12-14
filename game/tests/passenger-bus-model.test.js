@@ -29,6 +29,31 @@ test('both bus thresholds clear their full walking width as the doors rotate inw
   model.dispose();
 });
 
+test('rolling stock follows the route distance, steers at the front axle and holds during dwell',()=>{
+  const {model}=fixture();
+  try{
+    const wheels=model.root.getObjectByName('Rolling bus wheels');
+    assert.equal(wheels.count,4);
+    const direction=i=>{
+      const matrix=new THREE.Matrix4();wheels.getMatrixAt(i,matrix);
+      return new THREE.Vector3(0,1,0).transformDirection(matrix);
+    };
+    model.root.position.set(57,3,61);
+    model.update();
+    assert.ok(direction(0).y>.999,'no spin on first placement');
+    model.root.position.z+=.51*Math.PI*.5;
+    model.update();
+    assert.ok(direction(0).z>.999,'quarter turn covers a quarter circumference');
+    model.root.position.z+=.37;model.root.rotation.y=.028;
+    model.update();
+    const front=direction(1);
+    assert.ok(Math.abs(front.x)>.02 && Math.abs(direction(0).x)<.001);
+    assert.ok(direction(0).distanceTo(direction(2))>.04,'different arc lengths');
+    model.update({door:.8});
+    assert.ok(direction(1).distanceTo(front)<.0001);
+  }finally{model.dispose();}
+});
+
 test('the route, destination and requested stop change on the right signs without repainting every frame',()=>{
   const {model,labels}=fixture();
   const trip={route:'M15',headsign:'South Ferry',nextStop:'Second Av / E 23 St',door:0};
