@@ -1,3 +1,5 @@
+import { inFootprint } from './footprints.js';
+export { inFootprint, indexFootprints } from './footprints.js';
 import {fitAngledLots,shareFloor} from './room-fit.js';
 
 // What is at each address: the restaurants, shops, salons, garages and public
@@ -378,50 +380,6 @@ export const roomKind = place => {
 const NO_FRONT = new Set(['fruitstand', 'newsstand', 'ferry', 'tow']);
 // Which places get the street front when a building has more than fit: those that live on passing trade first.
 const PRIORITY = { food: 0, cafe: 0, bodega: 0, market: 0, liquor: 1, dining: 1, bar: 1, shop: 2, hotel: 2, public: 2, auto: 2, barber: 3, beauty: 4 };
-
-const inRing = (ring, x, z) => {
-  let inside = false;
-  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-    const a = ring[i], b = ring[j];
-    if ((a[1] > z) !== (b[1] > z) && x < (b[0] - a[0]) * (z - a[1]) / (b[1] - a[1]) + a[0]) inside = !inside;
-  }
-  return inside;
-};
-export const inFootprint = (building, x, z) => inRing(building.polygon, x, z) && !(building.holes || []).some(hole => inRing(hole, x, z));
-
-/** Index building outlines ({ id, polygon, holes }) for queries by point. */
-export function indexFootprints(buildings = [], size = 48) {
-  const grid = new Map();
-  for (const building of buildings) {
-    if (!Array.isArray(building.polygon) || building.polygon.length < 3) continue;
-    let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
-    for (const [x, z] of building.polygon) { if (x < minX) minX = x; if (x > maxX) maxX = x; if (z < minZ) minZ = z; if (z > maxZ) maxZ = z; }
-    const bounds = {building,minX,minZ,maxX,maxZ};
-    for (let gx = Math.floor(minX / size); gx <= Math.floor(maxX / size); gx++) for (let gz = Math.floor(minZ / size); gz <= Math.floor(maxZ / size); gz++) {
-      const key = `${gx},${gz}`;
-      if (!grid.has(key)) grid.set(key, []);
-      grid.get(key).push(bounds);
-    }
-  }
-  const near = (x, z, radius) => {
-    const found = new Set();
-    for (let gx = Math.floor((x - radius) / size); gx <= Math.floor((x + radius) / size); gx++) for (let gz = Math.floor((z - radius) / size); gz <= Math.floor((z + radius) / size); gz++) for (const entry of grid.get(`${gx},${gz}`) || []) found.add(entry.building);
-    return found;
-  };
-  return {
-    count: buildings.length,
-    near,
-    /** The building whose outline holds the point, if any. */
-    at(x, z) {
-      // Most probes follow the inside edge of a room. Keep the survey
-      // bounds computed above to skip unrelated rings on the same block.
-      for (const b of grid.get(`${Math.floor(x / size)},${Math.floor(z / size)}`) || []) {
-        if (x>=b.minX && x<=b.maxX && z>=b.minZ && z<=b.maxZ && inFootprint(b.building, x, z)) return b.building;
-      }
-      return null;
-    },
-  };
-}
 
 const toSegment = (x, z, a, b) => {
   const dx = b[0] - a[0], dz = b[1] - a[1], length2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / length2));

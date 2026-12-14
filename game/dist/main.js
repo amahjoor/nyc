@@ -4691,8 +4691,9 @@ function updateLandscapeStatus(status){
     :'Loading the imagery review…';
 }
 function applyBuildings(next){
-  buildings=next;footprints=indexFootprints(next);
-  if(sim){sim.setActiveCity({buildings});city=sim.city;}
+  if(sim){sim.setActiveCity({buildings:next});city=sim.city;}
+  footprints=sim?sim.footprints:indexFootprints(next);
+  buildings=next;
 }
 async function refreshRoads(){
   const key=Math.floor(sim.player.x/400)+','+Math.floor(sim.player.z/400);

@@ -26,6 +26,31 @@ function advance(simulation, seconds, input = {}, fps = 60) {
   for (let i = 0; i < Math.round(seconds * fps); i++) simulation.step(input, 1 / fps);
 }
 
+test('addresses, sounds and wall contact agree at a courtyard, an open door and a newly loaded lot',()=>{
+  const box=(a,b)=>[[a,a],[b,a],[b,b],[a,b]];
+  const pub={id:1,polygon:box(18,40),holes:[box(25,32)],height:8};
+  const sim=new Simulation(city({buildings:[pub]}));
+  const old=sim.footprints;
+  assert.equal(old.at(24,24),pub);
+  assert.equal(sim.isBlocked(24,24),true);
+  assert.equal(sim.soundInsideBuilding(24,2,24),true);
+  assert.equal(sim.soundInsideBuilding(24,9,24),false);
+  assert.equal(sim.isBlocked(24,24,.3,{apertureBuildings:[old.at(24,24)]}),false);
+  assert.equal(old.at(27,27),null);
+  assert.equal(sim.isBlocked(27,27),false);
+  assert.equal(sim.soundInsideBuilding(27,2,27),false);
+  sim.setActiveCity({missionPoints:[]});
+  assert.equal(sim.footprints,old);
+  const shop={id:2,polygon:box(-52,-30),height:6};
+  sim.setActiveCity({buildings:[shop]});
+  assert.equal(sim.footprints.at(-48,-48),shop);
+  assert.equal(sim.soundInsideBuilding(-48,2,-48),true);
+  assert.equal(sim.isBlocked(-48,-48),true);
+  assert.equal(sim.footprints.at(24,24),null);
+  assert.equal(sim.isBlocked(24,24),false);
+  assert.equal(sim.soundInsideBuilding(24,2,24),false);
+});
+
 test('walking, jogging and sprinting cover the same distance at 10 and 60 FPS', () => {
   const distances = [];
   for (const gait of [{},{jog:true},{run:true}]) {

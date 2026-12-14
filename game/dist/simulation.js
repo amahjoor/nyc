@@ -1,3 +1,4 @@
+import { FOOTPRINT_CELL as GRID_SIZE, indexFootprints, pointInPolygon, inFootprint } from './footprints.js';
 import { parkedExit } from './car-door.js';
 import { busUnder,busStance,sameBus,leaveBus } from './bus-roof.js';
 import { designFor } from './vehicle-designs.js';
@@ -70,8 +71,6 @@ const TRAFFIC_CHECK = .25;
 const KERB_GROUNDING_TURNS = 24;
 // Traffic within this distance of the player is set on the road at every step; the rest, every fourth.
 const TRAFFIC_GROUNDING_TURNS = 4, TRAFFIC_GROUNDED_WITHIN = 60;
-const GRID_SIZE = 24;
-const blockCell=(x,z)=>x*65536+z;
 
 const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -81,24 +80,6 @@ const STRAIGHT_ON = .6;
 const emptyMission = () => ({ phase: 'idle', target: null, timeLeft: 0, totalTime: 0, reward: 0 });
 const finite = (value, fallback = 0) => Number.isFinite(value) ? value : fallback;
 const playerTravelSpeed = player => player.mode === 'drive' ? Math.hypot(player.velocityX, player.velocityZ) : Math.abs(player.speed);
-
-function buildingGrid(buildings) {
-  const grid = new Map();
-  for (const building of buildings || []) {
-    if (!building.polygon || building.polygon.length < 3) continue;
-    const xs = building.polygon.map(point => point[0]);
-    const zs = building.polygon.map(point => point[1]);
-    const entry={building,minX:Math.min(...xs),maxX:Math.max(...xs),minZ:Math.min(...zs),maxZ:Math.max(...zs)};
-    for (let gx = Math.floor(entry.minX / GRID_SIZE); gx <= Math.floor(entry.maxX / GRID_SIZE); gx++) {
-      for (let gz = Math.floor(entry.minZ / GRID_SIZE); gz <= Math.floor(entry.maxZ / GRID_SIZE); gz++) {
-        const key = blockCell(gx,gz);
-        if (!grid.has(key)) grid.set(key, []);
-        grid.get(key).push(entry);
-      }
-    }
-  }
-  return grid;
-}
 
 function validBounds(bounds) {
   return bounds && ['minX', 'maxX', 'minZ', 'maxZ'].every(key => Number.isFinite(bounds[key])) && bounds.minX < bounds.maxX && bounds.minZ < bounds.maxZ;
@@ -142,16 +123,6 @@ function feetClearCar(hit,x,y,z){
   if(!Number.isFinite(y)) return false;
   const top=carTop(hit.car,x-hit.nx*PLAYER_RADIUS,z-hit.nz*PLAYER_RADIUS,.18);
   return y >= (top ?? (hit.car.y||0)+.85)-.07;
-}
-
-function pointInPolygon(x, z, polygon) {
-  let inside = false;
-  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
-    const [ax, az] = polygon[i];
-    const [bx, bz] = polygon[j];
-    if ((az > z) !== (bz > z) && x < (bx - ax) * (z - az) / (bz - az) + ax) inside = !inside;
-  }
-  return inside;
 }
 
 function circlePolygonContact(x, z, radius, polygon, holes = []) {
@@ -307,7 +278,7 @@ export class Simulation {
     this._sampleSurface = typeof city.sampleSurface === 'function' ? city.sampleSurface : null;
     this._landscapeContact = typeof city.landscapeContact === 'function' ? city.landscapeContact : null;
     this._rngState = 0x51f05a;
-    this._buildings = buildingGrid(city.buildings);
+    this.footprints = indexFootprints(city.buildings || []);
     this._graph = buildRoadGraph(city.roads || []);
     this._signalHints = typeof city.signalHints === 'function' ? city.signalHints : null;
     this._planJunctions();
@@ -355,14 +326,14 @@ export class Simulation {
     // Build replacements first. Traffic edges reference graph objects, so an
     // old graph must never survive through a car after its roads are unloaded.
     const graph = city.roads === undefined ? this._graph : buildRoadGraph(city.roads || []);
-    const buildings = city.buildings === undefined ? this._buildings : buildingGrid(city.buildings);
+    const footprints = city.buildings === undefined ? this.footprints : indexFootprints(city.buildings || []);
     this.city = { ...this.city, ...city };
     this.bounds = this.city.bounds;
     this.loadedBounds = this.city.loadedBounds || null;
     this._isReadyAt = typeof this.city.isReadyAt === 'function' ? this.city.isReadyAt : null;
     this._sampleSurface = typeof this.city.sampleSurface === 'function' ? this.city.sampleSurface : null;
     this._landscapeContact = typeof this.city.landscapeContact === 'function' ? this.city.landscapeContact : null;
-    this._buildings = buildings;
+    this.footprints = footprints;
     const roadsChanged = graph !== this._graph;
     this._graph = graph;
     if (typeof this.city.signalHints === 'function') this._signalHints = this.city.signalHints;
@@ -1046,7 +1017,7 @@ export class Simulation {
     let ground;
     for (let gx=x0; gx<=x1; gx++) {
       for (let gz=z0; gz<=z1; gz++) {
-        const entries=this._buildings.get(blockCell(gx,gz));
+        const entries=this.footprints.cell(gx,gz);
         if(!entries)continue;
         for (const entry of entries) {
           if(x+radius<entry.minX || x-radius>entry.maxX || z+radius<entry.minZ || z-radius>entry.maxZ)continue;
@@ -1066,11 +1037,10 @@ export class Simulation {
 
   /** Test a sound path against loaded building footprints at its elevation. */
   soundInsideBuilding(x, y, z) {
-    const entries = this._buildings.get(blockCell(Math.floor(x/GRID_SIZE),Math.floor(z/GRID_SIZE)));
+    const entries = this.footprints.cell(Math.floor(x/GRID_SIZE),Math.floor(z/GRID_SIZE));
     if (!entries) return false;
     for (const { building, minX, minZ, maxX, maxZ } of entries) {
-      if (x < minX || x > maxX || z < minZ || z > maxZ || !pointInPolygon(x, z, building.polygon)) continue;
-      if (building.holes?.some(ring => pointInPolygon(x, z, ring))) continue;
+      if (x < minX || x > maxX || z < minZ || z > maxZ || !inFootprint(building, x, z)) continue;
       if (!Number.isFinite(building.height) || y <= this.groundHeight(x, z) + building.height) return true;
     }
     return false;
