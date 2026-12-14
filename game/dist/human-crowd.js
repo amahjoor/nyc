@@ -1,3 +1,4 @@
+import {hairGuide} from './hair-motion.js';
 import {fabricFor} from './fabric-light.js';
 import {hairShade,localHairLight,paintedShine} from './hair-tone.js';
 import {scalpTile,cutUV,scalpResponse} from './scalp-shade.js';
@@ -538,19 +539,22 @@ export async function streetFigure(human, motion, design, base) {
   // Somebody at the far end of the block is thirty pixels tall: a grid three times as wide again is a pixel or two of them.
   const c = merged(near.pieces, atlas, clothing, fittedBelt, DISTANT_GRID,null,shade);
   const face=near.marks.eye_l.map((n,i)=>(n+near.marks.eye_r[i])*.34+near.marks.chin[i]*.32);
-  return { near: a, far: b, distant: c, atlas: atlas.bitmap, preview:atlas.preview, ...sheet, wardrobe, mouthShapes, face, eyes:near.marks.iris, hair:design.hair, crown:near.marks.crown, ears:[near.marks.ear_l,near.marks.ear_r], brim:near.brim, rig:plainRig(near.rig),
+  return { near: a, far: b, distant: c, atlas: atlas.bitmap, preview:atlas.preview, ...sheet, wardrobe, mouthShapes, face, eyes:near.marks.iris, guide:hairGuide(near), hair:design.hair, crown:near.marks.crown, ears:[near.marks.ear_l,near.marks.ear_r], brim:near.brim, rig:plainRig(near.rig),
     walkStyle:design.walkStyle, height:near.height,
     transfer: [atlas.bitmap, atlas.preview, sheet.poses.buffer, sheet.palms.buffer, sheet.shears.buffer, mouthShapes.buffer, ...[a, b, c].flatMap(mesh => [mesh.position.buffer, mesh.normal.buffer, mesh.uv.buffer, mesh.cloth.buffer, mesh.skinIndex.buffer, mesh.skinWeight.buffer, mesh.index.buffer])] };
 }
 
 // A finished cut shares the customer's existing skeleton, poses and clothing.
 export async function streetHaircut(human,design,hair,base) {
-  const wear=['hair/'+hair];
+  // A replacement cut must clear the same collar as the original.
+  // Retain the hat opening, which the renderer animates separately.
+  const wear=lookOf({...design,hair},human).wear;
   await human.ready(wear);
-  const {pieces,marks}=human.build({...design,hair,wear},{detail:'near'});
+  const built=human.build({...design,hair,wear},{detail:'near',movingHat:true});
+  const {pieces,marks}=built;
   const locks=pieces.filter(p=>p.kind==='hair');
   const atlas=await atlasFor(locks,{hair:design.hairColour,scalp:design.tone||toneOf(design)},base,null,marks);
   if(atlas.locks)locks.push(atlas.locks);
   const mesh=merged(locks,atlas,new Map(),false);
-  return {mesh,atlas:atlas.bitmap,transfer:[atlas.bitmap,...Object.values(mesh).map(a=>a.buffer)]};
+  return {mesh,guide:hairGuide(built),atlas:atlas.bitmap,transfer:[atlas.bitmap,...Object.values(mesh).map(a=>a.buffer)]};
 }

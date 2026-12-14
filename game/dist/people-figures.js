@@ -1,3 +1,4 @@
+import {hairBendGLSL,hairShape,swingHair} from './hair-motion.js';
 import {fitInspection,fitParcel,fitExchange} from './gift-motion.js';
 import {fitHurry} from './hurry-motion.js';
 import {fitCabinPose} from './cabin-fit.js';
@@ -87,18 +88,27 @@ function wardrobeMaps(layers,distant=false) {
   return {maps,normals,dyes,bases,surfaces,fabric:layers.map(p=>p.fabric||0),hatLayer:layers.findIndex(layer=>layer.hat)+1};
 }
 
-function skinMaterial(material, poses, falls, colour, wardrobe, brim, mouth, eyes) {
+function skinMaterial(material, poses, falls, colour, wardrobe, brim, mouth, eyes, guide) {
   const {maps,normals,dyes,bases,surfaces}=wardrobe;
   // Shader structure depends on which pieces share samplers. The actual
   // textures, base cloth colours and chosen dyes are material uniforms.
   const programKey=(colour?'street-wear/'+JSON.stringify(surfaces):'street-depth')+'/'+wardrobe.hatLayer+'/'+Boolean(brim)+'/'+Boolean(mouth);
   material.customProgramCacheKey=()=>programKey;
+  material.defaultAttributeValues={...material.defaultAttributeValues,aSwing:[0,0,0,0]};
   if (mouth) material.defaultAttributeValues={...material.defaultAttributeValues, aSpeech:[0,0,0,0]};
   material.onBeforeCompile = (shader,renderer) => {
     shader.uniforms.uNycFalls = {value:falls};
     shader.uniforms.uNycPoses = {value:poses};
     const sample = 'cloth=vec2(mod(aSurface.x,256.),floor(aSurface.x/256.)); nycSkin=nycFrame(aAnim.x); if(aAnim.z>0.)nycSkin=nycSkin*(1.-aAnim.z)+nycFrame(aAnim.y)*aAnim.z;';
     let vertex = SKIN+'attribute vec2 aSurface; vec2 cloth; attribute vec4 aGroom; flat varying int vLayer;\n';
+    shader.uniforms.uHairShape={value:guide?new THREE.Vector4(...hairShape(guide)):new THREE.Vector4(0,0,0,1)};
+    vertex+=hairBendGLSL+'attribute vec4 aSwing;\n';
+    const wave=`vec3 drift=vec3(0.);
+      if(uHairShape.z>0. && cloth.x==255.){
+        vec2 slope;
+        drift=hairBend(position,aSwing,slope);
+        ${colour?'objectNormal.y+=dot(objectNormal.xz,slope);':''}
+      }`;
     let lips='';
     if (mouth) {
       shader.uniforms.uMouth={value:mouth};
@@ -139,7 +149,7 @@ function skinMaterial(material, poses, falls, colour, wardrobe, brim, mouth, eye
       ${colour?'if(vLayer==-1)diffuseColor.rgb*=.22;':''}
     }`;
     if (colour) {
-      shader.vertexShader = shader.vertexShader.replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n'+sample+'objectNormal = mat3(nycSkin)*objectNormal;');
+      shader.vertexShader = shader.vertexShader.replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n'+sample+wave+'objectNormal = mat3(nycSkin)*objectNormal;');
       vertex+=`attribute vec4 aTop,aBottom;\n`;
       if(surfaces.length){
         vertex += `uniform vec4 uDyes[${surfaces.length}], uBases[${surfaces.length}];
@@ -175,7 +185,7 @@ function skinMaterial(material, poses, falls, colour, wardrobe, brim, mouth, eye
         ]).join(' else ');
         shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_maps>',perturb);
       }
-    } else assign=sample+assign;
+    } else assign=sample+wave+assign;
     // Wardrobe pieces here are opaque. Cutout hair and brows still use the
     // personal atlas in both the colour and the shadow pass.
     let tuck='';
@@ -198,7 +208,7 @@ function skinMaterial(material, poses, falls, colour, wardrobe, brim, mouth, eye
     }
     const groom='if((cloth.x==255. || (cloth.x>=248. && cloth.x<=250.)) && aGroom.w>0.) transformed=vec3(0.);'+
       (wardrobe.hatLayer?'if(vLayer=='+wardrobe.hatLayer+') transformed+=aGroom.xyz;':'');
-    shader.vertexShader=vertex+shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n'+assign+tuck+lips+'transformed=(nycSkin*vec4(transformed,1.)).xyz;'+groom);
+    shader.vertexShader=vertex+shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n'+assign+tuck+lips+'transformed=(nycSkin*vec4(transformed+drift,1.)).xyz;'+groom);
     shader.fragmentShader=fragment+shader.fragmentShader.replace('#include <map_fragment>',diffuse);
     // Reserve seven fragment samplers for the atlas, environment and
     // shadow cascades, including on 16-unit mobile GPUs.
@@ -210,7 +220,7 @@ function skinMaterial(material, poses, falls, colour, wardrobe, brim, mouth, eye
   return colour?lightHuman(material,'crowd',eyes,false,false,wardrobe.fabric):material;
 }
 
-function makeBatch(data, compact, material, depth, capacity) {
+function makeBatch(data, compact, material, depth, capacity, guide) {
   const geometry = new THREE.BufferGeometry();
   for (const [key,size] of Object.entries({position:3,normal:3,uv:2,skinIndex:4,skinWeight:4})) {
     const array = key === 'skinIndex' ? data[key].map(i=>compact[i]) : data[key];
@@ -232,6 +242,7 @@ function makeBatch(data, compact, material, depth, capacity) {
   mesh.matrixAutoUpdate=false;
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   return {mesh,anim:instance('aAnim',4),top:instance('aTop',4),bottom:instance('aBottom',4),groom:instance('aGroom',4),
+    guide,swing:guide?instance('aSwing',4):null,
     speech:speech ? instance('aSpeech',4) : null};
 }
 
@@ -296,15 +307,15 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
   const queue = new Map();
   let umbrellas=null,wet=false;
   let loading=0, disposed=false;
-  function materials(bitmap,wardrobe,brim,mouth,eyes){
+  function materials(bitmap,wardrobe,brim,mouth,eyes,guide){
     const map=new THREE.Texture(bitmap);map.flipY=false;map.colorSpace=THREE.SRGBColorSpace;map.needsUpdate=true;
     const options={map,alphaTest:.35,side:THREE.DoubleSide};
-    const material=skinMaterial(new THREE.MeshStandardMaterial({...options,normalMap:wardrobe.normals[0] || null,roughness:.82}),poses,falls,true,wardrobe,brim,mouth,eyes);
-    const depth=skinMaterial(new THREE.MeshDepthMaterial({...options,depthPacking:THREE.RGBADepthPacking}),poses,falls,false,wardrobe,brim,mouth);
-    return {map,material,depth,clothes:[...wardrobe.maps,...wardrobe.normals]};
+    const material=skinMaterial(new THREE.MeshStandardMaterial({...options,normalMap:wardrobe.normals[0] || null,roughness:.82}),poses,falls,true,wardrobe,brim,mouth,eyes,guide);
+    const depth=skinMaterial(new THREE.MeshDepthMaterial({...options,depthPacking:THREE.RGBADepthPacking}),poses,falls,false,wardrobe,brim,mouth,eyes,guide);
+    return {guide,map,material,depth,clothes:[...wardrobe.maps,...wardrobe.normals]};
   }
   function addBatch(data,surfaces,name){
-    const to=makeBatch(data,compact,surfaces.material,surfaces.depth,capacity);
+    const to=makeBatch(data,compact,surfaces.material,surfaces.depth,capacity,surfaces.guide);
     to.mesh.name=name;layers.forEach(l=>to.mesh.layers.enable(l));group.add(to.mesh);return to;
   }
   function pump() {
@@ -330,7 +341,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
       const width=faceColumns*faceTargets;
       const mouth=data.mouthShapes && new THREE.DataTexture(data.mouthShapes,width,data.mouthShapes.length/(width*4),THREE.RGBAFormat,THREE.HalfFloatType);
       if (mouth) mouth.needsUpdate=true;
-      const surfaces=materials(small?data.preview:data.atlas,wardrobe,wardrobe.hatLayer && data.brim,mouth,data.eyes), batch=mesh=>addBatch(mesh,surfaces,'Person '+member);
+      const surfaces=materials(small?data.preview:data.atlas,wardrobe,wardrobe.hatLayer && data.brim,mouth,data.eyes,data.guide), batch=mesh=>addBatch(mesh,surfaces,'Person '+member);
       // The mesh for somebody down the block throws no shadow: it would be a smudge, and it is most of the crowd.
       const distant=data.distant?batch(data.distant):null;
       if(distant)distant.mesh.castShadow=false;
@@ -361,9 +372,9 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
     const existing=entry.cuts.get(hair);
     if(entry.cuts.has(hair) && !(existing?.retry<=performance.now()))return existing?.batch;
     entry.cuts.set(hair,null);
-    grow.member(member,'haircut',hair).then(({mesh,atlas})=>{
+    grow.member(member,'haircut',hair).then(({mesh,atlas,guide})=>{
       if(disposed || types.get(member)!==entry || !mesh.index.length){atlas.close();return;}
-      const surfaces=materials(atlas,wardrobeMaps([]),entry.hasHat && entry.brim);
+      const surfaces=materials(atlas,wardrobeMaps([]),entry.hasHat && entry.brim,null,null,guide);
       entry.cuts.set(hair,{...surfaces,batch:addBatch(mesh,surfaces,'Hair '+hair)});
     }).catch(()=>{entry.cuts.set(hair,{retry:performance.now()+15000});});
   }
@@ -421,7 +432,11 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
     if(!record || record.tick!==tick-1)return false;
     const {entry,to,at}=record, i=entry.rig?.index.get(name);
     if (i==null) return false;
-    const [x,y,z]=face && entry.face || entry.rig.bind[i].p;
+    skinPoint(to,at,i,face && entry.face || entry.rig.bind[i].p,out);
+    out.x+=actor.x-record.x;out.y+=(actor.y||0)-record.y;out.z+=actor.z-record.z;
+    return true;
+  }
+  function skinPoint(to,at,i,[x,y,z],out){
     // Decode the exact two skin matrices and interpolation used by the shader,
     // including dynamically fitted rows for falling characters.
     const coord=(row,axis)=>{
@@ -433,9 +448,23 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
     const a=to.anim.getX(at),b=to.anim.getY(at),t=to.anim.getZ(at);
     const axis=k=>coord(a,k)*(1-t)+coord(b,k)*t;
     to.mesh.getMatrixAt(at,matrix);
-    out.set(axis(0),axis(1),axis(2)).applyMatrix4(matrix);
-    out.x+=actor.x-record.x;out.y+=(actor.y||0)-record.y;out.z+=actor.z-record.z;
-    return true;
+    return out.set(axis(0),axis(1),axis(2)).applyMatrix4(matrix);
+  }
+  const nape=new THREE.Vector3(),swings=new WeakMap();
+  function trail(actor,entry,to,at,heading,distance,loose){
+    const {guide,swing}=to;
+    if(!guide)return;
+    if(!actor || !entry.rig || !loose || distance>=16){
+      swing.setXYZW(at,0,0,0,0);
+      if(actor)swings.delete(actor);
+      return;
+    }
+    skinPoint(to,at,entry.rig.index.get('Head'),guide.root,nape);
+    const state=swingHair(swings.get(actor),guide,nape,heading,dailyTime);
+    swings.set(actor,state);
+    const {upper,lower}=state;
+    const fade=1-THREE.MathUtils.smoothstep(distance,10,16);
+    swing.setXYZW(at,upper.x*fade,upper.z*fade,lower.x*fade,lower.z*fade);
   }
   return {
     group,types,rows,ask,seconds:clip=>rowFor(clip).seconds,
@@ -800,12 +829,14 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
       }
       const restyled=cut && cut.mesh.count<capacity;
       to.groom.setXYZW(at,hatOffset?.x||0,hatOffset?.y||0,hatOffset?.z||0,restyled?faceCode:-faceCode);
+      const loose=!ride && !actor?.sitting && !reaction?.fall;
       if(restyled){
         const slot=cut.mesh.count++;
         cut.mesh.setMatrixAt(slot,matrix);
         cut.anim.setXYZW(slot,to.anim.getX(at),to.anim.getY(at),to.anim.getZ(at),to.anim.getW(at));
         cut.groom.setXYZW(slot,hatOffset?.x||0,hatOffset?.y||0,hatOffset?.z||0,0);
-      }
+        trail(actor,entry,cut,slot,heading,distance,loose);
+      }else trail(actor,entry,to,at,heading,distance,loose);
       if (actor && (actor.talkingTo || actor===tracked || distance<Math.max(16,shotRange))) {
         submitted.set(actor,{entry,to,at,tick,x:actor.x,y:actor.y||0,z:actor.z});
       }
@@ -868,7 +899,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
         to.mesh.visible=to.mesh.count>0;
         if(to.mesh.visible)actorBounds(to.mesh);
         // Only the people drawn are sent: a batch has room for hundreds and usually holds a handful.
-        if(to.mesh.count) for(const attr of [to.anim,to.top,to.bottom,to.groom,to.speech,to.mesh.instanceMatrix]){
+        if(to.mesh.count) for(const attr of [to.anim,to.top,to.bottom,to.groom,to.speech,to.swing,to.mesh.instanceMatrix]){
           if(!attr)continue;
           attr.clearUpdateRanges();attr.addUpdateRange(0,to.mesh.count*attr.itemSize);attr.needsUpdate=true;
         }

@@ -1167,3 +1167,37 @@ test('a planted reversal shifts support without sliding both shoes or crossing t
     }
   }
 });
+
+test('two walkers sharing a long cut carry their own follow-through across draw slots',async()=>{
+  const binary=name=>Uint8Array.from(readFileSync(new URL('../dist/human/'+name,import.meta.url))).buffer;
+  const human=createHuman(JSON.parse(readFileSync(new URL('../dist/human/human.json',import.meta.url))),binary('body.bin'),binary('parts.bin'),meta);
+  const built=human.build(designOf(15,human),{detail:'near'});
+  const {rig,height}=built,piece=built.pieces[0];
+  const mesh={...piece,cloth:new Uint16Array(piece.position.length/3)};
+  const guide={root:[0,height-.13,-.05],size:1,hang:.562,flex:.92};
+  const sample={...poseSheet(motion,rig),rig,guide,height,near:mesh,far:mesh,atlas:{close(){}}};
+  const figures=createFigures({motion,capacity:3,castOnly:true,grow:{member:async()=>sample}});
+  try {
+    figures.ask(15);
+    await new Promise(resolve=>setImmediate(resolve));
+    const look=dress('office',seeded(21));
+    const a={heading:0,x:0,y:0,z:0},b={...a},c={...a};
+    const draw=(people,dist=4)=>{
+      figures.begin(1/30);
+      for(const p of people)assert.ok(figures.add(15,p.x,p.y,p.z,0,height,look,dist,'idle',.1,null,0,0,null,null,p));
+      figures.end();
+      const batch=figures.types.get(15).near;
+      assert.equal(batch.mesh.count,people.length);
+      return [...batch.swing.array.slice(0,4*people.length)];
+    };
+    let row;
+    for(let j=0;j<18;j++){
+      a.x+=.0015*j;b.x-=.0015*j;
+      row=draw(j%2?[b,a]:[a,b]);
+    }
+    assert.ok(row[2]>.011 && row[6]<-.011);
+    assert.deepEqual(draw([c]),[0,0,0,0]);
+    assert.deepEqual(draw([a],18),[0,0,0,0]);
+    assert.deepEqual(draw([a]),[0,0,0,0]);
+  }finally{figures.dispose();}
+});
