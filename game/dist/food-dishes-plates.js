@@ -1,3 +1,4 @@
+import {flatbread,stew} from './food-relief.js';
 // Plated meals: rice plates, things off the grill, seafood, and what the old
 // country cooks.
 import { blob,lathe,puck,tube,sheet,brick,circle,TAU,fbm,sn,smooth,mottle,toward,browned,pale,spots,outward } from './food-kit.js';
@@ -117,7 +118,7 @@ export const plates={
     k.drop(blob({r:[4,3,3.6],bump:.05,freq:.5,seed:4,detail:3,flat:.14}),6.2,.4,{color:0xf3ecd8,gloss:.35,inside:0xf6f1e2,whole:false,paint:mottle(.03,.8)});k.biteAngle=0;k.biteAt=6.5;},
   injera:k=>{if(k.takeaway)W.carton(k,28,28);else k.ware(lathe([[0,0],[13.4,0],[13.8,.5],[13.6,.7],[12.6,.4],[0,.4]],48),{color:0xb4b9bd,gloss:.6,paint:mottle(.06,1.5)});W.leavings(k,{crumbs:[0xc9b08a],smear:0x9a2a16,r:7});
     const seed=k.rand(9);
-    k.add(sheet((u,v)=>{const a=u*TAU,d=v*13*(1+.02*Math.sin(a*9));return [Math.cos(a)*d,.1+.06*fbm(Math.cos(a)*d*2+seed,1,Math.sin(a)*d*2),Math.sin(a)*d];},48,10),{at:[0,.02,0],drape:.01,color:0xc9b08a,gloss:.18,inside:0xc9b08a,whole:false,paint:[spots(0xa9906a,.5,3.2,seed),mottle(.08,1.2)]});
+    k.add(sheet((u,v)=>{const a=u*TAU,d=v*13*(1+.02*Math.sin(a*9));return [Math.cos(a)*d,.1+.06*fbm(Math.cos(a)*d*2+seed,1,Math.sin(a)*d*2),Math.sin(a)*d];},48,10),{at:[0,.02,0],drape:.01,color:0xc9b08a,relief:flatbread,gloss:.18,inside:0xc9b08a,whole:false,paint:[spots(0xa9906a,.5,3.2,seed),mottle(.08,1.2)]});
     // Pile the greens, yellow split peas and red lentils in separate
     // irregular bands. Their smaller leaves and pulses rest on the stew.
     const heaps=[[0xac3316,0x650f03],[0xffc21d,0xb8810e],[0x41601a,0x1e3209],
@@ -126,7 +127,7 @@ export const plates={
       const a=i*TAU/6+.26,rad=i===6?0:k.rand(6.42,7.49);
       const x=Math.cos(a)*rad,z=Math.sin(a)*rad;
       F.dollop(k,x,z,{r:k.rand(2.53,3.37),h:k.rand(.79,1.07),color:c,gloss:.49,
-        bump:.41,freq:1.57,paint:spots(d,.55,2.1,i)});
+        bump:.41,relief:stew,freq:1.57,paint:spots(d,.55,2.1,i)});
       if(i===2||i===5)leafy(k,x,z,12,1.86,[c,d,0x87a144],1.54);
       else k.sprinkle(i===4?'cube':'bead',i===4?8:24,{x,z,r:2.75,color:[c,d,c,c,i===1?0xfada3b:0xe56321],
         size:i===4?1.05:.44,onFood:.57,lift:-.083,gloss:.47});
@@ -137,7 +138,7 @@ export const plates={
         const a=v*TAU*1.86,t=.27+.86*v;
         return [(u-.5)*(6.75+.18*Math.sin(9*a)),t*Math.sin(a),t*Math.cos(a)];
       },10,23);
-      k.drop(roll,9.43*s,5.34*s,{rot:[0,1.08,0],color:0xccac81,gloss:.18,
+      k.drop(roll,9.43*s,5.34*s,{rot:[0,1.08,0],color:0xccac81,relief:flatbread,gloss:.18,
         paint:[spots(0x957246,.51,3.2,s),mottle(.14,2.3)],whole:true});
     }
     k.biteAngle=.3;k.biteAt=0;},

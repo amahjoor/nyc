@@ -1,3 +1,4 @@
+import {foodRelief} from './food-relief.js';
 import {grillFloor,grillWall} from './grill-finish.js';
 import {supperFloor,supperWall} from './supper-finish.js';
 import {bakeryFloor,bakeryWall} from './bakery-finish.js';
@@ -525,6 +526,9 @@ export function lightRoomSurface(material,room,y,textured=false,instanced=false,
       uniform sampler2D oakScan,brickScan;
       uniform bool oakReady,brickReady;
       ${crystal?'':COUNTER_UNIFORMS}
+      #ifdef PLATED_MEAL
+      ${foodRelief}
+      #endif
       ${ROOM_SUN}
       `+shader.fragmentShader.replace('#include <opaque_fragment>',`
       vec3 p=roomPos;

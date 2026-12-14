@@ -60,7 +60,10 @@ export function caseDisplay(room,y,slots,models,mask) {
     },i=>[color[i/3],tile[i/3]]);
   }
   const mesh=m.mesh(mask);
-  if(mesh)mesh.name='Plated counter dishes';
+  if(mesh){
+    mesh.name='Plated counter dishes';
+    mesh.material.defines={...mesh.material.defines,PLATED_MEAL:1};
+  }
   return mesh;
 }
 

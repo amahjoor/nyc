@@ -1,3 +1,4 @@
+import {crust,rice as grainRelief} from './food-relief.js';
 // Ingredients. Each sets itself down on the bench where it is told, on top of
 // whatever is already there, so a dish is put together the way a cook plates it.
 import * as T from './vendor/three.module.min.js';
@@ -43,7 +44,7 @@ export function bunBottom(k,x,z,{r=4.7,h=1.3,color=C.bun}={}){
 export function longRoll(k,x,z,yaw,{length=16,width=5.6,h=1.6,top=false,color=C.bun,dome=1.3,seeds=null,lift=0,tilt=null}={}){
   const g=puck(roundedPath(length,width,width*.48),h,{edge:.55,dome:top?dome:.05,bump:top?.12:.03,freq:.3,seed:k.rand(9),n:36});
   k.at(x,z,yaw,()=>{
-    k.drop(g,0,0,{lift,color,gloss:top?.4:.2,inside:C.crumb,whole:false,paint:top?[pale(C.bunPale,.8),browned(C.crust,.55,.4),mottle(.07,.6)]:[toward(C.crumb,(P,N)=>smooth(.75,.95,N.y)),mottle(.05,.8)]});
+    k.drop(g,0,0,{lift,color,relief:crust,gloss:top?.4:.2,inside:C.crumb,whole:false,paint:top?[pale(C.bunPale,.8),browned(C.crust,.55,.4),mottle(.07,.6)]:[toward(C.crumb,(P,N)=>smooth(.75,.95,N.y)),mottle(.05,.8)]});
     if(top && seeds)k.sprinkle('seed',50,{r:width*.42,color:[0xf3e3b8,0xe9d39c],size:.5,onFood:k.top(0,0)-.8,stretch:1,bias:.9});
   },{tilt});
 }
@@ -173,7 +174,7 @@ export function riceGrains(k,x,z,{r,rz=r,color=C.rice,grains=null,density=4.3,sh
     const grainSize=k.rand(.77,1.14),yaw=k.rand(TAU),dx=Math.cos(yaw)*.29,dz=-Math.sin(yaw)*.29;
     const lean=clamp((k.top(px+dx,pz+dz)-k.top(px-dx,pz-dz))*.8,-.54,.54);
     k.add(riceGrain,{at:[px,y+k.rand(-.025,.065),pz],rot:[k.rand(-.4,.4),yaw,lean+k.rand(-.22,.22)],
-      scale:[grainSize*(short?.71:1),grainSize,grainSize*(short?1.12:1)],color:k.pick(shades),gloss,cast:false,whole:true});
+      scale:[grainSize*(short?.71:1),grainSize,grainSize*(short?1.12:1)],color:k.pick(shades),relief:grainRelief,gloss,cast:false,whole:true});
   }
 }
 
@@ -182,8 +183,8 @@ export function riceMound(k,x,z,{r=5,rz=r,h=2.2,color=C.rice,grains=null,flecks=
   const seed=k.rand(9),shape=outline||wobbly(r,20,.15,seed,rz);
   const base=new T.Color(color).multiplyScalar(short?.83:.72);
   const heap=puck(shape,.28,{edge:.13,dome:h,bump:.38,freq:.72,seed,n:36});
-  if(y===null)k.drop(heap,x,z,{lift:-.055,color:base,gloss:.24,inside:color,whole:false,paint:mottle(.12,2.3)});
-  else k.add(heap,{at:[x,y,z],color:base,gloss:.24,inside:color,whole:false,paint:mottle(.12,2.3)});
+  if(y===null)k.drop(heap,x,z,{lift:-.055,color:base,relief:grainRelief,gloss:.24,inside:color,whole:false,paint:mottle(.12,2.3)});
+  else k.add(heap,{at:[x,y,z],color:base,relief:grainRelief,gloss:.24,inside:color,whole:false,paint:mottle(.12,2.3)});
   const top=k.top(x,z),floor=top-h-.16;
   riceGrains(k,x,z,{r:r*1.02,rz:rz*1.02,color,grains,short,minY:floor-.12});
   if(flecks){
@@ -235,8 +236,8 @@ export function herbs(k,x,z,n=24,{r=4,color=[C.herb,C.leaf,0x74a83c],size=.5,onF
 export function scallions(k,x,z,n=14,{r=4,onFood=0,size=.62}={}){k.sprinkle('ring',n,{x,z,r,color:[C.scallion,0x8fc05a,0xd9e6b0],size,onFood,gloss:.4,flat:true});}
 export function sesame(k,x,z,n=30,{r=4,onFood=0,color=[0xf3e3b8,0xe9d39c]}={}){k.sprinkle('seed',n,{x,z,r,color,size:.45,onFood,gloss:.3});}
 /** A spoonful of something soft: sour cream, guacamole, mash, whipped cream. */
-export function dollop(k,x,z,{r=2,h=1.3,color=C.cream,gloss=.5,bump=.14,freq=1.1,paint=null,lift=-.15}={}){
-  return k.drop(blob({r:[r,h,r*.94],bump,freq,seed:k.rand(40),detail:2,flat:.18}),x,z,{lift,color,gloss,whole:false,paint:[mottle(.05,1.4),paint].filter(Boolean)});
+export function dollop(k,x,z,{r=2,h=1.3,color=C.cream,gloss=.5,bump=.14,freq=1.1,paint=null,relief=0,lift=-.15}={}){
+  return k.drop(blob({r:[r,h,r*.94],bump,freq,seed:k.rand(40),detail:2,flat:.18}),x,z,{lift,color,gloss,relief,whole:false,paint:[mottle(.05,1.4),paint].filter(Boolean)});
 }
 /** Sauce pooled flat on the plate. */
 export function puddle(k,x,z,r,color,{gloss=.8,h=.16,rz=r,paint=null,amp=.16}={}){

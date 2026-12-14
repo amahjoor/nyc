@@ -1,3 +1,5 @@
+import {shared,createNoiseTexture} from './gfx-common.js';
+import {foodRelief} from './food-relief.js';
 // One material for every serving. Colour is carried by the vertices, and so is
 // how wet each part is: sauce and glazed china shine, bread and paper do not.
 import * as T from './vendor/three.module.min.js';
@@ -23,9 +25,22 @@ export function readyIngredientMap(){ingredientMap();return ready || Promise.res
 export function servingMaterial(){
   const material=new T.MeshStandardMaterial({map:ingredientMap(),vertexColors:true,roughness:.7,side:T.DoubleSide,transparent:true,forceSinglePass:true});
   material.onBeforeCompile=shader=>{
-    shader.vertexShader='attribute float gloss;\nvarying float vGloss;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvGloss=gloss;');
-    shader.fragmentShader='varying float vGloss;\n'+shader.fragmentShader.replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=clamp(1.-vGloss,.06,1.);');
+    shared.uNycNoise.value ||= createNoiseTexture();
+    shader.uniforms.crumbNoise=shared.uNycNoise;
+    const varying='varying float vGloss; varying vec4 vMeal;\n';
+    shader.vertexShader=varying+'attribute float gloss; attribute float foodRelief;\n'+shader.vertexShader.replace(
+      '#include <begin_vertex>','#include <begin_vertex>\nvGloss=gloss; vMeal=vec4(position,foodRelief);');
+    shader.fragmentShader=varying+'uniform sampler2D crumbNoise;\n'+foodRelief+'\n'+shader.fragmentShader
+      .replace('#include <color_fragment>',`#include <color_fragment>
+        vec4 crumbs=vec4(1.,0.,0.,0.);
+        if(vMeal.w>.5){
+          crumbs=crumbRelief(crumbNoise,vMeal.xyz,vMeal.w);
+          diffuseColor.rgb*=crumbColour(crumbs);
+        }`)
+      .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=clamp(1.-vGloss,.06,1.);')
+      .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
+        normal=normalize(normal+.31*vec3(crumbs.z,crumbs.w,0.));`);
   };
-  material.customProgramCacheKey=()=>'serving-gloss';
+  material.customProgramCacheKey=()=>'serving-relief';
   return material;
 }

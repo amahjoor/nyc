@@ -29,6 +29,19 @@ test('all display dishes preserve the overall plated serving dimensions within t
   assert.throws(()=>readCaseDishes(new ArrayBuffer(5)));
 });
 
+test('case and plated servings keep the same crust, grain and stew finishes',()=>{
+  for(const [dish,expected] of [['dosa',[2]],['injera',[3,5]],['jollof',[4]],['banh-mi',[1]]]){
+    const full=servingGeometry('plate-'+dish),caseMeal=models.get(dish);
+    const ids=new Set(full.attributes.foodRelief.array);
+    const tiles=new Set(caseMeal.tile);
+    for(const id of expected){
+      assert.ok(ids.has(id) && tiles.has(16+id),dish);
+    }
+    assert.ok(full.attributes.foodRelief.count===full.attributes.position.count);
+    assert.ok(servingGeometry('plate-'+dish+'@0').attributes.foodRelief.array.every(t=>!t),dish);
+  }
+});
+
 test('the same soup bowl keeps its diameter and rests on its shelf across skewed rooms',()=>{
   const samples=[];
   for(const skew of [-.63,0,.63]){

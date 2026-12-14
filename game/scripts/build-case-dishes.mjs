@@ -15,7 +15,7 @@ const dishes=[
 ];
 
 function plate(name) {
-  const {position,color,gloss}=servingGeometry('plate-'+name).attributes;
+  const {position,color,gloss,foodRelief}=servingGeometry('plate-'+name).attributes;
   // The original serving is a triangle soup with baked contact shading.
   // Weld identical corners before reducing it, retaining colour boundaries.
   const vertices=new Map(), pos=[], rgb=[], finish=[];
@@ -24,11 +24,12 @@ function plate(name) {
   for(let i=0;i<position.count;i++){
     const x=position.getX(i),y=position.getY(i),z=position.getZ(i);
     const r=byte(color.getX(i)),g=byte(color.getY(i)),b=byte(color.getZ(i));
-    const tag=x+','+y+','+z+','+(r*65536+g*256+b);
+    const finishID=foodRelief.getX(i);
+    const tag=finishID+','+x+','+y+','+z+','+(r*65536+g*256+b);
     if(!vertices.has(tag)){
       vertices.set(tag,vertices.size);
       pos.push(x,y,z);rgb.push(r/255,g/255,b/255);
-      finish.push(gloss.getX(i)>.57?8:12);
+      finish.push(finishID?16+finishID:gloss.getX(i)>.57?8:12);
     }
     id[i]=vertices.get(tag);
   }

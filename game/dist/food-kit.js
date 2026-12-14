@@ -350,7 +350,7 @@ export function kitchen(key,level=2,amount=level/2){
       }
       const idx=g.index?g.index.array:null,count=idx?idx.length:n;
       const reach=Math.max(maxX-minX,maxZ-minZ,maxY-minY);
-      const part={pos,nor,col,uv:o.printed&&g.attributes.uv,idx,count,ware,opacity,gloss:o.gloss??.2,inside:o.inside??null,whole:o.whole??reach<2.6,
+      const part={pos,nor,col,relief:o.relief||0,uv:o.printed&&g.attributes.uv,idx,count,ware,opacity,gloss:o.gloss??.2,inside:o.inside??null,whole:o.whole??reach<2.6,
         cx,cz,minX,maxX,minZ,maxZ,top:maxY,bottom:minY,shade:o.shade!==false,proportioned:Boolean(o.proportioned)};
       if(opacity===1 && o.cast!==false)field.mesh(pos,idx,count);
       parts.push(part);return part;
@@ -519,6 +519,7 @@ export function bake(k,{progressive=false}={}){
   }
   const translucent=kept.some(part=>part.opacity<1);
   const total=kept.reduce((sum,part)=>sum+part.count,0);
+  const relief=new Uint8Array(total);
   const position=new Float32Array(total*3),normal=new Float32Array(total*3),color=new Float32Array(total*(translucent?4:3)),gloss=new Float32Array(total),uv=new Float32Array(total*2);
   let at=0;
   // Glass is drawn after what it holds.
@@ -530,12 +531,14 @@ export function bake(k,{progressive=false}={}){
       normal[at*3]=nor[v];normal[at*3+1]=nor[v+1];normal[at*3+2]=nor[v+2];
       color[at*step]=col[v];color[at*step+1]=col[v+1];color[at*step+2]=col[v+2];if(translucent)color[at*step+3]=part.opacity;
       gloss[at]=part.gloss;
+      relief[at]=part.relief;
       uv[at*2]=part.uv?part.uv.getX(v/3):PLAIN_UV[0];uv[at*2+1]=part.uv?part.uv.getY(v/3):PLAIN_UV[1];
     }
   }
   const g=new T.BufferGeometry();
   g.setAttribute('position',new T.BufferAttribute(position,3));g.setAttribute('normal',new T.BufferAttribute(normal,3));
   g.setAttribute('color',new T.BufferAttribute(color,translucent?4:3));g.setAttribute('uv',new T.BufferAttribute(uv,2));
+  g.setAttribute('foodRelief',new T.BufferAttribute(relief,1));
   g.setAttribute('gloss',new T.BufferAttribute(gloss,1));g.computeBoundingBox();g.computeBoundingSphere();
   return g;
 }

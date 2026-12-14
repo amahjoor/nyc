@@ -36,6 +36,16 @@ export const SHOP_LIGHT = /* glsl */`
   bool overhead=p.y>3.02 && N.y<-.45;
   // Tile the surface scans in physical units with explicit gradients so each
   // mip level stays on the correct side of the material atlas.
+  #ifdef PLATED_MEAL
+  if(tile>16.5 && tile<21.5) {
+    vec4 crumbs=crumbRelief(uNycNoise,p,tile-16.);
+    pigment*=crumbColour(crumbs);
+    N=normalize(N+.47*vec3(crumbs.z,crumbs.z*.523-crumbs.w*.86,crumbs.w));
+    rough=tile>20.5?.37:.69;
+    shine=tile>20.5?.27:.045;
+    tile=0.;
+  } else
+  #endif
   if(tile>.5 && tile<4.5) {
     vec2 origin=tile<1.5?vec2(0.,.5):tile<2.5?vec2(.5,.5):tile<3.5?vec2(0.):vec2(.5,0.);
     vec2 coords=uv*(tile<1.5?vec2(.84,1.85):vec2(tile<2.5?1.05:tile<3.5?7.:2.5));
