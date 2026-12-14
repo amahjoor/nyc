@@ -188,6 +188,39 @@ test('the clerk notices a visible weapon off-axis and picks up and extends the s
   } finally {f.view.group.userData.dispose();}
 });
 
+test('counter motions ease out of the pose on screen, through contact and back to rest',()=>{
+  const f=fixture();
+  try{
+    f.side(-1);
+    const {clerk}=f.view;
+    const start=clerk.heading=f.look()-.83;
+    Object.assign(clerk,{clip:'walk',time:.32});
+    f.view.handoff={phase:'startled',age:0,safeTime:0};
+    f.tick(.02);
+    assert.equal(clerk.from,'walk');assert.equal(clerk.fromTime,.32);
+    assert.ok(clerk.fade>.97 && clerk.fade<1);
+    assert.ok(Math.abs(clerk.heading-start)<.13);
+    f.tick(.49);assert.equal(clerk.fade,0);
+    f.tick(.05);assert.equal(clerk.from,'handsUp');assert.ok(clerk.fade>.9);
+    f.tick(.83);assert.equal(clerk.fade,0);
+    f.view.handoff.safeTime=0;
+    f.tick(.09);assert.equal(clerk.from,'pickUp');assert.ok(clerk.fade>.7);
+    f.tick(.88);assert.equal(clerk.fade,0);
+    const p=f.sim.player,source=f.view.cashPoint;
+    const heading=Math.atan2(source.x-p.x,source.z-p.z);
+    p.angle=heading+Math.PI*2-.94;
+    assert.ok(beginRegisterTake(f.sim,f.work));
+    const take=f.view.take;
+    f.tick(.016);assert.ok(take.reach>0 && take.reach<.03);
+    assert.ok(Math.abs(p.angle-take.heading)<.015);
+    f.tick(.478);assert.equal(take.reach,1);
+    assert.ok(Math.abs(take.heading-heading-2*Math.PI)<.001);
+    assert.deepEqual(take.hand,source);
+    f.tick(.44);assert.ok(take.reach>0 && take.reach<.03);
+    f.tick(.02);assert.equal(f.view.take,null);assert.equal(take.reach,0);
+  }finally{f.view.group.userData.dispose();}
+});
+
 test('a shelf blocks sight and turning away long enough lets the clerk escape',()=>{
   const f=fixture();try {
     f.side(-1);f.sim.player.armed=true;

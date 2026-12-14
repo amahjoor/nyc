@@ -63,6 +63,10 @@ export function shopAisle(view) {
 export const floorAt=(view,actor)=>roomLocal(view.plan,actor.x,actor.z);
 export function facePoint(view,actor,point,dt) {
   const [x,z]=roomPoint(view.plan,point.a,point.b),target=Math.atan2(x-actor.x,z-actor.z);
+  return turnInPlace(actor,target,dt);
+}
+
+export function turnInPlace(actor,target,dt){
   if(dt!==undefined && Number.isFinite(actor.heading)){
     const delta=target-actor.heading,arc=Math.atan2(Math.sin(delta),Math.cos(delta));
     const limit=(actor.peel?4.63:6.13)*dt;
@@ -139,6 +143,24 @@ export function roomWalkStep(view, actor, x, z, budget, others = peopleInRoom(vi
   actor.phase = (actor.phase || 0)+walked*4.6;
   actor.stride = budget > 0 ? walked/budget : 0;
   return walked;
+}
+
+// Counter gestures are timed against the drawer and the other person's hand.
+// Blend from the frame in progress without starting either clip over.
+export function counterGesture(actor,clip,time,dt,duration,clock) {
+  if(actor.clip!==clip){
+    actor.from=actor.clip || 'idle';
+    actor.fromTime=actor.clip?actor.time||0:clock-dt+(actor.x+actor.z)%2;
+    actor.blendAge=0;
+    actor.clip=clip;
+  }
+  const t=Math.min(1,((actor.blendAge??duration)+dt)/duration);
+  actor.blendAge=t*duration;
+  actor.fade=1-t*t*(3-2*t);
+  if(!actor.fade)actor.from=null;
+  else if(actor.from==='idle')actor.fromTime+=dt;
+  actor.time=time;
+  actor.stride=0;
 }
 
 // The shop clock owns both actors while a service is in progress, even

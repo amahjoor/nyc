@@ -3,6 +3,7 @@
 import { blocksShopEntry, crossesFixture, roomLocal, roomPoint, roomUnderFire, walkRoom } from './room.js';
 import { fleeShop, stepEscape, stepRoomInjury } from './shop-life.js';
 import { checkoutAxes, CHECKOUT_WIDTH, CHECKOUT_DEPTH } from './checkout-model.js';
+import {counterGesture,turnInPlace} from './room-walk.js';
 import {stepTillInput} from './till-input.js';
 import { KIND } from './places.js';
 
@@ -268,10 +269,9 @@ export function updateClerk(view, sim, yaw, pitch, dt, work, {outside, palm, fir
       }
     }
     const phase=event.phase;
-    clerk.from=null;
     if (phase==='startled' || phase==='alarmed') {
-      clerk.clip=phase==='startled'?'handsUp':'cower'; clerk.time=event.age;
-      clerk.heading=Math.atan2(-dx,-dz);
+      counterGesture(clerk,phase==='startled'?'handsUp':'cower',event.age,dt,.37,sim.elapsed);
+      turnInPlace(clerk,Math.atan2(-dx,-dz),dt);
     } else if (phase==='opening' || phase==='giving' || phase==='offered') {
       open=true;
       const taking=phase==='opening', t=smooth((event.age-1.45)/.65);
@@ -285,13 +285,9 @@ export function updateClerk(view, sim, yaw, pitch, dt, work, {outside, palm, fir
         [clerk.x,clerk.z]=roomPoint(room,moved.a,moved.b);
       }
       const giveYaw=Math.atan2(p.x-clerk.x,p.z-clerk.z);
-      clerk.heading=drawerYaw+t*Math.atan2(Math.sin(giveYaw-drawerYaw),Math.cos(giveYaw-drawerYaw));
-      clerk.clip=taking?'pickUp':'giveCash';
-      clerk.time=taking?clamp((event.age-.55)*.56,0,.51):mix(.34,.76,t);
-      if (phase==='giving' && event.age<1.78) {
-        clerk.from='pickUp'; clerk.fromTime=.51;
-        clerk.fade=1-smooth((event.age-1.45)/.33);
-      }
+      turnInPlace(clerk,drawerYaw+t*Math.atan2(Math.sin(giveYaw-drawerYaw),Math.cos(giveYaw-drawerYaw)),dt);
+      counterGesture(clerk,taking?'pickUp':'giveCash',
+        taking?clamp((event.age-.55)*.56,0,.51):mix(.34,.76,t),dt,taking?.36:.33,sim.elapsed);
       const extension=taking?.52:.6;
       const grip=palm?.(clerk) || {x:clerk.x+Math.sin(clerk.heading)*extension,y:taking?drawer.y+.17:1.32,z:clerk.z+Math.cos(clerk.heading)*extension};
       if (taking) cash=between(drawer,grip,smooth((event.age-1.06)/.28));
@@ -307,7 +303,10 @@ export function updateClerk(view, sim, yaw, pitch, dt, work, {outside, palm, fir
     else {
       take.age+=dt;
       const u=clamp(take.age/take.duration,0,1), pYaw=Math.atan2(take.source.x-p.x,take.source.z-p.z);
-      take.heading=pYaw;
+      take.startYaw??=p.angle??pYaw;
+      const turn=pYaw-take.startYaw;
+      take.heading=take.startYaw+Math.atan2(Math.sin(turn),Math.cos(turn))*smooth(u/.39);
+      take.reach=smooth(u/.25)*(1-smooth((u-.77)/.23));
       const side=.19, rest={x:p.x+side*Math.cos(pYaw)+.18*Math.sin(pYaw),y:1.03,z:p.z-side*Math.sin(pYaw)+.18*Math.cos(pYaw)};
       const grip=smooth(u/.52), retract=smooth((u-.52)/.48);
       hand=between(rest,take.source,grip*(1-retract));

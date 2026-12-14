@@ -2273,7 +2273,11 @@ function showPlayer(dt,p,floor,eyeView,riding) {
     const weight=THREE.MathUtils.smoothstep(phase,0,.10)*(1-THREE.MathUtils.smoothstep(phase,.83,1));
     moves.blend(pose,traversalPose,weight,pose);
   }
-  else if(take?.hand && !ending)moves.sample('pickUp',take.clipTime,pose);
+  else if(take?.hand && !ending) {
+    pickupBlendPose??=moves.newPose();
+    moves.sample('pickUp',take.clipTime,pickupBlendPose);
+    moves.blend(pose,pickupBlendPose,take.reach,pose);
+  }
   const attack=sim.meleeAction;
   if (attack?.point && attack.committed && !attack.presented && !p.reaction) {
     const t=attack.timing.contact, clip=attack.clip;
@@ -2396,9 +2400,11 @@ function showPlayer(dt,p,floor,eyeView,riding) {
     if(car)fitVehicleFeet(playerBody,p,car);
   }
   if(take?.hand && !ending) {
-    for(const [i,q] of fingerPose(playerBody.rig,'pinch'))playerBody.bones[i].quaternion.fromArray(q);
-    cashTarget.set(take.hand.x,floor+take.hand.y,take.hand.z);
-    reachWithHand(playerBody,'l',cashPinch.fromArray(pinchOffset(playerBody.rig)),cashTarget);
+    for(const [i,q] of fingerPose(playerBody.rig,'pinch'))playerBody.bones[i].quaternion.slerp(handTurn.fromArray(q),take.reach);
+    const hand=playerBody.bones[playerBody.rig.index.get('hand_l')];
+    hand.localToWorld(handStart.copy(cashPinch.fromArray(pinchOffset(playerBody.rig))));
+    cashTarget.set(take.hand.x,floor+take.hand.y,take.hand.z).lerp(handStart,1-take.reach);
+    reachWithHand(playerBody,'l',cashPinch,cashTarget);
   }
 }
 
@@ -2953,7 +2959,7 @@ function syncScene(dt,controls,fieldApproach) {
       bikeDocks.rental.position.set(at.x,at.y,at.z);bikeDocks.rental.rotation.set(0,at.angle,bikeStance.bank,'YXZ');
     }
   }
-  if(sim.room&&!sim.seat&&sim.doorway?.take?.heading!=null)p.angle=sim.doorway.take.heading;
+  if(!eyeView&&sim.room&&!sim.seat&&sim.doorway?.take?.heading!=null)p.angle=sim.doorway.take.heading;
   else if(sim.room&&p.armed&&!sim.seat&&!aerialView&&!cityView)p.angle=yaw;
   const occupiedRoom=sim.room&&sim.doorway;
   storefronts?.setActive(occupiedRoom?.privateRoom?null:occupiedRoom||null);
@@ -3326,14 +3332,6 @@ function updateFirstPerson(look,vertical,dt,onPitch){
   }else{
     if(p.mode==='bike'||p.mode==='skate'||sim.seat){headTurn=clamp(headTurn+look,-1.95,1.95);yaw=p.angle+headTurn;}
     else{yaw+=look;if(!p.inPickup && !p.reaction && !p.move && !(p.swing>0 && sim.meleeAction?.target) && !ending)p.angle=yaw;}
-    const take=sim.room&&!sim.seat&&sim.doorway?.take;
-    if(take && !look && !vertical && !ending){
-      const dx=take.source.x-p.x,dz=take.source.z-p.z;
-      const align=1-Math.exp(-8*Math.max(0,take.age-(take.cameraAge||0)));
-      yaw+=align*angleDifference(Math.atan2(dx,dz),yaw);
-      headPitch+=align*(Math.atan2(1.64-take.source.y,Math.hypot(dx,dz))-headPitch);
-      p.angle=yaw;take.cameraAge=take.age;
-    }
     const floor=p.y??roomGroup?.userData.floorY;
     const height=playerBody?.rig.height??PLAYER_LOOK.height;
     let eyeHeight=height-.12+seatEyeOffset(sim.seat,height);
