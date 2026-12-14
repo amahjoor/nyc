@@ -267,16 +267,16 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
   let fallCount=0;
   const fallSample=motion.newPose(),transition=motion.newPose(),fitted={q:[],pelvis:[0,0,0]},world=[];
   const previous={q:[],pelvis:[0,0,0]}, gaits=new Set(['idle','walk','jog','sprint']);
-  function stridePose(entry,clip,t,sample,out,carry=null,reserved=false){
+  function stridePose(entry,clip,t,sample,out,carry=null,reserved=false,limp=0){
     motion.sample(clip==='walk'?walkClip(entry.walkStyle):clip,t,sample);
-    return streetStance(entry.rig,fitPose(motion,entry.rig,sample,out,null,carry),t,clip==='idle'?0:1,!!carry||reserved,1,motion.clip(clip));
+    return streetStance(entry.rig,fitPose(motion,entry.rig,sample,out,null,carry),t,clip==='idle'?0:1,!!carry||reserved,1,motion.clip(clip),limp);
   }
-  function transitionPose(entry,clip,time,from,fromTime,fade,carry=null,reserved=false) {
+  function transitionPose(entry,clip,time,from,fromTime,fade,carry=null,reserved=false,limp=0) {
     // Blend interpolated rotations before skinning. Mixing two nearest
     // matrix samples directly shortens a swinging arm and stutters.
-    const pose=stridePose(entry,clip,time,fallSample,fitted,carry,reserved);
+    const pose=stridePose(entry,clip,time,fallSample,fitted,carry,reserved,limp);
     if(!fade || !gaits.has(from))return pose;
-    const old=stridePose(entry,from,fromTime,transition,previous,carry,reserved);
+    const old=stridePose(entry,from,fromTime,transition,previous,carry,reserved,limp);
     const w=fade*fade*(3-2*fade);
     for(let i=0;i<pose.q.length;i++)pose.q[i]=qslerp(pose.q[i],old.q[i],w);
     for(let i=0;i<3;i++)pose.pelvis[i]+=(old.pelvis[i]-pose.pelvis[i])*w;
@@ -538,6 +538,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
       const social=actor && distance<10 && entry.rig && !reaction && !working && !cutting &&
         !customer && !trial && !playing && !arranging && !keying && !pressing && !reading && !manicure && !hands && !soccerGrip && !actor.escape && (clip==='idle' || sheetSeats[clip])?
         conversation.cue(actor,member,room,words,speechPartner?.(actor)):null;
+      const limp=!reaction && actor?.limp && entry.rig && distance<36 && !actor.sitting ? actor.limp : 0;
       const free=social && !book && cover<0 && (!carry || vessel);
       const passing=entry.rig && !book && !reaction && distance<12 && cover<0 && (!carry || vessel) && actor?.nearPass;
       const check=entry.rig && !book && distance<NEAR && !reaction && !carry && cover<0 && fallCount<capacity &&
@@ -644,7 +645,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
         }
         const row=-(++fallCount);
         to.anim.setXYZ(at,row,row,0);
-      }else if((book || vessel || free || passing || check || seating) && fallCount<capacity && (clip==='idle' || clip==='walk' || sheetSeats[clip])){
+      }else if((book || vessel || free || passing || check || seating || limp) && fallCount<capacity && (clip==='idle' || clip==='walk' || sheetSeats[clip])){
         const seated=Boolean(sheetSeats[clip]),scale=(height||entry.height)/entry.height;
         // Fit both contacts before blending, including when the free arm
         // waves or the other hand is following a cup.
@@ -652,7 +653,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
         if(seating){
           pose=sitDown(motion,entry.rig,actor.seat,time,fromTime,fallSample,transition,fitted,carry,scale);
         }else if(!seated && (!from || !fade || gaits.has(from))){
-          pose=transitionPose(entry,clip,time,from,fromTime,fade,carry,!!check);
+          pose=transitionPose(entry,clip,time,from,fromTime,fade,carry,!!check,limp);
         }else{
           const base=motion.sample(clip==='walk'?walkClip(entry.walkStyle):clip,time,fallSample);
           if(from && fade>0)motion.blend(base,motion.sample(from==='walk'?walkClip(entry.walkStyle):from,fromTime,transition),fade,base);

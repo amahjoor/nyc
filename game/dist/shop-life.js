@@ -8,7 +8,9 @@ import { shopStairRoute } from './shop-entrance.js';
 import { seatApproach, seatApproachEnd } from './seating.js';
 import { menuFor } from './menu.js';
 import { servingFor,portionKey } from './food-catalog.js';
-import { dressStaff } from './human-cast.js';
+import { castGait, dressStaff } from './human-cast.js';
+import { walkingPace } from './body-motion.js';
+import { recoveryPace,shortStride } from './pedestrian-balance.js';
 import { dress, KIT, seeded } from './crowd.js';
 
 function musicians(room,actors,floor,person,random){
@@ -345,7 +347,8 @@ function advanceEscape(view, actor, dt, player) {
     actor.stride = 0;
     return false;
   }
-  escape.speed=Math.min(escape.pace,escape.speed+10*dt);
+  const pace=actor.limp?recoveryPace(actor):escape.pace;
+  escape.speed=Math.min(pace,escape.speed+10*dt);
   const budget = thresholdBudget(view,actor,dt,escape.speed*dt);
   let left = budget;
   while (left > 0 && escape.path.length) {
@@ -398,9 +401,14 @@ function advanceEscape(view, actor, dt, player) {
   escape.speed=Math.min(escape.speed,speed);
   if (!actor.visit) {
     // Keep a planted foot through a brief pause in the line.
-    actor.clip = speed>.15 || actor.clip==='jog' && escape.stalled<.18 ? 'jog' : 'cower';
-    actor.stride = Math.min(1,speed/escape.pace);
+    const stride=actor.limp?'walk':'jog';
+    actor.clip = speed>.15 || actor.clip===stride && escape.stalled<.18 ? stride : 'cower';
+    actor.stride = Math.min(1,speed/pace);
     if (actor.clip === 'jog') actor.time += dt*(speed/3.5-1);
+    if (actor.clip === 'walk'){
+      const length=walkingPace(castGait(actor.look?.member))*shortStride(actor.limp)*(actor.look?.height||1.76)/1.76;
+      actor.time+=dt*(speed/length-1);
+    }
   }
   return !escape.path.length;
 }

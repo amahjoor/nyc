@@ -4,7 +4,7 @@ import { JOG_PACE, SPRINT_PACE } from './running-motion.js';
 import {streetKey} from './npc-character.js';
 import {stepCompanion} from './companion-walk.js';
 import { passPlayer } from './passing-space.js';
-import {loseBalance, stagger, unsteadyFall, varyFall, catchNeighbour} from './pedestrian-balance.js';
+import {loseBalance, stagger, unsteadyFall, varyFall, catchNeighbour, hurtLeg, recoveryPace, shortStride} from './pedestrian-balance.js';
 import { passingCue } from './street-balance.js';
 import { followFloor, receiveImpulse, stepImpulse } from './character-physics.js';
 // People on the sidewalks.
@@ -681,7 +681,8 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
     let pass=person.pass;
     if(pass && (keepRight || pass.lead.state!=='walk' || pass.lead.run!==run || pass.lead.way!==way || !others.includes(pass.lead) ||
         (pass.lead.x-person.x)*fx+(pass.lead.z-person.z)*fz < -1.1))pass=person.pass=null;
-    let pace=look.pace, lead=null, nearest=Infinity;
+    const comfortable=person.limp?Math.min(look.pace,recoveryPace(person)):look.pace;
+    let pace=comfortable, lead=null, nearest=Infinity;
     obstacles.length=0;
     for(const p of others){
       if(p.run!==run || p.way!==way || (p.state!=='walk' && p.state!=='wait')){
@@ -722,7 +723,7 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
     if(passage){
       const forward=Math.abs(passage.lane-laneDepth)>.12 ? .06 : 1.55;
       const target=along(run,passage.waitingS ?? person.s+way*forward);
-      walkTowards(person,target.x-target.nx*passage.lane,target.z-target.nz*passage.lane,look.pace*dt,others,onWalk,others,dt);
+      walkTowards(person,target.x-target.nx*passage.lane,target.z-target.nz*passage.lane,comfortable*dt,others,onWalk,others,dt);
       person.forwardPace=clamp(((person.x-person.tickX)*fx+(person.z-person.tickZ)*fz)/dt,0,look.pace);
       return passage.waitingS!==undefined;
     }
@@ -730,7 +731,7 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
     // Even a stopped file can ease sideways into a gap. Limit longitudinal
     // speed independently so a merge does not require walking into the leader.
     const merging=(keepRight || detour) && Math.abs(lane-laneDepth)>.06;
-    const wanted=(merging ? Math.min(look.pace,Math.hypot(pace,lane-laneDepth)) : pace)*dt;
+    const wanted=(merging ? Math.min(comfortable,Math.hypot(pace,lane-laneDepth)) : pace)*dt;
     const sight=detour && merging ? .04 : merging ? Math.max(.015,pace) : 1.55;
     const goal=along(run,person.s+way*Math.max(sight,wanted));
     const hazards=obstacles.length===others.length ? others : obstacles;
@@ -1190,7 +1191,7 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
       flight.course = sidewalkHeading(person);
       flight.steerIn = .35;
     }
-    const step = 3.8*dt;
+    const step = (person.limp?recoveryPace(person):3.8)*dt;
     const nearPlayer = player?.mode === 'walk' && trafficAtHeight(player,person.y)
       ? Math.min(.52,Math.hypot(person.x-player.x,person.z-player.z)) : 0;
     const move = angle => {
@@ -1263,8 +1264,8 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
     if (person.state === 'flee') {
       person.mad = (person.mad || 0) - dt;
       const awayAngle=Math.hypot(away.x,away.z)>.01?Math.atan2(away.x,away.z):person.heading;
-      // Somebody who has been shot gets away at little more than a walk.
-      walkTowards(person,person.x+4*Math.sin(awayAngle),person.z+4*Math.cos(awayAngle),(person.wounded?2.1:3.8)*dt,others,(x,z)=>!bodyBlocked(person,x,z));
+      const pace=person.limp?recoveryPace(person):person.wounded?2.1:3.8;
+      walkTowards(person,person.x+4*Math.sin(awayAngle),person.z+4*Math.cos(awayAngle),pace*dt,others,(x,z)=>!bodyBlocked(person,x,z));
       if (person.mad <= 0) { person.fireOrigin = null; rejoin(person); }
       return;
     }
@@ -1324,6 +1325,7 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
     else if (person.state === 'fight') { clip = 'guard'; rate = 1; }
     else if (person.state === 'cower') { clip = person.held ? 'handsUp' : 'cower'; rate = 1; }
     else if (speed < (person.clip==='idle' ? .14 : .07) || person.visit?.wait > 0) { clip = 'idle'; rate = 1; }
+    else if(person.limp){rate/=shortStride(person.limp);}
     else if(speed>(person.clip==='sprint'?5.6:6.05)) {clip='sprint';rate=speed/(SPRINT_PACE*scale*(gait?.run??1));}
     else if(speed>(person.clip==='jog'?2:2.2) || (speed>.85 && (person.state==='flee'||person.visit?.interrupted||person.escape))) {
       clip='jog';rate=speed/(JOG_PACE*scale*(gait?.run??1));
@@ -1605,27 +1607,26 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
     return best;
   }
 
-  /**
-   * A bullet lands on somebody. `zone` is where: 'head', 'torso' or 'legs'. One to the head kills. One to the body puts
-   * most people down, many of them for good; the rest reel, run hurt and slow, and go down to the next. One to the leg
-   * drops them without killing them. Nobody is thrown by a bullet: they fold where they stood. Returns whether they died.
-   */
+  // Preserve injury and recovery across a change of room, role or pose.
   function hitByShot(person, direction, zone = 'torso') {
     if (person.dead) return true;
     if (!person.shove) person.shove = [0, 0];
     person.x += person.shove[0]; person.z += person.shove[1]; person.shove[0] = person.shove[1] = 0;
     person.wounds = (person.wounds || 0) + 1; person.wounded = true;
     person.hop = null; person.calm = false;
-    const down = person.reaction?.fall || zone !== 'torso' || person.wounds > 1 || random() < .62;
+    const leg = zone === 'legs';
+    const down = leg ? !hurtLeg(person) : person.reaction?.fall || zone !== 'torso' || person.wounds > 1 || random() < .62;
     if (!down) {
       person.hp = Math.min(person.hp ?? 3, 1); person.stun = .7;
       if (person.robbery && person.visit) rejoin(person);
       else { person.state = 'flee'; person.mad = 14; }
-      receiveImpulse(person, direction.x * 1.1, direction.z * 1.1, { clip: 'hitChest' }); show(person, 'hitChest', true);
+      const clip=leg?'stumble':'hitChest';
+      stagger(person,direction.x*1.1,direction.z*1.1,clip);
+      show(person,clip,true);
       return false;
     }
-    const dead = zone === 'head' || person.wounds >= 3 || (zone === 'torso' && (person.wounds > 1 || random() < .7));
-    person.state = 'down'; person.down = dead ? 12 : zone === 'legs' ? 14 : 30; person.mad = 0; person.out = dead; person.dead = dead; person.hp = 0;
+    const dead = !leg && (zone === 'head' || person.wounds >= 3 || (zone === 'torso' && (person.wounds > 1 || random() < .7)));
+    person.state = 'down'; person.down = dead ? 12 : leg ? person.down : 30; person.mad = 0; person.out = dead; person.dead = dead; person.hp = 0;
     person.liftOff = 0;
     const push = zone === 'head' ? .35 : .7;
     person.vx = direction.x * push; person.vz = direction.z * push;
@@ -1634,7 +1635,7 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
       person.reaction.recover = 0;
     } else {
       person.reaction = null;
-      receiveImpulse(person,person.vx,person.vz,{fall:true,rest:dead ? Infinity : person.down-2.2});
+      varyFall(person,receiveImpulse(person,person.vx,person.vz,{fall:true,rest:dead ? Infinity : person.down-2.2}));
       show(person, 'knocked', true);
     }
     return dead;
@@ -1655,7 +1656,7 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
     }
     const dead=hitByShot(actor,direction,zone);
     // A bus passenger can later return to the sidewalk as the original person.
-    if(owner.look){owner.wounds=actor.wounds;owner.wounded=true;owner.dead=dead;}
+    if(owner.look){owner.wounds=actor.wounds;owner.wounded=true;owner.dead=dead;owner.limp=actor.limp;}
     return dead;
   }
 
@@ -1708,6 +1709,7 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
         phase:actor.phase||0,clip:actor.robbery ? 'jog' : null,time:actor.time||0,sample:0};
     if(actor.wounded){
       person.wounds=actor.wounds;person.wounded=true;person.hp=actor.hp;
+      if(actor.limp){person.limp=actor.limp;person.clip='walk';}
       person.shotOwner=actor.shotOwner || actor.contactActor || actor;
     }
     people.push(person);return person;
@@ -1910,6 +1912,10 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
         const person = people[i];
         if (person.y == null) person.y = heightAt(person.x, person.z);
         person.shove ??= [0,0];
+        if(person.limp && dt && !person.reaction && !person.visit){
+          const left=Math.max(0,Math.abs(person.limp)-dt/36);
+          person.limp=left>.015?Math.sign(person.limp)*left:0;
+        }
         const startX = person.x, startZ = person.z;
         const fromX = startX+person.shove[0], fromZ = startZ+person.shove[1];
         const others = neighbours.around(person,Math.max(person.state==='walk'?4.8:3,dt*(Math.hypot(person.vx||0,person.vz||0)+4)+1));

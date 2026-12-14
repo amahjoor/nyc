@@ -1,6 +1,7 @@
 import { Vector3 } from './vendor/three.module.min.js';
 import { qinv, qmul, qrot, qaxis } from './body.js';
 import { limbFit } from './limb-fit.js';
+import { shortStride } from './pedestrian-balance.js';
 import { walkingPace } from './body-motion.js';
 import { runningStep, JOG_PACE, SPRINT_PACE } from './running-motion.js';
 
@@ -11,14 +12,14 @@ const cycle=t=>t-Math.floor(t);
 // The foot must already be sweeping back at road speed as it lands.
 // Transfer the weight from heel to toe, push off, then clear the paving.
 // Keep the knee folded a little longer for someone who picks up their feet.
-function walkingStep(t,travel,gait){
-  const duty=.567, swing=Math.max(0,t-duty)/(1-duty);
+function walkingStep(t,travel,gait,load=0){
+  const duty=.567-.089*load, swing=Math.max(0,t-duty)/(1-duty);
   const heel=.175+.034*gait.lift, toe=.561+.055*gait.lift;
   const pitch=t<.119?-heel*(1-smooth(t/.119)):
     t<.387?0:t<=duty?toe*smooth((t-.387)/(duty-.387)):
     toe-(toe+heel)*smooth(Math.min(1,swing*1.17));
   const lift=(.047+.018*gait.lift)*Math.sin(Math.PI*swing)*(.965+.261*Math.sin(2*Math.PI*swing));
-  const back=travel*(.242-t+smooth(swing));
+  const back=travel*(.242-.045*load-t+smooth(swing));
   // Roll the ankle forward about the planted edge of the sole.
   const z=back+.089*Math.sin(pitch)+(pitch<0?-.055:.145)*(1-Math.cos(pitch));
   return {z,lift,pitch};
@@ -63,12 +64,14 @@ export function shoeHeight(rig,pitch){
 // Fit each actual combination of shin, boot and stride length. The fixed
 // point on the pavement is defined by the *actor's* distance travelled,
 // independently of the capture skeleton's leg length.
-export function walkingBody(rig,pose,clip,time,holding,turn) {
+export function walkingBody(rig,pose,clip,time,holding,turn,limp=0) {
   const {index,bones,gait:g,bind,world}=rig;
   const walk=clip.id==='walk',sprint=clip.id==='sprint';
   const phase=cycle(time/clip.seconds),theta=2*Math.PI*phase;
   const size=rig.height/1.76, pace=walk?walkingPace(g):(sprint?SPRINT_PACE:JOG_PACE)*g.run;
-  const travel=pace*clip.seconds;
+  // Positive favours the left shoe. Shorten that support phase and land
+  // the other heel earlier. The sole still travels at the walker's speed.
+  const travel=pace*clip.seconds*shortStride(limp);
   const weight=Math.sin(theta-.31);
   const pelvis=index.get('pelvis'), root=world[bones[pelvis].parent].q;
   function shift(x,y,z){
@@ -95,6 +98,14 @@ export function walkingBody(rig,pose,clip,time,holding,turn) {
     const down=(.037+reach+(.022+.005*g.lift)*rise)*size;
     for(let k=0;k<3;k++)pose.pelvis[k]=bones[pelvis].t[k];
     shift((.026+.011*g.roll)*size*weight,(rig.soleHeight||0)-down,0);
+    if(limp){
+      const press=Math.abs(limp)*(.5+.5*Math.sign(limp)*Math.sin(theta+.22))**2;
+      shift(-limp*.032*size,-(.009*Math.abs(limp)+press*.058)*size,0);
+      turn('spine_01',X,.148*Math.abs(limp)+.083*press);
+      turn('spine_03',Z,limp*(.087+.13*press));
+      turn('neck_01',X,-.056*Math.abs(limp));
+      turn('neck_01',Z,-.068*limp);
+    }
   }else{
     // Flex through foot strike. A longer stride needs more knee travel.
     const compression=(.058+.055*(g.run-.956))+(sprint ? .056:.047)*Math.cos(2*theta-(sprint ? .914:1.094));
@@ -105,9 +116,10 @@ export function walkingBody(rig,pose,clip,time,holding,turn) {
   const goals=[];
   let drop=0;
   for(const sign of [1,-1]){
-    const side=sign>0?'l':'r', t=cycle(phase+(sign>0?0:.5));
+    const side=sign>0?'l':'r', t=cycle(phase+(sign>0?0:.5+.089*limp));
     const thigh=index.get('thigh_'+side),calf=index.get('calf_'+side),foot=index.get('foot_'+side);
-    let {pitch,lift,z}=walk?walkingStep(t,travel,g):runningStep(t,sprint,travel);
+    let {pitch,lift,z}=walk?walkingStep(t,travel,g,sign*limp):runningStep(t,sprint,travel);
+    if(limp*sign>0)lift*=1-.53*Math.abs(limp);
     const air=walk?Math.sin(Math.PI*Math.max(0,t-.567)/.433):lift/(sprint ? .365:.225);
     // In a long skirt the foot recovers low. Reduce the heel kick
     // during flight without shortening the ground contact or slowing it.
@@ -148,6 +160,12 @@ export function walkingBody(rig,pose,clip,time,holding,turn) {
     turn('lowerarm_'+side,X,-bend-.041*sign*weight);
     turn('upperarm_'+side,Z,sign*(.071*g.loose-.036));
     turn('hand_'+side,Y,sign*(g.loose-.5)*.29);
+    if(limp){
+      const brace=sign*limp>0;
+      turn('upperarm_'+side,Z,sign*Math.abs(limp)*(brace?.062:.295));
+      turn('upperarm_'+side,X,-.079*Math.abs(limp));
+      turn('lowerarm_'+side,X,-Math.abs(limp)*(brace?.69:.32));
+    }
   }
   return pose;
 }

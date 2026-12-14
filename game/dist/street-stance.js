@@ -16,7 +16,7 @@ export function restingFoot(rig,thigh,foot,sign){
 // A motion-capture ankle and a fitted shoe have different neutral rotations.
 // Restore the shoe's own pitch throughout a stride. At rest, also plant both
 // feet and let the hips and shoulders move independently over them.
-export function streetStance(rig, pose, time, speed, carrying=false, weight=1, clip=null) {
+export function streetStance(rig, pose, time, speed, carrying=false, weight=1, clip=null, limp=0) {
   if(weight<=0)return pose;
   const {index,bones,world,bind=world,stride}=rig;
   const idle=weight*(1-smooth(Math.min(1,Math.abs(speed)/.9)));
@@ -31,7 +31,7 @@ export function streetStance(rig, pose, time, speed, carrying=false, weight=1, c
     pose.q[i]=qmul(delta,pose.q[i]);
   }
   if(g && weight===1 && (clip?.id==='walk'||clip?.id==='jog'||clip?.id==='sprint')){
-    return walkingBody(rig,pose,clip,time,carrying,rotate);
+    return walkingBody(rig,pose,clip,time,carrying,rotate,clip.id==='walk'?limp:0);
   }
   if(idle>0) {
     // One knee is slightly softer. Match the two-and-a-half-second idle

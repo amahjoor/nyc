@@ -1015,6 +1015,7 @@ test('follow-up torso hits are lethal and a fresh render of the same NPC retains
     assert.equal(crowd.hitByShot(walker,direction,'legs'),true);
     assert.equal(walker.wounds,2);
     const survivor={x:0,y:0,z:0,look};
-    assert.deepEqual([1,2,3].map(()=>crowd.hitByShot(survivor,direction,'legs')),[false,false,true]);
+    assert.deepEqual([1,2,3].map(()=>crowd.hitByShot(survivor,direction,'legs')),[false,false,false]);
+    assert.ok(survivor.limp && Number.isFinite(survivor.reaction.rest));
   }finally{crowd.dispose();}
 });

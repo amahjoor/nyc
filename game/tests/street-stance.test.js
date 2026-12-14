@@ -5,6 +5,7 @@ import { qinv, qmul, qrot, restWorld } from '../dist/body.js';
 import { createAnimator, createMotion, fitPose, walkClip, walkingPace, WALK_CLIP_SPEED } from '../dist/body-motion.js';
 import { JOG_PACE, SPRINT_PACE } from '../dist/running-motion.js';
 import { writeMovements } from '../dist/body-moves.js';
+import { shortStride } from '../dist/pedestrian-balance.js';
 import { fitCarExit } from '../dist/exit-pose.js';
 import { leaveMovingCar,stepCarExit } from '../dist/car-exit.js';
 import { fitFallPose } from '../dist/fall-pose.js';
@@ -154,10 +155,10 @@ function measureShoe({rig,pieces},pose,side=1) {
   return {sole,z:world[rig.index.get(side>0?'ball_l':'ball_r')].p[2]};
 }
 
-function pedestrianPose(rig,id,phase,carry=null){
+function pedestrianPose(rig,id,phase,carry=null,limp=0){
   const clip=motion.clip(id), time=phase*clip.seconds;
   const sample=motion.sample(id==='walk'?walkClip(rig.gait.style):id,time);
-  return streetStance(rig,fitPose(motion,rig,sample,undefined,null,carry),time,id==='idle'?0:1,!!carry,1,clip);
+  return streetStance(rig,fitPose(motion,rig,sample,undefined,null,carry),time,id==='idle'?0:1,!!carry,1,clip,limp);
 }
 
 test('a pedestrian keeps their gait across outfits and walks the same distance in a shop',async()=>{
@@ -821,5 +822,26 @@ test('the other fingertip follows the lit pixel as a held handset scrolls',async
       high=Math.max(high,tip.y);
     }
     assert.ok(hits>=8 && high-low>.044);
+  }
+});
+
+test('a shortened stride transfers weight early but both shoes still plant at walking speed',async()=>{
+  const clip=motion.clip('walk');
+  for(const id of [7019,23064,48]){
+    const design=outfit(designOf(id,human));
+    await human.ready(design.wear);
+    const body=human.build(design,{detail:'near'}),{rig}=body;
+    for(const limp of [-1,.82,1]){
+      const distance=walkingPace(rig.gait)*rig.height/1.76*clip.seconds*shortStride(limp);
+      for(const side of [1,-1]){
+        const t0=side>0?0:.5-.089*limp;
+        const foot=t=>measureShoe(body,pedestrianPose(rig,'walk',t0+t,null,limp),side);
+        const a=foot(.14),b=foot(.36),c=foot(.59);
+        assert.ok(Math.abs(a.sole)<.011 && Math.abs(b.sole)<.011);
+        assert.ok(Math.abs(a.z-b.z-.22*distance)<.004);
+        if(limp*side>0)assert.ok(c.sole>.008);
+        else assert.ok(Math.abs(c.sole)<.012);
+      }
+    }
   }
 });

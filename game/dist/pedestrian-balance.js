@@ -75,3 +75,21 @@ export function catchNeighbour(person,x,z,others){
   }
   return {x:person.x+ux*room,z:person.z+uz*room,hit};
 }
+
+// A walker with weight on the other foot can catch a bad step. Someone
+// seated, already down or between supports has to get back up first.
+export function hurtLeg(actor){
+  const style=profile(actor);
+  const pace=actor.gaitSpeed ?? actor.walkSpeed ?? 0;
+  const planted=Math.sin((actor.time||0)*Math.PI*2)*style.lead;
+  const caught=!actor.reaction && !actor.sitting && !actor.visit && !actor.limp &&
+    actor.state==='walk' && pace>.55 && pace<2.2 && planted>.08;
+  actor.limp=style.lead*(.76+.24*style.rotation);
+  actor.down=3.27+style.rest*1.83;
+  return caught;
+}
+
+export function recoveryPace(actor){
+  return 1.53-.47*Math.abs(actor.limp);
+}
+export const shortStride=limp=>1-.243*Math.abs(limp||0);

@@ -81,3 +81,26 @@ test('a recoiling pedestrian can jostle the next person without crossing or topp
     }finally{crowd.dispose();}
   }
 });
+
+test('a loaded foot can catch a stumble or require a recovery and a slower walk',()=>{
+  const results=new Set();
+  for(const phase of [.25,.75]){
+    const {crowd,add,tick}=pavement();
+    try{
+      const p=add(3);
+      p.time=phase;p.gaitSpeed=1.18;
+      assert.equal(crowd.hitByShot(p,{x:0,z:1},'legs'),false);
+      results.add(p.reaction.fall);
+      assert.ok(Math.abs(p.limp)>.7);
+      for(let i=0;i<480 && p.reaction;i++)tick(1/60);
+      assert.equal(p.state,'flee');
+      assert.ok(!p.out && !p.dead && !p.reaction);
+      const x=p.x,z=p.z,w=Math.abs(p.limp);
+      for(let i=0;i<30;i++)tick(1/60);
+      const d=Math.hypot(p.x-x,p.z-z);
+      assert.ok(d>.45 && d<.78);
+      assert.ok(Math.abs(p.limp)<w);
+    }finally{crowd.dispose();}
+  }
+  assert.equal(results.size,2);
+});
