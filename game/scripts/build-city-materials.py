@@ -10,7 +10,7 @@ DEST = Path(__file__).resolve().parents[1] / 'dist/assets/materials'
 SCANS = [('asphalt_04', 'asphalt', 2048), ('concrete_floor_02', 'concrete', 1024),
          ('brick_wall_001', 'brick', 1024), ('wood_floor', 'oak', 768),
          ('cobblestone_pavement', 'setts', 1536), ('park_dirt', 'soil', 768),
-         ('tree_bark_03', 'bark', 768)]
+         ('tree_bark_03', 'bark', 768), (('grass_ground', 'forest_floor'), 'park-floor', 1024)]
 
 
 def download(url):
@@ -19,7 +19,8 @@ def download(url):
         return response.read()
 
 
-def build(scan, name, size, work):
+def scalar_maps(scan, size, work):
+    work.mkdir()
     manifest = json.loads(download('https://api.polyhaven.com/files/' + scan))
     maps = {}
     for kind in ('Diffuse', 'nor_gl', 'Rough'):
@@ -40,9 +41,28 @@ def build(scan, name, size, work):
         path = work / f'{index}.pgm'
         run(['magick', *channel, '-resize', f'{size}x{size}!', '-depth', '8', str(path)], check=True)
         paths.append(str(path))
+    return paths
+
+
+def build(scan, name, size, work):
+    def channels(source):
+        paths = scalar_maps(source, size, work / source)
+        return [*paths, '-channel', 'RGBA', '-combine', '-set', 'colorspace', 'sRGB']
+
+    args = ['magick']
+    if isinstance(scan, str):
+        args += channels(scan)
+    else:
+        # Keep both ground surfaces in one texture unit on 16-sampler GPUs.
+        # Wrap 16 pixels of each tile on either end for filtering and mipmaps.
+        for source in scan:
+            args += ['(', *channels(source), '+channel', '-resize', f'{size - 32}x{size}!',
+                     '-virtual-pixel', 'tile', '-set', 'option:distort:viewport',
+                     f'{size}x{size}-16+0', '-distort', 'SRT', '0', '+repage', ')']
+        args += ['+append']
     # Keep the data untagged so the renderer samples all four channels linearly.
-    run(['magick', *paths, '-channel', 'RGBA', '-combine', '-set', 'colorspace', 'sRGB',
-         '-strip', '-quality', '91', '-define', 'webp:use-sharp-yuv=true', str(DEST / (name + '.webp'))], check=True)
+    run([*args, '-strip', '-quality', '91', '-define', 'webp:use-sharp-yuv=true',
+         str(DEST / (name + '.webp'))], check=True)
 
 
 if __name__ == '__main__':
