@@ -1,7 +1,6 @@
 // Shared, printed POS interface and the cash tray's moving geometry.
 import * as THREE from './vendor/three.module.min.js';
-import {checkoutAxes} from './checkout-model.js';
-import {roomPoint} from './room.js';
+import {keys,accept,operator,reader,screenFrame} from './checkout-panel.js';
 
 let screens;
 function screenAtlas(receipt=null,texture=null){
@@ -14,10 +13,9 @@ function screenAtlas(receipt=null,texture=null){
   rect(0,0,512,256,'#243538');rect(5,5,370,246,'#e1e6e2');rect(5,5,370,39,'#234d50');
   text('Checkout',18,31,20,'#f2f4ed');text('REGISTER 01',276,28,13,'#d6e7de');
   text(receipt?(receipt.cash?'Cash sale':'Card sale'):'New sale',18,72,21,'#193c40');text('Order total',19,104,13,'#445353');
-  text(receipt?'$'+receipt.amount.toFixed(2):'$0.00',17,150,33,'#203c40');rect(10,194,152,45,'#287268');text(receipt?'Paid':'Ready',23,224,19,'#ffffff');
-  for(const [i,key] of ['1','2','3','4','5','6','7','8','9','·','0','⌫'].entries()){
-    const x=183+(i%3)*58,y=53+Math.floor(i/3)*48;
-    rect(x,y,52,43,'#bdc9c5');text(key,x+20,y+29,20,'#273e3e');
+  text(receipt?'$'+receipt.amount.toFixed(2):'$0.00',17,150,33,'#203c40');rect(accept.x,accept.y,accept.w,accept.h,'#287268');text(receipt?'Paid':'Ready',23,224,19,'#ffffff');
+  for(const {label,x,y,w,h} of keys){
+    rect(x,y,w,h,'#bdc9c5');text(label,x+20,y+29,20,'#273e3e');
   }
   rect(387,10,115,232,'#c1d7c6');text('WELCOME',395,48,17,'#214c43');
   for(let i=0;i<3;i++){c.beginPath();c.arc(426,105,15+i*9,-.85,.85);c.strokeStyle='#2d6459';c.lineWidth=4;c.stroke();}
@@ -28,19 +26,16 @@ function screenAtlas(receipt=null,texture=null){
 
 export function checkoutScreens(room,till,y){
   const map=screenAtlas();if(!map)return null;
-  const axes=checkoutAxes(room,till.da,till.db), right=Math.sign(room.tz*room.nx-room.tx*room.nz)||1;
+  const frame=screenFrame(room,till,y);
   const positions=[],uv=[],index=[];
-  function screen(u,width,v0,h0,v1,h1,side,x0,x1){
+  for(const panel of [operator,reader]){
     const start=positions.length/3;
     for(const [sx,sy] of [[0,0],[1,0],[1,1],[0,1]]){
-      const dx=u+right*side*(sx-.5)*width, v=sy?v1:v0;
-      const [x,z]=roomPoint(room,till.a+axes.ua*dx+axes.va*v,till.b+axes.ub*dx+axes.vb*v);
-      positions.push(x,y+till.up+(sy?h1:h0),z);uv.push((sx?x1:x0)/512,sy?.978:.022);
+      positions.push(...frame.point(panel,sx,sy));
+      uv.push(...frame.uv(panel,sx,sy));
     }
     index.push(start,start+1,start+2,start,start+2,start+3);
   }
-  screen(-.038,.272,-.027,.211,-.070,.382,1,5,375);
-  screen(.147,.077,-.095,.193,-.071,.228,-1,387,502);
   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
   g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.setIndex(index);
   const m=new THREE.MeshBasicMaterial({map,side:THREE.DoubleSide,fog:false});
