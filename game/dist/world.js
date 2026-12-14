@@ -1,6 +1,6 @@
 import {closeWipers,updateWipers} from './cabin-rain.js';
 import {closePanel,updatePanel} from './dashboard.js';
-import {buildCowl,buildDashboard,buildWheel,fitCowl,trimFor} from './car-interior.js';
+import {buildCowl,buildDashboard,buildWheel,cabinMaterial,fitCowl,trimFor} from './car-interior.js';
 import {measureCabin,cabinTransform} from './cabin-fit.js';
 import { batchExterior, fitExterior, poseExterior, releaseCrumple } from './vehicle-detail.js';
 import { hasDriver } from './vehicle-damage.js';
@@ -692,7 +692,7 @@ export function createDistantTraffic({ capacity = 96, library = null } = {}) {
 
 // Upholstery and occupants are baked once in seat coordinates. Each is one
 // draw call in a nearby car, regardless of how many cushions or limbs it has.
-const upholstery = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .76 });
+const upholstery = cabinMaterial();
 const interiors = new Map();
 // One reversible moulding for both door cards, in hinge-local coordinates.
 const doorCard = new Batches(), doorTemplate = new THREE.Group();

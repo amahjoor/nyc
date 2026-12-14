@@ -5,6 +5,40 @@ import * as THREE from './vendor/three.module.min.js';
 export const cluster={x:.39,y:.896,z:.442,w:.351,h:.136,tilt:.39};
 export const consoleFace={x:0,y:.949,z:.439,w:.239,h:.134,tilt:.275};
 
+// One tile in the upholstery frame keeps the grain attached to the door
+// or wheel as it moves. Mipmaps suppress sparkling on traffic down the block.
+export function cabinMaterial(){
+  const side=128, pores=new Uint8Array(side*side);
+  let seed=1962;
+  for(let i=0;i<pores.length;i++){
+    seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+    pores[i]=seed>>>24;
+  }
+  const texture=new THREE.DataTexture(pores,side,side,THREE.RedFormat);
+  texture.generateMipmaps=true;
+  texture.wrapS=texture.wrapT=THREE.RepeatWrapping;
+  texture.magFilter=THREE.LinearFilter;
+  texture.minFilter=THREE.LinearMipmapLinearFilter;
+  texture.needsUpdate=true;
+  const surface=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.76});
+  surface.name='Cabin leather and satin trim';
+  surface.onBeforeCompile=shader=>{
+    shader.uniforms.cabinGrain={value:texture};
+    const varying='varying vec2 cabinCoord;\n';
+    shader.vertexShader=varying+shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+      cabinCoord=vec2(position.x+.53*position.y,position.z-.76*position.y)*4.2;`);
+    shader.fragmentShader=varying+'uniform sampler2D cabinGrain;\n'+shader.fragmentShader
+      .replace('#include <color_fragment>',`#include <color_fragment>
+        float metal=smoothstep(.11,.23,min(diffuseColor.r,diffuseColor.b));
+        float grain=(texture2D(cabinGrain,cabinCoord).r-.5)*(1.-metal);
+        diffuseColor.rgb*=1.+.25*grain;`)
+      .replace('#include <metalnessmap_fragment>',`#include <metalnessmap_fragment>
+        metalnessFactor=.59*metal;
+        roughnessFactor=mix(.72+.19*grain,.37,metal);`);
+  };
+  return surface;
+}
+
 export function trimFor(model,shape){
   if(/^(tesla-|rivian-|lucid-|polestar-|hyundai-ioniq-[56]|kia-ev[69])/.test(model?.id))return 'electric';
   if(shape==='coupe')return 'sport';
