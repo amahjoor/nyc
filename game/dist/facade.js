@@ -858,7 +858,8 @@ NycFacade nycFacade( vec4 facade, vec4 styleIn, vec3 wallNormal, float facing, v
 			float low = 0.5 * ( 1.0 - windowWidth * 0.8 );
 			float opening = blank ? 0.0 : nycPulse( cellU, low, windowWidth * 0.8, cellPixel.x ) * nycBox( height, 0.34, 0.8, pixel.y / ground );
 			// The entrance: a darker door under a transom, in the middle bay.
-			door = blank ? 0.0 : step( abs( bayIndex - floor( bays * 0.5 ) ), 0.1 ) * nycBox( bayAt, 0.2, 0.8, cellPixel.x ) * nycBox( height, 0.0, 0.72, pixel.y / ground );
+			float lobby = blank ? 0.0 : step( abs( bayIndex - floor( bays * 0.5 ) ), 0.1 );
+			door = lobby * nycBox( bayAt, 0.2, 0.8, cellPixel.x ) * nycBox( height, 0.0, 0.72, pixel.y / ground );
 			relief *= 1.0 - door;
 			// Timber double doors, bronze pulls, a glazed fanlight and panels.
 			vec2 panelAt = vec2( abs(bayAt - 0.5), height );
@@ -877,10 +878,15 @@ NycFacade nycFacade( vec4 facade, vec4 styleIn, vec3 wallNormal, float facing, v
 			float inset = nycBox(height,0.27,0.527,pixel.y/ground) * nycBox(panelAt.x,0.054,0.23,cellPixel.x);
 			glass = mix( opening, max(fanlight,inset), door );
 			frame = max( nycLine(height,0.555,0.008,pixel.y/ground), nycLine(bayAt,0.5,0.01,cellPixel.x) ) * (1.0 - door);
-			displayTile = door > 0.5 ? ( seed > 0.48 ? 11.0 : 8.0 ) : 12.0 + floor(fract(seed*21.1 + bayIndex*0.3)*4.0);
-			displayAt = vec2( 1.0-bayAt, height / 0.78 );
-			pane = vec2( bayIndex, -1.0 ); roomAt = vec2( bayAt, height ); roomHeight = ground;
-			litChance = mix( litShare * 0.6, 1.0, door );
+			// Keep one perspective across the fanlight and both doors. The
+			// lobby panorama is wider than a bay, even in the narrowest loft.
+			displayTile = lobby > 0.5 ? ( seed > 0.48 ? 11.0 : 8.0 ) : 12.0 + floor(fract(seed*21.1 + bayIndex*0.3)*4.0);
+			float viewBase = mix( 0.26, 0.0, lobby ) * ground;
+			roomHeight = ground * 0.8 - viewBase;
+			displayWidth = max( bayWidth, roomHeight * 1.5 );
+			displayAt = vec2( 0.5 + (0.5 - bayAt) * bayWidth / displayWidth, (v - viewBase) / roomHeight );
+			pane = vec2( bayIndex, -1.0 ); roomAt = vec2( bayAt, height );
+			litChance = mix( litShare * 0.6, 1.0, lobby );
 		}
 		// The line where the street storey ends.
 		float trimBand = nycBox( height, 0.955, 1.0, pixel.y / storeyHeight );
