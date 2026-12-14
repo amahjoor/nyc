@@ -1,4 +1,5 @@
 import * as THREE from './vendor/three.module.min.js';
+import { unpackVehicle } from './vehicle-transfer.js';
 import { generateVehicle } from './vehicle-generator.js';
 import { designFor } from './vehicle-designs.js';
 
@@ -105,33 +106,79 @@ export function decodeVehicleMesh(buffer, spec) {
 
 // Generated exteriors kept at once. One is a few hundred kilobytes; the city has a thousand of them.
 const KEPT = 220;
+function vehicleThread(){
+  return new Worker(new URL('./vehicle-worker.js',import.meta.url),{type:'module',name:'Vehicle exteriors'});
+}
 
 /**
  * Parked, distant and driven cars share one geometry per exterior. An imported
  * exterior is fetched on demand; a generated one (a spec with a `design`) is
- * built here, one per turn of the event loop so that a street of new cars
- * does not hold up a frame. Nearby cars can request their exact design immediately.
+ * built in a worker when possible. Nearby cars can still request their
+ * exact design immediately, even if it was queued while in the distance.
  */
 export function createVehicleMeshLibrary(load = async url => {
   const response = await fetch(url, { signal: AbortSignal.timeout(20000) });
   if (!response.ok) throw Error(`Vehicle mesh HTTP ${response.status}`);
   return response.arrayBuffer();
-}, generate = generateVehicle) {
+}, generate = generateVehicle, makeWorker = generate===generateVehicle && typeof Worker!=='undefined' ? vehicleThread : null) {
   const cache = new Map(), queue = [];
   let working = false, built = 0, clock = 0;
-  const build = entry => {
-    try { entry.mesh = generate(entry.spec); built++; } catch { entry.retry = Infinity; }
+  let thread=null,pending=null,timeout;
+  const accept=(entry,mesh)=>{
+    entry.mesh=mesh;built++;
     // Let go of the exteriors nobody has asked after for longest.
     if (built > KEPT) {
       const idle = [...cache.values()].filter(e => e.generated && e.mesh).sort((a, b) => a.asked - b.asked).slice(0, built - KEPT);
       for (const old of idle) if (clock - old.asked > 600) { old.mesh.body.dispose(); old.mesh.lamps.dispose(); cache.delete(old.spec.id); built--; }
     }
   };
-  const work = () => {
-    const entry = queue.shift();
-    if (entry && !entry.mesh && !entry.retry && cache.get(entry.spec.id) === entry) build(entry);
-    if (queue.length) setTimeout(work, 0); else working = false;
+  const build = entry => {
+    try { accept(entry,generate(entry.spec)); } catch { entry.retry = Infinity; }
   };
+  const needed=entry=>entry && !entry.mesh && !entry.retry && cache.get(entry.spec.id)===entry;
+  function fallback(event){
+    event?.preventDefault?.();
+    if(!makeWorker)return;
+    clearTimeout(timeout);
+    thread?.terminate();thread=null;makeWorker=null;
+    if(pending)queue.unshift(pending);
+    pending=null;
+    setTimeout(work,0);
+  }
+  function received({data}){
+    if(!pending)return;
+    clearTimeout(timeout);
+    if(!data || data.id!==pending.spec.id)return fallback();
+    // The car may have reached the player while the worker was busy.
+    // Its current geometry may already be used for climbing or seating.
+    if(needed(pending)){
+      try { accept(pending,unpackVehicle(data)); } catch { return fallback(); }
+    }
+    pending=null;
+    work();
+  }
+  function work(){
+    let entry=queue.shift();
+    while(entry && !needed(entry))entry=queue.shift();
+    if(!entry){working=false;return;}
+    if(makeWorker){
+      pending=entry;
+      try {
+        if(!thread){
+          thread=makeWorker();
+          thread.onmessage=received;
+          thread.onerror=thread.onmessageerror=fallback;
+        }
+        timeout=setTimeout(fallback,12000);
+        thread.postMessage(entry.spec);
+      } catch { fallback(); }
+      return;
+    }
+    // Local files and older embedded browsers can disallow module workers.
+    // In that case build at most one queued car per event-loop turn.
+    build(entry);
+    if (queue.length) setTimeout(work, 0); else working = false;
+  }
   function get(spec, immediate = false) {
     if (!spec) return null;
     let entry = cache.get(spec.id);
