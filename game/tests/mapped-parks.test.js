@@ -123,7 +123,17 @@ test('each park stands its own trees, and the old name still gives all the parks
   assert.ok(bodies.get('park-trees:liberty-island') > 0, 'its trunks are the island\'s own among the street\'s objects');
   // The trees near her are drawn in full.
   assert.ok(liberty.trees.drawn.near > 0 || liberty.trees.drawn.mid > 0);
+  f.landscape.sampleSurface = () => ({ elevation: 2, normal: { x: 0, y: 1, z: 0 } });
+  const vegetation = () => liberty.trees.group.getObjectByName('Park grasses and ground cover');
+  const { minX, minZ } = liberty.manifest.bounds;
+  parks.update(island, { eye: { x: minX, y: 6, z: minZ } });
+  assert.equal(vegetation(), undefined, 'the corner of the bounding box is outside the rotated map');
+  parks.update(island, { eye: { ...island, y: 6 } });
+  assert.ok(vegetation()?.visible);
+  parks.update(island, { eye: { ...island, y: 250 } });
+  assert.equal(vegetation().visible, false);
   parks.dispose();
+  assert.equal(vegetation(), undefined);
 });
 
 test('the island\'s shore is the surveyed one, and no shelf of surrounding country lies round it', () => {

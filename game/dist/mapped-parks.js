@@ -1,4 +1,5 @@
 import { bindParkGround, loadParkTextures, setParkTreeFade, createParkGroundMaterial } from './park-ground.js';
+import { createParkPlants } from './park-plants.js';
 import { createParkTrees, TREE_RANGE } from './park-trees.js';
 
 // Parks drawn from maps of what is in them, not from the aerial photograph:
@@ -12,6 +13,14 @@ import { createParkTrees, TREE_RANGE } from './park-trees.js';
 
 const distanceTo = (bounds, point) => Math.hypot(Math.max(bounds.minX - point.x, 0, point.x - bounds.maxX), Math.max(bounds.minZ - point.z, 0, point.z - bounds.maxZ));
 
+// The bounding rectangle of a rotated park can include whole city blocks.
+// Only allocate the near grasses where the camera can see its ground map.
+function nearParkGround({ frame, size }, viewer) {
+  const x = viewer.x - frame.x, z = viewer.z - frame.z;
+  const u = x * frame.cos + z * frame.sin, v = z * frame.cos - x * frame.sin;
+  return u > -16 && u < size.width + 16 && v > -16 && v < size.depth + 16;
+}
+
 /**
  * One park.
  * @param {object} options
@@ -24,7 +33,7 @@ const distanceTo = (bounds, point) => Math.hypot(Math.max(bounds.minX - point.x,
 export function createMappedPark({ scene = null, landscape, physics = null, streetDetail = () => null, fetcher = globalThis.fetch?.bind(globalThis),
   base = './central-park/', loadTextures = loadParkTextures, onStatus = () => {}, treeReach = 3200, bind = true } = {}) {
   let manifest = null, trees = null, treesLoading = null, textures = null, disposed = false, error = null, painted = null, bound = bind;
-  let regionGround = null;
+  let regionGround = null, plants = null;
   let footing = null, retryFooting = 0;
   const materials = [null, 'hard', 'rock', 'dirt', 'grass', 'woodland'];
   async function loadFooting() {
@@ -130,6 +139,12 @@ export function createMappedPark({ scene = null, landscape, physics = null, stre
       // Trees stand on the park's own terrain, so they wait for it.
       const standing = Boolean(trees) && !overview && Boolean(landscape?.getStatus().activeRegions.includes(manifest.region || manifest.id));
       trees?.update(eye || focus, focus, standing);
+      const viewer = eye || focus;
+      const close = standing && regionGround && landscape.layers?.vegetation !== false &&
+        typeof landscape.sampleSurface === 'function' && nearParkGround(manifest, viewer) &&
+        Math.abs((viewer.y ?? 0) - (focus.y ?? 0)) < 19;
+      if (close && !plants) plants = createParkPlants(trees.group, regionGround, landscape);
+      plants?.update(viewer, focus, close);
       if (painted !== standing && landscape) {
         painted = standing;
         // Where no tree is drawn, the crowns are painted on the ground instead.
@@ -145,7 +160,7 @@ export function createMappedPark({ scene = null, landscape, physics = null, stre
       if (regionGround) bindParkGround(regionGround, null);
       if (bind) landscape?.setParkGround(null);
       decks?.clearExtraStructures(structures); lidMaterial?.dispose();
-      trees?.dispose(); textures?.surface.dispose(); textures?.canopy.dispose();
+      plants?.dispose(); trees?.dispose(); textures?.surface.dispose(); textures?.canopy.dispose();
     },
   };
 }
