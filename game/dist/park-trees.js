@@ -1,5 +1,7 @@
 import * as THREE from './vendor/three.module.min.js';
 import { createLeafMaterial } from './foliage.js';
+import { groveForm } from './grove-form.js';
+import { groveMaterial } from './grove-material.js';
 
 // The trees of a park, one for every crown the lidar found.
 //
@@ -22,11 +24,6 @@ const SHADOW_RANGE = 150, NEAR_TREES = 900;
 export const TREE_CELL = 140;
 /** A tree's crown begins at this share of its height; trunk radius is this share of the crown's. */
 const CROWN_BASE = .27, TRUNK = .05, CONIFER_BASE = .12;
-
-function random(seed) {
-  let state = seed >>> 0;
-  return () => { state = (state + 0x6d2b79f5) | 0; let t = Math.imul(state ^ (state >>> 15), 1 | state); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-}
 
 /** Collects triangles in a tree's own space: x and z in crown radii, y in tree heights. */
 class TreeWriter {
@@ -81,9 +78,7 @@ class TreeWriter {
   }
 }
 
-// The three masses every broad-leaved form has in common: [centre, radii]. A
-// form adds boughs of its own around them, so a tree that steps down to these
-// three alone keeps its outline.
+// The three masses of a broad-leaved tree in the middle distance.
 const MASSES = [[[0, .62, 0], [.82, .27, .82]], [[.16, .84, -.1], [.54, .15, .54]], [[-.2, .47, .14], [.62, .16, .6]]];
 
 /**
@@ -91,26 +86,10 @@ const MASSES = [[[0, .62, 0], [.82, .27, .82]], [[.16, .84, -.1], [.54, .15, .54
  * `mid` two (broad-leaved, conifer), `far` one.
  */
 export function buildTreeForms() {
-  const broad = variant => {
-    const next = random(977 + variant * 131), tree = new TreeWriter(CROWN_BASE), boughs = [];
-    MASSES.forEach(([c, r], i) => tree.lump(c, r, 1, 1.7 + i * 2.3 + variant));
-    // Boughs: lower and wider on one form, higher and closer on the next.
-    const count = 5 + variant, reach = [.62, .5, .7][variant], level = [.5, .6, .43][variant];
-    for (let i = 0; i < count; i++) {
-      const angle = (i + next() * .7) / count * Math.PI * 2, out = reach * (.8 + .4 * next()), y = level + (next() - .4) * .26, size = .3 + .16 * next();
-      const centre = [Math.cos(angle) * out, y, Math.sin(angle) * out];
-      tree.lump(centre, [size, size * .36, size], 0, 3.1 + i * 1.9 + variant * 7);
-      boughs.push(centre);
-    }
-    tree.trunk(CROWN_BASE + .2, 8);
-    // Limbs fork from the trunk under the crown and run out into the boughs.
-    for (const [i, centre] of boughs.entries()) if (i % 2 === 0 || variant === 2) tree.limb([0, CROWN_BASE - .06 + .05 * (i % 3), 0], [centre[0] * .82, centre[1] - .02, centre[2] * .82], TRUNK * .5, TRUNK * .16, 5);
-    return tree.geometry();
-  };
-  const conifer = detail => {
-    const tree = new TreeWriter(CONIFER_BASE), tiers = detail ? [[.24, .92], [.42, .74], [.6, .55], [.77, .36], [.92, .16]] : [[.3, .9], [.62, .55], [.9, .2]];
-    tiers.forEach(([y, r], i) => tree.lump([0, y, 0], [r, .13, r], detail ? 1 : 0, 2.2 + i * 1.3));
-    tree.trunk(.9, detail ? 6 : 4, Boolean(detail));
+  const conifer = () => {
+    const tree = new TreeWriter(CONIFER_BASE), tiers = [[.3, .9], [.62, .55], [.9, .2]];
+    tiers.forEach(([y, r], i) => tree.lump([0, y, 0], [r, .13, r], 0, 2.2 + i * 1.3));
+    tree.trunk(.9, 4, false);
     return tree.geometry();
   };
   const middle = () => {
@@ -125,7 +104,7 @@ export function buildTreeForms() {
     tree.trunk(CROWN_BASE + .15, 3, false);
     return tree.geometry();
   };
-  return { near: [broad(0), broad(1), broad(2), conifer(1)], mid: [middle(), conifer(0)], far: [distant()] };
+  return { near: [0, 1, 2, 3].map(groveForm), mid: [middle(), conifer()], far: [distant()] };
 }
 
 /** The leaf material, taught to draw limbs as bark and to stir each tree on its own beat. */
@@ -220,8 +199,10 @@ export async function createParkTrees({ scene = null, records, scale, offset, fr
     await breathe();
   }
   // The nearest trees, whichever cells they stand in, are drawn from these.
+  const grove = groveMaterial();
   const near = forms.near.map(geometry => {
-    const mesh = new THREE.InstancedMesh(geometry, material, NEAR_TREES);
+    const mesh = new THREE.InstancedMesh(geometry, grove.material, NEAR_TREES);
+    mesh.customDepthMaterial = grove.depth;
     mesh.name = 'Park trees, near'; mesh.count = 0; mesh.castShadow = true; mesh.receiveShadow = true; mesh.frustumCulled = false; mesh.matrixAutoUpdate = false;
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     mesh.setColorAt(0, tint.setRGB(1, 1, 1)); mesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
@@ -305,7 +286,7 @@ export async function createParkTrees({ scene = null, records, scale, offset, fr
       for (const block of blocks.values()) block.far.dispose();
       for (const mesh of near) mesh.dispose();
       for (const list of Object.values(forms)) for (const geometry of list) geometry.dispose();
-      material.dispose(); group.removeFromParent();
+      grove.dispose(); material.dispose(); group.removeFromParent();
     },
   };
 }

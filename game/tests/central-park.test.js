@@ -5,6 +5,8 @@ import * as THREE from '../dist/vendor/three.module.min.js';
 import { prepareTerrain, sampleTerrain, Landscape } from '../dist/landscape.js';
 import { createParkGroundUniforms, bindParkGround, setParkTreeFade } from '../dist/park-ground.js';
 import { createParkTrees, buildTreeForms, treeLook, TREE_RANGE } from '../dist/park-trees.js';
+import { groveMaterial } from '../dist/grove-material.js';
+import { shared } from '../dist/gfx-common.js';
 import { createMappedPark } from '../dist/mapped-parks.js';
 
 const close = (actual, expected, tolerance = 1e-5) => assert.ok(Math.abs(actual - expected) <= tolerance, `${actual} should be ${expected}`);
@@ -90,7 +92,7 @@ test('a tree is drawn the same way every time, and no wider than it is tall', ()
   assert.ok(a.form >= 0 && a.form <= 2 && a.spread <= 18 * .62 + 1e-9);
   assert.ok(treeLook(10, 20, 6, 40).spread <= 6 * .62 + 1e-9, 'a crown the segmentation made too wide is drawn in proportion');
   assert.ok(a.tint[1] > a.tint[0] && a.tint[1] > a.tint[2], 'green in July');
-  const forms = buildTreeForms(), triangles = geometry => geometry.attributes.position.count / 3;
+  const forms = buildTreeForms(), triangles = geometry => (geometry.index || geometry.attributes.position).count / 3;
   assert.equal(forms.near.length, 4);assert.equal(forms.mid.length, 2);assert.equal(forms.far.length, 1);
   assert.ok(forms.near.every(form => triangles(form) > 3 * triangles(forms.mid[0]) / 2) && triangles(forms.mid[0]) > 3 * triangles(forms.far[0]));
   for (const form of [...forms.near, ...forms.mid, ...forms.far]) {
@@ -98,6 +100,54 @@ test('a tree is drawn the same way every time, and no wider than it is tall', ()
     assert.ok(form.boundingBox.min.y > -.05 && form.boundingBox.max.y < 1.2, 'a form is one tree-height tall, to be stretched to the measured height');
     form.dispose();
   }
+});
+
+test('a park tree has a planted root, a measured top and independently moving tips inside the leaf tiles', () => {
+  const forms = buildTreeForms();
+  for (const tree of forms.near) {
+    const {position, uv, normal, aBough} = tree.attributes;
+    tree.computeBoundingBox();
+    close(tree.boundingBox.max.y, 1);
+    assert.ok(tree.boundingBox.min.y < 0);
+    assert.ok(tree.index.count / 3 < 3300);
+    assert.ok(tree.index.array.every(i => i < position.count));
+    for (const attribute of [position, uv, normal, aBough]) {
+      assert.equal(attribute.count, position.count);
+      assert.ok(attribute.array.every(Number.isFinite));
+    }
+    let tips = 0, stems = 0;
+    for (let i = 0; i < position.count; i++) {
+      if (aBough.getX(i)) {
+        for (const v of [uv.getX(i), uv.getY(i)]) {
+          assert.ok(v > 0 && v < 1 && v % .5 > .008 && v % .5 < .492);
+        }
+        if (aBough.getY(i) > 0) tips++;
+      } else {
+        stems++;
+        assert.equal(aBough.getY(i), 0);
+      }
+    }
+    assert.ok(tips > 500 && stems > 500);
+  }
+  for (const list of Object.values(forms)) for (const form of list) form.dispose();
+});
+
+test('park branch shadows follow the same wind and leaf cutouts as the colour pass', () => {
+  const grove = groveMaterial();
+  const compile = (material, template) => {
+    const shader = { ...template, uniforms: {} };
+    material.onBeforeCompile(shader);
+    assert.equal(shader.uniforms.uBranchClock, shared.uNycTime);
+    assert.match(shader.vertexShader, /transformed\.xz\+=localWind/);
+    assert.match(shader.fragmentShader, /texel\.a<\.34\)discard/);
+    assert.equal(shader.uniforms.uGroveReady.value, false);
+    return shader;
+  };
+  const standard = compile(grove.material, THREE.ShaderLib.standard);
+  const shadow = compile(grove.depth, THREE.ShaderLib.depth);
+  assert.ok('uCitySurface' in standard.uniforms);
+  assert.ok(!('uCitySurface' in shadow.uniforms));
+  grove.dispose();
 });
 
 test('each tree is drawn once: in full nearby, in its cell further off, with its block beyond', async () => {
