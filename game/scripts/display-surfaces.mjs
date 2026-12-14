@@ -42,25 +42,25 @@ export function convert(args,input){
 
 export function leftShoe(piece){
   const pos=piece.position,indices=[];
-  // The casual shoes are fitted over a separate sock. Keep just the shell
-  // connected to the outsole on a retail shelf, including UV seam splits.
+  // These six pairs share a separate sock reaching above the ankle. Drop
+  // its connected component but keep detached lace loops and eyelets.
   let include=()=>true;
-  if(/^shoes0[256]$/.test(piece.id)){
+  if(piece.kind==='shoes' && /^shoes0[1-6]$/.test(piece.id)){
     const same=new Map(),parent=new Uint32Array(pos.length/3);
     const root=i=>parent[i]===i?i:parent[i]=root(parent[i]);
-    let low=-1;
+    let high=-1;
     for(let i=0;i<parent.length;i++){
       const key=pos.slice(i*3,i*3+3).map(v=>Math.round(v*1e4)).join(':');
       if(!same.has(key))same.set(key,i);
       parent[i]=same.get(key);
-      if(pos[i*3]>0 && (low<0 || pos[i*3+1]<pos[low*3+1]))low=i;
+      if(pos[i*3]>0 && (high<0 || pos[i*3+1]>pos[high*3+1]))high=i;
     }
     for(let i=0;i<piece.index.length;i+=3){
       const r=root(piece.index[i]);
       parent[root(piece.index[i+1])]=r;parent[root(piece.index[i+2])]=r;
     }
-    const sole=root(low);
-    include=i=>root(i)===sole;
+    const sock=root(high);
+    include=i=>root(i)!==sock;
   }
   for(let i=0;i<piece.index.length;i+=3){
     const a=piece.index[i],b=piece.index[i+1],c=piece.index[i+2];

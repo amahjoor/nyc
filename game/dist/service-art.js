@@ -2,7 +2,7 @@ import {TextureLoader,SRGBColorSpace} from './vendor/three.module.min.js';
 
 // Both a framed advertisement and the face of a carton can point at the
 // same image without loading a second texture or adding another sampler.
-export const fittingSheets=['service','boutique','pizza','comedor','hot','night','noodle','wash','puff','linen','lunch','olive','spice','bowls','care','hotel','flower','counter','folio','stride'].map(name=>({
+export const fittingSheets=['service','boutique','pizza','comedor','hot','night','noodle','wash','puff','linen','lunch','olive','spice','bowls','care','hotel','flower','counter','folio','stride','footwear'].map(name=>({
   url:new URL('./assets/'+name+'-prints.webp',import.meta.url),columns:4,rows:4,ready:{value:false}
 }));
 export const sheetOffset=6;
