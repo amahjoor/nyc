@@ -14,6 +14,7 @@ import { planJunction, junctionArms, vehicleAspect, stopDistance } from './signa
 import { laneLayout } from './lanes.js';
 import { StreetObjects } from './street-objects.js';
 import { steerHiredCab } from './ride-driving.js';
+import { cornerPath,cornerStation,cornerTarget,guideTraffic } from './traffic-steering.js';
 import { closingRoom,crossingLimit,followingSpeed,trafficSpeed } from './traffic-motion.js';
 import { TrafficNeighbours } from './traffic-neighbours.js';
 import { roadLevelAt, trafficAtHeight } from './road-level.js';
@@ -2932,6 +2933,13 @@ export class Simulation {
     }
     let options = edge.to.edges.filter(option => option.to.id !== edge.from.id);
     if (!options.length) return edge.to.edges[0] || null;
+    // At a narrow fork the opposite carriageway or tunnel ramp can
+    // share a node with the approach. Prefer a forward route over an
+    // almost complete reversal. Keep the only way out of a cul-de-sac.
+    if(options.length>1){
+      const onward=options.filter(next=>Math.abs(turnDelta(edge.angle,next.angle))<=2.5);
+      if(onward.length)options=onward;
+    }
     // Nobody turns into a block that a standing car has shut, if there is another way.
     const open = options.filter(option => !(this.elapsed - option._blockedAt < BLOCK_MEMORY));
     if (open.length) options = open;
@@ -3069,17 +3077,29 @@ export class Simulation {
     // Pick the exit on approach so the signal and entry speed match the
     // turn the driver actually takes. Hired cars already have a booked route.
     let turn = car._turn;
+    const guided=!car.siren && !car.rideHurry && !car._ridePlan?.offset;
     if (turn?.edge !== edge || turn.lane !== lane || car.siren || car._merge) turn = car._turn = null;
-    if (!turn && !car.siren && !car._merge && (1-projection.t)*edge.length < Math.max(16,car.speed*2.5)) {
+    if (!turn && !car.siren && !car._merge && (1-projection.t)*edge.length < Math.max(23,car.speed*2.5,7+car.speed*car.speed/4.2)) {
       const next = car.hired ? car._route[0] : this._pickNextEdge(car);
-      if (next) turn = car._turn = { edge, lane, next, angle:turnDelta(edge.angle,next.angle), since:this.elapsed };
+      if(next){
+        const angle=turnDelta(edge.angle,next.angle);
+        const exit=guided && Math.abs(angle)>=.271 && this._lanePoint(next,0,this._laneOnto(edge,next,lane));
+        const arc=exit?cornerPath(edge,end,next,exit,angle):null;
+        turn=car._turn={edge,lane,next,angle,arc,since:this.elapsed};
+      }
     }
-    if ((projection.t > 0.96 && distance(car, end) < 5) || distance(car, end) < 2.8) {
+    let arc=guided && ((car._finishingTurn?.edge===edge && car._finishingTurn.arc) || turn?.arc);
+    const station=arc?cornerStation(arc,car):0;
+    const rounded=arc && turn?.arc===arc;
+    const reachedEnd=rounded?station>=arc.length*.5:distance(car,end)<(projection.t>.96?5:2.8);
+    if(reachedEnd){
       const next = !car.hired && turn ? turn.next : this._pickNextEdge(car);
       car._turn = null;
-      if (turn && turn.next === next && Math.abs(turn.angle) >= STRAIGHT_ON) {
-        car._finishingTurn = {edge:next, side:Math.sign(turn.angle), since:turn.since};
+      if(turn && turn.next===next && (turn.arc || Math.abs(turn.angle)>=STRAIGHT_ON)){
+        const side=Math.abs(turn.angle)>=STRAIGHT_ON?Math.sign(turn.angle):0;
+        car._finishingTurn={edge:next,side,since:turn.since,arc:turn.arc};
       }
+      if(!rounded || turn.next!==next)arc=null;
       turn = null;
       if (next) {
         car._yellowEdge = null;
@@ -3096,8 +3116,9 @@ export class Simulation {
       }
     }
     if (car._merge?.edge !== edge || car.siren) car._merge = null;
-    const lookAhead = Math.max(3.5, Math.abs(car.speed) * 0.7);
-    const target = this._lanePoint(edge, clamp(projection.t + lookAhead / edge.length, 0, 1), lane);
+    const lookAhead=guided?Math.max(3.09,2.26+Math.abs(car.speed)*.303):Math.max(3.5,Math.abs(car.speed)*.7);
+    const target=this._lanePoint(edge,clamp(projection.t+lookAhead/edge.length,0,1),lane);
+    if(arc)cornerTarget(arc,station+lookAhead,target);
     let parkingSpeed=Infinity;
     const errand=car.errand;
     if (errand?.phase==='approach') {
@@ -3120,31 +3141,45 @@ export class Simulation {
     const rideLimit=ridingFast?steerHiredCab(this,car,edge,lane,projection,target):Infinity;
     // A patrol held up behind traffic goes round it on the wrong side of the road.
     if (car._passing > 0) { car._passing -= dt; target.x += Math.cos(edge.angle) * 2.7; target.z -= Math.sin(edge.angle) * 2.7; }
-    // Keep steering clear until the rear axle has passed a trunk touched by the nose.
+    // Leave room for the front wheels to steer around a solid trunk
+    // before contact. A blocked nose cannot pivot the whole body free.
+    if(!car._tree && this.streetObjects.grid.size && guided && !errand && !(car._treeScan>this.elapsed)){
+      car._treeScan=this.elapsed+.232;
+      const range=Math.min(18,8+car.speed,edge.length*(1-projection.t));
+      car._tree=this.streetObjects.laneTree(car.x,car.z,car.y,Math.sin(edge.angle),Math.cos(edge.angle),range,CAR_RADIUS);
+    }
+    let treeLimit=Infinity;
     if (car._tree) {
       const {body,side}=car._tree, dx=Math.sin(edge.angle), dz=Math.cos(edge.angle);
       const along=(body.x-car.x)*dx+(body.z-car.z)*dz;
-      if(along < -3 || Math.hypot(body.x-car.x,body.z-car.z)>9) car._tree=null;
+      if(along < -3 || body.loaded===false || Math.hypot(body.x-car.x,body.z-car.z)>19) car._tree=null;
       else {
         const offset=(body.x-target.x)*dz-(body.z-target.z)*dx + side*(CAR_RADIUS+body.radius+.65);
-        target.x+=dz*offset; target.z-=dx*offset;
+        const blend=clamp((12-along)/5,0,1);
+        target.x+=dz*offset*blend;target.z-=dx*offset*blend;
+        treeLimit=Math.sqrt(8.4+5.1*Math.max(0,along-5.6));
       }
     }
     const desiredAngle = Math.atan2(target.x - car.x, target.z - car.z);
     const delta = turnDelta(car.angle, desiredAngle);
-    car.angle += clamp(delta, -1.9 * dt, 1.9 * dt);
-    let desiredSpeed = (car.siren ? this.police.cruise() : car._cruise) / (1 + Math.abs(delta) * 1.8);
-    if (turn && Math.abs(turn.angle) >= STRAIGHT_ON) {
-      const entrySpeed = 3.5 + (car._pace ?? .5);
+    const curvature=guided?guideTraffic(car,target,delta,dt):0;
+    if(!guided)car.angle+=clamp(delta,-1.9*dt,1.9*dt);
+    const pace=car._pace??.5;
+    let desiredSpeed=guided?Math.min(car._cruise,Math.sqrt((2.63+.64*pace)/Math.max(.001,Math.abs(curvature)))):
+      (car.siren?this.police.cruise():car._cruise)/(1+Math.abs(delta)*1.8);
+    if(arc && station<arc.length-1){
+      const entry=(2.01+.77*pace)*arc.r;
+      desiredSpeed=Math.min(desiredSpeed,Math.sqrt(entry+3.85*Math.max(0,-station-2.45)));
+    }else if(turn && Math.abs(turn.angle)>=STRAIGHT_ON){
+      const entrySpeed = 3.5 + pace;
       const room = Math.max(0,(1-projection.t)*edge.length - 4);
       desiredSpeed = Math.min(desiredSpeed,Math.sqrt(entrySpeed**2 + 3.6*room));
     }
-    desiredSpeed=Math.min(desiredSpeed,parkingSpeed,rideLimit);
+    desiredSpeed=Math.min(desiredSpeed,parkingSpeed,rideLimit,treeLimit);
     if (car._wait > 0) desiredSpeed = 0;
     // Signals and stop signs. A patrol answering a call goes through.
     const glance = car.type === 'police' || car.hired || car.errand ? -1 : phoneGlance(car,this.elapsed);
     car.onPhone = glance >= 0;
-    const pace = car._pace ?? .5;
     const halfLength = (car.identity?.asset?.design?.L ?? 4.6) / 2;
     const plan = edge.to.plan;
     if (plan && edge.arrives >= 0 && !car.siren && !car.rideHurry) {
@@ -3220,7 +3255,30 @@ export class Simulation {
         const room = along - halfLength - (other.identity?.asset?.design?.L ?? 4.6)/2 - 4;
         if (room >= car.speed * car.speed / 5) desiredSpeed = Math.min(desiredSpeed, room / 2.8);
       }
+      // Stay behind a leader on the same curve after it has cleared the
+      // straight sight line. A driver leaving this lane for another street
+      // can release the queue once the rear bumper is clear.
+      const aheadArc=other._finishingTurn?.arc || other._turn?.arc;
+      if(arc && aheadArc && arc.ax===aheadArc.ax && arc.az===aheadArc.az &&
+          arc.bx===aheadArc.bx && arc.bz===aheadArc.bz){
+        const lead=cornerStation(arc,other)-station;
+        if(lead>0){
+          const gap=lead-halfLength-(other.identity?.asset?.design?.L??4.6)*.5;
+          const limit=followingSpeed(gap,Math.max(0,other.speed||0),stoppedGap,headway+.24,decel);
+          if(limit<desiredSpeed){desiredSpeed=limit;leader=other;}
+          continue;
+        }
+      }
       if (along > 0 && along < sight && across < 1.95) {
+        if(car._merge?.committed && other.parked){
+          // The merge already reserved enough room to pull out. A stopped
+          // car cannot pivot away from the old lane without rolling first.
+          const offset=(other.x-projection.x)*Math.cos(edge.angle)-(other.z-projection.z)*Math.sin(edge.angle);
+          if(Math.abs(offset)>2.42){
+            desiredSpeed=Math.min(desiredSpeed,2.71);
+            continue;
+          }
+        }
         // From two stars a patrol does not brake for the car it is chasing.
         if (car.siren && other.controlled && this.police.rams) continue;
         // Nor, once it has pulled out to pass, for the queue it is squeezing by.
@@ -3304,7 +3362,9 @@ export class Simulation {
         merge.committed = true;
       }
     } else car._merge = null;
-    if (car._finishingTurn && (car.siren || car._finishingTurn.edge !== edge || Math.abs(turnDelta(car.angle,edge.angle)) < .18)) car._finishingTurn = null;
+    const finishing=car._finishingTurn;
+    if(finishing && (car.siren || finishing.edge!==edge ||
+      Math.abs(turnDelta(car.angle,edge.angle))<(finishing.side?.18:.065)))car._finishingTurn=null;
     const signal = car.errand || car._merge || car._finishingTurn || (turn && Math.abs(turn.angle) >= STRAIGHT_ON ? turn : null);
     car.indicator = signal && (this.elapsed-signal.since) % .8 < .4 ? (signal.side ?? Math.sign(signal.angle)) : 0;
     if (car._held > BLOCK_PATIENCE) edge._blockedAt = this.elapsed;
@@ -3326,7 +3386,13 @@ export class Simulation {
     if(car.siren)car.speed+=(desiredSpeed-car.speed)*(1-Math.exp(-2.8*dt));
     else trafficSpeed(car,desiredSpeed,pace,dt,yieldRoom);
     const beforeX = car.x, beforeZ = car.z;
-    let x = car.x + sin * car.speed * dt, z = car.z + cos * car.speed * dt, hit = null;
+    if(guided){
+      car.yawRate=curvature*car.speed;
+      car.lateralAcceleration=car.speed*car.yawRate;
+      car.angle+=car.yawRate*dt;
+    }
+    const heading=guided?car.angle-.5*car.yawRate*dt:car.angle;
+    let x=car.x+Math.sin(heading)*car.speed*dt,z=car.z+Math.cos(heading)*car.speed*dt,hit=null;
     car._unchecked = (car._unchecked || 0) + Math.abs(car.speed) * dt;
     if (car._touching || car._unchecked >= TRAFFIC_CHECK) {
       const resolved = this._resolvePosition(x, z, CAR_RADIUS, car.angle, car, false, dt);

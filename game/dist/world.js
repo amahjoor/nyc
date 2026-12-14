@@ -855,8 +855,8 @@ export function updateCarVisuals(mesh, car, dt) {
   // tilt is damped on the chassis instead of shaking the complete vehicle.
   mesh.rotation.set(0,car.angle,0,'YXZ');
   // Positive lateral acceleration points along local +X. The body leans
-  // outward, even when countersteering against a slide. Route-following NPCs
-  // have no tire dynamics, so retain their wheel-angle approximation.
+  // outward, even when countersteering against a slide. Traffic shares the
+  // same suspension using its measured acceleration along the lane curve.
   const chassis = mesh.userData.chassis;
   if (chassis) {
     updateBodyLean(ride, car, seconds);

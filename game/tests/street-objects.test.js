@@ -153,6 +153,18 @@ test('a thin street tree tips as one piece and keeps its crown attached when str
   life.dispose();
 });
 
+test('the nearest trunk in the lane wins across cells and stops affecting traffic on unload',()=>{
+  const objects=new StreetObjects();
+  const at=(id,x,y,z)=>({id,x,y,z,radius:.321,height:5});
+  const first=at('first',.34,2,24);
+  objects.replace('tree',[at('far',-.6,2,27),at('below',0,-5,17),at('outside',1.5,2,19),first]);
+  const check=()=>objects.laneTree(0,13,2,0,1,16,.92);
+  assert.deepEqual(check(),{body:first,side:-1});
+  objects.replace('tree',[]);
+  assert.equal(first.loaded,false);
+  assert.equal(check(),null);
+});
+
 test('ordinary traffic knocks a basket aside and slows to scrape around a mature tree', () => {
   const sim = game([{ id: 'street', name: 'Street', points: [[0, -80], [0, 80]], width: 12 }]);
   const edge = sim._graph.edges.find(e => Math.cos(e.angle) > .9);

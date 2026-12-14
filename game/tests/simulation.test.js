@@ -1286,6 +1286,44 @@ test('a driver signals and slows for the planned corner and cancels after straig
   assert.equal(car.indicator,0);
 });
 
+test('drivers steer into both corners, keeping the tyres planted through a stop',()=>{
+  for(const side of [-1,1]){
+    const roads=[street('in','IN',[[0,180],[0,0]],9,'yes'),
+      street('out','OUT',[[0,0],[side*200,0]],9,'yes')];
+    const sim=new Simulation(city({roads,spawn:{x:80,z:80,angle:0}}));
+    const edge=edgeInto(sim,[0,180],[0,0]),car=lone(sim,edge,33);
+    car._cruise=car.speed=10;
+    let stopped=false,peak=0,steering=0;
+    for(let i=0;i<12*60;i++){
+      if(!stopped && Math.abs(car.yawRate)>.375){
+        stopped=true;
+        car._wait=.71;
+        car.speed=car.longitudinalAcceleration=0;
+        const yaw=car.angle;
+        advance(sim,.6);
+        assert.equal(car.angle,yaw);
+      }
+      const prev=car._steering;
+      sim.step({},1/60);
+      assert.ok(Math.abs(car._steering-prev)<.026);
+      peak=Math.max(peak,Math.abs(car.lateralAcceleration));
+      steering=Math.max(steering,-side*car._steering);
+    }
+    assert.ok(stopped && steering>.25);
+    assert.ok(peak>1.5 && peak<3.45);
+    assert.ok(Math.abs(car.z-sim._lanePoint(car._edge,.5).z)<.1);
+    assert.ok(Math.abs(car._steering)<.01 && car.x*side>20);
+  }
+});
+
+test('a fork prefers a through street over a reversal onto the adjacent ramp',()=>{
+  const roads=[street('street','ST',[[0,180],[0,0]],9,'yes'),street('ramp','RAMP',[[0,0],[27,141]],9,'yes'),
+    street('exit','AVE',[[0,0],[210,0]],9,'yes')];
+  const sim=new Simulation(city({roads,spawn:{x:80,z:80,angle:0}}));
+  const edge=edgeInto(sim,[0,180],[0,0]),car=lone(sim,edge,42);
+  for(let i=0;i<20;i++)assert.equal(sim._pickNextEdge(car).road.id,'exit');
+});
+
 test('a blocked driver signals while waiting and the next driver eases off to admit the merge', () => {
   const sim = new Simulation(crossing()), edge = edgeInto(sim,[0,0],[0,-400]);
   function carAt(id,metres,lane,parked=false) {

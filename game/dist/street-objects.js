@@ -37,6 +37,7 @@ export class StreetObjects {
   replace(group, bodies) {
     for (const body of this.groups.get(group) || []) {
       this._index(body, false);
+      if(body.kind==='tree')body.loaded=false;
       if(this.byId.get(body.id)===body)this.byId.delete(body.id);
       if (body.pose && !body.pose.settled) {
         // Finish the movement after the mesh streams out. Drop the GPU references.
@@ -85,6 +86,30 @@ export class StreetObjects {
       const side=Math.abs(dx*body.tz-dz*body.tx);
       if(side>=best)continue;
       best=side;nearest={id:body.id,x:body.x+body.tx*t,y:top,z:body.z+body.tz*t,angle:Math.atan2(body.tx,body.tz)+(dot<0?Math.PI:0)};
+    }
+    return nearest;
+  }
+
+  // Only immovable trunks on this road level. A bin on the same
+  // approach must not hide the tree behind it from an incoming car.
+  laneTree(x,z,y,sin,cos,range,radius){
+    const endX=x+sin*range,endZ=z+cos*range;
+    const loZ=Math.floor((Math.min(z,endZ)-radius)/CELL);
+    const hiZ=Math.floor((Math.max(z,endZ)+radius)/CELL);
+    const hiX=Math.floor((Math.max(x,endX)+radius)/CELL);
+    let nearest=null;
+    for(let i=Math.floor((Math.min(x,endX)-radius)/CELL);i<=hiX;i++)for(let j=loZ;j<=hiZ;j++){
+      const cell=this.grid.get(i+','+j);
+      if(!cell)continue;
+      for(const body of cell){
+        if(body.kind!=='tree' || Math.abs(body.y-y)>1.72)continue;
+        const dx=body.x-x,dz=body.z-z,along=dx*sin+dz*cos;
+        if(along<=0 || along>range)continue;
+        const across=dx*cos-dz*sin;
+        if(Math.abs(across)>radius+body.radius)continue;
+        range=along;
+        nearest={body,side:across>0?-1:1};
+      }
     }
     return nearest;
   }
