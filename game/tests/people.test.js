@@ -9,7 +9,7 @@ import { fitFallPose } from '../dist/fall-pose.js';
 import { fitBarberHands, fitHaircutCustomer } from '../dist/haircut-motion.js';
 import { fitBasketballHands } from '../dist/basketball-motion.js';
 import { fitPitchFeet, fitSoccerGrip } from '../dist/soccer-pose.js';
-import {fitDrink,coffeeVessel,sipCycle,lipPosition,sidewalkCoffee} from '../dist/drink-motion.js';
+import {fitDrink,coffeeVessel,sipCycle,lipPosition,sidewalkCoffee,streetCups} from '../dist/drink-motion.js';
 import {createConversation,gesture} from '../dist/conversation-motion.js';
 import {faceHairMask,fittedMetal,whiskerTips} from '../dist/street-features.js';
 import {cupGrip} from '../dist/hand-poses.js';
@@ -33,7 +33,7 @@ import { gripOffsetFor } from '../dist/body-motion.js';
 import { qrot } from '../dist/body.js';
 import { inviteCustomer, populateShop } from '../dist/shop-life.js';
 import { planRoom } from '../dist/interiors.js';
-import { Bone, Matrix4, Vector3, DataUtils } from '../dist/vendor/three.module.min.js';
+import { Bone, Matrix4, Quaternion, Vector3, DataUtils } from '../dist/vendor/three.module.min.js';
 import { createCrowd, dress, seeded, memberOf, KIT } from '../dist/crowd.js';
 import { MOVE, startKick, tryVault, beginEntry, stepMove, lockedAt, carTop, carUnder, toggleGun, fireGun, reloadGun, GUN } from '../dist/player-moves.js';
 
@@ -193,6 +193,39 @@ test('a passerby keeps their cup at crossings and hands stay free for errands',(
   assert.ok(holds('wait') && holds('walk') && holds('cross'));
   for(const key of ['visit','serviceOwner','onPhone','sitting','preparation','reaction','suspendCarry','talkingTo'])assert.ok(!holds('walk',{[key]:true}));
   assert.ok(!holds('flee'));
+});
+
+test('a startled walker releases one cup from their last grip without duplicating stale props',()=>{
+  const drops=[],cups=streetCups(item=>drops.push(item));
+  const person={heading:0,state:'walk'},other={heading:1,state:'rest'};
+  const grip=new Vector3(1,2,3),rotation=new Quaternion();
+  assert.ok(cups.available(person,4));
+  cups.follow(person,4,1,grip,rotation);
+  cups.follow(other,4,1,grip,rotation);
+  grip.x+=.05;grip.y-=.24;
+  const rig={index:new Map([['lowerarm_l',0],['index_02_l',1],['hand_r',2]])};
+  const q=[[0,1,0,0],[1,0,0,0],[0,0,1,0]];
+  cups.follow(person,5,1.05,grip,rotation,rig,{q});
+  q[0][1]=0;
+  grip.x=20;rotation.x=1;
+  assert.equal(cups.available({state:'walk'},6),true);
+  person.trafficDodge={urgent:true};
+  assert.equal(cups.available(person,6),false);
+  other.state='flee';
+  assert.equal(cups.available(other,6),false);
+  person.trafficDodge=null;
+  assert.equal(cups.available(person,7),false);
+  assert.equal(drops.length,1);
+  assert.equal(drops[0].grip.x,1.05);
+  assert.equal(drops[0].rotation.x,0);
+  assert.equal(drops[0].vy,-2.6);
+  assert.ok(Math.abs(drops[0].vx-1.78)<1e-6);
+  const pose={q:Array.from({length:3},()=>[0,0,0,1])};
+  cups.recovering(person,1.15)(pose);
+  assert.ok(pose.q[0][1]>.55 && pose.q[0][1]<1);
+  assert.deepEqual(pose.q[1],[0,0,0,1],'fingers open first');
+  assert.deepEqual(pose.q[2],[0,0,0,1],'other hand keeps its new motion');
+  assert.equal(cups.recovering(person,1.32),null);
 });
 
 test('a customer lifts their hat to their lap and the barber cuts along their seated crown',()=>{

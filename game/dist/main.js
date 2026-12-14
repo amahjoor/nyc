@@ -962,6 +962,15 @@ function enterSubwayOnFoot(controls){
 }
 
 let usePress=null,containerTosses=null;
+function looseContainers(){
+  return containerTosses??=createContainerTosses(scene,ROOM_LAYER,
+    (x,z,y)=>streetSurface(x,z,{mode:'walk',referenceHeight:y})?.elevation??groundHeight(x,z),
+    (x,y,z)=>sim.isBlocked(x,z,.04,{ignoreWater:true,baseHeight:y,height:.05}),
+    (at,full)=>{
+      audio.effect('paper',at,.22,6,true);
+      if(full)audio.effect('water',at,.18,7,true);
+    });
+}
 function canUseServing(){
   const p=sim?.player;
   return streetControls() && p.mode==='walk' && !p.armed && !p.move && !p.reaction && !p.swing &&
@@ -1004,10 +1013,7 @@ function action(name,event) {
       const hand=playerBody.bones[playerBody.rig.index.get('hand_l')];
       hand.localToWorld(origin.fromArray(gripOffsetFor(playerBody.rig,key)));
     }
-    containerTosses??=createContainerTosses(scene,ROOM_LAYER,
-      (x,z,y)=>streetSurface(x,z,{mode:'walk',referenceHeight:y})?.elevation??groundHeight(x,z),
-      (x,y,z)=>sim.isBlocked(x,z,.04,{ignoreWater:true,baseHeight:y,height:.05}));
-    containerTosses.toss(key,origin,angle,sim.room);saveProgress();return;
+    looseContainers().toss(key,origin,angle,sim.room);saveProgress();return;
   }
   if(name==='useItem'){
     usePress=null;
@@ -5077,6 +5083,7 @@ async function boot() {
     animator=createAnimator(moves);bodyShop=createHumanShop(meta,{moves});dressPlayer();
     if(typeof Worker!=='undefined' || typeof OffscreenCanvas!=='undefined'){
       figures=createFigures({motion:moves,grow:bodyShop,scene,capacity:400,layers:[ROOM_LAYER,SUBWAY_LAYER],castOnly:true,
+        dropCup:release=>looseContainers().dropCup(release),
         speechPose:actor=>audio.mouthPose(actor),speechPartner:actor=>audio.conversationPartner(actor)});crowd.setFigures(figures);
     }
     // The character page saves a design in this browser; coming back from it, the player is drawn afresh.

@@ -18,7 +18,7 @@ import {fitReader} from './reading-motion.js';
 import {fitManicure} from './manicure-motion.js';
 import {createConversation,gesture} from './conversation-motion.js';
 import {fitBrace,makeRoom} from './street-balance.js';
-import {coffeeVessel,drinkRhythm,fitDrink,sidewalkCoffee} from './drink-motion.js';
+import {coffeeVessel,drinkRhythm,fitDrink,sidewalkCoffee,streetCups} from './drink-motion.js';
 // Instanced textured people. Each cast member owns a fitted skeleton, a pose
 // sheet and two meshes over the same atlas. Only the outfit and pose vary per instance.
 import * as THREE from './vendor/three.module.min.js';
@@ -237,7 +237,8 @@ const DISTANT=60, UNSEEN_BEYOND=20, SHADOW_REACH=10;
 // Within NEAR metres somebody is drawn from their finest mesh, twenty-five thousand triangles; past it from one of a fifth
 // as many, whose corners are a pixel or two out at that distance.
 const NEAR=22;
-export function createFigures({motion, grow, capacity=320, scene=null, layer=0, layers=[layer], castOnly=false, speechPose, speechPartner}={}) {
+export function createFigures({motion, grow, capacity=320, scene=null, layer=0, layers=[layer], castOnly=false, speechPose, speechPartner, dropCup}={}) {
+  const cups=streetCups(dropCup);
   const expressions=createExpressions(),glances=createGlances(),conversation=createConversation(),phoneCheck=createPhoneChecks();
   const {rows} = sheetRows(motion), {compact,kept} = streetBones(motion.bones);
   // Live rows fit falls, workers in contact with a fixture and the brief
@@ -505,7 +506,9 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
       if(to.mesh.count>=capacity)return false;
       const room=roomLightAt(x,y,z);
       const cover=wet?rainCover(actor,look,clip,from,fade,carry,reaction,room):-1;
-      if(!carry && cover<0 && !reaction && sidewalkCoffee(actor,look,clip,from,fade,room))carry='cup';
+      const coffee=room<0 && cups.available(actor,tick) && !carry && cover<0 && !reaction &&
+        sidewalkCoffee(actor,look,clip,from,fade,room);
+      if(coffee)carry='cup';
       const at=to.mesh.count++, sample=frames(clip,time,from,fromTime,fade,cover>=0?'umbrella':carry);
       transform(entry,x,y,z,heading,height,clip==='cycle'||clip==='cycleStop'?actor?.bank:0); to.mesh.setMatrixAt(at,matrix);
       const prep=actor?.preparation && !actor.preparation.task.turning?actor.preparation:actor?.peel;
@@ -551,11 +554,12 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
       const limp=!reaction && actor?.limp && entry.rig && distance<36 && !actor.sitting ? actor.limp : 0;
       const hurrying=actor?.haste && !reaction && !actor.trafficDodge && actor.state==='flee' &&
         !carry && cover<0 && entry.rig && distance<NEAR && gaits.has(clip);
+      const release=actor && entry.rig && cups.recovering(actor,dailyTime);
       const free=social && !book && cover<0 && (!carry || vessel);
       const passing=entry.rig && !book && !reaction && distance<12 && cover<0 && (!carry || vessel) && actor?.nearPass;
       const check=entry.rig && !book && distance<NEAR && !reaction && !carry && cover<0 && fallCount<capacity &&
         phoneCheck(actor,look,clip,dailyTime,room,free || actor?.escape || from && fade>0 && !gaits.has(from));
-      let hatOffset=null,sip=0,drink=null,bite=null,lightXZ=0,lightY=0;
+      let hatOffset=null,sip=0,drink=null,gripPose=null,bite=null,lightXZ=0,lightY=0;
       if((ride || reaction?.fall || reaction?.brace || working || trial || fitting || playing || repair || arranging || keying || pressing || shelf || cutting || customer || reading || eating || delivery || manicure || soccerGrip || hands) && entry.rig && fallCount<capacity){
         const base=motion.sample(reaction?.fall?reaction.clip:reaction?.brace || working && prep.stage!=='carry' || trial || shelf || cutting || delivery?'idle':clip,reaction?.fall?reaction.time:time,fallSample);
         if(working && prep.stage==='carry' && from && fade>0){
@@ -659,6 +663,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
         else if(customer)hatOffset=fitHaircutCustomer(entry.rig,pose,customer,entry.crown,entry.hasHat,matrix);
         else if(hands){fitPitchFeet(entry.rig,pose);fitBasketballHands(entry.rig,pose,hands,(height||entry.height)/entry.height);}
         else{fitPitchFeet(entry.rig,pose);fitSoccerGrip(entry.rig,pose,matrix,soccerGrip);}
+        release?.(pose);
         writeSkinRow(entry.rig,pose,kept,world,pixels,fallCount*stride);
         if(room>=0 && (keying || pressing || working || manicure || playing || trial || delivery || reading || eating)){
           counterHands(room,entry.rig,world,matrix);
@@ -668,6 +673,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
       }else if(hurrying && fallCount<capacity){
         const pose=transitionPose(entry,clip,time,from,fromTime,fade,null,true,limp);
         fitHurry(entry.rig,pose,actor,(height||entry.height)/entry.height);
+        release?.(pose);
         writeSkinRow(entry.rig,pose,kept,world,pixels,fallCount*stride);
         const row=-(++fallCount);
         to.anim.setXYZ(at,row,row,0);
@@ -708,13 +714,16 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
           props.add(pickup?.item.sku||carry,held.position.applyMatrix4(matrix),heading,toolFrame);
           carry=null;
         }
+        if(coffee)gripPose=pose;
         if(vessel)drink=fitDrink(entry.rig,pose,vessel,{...rhythm,motion:clip==='walk'?1:0,seated,scale,
           shelter:passing?.side>0?passing.amount:0});
+        release?.(pose);
         writeSkinRow(entry.rig,pose,kept,world,pixels,fallCount*stride);
         const row=-(++fallCount);
         to.anim.setXYZ(at,row,row,0);
-      }else if(distance<14 && !carry && cover<0 && entry.rig && fallCount<capacity && fade>0 && gaits.has(clip) && gaits.has(from)) {
+      }else if((release || distance<14 && fade>0 && gaits.has(from)) && !carry && cover<0 && entry.rig && fallCount<capacity && gaits.has(clip)) {
         const pose=transitionPose(entry,clip,time,from,fromTime,fade);
+        release?.(pose);
         writeSkinRow(entry.rig,pose,kept,world,pixels,fallCount*stride);
         const row=-(++fallCount);
         to.anim.setXYZ(at,row,row,0);
@@ -785,7 +794,9 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
       }else if(clip==='curlWeight')props.add('dumbbell',palmAt(entry,sample,matrix),heading);
       if(drink){
         toolFrame.setFromAxisAngle(toolUp,heading).multiply(drink.rotation);
-        props.add(carry,drink.gripCentre.applyMatrix4(matrix),heading,toolFrame);
+        const grip=drink.gripCentre.applyMatrix4(matrix);
+        props.add(carry,grip,heading,toolFrame);
+        if(coffee)cups.follow(actor,tick,dailyTime,grip,toolFrame,entry.rig,gripPose);
       }
       else if(carry && rowFor(clip,carry).carry){
         const hand=palmAt(entry,sample,matrix);

@@ -1,5 +1,5 @@
 import {Quaternion,Vector3} from './vendor/three.module.min.js';
-import {qaxis,qmul,qinv,qrot} from './body.js';
+import {qaxis,qmul,qinv,qrot,qslerp} from './body.js';
 import {cupGrip} from './hand-poses.js';
 import {limbFit} from './limb-fit.js';
 
@@ -124,4 +124,74 @@ export function drinkRhythm(actor,look,time,kind){
     actor.visit?.phase && !['drinking','eating'].includes(actor.visit.phase);
   const cycle=serving || kind.endsWith('@0')?{}:sipCycle(time,seed);
   return {time,seed,...cycle};
+}
+
+// Track only the cups assigned to passersby, separate from purchased
+// items and table service. Keep the last two rendered palm positions so
+// a release mid-sip inherits the arm's motion as well as the walk.
+export function streetCups(onDrop){
+  const held=new WeakMap(),released=new WeakMap();
+  return {
+    available(actor,tick){
+      if(!actor)return false;
+      const cup=held.get(actor);
+      if(cup===null)return false;
+      if(!cup)return true;
+      if(!actor.reaction && !actor.trafficDodge?.urgent &&
+        !['flee','cower','down','fight'].includes(actor.state))return true;
+      held.set(actor,null);
+      // Never drop from a stale hand position after a camera cut.
+      if(cup.tick===tick-1 && onDrop){
+        if(cup.arm)released.set(actor,cup);
+        const cs=Math.cos(actor.heading),sn=Math.sin(actor.heading);
+        const r=actor.reaction;
+        onDrop({grip:cup.grip,rotation:cup.rotation,vy:cup.vy,
+          vx:cup.vx+.78*cs+.32*sn+.21*(r?.vx||0),
+          vz:cup.vz-.78*sn+.32*cs+.21*(r?.vz||0)});
+      }
+      return false;
+    },
+    // Open the fingers as the paper slips out, then unwind the elbow
+    // and shoulder into the new stride. Keep the hips free to turn.
+    recovering(actor,time){
+      const cup=released.get(actor);
+      if(!cup)return null;
+      const age=time-cup.time;
+      if(age>=.26){released.delete(actor);return null;}
+      return pose=>{
+        for(const {id,span,rotation} of cup.arm){
+          if(age>=span)continue;
+          const t=Math.max(0,age/span);
+          pose.q[id]=qslerp(rotation,pose.q[id],t*t*(3-2*t));
+        }
+      };
+    },
+    follow(actor,tick,time,grip,rotation,rig,pose){
+      let cup=held.get(actor);
+      if(!cup){
+        cup={grip:new Vector3(),rotation:new Quaternion()};
+        held.set(actor,cup);
+      }
+      if(rig && pose){
+        if(cup.rig!==rig){
+          cup.rig=rig;cup.arm=[];
+          for(const [name,id] of rig.index){
+            if(!/^(?:clavicle|upperarm|lowerarm|hand|(?:thumb|index|middle|ring|pinky)_0[123])_l$/.test(name))continue;
+            const span=name.includes('_0')?.086:name==='hand_l'?.155:.26;
+            cup.arm.push({id,span,rotation:[]});
+          }
+        }
+        for(const {id,rotation} of cup.arm)for(let i=0;i<4;i++)rotation[i]=pose.q[id][i];
+      }
+      const dt=time-cup.time;
+      const rate=cup.tick===tick-1 && dt>.002?1/dt:0;
+      const limit=v=>Math.max(-2.6,Math.min(2.6,v));
+      cup.vx=limit((grip.x-cup.grip.x)*rate);
+      cup.vy=limit((grip.y-cup.grip.y)*rate);
+      cup.vz=limit((grip.z-cup.grip.z)*rate);
+      cup.grip.copy(grip);
+      cup.rotation.copy(rotation);
+      cup.time=time;cup.tick=tick;
+    }
+  };
 }
