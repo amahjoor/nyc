@@ -1,3 +1,19 @@
+// Interpolate bone weights wherever a new detail spans fitted garment
+// vertices. Only four bones can influence a single rendered corner.
+export function blendWeights(part,weights,indices,values) {
+  const bones=new Map();
+  for(const [i,w] of weights)for(let k=0;k<4;k++){
+    const bone=part.skinIndex[i*4+k],amt=part.skinWeight[i*4+k]*w;
+    bones.set(bone,(bones.get(bone)||0)+amt);
+  }
+  const main=[...bones].sort((a,b)=>b[1]-a[1]).slice(0,4);
+  const total=main.reduce((n,b)=>n+b[1],0);
+  for(let i=0;i<4;i++){
+    indices.push(main[i]?.[0]||0);
+    values.push((main[i]?.[1]||0)/total);
+  }
+}
+
 // Ease the inner edge of an upright collar around the base of the neck.
 // A tightly cut funnel can otherwise pass through the throat as the head
 // tilts. Open shirts and lapels outside this envelope keep their cut.

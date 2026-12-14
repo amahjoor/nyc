@@ -19,6 +19,7 @@
 // No DOM and no three.js here: this runs in a worker (body-worker.js).
 import { flightPattern, flightFabric, wearableCatalog } from './human-catalog.js';
 import { barberCuts, sculptCut } from './barber-cuts.js';
+import { finishPolo } from './polo.js';
 import { shoeFinish, rollingContact } from './shoe-finish.js';
 import { fitFringe, brimFit, underBrim } from './hair-fit.js';
 import { qmul, qinv, qrot, restWorld } from './body.js';
@@ -362,6 +363,7 @@ export function createHuman(meta, bodyBin, partsBin, motion, fetchBin = null) {
       if((part.overWaist || (under?.liftsHem && part.slot==='top' && !part.tucked && part!==under)) && fittedUnder)easeOverWaist(laid,fittedUnder,under,rig);
       const shaft=part.kind==='shoes' && under?.overBoot ? coveredShaft(laid,fittedUnder,tall) : null;
       const made = piece(part.kind, part.id, part.corners, part.uv, part.triangles, laid.at, part.points, i => laid.bone.subarray(i * 4, i * 4 + 4), i => laid.pull.subarray(i * 4, i * 4 + 4), shaft);
+      if(part.slot==='top' && detail!=='far')finishPolo(made,part,rig);
       if(part.skinBone && part.slot==='top' && !part.sheer && detail!=='far'){
         if(part.id===design.top+'2')setInLining(made,rig);
         else turnCuffs(made,part,rig);

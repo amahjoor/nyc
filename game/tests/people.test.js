@@ -250,6 +250,43 @@ test('a customer lifts their hat to their lap and the barber cuts along their se
   }
 });
 
+test('the folded polo and buttons move with the wearer without editing the stock mesh',async()=>{
+  const binary=name=>Uint8Array.from(readFileSync(new URL('../dist/human/'+name,import.meta.url))).buffer;
+  const human=createHuman(JSON.parse(readFileSync(new URL('../dist/human/human.json',import.meta.url))),
+    binary('body.bin'),binary('parts.bin'),meta);
+  for(const top of ['service-polo','relay-polo'])for(const id of [1,92017,62]){
+    const design={...designOf(id,human),top,wear:['garment/'+top]};
+    const build=detail=>human.build(design,{detail}).pieces.find(p=>p.id===top);
+    const before=build('far'),original=before.index.slice();
+    const p=build('near');
+    assert.equal(p.map,before.map);
+    assert.deepEqual(build('far').index,original);
+    assert.ok(p.index.length>original.length && p.index.length<original.length+3*1800);
+    const n=p.position.length/3;
+    assert.equal(p.uv.length,n*2);
+    assert.equal(p.skinWeight.length,n*4);
+    for(let i=0;i<n;i++){
+      assert.ok(Math.abs(Math.hypot(...p.normal.subarray(3*i,3*i+3))-1)<1e-5);
+      const weight=p.skinWeight.subarray(4*i,4*i+4);
+      assert.ok(Math.abs(weight.reduce((a,b)=>a+b)-1)<1e-5);
+    }
+    for(let j=0;j<p.index.length;j++){
+      const a=p.index[j]*3,b=p.index[j%3===2?j-2:j+1]*3,q=p.position;
+      const d=Math.hypot(q[a]-q[b],q[a+1]-q[b+1],q[a+2]-q[b+2]);
+      assert.ok(d>0 && d<.12);
+    }
+    // Every bevel of a button shares its centre's skinning transform.
+    const buttons=new Map();
+    for(let i=0;i<n;i++){
+      if(Math.abs(p.uv[i*2]-.554)>1e-6 || Math.abs(p.uv[i*2+1]-.545)>1e-6)continue;
+      const key=[...p.skinIndex.slice(i*4,i*4+4),...p.skinWeight.slice(i*4,i*4+4)].join(',');
+      buttons.set(key,(buttons.get(key)||0)+1);
+    }
+    assert.equal(buttons.size,2);
+    for(const count of buttons.values())assert.ok(count>=36);
+  }
+});
+
 test('shop clothes follow the actual cast member and every apron follows their skeleton',async()=>{
   const {shopApron}=await import('../dist/shop-apron.js');
   const {dressStaff,outfitCount,clothesFor}=await import('../dist/human-cast.js');

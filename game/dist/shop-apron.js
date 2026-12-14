@@ -1,3 +1,5 @@
+import {blendWeights} from './garment-fit.js';
+
 // Fit a denim apron to the worker's actual shirt in bind space. A cut
 // across the shirt yields a set of line segments. Sample the outer surface
 // in that plane and interpolate its rig weights so the bib moves with it.
@@ -31,20 +33,6 @@ function section(part,axis,at,origin) {
     const x=origin+dx*(reach+allowance),z=dz*(reach+allowance);
     return {pos:axis===1?[x,at,z]:[at,x,z],weights};
   };
-}
-
-function blendWeights(part,weights,indices,values) {
-  const bones=new Map();
-  for(const [i,w] of weights)for(let k=0;k<4;k++){
-    const bone=part.skinIndex[i*4+k],amt=part.skinWeight[i*4+k]*w;
-    bones.set(bone,(bones.get(bone)||0)+amt);
-  }
-  const main=[...bones].sort((a,b)=>b[1]-a[1]).slice(0,4);
-  const total=main.reduce((n,b)=>n+b[1],0);
-  for(let i=0;i<4;i++){
-    indices.push(main[i]?.[0]||0);
-    values.push((main[i]?.[1]||0)/total);
-  }
 }
 
 export function shopApron(body) {
