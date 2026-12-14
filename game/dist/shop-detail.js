@@ -343,7 +343,7 @@ export function shopDetails(room,y) {
         drinkCase(model,t,room.finish,crystal,panes);
         return true;
       }
-      if(room.finish?.quick && grillFixture(model,t,room,crystal))return true;
+      if(room.finish?.quick && grillFixture(model,t,room,crystal,turns))return true;
       if(room.finish?.supper && supperFurniture(model,t,room))return true;
       if(room.finish?.bakery && bakeryFixture(model,t,room))return true;
       if(room.finish?.care && garmentFixture(model,t,room,crystal,turns))return true;

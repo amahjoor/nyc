@@ -1,3 +1,5 @@
+import {tileRoom,lemonade} from './mezze-detail.js';
+import {roast,base as spitStand} from './rotisserie.js';
 import {juicePress} from './juice-press.js';
 import {fixtureFrame} from './room-model.js';
 import {hangingLamp} from './room-lamps.js';
@@ -34,7 +36,7 @@ function cashDesk(m,t,r){
     }else box(u,v-.028,.039,.044,h-.284,.151,f.lower,1);
   }
   for(const y of [.137,h-.156])box(0,v-.015,w-.07,.041,.028,y,trim,5);
-  const sign=t.shape==='orderPass'?'PICK UP':shopSigns[f.quick];
+  const sign=t.shape==='orderPass'?'PICK UP':f.signboard||shopSigns[f.quick];
   const span=Math.min(w-.137,sign.length*.243+.168);
   rounded(0,v+.008,span,.038,.39,.301,.019,trim,5);
   rounded(0,v+.028,span-.032,.013,.356,.318,.006,f.feature,5);
@@ -82,8 +84,11 @@ function condiments(m,t,r){
   g.lathe(.066,.019,[[y+.074,.023],[y+.091,.023],[y+.097,.011]],steel,5,8);
 }
 
-export function grillFixture(m,t,r,crystal){
+export function grillFixture(m,t,r,crystal,turns){
   switch(t.shape){
+    case 'spitStand':spitStand(m,t);break;
+    case 'lemonade':lemonade(m,t,r,crystal);break;
+    case 'spit':roast(m,t,r,turns);break;
     case 'checkoutCounter':cashDesk(m,t,r);break;
     case 'orderPass':
       if(t.solid)cashDesk(m,{...t,h:1.01},r);
@@ -106,6 +111,7 @@ export function grillDetails(m,r){
   const checkout=r.things.find(t=>t.shape==='checkoutCounter');
   const side=checkout?.face[0]===1;
   if(side)kitchenShelves(m,r);
+  if(f.dishes)tileRoom(m,r);
   const edge=Math.max(1.19,(r.board?.b??d)-.38);
   for(let b=1.5;b<edge;b+=3)for(const s of [-1,1]){
     const a=side&&s<0?checkout.a:s*w*.24;
