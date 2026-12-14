@@ -6,6 +6,10 @@ import {shopAisle} from '../dist/room-walk.js';
 import {blocksShopEntry,roomPoint} from '../dist/room.js';
 import {giftsForSale} from '../dist/city-gifts.js';
 
+import {giftMount} from '../dist/gift-mount.js';
+import {keepsakeMesh} from '../dist/keepsake-models.js';
+import {Quaternion,Vector3} from '../dist/vendor/three.module.min.js';
+
 const shops=[['gifts','NY Souvenir'],['gifts','Museum Store'],['stationery','Paper Shop'],['stationery','Letterpress'],['art','Gallery'],['art','Art Supplies']];
 function plan([kind,name],width=7,depth=12,skew=0,side=1,returns=[{side:1,length:3.1}]){
   const place={kind,group:'shop',name,x:0,z:0,id:name};
@@ -90,4 +94,44 @@ test('a turning rack leaves the floor, sign, price and neighbouring furniture fi
     }
     assert.ok(moved>500 && moved<3000);
   }finally{group.userData.dispose();}
+});
+
+test('every handled object covers exactly its shelf copy even on a skewed wall',()=>{
+  for(const shop of shops)for(const side of [1,-1]){
+    const room=plan(shop,7,12,.279,side,[]),floor=5.76,group=buildRoom(room,floor);
+    const {giftAt}=group.userData;
+    try{
+      const {geometry}=group.getObjectByName('Joinery, furniture and merchandise');
+      const position=geometry.attributes.position;
+      const indices=geometry.index.array,original=indices.slice();
+      for(const t of room.things){
+        const mount=giftMount(room,t);
+        if(!mount)continue;
+        const {x,y,z,item,fit,angle,options}=mount;
+        const copy=keepsakeMesh(item);
+        try{
+          giftAt(t,false);
+          const begin=original.findIndex((n,i)=>n!==indices[i])-1;
+          assert.ok(begin>=0);
+          assert.equal(indices[begin],indices[begin+1]);
+          const base=indices[begin];
+          const rot=new Quaternion().setFromAxisAngle(new Vector3(0,1,0),angle);
+          rot.multiply(new Quaternion().setFromAxisAngle(new Vector3(1,0,0),-options.lean));
+          const vertices=copy.geometry.attributes.position;
+          const near=new Vector3(),shelf=new Vector3(),p=new Vector3(x,y+floor,z);
+          for(let j=0;j<vertices.count;j++){
+            near.fromBufferAttribute(vertices,j).multiplyScalar(fit.scale).applyQuaternion(rot).add(p);
+            shelf.fromBufferAttribute(position,base+j);
+            assert.ok(near.distanceTo(shelf)<.000003,t.shape+' '+item.form);
+          }
+          const count=copy.geometry.index.count;
+          for(let j=begin;j<begin+count;j++)assert.equal(indices[j],base);
+          assert.equal(indices[begin+count],original[begin+count]);
+          giftAt(t,false);
+          giftAt(t,true);
+          assert.ok(indices.every((k,i)=>k===original[i]));
+        }finally{copy.geometry.dispose();copy.material.dispose();}
+      }
+    }finally{group.userData.dispose();}
+  }
 });

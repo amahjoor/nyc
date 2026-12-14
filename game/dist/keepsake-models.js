@@ -273,7 +273,28 @@ function artwork(m,item){
   }
 }
 
-const moulds={taxi,train,ferry,spire,tower,stoop,pencils,mug};
+// The handle, not the bottom seam, is the moving origin. The two
+// cords converge inside the grip and the side panels fold inwards.
+function parcel(m,tile){
+  const kraft=0xbc8952,inside=0x775137,cord=0x44301e;
+  const fold=(w,z,h,k)=>[[w,z,h],[w,-z,h],[0,-z+k,h],[-w,-z,h],[-w,z,h],[0,z-k,h]];
+  m.skin([fold(57,138,-364,0),fold(56,138,-261,6),fold(47,135,-113,23)],kraft,1,false);
+  m.box(0,0,94,202,3,-142,inside,1);
+  m.box(0,0,63,182,52,-149,paper,1);
+  for(const s of [-1,1]){
+    for(const v of [-1,1]){
+      m.rod([s*48,v*66,-129],[s*8,v*36,-3],3.6,cord);
+      m.rod([s*49,v*66,-129],[s*53,v*66,-129],6.8,brass);
+    }
+    m.rod([s*8,-36,-3],[s*8,36,-3],4.2,cord);
+    const p=(z,y)=>[s*(50+Math.max(0,-y-113)*.062),z*s,y];
+    m.quad(p(77,-283),p(-77,-283),p(-77,-129),p(77,-129),paper);
+    const q=(z,y)=>[s*(51+Math.max(0,-y-113)*.062),z*s,y];
+    m.quad(q(68,-275),q(-68,-275),q(-68,-139),q(68,-139),0xffffff,0,tile);
+  }
+}
+
+const moulds={parcel,taxi,train,ferry,spire,tower,stoop,pencils,mug};
 const pieces=new Map();
 function casting(item){
   if(pieces.has(item.sku))return pieces.get(item.sku);
@@ -298,16 +319,25 @@ function casting(item){
   return piece;
 }
 
+// The same resting height and scale have to survive the move between
+// a board on a shelf and a prop in somebody's hands.
+export function fitGift(item,{width=1,height=1,depth=1,lean=0,enlarge=1}={}){
+  const {size}=casting(item);
+  const scale=Math.min(enlarge,width/size.x,height/size.y,depth/size.z);
+  return {scale,lift:scale*Math.abs(Math.sin(lean))*size.z*.5,
+    w:scale*size.x,h:scale*size.y,d:scale*size.z};
+}
+
 // Merge kept objects into the same furniture draw. Turn about the bottom
 // centre so a replica always rests on the glass, even on a skewed lot.
-export function displayGift(m,frame,item,x,z,y,{width=1,height=1,depth=1,yaw=0,lean=0,enlarge=1}={}){
-  const {geometry,size,points,shades}=casting(item);
-  const scale=Math.min(enlarge,width/size.x,height/size.y,depth/size.z);
+export function displayGift(m,frame,item,x,z,y,options={}){
+  const {geometry,points,shades}=casting(item);
+  const {yaw=0,lean=0}=options;
+  const {scale,lift}=fitGift(item,options);
   const c=Math.cos(yaw),s=Math.sin(yaw),l=Math.cos(lean),r=Math.sin(lean);
-  const lift=Math.abs(r)*size.z*.5;
   m.indexed(points,geometry.index.array,(u,h,v)=>{
     const face=v*l-h*r;
-    return frame.point(x-m.right*scale*(u*c+face*s),z+scale*(face*c-u*s),y+scale*(lift+h*l+v*r));
+    return frame.point(x-m.right*scale*(u*c+face*s),z+scale*(face*c-u*s),y+lift+scale*(h*l+v*r));
   },i=>shades[i/3]);
   return scale;
 }
@@ -315,7 +345,7 @@ export function displayGift(m,frame,item,x,z,y,{width=1,height=1,depth=1,yaw=0,l
 export function keepsakeMesh(item){
   const geometry=casting(item).geometry.clone();
   geometry.computeVertexNormals();
-  const print=['card','journal','mug','frame','folio'].includes(item.form);
+  const print=['card','journal','mug','frame','folio','parcel'].includes(item.form);
   const map=print?serviceTexture(fittingSheets[citySheet-sheetOffset]):null;
   const painted=['taxi','ferry','train','spire','mug'].includes(item.form);
   const surface=new THREE.MeshStandardMaterial({

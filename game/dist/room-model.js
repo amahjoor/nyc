@@ -196,7 +196,7 @@ export function roomModel(room,y,sheet=room.finish?.sheet) {
     result.name=crystal?'Stemware':'Joinery, furniture and merchandise';
     return result;
   }
-  return {right,mark:()=>positions.length,indexed,quad,picture,box,skin,rounded,lathe,rod,buildGeometry,mesh};
+  return {right,mark:()=>positions.length,indexMark:()=>indices.length,indexed,quad,picture,box,skin,rounded,lathe,rod,buildGeometry,mesh};
 }
 
 export function fixtureFrame(m,{a,b,face=[0,-1],w,d}){

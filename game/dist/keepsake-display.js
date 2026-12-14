@@ -1,3 +1,4 @@
+import {giftMount} from './gift-mount.js';
 import { fixtureFrame } from './room-model.js';
 import { keepsake } from './city-gifts.js';
 import { displayGift } from './keepsake-models.js';
@@ -133,18 +134,27 @@ function cardRow(f,y,seed,h){
   f.box(0,d*.5-.091,w-.076,.012,.015,y+.014,brass,5);
 }
 
+function brassStand(f,x,v,y,width){
+  const span=Math.min(.14,width*.43);
+  for(const s of signs){
+    const offset=x+s*span*.34;
+    f.rod([offset,v-.062,y],[offset,v-.018,y+.084],.0042,brass);
+    f.rod([offset,v+.014,y],[offset,v-.018,y+.084],.0042,brass);
+  }
+  f.box(x,v+.011,span,.017,.008,y,brass,5);
+}
+
+function mountedSample(f,t){
+  const mount=giftMount(f.room,t);
+  if(mount.flat)brassStand(f,mount.u,mount.v,mount.rest,mount.options.width);
+  const start=f.m.indexMark();
+  displayGift(f.m,mount,mount.item,0,0,mount.base,mount.options);
+  f.editions.set(t,{start,end:f.m.indexMark()});
+}
+
 function showOnShelf(f,item,x,v,y,width,height,grow=1,yaw=0){
   const flat=['frame','folio','journal','card'].includes(item.form);
-  if(flat){
-    // Folding brass rest. The front lip catches the lower edge of the sheet.
-    const span=Math.min(.14,width*.43);
-    for(const s of signs){
-      const offset=x+s*span*.34;
-      f.rod([offset,v-.062,y],[offset,v-.018,y+.084],.0042,brass);
-      f.rod([offset,v+.014,y],[offset,v-.018,y+.084],.0042,brass);
-    }
-    f.box(x,v+.011,span,.017,.008,y,brass,5);
-  }
+  if(flat)brassStand(f,x,v,y,width);
   displayGift(f.m,f,item,x,v,y+(flat?.006:0),{width,height,depth:f.depth-.081,
     enlarge:grow,yaw:flat?0:yaw,lean:flat?.135:0});
 }
@@ -170,7 +180,8 @@ function bay(f,t){
     const n=i+seed;
     if(i===(short?0:1)){
       const featured=t.featured;
-      showOnShelf(f,featured,0,.017,y,w*.37,step-.08,1.24,.219);
+      if(short)showOnShelf(f,featured,0,.017,y,w*.37,step-.08,1.24,.219);
+      else mountedSample(f,t);
       for(const s of signs){
         const x=s*w*.305;
         if(ink && step>.394)cupOfBrushes(f,x,0,y,seed);
@@ -232,12 +243,13 @@ function gallery(f,t){
     for(const s of signs)f.rod([s*max*.307,v-.012,1.59+max*.5],[0,v-.015,2.365],.0034,steel);
   }
   f.box(0,v-.023,w,.037,.032,2.352,p.wood,1);
-  const rest=warm?.60:.83;
+  const rest=.872;
+  if(warm)f.box(-w*.239,0,w*.389,d-.04,rest-.596,.596,pale);
   if(!warm){
     f.box(0,0,w,d,.061,rest-.061,p.wood,1);
     for(const s of signs)f.rod([s*w*.31,d*.27,rest-.059],[s*w*.31,-d*.39,rest-.217],.017,dark);
   }
-  showOnShelf(f,item,-w*.239,.012,rest,w*.31,warm?.461:.284,1);
+  mountedSample(f,t);
   ticket(f,item,w*.207,d*.5,rest,.241);
 }
 
@@ -259,7 +271,7 @@ function typeCase(f,t){
     }
   }
   for(const s of signs)f.box(s*(w/2-.024),-.053,.048,.322,1.47,.93,p.wood,1);
-  showOnShelf(f,t.featured,0,.056,.93,w*.46,.371,1.1);
+  mountedSample(f,t);
   ticket(f,t.featured,0,d/2,.895);
 }
 
@@ -443,7 +455,7 @@ function writing(f,t){
     f.box(-.12,-.135,.179,.197,.049,h,ivory);
     f.box(-.12,-.135,.026,.201,.055,h,p.accent);
   }
-  showOnShelf(f,t.featured,0,.189,h,.345,.287,1.34);
+  mountedSample(f,t);
   ticket(f,t.featured,0,d*.5+.003,y-.071);
 }
 
@@ -502,11 +514,11 @@ const fitters={
   workTable:writing,platenPress:platen,printBin,easel,
 };
 
-export function giftFixture(m,t,room,crystal,turns,tickets){
+export function giftFixture(m,t,room,crystal,turns,tickets,editions){
   const carousel=t.shape==='cardWheel';
   const fit=t.counter==='gifts'?wrapDesk:fitters[t.shape];
   if(!fit && !carousel)return false;
-  const frame=Object.assign(fixtureFrame(m,t),{m,room,theme:room.finish,tickets});
+  const frame=Object.assign(fixtureFrame(m,t),{m,room,theme:room.finish,tickets,editions});
   if(carousel)cardWheel(frame,t,turns);
   else fit(frame,t,crystal);
   return true;
