@@ -108,7 +108,7 @@ function wristAtRim(side,turn,{sx,sy,sz}){
   return {q:qmul(qmul(frame.toArray(),qaxis([0,0,1],roll*sign)),qaxis(X,incline)),incline};
 }
 
-export function fitCabinPose(rig,pose,profile,{height=rig.height,passenger=false,rear=false,duck=0,turn=0,grip=true,detail=true}={}){
+export function fitCabinPose(rig,pose,profile,{height=rig.height,passenger=false,rear=false,duck=0,crouch=0,turn=0,grip=true,detail=true}={}){
   const arm=limbFit(rig,pose),scale=height/rig.height;
   const {sx,sy,sz}=profile,drop=seatDrop(profile,height,rear);
   // A short driver in a tall van sits more upright to reach the upper arc.
@@ -116,6 +116,12 @@ export function fitCabinPose(rig,pose,profile,{height=rig.height,passenger=false
   const recline=(passenger?(rear ? .182:.237):Math.max(-.075,.107-.38*upright))-drop*(rear ? .26:.89)+duck*.104;
   tilt(arm,rig,pose,'spine_01',X,-recline);
   tilt(arm,rig,pose,'neck_01',X,recline*.73);
+  // Somebody who is not the player getting down behind the wheel and the door, as far as the belt lets them, with
+  // the head below the glass. The hands are fitted to the rim afterwards, from where that leaves the shoulders.
+  if(crouch>0){
+    tilt(arm,rig,pose,'spine_01',X,.47*crouch);tilt(arm,rig,pose,'spine_02',X,.4*crouch);
+    tilt(arm,rig,pose,'spine_01',Z,.16*crouch);tilt(arm,rig,pose,'Head',X,.3*crouch);
+  }
   if(!passenger && turn)tilt(arm,rig,pose,'Head',Y,-turn*.145);
   if(!detail)return drop;
   const hip=arm.frame(rig.index.get('pelvis')).p;

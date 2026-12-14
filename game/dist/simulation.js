@@ -1546,6 +1546,9 @@ export class Simulation {
 
   _say(message, seconds = 4) { this.notice = message; this.noticeTime = seconds; }
 
+  /** A shot in the street at (x, z). For some seconds after the last one, drivers in earshot will not drive into it. */
+  noteGunfire(x, z, y = this.player.y) { this.gunfire = {x, y, z, until:this.elapsed+9}; }
+
   fire(sight) {
     if (this.ending || this.doorway?.take || (this.player.swing || 0) > .08) return false;
     const fired = fireGun(this, sight);
@@ -3194,6 +3197,22 @@ export class Simulation {
       desiredSpeed=Math.min(desiredSpeed,Math.sqrt(4.7*room+1)-1);
     }
     desiredSpeed=Math.min(desiredSpeed,junctionSpeed(this,car,edge,lane,end,pace,halfLength));
+    // Gunfire in the street. A driver heading into it stops well short of it and gets down behind the wheel; one
+    // level with it or already past puts their foot down. A patrol is on its way to it, and a cab is on its fare's clock.
+    const shots=this.gunfire;
+    let ducking=0;
+    if(shots && this.elapsed<shots.until && car.type!=='police' && !car.hired && !car.errand){
+      const gx=shots.x-car.x, gz=shots.z-car.z, gap=Math.hypot(gx,gz);
+      if(gap<46 && (!Number.isFinite(car.y) || trafficAtHeight(car,shots.y))){
+        const ahead=gap>.5?(gx*Math.sin(car.angle)+gz*Math.cos(car.angle))/gap:0;
+        // The patient keep a little less distance than the jumpy.
+        const short=13+10*(1-motorist(car).patience/13);
+        ducking=gap<34?1:.5;
+        if(ahead>.4 && gap>11)desiredSpeed=Math.min(desiredSpeed,Math.max(0,(gap-short)*.55));
+        else if(ahead<.2)desiredSpeed*=1.3;
+      }
+    }
+    car.duck=clamp((car.duck||0)+clamp(ducking-(car.duck||0),-dt/.9,dt/.25),0,1);
     let leader=null,seenLeader=null,seenLimit=Infinity,yieldRoom=Infinity;
     const distracted = car.onPhone && car.speed > 2;
     const headway=1.68-.36*pace+.56*wet,stoppedGap=2.66-.32*pace;

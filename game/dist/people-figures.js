@@ -612,7 +612,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
         if(ride){
           const scale=(height||entry.height)/entry.height;
           const drop=fitCabinPose(entry.rig,pose,ride.profile,{
-            height:height||entry.height,passenger:clip==='sit',turn:ride.turn,detail:distance<23
+            height:height||entry.height,passenger:clip==='sit',turn:ride.turn,detail:distance<23,crouch:ride.duck||0
           });
           // Put the pelvis at the measured cushion, in the suspension's
           // frame. The street clip's root is well ahead of its seated hips.

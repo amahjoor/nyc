@@ -170,3 +170,36 @@ test('driver patience controls the horn gesture and a sustained obstruction esca
   assert.equal(honk(12,12),'courteous');assert.equal(honk(9,9),'ordinary');
   assert.equal(honk(6,6),'impatient');assert.equal(honk(6,22),'insistent');assert.equal(honk(12,32),'ordinary');
 });
+
+test('drivers do not drive into gunfire: they stop short of it and get down, and the ones past it get clear',()=>{
+  const run=(startAt,shotAt,seconds=7)=>{
+    const {sim,car}=street(), edge=sim._graph.edges[0], at=sim._lanePoint(edge,startAt);
+    Object.assign(car,{x:at.x,z:at.z,speed:8});
+    // Let it settle at its cruise first.
+    for(let i=0;i<120;i++)sim.step({},1/60);
+    const cruise=car.speed, from={x:car.x,z:car.z};
+    const shot=sim._lanePoint(edge,shotAt);
+    if(shotAt!=null)sim.noteGunfire(shot.x+4,shot.z,0);
+    let slowest=Infinity,fastest=0,ducked=0;
+    for(let i=0;i<seconds*60;i++){
+      sim.step({},1/60);
+      slowest=Math.min(slowest,car.speed);fastest=Math.max(fastest,car.speed);ducked=Math.max(ducked,car.duck||0);
+    }
+    return {sim,car,cruise,slowest,fastest,ducked,travelled:Math.hypot(car.x-from.x,car.z-from.z),gap:shotAt==null?Infinity:Math.hypot(car.x-shot.x-4,car.z-shot.z)};
+  };
+  const calm=run(.3,null);
+  assert.ok(calm.cruise>4 && calm.slowest>calm.cruise*.8 && calm.ducked===0);
+  // Shots forty metres up the road: the driver brakes to a stop well short of them, and is down behind the wheel.
+  const edge=street().sim._graph.edges[0];
+  const ahead=run(.3,.3+calm.cruise*2/edge.length+40/edge.length);
+  assert.ok(ahead.slowest<.3,'stopped: '+ahead.slowest.toFixed(2)+' m/s');
+  assert.ok(ahead.gap>10 && ahead.gap<28,'short of it by '+ahead.gap.toFixed(1)+' m');
+  assert.ok(ahead.travelled<calm.travelled*.75 && ahead.ducked>.95);
+  // Shots just behind: on they go, faster than before, heads down.
+  const behind=run(.5,.5+calm.cruise*2/edge.length-12/edge.length,4);
+  assert.ok(behind.fastest>behind.cruise*1.1,'from '+behind.cruise.toFixed(1)+' to '+behind.fastest.toFixed(1)+' m/s');
+  assert.ok(behind.ducked>.95 && behind.slowest>behind.cruise*.8);
+  // Ten quiet seconds later the street is moving again and the driver has sat up.
+  for(let i=0;i<60*14;i++)ahead.sim.step({},1/60);
+  assert.ok(ahead.car.speed>calm.cruise*.6 && ahead.car.duck<.05);
+});

@@ -2096,8 +2096,9 @@ function shotFired(event) {
     if(!dead)audio.cry(actor);
     hitMark.pending=null;hitMark.kill=dead;hitMark.until=sim.elapsed+(dead?.32:.12);
   }
-  // A shot carries the length of the block: everybody in earshot starts, and most of them run.
+  // A shot carries the length of the block: everybody in earshot starts, and most of them run. Drivers hear it too.
   alarmStreet({...event,y:sim.player.y},80,.85,{kind:'shot'});
+  if(!sim.room)sim.noteGunfire(event.x,event.z,sim.player.y);
   sim.offence('gunfire',{x:event.x,y:sim.player.y,z:event.z,message:'Gunfire was reported.'});
 }
 /** The pistol in the player's hand: a few boxes, held by the bone of the right hand. */
@@ -3071,7 +3072,7 @@ function syncScene(dt,controls,fieldApproach) {
   function drawDriver(car,seat,profile,rotation){
     if(crowd?.mesh.visible){
       const look=driverAppearance(car), scale=look.height/1.76, ahead=.267*scale;
-      const vehicleSeat=profile && {profile,x:seat.x,y:seat.y,z:seat.z,rotation:rotation.clone(),turn:-3*(car._steering||0)};
+      const vehicleSeat=profile && {profile,x:seat.x,y:seat.y,z:seat.z,rotation:rotation.clone(),turn:-3*(car._steering||0),duck:car.duck||0};
       extras.push({shotOwner:look,driverCar:car,vehicleSeat,x:seat.x+Math.sin(car.angle)*ahead,y:seat.y-.54*scale,
         z:seat.z+Math.cos(car.angle)*ahead,heading:car.angle,look,clip:'drive',carry:car.onPhone?'phone':null,sitting:true,time:elapsed,requiresFigure:true});
     }
