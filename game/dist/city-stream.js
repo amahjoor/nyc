@@ -1,3 +1,5 @@
+// Numeric km tile keys avoid constructing a string on every road and foot contact.
+const streamCell=(x,z)=>x*65536+z;
 import { createTimesSquare } from './times-square.js';
 import { collectFacadeWalls, createFacadeDepth } from './facade-depth.js';
 import { indexRoofTanks, matchRoofTanks, createRoofTankModels } from './roof-tanks.js';
@@ -419,7 +421,7 @@ class CityStream {
     for (const node of this.leaves) {
       for (let x = Math.floor((node.x - node.radius) / 1000); x <= Math.floor((node.x + node.radius) / 1000); x++) {
         for (let z = Math.floor((node.z - node.radius) / 1000); z <= Math.floor((node.z + node.radius) / 1000); z++) {
-          const key = `${x},${z}`;
+          const key = streamCell(x,z);
           if (!this.spatial.has(key)) this.spatial.set(key, []);
           this.spatial.get(key).push(node);
         }
@@ -559,7 +561,7 @@ class CityStream {
     const candidates = new Map();
     for (let x = Math.floor((point.x - radius) / 1000); x <= Math.floor((point.x + radius) / 1000); x++) {
       for (let z = Math.floor((point.z - radius) / 1000); z <= Math.floor((point.z + radius) / 1000); z++) {
-        for (const node of this.spatial.get(`${x},${z}`) || []) candidates.set(node.id, node);
+        for (const node of this.spatial.get(streamCell(x,z)) || []) candidates.set(node.id, node);
       }
     }
     return [...candidates.values()].filter(node => Math.hypot(node.x - point.x, node.z - point.z) <= radius + node.radius);
@@ -572,7 +574,7 @@ class CityStream {
     // Publish the region first, then allow movement into its cached geometry.
     for (let i = Math.floor((x - radius) / 1000), iEnd = Math.floor((x + radius) / 1000); i <= iEnd; i++) {
       for (let j = Math.floor((z - radius) / 1000), jEnd = Math.floor((z + radius) / 1000); j <= jEnd; j++) {
-        const nodes = this.spatial.get(`${i},${j}`);
+        const nodes = this.spatial.get(streamCell(i,j));
         if (nodes) for (const node of nodes) {
           const dx=node.x-x, dz=node.z-z, reach=radius+node.radius;
           if (dx*dx + dz*dz > reach*reach) continue;

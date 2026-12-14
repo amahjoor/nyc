@@ -70,6 +70,7 @@ const KERB_GROUNDING_TURNS = 24;
 // Traffic within this distance of the player is set on the road at every step; the rest, every fourth.
 const TRAFFIC_GROUNDING_TURNS = 4, TRAFFIC_GROUNDED_WITHIN = 60;
 const GRID_SIZE = 24;
+const blockCell=(x,z)=>x*65536+z;
 
 const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -89,7 +90,7 @@ function buildingGrid(buildings) {
     const entry={building,minX:Math.min(...xs),maxX:Math.max(...xs),minZ:Math.min(...zs),maxZ:Math.max(...zs)};
     for (let gx = Math.floor(entry.minX / GRID_SIZE); gx <= Math.floor(entry.maxX / GRID_SIZE); gx++) {
       for (let gz = Math.floor(entry.minZ / GRID_SIZE); gz <= Math.floor(entry.maxZ / GRID_SIZE); gz++) {
-        const key = `${gx},${gz}`;
+        const key = blockCell(gx,gz);
         if (!grid.has(key)) grid.set(key, []);
         grid.get(key).push(entry);
       }
@@ -1038,15 +1039,18 @@ export class Simulation {
     }
     const x0=Math.floor((x-radius)/GRID_SIZE), x1=Math.floor((x+radius)/GRID_SIZE);
     const z0=Math.floor((z-radius)/GRID_SIZE), z1=Math.floor((z+radius)/GRID_SIZE);
-    const checked=x0!==x1 || z0!==z1 ? new Set() : null;
+    const overlap=x0!==x1 || z0!==z1;
+    let checked;
     let ground;
     for (let gx=x0; gx<=x1; gx++) {
       for (let gz=z0; gz<=z1; gz++) {
-        for (const entry of this._buildings.get(`${gx},${gz}`) || []) {
+        const entries=this._buildings.get(blockCell(gx,gz));
+        if(!entries)continue;
+        for (const entry of entries) {
           if(x+radius<entry.minX || x-radius>entry.maxX || z+radius<entry.minZ || z-radius>entry.maxZ)continue;
           const building=entry.building;
           if (checked?.has(building) || apertureBuildings?.includes(building)) continue;
-          checked?.add(building);
+          if(overlap)(checked??=new Set()).add(building);
           const wall=circlePolygonContact(x,z,radius,building.polygon,building.holes);
           if (!wall) continue;
           if (Number.isFinite(baseHeight) && Number.isFinite(building.height)
@@ -1060,7 +1064,7 @@ export class Simulation {
 
   /** Test a sound path against loaded building footprints at its elevation. */
   soundInsideBuilding(x, y, z) {
-    const entries = this._buildings.get(`${Math.floor(x / GRID_SIZE)},${Math.floor(z / GRID_SIZE)}`);
+    const entries = this._buildings.get(blockCell(Math.floor(x/GRID_SIZE),Math.floor(z/GRID_SIZE)));
     if (!entries) return false;
     for (const { building, minX, minZ, maxX, maxZ } of entries) {
       if (x < minX || x > maxX || z < minZ || z > maxZ || !pointInPolygon(x, z, building.polygon)) continue;
