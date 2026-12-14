@@ -99,7 +99,7 @@ export function createScheduledBus(network,service,{kerb,heightAt,model}){
     },
     // A look ahead at the shape must never advance a stop or acknowledge
     // a passenger request. Only update commits the accepted trip time.
-    sample(clock,occupied=false){
+    sample(clock,occupied=false,grounded=false){
       const now=busClock(clock,base);
       let i=clamp(this.index,0,last);
       while(i>0 && now<arrivals[i])i--;
@@ -119,10 +119,11 @@ export function createScheduledBus(network,service,{kerb,heightAt,model}){
         const t=f<ramp?f*f/(2*ramp*(1-ramp)):f>1-ramp?1-(1-f)**2/(2*ramp*(1-ramp)):(f-ramp/2)/(1-ramp);
         frame=interpolate(i,t);
       }
+      if(grounded)frame={...frame,y:heightAt(frame.x,frame.z)};
       return {now,i,docked,frame};
     },
     update(clock,occupied=false){
-      const {now,i,docked,frame}=this.sample(clock,occupied);
+      const {now,i,docked,frame}=this.sample(clock,occupied,true);
       const terminal=i===last,start=arrivals[i],end=departures[i];
       this.clock=now;
       this.finished=now>departures[last]+2 && !occupied;
@@ -130,7 +131,7 @@ export function createScheduledBus(network,service,{kerb,heightAt,model}){
       this.index=i;
       this.docked=docked;
       this.door=docked?clamp(Math.min(now-start,terminal&&occupied?1:end-now)/BUS_DOOR_SECONDS,0,1):0;
-      this.frame={...frame,y:heightAt(frame.x,frame.z)};
+      this.frame=frame;
       this.canBoard=this.door>=.98 && !terminal && !pattern.noBoard.has(i);
       this.canExit=this.door>=.98 && !pattern.noExit.has(i);
       this.next=stops[Math.min(i+1,last)];

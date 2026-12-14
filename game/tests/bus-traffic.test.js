@@ -41,6 +41,18 @@ test('a delayed run slows behind a car, keeps its stop request and still opens t
   }
 });
 
+test('an explicit time jump follows a passenger to the new call only if the curb is free on this level',()=>{
+  for(const [clockChange,level,arrived] of [[false,0,false],[true,0,true],[true,5,false]]){
+    const bus=schedule(),now=bus.arrivals[1]+2;
+    const stop=bus.frameAtStop(1),car={...stop,y:level,speed:0};
+    bus.streetTime=bus.clock;
+    advanceStreetBus(bus,now,.05,true,[car],[bus],clockChange);
+    assert.equal(bus.index,arrived?1:0);
+    assert.equal(bus.canExit && bus.index===1,arrived);
+    assert.ok(level!==5 || Math.hypot(bus.frame.x-stop.x,bus.frame.z-stop.z)>9);
+  }
+});
+
 test('a bus joins behind another run, waits for crossing traffic and ignores the deck above',()=>{
   const lead=schedule(),bus=schedule();
   lead.update(116);bus.update(116);

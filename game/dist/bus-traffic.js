@@ -8,10 +8,10 @@ const close=(a,b,r)=>Math.abs(a.x-b.x)<r && Math.abs(a.z-b.z)<r && trafficAtHeig
 // The signal clock and other routes continue to run while this trip waits.
 // Keep the delayed time on the bus so boarding, requests and the model all
 // use the same stop, even when the week wraps or the traffic clears.
-function nearby(bus,cars,fleet,radius){
+function nearby(bus,cars,fleet,radius,frame=bus.frame){
   const obstacles=[];
-  for(const car of cars)if(close(bus.frame,car,radius))obstacles.push({body:carBody(car),vehicle:car});
-  for(const other of fleet)if(other!==bus && close(bus.frame,other.frame,radius+4))
+  for(const car of cars)if(close(frame,car,radius))obstacles.push({body:carBody(car),vehicle:car});
+  for(const other of fleet)if(other!==bus && close(frame,other.frame,radius+4))
     obstacles.push({body:busBody(other.frame),vehicle:other.frame});
   return obstacles;
 }
@@ -75,12 +75,24 @@ function clearPath(bus,occupied,obstacles,delta,speed){
   return {time:Infinity,limit:corner};
 }
 
-export function advanceStreetBus(bus,now,dt,occupied,cars,fleet){
+export function advanceStreetBus(bus,now,dt,occupied,cars,fleet,resync=false){
   now=busClock(now,bus.streetTime??bus.clock);
   const elapsed=now-(bus.streetTime??bus.clock);
   bus.streetTime=now;
   const delta=dt>0?Math.min(.25,Math.max(0,elapsed)):0;
   const before=bus.frame;
+  if(resync && occupied && Math.abs(elapsed)>15){
+    // An explicit clock change relocates a seated passenger with the
+    // service. Only use a clear berth, just as when streaming a new trip.
+    // Regular slow frames and delays remain governed by the physical step.
+    const target=bus.sample(now,true,true).frame;
+    const body=busBody(target);
+    if(!nearby(bus,cars,fleet,14,target).some(o=>roadGap(body,o.body)<.16)){
+      bus.update(now,true);
+      bus.frame.speed=0;
+      return;
+    }
+  }
   if(!delta){
     bus.update(bus.clock,occupied);
     bus.frame.speed=before.speed||0;

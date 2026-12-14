@@ -56,7 +56,7 @@ export function createStreetBuses({network,timetable,scene,kerb,heightAt,sim,pai
       let localClock=Boolean(visit);
       roadBuses.length=0;
       for(const [key,bus] of buses){
-        advanceStreetBus(bus,now,dt,bus===visit?.bus,sim.cars,buses.values());
+        advanceStreetBus(bus,now,dt,bus===visit?.bus,sim.cars,buses.values(),jumped && bus===visit?.bus);
         if(bus.finished || bus!==visit?.bus && range(bus.frame,player)>255){remove(key,bus);continue;}
         bus.actors.update(bus.clock,dt,crowd);
         bus.draw();
