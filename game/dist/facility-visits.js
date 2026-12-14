@@ -1,5 +1,6 @@
 // Customers keep their sidewalk actor and walking route. A visit leases actual
 // employees, seats, display cases and equipment until the relevant task ends.
+import {chooseSample,handleSample,returnSample} from './gift-visit.js';
 import { foodId,pantryItem,heldFood,diningTable,beverage } from './shopping.js';
 import { DOOR, roomPoint, roomLocal, roomUnderFire } from './room.js';
 import { floorAt, facePoint, followRoute, peopleInRoom, roomSeatStep, shopAisle, walkingPose, roomPose } from './room-walk.js';
@@ -11,7 +12,7 @@ import { seatApproach, reserveSeatEntry } from './seating.js';
 import { cookDish, workSteps, plateUp, clearPlate, clearWare, passApproach, stepKitchenChores } from './kitchen-line.js';
 
 const serviceStyles={bar:'bar',club:'bar',coffee:'cafe', diner:'restaurant',fine:'restaurant',sushi:'restaurant',steamtable:'restaurant',
-  pizza:'restaurant',takeout:'restaurant',halal:'restaurant',jewelry:'jeweler',shoes:'shoes',clothes:'apparel',tech:'phones',music:'music',gym:'gym',barber:'barber',salon:'barber'};
+  pizza:'restaurant',takeout:'restaurant',halal:'restaurant',gifts:'gifts',jewelry:'jeweler',shoes:'shoes',clothes:'apparel',tech:'phones',music:'music',gym:'gym',barber:'barber',salon:'barber'};
 export const serviceMode=room=>room.grocerySlots?'grocer':serviceStyles[room.style];
 const entrance={a:0,b:.5};
 const dist=(a,b)=>Math.hypot(a.a-b.a,a.b-b.b);
@@ -664,6 +665,33 @@ function* retail(v,mode) {
   if(mode==='gym')yield* workout(v);
 }
 
+function* giftVisit(v){
+  const {person,view}=v;
+  const sample=chooseSample(v);
+  if(sample){
+    yield walking(person,sample.approach,'browsing editions');
+    const {x,z}=sample.mount;
+    const gap=Math.hypot(person.x-x,person.z-z);
+    if(gap>.414 && gap<.626){
+      const inspect=pause(person,'examining a keepsake',sample.duration,sample.mount,'idle');
+      inspect.exhibit=sample;
+      yield inspect;
+    }
+    returnSample(v);
+  }
+  yield* queueAtCounter(v);
+  const clerk=yield* ask(v);
+  if(!clerk){leaveQueue(v);return;}
+  yield walking(clerk,clerk.spot,'at the register');
+  yield pause(clerk,'discussing the edition',1.182+view.random()*.611,floorAt(view,person),'talk');
+  yield* tender(v,clerk,'paying for gifts');
+  yield pause(clerk,'wrapping a purchase',1.471,v.room.register||floorAt(view,person),'pickUp');
+  pay(v);
+  v.purchaseCarry='parcel-'+v.room.finish.edition;
+  person.carry=v.purchaseCarry;
+  done(v);leaveQueue(v);
+}
+
 function* itinerary(v) {
   const out={a:0,b:Math.min(-1,v.start.b)};
   if(v.mode==='restaurant' && v.view.hasDiningSeat){
@@ -690,6 +718,7 @@ function* itinerary(v) {
   else if(v.mode==='restaurant')yield* restaurant(v);
   else if(v.mode==='jeweler')yield* jeweler(v);
   else if(v.mode==='grocer')yield* groceriesVisit(v);
+  else if(v.mode==='gifts')yield* giftVisit(v);
   else yield* retail(v,v.mode);
   yield walking(v.person,entrance,'leaving');
   yield walking(v.person,v.start,'back to sidewalk',[...viaDoor.reverse(),v.start]);
@@ -743,6 +772,7 @@ export function reached(v,task,dt) {
 }
 // A guest who cannot get to where the visit needs them walks back out.
 function bail(v) {
+  returnSample(v);
   v.haircut=null;
   clearWare(v);
   if(v.bailed){v.person.state='walk';v.person.shoppedUntil=(v.view.lastServiceTime||0)+90;v.detach();v.person.visit=null;return;}
@@ -768,7 +798,7 @@ function bail(v) {
 function lineUp(view,task,dt){
   const actor=task.actor;
   const facing=facePoint(view,actor,task.face,dt);
-  if(actor.preparation?.task!==task && !task.fitting)return true;
+  if(actor.preparation?.task!==task && !task.fitting && !task.exhibit)return true;
   task.turning=!facing;
   if(!facing)roomPose(actor,'idle',dt);
   return facing;
@@ -805,7 +835,9 @@ function tick(v,dt,time) {
     else if(task.face && !lineUp(v.view,task,dt))return;
     roomPose(actor,task.clip,dt);
     v.wait=Math.max(.01,task.time);
-    if(!pauseComplete(task,dt))return;
+    const finished=pauseComplete(task,dt);
+    if(task.exhibit)handleSample(v,1-task.time/task.exhibit.duration);
+    if(!finished)return;
   }
   if(task.handoff){
     // Keep one owner and one visible sample even on the exact frame of release.
@@ -889,13 +921,14 @@ export function startFacilityVisit(view,person,start,sale,playerSeat,interrupt) 
     const meals=view.menu.filter(i=>i.effect==='meal');if(meals.length)v.item=meals[v.number%meals.length];
   }
   if(v.mode==='gym')v.item=view.menu[0];
-  if(['apparel','shoes','barber','phones','music'].includes(v.mode)){
+  if(['apparel','shoes','barber','phones','music','gifts'].includes(v.mode)){
     const rows=view.menu.filter(item=>item.sku && (v.mode!=='apparel' || item.slot==='top'));
     if(rows.length)v.item=rows[v.number%rows.length];
   }
   v.script=itinerary(v);
   v.bail=()=>bail(v);
   v.detach=(keepSeat=false)=>{
+    returnSample(v);
     v.haircut=null;
     if(person.carry==='cash'||v.task?.demo)person.carry=null;
     if(v.slot){view.shopping?.shopperStock(v,false);view.claims.delete(v.slot);v.slot=null;}

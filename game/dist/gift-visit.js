@@ -1,0 +1,58 @@
+import {giftMount} from './gift-mount.js';
+import {roomLocal} from './room.js';
+import {shopAisle} from './room-walk.js';
+
+// Cases behind glass and displays facing the street are for looking.
+// Only offer objects with a reachable, clear standing position in front
+// of them. Reserve the bay as well as the item until the hands leave it.
+export function chooseSample(visit){
+  const {room,view,person}=visit,aisle=shopAisle(view);
+  const available=room.things.filter(t=>t.featured && !view.claims.has(t));
+  const first=available.findIndex(t=>t.sku===visit.item.sku);
+  const start=first<0?Math.floor(view.random()*available.length):first;
+  const stride=(person.look?.height||1.76)/1.76;
+  for(let j=0;j<available.length;j++){
+    const t=available[(start+j)%available.length],mount=giftMount(room,t);
+    if(!mount)continue;
+    const item=view.menu.find(i=>i.sku===t.sku);
+    if(!item)continue;
+    const {x,z,angle,edge}=mount;
+    const gap=Math.max(edge+.317,Math.min(.586,.534*stride));
+    const approach=roomLocal(room,x+Math.sin(angle)*gap,z+Math.cos(angle)*gap);
+    approach.reach=true;
+    if(approach.b<1.055 || approach.b>room.depth-.334 || Math.abs(approach.a)>room.width*.5-.315)continue;
+    if(!aisle.clear(approach,approach,.291) || !aisle.nearest(approach,true))continue;
+    if([...view.claims.values()].some(v=>v.exhibit &&
+      Math.hypot(v.exhibit.approach.a-approach.a,v.exhibit.approach.b-approach.b)<.934))continue;
+    const form=item.form;
+    const duration=(form==='card'?3.724:mount.flat?4.568:4.23)+view.random()*1.263;
+    view.claims.set(t,visit);visit.item=item;
+    return visit.exhibit={fixture:t,mount,approach,duration,floor:view.floor,held:false,
+      variation:Math.floor(view.random()*3),progress:0};
+  }
+  return null;
+}
+
+function showCopy(v,held){
+  const sample=v.exhibit;
+  if(held===sample.held)return;
+  v.view.group?.userData.giftAt?.(sample.fixture,!held);
+  sample.held=held;
+}
+
+export function handleSample(v,progress){
+  // The shelf is the sole owner during approach and release. During
+  // the lift the very same SKU is drawn by the pose renderer.
+  v.exhibit.progress=Math.max(0,Math.min(1,progress));
+  showCopy(v,progress>=.203 && progress<.797);
+}
+
+export function returnSample(v){
+  if(!v.exhibit)return;
+  const {fixture}=v.exhibit;
+  if(v.view.claims.get(fixture)===v){
+    showCopy(v,false);
+    v.view.claims.delete(fixture);
+  }
+  v.exhibit=null;
+}

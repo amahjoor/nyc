@@ -1,0 +1,95 @@
+import {Vector3,Quaternion} from './vendor/three.module.min.js';
+import {qaxis,qmul,qrot,qslerp} from './body.js';
+import {bookGrip,cupGrip} from './hand-poses.js';
+import {wrist,reachHand} from './hand-contact.js';
+import {limbFit} from './limb-fit.js';
+import {lowerStance,turn} from './standing-reach.js';
+
+const X=[1,0,0],Y=[0,1,0],Z=[0,0,1];
+const smooth=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
+const phase=(a,b,t)=>smooth((t-a)/(b-a));
+const mul=(...q)=>q.reduce(qmul);
+const printWrist=wrist([0,0,-1],[-1,0,0]);
+const cylinderWrist=wrist([-1,0,0],[0,0,1]);
+const under=wrist([0,1,0],[-1,0,.1]);
+
+// Keep one centre, with the hands solved on opposite edges of the same
+// object. The outer palm cups a model, but a sheet is pinched against
+// the first joints. Never ask the arms to follow the swinging camera.
+export function fitInspection(rig,pose,work,matrix,heading){
+  const {mount,variation,floor,progress:t}=work;
+  const {fit,item,angle,flat}=mount;
+  const {w,h,d}=fit;
+  const paper=flat||item.form==='pencils';
+  const long=!paper && w>.151;
+  const scale=new Vector3().setFromMatrixScale(matrix).x;
+  const size=rig.scale;
+  const chain=limbFit(rig,pose);
+  const p=Math.min(t,1-t);
+  const look=phase(.006,.147,p),reach=phase(.013,.198,p);
+  const extract=phase(.21,.327,p),read=phase(.278,.422,p);
+  const bend=reach*(1-read);
+  const sway=Math.sin(2*Math.PI*((t-.395)*2.26+variation*.218));
+  const face=mul(qaxis(Y,angle-heading+Math.PI),qaxis(X,mount.options.lean));
+  const base=new Vector3(mount.x,mount.y+floor,mount.z).applyMatrix4(matrix.clone().invert());
+  const centre=new Vector3(0,h*.5/scale,0).applyQuaternion(new Quaternion(...face));
+  const goal=base.clone().add(centre);
+  const lower=Math.max(0,1.249-goal.y/size);
+  const knee=Math.min(.182,.362*lower+.012);
+  // First draw the article horizontally past the shelf above it. The
+  // elbow folds and the legs extend before the shopper looks it over.
+  goal.z-=extract*Math.min(.228/scale,Math.max(0,goal.z-.304*size));
+  goal.y+=.024*phase(.203,.238,p)/scale;
+  const pitch=paper?.417+.062*variation:long?-.151:.147;
+  const yaw=paper?.166:long?.466:.546;
+  const turnOver=mul(qaxis(Y,sway*yaw),qaxis(X,pitch+.091*Math.cos(t*17.1+variation)),qaxis(Z,.085*sway));
+  const q=qslerp(face,turnOver,read);
+  const inspect=new Vector3((w>.194?.011:.087)+.031*sway,1.282+.034*variation+.028*sway,.356+.039*Math.cos(t*21.7));
+  goal.lerp(inspect.multiplyScalar(size),read);
+  if(reach>0){
+    lowerStance(rig,pose,chain,.022*read-.024*bend,knee*bend,-.016*bend,
+      -.092*bend,.021*read*sway,null,(.051+.192*lower)*bend);
+    turn(rig,pose,chain,'spine_01',X,.062*bend+.027*read);
+    turn(rig,pose,chain,'spine_03',X,.103*bend+.041*read);
+    turn(rig,pose,chain,'spine_03',Y,-.136*bend+.076*read*sway);
+  }
+  const head=chain.frame(rig.index.get('Head')).p;
+  const sight=Math.atan2(head.y-goal.y,Math.max(.099,goal.z-head.z));
+  turn(rig,pose,chain,'Head',X,look*Math.min(.542,sight*.672-.192*bend));
+  turn(rig,pose,chain,'Head',Y,look*(.16*bend+.125*read*(1+sway)));
+  const radius=Math.max(.026,Math.min(.046,Math.min(w,d)*.43));
+  const grip=paper?bookGrip(rig,scale,w*.5,d*.5):long?{
+    offset:[.013*size,.091*size+w*.312/scale,0],
+  }:cupGrip(rig,radius/scale);
+  const orientation=paper?printWrist:long?under:cylinderWrist;
+  const first=goal.clone();
+  if(long)first.y-=h*.44/scale;
+  const left=reachHand(rig,pose,chain,'l',long?'support':'wrap',qmul(q,orientation),first,
+    {...grip,amount:reach});
+  const other=long||w>.18||item.form==='stoop'||item.form==='mug';
+  let right;
+  const amount=other?phase(.225,.357,p):0;
+  if(amount){
+    const touch=[-Math.min(w*.309,w*.5-.013),-h*.498,-d*.047];
+    const to=goal.clone().add(new Vector3(...qrot(q,touch)).multiplyScalar(1/scale));
+    const hand=wrist([0,-1,0],[.718,.188,.552]);
+    right=reachHand(rig,pose,chain,'r','support',qmul(q,hand),to,
+      {amount,offset:[-.013*size,.117*size,.008*size]});
+  }
+  const rotation=new Quaternion(...qmul(q,qaxis(Y,Math.PI)));
+  const position=goal.clone().sub(new Vector3(0,h*.5/scale,0).applyQuaternion(rotation));
+  return {position,rotation,left,right};
+}
+
+// Use the walking arm as the source of swing and lag the bag slightly
+// behind the wrist. Keep the load outside the thigh throughout the step.
+const parcelHold=wrist([-1,0,0],[0,-1,0]);
+export function fitParcel(rig,pose){
+  const chain=limbFit(rig,pose),size=rig.scale;
+  const hand=chain.frame(rig.index.get('hand_l')).p;
+  const run=Math.min(.319,Math.max(-.192,hand.z/size));
+  const grip=new Vector3(.323+.026*run,.825+.358*run*run,.032+run*.668).multiplyScalar(size);
+  const {actual}=reachHand(rig,pose,chain,'l','wrap',parcelHold,grip,
+    {...cupGrip(rig,.012),pole:new Vector3(1,-.47,-.62)});
+  return {position:actual,rotation:new Quaternion(...mul(qaxis(Z,.049),qaxis(X,run*.673)))};
+}

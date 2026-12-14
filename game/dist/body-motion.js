@@ -211,7 +211,7 @@ export function carryPose(kind){
   kind=kind?.split('@')[0];
   if(kind?.startsWith('lp-')||kind?.startsWith('folio-'))return 'tray';
   if(kind?.startsWith('pizza'))return 'tray';
-  if(kind?.startsWith('drink-'))return 'cup';
+  if(kind?.startsWith('drink-')||kind?.startsWith('parcel-'))return 'cup';
   if(kind==='fork')return 'fork';
   if(kind?.startsWith('grocery-') || kind?.startsWith('plate-'))return gripForItem(kind)==='support'?'tray':'cup';
   if(['tray','jewel','shoebox','guitar','guitar-mahogany','takeout','dishes'].includes(kind)) return 'tray';

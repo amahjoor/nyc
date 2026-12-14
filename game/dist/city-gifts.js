@@ -92,3 +92,22 @@ export function giftsForSale(place){
     return item;
   });
 }
+
+// Resolve only one of the finite set of real stock keys. Stored
+// collections and crowd props must agree on the edition and the price.
+let collection;
+export function keptEdition(sku){
+  if(!collection){
+    collection=new Map();
+    for(const forms of [miniatures,editions]){
+      for(const form of Object.keys(forms)){
+        const count=forms===editions?cityPrints.length:1;
+        for(let i=0;i<count;i++){
+          const item=keepsake(form,i);
+          collection.set(item.sku,item);
+        }
+      }
+    }
+  }
+  return collection.get(sku);
+}

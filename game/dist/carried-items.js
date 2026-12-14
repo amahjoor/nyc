@@ -1,3 +1,5 @@
+import {keptEdition} from './city-gifts.js';
+import {keepsakeMesh} from './keepsake-models.js';
 import {dropCoffee} from './coffee-spill.js';
 import {hardback} from './book-model.js';
 import {bouquet} from './bouquet.js';
@@ -120,8 +122,10 @@ export function carriedItems(capacity,foodOnly=false,centreDrinks=false,ready=nu
     if(batches[key])return true;
     const flowers=key==='tulips'||key==='roses';
     const edition=/^folio-([0-9]|[1-3][0-9]|4[0-7])$/.exec(key);
-    if(edition||flowers||/^lp-[0-7]$/.test(key)||key.startsWith('sample-')){
-      const samples=edition?[hardback(Number(edition[1]))]:flowers?[bouquet(key)]:key.startsWith('sample-')?demoSample(key.slice(7)):[albumJacket(Number(key.at(-1)))];
+    const gift=key.startsWith('nyc-')?keptEdition(key):
+      /^parcel-([0-9]|1[0-5])$/.test(key)?{sku:key,name:'Shopping bag',form:'parcel',tile:Number(key.slice(7))}:null;
+    if(gift||edition||flowers||/^lp-[0-7]$/.test(key)||key.startsWith('sample-')){
+      const samples=gift?[keepsakeMesh(gift)]:edition?[hardback(Number(edition[1]))]:flowers?[bouquet(key)]:key.startsWith('sample-')?demoSample(key.slice(7)):[albumJacket(Number(key.at(-1)))];
       if(!samples)return false;
       batches[key]=samples.map(({geometry,material})=>{
         const mesh=new THREE.InstancedMesh(geometry,material,capacity);
