@@ -59,7 +59,9 @@ export function guestPlan(lobby,level){
   const side=(seed+level)%2?1:-1;
   const room={...deck,name:r.name+' · Room '+deck.number,place:r.place,kind:'guest',style:'guest',guestRoom:true,
     width,depth,x:r.x+r.tx*inset/2,z:r.z+r.tz*inset/2,tx:r.tx,tz:r.tz,nx:r.nx,nz:r.nz,skew:r.skew-inset/depth,
-    staff:[],things:[],seats:[],returns:[],light:r.light,wall:r.wall,finish:f,side};
+    staff:[],things:[],seats:[],returns:[],side,
+    light:{...r.light,height:deck.ceiling-.19,power:f.hotel==='gallery'?51:43},
+    wall:f.hotel==='warehouse'?'#e2d5bf':r.wall,finish:{...f,brickSide:side}};
   function add(shape,a,b,w,d,h,solid=true){
     const t={shape,a,b,w,d,h,solid,y:0};
     room.things.push(t);

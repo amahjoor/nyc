@@ -59,7 +59,54 @@ function linen(m,f,start,stop,width,height,tuck,depth,hue,seed,fold=0){
   m.indexed({position},indices,f.point,()=>[hue,35]);
 }
 
+function headwall(m,r){
+  const h=r.finish,oak=h.wood,trim=h.metal;
+  const f=fixtureFrame(m,{a:r.side*r.width/2,b:r.bed.b,face:[-r.side,0]});
+  const high=Math.min(r.ceiling-.221,2.688),room=high-1.46;
+  const span=r.bed.d+1.197;
+  if(h.hotel==='deco'){
+    // Repeated stepped panels pick up the same fan as the lobby lifts.
+    const step=span/13;
+    for(let i=-6;i<=6;i++){
+      const top=high-Math.abs(i)*.048;
+      const bend=Math.abs(i)*.028;
+      f.box(i*step,.016,step-.005,.038,top-.975,.975,h.accent,3);
+      f.box(i*step,.042,step,.017,.016,top-.019,trim,5);
+      for(const s of signs)f.box((i+s*.447)*step,.043,.007,.013,top-1.398,1.398,trim,5);
+      f.rod([.013*i,.057,1.439],[i*step,.057,top-.117-bend],.007,trim,5,.021);
+      f.rod([i*step,.057,top-.117-bend],[i*step,.057,top-.051-bend],.021,trim,5,.002);
+    }
+    f.rod([0,.06,1.436],[0,.083,1.436],.125,trim,5,.125,24);
+    f.rod([0,.082,1.436],[0,.089,1.436],.095,oak,1,.095,24);
+    return;
+  }
+  const industrial=h.hotel==='warehouse',modern=h.hotel==='gallery';
+  const size=Math.min(.77,room-.17);
+  const n=modern?2:industrial?1:3;
+  if(modern){
+    for(let i=-23;i<=23;i++)f.box(i*span/47,.016,.047,.041,high-.756,.756,oak,1);
+    f.box(0,.041,span,.041,.047,high-.045,trim,5);
+  }
+  for(let i=0;i<n;i++){
+    const w=size*(industrial?1.43:modern?1.31:.854);
+    const x=(i-(n-1)/2)*(w+.176),base=1.52+(room-.114-size)/2;
+    f.box(x,.055,w+.098,.064,size+.089,base-.044,industrial?0x24201d:oak,1);
+    f.box(x,.085,w+.042,.024,size+.047,base-.021,0xefddc0);
+    f.print(x,.101,base+.023,w-.053,size-.046,h.art[(i+r.level)%4]);
+  }
+  if(!industrial)return;
+  f.rod([-span/2,.092,high],[span/2,.092,high],.026,0x312c26);
+  for(const s of signs){
+    const u=s*(span/2-.171);
+    f.rod([u,.091,high],[u,.091,1.493],.012,0x332e29);
+    f.rod([u,.089,1.83],[u,.276,1.83],.017,trim);
+    f.lathe(u,.266,[[1.682,.128],[1.747,.076],[1.788,.033],[1.854,.033]],0x33312d,5,16);
+    f.lathe(u,.266,[[1.613,.015],[1.65,.063],[1.69,.058]],0xffe7b2,7,12);
+  }
+}
+
 export function makeBed(m,r){
+  headwall(m,r);
   const {side,bed:t,finish:h}=r;
   const f=fixtureFrame(m,{...t,face:[-side,0]});
   const w=f.width;

@@ -33,7 +33,7 @@ function shell(m,r){
   m.box(0,d/2,w+.08,d+.1,.073,c,h.ceiling);
   m.box(0,d+.061,w+.07,.122,c+.035,-.02,r.wall);
   for(const q of sides){
-    m.box(q*(w/2+.05),d/2,.1,d+.01,c+.033,-.02,loft&&side!==q?0xc8bcac:r.wall);
+    m.box(q*(w/2+.05),d/2,.1,d+.01,c+.033,-.02,loft&&side===q?0xaca397:r.wall);
     m.box(q*(w/2-.02),d/2,.042,d,.14,0,oak,1);
     m.box(q*(w/2-.036),d/2,.078,d,.083,c-.091,plain?h.ceiling:oak,1);
     m.box(q*(w/2-.065),d/2,.03,d,.021,c-.105,loft?ebony:h.metal,5);
@@ -41,7 +41,7 @@ function shell(m,r){
   m.box(0,d-.022,w,.055,.146,0,oak,1);
   m.box(0,d-.031,w,.071,.081,c-.087,oak,1);
   for(const x of sides)for(let i=0;i<2;i++){
-    const a=x*w*.239,b=d*(i?.74:.266);
+    const a=x*w*.239,b=Math.min(d-.46,i?Math.max(2.98,Math.min(4.5,d-.94)):1.5);
     m.lathe(a,b,[[c-.042,.095],[c-.023,.108],[c,.108]],loft?ebony:h.metal,5,14);
     m.lathe(a,b,[[c-.045,.074],[c-.042,.074]],0xffe9bb,7,14);
   }
