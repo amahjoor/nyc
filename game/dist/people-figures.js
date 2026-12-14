@@ -465,6 +465,12 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
       if(!camera){sight=null;return;}
       sight=frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix,inverse.copy(camera.matrixWorld).invert()));
     },
+    // A little wider than the drawing margin so a walker resumes full
+    // motion before entering the picture, including a nearby shadow.
+    outsideView(actor){
+      return sight && actor!==tracked &&
+        !sight.intersectsSphere(around.set(point.set(actor.x,actor.y+1,actor.z),SHADOW_REACH+3));
+    },
     trackContact(actor) { tracked=actor; },
     contactJoint(actor,name,out) { return actor===tracked && posedJoint(actor,name,out); },
     posedJoint,

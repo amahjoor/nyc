@@ -1775,6 +1775,21 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
     return best;
   }
 
+  // Only ordinary walking well outside the picture can share several
+  // frames of work. Crossings, encounters, visits, approaching vehicles
+  // and anyone close enough to interact still run on every frame.
+  function quietPavement(p,focus){
+    if(p.state!=='walk' || !p.run || p.s<3 || p.s>p.run.length-3 || p.age<1 || p.y==null ||
+       p.driverCar || p.visit || p.reaction || p.talkingTo || p.robbery || p.grappled ||
+       p.roadDetour || p.airborne || p.busWait || p.trafficDodge || p.shove?.[0] || p.shove?.[1] ||
+       (p.x-focus.x)**2+(p.z-focus.z)**2<40*40 || !figures?.outsideView?.(p))return false;
+    for(const {car,speed} of underWay){
+      const gap=car.controlled || car._loose>0?30:4.5+speed*.17;
+      if(Math.abs(car.x-p.x)<gap && Math.abs(car.z-p.z)<gap)return false;
+    }
+    return true;
+  }
+
   function canRideBus(person) {
     return !person.gone && !person.reaction && !person.airborne && !person.visit && !person.driverCar && !person.talkingTo &&
       !person.grappled && !person.robbery && !person.roadDetour && ['walk','rest'].includes(person.state);
@@ -1906,10 +1921,28 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
       }
       crossing.length = 0; sinks[0].count = sinks[1].count = 0;
       damage = 0; counterblow=null; threats.length = 0; struck.length = 0; bumps.length = 0; scares = 0; figures?.begin(dt,player,context.rain);
-      const gaitEase=1-Math.exp(-dt*12);
+      const frameStep=dt,frameEase=1-Math.exp(-dt*12);
       for (let i = people.length - 1; i >= 0; i--) if (people[i].gone || (people[i].robbery && Math.hypot(people[i].x-focus.x,people[i].z-focus.z) > range+70)) people.splice(i, 1);
       for (let i = 0; i < people.length; i++) {
         const person = people[i];
+        let dt=frameStep;
+        if(dt>0){
+          const pending=person.pendingWalk||0;
+          if(dt+pending<.14 && quietPavement(person,focus)){
+            // Stagger the walkers deterministically, with a maximum
+            // accumulated stride shorter than a person's contact radius.
+            const slot=walkingTime*8+i*.618;
+            if(Math.floor(slot)===Math.floor(slot-dt*8)){
+              person.pendingWalk=pending+dt;
+              continue;
+            }
+          }
+          if(pending){
+            if(person.state==='walk' && !person.visit && !person.reaction)dt+=pending;
+            person.pendingWalk=0;
+          }
+        }
+        const gaitEase=dt===frameStep?frameEase:1-Math.exp(-dt*12);
         if (person.y == null) person.y = heightAt(person.x, person.z);
         person.shove ??= [0,0];
         if(person.limp && dt && !person.reaction && !person.visit){

@@ -1019,3 +1019,26 @@ test('follow-up torso hits are lethal and a fresh render of the same NPC retains
     assert.ok(survivor.limp && Number.isFinite(survivor.reaction.rest));
   }finally{crowd.dispose();}
 });
+
+test('only quiet off-camera sidewalks share updates and the camera can turn back mid-stride',()=>{
+  const {crowd,walker,step,frame}=sidewalk(3.4,0,undefined,140);
+  const a=walker(97,1,1.5),b=walker(37,1,1.5);
+  let outside=true,visible=0;
+  crowd.setFigures({group:{},begin(){},end(){},seconds:()=>1,outsideView:()=>outside,
+    add(...args){if(args[3]>70)visible++;return true;},dispose(){}});
+  for(let i=0;i<62;i++)step(1/60);
+  assert.ok(visible>=7 && visible<=10);
+  assert.ok(a.z>98.3 && b.z>38.4 && Math.abs(a.z-b.z-60)<.2);
+  assert.ok(a.pendingWalk>0 && !b.pendingWalk);
+  const before=a.z,calls=visible;
+  outside=false;
+  step(0);
+  assert.equal(a.z,before,'a paused view turn cannot advance time');
+  assert.equal(visible,calls+1);
+  step(1/60);
+  assert.ok(a.z>before && a.z-before<.23 && !a.pendingWalk);
+  outside=true;
+  frame.cars=[{x:a.x-3,z:a.z,angle:0,y:0,speed:8}];
+  for(let i=0;i<24;i++){step(1/60);assert.ok(!a.pendingWalk);}
+  crowd.dispose();
+});
