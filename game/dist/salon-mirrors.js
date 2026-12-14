@@ -10,7 +10,16 @@ export function buildShopMirrors(room,y,group,clip){
   const rear=fittingGlass(room);
   if(!stations.length && !rear)return null;
   const planeA=rear?.a??(stations[0].a-stations[0].w/2+.133);
-  const planeB=rear?.b??0, points=[], indices=[];
+  const planeB=rear?.b??0;
+  const sections=rear?[rear.outline().map(([a,h])=>[a,planeB,h])]:
+    stations.map(t=>stationOpening(t).map(([u,h])=>[planeA,t.b+u,h]));
+  return buildRoomMirror(room,y,group,{clip,sections,rear:!!rear,
+    name:rear?'Fitting mirror':'Styling mirrors'});
+}
+
+// Sections share a plane. Side is the direction from the wall into the room.
+export function buildRoomMirror(room,y,group,{clip,sections,rear=false,side=1,name,visible}){
+  const [planeA,planeB]=sections[0][0], points=[], indices=[];
   function polygon(section){
     const start=points.length/3;
     for(const [a,b,h] of section){
@@ -18,8 +27,7 @@ export function buildShopMirrors(room,y,group,clip){
     }
     for(let k=2;k<section.length;k++)indices.push(start,start+k-1,start+k);
   }
-  if(rear)polygon(rear.outline().map(([a,h])=>[a,planeB,h]));
-  else for(const t of stations)polygon(stationOpening(t).map(([u,h])=>[planeA,t.b+u,h]));
+  for(const section of sections)polygon(section);
   const geometry=new THREE.BufferGeometry();
   geometry.setAttribute('position',new THREE.Float32BufferAttribute(points,3));geometry.setIndex(indices);
   const material=new THREE.MeshBasicMaterial({color:'#abb6b2',side:THREE.DoubleSide,fog:false});
@@ -38,12 +46,12 @@ export function buildShopMirrors(room,y,group,clip){
       #include <opaque_fragment>`);
   };
   const mesh=new THREE.Mesh(geometry,material);
-  mesh.name=rear?'Fitting mirror':'Styling mirrors';
+  mesh.name=name;
   const virtual=new THREE.PerspectiveCamera(), plane=new THREE.Plane(), c=new THREE.Vector4(), q=new THREE.Vector4();
   virtual.userData.salonReflection=true;
   const eye=new THREE.Vector3(), direction=new THREE.Vector3(), up=new THREE.Vector3(), anchor=new THREE.Vector3();
   const [px,pz]=roomPoint(room,planeA,planeB), skew=room.skew||0;
-  const normal=rear?new THREE.Vector3(room.nx,0,room.nz):new THREE.Vector3(room.tx+skew*room.nx,0,room.tz+skew*room.nz).normalize();
+  const normal=rear?new THREE.Vector3(room.nx,0,room.nz):new THREE.Vector3(room.tx+skew*room.nx,0,room.tz+skew*room.nz).normalize().multiplyScalar(side);
   const bias=new THREE.Matrix4().set(.5,0,0,.5,0,.5,0,.5,0,0,.5,.5,0,0,0,1);
   const diffuse=new THREE.HemisphereLight(0xfff3dd,0xaaa695,2.1);
   diffuse.layers.set(1);diffuse.visible=false;group.add(diffuse);
@@ -55,8 +63,8 @@ export function buildShopMirrors(room,y,group,clip){
     if(group.userData.indoors?.value===0){ready.value=0;return;}
     eye.setFromMatrixPosition(camera.matrixWorld);
     const local=roomLocal(room,eye.x,eye.z);
-    const behind=rear?local.b>=planeB-.03:local.a<=planeA+.03;
-    if(behind || Math.abs(local.a)>room.width/2+.5 || local.b<-.9 || local.b>room.depth+.4 ||
+    const behind=rear?local.b>=planeB-.03:side*(local.a-planeA)<=.03;
+    if(behind || visible&&!visible(local) || Math.abs(local.a)>room.width/2+.5 || local.b<-.9 || local.b>room.depth+.4 ||
       Math.abs(eye.y-group.matrixWorld.elements[13]-y-1.6)>1.7){ready.value=0;return;}
     const now=performance.now();if(ready.value && now-last<32)return;
     target??=new THREE.WebGLRenderTarget(512,384,{depthBuffer:true});
