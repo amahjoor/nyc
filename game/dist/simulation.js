@@ -42,6 +42,9 @@ const FIXED_STEP = 1 / 120;
 const PLAYER_RADIUS = 0.4;
 const CAR_RADIUS = 0.92;
 // On foot: a short hop, then gravity. A curb is a step; anything taller is a fall.
+// Keep an ordinary running jump responsive on either side of a foot
+// contact. A buffered jump still plants the feet before pushing off.
+const LEDGE_GRACE=.075, LANDING_BUFFER=.115, PLANT_TIME=.05;
 const STEP_DROP = 0.65, HARD_LANDING = 9.25, FALL_HURT = 10;
 const CAR_HALF_AXLE = 1.12;
 const starterFleet = createFleet();
@@ -306,7 +309,7 @@ export class Simulation {
     this.elapsed = 0;
     this.roadWetness = 0;
     this._accumulator = 0;
-    this._jumpMode=null;
+    this._jumpMode=null;this._footJump=null;
     this._impactCooldown = 0;
     this._timeSinceCrime = 100;
     this._lastTarget = null;
@@ -964,7 +967,7 @@ export class Simulation {
     Object.assign(this.player, { x: safe.x, z: safe.z });
     this.updateGrounding();
     this._accumulator = 0;
-    this._jumpMode=null;
+    this._jumpMode=null;this._footJump=null;
     this._say(`Arrived${target.name ? ` at ${target.name}` : ''}.`);
     return { x: this.player.x, z: this.player.z, angle: this.player.angle };
   }
@@ -1935,7 +1938,7 @@ export class Simulation {
   }
 
   _restoreCondition() {
-    this._jumpMode=null;
+    this._jumpMode=null;this._footJump=null;
     this.shopping.interrupt();
     this.room = null; this.seat = null; this.doorway = null;
     if (this.player.mode === 'bike' || this.player.mode === 'skate') this.player.mode = 'walk';
@@ -1955,7 +1958,7 @@ export class Simulation {
 
   recoverAt(facility, message) {
     this._accumulator = 0;
-    this._jumpMode=null;
+    this._jumpMode=null;this._footJump=null;
     if (this.onRecovery) this._restoreCondition();
     else this.reset();
     this._say(this.onRecovery ? `${message} Heading to the ${facility}…` : message, 7);
@@ -2024,6 +2027,9 @@ export class Simulation {
       input = STILL;
     }
     const jumping=this._jumpMode===this.player.mode && !this.ending;
+    if(this._footJump && (this._footJump.expires<this.elapsed || this.player.mode!=='walk' ||
+        this.ending || this.player.inPickup || this.player.reaction || this.player.move || this.seat ||
+        this.busPassenger || this.player.water || Number.isFinite(input.aimYaw)))this._footJump=null;
     this._jumpMode=null;
     this.player.meleeBlock=this.player.mode==='walk' && !this.player.armed && Number.isFinite(input.aimYaw)
       && input.handbrake && !this.player.reaction && !this.player.swing && (!this.player.move || this.player.move.kind==='dodge');
@@ -2760,7 +2766,14 @@ export class Simulation {
     const under = roomFloor === undefined && this.moves && Number.isFinite(player.y) ? busUnder(this,player.x,player.z,player.y) || carUnder(this, player.x, player.z, player.y) : null;
     if (under && (ground === null || under.top > ground)) ground = under.top;
     else if (player.grounded !== false) player.standing = null;
-    if (player.grounded !== false) {
+    const onFoot=player.mode==='walk' && !player.water;
+    const timing=this._footJump;
+    // Only stepping off a surface earns grace. A deliberate jump, a
+    // vault, a tumble or a dismount cannot be turned into a double jump.
+    const late=jumping && timing?.ledge && player.vy<=0;
+    if (player.grounded !== false || late) {
+      if(timing?.takeoff<=this.elapsed+1e-10)jumping=true;
+      if(jumping || !timing?.takeoff)this._footJump=null;
       if (under && ground === under.top && !jumping && Math.abs(ground - player.y) <= STEP_DROP) {
         player.y = ground;
         if (player.standing?.id !== under.car.id) player.standing = under.car.bus ? busStance(under.car) : { id: under.car.id, x: under.car.x, z: under.car.z, angle:under.car.angle };
@@ -2774,6 +2787,7 @@ export class Simulation {
         return;
       }
       if (ground !== null && Number.isFinite(player.y) && ground < player.y - (player.mode==='skate' ? .095 : STEP_DROP)) {
+        if(onFoot)this._footJump={ledge:true,expires:this.elapsed+LEDGE_GRACE};
         if(stood?.bus)leaveBus(player,stood);
         player.grounded = false;
         player.transportId = null;
@@ -2785,6 +2799,7 @@ export class Simulation {
       }
       return;
     }
+    if(onFoot && jumping && player.vy<=0)this._footJump={buffered:true,expires:this.elapsed+LANDING_BUFFER};
     player.vy = Math.max(-32, (player.vy || 0) - GRAVITY * dt);
     player.y = (Number.isFinite(player.y) ? player.y : 0) + player.vy * dt;
     player.airGap=ground===null?null:Math.max(0,player.y-ground);
@@ -2796,6 +2811,9 @@ export class Simulation {
     }
     if (ground === null || player.vy > 0 || player.y > ground) return;
     const impact = -player.vy;
+    this._footJump=this._footJump?.buffered && impact<7.5
+      ? {takeoff:this.elapsed+PLANT_TIME,expires:this.elapsed+PLANT_TIME+FIXED_STEP}
+      : null;
     player.y = ground;
     player.vy = 0;
     player.grounded = true;

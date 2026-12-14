@@ -602,6 +602,68 @@ test('a released jump survives a frame without a physics tick, fires once, and n
   }
 });
 
+test('stepping off a ledge gives a short grace period, jumping does not',()=>{
+  const stepOff=()=>{
+    const sim=new Simulation(city({sampleSurface:(_,z)=>({elevation:z<1?2:0})}));
+    for(let i=0;i<180 && sim.player.grounded;i++)sim.step({moveZ:1},1/120);
+    assert.ok(sim.player.vy<0);
+    return sim;
+  };
+  const just=stepOff();
+  just.step({},.05);
+  just.step({jumpPressed:true},1/120);
+  assert.ok(just.player.vy>4 && !just.player.grounded);
+  just.step({},.025);
+  const speed=just.player.vy;
+  just.step({jumpPressed:true},1/120);
+  assert.ok(just.player.vy<speed,'a second tap cannot add height');
+  const late=stepOff();
+  late.step({},.1);
+  late.step({jumpPressed:true},1/120);
+  assert.ok(late.player.vy<0);
+  advance(late,1);
+  assert.ok(late.player.grounded,'the late press expired before landing');
+});
+
+test('a fresh jump just before landing plants the feet briefly, never repeating a held button',()=>{
+  for(const fps of [15,30,60,120,144]){
+    const sim=new Simulation(city({sampleSurface:()=>({elevation:2})}));
+    const p=sim.player;
+    sim.step({handbrake:true},1/fps);
+    for(let i=0;i<fps && p.vy> -3.2;i++)sim.step({},1/fps);
+    assert.ok(!p.grounded);
+    const held={handbrake:true};
+    let plant=0;
+    for(let i=0;i<35 && p.vy<=0;i++){
+      sim.step(held,1/120);
+      if(p.grounded)plant++;
+    }
+    assert.ok(plant>=5 && plant<=7 && p.vy>4,'brief foot contact at '+fps+' FPS');
+    advance(sim,1.35,held,fps);
+    assert.equal(p.grounded,true);
+    assert.equal(p.y,2);
+  }
+});
+
+test('an early press cannot cancel a hard landing or be banked across a seat or travel',()=>{
+  for(const reason of ['speed','travel','seat']){
+    const sim=new Simulation(city({sampleSurface:()=>({elevation:0})}));
+    const p=sim.player;
+    Object.assign(p,{y:.16,grounded:false,vy:reason==='speed'?-8:-3});
+    sim.step({jumpPressed:true},1/120);
+    for(let i=0;i<10 && !p.grounded;i++)sim.step({},1/120);
+    assert.equal(p.grounded,true);
+    if(reason==='travel')sim.travelTo({x:5,z:9,exact:true});
+    if(reason==='seat'){
+      assert.ok(sim.sit({x:1,y:0,z:0,heading:0,seatKind:'stool',seatHeight:.75}));
+      sim.step({},1/120);
+      assert.ok(sim.stand());
+    }
+    advance(sim,.22);
+    assert.ok(p.grounded,reason);
+  }
+});
+
 test('jumping leaves the ground and a ledge becomes a fall', () => {
   const flat = new Simulation(city({ sampleSurface: () => ({ elevation: 3 }) }));
   assert.equal(flat.player.y, 3);
