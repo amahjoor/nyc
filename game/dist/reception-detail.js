@@ -77,7 +77,7 @@ export function receptionDetails(m,room){
   }
   m.box(f.side*(half-band/2),d-.136,band,.252,.135,2.941,f.wood,1);
   m.box(f.side*(half-band/2),d-.116,band-.04,.157,.017,2.924,0xfff2cf);
-  if(f.panel!=='arch'){
+  if(f.reception!=='travel' && f.panel!=='arch'){
     const n=Math.floor((w-band-.17)/(f.panel==='glass'?.287:.106)),step=(w-band-.17)/n;
     for(let i=0;i<n;i++){
       const a=-f.side*(half-.083-(i+.5)*step);

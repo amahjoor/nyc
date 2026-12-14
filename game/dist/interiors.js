@@ -611,6 +611,7 @@ export function buildRoom(room, y = 0, { streetView = false } = {}) {
     furniture.add(pet.mesh);
     group.userData.turnFixtures=dt=>{details.spin?.(dt);pet.step(dt);};
   }
+  if(details.setHours)group.userData.setHours=details.setHours;
   if(details.slide)group.userData.slideCooler=details.slide;
   const artwork=buildShopPrint(room,y);
   if(artwork){

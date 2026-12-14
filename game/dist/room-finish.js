@@ -1,3 +1,4 @@
+import {clockLabels} from './travel-clocks.js';
 import {foodRelief} from './food-relief.js';
 import {grillFloor,grillWall} from './grill-finish.js';
 import {supperFloor,supperWall} from './supper-finish.js';
@@ -242,7 +243,8 @@ function receptionWall(ctx, room) {
       ctx.fillRect(left+k*pane,0,pane-.012,CEILING);
     }
   }
-  if(f.panel==='arch'){
+  if(f.reception==='travel')clockLabels(ctx,room,inscription);
+  else if(f.panel==='arch'){
     const artW=w-band-.26,x=end>0?.13:band+.13;
     ctx.save();ctx.beginPath();ctx.moveTo(x,CEILING);
     ctx.lineTo(x,1.29);ctx.bezierCurveTo(x,-.07,x+artW,-.07,x+artW,1.29);

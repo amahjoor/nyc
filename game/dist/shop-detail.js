@@ -1,3 +1,4 @@
+import {clockFaces,clockMotion} from './travel-clocks.js';
 import {receptionDetails,receptionFixture} from './reception-detail.js';
 import {fillCase} from './case-dishes.js';
 import {grillDetails,grillFixture} from './grill-detail.js';
@@ -295,8 +296,12 @@ function knit(m,t) {
 
 export function shopDetails(room,y) {
   const model=roomModel(room,y), loft=!room.finish?.quick && !room.finish?.supper && !room.finish?.bakery && !room.finish?.care && !room.finish?.noodle && !room.finish?.night && !room.finish?.dealer && LOFT_FINISHES.has(room.style);
-  let dishes;
+  let dishes,clocks;
   const lunch=room.finish?.family,panes=[],turns=[],servings=[],caseSlots=[];
+  if(room.finish?.reception==='travel'){
+    clocks=[];
+    clockFaces(model,room,clocks);
+  }
   const drinks=room.kind==='eat' && room.things.some(t=>t.shape==='cooler' && t.h>=1.7);
   const crystal=drinks||room.finish?.area||room.finish?.quick||room.finish?.care||room.finish?.night||room.finish?.pizza||room.finish?.dealer||room.finish?.grocer||room.things.some(t=>t.shape==='honors'||t.shape==='exhibit')||room.style==='fine'||lunch==='buns'||lunch==='teaRoom'?roomModel(room,y):null;
   if(lunch)lunchRoom(model,room);
@@ -384,6 +389,7 @@ export function shopDetails(room,y) {
     mesh(mask){
       const furniture=model.mesh(mask),glasses=crystal?.mesh(mask,true);
       if(glasses)furniture.add(glasses);
+      if(clocks)this.setHours=clockMotion(room,y,furniture.geometry,clocks);
       const meals=dishes?.mesh(mask);
       if(meals){
         meals.name='Hot food in steam pans';
