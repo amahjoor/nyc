@@ -17,13 +17,13 @@ export function dressCornerStore(r,prop){
     return;
   }
   r.finish.corner='deli';
-  // A few larger delis keep a pair of delivery crates in the gap between
-  // the window and the first refrigerator. Preserve the shelf interaction.
+  // Tuck the bed against the end of the checkout. Leave the cross-aisle
+  // at the window and the full bank of refrigerators free.
   if(r.seed%6===0&&r.width>=5.2&&r.depth>6.5){
-    const w=.543,d=.693,a=r.half-.425,b=.712;
+    const w=.543,d=.693,a=till.a+1.021,b=till.b;
     const space=r.things.every(t=>!t.solid||Math.abs(t.a-a)>(t.w+w)/2+.12||Math.abs(t.b-b)>(t.d+d)/2+.12);
     if(space){
-      const face=[-1,0];
+      const face=[1,0];
       r.add(a,b,w,d,.71,'#32514e',0,true,'milkCrates',face);
       r.finish.cat={a,b,up:.706,face,seed:r.seed};
     }

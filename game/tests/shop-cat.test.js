@@ -44,7 +44,7 @@ test('breathing, ear flicks and the tail return to rest on different cycles',()=
   assert.ok(sleepPose(0).every(x=>x<.001));
 });
 
-test('only some corner stores have a cat and its crates leave the first refrigerator accessible',()=>{
+test('corner store cats stay clear of the window cross-aisle and the first refrigerator',()=>{
   let found=0;
   for(let x=0;x<48;x++){
     const room=shop(x,'bodega'),f=room.finish;
@@ -52,6 +52,8 @@ test('only some corner stores have a cat and its crates leave the first refriger
     found++;
     const crate=room.things.find(t=>t.shape==='milkCrates');
     assert.ok(crate&&!blocksShopEntry(room,crate));
+    assert.ok(crate.b-crate.d/2>1.55);
+    assert.ok(Math.abs(crate.a)>crate.w/2+.4);
     assert.ok(counterPath(room));
     for(const item of room.grocerySlots){
       assert.ok(Math.abs(crate.a-item.a)>crate.w/2+.088||Math.abs(crate.b-item.b)>crate.d/2+.088);
