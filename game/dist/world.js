@@ -682,9 +682,14 @@ const upholstery = new THREE.MeshStandardMaterial({ vertexColors: true, roughnes
 const interiors = new Map();
 // One reversible moulding for both door cards, in hinge-local coordinates.
 const doorCard = new Batches(), doorTemplate = new THREE.Group();
-doorCard.box(upholstery,-.055,.405,-.49,.065,.32,.89,0x2b2b2d);
-doorCard.box(upholstery,-.096,.43,-.45,.058,.055,.51,0x4d4c4d);
-doorCard.box(upholstery,-.101,.51,-.32,.023,.020,.16,0xa6abae);
+// The lower skin rolls in at the sill. Taper the pocket into the
+// cabin and leave the front lower corner clear of the wheel opening.
+doorCard.box(upholstery,-.069,.464,-.535,.049,.21,.78,0x252629);
+doorCard.box(upholstery,-.085,.333,-.55,.045,.078,.66,0x24262a);
+doorCard.box(upholstery,-.12,.325,-.554,.024,.038,.61,0x191a1c);
+doorCard.box(upholstery,-.11,.43,-.48,.065,.042,.55,0x4d4c4d);
+doorCard.box(upholstery,-.108,.51,-.32,.024,.016,.15,0xa6abae);
+doorCard.box(upholstery,-.095,.532,-.535,.009,.009,.74,0x6e747b);
 doorCard.finish(doorTemplate);
 const motor = new Batches(), engineBay = new THREE.Group();
 motor.box(upholstery,0,0,0,1.44,.08,1,0x191c20);
@@ -793,7 +798,9 @@ export function createCar({ unit = 'patrol', type = 'sedan', color: tint = 0xbcc
   // A scanned exterior does not say where its doors are, and a card set by guesswork stands out through its skin.
   if (!model || model.layout) for (const [i,side] of [1,-1].entries()) {
     const card = doorTemplate.children[0].clone();
-    card.scale.set(side,detail.height,detail.hinge-detail.latch);
+    card.name='Inner door liner';
+    const height=Math.min(detail.height,((built.layout?.belt??Infinity)-.035)/.569);
+    card.scale.set(side*detail.width/.92,height,detail.hinge-detail.latch);
     detail.doors[i].add(card);
   }
   detail.bay = engineBay.children[0].clone();

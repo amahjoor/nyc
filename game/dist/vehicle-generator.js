@@ -835,6 +835,8 @@ export function generateVehicle(spec) {
   panels.set(built.body.panels);
   geometry.userData.panels = panels;
   return { id: spec.id, body: geometry, lamps: built.lamps.geometry(), wheels: spec.wheels || designWheels(built.design), roof: built.roof, plates: built.plates,
-    layout: { width: built.design.W/2, height: built.design.H, hinge: built.design.L/2-built.shell.cuts[0],
+    layout: { width: built.design.W/2, height: built.design.H,
+      belt: Math.min(built.shell.belt(built.shell.cuts[0]),built.shell.belt(built.shell.cuts[1])),
+      hinge: built.design.L/2-built.shell.cuts[0],
       latch: built.design.L/2-built.shell.cuts[1], cowl: built.design.L/2-built.design.cowl } };
 }

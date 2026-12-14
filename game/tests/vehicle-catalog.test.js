@@ -208,6 +208,33 @@ test('every named registration without an imported exterior gets one the game dr
   }
 });
 
+test('interior panels stay behind each moving door at the sill and beside the arch',()=>{
+  const ray=new THREE.Raycaster(),p=new THREE.Vector3(),normal=new THREE.Vector3();
+  const rows=[['Honda','CR-V',2025,'suv'],['Toyota','Sienna',2023,'minivan'],['Honda','Civic',2016,'sedan'],
+    ['Nissan','NV200',2013,'van'],['Mercedes-Benz','Sprinter',2015,'van'],['Chevrolet','Corvette',2022,'coupe'],
+    ['Ford','F-150',2019,'pickup'],['Toyota','RAV4',2019,'suv']];
+  for(const row of rows){
+    const model=generateVehicle(designFor(...row));
+    const mesh=createCar({model,shape:row[3]}),{doors,pieces}=mesh.userData.detail;
+    for(const [i,side] of [1,-1].entries()){
+      const door=doors[i],skin=i?pieces.right:pieces.left;
+      const card=door.getObjectByName('Inner door liner');
+      const points=card.geometry.attributes.position;
+      for(const open of [0,1]){
+        door.rotation.y=-side*open*1.08;
+        mesh.updateMatrixWorld(true);
+        normal.set(side,0,0).transformDirection(door.matrixWorld);
+        for(let k=0;k<points.count;k++){
+          p.fromBufferAttribute(points,k).applyMatrix4(card.matrixWorld);
+          ray.set(p,normal);
+          const hit=ray.intersectObject(skin)[0];
+          assert.ok(hit && hit.distance>.002 && hit.distance<.21,model.id+' '+k+' '+hit?.distance);
+        }
+      }
+    }
+  }
+});
+
 test('a drawn exterior is a closed, paintable car of its published size with lamps at both ends', () => {
   const picks = [['Honda', 'CR-V', 2018, 'suv'], ['Toyota', 'Camry', 2019, 'sedan'], ['Honda', 'Civic', 2019, 'hatch'], ['Ford', 'F-150', 2018, 'pickup'], ['Ford', 'Transit', 2019, 'van'], ['Toyota', 'Sienna', 2015, 'minivan'],
     ['Jeep', 'Wrangler', 2019, 'suv'], ['BMW', '330i', 2020, 'sedan'], ['Ford', 'Mustang', 2016, 'coupe'], ['Subaru', 'Outback', 2021, 'suv'], ['Tesla', 'Model Y', 2023, 'suv'], ['MINI', 'Hardtop', 2016, 'hatch'], ['Nobody', 'Makes This', 2011, 'wagon']];
