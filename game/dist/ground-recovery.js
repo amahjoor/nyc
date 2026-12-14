@@ -120,6 +120,22 @@ function aboveFloor(pole,start,end,ab,bc,y){
   return up.multiplyScalar(bend).addScaledVector(side.normalize(),Math.sqrt(1-bend*bend));
 }
 
+// The shortest turn that aims the calf at the ankle is ambiguous as
+// the leg folds. Resolve the axial rotation from the knee hinge instead.
+// Hold the foot in its solved frame so its sole stays planted.
+function kneeHinge(rig,pose,fit,leg,shin,foot){
+  const hip=fit.frame(leg),knee=fit.frame(shin),ankle=fit.frame(foot);
+  const axis=ankle.p.sub(knee.p).normalize();
+  const hinge=knee.p.sub(hip.p).cross(axis);
+  if(hinge.lengthSq()<1e-8)return;
+  const right=new Vector3(...qrot(qmul(knee.q,qinv(rig.world[shin].q)),X));
+  right.addScaledVector(axis,-right.dot(axis)).normalize();
+  const angle=Math.atan2(axis.dot(right.clone().cross(hinge)),right.dot(hinge));
+  const q=qmul(qaxis(axis.toArray(),angle),knee.q);
+  pose.q[shin]=qmul(qinv(hip.q),q);
+  pose.q[foot]=qmul(qinv(q),ankle.q);
+}
+
 export function fitLanding(rig,pose,r,state){
   const s=rig.scale,t=r.recover||0,tilt=clamp(r.angle/(Math.PI*.5));
   const entering=smooth(.002,.89,tilt),release=smooth(1.205,1.49,t);
@@ -198,6 +214,7 @@ export function fitLanding(rig,pose,r,state){
     const start=fit.frame(leg).p;
     fit.solve(leg,shin,foot,shoe,footQ,aboveFloor(pole,start,shoe,
       Math.hypot(...bones[shin].t),Math.hypot(...bones[foot].t),s*.083));
+    kneeHinge(rig,result,fit,leg,shin,foot);
 
     const at=front && first?t+smooth(.2,.614,t)*.158:t;
     const [w,h,d,down,away]=track(at,front?prone:first?reach:supine);
