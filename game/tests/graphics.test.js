@@ -48,6 +48,31 @@ test('weather changes the sky and pavement together, with no indoor or paused fa
   assert.equal(scene.getObjectByName('Rain'),undefined);
 });
 
+test('preparing an approaching layer uses the game pass and restores the current render target',()=>{
+  const {graphics:g,scene,camera,renderer}=setup();
+  const root=new THREE.Group(),mat=new THREE.MeshBasicMaterial(),old={},hdr={};
+  const mesh=new THREE.Mesh(new THREE.BoxGeometry(),mat);
+  root.add(mesh);root.visible=false;scene.add(root);
+  g.prepareLayer(root); // Headless renderers without compile are allowed.
+  const current={value:old};
+  Object.assign(renderer,{
+    getRenderTarget(){return current.value;},setRenderTarget(t){current.value=t;},
+    compile(object,view,world){
+      assert.equal(object,root);assert.equal(view,camera);assert.equal(world,scene);
+      assert.equal(current.value,hdr);
+      assert.equal(shareUniforms(mat),false);
+      throw Error('driver stopped');
+    }
+  });
+  g.accelerated=true;
+  g.prepareLayer(root); // The first game pass has no allocated target yet.
+  g.post={targets:{scene:hdr}};
+  assert.throws(()=>g.prepareLayer(root),/driver stopped/);
+  assert.equal(current.value,old);
+  assert.equal(root.visible,false);
+  mat.dispose();mesh.geometry.dispose();
+});
+
 test('Three\'s stock shader chunks gain haze, cascaded sun shadows and city light, once', () => {
   installShaderChunks();
   const chunk = THREE.ShaderChunk, lights = chunk.lights_fragment_begin;

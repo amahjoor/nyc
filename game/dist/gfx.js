@@ -264,6 +264,21 @@ export class Graphics {
     if (this.shadowsActive) this._placeCascades(overview, height);
   }
 
+  // Queue program links before an approaching layer becomes visible.
+  // The HDR scene pass and the final canvas have different output encodings.
+  // Compile against the actual scene target and leave the caller's target intact.
+  prepareLayer(group) {
+    const {renderer,scene,camera}=this;
+    if(!renderer.compile)return;
+    const target=this.post?.targets?.scene;
+    if(this.accelerated && !target)return;
+    shareSceneUniforms(group);
+    const previous=renderer.getRenderTarget();
+    if(target)renderer.setRenderTarget(target);
+    try{renderer.compile(group,camera,scene);}
+    finally{if(target)renderer.setRenderTarget(previous);}
+  }
+
   render() {
     const { renderer, scene, camera } = this;
     const outside=!this.overview && !this.indoors && !this.subwayInterior && !this.underwater;

@@ -4327,7 +4327,15 @@ function frame(now) {
     subwayStairs.group.visible=!cityView||Boolean(viewOverride);
     subwayStairs.update(subway,lit,walks,landscapeRevision);
     if(!subwayVisit){
-      const near=started&&!cityView&&sim.player.mode==='walk'&&subwayStairs.portals.find(e=>Math.hypot(e.x-sim.player.x,e.z-sim.player.z)<6);
+      const onFoot=started&&!cityView&&sim.player.mode==='walk';
+      // The walk from the corner gives the driver time to link the platform,
+      // passage, signs and rolling stock before we draw any of them.
+      if(!subwayView && onFoot && subwayStairs.portals.some(e=>Math.hypot(e.x-sim.player.x,e.z-sim.player.z)<24)){
+        subwayView=subway.preview(scene);
+        subwayView.root.visible=false;
+        gfx.prepareLayer(subwayView.root);
+      }
+      const near=onFoot&&subwayStairs.portals.find(e=>Math.hypot(e.x-sim.player.x,e.z-sim.player.z)<6);
       if(near && subway.table.platforms[near.stop]){
         subwayView ||= subway.preview(scene);subwayView.root.visible=true;
         if(previewPortal!==near){subwayView.preview(near,subway.table.platforms[near.stop],groundHeight);previewPortal=near;}
