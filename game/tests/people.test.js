@@ -13,6 +13,8 @@ import {fitDrink,coffeeVessel,sipCycle,lipPosition,sidewalkCoffee} from '../dist
 import {createConversation,gesture} from '../dist/conversation-motion.js';
 import {faceHairMask,fittedMetal,whiskerTips} from '../dist/street-features.js';
 import {cupGrip} from '../dist/hand-poses.js';
+import {fitHurry} from '../dist/hurry-motion.js';
+import {hurry} from '../dist/pedestrian-run.js';
 import {streetStance} from '../dist/street-stance.js';
 import { limbFit } from '../dist/limb-fit.js';
 import { writeMovements } from '../dist/body-moves.js';
@@ -24,7 +26,7 @@ import { footHeight, previewSeats, sheetSeats } from '../dist/seating.js';
 import { FIELDS, DEFAULT_DESIGN, tidy, randomDesign, loadDesign, saveDesign } from '../dist/body-designs.js';
 import { createFigures } from '../dist/people-figures.js';
 import { STREET_CLIPS, WALKING_CLIPS, sheetRows, posePages, poseSheet, streetWardrobe, packStreetAttributes } from '../dist/human-crowd.js';
-import { castWalkStyle, OFFICERS, VARIANT_STEP, patrolAppearance, patrolLookForMember, memberFor, memberInfo, designOf } from '../dist/human-cast.js';
+import { castGait, castWalkStyle, OFFICERS, VARIANT_STEP, patrolAppearance, patrolLookForMember, memberFor, memberInfo, designOf } from '../dist/human-cast.js';
 import { lookOf } from '../dist/human-looks.js';
 import { loadPerson, savePerson } from '../dist/human-designs.js';
 import { gripOffsetFor } from '../dist/body-motion.js';
@@ -1097,5 +1099,38 @@ test('the phone grip places the skinned thumb on the glass across hand sizes and
       assert.ok(hand.group.position.distanceTo(grip)<1e-8,'holding a target keeps the grip steady');
     }
     hand.dispose();material.dispose();
+  }
+});
+
+test('a planted reversal shifts support without sliding both shoes or crossing the ankles',()=>{
+  const binary=name=>Uint8Array.from(readFileSync(new URL('../dist/human/'+name,import.meta.url))).buffer;
+  const human=createHuman(JSON.parse(readFileSync(new URL('../dist/human/human.json',import.meta.url))),binary('body.bin'),binary('parts.bin'),meta);
+  const up=new Vector3(0,1,0);
+  for(const [id,height] of [[5,1.55],[29,1.76],[56,2.02]]){
+    const {rig}=human.build({height,gait:castGait(id)},{detail:'near'});
+    for(const arc of [1.21,-2.55,Math.PI]){
+      const actor={x:3,z:5,heading:0,look:{height,member:id}};
+      let previous,lift=0;
+      for(let tick=1;tick<=60;tick++){
+        hurry(actor,arc,1/60,[],()=>true);
+        if(!actor.haste.pivot || actor.haste.speed>.53)break;
+        const pose=fitPose(motion,rig,motion.sample('idle',tick/60));
+        streetStance(rig,pose,tick/60,0,true);
+        fitHurry(rig,pose,actor,1);
+        const fit=limbFit(rig,pose);
+        const feet=['l','r'].map(side=>{
+          const i=rig.index.get('foot_'+side),foot=fit.frame(i).p;
+          const above=foot.y-rig.bind[i].p[1]-(rig.soleHeight||0);
+          assert.ok(above>-.002);
+          lift=Math.max(lift,above);
+          return foot;
+        });
+        assert.ok(feet[0].x>feet[1].x+.044);
+        for(const foot of feet)foot.applyAxisAngle(up,actor.heading).add(new Vector3(actor.x,0,actor.z));
+        if(previous)assert.ok(feet.some((foot,i)=>foot.distanceTo(previous[i])<.001));
+        previous=feet;
+      }
+      assert.ok(lift>.025);
+    }
   }
 });

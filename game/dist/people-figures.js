@@ -1,3 +1,4 @@
+import {fitHurry} from './hurry-motion.js';
 import {fitCabinPose} from './cabin-fit.js';
 import {fitBook,counterCopy} from './book-motion.js';
 import {fitFlorist} from './florist-motion.js';
@@ -548,6 +549,8 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
         !customer && !trial && !fitting && !playing && !arranging && !keying && !pressing && !reading && !manicure && !hands && !soccerGrip && !actor.escape && (clip==='idle' || sheetSeats[clip])?
         conversation.cue(actor,member,room,words,speechPartner?.(actor)):null;
       const limp=!reaction && actor?.limp && entry.rig && distance<36 && !actor.sitting ? actor.limp : 0;
+      const hurrying=actor?.haste && !reaction && !actor.trafficDodge && actor.state==='flee' &&
+        !carry && cover<0 && entry.rig && distance<NEAR && gaits.has(clip);
       const free=social && !book && cover<0 && (!carry || vessel);
       const passing=entry.rig && !book && !reaction && distance<12 && cover<0 && (!carry || vessel) && actor?.nearPass;
       const check=entry.rig && !book && distance<NEAR && !reaction && !carry && cover<0 && fallCount<capacity &&
@@ -662,6 +665,12 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
         }
         const row=-(++fallCount);
         to.anim.setXYZ(at,row,row,0);
+      }else if(hurrying && fallCount<capacity){
+        const pose=transitionPose(entry,clip,time,from,fromTime,fade,null,true,limp);
+        fitHurry(entry.rig,pose,actor,(height||entry.height)/entry.height);
+        writeSkinRow(entry.rig,pose,kept,world,pixels,fallCount*stride);
+        const row=-(++fallCount);
+        to.anim.setXYZ(at,row,row,0);
       }else if((book || vessel || free || passing || check || seating || limp) && fallCount<capacity && (clip==='idle' || clip==='walk' || sheetSeats[clip])){
         const seated=Boolean(sheetSeats[clip]),scale=(height||entry.height)/entry.height;
         // Fit both contacts before blending, including when the free arm
@@ -716,7 +725,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
       }
       to.anim.setW(at,room);
       let attention=0,gaze=null;
-      if(actor && entry.rig && distance<13 && !ride && !trial && !fitting && !bite && !customer && !working && !cutting && !reaction && !soccerGrip && !hands){
+      if(actor && entry.rig && distance<13 && !ride && !trial && !fitting && !bite && !customer && !working && !cutting && !reaction && !soccerGrip && !hands && !hurrying){
         let aim=glances.pose(actor,member,clip,x,y,z,heading,height||entry.height,room,social);
         gaze=aim;
         attention=aim?.attention||0;
