@@ -46,3 +46,29 @@ export function bodyReach(rig,pose,chain,to,amount){
     pose.q[i]=qslerp(restore[i],pose.q[i],blend);
   }
 }
+
+// Work in the body's upright axes, then put each planted ankle back on
+// the floor. A lifted foot only travels across the floor on its off beat.
+export function lowerStance(rig,pose,chain,bias,drop,reach,twist,roll,step,pitch=0){
+  const {index,bones,world,scale}=rig;
+  const root=world[bones[index.get('pelvis')].parent];
+  const feet=['l','r'].map(side=>chain.frame(index.get('foot_'+side)));
+  const shift=qrot(qinv(root.q),[bias*scale,-drop*scale,reach*scale]);
+  for(let i=0;i<3;i++)pose.pelvis[i]+=shift[i];
+  if(pitch)turn(rig,pose,chain,'pelvis',X,pitch);
+  turn(rig,pose,chain,'pelvis',Y,twist);
+  turn(rig,pose,chain,'pelvis',Z,roll);
+  for(const [i,side] of ['l','r'].entries()){
+    const s=i?-1:1,f=feet[i];
+    let yaw=0;
+    if(step){
+      const {lift,stride,pivot}=step(s);
+      f.p.x+=s*scale*.052;
+      f.p.y+=scale*lift;
+      f.p.z+=scale*stride;
+      yaw=pivot;
+    }
+    chain.solve(index.get('thigh_'+side),index.get('calf_'+side),index.get('foot_'+side),
+      f.p,qmul(qaxis(Y,yaw),f.q),new Vector3(s*.26+twist,0,1));
+  }
+}

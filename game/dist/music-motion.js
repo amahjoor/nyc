@@ -3,37 +3,12 @@ import {qaxis,qinv,qmul,qrot} from './body.js';
 import {fingerPose} from './hand-poses.js';
 import {limbFit} from './limb-fit.js';
 import {streetStance} from './street-stance.js';
-import {turn} from './standing-reach.js';
+import {turn,lowerStance} from './standing-reach.js';
 
 const X=[1,0,0],Y=[0,1,0],Z=[0,0,1],PI=Math.PI;
 const ease=t=>t<0?0:t>1?1:t*t*(3-2*t);
 const mix=(a,b,t)=>a+(b-a)*t;
 const mul=(...args)=>args.reduce(qmul);
-
-// Work in the body's upright axes, then put each planted ankle back on
-// the floor. A lifted foot only travels across the floor on its off beat.
-function lower(rig,pose,chain,bias,drop,reach,twist,roll,step){
-  const {index,bones,world,scale}=rig;
-  const root=world[bones[index.get('pelvis')].parent];
-  const feet=['l','r'].map(side=>chain.frame(index.get('foot_'+side)));
-  const shift=qrot(qinv(root.q),[bias*scale,-drop*scale,reach*scale]);
-  for(let i=0;i<3;i++)pose.pelvis[i]+=shift[i];
-  turn(rig,pose,chain,'pelvis',Y,twist);
-  turn(rig,pose,chain,'pelvis',Z,roll);
-  for(const [i,side] of ['l','r'].entries()){
-    const s=i?-1:1,f=feet[i];
-    let yaw=0;
-    if(step){
-      const {lift,stride,pivot}=step(s);
-      f.p.x+=s*scale*.052;
-      f.p.y+=scale*lift;
-      f.p.z+=scale*stride;
-      yaw=pivot;
-    }
-    chain.solve(index.get('thigh_'+side),index.get('calf_'+side),index.get('foot_'+side),
-      f.p,qmul(qaxis(Y,yaw),f.q),new Vector3(s*.26+twist,0,1));
-  }
-}
 
 // The input origin and two axes are the turntable surface in world
 // space. This also handles a skew lot and a reversed shop frontage.
@@ -48,7 +23,7 @@ export function mixRecords(rig,pose,desk,matrix,time){
   const point=(u,v,y)=>new Vector3(desk.x+desk.tx*u+desk.dx*v,desk.y+y,desk.z+desk.tz*u+desk.dz*v).applyMatrix4(inverse);
   const height=point(0,0,.127).y/rig.scale;
   const crouch=Math.max(0,1.177-height);
-  lower(rig,pose,chain,.047-.094*cue+.016*swing,crouch*.383+.021+.011*dip,
+  lowerStance(rig,pose,chain,.047-.094*cue+.016*swing,crouch*.383+.021+.011*dip,
     .059,.033-.066*cue,.015*swing);
   const lean=.261+crouch*.65+.025*dip+.192*ease((height-1.197)/.133);
   turn(rig,pose,chain,'spine_01',X,lean*.54);
@@ -105,7 +80,7 @@ export function danceStep(rig,pose,dance,time){
     const sign=odd?1:-1;
     return {lift:Math.sin(k*PI)*.065*energy,stride:sign*(k*2-1)*.095*energy,pivot:sign*s*(k*2-1)*.139*energy};
   };
-  lower(rig,pose,chain,bias,.035+.061*energy*lift,.025*swing,
+  lowerStance(rig,pose,chain,bias,.035+.061*energy*lift,.025*swing,
     -.173*roll*energy,.131*sway*energy,step);
   turn(rig,pose,chain,'spine_01',Z,-.203*sway*energy);
   turn(rig,pose,chain,'spine_02',Y,.267*roll*energy);

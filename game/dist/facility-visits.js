@@ -571,6 +571,17 @@ function fittingApproach(v,worker){
   return candidates.sort((a,b)=>a.score-b.score)[0];
 }
 
+// Face the offered shoe, not the middle of the bench. That puts the
+// clerk's reaching arm between the knees, even at an oblique angle.
+export function shoeMarks(person,worker){
+  const scale=(person.look.height||1.76)/1.76;
+  const sin=Math.sin(person.heading),cos=Math.cos(person.heading);
+  const side=(worker.x-person.x)*cos-(worker.z-person.z)*sin<-.124?-1:1;
+  const mark=(y,z)=>({x:person.x+scale*(cos*.218*side+sin*z),y:person.y+y,
+    z:person.z+scale*(cos*z-sin*.218*side)});
+  return {person,side,ankle:mark(.231,.502),toe:mark(.252,.633)};
+}
+
 function* fitPair(v,worker){
   const {person,view}=v;
   worker.carry='shoebox';
@@ -587,7 +598,10 @@ function* fitPair(v,worker){
     yield walking(worker,approach.mark,'bringing shoes',approach.path);
     if(Math.hypot(worker.x-person.x,worker.z-person.z)<1.22 &&
        shopAisle(view).clear(floorAt(view,worker),v.spot,.12,v.seat.fixture)){
-      yield pause(worker,'fitting shoes',2.6,v.spot,'crouch');
+      const fitting=shoeMarks(person,worker);
+      const visit=pause(worker,'fitting shoes',3.915,floorAt(view,fitting.toe),'idle');
+      visit.fitting={...fitting,seconds:visit.time};
+      yield visit;
       break;
     }
   }
@@ -754,7 +768,7 @@ function bail(v) {
 function lineUp(view,task,dt){
   const actor=task.actor;
   const facing=facePoint(view,actor,task.face,dt);
-  if(actor.preparation?.task!==task)return true;
+  if(actor.preparation?.task!==task && !task.fitting)return true;
   task.turning=!facing;
   if(!facing)roomPose(actor,'idle',dt);
   return facing;
