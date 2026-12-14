@@ -1,3 +1,4 @@
+import {fittingSheets,sheetOffset} from './service-art.js';
 import {menuPhotos} from './lunch-finish.js';
 // Paint the real menu and prices into the lightbox texture the room already uses.
 const photos={chinese:0,asian:0,mexican:1,sandwiches:2,caribbean:3,burgers:4,chicken:5};
@@ -7,7 +8,7 @@ const menu=new URL('./assets/counter-menu.jpg',import.meta.url);
 export function counterMenu(canvas,ctx,room,map,h=canvas.height){
   const {width:w}=canvas, f=room.finish, lines=room.board.lines;
   const name=room.name.toUpperCase();
-  const lunch=f.family||f.cafe;
+  const lunch=f.family||f.cafe||f.quick;
   const tile=lunch?f.cover[0]:/TAQUERIA|TACOS/.test(name)?1:/BURGER/.test(name)?4:photos[room.place.kind], picture=tile===undefined?0:Math.min(h*(lunch?1:1.22),w*.31);
   function paint(image){
     ctx.fillStyle='#f1e8d4';ctx.fillRect(0,0,w,h);
@@ -36,7 +37,7 @@ export function counterMenu(canvas,ctx,room,map,h=canvas.height){
   paint(null);
   let active=true;
   if(picture && typeof Image!=='undefined'){
-    const url=lunch?menuPhotos:menu;
+    const url=f.quick?fittingSheets[f.sheet-sheetOffset].url:lunch?menuPhotos:menu;
     if(!pictures.has(url))pictures.set(url,new Promise(resolve=>{const photo=new Image();photo.onload=()=>resolve(photo);photo.onerror=()=>resolve(null);
       photo.src=url.href;}));
     pictures.get(url).then(photo=>{if(active&&photo)paint(photo);});
