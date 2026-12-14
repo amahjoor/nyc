@@ -1,3 +1,4 @@
+import {hotelLobby} from './hotel-lobby.js';
 import {shopCat} from './shop-cat.js';
 import {platePosition} from './dining-place.js';
 import {rollingBoard} from './makisu.js';
@@ -158,16 +159,7 @@ const STYLES = {
     for (let i = 0; i < 3; i++) r.add(-.9 + i * .9, r.depth - .04, .5, .05, 1.3, ['#b01515', '#f4f1e6', '#1a3fa0'][i], 1.1, false);
   },
 
-  // A hotel lobby: the desk, somewhere to sit, the lifts.
-  hotel(r) {
-    r.wall = '#d6ccb8'; r.floor = '#5a4a3e'; r.light = { color: 0xffe2b8, power: 48 };
-    r.add(-r.half + 1.6, r.depth - 1.6, 2.6, .8, 1.1, '#3a2a1e'); r.add(-r.half + 1.6, r.depth - 1.6, 2.7, .9, .05, '#d9c9a8', 1.1, false); r.staff(-r.half + 1.6, r.depth - .9, 0, -1);
-    for (let i = 0; i < 2; i++) { r.add(r.half - 1.0 - i * 1.3, r.depth - .06, 1.0, .1, 2.2, '#b8a888', 0, false); r.add(r.half - 1.0 - i * 1.3, r.depth - .1, .04, .04, 2.2, '#3a2a1e', 0, false); }
-    // Armchairs round a low table to one side, clear of the way to the desk.
-    const at = r.half - 1.3;
-    r.add(at, 3.6, .9, .7, .42, WOOD); r.seat(at, 2.55, 0, 1, 0, '#3f4a5a', 1.5, .7); r.seat(at, 4.65, 0, -1, 0, '#3f4a5a', 1.5, .7);
-    r.add(-r.half + .5, 1.4, .5, .5, 1.3, '#2f5a3a'); r.add(at, 3.6, 2.2, 3.2, .02, '#7a1f2a', .02, false);
-  },
+  hotel:hotelLobby,
   // A cinema or theatre lobby: the box office, the counter with the popcorn, posters, the doors to the house.
   cinema(r) {
     r.wall = '#3a1a1e'; r.floor = '#5a1f24'; r.light = { color: 0xffd6a0, power: 40 };

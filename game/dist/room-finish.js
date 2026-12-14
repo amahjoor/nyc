@@ -1,3 +1,4 @@
+import {hotelFloor,hotelWall,hotelSide,hotelShadow} from './hotel-finish.js';
 import {clockLabels} from './travel-clocks.js';
 import {foodRelief} from './food-relief.js';
 import {grillFloor,grillWall} from './grill-finish.js';
@@ -102,6 +103,7 @@ function paintFloor(ctx, room, right, random) {
       ctx.strokeRect(inset,inset,width-inset*2,depth-inset*2);
     }
   }
+  if(finish.hotel)hotelFloor(ctx,room);
   if(finish.pizza)sliceFloor(ctx,room,random);
   if(finish.dealer)dealerFloor(ctx,room,random);
   if(finish.garage)garageFloor(ctx,room,right,random);
@@ -134,6 +136,7 @@ function paintFloor(ctx, room, right, random) {
   for (const thing of room.things) {
     if (!thing.solid || thing.y > .5) continue;
     const x = width / 2 + right * thing.a, {w,d,b,shape}=thing;
+    if(finish.hotel&&hotelShadow(shadow,x,thing))continue;
     if(shape==='massageBed'){
       shadow(x,b,.552,1.467,.397,.348);
       for(const s of [-1,1])for(const v of [-1,1])shadow(x+s*.242,b+v*.683,.073,.073,.119,.726);
@@ -282,6 +285,7 @@ function skylinePrint(ctx, x, width) {
 
 
 function paintWall(ctx, room) {
+  if(room.finish?.hotel)return hotelWall(ctx,room,inscription);
   if(room.finish.bakery)return bakeryWall(ctx,room,room.width,0,inscription);
   if(room.finish.care)return garmentWall(ctx,room,room.width,0,inscription);
   if(room.finish.noodle)return noodleWall(ctx,room,room.width);
@@ -339,6 +343,7 @@ function paintWall(ctx, room) {
 // The side walls carry the wayfinding seen at eye level. At a corner the
 // painted wall starts after the last pane of the shop window.
 function paintSide(ctx, room, side, span) {
+  if(room.finish?.hotel)return hotelSide(ctx,room,span);
   if(room.finish.bakery)return bakeryWall(ctx,room,span,side,inscription);
   if(room.finish.care)return garmentWall(ctx,room,span,side,inscription);
   if(room.finish.noodle)return noodleWall(ctx,room,span,side);
@@ -499,10 +504,10 @@ export function lightRoomSurface(material,room,y,textured=false,instanced=false,
     const span=side=>room.returns?.find(edge=>edge.side===side)?.length||0;
     shader.uniforms.roomWindows={value:new THREE.Vector3(span(-1),span(1),blindDrop(room))};
     shader.uniforms.roomBlockers={value:shadeMap(room)};
-    shader.uniforms.caseLights={value:displayStrips(room)};
+    shader.uniforms.fixtureLights={value:displayStrips(room)};
     shader.uniforms.roomTint={value:new THREE.Color(room.light?.color??0xffecda)};
     const night=room.finish?.night;
-    shader.uniforms.venue={value:room.finish?.reception==='massage'?-1:night==='dance'?5:night==='loft'?4:night==='cabaret'?3:night?1:0};
+    shader.uniforms.venue={value:room.finish?.hotel?-2:room.finish?.reception==='massage'?-1:night==='dance'?5:night==='loft'?4:night==='cabaret'?3:night?1:0};
     shader.uniforms.roomTrack={value:room.style==='clothes' || !!room.finish?.portrait};
     const stations=room.things.filter(t=>t.shape==='stylingStation');
     shader.uniforms.taskLamps={value:new THREE.Vector4(stations[0]?.b||0,stations.at(-1)?.b||0,stations[0]?.d/2||0,
@@ -530,7 +535,7 @@ export function lightRoomSurface(material,room,y,textured=false,instanced=false,
     shader.fragmentShader=curved+`${textured?'':'varying float shopTile;'} uniform float floorTile; uniform sampler2D surfaceAtlas;
       varying vec3 roomPos,roomEye; uniform vec3 roomOrigin; uniform vec4 roomBasis; uniform vec2 roomSize; uniform vec3 roomTint;
       uniform float venue; uniform vec4 roomFinish; uniform float roomSkew; uniform bool roomTrack; uniform vec4 taskLamps;
-      uniform vec4 caseLights[4];
+      uniform vec4 fixtureLights[4];
       uniform sampler2D oakScan,brickScan;
       uniform bool oakReady,brickReady;
       ${crystal?'':COUNTER_UNIFORMS}

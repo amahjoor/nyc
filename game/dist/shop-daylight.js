@@ -1,3 +1,4 @@
+import {hotelLights} from './hotel-lobby.js';
 import * as THREE from './vendor/three.module.min.js';
 
 // A small occupancy volume preserves the space under tables and between
@@ -26,7 +27,28 @@ export function roomBlockers(room){
     if(!t.solid && !['register','espresso','sodaFountain','blenders','deskMonitor','coffeeBrewer'].includes(t.shape))continue;
     const {a,b,w,d,h,y,shape,face}=t,top=y+h;
     const table=shape==='table'||shape==='readingDesk';
-    if(shape==='serviceBay'){
+    if(shape==='bellCart'){
+      // Open above the bags, with a narrow shadow from each upright.
+      fill(a,b,w,d,.169,.274);
+      fill(a,b,w*.634,d*.79,.27,.882);
+      for(const u of [-1,1])for(const v of [-1,1])fill(a+u*.241,b+v*.487,.029,.029,.239,1.552);
+    }else if(shape==='floralTable'||shape==='endTable'){
+      fill(a,b,w*.32,d*.32,.004,h);
+      fill(a,b,w*.9,d*.9,h-.078,h);
+      if(shape==='floralTable'){
+        fill(a,b,.57,.57,.008,.091);
+        fill(a,b,.32,.32,h,h+.73);
+      }
+    }else if(shape==='palm'){
+      fill(a,b,w*.631,d*.631,0,h*.31);
+      fill(a,b,w*.684,d*.684,h*.51,h*.926);
+    }else if(shape==='lobbyLibrary'||shape==='lobbyTable'||shape==='guestConsole'){
+      fill(a,b,w,d,h-.108,h);
+      const [da,db]=face;
+      for(const u of [-1,1])for(const v of [-1,1]){
+        fill(a+u*(w/2-(da?.083:.127)),b+v*(d/2-(db?.083:.127)),.052,.052,0,h);
+      }
+    }else if(shape==='serviceBay'){
       // The single collision boundary also contains air under the lift.
       const {level,style}=t.more;
       fill(a,b,1.866,4.623,level+.179,level+.979);
@@ -90,6 +112,7 @@ export function shadeMap(room) {
 export function displayStrips(room){
   const out=[];
   const line=(x,z,y,r)=>out.push(new THREE.Vector4(x,z,y,r));
+  if(room.finish?.hotel)hotelLights(room,line);
   const pies=room.things.filter(t=>t.shape==='pizza');
   if(pies.length){
     const first=pies[0],last=pies.at(-1);

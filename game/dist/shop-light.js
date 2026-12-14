@@ -173,7 +173,35 @@ export const SHOP_LIGHT = /* glsl */`
   // Local light from the bottle shelves and the narrow brass picture lights.
   // The brightest spill stays attached to the lip even on skewed lots.
   vec3 haze=vec3(0.);
-  if(venue<0.){
+  if(venue< -1.5){
+    // Two rows of wall shades, a shaded desk lamp and the lamp on the
+    // communal table. The lamps move with their furniture on corner lots.
+    vec3 gold=vec3(1.,.612,.291);
+    for(int i=0;i<4;i++){
+      vec4 src=fixtureLights[i];
+      if(src.w<=0.)continue;
+      vec3 off;
+      if(i<2){
+        float z=src.y+round((p.z-src.y)/src.w)*src.w;
+        off=vec3(src.x,2.081,clamp(z,src.y,src.z))-p;
+      }else off=src.xzy-p;
+      float r2=max(.0001,dot(off,off));
+      if(r2>2.5)continue;
+      vec3 L=off*inversesqrt(r2);
+      float shade=.28+.72*abs(L.y);
+      float power=(1.-smoothstep(1.,2.5,r2))*shade*(i<2?2.8:src.w)/(1.+11.*r2);
+      light+=gold*power*(.3+max(.0,dot(N,L)));
+      spec+=gold*shine*power*pow(max(0.,dot(N,normalize(V+L))),mix(92.,8.,rough*rough));
+    }
+    float stepZ=d/max(1.,floor(d/4.1+.5));
+    vec3 source=vec3(-p.x,2.58-p.y,(floor(p.z/stepZ)+.5)*stepZ-p.z);
+    float d2=dot(source,source);
+    float wattage=(1.-smoothstep(.326,.51,abs(source.z)/stepZ))/(1.+1.85*d2);
+    vec3 L=source*inversesqrt(max(.0001,d2));
+    light+=gold*wattage*(.61+max(.0,dot(N,L)));
+    light+=gold*.81/(1.+17.*backWall*backWall+9.*(3.-p.y)*(3.-p.y));
+    spec+=gold*shine*wattage*pow(max(.0,dot(N,normalize(L+V))),22.);
+  }else if(venue<0.){
     // Indirect light from a concealed lip near the perimeter.
     float rise=3.032-p.y;
     float gap=min(sideWall,backWall);
@@ -231,9 +259,9 @@ export const SHOP_LIGHT = /* glsl */`
       }
     }
   }
-  if(caseLights[0].w!=0. && p.y>.41 && p.y<1.76){
+  if(venue> -1.5 && fixtureLights[0].w!=0. && p.y>.41 && p.y<1.76){
     for(int i=0;i<4;i++){
-      vec4 strip=caseLights[i];
+      vec4 strip=fixtureLights[i];
       if(strip.w==0.)break;
       vec3 gap=strip.xzy-p;
       if(gap.y<-.14 || gap.y>.68)continue;
