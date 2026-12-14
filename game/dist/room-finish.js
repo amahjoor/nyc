@@ -1,3 +1,4 @@
+import {bookshopWall,bookshopFloor} from './bookshop-walls.js';
 import {provisionWall,provisionSide,provisionFloor} from './provision-signs.js';
 import {floristWall,floristSide,floristFloor} from './floral-finish.js';
 import {hotelFloor,hotelWall,hotelSide,hotelShadow} from './hotel-finish.js';
@@ -105,6 +106,7 @@ function paintFloor(ctx, room, right, random) {
       ctx.strokeRect(inset,inset,width-inset*2,depth-inset*2);
     }
   }
+  if(finish.bookshop)bookshopFloor(ctx,room,right);
   if(finish.provision)provisionFloor(ctx,room,right,random);
   if(finish.florist)floristFloor(ctx,room);
   if(finish.hotel)hotelFloor(ctx,room);
@@ -178,11 +180,6 @@ function paintFloor(ctx, room, right, random) {
   }
   for(const side of [0,width])shadow(side,depth/2,0,depth,.27,.56);
   shadow(width/2,depth,width,0,.27,.56);
-  if (room.style==='books' && depth>6 && width>5) {
-    const w=width*.29;
-    ctx.strokeStyle='rgba(215,180,130,.65)';ctx.lineWidth=.025;
-    for(const x of [width*.25,width*.75])ctx.strokeRect(x-w/2,2.04,w,depth-3.61);
-  }
 }
 
 // Keep a long branch name in proportion as the frontage narrows.
@@ -294,6 +291,7 @@ function skylinePrint(ctx, x, width) {
 
 
 function paintWall(ctx, room) {
+  if(room.finish?.bookshop)return bookshopWall(ctx,room,room.width,inscription);
   if(room.finish?.provision)return provisionWall(ctx,room,inscription);
   if(room.finish?.florist)return floristWall(ctx,room,inscription);
   if(room.finish?.hotel)return hotelWall(ctx,room,inscription);
@@ -354,6 +352,7 @@ function paintWall(ctx, room) {
 // The side walls carry the wayfinding seen at eye level. At a corner the
 // painted wall starts after the last pane of the shop window.
 function paintSide(ctx, room, side, span) {
+  if(room.finish?.bookshop)return bookshopWall(ctx,room,span,inscription,side);
   if(room.finish?.provision)return provisionSide(ctx,room,span);
   if(room.finish?.florist)return floristSide(ctx,room,span);
   if(room.finish?.hotel)return hotelSide(ctx,room,span);
@@ -527,7 +526,9 @@ export function lightRoomSurface(material,room,y,textured=false,instanced=false,
       stations.length>1?stations[1].b-stations[0].b:1)};
     const brick=room.finish?.brick??['coffee','books','bar','fine','music'].includes(room.style);
     const bright=room.light?.power??60;
-    shader.uniforms.roomFinish={value:new THREE.Vector4(+brick,Math.min(1.4,bright/62),room.light?.height??lightHeight(room.style),brick?.31:.74)};
+    // A single exposed wall leaves a clean plaster ground for signs opposite.
+    const masonry=brick?(room.finish?.brickSide||0)*2||1:0;
+    shader.uniforms.roomFinish={value:new THREE.Vector4(masonry,Math.min(1.4,bright/62),room.light?.height??lightHeight(room.style),brick?.31:.74)};
     shader.uniforms.roomSkew={value:room.skew||0};
     bindCitySurface(shader,renderer,'oak','oakScan','oakReady');
     bindCitySurface(shader,renderer,'brick','brickScan','brickReady');

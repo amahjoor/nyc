@@ -4,7 +4,7 @@ Run `node scripts/storefront-survey.mjs` from `game/` to refresh this table or a
 
 The game loads 87,140 place records across 105 trades. 81,937 in 96 trades can request an interior from 50 base styles. The game still needs enough wall and floor space at the door. These counts include public buildings and multiple records in one building. They do not describe every business currently open in New York.
 
-For each eligible trade the survey plans up to 32 real addresses at even intervals in the source files. Each sits in the same 7 × 12 m rectangular shell. 76 trades produced multiple arrangements. 20 produced one.
+For each eligible trade the survey plans up to 32 real addresses at even intervals in the source files. Each sits in the same 7 × 12 m rectangular shell. 77 trades produced multiple arrangements. 19 produced one.
 
 - **Source** counts records as imported. **Game** ranks them after the game resolves trades from business names.
 - **Plans** counts arrangements of solid fixtures, including seating direction and size. Positions and dimensions are rounded to 25 cm. Identical objects can trade places without affecting the count.
@@ -93,7 +93,7 @@ For each eligible trade the survey plans up to 32 real addresses at even interva
 | 78 | bikes | 173 | 163 | bikes | 32 | 1 | 1 |
 | 79 | department | 173 | 173 | clothes | 32 | 8 | 32 |
 | 80 | copyshop | 161 | 161 | copyshop | 32 | 1 | 1 |
-| 81 | books | 160 | 160 | books | 32 | 1 | 9 |
+| 81 | books | 160 | 160 | books | 32 | 11 | 6 |
 | 82 | pets | 160 | 160 | pets | 32 | 1 | 8 |
 | 83 | cosmetics | 158 | 158 | cosmetics | 32 | 1 | 1 |
 | 84 | gas | 153 | 153 | – | – | – | – |

@@ -1,3 +1,4 @@
+import {bookshop} from './bookshop.js';
 import {provisionMarket} from './provision-market.js';
 import {florist} from './florists.js';
 import {bakehouse} from './bakehouses.js';
@@ -521,16 +522,7 @@ const OWN = {
   sushi:riceHouse,
   pizza:sliceShop,
   ...BUSINESS_ROOMS, ...NEIGHBORHOOD_ROOMS, ...dealerPlans,
-  // Books: cases round the walls and back to back down the room, a table of new ones by the door.
-  books(r) {
-    r.floor = '#6b5a48'; r.wall = '#e9e2d2'; r.light = { color: 0xffeccc, power: 58 };
-    for (const side of [-1, 1]) for (let b = 1.7; b + 1.3 < r.depth - .4; b += 1.35) prop(r, 'bookcase', side * (r.half - .18), b + .65, .34, 1.3, 2.1, WOOD, { face: [-side, 0] });
-    for (let b = 4.4; b + 1.3 < r.depth - 2.6; b += 1.35) for (const way of [-1, 1]) prop(r, 'bookcase', way * .19, b + .65, .34, 1.3, 1.6, WOOD, { face: [way, 0] });
-    const span=Math.min(1.8,r.width-3.4), stacks=Math.min(4,Math.floor(span/.28));
-    r.add(0,2.9,span,.9,.78,WOOD);
-    for(let i=0;i<stacks;i++)r.add((i+.5-stacks*.5)*Math.min(.4,span/stacks),2.9,.22,.3,.06+(i%3)*.05,pick(SPINE,r.seed+i),.78,false,'bookStack');
-    backCounter(r, WOOD, Math.min(2.2, r.width - 3));
-  },
+  books:bookshop,
   florist,
   // Bicycles: a row of them nose to tail each side, wheels and helmets on the wall, the stand where they are mended.
   bikes(r) {

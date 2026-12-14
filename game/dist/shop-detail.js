@@ -1,3 +1,4 @@
+import {bookshopDetails,bookFixture} from './book-display.js';
 import {caseCards} from './case-cards.js';
 import {provisionDetails,provisionFixture} from './provision-display.js';
 import {floristDetails,floristFixture} from './flower-display.js';
@@ -109,7 +110,7 @@ function table(m,{a,b,w,d,h,y,color},room) {
 }
 
 function pendants(m,room) {
-  const shade=room.style==='books'?0x274b3b:room.style==='bar'?0xc5793b:0x343f3b;
+  const shade=room.style==='bar'?0xc5793b:0x343f3b;
   for(let b=1.5;b<room.depth-.25;b+=3)for(const side of [-1,1]) {
     const a=side*room.width*.24;
     m.lathe(a,b,[[2.721,.011],[3.02,.011],[3.039,.064],[3.06,.064]],iron,5,8);
@@ -149,7 +150,7 @@ function millwork(m,room) {
       for(const up of [.092,1.144,2.79])m.box(side*(w/2-.068),b,.109,.211,.108,up,dark,1);
       m.box(side*(w/2-.074),b,.116,.212,.016,2.784,brass,5);
     }
-    if(style==='books'||(style==='coffee'&&side<0))continue;
+    if(style==='coffee'&&side<0)continue;
     const posters=style==='coffee'?[13,12,0,15]:style==='clothes'?[8,14,10,11]:
       style==='bakery'?[1,12,13,15]:style==='music'?[11,10,9,8]:[7,14,12,15];
     let i=0;
@@ -159,7 +160,6 @@ function millwork(m,room) {
       if(!blocked)frameArt(m,room,side,b,1.444,1.155,1.188,tile);
     }
   }
-  if(style==='books')for(let i=-1;i<=1;i++)frameArt(m,room,0,i*1.2,1.43,1.02,1.246,[12,9,15][i+1]);
   // Overhead timber and built-up capitals, plus a lit reveal around the
   // storefront. Keep the walking aperture completely clear.
   for(let b=2.96;b<d-.14;b+=3) {
@@ -256,24 +256,6 @@ function coffee(m,room) {
   }
 }
 
-function book(m,t,i) {
-  const {a,b,w,d,h,y}=t, label=8+(i%4), dx=m.right*w*.5, dz=d*.5;
-  const count=Math.max(2,Math.round(h/.029));
-  for(let j=0;j<count;j++) {
-    const z=y+j*h/count;
-    m.box(a,b,w-.004,d-.006,h/count-.005,z,0xe6d6bb);
-    m.box(a,b,w,d,.005,z+h/count-.005,signs[label]);
-    m.box(a-dx,b,.008,d,h/count-.003,z,signs[label]);
-  }
-  const top=y+h+.002;
-  m.quad([a-dx,b-dz,top],[a+dx,b-dz,top],[a+dx,b+dz,top],[a-dx,b+dz,top],0xffffff,0,label);
-  // An outward facing copy behind the stack on a folded stand.
-  const front=b+.24;
-  m.box(a,front+.05,.134,.114,.025,y,walnut,1);
-  m.box(a,front+.013,w,.03,d,y,signs[label]);
-  m.picture(a,front-.005,y+.002,w,d,label);
-}
-
 function knit(m,t) {
   const {a,b,y,color}=t;
   const style=t.more?.sku||'';
@@ -300,7 +282,7 @@ function knit(m,t) {
 }
 
 export function shopDetails(room,y) {
-  const model=roomModel(room,y), loft=!room.finish?.quick && !room.finish?.supper && !room.finish?.bakery && !room.finish?.care && !room.finish?.noodle && !room.finish?.night && !room.finish?.dealer && LOFT_FINISHES.has(room.style);
+  const model=roomModel(room,y), loft=!room.finish?.bookshop && !room.finish?.quick && !room.finish?.supper && !room.finish?.bakery && !room.finish?.care && !room.finish?.noodle && !room.finish?.night && !room.finish?.dealer && LOFT_FINISHES.has(room.style);
   let dishes,clocks;
   const lunch=room.finish?.family,panes=[],turns=[],servings=[],caseSlots=[];
   if(room.finish?.reception==='travel'){
@@ -325,6 +307,7 @@ export function shopDetails(room,y) {
   else if(room.finish?.dealer)dealerDetails(model,room);
   else if(room.finish?.garage)garageDetails(model,room);
   else if(room.finish?.grocer)marketDetails(model,room);
+  else if(room.finish?.bookshop)bookshopDetails(model,room);
   else if(room.finish?.provision)provisionDetails(model,room);
   else if(room.finish?.florist)floristDetails(model,room);
   else if(room.finish?.hotel)hotelDetails(model,room);
@@ -345,7 +328,7 @@ export function shopDetails(room,y) {
   windowReveals(model,room,!loft && !salon && !lunch && room.style!=='bank');
   menuMount(model,room);
   if(room.style==='coffee' && !newBar)coffee(model,room);
-  let bookCount=0;
+  let bagCount=0;
   return {
     // Return true only when this batch supplies the complete fixture. The
     // original plan remains the source of truth for interactions.
@@ -371,6 +354,7 @@ export function shopDetails(room,y) {
       if(room.finish?.dealer && dealerFixture(model,t,room,crystal,turns))return true;
       if(room.finish?.garage && garageFixture(model,t,room))return true;
       if(room.finish?.grocer && marketFixture(model,t,room,crystal,panes))return true;
+      if(room.finish?.bookshop && bookFixture(model,t,room))return true;
       if(room.finish?.provision && provisionFixture(model,t,room,crystal,panes,tickets))return true;
       if(room.finish?.florist && floristFixture(model,t,room,crystal,panes))return true;
       if(room.finish?.hotel && hotelFixture(model,t,room))return true;
@@ -392,9 +376,8 @@ export function shopDetails(room,y) {
       if(t.shape==='chair')chair(model,t);
       else if(t.shape==='stool')stool(model,t);
       else if(t.shape==='table')table(model,t,room);
-      else if(t.shape==='bookStack')book(model,t,bookCount++);
       else if(room.style==='clothes' && t.shape==='shirt')knit(model,t);
-      else if(t.shape==='coffeeBag')coffeeBag(model,t.a,t.b,t.y,(bookCount++)%4);
+      else if(t.shape==='coffeeBag')coffeeBag(model,t.a,t.b,t.y,(bagCount++)%4);
       else return false;
       return true;
     },

@@ -99,7 +99,8 @@ export const SHOP_LIGHT = /* glsl */`
   if(wallSurface){
     vec4 grain=texture2D(uNycNoise,uv*.44);
     pigment*=.80+.24*grain.b+.12*grain.a;
-    if(roomFinish.x>.5 && p.y>1.17 && abs(N.x)>.75 && brickReady) {
+    bool masonry=roomFinish.x==1. || (abs(roomFinish.x)>1.5 && roomFinish.x*p.x>0.);
+    if(masonry && p.y>1.17 && abs(N.x)>.75 && brickReady) {
       vec4 brick=texture2D(brickScan,uv*vec2(.42,-.82));
       float mortar=smoothstep(.56,.63,brick.r);
       pigment*=mix(vec3(.39,.195,.137),vec3(.47,.43,.385),mortar)*exp2(2.75*(brick.r-.46));
