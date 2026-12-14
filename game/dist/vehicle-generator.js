@@ -245,7 +245,12 @@ function loft(d) {
       // in from the belt to the roof, so each window is widest at its foot.
       const g = smooth(d.cowl - .03, d.cowl + .03, x) * (1 - smooth(foot - .03, foot + .03, x));
       const rise = clamp(x < d.peakD ? (yTop - d.cowlY) / Math.max(.1, H - .04 - d.cowlY) : (yTop - footY) / Math.max(.1, H - d.rearDrop - footY));
-      const n = lerp(xb * .98, roofWidth(x), rise ** .7), fit = Math.min(1, cabin / .22), rail = Math.min(.105, cabin * .3);
+      // The A-pillar has to read both face-on and at a shallow angle
+      // from the driver's eye. Bring the two panes around the corner
+      // instead of adding the full roof rail to the windshield surround.
+      const ahead = 1 - smooth(d.header, d.header + .27, x);
+      const n = lerp(xb * .98, roofWidth(x), rise ** .7), fit = Math.min(1, cabin / .22);
+      const rail = Math.min(.105 - .035 * ahead, cabin * .3);
       // Fold the hood sheet between the fender and centre. The two
       // ribs diverge from the lamp corners towards the windscreen.
       const outer=smooth(d.faceRun,d.cowl,x),rear=smooth(foot,L-d.tailRun,x);
@@ -257,7 +262,8 @@ function loft(d) {
         .map(([k,share,dy])=>[w*k,yBelt+cabin*share+dy]);
       // Across the roof: its edge, the edge of the glass, the inside of the band round it, and on to the middle.
       // A panel van's rear doors meet at a seam, so its last point stands just off the middle.
-      const across = [.985, .87, Math.max(.6, .87 - FRIT / Math.max(.2, n)), .6, d.cargo && x >= d.rearD ? .035 / Math.max(.2, n) : .3, 0];
+      const border = .87 + .052 * ahead, seal = FRIT - .016 * ahead;
+      const across = [.985, border, Math.max(.6, border - seal / Math.max(.2, n)), .6, d.cargo && x >= d.rearD ? .035 / Math.max(.2, n) : .3, 0];
       if (across[3] > across[2] - .04) across[3] = across[2] - .12;
       const roof = [[lerp(xb, n, .86), yTop - rail], ...across.map(k => [n * k, yTop - .046 * fit * sample(CROWN, k)])];
       for (let k = 0; k < 7; k++) half.push([lerp(hood[k][0], roof[k][0], g), lerp(hood[k][1], roof[k][1], g)]);

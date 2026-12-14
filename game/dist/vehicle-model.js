@@ -259,7 +259,22 @@ export function createCarMaterial({ instancedPaint = false, bodyPaint = null, do
     // The shell is one sheet thick. Seen from inside the car its back is the cabin's lining, not the paint
     // of the outside showing through: pale cloth under the roof, dark trim on the doors and bulkheads.
     shader.fragmentShader = `varying vec3 vFinish;\nvarying float vLining;\n${shader.fragmentShader}`
-      .replace('#include <color_fragment>', '#include <color_fragment>\nfloat nycOutside = 1.0;\n#ifdef DOUBLE_SIDED\nif ( ! gl_FrontFacing ) { nycOutside = 0.0; diffuseColor.rgb = mix( vec3( .034, .035, .038 ), vec3( .27, .265, .25 ), smoothstep( .45, .8, vLining ) ); }\n#endif')
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        float nycOutside=1.;
+        #ifdef DOUBLE_SIDED
+          if(!gl_FrontFacing) {
+            nycOutside=0.;
+            // The black bonded border continues around the glass inside
+            // the car. Distinguish it from the fabric on the roof rail.
+            float seal=step(.5,vFinish.z)*step(vFinish.x,.115)*step(vFinish.y,.38);
+            float headliner=smoothstep(.43,.89,vLining);
+            vec3 lining=mix(vec3(.022,.023,.027),vec3(.21,.205,.193),headliner);
+            float close=1.-smoothstep(.5,1.55,length(vViewPosition));
+            vec2 uv=vec2(vBodyPoint.x-.75*vBodyPoint.y,vBodyPoint.z+.5*vBodyPoint.y);
+            float cloth=1.+.145*close*(blockHash(floor(uv*568.))-.5);
+            diffuseColor.rgb=mix(lining*cloth,vec3(.006,.007,.009),seal);
+          }
+        #endif`)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nfloat lacquer = vFinish.z * smoothstep(.20, .31, vFinish.x) * (1.0 - smoothstep(.40,.55,vFinish.x)); roughnessFactor = mix(.94, mix(vFinish.x, .235, lacquer), nycOutside); metalnessFactor = nycOutside * mix(vFinish.y, .48, lacquer);')
       // Lacquer on the paint and glass only; trim and rubber stay matt.
       .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.clearcoat *= vFinish.z * nycOutside;');
