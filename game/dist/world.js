@@ -569,14 +569,15 @@ function createCarSet({ name, label, capacity, lit, select, library }) {
     // The player and the cabin occupants need their poses before the
     // camera is placed. Cull only the draw, after the final pose is known.
     // Leave a margin for nearby shadows, reflections and the longest vans.
-    submit(camera=null) {
+    submit(camera=null,hiddenByBlock=null) {
       if(camera)sight.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
       let skipped=0;
       for(let i=0;i<count;i++){
         const j=i*FIELDS;
         bounds.center.set(seen[j],seen[j+1]+1,seen[j+2]);
         bounds.radius=14;
-        const hidden=camera && !sight.intersectsSphere(bounds)?1:0;
+        const hidden=camera && (!sight.intersectsSphere(bounds) ||
+          hiddenByBlock?.(seen[j],seen[j+1]+1,seen[j+2],4.5)) ? 1:0;
         if(culled[i]!==hidden){dirty=true;culled[i]=hidden;}
         skipped+=hidden;
       }

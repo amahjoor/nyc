@@ -82,6 +82,7 @@ import { createFootwork } from './stride-contacts.js';
 import { streetStance } from './street-stance.js';
 import { fitPitchFeet } from './soccer-pose.js';
 import { writeMovements } from './body-moves.js';
+import { streetSight } from './street-sight.js';
 import { createFigures } from './people-figures.js';
 import { createConversationCamera } from './conversation-camera.js';
 import { castWalkStyle, patrolAppearance } from './human-cast.js';
@@ -258,6 +259,7 @@ const noStreetFurniture=[], crowdAhead=new THREE.Vector3();
 let cameraFlashing=false;
 let transportScene;
 // What is at each address (places.js), and the street fronts of those near the player.
+const streetView=streetSight();
 let placeSource=null, storefronts=null, footprints=indexFootprints([]), fronts=[], frontsFor=null, placeTimer=0;
 // The doors that can be walked through near the player, as the radar and the map mark them: fronts with a room behind them, and the subway's stairs.
 let doors=[], doorsFor=null;
@@ -3958,7 +3960,9 @@ function frame(now) {
   // Auxiliary views can look back through the car or out of a mirror.
   const streetCamera=phoneCameraActive()||sim.room||cityView||aerialView?null:camera;
   streetCamera?.updateMatrixWorld();
-  parkedCars?.submit(streetCamera);distantTraffic?.submit(streetCamera);
+  const hiddenByBlock=streetCamera && !sim.subway && !viewOverride && !mapOpen
+    ? streetView(streetCamera.position,footprints,terrainHeight,landscapeRevision,gfx.state?.keyDirection) : null;
+  parkedCars?.submit(streetCamera,hiddenByBlock);distantTraffic?.submit(streetCamera,hiddenByBlock);
   if(playerBody?.clearChaseView){
     const walker=sim.player;
     const confined=walker.mode==='walk' && !viewOverride && !firstPersonActive() && !cityView && !aerialView &&
@@ -4096,7 +4100,7 @@ function frame(now) {
     if(phoneCameraActive())figures?.look(null);
     else{
       camera.updateMatrixWorld();
-      figures?.look(camera,sim.player.armed ? GUN.range+5 : 0);
+      figures?.look(camera,sim.player.armed ? GUN.range+5 : 0,hiddenByBlock);
     }
     crowd.update(paused||mapOpen||traveling?0:dt,{replica:Boolean(onlineCity?.replica),walks:streetscape?.walks()||noStreetFurniture,focus:lit,forward:[ahead.x/flat,ahead.z/flat],hours:gfx.hours,rain:gfx.state.rain,weekday,time:sim.elapsed,junctions:sim.junctions,cars:sim.cars,player:sim.player,playerContacts:!sim.busPassenger,officers:sim.police.officers.concat(sim.police.downOfficers),enclosedSubway:subwayVisit?.enclosed && !aerialView && !cityView});
     for(const bump of crowd.bumps)audio.bump(bump.person,bump.pace,sim.elapsed);

@@ -391,7 +391,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
     entry.mouth?.dispose();
   }
   const frustum=new THREE.Frustum(), projection=new THREE.Matrix4(), inverse=new THREE.Matrix4(), around=new THREE.Sphere();
-  let sight=null, tick=0, shotRange=0;
+  let sight=null, hiddenByBlock=null, tick=0, shotRange=0;
   const submitted=new Map();
   let tracked=null;
   const ready=[];
@@ -458,7 +458,8 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
      * null. With one, somebody more than UNSEEN_BEYOND metres off who is not in the picture, nor near enough to its
      * edge for their shadow to fall into it, is not drawn. Without one, everybody is.
      */
-    look(camera, rangeForShots=0){
+    look(camera, rangeForShots=0, occluded=null){
+      hiddenByBlock=camera?occluded:null;
       shotRange=rangeForShots;
       if(!camera){sight=null;return;}
       sight=frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix,inverse.copy(camera.matrixWorld).invert()));
@@ -482,6 +483,8 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
         else if(ready.length)member=ready[member%ready.length];
         else return false;
       }
+      if (distance>Math.max(NEAR,shotRange) && actor!==tracked && !actor?.talkingTo &&
+          hiddenByBlock?.(x,y+1,z,2.6))return true;
       const entry=types.get(member), to=distance>NEAR ? (distance>DISTANT && entry.distant ? entry.distant : entry.far) : entry.near;
       if(distance<=NEAR && entry.portrait){
         entry.map.dispose();

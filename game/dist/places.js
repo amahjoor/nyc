@@ -387,7 +387,7 @@ const inRing = (ring, x, z) => {
   }
   return inside;
 };
-const inFootprint = (building, x, z) => inRing(building.polygon, x, z) && !(building.holes || []).some(hole => inRing(hole, x, z));
+export const inFootprint = (building, x, z) => inRing(building.polygon, x, z) && !(building.holes || []).some(hole => inRing(hole, x, z));
 
 /** Index building outlines ({ id, polygon, holes }) for queries by point. */
 export function indexFootprints(buildings = [], size = 48) {
