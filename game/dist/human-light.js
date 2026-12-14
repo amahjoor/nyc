@@ -72,6 +72,7 @@ const gaze=/* glsl */`
   vec3 forward=normalize(vec3(angle,1.));
   float a=dot(forward.xy,delta.xy);
   transformed=centre+vec3(delta.xy+forward.xy*(delta.z-a/(1.+forward.z)),delta.z*forward.z-a);
+  vBind=transformed;
 }
 `;
 
@@ -229,35 +230,47 @@ const figureLight=/* glsl */`
     outgoingLight+=vec3(.72,.84,.96)*(.052+.15*day)*(.94*edge+1.75*panel);
   }
   if(vFigure.y==3.) {
-    // The eye texture is darkened by the eyelids in the shadow map.
-    // Restore soft skylight in the opening and retain the cast member's
-    // own iris hue. Work in millimetres, relative to the moving pupil.
+    // The pupil follows the moving iris. Lid shadow and the wet lower
+    // rim belong to the socket, so they stay put as the eye turns.
+    vec2 opening=vec2(abs(vBind.x)-figureEye.x,vBind.y-figureEye.y)*30./max(.02,figureEye.x);
     float r=length(vIris);
-    float socket=(1.-smoothstep(-3.4,4.8,vIris.y))*(1.-smoothstep(9.,15.,abs(vIris.x)));
-    float pupil=1.-smoothstep(1.8,2.65,r);
-    float iris=1.-smoothstep(5.62,6.27,r);
-    float rim=1.-smoothstep(4.57,5.66,r);
+    float shade=1.-smoothstep(-1.75,5.16,opening.y+.012*opening.x*opening.x);
+    float corner=smoothstep(7.4,13.25,abs(opening.x));
+    float socket=shade*(1.-.84*corner);
+    float indoor=step(-.5,vFigure.x);
     float luma=dot(albedo,vec3(.265,.65,.085));
-    float light=.32+.68*day;
+    float light=.33+.67*day+.17*indoor*figureNight;
+    float adapt=1.-day*(1.-.34*indoor);
+    float aa=clamp(.48*fwidth(r),.21,1.39);
+    float radius=1.92+.88*adapt;
+    float pupil=1.-smoothstep(radius-aa,radius+aa,r);
+    float iris=1.-smoothstep(5.81-aa,5.81+aa,r);
+    float rim=1.-smoothstep(4.72,5.92,r);
     float angle=atan(vIris.y,vIris.x);
     float spokes=sin(66.*angle+sin(45.*angle)*1.4+r*1.3);
-    float radial=1.+.17*spokes*(1.-smoothstep(.08,.62,fwidth(r)));
-    vec3 pigment=mix(albedo/max(luma,.034),vec3(1.26,1.07,.9),.35);
-    vec3 stroma=(pigment*.021+albedo*.28+vec3(.007,.004,.002))*radial;
-    stroma=mix(stroma,stroma*vec3(.55,1.26,1.21),smoothstep(1.32,1.84,pigment.r));
-    stroma=mix(vec3(.008,.005,.004),stroma,rim);
+    float radial=1.+.19*spokes*(1.-smoothstep(.08,.62,fwidth(r)));
+    vec3 pigment=mix(albedo/max(luma,.034),vec3(1.26,1.07,.9),.41);
+    vec3 stroma=(pigment*.024+albedo*.31+vec3(.009,.006,.004))*radial;
+    stroma=mix(stroma,stroma*vec3(.49,1.38,1.18),smoothstep(1.27,1.72,pigment.r));
+    stroma=mix(stroma,vec3(dot(stroma,vec3(.3,.58,.12))),.22);
+    stroma=mix(vec3(.009,.006,.005),stroma,rim);
     stroma=mix(stroma,vec3(.0024,.0022,.002),pupil);
-    vec3 white=vec3(.211,.202,.19)*(.16+.65*socket);
-    white*=1.-.83*smoothstep(7.9,13.25,r);
-    white*=1.-.44*smoothstep(2.,5.,abs(vIris.y));
-    vec3 available=mix(white,stroma*(.35+.7*socket),iris);
-    outgoingLight=available*light+min(outgoingLight,available)*.24;
-    // Soft upper reflection from the cornea with paired catchlights.
-    vec2 d=vIris-vec2(1.47,.26);
-    float glint=1.-smoothstep(.2,1.,length(d*vec2(.89,1.12)));
-    glint+=.35*(1.-smoothstep(.085,.52,length(d-vec2(1.24,.22))));
-    float sky=iris*smoothstep(-.8,2.9,vIris.y);
-    outgoingLight+=vec3(.65,.79,.98)*(.032*sky+glint*.84)*(.55+.45*day);
+    vec3 white=mix(vec3(.29,.28,.27),vec3(.17,.095,.074),corner)*(.21+.72*socket);
+    white*=1.-.42*smoothstep(2.3,5.1,abs(opening.y));
+    vec3 available=mix(white,stroma*(.43+.8*socket),iris);
+    outgoingLight=available*light+min(outgoingLight,available)*.21;
+    // A little skylight on a curved cornea, the bright edge of a
+    // window, and a pinpoint at the light-facing side of the eye.
+    vec3 reflection=reflect(-V,N);
+    float sky=smoothstep(-.26,.62,reflection.y);
+    float streak=1.-smoothstep(.0,.19,abs(reflection.y-.18));
+    vec2 d=vIris-vec2(1.47,.61);
+    float glint=1.-smoothstep(.16,.91+aa*.23,length(d*vec2(.89,1.12)));
+    glint+=.34*(1.-smoothstep(.085,.52,length(d-vec2(1.04,.22))));
+    float rimY=opening.y+4.03-.013*opening.x*opening.x;
+    float water=(1.-smoothstep(.03,.38+aa*.22,abs(rimY)))*(1.-corner);
+    vec3 tint=mix(vec3(.68,.81,1.),vec3(.96,.89,.76),indoor);
+    outgoingLight+=tint*(.53+.47*day)*(.026*sky+.031*streak+.066*water+glint*.73);
   }
 }
 `;
