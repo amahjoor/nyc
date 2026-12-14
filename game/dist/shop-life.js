@@ -174,11 +174,14 @@ export function fleeShop(view, actor, delay) {
   actor.robbery = { x:room.x, z:room.z, heading:Math.atan2(sign*room.tx, sign*room.tz) };
   delay ??= .12 + (view.random?.() ?? .5) * .78;
   if(actor.manicure)actor.manicure.contact.stopped=true;
-  actor.escape = { delay, retry:0, path:null };
+  actor.escape = { delay, retry:0, path:null, pace:Math.max(3,Math.min(4.4,3.6*(actor.look?.pace||1.38)/1.38)), speed:0 };
   if (actor.visit) actor.carry = null;
   if (actor.sitting && actor.seat?.path) actor.seat.leaving = true;
+  actor.from=actor.clip || (actor.sitting?null:'idle');
+  actor.fromTime=actor.time||0;
   actor.clip = actor.sitting ? null : 'cower';
-  actor.time = 0; actor.stride = 0; actor.from = null;
+  actor.time = 0; actor.stride = 0;
+  actor.fade=actor.from?1:0;
   if (!delay) planEscape(view, actor);
 }
 
@@ -284,6 +287,24 @@ function planEscape(view, actor, blocker) {
   }
 }
 
+// Keep a moving person at the front of the line. The threshold only has
+// room for one pair of shoulders. Stop short of their approach and let a
+// blocked person relinquish their place if they cannot make progress.
+function thresholdBudget(view,actor,dt,budget){
+  const {plan:r}=view,at=roomLocal(r,actor.x,actor.z);
+  const gap=Math.hypot(actor.x-r.x,actor.z-r.z);
+  if(gap>1.54 || at.b<0)return budget;
+  const lead=view.exiting;
+  if(lead && lead!==actor && !lead.gone && lead.escape?.path?.length &&
+      Math.hypot(lead.x-r.x,lead.z-r.z)<1.64 && roomLocal(r,lead.x,lead.z).b>-.23 && (lead.escape.stalled||0)<.38){
+    const side=Math.abs(at.a+(r.skew||0)*at.b);
+    return Math.min(budget,Math.max(0,gap-.92-Math.min(.5,side*.45)));
+  }
+  if(lead!==actor)actor.escape.stalled=0;
+  view.exiting=actor;
+  return budget;
+}
+
 // Return true only after physically reaching the outside end of the route.
 function advanceEscape(view, actor, dt, player) {
   const escape = actor.escape, room = view.plan;
@@ -324,7 +345,8 @@ function advanceEscape(view, actor, dt, player) {
     actor.stride = 0;
     return false;
   }
-  const budget = 3.6 * dt;
+  escape.speed=Math.min(escape.pace,escape.speed+10*dt);
+  const budget = thresholdBudget(view,actor,dt,escape.speed*dt);
   let left = budget;
   while (left > 0 && escape.path.length) {
     // After sidestepping another witness, aim at the farthest visible point.
@@ -334,6 +356,9 @@ function advanceEscape(view, actor, dt, player) {
       const target = escape.path[i];
       if(view.entry?.stairs && target.b<0)continue;
       if (at.b > 0 && target.b <= 0) {
+        // Finish lining up before cutting across the threshold, even when
+        // a person in front has just stepped to one side.
+        if(Math.abs(at.a+(room.skew||0)*at.b)>.2 && target.b<0)continue;
         const crossing = at.a + (target.a - at.a) * at.b / (at.b - target.b);
         if (Math.abs(crossing) > DOOR / 2 - BODY_RADIUS) continue;
       }
@@ -342,7 +367,13 @@ function advanceEscape(view, actor, dt, player) {
       escape.path.length = i + 1;
       break;
     }
-    const node = escape.path.at(-1), [x,z] = roomPoint(room,node.a,node.b);
+    const node = escape.path.at(-1);
+    const skew=room.skew||0;
+    const approach={a:-skew*.42,b:.42};
+    const align=at.b>0 && node.b<=0 && Math.abs(at.a+skew*at.b)>.2 &&
+      !room.things.some(t=>t.solid && crossesFixture(at,approach,t,BODY_RADIUS));
+    const aim=align?approach:node;
+    const [x,z] = roomPoint(room,aim.a,aim.b);
     const dx = x-actor.x, dz = z-actor.z, d = Math.hypot(dx,dz), step = Math.min(d,left);
     if (d > .0001) {
       const next = roomLocal(room,actor.x+dx/d*step,actor.z+dz/d*step);
@@ -354,26 +385,40 @@ function advanceEscape(view, actor, dt, player) {
       }
       const walked = roomWalkStep(view,actor,x,z,step,undefined,null,body,dt);
       const actual = roomLocal(room,actor.x,actor.z);
-      const skew = room.skew || 0;
       view.door?.push(at.a+skew*at.b,at.b,actual.a+skew*actual.b,actual.b,.25,dt);
       if (!view.entry?.stairs && actual.b <= SIDEWALK_EXIT) return true;
       left -= walked;
       if (Math.hypot(actor.x-x,actor.z-z)>.0001) break;
     }
-    escape.path.pop();
+    if(!align)escape.path.pop();
   }
-  if (!actor.visit && dt > 0) {
-    const speed = (budget-left)/dt;
-    actor.clip = speed > .15 ? 'jog' : 'cower';
-    actor.stride = Math.min(1,speed/3.6);
+  if(!dt)return false;
+  const speed=(budget-left)/dt;
+  escape.stalled=speed<.065?(escape.stalled||0)+dt:0;
+  escape.speed=Math.min(escape.speed,speed);
+  if (!actor.visit) {
+    // Keep a planted foot through a brief pause in the line.
+    actor.clip = speed>.15 || actor.clip==='jog' && escape.stalled<.18 ? 'jog' : 'cower';
+    actor.stride = Math.min(1,speed/escape.pace);
     if (actor.clip === 'jog') actor.time += dt*(speed/3.5-1);
   }
   return !escape.path.length;
 }
 
 export function stepEscape(view, actor, dt, outside, player) {
-  if (actor.gone || !advanceEscape(view,actor,dt,player)) return false;
+  if (actor.gone)return false;
+  const clip=actor.clip,time=actor.time;
+  const arrived=advanceEscape(view,actor,dt,player);
+  if(actor.clip!==clip && !actor.sitting){
+    if(!actor.from || (clip && actor.fade<.5)){
+      actor.from=clip || 'idle';actor.fromTime=time||0;
+    }
+    actor.fade=1;
+  }
+  actor.fade=Math.max(0,(actor.fade||0)-dt*4.6);
+  if (!arrived) return false;
   actor.gone = true;
+  if(view.exiting===actor)view.exiting=null;
   outside?.(actor);
   return true;
 }

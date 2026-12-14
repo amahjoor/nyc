@@ -87,7 +87,9 @@ export function peopleInRoom(view,actor) {
   if(player?.mode==='walk' && !people.includes(player))people.push(player);
   const at=floorAt(view,actor);
   const others=people.filter(p=>p!==actor && !p.gone && Math.abs((p.y??view.floor)-(actor.y??view.floor))<1.6 &&
-    insideWalls(view.plan,at,floorAt(view,p),0));
+    // A shoulder in the door still occupies the pavement on the other side.
+    (Math.abs(at.b)<.9 && Math.abs(at.a+(view.plan.skew||0)*at.b)<1.05 ||
+      insideWalls(view.plan,at,floorAt(view,p),0)));
   const bodyCount=others.length;
   for(let i=0;i<bodyCount;i++){
     const p=others[i];

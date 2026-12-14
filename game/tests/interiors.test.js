@@ -26,6 +26,35 @@ test('skewed entrances keep an open path and all seats have their original fixtu
   }
 });
 
+test('a crowd converging from both sides leaves in single file without catching on a skewed jamb',()=>{
+  for(const hz of [10,15,20,24,30,45,60,90,120])for(const skew of [-.36,0,.45])for(const length of [2,3,4,5,7,9,11]){
+    const dt=1/hz,plan={width:9,depth:7,x:0,z:0,tx:1,tz:0,nx:0,nz:1,things:[],skew};
+    const actors=Array.from({length},(_,i)=>({
+      x:(i%5-(Math.min(length,5)-1)/2)*.85,z:-1.6-Math.floor(i/5),y:0,
+      look:{height:1.72},heading:Math.PI,clip:'idle',time:.63,
+    }));
+    const view={plan,floor:0,actors,door:new ShopDoor()};
+    for(const actor of actors)fleeShop(view,actor,.28);
+    let departed=0,closest=Infinity,widest=0;
+    for(let i=0;i<15*hz && departed<length;i++){
+      view.door.step(dt);
+      for(const actor of actors){
+        if(actor.gone)continue;
+        const {x,z}=actor;
+        stepEscape(view,actor,dt,()=>departed++);
+        if(!i)assert.ok(actor.from==='idle' && actor.fade>0 && actor.fade<1);
+        if(z<0 && actor.z>=0)widest=Math.max(widest,Math.abs(x+(actor.x-x)*z/(z-actor.z)));
+        for(const other of actors)if(other!==actor && !other.gone)
+          closest=Math.min(closest,Math.hypot(other.x-actor.x,other.z-actor.z));
+      }
+    }
+    const where=length+' people, '+hz+'Hz, skew '+skew;
+    assert.equal(departed,length,where);
+    assert.ok(widest<DOOR/2-.27,where);
+    assert.ok(closest>=.66,where);
+  }
+});
+
 test('a diner stays upright when blocked and only lowers onto the seat anchor', () => {
   const person = {x:0,z:0,y:0,heading:Math.PI/2};
   const obstacle = {x:.4,z:0,y:0};
