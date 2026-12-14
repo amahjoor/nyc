@@ -2,14 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {roomModel} from '../dist/room-model.js';
 import {counterSheet} from '../dist/fresh-catch.js';
-import {refrigeratedCase} from '../dist/provision-cases.js';
+import {refrigeratedCase,caseStock} from '../dist/provision-cases.js';
 
 test('a small case still has a mixed counter and each pan gets its own ticket',()=>{
   const model=()=>roomModel({tx:1,tz:0,nx:0,nz:1,x:0,z:0},0,counterSheet);
   for(const sea of [false,true])for(const w of [.82,2.019])for(const face of [[0,-1],[1,0],[-1,0]]){
     const m=model(),glass=model(),tags=[];
     const t={a:0,b:0,face,w:face[0]?.858:w,d:face[0]?w:.858,more:{index:0,seed:2}};
-    refrigeratedCase(m,glass,t,{sea,feature:'#5a2c32',second:'#dbdbdd'},tags);
+    refrigeratedCase(m,glass,t,{sea,provision:sea?'shore':'prime',feature:'#5a2c32',second:'#dbdbdd'},tags);
     assert.equal(tags.length,w>2?4:2);
     assert.equal(tags[0].title,sea?'Market fish':'Sirloin');
     assert.equal(tags[1].title,sea?'Salmon':'Chicken breast');
@@ -28,4 +28,18 @@ test('a small case still has a mixed counter and each pan gets its own ticket',(
       g.dispose();
     }
   }
+});
+
+test('each shop leads with its own selection and covers all four trays in two cases',()=>{
+  const kinds=['prime','village','salumeria','farm','ice','shore','fry','dock'];
+  const lineups=new Set();
+  for(const provision of kinds)for(const seed of [0,256]){
+    for(const n of [2,3,4]){
+      const trays=[0,1].flatMap(j=>Array.from({length:n},(_,i)=>caseStock({provision,seed},j,n,i)));
+      assert.equal(new Set(trays).size,4);
+      assert.notEqual(trays[n-1],trays[n]);
+      if(n===4 && seed===0)lineups.add(trays.slice(0,n).join(','));
+    }
+  }
+  assert.equal(lineups.size,kinds.length);
 });

@@ -13,8 +13,6 @@ const fronts={
   ice:['#035993','#d6e4e3','#d42529','#865331','freight','globe'],
   shore:['#12485b','#69969e','#f7cf65','#80522e','tins','cone'],
 };
-const meat=['steaks','poultry','sausages','sliced'];
-const fish=['whole','fillets','shellfish','catch'];
 const both=[-1,1];
 
 function counter(r,prop,f,start,end,along,at){
@@ -39,8 +37,7 @@ function counter(r,prop,f,start,end,along,at){
       f.desk={a,b,along};
       continue;
     }
-    const stock=(sea?fish:meat)[(index+f.shift)%4];
-    prop('showcase',a,b,w,d,1.257,f.feature,{face,items:sea?'fish':'meat',stock,index});
+    prop('showcase',a,b,w,d,1.257,f.feature,{face,items:sea?'fish':'meat',index});
     index++;
   }
 }

@@ -14,6 +14,25 @@ const goods={
   catch:['On the bone','Catch of the day','Whole fish']
 };
 
+// Each counter leads with the house speciality. Rotate the pans through
+// adjoining cases so even two narrow sections carry the full range.
+const lineups={
+  village:['steaks','sausages','poultry','sliced'],
+  prime:['steaks','poultry','sliced','sausages'],
+  salumeria:['sliced','sausages','steaks','poultry'],
+  farm:['sausages','steaks','poultry','sliced'],
+  shore:['whole','fillets','catch','shellfish'],
+  dock:['catch','shellfish','whole','fillets'],
+  ice:['shellfish','whole','fillets','catch'],
+  fry:['fillets','catch','shellfish','whole']
+};
+export function caseStock(house,index,bins,i){
+  const stock=lineups[house.provision];
+  const step=bins===3?3:2;
+  const dir=house.seed&256?-1:1;
+  return stock[(step*index+dir*i)&3];
+}
+
 export function iceTray(m,f,stock,x,w,v,d,y,n){
   const cold=['whole','catch','fillets','shellfish'].includes(stock);
   const porcelain=cold?aluminium:0xfff6dc;
@@ -70,19 +89,16 @@ function guard(f,glass,h,house){
 // Adjacent modules share the counter but hold independently sized pans.
 export function refrigeratedCase(m,glass,t,house,tickets){
   const f=fixtureFrame(m,t),{box,point,width:w,depth:d}=f;
-  const {index,stock}=t.more,h=.696;
+  const {index}=t.more,h=.696;
   cabinet(f,h,house);
   guard(f,glass,h,house);
   box(0,0,w-.045,d-.073,.032,h+.022,0x656e6d,5);
   box(0,-.373,w-.031,.081,.171,h+.024,aluminium,5);
   for(let i=0;i<4;i++)box(0,-.33,w-.081,.011,.008,h+.127+i*.013,iron);
   const bins=Math.max(2,Math.floor((w-.063)/.46)),pitch=(w-.062)/bins;
-  const available=house.sea?['whole','fillets','shellfish','catch']:['steaks','poultry','sausages','sliced'];
   for(let i=0;i<bins;i++){
     const x=(i+.5-bins*.5)*pitch,n=t.more.seed+i;
-    // Small markets still get a mixed case. Put the first visible fish
-    // next to a salmon fillet, even if there is only one module.
-    const kind=index===0?available[i%4]:available[(available.indexOf(stock)+i+1)%4];
+    const kind=caseStock(house,index,bins,i);
     iceTray(m,f,kind,x,pitch-.007,.012,.666,h+.078,n);
     const choices=goods[kind],title=choices[n%choices.length];
     const z=.336,y=h+.092;
