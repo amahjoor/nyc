@@ -3225,7 +3225,10 @@ function syncScene(dt,controls,fieldApproach) {
       doorDebris?.detach(mesh.userData.detail.doors[i],car,i === 0 ? 1 : -1);
     }
     mesh.userData.missingDoors = car.missingDoors || 0;
-    updateCarVisuals(mesh,car,dt);
+    updateCarVisuals(mesh,car,dt,eyeView && car.id===p.vehicleId ? {
+      clock:gfx.clock,night:gfx.state.sunElevation<0,street:$('street-name').textContent,
+      roads:sim.city.roads,route:activeRoute,guidance:routeGuidance,
+    } : null);
     if(playerBody?.mesh.visible && p.move?.support?.id===car.id){
       fitVehicleHands(playerBody,p,mesh);
       fitVehicleFeet(playerBody,p,car);

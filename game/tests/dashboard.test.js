@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from '../dist/vendor/three.module.min.js';
-import {createCar,createParkedCars} from '../dist/world.js';
+import {createCar,createParkedCars,updateCarVisuals} from '../dist/world.js';
 import {designFor} from '../dist/vehicle-designs.js';
 import {generateVehicle} from '../dist/vehicle-generator.js';
 import {cluster,consoleFace} from '../dist/car-interior.js';
@@ -59,4 +59,44 @@ test('a short pickup keeps both the seats and parcel shelf out of the open bed',
       assert.equal(geometry.boundingBox.min.z>-.5,single);
     }
   }
+});
+
+test('seat dials and street guidance share a single texture with a bounded lifetime',t=>{
+  const old=globalThis.document,labels=[],calls=[];
+  t.after(()=>{if(old===undefined)delete globalThis.document;else globalThis.document=old;});
+  const ctx={fillText:value=>labels.push(String(value)),rotate:a=>calls.push(a)};
+  for(const fn of ['arc','beginPath','lineTo','moveTo','rect','closePath','fill','stroke','fillRect','clip','save','restore','translate','scale']){
+    ctx[fn]=()=>{};
+  }
+  globalThis.document={createElement:()=>({getContext:()=>ctx})};
+  const car={x:2,z:3,angle:1.133,speed:13.4112,controlled:true};
+  const data={clock:'3:14 PM',street:'Prince St',roads:[{width:12,points:[[0,0],[10,4]]}]};
+  const group=new THREE.Group(),mesh=createCar(),detail=mesh.userData.detail;
+  group.add(mesh);
+  updateCarVisuals(mesh,car,.1);
+  assert.equal(detail.panel,undefined);
+  updateCarVisuals(mesh,car,.1,data);
+  const panel=detail.panel,texture=panel.mesh.material.map,version=texture.version;
+  assert.ok(labels.includes('30') && labels.includes('MPH') && labels.includes('Prince St') && labels.includes(data.clock));
+  assert.ok(calls.includes(car.angle));
+  assert.equal(panel.near.length,1);
+  updateCarVisuals(mesh,car,1,data);
+  assert.equal(texture.version,version,'no upload when the needles and road map are still');
+  data.route={points:[[1,2],[4,6]]};
+  data.guidance={nextInstruction:{kind:'right',roadName:'Broadway'},distanceToInstruction:61};
+  updateCarVisuals(mesh,car,.01,data);
+  assert.ok(labels.some(text=>text.includes('Right') && text.includes('200 ft') && text.includes('Broadway')));
+  assert.equal(texture.version,version+1);
+  car.braking=true;car.reversing=true;car.speed=-3;
+  updateCarVisuals(mesh,car,.1,data);
+  assert.ok(labels.includes('R') && labels.includes('BRAKE'));
+  let released=0;
+  texture.addEventListener('dispose',()=>released++);
+  updateCarVisuals(mesh,car,.1);
+  assert.equal(released,1);
+  assert.equal(panel.mesh.parent,null);
+  updateCarVisuals(mesh,car,.1,data);
+  assert.notEqual(detail.panel.mesh.material.map,texture);
+  group.remove(mesh);
+  assert.equal(detail.panel,null);
 });

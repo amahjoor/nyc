@@ -1,3 +1,4 @@
+import {closePanel,updatePanel} from './dashboard.js';
 import {buildCowl,buildDashboard,buildWheel,fitCowl,trimFor} from './car-interior.js';
 import {measureCabin,cabinTransform} from './cabin-fit.js';
 import { batchExterior, fitExterior, poseExterior, releaseCrumple } from './vehicle-detail.js';
@@ -814,7 +815,7 @@ export function createCar({ unit = 'patrol', type = 'sedan', color: tint = 0xbcc
   group.userData.contactShell=built.body;
   const chassis = new THREE.Group();
   const detail = group.userData.detail = fitExterior(chassis, built, model ? modelPaints.get(tint) : carPaint);
-  group.addEventListener('removed', () => releaseCrumple(detail));
+  group.addEventListener('removed', () => { closePanel(detail); releaseCrumple(detail); });
   // Its own number, front and back, unless it is from a state that issues one plate.
   const plates = detail.plates = createPlateMesh(built, plate || plateFor({ id: seed, type, color: '#' + new THREE.Color(tint).getHexString() }));
   chassis.add(plates); group.userData.plate = plates.userData.plate; group.userData.rims = rims;
@@ -881,7 +882,8 @@ export function createCar({ unit = 'patrol', type = 'sedan', color: tint = 0xbcc
 }
 
 /** Pose a +Z-facing car using its physical heading, steering yaw and signed speed. */
-export function updateCarVisuals(mesh, car, dt) {
+export function updateCarVisuals(mesh, car, dt, display=null) {
+  if(display || mesh.userData.detail.panel)updatePanel(mesh.userData.detail,car,dt,display);
   poseExterior(mesh.userData.detail, car);
   mesh.userData.detail.lamps.visible = mesh.userData.detail.plates.visible = !car.destroyed;
   const signal = flashingSide(car);
