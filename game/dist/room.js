@@ -47,6 +47,14 @@ export function roomLocal(room, x, z) {
   return { a: dx * room.tx + dz * room.tz - (room.skew || 0) * b, b };
 }
 
+// The crowd is rendered independently of shop geometry. A visitor out on
+// the pavement is still visible even if their destination is partitioned.
+export function behindPartition(view,actor){
+  if(!view?.partitioned)return false;
+  const r=view.plan;
+  return (actor.x-r.x)*r.nx+(actor.z-r.z)*r.nz<-.045;
+}
+
 /** Keep both the door's swing and the first part of the indoor aisle clear. */
 export function blocksShopEntry(room, fixture) {
   const near = Math.max(0, fixture.b-fixture.d/2), far = Math.min(1.55, fixture.b+fixture.d/2);

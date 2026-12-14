@@ -86,7 +86,7 @@ import { castWalkStyle, patrolAppearance } from './human-cast.js';
 import { carriedItems,createFoodHand,createContainerTosses } from './carried-items.js';
 import { createStreetProps } from './street-props.js';
 import { createPlaceSource, placeName, isOpen, setOpeningHours, joinPlaceSources, indexFootprints, solveFrontages, facilityIndex } from './places.js';
-import { roomPoint, roomLocal, crossesFixture, roomRayDistance, roomUnderFire } from './room.js';
+import { roomPoint, roomLocal, behindPartition, crossesFixture, roomRayDistance, roomUnderFire } from './room.js';
 import { seatApproach, seatEyeOffset, seatHeight } from './seating.js';
 import { beginRegisterTake, updateClerk, registerAction } from './register.js';
 import { fleeShop, inviteCustomer, populateShop, roomOccupantHit } from './shop-life.js';
@@ -3050,6 +3050,7 @@ function syncScene(dt,controls,fieldApproach) {
       }
       actor.suspendCarry=Boolean(actor===view.clerk && view.handoff);
       if(!actor.escape && !actor.reaction)actor.y = view.floor + (actor.sitting ? 0 : actor.lift);
+      if(behindPartition(view,actor))continue;
       extras.push(actor);pedestrians.push(actor);
     }
     if(dt&&started&&!cityView&&!aerialView&&shopOpen(view.plan.place))inviteCustomer(view,crowd.people,sim.elapsed,(shop,price)=>work.sale(shop,price,'customer'),()=>sim.seat);

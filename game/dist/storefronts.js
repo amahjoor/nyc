@@ -17,7 +17,8 @@ import { drawDisplayMarks } from './window-display.js';
 import { punMode } from './business-puns.js';
 import { isOpen, signFor, brandKey, placeName } from './places.js';
 import { bankIdentity, drawBankName } from './bank.js';
-import { cornerFront, roomPoint } from './room.js';
+import { CEILING,cornerFront,roomPoint } from './room.js';
+import {roomsOverlap} from './room-fit.js';
 import { buildRoom } from './interiors.js';
 import { planShopEntrance, treadHeight } from './shop-entrance.js';
 import { buildShopSteps } from './shop-steps.js';
@@ -203,6 +204,16 @@ export function createStorefronts({ createCanvas = () => document.createElement(
     }
     view.group.userData.dispose(); rooms.delete(view.plan.place.id);
   }
+  // A tiny corner may have two valid entrances but too little depth to
+  // divide. Keep both visits live. Only one set of fixtures belongs in
+  // the player's room, even when the camera also sees a street window.
+  function partition(view){
+    const hidden=!!active && active!==view && Math.abs(active.floor-view.floor)<CEILING &&
+      roomsOverlap(active.plan,view.plan);
+    if(view.partitioned===hidden)return;
+    view.partitioned=hidden;
+    view.group.visible=!hidden;
+  }
   function ensure(front, plan = null) {
     let view = rooms.get(front.place.id);
     if (view) return view;
@@ -215,6 +226,7 @@ export function createStorefronts({ createCanvas = () => document.createElement(
     view = { plan, front, group, floor, entry, groundAt, door: group.userData.door, actors: [], occupied: new Set() };
     const broken = brokenGlass.get(plan.place.id);
     if (broken) group.userData.setBrokenGlass(broken);
+    partition(view);
     populate?.(view); rooms.set(front.place.id, view);
     return view;
   }
@@ -292,6 +304,7 @@ export function createStorefronts({ createCanvas = () => document.createElement(
       if(walker && treadHeight(entry.stairs,walker.x,walker.z)!==null)continue;
       removeSteps(entry);entries.delete(id);
     }
+    if(active)for(const view of rooms.values())partition(view);
     table.needsUpdate = true;
   }
   // Logos fetched to this machine, by chain: { image, width, height, background }. Empty unless build-logos.mjs has been run.
@@ -334,6 +347,7 @@ export function createStorefronts({ createCanvas = () => document.createElement(
       if (active) { active.group.userData.indoors.value = 0; active.group.name = 'Through the windows of ' + active.plan.name; }
       closingDoor = !view && pendingClose ? active : null;
       active = view;
+      for(const room of rooms.values())partition(room);
       if (active) { active.group.userData.indoors.value = 1; active.detail=true;active.group.userData.setSceneDetail(true); active.group.name = 'Inside ' + active.plan.name; }
       if (!windowsVisible) floorRevision = -1;
     },

@@ -1,5 +1,5 @@
 import test from 'node:test';
-import { cornerFront, roomPoint } from '../dist/room.js';
+import { behindPartition,cornerFront,roomPoint } from '../dist/room.js';
 import { DISPLAYS } from '../dist/window-display.js';
 import assert from 'node:assert/strict';
 import * as THREE from '../dist/vendor/three.module.min.js';
@@ -249,6 +249,31 @@ test('corner measurements meet the room on a skewed return at both ends', () => 
       assert.ok(Math.hypot(x - ret.x - end * ret.tx * ret.width / 2, z - ret.z - end * ret.tz * ret.width / 2) < 1e-7);
     }
   }
+});
+
+test('two very close corner tenants keep both doors, with their fixtures and occupants on the correct side',()=>{
+  const scene=new THREE.Scene(),store=createStorefronts({scene,createCanvas:canvas,roomFor:front=>planRoom(front),floorFor:()=>3});
+  const front=(x,z,tx,tz,nx,nz,id)=>({x,z,tx,tz,nx,nz,width:7,place:{name:id,id,kind:'clothes',group:'shop',x,z}});
+  const a=store.prepare(front(5,0,1,0,0,-1,'Spring'));
+  const next=store.prepare(front(12,0,1,0,0,-1,'Next'));
+  store.setActive(a);
+  const b=store.prepare(front(0,5,0,1,-1,0,'Mercer'));
+  const marked={x:2,z:5};
+  b.actors.push(marked);
+  assert.equal(a.group.visible,true);
+  assert.equal(next.group.visible,true);
+  assert.equal(b.group.visible,false);
+  assert.equal(behindPartition(b,marked),true);
+  assert.equal(behindPartition(b,{x:-1,z:5}),false);
+  store.setActive(b);
+  assert.equal(behindPartition(b,marked),false);
+  assert.equal(b.group.visible,true);
+  assert.equal(a.group.visible,false);
+  store.setActive(null);
+  assert.equal(a.group.visible,true);
+  assert.equal(b.actors[0],marked);
+  assert.equal(store.get('Mercer'),b);
+  for(const view of [a,b,next])view.group.userData.dispose();
 });
 
 test('a corner carries one tenant and one room around both street faces', () => {

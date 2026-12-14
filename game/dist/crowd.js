@@ -27,7 +27,7 @@ import { trafficAtHeight } from './road-level.js';
 import { PedestrianGrid, clearTravel, hasStandingRoom, limitPedestrianStep, localWalkRoute, pedestrianRadius, recoverStandingRoom, walkTowards } from './pedestrian-motion.js';
 import { allocateWalkers } from './walk-demand.js';
 import { createStreetPopulation } from './street-population.js';
-import { roomLocal } from './room.js';
+import { behindPartition,roomLocal } from './room.js';
 import { countedSidewalkDensity, plazaVisitorsPerMetre } from './times-square-crowd.js';
 import { OUTFITS, WALKING_PACE } from './citylife.js';
 import { drawTone } from './demographics.js';
@@ -1907,7 +1907,7 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
           if(Math.abs(person.x-focus.x)<14 && Math.abs(person.z-focus.z)<14)passingCue(person,others,dt);
           else if(person.nearPass)person.nearPass=null;
         }
-        if(context.enclosedSubway){person.drawn=-1;continue;}
+        if(context.enclosedSubway || behindPartition(person.visit?.view,person)){person.drawn=-1;continue;}
         const look = person.look, grow = Math.min(1, person.age * 3);
         const moving = person.state === 'down' || person.visit?.wait > 0 || person.robbery?.blocked || (person.escape && !person.escape.path)
           ? 0 : Math.min(1,(person.gaitSpeed ?? look.pace)/.6);
