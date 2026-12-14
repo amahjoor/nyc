@@ -111,3 +111,11 @@ export function keptEdition(sku){
   }
   return collection.get(sku);
 }
+
+export function favoriteGift(sim,sku=sim.favoriteGift){
+  return sim.purchases?.[sku]>0 ? keptEdition(sku) : undefined;
+}
+
+export function collectedGifts(sim){
+  return Object.keys(sim.purchases||{}).reverse().map(sku=>favoriteGift(sim,sku)).filter(Boolean);
+}

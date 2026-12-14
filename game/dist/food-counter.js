@@ -6,6 +6,7 @@ import { handheld } from './food-dishes-handheld.js';
 import { sweets } from './food-dishes-sweets.js';
 import { menuFor,plateStyle } from './menu.js';
 import { startCounterOrder } from './facility-visits.js';
+import { collectedGifts,favoriteGift } from './city-gifts.js';
 import { sharedShopPreview } from './shop-preview.js';
 import { openTableService } from './table-service.js';
 import { withinCheckoutReach } from './checkout-model.js';
@@ -27,7 +28,12 @@ function paymentNote(bag,place){
 export function counterInReach(sim){
   return withinCheckoutReach(sim.room?.register,sim.room);
 }
-function foodPreview($){
+function previewModel(item){
+  if(!item || item.model==='keepsake')return item;
+  const carry=heldFood(item);
+  return carry?{...item,model:'serving',carry}:null;
+}
+function productPreview($){
   const el=$('shop-preview'),status=$('mirror-status');
   let mirror,current,timer;
   function close(){clearTimeout(timer);current=null;mirror?.close();el.hidden=true;}
@@ -35,14 +41,14 @@ function foodPreview($){
     if(!item){close();return;}
     if(current===item)return;
     clearTimeout(timer);current=item;
-    const carry=heldFood(item);
-    if(!carry){close();return;}
+    const model=previewModel(item);
+    if(!model){close();return;}
     el.hidden=false;status.textContent='Loading…';
     try{
       mirror=sharedShopPreview($('shop-mirror'));
       $('mirror-left').onclick=()=>mirror.rotate(-.32);$('mirror-right').onclick=()=>mirror.rotate(.32);
       $('mirror-closer').onclick=()=>mirror.zoom(1.18);$('mirror-farther').onclick=()=>mirror.zoom(1/1.18);
-      mirror.show({...item,model:'serving',carry},null).then(()=>{
+      mirror.show(model,null).then(()=>{
         if(current===item)status.textContent=(fromMenu?(item.preparation||item.name)+' · ':'')+'Drag to rotate · Scroll to zoom';
       }).catch(()=>{if(current===item)status.textContent=item.size||'';});
     }catch{el.hidden=true;}
@@ -50,14 +56,14 @@ function foodPreview($){
   function focus(row){
     const item=groceries[row.item?.product]||row.item;
     clearTimeout(timer);
-    if(!item || !heldFood(item)){close();return;}
+    if(!previewModel(item)){close();return;}
     timer=setTimeout(()=>{show(item,true);document.activeElement?.closest?.('#interaction-options button')?.scrollIntoView?.({block:'nearest'});},100);
   }
   return {show,options:{onFocus:focus,onRotate:angle=>mirror?.rotate(angle),onClose:close}};
 }
-export const foodPreviewOptions=$=>foodPreview($).options;
+export const foodPreviewOptions=$=>productPreview($).options;
 function inspect(ctx,item,rows,back,available,message){
-  const preview=foodPreview(ctx.$);
+  const preview=productPreview(ctx.$);
   const {onRotate,onClose}=preview.options;
   ctx.interaction.openList(item.name,[...rows,{name:'Back',run:back}],row=>row.run(),{message,available,onRotate,onClose});
   preview.show(item);
@@ -92,6 +98,29 @@ function inventoryIcon(item,source){
   return '🍛';
 }
 
+function keepsakes(ctx,back,selected=0){
+  const {sim,$,save,interaction}=ctx;
+  const owned=collectedGifts(sim);
+  const rows=owned.map(item=>({item,name:item.name,note:sim.favoriteGift===item.sku?'On display':'× '+sim.purchases[item.sku]}));
+  rows.push({name:'Back to inventory'});
+  interaction.openList('Keepsakes',rows,({item})=>{
+    if(!item)return back();
+    const active=sim.favoriteGift===item.sku;
+    const again=()=>keepsakes(ctx,back,owned.indexOf(item));
+    const actions=[{name:active?'Put away':'Put on display',run:()=>{
+      if(!favoriteGift(sim,item.sku))return;
+      sim.favoriteGift=active?undefined:item.sku;
+      sim.doorway?.setKeepsake?.(favoriteGift(sim));
+      save();
+      again();
+    }}];
+    const current=favoriteGift(sim);
+    const note=current && !active?'Replaces '+current.name+' at home and in hotel rooms.':
+      'One keepsake can travel with you between your home and hotel rooms.';
+    inspect(ctx,item,actions,again,()=>Boolean(favoriteGift(sim,item.sku)),note);
+  },{...productPreview($).options,index:selected});
+}
+
 export function openInventory(ctx){
   const {sim,interaction,save,sale}=ctx,bag=sim.shopping;
   const list=()=>{
@@ -110,6 +139,8 @@ export function openInventory(ctx){
       if(item.effect==='pantry')continue;
       rows.push({name:item.name,note:'Unpaid',product:item,item,unpaid:true});
     }
+    const gifts=collectedGifts(sim);
+    if(gifts.length)rows.push({name:'Keepsakes',note:String(gifts.length),run:()=>keepsakes(ctx,list)});
     const message=paymentNote(bag,sim.room?.place) || (rows.length?'':'Your bag is empty.');
     interaction.openList('Inventory',rows,row=>{
       if(row.run){row.run();return;}

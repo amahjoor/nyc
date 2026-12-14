@@ -75,6 +75,7 @@ import { promptTableService } from './table-service.js';
 import { browseShop, changeClothes } from './shop-preview.js';
 import { createStreetLitter } from './street-litter.js';
 import { createStreetScans } from './street-scans.js';
+import { favoriteGift } from './city-gifts.js';
 import { fittedLook, ownedWearables, wearing } from './shop-stock.js';
 import { loadPerson, savePerson } from './human-designs.js';
 import { beforeDrop } from './drop-pose.js';
@@ -1851,6 +1852,7 @@ function restoreProgress() {
       if(Array.isArray(record.weapons))for(const id of record.weapons)sim.acquireWeapon(id);
       sim.shopping.restore(record.shopping);
       if(record.purchases && typeof record.purchases==='object') sim.purchases=Object.fromEntries(Object.entries(record.purchases).filter(([sku,n])=>/^[a-z0-9-]+$/.test(sku) && Number.isSafeInteger(n) && n>0));
+      sim.favoriteGift=favoriteGift(sim,record.favoriteGift)?.sku;
       if(Number.isFinite(record.cash)&&record.cash>=0)sim.cash=Math.min(record.cash,1e8);
       phoneBank.restore(record.bank,sim.cash);
       if(Number.isInteger(record.deliveries)&&record.deliveries>=0)sim.deliveries=Math.min(record.deliveries,1e6);
@@ -1866,7 +1868,7 @@ function saveProgress(entryName) {
   const cab=sim.ownedCab;
   phoneBank.sync(sim.cash,gfx.clock,typeof entryName==='string'?entryName:undefined);
   if(started)phoneBank.sampleBalance(sim.cash,gfx.hours);
-  const value=JSON.stringify({version:1,cash:sim.cash,ownership:ownership.record(),hotels:hotelStays.record(),weapons:sim.weaponSlots.slice(1),bank:phoneBank.record(),deliveries:sim.deliveries,shopping:sim.shopping.record(),purchases:sim.purchases,work:work.record,pizzaShift:pizzaShift?.record||null,cab:cab?{mods:cab.mods||null,color:cab.resprays?cab.color:null}:null});
+  const value=JSON.stringify({version:1,cash:sim.cash,ownership:ownership.record(),hotels:hotelStays.record(),weapons:sim.weaponSlots.slice(1),bank:phoneBank.record(),deliveries:sim.deliveries,shopping:sim.shopping.record(),purchases:sim.purchases,favoriteGift:sim.favoriteGift,work:work.record,pizzaShift:pizzaShift?.record||null,cab:cab?{mods:cab.mods||null,color:cab.resprays?cab.color:null}:null});
   if(value===savedEarnings)return;
   savedEarnings=value;
   try{localStorage.setItem(SAVE_KEY,value);}catch{/* Earnings remain for the current session. */}

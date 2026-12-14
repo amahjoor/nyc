@@ -82,6 +82,7 @@ import { promptTableService } from '../dist/table-service.js';
 import { browseShop, changeClothes } from '../dist/shop-preview.js';
 import { createStreetLitter } from '../dist/street-litter.js';
 import { createStreetScans } from '../dist/street-scans.js';
+import { favoriteGift } from '../dist/city-gifts.js';
 import { fittedLook, ownedWearables, wearing } from '../dist/shop-stock.js';
 import { castWalkStyle, patrolAppearance } from '../dist/human-cast.js';
 import { carriedItems,createFoodHand,createContainerTosses } from '../dist/carried-items.js';
@@ -423,7 +424,7 @@ async function bootHarness({ stored = null, displayStored = null, unavailableSto
     updateChaseHeight, clearTraffic, seesStreet, renderEnclosedShop, doorwayFraming, createRoomCamera, MERCER_STREET, mercerShops, neighborhoodShops, cabinSeatPoint, createRearView, placeDriverCamera, throughDoorCamera, seatPlayer, fitDoorPose, doorwayRoot, cabinVisit, createCityGround, worldToGeographic, atlasZoomFor, createRoadStream, nearestStreet, localDestinations, createCityNavigation,
     createStreetDetail:(manifest,options)=>createStreetDetail(manifest,{...options,now:()=>timestamp}),
     renderStats, performanceName, availableCents, formatMoney, payFor, purchaseLimit, vehicleHandling, ...vehicleDetail, ...vehicleDamage, createCarSmoke, createCentralPark, GUN, carTop, setCarShell, nearestShotActor, shotObstruction, shotPose, traceShopShot, beforeDrop, fitCarExit, fitFallPose, fitPitchFeet, shared,
-    fingerPose, pinchOffset, setHandSource, isOpen, setOpeningHours, roomPoint, roomLocal, behindPartition, crossesFixture, roomRayDistance, roomOccupants, roomUnderFire, seatApproach, seatEyeOffset, seatHeight, beginRegisterTake, updateClerk, registerAction, fleeShop, inviteCustomer, populateShop, roomOccupantHit, createHumanShop:(meta,options)=>createHumanShop(meta,{...options,base:'./human/'}), createHumanMesh, createMotion, createAnimator, fitPose, streetStance, createFootwork, fitJump, beforeBrace, fitBrace, coffeeVessel, fitDrink, gripOffsetFor, writeMovements, streetSight, createFigures, loadPerson, savePerson, foodPreviewOptions,openFoodCounter,openInventory,stepCounterOrder,promptTableService,browseShop, changeClothes, ownedWearables, wearing, createStreetLitter, createStreetScans, fittedLook, patrolAppearance, carriedItems,createFoodHand,createContainerTosses,
+    fingerPose, pinchOffset, setHandSource, isOpen, setOpeningHours, roomPoint, roomLocal, behindPartition, crossesFixture, roomRayDistance, roomOccupants, roomUnderFire, seatApproach, seatEyeOffset, seatHeight, beginRegisterTake, updateClerk, registerAction, fleeShop, inviteCustomer, populateShop, roomOccupantHit, createHumanShop:(meta,options)=>createHumanShop(meta,{...options,base:'./human/'}), createHumanMesh, createMotion, createAnimator, fitPose, streetStance, createFootwork, fitJump, beforeBrace, fitBrace, coffeeVessel, fitDrink, gripOffsetFor, writeMovements, streetSight, createFigures, loadPerson, savePerson, foodPreviewOptions,openFoodCounter,openInventory,stepCounterOrder,promptTableService,browseShop, changeClothes, ownedWearables, wearing, createStreetLitter, createStreetScans, favoriteGift, fittedLook, patrolAppearance, carriedItems,createFoodHand,createContainerTosses,
     createSkateParks, addSkatePlaces, skateArrival, createSportsCourts, addCourtPlaces, createStatueOfLiberty, STATUE, castWalkStyle, Landscape, RoadPilot, AbortSignal, createGraphics, createStreetLife, createCityBirds, createWater, WATER_LEVEL, BOARDINGS, TRANSPORT, transportDestination, TransportFleet, createTransportScene, setVehicleLamps, OFFICER_LOOK, createPoliceScene, createCityLife, manhattanCore, createStreetSigns, createCrowd, dress, seeded, KIT, createStreetProps, createPlaceSource, placeName, joinPlaceSources, indexFootprints, solveFrontages, createStorefronts, createInteraction, createATM, CityRides, PhoneBank, createPhoneHand, createPhone, describePlace, createFleet, createVehicleMeshLibrary, designFor, createSwitchShot, createPickerFlight, createTileStore, offersAt, shopRows, planRoom, buildRoom, roomKind, hasRoom, doorBlips, plateFor, createDemographics, characterAt, createTransitNetwork, busClock, busFare, createStreetBuses, clockTime, createBuses, createBusStops, createSheds, planSheds, createShedMesh, createDining, planDining, createDiningMesh, planStands, vendorOf, createStandMesh, createCollection, planTrash, createTrashMesh, aboveTheStreet, indexBikeLanes:trackBikeLanes, createLaneMarkings, bikeLaneParking, createBikeTraffic, cycleBalance, fitCyclist, PEDAL_PERIOD, createSkateboard, createBikeShare, planBikeDocks, createBikeDocks, menuFor, createSubway, createSubwayEntrances, SUBWAY_LAYER, FARE, indexKerbs, snapToKerb, grindCurb, formatDistance,
     // Bundled survey cells only: these tests stay offline.
     createStreetscape:options=>createStreetscape({...options,live:false,now:()=>timestamp}),
@@ -2762,6 +2763,35 @@ test('the interaction menu handles grocery checkout and reopens the saved purcha
     assert.equal(sim.shopping.inventory[slot.id],undefined);
     assert.equal(app.elements.get('phone').hidden,false);assert.equal(app.elements.get('phone-bank').hidden,false);
   }finally{app.close();}
+});
+
+test('inventory inspects purchased keepsakes, saves one display and puts it away without another charge',async()=>{
+  const purchases={'nyc-train':2,'nyc-taxi':1,'nyc-folio-90':1,'crew-navy':1};
+  let stored=JSON.stringify({version:1,cash:32,purchases,favoriteGift:'nyc-journal-1'});
+  for(const puttingAway of [false,true]){
+    const app=await bootHarness({stored});
+    try{
+      app.click('start-button');app.click('view-button');app.frames(2);
+      const sim=app.simulation(),options=app.elements.get('interaction-options');
+      assert.equal(sim.favoriteGift,puttingAway?'nyc-train':undefined);
+      app.key('KeyI');app.key('KeyI',false);
+      const row=name=>options.children.find(b=>b.children[0].textContent===name);
+      row('Keepsakes').click();
+      assert.equal(options.children.length,3);
+      assert.equal(row('Stainless subway car').children[1].textContent,puttingAway?'On display':'× 2');
+      row('Stainless subway car').click();
+      row(puttingAway?'Put away':'Put on display').click();
+      assert.equal(sim.favoriteGift,puttingAway?undefined:'nyc-train');
+      stored=app.storage.get('nyc-after-hours-v1');
+      const save=JSON.parse(stored);
+      assert.equal(save.favoriteGift,sim.favoriteGift);
+      assert.deepEqual(save.purchases,purchases);
+      assert.equal(save.cash,32);
+      row('Back to inventory').click();
+      assert.ok(row('Keepsakes'));
+      assert.equal(app.errors.length,0,app.errors[0]?.stack);
+    }finally{app.close();}
+  }
 });
 
 test('inventory shows icons for saved groceries, meals, legacy drinks and leftovers',async()=>{
