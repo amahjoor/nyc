@@ -453,6 +453,7 @@ class CityStream {
       cityLocalMercator: { value: new THREE.Vector4() }, cityUseLocalMercator: { value: false } };
     this.material.onBeforeCompile = (shader, renderer) => {
       bindCitySurface(shader, renderer, 'brick');
+      bindCitySurface(shader, renderer, 'masonry', 'uMasonry', 'uMasonryReady');
       bindCitySurface(shader, renderer, 'window-rooms', 'uWindowRooms', 'uWindowRoomsReady');
       Object.assign(shader.uniforms, this.orthoUniforms);
       shader.vertexShader = 'varying vec2 vCityXZ; varying float vCityRoof;\n' + shader.vertexShader;

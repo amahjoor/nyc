@@ -7,6 +7,7 @@
 // result in the fragment stage. Nearby facade-depth meshes use this same bay
 // layout and glass shading for recessed windows and projecting ironwork.
 
+import { MASONRY_GLSL } from './masonry.js';
 import { CITY_SURFACE_GLSL } from './city-materials.js';
 import { DISPLAYS, DISPLAY_GLSL } from './window-display.js';
 import { airports } from './airport-data.js';
@@ -431,8 +432,9 @@ float nycHash13( vec3 p ) {
 	return fract( ( p.x + p.y ) * p.z );
 }
 
+${MASONRY_GLSL}
 // Wall surface between the windows.
-vec3 nycWall( int material, vec3 base, vec2 at, vec2 pixel, float seed, out float roughness, out vec2 relief ) {
+vec3 nycWall( int material, bool plinth, vec3 base, vec2 at, vec2 pixel, float seed, out float roughness, out vec2 relief ) {
 	relief = vec2( 0.0 );
 	float size = max( pixel.x, pixel.y );
 	// Weathering: broad tonal drift, and streaks that run down the wall.
@@ -441,7 +443,9 @@ vec3 nycWall( int material, vec3 base, vec2 at, vec2 pixel, float seed, out floa
 	vec3 color = base * ( 0.76 + 0.42 * drift ) * ( 0.85 + 0.25 * streak );
 	color *= mix( 0.58 + 0.22 * drift, 1.0, smoothstep( 0.0, 1.75, at.y + 0.45 * streak ) );
 	roughness = 0.9;
-	if ( material == NYC_MAT_BRICK ) {
+	if ( plinth ) {
+		color = nycAshlar( color, at, pixel, vec2( 1.26, 0.432 ), seed, streak, roughness, relief );
+	} else if ( material == NYC_MAT_BRICK ) {
 		float close = 1.0 - smoothstep( 0.008, 0.03, size );
 		if ( uCitySurfaceReady ) {
 			// Fourteen courses in the source patch. Carry its chipped edges
@@ -462,23 +466,18 @@ vec3 nycWall( int material, vec3 base, vec2 at, vec2 pixel, float seed, out floa
 		} else color = mix( color, vec3( 0.5, 0.48, 0.44 ), 0.16 );
 		if ( !uCitySurfaceReady ) roughness = 0.93;
 	} else if ( material == NYC_MAT_STONE ) {
-		float course = floor( at.y / 0.62 );
-		float column = at.x / 1.25 + 0.5 * mod( course, 2.0 );
-		float joint = 1.0 - nycPulse( at.y / 0.62, 0.0, 0.975, pixel.y / 0.62 ) * nycPulse( column, 0.0, 0.988, pixel.x / 1.25 );
-		float close = 1.0 - smoothstep( 0.02, 0.09, size );
-		color *= 1.0 - 0.3 * joint * close;
-		color *= 0.95 + 0.1 * close * nycHash12( vec2( floor( column ), course ) + seed * 37.0 );
 		roughness = 0.8;
+		color = nycAshlar( color, at, pixel, vec2( 1.25, 0.62 ), seed, streak, roughness, relief );
 	} else if ( material == NYC_MAT_SIDING ) {
 		float lap = 1.0 - nycPulse( at.y / 0.125, 0.0, 0.84, pixel.y / 0.125 );
 		color *= 1.0 - 0.32 * lap * ( 1.0 - smoothstep( 0.02, 0.07, size ) );
 		roughness = 0.7;
 	} else if ( material == NYC_MAT_BROWNSTONE ) {
-		float course = 1.0 - nycPulse( at.y / 0.42, 0.0, 0.965, pixel.y / 0.42 );
-		color *= 1.0 - 0.22 * course * ( 1.0 - smoothstep( 0.02, 0.08, size ) );
 		roughness = 0.86;
+		color = nycAshlar( color, at, pixel, vec2( 1.15, 0.42 ), seed, streak, roughness, relief );
 	} else if ( material == NYC_MAT_IRON ) {
 		roughness = 0.55;
+		color = nycEnamel( color, at, pixel, seed, streak, roughness, relief );
 	} else if ( material == NYC_MAT_CONCRETE ) {
 		float board = 1.0 - nycPulse( at.y / 1.2, 0.0, 0.985, pixel.y / 1.2 );
 		color *= 1.0 - 0.2 * board;
@@ -584,7 +583,9 @@ NycFacade nycFacade( vec4 facade, vec4 styleIn, vec3 wallNormal, float facing, v
 	float fromTop = wallTop - v;
 
 	float roughness; vec2 relief;
-	vec3 wall = nycWall( material, wallColor, vec2( u, v ), pixel, seed, roughness, relief );
+	bool plinth = above < 0.0 && !blank && !shop && !glassWall;
+	vec3 tintAtFloor = plinth && C.x >= 0.5 ? mix( wallColor, trimColor, 0.6 ) : wallColor;
+	vec3 wall = nycWall( material, plinth, tintAtFloor, vec2( u, v ), pixel, seed, roughness, relief );
 	result.albedo = wall; result.roughness = roughness; result.metalness = 0.0;
 	result.emissive = vec3( 0.0 ); result.lean = vec3( 0.0 ); result.sun = 1.0; result.shade = 1.0; result.windowTrim = 0.0;
 
@@ -853,12 +854,12 @@ NycFacade nycFacade( vec4 facade, vec4 styleIn, vec3 wallNormal, float facing, v
 			glassReflect = 0.17; glassRough = 0.105;
 		} else {
 			// A plain base course in the trim stone, with smaller windows.
-			result.albedo = mix( wall, mix( wall, trimColor, 0.6 ), step( 0.5, C.x ) ) * 0.92;
+			result.albedo = wall * 0.96;
 			float low = 0.5 * ( 1.0 - windowWidth * 0.8 );
 			float opening = blank ? 0.0 : nycPulse( cellU, low, windowWidth * 0.8, cellPixel.x ) * nycBox( height, 0.34, 0.8, pixel.y / ground );
 			// The entrance: a darker door under a transom, in the middle bay.
 			door = blank ? 0.0 : step( abs( bayIndex - floor( bays * 0.5 ) ), 0.1 ) * nycBox( bayAt, 0.2, 0.8, cellPixel.x ) * nycBox( height, 0.0, 0.72, pixel.y / ground );
-			relief *= ( 1.0 - door ) * ( 1.0 - 0.6 * step( 0.5, C.x ) );
+			relief *= 1.0 - door;
 			// Timber double doors, bronze pulls, a glazed fanlight and panels.
 			vec2 panelAt = vec2( abs(bayAt - 0.5), height );
 			vec2 panelEdge = min( panelAt - vec2(0.032,0.056), vec2(0.25,0.55) - panelAt ) * vec2(bayWidth,ground);
@@ -900,13 +901,10 @@ NycFacade nycFacade( vec4 facade, vec4 styleIn, vec3 wallNormal, float facing, v
 			result.albedo = mix( result.albedo, paint * mix(shaft,moulding,cap), pier );
 			result.shade *= 0.69 + 0.31 * smoothstep( 0.0, 0.46, v );
 			if ( !shop ) {
-				float course = nycPulse( v/0.432, 0.037, 0.936, pixel.y/0.432 );
-				float joint = nycPulse( u/1.26+0.5*mod(floor(v/0.432),2.0), 0.012, 0.98, pixel.x/1.26 );
 				float stone = ( 1.0 - door ) * (1.0 - pier) * (1.0 - glass);
-				result.shade *= 1.0 - 0.44 * (1.0-course*joint) * stone;
 				float ledge = max(nycLine(height,0.325,0.017,pixel.y/storeyHeight),nycLine(height,0.817,0.017,pixel.y/storeyHeight));
 				result.albedo = mix( result.albedo, trimColor*0.73, ledge*stone );
-				result.lean.y += (0.5-fract(v/0.432))*0.82*(1.0-course)*stone*close;
+				relief *= ( 1.0 - pier ) * ( 1.0 - ledge );
 			}
 		}
 	}
@@ -1086,6 +1084,7 @@ if ( vFacadeWall.x > 0.004 ) {
 	#ifdef USE_FOG
 	if ( vFacade.y < 8.0 ) paneEdge = nycShopOpening( nycFacadeWorld, nycWallNormal );
 	#endif
+	vec2 nycFootprint = fwidth( vFacade );
 	NycFacade nycSurface = nycFacade( vec4( vFacade.x, max( vFacade.y, 0.0 ), vFacadeWall ), vStyle, nycWallNormal, faceDirection, nycToEye );
 	// A furnished storefront has its own door and mullions at the surveyed wall.
 	if ( paneEdge > 0.0 ) discard;
@@ -1095,6 +1094,13 @@ if ( vFacadeWall.x > 0.004 ) {
 		nycSurface.albedo = vec3( 0.2, 0.197, 0.19 ) * ( 0.78 + 0.34 * nycPour ) * ( 1.0 - 0.25 * nycForm );
 		nycSurface.shade = 1.0; nycSurface.roughness = 0.93; nycSurface.metalness = 0.0;
 		nycSurface.emissive = vec3( 0.0 ); nycSurface.lean = vec3( 0.0 ); nycSurface.sun = 1.0;
+		if ( uMasonryReady && max( nycFootprint.x, nycFootprint.y ) < 0.09 ) {
+			vec4 concrete = nycMasonrySample( vFacade / 1.8, nycFootprint / 1.8, 0.0 );
+			nycSurface.albedo *= exp2( clamp( ( concrete.r - 0.5 ) * 9.4, -2.5, 0.8 ) );
+			vec2 slope = ( concrete.gb * 2.0 - 1.0 ) * 1.9;
+			nycSurface.lean = vec3( -nycWallNormal.z * slope.x, slope.y, nycWallNormal.x * slope.x );
+			nycSurface.roughness = concrete.a;
+		}
 	}
 	if ( paneEdge > -0.045 ) {
 		nycSurface.albedo = vec3( 0.09, 0.10, 0.11 ); nycSurface.emissive = vec3( 0.0 );

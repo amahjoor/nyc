@@ -97,6 +97,18 @@ test('walls are dressed in the fragment stage, after roof imagery and before lig
   stream.dispose();
 });
 
+test('the building passes share one optional texture for stone and painted iron', t => {
+  const stream = createCityStream(index);
+  t.after(() => stream.dispose());
+  const a = compileHook(stream), b = compileHook(stream);
+  assert.equal(a.uniforms.uMasonry, b.uniforms.uMasonry);
+  assert.equal(a.uniforms.uMasonryReady, b.uniforms.uMasonryReady);
+  assert.notEqual(a.uniforms.uMasonry, a.uniforms.uCitySurface);
+  assert.equal(a.uniforms.uMasonryReady.value, false);
+  assert.equal(a.uniforms.uMasonry.value, null);
+  assert.equal(a.fragmentShader.match(/uniform sampler2D uMasonry;/g).length, 1);
+});
+
 test('survey cutaways follow furnished rooms, streamed floor elevations and room removal', () => {
   const stream = createCityStream(index);
   try {
