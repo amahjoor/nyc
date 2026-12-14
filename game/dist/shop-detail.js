@@ -1,3 +1,4 @@
+import {receptionDetails,receptionFixture} from './reception-detail.js';
 import {fillCase} from './case-dishes.js';
 import {grillDetails,grillFixture} from './grill-detail.js';
 import {supperDetails} from './supper-detail.js';
@@ -313,6 +314,7 @@ export function shopDetails(room,y) {
   else if(room.finish?.dealer)dealerDetails(model,room);
   else if(room.finish?.garage)garageDetails(model,room);
   else if(room.finish?.grocer)marketDetails(model,room);
+  else if(room.finish?.reception)receptionDetails(model,room);
   else if(room.finish?.hall)hallDetails(model,room);
   else if(room.finish?.merchant)wineLights(model,room);
   else if(room.finish?.studio)studioLights(model,room);
@@ -355,6 +357,7 @@ export function shopDetails(room,y) {
       if(room.finish?.dealer && dealerFixture(model,t,room,crystal,turns))return true;
       if(room.finish?.garage && garageFixture(model,t,room))return true;
       if(room.finish?.grocer && marketFixture(model,t,room,crystal,panes))return true;
+      if(room.finish?.reception && receptionFixture(model,t,room))return true;
       if(room.finish?.hall && hallFixture(model,t,room,crystal))return true;
       if(room.finish?.merchant && merchantFixture(model,t,room))return true;
       if(room.finish?.studio && studioFixture(model,t,room))return true;

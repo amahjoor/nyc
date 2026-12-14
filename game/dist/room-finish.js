@@ -220,15 +220,28 @@ function landscape(ctx, x, y, w, h, f) {
 function receptionWall(ctx, room) {
   const w = room.width, f = room.finish, right = room.tx * room.nz - room.tz * room.nx > 0;
   ctx.fillStyle = room.wall; ctx.fillRect(0, 0, w, CEILING);
-  // An arched mural on the seating side and lettering above the receptionist.
-  const artW = Math.min(w * .37, 2.85), x = right ? .22 : w - artW - .22;
-  ctx.save(); ctx.beginPath(); ctx.moveTo(x, CEILING);
-  ctx.lineTo(x, 1.29); ctx.bezierCurveTo(x, -.07, x + artW, -.07, x + artW, 1.29);
-  ctx.lineTo(x + artW, CEILING); ctx.clip(); landscape(ctx, x, .25, artW, CEILING - .25, f); ctx.restore();
-  const cx = right ? (w + artW) / 2 : (w - artW) / 2, lineW = w - artW - .73;
-  inscription(ctx, f.title, cx, .68, lineW, .32, 'Georgia, serif', f.ink);
-  inscription(ctx, f.line.toUpperCase(), cx, 1.05, lineW, .13, 'Arial, sans-serif', f.ink);
-  ctx.fillStyle = f.accent; ctx.fillRect(cx - .21, 1.24, .42, .021);
+  const end=f.side*(right?1:-1);
+  const band=Math.min(w*.64,4.84),left=end>0?w-band:0;
+  ctx.fillStyle=f.accent;
+  ctx.fillRect(left,0,band,CEILING);
+  if(f.panel==='glass'){
+    const pane=band/5;
+    for(let k=0;k<5;k++){
+      ctx.fillStyle=k%2?'rgba(217,244,230,.12)':'rgba(16,55,62,.15)';
+      ctx.fillRect(left+k*pane,0,pane-.012,CEILING);
+    }
+  }
+  if(f.panel==='arch'){
+    const artW=w-band-.26,x=end>0?.13:band+.13;
+    ctx.save();ctx.beginPath();ctx.moveTo(x,CEILING);
+    ctx.lineTo(x,1.29);ctx.bezierCurveTo(x,-.07,x+artW,-.07,x+artW,1.29);
+    ctx.lineTo(x+artW,CEILING);ctx.clip();landscape(ctx,x,.25,artW,CEILING-.25,f);ctx.restore();
+  }
+  const cx=left+band/2;
+  const font=f.panel==='flute'?'Georgia, serif':'Arial, sans-serif';
+  inscription(ctx,f.title,cx,.721,band-.44,.323,font,f.ink);
+  inscription(ctx,f.line.toUpperCase(),cx,1.096,band-.56,.134,'Arial, sans-serif',f.ink);
+  ctx.fillStyle=f.metal;ctx.fillRect(cx-.247,1.269,.494,.018);
 }
 
 function skylinePrint(ctx, x, width) {
@@ -254,23 +267,6 @@ function skylinePrint(ctx, x, width) {
   ctx.restore();
 }
 
-function botanicalPrints(ctx, span, f) {
-  const w = .49, gap = .12;
-  for (let i = 0; i < 3; i++) {
-    ctx.save(); ctx.translate(span / 2 + (i - 1) * (w + gap), 1.04);
-    ctx.fillStyle = '#9f876b'; ctx.fillRect(-w / 2, -.37, w, .74);
-    ctx.fillStyle = i === 1 ? f.feature : '#ece5d3'; ctx.fillRect(-w / 2 + .025, -.345, w - .05, .69);
-    ctx.rotate((i - 1) * .16);
-    ctx.strokeStyle = '#4b6657'; ctx.lineWidth = .012;
-    ctx.beginPath(); ctx.moveTo(-.05, .26); ctx.quadraticCurveTo(.07, .03, .015, -.23); ctx.stroke();
-    for (let j = 0; j < 5; j++) {
-      const side = j % 2 ? 1 : -1;
-      ctx.fillStyle = j % 2 ? '#718879' : '#4f6d5f';
-      ctx.beginPath(); ctx.ellipse(.015 + side * .043, .13 - j * .076, .075, .034, side * -.65, 0, 2 * Math.PI); ctx.fill();
-    }
-    ctx.restore();
-  }
-}
 
 function paintWall(ctx, room) {
   if(room.finish.bakery)return bakeryWall(ctx,room,room.width,0,inscription);
@@ -381,7 +377,6 @@ function paintSide(ctx, room, side, span) {
       inscription(ctx, 'ATM', x, .865, .80, .19, 'Arial, sans-serif', '#36484a');
     }
   }
-  if (room.style === 'waiting' && side < 0 && span > 2.3) botanicalPrints(ctx, span, f);
   if (laundry) {
     ctx.strokeStyle = 'rgba(74,108,109,.19)'; ctx.lineWidth = .012;
     ctx.beginPath();

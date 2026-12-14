@@ -1,3 +1,4 @@
+import {waiting} from './reception.js';
 import { supperClub } from './supper-clubs.js';
 import { luncheonette } from './luncheonettes.js';
 import {coffee} from './cafe-plans.js';
@@ -49,53 +50,6 @@ function bank(r, prop) {
   if (deskB > 4.7 && r.width >= 5.8)
     prop('queueRail', .63, deskB - 1.93, .29, Math.min(2.45, deskB - 3), .91, feature);
   if (r.depth > 6) prop('planter', -r.half + .44, .66, .55, .55, 1.36, '#b3a28c');
-}
-
-const RECEPTIONS = {
-  clinic:  { upholstery: '#54766e', mural: '#a8bba1', line: 'Patient reception' },
-  dentist: { upholstery: '#526e85', mural: '#a8c0c9', line: 'Dental reception' },
-  vet:     { upholstery: '#7b694e', mural: '#c2b891', line: 'Animal care' },
-  massage: { upholstery: '#796574', mural: '#c8acaa', line: 'Reception' },
-  travel:  { upholstery: '#4b7180', mural: '#a1bdcd', line: 'Travel services' },
-};
-
-function waiting(r, prop) {
-  const design = RECEPTIONS[r.place.kind], wood = '#b19576', deskB = r.depth - 1.5;
-  r.wall = '#f1e9db'; r.floor = r.place.kind === 'massage' ? '#b7997a' : '#d0c9b8';
-  r.light = { color: 0xfff1de, power: 65, ceiling: '#efeadd' };
-  r.finish = { floor: r.place.kind === 'massage' ? 'wood' : 'stone', feature: design.mural,
-    ink: '#293e3a', accent: '#b89c76', title: placeName(r.place), line: design.line, zones: [] };
-  const span = Math.min(3.15, r.width * .48), deskA = r.half - .20 - span / 2;
-  prop('serviceDesk', deskA, deskB, span, .76, .97, wood, { trim: '#cab797', top: '#f2eddf' });
-  r.staff(deskA, deskB + .79, 0, -1);
-  prop('deskMonitor', deskA - span * .23, deskB + .13, .46, .21, .40, '#45524f', { y: .97, solid: false, face: [0, 1] });
-  r.add(r.half - .39, deskB + .88, .38, 1, .91, wood);
-  // A standing clipboard on the end leaves the check-in position open.
-  const boardA = deskA + span / 2 - .25;
-  r.add(boardA, deskB, .23, .16, .026, '#756956', .97, false);
-  r.add(boardA, deskB, .21, .046, .28, '#efe9da', .996, false);
-  r.add(boardA, deskB - .025, .10, .012, .028, '#898f87', 1.245, false);
-
-  const rowA = -r.half + .49;
-  for (let b = Math.min(1.48, deskB - .82), i = 0; b < deskB - .42; b += .92, i++) {
-    if (i % 4 === 2) {
-      r.add(rowA, b, .53, .56, .42, wood, 0, true, 'table');
-      r.add(rowA, b - .07, .27, .19, .025, '#c37f5c', .42, false);
-      r.add(rowA, b + .05, .20, .17, .017, '#e7dfbe', .445, false);
-    } else {
-      r.seat(rowA, b, 1, 0, 0, design.upholstery, .61, .57);
-      for (const side of [-1, 1]) {
-        r.add(rowA, b + side * .30, .43, .048, .048, wood, .63, false);
-        r.add(rowA + .14, b + side * .30, .044, .044, .24, wood, .39, false);
-      }
-    }
-  }
-  // The potted tree anchors the quiet side of reception, clear of the staff aisle.
-  prop('planter', -r.half + .50, r.depth - .49, .70, .70, 1.59, '#af775c');
-  if (deskB > 4.5) {
-    r.seat(r.half - .47, 1.65, -1, 0, 0, design.upholstery, .68, 1.25);
-    prop('writingDesk', r.half - .35, 3.12, .58, 1.13, .79, wood, { face: [-1, 0] });
-  }
 }
 
 // Materials, equipment and circulation of the club's public floor.

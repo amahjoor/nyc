@@ -118,7 +118,7 @@ function frontDesk(m,t,room){
   }
 }
 
-function deskScreen(m,t){
+export function deskScreen(m,t){
   const f=fixtureFrame(m,t),{box}=f,h=t.y;
   box(0,.021,.239,.17,.02,h,dark);
   box(0,.046,.056,.034,.241,h+.01,steel,5);
@@ -132,7 +132,7 @@ function deskScreen(m,t){
   for(let k=0;k<4;k++)box(.007,k*.027-.245,.367,.02,.009,h+.017,0x474b50);
 }
 
-function waitingSeat(m,t,finish){
+export function waitingSeat(m,t,finish){
   const f=fixtureFrame(m,t),{box,rod,depth:d,width:w}=f;
   const h=t.h,linked=t.linked,frame=linked?steel:finish.wood;
   const tile=linked?5:1;
