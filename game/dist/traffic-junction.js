@@ -21,7 +21,9 @@ export function linkApproaches(edges){
       edge=onward;
       lanes=Math.min(lanes,edge.lanes);
     }
-    if(count && edge.to.plan && edge.arrives>=0)from.approach={edge,extra,count,lanes};
+    if(count && (edge.to.plan || edge.to.edges.some(n=>n.to!==edge.from && Math.cos(n.angle-edge.angle)<.924))){
+      from.approach={edge,extra,count,lanes};
+    }
   }
 }
 

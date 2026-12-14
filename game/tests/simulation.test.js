@@ -1064,6 +1064,33 @@ test('a signal is visible through short centreline pieces on both sides of the s
   }
 });
 
+test('a booked cab signals and steers through a split approach without skipping a route leg',()=>{
+  for(const cuts of [[4],[6],[9],[19],[34],[4,7,11,16]]){
+    const roads=[street('ave','7 AVE',[[0,400],[0,-400]],18,'yes'),
+      street('st','W 42 ST',[[-400,0],[0,0],...cuts.map(x=>[x,0]),[400,0]],9)];
+    const sim=new Simulation(crossing({roads}));
+    const entry=edgeInto(sim,[400,0],[cuts.at(-1),0]),exit=edgeInto(sim,[0,0],[0,-400]);
+    const legs=cuts.map((x,i)=>edgeInto(sim,[x,0],[cuts[i-1]??0,0])).reverse();
+    const car=lone(sim,entry,64-cuts.at(-1)),plan=legs.at(-1).to.plan;
+    sim.elapsed=plan.offset+plan.lead[0]+plan.green[0]+5+plan.lead[1]+.01;
+    Object.assign(car,{hired:true,speed:10,_cruise:10,_route:[...legs,exit],y:0});
+    let blink,peak=0,brake=0;
+    const seen=new Set();
+    for(let i=0;i<840;i++){
+      const before=car.speed;
+      sim._traffic(car,1/60);
+      sim.elapsed+=1/60;
+      seen.add(car._edge.id);
+      if(car.indicator)blink??=car.x;
+      peak=Math.max(peak,Math.abs(car.lateralAcceleration));
+      brake=Math.max(brake,(before-car.speed)*60);
+    }
+    assert.deepEqual([...seen],[entry,...legs,exit].map(edge=>edge.id));
+    assert.ok(blink>30 && peak<3.2 && brake<2.8);
+    assert.ok(car.z<-24 && !car.indicator && !car._route.length);
+  }
+});
+
 test('drivers brake on approach and a green light releases a stopped queue in sequence', () => {
   const sim = new Simulation(crossing()), plan = sim.junctions[0].plan;
   const edge = edgeInto(sim,[400,0],[0,0]), line = stopDistance(plan,edge.arrives);

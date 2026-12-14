@@ -1,3 +1,5 @@
+import {approachFor,distanceToEnd} from './traffic-junction.js';
+
 // Join the actual offset lane lines. Their intersection can be several
 // metres away from the road node, particularly around divided avenues.
 export function cornerPath(edge,end,next,start,angle){
@@ -62,4 +64,43 @@ export function guideTraffic(car,target,delta,dt){
   const move=(goal-steer)*(1-Math.exp(-10*dt));
   car._steering=steer+Math.max(-1.51*dt,Math.min(1.51*dt,move));
   return Math.tan(car._steering)/wheelbase;
+}
+
+function movement(sim,car,edge,lane,steps,guided){
+  // Inspecting a booked route must not consume any of it.
+  const next=car.hired?car._route[steps]:sim._pickNextEdge(car,edge,lane);
+  if(!next)return null;
+  const diff=next.angle-edge.angle;
+  const angle=Math.atan2(Math.sin(diff),Math.cos(diff));
+  const exit=guided && Math.abs(angle)>=.271 && sim._lanePoint(next,0,sim._laneOnto(edge,next,lane));
+  const arc=exit?cornerPath(edge,sim._lanePoint(edge,1,lane),next,exit,angle):null;
+  return {edge,lane,next,angle,arc,since:sim.elapsed};
+}
+
+// Carry the choice, signal clock and tangent geometry across short
+// unbranched segments. Only consume the turn at its own junction.
+export function planTrafficTurn(sim,car,edge,lane,end,guided){
+  if(car.siren || car._merge){
+    car._turn=car._nextTurn=null;
+    return null;
+  }
+  const threshold=Math.max(23,12+car.speed*car.speed/4.2);
+  const remaining=distanceToEnd(car,edge,end);
+  let turn=car._turn,preview=car._nextTurn;
+  if(preview?.edge===edge && preview.lane===lane){
+    turn=preview;
+    preview=null;
+  }
+  if(turn?.edge!==edge || turn.lane!==lane || car.hired && turn.next!==car._route[0])turn=null;
+  if(!turn && remaining<threshold)turn=movement(sim,car,edge,lane,0,guided);
+  const via=guided && approachFor(car,edge);
+  if(via && (remaining+via.extra<threshold || preview?.edge===via.edge)){
+    const to=Math.min(via.lanes-1,lane);
+    if(preview?.edge!==via.edge || preview.lane!==to || car.hired && preview.next!==car._route[via.count]){
+      preview=movement(sim,car,via.edge,to,via.count,true);
+    }
+  }else preview=null;
+  car._turn=turn;
+  car._nextTurn=preview;
+  return turn;
 }
