@@ -1,3 +1,4 @@
+import { busTop,tryBusClimb,sameBus,stepBusClimb } from './bus-roof.js';
 import { meleeMoves, nextStrike } from './melee-moves.js';
 import { importedSupport,exteriorSupport } from './vehicle-assets.js';
 import { vehicleTop } from './vehicle-generator.js';
@@ -28,6 +29,7 @@ export const GUN = { rounds: 12, gap: .3, reload: 1.7, range: 70 };
 
 /** How high a car stands under a point over it (the roof amidships, the bonnet and the boot at the ends), or null beside it. */
 export function carTop(car, x, z, margin = 0) {
+  if(car.bus)return busTop(car,x,z,margin);
   const dx = x - car.x, dz = z - car.z, sin = Math.sin(car.angle), cos = Math.cos(car.angle);
   const along = dx * sin + dz * cos, across = dx * cos - dz * sin;
   const design=car.identity?.asset?.design;
@@ -122,6 +124,7 @@ export function tryVault(sim) {
   const player = sim.player;
   if (player.mode !== 'walk' || player.reaction || sim.room || player.move || player.grounded === false) return false;
   const dx = Math.sin(player.angle), dz = Math.cos(player.angle), y = Number.isFinite(player.y) ? player.y : 0;
+  if(tryBusClimb(sim))return true;
   const car = sim._nearCar(player.x + dx * .85, player.z + dz * .85, RADIUS, null, y);
   const vehicle=car?.car || sim.cars.find(other=>Math.hypot(other.x-player.x,other.z-player.z)<5 &&
     Math.abs((other.y||0)-y)<1 && carTop(other,player.x+dx,player.z+dz,.15)!==null);
@@ -271,8 +274,13 @@ export function stepMove(sim, dt) {
   } else if (move.kind==='climb' || move.kind==='vault') {
     const t=Math.min(1,move.t/move.T), {from,to,grip,support}=move;
     if(support){
-      const car=sim.cars.find(item=>item.id===support.id);
-      if(!car || Math.abs(car.speed||0)>2.5) {player.move=null;player.grounded=false;return null;}
+      const car=support.bus?sameBus(sim,support):sim.cars.find(item=>item.id===support.id);
+      if(!car || !support.bus && Math.abs(car.speed||0)>2.5) {
+        player.move=null;player.grounded=false;
+        if(support.bus){player.vy=Math.min(0,player.vy);player.velocityX=player.velocityZ=0;}
+        return null;
+      }
+      if(support.bus)support.speed=car.speed||0;
       if(move.kind==='climb'){
         const turn=car.angle-support.angle, c=Math.cos(turn), s=Math.sin(turn);
         for(const pt of [from,to,grip]){
@@ -293,6 +301,9 @@ export function stepMove(sim, dt) {
       player.y=from.y+move.launch*seconds-.5*GRAVITY*seconds*seconds;
       player.vy=move.launch-GRAVITY*seconds;
       player.speed=Math.hypot(to.x-from.x,to.z-from.z)/move.T;
+    } else if(move.bus){
+      stepBusClimb(player,move);
+      player.vy=dt>0?(player.y-y0)/dt:0;
     } else {
       const approach=smooth(t/.27), over=smooth((t-.56)/.40);
       const braceX=grip.x-.34*Math.sin(player.angle), braceZ=grip.z-.34*Math.cos(player.angle);

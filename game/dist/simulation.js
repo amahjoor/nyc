@@ -1,3 +1,4 @@
+import { busUnder,busStance,sameBus,leaveBus } from './bus-roof.js';
 import { designFor } from './vehicle-designs.js';
 import { stepDriverTrip } from './driver-work.js';
 import { meleeMoves, nextStrike, handGroup, strikeContact } from './melee-moves.js';
@@ -937,7 +938,7 @@ export class Simulation {
     this.city = { ...this.city, spawn: target };
     this.cars = [];
     this.police.clear();
-    Object.assign(this.player, { water:null, x: target.x, z: target.z, y: undefined, transportId: null, angle: target.angle, speed: 0, mode: 'walk', board: null, vehicleId: null, velocityX: 0, velocityZ: 0, vy: 0, grounded: true, slide: 0, swing: 0, reaction:null, standing:null });
+    Object.assign(this.player, { water:null, x: target.x, z: target.z, y: undefined, transportId: null, angle: target.angle, speed: 0, mode: 'walk', board: null, vehicleId: null, velocityX: 0, velocityZ: 0, vy: 0, grounded: true, slide: 0, swing: 0, reaction:null, standing:null, move:null, airCarry:null });
     this._seedCars();
     const safe = target.exact ? target : this._findSafePoint(target.x, target.z, PLAYER_RADIUS);
     Object.assign(this.player, { x: safe.x, z: safe.z });
@@ -1895,6 +1896,7 @@ export class Simulation {
     this.player.board = null;
     this.bike = null;
     this._downed = null; this.ending = null;
+    this.player.airCarry=null;this.player.move=null;
     this.player.armed = false; this.player.reloading = 0; this.player.standing = null;
     this.health = 100;
     this.heat = 0;
@@ -2173,7 +2175,7 @@ export class Simulation {
     if(p.inPickup)return;
     if (p.mode === 'skate' && !this.ending) { p.mode='walk'; p.board=null; }
     if(p.mode!=='walk' || this.ending) return;
-    this.seat=null; p.standing=null; p.move=null; p.swing=0; p.armed=false;
+    this.seat=null; p.standing=null; p.airCarry=null; p.move=null; p.swing=0; p.armed=false;
     receiveImpulse(p,vx,vz,options);
   }
 
@@ -2447,7 +2449,7 @@ export class Simulation {
     if (player.reaction) {
       const reaction=player.reaction;
       stepImpulse(player,dt,(actor,x,z)=>this._resolvePosition(x,z,PLAYER_RADIUS,null,actor,true),
-        actor=>this.room ? (this.doorway?.floor ?? this.room.floor ?? 0) : Math.max(carUnder(this,actor.x,actor.z,actor.y)?.top ?? -Infinity, this._sampleSurface?.(actor.x,actor.z,{referenceHeight:actor.y,mode:'walk',transportId:actor.transportId})?.elevation ?? 0));
+        actor=>this.room ? (this.doorway?.floor ?? this.room.floor ?? 0) : Math.max(busUnder(this,actor.x,actor.z,actor.y)?.top ?? -Infinity, carUnder(this,actor.x,actor.z,actor.y)?.top ?? -Infinity, this._sampleSurface?.(actor.x,actor.z,{referenceHeight:actor.y,mode:'walk',transportId:actor.transportId})?.elevation ?? 0));
       player.velocityX=reaction.vx;player.velocityZ=reaction.vz;player.vy=reaction.vy;player.grounded=reaction.grounded;
       player.speed=Math.hypot(reaction.vx,reaction.vz);
       if(reaction.fromHeight && reaction.landingSpeed){
@@ -2475,15 +2477,22 @@ export class Simulation {
       if (this.seat.leaving && this.seat.progress === 0) this.seat = null;
       return;
     }
-    // Standing on a car, the player goes where it goes.
+    // Follow a standing contact in the vehicle frame. Support velocity
+    // is added once, at take-off, and never feeds the footstep clock.
     const stood = player.standing;
-    const supportCar = stood && player.grounded !== false && this.cars.find(car => car.id === stood.id);
+    const supportCar = stood && player.grounded !== false &&
+      (stood.bus?sameBus(this,stood):this.cars.find(car => car.id === stood.id));
     if (stood && (!player.move || player.move.kind==='stomp')) {
       if (supportCar) {
         const turn=supportCar.angle-(stood.angle??supportCar.angle),x=player.x-stood.x,z=player.z-stood.z;
         player.x=supportCar.x+x*Math.cos(turn)+z*Math.sin(turn);player.z=supportCar.z+z*Math.cos(turn)-x*Math.sin(turn);
-        player.angle+=turn; Object.assign(stood,{x:supportCar.x,z:supportCar.z,angle:supportCar.angle});
-      }
+        player.angle+=turn;
+        if(stood.bus){
+          player.y+=supportCar.y-stood.y;
+          stood.y=supportCar.y;stood.speed=supportCar.speed||0;
+        }
+        Object.assign(stood,{x:supportCar.x,z:supportCar.z,angle:supportCar.angle});
+      }else if(stood.bus && player.grounded!==false){leaveBus(player,stood);player.grounded=false;}
       else player.standing = null;
     }
     if (player.cover) {
@@ -2516,8 +2525,8 @@ export class Simulation {
     const running = input.run && !aiming;
     if(input.run || jumping || player.water || player.swing>0)player.stealth=false;
     const topSpeed = player.water ? (running ? 2.45 : 1.75) : player.stealth ? WALK_SPEED*.62 : (aiming ? WALK_SPEED : running ? RUN_SPEED : input.jog ? JOG_SPEED : WALK_SPEED) * (this.pep > 0 ? 1.15 : 1);
-    const desiredX = input.moveX / divisor * topSpeed;
-    const desiredZ = input.moveZ / divisor * topSpeed;
+    const desiredX = input.moveX / divisor * topSpeed + (player.airCarry?.x||0);
+    const desiredZ = input.moveZ / divisor * topSpeed + (player.airCarry?.z||0);
     const air = player.grounded === false;
     const sliding = (player.slide || 0) > 0;
     if (sliding) player.slide = Math.max(0, player.slide - dt);
@@ -2666,16 +2675,19 @@ export class Simulation {
       transportId: player.transportId || null,
     });
     let ground = Number.isFinite(surface?.elevation) ? surface.elevation : (this._sampleSurface ? null : 0);
-    // A car underfoot is ground too.
-    const under = roomFloor === undefined && this.moves && Number.isFinite(player.y) ? carUnder(this, player.x, player.z, player.y) : null;
+    // A vehicle roof can also carry the feet. Never let an overhead
+    // bus lift a pedestrian from another level of a viaduct.
+    const stood=player.standing;
+    const under = roomFloor === undefined && this.moves && Number.isFinite(player.y) ? busUnder(this,player.x,player.z,player.y) || carUnder(this, player.x, player.z, player.y) : null;
     if (under && (ground === null || under.top > ground)) ground = under.top;
     else if (player.grounded !== false) player.standing = null;
     if (player.grounded !== false) {
       if (under && ground === under.top && !jumping && Math.abs(ground - player.y) <= STEP_DROP) {
         player.y = ground;
-        if (player.standing?.id !== under.car.id) player.standing = { id: under.car.id, x: under.car.x, z: under.car.z, angle:under.car.angle };
+        if (player.standing?.id !== under.car.id) player.standing = under.car.bus ? busStance(under.car) : { id: under.car.id, x: under.car.x, z: under.car.z, angle:under.car.angle };
       }
       if (jumping) {
+        if(stood?.bus)leaveBus(player,stood);
         player.vy = player.mode === 'skate' ? (player.board.takeoff||3.25) : JUMP_SPEED;
         player.grounded = false;
         player.y = (Number.isFinite(player.y) ? player.y : ground || 0) + player.vy * dt;
@@ -2683,6 +2695,7 @@ export class Simulation {
         return;
       }
       if (ground !== null && Number.isFinite(player.y) && ground < player.y - (player.mode==='skate' ? .095 : STEP_DROP)) {
+        if(stood?.bus)leaveBus(player,stood);
         player.grounded = false;
         player.transportId = null;
         player.vy = player.mode==='skate' ? -Math.tan(player.board.pitch)*player.speed :
@@ -2707,7 +2720,12 @@ export class Simulation {
     player.vy = 0;
     player.grounded = true;
     player.transportId = surface?.transportId || null;
-    player.standing = under && ground === under.top ? { id: under.car.id, x: under.car.x, z: under.car.z, angle:under.car.angle } : null;
+    player.standing = under && ground === under.top ? under.car.bus ? busStance(under.car) :
+      { id: under.car.id, x: under.car.x, z: under.car.z, angle:under.car.angle } : null;
+    if(player.airCarry && player.standing?.id===player.airCarry.id){
+      player.velocityX-=player.airCarry.x;player.velocityZ-=player.airCarry.z;
+    }
+    player.airCarry=null;
     if (impact > FALL_HURT) {
       this._fallDamage(impact);
       if (impact > 13) this.pushPlayer(player.velocityX*.75,player.velocityZ*.75,{fall:true,rest:.4,impact});

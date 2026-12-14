@@ -16,6 +16,7 @@ export function createStreetBuses({network,timetable,scene,kerb,heightAt,sim,pai
     bus.update(now);
     if(bus.finished || !selected && range(bus.frame,player)>210)return;
     if(!lineUpBus(bus,sim.cars,buses.values()))return;
+    bus.id='citybus:'+key;
     bus.model=pool.pop()||createPassengerBusModel();
     bus.actors=createBusRiders(bus,service.pattern.index+busClock(service.base,0));
     scene.add(bus.model.root);buses.set(key,bus);
@@ -32,6 +33,7 @@ export function createStreetBuses({network,timetable,scene,kerb,heightAt,sim,pai
     get passenger(){return visit;},
     get vehicles(){return buses.values();},
     get roadBuses(){return roadBuses;},
+    vehicle(id){for(const bus of buses.values())if(bus.id===id)return bus;},
     waitFor(service){
       const bus=createScheduledBus(network,service,{kerb,heightAt});
       const now=bus.arrivals[service.k]-3;
@@ -56,10 +58,12 @@ export function createStreetBuses({network,timetable,scene,kerb,heightAt,sim,pai
       let localClock=Boolean(visit);
       roadBuses.length=0;
       for(const [key,bus] of buses){
-        advanceStreetBus(bus,now,dt,bus===visit?.bus,sim.cars,buses.values(),jumped && bus===visit?.bus);
+        const aboard=bus===visit?.bus || player.standing?.id===bus.id || player.move?.support?.id===bus.id || player.airCarry?.id===bus.id;
+        advanceStreetBus(bus,now,dt,aboard,sim.cars,buses.values(),jumped && bus===visit?.bus);
         if(bus.finished || bus!==visit?.bus && range(bus.frame,player)>255){remove(key,bus);continue;}
         bus.actors.update(bus.clock,dt,crowd);
         bus.draw();
+        bus.frame.id=bus.id;bus.frame.bus=true;
         roadBuses.push(bus.frame);
         if(range(bus.frame,player)<85)localClock=true;
       }
@@ -72,6 +76,7 @@ export function createStreetBuses({network,timetable,scene,kerb,heightAt,sim,pai
       }
     },
     streetStep(previous,allowBoard){
+      if(sim.player.move?.support?.bus || sim.player.standing?.bus)return;
       if(visit || sim.player.mode!=='walk' || sim.room || sim.subway || sim.seat)return;
       for(const bus of buses.values()){
         const at=busStreetContact(bus,sim.player,previous,allowBoard && !sim.ending && !sim.player.move && !sim.player.reaction);

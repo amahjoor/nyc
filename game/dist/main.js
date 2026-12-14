@@ -2265,7 +2265,7 @@ function showPlayer(dt,p,floor,eyeView,riding) {
   }
   else if(driving)moves.sample(p.duckAmount>.01?'driveDuck':held,p.duckAmount||sim.elapsed,pose);
   else if(traversing){
-    const phase=p.move.t/p.move.T;
+    const phase=p.move.phase??p.move.t/p.move.T;
     // Keep the gait clock advancing behind the move so the last frame can
     // settle into the pose the player will actually use after the landing.
     traversalPose??=moves.newPose();
@@ -2385,7 +2385,13 @@ function showPlayer(dt,p,floor,eyeView,riding) {
     reachWithHand(playerBody,'r',gripOffset,phoneTarget);
     phoneHand.inPalm(palm,rig.bones[rig.index.get('middle_01_r')].t,mesh);
   }
-  if(traversing && !p.move.support){
+  if(traversing && p.move.support?.bus){
+    const bus=streetBuses?.vehicle(p.move.support.id);
+    if(bus){
+      fitVehicleHands(playerBody,p,bus.model.root);
+      fitVehicleFeet(playerBody,p,bus.frame);
+    }
+  }else if(traversing && !p.move.support){
     const t=p.move.t/p.move.T,grip=p.move.grip;
     const w=Math.max(0,Math.min(1,t/.15,(.72-t)/.18));
     const {bones,rig}=playerBody;
@@ -2396,7 +2402,7 @@ function showPlayer(dt,p,floor,eyeView,riding) {
       reachWithHand(playerBody,side,gripOffset,edge);
     }
   } else if(p.standing && p.grounded){
-    const car=sim.cars.find(c=>c.id===p.standing.id);
+    const car=p.standing.bus?streetBuses?.vehicle(p.standing.id)?.frame:sim.cars.find(c=>c.id===p.standing.id);
     if(car)fitVehicleFeet(playerBody,p,car);
   }
   if(take?.hand && !ending) {
@@ -2531,7 +2537,15 @@ const climbBasis=new THREE.Matrix4(), climbTurn=new THREE.Quaternion(), handTurn
 const wristTarget=new THREE.Vector3(), palmOffset=new THREE.Vector3(), shoulderShift=new THREE.Vector3();
 const gripFrames=new WeakMap(), elbowAway=new THREE.Vector3();
 function findCarGrip(mesh,move,side,width,angle){
-  const sx=Math.sin(angle),sz=Math.cos(angle), pieces=Object.values(mesh.userData.detail.pieces)
+  const sx=Math.sin(angle),sz=Math.cos(angle);
+  if(move.bus){
+    // The ridge is level and follows the transit model's actual yaw.
+    // Store the grip in local space just as for a turning car panel.
+    const offset=side==='l'?width:-width;
+    const point=new THREE.Vector3(move.grip.x+sx*.064+sz*offset,move.grip.y+.009,move.grip.z+sz*.064-sx*offset);
+    return {panel:mesh,point:mesh.worldToLocal(point),normal:new THREE.Vector3(0,1,0)};
+  }
+  const pieces=Object.values(mesh.userData.detail.pieces)
     .filter(panel=>panel.visible && panel.parent.visible);
   const start=move.grip, spread=(side==='l'?1:-1)*width;
   let best=null,score=Infinity;
@@ -2555,7 +2569,7 @@ function findCarGrip(mesh,move,side,width,angle){
   return best;
 }
 function fitVehicleHands(body,p,mesh){
-  const move=p.move, phase=move.t/move.T, mantle=move.kind==='climb';
+  const move=p.move, phase=move.phase??move.t/move.T, mantle=move.kind==='climb';
   const planting=THREE.MathUtils.smoothstep(phase,0,mantle?.191:.16);
   const weight=planting*(1-THREE.MathUtils.smoothstep(phase,mantle?.66:.39,mantle?.856:.54));
   if(!weight)return;
@@ -2697,7 +2711,7 @@ function fitVehicleFeet(body,p,car){
     vehicleFoot.copy(animatedFoot);
     let bendWeight=0,flatWeight=0;
     if(move?.kind==='climb'){
-      const phase=move.t/move.T, lead=side==='r';
+      const phase=move.phase??move.t/move.T, lead=side==='r';
       // Open the knee toward the side while the shin is below the panel.
       // The recorded knee points forward into the door during this part.
       bendWeight=THREE.MathUtils.smoothstep(phase,.10,.25)*(1-THREE.MathUtils.smoothstep(phase,lead?.71:.815,lead?.842:.94));
@@ -2721,7 +2735,7 @@ function fitVehicleFeet(body,p,car){
       carTop(car,vehicleFoot.x+.14*sx,vehicleFoot.z+.14*sz)??-Infinity);
     let surface=beneath();
     if(move?.kind==='climb'){
-      const phase=move.t/move.T,release=side==='r'?.625:.755;
+      const phase=move.phase??move.t/move.T,release=side==='r'?.625:.755;
       const hip=bones[rig.index.get('thigh_'+side)].getWorldPosition(shoulderAt);
       // A fully straight leg has no stable bend plane. Ease into full
       // extension while the trailing foot leaves the pavement so the
