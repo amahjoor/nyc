@@ -9,7 +9,26 @@ function tulip(m,x,z,y,r,az,color){
     const a=i*Math.PI/5+az;
     return [x+Math.cos(a)*r*scale,z+Math.sin(a)*r*scale,y+r*(up+(i%2)*spread)];
   });
-  m.skin([ring(.22,-.45,0),ring(.681,.17,0),ring(.636,.866,.037),ring(.467,1.031,.533)],color,0,false);
+  m.skin([ring(.22,-.45,0),ring(.681,.17,0),ring(.636,.866,.037),ring(.483,1.281,.133)],color,0,false);
+}
+
+// Six overlapping petals cup in toward the central stamens. Use the
+// denser shape for a bouquet held up to the player's eye.
+function tulipCup(m,x,z,y,r,az,color){
+  m.lathe(x,z,[[y-r*.45,r*.102],[y+r*.554,r*.452]],color,0,8);
+  for(let k=0;k<6;k++){
+    const outer=k%2===0;
+    const arc=(u,t)=>{
+      const radius=(outer?.72:.531)*(.284+.732*Math.sin(t*2.341));
+      const phi=az+k*Math.PI/3+u*.806;
+      return [x+r*radius*Math.cos(phi),z+r*radius*Math.sin(phi),
+        y+r*(t*(outer?1.713:1.782)-.411-t*t*(.187*u*u+.05*Math.sin(k)))];
+    };
+    for(let j=0;j<4;j++)for(let i=-2;i<2;i++){
+      const t=j/4,u=i/2;
+      m.quad(arc(u,t),arc(u+.5,t),arc(u+.5,t+.25),arc(u,t+.25),color);
+    }
+  }
 }
 
 // Folded paper opens higher at the back. The tie and cut ends belong to
@@ -26,7 +45,7 @@ export function wrapper(m,x,z,y,r,h,paint){
 
 // Spread stems outward from a narrow waist so that the bunch fits a real
 // bucket. Rotate and vary heights even in ranks of a single cultivar.
-export function bunch(m,x,z,y,h,r,tile,n,angle,detail=8,mixed=false){
+export function bunch(m,x,z,y,h,r,tile,n,angle,detail=8,mixed=false,wrapped=false){
   const size=r*(n>=10?.364:n>=7?.456:.498);
   for(let i=0;i<n;i++){
     const az=angle+i*2.39996+.19*Math.sin(i*11+angle),radial=.883*Math.sqrt((i+.21)/n);
@@ -35,12 +54,13 @@ export function bunch(m,x,z,y,h,r,tile,n,angle,detail=8,mixed=false){
     const kind=mixed&&i%3===0?1:tile;
     const span=size*(.942+.18*Math.sin(i*1.231+angle));
     stem(m,[x+dx*.081,z+dz*.081,y],[a,b,up],.0042,i%3?sage:shadow);
-    if(kind<0)tulip(m,a,b,up,span*.782,az,i%3?0xf59878:0xe4cd43);
+    if(kind<0)(detail===24?tulipCup:tulip)(m,a,b,up,span*.782,az,i%3?0xf59878:0xe4cd43);
     else flower(m,a,b,up,span,kind,Math.PI/2-az,.082+.874*radial,detail);
-    const u=.294+.27*(i%2),pitch=.81+.155*Math.sin(i*4.93);
+    const u=wrapped?.753:.294+.27*(i%2);
+    const pitch=wrapped?.703:.81+.155*Math.sin(i*4.93);
     const t=.081+.919*u;
     leaf(m,x+dx*t,z+dz*t,y+(up-y)*u,Math.PI*.5-az+.292,
-      r*pitch,h*.229,h*.146,r*.23,i%5,3);
+      r*pitch,h*(wrapped?.169:.229),h*.146,r*.23,i%5,wrapped?6:3);
   }
 }
 

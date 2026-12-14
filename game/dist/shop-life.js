@@ -69,6 +69,12 @@ export function populateShop(view, tones) {
   for (const spot of room.staff) person(spot, false);
   if(room.finish?.console)musicians(room,view.actors,view.floor,person,random);
   for(const actor of view.actors){
+    const flowers=actor.spot.bouquet;
+    if(flowers){
+      const [x,z]=roomPoint(room,flowers.a,flowers.b);
+      actor.florist={x,z,y:view.floor+flowers.y,phase:random()*7,period:7.1+random()*1.87,
+        kind:flowers.kind==='nursery'||flowers.kind==='line'?'tulips':'roses'};
+    }
     const board=actor.spot.board;
     if(board){
       const [x,z]=roomPoint(room,board.a,board.b);

@@ -1,3 +1,4 @@
+import {fitFlorist} from './florist-motion.js';
 import {scalpCoverage,cutLocal} from './scalp-shade.js';
 import {createExpressions} from './face-motion.js';
 import {counterShade,counterHands} from './counter-shade.js';
@@ -508,6 +509,8 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
         (job.actor===actor && carry || job.demo.partner===actor);
       const playing=!!(actor?.dj || actor?.dancing) && !actor.serviceOwner && !actor.returning &&
         !actor.escape && !reaction && distance<NEAR && clip==='idle';
+      const arranging=actor?.florist && !actor.serviceOwner && !actor.returning && !actor.escape && !reaction && distance<NEAR &&
+        clip==='idle' && Math.hypot(actor.florist.x-x,actor.florist.z-z)<.725;
       const pressing=actor?.pressing && !actor.serviceOwner && !actor.returning && !actor.escape && !reaction && distance<NEAR &&
         clip==='idle' && Math.hypot(actor.pressing.x-x,actor.pressing.z-z)<.81;
       const repair=actor?.wheel && !actor.serviceOwner && !actor.returning && !actor.escape && !reaction && distance<NEAR &&
@@ -524,14 +527,14 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
         entry.rig && !reaction && (!carry || vessel) && distance<NEAR;
       const words=to.speech && actor && speechPose?.(actor);
       const social=actor && distance<10 && entry.rig && !reaction && !working && !cutting &&
-        !customer && !trial && !playing && !pressing && !reading && !manicure && !hands && !soccerGrip && !actor.escape && (clip==='idle' || sheetSeats[clip])?
+        !customer && !trial && !playing && !arranging && !pressing && !reading && !manicure && !hands && !soccerGrip && !actor.escape && (clip==='idle' || sheetSeats[clip])?
         conversation.cue(actor,member,room,words,speechPartner?.(actor)):null;
       const free=social && cover<0 && (!carry || vessel);
       const passing=entry.rig && !reaction && distance<12 && cover<0 && (!carry || vessel) && actor?.nearPass;
       const check=entry.rig && distance<NEAR && !reaction && !carry && cover<0 && fallCount<capacity &&
         phoneCheck(actor,look,clip,dailyTime,room,free || actor?.escape || from && fade>0 && !gaits.has(from));
       let hatOffset=null,sip=0,drink=null,bite=null,lightXZ=0,lightY=0;
-      if((reaction?.fall || reaction?.brace || working || trial || playing || repair || pressing || shelf || cutting || customer || reading || eating || delivery || manicure || soccerGrip || hands) && entry.rig && fallCount<capacity){
+      if((reaction?.fall || reaction?.brace || working || trial || playing || repair || arranging || pressing || shelf || cutting || customer || reading || eating || delivery || manicure || soccerGrip || hands) && entry.rig && fallCount<capacity){
         const base=motion.sample(reaction?.fall?reaction.clip:reaction?.brace || working && prep.stage!=='carry' || trial || shelf || cutting || delivery?'idle':clip,reaction?.fall?reaction.time:time,fallSample);
         if(working && prep.stage==='carry' && from && fade>0){
           motion.blend(base,motion.sample(from==='walk'?'walk':'idle',fromTime,transition),fade,base);
@@ -571,6 +574,12 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
           monitorFit(entry,pose,matrix,props);
         }
         else if(playing)danceStep(entry.rig,pose,actor.dancing,dailyTime);
+        else if(arranging){
+          const bundle=fitFlorist(entry.rig,pose,actor.florist,matrix,dailyTime);
+          props.add(actor.florist.kind,bundle.point,heading,bundle.rotation);
+          const cutEnds=new THREE.Vector3(0,-.138,0).applyQuaternion(bundle.rotation).add(bundle.point);
+          counterShade(room,cutEnds,.071);
+        }
         else if(pressing){
           const iron=fitPress(entry.rig,pose,actor.pressing,matrix,dailyTime);
           props.add('prepIron',iron.point,heading,iron.rotation);
