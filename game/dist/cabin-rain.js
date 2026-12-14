@@ -29,6 +29,7 @@ function screenGeometry(source){
   const chart=points.map((p,i)=>new THREE.Vector3(p.x/(base+(top-base)*v[i]),v[i],0));
   const geometry=new THREE.BufferGeometry().setFromPoints(points);
   geometry.setAttribute('uv',new THREE.Float32BufferAttribute(chart.flatMap(p=>[p.x,p.y]),2));
+  geometry.setAttribute('windowSide',new THREE.Float32BufferAttribute(new Float32Array(points.length),1));
   geometry.setIndex(indices);
   const goal=new THREE.Vector3(),weights=new THREE.Vector3();
   function at(u,h,raise,out){
@@ -46,6 +47,23 @@ function screenGeometry(source){
     return out.addScaledVector(normal,raise);
   }
   return {geometry,at,size:new THREE.Vector2((base+top)*.5,length)};
+}
+
+// Keep the side windows in metres. A single drop can then run down the
+// full pane, and continues to follow a door as the occupant opens it.
+function sideGeometry(source,side){
+  const position=[],uv=[],faces=[];
+  const a=source.attributes.position;
+  for(const i of source.index.array){
+    const x=a.getX(i),y=a.getY(i),z=a.getZ(i);
+    position.push(x,y,z);
+    uv.push(side===2?-x:z,y);faces.push(side);
+  }
+  const g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.Float32BufferAttribute(position,3));
+  g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+  g.setAttribute('windowSide',new THREE.Float32BufferAttribute(faces,1));
+  return g;
 }
 
 // Coordinates on the chart are -1..1 across the glass and 0..1 up it.
@@ -94,8 +112,9 @@ function makeBlades(screen){
 const rainFragment=/*glsl*/`
   uniform sampler2D tScene,tDepth;
   uniform vec2 uPixel,uSize;
-  uniform float uSaturation,uContrast,uExposure,phase,seconds,drive;
+  uniform float uSaturation,uContrast,uExposure,phase,seconds,drive,wind;
   varying vec2 glass;
+  varying float side;
   ${DISPLAY_ENCODING}
   const float TAU=6.283185307;
   float sinceBlade(vec2 pivot){
@@ -122,7 +141,7 @@ const rainFragment=/*glsl*/`
     q.x+=.024*sliding*sin(3.*rnd.z+seconds*5.);
     q.y*=1.-.42*sliding;
     float intensity=smoothstep(rnd.z-.16,rnd.z+.16,water*.8);
-    float radius=(.036+.121*rnd.y*rnd.y)*(.6+.58*life);
+    float radius=(.054+.137*rnd.y*rnd.y)*(.62+.56*life);
     float growth=smoothstep(0.,.1,life)*(1.-smoothstep(.92,1.,life));
     vec2 n=q/max(.015,radius);
     float d=length(n);
@@ -133,14 +152,23 @@ const rainFragment=/*glsl*/`
   void main(){
     vec2 uv=gl_FragCoord.xy*uPixel;
     if(texture2D(tDepth,uv).x<gl_FragCoord.z-.00004)discard;
-    float since=min(sinceBlade(vec2(${blades[0]})),sinceBlade(vec2(${blades[1]})));
-    float water=.065+.935*smoothstep(.015,.77-.23*drive,since);
-    vec2 p=glass*uSize;
-    vec4 large=drops(p,39.,water);
-    vec4 fine=drops(p+vec2(.47,.44),88.,water);
-    vec4 lens=large+.69*fine;
+    bool front=abs(side)<.5;
+    vec2 p=glass;
+    float water=.83;
+    if(front){
+      float since=min(sinceBlade(vec2(${blades[0]})),sinceBlade(vec2(${blades[1]})));
+      water=.032+.968*smoothstep(.014,.68-.23*drive,since);
+      p*=uSize;
+    }
+    vec4 large=drops(p,38.,water);
+    vec4 fine=drops(p+vec2(.47,.44),93.,water);
+    vec4 lens=large+.64*fine;
+    if(!front){
+      vec2 flow=vec2(side>1.5?0.:wind,seconds*.069);
+      lens+=drops(p+flow,17.,.58)*.87;
+    }
     if(lens.z<.013)discard;
-    vec2 dir=vec2(-lens.x,lens.y);
+    vec2 dir=vec2(front?-lens.x:sign(side)*lens.x,lens.y);
     vec2 bend=dir*vec2(.010,.017);
     vec3 inside=texture2D(tScene,clamp(uv-bend,vec2(.001),vec2(.999))).rgb;
     vec3 shade=agx(max(inside,vec3(.0001))*uExposure);
@@ -160,23 +188,33 @@ function createWipers(detail){
     uSize:{value:screen.size},uPixel:{value:new THREE.Vector2()},
     uExposure:{value:1},uContrast:{value:1},uSaturation:{value:1},
     tScene:{value:null},tDepth:{value:null},
-    phase:{value:0},seconds:{value:0},drive:{value:0}
+    phase:{value:0},seconds:{value:0},drive:{value:0},wind:{value:0}
   };
   const drops=new THREE.ShaderMaterial({
     uniforms,fragmentShader:rainFragment,
-    vertexShader:`varying vec2 glass;
-      void main(){glass=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+    vertexShader:`attribute float windowSide; varying float side; varying vec2 glass;
+      void main(){side=windowSide;glass=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
     transparent:true,side:THREE.DoubleSide,forceSinglePass:true,
     depthWrite:false,depthTest:false,toneMapped:false
   });
-  const lens=new THREE.Mesh(screen.geometry,drops),scene=new THREE.Scene();
-  lens.name='Rain on the windshield';
-  lens.matrixAutoUpdate=false;
-  scene.add(lens);
+  const scene=new THREE.Scene(),windows=[];
+  function attach(name,side){
+    const panel=detail.pieces[name];
+    if(!panel)return;
+    const lens=new THREE.Mesh(side?sideGeometry(panel.geometry,side):screen.geometry,drops);
+    lens.name='Rain on '+name;
+    lens.matrixAutoUpdate=false;
+    scene.add(lens);windows.push({panel,lens});
+  }
+  attach('windshield',0);
+  attach('leftGlass',1);attach('leftQuarterGlass',1);
+  attach('rightGlass',-1);attach('rightQuarterGlass',-1);
+  attach('rearGlass',2);
   return {
     update(dt,speed){
       const drive=uniforms.drive.value=Math.min(1,Math.abs(speed||0)/24);
       uniforms.seconds.value+=dt;
+      uniforms.wind.value+=.014*(speed||0)*dt;
       uniforms.phase.value=(uniforms.phase.value+dt*(.69+drive*.37))%1;
       blades.move(uniforms.phase.value);
     },
@@ -186,7 +224,10 @@ function createWipers(detail){
       uniforms.tScene.value=target.texture;uniforms.tDepth.value=target.depthTexture;
       const settings=post.composite.uniforms;
       for(const key of ['uExposure','uContrast','uSaturation','uPixel'])uniforms[key].value=settings[key].value;
-      lens.matrix.copy(pane.matrixWorld);lens.matrixWorldNeedsUpdate=true;
+      for(const {panel,lens} of windows){
+        lens.visible=panel.visible && panel.parent.visible;
+        if(lens.visible){lens.matrix.copy(panel.matrixWorld);lens.matrixWorldNeedsUpdate=true;}
+      }
       const clear=renderer.autoClear;
       try {
         renderer.autoClear=false;
@@ -197,7 +238,8 @@ function createWipers(detail){
     },
     dispose(){
       blades.mesh.removeFromParent();blades.mesh.geometry.dispose();
-      screen.geometry.dispose();drops.dispose();
+      for(const {lens} of windows)lens.geometry.dispose();
+      drops.dispose();
     }
   };
 }

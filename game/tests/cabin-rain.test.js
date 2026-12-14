@@ -62,3 +62,33 @@ test('removing the glass, leaving the seat or unloading the car releases the wet
   scene.add(mesh);scene.remove(mesh);
   assert.ok(!get() && !detail.wipers);
 });
+
+test('drops stick to moving door glass and disappear with just the lost pane',()=>{
+  const {mesh,car,detail,run}=setup('Honda','Civic',2019,'sedan');
+  const post={targets:{scene:{texture:{},depthTexture:{}}},
+    composite:{uniforms:{uPixel:{value:{}},uExposure:{value:1},uContrast:{value:1},uSaturation:{value:1}}}};
+  let drops;
+  const renderer={autoClear:true,render(scene){assert.equal(this.autoClear,false);drops=scene;}};
+  const draw=()=>{
+    run(.1);mesh.updateMatrixWorld(true);
+    detail.wipers.render(renderer,{},post);
+    assert.equal(renderer.autoClear,true);
+    return drops.getObjectByName('Rain on leftGlass');
+  };
+  const pane=draw(),start=pane.matrix.clone(),wind=pane.material.uniforms.wind.value;
+  assert.ok(pane.visible);
+  assert.equal(pane.geometry.attributes.windowSide.getX(0),1);
+  assert.equal(drops.getObjectByName('Rain on rightGlass').geometry.attributes.windowSide.getX(0),-1);
+  car.doorOpen=1;car.doorSide=1;
+  draw();
+  assert.notDeepEqual(pane.matrix,start);
+  assert.deepEqual(pane.matrix,detail.pieces.leftGlass.matrixWorld);
+  assert.ok(pane.material.uniforms.wind.value>wind);
+  car.brokenGlass=PANEL.left;
+  draw();
+  assert.equal(pane.visible,false);
+  assert.ok(drops.getObjectByName('Rain on rightGlass').visible);
+  renderer.render=()=>{throw Error('draw error');};
+  assert.throws(draw,/draw error/);
+  assert.equal(renderer.autoClear,true);
+});
