@@ -73,11 +73,14 @@ export function doorPull(emit,side,x,y,z,kind) {
   quad(emit,pt(.03,.003,.043),pt(.041,.003,.043),pt(.041,-.004,.043),pt(.03,-.004,.043),'dark',toward);
 }
 
+// In housing coordinates, from the inboard lower corner around the rim.
+export const mirrorOutline=[[-.099,-.025],[-.073,-.055],[.076,-.053],[.116,-.023],
+    [.111,.022],[.079,.051],[-.047,.068],[-.087,.049]];
+
 export function mirrorHousing(emit,side,x,y,z,kind) {
   // A trapezoidal glass aperture, mirror seal and convex painted cap.
   // Cant the glass towards the driver. The lower shell is black plastic.
-  const ring=(scale,d)=>[[-.099,-.025],[-.073,-.055],[.076,-.053],[.116,-.023],
-    [.111,.022],[.079,.051],[-.047,.068],[-.087,.049]].map(([u,h])=>
+  const ring=(scale,d)=>mirrorOutline.map(([u,h])=>
       [side*(x+u*scale),y+h*scale,z+d-.24*u*scale]);
   let old=ring(.84,-.054);
   // Fill the inset face with a fan, keeping its normal identical across it.
