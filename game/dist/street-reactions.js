@@ -193,10 +193,17 @@ export function recentContact(person, time) {
 
 export function pedestrianSituation(person) {
   if (person.dead || person.out || person.gone || person.state === 'down' || person.talkingTo) return null;
-  if (person.state === 'cower') return person.held ? 'held' : 'cower';
+  const fear = person.fear;
+  if (person.state === 'cower') {
+    if (person.held) return 'held';
+    // Somebody who has only just started at it, or stands looking on, has not found words for it.
+    return fear && (fear.stage !== 'act' || fear.plan === 'watch') ? null : 'cower';
+  }
   if (person.state === 'fight') return 'fight';
   if (person.scare > 2.45) return person.state === 'cross' ? 'crossing' : 'nearMiss';
-  if (person.state === 'flee' && person.fireOrigin) return 'fire';
+  if (person.state === 'flee' && (person.fireOrigin || fear?.kind === 'fire')) return 'fire';
+  // Backing off with their eyes on it, or stepping round a scuffle, people keep quiet.
+  if (person.state === 'flee' && fear && (fear.plan === 'backoff' || fear.level < .5)) return null;
   if (person.state === 'flee' || person.visit?.scared) return 'flee';
   return null;
 }

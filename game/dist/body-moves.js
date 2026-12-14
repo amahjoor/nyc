@@ -362,6 +362,18 @@ export function writeMovements(motion) {
     [.4, { '+spine_01': ['x', -8], upperarm_l: ['z', -40, 'y', -44], lowerarm_l: ['y', -92], upperarm_r: ['z', 40, 'y', 44], lowerarm_r: ['y', 92], thigh_l: ['x', 8], calf_l: ['x', 20], thigh_r: ['x', -8], calf_r: ['x', 20], pelvis: [0, -.04, -.06] }],
     [.7, {}],
   ] });
+  // Backing away from something with the eyes on it: squared up to it, leaning back, palms out in front of the
+  // shoulders. Two steps a second of 44 cm each, which is the pace crowd.js moves them at (street-threat.js).
+  {
+    const wary={hips:[],spine_01:['x',-7],spine_02:[],spine_03:[],upperarm_l:['z',-55,'y',-78],lowerarm_l:['z',102],
+      upperarm_r:['z',55,'y',78],lowerarm_r:['z',-102],'+Head':['x',3]};
+    const leg=(side,thigh,calf,foot)=>({['thigh_'+side]:['x',thigh],['calf_'+side]:['x',calf],['foot_'+side]:['x',foot]});
+    const planted=side=>leg(side,17,9,-24), leaving=side=>leg(side,-15,10,4);
+    const stance=side=>leg(side,1,12,-12), swing=side=>leg(side,-4,52,-22);
+    const key=(left,right,drop)=>({...wary,...left('l'),...right('r'),pelvis:[0,drop,0]});
+    motion.define('backAway',{seconds:1,loop:true,base:'idle',keys:[
+      [0,key(planted,leaving,-.012)],[.25,key(stance,swing,.012)],[.5,key(leaving,planted,-.012)],[.75,key(swing,stance,.012)]]});
+  }
   // Knocked off the feet, as by a car: thrown onto the back, where `lying` keeps them, and `getUp` brings them back.
   const flat = { hips: ['x', -86], '+spine_01': ['x', 4], '+Head': ['x', 8], thigh_l: ['x', -6, 'z', 12], calf_l: ['x', 14], thigh_r: ['x', -2, 'z', -9], calf_r: ['x', 6], upperarm_l: ['z', -34, 'y', 6], lowerarm_l: ['y', -24], upperarm_r: ['z', 52, 'y', -4], lowerarm_r: ['y', 40], pelvis: [0, -.8, -.25] };
   motion.define('knocked', { seconds: .85, base: 'idle', keys: [

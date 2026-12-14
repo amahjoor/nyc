@@ -910,19 +910,42 @@ test('a look made elsewhere is given a consistent adult cast member', () => {
 const street = () => { const points = [[-40, 3], [40, 3]]; return [{ id: 'walk', points, lengths: [0, 80], normals: [[0, 1]], length: 80, depth: 3 }]; };
 const someone = (x, z, extra = {}) => ({ run: null, s: 40, way: 1, lane: 1, look: dress('casual', seeded(3)), state: 'walk', hop: null, wait: 0, bold: false, phase: 0, y: 0, sample: 1, age: 5, shove: [0, 0], x, z, heading: 0, ...extra });
 
-test('street witnesses react to the gun from their own line of sight', () => {
-  const crowd=createCrowd({life:{crowding:()=>0,wardrobe:()=>({})},random:()=>.9});
+test('street witnesses take in a gun from their own line of sight, and answer it in their own time', () => {
+  const walks=street(), crowd=createCrowd({life:{crowding:()=>0,wardrobe:()=>({})},random:()=>.05});
   try {
-    const facing=someone(0,12,{heading:Math.PI}), turned=someone(2,12), hidden=someone(1,1), upstairs=someone(1,1,{y:8});
-    const near=someone(0,2), vendor=someone(-3,1);
-    crowd.people.push(facing,turned,hidden,upstairs,near);
-    const visible={angle:0,calm:true,y:0,sight:person=>person!==hidden,bystanders:[vendor],time:5};
-    assert.equal(crowd.alarm(0,0,20,0,visible),3);
-    assert.equal(facing.state,'cower');assert.equal(near.state,'cower');assert.equal(vendor.absentUntil,65);
-    for (const person of [turned,hidden,upstairs]) assert.equal(person.state,'walk');
-    assert.equal(crowd.alarm(0,0,20,1,{...visible,angle:Math.PI}),0);
-    assert.equal(near.state,'flee');assert.equal(facing.state,'flee');
+    // The gunman stands on the sidewalk at the origin, pointing along it.
+    const on=(x,extra)=>someone(x,1.5,{run:walks[0],s:40+x,...extra});
+    const facing=on(6,{heading:-Math.PI/2,way:-1}), turned=on(14,{heading:Math.PI/2}), hidden=on(3,{heading:-Math.PI/2,way:-1});
+    const upstairs=on(4,{y:8,heading:-Math.PI/2,way:-1}), behind=on(-2,{heading:Math.PI/2}), vendor=someone(-3,2.5);
+    crowd.people.push(facing,turned,hidden,upstairs,behind);
+    const gun={kind:'gun',angle:Math.PI/2,y:0,sight:person=>person!==hidden,bystanders:[vendor],time:5};
+    assert.equal(crowd.alarm(0,1.5,20,0,gun),3);
+    assert.ok(facing.fear && behind.fear);assert.equal(vendor.absentUntil,65);
+    for (const person of [turned,hidden,upstairs]) assert.equal(person.fear,undefined);
+    // It takes a moment to believe: nobody has moved yet.
+    for (const person of [facing,behind]) assert.equal(person.state,'walk');
     assert.equal(crowd.people.length,6,'the vendor joined the crowd once');
+    const frame={walks,focus:{x:0,z:0},junctions:[],cars:[],time:5,player:{x:0,z:1.5,y:0,mode:'walk',armed:true,angle:Math.PI/2}};
+    let since=0;
+    const tick=(seconds,armed=true)=>{
+      for(let i=0;i<seconds*30;i++){
+        frame.time+=1/30;crowd.update(1/30,frame);
+        if(armed && (since+=1/30)>=.4){since=0;crowd.alarm(0,1.5,20,0,{...gun,bystanders:[],time:frame.time});}
+      }
+    };
+    tick(4.5);
+    // With the muzzle on them at six metres they stop with their hands up, turned to it.
+    assert.equal(facing.state,'cower');assert.equal(facing.held,true);
+    assert.ok(Math.abs(facing.x-6)<1 && Math.cos(facing.heading+Math.PI/2)>.95);
+    // Two metres behind the gun and not covered by it: a few steps backwards with eyes on it, then away.
+    assert.equal(behind.state,'flee');assert.ok(behind.x<-2.3);
+    tick(1.5);
+    assert.ok(behind.x<-9,'they keep going while the gun is out');
+    // The gun is put away: the hands come down and they leave, and do not walk back past where it was.
+    tick(4,false);
+    assert.equal(facing.held,false);assert.ok(facing.x>8);
+    tick(8,false);
+    assert.equal(facing.state,'walk');assert.ok(facing.avoid && facing.way>0 && facing.x>12);
   } finally { crowd.dispose(); }
 });
 test('a car that hits someone knocks them down, one that nearly does makes them start back, and being barged into staggers them', () => {
@@ -986,8 +1009,12 @@ test('a kick lands harder than a punch, a driver can be thrown out, and a street
   for (let i = 0; i < 60 && driver.state === 'flee'; i++) crowd.update(.1, context);
   assert.equal(driver.run, walks[0], 'onto the nearest sidewalk'); assert.equal(driver.state, 'walk');
   for (let i = 0; i < 6; i++) crowd.people.push(someone(i * 2 - 6, 3, { run: walks[0], s: 34 + i * 2 }));
-  assert.ok(crowd.alarm(0, 3, 9) >= 6);
-  assert.ok(crowd.people.some(p => p.state === 'flee') && crowd.people.filter(p => p.state === 'cower' || p.state === 'flee').length >= 6);
+  // A scuffle between two of them: the rest hear it.
+  assert.ok(crowd.alarm(1, 3, 9) >= 6);
+  const startled = crowd.people.filter(p => p.fear), gaps = startled.map(p => Math.hypot(p.x - 1, p.z - 3));
+  assert.ok(startled.length >= 6 && startled.every(p => p.state === 'walk'), 'it takes each of them a moment');
+  for (let i = 0; i < 40; i++) crowd.update(.1, context);
+  assert.ok(startled.some(p => p.state === 'flee') && startled.every((p, i) => Math.hypot(p.x - 1, p.z - 3) > gaps[i] - .7), 'they back off, hurry away or stop to look');
   crowd.dispose();
 });
 

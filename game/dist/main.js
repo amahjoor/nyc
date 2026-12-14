@@ -832,7 +832,7 @@ function resolveMelee(event) {
     }
     if (sim.police.strike(x,z,angle,heavy?1.5:1,y,low,target,action.timing.reaction)) {
       audio.effect(heavy?'heavyHit':'bodyHit',target,.62,17);
-      alarmStreet(event,8,.75);
+      alarmStreet(event,8,.75,{kind:'fight'});
       return target;
     }
     const hit=crowd.strike(x,z,angle,{target,power:heavy?2:1,low,clip:event.clip,y,
@@ -1921,7 +1921,7 @@ function refreshParkedCars() {
 /** Grow the player's body afresh if the saved design has changed. */
 /** A punch or a kick has landed on somebody in the crowd: those near by get away from it, and it may be called in. */
 function blowLanded(person) {
-  alarmStreet(person,8,.75);
+  alarmStreet(person,8,.75,{kind:'fight'});
   if(person.dead)sim.offence('killing',{x:person.x,y:person.y,z:person.z,message:'A death was reported.'});
   else sim.assault(person.x,person.z);
 }
@@ -2095,7 +2095,8 @@ function shotFired(event) {
       message:dead?'You shot somebody dead.':'You shot somebody.'});
     hitMark.pending=null;hitMark.kill=dead;hitMark.until=sim.elapsed+(dead?.32:.12);
   }
-  alarmStreet({...event,y:sim.player.y},48,.85);
+  // A shot carries the length of the block: everybody in earshot starts, and most of them run.
+  alarmStreet({...event,y:sim.player.y},80,.85,{kind:'shot'});
   sim.offence('gunfire',{x:event.x,y:sim.player.y,z:event.z,message:'Gunfire was reported.'});
 }
 /** The pistol in the player's hand: a few boxes, held by the bone of the right hand. */
@@ -4195,7 +4196,7 @@ function frame(now) {
       if(hit.speed>3.5)carSmoke?.burst(hit.x,(hit.person?.y||0)+.8,hit.z,hit.speed*.5);
       if(!hit.player)continue;
       sim.brush(hit.speed>3.5?.82:.95);
-      if(hit.speed>3.5){alarmStreet(hit.person,14,.9);sim.offence(hit.dead?'killing':'runDown',{collision:true,x:hit.x,y:hit.person.y,z:hit.z,message:hit.dead?'You ran somebody over. Somebody saw.':'You ran somebody down.'});}
+      if(hit.speed>3.5){alarmStreet(hit.person,14,.9,{kind:'crash'});sim.offence(hit.dead?'killing':'runDown',{collision:true,x:hit.x,y:hit.person.y,z:hit.z,message:hit.dead?'You ran somebody over. Somebody saw.':'You ran somebody down.'});}
     }
     if(sim.moveEvents?.length)for(const event of sim.moveEvents.splice(0)){
       if(event.kind==='bystanderHit'){
@@ -4233,18 +4234,20 @@ function frame(now) {
       else if(event.kind==='escapeFire'){
         const driver=crowd.throwOut(event.x,event.z,event.heading,gfx.hours,driverAppearance(event.car));
         Object.assign(driver,{state:'flee',mad:5,fireOrigin:{x:event.car.x,z:event.car.z}});
-        alarmStreet(event,10,.7);
+        alarmStreet(event,10,.7,{kind:'fire'});
       }
-      else if(event.kind==='thrown'){crowd.throwOut(event.x,event.z,event.heading,gfx.hours,driverAppearance(event.car));alarmStreet(event,10,.8);sim.offence('carjack',{x:event.x,z:event.z,message:'You took a car with somebody in it.'});}
+      else if(event.kind==='thrown'){crowd.throwOut(event.x,event.z,event.heading,gfx.hours,driverAppearance(event.car));alarmStreet(event,10,.8,{kind:'fight'});sim.offence('carjack',{x:event.x,z:event.z,message:'You took a car with somebody in it.'});}
     }
-    // A gun in the open: whoever it is pointed at puts their hands up or runs, and somebody may call it in.
+    // A gun in the open. Each call is one more glance at it for the street: those who make it out back off, run or
+    // put their hands up in their own time (street-threat.js), from further off when it is up and aimed, and somebody may call it in.
     const armed=Boolean(sim.player.armed)&&sim.player.mode==='walk'&&!sim.room&&!sim.seat;
     gunWatch=Math.max(0,gunWatch-dt);
     sim.police.armed=armed||gunWatch>0;
     if(armed&&!paused&&!mapOpen&&!traveling&&(gunSeen-=dt)<=0){
       gunSeen=.4;
-      const noticed=alarmStreet(sim.player,20,.65,{angle:sim.player.angle,calm:true,sight:person=>sim._hasSight(person,sim.player)});
-      if(noticed&&focusedAim()&&sim.elapsed-brandished>8){brandished=sim.elapsed;sim.offence('brandish',{message:'Threatening someone with a pistol was reported.'});}
+      const raised=focusedAim();
+      const noticed=alarmStreet(sim.player,raised?36:20,.65,{kind:'gun',raised,angle:sim.player.angle,sight:person=>sim._hasSight(person,sim.player)});
+      if(noticed&&raised&&sim.elapsed-brandished>8){brandished=sim.elapsed;sim.offence('brandish',{message:'Threatening someone with a pistol was reported.'});}
     }
     if(onlineCity?.replica)sim.setWalkers(onlineCity.actors.filter(actor=>actor.pedestrian),onlineCity.actors);
     else {
@@ -5083,7 +5086,7 @@ async function boot() {
   restoreProgress();yaw=sim.player.angle;
   loadPropertyMarket().catch(()=>{});
   signs=createStreetSigns({scene,physics:sim.streetObjects,heightAt:groundHeight,raised:(x,z)=>{const offset=streetscape?.offsetAt(x,z);return offset ? offset>.1 : null;}});
-  crowd=createCrowd({scene,boroughs,castOnly:true,heightAt:(x,z,y)=>streetSurface(x,z,{mode:'walk',referenceHeight:y})?.elevation ?? groundHeight(x,z),blocked:(x,z,y,radius)=>sim.isBlocked(x,z,radius,{baseHeight:y}),isRoad:(x,z)=>streetscape?.surfaceAt(x,z)==='road',
+  crowd=createCrowd({scene,boroughs,castOnly:true,heightAt:(x,z,y)=>streetSurface(x,z,{mode:'walk',referenceHeight:y})?.elevation ?? groundHeight(x,z),blocked:(x,z,y,radius)=>sim.isBlocked(x,z,radius,{baseHeight:y}),sees:(a,b)=>sim._hasSight(a,b),isRoad:(x,z)=>streetscape?.surfaceAt(x,z)==='road',
     life:{crowding:(x,z,hours)=>cityLife.crowding(x,z,hours),wardrobe:(x,z,hours)=>cityLife.wardrobe(x,z,hours),
       // Offices, shops and sights fill a street with people from all over the city; at home, and at night, it is the neighbours.
       // How dressed a street is: the shopping streets and the streets of bars most, then where the visitors are.
@@ -5286,13 +5289,13 @@ async function boot() {
     sim.bikeTraffic=bikeTraffic=createBikeTraffic({scene,index:lanes,heightAt:laneHeight,onBell:r=>audio.bikeBell(r),
       onCrash:(r,car)=>{
         audio.vehicleContact('cyclist',car,r,Math.abs(car.speed));
-        alarmStreet(r,14,.9);
+        alarmStreet(r,14,.9,{kind:'crash'});
         if(car.controlled)sim.offence('runDown',{x:r.x,y:r.y,z:r.z,message:'You knocked a cyclist down.'});
       },
       onDisplaced:r=>{
         const person=crowd.fleeOntoStreet(r);
         if(r.reaction)person.reaction=r.reaction;
-        alarmStreet(r,8,.7);
+        alarmStreet(r,8,.7,{kind:'crash'});
       },
       appearance:(id,x,z)=>dress(id%4===0?'athletic':'casual',seeded((id*7547+891)>>>0),
         demographics?.tracts?demographics.tonesAt(x,z,.4):null)});

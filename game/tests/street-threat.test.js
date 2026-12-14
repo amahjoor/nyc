@@ -1,0 +1,285 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createCrowd, dress, seeded} from '../dist/crowd.js';
+import {DANGERS, BACK_PACE, temperament, safeDistance, glimpses, reactionTimes, choosePlan, flightCourse, catchesFright} from '../dist/street-threat.js';
+
+const angleBetween=(a,b)=>Math.abs(Math.atan2(Math.sin(a-b),Math.cos(a-b)));
+// Forty different people: the same wardrobe, their own heights, builds and voices.
+const cast=Array.from({length:40},(_,i)=>({id:i,bold:i%5<3,look:dress('casual',seeded(100+i))}));
+
+test('people differ in nerve, and the same person is the same every time',()=>{
+  const nerves=cast.map(person=>temperament(person).nerve);
+  assert.ok(Math.max(...nerves)-Math.min(...nerves)>.5);
+  for(const person of cast){
+    const t=temperament(person);
+    assert.strictEqual(temperament(person),t);
+    for(const value of Object.values(t))assert.ok(value>=0 && value<=1);
+    const safe=safeDistance(person,'shot');
+    assert.ok(safe>=DANGERS.shot.safe[1] && safe<=DANGERS.shot.safe[0]);
+  }
+  const bold=cast.filter(p=>p.bold), timid=cast.filter(p=>!p.bold), mean=list=>list.reduce((sum,p)=>sum+temperament(p).nerve,0)/list.length;
+  assert.ok(mean(bold)>mean(timid)+.2);
+  assert.ok(temperament({bold:true,look:{height:1.2,voiceKey:'kid'}}).nerve<temperament({bold:true,look:{height:1.8,voiceKey:'kid'}}).nerve);
+});
+
+test('a gun is made out sooner up close, in front and when it is raised, and never on a line',()=>{
+  const lowered={kind:'gun',raised:false}, raised={kind:'gun',raised:true};
+  // Right beside it there is no missing it, whichever way they face.
+  assert.ok(glimpses(lowered,3,-1,{chance:.99}));
+  // Behind somebody's back it goes unseen, and so does a lowered pistol from across the avenue.
+  assert.ok(!glimpses(lowered,9,-.8,{chance:0}));
+  assert.ok(!glimpses(lowered,24,1,{chance:0}));
+  assert.ok(glimpses(raised,24,1,{chance:.05}));
+  // The share of glances that catch it falls away with distance instead of stopping at a ring.
+  const share=(danger,d,options)=>{let seen=0;for(let i=0;i<200;i++)if(glimpses(danger,d,1,{...options,chance:(i+.5)/200}))seen++;return seen/200;};
+  const near=share(lowered,6), mid=share(lowered,12), far=share(lowered,18);
+  assert.ok(near>.7 && mid>.25 && mid<near-.2 && far>.05 && far<mid-.1,[near,mid,far].join());
+  assert.ok(share(lowered,12,{aimed:true})>mid+.3);
+  assert.ok(share(lowered,12,{distracted:true})<mid*.5);
+});
+
+test('a shot starts people before they think, and a rumour takes longest',()=>{
+  for(const person of cast){
+    const shot=reactionTimes(person,'shot',10,{chance:.9}), gun=reactionTimes(person,'gun',10,{chance:.9});
+    const word=reactionTimes(person,'gun',10,{hearsay:true,chance:.9});
+    assert.ok(shot.start>.1 && shot.start<.4 && shot.act>shot.start+.25 && shot.act<1.3);
+    assert.ok(gun.start>shot.start-.05 && gun.act>gun.start && gun.act<1.5);
+    assert.ok(word.start>gun.start);
+  }
+  // Sound takes a moment to arrive from the far end of the block.
+  assert.ok(reactionTimes(cast[0],'shot',68,{chance:.9}).start>reactionTimes(cast[0],'shot',0,{chance:.9}).start+.15);
+  // Not everybody starts on the same frame, and a few are rooted to the spot.
+  const starts=new Set(cast.map(p=>reactionTimes(p,'gun',8,{chance:.9}).start.toFixed(2)));
+  assert.ok(starts.size>20);
+  const rooted=cast.filter(p=>reactionTimes(p,'gun',8,{chance:.1}).act-reactionTimes(p,'gun',8,{chance:.9}).act>.8);
+  assert.ok(rooted.length>0 && rooted.length<cast.length/4 && rooted.every(p=>temperament(p).nerve<.14));
+});
+
+test('what people do depends on how close it is and whether it is on them',()=>{
+  const plans=(kind,d,options)=>cast.map((person,i)=>choosePlan(person,kind,d,{...options,chance:(i*.37)%1}));
+  const count=(list,plan)=>list.filter(p=>p===plan).length;
+  // Covered at close range most people stop with their hands up, and the rest run.
+  const covered=plans('gun',4,{aimed:true});
+  assert.ok(count(covered,'comply')>cast.length*.4 && count(covered,'bolt')>0 && count(covered,'comply')+count(covered,'bolt')===cast.length);
+  // Beside it and not covered: back off or run. Nobody stands there.
+  const beside=plans('gun',2.5);
+  assert.ok(count(beside,'backoff')>5 && count(beside,'backoff')+count(beside,'bolt')===cast.length);
+  assert.ok(plans('gun',15).every(p=>p==='bolt'));
+  assert.ok(plans('gun',30).every(p=>p==='leave') && plans('gun',30,{raised:true}).every(p=>p==='bolt'));
+  // A shot close by puts a few on the ground. From the next block people hurry off without running.
+  const close=plans('shot',6);
+  assert.ok(count(close,'duck')>0 && count(close,'duck')<cast.length/2 && count(close,'duck')+count(close,'bolt')===cast.length);
+  assert.ok(plans('shot',30).every(p=>p==='bolt') && plans('shot',70).every(p=>p==='leave'));
+  // A scuffle is something to step back from and look at.
+  assert.ok(plans('fight',2).every(p=>p==='backoff') && plans('fight',6).every(p=>p==='leave') && plans('fight',11).every(p=>p==='watch'));
+  for(const kind of Object.keys(DANGERS))for(const d of [1,5,20,60])
+    assert.ok(['comply','backoff','bolt','duck','leave','watch'].includes(choosePlan(cast[3],kind,d,{chance:.5})));
+});
+
+test('nobody runs towards it: flight takes open ground away and bends for cover',()=>{
+  const open=()=>9, fear={x:0,z:0,course:null};
+  for(const person of cast){
+    for(const [x,z] of [[0,10],[7,7],[-12,3],[2,-30],[.5,-1.5]]){
+      const at={...person,x,z,heading:Math.atan2(-x,-z)}, away=Math.atan2(x,z);
+      const course=flightCourse(at,fear,open);
+      assert.ok(angleBetween(course,away)<.56,'in the open, away from it within one line of choice, even when they were walking at it');
+    }
+  }
+  // A wall straight behind: along it, whichever way is clear, and still not back past the gun.
+  const walled=(heading,reach)=>Math.cos(heading)>.2 ? .6 : reach;
+  for(const person of cast){
+    const course=flightCourse({...person,x:0,z:10,heading:0},fear,walled);
+    assert.ok(Math.cos(course)<=.2 && Math.cos(course)>-.45,'sideways along the wall');
+  }
+  // Hemmed in on every side but the one it is on: nowhere to go.
+  assert.equal(flightCourse({...cast[0],x:0,z:10,heading:0},fear,heading=>Math.cos(heading)<-.5 ? 9 : .4),null);
+  // A side street that would put a building between them and it is worth leaving the straight line for.
+  const corridor=(heading,reach)=>{
+    for(let t=.5;t<=reach;t+=.5){
+      const x=2+Math.sin(heading)*t, z=8+Math.cos(heading)*t;
+      if(x<0 || x>4 && (z<10 || z>14))return t-.5;
+    }
+    return reach;
+  };
+  const hidden=(x,z)=>x>4.5;
+  let turned=0;
+  for(const person of cast){
+    const at={...person,x:2,z:8,heading:0};
+    const straight=flightCourse(at,{x:2,z:0,course:null},corridor);
+    assert.ok(angleBetween(straight,0)<.56);
+    const covered=flightCourse(at,{x:2,z:0,course:null},corridor,{hidden});
+    assert.ok(Math.cos(covered)>.2);
+    if(Math.sin(covered)>.35)turned++;
+  }
+  assert.ok(turned>cast.length*.7,turned+' took the corner');
+  // Once on a line they hold it instead of zigzagging between two equal ways out.
+  const left=flightCourse({...cast[0],x:0,z:10,heading:0},{x:0,z:0,course:-Math.PI/2},walled);
+  const right=flightCourse({...cast[0],x:0,z:10,heading:0},{x:0,z:0,course:Math.PI/2},walled);
+  assert.ok(Math.sin(left)<0 && Math.sin(right)>0);
+});
+
+test('fright passes from person to person and weakens as it goes',()=>{
+  const runner=(gen,level=.8)=>({state:'flee',fear:{stage:'act',gen,level}});
+  const share=(other,d,facing)=>{let n=0;for(let i=0;i<200;i++)if(catchesFright(other,d,facing,(i+.5)/200))n++;return n/200;};
+  assert.ok(share(runner(0),3,1)>share(runner(0),11,1)+.2);
+  assert.ok(share(runner(0),3,1)>share({state:'cower',fear:{stage:'act',gen:0,level:.8}},3,1));
+  assert.equal(share(runner(3),3,1),0,'not past the third hand');
+  assert.equal(share(runner(0,.3),3,1),0,'a scuffle does not empty the next block');
+  assert.equal(share(runner(0),9,-.6),0,'out of earshot behind them');
+  assert.ok(share(runner(0),4,-.6)>0,'running feet carry a little way');
+  assert.equal(share({state:'walk',fear:{stage:'notice',gen:0,level:.8}},3,1),0,'somebody who has not reacted yet gives nothing away');
+  assert.equal(share({state:'walk'},3,1),0);
+});
+
+// A sidewalk 3.6 m deep along +z with the carriageway on the -x side and a wall on the other.
+function block(perMetre=.16,options={}){
+  const depth=3.6,length=240;
+  const run={id:'block',points:[[0,0],[0,length]],normals:[[-1,0]],lengths:[0,length],length,depth};
+  const crowd=createCrowd({life:{crowding:()=>perMetre,wardrobe:()=>({casual:1})},random:seeded(11),
+    blocked:(x,z)=>x>depth+.05,isRoad:x=>x<0,capacity:200,range:150,...options});
+  const player={x:1.8,z:120,y:0,mode:'walk',angle:0,armed:false,velocityX:0,velocityZ:0};
+  const frame={walks:[run],focus:{x:1.8,z:120},hours:13,junctions:[],cars:[],time:0,player};
+  let glance=0;
+  const gap=p=>Math.hypot(p.x-player.x,p.z-player.z);
+  return {crowd,player,frame,gap,run,
+    tick(seconds,each){
+      for(let i=0;i<Math.round(seconds*30);i++){
+        frame.time+=1/30;crowd.update(1/30,frame);
+        if(player.armed && (glance-=1/30)<=0){
+          glance=.4;
+          crowd.alarm(player.x,player.z,player.raised?36:20,.65,{kind:'gun',angle:player.angle,raised:player.raised,y:0,sight:()=>true,time:frame.time});
+        }
+        each?.();
+      }
+    }};
+}
+
+test('a gun drawn on a busy sidewalk empties it outwards, and nobody closes on it at a run',()=>{
+  const {crowd,player,gap,tick}=block();
+  try{
+    tick(20);
+    const before=crowd.people.filter(p=>gap(p)<30).length;
+    assert.ok(before>=8,before+' people about');
+    player.armed=true;
+    const last=new Map(), noticed=new Map();
+    let ranAtIt=0, time=0;
+    tick(25,()=>{
+      time+=1/30;
+      for(const p of crowd.people){
+        const d=gap(p), was=last.get(p);
+        if(was!==undefined && d<40 && (was-d)*30>2)ranAtIt++;
+        last.set(p,d);
+        if(p.fear && !noticed.has(p))noticed.set(p,time);
+      }
+    });
+    assert.equal(ranAtIt,0);
+    // They do not all start on the same frame: the first within a second, the last many seconds later.
+    const times=[...noticed.values()].sort((a,b)=>a-b);
+    assert.ok(times.length>=8 && times[0]<1 && times.at(-1)-times[0]>3 && new Set(times.map(t=>t.toFixed(1))).size>=6);
+    const near=crowd.people.filter(p=>gap(p)<25);
+    assert.ok(near.every(p=>p.state==='cower' || p.state==='flee' || p.fear || p.avoid),'nobody strolls about within 25 m of it');
+    assert.ok(near.length<=before/3,near.length+' of '+before+' left near it');
+    // Put away, the street stays wary: those who ran do not turn round and walk back through it.
+    player.armed=false;
+    const ran=[...noticed.keys()].filter(p=>crowd.people.includes(p)), where=new Map(ran.map(p=>[p,gap(p)]));
+    tick(12);
+    const settled=ran.filter(p=>crowd.people.includes(p) && p.state==='walk');
+    assert.ok(settled.length>=3 && settled.every(p=>p.avoid && gap(p)>=Math.min(where.get(p),p.avoid.keep)-3));
+  }finally{crowd.dispose();}
+});
+
+test('shots clear the block: a start, then everyone in earshot runs and keeps running while it goes on',()=>{
+  const {crowd,player,gap,tick}=block();
+  try{
+    tick(20);
+    const about=crowd.people.filter(p=>gap(p)<60);
+    const walking=new Map(about.map(p=>[p,gap(p)]));
+    assert.equal(crowd.alarm(player.x,player.z,80,.85,{kind:'shot',y:0}),crowd.people.filter(p=>gap(p)<=80).length);
+    assert.ok(about.every(p=>p.fear?.stage==='notice' && p.state!=='flee'));
+    // Within a third of a second the nearest have ducked or started. Nobody has gone anywhere yet.
+    tick(.34);
+    const started=about.filter(p=>p.fear.stage!=='notice');
+    assert.ok(started.length>=3 && started.length<about.length && started.every(p=>p.state==='cower'));
+    tick(1.4);
+    assert.ok(about.every(p=>p.fear.stage!=='notice'));
+    crowd.alarm(player.x,player.z,80,.85,{kind:'shot',y:0});
+    tick(6);
+    // Each of them further off than they were, and the ground round the shooter is bare but for anyone lying low.
+    const still=about.filter(p=>crowd.people.includes(p));
+    assert.ok(still.every(p=>gap(p)>walking.get(p)+4 || p.fear?.plan==='duck'),'everyone has put distance behind them');
+    assert.ok(crowd.people.filter(p=>gap(p)<20).every(p=>p.fear?.plan==='duck'));
+    assert.ok(still.filter(p=>p.state==='flee').length>still.length*.6,'and most are still going');
+    // Ten quiet seconds later the nearest have slowed to a walk, none of them towards it.
+    tick(16);
+    const after=about.filter(p=>crowd.people.includes(p));
+    assert.ok(after.length>0 && after.every(p=>gap(p)>45));
+  }finally{crowd.dispose();}
+});
+
+test('backing away keeps the eyes on it and covers ground at the pace the feet are drawn at',()=>{
+  const {crowd,player,gap,tick,run}=block(0);
+  try{
+    tick(.1);
+    const look={...dress('casual',seeded(5)),height:1.76,build:1,pace:1.4};
+    // Walking up behind somebody who turns out to be holding a pistol.
+    const person={run,s:118,way:1,lane:1.8,x:1.8,z:118,y:0,look,state:'walk',age:3,sample:1,shove:[0,0],phase:0,heading:0,bold:true,voiceKey:'backs'};
+    crowd.people.push(person);
+    player.armed=true;
+    let backing=0, travelled=0, facing=0, was=gap(person);
+    tick(6,()=>{
+      if(person.fear?.plan!=='backoff' || person.state!=='flee'){was=gap(person);return;}
+      backing+=1/30;travelled+=gap(person)-was;was=gap(person);
+      facing+=Math.cos(person.heading-Math.atan2(player.x-person.x,player.z-person.z))/30;
+    });
+    if(backing){
+      assert.ok(backing>.5 && backing<2.2);
+      assert.ok(Math.abs(travelled/backing-BACK_PACE)<.12,'no faster than the steps');
+      assert.ok(facing/backing>.9,'facing it all the while');
+    }
+    assert.ok(gap(person)>8 && person.state==='flee' && person.fear.plan==='bolt');
+    assert.ok(Math.cos(person.heading)<-.8,'turned and running the other way');
+    // A paused game still draws them, mid-stride, without moving anybody.
+    person.haste=null;
+    const held=[person.x,person.z];
+    crowd.update(0,{walks:[run],focus:{x:1.8,z:120},junctions:[],cars:[],time:0,player});
+    assert.deepEqual([person.x,person.z],held);
+  }finally{crowd.dispose();}
+});
+
+test('a shopper inside stays in when shots come from the street, and a witness leaves away from the gun',()=>{
+  const crowd=createCrowd({life:{crowding:()=>0,wardrobe:()=>({casual:1})},random:seeded(3)});
+  const front={id:'front',points:[[0,0],[120,0]],normals:[[0,-1]],lengths:[0,120],length:120,depth:3};
+  const frame={walks:[front],focus:{x:60,z:1},junctions:[],cars:[],time:0};
+  try{
+    crowd.update(0,frame);
+    // A room behind the shop front at x = 60: `b` is depth into it from the door.
+    const room={x:60,z:3,tx:1,tz:0,nx:0,nz:-1,width:8,depth:10};
+    let stepped=0;
+    const look=dress('casual',seeded(9));
+    const shopper={x:60,z:7,y:0,heading:0,look,state:'shopping',shove:[0,0],age:3,sample:1,phase:0,run:front,s:60,way:1,lane:1,
+      visit:{room,view:{},path:[],at:0,step(){stepped++;}}};
+    crowd.people.push(shopper);
+    for(let i=0;i<10;i++){frame.time+=1/30;crowd.update(1/30,frame);}
+    assert.equal(stepped,10);
+    // Shots on the sidewalk outside the door.
+    assert.equal(crowd.alarm(60,-1,80,.85,{kind:'shot',y:0}),1);
+    assert.ok(!shopper.visit.scared && shopper.visit.shelter>0);
+    for(let i=0;i<60;i++){frame.time+=1/30;crowd.update(1/30,frame);}
+    assert.equal(stepped,10,'they stay put instead of walking out into it');
+    assert.equal(shopper.state,'shopping');assert.ok(Math.hypot(shopper.x-60,shopper.z-7)<.01);
+    // It has gone quiet: they carry on.
+    for(let i=0;i<400;i++){frame.time+=1/30;crowd.update(1/30,frame);}
+    assert.ok(stepped>10);
+    // Two witnesses come out of a door onto this front. The gun is out to the east of one and the west of the other.
+    for(const [gunX,sign] of [[75,-1],[45,1]]){
+      const witness=crowd.fleeOntoStreet({x:60,z:1.2,y:0,heading:Math.PI,look:dress('casual',seeded(7)),robbery:{x:60,z:3,heading:Math.PI/2}});
+      const player={x:gunX,z:1.5,y:0,mode:'walk',armed:true,angle:0};
+      for(let i=0;i<90;i++){frame.time+=1/30;crowd.update(1/30,{...frame,player});}
+      assert.ok((witness.x-60)*sign>6,'runs along the front away from the gun, at x='+witness.x.toFixed(1));
+      witness.gone=true;
+    }
+    // A shot inside the room itself is a different matter: out, the way they came in.
+    crowd.alarm(61,6,80,.85,{kind:'shot',y:0});
+    assert.equal(shopper.visit.scared,true);
+  }finally{crowd.dispose();}
+});

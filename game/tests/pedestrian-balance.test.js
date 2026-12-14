@@ -89,7 +89,8 @@ test('a loaded foot can catch a stumble or require a recovery and a slower walk'
     try{
       const p=add(3);
       p.time=phase;p.gaitSpeed=1.18;
-      assert.equal(crowd.hitByShot(p,{x:0,z:1},'legs'),false);
+      // Shot from behind, so the way on is the way they were already going.
+      assert.equal(crowd.hitByShot(p,{x:0,z:-1},'legs'),false);
       results.add(p.reaction.fall);
       assert.ok(Math.abs(p.limp)>.7);
       for(let i=0;i<480 && p.reaction;i++)tick(1/60);
