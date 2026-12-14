@@ -3926,6 +3926,9 @@ function frame(now) {
         busRetryAt=sim.elapsed+30;
         loadBusTimes().then(times=>streetBusService(transitNetwork,times)).catch(()=>{});
       }
+      // Online weather is local to this display. Keep prediction on the
+      // shared dry surface until the server supplies a common road state.
+      sim.roadWetness=sim.onlineReplica?0:gfx.wetness;
       const busTime=weekday*86400+gfx.hours*3600;
       busClockLocal=!subwayVisit && streetBuses?.update(busTime,dt,p,onlineCity?.replica?null:crowd);
       sim.setRoadBuses(!subwayVisit?streetBuses?.roadBuses:undefined);

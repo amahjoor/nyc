@@ -85,6 +85,7 @@ export class Graphics {
   }
 
   get clock() { return formatClock(this.hours); }
+  get wetness() { return WEATHER[this.weather].wet; }
   get weatherName() { return WEATHER[this.weather].name; }
   setWeather(id) {
     if(!Object.hasOwn(WEATHER,id))return false;

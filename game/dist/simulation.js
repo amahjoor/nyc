@@ -332,6 +332,7 @@ export class Simulation {
     this.noticeTime = 8;
     this.distanceTravelled = 0;
     this.elapsed = 0;
+    this.roadWetness = 0;
     this._accumulator = 0;
     this._impactCooldown = 0;
     this._timeSinceCrime = 100;
@@ -2833,7 +2834,7 @@ export class Simulation {
     if (car.destroyed) resetVehicleDynamics(car);
     else {
       const factor = car.burningSince != null || car.damage >= 1 ? 0 : 1 - Math.max(0, (car.damage || 0) - .45) * 1.4;
-      stepVehicleDynamics(car, factor === 1 || car.speed * input.forward < 0 ? input : { ...input, forward: input.forward * factor }, dt);
+      stepVehicleDynamics(car, factor === 1 || car.speed * input.forward < 0 ? input : { ...input, forward: input.forward * factor }, dt, this.roadWetness);
     }
     const next = this._resolvePosition(car.x + car.velocityX * dt, car.z + car.velocityZ * dt, CAR_RADIUS, car.angle, car, false, dt);
     if (next.hit) {

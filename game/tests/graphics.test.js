@@ -19,14 +19,14 @@ test('weather changes the sky and pavement together, with no indoor or paused fa
   const {graphics:g,scene}=setup({hours:13});
   g.setClockRunning(false);
   const clear=g.state.keyColor.slice(), fog=g.fog.density;
-  assert.equal(g.weatherName,'Clear');
+  assert.equal(g.weatherName,'Clear');assert.equal(g.wetness,0);
   assert.equal(g.rain,null);
   assert.equal(g.setWeather('__proto__'),false);
   assert.equal(g.nextWeather(),'drying');
-  assert.equal(g.weatherName,'After rain');
+  assert.equal(g.weatherName,'After rain');assert.equal(g.wetness,.83);
   assert.ok(shared.uNycWet.value>.5);
   assert.equal(g.rain,null);
-  assert.equal(g.nextWeather(),'rain');
+  assert.equal(g.nextWeather(),'rain');assert.equal(g.wetness,1);
   g.update(.25,{focus:{x:0,y:3,z:0}});g.render();
   const drops=scene.getObjectByName('Rain');
   assert.ok(drops.visible && drops.geometry.instanceCount>0);

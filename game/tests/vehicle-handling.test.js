@@ -356,3 +356,26 @@ test('releasing the throttle to brake holds the current ratio until the next dow
     assert.equal(car._motor.gear,0);
   }
 });
+
+test('wet pavement lengthens a stop and reduces cornering grip at the same approach speed',()=>{
+  function stop(wetness,fps){
+    const {sim,car}=driving(19);
+    sim.roadWetness=wetness;
+    for(let i=0;i<fps*8 && car.speed>0;i++)sim.step({brake:true},1/fps);
+    assert.equal(car.speed,0);
+    return car.z;
+  }
+  function turn(wetness){
+    const {sim,car}=driving(19);
+    sim.roadWetness=wetness;
+    for(let i=0;i<45;i++)sim.step({turn:.85},STEP);
+    return Math.abs(car.x);
+  }
+  const dry=stop(0,60),drying=stop(.83,60),rain=stop(1,60);
+  assert.ok(dry*1.08<drying && drying<rain && rain<dry*1.4);
+  assert.ok(Math.abs(rain-stop(1,15))<.01,'frame independent');
+  assert.ok(turn(0)>turn(1)*1.07,'reduced lateral force');
+  const {sim,car}=driving(0);sim.roadWetness=1;
+  for(let i=0;i<240;i++)sim.step({brake:true},STEP);
+  assert.equal(car.speed,0);assert.equal(car.tireScrub,0);
+});

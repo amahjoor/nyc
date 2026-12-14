@@ -56,7 +56,7 @@ export function stopVehicleRotation(car, velocityX = 0, velocityZ = 0) {
   commitVelocity(car);
 }
 
-export function stepVehicleDynamics(car, input, dt) {
+export function stepVehicleDynamics(car, input, dt, wetness=0) {
   if (car.speed !== car._dynamicsSpeed || car.angle !== car._dynamicsAngle ||
       !Number.isFinite(car.velocityX) || !Number.isFinite(car.velocityZ)) resetVehicleDynamics(car, car.speed);
   if (!(dt > 0)) return;
@@ -68,8 +68,14 @@ export function stepVehicleDynamics(car, input, dt) {
   // A car may carry its own figures (garage.js); one that does not is a plain sedan.
   const figures = roadFigures(car.handling);
   const top = figures.topSpeed * MPS_PER_MPH;
-  const brakeForce = figures.braking * STANDARD_GRAVITY;
-  const gripForce = figures.grip * STANDARD_GRAVITY;
+  // The garage figures are for dry asphalt. Water reduces the available
+  // force at each contact, progressively more at speed. The blend is a
+  // handling choice, not another set of measured vehicle specifications.
+  const wet=clamp(wetness,0,1);
+  const contact=1-wet*(.117+.122*smoothstep((Math.abs(along)-4)/18));
+  const brakeForce = figures.braking * STANDARD_GRAVITY * contact;
+  const gripForce = figures.grip * STANDARD_GRAVITY * contact;
+  const drive = car.identity?.performance?.drive;
   // At corner entry, the contact patches already carrying side load have
   // less braking force available. Straight-line stops retain the road figure.
   const cornerLoad = Math.max(Math.abs(car.lateralAcceleration), Math.abs(along * car.yawRate));
@@ -80,7 +86,7 @@ export function stepVehicleDynamics(car, input, dt) {
   car._shiftHold = Math.max(0, car._shiftHold - dt);
   if (input.brake || input.handbrake) {
     // The handbrake locks the rear axle. Both brakes override throttle.
-    along = towardZero(along + grade*dt, (input.brake ? availableBrake : 6.5) * dt);
+    along = towardZero(along + grade*dt, (input.brake ? availableBrake : 6.5*contact) * dt);
     car._shiftHold = 0;
   } else if (along * input.forward < 0) {
     along = towardZero(along + grade*dt, availableBrake * Math.abs(input.forward) * dt);
@@ -93,8 +99,13 @@ export function stepVehicleDynamics(car, input, dt) {
     const fade = .97 / top;
     const launch = -Math.log1p(-fade * SIXTY_MPS) / (fade * figures.zeroToSixty);
     const pull = input.forward < 0 ? 5 : launch * (1 - fade * Math.max(0, along));
-    const drag = .24 + .00048 * along * along;
-    along += (input.forward * pull + grade) * dt;
+    const drag = .24 + (.00048+.00027*wet) * along * along;
+    const thrust=input.forward*pull;
+    // Cap hard launches at the driven axle. Feathering the throttle
+    // below that limit has exactly the same response as in the dry.
+    const driven=drive==='F'?.55:drive==='R'?.61:.92;
+    const traction=thrust-wet*Math.max(0,thrust-driven*gripForce);
+    along += (traction + grade) * dt;
     along = towardZero(along, (1 - Math.abs(input.forward)) * drag * dt);
   }
   // Light the stops from the driver's input. A car coasting uphill
@@ -114,7 +125,6 @@ export function stepVehicleDynamics(car, input, dt) {
   const slide = car._handbrakeBlend * smoothstep((speed - 2) / 4);
   const axle = car.identity?.asset?.wheels;
   const wheelbase = axle && axle.front > axle.rear ? axle.front - axle.rear : WHEELBASE;
-  const drive = car.identity?.performance?.drive;
   const frontWeight = drive === 'F' ? .60 : drive === 'R' ? .51 : .55;
   const frontArm = wheelbase * (1 - frontWeight), rearArm = wheelbase * frontWeight;
   // The contact patches move sideways at different speeds as the car yaws.
