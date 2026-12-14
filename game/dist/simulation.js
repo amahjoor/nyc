@@ -809,7 +809,10 @@ export class Simulation {
   /** Where the player will be in a few seconds; traffic is gathered about this point. */
   _trafficFocus() {
     const player = this.player, vx = finite(player.velocityX), vz = finite(player.velocityZ), speed = Math.hypot(vx, vz);
-    const lead = speed > 1 ? Math.min(TRAFFIC_LEAD, 110 / speed) : 0;
+    // At expressway speeds the old 110 m cap left just two seconds
+    // of traffic in front. Move the centre of the spawning area farther
+    // down the road while preserving the unseen join and retire distances.
+    const lead = speed > 1 ? Math.min(TRAFFIC_LEAD, 212 / speed) : 0;
     return { x: player.x + vx * lead, z: player.z + vz * lead };
   }
 
