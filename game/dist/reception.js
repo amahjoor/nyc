@@ -1,3 +1,4 @@
+import {stationCat} from './pet-fittings.js';
 import {workArea,furnishArea} from './consultation.js';
 import {placeName} from './places.js';
 
@@ -76,7 +77,8 @@ export function waiting(r,prop){
   const nearEnd=b-(area?1.68:1.25);
   if(kind==='vet'&&nearEnd>2.19){
     const length=Math.min(1.883,nearEnd-1);
-    r.add(side*(r.half-.402),1+length/2,.771,length,1.182,accent,0,true,'petStation',[-side,0]);
+    const station=r.add(side*(r.half-.402),1+length/2,.771,length,1.182,accent,0,true,'petStation',[-side,0]);
+    f.cat=stationCat(station,r.seed);
     if(nearEnd>5.183){
       const l=Math.min(nearEnd-3.616,1.484);
       r.add(side*(r.half-.243),3.423+l/2,.424,l,1.129,wood,0,true,'brochures',[-side,0]);

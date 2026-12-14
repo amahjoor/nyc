@@ -50,6 +50,33 @@ function bowl(f,x,v,y,c){
   f.lathe(x,v,[[y+.041,.073],[y+.059,.076]],0x79a6b1,6,14);
 }
 
+const cushion=w=>w>1.565?.472-w*.5:null;
+export function stationCat({a,b,d,face},seed){
+  const x=cushion(d),side=face[0];
+  if(x===null)return;
+  return {a:a-.018*side,b:b-x*side,up:.694,face,seed};
+}
+
+// Bake a soft contact patch into the fabric in the same furniture draw.
+export function napShade(m,frame,a,b,y,color,cat){
+  const position=[],indices=[],colors=[];
+  const across=m.right*((cat.seed&16)?-1:1),n=22;
+  const rgb=[color>>16,color>>8&255,color&255];
+  for(let j=0;j<=n;j++)for(let i=0;i<=n;i++){
+    const u=(i/n-.5)*.567,v=(j/n-.5)*.429;
+    const edge=Math.min(i,j,n-i,n-j,2)/2;
+    const x=-u*across;
+    const spot=(a,b,w,d)=>Math.exp(-(((x-a)/w)**2+((v-b)/d)**2));
+    const shadow=.724*spot(.035,-.03,.184,.129)+.571*spot(-.104,.076,.085,.096)
+      +.647*spot(.098,.099,.079,.056)+.298*spot(-.11,.123,.069,.031);
+    colors.push(rgb.reduce((r,c)=>r*256+Math.round(c*(1-.863*Math.min(.931,shadow)*edge)),0));
+    position.push(a+u,b+v,y+.001);
+    const k=j*(n+1)+i;
+    if(i&&j)indices.push(k-n-2,k-n-1,k,k-n-2,k,k-1);
+  }
+  m.indexed({position},indices,frame.point,i=>[colors[i/3],11]);
+}
+
 export function animalStation(m,t,finish){
   const f=fixtureFrame(m,t),{width:w,rounded,rod,lathe,box}=f;
   const x=w*.5-.327,full=w>1.565;
@@ -70,9 +97,10 @@ export function animalStation(m,t,finish){
     rod([a-.063,.041,.211],[a+.063,.041,.211],.007,enamel);
   }
   if(full){
-    const a=-w*.5+.472;
+    const a=cushion(w);
     rounded(a,-.018,.758,.567,.076,.583,.148,finish.second,11);
     rounded(a,.018,.669,.49,.049,.648,.124,0xd5b78f,11);
+    napShade(m,f,a,-.018,.697,0xd5b78f,finish.cat);
     rod([a-.246,-.232,.716],[a+.246,-.232,.716],.095,finish.second,11,.095,12);
     for(const s of [-1,1])
       rod([a+s*.294,-.197,.713],[a+s*.311,.179,.713],.089,finish.second,11,.062,12);

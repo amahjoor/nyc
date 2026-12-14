@@ -1,3 +1,4 @@
+import {shopCat} from './shop-cat.js';
 import {platePosition} from './dining-place.js';
 import {rollingBoard} from './makisu.js';
 import {furnishHall} from './civic-rooms.js';
@@ -605,6 +606,11 @@ export function buildRoom(room, y = 0, { streetView = false } = {}) {
     group.userData.turnFixtures=details.spin;
     if(room.finish?.dealer)group.userData.spinRecords=details.spin;
   }
+  const pet=shopCat(room,y,windowMask);
+  if(pet){
+    furniture.add(pet.mesh);
+    group.userData.turnFixtures=dt=>{details.spin?.(dt);pet.step(dt);};
+  }
   if(details.slide)group.userData.slideCooler=details.slide;
   const artwork=buildShopPrint(room,y);
   if(artwork){
@@ -618,7 +624,7 @@ export function buildRoom(room, y = 0, { streetView = false } = {}) {
   const scenes=buildShopScenes(group,room,y,geometry,fixtureRanges,windowMask);
   group.userData.setSceneDetail=on=>on?scenes.activate():scenes.deactivate();
   if(!streetView)group.userData.sceneReady=Promise.all([
-    scenes.activate(),artwork?.userData.printReady,menuReady,details.caseReady
+    scenes.activate(),artwork?.userData.printReady,menuReady,details.caseReady,pet?.ready
   ]);
   const groceries=room.grocerySlots && buildGroceryDisplays(room,y,streetView?material.onBeforeCompile:null);
   if(groceries){group.add(groceries.group);group.userData.syncGroceries=groceries.sync;}
