@@ -1,4 +1,4 @@
-import {fitBook} from './book-motion.js';
+import {fitBook,counterCopy} from './book-motion.js';
 import {fitFlorist} from './florist-motion.js';
 import {scalpCoverage,cutLocal} from './scalp-shade.js';
 import {createExpressions} from './face-motion.js';
@@ -525,7 +525,10 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
       const cutting=clip==='cutHair' && !actor?.escape && !reaction && (visit?.haircut || actor?.replicaHaircut);
       if(customer)haircutMesh(entry,member,actor.visit?.item.design?.hair || customer.style);
       const cut=haircutMesh(entry,member,look.haircut);
-      const book=entry.rig && !reaction && carry?.startsWith('folio-') && distance<NEAR;
+      const order=actor?.visit?.pickup && !actor.visit.interrupted && !actor.escape?actor.visit:null;
+      const pickup=order?.wait>0?order:null;
+      if(order && order.at<=order.counter && distance<NEAR)counterCopy(props,order);
+      const book=entry.rig && !reaction && (pickup||carry?.startsWith('folio-')) && distance<NEAR;
       const vessel=actor && !reaction && distance<NEAR && entry.rig?.lips && coffeeVessel(carry);
       const seating=sheetSeats[clip] && actor?.sitting && actor.seat?.weight>0 && actor.seat.weight<1 &&
         entry.rig && !reaction && (!carry || vessel) && distance<NEAR;
@@ -533,9 +536,9 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
       const social=actor && distance<10 && entry.rig && !reaction && !working && !cutting &&
         !customer && !trial && !playing && !arranging && !keying && !pressing && !reading && !manicure && !hands && !soccerGrip && !actor.escape && (clip==='idle' || sheetSeats[clip])?
         conversation.cue(actor,member,room,words,speechPartner?.(actor)):null;
-      const free=social && cover<0 && (!carry || vessel);
-      const passing=entry.rig && !reaction && distance<12 && cover<0 && (!carry || vessel) && actor?.nearPass;
-      const check=entry.rig && distance<NEAR && !reaction && !carry && cover<0 && fallCount<capacity &&
+      const free=social && !book && cover<0 && (!carry || vessel);
+      const passing=entry.rig && !book && !reaction && distance<12 && cover<0 && (!carry || vessel) && actor?.nearPass;
+      const check=entry.rig && !book && distance<NEAR && !reaction && !carry && cover<0 && fallCount<capacity &&
         phoneCheck(actor,look,clip,dailyTime,room,free || actor?.escape || from && fade>0 && !gaits.has(from));
       let hatOffset=null,sip=0,drink=null,bite=null,lightXZ=0,lightY=0;
       if((reaction?.fall || reaction?.brace || working || trial || playing || repair || arranging || keying || pressing || shelf || cutting || customer || reading || eating || delivery || manicure || soccerGrip || hands) && entry.rig && fallCount<capacity){
@@ -658,9 +661,9 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
             phone.position.applyMatrix4(matrix),heading,toolFrame,null,null,phone.screen);
         }
         if(book){
-          const held=fitBook(entry.rig,pose,scale,entry.near.mesh.geometry.attributes.position.array);
+          const held=fitBook(entry.rig,pose,scale,entry.near.mesh.geometry.attributes.position.array,pickup,matrix);
           toolFrame.setFromAxisAngle(toolUp,heading).multiply(held.rotation);
-          props.add(carry,held.position.applyMatrix4(matrix),heading,toolFrame);
+          props.add(pickup?.item.sku||carry,held.position.applyMatrix4(matrix),heading,toolFrame);
           carry=null;
         }
         if(vessel)drink=fitDrink(entry.rig,pose,vessel,{...rhythm,motion:clip==='walk'?1:0,seated,scale,

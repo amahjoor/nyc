@@ -1,3 +1,4 @@
+import {pickupBook} from './book-motion.js';
 import { crossesFixture, DOOR, roomLocal, roomPoint, roomUnderFire, walkRoom } from './room.js';
 import { stepImpulse } from './character-physics.js';
 import { pathsFromDoor, peopleInRoom, roomSeatStep, roomWalkStep, shopAisle, yieldShopDoor, shareDoorway } from './room-walk.js';
@@ -411,6 +412,10 @@ export function inviteCustomer(view, people, time, sale, playerSeat = () => null
     const item = view.menu[Math.floor(view.random() * view.menu.length)];
     const visit = { path: [...path, ...path.slice(0,-1).reverse()], at: 1, counter: path.length - 1,
       wait: 0, item, room, view, sale, playerSeat, step: stepCustomer };
+    if(item.model==='book'){
+      const {a,b}=path.at(-1),[x,z]=roomPoint(room,a,b);
+      visit.pickup=pickupBook(room,view.floor,{x,z});
+    }
     person.visit = visit; person.state = 'shopping'; view.visitor = person;
     view.nextVisit = time + 15 + view.random() * 15;
     return;

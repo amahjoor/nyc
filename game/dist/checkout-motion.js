@@ -12,7 +12,7 @@ const clamp=(v,min,max)=>Math.max(min,Math.min(max,v));
 
 // Shift the weight toward the active hand, keeping both soles in place.
 // Use one anchor for the whole amount so the torso doesn't follow each tap.
-function lean(rig,pose,chain,anchor,sign,amount,look){
+export function counterLean(rig,pose,chain,anchor,sign,amount,look){
   const size=rig.scale;
   const h=anchor.y/size,d=anchor.z/size,side=anchor.x/size;
   const reach=clamp((Math.hypot(d,side-.18*sign)-.615)*2,0,1);
@@ -55,7 +55,7 @@ export function fitCheckout(rig,pose,entry,matrix,time){
   const inverse=new Matrix4().copy(matrix).invert();
   const local=i=>new Vector3(...points[i]).applyMatrix4(inverse);
   const anchor=local(0),chain=limbFit(rig,pose);
-  lean(rig,pose,chain,anchor,sign,amount*amount,look);
+  counterLean(rig,pose,chain,anchor,sign,amount*amount,look);
   const goal=local(i).lerp(local(next),slide);
   // The skinned pad projects beyond the last phalanx, by an amount
   // proportional to hand size, along the normal of the sloping display.
