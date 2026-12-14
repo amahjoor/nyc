@@ -146,3 +146,22 @@ test('parked cars stagger the next door view behind the centre, even with a slow
   assert.equal(rear.render(renderer,eye,data),2,'the side view cannot starve');
   rear.dispose();
 });
+
+test('a narrow glimpse of the passenger mirror refreshes at the edge of the screen',()=>{
+  const {rear,mesh,eye,data,renderer,draws}=drive();
+  rear.render(renderer,eye,data);
+  assert.ok(!draws.some(d=>d.name==='Right mirror'));
+  placeDriverCamera(eye,mesh,-.04,0);
+  data.time=.01;
+  assert.equal(rear.render(renderer,eye,data),1);
+  assert.equal(draws.at(-1).name,'Right mirror');
+  const pane=mesh.getObjectByName('Right mirror');
+  eye.updateMatrixWorld();
+  const a=pane.geometry.attributes.position,p=new THREE.Vector3();
+  let visible=0;
+  for(let i=0;i<a.count;i++){
+    if(pane.localToWorld(p.fromBufferAttribute(a,i)).project(eye).x<1)visible++;
+  }
+  assert.ok(visible>0 && visible<a.count);
+  rear.dispose();
+});

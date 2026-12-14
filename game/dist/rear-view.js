@@ -27,7 +27,20 @@ function missing({car},side){
 
 export function createRearView(){
   const camera=new THREE.PerspectiveCamera(18,3.5,.055,62);
-  const frustum=new THREE.Frustum(),clip=new THREE.Matrix4();
+  const frustum=new THREE.Frustum(),clip=new THREE.Matrix4(),local=new THREE.Matrix4();
+  const point=new THREE.Vector3();
+  function inView(pane){
+    // A sphere around a long, thin mirror extends well past the glass.
+    // Reject when a clip plane excludes every corner of the actual pane.
+    frustum.setFromProjectionMatrix(local.multiplyMatrices(clip,pane.matrixWorld));
+    const positions=pane.geometry.attributes.position;
+    for(const plane of frustum.planes){
+      let i=0;
+      while(i<positions.count && plane.distanceToPoint(point.fromBufferAttribute(positions,i))<0)i++;
+      if(i===positions.count)return false;
+    }
+    return true;
+  }
   let fitted=null,owner=null,traffic=null;
   const buffers=new Map();
   function release(){
@@ -50,11 +63,11 @@ export function createRearView(){
       const rolling=Math.abs(data.car.speed||0)>.3;
       const cadence=1/(high?26:low?10:rolling?18:12);
       eye.updateMatrixWorld();fitted.group.updateWorldMatrix(true,true);
-      frustum.setFromProjectionMatrix(clip.multiplyMatrices(eye.projectionMatrix,eye.matrixWorldInverse));
+      clip.multiplyMatrices(eye.projectionMatrix,eye.matrixWorldInverse);
       let count=0;
       for(const view of fitted.views){
         const {pane,side}=view;
-        if(missing(data,side)||!frustum.intersectsObject(pane)){
+        if(missing(data,side)||!inView(pane)){
           pane.visible=false;continue;
         }
         if(pane.visible && time>=view.last){
