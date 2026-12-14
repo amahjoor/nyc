@@ -12,6 +12,7 @@ import { fitFallPose } from '../dist/fall-pose.js';
 import { fitJump } from '../dist/jump-motion.js';
 import { fitDrink, coffeeVessel } from '../dist/drink-motion.js';
 import { limbFit } from '../dist/limb-fit.js';
+import {hipClearance,settlePlayer} from '../dist/player-rest.js';
 import {createPlayerAttention} from '../dist/player-attention.js';
 import { makeRoom, passingCue, fitBrace } from '../dist/street-balance.js';
 import {createFootwork} from '../dist/stride-contacts.js';
@@ -934,4 +935,64 @@ test('a listener keeps watching the speaker as eyes lead the turn, and orbiting 
   }
   assert.equal(attend(0,null),null);
   assert.ok(Math.abs(look(10,null,0).yaw)<.146);
+});
+
+test('after a run the player catches their breath, shifts weight on planted feet and rests a hand against the fitted coat',async()=>{
+  for(const build of [{},{height:1.53,sex:.94,weight:.87,arms:-.92},{height:2.02,weight:.79}]){
+    const d=outfit(build);
+    await human.ready(d.wear);
+    const body=human.build(d),{rig}=body,mem={};
+    rig.hipClearance=hipClearance(body);
+    const fps=build.height>2?60:15,dt=1/fps;
+    const frame=(t,speed)=>{
+      const pose=streetStance(rig,fitPose(motion,rig,motion.sample('idle',t)),t,speed);
+      settlePlayer(mem,rig,pose,dt,speed,false);
+      return limbFit(rig,pose);
+    };
+    for(let j=0;j<4*fps;j++)frame(j*dt,8.6);
+    assert.ok(mem.rest.wind>.92);
+    const feet={},hands={},visits=new Set();
+    let min=1,max=-1;
+    for(let j=0;j<16*fps;j++){
+      const t=j*dt;
+      const fit=frame(t,0);
+      const belt=rig.index.get('pelvis'),hip=fit.frame(belt);
+      min=Math.min(min,hip.p.x);
+      max=Math.max(max,hip.p.x);
+      for(const side of ['l','r']){
+        const point=name=>fit.frame(rig.index.get(name+'_'+side)).p;
+        const foot=point('foot'),hand=point('hand');
+        feet[side]??=foot;
+        assert.ok(foot.distanceTo(feet[side])<.0001);
+        if(j)assert.ok(hand.distanceTo(hands[side])<1.15*dt);
+        hands[side]=hand;
+        if(mem.rest.pocket<1 || side!==(t<8?'l':'r'))continue;
+        const tip=point('pinky_03').sub(hip.p).multiplyScalar(1/rig.stride);
+        const [x,y,z]=qrot(qmul(rig.bind[belt].q,qinv(hip.q)),tip.toArray());
+        const gap=.825*Math.abs(x)+.565*z-rig.hipClearance[side];
+        assert.ok(y<.025 && y>-.139 && z>.04 && gap>.009 && gap<.029);
+        visits.add(side);
+      }
+    }
+    assert.ok(max-min>.081 && max-min<.161);
+    assert.ok(mem.rest.wind<.04);
+    assert.equal(visits.size,2);
+  }
+});
+
+test('a step or close pass interrupts the reach and the player leaves occupied hands alone',async()=>{
+  const d=outfit({});
+  await human.ready(d.wear);
+  const {rig}=human.build(d);
+  for(const event of ['step','pass','occupied']){
+    const mem={};
+    for(let j=0;j<160;j++){
+      const t=j/30,speed=event==='step' && t>3.69 ? 2:0;
+      const busy=event==='occupied'||(event==='pass' && t>3.69 && t<4);
+      const pose=streetStance(rig,fitPose(motion,rig,motion.sample('idle',t)),t,speed);
+      settlePlayer(mem,rig,pose,1/30,speed,busy);
+      if(t>4 || event==='occupied')assert.equal(mem.rest.pocket,0);
+      else if(j===110)assert.equal(mem.rest.pocket,1);
+    }
+  }
 });

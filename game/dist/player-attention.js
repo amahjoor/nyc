@@ -1,3 +1,4 @@
+import {settlePlayer} from './player-rest.js';
 import {createExpressions} from './face-motion.js';
 import {makeRoom,shoulderSpace} from './street-balance.js';
 import {turn} from './standing-reach.js';
@@ -91,9 +92,10 @@ export function createPlayerAttention(){
     const face=expressions.pose(p,0,{eyeYaw:a.eye,eyePitch:a.dip,attention:attention*.26},
       partner?{target:partner}:null,null,0,false,smooth((speed-1.74)/4.71));
 
-    if(a.pass)makeRoom(rig,pose,a.pass,carrying);
     const chain=limbFit(rig,pose);
     turn(rig,pose,chain,'spine_02',Y,a.chest);
+    settlePlayer(a,rig,pose,dt,speed,partner || pass>.073 || carrying);
+    if(a.pass)makeRoom(rig,pose,a.pass,carrying);
     turn(rig,pose,chain,'neck_01',Y,(a.yaw-a.chest)*.418);
     turn(rig,pose,chain,'neck_01',X,a.pitch*.37);
     turn(rig,pose,chain,'Head',Y,(a.yaw-a.chest)*.582);

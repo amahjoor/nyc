@@ -1,3 +1,4 @@
+import {hipClearance} from './player-rest.js';
 import {fabricFor} from './fabric-light.js';
 import {hairDye,paintedShine} from './hair-tone.js';
 import {scalpTint,scalpCoverage} from './scalp-shade.js';
@@ -172,6 +173,7 @@ export function materialFor(piece, look = {}) {
  */
 export function createHumanMesh(built, look = {}) {
   const rig = built.rig, group = new THREE.Group(); group.name = 'Person';
+  rig.hipClearance=hipClearance(built);
   const bones = rig.bones.map(bone => { const made = new THREE.Bone(); made.name = bone.name; made.position.fromArray(bone.t); made.quaternion.fromArray(bone.q); return made; });
   rig.bones.forEach((bone, i) => { if (bone.parent >= 0) bones[bone.parent].add(bones[i]); });
   group.add(bones[0]);
