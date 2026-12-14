@@ -33,7 +33,7 @@ export function resetVehicleDynamics(car, speed = 0) {
   car.longitudinalAcceleration = 0;
   car.braking = car.reversing = false;
   car.slipAngle = 0;
-  car.tireScrub = 0;
+  car.tireScrub = car.frontScrub = car.rearScrub = 0;
   car._steering = 0;
   car._shiftHold = 0;
   car._motor = null;
@@ -156,7 +156,9 @@ export function stepVehicleDynamics(car, input, dt) {
   car.velocityX += nextCos * sideImpulse + nextSin * scrubDrag;
   car.velocityZ += -nextSin * sideImpulse + nextCos * scrubDrag;
   // Audible scrub starts around the shoulder of either axle's force curve.
-  car.tireScrub = dynamic * smoothstep((Math.max(Math.abs(frontSlip), Math.abs(rearSlip)) - .065) / .21);
+  car.frontScrub = dynamic * smoothstep((Math.abs(frontSlip) - .065) / .21);
+  car.rearScrub = dynamic * smoothstep((Math.abs(rearSlip) - .065) / .21);
+  car.tireScrub = Math.max(car.frontScrub,car.rearScrub);
   commitVelocity(car);
   car._motor = advanceEngine(car._motor, car, car.braking ? 0 : Math.abs(input.forward), dt);
   car.lateralAcceleration = ((car.velocityX - beforeX) * nextCos - (car.velocityZ - beforeZ) * nextSin) / dt;

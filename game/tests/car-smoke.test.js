@@ -73,3 +73,23 @@ test('street steam, light, tyre spray and several engine plumes share a bounded 
   smoke.dispose();
   assert.equal(shared.uNycFire.value.w,0);
 });
+
+test('a sliding front axle throws spray only from supported wheels at their contact heights',()=>{
+  const car={...sample(),angle:0,speed:1,velocityX:14,velocityZ:1,frontScrub:1,rearScrub:0,
+    wheelHeights:[10,11,12,13],wheelSupported:[true,false,true,true]};
+  const model={visible:true,userData:{...mesh.userData,
+    wheels:[mesh.userData.wheels[0],{position:{x:-.84,z:1.61}}]}};
+  const smoke=createCarSmoke(),sources=[];
+  smoke.collect(car,model,0,sources);
+  assert.ok(tireSmoke(car)>.9);
+  smoke.update(.045,sources,600,car);
+  const g=smoke.points.geometry;
+  assert.equal(g.drawRange.count,1);
+  const p=g.attributes.position;
+  assert.ok(p.getZ(0)>car.z+1.4 && p.getY(0)>13 && p.getY(0)<13.35);
+  car.frontScrub=0;car._handbrakeBlend=1;
+  sources.length=0;smoke.collect(car,model,.05,sources);
+  assert.equal(sources[0].rearSkid,1);
+  assert.equal(sources[0].frontSkid,0);
+  smoke.dispose();
+});

@@ -91,12 +91,19 @@ void main() {
   #include <colorspace_fragment>
 }`;
 
-// The same axle locations as the visible wheels. The handbrake locks
-// the rear pair even when travelling straight with a small slip angle.
-export function tireSmoke(car){
+// Keep sideways motion during a spin. The handbrake can lock the rear
+// pair while travelling straight with almost no front slip.
+function axleSmoke(car,front){
   if(car.destroyed || car.grounded===false || car.parked)return 0;
-  const slip=Math.max(car.tireScrub||0,car._handbrakeBlend||0);
-  return Math.max(0,Math.min(1,(slip-.36)/.64,(Math.abs(car.speed||0)-3.4)/6.4));
+  const slip=front ? car.frontScrub||0 : Math.max(car.rearScrub??car.tireScrub??0,car._handbrakeBlend||0);
+  if(slip<=.36)return 0;
+  const speed=Number.isFinite(car.velocityX)&&Number.isFinite(car.velocityZ)
+    ? Math.hypot(car.velocityX,car.velocityZ):Math.abs(car.speed||0);
+  return Math.max(0,Math.min(1,(slip-.36)/.64,(speed-3.4)/6.4));
+}
+
+export function tireSmoke(car){
+  return Math.max(axleSmoke(car,true),axleSmoke(car,false));
 }
 
 export function createCarSmoke(scene) {
@@ -124,12 +131,14 @@ export function createCarSmoke(scene) {
     points,
     collect(car,mesh,now,sources){
       if(!(mesh.visible || car.controlled) || car.destroyed && now-car.explodedAt>=18)return;
-      const skid=tireSmoke(car),amount=Math.min(1,Math.max(0,((car.damage||0)-.45)/.5));
+      const frontSkid=axleSmoke(car,true),rearSkid=axleSmoke(car,false),skid=Math.max(frontSkid,rearSkid);
+      const amount=Math.min(1,Math.max(0,((car.damage||0)-.45)/.5));
       if(!amount && !skid && car.burningSince==null)return;
       sources.push({id:car.id,burning:car.burningSince!=null,x:car.x,y:car.y||0,z:car.z,
         angle:car.angle,amount,vx:car.velocityX??Math.sin(car.angle)*(car.speed||0),
         vz:car.velocityZ??Math.cos(car.angle)*(car.speed||0),skid,
-        layout:mesh.userData.detail,rear:mesh.userData.wheels?.[0]?.position});
+        layout:mesh.userData.detail,rear:mesh.userData.wheels?.[0]?.position,front:mesh.userData.wheels?.[1]?.position,
+        rearSkid,frontSkid,wheelHeights:car.wheelHeights,supported:car.wheelSupported,transportId:car.transportId});
     },
     explosion(x, y, z) {
       fireLight.set(x,y+1.2,z,160); flash = .35;
@@ -242,23 +251,27 @@ export function createCarSmoke(scene) {
               opacity:1,y:source.y+top-.096,drag:1.18});
           }
         }
-        if(source.skid>0){
+        if(source.skid>0)for(let k=0;k<2;k++){
+          const rear=k===0,axle=rear?source.rear:source.front;
+          const strength=rear?source.rearSkid??source.skid:source.frontSkid;
+          if(!strength)continue;
           const wet=shared.uNycWet.value;
-          const key='axle:'+id,rate=(6+source.skid*22)*Math.min(1,speed*.14);
+          const key='axle:'+k+':'+id,rate=(6+strength*22)*Math.min(1,speed*.14);
           const due=(owed.get(key)||0)+rate*dt;
           const pairs=Math.floor(due);owed.set(key,due-pairs);
-          const rear=source.rear;
           for(let j=0;j<pairs;j++)for(const sign of [-1,1]){
-            const side=sign*Math.abs(rear?.x ?? .76),along=rear?.z??-1.23;
+            const wheel=k+(sign>0?2:0);
+            if(source.supported?.[wheel]===false)continue;
+            const side=sign*Math.abs(axle?.x ?? .76),along=axle?.z??(rear?-1.23:1.25);
             const lag=(due-j-1)/rate,spread=sign*(.31+Math.random()*.74);
             const air=wet>.36;
             Object.assign(emit(),{
               x:source.x+sin*along+cos*side-vx*lag,
-              y:source.y+.104+Math.random()*.087,
+              y:(source.wheelHeights?.[wheel]??source.y)+.104+Math.random()*.087,
               z:source.z+cos*along-sin*side-vz*lag,
               vx:vx*.22+cos*spread,vy:.54+Math.random()*.68,vz:vz*.22-sin*spread,
               span:(air ? .453:.865)+Math.random()*.41,size:.37,grow:1.57,
-              dark:air ? .092:.214,opacity:source.skid*(air ? .413:.58),
+              dark:air ? .092:.214,opacity:strength*(air ? .413:.58),
               falls:false,roll:spin(),drag:2.3
             });
           }
