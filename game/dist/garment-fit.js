@@ -229,6 +229,14 @@ export function easeOverWaist(upper,lower,part,rig,clearance=.016){
       const point=surface[j*SECTORS+sector];
       if(point && (!closest||Math.abs(j-row)<closest.distance))closest={point,distance:Math.abs(j-row)};
     }
+    // The bottom of a long coat must bridge the gap between two trouser
+    // legs. Ease it off the moving side panels where the cloth loses the
+    // support of the seat, preserving both tails of a vented jacket.
+    if(z<-.052*scale && !rig.drape){
+      const t=Math.max(0,1-Math.abs(x)/(.121*scale));
+      const low=Math.min(1,Math.max(0,((pelvis[1]-y)/scale-.023)/.092));
+      upper.at[i+2]-=.032*scale*t*t*(3-2*t)*low;
+    }
     if(!outer)continue;
     const falloff=Math.max(0,1-Math.max(0,y-waist)/(.080*scale));
     const ease=Math.min(.105*scale,Math.max(0,outer+clearance*scale-radius))*falloff;

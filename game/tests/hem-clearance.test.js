@@ -43,32 +43,43 @@ function waistDepth({rig},clip,time){
   };
 }
 
-test('loose shirts from the original matched sets stay outside replacement trousers in motion',async()=>{
-  for(const [id,top,bottom] of [
-    [1034,'female_casualsuit01-top','broadcloth-trousers'],
-    [10,'female_casualsuit02-top','male_elegantsuit01-bottom'],
-    [1017,'female_elegantsuit01-top','male_elegantsuit01-bottom'],
-    [1081,'male_casualsuit02-top','broadcloth-trousers'],
-    [1093,'female_casualsuit01-top','switchback-cargos'],
-  ]){
-    const d={...designOf(id,human),top,bottom};
-    const {wear}=lookOf(d,human);
-    await human.ready(wear);
-    const body=human.build({...d,wear},{detail:'near'});
-    const shirt=body.pieces.find(p=>p.id===top),legs=body.pieces.find(p=>p.id===bottom);
-    for(const [clip,time] of [['idle',.23],['walk',.093],['walk',.606],['jog',.1],['sprint',.29],['sit',.09]]){
-      const project=waistDepth(body,clip,time);
-      // The thighs are in front of the waist when seated.
-      for(const face of clip==='sit'?[-1]:[-1,1]){
-        const upper=project(shirt,face),lower=project(legs,face);
-        let worst=Infinity,count=0;
-        for(let i=0;i<upper.length;i++){
-          if(i%101<9 || i%101>91 || lower[i]<2 || upper[i]<2)continue;
-          worst=Math.min(worst,upper[i]-lower[i]);
-          count++;
-        }
-        assert.ok(count>350 && worst>4,`${top} over ${bottom} in ${clip}: ${worst} mm over ${count} samples`);
+const poses=[['idle',.23],['walk',.093],['walk',.606],['jog',.1],['sprint',.29],['sit',.09]];
+const cycles=[['walk',1.333],['jog',.762],['sprint',.636]]
+  .flatMap(([clip,seconds])=>Array.from({length:28},(_,k)=>[clip,seconds*k/28]));
+
+async function checkFit(id,top,bottom,longTail=false){
+  const d={...designOf(id,human),top,bottom};
+  const {wear}=lookOf(d,human);
+  await human.ready(wear);
+  const body=human.build({...d,wear},{detail:'near'});
+  const shirt=body.pieces.find(p=>p.id===top),legs=body.pieces.find(p=>p.id===bottom);
+  for(const [clip,time] of longTail?cycles:poses){
+    const project=waistDepth(body,clip,time);
+    // The thighs are in front of the waist when seated. A vented coat
+    // overlaps only at the back and can hang open at the lapels.
+    for(const face of longTail || clip==='sit'?[-1]:[-1,1]){
+      const upper=project(shirt,face),lower=project(legs,face);
+      let worst=Infinity,count=0;
+      for(let i=0;i<upper.length;i++){
+        if(i%101<9 || i%101>91 || lower[i]<2 || upper[i]<2)continue;
+        worst=Math.min(worst,upper[i]-lower[i]);
+        count++;
       }
+      assert.ok(count>350 && worst>(longTail?0:4),
+        `${top} over ${bottom} in ${clip} at ${time}: ${worst} mm over ${count} samples`);
     }
   }
+}
+
+test('loose shirts from the original matched sets stay outside replacement trousers in motion',async()=>{
+  await checkFit(1034,'female_casualsuit01-top','broadcloth-trousers');
+  await checkFit(10,'female_casualsuit02-top','male_elegantsuit01-bottom');
+  await checkFit(1017,'female_elegantsuit01-top','male_elegantsuit01-bottom');
+  await checkFit(1081,'male_casualsuit02-top','broadcloth-trousers');
+  await checkFit(1093,'female_casualsuit01-top','switchback-cargos');
+});
+
+test('the back of a long tee and jacket clears both moving hips',async()=>{
+  await checkFit(81,'offset-long-tee','balloon-trousers',true);
+  await checkFit(88,'chalkline-jacket','broadcloth-trousers',true);
 });
