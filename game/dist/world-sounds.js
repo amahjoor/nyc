@@ -1,3 +1,4 @@
+import { advanceEngine } from './engine-motion.js';
 import { exchanges, pedestrianSituation, situations, streetLines } from './street-reactions.js';
 import { vehicleHorn, hornGestures } from './vehicle-horns.js';
 import { dialogue } from './voice-lines.js';
@@ -926,19 +927,15 @@ export class WorldSounds {
         this.play(outside ? door : this.variation(open ? 'cabDoorOpen' : 'cabDoorClose', door), car, .85, 38, 1, outside);
       }
       const driving = Boolean(car.controlled || (p.vehicleId != null && car.id === p.vehicleId));
-      const electric = car.identity?.performance?.fuel === 'E';
       const atWheel = driving && p.mode === 'drive';
       const dt = old ? this.c.currentTime - old.seen : 0;
       const acceleration = dt > 0 ? (speed - old.speed) / dt : 0;
       const slowing = atWheel ? braking || throttle * car.speed < 0 : acceleration < -1.8;
       const demand = atWheel ? (slowing ? 0 : Math.abs(throttle)) : limit(acceleration / 3.5, 0, 1);
-      const load = old ? old.load + (demand - old.load) * (1 - Math.exp(-dt * 8)) : demand;
-      // A separate downshift threshold prevents chatter near an upshift speed.
-      const gearStep = 7.5;
-      let gear = old?.gear ?? Math.min(5, Math.floor(speed / gearStep));
-      if (car.speed <= 0) gear = 0;
-      else if (speed > (gear + 1) * gearStep + load * 3) gear = Math.min(5, gear + 1);
-      else if (speed < gear * gearStep - 2) gear = Math.max(0, gear - 1);
+      // Keep a distinct state for traffic so it cannot advance a
+      // player's engine a second time, even during a change of driver.
+      const traffic = atWheel && car._motor ? null : advanceEngine(old?.traffic, car, demand, dt);
+      const {gear, electric, load, revs, shifting} = traffic ?? car._motor;
       const glass = car.brokenGlass | car.shotGlass;
       let shifted = old?.shifted ?? -Infinity;
       if (old && glass & ~old.glass) this.effect('glassBreak', car, 0.68, 42, !driving);
@@ -961,7 +958,7 @@ export class WorldSounds {
         this.loop('reverse' + car.id, 'reverse.0', car, 0.47, 50, 1, true);
       this.cars.set(car, {
         seen: this.c.currentTime,
-        load,
+        traffic,
         distance: d,
         open,
         speed,
@@ -989,15 +986,14 @@ export class WorldSounds {
       if (!driving && (car.parked || (speed < 1 && !car._edge && !car.hired))) continue;
       const radial = dt > 0 && !driving ? (d - old.distance) / dt : 0;
       const doppler = 343 / (343 + limit(radial, -45, 45));
-      engines.push({ car, speed, d, gear, driving, electric, load, slowing, acceleration, doppler });
+      engines.push({ car, speed, d, revs, shifting, driving, electric, load, slowing, acceleration, doppler });
     }
     engines.sort((a, b) => Number(b.driving) - Number(a.driving) || a.d - b.d);
-    for (const { car, speed, gear, driving, electric, load, slowing, acceleration, doppler } of engines.slice(0, 8)) {
+    for (const { car, speed, revs, shifting, driving, electric, load, slowing, acceleration, doppler } of engines.slice(0, 8)) {
       const performance = car.identity?.performance;
       const outside = !driving;
       const at = this.position(car, 55, outside);
       if (driving) at.pan = 0;
-      const revs = .83 + limit(speed - gear * 7.5, -2, 13) * .073 + gear * .035 + load * .19;
       if (!electric) {
         const idle = driving && this.detailBuffer ? (heavy(car) ? 'heavyCab.0' : 'motorCab.0')
           : heavy(car) ? 'largeMotor' : 'motor';
@@ -1010,7 +1006,8 @@ export class WorldSounds {
       } else {
         const sporty = performance?.hp >= 300 || (car.shape === 'coupe' && !performance?.hp);
         const pull = performance?.fuel === 'D' ? 'dieselPull' : sporty ? 'sportPull' : 'petrolPull';
-        this.mixLoop('drive' + car.id, pull, at, load * (driving ? .39 : .30), revs * doppler);
+        const pullVolume = load * (driving ? .39 : .30) * (shifting ? 1 - .62 * load : 1);
+        this.mixLoop('drive' + car.id, pull, at, pullVolume, revs * doppler);
       }
       if (car.grounded === false || speed < .45) continue;
       const surface = driving || car._loose > 0 ? this.footing?.(car) : 'hard';

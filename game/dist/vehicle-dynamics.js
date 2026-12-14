@@ -1,3 +1,4 @@
+import { advanceEngine } from './engine-motion.js';
 import { roadFigures, STANDARD_GRAVITY, MPS_PER_MPH, SIXTY_MPS } from './vehicle-performance.js';
 
 // Road handling in metres and seconds, integrated at 120 Hz.
@@ -35,6 +36,7 @@ export function resetVehicleDynamics(car, speed = 0) {
   car.tireScrub = 0;
   car._steering = 0;
   car._shiftHold = 0;
+  car._motor = null;
   car._handbrakeBlend = 0;
   commitVelocity(car);
 }
@@ -156,6 +158,7 @@ export function stepVehicleDynamics(car, input, dt) {
   // Audible scrub starts around the shoulder of either axle's force curve.
   car.tireScrub = dynamic * smoothstep((Math.max(Math.abs(frontSlip), Math.abs(rearSlip)) - .065) / .21);
   commitVelocity(car);
+  car._motor = advanceEngine(car._motor, car, car.braking ? 0 : Math.abs(input.forward), dt);
   car.lateralAcceleration = ((car.velocityX - beforeX) * nextCos - (car.velocityZ - beforeZ) * nextSin) / dt;
   car.longitudinalAcceleration = ((car.velocityX - beforeX) * nextSin + (car.velocityZ - beforeZ) * nextCos) / dt;
 }

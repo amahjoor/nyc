@@ -309,3 +309,35 @@ test('braking and selecting reverse are distinct from slowing on a hill or coast
   sim.step({handbrake:true},STEP);
   assert.ok(car.braking && !car.reversing);
 });
+
+test('automatic ratios and tachometer advance on physics time even with audio muted', () => {
+  const {sim,car}=driving(0);
+  car.identity={performance:{fuel:'G',hp:160}};
+  let shift,prior;
+  for(let i=0;i<660;i++){
+    sample(sim,car,{forward:1});
+    const m=car._motor;
+    assert.ok(m.rpm>=780 && m.rpm<=m.redline && m.revs>0);
+    if(!shift && m.shifting){
+      assert.equal(m.gear,1);
+      assert.ok(car.speed>12 && prior>5500);
+      shift={before:prior,tick:i};
+    }
+    if(i===shift?.tick+14)assert.ok(m.rpm<shift.before-900 && m.gear===1);
+    prior=m.rpm;
+  }
+  assert.ok(shift);
+  const gentle=driving(8);
+  sample(gentle.sim,gentle.car,{forward:.12});
+  assert.equal(gentle.car._motor.gear,1,'a light foot selects second around town');
+  for(let i=0;i<80;i++)sample(gentle.sim,gentle.car,{forward:1});
+  assert.equal(gentle.car._motor.gear,0,'the gearbox kicks down when asked to pass');
+  for(let i=0;i<360;i++)sample(gentle.sim,gentle.car,{forward:-1});
+  assert.ok(gentle.car._motor.reverse);
+  assert.equal(gentle.car._motor.gear,0);
+  car.identity.performance.fuel='E';
+  sample(sim,car,{forward:1});
+  assert.equal(car._motor.gear,0);
+  assert.equal(car._motor.rpm,0);
+  assert.equal(car._motor.shifting,false);
+});
