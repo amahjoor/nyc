@@ -92,8 +92,8 @@ export function fitBrace(rig,pose,r,heading,enter=arrivals.get(r)){
   if(!b)return pose;
   const s=Math.sin(heading),c=Math.cos(heading);
   const side=(b.vx*c-b.vz*s)/(b.speed||1),ahead=(b.vx*s+b.vz*c)/(b.speed||1);
-  const lead=Math.abs(side)>.145?Math.sign(side):ahead>0?1:-1;
-  const t=Math.min(1,r.age/BRACE_TIME),strength=.18+.82*ease(.32,3.5,b.speed);
+  const lead=Math.abs(side)>.145?Math.sign(side):b.lead ?? (ahead>0?1:-1);
+  const t=Math.min(1,r.age/(b.duration??BRACE_TIME)),strength=.18+.82*ease(.32,3.5,b.speed);
   const take=ease(0,.302,t)*(1-ease(.302,.92,t))*strength;
   const catchUp=ease(.277,.57,t)*(1-ease(.57,1,t))*strength;
   const load=ease(.03,.39,t)*(1-ease(.39,1,t))*strength;
@@ -114,6 +114,20 @@ export function fitBrace(rig,pose,r,heading,enter=arrivals.get(r)){
   turn(rig,pose,'neck_01',Z,.48*side*lean);
   turn(rig,pose,'neck_01',Y,-.38*side*catchUp);
 
+  // The shoulder and head respond before the heavier hips have moved.
+  // The catching leg still follows actual displacement, including a stop
+  // against a wall. On a repeat the opposite arm can take the weight.
+  const recoil=b.twist?b.twist*ease(0,.154,t)*(1-ease(.154,.72,t)):0;
+  const fold=r.clip==='foldBack'||r.clip==='hitChest';
+  if(recoil){
+    const twist=r.clip==='reelLeft'?1:r.clip==='reelRight'?-1:lead;
+    turn(rig,pose,'spine_02',Y,.285*twist*recoil);
+    turn(rig,pose,'spine_02',X,(fold?.32:-.093)*recoil);
+    turn(rig,pose,'neck_01',Y,twist*(fold?.11:.346)*recoil);
+    turn(rig,pose,'neck_01',X,(fold?.14:-.272)*recoil);
+    turn(rig,pose,'neck_01',Z,-.15*twist*recoil);
+  }
+
   const dx=clamp(b.dx*c-b.dz*s,-.319,.319),dz=clamp(b.dx*s+b.dz*c,-.4,.4);
   for(let i=0;i<2;i++){
     const sign=i?-1:1,near=sign===lead,suffix=i?'_r':'_l';
@@ -132,6 +146,10 @@ export function fitBrace(rig,pose,r,heading,enter=arrivals.get(r)){
     turn(rig,pose,'upperarm'+suffix,X,-.32*load+.34*ahead*take);
     turn(rig,pose,'lowerarm'+suffix,X,-(near?.634:.96)*load);
     turn(rig,pose,'lowerarm'+suffix,Z,-sign*.14*catchUp);
+    if(recoil){
+      turn(rig,pose,'upperarm'+suffix,Y,-sign*.36*recoil);
+      turn(rig,pose,'lowerarm'+suffix,X,-(near?.44:.72)*recoil);
+    }
   }
   if(enter && r.age<.124){
     const mix=1-ease(0,.124,r.age);

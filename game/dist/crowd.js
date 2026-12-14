@@ -4,6 +4,7 @@ import { JOG_PACE, SPRINT_PACE } from './running-motion.js';
 import {streetKey} from './npc-character.js';
 import {stepCompanion} from './companion-walk.js';
 import { passPlayer } from './passing-space.js';
+import {loseBalance, stagger, unsteadyFall, varyFall, catchNeighbour} from './pedestrian-balance.js';
 import { passingCue } from './street-balance.js';
 import { followFloor, receiveImpulse, stepImpulse } from './character-physics.js';
 // People on the sidewalks.
@@ -1220,8 +1221,8 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
     person.stun = Math.max(0, (person.stun || 0) - dt);
     if (!person.shove) person.shove = [0, 0];
     if (person.state === 'down' && !person.reaction) {
-      receiveImpulse(person,person.vx||0,person.vz||0,{fall:true,lift:person.liftOff||0,
-        rest:person.out ? Infinity : Math.max(.1,(person.down||3)-2.2)});
+      varyFall(person,receiveImpulse(person,person.vx||0,person.vz||0,{fall:true,lift:person.liftOff||0,
+        rest:person.out ? Infinity : Math.max(.1,(person.down||3)-2.2)}));
     }
     if (person.reaction) {
       const r=person.reaction;
@@ -1229,7 +1230,7 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
       // first recoil at the contact location before carrying momentum forward.
       if (r.justStruck) { dt=0; r.justStruck=false; }
       stepImpulse(person,dt,(actor,x,z)=>{
-        if (!bodyBlocked(actor,x,z)) return {x,z};
+        if (!bodyBlocked(actor,x,z)) return catchNeighbour(actor,x,z,others) || {x,z};
         if (!bodyBlocked(actor,actor.x,z)) return {x:actor.x,z,hit:{nx:-Math.sign(r.vx),nz:0}};
         if (!bodyBlocked(actor,x,actor.z)) return {x,z:actor.z,hit:{nx:0,nz:-Math.sign(r.vz)}};
         r.vx=r.vz=0;
@@ -1538,10 +1539,7 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
     return best;
   }
 
-  /**
-   * Swing from (x, z) facing `angle`. Someone in front takes the hit, stumbles,
-   * and swings back. A third clean punch puts them down.
-   */
+  /** A close contact can cost a step or put a walker off balance. */
   function strike(x, z, angle, {reach=1.85,power=1,momentum=0,y,bystanders=[],time=0,low=false,clip,target:locked}={}) {
     const waiting=bystanders.filter(actor=>!(actor.absentUntil>time || actor.downUntil>time));
     const candidates=waiting.length ? people.concat(waiting) : people;
@@ -1568,15 +1566,12 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
     }
     return best;
   }
-  /**
-   * A blow lands. Hurt, most people get away from whoever did it and a few
-   * square up; out of strength they go down, and a beating that goes on can
-   * be the end of them (`person.dead`).
-   */
+  // Falling during a scuffle is recoverable. A stumble carries the
+  // incoming motion into the first step until a wall or person stops it.
   function land(best, x, z, power, momentum, strikeClip) {
     if (!best) return null;
     if (!best.shove) best.shove = [0, 0];
-    best.hp = (best.hp ?? 3) - power;
+    loseBalance(best,power,walkingTime);
     best.stun = 0.45;
     best.strikeDue=null;
     best.x+=best.shove[0]; best.z+=best.shove[1]; best.shove=[0,0];
@@ -1589,8 +1584,10 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
       if (lying) {reaction.angle=Math.PI/2; reaction.clip='lying';}
       best.calm=false;
     } else if (best.hp <= 0 || momentum>5.5) {
-      const dead = best.hp<=0 && random() < (power > 1 ? .22 : .08) - best.hp * .12;
-      best.state = 'down'; best.down = 9; best.mad = 0; best.out = dead; best.dead = dead; best.calm = false; best.reaction=null; best.liftOff=.65; best.vx=dx/dist*force; best.vz=dz/dist*force; show(best, 'knocked', true);
+      unsteadyFall(best);
+      best.state='down'; best.mad=0; best.hop=null; best.out=false; best.dead=false;
+      best.calm=false; best.reaction=null; best.vx=dx/dist*force; best.vz=dz/dist*force;
+      show(best,'knocked',true);
     } else {
       // Who stands their ground is settled the first time they are hit: the bold, and not the old or the small.
       if (best.fights === undefined) best.fights = best.bold && (best.look.height || 1.7) > 1.5 && random() < .55;
@@ -1599,7 +1596,7 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
       const across=(dx*Math.cos(best.heading||0)-dz*Math.sin(best.heading||0))/dist;
       const directional=strikeClip && Math.abs(across)>.38 ? (across>0?'reelRight':'reelLeft') : null;
       const clip=directional ?? meleeMoves[strikeClip]?.reaction ?? (power>1 ? 'stumble' : best.hp===1 ? 'hitChest' : 'hitHead');
-      receiveImpulse(best,dx/dist*force,dz/dist*force,{clip}); show(best,clip,true);
+      stagger(best,dx/dist*force,dz/dist*force,clip); show(best,clip,true);
     }
     if (strikeClip && best.reaction && !best.reaction.fall) {
       best.reaction.justStruck=true;

@@ -41,14 +41,14 @@ export function stepGroundStride(player, desiredX, desiredZ, dt, aimYaw) {
   player.strideTurn = goal > .02 ? bounded(angleTo(player.angle, intent), .75) : 0;
 }
 
-export function receiveImpulse(actor,vx,vz,{fall=false,lift=0,rest=.45,clip='stumble',impact=0}={}) {
+export function receiveImpulse(actor,vx,vz,{fall=false,lift=0,rest=.45,clip='stumble',impact=0,brace=clip==='stumble'}={}) {
   const previous=actor.reaction;
   const r=actor.reaction={vx:vx+(previous?.vx||0),vz:vz+(previous?.vz||0),
     vy:(previous?.vy ?? actor.vy ?? 0)+lift,grounded:false,age:0,
     fall:fall||Boolean(previous?.fall),rest,angle:previous?.angle||0,
     spin:Math.min(8,1.8+Math.hypot(vx,vz)*.42),recover:0,clip,time:0};
   r.grounded=r.vy===0 && actor.grounded!==false && !actor.airborne && !previous?.clearance;
-  if(!r.fall && clip==='stumble'){
+  if(!r.fall && brace){
     // The impact direction stays fixed as friction and collisions slow the
     // body. Retain the actual distance travelled for the catching step.
     const speed=Math.hypot(r.vx,r.vz);
@@ -144,6 +144,7 @@ function rollStep(r,h,distance){
 export function stepImpulse(actor,dt,resolve,floor) {
   const r=actor.reaction;
   if (!r) return false;
+  const regain=r.brace?.duration??BRACE_TIME;
   for (let left=dt;left>1e-7;){
     const h=Math.min(left,1/60);left-=h;r.age+=h;
     const next=resolve(actor,actor.x+r.vx*h,actor.z+r.vz*h);
@@ -182,7 +183,7 @@ export function stepImpulse(actor,dt,resolve,floor) {
     if(!r.fall){
       if(r.brace){r.brace.dx=actor.x-r.brace.x;r.brace.dz=actor.z-r.brace.z;}
       r.time=r.age+(r.poseLead||0);
-      if(r.age>=BRACE_TIME && r.grounded)break;
+      if(r.age>=regain && r.grounded)break;
       continue;
     }
     // Impact rocks the torso; friction and damping settle it while the
@@ -199,10 +200,10 @@ export function stepImpulse(actor,dt,resolve,floor) {
     } else if(r.grounded && Math.hypot(r.vx,r.vz)<.55) {
       r.rest-=h;
       if(r.rest>0){r.clip='lying';r.time=r.age;}
-      else {r.recover+=h;r.clip='getUp';r.time=r.recover;}
+      else {r.recover+=h*(r.riseRate??1);r.clip='getUp';r.time=r.recover;}
     }
   }
-  if(r.grounded && (r.fall ? r.recover>=1.5 : r.age>=BRACE_TIME)){actor.reaction=null;actor.airborne=false;actor.vy=0;}
+  if(r.grounded && (r.fall ? r.recover>=1.5 : r.age>=regain)){actor.reaction=null;actor.airborne=false;actor.vy=0;}
   return true;
 }
 

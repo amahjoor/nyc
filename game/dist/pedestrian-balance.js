@@ -1,0 +1,77 @@
+import {hashOf} from './human-looks.js';
+import {receiveImpulse} from './character-physics.js';
+import {clearTravel} from './pedestrian-motion.js';
+
+// A walker tends to favour the same side and cadence. Keep this separate
+// from the random stream that assigns the next arrival's clothes and route.
+const traits=new WeakMap();
+function profile(actor){
+  let style=traits.get(actor);
+  if(!style){
+    const id=actor.resident?.id??actor.id??actor.look?.voiceKey??actor.voiceKey??
+      [actor.look?.height,actor.phase,actor.x,actor.z].join('/');
+    const bits=hashOf('posture/'+id);
+    style={lead:(bits&1)?1:-1,pace:(bits>>>1&255)/255,rotation:(bits>>>9&255)/255,
+      rest:(bits>>>17&255)/255};
+    traits.set(actor,style);
+  }
+  return style;
+}
+
+// Here hp is the street character's balance reserve. A pause between
+// contacts gives the person a chance to plant their feet again.
+export function loseBalance(actor,power,now){
+  const prior=actor.lastStagger;
+  const recovered=prior==null?0:Math.max(0,Math.floor((now-prior)/2.25));
+  actor.hp=Math.max(0,Math.min(3,(actor.hp??3)+recovered)-power);
+  actor.lastStagger=now;
+  actor.impactStep=(actor.impactStep||0)+1;
+}
+
+export function stagger(actor,vx,vz,clip){
+  const style=profile(actor);
+  const r=receiveImpulse(actor,vx,vz,{clip,brace:true});
+  if(r.brace){
+    const next=actor.impactStep%2===0?-1:1;
+    r.brace.lead=style.lead*next;
+    r.brace.twist=.58+.54*style.rotation;
+    r.brace.duration=.412+style.pace*.132+.07*Math.min(1,r.brace.speed/7);
+  }
+  return r;
+}
+
+export function unsteadyFall(actor){
+  const style=profile(actor);
+  actor.down=2.76+.65*style.rest+.25*(actor.hp===0);
+  actor.liftOff=.14+.33*style.pace;
+}
+
+export function varyFall(actor,r){
+  if(r.down>0 || r.angle>1)return r;
+  // Keep linear momentum. The trailing shoulder drops slightly away
+  // from it, influencing which palm the walker uses to rise.
+  const style=profile(actor),step=(actor.impactStep||1)%2?1:-1;
+  const yaw=Math.atan2(r.side,r.forward)+step*style.lead*(.11+.27*style.rotation);
+  r.side=Math.sin(yaw);r.forward=Math.cos(yaw);
+  r.spin*=.93+.16*style.pace;
+  r.riseRate=.81+.37*style.pace;
+  return r;
+}
+
+// A recoil can meet the next walker in line. Sweep each substep up to
+// shoulder contact, transferring a small part of the closing speed.
+export function catchNeighbour(person,x,z,others){
+  const dx=x-person.x,dz=z-person.z,reach=Math.hypot(dx,dz);
+  if(reach<1e-6 || !others.length)return null;
+  const ux=dx/reach,uz=dz/reach,hit={};
+  const room=clearTravel(person,ux,uz,reach,others,person.x,person.z,hit);
+  if(room>=reach)return null;
+  const {nx,nz,person:next}=hit;
+  const speed=-person.reaction.vx*nx-person.reaction.vz*nz;
+  if(speed>2.15 && next.look && !next.reaction && !next.sitting && !next.visit && !next.mode &&
+      !next.grappled && !next.driverCar && ['walk','wait','rest'].includes(next.state)){
+    const nudge=Math.min(2.7,speed*.43);
+    stagger(next,-nx*nudge,-nz*nudge,'stumble');
+  }
+  return {x:person.x+ux*room,z:person.z+uz*room,hit};
+}
