@@ -54,6 +54,20 @@ export function indexFootprints(buildings = [], size = FOOTPRINT_CELL) {
     count: buildings.length,
     size,
     cell,
+    // Decoded lots are immutable. A replacement lot, a moved boundary
+    // or a different tie order in even one cell invalidates the block.
+    unchanged(previous, x, z, radius) {
+      if (previous?.size !== size) return false;
+      const x0 = Math.floor((x-radius)/size), x1 = Math.floor((x+radius)/size);
+      const z0 = Math.floor((z-radius)/size), z1 = Math.floor((z+radius)/size);
+      for (let gx=x0; gx<=x1; gx++) for (let gz=z0; gz<=z1; gz++) {
+        const next=cell(gx,gz), old=previous.cell(gx,gz);
+        if (old === next) continue;
+        if (old?.length !== next?.length) return false;
+        for (let i=0; i<next.length; i++) if (old[i].building !== next[i].building) return false;
+      }
+      return true;
+    },
     near(x, z, radius) {
       const found = new Set();
       const x0 = Math.floor((x-radius)/size), x1 = Math.floor((x+radius)/size);

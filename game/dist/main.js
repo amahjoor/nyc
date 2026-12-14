@@ -4242,6 +4242,10 @@ function frame(now) {
     placeTimer=.4;placeSource.request(lit.x,lit.z,700);
     markDoors();
     const walks=streetscape?.walks()||noStreetFurniture;
+    // Storefronts search 250 m, with 28 m for the nearest wall. Leave
+    // room for deep lots, then ignore changes on far-away blocks.
+    if(frontsFor && frontsFor.footprints!==footprints && footprints.unchanged(frontsFor.footprints,frontsFor.x,frontsFor.z,360))
+      frontsFor.footprints=footprints;
     if(!frontsFor||frontsFor.places!==placeSource.version||frontsFor.footprints!==footprints||frontsFor.walks!==walks||Math.hypot(lit.x-frontsFor.x,lit.z-frontsFor.z)>30){
       frontsFor={places:placeSource.version,footprints,walks,x:lit.x,z:lit.z};
       const isStreet=(x,z)=>Boolean(streetscape?.surfaceAt(x,z));

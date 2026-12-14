@@ -68,6 +68,7 @@ export function streetSight(){
     if(!position || !footprints?.count)return null;
     eye=position;
     const {x,z}=eye;
+    if(index && index!==footprints && footprints.unchanged?.(index,atX,atZ,135))index=footprints;
     if(index!==footprints || terrainRevision!==revision || (atX-x)**2+(atZ-z)**2>12**2){
       cells.length=0;index=footprints;revision=terrainRevision;atX=x;atZ=z;
       for(const b of footprints.near(x,z,135)){

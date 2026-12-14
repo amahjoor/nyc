@@ -21,6 +21,23 @@ test('a survey joint in a straight storefront leaves a full-width walk-in shop',
   }
 });
 
+test('distant wall streaming preserves local fits while new owners and cell ties invalidate them',()=>{
+  const block=x=>({id:x,polygon:[[x,-42],[x+12,-42],[x+12,0],[x,0]]});
+  const a=block(-55), b=block(-50), far=block(740), near=block(110);
+  const map=indexFootprints([a,b]);
+  assert.ok(indexFootprints([far,a,b]).unchanged(map,0,0,360));
+  for(const next of [[a,b,near],[b],[{...a},b],[b,a]]){
+    assert.equal(indexFootprints(next).unchanged(map,0,0,360),false);
+    assert.equal(map.unchanged(indexFootprints(next),0,0,360),false);
+  }
+  assert.equal(indexFootprints([a,b],16).unchanged(map,0,0,360),false);
+  // A different column must not wrap to the same key in a fine grid.
+  const remote={polygon:[[0,65536],[1,65536],[0,65537]]};
+  const fine=indexFootprints([remote],1);
+  assert.deepEqual([...fine.near(1,0,0)],[]);
+  assert.deepEqual([...fine.near(0,65536,0)],[remote]);
+});
+
 test('a footprint query keeps survey order, holes and identity across grid seams',()=>{
   const ring=(x,z,w)=>[[x,z],[x+w,z],[x+w,z+w],[x,z+w]];
   const a={polygon:ring(-60,-48,99),holes:[ring(-27,-3,9)]};
