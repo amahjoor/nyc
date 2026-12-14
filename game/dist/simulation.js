@@ -10,10 +10,11 @@ import { GRAVITY, WALK_SPEED, JOG_SPEED, RUN_SPEED, JUMP_SPEED, stepGroundStride
 import { carCondition, collisionLoad, impactVehicle, repairVehicle, stepVehicleFire, hasDriver, doorPanel, tearDoor } from './vehicle-damage.js';
 import { commitVelocity, resetVehicleDynamics, stepVehicleDynamics, stopVehicleRotation, vehicleTravelSpeed } from './vehicle-dynamics.js';
 import { startKick, tryVault, beginEntry, stepMove, fireGun, reloadGun, toggleGun, carTop, carUnder } from './player-moves.js';
-import { planJunction, junctionArms, vehicleAspect, stopDistance } from './signal-plan.js';
+import { planJunction, junctionArms, vehicleAspect } from './signal-plan.js';
 import { laneLayout } from './lanes.js';
 import { StreetObjects } from './street-objects.js';
 import { steerHiredCab } from './ride-driving.js';
+import { linkApproaches,junctionSpeed } from './traffic-junction.js';
 import { cornerPath,cornerStation,cornerTarget,guideTraffic } from './traffic-steering.js';
 import { closingRoom,crossingLimit,followingSpeed,trafficSpeed } from './traffic-motion.js';
 import { TrafficNeighbours } from './traffic-neighbours.js';
@@ -441,6 +442,7 @@ export class Simulation {
       edge.arrivalArm = index;
       if (index >= 0) edge.arrives = plan.groups[index];
     }
+    linkApproaches(this._graph.edges);
     this._insideJunction = null;
   }
 
@@ -3102,7 +3104,7 @@ export class Simulation {
       if(!rounded || turn.next!==next)arc=null;
       turn = null;
       if (next) {
-        car._yellowEdge = null;
+        if(car._yellowEdge!==(next.approach?.edge.id??next.id))car._yellowEdge=null;
         lane = car._lane = this._laneOnto(edge, next, lane);
         edge = car._edge = next;
         start = this._lanePoint(edge, 0, lane); end = this._lanePoint(edge, 1, lane);
@@ -3181,58 +3183,7 @@ export class Simulation {
     const glance = car.type === 'police' || car.hired || car.errand ? -1 : phoneGlance(car,this.elapsed);
     car.onPhone = glance >= 0;
     const halfLength = (car.identity?.asset?.design?.L ?? 4.6) / 2;
-    const plan = edge.to.plan;
-    if (plan && edge.arrives >= 0 && !car.siren && !car.rideHurry) {
-      // From the car's nose to the stop line.
-      const stripe = this.paintedCrossings?.get(plan)?.[edge.arrivalArm];
-      let setback = stopDistance(plan, edge.arrives);
-      if (stripe?.stopLine) {
-        const { ax, az, bx, bz } = stripe.stopLine;
-        const ux = -Math.sin(edge.angle), uz = -Math.cos(edge.angle);
-        const dot = ux * stripe.nx + uz * stripe.nz;
-        if (dot > .5) {
-          const t = ((ax - end.x) * stripe.nx + (az - end.z) * stripe.nz) / dot;
-          const lineX = bx - ax, lineZ = bz - az;
-          const along = ((end.x + ux * t - ax) * lineX + (end.z + uz * t - az) * lineZ) / (lineX * lineX + lineZ * lineZ);
-          if (along >= -.05 && along <= 1.05 && t > 0) setback = t + .2 / dot;
-        }
-      }
-      const gap = (1 - projection.t) * edge.length - setback - halfLength;
-      if (gap > -1.5 && gap < 45) {
-        const { aspect } = vehicleAspect(plan, edge.arrives, this.onlineClock ?? this.elapsed);
-        const braking = 1.8 + .6 * pace;
-        if (aspect === 'yellow') {
-          if (car._yellowEdge !== edge.id) {
-            car._yellowEdge = edge.id;
-            car._stopOnYellow = gap >= Math.max(0, car.speed) * .45 + car.speed ** 2 / (2 * braking);
-          }
-        } else car._yellowEdge = null;
-        const stopSign = aspect === 'stop' && car._halted !== edge.id;
-        if (aspect === 'red' || (aspect === 'yellow' && car._stopOnYellow) || stopSign) {
-          const room = Math.max(0, gap);
-          // Begin slowing while there is room for an ordinary deceleration.
-          // Ease through the final metre without creeping past the line.
-          const approach = Math.sqrt(2 * braking * room + 1) - 1;
-          desiredSpeed = Math.min(desiredSpeed, approach, room * 1.1);
-        }
-        if (aspect === 'stop' && plan.control === 'allway' && car._halted === edge.id && gap > -1.5 && car._wait <= 0) {
-          // At an all-way stop a single driver takes the intersection, then
-          // the next arrival crosses after the previous car clears the corner.
-          const crossing = edge.to._crossing;
-          const occupied = crossing && crossing.car !== car && crossing.until > this.elapsed &&
-            !crossing.car.parked && distance(crossing.car,edge.to) < stopDistance(plan,edge.arrives) + 6;
-          if (occupied) desiredSpeed = 0;
-          else if (gap < 1.5) {
-            if (crossing?.car === car) crossing.until = this.elapsed + 6;
-            else edge.to._crossing = {car, until:this.elapsed+6};
-          }
-        }
-        if (stopSign) {
-          // A full stop at the line, a look both ways, then on.
-          if (gap < 1 && car.speed < .3) { car._halted = edge.id; car._wait = 1; }
-        }
-      }
-    }
+    desiredSpeed=Math.min(desiredSpeed,junctionSpeed(this,car,edge,lane,end,pace,halfLength));
     let leader=null,seenLeader=null,seenLimit=Infinity,yieldRoom=Infinity;
     const distracted = car.onPhone && car.speed > 2;
     const headway=1.68-.36*pace,stoppedGap=2.66-.32*pace;

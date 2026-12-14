@@ -1040,6 +1040,30 @@ test('a driver stops with the front bumper behind the painted stripe for its app
   assert.ok(car.speed < .2 && car.x-2.3 >= 24 && car.x-2.3 < 27);
 });
 
+test('a signal is visible through short centreline pieces on both sides of the stop line',()=>{
+  for(const cuts of [[4],[9],[12],[19],[34],[4,7,9,11,16,22]]){
+    const roads=[street('ave','7 AVE',[[0,400],[0,-400]],18,'yes'),
+      street('st','W 42 ST',[[-400,0],[0,0],...cuts.map(x=>[x,0]),[400,0]],9)];
+    const sim=new Simulation(crossing({roads}));
+    const final=edgeInto(sim,[cuts[0],0],[0,0]),first=edgeInto(sim,[400,0],[cuts.at(-1),0]);
+    assert.equal(first.approach?.edge,final);
+    const plan=final.to.plan,line=stopDistance(plan,final.arrives);
+    const green=plan.offset+plan.lead[0]+plan.green[0]+5+plan.lead[1];
+    sim.elapsed=green+plan.green[1]+4;
+    const car=lone(sim,first,64-cuts.at(-1));
+    car.speed=car._cruise=10;
+    for(let i=0;i<840;i++){
+      const before=car.speed;
+      sim.step({},1/60);
+      assert.ok((before-car.speed)*60<2.8,'normal braking throughout approach');
+    }
+    assert.ok(car.x>=line+2.3 && car.x<line+2.5 && car.speed<.05,'bumper at the stripe');
+    sim.elapsed=green+.01;
+    advance(sim,7);
+    assert.ok(car.x<line-3 && car.speed>2,'continues past the junction on green');
+  }
+});
+
 test('drivers brake on approach and a green light releases a stopped queue in sequence', () => {
   const sim = new Simulation(crossing()), plan = sim.junctions[0].plan;
   const edge = edgeInto(sim,[400,0],[0,0]), line = stopDistance(plan,edge.arrives);
