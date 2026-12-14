@@ -1,3 +1,4 @@
+import {supperFloor,supperWall} from './supper-finish.js';
 import {bakeryFloor,bakeryWall} from './bakery-finish.js';
 import {bindCounterShades,COUNTER_UNIFORMS,COUNTER_SHADE} from './counter-shade.js';
 import {garmentFloor,garmentWall} from './garment-finish.js';
@@ -105,6 +106,7 @@ function paintFloor(ctx, room, right, random) {
   if(finish.hall)hallFloor(ctx,room,random);
   if(finish.merchant)merchantFloor(ctx,room,random);
   if(finish.studio)studioFloor(ctx,room,random);
+  if(finish.supper)supperFloor(ctx,room,random);
   if(finish.diner)dinerFloor(ctx,room,random);
   if(finish.cafe)cafeFloor(ctx,room);
   if(finish.bakery)bakeryFloor(ctx,room,random);
@@ -280,6 +282,7 @@ function paintWall(ctx, room) {
   if(room.finish.hall)return hallWall(ctx,room,room.width,0);
   if(room.finish.merchant)return merchantWall(ctx,room,room.width,0);
   if(room.finish.studio)return studioWall(ctx,room,room.width,0);
+  if(room.finish.supper)return supperWall(ctx,room,room.width,0);
   if(room.finish.diner)return dinerWall(ctx,room,room.width,0);
   if(room.finish.cafe && room.finish.cafe!=='roast')return cafeWall(ctx,room,room.width,0);
   if(room.finish.family)return lunchWall(ctx,room,room.width,0);
@@ -335,6 +338,7 @@ function paintSide(ctx, room, side, span) {
   if(room.finish.hall)return hallWall(ctx,room,span,side);
   if(room.finish.merchant)return merchantWall(ctx,room,span,side);
   if(room.finish.studio)return studioWall(ctx,room,span,side);
+  if(room.finish.supper)return supperWall(ctx,room,span,side);
   if(room.finish.diner)return dinerWall(ctx,room,span,side);
   if(room.finish.cafe && room.finish.cafe!=='roast')return cafeWall(ctx,room,span,side);
   if(room.finish.family)return lunchWall(ctx,room,span,side);

@@ -53,7 +53,8 @@ test('nobody on the staff of an eating place is walled in behind its counter',()
 });
 
 test('an order placed from any table is brought, in the narrow rooms that once left guests waiting for good',()=>{
-  for(const [kind,width,deep,name] of [['chinese',7,14,'Rice Noodle House'],['chinese',7,6,'Hong Kong Cafe'],['chinese',4,14],['mexican',4,14],['latin',4,14],['mediterranean',4,6],['mediterranean',6,6.5],['coffee',4,14],['burgers',5,9]]){
+  for(const [kind,width,deep,name] of [['chinese',7,14,'Rice Noodle House'],['chinese',7,6,'Hong Kong Cafe'],['chinese',4,14],['mexican',4,14],['latin',4,14],['mediterranean',4,6],['mediterranean',6,6.5],['coffee',4,14],['burgers',5,9],
+    ['italian',4,4,'Trattoria'],['french',7,12,'Brasserie'],['steakhouse',6,10,'Keens'],['seafood',7,12,'Oyster Bar']]){
     const {view,sim,bag,room,tick,seats}=store(kind,width,deep,name);
     try{
       const tables=seats();assert.ok(tables.length,kind+' has a table');

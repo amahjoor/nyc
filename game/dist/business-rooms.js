@@ -1,3 +1,4 @@
+import { supperClub } from './supper-clubs.js';
 import { luncheonette } from './luncheonettes.js';
 import {coffee} from './cafe-plans.js';
 import {apparel} from './apparel-plans.js';
@@ -246,28 +247,5 @@ function shoes(r, prop) {
   r.add(desk,r.depth-1.15,1.52,.59,.99,'#675d56'); r.staff(desk,r.depth-.51,0,-1);
 }
 
-function diningRoom(r,prop) {
-  const walnut='#655045', fabric='#596959';
-  r.floor='#927961'; r.wall='#e4d8c8';
-  r.finish={floor:'wood',feature:'#46514a',accent:'#c4a476',ink:'#fff2d6',title:'',line:'',zones:['DINING ROOM','KITCHEN']};
-  r.light={color:0xffd5aa,power:42,ceiling:'#e1d5c2'};
-  // A working line against the rear wall, floor space for a cook, and a
-  // plating pass to one side. Servers walk around its open end to the tables.
-  const kitchenA=r.half-1.12, back=r.depth-.35, passB=r.depth-1.89;
-  prop('cookline',kitchenA,back,1.88,.59,2.06,'#9da8a6');
-  r.add(kitchenA,passB,1.65,.58,.95,walnut);
-  prop('plates',kitchenA-.51,passB,.28,.28,.12,'#eee7d8',{y:.95,solid:false});
-  r.staff(kitchenA,back-.79,0,-1);
-  for(let b=1.42;b<r.depth-1.4;b+=2.1) {
-    const a=-r.half+.76;
-    r.add(a,b,.86,.82,.74,'#e5ddd0',0,true,'table');
-    for(const side of [-1,1]) r.seat(a,b+side*.68,0,-side,0,fabric,.45,.48);
-    prop('placeSetting',a,b,.63,.53,.12,'#ede6d3',{y:.74,solid:false});
-  }
-  if (r.width>6.3) for (let b=1.46;b<passB-1.08;b+=1.95) {
-    r.table(r.half-1.42,b,walnut,fabric);
-    prop('placeSetting',r.half-1.42,b,.65,.53,.12,'#e8e2d2',{y:.74,solid:false});
-  }
-}
 export const BUSINESS_ROOMS={bank,waiting,gym,postoffice,coffee,shoes,clothes:apparel,
-  diner:luncheonette,fine:diningRoom};
+  diner:luncheonette,fine:supperClub};

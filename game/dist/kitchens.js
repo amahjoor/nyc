@@ -119,9 +119,6 @@ const cookAt=(r,a,b,da,db,role='cook')=>{r.staff(a,b,da,db);r.people.at(-1).role
 // with heat lamps. Servers come round its open end; a drinks station stands by it.
 export const passDepth=depth=>depth>=10.5?2.75:depth>=7?2.4:2.05;
 function diningKitchen(r,prop,fine) {
-  take(r,t=>t.shape==='cookline');take(r,t=>t.shape==='plates');
-  const old=take(r,t=>t.solid && !t.shape && Math.abs(t.w-1.65)<.01 && Math.abs(t.d-.58)<.01);
-  r.people=r.people.filter(p=>!(p.db===-1 && p.b>r.depth-1.5));
   const strip=passDepth(r.depth), passB=r.depth-strip+.3;
   // Tables give way to the pass and to the way round it.
   clearFloor(r,-r.half,r.half,passB-.9,r.depth);
@@ -145,7 +142,10 @@ function diningKitchen(r,prop,fine) {
     r.add(side,stationB,.56,1.3,.93,fine?WALNUT:'#99816a');
     const counter=r.things.at(-1);counter.face=[-1,0];
     if(fine){
-      prop('espresso',side,stationB+.2,.49,.8,.56,'#b9c2b9',{y:.93,solid:false,face:[-1,0]});
+      // A compact espresso machine leaves the end free for a till when
+      // the room ends too close to the pass for a separate cashier stand.
+      const short=stationB<1.42;
+      prop('espresso',side,stationB+(short?.312:.2),.49,short?.642:.8,.56,'#b9c2b9',{y:.93,solid:false,face:[-1,0]});
       station(r,'espresso',r.things.at(-1),{top:.95});station(r,'brew',r.things.at(-1),{top:.95});
       prop('bottleShelf',r.half-.16,stationB,.28,1.2,.39,WALNUT,{y:1.6,face:[-1,0],solid:false});
       station(r,'bar',counter,{b:stationB-.42,top:.95});station(r,'fountain',counter,{b:stationB-.42,top:.95});
@@ -156,14 +156,13 @@ function diningKitchen(r,prop,fine) {
       shake.more.seed=r.seed;
     }
     station(r,'case',counter,{top:.95});
-    cookAt(r,side-.75,stationB,1,0,'server').checkout=true;
+    cookAt(r,side-.75,stationB,fine?-1:1,0,'server').checkout=true;
   }else{
     // A narrow room keeps its coffee on the end of the pass.
     for(const job of ['brew','espresso','fountain','bar','case'])station(r,job,pass,{a:passA-passW/2+.32,top:.97});
-    cookAt(r,passA-passW/2-.1-gap/2+.25,passB-.75,0,-1,'server').checkout=true;
+    cookAt(r,passA-passW/2-.1-gap/2+.25,passB-.75,fine?1:0,fine?0:-1,'server').checkout=true;
   }
   if(prep && r.width>=6.4)cookAt(r,(prep.from+prep.to)/2,lineFront-.5,0,1);
-  if(old)r.finish.zones=['DINING ROOM','KITCHEN'];
 }
 
 // Behind a take-out or lunch counter: the line that kind of food is cooked on.

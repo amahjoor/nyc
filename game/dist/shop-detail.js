@@ -1,3 +1,5 @@
+import {supperDetails} from './supper-detail.js';
+import {supperFurniture} from './supper-furniture.js';
 import {bakeryFixture,pastryLights} from './bakery-detail.js';
 import {garmentDetails,garmentFixture} from './garment-detail.js';
 import {laundryMotion} from './laundry-motion.js';
@@ -289,7 +291,7 @@ function knit(m,t) {
 }
 
 export function shopDetails(room,y) {
-  const model=roomModel(room,y), loft=!room.finish?.bakery && !room.finish?.care && !room.finish?.noodle && !room.finish?.night && !room.finish?.dealer && LOFT_FINISHES.has(room.style);
+  const model=roomModel(room,y), loft=!room.finish?.supper && !room.finish?.bakery && !room.finish?.care && !room.finish?.noodle && !room.finish?.night && !room.finish?.dealer && LOFT_FINISHES.has(room.style);
   let dishes;
   const lunch=room.finish?.family,panes=[],turns=[],servings=[];
   const drinks=room.kind==='eat' && room.things.some(t=>t.shape==='cooler' && t.h>=1.7);
@@ -298,7 +300,8 @@ export function shopDetails(room,y) {
   const fitted=new Set(room.shopScenes?.flatMap(p=>p.fixtures||[]));
   const cafe=room.finish?.cafe;
   const newBar=cafe && cafe!=='roast';
-  if(room.finish?.bakery)pastryLights(model,room);
+  if(room.finish?.supper)supperDetails(model,room);
+  else if(room.finish?.bakery)pastryLights(model,room);
   else if(room.finish?.care)garmentDetails(model,room);
   else if(room.finish?.noodle)noodleDetails(model,room);
   else if(room.finish?.night)nightDetails(model,room,turns);
@@ -338,6 +341,7 @@ export function shopDetails(room,y) {
         drinkCase(model,t,room.finish,crystal,panes);
         return true;
       }
+      if(room.finish?.supper && supperFurniture(model,t,room))return true;
       if(room.finish?.bakery && bakeryFixture(model,t,room))return true;
       if(room.finish?.care && garmentFixture(model,t,room,crystal,turns))return true;
       if(room.finish?.noodle && noodleFixture(model,t,room))return true;

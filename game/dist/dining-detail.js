@@ -159,15 +159,16 @@ function napkin(m,x,z,y,across){
     roll(-.033,b,.001),roll(.034,b,.001),roll(.035,b,.012),roll(.012,b,.018),roll(-.031,b,.023),
   ]),0xaf813e,steel);
 }
-function wine(m,crystal,x,z,y){
+function wine(m,crystal,x,z,y,tone){
   crystal.lathe(x,z,[[y,.036],[y+.004,.036],[y+.008,.011],[y+.013,.003],[y+.084,.003],
     [y+.095,.02],[y+.109,.038],[y+.132,.046],[y+.158,.042],[y+.178,.037]],0xffffff,glass,16,false);
   // A hollow rim and foot, with the contents visible between them.
   for(const [h,r] of [[.003,.036],[.177,.037]])m.lathe(x,z,
     [[y+h,r],[y+h+.0017,r],[y+h+.0017,r-.0014]],0xb5c0b8,glass,16,false);
-  m.lathe(x,z,[[y+.091,.011],[y+.103,.029],[y+.113,.038],[y+.128,.043]],0x58101d,ceramic,16);
+  m.lathe(x,z,[[y+.091,.011],[y+.103,.029],[y+.113,.038],[y+.128,.043]],tone,ceramic,16);
 }
 export function diningAxis(t,room){
+  if(t.more?.across!=null)return t.more.across;
   const {a,b}=t;
   // Either table can end up off centre in a narrow shop. Match the
   // direction of the actual facing pair and leave space for the lamp.
@@ -178,23 +179,49 @@ export function diningAxis(t,room){
   });
   return adjacent ? !!adjacent.face[0] : t.w>.64;
 }
+function votive(m,crystal,x,b,y,f){
+  m.lathe(x,b,[[y,.047],[y+.005,.049],[y+.019,.045]],f.accent,steel);
+  crystal.lathe(x,b,[[y+.018,.046],[y+.123,.048],[y+.124,.045]],0xfadaaf,glass,16,false);
+  m.lathe(x,b,[[y+.016,.037],[y+.078,.037],[y+.08,.029]],0xffdfa4,lit);
+  m.lathe(x,b,[[y+.08,.002],[y+.089,.007],[y+.111,.001]],0xffeedc,lit,7);
+  m.lathe(x,b,[[y+.121,.049],[y+.125,.049],[y+.125,.046]],f.accent,steel,16,false);
+}
+
+function budVase(m,x,b,y,f){
+  m.lathe(x,b,[[y,.042],[y+.013,.047],[y+.092,.045],[y+.138,.02],[y+.153,.023]],f.feature,ceramic);
+  m.lathe(x,b,[[y+.15,.025],[y+.159,.024]],f.accent,steel);
+  for(let i=0;i<3;i++){
+    const angle=i*2.232, at=[x+Math.sin(angle)*.043,b+Math.cos(angle)*.043,y+.262+.034*(i%2)];
+    m.rod([x,b,y+.143],at,.0024,0x485532,3);
+    for(let j=0;j<5;j++){
+      const a=angle+j*tau/5, c=j%2?0xf5d599:0xffefe5;
+      m.rod(at,[at[0]+Math.sin(a)*.023,at[1]+Math.cos(a)*.023,at[2]+.013],.006,c,fabric,.012);
+    }
+  }
+}
+
 function diningPlace(m,t,room,crystal){
-  const {a,b,y}=t,across=diningAxis(t,room);
-  for(const s of [-1,1]){
-    const x=a+(across?s*.224:0),z=b+(across?0:s*.221);
-    m.lathe(x,z,[[y,.073],[y+.008,.091],[y+.019,.121],[y+.024,.12],[y+.01,.077]],0xfff4e1,ceramic,18);
-    m.lathe(x,z,[[y+.019,.1215],[y+.022,.1215],[y+.023,.118]],brass,steel,18,false);
-    napkin(m,x,z,y+.012,across);
+  const {a,b}=t,y=t.y+.002,across=diningAxis(t,room);
+  const f=room.finish, single=t.more?.single, pale=room.place.kind==='seafood';
+  for(const s of single?[-single]:[-1,1]){
+    const x=a+(across?s*(single?.08:.224):0),z=b+(across?0:s*.221);
     const p=(u,v,h)=>[x+s*(across?v:u),z+s*(across?u:v),y+h];
+    m.lathe(x,z,[[y,.073],[y+.008,.091],[y+.019,.121],[y+.024,.12],[y+.01,.077]],0xfff4e1,ceramic,18);
+    m.lathe(x,z,[[y+.019,.1215],[y+.022,.1215],[y+.023,.118]],pale?f.feature:brass,steel,18,false);
+    // Keep the cloth off the plate. Orders arrive directly over it.
+    napkin(m,...p(-.213,.012,0),across);
     for(const side of [-1,1]){
-      const i=side*.149;
+      const i=side*.154;
       m.rod(p(i,.098,.008),p(i,-.04,.008),.008,silver,steel,.004);
       if(side<0)for(let j=-1;j<=1;j++)m.rod(p(i,-.036,.008),p(i+j*.007,-.087,.015),.003,silver,steel,.002);
       else m.rod(p(i,-.023,.008),p(i,-.107,.012),.01,silver,steel,.004);
     }
-    wine(m,crystal,...p(.187,-.122,.002));
+    wine(m,crystal,...p(.194,-.135,.002),pale?0xe1c880:0x58101d);
   }
-  lamp(m,a+(across?0:Math.sign(a||1)*.315),b+(across?.315:0),y+.001);
+  const x=a+(across?0:Math.sign(a||1)*.315),z=b+(across?.3:0);
+  if(f.lamp==='pleat'||f.supper==='lounge')lamp(m,x,z,y);
+  else if(f.lamp==='school'||f.lamp==='globe')budVase(m,x,z,y,f);
+  else votive(m,crystal,x,z,y,f);
 }
 function condiments(m,t){
   const s=Math.sign(t.a||1),x=t.a+s*(t.w/2-.143),b=t.b,y=t.y+t.h;
