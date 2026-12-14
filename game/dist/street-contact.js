@@ -1,3 +1,4 @@
+import { BUS_AXLES, BUS_TRACK } from './passenger-bus.js';
 import { WHEEL } from './fleet.js';
 import * as THREE from './vendor/three.module.min.js';
 
@@ -93,7 +94,7 @@ export class StreetContacts {
     return true;
   }
 
-  update(focus,{player,body,cars=[],people=[],posedJoint,lamps=[],trees=[],rooms=[],rental,cycles=[],docked=[],hydrants=[],baskets=[],patio=[],debris=[],enabled=true}={}) {
+  update(focus,{player,body,cars=[],buses=[],people=[],posedJoint,lamps=[],trees=[],rooms=[],rental,cycles=[],docked=[],hydrants=[],baskets=[],patio=[],debris=[],enabled=true}={}) {
     const rect=uniforms.uNycContactRect.value;
     if(!enabled) { rect.z=0; return; }
     // Snap the origin to texels, so parked objects remain perfectly still.
@@ -111,6 +112,15 @@ export class StreetContacts {
         for(const side of [-axle.x,axle.x])for(const z of [axle.front,axle.rear]){
           this.stamp(car.x+c*side+s*z,car.y,car.z-s*side+c*z,angle,.29,.4,.98*near,true);
         }
+      }
+    }
+    for(const bus of buses){
+      const {x,y,z,angle}=bus;
+      if(Math.abs(x-focus.x)>41 || Math.abs(z-focus.z)>41)continue;
+      this.stamp(x,y,z,angle,1.65,6.64,.87,true);
+      const c=Math.cos(angle),s=Math.sin(angle);
+      for(const dx of BUS_TRACK)for(const dz of BUS_AXLES){
+        this.stamp(x+c*dx+s*dz,y,z-s*dx+c*dz,angle,.373,.635,.96,true);
       }
     }
     for(const bike of cycles) if(Math.abs(bike.x-focus.x)<37&&Math.abs(bike.z-focus.z)<37)

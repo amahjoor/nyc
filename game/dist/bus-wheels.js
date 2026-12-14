@@ -1,8 +1,9 @@
 import * as THREE from './vendor/three.module.min.js';
 import { Parts } from './transport-models.js';
 import { finishTyres } from './vehicle-finish.js';
+import { BUS_AXLES as AXLES, BUS_TRACK } from './passenger-bus.js';
 
-export const AXLES=[-3.76,2.63],RADIUS=.51;
+export const RADIUS=.51;
 const TAU=Math.PI*2,steel=0x9ca2a7,rubber=0x15171a,shade=0x2b2b2d;
 
 // Cross sections from the inside out. A wheel is symmetric about the axle,
@@ -63,7 +64,7 @@ export function busWheels(root,{geometry,material}){
     }else steer=0;
     pose.copy(root.position);angle=yaw;
     let index=0;
-    for(const x of [-1.15,1.15])for(const z of AXLES){
+    for(const x of BUS_TRACK)for(const z of AXLES){
       const front=z>0;
       const travel=(d-x*delta)/(front?Math.cos(steer):1);
       last[index]=(last[index]+travel/RADIUS)%TAU;

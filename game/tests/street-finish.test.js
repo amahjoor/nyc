@@ -101,6 +101,12 @@ test('a wheel shadow stays on its own level and a moving actor leaves no trace',
   assert.ok(data[at(7,12)]>230 && data[at(7,7)]<150);
   contacts.update(focus,{cars:[{...car,identity,angle:Math.PI/2}]});
   assert.ok(data[at(12,7)]>230 && data[at(7,7)]<150);
+  contacts.update(focus,{buses:[car]});
+  assert.ok(data[at(8,-27)]>220 && data[at(8,19)]>220);
+  assert.ok(data[at(0,36)]>55 && data[at(36,0)]===0);
+  contacts.update(focus,{buses:[{...car,angle:Math.PI/2}]});
+  assert.ok(data[at(-27,-8)]>220 && data[at(19,-8)]>220);
+  assert.equal(data[at(0,36)],0);
   contacts.update(focus,{people:[{x:2,y:9,z:0},{x:0,y:9,z:0,gone:true}]});
   assert.equal(data[i],0);assert.ok(data[at(14,0)]>0);
   const walker={x:0,y:9,z:0};

@@ -1,7 +1,8 @@
 // Forty-foot low-floor local bus. +Z is forward and −X faces the boarding curb.
 import * as THREE from './vendor/three.module.min.js';
 import {finishBus,localNose,sideDetails,passengerSeat,rearVents,roofEquipment} from './bus-trim.js';
-import {busWheels,wheelTemplate,wheelArch,AXLES,RADIUS} from './bus-wheels.js';
+import {busWheels,wheelTemplate,wheelArch,RADIUS} from './bus-wheels.js';
+import { BUS_AXLES as AXLES } from './passenger-bus.js';
 import { Parts } from './transport-models.js';
 
 const navy=0x123c72, blue=0x1477b7, yellow=0xffcd49, steel=0x9ba6a9;

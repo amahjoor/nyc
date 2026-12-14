@@ -4348,7 +4348,7 @@ function frame(now) {
   // Above the street nothing of its furniture is drawn; each is shown again by its own update when the view comes down.
   if(aloft)for(const thing of [crowd?.mesh,signs?.group,props?.group,subwayStairs?.group,busStops?.group,shedMesh?.mesh,diningMesh?.mesh,standMesh?.mesh,bikeDocks?.group,trashMesh?.mesh])if(thing)thing.visible=false;
   if(figures)figures.group.visible=crowd.mesh.visible;
-  streetLife.updateContacts(lit,{enabled:streetVisible&&!shotIsHigh(), cars:sim.cars,
+  streetLife.updateContacts(lit,{enabled:streetVisible&&!shotIsHigh(), cars:sim.cars,buses:subwayVisit?undefined:streetBuses?.roadBuses,
     people:crowd.mesh.visible?crowd.people:[],rooms:storefronts?.rooms,posedJoint:figures?.posedJoint,
     cycles:bikeTraffic?.bicycles,docked:bikeDocks?.available,rental:sim.bike,hydrants:props.hydrants,baskets:props.bases,
     patio:diningMesh?.mesh.visible?diningMesh.contacts:[],
