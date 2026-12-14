@@ -22,10 +22,11 @@ function kitchen(kind,name,width=7,deep=14,hand=1){
 
 test('lunch counters fit the service line, corner glass, jar lids and till on either hand',()=>{
   assert.notEqual(comedorStyle({kind:'latin',name:'Patacon Pisao'},0),'pastor');
-  for(const [kind,name,house] of fixtures)for(const hand of [-1,1])for(const [width,d] of [[4,4],[5.4,7],[7,12],[8.9,14]]){
+  for(const [kind,name,house] of fixtures)for(const hand of [-1,1])for(const [width,d] of [[4,4],[4.34,7],[5.4,7],[7,12],[8.9,14]]){
     const r=kitchen(kind,name,width,d,hand),f=r.finish;
     assert.equal(f.comedor,house);
     const label=[name,hand,width,d].join(' ');
+    assert.ok(r.seats.length>0,label);
     assert.ok(counterPath(r) && !shutIn(r).length,label);
     for(const p of wallPhotos(r).prints){
       const from=p.side===1?2.3:0;

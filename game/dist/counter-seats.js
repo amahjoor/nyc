@@ -3,7 +3,7 @@
 export function counterSeats(r,plan,deskB,sideLine,prop){
   const f=r.finish,{setting,variant,fast}=f;
   const side=sideLine?1:-1;
-  const last=sideLine?r.depth-1.022:deskB-.629;
+  const last=sideLine?r.depth-1.022:deskB-(r.width-plan.deskWidth<2.33?1.205:.629);
   // The opening behind the last table belongs to the staff.
   const from=1.286+variant*.109;
   function pictures(s,first,back){
@@ -81,12 +81,6 @@ export function counterSeats(r,plan,deskB,sideLine,prop){
       prop('tableSupplies',a,b+.344,.214,.153,.189,f.seat,{solid:false,y:t.h,face:[0,-1]});
     }
   }
-  if(!r.seats.length){
-    // Turn a window ledge into a one-seat counter when a pair would
-    // obstruct the kitchen. Use the wider jamb on a skewed lot.
-    const s=sideLine?side:r.skew<-.21?-1:1;
-    stools(s,.314,Math.min(sideLine?cutoff:deskB-.484,2.538));
-  }
   pictures(side,.51,Math.max(1,cutoff));
   // An oblique window can run the whole length of a small dining room.
   // A visible stretch behind the host is enough for a single framed sign.
@@ -96,5 +90,12 @@ export function counterSeats(r,plan,deskB,sideLine,prop){
     if(fast || setting==='diner' || variant===1)stools(-side,lo,last-.24);
     else if(r.width>6.29)run(-side,lo,last-.08,setting==='booth'?'chairs':'booth');
     pictures(-side,fridge?lo:.73,deskB-.593);
+  }
+  if(!r.seats.length){
+    // Turn a window ledge into a one-seat counter when a pair would
+    // obstruct the kitchen. Use the wider jamb on a skewed lot.
+    const s=sideLine?side:r.skew<0?-1:1;
+    if(s<0)stools(s,.084,Math.max(1.006,Math.min(last,2.538)));
+    else stools(s,.314,Math.min(sideLine?cutoff:deskB-.484,2.538));
   }
 }
