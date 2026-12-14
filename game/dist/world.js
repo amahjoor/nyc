@@ -1,3 +1,4 @@
+import {buildCowl,buildDashboard,buildWheel,fitCowl,trimFor} from './car-interior.js';
 import {measureCabin,cabinTransform} from './cabin-fit.js';
 import { batchExterior, fitExterior, poseExterior, releaseCrumple } from './vehicle-detail.js';
 import { hasDriver } from './vehicle-damage.js';
@@ -710,18 +711,28 @@ function driverLook(seed = '', type, unit) {
   return sum % 4;
 }
 
-function addSteeringWheel(batch,x,y,z,distant) {
+function addDistantWheel(batch,x,y,z) {
   const ring = new THREE.TorusGeometry(.16,.018,6,24);
   batch.add(ring,upholstery,new THREE.Matrix4().setPosition(x,y,z),0x18191b);
   batch.box(upholstery,x,y,z,.27,.036,.038,0x383b40);
   batch.box(upholstery,x,y,z-.02,.11,.074,.04,0x28292c);
 }
-const steeringTemplate = new THREE.Group(), wheelBatch = new Batches();
-addSteeringWheel(wheelBatch,0,0,0,false);
-wheelBatch.finish(steeringTemplate,false);
+const demister=new THREE.Group(),cowlBatch=new Batches();
+buildCowl(cowlBatch,upholstery);
+cowlBatch.finish(demister,false);
+const wheelTemplates=new Map();
+function steeringWheel(trim){
+  if(!wheelTemplates.has(trim)){
+    const group=new THREE.Group(),batch=new Batches();
+    buildWheel(batch,upholstery,trim);
+    batch.finish(group,false);
+    wheelTemplates.set(trim,group.children[0]);
+  }
+  return wheelTemplates.get(trim).clone();
+}
 
-function cabinMesh(occupant = -1, distant = false) {
-  const key = `${occupant}:${distant}`;
+function cabinMesh(occupant = -1, distant = false, trim='modern') {
+  const key = [occupant,distant,trim].join(':');
   if (interiors.has(key)) return interiors.get(key).clone();
   const batch = new Batches(), group = new THREE.Group(), matrix = new THREE.Matrix4();
   // The same upholstery near and far: a seat does not change its shape as the car drives off.
@@ -745,11 +756,12 @@ function cabinMesh(occupant = -1, distant = false) {
     pad(0,.65,-.92,.73,.23,.12,0x38393c);
     pad(0,.57,-.90,.78,.24,.12,0x37373b,-.12);
     batch.box(upholstery,0,.27,-.14,1.58,.14,1.98,0x252326);
-    pad(0,.86,.59,.82,.14,.24,0x282a2c);
-    batch.box(upholstery,0,.83,.47,1.47,.021,.052,0x747778);
-    batch.box(upholstery,0,.93,.48,.27,.16,.045,0x171d22);
-    batch.box(upholstery,0,.93,.451,.24,.132,.008,0x354652);
-    if (distant) addSteeringWheel(batch, .39,.86,.28, true);
+    if(distant){
+      pad(0,.86,.59,.82,.14,.24,0x282a2c);
+      batch.box(upholstery,0,.83,.47,1.47,.021,.052,0x747778);
+      batch.box(upholstery,0,.93,.48,.27,.16,.045,0x171d22);
+      addDistantWheel(batch,.39,.86,.28);
+    }else buildDashboard(batch,upholstery,trim);
   } else {
     const patrol = occupant >= OFFICERS[0] ? patrolLookForMember(occupant) : null;
     const skin = patrol?.skin ?? [0xaa7452,0xd2a381,0x8e5e42,0xc99574][occupant];
@@ -812,12 +824,16 @@ export function createCar({ unit = 'patrol', type = 'sedan', color: tint = 0xbcc
   detail.bay.scale.set(detail.width*.70,1,(detail.bounds.max.z-detail.hood.position.z)*.59);
   detail.bay.position.set(0,detail.height*.40,detail.hood.position.z+detail.bay.scale.z*.40);
   detail.bay.visible = false; chassis.add(detail.bay);
-  const cabin = cabinMesh(), driver = detail.driver = cabinMesh(driverLook(seed,type,unit));
-  detail.steeringWheel = steeringTemplate.children[0].clone();
+  const trim=detail.trim=trimFor(model,shape);
+  const cabin = cabinMesh(-1,false,trim), driver = detail.driver = cabinMesh(driverLook(seed,type,unit));
+  detail.steeringWheel = steeringWheel(trim);
   detail.steeringWheel.position.set(.39,.86,.28);
   detail.steeringWheel.rotation.x = .38;
   cabin.add(detail.steeringWheel);
   const profile=driver.userData.cabin=measureCabin(built.body,detail);
+  const cover=demister.children[0].clone();
+  fitCowl(cover,detail);
+  cabin.add(cover);
   cabin.applyMatrix4(cabinTransform(profile));driver.applyMatrix4(cabinTransform(profile,true));
   driver.visible = false;
   chassis.add(cabin,driver);

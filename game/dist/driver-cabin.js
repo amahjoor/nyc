@@ -39,7 +39,7 @@ export function placeDriverCamera(camera, carMesh, turn, pitch, seat, duck=0,hei
   const back=seat ? .015 : .085-.155*lean;
   cabinSeatPoint(driver,seat,camera.position.set(.1*duck-.235*behind,eye-.28*duck,-back+.09*duck));
   driver.getWorldQuaternion(camera.quaternion);
-  const dip=seat ? 0 : .095*Math.max(0,1-Math.abs(pitch))*Math.max(0,Math.cos(turn));
+  const dip=seat ? 0 : .111*Math.max(0,1-Math.abs(pitch))*Math.max(0,Math.cos(turn));
   camera.quaternion.multiply(look.setFromEuler(angles.set(-pitch-dip,Math.PI+turn,0,'YXZ')));
 }
 const look = new THREE.Quaternion(), angles = new THREE.Euler();

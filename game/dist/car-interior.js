@@ -1,0 +1,167 @@
+import * as THREE from './vendor/three.module.min.js';
+
+// All dimensions live in the upholstery frame. +Z faces the windshield.
+// The two lens planes are shared by the molded surrounds and live displays.
+export const cluster={x:.39,y:.896,z:.442,w:.351,h:.136,tilt:.39};
+export const consoleFace={x:0,y:.949,z:.439,w:.239,h:.134,tilt:.275};
+
+export function trimFor(model,shape){
+  if(/^(tesla-|rivian-|lucid-|polestar-|hyundai-ioniq-[56]|kia-ev[69])/.test(model?.id))return 'electric';
+  if(shape==='coupe')return 'sport';
+  if(Number(model?.id?.match(/-(\d{4})-[^-]+$/)?.[1]||2020)<2012)return 'heritage';
+  return 'modern';
+}
+
+const box=new THREE.BoxGeometry(),round=new THREE.CylinderGeometry(1,1,1,16).rotateX(Math.PI/2);
+const cap=new THREE.SphereGeometry(1,14,8);
+function molds(batch,material){
+  const matrix=new THREE.Matrix4(),angles=new THREE.Euler(),scale=new THREE.Vector3();
+  return (shape,tint,x,y,z,w,h,d,pitch=0,roll=0,yaw=0)=>{
+    matrix.makeRotationFromEuler(angles.set(pitch,yaw,roll)).scale(scale.set(w,h,d)).setPosition(x,y,z);
+    batch.add(shape,material,matrix,tint);
+  };
+}
+
+// A rounded, beveled front face with enough edge to catch skylight.
+function fascia(width,height,radius,depth){
+  const w=width/2,h=height/2,r=radius;
+  const outline=new THREE.Shape().moveTo(-w+r,-h).lineTo(w-r,-h).quadraticCurveTo(w,-h,w,-h+r)
+    .lineTo(w,h-r).quadraticCurveTo(w,h,w-r,h).lineTo(-w+r,h).quadraticCurveTo(-w,h,-w,h-r)
+    .lineTo(-w,-h+r).quadraticCurveTo(-w,-h,-w+r,-h);
+  return new THREE.ExtrudeGeometry(outline,{depth,curveSegments:3,bevelSegments:1,bevelThickness:.002,bevelSize:.002});
+}
+
+const leather=0x24252a,graphite=0x343539,ink=0x0b0d11,satin=0x979b9f,chrome=0xd6d8db;
+
+// A fixed steering column under the moving rim. Its ring is centered
+// exactly on the two wrist targets used by both the crowd and player.
+export function buildWheel(batch,material,trim){
+  const part=molds(batch,material),sport=trim==='sport',classic=trim==='heritage';
+  const accent=sport?0x96271a:classic?0x68412a:0x767c84;
+  part(new THREE.TorusGeometry(.16,.018,10,48),0x191a1d,0,0,0,1,1,1);
+  part(new THREE.TorusGeometry(.145,.0022,4,48),sport?0xba4840:0x535357,0,0,-.01,1,1,1);
+  if(sport)part(new THREE.TorusGeometry(.16,.0186,10,4,.067),0xc34127,0,0,0,1,1,1,0,Math.PI/2-.033);
+  for(const sign of [-1,1]){
+    part(cap,leather,.139*sign,.033,0,.019,.04,.016,0,.25*sign);
+    part(box,graphite,.099*sign,-.006,.013,.114,.053,.03,0,.1*sign);
+    part(box,satin,.101*sign,-.024,-.005,.096,.007,.009,0,.115*sign);
+    if(classic)part(box,accent,.1*sign,-.002,-.006,.078,.024,.007,0,.1*sign);
+    else{
+      part(box,ink,.098*sign,-.002,-.006,.055,.03,.009,0,.1*sign);
+      part(round,0x45464a,.105*sign,0,-.013,.012,.012,.006);
+      part(round,ink,.105*sign,0,-.017,.007,.007,.003);
+      for(const k of [-1,1])part(box,satin,.083*sign,.007*k,-.012,.009,.002,.002);
+    }
+    part(box,graphite,.037*sign,-.094,.012,.018,.124,.026,0,-.22*sign);
+    part(box,accent,.034*sign,-.099,-.003,.009,.114,.006,0,-.22*sign);
+  }
+  part(fascia(.137,.109,.039,.039),leather,0,-.012,-.026,1,1,1);
+  part(round,satin,0,-.006,-.031,.022,.022,.006);
+  part(round,ink,0,-.006,-.035,.019,.019,.004);
+  for(const i of [-1,0,1])part(box,chrome,.007*i,-.006,-.038,.004,.021-.006*Math.abs(i),.002,0,-.36);
+}
+
+export function buildDashboard(batch,material,trim){
+  const part=molds(batch,material),classic=trim==='heritage',sport=trim==='sport';
+  const strip=classic?0x754b31:trim==='electric'?0xaf8b65:sport?0x4e5155:0x646a72;
+  const stitch=sport?0xad3826:0x6b6968;
+  const pad=(x,y,z,w,h,d,color)=>part(cap,color,x,y,z,w,h,d);
+  const layer=(face,color,extra,offset,depth,radius)=>{
+    const {x,y,z,w,h,tilt}=face;
+    part(fascia(w+extra,h+extra,radius,depth),color,x,y-offset*Math.sin(tilt),z+offset*Math.cos(tilt),1,1,1,tilt);
+  };
+  // Padded crash rail, glove box, fascia and satin reveal.
+  part(box,leather,0,.812,.616,1.52,.275,.147);
+  part(fascia(1.46,.188,.06,.145),graphite,0,.842,.474,1,1,1,.16);
+  for(const [x,w] of [[-.272,.902],[.656,.134]]){
+    part(box,strip,x,.853,.468,w,.041,.056,.16);
+    part(box,satin,x,.829,.444,w,.005,.032,.16);
+  }
+  part(box,ink,-.404,.73,.455,.477,.139,.064,.12);
+  part(fascia(.465,.131,.016,.052),leather,-.404,.729,.423,1,1,1,.12);
+  part(box,ink,-.409,.777,.421,.103,.024,.017);
+  part(box,satin,-.409,.779,.412,.092,.009,.01);
+  pad(0,.922,.584,.758,.047,.137,0x25262a);
+  part(box,stitch,-.375,.937,.475,.427,.002,.011);
+  // Steering column, switches and two indicator stalks.
+  part(round,0x181a1d,.39,.778,.411,.032,.032,.26,.58);
+  for(const s of [-1,1]){
+    part(round,ink,.39+s*.098,.814,.372,.009,.009,.168,0,0,Math.PI/2);
+    part(round,leather,.39+s*.172,.814,.372,.014,.014,.068,0,0,Math.PI/2);
+    for(const j of [1,2])part(round,0x8d9195,.39+s*(.168+.012*j),.814,.372,.0146,.0146,.002,0,0,Math.PI/2);
+  }
+  // Recesses sit behind the glass so even an unlit parked dash has depth.
+  layer(cluster,0x1c1e21,.049,-.002,.117,.048);
+  layer(cluster,classic?satin:0x555b61,.014,-.005,.016,.015);
+  layer(cluster,ink,.007,-.006,.009,.012);
+  pad(.39,.987,.538,.222,.022,.101,leather);
+  part(box,stitch,.39,.991,.448,.201,.002,.004);
+  layer(consoleFace,0x222428,.033,-.002,.112,.017);
+  layer(consoleFace,classic?strip:satin,.022,-.004,.026,.013);
+  layer(consoleFace,0x101217,.015,-.006,.017,.01);
+  // Vent slots are open between individual blades.
+  for(const [x,y,w] of [[.67,.875,.109],[-.67,.875,.109],[-.341,.882,.30],[0,.793,.25]]){
+    part(box,0x52555a,x,y,.441,w+.013,.069,.052);
+    part(box,ink,x,y,.414,w,.058,.016);
+    for(let i=-2;i<=2;i++)part(box,0x3e4146,x,y+i*.011,.402,w-.003,.003,.017,.22);
+    part(box,satin,x,y-.002,.394,.027,.006,.012);
+  }
+  // Climate controls, console, selector, storage and seats.
+  part(fascia(.288,.29,.022,.153),leather,0,.67,.366,1,1,1,.325);
+  for(const s of [-1,1]){
+    part(round,satin,.098*s,.712,.368,.031,.031,.029,.35);
+    part(round,ink,.098*s,.715,.358,.027,.027,.027,.35);
+    part(box,0xc6dbe4,.098*s,.736,.351,.003,.009,.004,.35);
+    part(box,0x606065,.038*s,.71,.373,.059,.017,.018,.35);
+    pad(s*.17,.523,-.017,.052,.096,.236,graphite);
+    pad(s*.607,.523,-.017,.052,.096,.236,graphite);
+    pad(s*.171,.724,-.131,.049,.221,.079,leather);
+    pad(s*.61,.724,-.131,.049,.221,.079,leather);
+  }
+  part(box,0x922426,0,.744,.381,.031,.018,.012,.35);
+  part(box,leather,0,.444,.056,.272,.237,.574);
+  part(box,strip,0,.571,.135,.238,.017,.37);
+  part(box,ink,.039,.581,.19,.091,.019,.154);
+  part(box,satin,.039,.59,.19,.022,.005,.124);
+  part(round,graphite,.039,.637,.191,.019,.019,.099,1.49);
+  pad(.039,.691,.185,.033,.028,.045,leather);
+  for(const z of [.092,.2]){
+    part(round,satin,-.062,.584,z,.046,.046,.01,Math.PI/2);
+    part(round,ink,-.062,.59,z,.041,.041,.005,Math.PI/2);
+  }
+  pad(0,.562,-.127,.124,.065,.164,leather);
+}
+
+// The last stretch of the dashboard reaches the measured bottom of the
+// windshield. An affine shear keeps one shared mesh for every body style.
+export function buildCowl(batch,material){
+  const part=molds(batch,material);
+  part(box,0x24262a,0,-.086,.5,1.436,.172,1);
+  for(const s of [-1,1]){
+    part(box,0x13151a,s*.314,.002,.732,.414,.007,.159);
+    for(let f=0;f<5;f++)part(box,0x36383c,s*.314,.005,.668+f*.03,.414,.004,.014);
+    part(box,0x13151a,s*.636,.002,.371,.065,.006,.27);
+    for(let f=0;f<4;f++)part(box,0x393a40,s*.636,.004,.274+f*.063,.063,.006,.027);
+  }
+}
+
+export function fitCowl(cover,detail){
+  const {sy,sz,z,y}=detail.driver.userData.cabin;
+  const glass=detail.pieces.windshield?.geometry;
+  const index=glass?.index?.array,points=glass?.attributes.position;
+  let bottom=Infinity,front=-Infinity;
+  // Every panel uses the body's full position buffer with its own
+  // subset of indices, so the overall bounding box cannot be used.
+  if(index)for(const i of index){
+    bottom=Math.min(bottom,points.getY(i));
+    front=Math.max(front,points.getZ(i));
+  }
+  const rise=Number.isFinite(bottom)?(bottom-y)/sy+.56-.986:0;
+  // Stop before the swept-back corners, where a flat cross section
+  // would poke through the side of the hood.
+  const depth=Math.max(.025,(front-z)/sz-.625);
+  cover.matrixAutoUpdate=false;
+  cover.matrix.set(1,0,0,0, 0,1,rise,.952, 0,0,depth,.534, 0,0,0,1);
+  cover.matrixWorldNeedsUpdate=true;
+  cover.name='Windshield demister';
+}
