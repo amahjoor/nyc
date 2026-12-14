@@ -1,3 +1,4 @@
+import {dropCoffee} from './coffee-spill.js';
 import {hardback} from './book-model.js';
 import {bouquet} from './bouquet.js';
 import {headphones} from './headphones.js';
@@ -187,25 +188,44 @@ export function carriedItems(capacity,foodOnly=false,centreDrinks=false) {
 }
 
 // Resting containers share the held models and stop simulating after landing.
-export function createContainerTosses(scene,roomLayer,groundAt,blocked){
+export function createContainerTosses(scene,roomLayer,groundAt,blocked,impact){
   const throws=[],materials=new Map(),up=new THREE.Vector3(0,1,0),down=new THREE.Vector3(0,-1,0);
+  function add(item){
+    if(throws.length>=16){
+      const old=throws.shift();
+      if(old.spill)old.spill.dispose();
+      else old.mesh.removeFromParent();
+    }
+    throws.push(item);
+    scene.add(item.mesh);
+  }
+  function dropCup(release,item){
+    if(!materials.has('serving'))materials.set('serving',servingMaterial());
+    const spill=dropCoffee(release,materials.get('serving'),groundAt,blocked,impact);
+    if(item){spill.group.name='Thrown container';spill.group.userData.item=item;}
+    add({mesh:spill.group,spill,resting:false});
+  }
   function toss(key,origin,angle,room){
     const base=portionBase(key),product=groceries[base];
+    if(!room && base==='cup' && portionLevel(key)===0){
+      dropCup({grip:origin,rotation:new THREE.Quaternion().setFromAxisAngle(up,angle),
+        vx:Math.sin(angle)*3.6,vz:Math.cos(angle)*3.6,vy:2.2,empty:true},key);
+      return;
+    }
     const geometry=product?packageGeometry(base,false,0):servingGeometry(key);
     const surface=product?(product.marketTile!=null?'market':product.shape==='bottle'?'bottle':'printed'):'serving';
     if(!materials.has(surface))materials.set(surface,product?packageMaterial(false,surface==='bottle'?'grocery-water':base):servingMaterial());
     const mesh=new THREE.Mesh(geometry,materials.get(surface));
     mesh.name='Thrown container';mesh.userData.item=key;
     mesh.position.copy(origin);mesh.rotation.y=angle;mesh.layers.set(room?roomLayer:0);
-    if(throws.length>=16)throws.shift().mesh.removeFromParent();
-    throws.push({mesh,roomId:room?.place.id,forward:new THREE.Vector3(Math.sin(angle),0,Math.cos(angle)),speed:3.6,vy:2.2,resting:false});
-    scene.add(mesh);
+    add({mesh,roomId:room?.place.id,forward:new THREE.Vector3(Math.sin(angle),0,Math.cos(angle)),speed:3.6,vy:2.2,resting:false});
   }
   function update(dt,room){
     for(const t of throws){
       const {mesh,forward}=t,p=mesh.position;
       mesh.visible=t.roomId===room?.place.id;
       if(t.resting || !mesh.visible || !dt)continue;
+      if(t.spill){t.resting=t.spill.update(dt);continue;}
       const step=t.speed*dt,x=p.x+forward.x*step,z=p.z+forward.z*step;
       if(step && (room?roomRayDistance(room,p,forward,step)<step:blocked(x,p.y,z)))t.speed=0;
       else p.set(x,p.y,z);
@@ -224,7 +244,7 @@ export function createContainerTosses(scene,roomLayer,groundAt,blocked){
       }
     }
   }
-  return {toss,update};
+  return {toss,dropCup,update};
 }
 
 export function createFoodHand(camera,scene,layer){

@@ -1,5 +1,5 @@
 import test from 'node:test';
-import { Scene,Triangle,Vector3 } from '../dist/vendor/three.module.min.js';
+import { Box3,Quaternion,Scene,Triangle,Vector3 } from '../dist/vendor/three.module.min.js';
 import { carriedItems,createContainerTosses } from '../dist/carried-items.js';
 import { kitchen } from '../dist/food-kit.js';
 import { orangeBag } from '../dist/food-fruit.js';
@@ -158,4 +158,47 @@ test('empty hand props stay out of the colour and shadow passes between uses',()
     assert.equal(visible().length,0);
     assert.ok(held.group.children.every(m=>m.count===0));
   }finally{held.dispose();}
+});
+
+test('a tumbling paper cup hits the pavement once, spreads a stain and then sleeps',()=>{
+  let landing;
+  for(const hz of [15,30,60,120]){
+    const scene=new Scene(),sounds=[],bounds=new Box3();
+    let queries=0;
+    const throws=createContainerTosses(scene,1,()=>{queries++;return 5;},()=>false,(_,full)=>sounds.push(full));
+    const grip=new Vector3(0,6.2,0);
+    throws.dropCup({grip,rotation:new Quaternion(),vx:-1.37,vz:1.264,vy:-.45});
+    const cup=scene.getObjectByName('Paper cup');
+    assert.ok(Math.abs(cup.position.y+.108*.448-grip.y)<1e-6);
+    throws.update(.1,{place:{id:'inside'}});
+    throws.update(0,null);
+    assert.equal(queries,0);
+    for(let i=0;i<hz*2;i++){
+      throws.update(1/hz,null);
+      assert.ok(bounds.setFromObject(cup,true).min.y>=5);
+    }
+    assert.deepEqual(sounds,[true]);
+    assert.equal(cup.geometry,servingGeometry('cup@0'));
+    assert.ok(queries<100);
+    const stain=scene.getObjectByName('Spilt coffee');
+    assert.ok(stain.count>=10 && stain.frustumCulled);
+    assert.ok(Math.abs(stain.boundingSphere.center.y-5)<.01);
+    const prior=queries,version=stain.instanceMatrix.version;
+    throws.update(.1,null);
+    assert.equal(queries,prior);
+    assert.equal(stain.instanceMatrix.version,version);
+    if(landing)assert.ok(landing.distanceTo(cup.position)<.004);
+    landing=cup.position.clone();
+    let disposed=false;
+    stain.addEventListener('dispose',()=>disposed=true);
+    for(let i=0;i<16;i++)throws.toss('cup@0',grip,.5,null);
+    assert.ok(disposed);
+    assert.equal(scene.children.length,16);
+    for(let i=0;i<hz*2;i++)throws.update(1/hz,null);
+    assert.equal(scene.getObjectByName('Spilt coffee'),undefined);
+    assert.equal(sounds.filter(full=>!full).length,16);
+    const empty=scene.getObjectByName('Thrown container');
+    assert.equal(empty.userData.item,'cup@0');
+    assert.ok(empty.position.z>1.5 && empty.position.y<5.1);
+  }
 });
