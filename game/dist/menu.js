@@ -3,6 +3,7 @@
 import { dishStyle,drinkStyle } from './food-catalog.js';
 export {plateStyles} from './food-catalog.js';
 import { KIND, placeSeed } from './places.js';
+import {sandwichMenu} from './salad-menu.js';
 import {houseSlice} from './slice-menu.js';
 import {cafeHouse,cafeSpecials} from './cafe-houses.js';
 import {chineseKitchen,lunchSpecials} from './chinatown.js';
@@ -143,7 +144,8 @@ export function legacyDish(kind,key){
  */
 export function menuFor(place) {
   const stock=fittingStock(place);
-  const extras=offered(KINDS[place.kind] || MENUS[KIND[place.kind]?.group] || [],place).map(([name, price, effect]) => ({ name, price, effect }));
+  const rows=KINDS[place.kind] || MENUS[KIND[place.kind]?.group] || [];
+  const extras=offered(place.kind==='sandwiches'?sandwichMenu(place,rows):rows,place).map(([name, price, effect]) => ({ name, price, effect }));
   const replaced = new Set(['Haircut','Haircut and style','T-shirt','Sneakers','Silver ring']);
   if(groceryStore(place))return [...Object.values(groceries).map(p=>({name:p.name,price:groceryPrice(place,p),effect:p.effect,product:p.id})),...extras.filter(i=>!['Bottle of water','Fruit','Bag of groceries'].includes(i.name))];
   return [...stock.map(item=>({effect:'gift',...item})), ...extras.filter(item=>!stock.length || !replaced.has(item.name))];
