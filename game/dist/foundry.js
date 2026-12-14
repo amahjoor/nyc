@@ -113,12 +113,12 @@ export function createFoundry() {
       mesh.castShadow = mesh.receiveShadow = true;
       return mesh;
     },
-    pulls({middle,bay,depth},localX) {
+    pulls({middle,bay,depth,rise},localX) {
       const pair = new THREE.InstancedMesh(pull ||= brassPull(),paint,2);
       pair.name = 'Paired bronze door pulls';
       const pose = new THREE.Matrix4();
       for (const [i,side] of [[0,-1],[1,1]]) {
-        pair.setMatrixAt(i,pose.makeTranslation(localX(middle+side*.037*bay),1.12,depth+.001));
+        pair.setMatrixAt(i,pose.makeTranslation(localX(middle+side*.037*bay),rise+1.12,depth+.001));
         pair.setColorAt(i,new THREE.Color(0xffffff));
       }
       pair.castShadow = pair.receiveShadow = true;

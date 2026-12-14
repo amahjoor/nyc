@@ -1,7 +1,7 @@
 import * as THREE from './vendor/three.module.min.js';
 import { facadeFinish } from './facade-finish.js';
 import { createFoundry } from './foundry.js';
-import { buildStreetBays, frontSegments, reservedSpans } from './street-bays.js';
+import { buildStreetBays, frontSegments, lobbyRise, reservedSpans } from './street-bays.js';
 import { FLAG, HEIGHT_UNIT, MATERIAL, STYLES } from './facade.js';
 
 // Each entry identifies two survey triangles that form one vertical rectangle.
@@ -101,12 +101,12 @@ export function buildFacadeDepth(wall, facadeMaterial, depthMaterial, cube, fitt
   frame.position.set(wall.x,0,wall.z);
   const scaleU = wall.length/(to-from);
   const localX = u => (from-u)*scaleU;
-  function panel(l,r,b,t,d=0,pane=false) {
+  function panel(l,r,b,t,d=0,pane=false,low=b,high=t) {
     if (r <= l || t <= b) return;
     const start = pos.length/3;
-    for (const [u,y] of [[l,b],[l,t],[r,t],[r,b]]) {
+    for (const [u,y,v] of [[l,b,low],[l,t,high],[r,t,high],[r,b,low]]) {
       pos.push(localX(u),y,d); norm.push(0,0,127,0);
-      coords.push(Math.round(u*100),Math.round(y*100),Math.round(wallLength*100),Math.round(top*100));
+      coords.push(Math.round(u*100),Math.round(v*100),Math.round(wallLength*100),Math.round(top*100));
       styles.push(seed,type,height,wallFlags | (pane ? FLAG.INSET : 0));
     }
     indices.push(start,start+1,start+2,start,start+2,start+3);
@@ -312,7 +312,7 @@ function showOriginal(record, first, visible) {
   g.index.needsUpdate = true;
 }
 
-export function createFacadeDepth(facadeMaterial,depthMaterial) {
+export function createFacadeDepth(facadeMaterial,depthMaterial,heightAt) {
   const cube = new THREE.BoxGeometry(), fittings = facadeFinish();
   const foundry = createFoundry();
   const active = new Map();
@@ -387,6 +387,7 @@ export function createFacadeDepth(facadeMaterial,depthMaterial) {
       if (!next) return;
       const {key,record,anchor,at} = next;
       const wall = describe(record.mesh.geometry.attributes.position.array,anchor,at);
+      wall.rise=lobbyRise(wall,anchor.elevation,heightAt);
       wall.customShade=customShade(wall);
       wall.reserved=reservedSpans(wall,faces,rooms);
       const detail = buildFacadeDepth(wall,facadeMaterial,depthMaterial,cube,fittings,foundry);
@@ -400,7 +401,17 @@ export function createFacadeDepth(facadeMaterial,depthMaterial) {
       record.mesh.add(detail.frame);
       active.set(key,{key,record,wall,anchor,detail});
     },
-    reanchor() { for (const {detail,anchor} of active.values()) detail.frame.position.y=anchor.elevation; },
+    reanchor(sampleStreet=heightAt) {
+      heightAt = sampleStreet;
+      for (const entry of active.values()) {
+        const {detail,anchor,wall} = entry;
+        detail.frame.position.y = anchor.elevation;
+        if (Math.abs(wall.rise-lobbyRise(wall,anchor.elevation,heightAt)) > .024) {
+          release(entry);
+          dirty = true;
+        }
+      }
+    },
     forget(record) {
       for (const entry of active.values()) if (entry.record===record) release(entry);
       pending=pending.filter(item=>item.record!==record);

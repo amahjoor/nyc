@@ -1,5 +1,25 @@
 import * as THREE from './vendor/three.module.min.js';
+import { FLAG, STYLES } from './facade.js';
 import { cornerFront, roomLocal } from './room.js';
+
+// A survey volume stands at the sampled centre of its footprint. The
+// grade at a door can differ by a metre or more on a sloping block.
+export function lobbyRise(wall, baseY, heightAt) {
+  const style = STYLES[wall.type];
+  if (!heightAt || !style.ground || wall.bottom >= .02 || (wall.flags & FLAG.SHOP)) return 0;
+  const bays = Math.max(1,Math.round(wall.wallLength/style.bay));
+  const middle = (Math.floor(bays/2)+.5)*wall.wallLength/bays;
+  if (middle < wall.from || middle > wall.to) return 0;
+  const u = (middle-wall.from)*wall.length/(wall.to-wall.from);
+  const x = wall.x+wall.tx*u+wall.tz*.42, z = wall.z+wall.tz*u-wall.tx*.42;
+  const y = heightAt(x,z);
+  if (!Number.isFinite(y)) return 0;
+  // Two low steps can take up 32 cm downhill. Keep a full-height double
+  // door under the fanlight on the uphill side.
+  const offset = y-baseY;
+  return Math.max(-1.4,Math.min((style.ground*.72-2.04)/.9,
+    offset >= 0 ? offset : Math.min(0,offset+.32)));
+}
 
 // Each return has its own wall normal, length and clearance around the glazing.
 export function frontSegments(fronts) {
@@ -70,12 +90,15 @@ export function buildStreetBays(wall, {bay,bays,ground,widthFraction,recess,pane
   for (let k = Math.max(0,Math.floor(from/bay)); k < Math.ceil(to/bay); k++) {
     const middle = (k+.5)*bay, door = k === Math.floor(bays/2);
     const half = bay*(door ? .3 : widthFraction*.4);
-    const l = middle-half, r = middle+half, sill = door ? .03 : .34*ground;
+    const rise = door ? wall.rise || 0 : 0;
+    const l = middle-half, r = middle+half, sill = door ? .03+rise : .34*ground;
     const lip = Math.min(.15,bay*.5-half-.04);
     if (lip < .06 || !streetClear(wall,l-lip,r+lip)) continue;
     panel(cursor,l,bottom,ground);
-    panel(l,r,bottom,sill);
-    panel(l,r,sill,head,depth,true);
+    // Refit the door to grade but retain the original texture coordinates
+    // at its foot. A negative height would wrap in the unsigned attribute.
+    panel(l,r,Math.min(bottom,rise),sill,0,false,0,sill-rise);
+    panel(l,r,sill,head,depth,true,sill-rise,head);
     panel(l,r,head,ground);
     cursor = r;
 
@@ -97,15 +120,16 @@ export function buildStreetBays(wall, {bay,bays,ground,widthFraction,recess,pane
     box(l-lip,r+lip,head+.138,head+.165,.001,.17,trim);
     box(l,r,head-.047,head,depth,depth+.056,sash);
     if (door) {
-      lobby = {middle,bay,depth};
+      lobby = {middle,bay,depth,rise};
       // Only the front panel touches zero and extrudes down to the terrain.
       // Leave the recessed door above it and close the joint with a threshold.
-      box(l-.058,r+.058,-.45,.016,-.012,.066,jamb);
-      box(l-.086,r+.086,-.082,sill+.019,depth,.133,enamel);
-      box(l-.076,r+.076,-.275,-.185,-.012,.198,recessPaint);
-      box(l-.07,r+.07,-.185,-.161,-.012,.19,enamel);
-      box(l,r,.72*ground-.013,.72*ground+.042,depth,depth+.078,sash);
-      box(middle-.022,middle+.022,.72*ground,head,depth,depth+.052,sash);
+      box(l-.058,r+.058,rise-.45,rise+.016,-.012,.066,jamb);
+      box(l-.086,r+.086,rise-.082,sill+.019,depth,.133,enamel);
+      box(l-.076,r+.076,rise-.275,rise-.185,-.012,.198,recessPaint);
+      box(l-.07,r+.07,rise-.185,rise-.161,-.012,.19,enamel);
+      const transom = head-(head-sill)*(.08*ground)/(head-.03);
+      box(l,r,transom-.013,transom+.042,depth,depth+.078,sash);
+      box(middle-.022,middle+.022,transom,head,depth,depth+.052,sash);
     } else {
       box(l-lip,r+lip,sill-.105,sill,depth,.136,trim);
       box(l-lip,r+lip,sill-.105,sill-.076,.135,.162,enamel);

@@ -3926,7 +3926,7 @@ function frame(now) {
   }else{elapsed+=dt;introTime+=dt;}
   if(landscapeDirty){
     landscapeDirty=false;landscapeRevision++;
-    world.setTerrainSampler(terrainHeight,landscapeRevision);
+    world.setTerrainSampler(terrainHeight,landscapeRevision,groundHeight);
     streetDetail?.setTerrainSampler(groundHeight,landscapeRevision);
     streetscape?.setTerrainSampler(terrainHeight,landscapeRevision);
     sim.updateGrounding();
@@ -5078,7 +5078,7 @@ async function boot() {
     // Measured terrain and the water sheet now cover everything the flat
     // photograph did; it stays loaded as the terrain's and the roofs' texture.
     ground.group.visible=!landscape.getStatus().baseReady;
-    sim.updateGrounding();world.setTerrainSampler(terrainHeight,++landscapeRevision);
+    sim.updateGrounding();world.setTerrainSampler(terrainHeight,++landscapeRevision,groundHeight);
     navigation?.refreshPresets();
     loadData('reconstruction-review.json').then(report=>{
       reconstructionReview=report;landscape?.setReconstructionReview(report);if(landscape)updateLandscapeStatus(landscape.getStatus());

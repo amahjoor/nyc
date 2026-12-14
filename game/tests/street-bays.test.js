@@ -4,7 +4,7 @@ import * as THREE from '../dist/vendor/three.module.min.js';
 import { createFoundry } from '../dist/foundry.js';
 import { STYLES, STYLE_INDEX, FLAG } from '../dist/facade.js';
 import { buildFacadeDepth, collectFacadeWalls, createFacadeDepth } from '../dist/facade-depth.js';
-import { frontSegments, reservedSpans, streetClear } from '../dist/street-bays.js';
+import { lobbyRise, frontSegments, reservedSpans, streetClear } from '../dist/street-bays.js';
 
 const wall = {x:0,z:0,tx:1,tz:0,length:9,from:0,to:9,bottom:0,top:24,wallLength:9,seed:30,type:STYLE_INDEX.loft,height:11,flags:0};
 const tenant = {x:4.5,z:0,tx:1,tz:0,nx:0,nz:-1,width:3,depth:5,place:{}};
@@ -59,6 +59,15 @@ test('shop and partial frontages keep a continuous original panel at the places 
       assert.ok(x+half<=a || x-half>=b, 'no jamb or threshold crosses reserved glass');
     }
   }
+});
+
+test('a doorstep follows its local pavement in both directions, within the headroom of the street storey', () => {
+  assert.ok(Math.abs(lobbyRise(wall,9,(x,z)=>x===4.5 && z===-.42 ? 10.16 : 0)-1.16)<1e-6);
+  assert.ok(Math.abs(lobbyRise(wall,9,()=>8.35)+.33)<1e-6);
+  assert.equal(lobbyRise(wall,9,()=>8.8),0);
+  assert.equal(lobbyRise(wall,9,()=>NaN),0);
+  assert.equal(lobbyRise({...wall,flags:FLAG.SHOP},9,()=>10),0);
+  assert.ok(lobbyRise(wall,9,()=>17)<1.7);
 });
 
 test('a neighbouring party wall cannot push columns or trim into a furnished shop', () => {
@@ -135,6 +144,21 @@ test('streamed stores and occupied properties can arrive after the detailed wall
   assert.deepEqual(insetBays(update()),[0,2]);
   near.setFurnishedRooms([]);
   assert.deepEqual(insetBays(update()),[0,1,2]);
+  for (const grade of [1.1,-.73]) {
+    near.reanchor(() => grade);
+    const raised = update(), rise = lobbyRise(wall,0,() => grade);
+    const {position,aFacade,aStyle} = raised.getObjectByName('Recessed window openings').geometry.attributes;
+    let low = Infinity;
+    for (let i=0; i<position.count; i++) {
+      if ((aStyle.array[i*4+3] & FLAG.INSET) && aFacade.getY(i) === 3) low = Math.min(low,position.getY(i));
+    }
+    assert.ok(Math.abs(low-rise-.03)<.001);
+    const handles = raised.getObjectByName('Paired bronze door pulls');
+    handles.computeBoundingBox();
+    assert.ok(Math.abs(handles.boundingBox.getCenter(new THREE.Vector3()).y-rise-1.12)<.001);
+    near.reanchor(() => grade+.001);
+    assert.equal(update(),raised);
+  }
   near.update(records,{x:5,z:-102},true);
   assert.deepEqual([...geom.index.array],[0,1,2,3,4,5]);
 });

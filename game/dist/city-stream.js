@@ -427,7 +427,7 @@ class CityStream {
     this.tankModels = createRoofTankModels();
     this.timesSquare = createTimesSquare(this.group);
     this.depthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
-    this.facadeDepth = createFacadeDepth(this.material,this.depthMaterial);
+    this.facadeDepth = createFacadeDepth(this.material,this.depthMaterial,heightAt);
     this.roomCutaways = createRoomCutaways(this.facadeDepth.setFurnishedRooms);
     this.depthMaterial.onBeforeCompile = this.roomCutaways.apply;
     // Dressing a wall is the dearest thing the card does, and down a street most walls stand behind others. Each tile is
@@ -499,7 +499,7 @@ class CityStream {
     };
   }
 
-  setTerrainSampler(heightAt, revision) {
+  setTerrainSampler(heightAt, revision, streetHeightAt = heightAt) {
     this.heightAt = heightAt;
     if (this.terrainRevision === revision) return;
     this.terrainRevision = revision;
@@ -515,7 +515,7 @@ class CityStream {
       }
       if (changed) { record.tanks?.update(); record.signs?.update(); positions.needsUpdate = true;record.mesh.geometry.computeBoundingSphere(); }
     }
-    this.facadeDepth.reanchor();
+    this.facadeDepth.reanchor(streetHeightAt);
   }
 
   setOrthophoto({ texture, bounds, mercator }) {
