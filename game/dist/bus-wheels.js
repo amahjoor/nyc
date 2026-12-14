@@ -92,5 +92,10 @@ export function wheelArch(body,side,z){
   arc(.586,0x171c21,x,.027);
   arc(.589,0x65737f,x+side*.005,.007);
   body.box([side*1.142,.304,z-.584],[.279,.364,.042],rubber);
-  body.box([side*1.014,.495,z],[.062,.295,1.03],0x1a252d);
+  const cover=[[z-.54,.363],[z+.54,.363],[z+.54,.541]];
+  for(let j=0;j<=20;j++)cover.push([z+.532*Math.cos(j*Math.PI/20),.519+.534*Math.sin(j*Math.PI/20)]);
+  body.plate(cover,.237,0x334553,[side*.967+.1185,0,0]);
+  body.box([side*.957,1.061,z],[.451,.035,.448],0x596472);
+  body.rod([side*.769,1.076,z],[side*.769,1.31,z],.02,steel);
+  body.rod([side*.769,1.31,z],[side*1.171,1.31,z],.02,steel);
 }

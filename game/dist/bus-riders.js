@@ -3,7 +3,7 @@ import { BUS_DOOR_SECONDS, BUS_FLOOR, BUS_FRONT_DOOR, BUS_REAR_DOOR, BUS_HALF_WI
 import { localPoint, worldPoint } from './subway-space.js';
 
 const AISLE=.02, WALK_PACE=2.15;
-const SEATS=[[.93,3.2],[-.93,2.51],[.93,1.82],[-.93,1.13],[.93,-.25],[.93,-.94],[.93,-2.33],[-.93,-3.02]]
+const SEATS=[[.93,3.2],[-.93,1.82],[.93,1.82],[-.93,1.13],[.93,-.25],[.93,-.94],[.93,-2.33],[-.93,-3.02]]
   .map(([x,z])=>({x,z}));
 const PASSENGER_SEAT={seatKind:'chair',seatHeight:.456};
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);

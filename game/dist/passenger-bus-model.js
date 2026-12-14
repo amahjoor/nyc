@@ -1,10 +1,11 @@
 // Forty-foot low-floor local bus. +Z is forward and −X faces the boarding curb.
 import * as THREE from './vendor/three.module.min.js';
+import {finishBus,localNose,sideDetails,passengerSeat,rearVents,roofEquipment} from './bus-trim.js';
 import {busWheels,wheelArch,AXLES,RADIUS} from './bus-wheels.js';
 import { Parts } from './transport-models.js';
 
-const navy=0x123c72, blue=0x1477b7, yellow=0xffcd49, steel=0x9ba6a9, white=0xe7e9e6;
-const black=0x17232b, rubber=0x26292c, seat=0x356a9b, glass=0x9bbecb;
+const navy=0x123c72, blue=0x1477b7, yellow=0xffcd49, steel=0x9ba6a9;
+const black=0x17232b, glass=0x446374;
 const halfDoor=.64;
 
 function sideWall(body,windows,side,start,end) {
@@ -28,7 +29,10 @@ function sideWall(body,windows,side,start,end) {
     const edge=start+i*width;
     body.box([x,1.99,edge+.025],[.073,1.33,.05],black);
     windows.box([x,1.99,edge+width/2],[.018,1.29,width-.048],glass);
-    body.box([x,2.31,edge+width/2],[.034,.032,width],black);
+    body.box([x,2.31,edge+width/2],[.061,.04,width],black);
+    body.box([x,1.362,edge+width/2],[.081,.072,width],black);
+    body.box([x,2.538,edge+width/2],[.081,.073,width],black);
+    body.box([side*1.289,1.961,edge+.037],[.012,1.143,.023],0x343b44);
   }
   body.box([x,1.99,end-.025],[.073,1.33,.05],black);
 }
@@ -76,7 +80,7 @@ export function createPassengerBusModel({createCanvas=()=>document.createElement
   // +Z-south frame. All printed signs stay in the unmirrored parent frame.
   shell.scale.x=-1;root.add(shell);
   root.name='NYC local bus';
-  const glazing=new THREE.MeshStandardMaterial({vertexColors:true,transparent:true,opacity:.16,depthWrite:false,roughness:.17,metalness:.2});
+  const glazing=new THREE.MeshStandardMaterial({vertexColors:true,transparent:true,opacity:.313,depthWrite:false,roughness:.086,metalness:.345});
   function finishGlazing(parts,parent){
     const group=parts.finish();
     for(const mesh of group.children){mesh.material=glazing;mesh.castShadow=false;}
@@ -84,11 +88,13 @@ export function createPassengerBusModel({createCanvas=()=>document.createElement
   }
   const wheels=busWheels(root);
   body.box([0,.285,0],[2.17,.15,11.95],0x474d53);
-  body.box([0,2.85,0],[2.55,.16,11.94],white);
-  body.box([0,3.035,-1.2],[1.77,.24,5.25],0xc8d0d2);
-  for(let z=-3.3;z<1.1;z+=.34)body.box([0,3.158,z],[1.22,.009,.09],steel);
+  roofEquipment(body);
+  localNose(body,windows);
+  rearVents(body);
+  for(let i=0;i<18;i++)body.box([0,.363,-5.396+i*.619],[1.24,.007,.011],0x31383f);
   for(const side of [-1,1]){
-    body.box([side*1.245,2.68,0],[.07,.23,11.9],navy);
+    body.box([side*1.245,2.68,-.069],[.07,.23,11.734],navy);
+    sideDetails(body,side);
     // Roof lights and handrails follow the full length without occupying the aisle.
     body.box([side*.7,2.752,0],[.075,.028,10.85],0xf5efd7,null,'lamp');
     body.rod([side*.74,2.34,-5.38],[side*.74,2.34,4.72],.024,steel);
@@ -99,20 +105,19 @@ export function createPassengerBusModel({createCanvas=()=>document.createElement
       body.box([side*.701,1.34,z],[.012,.067,.048],0xc84435);
     }
     for(const z of AXLES)wheelArch(body,side,z);
-    const wallSpans=side<0?[[-5.94,5.93]]:[[-5.94,-1.8-halfDoor],[-1.8+halfDoor,4-halfDoor],[4+halfDoor,5.93]];
+    const wallSpans=side<0?[[-5.94,5.781]]:[[-5.94,-1.8-halfDoor],[-1.8+halfDoor,4-halfDoor],[4+halfDoor,5.781]];
     for(const [a,b] of wallSpans)sideWall(body,windows,side,a,b);
     body.plate([[-5.91,2.5],[-5.61,2.28],[-5.22,1.58],[-4.66,1.05],[-3.62,.72],[-2.96,.62],
       [-3.58,.83],[-4.52,1.19],[-5.08,1.71],[-5.48,2.44],[-5.82,2.70]],.008,yellow,[side*1.288,0,0]);
     // Side-facing priority seats leave the entry and the wheelchair bay open.
     for(const z of [-5.15,-4.44,-3.72,-3.02,-2.33,-1.65,-.94,-.25,.44,1.13,1.82,2.51,3.2]){
-      if(side>0 && Math.abs(z+1.8)<1.03)continue;
-      body.box([side*.99,.764,z],[.43,.105,.45],seat);
-      body.box([side*1.165,1.045,z],[.084,.5,.45],seat,[0,0,side*-.08]);
-      body.rod([side*1.175,.50,z],[side*.88,.72,z],.034,steel);
-      body.rod([side*1.132,1.26,z-.15],[side*1.132,1.26,z+.15],.019,steel);
+      if(side>0 && Math.abs(z+1.8)<1.03 || AXLES.some(centre=>Math.abs(z-centre)<.5))continue;
+      passengerSeat(body,side,z);
     }
     body.rod([side*1.12,2.55,5.61],[side*1.47,2.55,5.87],.028,black);
-    body.box([side*1.47,2.35,5.86],[.084,.34,.19],black);
+    body.box([side*1.47,2.35,5.86],[.107,.348,.195],black);
+    body.box([side*1.47,2.35,5.757],[.091,.311,.021],0x8196a0);
+    body.box([side*1.47,2.269,5.745],[.094,.013,.015],black);
   }
   for(const [name,z] of [['front',4],['rear',-1.8]]){
     body.box([1.12,.366,z],[.29,.013,1.27],0x68747a);
@@ -120,6 +125,10 @@ export function createPassengerBusModel({createCanvas=()=>document.createElement
     for(const s of [-1,1]){
       const panel=new Parts(), window=new Parts();
       const dz=-s*halfDoor/2;
+      panel.box([.033,.66,dz],[.022,.338,halfDoor-.072],0x16446d);
+      panel.box([.037,.452,dz],[.016,.047,halfDoor],0x8f9caa);
+      panel.box([.037,1.624,dz],[.016,.026,halfDoor],yellow);
+      panel.box([-.042,1.624,dz],[.016,.026,halfDoor],yellow);
       panel.box([0,.62,dz],[.065,.48,halfDoor],black);
       panel.box([0,2.52,dz],[.065,.16,halfDoor],black);
       panel.box([0,1.64,dz],[.066,.073,halfDoor],black);
@@ -132,24 +141,11 @@ export function createPassengerBusModel({createCanvas=()=>document.createElement
     }
   }
 
-  // The shell ends at the windscreens. Keeping the glass transparent works
-  // from both camera positions without making the dashboard or roof disappear.
-  for(const end of [-1,1]){
-    const z=end*5.945;
-    body.box([0,.823,z],[2.51,1.02,.085],navy);
-    windows.box([0,1.99,z],[2.34,1.31,.022],glass);
-    for(const x of [-1.215,0,1.215])body.box([x,1.99,z],[.055,1.37,.054],black);
-    body.box([0,2.72,z],[2.52,.33,.095],black);
-    body.box([0,.427,end*5.995],[2.47,.16,.073],black);
-    for(const side of [-1,1]){
-      body.box([side*.98,1.0,end*5.999],[.31,.115,.042],end===1?0xfcf1c7:0xc93028,null,'lamp');
-      body.box([side*1.13,2.805,end*5.999],[.08,.05,.04],0xfcb750,null,'lamp');
-    }
-  }
-  for(let x=-.24;x<=.24;x+=.24)body.box([x,2.85,5.994],[.058,.047,.026],0xffad42,null,'lamp');
-  for(let i=0;i<8;i++)body.box([0,.66+i*.056,-6.003],[1.45,.024,.014],black);
-  body.rod([-.94,1.42,5.973],[-.35,1.75,5.978],.012,black);
-  body.rod([.22,1.42,5.973],[.88,1.76,5.978],.012,black);
+  body.box([0,.823,-5.945],[2.51,1.02,.085],navy);
+  windows.box([0,1.99,-5.945],[2.34,1.31,.022],glass);
+  for(const x of [-1.215,0,1.215])body.box([x,1.99,-5.945],[.055,1.37,.054],black);
+  body.box([0,2.72,-5.945],[2.52,.33,.095],black);
+  for(const x of [-1.13,1.13])body.box([x,2.805,-5.999],[.08,.05,.04],0xfcb750,null,'lamp');
   body.box([.56,.77,4.72],[.085,.82,.085],steel);
   body.box([.56,1.26,4.69],[.225,.285,.12],black,[-.22,0,0]);
   body.box([.56,1.27,4.615],[.16,.14,.012],0x70c3a8,[-.22,0,0],'lamp');
@@ -163,7 +159,9 @@ export function createPassengerBusModel({createCanvas=()=>document.createElement
     body.box([0,2.5,z+.029],[1.15,.345,.05],black);
     body.box([0,2.727,z+.029],[.13,.14,.05],steel);
   }
-  body.finish();finishGlazing(windows,shell);
+  body.finish();
+  const skin=finishBus(shell,glazing);
+  finishGlazing(windows,shell);
 
   const head=display(createCanvas,1024,128,'#12170f','#ffc44e');
   const tail=display(createCanvas,256,104,'#12170f','#ffc44e');
@@ -179,11 +177,11 @@ export function createPassengerBusModel({createCanvas=()=>document.createElement
   mount('Rear route number',tail,.62,.27,[-.55,2.72,-6.001],Math.PI);
   mount('Passenger information',interior,1.12,.32,[0,2.50,4.84],Math.PI);
   mount('Rear passenger information',interior,1.12,.32,[0,2.50,-2.69],Math.PI);
-  for(const side of [-1,1])mount('Transit livery',label,1.63,.223,[side*1.287,.915,.6],side*Math.PI/2);
+  for(const side of [-1,1])mount('Transit livery',label,1.63,.223,[side*1.32,.775,.123],side*Math.PI/2);
 
   return {root,update({route='',headsign='',nextStop='',atStop=false,requested=false,door=0}={}){
     wheels.tick();
-    for(const {pivot,s} of pivots)pivot.rotation.y=s*THREE.MathUtils.clamp(door,0,1)*Math.PI/2;
+    for(const {pivot,s} of pivots)pivot.rotation.y=s*THREE.MathUtils.smoothstep(door,0,1)*Math.PI/2;
     rearReader.visible=route.endsWith('-SBS');
     head.write(route+'  '+headsign);tail.write(route);
     interior.write(requested?'STOP REQUESTED':atStop?'At stop':'Next stop',nextStop);
@@ -191,6 +189,6 @@ export function createPassengerBusModel({createCanvas=()=>document.createElement
     root.removeFromParent();
     root.traverse(part=>part.geometry?.dispose());
     for(const sign of [head,tail,interior,label])sign.dispose();
-    wheels.dispose();glazing.dispose();
+    wheels.dispose();skin.dispose();glazing.dispose();
   }};
 }
