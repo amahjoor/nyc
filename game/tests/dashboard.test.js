@@ -82,6 +82,15 @@ test('seat dials and street guidance share a single texture with a bounded lifet
   assert.equal(panel.near.length,1);
   updateCarVisuals(mesh,car,1,data);
   assert.equal(texture.version,version,'no upload when the needles and road map are still');
+  data.outside=true;
+  data.power=.34;
+  updateCarVisuals(mesh,car,.023,data);
+  assert.equal(panel.mesh.material.color.r,.34);
+  data.power=.8;
+  updateCarVisuals(mesh,car,.013,data);
+  assert.equal(panel.mesh.material.color.b,.8);
+  assert.equal(texture.version,version,'the power fade is independent of canvas uploads');
+  delete data.power;delete data.outside;
   data.route={points:[[1,2],[4,6]]};
   data.guidance={nextInstruction:{kind:'right',roadName:'Broadway'},distanceToInstruction:61};
   updateCarVisuals(mesh,car,.01,data);

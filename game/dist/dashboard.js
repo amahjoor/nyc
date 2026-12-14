@@ -191,6 +191,12 @@ export function updatePanel(detail,car,dt,data){
   }
   const view=detail.panel??=openPanel(detail);
   if(!view)return;
+  // Fade the backlight on the existing texture as the head crosses the
+  // door. The outside camera only needs a snapshot through tinted glass.
+  const power=data.power??1;
+  view.mesh.material.color.setScalar((data.night?.58:1)*power);
+  if(data.outside && view.snapshot===Boolean(data.night))return;
+  view.snapshot=data.outside?Boolean(data.night):null;
   const motor=car.controlled && car._motor || (view.traffic=advanceEngine(view.traffic,car,0,dt));
   view.elapsed+=dt;
   if(view.elapsed<1/18 && view.route===data.route && view.roads===data.roads)return;
@@ -206,6 +212,5 @@ export function updatePanel(detail,car,dt,data){
   if(classic)view.roads=data.roads;
   gauges(view.c,detail,car,motor,mph);
   navigation(view.c,view,car,data,classic);
-  view.mesh.material.color.setScalar(data.night?.58:1);
   view.mesh.material.map.needsUpdate=true;
 }

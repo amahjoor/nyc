@@ -78,6 +78,7 @@ import { createStreetScans } from './street-scans.js';
 import { fittedLook, ownedWearables, wearing } from './shop-stock.js';
 import { loadPerson, savePerson } from './human-designs.js';
 import { beforeDrop } from './drop-pose.js';
+import { cabinVisit } from './car-door.js';
 import { fitDoorPose, doorwayRoot } from './car-door-pose.js';
 import { fitCarExit } from './exit-pose.js';
 import { fitFallPose } from './fall-pose.js';
@@ -3217,6 +3218,7 @@ function syncScene(dt,controls,fieldApproach) {
       phoneHand.group.rotation.y+=p.angle;
     }
   }
+  const cabin=cabinVisit(p);
   const drawingPlayer=playerBody && (playerBody.mesh.visible || phoneCameraActive() || onlineLobby?.joined);
   for(const car of sim.cars){
     if(!activeCars.has(car.id))continue;
@@ -3243,8 +3245,9 @@ function syncScene(dt,controls,fieldApproach) {
       doorDebris?.detach(mesh.userData.detail.doors[i],car,i === 0 ? 1 : -1);
     }
     mesh.userData.missingDoors = car.missingDoors || 0;
-    updateCarVisuals(mesh,car,dt,eyeView && car.id===p.vehicleId ? {
-      rain:gfx.state.rain,clock:gfx.clock,night:gfx.state.sunElevation<0,street:$('street-name').textContent,
+    updateCarVisuals(mesh,car,dt,cabin && car.id===cabin.id ? {
+      power:cabin.power,outside:!eyeView,rain:eyeView && cabin.roof?gfx.state.rain:0,
+      clock:gfx.clock,night:gfx.state.sunElevation<0,street:$('street-name').textContent,
       roads:sim.city.roads,route:activeRoute,guidance:routeGuidance,
     } : null);
     if(playerBody?.mesh.visible && atDoor)doorwayRoot(playerBody.mesh,p.move,mesh.userData.detail);
@@ -4088,7 +4091,7 @@ function frame(now) {
   if(bootReady&&started&&!traveling&&!cityView)refreshParkedCars();
   camera.getWorldDirection(trafficAhead);
   audio.update(sim,elapsed,started&&!paused&&!traveling&&!cityView&&!mapOpen&&!switchShot.active,{
-    rain:gfx.state.rain,wet:gfx.wetness,wiperPhase:carModels.get(sim.player.vehicleId)?.userData.detail.wipers?.phase,
+    rain:gfx.state.rain,wet:gfx.wetness,wiperPhase:carModels.get(cabinVisit(sim.player)?.id)?.userData.detail.wipers?.phase,
     altitude:playerAltitude,hours:gfx.hours,daylight:gfx.state.sunElevation>-2,throttle:controls.forward||0,braking:Boolean(controls.brake||controls.handbrake),pedaling:controls.forward>.05 && !controls.brake && !controls.handbrake,
     yaw:Math.atan2(trafficAhead.x,trafficAhead.z),pitch:Math.asin(clamp(trafficAhead.y,-1,1)),people:crowd?.people,stepCount:playerBody && animator ? Math.floor(animator.strideCycle * 2) : undefined,shore:audibleShore,footing:audibleFooting,boardSurface:audibleBoardSurface,
   });
@@ -4961,8 +4964,8 @@ async function boot() {
   }).catch(()=>{});
   const rearView=createRearView();
   gfx.passes.push((renderer,scene,camera)=>{
-    const id=sim.player.vehicleId;
-    const mesh=id && firstPersonActive() && !mapOpen && !phoneCameraActive() && carModels.get(id);
+    const cabin=cabinVisit(sim.player),id=cabin?.id;
+    const mesh=cabin?.roof && firstPersonActive() && !mapOpen && !phoneCameraActive() && carModels.get(id);
     rearView.render(renderer,camera,mesh?.visible ? {
       mesh,car:sim.cars.find(c=>c.id===id),cars:sim.cars,people:crowd?.people,buses:streetBuses?.roadBuses,
       modelFor:car=>carModels.get(car.id)?.userData.model||vehicleMeshes.forCar(car),
