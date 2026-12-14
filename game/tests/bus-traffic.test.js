@@ -3,6 +3,8 @@ import test from 'node:test';
 import {createTransitNetwork} from '../dist/transit-network.js';
 import {createScheduledBus} from '../dist/passenger-bus.js';
 import {advanceStreetBus,lineUpBus} from '../dist/bus-traffic.js';
+import {Simulation} from '../dist/simulation.js';
+import {vehicleAspect} from '../dist/signal-plan.js';
 import {roadGap,busBody,carBody} from '../dist/road-body.js';
 function schedule(corner=false){
  const network=createTransitNetwork({week:'fixture',stops:[[0,0,'First','bus:1'],[corner?40:0,corner?160:200,'Second','bus:2'],[100,250,'Terminal','bus:3']],
@@ -102,4 +104,66 @@ test('a bus brakes before a square bend, clears the rear and keeps its heading t
   assert.ok(maxRate<.5 && maxRate>.3);
   assert.ok(turn<cruise*.55);
   assert.ok(bus.canExit && bus.index===1);
+});
+
+function street({width=14,x=0,z=70}={}){
+  const roads=[
+    {id:'avenue',width,points:[[x,-150],[x,z],[x,280]]},
+    {id:'cross',width:10,points:[[-200,z],[x,z],[220,z]]},
+  ];
+  return new Simulation({roads,spawn:{x:55,z:3,angle:0},bounds:{minX:-300,maxX:300,minZ:-300,maxZ:300},buildings:[],missionPoints:[]});
+}
+
+function runStreet(sim,bus,fps,seconds,update){
+  const dt=1/fps;
+  let brake=0,waiting=0,low=Infinity;
+  for(let i=1;i<=fps*seconds;i++){
+    const old=bus.frame;
+    sim.elapsed=i*dt;
+    update?.(sim.elapsed,old);
+    advanceStreetBus(bus,100+sim.elapsed,dt,false,[],[],false,sim);
+    brake=Math.max(brake,((old.speed||0)-bus.frame.speed)/dt);
+    if(bus.frame.z>23 && bus.frame.z<69){
+      if(bus.frame.speed<.1)waiting+=dt;
+      low=Math.min(low,bus.frame.speed);
+    }
+  }
+  return {brake,waiting,low};
+}
+
+function control(sim){
+  const {plan,arms}=sim.junctions[0];
+  const arm=arms.findIndex(a=>Math.cos(a.angle)<-.95),group=plan.groups[arm];
+  const moment=aspect=>Array.from({length:plan.cycle},(_,i)=>i)
+    .find(i=>vehicleAspect(plan,group,i).aspect===aspect);
+  return {plan,arm,green:moment('green'),yellow:moment('yellow'),red:moment('red')};
+}
+
+test('a delayed bus reads the same painted stop line as cars and resumes on the live clock',()=>{
+  for(const fps of [5,30,90]){
+    const sim=street(),bus=schedule(),{plan,arm,red,green}=control(sim);
+    const stripe={nx:0,nz:-1,stopLine:{ax:-6,az:57,bx:6,bz:57}};
+    sim.paintedCrossings=new Map([[plan,{[arm]:stripe}]]);
+    let held;
+    const {brake,waiting}=runStreet(sim,bus,fps,38,(t,frame)=>{
+      sim.onlineClock=t<26?red:green;
+      if(t===25)held=frame.z;
+    });
+    assert.ok(waiting>8 && brake<2.4);
+    assert.ok(held+6<57 && held+6>56.5);
+    assert.ok(bus.frame.z>87);
+  }
+});
+
+test('a bus stops once at a stop sign, commits through a late yellow and ignores adjacent signals',()=>{
+  const stopping=schedule();
+  const {waiting}=runStreet(street({width:10}),stopping,20,26);
+  assert.ok(waiting>=1 && waiting<1.35 && stopping.frame.z>95);
+  for(const offset of [0,14]){
+    const sim=street({x:offset}),bus=schedule(),{red,green,yellow}=control(sim);
+    const {low}=runStreet(sim,bus,20,22,(t,frame)=>{
+      sim.onlineClock=offset?red:frame.z<49?green:yellow;
+    });
+    assert.ok(low>6 && bus.frame.z>100);
+  }
 });

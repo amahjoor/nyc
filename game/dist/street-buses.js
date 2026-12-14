@@ -59,7 +59,7 @@ export function createStreetBuses({network,timetable,scene,kerb,heightAt,sim,pai
       roadBuses.length=0;
       for(const [key,bus] of buses){
         const aboard=bus===visit?.bus || player.standing?.id===bus.id || player.move?.support?.id===bus.id || player.airCarry?.id===bus.id;
-        advanceStreetBus(bus,now,dt,aboard,sim.cars,buses.values(),jumped && bus===visit?.bus);
+        advanceStreetBus(bus,now,dt,aboard,sim.cars,buses.values(),jumped && bus===visit?.bus,sim);
         if(bus.finished || bus!==visit?.bus && range(bus.frame,player)>255){remove(key,bus);continue;}
         bus.actors.update(bus.clock,dt,crowd);
         bus.draw();

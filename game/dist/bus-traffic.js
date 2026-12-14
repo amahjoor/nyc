@@ -1,4 +1,6 @@
-import {busClock} from './passenger-bus.js';
+import {busClock,BUS_HALF_LENGTH} from './passenger-bus.js';
+import {controlAhead} from './traffic-junction.js';
+import {vehicleAspect} from './signal-plan.js';
 import {trafficAtHeight} from './road-level.js';
 import {busBody,carBody,roadGap} from './road-body.js';
 
@@ -75,7 +77,42 @@ function clearPath(bus,occupied,obstacles,delta,speed){
   return {time:Infinity,limit:corner};
 }
 
-export function advanceStreetBus(bus,now,dt,occupied,cars,fleet,resync=false){
+// Schedule time freezes while the signal clock and the rest of the
+// street keep moving. Remember the yellow decision or the full stop
+// across frames, including through a road tile replacement.
+function signalLimit(bus,sim,speed,dt){
+  if(!sim.junctionsNear)return Infinity;
+  const stop=controlAhead(sim,bus.frame,BUS_HALF_LENGTH,Math.min(75,26+speed*speed/4));
+  if(!stop){bus.control=null;return Infinity;}
+  const {junction,group,arm,gap}=stop;
+  let state=bus.control;
+  if(!state || state.id!==junction.id || state.arm!==arm){
+    state=bus.control={id:junction.id,arm};
+  }
+  const {aspect}=vehicleAspect(junction.plan,group,sim.onlineClock??sim.elapsed);
+  const previous=state.last;
+  state.last=aspect;
+  if(aspect==='green'){
+    state.proceed=false;
+    return Infinity;
+  }
+  if(aspect==='yellow' && previous!=='yellow')state.proceed=gap<speed*(.55+speed/4.6);
+  if(speed<.25)state.proceed=false;
+  if(state.proceed)return Infinity;
+  if(aspect==='stop'){
+    if(gap<.35 && speed<.1)state.release??=sim.elapsed+1;
+    if(state.release!=null && sim.elapsed>=state.release)return Infinity;
+  }
+  // Leave a small margin to the stripe. Match the speed of the
+  // service brake, then ease the passengers to rest for the last metre.
+  const room=Math.max(0,gap-.18);
+  // Newly streamed controls can come into view late. Limit service
+  // braking even then. Vehicle collision checks still take priority.
+  return Math.max((bus.frame.speed||0)-4.2*dt,
+    Math.min(Math.sqrt(4.1*room+.64)-.8,room*1.48));
+}
+
+export function advanceStreetBus(bus,now,dt,occupied,cars,fleet,resync=false,sim=null){
   now=busClock(now,bus.streetTime??bus.clock);
   const elapsed=now-(bus.streetTime??bus.clock);
   bus.streetTime=now;
@@ -88,6 +125,7 @@ export function advanceStreetBus(bus,now,dt,occupied,cars,fleet,resync=false){
     const target=bus.sample(now,true,true).frame;
     const body=busBody(target);
     if(!nearby(bus,cars,fleet,14,target).some(o=>roadGap(body,o.body)<.16)){
+      bus.control=null;
       bus.update(now,true);
       bus.frame.speed=0;
       return;
@@ -104,7 +142,7 @@ export function advanceStreetBus(bus,now,dt,occupied,cars,fleet,resync=false){
     const previous=before.speed??scheduled;
     const obstacles=nearby(bus,cars,fleet,Math.min(85,17+scheduled*1.14+scheduled*scheduled/5.4));
     const clear=clearPath(bus,occupied,obstacles,delta,scheduled);
-    const limit=Math.min(previous+1.68*delta,clear.limit);
+    const limit=Math.min(previous+1.68*delta,clear.limit,sim?signalLimit(bus,sim,previous,delta):Infinity);
     step=Math.min(step,clear.time,delta*limit/scheduled);
   }
   bus.update(bus.clock+step,occupied);

@@ -446,10 +446,21 @@ export class Simulation {
     this._insideJunction = null;
   }
 
+  // GTFS routes can sit several metres away from the road centreline.
+  // Find nearby arms in the same grid as the car junction checks.
+  *junctionsNear(x,z,radius){
+    for(let i=Math.floor((x-radius)/64);i<=Math.floor((x+radius)/64);i++){
+      for(let k=Math.floor((z-radius)/64);k<=Math.floor((z+radius)/64);k++){
+        const cell=this._junctionGrid.get(`${i},${k}`);
+        if(cell)yield* cell;
+      }
+    }
+  }
+
   /** The signalled junction a point lies inside, if any. */
   _junctionAt(x, z) {
-    for (let gx = Math.floor((x - 20) / 64); gx <= Math.floor((x + 20) / 64); gx++) for (let gz = Math.floor((z - 20) / 64); gz <= Math.floor((z + 20) / 64); gz++) {
-      for (const junction of this._junctionGrid.get(`${gx},${gz}`) || []) if (Math.hypot(junction.x - x, junction.z - z) < junction.radius) return junction;
+    for(const junction of this.junctionsNear(x,z,20)){
+      if(Math.hypot(junction.x-x,junction.z-z)<junction.radius)return junction;
     }
     return null;
   }
