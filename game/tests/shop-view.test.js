@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from '../dist/vendor/three.module.min.js';
 import { roomPoint, ShopDoor } from '../dist/room.js';
-import { seesStreet, renderEnclosedShop, doorwayFraming } from '../dist/shop-view.js';
+import { seesStreet, renderEnclosedShop, doorwayFraming, createRoomCamera } from '../dist/shop-view.js';
 
 test('passing a shop does not zoom the camera into the player',()=>{
   const r={x:20,z:-7,nx:.6,nz:.8};
@@ -67,4 +67,40 @@ test('only the interior draw can skip exterior objects, even if the draw fails',
   assert.throws(()=>renderEnclosedShop(gfx,own,[own,other],[roads,dark]),/aborted render/);
   assert.ok(own.group.visible && other.group.visible && roads.visible && !dark.visible);
   assert.ok(shadowMap.autoUpdate && shadowMap.needsUpdate);
+});
+
+test('room framing stays with the player through a handoff, a turn and a change in hand pose',()=>{
+  const room={x:5,z:-11,floor:4,width:7,depth:9,tx:1,tz:0,nx:0,nz:1,a:0,b:4,things:[]};
+  const [x,z]=roomPoint(room,0,4),p={x,z,y:4,angle:0};
+  const camera=new THREE.PerspectiveCamera(),follow=createRoomCamera();
+  const sample=()=>{follow(camera,room,p,Math.PI,1,0,1/60);return [camera.fov,...camera.position,...camera.quaternion];};
+  const before=sample();
+  for(const pose of ['idle','handsUp','giveCash','pickUp','idle']){
+    p.clip=pose;p.angle+=.374;
+    assert.deepEqual(sample(),before);
+  }
+  // Pull in before a cabinet. Ease out after it opens up again.
+  room.things.push({a:0,b:2.6,w:1,d:.6,h:2,y:0,solid:true});
+  sample();
+  const close=camera.position.z;
+  assert.ok(close-z<1 && close-z>.6);
+  room.things.pop();sample();
+  assert.ok(camera.position.z>close && camera.position.z<close+.4);
+  for(let i=0;i<60;i++)sample();
+  assert.ok(Math.abs(camera.position.z-before[3])<.001);
+});
+
+test('manual orbit follows the room walls on skewed corners, including just inside the door',()=>{
+  const follow=createRoomCamera(),camera=new THREE.PerspectiveCamera();
+  for(const tx of [1,-1])for(const skew of [-.53,.25])for(const b of [.036,.96,3.8,6.77]){
+    const room={x:0,z:1,floor:8,width:4,depth:7,tx,tz:0,nx:0,nz:1,skew,a:0,b,things:[]};
+    const [x,z]=roomPoint(room,0,b);
+    for(let i=0;i<120;i++){
+      follow(camera,room,{x,z,y:8},i*Math.PI/60,.96,i<40?.04:-.022,1/60);
+      const depth=room.z-camera.position.z;
+      assert.ok(Math.abs(camera.position.x*tx-skew*depth)<2);
+      assert.ok(depth>0 && depth<7 && camera.position.y>8 && camera.position.y<11.1);
+      assert.ok(camera.quaternion.toArray().every(Number.isFinite));
+    }
+  }
 });

@@ -91,7 +91,7 @@ import { seatApproach, seatEyeOffset, seatHeight } from './seating.js';
 import { beginRegisterTake, updateClerk, registerAction } from './register.js';
 import { fleeShop, inviteCustomer, populateShop, roomOccupantHit } from './shop-life.js';
 import { createStorefronts } from './storefronts.js';
-import { seesStreet, renderEnclosedShop, doorwayFraming } from './shop-view.js';
+import { seesStreet, renderEnclosedShop, doorwayFraming, createRoomCamera } from './shop-view.js';
 import { warmStreetModel } from './street-talk.js';
 import { streetKey } from './npc-character.js';
 import { Work } from './work.js';
@@ -3467,7 +3467,8 @@ function playerCentreHeight(){
   return sim.seat?THREE.MathUtils.lerp(standing,seatHeight(sim.seat)+.34*tall/1.76,sim.seat.weight):standing;
 }
 
-function updateCamera(dt) {
+const followInRoom=createRoomCamera();
+function updateCamera(dt,roomTilt) {
   if(camera.view?.enabled)camera.clearViewOffset();
   const previousLookBackYaw=walkingLookBackYaw;
   walkingLookBackYaw=null;
@@ -3582,7 +3583,7 @@ function updateCamera(dt) {
     const sensitivity=focusedAim() ? .65 : 1;
     updateFirstPerson(look*sensitivity,vertical*sensitivity,dt,onPitch);return;
   }
-  if(shoulderActive){updateShoulderCamera(p);blendShoulderCamera(p,dt);return;}
+  if(shoulderActive&&!indoorView){updateShoulderCamera(p);blendShoulderCamera(p,dt);return;}
   yaw+=look;pitch=clamp(pitch+vertical,.035,.85);lookIdle=look||vertical?0:lookIdle+dt;
   if(sim.busPassenger){
     const seat=sim.busPassenger,angle=yaw-seat.bus.frame.angle;
@@ -3612,35 +3613,7 @@ function updateCamera(dt) {
       camera.near=.035;camera.fov=61;camera.updateProjectionMatrix();
       chaseHeight=null;chaseEyeOffset=null;snapChase=false;return;
     }
-    const room=sim.room,floor=roomGroup?.userData.floorY??p.y??0;
-    const doorwayGap=Math.hypot(room.a,room.b);
-    const targetHeight=(p.y??floor)-floor+THREE.MathUtils.lerp(1.45,playerCentreHeight(),THREE.MathUtils.smoothstep(doorwayGap,.8,1.8));
-    const sin=Math.sin(yaw),cos=Math.cos(yaw);
-    const db=sin*room.nx+cos*room.nz,da=-(sin*room.tx+cos*room.tz)-(room.skew||0)*db;
-    // Follow the sightline back from the player until a wall or tall fixture
-    // would cover the camera. Keep a little space for the near plane.
-    const pad=.16,b=Math.max(pad,room.b);
-    roomSightline.origin.set(room.a,targetHeight,b);
-    roomSightline.direction.set(da,.18,db).normalize();
-    roomBounds.min.set(-room.width/2+pad,0,pad);
-    roomBounds.max.set(room.width/2-pad,3,room.depth-pad);
-    const reach=()=>Math.hypot(roomHit.x-room.a,roomHit.z-b);
-    let back=roomSightline.intersectBox(roomBounds,roomHit)?Math.min(2.7,reach(),Math.max(.03,doorwayGap*1.4)):0;
-    for(const t of room.things){
-      if(t===sim.seat?.fixture)continue;
-      if(t.y+t.h<targetHeight-pad||t.y>targetHeight+.50+pad)continue;
-      roomBounds.min.set(t.a-t.w/2-pad,t.y-pad,t.b-t.d/2-pad);
-      roomBounds.max.set(t.a+t.w/2+pad,t.y+t.h+pad,t.b+t.d/2+pad);
-      if(roomBounds.containsPoint(roomSightline.origin)){back=0;break;}
-      if(roomSightline.intersectBox(roomBounds,roomHit))back=Math.min(back,reach());
-    }
-    const x=p.x-room.nx*(b-room.b),z=p.z-room.nz*(b-room.b);
-    camera.position.set(x-sin*back,floor+targetHeight+.18*back,z-cos*back);
-    // Preserve yaw when the back of the camera reaches the doorway.
-    // The old zero-length eye-to-target ray could reverse walking input.
-    const lead=1.45*(1-THREE.MathUtils.smoothstep(back,.22,1.35));
-    camera.lookAt(x+sin*lead,floor+targetHeight-.083*lead,z+cos*lead);
-    camera.near=.025;camera.fov=57;camera.updateProjectionMatrix();
+    followInRoom(camera,sim.room,p,yaw,playerCentreHeight(),roomTilt,dt,sim.seat);
     chaseHeight=null;chaseEyeOffset=null;snapChase=false;return;
   }
   // A manual orbit owns the view for 1.1 seconds. Ease assistance back in so
@@ -3865,7 +3838,7 @@ function frame(now) {
   if(openingVeiled)showOpening(now);
   if(sim)sim.paintedCrossings=streetscape?.paintedCrossings(sim.junctions);
   let controls={forward:0,turn:0,brake:false,run:false,moveX:0,moveZ:0};
-  let fieldApproach=null,tickPickup=false;
+  let fieldApproach=null,tickPickup=false,roomTilt=0;
   if(started){
     // Keep polling controller button edges while paused so Start can resume.
     // An action inside sample() may change paused during this same frame.
@@ -3898,6 +3871,7 @@ function frame(now) {
         queuedStrike=null;
       }
     }
+    if(sim.room&&!paused)roomTilt=input.lookVertical;
     updateGunFeel(dt);updateShoulderLook(controls,dt);
     // Nobody steers a player they cannot see: they stand where they were put until the shot comes down.
     if(switchShot.active)controls={forward:0,turn:0,brake:false,run:false,moveX:0,moveZ:0};
@@ -3956,7 +3930,7 @@ function frame(now) {
   }
   sportsCourts?.update(sim.player, started && !cityView && !aloft, landscapeRevision + laneSurfaceRevision);
   if(tickPickup)pickup.tick(dt,controls,input.keys,now,firstPersonActive());
-  syncScene(paused||traveling||cityView||mapOpen?0:dt,controls,fieldApproach);if(!mapOpen)updateCamera(dt);updateWeaponHUD();
+  syncScene(paused||traveling||cityView||mapOpen?0:dt,controls,fieldApproach);if(!mapOpen)updateCamera(dt,roomTilt);updateWeaponHUD();
   // Auxiliary views can look back through the car or out of a mirror.
   const streetCamera=phoneCameraActive()||sim.room||cityView||aerialView?null:camera;
   streetCamera?.updateMatrixWorld();
