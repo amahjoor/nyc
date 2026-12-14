@@ -133,6 +133,12 @@ function paintFloor(ctx, room, right, random) {
   for (const thing of room.things) {
     if (!thing.solid || thing.y > .5) continue;
     const x = width / 2 + right * thing.a, {w,d,b,shape}=thing;
+    if(shape==='dentalChair'||shape==='examTable'){
+      const table=shape==='examTable';
+      shadow(x,b,.492,1.67,.41,.284);
+      shadow(x,b,table?.594:.603,table?1.526:1.287,.135,.55);
+      continue;
+    }
     if(shape==='serviceBay'){
       const tall=thing.more.style==='posts';
       shadow(x,b+.12,1.35,3.853,tall?.884:.539,.473);

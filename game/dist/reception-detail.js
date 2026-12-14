@@ -1,3 +1,4 @@
+import {treatmentFixture} from './consultation.js';
 import {fixtureFrame} from './room-model.js';
 import {hangingLamp} from './room-lamps.js';
 import {deskScreen,waitingSeat} from './civic-detail.js';
@@ -86,13 +87,13 @@ export function receptionDetails(m,room){
   }
 }
 
-export function receptionFixture(m,t,room){
+export function receptionFixture(m,t,room,glass){
   const f=room.finish;
   if(t.shape==='serviceDesk')frontDesk(m,t,f);
   else if(t.shape==='deskMonitor')deskScreen(m,t);
   else if(t.shape==='chair'||t.shape==='bench')waitingSeat(m,t,f);
   else if(t.shape==='magazines')periodicals(m,t,f);
   else if(t.shape==='brochures')brochures(m,t,f);
-  else return false;
+  else return f.area&&treatmentFixture(m,glass,t,room);
   return true;
 }

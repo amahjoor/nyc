@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {planRoom,buildRoom} from '../dist/interiors.js';
 import {counterPath,populateShop} from '../dist/shop-life.js';
-import {shopAisle} from '../dist/room-walk.js';
+import {shopAisle,pathsFromDoor} from '../dist/room-walk.js';
 import {wallPhotos} from '../dist/shop-prints.js';
 import {blocksShopEntry} from '../dist/room.js';
 
@@ -57,5 +57,25 @@ test('a populated reception batches the shelves, printed material and seats with
     for(const arr of [g.attributes.position.array,g.attributes.uv.array])assert.ok(arr.every(Number.isFinite));
     assert.ok(g.attributes.uv.array.some(u=>u>0&&u<1));
     built.userData.dispose();
+  }
+});
+
+test('a full-size partition leaves a continuous player-width path beside the equipment and back to the counter',()=>{
+  for(const [kind,type] of Object.entries({clinic:'examTable',dentist:'dentalChair'})){
+    for(let i=0;i<24;i++){
+      const room=branch(kind,i,[5.8,6.2,7,9][i%4],7+i%7);
+      const {area,side}=room.finish;
+      assert.equal(area.type,type);
+      assert.equal(room.things.filter(t=>t.shape==='privacyScreen').length,2);
+      const q=room.things.find(t=>t.shape===type);
+      const path=pathsFromDoor(room,.125,.4);
+      const reaches=(a,b)=>path.some(p=>Math.hypot(a-p.a,b-p.b)<.201);
+      const target=side*(area.width-room.width/2-.507);
+      assert.ok(reaches(target,q.b),kind+' blocked at '+room.width+' × '+room.depth);
+      assert.ok(reaches(room.finish.desk,room.depth-2.4),kind+' check-in blocked');
+      assert.ok(reaches(room.staff[0].a,room.staff[0].b),kind+' employee trapped');
+    }
+    assert.equal(branch(kind,4,5.2,13).finish.area,undefined);
+    assert.equal(branch(kind,3,6,6).finish.area,undefined);
   }
 });

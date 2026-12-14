@@ -1,3 +1,4 @@
+import {workArea,furnishArea} from './consultation.js';
 import {placeName} from './places.js';
 
 // Mirroring uses the address, never the order in which the block streams.
@@ -57,20 +58,22 @@ export function waiting(r,prop){
   const timber=spa||(!clinic&&shift%2===1);
   r.floor=timber?(spa?'#977043':'#b69371'):floor;
   r.light={color:spa?0xffdfb5:0xfff2e5,power:spa?53:68,ceiling:spa?'#765343':'#eee9df',strip:spa?'#ffe2a7':'#fff8e8'};
-  const span=Math.min(2.82+.16*shift,r.width*.467);
+  const area=workArea(r,side);
+  const span=area?.span??Math.min(2.82+.16*shift,r.width*.467);
   const desk=side*(r.half-.18-span/2),b=r.depth-1.51;
-  const f=r.finish={reception:kind,shift,side,desk,span,panel,tiles,prints:[],sheet:20,
+  const f=r.finish={reception:kind,area,shift,side,desk,span,panel,tiles,prints:[],sheet:20,
     title:placeName(r.place),line,ink:'#fff3d8',wood,metal,second,accent,feature:accent,
     floor:timber?'wood':clinic?'vinyl':'stone',entry:'stone',entryDepth:r.depth>=5?1.08:0,zones:[]};
   prop('serviceDesk',desk,b,span,.795,.978,wood);
   r.staff(desk,b+.821,0,-1);
   prop('deskMonitor',desk-side*(span*.5-.351),b+.065,.483,.243,.432,'#435354',{y:.978,solid:false,face:[0,-1]});
-  prop('planter',-side*(r.half-.435),r.depth-.445,.684,.684,1.54,metal);
+  const tree=area?b-.943:r.depth-.445;
+  prop('planter',(area?side:-side)*(r.half-.435),tree,.684,.684,1.54,metal);
 
   // Keep the inside end of the counter free for the employee to get out.
-  const waitingEnd=r.depth-1.31;
+  const waitingEnd=area?furnishArea(r,area):r.depth-1.31;
   seating(r,-side,waitingEnd);
-  const nearEnd=b-1.25;
+  const nearEnd=b-(area?1.68:1.25);
   if(nearEnd>2.52){
     const length=Math.min(1.832,nearEnd-1.06);
     r.add(side*(r.half-.23),1.054+length/2,.424,length,1.129,wood,0,true,'brochures',[-side,0]);

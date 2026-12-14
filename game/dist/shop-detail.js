@@ -298,7 +298,7 @@ export function shopDetails(room,y) {
   let dishes;
   const lunch=room.finish?.family,panes=[],turns=[],servings=[],caseSlots=[];
   const drinks=room.kind==='eat' && room.things.some(t=>t.shape==='cooler' && t.h>=1.7);
-  const crystal=drinks||room.finish?.quick||room.finish?.care||room.finish?.night||room.finish?.pizza||room.finish?.dealer||room.finish?.grocer||room.things.some(t=>t.shape==='honors'||t.shape==='exhibit')||room.style==='fine'||lunch==='buns'||lunch==='teaRoom'?roomModel(room,y):null;
+  const crystal=drinks||room.finish?.area||room.finish?.quick||room.finish?.care||room.finish?.night||room.finish?.pizza||room.finish?.dealer||room.finish?.grocer||room.things.some(t=>t.shape==='honors'||t.shape==='exhibit')||room.style==='fine'||lunch==='buns'||lunch==='teaRoom'?roomModel(room,y):null;
   if(lunch)lunchRoom(model,room);
   const fitted=new Set(room.shopScenes?.flatMap(p=>p.fixtures||[]));
   const cafe=room.finish?.cafe;
@@ -357,7 +357,7 @@ export function shopDetails(room,y) {
       if(room.finish?.dealer && dealerFixture(model,t,room,crystal,turns))return true;
       if(room.finish?.garage && garageFixture(model,t,room))return true;
       if(room.finish?.grocer && marketFixture(model,t,room,crystal,panes))return true;
-      if(room.finish?.reception && receptionFixture(model,t,room))return true;
+      if(room.finish?.reception && receptionFixture(model,t,room,crystal))return true;
       if(room.finish?.hall && hallFixture(model,t,room,crystal))return true;
       if(room.finish?.merchant && merchantFixture(model,t,room))return true;
       if(room.finish?.studio && studioFixture(model,t,room))return true;
