@@ -50,6 +50,16 @@ test('the desk, employee, seats and lift remain accessible on narrow, deep and s
   assert.ok(layouts.size>=10);
 });
 
+test('a tapered vestibule keeps its check-in desk when there is no space for a lounge',()=>{
+  const plan=planRoom({place:{kind:'hotel',x:2,z:1,name:'Bowery'},width:4,x:10,z:30,
+    nx:0,nz:1,tx:1,tz:0,maxDepth:4,skew:.33});
+  assert.ok(plan.things.some(t=>t.counter==='checkIn'));
+  assert.equal(displayStrips(plan).length,4);
+  const paths=pathsFromDoor(plan,.125,.4);
+  for(const lift of plan.finish.lifts)
+    assert.ok(paths.some(p=>Math.hypot(p.a-lift.a,p.b-plan.depth+.61)<.16));
+});
+
 test('the hotel light sources follow the actual sconces, desk and reading table',()=>{
   for(const name of Object.keys(hotels))for(let i=0;i<8;i++){
     const room=lobby(name,i);

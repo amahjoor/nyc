@@ -229,7 +229,10 @@ export function planRoom(front, inside = () => true) {
   const within = (spot, thing, margin = 0) => thing.solid && Math.abs(spot.a - thing.a) < thing.w / 2 + margin && Math.abs(spot.b - thing.b) < thing.d / 2 + margin;
   let staff = r.people.filter(spot => Math.abs(spot.a) < half - .2 && spot.b > .4 && spot.b < depth - .2 && !things.some(thing => within(spot, thing)));
   // A room too small for its manner of furnishing still has a counter across the back and someone behind it.
-  if (!staff.length || things.length < 3 || things.filter(thing => thing.solid).length < 2) {
+  // A tapered hotel entrance can lose its lounge. Replacing a working
+  // reception desk with a generic counter would block the lift doors.
+  const reception=things.some(t=>t.counter==='checkIn');
+  if (!staff.length || !reception && (things.length < 3 || things.filter(thing => thing.solid).length < 2)) {
     const counter = { a: 0, b: depth - 1.35, w: width - 1.8, d: .6, h: 1.05, y: 0, color: WOOD, solid: true };
     things = things.filter(thing => !thing.solid || (!within({ a: 0, b: depth - .6 }, thing, .3) && (thing.b + thing.d / 2 < counter.b - counter.d / 2 - .9 || Math.abs(thing.a) - thing.w / 2 > counter.w / 2)));
     things.push(counter, { a: 0, b: depth - .2, w: width - .6, d: .3, h: 1.9, y: 0, color: STEEL, solid: true }, { a: 0, b: depth - .37, w: width - .9, d: .05, h: .3, y: 1.2, color: GOODS[seed % GOODS.length], solid: false });
