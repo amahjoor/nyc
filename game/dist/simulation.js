@@ -1,3 +1,4 @@
+import { parkedExit } from './car-door.js';
 import { busUnder,busStance,sameBus,leaveBus } from './bus-roof.js';
 import { designFor } from './vehicle-designs.js';
 import { stepDriverTrip } from './driver-work.js';
@@ -1788,7 +1789,7 @@ export class Simulation {
 
   interact(targetCar=null) {
     const player = this.player;
-    if (this.ending || player.reaction || player.move?.kind==='bail') return false;
+    if (this.ending || player.reaction || player.move?.access || player.move?.kind==='bail') return false;
     if (player.mode === 'skate') return this.toggleSkateboard();
     if (player.mode === 'transport') return this.transport.leave();
     if (player.mode === 'bike') return this._dismountBike();
@@ -1849,9 +1850,12 @@ export class Simulation {
       if (bailing && !spot) spot = candidate;
     }
     if (!spot) { this._say('Both doors are blocked. Move the car into an open space.'); return false; }
+    const lastSide=car.doorSide;
     car.doorSide = Math.sign(spot.side) || 1;
     // Only the front doors have animated panels.
-    car.doorOpen = seatAlong < 0 || (car.missingDoors & doorPanel(car.doorSide)) ? 0 : 1;
+    const throughFront=this.moves && !bailing && seatAlong>=0;
+    car.doorOpen = seatAlong < 0 || (car.missingDoors & doorPanel(car.doorSide)) ? 0 :
+      throughFront ? (lastSide===car.doorSide?car.doorOpen||0:0) : 1;
     car.doorHold = bailing ? 3 : .55;
     car.controlled = false;
     car._route = [];
@@ -1869,7 +1873,11 @@ export class Simulation {
       car._loose = 0;
       resetVehicleDynamics(car);
       Object.assign(player, { x: spot.x, z: spot.z, mode: 'walk', vehicleId: null, transportId: car.transportId || null, speed: 0, velocityX: 0, velocityZ: 0, vy: 0, grounded: true, slide: 0, swing: 0, reaction:null, standing:null });
-      if (this.moves) {
+      if(throughFront){
+        const move=player.move=parkedExit(this,car,spot,seatSide,passenger);
+        Object.assign(player,move.from);
+        player.angle=car.angle;
+      }else if (this.moves) {
         const from = { x:car.x+seatSide*.38*Math.cos(car.angle)+seatAlong*Math.sin(car.angle), z:car.z-seatSide*.38*Math.sin(car.angle)+seatAlong*Math.cos(car.angle) };
         player.move = { kind:'getOut', t:0, T:.55, car:car.id, from, to:{ x:spot.x,z:spot.z } };
         Object.assign(player,from);

@@ -4932,6 +4932,7 @@ async function boot() {
   });
   gfx.passes.push((renderer,scene,camera)=>water.renderMirror(renderer,scene,camera,{enabled:(graphicsQuality==='balanced'||graphicsQuality==='high')&&!gfx.indoors&&(Boolean(viewOverride)||!cityView),scale:graphicsQuality==='high'?.75:.5}));
   sim.moves=true;
+  sim.carDetail=car=>carModels.get(car.id)?.userData.detail;
   // The crowd answers for itself when a car hits it, and a death or an arrest is watched before what follows.
   sim.nearbyPeople=(actor,reach)=>crowd?.nearbyPeople(actor,reach);
   sim.peopleReact=true;sim.endingSeconds=2;

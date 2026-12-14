@@ -1,3 +1,5 @@
+import { doorFrame } from './door-hardware.js';
+import { DOOR_TIME,carPoint,localPoint,stepDoor } from './car-door.js';
 import { busTop,tryBusClimb,sameBus,stepBusClimb } from './bus-roof.js';
 import { meleeMoves, nextStrike } from './melee-moves.js';
 import { importedSupport,exteriorSupport } from './vehicle-assets.js';
@@ -11,7 +13,7 @@ import { doorPanel, vehiclePaneBroken } from './vehicle-damage.js';
 // (body-motion.js) shows the movement of the same name for the same time.
 
 /** How long each move takes, in seconds: the same as the movement drawn for it. */
-export const MOVE = { kick: .72, vault: .8, climb: 1.3, door: .5, carjack: 1.15, breakIn: 1.25 };
+export const MOVE = { kick: .72, vault: .8, climb: 1.3, ...DOOR_TIME };
 const RADIUS = .38;
 const drawnShells=new WeakMap();
 export function setCarShell(car,shell){
@@ -197,12 +199,25 @@ export function beginEntry(sim, car) {
   const left = !occupied && across < 0 ? -1 : 1;
   const panel = doorPanel(left), open = Boolean(car.missingDoors & panel) || vehiclePaneBroken(car,panel);
   const kind = occupied ? 'carjack' : !driven && !open && lockedAt(car) ? 'breakIn' : 'door';
-  const door = { x: car.x + side.x * left * 1.45 + Math.sin(car.angle) * .25, z: car.z + side.z * left * 1.45 + Math.cos(car.angle) * .25 };
+  const access=doorFrame(sim,car,left);
+  const door=carPoint(car,access.standX,access.standZ);
   const clear = point => {
     const neighbour = sim._nearCar(point.x,point.z,RADIUS*.6,car.id,player.y)?.car;
     return !sim.isBlocked(point.x,point.z,RADIUS) && (!neighbour || neighbour === car);
   };
   if (!clear(door)) { sim._say?.('The door is blocked.'); return false; }
+  const clearPath=route=>{
+    let previous=player;
+    for(const next of route){
+      const dx=next.x-previous.x,dz=next.z-previous.z;
+      const steps=Math.ceil(Math.hypot(dx,dz)/.35);
+      for(let i=1;i<=steps;i++){
+        if(!clear({x:previous.x+dx*i/steps,z:previous.z+dz*i/steps}))return false;
+      }
+      previous=next;
+    }
+    return true;
+  };
   let approach = null;
   if (occupied && across < -.45) {
     // From the passenger side, walk around the nearest clear end of the car.
@@ -211,18 +226,22 @@ export function beginEntry(sim, car) {
     for (const sign of [Math.sign(along) || 1, -(Math.sign(along) || 1)]) {
       const route = [-1,1].map(s => ({ x: car.x+s*1.48*side.x+sign*end*forward.x,
         z: car.z+s*1.48*side.z+sign*end*forward.z })).concat(door);
-      let previous = player;
-      if (route.every(next => {
-        const steps = Math.ceil(Math.hypot(next.x-previous.x,next.z-previous.z)/.35);
-        for (let i=1;i<=steps;i++) if (!clear({ x:previous.x+(next.x-previous.x)*i/steps, z:previous.z+(next.z-previous.z)*i/steps })) return false;
-        previous=next; return true;
-      })) { approach = route; break; }
+      if(clearPath(route)){approach=route;break;}
     }
     if (!approach) { sim._say?.('Move closer to the driver’s door.'); return false; }
   }
+  if(!approach && Math.hypot(player.x-door.x,player.z-door.z)>1.43){
+    const start=localPoint(car,player);
+    approach=[];
+    if(left*start.x<access.w+.31)approach.push(carPoint(car,access.standX,start.z));
+    approach.push(door);
+    if(!clearPath(approach)){sim._say?.('Move closer to the door.');return false;}
+  }
+  access.startOpen=car.doorSide===left?car.doorOpen||0:0;
+  access.start=approach?{x:access.standX,z:access.standZ}:localPoint(car,player);
+  access.angle=player.angle-car.angle;
   car.doorSide = left;
-  player.move = { kind, t: 0, T: MOVE[kind], car: car.id, from: approach ? door : { x:player.x,z:player.z },
-    to:door, face:Math.atan2(car.x-door.x,car.z-door.z), left, approach };
+  player.move={kind,t:0,T:MOVE[kind]+access.cross,car:car.id,access,to:door,left,approach};
   player.velocityX = player.velocityZ = 0; player.speed = 0;
   if (occupied) { car.parked = true; car._route = []; car.speed = 0; car.velocityX = car.velocityZ = 0; car._jacked = true; }
   return true;
@@ -247,10 +266,16 @@ export function stepMove(sim, dt) {
   if (player.mode !== 'walk') { player.move = null; return null; }
   if (move.approach?.length) {
     const next = move.approach[0], dx = next.x-player.x, dz = next.z-player.z, distance = Math.hypot(dx,dz);
-    player.speed = 3; player.angle = Math.atan2(dx,dz);
+    player.speed=dt>0?Math.min(3,distance/dt):0;
+    const yaw=Math.atan2(dx,dz)-player.angle;
+    player.angle+=Math.atan2(Math.sin(yaw),Math.cos(yaw))*(1-Math.exp(-14*dt));
     const step = Math.min(1, player.speed*dt/Math.max(distance,.001));
     player.x += dx*step; player.z += dz*step;
-    if (step === 1) move.approach.shift();
+    if(step===1 || distance<.001){
+      move.approach.shift();
+      const car=sim.cars.find(c=>c.id===move.car);
+      if(car && !move.approach.length)move.access.angle=player.angle-car.angle;
+    }
     return move;
   }
   const before = move.t; move.t += dt;
@@ -268,9 +293,13 @@ export function stepMove(sim, dt) {
     if (!sim._nearCar(next.x,next.z,.38,player.standing?.id,player.y)) {player.x=next.x;player.z=next.z;}
   }
   else if (move.kind === 'getOut') {
-    const t = smooth(move.t/move.T);
-    player.x = move.from.x+(move.to.x-move.from.x)*t;
-    player.z = move.from.z+(move.to.z-move.from.z)*t;
+    const car=move.access && sim.cars.find(c=>c.id===move.car);
+    if(car)stepDoor(player,car,move,!(car.missingDoors & doorPanel(move.access.side)),dt);
+    else{
+      const t=smooth(move.t/move.T);
+      player.x=move.from.x+(move.to.x-move.from.x)*t;
+      player.z=move.from.z+(move.to.z-move.from.z)*t;
+    }
   } else if (move.kind==='climb' || move.kind==='vault') {
     const t=Math.min(1,move.t/move.T), {from,to,grip,support}=move;
     if(support){
@@ -320,17 +349,11 @@ export function stepMove(sim, dt) {
     if(passed(.01)) events.push({kind:move.kind});
   } else {
     // At a car door.
-    const t = smooth(move.t / .22);
-    player.x = move.from.x + (move.to.x - move.from.x) * t; player.z = move.from.z + (move.to.z - move.from.z) * t;
-    let turn = move.face - player.angle; turn = Math.atan2(Math.sin(turn), Math.cos(turn)); player.angle += turn * Math.min(1, dt * 14);
     const car = sim.cars.find(item => item.id === move.car);
     if (!car) { player.move = null; return null; }
     if (car.destroyed || car.burningSince != null) { car._jacked = false; player.move = null; return null; }
-    const panel = doorPanel(move.left), start = move.kind === 'breakIn' ? .43 : .1;
-    if (!(car.missingDoors & panel)) car.doorOpen = smooth((move.t - start) / .26);
-    const seating = smooth((move.t - move.T + .20) / .20);
-    player.x += (car.x + .38 * Math.cos(car.angle) - player.x) * seating;
-    player.z += (car.z - .38 * Math.sin(car.angle) - player.z) * seating;
+    const panel=doorPanel(move.left);
+    stepDoor(player,car,move,!(car.missingDoors & panel),dt);
     if (move.kind === 'breakIn' && passed(.43) && !vehiclePaneBroken(car,panel)) {
       car.brokenGlass = (car.brokenGlass || 0) | panel;
       car.damage = Math.min(1, (car.damage || 0) + .025);

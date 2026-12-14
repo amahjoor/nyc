@@ -483,6 +483,50 @@ test('a car stays inside world bounds without damage or heat from the map limit'
   assert.equal(sim.heat, 0);
 });
 
+test('both doors swing clear, carry the driver behind the wheel, and latch on a stopped exit',()=>{
+  const model=generateVehicle(designFor('Honda','Civic',2016,'sedan'));
+  const detail=createCar({model,shape:'sedan'}).userData.detail;
+  const near=(a,b)=>assert.ok(Math.abs(a-b)<.012,a+' versus '+b);
+  for(const fps of [15,60,120])for(const side of [-1,1]){
+    const sim=drivingCity(city()),p=sim.player,car=sim.ownedCab;
+    sim.moves=true;
+    sim.carDetail=()=>detail;
+    const a=1.243,c=Math.cos(a),s=Math.sin(a);
+    Object.assign(car,{x:0,z:0,angle:a,_driven:true});
+    Object.assign(p,{x:1.72*side*c-s*.41,z:-1.72*side*s-c*.41});
+    assert.ok(sim.interact(car));
+    assert.equal(car.doorSide,side);
+    const entry=p.move;
+    assert.equal(entry.kind,'door');
+    assert.equal(sim.interact(),false);
+    function complete(){
+      let peak=0,closing=false;
+      for(let i=0;p.move && i<fps*3;i++){
+        const before=car.doorOpen||0;
+        sim.step({},1/fps);
+        if(car.doorOpen<before)closing=true;
+        if(closing)assert.ok(car.doorOpen<=before+.0001);
+        assert.ok(Math.abs(before-car.doorOpen)<.36);
+        peak=Math.max(peak,car.doorOpen);
+      }
+      assert.ok(!p.move && peak>.7 && car.doorOpen===0);
+    }
+    complete();
+    assert.equal(p.mode,'drive');
+    near(entry.access.motion.x,detail.driver.position.x);
+    near(entry.access.motion.z,detail.driver.position.z);
+    assert.ok(sim.interact());
+    const exit=p.move;
+    assert.equal(exit.kind,'getOut');
+    assert.ok(!car.doorOpen);
+    near(p.x*c-p.z*s,entry.access.motion.x);
+    near(p.x*s+p.z*c,entry.access.motion.z);
+    complete();
+    assert.equal(p.mode,'walk');
+    near(p.x,exit.to.x);near(p.z,exit.to.z);
+  }
+});
+
 test('you can bail out of a moving car, and a stop still uses the open door', () => {
   const sim = drivingCity(city({ buildings: [{ polygon: [[-8, -8], [-1.5, -8], [-1.5, 12], [-8, 12]] }] }));
   assert.equal(sim.interact(), true);
