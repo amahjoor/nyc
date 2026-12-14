@@ -11,6 +11,67 @@ export function roomDepth(front, inside = () => true) {
   return depth;
 }
 
+// Separating axes for two rectangular or skewed shops. A common party
+// wall is fine. The tolerance absorbs survey rounding at shared corners.
+export function roomsOverlap(a,b,da=a.depth,db=b.depth){
+  const dx=b.x-a.x,dz=b.z-a.z,sa=a.skew||0,sb=b.skew||0;
+  const wa=Math.min(9,a.width)*.5,wb=Math.min(9,b.width)*.5;
+  function separated(x,z){
+    const u=a.tx*x+a.tz*z,v=b.tx*x+b.tz*z;
+    const p=da*(sa*u-a.nx*x-a.nz*z),q=db*(sb*v-b.nx*x-b.nz*z);
+    const gap=Math.abs(dx*x+dz*z+(q-p)*.5);
+    return gap+.047>=wa*Math.abs(u)+wb*Math.abs(v)+.5*(Math.abs(p)+Math.abs(q));
+  }
+  return !(separated(a.nx,a.nz) || separated(a.tx+sa*a.nx,a.tz+sa*a.nz) ||
+    separated(b.nx,b.nz) || separated(b.tx+sb*b.nx,b.tz+sb*b.nz));
+}
+
+export const builtDepth=n=>Math.min(12,n-.4);
+
+function capDepth(front,limit){
+  front.maxDepth=limit;
+  for(const r of front.returns||[])r.length=Math.min(builtDepth(limit),r.length);
+}
+
+// Only test the footprint when two candidate shops could share floor
+// space. Measure first so an empty back yard or a sign on a shallow wall
+// cannot shrink the real shop on the opposite side of the block.
+export function shareFloor(tenants,inside){
+  if(tenants.length<2)return;
+  const measured=new Map();
+  // Keep tie-breaking independent of the order of incoming map tiles.
+  const sorted=tenants.slice().sort((a,b)=>a.x-b.x || a.z-b.z);
+  function limit(f){
+    if(!measured.has(f))measured.set(f,roomDepth(f,inside));
+    return Math.min(measured.get(f),f.maxDepth??13);
+  }
+  for(let i=0;i<tenants.length;i++)for(let j=0;j<i;j++){
+    const a=sorted[i],b=sorted[j];
+    if(Math.abs(a.x-b.x)>36 || Math.abs(a.z-b.z)>36 || !roomsOverlap(a,b,12,12))continue;
+    const na=limit(a),nb=limit(b);
+    if(Math.min(na,nb)<4 || !roomsOverlap(a,b,builtDepth(na),builtDepth(nb)))continue;
+    // No allocation can fit two walkable rooms here. These corners
+    // are handled by the visible interior pass when the player enters.
+    if(roomsOverlap(a,b,3.6,3.6))continue;
+    // Score the usable area plus a bonus for depth shared equally.
+    // Only try whole survey metres, just like roomDepth.
+    let score=-1,u=na,v=nb;
+    const wa=Math.min(9,a.width),wb=Math.min(9,b.width);
+    for(let n=na;n>=4;n--){
+      const d=builtDepth(n);
+      for(let k=nb;k>=4;k--){
+        const e=builtDepth(k);
+        if(roomsOverlap(a,b,d,e))continue;
+        const value=wa*d+wb*e+Math.min(d,e)*.5*(wa+wb);
+        if(value>score){score=value;u=n;v=k;}
+        break;
+      }
+    }
+    if(u<na)capDepth(a,u);
+    if(v<nb)capDepth(b,v);
+  }
+}
+
 // The entrance remains fixed. A room leaning by s has side walls at
 // x = ±half + s*z, with +z going into the lot. The permitted lean is no
 // greater than the angle already used for glazed corner entrances.

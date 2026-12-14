@@ -27,7 +27,7 @@ import { buildShopScenes } from './shop-scene-models.js';
 // street is seen through the doorway and the two windows in that wall.
 import * as THREE from './vendor/three.module.min.js';
 import { roomKind, placeName, placeSeed } from './places.js';
-import { roomDepth } from './room-fit.js';
+import { roomDepth,builtDepth } from './room-fit.js';
 export {roomDepth,roomKind};
 import { blocksShopEntry, CEILING, roomPoint, DOOR, ShopDoor, shopWindowPanes, WINDOW_SILL, WINDOW_HEAD } from './room.js';
 import { roomFixturePanes } from './room-glass.js';
@@ -186,7 +186,7 @@ export function planRoom(front, inside = () => true) {
   // As deep as the building goes behind the door, within reason.
   let depth = roomDepth(front, inside);
   if (depth < 4) return null;
-  depth = Math.min(12, depth - .4);
+  depth = builtDepth(depth);
   const width = Math.min(9, front.width), half = width / 2, seed = placeSeed(place), style = roomStyle(place);
   const r = { width, half, depth, skew:front.skew||0, seed, place, things: [], people: [], seats: [], wall: '#d8d2c4', floor: '#8a8378', light: { color: 0xfff1dc, power: 60 } };
   // `shape` says how a thing is drawn where it is more than a box: 'table', 'chair', 'bench', 'stool'; `face` is the way a seat faces.
