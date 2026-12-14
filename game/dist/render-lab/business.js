@@ -161,15 +161,16 @@ function merchandise(all){
   }
   return [...products.values()].map(({item,shops})=>{
     const wearable=Boolean(item.slot),hair=item.slot==='hair';
-    const groups={top:'Tops',bottom:'Bottoms',shoes:'Footwear',hair:'Hairstyles',phone:'Phones',guitar:'Instruments',ringSample:'Jewelry'};
+    const groups={top:'Tops',bottom:'Bottoms',shoes:'Footwear',hair:'Hairstyles',phone:'Phones',guitar:'Instruments',ringSample:'Jewelry',book:'Books',album:'Records'};
     const model=item.model||item.design[item.slot];
+    const jacket=model==='book'||model==='album';
     return {id:'product-'+item.sku,name:item.name,collection:'Merchandise',group:groups[item.slot||item.model],
       source:wearable?'shop-stock.js':'showroom-models.js',model,detail:'$'+item.price,places:[...shops],tags:[item.sku,model,...shops],
-      variants:wearable?(hair?[{id:'worn',label:'Barber mirror'},{id:'item',label:'Hair model'}]:
+      variants:jacket?[{id:'model',label:'Jacket'}]:wearable?(hair?[{id:'worn',label:'Barber mirror'},{id:'item',label:'Hair model'}]:
         [{id:'item',label:'Product'},{id:'worn',label:'Fitting mirror'}]):[{id:'model',label:'Inspection model'},{id:'floor',label:'Shop-floor model'}],
       build(id){
         if(wearable)return avatar(()=>fittedLook(DEFAULT_PERSON,item),'idle',item,id==='item'||(!id&&!hair));
-        const object=id==='floor'?inspectionMesh(item):showroomModel(item);
+        const object=!jacket && id==='floor'?inspectionMesh(item):showroomModel(item);
         return owned(object,()=>disposeSample(object));
       },dispose};
   });
