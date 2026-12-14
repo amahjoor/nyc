@@ -97,11 +97,12 @@ export function displayStrips(room){
   }
   for(const t of room.things){
     if(out.length===4)break;
-    if(t.shape!=='showcase' && t.shape!=='hotServery')continue;
+    if(t.shape!=='showcase' && t.shape!=='hotServery' && t.shape!=='orderPass')continue;
     const [a,b]=t.face||[0,-1];
     const across=!!b;
     const offset=(across?t.d:t.w)*.249;
-    line(t.a+offset*a,t.b+offset*b,t.y+t.h-.033,across?-t.w*.45:t.d*.45);
+    const drop=t.shape==='orderPass'?.064:.033;
+    line(t.a+offset*a,t.b+offset*b,t.y+t.h-drop,across?-t.w*.45:t.d*.45);
   }
   while(out.length<4)line(0,0,0,0);
   return out;

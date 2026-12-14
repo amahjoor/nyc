@@ -86,9 +86,9 @@ export function grillPass(m,t,room,glass,slots=[]){
     const u=(s-count/2)*pitch;
     if(s!==0&&s!==count&&s%2)continue;
     for(const k of [-1,1])box(u,k*front,.017,.021,top-y-.021,y+.031,steelFrame,5);
-    if(!s||s===count)pane.box(u,0,.006,front*2,top-deck,deck,0xbad5d6);
+    if(!s||s===count)pane.box(u,0,.006,front*2,top-deck,deck,0xbad5d6,13);
   }
-  pane.box(0,front,w-.062,.006,top-deck,deck,0xbad5d6);
+  pane.box(0,front,w-.062,.006,top-deck,deck,0xbad5d6,13);
   for(let i=0;i<count;i++){
     const u=(i+.5-count/2)*pitch,seed=(style.seed+(t.solid?37:0)+i*11)>>>0;
     const trays=i%2===0;

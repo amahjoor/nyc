@@ -4,6 +4,7 @@ import {roomModel} from '../dist/room-model.js';
 import {grillPass} from '../dist/grill-pass.js';
 import {buildRoom,planRoom} from '../dist/interiors.js';
 import {shutIn} from '../dist/service-way.js';
+import {displayStrips} from '../dist/shop-daylight.js';
 import {wallPhotos} from '../dist/shop-prints.js';
 import {counterPath} from '../dist/shop-life.js';
 import {blocksShopEntry} from '../dist/room.js';
@@ -43,6 +44,14 @@ test('lunch counters keep the entrance, kitchen, register and at least one seat 
     const photos=wallPhotos(r);
     assert.equal(photos.sheet,f.spice?['steam','coffee'].includes(f.spice)?19:18:f.salad||f.dishes?17:16);
     if(f.spice)assert.ok(f.plates.length && photos.prints.every(p=>f.tiles.includes(p.tile)));
+    const strips=displayStrips(r).filter(v=>v.w!==0);
+    const cases=r.things.filter(t=>t.shape==='orderPass');
+    assert.equal(strips.length,cases.length,label);
+    for(const t of cases){
+      const strip=strips.find(l=>Math.abs(t.a-l.x)<.25&&Math.abs(t.b-l.y)<.25);
+      assert.ok(strip&&Math.abs(strip.z-(t.y+t.h-.064))<.0001,label);
+      assert.equal(Math.sign(strip.w),t.face[0]===1?1:-1);
+    }
     if(f.salad)assert.ok(r.things.some(t=>t.more?.chute),label);
     for(const p of photos.prints)assert.ok(p.b-p.h/2>(p.side===1?1.86:0)&&p.b+p.h/2<r.depth,label);
     assert.ok(r.board?.lines.length,label);
