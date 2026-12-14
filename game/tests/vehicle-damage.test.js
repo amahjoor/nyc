@@ -136,12 +136,28 @@ test('entry opens the door, breaks the locked pane or ejects an occupied driver 
     updateCarVisuals(mesh,car,0);
     assert.equal(Boolean(mesh.userData.detail.driver.visible), occupied);
     assert.equal(sim.player.move.kind, occupied ? 'carjack' : 'breakIn');
-    for (let i=0; i<90; i++) stepMove(sim,1/120);
-    updateCarVisuals(mesh,car,0);
-    assert.ok(car.doorOpen > .9 && !mesh.userData.detail.driver.visible);
-    assert.ok(sim.moveEvents.some(e=>e.kind === (occupied ? 'thrown' : 'glass')));
-    if (!occupied) assert.ok(car.brokenGlass & PANEL.left);
-    for (let i=0; i<120; i++) stepMove(sim,1/120);
+    const {T,access}=sim.player.move;
+    const cue=occupied?'thrown':'glass',at=occupied?.5:.43;
+    let widest=0;
+    for(let i=0;i<Math.ceil(T*120)+1;i++){
+      stepMove(sim,1/120);
+      const elapsed=(i+1)/120;
+      const count=(sim.moveEvents||[]).filter(e=>e.kind===cue).length;
+      if(elapsed<at-.001)assert.equal(count,0);
+      if(elapsed>at+.001)assert.equal(count,1);
+      if(car.doorOpen>widest){
+        widest=car.doorOpen;
+        if(!occupied)assert.ok(car.brokenGlass & PANEL.left);
+      }
+      if(elapsed>.73 && elapsed<1.13){
+        updateCarVisuals(mesh,car,0);
+        assert.equal(mesh.userData.detail.driver.visible,false);
+      }
+    }
+    // Arm reach limits the swing on a long door. The occupant is seated
+    // after the full approach, open, transfer and pull-to sequence.
+    assert.ok(widest>.5 && Math.abs(widest-access.swing)<.001);
+    assert.ok(!car.doorOpen);
     assert.equal(sim.vehicle,car);
     updateCarVisuals(mesh,car,0); assert.ok(mesh.userData.detail.driver.visible);
   }

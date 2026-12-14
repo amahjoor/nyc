@@ -85,7 +85,11 @@ test('finished cars share geometry and materials, vary by identity, and light up
   createCarMaterial().onBeforeCompile(paint);
   assert.match(paint.fragmentShader, /mix\(vFinish\.x, [\d.]+, lacquer\)/); assert.match(paint.fragmentShader, /mix\(vFinish\.y, [\d.]+, lacquer\)/); assert.match(paint.fragmentShader, /material\.clearcoat \*= vFinish\.z \* nycOutside;/);
   // Seen from inside, the shell is the cabin's lining: matt, unlacquered and not the colour of the paint.
-  assert.match(paint.fragmentShader, /if \( ! gl_FrontFacing \) \{ nycOutside = 0\.0; diffuseColor\.rgb = /); assert.match(paint.vertexShader, /vLining = normal\.y;/);
+  const lining=paint.fragmentShader.match(/if\s*\(\s*!\s*gl_FrontFacing\s*\)\s*\{([^}]*)\}/)?.[1];
+  assert.ok(lining,'the back of the shell has its own finish');
+  assert.match(lining,/nycOutside\s*=\s*0\.?0*\s*;/);
+  assert.match(lining,/diffuseColor\.rgb\s*=\s*mix\(lining\s*\*\s*cloth,.*seal\);/);
+  assert.match(paint.vertexShader,/vLining\s*=\s*normal\.y;/);
   const glow = { uniforms: {}, vertexShader: '#include <begin_vertex>', fragmentShader: '#include <color_fragment>\n#include <emissivemap_fragment>' };
   createLampMaterial().onBeforeCompile(glow); assert.match(glow.fragmentShader, /totalEmissiveRadiance \*= vColor\.rgb;/);
   assert.match(glow.fragmentShader, /if \( ! gl_FrontFacing \) totalEmissiveRadiance \*= 0\.0;/, 'a lamp does not shine into the car it is on');
