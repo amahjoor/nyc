@@ -92,6 +92,7 @@ export function createScheduledBus(network,service,{kerb,heightAt,model}){
     }
     return point;
   }
+  const fleet=4000+Math.abs(Math.imul((pattern.index||0)+1,907) + Math.imul(Math.floor(busClock(base,0)),43))%5500;
   const bus={model,service,stops,arrivals,departures,index:k,frame:null,door:0,requested:false,
     fare:busFare(pattern.line.name),allDoors:pattern.line.name.endsWith('-SBS'),
     frameAtStop(i){
@@ -140,7 +141,7 @@ export function createScheduledBus(network,service,{kerb,heightAt,model}){
     draw(){
       const {root}=this.model,{frame}=this;
       root.position.set(frame.x,frame.y,frame.z);root.rotation.y=frame.angle;
-      this.model.update({route:pattern.line.name,headsign:pattern.head,nextStop:this.docked?stops[this.index].name:this.next.name,atStop:this.docked,requested:this.requested,door:this.door});
+      this.model.update({fleet,route:pattern.line.name,headsign:pattern.head,nextStop:this.docked?stops[this.index].name:this.next.name,atStop:this.docked,requested:this.requested,door:this.door});
     }};
   return bus;
 }

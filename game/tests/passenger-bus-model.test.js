@@ -6,7 +6,7 @@ import { createPassengerBusModel } from '../dist/passenger-bus-model.js';
 function fixture(){
   const labels=[];
   const model=createPassengerBusModel({createCanvas(){
-    const ctx={fillRect(){},fillText(text){labels.push(text);}};
+    const ctx={clearRect(){},fillRect(){},fillText(text){labels.push(text);}};
     return {getContext:()=>ctx};
   }});
   return {model,labels};
@@ -79,11 +79,15 @@ test('the route, destination and requested stop change on the right signs withou
   const {model,labels}=fixture();
   const trip={route:'M15',headsign:'South Ferry',nextStop:'Second Av / E 23 St',door:0};
   model.update(trip);
-  assert.deepEqual(labels,['New York City Bus','M15  South Ferry','M15','Next stop',trip.nextStop]);
+  assert.deepEqual(labels.slice(-6),['4931','B 4931','M15  South Ferry','M15','Next stop',trip.nextStop]);
+  assert.ok(labels.includes('New York City Bus'));
+  const n=labels.length;
   model.update({...trip,door:1});
-  assert.equal(labels.length,5);
+  assert.equal(labels.length,n);
   model.update({...trip,requested:true});
-  assert.deepEqual(labels.slice(5),['STOP REQUESTED',trip.nextStop]);
+  assert.deepEqual(labels.slice(n),['STOP REQUESTED',trip.nextStop]);
+  model.update({...trip,requested:true,fleet:5302});
+  assert.deepEqual(labels.slice(n+2),['5302','B 5302']);
   const front=model.root.getObjectByName('Front destination'),side=model.root.getObjectByName('Curbside destination');
   assert.equal(front.material,side.material);
   model.dispose();

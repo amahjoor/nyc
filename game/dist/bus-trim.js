@@ -106,6 +106,12 @@ function windscreen(parts,x0,x1,y0,y1,tint,offset=0){
   parts.add(back,tint,[0,0,0]);
 }
 
+function fairing(body,points,side,x,y,z,yaw,tint,depth,scale=1) {
+  const contour=new THREE.Shape(points.map(([u,v])=>new THREE.Vector2(side*scale*u,scale*v)));
+  const shape=new THREE.ExtrudeGeometry(contour,{depth,bevelSegments:2,bevelSize:.006,bevelThickness:.003});
+  body.add(shape,tint,[side*x,y,z],[0,side*yaw,0]);
+}
+
 export function localNose(body,glass) {
   body.loft([[5.66,1.276,.239,1.267],[5.873,1.276,.239,1.27],[5.984,1.181,.258,1.292],
     [6.022,1.068,.279,1.292],[6.045,.67,.297,1.283]],section,navy);
@@ -119,16 +125,24 @@ export function localNose(body,glass) {
   windscreen(body,-1.254,1.254,2.538,2.595,dark,.01);
   windscreen(body,-1.254,1.254,1.241,1.308,dark,.01);
   windscreen(body,-.014,.014,1.261,2.57,dark,.009);
-  body.box([0,1.009,6.051],[1.287,.438,.026],dark);
-  body.box([0,1.012,6.068],[1.257,.405,.015],navy);
+  const lid=[[-.69,.203],[.69,.203],[.604,-.144],[.548,-.175],[.334,-.206],
+    [0,-.217],[-.334,-.206],[-.548,-.175],[-.604,-.144]];
+  fairing(body,lid,1,0,1.005,6.046,0,dark,.018);
+  fairing(body,lid,1,0,1.005,6.064,0,navy,.011,.943);
+  const lamp=[[-.244,-.116],[-.195,-.009],[-.147,.044],[-.086,.083],
+    [.199,.163],[.224,.137],[.226,-.038],[.208,-.073],[.182,-.087],[-.188,-.13]];
+  body.box([-.927,1.163,6.04],[.34,.17,.03],dark,[0,-.056,0]);
+  body.box([-.614,.418,-6.098],[.34,.168,.011],dark);
   for(const side of [-1,1]){
     const s=x=>side*x;
     windscreen(body,s(.982),s(1.248),2.484,2.594,edge,.014);
     windscreen(body,s(1.194),s(1.26),1.25,2.56,dark,.016);
     body.box([s(1.231),2.044,5.771],[.091,1.439,.16],dark,[-.08,0,0]);
-    body.box([s(.971),.91,6.024],[.468,.258,.063],edge,[0,side*.169,side*.167]);
-    body.box([s(.971),.91,6.061],[.43,.224,.021],grey,[0,side*.169,side*.167]);
-    body.box([s(.971),.914,6.074],[.392,.168,.018],0x293744,[0,side*.169,side*.167]);
+    fairing(body,lamp,side,.971,.91,5.992,.169,edge,.057);
+    fairing(body,lamp,side,.971,.91,6.048,.169,grey,.018,.924);
+    fairing(body,lamp,side,.971,.91,6.067,.169,0x293744,.014,.846);
+    body.box([s(.479),.885,6.084],[.047,.016,.012],silver);
+    body.box([s(.479),.883,6.092],[.034,.009,.007],dark);
     for(const x of [.889,1.065]){
       const y=.915+(x-.916)*.179,z=6.098-(x-.916)*.18;
       body.add(new THREE.CylinderGeometry(.074,.074,.024,14),silver,[s(x),y,z],[Math.PI/2,0,0]);

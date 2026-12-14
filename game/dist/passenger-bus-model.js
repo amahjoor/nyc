@@ -1,5 +1,6 @@
 // Forty-foot low-floor local bus. +Z is forward and −X faces the boarding curb.
 import * as THREE from './vendor/three.module.min.js';
+import {busGraphics} from './bus-graphics.js';
 import {finishBus,localNose,sideDetails,passengerSeat,rearVents,roofEquipment} from './bus-trim.js';
 import {busWheels,wheelTemplate,wheelArch,RADIUS} from './bus-wheels.js';
 import { BUS_AXLES as AXLES } from './passenger-bus.js';
@@ -183,8 +184,7 @@ export function createPassengerBusModel({createCanvas=()=>document.createElement
   const head=display(createCanvas,1024,128,'#12170f','#ffc44e');
   const tail=display(createCanvas,256,104,'#12170f','#ffc44e');
   const interior=display(createCanvas,640,180,'#0f2639','#f3f9ff');
-  const label=display(createCanvas,640,100,'#123c72','#ffffff');
-  label.write('New York City Bus');
+  const label=busGraphics(root,createCanvas);
   function mount(name,face,width,height,xyz,yaw){
     const mesh=new THREE.Mesh(new THREE.PlaneGeometry(width,height),face.material);
     mesh.name=name;mesh.position.set(...xyz);mesh.rotation.y=yaw;root.add(mesh);signs.push(mesh);
@@ -194,10 +194,10 @@ export function createPassengerBusModel({createCanvas=()=>document.createElement
   mount('Rear route number',tail,.62,.27,[-.55,2.72,-6.001],Math.PI);
   mount('Passenger information',interior,1.12,.32,[0,2.50,4.84],Math.PI);
   mount('Rear passenger information',interior,1.12,.32,[0,2.50,-2.69],Math.PI);
-  for(const side of [-1,1])mount('Transit livery',label,1.63,.223,[side*1.32,.775,.123],side*Math.PI/2);
 
-  return {root,update({route='',headsign='',nextStop='',atStop=false,requested=false,door=0}={}){
+  return {root,update({fleet=4931,route='',headsign='',nextStop='',atStop=false,requested=false,door=0}={}){
     wheels.tick();
+    label.write(fleet);
     for(const {pivot,s} of pivots)pivot.rotation.y=s*THREE.MathUtils.smoothstep(door,0,1)*Math.PI/2;
     rearReader.visible=route.endsWith('-SBS');
     head.write(route+'  '+headsign);tail.write(route);
