@@ -51,7 +51,7 @@ export function buildStreetBays(wall, {bay,bays,ground,widthFraction,recess,pane
   const sash = new THREE.Color(0x262829);
   const depth = -Math.min(.285, recess + .048);
   const head = .8*ground;
-  let cursor = from;
+  let cursor = from, lobby = null;
   for (let k = Math.max(0,Math.floor(from/bay)); k < Math.ceil(to/bay); k++) {
     const middle = (k+.5)*bay, door = k === Math.floor(bays/2);
     const half = bay*(door ? .3 : widthFraction*.4);
@@ -82,6 +82,7 @@ export function buildStreetBays(wall, {bay,bays,ground,widthFraction,recess,pane
     box(l-lip,r+lip,head+.138,head+.165,.001,.17,trim);
     box(l,r,head-.047,head,depth,depth+.056,sash);
     if (door) {
+      lobby = {middle,bay,depth};
       // Only the front panel touches zero and extrudes down to the terrain.
       // Leave the recessed door above it and close the joint with a threshold.
       box(l-.058,r+.058,-.45,.016,-.012,.066,jamb);
@@ -106,4 +107,5 @@ export function buildStreetBays(wall, {bay,bays,ground,widthFraction,recess,pane
     }
   }
   panel(cursor,to,bottom,ground);
+  return lobby;
 }

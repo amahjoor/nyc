@@ -106,11 +106,17 @@ test('streamed stores and occupied properties can arrive after the detailed wall
   }
   const original=update();
   assert.deepEqual(insetBays(original),[0,1,2]);
+  const pulls = original.getObjectByName('Paired bronze door pulls');
+  assert.equal(pulls.count,2);
+  pulls.computeBoundingBox();
+  assert.ok(pulls.boundingBox.max.z<-.14);
+  assert.ok(pulls.boundingBox.min.y>.86 && pulls.boundingBox.max.y<1.38);
   near.setShopFronts([tenant]);
   assert.equal(original.parent,null);
   assert.deepEqual([...geom.index.array],[0,1,2,3,4,5]);
   const occupied=update();
   assert.deepEqual(insetBays(occupied),[0,2]);
+  assert.equal(occupied.getObjectByName('Paired bronze door pulls'),undefined);
   near.setShopFronts([{...tenant}]);
   assert.equal(update(),occupied);
   near.setShopFronts([]);

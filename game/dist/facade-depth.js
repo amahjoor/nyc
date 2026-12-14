@@ -169,9 +169,9 @@ export function buildFacadeDepth(wall, facadeMaterial, depthMaterial, cube, fitt
     box(u-.214,u+.214,head-.117,head,0,.2,enamel);
     box(u-.253,u+.253,head,head+.083,0,.235,trim);
   }
-  let lastY = bottom;
+  let lastY = bottom, lobby;
   if (ground && bottom < .02 && !(flags & FLAG.SHOP)) {
-    buildStreetBays(wall,{bay,bays,ground,widthFraction,recess,panel,box,trim,jamb,enamel,recessPaint,loft});
+    lobby = buildStreetBays(wall,{bay,bays,ground,widthFraction,recess,panel,box,trim,jamb,enamel,recessPaint,loft});
     lastY = ground;
   }
   for (const {sill,head,base,f} of floors) {
@@ -284,6 +284,7 @@ export function buildFacadeDepth(wall, facadeMaterial, depthMaterial, cube, fitt
   fittings.forEach((m,i) => { parts.setMatrixAt(i,m); parts.setColorAt(i,paints[i]); });
   shell.castShadow = shell.receiveShadow = parts.castShadow = parts.receiveShadow = true;
   frame.add(shell,parts);
+  if (lobby && foundry) frame.add(foundry.pulls(lobby,localX));
   if (loft && bottom < .02 && ground) {
     const columns = foundry?.place(wall,{bay,bays,ground,shop:Boolean(flags & FLAG.SHOP),localX,enamel});
     if (columns) frame.add(columns);

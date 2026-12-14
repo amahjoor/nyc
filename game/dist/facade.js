@@ -869,10 +869,27 @@ NycFacade nycFacade( vec4 facade, vec4 styleIn, vec3 wallNormal, float facing, v
 			float joint = nycLine(bayAt,0.5,0.005,cellPixel.x);
 			vec3 oak = mix( vec3(0.035,0.029,0.023), vec3(0.18,0.072,0.03), seed );
 			oak *= 0.85 + 0.88 * trim - 0.32 * smoothstep(-0.04,0.0,panelDist) - 0.4 * joint;
-			float brass = door * max( nycLine(panelAt.x, 0.037, 0.009, cellPixel.x) * nycBox(v,0.92,1.32,pixel.y),
-				nycLine(v,0.23,0.08,pixel.y)*nycBox(panelAt.x,0.035,0.26,cellPixel.x) );
-			result.albedo = mix( mix(result.albedo,oak,door), vec3(0.7,0.41,0.14), brass );
-			result.roughness = mix( result.roughness, 0.59 - 0.32*brass, door );
+			float pull = ( flags & ${FLAG.INSET} ) != 0 ? 0.0 : nycLine(panelAt.x, 0.037, 0.009, cellPixel.x) * nycBox(v,0.92,1.32,pixel.y);
+			float brass = door * max( pull, nycLine(v,0.23,0.08,pixel.y)*nycBox(panelAt.x,0.035,0.26,cellPixel.x) );
+			vec3 bronze = vec3(0.6,0.325,0.098);
+			float varnish = 0.47;
+			if (door > 0.0 && size < 0.045) {
+				// Quarter-sawn stiles, horizontal rails and weathered kick plates.
+				float rail = step(0.052,panelAt.x)*step(panelAt.x,0.25)*
+					max(step(height,0.056),max(step(0.694,height),nycLine(height,0.566,0.019,pixel.y/ground)));
+				vec2 alongWood = mix( vec2(u,v), vec2(v,u), rail ) * vec2(1.9,0.077) + seed;
+				vec2 spread = mix( pixel, pixel.yx, rail ) * vec2(1.9,0.077);
+				vec4 grain = textureGrad( uNycNoise, alongWood, vec2(spread.x,0.), vec2(0.,spread.y) );
+				float growth = sin( 215.0*alongWood.x + grain.r*9.0 + grain.g*3.7 );
+				float strength = 1.0 - smoothstep(0.003,0.035,size);
+				float pores = dot(grain-0.5,vec4(.57,.85,1.25,.45));
+				oak *= exp2( (pores+growth*.14) * strength );
+				varnish -= (grain.g-.5)*.2;
+				bronze *= 0.84 + strength * (0.42*(grain.a-.5) + (grain.g-.5)*.68);
+				relief.x += (grain.b-.5)*.21*door*strength;
+			}
+			result.albedo = mix( mix(result.albedo,oak,door), bronze, brass );
+			result.roughness = mix( result.roughness, varnish - 0.18*brass, door );
 			result.metalness = 0.66 * brass;
 			float fanlight = nycBox(height,0.587,0.694,pixel.y/ground) * nycBox(panelAt.x,0.012,0.265,cellPixel.x);
 			float inset = nycBox(height,0.27,0.527,pixel.y/ground) * nycBox(panelAt.x,0.054,0.23,cellPixel.x);

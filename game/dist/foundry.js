@@ -67,8 +67,30 @@ export function ironColumn() {
   return geometry;
 }
 
+// Local origin is the centre of the escutcheon. Keep the rod long enough
+// for a hand and leave a finger gap between the grip and the backplate.
+export function brassPull() {
+  const m = builder();
+  const dark = 0x74502e, brass = 0xb08349, edge = 0xe0b777, grip = 0xc09053;
+  m.box(0,0,.002,.057,.423,.006,dark,1);
+  m.box(0,0,.006,.049,.414,.004,brass,1);
+  m.box(0,0,.009,.039,.403,.003,0x8d693f,1);
+  for (const side of [-1,1]) {
+    const y = side*.15;
+    m.turn([[.031,.007],[.031,.012],[.028,.014],[.026,.02],[.02,.023],[.015,.026],
+      [.012,.034],[.012,.053],[.015,.061],[.016,.076]],brass,1,12,[0,y,0],[0,0,1]);
+    m.turn([[.033,.011],[.032,.014],[.03,.016]],edge,1,12,[0,y,0],[0,0,1]);
+    m.rod([0,.19*side,.009],[0,.19*side,.013],.0046,edge,1,.004,8,true);
+    m.turn([[.015,-.01],[.022,-.006],[.023,.003],[.019,.009],[.016,.01]],edge,1,12,[0,y,.076]);
+  }
+  m.turn([[.003,-.193],[.012,-.189],[.016,-.182],[.018,-.17],[.017,-.137],
+    [.013,-.129],[.013,.129],[.017,.137],[.018,.17],[.016,.182],[.012,.189],[.003,.193]],grip,1,14,[0,0,.076]);
+  m.turn([[.013,-.118],[.016,-.095],[.016,.095],[.013,.118]],edge,1,14,[0,0,.076]);
+  return m.geometry();
+}
+
 export function createFoundry() {
-  let column;
+  let column, pull;
   const paint = facadeFinish(true);
   return {
     place(wall,{bay,bays,ground,shop,localX,enamel}) {
@@ -91,6 +113,17 @@ export function createFoundry() {
       mesh.castShadow = mesh.receiveShadow = true;
       return mesh;
     },
-    dispose() { column?.dispose(); paint.dispose(); },
+    pulls({middle,bay,depth},localX) {
+      const pair = new THREE.InstancedMesh(pull ||= brassPull(),paint,2);
+      pair.name = 'Paired bronze door pulls';
+      const pose = new THREE.Matrix4();
+      for (const [i,side] of [[0,-1],[1,1]]) {
+        pair.setMatrixAt(i,pose.makeTranslation(localX(middle+side*.037*bay),1.12,depth+.001));
+        pair.setColorAt(i,new THREE.Color(0xffffff));
+      }
+      pair.castShadow = pair.receiveShadow = true;
+      return pair;
+    },
+    dispose() { column?.dispose(); pull?.dispose(); paint.dispose(); },
   };
 }
