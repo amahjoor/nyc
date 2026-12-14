@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {planRoom} from '../dist/interiors.js';
 import {hotelTower,hotelLevel,guestPlan,liftLanding} from '../dist/hotel-plan.js';
+import {createRoomCamera} from '../dist/shop-view.js';
+import {PerspectiveCamera} from '../dist/vendor/three.module.min.js';
 import {pathsFromDoor} from '../dist/room-walk.js';
 import {crossesFixture,roomLocal,roomPoint} from '../dist/room.js';
 
@@ -54,6 +56,9 @@ test('a walking body can reach the hall, bed, window and basin on both sides of 
       const p=roomLocal(view.plan,...roomPoint(r,edge*r.width/2,b));
       assert.ok(Math.abs(p.a)<=view.plan.width/2+.001);
     }
+    const [x,z]=roomPoint(r,r.entry.a,r.entry.b),camera=new PerspectiveCamera();
+    createRoomCamera()(camera,{...r,...r.entry},{x,y:r.floor,z},Math.atan2(r.nx,r.nz),1.28,0,.016);
+    assert.ok(Math.hypot(camera.position.x-x,camera.position.z-z)>1.03,'clear arrival view');
     const cells=pathsFromDoor(r,.125,.4);
     const near=point=>cells.some(c=>Math.hypot(c.a-point.a,c.b-point.b)<.17);
     assert.ok(near(r.entry));

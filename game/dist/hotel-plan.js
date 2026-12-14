@@ -71,8 +71,11 @@ export function guestPlan(lobby,level){
   }
   const full=depth>=6.04,small=depth<4.89;
   const bathW=Math.min(2.43,width-1.91),bathD=Math.min(2.48,depth*.347);
-  const doorA=full?side*(half-bathW-(width-bathW)/2):small?-side*(half-1.27):0;
-  room.entry={a:doorA,b:depth-(small?.72:.87)};
+  const aisle=-side*(width>=5.01?.397:.857);
+  const doorA=full?-side*bathW/2:small?aisle:0;
+  // The player has taken a few steps through the door when the ride
+  // ends. Leave room for the chase camera against the back wall.
+  room.entry={a:full?doorA:aisle,b:depth-(full?2.26:small?1.487:1.827)};
   room.exit={a:doorA,b:depth};
   const bedD=small?1.51:width<4.47?1.64:1.86;
   const foot=side*(half-2.24);

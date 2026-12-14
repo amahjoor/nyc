@@ -108,7 +108,7 @@ const KINDS = {
   pizza: pool(3,[['Slice', 3.5, 'meal'], ['Two slices and a soda', 8, 'meal'], ['Soda', 2.5, 'pep'],
     ['Pepperoni slice', 4.25, 'meal'], ['Sicilian slice', 4.5, 'meal'], ['White slice', 4.5, 'meal'], ['Garlic knots', 4, 'pep'], ['Calzone', 9, 'meal'], ['Margherita pie', 18, 'meal'], ['Can of soda', 1.5, 'pep'],
     ['Palermo slice', 5, 'meal'], ['Vodka slice', 5, 'meal']]),
-  pharmacy: [['Bottle of water', 2.5, 'pep'], ['Aspirin', 7, 'gift']], hotel: [['A room for the night', 280, 'sleep']] };
+  pharmacy: [['Bottle of water', 2.5, 'pep'], ['Aspirin', 7, 'gift']], hotel: [['A room for the night', 280, 'room']] };
 
 
 // A place makes its own choice from the rest of the list: the same one every visit.

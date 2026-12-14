@@ -584,7 +584,8 @@ export class Simulation {
    */
   buy(item, { street = false, place = this.room?.place, sale } = {}) {
     // Over a counter indoors, or at a stand on the sidewalk on foot.
-    if (!item || !(this.room || (street && this.player.mode === 'walk'))) return false;
+    // Hotel nights reserve a specific floor through hotel-stay.js.
+    if (!item || item.effect==='room' || !(this.room || (street && this.player.mode === 'walk'))) return false;
     const tender=payFor(this,item.price,place?.name || item.name);
     if (!tender) { this._say(`${item.name} is $${item.price.toFixed(2)}. You have $${Math.floor(purchaseLimit(this))}.`); return false; }
     sale?.(place,item.price,tender);
@@ -597,7 +598,6 @@ export class Simulation {
       this._say(`${item.name}. $${item.price.toFixed(2)}. Added to inventory.`);
     }else if (PEP[item.effect]) { this.pep = Math.max(this.pep || 0, PEP[item.effect]); this._say(`${item.name}. $${item.price.toFixed(2)}.`); }
     else if (item.effect === 'lottery') { const prize = scratch(this._random()); this.cash += prize; this._say(prize ? `Scratched it: $${prize}.` : 'Scratched it: nothing.'); }
-    else if (item.effect === 'sleep') { this.health = 100; this.heat = 0; this.pep = PEP.meal; this._say('A night in a bed. The police have lost interest.', 6); }
     else if (item.effect === 'drink') { this.pep = 0; this._say(`${item.name}. $${item.price.toFixed(2)}. Take the subway home.`); }
     else this._say(`${item.name}. $${item.price.toFixed(2)}.`);
     return true;
@@ -623,6 +623,25 @@ export class Simulation {
     Object.assign(this.room,{a,b});
     Object.assign(this.player,{x,z,y:view.floor,angle:Math.atan2(view.plan.nx,view.plan.nz),
       speed:0,velocityX:0,velocityZ:0,vy:0,grounded:true,water:null,standing:null,transportId:null});
+    return true;
+  }
+
+  // Move between two interiors without crossing the street threshold.
+  // A lift landing is expressed in the destination plan's own axes.
+  changeFloor(view,at) {
+    const p=this.player;
+    if(!view?.plan || !this.room || this.seat || this.ending || p.mode!=='walk' ||
+      p.reaction || p.move || !Number.isFinite(view.floor) || !Number.isFinite(at?.a) || !Number.isFinite(at?.b))return false;
+    const {plan,floor}=view,{a,b}=at;
+    if(!plan.place?.id || this.room.place?.id!==plan.place.id || Math.abs(a)>plan.width/2-PLAYER_RADIUS ||
+      b<PLAYER_RADIUS || b>plan.depth-PLAYER_RADIUS)return false;
+    const [x,z]=roomPoint(plan,a,b);
+    this.shopping.leave(this.doorway);
+    this.doorway=view;
+    this.room={...plan,a,b,floor};
+    Object.assign(p,{x,z,y:floor,angle:Math.atan2(plan.nx,plan.nz),
+      speed:0,velocityX:0,velocityZ:0,vy:0,slide:0,grounded:true,water:null,standing:null,transportId:null});
+    this.police.roomChanged();
     return true;
   }
 

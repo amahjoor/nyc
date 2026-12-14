@@ -1,5 +1,6 @@
 import { createHousing, createAutoMarket } from './property-market.js';
 import { Ownership } from './ownership.js';
+import { createHotelStays } from './hotel-stay.js';
 import { createPropertyLife } from './property-life.js';
 import { carPortrait } from './home-interiors.js';
 import { onlineAccount } from './online-account.js';
@@ -265,7 +266,7 @@ let placeSource=null, storefronts=null, footprints=indexFootprints([]), fronts=[
 let doors=[], doorsFor=null;
 // The phone, and where a delivery can be sent: the streets around, and the places with a street front.
 const phoneBank=new PhoneBank();
-let ownership,propertyLife,propertyCatalog,propertyRequest;
+let ownership,propertyLife,hotelStays,propertyCatalog,propertyRequest;
 const marketFiles=new Map();
 function marketFile(file){
   if(!marketFiles.has(file))marketFiles.set(file,loadData(file).catch(error=>{marketFiles.delete(file);throw error;}));
@@ -1134,6 +1135,10 @@ function action(name,event) {
     if(!streetControls())return;
     if(!tripAction(sim) && pizzaShift.interact())return;
   }
+  if((name==='shop'||name==='interact')&&sim.room?.finish?.hotel&&streetControls()&&!sim.seat){
+    if(hotelStays.interact(name==='shop'))return;
+  }
+  if(name==='shop'&&sim.room?.guestRoom)return;
   if((name==='shop' || name==='interact' && sim.player.mode==='walk') && !sim.seat &&
     started && bootReady && !paused && !traveling && !cityView && !mapOpen && (propertyLife?.here || propertyLife?.active)){
     if(name==='interact' && propertyLife.active){
@@ -1307,7 +1312,7 @@ function action(name,event) {
       const seat=nearestSeat();
       if(seat&&sim.sit(seat))return;
       if(sim.room){
-        if(sim.doorway && Math.hypot(sim.room.a,sim.room.b)<1.6)sim.doorway.door.velocity=-2.8;
+        if(sim.doorway?.door && Math.hypot(sim.room.a,sim.room.b)<1.6)sim.doorway.door.velocity=-2.8;
         else if(sim.room.place.kind==='pizza')announce(pizzaShift.guidance());
         else if(event?.code==='KeyE')action('shop');
         return;
@@ -1830,6 +1835,7 @@ function restoreProgress() {
     const record=JSON.parse(localStorage.getItem(SAVE_KEY)||'null');
     if(record?.version===1){
       work.restore(record.work);
+      hotelStays.restore(record.hotels);
       pizzaShift?.restore(record.pizzaShift);
       ownership.restore(record.ownership);
       if(Array.isArray(record.weapons))for(const id of record.weapons)sim.acquireWeapon(id);
@@ -1850,7 +1856,7 @@ function saveProgress(entryName) {
   const cab=sim.ownedCab;
   phoneBank.sync(sim.cash,gfx.clock,typeof entryName==='string'?entryName:undefined);
   if(started)phoneBank.sampleBalance(sim.cash,gfx.hours);
-  const value=JSON.stringify({version:1,cash:sim.cash,ownership:ownership.record(),weapons:sim.weaponSlots.slice(1),bank:phoneBank.record(),deliveries:sim.deliveries,shopping:sim.shopping.record(),purchases:sim.purchases,work:work.record,pizzaShift:pizzaShift?.record||null,cab:cab?{mods:cab.mods||null,color:cab.resprays?cab.color:null}:null});
+  const value=JSON.stringify({version:1,cash:sim.cash,ownership:ownership.record(),hotels:hotelStays.record(),weapons:sim.weaponSlots.slice(1),bank:phoneBank.record(),deliveries:sim.deliveries,shopping:sim.shopping.record(),purchases:sim.purchases,work:work.record,pizzaShift:pizzaShift?.record||null,cab:cab?{mods:cab.mods||null,color:cab.resprays?cab.color:null}:null});
   if(value===savedEarnings)return;
   savedEarnings=value;
   try{localStorage.setItem(SAVE_KEY,value);}catch{/* Earnings remain for the current session. */}
@@ -2985,7 +2991,9 @@ function syncScene(dt,controls,fieldApproach) {
   if(!eyeView&&sim.room&&!sim.seat&&sim.doorway?.take?.heading!=null)p.angle=sim.doorway.take.heading;
   else if(sim.room&&p.armed&&!sim.seat&&!aerialView&&!cityView)p.angle=yaw;
   const occupiedRoom=sim.room&&sim.doorway;
-  storefronts?.setActive(occupiedRoom?.privateRoom?null:occupiedRoom||null);
+  hotelStays?.update();
+  if(occupiedRoom?.guestRoom)storefronts?.setActive(occupiedRoom.lobby,occupiedRoom);
+  else storefronts?.setActive(occupiedRoom?.privateRoom?null:occupiedRoom||null);
   roomGroup=occupiedRoom?.group||null;
   if(roomGroup)roomGroup.userData.floorY=occupiedRoom.floor;
   // Kerbside cars are drawn together, and so is traffic more than a few car
@@ -3779,6 +3787,7 @@ function interactionPrompt() {
   if(p.mode==='passenger')return vehicle(cityRides?.choosing?'EXIT':'STOP');
   if(cityRides?.canBoard())return vehicle('BOARD');
   if(sim.seat)return interact('STAND');
+  if(sim.room?.finish?.hotel&&hotelStays?.touch)return interact(hotelStays.touch);
   if(propertyLife?.touch && p.mode==='walk')return interact(propertyLife.touch);
   if(pickupCourt())return interact('PLAY');
   if(p.mode==='walk'&&!sim.room&&!stairHere&&stopHere)return interact('BUS');
@@ -3786,7 +3795,7 @@ function interactionPrompt() {
   if(nearbyATM())return interact('ATM');
   if(registerAction(sim))return interact('TAKE');
   if(nearestSeat())return interact('SIT');
-  if(sim.room)return sim.doorway && Math.hypot(sim.room.a,sim.room.b)<1.6?interact('OPEN'):null;
+  if(sim.room)return sim.doorway?.door && Math.hypot(sim.room.a,sim.room.b)<1.6?interact('OPEN'):null;
   if(sim.transport.active || p.mode==='bike' || p.mode==='drive')return vehicle('EXIT');
   if(p.mode!=='walk')return null;
   if(sim.transport.nearby())return vehicle('BOARD');
@@ -4307,13 +4316,14 @@ function frame(now) {
     if(court)hint='E · '+PICKUP_NAMES[court.court.sport];
     propertyLife?.update(fronts,started&&!paused&&!mapOpen&&!cityView&&!traveling&&!subwayVisit);
     if(propertyLife?.hint)hint=propertyLife.hint;
+    if(sim.room?.finish?.hotel&&hotelStays?.hint)hint=hotelStays.hint;
     const kitchen=pizzaShift?.prompt();
     if(kitchen && !tripAction(sim))hint='E · '+kitchen.label+(kitchen.op==='clock'?'   G · Order food':'');
     hud.text('place-hint',hint);
     $('place-hint').hidden=!hint;
   }
   $('touch-shop').hidden=!(propertyLife?.touch || meetingHere || sim.room || standHere || shopHere) || Boolean(interaction?.open);
-  hud.text('touch-shop',propertyLife?.touch || (meetingHere?(phone?.outing?.walk?'TALK':'MEET'):'SHOP'));
+  hud.text('touch-shop',sim.room?.finish?.hotel?hotelStays.touch||'HOTEL':propertyLife?.touch || (meetingHere?(phone?.outing?.walk?'TALK':'MEET'):'SHOP'));
   gfx.indoors=camera.layers.isEnabled(ROOM_LAYER);
   gfx.subwayInterior=Boolean(subwayVisit?.enclosed);
   gfx.indoorDepth=subwayVisit?.belowStreet?1:gfx.indoors?clamp(sim.room.b/1.8,0,1):0;
@@ -4361,7 +4371,8 @@ function frame(now) {
   if(props.group.visible&&!aloft)props.update(streetscape?.walks()||noStreetFurniture,lit,signs.poles,bikeRows);
   setVehicleLamps(gfx.state.lightsOn);
   const furnishedRooms=storefronts?.rooms;
-  if(propertyLife?.active)world.roomCutaways.update([...(furnishedRooms||[]),propertyLife.active]);
+  const privateView=hotelStays?.active||propertyLife?.active;
+  if(privateView)world.roomCutaways.update([...(furnishedRooms||[]),privateView]);
   else if(furnishedRooms)world.roomCutaways.update(furnishedRooms);
   else world.roomCutaways.update(sim.room&&roomGroup?[{plan:sim.room,floor:roomGroup.userData.floorY}]:[]);
   // Above the street nothing of its furniture is drawn; each is shown again by its own update when the view comes down.
@@ -4953,6 +4964,21 @@ async function boot() {
     dealerFront:item=>solveFrontages([{...item,kind:'dealer'}],footprints,(x,z)=>Boolean(streetscape?.surfaceAt(x,z)))[0],
     transition:()=>{yaw=sim.player.angle;headAnchor=undefined;snapChase=true;input.clear();},ready:()=>bootReady&&!traveling&&!paused,
     directions:marketDirections,travel,phone:()=>phone});
+  hotelStays=createHotelStays({sim,scene,menu:()=>interaction,save:saveProgress,notice:announce,
+    closed:closedAfterIncident,sale:(place,price,tender)=>work.sale(place,price,tender),
+    now:()=>work.record.tradingDay*1440+work.record.businessMinute,
+    advance:minutes=>{
+      // An online city shares its clock with other players.
+      if(onlineLobby?.joined)return;
+      const time=gfx.hours+minutes/60;
+      weekday=(weekday+Math.floor(time/24))%7;gfx.setHours(time);clockWas=gfx.hours;
+      work.advanceShopClock(weekday,gfx.hours);
+    },
+    transition:()=>{
+      yaw=sim.player.angle;headAnchor=undefined;snapChase=true;
+      chaseHeight=null;chaseEyeOffset=null;input.clear();
+    },
+  });
   restoreProgress();yaw=sim.player.angle;
   loadPropertyMarket().catch(()=>{});
   signs=createStreetSigns({scene,physics:sim.streetObjects,heightAt:groundHeight,raised:(x,z)=>{const offset=streetscape?.offsetAt(x,z);return offset ? offset>.1 : null;}});

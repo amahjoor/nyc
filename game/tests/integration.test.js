@@ -1,4 +1,5 @@
 import { Ownership } from '../dist/ownership.js';
+import { createHotelStays } from '../dist/hotel-stay.js';
 import { createPropertyLife } from '../dist/property-life.js';
 import { createHousing,createAutoMarket } from '../dist/property-market.js';
 import { carPortrait } from '../dist/home-interiors.js';
@@ -406,7 +407,7 @@ async function bootHarness({ stored = null, displayStored = null, unavailableSto
   const context = vm.createContext({
     ...globals, performance:{now:()=>timestamp},
     THREE: { ...THREE, WebGLRenderer: RendererStub },
-    Ownership,createPropertyLife,createHousing,createAutoMarket,carPortrait,headlightSetting,
+    Ownership,createHotelStays,createPropertyLife,createHousing,createAutoMarket,carPortrait,headlightSetting,
     createSportsCourts, addCourtPlaces, createPickupPlay, withTeamShirt, fitBasketballHands, createPizzaShift, PICKUP_NAMES,
     vehicleName, facilityIndex, pizzaVenue,
     interactWithTrip,tripAction,courierBag,createCar, createParkedCars, createDistantTraffic, createPerson, updateCarVisuals, Simulation, TRAFFIC_SIGHT, Input, HUD, CityAudio, GameMap, bindMapZoom, Work, warmStreetModel, streetKey, createStreetIndex, createPlaceIndex, matchPresets, searchLocal, title, createPlaceLayer, createRoutePlanner,

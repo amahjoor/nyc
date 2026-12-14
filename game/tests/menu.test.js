@@ -13,7 +13,7 @@ test('each kind of place sells what such places sell, and a scratch-off pays bac
   const names = id => menuFor({ ...place('pizza'), id }).map(item => item.name), everything = menuFor({ kind: 'pizza' }).map(item => item.name);
   assert.deepEqual(names('a'), names('a')); assert.equal(names('a').length, 8); assert.ok(everything.length > 8 && names('a').every(name => everything.includes(name)));
   assert.ok(['b', 'c', 'd', 'e', 'f'].some(id => names(id).join() !== names('a').join()));
-  assert.ok(menuFor(place('bodega')).some(item => item.effect === 'lottery') && menuFor(place('coffee')).some(item => item.name === 'Coffee') && menuFor(place('hotel'))[0].effect === 'sleep');
+  assert.ok(menuFor(place('bodega')).some(item => item.effect === 'lottery') && menuFor(place('coffee')).some(item => item.name === 'Coffee') && menuFor(place('hotel'))[0].effect === 'room');
   assert.deepEqual(menuFor(place('library')), []); assert.ok(menuFor(place('repair')).some(item => item.name === 'Tyre pressure gauge'));
   for (const kind of KINDS) for (const item of menuFor(place(kind.id))) assert.ok(item.name && item.price > 0 && (item.price < 400 || item.archive) && item.effect, kind.id); // The archive pieces cost what the originals do.
   let paid = 0, wins = 0; const n = 200000;
@@ -36,7 +36,8 @@ test('buying is done indoors, costs what it says, and a coffee quickens the step
   const quick = stride(); sim.pep = 0;
   assert.ok(quick > stride() * 1.08);
   sim.cash = 1000; sim.heat = 2; sim.health = 40;
-  assert.equal(sim.buy(menuFor(place('hotel'))[0]), true); assert.deepEqual([sim.cash, sim.heat, sim.health], [720, 0, 100]);
+  assert.equal(sim.buy(menuFor(place('hotel'))[0]), false,'the coffee shop cannot issue a room key');
+  assert.deepEqual([sim.cash,sim.heat,sim.health],[1000,2,40]);
   // At a stand there is no room to be in: it is bought on the sidewalk, on foot.
   for(let i=0;i<180&&sim.room;i++)sim.step({ moveX: Math.max(-1,Math.min(1,room.x-sim.player.x)),moveZ:1 },1/60);
   assert.equal(sim.room,null);

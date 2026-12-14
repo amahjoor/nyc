@@ -159,7 +159,7 @@ export function createStorefronts({ createCanvas = () => document.createElement(
   const rooms = new Map(), brokenGlass = new Map();
   const entries = new Map();
   let pending = [], windowsVisible = false, floorRevision = -1, closureRevision = -1;
-  let faces = [], faceRows = new Map(), active = null, closingDoor = null;
+  let faces = [], faceRows = new Map(), active = null, guestRoom = null, closingDoor = null;
   const sameFront=(a,b)=>a===b || ['x','z','tx','tz','nx','nz','width','skew','maxDepth'].every(k=>a[k]===b[k]) &&
     JSON.stringify(a.returns)===JSON.stringify(b.returns);
   function removeSteps(entry){
@@ -208,8 +208,9 @@ export function createStorefronts({ createCanvas = () => document.createElement(
   // divide. Keep both visits live. Only one set of fixtures belongs in
   // the player's room, even when the camera also sees a street window.
   function partition(view){
-    const hidden=!!active && active!==view && Math.abs(active.floor-view.floor)<CEILING &&
-      roomsOverlap(active.plan,view.plan);
+    const occupied=guestRoom||active;
+    const hidden=!!occupied && occupied!==view && Math.abs(occupied.floor-view.floor)<CEILING &&
+      roomsOverlap(occupied.plan,view.plan);
     if(view.partitioned===hidden)return;
     view.partitioned=hidden;
     view.group.visible=!hidden;
@@ -341,8 +342,11 @@ export function createStorefronts({ createCanvas = () => document.createElement(
       if (view) panes(view);
       return view;
     },
-    setActive(view) {
-      if (active === view) return;
+    // Hold the original lobby and its actors until the guest comes back.
+    // A low hotel can have a separate guest interior at lobby elevation.
+    setActive(view,guest=null) {
+      if (active===view&&guestRoom===guest)return;
+      guestRoom=guest;
       const pendingClose = active && (isClosed(active.plan.place) || tableData[(faceRows.get(active.plan.place.id)?.[0] || 0) * ROW_SIZE + 3] === 0);
       if (active) { active.group.userData.indoors.value = 0; active.group.name = 'Through the windows of ' + active.plan.name; }
       closingDoor = !view && pendingClose ? active : null;
