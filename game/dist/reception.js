@@ -37,7 +37,9 @@ function seating(r,side,end){
   const linked=f.shift===0||f.reception==='clinic';
   for(let i=0;i<n;i++){
     const b=start+spacing*(i+.5),a=side*(r.half-.465);
-    if(n>2 && (i+f.shift)%4===2){
+    if(f.reception==='travel'&&n>=3&&i===Math.min(n-1,1+f.shift)){
+      r.add(a,b,.354,.613,1.064,f.second,0,true,'carryOn',[-side,0]);
+    }else if(n>2 && (i+f.shift)%4===2){
       r.add(a,b,.53,.54,.431,f.wood,0,true,'magazines',[-side,0]).cover=f.tiles[i%4];
     }else{
       r.seat(a,b,-side,0,0,i%3===1?f.second:f.accent,.626,.64,.457,'chair');
@@ -89,7 +91,14 @@ export function waiting(r,prop){
   }else if(nearEnd>2.52){
     const length=Math.min(1.832,nearEnd-1.06);
     r.add(side*(r.half-.23),1.054+length/2,.424,length,1.129,wood,0,true,'brochures',[-side,0]);
-    if(nearEnd>4.19)r.seat(side*(r.half-.5),nearEnd-.473,-side,0,0,f.second,.63,travel?1.72:.74,.457,'bench');
+    if(travel&&nearEnd>5.539&&r.width>=5.58){
+      const a=side*(r.half-1.04),mid=nearEnd-1.187;
+      const desk=r.add(a,mid,1.573,.915,.774,wood,0,true,'travelTable',[0,-1]);
+      for(const end of [-1,1]){
+        r.seat(a-side*.16,mid+end*.808,0,-end,0,accent,.528,.523,.455,'chair');
+        r.seats.at(-1).reading=desk;
+      }
+    }else if(nearEnd>4.19)r.seat(side*(r.half-.5),nearEnd-.473,-side,0,0,f.second,.63,travel?1.72:.74,.457,'bench');
   }
   gallery(r,side,.38,b-.46,travel?1:2);
 }

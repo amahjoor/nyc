@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {planRoom,buildRoom} from '../dist/interiors.js';
 import {roomPoint} from '../dist/room.js';
+import {populateShop} from '../dist/shop-life.js';
 import {cities,clockFaces,clockMotion} from '../dist/travel-clocks.js';
 import {roomModel} from '../dist/room-model.js';
 
@@ -44,5 +45,18 @@ test('the travel clocks follow jumps across midnight and both windings preserve 
     const group=buildRoom(room);
     assert.equal(typeof group.userData.setHours,'function');
     group.userData.dispose();
+  }
+});
+
+test('the guidebook rests on the table in front of a reader and a seat stays free',()=>{
+  for(const x of [-1,1]){
+    const room=agency(x),table=room.things.find(t=>t.shape==='travelTable');
+    const view={plan:room,floor:2,actors:[],occupied:new Set()};
+    populateShop(view);
+    const actor=view.actors.find(a=>a.reading);
+    assert.ok(actor&&actor.sitting&&actor.spot.reading===table);
+    assert.ok(room.things.some(t=>t.shape==='carryOn'));
+    assert.ok(room.seats.some(seat=>!view.occupied.has(seat)));
+    assert.equal(actor.reading.y,2+table.h+.005);
   }
 });

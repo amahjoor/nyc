@@ -1,3 +1,4 @@
+import {readingDesk} from './reading-room.js';
 import {spaFixture,spaLighting} from './spa-detail.js';
 import {animalStation} from './pet-fittings.js';
 import {treatmentFixture} from './consultation.js';
@@ -67,6 +68,31 @@ function brochures(m,t,f){
   }
 }
 
+function suitcase(m,t,f){
+  const {rounded,rod,box}=fixtureFrame(m,t);
+  const trim=0x3c3433;
+  for(const u of [-.214,.214])for(const z of [-.104,.104]){
+    box(u,z,.058,.04,.057,.052,trim,5);
+    rod([u-.021,z,.041],[u+.021,z,.041],.041,dark,11,.041,10);
+    rod([u-.023,z,.041],[u+.023,z,.041],.014,f.metal,5);
+  }
+  rounded(0,0,.545,.298,.612,.102,.072,t.color,6);
+  rounded(0,0,.552,.315,.463,.167,.063,t.color,6);
+  box(0,0,.557,.023,.594,.11,trim,11);
+  for(let k=-4;k<=4;k++)box(k*.048,.161,.022,.016,.399,.21,t.color,6);
+  for(const s of [-1,1]){
+    rod([s*.109,-.091,.69],[s*.109,-.091,1.029],.012,0xc3c4be);
+    box(s*.081,.03,.028,.036,.061,.709,trim,11);
+  }
+  rod([-.089,.03,.757],[.089,.03,.757],.016,dark);
+  rod([-.124,-.091,1.028],[.124,-.091,1.028],.024,trim,11);
+  // A luggage tag and its strap.
+  rod([-.075,.063,.735],[-.109,.184,.643],.007,trim);
+  box(-.109,.19,.103,.012,.129,.514,0x8b5440,11);
+  box(-.109,.197,.082,.004,.096,.528,white);
+  for(let i=0;i<9;i++)box(-.134+.006*i,.2,.002,.002,.037,.568,dark);
+}
+
 export function receptionDetails(m,room){
   const {finish:f,width:w,depth:d}=room;
   if(f.reception==='massage')spaLighting(m,room);
@@ -96,6 +122,8 @@ export function receptionFixture(m,t,room,glass){
   if(t.shape==='serviceDesk')frontDesk(m,t,f);
   else if(t.shape==='deskMonitor')deskScreen(m,t);
   else if(t.shape==='chair'||t.shape==='bench')waitingSeat(m,t,f);
+  else if(t.shape==='carryOn')suitcase(m,t,f);
+  else if(t.shape==='travelTable')readingDesk(m,t,f);
   else if(t.shape==='petStation')animalStation(m,t,f);
   else if(t.shape==='magazines')periodicals(m,t,f);
   else if(t.shape==='brochures')brochures(m,t,f);

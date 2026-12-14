@@ -155,7 +155,7 @@ function paintFloor(ctx, room, right, random) {
       }
       continue;
     }
-    const chair=shape==='chair' && !thing.manicure, table=shape==='table'||shape==='readingDesk'||shape==='maniTable', stool=shape==='stool'||thing.manicure;
+    const chair=shape==='chair' && !thing.manicure, table=shape==='table'||shape==='travelTable'||shape==='readingDesk'||shape==='maniTable', stool=shape==='stool'||thing.manicure;
     const airy=chair||table||stool||shape==='garmentRail';
     shadow(x+(x-width/2)*.024,b+.06,w,d,airy?.31:.42,airy?.31:.48);
     if(!airy)shadow(x,b,w,d,.165,.67);
