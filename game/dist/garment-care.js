@@ -50,15 +50,19 @@ function washerBank(r,side,to,dry){
 export function laundromat(r){
   const f=identity(r),{depth:d,width:w,half,seed}=r,{side:s,feature,top}=f;
   const full=w>=5.8 && d>=5.5,service=f.care==='fold',center=f.care==='spin';
-  const hand=center?0:Math.min(half-1.12,w*.23)*s,back=d-1.314;
-  const length=Math.min(center?w*.52:service?2.411:1.918,2*(half-Math.abs(hand)-.078));
+  // Leave a way out behind the change desk. Add the second dispenser
+  // only when the worker can round the end of the desk beside it.
+  const pair=center && w>=7;
+  const hand=center?-s*Math.min(.44,Math.max(0,(5.64-w)*.5)):Math.min(half-1.12,w*.23)*s,back=d-1.314;
+  const span=pair?w-5.02:w-3.51+2*Math.abs(hand);
+  const length=Math.min(center?Math.min(3.02,Math.max(1.37,span)):service?2.411:1.918,2*(half-Math.abs(hand)-.078));
   salesDesk(r,hand,back,front,length,.703,feature,{height:.957});
   washerBank(r,-s,d-(w<4.85?1.784:center?.98:.177),false);
   washerBank(r,s,d-1.804,true);
   const soapA=-(half-1.372)*s,soapB=d-.381;
   displayUnit(r,'soapVendor',soapA,soapB,front,.763,.576,1.83,feature);
   if(w>=5.45 && !center)r.seat(-s*(half-2.631),soapB,0,-1,0,f.accent,1.24,.523);
-  if(center && w>=5.7)displayUnit(r,'soapVendor',-soapA,soapB,front,.763,.576,1.83,feature);
+  if(pair)displayUnit(r,'soapVendor',-soapA,soapB,front,.763,.576,1.83,feature);
   if(full){
     const islandA=-s*Math.min(.746,w*.121),span=Math.min(service?3.63:center?1.575:2.305,d-4.218);
     const b=1.66+span/2+Math.max(0,(d-span-5.94)*.54);

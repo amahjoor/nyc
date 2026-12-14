@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {buildRoom,planRoom} from '../dist/interiors.js';
 import {roomLocal} from '../dist/room.js';
-import {populateShop,counterPath} from '../dist/shop-life.js';
+import {populateShop,counterPath,fleeShop,stepEscape} from '../dist/shop-life.js';
 import {createMotion,fitPose} from '../dist/body-motion.js';
 import {writeMovements} from '../dist/body-moves.js';
 import {createHuman} from '../dist/human.js';
@@ -43,6 +43,20 @@ test('garment trades keep a clear public counter, even on narrow corners',()=>{
     }
   }
   assert.equal(houses.size,10);
+});
+
+test('an attendant can get out from behind a central change desk and around the machines',()=>{
+  for(const width of [5,7,9]){
+    const place={x:0,z:0,kind:'laundromat',id:'X',name:'X'};
+    const plan=planRoom({x:10,z:0,nx:0,nz:1,tx:1,tz:0,width,place});
+    assert.equal(plan.finish.care,'spin');
+    const view={plan,floor:0,actors:[],occupied:new Set()};
+    populateShop(view);
+    const actor=view.clerk;
+    fleeShop(view,actor,0);
+    for(let i=0;i<250 && !actor.gone;i++)stepEscape(view,actor,.05);
+    assert.ok(actor.gone && actor.z>=1.24,'width '+width);
+  }
 });
 
 test('only the insides of working drums move, within their own openings in a sheared room',()=>{
