@@ -22,7 +22,7 @@ import { availableCents, formatMoney, payFor, purchaseLimit } from '../dist/mone
 import { seesStreet, renderEnclosedShop, doorwayFraming, createRoomCamera } from '../dist/shop-view.js';
 import { updateChaseHeight, clearTraffic } from '../dist/vehicle-presentation.js';
 import { mercerShops, MERCER_STREET } from '../dist/mercer.js';
-import { cabinSeatPoint, placeDriverCamera } from '../dist/driver-cabin.js';
+import { cabinSeatPoint, placeDriverCamera, seatPlayer } from '../dist/driver-cabin.js';
 import test, { afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -412,7 +412,7 @@ async function bootHarness({ stored = null, displayStored = null, unavailableSto
       assert.equal(fullIndex.stats.buildingFeatures,index.stats.buildingFeatures);
       return createCityStream(geometryIndex,options);
     },
-    updateChaseHeight, clearTraffic, seesStreet, renderEnclosedShop, doorwayFraming, createRoomCamera, MERCER_STREET, mercerShops, cabinSeatPoint, placeDriverCamera, createCityGround, worldToGeographic, atlasZoomFor, createRoadStream, nearestStreet, localDestinations, createCityNavigation,
+    updateChaseHeight, clearTraffic, seesStreet, renderEnclosedShop, doorwayFraming, createRoomCamera, MERCER_STREET, mercerShops, cabinSeatPoint, placeDriverCamera, seatPlayer, createCityGround, worldToGeographic, atlasZoomFor, createRoadStream, nearestStreet, localDestinations, createCityNavigation,
     createStreetDetail:(manifest,options)=>createStreetDetail(manifest,{...options,now:()=>timestamp}),
     renderStats, performanceName, availableCents, formatMoney, payFor, purchaseLimit, vehicleHandling, ...vehicleDetail, ...vehicleDamage, createCarSmoke, createCentralPark, GUN, carTop, setCarShell, nearestShotActor, shotObstruction, shotPose, traceShopShot, fitFallPose, fitPitchFeet, shared,
     fingerPose, pinchOffset, setHandSource, isOpen, setOpeningHours, roomPoint, roomLocal, crossesFixture, roomRayDistance, roomOccupants, roomUnderFire, seatApproach, seatEyeOffset, seatHeight, beginRegisterTake, updateClerk, registerAction, fleeShop, inviteCustomer, populateShop, roomOccupantHit, createHumanShop:(meta,options)=>createHumanShop(meta,{...options,base:'./human/'}), createHumanMesh, createMotion, createAnimator, fitPose, streetStance, createFootwork, fitJump, beforeBrace, fitBrace, coffeeVessel, fitDrink, gripOffsetFor, writeMovements, createFigures, loadPerson, savePerson, foodPreviewOptions,openFoodCounter,openInventory,stepCounterOrder,promptTableService,browseShop, changeClothes, ownedWearables, wearing, createStreetLitter, createStreetScans, fittedLook, patrolAppearance, carriedItems,createFoodHand,createContainerTosses,

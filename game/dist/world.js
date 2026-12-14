@@ -1,3 +1,4 @@
+import {measureCabin,cabinTransform} from './cabin-fit.js';
 import { batchExterior, fitExterior, poseExterior, releaseCrumple } from './vehicle-detail.js';
 import { hasDriver } from './vehicle-damage.js';
 import { Parts } from './transport-models.js';
@@ -460,8 +461,9 @@ function createCarSet({ name, label, capacity, lit, select, library }) {
       meshes.push(windows);
     }
     for (const mesh of meshes) { mesh.instanceMatrix = body.instanceMatrix; add(mesh); }
-    styles.set(key, { body, lamps, indicators, meshes, tint, used: 0, idle: 0, built, model, painted: tone !== 0xffffff, wheels: model?.wheels || WHEEL, rim: rimOf(model?.id, shape),
-      cabin: cabinTransform(exterior.layout), driver: cabinTransform(exterior.layout, true) });
+    const profile=measureCabin(built.body,exterior.layout);
+    styles.set(key, { body, lamps, profile, indicators, meshes, tint, used: 0, idle: 0, built, model, painted: tone !== 0xffffff, wheels: model?.wheels || WHEEL, rim: rimOf(model?.id, shape),
+      cabin:cabinTransform(profile),driver:cabinTransform(profile,true) });
   };
   const removeStyle = item => {
     for (const mesh of item.meshes) {
@@ -549,7 +551,7 @@ function createCarSet({ name, label, capacity, lit, select, library }) {
           quaternion.setFromEuler(euler.set(pose[4], pose[3], pose[5], 'YXZ'));
           matrix.compose(position.set(car.x, pose[1]+.025, car.z), quaternion, one);
           position.set(0,.56,0).applyMatrix4(look.driver).applyMatrix4(matrix);
-          if (drawDriver(car, position)) pose[10] = -1;
+          if (drawDriver(car,position,look.profile,quaternion)) pose[10] = -1;
         }
         const plate = plateFor(car);
         if (ids[n] !== car.id || looks[n] !== look || colors[n] !== car.color || worn[n] !== plate || shod[n] !== car.rims) changed = true;
@@ -687,12 +689,6 @@ function driverLook(seed = '', type, unit) {
   return sum % 4;
 }
 
-function cabinTransform({ width, height, hinge, latch }, driver = false) {
-  const span = hinge - latch, scaleX = width / .93;
-  return new THREE.Matrix4().makeScale(scaleX, height / 1.44, Math.min(1.25, span / 1.2))
-    .setPosition(driver ? .39 * scaleX : 0, 0, latch + .36 * span);
-}
-
 function addSteeringWheel(batch,x,y,z,distant) {
   const ring = new THREE.TorusGeometry(.16,.018,6,24);
   batch.add(ring,upholstery,new THREE.Matrix4().setPosition(x,y,z),0x18191b);
@@ -798,7 +794,8 @@ export function createCar({ unit = 'patrol', type = 'sedan', color: tint = 0xbcc
   detail.steeringWheel.position.set(.39,.86,.28);
   detail.steeringWheel.rotation.x = .38;
   cabin.add(detail.steeringWheel);
-  cabin.applyMatrix4(cabinTransform(detail)); driver.applyMatrix4(cabinTransform(detail, true));
+  const profile=driver.userData.cabin=measureCabin(built.body,detail);
+  cabin.applyMatrix4(cabinTransform(profile));driver.applyMatrix4(cabinTransform(profile,true));
   driver.visible = false;
   chassis.add(cabin,driver);
   const lamps = detail.lamps = new THREE.Mesh(built.lamps, carGlow); lamps.name = 'Car lamps';

@@ -1,3 +1,4 @@
+import {fitCabinPose} from './cabin-fit.js';
 import {fitBook,counterCopy} from './book-motion.js';
 import {fitFlorist} from './florist-motion.js';
 import {scalpCoverage,cutLocal} from './scalp-shade.js';
@@ -498,6 +499,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
       transform(entry,x,y,z,heading,height,clip==='cycle'||clip==='cycleStop'?actor?.bank:0); to.mesh.setMatrixAt(at,matrix);
       const prep=actor?.preparation && !actor.preparation.task.turning?actor.preparation:actor?.peel;
       const working=prep && (prep.slice || prep.task.time>=0) && !actor.escape && !actor.reaction && !actor.suspendCarry && (clip===prep.task.clip || prep.slice);
+      const ride=!reaction && (clip==='drive' || clip==='sit') && actor?.vehicleSeat;
       const soccerGrip=actor?.soccerGrip, hands=actor?.pickupHands;
       const job=actor?.visit?.task || actor?.serviceOwner?.task;
       const delivery=job?.delivery && job.actor===actor && carry && !reaction && !actor.escape && distance<NEAR;
@@ -538,14 +540,27 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
       const check=entry.rig && !book && distance<NEAR && !reaction && !carry && cover<0 && fallCount<capacity &&
         phoneCheck(actor,look,clip,dailyTime,room,free || actor?.escape || from && fade>0 && !gaits.has(from));
       let hatOffset=null,sip=0,drink=null,bite=null,lightXZ=0,lightY=0;
-      if((reaction?.fall || reaction?.brace || working || trial || playing || repair || arranging || keying || pressing || shelf || cutting || customer || reading || eating || delivery || manicure || soccerGrip || hands) && entry.rig && fallCount<capacity){
+      if((ride || reaction?.fall || reaction?.brace || working || trial || playing || repair || arranging || keying || pressing || shelf || cutting || customer || reading || eating || delivery || manicure || soccerGrip || hands) && entry.rig && fallCount<capacity){
         const base=motion.sample(reaction?.fall?reaction.clip:reaction?.brace || working && prep.stage!=='carry' || trial || shelf || cutting || delivery?'idle':clip,reaction?.fall?reaction.time:time,fallSample);
         if(working && prep.stage==='carry' && from && fade>0){
           motion.blend(base,motion.sample(from==='walk'?'walk':'idle',fromTime,transition),fade,base);
         }
         if((soccerGrip || hands) && from && fade>0)motion.blend(base,motion.sample(from,fromTime,transition),fade,base);
         const pose=fitPose(motion,entry.rig,base,fitted,customer||reading||eating||manicure?sheetSeats[clip]:null,delivery?carry:null);
-        if(reaction?.fall)fitFallPose(entry.rig,pose,reaction,heading);
+        if(ride){
+          const scale=(height||entry.height)/entry.height;
+          const drop=fitCabinPose(entry.rig,pose,ride.profile,{
+            height:height||entry.height,passenger:clip==='sit',turn:ride.turn,detail:distance<23
+          });
+          // Put the pelvis at the measured cushion, in the suspension's
+          // frame. The street clip's root is well ahead of its seated hips.
+          pose.pelvis.fill(0);
+          point.set(0,drop,0).applyQuaternion(ride.rotation);
+          matrix.makeRotationFromQuaternion(ride.rotation).scale(size.setScalar(scale))
+            .setPosition(ride.x+point.x,ride.y+point.y,ride.z+point.z);
+          to.mesh.setMatrixAt(at,matrix);
+        }
+        else if(reaction?.fall)fitFallPose(entry.rig,pose,reaction,heading);
         else if(reaction?.brace){
           const {from,at}=reaction.brace;
           const enter=reaction.age<.124 && gaits.has(from)?stridePose(entry,from,at,transition,previous):null;
@@ -680,7 +695,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
       }
       to.anim.setW(at,room);
       let attention=0,gaze=null;
-      if(actor && entry.rig && distance<13 && !trial && !bite && !customer && !working && !cutting && !reaction && !soccerGrip && !hands){
+      if(actor && entry.rig && distance<13 && !ride && !trial && !bite && !customer && !working && !cutting && !reaction && !soccerGrip && !hands){
         let aim=glances.pose(actor,member,clip,x,y,z,heading,height||entry.height,room,social);
         gaze=aim;
         attention=aim?.attention||0;

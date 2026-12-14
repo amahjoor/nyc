@@ -1,0 +1,114 @@
+// Rigid bodies and the pedestrians in them share these measurements. The
+// upholstery and driving camera use the same placement as the pelvis.
+import {Matrix4,Vector3} from './vendor/three.module.min.js';
+import {qmul,qinv,qaxis,qrot} from './body.js';
+import {limbFit} from './limb-fit.js';
+
+const profiles=new WeakMap();
+const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
+
+// Intersect the exterior with a vertical plane just outside the driver's
+// ear. A narrow height strip is enough to see both sloping windows without
+// building a collision index for every parked car on the block.
+function roofStrip(geometry,x,centre,H){
+  const p=geometry.attributes.position,index=geometry.index?.array;
+  const strip=new Float32Array(112),step=.025,start=centre-1.85;
+  const vertices=new Int32Array(3);
+  for(let i=0,n=index?.length||p.count;i<n;i+=3){
+    const a=vertices[0]=index?index[i]:i,b=vertices[1]=index?index[i+1]:i+1,c=vertices[2]=index?index[i+2]:i+2;
+    if(Math.max(p.getY(a),p.getY(b),p.getY(c))<H*.54 ||
+        Math.min(p.getX(a),p.getX(b),p.getX(c))>x || Math.max(p.getX(a),p.getX(b),p.getX(c))<=x)continue;
+    let z0,y0;
+    for(let j=0;j<3;j++){
+      const u=vertices[j],v=vertices[(j+1)%3],xu=p.getX(u),xv=p.getX(v);
+      if((xu>x)===(xv>x))continue;
+      const t=(x-xu)/(xv-xu),z=p.getZ(u)+(p.getZ(v)-p.getZ(u))*t;
+      const y=p.getY(u)+(p.getY(v)-p.getY(u))*t;
+      if(z0===undefined){z0=z;y0=y;continue;}
+      const from=Math.max(0,Math.ceil((Math.min(z0,z)-start)/step));
+      const to=Math.min(strip.length-1,Math.floor((Math.max(z0,z)-start)/step));
+      for(let k=from;k<=to;k++){
+        const h=y0+(y-y0)*(start+k*step-z0)/(z-z0||1);
+        if(h>strip[k])strip[k]=h;
+      }
+      break;
+    }
+  }
+  return z=>strip[Math.round((z-start)/step)]||H*.92;
+}
+
+export function measureCabin(geometry,{width,height,hinge,latch}){
+  if(profiles.has(geometry))return profiles.get(geometry);
+  const span=hinge-latch,sx=width/.93,sy=height/1.44;
+  const z0=latch+.36*span,sz=Math.min(1.16,span/1.2);
+  const top=roofStrip(geometry,.39*sx+.108,z0,height);
+  // The forward samples leave room to look down towards the dashboard.
+  const clearance=z=>Math.min(top(z-.14)+.046,top(z),top(z+.14)+.022,top(z+.285)+.128,top(z+.44)+.225);
+  const standard=.56*sy;
+  let score=-Infinity,z=z0;
+  for(let i=0;i<=18;i++){
+    const shift=i*.025,front=z0-shift;
+    const room=Math.min(standard+.88,clearance(front));
+    const value=room-.102*shift-.32*Math.max(0,standard+.78-clearance(front-.76*sz));
+    if(value>score){score=value;z=front;}
+  }
+  const front=clearance(z),rear=clearance(z-.76*sz);
+  const y=clamp(front-.857,standard-Math.min(.135,.16*sy),standard);
+  const data={sx,sy,sz,z,y,front,rear};
+  profiles.set(geometry,data);
+  return data;
+}
+
+export function cabinTransform({sx,sy,sz,z,y},driver=false){
+  return new Matrix4().makeScale(sx,sy,sz).setPosition(driver ? .39*sx:0,y-.56*sy,z);
+}
+
+const X=[1,0,0],Y=[0,1,0];
+function tilt(arm,rig,pose,name,axis,angle){
+  const i=rig.index.get(name);
+  const parent=arm.frame(rig.bones[i].parent).q;
+  pose.q[i]=qmul(qmul(qmul(qinv(parent),qaxis(axis,angle)),parent),pose.q[i]);
+}
+
+// The front cushions have short height adjusters. Long torsos also
+// recline a little, leaving the neck free to keep the eye line level.
+export function seatDrop(profile,height,rear=false){
+  const roof=rear?profile.rear:profile.front;
+  return clamp(roof-profile.y-height*.47-.036,rear?-.226:-.164,0);
+}
+
+// The rim is tilted towards the driver, then turned about its own axis.
+// Both the individual rig and the crowd use the same two contact patches.
+export function rimPoint(v,side,turn){
+  const a=(side==='l' ? .38:Math.PI-.38)+clamp(turn,-.92,.92);
+  return v.set(.16*Math.cos(a),.86+.16*Math.sin(a)*Math.cos(.38),.28+.16*Math.sin(a)*Math.sin(.38));
+}
+
+export function fitCabinPose(rig,pose,profile,{height=rig.height,passenger=false,rear=false,duck=0,turn=0,grip=true,detail=true}={}){
+  const arm=limbFit(rig,pose),scale=height/rig.height;
+  const {sx,sy,sz}=profile,drop=seatDrop(profile,height,rear);
+  const recline=(passenger?(rear ? .182:.237):.084)-drop*(rear ? .26:.89)+duck*.104;
+  tilt(arm,rig,pose,'spine_01',X,-recline);
+  tilt(arm,rig,pose,'neck_01',X,recline*.73);
+  if(!passenger && turn)tilt(arm,rig,pose,'Head',Y,-turn*.145);
+  if(!detail)return drop;
+  const hip=arm.frame(rig.index.get('pelvis')).p;
+  const target=new Vector3(),bend=new Vector3();
+  for(const side of ['l','r']){
+    const sign=side==='l'?1:-1;
+    const joint=name=>rig.index.get(name+'_'+side);
+    const ankle=joint('foot');
+    // Rest the heels in the footwell with the right toe at the pedals.
+    const reach=passenger?(rear ? .435:.491):side==='l' ? .53:.58;
+    target.set(.138*sign*sx,-.256*sy-drop,reach*sz).divideScalar(scale).add(hip);
+    arm.solve(joint('thigh'),joint('calf'),ankle,target,arm.frame(ankle).q,bend.set(.19*sign,1,.29));
+    if(passenger || !grip)continue;
+    const hand=joint('hand'),q=arm.frame(hand).q;
+    rimPoint(target,side,turn);
+    target.y-=.56;
+    target.multiply(new Vector3(sx,sy,sz));target.y-=drop;
+    target.divideScalar(scale).add(hip).sub(new Vector3(...qrot(q,[0,.075,0])));
+    arm.solve(joint('upperarm'),joint('lowerarm'),hand,target,q,bend.set(.47*sign,-.95,-.1));
+  }
+  return drop;
+}

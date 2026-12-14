@@ -23,7 +23,7 @@ import { PANEL, strikeVehicleGlass } from './vehicle-damage.js';
 import { headlightSetting } from './vehicle-lights.js';
 import { updateChaseHeight, clearTraffic } from './vehicle-presentation.js';
 import { mercerShops, MERCER_STREET } from './mercer.js';
-import { cabinSeatPoint, placeDriverCamera } from './driver-cabin.js';
+import { cabinSeatPoint, placeDriverCamera, seatPlayer } from './driver-cabin.js';
 import { createSwitchShot, LEVELS, levelsFor, ceilingFor, groundReach, SHOT_FOV, DRIFT } from './switch-shot.js';
 import { detailView, viewFromAbove } from './detail-view.js';
 import { createPickerFlight } from './picker-flight.js';
@@ -299,7 +299,7 @@ const smoking=[], struckSeen=new WeakMap(), blastSeen=new WeakMap();
 const playerSeen={swing:0,move:null,grounded:true,vy:0,fired:0,reloading:0}, playerFitted={q:[],pelvis:[0,0,0]};
 let playerItems=null;
 const officerModels=new Map(), uniformBuilds=new Map();
-const driverSeat=new THREE.Vector3(), hipAt=new THREE.Vector3();
+const driverSeat=new THREE.Vector3(), driverRotation=new THREE.Quaternion();
 function driverAppearance(car){
   if(car.type==='police' && car.driverAppearance?.unit!==(car.unit || 'patrol'))
     return car.driverAppearance=patrolAppearance(car.id,0,car.unit);
@@ -2996,10 +2996,11 @@ function syncScene(dt,controls,fieldApproach) {
     extras.push(...bikeTraffic.figures);
     pedestrians.push(...bikeTraffic.riders.filter(r=>!r.abandoned));
   }
-  function drawDriver(car,seat){
+  function drawDriver(car,seat,profile,rotation){
     if(crowd?.mesh.visible){
-      const look=driverAppearance(car), scale=look.height/1.76, ahead=.31*scale;
-      extras.push({shotOwner:look,driverCar:car,x:seat.x+Math.sin(car.angle)*ahead,y:seat.y-.54*scale,
+      const look=driverAppearance(car), scale=look.height/1.76, ahead=.267*scale;
+      const vehicleSeat=profile && {profile,x:seat.x,y:seat.y,z:seat.z,rotation:rotation.clone(),turn:-3*(car._steering||0)};
+      extras.push({shotOwner:look,driverCar:car,vehicleSeat,x:seat.x+Math.sin(car.angle)*ahead,y:seat.y-.54*scale,
         z:seat.z+Math.cos(car.angle)*ahead,heading:car.angle,look,clip:'drive',carry:car.onPhone?'phone':null,sitting:true,time:elapsed,requiresFigure:true});
     }
     // The cabin model still provides the seat transform in every view.
@@ -3211,30 +3212,16 @@ function syncScene(dt,controls,fieldApproach) {
     const driver=mesh.userData.detail?.driver;
     const occupied = driver?.visible;
     if(driver)driver.visible=false;
-    if(p.mode==='passenger' && car.id===p.vehicleId && drawingPlayer && driver){
-      const body=playerBody.mesh;
-      cabinSeatPoint(driver,car.passengerSeat,driverSeat.set(0,.56,0));
-      driver.getWorldQuaternion(body.quaternion);
-      playerBody.bones[playerBody.rig.index.get('pelvis')].getWorldPosition(hipAt);
-      body.position.add(driverSeat.sub(hipAt));
+    const ridingHere=p.mode==='passenger' && car.id===p.vehicleId;
+    if(driver && drawingPlayer && (ridingHere || !car.onlineDriver && car.controlled)){
+      const seat=ridingHere?(car.passengerSeat||{side:-1,along:0}):null;
+      seatPlayer(playerBody,playerFitted,driver,seat,-3*(car._steering||0),p.duckAmount||0,(side,rim)=>{
+        if(side!=='r' || !phoneHand?.amount)reachWithHand(playerBody,side,gripOffset,rim);
+      });
     }
-    // The lobby draws a remote driver's avatar. The cabin still seats a local passenger above.
-    if(!car.onlineDriver && car.controlled && driver){
-      if(drawingPlayer){
-        const body=playerBody.mesh;
-        driver.localToWorld(driverSeat.set(0,.56,0));
-        driver.getWorldQuaternion(body.quaternion);
-        playerBody.bones[playerBody.rig.index.get('pelvis')].getWorldPosition(hipAt);
-        body.position.add(driverSeat.sub(hipAt));
-        for (const side of ['l','r']) {
-          if (side==='r' && phoneHand?.amount) continue;
-          const rim=driver.localToWorld(cashTarget.set(side==='l'?.14:-.14,.92,.30));
-          reachWithHand(playerBody,side,gripOffset,rim);
-        }
-      }
-    } else if(!car.onlineDriver && occupied && mesh.visible){
+    if(!car.onlineDriver && !car.controlled && occupied && mesh.visible){
       driver.localToWorld(driverSeat.set(0,.56,0));
-      drawDriver(car,driverSeat);
+      drawDriver(car,driverSeat,driver.userData.cabin,driver.getWorldQuaternion(driverRotation));
     }
     // Scene factories may expose lamp meshes for a lightweight police flash.
     if(car.type==='police')for(const [i,light] of (mesh.userData.lights||[]).entries()){
@@ -3248,15 +3235,19 @@ function syncScene(dt,controls,fieldApproach) {
     if(Math.hypot(curb.x-p.x,curb.z-p.z)<125 || gig.kind==='driver' && gig.stage==='dropoff'){
       const staff=gig.kind==='courier' && gig.stage==='pickup';
       const look=staff?(gig.staffLook??=dress('casual',seeded(gig.number*53))):(gig.look??=dress('casual',seeded(gig.number*97)));
-      let x=curb.x,z=curb.z,y=groundHeight(x,z),sitting=false,heading=Math.atan2(p.x-x,p.z-z);
+      let x=curb.x,z=curb.z,y=groundHeight(x,z),sitting=false,vehicleSeat=null,heading=Math.atan2(p.x-x,p.z-z);
       const cabin=gig.kind==='driver' && gig.phase==='active' && carModels.get(gig.vehicleId)?.userData.detail?.driver;
       if(cabin && gig.stage!=='pickup'){
         const t=gig.stage==='boarding'?gig.transfer:gig.stage==='alighting'?1-gig.transfer:1;
         cabinSeatPoint(cabin,{side:-1,along:0},driverSeat.set(0,.56,0));
         x+=(driverSeat.x-x)*t;z+=(driverSeat.z-z)*t;y+=(driverSeat.y-.54*(look.height/1.76)-y)*t;
         sitting=t>.9;heading=p.angle;
+        if(sitting && cabin.userData.cabin){
+          vehicleSeat={profile:cabin.userData.cabin,x,y:driverSeat.y,z,rotation:cabin.getWorldQuaternion(new THREE.Quaternion()),turn:0};
+          x+=Math.sin(heading)*.29*look.height/1.76;z+=Math.cos(heading)*.29*look.height/1.76;
+        }
       }
-      extras.push({shotOwner:look,x,y,z,heading,look,sitting,clip:sitting?'sit':null,requiresFigure:Boolean(cabin && sitting),
+      extras.push({shotOwner:look,x,y,z,heading,look,sitting,vehicleSeat,clip:sitting?'sit':null,requiresFigure:Boolean(cabin && sitting),
         carry:gig.kind==='courier' && (gig.stage==='pickup'||gig.phase==='complete')?'takeout':null,
         stride:cabin && !sitting && gig.stage!=='pickup'?.65:0,phase:elapsed*5});
     }
@@ -3323,7 +3314,7 @@ function updateFirstPerson(look,vertical,dt,onPitch){
   }else if(driving){
     headTurn=clamp(headTurn+look,-2.8,2.8);
     yaw=p.angle+headTurn;
-    placeDriverCamera(camera,carModels.get(p.vehicleId),headTurn+lookBackTurn,headPitch,p.mode==='passenger' && cityRides?.trip?.car.passengerSeat,p.duckAmount);
+    placeDriverCamera(camera,carModels.get(p.vehicleId),headTurn+lookBackTurn,headPitch,p.mode==='passenger' && cityRides?.trip?.car.passengerSeat,p.duckAmount,playerBody?.rig.height);
   }else if(ride){
     const [height,forward]=ride.spec.eye;
     headTurn=clamp(headTurn+look,-2.2,2.2);yaw=p.angle+headTurn;
