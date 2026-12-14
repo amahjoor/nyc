@@ -306,8 +306,10 @@ export class Graphics {
       wet: outside && this.quality!=='lite' ? WEATHER[this.weather].wet : 0,
       rain: state.rain, weatherTime:this.weatherTime,
       bloom: this.subwayInterior ? .025 : THREE.MathUtils.lerp(.06,.13,state.night),
-      // Indoors the contact shading meant for streets blots a room's furniture: most of it is let go.
-      occlusion: this.overview ? 0 : 1 - .7 * (this.indoorDepth || 0),
+      // Contract the sampling radius as the camera moves indoors. Keep
+      // tight shadows under furniture without a halo across the aisle.
+      occlusionRadius:1.25-.842*(this.indoorDepth||0),
+      occlusion:this.overview?0:1-.322*(this.indoorDepth||0),
       sunDirection: state.keyIsMoon ? null : this._sunDirection, shafts: this.subwayInterior || this.overview || state.rain ? 0 : .5 * lowSun,
     });
   }

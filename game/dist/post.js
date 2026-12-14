@@ -45,7 +45,7 @@ void main() {
 	float radiusPixels = min( radius * uProjection.y * 0.5 * uResolution.y / -p.z, uResolution.y * 0.12 );
 	float spin = gradientNoise( gl_FragCoord.xy ) * 6.2831853;
 	float occlusion = 0.0;
-	float bias = 0.012 * -p.z + 0.02;
+	float bias = ( 0.012 * -p.z + 0.02 ) * mix( 0.39, 1.0, smoothstep( 0.4, 1.25, uRadius ) );
 	for ( int i = 0; i < SAMPLES; i ++ ) {
 		float t = ( float( i ) + 0.5 ) / float( SAMPLES );
 		float angle = spin + t * 6.2831853 * 3.61;
@@ -342,6 +342,7 @@ export class PostPipeline {
     const useOcclusion = this.settings.occlusion && look.occlusion !== 0;
     if (useOcclusion) {
       const u = this.occlusion.uniforms;
+      u.uRadius.value = look.occlusionRadius ?? 1.25;
       u.tDepth.value = depth; u.uTexel.value.set(1 / width, 1 / height); u.uResolution.value.set(occlusion.width, occlusion.height);
       this.fullscreen.render(renderer, this.occlusion, occlusion);
       const blur = this.occlusionBlur.uniforms; blur.tDepth.value = depth;

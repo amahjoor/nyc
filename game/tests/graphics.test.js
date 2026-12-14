@@ -225,6 +225,20 @@ test('Lite keeps the scene and color finish while dropping the five Performance 
   post.dispose();
 });
 
+test('room contact shadows recover the street scale without rebuilding the pass',()=>{
+  const {scene,camera,renderer}=setup();
+  renderer.getDrawingBufferSize=size=>size.set(1280,720);
+  renderer.setRenderTarget=()=>{};
+  const post=new PostPipeline(renderer);
+  post.render(scene,camera,{occlusionRadius:.412});
+  const target=post.targets.occlusion;
+  assert.equal(post.occlusion.uniforms.uRadius.value,.412);
+  post.render(scene,camera);
+  assert.equal(post.occlusion.uniforms.uRadius.value,1.25);
+  assert.equal(post.targets.occlusion,target);
+  post.dispose();
+});
+
 test('Lite draws each street shadow map immediately then staggers its updates',()=>{
   const {graphics}=setup({quality:'lite'});
   graphics.setShadows(true,true);graphics.update(0);
