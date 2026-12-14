@@ -3,6 +3,7 @@
 import { dishStyle,drinkStyle } from './food-catalog.js';
 export {plateStyles} from './food-catalog.js';
 import { KIND, placeSeed } from './places.js';
+import {spiceHouse} from './spice-house.js';
 import {sandwichMenu} from './salad-menu.js';
 import {houseSlice} from './slice-menu.js';
 import {cafeHouse,cafeSpecials} from './cafe-houses.js';
@@ -119,7 +120,9 @@ function offered(rows,place){
   let h=2166136261;for(const c of String(place.id))h=Math.imul(h^c.charCodeAt(0),16777619);
   // Keep the original indices for saved orders. Reserve space on the board
   // for the dishes shown in this kitchen's window before filling it out.
-  const specials=place.kind==='chinese'?lunchSpecials[chineseKitchen(place,placeSeed(place))]:
+  const plates=spiceHouse(place)?.plates;
+  const specials=plates?plates.map(dish=>rows.find(row=>dishStyle(row[0])===dish)?.[0]).filter(Boolean):
+    place.kind==='chinese'?lunchSpecials[chineseKitchen(place,placeSeed(place))]:
     place.kind==='pizza'?[houseSlice(place)].filter(Boolean):
     place.kind==='coffee'?cafeSpecials[cafeHouse(place,placeSeed(place))]:null;
   const rest=rows.slice(staples).map((row,i)=>[Math.imul(h^Math.imul(i+1,0x9e3779b1),0x85ebca6b)>>>0,i])
