@@ -9,7 +9,7 @@ import { woundFrom, partOf, partForZone, isLeg, worse } from './street-wounds.js
 import { hurry } from './pedestrian-run.js';
 import { passingCue } from './street-balance.js';
 import { followFloor, receiveImpulse, stepImpulse } from './character-physics.js';
-import { DANGERS, BACK_PACE, temperament, safeDistance, glimpses, reactionTimes, choosePlan, flightCourse, catchesFright } from './street-threat.js';
+import { DANGERS, BACK_PACE, temperament, safeDistance, glimpses, reactionTimes, choosePlan, flightCourse, catchesFright, resolve } from './street-threat.js';
 // People on the sidewalks.
 //
 // How many there are follows the place and the hour (citylife.js): forty to a
@@ -1217,7 +1217,7 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
   // for themselves (street-threat.js). Some see it, some hear it and some only see the others run; each answers
   // after their own delay and in their own way, and keeps clear of the place for a while afterwards.
   const dangers = [], glanced = [];
-  let frightened = 0, takingFright = 0;
+  let frightened = 0, takingFright = 0, casualtyScan = 0;
   function eyeLine(a, b) {
     if (sees) return sees(a, b);
     const dx = b.x-a.x, dz = b.z-a.z, steps = Math.max(2, Math.ceil(Math.hypot(dx,dz)/1.25));
@@ -1244,7 +1244,7 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
   // The muzzle is on them: within a hand's width of the line at any distance, and anywhere in front of it up close.
   const aimedAt = (danger, actor, d) => danger.angle!==null && d>.01 &&
     ((actor.x-danger.x)*Math.sin(danger.angle)+(actor.z-danger.z)*Math.cos(danger.angle))/d > (d<3.5 ? .55 : .86);
-  const planRank = {watch:0, leave:1, backoff:2, bolt:3, duck:3, comply:3};
+  const planRank = {watch:0, help:0, leave:1, backoff:2, bolt:3, duck:3, comply:3};
   /**
    * Somebody takes a danger in. They answer it later, after their own delay. `hearsay` is the fright of somebody
    * they saw react, when that is all they have seen. True if this is news to them.
@@ -1256,8 +1256,9 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
       Object.assign(known, {x:danger.x, z:danger.z, seen:now, aimed, hearsay:false});
       if (danger.kind==='shot') known.jolt = now;
       if (spec.level > known.level) {
-        // Worse than they thought: a shot after a gun, a gun after a scuffle.
-        Object.assign(known, {kind:danger.kind, level:spec.level, gen:0, safe:Math.max(known.safe,safeDistance(person,danger.kind))});
+        // Worse than they thought: a shot after a gun, a gun after a scuffle. Whoever they had stopped for is left.
+        known.casualty?.helpers?.delete(person);
+        Object.assign(known, {kind:danger.kind, level:spec.level, gen:0, safe:Math.max(known.safe,safeDistance(person,danger.kind)), casualty:null, arrived:false});
         if (known.stage==='act') {
           const next = choosePlan(person,danger.kind,d,{aimed,raised:danger.raised,chance:random()});
           if (planRank[next] > planRank[known.plan]) setPlan(person,next);
@@ -1272,7 +1273,8 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
     const wary = Boolean(person.avoid);
     person.fear = {kind:danger.kind, x:danger.x, z:danger.z, y:danger.y, level:spec.level*(hearsay ? .8 : 1), gen:hearsay ? hearsay.gen+1 : 0,
       since:now, seen:now, jolt:now, start:now+times.start*(wary ? .5 : 1), act:now+(wary ? times.start*.5 : times.act), stage:'notice', plan:null, pose:null, aimed,
-      wary, raised:danger.raised, hearsay:Boolean(hearsay), safe:safeDistance(person,danger.kind), course:null, replan:0};
+      wary, raised:danger.raised, hearsay:Boolean(hearsay), safe:safeDistance(person,danger.kind), course:null, replan:0,
+      casualty:danger.casualty || null};
     return true;
   }
   // Somebody who has been hit or shot knows where it came from, and goes at once.
@@ -1293,13 +1295,46 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
     if (fear.wary && fear.kind!=='shot') return;
     person.state = 'cower';
     person.mad = Math.max(person.mad||0, fear.act-walkingTime+1);
-    fear.pose = fear.kind==='shot' && d<24 ? 'cower' : fear.kind==='shot' || fear.kind==='crash' ? 'flinch' : 'idle';
+    fear.pose = fear.kind==='shot' && d<24 ? 'cower' : fear.kind==='shot' || fear.kind==='crash' || fear.kind==='casualty' && d<6 ? 'flinch' : 'idle';
     if (fear.pose==='flinch') show(person,'flinch',true);
   }
   function setPlan(person, plan) {
     const fear = person.fear, now = walkingTime, t = temperament(person);
     Object.assign(fear, {plan, planned:now, course:null, replan:0, stuck:0, eased:false});
     person.held = plan==='comply';
+    if (plan==='help') {
+      // No more than two get down beside the same person. Anybody else looks on.
+      const hurt = fear.casualty, room = hurt && (hurt.helpers ??= new Set());
+      // Whoever was with them and has gone, or left the street, has left room for somebody else.
+      if (room) for (const helper of room) if (helper.fear?.casualty !== hurt || helper.gone || !people.includes(helper)) room.delete(helper);
+      if (!hurt || room.size >= 2 && !room.has(person)) { fear.plan = plan = 'watch'; }
+      else {
+        room.add(person);
+        // Round to whichever side of them is nearer.
+        const lie = hurt.reaction, heading = hurt.heading||0;
+        const ux = lie ? lie.side*Math.cos(heading)+lie.forward*Math.sin(heading) : Math.sin(heading), uz = lie ? lie.forward*Math.cos(heading)-lie.side*Math.sin(heading) : Math.cos(heading);
+        const near = (person.x-hurt.x)*uz-(person.z-hurt.z)*ux >= 0 ? 1 : -1, along = room.size>1 ? -.35 : .3;
+        fear.beside = {x:ux*along+uz*near*.72, z:uz*along-ux*near*.72};
+        person.state = 'flee'; person.hop = null; fear.pose = null; fear.arrived = false;
+        fear.patience = 40+50*t.warm;
+        person.mad = Math.max(person.mad||0, 12);
+        return;
+      }
+    }
+    if (plan==='watch' && fear.casualty && !fear.arrived) {
+      // People looking on at somebody lying there come closer than they would to a fight: a few paces off, each on
+      // the side they came from.
+      const hurt = fear.casualty, dx = person.x-hurt.x, dz = person.z-hurt.z, d = Math.hypot(dx,dz)||1;
+      const ring = 3.2+2.6*(1-t.nerve)+.9*t.wind, turn = (t.quick-.5)*.9;
+      if (d > ring+1.2) {
+        const ux = dx/d, uz = dz/d;
+        fear.beside = {x:(ux*Math.cos(turn)-uz*Math.sin(turn))*ring, z:(uz*Math.cos(turn)+ux*Math.sin(turn))*ring};
+        person.state = 'flee'; person.hop = null; fear.pose = null;
+        person.mad = Math.max(person.mad||0, 12);
+        return;
+      }
+      fear.arrived = true;
+    }
     if (plan==='comply' || plan==='duck' || plan==='watch') {
       person.state = 'cower';
       fear.pose = plan==='comply' ? 'handsUp' : plan==='duck' ? 'cower' : 'idle';
@@ -1308,7 +1343,8 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
       person.mad = Math.max(person.mad||0, fear.patience+1);
     } else {
       person.state = 'flee'; person.hop = null; fear.pose = null;
-      if (plan==='backoff') fear.backUntil = now+.8+.9*(1-t.quick);
+      // A step back is timed from when they can take it: after the blow, if there was one.
+      if (plan==='backoff') fear.backUntil = null;
       person.mad = Math.max(person.mad||0, plan==='leave' ? 3 : 4.5);
     }
   }
@@ -1353,14 +1389,33 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
       return;
     }
   }
+  // People come upon somebody lying hurt, and stop for them: when the shooting is over, and each from where they
+  // can see it. Whoever ran from it is not coming back to look.
+  function comeUpon(focus) {
+    if (dangers.some(danger => DANGERS[danger.kind].level >= .6)) return;
+    for (const hurt of people) {
+      if (hurt.state!=='down' || hurt.gone || !(hurt.dead || hurt.out || hurt.wound) || Math.abs(hurt.x-focus.x)>70 || Math.abs(hurt.z-focus.z)>70) continue;
+      const scene = {kind:'casualty', x:hurt.x, z:hurt.z, y:hurt.y, raised:false, casualty:hurt};
+      for (const person of people) {
+        if (person===hurt || person.fear || person.avoid || person.visit || person.robbery || person.reaction || person.grappled || person.talkingTo ||
+            !(person.state==='walk' || person.state==='wait' || person.state==='rest' || person.state==='cross')) continue;
+        const dx = hurt.x-person.x, dz = hurt.z-person.z, d = Math.hypot(dx,dz)||.01;
+        if (d > DANGERS.casualty.sight || Math.abs((person.y??0)-(hurt.y??0)) > 1.6) continue;
+        const heading = person.heading||0;
+        if (glimpses(scene,d,(dx*Math.sin(heading)+dz*Math.cos(heading))/d,{chance:random()}) && eyeLine(person,hurt)) frighten(person,scene,d);
+      }
+    }
+  }
   // The fright has run its course: back to the pavement, and not towards where it happened for a while.
   function settle(person) {
     const fear = person.fear;
     person.held = false; person.fireOrigin = null;
     if (fear) {
       const mild = fear.level < .5, timid = 1-temperament(person).nerve;
-      person.avoid = {x:fear.x, z:fear.z, keep:mild ? fear.safe : Math.max(34,fear.safe*.8),
-        until:walkingTime+(mild ? 14+5*timid : 70+50*timid), turned:-9};
+      // Nobody steps over somebody lying there: they go round by another way, or back.
+      person.avoid = fear.casualty ? {x:fear.x, z:fear.z, keep:4.5, until:walkingTime+90, turned:-9}
+        : {x:fear.x, z:fear.z, keep:mild ? fear.safe : Math.max(34,fear.safe*.8), until:walkingTime+(mild ? 14+5*timid : 70+50*timid), turned:-9};
+      fear.casualty?.helpers?.delete(person);
       person.fear = null;
     }
     rejoin(person);
@@ -1390,7 +1445,9 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
   }
   // Frozen, hands up, down on the ground or looking on: whatever keeps them where they are.
   function standFrightened(person, dt) {
-    const fear = person.fear, now = walkingTime, dx = fear.x-person.x, dz = fear.z-person.z, d = Math.hypot(dx,dz);
+    const fear = person.fear, now = walkingTime;
+    if (fear.casualty) { fear.x = fear.casualty.x; fear.z = fear.casualty.z; }
+    const dx = fear.x-person.x, dz = fear.z-person.z, d = Math.hypot(dx,dz);
     person.steerX = person.steerZ = 0;
     if (fear.plan!=='duck' && d>.05) turnTo(person,Math.atan2(dx,dz),dt,fear.stage==='act' ? 5 : 9);
     if (fear.stage!=='act') return;
@@ -1404,6 +1461,14 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
     } else if (fear.plan==='duck') {
       // Nothing more for a few seconds, or it is coming this way.
       if (now-fear.jolt > fear.patience || d<4 && !fear.aimed && waited>1) setPlan(person,unseen>6 ? 'leave' : 'bolt');
+    } else if (fear.plan==='help') {
+      // Down beside them for as long as they can do any good, unless they are up again or gone.
+      const hurt = fear.casualty;
+      person.mad = Math.max(person.mad, 1);
+      if (!hurt || hurt.gone || hurt.state!=='down' || !people.includes(hurt) || waited > fear.patience) settle(person);
+    } else if (fear.casualty) {
+      // Looking on at somebody lying there: for a while, and then they cannot stay.
+      if (person.mad <= 0 || fear.casualty.state!=='down') settle(person);
     } else if (d < fear.safe*.75) setPlan(person,'leave');
     else if (person.mad <= 0) settle(person);
   }
@@ -1413,15 +1478,37 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
     if (fear.stage!=='act') { fear.stage = 'act'; fear.plan = 'bolt'; fear.planned = now; fear.pose = null; }
     const dx = person.x-fear.x, dz = person.z-fear.z, d = Math.hypot(dx,dz), away = d>.05 ? Math.atan2(dx,dz) : person.heading;
     person.mad = (person.mad||0)-dt;
+    if (fear.casualty && (fear.plan==='help' || fear.plan==='watch')) {
+      const hurt = fear.casualty, helping = fear.plan==='help';
+      if (hurt.gone || hurt.state!=='down') { settle(person); return; }
+      const gx = hurt.x+fear.beside.x, gz = hurt.z+fear.beside.z, gap = Math.hypot(gx-person.x,gz-person.z);
+      person.mad = Math.max(person.mad, 6);
+      if (gap > (helping ? .22 : .5) && now-fear.planned < 14) {
+        // To help, at a run until they are nearly there. To look, at a walk.
+        const before = gap;
+        walkTowards(person,gx,gz,Math.min(gap,(!helping ? 1.45 : gap>2.5 ? 3 : 1.5)*dt),others,(x,z) => !bodyBlocked(person,x,z));
+        // Somebody is in the way: this is near enough to see from.
+        fear.stalled = before-Math.hypot(gx-person.x,gz-person.z) < .2*dt ? (fear.stalled||0)+dt : 0;
+        if (helping || fear.stalled < .6) return;
+      }
+      // Down beside them, or standing a few paces off: turned to them either way.
+      fear.arrived = true;
+      if (helping) { Object.assign(fear,{planned:now,pose:'crouch'}); person.state = 'cower'; person.steerX = person.steerZ = 0; }
+      else setPlan(person,'watch');
+      return;
+    }
     if (fear.plan==='backoff') {
       const step = BACK_PACE*(person.look.height||1.76)/1.76*dt, sx = Math.sin(away), sz = Math.cos(away);
+      fear.backUntil ??= now+.8+.9*(1-t.quick);
       turnTo(person,away+Math.PI,dt,7);
       const open = clearTravel(person,sx,sz,step,others)>=step*.98 && !bodyBlocked(person,person.x+sx*step,person.z+sz*step);
       if (open) { person.x += sx*step; person.z += sz*step; }
       person.steerX = person.steerZ = 0;
       // Far enough, or backed into something: turn and go. From a scuffle that is far enough to stand and look.
       const mild = fear.level < .5;
-      if (!open || now>=fear.backUntil || d>(mild ? 5.5 : 9)) setPlan(person,!mild ? 'bolt' : t.curious>.45 ? 'watch' : 'leave');
+      if (!open || now>=fear.backUntil || d>(fear.casualty ? 3.4 : mild ? 5.5 : 9)) {
+        setPlan(person,!mild ? 'bolt' : fear.casualty ? choosePlan(person,'casualty',Math.max(3,d),{chance:random()}) : t.curious>.45 ? 'watch' : 'leave');
+      }
       return;
     }
     if (now >= fear.replan) {
@@ -1510,7 +1597,7 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
       return;
     }
     const dx = player.x - person.x, dz = player.z - person.z, gap = Math.hypot(dx, dz) || 1;
-    person.heading = Math.atan2(dx, dz);
+    turnTo(person,Math.atan2(dx,dz),dt,9);
     if (person.strikeDue!=null) {
       person.strikeDue-=dt;
       if (person.strikeDue<=0 || person.clip!==person.attackClip) {
@@ -1523,8 +1610,11 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
       }
     }
     if (gap > 1.05) {
-      const step = Math.min(gap - 0.9, 3.5 * dt);
-      walkTowards(person,player.x,player.z,step,others,(x,z)=>!bodyBlocked(person,x,z));
+      // They come at somebody who stays to fight. They do not chase one who backs off down the street: they hold
+      // their ground with their hands up until it is plain that it is over.
+      const from = person.fightFrom, strayed = from ? Math.hypot(person.x-from.x,person.z-from.z) : 0;
+      if (gap < 6.5 && strayed < 8) walkTowards(person,player.x,player.z,Math.min(gap - 0.9, 3.5 * dt),others,(x,z)=>!bodyBlocked(person,x,z));
+      else person.steerX = person.steerZ = 0;
     } else if (dt > 0 && player.mode === 'walk' && (person.attack || 0) <= 0) {
       person.attack = 0.9;
       person.strikeCounts ??= {hand:Math.floor(random()*handStrikes.length)};
@@ -1564,7 +1654,7 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
     else if (speed < (person.clip==='idle' ? .14 : .07) || person.visit?.wait > 0) { clip = 'idle'; rate = 1; }
     else if(person.limp || person.wound?.keeps==='stagger'){rate/=shortStride(person.limp||.6);}
     else if(speed>(person.clip==='sprint'?5.6:6.05)) {clip='sprint';rate=speed/(SPRINT_PACE*scale*(gait?.run??1));}
-    else if(speed>(person.clip==='jog'?2:2.2)+(fear?.eased?.3:0) || (speed>.85 && !fear?.eased && (person.state==='flee'||person.visit?.interrupted||person.escape))) {
+    else if(speed>(person.clip==='jog'?2:2.2)+(fear?.eased?.3:0) || (speed>.85 && !fear?.eased && !(fear?.casualty && fear.plan==='watch') && (person.state==='flee'||person.visit?.interrupted||person.escape))) {
       clip='jog';rate=speed/(JOG_PACE*scale*(gait?.run??1));
     }
     if(person.clip!==clip) {
@@ -1857,8 +1947,14 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
       // Who stands their ground is settled the first time they are hit: the bold, and not the old or the small.
       if (best.fights === undefined) best.fights = best.bold && (best.look.height || 1.7) > 1.5 && random() < .55;
       if (best.robbery && best.visit) rejoin(best);
-      else if (best.fights && !best.robbery) { best.state = 'fight'; best.mad = 8; best.fear = null; }
-      else { best.state = 'flee'; best.mad = 5; best.hop = null; if (!best.robbery) assaulted(best,x,z,'fight'); }
+      else if (best.fights && !best.robbery && (best.stomach = best.stomach===undefined ? resolve(best) : best.stomach-power) > 0) {
+        best.state = 'fight'; best.mad = 8; best.fear = null; best.fightFrom ??= {x:best.x, z:best.z};
+      } else {
+        // Running from it, or having stood up to it and had enough: a step back with the hands up first, for those.
+        best.state = 'flee'; best.mad = 5; best.hop = null;
+        if (!best.robbery) { assaulted(best,x,z,'fight'); if (best.fights) setPlan(best,'backoff'); }
+        best.fights = false;
+      }
       const across=(dx*Math.cos(best.heading||0)-dz*Math.sin(best.heading||0))/dist;
       const directional=strikeClip && Math.abs(across)>.38 ? (across>0?'reelRight':'reelLeft') : null;
       const clip=directional ?? meleeMoves[strikeClip]?.reaction ?? (power>1 ? 'stumble' : best.hp===1 ? 'hitChest' : 'hitHead');
@@ -1942,7 +2038,9 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
   function dragAlong(person, r, dt) {
     const wound = person.wound, now = walkingTime;
     wound.pull = 0;
-    if (!(dt > 0) || now < (wound.dragFrom ??= now+3.5+4*random()) || now > (wound.dragUntil ??= wound.dragFrom+(wound.region==='knee' || wound.region==='thigh' || wound.region==='shin' ? 26 : 9)+8*random())) return;
+    // Somebody is coming to them, or with them: they stay where they are.
+    if (person.helpers?.size) return;
+    if (!(dt > 0) || now < (wound.dragFrom ??= now+3.5+4*random()) || now > (wound.dragUntil ??= wound.dragFrom+(wound.region==='knee' || wound.region==='thigh' || wound.region==='shin' ? 14 : 8)+8*random())) return;
     const threat = person.fear || nearestDanger(person,70);
     if (!threat) return;
     const heading = person.heading || 0;
@@ -2236,6 +2334,7 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
       crossing.length = 0; sinks[0].count = sinks[1].count = 0;
       for (let i = dangers.length-1; i >= 0; i--) if (walkingTime > dangers[i].until) dangers.splice(i,1);
       frightened = takingFright; takingFright = 0;
+      if (dt > 0 && (casualtyScan -= dt) <= 0) { casualtyScan = .5; comeUpon(focus); }
       damage = 0; counterblow=null; threats.length = 0; struck.length = 0; bumps.length = 0; scares = 0; figures?.begin(dt,player,context.rain);
       const frameStep=dt,frameEase=1-Math.exp(-dt*12);
       for (let i = people.length - 1; i >= 0; i--) if (people[i].gone || (people[i].robbery && Math.hypot(people[i].x-focus.x,people[i].z-focus.z) > range+70)) people.splice(i, 1);

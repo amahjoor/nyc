@@ -230,6 +230,8 @@ export function pedestrianSituation(person) {
   if (person.state === 'down') return null;
   if (person.state === 'cower') {
     if (person.held) return 'held';
+    // Stopped for somebody lying hurt, looking on or down beside them.
+    if (fear?.casualty) return fear.stage === 'act' ? 'injured' : null;
     // Somebody who has only just started at it, or stands looking on, has not found words for it.
     return fear && (fear.stage !== 'act' || fear.plan === 'watch') ? null : 'cower';
   }

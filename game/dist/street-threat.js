@@ -19,13 +19,15 @@ export const DANGERS={
   fight:{level:.3,sight:12,hearing:5,lasts:2.5,safe:[11,6.5]},
   crash:{level:.45,sight:16,hearing:14,lasts:3,safe:[17,10]},
   fire:{level:.6,sight:26,hearing:10,lasts:6,safe:[30,20]},
+  // Somebody lying hurt. Nothing to run from: something to stop for, go to, or be unable to look at.
+  casualty:{level:.25,sight:14,hearing:0,lasts:2,safe:[9,4.5]},
 };
 
 /** Metres a second somebody covers backing away, at a height of 1.76 m: the two 44 cm steps of the `backAway` movement (body-moves.js). */
 export const BACK_PACE=.88;
 
 const kept=new WeakMap();
-/** What does not change about a person from one fright to the next: nerve, quickness, wind and curiosity, each 0 to 1. */
+/** What does not change about a person from one fright to the next: nerve, quickness, wind, curiosity and warmth, each 0 to 1. */
 export function temperament(actor){
   let made=kept.get(actor);
   if(!made){
@@ -37,7 +39,7 @@ export function temperament(actor){
     const unit=shift=>(bits>>>shift&255)/255;
     // The bold are the ones who stand their ground in a scuffle too. A child is not.
     const small=(look.height||1.72)<1.5;
-    made={nerve:clamp(.62*unit(0)+(actor.bold?.3:0)-(small?.25:0),0,1),quick:unit(8),wind:unit(16),curious:unit(24)};
+    made={nerve:clamp(.62*unit(0)+(actor.bold?.3:0)-(small?.25:0),0,1),quick:unit(8),wind:unit(16),curious:unit(24),warm:small?0:unit(4)};
     kept.set(actor,made);
   }
   return made;
@@ -86,7 +88,8 @@ export function reactionTimes(actor,kind,d,{hearsay=false,chance=Math.random()}=
  *   'bolt'    run;
  *   'duck'    get down where they are, too close to a shot to trust their legs;
  *   'leave'   turn round and hurry away, from further off;
- *   'watch'   stop at a distance and look.
+ *   'watch'   stop at a distance and look;
+ *   'help'    go to somebody lying hurt and get down beside them.
  */
 export function choosePlan(actor,kind,d,{aimed=false,raised=false,hearsay=false,chance=Math.random()}={}){
   const {nerve}=temperament(actor);
@@ -101,6 +104,13 @@ export function choosePlan(actor,kind,d,{aimed=false,raised=false,hearsay=false,
     return d<58?'bolt':'leave';
   }
   if(kind==='fight')return d<3.4?'backoff':d<9?'leave':'watch';
+  if(kind==='casualty'){
+    // Nearly walked into them: back a step first. Then the steady and the warm go to them, most people stop and
+    // look, and some cannot.
+    if(d<2.6)return 'backoff';
+    if(nerve<.16)return 'leave';
+    return chance<.1+.75*nerve*temperament(actor).warm?'help':'watch';
+  }
   if(kind==='fire')return d<16?'bolt':'leave';
   return d<8?'bolt':'leave';
 }
@@ -151,4 +161,13 @@ export function catchesFright(other,d,facing,chance=Math.random()){
   if(facing<-.1 && d>6)return false;
   const moving=other.state==='flee' ? .55 : .3;
   return chance<moving*fear.level*(1.15-d/14);
+}
+
+/**
+ * How many blows somebody who stood their ground will take before they have had enough of it: one for most
+ * people, two or three for the hardest. Standing up to a shove is not the same as wanting a beating.
+ */
+export function resolve(actor){
+  const {nerve}=temperament(actor);
+  return nerve>.82?3:nerve>.55?2:1;
 }
