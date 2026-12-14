@@ -1328,7 +1328,32 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
       else if(person.from==='idle')person.fromTime+=dt;
     }
   }
-  /** Back to walking where they were going, from wherever they have ended up: they drift back to their side of the sidewalk. */
+  // A long detour can leave someone on another block. Measure to the
+  // walkable strip, not the start of the curb or the street they left.
+  function resumePavement(person){
+    const {x,z,y,heading}=person,dx=Math.sin(heading),dz=Math.cos(heading);
+    let best=32,route=null;
+    for(const run of source || []){
+      const first=run.points[0],reach=best+run.depth+run.length;
+      if(Math.abs(x-first[0])>reach || Math.abs(z-first[1])>reach)continue;
+      const {distance,s}=projectRun(run,x,z);
+      if(distance>best+run.depth)continue;
+      const at=along(run,s),dot=dx*at.tx+dz*at.tz;
+      const inset=Math.min(.38,run.depth*.5);
+      const lane=clamp((at.x-x)*at.nx+(at.z-z)*at.nz,inset,run.depth-inset);
+      const px=at.x-at.nx*lane,pz=at.z-at.nz*lane;
+      const score=Math.hypot(px-x,pz-z)+.6*(1-Math.abs(dot));
+      if(score>=best || bodyBlocked(person,px,pz) || Math.abs(heightAt(px,pz,y)-y)>1.25)continue;
+      best=score;
+      route={run,s,lane,way:dot<0?-1:1};
+    }
+    if(!route)return false;
+    Object.assign(person,route,{state:'walk',haste:null,hop:null,pass:null,detour:null,walkCheck:null,
+      roadDetour:null,sidewalkRecovery:null,landing:null,crossStep:null,queuePoint:null,curbSpot:null,
+      yieldTime:0,crossingPatience:null});
+    return true;
+  }
+
   function rejoin(person) {
     if (person.robbery) {
       person.state = person.visit ? 'shopping' : 'flee';
@@ -1336,6 +1361,7 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
       person.robbery.steerIn = 0;
       return;
     }
+    if(person.haste && resumePavement(person))return;
     const run = person.run || nearestRun(person.x, person.z);
     person.run = run;
     if (!run) { person.gone = true; return; }

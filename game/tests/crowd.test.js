@@ -1104,3 +1104,26 @@ test('steps that skim a blocked corner can still reach the opening',()=>{
     }
   }
 });
+
+test('a runner who reached the far pavement can keep walking without retracing a crossing',()=>{
+  const {walker,crowd,step,frame}=sidewalk(3.3);
+  try{
+    const across=run('opposite',[-8,-110],[-8,135],[1,0],3.3);
+    frame.walks=[...frame.walks,across];
+    const p=walker(15,1,1.47);
+    step(1/30);
+    Object.assign(p,{x:-9.29,z:17,heading:Math.PI+.1,state:'flee',fireOrigin:{x:-9.24,z:22},
+      mad:.38,age:5,landing:{x:0,z:14},roadDetour:{},queuePoint:{x:1,z:28}});
+    let prior=p.heading;
+    for(let i=0;i<70;i++){
+      step(1/30);
+      assert.ok(Math.abs(p.heading-prior)<.15,'stays aligned with the new street');
+      assert.ok(p.x<-9 && p.x>-9.5);
+      prior=p.heading;
+    }
+    assert.equal(p.state,'walk');
+    assert.equal(p.run,across);
+    assert.equal(p.way,-1);
+    assert.ok(p.z<14 && !p.roadDetour && !p.landing && !p.queuePoint);
+  }finally{crowd.dispose();}
+});
