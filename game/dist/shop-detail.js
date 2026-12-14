@@ -1,3 +1,4 @@
+import {floristDetails,floristFixture} from './flower-display.js';
 import {hotelDetails} from './hotel-detail.js';
 import {hotelFixture} from './hotel-furniture.js';
 import {clockFaces,clockMotion} from './travel-clocks.js';
@@ -305,7 +306,7 @@ export function shopDetails(room,y) {
     clockFaces(model,room,clocks);
   }
   const drinks=room.kind==='eat' && room.things.some(t=>t.shape==='cooler' && t.h>=1.7);
-  const crystal=drinks||room.finish?.area||room.finish?.quick||room.finish?.care||room.finish?.night||room.finish?.pizza||room.finish?.dealer||room.finish?.grocer||room.things.some(t=>t.shape==='honors'||t.shape==='exhibit')||room.style==='fine'||lunch==='buns'||lunch==='teaRoom'?roomModel(room,y):null;
+  const crystal=drinks||room.finish?.florist||room.finish?.area||room.finish?.quick||room.finish?.care||room.finish?.night||room.finish?.pizza||room.finish?.dealer||room.finish?.grocer||room.things.some(t=>t.shape==='honors'||t.shape==='exhibit')||room.style==='fine'||lunch==='buns'||lunch==='teaRoom'?roomModel(room,y):null;
   if(lunch)lunchRoom(model,room);
   const fitted=new Set(room.shopScenes?.flatMap(p=>p.fixtures||[]));
   const cafe=room.finish?.cafe;
@@ -321,6 +322,7 @@ export function shopDetails(room,y) {
   else if(room.finish?.dealer)dealerDetails(model,room);
   else if(room.finish?.garage)garageDetails(model,room);
   else if(room.finish?.grocer)marketDetails(model,room);
+  else if(room.finish?.florist)floristDetails(model,room);
   else if(room.finish?.hotel)hotelDetails(model,room);
   else if(room.finish?.reception)receptionDetails(model,room);
   else if(room.finish?.hall)hallDetails(model,room);
@@ -365,6 +367,7 @@ export function shopDetails(room,y) {
       if(room.finish?.dealer && dealerFixture(model,t,room,crystal,turns))return true;
       if(room.finish?.garage && garageFixture(model,t,room))return true;
       if(room.finish?.grocer && marketFixture(model,t,room,crystal,panes))return true;
+      if(room.finish?.florist && floristFixture(model,t,room,crystal,panes))return true;
       if(room.finish?.hotel && hotelFixture(model,t,room))return true;
       if(room.finish?.reception && receptionFixture(model,t,room,crystal))return true;
       if(room.finish?.hall && hallFixture(model,t,room,crystal))return true;

@@ -1,3 +1,4 @@
+import {florist} from './florists.js';
 import {bakehouse} from './bakehouses.js';
 import {cleaners,laundromat,tailor} from './garment-care.js';
 import {riceHouse} from './noodle-houses.js';
@@ -529,14 +530,7 @@ const OWN = {
     for(let i=0;i<stacks;i++)r.add((i+.5-stacks*.5)*Math.min(.4,span/stacks),2.9,.22,.3,.06+(i%3)*.05,pick(SPINE,r.seed+i),.78,false,'bookStack');
     backCounter(r, WOOD, Math.min(2.2, r.width - 3));
   },
-  // A florist: buckets on stepped stands each side, the cooler of arrangements, the bench where they are wrapped.
-  florist(r) {
-    r.floor = '#7a8078'; r.wall = '#eef0e4'; r.light = { color: 0xfffaf0, power: 70 };
-    for (const side of [-1, 1]) for (let b = 1.9; b + 1.7 < r.depth - 2.8; b += 1.9) prop(r, 'flowers', side * (r.half - .5), b + .85, .9, 1.7, 1.2, '#5a4632', { face: [-side, 0] });
-    prop(r, 'cooler', -r.half + 1.3, r.depth - .4, 2.2, .7, 2.05, '#e9edf0', { stock: ['#d23a2a', '#f2c230', '#e0559a', '#f4f1e6', '#3f8a45', '#8a4b9e'] });
-    r.add(Math.min(1.4, r.half - 1.4), r.depth - 1.5, Math.min(2, r.width - 3.65), .8, .95, WOOD); r.add(Math.min(1.4, r.half - 1.4), r.depth - 1.5, .5, .3, .06, '#d9c9a8', .95, false); r.staff(Math.min(1.4, r.half - 1.4), r.depth - .7, 0, -1);
-    prop(r, 'register', Math.min(2.1, r.half - .7), r.depth - 1.5, .5, .5, .35, DARK, { y: .95, solid: false, face: [0, 1] });
-  },
+  florist,
   // Bicycles: a row of them nose to tail each side, wheels and helmets on the wall, the stand where they are mended.
   bikes(r) {
     r.floor = '#5a5a58'; r.wall = '#e6e6de'; r.light = { color: 0xf4f8ff, power: 76 };

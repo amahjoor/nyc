@@ -363,7 +363,7 @@ export function buildRoom(room, y = 0, { streetView = false } = {}) {
     }
     geometry.dispose();
   };
-  if (room.light?.recessed && !room.finish?.counterService) {
+  if (room.light?.recessed && !room.finish?.counterService && !room.finish?.florist) {
     for (let b = 1.5; b < room.depth; b += 3) for (const side of [-1,1]) {
       const a = side * room.width * .24;
       post(a,b,.085,.014,CEILING-.054,'#95928a');

@@ -27,7 +27,11 @@ export function roomBlockers(room){
     if(!t.solid && !['register','espresso','sodaFountain','blenders','deskMonitor','coffeeBrewer'].includes(t.shape))continue;
     const {a,b,w,d,h,y,shape,face}=t,top=y+h;
     const table=shape==='table'||shape==='readingDesk';
-    if(shape==='bellCart'){
+    if(shape==='floralIsland'){
+      fill(a,b,w-.084,d-.076,.148,.209);
+      fill(a,b,w,d,h-.078,h);
+      for(const s of [-1,1])for(const q of [-1,1])fill(a+s*(w/2-.073),b+q*(d/2-.113),.085,.092,0,h);
+    }else if(shape==='bellCart'){
       // Open above the bags, with a narrow shadow from each upright.
       fill(a,b,w,d,.169,.274);
       fill(a,b,w*.634,d*.79,.27,.882);

@@ -6,7 +6,7 @@ import {hangingLamp} from './room-lamps.js';
 const iron=0x262824,metal=0x9ca19f,paper=0xf2e9cd,warm=0xffedc7;
 const black=0x171d1f;
 
-function cooler(m,f,t,finish,glass,panes){
+export function cooler(m,f,t,finish,glass,panes){
   const {box,rod,point,width:w,depth:d}=f,h=t.h;
   const n=coolerPanels(w),dx=(w-.096)/n;
   const border=finish.grocer==='overnight'?0x25394d:black;
