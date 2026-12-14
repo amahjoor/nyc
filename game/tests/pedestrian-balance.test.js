@@ -104,3 +104,15 @@ test('a loaded foot can catch a stumble or require a recovery and a slower walk'
   }
   assert.equal(results.size,2);
 });
+
+test('a recovery ceiling cannot subtract an existing balance reserve',()=>{
+  const walker={hp:6};
+  loseBalance(walker,1,1);
+  assert.equal(walker.hp,5);
+  loseBalance(walker,2,9);
+  assert.equal(walker.hp,3);
+  loseBalance(walker,2,9.7);
+  assert.equal(walker.hp,1);
+  loseBalance(walker,1,30);
+  assert.equal(walker.hp,2);
+});

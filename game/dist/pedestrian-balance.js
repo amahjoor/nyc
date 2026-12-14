@@ -23,7 +23,11 @@ function profile(actor){
 export function loseBalance(actor,power,now){
   const prior=actor.lastStagger;
   const recovered=prior==null?0:Math.max(0,Math.floor((now-prior)/2.25));
-  actor.hp=Math.max(0,Math.min(3,(actor.hp??3)+recovered)-power);
+  // Three limits passive recovery. A character can arrive with more
+  // balance than that and must keep the unspent portion.
+  const current=actor.hp??3;
+  const regained=Math.min(recovered,Math.max(0,3-current));
+  actor.hp=Math.max(0,current+regained-power);
   actor.lastStagger=now;
   actor.impactStep=(actor.impactStep||0)+1;
 }
