@@ -17,8 +17,12 @@ function loft(outline,print){
   for(const [i,x] of stations.entries()){
     const t=(x-12)/276,lo=outline[2*i],hi=outline[2*i+1];
     const ray=Math.sin(t*Math.PI)**.65;
-    const thickness=(print===3?.105:.144)*ray*(1.19-.7*t)+.005;
-    const spine=Math.min(hi-.5,Math.max(lo+.5,155+(print===1?4:-2)+3*Math.cos(t*5)));
+    const thickness=(print===3?.093:.123)*ray*(1.11-.611*t)+.005;
+    // The eye sits high on the cheek. Turn that portion toward the
+    // overhead light instead of wrapping it behind the gill ridge.
+    const face=Math.max(0,1-Math.abs(x-38)/40);
+    const mid=155+(print===1?4:-2)+3*Math.cos(t*5);
+    const spine=Math.min(hi-.5,Math.max(lo+.5,mid+face*(149.5-mid)));
     const spread=ray*(print===3?31:39)+5;
     for(let k=-3;k<=3;k++){
       const y=k===-3?lo:k===3?hi:spine+Math.sign(k)*Math.min(k<0?spine-lo:hi-spine,spread)*[0,.54,.89][Math.abs(k)];
