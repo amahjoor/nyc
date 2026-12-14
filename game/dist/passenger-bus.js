@@ -28,21 +28,44 @@ export function createScheduledBus(network,service,{kerb,heightAt,model}){
     arrivals[i]=Math.max(earliest,scheduled-Math.max(0,DWELL-scheduledDwell));
     departures[i]=Math.max(scheduled+scheduledDwell,arrivals[i]+DWELL);
   }
-  function shapePoint(d){
-    let lo=0,hi=distances.length-1;
-    while(lo+1<hi){const mid=(lo+hi)>>1;if(distances[mid]<=d)lo=mid;else hi=mid;}
-    const t=clamp((d-distances[lo])/(distances[hi]-distances[lo]||1),0,1);
-    return {x:points[lo][0]+(points[hi][0]-points[lo][0])*t,z:points[lo][1]+(points[hi][1]-points[lo][1])*t};
+  // A trip shape is a polyline. Smooth its corners over roughly three bus
+  // lengths while keeping the surveyed straightaways exactly in place.
+  // The quintic smoothstep blends the two tangents. Its integral gives
+  // the matching position, including when several short bends overlap.
+  const radius=18,segments=[];
+  for(let i=1;i<points.length;i++){
+    const length=distances[i]-distances[i-1];
+    if(length<1e-6)continue;
+    const [x,z]=points[i-1];
+    segments.push({x,z,d:distances[i-1],dx:(points[i][0]-x)/length,dz:(points[i][1]-z)/length});
   }
   function routeFrame(d){
-    const p=shapePoint(d),a=shapePoint(d-3),b=shapePoint(d+3);
-    const angle=Math.atan2(b.x-a.x,b.z-a.z);
+    if(!segments.length)return {x:points[0][0],z:points[0][1],angle:0};
+    let lo=0,hi=segments.length;
+    while(lo+1<hi){const mid=(lo+hi)>>1;if(segments[mid].d<=d)lo=mid;else hi=mid;}
+    const seg=segments[lo];
+    let x=seg.x+(d-seg.d)*seg.dx,z=seg.z+(d-seg.d)*seg.dz,dx=seg.dx,dz=seg.dz;
+    let i=lo;
+    while(i>0 && segments[i].d>d-radius)i--;
+    for(i++;i<segments.length && segments[i].d<d+radius;i++){
+      const v=segments[i],u=segments[i-1],t=Math.abs(v.d-d)/radius;
+      const position=radius*(1-t)**4*(t*t+4*t+5)/32;
+      const slope=(v.d>d?1:-1)*(16-30*t+20*t**3-6*t**5)/32;
+      x+=position*(v.dx-u.dx);z+=position*(v.dz-u.dz);
+      dx+=slope*(v.dx-u.dx);dz+=slope*(v.dz-u.dz);
+    }
+    const angle=Math.atan2(dx,dz);
     // GTFS shapes commonly trace the road centre. Stay in the right lane.
-    return {x:p.x-1.65*Math.cos(angle),z:p.z+1.65*Math.sin(angle),angle};
+    return {x:x-1.65*Math.cos(angle),z:z+1.65*Math.sin(angle),angle};
+  }
+  const calls=new Map();
+  function callPoint(i){
+    if(!calls.has(i))calls.set(i,routeFrame(along[i]));
+    return calls.get(i);
   }
   const docks=new Map();
   function dock(i){
-    const stop=stops[i],onRoute=routeFrame(along[i]);
+    const stop=stops[i],onRoute=callPoint(i);
     if(docks.has(i))return docks.get(i);
     const edge=kerb(stop.x,stop.z,onRoute.angle);
     const curbAngle=edge?Math.atan2(-edge.nz,edge.nx):onRoute.angle;
@@ -59,9 +82,10 @@ export function createScheduledBus(network,service,{kerb,heightAt,model}){
     const point=routeFrame(distance);
     // Ease off the curb and back into the berth over the last bus lengths.
     for(const [index,weight] of [[i,1-t],[i+1,t]]){
-      const w=clamp(1-(1-weight)*Math.max(2,span/22),0,1);
+      const u=clamp(1-(1-weight)*Math.max(2,span/30),0,1);
+      const w=u*u*(3-2*u);
       if(!w)continue;
-      const berth=dock(index),onRoute=routeFrame(along[index]);
+      const berth=dock(index),onRoute=callPoint(index);
       point.x+=(berth.x-onRoute.x)*w;point.z+=(berth.z-onRoute.z)*w;
       point.angle+=turnBetween(point.angle,berth.angle)*w;
     }
@@ -73,22 +97,21 @@ export function createScheduledBus(network,service,{kerb,heightAt,model}){
       const frame=dock(i);
       return {...frame,y:heightAt(frame.x,frame.z)};
     },
-    update(clock,occupied=false){
+    // A look ahead at the shape must never advance a stop or acknowledge
+    // a passenger request. Only update commits the accepted trip time.
+    sample(clock,occupied=false){
       const now=busClock(clock,base);
-      this.finished=now>departures[last]+2 && !occupied;
       let i=clamp(this.index,0,last);
       while(i>0 && now<arrivals[i])i--;
       while(i<last && now>=arrivals[i+1])i++;
-      if(this.requested && i>=this.requestIndex){this.requested=false;this.requestIndex=undefined;}
-      this.index=i;
       const terminal=i===last, start=arrivals[i],end=departures[i];
-      this.docked=now>=start && (now<=end || terminal && occupied);
+      const docked=now>=start && (now<=end || terminal && occupied);
       let frame;
       if(i===0 && now<start){
         frame=dock(i);
         const d=Math.min(80,(start-now)**2*.35);
         frame={...frame,x:frame.x-d*Math.sin(frame.angle),z:frame.z-d*Math.cos(frame.angle)};
-      }else if(this.docked || terminal)frame=dock(i);
+      }else if(docked || terminal)frame=dock(i);
       else{
         const f=clamp((now-end)/(arrivals[i+1]-end||1),0,1);
         // Short acceleration and braking ramps meet the scheduled call at rest.
@@ -96,7 +119,17 @@ export function createScheduledBus(network,service,{kerb,heightAt,model}){
         const t=f<ramp?f*f/(2*ramp*(1-ramp)):f>1-ramp?1-(1-f)**2/(2*ramp*(1-ramp)):(f-ramp/2)/(1-ramp);
         frame=interpolate(i,t);
       }
-      this.door=this.docked?clamp(Math.min(now-start,terminal&&occupied?1:end-now)/BUS_DOOR_SECONDS,0,1):0;
+      return {now,i,docked,frame};
+    },
+    update(clock,occupied=false){
+      const {now,i,docked,frame}=this.sample(clock,occupied);
+      const terminal=i===last,start=arrivals[i],end=departures[i];
+      this.clock=now;
+      this.finished=now>departures[last]+2 && !occupied;
+      if(this.requested && i>=this.requestIndex){this.requested=false;this.requestIndex=undefined;}
+      this.index=i;
+      this.docked=docked;
+      this.door=docked?clamp(Math.min(now-start,terminal&&occupied?1:end-now)/BUS_DOOR_SECONDS,0,1):0;
       this.frame={...frame,y:heightAt(frame.x,frame.z)};
       this.canBoard=this.door>=.98 && !terminal && !pattern.noBoard.has(i);
       this.canExit=this.door>=.98 && !pattern.noExit.has(i);

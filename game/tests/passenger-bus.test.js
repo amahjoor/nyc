@@ -29,6 +29,22 @@ test('a scheduled bus opens its front door at the curb, takes the mapped bend, a
   bus.update(275);assert.ok(bus.finished);
 });
 
+test('sampling a future bend does not consume a request and the heading has no sharp corner',()=>{
+  const bus=schedule();
+  bus.requested=true;bus.requestIndex=1;
+  const here=bus.frame;
+  let prev=bus.sample(102).frame;
+  for(let i=1;i<900;i++){
+    const next=bus.sample(102+i*.1).frame;
+    const turn=next.angle-prev.angle;
+    assert.ok(Math.abs(Math.atan2(Math.sin(turn),Math.cos(turn)))<.06);
+    prev=next;
+  }
+  assert.equal(bus.index,0);assert.equal(bus.frame,here);
+  assert.equal(bus.requested,true);
+  assert.equal(bus.sample(bus.arrivals[1]).i,1);
+});
+
 test('tapping charges once, skipping settles once, and riders can walk through the rear door at a stop',()=>{
   for(const tap of [false,true]){
     const bus=schedule(),p={angle:0,velocityX:0,velocityZ:0};
