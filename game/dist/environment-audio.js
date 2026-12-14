@@ -1,5 +1,25 @@
 const unit = value => Math.max(0, Math.min(1, value));
 
+// Openings in a shop or vehicle admit the same outside mix for passing
+// traffic, voices and weather. Keep the shop's distance attenuation past the sill.
+export function streetTransmission(sim) {
+  const p = sim.player;
+  const enclosed = sim.room || sim.subway?.enclosed || sim.subway?.journey?.aboard;
+  if (p.water && p.y + 1.4 < p.water.level) return { enclosed, underwater:true, cutoff:580, gain:.15 };
+  if (enclosed) {
+    const frame = sim.doorway?.plan;
+    const distance = frame ? Math.hypot(frame.x - p.x, frame.z - p.z) : 0;
+    const door = unit(Math.abs(sim.doorway?.door?.angle || 0)) / (1 + distance * .12);
+    return { enclosed, cutoff:1100 + door * 5700, gain:.13 + door * .32 };
+  }
+  if (p.mode === 'drive' || p.mode === 'passenger') {
+    const car = sim.vehicle || sim.cars.find(item => item.id === p.vehicleId);
+    const open = unit(Math.max(car?.doorOpen || 0, car?.missingDoors ? 1 : car?.brokenGlass || car?.shotGlass ? .62 : 0));
+    return { cutoff:3200 + open * 8400, gain:.62 + open * .32 };
+  }
+  return { cutoff:16000, gain:1 };
+}
+
 function whiteNoise(context) {
   const buffer = context.createBuffer(1, context.sampleRate * 3, context.sampleRate);
   const samples = buffer.getChannelData(0);

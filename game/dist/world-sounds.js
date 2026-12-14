@@ -1,3 +1,4 @@
+import { streetTransmission } from './environment-audio.js';
 import { advanceEngine } from './engine-motion.js';
 import { exchanges, pedestrianSituation, situations, streetLines } from './street-reactions.js';
 import { vehicleHorn, hornGestures } from './vehicle-horns.js';
@@ -1084,31 +1085,9 @@ export class WorldSounds {
     this.playing = playing;
     this.footing = footing;
     const p = sim.player;
-    const enclosed = sim.room || sim.subway?.enclosed || sim.subway?.journey?.aboard;
-    const frame = sim.doorway?.plan;
-    const fromDoor = frame ? Math.hypot(frame.x - p.x, frame.z - p.z) : 0;
-    const door = Math.min(1, Math.abs(sim.doorway?.door?.angle || 0)) / (1 + fromDoor * 0.12);
-    const cabin = p.mode === 'drive' || p.mode === 'passenger';
-    const car = cabin ? sim.vehicle || sim.cars.find(item => item.id === p.vehicleId) : null;
-    const cabinOpen = Math.min(
-      1,
-      Math.max(car?.doorOpen || 0, car?.missingDoors ? 1 : car?.brokenGlass || car?.shotGlass ? 0.62 : 0),
-    );
-    const underwater = p.water && p.y + 1.4 < p.water.level;
-    this.streetCutoff = underwater
-      ? 580
-      : enclosed
-        ? 1100 + door * 5700
-        : cabin
-          ? 3200 + cabinOpen * 8400
-          : 16000;
-    this.streetLevel = underwater
-      ? 0.15
-      : enclosed
-        ? 0.13 + door * 0.32
-        : cabin
-          ? 0.62 + cabinOpen * 0.32
-          : 1;
+    const { enclosed, underwater, cutoff, gain } = streetTransmission(sim);
+    this.streetCutoff = cutoff;
+    this.streetLevel = gain;
     this.fallContact(p);
     this.feet(sim, time, stepCount);
     if (this.heldHorn && (!playing || p.mode !== 'drive' || sim.vehicle !== this.heldHorn.car ||
