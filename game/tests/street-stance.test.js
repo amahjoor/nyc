@@ -22,6 +22,8 @@ import { fittingStock, fittedLook } from '../dist/shop-stock.js';
 import { createHuman } from '../dist/human.js';
 import { DEFAULT_PERSON } from '../dist/human-designs.js';
 import { lookOf } from '../dist/human-looks.js';
+import { fringeSurface, forelocks } from '../dist/fringe.js';
+import { mulberry } from '../dist/human-looks.js';
 import { surfaceLocks } from '../dist/hair-locks.js';
 import { browMask } from '../dist/brow-fit.js';
 import { HEAD_UV,PORTRAIT } from '../dist/face-detail.js';
@@ -485,6 +487,27 @@ test('barber and salon fit the same tapered cuts to the head and moving nape',as
         for(let k=0;k<3;k++)assert.ok(Math.abs(hair.position[i*3+k]-hair.position[other*3+k])<.0001);
       }
     }
+  }
+});
+
+test('the hairline tracks the front surface of bangs, plaits and both part directions',async()=>{
+  for(const hair of ['braid01','littleright_bobcut_hair','toigo_blunt_bob_with_bangs','ponytail01','bob02']){
+    const design=outfit({sex:1,age:24,height:1.68,hair});
+    await human.ready(design.wear);
+    const {pieces,marks}=human.build(design,{detail:'near'});
+    const cut=pieces.find(p=>p.kind==='hair');
+    const surface=fringeSurface(cut,marks);
+    assert.ok(!fringeSurface(cut,marks,()=>0).edge.some(Boolean));
+    const out={vertices:[],normals:[],triangles:[],uv:[],roots:[],joints:[],weights:[]};
+    forelocks(cut,marks,out,160,surface,mulberry(44));
+    assert.ok(out.triangles.length>24*32 && out.triangles.length<=24*160);
+    for(let i=0;i<out.roots.length;i++){
+      const root=out.roots[i];
+      assert.ok(out.vertices[i*3+1]>marks.eye_l[1]+surface.unit*6);
+      assert.ok(Math.abs(Math.hypot(...out.normals.slice(3*i,3*i+3))-1)<1e-4);
+      assert.deepEqual(out.weights.slice(4*i,4*i+4),Array.from(cut.skinWeight.slice(4*root,4*root+4)));
+    }
+    assert.ok(surfaceLocks(cut,marks).index.length/3<=3370);
   }
 });
 

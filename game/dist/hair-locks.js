@@ -1,6 +1,8 @@
 // A close-range layer over the fitted short haircut. One indexed mesh on
 // the head bone. The solid cut underneath remains visible between locks.
 import * as THREE from './vendor/three.module.min.js';
+import { forelocks, partDirection, fringeSurface } from './fringe.js';
+import { paintedShine } from './hair-tone.js';
 import { mulberry } from './human-looks.js';
 
 const {sin,cos,PI}=Math;
@@ -252,6 +254,8 @@ export function surfaceLocks(cut,marks,opacity) {
   const scale=THREE.MathUtils.clamp(Math.abs(eyeX)/.03,.65,1.4);
   const crop=Boolean(cut.groom) || id.startsWith('short') || id.includes('hair_02') || id.includes('messy');
   const curls=id==='afro01'||cut.groom==='curl',braid=id.includes('braid')||id.includes('bun');
+  const loose=paintedShine(id),part=partDirection(id);
+  const surface=loose&&fringeSurface(cut,marks,opacity);
   const pieces=curls?230:braid?135:crop?218:236;
   const steps=curls?7:5;
   const random=mulberry((id.length+id.charCodeAt(1))*3167),jitter=()=>(random()-.5)*2;
@@ -291,6 +295,15 @@ export function surfaceLocks(cut,marks,opacity) {
     const sweep=x<.022?-.84:.84;
     T.set(sweep*top+.09*jitter(),-1+top*.72,-.11+top*(front*1.66-.78));
     if(!crop&&front>.6&&h<.084)T.set(sweep*1.18,-.60,-.33);
+    if(loose){
+      if(part && front>.31 && x*part>-.046){
+        T.set(part*(.53+front*.68),-.63+top*.21,-.49+front*.24);
+      }else if(id.includes('bangs') && front>.57){
+        T.set(x*3+.074*jitter(),-.92,.17+top*.83);
+      }else{
+        T.set(Math.sign(x)*top*.68,-1+top*.58,-.25+top*(front*1.57-.41));
+      }
+    }
     if(cut.groom==='swept' && front>.24)T.set(x>.025?.66:-.51,.44,-.65);
     if(curls)T.set(jitter(),jitter(),jitter());
     if(cut.groom && (h<.031 || (cut.groom==='crop' && h<.067)))continue;
@@ -300,8 +313,13 @@ export function surfaceLocks(cut,marks,opacity) {
     B.crossVectors(T,N).normalize();
     const length=scale*(curls?.015:cut.groom==='crop'?.013:braid?.020:crop?.029:.041)*(.91+.31*jitter());
     const height=scale*(curls?.011:cut.groom==='crop'?.0045:braid?.0055:.0062)*(.98+.41*jitter());
-    const width=scale*(curls?.0019:.00105)*(.94+.31*jitter());
+    const width=scale*(curls?.0019:loose?.00057:.00105)*(.94+.31*jitter());
     const phase=random()*PI*2,spin=jitter(),start=out.length/3;
+    if(surface){
+      if(!surface.covered(root.x,root.y,root.z))continue;
+      p.copy(root).addScaledVector(T,length*.78);
+      if(!surface.covered(p.x,p.y,p.z))continue;
+    }
     const coil=curls && cut.groom ? scale*(.0042+.00125*jitter()) : 0;
     const from=(u>v&&u>w)?ia:v>w?ib:ic;
     for(let k=0;k<=steps;k++){
@@ -344,6 +362,7 @@ export function surfaceLocks(cut,marks,opacity) {
   const room=3370-triangles.length/3;
   const buffer={vertices:out,uv,normals,triangles,joints,weights,roots};
   if(cut.grid)clippedRoots(cut,buffer,Math.min(Math.floor(room/6),318),scale);
+  else if(loose)forelocks(cut,marks,buffer,Math.min(Math.floor(room/8),231),surface,random);
   else fringe(cut,marks,buffer,Math.min(Math.floor(room/8),162),opacity);
   if(!triangles.length)return null;
   return {kind:'hair',groom:cut.groom,id:'comb-'+id,position:Float32Array.from(out),normal:Float32Array.from(normals),

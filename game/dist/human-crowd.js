@@ -264,7 +264,8 @@ function addLocks(context,placed,pieces,marks,look,shade){
   const cut=pieces.find(p=>p.kind==='hair');
   if(!cut||!marks)return;
   let opacity;
-  if(cut.id==='short02'){
+  const loose=paintedShine(cut.id);
+  if(cut.id==='short02'||loose){
     const {remap}=placed.get('hair/'+cut.id),[x,y,w,h]=CELLS.hair;
     const pixels=context.getImageData(x,y,w,h).data;
     opacity=(u,v)=>{
@@ -283,13 +284,13 @@ function addLocks(context,placed,pieces,marks,look,shade){
       value+=texels[j]*a;alpha+=a;
     }
     if(!alpha)continue;
-    const light=.56+value/(alpha*134);
+    const light=loose?.3+value/(alpha*212):.56+value/(alpha*134);
     for(let k=0;k<3;k++)data.data[4*i+k]=encode(ink[k]*light);
     data.data[4*i+3]=Math.min(255,Math.round(alpha*.34));
   }
   context.putImageData(data,x,y);
   const tone=shade?.get(cut);
-  if(tone)shade.set(card,Uint8Array.from(card.roots,i=>tone[i]*.65));
+  if(tone)shade.set(card,Uint8Array.from(card.roots,i=>loose?Math.min(255,71+tone[i]*.86):tone[i]*.65));
   placed.set('hair/'+card.id,{cell:COMB,remap:(u,v)=>[(x+1+u*(w-2))/ATLAS,(y+1+v*(h-2))/ATLAS]});
   return card;
 }
