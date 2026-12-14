@@ -378,7 +378,51 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
     place.y+=height*.13*Math.sin(angle);
   }
 
-  const bodyBlocked = (person, x, z) => blocked(x, z, person.y, pedestrianRadius(person));
+  // A stopped driver occupies the same space as a parked car. Walkers
+  // check many possible footsteps, so bin the actual body footprints once
+  // before placing new people or choosing a way around a blocked sidewalk.
+  const stopped=new Map(),buckets=[];
+  const cell=(i,j)=>i*65536+j;
+  function indexTraffic(cars,player){
+    for(const values of stopped.values()){values.length=0;buckets.push(values);}
+    stopped.clear();streetVehicles.length=underWay.length=0;
+    const insert=car=>{
+      const motion=vehicleMotion(car);
+      if(motion.speed>=1)underWay.push(motion);
+      if(car.mode==='skate')return;
+      streetVehicles.push(motion);
+      if(motion.speed>=1.4)return;
+      const design=car.identity?.asset?.design;
+      motion.l=(design?.L||4.6)*.5;motion.w=(design?.W||1.9)*.5;
+      const reach=Math.hypot(motion.l,motion.w)+.52;
+      for(let i=Math.floor((car.x-reach)/8);i<=Math.floor((car.x+reach)/8);i++){
+        for(let j=Math.floor((car.z-reach)/8);j<=Math.floor((car.z+reach)/8);j++){
+          const key=cell(i,j);
+          let values=stopped.get(key);
+          if(!values)stopped.set(key,values=buckets.pop()||[]);
+          values.push(motion);
+        }
+      }
+    };
+    for(const car of cars)insert(car);
+    if(player?.mode==='skate' || player?.mode==='drive' &&
+       !cars.some(car=>car===player || player.vehicleId!=null && car.id===player.vehicleId))insert(player);
+  }
+  function bodyBlocked(person,x,z){
+    const r=pedestrianRadius(person);
+    const vehicles=stopped.get(cell(Math.floor(x/8),Math.floor(z/8)));
+    if(vehicles)for(const {car,sin,cos,w,l} of vehicles){
+      if(!trafficAtHeight(car,person.y))continue;
+      const dx=x-car.x,dz=z-car.z;
+      const clearance=Math.max(Math.abs(dx*cos-dz*sin)-w,Math.abs(dx*sin+dz*cos)-l);
+      if(clearance>=r)continue;
+      // If the driver has just rolled into the walker's space, allow
+      // steps which reduce the overlap. Never spawn a body in the cabin.
+      const px=person.x-car.x,pz=person.z-car.z;
+      if(clearance<=Math.max(Math.abs(px*cos-pz*sin)-w,Math.abs(px*sin+pz*cos)-l)+.000001)return true;
+    }
+    return blocked(x,z,person.y,r);
+  }
   function pauseOnPlaza(person) {
     person.state='rest';
     person.wait=18+random()*36;
@@ -718,17 +762,11 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
     if(isRoad===assumedRoad || run.plaza || ahead<2.5 || person.age<(person.roadRetryAt||0))return false;
     person.roadRetryAt=person.age+2;
     const nearby=neighbours.around(person,12,[]);
-    const parked=streetVehicles.filter(({car,speed})=>speed<.15 && (car.parked || car._kerb) &&
-      Math.abs(car.x-person.x)<15 && Math.abs(car.z-person.z)<15 && trafficAtHeight(car,person.y));
     const probe={x:0,y:person.y,z:0,look:person.look};
     const blocked=(x,z)=>{
       if(!onCurbRoute(person,x,z))return true;
       probe.x=x;probe.z=z;
-      return !hasStandingRoom(probe,nearby) || parked.some(motion=>{
-        const {car}=motion;
-        return vehicleSweepsPath(motion,x,z,0,0,0,0,(car.identity?.asset?.design?.W??1.9)/2+.35,
-          (car.identity?.asset?.design?.L??4.6)/2+.35);
-      });
+      return !hasStandingRoom(probe,nearby);
     };
     for(const reach of [5,8]){
       const at=along(run,s+way*Math.min(reach,ahead-.35)), lane=Math.min(.6,run.depth/2);
@@ -1329,42 +1367,85 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
   const canDodge = person => !person.reaction && !person.grappled && !person.sitting &&
     ['walk','wait','rest','cross','flee'].includes(person.state);
 
-  function dodgeSpace(person,x,z) {
-    if(person.roadDetour && isRoad(person.x,person.z))return onCurbRoute(person,x,z);
+  function dodgeSpace(person,x,z,urgent=false) {
+    if(person.run && !person.run.plaza && person.state!=='cross' &&
+        (urgent && isRoad!==assumedRoad || person.roadDetour && isRoad(person.x,person.z)))return onCurbRoute(person,x,z);
     if(person.run && person.state!=='cross')return sidewalkBounds(person,along(person.run,person.s))(x,z);
     return !bodyBlocked(person,x,z);
   }
 
+  // A near miss warrants a single step back. When a car actually sweeps
+  // through the walker's lane, compare the two exits, including the time
+  // needed to clear the bumper and the space taken up by other traffic.
+  function escapeStep(person,motion,others,side,length,width,ahead,urgent){
+    const {car,speed}=motion,skate=car.mode==='skate';
+    const ux=motion.vx/speed,uz=motion.vz/speed,sign=side>=0?1:-1;
+    const seconds=clamp((ahead-length)/speed,.12,1.15);
+    const radius=pedestrianRadius(person);
+    const pace=urgent?clamp(3.86+((person.look.pace||1.35)-1.35)*.67,3.48,4.46):skate?2.5:2.89;
+    const dodge={until:urgent?1.12:.65,age:0,pace,urgent,source:car};
+    let best=.08;
+    for(const dir of urgent?[sign,-sign]:[sign]){
+      const desired=urgent?clamp(width+.41-dir*side,.73,2.51):skate ? .72:1.1;
+      for(const slope of urgent?[0,.42,-.42,.76,-.76]:[0,.6,-.6]){
+        const across=Math.sqrt(1-slope*slope)*dir;
+        const dx=uz*across+ux*slope,dz=-ux*across+uz*slope;
+        const reach=clearTravel(person,dx,dz,desired/Math.abs(across),others);
+        if(reach<.21)continue;
+        let travel=0;
+        // Probe at intervals smaller than a leg so a long side step
+        // cannot cut through a parked bicycle or the edge of a table.
+        const samples=Math.ceil(reach/.255);
+        for(let i=1;i<=samples;i++){
+          const d=reach*i/samples;
+          if(!dodgeSpace(person,person.x+dx*d,person.z+dz*d,urgent))break;
+          travel=d;
+        }
+        if(travel<.21)continue;
+        const x=person.x+dx*travel,z=person.z+dz*travel;
+        const duration=travel/pace+.075;
+        const time=clamp(seconds+travel*slope/speed,.05,duration);
+        const clearance=Math.abs(side+across*travel);
+        const early=Math.abs(side+across*travel*(time/duration));
+        const score=Math.min(width+.34,early)+Math.min(width+.34,clearance)*.58
+          -Math.abs(slope)*.17-duration*.36+(dir===sign ? .06:0);
+        if(score<=best || clearance<Math.abs(side)+.1)continue;
+        let free=true;
+        for(const other of streetVehicles){
+          if(other.car===car || !trafficAtHeight(other.car,person.y) ||
+            Math.abs(other.car.x-x)>5+other.speed || Math.abs(other.car.z-z)>5+other.speed)continue;
+          const design=other.car.identity?.asset?.design;
+          if(vehicleSweepsPath(other,person.x,person.z,x-person.x,z-person.z,duration,0,
+              (design?.W??1.9)*.5+radius,(design?.L??4.6)*.5+radius)){
+            free=false;break;
+          }
+        }
+        if(!free)continue;
+        best=score;dodge.x=x;dodge.z=z;
+        dodge.until=clamp(duration+.28,.52,1.16);
+      }
+    }
+    return dodge;
+  }
+
   function warnOfApproach(person,motion,others) {
-    if(person.scare>0 || !canDodge(person))return;
+    if(person.trafficDodge || !canDodge(person))return;
     const {car,vx,vz,speed}=motion, skate=car.mode==='skate';
     if(speed<(skate ? 1.8 : 2) || !trafficAtHeight(car,person.y) ||
         (skate && car.y>person.y+(person.look.height||1.72)))return;
     const dx=person.x+person.shove[0]-car.x,dz=person.z+person.shove[1]-car.z;
     const ux=vx/speed,uz=vz/speed,ahead=dx*ux+dz*uz,side=dx*uz-dz*ux;
     const length=skate ? .6 : (car.identity?.asset?.design?.L??4.6)/2+.35;
-    const width=(skate ? .34 : (car.identity?.asset?.design?.W??1.9)/2)+pedestrianRadius(person)+(skate ? .48 : .85);
-    const notice=skate ? .65 : .95;
-    if(ahead<-.35 || ahead>length+speed*notice || Math.abs(side)>length+width) return;
-    if(!vehicleSweepsPath(motion,person.x+person.shove[0],person.z+person.shove[1],
-      (person.gaitX||0)*notice,(person.gaitZ||0)*notice,notice,0,width,length))return;
-    const sideAway=side>=0?1:-1;
-    const directions=[[uz*sideAway,-ux*sideAway],[uz*sideAway*.8+ux*.6,-ux*sideAway*.8+uz*.6],
-      [uz*sideAway*.8-ux*.6,-ux*sideAway*.8-uz*.6]];
-    if(person.roadDetour){
-      const at=along(person.run,person.s), inward=-at.nx*uz+at.nz*ux;
-      if(inward*sideAway>0)directions.unshift([-at.nx,-at.nz]);
-    }
+    const width=(skate ? .34 : (car.identity?.asset?.design?.W??1.9)/2)+pedestrianRadius(person);
+    const notice=skate ? .65 : 1.25;
+    if(ahead<-.35 || ahead>length+speed*notice || Math.abs(side)>length+width+1) return;
+    const mx=(person.gaitX||0)*notice,mz=(person.gaitZ||0)*notice;
+    const x=person.x+person.shove[0],z=person.z+person.shove[1];
+    const urgent=!skate && vehicleSweepsPath(motion,x,z,mx,mz,notice,0,width+.14,length);
+    if(!urgent && (person.scare>0 || !vehicleSweepsPath(motion,x,z,mx,mz,notice,0,width+(skate ? .48:.85),length)))return;
+    if(urgent && person.scare>1.8)return;
     person.scare=skate?1.5:2.3;
-    person.trafficDodge={until:.65};
-    for(const [xDir,zDir] of directions){
-      const step=clearTravel(person,xDir,zDir,skate ? .72 : 1.1,others);
-      const x=person.x+xDir*step,z=person.z+zDir*step;
-      if(step<.25 || !dodgeSpace(person,x,z) || !dodgeSpace(person,(person.x+x)/2,(person.z+z)/2))continue;
-      Object.assign(person.trafficDodge,{x,z});
-      break;
-    }
-    person.heading=Math.atan2(-dx,-dz);
+    person.trafficDodge=escapeStep(person,motion,others,side,length,width,ahead,urgent);
     show(person,'flinch',true);
     scares++;
   }
@@ -1373,10 +1454,19 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
     const dodge=person.trafficDodge;
     if(!dodge || !dt)return false;
     if(!canDodge(person)){person.trafficDodge=null;return false;}
-    dodge.until-=dt;
+    dodge.until-=dt;dodge.age+=dt;
     const heading=person.heading;
-    if(dodge.x!==undefined)walkTowards(person,dodge.x,dodge.z,2.8*dt,others,(x,z)=>dodgeSpace(person,x,z));
-    person.heading=heading;
+    let turn=Math.atan2(dodge.source.x-person.x,dodge.source.z-person.z);
+    if(dodge.x!==undefined){
+      const moving=Math.hypot(dodge.x-person.x,dodge.z-person.z)>.075;
+      const pace=dodge.pace*clamp(.25+dodge.age*6,.25,1);
+      walkTowards(person,dodge.x,dodge.z,pace*dt,others,(x,z)=>dodgeSpace(person,x,z,dodge.urgent));
+      if(dodge.urgent && moving && dodge.age>.117){
+        if(person.clip==='flinch')person.once=false;
+        turn=person.heading;
+      }
+    }
+    person.heading=heading+Math.atan2(Math.sin(turn-heading),Math.cos(turn-heading))*(1-Math.exp(-dt*13));
     person.steerX=person.steerZ=person.forwardPace=0;
     if(person.run)person.s=projectRun(person.run,person.x,person.z).s;
     person.age+=dt;
@@ -1740,6 +1830,7 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
       for (const body of extraBodies) neighbours.put(body);
       for (const officer of context.officers || []) neighbours.put(officer);
       if (player?.mode === 'walk' || player?.mode === 'skate') neighbours.put(player);
+      indexTraffic(context.cars||[],player);
       balanceTimer -= dt;
       if (!context.replica && balanceTimer <= 0 && walks.length) {
         balanceTimer = .35;
@@ -1818,21 +1909,6 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
       damage = 0; counterblow=null; threats.length = 0; struck.length = 0; bumps.length = 0; scares = 0; figures?.begin(dt,player,context.rain);
       const gaitEase=1-Math.exp(-dt*12);
       for (let i = people.length - 1; i >= 0; i--) if (people[i].gone || (people[i].robbery && Math.hypot(people[i].x-focus.x,people[i].z-focus.z) > range+70)) people.splice(i, 1);
-      streetVehicles.length=underWay.length=0;
-      if(dt>0 && people.length){
-        const cars=context.cars || [];
-        for(const car of cars){
-          const motion=vehicleMotion(car);
-          streetVehicles.push(motion);
-          if(motion.speed>=1)underWay.push(motion);
-        }
-        if(player?.mode==='skate' || player?.mode==='drive' &&
-            !cars.some(car=>car===player || (player.vehicleId!=null && car.id===player.vehicleId))){
-          const motion=vehicleMotion(player);
-          if(motion.speed>=1)underWay.push(motion);
-          if(player.mode==='drive')streetVehicles.push(motion);
-        }
-      }
       for (let i = 0; i < people.length; i++) {
         const person = people[i];
         if (person.y == null) person.y = heightAt(person.x, person.z);
@@ -1853,7 +1929,7 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
           if (!person.visit && !person.run && !person.robbery && !person.driverCar) { if (nearestRun(person.x, person.z)) rejoin(person); else person.gone = true; }
         }
         else if (fighting) {
-          combat(person, dt, player, others);
+          if(person.state!=='flee' || !stepTrafficDodge(person,dt,others))combat(person, dt, player, others);
           if (person.state === 'fight' || person.state === 'down') threats.push({ x: person.x, z: person.z, kind: person.state === 'down' ? 'down' : 'fight' });
         } else {
           if (stepTrafficDodge(person,dt,others)) {

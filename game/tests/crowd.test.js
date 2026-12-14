@@ -722,6 +722,57 @@ test('near misses from a car or skateboard make a walker flinch and move clear',
   }
 });
 
+test('a car stopped across a sidewalk diverts a walker, including vehicles with a driver still inside',()=>{
+  for(const [parked,y] of [[true,0],[false,0],[true,7]]){
+    const {crowd,walker,frame,step}=sidewalk(4.5);
+    try{
+      const person=walker(14,1,1.52,1.1);
+      const car={id:'stopped',x:.84,z:19,y,speed:0,angle:0,parked,controlled:!parked};
+      frame.cars=[car];
+      let width=0;
+      for(let i=0;i<300;i++){
+        step(1/30);
+        if(Math.abs(person.z-car.z)<2.31){
+          if(y===0)assert.ok(person.x-car.x>1.21,'shoulder clears door');
+          width=Math.max(width,person.x);
+        }
+      }
+      assert.equal(width>2,y===0);
+      assert.ok(person.z>23,'keeps walking after the parked car');
+    }finally{crowd.dispose();}
+  }
+});
+
+test('a driver crossing the curb makes walkers choose the clear side and return after it passes',()=>{
+  for(const hz of [12,30,60])for(const obstacle of ['table','parked','wall']){
+    const blocked=(x,z,y,r=0)=>obstacle==='table' && x+r>1.58 && z>22 && z<29;
+    const {crowd,walker,frame,step}=sidewalk(obstacle==='wall'?2.06:4.8,0,blocked,60,x=>x<0);
+    try {
+      const person=walker(25,1,1.42,.91);
+      const car={id:'passing',controlled:true,x:.82,z:15.3,y:0,speed:7,velocityX:0,velocityZ:7,angle:0};
+      frame.cars=[car];
+      if(obstacle==='parked')frame.cars.push({id:'parked',parked:true,x:-1.47,y:0,z:25,angle:0});
+      let min=person.x,max=person.x;
+      const heading=person.heading;
+      for(let i=0;i<hz*5;i++){
+        car.z+=7/hz;
+        step(1/hz);
+        if(i===0){
+          assert.ok(person.trafficDodge?.urgent);
+          assert.ok(Math.abs(person.heading-heading)<Math.PI-.02);
+        }
+        if(i<hz*1.5){
+          min=Math.min(person.x,min);max=Math.max(person.x,max);
+        }
+        assert.equal(crowd.struck.length,0,obstacle+' at '+hz+'Hz');
+      }
+      if(obstacle==='parked')assert.ok(min>=0 && max>2.1);
+      else assert.ok(min<-.46 && max<1.4,'the short side is blocked');
+      assert.ok(person.x>.15 && person.z>26.5 && person.state==='walk','returns to the sidewalk');
+    }finally{crowd.dispose();}
+  }
+});
+
 test('walkers anticipate a runner, leave room and ease back into their own lane',()=>{
   for(const hz of [12,60])for(const way of [-1,1]){
     const {frame,crowd,walker,step}=sidewalk(2.45);
