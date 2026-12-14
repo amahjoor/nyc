@@ -153,7 +153,9 @@ export function menuFor(place) {
   const extras=offered(menu,place).map(([name, price, effect]) => ({ name, price, effect }));
   const replaced = new Set(['Haircut','Haircut and style','T-shirt','Sneakers','Silver ring']);
   if(groceryStore(place))return [...Object.values(groceries).map(p=>({name:p.name,price:groceryPrice(place,p),effect:p.effect,product:p.id})),...extras.filter(i=>!['Bottle of water','Fruit','Bag of groceries'].includes(i.name))];
-  return [...stock.map(item=>({effect:'gift',...item})), ...extras.filter(item=>!stock.length || !replaced.has(item.name))];
+  const goods=stock.map(item=>({effect:'gift',...item}));
+  if(place.kind==='books')return [...extras,...goods];
+  return [...goods, ...extras.filter(item=>!stock.length || !replaced.has(item.name))];
 }
 // The kitchen pass, server and table all show the same preparation.
 export const plateStyle=name=>dishStyle(name)||'entree';

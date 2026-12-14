@@ -1,0 +1,39 @@
+import { jackets } from './book-catalog.js';
+import { placeSeed } from './places.js';
+
+// Each quartet has its own mix of subjects. Choose the jacket and edition
+// at the same address for the front display, the till and returning visits.
+const subjects={
+  corner:[0,1,2,3], stacks:[0,8,4,9], study:[4,5,6,7],
+  picture:[12,13,14,15], gallery:[8,9,10,11], cafe:[3,11,1,10]
+};
+export function bookseller(place){
+  const title=place.registeredName||place.name||'';
+  if(/myster|crime|detective|thriller/i.test(title))return 'study';
+  if(/wonder|magic|child|kids?|storybook|picture book|comic|manga/i.test(title))return 'picture';
+  if(/housing works|caf[eé]|coffee|tea room|wine bar/i.test(title))return 'cafe';
+  if(/dashwood|mcnally|photo|art\b|design|printed matter|gallery|architect|rizzoli|museum/i.test(title))return 'gallery';
+  if(/strand|barnes|bargain|outlet|discount|used books|warehouse/i.test(title))return 'stacks';
+  if(/three lives|community|bookshop|bookseller/i.test(title))return 'corner';
+  return Object.keys(subjects)[(placeSeed(place)>>>3)%6];
+}
+
+export function frontTable(place){
+  const row=subjects[bookseller(place)],seed=placeSeed(place);
+  const start=(seed>>>10)%4;
+  return row.map((_,i)=>{
+    const subject=row[(i+start)%4];
+    // Always leave two illustrated covers at eye level.
+    return subject+16*((seed>>>(14+3*i))%(i<2?2:3));
+  });
+}
+
+function volume(id){
+  const {title,author}=jackets[id];
+  return {sku:'folio-'+id,name:title,author,price:[19,24,16,22][Math.floor(id%16/4)]+(id>=32?8:0),model:'book',jacket:id};
+}
+
+export function booksForSale(place){
+  const all=typeof place==='string'||(place.id==null && !place.name && !place.registeredName && place.x==null);
+  return all?jackets.map(({id})=>volume(id)):frontTable(place).map(volume);
+}

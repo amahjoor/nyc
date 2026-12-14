@@ -1,0 +1,54 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { menuFor } from '../dist/menu.js';
+import { bookseller, frontTable } from '../dist/bookseller.js';
+import { purchaseStock, fittingStock } from '../dist/shop-stock.js';
+import { showroomModel, disposeSample } from '../dist/showroom-models.js';
+import { jackets } from '../dist/book-catalog.js';
+
+const shop=name=>({name,id:'nyc-1',x:13,z:85,kind:'books',group:'shop'});
+test('the covers by the door are the local selection and can be bought again',()=>{
+  const all=menuFor({kind:'books'});
+  assert.deepEqual(all.slice(0,2).map(item=>item.name),['Paperback','Tote bag']);
+  assert.equal(all.length,jackets.length+2);
+  assert.equal(new Set(all.map(i=>i.name)).size,all.length);
+  const seen=new Set();
+  for(const [name,family] of Object.entries({'Three Lives':'corner','Books Are Magic':'picture','Strand':'stacks',
+    'Mysterious Bookshop':'study','Dashwood':'gallery','Housing Works':'cafe'})){
+    const place=shop(name),list=menuFor(place).slice(2);
+    assert.equal(bookseller(place),family);
+    assert.deepEqual(list.map(item=>item.jacket),frontTable(place));
+    assert.equal(new Set(list.map(item=>item.sku)).size,4);
+    for(const item of list){
+      assert.deepEqual(item,all[item.jacket+2]);
+      seen.add(item.sku);
+    }
+    const sim={room:{place},cash:80,buy({price}){this.cash-=price;return true;}};
+    assert.equal(purchaseStock(sim,place,all.slice(2).find(row=>!list.some(i=>i.sku===row.sku))),null);
+    const item=list[0];
+    for(let i=0;i<2;i++)assert.deepEqual(purchaseStock(sim,place,item),{paid:item.price});
+    assert.equal(sim.cash,80-2*item.price);
+    assert.equal(sim.purchases[item.sku],2);
+  }
+  assert.ok(seen.size>=16);
+});
+
+test('every jacket has a complete inspection model and leaves the shared print sheet alive',()=>{
+  for(const item of fittingStock('books')){
+    const display=showroomModel(item);
+    assert.equal(display.children.length,1);
+    const {geometry,material}=display.children[0];
+    const {position,uv,normal}=geometry.attributes;
+    assert.ok(position.count===uv.count&&position.count===normal.count);
+    assert.ok(uv.array.every(c=>c>0 && c<1));
+    assert.ok(position.array.every(Number.isFinite));
+    assert.ok(normal.array.every(Number.isFinite));
+    assert.ok(geometry.index.array.every(i=>i<position.count));
+    let releases=0;
+    material.map={dispose(){releases++;}};
+    geometry.addEventListener('dispose',()=>releases++);
+    material.addEventListener('dispose',()=>releases++);
+    disposeSample(display);
+    assert.equal(releases,2);
+  }
+});

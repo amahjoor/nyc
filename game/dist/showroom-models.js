@@ -1,3 +1,4 @@
+import {hardback} from './book-model.js';
 import {albumJacket} from './record-decks.js';
 // Full-size samples seen on the inspection turntable. The sales floor uses
 // the same silhouettes in fewer triangles for rooms seen across the street.
@@ -114,6 +115,11 @@ function acoustic(group,color){
 
 export function showroomModel(item){
   const group=new THREE.Group();
+  if(item.model==='book'){
+    const {geometry,material}=hardback(item.jacket);
+    piece(group,geometry,material);
+    return group;
+  }
   if(item.model==='album'){
     const {geometry,material}=albumJacket(item.tile);
     piece(group,geometry,material,-.076,0,0);

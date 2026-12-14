@@ -58,7 +58,7 @@ export function createShopPreview(canvas) {
   for(const end of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(end,()=>{drag=null;});
   return {close,zoom,rotate:amount=>{turn+=amount;},async show(item,design,grow,moves) {
     close(); const current=version;
-    magnification=1;turn=item.slot==='shoes'?.62:.22;
+    magnification=1;turn=item.slot==='shoes'?.62:item.model==='book'?-.32:.22;
     if(design) {
       if(!grow || !moves)throw new Error('The character is still loading. Reopen the mirror in a moment.');
       const built=await grow(design,'close');
@@ -90,7 +90,7 @@ export function createShopPreview(canvas) {
       const box=new THREE.Box3().setFromObject(subject), size=box.getSize(new THREE.Vector3());
       box.getCenter(target);
       distance=item.model==='serving'?Math.max(size.y*2.65,size.x*1.97,size.z*1.97):Math.max(size.y,size.x/.90,size.z)*2.5;
-      tilt=item.model==='serving'?(item.carry.startsWith('plate-')?.60:.34):item.model==='ringSample'?.30:.13;
+      tilt=item.model==='serving'?(item.carry.startsWith('plate-')?.60:.34):item.model==='ringSample'?.30:item.model==='book'?.06:.13;
       dispose=item.model==='serving'?()=>subject.material.dispose():()=>disposeSample(subject);
     }
     scene.add(subject);tick();return true;
@@ -264,7 +264,7 @@ export function browseShop({$,sim,interaction,title,menu,available,order,getLook
     ];
     if(!owned)options.push({name:'Take item and pay at checkout',note:price(item)+' due',action:'unpaid'});
     const count=sim.purchases?.[item.sku] || 0;
-    const message=!affordable?'You need $'+(item.price-purchaseLimit(sim)).toFixed(2)+' more.':count && !matching?'In your collection · '+count:'';
+    const message=!affordable?'You need $'+(item.price-purchaseLimit(sim)).toFixed(2)+' more.':count && !matching?'In your collection · '+count:item.author?'By '+item.author:'';
     let open=true;
     const panel=$('shop-preview'), status=$('mirror-status');
     const controls=interaction.openList(item.name,options,row=>{

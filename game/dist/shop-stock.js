@@ -3,6 +3,7 @@
 import { barberCuts } from './barber-cuts.js';
 import { FASHION_LOOKS } from './fashion.js';
 import { archiveStock, archivePiece, archiveItem } from './archive-stock.js';
+import { booksForSale } from './bookseller.js';
 const shirts = [
   { sku:'tee-chalk', name:'Cotton crew · Chalk', price:25, slot:'top', design:{top:'gallery-box-tee',topColour:'#dfd8ca'} },
   { sku:'shirt-indigo', name:'Button-down · Indigo', price:38, slot:'top', design:{top:'male_casualsuit03-top',topColour:'#425571'} },
@@ -87,6 +88,7 @@ export const wearing=(look,item)=>Boolean(look && item?.design) && Object.entrie
 
 export function fittingStock(place) {
   const kind=typeof place==='string'?place:place.kind, name=place.registeredName ?? place.name ?? '';
+  if(kind==='books')return booksForSale(place);
   const chain=(kind==='clothes' || kind==='department') && (/\bold navy\b/i.test(name)?oldNavy:/\bt\.?\s*j\.?\s*maxx\b/i.test(name)?tjMaxx:null);
   const own=recordShop(place)?albums:chain || stock[kind] || [];
   // A house's own shop and the resale shops sell only the archive collection; every other clothing shop has some of it beside its own lines.
