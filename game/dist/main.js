@@ -3493,7 +3493,6 @@ function updateCamera(dt) {
     else camera.layers.enable(SUBWAY_LAYER);
   }
   // Keep the surveyed shell clear of the shop floor and its openings.
-  world?.facadeDepth?.setOccupiedRoom(indoorView && roomGroup ? sim.room : null);
   if(indoorView&&roomGroup){
     const room=sim.room;
     shared.uNycShopDepth.value=room.depth||0;

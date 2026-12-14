@@ -424,11 +424,11 @@ class CityStream {
     this.collisionDesired = new Set(); this.preparedCollisions = new Set(); this.collisionRecords = new Map();
     this.focus = { x: 0, z: 0 }; this.lastSelection = -Infinity; this.lastOverview = null;
     this.material = new THREE.MeshStandardMaterial({ color: 0xbebfb9, roughness: 0.94, side: THREE.DoubleSide });
-    this.roomCutaways = createRoomCutaways();
     this.tankModels = createRoofTankModels();
     this.timesSquare = createTimesSquare(this.group);
     this.depthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
     this.facadeDepth = createFacadeDepth(this.material,this.depthMaterial);
+    this.roomCutaways = createRoomCutaways(this.facadeDepth.setFurnishedRooms);
     this.depthMaterial.onBeforeCompile = this.roomCutaways.apply;
     // Dressing a wall is the dearest thing the card does, and down a street most walls stand behind others. Each tile is
     // first drawn into depth alone, so that a wall is dressed only where it is the nearest thing. This pass must never

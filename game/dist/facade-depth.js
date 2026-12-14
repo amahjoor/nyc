@@ -316,7 +316,7 @@ export function createFacadeDepth(facadeMaterial,depthMaterial) {
   const cube = new THREE.BoxGeometry(), fittings = facadeFinish();
   const foundry = createFoundry();
   const active = new Map();
-  let shops=[], faces=[], room=null;
+  let shops=[], faces=[], rooms=[];
   function customShade(wall){
     return shops.some(f=>{
       const x=f.x-wall.x,z=f.z-wall.z,u=x*wall.tx+z*wall.tz;
@@ -333,7 +333,7 @@ export function createFacadeDepth(facadeMaterial,depthMaterial) {
   function refreshFittings() {
     for (const entry of active.values()) {
       const {wall} = entry;
-      const next = reservedSpans(wall, faces, room);
+      const next = reservedSpans(wall, faces, rooms);
       if (wall.customShade !== customShade(wall) || next.length !== wall.reserved.length ||
           next.some(([a,b],i) => Math.abs(wall.reserved[i][0]-a) > .005 || Math.abs(wall.reserved[i][1]-b) > .005)) {
         release(entry);
@@ -350,9 +350,8 @@ export function createFacadeDepth(facadeMaterial,depthMaterial) {
       shops = faces.filter(f => f.place?.fictional && f.place.storeSign);
       refreshFittings();
     },
-    setOccupiedRoom(plan) {
-      if (plan === room) return;
-      room = plan;
+    setFurnishedRooms(plans) {
+      rooms = plans;
       refreshFittings();
     },
     update(records,eye,on) {
@@ -389,7 +388,7 @@ export function createFacadeDepth(facadeMaterial,depthMaterial) {
       const {key,record,anchor,at} = next;
       const wall = describe(record.mesh.geometry.attributes.position.array,anchor,at);
       wall.customShade=customShade(wall);
-      wall.reserved=reservedSpans(wall,faces,room);
+      wall.reserved=reservedSpans(wall,faces,rooms);
       const detail = buildFacadeDepth(wall,facadeMaterial,depthMaterial,cube,fittings,foundry);
       if (!detail) {
         (record.emptyFronts ||= new Set()).add(wall.first);

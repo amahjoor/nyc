@@ -12,14 +12,14 @@ const tenant = {x:4.5,z:0,tx:1,tz:0,nx:0,nz:-1,width:3,depth:5,place:{}};
 test('corner glazing reserves its own street and leaves the far end available', () => {
   const shop = {...tenant,x:4.5,z:0,width:9,returns:[{side:1,length:5}]};
   const side = {...wall,x:9,z:9,tx:0,tz:-1,from:3,to:12};
-  const reserved = reservedSpans(side,frontSegments([shop]),null);
+  const reserved = reservedSpans(side,frontSegments([shop]));
   assert.equal(reserved.length,1);
   assert.ok(streetClear({...side,reserved},3,6.75));
   assert.ok(!streetClear({...side,reserved},6.9,7.2));
   assert.ok(!streetClear({...side,reserved},10,11));
-  assert.equal(reservedSpans(wall,[{...tenant,z:1.4}],null).length,0);
-  assert.equal(reservedSpans(wall,[],{...tenant,z:-10}).length,0);
-  assert.equal(reservedSpans(wall,[],{...tenant,z:-3}).length,1);
+  assert.equal(reservedSpans(wall,[{...tenant,z:1.4}]).length,0);
+  assert.equal(reservedSpans(wall,[],[{...tenant,z:-10}]).length,0);
+  assert.equal(reservedSpans(wall,[],[{...tenant,z:-3}]).length,1);
 });
 
 function insetBays(frame) {
@@ -61,6 +61,16 @@ test('shop and partial frontages keep a continuous original panel at the places 
   }
 });
 
+test('a neighbouring party wall cannot push columns or trim into a furnished shop', () => {
+  const room = {...tenant,x:0,z:-2,tx:0,tz:1,nx:-1,nz:0,width:4,depth:5};
+  const reserved = reservedSpans(wall,[],[room]);
+  assert.equal(reserved.length,1);
+  assert.ok(!streetClear({...wall,reserved},2.8,3.2));
+  assert.ok(streetClear({...wall,reserved},5.7,6.2));
+  assert.deepEqual(reservedSpans(wall,[],[room,room]),reserved);
+  assert.deepEqual(reservedSpans(wall,[],[{...room,z:-2.7}]),[]);
+});
+
 test('a loft shares its iron castings and keeps them clear of an angled tenant', t => {
   const foundry = createFoundry();
   t.after(() => foundry.dispose());
@@ -78,7 +88,7 @@ test('a loft shares its iron castings and keeps them clear of an angled tenant',
     assert.ok(Math.abs(1 - Math.hypot(normals.getX(i),normals.getY(i),normals.getZ(i))) < .001);
   }
   const skewed = {...tenant,x:1.5,z:.15,tx:Math.cos(.08),tz:Math.sin(.08)};
-  const shop = foundry.place({...wall,reserved:reservedSpans(wall,[skewed],null)},{...plan,shop:true});
+  const shop = foundry.place({...wall,reserved:reservedSpans(wall,[skewed])},{...plan,shop:true});
   t.after(() => shop.dispose());
   assert.equal(shop.count,1);
   assert.equal(shop.geometry,pair.geometry);
@@ -121,9 +131,9 @@ test('streamed stores and occupied properties can arrive after the detailed wall
   assert.equal(update(),occupied);
   near.setShopFronts([]);
   assert.deepEqual(insetBays(update()),[0,1,2]);
-  near.setOccupiedRoom(tenant);
+  near.setFurnishedRooms([tenant]);
   assert.deepEqual(insetBays(update()),[0,2]);
-  near.setOccupiedRoom(null);
+  near.setFurnishedRooms([]);
   assert.deepEqual(insetBays(update()),[0,1,2]);
   near.update(records,{x:5,z:-102},true);
   assert.deepEqual([...geom.index.array],[0,1,2,3,4,5]);

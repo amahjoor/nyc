@@ -3,7 +3,7 @@ import { CEILING } from './room.js';
 
 // The surveyed shell can have a bottom face above the sidewalk on the low side
 // of a building. Keep its geometry everywhere outside furnished room volumes.
-export function createRoomCutaways() {
+export function createRoomCutaways(onRooms) {
   const uniforms = {
     roomCutCount: { value: 0 }, roomCuts: { value: null },
     roomCutMin: { value: new THREE.Vector3() }, roomCutMax: { value: new THREE.Vector3() },
@@ -21,6 +21,7 @@ export function createRoomCutaways() {
     }
     if (!dirty && count === previous.length) return;
     previous.length = count;
+    onRooms?.(previous.map(view => view.plan));
     uniforms.roomCutCount.value = count;
     if (!count) return;
     let texture = uniforms.roomCuts.value;

@@ -1,5 +1,5 @@
 import * as THREE from './vendor/three.module.min.js';
-import { cornerFront, roomPoint } from './room.js';
+import { cornerFront, roomLocal } from './room.js';
 
 // Each return has its own wall normal, length and clearance around the glazing.
 export function frontSegments(fronts) {
@@ -10,7 +10,7 @@ export function frontSegments(fronts) {
 
 // Project fitted rooms onto the survey wall. The openings in the colour,
 // depth and shadow passes must be clear of both masonry and solid fittings.
-export function reservedSpans(wall, faces, room) {
+export function reservedSpans(wall, faces, rooms = []) {
   const {x,z,tx,tz,length,from,to} = wall;
   const scale = (to-from)/length, spans = [];
   function reserve(a,b,pad) {
@@ -25,19 +25,34 @@ export function reservedSpans(wall, faces, room) {
     if (Math.abs(dx*tz-dz*tx) > .94 + half*skew) continue;
     reserve(along-half*dot,along+half*dot,.19+skew);
   }
-  if (room) {
-    // An occupied property can open independently of the painted shop map.
-    // Clear even a short crossing wall inside a skewed floor plan.
-    let a = Infinity, b = -Infinity, near = Infinity, far = -Infinity;
-    for (const side of [-.5,.5]) for (const depth of [0,room.depth]) {
-      const [px,pz] = roomPoint(room,side*room.width,depth);
-      const u = (px-x)*tx+(pz-z)*tz, v = (px-x)*tz-(pz-z)*tx;
-      a = Math.min(a,u); b = Math.max(b,u);
-      near = Math.min(near,v); far = Math.max(far,v);
+  // A side wall may point straight through the back of a furnished shop.
+  // Clip the wall against each room in its own (possibly skewed) frame.
+  for (const room of rooms) {
+    const p = roomLocal(room,x,z), q = roomLocal(room,x+tx*length,z+tz*length);
+    const half = room.width*.5;
+    let enter=0, exit=1;
+    function clip(a,b,low,high) {
+      const d = b-a;
+      if (Math.abs(d)<1e-6) return a>=low && a<=high;
+      const t = (low-a)/d, u = (high-a)/d;
+      enter = Math.max(enter,Math.min(t,u));
+      exit = Math.min(exit,Math.max(t,u));
+      return enter<=exit;
     }
-    if (near < 1 && far > -2) reserve(a,b,.38);
+    if (clip(p.a,q.a,-half-.31,half+.31) && clip(p.b,q.b,-.94,room.depth+.31)) {
+      reserve(enter*length,exit*length,.035);
+    }
   }
-  return spans.sort((a,b) => a[0]-b[0] || a[1]-b[1]);
+  // Merge overlapping room and sign spans so a floor update or the arrival
+  // of a second tenant need not rebuild an already-clear section of wall.
+  spans.sort((a,b) => a[0]-b[0]);
+  const merged = [];
+  for (const span of spans) {
+    const last = merged.at(-1);
+    if (last && last[1] >= span[0]) last[1] = Math.max(last[1],span[1]);
+    else merged.push(span);
+  }
+  return merged;
 }
 
 export function streetClear(wall, l, r) {
