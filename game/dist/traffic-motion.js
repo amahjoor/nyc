@@ -10,6 +10,12 @@ export function followingSpeed(gap,lead,rest,headway,braking){
   return Math.min(following,lead+Math.sqrt(1+2*braking*closingRoom)-1);
 }
 
+// Convert a moving obstacle's closing distance to the equivalent
+// distance for a stationary stop, so the nearest hazard wins.
+export function closingRoom(speed,lead,gap){
+  return lead>=speed?Infinity:gap*(speed/(speed-lead))**2;
+}
+
 // Blend normal pedal movements through zero acceleration, retaining a
 // quicker response when a new obstruction appears inside braking distance.
 // One signed acceleration also drives the visible suspension pitch.
@@ -27,7 +33,7 @@ export function trafficSpeed(car,target,pace,dt,yieldRoom=Infinity){
   // A driver does not keep pressing the accelerator after seeing a cut-in.
   if(change<0)acceleration=Math.min(acceleration,-Math.min(7.7,lift*1.19));
   if(yieldRoom<Infinity){
-    // The driver may have seen a pedestrian too late for a comfortable
+    // The driver may have seen an obstacle too late for a comfortable
     // stop. Brake immediately up to the available tire grip.
     const required=speed*speed/(2*Math.max(.02,yieldRoom));
     if(required>2.85)acceleration=Math.min(acceleration,-Math.min(9.3,required));
@@ -64,6 +70,6 @@ export function crossingLimit(car,walker,sin,cos,halfLength,halfWidth,range){
   const distance=along-halfLength+Math.min(0,advance)*first;
   const limit=followingSpeed(distance,lead,1.71,1.29,2.16);
   // The emergency stopping requirement is based on relative speed.
-  const room=lead>=speed?Infinity:(distance-1.07)*(speed/(speed-lead))**2;
+  const room=closingRoom(speed,lead,distance-1.07);
   return {limit,room};
 }
