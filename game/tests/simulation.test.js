@@ -778,6 +778,32 @@ test('drivers leave braking room behind a moving van and a bumper gap when it st
   assert.ok(follower.speed<.1);
 });
 
+test('a closing driver lifts off sooner when there is room to brake behind a slow vehicle',()=>{
+  const run=metres=>{
+    const sim=new Simulation(crossing()),edge=edgeInto(sim,[0,400],[0,0]);
+    const front=lone(sim,edge,220);
+    const tail=sim._makeCar('tail','sedan',sim._lanePoint(edge,1-(220+metres)/edge.length),edge.angle,edge);
+    front.speed=front._cruise=1;
+    tail.speed=tail._cruise=12;
+    sim.cars.push(tail);
+    let peak=0,jerk=0,last=0;
+    for(let i=0;i<600;i++){
+      const before=tail.speed;
+      sim.step({},1/60);
+      const a=(tail.speed-before)*60;
+      peak=Math.max(peak,-a);
+      jerk=Math.max(jerk,Math.abs(a-last)*60);
+      last=a;
+      assert.ok(tail.z-front.z>7);
+    }
+    assert.ok(Math.abs(tail.speed-front.speed)<.15);
+    return {peak,jerk};
+  };
+  const close=run(30),early=run(55);
+  assert.ok(early.peak<3.3 && early.jerk<8);
+  assert.ok(close.peak>early.peak && close.peak<4.5);
+});
+
 test('traffic stops behind a scheduled bus on the same road level and resumes when it leaves', () => {
   const sim=new Simulation(crossing()),edge=edgeInto(sim,[0,400],[0,0]);
   const car=lone(sim,edge,305),point=sim._lanePoint(edge,.45);

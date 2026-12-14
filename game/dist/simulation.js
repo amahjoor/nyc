@@ -14,6 +14,7 @@ import { planJunction, junctionArms, vehicleAspect, stopDistance } from './signa
 import { laneLayout } from './lanes.js';
 import { StreetObjects } from './street-objects.js';
 import { steerHiredCab } from './ride-driving.js';
+import { followingSpeed,trafficSpeed } from './traffic-motion.js';
 import { TrafficNeighbours } from './traffic-neighbours.js';
 import { roadLevelAt, trafficAtHeight } from './road-level.js';
 import { createFleet, drawVehicle, drawPaint, drawTaxi, WHEEL } from './fleet.js';
@@ -3196,8 +3197,10 @@ export class Simulation {
     }
     let leader = null, seenLeader = null, seenLimit = Infinity;
     const distracted = car.onPhone && car.speed > 2;
-    const headway = 1.5, stoppedGap = 2.5;
-    const sight = halfLength + 5 + stoppedGap + headway * Math.max(car.speed, desiredSpeed);
+    const headway=1.68-.36*pace,stoppedGap=2.66-.32*pace;
+    const decel=1.85+.54*pace;
+    const sight=halfLength+4+stoppedGap+Math.max(headway*Math.max(car.speed,desiredSpeed),
+      car.speed*(.54+car.speed/(2*decel)));
     const sin = Math.sin(car.angle), cos = Math.cos(car.angle), reach = Math.max(sight + 2, 14 + car.speed * car.speed / 5), level = Number.isFinite(car.y);
     for (const other of drivers?.around(index,reach)??this.cars) {
       if (other === car) continue;
@@ -3224,8 +3227,9 @@ export class Simulation {
         // following interval for a leader travelling in our direction.
         const following = other.parked || Math.cos(other.angle - car.angle) > .7;
         if (!following && along >= 6 + car.speed * .55) continue;
-        const limit = following ? Math.max(0, (bumperGap - stoppedGap) / headway)
-          : Math.max(0, (along - 5) * 1.2);
+        const lead=other.parked?0:Math.max(0,(other.speed||0)*Math.cos(other.angle-car.angle));
+        const limit=following?followingSpeed(bumperGap,lead,stoppedGap,headway,decel)
+          : Math.max(0,(along-5)*1.2);
         if (distracted && following && other._edge && !other.controlled && !other.parked) {
           if (limit<seenLimit) {seenLimit=limit;seenLeader=other;}
         } else if (limit < desiredSpeed) { desiredSpeed = limit; leader = other; }
@@ -3238,7 +3242,7 @@ export class Simulation {
       const forward=Math.abs(Math.cos(turn)),side=Math.abs(Math.sin(turn));
       const bumper=along-halfLength-BUS_HALF_LENGTH*forward-BUS_HALF_WIDTH*side;
       if(along<=0 || across>CAR_RADIUS+BUS_HALF_WIDTH*forward+BUS_HALF_LENGTH*side || bumper>=sight)continue;
-      const limit=Math.max(0,(bumper-stoppedGap)/headway);
+      const limit=followingSpeed(bumper,Math.max(0,(bus.speed||0)*Math.cos(turn)),stoppedGap,headway,decel);
       if(limit<desiredSpeed){desiredSpeed=limit;leader=bus;}
     }
     // Sample the whole traffic scene on each look up, including an empty
@@ -3256,12 +3260,13 @@ export class Simulation {
       if (car._queued > 0.7 && !(car._passing > 0)) { car._passing = 4; car._queued = 0; }
       if (car._passing > 0) desiredSpeed = Math.min(desiredSpeed, 9);
     }
-    let afoot = false;
+    let afoot = false, yieldRoom=Infinity;
     if (this.player.mode !== 'drive' && this.player.mode !== 'passenger' && !this.room && trafficAtHeight(car, this.player.y)) {
       const dx = this.player.x - car.x, dz = this.player.z - car.z;
       const along = dx * sin + dz * cos;
       const across = Math.abs(dx * cos - dz * sin);
       if (along > 0 && along < 9 && across < 2.2) {
+        yieldRoom=along-halfLength-1.05;
         const limit = Math.max(0, (along - 3.8) * 1.2);
         if (limit < desiredSpeed) { desiredSpeed = limit; afoot = true; }
       }
@@ -3301,7 +3306,10 @@ export class Simulation {
       if (Math.abs(dx) > 14 || Math.abs(dz) > 14 || !trafficAtHeight(car, walker.y)) continue;
       const along = dx * sin + dz * cos;
       const across = Math.abs(dx * cos - dz * sin);
-      if (along > 0 && along < 11 && across < 2.4) desiredSpeed = Math.min(desiredSpeed, Math.max(0, (along - 4.2) * 1.2));
+      if (along > 0 && along < 11 && across < 2.4) {
+        yieldRoom=Math.min(yieldRoom,along-halfLength-1.05);
+        desiredSpeed=Math.min(desiredSpeed,Math.max(0,(along-4.2)*1.2));
+      }
     }
     // A stopped queue starts in a wave as each driver sees space open up.
     if (!car.siren && car.speed < .12 && desiredSpeed < .12 && car._wait <= 0) {
@@ -3310,8 +3318,8 @@ export class Simulation {
       if (desiredSpeed >= .12) car._launchDelay = Math.max(0, car._launchDelay - dt);
       desiredSpeed = 0;
     } else car._launchDelay = 0;
-    const speedChange = (desiredSpeed - car.speed) * (1 - Math.exp(-2.8 * dt));
-    car.speed += car.siren ? speedChange : Math.min(speedChange, (car.rideHurry ? 5.5 : 1.6 + pace) * dt);
+    if(car.siren)car.speed+=(desiredSpeed-car.speed)*(1-Math.exp(-2.8*dt));
+    else trafficSpeed(car,desiredSpeed,pace,dt,yieldRoom);
     const beforeX = car.x, beforeZ = car.z;
     let x = car.x + sin * car.speed * dt, z = car.z + cos * car.speed * dt, hit = null;
     car._unchecked = (car._unchecked || 0) + Math.abs(car.speed) * dt;
