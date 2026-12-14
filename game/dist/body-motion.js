@@ -10,6 +10,7 @@ import { qmul, qinv, qrot, qaxis, qslerp, restWorld } from './body.js';
 import { fingerPose, gripForItem, pinchOffset } from './hand-poses.js';
 import { seatHeight, footHeight, seatClip } from './seating.js';
 import { fitRunningClip, JOG_PACE, SPRINT_PACE } from './running-motion.js';
+import { PIVOT_SPEED } from './character-physics.js';
 import { jumpStep, jumpBlend } from './jump-motion.js';
 
 const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
@@ -318,7 +319,7 @@ export function createAnimator(motion) {
   let stride = 0, clock = 0, air = 0, airTime = 0, stance = 0, stanceClip = 'guard', held = 0, heldClip = 'drive', wasGrounded = true, punches = 0;
   let act = null, last = null, lastWeight = 0;
   let bank = 0, pitch = 0, gaze = 0;
-  let jump=null;
+  let jump=null, departing=false, swing=0;
   const waist = motion.index.get('spine_01'), neck = motion.index.get('neck_01');
   const turnJoint = (joint, delta) => {
     const parent = motion.rest[motion.bones[joint].parent].q;
@@ -360,6 +361,14 @@ export function createAnimator(motion) {
       const pace=low[0]==='walk'?WALK_CLIP_SPEED*strideFactor(s.walkStyle):low[1];
       const distance=pace*lowLength*(1-t)+high[1]*highLength*t;
       const cadence=speed/(distance*(s.strideScale || 1));
+      // Leave a stand on the middle of the supporting foot. Starting at
+      // heel strike would force both shoes apart before taking a step.
+      if(departing && speed>PIVOT_SPEED && s.strideEffort && !jump){
+        const half=(s.strideEffort.strideTurn||0)>.28 ? .5 : 0;
+        const start=half+.244;
+        stride=Math.ceil(stride-start)+start;
+      }
+      departing=!!s.strideEffort && speed<=PIVOT_SPEED && !jump;
       jump=jumpStep(jump,s,dt,stride);
       if(jump && jump.since<=0){
         if(!jump.departure && clock>dt)jump.departure=motion.blend(pose,pose,0,motion.newPose());
@@ -369,7 +378,10 @@ export function createAnimator(motion) {
       const phase = stride % 1;
       motion.sample(low[0]==='walk'?walkClip(s.walkStyle):low[0], phase * lowLength, a);
       if (high !== low) { motion.sample(high[0], phase * highLength, b); motion.blend(a, b, t, a); }
-      const moving = Math.min(1, speed / .9);
+      const movement = Math.min(1, speed / .9);
+      // Continue the shoulder swing through the first and last short step.
+      swing=s.strideEffort && !jump ? toward(swing,movement,movement>swing?17:14,dt) : movement;
+      const moving=swing;
       // Squared up, or aiming: the whole body when standing, from the waist up when moving.
       const wantStance = s.aim ? 'aim' : s.guard ? 'guard' : null;
       if (wantStance) stanceClip = wantStance;

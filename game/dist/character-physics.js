@@ -4,6 +4,8 @@ export const GRAVITY = 9.81, WALK_SPEED = 1.85, JOG_SPEED = 3.95, RUN_SPEED = 8.
 
 const bounded = (value, limit) => Math.max(-limit, Math.min(limit, value));
 export const BRACE_TIME=.38;
+// Below this speed a fresh stride can begin in any direction.
+export const PIVOT_SPEED=.08;
 const angleTo = (from, to) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
 
 // The runner can redirect a walking step almost immediately. At speed the
@@ -14,8 +16,8 @@ export function stepGroundStride(player, desiredX, desiredZ, dt, aimYaw) {
   const intent = Math.atan2(desiredX, desiredZ);
   let heading = speed > .04 ? Math.atan2(vx, vz) : intent;
   const turn = angleTo(heading, intent);
-  const pivot = goal > .02 && speed > .08 && Math.abs(turn) > 2.4;
-  if (speed <= .08 && goal > .02) heading = intent;
+  const pivot = goal > .02 && speed > PIVOT_SPEED && Math.abs(turn) > 2.4;
+  if (speed <= PIVOT_SPEED && goal > .02) heading = intent;
   else if (goal > .02 && !pivot) heading += bounded(turn, 15 * dt / speed);
   const cornerPace = 1 - .38 * Math.min(1, speed / JOG_SPEED) * Math.min(1, Math.abs(turn) / 1.57);
   const target = pivot ? 0 : goal * cornerPace;
@@ -35,6 +37,7 @@ export function stepGroundStride(player, desiredX, desiredZ, dt, aimYaw) {
   const sin = Math.sin(player.angle), cos = Math.cos(player.angle);
   player.strideForward = ((player.velocityX - vx) * sin + (player.velocityZ - vz) * cos) / dt;
   player.strideSide = ((player.velocityX - vx) * cos - (player.velocityZ - vz) * sin) / dt;
+  player.strideStop = goal<=.02 || pivot;
   player.strideTurn = goal > .02 ? bounded(angleTo(player.angle, intent), .75) : 0;
 }
 
