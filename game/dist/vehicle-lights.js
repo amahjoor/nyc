@@ -35,11 +35,14 @@ export class VehicleLights {
     const scale = TILES / span;
     let texels = this.tiles.length;
     for (const car of cars) {
-      const lamps = effectiveHeadlights(car);
-      if (lamps === 'off' || car.destroyed || car.burningSince != null || !Number.isFinite(car.y)) continue;
-      const high = lamps === 'high', width = high ? HIGH_WIDTH : BEAM_WIDTH;
+      const lamps=effectiveHeadlights(car),rear=rearLights(car),off=lamps==='off';
+      if ((off && !rear) || car.destroyed || car.burningSince!=null || !Number.isFinite(car.y))continue;
+      const high=lamps==='high',width=off?TAIL_RADIUS:high?HIGH_WIDTH:BEAM_WIDTH;
+      // Pack the switches into the last component of the existing
+      // two-texel record. Do not extend a rear-only light 30 m ahead.
+      const switches=(high?1:0)+rear*2+(off?8:0);
       const sin = Math.sin(car.angle), cos = Math.cos(car.angle);
-      const end = BEAM_START + (high ? HIGH_LENGTH : BEAM_LENGTH), back = -TAIL_OFFSET - TAIL_RADIUS;
+      const end = off ? 0 : BEAM_START + (high ? HIGH_LENGTH : BEAM_LENGTH), back = -TAIL_OFFSET - TAIL_RADIUS;
       const mid = (end + back) / 2, half = (end - back) / 2;
       const cx = car.x + mid * sin, cz = car.z + mid * cos;
       const rx = half * Math.abs(sin) + width * Math.abs(cos);
@@ -52,7 +55,7 @@ export class VehicleLights {
       const rise = -Math.tan(car.pitch || 0), bank = Math.tan(car.roll || 0);
       for (let z = z0; z <= z1; z++) {
         for (let x = x0; x <= x1; x++) {
-          this.tiles[z * TILES + x].push(car.x, car.y, car.z, cos, sin, rise, bank, high ? 1 : 0);
+          this.tiles[z * TILES + x].push(car.x, car.y, car.z, cos, sin, rise, bank, switches);
           texels += 2;
         }
       }
@@ -92,7 +95,11 @@ vec3 nycVehicleLight( vec3 world, vec2 uv, float normalY, float night ) {
   for ( int i = 0; i < list.y; i++ ) {
     vec4 car = nycCarTexel( list.x + 2 * i );
     vec4 direction = nycCarTexel( list.x + 2 * i + 1 );
-    float high = direction.w;
+    float high=mod(direction.w,2.);
+    float rear=floor(direction.w*.5);
+    float brake=mod(rear,2.);
+    float reverseLight=mod(floor(rear*.5),2.);
+    bool off=direction.w>=8.;
     vec2 delta = world.xz - car.xz;
     float along = dot( delta, vec2( direction.x, car.w ) );
     float across = dot( delta, vec2( car.w, -direction.x ) );
@@ -102,7 +109,7 @@ vec3 nycVehicleLight( vec3 world, vec2 uv, float normalY, float night ) {
     float ground = smoothstep( -0.8, -0.2, above );
     float reach = ground * ( 1.0 - smoothstep( mix( 0.8, 1.5, high ), mix( 2.5, 4.0, high ), above ) );
     float ahead = ( along - ${BEAM_START}.0 ) / mix( ${BEAM_LENGTH}.0, ${HIGH_LENGTH}.0, high );
-    if ( ahead > 0.0 && ahead < 1.0 ) {
+    if ( !off && ahead > 0.0 && ahead < 1.0 ) {
       float side = across / ( mix( ${BEAM_WIDTH}, ${HIGH_WIDTH}.0, high ) * mix( 0.16, 1.0, ahead ) );
       float beam = max( 1.0 - side * side, 0.0 ) * pow( 1.0 - ahead, 1.35 ) * smoothstep( 0.0, 0.05, ahead );
       float strength = mix( 2.6, 4.0, high ) * max( night, mix( 0.25, 0.45, high ) );
@@ -111,7 +118,10 @@ vec3 nycVehicleLight( vec3 world, vec2 uv, float normalY, float night ) {
     vec2 tail = vec2( across, along + ${TAIL_OFFSET} ) / ${TAIL_RADIUS}.0;
     float pool = max( 1.0 - dot( tail, tail ), 0.0 );
     float tailReach = ground * ( 1.0 - smoothstep( 0.8, 2.5, above ) );
-    light += vec3( 0.55, 0.03, 0.02 ) * ( night * tailReach * pow( pool, 2.2 ) );
+    vec3 color=vec3(.53,.026,.014)*(off?0.:night);
+    color+=vec3(2.18,.052,.018)*(brake*mix(.16,1.,night));
+    color+=vec3(.91,1.,1.13)*(reverseLight*mix(.19,1.55,night));
+    light+=color*(tailReach*pow(pool,2.2));
   }
   return light;
 }`;

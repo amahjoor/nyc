@@ -164,6 +164,14 @@ test('overlapping vehicle lights retain both road planes in the renderer and cle
   driven.headlights = 'off';
   street.update(focus, { lights:1, cars:[driven] });
   assert.equal(records(car.x,car.z+12).length,0);
+  driven.braking=true;
+  street.update(focus,{lights:1,cars:[driven]});
+  assert.equal(records(car.x,car.z-3)[0][7],10);
+  assert.equal(records(car.x,car.z+22).length,0);
+  driven.reversing=true;
+  street.update(focus,{lights:1,cars:[driven]});
+  assert.equal(records(car.x,car.z-3)[0][7],14);
+  driven.braking=driven.reversing=false;
   driven.highBeamFlash = true;
   street.update(focus, { lights:1, cars:[driven] });
   assert.equal(records(car.x,car.z+50)[0][7],1);
