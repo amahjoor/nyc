@@ -1,3 +1,4 @@
+import {scalpTile,cutUV,scalpResponse} from './scalp-shade.js';
 import { FINISHES } from './shoe-finish.js';
 import { paintWhiskers, putMetal, fittedMetal } from './street-features.js';
 import { shopApron } from './shop-apron.js';
@@ -31,7 +32,7 @@ import { qmul, qinv, qrot } from './body.js';
 import { FURNITURE_CLIPS, sheetSeats } from './seating.js';
 import { fitPose, gripOffsetFor, walkClip } from './body-motion.js';
 import { fingerPose } from './hand-poses.js';
-import { lookOf, sharesGarmentDye, wornTop } from './human-looks.js';
+import { lookOf, toneOf, sharesGarmentDye, wornTop } from './human-looks.js';
 
 export const ATLAS = 512, SHEET_FPS = 15;
 /** The movements people on the street may be seen in. */
@@ -199,7 +200,7 @@ export function posePages(motion,rows,rig,walkStyle,data){
 // Opaque garments use separate shared samplers. Spend that spare room
 // on the face island and eyes, maintaining the same 512-square allocation.
 const COMB=[192,256,64,256];
-const CELLS = {skin:[0,0,256,256],hair:[0,256,192,256],eyes:[256,336,128,128],
+const CELLS = {skin:[0,0,256,256],hair:scalpTile,eyes:[256,336,128,128],
   brows:[384,336,128,112],teeth:[384,448,64,64]};
 const SPARE = [[320,464,64,16]];
 const linear = new Float32Array(256).map((_, v) => { const c = v / 255; return c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4; });
@@ -324,6 +325,7 @@ async function atlasFor(pieces,look,base,height,marks,shade,metal) {
       context.drawImage(image, u0 * image.width, (1 - v1) * image.height, Math.max(1, (u1 - u0) * image.width), Math.max(1, (v1 - v0) * image.height), x, y, w, h);
       // Skin is brought to its tone, and cloth and hair given their colour, keeping the picture's own light and shade.
       const tone = piece.kind === 'skin' ? look.tone : null, colour = piece.kind === 'hair' ? look.hair : piece.kind === 'brows' ? look.brows : look.colours?.[key], keyed = colour ? hexLinear(colour) : null;
+      const response=[];
       const scalp=piece.groom && look.scalp && hexLinear(look.scalp);
       const data = context.getImageData(x, y, w, h), px = data.data, mean = Math.max(.02, piece.shade || .2), solid = !(piece.clear || piece.kind === 'hair' || piece.kind === 'brows');
       for (let i = 0; i < px.length; i += 4) {
@@ -331,16 +333,16 @@ async function atlasFor(pieces,look,base,height,marks,shade,metal) {
         if (tone) { r *= tone[0]; g *= tone[1]; b *= tone[2]; }
         else if (keyed) { const shade = Math.min(2.6, ((.2126 * r + .7152 * g + .0722 * b) / mean) ** .8); r = keyed[0] * shade; g = keyed[1] * shade; b = keyed[2] * shade; }
         if(scalp){
-          const density=px[i+3]/255,show=(1-density)**2;
-          const s=Math.min(1,Math.max(0,(Math.abs((i/4%w+.5)/w-.5)-.123)/.277));
-          const tone=.675-.291*s*s*(3-2*s);
+          scalpResponse(px[i+3]/255,(i/4%w+.5)/w,response);
+          const show=response[0],tone=response[1];
           r+=show*(scalp[0]*tone-r);g+=show*(scalp[1]*tone-g);b+=show*(scalp[2]*tone-b);
-          px[i+3]=Math.min(255,Math.max(0,(density-.023)*2140));
+          px[i+3]=Math.round(response[2]*255);
         }
         px[i] = encode(r); px[i + 1] = encode(g); px[i + 2] = encode(b);
         if (solid) px[i + 3] = 255;
       }
       context.putImageData(data, x, y);
+      if(piece.grid)return cutUV(ATLAS);
       return (u,v)=>[(x+(u-u0)/(u1-u0)*w)/ATLAS, (y+(v1-v)/(v1-v0)*h)/ATLAS];
     }
     const full=region(rect,[u0,v0,u1,v1]), head=skin && region(PORTRAIT,HEAD_UV);
@@ -385,6 +387,9 @@ function merged(pieces, atlas, clothing, fittedBelt, distant=false, rig=null, sh
     if(distant && piece.kind==='trim')continue;
     const placed=atlas.place(piece);
     const layer=clothing.get(piece) || 0, tone=shade?.get(piece);
+    // 248 and 249 mark the fitted base alone. Loose strands and all
+    // uncut hair use normal alpha testing in the same atlas.
+    const hair=piece.grid?(piece.groom==='curl'?249:248):(piece.groom==='curl'?250:255);
     if (!placed && !layer) continue;
     const cells=new Map(), remap=new Int32Array(piece.position.length/3).fill(-1);
     // A jacket closing over a separate equipment belt needs a closer fit at the waist.
@@ -428,7 +433,7 @@ function merged(pieces, atlas, clothing, fittedBelt, distant=false, rig=null, sh
       skinIndex.push(...piece.skinIndex.subarray(b,b+4)); skinWeight.push(...piece.skinWeight.subarray(b,b+4));
       if (layer) uv.push(piece.uv[u],piece.uv[u+1]);
       else uv.push(...placed.remap(piece.uv[u],piece.uv[u+1],y));
-      cloth.push(lining?.[i] ? 254 : piece.kind==='hair' ? (piece.groom==='curl'?250:255) : piece.kind==='eyes'?253:piece.kind==='metal'?252:piece.kind==='whiskers'||piece.kind==='lashes'?251:layer,tone?.[i] || 0);
+      cloth.push(lining?.[i] ? 254 : piece.kind==='hair' ? hair : piece.kind==='eyes'?253:piece.kind==='metal'?252:piece.kind==='whiskers'||piece.kind==='lashes'?251:layer,tone?.[i] || 0);
       if (cluster) cells.set(key,vertex);
       return remap[i]=vertex;
     }
@@ -532,7 +537,7 @@ export async function streetHaircut(human,design,hair,base) {
   await human.ready(wear);
   const {pieces,marks}=human.build({...design,hair,wear},{detail:'near'});
   const locks=pieces.filter(p=>p.kind==='hair');
-  const atlas=await atlasFor(locks,{hair:design.hairColour,scalp:design.tone},base,null,marks);
+  const atlas=await atlasFor(locks,{hair:design.hairColour,scalp:design.tone||toneOf(design)},base,null,marks);
   if(atlas.locks)locks.push(atlas.locks);
   const mesh=merged(locks,atlas,new Map(),false);
   return {mesh,atlas:atlas.bitmap,transfer:[atlas.bitmap,...Object.values(mesh).map(a=>a.buffer)]};

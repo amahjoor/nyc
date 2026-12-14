@@ -146,5 +146,5 @@ export function sculptCut(part,at,skin,marks,rig,brim,normalsOf,age=30){
   if(brim)underBrim(position,brim);
   const index=Uint16Array.from(faces);
   const normal=normalsOf(position,corners,index,n);
-  return {...part,position,index,normal,uv,skinIndex,skinWeight};
+  return {...part,grid:{columns:count,rows},position,index,normal,uv,skinIndex,skinWeight};
 }

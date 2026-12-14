@@ -1,3 +1,4 @@
+import {scalpTint,scalpCoverage} from './scalp-shade.js';
 // Somebody made by human.js as something three.js can draw and bend: the
 // body and everything worn over it, each a skinned mesh of its own with its
 // own picture, all hung from one skeleton.
@@ -101,20 +102,14 @@ function tinted(material, mean = .2, amount = 1, scalp = null) {
   material.onBeforeCompile = shader => {
     shader.uniforms.tint = material.userData.tint;
     if(scalp)shader.uniforms.scalp={value:hex(scalp)};
-    shader.fragmentShader = (scalp?'uniform vec3 scalp;\n':'')+'uniform vec2 tint;\n' + shader.fragmentShader.replace('#include <map_fragment>', `
+    shader.fragmentShader = (scalp?scalpCoverage+'uniform vec3 scalp;\n':'')+'uniform vec2 tint;\n' + shader.fragmentShader.replace('#include <map_fragment>', `
       #ifdef USE_MAP
         vec4 sampledDiffuseColor = texture2D( map, vMapUv );
         float shade = dot( sampledDiffuseColor.rgb, vec3( 0.2126, 0.7152, 0.0722 ) ) * tint.y;
         // Where the picture is as light as it is on average, the colour asked for; lighter and darker about that.
         vec3 keyed = diffuse * min( pow( shade, 0.8 ), 2.6 );
         diffuseColor.rgb = mix( sampledDiffuseColor.rgb * diffuse, keyed, tint.x );
-        ${scalp?`
-          float density=sampledDiffuseColor.a;
-          float reveal=(1.-density)*(1.-density);
-          float side=smoothstep(.123,.40,abs(vMapUv.x-.5));
-          diffuseColor.rgb=mix(diffuseColor.rgb,(.675-.291*side)*scalp,reveal);
-          diffuseColor.a*=smoothstep(.01,.15,density);
-        `:'diffuseColor.a *= sampledDiffuseColor.a;'}
+        ${scalp?scalpTint:'diffuseColor.a *= sampledDiffuseColor.a;'}
       #endif`);
   };
   material.customProgramCacheKey = () => scalp?'taper':'tinted';

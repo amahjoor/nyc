@@ -1,3 +1,4 @@
+import {scalpCoverage,cutLocal} from './scalp-shade.js';
 import {createExpressions} from './face-motion.js';
 import {counterShade,counterHands} from './counter-shade.js';
 import {fitPress} from './press-motion.js';
@@ -17,7 +18,7 @@ import {followFigure} from './figure-view.js';
 // sheet and two meshes over the same atlas. Only the outfit and pose vary per instance.
 import * as THREE from './vendor/three.module.min.js';
 import { streetShadows, actorBounds } from './street-shadows.js';
-import { sheetRows, streetBones, writeSkinRow, posePages } from './human-crowd.js';
+import { ATLAS, sheetRows, streetBones, writeSkinRow, posePages } from './human-crowd.js';
 import { fitPrepHands } from './prep-motion.js';
 import { fitBarberHands, fitHaircutCustomer } from './haircut-motion.js';
 import {fitDiner,fitDelivery} from './dining-motion.js';
@@ -118,11 +119,18 @@ function skinMaterial(material, poses, falls, colour, wardrobe, brim, mouth, eye
         }
       }`;
     }
-    let fragment = 'flat varying int vLayer;\n';
-    let assign = 'vLayer=cloth.x==254.?-1:(cloth.x>=250.?0:int(cloth.x));';
+    let fragment = 'flat varying int vLayer;\n'+scalpCoverage;
+    let assign = 'vLayer=cloth.x==254.?-1:(cloth.x>=250.?0:cloth.x>=248.?-2:int(cloth.x));';
     // Only the inward-facing surface of the oral cavity is visible through the lips.
-    let diffuse = 'if(vLayer<=0){if(vLayer<0 && !gl_FrontFacing)discard;\n#include <map_fragment>\n'
-      +(colour?'if(vLayer<0)diffuseColor.rgb*=.22;':'')+'}';
+    let diffuse = `if(vLayer<=0){
+      if(vLayer==-1 && !gl_FrontFacing)discard;
+      #include <map_fragment>
+      if(vLayer==-2){
+        vec2 uv=${cutLocal(ATLAS)};
+        diffuseColor.a=cutCoverage(uv,(255.*diffuseColor.a-224.)/31.);
+      }
+      ${colour?'if(vLayer==-1)diffuseColor.rgb*=.22;':''}
+    }`;
     if (colour) {
       shader.vertexShader = shader.vertexShader.replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n'+sample+'objectNormal = mat3(nycSkin)*objectNormal;');
       vertex+=`attribute vec4 aTop,aBottom;\n`;
@@ -169,7 +177,7 @@ function skinMaterial(material, poses, falls, colour, wardrobe, brim, mouth, eye
       shader.uniforms.uBrim={value:new THREE.Vector3(...brim.origin)};
       shader.uniforms.uShape={value:new THREE.Vector4(...brim.shape)};
       // Press the hair under the brim while it is on. Release it as the hand lifts the hat.
-      tuck=`if(cloth.x==255. || cloth.x==250.){
+      tuck=`if(cloth.x==255. || (cloth.x>=248. && cloth.x<=250.)){
         float worn=1.-smoothstep(.015,.14,length(aGroom.xyz));
         vec3 rel=position-uBrim;
         float h=rel.y-dot(rel.xz,uShape.xy);
@@ -181,7 +189,7 @@ function skinMaterial(material, poses, falls, colour, wardrobe, brim, mouth, eye
         transformed.y-=max(h-.051,.036*smoothstep(.01,.084,h))*worn;
       }`;
     }
-    const groom='if((cloth.x==255. || cloth.x==250.) && aGroom.w>0.) transformed=vec3(0.);'+
+    const groom='if((cloth.x==255. || (cloth.x>=248. && cloth.x<=250.)) && aGroom.w>0.) transformed=vec3(0.);'+
       (wardrobe.hatLayer?'if(vLayer=='+wardrobe.hatLayer+') transformed+=aGroom.xyz;':'');
     shader.vertexShader=vertex+shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n'+assign+tuck+lips+'transformed=(nycSkin*vec4(transformed,1.)).xyz;'+groom);
     shader.fragmentShader=fragment+shader.fragmentShader.replace('#include <map_fragment>',diffuse);
