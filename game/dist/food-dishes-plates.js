@@ -118,10 +118,28 @@ export const plates={
   injera:k=>{if(k.takeaway)W.carton(k,28,28);else k.ware(lathe([[0,0],[13.4,0],[13.8,.5],[13.6,.7],[12.6,.4],[0,.4]],48),{color:0xb4b9bd,gloss:.6,paint:mottle(.06,1.5)});W.leavings(k,{crumbs:[0xc9b08a],smear:0x9a2a16,r:7});
     const seed=k.rand(9);
     k.add(sheet((u,v)=>{const a=u*TAU,d=v*13*(1+.02*Math.sin(a*9));return [Math.cos(a)*d,.1+.06*fbm(Math.cos(a)*d*2+seed,1,Math.sin(a)*d*2),Math.sin(a)*d];},48,10),{at:[0,.02,0],drape:.01,color:0xc9b08a,gloss:.18,inside:0xc9b08a,whole:false,paint:[spots(0xa9906a,.5,3.2,seed),mottle(.08,1.2)]});
-    const heaps=[[0xa02a16,0x5a140a],[0xd9a82a,0x9a6a1a],[0x3f6a2c,0x2a4a1e],[0xc97a2a,0x8a4a14],[0xe6d9a8,0xc9b06a],[0x7a3a24,0x3e1a10]];
-    heaps.forEach(([c,d],i)=>{const a=i*TAU/6,x=Math.cos(a)*7,z=Math.sin(a)*7;F.dollop(k,x,z,{r:3,h:1.1,color:c,gloss:.5,bump:.22,freq:1.1,paint:spots(d,.35,1.6,i)});});
-    F.dollop(k,0,0,{r:3.2,h:1.3,color:0x8a2a16,gloss:.55,bump:.25,paint:spots(0x4a120a,.3,1.5,9)});
-    for(let i=0;i<2;i++)k.add(tube([[-2.4,0,0],[2.4,0,0]],1.2,{sides:10,curve:false,caps:true}),{at:[(i?1:-1)*9.6,k.top((i?1:-1)*9.6,-6+i*12)+1.1,-6+i*12],rot:[0,.9+i,0],color:0xc9b08a,gloss:.18,paint:spots(0xa9906a,.5,3.2,i),whole:true});
+    // Pile the greens, yellow split peas and red lentils in separate
+    // irregular bands. Their smaller leaves and pulses rest on the stew.
+    const heaps=[[0xac3316,0x650f03],[0xffc21d,0xb8810e],[0x41601a,0x1e3209],
+      [0xd0811d,0xa74813],[0xb52c38,0x691b30],[0x72851f,0x4b6611],[0x941f0a,0x5d1505]];
+    heaps.forEach(([c,d],i)=>{
+      const a=i*TAU/6+.26,rad=i===6?0:k.rand(6.42,7.49);
+      const x=Math.cos(a)*rad,z=Math.sin(a)*rad;
+      F.dollop(k,x,z,{r:k.rand(2.53,3.37),h:k.rand(.79,1.07),color:c,gloss:.49,
+        bump:.41,freq:1.57,paint:spots(d,.55,2.1,i)});
+      if(i===2||i===5)leafy(k,x,z,12,1.86,[c,d,0x87a144],1.54);
+      else k.sprinkle(i===4?'cube':'bead',i===4?8:24,{x,z,r:2.75,color:[c,d,c,c,i===1?0xfada3b:0xe56321],
+        size:i===4?1.05:.44,onFood:.57,lift:-.083,gloss:.47});
+      if(i===6)F.herbs(k,x,z,17,{r:1.93,size:.79});
+    });
+    for(const s of [-1,1]){
+      const roll=sheet((u,v)=>{
+        const a=v*TAU*1.86,t=.27+.86*v;
+        return [(u-.5)*(6.75+.18*Math.sin(9*a)),t*Math.sin(a),t*Math.cos(a)];
+      },10,23);
+      k.drop(roll,9.43*s,5.34*s,{rot:[0,1.08,0],color:0xccac81,gloss:.18,
+        paint:[spots(0x957246,.51,3.2,s),mottle(.14,2.3)],whole:true});
+    }
     k.biteAngle=.3;k.biteAt=0;},
   bulgogi:k=>ricePlate(k,(x,z)=>{for(let i=0;i<16;i++){const [px,pz]=k.spot(x,z,3.4);k.drop(sheet((u,v)=>[(u-.5)*3.6,.28*Math.sin(u*6+i)+.15,(v-.5)*1.9*(1+.2*Math.sin(u*5+i))],6,2),px,pz,{rot:[k.rand(-.3,.3),k.rand(TAU),k.rand(-.3,.3)],color:k.pick([0x6a3a20,0x7a4424,0x52281a]),gloss:.6,paint:mottle(.2,2),whole:true,roll:2,within:[x,z,3.8]});}
     F.sesame(k,x,z,30,{r:3.2,onFood:.8});F.scallions(k,x,z,12,{r:3,onFood:.8});},{side:(x,z)=>{for(let i=0;i<3;i++)leafy(k,x+(i-1)*2.6,z+.8,3,1,[0xc9452a,0xe9d9b8,0xd9603a],1.8);}}),
