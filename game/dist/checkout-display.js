@@ -3,8 +3,9 @@ import * as THREE from './vendor/three.module.min.js';
 import {keys,accept,operator,reader,screenFrame} from './checkout-panel.js';
 
 let screens;
-function screenAtlas(receipt=null,texture=null){
-  if(!receipt && screens)return screens;
+function screenAtlas(receipt=null,texture=null,typed=null,key=null){
+  const idle=!receipt && typed===null && !key;
+  if(idle && screens)return screens;
   if(typeof document==='undefined')return null;
   const canvas=texture?.image||document.createElement('canvas');canvas.width=512;canvas.height=256;
   const c=canvas.getContext('2d');if(!c)return null;
@@ -13,15 +14,19 @@ function screenAtlas(receipt=null,texture=null){
   rect(0,0,512,256,'#243538');rect(5,5,370,246,'#e1e6e2');rect(5,5,370,39,'#234d50');
   text('Checkout',18,31,20,'#f2f4ed');text('REGISTER 01',276,28,13,'#d6e7de');
   text(receipt?(receipt.cash?'Cash sale':'Card sale'):'New sale',18,72,21,'#193c40');text('Order total',19,104,13,'#445353');
-  text(receipt?'$'+receipt.amount.toFixed(2):'$0.00',17,150,33,'#203c40');rect(accept.x,accept.y,accept.w,accept.h,'#287268');text(receipt?'Paid':'Ready',23,224,19,'#ffffff');
-  for(const {label,x,y,w,h} of keys){
-    rect(x,y,w,h,'#bdc9c5');text(label,x+20,y+29,20,'#273e3e');
+  const total=receipt?receipt.amount.toFixed(2):typed||'0.00';
+  text('$'+total,17,150,Math.min(33,Math.floor(228/(total.length+1))),'#203c40');
+  rect(accept.x,accept.y,accept.w,accept.h,key===accept?'#499a82':'#287268');
+  text(receipt?'Paid':typed?'Enter':'Ready',23,224,19,'#ffffff');
+  for(const button of keys){
+    const {label,x,y,w,h}=button;
+    rect(x,y,w,h,key===button?'#f1bd6f':'#bdc9c5');text(label,x+20,y+29,20,'#273e3e');
   }
   rect(387,10,115,232,'#c1d7c6');text('WELCOME',395,48,17,'#214c43');
   for(let i=0;i<3;i++){c.beginPath();c.arc(426,105,15+i*9,-.85,.85);c.strokeStyle='#2d6459';c.lineWidth=4;c.stroke();}
   text(receipt?'Paid':'Tap or',399,174,18,'#214c43');text(receipt?'Thank you':'insert card',397,198,17,'#214c43');
   texture??=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;texture.anisotropy=4;texture.needsUpdate=true;
-  if(!receipt)screens=texture;return texture;
+  if(idle)screens=texture;return texture;
 }
 
 export function checkoutScreens(room,till,y){
@@ -40,14 +45,17 @@ export function checkoutScreens(room,till,y){
   g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.setIndex(index);
   const m=new THREE.MeshBasicMaterial({map,side:THREE.DoubleSide,fog:false});
   const obj=new THREE.Mesh(g,m);obj.name='Checkout screens';
-  let previous=null, paid=null;
-  obj.userData.receipt=receipt=>{
-    if(previous===receipt)return;
-    previous=receipt;
-    if(receipt)paid=screenAtlas(receipt,paid);
-    m.map=receipt?paid:map;
+  let previous=null,typed=null,lit=null,active=null;
+  obj.userData.receipt=(receipt,input)=>{
+    const text=input?.text??null,key=input?.key??null;
+    if(previous===receipt && text===typed && key===lit)return;
+    previous=receipt;typed=text;lit=key;
+    if(receipt || key || typed!==null){
+      active=screenAtlas(typed===null?receipt:null,active,typed,key);
+      m.map=active;
+    }else m.map=map;
   };
-  obj.userData.dispose=()=>{paid?.dispose();m.dispose();g.dispose();};
+  obj.userData.dispose=()=>{active?.dispose();m.dispose();g.dispose();};
   return obj;
 }
 

@@ -3,6 +3,7 @@
 import { blocksShopEntry, crossesFixture, roomLocal, roomPoint, roomUnderFire, walkRoom } from './room.js';
 import { fleeShop, stepEscape, stepRoomInjury } from './shop-life.js';
 import { checkoutAxes, CHECKOUT_WIDTH, CHECKOUT_DEPTH } from './checkout-model.js';
+import {stepTillInput} from './till-input.js';
 import { KIND } from './places.js';
 
 const clamp = (n, low, high) => Math.min(high, Math.max(low,n));
@@ -330,5 +331,5 @@ export function updateClerk(view, sim, yaw, pitch, dt, work, {outside, palm, fir
   const receipt=view.closed || view.handoff ? null : work.receipt?.(room.place) || null;
   const payingCash=receipt?.cash && sim.elapsed-receipt.at<.95;
   view.group.userData.updateTill(open||payingCash,cash,dt,firstPerson ? hand : null,p,
-    open||payingCash ? work.balance(room.place) : 0,receipt);
+    open||payingCash ? work.balance(room.place) : 0,receipt,stepTillInput(view,receipt,sim.elapsed));
 }

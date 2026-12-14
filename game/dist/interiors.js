@@ -694,8 +694,8 @@ export function buildRoom(room, y = 0, { streetView = false } = {}) {
     const heading=Math.atan2(tx-x,tz-z);
     drawer.rotation.y=notes.rotation.y=heading;
     let slide=0;
-    group.userData.updateTill=(open,cash,dt,hand,player,amount=0,receipt=null)=>{
-      terminal?.userData.receipt(receipt);
+    group.userData.updateTill=(open,cash,dt,hand,player,amount=0,receipt=null,input=null)=>{
+      terminal?.userData.receipt(receipt,input);
       if(open)drawer.userData.showCash(amount);
       slide=THREE.MathUtils.damp(slide,open ? .25 : 0,12,dt);
       drawer.position.set(x+(.06+slide)*Math.sin(heading),y+till.up+.045,z+(.06+slide)*Math.cos(heading));

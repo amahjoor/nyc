@@ -52,6 +52,78 @@ test('a pet shop has a working cash drawer even with no purchase menu',()=>{
   } finally {f.view.group.userData.dispose();}
 });
 
+test('one payment gets one tap, and leaving the register ends it immediately',()=>{
+  const f=fixture('butcher');
+  try{
+    const {work,view,place,tick}=f,c=view.clerk;
+    work.sale(place,5.95,'card');
+    tick(.05);
+    assert.ok(c.keying?.confirm);
+    const tap=c.keying;
+    tick(.4);
+    assert.equal(c.keying,tap);
+    tick(1.24);
+    assert.equal(c.keying,null);
+    tick(.05);
+    assert.equal(c.keying,null);
+    work.sale(place,8,'cash');
+    tick(.1);
+    assert.ok(c.keying?.confirm);
+    c.x+=.21;
+    tick(.05);
+    assert.equal(c.keying,null);
+    c.x-=.21;
+    tick(.05);
+    assert.equal(c.keying,null);
+    c.serviceOwner={};
+    work.sale(place,3);
+    tick(.05);
+    assert.equal(c.keying,null);
+    c.serviceOwner=null;
+    tick(.1);
+    assert.equal(c.keying,null);
+  }finally{f.view.group.userData.dispose();}
+});
+
+test('typing during a walk-in sale follows each digit and never books an extra payment',()=>{
+  const f=fixture('butcher');
+  try{
+    const {view,sim,work}=f;
+    const person={x:0,z:2,state:'walk',run:{},age:4,phase:0,look:{pace:1.6}};
+    const sales=[],keys=[],totals=[],lit=[];
+    const update=view.group.userData.updateTill;
+    view.group.userData.updateTill=(...args)=>{
+      update(...args);
+      const entry=args[7];
+      if(!entry)return;
+      if(entry.text!==totals.at(-1))totals.push(entry.text);
+      if(entry.key && !lit.at(-1))keys.push(entry.key.label);
+      lit.push(!!entry.key);
+    };
+    view.menu=[{price:12.95}];
+    inviteCustomer(view,[person],sim.elapsed,(shop,price)=>{sales.push(price);work.sale(shop,price,'cash');});
+    assert.ok(person.visit);
+    let active=0;
+    for(let j=0;j<1640 && person.visit;j++){
+      person.visit.step(person,.025,sim.elapsed);
+      f.tick(.025);
+      const entry=view.clerk.keying;
+      if(entry){
+        assert.ok(person.visit?.wait>0);
+        assert.equal(entry.confirm,false);
+        active++;
+      }
+    }
+    assert.ok(active>50);
+    assert.deepEqual(totals,['0.00','1','12','12.','12.9','12.95']);
+    assert.deepEqual(keys,['1','2','·','9','5']);
+    assert.deepEqual(sales,[12.95]);
+    assert.equal(view.clerk.keying,null);
+    assert.equal(view.tillInput,null);
+    assert.equal(person.visit,null);
+  }finally{f.view.group.userData.dispose();}
+});
+
 test('a narrow corner clothing store keeps a walkable aisle to its drawer',()=>{
   const f=fixture('clothes',{width:4.4,skew:-.24,returns:[{side:-1,length:3}]},(_x,z)=>z>=-7);
   try {
