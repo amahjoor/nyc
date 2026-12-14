@@ -14,7 +14,7 @@ import { planJunction, junctionArms, vehicleAspect, stopDistance } from './signa
 import { laneLayout } from './lanes.js';
 import { StreetObjects } from './street-objects.js';
 import { steerHiredCab } from './ride-driving.js';
-import { followingSpeed,trafficSpeed } from './traffic-motion.js';
+import { crossingLimit,followingSpeed,trafficSpeed } from './traffic-motion.js';
 import { TrafficNeighbours } from './traffic-neighbours.js';
 import { roadLevelAt, trafficAtHeight } from './road-level.js';
 import { createFleet, drawVehicle, drawPaint, drawTaxi, WHEEL } from './fleet.js';
@@ -3260,15 +3260,14 @@ export class Simulation {
       if (car._queued > 0.7 && !(car._passing > 0)) { car._passing = 4; car._queued = 0; }
       if (car._passing > 0) desiredSpeed = Math.min(desiredSpeed, 9);
     }
-    let afoot = false, yieldRoom=Infinity;
-    if (this.player.mode !== 'drive' && this.player.mode !== 'passenger' && !this.room && trafficAtHeight(car, this.player.y)) {
-      const dx = this.player.x - car.x, dz = this.player.z - car.z;
-      const along = dx * sin + dz * cos;
-      const across = Math.abs(dx * cos - dz * sin);
-      if (along > 0 && along < 9 && across < 2.2) {
-        yieldRoom=along-halfLength-1.05;
-        const limit = Math.max(0, (along - 3.8) * 1.2);
-        if (limit < desiredSpeed) { desiredSpeed = limit; afoot = true; }
+    const halfWidth=(car.identity?.asset?.design?.W??1.92)*.5;
+    const range=Math.min(53,halfLength+7+car.speed*(.79+car.speed/4.22));
+    let afoot=false,yieldRoom=Infinity;
+    if(this.player.mode!=='drive' && this.player.mode!=='passenger' && !this.room && trafficAtHeight(car,this.player.y)){
+      const wait=crossingLimit(car,this.player,sin,cos,halfLength,halfWidth,range);
+      if(wait){
+        yieldRoom=wait.room;
+        if(wait.limit<desiredSpeed){desiredSpeed=wait.limit;afoot=true;}
       }
     }
     // Standing behind something that is going nowhere (a car left in the lane,
@@ -3301,14 +3300,12 @@ export class Simulation {
     const signal = car.errand || car._merge || car._finishingTurn || (turn && Math.abs(turn.angle) >= STRAIGHT_ON ? turn : null);
     car.indicator = signal && (this.elapsed-signal.since) % .8 < .4 ? (signal.side ?? Math.sign(signal.angle)) : 0;
     if (car._held > BLOCK_PATIENCE) edge._blockedAt = this.elapsed;
-    for (const walker of this._walkers || []) {
-      const dx = walker.x - car.x, dz = walker.z - car.z;
-      if (Math.abs(dx) > 14 || Math.abs(dz) > 14 || !trafficAtHeight(car, walker.y)) continue;
-      const along = dx * sin + dz * cos;
-      const across = Math.abs(dx * cos - dz * sin);
-      if (along > 0 && along < 11 && across < 2.4) {
-        yieldRoom=Math.min(yieldRoom,along-halfLength-1.05);
-        desiredSpeed=Math.min(desiredSpeed,Math.max(0,(along-4.2)*1.2));
+    for(const walker of this._walkers||[]){
+      if(!trafficAtHeight(car,walker.y))continue;
+      const wait=crossingLimit(car,walker,sin,cos,halfLength,halfWidth,range);
+      if(wait){
+        yieldRoom=Math.min(yieldRoom,wait.room);
+        desiredSpeed=Math.min(desiredSpeed,wait.limit);
       }
     }
     // A stopped queue starts in a wave as each driver sees space open up.

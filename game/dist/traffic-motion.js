@@ -36,3 +36,34 @@ export function trafficSpeed(car,target,pace,dt,yieldRoom=Infinity){
   car.speed=Math.max(0,speed+acceleration*dt);
   car.longitudinalAcceleration=(car.speed-speed)/dt;
 }
+
+// Project both ends of the vehicle through the crosswalk. A person at the
+// curb can step into the lane before the rear bumper clears it. Conversely,
+// somebody already walking out of the lane needn't bring traffic to a halt.
+export function crossingLimit(car,walker,sin,cos,halfLength,halfWidth,range){
+  const dx=walker.x-car.x,dz=walker.z-car.z;
+  if(Math.abs(dx)>range || Math.abs(dz)>range)return null;
+  const along=dx*sin+dz*cos;
+  if(along<=0 || along>range)return null;
+  const across=dx*cos-dz*sin;
+  const speed=Math.max(0,car.speed||0),pace=walker.speed||0;
+  const heading=walker.heading??walker.angle??0;
+  const vx=walker.gaitX??walker.velocityX??(pace?Math.sin(heading)*pace:0);
+  const vz=walker.gaitZ??walker.velocityZ??(pace?Math.cos(heading)*pace:0);
+  const advance=vx*sin+vz*cos,side=vx*cos-vz*sin;
+  const bicycle=walker.edge?.lane || walker.pedal!=null;
+  const width=halfWidth+(bicycle?.814:.663);
+  if(Math.abs(across)>width && across*side>=0)return null;
+  // At a standstill look far enough ahead to decide when to start.
+  const rate=Math.max(1.8,speed-advance);
+  const first=Math.max(0,Math.min(2.15,(along-halfLength-1.22)/rate-.32));
+  const last=Math.min(3.36,(along+halfLength+1.13)/rate+.37);
+  const near=across+first*side,far=across+last*side;
+  if((near>width && far>width) || (near<-width && far<-width))return null;
+  const lead=Math.max(0,advance);
+  const distance=along-halfLength+Math.min(0,advance)*first;
+  const limit=followingSpeed(distance,lead,1.71,1.29,2.16);
+  // The emergency stopping requirement is based on relative speed.
+  const room=lead>=speed?Infinity:(distance-1.07)*(speed/(speed-lead))**2;
+  return {limit,room};
+}

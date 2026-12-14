@@ -804,6 +804,38 @@ test('a closing driver lifts off sooner when there is room to brake behind a slo
   assert.ok(close.peak>early.peak && close.peak<4.5);
 });
 
+test('drivers watch both ends of the car at a crossing and let people finish crossing',()=>{
+  function drive(offset,side,along=0){
+    const sim=new Simulation(crossing()),edge=edgeInto(sim,[0,400],[0,0]);
+    const car=lone(sim,edge,238);
+    sim.cars=[car];
+    car.y=0;car._cruise=car.speed=9;
+    const walker={x:car.x+offset,z:car.z-22,y:0,gaitX:side,gaitZ:along};
+    sim.setWalkers([walker],[]);
+    let peak=0,nearest=Infinity;
+    for(let i=0;i<540;i++){
+      const pace=car.speed;
+      sim._traffic(car,1/60);
+      sim.elapsed+=1/60;
+      peak=Math.max(peak,(pace-car.speed)*60);
+      if(Math.abs(walker.x-car.x)<1.65){
+        nearest=Math.min(nearest,car.z-walker.z-car.identity.asset.design.L/2);
+      }
+      walker.x+=side/60;walker.z+=along/60;
+    }
+    return {peak,nearest,end:car.speed};
+  }
+  for(const [x,vx] of [[4.7,-1.44],[-6,1.7]]){
+    const {peak,nearest,end}=drive(x,vx);
+    assert.ok(peak>1.5 && peak<4);
+    assert.ok(nearest>1 && nearest<5.5);
+    assert.ok(end>7);
+  }
+  assert.equal(drive(1,1.61).peak,0,'cleared before arrival');
+  assert.equal(drive(-2.5,0,-1.447).peak,0,'parallel sidewalk');
+  assert.ok(drive(0,0,-1.447).nearest>2,'follow someone walking in the lane');
+});
+
 test('traffic stops behind a scheduled bus on the same road level and resumes when it leaves', () => {
   const sim=new Simulation(crossing()),edge=edgeInto(sim,[0,400],[0,0]);
   const car=lone(sim,edge,305),point=sim._lanePoint(edge,.45);
