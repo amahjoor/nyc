@@ -275,6 +275,16 @@ test('the folded polo and buttons move with the wearer without editing the stock
       const d=Math.hypot(q[a]-q[b],q[a+1]-q[b+1],q[a+2]-q[b+2]);
       assert.ok(d>0 && d<.12);
     }
+    // The two outer rows of the hem used to jump 30 mm on a single edge.
+    const hem=i=>p.uv[i*2]>.89 && p.uv[i*2]<.911;
+    let segments=0;
+    for(let j=0;j<p.index.length;j++){
+      const a=p.index[j],b=p.index[j%3===2?j-2:j+1];
+      if(!hem(a)||!hem(b))continue;
+      segments++;
+      assert.ok(Math.abs(p.position[a*3+1]-p.position[b*3+1])<.017);
+    }
+    assert.ok(segments>=40);
     // Every bevel of a button shares its centre's skinning transform.
     const buttons=new Map();
     for(let i=0;i<n;i++){

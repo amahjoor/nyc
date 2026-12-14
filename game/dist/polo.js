@@ -18,6 +18,38 @@ const lerp=(a,b,t)=>add(a,sub(b,a),t);
 const unit=a=>{const len=Math.sqrt(dot(a,a))||1;return a.map(x=>x/len)};
 const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
 
+// The turned hem is a separate island with three courses along its lower
+// edge. Some body targets pull individual points several centimetres up
+// the back. Ease them around the waist before fitting over trousers.
+const course=(lo,hi)=>Array.from({length:hi-lo+1},(_,i)=>lo+i);
+const bottom=[...course(924,942),...course(1972,1992)];
+const outside=[...course(886,904),...course(1930,1950)];
+const fold=[945,946,...course(968,987),1995,1996,...course(2020,2041)];
+
+export function poloPattern(part) {
+  return (part.id==='relay-polo'||part.id==='service-polo') && part.points===2189;
+}
+
+export function easePoloHem({at},rig) {
+  const center=rig.bind[rig.index.get('pelvis')].p;
+  function radial(i){
+    const x=at[3*i]-center[0],z=at[3*i+2]-center[2],len=Math.hypot(x,z)||1;
+    return {x:x/len,z:z/len,y:at[3*i+1]};
+  }
+  const ring=bottom.map(radial);
+  const scale=rig.height/1.76;
+  for(const [row,offset] of [[bottom,0],[outside,-.0008],[fold,.006]])for(const i of row){
+    const {x,z,y}=radial(i);
+    let sum=0,total=0;
+    for(const p of ring){
+      const w=Math.max(0,x*p.x+z*p.z-.79);
+      sum+=p.y*w*w;
+      total+=w*w;
+    }
+    if(total>0)at[3*i+1]=.1*y+.9*(sum/total+offset*scale);
+  }
+}
+
 function binding(piece,pairs) {
   const joints=[],weights=[];
   blendWeights(piece,pairs,joints,weights);
@@ -28,7 +60,6 @@ function binding(piece,pairs) {
 // the painted cuff stripe and placket of this particular fabric.
 export function finishPolo(piece,part,rig) {
   const relay=part.id==='relay-polo';
-  if(!(relay || part.id==='service-polo') || part.points!==2189)return;
   const {corners}=part;
   const lookup=new Uint16Array(part.points);
   const remap=new Int16Array(corners.length).fill(-1);
