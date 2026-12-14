@@ -31,3 +31,17 @@ test('every lunch plate lands on a clear, reachable worktop, including in a kitc
   }
   assert.equal(supports.size,2);
 });
+
+test('small counters keep the stations their house dish needs',()=>{
+  const kitchens=[
+    ['asian','Pho House','range'],['asian','Banh Mi','oven'],['asian','Momo','steam','wok'],
+    ['indian','Dosa','flat'],['indian','Hyderabadi Biryani','steam'],['indian','Samosa','fry'],
+    ['thai','Night market','grill','range'],['thai','Zaab Zaab','board'],['thai','Kati','wok'],
+    ['african','Suya','grill','board'],['african','Awash','steam','board']
+  ];
+  for(const [kind,name,...jobs] of kitchens)for(const width of [4,5.4,7.6]){
+    const r=planRoom({x:0,z:0,nx:0,nz:1,tx:1,tz:0,skew:0,width,place:{kind,name,x:0,z:0}},(_,z)=>z>=-width);
+    const keys=r.kitchen.stations.map(s=>s.kind);
+    for(const job of jobs)assert.ok(keys.includes(job),[name,width,job,keys].join(' '));
+  }
+});

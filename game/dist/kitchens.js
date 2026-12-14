@@ -176,12 +176,28 @@ const COUNTER_LINES={
   latin:['pots','fryer','prep','flat','fridge'], caribbean:['pots','flat','prep','fryer','fridge'],
   african:['pots','char','prep','fryer','fridge'], kosher:['flat','pots','prep','fryer','fridge'],
 };
+// Place the equipment for the first preparation before the optional units.
+// A narrow shop may have only two stations beside the pass.
+const HOUSE_LINES={
+  pho:['pots','prep','stock','wok','fridge'],
+  baguette:['bake','sandwich','pots','prep','fridge'],
+  baskets:['stock','wok','prep','flat','fridge'],
+  dosa:['flat','pots','tandoor','prep','fryer','fridge'],
+  chaat:['fryer','flat','pots','prep','tandoor','fridge'],
+  biryani:['pots','tandoor','prep','fryer','fridge'],
+  somTam:['prep','char','pots','wok','fridge'],
+  curry:['wok','pots','prep','char','fridge'],
+  market:['char','pots','wok','prep','fridge'],
+  suya:['char','prep','pots','fryer','fridge'],
+  injera:['prep','pots','flat','stock','fridge'],
+  egusi:['pots','prep','char','fryer','fridge']
+};
 function counterKitchen(r,prop) {
   const kind=r.place.kind, desk=r.things.find(t=>t.shape==='checkoutCounter'), old=take(r,t=>t.shape==='kitchenRange');
   if(!desk || !old)return;
   const bench=take(r,t=>t.shape==='packingBench'), side=desk.face?.[0]===1, compact=r.depth<5.7;
   const salad=r.finish?.salad;
-  const want=salad?['sandwich','prep','fridge','flat']:[...(COUNTER_LINES[kind]||['flat','fryer','prep','pots','fridge'])];
+  const want=salad?['sandwich','prep','fridge','flat']:[...(HOUSE_LINES[r.finish?.quick]||COUNTER_LINES[kind]||['flat','fryer','prep','pots','fridge'])];
   if(bench)want.splice(2,0,'pack');
   const order=['fridge',...want.filter(n=>n!=='fridge' && n!=='pack'),'pack'];
   // Beside a steam line the cooking stays at its own end of the back wall.
