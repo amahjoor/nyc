@@ -3228,7 +3228,7 @@ function syncScene(dt,controls,fieldApproach) {
     }
     mesh.userData.missingDoors = car.missingDoors || 0;
     updateCarVisuals(mesh,car,dt,eyeView && car.id===p.vehicleId ? {
-      clock:gfx.clock,night:gfx.state.sunElevation<0,street:$('street-name').textContent,
+      rain:gfx.state.rain,clock:gfx.clock,night:gfx.state.sunElevation<0,street:$('street-name').textContent,
       roads:sim.city.roads,route:activeRoute,guidance:routeGuidance,
     } : null);
     if(playerBody?.mesh.visible && p.move?.support?.id===car.id){
@@ -4404,7 +4404,12 @@ function frame(now) {
     ]);
   }else{
     const unseen=shotIsHigh()?hideStreetScale():null;
-    try{gfx.render();}finally{if(unseen)for(const thing of unseen)thing.visible=true;}
+    try{
+      gfx.render();
+      if(sim.player.vehicleId && firstPersonActive() && !phoneCameraActive()){
+        carModels.get(sim.player.vehicleId)?.userData.detail.wipers?.render(renderer,camera,gfx.post);
+      }
+    }finally{if(unseen)for(const thing of unseen)thing.visible=true;}
   }
   if(phoneCameraActive()){
     phoneLens?.preview({renderer,scene,view:camera,canvas:$('phone-lens'),player:sim.player,eye:playerBody?.eyePosition(lensEye),facing:phone.facing,body:playerBody?.mesh??avatar,hide:phoneHand?.group});

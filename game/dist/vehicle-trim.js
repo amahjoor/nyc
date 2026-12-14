@@ -151,7 +151,9 @@ export function highStop(emit,shell){
 // The two resting blades sit on different arcs, the arms below them.
 export function frontWipers(emit,shell) {
   const pane=shell.glass.screen,run=pane[1]-pane[0];
-  if(run<.14)return;
+  // An upright off-roader has very little horizontal run, even though
+  // the screen itself is tall enough for a full sweep.
+  if(run<.04)return;
   const at=glassSurface(shell,pane,1);
   for(const [lo,hi,lift] of [[-.91,.004,.053],[.055,.94,.028]]){
     const width=.008/Math.max(.4,run);

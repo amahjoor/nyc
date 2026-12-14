@@ -128,7 +128,7 @@ export function fitExterior(chassis, built, paint) {
     combined.add(mesh);
   }
   chassis.add(combined);
-  return { doors, hood, pieces, combined, articulated, paint, width, height, bounds: built.body.boundingBox,
+  return { chassis, doors, hood, pieces, combined, articulated, paint, width, height, bounds: built.body.boundingBox,
     hinge, latch };
 }
 
@@ -268,7 +268,8 @@ export function poseExterior(detail, car) {
   const { doors, hood, pieces, combined, articulated } = detail;
   // Keep the individual poses queryable, including the glass centre and
   // hinge transforms. Only their submission to the street camera changes.
-  const closed = !car.dents && !hasAlteredGlazing(car);
+  const closed = !detail.wipers && !car.dents && !hasAlteredGlazing(car);
+  if(pieces.wipers)pieces.wipers.visible=!detail.wipers && !vehiclePaneBroken(car,PANEL.front);
   if (closed && combined.visible) {
     detail.driver.visible = hasDriver(car);
     return;

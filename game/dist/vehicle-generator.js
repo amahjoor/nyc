@@ -333,7 +333,7 @@ function mesh(fields) {
 
 // One byte per generated triangle preserves the door seams and hood perimeter
 // through welding. Imported bodies use their surface metadata and geometry.
-export const EXTERIOR_PARTS = ['body','hood','left','right','leftGlass','rightGlass','windshield','rearGlass','leftQuarterGlass','rightQuarterGlass','roofGlass'];
+export const EXTERIOR_PARTS = ['body','hood','left','right','leftGlass','rightGlass','windshield','rearGlass','leftQuarterGlass','rightQuarterGlass','roofGlass','wipers'];
 
 /** Skin the loft: smooth where panels meet gently, creased where they do not. */
 function skin(d, shell, body) {
@@ -816,7 +816,9 @@ export function buildVehicle(design) {
   const plates = { front: frontFace(d, wrapper(d, triangles, 'front', body, lamps)), rear: rearFace(d, wrapper(d, triangles, 'rear', body, lamps)) };
   const z = x => d.L / 2 - x, { width, belt, top, roofWidth } = shell;
   const trim = (p,n,kind) => body.vertex(p,n,TONE[kind],FINISH[kind],kind==='paint'?1:0);
+  const wiperStart=body.index.length/3;
   frontWipers(trim,shell);
+  for(let i=wiperStart;i<body.index.length/3;i++)body.panels[i]=EXTERIOR_PARTS.indexOf('wipers');
   const emitStop=(p,n,kind)=>{
     if(kind==='stop')lamps.vertex(p,n,TONE.stop);
     else trim(p,n,kind);

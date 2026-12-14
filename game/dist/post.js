@@ -148,26 +148,7 @@ void main() {
 	gl_FragColor = vec4( total / float( STEPS ) * exp( - dot( offset, offset ) * 1.6 ), 1.0 );
 }`;
 
-const COMPOSITE_FRAGMENT = /* glsl */`
-varying vec2 vUv;
-uniform sampler2D tScene;
-uniform sampler2D tBloom;
-uniform sampler2D tOcclusion;
-uniform sampler2D tShafts;
-uniform float uExposure;
-uniform float uBloom;
-uniform float uBloomScale;
-uniform float uOcclusion;
-uniform float uShafts;
-uniform float uAspect;
-uniform float uTime;
-uniform float uNight;
-uniform float uVignette;
-uniform float uSaturation;
-uniform float uContrast;
-uniform vec2 uPixel;
-uniform float uEdgeAA;
-
+export const DISPLAY_ENCODING = /* glsl */`
 vec3 agxContrast( vec3 x ) {
 	vec3 x2 = x * x, x4 = x2 * x2;
 	return 15.5 * x4 * x2 - 40.14 * x4 * x + 31.96 * x4 - 6.868 * x2 * x + 0.4298 * x2 + 0.1191 * x - 0.00232;
@@ -189,7 +170,29 @@ vec3 agx( vec3 color ) {
 	float luma = dot( color, vec3( 0.2126, 0.7152, 0.0722 ) );
 	color = luma + uSaturation * ( color - luma );
 	return clamp( outset * color, 0.0, 1.0 );
-}
+}`;
+
+const COMPOSITE_FRAGMENT = /* glsl */`
+varying vec2 vUv;
+uniform sampler2D tScene;
+uniform sampler2D tBloom;
+uniform sampler2D tOcclusion;
+uniform sampler2D tShafts;
+uniform float uExposure;
+uniform float uBloom;
+uniform float uBloomScale;
+uniform float uOcclusion;
+uniform float uShafts;
+uniform float uAspect;
+uniform float uTime;
+uniform float uNight;
+uniform float uVignette;
+uniform float uSaturation;
+uniform float uContrast;
+uniform vec2 uPixel;
+uniform float uEdgeAA;
+
+${DISPLAY_ENCODING}
 float hash( vec2 p ) {
 	vec3 p3 = fract( vec3( p.xyx ) * 0.1031 );
 	p3 += dot( p3, p3.yzx + 33.33 );
