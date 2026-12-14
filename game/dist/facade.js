@@ -9,6 +9,7 @@
 
 import { MASONRY_GLSL } from './masonry.js';
 import { CITY_SURFACE_GLSL } from './city-materials.js';
+import { WINDOW_GLSL } from './window-shader.js';
 import { DISPLAYS, DISPLAY_GLSL } from './window-display.js';
 import { airports } from './airport-data.js';
 import { lotStyle } from './lots.js';
@@ -488,32 +489,7 @@ vec3 nycWall( int material, bool plinth, vec3 base, vec2 at, vec2 pixel, float s
 	return color;
 }
 
-// A room seen through glass: the ray is traced into a box one bay wide and
-// one storey high. 'cell' is the entry point, 'ray' points into the room.
-vec3 nycRoom( vec2 cell, vec3 ray, vec3 tone, float lit, vec3 lamp, float ident ) {
-	vec3 origin = vec3( cell, 0.0 );
-	vec3 inv = 1.0 / ( abs( ray ) + 1e-4 );
-	vec3 hit = vec3( ray.x > 0.0 ? 1.0 - origin.x : origin.x, ray.y > 0.0 ? 1.0 - origin.y : origin.y, 1.0 ) * inv;
-	float t = min( hit.x, min( hit.y, hit.z ) );
-	vec3 p = origin + ray * t;
-	vec3 surface;
-	float fixture = 0.0;
-	if ( t == hit.z ) {
-		surface = tone * ( 0.7 + 0.3 * p.y );
-		// A doorway or a piece of furniture breaks up the back wall.
-		float item = nycBox( p.x, 0.12 + 0.5 * ident, 0.36 + 0.5 * ident, 0.02 ) * step( p.y, 0.62 );
-		surface *= 1.0 - 0.45 * item;
-	} else if ( t == hit.y ) {
-		if ( ray.y > 0.0 ) {
-			surface = vec3( 0.86 );
-			fixture = 1.0 - smoothstep( 0.02, 0.06, length( ( p.xz - vec2( 0.5, 0.45 ) ) * vec2( 1.0, 2.2 ) ) );
-		} else surface = tone * vec3( 0.42, 0.34, 0.27 );
-	} else surface = tone * 0.82;
-	float depth = p.z;
-	vec3 day = uNycAmbientSky * ( 0.085 * ( 1.0 - 0.8 * depth ) );
-	vec3 night = lamp * ( 1.05 / ( 1.0 + 1.9 * depth ) + 3.0 * fixture );
-	return surface * mix( day, night, lit );
-}
+${WINDOW_GLSL}
 
 // Iron fire escape: landings at each floor, railings, and stairs between.
 // 'p' is in metres from the left edge of the escape; returns ironwork coverage.
@@ -592,7 +568,7 @@ NycFacade nycFacade( vec4 facade, vec4 styleIn, vec3 wallNormal, float facing, v
 	// --- Glazing shared by windows, shop fronts and curtain walls ---------------
 	float glass = 0.0;       // share of this pixel that is glass
 	vec2 pane = vec2( 0.0 ); // which pane, for per-pane variety
-	vec2 roomAt = vec2( 0.5 ); float roomDepth = 5.0; float roomHeight = storey;
+	vec2 roomAt = vec2( 0.5 ); float roomHeight = storey;
 	float frame = 0.0, litBoost = 1.0, litChance = litShare, warmth = D.x;
 	float glassReflect = D.y, glassRough = D.z;
 	float displayTile = -1.0, displayWidth = bayWidth;
@@ -616,7 +592,7 @@ NycFacade nycFacade( vec4 facade, vec4 styleIn, vec3 wallNormal, float facing, v
 		result.albedo = mix( panel, trimColor * 0.8, metal );
 		result.roughness = mix( 0.2, 0.42, metal ); result.metalness = mix( 0.78, 0.9, metal );
 		pane = vec2( bayIndex, isGround > 0.5 ? -1.0 : floorIndex );
-		roomAt = vec2( bayAt, isGround > 0.5 ? v / ground : floorAt ); roomDepth = 9.0; roomHeight = isGround > 0.5 ? ground : storey;
+		roomAt = vec2( bayAt, isGround > 0.5 ? v / ground : floorAt ); roomHeight = isGround > 0.5 ? ground : storey;
 		displayTile = isGround > 0.5 ? (seed > 0.5 ? 8.0 : 10.0) : 14.0;
 		displayWidth = 3.0 * bayWidth;
 		displayAt = vec2( 1.0 - fract(cellU / 3.0), roomAt.y );
@@ -848,7 +824,7 @@ NycFacade nycFacade( vec4 facade, vec4 styleIn, vec3 wallNormal, float facing, v
 			}
 			pane = vec2( shopSeed * 1024.0, -1.0 );
 			roomAt = vec2( tenanted ? across : fract( ( cellU + shopShift ) * 0.5 ), seen.y / 0.78 );
-			roomDepth = 9.0; roomHeight = storeyHeight * 0.78;
+			roomHeight = storeyHeight * 0.78;
 			litChance = open; litBoost = 1.0; warmth = mix( 0.35, 0.8, fract( shopSeed * 5.0 ) );
 			glassColor = ${shopGlass} * 0.48;
 			glassReflect = 0.17; glassRough = 0.105;
@@ -982,16 +958,20 @@ NycFacade nycFacade( vec4 facade, vec4 styleIn, vec3 wallNormal, float facing, v
 		float blind = step( 1.0 - blindDrop, roomAt.y ) * distinct * ( glassWall ? 0.45 : 1.0 );
 		vec3 plain = lamp * ( 0.5 * lit ) + uNycAmbientSky * ( 0.014 * ( 1.0 - lit ) );
 		vec3 interior = plain;
-		float detail = 1.0 - smoothstep( 0.055, 0.23, max(pixel.x/displayWidth,pixel.y/roomHeight) );
+		float roomPixel=max(pixel.x/displayWidth,pixel.y/roomHeight);
 		bool street = pane.y < -0.5;
-		if ( uWindowRoomsReady && detail > 0.0 ) {
+		// Keep the silhouette of an upper window as its fittings shrink
+		// below a pixel. Storefronts retain their detail across the street.
+		float detail = 1.0 - smoothstep( .014, .034, roomPixel * (street ? .68 : 1.) );
+		if ( detail > 0.0 ) {
 			if ( displayTile < 0.0 ) {
 				displayTile = 12.0 + floor( ident2 * 4.0 );
 				displayAt = vec2( 1.0 - roomAt.x, roomAt.y );
 			}
 			vec2 dim = vec2(displayWidth,roomHeight);
 			vec2 slope = vec2( eyeAlong,-eyeUp ) / (eyeOut * dim);
-			vec3 contents = nycDisplay( displayTile, clamp(displayAt,0.0,1.0), slope, pixel/dim, street ? 1.38 : 1.9 );
+			float run = clamp( displayWidth * (street ? 1.15 : 1.45), 3.5, 6.8 );
+			vec3 contents = nycWindowInterior( int(displayTile), clamp(displayAt,.0001,.9999), slope*run, roomPixel, ident );
 			// Falloff behind the glazing, with warm pools from local fixtures
 			// during business hours and much dimmer light in homes during the day.
 			float power = street ? mix(0.88,0.42,uNycNight) : mix(0.31,0.56,uNycNight);
@@ -1001,11 +981,6 @@ NycFacade nycFacade( vec4 facade, vec4 styleIn, vec3 wallNormal, float facing, v
 			vec3 light = filterColor * power * (0.023 + lighting) * (0.68 + 0.55 * fract(ident*3.3));
 			float grazing = 1.0 - smoothstep(0.04,0.62,eyeOut);
 			interior = mix( plain, contents * light * (1.0 - 0.52*grazing), detail );
-		} else if ( close > 0.0 && distinct > 0.0 ) {
-			vec3 ray = vec3( - eyeAlong / bayWidth, - eyeUp / roomHeight, eyeOut / roomDepth );
-			vec3 tone = 0.55 + 0.4 * cos( 6.2831853 * ( ident * 2.0 + vec3( 0.0, 0.1, 0.22 ) ) ) * vec3( 0.5, 0.45, 0.4 );
-			vec3 room = nycRoom( clamp( roomAt, 0.0, 1.0 ), ray, tone, lit, lamp, fract( ident * 3.1 ) );
-			interior = mix( plain, room, close );
 		}
 		// A drawn blind glows evenly when the room behind it is lit.
 		vec3 blindColor = vec3( 0.74, 0.7, 0.62 ) * (0.67 + 0.33 * nycPulse(v/0.065,0.05,0.76,pixel.y/0.065));

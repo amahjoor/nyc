@@ -1,0 +1,87 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { FACADE_FRAGMENT_PARS } from '../dist/facade.js';
+import { windowSolids,windowModel } from '../dist/window-models.js';
+const {image:{data,width,height}}=windowSolids();
+function rayTrace(id,o,ray,skip=true){
+ const row=id*width*4,count=data[row+2],inv=ray.map(d=>1/(Math.abs(d)<1e-6?1e-6:d));
+ let t=Math.min(...inv.map((d,i)=>d*(Number(d>0)-o[i]))),leaf=null;
+ let budget=0;
+ for(let i=1;i<count;){
+   budget++;
+   const p=row+i*8;
+   let enter=0,leave=t;
+   for(let j=0;j<3;j++){
+     const a=inv[j]*(data[p+j]-o[j]),b=inv[j]*(data[p+4+j]-o[j]);
+     enter=Math.max(enter,Math.min(a,b));
+     leave=Math.min(leave,Math.max(a,b));
+   }
+   const m=data[p+3];
+   if(m<0){i=skip&&leave<enter?-m:i+1;continue;}
+   i++;
+   if(leave<enter||enter>=t)continue;
+   if(data[p+7]>=8){
+     const ratio=(data[p+7]>>4)/64;
+     let a=0,b=0,c=ratio?0:-1;
+     for(let j=0;j<3;j++){
+       const k=2/(data[p+4+j]-data[p+j]),u=(o[j]+enter*ray[j]-data[p+j])*k-1,v=ray[j]*k;
+       if(ratio && j===1){
+         const slope=.5*(ratio-1)/Math.max(1,ratio),r=(1+ratio)*.5/Math.max(1,ratio)+u*slope;
+         a-=(v*slope)**2;b-=r*v*slope;c-=r*r;
+       }else{a+=v*v;b+=u*v;c+=u*u;}
+     }
+     const disc=b*b-a*c;
+     if(c>.000001){
+       if(disc<=0 || Math.sqrt(disc)<=b)continue;
+       enter+=c/(Math.sqrt(disc)-b);
+       if(enter>=t || enter>leave)continue;
+     }
+   }
+   t=enter;leaf=i-1;
+ }
+ return {t,leaf,budget};
+}
+// This also exercises the same hierarchy with jumps disabled. An
+// over-aggressive skip would reveal the wall behind a piece of furniture.
+test('window displays use bounded 3D furniture with distinct depths and no projection sampler',()=>{
+  assert.equal(height,16);
+  assert.ok(width<=2048 && data.byteLength<512*1024);
+  assert.match(FACADE_FRAGMENT_PARS,/texelFetch\(uWindowSolids/);
+  assert.doesNotMatch(FACADE_FRAGMENT_PARS,/uWindowRooms/);
+  for(let i=0;i<height;i++){
+    const {parts}=windowModel(i);
+    const row=i*width*4;
+    assert.equal(data[row+2],parts.length*2);
+    const start=row+data[row+3]*4;
+    assert.ok(start>=row+parts.length*16 && start+48*48===(i+1)*width*4);
+    const field=data.subarray(start,start+48*48);
+    assert.ok(field.every(x=>Number.isInteger(x)&&x>=0&&x<16777216));
+    assert.ok(field.some(x=>x>0),'each room casts shadows on the floor');
+    assert.ok(parts.length>15);
+    const depths=new Set();
+    for(const p of parts){
+      depths.add(Math.floor(p.lo[2]*8));
+      assert.ok(p.lo.every((v,i)=>v>=0 && v<p.hi[i] && p.hi[i]<=1));
+      assert.ok(p.color>=0 && p.color<1<<24);
+    }
+    assert.ok(depths.size>=4);
+  }
+});
+
+test('hierarchy traversal agrees with every solid from both directions and stays within the shader budget',()=>{
+  const limit=Number(FACADE_FRAGMENT_PARS.match(/count<([0-9]+);count\+\+/)[1]);
+  let seed=0x6627;
+  const next=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296);
+  for(let id=0;id<height;id++){
+    let count=0;
+    for(let i=0;i<600;i++){
+      const o=[next(),next(),0],ray=[next()*2-1,next()*1.75-.875,1];
+      const step=rayTrace(id,o,ray),exact=rayTrace(id,o,ray,false);
+      assert.equal(step.leaf,exact.leaf);
+      assert.equal(step.t,exact.t);
+      assert.ok(step.budget<=limit,'traversal budget on room '+id);
+      if(step.leaf)count++;
+    }
+    assert.ok(count>20);
+  }
+});

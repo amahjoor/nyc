@@ -4,6 +4,7 @@ import { indexRoofTanks, matchRoofTanks, createRoofTankModels } from './roof-tan
 import { createRoomCutaways } from './room-cutaways.js';
 import * as THREE from './vendor/three.module.min.js';
 import { mercatorCoefficients, atlasProjectionGLSL } from './imagery-projection.js';
+import { windowSolids } from './window-models.js';
 import { bindCitySurface } from './city-materials.js';
 import { chooseStyle, featureRandom, writeFacade, createFacadeScratch, applyFacadeShader, FACADE_VERTEX_PARS, FACADE_VERTEX, SHOP_OPENING_GLSL, FLAG, HEIGHT_UNIT, STYLES, setLots, setLandmarks } from './facade.js';
 import { createLots } from './lots.js';
@@ -460,10 +461,11 @@ class CityStream {
       cityMercator: { value: new THREE.Vector4() }, cityUseMercator: { value: false },
       cityLocalOrtho: { value: null }, cityLocalOrthoBounds: { value: new THREE.Vector4() }, cityUseLocalOrtho: { value: false },
       cityLocalMercator: { value: new THREE.Vector4() }, cityUseLocalMercator: { value: false } };
+    this.windowSolids = windowSolids();
     this.material.onBeforeCompile = (shader, renderer) => {
       bindCitySurface(shader, renderer, 'brick');
       bindCitySurface(shader, renderer, 'masonry', 'uMasonry', 'uMasonryReady');
-      bindCitySurface(shader, renderer, 'window-rooms', 'uWindowRooms', 'uWindowRoomsReady');
+      shader.uniforms.uWindowSolids = {value:this.windowSolids};
       Object.assign(shader.uniforms, this.orthoUniforms);
       shader.vertexShader = 'varying vec2 vCityXZ; varying float vCityRoof;\n' + shader.vertexShader;
       shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvCityXZ = position.xz; vCityRoof = abs(normal.y);');
@@ -900,6 +902,7 @@ class CityStream {
     for (const task of this.requests.values()) { task.controller.abort(); task.reject(new Error('NYC city stream has been disposed.')); }
     this.queue.length = 0; this.requests.clear(); this.held.clear();
     this.facadeDepth.dispose();
+    this.windowSolids.dispose();
     for (const record of this.cache.values()) { record.tanks?.dispose(); record.signs?.dispose(); record.mesh.geometry.dispose(); }
     this.tankModels.dispose();
     this.timesSquare.dispose();

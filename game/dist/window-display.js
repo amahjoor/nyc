@@ -1,5 +1,5 @@
 // Off-map shops are scenery. Each wordmark has a second colourway and
-// shares the corresponding display in the first two rows of window-rooms.
+// matches one of the eight ground-floor window models.
 // Surveyed tenants still own their entire frontage and the first 153 cells.
 export const DISPLAYS = [
   ['M A R L O W',      '#171819', '#e5d2ae', '500 44px Georgia, serif'],
@@ -36,30 +36,6 @@ export function drawDisplayMarks(context) {
 }
 
 export const DISPLAY_GLSL = /* glsl */`
-uniform sampler2D uWindowRooms;
-uniform bool uWindowRoomsReady;
-
-// The interior atlas is a perspective projection of 16 furnished rooms.
-// Trace to the back, side or ceiling of a shallow box and reproject the
-// intersection from the original centred view. The window frame stays
-// fixed at the facade while the side walls slide into view as we pass.
-vec3 nycDisplay( float tile, vec2 at, vec2 slope, vec2 footprint, float depth ) {
-    vec2 extent = mix( at, 1.0 - at, step( vec2(0.), slope ) );
-    vec2 toWall = max( extent, 0.0 ) / max( abs( slope ), vec2(0.0001) );
-    float travel = min( depth, min( toWall.x, toWall.y ) );
-    vec2 hit = at + travel * slope;
-    vec2 uv = 0.5 + ( hit - 0.5 ) / ( 1.0 + travel * 0.48 );
-    // Avoid bleeding between atlas cells under high anisotropy.
-    vec2 pad = min( vec2(0.13), vec2(0.009) + footprint * 0.7 );
-    vec2 corner = vec2( mod( tile, 4.0 ), 3.0 - floor( tile * 0.25 ) );
-    vec2 sampleAt = ( corner + clamp( uv, pad, 1.0 - pad ) ) * 0.25;
-    vec2 spread = min( footprint * 0.25, vec2(0.033) );
-    vec3 interior = textureGrad( uWindowRooms, sampleAt, vec2(spread.x,0.), vec2(0.,spread.y) ).rgb;
-    // The few pixels of a lamp shade must read as a light source in HDR.
-    float peak = max( interior.r, max( interior.g, interior.b ) );
-    return interior * ( 0.83 + 2.15 * smoothstep( 0.76, 1.0, peak ) );
-}
-
 float nycDisplayMark( float mark, vec2 at, vec2 footprint ) {
     vec2 local = ( at - 0.5 ) * vec2(512.,64.);
     vec2 center = vec2( 1952. + 64. * floor(mark/8.), 3840. - mod(mark,8.) * 512. );

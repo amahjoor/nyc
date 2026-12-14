@@ -31,6 +31,6 @@ export function bindCitySurface(shader, renderer, name, textureKey='uCitySurface
   texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
   texture.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
   // Packed scalar maps are data. Display photographs and prints are in sRGB.
-  texture.colorSpace = ['window-rooms','shop-prints','trade-signs','sedge'].includes(name) ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+  texture.colorSpace = ['shop-prints','trade-signs','sedge'].includes(name) ? THREE.SRGBColorSpace : THREE.NoColorSpace;
   uniforms.uCitySurface.value = texture;
 }
