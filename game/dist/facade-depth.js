@@ -1,4 +1,5 @@
 import * as THREE from './vendor/three.module.min.js';
+import { buildStreetBays, frontSegments, reservedSpans } from './street-bays.js';
 import { FLAG, HEIGHT_UNIT, MATERIAL, STYLES } from './facade.js';
 
 // Each entry identifies two survey triangles that form one vertical rectangle.
@@ -167,6 +168,10 @@ export function buildFacadeDepth(wall, facadeMaterial, depthMaterial, cube, fitt
     box(u-.253,u+.253,head,head+.083,0,.235,trim);
   }
   let lastY = bottom;
+  if (ground && bottom < .02 && !(flags & FLAG.SHOP)) {
+    buildStreetBays(wall,{bay,bays,ground,widthFraction,recess,panel,box,trim,jamb,enamel,recessPaint,loft});
+    lastY = ground;
+  }
   for (const {sill,head,base,f} of floors) {
     panel(from,to,lastY,sill);
     let lastU = from;
@@ -299,7 +304,7 @@ function showOriginal(record, first, visible) {
 export function createFacadeDepth(facadeMaterial,depthMaterial) {
   const cube = new THREE.BoxGeometry(), fittings = new THREE.MeshStandardMaterial({roughness:.73,metalness:.17});
   const active = new Map();
-  let shops=[];
+  let shops=[], faces=[], room=null;
   function customShade(wall){
     return shops.some(f=>{
       const x=f.x-wall.x,z=f.z-wall.z,u=x*wall.tx+z*wall.tz;
@@ -313,15 +318,30 @@ export function createFacadeDepth(facadeMaterial,depthMaterial) {
     entry.detail.dispose();
     active.delete(entry.key);
   }
+  function refreshFittings() {
+    for (const entry of active.values()) {
+      const {wall} = entry;
+      const next = reservedSpans(wall, faces, room);
+      if (wall.customShade !== customShade(wall) || next.length !== wall.reserved.length ||
+          next.some(([a,b],i) => Math.abs(wall.reserved[i][0]-a) > .005 || Math.abs(wall.reserved[i][1]-b) > .005)) {
+        release(entry);
+        dirty = true;
+      }
+    }
+  }
   return {
     invalidate() { dirty = true; },
     // A projecting sign or fitted canopy occupies the same space as a
     // generated awning. Handle both possible arrival orders of the tiles.
     setShopFronts(fronts) {
-      shops=fronts.filter(f=>f.place.fictional && f.place.storeSign);
-      for(const entry of active.values())if(entry.wall.customShade!==customShade(entry.wall)){
-        release(entry);dirty=true;
-      }
+      faces = frontSegments(fronts);
+      shops = faces.filter(f => f.place?.fictional && f.place.storeSign);
+      refreshFittings();
+    },
+    setOccupiedRoom(plan) {
+      if (plan === room) return;
+      room = plan;
+      refreshFittings();
     },
     update(records,eye,on) {
       if (!on && !enabled) return;
@@ -357,6 +377,7 @@ export function createFacadeDepth(facadeMaterial,depthMaterial) {
       const {key,record,anchor,at} = next;
       const wall = describe(record.mesh.geometry.attributes.position.array,anchor,at);
       wall.customShade=customShade(wall);
+      wall.reserved=reservedSpans(wall,faces,room);
       const detail = buildFacadeDepth(wall,facadeMaterial,depthMaterial,cube,fittings);
       if (!detail) {
         (record.emptyFronts ||= new Set()).add(wall.first);

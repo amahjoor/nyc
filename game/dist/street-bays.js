@@ -1,0 +1,109 @@
+import * as THREE from './vendor/three.module.min.js';
+import { cornerFront, roomPoint } from './room.js';
+
+// Each return has its own wall normal, length and clearance around the glazing.
+export function frontSegments(fronts) {
+  const faces = [...fronts];
+  for (const f of fronts) for (const edge of f.returns || []) faces.push(cornerFront(f, edge));
+  return faces;
+}
+
+// Project fitted rooms onto the survey wall. The openings in the colour,
+// depth and shadow passes must be clear of both masonry and solid fittings.
+export function reservedSpans(wall, faces, room) {
+  const {x,z,tx,tz,length,from,to} = wall;
+  const scale = (to-from)/length, spans = [];
+  function reserve(a,b,pad) {
+    if (b+pad <= 0 || a-pad >= length) return;
+    spans.push([Math.max(from,from+(a-pad)*scale), Math.min(to,from+(b+pad)*scale)]);
+  }
+  for (const f of faces) {
+    const dot = Math.abs(f.tx*tx+f.tz*tz);
+    if (dot < .94) continue;
+    const dx = f.x-x, dz = f.z-z, along = dx*tx+dz*tz;
+    const half = f.width*.5, skew = Math.abs(f.tx*tz-f.tz*tx);
+    if (Math.abs(dx*tz-dz*tx) > .94 + half*skew) continue;
+    reserve(along-half*dot,along+half*dot,.19+skew);
+  }
+  if (room) {
+    // An occupied property can open independently of the painted shop map.
+    // Clear even a short crossing wall inside a skewed floor plan.
+    let a = Infinity, b = -Infinity, near = Infinity, far = -Infinity;
+    for (const side of [-.5,.5]) for (const depth of [0,room.depth]) {
+      const [px,pz] = roomPoint(room,side*room.width,depth);
+      const u = (px-x)*tx+(pz-z)*tz, v = (px-x)*tz-(pz-z)*tx;
+      a = Math.min(a,u); b = Math.max(b,u);
+      near = Math.min(near,v); far = Math.max(far,v);
+    }
+    if (near < 1 && far > -2) reserve(a,b,.38);
+  }
+  return spans.sort((a,b) => a[0]-b[0] || a[1]-b[1]);
+}
+
+export function streetClear(wall, l, r) {
+  return l >= wall.from && r <= wall.to && !wall.reserved?.some(([a,b]) => a < r && b > l);
+}
+
+// Fit the entire street opening or leave its survey panel intact. The shop
+// system still owns all fitted entrances and all glazing on corner returns.
+export function buildStreetBays(wall, {bay,bays,ground,widthFraction,recess,panel,box,trim,jamb,enamel,recessPaint,loft}) {
+  const {from,to,bottom} = wall;
+  const sash = new THREE.Color(0x262829);
+  const depth = -Math.min(.285, recess + .048);
+  const head = .8*ground;
+  let cursor = from;
+  for (let k = Math.max(0,Math.floor(from/bay)); k < Math.ceil(to/bay); k++) {
+    const middle = (k+.5)*bay, door = k === Math.floor(bays/2);
+    const half = bay*(door ? .3 : widthFraction*.4);
+    const l = middle-half, r = middle+half, sill = door ? .03 : .34*ground;
+    const lip = Math.min(.15,bay*.5-half-.04);
+    if (lip < .06 || !streetClear(wall,l-lip,r+lip)) continue;
+    panel(cursor,l,bottom,ground);
+    panel(l,r,bottom,sill);
+    panel(l,r,sill,head,depth,true);
+    panel(l,r,head,ground);
+    cursor = r;
+
+    // Deep returns with a shadow reveal, a pale outer bead and projecting lintel.
+    for (const side of [-1,1]) {
+      const edge = side < 0 ? l : r;
+      function post(a,b,back,front,colour) {
+        const u = edge+side*(a+b)*.5;
+        box(u-(b-a)*.5,u+(b-a)*.5,sill,head,back,front,colour);
+      }
+      post(0,.044,depth,.008,jamb);
+      post(-.036,.01,depth-.003,depth+.055,sash);
+      post(.004,.062,.007,.059,enamel);
+      post(.002,.024,.058,.072,trim);
+      post(.062,.081,0,.026,recessPaint);
+    }
+    box(l-.058,r+.058,head,head+.084,depth,.069,trim);
+    box(l-lip,r+lip,head+.084,head+.138,.001,.152,enamel);
+    box(l-lip,r+lip,head+.138,head+.165,.001,.17,trim);
+    box(l,r,head-.047,head,depth,depth+.056,sash);
+    if (door) {
+      // Only the front panel touches zero and extrudes down to the terrain.
+      // Leave the recessed door above it and close the joint with a threshold.
+      box(l-.058,r+.058,-.45,.016,-.012,.066,jamb);
+      box(l-.086,r+.086,-.082,sill+.019,depth,.133,enamel);
+      box(l-.076,r+.076,-.275,-.185,-.012,.198,recessPaint);
+      box(l-.07,r+.07,-.185,-.161,-.012,.19,enamel);
+      box(l,r,.72*ground-.013,.72*ground+.042,depth,depth+.078,sash);
+      box(middle-.022,middle+.022,.72*ground,head,depth,depth+.052,sash);
+    } else {
+      box(l-lip,r+lip,sill-.105,sill,depth,.136,trim);
+      box(l-lip,r+lip,sill-.105,sill-.076,.135,.162,enamel);
+      box(l-.05,r+.05,sill-.152,sill-.105,0,.082,recessPaint);
+      box(l,r,sill,sill+.052,depth,depth+.06,sash);
+      box(l,r,.547*ground,.563*ground,depth,depth+.055,sash);
+      box(middle-.01*bay,middle+.01*bay,sill,head,depth,depth+.063,sash);
+      if (loft && r-l > 1.24) {
+        for (const a of [-.5,.5]) {
+          const u = middle+half*a;
+          box(u-.012,u+.012,sill,head,depth,depth+.034,sash);
+        }
+      }
+    }
+  }
+  panel(cursor,to,bottom,ground);
+}
