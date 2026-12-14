@@ -13,7 +13,7 @@ import { fitDrink, coffeeVessel } from '../dist/drink-motion.js';
 import { limbFit } from '../dist/limb-fit.js';
 import { makeRoom, passingCue, fitBrace } from '../dist/street-balance.js';
 import {createFootwork} from '../dist/stride-contacts.js';
-import { GRAVITY, JUMP_SPEED, stepGroundStride, receiveImpulse, stepImpulse } from '../dist/character-physics.js';
+import { GRAVITY, JUMP_SPEED, stepGroundStride, receiveImpulse, stepImpulse, beginDrop } from '../dist/character-physics.js';
 import { designOf, castGait } from '../dist/human-cast.js';
 import { PANELS, hangingPanels, panelSkin } from '../dist/drape.js';
 import { streetBones, writeSkinRow } from '../dist/human-crowd.js';
@@ -247,6 +247,43 @@ test('shoe soles carry weight above the pavement and plant at travel speed acros
   }
 });
 
+
+test('a long drop keeps reaching, braces on contact and rolls only with forward travel',async()=>{
+  const design=outfit({});
+  await human.ready(design.wear);
+  const {rig}=human.build(design,{detail:'near'}),scratch={q:[],pelvis:[0,0,0]};
+  for(const [y,travel,fps] of [[23,.6,60],[11,7,30],[5,-3,60],[68,1,12]]){
+    const p={x:0,y,z:0,vy:-7.1};
+    const r=receiveImpulse(p,1,travel,{fall:true,impact:7});
+    beginDrop(r,y);
+    let high=-Infinity,low=Infinity,seen=false,contact=0;
+    for(let i=0;i<fps*8 && p.reaction;i++){
+      stepImpulse(p,1/fps,(_,x,z)=>({x,z}),()=>0);
+      const pose=fitPose(motion,rig,motion.sample(r.clip,r.time),scratch);
+      fitFallPose(rig,pose,r);
+      const fit=limbFit(rig,pose),at=name=>fit.frame(rig.index.get(name)).p;
+      assert.ok(at('Head').y+p.y>.113);
+      if(!r.grounded){
+        assert.equal(r.clip,'air');
+        assert.equal(r.down,0);
+        assert.equal(r.recover,0);
+        assert.ok(at('Head').y>1.14);
+        if(r.age>.23 && p.y>6){
+          const wrist=at('hand_r');
+          low=Math.min(low,wrist.y);high=Math.max(high,wrist.y);
+        }
+      }else{
+        assert.ok(r.drop.impact>0);
+        if(!contact)contact=r.drop.impact;
+        assert.equal(r.drop.impact,contact);
+        seen ||= at('Head').y<.48;
+      }
+    }
+    if(y>20)assert.ok(high-low>.4,'upper body continues to change while high above the street');
+    assert.equal(Boolean(r.roll),travel>5);
+    assert.ok(seen && !p.reaction && r.landingSpeed<=32);
+  }
+});
 
 test('a moving exit folds at the knee and settles through the shoulder without a sudden half turn',async()=>{
   const design=outfit({});

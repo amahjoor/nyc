@@ -77,6 +77,39 @@ export function receiveImpulse(actor,vx,vz,{fall=false,lift=0,rest=.45,clip='stu
   return r;
 }
 
+// Separate the airborne reaction from its contact. A long drop should
+// never finish a prone pose in midair. Preserve the incoming direction
+// for the bracing limb even as horizontal momentum is lost against a wall.
+export function beginDrop(r,clearance){
+  r.fromHeight=true;
+  r.clearance=clearance;
+  r.drop={lead:r.side<-.04?-1:1,elapsed:0,impact:null};
+  r.clip='air';r.time=0;
+}
+
+function falling(r,h){
+  const drop=r.drop;
+  if(drop.impact!=null)return false;
+  if(r.grounded){
+    drop.impact=r.age;
+    const travel=Math.hypot(r.vx,r.vz);
+    const load=Math.min(1,Math.max(0,((r.landingSpeed||8)-8)/10));
+    r.rest=.15+.41*load;
+    if(travel>4.9 && r.forward>.58){
+      startTumble(r,travel+5*load,drop.lead);
+    }else{
+      r.clip='knocked';
+      r.spin=2.8+1.5*load;
+      r.angle=.214;
+    }
+    return false;
+  }
+  drop.elapsed+=h;
+  r.angle=Math.min(.363,.423*drop.elapsed);
+  r.time=drop.elapsed;
+  return true;
+}
+
 // A forward shoulder roll starts under the outgoing shoulder and finishes
 // on the back. It is driven by travel after first contact. A wall can
 // arrest the travel early, but gravity still brings the legs down.
@@ -114,8 +147,7 @@ export function stepImpulse(actor,dt,resolve,floor) {
   for (let left=dt;left>1e-7;){
     const h=Math.min(left,1/60);left-=h;r.age+=h;
     const next=resolve(actor,actor.x+r.vx*h,actor.z+r.vz*h);
-    const rolling=r.roll && r.roll.phase<1;
-    const distance=rolling?Math.hypot(next.x-actor.x,next.z-actor.z):0;
+    const distance=r.roll || r.drop ? Math.hypot(next.x-actor.x,next.z-actor.z) : 0;
     actor.x=next.x;actor.z=next.z;
     if(next.hit){
       const {nx,nz}=next.hit, inward=Math.min(0,r.vx*nx+r.vz*nz);
@@ -123,7 +155,7 @@ export function stepImpulse(actor,dt,resolve,floor) {
       if(r.fall && inward<-.5)r.rockSpeed+=Math.min(3,-inward*.35);
     }
     const support=floor(actor);
-    r.vy-=GRAVITY*h;
+    r.vy=Math.max(-32,r.vy-GRAVITY*h);
     actor.y=(actor.y??support)+r.vy*h;
     // A sliding body keeps a contact patch across the road crown. On
     // downhill grades a free-fall step alone can miss the road repeatedly
@@ -138,6 +170,12 @@ export function stepImpulse(actor,dt,resolve,floor) {
       actor.y=support;r.vy=0;
     }
     r.clearance=Math.max(0,actor.y-support);
+    if(r.drop && falling(r,h)){
+      const drag=Math.exp(-.28*h);
+      r.vx*=drag;r.vz*=drag;
+      continue;
+    }
+    const rolling=r.roll && r.roll.phase<1;
     const friction=rolling ? 2.28+2.91*r.roll.phase : r.fall?4:7;
     const drag=Math.exp(-(r.grounded ? friction : .28)*h);
     r.vx*=drag;r.vz*=drag;

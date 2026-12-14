@@ -1,5 +1,6 @@
 import { qaxis,qinv,qmul,qrot,qslerp } from './body.js';
 import { limbFit } from './limb-fit.js';
+import { fitDrop, catchDrop } from './drop-pose.js';
 import { fitLanding } from './ground-recovery.js';
 // Passive limbs follow a falling torso. Integrate the elbow, wrist, knee and
 // ankle in metres, then fit each two-bone chain without changing its length.
@@ -99,12 +100,19 @@ export function fitFallPose(rig,pose,r,heading=0){
   if(!r?.fall || r.forward==null)return;
   let s=states.get(r);
   if(!s || s.rig!==rig){s=makeState(rig);states.set(r,s);}
-  const {world}=s;
+  // Initialize the passive limb chains from the first supported pose.
+  if(r.drop && r.drop.impact==null)return fitDrop(rig,pose,r,s);
   const elapsed=s.age==null?0:r.age-s.age;
   const reset=s.age==null || elapsed>.15 || elapsed<0;
   s.age=r.age;
   if(reset)s.support=[];
-  if(r.roll)return fitTumble(rig,pose,r,s);
+  if(r.roll)fitTumble(rig,pose,r,s);
+  else followFall(rig,pose,r,s,heading,elapsed,reset);
+  if(r.drop)catchDrop(pose,r,s);
+}
+
+function followFall(rig,pose,r,s,heading,elapsed,reset){
+  const {world}=s;
   const recover=Math.min(1,(r.recover||0)/.9),weight=1-recover*recover*(3-2*recover);
   if(weight<=0)return fitLanding(rig,pose,r,s);
   const pelvis=rig.index.get('pelvis'),hipParent=rig.bones[pelvis].parent;

@@ -74,6 +74,7 @@ import { createStreetLitter } from './street-litter.js';
 import { createStreetScans } from './street-scans.js';
 import { fittedLook, ownedWearables, wearing } from './shop-stock.js';
 import { loadPerson, savePerson } from './human-designs.js';
+import { beforeDrop } from './drop-pose.js';
 import { fitCarExit } from './exit-pose.js';
 import { fitFallPose } from './fall-pose.js';
 import { createMotion, createAnimator, fitPose, gripOffsetFor } from './body-motion.js';
@@ -2292,6 +2293,7 @@ function showPlayer(dt,p,floor,eyeView,riding) {
   const eating=mealMotion(carry),lift=eating?.lift||0;
   const eatingPlate=eating && !eating.handheld && carry.startsWith('plate-');
   beforeBrace(p.reaction,playerFitted);
+  beforeDrop(p.reaction,playerFitted);
   fitPose(moves,playerBody.rig,pose,playerFitted,seat,carry,eatingPlate && !phoneHand?.amount?0:lift);
   const natural=!p.stealth && !p.cover && !grabbedPerson && !(p.guard>0) && !pickup?.active && !animator.playing;
   if((striding || traversing || animator.jump) && natural){
