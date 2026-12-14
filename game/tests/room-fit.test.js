@@ -1,0 +1,79 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {fitAngledLots} from '../dist/room-fit.js';
+import {indexFootprints,solveFrontages} from '../dist/places.js';
+import {hasRoom,planRoom,roomDepth} from '../dist/interiors.js';
+import {roomPoint} from '../dist/room.js';
+
+// Survey outlines in the doorway frame, rounded to millimetres.
+const downtown=[[-4.12,0],[3.5,0],[2.259,22.012],[2.049,25.728],[-5.568,25.681],[-5.335,21.554]];
+const bushwick=[[-5.229,0],[3.5,0],[10.89,15.545],[3.784,18.958]];
+function mapped(polygon,holes=[],hand=1){
+  const building={polygon:hand<0?[...polygon].reverse():polygon,holes};
+  const ix=indexFootprints([building]);
+  const place={id:'q',name:'Poke Bowl',kind:'asian',group:'food',x:.44,z:-.45};
+  const [door]=solveFrontages([place],ix,(_,z)=>z<0);
+  return {door,inside:(x,z)=>ix.at(x,z)===building};
+}
+
+test('a restaurant fits the measured party wall without moving its address or opening a side window',()=>{
+  for(const outline of [downtown,bushwick])for(const hand of [-1,1]){
+    const {door,inside}=mapped(outline,[],hand);
+    const old={...door,skew:0,maxDepth:13};
+    assert.ok(!hasRoom(old,inside));
+    assert.ok(hasRoom(door,inside));
+    assert.ok(Math.abs(door.x)<.001 && Math.abs(door.z)<.001);
+    assert.equal(door.width,7);
+    assert.ok(!door.returns);
+    const r=planRoom(door,inside);
+    assert.equal(r.depth,12);
+    assert.equal(r.finish.quick,'poke');
+    for(let z=.1;z<12.01;z+=.1)for(const x of [-3.498,-1,0,1,3.498]){
+      assert.ok(inside(...roomPoint(r,x,z)));
+    }
+  }
+});
+
+test('a narrow courtyard between metre samples truncates the new room before the void',()=>{
+  const hole=[[-.19,6.21],[.19,6.21],[.19,6.37],[-.19,6.37]];
+  const {door,inside}=mapped(downtown,[hole]);
+  assert.equal(roomDepth(door,inside),6);
+  assert.ok(planRoom(door,inside).depth<6.21);
+  const blocked=mapped(downtown,[hole.map(([x,z])=>[x,z-4])]);
+  assert.equal(hasRoom(blocked.door,blocked.inside),false);
+});
+
+test('a taper cannot displace another tenant, change a return or borrow the adjoining lot',()=>{
+  const {door}=mapped(downtown);
+  const building={polygon:[[-11,0],[3.5,0],[2.6,16],[-11,16]]};
+  const a={...door,building,skew:undefined,maxDepth:undefined};
+  const b={...a,x:-7};
+  const free={...a};
+  fitAngledLots([free]);
+  assert.ok(free.skew<0);
+  fitAngledLots([a,b]);
+  assert.equal(a.skew,undefined);
+  assert.equal(b.skew,undefined);
+  const corner={...door,skew:.12,returns:[{side:-1,length:4}]};
+  fitAngledLots([corner]);
+  assert.equal(corner.skew,.12);
+  const narrow=mapped([[-3.6,0],[3.5,0],[1,15],[-2.48,15]]);
+  assert.equal(hasRoom(narrow.door,narrow.inside),false);
+  const straight=mapped([[-3.7,0],[3.5,0],[3.5,15],[-3.7,15]]);
+  assert.equal(straight.door.skew,undefined);
+});
+
+test('the fitted plan follows a rotated lot and can run along the opposite shear',()=>{
+  const angle=2.81,dx=Math.cos(angle),dz=Math.sin(angle);
+  const world=([u,v])=>[4300+u*dx-v*dz,2000+u*dz+v*dx];
+  for(const side of [-1,1]){
+    const polygon=bushwick.map(([x,z])=>world([side*x,z]));
+    const front={x:4300,z:2000,tx:dx,tz:dz,nx:dz,nz:-dx,width:7,building:{polygon}};
+    fitAngledLots([front]);
+    assert.ok(side*front.skew>.3 && side*front.skew<.4);
+    const ix=indexFootprints([front.building]);
+    for(const lane of [-3.499,3.499])for(let z=.1;z<=13;z+=.13){
+      assert.equal(ix.at(...roomPoint(front,lane,z)),front.building);
+    }
+  }
+});

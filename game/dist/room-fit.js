@@ -1,0 +1,95 @@
+// The entrance remains fixed. A room leaning by s has side walls at
+// x = ±half + s*z, with +z going into the lot. The permitted lean is no
+// greater than the angle already used for glazed corner entrances.
+const lean=.55;
+const near=.002;
+
+function localEdges(front,rings){
+  const edges=[];
+  const project=([x,z])=>{
+    const dx=x-front.x,dz=z-front.z;
+    return [dx*front.tx+dz*front.tz,-dx*front.nx-dz*front.nz];
+  };
+  for(const ring of rings){
+    if(!ring?.length)continue;
+    let p=project(ring.at(-1));
+    for(const v of ring){
+      const q=project(v);
+      if(Math.max(p[1],q[1])>=near && Math.min(p[1],q[1])<=13){
+        edges.push(p[1]<q[1]?[p,q]:[q,p]);
+      }
+      p=q;
+    }
+  }
+  return edges;
+}
+
+function roomOutline(peer){
+  const h=Math.min(9,peer.width)/2;
+  function point(x,z){
+    x+=(peer.skew||0)*z;
+    return [peer.x+peer.tx*x-peer.nx*z,peer.z+peer.tz*x-peer.nz*z];
+  }
+  const d=peer.maxDepth??13;
+  return [point(-h,0),point(h,0),point(h,d),point(-h,d)];
+}
+
+// A point (x,z) on a boundary rules out slopes between (x-half)/z
+// and (x+half)/z. Along a clipped straight edge these intervals join
+// continuously. Their extremes are at the ends, including on concave
+// lots and at courtyards too small to show up in a grid of samples.
+function fit(edges,half,depth){
+  let allowed=[[-lean,lean]];
+  for(const [[x,z],[u,v]] of edges){
+    if(z>depth)continue;
+    const a=Math.max(near,z),b=Math.min(depth,v);
+    const x0=z>=near?x:x+(u-x)*(near-z)/(v-z);
+    const x1=v<=depth?u:x+(u-x)*(depth-z)/(v-z);
+    const left=Math.min((x0-half)/a,(x1-half)/b);
+    const right=Math.max((x0+half)/a,(x1+half)/b);
+    if(left>=lean||right<=-lean)continue;
+    const next=[];
+    for(const [lo,hi] of allowed){
+      if(lo<=left)next.push([lo,Math.min(hi,left)]);
+      if(hi>=right)next.push([Math.max(lo,right),hi]);
+    }
+    if(!next.length)return;
+    allowed=next;
+  }
+  let best=Infinity;
+  for(const [lo,hi] of allowed){
+    const value=Math.max(lo,Math.min(0,hi));
+    if(Math.abs(value)<Math.abs(best))best=value;
+  }
+  return best;
+}
+
+export function fitAngledLots(tenants){
+  for(const front of tenants){
+    if(front.returns?.length || front.skew || front.width<4)continue;
+    const {building}=front,half=Math.min(9,front.width)/2;
+    const edges=localEdges(front,[building.polygon,...(building.holes||[])]);
+    // Keep straight rooms and every existing corner entrance unchanged.
+    const initial=fit(edges,half-.07,4);
+    if(initial===0||initial===undefined)continue;
+    let blocked=false;
+    for(const other of tenants){
+      if(other===front || other.width<4)continue;
+      const x=front.x-other.x,z=front.z-other.z;
+      const depth=-x*other.nx-z*other.nz;
+      if(depth>near && depth<(other.maxDepth??13) &&
+          Math.abs(x*other.tx+z*other.tz-depth*(other.skew||0))<Math.min(9,other.width)/2){
+        blocked=true;break;
+      }
+      edges.push(...localEdges(front,[roomOutline(other)]));
+    }
+    if(blocked)continue;
+    for(let d=13;d>=4;d--){
+      // A tenth of a millimetre accommodates shared survey vertices.
+      const s=fit(edges,half-.0001,d);
+      if(s===undefined)continue;
+      front.skew=s;front.maxDepth=d;
+      break;
+    }
+  }
+}

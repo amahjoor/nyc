@@ -1,3 +1,5 @@
+import {fitAngledLots} from './room-fit.js';
+
 // What is at each address: the restaurants, shops, salons, garages and public
 // buildings the city and the state license, inspect or run.
 //
@@ -547,6 +549,7 @@ export function solveFrontages(places, footprints, isStreet, { reach = 28 } = {}
         }
       }
     }
+    fitAngledLots(kept);
     fronts.push(...kept);
   }
   return fronts;

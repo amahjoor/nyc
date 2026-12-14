@@ -185,7 +185,8 @@ export function roomDepth(front, inside = () => true) {
   if (front.width < 4) return 0;
   const edge = Math.min(9, front.width) / 2 - .07;
   const lanes = [-edge, -edge / 2, 0, edge / 2, edge];
-  while (depth < 13 && lanes.every(a => inside(...roomPoint(front, a, depth + 1)))) depth++;
+  const limit=Math.min(13,front.maxDepth??13);
+  while (depth < limit && lanes.every(a => inside(...roomPoint(front, a, depth + 1)))) depth++;
   return depth;
 }
 /** Whether a street front has a room to walk into: a kind of place that has one, with four metres of building behind its door. */

@@ -159,7 +159,7 @@ export function createStorefronts({ createCanvas = () => document.createElement(
   const entries = new Map();
   let pending = [], windowsVisible = false, floorRevision = -1, closureRevision = -1;
   let faces = [], faceRows = new Map(), active = null, closingDoor = null;
-  const sameFront=(a,b)=>a===b || ['x','z','tx','tz','nx','nz','width','skew'].every(k=>a[k]===b[k]) &&
+  const sameFront=(a,b)=>a===b || ['x','z','tx','tz','nx','nz','width','skew','maxDepth'].every(k=>a[k]===b[k]) &&
     JSON.stringify(a.returns)===JSON.stringify(b.returns);
   function removeSteps(entry){
     if(!entry.mesh)return;
