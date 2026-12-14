@@ -4,7 +4,7 @@ import { roomModel } from './room-model.js';
 // simplifies each dish with vertex colour and contact shading attached.
 export function readCaseDishes(buffer) {
   const data=new DataView(buffer), dishes=new Map();
-  if(data.getUint32(0)!==0x4e594431)throw Error('Unknown dish library');
+  if(data.getUint32(0)!==0x4e594432)throw Error('Unknown dish library');
   let p=4;
   while(p<buffer.byteLength){
     const n=data.getUint8(p++);
@@ -12,7 +12,7 @@ export function readCaseDishes(buffer) {
     p+=n;
     const vertices=data.getUint16(p,true),elements=data.getUint16(p+2,true);
     p+=4;
-    if(!vertices || !elements || elements%3 || p+10*vertices+2*elements>buffer.byteLength)throw Error('Truncated dish');
+    if(!vertices || !elements || elements%3 || p+10*vertices+elements>buffer.byteLength)throw Error('Truncated dish');
     const position=new Float32Array(vertices*3), color=new Uint32Array(vertices), tile=new Uint8Array(vertices);
     const index=new Uint16Array(elements);
     let low=Infinity, radius=0;
@@ -23,10 +23,19 @@ export function readCaseDishes(buffer) {
       color[i]=(data.getUint8(p+6)<<16)|(data.getUint8(p+7)<<8)|data.getUint8(p+8);
       tile[i]=data.getUint8(p+9);
     }
-    for(let i=0;i<elements;i++,p+=2){
-      const j=data.getUint16(p,true);
-      if(j>=vertices)throw Error('Bad dish index');
-      index[i]=j;
+    let last=0;
+    for(let i=0;i<elements;i++){
+      let code=0,bits=0;
+      for(;;){
+        const b=data.getUint8(p++);
+        code|=(b&127)<<bits;
+        if(b<128)break;
+        if(bits===14)throw Error('Oversized dish index');
+        bits+=7;
+      }
+      last+=(code>>>1)^-(code&1);
+      if(last<0 || last>=vertices)throw Error('Bad dish index');
+      index[i]=last;
     }
     dishes.set(name,{position,color,tile,index,low,radius});
   }

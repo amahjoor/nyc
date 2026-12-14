@@ -38,7 +38,18 @@ function plate(name) {
     [.016,.016,.016],null,budget*3,.05,['Permissive','Prune','RegularizeLight']);
   const [remap,count]=optimizer.compactMesh(tri);
   if(count>=65536 || tri.length>65535 || !tri.length)throw Error('Plate exceeds case format: '+name);
-  const data=Buffer.alloc(5+name.length+count*10+tri.length*2);
+  // Consecutive corners usually reference nearby vertices. Zig-zag
+  // signed deltas keep both clockwise and counterclockwise turns small.
+  const corners=[];
+  let last=0;
+  for(const i of tri){
+    const delta=i-last;
+    let n=(delta<<1)^(delta>>31);
+    while(n>=128){corners.push(128|(n&127));n>>>=7;}
+    corners.push(n);
+    last=i;
+  }
+  const data=Buffer.alloc(5+name.length+count*10+corners.length);
   data.writeUInt8(name.length,0);data.write(name,1,'ascii');
   const start=name.length+1;
   data.writeUInt16LE(count,start); data.writeUInt16LE(tri.length,start+2);
@@ -53,9 +64,9 @@ function plate(name) {
     data.writeUIntBE(tint.fromArray(rgb,3*i).getHex(),offset+6,3);
     data[offset+9]=finish[i];
   }
-  for(let i=0;i<tri.length;i++)data.writeUInt16LE(tri[i],start+4+10*count+2*i);
+  data.set(corners,start+4+10*count);
   console.log(name,id.length/3,tri.length/3,count,data.length);
   return data;
 }
-const packed=Buffer.concat([Buffer.from('NYD1'), ...dishes.map(plate)]);
+const packed=Buffer.concat([Buffer.from('NYD2'), ...dishes.map(plate)]);
 writeFileSync(new URL('../dist/assets/case-dishes.bin',import.meta.url),packed);
