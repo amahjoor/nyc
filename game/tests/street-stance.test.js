@@ -499,6 +499,14 @@ test('a fitted fringe clears the eyes and hair wisps stay bound to the same bone
     assert.ok(card.index.length/3<3450);
     assert.ok(card.normal.every(Number.isFinite));
     assert.ok(card.index.every(i=>i<card.position.length/3));
+    if(cut.grid){
+      const edge=[false,false,false,false];
+      for(const from of card.roots){
+        const u=cut.uv[from*2],v=cut.uv[from*2+1];
+        if(v<.198)edge[Math.min(3,Math.floor(u*4))]=true;
+      }
+      assert.ok(edge.every(Boolean),hair+' has tapered strands at the nape and temples');
+    }
     const [,eyeY,eyeZ]=marks.eye_l;
     if(hair==='bob01')for(let i=0;i<p.length;i+=3){
       if(Math.abs(p[i])<.042 && p[i+2]>eyeZ-.005)assert.ok(p[i+1]>eyeY+.012);

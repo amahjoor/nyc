@@ -184,6 +184,65 @@ export function sweptLocks(hair,marks) {
   return {geometry,map:fibreMap()};
 }
 
+// The cut has a fitted grid for scalp longitude and distance from the
+// hairline. Follow that surface around the ear and the temple. Projecting
+// straight out from the crown misses the sideburn and floats at the nape.
+function clippedRoots(cut,buffer,limit,scale){
+  const {grid,position,normal,skinIndex,skinWeight,groom}=cut;
+  if(!grid||limit<1)return;
+  const {vertices,uv,normals,triangles,weights,joints,roots}=buffer;
+  const {rows,columns}=grid;
+  const row=rows+1,random=mulberry(17713+cut.id.length),jitter=()=>random()*2-1;
+  const vector=()=>new THREE.Vector3();
+  const point=vector(),along=vector(),n=vector(),side=vector(),look=vector();
+  const a=vector(),b=vector(),c=vector(),d=vector();
+  function sample(data,u,v,p){
+    const x=(u-Math.floor(u))*columns,y=(1-v)*rows;
+    const i=Math.floor(x),j=Math.min(rows-1,Math.floor(y)),first=i*row+j;
+    a.fromArray(data,first*3);b.fromArray(data,(first+1)*3);
+    c.fromArray(data,(first+row)*3);d.fromArray(data,(first+row+1)*3);
+    p.lerpVectors(a.lerp(b,y-j),c.lerp(d,y-j),x-i);
+    return first+(x-i>.5?row:0)+(y-j>.5?1:0);
+  }
+  const curl=groom==='curl',swept=groom==='swept';
+  for(let i=0;i<limit;i++){
+    const u=(i+random())/limit,theta=2*PI*(u-.5),face=1-THREE.MathUtils.smoothstep(Math.abs(theta),.48,1.13);
+    const taper=1-face;
+    const grow=.083+taper*(curl?.3:swept?.19:.39);
+    const start=grow*(.201+random()**1.4*.456);
+    const length=(.032+taper*.006)*(1+.46*jitter())+(swept?.041*face:0);
+    const sweep=.0039*jitter()+taper*Math.sign(theta)*.0038-.0055*face;
+    const width=scale*(curl?.000384:.000357)*(.92+.59*jitter());
+    const spin=jitter();
+    const base=vertices.length/3;
+    const phase=random()*2*PI;
+    for(let j=0;j<=3;j++){
+      const t=j/3,arc=sin(t*PI),x=u+sweep*t+(curl?.003:.0011)*arc*sin(t*4+phase),z=start+t*length;
+      const from=sample(position,x,z,point);
+      sample(normal,x,z,n);n.normalize();
+      sample(position,x+.0015,z,along);
+      along.sub(point).normalize();
+      const rise=scale*(.00013+arc*(curl?.00091:.00066)-.00034*t);
+      point.addScaledVector(n,rise);
+      for(const s of [-1,1]){
+        side.copy(point).addScaledVector(along,s*width*(.041+arc*(1.08-.38*t)));
+        look.copy(n).addScaledVector(along,.15*s+spin*.14).normalize();
+        vertices.push(side.x,side.y,side.z);
+        normals.push(look.x,look.y,look.z);
+        uv.push(.5+s*.39,.02+.867*t);
+        roots.push(from);
+        for(let k=from*4;k<from*4+4;k++){
+          joints.push(skinIndex[k]);weights.push(skinWeight[k]);
+        }
+      }
+      if(j){
+        const end=base+2*j;
+        triangles.push(end-2,end-1,end,end,end-1,end+1);
+      }
+    }
+  }
+}
+
 // Grow cards directly from the fitted, skinned surface. A stratified pass
 // through triangle area avoids bunching on the high-resolution fringe. The
 // original cut still supplies the silhouette and all long-range detail.
@@ -247,16 +306,24 @@ export function surfaceLocks(cut,marks,opacity) {
     const from=(u>v&&u>w)?ia:v>w?ib:ic;
     for(let k=0;k<=steps;k++){
       const t=k/steps,d=t*length,curve=sin(t*PI);
-      const f=curls?t*PI*2.1+phase:t*4+phase;
+      const f=curls?t*PI*1.84+phase:t*4+phase;
       const offset=width*curve*((curls?.88:.26)*sin(f)+spin*.6);
       const rise=height*(.85+.25*cos(f))*curve-.003*scale-d*d*(crop?3.4:1.55);
       for(const side of [-1,1]){
         const span=offset+side*width*(.034+.92*curve)*(1.11-.4*t);
         if(coil){
-          // Loop around the scalp normal and turn back into the mass.
-          const a=cos(f),b=sin(f),r=coil*(.416+.82*curve)+side*width*1.52;
-          p.copy(root).addScaledVector(N,rise*1.34).addScaledVector(T,a*r).addScaledVector(B,b*r);
-          n.copy(N).multiplyScalar(.64).addScaledVector(T,a).addScaledVector(B,b).normalize();
+          // Twist a narrow lock about the scalp normal. Sink both ends
+          // into the cut so overlapping ringlets have no rectangular caps.
+          const a=cos(f),b=sin(f),r=coil*(.277+.73*curve);
+          const span=side*width*(.067+.709*curve);
+          const w=cos(t*PI*.83+spin*.81);
+          const dh=span*sin(t*PI*.83+spin*.81);
+          const lift=height*(.91+.11*cos(f))*curve-.0034*scale;
+          p.copy(root).addScaledVector(N,lift+dh)
+            .addScaledVector(T,a*(r+span*w)).addScaledVector(B,b*(r+span*w));
+          n.copy(N).multiplyScalar(.85)
+            .addScaledVector(T,a*.34+b*.21*side)
+            .addScaledVector(B,b*.34-a*.21*side).normalize();
         }else{
           p.copy(root).addScaledVector(N,rise).addScaledVector(T,d).addScaledVector(B,span);
           n.copy(N).addScaledVector(T,t*.16-.07).addScaledVector(B,side*.19+spin*.13).normalize();
@@ -274,8 +341,10 @@ export function surfaceLocks(cut,marks,opacity) {
       }
     }
   }
-  const room=Math.floor((3370-triangles.length/3)/8);
-  fringe(cut,marks,{vertices:out,uv,normals,triangles,joints,weights,roots},Math.min(room,162),opacity);
+  const room=3370-triangles.length/3;
+  const buffer={vertices:out,uv,normals,triangles,joints,weights,roots};
+  if(cut.grid)clippedRoots(cut,buffer,Math.min(Math.floor(room/6),318),scale);
+  else fringe(cut,marks,buffer,Math.min(Math.floor(room/8),162),opacity);
   if(!triangles.length)return null;
   return {kind:'hair',groom:cut.groom,id:'comb-'+id,position:Float32Array.from(out),normal:Float32Array.from(normals),
     uv:Float32Array.from(uv),index:Uint16Array.from(triangles),skinIndex:Uint8Array.from(joints),
