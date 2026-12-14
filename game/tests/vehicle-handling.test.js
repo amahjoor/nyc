@@ -347,6 +347,10 @@ test('releasing the throttle to brake holds the current ratio until the next dow
     const {sim,car}=driving(0);
     for(let i=0;i<720 && car.speed<19;i++)sample(sim,car,{forward:1});
     assert.equal(car._motor.gear,1);
+    // A driver can release the accelerator a few frames before braking.
+    // This gap also occurs when a busy frame separates two key events.
+    for(let i=0;i<19;i++)sample(sim,car,{});
+    assert.equal(car._motor.gear,1);
     let prior=car._motor.gear;
     for(let i=0;i<600 && car.speed>.1;i++){
       sample(sim,car,input);
@@ -378,4 +382,12 @@ test('wet pavement lengthens a stop and reduces cornering grip at the same appro
   const {sim,car}=driving(0);sim.roadWetness=1;
   for(let i=0;i<240;i++)sim.step({brake:true},STEP);
   assert.equal(car.speed,0);assert.equal(car.tireScrub,0);
+});
+
+test('a deliberate coast still settles into a cruising gear after the pedal transition',()=>{
+  const {sim,car}=driving(0);
+  for(let i=0;i<720 && car.speed<19;i++)sample(sim,car,{forward:1});
+  assert.equal(car._motor.gear,1);
+  for(let i=0;i<120;i++)sample(sim,car,{});
+  assert.ok(car._motor.gear>=2 && car._motor.rpm<3500);
 });
