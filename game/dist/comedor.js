@@ -63,7 +63,7 @@ export function comedor(r,steam){
   r.light={color,power:fast?70:older?67:60,height:fast?2.598:2.455,recessed:true,ceiling};
   Object.assign(r.finish,{comedor:type,variant,feature,accent,seat,wood,lower,setting,lamp,ink:wall,tiles,
     sheet:9,pattern,prints:[],floor:'tile',fast,entryDepth:compact?0:.91,entry:'stone'});
-  return {aisle,run:1.864,deskB:2.546,bags:.546,trim:feature,brass:accent,seat,deskWidth,serve:comedorSeats,
+  return {aisle,run:1.864,deskB:2.546,bags:.756,trim:feature,brass:accent,seat,deskWidth,serve:comedorSeats,
     inset:compact?1.56:2.63+(fast?.056:variant*.134),pitch:fast?1.893:2.08};
 }
 

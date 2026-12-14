@@ -208,6 +208,18 @@ function counterKitchen(r,prop) {
     else onTop(r,prop,'sodaFountain',desk.a-desk.w/2+.3,desk.b,1.01,[0,1],['fountain']);
   }
   if(kind==='burgers' && along>=3.9 && !side)onTop(r,prop,'shakeMixer',desk.a-desk.w/2+.78,desk.b+.05,1.01,[0,1],['blender']);
+  // The tall ticket rail on the packing bench isn't its work surface.
+  // Dishes and the cook's hands meet on the free strip in front.
+  const pass=placed.find(p=>p.name==='pack')?.thing;
+  if(pass){
+    r.kitchen.pickup=[-.239,.239].map(u=>({a:pass.a+u,b:pass.b-.083}));
+  }else{
+    const spot=side
+      ? {a:desk.a,b:desk.b+((r.finish.quick||r.finish.comedor) ? .424 : -.39)}
+      : {a:desk.a+.106,b:desk.b+.036};
+    station(r,'pass',desk,{...spot,top:desk.h});
+    r.kitchen.pickup=[spot];
+  }
   // The cook stands where the heat is.
   const cook=r.people.find(p=>p.role==='cook'), hot=placed.find(p=>HOT.has(p.name) || p.name==='wok' || p.name==='smoker');
   if(cook && hot)cook.a=(hot.from+hot.to)/2;

@@ -281,7 +281,7 @@ export function passOf(view) {
   if(planned)return view.pass=planned;
   const station=stationOf(view,'pass'), mark=station||room.things.find(t=>t.shape==='pizza')||stationOf(view,'range')||stationOf(view,'oven');
   if(!mark)return view.pass=null;
-  const counter=t=>t.solid && t.y===0 && t.shape!=='table' && (t.shape==='passShelf' || t.h>.73 && t.h<1.3);
+  const counter=t=>t.solid && t.y===0 && t.shape!=='table' && (t.shape==='passShelf' || t.shape==='packingBench' || t.h>.73 && t.h<1.3);
   const surfaces=room.things.filter(counter);
   const support=(station?.thing && counter(station.thing) && station.thing) || surfaces.find(t=>Math.abs(t.a-mark.a)<=t.w/2 && Math.abs(t.b-mark.b)<=t.d/2) ||
     surfaces.sort((s,t)=>gap(s,mark)-gap(t,mark))[0];

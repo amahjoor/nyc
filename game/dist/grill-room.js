@@ -72,7 +72,7 @@ function stock(r,desk,prop){
   const {a,b,w,d,h}=desk;
   // Keep the centre clear for handoffs. Bag handles stay beyond the
   // register and the food is clear of the fountain and milkshake mixer.
-  const packs=side?.648:w*.41;
+  const packs=side?.782:w*.41;
   prop('pickupSupplies',side?a:a+packs,side?b+packs:b-.033,side?.219:.372,side?.372:.219,.269,'#bc8559',
     {solid:false,y:h,face:desk.face});
   if(side){

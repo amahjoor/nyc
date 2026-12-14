@@ -51,14 +51,16 @@ export const COUNTER_FIXTURES={
   packingBench(t,w,d,h,metal){
     for(const x of [-w/2+.045,w/2-.045])for(const z of [-d/2+.04,d/2-.04])t.box(x,z,.038,.038,.86,.036,metal);
     t.box(0,0,w-.08,d-.05,.025,.25,metal);t.box(0,0,w,d,.045,.88,'#cbd0c7');
+    // Leave the front 33 cm for the two plate positions on the pass.
+    const rear=.087-d/2;
     for(let k=0;k<4;k++){
-      t.box(-w*.24,.01,.27,.18,.031,.925+k*.03,'#dfd4b6');
-      t.box(-w*.24,.01,.28,.19,.009,.955+k*.03,paper);
+      t.box(-w*.24,rear,.27,.144,.031,.925+k*.03,'#dfd4b6');
+      t.box(-w*.24,rear,.28,.153,.009,.955+k*.03,paper);
     }
     for(let k=0;k<3;k++){
       const u=w*.17+k*.095;
-      t.tub(u,.012,.036,.14,.925,['#b45539','#cca64e','#dde0d1'][k]);
-      t.cone(u,.012,.031,.045,1.065,'#e9ddbf');
+      t.tub(u,rear,.036,.14,.925,['#b45539','#cca64e','#dde0d1'][k]);
+      t.cone(u,rear,.031,.045,1.065,'#e9ddbf');
     }
     t.box(0,-d*.41,w-.08,.049,.042,h-.11,metal);
     for(let k=0;k<3;k++){
@@ -115,7 +117,7 @@ export function furnishCounterService(r,prop,steam){
   const plan=diningRoom(r)||comedor(r,steam)||grillRoom(r);
   const sideLine=plan?plan.aisle:steam && !compact && r.width>=4.4;
   if(plan){trim=plan.trim;brass=plan.brass;}
-  const deskB=sideLine?(plan?.deskB??2.08):Math.max(1.92,r.depth-(plan?.inset??(compact?1.56:2.52)));
+  const deskB=sideLine?(plan?.deskB??2.15):Math.max(1.92,r.depth-(plan?.inset??(compact?1.56:2.52)));
   const width=sideLine?(plan?.run??(plan?1.75:1.10)):Math.min(plan?.deskWidth||4.05,r.width-1.23), deskA=sideLine?-r.half+1.31:r.half-.17-width/2;
   const facing=sideLine?[1,0]:[0,-1];
   prop('checkoutCounter',deskA,deskB,sideLine?.63:width,sideLine?width:.66,1.01,trim,{trim:brass,face:facing});
@@ -134,8 +136,9 @@ export function furnishCounterService(r,prop,steam){
   if(!compact)r.people.at(-1).role='server';
   if(plan?.stock)plan.stock(r,desk,prop);
   else if(sideLine || !steam){
-    const packsA=sideLine?deskA:deskA-width*.32;
-    prop('pickupSupplies',packsA,sideLine?deskB+(plan?.bags??.32):deskB-.10,.37,.19,.25,'#b29470',{y:1.01,solid:false});
+    const fountain=kind==='mexican' && width>=3.4;
+    const packsA=sideLine?deskA:deskA-Math.min(width*.32,width/2-(fountain?.815:.2));
+    prop('pickupSupplies',packsA,sideLine?deskB+(plan?.bags??Math.min(width/2-.147,.636)):deskB-.10,.37,.19,.25,'#b29470',{y:1.01,solid:false});
     if(!sideLine && width>=2.4)prop('plates',deskA-width*.11,deskB+.09,.26,.25,.12,paper,{y:1.01,solid:false});
   }
   const toppings=kind==='caribbean'?['#b87940','#d6b977','#7f7645','#995e36']:['#af7947','#dfcd96','#94724e','#80975f','#ae6543'];
