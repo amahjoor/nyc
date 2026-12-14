@@ -710,3 +710,20 @@ body.ending-wasted #hud, body.ending-wasted #mission-panel, body.ending-wasted #
   .pickup-touch button {touch-action:none;min-height:2.5rem}
   body:has(#pickup-hud:not([hidden])) .touch-actions button:not(#touch-run) {display:none}
 }
+
+/* Leave the actual speedometer visible through the wheel. Keep route
+   guidance and transient messages near the top of the windshield. */
+.hud-bottom.in-cabin .center-hud {
+  position:fixed;
+  top:max(env(safe-area-inset-top), 12px);
+  bottom:auto;
+  left:50%;
+  min-width:0;
+  width:clamp(230px,35vw,375px);
+}
+.hud-bottom.in-cabin .route-guide {
+  margin-bottom:5px;
+  padding:7px 12px;
+}
+.hud-bottom.in-cabin .route-label {display:none}
+.hud-bottom.in-cabin .toast:not(.visible) {display:none}

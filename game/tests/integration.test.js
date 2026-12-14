@@ -1677,6 +1677,7 @@ test('View cycles the camera to the driver seat in the same car model',async()=>
     app.key('KeyF');app.key('KeyF',false);app.frames();
     const sim=app.simulation(), scene=app.renderState().scene;
     assert.ok(game.playerBody.mesh.visible,'keep the posed body in the seat during the eye draw');
+    assert.ok(app.elements.get('hud').classes.has('in-cabin'));
     assert.equal(sim.player.mode,'drive');
     const car=sim.vehicle, exterior=scene.children.find(mesh=>mesh.userData.chassis&&Math.hypot(mesh.position.x-car.x,mesh.position.z-car.z)<.01);
     assert.ok(exterior);assert.equal(exterior.visible,true);assert.equal(exterior.userData.detail.driver.visible,false);
@@ -1696,6 +1697,7 @@ test('View cycles the camera to the driver seat in the same car model',async()=>
     assert.equal(app.state().firstPersonView,true);
     app.key('KeyF');app.frames();
     assert.equal(sim.player.mode,'walk');assert.equal(exterior.visible,true);
+    assert.ok(!app.elements.get('hud').classes.has('in-cabin'));
     checkWalkingEye(app);
     cycle();
     assert.equal(app.state().firstPersonView,false);

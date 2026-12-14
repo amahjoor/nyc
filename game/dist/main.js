@@ -2956,6 +2956,7 @@ function companionAtVenue(plan, player, dt) {
 function syncScene(dt,controls,fieldApproach) {
   hotelStays?.update(dt);
   const p=sim.player, eyeView=firstPersonActive();
+  $('hud').classList.toggle('in-cabin',eyeView && (p.mode==='drive'||p.mode==='passenger'));
   const cycling=p.mode==='bike', skating=p.mode==='skate';
   if(boardMesh){
     boardMesh.visible=skating;
