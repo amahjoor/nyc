@@ -3,6 +3,7 @@
 import {Vector3,Quaternion,Matrix4} from './vendor/three.module.min.js';
 import {qaxis,qmul,qrot,qslerp} from './body.js';
 import {wrist,reachHand} from './hand-contact.js';
+import {gripOffsetFor} from './body-motion.js';
 import {handsetGrip} from './hand-poses.js';
 import {limbFit} from './limb-fit.js';
 import {turn} from './standing-reach.js';
@@ -17,7 +18,8 @@ function exchange(task,actor,matrix){
   const {offer,partner,model,seconds,returning}=task.demo;
   const clerk=offer?task.actor:partner,guest=offer?partner:task.actor;
   const time=seconds-task.time;
-  const gap=offer?(returning?time:task.time):Math.min(time,task.time);
+  const box=model==='shoebox';
+  const gap=offer?(returning?time:task.time):box?time:Math.min(time,task.time);
   const watching=actor!==task.actor,staff=actor===clerk;
   const weight=watching?1:1-ease((gap-.096)/1.045);
   const engage=watching?1-ease((gap-.087)/.627):1;
@@ -26,21 +28,47 @@ function exchange(task,actor,matrix){
   const low=Math.min(clerk.look?.height||1.76,guest.look?.height||1.76);
   const high=Math.max(clerk.look?.height||1.76,guest.look?.height||1.76);
   const raise=(clerk.look?.height||1.76)-low;
-  const y=(clerk.y+guest.y)*.5+.54*low+.173*high+(guitar?0:.064+.179*raise);
+  const y=(clerk.y+guest.y)*.5+(box?.335*(low+high):.54*low+.173*high+(guitar?0:.064+.179*raise));
   // The clerk keeps the phone by its lower edge. Bias the exchange
   // toward that arm so its wrist can pass behind the lit face.
-  const reach=guitar?.5:.396;
+  const reach=guitar||box?.5:.396;
   const centre=new Vector3(clerk.x+(guest.x-clerk.x)*reach,y,clerk.z+(guest.z-clerk.z)*reach);
   const axis=new Quaternion().setFromRotationMatrix(new Matrix4().extractRotation(matrix)).invert();
-  const common=qmul(axis.toArray(),qaxis(Y,angle+(guitar?1:-1)*Math.PI/2));
+  const common=qmul(axis.toArray(),qaxis(Y,angle+(guitar||box?1:-1)*Math.PI/2));
   centre.applyMatrix4(matrix.clone().invert());
   return {staff,watching,weight,engage,centre,common};
+}
+
+// The carrier turns a carton lengthwise and offers the near end. The
+// two palms support opposite corners so fingers never share one grip.
+function passBox(rig,pose,scale,link,actor){
+  const {weight,engage,centre,common,staff}=link;
+  streetStance(rig,pose,actor.time||0,0,!link.watching);
+  const chain=limbFit(rig,pose),give=engage*weight;
+  turn(rig,pose,chain,'spine_03',X,.147*give);
+  turn(rig,pose,chain,'neck_01',X,.103*give);
+  turn(rig,pose,chain,'Head',X,.244*give);
+  const offset=gripOffsetFor(rig,'tray'),palm=chain.frame(rig.index.get('hand_l'));
+  const position=palm.p.add(new Vector3(...qrot(palm.q,offset))).lerp(centre,weight);
+  position.y+=.032*Math.sin(weight*Math.PI)/scale;
+  const rotation=new Quaternion().slerp(new Quaternion().fromArray(common),weight);
+  const goal=new Vector3(staff?.068:-.068,0,staff?.068:-.068)
+    .applyQuaternion(rotation).multiplyScalar(weight/scale).add(position);
+  const amount=link.watching?engage:ease(weight/.36);
+  const contact=reachHand(rig,pose,chain,'l','support',[.5,.5,.5,.5],goal,
+    {offset,amount,pole:new Vector3(.64,-.9,-.43)});
+  if(!link.watching && amount<1){
+    const hand=chain.frame(rig.index.get('hand_l'));
+    position.add(hand.p.add(new Vector3(...qrot(hand.q,offset))).sub(goal));
+  }
+  return {position,rotation,grip:contact?[contact]:[]};
 }
 
 export function fitTrial(rig,pose,task,scale=1,actor=task.actor,matrix=null){
   const {model,offer,seconds}=task.demo;
   const time=seconds-task.time,size=rig.scale;
   const link=task.demo.partner && matrix?exchange(task,actor,matrix):null;
+  if(link && model==='shoebox')return passBox(rig,pose,scale,link,actor);
   const weight=link?.weight||0,watching=link?.watching;
   const into=ease(time/.545),out=ease(task.time/.48),active=into*out*(1-weight);
   const breath=Math.sin(time*3.01),sway=Math.cos(time*1.952);

@@ -500,8 +500,9 @@ function* haircut(v) {
 
 // Keep both ends of the demonstration in the same clear patch of floor.
 // A point one tile past a display can put a clerk on the far side of glass.
-function* demonstration(v,worker) {
-  const {view,person,item}=v,aisle=shopAisle(view);
+function* joinShopper(v,worker) {
+  const {view,person}=v,aisle=shopAisle(view);
+  const box=worker.carry==='shoebox';
   const start=floorAt(view,person),others=peopleInRoom(view,worker).filter(p=>p!==person);
   const spacing=Math.max(.765,pedestrianRadius(worker)+pedestrianRadius(person)+.014);
   const inside=Math.sign(-start.a)||1;
@@ -522,15 +523,20 @@ function* demonstration(v,worker) {
   for(const {mark} of choices.sort((a,b)=>a.score-b.score).slice(0,2)){
     const path=aisle.route(floorAt(view,worker),mark);
     if(!path)continue;
-    yield walking(worker,mark,'joining demonstration',path);
+    yield walking(worker,mark,box?'returning with shoes':'joining demonstration',path);
     const d=Math.hypot(worker.x-person.x,worker.z-person.z);
     if(d<.865 && aisle.clear(floorAt(view,worker),floorAt(view,person),.16))break;
   }
-  const turns=pause(worker,'presenting sample',.653,null,'idle');
+  const turns=pause(worker,box?'presenting shoes':'presenting sample',.653,null,'idle');
   turns.towards=person;yield turns;
-  const guitar=item.model==='guitar';
-  const near=Math.hypot(worker.x-person.x,worker.z-person.z)<.865 &&
+  return Math.hypot(worker.x-person.x,worker.z-person.z)<.865 &&
     aisle.clear(floorAt(view,worker),floorAt(view,person),.14);
+}
+
+function* demonstration(v,worker){
+  const {view,person,item}=v;
+  const near=yield* joinShopper(v,worker);
+  const guitar=item.model==='guitar';
   const stage=(actor,other,phase,seconds,returning=false)=>{
     const task=pause(actor,phase,seconds,floorAt(view,other),guitar && actor===person?'strum':'idle');
     task.demo={seconds,model:item.model,offer:actor===worker,partner:near?other:null,returning};
@@ -545,6 +551,55 @@ function* demonstration(v,worker) {
   }
   yield offer;
   worker.carry=null;
+}
+
+// A long bench has no free floor at the sitter's hip. Approach a foot
+// from the front and leave a clear lane for standing up beside the clerk.
+function fittingApproach(v,worker){
+  const {view,seat,room}=v,aisle=shopAisle(view),start=floorAt(view,worker);
+  const sx=Math.sin(seat.heading),sz=Math.cos(seat.heading);
+  const others=peopleInRoom(view,worker),candidates=[];
+  for(const [forward,side] of [[.805,.578],[.805,-.578],[.954,.474],[.954,-.474],[1.089,0]]){
+    const x=seat.x+sx*forward+sz*side,z=seat.z+sz*forward-sx*side;
+    const mark=roomLocal(room,x,z),place={x,z,y:view.floor,look:worker.look};
+    if(mark.b<.28 || mark.b>room.depth-.28 || Math.abs(mark.a)>room.width/2-.28 ||
+      !aisle.clear(mark,mark,.21) || !aisle.clear(mark,seat,.12,seat.fixture) ||
+      !hasStandingRoom(place,others))continue;
+    const path=aisle.route(start,mark);
+    if(path)candidates.push({mark,path,score:dist(start,mark)+path.length*.4+forward});
+  }
+  return candidates.sort((a,b)=>a.score-b.score)[0];
+}
+
+function* fitPair(v,worker){
+  const {person,view}=v;
+  worker.carry='shoebox';
+  yield* sit(v);
+  if(!person.sitting)return;
+  // The queue may shift while the clerk walks over. Re-evaluate the
+  // open side once before yielding the area to the next customer.
+  for(let attempt=0;attempt<2;attempt++){
+    const approach=fittingApproach(v,worker);
+    if(!approach){
+      if(!attempt)yield pause(worker,'waiting by bench',.47,v.spot,'idle');
+      continue;
+    }
+    yield walking(worker,approach.mark,'bringing shoes',approach.path);
+    if(Math.hypot(worker.x-person.x,worker.z-person.z)<1.22 &&
+       shopAisle(view).clear(floorAt(view,worker),v.spot,.12,v.seat.fixture)){
+      yield pause(worker,'fitting shoes',2.6,v.spot,'crouch');
+      break;
+    }
+  }
+  if(!openChairApproach(v,peopleInRoom(view,person)))yield walking(worker,worker.spot,'making room');
+  yield* stand(v);
+  if(!(yield* joinShopper(v,worker)))return;
+  const pass=pause(worker,'passing shoebox',1.374,floorAt(view,person),'idle');
+  const take=pause(person,'accepting shoebox',1.337,floorAt(view,worker),'idle');
+  pass.demo={seconds:pass.time,model:'shoebox',offer:true,partner:person};
+  take.demo={seconds:take.time,model:'shoebox',offer:false,partner:worker};
+  pass.handoff=take;
+  yield pass;
 }
 
 function* retail(v,mode) {
@@ -569,15 +624,7 @@ function* retail(v,mode) {
     done(v);
     return;
   }
-  if(mode==='shoes' && freeSeat(v)) {
-    worker.carry='shoebox';
-    yield* sit(v);
-    const s=v.spot, beside={a:s.a+s.db*.64,b:s.b-s.da*.64};
-    yield walking(worker,beside,'bringing shoes');
-    yield pause(worker,'fitting shoes',2.6,s,'crouch');
-    yield* stand(v);
-    person.carry='shoebox';
-  }
+  if(mode==='shoes' && freeSeat(v))yield* fitPair(v,worker);
   if(mode==='apparel'){
     const fitting=sample(v,'fittingRoom');
     if(fitting){

@@ -68,6 +68,16 @@ function visits(kind,width=7,name=kind) {
           assert.equal(v.employee.spot.role,'server');
           assert.equal(v.employee.carry,'plate-'+plateStyle(v.item.name));
         }
+        if(v.phase==='fitting shoes' && v.task){
+          assert.ok(p.sitting && v.employee.carry==='shoebox');
+          assert.ok(Math.hypot(v.employee.x-p.x,v.employee.z-p.z)<1.22);
+        }
+        if(v.task?.demo?.model==='shoebox'){
+          const {actor,demo}=v.task,other=demo.partner;
+          assert.equal(actor.carry,'shoebox');
+          assert.ok(!other.carry && !p.sitting);
+          assert.ok(Math.hypot(actor.x-other.x,actor.z-other.z)<.865);
+        }
         if(v.phase==='training' && v.task){
           const point=roomLocal(plan,p.x,p.z);
           assert.ok(Math.hypot(point.a-v.display.a,point.b-v.display.b)<Math.max(1.4,v.display.d/2+.65));
@@ -165,6 +175,18 @@ test('barbers and salons finish each queued customer’s cut before releasing th
       assert.deepEqual([...actions].filter(p=>service.includes(p)),service);
       assert.equal(actors[i].look.haircut,fittingStock(kind)[i].design.hair);
       assert.ok(!actors[i].sitting && !actors[i].visit);
+    }
+  }
+});
+test('shoe fittings leave a clear way off the bench and one box with each customer',()=>{
+  for(const [name,width] of [['Foot Locker',4],['Thursday Boot',7],['Bared Footwear',9],['DSW',7]]){
+    const {phases,sales,actors}=visits('shoes',width,name);
+    assert.equal(sales.length,actors.length);
+    for(const [i,actor] of actors.entries()){
+      assert.equal(actor.carry,'shoebox',name);
+      const events=[...phases[i]];
+      assert.deepEqual(events.filter(s=>['fitting shoes','standing up','passing shoebox','accepting shoebox'].includes(s)),
+        ['fitting shoes','standing up','passing shoebox','accepting shoebox'],name);
     }
   }
 });

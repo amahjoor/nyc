@@ -550,7 +550,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
           motion.blend(base,motion.sample(from==='walk'?'walk':'idle',fromTime,transition),fade,base);
         }
         if((soccerGrip || hands) && from && fade>0)motion.blend(base,motion.sample(from,fromTime,transition),fade,base);
-        const pose=fitPose(motion,entry.rig,base,fitted,customer||reading||eating||manicure?sheetSeats[clip]:null,delivery?carry:null);
+        const pose=fitPose(motion,entry.rig,base,fitted,customer||reading||eating||manicure?sheetSeats[clip]:null,delivery || trial && job.demo.model==='shoebox'?carry:null);
         if(ride){
           const scale=(height||entry.height)/entry.height;
           const drop=fitCabinPose(entry.rig,pose,ride.profile,{
@@ -588,7 +588,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
           const fittedItem=fitTrial(entry.rig,pose,job,(height||entry.height)/entry.height,actor,matrix);
           if(job.actor===actor){
             toolFrame.setFromAxisAngle(toolUp,heading).multiply(fittedItem.rotation);
-            props.add(job.demo.model==='album'?carry:'sample-'+carry,fittedItem.position.applyMatrix4(matrix),heading,toolFrame,null,null,fittedItem.touch);
+            props.add(job.demo.model==='album'||job.demo.model==='shoebox'?carry:'sample-'+carry,fittedItem.position.applyMatrix4(matrix),heading,toolFrame,null,null,fittedItem.touch);
             carry=null;
           }
         }

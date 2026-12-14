@@ -145,11 +145,12 @@ test('the sample stays fixed in world space as different-height players trade gr
   for(const height of [1.53,1.93]){
     const a={x:119.27,y:4,z:-42.6,heading:yaw,look:{height}};
     const b={x:a.x+.78*Math.sin(yaw),y:a.y,z:a.z+.78*Math.cos(yaw),heading:yaw+Math.PI,look:{height:3.46-height}};
-    for(const model of ['phone','guitar']){
-      const offers=[[a,b,true,3.184],[b,a,false,5.464],[a,b,true,1.407]];
+    for(const model of ['phone','guitar','shoebox']){
+      const box=model==='shoebox';
+      const offers=box?[[a,b,true,1.374],[b,a,false,1.337]]:[[a,b,true,3.184],[b,a,false,5.464],[a,b,true,1.407]];
       let held;
       for(const [who,other,offer,seconds] of offers){
-        const demo={seconds,model,partner:other,offer,returning:seconds<2};
+        const demo={seconds,model,partner:other,offer,returning:!box && seconds<2};
         const task={actor:who,demo,time:seconds};
         const subjects=[who,other].map((actor,i)=>{
           const scale=i?.954:1.024;
@@ -161,11 +162,11 @@ test('the sample stays fixed in world space as different-height players trade gr
           const t=seconds*i/48;
           task.time=seconds-t;
           for(const {actor,scale,rig,matrix} of subjects){
-            const pose=fitPose(motion,rig,motion.sample('idle',t));
+            const pose=fitPose(motion,rig,motion.sample('idle',t),undefined,null,box && actor===who?model:null);
             const {position,rotation,grip}=fitTrial(rig,pose,task,scale,actor,matrix);
             for(const g of grip)assert.ok(g.actual.distanceTo(g.goal)*scale<.002,
               [model,actor.look.height,i,seconds,g.actual.distanceTo(g.goal)*1000].join(' '));
-            const joining=(i===0 && (!offer||demo.returning)) || (i===48 && !demo.returning);
+            const joining=(i===0 && (!offer||demo.returning)) || (i===48 && !demo.returning && (offer || !box));
             if(!joining)continue;
             assert.ok(grip.length>0);
             const world=position.applyMatrix4(matrix);
