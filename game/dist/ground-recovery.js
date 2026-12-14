@@ -206,7 +206,11 @@ export function fitLanding(rig,pose,r,state){
     const before=free.frame(foot);
     shoe.lerp(before.p,1-blend*(1-.13*lag));
     const ground=sole(rig,inclined)-(r.clearance||0);
-    shoe.y=Math.max(ground,shoe.y);
+    // While the hips fold, the free pose pulls both knees up. Keep a
+    // trailing shoe on its actual sole until the palms or hips can carry
+    // the weight. In flight the ankle stays relative to the moving root.
+    const plant=first && !t && !r.roll ? 1-smooth(.652,.948,tilt) : 0;
+    shoe.y=Math.max(ground,mix(shoe.y,sole(rig,inclined),plant));
     const kneel=front?(1-smooth(.27,first?.652:1.015,t)):0;
     const sit=front?0:1-smooth(.15,.78,t);
     const pole=rotate(kneeYaw,sign*(.092+smooth(.01,.48,tilt)*(.052+.42*kneel+.25*sit)),rollIn*(sit-.21*kneel),1-.69*sit*rollIn);

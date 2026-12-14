@@ -351,6 +351,10 @@ test('the visible hands and feet find support through a fall, a pause and the pu
           assert.ok(now[i].p.distanceTo(last[i].p)<11/fps);
         }
         last=now;
+        if(n%2===0 && r.grounded && r.angle<1.37){
+          const y=Math.min(measureShoe(body,pose,1).sole,measureShoe(body,pose,-1).sole);
+          assert.ok(y>-.019 && y<.029,'a sole supports the descending hips '+y);
+        }
         if(!down && r.down>.31){
           down=true;
           const head=at('Head').p;
