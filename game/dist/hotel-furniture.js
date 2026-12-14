@@ -229,3 +229,5 @@ export function hotelFixture(m,t,room){
   else return false;
   return true;
 }
+
+export {lamp as bedsideLamp,books as hardbacks};

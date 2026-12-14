@@ -1,0 +1,111 @@
+import {fixtureFrame} from './room-model.js';
+
+const signs=[-1,1],ivory=0xfff7e9;
+
+// A pillow cover stitched around two stuffed panels. The indentation at
+// each corner and the welting follow the same curve as the cloth.
+function pillow(m,f,u,v,height,width,loft,lean,roll,color,welt){
+  const co=Math.cos(lean),sn=Math.sin(lean);
+  const cr=Math.cos(roll),sr=Math.sin(roll);
+  const point=(x,y,z)=>f.point(u+cr*x-sr*y,v+co*z-sn*(cr*y+sr*x),height+sn*z+co*(cr*y+sr*x));
+  const square=t=>Math.sign(t)*Math.pow(Math.abs(t),.39);
+  const rings=[];
+  for(let j=-6;j<=6;j++){
+    const angle=j*Math.PI/12;
+    const ring=[];
+    for(let i=0;i<36;i++){
+      const theta=i*Math.PI/18;
+      const sc=square(Math.cos(angle));
+      const x=square(Math.cos(theta)),y=square(Math.sin(theta));
+      const corner=Math.pow(Math.abs(x*y),5);
+      const ripple=.0032*Math.sin(theta*14.+j*.3);
+      const z=(loft*(1-.22*corner)*Math.sin(angle)+ripple)*.5;
+      ring.push(point(x*sc*width*.5,y*sc*.258,z));
+    }
+    rings.push(ring);
+  }
+  m.skin(rings,color,35);
+  for(let i=0;i<36;i++)m.rod(rings[6][i],rings[6][(i+1)%36],.0035,welt,3,.0035,4);
+}
+
+// A gridded cloth can hang down the sides of the mattress, dip at the
+// seams and fold back at the pillows without a row of solid white boxes.
+function linen(m,f,start,stop,width,height,tuck,depth,hue,seed,fold=0){
+  const count=48,rows=Math.max(13,Math.round(30*(stop-start)));
+  const indices=[],position=[];
+  for(let j=0;j<=rows;j++){
+    const t=j/rows,z=start+t*(stop-start);
+    for(let i=0;i<=count;i++){
+      const s=(i/count-.5)*2;
+      const edge=Math.abs(s),side=Math.sign(s);
+      const x=width*.5*Math.min(.975,edge/.774)*side;
+      const drape=Math.max(0,(edge-.75)*4);
+      const end=Math.max(0,1-(stop-z)/.103);
+      const roll=Math.sin(Math.PI*Math.min(1,(t*.57+.012)*15));
+      const seam=Math.abs(z-start-.119);
+      const rumple=.46*Math.sin(z*26+x*8+seed)+.25*Math.sin(z*14-x*32)+.27*Math.cos(x*18+z*8.3);
+      let y=height+.012*rumple+fold*roll-.011*Math.exp(-seam*106);
+      y-=drape*drape*depth+tuck*end*end*(1-.6*drape);
+      const sway=side*drape*(.05*Math.sin(drape*2.2)+.031+.015*Math.sin(z*32.41+seed));
+      const fade=stop-start<.1?(1-(z-.488)/.424):1-t;
+      const v=z+.029*Math.cos(x*7+seed)*fade-tuck*end*end*.55;
+      position.push(x+sway,v,y);
+      if(i&&j){
+        const p=j*(count+1)+i;
+        indices.push(p-count-2,p-count-1,p,p,p-1,p-count-2);
+      }
+    }
+  }
+  m.indexed({position},indices,f.point,()=>[hue,35]);
+}
+
+export function makeBed(m,r){
+  const {side,bed:t,finish:h}=r;
+  const f=fixtureFrame(m,{...t,face:[-side,0]});
+  const w=f.width;
+  const trim=h.metal,oak=h.wood,linenTone=h.hotel==='warehouse'?0xe9e5db:ivory;
+  f.rounded(0,0,w-.125,2.015,.135,.005,.053,0x241f1b,1);
+  f.rounded(0,0,w,2.09,.149,.11,.054,oak,1);
+  f.rounded(0,0,w,2.11,.017,.214,.044,trim,5);
+  f.rounded(0,-.02,w-.046,2.055,.131,.26,.061,h.accent,3);
+  f.rounded(0,-.02,w-.048,2.053,.199,.385,.075,0xebdecb,3);
+  f.rounded(0,-.02,w-.045,2.055,.02,.509,.065,linenTone,3);
+
+  const modern=h.hotel==='gallery',loft=h.hotel==='warehouse';
+  const panels=modern?3:loft?12:7;
+  f.box(0,-1.07,w+1.24,.101,1.398,.034,oak,1);
+  for(const y of [1.367,1.412])f.box(0,-1.005,w+1.23,.023,.011,y,trim,5);
+  for(let i=0;i<panels;i++){
+    const pitch=(w+.137)/panels;
+    const u=pitch*(i-(panels-1)/2);
+    const end=Math.abs(i+.5-panels/2)/(panels/2);
+    const high=h.hotel==='deco'?1.307-.163*end:1.231;
+    f.rounded(u,-.98,pitch-.006,.144,high-.22,.22,.052,loft?oak:h.accent,loft?1:3);
+    if(!loft&&!modern){
+      for(const y of [.752,1.057])f.rod([u,-.904,y],[u,-.895,y],.013,h.wood,3);
+    }
+  }
+  for(const s of signs){
+    const x=s*(w*.5+.312);
+    // Individual bedside outlets, rocker switches, flexible reading lamps.
+    f.box(x,-1.005,.184,.044,.096,.678,0x302825,5);
+    for(let i=-1;i<=1;i++)f.box(x+i*.056,-.981,.038,.012,.07,.692,trim,5);
+    f.rod([x-s*.125,-1.007,1.19],[x-s*.125,-.929,1.19],.05,trim);
+    f.rod([x-s*.125,-.93,1.19],[x-s*.162,-.765,1.11],.012,trim);
+    f.rod([x-s*.162,-.765,1.11],[x-s*.254,-.725,1.057],.042,trim);
+    f.rod([x-s*.248,-.728,1.061],[x-s*.259,-.723,1.054],.036,0xffebbc,7);
+  }
+
+  linen(m,f,-.566,1.139,w,.632,.144,.26,linenTone,r.level,.038);
+  linen(m,f,-.622,-.245,w+.009,.688,.048,.198,ivory,r.level,.018);
+  linen(m,f,.488,.912,w+.032,.664,.011,.309,h.accent,r.level);
+  for(const at of [.509,.878]){
+    linen(m,f,at,at+.014,w+.049,.674,0,.305,h.metal,r.level);
+  }
+  for(const s of signs){
+    const u=s*(w*.25-.031);
+    pillow(m,f,u,-.721,.831,w*.454,.196,.37,s*.021,ivory,0xd0caba);
+    pillow(m,f,u,-.506+s*.016,.803,w*.433,.23,.91,-s*.061,linenTone,0xbcb6a6);
+  }
+  pillow(m,f,-.057,-.297,.854,.554,.192,.451,.097,h.second,h.metal);
+}

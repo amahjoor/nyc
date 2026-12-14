@@ -29,6 +29,16 @@ export function clearDeskEnd(room,desk){
 }
 
 export function hotelLights(room,light){
+  if(room.guestRoom){
+    const {side,desk,bath,width}=room;
+    // The picture light and mirror occupy the two wall channels. Keep
+    // both bedside lights aligned with their lamps on every floor.
+    light(-side*(width/2-.182),desk.b,desk.b,1);
+    if(bath)light(side*(width/2-.168),bath.start+.573,bath.start+.573,1);
+    else light(0,0,0,0);
+    for(const t of room.things)if(t.shape==='nightstand')light(t.a,t.b,t.h+.338,1.73);
+    return;
+  }
   for(const side of [-1,1]){
     const row=room.finish.lamps.filter(l=>l.side===side);
     const start=row[0]?.b||0,end=row.at(-1)?.b||0;
