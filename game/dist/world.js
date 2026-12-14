@@ -826,6 +826,11 @@ export function createCar({ unit = 'patrol', type = 'sedan', color: tint = 0xbcc
     const height=Math.min(detail.height,((built.layout?.belt??Infinity)-.035)/.569);
     card.scale.set(side*detail.width/.92,height,detail.hinge-detail.latch);
     detail.doors[i].add(card);
+    // This copy shares geometry and material, positioned at the closed hinge.
+    // Only one of the two trees is submitted in a frame.
+    const closed=card.clone();
+    closed.position.add(detail.doors[i].position);
+    detail.combined.add(closed);
   }
   detail.bay = engineBay.children[0].clone();
   detail.bay.scale.set(detail.width*.70,1,(detail.bounds.max.z-detail.hood.position.z)*.59);

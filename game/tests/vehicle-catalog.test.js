@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { BODIES, catalogVehicles, createFleet, drawVehicle, drawTaxi, drawPaint, vehicleName } from '../dist/fleet.js';
 import { createVehicleMeshLibrary, decodeVehicleMesh } from '../dist/vehicle-assets.js';
-import { createCar, createDistantTraffic, createParkedCars } from '../dist/world.js';
+import { createCar, createDistantTraffic, createParkedCars, updateCarVisuals } from '../dist/world.js';
 import { Simulation } from '../dist/simulation.js';
 import { designFor, DESIGNED } from '../dist/vehicle-designs.js';
 import { generateVehicle, designWheels, GENERATED_SHAPES } from '../dist/vehicle-generator.js';
@@ -160,6 +160,27 @@ test('every intact car pane shares one tint at every detail level', () => {
     assert.equal(rearGlass.material, material);
     assert.ok(closePanes.length >= 4 && closePanes.every(mesh => mesh.material === material));
     assert.ok(material.transparent && !material.depthWrite);
+    const {combined}=near.userData.detail;
+    const drawPanels=()=>{
+      const submitted=[];
+      near.traverseVisible(mesh=>{if(panels.includes(mesh))submitted.push(mesh);});
+      return submitted;
+    };
+    car.angle=0;
+    updateCarVisuals(near,car,0);
+    assert.ok(combined.visible && !drawPanels().length);
+    assert.ok(panels.every(panel=>panel.layers.isEnabled(0) && panel.visible && panel.parent.visible));
+    assert.ok(combined.children.length>=2);
+    assert.deepEqual(triangles([combined.children[0]]),triangles(panels.filter(mesh=>!mesh.material.transparent)));
+    assert.deepEqual(triangles([combined.children[1]]),triangles(closePanes));
+    assert.equal(combined.children[1].material,material);
+    updateCarVisuals(near,{...car,doorSide:1,doorOpen:.03},0);
+    assert.ok(!combined.visible && drawPanels().length===panels.length);
+    assert.ok(near.userData.detail.doors[0].rotation.y<0);
+    updateCarVisuals(near,car,0);
+    assert.ok(combined.visible && !drawPanels().length);
+    updateCarVisuals(near,{...car,dents:{1:.01}},0);
+    assert.ok(!combined.visible && drawPanels().length===panels.length);
     for (const createSet of [createParkedCars, createDistantTraffic]) {
       const batch = createSet({ capacity: 1, library: { get: () => model } });
       batch.update([car]);

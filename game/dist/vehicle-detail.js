@@ -62,17 +62,27 @@ function partition(built, batched = false) {
     if (!buckets.has(part)) buckets.set(part, []);
     buckets.get(part).push(a,b,c);
   }
-  const parts = {};
-  for (const [name, indices] of buckets) {
+  const geometryFor = indices => {
     const g = new THREE.BufferGeometry();
     for (const [key, attribute] of Object.entries(source.attributes)) g.setAttribute(key, attribute);
     g.setIndex(indices); g.boundingSphere = source.boundingSphere; g.boundingBox = bounds;
-    parts[name] = g;
-  }
+    return g;
+  };
+  const parts = {};
+  for (const [name, indices] of buckets) parts[name] = geometryFor(indices);
   const exterior = { parts, layout };
   if (batched) return exterior;
+  // As long as no panel has moved, the exact same vertices can be submitted
+  // as just two draws. Share these index lists across every colour and unit.
+  const joined=[[],[]];
+  for (const [name,part] of Object.entries(parts)) {
+    const indices=joined[isGlazing(name)?1:0];
+    for (const i of part.index.array) indices.push(i);
+  }
+  exterior.joined = joined.map(indices => indices.length ? geometryFor(indices) : null);
   source.addEventListener('dispose', () => {
     for (const g of Object.values(parts)) g.dispose();
+    for (const g of exterior.joined) g?.dispose();
     exteriors.delete(source);
   });
   exteriors.set(source, exterior);
@@ -85,27 +95,40 @@ export function batchExterior(built) {
 }
 
 export function fitExterior(chassis, built, paint) {
-  const { parts, layout } = partition(built);
+  const { parts, layout, joined } = partition(built);
   const { width, height, hinge, latch, cowl } = layout;
+  // A single parent switches render paths. Keep all original meshes,
+  // visibility flags and raycast layers available for contact queries.
+  const articulated = new THREE.Group(), fixed = new THREE.Group();
+  articulated.name='Individual panels'; articulated.add(fixed); chassis.add(articulated);
   const doors = [], pieces = {};
   for (const [side, name] of [[1,'left'],[-1,'right']]) {
     const door = new THREE.Group();
     door.name = name + ' front door'; door.position.set(side*width, 0, hinge);
-    doors.push(door); chassis.add(door);
+    doors.push(door); articulated.add(door);
   }
   const hood = new THREE.Group(); hood.name = 'Hood hinge';
-  hood.position.set(0, height*.62, cowl); chassis.add(hood);
+  hood.position.set(0, height*.62, cowl); articulated.add(hood);
   for (const [name, geometry] of Object.entries(parts)) {
     const pane = isGlazing(name) ? glass : null;
     const mesh = new THREE.Mesh(geometry, pane || paint);
     // Glass shows what it reflects and what is behind it. A shadow laid across it reads as a dark patch on the pane.
     mesh.castShadow = !pane; mesh.receiveShadow = !pane;
     mesh.name = name === 'body' ? 'Car body' : name;
-    const parent = name === 'left' || name === 'leftGlass' ? doors[0] : name === 'right' || name === 'rightGlass' ? doors[1] : name === 'hood' ? hood : chassis;
-    if (parent !== chassis) mesh.position.copy(parent.position).negate();
+    const parent = name === 'left' || name === 'leftGlass' ? doors[0] : name === 'right' || name === 'rightGlass' ? doors[1] : name === 'hood' ? hood : fixed;
+    if (parent !== fixed) mesh.position.copy(parent.position).negate();
     parent.add(mesh); pieces[name] = mesh;
   }
-  return { doors, hood, pieces, paint, width, height, bounds: built.body.boundingBox,
+  const combined = new THREE.Group();
+  combined.name='Closed exterior'; combined.visible=false;
+  for (const [pane,geometry] of joined.entries()) if (geometry) {
+    const mesh=new THREE.Mesh(geometry,pane?glass:paint);
+    mesh.name=pane?'Closed windows':'Closed body';
+    mesh.castShadow=mesh.receiveShadow=!pane;
+    combined.add(mesh);
+  }
+  chassis.add(combined);
+  return { doors, hood, pieces, combined, articulated, paint, width, height, bounds: built.body.boundingBox,
     hinge, latch };
 }
 
@@ -242,7 +265,16 @@ function crumple(detail, dents, zones, revision) {
 }
 
 export function poseExterior(detail, car) {
-  const { doors, hood, pieces } = detail;
+  const { doors, hood, pieces, combined, articulated } = detail;
+  // Keep the individual poses queryable, including the glass centre and
+  // hinge transforms. Only their submission to the street camera changes.
+  const closed = !car.dents && !hasAlteredGlazing(car);
+  if (closed && combined.visible) {
+    detail.driver.visible = hasDriver(car);
+    return;
+  }
+  combined.visible = closed;
+  articulated.visible = !closed;
   crumple(detail, car.dents, car.crushZones, car.crushRevision);
   const dents = car.dents || {};
   for (const [i, side] of [1,-1].entries()) {
