@@ -88,6 +88,24 @@ test('the fitted eyelids close with the lashes and have the same motion in the s
     const closed=human.build({...design,expression:{'eye-left-closure':1,'eye-right-closure':1}});
     assert.equal(skin.lid.length,skin.position.length);
     assert.ok(Math.min(...lashes.lid)<-.006);
+    const fringe=crowd.pieces.find(p=>p.kind==='lashes');
+    assert.ok(fringe.index.length<lashes.index.length);
+    assert.ok(fringe.index.every(i=>i<fringe.mouth.length));
+    assert.ok(fringe.position.every(Number.isFinite));
+    let attached=0;
+    for(const [i,index] of fringe.mouth.entries()){
+      const row=index*faceTargets*4;
+      assert.equal(crowd.mouthShapes[row+19],1);
+      // At a control point the base is directly above or below
+      // the source vertex. Its blink follows all three axes.
+      for(let j=0;j<lashes.lid.length;j+=3){
+        if(lashes.position[j]!==fringe.position[3*i] ||
+          Math.abs(lashes.position[j+2]+.00037*player.marks.eye_l[0]/.03-fringe.position[3*i+2])>.000001)continue;
+        for(let k=0;k<3;k++)assert.ok(Math.abs(crowd.mouthShapes[row+4*k+3]-lashes.lid[j+k])<.000001);
+        attached++;break;
+      }
+    }
+    assert.ok(attached>=40);
     let left=0,right=0;
     for(let i=0;i<skin.lid.length;i+=3) {
       const row=crowd.pieces[0].mouth[i/3]*faceTargets*4;

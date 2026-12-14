@@ -96,6 +96,31 @@ export function sculptSpeechFace(targets, ancestry, scale, lids) {
   }
   return {
     skin(corners) { return Uint16Array.from(corners, p => points.get(p) || 0); },
+    lashes(part) {
+      // Interpolate the three body anchors of each lash-card corner,
+      // then blend neighbouring corners along the rim. The tip hinges
+      // toward the cheek as the upper lid closes.
+      const tied=new Map();
+      function anchor(corner){
+        const p=part.corners[corner];
+        if(tied.has(p))return tied.get(p);
+        const data=new Float32Array(stride);
+        for(let i=p*3;i<p*3+3;i++){
+          const row=rows[points.get(part.tie[i])];
+          if(!row?.[19] || !part.share[i])continue;
+          for(let j=0;j<19;j++)data[j]+=row[j]*part.share[i];
+        }
+        tied.set(p,data);return data;
+      }
+      return (i,j,t,length=0)=>{
+        const a=anchor(i),b=anchor(j),data=new Float32Array(stride);
+        for(let k=0;k<19;k++)data[k]=a[k]+(b[k]-a[k])*t;
+        data[7]-=length*.89;
+        data[11]+=length*.23;
+        data[19]=1;rows.push(data);
+        return rows.length-1;
+      };
+    },
     teeth(part) {
       // The lower teeth share the jaw's body anchors. Upper teeth have stationary anchors.
       const teeth = new Uint16Array(part.points), shared = new Map();

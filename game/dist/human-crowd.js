@@ -214,6 +214,21 @@ function pictureAt(base, name, size=640) {
 
 
 
+function drawLashes(context,placed,pieces){
+  const lashes=pieces.find(piece=>piece.kind==='lashes');
+  if(!lashes || [...placed.values()].some(t=>t.cell===CELLS.brows))return;
+  // The brows have been printed on the face. A strip of colour here
+  // gives a soft brown root and lighter tips without any alpha cutout.
+  const [x,y,w,h]=CELLS.brows;
+  const gradient=context.createLinearGradient(x,y,x+w,y);
+  gradient.addColorStop(0,'#231815');
+  gradient.addColorStop(.58,'#49332b');
+  gradient.addColorStop(1,'#76574a');
+  context.fillStyle=gradient;
+  context.fillRect(x,y,w,h);
+  placed.set('lashes/'+lashes.id,{remap:u=>[(x+w*u)/ATLAS,(y+.5*h)/ATLAS]});
+}
+
 const browImages=new Map();
 async function drawBrows(context,placed,pieces,base,look) {
   const skin=pieces.find(p=>p.kind==='skin'),brow=pieces.find(p=>p.kind==='brows');
@@ -285,6 +300,7 @@ async function atlasFor(pieces,look,base,height,marks,shade,metal) {
   context.fillStyle = '#808080'; context.fillRect(0, 0, ATLAS, ATLAS);
   let spare = 0;
   for (const piece of pieces) {
+    if(piece.kind==='lashes')continue;
     if(piece.kind==='trim'){
       for(let i=0;i<FINISHES.length;i++){
         context.fillStyle=FINISHES[i];
@@ -332,6 +348,7 @@ async function atlasFor(pieces,look,base,height,marks,shade,metal) {
     placed.set(key,{cell:rect,remap});
   }
   await drawBrows(context,placed,pieces,base,look);
+  drawLashes(context,placed,pieces);
   const tips=paintWhiskers(context,pieces,marks,look);
   if(tips)placed.set('whiskers/'+tips.id,{remap:(u,v)=>[u,v]});
   if(metal){
@@ -411,7 +428,7 @@ function merged(pieces, atlas, clothing, fittedBelt, distant=false, rig=null, sh
       skinIndex.push(...piece.skinIndex.subarray(b,b+4)); skinWeight.push(...piece.skinWeight.subarray(b,b+4));
       if (layer) uv.push(piece.uv[u],piece.uv[u+1]);
       else uv.push(...placed.remap(piece.uv[u],piece.uv[u+1],y));
-      cloth.push(lining?.[i] ? 254 : piece.kind==='hair' ? (piece.groom==='curl'?250:255) : piece.kind==='eyes'?253:piece.kind==='metal'?252:piece.kind==='whiskers'?251:layer,tone?.[i] || 0);
+      cloth.push(lining?.[i] ? 254 : piece.kind==='hair' ? (piece.groom==='curl'?250:255) : piece.kind==='eyes'?253:piece.kind==='metal'?252:piece.kind==='whiskers'||piece.kind==='lashes'?251:layer,tone?.[i] || 0);
       if (cluster) cells.set(key,vertex);
       return remap[i]=vertex;
     }
@@ -483,9 +500,9 @@ export async function streetFigure(human, motion, design, base) {
     if(apron)near.pieces.push(apron);
   }
   const {wardrobe,clothing}=streetWardrobe(near.pieces,design,dressed.look,base);
-  const close=human.build({...design,wear},{detail:'close',skinOnly:true,speech:true});
-  const closeSkin=close.pieces.find(p=>p.kind==='skin'), teeth=close.pieces.filter(p=>p.kind==='teeth');
-  const nearParts=[...near.pieces.map(p=>p.kind==='skin'?closeSkin:p),...teeth];
+  const close=human.build({...design,wear:dressed.wear},{detail:'close',skinOnly:true,speech:true});
+  const closeSkin=close.pieces.find(p=>p.kind==='skin'), faceParts=close.pieces.filter(p=>p.kind==='teeth'||p.kind==='lashes');
+  const nearParts=[...near.pieces.map(p=>p.kind==='skin'?closeSkin:p),...faceParts];
   const shade=contactForClothes(nearParts);
   const metal=fittedMetal(closeSkin,near.marks,near.rig,dressed.look);
   const atlas=await atlasFor(nearParts.filter(p=>!clothing.has(p)),dressed.look,base,near.height,near.marks,shade,metal);

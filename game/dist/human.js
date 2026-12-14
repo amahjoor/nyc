@@ -24,6 +24,7 @@ import { fitFringe, brimFit, underBrim } from './hair-fit.js';
 import { qmul, qinv, qrot, restWorld } from './body.js';
 import { punMode, parodyFabric } from './business-puns.js';
 import { fitPatrolUniform } from './patrol-uniform.js';
+import { lashFringe } from './eyelashes.js';
 import { sculptSpeechFace, sculptEyelids, lidDisplacements } from './speech-face.js';
 import { drapedSkirt } from './drape.js';
 import { easeNeckline, turnCuffs, setInLining, easeOverWaist, coveredShaft, fitSkirt } from './garment-fit.js';
@@ -330,7 +331,7 @@ export function createHuman(meta, bodyBin, partsBin, motion, fetchBin = null) {
     }
     // The crowd shares its fitted clothes across both draw distances. When
     // it asks for the detailed skin, applying the masks above is sufficient.
-    const visible=skinOnly && !design.uniform ? worn.filter(part=>face && part.kind==='teeth') : worn;
+    const visible=skinOnly && !design.uniform ? worn.filter(part=>face && (part.kind==='teeth'||part.kind==='lashes')) : worn;
     const under=!painted && visible.find(p=>p.slot==='bottom');
     const fittedUnder=under ? fit(under,P) : null;
     if(fittedUnder)fitSkirt(fittedUnder,under.id,rig);
@@ -366,7 +367,10 @@ export function createHuman(meta, bodyBin, partsBin, motion, fetchBin = null) {
         else turnCuffs(made,part,rig);
       }
       if (face && part.kind==='teeth') made.mouth = face.teeth(part);
-      if(lids && part.kind==='lashes')made.lid=lidDisplacements(lids,part.corners,part);
+      if(lids && part.kind==='lashes'){
+        if(face && skinOnly)Object.assign(made,lashFringe(made,face.lashes(part),marks.eye_l));
+        else made.lid=lidDisplacements(lids,part.corners,part);
+      }
       Object.assign(made, { map: part.map, normalMap: part.normal, clear: part.clear, twoSided: part.twoSided || part.id===rig.drape, depth: part.depth, shade: part.shade, dyeBase:part.dyeBase, slot: part.slot, finish: part.finish, sheer: part.sheer, ownColour: part.ownColour });
       pieces.push(made);
       if(part.kind==='shoes' && detail!=='far'){
