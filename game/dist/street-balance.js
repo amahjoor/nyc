@@ -2,6 +2,7 @@
 // +Z forward), so the same glancing contact reads correctly on both bodies.
 import {Vector3} from './vendor/three.module.min.js';
 import {qinv,qmul,qrot,qaxis,qslerp} from './body.js';
+import {reachHand,wrist} from './hand-contact.js';
 import {limbFit} from './limb-fit.js';
 import {streetStance} from './street-stance.js';
 import {BRACE_TIME} from './character-physics.js';
@@ -27,7 +28,15 @@ export function passingCue(actor,nearby,dt){
     actor.nearPass=null;
     return;
   }
-  const sx=Math.sin(actor.heading),sz=Math.cos(actor.heading);
+  actor.nearPass=shoulderSpace(actor,nearby,dt,actor.nearPass);
+}
+
+// The player and the pedestrian have different velocity fields. Read
+// the same relative motion without modifying either actor's steering.
+export function shoulderSpace(actor,nearby,dt,previous){
+  if(!(dt>0))return previous;
+  const heading=actor.heading??actor.angle;
+  const sx=Math.sin(heading),sz=Math.cos(heading);
   let score=0,side=0;
   for(const other of nearby){
     if(other===actor || other.gone || other.sitting || other.reaction?.fall ||
@@ -36,8 +45,8 @@ export function passingCue(actor,nearby,dt){
     if(d2>8 || d2<.015)continue;
     const ahead=x*sx+z*sz;
     if(ahead<-.23)continue;
-    const vx=(other.gaitX??other.velocityX??0)-(actor.gaitX||0);
-    const vz=(other.gaitZ??other.velocityZ??0)-(actor.gaitZ||0);
+    const vx=(other.gaitX??other.velocityX??0)-(actor.gaitX??actor.velocityX??0);
+    const vz=(other.gaitZ??other.velocityZ??0)-(actor.gaitZ??actor.velocityZ??0);
     const closing=-x*vx-z*vz,v2=vx*vx+vz*vz;
     if(v2<.185 || closing<-.136)continue;
     const t=clamp(closing/v2,0,.365);
@@ -45,20 +54,24 @@ export function passingCue(actor,nearby,dt){
     const pressure=ease(1.26,.66,gap)*ease(2.73,1.14,Math.sqrt(d2))*ease(.4,1.45,Math.sqrt(v2));
     if(pressure<=score)continue;
     const across=(x+vx*t)*sz-(z+vz*t)*sx;
-    side=Math.abs(across)<.118 ? actor.nearPass?.side || 1:Math.sign(across);
+    side=Math.abs(across)<.118 ? previous?.side || 1:Math.sign(across);
     score=pressure;
   }
-  if(!score && !actor.nearPass)return;
-  const pass=actor.nearPass??={amount:0,side};
+  if(!score && !previous)return null;
+  const pass=previous??{amount:0,side};
   // Finish one turn before turning the other way in a tight crowd.
   if(side && pass.side!==side){
     if(pass.amount<.093)pass.side=side;
     else score=0;
   }
   pass.amount+=(score-pass.amount)*(1-Math.exp(-dt*(score>pass.amount?12:6.8)));
-  if(!score && pass.amount<.018)actor.nearPass=null;
+  return !score && pass.amount<.018?null:pass;
 }
 
+const passingWrist={
+  l:wrist([-.76,-.12,-.64],[-.564,-.61,.49]),
+  r:wrist([-.76,.12,.64],[.564,-.61,.49]),
+};
 export function makeRoom(rig,pose,pass,carrying=false){
   const {amount,side}=pass,twist=amount*side,arm=side>0?'_l':'_r';
   turn(rig,pose,'spine_01',Z,.104*twist);
@@ -68,10 +81,15 @@ export function makeRoom(rig,pose,pass,carrying=false){
   turn(rig,pose,'neck_01',Z,-.081*twist);
   if(!carrying || side<0){
     turn(rig,pose,'clavicle'+arm,Z,.09*twist);
-    turn(rig,pose,'upperarm'+arm,X,.154*amount);
-    turn(rig,pose,'upperarm'+arm,Z,-.103*twist);
-    turn(rig,pose,'lowerarm'+arm,X,-.879*amount);
-    turn(rig,pose,'lowerarm'+arm,Z,-.172*twist);
+    // A shoulder turn alone sweeps the wrist outwards on the return
+    // stroke. Fold the forearm across the coat with the elbow trailing.
+    const fit=limbFit(rig,pose),hand=arm.slice(1);
+    const goal=fit.frame(rig.index.get('pelvis')).p;
+    const clearance=Math.min(.2,rig.spread||0);
+    goal.addScaledVector(new Vector3(side*(.158+.27*clearance),.065,.233+.28*clearance),rig.stride);
+    reachHand(rig,pose,fit,hand,'ball',passingWrist[hand],goal,{
+      amount,offset:[0,0,0],pole:new Vector3(.393*side,-.71,-1),bendLimit:.61
+    });
   }
   return pose;
 }

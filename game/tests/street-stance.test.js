@@ -845,3 +845,22 @@ test('a shortened stride transfers weight early but both shoes still plant at wa
     }
   }
 });
+
+test('on a close pass the elbow trails and fingers stay inside the sleeve width on both sides',async()=>{
+  for(const build of [{},{height:1.54,weight:.8,sex:.95},{height:2.02,arms:.6,weight:.5}]){
+    const d=outfit(build);
+    await human.ready(d.wear);
+    const {rig}=human.build(d);
+    for(const id of ['walk','jog'])for(const side of [-1,1])for(let i=0;i<16;i++){
+      const time=motion.clip(id).seconds*i/16;
+      const pose=streetStance(rig,fitPose(motion,rig,motion.sample(id,time)),time,1.6);
+      const fit=limbFit(rig,makeRoom(rig,pose,{side,amount:1}));
+      const at=joint=>fit.frame(rig.index.get(joint+(side>0?'_l':'_r'))).p;
+      assert.ok(at('hand').z>at('lowerarm').z+.078*rig.stride);
+      for(const finger of ['index_03','pinky_03']){
+        assert.ok(side*at(finger).x<.243*rig.stride);
+        assert.ok(at(finger).z>.115*rig.stride);
+      }
+    }
+  }
+});
