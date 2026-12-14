@@ -6,6 +6,13 @@ import { walkingBody, restingHands } from './personal-gait.js';
 const X=[1,0,0], Y=[0,1,0], Z=[0,0,1];
 const smooth=t=>t*t*(3-2*t);
 
+// A final step must land on the exact marks the standing pose will use.
+export function restingFoot(rig,thigh,foot,sign){
+  const {world,gait:g,stride,bind=world}=rig;
+  return new Vector3(world[thigh].p[0]+sign*(g?.width??.032)*stride,
+    bind[foot].p[1]+(rig.soleHeight||0),world[foot].p[2]+sign*(g?-g.balance*g.stagger:.052)*stride);
+}
+
 // A motion-capture ankle and a fitted shoe have different neutral rotations.
 // Restore the shoe's own pitch throughout a stride. At rest, also plant both
 // feet and let the hips and shoulders move independently over them.
@@ -77,8 +84,7 @@ export function streetStance(rig, pose, time, speed, carrying=false, weight=1, c
     const ankle=weight<1?qslerp(pose.q[foot],aligned,weight):aligned;
     if(!fit){pose.q[foot]=ankle;continue;}
     const thighQ=pose.q[thigh], calfQ=pose.q[calf];
-    const goal=new Vector3(world[thigh].p[0]+sign*(g?.width??.032)*stride,bind[foot].p[1]+lift,
-      world[foot].p[2]+sign*(g?-g.balance*g.stagger:.052)*stride);
+    const goal=restingFoot(rig,thigh,foot,sign);
     const yaw=g?sign*(g.turnout+.058):0;
     const planted=yaw?qmul(qaxis(Y,yaw),bind[foot].q):bind[foot].q;
     fit.solve(thigh,calf,foot,goal,planted,new Vector3(sign*.12+yaw,0,1));

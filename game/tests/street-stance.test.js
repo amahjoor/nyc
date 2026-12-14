@@ -10,7 +10,8 @@ import { fitJump } from '../dist/jump-motion.js';
 import { fitDrink, coffeeVessel } from '../dist/drink-motion.js';
 import { limbFit } from '../dist/limb-fit.js';
 import { makeRoom, passingCue, fitBrace } from '../dist/street-balance.js';
-import { GRAVITY, JUMP_SPEED, receiveImpulse, stepImpulse } from '../dist/character-physics.js';
+import {createFootwork} from '../dist/stride-contacts.js';
+import { GRAVITY, JUMP_SPEED, stepGroundStride, receiveImpulse, stepImpulse } from '../dist/character-physics.js';
 import { designOf, castGait } from '../dist/human-cast.js';
 import { PANELS, hangingPanels, panelSkin } from '../dist/drape.js';
 import { streetBones, writeSkinRow } from '../dist/human-crowd.js';
@@ -353,6 +354,82 @@ test('jumps land in step and absorb impact without arresting a run',async()=>{
   }
 });
 
+
+// Use the same post-fit contacts as the live player. Measure actual world
+// travel on both sides of a reversal, including fractional-speed frames.
+function walkTrace(rig,pacing,dt,samples,floorAt){
+  const p={x:16,z:-11,y:0,angle:0,velocityX:0,velocityZ:0};
+  const animator=createAnimator(motion),feet=createFootwork(floorAt);
+  const trace=[];
+  for(let i=-3;i<samples;i++){
+    const [v,bearing]=i<0?[0,0]:pacing(i*dt);
+    stepGroundStride(p,v*Math.sin(bearing),v*Math.cos(bearing),dt);
+    p.x+=p.velocityX*dt;p.z+=p.velocityZ*dt;p.speed=Math.hypot(p.velocityX,p.velocityZ);
+    const frame=animator.update(dt,{speed:p.speed,strideScale:rig.stride,strideEffort:p,grounded:true,jump:true});
+    const fitted=streetStance(rig,fitPose(motion,rig,frame),i*dt,p.speed);
+    feet(rig,fitted,p,animator.strideCycle,dt);
+    const fit=limbFit(rig,fitted),pos=name=>{
+      const {p:q}=fit.frame(rig.index.get(name));
+      const c=Math.cos(p.angle),s=Math.sin(p.angle);
+      return q.set(p.x+c*q.x+s*q.z,q.y,p.z+c*q.z-s*q.x);
+    };
+    trace.push({time:i*dt,speed:p.speed,ankles:[pos('foot_l'),pos('foot_r')],toes:[pos('ball_l'),pos('ball_r')],
+      head:pos('Head'),cycle:animator.strideCycle});
+  }
+  return trace;
+}
+
+test('push off a planted foot and close to the idle marks one foot at a time',async()=>{
+  const d=outfit({});
+  await human.ready(d.wear);
+  const body=human.build(d,{detail:'near'});
+  for(const fps of [24,30,60]){
+    const samples=[];
+    const trace=walkTrace(body.rig,t=>[t<.55?1.85:0,0],1/fps,Math.ceil(1.34*fps),
+      (x,z)=>{samples.push([x,z]);return 0;});
+    // The support ankle is firmly down through the first push.
+    const first=trace[0];
+    for(const f of trace.filter(f=>f.time<.184)){
+      assert.ok(f.ankles[0].distanceTo(first.ankles[0])<.013);
+    }
+    assert.ok(samples.length>=1 && samples.length<4,'sample the ground once on a new contact');
+    const end=trace.at(-1),reach=trace.filter(f=>f.speed<.08 && f.time>.55);
+    assert.ok(reach.length>5);
+    assert.ok(reach[0].ankles.some((p,i)=>p.distanceTo(end.ankles[i])>.064));
+    for(const row of reach){
+      assert.ok(Math.min(...row.toes.map(p=>p.y))<.063);
+    }
+    for(const foot of [0,1]){
+      const a=end.ankles[foot];
+      assert.ok(a.distanceTo(trace.at(-4).ankles[foot])<.0001);
+      assert.ok(Math.abs(a.y-first.ankles[foot].y)<.001);
+    }
+  }
+});
+
+test('a turn or interrupted stop never teleports a boot or swaps knees',async()=>{
+  for(const spec of [{},{sex:1,height:1.57,weight:.41,shoes:'shoes02'},{height:1.94,weight:-.44,shoes:'foldover-boots'}]){
+    const d=outfit(spec);
+    await human.ready(d.wear);
+    const {rig}=human.build(d,{detail:'near'});
+    for(const [speed,hold,bearing] of [[1.85,.32,1.57],[1.85,.44,-Math.PI],[3.95,.85,-Math.PI],[8.6,.75,Math.PI]]){
+      for(const fps of [24,60]){
+        const trace=walkTrace(rig,t=>[t<hold*2?speed:0,t<hold?0:bearing],1/fps,Math.ceil((hold*2+1.2)*fps));
+        for(let i=1;i<trace.length;i++){
+          const a=trace[i-1],b=trace[i];
+          const slow=Math.max(a.speed,b.speed)<2.1;
+          const label=[spec.height,speed,hold,bearing,fps,b.time].join(' ');
+          for(const foot of [0,1]){
+            assert.ok(a.ankles[foot].distanceTo(b.ankles[foot])*fps<(slow?10.5:17),label);
+            assert.ok(b.toes[foot].y>-.015,label);
+          }
+          assert.ok(b.ankles[0].distanceTo(b.ankles[1])>.067,label);
+          if(slow)assert.ok(Math.abs(b.head.y-a.head.y)*fps<4.4,label);
+        }
+      }
+    }
+  }
+});
 
 test('walkers make room for approaching shoulders, ignoring companions and other floors',()=>{
   const a={x:0,y:1,z:0,gaitX:0,gaitZ:1.4,state:'walk',heading:0};

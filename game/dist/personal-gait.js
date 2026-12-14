@@ -52,7 +52,7 @@ export function restingHands(rig,pose,fit,breath){
   }
 }
 
-function shoeHeight(rig,pitch){
+export function shoeHeight(rig,pitch){
   const table=rig.shoeRoll;
   if(!table)return rig.bind[rig.index.get('foot_l')].p[1]+(rig.soleHeight||0)+
     rig.stride*Math.max(-.048*Math.sin(pitch),.15*Math.sin(pitch)+.085*(Math.cos(pitch)-1));

@@ -76,6 +76,7 @@ import { fittedLook, ownedWearables, wearing } from './shop-stock.js';
 import { loadPerson, savePerson } from './human-designs.js';
 import { fitFallPose } from './fall-pose.js';
 import { createMotion, createAnimator, fitPose, gripOffsetFor } from './body-motion.js';
+import { createFootwork } from './stride-contacts.js';
 import { streetStance } from './street-stance.js';
 import { fitPitchFeet } from './soccer-pose.js';
 import { writeMovements } from './body-moves.js';
@@ -2285,12 +2286,15 @@ function showPlayer(dt,p,floor,eyeView,riding) {
   const eatingPlate=eating && !eating.handheld && carry.startsWith('plate-');
   beforeBrace(p.reaction,playerFitted);
   fitPose(moves,playerBody.rig,pose,playerFitted,seat,carry,eatingPlate && !phoneHand?.amount?0:lift);
-  if((striding || traversing || animator.jump) && !p.stealth && !p.cover && !grabbedPerson && !(p.guard>0) && !pickup?.active && !animator.playing){
+  const natural=!p.stealth && !p.cover && !grabbedPerson && !(p.guard>0) && !pickup?.active && !animator.playing;
+  if((striding || traversing || animator.jump) && natural){
     // Crossfade shoe corrections over the same frames as the traversal clip.
     const settle=traversing ? THREE.MathUtils.smoothstep(p.move.t/p.move.T,.83,1) : 1;
     streetStance(playerBody.rig,playerFitted,sim.elapsed,p.speed,Boolean(carry || phoneHand?.amount),settle);
     if(animator.jump)fitJump(playerBody.rig,playerFitted,animator.jump,Boolean(carry));
   }
+  const walking=natural && striding && !animator.jump && !p.standing;
+  footwork(playerBody.rig,playerFitted,walking?p:null,animator.strideCycle,dt);
   if(pickup?.active && p.grounded && !ending){
     const sin=Math.sin(p.angle),cos=Math.cos(p.angle);
     fitPitchFeet(playerBody.rig,playerFitted,(x,z)=>sportsCourts.floorAt(pickup.courtId,p.x+x*cos+z*sin,p.z-x*sin+z*cos)-p.y);
@@ -2317,7 +2321,6 @@ function showPlayer(dt,p,floor,eyeView,riding) {
       reachWithHand(playerBody,side,jointOrigin,strikeGoal);
     }
   }
-  plantStrideFeet(playerBody, animator.strideCycle, striding && !p.standing ? p : null);
   if((shoulderActive || ownBody) && gunRaised() && playerGun?.visible && !p.reaction && !p.water && !(p.reloading>0)){
     const sinceShot=sim.elapsed-(p.firedAt??-Infinity),recoil=sinceShot<.5?Math.exp(-sinceShot/.07)*.15:0;
     const angle=(ownBody?clamp(headPitch,-1.25,1.25):shoulderPitch)-recoil;
@@ -2638,38 +2641,9 @@ function fitVehicleHands(body,p,mesh){
     h.hand.quaternion.copy(climbTurn.invert().multiply(handTurn));
   }
 }
-// Hold the ball of the stance foot in world X/Z as the pelvis travels or
-// turns. Keep the clip's vertical lift and shoe pitch through heel-to-toe roll.
-const stridePlants = ['l', 'r'].map(side => ({side, cycle: -1, point: new THREE.Vector3()}));
-const soleAt = new THREE.Vector3(), soleOffset = new THREE.Vector3(), ankleGoal = new THREE.Vector3();
-function plantStrideFeet(body, cycle, player) {
-  const {bones, rig} = body, speed = player?.speed || 0;
-  const duty = .54-.24*THREE.MathUtils.smoothstep(speed,2.05,3.5)-.095*THREE.MathUtils.smoothstep(speed,3.5,7);
-  for (const plant of stridePlants) {
-    const footCycle = cycle + (plant.side === 'r' ? .5 : 0), phase = footCycle % 1;
-    if (speed < .12 || phase >= duty) { plant.cycle = -1; continue; }
-    const bone = name => bones[rig.index.get(name + '_' + plant.side)];
-    const ankle = bone('foot');
-    bone('ball').getWorldPosition(soleAt);
-    if (plant.cycle !== Math.floor(footCycle) || plant.body !== body || plant.point.distanceToSquared(soleAt) > .35) {
-      plant.cycle = Math.floor(footCycle); plant.body = body;
-      plant.point.copy(soleAt);
-      // Sample once per contact, using the same deck/curb selection as walking.
-      plant.floor = sim.room || sim.subway ? player.y : streetSurface(soleAt.x, soleAt.z, {
-        referenceHeight: player.y, transportId: player.transportId, mode: 'walk',
-      })?.elevation ?? player.y;
-    }
-    soleOffset.subVectors(plant.point, soleAt);
-    const load = THREE.MathUtils.smoothstep(phase / duty, 0, .20);
-    soleOffset.y = clamp(plant.floor - player.y, -.14, .16) * load;
-    const release = (1 - THREE.MathUtils.smoothstep(phase / duty, .67, 1)) * THREE.MathUtils.smoothstep(speed, .12, .8);
-    ankle.getWorldPosition(ankleGoal).addScaledVector(soleOffset.clampLength(0, .18), release);
-    ankle.getWorldQuaternion(handTurn);
-    reachJointChain(bone('thigh'), bone('calf'), ankle, jointOrigin, ankleGoal);
-    ankle.parent.getWorldQuaternion(climbTurn);
-    ankle.quaternion.copy(climbTurn.invert().multiply(handTurn));
-  }
-}
+// Use the same curb or elevated deck as walking. Sample once at contact.
+const footwork=createFootwork((x,z,player)=>sim.room || sim.subway ? player.y :
+  streetSurface(x,z,{referenceHeight:player.y,transportId:player.transportId,mode:'walk'})?.elevation??player.y);
 
 const forkHead=new THREE.Vector3(),forkTarget=new THREE.Vector3(),forkAxis=new THREE.Vector3();
 const cashPinch=new THREE.Vector3(),forkTurn=new THREE.Quaternion(),forkUp=new THREE.Vector3(0,1,0);
