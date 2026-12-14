@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from '../dist/vendor/three.module.min.js';
 import { createCrowd, createWalkNetwork, along, dress, chooseOutfit, personGeometry, createPersonMaterial, seeded, KIT } from '../dist/crowd.js';
+import { hurry } from '../dist/pedestrian-run.js';
 import { OUTFITS } from '../dist/citylife.js';
 import { planJunction, crossingAspect } from '../dist/signal-plan.js';
 import {readWalk, stepCompanion} from '../dist/companion-walk.js';
@@ -1041,4 +1042,65 @@ test('only quiet off-camera sidewalks share updates and the camera can turn back
   frame.cars=[{x:a.x-3,z:a.z,angle:0,y:0,speed:8}];
   for(let i=0;i<24;i++){step(1/60);assert.ok(!a.pendingWalk);}
   crowd.dispose();
+});
+
+test('turning to run has a windup and a speed ramp at different simulation rates',()=>{
+  const end=[];
+  for(const hz of [15,30,60]){
+    const {crowd,walker,step}=sidewalk(4);
+    try{
+      const p=walker(5,-1,1.42);
+      Object.assign(p,{state:'flee',mad:5,fireOrigin:{x:2,z:0}});
+      let acceleration=0;
+      for(let i=0;i<2*hz;i++){
+        const facing=p.heading,speed=p.haste?.speed || 0;
+        step(1/hz);
+        assert.ok(Math.abs(p.heading-facing)<=8.81/hz);
+        assert.ok(p.haste.speed-speed<=11.01/hz);
+        if(p.haste.speed>speed)acceleration++;
+        if(i===0)assert.equal(p.haste.speed,0);
+      }
+      assert.ok(acceleration>hz*.26 && p.z>10);
+      end.push(p.z);
+      for(let i=0;i<hz*4;i++)step(1/hz);
+      assert.ok(!p.haste && p.state==='walk');
+    }finally{crowd.dispose();}
+  }
+  assert.ok(Math.max(...end)-Math.min(...end)<.16);
+});
+
+test('a runner can take either narrow gap and a moving line leaves shoulder room',()=>{
+  for(const hz of [15,30,60])for(const count of [1,5]){
+    const blocked=(x,z,y,r=.32)=>x-r<0 || x+r>4 ||
+      count===1 && x>1.25-r && x<2.8+r && z>7-r && z<9+r;
+    const {crowd,walker,step}=sidewalk(4,0,blocked);
+    try{
+      const group=Array.from({length:count},(_,i)=>{
+        const p=walker(5-.9*i,i%2?1:-1,1.42);
+        return Object.assign(p,{state:'flee',mad:6,fireOrigin:{x:2,z:0}});
+      });
+      for(let tick=0;tick<hz*4.5;tick++){
+        step(1/hz);
+        for(const p of group){
+          assert.ok(!blocked(p.x,p.z));
+          for(const other of group)if(p!==other)assert.ok(Math.hypot(p.x-other.x,p.z-other.z)>.64);
+        }
+      }
+      for(const p of group)assert.ok(p.z>13,hz+' Hz, '+count+' runners reached '+p.z);
+    }finally{crowd.dispose();}
+  }
+});
+
+test('steps that skim a blocked corner can still reach the opening',()=>{
+  for(const hz of [15,30,60])for(const wall of [3,4.3,6,8]){
+    const clear=(x,z)=>x>=.32 && x<=3.68 && !(x>.93 && x<3.12 && z>wall-.32 && z<wall+2.32);
+    for(const x of [.34,.52,.9,1.3,2,2.3,3,3.6])for(const heading of [0,-.7*Math.PI,Math.PI]){
+      const p={heading,x,z:0,look:{height:1.75,member:17,pace:1.45}};
+      for(let t=0;t<hz*5 && p.z<=wall+2.8;t++){
+        hurry(p,Math.atan2(p.x-x,p.z+3),1/hz,[],clear);
+        assert.ok(clear(p.x,p.z));
+      }
+      assert.ok(p.z>wall+2.6,'corner at '+[hz,wall,x,heading].join(', '));
+    }
+  }
 });

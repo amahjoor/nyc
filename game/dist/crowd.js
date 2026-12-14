@@ -5,6 +5,7 @@ import {streetKey} from './npc-character.js';
 import {stepCompanion} from './companion-walk.js';
 import { passPlayer } from './passing-space.js';
 import {loseBalance, stagger, unsteadyFall, varyFall, catchNeighbour, hurtLeg, recoveryPace, shortStride} from './pedestrian-balance.js';
+import { hurry } from './pedestrian-run.js';
 import { passingCue } from './street-balance.js';
 import { followFloor, receiveImpulse, stepImpulse } from './character-physics.js';
 // People on the sidewalks.
@@ -1191,31 +1192,12 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
       flight.course = sidewalkHeading(person);
       flight.steerIn = .35;
     }
-    const step = (person.limp?recoveryPace(person):3.8)*dt;
     const nearPlayer = player?.mode === 'walk' && trafficAtHeight(player,person.y)
       ? Math.min(.52,Math.hypot(person.x-player.x,person.z-player.z)) : 0;
-    const move = angle => {
-      const x = person.x+Math.sin(angle)*step, z = person.z+Math.cos(angle)*step;
-      if (bodyBlocked(person,x,z) || (nearPlayer && Math.hypot(x-player.x,z-player.z) < nearPlayer) ||
-          clearTravel(person,Math.sin(angle),Math.cos(angle),step,others) < step) return false;
-      person.x = x; person.z = z; person.heading = angle;
-      flight.blocked = false;
-      return true;
-    };
-    // Finish a sidestep before steering back towards the sidewalk centre.
-    // Otherwise an obstacle in the middle of the lane can pin a runner to its face.
-    flight.detourTime = (flight.detourTime || 0)-dt;
-    if (flight.detourTime > 0 && move(flight.detour)) return;
-    flight.detourTime = 0;
-    if (move(flight.course)) return;
-    const side = flight.side || 1;
-    for (const offset of [side*.72,-side*.72,side*Math.PI/2,-side*Math.PI/2]) {
-      const angle = flight.heading+offset;
-      if (!move(angle)) continue;
-      flight.detour = angle; flight.detourTime = .55; flight.side = Math.sign(offset);
-      return;
-    }
-    flight.blocked = true;
+    const clear=(x,z)=>!bodyBlocked(person,x,z) &&
+      !(nearPlayer && Math.hypot(x-player.x,z-player.z)<nearPlayer);
+    hurry(person,flight.course,dt,others,clear,person.limp?recoveryPace(person):Infinity);
+    flight.blocked=person.haste.braced;
   }
 
   function combat(person, dt, player, others) {
@@ -1264,8 +1246,9 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
     if (person.state === 'flee') {
       person.mad = (person.mad || 0) - dt;
       const awayAngle=Math.hypot(away.x,away.z)>.01?Math.atan2(away.x,away.z):person.heading;
-      const pace=person.limp?recoveryPace(person):person.wounded?2.1:3.8;
-      walkTowards(person,person.x+4*Math.sin(awayAngle),person.z+4*Math.cos(awayAngle),pace*dt,others,(x,z)=>!bodyBlocked(person,x,z));
+      const end=(person.look.pace||1.36)+Math.max(0,person.mad)*8;
+      const pace=person.limp?recoveryPace(person):person.wounded?2.1:end;
+      hurry(person,awayAngle,dt,others,(x,z)=>!bodyBlocked(person,x,z),pace);
       if (person.mad <= 0) { person.fireOrigin = null; rejoin(person); }
       return;
     }
@@ -1956,6 +1939,7 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
         if (person.visit && !person.robbery && person.state !== 'shopping') { if(person.visit.detach) person.visit.detach();
           else {person.visit.view.occupied?.delete(person.visit.spot);person.visit.view.visitor=null;}
           person.sitting=false; person.seat=null; person.visit=null; }
+        if(person.haste && (person.state!=='flee' || person.reaction || person.trafficDodge))person.haste=null;
         const fighting = person.reaction || person.state === 'fight' || person.state === 'down' || person.state === 'flee' || person.state === 'cower';
         if(person.grappled && !person.reaction && person.state!=='down'){
           person.strikeDue=null;
