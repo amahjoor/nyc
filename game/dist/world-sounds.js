@@ -1,3 +1,4 @@
+import { cabinVisit } from './car-door.js';
 import { streetTransmission } from './environment-audio.js';
 import { advanceEngine } from './engine-motion.js';
 import { exchanges, pedestrianSituation, situations, streetLines } from './street-reactions.js';
@@ -911,6 +912,7 @@ export class WorldSounds {
   }
   vehicles(sim, throttle, braking) {
     const p = sim.player;
+    const cabin = cabinVisit(p);
     const engines = [];
     for (const car of sim.cars) {
       const d = distance(car, p);
@@ -923,7 +925,7 @@ export class WorldSounds {
       const old = observed && this.c.currentTime - observed.seen < 0.45 ? observed : null,
         open = (car.doorOpen || 0) > 0.035;
       if (old && old.open !== open && !car.destroyed) {
-        const outside = car.id !== p.vehicleId;
+        const outside = !cabin || car.id !== cabin.id || cabin.roof < .5;
         const door = open ? 'unlatch' : 'latch';
         this.play(outside ? door : this.variation(open ? 'cabDoorOpen' : 'cabDoorClose', door), car, .85, 38, 1, outside);
       }

@@ -687,6 +687,40 @@ test('the lift motor and landing bell use separate cached cues and respect mute'
   assert.equal(ctx.clips.length,count);
 });
 
+test('the sweep, roof and passing street sound cross the sill with the head on entry and exit',async t=>{
+  const audio=useAudio(t);
+  await audio.setEnabled(true);
+  const {environment:e,ctx}=audio;
+  const car={id:9,x:0,z:0,speed:0,doorOpen:0};
+  const player={mode:'walk',x:1,y:0,z:0};
+  const sim={player,cars:[car]};
+  const tick=()=>{
+    e.update(sim,ctx.currentTime+=.09,true,{rain:1,wiperPhase:.27});
+    return [e.rain.gain.value,e.roof?.gain.value||0,e.blades?.gain.value||0,e.rain.filter.frequency.value];
+  };
+  const street=tick();
+  const motion={u:0};
+  player.move={car:9,access:{motion}};
+  assert.deepEqual(tick(),street);
+  car.doorOpen=1;
+  motion.u=.61;
+  const inside=tick();
+  motion.u=1;car.doorOpen=0;
+  const seated=tick();
+  assert.ok(inside[0]<street[0] && inside[0]>seated[0]);
+  assert.ok(inside[3]<street[3] && inside[3]>seated[3]);
+  for(const layer of [1,2])assert.ok(inside[layer]>0 && inside[layer]<seated[layer]);
+  Object.assign(player,{mode:'drive',vehicleId:9,move:null});
+  assert.deepEqual(tick(),seated);
+  Object.assign(player,{mode:'walk',vehicleId:null,move:{car:9,access:{exit:true}}});
+  assert.deepEqual(tick(),seated);
+  player.move.access.motion=motion;
+  car.doorOpen=1;motion.u=.61;
+  assert.deepEqual(tick(),inside);
+  motion.u=.16;
+  assert.deepEqual(tick(),street);
+});
+
 test('street rain, passing spray and roof taps travel through open doors and recede on shelter', async t => {
   const audio = useAudio(t);
   await audio.setEnabled(true);

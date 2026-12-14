@@ -1,10 +1,11 @@
+import { cabinVisit } from './car-door.js';
 import { rainBuffer } from './rain-sound.js';
 
 const unit = value => Math.max(0, Math.min(1, value));
 
 // Openings in a shop or vehicle admit the same outside mix for passing
 // traffic, voices and weather. Keep the shop's distance attenuation past the sill.
-export function streetTransmission(sim) {
+export function streetTransmission(sim, cabin = cabinVisit(sim.player)) {
   const p = sim.player;
   const enclosed = sim.room || sim.subway?.enclosed || sim.subway?.journey?.aboard;
   if (p.water && p.y + 1.4 < p.water.level) return { enclosed, underwater:true, cutoff:580, gain:.15 };
@@ -14,10 +15,10 @@ export function streetTransmission(sim) {
     const door = unit(Math.abs(sim.doorway?.door?.angle || 0)) / (1 + distance * .12);
     return { enclosed, cutoff:1100 + door * 5700, gain:.13 + door * .32 };
   }
-  if (p.mode === 'drive' || p.mode === 'passenger') {
-    const car = sim.vehicle || sim.cars.find(item => item.id === p.vehicleId);
+  if (cabin?.roof) {
+    const car = sim.vehicle || sim.cars.find(item => item.id === cabin.id);
     const open = unit(Math.max(car?.doorOpen || 0, car?.missingDoors ? 1 : car?.brokenGlass || car?.shotGlass ? .62 : 0));
-    return { cutoff:3200 + open * 8400, gain:.62 + open * .32 };
+    return { cutoff:16000 - cabin.roof * (12800 - open * 8400), gain:1 - cabin.roof * (.38 - open * .32) };
   }
   return { cutoff:16000, gain:1 };
 }
@@ -81,24 +82,26 @@ export class EnvironmentAudio {
   weather(sim, rain, wet, phase) {
     const player = sim.player;
     const bus = sim.busPassenger;
-    const inCar = player.mode === 'drive' || player.mode === 'passenger';
-    const car = inCar ? sim.vehicle || sim.cars.find(c => c.id === player.vehicleId) : bus?.bus?.frame;
-    const { cutoff, gain } = bus ? { cutoff:2950, gain:.56 } : streetTransmission(sim);
+    const cabin = cabinVisit(player);
+    const cover = bus ? 1 : cabin?.roof || 0;
+    const car = cabin?.roof ? sim.vehicle || sim.cars.find(c => c.id === cabin.id) : bus?.bus?.frame;
+    const { cutoff, gain } = bus ? { cutoff:2950, gain:.56 } : streetTransmission(sim,cabin);
     const roll = !car || car.grounded === false ? 0 : unit(Math.abs(car.speed || 0) / 20);
     const nearby = (this.trafficLevel || 0) * (1 - roll);
     const hiss = wet * gain * (.134 * roll + .084 * nearby);
     const pan = (this.trafficPan || 0) * nearby;
     this.weatherLayer('spray', null, hiss, 'bandpass', Math.min(cutoff * .62, 1560 + 1530 * roll), pan);
-    this.weatherLayer('rain', 'street', rain * gain, 'lowpass', cutoff);
-    const roof = (inCar || bus) ? rain * (.55 + roll * .22) : 0;
-    this.weatherLayer('roof', 'roof', roof, 'lowpass', 4600);
+    const fade = player.move?.access ? .052 : .14;
+    this.weatherLayer('rain', 'street', rain * gain, 'lowpass', cutoff, 0, fade);
+    const roof = cover * rain * (.55 + roll * .22);
+    this.weatherLayer('roof', 'roof', roof, 'lowpass', 4600, 0, fade);
 
     // The same phase as the two physical blades. A lower rubber note on
     // reversal gives way to a faster swish through the centre of the arc.
-    const active = rain && inCar && Number.isFinite(phase);
+    const active = rain && cabin?.roof && Number.isFinite(phase);
     const sweep = active ? Math.abs(Math.sin(phase * 2 * Math.PI)) : 0;
     const pressure = (1 - sweep) ** 3;
-    this.weatherLayer('blades', null, active ? .053 * sweep + .103 * pressure : 0,
+    this.weatherLayer('blades', null, active ? cover * (.053 * sweep + .103 * pressure) : 0,
       'bandpass', 240 + 955 * sweep, active ? .23 * Math.cos(phase * 2 * Math.PI) : 0, .034);
   }
 
@@ -143,7 +146,7 @@ export class EnvironmentAudio {
 
     if (playing !== this.playing || now >= this.nextMix) {
       this.playing = playing;
-      this.nextMix = now + .08;
+      this.nextMix = now + (player.move?.access ? .033 : .08);
       const air = playing ? sheltered ? .05 : .22 + high * .22 : 0;
       this.air.gain.setTargetAtTime(air, now, .23);
       this.air.filter.frequency.setTargetAtTime(sheltered || immersed ? 180 : 480 + 490 * high, now, .24);

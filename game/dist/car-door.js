@@ -55,6 +55,17 @@ export function doorMotion(move){
     weight:phase(.136,.98,u),gaze:phase(.116,.824,u)};
 }
 
+// The listener and displays travel with the head, not the input mode.
+// On exit, control returns to the walker before the door even unlatches.
+export function cabinVisit(player){
+  if(player.mode==='drive' || player.mode==='passenger')
+    return {id:player.vehicleId,roof:1,power:1};
+  const door=player.move?.access;
+  if(!door)return null;
+  const u=door.motion?.u??(door.exit?1:0);
+  return {id:player.move.car,roof:phase(.466,.756,u),power:phase(.56,.864,u)};
+}
+
 export function stepDoor(player,car,move,hasDoor,dt){
   const f=move.access,m=doorMotion(move);
   const p=carPoint(car,m.x,m.z);
