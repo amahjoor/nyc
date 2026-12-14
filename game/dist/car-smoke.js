@@ -1,4 +1,5 @@
 import * as THREE from './vendor/three.module.min.js';
+import { createTireTracks } from './tire-tracks.js';
 import { shared } from './gfx-common.js';
 
 // What a damaged car gives off: grey smoke from under the bonnet, thicker and
@@ -126,6 +127,7 @@ export function createCarSmoke(scene) {
   const spin=()=> (Math.random()<.5?-1:1)*(.35+Math.random()*6.25);
   const visible=[];
   let next = 0; const owed = new Map();
+  const tracks=createTireTracks(scene);
   const emit = () => { const puff = puffs[next]; next = (next + 1) % PUFFS; puff.live = true; puff.age = 0; puff.heat = 0; puff.roll=0; return puff; };
   return {
     points,
@@ -207,6 +209,7 @@ export function createCarSmoke(scene) {
      * @param {number} height of the picture in pixels, so that a puff is the size it should be
      */
     update(dt, sources, height, focus = null, eye=focus) {
+      tracks.update(dt,sources,shared.uNycWet.value);
       material.uniforms.uHeight.value = height * .5;
       let nearest = null, range = Infinity;
       for (const source of sources) {
@@ -327,6 +330,6 @@ export function createCarSmoke(scene) {
         }
       }
     },
-    dispose() { geometry.dispose(); material.dispose(); points.removeFromParent(); fireLight.w = 0; },
+    dispose() { tracks.dispose(); geometry.dispose(); material.dispose(); points.removeFromParent(); fireLight.w = 0; },
   };
 }
