@@ -396,22 +396,30 @@ export function indexFootprints(buildings = [], size = 48) {
     if (!Array.isArray(building.polygon) || building.polygon.length < 3) continue;
     let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
     for (const [x, z] of building.polygon) { if (x < minX) minX = x; if (x > maxX) maxX = x; if (z < minZ) minZ = z; if (z > maxZ) maxZ = z; }
+    const bounds = {building,minX,minZ,maxX,maxZ};
     for (let gx = Math.floor(minX / size); gx <= Math.floor(maxX / size); gx++) for (let gz = Math.floor(minZ / size); gz <= Math.floor(maxZ / size); gz++) {
       const key = `${gx},${gz}`;
       if (!grid.has(key)) grid.set(key, []);
-      grid.get(key).push(building);
+      grid.get(key).push(bounds);
     }
   }
   const near = (x, z, radius) => {
     const found = new Set();
-    for (let gx = Math.floor((x - radius) / size); gx <= Math.floor((x + radius) / size); gx++) for (let gz = Math.floor((z - radius) / size); gz <= Math.floor((z + radius) / size); gz++) for (const building of grid.get(`${gx},${gz}`) || []) found.add(building);
+    for (let gx = Math.floor((x - radius) / size); gx <= Math.floor((x + radius) / size); gx++) for (let gz = Math.floor((z - radius) / size); gz <= Math.floor((z + radius) / size); gz++) for (const entry of grid.get(`${gx},${gz}`) || []) found.add(entry.building);
     return found;
   };
   return {
     count: buildings.length,
     near,
     /** The building whose outline holds the point, if any. */
-    at(x, z) { for (const building of grid.get(`${Math.floor(x / size)},${Math.floor(z / size)}`) || []) if (inFootprint(building, x, z)) return building; return null; },
+    at(x, z) {
+      // Most probes follow the inside edge of a room. Keep the survey
+      // bounds computed above to skip unrelated rings on the same block.
+      for (const b of grid.get(`${Math.floor(x / size)},${Math.floor(z / size)}`) || []) {
+        if (x>=b.minX && x<=b.maxX && z>=b.minZ && z<=b.maxZ && inFootprint(b.building, x, z)) return b.building;
+      }
+      return null;
+    },
   };
 }
 

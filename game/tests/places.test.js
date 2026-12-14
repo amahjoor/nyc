@@ -21,6 +21,19 @@ test('a survey joint in a straight storefront leaves a full-width walk-in shop',
   }
 });
 
+test('a footprint query keeps survey order, holes and identity across grid seams',()=>{
+  const ring=(x,z,w)=>[[x,z],[x+w,z],[x+w,z+w],[x,z+w]];
+  const a={polygon:ring(-60,-48,99),holes:[ring(-27,-3,9)]};
+  const b={polygon:ring(-26,-8,30)},c={polygon:ring(41,-17,6)};
+  const map=indexFootprints([a,b,c]);
+  assert.deepEqual([...map.near(-48,0,95)],[a,b,c]);
+  assert.equal(map.at(-48,48),a);
+  assert.equal(map.at(-21,0),b);
+  assert.equal(map.at(-21,7),a);
+  assert.equal(map.at(40,-15),null);
+  assert.equal(map.at(46,-15),c);
+});
+
 test('pizza shops with generic restaurant permits have pizzeria kitchens and map categories under either naming mode',()=>{
   const labels=KINDS.map(k=>k.label);
   for(const [cell,name] of [['-1_0','PIZZA TWIST'],['-1_-1','LEDO PIZZA'],['1_0',"LIL FRANKIE'S PIZZA"]]){
