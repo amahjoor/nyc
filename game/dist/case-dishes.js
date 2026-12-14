@@ -4,7 +4,7 @@ import { roomModel } from './room-model.js';
 // simplifies each dish with vertex colour and contact shading attached.
 export function readCaseDishes(buffer) {
   const data=new DataView(buffer), dishes=new Map();
-  if(data.getUint32(0)!==0x4e594432)throw Error('Unknown dish library');
+  if(data.getUint32(0)!==0x4e594433)throw Error('Unknown dish library');
   let p=4;
   while(p<buffer.byteLength){
     const n=data.getUint8(p++);
@@ -12,16 +12,17 @@ export function readCaseDishes(buffer) {
     p+=n;
     const vertices=data.getUint16(p,true),elements=data.getUint16(p+2,true);
     p+=4;
-    if(!vertices || !elements || elements%3 || p+10*vertices+elements>buffer.byteLength)throw Error('Truncated dish');
+    if(!vertices || !elements || elements%3 || p+8*vertices+elements>buffer.byteLength)throw Error('Truncated dish');
     const position=new Float32Array(vertices*3), color=new Uint32Array(vertices), tile=new Uint8Array(vertices);
     const index=new Uint16Array(elements);
     let low=Infinity, radius=0;
-    for(let i=0;i<vertices;i++,p+=10){
-      const x=data.getInt16(p,true)*.0001,y=data.getInt16(p+2,true)*.0001,z=data.getInt16(p+4,true)*.0001;
+    for(let i=0;i<vertices;i++,p+=8){
+      const xy=data.getUint32(p,true),surface=data.getUint16(p+3,true);
+      const x=((xy&4095)-2048)*.0001,y=(((xy>>>12)&4095)-2048)*.0001,z=((surface&4095)-2048)*.0001;
       position.set([x,z,y],i*3);
       low=Math.min(low,y);radius=Math.max(radius,Math.hypot(x,z));
-      color[i]=(data.getUint8(p+6)<<16)|(data.getUint8(p+7)<<8)|data.getUint8(p+8);
-      tile[i]=data.getUint8(p+9);
+      color[i]=data.getUint32(p+4)&0xffffff;
+      tile[i]=(surface>>>12)+8;
     }
     let last=0;
     for(let i=0;i<elements;i++){

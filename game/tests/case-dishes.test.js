@@ -28,7 +28,7 @@ test('all display dishes preserve the overall plated serving dimensions within t
   assert.throws(()=>readCaseDishes(data.slice(0,-5).buffer));
   assert.throws(()=>readCaseDishes(new ArrayBuffer(5)));
   const bad=data.slice(),header=5+bad[4];
-  const first=header+4+10*new DataView(bad.buffer).getUint16(header,true);
+  const first=header+4+8*new DataView(bad.buffer).getUint16(header,true);
   bad[first]=1;
   assert.throws(()=>readCaseDishes(bad.buffer),/Bad dish index/);
   bad.fill(128,first,first+3);

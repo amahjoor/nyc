@@ -50,7 +50,7 @@ function plate(name) {
     corners.push(n);
     last=i;
   }
-  const data=Buffer.alloc(5+name.length+count*10+corners.length);
+  const data=Buffer.alloc(5+name.length+count*8+corners.length);
   data.writeUInt8(name.length,0);data.write(name,1,'ascii');
   const start=name.length+1;
   data.writeUInt16LE(count,start); data.writeUInt16LE(tri.length,start+2);
@@ -58,16 +58,22 @@ function plate(name) {
   for(let i=0;i<remap.length;i++){
     const k=remap[i];
     if(k>=count)continue;
-    const offset=start+4+10*k;
-    for(let j=0;j<3;j++){
-      data.writeInt16LE(Math.round(pos[3*i+j]*10000),offset+2*j);
-    }
-    data.writeUIntBE(tint.fromArray(rgb,3*i).getHex(),offset+6,3);
-    data[offset+9]=finish[i];
+    // Three 12-bit signed coordinates in tenths of a millimetre, then
+    // a nibble for the surface and a full sRGB colour. No loss of detail.
+    const offset=start+4+8*k;
+    const coord=j=>{
+      const n=Math.round(pos[3*i+j]*10000);
+      if(n< -2048 || n>2047)throw Error('Plate exceeds display span: '+name);
+      return n+2048;
+    };
+    if(finish[i]<8||finish[i]>23)throw Error('Unknown finish for '+name);
+    data.writeUIntLE(coord(0)|(coord(1)<<12),offset,3);
+    data.writeUInt16LE(coord(2)|((finish[i]-8)<<12),offset+3);
+    data.writeUIntBE(tint.fromArray(rgb,3*i).getHex(),offset+5,3);
   }
-  data.set(corners,start+4+10*count);
+  data.set(corners,start+4+8*count);
   console.log(name,id.length/3,tri.length/3,count,data.length);
   return data;
 }
-const packed=Buffer.concat([Buffer.from('NYD2'), ...dishes.map(plate)]);
+const packed=Buffer.concat([Buffer.from('NYD3'), ...dishes.map(plate)]);
 writeFileSync(new URL('../dist/assets/case-dishes.bin',import.meta.url),packed);
