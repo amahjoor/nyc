@@ -1,3 +1,4 @@
+import {mezze} from './mezze.js';
 import {saladBowl,pressedJuice} from './salad-bowl.js';
 import {fixtureFrame} from './room-model.js';
 import {signLine} from './sign-line.js';
@@ -67,7 +68,8 @@ export function grillPass(m,t,room,glass){
   const {kind}=room.place,style=room.finish;
   const hot=kind==='chicken'||kind==='bbq',y=t.y||1.01,ceiling=t.y+t.h;
   const steelFrame=style.brick?black:steel,front=d/2-.033;
-  const count=Math.max(1,Math.min(6,Math.floor((w-.078)/.535)));
+  const bay=style.dishes?.341:.535;
+  const count=Math.max(1,Math.min(style.dishes?9:6,Math.floor((w-.078)/bay)));
   const pitch=(w-.058)/count,top=ceiling-.053,deck=y+.054;
   box(0,0,w-.024,d-.023,.035,y,steelFrame,5);
   box(0,.011,w-.047,d-.062,.019,y+.035,hot?0x936135:0xb4b9ab,hot?1:5);
@@ -90,7 +92,9 @@ export function grillPass(m,t,room,glass){
       for(const k of [-1,1])box(u,k*.088,.347,.009,.016,deck,black,5);
       for(let k=-5;k<=5;k++)rod([u+k*.032,-.118,deck+.019],[u+k*.032,.132,deck+.019],.004,steel);
     }
-    if(style.salad){
+    const dish=style.dishes?.[i%style.dishes.length];
+    if(dish)mezze(m,f,u,.022,deck,dish,seed);
+    else if(style.salad){
       if(trays)saladBowl(m,f,u,.017,deck,seed,style.salad==='blue'?'blue':'kraft');
       else pressedJuice(f,u,.014,deck,seed);
     }else if(trays)lunchTray(m,f,kind,u,.018,deck+(rack?.023:0),seed,style.feature);
@@ -99,7 +103,7 @@ export function grillPass(m,t,room,glass){
     box(u,front-.021,.146,.018,.059,deck,black,5);
     box(u,front-.011,.136,.005,.051,deck+.005,ivory,3);
     const number=String(100+seed%900);
-    const label=trays?number:style.salad?'JUICE':kind==='burgers'?'MALT':hot?'SAUCE':'DILL';
+    const label=dish?dish.toUpperCase():trays?number:style.salad?'JUICE':kind==='burgers'?'MALT':hot?'SAUCE':'DILL';
     signLine(m,f,label,u,front-.007,deck+.016,.117,.028,black);
     if(!trays)continue;
     const x=u-.097;

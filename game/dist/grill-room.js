@@ -1,3 +1,4 @@
+import {pitaHouse} from './pita-house.js';
 import {saladCounter} from './salad-menu.js';
 import {counterSeats} from './counter-seats.js';
 
@@ -82,6 +83,7 @@ function stock(r,desk,prop){
     }
     prop('orderPass',a,b-.676,.55,.451,.477,r.finish.feature,{face:[1,0],y:h,solid:false});
   }else{
+    if(w>=3.4 && r.finish.dishes)prop('lemonade',a-w/2+.32,b,.542,.51,.565,'#ebbc3b',{y:h,solid:false,face:desk.face});
     const free=w/2-(w>=3.9&&kind==='burgers'?1.061:w>=3.4?.63:.065);
     const length=free-.29;
     prop('orderPass',a-.29-length/2,b,length,.58,.477,r.finish.feature,{face:[0,-1],y:h,solid:false});
@@ -90,20 +92,22 @@ function stock(r,desk,prop){
 
 export function grillRoom(r){
   const salad=saladCounter(r.place);
-  const quick=salad?({blue:'bowlClub',plant:'sprout',chopped:'chopped',market:'garden'})[salad]:identity(r.place,r.seed);
+  const pita=r.place.kind==='mediterranean'?pitaHouse(r.place,r.seed):null;
+  const quick=pita?.key||(salad?({blue:'bowlClub',plant:'sprout',chopped:'chopped',market:'garden'})[salad]:identity(r.place,r.seed));
   if(!quick)return;
-  const [setting,service,paving,lamp,feature,accent,lower,seat,wood,wall,ceiling,cover]=houses[quick];
+  const [setting,service,paving,lamp,feature,accent,lower,seat,wood,wall,ceiling,cover]=pita?.palette||houses[quick];
   const variant=(r.seed>>>15)%3,fast=setting==='rail',compact=r.depth<5.7;
-  const kind=r.place.kind,brisket=kind==='bbq',brick=brisket||quick==='press'||quick==='wings';
+  const kind=r.place.kind,brisket=kind==='bbq',brick=brisket||quick==='falafel'||quick==='press'||quick==='wings';
   const aisle=service>0 && (service===2||variant===1) && r.depth>=7.4 && r.width>=5.18;
   const deskWidth=kind==='burgers'?4.30:fast?3.216+variant*.31:3.742+variant*.191;
-  const tiles=salad?(variant===1?[0,7,2,3]:variant===2?[1,4,5,7]:[6,0,1,5]):prints[kind];
+  const tiles=pita?.tiles||(salad?(variant===1?[0,7,2,3]:variant===2?[1,4,5,7]:[6,0,1,5]):prints[kind]);
   r.wall=wall;
   r.floor=paving==='oak'?'#805737':paving==='slate'?'#6e6962':'#bcb4a1';
   r.light={color:brick?0xffcd98:fast?0xfff1d6:0xffe7bc,power:brick?55:fast?72:64,
     height:brick?2.394:2.511,recessed:!brick,ceiling};
   Object.assign(r.finish,{quick,variant,setting,feature,accent,seat,wood,lower,lamp,tiles,salad,
-    sheet:salad?17:16,prints:[],cover:[salad&&variant===2?7:cover],floor:paving==='oak'?'wood':'tile',paving,fast,brick,seed:r.seed,
+    dishes:pita?.dishes,signboard:pita?.signboard,sheet:salad||pita?17:16,prints:[],cover:[salad&&variant===2?7:cover],
+    floor:paving==='oak'?'wood':'tile',paving,fast,brick,seed:r.seed,
     entryDepth:compact?0:.97,entry:'stone'});
   return {aisle,run:1.974,deskB:2.61,deskWidth,stock,serve:counterSeats,trim:feature,brass:accent,
     inset:compact?1.59:brisket?2.987:2.822+variant*.094,pitch:fast?1.867:2.017+variant*.041};

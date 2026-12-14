@@ -503,12 +503,6 @@ const DRESS = {
     const till = take(r, thing => thing.color === '#23272b' && thing.y === 1.0 && thing.h === .35);
     if (till) { prop(r, 'register', till.a, till.b, .5, .5, .35, DARK, { y: 1.0, solid: false, face: [0, -1] }); prop(r, 'espresso', till.a - .75, till.b, .7, .4, .5, CHROME, { y: 1.0, solid: false, face: [0, 1] }); }
   },
-  // The spit turns behind the counter, and the platters are up on the board.
-  halal(r) {
-    const stand = take(r, thing => thing.color === '#8d9498' && thing.w === .45), meat = take(r, thing => thing.color === '#8a4a2a' && thing.y === 1.0);
-    if (stand) prop(r, 'spit', stand.a, stand.b, .55, .5, 1.0, STEEL, { y: 1.0, solid: false, face: [0, -1] }), r.things.push(stand); else if (meat) r.things.push(meat);
-    if (r.boardAt != null) prop(r, 'menuboard', 0, r.boardAt, r.width - 2.2, .1, .75, '#0b5d2a', { y: 2.1, solid: false, lines: menuFor(r.place).length });
-  },
   takeout(r) {
     if (r.boardAt != null) prop(r, 'menuboard', 0, r.boardAt, r.width - 2.2, .1, .75, pick(['#c81e1e', '#e07b12', '#0b6b2f', '#b01515'], r.seed), { y: 2.1, solid: false, lines: menuFor(r.place).length });
     const till = take(r, thing => thing.color === '#23272b' && thing.y === 1.15);
@@ -614,7 +608,7 @@ export function furnishRoom(styles, style, r) {
   fitKitchen(r, (...args) => prop(r, ...args), style);
 }
 function furnishStyle(styles, style, r) {
-  if(style==='takeout'||style==='steamtable'){
+  if(style==='takeout'||style==='steamtable'||style==='halal'){
     furnishCounterService(r,(...args)=>prop(r,...args),style==='steamtable');return;
   }
   if (groceryStore(r.place)) {

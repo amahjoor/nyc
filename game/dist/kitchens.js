@@ -13,6 +13,7 @@ const MODULES={
   fryer:['fryer',.5,.75,.92,['fry'],{},.86],
   fryers:['fryer',.9,.75,.92,['fry'],{},.86],
   wok:['kitchenRange',1.3,.6,2.01,['wok'],{wok:true},.87],
+  rotisserie:['spitStand',.759,.694,.9,[],{},.92],
   prep:['prepTable',1.2,.7,.9,['board'],{},.92],
   fridge:['reachIn',.75,.78,2.0,['cold'],{},1.0],
   sink:['dishSink',1.4,.65,.9,[],{},.9],
@@ -167,6 +168,7 @@ function diningKitchen(r,prop,fine) {
 
 // Behind a take-out or lunch counter: the line that kind of food is cooked on.
 const COUNTER_LINES={
+  mediterranean:['rotisserie','fryer','prep','flat','fridge'],
   chinese:['wok','fryer','prep','stock','fridge'], asian:['wok','stock','prep','fryer','fridge'], thai:['wok','prep','stock','fryer','fridge'],
   burgers:['flat','fryers','sandwich','fridge'], chicken:['fryers','prep','fryer','fridge','pots'],
   sandwiches:['sandwich','flat','stock','fridge'], indian:['tandoor','pots','prep','range','fridge'],
@@ -188,8 +190,13 @@ function counterKitchen(r,prop) {
   // kitchens have space for a separate prep bench and steam station.
   const end=side && (r.finish?.comedor||r.finish?.quick)?Math.max(to,r.half-2.05):to;
   const placed=line(r,prop,{from:-r.half+.14,to:end,want:compact?want.filter(n=>n!=='pack' && n!=='fridge').slice(0,3):want,order,deep:compact?.56:.78});
+  const roast=placed.find(p=>p.name==='rotisserie')?.thing;
+  if(roast){
+    const spit=onTop(r,prop,'spit',roast.a,roast.b,roast.h,[0,-1],[],[.649,Math.min(roast.d-.027,.607),1.021]);
+    station(r,'spit',spit,{top:roast.h+.115});
+  }
   const prep=placed.find(p=>p.name==='prep')||placed.find(p=>p.name==='sandwich');
-  if(prep && ['chinese','asian','thai','indian','latin','caribbean','african'].includes(kind))
+  if(prep && ['chinese','asian','thai','indian','latin','caribbean','african','mediterranean'].includes(kind))
     onTop(r,prop,'riceCooker',prep.to-.26,prep.thing.b-.1,.9,[0,-1],['steam']);
   if(prep && !salad && ['sandwiches','kosher'].includes(kind))onTop(r,prop,'slicer',prep.from+.3,prep.thing.b-.05,.9,[0,-1],[]);
   station(r,'board',desk,{top:1.01});
@@ -251,35 +258,6 @@ function pizzaKitchen(r,prop) {
   const fridge=r.things.find(t=>t.shape==='cooler') || r.things.find(t=>t.solid && !t.shape && t.h===1.9 && t.color==='#d7dde0');
   if(fridge){fridge.face??=[-1,0];station(r,'fountain',fridge,{top:1.0});}
   if(lane)lane.role='cook';
-}
-
-// Chicken and rice: the flat-top the meat is chopped on, a fryer for falafel, rice kept hot, the spit.
-function halalKitchen(r,prop) {
-  const counter=r.things.find(t=>t.solid && !t.shape && t.color==='#f2c400');
-  if(!counter)return;
-  take(r,t=>t.solid && !t.shape && t.color==='#8d9498' && t.w===1.6);
-  const spit=r.things.find(t=>t.shape==='spit'), stand=r.things.find(t=>t.solid && !t.shape && t.w===.45 && t.d===.45);
-  const behind=r.depth-.38-(counter.b+counter.d/2), deep=Math.min(.74,behind-.62);
-  if(deep>=.5){
-    const to=stand?stand.a-stand.w/2-.08:r.half-.2;
-    line(r,prop,{from:-r.half+.14,to,want:['flat','fryer','prep'],order:['flat','fryer','prep'],deep,inset:.37});
-    const prep=r.things.find(t=>t.shape==='prepTable');
-    if(prep)onTop(r,prop,'riceCooker',prep.a+prep.w/2-.26,prep.b-.05,.9,[0,-1],['steam']);
-  }
-  if(spit)station(r,'spit',spit,{top:1.0});
-  station(r,'pass',counter,{a:counter.a-counter.w/2+.5,top:1.12});
-  // Tables stand clear of the way round the end of the counter.
-  const limit=counter.b-counter.d/2-.85;
-  for(const table of r.width<4.8?[]:r.things.filter(t=>t.shape==='table')){
-    const seats=r.seats.filter(s=>Math.hypot(s.a-table.a,s.b-table.b)<1.25);
-    const top=Math.max(table.b+table.d/2,...seats.map(s=>s.b+.2)), shift=Math.min(0,limit-top);
-    if(!shift)continue;
-    const low=Math.min(table.b-table.d/2,...seats.map(s=>s.b-.2))+shift;
-    if(low<1.05){clearTable(r,table);continue;}
-    for(const t of r.things)if(t!==table && Math.abs(t.a-table.a)<1 && Math.abs(t.b-table.b)<1 && (t.shape==='chair' || (!t.solid && t.y>=table.h-.03 && t.y<table.h+.3)))t.b+=shift;
-    for(const s of seats)s.b+=shift;
-    table.b+=shift;
-  }
 }
 
 // A sushi bar: the chef's board and rice at the bar, and at the back the stock, the fryer and a burner for what is served hot.
@@ -413,7 +391,7 @@ function barKitchen(r,prop) {
 }
 
 const FIT={diner:(r,p)=>diningKitchen(r,p,false),fine:(r,p)=>diningKitchen(r,p,true),takeout:counterKitchen,steamtable:counterKitchen,
-  pizza:pizzaKitchen,halal:halalKitchen,sushi:sushiKitchen,coffee:cafeKitchen,bakery:bakeKitchen,bar:barKitchen};
+  pizza:pizzaKitchen,halal:counterKitchen,sushi:sushiKitchen,coffee:cafeKitchen,bakery:bakeKitchen,bar:barKitchen};
 /** Give a furnished eating place the kitchen its kind of food is cooked in. */
 export function fitKitchen(r,prop,style) {
   const fit=FIT[style];

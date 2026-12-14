@@ -134,21 +134,6 @@ const STYLES = {
     for (let b = 2.4; b < r.depth - 1.6; b += 1.9) r.table(r.half - 1.3, b, '#d9d2c0', '#2f5a45');
     r.panel(1, 2, r.depth - 4, 1.0, 1.5, ['#e0b23a', '#2f8fd0', '#c8452e'][r.seed % 3]);
   },
-  // Chicken and rice: the grill and the spit behind the counter, the platters on a board above, a counter to eat at.
-  halal(r) {
-    r.floor = '#b9b09a'; r.wall = '#f0ead6'; r.light = { color: 0xfff6e0, power: 75 };
-    const back = Math.min(r.depth - 2.2, 5.0);
-    r.add(.34, back, r.width - 1.9, .7, 1.1, '#f2c400'); r.add(.34, back, r.width - 1.8, .8, .05, STEEL, 1.1, false); r.staff(0, back + .75, 0, -1);
-    r.add(-r.half + 1.1, r.depth - .8, 1.6, .8, .9, STEEL); r.add(r.half - 1.0, r.depth - .7, .45, .45, 1.0, STEEL); r.add(r.half - 1.0, r.depth - .7, .34, .34, .8, '#8a4a2a', 1.0, false);
-    r.boardAt = back + .1;
-    r.add(0, r.depth - .2, r.width - .4, .3, 2.0, '#b9bec2');
-    r.add(r.half - .35, 2.6, .5, 2.4, .05, WOOD, 1.02); for (let b = 1.8; b < Math.min(3.6, r.depth - 1.15); b += .8) r.seat(r.half - .95, b, 1, 0, .28, DARK, .36, .36, .73);
-    if(r.width<4.8){
-      const a=-r.half+.53;
-      r.add(a,2.22,.70,.65,.74,'#d9d2c0',0,true,'table');
-      for(const side of [-1,1])r.seat(a,2.22+.54*side,0,-side,0,'#0b5d2a');
-    }else r.table(-r.half + 1.25, 2.2, '#d9d2c0', '#0b5d2a');
-  },
   // A hair salon: styling chairs facing mirrors down both walls, the basins at the back, dryers, the desk by the door.
   salon(r) {
     r.wall = '#f1dfe6'; r.floor = '#b8b2a8';

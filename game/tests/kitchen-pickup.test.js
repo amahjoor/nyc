@@ -4,7 +4,7 @@ import {planRoom} from '../dist/interiors.js';
 import {clearPlate,passApproach,passOf,plateUp} from '../dist/kitchen-line.js';
 import {roomPoint} from '../dist/room.js';
 
-const trades=['burgers','bbq','kosher','chicken','sandwiches','mexican','latin','caribbean','chinese','asian','thai','indian','african'];
+const trades=['mediterranean','burgers','bbq','kosher','chicken','sandwiches','mexican','latin','caribbean','chinese','asian','thai','indian','african'];
 test('every lunch plate lands on a clear, reachable worktop, including in a kitchen without a packing bench',()=>{
   const supports=new Set();
   for(const kind of trades)for(const [width,d] of [[4,4],[4.7,7],[5.21,8],[6.52,10],[9,13]]){
