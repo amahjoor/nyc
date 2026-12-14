@@ -128,6 +128,33 @@ test('coarse parent remains until detailed replacements are complete, without ov
   stream.dispose();assert.equal(scene.children.length,0);
 });
 
+test('small steps at the collision boundary retain loaded walls without extra requests',async()=>{
+  const snapshots=[];
+  const stream=createCityStream(tinyIndex(),{fetcher:async()=>response(),
+    onCollisionChange:(_,status)=>snapshots.push(status.collisionChunks)});
+  const select=x=>{
+    stream.lastSelection=-Infinity;
+    stream.update({x,z:0},null);
+  };
+  try{
+    // The nearer tile is centred at 500 with a 20 m radius. The normal
+    // collision range on the ground is 850 m, ending at x=-370.
+    select(-369);
+    await until(()=>stream.collisionRecords.has(2));
+    const before=snapshots.length;
+    select(-371);select(-369);select(-392);
+    assert.equal(stream.physicsDesired.has(2),false);
+    assert.ok(stream.collisionRecords.has(2));
+    assert.equal(snapshots.length,before);
+    select(-414);
+    assert.equal(stream.collisionRecords.has(2),false);
+    select(-385);
+    assert.equal(stream.collisionRecords.has(2),false);
+    select(-369);
+    await until(()=>stream.collisionRecords.has(2));
+  }finally{stream.dispose();}
+});
+
 test('prepareAt waits for geometry, bounds fetch concurrency and retains source footprints',async()=>{
   let active=0,maximum=0,last=[];
   const stream=createCityStream(tinyIndex(),{concurrency:1,fetcher:async()=>{

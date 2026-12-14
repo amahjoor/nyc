@@ -709,7 +709,18 @@ class CityStream {
     this.physicsDesired = new Set(physics.map(node => node.id));
     // Reuse already cached local walls in overview without requesting distant
     // scenery as physics. Completed travel preparations hand off here.
-    this.collisionDesired = new Set((overview || physicsRange ? this.nearby(focus, overview ? 850 : physicsRange) : []).map(node => node.id));
+    this.collisionDesired=overview
+      ? new Set(this.nearby(focus,850).map(node=>node.id))
+      : new Set(this.physicsDesired);
+    // Keep published walls for one more short stretch. A footstep or
+    // changing seats on a tile boundary must not unload and re-index an
+    // entire block. Never request extra tiles or delay an incoming wall.
+    if(!overview && physicsRange){
+      for(const [id,{node}] of this.collisionRecords){
+        if(!this.collisionDesired.has(id) && Math.hypot(node.x-focus.x,node.z-focus.z)<=node.radius+physicsRange+36)
+          this.collisionDesired.add(id);
+      }
+    }
     this.preparedCollisions.clear();
     for (const node of physics) {
       const priority = Math.hypot(node.x - focus.x, node.z - focus.z) - node.radius - 10000;
