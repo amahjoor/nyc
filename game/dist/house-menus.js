@@ -1,3 +1,4 @@
+import {lunchBoards} from './market-lunch.js';
 import {spiceHouse} from './spice-house.js';
 
 // Keep regional counters independent even within a single permit class.
@@ -26,6 +27,10 @@ function extended(rows,options){
 }
 
 export function houseMenu(place,original){
+  if(place.kind==='fishmarket' || place.kind==='butcher'){
+    const lists=lunchBoards(place);
+    return lists.length===1?lists[0]:extended(original,lists);
+  }
   if(place.kind==='asian'){
     if(place.id==null&&!place.name&&!place.registeredName)return extended(original,[boards.poke,boards.maki]);
     const {key}=spiceHouse(place);
