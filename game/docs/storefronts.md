@@ -4,7 +4,7 @@ Run `node scripts/storefront-survey.mjs` from `game/` to refresh this table or a
 
 The game loads 87,140 place records across 105 trades. 81,937 in 96 trades can request an interior from 50 base styles. The game still needs enough wall and floor space at the door. These counts include public buildings and multiple records in one building. They do not describe every business currently open in New York.
 
-For each eligible trade the survey plans up to 32 real addresses at even intervals in the source files. Each sits in the same 7 × 12 m rectangular shell. 74 trades produced multiple arrangements. 22 produced one.
+For each eligible trade the survey plans up to 32 real addresses at even intervals in the source files. Each sits in the same 7 × 12 m rectangular shell. 76 trades produced multiple arrangements. 20 produced one.
 
 - **Source** counts records as imported. **Game** ranks them after the game resolves trades from business names.
 - **Plans** counts arrangements of solid fixtures, including seating direction and size. Positions and dimensions are rounded to 25 cm. Identical objects can trade places without affecting the count.
@@ -57,7 +57,7 @@ For each eligible trade the survey plans up to 32 real addresses at even interva
 | 42 | pharmacy | 568 | 568 | pharmacy | 32 | 2 | 4 |
 | 43 | cleaners | 547 | 547 | cleaners | 32 | 6 | 3 |
 | 44 | juice | 511 | 531 | coffee | 32 | 2 | 2 |
-| 45 | butcher | 435 | 435 | butcher | 32 | 1 | 1 |
+| 45 | butcher | 435 | 435 | butcher | 32 | 18 | 4 |
 | 46 | indian | 432 | 434 | takeout | 32 | 11 | 10 |
 | 47 | korean | 419 | 420 | sushi | 32 | 7 | 5 |
 | 48 | icecream | 393 | 393 | bakery | 32 | 7 | 5 |
@@ -80,7 +80,7 @@ For each eligible trade the survey plans up to 32 real addresses at even interva
 | 65 | bagels | 243 | 244 | bakery | 32 | 7 | 5 |
 | 66 | postoffice | 240 | 240 | postoffice | 32 | 1 | 1 |
 | 67 | european | 237 | 238 | diner | 32 | 12 | 9 |
-| 68 | fishmarket | 235 | 235 | fishmarket | 32 | 1 | 1 |
+| 68 | fishmarket | 235 | 235 | fishmarket | 32 | 15 | 4 |
 | 69 | seafood | 233 | 233 | fine | 32 | 27 | 9 |
 | 70 | hardware | 229 | 229 | hardware | 32 | 1 | 24 |
 | 71 | library | 226 | 226 | lobby | 32 | 4 | 6 |
