@@ -1,6 +1,7 @@
 import {menuFor,PEP} from './menu.js';
 import {formatMoney,payFor} from './money.js';
 import {hotelTower,hotelLevel,liftLanding,guestPlan} from './hotel-plan.js';
+import {liftCab} from './hotel-lift.js';
 import {buildGuestRoom} from './hotel-suite.js';
 
 const day=24*60;
@@ -44,6 +45,7 @@ export function createHotelStays({sim,scene,menu,now,advance,save,notice,transit
     if(!r?.finish?.hotel||!view||!free())return null;
     if(r.guestRoom){
       if(!active||active!==view)return null;
+      if(active.liftCab)return 'riding';
       if(dist(r,r.exit)<=1.15)return 'hall';
       if(key()&&!key().rested&&near(r,r.bed)<.951&&(!r.bath||r.b<r.bath.start))return 'bed';
       return 'room';
@@ -79,23 +81,37 @@ export function createHotelStays({sim,scene,menu,now,advance,save,notice,transit
       notice('This entrance serves a different wing. Return to the desk where you checked in.');
       return false;
     }
-    const view=buildGuestRoom(plan);
-    if(!sim.changeFloor(view,plan.entry)){view.dispose();return false;}
-    view.lobby=lobby;
-    active=view;
-    scene.add(view.group);
-    transition('enter',plan);
-    notice(plan.name);
-    return true;
+    return ride(lobby,plan,true);
   }
   function downstairs(){
     if(!active||sim.doorway!==active||location()!=='hall')return false;
-    const {lobby}=active;
-    if(!sim.changeFloor(lobby,liftLanding(lobby)))return false;
-    active.dispose();active=null;
-    transition('return',lobby.plan);
-    notice(lobby.plan.name+' · Lobby');
+    return ride(active.lobby,active.plan,false);
+  }
+  function ride(lobby,plan,up){
+    if(plan.level===1)return arrive(lobby,plan,up);
+    const car=liftCab(lobby,plan,up);
+    if(!sim.changeFloor(car,car.plan.entry)){car.dispose();return false;}
+    active?.dispose();
+    active=car;
+    scene.add(car.group);
+    transition(up?'up':'down',plan);
     return true;
+  }
+  function arrive(lobby,plan,up){
+    const view=up?buildGuestRoom(plan):lobby;
+    const at=up?plan.entry:liftLanding(lobby);
+    if(!sim.changeFloor(view,at)){if(up)view.dispose();return false;}
+    active?.dispose();
+    active=null;
+    if(up){view.lobby=lobby;active=view;scene.add(view.group);}
+    transition(up?'enter':'return',view.plan);
+    notice(up?plan.name:lobby.plan.name+' · Lobby');
+    return true;
+  }
+  function travel(dt,skip=false){
+    const arrived=active.step(dt,skip);
+    sim.player.y=sim.room.floor=active.floor;
+    if(arrived&&free())arrive(active.lobby,active.destination,active.up);
   }
 
   function sleep(){
@@ -139,6 +155,7 @@ export function createHotelStays({sim,scene,menu,now,advance,save,notice,transit
   function interact(shop){
     const at=location();
     if(!at)return false;
+    if(at==='riding'){travel(0,true);return true;}
     if(at==='hall')return downstairs();
     if(at==='lift')return upstairs();
     if(at==='desk'){reception();return true;}
@@ -158,6 +175,7 @@ export function createHotelStays({sim,scene,menu,now,advance,save,notice,transit
     const at=location();
     if(!at)return '';
     const card=key();
+    if(at==='riding')return 'Floor '+active.level+' · To '+(active.up?active.destination.number:'lobby')+' · E to skip';
     if(at==='hall')return 'E · Return to lobby';
     if(at==='bed')return 'E · Rest · '+label(card);
     if(at==='desk')return card?'E · '+label(card)+' · Check out or go upstairs':'E · Check in · Choose a floor';
@@ -170,12 +188,13 @@ export function createHotelStays({sim,scene,menu,now,advance,save,notice,transit
   }
 
   return {restore,record,interact,
-    get touch(){return ({desk:key()?'DESK':'CHECK IN',lift:'ELEVATOR',hall:'LOBBY',bed:'REST'})[location()];},
+    get touch(){return ({riding:'SKIP',desk:key()?'DESK':'CHECK IN',lift:'ELEVATOR',hall:'LOBBY',bed:'REST'})[location()];},
     get hint(){return hint();},
     get active(){return active;},
-    update(){
+    update(dt=0){
       // Travel and recovery can also take the player out of the room.
       if(active&&(!sim.room||sim.doorway!==active)){active.dispose();active=null;}
+      if(active?.liftCab&&dt>0)travel(dt);
     },
   };
 }

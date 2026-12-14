@@ -29,6 +29,7 @@ export function clearDeskEnd(room,desk){
 }
 
 export function hotelLights(room,light){
+  if(room.liftCab)return;
   if(room.guestRoom){
     const {side,desk,bath,width}=room;
     // The picture light and mirror occupy the two wall channels. Keep

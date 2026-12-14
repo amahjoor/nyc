@@ -66,6 +66,7 @@ export function createRoomCamera(){
 // Keep the whole street if any part of a doorway or display window might
 // be in view, including either return window on a skewed corner lot.
 export function seesStreet(view,camera) {
+  if(view.liftCab)return false;
   const {plan:r,floor}=view, eye=camera.position;
   const local=roomLocal(r,eye.x,eye.z), half=r.width/2;
   if(view.privateRoom || r.style==='salon' || !Number.isFinite(floor) ||

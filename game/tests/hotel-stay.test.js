@@ -37,14 +37,18 @@ function visit(saved){
     const options=desk();
     options.pick(options.rows[index]);
   }
-  function lift(){
+  function lift(animate=false){
     move(lobby.plan.finish.lifts[0].a,lobby.plan.depth-.712);
-    return stays.interact();
+    const act=stays.interact();
+    if(!animate)stays.update(5);
+    return act;
   }
   function hall(){
     const p=sim.room;
     move(p.exit.a,p.depth-.731);
-    return stays.interact();
+    const act=stays.interact();
+    stays.update(5);
+    return act;
   }
   function bedside(){
     const p=sim.room;
@@ -140,4 +144,36 @@ test('room reservations reject insufficient funds, duplicate taps, stale menus a
   const w=visit(),cancel=w.desk();
   w.close();cancel.pick(cancel.rows[0]);
   assert.deepEqual(w.sales,[]);
+});
+
+test('the cabin crosses intermediate floors, pauses with the game and allows skipping in either direction',()=>{
+  const {stays,sim,book,lift,scene,move,lobby}=visit();
+  book();
+  assert.ok(lift(true));
+  const cabin=stays.active;
+  assert.ok(cabin.liftCab);
+  assert.equal(cabin.level,1);
+  assert.equal(stays.touch,'SKIP');
+  stays.update(.83);
+  assert.ok(cabin.level>1&&cabin.level<8);
+  const y=sim.player.y;
+  assert.equal(y,cabin.group.position.y);
+  assert.equal(y,sim.room.floor);
+  stays.update(0);
+  assert.equal(y,sim.player.y);
+  stays.interact();
+  assert.equal(stays.active.plan.level,8);
+  assert.ok(sim.player.y>y);
+  assert.equal(cabin.group.parent,null);
+  assert.equal(scene.children.length,1);
+  move(sim.room.exit.a,sim.room.depth-.71);
+  stays.interact();
+  assert.equal(stays.active.level,8);
+  stays.update(.99);
+  assert.ok(stays.active.level<8);
+  stays.interact();
+  assert.equal(stays.active,null);
+  assert.equal(sim.doorway,lobby);
+  assert.equal(sim.player.y,lobby.floor);
+  assert.equal(scene.children.length,0);
 });

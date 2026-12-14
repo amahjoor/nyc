@@ -2950,6 +2950,7 @@ function companionAtVenue(plan, player, dt) {
 }
 
 function syncScene(dt,controls,fieldApproach) {
+  hotelStays?.update(dt);
   const p=sim.player, eyeView=firstPersonActive();
   const cycling=p.mode==='bike', skating=p.mode==='skate';
   if(boardMesh){
@@ -2991,7 +2992,6 @@ function syncScene(dt,controls,fieldApproach) {
   if(!eyeView&&sim.room&&!sim.seat&&sim.doorway?.take?.heading!=null)p.angle=sim.doorway.take.heading;
   else if(sim.room&&p.armed&&!sim.seat&&!aerialView&&!cityView)p.angle=yaw;
   const occupiedRoom=sim.room&&sim.doorway;
-  hotelStays?.update();
   if(occupiedRoom?.guestRoom)storefronts?.setActive(occupiedRoom.lobby,occupiedRoom);
   else storefronts?.setActive(occupiedRoom?.privateRoom?null:occupiedRoom||null);
   roomGroup=occupiedRoom?.group||null;
@@ -4372,7 +4372,7 @@ function frame(now) {
   setVehicleLamps(gfx.state.lightsOn);
   const furnishedRooms=storefronts?.rooms;
   const privateView=hotelStays?.active||propertyLife?.active;
-  if(privateView)world.roomCutaways.update([...(furnishedRooms||[]),privateView]);
+  if(privateView&&!privateView.liftCab)world.roomCutaways.update([...(furnishedRooms||[]),privateView]);
   else if(furnishedRooms)world.roomCutaways.update(furnishedRooms);
   else world.roomCutaways.update(sim.room&&roomGroup?[{plan:sim.room,floor:roomGroup.userData.floorY}]:[]);
   // Above the street nothing of its furniture is drawn; each is shown again by its own update when the view comes down.
@@ -4974,9 +4974,15 @@ async function boot() {
       weekday=(weekday+Math.floor(time/24))%7;gfx.setHours(time);clockWas=gfx.hours;
       work.advanceShopClock(weekday,gfx.hours);
     },
-    transition:()=>{
+    transition:(kind,plan)=>{
+      input.clear();
+      // Rest leaves the camera where the player chose to look.
+      if(kind==='wake'){gfx.fadeIn(.96);return;}
+      const ride=kind==='up'||kind==='down';
+      if(ride||plan.level!==1)audio.sceneCue(ride?(kind==='up'?'liftUp':'liftDown'):'liftBell',.54);
+      gfx.fadeIn(.233);
       yaw=sim.player.angle;headAnchor=undefined;snapChase=true;
-      chaseHeight=null;chaseEyeOffset=null;input.clear();
+      chaseHeight=null;chaseEyeOffset=null;
     },
   });
   restoreProgress();yaw=sim.player.angle;
