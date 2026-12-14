@@ -4,7 +4,7 @@ Run `node scripts/storefront-survey.mjs` from `game/` to refresh this table or a
 
 The game loads 87,140 place records across 105 trades. 81,937 in 96 trades can request an interior from 50 base styles. The game still needs enough wall and floor space at the door. These counts include public buildings and multiple records in one building. They do not describe every business currently open in New York.
 
-For each eligible trade the survey plans up to 32 real addresses at even intervals in the source files. Each sits in the same 7 × 12 m rectangular shell. 63 trades produced multiple arrangements. 33 produced one.
+For each eligible trade the survey plans up to 32 real addresses at even intervals in the source files. Each sits in the same 7 × 12 m rectangular shell. 67 trades produced multiple arrangements. 29 produced one.
 
 - **Source** counts records as imported. **Game** ranks them after the game resolves trades from business names.
 - **Plans** counts arrangements of solid fixtures, including seating direction and size. Positions and dimensions are rounded to 25 cm. Identical objects can trade places without affecting the count.
@@ -46,7 +46,7 @@ For each eligible trade the survey plans up to 32 real addresses at even interva
 | 31 | mediterranean | 881 | 882 | halal | 32 | 13 | 14 |
 | 32 | jewelry | 859 | 405 | jewelry | 32 | 4 | 8 |
 | 33 | chicken | 768 | 726 | takeout | 32 | 8 | 7 |
-| 34 | asian | 760 | 761 | takeout | 32 | 1 | 1 |
+| 34 | asian | 760 | 761 | takeout | 32 | 9 | 8 |
 | 35 | caribbean | 723 | 725 | steamtable | 32 | 8 | 6 |
 | 36 | gym | 707 | 674 | gym | 32 | 5 | 5 |
 | 37 | clinic | 680 | 680 | waiting | 32 | 1 | 1 |
@@ -58,14 +58,14 @@ For each eligible trade the survey plans up to 32 real addresses at even interva
 | 43 | cleaners | 547 | 547 | cleaners | 32 | 6 | 3 |
 | 44 | juice | 511 | 531 | coffee | 32 | 2 | 2 |
 | 45 | butcher | 435 | 435 | butcher | 32 | 1 | 1 |
-| 46 | indian | 432 | 434 | takeout | 32 | 1 | 1 |
+| 46 | indian | 432 | 434 | takeout | 32 | 11 | 10 |
 | 47 | korean | 419 | 420 | sushi | 32 | 7 | 5 |
 | 48 | icecream | 393 | 393 | bakery | 32 | 7 | 5 |
 | 49 | optician | 385 | 385 | optician | 32 | 7 | 6 |
 | 50 | pawn | 372 | 266 | pawn | 32 | 10 | 6 |
 | 51 | smoke | 352 | 352 | smoke | 32 | 1 | 5 |
 | 52 | storage | 343 | 343 | – | – | – | – |
-| 53 | thai | 339 | 339 | takeout | 32 | 1 | 1 |
+| 53 | thai | 339 | 339 | takeout | 32 | 11 | 9 |
 | 54 | gifts | 326 | 326 | store | 32 | 1 | 27 |
 | 55 | french | 317 | 317 | fine | 32 | 29 | 13 |
 | 56 | kosher | 303 | 331 | steamtable | 32 | 8 | 8 |
@@ -103,7 +103,7 @@ For each eligible trade the survey plans up to 32 real addresses at even interva
 | 88 | museum | 122 | 122 | lobby | 32 | 4 | 4 |
 | 89 | steakhouse | 104 | 105 | fine | 32 | 28 | 9 |
 | 90 | stationery | 102 | 80 | aisles | 32 | 1 | 8 |
-| 91 | african | 101 | 101 | steamtable | 32 | 1 | 1 |
+| 91 | african | 101 | 101 | steamtable | 32 | 11 | 10 |
 | 92 | police | 96 | 96 | lobby | 32 | 8 | 3 |
 | 93 | ferry | 79 | 79 | – | – | – | – |
 | 94 | housewares | 78 | 78 | aisles | 32 | 1 | 8 |
