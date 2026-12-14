@@ -27,7 +27,7 @@ export function windowReveals(m,room,frontTrim){
     const bars=[.211,length-.211,length/2];
     if(length>4.8)bars.push(length*.25+.094,length*.75-.094);
     for(const b of bars){
-      m.box(side*(w/2-.029),b,.121,.049,h,sill,dark);
+      m.box(side*(w/2-.048),b,.083,.049,h,sill,dark);
       m.box(side*(w/2-.091),b,.013,.023,h,sill,trim,5);
     }
     if(length>3.2){
