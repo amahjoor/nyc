@@ -1,7 +1,9 @@
+import { qaxis,qinv,qmul,qrot,qslerp } from './body.js';
+import { limbFit } from './limb-fit.js';
 import { fitLanding } from './ground-recovery.js';
 // Passive limbs follow a falling torso. Integrate the elbow, wrist, knee and
 // ankle in metres, then fit each two-bone chain without changing its length.
-import {Vector3,Quaternion} from './vendor/three.module.min.js';
+import {Vector3,Quaternion,MathUtils} from './vendor/three.module.min.js';
 
 const states=new WeakMap(), up=new Vector3(0,1,0), across=new Vector3(1,0,0);
 const axis=new Vector3(),delta=new Vector3(),bend=new Vector3(),target=new Vector3();
@@ -49,6 +51,49 @@ function aim(rig,pose,world,i,next,goal){
   updateJoint(rig,pose,world,next);
 }
 
+const {smoothstep}=MathUtils;
+const contacts=[
+  ['Head',.151],['neck_01',.114],['pelvis',.164],['spine_02',.155],['spine_03',.146],
+  ...['_l','_r'].flatMap(tag=>[['upperarm',.097],['lowerarm',.067],['hand',.043],
+    ['middle_01',.039],['thigh',.111],['calf',.084],['foot',.079],['ball',.043]].map(([k,h])=>[k+tag,h])),
+];
+
+function settleOnRoad(rig,pose,clearance,lift=0){
+  const fit=limbFit(rig,pose),hip=rig.index.get('pelvis');
+  let low=Infinity;
+  for(const [name,radius] of contacts){
+    const i=rig.index.get(name);
+    if(i!=null)low=Math.min(low,fit.frame(i).p.y-radius*rig.scale);
+  }
+  const floor=Math.max(-.11,-clearance)+lift;
+  const dy=Math.min(.26,floor-low);
+  const shift=qrot(qinv(fit.frame(rig.bones[hip].parent).q),[0,dy,0]);
+  for(let i=0;i<3;i++)pose.pelvis[i]+=shift[i];
+}
+
+// Strip out the acrobatic clip's built-in jump. The centre height now
+// follows the current contact on the shoe, arm, shoulder, back or hip.
+function fitTumble(rig,pose,r,state){
+  const {phase:t,yaw,shoulder,energy}=r.roll;
+  if(t===1)return fitLanding(rig,pose,r,state);
+  const hip=rig.index.get('pelvis'),parent=rig.bones[hip].parent;
+  const parentQ=limbFit(rig,pose).frame(parent).q;
+  const turn=yaw+shoulder*(.106+.29*energy)*t;
+  const lean=-shoulder*(.17+.105*energy)*Math.sin(Math.PI*t);
+  const arc=qmul(qaxis([0,1,0],turn),qaxis([0,0,1],lean));
+  const local=qmul(qinv(parentQ),qmul(arc,parentQ));
+  pose.q[hip]=qmul(local,pose.q[hip]);
+  const blend=smoothstep(t,.612,1);
+  if(blend>0){
+    const ground={pelvis:pose.pelvis.slice(),q:pose.q.map(row=>row.slice())};
+    fitLanding(rig,ground,r,state);
+    for(let i=0;i<rig.bones.length;i++)pose.q[i]=qslerp(pose.q[i],ground.q[i],blend);
+    for(let i=0;i<3;i++)pose.pelvis[i]+=blend*(ground.pelvis[i]-pose.pelvis[i]);
+  }
+  const bounce=energy*.09*Math.sin(Math.PI*smoothstep(t,.572,.935));
+  settleOnRoad(rig,pose,r.clearance,bounce);
+}
+
 /** Modify a fitted pose, in actor space, for the current simulated impact. */
 export function fitFallPose(rig,pose,r,heading=0){
   if(!r?.fall || r.forward==null)return;
@@ -59,6 +104,7 @@ export function fitFallPose(rig,pose,r,heading=0){
   const reset=s.age==null || elapsed>.15 || elapsed<0;
   s.age=r.age;
   if(reset)s.support=[];
+  if(r.roll)return fitTumble(rig,pose,r,s);
   const recover=Math.min(1,(r.recover||0)/.9),weight=1-recover*recover*(3-2*recover);
   if(weight<=0)return fitLanding(rig,pose,r,s);
   const pelvis=rig.index.get('pelvis'),hipParent=rig.bones[pelvis].parent;

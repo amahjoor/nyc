@@ -496,6 +496,11 @@ test('you can bail out of a moving car, and a stop still uses the open door', ()
   assert.equal(sim.player.grounded, false);
   advance(sim, 0.4);
   assert.ok(Math.hypot(car.x - started.x, car.z - started.z) > 1, 'the empty car keeps rolling');
+  assert.equal(sim.interact(),false,'cannot reenter while leaving the seat');
+  advance(sim,.32);
+  assert.ok(sim.player.reaction?.fall,'the player has cleared the door and lost balance');
+  advance(sim,2.83);
+  assert.ok(!sim.player.move && !sim.player.reaction && sim.player.grounded);
   car.speed = 0; car.velocityX = 0; car.velocityZ = 0; car._loose = 0; car.parked = true;
   Object.assign(sim.player, { x: car.x + 2.2, z: car.z, velocityX: 0, velocityZ: 0, slide: 0, grounded: true });
   assert.equal(sim.interact(), true);

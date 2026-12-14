@@ -47,6 +47,7 @@ export function receiveImpulse(actor,vx,vz,{fall=false,lift=0,rest=.45,clip='stu
     vy:(previous?.vy ?? actor.vy ?? 0)+lift,grounded:false,age:0,
     fall:fall||Boolean(previous?.fall),rest,angle:previous?.angle||0,
     spin:Math.min(8,1.8+Math.hypot(vx,vz)*.42),recover:0,clip,time:0};
+  r.grounded=r.vy===0 && actor.grounded!==false && !actor.airborne && !previous?.clearance;
   if(!r.fall && clip==='stumble'){
     // The impact direction stays fixed as friction and collisions slow the
     // body. Retain the actual distance travelled for the catching step.
@@ -76,6 +77,35 @@ export function receiveImpulse(actor,vx,vz,{fall=false,lift=0,rest=.45,clip='stu
   return r;
 }
 
+// A forward shoulder roll starts under the outgoing shoulder and finishes
+// on the back. It is driven by travel after first contact. A wall can
+// arrest the travel early, but gravity still brings the legs down.
+export function startTumble(r,speed,shoulder){
+  const yaw=Math.atan2(r.side,r.forward);
+  const energy=Math.min(1,Math.max(0,(speed-8.5)/15));
+  r.roll={phase:0,yaw,shoulder,energy,distance:0};
+  const finish=yaw+shoulder*(.106+.29*energy);
+  r.side=-Math.sin(finish);r.forward=-Math.cos(finish);
+  r.clip='roll';r.time=.066;
+}
+
+function rollStep(r,h,distance){
+  const m=r.roll;
+  if(!r.grounded){
+    if(!m.phase)r.time=Math.min(.092,r.time+h*.384);
+    return;
+  }
+  m.distance+=distance;
+  m.phase=Math.min(1,m.phase+h*.94+Math.min(distance*.091,h*1.26));
+  r.angle=Math.PI*.5*Math.min(1,m.phase*1.64);
+  if(m.phase>.72)r.down+=h;
+  const approach=Math.min(1,m.phase/.698);
+  // Use just the shoulder and tuck portion. The clip's high launch and
+  // standing end are replaced by the seat release and supported recovery.
+  r.clip='roll';
+  r.time=.092+.535*approach*(.68+.32*approach);
+}
+
 // resolve(actor,x,z) returns a clear position and optionally a contact normal.
 // floor(actor) supplies the support under the new horizontal position.
 export function stepImpulse(actor,dt,resolve,floor) {
@@ -84,6 +114,8 @@ export function stepImpulse(actor,dt,resolve,floor) {
   for (let left=dt;left>1e-7;){
     const h=Math.min(left,1/60);left-=h;r.age+=h;
     const next=resolve(actor,actor.x+r.vx*h,actor.z+r.vz*h);
+    const rolling=r.roll && r.roll.phase<1;
+    const distance=rolling?Math.hypot(next.x-actor.x,next.z-actor.z):0;
     actor.x=next.x;actor.z=next.z;
     if(next.hit){
       const {nx,nz}=next.hit, inward=Math.min(0,r.vx*nx+r.vz*nz);
@@ -93,7 +125,11 @@ export function stepImpulse(actor,dt,resolve,floor) {
     const support=floor(actor);
     r.vy-=GRAVITY*h;
     actor.y=(actor.y??support)+r.vy*h;
-    r.grounded=actor.y<=support && r.vy<=0;
+    // A sliding body keeps a contact patch across the road crown. On
+    // downhill grades a free-fall step alone can miss the road repeatedly
+    // and remove almost all of the friction. Never bridge a real drop.
+    const follow=r.grounded ? Math.min(.074,.011+.24*h*Math.hypot(r.vx,r.vz)) : 0;
+    r.grounded=actor.y-support<=follow && r.vy<=0;
     if(r.grounded){
       if(r.fall && r.vy < -1){
         r.landingSpeed=Math.max(r.landingSpeed||0,-r.vy);
@@ -102,7 +138,8 @@ export function stepImpulse(actor,dt,resolve,floor) {
       actor.y=support;r.vy=0;
     }
     r.clearance=Math.max(0,actor.y-support);
-    const drag=Math.exp(-(r.grounded ? (r.fall?4:7) : .28)*h);
+    const friction=rolling ? 2.28+2.91*r.roll.phase : r.fall?4:7;
+    const drag=Math.exp(-(r.grounded ? friction : .28)*h);
     r.vx*=drag;r.vz*=drag;
     if(!r.fall){
       if(r.brace){r.brace.dx=actor.x-r.brace.x;r.brace.dz=actor.z-r.brace.z;}
@@ -114,6 +151,7 @@ export function stepImpulse(actor,dt,resolve,floor) {
     // limbs still carry their own momentum.
     r.rockSpeed+=(-65*r.rock-9*r.rockSpeed)*h;
     r.rock+=r.rockSpeed*h;
+    if(rolling){rollStep(r,h,distance);continue;}
     if(r.grounded && r.angle>=Math.PI/2)r.down=(r.down||0)+h;
     if(r.angle<Math.PI/2) {
       r.spin+=GRAVITY*Math.sin(r.angle)*h;

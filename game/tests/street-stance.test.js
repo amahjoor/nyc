@@ -5,6 +5,8 @@ import { qinv, qmul, qrot, restWorld } from '../dist/body.js';
 import { createAnimator, createMotion, fitPose, walkClip, walkingPace, WALK_CLIP_SPEED } from '../dist/body-motion.js';
 import { JOG_PACE, SPRINT_PACE } from '../dist/running-motion.js';
 import { writeMovements } from '../dist/body-moves.js';
+import { fitCarExit } from '../dist/exit-pose.js';
+import { leaveMovingCar,stepCarExit } from '../dist/car-exit.js';
 import { fitFallPose } from '../dist/fall-pose.js';
 import { fitJump } from '../dist/jump-motion.js';
 import { fitDrink, coffeeVessel } from '../dist/drink-motion.js';
@@ -245,6 +247,41 @@ test('shoe soles carry weight above the pavement and plant at travel speed acros
   }
 });
 
+
+test('a moving exit folds at the knee and settles through the shoulder without a sudden half turn',async()=>{
+  const design=outfit({});
+  await human.ready(design.wear);
+  const {rig}=human.build(design,{detail:'near'});
+  const tracked=['calf_r','calf_l','hand_l','hand_r','foot_l','foot_r','Head'].map(key=>rig.index.get(key));
+  const scratch={q:[],pelvis:[0,0,0]};
+  for(const speed of [-5,7,8,13,24]){
+    const p={x:0,y:0,z:0,mode:'drive'},c={x:0,y:0,z:0,id:'cab',angle:0,velocityX:0,velocityZ:speed,doorOpen:1};
+    const sim={cars:[c],player:p,_resolvePosition:(x,z)=>({x,z}),
+      pushPlayer:(x,z,options)=>receiveImpulse(p,x,z,options)};
+    leaveMovingCar(p,c,{side:2.2,x:2.2,z:0},1,0,false);
+    let last,upsideDown=false;
+    for(let i=0;i<230 && (p.move||p.reaction);i++){
+      if(p.move)stepCarExit(sim,1/60,.38);
+      else stepImpulse(p,1/60,(_,x,z)=>({x,z}),()=>0);
+      const r=p.reaction;
+      if(!p.move&&!r)break;
+      const pose=fitPose(motion,rig,motion.sample(r?.clip||'drive',r?.time||0),scratch);
+      if(r)fitFallPose(rig,pose,r);
+      fitCarExit(rig,pose,p,null,1/60);
+      const fit=limbFit(rig,pose);
+      const points=tracked.map(i=>fit.frame(i));
+      const head=points.at(-1).p;
+      assert.ok(head.y+p.y>.122,'head height '+[speed,i,r?.age,head.y,p.y].join(' '));
+      if(points[4].p.y>head.y+.22 && points[5].p.y>head.y+.22)upsideDown=true;
+      if(last)for(const [i,{q}] of points.entries()){
+        const dot=q.reduce((sum,v,j)=>sum+v*last[i].q[j],0);
+        assert.ok(Math.abs(dot)>.80,[speed,rig.bones[tracked[i]].name,r?.age,dot].join(' '));
+      }
+      last=points;
+    }
+    assert.equal(upsideDown,speed>=13);
+  }
+});
 
 // The poses here have already been fitted to an individual skeleton, just
 // as in the player renderer. Check actual shoes, including the toe in front

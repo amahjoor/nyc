@@ -74,6 +74,7 @@ import { createStreetLitter } from './street-litter.js';
 import { createStreetScans } from './street-scans.js';
 import { fittedLook, ownedWearables, wearing } from './shop-stock.js';
 import { loadPerson, savePerson } from './human-designs.js';
+import { fitCarExit } from './exit-pose.js';
 import { fitFallPose } from './fall-pose.js';
 import { createMotion, createAnimator, fitPose, gripOffsetFor } from './body-motion.js';
 import { createFootwork } from './stride-contacts.js';
@@ -2181,7 +2182,8 @@ function showPlayer(dt,p,floor,eyeView,riding) {
   playerSeen.action=sim.meleeAction;
   playerSeen.swing=p.swing||0;
   const entering = ['door','breakIn','carjack'].includes(p.move?.kind);
-  const move = p.move?.approach?.length ? null : entering && p.move.t >= p.move.T-.20 ? 'getIn' : p.move?.clip || p.move?.kind || null;
+  const exiting=p.move?.kind==='bail';
+  const move = exiting || p.move?.approach?.length ? null : entering && p.move.t >= p.move.T-.20 ? 'getIn' : p.move?.clip || p.move?.kind || null;
   const traversing=move==='climb'||move==='vault';
   if(move&&!traversing&&move!==playerSeen.move)animator.play(move,{fadeIn:.08,fadeOut:.18});
   playerSeen.move=move;
@@ -2203,7 +2205,7 @@ function showPlayer(dt,p,floor,eyeView,riding) {
   const pose = animator.update(dt, {
     walkStyle: p.walkStyle, speed: p.mode === 'walk' ? (seat?.stepSpeed ?? p.speed) : 0,
     strideScale: playerBody.rig.stride, strideEffort: striding ? p : null,
-    grounded: riding || traversing || p.grounded, vy: p.vy, sliding: (p.slide || 0) > 0, impact,
+    grounded: riding || traversing || exiting || p.grounded, vy: p.vy, sliding: (p.slide || 0) > 0, impact,
     jump:p.mode==='walk' && !held && !p.move && !p.reaction && !p.water && !seat && !striking && !armed,
     clearance:p.grounded?0:p.airGap,
     guard: (p.guard || 0) > 0, aim: armed && (!eyeView || !striking) && gunRaised(), held, heldTime, seat,
@@ -2215,6 +2217,7 @@ function showPlayer(dt,p,floor,eyeView,riding) {
   const carry=!p.reaction && p.mode==='walk' && !held && !take && !armed && !p.move && !p.swing ? (payment?payment.tender || 'cash':pizzaShift?.carry || courierBag(sim.mission) || p.carry) : null;
   if(grabbedPerson && !p.reaction)moves.sample('clinch',sim.elapsed,pose);
   else if((p.cover || p.stealth && p.speed<.12) && !p.move && !p.reaction && !(p.swing>0) && !gunRaised())moves.sample('crouch',sim.elapsed,pose);
+  else if(exiting)moves.sample(p.move.passenger?'sit':'drive',sim.elapsed,pose);
   else if(p.reaction && !ending)moves.sample(p.reaction.brace?'idle':p.reaction.clip,p.reaction.time,pose);
   else if(p.pickupPose && pickup?.active){
     const {clip,time,weight}=p.pickupPose;
@@ -2307,6 +2310,8 @@ function showPlayer(dt,p,floor,eyeView,riding) {
   if(p.mode==='bike')fitCyclist(playerBody.rig,playerFitted,bikePedal*2*Math.PI/PEDAL_PERIOD,bikeStance.footDown);
   if(p.reaction?.fall && !ending)fitFallPose(playerBody.rig,playerFitted,p.reaction,p.angle);
   if(p.reaction?.brace && !ending)fitBrace(playerBody.rig,playerFitted,p.reaction,p.angle);
+  if(!ending)fitCarExit(playerBody.rig,playerFitted,p,
+    exiting && carModels.get(p.move.car)?.userData.detail?.driver?.userData.cabin,dt);
   const cup=coffeeVessel(carry);
   const drink=cup && playerBody.rig.lips && fitDrink(playerBody.rig,playerFitted,cup,{
     time:sim.elapsed,lift:Math.min(1,lift*1.12),tilt:THREE.MathUtils.smoothstep(lift,.89,1),

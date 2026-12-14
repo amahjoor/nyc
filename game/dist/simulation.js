@@ -5,6 +5,7 @@ import { meleeMoves, nextStrike, handGroup, strikeContact } from './melee-moves.
 import { TRICKS, startTrick, animateAir, landTrick } from './skate-tricks.js';
 import { motorist, phoneGlance } from './motorists.js';
 import { Shopping,foodId,pantryItem } from './shopping.js';
+import { leaveMovingCar, stepCarExit } from './car-exit.js';
 import { GRAVITY, WALK_SPEED, JOG_SPEED, RUN_SPEED, JUMP_SPEED, stepGroundStride, receiveImpulse, stepImpulse } from './character-physics.js';
 import { carCondition, collisionLoad, impactVehicle, repairVehicle, stepVehicleFire, hasDriver, doorPanel, tearDoor } from './vehicle-damage.js';
 import { commitVelocity, resetVehicleDynamics, stepVehicleDynamics, stopVehicleRotation, vehicleTravelSpeed } from './vehicle-dynamics.js';
@@ -1719,7 +1720,7 @@ export class Simulation {
 
   interact(targetCar=null) {
     const player = this.player;
-    if (this.ending || player.reaction) return false;
+    if (this.ending || player.reaction || player.move?.kind==='bail') return false;
     if (player.mode === 'skate') return this.toggleSkateboard();
     if (player.mode === 'transport') return this.transport.leave();
     if (player.mode === 'bike') return this._dismountBike();
@@ -1787,20 +1788,13 @@ export class Simulation {
     car.controlled = false;
     car._route = [];
     if (bailing) {
-      const travel = vehicleTravelSpeed(car);
-      if (Math.hypot(car.velocityX, car.velocityZ) < travel * 0.5) {
+      if (car.speed!==car._dynamicsSpeed || car.angle!==car._dynamicsAngle || !Number.isFinite(car.velocityX+car.velocityZ)) {
         car.velocityX = Math.sin(car.angle) * car.speed;
         car.velocityZ = Math.cos(car.angle) * car.speed;
       }
       car.parked = false;
       car._loose = 3.2;
-      const speed = Math.hypot(car.velocityX, car.velocityZ);
-      Object.assign(player, {
-        x: spot.x, z: spot.z, y: Number.isFinite(car.y) ? car.y : player.y, mode: 'walk', vehicleId: null,
-        transportId: spot.unsupported ? null : (car.transportId || null),
-        speed, velocityX: car.velocityX, velocityZ: car.velocityZ,
-        vy: Math.min(3.2, 1.4 + speed * 0.06), grounded: false, slide: Math.min(1.15, 0.3 + speed * 0.05), swing: 0,
-      });
+      leaveMovingCar(player,car,spot,seatSide,seatAlong,passenger);
       this._say('You bailed out. The car is still rolling.');
     } else {
       car.parked = true;
@@ -2181,6 +2175,7 @@ export class Simulation {
 
   _hitPerson(car, person, speed, bystander = false) {
     if(person===this.player && person.inPickup)return;
+    if(person.move?.kind==='bail' && person.move.car===car.id)return;
     if(person.standing?.id===car.id || person.move?.support?.id===car.id || person.absentUntil>this.elapsed) return;
     const hit = carContact(car, person.x, person.z, PLAYER_RADIUS, person.y);
     if (!hit || feetClearCar(hit,person.x,person.y,person.z)) return;
@@ -2445,6 +2440,7 @@ export class Simulation {
 
   _walk(input, dt, jumping = false) {
     const player = this.player;
+    if(player.move?.kind==='bail')return stepCarExit(this,dt,PLAYER_RADIUS);
     // A kick, a vault, a climb or a car door owns the player until it is done.
     if (player.reaction) {
       const reaction=player.reaction;
@@ -2533,8 +2529,7 @@ export class Simulation {
     if (!air && !sliding && !player.water) {
       stepGroundStride(player, desiredX, desiredZ, dt, aiming ? input.aimYaw : undefined);
     } else {
-      // Air steering and swimming have their own drag. A bail-out keeps
-      // carrying the player across the pavement until the slide finishes.
+      // Air steering, swimming and recovering balance have different drag.
       const rate = player.water ? 4 : sliding ? 1.8 : magnitude > .02 ? 1.7 : .28;
       const blend = 1 - Math.exp(-rate * dt), control = sliding ? .35 : 1;
       player.velocityX += (desiredX * control - player.velocityX) * blend;
