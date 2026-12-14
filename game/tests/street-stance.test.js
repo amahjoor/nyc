@@ -996,3 +996,31 @@ test('a step or close pass interrupts the reach and the player leaves occupied h
     }
   }
 });
+
+test('loose hair and a single braid cover the back of a flight jacket without losing the crown fit',async()=>{
+  for(const hair of ['long01','braid01']){
+    const design=outfit({hair,sex:.94,weight:-.14,height:1.727});
+    await human.ready(design.wear);
+    const {pieces,marks}=human.build(design);
+    const cut=pieces.find(p=>p.kind==='hair');
+    const shirt=pieces.find(p=>p.id===design.top);
+    const loose=human.build({...design,wear:['hair/'+hair]}).pieces.find(p=>p.kind==='hair');
+    const range=(part,h)=>{
+      const v=part.position;
+      let z=Infinity;
+      for(let j=0;j<v.length;j+=3){
+        const depth=marks.eye_l[1]-v[j+1];
+        if(Math.abs(v[j])<.152 && depth>=h && depth<h+.05)z=Math.min(z,v[j+2]);
+      }
+      return z;
+    };
+    for(const h of [.2,.25,.3,.35,.4,.45]){
+      const gap=range(shirt,h)-range(cut,h);
+      assert.ok(gap>.01 && gap<.068);
+    }
+    for(let i=0;i<cut.position.length;i+=3){
+      if(cut.position[i+1]>marks.eye_l[1]-.04)assert.equal(cut.position[i+2],loose.position[i+2]);
+    }
+    assert.ok(cut.normal.every(Number.isFinite));
+  }
+});

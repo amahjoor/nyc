@@ -68,3 +68,62 @@ export function underBrim(p,{origin:[x,y,z],shape:[a,b,rx,rz]}){
       -Math.max(h-.051,.036*ease(.01,.084,h));
   }
 }
+
+// Long cuts were tailored against the body. Build two profiles in bind
+// space, one through the lining of the hair and one over the dressed back.
+// Translate whole sections together so braids keep their cross-section
+// and all the copies of a vertex on different UV islands still coincide.
+export function drapeHair(pieces,eye,height){
+  const hair=pieces.find(p=>p.kind==='hair' && !p.groom);
+  if(!hair)return;
+  const size=height/1.76,step=.024,rows=34;
+  const inner=new Float32Array(rows).fill(Infinity),back=new Float32Array(rows);
+  const p=hair.position;
+  let end=0;
+  for(let i=0;i<p.length;i+=3){
+    const h=(eye[1]-p[i+1])/size,z=(eye[2]-p[i+2])/size;
+    if(h<.052 || z<.134 || Math.abs(p[i])>.138*size)continue;
+    const row=Math.min(rows-1,Math.round(h/step));
+    end=Math.max(row,end);
+    inner[row]=Math.min(inner[row],z);
+    back[row]=Math.max(back[row],z);
+  }
+  if(end*step<.162)return;
+  const outer=new Float32Array(rows);
+  for(const part of pieces){
+    if(!['skin','garment','uniform','suit'].includes(part.kind))continue;
+    const v=part.position;
+    for(let i=0;i<v.length;i+=3){
+      const h=(eye[1]-v[i+1])/size,z=(eye[2]-v[i+2])/size;
+      if(h<.07 || h>.81 || Math.abs(v[i])>.114*size || z<.096)continue;
+      const row=Math.min(rows-1,Math.round(h/step));
+      outer[row]=Math.max(outer[row],z);
+    }
+  }
+  // Span sparse rows in a low-poly coat and round hard edges at the
+  // collar. Bound the slope of the correction rather than the hair itself.
+  const offsets=new Float32Array(rows);
+  for(let i=0;i<=end;i++){
+    if(!Number.isFinite(inner[i]))continue;
+    // Strands sweeping around an ear can sit in front of the shoulders.
+    const lining=Math.max(inner[i],back[i]-.058);
+    let gap=0;
+    for(let j=0;j<rows;j++)gap=Math.max(gap,outer[j]-.009*Math.abs(i-j)+.007-lining);
+    for(let j=0;j<rows;j++)offsets[j]=Math.max(offsets[j],gap-.0075*Math.abs(i-j));
+  }
+  // Let the lining gather into the coat, especially across the outer
+  // shoulder. Keep a plait round where it falls down the middle.
+  const braid=hair.id.includes('braid');
+  for(let i=0;i<p.length;i+=3){
+    const h=(eye[1]-p[i+1])/size,z=(eye[2]-p[i+2])/size;
+    if(h<.042 || z<.093)continue;
+    const row=Math.min(rows-1,h/step),k=Math.floor(row);
+    const move=offsets[k]+(offsets[Math.min(k+1,rows-1)]-offsets[k])*(row-k);
+    const sweep=ease(.048,.225,h)*ease(.093,.147,z);
+    const side=ease(.032,.128,Math.abs(p[i])/size);
+    const tip=ease(.194,.25,h)*ease(end*step-.144,end*step-.024,h);
+    const settle=braid?.746+.172*tip:.68+.191*tip-(.24-.113*tip)*side;
+    p[i+2]-=size*sweep*settle*Math.min(.136,Math.max(0,move-.005));
+  }
+  return hair;
+}

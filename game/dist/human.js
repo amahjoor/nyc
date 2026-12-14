@@ -21,7 +21,7 @@ import { flightPattern, flightFabric, wearableCatalog } from './human-catalog.js
 import { barberCuts, sculptCut } from './barber-cuts.js';
 import { poloPattern, easePoloHem, finishPolo } from './polo.js';
 import { shoeFinish, rollingContact } from './shoe-finish.js';
-import { fitFringe, brimFit, underBrim } from './hair-fit.js';
+import { fitFringe, brimFit, underBrim, drapeHair } from './hair-fit.js';
 import { qmul, qinv, qrot, restWorld } from './body.js';
 import { punMode, parodyFabric } from './business-puns.js';
 import { fitPatrolUniform } from './patrol-uniform.js';
@@ -390,6 +390,11 @@ export function createHuman(meta, bodyBin, partsBin, motion, fetchBin = null) {
       }
     }
     if (design.uniform) fitPatrolUniform(pieces, rig, marks, design.uniform);
+    const fall=drapeHair(pieces,marks.eye_l,tall);
+    if(fall){
+      const part=parts.get('hair/'+fall.id);
+      fall.normal=normalsOf(fall.position,part.corners,fall.index,part.points);
+    }
     // Shoe meshes extend below the model's barefoot origin. Measure once
     // after tailoring, so changing footwear doesn't bury a thicker sole.
     let sole=0;
