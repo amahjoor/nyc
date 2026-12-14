@@ -3199,13 +3199,12 @@ function syncScene(dt,controls,fieldApproach) {
       mesh.worldToLocal(phonePalm);phoneHand.hold(mesh,phonePalm.x,phonePalm.y,phonePalm.z);
     }
     // A car that has been hit smokes, the more the worse it is, and throws bits off when it is hit.
-    const harm=car.damage||0;
     if(car.destroyed && blastSeen.get(car)!==car.explodedAt && sim.elapsed-car.explodedAt < 1 && Math.hypot(car.x-p.x,car.z-p.z)<CAR_SIGHT) {
       blastSeen.set(car,car.explodedAt);
       carSmoke?.explosion(car.x,car.y||0,car.z);
       audio.explosion(Math.hypot(car.x-p.x,car.z-p.z));
     }
-    if(harm>.45 && (mesh.visible || car.controlled) && (!car.destroyed || sim.elapsed-car.explodedAt < 18))smoking.push({burning:car.burningSince!=null,id:car.id,x:car.x,y:car.y||0,z:car.z,angle:car.angle,amount:Math.min(1,(harm-.45)/.5),vx:car.velocityX||0,vz:car.velocityZ||0});
+    carSmoke?.collect(car,mesh,sim.elapsed,smoking);
     const impact=car.lastImpact;
     if(impact && struckSeen.get(car)!==impact && sim.elapsed-car.struckAt<.25){
       struckSeen.set(car,impact);
@@ -4049,7 +4048,7 @@ function frame(now) {
     const x=junction.x+((mark>>3)%5-2)*.9,z=junction.z+((mark>>6)%5-2)*.9;
     carSmoke.steam(x,groundHeight(x,z)+.06,z,dt,'steam:'+junction.id);
   }
-  carSmoke?.update(paused||traveling?0:dt,smoking,renderer.domElement?.height||720,sim?.player);smoking.length=0;
+  carSmoke?.update(paused||traveling?0:dt,smoking,renderer.domElement?.height||720,sim?.player,camera.position);smoking.length=0;
   // Signals show what the simulation's traffic is obeying, on the same clock.
   signs.group.visible=!cityView||Boolean(viewOverride);
   if(signs.group.visible)signs.update(sim.junctions,lit,sim.onlineClock??sim.elapsed,streetscape?.walks(),sim.paintedCrossings);
