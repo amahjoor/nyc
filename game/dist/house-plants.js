@@ -4,7 +4,12 @@ const leaves=[0x396246,0x637938,0x235545,0x6c9346,0x3e732c,0x759b62];
 const shade=[0x274b34,0x516c31,0x233e29,0x466f3c,0x21431b,0x4e7e39];
 const soil=0x291f1a;
 
-export function planter(m,a,b,y,h,r,color,tile=6){
+export function planter(m,a,b,y,h,r,color,tile=6,sides=14){
+  if(sides<12){
+    m.lathe(a,b,[[y,r*.7],[y+h*.781,r*.923],[y+h*.806,r],[y+h,r],[y+h,r*.872]],color,tile,sides,false);
+    m.lathe(a,b,[[y+h*.956,r*.871],[y+h*.962,r*.88]],soil,4,sides);
+    return;
+  }
   m.lathe(a,b,[[y,r*.65],[y+h*.06,r*.67],[y+h*.09,r*.73],
     [y+h*.8,r*.957],[y+h*.815,r],[y+h,r],[y+h,r*.902],[y+h*.88,r*.898]],color,tile,14,false);
   m.lathe(a,b,[[y+h*.86,r*.9],[y+h*.9,r*.91]],soil,4,12);
