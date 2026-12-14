@@ -1,3 +1,4 @@
+import {hardback} from './book-model.js';
 import {bouquet} from './bouquet.js';
 import {headphones} from './headphones.js';
 import {propOwner} from './figure-view.js';
@@ -109,8 +110,9 @@ export function carriedItems(capacity,foodOnly=false,centreDrinks=false) {
   function ensure(key){
     if(batches[key])return true;
     const flowers=key==='tulips'||key==='roses';
-    if(flowers||/^lp-[0-7]$/.test(key)||key.startsWith('sample-')){
-      const samples=flowers?[bouquet(key)]:key.startsWith('sample-')?demoSample(key.slice(7)):[albumJacket(Number(key.at(-1)))];
+    const edition=/^folio-([0-9]|[1-3][0-9]|4[0-7])$/.exec(key);
+    if(edition||flowers||/^lp-[0-7]$/.test(key)||key.startsWith('sample-')){
+      const samples=edition?[hardback(Number(edition[1]))]:flowers?[bouquet(key)]:key.startsWith('sample-')?demoSample(key.slice(7)):[albumJacket(Number(key.at(-1)))];
       if(!samples)return false;
       batches[key]=samples.map(({geometry,material})=>{
         const mesh=new THREE.InstancedMesh(geometry,material,capacity);

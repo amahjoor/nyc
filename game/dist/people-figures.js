@@ -1,3 +1,4 @@
+import {fitBook} from './book-motion.js';
 import {fitFlorist} from './florist-motion.js';
 import {scalpCoverage,cutLocal} from './scalp-shade.js';
 import {createExpressions} from './face-motion.js';
@@ -524,6 +525,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
       const cutting=clip==='cutHair' && !actor?.escape && !reaction && (visit?.haircut || actor?.replicaHaircut);
       if(customer)haircutMesh(entry,member,actor.visit?.item.design?.hair || customer.style);
       const cut=haircutMesh(entry,member,look.haircut);
+      const book=entry.rig && !reaction && carry?.startsWith('folio-') && distance<NEAR;
       const vessel=actor && !reaction && distance<NEAR && entry.rig?.lips && coffeeVessel(carry);
       const seating=sheetSeats[clip] && actor?.sitting && actor.seat?.weight>0 && actor.seat.weight<1 &&
         entry.rig && !reaction && (!carry || vessel) && distance<NEAR;
@@ -624,7 +626,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
         }
         const row=-(++fallCount);
         to.anim.setXYZ(at,row,row,0);
-      }else if((vessel || free || passing || check || seating) && fallCount<capacity && (clip==='idle' || clip==='walk' || sheetSeats[clip])){
+      }else if((book || vessel || free || passing || check || seating) && fallCount<capacity && (clip==='idle' || clip==='walk' || sheetSeats[clip])){
         const seated=Boolean(sheetSeats[clip]),scale=(height||entry.height)/entry.height;
         // Fit both contacts before blending, including when the free arm
         // waves or the other hand is following a cup.
@@ -654,6 +656,12 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
           toolFrame.setFromAxisAngle(toolUp,heading).multiply(phone.rotation);
           props.add(check.rose?'sample-street-phone-rose':'sample-street-phone-slate',
             phone.position.applyMatrix4(matrix),heading,toolFrame,null,null,phone.screen);
+        }
+        if(book){
+          const held=fitBook(entry.rig,pose,scale,entry.near.mesh.geometry.attributes.position.array);
+          toolFrame.setFromAxisAngle(toolUp,heading).multiply(held.rotation);
+          props.add(carry,held.position.applyMatrix4(matrix),heading,toolFrame);
+          carry=null;
         }
         if(vessel)drink=fitDrink(entry.rig,pose,vessel,{...rhythm,motion:clip==='walk'?1:0,seated,scale,
           shelter:passing?.side>0?passing.amount:0});
@@ -734,7 +742,15 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
         toolFrame.setFromAxisAngle(toolUp,heading).multiply(drink.rotation);
         props.add(carry,drink.gripCentre.applyMatrix4(matrix),heading,toolFrame);
       }
-      else if(carry && rowFor(clip,carry).carry) props.add(carry,palmAt(entry,sample,matrix),heading);
+      else if(carry && rowFor(clip,carry).carry){
+        const hand=palmAt(entry,sample,matrix);
+        if(carry.startsWith('folio-')){
+          // Distant figures use the baked flat-palm row.
+          hand.y+=.019;
+          toolFrame.setFromAxisAngle(toolUp,heading).multiply(toolNext.set(-Math.SQRT1_2,0,0,Math.SQRT1_2));
+          props.add(carry,hand,heading,toolFrame);
+        }else props.add(carry,hand,heading);
+      }
       if(cover>=0)umbrellas.add(cover,palmAt(entry,sample,matrix),heading,height||entry.height,time);
       return true;
     },

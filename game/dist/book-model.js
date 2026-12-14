@@ -2,6 +2,7 @@ import { BufferGeometry, Float32BufferAttribute, MeshStandardMaterial, Color, Do
 import { serviceTexture, fittingSheets, sheetOffset } from './service-art.js';
 
 export const jacketSheet=24;
+export const board={w:.081,h:.126,t:.0175};
 const area=(x,y,w,h)=>[x/2048,1-(y+h)/2048,(x+w)/2048,1-y/2048];
 export const coverInk=id=>area(256*(id%8)+4,320*Math.floor(id/8)+4,198,312);
 export const spineInk=id=>area(256*(id%8)+209,320*Math.floor(id/8)+4,42,312);
@@ -11,7 +12,7 @@ export const labelInk=id=>area(256*(id%8)+2,1920+64*Math.floor(id/8)+2,252,60);
 // A single mesh wraps the type around the spine, with the pages set back
 // behind the boards and a separate little bookplate on the reverse.
 export function hardback(id){
-  const w=.081,h=.126,t=.0175,edge=.0022;
+  const {w,h,t}=board,edge=.0022;
   const positions=[],uv=[],colors=[],index=[];
   const cover=coverInk(id),[u0,v0,u1,v1]=spineInk(id);
   const cloth=[u0+.31*(u1-u0),v0+.10*(v1-v0),u0+.33*(u1-u0),v0+.103*(v1-v0)];

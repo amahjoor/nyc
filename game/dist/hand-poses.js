@@ -20,6 +20,7 @@ export function gripForItem(id){
   id=id?.split('@')[0];
   const shape=groceries[id]?.shape;
   if(id?.startsWith('plate-hand-') || isWrappedServing(id) || shape==='apple'||shape==='orange')return 'ball';
+  if(id?.startsWith('folio-'))return 'support';
   if(id==='phone'||id?.startsWith('phone-'))return 'phone';
   if(id?.startsWith('lp-')||['fork','jewelBag','cash','card'].includes(id))return 'pinch';
   if(id?.startsWith('pizza')||id?.startsWith('plate-')||['box','pouch'].includes(shape)||['tray','takeout','dishes','shoebox','jewel','guitar','guitar-mahogany'].includes(id))return 'support';
@@ -69,6 +70,36 @@ export function handsetGrip(rig,scale=1){
   shape('pinky',[[.027,-.088,-.012],[.031,-.086,.012],[.019,-.08,.017]]);
   shape('thumb',[[-.049,-.021,-.002],[-.05,.019,.017],[-.033,.028,.021]]);
   const result={scale,rotations,offset};saved.set(key,result);return result;
+}
+
+// A book presses between two planes. The long fingers rest across the
+// front board and the thumb turns behind the fore edge to meet the back.
+// Solve in wrist space so the thickness stays fixed even on short hands.
+export function bookGrip(rig,scale,halfWidth,halfThickness){
+  const flat=fingerPose(rig,'manicure'),saved=cache.get(rig);
+  const last=saved.get('book');
+  const w=halfWidth/scale,t=halfThickness/scale;
+  if(last?.w===w && last.t===t)return last;
+  const rotations=flat.map(([i,q])=>[i,q.slice()]),size=rig.scale;
+  const front=.014*size,back=front+2*t;
+  const offset=[front+t,.086*size+w,.034/scale];
+  for(const name of digits){
+    const targets=name==='thumb'?[.046*size,back+.012*size,back+.009*size]:
+      [front-.013*size,front-.011*size,front-.009*size];
+    for(const [j,x] of targets.entries()){
+      const {joints,tip}=digitChain(rig,rotations,'l',name);
+      const {p,parent,entry}=joints[j],next=joints[j+1]?.p||tip;
+      const dx=next[0]-p[0],dy=next[1]-p[1];
+      const len=Math.hypot(dx,dy);
+      if(len<1e-6)continue;
+      const desired=Math.acos(Math.max(-.999,Math.min(.999,(x-p[0])/len)));
+      const angle=desired-Math.atan2(dy,dx);
+      entry[1]=qmul(qaxis(qrot(qinv(parent),[0,0,1]),angle),entry[1]);
+    }
+  }
+  const result={w,t,rotations,offset};
+  saved.set('book',result);
+  return result;
 }
 
 // Wrap around a cylinder in the wrist's local XY plane. A thumb crosses

@@ -514,7 +514,7 @@ export function stepCustomer(person, dt, time, player) {
     visit.wait -= dt;
     if (visit.wait <= 0) {
       visit.sale(room.place, visit.item.price);
-      person.carry=visit.item.product||servingFor(visit.item);
+      person.carry=visit.item.model==='book'?visit.item.sku:visit.item.product||servingFor(visit.item);
       reserveTable(person);
     }
     return;

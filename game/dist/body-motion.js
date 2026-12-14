@@ -209,7 +209,7 @@ export function fitPose(motion, rig, pose, out = { q: [], pelvis: [0, 0, 0] }, s
 
 export function carryPose(kind){
   kind=kind?.split('@')[0];
-  if(kind?.startsWith('lp-'))return 'tray';
+  if(kind?.startsWith('lp-')||kind?.startsWith('folio-'))return 'tray';
   if(kind?.startsWith('pizza'))return 'tray';
   if(kind?.startsWith('drink-'))return 'cup';
   if(kind==='fork')return 'fork';
