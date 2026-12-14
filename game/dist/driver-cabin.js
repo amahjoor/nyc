@@ -1,4 +1,4 @@
-import {fitCabinPose,seatDrop,rimPoint} from './cabin-fit.js';
+import {fitCabinPose,seatDrop} from './cabin-fit.js';
 import * as THREE from './vendor/three.module.min.js';
 
 // The seat and upholstery already follow the model's cabin dimensions and suspension.
@@ -11,10 +11,13 @@ export function cabinSeatPoint(driver, seat, point) {
 }
 
 const seatedJoints=['spine_01','neck_01','Head','thigh_l','thigh_r','calf_l','calf_r','foot_l','foot_r'];
+const gripJoints=['l','r'].map(side=>['upperarm','lowerarm','hand',
+  ...['thumb','index','middle','ring','pinky'].flatMap(f=>[1,2,3].map(k=>f+'_0'+k))
+].map(name=>name+'_'+side));
 const hip=new THREE.Vector3(),goal=new THREE.Vector3();
-export function seatPlayer(body,pose,driver,seat,turn,duck,reach){
+export function seatPlayer(body,pose,driver,seat,turn,duck,usingPhone=false){
   const {rig,bones,mesh}=body,profile=driver.userData.cabin;
-  const drop=profile?fitCabinPose(rig,pose,profile,{passenger:!!seat,rear:seat?.along<0,turn,duck,grip:false}):0;
+  const drop=profile?fitCabinPose(rig,pose,profile,{passenger:!!seat,rear:seat?.along<0,turn,duck}):0;
   // Preserve the other joints, including a hand already holding a phone.
   for(const name of seatedJoints){
     const i=rig.index.get(name);
@@ -24,7 +27,12 @@ export function seatPlayer(body,pose,driver,seat,turn,duck,reach){
   driver.getWorldQuaternion(mesh.quaternion);
   bones[rig.index.get('pelvis')].getWorldPosition(hip);
   mesh.position.add(goal.sub(hip));
-  if(!seat)for(const side of ['l','r'])reach(side,driver.localToWorld(rimPoint(goal,side,turn)));
+  if(!seat && profile)for(let side=0;side<(usingPhone?1:2);side++){
+    for(const name of gripJoints[side]){
+      const i=rig.index.get(name);
+      bones[i].quaternion.fromArray(pose.q[i]);
+    }
+  }
 }
 
 export function placeDriverCamera(camera, carMesh, turn, pitch, seat, duck=0,height=1.76) {

@@ -1,6 +1,6 @@
 // Flexion at the knuckle, middle joint and tip, in degrees. The thumb
 // opposes the fingers across the palm on a different axis.
-import { qaxis, qmul, qinv, qrot } from './body.js';
+import { qaxis, qmul, qinv, qrot, qslerp } from './body.js';
 import { groceries } from './grocery-stock.js';
 
 import { isWrappedServing } from './food-catalog.js';
@@ -106,25 +106,45 @@ export function bookGrip(rig,scale,halfWidth,halfThickness){
 // the near side while the four fingers come around the far side. Fit each
 // joint to its own phalanx length, preserving the spread across the palm.
 export function cupGrip(rig,radius){
+  return cylinderGrip(rig,'l',radius,.628);
+}
+
+// A steering rim bears against the knuckles. Its much smaller radius
+// puts the center farther along the palm than a cup held by its sleeve.
+export function steeringGrip(rig,side,incline=0){
+  // Interpolate between cached grips so the index and little fingers
+  // stay on the rubber as the hand tilts diagonally over the wheel.
+  const k=Math.max(-1,Math.min(3,incline/.2)),a=Math.floor(k);
+  const first=cylinderGrip(rig,side,.021,.774,a*.2);
+  if(a===k)return first;
+  const next=cylinderGrip(rig,side,.021,.774,(a+1)*.2);
+  const rotations=first.rotations.map(([i,q],j)=>[i,qslerp(q,next.rotations[j][1],k-a)]);
+  return {rotations,offset:first.offset};
+}
+
+function cylinderGrip(rig,side,radius,depth,incline=0){
   if(!cache.has(rig))cache.set(rig,new Map());
-  const saved=cache.get(rig),key='cup-'+radius;
+  const saved=cache.get(rig),key=side+depth+'-'+radius+'-'+incline;
   if(saved.has(key))return saved.get(key);
-  const rotations=fingerPose(rig,'wrap').map(([i,q])=>[i,q.slice()]);
-  const y=rig.bones[rig.index.get('middle_01_l')].t[1]*.628;
-  const offset=[radius+.007,y,.002];
+  const mirror=side==='l'?1:-1;
+  const rotations=fingerPose(rig,'wrap',side).map(([i,q])=>[i,q.slice()]);
+  const y=rig.bones[rig.index.get('middle_01_'+side)].t[1]*depth;
+  const offset=[mirror*(radius+.007),y,.002];
+  const c=Math.cos(incline),s=Math.sin(incline);
   for(const name of digits){
     const sign=name==='thumb'?1:-1;
     for(let k=0;k<3;k++){
-      const {joints,tip}=digitChain(rig,rotations,'l',name);
+      const {joints,tip}=digitChain(rig,rotations,side,name);
       const {p,parent,entry}=joints[k],q=k===2?tip:joints[k+1].p;
-      const x=p[0]-offset[0],z=p[1]-y,d=Math.hypot(x,z);
-      const len=Math.hypot(q[0]-p[0],q[1]-p[1]);
+      const x=mirror*(p[0]-offset[0]),z=c*(p[1]-y)-s*(p[2]-offset[2]),d=Math.hypot(x,z);
+      const across=c*(q[1]-p[1])-s*(q[2]-p[2]);
+      const len=Math.hypot(q[0]-p[0],across);
       if(d*len<1e-7)continue;
       const r=radius+.008+p[2]*.043;
       const step=Math.acos(Math.min(1,Math.max(-1,(d*d+r*r-len*len)/(2*d*r))));
       const target=Math.atan2(z,x)+sign*step;
-      const delta=Math.atan2(r*Math.sin(target)-z,r*Math.cos(target)-x)-Math.atan2(q[1]-p[1],q[0]-p[0]);
-      const axis=qrot(qinv(parent),[0,0,1]);
+      const delta=Math.atan2(r*Math.sin(target)-z,r*Math.cos(target)-x)-Math.atan2(across,mirror*(q[0]-p[0]));
+      const axis=qrot(qinv(parent),[0,mirror*s,mirror*c]);
       entry[1]=qmul(qaxis(axis,delta),entry[1]);
     }
   }

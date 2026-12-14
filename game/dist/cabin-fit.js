@@ -1,6 +1,7 @@
 // Rigid bodies and the pedestrians in them share these measurements. The
 // upholstery and driving camera use the same placement as the pelvis.
-import {Matrix4,Vector3} from './vendor/three.module.min.js';
+import {steeringGrip} from './hand-poses.js';
+import {Matrix4,Vector3,Quaternion} from './vendor/three.module.min.js';
 import {qmul,qinv,qaxis,qrot} from './body.js';
 import {limbFit} from './limb-fit.js';
 
@@ -79,15 +80,33 @@ export function seatDrop(profile,height,rear=false){
 
 // The rim is tilted towards the driver, then turned about its own axis.
 // Both the individual rig and the crowd use the same two contact patches.
+const rimAngle=(side,turn)=>(side==='l' ? .38:Math.PI-.38)+clamp(turn,-1.62,1.62);
 export function rimPoint(v,side,turn){
-  const a=(side==='l' ? .38:Math.PI-.38)+clamp(turn,-.92,.92);
+  const a=rimAngle(side,turn);
   return v.set(.16*Math.cos(a),.86+.16*Math.sin(a)*Math.cos(.38),.28+.16*Math.sin(a)*Math.sin(.38));
+}
+
+// The line across the knuckles (+Z of either wrist) follows the tangent,
+// including the elliptical section caused by nonuniform cabin scaling.
+function wristAtRim(side,turn,{sx,sy,sz}){
+  const sign=side==='l'?1:-1,a=rimAngle(side,turn);
+  const tangent=new Vector3(-sx*Math.sin(a),sy*Math.cos(a)*Math.cos(.38),sz*Math.cos(a)*Math.sin(.38)).normalize().multiplyScalar(sign);
+  const through=new Vector3(0,-Math.sin(.38)/sy,Math.cos(.38)/sz).normalize();
+  const palm=new Vector3().crossVectors(through,tangent);
+  const frame=new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(palm,through,tangent));
+  // Roll into the upper grip, then ease the wrists back towards
+  // the forearm as the hands pass vertically through a tight turn.
+  const roll=.22+.71*Math.sin(a)-.24*Math.cos(a)*sign;
+  const incline=.55*Math.cos(clamp(turn,-1.62,1.62)*1.12);
+  return {q:qmul(qmul(frame.toArray(),qaxis([0,0,1],roll*sign)),qaxis(X,incline)),incline};
 }
 
 export function fitCabinPose(rig,pose,profile,{height=rig.height,passenger=false,rear=false,duck=0,turn=0,grip=true,detail=true}={}){
   const arm=limbFit(rig,pose),scale=height/rig.height;
   const {sx,sy,sz}=profile,drop=seatDrop(profile,height,rear);
-  const recline=(passenger?(rear ? .182:.237):.084)-drop*(rear ? .26:.89)+duck*.104;
+  // A short driver in a tall van sits more upright to reach the upper arc.
+  const upright=Math.max(0,sy*1.76/height-1.14);
+  const recline=(passenger?(rear ? .182:.237):Math.max(-.075,.107-.38*upright))-drop*(rear ? .26:.89)+duck*.104;
   tilt(arm,rig,pose,'spine_01',X,-recline);
   tilt(arm,rig,pose,'neck_01',X,recline*.73);
   if(!passenger && turn)tilt(arm,rig,pose,'Head',Y,-turn*.145);
@@ -103,12 +122,15 @@ export function fitCabinPose(rig,pose,profile,{height=rig.height,passenger=false
     target.set(.138*sign*sx,-.256*sy-drop,reach*sz).divideScalar(scale).add(hip);
     arm.solve(joint('thigh'),joint('calf'),ankle,target,arm.frame(ankle).q,bend.set(.19*sign,1,.29));
     if(passenger || !grip)continue;
-    const hand=joint('hand'),q=arm.frame(hand).q;
+    const hand=joint('hand'),{q,incline}=wristAtRim(side,turn,profile);
+    const {rotations,offset}=steeringGrip(rig,side,incline);
+    for(const [i,bend] of rotations)pose.q[i]=bend.slice();
     rimPoint(target,side,turn);
     target.y-=.56;
     target.multiply(new Vector3(sx,sy,sz));target.y-=drop;
-    target.divideScalar(scale).add(hip).sub(new Vector3(...qrot(q,[0,.075,0])));
-    arm.solve(joint('upperarm'),joint('lowerarm'),hand,target,q,bend.set(.47*sign,-.95,-.1));
+    target.divideScalar(scale).add(hip).sub(new Vector3(...qrot(q,offset)));
+    arm.solve(joint('upperarm'),joint('lowerarm'),hand,target,q,bend.set(.19*sign,-.95,-.94));
+    arm.pronate(joint('lowerarm'),hand);
   }
   return drop;
 }

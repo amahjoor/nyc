@@ -3259,9 +3259,7 @@ function syncScene(dt,controls,fieldApproach) {
     const ridingHere=p.mode==='passenger' && car.id===p.vehicleId;
     if(driver && drawingPlayer && (ridingHere || !car.onlineDriver && car.controlled)){
       const seat=ridingHere?(car.passengerSeat||{side:-1,along:0}):null;
-      seatPlayer(playerBody,playerFitted,driver,seat,-3*(car._steering||0),p.duckAmount||0,(side,rim)=>{
-        if(side!=='r' || !phoneHand?.amount)reachWithHand(playerBody,side,gripOffset,rim);
-      });
+      seatPlayer(playerBody,playerFitted,driver,seat,-3*(car._steering||0),p.duckAmount||0,Boolean(phoneHand?.amount));
     }
     if(!car.onlineDriver && !car.controlled && occupied && mesh.visible){
       driver.localToWorld(driverSeat.set(0,.56,0));

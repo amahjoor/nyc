@@ -1,3 +1,4 @@
+import {steeringGrip} from '../dist/hand-poses.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {qrot} from '../dist/body.js';
@@ -72,20 +73,28 @@ test('the roof and sloping glass clear short and tall drivers, leaning drivers a
   }
 });
 
-test('the palms stay on the tilted rim through the steering range',()=>{
-  const {rig}=human.build({height:1.76},{detail:'near'});
-  const car=generateVehicle(designFor('Toyota','Camry',2019,'sedan'));
-  const profile=measureCabin(car.body,car.layout);
-  for(const turn of [-.82,-.4,0,.37,.79]){
-    const pose=fitPose(motion,rig,motion.sample('drive',.3));
-    const drop=fitCabinPose(rig,pose,profile,{turn});
-    const fit=limbFit(rig,pose),hip=fit.frame(rig.index.get('pelvis')).p;
-    for(const side of ['l','r']){
-      const wrist=fit.frame(rig.index.get('hand_'+side));
-      const hand=wrist.p.add(new Vector3(...qrot(wrist.q,[0,.075,0]))).sub(hip);
-      const rim=rimPoint(new Vector3(),side,turn);
-      rim.y-=.56;rim.multiply(new Vector3(profile.sx,profile.sy,profile.sz));rim.y-=drop;
-      assert.ok(hand.distanceTo(rim)<.015,'rim '+turn+' '+side+' '+hand.distanceTo(rim));
+test('both hands turn with the rim without folding the wrists or pushing the elbows through the doors',()=>{
+  const bodies=[1.55,1.76,2.02].map(height=>human.build({height},{detail:'near'}).rig);
+  for(const model of [roster[0],roster[2],roster[3],roster[4],['Ford','Transit',2020,'van']]){
+    const car=generateVehicle(designFor(...model));
+    const profile=measureCabin(car.body,car.layout);
+    for(const rig of bodies)for(const turn of [-1.62,-1.17,-.82,-.4,0,.37,.79,1.14,1.62]){
+      const pose=fitPose(motion,rig,motion.sample('drive',.3));
+      const drop=fitCabinPose(rig,pose,profile,{turn});
+      const fit=limbFit(rig,pose),hip=fit.frame(rig.index.get('pelvis')).p;
+      for(const side of ['l','r']){
+        const wrist=fit.frame(rig.index.get('hand_'+side));
+        const elbow=fit.frame(rig.index.get('lowerarm_'+side));
+        const hand=wrist.p.clone().add(new Vector3(...qrot(wrist.q,steeringGrip(rig,side).offset))).sub(hip);
+        const rim=rimPoint(new Vector3(),side,turn);
+        rim.y-=.56;rim.multiply(new Vector3(profile.sx,profile.sy,profile.sz));rim.y-=drop;
+        const where=[model[1],rig.height,turn,side].join(' ');
+        assert.ok(hand.distanceTo(rim)<.015,where+' gap '+hand.distanceTo(rim));
+        const forearm=wrist.p.clone().sub(elbow.p).normalize();
+        const flex=forearm.angleTo(new Vector3(...qrot(wrist.q,[0,1,0])));
+        assert.ok(flex<1.14,where+' wrist flexion '+flex);
+        assert.ok(elbow.p.x-hip.x+.39*profile.sx<car.layout.width-.14,where+' left door');
+      }
     }
   }
 });
