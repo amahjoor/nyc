@@ -13,6 +13,7 @@ const dishes=[
   'papaya-salad','pad-thai','green-curry','satay','tom-yum','mango-sticky-rice',
   'jollof','suya','injera','plantains','egusi','puff-puff',
   'sambusa','misir','shiro','gomen',
+  'salmon-poke','ahi-poke','edamame','sushi','nigiri','ramen',
 ];
 
 function plate(name) {

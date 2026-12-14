@@ -3,6 +3,9 @@ import {placeSeed} from './places.js';
 // House specialties, in serving order. Keys are plated servings, shared by
 // the case, ordering screen, handoff and the meal that reaches a table.
 const houses={
+  poke:     ['POKE',      'shoyu',  [8,11,9,10],['salmon-poke','ahi-poke','summer-rolls','edamame']],
+  maki:     ['SUSHI',     'shoyu',  [5,7,4,6],['sushi','nigiri','ramen']],
+  broth:    ['RAMEN',     'broth',  [6,7,4,5],['ramen','nigiri','sushi']],
   pho:      ['PHO',       'phin',   [0,3,1,2],['pho','summer-rolls','banh-mi','stir-fry']],
   baguette: ['BANH MI',   'phin',   [1,3,0,3],['banh-mi','summer-rolls','pho']],
   wok:      ['WOK',       'steam',  [2,1,0,3],['stir-fry','dumplings','scallion-pancake']],
@@ -25,6 +28,9 @@ const houses={
 // narrower regional cues for matching signs in the broad city categories.
 const signs={
   asian:[
+    [/pok[eéèē](?:$|[^a-z]|works|bar|bowl|spot|rice|town|house|fit|lab)/i,'poke'],
+    [/ramen|tonkotsu/i,'broth'],
+    [/sushi|maki\b|nigiri|sashimi|omakase/i,'maki'],
     [/banh|bahn mi|baguette|b[áa]nh m/i,'baguette'],
     [/\bph[oở]|viet|saigon|sai gon|hanoi|nha |nam \b|cyclo|lucy's|anh em/i,'pho'],
     [/dumpling|momo|bao\b|dim sum/i,'baskets'],
@@ -61,5 +67,5 @@ export function spiceHouse(place,seed){
   const sign=place.registeredName||place.name||'',pool=fallback[place.kind];
   const key=rules.find(([re])=>re.test(sign))?.[1]||pool[((seed??placeSeed(place))>>>7)%pool.length];
   const [signboard,spice,tiles,plates]=houses[key];
-  return {key,signboard,spice,tiles,plates,sheet:spice==='steam'||spice==='coffee'?19:18};
+  return {key,signboard,spice,tiles,plates,sheet:['steam','coffee','shoyu','broth'].includes(spice)?19:18};
 }

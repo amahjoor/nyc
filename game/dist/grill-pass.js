@@ -6,6 +6,7 @@ import {lunchTray} from './lunch-tray.js';
 import {squeezeBottle} from './lunch-counter.js';
 
 const tickets={
+  'salmon-poke':'SALMON','ahi-poke':'AHI','sushi':'MAKI',
   'summer-rolls':'ROLLS','stir-fry':'WOK','scallion-pancake':'PANCAKE','saag-paneer':'PANEER',
   'papaya-salad':'SOM TAM','green-curry':'CURRY','mango-sticky-rice':'MANGO','dumplings':'DUMPLING'
 };

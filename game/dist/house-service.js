@@ -147,11 +147,46 @@ function pot(f,u,v,y,r,metal){
   for(const s of [-1,1])handle(f,u+s*.88*r,v,top-.38*r,s*.21*r,.026,metal?brass:clay);
 }
 
+function bowls(f,y,soup,paper){
+  const u=.086,v=-.051,ink=soup?0x7d190e:0x113653;
+  // Nested bowls have a shared flared foot. Only the top bowl has an
+  // exposed inside. A narrow lip near each rim catches the pendant.
+  const count=paper?7:5;
+  for(let i=0;i<count;i++){
+    const z=y+i*(paper?.022:.048),last=i===count-1;
+    const rim=[[z,.073],[z+.016,.078],[z+.062,.108],[z+.09,.12]];
+    if(last)rim.push([z+.089,.114],[z+.063,.101],[z+.024,.072]);
+    f.lathe(u,v,rim,paper?0xc49566:cream,paper?3:6,16);
+    f.lathe(u,v,[[z+.078,.117],[z+.088,.122]],ink,paper?3:6,16);
+  }
+  f.lathe(-.138,-.076,[[y,.047],[y+.169,.059],[y+.177,.052]],ink,6,14);
+  for(let i=0;i<13;i++){
+    const c=Math.cos(i*2.4),s=Math.sin(i*2.4);
+    f.rod([-.138+.013*c,-.076+.014*s,y+.01],[-.138+.081*c,-.076+.073*s,y+.287+.009*(i%4)],.003,bamboo,1,.006,5);
+  }
+  // The soy cruet and covered ginger crock are separate from the place settings.
+  for(const k of [-1,1]){
+    const x=-.081+k*.083;
+    const soy=k<0;
+    if(soy){
+      f.lathe(x,.114,[[y,.046],[y+.017,.056],[y+.056,.054],[y+.149,.026]],0x28120c,10,16);
+      f.lathe(x,.114,[[y+.131,.026],[y+.149,.034],[y+.189,.026]],0xb8230e,6,14);
+      f.rod([x-.023,.114,y+.163],[x-.051,.114,y+.173],.011,0xb8230e,6,.009,8);
+    }else{
+      f.lathe(x,.114,[[y,.062],[y+.021,.078],[y+.09,.073],[y+.131,.026]],ink,6,14);
+      f.lathe(x,.114,[[y+.081,.075],[y+.089,.076]],brass,5,14);
+      f.lathe(x,.114,[[y+.125,.012],[y+.146,.018]],black,6,10);
+    }
+  }
+}
+
 export function houseService(m,t,r,crystal){
   const f=fixtureFrame(m,t),h=t.y||1.01,y=h+.023;
   f.rounded(0,0,.496,.443,.014,h,.027,black,5);
   f.rounded(0,0,.477,.427,.009,h+.014,.025,r.finish.wood,1);
   switch(r.finish.spice){
+    case 'shoyu':
+    case 'broth':bowls(f,y,r.finish.spice==='broth',r.finish.quick==='poke');break;
     case 'coffee':coffee(f,y);break;
     case 'phin':phin(f,y);break;
     case 'tiffin':

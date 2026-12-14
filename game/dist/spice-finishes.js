@@ -1,6 +1,9 @@
 // Seating, service line, floor, shade, case, trim, panelling, seat,
 // counter, walls, ceiling. The first picture is the house specialty.
 export const spiceFinishes={
+  poke:     ['diner',2,'chips','globe','#006771','#f39242','#7db5ad','#ee8745','#c39766','#eff8e8','#efeee4'],
+  maki:     ['pairs',0,'slate','pleat','#132e46','#c99451','#79532d','#1c4659','#c19762','#e5ceaf','#453329'],
+  broth:    ['rail',2,'oak','bell','#b3221a','#c08050','#6c382b','#ba442c','#874323','#f3c298','#442b22'],
   pho:      ['pairs',0,'chips','school','#186859','#cb8744','#366c68','#98461f','#c29363','#fff4dd','#fbf1d4'],
   baguette: ['rail',2,'check','bell','#e8a71c','#96442b','#49888b','#cc6032','#a76c3f','#ffdc86','#ffedc6'],
   wok:      ['diner',1,'slate','globe','#922714','#dbc698','#91301c','#b23119','#74492e','#f2dcb8','#3e3634'],

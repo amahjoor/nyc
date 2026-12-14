@@ -97,6 +97,8 @@ export const DISHES = {
   // noodle shops and banh mi counters
   'scallion-pancake': [['range/pan', 'Laying a coiled scallion pancake in a slick of hot oil', 3.5, 'turn'], ['range/pan', 'Flipping it and pressing until both sides blister', 3.5, 'turn/press'], ['board', 'Scrunching it to open the layers, cutting six wedges', 2.5, 'slice'], ['pass', 'Fanning the wedges round a dish of ginger soy', 2, 'place']],
   'stir-fry': [['board', 'Cutting bok choy, snow peas, peppers and mushrooms', 3, 'slice'], ['wok', 'Flashing garlic and ginger in a smoking wok', 2, 'stir'], ['wok', 'Tossing the vegetables hard, a ladle of stock down the side', 3.5, 'toss'], ['wok', 'Tightening the sauce with a little slurry until glossy', 2, 'stir'], ['pass', 'Sliding it onto a plate beside steamed rice', 2, 'turn']],
+  'salmon-poke': [['steam/bowl','Spooning seasoned rice into a wide bowl',2,'scoop'],['board','Dicing salmon and fanning out avocado slices',3,'slice'],['cold/bowl','Adding edamame and shredded cabbage to the bowl',2,'place'],['pass/bowl','Scattering sesame and scallions over the salmon',2,'garnish']],
+  'ahi-poke': [['board','Cutting ahi tuna and ripe mango into cubes',3,'chop'],['cold/bowl','Tossing the tuna with sesame oil and soy',2.5,'toss'],['steam/bowl','Layering the tuna over seasoned short-grain rice',2,'place'],['pass/bowl','Topping with avocado slices and strips of nori',2.5,'garnish']],
   pho: [['range/pot', 'Dunking rice noodles in boiling water in a wire basket', 2.5, 'tongs'], ['board/bowl', 'Laying raw eye-round and brisket over the noodles', 2.5, 'place'], ['steam/ladle', 'Ladling boiling beef broth over to cook the rare beef', 3.5, 'ladle'], ['pass/bowl', 'Scattering scallion, onion and cilantro, herbs on a side plate', 2.5, 'garnish']],
   'banh-mi': [['oven', 'Crisping a short baguette in the oven', 3, 'tray'], ['board', 'Splitting it, spreading mayo and pâté', 2.5, 'slice/spread'], ['board', 'Layering grilled pork, pickled carrot and daikon, cucumber', 3, 'place'], ['pass', 'Tucking in cilantro and jalapeño, wrapping it in paper', 2.5, 'garnish']],
   'summer-rolls': [['board/bowl', 'Dipping a rice paper round in warm water', 2, 'dredge'], ['board', 'Laying shrimp halves, vermicelli, lettuce and mint on it', 3.5, 'place'], ['board', 'Folding the sides in and rolling it tight and clear', 2.5, 'roll'], ['pass', 'Halving the rolls beside a dish of peanut hoisin', 2.5, 'slice']],
@@ -391,7 +393,7 @@ const TONES = {
   '#9fb86a': 'green-curry coleslaw',
   '#c9a45c': 'wonton-soup mixian matzo-ball pho ramen miso soup onion-soup baklava gulab-jamun',
   '#ece2cb': 'pizza-white alfredo hummus cheesecake cannoli tiramisu mochi chowder mushroom-soup baked-potato caprese onigiri kimbap bibimbap cone sundae soft-serve ice-cream-cup ice-cream-sandwich italian-ice cupcake',
-  '#f0876a': 'lox grilled-salmon sushi nigiri shrimp-cocktail lobster-roll',
+  '#f0876a': 'ahi-poke salmon-poke lox grilled-salmon sushi nigiri shrimp-cocktail lobster-roll',
   '#d5402b': 'lobster',
   '#b9b3a6': 'oysters moules',
   '#8e1f3a': 'borscht',

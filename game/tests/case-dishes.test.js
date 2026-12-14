@@ -13,7 +13,7 @@ const plan=skew=>planRoom({x:0,z:0,nx:0,nz:1,tx:1,tz:0,width:7,skew,
 const slot={dish:'pho',a:.2,b:3,up:1.06,face:[1,0],pitch:.36,depth:.58,seed:72};
 
 test('all display dishes preserve the overall plated serving dimensions within two millimetres',()=>{
-  assert.equal(models.size,28);
+  assert.equal(models.size,34);
   assert.ok(data.length<500000);
   for(const [key,model] of models){
     const original=servingGeometry('plate-'+key);

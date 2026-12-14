@@ -6,7 +6,7 @@ import {spiceHouse} from '../dist/spice-house.js';
 import {placeSeed} from '../dist/places.js';
 const oldMenus={asian:9,indian:10,thai:8,african:9};
 const houses={
-  asian:{'Pho 87':'pho','Bánh Mì':'baguette','Wok work':'wok','Momo':'baskets'},
+  asian:{'Poké House':'poke','Sushi City':'maki','Tonkotsu Ramen':'broth','Pho 87':'pho','Bánh Mì':'baguette','Wok work':'wok','Momo':'baskets'},
   indian:{'Dosa Delight':'dosa','Hyderabadi':'biryani','Punjabi Kitchen':'tandoor','Chai Samosa':'chaat'},
   thai:{'Zaab Zaab':'somTam','Boat noodles':'noodles','Curry House':'curry','Night Market':'market'},
   african:{'Joloff':'jollof','Brooklyn Suya':'suya','Bunna Cafe':'injera','Lagos':'egusi'}
@@ -20,7 +20,8 @@ for(const [kind,shops] of Object.entries(houses)){
       assert.equal(key,expected);
       const options=menuFor(place);
       assert.equal(options.length,8);
-      if(expected==='injera')assert.equal(options[0].name,'Injera platter');
+      const first={injera:'Injera platter',poke:'Salmon poke',maki:'Salmon roll',broth:'Ramen'};
+      if(first[expected])assert.equal(options[0].name,first[expected]);
       else assert.deepEqual(options.slice(0,3),rows.slice(0,3));
       if(x===1)for(const item of options){
         assert.equal(pantryItem(foodId(place,item))?.name,item.name);

@@ -34,6 +34,7 @@ test('every lunch plate lands on a clear, reachable worktop, including in a kitc
 
 test('small counters keep the stations their house dish needs',()=>{
   const kitchens=[
+    ['asian','Poke Bowl','cold','board','steam'],['asian','Sushi','sushi'],['asian','Ramen','range'],
     ['asian','Pho House','range'],['asian','Banh Mi','oven'],['asian','Momo','steam','wok'],
     ['indian','Dosa','flat'],['indian','Hyderabadi Biryani','steam'],['indian','Samosa','fry'],
     ['thai','Night market','grill','range'],['thai','Zaab Zaab','board'],['thai','Kati','wok'],

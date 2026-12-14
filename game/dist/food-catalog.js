@@ -15,6 +15,7 @@ const plates={
   'Beef patty':'beef-patty','Jerk chicken with rice and peas':'jerk','Oxtail':'oxtail','Curry goat':'curry-goat','Doubles':'doubles','Chicken roti':'roti','Festival':'festival',
   'Cornbread':'cornbread','Barbecue ribs with slaw':'bbq-ribs','Brisket plate':'brisket','Pulled pork sandwich':'pulled-pork','Mac and cheese':'mac-cheese','Collard greens':'collards','Banana pudding':'banana-pudding',
   'Potato knish':'knish','Pastrami on rye':'pastrami','Matzo ball soup':'matzo-ball','Corned beef Reuben':'reuben','Potato latkes':'latkes','Hot dog':'hot-dog','Half-sour pickles':'pickle-plate',
+  'Salmon poke':'salmon-poke','Ahi poke':'ahi-poke',
   'Scallion pancake':'scallion-pancake','Vegetable stir-fry':'stir-fry','Pho':'pho','Banh mi':'banh-mi','Summer rolls':'summer-rolls',
   'Misir wot':'misir','Shiro':'shiro','Gomen':'gomen','Lentil sambusa':'sambusa',
   'Fried plantains':'plantains','Jollof rice with chicken':'jollof','Suya':'suya','Egusi with fufu':'egusi','Injera platter':'injera','Meat pie':'meat-pie','Puff puff':'puff-puff',

@@ -179,6 +179,9 @@ const COUNTER_LINES={
 // Place the equipment for the first preparation before the optional units.
 // A narrow shop may have only two stations beside the pass.
 const HOUSE_LINES={
+  poke:['sandwich','pots','prep','fridge'],
+  maki:['prep','pots','fridge','fryer','stock'],
+  broth:['pots','prep','stock','fryer','fridge'],
   pho:['pots','prep','stock','wok','fridge'],
   baguette:['bake','sandwich','pots','prep','fridge'],
   baskets:['stock','wok','prep','flat','fridge'],
@@ -212,7 +215,9 @@ function counterKitchen(r,prop) {
     station(r,'spit',spit,{top:roast.h+.115});
   }
   const prep=placed.find(p=>p.name==='prep')||placed.find(p=>p.name==='sandwich');
-  if(prep && ['chinese','asian','thai','indian','latin','caribbean','african','mediterranean'].includes(kind))
+  if(prep && ['maki','broth'].includes(r.finish?.quick)){
+    onTop(r,prop,'sushiStation',prep.thing.a,prep.thing.b,.9,[0,-1],['sushi']);
+  }else if(prep && ['chinese','asian','thai','indian','latin','caribbean','african','mediterranean'].includes(kind))
     onTop(r,prop,'riceCooker',prep.to-.26,prep.thing.b-.1,.9,[0,-1],['steam']);
   if(prep && !salad && ['sandwiches','kosher'].includes(kind))onTop(r,prop,'slicer',prep.from+.3,prep.thing.b-.05,.9,[0,-1],[]);
   station(r,'board',desk,{top:1.01});

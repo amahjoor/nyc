@@ -4,7 +4,7 @@ import {roomModel} from '../dist/room-model.js';
 import {houseService} from '../dist/house-service.js';
 
 test('service sets fit the counter and share the rest of the room’s glass',()=>{
-  for(const spice of ['coffee','phin','tiffin','mortar','steam','chai','bissap','rice','pots']){
+  for(const spice of ['shoyu','broth','coffee','phin','tiffin','mortar','steam','chai','bissap','rice','pots']){
     const r={x:0,z:0,tx:1,tz:0,nx:0,nz:1,finish:{spice,wood:'#ad8f55'}};
     for(const side of [false,true]){
       const m=roomModel(r,0),glass=roomModel(r,0);
