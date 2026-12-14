@@ -178,7 +178,8 @@ function counterKitchen(r,prop) {
   const kind=r.place.kind, desk=r.things.find(t=>t.shape==='checkoutCounter'), old=take(r,t=>t.shape==='kitchenRange');
   if(!desk || !old)return;
   const bench=take(r,t=>t.shape==='packingBench'), side=desk.face?.[0]===1, compact=r.depth<5.7;
-  const want=[...(COUNTER_LINES[kind]||['flat','fryer','prep','pots','fridge'])];
+  const salad=r.finish?.salad;
+  const want=salad?['sandwich','prep','fridge','flat']:[...(COUNTER_LINES[kind]||['flat','fryer','prep','pots','fridge'])];
   if(bench)want.splice(2,0,'pack');
   const order=['fridge',...want.filter(n=>n!=='fridge' && n!=='pack'),'pack'];
   // Beside a steam line the cooking stays at its own end of the back wall.
@@ -190,11 +191,19 @@ function counterKitchen(r,prop) {
   const prep=placed.find(p=>p.name==='prep')||placed.find(p=>p.name==='sandwich');
   if(prep && ['chinese','asian','thai','indian','latin','caribbean','african'].includes(kind))
     onTop(r,prop,'riceCooker',prep.to-.26,prep.thing.b-.1,.9,[0,-1],['steam']);
-  if(prep && ['sandwiches','kosher'].includes(kind))onTop(r,prop,'slicer',prep.from+.3,prep.thing.b-.05,prep.name==='prep'?.9:.9,[0,-1],[]);
+  if(prep && !salad && ['sandwiches','kosher'].includes(kind))onTop(r,prop,'slicer',prep.from+.3,prep.thing.b-.05,.9,[0,-1],[]);
   station(r,'board',desk,{top:1.01});
   // Fountain drinks on the end of the counter away from the till, where there is counter to spare.
   const along=side?desk.d:desk.w;
-  if(['burgers','chicken','mexican','bbq','sandwiches','kosher'].includes(kind) && along>=3.4){
+  if(salad){
+    const bar=along>=3.4?desk:prep?.thing;
+    if(bar){
+      const face=bar===desk?1:-1;
+      const machine=onTop(r,prop,'blenders',bar===desk?bar.a-bar.w/2+.302:bar.a,bar.b+face*(bar.d/2-.267),bar.h,[0,face],
+        ['blender','fountain'],[.529,.512,.45]);
+      machine.more.chute={u:.117,v:.128,lip:.396,pour:.183};
+    }
+  }else if(['burgers','chicken','mexican','bbq','sandwiches','kosher'].includes(kind) && along>=3.4){
     if(side)onTop(r,prop,'sodaFountain',desk.a,desk.b+desk.d/2-.34,1.01,[-1,0],['fountain']);
     else onTop(r,prop,'sodaFountain',desk.a-desk.w/2+.3,desk.b,1.01,[0,1],['fountain']);
   }

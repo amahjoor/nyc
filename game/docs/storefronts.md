@@ -41,7 +41,7 @@ For each eligible trade the survey plans up to 32 real addresses at even interva
 | 26 | hotel | 948 | 948 | hotel | 32 | 1 | 1 |
 | 27 | italian | 938 | 987 | fine | 32 | 30 | 10 |
 | 28 | grocery | 918 | 923 | market | 32 | 4 | 8 |
-| 29 | sandwiches | 913 | 913 | takeout | 32 | 10 | 9 |
+| 29 | sandwiches | 913 | 913 | takeout | 32 | 13 | 11 |
 | 30 | dealer | 888 | 888 | – | – | – | – |
 | 31 | mediterranean | 881 | 882 | halal | 32 | 1 | 1 |
 | 32 | jewelry | 859 | 405 | jewelry | 32 | 4 | 8 |

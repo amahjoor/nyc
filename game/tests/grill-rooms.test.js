@@ -33,13 +33,14 @@ test('lunch counters keep the entrance, kitchen, register and at least one seat 
       assert.ok(Math.abs(a.a-b.a)>=(a.w+b.w)/2-.01 || Math.abs(a.b-b.b)>=(a.d+b.d)/2-.01,label);
     }
     const photos=wallPhotos(r);
-    assert.equal(photos.sheet,16);
+    assert.equal(photos.sheet,f.salad?17:16);
+    if(f.salad)assert.ok(r.things.some(t=>t.more?.chute),label);
     for(const p of photos.prints)assert.ok(p.b-p.h/2>(p.side===1?1.86:0)&&p.b+p.h/2<r.depth,label);
     assert.ok(r.board?.lines.length,label);
     for(const t of r.things.filter(t=>t.shape==='exhaustHood'))assert.ok(t.b-t.d/2>r.board.b,label);
 
     const desk=r.things.find(t=>t.shape==='checkoutCounter');
-    const stock=r.things.filter(t=>['orderPass','pickupSupplies','sodaFountain','shakeMixer','register'].includes(t.shape) && t.y===desk.h);
+    const stock=r.things.filter(t=>['orderPass','pickupSupplies','sodaFountain','shakeMixer','blenders','register'].includes(t.shape) && t.y===desk.h);
     assert.equal(stock.filter(t=>t.shape==='orderPass').length,1,label);
     assert.equal(stock.filter(t=>t.shape==='pickupSupplies').length,1,label);
     for(const t of stock){

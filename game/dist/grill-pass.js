@@ -1,3 +1,4 @@
+import {saladBowl,pressedJuice} from './salad-bowl.js';
 import {fixtureFrame} from './room-model.js';
 import {signLine} from './sign-line.js';
 import {lunchTray} from './lunch-tray.js';
@@ -89,13 +90,16 @@ export function grillPass(m,t,room,glass){
       for(const k of [-1,1])box(u,k*.088,.347,.009,.016,deck,black,5);
       for(let k=-5;k<=5;k++)rod([u+k*.032,-.118,deck+.019],[u+k*.032,.132,deck+.019],.004,steel);
     }
-    if(trays)lunchTray(m,f,kind,u,.018,deck+(rack?.023:0),seed,style.feature);
+    if(style.salad){
+      if(trays)saladBowl(m,f,u,.017,deck,seed,style.salad==='blue'?'blue':'kraft');
+      else pressedJuice(f,u,.014,deck,seed);
+    }else if(trays)lunchTray(m,f,kind,u,.018,deck+(rack?.023:0),seed,style.feature);
     else stock(m,f,kind,u,deck);
     // Low ticket rails face the line, clear of the food silhouette.
     box(u,front-.021,.146,.018,.059,deck,black,5);
     box(u,front-.011,.136,.005,.051,deck+.005,ivory,3);
     const number=String(100+seed%900);
-    const label=trays?number:kind==='burgers'?'MALT':hot?'SAUCE':'DILL';
+    const label=trays?number:style.salad?'JUICE':kind==='burgers'?'MALT':hot?'SAUCE':'DILL';
     signLine(m,f,label,u,front-.007,deck+.016,.117,.028,black);
     if(!trays)continue;
     const x=u-.097;

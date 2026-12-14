@@ -1,3 +1,4 @@
+import {juicePress} from './juice-press.js';
 import {fixtureFrame} from './room-model.js';
 import {hangingLamp} from './room-lamps.js';
 import {signLine} from './sign-line.js';
@@ -7,6 +8,7 @@ import {grillPass} from './grill-pass.js';
 
 const iron=0x292722,steel=0xaeb7b7,white=0xfff0ce,dark=0x512e1d;
 const shopSigns={
+  bowlClub:'BOWLS',chopped:'CHOPPED',sprout:'PLANT BAR',
   heros:'HEROES',garden:'FRESH',press:'PANINI',soda:'LUNCH',
   carvers:'PASTRAMI',knish:'KNISH',fountain:'DELI',wings:'WINGS',crispy:'CHICKEN',hotBird:'HOT CHICKEN',
   smash:'BURGERS',malt:'MALTS',driveIn:'BURGERS',smokehouse:'SMOKEHOUSE',ribShack:'SLOW SMOKE',soul:'BBQ'
@@ -88,6 +90,7 @@ export function grillFixture(m,t,r,crystal){
       grillPass(m,t,r,crystal);
       break;
     case 'pickupSupplies':carryout(m,t,r);break;
+    case 'blenders':if(!t.more?.chute)return false;juicePress(m,t,r,crystal);break;
     case 'tableSupplies':condiments(m,t,r);break;
     case 'table':counterTable(m,t,r,condiments);break;
     default:return false;

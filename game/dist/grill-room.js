@@ -1,3 +1,4 @@
+import {saladCounter} from './salad-menu.js';
 import {counterSeats} from './counter-seats.js';
 
 // A house controls the service line, counter stock and seating as well as
@@ -13,6 +14,9 @@ const houses={
   // seating, side line, floor, light fixture, enamel, edging, panelling, chairs, worktop, walls, ceiling, menu tile
   heros:     ['pairs',2,'chips','school','#125348','#c69746','#b3ccac','#973b2a','#d1b17e','#fff1da','#f5eddc',0],
   garden:    ['rail',1,'stone','drum','#345b37','#847242','#bbc19d','#608358','#c9a675','#f3ecdf','#f4eddf',0],
+  bowlClub:  ['pairs',2,'stone','drum','#135c87','#7db8cc','#94b0a8','#55869a','#d1ab81','#fffaef','#f0f0e7',0],
+  chopped:   ['booth',1,'chips','bell','#23543a','#d0a257','#598167','#ca5d2d','#ae895f','#e7dec8','#48493e',4],
+  sprout:    ['pairs',0,'oak','pleat','#6a3136','#c28045','#778450','#65946a','#c69669','#f1ebcd','#fff4d6',5],
   press:     ['booth',0,'oak','bell','#923723','#cb9347','#684839','#365740','#be8855','#e9cc91','#604433',0],
   soda:      ['diner',0,'check','globe','#753e31','#c9b481','#b56b59','#b2392a','#f3d7a4','#f9eccc','#ecdfc6',1],
   carvers:   ['diner',2,'chips','school','#782622','#b28c44','#664634','#923328','#cfa975','#fce8c6','#f4e5c7',2],
@@ -85,19 +89,21 @@ function stock(r,desk,prop){
 }
 
 export function grillRoom(r){
-  const quick=identity(r.place,r.seed);
+  const salad=saladCounter(r.place);
+  const quick=salad?({blue:'bowlClub',plant:'sprout',chopped:'chopped',market:'garden'})[salad]:identity(r.place,r.seed);
   if(!quick)return;
   const [setting,service,paving,lamp,feature,accent,lower,seat,wood,wall,ceiling,cover]=houses[quick];
   const variant=(r.seed>>>15)%3,fast=setting==='rail',compact=r.depth<5.7;
   const kind=r.place.kind,brisket=kind==='bbq',brick=brisket||quick==='press'||quick==='wings';
   const aisle=service>0 && (service===2||variant===1) && r.depth>=7.4 && r.width>=5.18;
   const deskWidth=kind==='burgers'?4.30:fast?3.216+variant*.31:3.742+variant*.191;
+  const tiles=salad?(variant===1?[0,7,2,3]:variant===2?[1,4,5,7]:[6,0,1,5]):prints[kind];
   r.wall=wall;
   r.floor=paving==='oak'?'#805737':paving==='slate'?'#6e6962':'#bcb4a1';
   r.light={color:brick?0xffcd98:fast?0xfff1d6:0xffe7bc,power:brick?55:fast?72:64,
     height:brick?2.394:2.511,recessed:!brick,ceiling};
-  Object.assign(r.finish,{quick,variant,setting,feature,accent,seat,wood,lower,lamp,tiles:prints[kind],
-    sheet:16,prints:[],cover:[cover],floor:paving==='oak'?'wood':'tile',paving,fast,brick,seed:r.seed,
+  Object.assign(r.finish,{quick,variant,setting,feature,accent,seat,wood,lower,lamp,tiles,salad,
+    sheet:salad?17:16,prints:[],cover:[salad&&variant===2?7:cover],floor:paving==='oak'?'wood':'tile',paving,fast,brick,seed:r.seed,
     entryDepth:compact?0:.97,entry:'stone'});
   return {aisle,run:1.974,deskB:2.61,deskWidth,stock,serve:counterSeats,trim:feature,brass:accent,
     inset:compact?1.59:brisket?2.987:2.822+variant*.094,pitch:fast?1.867:2.017+variant*.041};
