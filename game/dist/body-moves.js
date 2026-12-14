@@ -1,3 +1,4 @@
+import { DOOR_TIME } from './car-door.js';
 import { meleeMoves } from './melee-moves.js';
 import { writeBasketballMoves } from './basketball-motion.js';
 import { qrot } from './body.js';
@@ -312,22 +313,27 @@ export function writeMovements(motion) {
     [1.06, { '+spine_01': ['x', 34], thigh_r: ['x', -92], calf_r: ['x', 104], thigh_l: ['x', -70], calf_l: ['x', 100], upperarm_l: ['z', -58, 'y', -30], lowerarm_l: ['y', -30], upperarm_r: ['z', 58, 'y', 30], lowerarm_r: ['y', 30], pelvis: [0, -.36, 0] }],
     [1.3, {}],
   ] });
-  // A hand to a car door, and the pull that opens it.
-  motion.define('door', { seconds: .5, base: 'idle', keys: [
+  // The fitted pass takes over as the hand reaches a measured handle.
+  // Keep the same clock for rigs playing only the written movement.
+  const duck = { '+spine_01': ['x', 38], '+Head': ['x', 14], thigh_r: ['x', -78, 'z', -14], calf_r: ['x', 82], thigh_l: ['x', -30], calf_l: ['x', 62], upperarm_r: ['z', 50, 'y', 55], lowerarm_r: ['y', 40], pelvis: [-.08, -.3, .05] };
+  const inSeat = { ...duck, pelvis: [-.3, -.42, .1], thigh_l: ['x', -80], calf_l: ['x', 80] };
+  motion.define('door', { seconds: DOOR_TIME.door, base: 'idle', keys: [
     [0, {}], [.22, { upperarm_r: ['z', 52, 'y', 58], lowerarm_r: ['y', 22], '+spine_01': ['x', 10, 'y', -8] }],
     [.5, { upperarm_r: ['z', 62, 'y', 20], lowerarm_r: ['y', 78], '+spine_01': ['x', 4, 'y', -16], pelvis: [0, 0, -.04] }],
+    [.84, duck], [DOOR_TIME.door, inSeat],
   ] });
   // Ducking in under the roof and onto the seat; and the same backwards for getting out.
-  const duck = { '+spine_01': ['x', 38], '+Head': ['x', 14], thigh_r: ['x', -78, 'z', -14], calf_r: ['x', 82], thigh_l: ['x', -30], calf_l: ['x', 62], upperarm_r: ['z', 50, 'y', 55], lowerarm_r: ['y', 40], pelvis: [-.08, -.3, .05] };
-  motion.define('getIn', { seconds: .7, base: 'idle', keys: [[0, {}], [.32, duck], [.7, { ...duck, pelvis: [-.3, -.42, .1], thigh_l: ['x', -80], calf_l: ['x', 80] }]] });
-  motion.define('getOut', { seconds: .6, base: 'idle', keys: [[0, { ...duck, pelvis: [-.2, -.4, .05], thigh_l: ['x', -80], calf_l: ['x', 80] }], [.3, duck], [.6, {}]] });
+  motion.define('getIn', { seconds: .7, base: 'idle', keys: [[0, {}], [.32, duck], [.7, inSeat]] });
+  motion.define('getOut', { seconds: DOOR_TIME.getOut, base: 'idle', keys: [
+    [0, inSeat], [.54, duck], [DOOR_TIME.getOut, {}],
+  ] });
   // Taking a car from the person driving it: both hands in, then hauled out and thrown down behind.
-  motion.define('carjack', { seconds: 1.15, base: 'idle', keys: [
+  motion.define('carjack', { seconds: DOOR_TIME.carjack, base: 'idle', keys: [
     [0, {}],
     [.24, { upperarm_r: ['z', 30, 'y', 72], lowerarm_r: ['y', 30], upperarm_l: ['z', -30, 'y', -72], lowerarm_l: ['y', -30], '+spine_01': ['x', 22], '+thigh_l': ['x', -24], '+calf_l': ['x', 30], pelvis: [0, -.06, .1], ...fist('l'), ...fist('r') }],
     [.5, { upperarm_r: ['z', 50, 'y', 30], lowerarm_r: ['y', 105], upperarm_l: ['z', -50, 'y', -30], lowerarm_l: ['y', -105], '+spine_01': ['x', -4, 'y', 28], '+thigh_r': ['x', 22], '+calf_r': ['x', 30], pelvis: [0, -.08, -.14], ...fist('l'), ...fist('r') }],
     [.78, { upperarm_r: ['z', 40, 'y', 62], lowerarm_r: ['y', 25], upperarm_l: ['z', -22, 'y', 10], lowerarm_l: ['y', -30], '+spine_01': ['x', 12, 'y', 62], '+hips': ['y', 22], '+thigh_r': ['x', 20], '+calf_r': ['x', 26], pelvis: [.06, -.1, -.1] }],
-    [1.15, {}],
+    [1.15, {}], [1.40, duck], [DOOR_TIME.carjack, inSeat],
   ] });
   // Being hauled out of a seat and thrown down.
   motion.define('thrown', { seconds: .9, base: 'hitChest', baseTime: .15, keys: [
@@ -336,13 +342,13 @@ export function writeMovements(motion) {
     [.9, { hips: ['x', 80], '+spine_01': ['x', 6], thigh_l: ['x', -10], calf_l: ['x', 20], thigh_r: ['x', 6], calf_r: ['x', 30], upperarm_l: ['z', 40, 'y', -30], lowerarm_l: ['y', -60], upperarm_r: ['z', -40, 'y', 30], lowerarm_r: ['y', 60], '+Head': ['x', -30], pelvis: [0, -.78, .1] }],
   ] });
   // Breaking into a locked car: an elbow through the glass, then a reach inside for the latch.
-  motion.define('breakIn', { seconds: 1.25, base: 'idle', keys: [
+  motion.define('breakIn', { seconds: DOOR_TIME.breakIn, base: 'idle', keys: [
     [0, {}],
     [.3, { '+spine_02': ['y', -38], '+hips': ['y', -14], upperarm_r: ['z', 14, 'y', -30], lowerarm_r: ['y', 142], ...fist('r'), '+Head': ['y', 30] }],
     [.43, { '+spine_02': ['y', 34], '+hips': ['y', 14], upperarm_r: ['z', 6, 'y', 72], lowerarm_r: ['y', 142], ...fist('r'), '+spine_01': ['x', 10], pelvis: [0, -.03, .08] }],
     [.6, { '+spine_02': ['y', 26], upperarm_r: ['z', 10, 'y', 55], lowerarm_r: ['y', 130], ...fist('r'), '+spine_01': ['x', 8], pelvis: [0, -.03, .06] }],
     [.9, { '+spine_01': ['x', 24], upperarm_r: ['z', 58, 'y', 78], lowerarm_r: ['y', 18], pelvis: [0, -.06, .1] }],
-    [1.25, {}],
+    [1.25, duck], [DOOR_TIME.breakIn, inSeat],
   ] });
   // Hands up.
   const up = { upperarm_l: ['z', 8, 'y', -12], lowerarm_l: ['z', 82], upperarm_r: ['z', -8, 'y', 12], lowerarm_r: ['z', -82], '+spine_02': ['x', -4] };

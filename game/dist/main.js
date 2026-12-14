@@ -78,6 +78,7 @@ import { createStreetScans } from './street-scans.js';
 import { fittedLook, ownedWearables, wearing } from './shop-stock.js';
 import { loadPerson, savePerson } from './human-designs.js';
 import { beforeDrop } from './drop-pose.js';
+import { fitDoorPose, doorwayRoot } from './car-door-pose.js';
 import { fitCarExit } from './exit-pose.js';
 import { fitFallPose } from './fall-pose.js';
 import { createMotion, createAnimator, fitPose, gripOffsetFor } from './body-motion.js';
@@ -2201,11 +2202,15 @@ function showPlayer(dt,p,floor,eyeView,riding) {
   if(p.swing>0 && (sim.meleeAction!==playerSeen.action || p.swing>playerSeen.swing+.1))animator.punch(Math.abs(p.speed)>1.2,p.swingClip);
   playerSeen.action=sim.meleeAction;
   playerSeen.swing=p.swing||0;
-  const entering = ['door','breakIn','carjack'].includes(p.move?.kind);
+  const access=p.move?.access;
   const exiting=p.move?.kind==='bail';
-  const move = exiting || p.move?.approach?.length ? null : entering && p.move.t >= p.move.T-.20 ? 'getIn' : p.move?.clip || p.move?.kind || null;
+  const reaching=access && (p.move.kind==='door' || access.exit);
+  const move = exiting || p.move?.approach?.length || reaching ? null : p.move?.clip || p.move?.kind || null;
   const traversing=move==='climb'||move==='vault';
-  if(move&&!traversing&&move!==playerSeen.move)animator.play(move,{fadeIn:.08,fadeOut:.18});
+  if(move&&!traversing&&move!==playerSeen.move){
+    const rate=move==='getOut'?moves.clip(move).seconds/p.move.T:1;
+    animator.play(move,{rate,fadeIn:.08,fadeOut:.18});
+  }
   playerSeen.move=move;
   const impact=playerSeen.grounded===false&&p.grounded!==false?-playerSeen.vy:0;
   playerSeen.grounded=p.grounded!==false;if(p.grounded===false)playerSeen.vy=p.vy||0;
@@ -2220,10 +2225,10 @@ function showPlayer(dt,p,floor,eyeView,riding) {
   if(armed&&(p.reloading||0)>playerSeen.reloading+.5)animator.play('reload',{rate:1.25,upperOnly:true,fadeIn:.1,fadeOut:.2});
   playerSeen.fired=p.firedAt||0;playerSeen.reloading=p.reloading||0;
   if(playerGun)playerGun.visible=armed && (!eyeView || ownBody && !striking);
-  const striding = p.mode === 'walk' && p.grounded && !p.move && !p.reaction && !p.water &&
+  const striding = p.mode === 'walk' && p.grounded && (!p.move || access && (access.motion?.u??0)<.21) && !p.reaction && !p.water &&
     !held && !seat && !take && !striking && !p.slide && !armed;
   const pose = animator.update(dt, {
-    walkStyle: p.walkStyle, speed: p.mode === 'walk' ? (seat?.stepSpeed ?? p.speed) : 0,
+    walkStyle: p.walkStyle, speed: p.mode === 'walk' ? (access && !p.move.approach?.length?0:seat?.stepSpeed ?? p.speed) : 0,
     strideScale: playerBody.rig.stride, strideEffort: striding ? p : null,
     grounded: riding || traversing || exiting || p.grounded, vy: p.vy, sliding: (p.slide || 0) > 0, impact,
     jump:p.mode==='walk' && !held && !p.move && !p.reaction && !p.water && !seat && !striking && !armed,
@@ -2338,6 +2343,10 @@ function showPlayer(dt,p,floor,eyeView,riding) {
     time:sim.elapsed,lift:Math.min(1,lift*1.12),tilt:THREE.MathUtils.smoothstep(lift,.89,1),
     seated:Boolean(seat),motion:Math.min(1,p.speed/1.25)
   });
+  if(access && !ending && !p.move.approach?.length){
+    const car=sim.cars.find(c=>c.id===p.move.car);
+    fitDoorPose(moves,playerBody.rig,playerFitted,p.move,sim.elapsed,-3*(car?._steering||0),clamp((car?.y??floor)-floor,-.2,.2));
+  }
   playerBody.pose(playerFitted);
   fitStrikeContact(playerBody,sim.meleeAction);
   if(grabbedPerson){
@@ -3214,7 +3223,8 @@ function syncScene(dt,controls,fieldApproach) {
     let mesh=carModels.get(car.id);
     const loaded=vehicleMeshes.forCar(car,car.controlled || Math.hypot(car.x-p.x,car.z-p.z)<14);
     // Keep the same body under load if a higher-detail model finishes streaming.
-    const supporting=p.move?.support?.id===car.id || p.standing?.id===car.id;
+    const atDoor=p.move?.access && p.move.car===car.id;
+    const supporting=p.move?.support?.id===car.id || p.standing?.id===car.id || atDoor;
     const model=supporting && mesh ? mesh.userData.model : loaded;
     if(!model){
       if(mesh){scene.remove(mesh);carModels.delete(car.id);}
@@ -3237,6 +3247,7 @@ function syncScene(dt,controls,fieldApproach) {
       rain:gfx.state.rain,clock:gfx.clock,night:gfx.state.sunElevation<0,street:$('street-name').textContent,
       roads:sim.city.roads,route:activeRoute,guidance:routeGuidance,
     } : null);
+    if(playerBody?.mesh.visible && atDoor)doorwayRoot(playerBody.mesh,p.move,mesh.userData.detail);
     if(playerBody?.mesh.visible && p.move?.support?.id===car.id){
       fitVehicleHands(playerBody,p,mesh);
       fitVehicleFeet(playerBody,p,car);

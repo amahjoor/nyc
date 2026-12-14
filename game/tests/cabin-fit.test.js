@@ -1,3 +1,6 @@
+import {doorMotion,DOOR_TIME} from '../dist/car-door.js';
+import {doorFrame,doorGrip} from '../dist/door-hardware.js';
+import {fitDoorPose} from '../dist/car-door-pose.js';
 import {steeringGrip} from '../dist/hand-poses.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -95,6 +98,60 @@ test('both hands turn with the rim without folding the wrists or pushing the elb
         assert.ok(flex<1.14,where+' wrist flexion '+flex);
         assert.ok(elbow.p.x-hip.x+.39*profile.sx<car.layout.width-.14,where+' left door');
       }
+    }
+  }
+});
+
+test('a driver reaches both pulls, clears the rocker and ducks through the open panel',()=>{
+  const up=new Vector3(0,1,0);
+  const bodies=[1.55,1.76,2.02].map(height=>human.build({height},{detail:'near'}).rig);
+  for(const model of [roster[0],roster[2],['Toyota','Sienna',2022,'minivan'],['Ford','F-250',2022,'pickup']]){
+    const car=generateVehicle(designFor(...model)),cabin=measureCabin(car.body,car.layout);
+    const carDetail=()=>({...car.layout,driver:{userData:{cabin}}});
+    for(const rig of bodies)for(const side of [-1,1])for(const exit of [false,true]){
+      const f=doorFrame({carDetail},{},side);
+      const kind=exit?'getOut':'door',T=DOOR_TIME[kind]+f.cross;
+      const move={access:f,kind,T};
+      Object.assign(f,{exit,end:{x:2.2*side,z:0},angle:side*(exit?1.52:-1.18),start:{x:1.78*side,z:-.64}});
+      const crossed=new Set();
+      for(let i=0;i<=40;i++){
+        const u=i/40;
+        move.t=exit?T-u*DOOR_TIME.getOut:u*DOOR_TIME.door;
+        const m=doorMotion(move),pose=fitPose(motion,rig,motion.sample('idle',0));
+        fitDoorPose(motion,rig,pose,move,0);
+        const frame=limbFit(rig,pose);
+        const at=(name,offset)=>{
+          const {p,q}=frame.frame(rig.index.get(name));
+          if(offset)p.add(new Vector3(...qrot(q,offset)));
+          return p.applyAxisAngle(up,m.yaw).add(new Vector3(m.x,0,m.z));
+        };
+        const label=[model[1],rig.height,side,kind,u].join(' ');
+        if(u===.2 || u===.6){
+          const hand=side*(u<.5 && exit?-1:1)>0?'l':'r';
+          const grip=at('hand_'+hand,steeringGrip(rig,hand).offset);
+          const error=grip.distanceTo(doorGrip(f,m.open,u>.5));
+          assert.ok(error<.046,label+' pull gap '+error);
+        }
+        const head=at('Head');
+        if(Math.abs(side*head.x-f.w)<.11){
+          crossed.add('head');
+          assert.ok(head.z>f.latch+.08 && head.z<f.hinge-.065,label+' doorway');
+          assert.ok(head.y+.192*rig.height/1.76<f.h,label+' header');
+        }
+        for(const suffix of ['l','r']){
+          const foot=at('foot_'+suffix);
+          if(Math.abs(side*foot.x-f.w)<.075){
+            crossed.add(suffix);
+            assert.ok(foot.y>f.h*.19+.095*rig.height/1.76,label+' rocker');
+          }
+          const knee=at('calf_'+suffix);
+          const x=side*knee.x-f.w,z=f.hinge-knee.z;
+          const sin=Math.sin(1.08*m.open),cos=Math.cos(1.08*m.open);
+          const d=Math.max(0,Math.min(x*sin+z*cos,f.hinge-f.latch));
+          assert.ok(Math.hypot(x-sin*d,z-cos*d)>.065,label+' knee');
+        }
+      }
+      assert.equal(crossed.size,3,model[1]+' both feet and head pass through the opening');
     }
   }
 });
