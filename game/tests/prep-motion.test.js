@@ -27,6 +27,57 @@ test('menu items select the actual working sequence even on a shared fixture',()
   assert.deepEqual(actions('sushi'),['spread','place','roll','slice','place']);
 });
 
+test('the juice press stays under the pusher across both service sides and staff heights',()=>{
+  const faces=new Set();
+  for(const width of [4.3,7])for(const skew of [-.54,.54])for(const tx of [-1,1]){
+    const x=2,z=-11;
+    const room=planRoom({x,z,tx,tz:0,nx:0,nz:1,width,skew,place:{kind:'sandwiches',name:'Chopt',x,z}});
+    const device=room.things.find(t=>t.shape==='blenders');
+    const {u,v,lip}=device.more.chute,[fa,fb]=device.face;
+    faces.add(fb);
+    const [X,Z]=roomPoint(room,device.a+fb*u+fa*v,device.b-fa*u+fb*v);
+    const spot=room.staff.find(s=>s.checkout);
+    const [a,b]=roomPoint(room,spot.a,spot.b),actor={x:a,z:b,y:0,spot};
+    const visit={view:{floor:0,plan:room},room};
+    let fed=false,poured=false;
+    for(const task of workSteps(visit,actor,{name:'Green juice'})){
+      if(fed)assert.ok(!task.point,'the pour uses the pressing stance');
+      if(task.point)[actor.x,actor.z]=roomPoint(room,task.point.a,task.point.b);
+      const work=actor.preparation;
+      if(work?.action==='pour'){
+        const yaw=Math.atan2(work.x-actor.x,work.z-actor.z);
+        const mat=new Matrix4().makeRotationY(yaw).setPosition(actor.x,0,actor.z);
+        const rig=createRig(meta,{height:1.51});
+        for(const p of [.16,.51,.91]){
+          task.time=(1-p)*work.duration;
+          const pose=fitPose(motion,rig,motion.sample('idle',p));
+          const tools=fitPrepHands(rig,pose,work,mat);
+          const jug=tools.find(t=>t.tool==='prepJug'),cup=tools.find(t=>t.tool.startsWith('drink'));
+          for(const t of [jug,cup])assert.ok(Math.hypot(t.point.x-X,t.point.z-Z)>.17);
+        }
+        poured=true;
+      }
+      if(!work?.chute)continue;
+      fed=true;
+      const yaw=Math.atan2(work.x-actor.x,work.z-actor.z);
+      const mat=new Matrix4().makeRotationY(yaw).setPosition(actor.x,0,actor.z);
+      for(const height of [1.51,1.89]){
+        const rig=createRig(meta,{height});
+        for(const p of [.055,.257,.5,.887]){
+          task.time=(1-p)*work.duration;
+          const pose=fitPose(motion,rig,motion.sample('idle',p));
+          const tool=fitPrepHands(rig,pose,work,mat).find(v=>v.tool==='prepPusher');
+          const tip=new Vector3(0,-.094,0).applyQuaternion(tool.rotation).add(tool.point);
+          const y=device.y+lip-.012-.065*Math.sin(p*Math.PI);
+          assert.ok(Math.hypot(X-tip.x,Z-tip.z,y-tip.y)<.005);
+        }
+      }
+    }
+    assert.ok(fed && poured);
+  }
+  assert.equal(faces.size,2);
+});
+
 test('a scoop leaves the cold well in the dipper and stays on the cone or in the moving cup',()=>{
   const world=new Matrix4().makeRotationY(2.134).setPosition(13,4,999);
   for(const height of [1.51,1.72,1.92])for(const gap of [.395,.493,.57,.668]){

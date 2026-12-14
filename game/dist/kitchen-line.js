@@ -123,6 +123,18 @@ function workPoint(station,action,actor,view){
   }else if(thing.shape==='draftTaps'){
     u=['tap','topOff','settle'].includes(action)?0:width/2+.12;
     v=.06;y=thing.y;
+  }else if(thing.more?.chute){
+    const c=thing.more.chute;
+    if(action==='juice'){
+      // The pusher finishes 94 mm below its grip. Start it just inside
+      // the lip and let the hand push down from there over the stroke.
+      u=c.u;v=c.v;y=thing.y+c.lip+.094-.248-.012;
+    }else{
+      // Lift the glass and pitcher clear of the rim, on the staff side
+      // of the press. Keep the same stance and heading on a skewed lot.
+      const pull=side*c.pour;
+      u=c.u-pull*(view.plan.skew||0);v=c.v+pull;y=thing.y+.118;
+    }
   }else if(thing.shape==='blenders' && action==='blend'){
     u=-width*.22;v=0;y=thing.y;
   }
@@ -154,6 +166,7 @@ function startWork(v,worker,station,step,action,duration,phase,item,level=[0,1])
   const preparingDrink=!!drinkStyle(typeof item==='string'?item:item?.preparation||item?.name);
   const work={task,duration,action,x,z,y:(v.view.floor||0)+spot.y,ware,cup:cup==='drink-boba'?'drink-boba-open':preparingDrink?cup:'cup',
     level,drink:preparingDrink,pack:preparingDrink && /soda-can|soda-bottle|water|ginger-beer|soju|drink-wine$/.test(cup)?cup:null,station:station.thing.shape};
+  if(action==='juice' && station.thing.more?.chute)work.chute=true;
   worker.preparation=work;v.preparing=worker;
   if(v.pie && (step.at==='case'||step.at==='oven'||step.at==='pass')){
     work.stage=step.at;work.slice=v.pie.slice;
@@ -226,8 +239,10 @@ export function* workSteps(v,worker,item,{kinds=null,label=voice(worker)}={}) {
         const [fa,fb]=spot.face;
         // Centre the worker in the lane. Keep space between the apron and
         // the handle when the blade extends through the oven opening.
-        const cold=station.thing.shape==='gelatoWell' && action==='scoop';
-        const reach=cold?.51:v.pie && step.at==='oven'?.59:v.pie && step.at==='case'?.666:.39;
+        const chute=station.thing.more?.chute;
+        const cold=chute || station.thing.shape==='gelatoWell' && action==='scoop';
+        const reach=chute ? .424-(action==='juice'?0:chute.pour):cold?.51:
+          v.pie && step.at==='oven'?.59:v.pie && step.at==='case'?.666:.39;
         const desired={a:spot.a+fa*reach,b:spot.b+fb*reach};
         if(cold)desired.a-=fb*(v.room.skew||0)*reach;
         const aisle=shopAisle(v.view),node=aisle.nearest(desired);

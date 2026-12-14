@@ -94,7 +94,7 @@ export const techniques={
     hand(.025,.056,-.011-.089*(1-a.arch),'wrap',a.cup),
     hand(-.086,.31,-.099+.032*smooth(a.p*3),'point')):pair(holder(.066,a.cup),hand(.073,.149-.025*a.arch,-.01,'support')),
   blend:a=>pair(hand(0,a.blender?.427:.236,0,'support'),hand(-.035,.071,-.105,'point')),
-  juice:a=>pair(hand(.072,.14,-.02,'support'),hand(0,.248-.065*a.arch,.005,'wrap','prepPusher')),
+  juice:a=>pair(hand(.072,.14,-.02,'support'),hand(0,.248-.065*a.arch,a.chute?0:.005,'wrap','prepPusher')),
   crank:a=>pair(rim(.10),hand(-.084,.15+.046*a.cos,-.032+.046*a.wave,'wrap'))
 };
 const wareHeight={pot:.15,bowl:.085,ladle:.08,wok:.085,tray:.035,pan:.073,cup:.13,board:.023,basket:.12};
@@ -157,7 +157,7 @@ export function prepHands(work){
   if(work.frozen)return iceHands(work,p).hands;
   const arch=Math.sin(Math.PI*p);
   return techniques[work.action]({p,arch,wave:Math.sin(angle),cos:Math.cos(angle),lift:(1-Math.cos(angle))*.5,
-    height:wareHeight[work.ware]??.025,press:work.station==='teaSealer',drink:work.drink,blender:work.station==='blenders',cup:work.cup,pack:work.pack});
+    height:wareHeight[work.ware]??.025,press:work.station==='teaSealer',chute:work.chute,drink:work.drink,blender:work.station==='blenders',cup:work.cup,pack:work.pack});
 }
 
 // Fit the grip centre, not the wrist joint, to each target. Return actual
@@ -213,9 +213,14 @@ export function fitPrepHands(rig,pose,work,matrix){
   // Hinge at the waist to keep a tall worker's elbows bent above a low board.
   const spine=rig.index.get('spine_01'),parent=frame(rig.bones[spine].parent).q;
   const stretch=ice?Math.max(0,hands.r.z)*.78/scale:0;
-  const reach=anchor.z-(work.slice?.167/scale:0)+stretch;
+  const overhead=work.chute?clamp((anchor.y+hands.r.y/scale-1.39*rig.scale)*5):0;
+  const reach=anchor.z-(work.slice?.167/scale:0)+stretch+overhead*.135;
   const lean=clamp((reach-.39)*2.69+(1.11-anchor.y)*.91)*(work.slice?.212:.434)*engage;
-  pose.q[spine]=qmul(qmul(qmul(qinv(parent),qaxis([1,0,0],lean)),parent),pose.q[spine]);
+  // Turn the right shoulder toward the press as the hand rises to its
+  // feed tube, even for shorter workers at a metre-high counter.
+  let upper=qaxis([1,0,0],lean);
+  if(overhead)upper=qmul(qaxis([0,1,0],.273*overhead*engage),upper);
+  pose.q[spine]=qmul(qmul(qmul(qinv(parent),upper),parent),pose.q[spine]);
   // Drop the gaze to the contact. On the walk between stations the
   // carrier looks ahead over the blade, then back to the next surface.
   const look=carrying?.069:Math.min(.431,Math.max(.061,.638*(1.57*rig.scale-anchor.y)-lean*.54));
@@ -258,7 +263,9 @@ export function fitPrepHands(rig,pose,work,matrix){
     const clav=id('clavicle');
     const extension=smooth((anchor.z+(work.slice||ice?h.z/scale:0)-.395*rig.scale)/(.286*rig.scale))*engage;
     const basis=frame(rig.bones[clav].parent).q;
-    const push=qaxis([0,1,0],-sign*.417*extension);
+    const press=side==='r'?overhead*engage:0;
+    let push=qaxis([0,1,0],-sign*.417*Math.max(extension,press));
+    if(press)push=qmul(push,qaxis([0,0,1],sign*.247*press));
     pose.q[clav]=qmul(qmul(qmul(qinv(basis),push),basis),pose.q[clav]);
     const tilt=new Quaternion().setFromEuler(new Euler(h.pitch,0,h.tilt));
     const target=anchor.clone().add(new Vector3(h.x,h.y,h.z).divideScalar(scale));
