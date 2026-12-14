@@ -1,4 +1,5 @@
 import * as THREE from './vendor/three.module.min.js';
+import { facadeFinish } from './facade-finish.js';
 import { builder } from './metalwork.js';
 import { streetClear } from './street-bays.js';
 
@@ -66,8 +67,7 @@ export function ironColumn() {
 
 export function createFoundry() {
   let column;
-  const paint = new THREE.MeshStandardMaterial({vertexColors:true,roughness:.54,metalness:.21});
-  paint.name = 'Painted cast iron';
+  const paint = facadeFinish(true);
   return {
     place(wall,{bay,bays,ground,shop,localX,enamel}) {
       const scale = shop ? Math.min(1,bay*.046/.18) : 1;

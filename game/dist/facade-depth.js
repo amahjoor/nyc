@@ -1,4 +1,5 @@
 import * as THREE from './vendor/three.module.min.js';
+import { facadeFinish } from './facade-finish.js';
 import { createFoundry } from './foundry.js';
 import { buildStreetBays, frontSegments, reservedSpans } from './street-bays.js';
 import { FLAG, HEIGHT_UNIT, MATERIAL, STYLES } from './facade.js';
@@ -311,7 +312,7 @@ function showOriginal(record, first, visible) {
 }
 
 export function createFacadeDepth(facadeMaterial,depthMaterial) {
-  const cube = new THREE.BoxGeometry(), fittings = new THREE.MeshStandardMaterial({roughness:.73,metalness:.17});
+  const cube = new THREE.BoxGeometry(), fittings = facadeFinish();
   const foundry = createFoundry();
   const active = new Map();
   let shops=[], faces=[], room=null;
