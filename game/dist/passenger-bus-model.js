@@ -1,7 +1,7 @@
 // Forty-foot low-floor local bus. +Z is forward and −X faces the boarding curb.
 import * as THREE from './vendor/three.module.min.js';
 import {finishBus,localNose,sideDetails,passengerSeat,rearVents,roofEquipment} from './bus-trim.js';
-import {busWheels,wheelArch,AXLES,RADIUS} from './bus-wheels.js';
+import {busWheels,wheelTemplate,wheelArch,AXLES,RADIUS} from './bus-wheels.js';
 import { Parts } from './transport-models.js';
 
 const navy=0x123c72, blue=0x1477b7, yellow=0xffcd49, steel=0x9ba6a9;
@@ -74,7 +74,7 @@ function display(createCanvas,width,height,background,ink) {
   },dispose(){map.dispose();material.dispose();}};
 }
 
-export function createPassengerBusModel({createCanvas=()=>document.createElement('canvas')}={}) {
+function buildLocalBus(){
   const root=new THREE.Group(), shell=new THREE.Group(), body=new Parts(shell), windows=new Parts(), pivots=[];
   // Build one handed shell, then mirror it for right-side traffic in the city's
   // +Z-south frame. All printed signs stay in the unmirrored parent frame.
@@ -86,7 +86,6 @@ export function createPassengerBusModel({createCanvas=()=>document.createElement
     for(const mesh of group.children){mesh.material=glazing;mesh.castShadow=false;}
     parent.add(group);
   }
-  const wheels=busWheels(root);
   body.box([0,.285,0],[2.17,.15,11.95],0x474d53);
   roofEquipment(body);
   localNose(body,windows);
@@ -162,6 +161,23 @@ export function createPassengerBusModel({createCanvas=()=>document.createElement
   body.finish();
   const skin=finishBus(shell,glazing);
   finishGlazing(windows,shell);
+  return {root,skin,glazing,wheels:wheelTemplate(),refs:0,
+    leaf:pivots.map(({pivot,s})=>({i:shell.children.indexOf(pivot),s})),
+    reader:shell.children.indexOf(rearReader)};
+}
+
+// Static parts share their vertex buffers and shader programs across
+// active trips and the inactive vehicle pool. Door poses, moving axles,
+// route displays and passenger information belong to a single vehicle.
+let local;
+export function createPassengerBusModel({createCanvas=()=>document.createElement('canvas')}={}) {
+  const template=local??=buildLocalBus();
+  const root=template.root.clone(),shell=root.children[0];
+  const pivots=template.leaf.map(({i,s})=>({pivot:shell.children[i],s}));
+  const rearReader=shell.children[template.reader];
+  const wheels=busWheels(root,template.wheels),signs=[];
+  let disposed=false;
+  template.refs++;
 
   const head=display(createCanvas,1024,128,'#12170f','#ffc44e');
   const tail=display(createCanvas,256,104,'#12170f','#ffc44e');
@@ -170,7 +186,7 @@ export function createPassengerBusModel({createCanvas=()=>document.createElement
   label.write('New York City Bus');
   function mount(name,face,width,height,xyz,yaw){
     const mesh=new THREE.Mesh(new THREE.PlaneGeometry(width,height),face.material);
-    mesh.name=name;mesh.position.set(...xyz);mesh.rotation.y=yaw;root.add(mesh);
+    mesh.name=name;mesh.position.set(...xyz);mesh.rotation.y=yaw;root.add(mesh);signs.push(mesh);
   }
   mount('Front destination',head,2.18,.29,[0,2.715,6.001],0);
   mount('Curbside destination',head,1.67,.222,[-1.284,2.687,2.47],-Math.PI/2);
@@ -186,9 +202,17 @@ export function createPassengerBusModel({createCanvas=()=>document.createElement
     head.write(route+'  '+headsign);tail.write(route);
     interior.write(requested?'STOP REQUESTED':atStop?'At stop':'Next stop',nextStop);
   },dispose(){
+    if(disposed)return;
+    disposed=true;
     root.removeFromParent();
-    root.traverse(part=>part.geometry?.dispose());
+    for(const sign of signs)sign.geometry.dispose();
     for(const sign of [head,tail,interior,label])sign.dispose();
-    wheels.dispose();skin.dispose();glazing.dispose();
+    wheels.dispose();
+    if(!--template.refs){
+      template.root.traverse(part=>part.geometry?.dispose());
+      template.skin.dispose();template.glazing.dispose();
+      template.wheels.geometry.dispose();template.wheels.material.dispose();
+      local=null;
+    }
   }};
 }

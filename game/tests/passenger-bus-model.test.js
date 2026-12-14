@@ -29,6 +29,27 @@ test('both bus thresholds clear their full walking width as the doors rotate inw
   model.dispose();
 });
 
+test('active trips share bus geometry but keep independent doors and displays until fleet disposal',()=>{
+  const a=fixture().model,b=fixture().model;
+  const part=(m,name)=>m.root.getObjectByName(name);
+  const leaf='front door forward leaf',axles='Rolling bus wheels';
+  assert.notEqual(part(a,leaf),part(b,leaf));
+  assert.equal(part(a,leaf).children[0].geometry,part(b,leaf).children[0].geometry);
+  assert.equal(part(a,axles).geometry,part(b,axles).geometry);
+  assert.notEqual(part(a,axles).instanceMatrix,part(b,axles).instanceMatrix);
+  assert.notEqual(part(a,'Front destination').material,part(b,'Front destination').material);
+  let releases=0;
+  part(a,axles).geometry.addEventListener('dispose',()=>releases++);
+  a.update({door:1});
+  assert.ok(Math.abs(part(a,leaf).rotation.y)>1);
+  assert.equal(part(b,leaf).rotation.y,0);
+  a.dispose();a.dispose();
+  assert.equal(releases,0);
+  b.update({door:.7});
+  b.dispose();
+  assert.equal(releases,1);
+});
+
 test('rolling stock follows the route distance, steers at the front axle and holds during dwell',()=>{
   const {model}=fixture();
   try{

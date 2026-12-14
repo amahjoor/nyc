@@ -35,10 +35,14 @@ function rollingStock(){
   return parts.finish().children[0].geometry;
 }
 
-export function busWheels(root){
+export function wheelTemplate(){
   const material=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.61,metalness:.19});
   finishTyres(material,RADIUS);
-  const wheels=new THREE.InstancedMesh(rollingStock(),material,4);
+  return {geometry:rollingStock(),material};
+}
+
+export function busWheels(root,{geometry,material}){
+  const wheels=new THREE.InstancedMesh(geometry,material,4);
   wheels.name='Rolling bus wheels';
   wheels.castShadow=wheels.receiveShadow=true;
   wheels.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -70,7 +74,7 @@ export function busWheels(root){
     wheels.instanceMatrix.needsUpdate=true;
   }
   tick();
-  return {tick,dispose(){wheels.dispose();material.dispose();}};
+  return {tick,dispose(){wheels.dispose();}};
 }
 
 // A lined wheel arch with a rolled rubber lip, open all the way through
