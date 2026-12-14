@@ -41,6 +41,13 @@ function screenGeometry(source){
       const quality=Math.min(weights.x,weights.y,weights.z);
       if(quality<=best)continue;
       best=quality;
+      // The corner of a swept blade can cross the curved edge of the
+      // bonded glass. Keep the contact on the actual triangle instead
+      // of extrapolating its slope beyond the last row of vertices.
+      if(quality<0){
+        weights.set(Math.max(0,weights.x),Math.max(0,weights.y),Math.max(0,weights.z));
+        weights.divideScalar(weights.x+weights.y+weights.z);
+      }
       out.copy(points[a]).multiplyScalar(weights.x).addScaledVector(points[b],weights.y).addScaledVector(points[c],weights.z);
       if(best>=-1e-6)break;
     }

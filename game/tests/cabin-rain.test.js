@@ -17,7 +17,7 @@ function setup(...row){
 
 test('flexible blades follow the glass of a coupe, sedan, van and upright SUV',()=>{
   for(const row of [['Chevrolet','Corvette',2023,'coupe'],['Honda','Civic',2019,'sedan'],
-    ['Ford','Transit',2020,'van'],['Mercedes-Benz','G-Class',1990,'suv']]){
+    ['Ford','Transit',2020,'van'],['Honda','CR-V',2017,'suv'],['Mercedes-Benz','G-Class',1990,'suv']]){
     const {run,get,detail}=setup(...row);
     const g=detail.pieces.windshield.geometry,a=g.attributes.position;
     const triangles=[];
@@ -33,7 +33,7 @@ test('flexible blades follow the glass of a coupe, sedan, van and upright SUV',(
         p.fromBufferAttribute(motion,i);
         let error=Infinity;
         for(const tri of triangles)error=Math.min(error,tri.closestPointToPoint(p,near).distanceTo(p));
-        assert.ok(error<=.025,row[1]+' blade clearance '+error);
+        assert.ok(error<=.0181,row[1]+' blade clearance '+error);
       }
     }
     assert.notDeepEqual(motion.array,initial);
