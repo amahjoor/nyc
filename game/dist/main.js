@@ -3074,7 +3074,9 @@ function syncScene(dt,controls,fieldApproach) {
       const traffic=sim.cars.filter(car=>Math.abs(car.speed)>2.2);
       const leave=(guest,from)=>{
         const person=crowd?.fleeOntoStreet(guest);
-        if(person)person.fireOrigin=from;
+        // The guest has already committed to the sidestep. Give them
+        // half a second to clear the seat before choosing a second exit.
+        if(person){person.fireOrigin=from;person.scare=2.3;}
       };
       for(const diner of diners)if(!(diner.absentUntil>sim.elapsed) && !away.has(streetKey(diner)) &&
         sim.seat?.propId!==diner.seat.propId && diningMesh.atTable(diner,sim.elapsed,dt,traffic,leave))bystanders.push(diner);
