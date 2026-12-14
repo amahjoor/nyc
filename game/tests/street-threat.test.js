@@ -283,3 +283,32 @@ test('a shopper inside stays in when shots come from the street, and a witness l
     assert.equal(shopper.visit.scared,true);
   }finally{crowd.dispose();}
 });
+
+test('somebody running from a gun does not turn to mind a scuffle, and a shot is the same gun',()=>{
+  const {crowd,player,gap,tick,run}=block(0);
+  try{
+    tick(.1);
+    const look={...dress('casual',seeded(5)),height:1.76,build:1,pace:1.4};
+    const person={run,s:132,way:-1,lane:1.8,x:1.8,z:132,y:0,look,state:'walk',age:3,sample:1,shove:[0,0],phase:0,heading:Math.PI,voiceKey:'runs'};
+    crowd.people.push(person);
+    player.armed=true;player.raised=true;
+    tick(3);
+    assert.equal(person.state,'flee');
+    assert.ok(Math.hypot(person.fear.x-player.x,person.fear.z-player.z)<.1);
+    // A scuffle breaks out a few metres ahead of them, up the street.
+    const ahead=person.z+4;
+    crowd.alarm(1.8,ahead,9,.75,{kind:'fight',y:0});
+    assert.ok(Math.hypot(person.fear.x-player.x,person.fear.z-player.z)<.1,'it is still the gun they are running from');
+    assert.equal(person.fear.kind,'gun');
+    const from=gap(person);
+    tick(2);
+    assert.ok(gap(person)>from+4 && person.z>ahead-1,'and they keep going, past it');
+    // A shot from the same gun makes it worse, and moves with the gunman.
+    player.z+=3;
+    crowd.alarm(player.x,player.z,80,.85,{kind:'shot',y:0});
+    assert.equal(person.fear.kind,'shot');
+    assert.ok(Math.hypot(person.fear.x-player.x,person.fear.z-player.z)<.1);
+    tick(.5);
+    assert.ok(Math.hypot(person.fear.x-player.x,person.fear.z-player.z)<.1,'the gun still in sight keeps them told where');
+  }finally{crowd.dispose();}
+});

@@ -1252,7 +1252,9 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
   function frighten(person, danger, d, {hearsay = null, aimed = false} = {}) {
     const spec = DANGERS[danger.kind], now = walkingTime, known = person.fear;
     if (known) {
-      if (hearsay) return false;
+      // Somebody running from a gun does not turn to mind a scuffle. A gun and its shots are the one thing.
+      const armed = kind => kind==='gun' || kind==='shot';
+      if (hearsay || spec.level < known.level-.01 && !(armed(danger.kind) && armed(known.kind))) return false;
       Object.assign(known, {x:danger.x, z:danger.z, seen:now, aimed, hearsay:false});
       if (danger.kind==='shot') known.jolt = now;
       if (spec.level > known.level) {
@@ -2365,7 +2367,10 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
         person.shove ??= [0,0];
         if(person.fear){
           feel(person);
-          if(person.fear?.stage==='act')takingFright++;
+          // Back on the pavement by some other road: whatever it was is behind them.
+          const calm=person.fear?.stage==='act' && !person.reaction && (person.state==='walk' || person.state==='wait' || person.state==='rest' || person.state==='cross' || person.state==='shopping');
+          if(calm){person.fear.casualty?.helpers?.delete(person);person.fear=null;}
+          else if(person.fear?.stage==='act' && person.state!=='down')takingFright++;
         }
         if(dt>0 && (person.fear ? dangers.length : frightened) && (person.senseIn=(person.senseIn??.35*random())-dt)<=0){
           person.senseIn=.3;sense(person);
