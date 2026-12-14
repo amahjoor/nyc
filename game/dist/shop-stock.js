@@ -16,6 +16,11 @@ const sneakers = [
   { sku:'high-oxblood', name:'High tops · Oxblood', price:120, slot:'shoes', design:{shoes:'shoes06',shoeColour:'#823f42'} },
   { sku:'runner-graphite', name:'Runners · Graphite', price:95, slot:'shoes', design:{shoes:'shoes02',shoeColour:'#555c61'} },
 ];
+const dressShoes = [
+  ['derby-cognac','Derby · Cognac',175,'shoes01'],
+  ['derby-jet','Derby · Jet',175,'shoes04'],
+  ['heel-ink','Lace-up heel · Ink',195,'shoes03']
+].map(([sku,name,price,shoes])=>({sku,name,price,slot:'shoes',design:{shoes,shoeColour:null}}));
 const haircuts = [['Close crop','short01',25],['Side part','short03',30],...barberCuts.map(c=>[c.name,c.id,c.price]),['Short curls','short04',35],['Rounded afro','afro01',35],['Chin-length bob','bob01',40],['Braids','braid01',65],['Quiff','culturalibre_hair_02',35],['Swept back','culturalibre_hair_05',38],['Short and messy','cortu_short_messy_hair',32],
   ['Shag','cortu_shaggy_green_hair',55],['Shoulder length','sonntag78_junglebook_hair',45],['Long and straight','culturalibre_hair_01',50],['Fringe','cortu_straight_bangs',45],
   ['Blunt bob','toigo_blunt_bob',45],['Blunt bob with fringe','toigo_blunt_bob_with_bangs',48],['Curled-under bob','toigo_curled_under_bob',48],['Inverted bob','toigo_inverted_bob',50],
@@ -59,7 +64,7 @@ const archive=Object.entries(archivePrices).flatMap(([slot,prices])=>Object.entr
   const color=firstLook.clothes[dye] ?? (slot==='shoes' ? '#464246' : null);
   return {sku:id,name,price,slot,color,design:{[slot]:id,[dye]:firstLook.clothes[dye]}};
 }));
-const stock={clothes:[...shirts,...archive,...sneakers],sports:[...sneakers,...shirts,...archive.filter(t=>t.slot!=='shoes')],department:[...shirts,...sneakers,...archive],shoes:sneakers,barber:haircuts,salon:haircuts,phones,jewelry:jewels,music:instruments};
+const stock={clothes:[...shirts,...archive,...sneakers],sports:[...sneakers,...shirts,...archive.filter(t=>t.slot!=='shoes')],department:[...shirts,...sneakers,...archive],shoes:[...sneakers,...dressShoes,...archive.filter(t=>t.slot==='shoes')],barber:haircuts,salon:haircuts,phones,jewelry:jewels,music:instruments};
 const dyed=(base,sku,name,price,topColour)=>({...base,sku,name,price,design:{...base.design,topColour}});
 const oldNavy=[
   dyed(shirts[0],'crew-navy','Everyday crew · Navy',18,'#324766'),
@@ -73,7 +78,7 @@ const tjMaxx=[
 ];
 // Everything the shops' own lines have to wear, by its number: a changing room has to know a piece its shop does not sell.
 const wearables=new Map();
-for(const item of [...shirts,...sneakers,...archive,...oldNavy,...tjMaxx])if(item.design && item.slot!=='hair')wearables.set(item.sku,item);
+for(const item of [...shirts,...sneakers,...dressShoes,...archive,...oldNavy,...tjMaxx])if(item.design && item.slot!=='hair')wearables.set(item.sku,item);
 /** A piece that can be worn, by its number, wherever it is sold; null for anything else. */
 export function wearable(sku){
   if(wearables.has(sku))return wearables.get(sku);
