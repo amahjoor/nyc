@@ -46,7 +46,7 @@ For each eligible trade the survey plans up to 32 real addresses at even interva
 | 31 | mediterranean | 881 | 882 | halal | 32 | 13 | 14 |
 | 32 | jewelry | 859 | 405 | jewelry | 32 | 4 | 8 |
 | 33 | chicken | 768 | 726 | takeout | 32 | 8 | 7 |
-| 34 | asian | 760 | 761 | takeout | 32 | 9 | 8 |
+| 34 | asian | 760 | 761 | takeout | 32 | 13 | 12 |
 | 35 | caribbean | 723 | 725 | steamtable | 32 | 8 | 6 |
 | 36 | gym | 707 | 674 | gym | 32 | 5 | 5 |
 | 37 | clinic | 680 | 680 | waiting | 32 | 1 | 1 |
@@ -65,7 +65,7 @@ For each eligible trade the survey plans up to 32 real addresses at even interva
 | 50 | pawn | 372 | 266 | pawn | 32 | 10 | 6 |
 | 51 | smoke | 352 | 352 | smoke | 32 | 1 | 5 |
 | 52 | storage | 343 | 343 | – | – | – | – |
-| 53 | thai | 339 | 339 | takeout | 32 | 11 | 9 |
+| 53 | thai | 339 | 339 | takeout | 32 | 11 | 10 |
 | 54 | gifts | 326 | 326 | store | 32 | 1 | 27 |
 | 55 | french | 317 | 317 | fine | 32 | 29 | 13 |
 | 56 | kosher | 303 | 331 | steamtable | 32 | 8 | 8 |
