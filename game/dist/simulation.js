@@ -1934,7 +1934,7 @@ export class Simulation {
     if(this.player.mode!=='walk' || this.room || this.subway || this.busPassenger)this.player.water=null;
     this.shopping.tick();
     if (this.streetObjects.moving.size) this.streetObjects.step(dt,
-      (x,z,r,y)=>this._contact(x,z,r,false,y), (x,z)=>this.groundHeight(x,z));
+      (x,z,r,y)=>this._contact(x,z,r,false,y), (x,z)=>this.groundHeight(x,z), this.elapsed);
     this.noticeTime = Math.max(0, this.noticeTime - dt);
     this._impactCooldown = Math.max(0, this._impactCooldown - dt);
     this._timeSinceCrime += dt;

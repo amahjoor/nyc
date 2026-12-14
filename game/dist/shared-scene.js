@@ -70,7 +70,7 @@ export function validScene(s) {
     Array.isArray(s.actors) && s.actors.length<=MAX_ACTORS && s.actors.every(validActor) &&
     Array.isArray(s.bikes) && s.bikes.length<=64 && s.bikes.every(r=>Array.isArray(r) && r.length===7 && r.every(v=>finite(v))) &&
     Array.isArray(s.doors) && s.doors.length<=64 && s.doors.every(r=>Array.isArray(r) && r.length===3 && text(r[0],96) && finite(r[1],2) && finite(r[2],12)) &&
-    Array.isArray(s.props) && s.props.length<=64 && s.props.every(r=>Array.isArray(r) && r.length===14 &&
+    Array.isArray(s.props) && s.props.length<=64 && s.props.every(r=>Array.isArray(r) && (r.length===14 || r.length===16) &&
       text(r[0],96) && r.slice(1).every(v=>finite(v,100000))) &&
     Array.isArray(s.equipment) && s.equipment.length<=48 && s.equipment.every(r=>Array.isArray(r) && r.length===6 &&
       text(r[0],96) && ['boat','horse','dog','motor','inspect'].includes(r[1]) && r.slice(2).every(v=>finite(v))) &&

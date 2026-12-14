@@ -1,3 +1,5 @@
+import {furnitureModel,pushFurniture,stepFurniture} from './loose-furniture.js';
+
 // Local contact shapes for streamed street furniture. Dimensions are in metres.
 // Breakaway and drag values are tuned for gameplay.
 const CELL = 16;
@@ -60,8 +62,8 @@ export class StreetObjects {
     const body=this.byId.get(id);
     if(!body)return;
     this._index(body,false);
-    const [dx,dz,lift,tilt,nx,nz,vx,vz,vy,air,spin,restTilt,settled]=values;
-    const pose=Object.assign(body.pose || {},{dx,dz,lift,tilt,nx,nz,vx,vz,vy,air,spin,restTilt,settled:!!settled});
+    const [dx,dz,lift,tilt,nx,nz,vx,vz,vy,air,spin,restTilt,settled,yaw=0,twist=0]=values;
+    const pose=Object.assign(body.pose || {},{dx,dz,lift,tilt,nx,nz,vx,vz,vy,air,spin,restTilt,yaw,twist,settled:!!settled});
     body.pose=pose;
     this.damage.set(id,pose);
     if(settled)this.moving.delete(id);
@@ -140,7 +142,23 @@ export class StreetObjects {
     return best;
   }
 
+  _push(hit,actor,vx,vz,vehicle,time){
+    const body=hit.body;
+    if(body.fixed || body.belowGrade)return null;
+    const retained=pushFurniture(body,actor,vx,vz,-hit.nx,-hit.nz,vehicle,time);
+    if(retained===null)return null;
+    this.damage.set(body.id,body.pose);
+    this.moving.set(body.id,body);
+    body.draw?.(body.pose);
+    return retained;
+  }
+
   strike(hit, actor, vx, vz, vehicle, time) {
+    if(furnitureModel(hit.body.kind)){
+      const kept=this._push(hit,actor,vx,vz,vehicle,time);
+      if(kept!==null)this.onStrike?.(hit,actor,vx,vz,vehicle);
+      return kept;
+    }
     const body = hit.body, bag = body.kind === 'bag', loose = bag || body.kind === 'basket';
     if (body.fixed || body.belowGrade || body.kind === 'tree' || (!loose && (!vehicle || body.pose))) return null;
     let closing = -(vx * hit.nx + vz * hit.nz), nx = -hit.nx, nz = -hit.nz;
@@ -180,9 +198,19 @@ export class StreetObjects {
     return kg > 0 ? kg / (kg + 1650*(1/retained-1)) : retained;
   }
 
-  step(dt, blocked, heightAt) {
+  step(dt, blocked, heightAt, time=0) {
     for (const body of this.moving.values()) {
       const p = body.pose, basket = body.kind === 'basket';
+      if(furnitureModel(body.kind)){
+        if(body.loaded)this._index(body,false);
+        stepFurniture(body,dt,blocked,heightAt,(hit,p,mass)=>{
+          return this._push(hit,{transfer:true,mass},p.vx,p.vz,false,time);
+        });
+        if(body.loaded)this._index(body,true);
+        if(p.settled)this.moving.delete(body.id);
+        body.draw?.(p);
+        continue;
+      }
       if (body.kind === 'bag') {
         if (body.loaded) this._index(body,false);
         const dx=p.dx+p.vx*dt, dz=p.dz+p.vz*dt;

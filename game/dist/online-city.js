@@ -51,7 +51,11 @@ export function createOnlineCity(sim, crowd, gfx, getExtras, setDay, environment
       const props=[];
       for(const [id,p] of sim.streetObjects.damage){
         const body=sim.streetObjects.byId.get(id);
-        if(body && gap(body)<240**2)props.push([id,...[p.dx,p.dz,p.lift,p.tilt,p.nx,p.nz,p.vx,p.vz,p.vy,p.air,p.spin,p.restTilt].map(v=>Math.round((v||0)*1000)/1000),Number(!!p.settled)]);
+        if(body && gap(body)<240**2){
+          const pose=[id,...[p.dx,p.dz,p.lift,p.tilt,p.nx,p.nz,p.vx,p.vz,p.vy,p.air,p.spin,p.restTilt].map(v=>Math.round((v||0)*1000)/1000),Number(!!p.settled)];
+          if(p.yaw || p.twist)pose.push(Math.round((p.yaw||0)*1000)/1000,Math.round((p.twist||0)*1000)/1000);
+          props.push(pose);
+        }
       }
       return {props:props.slice(-64),cars,actors:people.slice(0,MAX_ACTORS).map(p=>actorRow(p,walking.has(p))).filter(validActor),
         bikes:(bikes?.bicycles || []).slice(0,64).map(b=>[b.x,b.y||0,b.z,b.angle,Number(b.personal),
