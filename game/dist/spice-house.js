@@ -17,7 +17,7 @@ const houses={
   market:   ['SATAY',     'rice',   [11,9,8,10],['satay','green-curry','pad-thai','mango-sticky-rice']],
   jollof:   ['JOLLOF',    'bissap', [12,15,13,15],['jollof','plantains','puff-puff','suya']],
   suya:     ['SUYA',      'bissap', [13,15,12,15],['suya','jollof','plantains','egusi']],
-  injera:   ['INJERA',    'coffee', [12,15,13,14],['injera']],
+  injera:   ['INJERA',    'coffee', [12,15,13,14],['injera','misir','sambusa','shiro','gomen']],
   egusi:    ['EGUSI',     'pots',   [15,12,13,15],['egusi','suya','plantains','puff-puff']]
 };
 

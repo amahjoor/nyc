@@ -12,6 +12,7 @@ const dishes=[
   'biryani','dosa','tikka','samosa','saag-paneer','naan',
   'papaya-salad','pad-thai','green-curry','satay','tom-yum','mango-sticky-rice',
   'jollof','suya','injera','plantains','egusi','puff-puff',
+  'sambusa','misir','shiro','gomen',
 ];
 
 function plate(name) {

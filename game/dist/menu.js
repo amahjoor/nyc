@@ -1,3 +1,4 @@
+import {houseMenu} from './house-menus.js';
 // What a place sells over its counter. The registers say what kind of place
 // each is, not its prices: the menus and what they cost are the game's.
 import { dishStyle,drinkStyle } from './food-catalog.js';
@@ -148,7 +149,8 @@ export function legacyDish(kind,key){
 export function menuFor(place) {
   const stock=fittingStock(place);
   const rows=KINDS[place.kind] || MENUS[KIND[place.kind]?.group] || [];
-  const extras=offered(place.kind==='sandwiches'?sandwichMenu(place,rows):rows,place).map(([name, price, effect]) => ({ name, price, effect }));
+  const menu=place.kind==='sandwiches'?sandwichMenu(place,rows):houseMenu(place,rows);
+  const extras=offered(menu,place).map(([name, price, effect]) => ({ name, price, effect }));
   const replaced = new Set(['Haircut','Haircut and style','T-shirt','Sneakers','Silver ring']);
   if(groceryStore(place))return [...Object.values(groceries).map(p=>({name:p.name,price:groceryPrice(place,p),effect:p.effect,product:p.id})),...extras.filter(i=>!['Bottle of water','Fruit','Bag of groceries'].includes(i.name))];
   return [...stock.map(item=>({effect:'gift',...item})), ...extras.filter(item=>!stock.length || !replaced.has(item.name))];

@@ -1,8 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {menuFor,plateStyle,legacyDish} from '../dist/menu.js';
+import {foodId,pantryItem} from '../dist/shopping.js';
 import {spiceHouse} from '../dist/spice-house.js';
 import {placeSeed} from '../dist/places.js';
+const oldMenus={asian:9,indian:10,thai:8,african:9};
 const houses={
   asian:{'Pho 87':'pho','Bánh Mì':'baguette','Wok work':'wok','Momo':'baskets'},
   indian:{'Dosa Delight':'dosa','Hyderabadi':'biryani','Punjabi Kitchen':'tandoor','Chai Samosa':'chaat'},
@@ -18,11 +20,15 @@ for(const [kind,shops] of Object.entries(houses)){
       assert.equal(key,expected);
       const options=menuFor(place);
       assert.equal(options.length,8);
-      assert.deepEqual(options.slice(0,3),rows.slice(0,3));
+      if(expected==='injera')assert.equal(options[0].name,'Injera platter');
+      else assert.deepEqual(options.slice(0,3),rows.slice(0,3));
+      if(x===1)for(const item of options){
+        assert.equal(pantryItem(foodId(place,item))?.name,item.name);
+      }
       const dishes=new Set(options.map(row=>plateStyle(row.name)));
       for(const plate of plates)assert.ok(dishes.has(plate),expected+' '+plate);
       assert.equal(new Set(options.map(t=>t.name)).size,options.length);
     }
-    rows.forEach((row,i)=>assert.deepEqual(legacyDish(kind,String(i)),row));
+    rows.slice(0,oldMenus[kind]).forEach((row,i)=>assert.deepEqual(legacyDish(kind,String(i)),row));
   });
 }

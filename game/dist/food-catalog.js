@@ -16,6 +16,7 @@ const plates={
   'Cornbread':'cornbread','Barbecue ribs with slaw':'bbq-ribs','Brisket plate':'brisket','Pulled pork sandwich':'pulled-pork','Mac and cheese':'mac-cheese','Collard greens':'collards','Banana pudding':'banana-pudding',
   'Potato knish':'knish','Pastrami on rye':'pastrami','Matzo ball soup':'matzo-ball','Corned beef Reuben':'reuben','Potato latkes':'latkes','Hot dog':'hot-dog','Half-sour pickles':'pickle-plate',
   'Scallion pancake':'scallion-pancake','Vegetable stir-fry':'stir-fry','Pho':'pho','Banh mi':'banh-mi','Summer rolls':'summer-rolls',
+  'Misir wot':'misir','Shiro':'shiro','Gomen':'gomen','Lentil sambusa':'sambusa',
   'Fried plantains':'plantains','Jollof rice with chicken':'jollof','Suya':'suya','Egusi with fufu':'egusi','Injera platter':'injera','Meat pie':'meat-pie','Puff puff':'puff-puff',
   'Miso soup':'miso','Salmon roll':'sushi','Ramen':'ramen','Nigiri set':'nigiri','Chicken katsu curry':'katsu-curry','Gyoza':'gyoza','Shrimp tempura':'tempura','Edamame':'edamame','Onigiri':'onigiri','Mochi':'mochi',
   'Kimbap':'kimbap','Bibimbap':'bibimbap','Korean fried chicken':'korean-fried-chicken','Bulgogi':'bulgogi','Tteokbokki':'tteokbokki','Kimchi stew':'kimchi-jjigae','Japchae':'japchae',

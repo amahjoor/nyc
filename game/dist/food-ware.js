@@ -57,12 +57,12 @@ export function bowl(k,r=8,h=6,{color=CHINA,inner=color,band=null,gloss=.74,x=0,
   return {r,h,x,z,width,floor:h*.1};
 }
 /** Fill a bowl to a share of its depth. Returns the height of the surface. */
-export function fill(k,dish,share,color,{gloss=.8,paint=null,ware=false,dome=0}={}){
+export function fill(k,dish,share,color,{gloss=.8,paint=null,ware=false,dome=0,relief=0}={}){
   const full=dish.floor+(dish.h*.86-dish.floor)*share;
   const y=ware?full:volumeHeight(dish.floor,full,dish.width,k.amount),r=dish.width(y)*.985;
   if(!ware)dome*=Math.sqrt(k.amount);
   const rings=[[r,y],[r*.95,y+.03]];for(let i=1;i<=9;i++){const t=1-i/9;rings.push([r*.9*t,y+.04+dome*(1-t*t)]);}
-  k.add(lathe(rings,36),{at:[dish.x,0,dish.z],color,gloss,paint,ware,whole:true,proportioned:true});
+  k.add(lathe(rings,36),{at:[dish.x,0,dish.z],color,gloss,paint,ware,relief,whole:true,proportioned:true});
   return y+.04;
 }
 /** A white paper plate, as a slice comes on. */

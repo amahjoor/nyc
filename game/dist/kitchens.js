@@ -189,7 +189,7 @@ const HOUSE_LINES={
   curry:['wok','pots','prep','char','fridge'],
   market:['char','pots','wok','prep','fridge'],
   suya:['char','prep','pots','fryer','fridge'],
-  injera:['prep','pots','flat','stock','fridge'],
+  injera:['prep','pots','fryer','flat','fridge'],
   egusi:['pots','prep','char','fryer','fridge']
 };
 function counterKitchen(r,prop) {
