@@ -4,7 +4,7 @@ import { airports } from './airport-data.js';
 import { createLeafMaterial } from './foliage.js';
 import { STILL_WATER_GLSL } from './water.js';
 import { buildTerrainChunks } from './terrain-chunks.js';
-import { PARK_GROUND_PARS_GLSL, PARK_GROUND_GLSL, createParkGroundUniforms, bindParkGround } from './park-ground.js';
+import { PARK_GROUND_PARS_GLSL, PARK_GROUND_GLSL, createParkGroundUniforms, bindParkGround, bindGroundGrain } from './park-ground.js';
 
 const finite = Number.isFinite;
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
@@ -371,7 +371,8 @@ function createTerrainMaterial(airportTexture, parkGround = createParkGroundUnif
     landscapeUseMercator: { value: false }, landscapeUseLocalMercator: { value: false }, landscapeCoverageCount: { value: 0 },
     landscapeCoverage: { value: Array.from({ length: 16 }, () => new THREE.Vector4()) },
     landscapeCoverageFrame: { value: Array.from({ length: 16 }, () => new THREE.Vector4(0, 0, 1, 0)) }, ...parkGround };
-  material.onBeforeCompile = shader => {
+  material.onBeforeCompile = (shader, renderer) => {
+    bindGroundGrain(shader,renderer);
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = 'varying vec2 vLandscapeXZ; varying float vLandscapeY;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvLandscapeXZ = position.xz; vLandscapeY = position.y;');
     shader.fragmentShader = `${atlasProjectionGLSL}\n varying vec2 vLandscapeXZ; varying float vLandscapeY;

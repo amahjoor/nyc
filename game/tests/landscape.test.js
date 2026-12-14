@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { createParkGroundMaterial } from '../dist/park-ground.js';
 import { StreetObjects } from '../dist/street-objects.js';
 import assert from 'node:assert/strict';
 import * as THREE from '../dist/vendor/three.module.min.js';
@@ -262,6 +263,29 @@ test('region replacement releases GPU geometry while keeping borrowed imagery al
   close(f.landscape.sampleHeight(2, 2), 2);close(f.landscape.sampleHeight(105, 5), 12);
   assert.equal(f.landscape.waterAt(2, 2), null);assert.equal(textureDisposals, 0);
   f.landscape.dispose();assert.equal(f.scene.children.length, 0);assert.equal(textureDisposals, 0);
+});
+
+test('the terrain and the ground carried across a cutting share one tiled grass and leaf map', async t => {
+  const f = fixture(t);
+  await f.landscape.prepareAt({ x: 2, z: 2 });
+  const lid = createParkGroundMaterial(f.landscape.parkGround);
+  const shaders = [f.landscape.base.material, lid].map(material => {
+    const shader = { ...THREE.ShaderLib.standard, uniforms: {} };
+    material.onBeforeCompile(shader);
+    assert.equal(shader.uniforms.parkFloorReady.value, false);
+    assert.equal(shader.uniforms.parkFloor.value, null);
+    assert.match(shader.fragmentShader, /textureGrad\(parkFloor/);
+    assert.match(shader.fragmentShader, /parkGround = parkGrain/);
+    assert.match(shader.fragmentShader, /roughnessFactor\*=parkMatte/);
+    assert.ok(shader.fragmentShader.indexOf('parkGround = parkGrain') <
+      shader.fragmentShader.indexOf('roughnessFactor*=parkMatte'));
+    return shader;
+  });
+  for (const name of ['parkFloor', 'parkFloorReady', 'parkSurface', 'parkCanopy']) {
+    assert.equal(shaders[0].uniforms[name], shaders[1].uniforms[name]);
+  }
+  lid.dispose();
+  f.landscape.dispose();
 });
 
 test('coarse imagery survives missing local tiles and region coverage updates without recompiling', async t => {

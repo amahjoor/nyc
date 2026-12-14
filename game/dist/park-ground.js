@@ -1,4 +1,5 @@
 import * as THREE from './vendor/three.module.min.js';
+import {bindCitySurface} from './city-materials.js';
 
 // What the ground of a mapped park is, drawn into the terrain shader.
 //
@@ -44,6 +45,17 @@ export function bindParkGround(uniforms, park) {
  */
 export function setParkTreeFade(uniforms, near, far) { uniforms.parkTreeFade.value.set(near, Math.max(near + 1, far)); }
 
+// The park lids and terrain must use the same metres, UVs, scan and
+// normals. Both surfaces and their tangent normals share one texture unit.
+export function bindGroundGrain(shader,renderer) {
+  bindCitySurface(shader,renderer,'park-floor','parkFloor','parkFloorReady');
+  shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_maps>',/* glsl */`
+    #include <normal_fragment_maps>
+    normal=normalize(normal+mat3(viewMatrix)*vec3(parkRelief.x,0.,parkRelief.y));
+    roughnessFactor*=parkMatte;
+  `);
+}
+
 export const PARK_GROUND_PARS_GLSL = /* glsl */`
 uniform bool parkUse;
 uniform sampler2D parkSurface;
@@ -52,6 +64,48 @@ uniform vec4 parkFrame;
 uniform vec2 parkSize;
 uniform float parkReach;
 uniform vec2 parkTreeFade;
+uniform sampler2D parkFloor;
+uniform bool parkFloorReady;
+vec2 parkRelief=vec2(0.);
+float parkMatte=1.;
+
+// Keep derivatives continuous across a wrap of either tile in the atlas.
+// The first 16 and last 16 columns of each 1024 repeat the opposite edge.
+vec4 parkSample(vec2 w,vec2 dx,vec2 dy,float metres,float tile){
+  vec2 uv=w/metres;
+  vec2 scale=vec2(992./2048.,1.);
+  vec2 p=vec2(fract(uv.x),uv.y)*scale+vec2(16./2048.+.5*tile,0.);
+  return textureGrad(parkFloor,p,dx*scale/metres,dy*scale/metres);
+}
+
+// Mown grass, rough meadow and fallen leaves. Drift the scan coordinates
+// slightly so the tufts don't line up in visible rows on an open lawn.
+vec3 parkGrain(vec3 base,vec2 w,float nearWeight,float leaves,float field,float clump){
+  vec2 p=w+.31*vec2(field,clump);
+  vec2 dx=dFdx(p),dy=dFdy(p);
+  if(!parkFloorReady || nearWeight<.001)return base;
+  vec3 grain=vec3(1.);
+  vec2 slope=vec2(0.);
+  float matte=1.;
+  if(leaves<.999){
+    vec4 blades=parkSample(p,dx,dy,2.51,0.);
+    float value=clamp(1.+9.8*(blades.r-.5),.2,2.2);
+    grain=vec3(value)*mix(vec3(1.02,.86,.8),vec3(1.,1.01,.9),smoothstep(.28,.55,blades.r));
+    slope=(blades.gb-.5)*1.14;
+    matte=.67+.31*blades.a;
+  }
+  if(leaves>.001){
+    vec4 litter=parkSample(p,dx,dy,2.14,1.);
+    float value=clamp(1.+4.41*(litter.r-.5),.18,3.21);
+    vec3 autumn=mix(vec3(.92,.94,.98),vec3(1.37,1.,.63),smoothstep(.54,.76,litter.r));
+    grain=mix(grain,autumn*value,leaves);
+    slope=mix(slope,(litter.gb-.5)*1.38,leaves);
+    matte=mix(matte,.65+.35*litter.a,leaves);
+  }
+  parkRelief=slope*nearWeight;
+  parkMatte=mix(1.,matte,nearWeight);
+  return base*mix(vec3(1.),grain,nearWeight);
+}
 `;
 
 // Runs inside the ground finish, where these are in scope: w (world xz),
@@ -115,6 +169,11 @@ export const PARK_GROUND_GLSL = /* glsl */`
           parkGround = mix( parkGround, rockP, max( rock, steep ) );
           parkGround = mix( parkGround, courtP, court );
           parkGround = mix( parkGround, pathP, paved );
+          float plantedP = (1. - max(rock,steep)) * (1. - court) * (1. - paved);
+          float leavesP = (1. - lawn) * mix(shade*.57, .97, wood);
+          float irregular = texture2D(uNycNoise,w*.011).r;
+          parkGround = parkGrain(parkGround,w,plantedP * (1.-smoothstep(21.,94.,span)),
+            mix(leavesP,.84,bare),broadP,irregular);
           // Beyond the reach of the sun's own shadows the ground under the trees is simply darker;
           // further still the crowns themselves are painted, where no tree is drawn.
           float painted = smoothstep( parkTreeFade.x, parkTreeFade.y, span );
@@ -132,7 +191,8 @@ export const PARK_GROUND_GLSL = /* glsl */`
 export function createParkGroundMaterial(uniforms) {
   const material = new THREE.MeshStandardMaterial({ color: 0x2c3a1c, roughness: 1, side: THREE.DoubleSide });
   material.name = 'Park ground carried over a cutting';
-  material.onBeforeCompile = shader => {
+  material.onBeforeCompile = (shader,renderer) => {
+    bindGroundGrain(shader,renderer);
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = 'varying vec2 vParkXZ;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvParkXZ = position.xz;');
     shader.fragmentShader = `varying vec2 vParkXZ;\n${PARK_GROUND_PARS_GLSL}\n` + shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
