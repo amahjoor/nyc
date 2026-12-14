@@ -534,8 +534,9 @@ export function lightRoomSurface(material,room,y,textured=false,instanced=false,
       ${smooth?`if(${textured?'':'tile>7.5 && '}dot(roomNormal,roomNormal)>.002) {
         vec3 bent=normalize(roomNormal);
         if(dot(bent,N)<0.)bent=-bent;
-        N=normalize(mix(N,bent,tile<9.5?.81:.94));
+        N=normalize(mix(N,bent,tile>31.5?.985:tile<9.5?.81:.94));
       }`:''}
+      if(tile>31.5)tile-=32.;
       ${crystal?CRYSTAL_LIGHT:SHOP_LIGHT+COUNTER_SHADE}
       #include <opaque_fragment>`);
     bindFloorContacts(shader);

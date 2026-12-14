@@ -23,3 +23,22 @@ test('service sets fit the counter and share the rest of the room’s glass',()=
     }
   }
 });
+
+test('a turned metal wall has radial normals and flat caps, while square trays retain their original finish',()=>{
+  const r={x:0,z:0,nx:0,nz:1,tx:1,tz:0},m=roomModel(r,0);
+  m.lathe(0,0,[[0,.15],[.27,.15]],0xacb8be,5,16);
+  m.box(0,0,1,1,.022,0,0xacb8be,5);
+  const g=m.buildGeometry();
+  g.computeVertexNormals();
+  const {surfaceTile:t,normal:n}=g.attributes;
+  for(let i=0;i<t.count;i++){
+    if(i<32){
+      assert.equal(t.getX(i),37);
+      assert.ok(Math.abs(n.getY(i))<.001);
+    }else{
+      assert.equal(t.getX(i),5);
+      if(i<64)assert.ok(Math.abs(n.getY(i))>.999);
+    }
+  }
+  g.dispose();
+});

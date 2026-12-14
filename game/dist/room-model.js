@@ -95,7 +95,18 @@ export function roomModel(room,y,sheet=room.finish?.sheet) {
       const angle=i*Math.PI*2/n;
       return [a+r*Math.cos(angle),b+r*Math.sin(angle),up];
     }));
-    skin(rings,color,tile,cap);
+    // Mark turned metal and porcelain in the unused high bits of the
+    // surface byte. Split end faces so a wide flat lid cannot bend the
+    // normals of a narrow cylinder. Boxes retain sharp machined corners.
+    const turned=(tile===5||tile===6)&&n>=8&&profile.some(([,r])=>r>.017);
+    if(!turned)return skin(rings,color,tile,cap);
+    skin(rings,color,tile+32,false);
+    if(!cap)return;
+    for(const end of [false,true]){
+      const start=tiles.length,edge=end?rings.at(-1):rings[0];
+      for(const p of edge)vertex(p,color,tile);
+      for(let i=2;i<n;i++)indices.push(start,start+i-Number(!end),start+i-Number(end));
+    }
   }
   function rod(p,q,r,color,tile=5,end=r,n=6) {
     const x=q[0]-p[0], z=q[1]-p[1], h=q[2]-p[2], len=Math.hypot(x,z,h);

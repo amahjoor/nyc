@@ -289,6 +289,16 @@ export const SHOP_LIGHT = /* glsl */`
         float clearF=.094+.56*pow(1.-facing,4.);
         spec+=source*clearF*(tile>15.5?1.25:.84);
       }
+      if(metal>.5){
+        // A satin surface picks up broad neutral bounce from the room,
+        // with dark bands either side of the reflected worktop edge.
+        float lined=.5+.5*cos(6.2831853*R.y+.29);
+        float band=smoothstep(.59,.98,lined);
+        float bounce=.16+.34*band+.24*smoothstep(.31,.79,R.y);
+        vec3 sky=mix(vec3(.93,1.,1.11),vec3(.64,.71,.86),uNycNight);
+        vec3 rail=sky*smoothstep(.91,.996,cos(hit.x*6.))*window;
+        source=sky*bounce*(.38+.62*abs(R.x))+.68*source+rail*.7;
+      }
       pigment*=mix(1.,.42,metal);
       spec+=source*mix(vec3(.067),pigment*1.94,metal);
     }
