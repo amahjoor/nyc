@@ -1,4 +1,5 @@
 import * as THREE from './vendor/three.module.min.js';
+import { fitPlate } from './foundry-plate.js';
 import { facadeFinish } from './facade-finish.js';
 import { builder } from './metalwork.js';
 import { streetClear } from './street-bays.js';
@@ -39,6 +40,7 @@ export function ironColumn() {
   course(.063,.084,.412,.198,high);
   course(.084,.114,.394,.184,low);
   course(.114,.397,.362,.17,body);
+  fitPlate(m);
   course(.397,.421,.392,.185,low);
   course(.421,.469,.414,.206,high);
   course(.469,.485,.4,.194,body);
