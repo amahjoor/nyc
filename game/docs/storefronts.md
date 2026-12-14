@@ -4,7 +4,7 @@ Run `node scripts/storefront-survey.mjs` from `game/` to refresh this table or a
 
 The game loads 87,140 place records across 105 trades. 81,937 in 96 trades can request an interior from 50 base styles. The game still needs enough wall and floor space at the door. These counts include public buildings and multiple records in one building. They do not describe every business currently open in New York.
 
-For each eligible trade the survey plans up to 32 real addresses at even intervals in the source files. Each sits in the same 7 × 12 m rectangular shell. 57 trades produced multiple arrangements. 39 produced one.
+For each eligible trade the survey plans up to 32 real addresses at even intervals in the source files. Each sits in the same 7 × 12 m rectangular shell. 62 trades produced multiple arrangements. 34 produced one.
 
 - **Source** counts records as imported. **Game** ranks them after the game resolves trades from business names.
 - **Plans** counts arrangements of solid fixtures, including seating direction and size. Positions and dimensions are rounded to 25 cm. Identical objects can trade places without affecting the count.
@@ -41,17 +41,17 @@ For each eligible trade the survey plans up to 32 real addresses at even interva
 | 26 | hotel | 948 | 948 | hotel | 32 | 1 | 1 |
 | 27 | italian | 938 | 987 | fine | 32 | 30 | 10 |
 | 28 | grocery | 918 | 923 | market | 32 | 4 | 8 |
-| 29 | sandwiches | 913 | 913 | takeout | 32 | 1 | 1 |
+| 29 | sandwiches | 913 | 913 | takeout | 32 | 10 | 9 |
 | 30 | dealer | 888 | 888 | – | – | – | – |
 | 31 | mediterranean | 881 | 882 | halal | 32 | 1 | 1 |
 | 32 | jewelry | 859 | 405 | jewelry | 32 | 4 | 8 |
-| 33 | chicken | 768 | 726 | takeout | 32 | 1 | 1 |
+| 33 | chicken | 768 | 726 | takeout | 32 | 8 | 7 |
 | 34 | asian | 760 | 761 | takeout | 32 | 1 | 1 |
 | 35 | caribbean | 723 | 725 | steamtable | 32 | 8 | 6 |
 | 36 | gym | 707 | 674 | gym | 32 | 5 | 5 |
 | 37 | clinic | 680 | 680 | waiting | 32 | 1 | 1 |
 | 38 | dentist | 662 | 662 | waiting | 32 | 1 | 1 |
-| 39 | burgers | 656 | 534 | takeout | 32 | 1 | 1 |
+| 39 | burgers | 656 | 534 | takeout | 32 | 7 | 6 |
 | 40 | electronics | 627 | 592 | electronics | 32 | 11 | 6 |
 | 41 | donuts | 612 | 526 | bakery | 32 | 4 | 3 |
 | 42 | pharmacy | 568 | 568 | pharmacy | 32 | 2 | 4 |
@@ -68,7 +68,7 @@ For each eligible trade the survey plans up to 32 real addresses at even interva
 | 53 | thai | 339 | 339 | takeout | 32 | 1 | 1 |
 | 54 | gifts | 326 | 326 | store | 32 | 1 | 27 |
 | 55 | french | 317 | 317 | fine | 32 | 29 | 13 |
-| 56 | kosher | 303 | 331 | steamtable | 32 | 1 | 1 |
+| 56 | kosher | 303 | 331 | steamtable | 32 | 8 | 8 |
 | 57 | variety | 299 | 299 | aisles | 32 | 1 | 7 |
 | 58 | dispensary | 281 | 281 | smoke | 32 | 1 | 5 |
 | 59 | florist | 280 | 280 | florist | 32 | 1 | 1 |
@@ -97,7 +97,7 @@ For each eligible trade the survey plans up to 32 real addresses at even interva
 | 82 | pets | 160 | 160 | pets | 32 | 1 | 8 |
 | 83 | cosmetics | 158 | 158 | cosmetics | 32 | 1 | 1 |
 | 84 | gas | 153 | 153 | – | – | – | – |
-| 85 | bbq | 146 | 146 | takeout | 32 | 1 | 1 |
+| 85 | bbq | 146 | 146 | takeout | 32 | 9 | 8 |
 | 86 | tattoo | 142 | 142 | barber | 32 | 1 | 1 |
 | 87 | college | 131 | 127 | lobby | 32 | 8 | 4 |
 | 88 | museum | 122 | 122 | lobby | 32 | 4 | 4 |

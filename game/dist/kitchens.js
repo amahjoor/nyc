@@ -185,7 +185,7 @@ function counterKitchen(r,prop) {
   const to=side?Math.min(r.half-.14,-r.half+.14+Math.max(old.w,2.6)):r.half-.14;
   // Keep the aisle around the far end of the servery open. Wider
   // kitchens have space for a separate prep bench and steam station.
-  const end=side && r.finish?.comedor?Math.max(to,r.half-2.05):to;
+  const end=side && (r.finish?.comedor||r.finish?.quick)?Math.max(to,r.half-2.05):to;
   const placed=line(r,prop,{from:-r.half+.14,to:end,want:compact?want.filter(n=>n!=='pack' && n!=='fridge').slice(0,3):want,order,deep:compact?.56:.78});
   const prep=placed.find(p=>p.name==='prep')||placed.find(p=>p.name==='sandwich');
   if(prep && ['chinese','asian','thai','indian','latin','caribbean','african'].includes(kind))
