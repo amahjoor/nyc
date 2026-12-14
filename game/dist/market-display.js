@@ -1,3 +1,4 @@
+import {milkCrates} from './pet-fittings.js';
 import {coolerPanels} from './grocery-stock.js';
 import {fixtureFrame} from './room-model.js';
 import {hangingLamp} from './room-lamps.js';
@@ -198,7 +199,8 @@ export function marketDetails(m,room){
 }
 
 export function marketFixture(m,t,room,glass,panes){
-  if(t.marketDesk)till(m,t,room.finish);
+  if(t.shape==='milkCrates')milkCrates(m,t,room.finish);
+  else if(t.marketDesk)till(m,t,room.finish);
   else if(t.more?.market)cabinet(m,t,room.finish,glass,panes);
   else return false;
   return true;

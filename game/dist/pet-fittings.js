@@ -23,6 +23,37 @@ export function animalTable(m,t,f){
   }
 }
 
+// Two vented delivery crates with a folded moving blanket across the top.
+export function milkCrates(m,t,f){
+  const frame=fixtureFrame(m,t),{box,rounded}=frame;
+  for(let k=0;k<2;k++){
+    const y=.316*k,c=k?0x29494d:0x754536;
+    box(0,0,.628,.456,.301,y+.009,0x181d1e,11);
+    for(const v of [-1,1]){
+      for(let i=0;i<=10;i++){
+        const u=(i-5)*.062;
+        if(i>3&&i<7)box(u,.237*v,.016,.021,.184,y+.014,c,11);
+        else box(u,.237*v,.016,.021,.292,y+.013,c,11);
+      }
+      for(const h of [.103,.198])box(0,v*.239,.621,.018,.021,h+y,c,11);
+      for(let i=0;i<7;i++)box(v*.318,(i-3)*.069,.018,.021,.311,y,c,11);
+      for(const h of [.103,.198])box(v*.318,0,.018,.419,.021,h+y,c,11);
+    }
+    for(const z of [.018,.278]){
+      box(0,0,.668,.495,.034,y+z,c,11);
+    }
+    box(-.114,.254,.197,.008,.081,y+.111,0xd2c9a6,11);
+    for(let i=0;i<10;i++)box(-.141+.008*i,.259,.003+.002*(i%3),.002,.044,y+.131,0x342f28);
+  }
+  rounded(0,0,.675,.493,.051,.631,.043,0xb2a392,11);
+  rounded(0,0,.661,.487,.028,.682,.029,0x728082,11);
+  for(const side of [-1,1]){
+    box(side*.293,0,.016,.467,.002,.71,0xe4d9c1,11);
+    box(side*.264,0,.008,.473,.002,.71,0xb9a378,11);
+  }
+  napShade(m,frame,0,0,.710,0x728082,f.cat);
+}
+
 // Lipped upper and lower shells, a raised handle and a grated door.
 function carrier(f,x,z,up,color){
   const {rounded,rod,box}=f;

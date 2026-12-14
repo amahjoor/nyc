@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {planRoom,buildRoom} from '../dist/interiors.js';
-import {roomLocal} from '../dist/room.js';
+import {blocksShopEntry,roomLocal} from '../dist/room.js';
+import {counterPath} from '../dist/shop-life.js';
 import {sleepPose} from '../dist/shop-cat.js';
 
 function shop(x,kind='vet',width=7,deep=13){
@@ -41,4 +42,24 @@ test('breathing, ear flicks and the tail return to rest on different cycles',()=
   assert.ok(sleepPose(2.8)[1]>.99);
   assert.ok(sleepPose(9.18)[2]>.99);
   assert.ok(sleepPose(0).every(x=>x<.001));
+});
+
+test('only some corner stores have a cat and its crates leave the first refrigerator accessible',()=>{
+  let found=0;
+  for(let x=0;x<48;x++){
+    const room=shop(x,'bodega'),f=room.finish;
+    if(!f.cat)continue;
+    found++;
+    const crate=room.things.find(t=>t.shape==='milkCrates');
+    assert.ok(crate&&!blocksShopEntry(room,crate));
+    assert.ok(counterPath(room));
+    for(const item of room.grocerySlots){
+      assert.ok(Math.abs(crate.a-item.a)>crate.w/2+.088||Math.abs(crate.b-item.b)>crate.d/2+.088);
+    }
+    const group=buildRoom(room);
+    assert.ok(group.getObjectByName('Sleeping shop cat'));
+    group.userData.dispose();
+    assert.ok(!shop(x,'bodega',4).finish.cat&&!shop(x,'bodega',7,5).finish.cat);
+  }
+  assert.ok(found>0&&found<24);
 });
