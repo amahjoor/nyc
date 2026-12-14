@@ -5,7 +5,7 @@ import { createRoomCutaways } from './room-cutaways.js';
 import * as THREE from './vendor/three.module.min.js';
 import { mercatorCoefficients, atlasProjectionGLSL } from './imagery-projection.js';
 import { bindCitySurface } from './city-materials.js';
-import { chooseStyle, featureRandom, writeFacade, createFacadeScratch, applyFacadeShader, FACADE_VERTEX_PARS, FACADE_VERTEX, SHOP_OPENING_GLSL, FLAG, HEIGHT_UNIT, setLots, setLandmarks } from './facade.js';
+import { chooseStyle, featureRandom, writeFacade, createFacadeScratch, applyFacadeShader, FACADE_VERTEX_PARS, FACADE_VERTEX, SHOP_OPENING_GLSL, FLAG, HEIGHT_UNIT, STYLES, setLots, setLandmarks } from './facade.js';
 import { createLots } from './lots.js';
 import { streamRanges, leadPoint } from './aloft.js';
 import { looksCoarse, inPicture } from './detail-view.js';
@@ -268,6 +268,7 @@ export function decodeI3S(buffer, node, origin, { collisions = true, heightAt = 
       }
       for (let k = 0; k < 3; k++) positions[(vertex + k) * 3 + 1] -= low;
     }
+    const firstBuilding=buildings.length;
     if (collisions) {
       // Preserve the usual exact low-plane extraction, but do not discard an
       // entire city tile when its measured ground has a small slope or step.
@@ -281,7 +282,7 @@ export function decodeI3S(buffer, node, origin, { collisions = true, heightAt = 
       shapes.forEach((shape, part) => buildings.push({ id: `nyc:${id}:${part}`, featureId: id,
         ...shape, height: high - low, baseElevation: low + centerHeight, heightEstimated: false, heightSource: 'nyc-oti-2014-survey' }));
     }
-    features.push({ id, minX, maxX, minZ, maxZ, start: startFace * 3, end: (endFace + 1) * 3, x: (minX + maxX) / 2, z: (minZ + maxZ) / 2, height: high - low });
+    features.push({ id, firstBuilding, buildingEnd:buildings.length, minX, maxX, minZ, maxZ, start: startFace * 3, end: (endFace + 1) * 3, x: (minX + maxX) / 2, z: (minZ + maxZ) / 2, height: high - low });
   }
   if (expectedFace !== vertexCount / 3) throw new Error('NYC geometry includes triangles without a building identifier.');
   // A wall built against a neighbouring footprint is a windowless lot-line wall.
@@ -294,6 +295,14 @@ export function decodeI3S(buffer, node, origin, { collisions = true, heightAt = 
       seedByte: Math.floor(random2 * 256), heightByte: Math.min(255, Math.round(height / HEIGHT_UNIT)),
       choose: area => chooseStyle({ height, area, x, z, random, random2 }),
       isBlank: neighbours && ((px, pz) => neighbours(px, pz, id)) });
+    // Retain the ground-floor use that was chosen from the survey and
+    // tax lots. A shop can then occupy a blank stretch without having to
+    // read the facade buffer back from the GPU or repeat the style choice.
+    const facadeStyle=STYLES[style[start*4+1]];
+    if(collisions&&(style[start*4+3]&FLAG.SHOP)&&!replacedByMonument(id)&&facadeStyle.ground>0&&facadeStyle.id!=='civic'&&
+       style[start*4+2]*HEIGHT_UNIT>=facadeStyle.ground*1.7){
+      for(let i=feature.firstBuilding;i<feature.buildingEnd;i++)buildings[i].shopBay=facadeStyle.bay;
+    }
     const fronts = collisions && !replacedByMonument(id) ? collectFacadeWalls(positions, facade, style, start, end) : null;
     // The detailed district has independently mounted displays. Its parent LOD
     // still carries the distant impression of signage in the facade shader.

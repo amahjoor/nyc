@@ -239,7 +239,7 @@ A sign carries the name the place trades under. Where a register holds only the 
 
 Each place near the player is given a street front: the stretch of its building's wall, facing a street, nearest the point the register puts it at. `storefronts.js` then tells the facade shader whose each shop front is, through a map of the ground a metre to the texel, a table of sign colours and an atlas of lettering for the nearest seventy or so. A shop front that belongs to a place takes its name, colours its kind is usually seen in (a yellow or red awning for a bodega, pink for a nail salon), a second line saying what it sells, the health department's grade card in the window of a restaurant, a turning pole beside a barber's door and OPEN in neon in a bar's window. It is lit or shuttered by the hours that kind of place keeps. A building with no shop fronts of its own gets one where a place is registered.
 
-Shop fronts that belong to no registered place stay as they were, anonymous. The registers do not cover clothes shops, banks, laundromats, pharmacies without a beer licence or offices, so most of Fifth Avenue is still unnamed.
+The [storefront survey](docs/storefronts.md) covers the bundled registers and mapped businesses. The eight Mercer Street tenants and the local businesses in `block-shops.js` are fictional. They use the game's regular hours, stock, clerks and doors. Only unclaimed retail gaps with room for the entrance and the floor plan qualify. Existing shops keep their sign, side windows and interior. The game selects up to 36 nearby additions within 100 metres, with the usual limit of 14 open window interiors plus active visits. Other shop windows are scenery.
 
 ## Search
 

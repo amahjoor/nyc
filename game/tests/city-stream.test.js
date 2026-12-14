@@ -41,6 +41,9 @@ test('real SoHo I3S chunk decodes surveyed features, ground rings and courtyards
   assert.ok(result.bounds.minX < 0 && result.bounds.maxX > 0);
   assert.ok(result.bounds.minZ < 0 && result.bounds.maxZ > 0);
   assert.ok(result.buildings.every(building=>building.polygon.length>=3&&building.height>=0&&!building.heightEstimated));
+  const shops=result.buildings.filter(b=>b.shopBay>0);
+  assert.ok(shops.length>20 && shops.length<result.buildings.length,'ground-floor retail tracks the chosen facades');
+  assert.ok(shops.every(b=>b.shopBay<6 && b.height>4));
   let minimum=Infinity;
   for(let i=1;i<result.positions.length;i+=3)minimum=Math.min(minimum,result.positions[i]);
   assert.equal(minimum,0,'every building is flattened at its actual lowest survey elevation');

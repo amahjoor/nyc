@@ -13,8 +13,10 @@ const MERCER = {
   italian: { paint:0x26332c, sign:3, awning:0x36452b, stripe:0xd5be97, piping:0x5b4225, serif:true },
   bakery:  { paint:0x854531, sign:4, awning:0xc27550, stripe:0xf2dbac, piping:0x622e1d, serif:true },
   clothes: { paint:0x26272b, sign:5 },
+  florist: { paint:0x333f31, awning:0x45563f, piping:0xf4ead6, serif:true },
+  shoes:   { paint:0x232322, flat:true },
 };
-const styleOf=room=>room.place?.fictional && MERCER[room.place.kind];
+const styleOf=room=>room.place?.fictional && room.place.storeSign && (room.place.storeSign.style ?? MERCER[room.place.kind]);
 const palette=[0x363839,0x273333,0x41302a,0x38413d,0x373e46,0x563b30,0x384034,0x564b3b];
 const paintFor=room=>styleOf(room)?.paint ?? palette[Math.abs(Math.floor(room.x*3+room.z*19))%palette.length];
 
@@ -43,7 +45,7 @@ function lettering(place,style) {
   const font=coffee?'bold 78px Georgia,serif':style.serif?'bold 72px Georgia,serif':'500 72px Arial,sans-serif';
   line(name,font,53,style.serif?6:21,864);
   line(place.storeSign.tagline,'bold 19px Arial,sans-serif',105,4,720);
-  for(const s of [-1,1]) {
+  if(!style.flat)for(const s of [-1,1]) {
     ctx.save();ctx.translate(512+s*419,104);ctx.fillRect(-46,-1,92,2);
     ctx.rotate(Math.PI/4);ctx.fillRect(-5,-5,10,10);ctx.restore();
   }
@@ -172,6 +174,20 @@ function fascia(m,width,paint,place,style) {
   const half=width/2, bg=place.storeSign.background, dx=(half-.163)*m.right;
   m.box(0,-.109,width,.20,.91,3.115,bg);
   m.quad([-dx,-.212,3.137],[dx,-.212,3.137],[dx,-.212,4.001],[-dx,-.212,4.001],bg,NAME,'full');
+  if(style.flat){
+    // Folded aluminium lightbox on square uprights with a drip cap.
+    // The projecting lower rail also carries the light over the door.
+    m.box(0,-.145,width,.304,.085,3.03,paint);
+    m.box(0,-.168,width,.34,.073,4.02,paint);
+    m.box(0,-.237,width-.43,.068,.019,3.018,pearl,BULB);
+    for(const s of [-1,1]){
+      m.box(s*(half-.074),-.132,.148,.259,.91,3.114,paint);
+      m.box(s*(half-.052),-.102,.104,.214,3.046,0,paint);
+      m.box(s*(half-.115),-.112,.019,.235,3.046,0,iron,METAL);
+    }
+    if(style.awning)shade(m,half,style);
+    return;
+  }
   for(const h of [3.136,3.978])m.box(0,-.22,width-.23,.021,.019,h,brass,METAL);
   for(const s of [-1,1]){
     m.box(s*(half-.06),-.148,.12,.26,.89,3.109,paint);
@@ -193,7 +209,7 @@ function fascia(m,width,paint,place,style) {
     m.lathe(a,-.697,[[3.982,.038],[4.001,.119],[4.011,.122]],pearl,BULB);
   }
   if(style.awning)shade(m,half,style);
-  blade(m,half,style,paint);
+  if(style.sign!=null)blade(m,half,style,paint);
 }
 
 export function buildShopFront(room,closed=false) {
@@ -225,7 +241,7 @@ export function buildShopFront(room,closed=false) {
     m.box(sign*.585,-.103,.034,.032,head,0,antique,METAL);
     m.box(sign*.68,-.093,.027,.054,head,0,wood);
     m.box(sign*(half-.114),-.052,.22,.104,top,0,paint);
-    if(style)column(m,sign*(half-.148),top,paint);
+    if(style&&!style.flat)column(m,sign*(half-.148),top,paint);
     if(half>3){
       m.box(c,-.047,.05,.095,head-sill,sill,paint);
       m.box(c,-.098,.017,.013,head-sill,sill,antique,METAL);
@@ -244,7 +260,7 @@ export function buildShopFront(room,closed=false) {
   if(style){
     m.box(0,-.105,width,.213,.075,top-.074,paint);
     m.box(0,-.094,DOOR,.076,.567,head+.105,0x675942,REED);
-    for(let i=-2;i<=2;i++){
+    if(!style.flat)for(let i=-2;i<=2;i++){
       m.rod([i*.211-.105,-.145,2.38],[i*.211+.105,-.145,2.943],.01,antique,METAL);
       m.rod([i*.211+.105,-.145,2.38],[i*.211-.105,-.145,2.943],.01,antique,METAL);
     }
