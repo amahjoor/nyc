@@ -14,8 +14,8 @@ const vertex=/* glsl */`
     vGrove.xy=uv*vec2(rings,length(instanceMatrix[1].xyz)*.286)+fract(tree*.173);
   }
   vec2 wind=vec2(.88,.47);
-  vec2 localWind=vec2(dot(normalize(instanceMatrix[0].xz),wind),
-                      dot(normalize(instanceMatrix[2].xz),wind));
+  vec2 ax=instanceMatrix[0].xz,az=instanceMatrix[2].xz;
+  vec2 localWind=vec2(dot(ax,wind),dot(az,wind))/max(vec2(.001),vec2(length(ax),length(az)));
   float phase=dot(tree,vec2(.085,.048));
   float gust=sin(phase-uBranchClock*1.28+position.y*.81);
   float flutter=sin(dot(position,vec3(1.7,5.3,2.7))+phase*2.+uBranchClock*3.6);
@@ -71,7 +71,12 @@ export function groveMaterial(){
         #include <color_fragment>
         vec3 fibre=vec3(.5);
         if(vGrove.z>.5){
-          diffuseColor.rgb=spray*vGrove.w*(.39+diffuseColor.rgb*vec3(4.1,3.2,7.2));
+          // Vary chlorophyll, warmth and density with the per-tree tint.
+          // Broad fans in the distance stand for several layers of leaves.
+          float exposure=vGrove.z>2.5?.53:vGrove.z>1.5?.73:1.;
+          float luma=dot(spray,vec3(.24,.7,.06));
+          vec3 leaf=mix(spray,vec3(luma),.19);
+          diffuseColor.rgb=leaf*vGrove.w*exposure*(.143+diffuseColor.rgb*vec3(4.26,3.35,9.6));
           diffuseColor.rgb*=1.-uNycNight*vec3(.54,.59,.47);
         }else{
           if(uCitySurfaceReady)fibre=texture2D(uCitySurface,vGrove.xy).rgb;

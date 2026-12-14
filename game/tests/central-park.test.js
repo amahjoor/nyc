@@ -95,8 +95,16 @@ test('a tree is drawn the same way every time, and no wider than it is tall', ()
   const forms = buildTreeForms(), triangles = geometry => (geometry.index || geometry.attributes.position).count / 3;
   assert.equal(forms.near.length, 4);assert.equal(forms.mid.length, 2);assert.equal(forms.far.length, 1);
   assert.ok(forms.near.every(form => triangles(form) > 3 * triangles(forms.mid[0]) / 2) && triangles(forms.mid[0]) > 3 * triangles(forms.far[0]));
+  // At this density every ten extra triangles are a quarter of a million
+  // per camera in the Ramble. Both distant levels still have cutout sprays.
+  assert.ok(forms.far.every(form => triangles(form) <= 20));
+  assert.ok(forms.mid.every(form => triangles(form) <= 135));
   for (const form of [...forms.near, ...forms.mid, ...forms.far]) {
+    assert.ok(form.attributes.aBough && form.attributes.uv);
+    assert.equal(form.attributes.aBough.count, form.attributes.position.count);
+    assert.ok(form.index.array.every(i => i < form.attributes.position.count));
     form.computeBoundingBox();
+    close(form.boundingBox.max.y, 1);
     assert.ok(form.boundingBox.min.y > -.05 && form.boundingBox.max.y < 1.2, 'a form is one tree-height tall, to be stretched to the measured height');
     form.dispose();
   }

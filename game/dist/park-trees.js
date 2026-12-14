@@ -1,5 +1,4 @@
 import * as THREE from './vendor/three.module.min.js';
-import { createLeafMaterial } from './foliage.js';
 import { groveForm } from './grove-form.js';
 import { groveMaterial } from './grove-material.js';
 
@@ -12,8 +11,8 @@ import { groveMaterial } from './grove-material.js';
 //
 // Tens of thousands of trees are in view at once from the middle of a park,
 // so each is drawn at one of three levels: boughs and limbs for the few
-// hundred nearest, three leafy masses on a trunk in the middle distance, one
-// mass beyond that. The park is cut into cells; a cell is drawn at the middle
+// hundred nearest, a few dozen sprays on a trunk in the middle distance,
+// seven fans beyond that. The park is cut into cells; a cell is drawn at the middle
 // level or, far off, four cells together at the last, and the nearest trees
 // are lifted out of their cells one by one.
 
@@ -23,106 +22,15 @@ export const TREE_RANGE = { near: 48, mid: 170, far: 1500 };
 const SHADOW_RANGE = 150, NEAR_TREES = 900;
 export const TREE_CELL = 140;
 /** A tree's crown begins at this share of its height; trunk radius is this share of the crown's. */
-const CROWN_BASE = .27, TRUNK = .05, CONIFER_BASE = .12;
+const CROWN_BASE = .27, TRUNK = .05;
 
-/** Collects triangles in a tree's own space: x and z in crown radii, y in tree heights. */
-class TreeWriter {
-  constructor(base) { this.base = base; this.position = []; this.normal = []; this.crown = []; }
-  /** A leafy mass: a lumpy ball centred at c with radii r, shaded partly as a ball of its own and partly as a bulge of the whole crown. */
-  lump(c, r, detail, seed) {
-    const ball = new THREE.IcosahedronGeometry(1, detail), source = ball.index ? ball.toNonIndexed() : ball, p = source.attributes.position;
-    const middle = (this.base + 1) / 2, half = (1 - this.base) / 2;
-    for (let i = 0; i < p.count; i++) {
-      const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
-      const swell = 1 + .2 * Math.sin(x * 5.1 + seed) * Math.sin(y * 4.3 + seed * 2) + .17 * Math.sin(z * 6.7 + seed * 3) * Math.cos(x * 3.9 + seed)
-        + .1 * Math.sin((x + y + z) * 9 + seed) + .07 * Math.sin(x * 13 + seed * 5) * Math.sin(z * 11 + y * 7);
-      const px = c[0] + x * r[0] * swell, py = c[1] + y * r[1] * swell * (y < 0 ? .8 : 1), pz = c[2] + z * r[2] * swell;
-      // Crown coordinates run -1 to 1 through the crown, as the leaf shader expects.
-      const kx = px, ky = (py - middle) / half, kz = pz;
-      let nx = x * .55 + kx * .45, ny = y * .55 + ky * .45 + .08, nz = z * .55 + kz * .45;
-      const length = Math.hypot(nx, ny, nz) || 1;
-      this.position.push(px, py, pz); this.normal.push(nx / length, ny / length, nz / length); this.crown.push(kx, ky, kz, 1);
-    }
-    ball.dispose(); if (source !== ball) source.dispose();
-  }
-  /** A tapering limb from a to b, of `sides` faces. */
-  limb(a, b, ra, rb, sides) {
-    const axis = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]), length = axis.length();
-    if (length < 1e-6) return;
-    axis.divideScalar(length);
-    const u = new THREE.Vector3(1, 0, 0);
-    if (Math.abs(axis.x) > .9) u.set(0, 0, 1);
-    u.cross(axis).normalize();
-    const v = new THREE.Vector3().crossVectors(axis, u);
-    const ring = (centre, radius, k) => {
-      const angle = k / sides * Math.PI * 2, c = Math.cos(angle), s = Math.sin(angle);
-      return [centre[0] + (u.x * c + v.x * s) * radius, centre[1] + (u.y * c + v.y * s) * radius * .3, centre[2] + (u.z * c + v.z * s) * radius, u.x * c + v.x * s, u.y * c + v.y * s, u.z * c + v.z * s];
-    };
-    for (let k = 0; k < sides; k++) {
-      const a0 = ring(a, ra, k), a1 = ring(a, ra, k + 1), b0 = ring(b, rb, k), b1 = ring(b, rb, k + 1);
-      for (const corner of [a0, b0, a1, a1, b0, b1]) { this.position.push(corner[0], corner[1], corner[2]); this.normal.push(corner[3], corner[4], corner[5]); this.crown.push(corner[0], corner[1], corner[2], 0); }
-    }
-  }
-  /** The trunk, spreading into the ground at its foot. */
-  trunk(top, sides, flare = true) {
-    const rings = flare ? [[-.012, TRUNK * 1.9], [.018, TRUNK * 1.25], [.06, TRUNK], [top, TRUNK * .72]] : [[-.012, TRUNK * 1.3], [top, TRUNK * .75]];
-    for (let i = 0; i + 1 < rings.length; i++) this.limb([0, rings[i][0], 0], [0, rings[i + 1][0], 0], rings[i][1], rings[i + 1][1], sides);
-  }
-  geometry() {
-    const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute('position', new THREE.Float32BufferAttribute(this.position, 3));
-    geometry.setAttribute('normal', new THREE.Float32BufferAttribute(this.normal, 3));
-    geometry.setAttribute('aCrown', new THREE.Float32BufferAttribute(this.crown, 4));
-    geometry.computeBoundingSphere();
-    return geometry;
-  }
-}
-
-// The three masses of a broad-leaved tree in the middle distance.
-const MASSES = [[[0, .62, 0], [.82, .27, .82]], [[.16, .84, -.1], [.54, .15, .54]], [[-.2, .47, .14], [.62, .16, .6]]];
-
-/**
- * Tree shapes in a tree's own space. `near` has four forms (three broad-leaved, one conifer),
- * `mid` two (broad-leaved, conifer), `far` one.
- */
+/** The three ranges share a crown profile, material, cutouts and wind. */
 export function buildTreeForms() {
-  const conifer = () => {
-    const tree = new TreeWriter(CONIFER_BASE), tiers = [[.3, .9], [.62, .55], [.9, .2]];
-    tiers.forEach(([y, r], i) => tree.lump([0, y, 0], [r, .13, r], 0, 2.2 + i * 1.3));
-    tree.trunk(.9, 4, false);
-    return tree.geometry();
+  return {
+    near: [0, 1, 2, 3].map(form => groveForm(form)),
+    mid: [groveForm(1, 1), groveForm(3, 1)],
+    far: [groveForm(1, 2)],
   };
-  const middle = () => {
-    const tree = new TreeWriter(CROWN_BASE);
-    tree.lump(MASSES[0][0], MASSES[0][1], 1, 1.7); tree.lump(MASSES[1][0], MASSES[1][1], 0, 4); tree.lump(MASSES[2][0], MASSES[2][1], 0, 6.3);
-    tree.trunk(CROWN_BASE + .2, 5, false);
-    return tree.geometry();
-  };
-  const distant = () => {
-    const tree = new TreeWriter(CROWN_BASE);
-    tree.lump([0, .64, 0], [.94, .35, .94], 0, 1.7);
-    tree.trunk(CROWN_BASE + .15, 3, false);
-    return tree.geometry();
-  };
-  return { near: [0, 1, 2, 3].map(groveForm), mid: [middle(), conifer()], far: [distant()] };
-}
-
-/** The leaf material, taught to draw limbs as bark and to stir each tree on its own beat. */
-export function createTreeMaterial() {
-  const material = createLeafMaterial({ attribute: true });
-  material.name = 'Park trees';
-  const leaves = material.onBeforeCompile;
-  material.onBeforeCompile = (shader, renderer) => {
-    leaves(shader, renderer);
-    shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', /* glsl */`#include <color_fragment>
-	if ( vCrown.w < 0.5 ) {
-		// Bark: furrowed along the limb, the same grey-brown on every tree.
-		float furrow = texture2D( uNycNoise, vec2( vCrown.x * 9.0 + vCrown.z * 7.0, vCrown.y * 1.3 ) ).r;
-		diffuseColor.rgb = vec3( 0.13, 0.112, 0.094 ) * ( 0.62 + 0.76 * furrow );
-	}`);
-  };
-  material.customProgramCacheKey = () => 'nyc-park-trees';
-  return material;
 }
 
 /** What a tree is drawn as: which form, how it is turned, stretched and tinted. All from where it stands. */
@@ -151,7 +59,7 @@ export async function createParkTrees({ scene = null, records, scale, offset, fr
   const breathe = async () => { if (pause && performance.now() - since > 6) { await pause(); since = performance.now(); } };
   const count = Math.floor(records.length / 6), group = new THREE.Group(), cells = new Map(), blocks = new Map();
   group.name = 'Park trees'; group.matrixAutoUpdate = false; scene?.add(group);
-  const forms = buildTreeForms(), material = createTreeMaterial();
+  const forms = buildTreeForms(), grove = groveMaterial(), material = grove.material;
   const trees = new Array(count), dummy = new THREE.Object3D(), tint = new THREE.Color(), sphere = new THREE.Sphere(), hidden = new THREE.Matrix4().makeScale(0, 0, 0);
   for (let i = 0; i < count; i++) {
     const read = k => records[i * 6 + k] * scale[k] + offset[k];
@@ -169,6 +77,7 @@ export async function createParkTrees({ scene = null, records, scale, offset, fr
   const instanced = (geometry, list, name, own = false) => {
     if (!list.length) return null;
     const mesh = new THREE.InstancedMesh(geometry, material, list.length);
+    mesh.customDepthMaterial = grove.depth;
     mesh.name = name; mesh.receiveShadow = true; mesh.visible = false; mesh.matrixAutoUpdate = false;
     list.forEach((tree, i) => {
       mesh.setMatrixAt(i, tree.matrix); mesh.setColorAt(i, tint.setRGB(tree.look.tint[0], tree.look.tint[1], tree.look.tint[2]));
@@ -199,7 +108,6 @@ export async function createParkTrees({ scene = null, records, scale, offset, fr
     await breathe();
   }
   // The nearest trees, whichever cells they stand in, are drawn from these.
-  const grove = groveMaterial();
   const near = forms.near.map(geometry => {
     const mesh = new THREE.InstancedMesh(geometry, grove.material, NEAR_TREES);
     mesh.customDepthMaterial = grove.depth;
@@ -286,7 +194,7 @@ export async function createParkTrees({ scene = null, records, scale, offset, fr
       for (const block of blocks.values()) block.far.dispose();
       for (const mesh of near) mesh.dispose();
       for (const list of Object.values(forms)) for (const geometry of list) geometry.dispose();
-      grove.dispose(); material.dispose(); group.removeFromParent();
+      grove.dispose(); group.removeFromParent();
     },
   };
 }
