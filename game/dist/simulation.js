@@ -3186,7 +3186,7 @@ export class Simulation {
     const delta = turnDelta(car.angle, desiredAngle);
     const curvature=guided?guideTraffic(car,target,delta,dt):0;
     if(!guided)car.angle+=clamp(delta,-1.9*dt,1.9*dt);
-    const pace=car._pace??.5;
+    const pace=car._pace??.5,wet=clamp(this.roadWetness,0,1);
     let desiredSpeed=guided?Math.min(car._cruise,Math.sqrt((2.63+.64*pace)/Math.max(.001,Math.abs(curvature)))):
       (car.siren?this.police.cruise():car._cruise)/(1+Math.abs(delta)*1.8);
     if(arc && station<arc.length-1){
@@ -3197,6 +3197,7 @@ export class Simulation {
       const room = Math.max(0,(1-projection.t)*edge.length - 4);
       desiredSpeed = Math.min(desiredSpeed,Math.sqrt(entrySpeed**2 + 3.6*room));
     }
+    if(guided)desiredSpeed*=1-wet*(.155-.042*pace);
     desiredSpeed=Math.min(desiredSpeed,parkingSpeed,rideLimit,treeLimit);
     if (car._wait > 0) desiredSpeed = 0;
     // Signals and stop signs. A patrol answering a call goes through.
@@ -3217,8 +3218,8 @@ export class Simulation {
     desiredSpeed=Math.min(desiredSpeed,junctionSpeed(this,car,edge,lane,end,pace,halfLength));
     let leader=null,seenLeader=null,seenLimit=Infinity,yieldRoom=Infinity;
     const distracted = car.onPhone && car.speed > 2;
-    const headway=1.68-.36*pace,stoppedGap=2.66-.32*pace;
-    const decel=1.85+.54*pace;
+    const headway=1.68-.36*pace+.56*wet,stoppedGap=2.66-.32*pace;
+    const decel=(1.85+.54*pace)*(1-.18*wet);
     const sight=halfLength+4+stoppedGap+Math.max(headway*Math.max(car.speed,desiredSpeed),
       car.speed*(.54+car.speed/(2*decel)));
     const sin = Math.sin(car.angle), cos = Math.cos(car.angle), reach = Math.max(sight + 2, 14 + car.speed * car.speed / 5), level = Number.isFinite(car.y);

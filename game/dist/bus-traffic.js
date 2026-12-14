@@ -32,13 +32,12 @@ export function lineUpBus(bus,cars,fleet){
   return false;
 }
 
-function clearPath(bus,occupied,obstacles,delta,speed){
+function clearPath(bus,occupied,obstacles,delta,speed,sight,headway,braking,wet){
   const origin=bus.frame,here=busBody(origin);
   for(const o of obstacles)o.gap=roadGap(here,o.body);
   // Fine increments through this frame, then coarser ones out to the
   // driver's braking distance. Evaluate the actual bend and curb pull-out.
   let t=0,d=0,last=origin,corner=Infinity;
-  const sight=3.1+speed*1.14+speed*speed/5.4;
   const stride=Math.min(.18,.9/Math.max(1,speed));
   for(let i=0;i<84 && d<sight && t<5;i++){
     const step=t<delta?Math.min(delta-t,.035):stride;
@@ -50,7 +49,7 @@ function clearPath(bus,occupied,obstacles,delta,speed){
     const angle=next.angle-last.angle,turn=Math.abs(Math.atan2(Math.sin(angle),Math.cos(angle)));
     if(turn>.0001 && distance>.0001){
       const radius=distance/turn;
-      const apex=Math.min(2.05*radius,(.46*radius)**2);
+      const apex=Math.min(2.05*radius,(.46*radius)**2)*(1-.18*wet);
       corner=Math.min(corner,Math.sqrt(apex+3.85*Math.max(0,d-.8)));
     }
     d+=distance;
@@ -64,10 +63,9 @@ function clearPath(bus,occupied,obstacles,delta,speed){
         // interval makes the bus brake in visible steps near a queue.
         const fraction=Math.max(0,(o.gap-.065)/(o.gap-gap));
         const space=Math.max(0,d-distance*(1-fraction)-1.24);
-        // Leave 1.14 seconds behind a moving car plus enough distance
-        // to match its speed with 2.7 m/s² of service braking.
-        const headway=2.7*1.14;
-        const limit=Math.sqrt(headway*headway+5.4*space+moving*moving)-headway;
+        // Retain the same stopping margin used to look along the street.
+        const buffer=braking*headway;
+        const limit=Math.sqrt(buffer*buffer+2*braking*space+moving*moving)-buffer;
         return {time:t+step*fraction,limit:Math.min(corner,limit)};
       }
       o.gap=gap;
@@ -170,8 +168,11 @@ export function advanceStreetBus(bus,now,dt,occupied,cars,fleet,resync=false,sim
   let step=delta;
   if(scheduled>.0001){
     const previous=before.speed??scheduled;
-    const obstacles=nearby(bus,cars,fleet,Math.min(85,17+scheduled*1.14+scheduled*scheduled/5.4));
-    const clear=clearPath(bus,occupied,obstacles,delta,scheduled);
+    const wet=sim?.roadWetness||0;
+    const headway=1.14+.48*wet,braking=2.7*(1-.18*wet);
+    const sight=3.1+scheduled*headway+scheduled*scheduled/(2*braking);
+    const obstacles=nearby(bus,cars,fleet,Math.min(85,13.9+sight));
+    const clear=clearPath(bus,occupied,obstacles,delta,scheduled,sight,headway,braking,wet);
     const limit=Math.min(previous+1.68*delta,clear.limit,sim?streetLimit(bus,sim,scheduled,delta):Infinity);
     step=Math.min(step,clear.time,delta*limit/scheduled);
   }

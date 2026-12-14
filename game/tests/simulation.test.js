@@ -790,6 +790,22 @@ function lone(sim, edge, back) {
   return car;
 }
 
+test('wet traffic approaches a moving lead car more gently and keeps a longer buffer',()=>{
+  function follow(wetness){
+    const sim=new Simulation(crossing()),edge=edgeInto(sim,[0,400],[0,0]);
+    sim.roadWetness=wetness;
+    const leader=lone(sim,edge,280), follower=sim._makeCar('follower','sedan',sim._lanePoint(edge,.21),edge.angle,edge);
+    leader._cruise=leader.speed=6;
+    follower._cruise=follower.speed=12;
+    sim.cars.push(follower);
+    advance(sim,12);
+    return {speed:leader.speed,gap:follower.z-leader.z};
+  }
+  const dry=follow(0),wet=follow(1);
+  assert.ok(wet.speed<dry.speed*.95);
+  assert.ok(wet.gap>dry.gap+1 && wet.gap<dry.gap+6);
+});
+
 test('drivers leave braking room behind a moving van and a bumper gap when it stops', () => {
   const sim = new Simulation(crossing()), edge = edgeInto(sim, [0,400], [0,0]);
   const leader = lone(sim,edge,280), follower = sim._makeCar('follower','sedan',sim._lanePoint(edge,.21),edge.angle,edge);

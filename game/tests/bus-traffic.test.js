@@ -195,3 +195,24 @@ test('a person in the road stops the run, but a passenger, a waiting rider or an
     assert.ok(bus.frame.z>85);
   }
 });
+
+test('on wet pavement a bus lifts earlier behind the same queue and stops at the same berth',()=>{
+  function approach(roadWetness,fps){
+    const bus=schedule(),car={x:-1.65,y:5,z:51,angle:0,speed:0};
+    const dt=1/fps,sim={roadWetness,elapsed:0};
+    let slowingAt=0;
+    for(let i=1;i<=20*fps;i++){
+      const speed=bus.frame.speed;
+      sim.elapsed=i*dt;
+      advanceStreetBus(bus,100+i*dt,dt,false,[car],[],false,sim);
+      // Ignore the scheduled easing as the bus finishes pulling out.
+      if(speed>bus.frame.speed+.75*dt && !slowingAt)slowingAt=bus.frame.z;
+    }
+    return {slowingAt,stop:bus.frame.z};
+  }
+  for(const fps of [15,60]){
+    const dry=approach(0,fps),rain=approach(1,fps);
+    assert.ok(dry.slowingAt>rain.slowingAt+4);
+    assert.ok(Math.abs(dry.stop-rain.stop)<.04);
+  }
+});
