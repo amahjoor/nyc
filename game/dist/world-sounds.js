@@ -507,6 +507,31 @@ export class WorldSounds {
     held.voice.gain.gain.setTargetAtTime(0,end,.018);
     held.voice.source.stop(end+.085);
   }
+  // Reactions suspend the ordinary footstep clock. A tumbling body
+  // touches down in stages, and can be in the air for several seconds.
+  fallContact(p){
+    const r=p.reaction;
+    if(!r?.fall || p.water || p.mode!=='walk'){this.fall=null;return;}
+    if(this.fall?.reaction!==r)this.fall={reaction:r};
+    if(!this.playing || !r.grounded)return;
+    const contact=this.fall;
+    const load=limit(Math.max(r.landingSpeed||0,r.exit?.speed||0)/19,.18,1);
+    const shoulder=r.roll ? r.roll.phase>.53 : r.angle>1.225;
+    if(!contact.touch && (r.roll ? r.roll.phase>.184 : r.angle>.64 || r.landingSpeed>4)){
+      contact.touch=true;
+      if(!shoulder)this.play(this.variation('bagHit','hard2'),p,.26+.16*load,11,1.03-load*.14);
+    }
+    if(!contact.landed && shoulder){
+      contact.landed=true;
+      this.play('fall',p,.32+.54*load,16,1.06-.224*load);
+      if(r.roll)this.effect('cloth',p,.285+.23*load,8);
+    }
+    if(!contact.rise && r.recover>.392){
+      contact.rise=true;
+      this.effect('cloth',p,.29,8);
+    }
+  }
+
   feet(sim, time, stepCount) {
     const p = sim.player,
       previous = this.foot;
@@ -1087,6 +1112,7 @@ export class WorldSounds {
         : cabin
           ? 0.62 + cabinOpen * 0.32
           : 1;
+    this.fallContact(p);
     this.feet(sim, time, stepCount);
     if (this.heldHorn && (!playing || p.mode !== 'drive' || sim.vehicle !== this.heldHorn.car ||
         sim.vehicle?.destroyed || sim.ending)) this.releaseHorn();
