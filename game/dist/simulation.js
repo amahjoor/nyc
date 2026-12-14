@@ -3345,8 +3345,15 @@ export class Simulation {
       if (desiredSpeed >= .12) car._launchDelay = Math.max(0, car._launchDelay - dt);
       desiredSpeed = 0;
     } else car._launchDelay = 0;
+    const beforeSpeed=car.speed;
     if(car.siren)car.speed+=(desiredSpeed-car.speed)*(1-Math.exp(-2.8*dt));
     else trafficSpeed(car,desiredSpeed,pace,dt,yieldRoom);
+    // Distinguish lifting off from service braking and keep the pedal
+    // down at a red light or in a stopped queue. Hysteresis filters
+    // small changes from the driver ahead.
+    const braking=beforeSpeed-car.speed;
+    car.braking=braking>dt*(car.braking ? .32 : .78) || (desiredSpeed<.28 && car.speed<.66);
+    car.reversing=false;
     const beforeX = car.x, beforeZ = car.z;
     if(guided){
       car.yawRate=curvature*car.speed;

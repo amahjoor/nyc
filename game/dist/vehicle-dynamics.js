@@ -30,6 +30,7 @@ export function resetVehicleDynamics(car, speed = 0) {
   car.yawRate = 0;
   car.lateralAcceleration = 0;
   car.longitudinalAcceleration = 0;
+  car.braking = car.reversing = false;
   car.slipAngle = 0;
   car.tireScrub = 0;
   car._steering = 0;
@@ -94,6 +95,11 @@ export function stepVehicleDynamics(car, input, dt) {
     along += (input.forward * pull + grade) * dt;
     along = towardZero(along, (1 - Math.abs(input.forward)) * drag * dt);
   }
+  // Light the stops from the driver's input. A car coasting uphill
+  // sheds speed without pressing the brake. Holding the opposite pedal
+  // selects reverse only after the pause at zero.
+  car.braking=Boolean(input.brake || input.handbrake || input.forward*initialAlong<0 || car._shiftHold>0);
+  if(!car.braking && input.forward)car.reversing=input.forward<0;
   along = clamp(along, -9, top);
   car.velocityX = sin * along + cos * across;
   car.velocityZ = cos * along - sin * across;

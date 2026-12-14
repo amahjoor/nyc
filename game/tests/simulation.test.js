@@ -1382,6 +1382,7 @@ test('a one-way street ends in a rolling stop with room for the bumper, even at 
       assert.ok(car.longitudinalAcceleration>-3.1);
     }
     assert.ok(car.speed<.03);
+    assert.ok(car.braking && !car.reversing);
     const nose=car.z-end-(car.identity?.asset?.design?.L??4.6)/2;
     assert.ok(nose>.15 && nose<.38,String(nose));
   }

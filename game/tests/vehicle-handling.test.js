@@ -291,3 +291,21 @@ test('a sideswipe retains speed down the street while a heavier parked car absor
   }
   assert.ok(collide(1050)>collide(2900)*1.35);
 });
+
+test('braking and selecting reverse are distinct from slowing on a hill or coasting',()=>{
+  const {sim,car}=driving(10);
+  assert.equal(car.braking,false);
+  assert.equal(car.reversing,false);
+  sim.step({forward:-1},STEP);
+  assert.ok(car.braking && !car.reversing);
+  for(let i=0;i<300 && car.speed>.01;i++)sim.step({forward:-1},STEP);
+  assert.ok(car.braking && !car.reversing);
+  for(let i=0;i<36;i++)sim.step({forward:-1},STEP);
+  assert.ok(car.speed<-.1 && !car.braking && car.reversing);
+  sim.step({brake:true},STEP);
+  assert.ok(car.braking && car.reversing);
+  for(let i=0;i<80;i++)sim.step({forward:1},STEP);
+  assert.ok(!car.braking && !car.reversing);
+  sim.step({handbrake:true},STEP);
+  assert.ok(car.braking && !car.reversing);
+});
