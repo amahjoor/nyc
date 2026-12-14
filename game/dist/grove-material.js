@@ -1,4 +1,4 @@
-import {DoubleSide, MeshDepthMaterial, MeshStandardMaterial, RGBADepthPacking} from './vendor/three.module.min.js';
+import {DoubleSide, MeshDepthMaterial, MeshLambertMaterial, RGBADepthPacking} from './vendor/three.module.min.js';
 import {shared} from './gfx-common.js';
 import {summerLeaves} from './summer-leaves.js';
 import {bindCitySurface,CITY_SURFACE_GLSL} from './city-materials.js';
@@ -41,7 +41,7 @@ const trim=/* glsl */`
 
 // One instanced draw per form, including its roots, wood and leaves.
 export function groveMaterial(){
-  const material=new MeshStandardMaterial({roughness:.927,side:DoubleSide});
+  const material=new MeshLambertMaterial({side:DoubleSide});
   const depth=new MeshDepthMaterial({depthPacking:RGBADepthPacking,side:DoubleSide});
   material.name='Park branches';
   material.shadowSide=DoubleSide;
@@ -95,6 +95,13 @@ export function groveMaterial(){
           vec3 up=viewMatrix[1].xyz;
           normal=normalize(normal+.76*(cross(up,normal)*(fibre.g-.5)+up*(fibre.b-.5)));
         }
+        // The rough canopy needs diffuse sky irradiance, even beneath a
+        // neighbouring crown. No reflected environment lookup per leaf.
+        float skyShare=.40+.31*dot(normal,viewMatrix[1].xyz);
+        vec3 ambient=mix(uNycAmbientGround,uNycAmbientSky,skyShare);
+        vec3 fill=ambient+uNycBounce*vec3(1.91,1.53,1.18);
+        // A little of the sky reflects even on very rough, dark bark.
+        totalEmissiveRadiance+=(diffuseColor.rgb+.017)*fill*RECIPROCAL_PI;
       `);
   };
   return {material,depth,dispose(){material.dispose();depth.dispose();sheet?.dispose();}};

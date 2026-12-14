@@ -78,7 +78,7 @@ export async function createParkTrees({ scene = null, records, scale, offset, fr
     if (!list.length) return null;
     const mesh = new THREE.InstancedMesh(geometry, material, list.length);
     mesh.customDepthMaterial = grove.depth;
-    mesh.name = name; mesh.receiveShadow = true; mesh.visible = false; mesh.matrixAutoUpdate = false;
+    mesh.name = name; mesh.renderOrder = own ? 2 : 3; mesh.receiveShadow = true; mesh.visible = false; mesh.matrixAutoUpdate = false;
     list.forEach((tree, i) => {
       mesh.setMatrixAt(i, tree.matrix); mesh.setColorAt(i, tint.setRGB(tree.look.tint[0], tree.look.tint[1], tree.look.tint[2]));
       if (own) { tree.mesh = mesh; tree.slot = i; }
@@ -111,7 +111,7 @@ export async function createParkTrees({ scene = null, records, scale, offset, fr
   const near = forms.near.map(geometry => {
     const mesh = new THREE.InstancedMesh(geometry, grove.material, NEAR_TREES);
     mesh.customDepthMaterial = grove.depth;
-    mesh.name = 'Park trees, near'; mesh.count = 0; mesh.castShadow = true; mesh.receiveShadow = true; mesh.frustumCulled = false; mesh.matrixAutoUpdate = false;
+    mesh.name = 'Park trees, near'; mesh.renderOrder = 1; mesh.count = 0; mesh.castShadow = true; mesh.receiveShadow = true; mesh.frustumCulled = false; mesh.matrixAutoUpdate = false;
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     mesh.setColorAt(0, tint.setRGB(1, 1, 1)); mesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
     group.add(mesh);
@@ -130,7 +130,9 @@ export async function createParkTrees({ scene = null, records, scale, offset, fr
         if (distance < (tree.near ? range.near + 6 : range.near)) next.push([distance, tree]);
       }
     }
-    if (next.length > NEAR_TREES) next.sort((a, b) => a[0] - b[0]);
+    // Submit nearer crowns first within each form, then the middle and
+    // far cells, so hidden layers can fail the depth test early.
+    next.sort((a, b) => a[0] - b[0]);
     next.length = Math.min(next.length, NEAR_TREES);
     const chosen = new Set(next.map(entry => entry[1]));
     for (const tree of nearList) if (!chosen.has(tree)) { tree.near = false; tree.mesh.setMatrixAt(tree.slot, tree.matrix); touched.add(tree.mesh); }

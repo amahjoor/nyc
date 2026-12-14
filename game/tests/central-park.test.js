@@ -151,9 +151,10 @@ test('park branch shadows follow the same wind and leaf cutouts as the colour pa
     assert.equal(shader.uniforms.uGroveReady.value, false);
     return shader;
   };
-  const standard = compile(grove.material, THREE.ShaderLib.standard);
+  const colour = compile(grove.material, THREE.ShaderLib.lambert);
+  assert.match(colour.fragmentShader, /uNycAmbientSky/);
   const shadow = compile(grove.depth, THREE.ShaderLib.depth);
-  assert.ok('uCitySurface' in standard.uniforms);
+  assert.ok('uCitySurface' in colour.uniforms);
   assert.ok(!('uCitySurface' in shadow.uniforms));
   grove.dispose();
 });
