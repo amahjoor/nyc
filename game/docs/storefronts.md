@@ -2,9 +2,9 @@
 
 Run `node scripts/storefront-survey.mjs` from `game/` to refresh this table or append `--check` to verify it. The inputs are the bundled places 2026-11-17 and shops 2026-11-17 indexes and their cells.
 
-The game loads 87,140 place records across 105 trades. 81,937 in 96 trades can request an interior from 50 base styles. The game still needs enough wall and floor space at the door. These counts include public buildings and multiple records in one building. They do not describe every business currently open in New York.
+The game loads 87,140 place records across 105 trades. 81,937 in 96 trades can request an interior from 51 base styles. The game still needs enough wall and floor space at the door. These counts include public buildings and multiple records in one building. They do not describe every business currently open in New York.
 
-For each eligible trade the survey plans up to 32 real addresses at even intervals in the source files. Each sits in the same 7 × 12 m rectangular shell. 78 trades produced multiple arrangements. 18 produced one.
+For each eligible trade the survey plans up to 32 real addresses at even intervals in the source files. Each sits in the same 7 × 12 m rectangular shell. 81 trades produced multiple arrangements. 15 produced one.
 
 - **Source** counts records as imported. **Game** ranks them after the game resolves trades from business names.
 - **Plans** counts arrangements of solid fixtures, including seating direction and size. Positions and dimensions are rounded to 25 cm. Identical objects can trade places without affecting the count.
@@ -66,7 +66,7 @@ For each eligible trade the survey plans up to 32 real addresses at even interva
 | 51 | smoke | 352 | 352 | smoke | 32 | 1 | 5 |
 | 52 | storage | 343 | 343 | – | – | – | – |
 | 53 | thai | 339 | 339 | takeout | 32 | 11 | 10 |
-| 54 | gifts | 326 | 326 | store | 32 | 1 | 27 |
+| 54 | gifts | 326 | 326 | gifts | 32 | 7 | 5 |
 | 55 | french | 317 | 317 | fine | 32 | 29 | 13 |
 | 56 | kosher | 303 | 331 | steamtable | 32 | 8 | 8 |
 | 57 | variety | 299 | 299 | aisles | 32 | 1 | 7 |
@@ -102,7 +102,7 @@ For each eligible trade the survey plans up to 32 real addresses at even interva
 | 87 | college | 131 | 127 | lobby | 32 | 8 | 4 |
 | 88 | museum | 122 | 122 | lobby | 32 | 4 | 4 |
 | 89 | steakhouse | 104 | 105 | fine | 32 | 28 | 9 |
-| 90 | stationery | 102 | 80 | aisles | 32 | 1 | 8 |
+| 90 | stationery | 102 | 80 | gifts | 32 | 3 | 2 |
 | 91 | african | 101 | 101 | steamtable | 32 | 11 | 10 |
 | 92 | police | 96 | 96 | lobby | 32 | 8 | 3 |
 | 93 | ferry | 79 | 79 | – | – | – | – |
@@ -114,7 +114,7 @@ For each eligible trade the survey plans up to 32 real addresses at even interva
 | 99 | toys | 61 | 61 | aisles | 32 | 1 | 8 |
 | 100 | tailor | 60 | 60 | tailor | 32 | 6 | 3 |
 | 101 | travel | 59 | 59 | waiting | 32 | 8 | 15 |
-| 102 | art | 56 | 56 | store | 32 | 1 | 27 |
+| 102 | art | 56 | 56 | gifts | 32 | 6 | 3 |
 | 103 | theatre | 54 | 54 | cinema | 32 | 1 | 2 |
 | 104 | courthouse | 38 | 38 | lobby | 32 | 4 | 2 |
 | 105 | bags | 33 | 33 | clothes | 32 | 2 | 12 |

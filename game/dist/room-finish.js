@@ -1,3 +1,4 @@
+import {keepsakeFloor,keepsakeWall} from './keepsake-walls.js';
 import {footwearWall,footwearFloor} from './footwear-walls.js';
 import {bookshopWall,bookshopFloor} from './bookshop-walls.js';
 import {provisionWall,provisionSide,provisionFloor} from './provision-signs.js';
@@ -108,6 +109,7 @@ function paintFloor(ctx, room, right, random) {
     }
   }
   if(finish.footwear)footwearFloor(ctx,room,right);
+  if(finish.gift)keepsakeFloor(ctx,room);
   if(finish.bookshop)bookshopFloor(ctx,room,right);
   if(finish.provision)provisionFloor(ctx,room,right,random);
   if(finish.florist)floristFloor(ctx,room);
@@ -294,6 +296,7 @@ function skylinePrint(ctx, x, width) {
 
 function paintWall(ctx, room) {
   if(room.finish?.footwear)return footwearWall(ctx,room,room.width,inscription);
+  if(room.finish?.gift)return keepsakeWall(ctx,room,room.width,inscription);
   if(room.finish?.bookshop)return bookshopWall(ctx,room,room.width,inscription);
   if(room.finish?.provision)return provisionWall(ctx,room,inscription);
   if(room.finish?.florist)return floristWall(ctx,room,inscription);
@@ -356,6 +359,7 @@ function paintWall(ctx, room) {
 // painted wall starts after the last pane of the shop window.
 function paintSide(ctx, room, side, span) {
   if(room.finish?.footwear)return footwearWall(ctx,room,span,inscription,side);
+  if(room.finish?.gift)return keepsakeWall(ctx,room,span,inscription,side);
   if(room.finish?.bookshop)return bookshopWall(ctx,room,span,inscription,side);
   if(room.finish?.provision)return provisionSide(ctx,room,span);
   if(room.finish?.florist)return floristSide(ctx,room,span);

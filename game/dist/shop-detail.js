@@ -1,3 +1,4 @@
+import { giftFixture,giftDetails } from './keepsake-display.js';
 import {footwearFixture,footwearDetails} from './footwear-display.js';
 import {fillShoes} from './shoe-displays.js';
 import {bookshopDetails,bookFixture} from './book-display.js';
@@ -284,7 +285,7 @@ function knit(m,t) {
 }
 
 export function shopDetails(room,y) {
-  const model=roomModel(room,y), loft=!room.finish?.footwear && !room.finish?.bookshop && !room.finish?.quick && !room.finish?.supper && !room.finish?.bakery && !room.finish?.care && !room.finish?.noodle && !room.finish?.night && !room.finish?.dealer && LOFT_FINISHES.has(room.style);
+  const model=roomModel(room,y), loft=!room.finish?.gift && !room.finish?.footwear && !room.finish?.bookshop && !room.finish?.quick && !room.finish?.supper && !room.finish?.bakery && !room.finish?.care && !room.finish?.noodle && !room.finish?.night && !room.finish?.dealer && LOFT_FINISHES.has(room.style);
   let dishes,clocks;
   const lunch=room.finish?.family,panes=[],turns=[],servings=[],caseSlots=[];
   if(room.finish?.reception==='travel'){
@@ -294,7 +295,7 @@ export function shopDetails(room,y) {
   const drinks=room.kind==='eat' && room.things.some(t=>t.shape==='cooler' && t.h>=1.7);
   const tickets=[];
   const samples=room.finish?.footwear?footwearDetails(model,room,tickets):null;
-  const crystal=drinks||room.finish?.provision||room.finish?.florist||room.finish?.area||room.finish?.quick||room.finish?.care||room.finish?.night||room.finish?.pizza||room.finish?.dealer||room.finish?.grocer||room.things.some(t=>t.shape==='honors'||t.shape==='exhibit')||room.style==='fine'||lunch==='buns'||lunch==='teaRoom'?roomModel(room,y):null;
+  const crystal=room.finish?.gift==='museum'||drinks||room.finish?.provision||room.finish?.florist||room.finish?.area||room.finish?.quick||room.finish?.care||room.finish?.night||room.finish?.pizza||room.finish?.dealer||room.finish?.grocer||room.things.some(t=>t.shape==='honors'||t.shape==='exhibit')||room.style==='fine'||lunch==='buns'||lunch==='teaRoom'?roomModel(room,y):null;
   if(lunch)lunchRoom(model,room);
   const fitted=new Set(room.shopScenes?.flatMap(p=>p.fixtures||[]));
   const cafe=room.finish?.cafe;
@@ -310,6 +311,7 @@ export function shopDetails(room,y) {
   else if(room.finish?.dealer)dealerDetails(model,room);
   else if(room.finish?.garage)garageDetails(model,room);
   else if(room.finish?.grocer)marketDetails(model,room);
+  else if(room.finish?.gift)giftDetails(model,room);
   else if(room.finish?.bookshop)bookshopDetails(model,room);
   else if(room.finish?.provision)provisionDetails(model,room);
   else if(room.finish?.florist)floristDetails(model,room);
@@ -337,6 +339,7 @@ export function shopDetails(room,y) {
     // original plan remains the source of truth for interactions.
     draw(t) {
       if(fitted.has(t))return false;
+      if(room.finish?.gift && giftFixture(model,t,room,crystal,turns,tickets))return true;
       if(t.shape==='hotServery'){
         dishes??=roomModel(room,y,10);
         serveHot(model,t,room,dishes);

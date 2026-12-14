@@ -1,3 +1,4 @@
+import { keepsakeShop } from './keepsake-shop.js';
 import {bookshop} from './bookshop.js';
 import {provisionMarket} from './provision-market.js';
 import {florist} from './florists.js';
@@ -523,6 +524,7 @@ const OWN = {
   pizza:sliceShop,
   ...BUSINESS_ROOMS, ...NEIGHBORHOOD_ROOMS, ...dealerPlans,
   books:bookshop,
+  gifts:keepsakeShop,
   florist,
   // Bicycles: a row of them nose to tail each side, wheels and helmets on the wall, the stand where they are mended.
   bikes(r) {
@@ -570,7 +572,7 @@ const OWN = {
 };
 
 /** Kinds of place that get a manner of room of their own here, in place of the one interiors.js shares among several. */
-export const OWN_STYLE_OF = { jewelry: 'jewelry', optician: 'optician', pawn: 'pawn', shoes: 'shoes', books: 'books', florist: 'florist', bikes: 'bikes', pets: 'pets', hardware: 'hardware', pharmacy: 'pharmacy',
+export const OWN_STYLE_OF = { gifts:'gifts',art:'gifts',stationery:'gifts', jewelry: 'jewelry', optician: 'optician', pawn: 'pawn', shoes: 'shoes', books: 'books', florist: 'florist', bikes: 'bikes', pets: 'pets', hardware: 'hardware', pharmacy: 'pharmacy',
   electronics: 'electronics', music: 'music', butcher: 'butcher', fishmarket: 'fishmarket', cosmetics: 'cosmetics', smoke: 'smoke', dispensary: 'smoke',
   repair: 'workshop', bodyshop: 'workshop', copyshop: 'copyshop', tailor: 'tailor', gym: 'gym', laundromat: 'laundromat', postoffice: 'postoffice' };
 export const OWN_STYLES = Object.keys(OWN), DRESSED_STYLES = Object.keys(DRESS);
