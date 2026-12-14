@@ -18,7 +18,7 @@ import { TrafficNeighbours } from './traffic-neighbours.js';
 import { roadLevelAt, trafficAtHeight } from './road-level.js';
 import { createFleet, drawVehicle, drawPaint, drawTaxi, WHEEL } from './fleet.js';
 import { walkRoom, roomPoint, roomLocal, roomHasSight, roomOccupants, DOOR } from './room.js';
-import { clearTravel } from './pedestrian-motion.js';
+import { shoulderStep } from './pedestrian-motion.js';
 import { busOccupies,carBusContact } from './bus-traffic.js';
 import { BUS_HALF_LENGTH, BUS_HALF_WIDTH } from './passenger-bus.js';
 import { clipRoomWalk } from './room-walk.js';
@@ -1258,13 +1258,13 @@ export class Simulation {
       }
     }
     if (previous===this.player && (previous.mode==='walk' || previous.mode==='skate') && !this.room && !this.subway) {
-      const step=this._clipPeople(previous,x,z);
+      const step=this._clipPeople(previous,x,z,previous.mode==='walk' && movementDt>0 && !previous.reaction);
       if(step)return step;
     }
     return { x, z, hit };
   }
 
-  _clipPeople(player,x,z) {
+  _clipPeople(player,x,z,slide=false) {
     const dx=x-player.x, dz=z-player.z, distance=Math.hypot(dx,dz);
     if(distance<.00001)return null;
     const people=this.nearbyPeople?.(player,distance+1) ?? [
@@ -1281,9 +1281,9 @@ export class Simulation {
         player.y<bottom+height && player.y+1.65>bottom;
     });
     const hit={kind:'person'};
-    const free=clearTravel(player,dx/distance,dz/distance,distance,bodies,player.x,player.z,hit);
-    if(!hit.person)return null;
-    return {x:player.x+dx*free/distance,z:player.z+dz*free/distance,hit};
+    const step=shoulderStep(player,dx,dz,distance,bodies,hit,slide &&
+      ((sx,sz)=>!this._contact(sx,sz,PLAYER_RADIUS,false,player.y,player) && !this._nearCar(sx,sz,PLAYER_RADIUS,null,player.y)));
+    return step && {x:step[0],z:step[1],hit};
   }
 
   _bumpPerson(hit) {
@@ -2589,14 +2589,33 @@ export class Simulation {
       // from street collision. Finish any crossing already in progress.
       const inward=-(input.moveX*room.nx+input.moveZ*room.nz);
       const crossing=this.room || at.b> -PLAYER_RADIUS || inward>magnitude*.17;
-      const passage = crossing && !view?.privateRoom && Math.abs(a+skew*b) <= DOOR / 2 - .10 && at.b >= -1.1 && b > -1.1 && b < .65;
+      const across=a+skew*b;
+      const approaching=!this.room && db>0 && inward>magnitude*.8 && b<0 && Math.abs(across)<DOOR/2+.19;
+      const passage = crossing && !view?.privateRoom && (approaching || Math.abs(across) <= DOOR / 2 - .10) && at.b >= -1.1 && b > -1.1 && b < .65;
       if (this.room || passage && player.grounded !== false && Math.abs(player.y - view.floor) < .34) {
         let moved = passage ? { a, b } : walkRoom(room, at.a, at.b, da, db, PLAYER_RADIUS);
         if (view?.privateRoom) moved.b=Math.max(PLAYER_RADIUS,moved.b);
         if (!this.room && view?.closed) moved.b=Math.min(moved.b,-.01);
+        // A brush can leave the shoulder just outside the handle.
+        // Ease back within the jamb while the player is walking straight
+        // in. Leave oblique feet and anyone passing on the sidewalk alone.
+        if (passage && approaching && b<=-PLAYER_RADIUS) {
+          const limit=DOOR/2-PLAYER_RADIUS+(-b-PLAYER_RADIUS)*.74;
+          const shift=Math.min(db*.86,Math.max(0,Math.abs(across)-limit));
+          moved.a-=Math.sign(across)*shift;
+        }
         if (passage && Math.abs(b) < PLAYER_RADIUS) {
           const gap = DOOR / 2 - Math.sqrt(PLAYER_RADIUS ** 2 - b ** 2);
           moved.a = clamp(a + skew * b, -gap, gap) - skew * b;
+        }
+        if (passage && approaching) {
+          const acrossStep=moved.a-at.a+skew*db;
+          const budget=Math.hypot(da+skew*db,db);
+          const scale=budget/Math.hypot(acrossStep,db);
+          if(scale<1){
+            moved.a=at.a+(moved.a-at.a)*scale;
+            moved.b=at.b+db*scale;
+          }
         }
         let [x, z] = roomPoint(room, moved.a, moved.b);
         if(view && (view.plan===room || room.place && view.plan?.place?.id===room.place.id)){

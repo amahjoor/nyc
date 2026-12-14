@@ -101,6 +101,26 @@ export function clearTravel(person, ux, uz, reach, others, x = bodyX(person), z 
   return clear;
 }
 
+// A direct collision spends the whole step. For a brush, spend only
+// the remaining displacement parallel to the first shoulder, swept
+// against everyone else. Preserve the first normal for momentum and
+// reactions. The caller still owns walls, chairs, cars and level edges.
+export function shoulderStep(actor,dx,dz,distance,others,hit,canStand){
+  const ux=dx/distance,uz=dz/distance;
+  const free=clearTravel(actor,ux,uz,distance,others,actor.x,actor.z,hit);
+  if(free>=distance)return null;
+  const x=actor.x+ux*free,z=actor.z+uz*free;
+  const tangent=uz*hit.nx-ux*hit.nz;
+  if(!canStand || Math.abs(tangent)<.075 || hit.person.reservedSpace)return [x,z];
+  const tx=-hit.nz*Math.sign(tangent),tz=hit.nx*Math.sign(tangent);
+  // The contact's own circle can only recede on a tangent. Omitting
+  // it avoids grazing it again because of floating-point roundoff.
+  const left=(distance-free)*Math.abs(tangent);
+  const slide=clearTravel(actor,tx,tz,left,others.filter(o=>o!==hit.person),x,z);
+  const sx=x+tx*slide,sz=z+tz*slide;
+  return slide>.00001 && canStand(sx,sz)?[sx,sz]:[x,z];
+}
+
 // Reconcile a shove or a physics-driven step with the same occupied space as a walk.
 export function limitPedestrianStep(person, fromX, fromZ, others) {
   const dx = bodyX(person)-fromX, dz = bodyZ(person)-fromZ, step = Math.hypot(dx,dz);

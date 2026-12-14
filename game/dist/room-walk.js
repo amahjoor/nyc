@@ -1,6 +1,6 @@
 import { crossesFixture, DOOR, roomLocal, roomPoint } from './room.js';
 import { treadHeight } from './shop-entrance.js';
-import { clearTravel, pedestrianRadius, walkTowards } from './pedestrian-motion.js';
+import { clearTravel, shoulderStep, pedestrianRadius, walkTowards } from './pedestrian-motion.js';
 import { stepSeating } from './seating.js';
 import { walkingPace } from './body-motion.js';
 import { castGait } from './human-cast.js';
@@ -121,8 +121,16 @@ function insideWalls(room,at,p,radius=.15) {
 export function clipRoomWalk(view,actor,x,z,contact){
   const dx=x-actor.x,dz=z-actor.z,step=Math.hypot(dx,dz);
   if(step<.00001)return [x,z];
-  const free=clearTravel(actor,dx/step,dz/step,step,peopleInRoom(view,actor),actor.x,actor.z,contact);
-  return [actor.x+dx*free/step,actor.z+dz*free/step];
+  const room=view.plan;
+  return shoulderStep(actor,dx,dz,step,peopleInRoom(view,actor),contact,(sx,sz)=>{
+    const p=roomLocal(room,sx,sz),r=.4;
+    if(p.b<r){
+      if(view.privateRoom || view.closed && p.b>=0)return false;
+      const gap=p.b<=-r?DOOR/2+.19:DOOR/2-Math.sqrt(r*r-p.b*p.b);
+      if(Math.abs(p.a+(room.skew||0)*p.b)>gap)return false;
+    }else if(Math.abs(p.a)>room.width/2-r || p.b>room.depth-r)return false;
+    return !room.things.some(t=>t.solid && crossesFixture(p,p,t,r));
+  }) || [x,z];
 }
 
 export function roomWalkStep(view, actor, x, z, budget, others = peopleInRoom(view,actor), except = null, blocker = null, dt = 0) {

@@ -6,6 +6,7 @@ import { KIND } from '../dist/places.js';
 import { planRoom, buildRoom, roomKind, roomStyle, STYLE_OF, CEILING } from '../dist/interiors.js';
 import { KINDS } from '../dist/places.js';
 import { blocksShopEntry, walkRoom, roomPoint, DOOR, ShopDoor } from '../dist/room.js';
+import { shoulderStep } from '../dist/pedestrian-motion.js';
 import { followRoute, roomSeatStep } from '../dist/room-walk.js';
 import { fleeShop, inviteCustomer, populateShop, stepEscape } from '../dist/shop-life.js';
 import { Simulation } from '../dist/simulation.js';
@@ -257,6 +258,38 @@ test('a player cannot walk through indoor staff or use the threshold to pass thr
   Object.assign(npc,{x:10,z:-1.8});
   for(let i=0;i<90;i++)sim.step({moveZ:-1},1/60);
   assert.ok(sim.player.z>npc.z+.6,'the same body spacing applies inside');
+});
+
+test('the player can brush a shoulder on a stoop and walk through without accelerating or crossing bodies',()=>{
+  for(const [dx,skew,fps] of [[.177,.42,120],[-.177,-.4,30],[.08,0,60],[-.42,0,60]]){
+    const sim=new Simulation({bounds:{minX:-50,maxX:50,minZ:-50,maxZ:50},roads:[],buildings:[],spawn:{x:10,z:2.53}});
+    const npc={x:10+dx,y:0,z:.894,look:{height:1.72,build:1}},p=sim.player;
+    sim.nearbyPeople=()=>[npc]; sim.bystanders=[npc];
+    sim.doorway={plan:{...front('music'),skew,things:[],depth:7},floor:0,door:new ShopDoor(),
+      actors:[],visitors:new Set(),nearbyPeople:sim.nearbyPeople};
+    let touched=false;
+    for(let i=0;i<fps*4 && !sim.room;i++){
+      const x=p.x,z=p.z;
+      sim.step({moveZ:-1},1/fps);
+      const gap=Math.hypot(p.x-npc.x,p.z-npc.z);
+      if(gap<.67)touched=true;
+      assert.ok(gap>.6649);
+      assert.ok(Math.hypot(x-p.x,z-p.z)*fps<1.851);
+    }
+    assert.ok(touched && sim.room);
+    assert.ok(Math.abs(p.x-10)<=.151);
+  }
+});
+
+test('a glancing step stops at the next body or wall and keeps the first contact for the reaction',()=>{
+  const p={x:0,z:0},a={x:.4,z:.54},b={x:-.674,z:.03};
+  const stop=shoulderStep(p,0,.17,.17,[a],{},()=>false);
+  const hit={}, step=shoulderStep(p,0,.17,.17,[a,b],hit,()=>true);
+  const around=shoulderStep(p,0,.17,.17,[a],{},()=>true);
+  assert.equal(hit.person,a);
+  assert.equal(stop[0],0);
+  assert.ok(around[0]<step[0] && step[0]<stop[0]);
+  assert.ok(Math.hypot(step[0]-b.x,step[1]-b.z)>.6649);
 });
 
 test('an exiting visitor clears a narrow door for the player and resumes without crossing through them',()=>{
