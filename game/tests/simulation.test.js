@@ -1367,6 +1367,40 @@ test('drivers steer into both corners, keeping the tyres planted through a stop'
   }
 });
 
+test('a one-way street ends in a rolling stop with room for the bumper, even at the map edge',()=>{
+  for(const end of [0,-500]){
+    const roads=[street('end','ST',[[0,end+155],[0,end]],9,'yes')];
+    const sim=new Simulation(city({roads,spawn:{x:18,z:end+10,angle:0}}));
+    const edge=edgeInto(sim,[0,end+155],[0,end]),car=lone(sim,edge,39);
+    Object.assign(car,{y:0,speed:10,_cruise:10});
+    sim.cars=[car];
+    for(let i=0;i<600;i++){
+      const z=car.z;
+      sim._traffic(car,1/60);
+      sim.elapsed+=1/60;
+      assert.ok(Math.abs(z-car.z-car.speed/60)<1e-6);
+      assert.ok(car.longitudinalAcceleration>-3.1);
+    }
+    assert.ok(car.speed<.03);
+    const nose=car.z-end-(car.identity?.asset?.design?.L??4.6)/2;
+    assert.ok(nose>.15 && nose<.38,String(nose));
+  }
+});
+
+test('a short one-way stub is avoided when the street continues, and stays visible until out of range',()=>{
+  const roads=[street('street','ST',[[0,180],[0,0]],9,'yes'),street('stub','DEAD END',[[0,0],[-7,0]],9,'yes'),
+    street('exit','AVE',[[0,0],[0,-420]],9,'yes')];
+  const sim=new Simulation(city({roads,spawn:{x:0,z:152,angle:0}}));
+  const edge=edgeInto(sim,[0,180],[0,0]),car=lone(sim,edge,42);
+  for(let i=0;i<50;i++)assert.equal(sim._pickNextEdge(car).road.id,'exit');
+  sim._trafficMix={};
+  sim.setLookout(0,-1);
+  sim._joinTraffic=()=>true;
+  assert.equal(sim._recycleTraffic(car),false);
+  sim.player.z=407;
+  assert.equal(sim._recycleTraffic(car),true);
+});
+
 test('a fork prefers a through street over a reversal onto the adjacent ramp',()=>{
   const roads=[street('street','ST',[[0,180],[0,0]],9,'yes'),street('ramp','RAMP',[[0,0],[27,141]],9,'yes'),
     street('exit','AVE',[[0,0],[210,0]],9,'yes')];

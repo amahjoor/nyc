@@ -68,7 +68,7 @@ export function guideTraffic(car,target,delta,dt){
 
 function movement(sim,car,edge,lane,steps,guided){
   // Inspecting a booked route must not consume any of it.
-  const next=car.hired?car._route[steps]:sim._pickNextEdge(car,edge,lane);
+  const next=car.hired?car._route[steps]:edge.to.edges.length && sim._pickNextEdge(car,edge,lane);
   if(!next)return null;
   const diff=next.angle-edge.angle;
   const angle=Math.atan2(Math.sin(diff),Math.cos(diff));

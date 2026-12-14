@@ -14,7 +14,7 @@ import { planJunction, junctionArms, vehicleAspect } from './signal-plan.js';
 import { laneLayout } from './lanes.js';
 import { StreetObjects } from './street-objects.js';
 import { steerHiredCab } from './ride-driving.js';
-import { linkApproaches,junctionSpeed } from './traffic-junction.js';
+import { linkApproaches,junctionSpeed,distanceToEnd } from './traffic-junction.js';
 import { planTrafficTurn,cornerStation,cornerTarget,guideTraffic } from './traffic-steering.js';
 import { closingRoom,crossingLimit,followingSpeed,trafficSpeed } from './traffic-motion.js';
 import { TrafficNeighbours } from './traffic-neighbours.js';
@@ -855,7 +855,7 @@ export class Simulation {
       const edge = found[k], lane = car.type === 'police' ? 0 : Math.floor(this._random() * edge.lanes), point = this._lanePoint(edge, clamp(9 / edge.length, 0.15, 0.75), lane);
       if (busOccupies(this._roadBuses,point.x,point.z,edge.angle) ||
           this._carContact(point.x, point.z, edge.angle) || this._nearCar(point.x, point.z, 6, car.id)) continue;
-      Object.assign(car, { x: point.x, z: point.z, y: undefined, transportId: null, angle: edge.angle, speed: car._cruise * 0.6, _edge: edge, _lane: lane, _route: [], _stuckTime: 0, _steering: 0, _shiftHold: 0, _yellowEdge: null, _merge: null, _turn: null, _nextTurn: null, _finishingTurn: null, indicator: 0, _launchDelay: 0, _halted: null, _held: 0 });
+      Object.assign(car, { x: point.x, z: point.z, y: undefined, transportId: null, angle: edge.angle, speed: car._cruise * 0.6, _edge: edge, _lane: lane, _route: [], _stuckTime: 0, _steering: 0, _shiftHold: 0, _yellowEdge: null, _merge: null, _turn: null, _nextTurn: null, _finishingTurn: null, _tree: null, _treeScan: 0, indicator: 0, _launchDelay: 0, _halted: null, _held: 0 });
       resetVehicleDynamics(car, car.speed);
       // What comes round the corner next need not be what left.
       if (car.type !== 'police') this._styleTraffic(car);
@@ -2943,6 +2943,10 @@ export class Simulation {
       const onward=options.filter(next=>Math.abs(turnDelta(edge.angle,next.angle))<=2.5);
       if(onward.length)options=onward;
     }
+    if(options.length>1){
+      const through=options.filter(next=>next.to.edges.length || next.length>=12);
+      if(through.length)options=through;
+    }
     // Nobody turns into a block that a standing car has shut, if there is another way.
     const open = options.filter(option => !(this.elapsed - option._blockedAt < BLOCK_MEMORY));
     if (open.length) options = open;
@@ -2979,7 +2983,7 @@ export class Simulation {
   _recycleTraffic(car) {
     if (distance(car, this.player) < 95) return false;
     // Once the game has said how much traffic there should be, it is kept near the player.
-    if (this._trafficMix) return this._joinTraffic(car);
+    if (this._trafficMix) return distance(car,this.player)>=this._joinDistance(car)+this._trafficFocus().buffer && this._joinTraffic(car);
     // The OSM extract clips streets at its borders. Let cars leave and enter
     // outside the player's view so finite one-way streets do not fill with
     // permanently stopped traffic. Both locations remain on legal road lanes.
@@ -2989,7 +2993,7 @@ export class Simulation {
       const edge = entrances[Math.floor(this._random() * entrances.length)];
       const point = this._lanePoint(edge, clamp(9 / edge.length, 0.15, 0.75));
       if (distance(point, this.player) < 120 || this._carContact(point.x, point.z, edge.angle) || this._nearCar(point.x, point.z, 6, car.id)) continue;
-      Object.assign(car, { x: point.x, z: point.z, y: undefined, transportId: null, angle: edge.angle, speed: car._cruise * 0.6, _edge: edge, _route: [], _stuckTime: 0, _steering: 0, _shiftHold: 0, _yellowEdge: null, _merge: null, _turn: null, _nextTurn: null, _finishingTurn: null, indicator: 0, _launchDelay: 0, _halted: null });
+      Object.assign(car, { x: point.x, z: point.z, y: undefined, transportId: null, angle: edge.angle, speed: car._cruise * 0.6, _edge: edge, _route: [], _stuckTime: 0, _steering: 0, _shiftHold: 0, _yellowEdge: null, _merge: null, _turn: null, _nextTurn: null, _finishingTurn: null, _tree: null, _treeScan: 0, indicator: 0, _launchDelay: 0, _halted: null });
       resetVehicleDynamics(car, car.speed);
       return true;
     }
@@ -3073,20 +3077,18 @@ export class Simulation {
     let edge = car._edge, lane = car._lane || 0;
     let start = this._lanePoint(edge, 0, lane), end = this._lanePoint(edge, 1, lane);
     let projection = closestOnSegment(car.x, car.z, start.x, start.z, end.x, end.z);
-    if (!car.hired && this._atBoundary(edge.to) && distance(car, end) < 7) {
-      if (!this._recycleTraffic(car)) car.speed = Math.max(0, car.speed - 16 * dt);
-      return;
-    }
+    if (!car.hired && this._atBoundary(edge.to) && distance(car,end)<7 && this._recycleTraffic(car)) return;
     // Pick the exit on approach so the signal and entry speed match the
     // turn the driver actually takes. Hired cars already have a booked route.
     const guided=!car.siren && !car.rideHurry && !car._ridePlan?.offset;
+    let terminal=car.hired?!car._route.length:!edge.to.edges.length;
     let turn=planTrafficTurn(this,car,edge,lane,end,guided);
     const preview=car._nextTurn;
     let arc=guided && ((car._finishingTurn?.edge===edge && car._finishingTurn.arc) || preview?.arc || turn?.arc);
     const station=arc?cornerStation(arc,car):0;
     const rounded=arc && turn?.arc===arc;
     const reachedEnd=rounded?station>=arc.length*.5:distance(car,end)<(projection.t>.96?5:2.8);
-    if(reachedEnd || (arc && arc===preview?.arc && station>=arc.length*.41)){
+    if(!terminal && (reachedEnd || (arc && arc===preview?.arc && station>=arc.length*.41))){
       const next = !car.hired && turn ? turn.next : this._pickNextEdge(car);
       car._turn = null;
       if(turn && turn.next===next && (turn.arc || Math.abs(turn.angle)>=STRAIGHT_ON)){
@@ -3099,14 +3101,9 @@ export class Simulation {
         if(car._yellowEdge!==(next.approach?.edge.id??next.id))car._yellowEdge=null;
         lane = car._lane = this._laneOnto(edge, next, lane);
         edge = car._edge = next;
+        terminal=car.hired?!car._route.length:!edge.to.edges.length;
         start = this._lanePoint(edge, 0, lane); end = this._lanePoint(edge, 1, lane);
         projection = closestOnSegment(car.x, car.z, start.x, start.z, end.x, end.z);
-      } else {
-        // A clipped one-way street can end at the map boundary. Keep its car
-        // stopped there instead of inventing a U-turn against the OSM direction.
-        car.speed = Math.max(0, car.speed - 14 * dt);
-        if (!car.hired) this._recycleTraffic(car);
-        return;
       }
     }
     if (car._merge?.edge !== edge || car.siren) car._merge = null;
@@ -3175,6 +3172,17 @@ export class Simulation {
     const glance = car.type === 'police' || car.hired || car.errand ? -1 : phoneGlance(car,this.elapsed);
     car.onPhone = glance >= 0;
     const halfLength = (car.identity?.asset?.design?.L ?? 4.6) / 2;
+    // Stop the nose just short of the actual end of the booked route
+    // or one-way street. Keep moving while the brakes shed speed.
+    if(terminal){
+      const room=Math.max(0,distanceToEnd(car,edge,end)-halfLength-.34);
+      if(!car.hired && room<.65 && car.speed<.3 && this._recycleTraffic(car))return;
+      desiredSpeed=Math.min(desiredSpeed,Math.sqrt(4.7*room+1)-1,room*1.1);
+    }else if(arc && arc===turn?.arc && (car.hired?car._route.length===1:!turn.next.to.edges.length)){
+      const beyond=(turn.next.to.x-arc.bx)*arc.vx+(turn.next.to.z-arc.bz)*arc.vz;
+      const room=Math.max(0,arc.length-station+beyond-halfLength-.34);
+      desiredSpeed=Math.min(desiredSpeed,Math.sqrt(4.7*room+1)-1);
+    }
     desiredSpeed=Math.min(desiredSpeed,junctionSpeed(this,car,edge,lane,end,pace,halfLength));
     let leader=null,seenLeader=null,seenLimit=Infinity,yieldRoom=Infinity;
     const distracted = car.onPhone && car.speed > 2;
