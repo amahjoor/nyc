@@ -16,7 +16,6 @@ import {fitManicure} from './manicure-motion.js';
 import {createConversation,gesture} from './conversation-motion.js';
 import {fitBrace,makeRoom} from './street-balance.js';
 import {coffeeVessel,drinkRhythm,fitDrink,sidewalkCoffee} from './drink-motion.js';
-import {followFigure} from './figure-view.js';
 // Instanced textured people. Each cast member owns a fitted skeleton, a pose
 // sheet and two meshes over the same atlas. Only the outfit and pose vary per instance.
 import * as THREE from './vendor/three.module.min.js';
@@ -458,8 +457,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
      * null. With one, somebody more than UNSEEN_BEYOND metres off who is not in the picture, nor near enough to its
      * edge for their shadow to fall into it, is not drawn. Without one, everybody is.
      */
-    look(camera, rangeForShots=0, target=null){
-      followFigure(camera,target);
+    look(camera, rangeForShots=0){
       shotRange=rangeForShots;
       if(!camera){sight=null;return;}
       sight=frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix,inverse.copy(camera.matrixWorld).invert()));
@@ -493,7 +491,6 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
         entry.clothes.forEach(refinePicture);
       }
       if(to.mesh.count>=capacity)return false;
-      props.owner.set(x,y,z);
       const room=roomLightAt(x,y,z);
       const cover=wet?rainCover(actor,look,clip,from,fade,carry,reaction,room):-1;
       if(!carry && cover<0 && !reaction && sidewalkCoffee(actor,look,clip,from,fade,room))carry='cup';

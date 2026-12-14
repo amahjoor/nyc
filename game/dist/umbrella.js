@@ -1,4 +1,3 @@
-import {bindSightLine,fadeThreshold} from './figure-view.js';
 import * as THREE from './vendor/three.module.min.js';
 import { shareUniforms } from './gfx-common.js';
 
@@ -87,17 +86,13 @@ function canopyMaterial(){
   const material=new THREE.MeshStandardMaterial({color:0xffffff,side:THREE.DoubleSide,
     roughness:.43,metalness:.075,vertexColors:true});
   material.onBeforeCompile=shader=>{
-    const vars='flat varying float umbrellaFade; varying vec3 umbrellaLocal; varying float nylon;\n';
+    const vars='varying vec3 umbrellaLocal; varying float nylon;\n';
     shader.vertexShader=vars+'attribute vec3 clothTone; attribute float fabric;\n'+
       shader.vertexShader.replace('#include <color_vertex>',`
         #include <color_vertex>
         vColor.rgb*=mix(vec3(1.),clothTone,fabric);
-        umbrellaLocal=position;nylon=fabric;
-        umbrellaFade=sight((modelMatrix*instanceMatrix[3]).xyz-vec3(0.,1.27,0.),.54);`);
-    bindSightLine(shader);
+        umbrellaLocal=position;nylon=fabric;`);
     shader.fragmentShader=vars+shader.fragmentShader
-      .replace('#include <clipping_planes_fragment>',`#include <clipping_planes_fragment>
-        if(umbrellaFade<1. && umbrellaFade<=${fadeThreshold})discard;`)
       .replace('#include <roughnessmap_fragment>',`
         #include <roughnessmap_fragment>
         // The ripples and bead highlights move down the taut nylon,

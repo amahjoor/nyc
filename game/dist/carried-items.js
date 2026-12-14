@@ -1,7 +1,6 @@
 import {hardback} from './book-model.js';
 import {bouquet} from './bouquet.js';
 import {headphones} from './headphones.js';
-import {propOwner} from './figure-view.js';
 import {demoSample,touchScreen} from './demo-samples.js';
 import {albumJacket} from './record-decks.js';
 import {bindReaders} from './reading-props.js';
@@ -92,7 +91,7 @@ function combPieces(){
 
 // The same parts are drawn once on the player or instanced for the crowd.
 export function carriedItems(capacity,foodOnly=false,centreDrinks=false) {
-  const held=new Set(),owner=new THREE.Vector3();
+  const held=new Set();
   const group = new THREE.Group(), batches = {};
   for (const [kind, parts] of Object.entries(pieces(foodOnly))) {
     batches[kind] = parts.map(([geometry,color])=>{
@@ -155,7 +154,7 @@ export function carriedItems(capacity,foodOnly=false,centreDrinks=false) {
   }
   const tint=new THREE.Color(),matrix = new THREE.Matrix4(),offset=new THREE.Matrix4().makeTranslation(0,-.055,0);
   return {
-    group,ensure,owner,
+    group,ensure,
     begin() { for (const meshes of Object.values(batches)) for (const mesh of meshes) mesh.count = 0; },
     add(kind, point, heading, rotation=null, color=null, size=null, page=null) {
       if(!ensure(kind))return;
@@ -164,7 +163,6 @@ export function carriedItems(capacity,foodOnly=false,centreDrinks=false) {
       if(size)matrix.scale(size);
       matrix.setPosition(point);
       for (const mesh of batches[kind]||[]) if (mesh.count < mesh.instanceMatrix.count) {
-        if(centreDrinks)propOwner(mesh,mesh.count,owner);
         if(page && mesh.userData.page){
           mesh.userData.page.setXYZW(mesh.count,...page);
           mesh.userData.page.needsUpdate=true;

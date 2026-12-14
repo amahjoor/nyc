@@ -4098,9 +4098,7 @@ function frame(now) {
     if(phoneCameraActive())figures?.look(null);
     else{
       camera.updateMatrixWorld();
-      const follow=sim.player.mode==='walk' && !sim.seat && !viewOverride && !firstPersonActive() &&
-        !cityView && !aerialView && !fitting && !switchShot.active && !interaction?.speaker && !sim.ending;
-      figures?.look(camera,sim.player.armed ? GUN.range+5 : 0,follow?sim.player:null);
+      figures?.look(camera,sim.player.armed ? GUN.range+5 : 0);
     }
     crowd.update(paused||mapOpen||traveling?0:dt,{replica:Boolean(onlineCity?.replica),walks:streetscape?.walks()||noStreetFurniture,focus:lit,forward:[ahead.x/flat,ahead.z/flat],hours:gfx.hours,rain:gfx.state.rain,weekday,time:sim.elapsed,junctions:sim.junctions,cars:sim.cars,player:sim.player,playerContacts:!sim.busPassenger,officers:sim.police.officers.concat(sim.police.downOfficers),enclosedSubway:subwayVisit?.enclosed && !aerialView && !cityView});
     for(const bump of crowd.bumps)audio.bump(bump.person,bump.pace,sim.elapsed);

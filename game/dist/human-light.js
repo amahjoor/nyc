@@ -1,7 +1,6 @@
 import {shadeFabric} from './fabric-light.js';
 import {expressionGLSL} from './face-motion.js';
 import {beginCounterShades,lightCounter} from './counter-shade.js';
-import {bindSightLine,fadeThreshold} from './figure-view.js';
 import * as THREE from './vendor/three.module.min.js';
 import { lightHeight } from './shop-light.js';
 import { shared } from './gfx-common.js';
@@ -303,27 +302,21 @@ export function lightHuman(material,kind,eyes,hasLids=false,shaded=false,fabric=
     uniforms.figureRoom=playerRoom;
     uniforms.figureEye={value:new THREE.Vector3(...(eyes || [0,0,0]))};
     uniforms.figureTime=shared.uNycTime;
-    const varying=(crowd?'#define SCREEN_LIGHT\nflat varying vec4 vScreen;\n':'')+'flat varying vec3 vFigure; varying vec2 vIris; varying float vOcclusion; varying vec3 vBind;\n';
+    const varying=(crowd?'#define SCREEN_LIGHT\nflat varying vec4 vScreen;\n':'')+'flat varying vec2 vFigure; varying vec2 vIris; varying float vOcclusion; varying vec3 vBind;\n';
     const shade=crowd?'cloth.y/255.':shaded?'aOcclusion':'0.';
     const pick=crowd?'vec2(aAnim.w,(cloth.x==250.||cloth.x==249.)?6.:(cloth.x==255.||cloth.x==248.)?2.:(cloth.x==253.?3.:(cloth.x==252.?4.:(cloth.x==0.?1.:(cloth.x==251.?5.:0.)))))':'vec2(figureRoom,'+id+'.)';
-    // The lens may pass through a customer in a doorway. Fade their whole
-    // figure in the colour pass, so the camera never sees inside the head.
-    const clearance=crowd?`
+    const screenSource=crowd?`
       vScreen=vec4(0.);
       if(aBottom.w>=4.) {
         vec3 screen=vec3(floor(aTop.w/2048.)*.001,mod(aBottom.w,4.),(mod(aTop.w,2048.)-1024.)*.001);
         vScreen=vec4((modelMatrix*instanceMatrix*vec4(screen,1.)).xyz,floor(aBottom.w*.25)/255.);
-      }
-      float clearance=sight((modelMatrix*instanceMatrix[3]).xyz,.39);`:'float clearance=1.;';
+      }`:'';
     const motion=(hasLids?'transformed+=aLid*figureBlink();':'')
       +(crowd?'if(cloth.x==253.)'+gaze:id===3?gaze:'');
     shader.vertexShader=varying+'uniform float figureRoom;\n'+expression+(crowd?expressionGLSL:'')+
       (shaded?'attribute float aOcclusion;\n':'')+(hasLids?'attribute vec3 aLid;\n':'')+
       shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvIris=vec2(.0);vBind=position;'+motion)
-        .replace('#include <project_vertex>',hem+clearance+'vOcclusion='+shade+';vFigure=vec3('+pick+',clearance);\n#include <project_vertex>');
-    if(crowd)bindSightLine(shader);
-    if(crowd)shader.fragmentShader=shader.fragmentShader.replace('#include <clipping_planes_fragment>',`#include <clipping_planes_fragment>
-      if(vFigure.z<1. && vFigure.z<=${fadeThreshold})discard;`);
+        .replace('#include <project_vertex>',hem+screenSource+'vOcclusion='+shade+';vFigure='+pick+';\n#include <project_vertex>');
     shader.fragmentShader=varying+`
       uniform vec4 figureFrame[${LIMIT}],figureLamps[${LIMIT}],figureTint[${LIMIT}];
       #define NYC_FIGURE
