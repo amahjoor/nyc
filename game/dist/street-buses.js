@@ -1,4 +1,5 @@
 import { busClock, busStreetContact, createBusPassenger, createScheduledBus } from './passenger-bus.js';
+import {advanceStreetBus,lineUpBus} from './bus-traffic.js';
 import { createPassengerBusModel } from './passenger-bus-model.js';
 import { createBusRiders } from './bus-riders.js';
 
@@ -14,6 +15,7 @@ export function createStreetBuses({network,timetable,scene,kerb,heightAt,sim,pai
     const bus=createScheduledBus(network,service,{kerb,heightAt});
     bus.update(now);
     if(bus.finished || !selected && range(bus.frame,player)>210)return;
+    if(!lineUpBus(bus,sim.cars,buses.values()))return;
     bus.model=pool.pop()||createPassengerBusModel();
     bus.actors=createBusRiders(bus,service.pattern.index+busClock(service.base,0));
     scene.add(bus.model.root);buses.set(key,bus);
@@ -54,9 +56,9 @@ export function createStreetBuses({network,timetable,scene,kerb,heightAt,sim,pai
       let localClock=Boolean(visit);
       roadBuses.length=0;
       for(const [key,bus] of buses){
-        bus.update(now,bus===visit?.bus);
+        advanceStreetBus(bus,now,dt,bus===visit?.bus,sim.cars,buses.values());
         if(bus.finished || bus!==visit?.bus && range(bus.frame,player)>255){remove(key,bus);continue;}
-        bus.actors.update(now,dt,crowd);
+        bus.actors.update(bus.clock,dt,crowd);
         bus.draw();
         roadBuses.push(bus.frame);
         if(range(bus.frame,player)<85)localClock=true;
