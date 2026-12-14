@@ -1,3 +1,4 @@
+import {streetDistance} from './street-distance.js';
 import { createPhoneMarketplace } from './phone-marketplace.js';
 import { publicBuild } from './release-mode.js';
 import { GREEN_CAB } from './simulation.js';
@@ -35,7 +36,7 @@ export const CATEGORIES = [
 export const ROWS = 6;
 
 /** A distance as a New Yorker's phone gives it: feet up close, then miles. */
-export const formatDistance = metres => metres < 160 ? `${Math.max(10, Math.round(metres * 3.28084 / 10) * 10)} FT` : `${(metres / 1609.344).toFixed(1)} MI`;
+export const formatDistance = metres => streetDistance(metres).toUpperCase();
 
 /** What the phone says about a place: its name, what it is, whether it is open now and any inspection grade. */
 export function describePlace(place, hours, isClosed = () => false) {

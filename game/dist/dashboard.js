@@ -1,3 +1,4 @@
+import {streetDistance} from './street-distance.js';
 import * as THREE from './vendor/three.module.min.js';
 import {cluster,consoleFace} from './car-interior.js';
 import {advanceEngine} from './engine-motion.js';
@@ -110,8 +111,7 @@ function guidanceLine({guidance:g,street}){
   if(g?.offRoute)return 'Recalculating';
   const next=g?.nextInstruction;
   if(!next)return street||'New York City';
-  const feet=g.distanceToInstruction*3.28084;
-  const distance=feet>=1000?(feet/5280).toFixed(1)+' mi':Math.round(feet/10)*10+' ft';
+  const distance=g.distanceToInstruction>6?streetDistance(g.distanceToInstruction):'now';
   const label={left:'Left',right:'Right',uturn:'U-turn',continue:'Ahead',arrive:'Arrive'}[next.kind]||'Ahead';
   return label+'  '+distance+'   '+(next.roadName||'');
 }

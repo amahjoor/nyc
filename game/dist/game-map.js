@@ -1,3 +1,4 @@
+import {streetDistance} from './street-distance.js';
 import { TransitMap } from './transit-map.js';
 import { airports } from './airport-data.js';
 import { searchDestinations } from './geocoder.js';
@@ -620,8 +621,9 @@ export class GameMap {
     const guide = this.byId('route-guide'), summary = this.byId('game-map-directions');
     const route = this.route, progress = this.progress;
     const instruction = progress?.nextInstruction?.text || route?.instructions?.[0]?.text || 'Follow the highlighted streets';
-    const turn = Number.isFinite(progress?.distanceToInstruction) && progress.distanceToInstruction > 6 ? `In ${distanceText(progress.distanceToInstruction)}: ${instruction}` : instruction;
-    let text = route ? progress?.arrived ? 'You have arrived.' : `${turn} · ${distanceText(progress?.remainingDistance ?? route.distance ?? 0)} remaining` : '';
+    const distance=this.player.mode==='drive' || this.player.mode==='passenger' ? streetDistance : distanceText;
+    const turn = Number.isFinite(progress?.distanceToInstruction) && progress.distanceToInstruction > 6 ? `In ${distance(progress.distanceToInstruction)}: ${instruction}` : instruction;
+    let text = route ? progress?.arrived ? 'You have arrived.' : `${turn} · ${distance(progress?.remainingDistance ?? route.distance ?? 0)} remaining` : '';
     if (route && progress?.offRoute) text = 'Off route.';
     const instructionElement = this.byId('route-instruction');
     guide.hidden = !text;

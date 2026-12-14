@@ -249,6 +249,9 @@ test('the actual route polyline renders on the compact map and directions clear 
   assert.deepEqual(path.map(call => call.key), ['moveTo', 'lineTo', 'lineTo']);
   assert.ok(Math.abs(path[1].args[0] - (220 + 100 * 440 / 300)) < 1e-8);assert.equal(path[1].args[1], 220);
   assert.match(byId('route-instruction').textContent, /In 30 m: Turn right.*130 m remaining/);assert.equal(byId('route-guide').hidden, false);
+  map.setPlayer({mode:'drive',x:0,z:0,angle:0});
+  map.updateDirections();
+  assert.match(byId('route-instruction').textContent,/In 100 ft: Turn right.*430 ft remaining/);
   map.clearPin();assert.equal(byId('route-guide').hidden, true);assert.equal(map.getState().route, null);
 });
 
