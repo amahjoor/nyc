@@ -5,8 +5,8 @@ import {placeSeed} from './places.js';
 const houses={
   pho:      ['PHO',       'phin',   [0,3,1,2],['pho','summer-rolls','banh-mi','stir-fry']],
   baguette: ['BANH MI',   'phin',   [1,3,0,3],['banh-mi','summer-rolls','pho']],
-  wok:      ['WOK',       'steam',  [2,2,2,2],['stir-fry','dumplings','scallion-pancake']],
-  baskets:  ['DUMPLINGS', 'steam',  [2,2,2,2],['dumplings','scallion-pancake','stir-fry']],
+  wok:      ['WOK',       'steam',  [2,1,0,3],['stir-fry','dumplings','scallion-pancake']],
+  baskets:  ['DUMPLINGS', 'steam',  [0,3,1,2],['dumplings','scallion-pancake','stir-fry']],
   dosa:     ['DOSA',      'tiffin', [5,7,6,7],['dosa','samosa','saag-paneer','naan']],
   biryani:  ['BIRYANI',   'chai',   [4,7,6,5],['biryani','naan','tikka','samosa']],
   tandoor:  ['TANDOOR',   'tiffin', [6,4,7,5],['tikka','naan','biryani','saag-paneer']],
@@ -17,7 +17,7 @@ const houses={
   market:   ['SATAY',     'rice',   [11,9,8,10],['satay','green-curry','pad-thai','mango-sticky-rice']],
   jollof:   ['JOLLOF',    'bissap', [12,15,13,15],['jollof','plantains','puff-puff','suya']],
   suya:     ['SUYA',      'bissap', [13,15,12,15],['suya','jollof','plantains','egusi']],
-  injera:   ['INJERA',    'coffee', [14,15,14,15],['injera']],
+  injera:   ['INJERA',    'coffee', [12,15,13,14],['injera']],
   egusi:    ['EGUSI',     'pots',   [15,12,13,15],['egusi','suya','plantains','puff-puff']]
 };
 
@@ -61,5 +61,5 @@ export function spiceHouse(place,seed){
   const sign=place.registeredName||place.name||'',pool=fallback[place.kind];
   const key=rules.find(([re])=>re.test(sign))?.[1]||pool[((seed??placeSeed(place))>>>7)%pool.length];
   const [signboard,spice,tiles,plates]=houses[key];
-  return {key,signboard,spice,tiles,plates};
+  return {key,signboard,spice,tiles,plates,sheet:spice==='steam'||spice==='coffee'?19:18};
 }

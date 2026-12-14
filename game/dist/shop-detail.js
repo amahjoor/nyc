@@ -1,3 +1,4 @@
+import {fillCase} from './case-dishes.js';
 import {grillDetails,grillFixture} from './grill-detail.js';
 import {supperDetails} from './supper-detail.js';
 import {supperFurniture} from './supper-furniture.js';
@@ -294,7 +295,7 @@ function knit(m,t) {
 export function shopDetails(room,y) {
   const model=roomModel(room,y), loft=!room.finish?.quick && !room.finish?.supper && !room.finish?.bakery && !room.finish?.care && !room.finish?.noodle && !room.finish?.night && !room.finish?.dealer && LOFT_FINISHES.has(room.style);
   let dishes;
-  const lunch=room.finish?.family,panes=[],turns=[],servings=[];
+  const lunch=room.finish?.family,panes=[],turns=[],servings=[],caseSlots=[];
   const drinks=room.kind==='eat' && room.things.some(t=>t.shape==='cooler' && t.h>=1.7);
   const crystal=drinks||room.finish?.quick||room.finish?.care||room.finish?.night||room.finish?.pizza||room.finish?.dealer||room.finish?.grocer||room.things.some(t=>t.shape==='honors'||t.shape==='exhibit')||room.style==='fine'||lunch==='buns'||lunch==='teaRoom'?roomModel(room,y):null;
   if(lunch)lunchRoom(model,room);
@@ -343,7 +344,7 @@ export function shopDetails(room,y) {
         drinkCase(model,t,room.finish,crystal,panes);
         return true;
       }
-      if(room.finish?.quick && grillFixture(model,t,room,crystal,turns))return true;
+      if(room.finish?.quick && grillFixture(model,t,room,crystal,turns,caseSlots))return true;
       if(room.finish?.supper && supperFurniture(model,t,room))return true;
       if(room.finish?.bakery && bakeryFixture(model,t,room))return true;
       if(room.finish?.care && garmentFixture(model,t,room,crystal,turns))return true;
@@ -390,6 +391,7 @@ export function shopDetails(room,y) {
         lightRoomSurface(plates.material,room,y,true);
         furniture.add(plates);
       }
+      if(caseSlots.length)this.caseReady=fillCase(furniture,room,y,caseSlots,mask);
       if(servings.length)this.bySlice=caseOrders(room,y,servings,furniture);
       if(turns.length)this.spin=room.finish?.care?laundryMotion(room,y,turns,furniture):turnFixtures(room,turns,furniture);
       if(panes.length)this.slide=coolerDoors(room,panes,furniture,glasses);

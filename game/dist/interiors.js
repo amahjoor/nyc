@@ -598,6 +598,7 @@ export function buildRoom(room, y = 0, { streetView = false } = {}) {
   }
   const furniture=details.mesh(windowMask);
   if(furniture)group.add(furniture);
+  if(details.caseReady)group.userData.caseReady=details.caseReady;
   if(details.bySlice)group.userData.sliceOrder=details.bySlice;
   if(details.spin){
     group.userData.turnFixtures=details.spin;

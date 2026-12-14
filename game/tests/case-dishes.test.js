@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import * as THREE from '../dist/vendor/three.module.min.js';
 import {readCaseDishes,caseDisplay,fillCase} from '../dist/case-dishes.js';
 import {servingGeometry} from '../dist/serving-models.js';
-import {planRoom} from '../dist/interiors.js';
+import {buildRoom,planRoom} from '../dist/interiors.js';
 
 const data=Uint8Array.from(readFileSync(new URL('../dist/assets/case-dishes.bin',import.meta.url)));
 const models=readCaseDishes(data.buffer);
@@ -61,4 +61,24 @@ test('one draw stocks the full case, even after another shop closes during the d
   assert.equal(wall.children[0].geometry.index.count,models.get('dosa').index.length+models.get('pho').index.length);
   wall.traverse(o=>{o.geometry.dispose();o.material.dispose();});
   gone.material.dispose();
+});
+
+test('cases share a single load across buildings and release the extra geometry on departure',async t=>{
+  let requests=0;
+  t.mock.method(globalThis,'fetch',async url=>{
+    assert.match(String(url),/assets\/case-dishes\.bin$/);requests++;
+    return {arrayBuffer:async ()=>data.buffer};
+  });
+  const r=plan(.38),shops=[buildRoom(r),buildRoom(r,0,{streetView:true})];
+  await Promise.all(shops.map(g=>g.userData.caseReady));
+  assert.equal(requests,1);
+  for(const shop of shops){
+    const display=shop.getObjectByName('Plated counter dishes');
+    assert.ok(display.geometry.attributes.position.array.every(Number.isFinite));
+    assert.equal(display.parent,shop.getObjectByName('Joinery, furniture and merchandise'));
+    let disposed=0;
+    display.geometry.addEventListener('dispose',()=>disposed++);
+    shop.userData.dispose();
+    assert.equal(disposed,1);
+  }
 });

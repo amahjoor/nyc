@@ -84,7 +84,7 @@ function condiments(m,t,r){
   g.lathe(.066,.019,[[y+.074,.023],[y+.091,.023],[y+.097,.011]],steel,5,8);
 }
 
-export function grillFixture(m,t,r,crystal,turns){
+export function grillFixture(m,t,r,crystal,turns,slots){
   switch(t.shape){
     case 'spitStand':spitStand(m,t);break;
     case 'lemonade':lemonade(m,t,r,crystal);break;
@@ -92,7 +92,7 @@ export function grillFixture(m,t,r,crystal,turns){
     case 'checkoutCounter':cashDesk(m,t,r);break;
     case 'orderPass':
       if(t.solid)cashDesk(m,{...t,h:1.01},r);
-      grillPass(m,t,r,crystal);
+      grillPass(m,t,r,crystal,slots);
       break;
     case 'pickupSupplies':carryout(m,t,r);break;
     case 'blenders':if(!t.more?.chute)return false;juicePress(m,t,r,crystal);break;

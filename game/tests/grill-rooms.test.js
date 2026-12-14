@@ -16,6 +16,11 @@ const fronts=[
   ['mediterranean',"Mamoun's Falafel",'falafel'],['mediterranean','Taverna Kyclades','aegean'],
   ['mediterranean','The Halal Guys','riceBox'],['mediterranean','Ayat','mezze'],
   ['mediterranean','Brooklyn Kebab','doner'],['mediterranean','Olives and Pita','cedar'],
+  ['indian','Dosa Delight','dosa'],['indian','Chai Samosa','chaat'],['indian','Hyderabadi','biryani'],
+  ['indian','Tandoor','tandoor'],['asian','Pho 2','pho'],['asian','Wok Wok','wok'],
+  ['asian','Banh Mi','baguette'],['asian','Tasty Momo','baskets'],
+  ['thai','Zaab Zaab','somTam'],['thai','Market','market'],['thai','Kati','curry'],['thai','Noodles','noodles'],
+  ['african','Buka','egusi'],['african','Brooklyn Suya','suya'],['african','Bunna','injera'],['african','Joloff','jollof'],
   ['bbq','Dinosaur Bar-B-Que','ribShack'],['bbq','Hometown BBQ','smokehouse'],['bbq','Soul Food','soul']
 ];
 function shop([kind,name],width,depth,hand=1,x=1){
@@ -36,7 +41,8 @@ test('lunch counters keep the entrance, kitchen, register and at least one seat 
       assert.ok(Math.abs(a.a-b.a)>=(a.w+b.w)/2-.01 || Math.abs(a.b-b.b)>=(a.d+b.d)/2-.01,label);
     }
     const photos=wallPhotos(r);
-    assert.equal(photos.sheet,f.salad||f.dishes?17:16);
+    assert.equal(photos.sheet,f.spice?['steam','coffee'].includes(f.spice)?19:18:f.salad||f.dishes?17:16);
+    if(f.spice)assert.ok(f.plates.length && photos.prints.every(p=>f.tiles.includes(p.tile)));
     if(f.salad)assert.ok(r.things.some(t=>t.more?.chute),label);
     for(const p of photos.prints)assert.ok(p.b-p.h/2>(p.side===1?1.86:0)&&p.b+p.h/2<r.depth,label);
     assert.ok(r.board?.lines.length,label);
