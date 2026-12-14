@@ -686,3 +686,66 @@ test('the lift motor and landing bell use separate cached cues and respect mute'
   play('liftUp');
   assert.equal(ctx.clips.length,count);
 });
+
+test('street rain, passing spray and roof taps travel through open doors and recede on shelter', async t => {
+  const audio = useAudio(t);
+  await audio.setEnabled(true);
+  const {environment:e, ctx} = audio;
+  const p = {x:0,y:0,z:0,mode:'walk'};
+  const car = {id:1,x:-8,z:2,speed:9};
+  const sim = {player:p,cars:[car]};
+  const tick = (rain=1, wet=rain, wiperPhase, playing=true) =>
+    e.update(sim, ctx.currentTime+=.2, playing, {rain,wet,wiperPhase});
+  tick(0);
+  assert.ok(!e.rain && !e.spray && !e.roof);
+  tick();
+  const openSky = e.rain.gain.value, clip = e.rainClip;
+  assert.ok(openSky > 0 && e.spray.pan.value > 0 && e.spray.gain.value > 0 && !e.roof);
+  assert.equal(clip.numberOfChannels,2);
+  sim.room = {};
+  sim.doorway = {plan:{x:0,z:0},door:{angle:0}};
+  tick();
+  const closed = e.rain.gain.value;
+  sim.doorway.door.angle = 1;
+  tick();
+  const atDoor = e.rain.gain.value;
+  assert.ok(closed < atDoor && atDoor < openSky && e.spray.gain.value === 0);
+  p.z = 8;tick();
+  assert.ok(e.rain.gain.value < atDoor);
+  sim.room = null;
+  p.vehicleId = 1;
+  p.mode = 'drive';
+  tick(1,1,.25);
+  const midway = e.blades.filter.frequency.value, roll = e.spray.gain.value;
+  assert.ok(midway > 0 && roll > 0 && e.roof.gain.value > 0 && e.spray.pan.value === 0);
+  car.speed = 18;tick(1,1,.5);
+  assert.ok(e.spray.gain.value > roll && e.blades.filter.frequency.value < midway);
+  const cabin = e.rain.gain.value;
+  car.doorOpen = 1;
+  tick();
+  assert.ok(e.rain.gain.value > cabin && e.blades.gain.value === 0);
+  tick(0,.83);
+  assert.ok(e.rain.gain.value === 0 && e.roof.gain.value === 0 && e.spray.gain.value > 0);
+  car.grounded = false;tick(0,.83);
+  assert.equal(e.spray.gain.value,0);
+  car.grounded = true;
+  tick(1,1,.25);
+  tick(1,1,.25,false);
+  for (const layer of [e.rain,e.roof,e.spray,e.blades]) assert.equal(layer.gain.value,0);
+  p.mode = 'walk'; p.vehicleId = null;
+  sim.subway = {enclosed:true};
+  ctx.currentTime += 2;
+  tick();
+  assert.ok(!e.rain && !e.spray && !e.roof && !e.blades);
+  sim.subway = null;
+  sim.busPassenger = {bus:{frame:{speed:8}}};
+  tick();
+  assert.equal(e.rainClip,clip);
+  assert.ok(e.spray.gain.value > 0 && e.roof.gain.value > 0 && !e.blades);
+  for (const buffer of [clip,e.roofClip]) {
+    const a = buffer.getChannelData(0), b = buffer.getChannelData(1);
+    const peak = a.reduce((m,y)=>Math.max(m,Math.abs(y)),0);
+    assert.ok(peak>.1 && peak<.8);
+    assert.notDeepEqual(a,b);
+  }
+});

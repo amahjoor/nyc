@@ -1,3 +1,5 @@
+import { rainBuffer } from './rain-sound.js';
+
 const unit = value => Math.max(0, Math.min(1, value));
 
 // Openings in a shop or vehicle admit the same outside mix for passing
@@ -39,7 +41,7 @@ function loop(context, output, buffer, type, frequency, stereo = false) {
   if (pan) gain.connect(pan).connect(output);
   else gain.connect(output);
   source.start(context.currentTime, Math.random() * buffer.duration);
-  return { filter, gain: gain.gain, pan: pan?.pan };
+  return { source, filter, gain: gain.gain, pan: pan?.pan };
 }
 
 /** Street layers follow the simulation's traffic, walkers and nearby water. */
@@ -47,16 +49,63 @@ export class EnvironmentAudio {
   constructor(context, output, rumble) {
     this.context = context;
     this.output = output;
-    const noise = whiteNoise(context);
+    const noise = this.noise = whiteNoise(context);
     this.air = loop(context, output, rumble, 'lowpass', 480);
     this.road = loop(context, output, noise, 'lowpass', 720, true);
     this.nextSample = this.nextShoreSample = this.nextMix = -Infinity;
   }
 
-  update(sim, time, playing, { altitude = 0, yaw = 0, shore = () => 0 } = {}) {
+  // Each layer runs only where it can be heard. Retire loops after their
+  // envelope decays, retaining the rendered samples for the next shower.
+  weatherLayer(key, buffer, level, type, hz, pan, fade = .14) {
+    const now = this.context.currentTime;
+    let layer = this[key];
+    if (!level && !layer) return;
+    if (!layer) {
+      const clip = buffer === 'street' ? this.rainClip ??= rainBuffer(this.context)
+        : buffer === 'roof' ? this.roofClip ??= rainBuffer(this.context, true) : this.noise;
+      layer = this[key] = loop(this.context, this.output, clip, type, hz, pan != null);
+    }
+    if (level) layer.end = undefined;
+    else if (layer.end == null) layer.end = now + fade * 8;
+    else if (now > layer.end) {
+      layer.source.stop(now);
+      this[key] = null;
+      return;
+    }
+    layer.gain.setTargetAtTime(level, now, fade);
+    layer.filter.frequency.setTargetAtTime(hz, now, fade);
+    layer.pan?.setTargetAtTime(pan, now, fade);
+  }
+
+  weather(sim, rain, wet, phase) {
+    const player = sim.player;
+    const bus = sim.busPassenger;
+    const inCar = player.mode === 'drive' || player.mode === 'passenger';
+    const car = inCar ? sim.vehicle || sim.cars.find(c => c.id === player.vehicleId) : bus?.bus?.frame;
+    const { cutoff, gain } = bus ? { cutoff:2950, gain:.56 } : streetTransmission(sim);
+    const roll = !car || car.grounded === false ? 0 : unit(Math.abs(car.speed || 0) / 20);
+    const nearby = (this.trafficLevel || 0) * (1 - roll);
+    const hiss = wet * gain * (.134 * roll + .084 * nearby);
+    const pan = (this.trafficPan || 0) * nearby;
+    this.weatherLayer('spray', null, hiss, 'bandpass', Math.min(cutoff * .62, 1560 + 1530 * roll), pan);
+    this.weatherLayer('rain', 'street', rain * gain, 'lowpass', cutoff);
+    const roof = (inCar || bus) ? rain * (.55 + roll * .22) : 0;
+    this.weatherLayer('roof', 'roof', roof, 'lowpass', 4600);
+
+    // The same phase as the two physical blades. A lower rubber note on
+    // reversal gives way to a faster swish through the centre of the arc.
+    const active = rain && inCar && Number.isFinite(phase);
+    const sweep = active ? Math.abs(Math.sin(phase * 2 * Math.PI)) : 0;
+    const pressure = (1 - sweep) ** 3;
+    this.weatherLayer('blades', null, active ? .053 * sweep + .103 * pressure : 0,
+      'bandpass', 240 + 955 * sweep, active ? .23 * Math.cos(phase * 2 * Math.PI) : 0, .034);
+  }
+
+  update(sim, time, playing, { altitude = 0, yaw = 0, shore = () => 0, rain = 0, wet = rain, wiperPhase } = {}) {
     const now = this.context.currentTime;
     const player = sim.player;
-    const subway = sim.subway?.enclosed || sim.subway?.journey.aboard;
+    const subway = sim.subway?.enclosed || sim.subway?.journey?.aboard;
     const sheltered = Boolean(sim.room || subway);
     const high = unit((altitude - 8) / 65);
     const immersed = player.water && player.y + 1.4 < player.water.level;
@@ -81,7 +130,8 @@ export class EnvironmentAudio {
         }
       }
       this.trafficLevel = unit(traffic * .73);
-      this.road.pan?.setTargetAtTime(pan * .82, now, .12);
+      this.trafficPan = pan * .82;
+      this.road.pan?.setTargetAtTime(this.trafficPan, now, .12);
       this.road.filter.frequency.setTargetAtTime(immersed ? 230 : pitch, now, .16);
       if (time >= this.nextShoreSample) {
         this.nextShoreSample = time + .48;
@@ -98,7 +148,10 @@ export class EnvironmentAudio {
       this.air.gain.setTargetAtTime(air, now, .23);
       this.air.filter.frequency.setTargetAtTime(sheltered || immersed ? 180 : 480 + 490 * high, now, .24);
       this.road.gain.setTargetAtTime(exterior * (.32 * (this.trafficLevel || 0)) * (immersed ? .3 : 1), now, .18);
+      if (rain || wet || this.rain || this.roof || this.blades || this.spray) {
+        const audible = playing && !immersed && !subway;
+        this.weather(sim, audible ? rain : 0, audible ? wet : 0, wiperPhase);
+      }
     }
-
   }
 }

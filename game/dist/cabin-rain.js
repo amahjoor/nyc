@@ -211,6 +211,7 @@ function createWipers(detail){
   attach('rightGlass',-1);attach('rightQuarterGlass',-1);
   attach('rearGlass',2);
   return {
+    get phase(){return uniforms.phase.value;},
     update(dt,speed){
       const drive=uniforms.drive.value=Math.min(1,Math.abs(speed||0)/24);
       uniforms.seconds.value+=dt;
