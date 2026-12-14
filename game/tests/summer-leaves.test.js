@@ -1,0 +1,40 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {Texture,TextureLoader,SRGBColorSpace} from '../dist/vendor/three.module.min.js';
+import {summerLeaves} from '../dist/summer-leaves.js';
+
+test('districts can leave while their shared leaf texture is loading',t=>{
+  const requests=[];
+  let disposed=0,stale=0,active=0;
+  t.mock.method(TextureLoader.prototype,'load',(url,done)=>{
+    const map=new Texture();
+    map.addEventListener('dispose',()=>disposed++);
+    requests.push({url,done});
+    return map;
+  });
+  const first=summerLeaves(()=>stale++),second=summerLeaves(()=>active++);
+  assert.equal(requests.length,1);
+  assert.match(requests[0].url,/canopy\.webp$/);
+  assert.equal(first.map,second.map);
+  assert.equal(first.map.colorSpace,SRGBColorSpace);
+  assert.equal(second.ready.value,false);
+  first.dispose();
+  requests[0].done();
+  assert.equal(stale,0);
+  assert.equal(active,1);
+  const late=summerLeaves();
+  assert.equal(late.ready.value,true);
+  first.dispose();
+  second.dispose();
+  assert.equal(disposed,0);
+  late.dispose();
+  assert.equal(disposed,1);
+  const loading=summerLeaves(()=>stale++);
+  loading.dispose();
+  const next=summerLeaves();
+  requests[1].done();
+  assert.equal(next.ready.value,false);
+  assert.equal(stale,0);
+  next.dispose();
+  assert.equal(disposed,3);
+});

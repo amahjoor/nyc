@@ -1,3 +1,4 @@
+import {summerLeaves} from './summer-leaves.js';
 import * as THREE from './vendor/three.module.min.js';
 import { shared } from './gfx-common.js';
 
@@ -94,12 +95,7 @@ function bend(shader) {
 
 export function createStreetBranches(group,barkMaterial,onLoaded) {
   const {limbs,foliage}=treeSprays();
-  let ready=false, disposed=false;
-  const url=new URL('./assets/materials/canopy.webp',import.meta.url);
-  const map=new THREE.TextureLoader().load(url.href,()=>{
-    if(!disposed) { ready=true; onLoaded(); }
-  },undefined,()=>{ ready=false; });
-  map.name='Summer leaves'; map.colorSpace=THREE.SRGBColorSpace; map.anisotropy=2;
+  const sheet=summerLeaves(onLoaded),map=sheet.map;
   const leaves=new THREE.MeshStandardMaterial({map,vertexColors:true,side:THREE.DoubleSide,alphaTest:.38,roughness:.94});
   leaves.name='Leaf clusters';
   leaves.shadowSide=THREE.DoubleSide;
@@ -130,7 +126,7 @@ export function createStreetBranches(group,barkMaterial,onLoaded) {
     group.add(mesh);
   }
   return {
-    get ready(){return ready;},
+    get ready(){return sheet.ready.value;},
     meshes,
     set(i,matrix,tint) {
       wood.setMatrixAt(i,matrix);sprays.setMatrixAt(i,matrix);sprays.setColorAt(i,tint);
@@ -142,9 +138,8 @@ export function createStreetBranches(group,barkMaterial,onLoaded) {
       }
     },
     dispose() {
-      disposed=true;
       for(const mesh of meshes){mesh.removeFromParent();mesh.geometry.dispose();mesh.dispose();}
-      leaves.dispose();depth.dispose();map.dispose();
+      leaves.dispose();depth.dispose();sheet.dispose();
     },
   };
 }
