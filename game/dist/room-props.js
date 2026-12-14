@@ -1,3 +1,4 @@
+import {provisionMarket} from './provision-market.js';
 import {florist} from './florists.js';
 import {bakehouse} from './bakehouses.js';
 import {cleaners,laundromat,tailor} from './garment-care.js';
@@ -558,10 +559,7 @@ const OWN = {
     r.add(0, r.depth - .2, r.width - .6, .3, 2.0, '#8a7a66'); for (let a = -r.half + .8, i = 0; a < r.half - .5; a += .3, i++) r.add(a, r.depth - .38, .2, .06, .2, pick(BRIGHT, r.seed + i), 1.2 + (i % 3) * .26, false);
   },
   pharmacy: furnishPharmacy,
-  // A butcher: the meat laid out in a long cold case, the block and the scale behind it, a few shelves of the rest.
-  butcher(r) { fresh(r, 'meat', '#b0303a'); },
-  // A fishmonger: the catch on ice in the case.
-  fishmarket(r) { fresh(r, 'fish', '#2f6f9e'); },
+  butcher: provisionMarket, fishmarket: provisionMarket,
   // Cosmetics: counters of small things under glass with mirrors on them, shelves of bottles round the walls.
   cosmetics(r) {
     r.floor = '#d2c8c0'; r.wall = '#f6ecee'; r.light = { color: 0xfff4f8, power: 80 };
@@ -578,16 +576,6 @@ const OWN = {
     r.panel(0, 0, Math.min(2.2, r.width - 2), .4, 2.3, '#3f9a4e', .32);
   },
 };
-function fresh(r, items, sign) {
-  r.floor = '#c9c6ba'; r.wall = '#f2f0e6'; r.light = { color: 0xf8fbff, power: 82 };
-  const from = 2.0, to = Math.max(from + 2.2, r.depth - 2.4), a = -r.half + 1.5;
-  for (let b = from + .7; b < to - .4; b += 1.45) prop(r, 'showcase', a, b, .9, 1.4, 1.2, '#f4f4f0', { face: [1, 0], items, felt: '#eef4f6' });
-  r.add(-r.half + .35, (from + to) / 2, .6, Math.min(1.4, to - from), .9, WOOD); r.add(-r.half + .35, (from + to) / 2 + 1.1, .4, .4, .3, STEEL, .9, false); r.staff(-r.half + .8, from + 1, 1, 0);
-  r.shelves(1, 1.6, r.depth - 1.6, '#d8d2c4', ['#c8452e', '#e0b23a', '#3f7d4e', '#d9d4c2']);
-  // The till on a stand of its own at the end of the case.
-  r.add(a, Math.min(to + .3, r.depth - .8), .7, .7, .9, WHITE); prop(r, 'register', a, Math.min(to + .3, r.depth - .8), .5, .5, .35, DARK, { y: .9, solid: false, face: [1, 0] });
-  r.panel(0, 0, Math.min(2.6, r.width - 2), .5, 2.3, sign);
-}
 
 /** Kinds of place that get a manner of room of their own here, in place of the one interiors.js shares among several. */
 export const OWN_STYLE_OF = { jewelry: 'jewelry', optician: 'optician', pawn: 'pawn', shoes: 'shoes', books: 'books', florist: 'florist', bikes: 'bikes', pets: 'pets', hardware: 'hardware', pharmacy: 'pharmacy',

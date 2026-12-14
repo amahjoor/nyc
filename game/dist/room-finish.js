@@ -1,3 +1,4 @@
+import {provisionWall,provisionSide,provisionFloor} from './provision-signs.js';
 import {floristWall,floristSide,floristFloor} from './floral-finish.js';
 import {hotelFloor,hotelWall,hotelSide,hotelShadow} from './hotel-finish.js';
 import {clockLabels} from './travel-clocks.js';
@@ -104,6 +105,7 @@ function paintFloor(ctx, room, right, random) {
       ctx.strokeRect(inset,inset,width-inset*2,depth-inset*2);
     }
   }
+  if(finish.provision)provisionFloor(ctx,room,right,random);
   if(finish.florist)floristFloor(ctx,room);
   if(finish.hotel)hotelFloor(ctx,room);
   if(finish.pizza)sliceFloor(ctx,room,random);
@@ -292,6 +294,7 @@ function skylinePrint(ctx, x, width) {
 
 
 function paintWall(ctx, room) {
+  if(room.finish?.provision)return provisionWall(ctx,room,inscription);
   if(room.finish?.florist)return floristWall(ctx,room,inscription);
   if(room.finish?.hotel)return hotelWall(ctx,room,inscription);
   if(room.finish.bakery)return bakeryWall(ctx,room,room.width,0,inscription);
@@ -351,6 +354,7 @@ function paintWall(ctx, room) {
 // The side walls carry the wayfinding seen at eye level. At a corner the
 // painted wall starts after the last pane of the shop window.
 function paintSide(ctx, room, side, span) {
+  if(room.finish?.provision)return provisionSide(ctx,room,span);
   if(room.finish?.florist)return floristSide(ctx,room,span);
   if(room.finish?.hotel)return hotelSide(ctx,room,span);
   if(room.finish.bakery)return bakeryWall(ctx,room,span,side,inscription);
