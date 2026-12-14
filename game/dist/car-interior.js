@@ -61,6 +61,37 @@ export function buildWheel(batch,material,trim){
   for(const i of [-1,0,1])part(box,chrome,.007*i,-.006,-.038,.004,.021-.006*Math.abs(i),.002,0,-.36);
 }
 
+// Sweep the padded brow over the instruments. A rolled front lip
+// returns underneath the shade, with the sides buried in the crash rail.
+function visor(sections) {
+  const vertices=[],indices=[],columns=24;
+  for(let j=0;j<sections.length;j++){
+    const [z,rise,width=0]=sections[j];
+    for(let i=0;i<=columns;i++){
+      const angle=(i/columns-.5)*Math.PI;
+      const t=Math.sin(angle), arch=Math.pow(Math.max(0,1-t**4),.39);
+      const x=cluster.x+(.208+width)*t;
+      const y=.903+(.099+rise)*arch;
+      vertices.push(x,y,z+t*t*.026);
+      if(j && i){
+        const d=vertices.length/3-1,c=d-1,b=d-columns-1,a=b-1;
+        indices.push(a,c,b,b,c,d);
+      }
+    }
+  }
+  const g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
+  g.setIndex(indices);
+  g.computeVertexNormals();
+  return g;
+}
+const brow=visor([
+  [.49,-.018,-.009],[.415,-.018,-.009],[.407,-.015,-.007],
+  [.403,-.009,-.005],[.404,-.004,-.003],[.41,0],
+  [.484,.005,.004],[.55,.002,.009],[.604,-.013,.014],[.675,-.064,.018]
+]);
+const piping=visor([[.417,.0003],[.418,.0014,.0007],[.42,.0014,.0007],[.421,.0003]]);
+
 export function buildDashboard(batch,material,trim){
   const part=molds(batch,material),classic=trim==='heritage',sport=trim==='sport';
   const strip=classic?0x754b31:trim==='electric'?0xaf8b65:sport?0x4e5155:0x646a72;
@@ -94,17 +125,18 @@ export function buildDashboard(batch,material,trim){
   layer(cluster,0x1c1e21,.049,-.002,.117,.048);
   layer(cluster,classic?satin:0x555b61,.014,-.005,.016,.015);
   layer(cluster,ink,.007,-.006,.009,.012);
-  pad(.39,.987,.538,.222,.022,.101,leather);
-  part(box,stitch,.39,.991,.448,.201,.002,.004);
+  part(brow,leather,0,0,0,1,1,1);
+  part(piping,stitch,0,0,0,1,1,1);
   layer(consoleFace,0x222428,.033,-.002,.112,.017);
   layer(consoleFace,classic?strip:satin,.022,-.004,.026,.013);
   layer(consoleFace,0x101217,.015,-.006,.017,.01);
   // Vent slots are open between individual blades.
   for(const [x,y,w] of [[.67,.875,.109],[-.67,.875,.109],[-.341,.882,.30],[0,.793,.25]]){
-    part(box,0x52555a,x,y,.441,w+.013,.069,.052);
-    part(box,ink,x,y,.414,w,.058,.016);
-    for(let i=-2;i<=2;i++)part(box,0x3e4146,x,y+i*.011,.402,w-.003,.003,.017,.22);
-    part(box,satin,x,y-.002,.394,.027,.006,.012);
+    part(fascia(w+.011,.068,.016,.042),classic?satin:0x575b60,x,y,.416,1,1,1);
+    part(fascia(w,.057,.012,.01),ink,x,y,.41,1,1,1);
+    for(let i=-2;i<=2;i++)part(box,0x393c41,x,y+i*.011,.404,w-.004-i*i*.002,.003,.015,.26);
+    part(box,ink,x,y,.391,.029,.008,.017);
+    part(box,satin,x,y,.385,.025,.004,.007);
   }
   // Climate controls, console, selector, storage and seats.
   part(fascia(.288,.29,.022,.153),leather,0,.67,.366,1,1,1,.325);
