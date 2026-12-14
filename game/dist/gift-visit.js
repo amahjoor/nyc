@@ -2,6 +2,12 @@ import {giftMount} from './gift-mount.js';
 import {roomLocal} from './room.js';
 import {shopAisle} from './room-walk.js';
 
+export function viewingDistance(mount,height=1.76){
+  const stride=height/1.76;
+  const reach=mount.y<.92?Math.min(.532,.493*stride):Math.min(.572,.537*stride);
+  return Math.max(mount.edge+.318,reach);
+}
+
 // Cases behind glass and displays facing the street are for looking.
 // Only offer objects with a reachable, clear standing position in front
 // of them. Reserve the bay as well as the item until the hands leave it.
@@ -10,14 +16,13 @@ export function chooseSample(visit){
   const available=room.things.filter(t=>t.featured && !view.claims.has(t));
   const first=available.findIndex(t=>t.sku===visit.item.sku);
   const start=first<0?Math.floor(view.random()*available.length):first;
-  const stride=(person.look?.height||1.76)/1.76;
   for(let j=0;j<available.length;j++){
     const t=available[(start+j)%available.length],mount=giftMount(room,t);
     if(!mount)continue;
     const item=view.menu.find(i=>i.sku===t.sku);
     if(!item)continue;
-    const {x,z,angle,edge}=mount;
-    const gap=Math.max(edge+.317,Math.min(.586,.534*stride));
+    const {x,z,angle}=mount;
+    const gap=viewingDistance(mount,person.look?.height);
     const approach=roomLocal(room,x+Math.sin(angle)*gap,z+Math.cos(angle)*gap);
     approach.reach=true;
     if(approach.b<1.055 || approach.b>room.depth-.334 || Math.abs(approach.a)>room.width*.5-.315)continue;

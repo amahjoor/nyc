@@ -5,6 +5,7 @@ import {createMotion,fitPose} from '../dist/body-motion.js';
 import {createRig} from '../dist/body.js';
 import {writeMovements} from '../dist/body-moves.js';
 import {Matrix4,Vector3} from '../dist/vendor/three.module.min.js';
+import {viewingDistance} from '../dist/gift-visit.js';
 import {giftMount} from '../dist/gift-mount.js';
 import {keepsake} from '../dist/city-gifts.js';
 import {fitInspection,fitParcel} from '../dist/gift-motion.js';
@@ -94,7 +95,7 @@ test('an inspection stays attached to the display at either end and to both hand
     const matrix=new Matrix4();
     for(const form of ['card','journal','folio','frame','taxi','tower','ferry','train','spire','stoop','pencils','mug']){
       const mount=giftMount(room,{...bay,featured:keepsake(form)});
-      const gap=Math.max(mount.edge+.317,Math.min(.586,.534*height/1.76));
+      const gap=viewingDistance(mount,height);
       const heading=mount.angle+Math.PI-.025;
       matrix.makeRotationY(heading).scale(new Vector3(scale,scale,scale))
         .setPosition(mount.x+Math.sin(mount.angle)*gap,1,mount.z+Math.cos(mount.angle)*gap);
@@ -105,6 +106,13 @@ test('an inspection stays attached to the display at either end and to both hand
         const pose=fitPose(motion,rig,motion.sample('idle',progress*4.9));
         const held=fitInspection(rig,pose,{mount,variation:1,progress,floor:1},matrix,heading);
         for(const hand of [held.left,held.right])if(hand)assert.ok(hand.actual.distanceTo(hand.goal)*scale<.005,form);
+        if(progress>.4 && progress<.6){
+          const {w,h,d}=mount.fit;
+          for(const x of [-w/2,w/2])for(const y of [0,h])for(const z of [-d/2,d/2]){
+            const corner=new Vector3(x,y,z).applyQuaternion(held.rotation).addScaledVector(held.position,scale);
+            assert.ok(corner.z<gap-mount.edge,form+' clears front edge');
+          }
+        }
         const world=held.position.applyMatrix4(matrix);
         if(i===0 || i===40)assert.ok(world.distanceTo(base)<.00001);
         if(i===20)assert.ok(world.distanceTo(base)>.121);

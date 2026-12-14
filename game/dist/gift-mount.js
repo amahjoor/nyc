@@ -15,9 +15,9 @@ export function giftMount(room,t){
   }else if(t.shape==='galleryBay'){
     u=-width*.239;y=.872;v=.022;w=width*.31;h=.277;
   }else if(t.shape==='typeCase'){
-    y=.93;v=.061;w=width*.46;h=.371;enlarge=1.1;
+    y=.93;v=.09;w=width*.46;h=.371;enlarge=1.1;
   }else if(t.shape==='writingTable'||t.shape==='workTable'){
-    y=.864;v=.189;w=.345;h=.287;enlarge=1.34;
+    y=.864;v=.259;w=.345;h=.287;enlarge=1.34;
   }else return null;
   const item=t.featured;
   const flat=['frame','folio','journal','card'].includes(item.form);

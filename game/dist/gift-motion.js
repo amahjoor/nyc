@@ -29,13 +29,19 @@ export function fitInspection(rig,pose,work,matrix,heading){
   const look=phase(.006,.147,p),reach=phase(.013,.198,p);
   const extract=phase(.21,.327,p),read=phase(.278,.422,p);
   const bend=reach*(1-read);
+  // Step out with the right foot first. Pull the left heel back as the
+  // weight transfers, reversing both steps to put the item back.
+  const rightStep=phase(.213,.335,p),leftStep=phase(.325,.424,p);
+  const back=.119*rightStep+.062*leftStep;
   const sway=Math.sin(2*Math.PI*((t-.395)*2.26+variation*.218));
   const face=mul(qaxis(Y,angle-heading+Math.PI),qaxis(X,mount.options.lean));
   const base=new Vector3(mount.x,mount.y+floor,mount.z).applyMatrix4(matrix.clone().invert());
   const centre=new Vector3(0,h*.5/scale,0).applyQuaternion(new Quaternion(...face));
   const goal=base.clone().add(centre);
   const lower=Math.max(0,1.249-goal.y/size);
-  const knee=Math.min(.182,.362*lower+.012);
+  const knee=Math.min(.145,.278*lower+.014);
+  const lowBench=mount.y<.91;
+  const lean=lowBench?.104:0;
   // First draw the article horizontally past the shelf above it. The
   // elbow folds and the legs extend before the shopper looks it over.
   goal.z-=extract*Math.min(.228/scale,Math.max(0,goal.z-.304*size));
@@ -44,13 +50,19 @@ export function fitInspection(rig,pose,work,matrix,heading){
   const yaw=paper?.166:long?.466:.546;
   const turnOver=mul(qaxis(Y,sway*yaw),qaxis(X,pitch+.091*Math.cos(t*17.1+variation)),qaxis(Z,.085*sway));
   const q=qslerp(face,turnOver,read);
-  const inspect=new Vector3((w>.194?.011:.087)+.031*sway,1.282+.034*variation+.028*sway,.356+.039*Math.cos(t*21.7));
+  const inspect=new Vector3((w>.194?.011:.087)+.031*sway,1.247+.029*variation+.026*sway,.346+.022*Math.cos(t*21.7));
   goal.lerp(inspect.multiplyScalar(size),read);
+  goal.z-=back*size*read;
   if(reach>0){
-    lowerStance(rig,pose,chain,.022*read-.024*bend,knee*bend,-.016*bend,
-      -.092*bend,.021*read*sway,null,(.051+.192*lower)*bend);
-    turn(rig,pose,chain,'spine_01',X,.062*bend+.027*read);
-    turn(rig,pose,chain,'spine_03',X,.103*bend+.041*read);
+    const step=sign=>{
+      const amount=sign===1?leftStep:rightStep;
+      return {lift:.038*Math.sin(amount*Math.PI),stride:(sign===1?-.112:-.214)*amount,
+        pivot:.081*sign*amount};
+    };
+    lowerStance(rig,pose,chain,.015*read-.013*bend+.032*(rightStep-leftStep),
+      knee*bend+.012*read,(.029-lean*.31)*bend-back,-.092*bend,.021*read*sway,step,(.063+.174*lower)*bend);
+    turn(rig,pose,chain,'spine_01',X,(.062+lean*.6)*bend+.027*read);
+    turn(rig,pose,chain,'spine_03',X,(.103+lean*.4)*bend+.041*read);
     turn(rig,pose,chain,'spine_03',Y,-.136*bend+.076*read*sway);
   }
   const head=chain.frame(rig.index.get('Head')).p;
