@@ -76,8 +76,42 @@ function renderMapZoomCue(context, inward) {
   return buffer;
 }
 
+// Two resonant plates, a low motor pickup and the short roll of the
+// door rollers. Store a single copy of each sound in the scene cue cache.
+function renderLiftCue(context,kind){
+  const arriving=kind==='liftBell',up=kind==='liftUp';
+  const len=Math.floor(rate*(arriving?1.38:.87));
+  const buffer=context.createBuffer(1,len,rate);
+  const samples=buffer.getChannelData(0);
+  let seed=19948,air=0;
+  for(let i=0;i<len;i++){
+    const t=i/rate;
+    seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+    air+=((seed/2147483648-1)-air)*.159;
+    const roll=.139*air*Math.sin(Math.min(.76,t)*Math.PI/.76)**2;
+    let sample=roll;
+    if(arriving){
+      for(const [start,hz] of [[0,879],[.203,659]]){
+        const age=t-start;
+        if(age<=0)continue;
+        const phase=tau*hz*age;
+        sample+=Math.min(1,age*210)*Math.exp(-4.6*age)*
+          (.301*Math.sin(phase)+.128*Math.sin(phase*1.003)+.064*Math.sin(2.73*phase));
+      }
+    }else{
+      const phase=tau*(t*(up?62:109)+t*t*(up?27:-26));
+      const latch=Math.max(0,t-.17);
+      sample+=(.207*Math.sin(phase)+.058*Math.sin(phase*2.09))*Math.sin(t/.87*Math.PI)**2;
+      sample+=.247*Math.exp(-latch*32)*Math.sin(1910*latch);
+    }
+    samples[i]=sample*Math.min(1,t/.008,(len-i-1)/(.062*rate));
+  }
+  return buffer;
+}
+
 // Original short score cues. Render once per context so camera cuts can start on the same frame.
 export function renderSceneCue(context, kind) {
+  if (kind==='liftBell'||kind==='liftUp'||kind==='liftDown')return renderLiftCue(context,kind);
   if (kind === 'zoomIn' || kind === 'zoomOut') return renderZoomCue(context, kind === 'zoomIn');
   if (kind === 'mapZoomIn' || kind === 'mapZoomOut') return renderMapZoomCue(context, kind === 'mapZoomIn');
   if (kind === 'wasted') return renderDeathCue(context);

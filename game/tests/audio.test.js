@@ -667,3 +667,22 @@ test('muted dialogue still forms the words without creating an audio device',asy
   assert.equal(audio.mouthPose(other),null);
   controller.abort();assert.equal(audio.mouthPose(actor),null);
 });
+
+test('the lift motor and landing bell use separate cached cues and respect mute',async t=>{
+  const audio=useAudio(t);
+  await audio.setEnabled(true);
+  const {ctx}=audio;
+  const play=kind=>{audio.sceneCue(kind,.47);return ctx.clips.at(-1).buffer;};
+  const up=play('liftUp'),down=play('liftDown'),bell=play('liftBell');
+  assert.notDeepEqual(up.getChannelData(0),down.getChannelData(0));
+  assert.equal(bell,play('liftBell'));
+  for(const clip of [up,down,bell]){
+    const wave=clip.getChannelData(0);
+    assert.ok(wave.every(v=>Math.abs(v)<.88)&&wave.some(v=>v>.111));
+    assert.equal(Math.abs(wave.at(-1)),0);
+  }
+  await audio.setEnabled(false);
+  const count=ctx.clips.length;
+  play('liftUp');
+  assert.equal(ctx.clips.length,count);
+});

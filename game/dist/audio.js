@@ -206,7 +206,7 @@ export class CityAudio {
     if (zoom && (now < (this.endingCueUntil || 0) ||
         (this.lastZoom===kind && now-this.zoomAt<.24))) return;
     if(zoom){this.lastZoom=kind;this.zoomAt=now;}
-    else this.endingCueUntil=now+(kind==='wasted'?1.6:1);
+    else if(kind==='wasted'||kind==='busted')this.endingCueUntil=now+(kind==='wasted'?1.6:1);
     if (this.sceneVoice) {
       this.sceneVoice.gain.gain.setTargetAtTime(0,now,.018);
       this.sceneVoice.source.stop(now+.08);
