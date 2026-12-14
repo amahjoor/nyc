@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 import { BODIES, catalogVehicles, createFleet, drawVehicle, drawTaxi, drawPaint, vehicleName } from '../dist/fleet.js';
 import { createVehicleMeshLibrary, decodeVehicleMesh } from '../dist/vehicle-assets.js';
 import { createCar, createDistantTraffic, createParkedCars, updateCarVisuals } from '../dist/world.js';
+import { doorFrame,doorGrip,INSIDE_GRIP } from '../dist/door-hardware.js';
 import { Simulation } from '../dist/simulation.js';
 import { designFor, DESIGNED } from '../dist/vehicle-designs.js';
 import { generateVehicle, designWheels, GENERATED_SHAPES } from '../dist/vehicle-generator.js';
@@ -251,6 +252,30 @@ test('interior panels stay behind each moving door at the sill and beside the ar
           const hit=ray.intersectObject(skin)[0];
           assert.ok(hit && hit.distance>.002 && hit.distance<.21,model.id+' '+k+' '+hit?.distance);
         }
+      }
+    }
+  }
+});
+
+test('the hand targets follow both handles all the way around each moving hinge',()=>{
+  for(const row of [['Honda','Civic',2016,'sedan'],['Toyota','Sienna',2023,'minivan'],['Ford','F-250',2022,'pickup']]){
+    const model=generateVehicle(designFor(...row));
+    const mesh=createCar({model,shape:row[3]});
+    const detail=mesh.userData.detail;
+    assert.ok(detail.pull && detail.innerPull);
+    for(const [i,side] of [1,-1].entries()){
+      const frame=doorFrame({carDetail:()=>detail},{},side);
+      const panel=detail.doors[i],liner=panel.getObjectByName('Inner door liner');
+      for(const u of [0,.27,.68,1]){
+        const open=u*frame.swing;
+        panel.rotation.y=-side*open*1.08;
+        mesh.updateMatrixWorld(true);
+        const p=detail.pull;
+        const outer=panel.localToWorld(new THREE.Vector3(side*(p.x-detail.width),p.y,p.z-detail.hinge));
+        const inner=liner.localToWorld(new THREE.Vector3().copy(INSIDE_GRIP));
+        assert.ok(outer.distanceTo(doorGrip(frame,open))<.001);
+        assert.ok(inner.distanceTo(doorGrip(frame,open,true))<.001);
+        assert.ok(Math.abs(outer.x)<frame.w+.86);
       }
     }
   }

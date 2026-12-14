@@ -1,3 +1,4 @@
+import {INSIDE_GRIP} from './door-hardware.js';
 import * as THREE from './vendor/three.module.min.js';
 
 // All dimensions live in the upholstery frame. +Z faces the windshield.
@@ -66,6 +67,34 @@ function fascia(width,height,radius,depth){
 }
 
 const leather=0x24252a,graphite=0x343539,ink=0x0b0d11,satin=0x979b9f,chrome=0xd6d8db;
+
+// Coordinates are normalized by door length, sill and half-width. The
+// clear opening behind the pull is what the fingers close around.
+export function buildDoorLiner(batch,material){
+  const part=molds(batch,material);
+  const {x,y,z}=INSIDE_GRIP;
+  part(box,leather,-.069,.464,-.535,.049,.21,.78);
+  part(box,0x24262a,-.085,.333,-.55,.045,.078,.66);
+  part(box,ink,-.12,.325,-.554,.024,.038,.61);
+  part(box,graphite,-.11,.43,-.48,.065,.042,.55);
+  part(box,0x58565a,-.145,.44,-.588,.008,.025,.33);
+  part(box,0x6e747b,-.095,.532,-.535,.009,.009,.74);
+  part(box,ink,-.095,.506,-.317,.009,.046,.195);
+  part(box,satin,-.111,.51,-.32,.024,.013,.15);
+  part(box,ink,-.095,y,z,.008,.051,.216);
+  for(const end of [-1,1])part(box,0x37383a,-.12,y,z+end*.085,.059,.023,.023);
+  part(fascia(.19,.022,.008,.016),0x28292d,x+.008,y,z,1,1,1,0,0,-Math.PI/2);
+  part(box,0x96918b,x-.009,y+.007,z,.003,.004,.168);
+  // Paired rocker switches with painted tips. The woofer sits below
+  // the bank of switches, in front of the storage pocket.
+  for(const a of [-.39,-.338]){
+    part(box,ink,-.124,.455,a,.026,.009,.036);
+    part(box,0xbec1c5,-.124,.46,a-.009,.011,.002,.002);
+  }
+  part(round,0x6c7074,-.109,.373,-.308,.074,.048,.003,0,0,-Math.PI/2);
+  part(round,0x16171a,-.112,.373,-.308,.068,.044,.003,0,0,-Math.PI/2);
+  for(let i=-3;i<=3;i++)part(box,0x313337,-.116,.373+i*.01,-.308,.003,.002,.124-.005*i*i);
+}
 
 // A fixed steering column under the moving rim. Its ring is centered
 // exactly on the two wrist targets used by both the crowd and player.

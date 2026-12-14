@@ -1,3 +1,4 @@
+import {DOOR_SWING} from './door-hardware.js';
 // The articulated and batched exteriors classify the same triangles as glazing.
 import * as THREE from './vendor/three.module.min.js';
 import { reflectGlass } from './vehicle-finish.js';
@@ -129,7 +130,7 @@ export function fitExterior(chassis, built, paint) {
   }
   chassis.add(combined);
   return { chassis, doors, hood, pieces, combined, articulated, paint, width, height, bounds: built.body.boundingBox,
-    hinge, latch, sill:layout.sill };
+    hinge, latch, sill:layout.sill, pull:layout.pull };
 }
 
 const glassPanels = {
@@ -280,7 +281,7 @@ export function poseExterior(detail, car) {
   const dents = car.dents || {};
   for (const [i, side] of [1,-1].entries()) {
     const door = doors[i], flag = doorPanel(side), crush = dents[flag] || 0;
-    door.rotation.y = side === car.doorSide ? -side * (car.doorOpen || 0) * 1.08 : 0;
+    door.rotation.y = side === car.doorSide ? -side * (car.doorOpen || 0) * DOOR_SWING : 0;
     const doorCrush = localCrush(car.crushZones,flag,.12,crush);
     door.rotation.z = side * .075 * doorCrush;
     door.position.x = side * (detail.width - .14 * doorCrush);

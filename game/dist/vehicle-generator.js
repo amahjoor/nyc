@@ -857,6 +857,7 @@ export function buildVehicle(design) {
   // the exact mounting point so the seat view can use the same aperture.
   const mx = d.cowl + .2, my = belt(mx) + .09;
   const mirror = { x:width(mx)+.106, y:my, z:z(mx) };
+  let pull;
   for (const side of [-1, 1]) {
     const mirrorStart = body.index.length/3, door = EXTERIOR_PARTS.indexOf(side > 0 ? 'left' : 'right');
     mirrorHousing(trim,side,mirror.x,mirror.y,mirror.z,d.mirrorKind ?? 'paint');
@@ -868,6 +869,7 @@ export function buildVehicle(design) {
       const hx = c - .17, hy = lerp(shell.floor(hx), belt(hx), .76), start = body.index.length/3;
       const grip=shell.sideAt(hx,hy);
       doorPull(trim,side,grip,hy,z(hx),d.handles ?? 'paint');
+      if(i===0 && side===1)pull={x:grip+.041,y:hy,z:z(hx)};
       if (c === doors[0]) for (let i=start; i<body.index.length/3; i++) body.panels[i] = door;
       const from=Math.max(shell.cuts[i],shell.glass.dlo[0]),to=Math.min(c,shell.glass.dlo[1]);
       if(to>from)accent(side,from+.007,to-.007,x=>belt(x)-.029,.013,d.blackRoof?'gloss':'silver',i===0?door:0);
@@ -923,7 +925,7 @@ export function buildVehicle(design) {
     // Unlit lenses: a car near enough to flash carries its own lights over these (world.js).
     for (const [side, kind] of [[-1, 'blue'], [1, 'red']]) solid(body, new THREE.BoxGeometry(.4, .12, .22), kind, place(side * .38, roof + .13, z(barAt), 1, 1, 1));
   }
-  return { design: d, shell, body, lamps, roof, plates, mirror };
+  return { design: d, shell, body, lamps, roof, plates, mirror, pull };
 }
 
 /** A design as the game draws it: the same form as a decoded exterior file. */
@@ -936,7 +938,7 @@ export function generateVehicle(spec) {
   const {screen,band}=built.shell.glass;
   const sill=built.shell.top(screen[0]+band(screen));
   return { id: spec.id, body: geometry, lamps: built.lamps.geometry(), wheels: spec.wheels || designWheels(built.design), roof: built.roof, plates: built.plates,
-    layout: { sill, width: built.design.W/2, height: built.design.H, mirror: built.mirror,
+    layout: { sill, width: built.design.W/2, height: built.design.H, mirror: built.mirror, pull: built.pull,
       singleCab: built.design.shape === 'pickup' && built.design.doors === 2,
       belt: Math.min(built.shell.belt(built.shell.cuts[0]),built.shell.belt(built.shell.cuts[1])),
       hinge: built.design.L/2-built.shell.cuts[0],
