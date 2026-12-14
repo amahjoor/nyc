@@ -1,3 +1,16 @@
+import {roomPoint} from './room.js';
+
+/** How many metres of building lie straight in from a front's door, up to 13. `inside(x, z)` says whether a point is within its building. */
+export function roomDepth(front, inside = () => true) {
+  let depth = 0;
+  if (front.width < 4) return 0;
+  const edge = Math.min(9, front.width) / 2 - .07;
+  const lanes = [-edge, -edge / 2, 0, edge / 2, edge];
+  const limit=Math.min(13,front.maxDepth??13);
+  while (depth < limit && lanes.every(a => inside(...roomPoint(front, a, depth + 1)))) depth++;
+  return depth;
+}
+
 // The entrance remains fixed. A room leaning by s has side walls at
 // x = ±half + s*z, with +z going into the lot. The permitted lean is no
 // greater than the angle already used for glazed corner entrances.

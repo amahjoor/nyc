@@ -26,7 +26,9 @@ import { buildShopScenes } from './shop-scene-models.js';
 // The room is a box built behind the place's front wall. From inside, the
 // street is seen through the doorway and the two windows in that wall.
 import * as THREE from './vendor/three.module.min.js';
-import { KIND, placeName, placeSeed } from './places.js';
+import { roomKind, placeName, placeSeed } from './places.js';
+import { roomDepth } from './room-fit.js';
+export {roomDepth,roomKind};
 import { blocksShopEntry, CEILING, roomPoint, DOOR, ShopDoor, shopWindowPanes, WINDOW_SILL, WINDOW_HEAD } from './room.js';
 import { roomFixturePanes } from './room-glass.js';
 import { reflectShop } from './street-reflections.js';
@@ -41,14 +43,6 @@ import { menuFor } from './menu.js';
 import { openServiceWay } from './service-way.js';
 import { KITCHEN_FIXTURES } from './kitchen-fixtures.js';
 const KITCHEN_SHAPES=new Set(Object.keys(KITCHEN_FIXTURES));
-
-/** Kinds of place with a room to walk into, by group. */
-const ROOMS = { bodega: 'shop', market: 'shop', liquor: 'shop', shop: 'shop', food: 'eat', cafe: 'eat', dining: 'eat', bar: 'bar', beauty: 'chairs', barber: 'chairs', hotel: 'lobby', public: 'lobby' };
-export const roomKind = place => {
-  if (place.kind === 'repair' || place.kind === 'bodyshop') return 'shop';
-  if (['gas', 'parking', 'storage', 'ferry'].includes(place.kind)) return null;
-  return ROOMS[KIND[place.kind]?.group] || null;
-};
 
 /** The manner of room each kind of place has. Kinds not named take the plain room of their group. */
 export const STYLE_OF = {
@@ -172,16 +166,6 @@ const STYLES = {
   lobby:furnishHall,
 };
 
-/** How many metres of building lie straight in from a front's door, up to 13. `inside(x, z)` says whether a point is within its building. */
-export function roomDepth(front, inside = () => true) {
-  let depth = 0;
-  if (front.width < 4) return 0;
-  const edge = Math.min(9, front.width) / 2 - .07;
-  const lanes = [-edge, -edge / 2, 0, edge / 2, edge];
-  const limit=Math.min(13,front.maxDepth??13);
-  while (depth < limit && lanes.every(a => inside(...roomPoint(front, a, depth + 1)))) depth++;
-  return depth;
-}
 /** Whether a street front has a room to walk into: a kind of place that has one, with four metres of building behind its door. */
 export const hasRoom = (front, inside = () => true) => Boolean(roomKind(front.place)) && roomDepth(front, inside) >= 4;
 

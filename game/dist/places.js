@@ -365,7 +365,16 @@ export function frontWidth(place) {
   if (place.group === 'public') return 10;
   return 7;
 }
-/** Places that stand on the sidewalk or the water's edge, not behind a shop front. */
+
+/** Kinds of place with a room to walk into, by group. */
+const ROOMS = { bodega: 'shop', market: 'shop', liquor: 'shop', shop: 'shop', food: 'eat', cafe: 'eat', dining: 'eat', bar: 'bar', beauty: 'chairs', barber: 'chairs', hotel: 'lobby', public: 'lobby' };
+export const roomKind = place => {
+  if (place.kind === 'repair' || place.kind === 'bodyshop') return 'shop';
+  if (['gas', 'parking', 'storage', 'ferry'].includes(place.kind)) return null;
+  return ROOMS[KIND[place.kind]?.group] || null;
+};
+
+/** Places on the sidewalk or the water's edge. */
 const NO_FRONT = new Set(['fruitstand', 'newsstand', 'ferry', 'tow']);
 // Which places get the street front when a building has more than fit: those that live on passing trade first.
 const PRIORITY = { food: 0, cafe: 0, bodega: 0, market: 0, liquor: 1, dining: 1, bar: 1, shop: 2, hotel: 2, public: 2, auto: 2, barber: 3, beauty: 4 };
