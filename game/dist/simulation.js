@@ -14,6 +14,7 @@ import { planJunction, junctionArms, vehicleAspect, stopDistance } from './signa
 import { laneLayout } from './lanes.js';
 import { StreetObjects } from './street-objects.js';
 import { steerHiredCab } from './ride-driving.js';
+import { TrafficNeighbours } from './traffic-neighbours.js';
 import { roadLevelAt, trafficAtHeight } from './road-level.js';
 import { createFleet, drawVehicle, drawPaint, drawTaxi, WHEEL } from './fleet.js';
 import { walkRoom, roomPoint, roomLocal, roomHasSight, roomOccupants, DOOR } from './room.js';
@@ -1149,12 +1150,12 @@ export class Simulation {
     return null;
   }
 
-  _vehicleHit(car) {
+  _vehicleHit(car,candidates=this.cars) {
     const bus=carBusContact(car,this._roadBuses);
     if(bus)return bus;
     const dx = Math.sin(car.angle) * CAR_HALF_AXLE, dz = Math.cos(car.angle) * CAR_HALF_AXLE;
-    for (const other of this.cars) {
-      const reach = 2 * (CAR_HALF_AXLE + CAR_RADIUS);
+    const reach = 2 * (CAR_HALF_AXLE + CAR_RADIUS);
+    for (const other of candidates) {
       if (other === car || Math.abs(other.x - car.x) > reach || Math.abs(other.z - car.z) > reach) continue;
       const ox = Math.sin(other.angle) * CAR_HALF_AXLE, oz = Math.cos(other.angle) * CAR_HALF_AXLE;
       // Choose the deepest pair. With parallel doors, average the ends of the
@@ -1991,7 +1992,9 @@ export class Simulation {
     this.distanceTravelled += distance(before, this.player);
     this._trafficTimer = (this._trafficTimer || 0) - dt;
     if (!this.onlineReplica && this._trafficTimer <= 0) { this._trafficTimer = .5; this._balanceTraffic(); }
-    for (const car of this.cars) {
+    const drivers=this.cars.length>=32 ? (this._neighbours??=new TrafficNeighbours()).prepare(this.cars) : null;
+    for (let i=0;i<this.cars.length;i++) {
+      const car=this.cars[i];
       if (car.onlineDriver || this.onlineReplica && !car.controlled) {
         if (!this.room && !this.subway?.enclosed && ['walk','bike','skate'].includes(this.player.mode) &&
             vehicleTravelSpeed(car)>.02 && distance(car,this.player)<7) this._hitPerson(car,this.player,vehicleTravelSpeed(car));
@@ -2039,9 +2042,10 @@ export class Simulation {
       if (car.controlled || (car.parked && !(car._loose > 0))) continue;
       const x = car.x, z = car.z, angle = car.angle;
       if (car._loose > 0) this._coast(car, dt);
-      else if (!(car.type === 'police' && this.police.drive(car, dt))) this._traffic(car, dt);
+      else if (!(car.type === 'police' && this.police.drive(car, dt))) this._traffic(car, dt,drivers,i);
       if (car.x === x && car.z === z && car.angle === angle) continue;
-      const hit = this._vehicleHit(car);
+      drivers?.moved(i,car);
+      const hit = this._vehicleHit(car,drivers?.around(i,2*(CAR_HALF_AXLE+CAR_RADIUS)));
       if (hit) {
         // Reject the approaching pose. A car already touching can pull away.
         if ((car.x - x) * hit.nx + (car.z - z) * hit.nz <= 0) {
@@ -2060,6 +2064,7 @@ export class Simulation {
             this._impact(closing,car.type==='police'?'police':'vehicle',other,atFault);
           }
           car.x = x; car.z = z; car.angle = angle;
+          drivers?.moved(i,car);
           if (!hit.bus && closing >= 4.5 && !other.destroyed) {
             const tangent=(vx-ox)*hit.nz-(vz-oz)*hit.nx;
             const reverse={...hit,nx:-hit.nx,nz:-hit.nz};
@@ -2999,7 +3004,7 @@ export class Simulation {
     this.moveEvents.push({kind:'driverHorn',car,gesture,at:this.elapsed,x:car.x,z:car.z,y:car.y});
   }
 
-  _traffic(car, dt) {
+  _traffic(car, dt,drivers,index) {
     if (!car._edge) return;
     car.siren = car.type === 'police' && this.police.responding(car);
     car._wait = Math.max(0, car._wait - dt);
@@ -3147,7 +3152,7 @@ export class Simulation {
     const headway = 1.5, stoppedGap = 2.5;
     const sight = halfLength + 5 + stoppedGap + headway * Math.max(car.speed, desiredSpeed);
     const sin = Math.sin(car.angle), cos = Math.cos(car.angle), reach = Math.max(sight + 2, 14 + car.speed * car.speed / 5), level = Number.isFinite(car.y);
-    for (const other of this.cars) {
+    for (const other of drivers?.around(index,reach)??this.cars) {
       if (other === car) continue;
       const dx = other.x - car.x, dz = other.z - car.z;
       if (dx > reach || dx < -reach || dz > reach || dz < -reach) continue;
