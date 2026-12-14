@@ -79,13 +79,19 @@ function stock(r,desk,prop){
   prop('pickupSupplies',side?a:a+packs,side?b+packs:b-.033,side?.219:.372,side?.372:.219,.269,'#bc8559',
     {solid:false,y:h,face:desk.face});
   if(side){
-    const start=b+d/2+.043,span=r.depth-start-2.42;
+    let start=b+d/2+.043;
+    if(r.finish.spice && r.depth-start-2.42>=1.327){
+      prop('houseService',a,start+.269,w,.538,1.59,r.finish.feature,{face:[1,0]});
+      start+=.538;
+    }
+    const span=r.depth-start-2.42;
     if(span>=.79){
       prop('orderPass',a,start+span/2,w,span,1.49,r.finish.feature,{face:[1,0]});
     }
     prop('orderPass',a,b-.676,.55,.451,.477,r.finish.feature,{face:[1,0],y:h,solid:false});
   }else{
     if(w>=3.4 && r.finish.dishes)prop('lemonade',a-w/2+.32,b,.542,.51,.565,'#ebbc3b',{y:h,solid:false,face:desk.face});
+    if(w>=3.4 && r.finish.spice)prop('houseService',a-w/2+.32,b,.537,.51,.58,r.finish.feature,{y:h,solid:false,face:desk.face});
     const free=w/2-(w>=3.9&&kind==='burgers'?1.061:w>=3.4?.63:.065);
     const length=free-.29;
     prop('orderPass',a-.29-length/2,b,length,.58,.477,r.finish.feature,{face:[0,-1],y:h,solid:false});

@@ -49,7 +49,10 @@ test('lunch counters keep the entrance, kitchen, register and at least one seat 
     for(const t of r.things.filter(t=>t.shape==='exhaustHood'))assert.ok(t.b-t.d/2>r.board.b,label);
 
     const desk=r.things.find(t=>t.shape==='checkoutCounter');
-    const stock=r.things.filter(t=>['lemonade','orderPass','pickupSupplies','sodaFountain','shakeMixer','blenders','register'].includes(t.shape) && t.y===desk.h);
+    const stock=r.things.filter(t=>['lemonade','houseService','orderPass','pickupSupplies','sodaFountain','shakeMixer','blenders','register'].includes(t.shape) && t.y===desk.h);
+    if(f.spice && (desk.w>=3.4||desk.face[0]===1)){
+      assert.ok(r.things.some(t=>t.shape==='houseService'),label);
+    }
     assert.equal(stock.filter(t=>t.shape==='orderPass').length,1,label);
     assert.equal(stock.filter(t=>t.shape==='pickupSupplies').length,1,label);
     for(const t of stock){
