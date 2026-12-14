@@ -91,6 +91,9 @@ export function counterSeats(r,plan,deskB,sideLine,prop){
     else if(r.width>6.29)run(-side,lo,last-.08,setting==='booth'?'chairs':'booth');
     pictures(-side,fridge?lo:.73,deskB-.593);
   }
+  if(!sideLine && !fridge && !f.prints.some(p=>p.side===-side)){
+    pictures(-side,.38,deskB+.284);
+  }
   if(!r.seats.length){
     // Turn a window ledge into a one-seat counter when a pair would
     // obstruct the kitchen. Use the wider jamb on a skewed lot.
