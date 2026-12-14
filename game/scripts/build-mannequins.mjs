@@ -3,12 +3,12 @@
 // Run with Node, ImageMagick 7 and meshoptimizer 1.3.0. To use a temporary
 // install set MESHOPT_SIMPLIFIER to its absolute meshopt_simplifier.js path.
 import { writeFileSync,readFileSync } from 'node:fs';
-import { spawn } from 'node:child_process';
+import {convert,dyeTile,leftShoe} from './display-surfaces.mjs';
 import { fileURLToPath } from 'node:url';
 import { contactForClothes } from '../dist/body-occlusion.js';
 import { rails,footwear,collectionRails } from '../dist/display-stock.js';
 import { fittingStock } from '../dist/shop-stock.js';
-import { Color, BufferGeometry, Float32BufferAttribute, Uint16BufferAttribute } from '../dist/vendor/three.module.min.js';
+import { BufferGeometry, Float32BufferAttribute, Uint16BufferAttribute } from '../dist/vendor/three.module.min.js';
 import { qinv,qmul,qrot,restWorld } from '../dist/body.js';
 import { createMotion, fitPose } from '../dist/body-motion.js';
 import { streetStance } from '../dist/street-stance.js';
@@ -23,45 +23,6 @@ const binary=name=>Uint8Array.from(read(name)).buffer;
 const meta=JSON.parse(read('motion.json'));
 const motion=createMotion(meta,new Int16Array(binary('motion.bin')));
 const human=createHuman(JSON.parse(read('human/human.json')),binary('human/body.bin'),binary('human/parts.bin'),meta,name=>binary('human/'+name+'.bin'));
-
-// Bake the same linear fabric tint as CLOTH_DYE in human-mesh.js. Darker
-// creases, printed ink and bright embroidery survive a change of colour.
-const linear=Array.from({length:256},(_,i)=>new Color(i*0x10101).r);
-const smooth=(a,b,x)=>{
-  const t=Math.min(1,Math.max(0,(x-a)/(b-a)));
-  return t*t*(3-2*t);
-};
-function dyeTile(bytes,part) {
-  const {square,dye,dyeBase}=part;
-  if(!dye || dye===dyeBase || square<0)return;
-  const c=new Color(),tone=new Color(dye),ground=new Color(dyeBase||0);
-  ground.multiplyScalar(1/Math.max(.008,ground.r+ground.g+ground.b));
-  const x0=square===1?448:0,y0=square===2?448:0;
-  for(let y=y0;y<y0+448;y++)for(let x=x0;x<x0+448;x++){
-    const k=(y*896+x)*3;
-    const r=linear[bytes[k]],g=linear[bytes[k+1]],b=linear[bytes[k+2]];
-    const light=r*.2126+g*.7152+b*.0722,rel=light/Math.max(.02,part.shade??.2);
-    const gain=Math.min(rel**.8,dyeBase?3.5:2.6);
-    let keep=0;
-    if(dyeBase){
-      c.setRGB(r,g,b).multiplyScalar(1/Math.max(.008,r+g+b));
-      const accent=smooth(.2,.45,Math.hypot(c.r-ground.r,c.g-ground.g,c.b-ground.b))*smooth(.025,.13,Math.max(r,g,b));
-      keep=Math.max(accent,smooth(2.8,6,rel)*smooth(.32,.74,light));
-    }
-    const rgb=c.copy(tone).multiplyScalar(gain).lerp({r,g,b},keep).getHex();
-    bytes[k]=rgb>>16;bytes[k+1]=rgb>>8;bytes[k+2]=rgb;
-  }
-}
-function convert(args,input){
-  return new Promise((resolve,reject)=>{
-    const image=spawn('magick',args,{stdio:[input?'pipe':'ignore','pipe','inherit']});
-    const bytes=[];
-    image.stdout.on('data',chunk=>bytes.push(chunk));
-    image.on('error',reject);
-    if(input)image.stdin.end(input);
-    image.on('close',code=>code?reject(Error('magick exited with '+code)):resolve(Buffer.concat(bytes)));
-  });
-}
 
 // Four half-size squares. The untextured quadrant is also the ivory head,
 // hands and eyes, which have no human skin or eye textures.
@@ -204,7 +165,11 @@ function display(id,pieces,picture,centre=true) {
   header.write('glTF');
   [2,header.length+length,n].forEach((v,i)=>header.writeUInt32LE(v,4+4*i));
   header.write('JSON',16);json.copy(header,20);header.writeUInt32LE(length,20+n);header.write('BIN\0',24+n);
-  writeFileSync(new URL('../dist/assets/shop-scenes/'+id+'.glb',import.meta.url),Buffer.concat([header,...parts]));
+  const path=new URL('../dist/assets/shop-scenes/'+id+'.glb',import.meta.url);
+  const payload=Buffer.concat([header,...parts]);
+  if(process.argv.includes('--check')){
+    if(!payload.equals(readFileSync(path)))throw Error('Rebuild display '+id);
+  }else writeFileSync(path,payload);
   console.log(id,size.map(m=>m.toFixed(3)).join(' × ')+' m, '+I.length/3+' triangles');
 }
 
@@ -255,31 +220,7 @@ function drape(piece,slot){
 
 // Display just one side of each pair. A tall boot is still a tall boot.
 function singleBoot(piece,slot){
-  const pos=piece.position,indices=[];
-  // The casual shoes are fitted over a separate sock. Keep just the shell
-  // connected to the outsole on a retail shelf, including UV seam splits.
-  let include=()=>true;
-  if(/^shoes0[256]$/.test(piece.id)){
-    const same=new Map(),parent=new Uint32Array(pos.length/3);
-    const root=i=>parent[i]===i?i:parent[i]=root(parent[i]);
-    let low=-1;
-    for(let i=0;i<parent.length;i++){
-      const key=pos.slice(i*3,i*3+3).map(v=>Math.round(v*1e4)).join(':');
-      if(!same.has(key))same.set(key,i);
-      parent[i]=same.get(key);
-      if(pos[i*3]>0 && (low<0 || pos[i*3+1]<pos[low*3+1]))low=i;
-    }
-    for(let i=0;i<piece.index.length;i+=3){
-      const r=root(piece.index[i]);
-      parent[root(piece.index[i+1])]=r;parent[root(piece.index[i+2])]=r;
-    }
-    const sole=root(low);
-    include=i=>root(i)===sole;
-  }
-  for(let i=0;i<piece.index.length;i+=3){
-    const a=piece.index[i],b=piece.index[i+1],c=piece.index[i+2];
-    if(pos[a*3]+pos[b*3]+pos[c*3]>0 && include(a))indices.push(a,b,c);
-  }
+  const indices=leftShoe(piece);
   const vertices=Array.from(new Set(indices));
   const map=new Map(vertices.map((i,k)=>[i,k]));
   const pick=(key,count)=>Float32Array.from(vertices.flatMap(i=>Array.from(piece[key].subarray(i*count,(i+1)*count))));
