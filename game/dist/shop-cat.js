@@ -168,11 +168,12 @@ export function shopCat(room,y,mask){
         vec3 detail=texture2D(map,catUV.xy).rgb;
         fur=mix(fur,detail,catUV.z);
         float l=dot(fur,vec3(.2126,.7152,.0722));
-        float ginger=smoothstep(.013,.24,fur.r-fur.b);
+        float ginger=1.-smoothstep(.18,.47,l);
         vec3 tabby=catCoat<2.?mix(vec3(l),fur,.831):
-          catCoat<4.?mix(fur,vec3(l*.62,l*.636,l*.649),ginger*.947):
-          mix(fur,vec3(l*.559,l*.436,l*.329),ginger*.869);
-        diffuseColor.rgb*=tabby;
+          catCoat<4.?vec3(l*.989,l,l*1.033)*(1.-.36*ginger):
+          mix(vec3(l),vec3(l*.559,l*.436,l*.329),ginger);
+        float nose=1.-smoothstep(.7,1.,length((catUV.xy-vec2(.25,.706))*vec2(16.,19.)));
+        diffuseColor.rgb*=mix(tabby,fur,nose*catUV.z);
       #endif`);
   };
   lightRoomSurface(mat,room,y,true,false,true);
