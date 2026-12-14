@@ -389,6 +389,16 @@ test('traffic beyond a few car lengths is drawn together, cabs in their own colo
     close.userData.detail.lamps.material.onBeforeCompile(shader);
     assert.equal(shader.uniforms.nycIndicator.value,side);
   }
+  for(const flags of [1,3,2,0]){
+    cars[0].braking=Boolean(flags&1);
+    cars[0].reversing=Boolean(flags&2);
+    updateCarVisuals(close,cars[0],0);
+    assert.equal(traffic.update(cars),true,'a driver can apply the brakes while stopped');
+    const shader={uniforms:{},vertexShader:'',fragmentShader:''};
+    close.userData.detail.lamps.material.onBeforeCompile(shader);
+    assert.equal(shader.uniforms.nycRear.value,flags);
+    assert.equal(indicators.getY(0),flags);
+  }
   parkedSet.dispose();
   const hip = close.userData.detail.driver.localToWorld(new THREE.Vector3(0,.56,0));
   traffic.update(cars,(car,seat)=>{

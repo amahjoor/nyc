@@ -17,6 +17,13 @@ export function effectiveHeadlights(car) {
   return headlightSetting(car);
 }
 
+// Bits 0 and 1 of the rear circuit are brake and reverse. One value
+// serves both the lamp shader and the pools cast onto nearby surfaces.
+export function rearLights(car){
+  if(car.destroyed || car.burningSince!=null || car.driverEjected || (car.parked && !car.controlled))return 0;
+  return (car.braking?1:0)+(car.reversing?2:0);
+}
+
 export class VehicleLights {
   constructor() {
     this.tiles = Array.from({ length: TILES * TILES }, () => []);

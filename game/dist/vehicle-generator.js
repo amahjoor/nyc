@@ -1,5 +1,5 @@
 import * as THREE from './vendor/three.module.min.js';
-import { doorPull, mirrorHousing, frontWipers } from './vehicle-trim.js';
+import { doorPull, mirrorHousing, frontWipers, highStop } from './vehicle-trim.js';
 import { cabTop, cabDoor } from './cab-markings.js';
 
 // Car exteriors, generated from a design.
@@ -15,10 +15,10 @@ import { cabTop, cabDoor } from './cab-markings.js';
 // length. The result has the form of an imported exterior (vehicle-assets.js).
 
 const FINISH = { paint: [.34, .22, 1], glass: [.06, .9, 1], gloss: [.1, .35, 1], trim: [.64, .09, 0], chrome: [.22, 1, 0], dark: [.9, 0, 0], plate: [.5, .1, 0],
-  lens: [.07, .85, 1], reflector: [.2, .95, 1], redlens: [.1, .3, 1], silver: [.4, .7, 0], clearlens: [.1, .75, 1], amberlens: [.1, .3, 1],
+  lens: [.07, .85, 1], reflector: [.2, .95, 1], redlens: [.1, .3, 1], silver: [.4, .7, 0], amberlens: [.1, .3, 1],
   check: [.3, .1, 1], stripe: [.3, .2, 1], blue: [.15, .2, 1], red: [.15, .2, 1] };
 const TONE = { paint: [1, 1, 1], glass: [.1, .135, .155], gloss: [.02, .022, .025], trim: [.04, .042, .046], chrome: [.66, .68, .7], dark: [.012, .012, .014], plate: [.8, .78, .6],
-  silver: [.42, .44, .46], lens: [.05, .056, .064], reflector: [.5, .52, .55], redlens: [.17, .008, .007], clearlens: [.5, .52, .54], amberlens: [.62, .19, .012],
+  silver: [.42, .44, .46], lens: [.05, .056, .064], reflector: [.5, .52, .55], redlens: [.17, .008, .007], reverse: [.39, .44, .48], stop: [.42, .009, .007], amberlens: [.62, .19, .012],
   head: [1, .76, .37], day: [.9, .93, 1], tail: [.7, .032, .016], amber: [1, .35, .03],
   cab: [1, .78, .42], check: [.02, .02, .022], stripe: [.018, .06, .165], blue: [.03, .14, .85], red: [.75, .04, .03] };
 
@@ -295,7 +295,7 @@ const unit = v => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / 
 /** A list of triangles that welds itself into an indexed geometry. */
 function mesh(fields) {
   const data = Object.fromEntries(fields.map(f => [f, []])), index = [], seen = new Map(), looks = new Map();
-  const sizes = { position: 3, normal: 3, color: 3, aFinish: 3, aPaintWeight: 1 };
+  const sizes = { position: 3, normal: 3, color: 3, aFinish: 3, aPaintWeight: 1, aLampRole: 1 };
   let count = 0;
   return {
     data, index,
@@ -309,6 +309,8 @@ function mesh(fields) {
       for (let i = 0; i < here.length; i += 2) if (here[i] === facing) { index.push(here[i + 1]); return; }
       here.push(facing, count); index.push(count++);
       data.position.push(p[0], p[1], p[2]); data.normal.push(n[0], n[1], n[2]); data.color.push(tone[0], tone[1], tone[2]);
+      // A separate circuit for the high stop and clear reverse lenses.
+      if (data.aLampRole) data.aLampRole.push(tone===TONE.stop ? 1 : tone===TONE.reverse ? 2 : 0);
       if (data.aFinish) { data.aFinish.push(surface[0], surface[1], surface[2]); data.aPaintWeight.push(weight); }
     },
     geometry() {
@@ -646,7 +648,7 @@ function frontFace(d, wrap) {
 // The tail. A lamp is a housing let into the body, a red lens standing on it, and under the lens what
 // lights: a strip that glows whenever the car is lit, the brighter block beside it, a clear reversing
 // lamp and, on the makes that fit one, an amber indicator. Angles are degrees round the tail, 0 dead astern.
-function rearFace(d, wrap, shell) {
+function rearFace(d, wrap) {
   const r = { lamp: d.twoBox ? 'tall' : 'wrap', ...d.rear };
   const pickup = d.shape === 'pickup', deck = pickup ? d.bedY : d.twoBox ? d.tailY : d.deckY - .035, low = d.rearLow + .04;
   // Where the tail turns into the flank, and whether it turns sharply: a square tail keeps its lamps on its face.
@@ -654,7 +656,7 @@ function rearFace(d, wrap, shell) {
   const lamp = (s, parts) => {
     wrap({ ...s, a0: s.a0 - .7, a1: s.a1 + .7, y0: s.y0 - .01, y1: s.y1 + .01, kind: r.bezel ?? 'gloss', off: .004 });
     wrap({ ...s, kind: 'redlens', off: .009, skirt: true });
-    for (const [kind, ...share] of parts) if (kind) wrap({ ...inset(s, share), kind, off: .016, round: kind === 'clearlens' ? .25 : .18, rows: share[3] - share[2] > .5 ? undefined : 1 });
+    for (const [kind, ...share] of parts) if (kind) wrap({ ...inset(s, share), kind, off: .016, round: kind === 'reverse' ? .25 : .18, rows: share[3] - share[2] > .5 ? undefined : 1 });
   };
   const turn = r.amber ? 'amberlens' : null;
   const y1 = deck - (r.lampDrop ?? (d.twoBox ? .07 : .05)), h = r.lampH ?? .14;
@@ -664,7 +666,7 @@ function rearFace(d, wrap, shell) {
       // A strip of light from side to side, and a lamp at each end of it.
       wrap({ a0: -outer, a1: outer, y0: y1 - h * .46, y1: y1 - h * .04, kind: 'redlens', off: .007 });
       wrap({ a0: -outer + 3, a1: outer - 3, y0: y1 - h * .32, y1: y1 - h * .18, kind: 'tail', off: .011, rows: 1 });
-      lamp({ a0: inner + 8, a1: outer, y0: y1 - h, y1, round: .25, rise: r.rise ?? .01 }, [['tail', .06, .96, .66, .9], ['tail', .5, .96, .14, .5], ['clearlens', .08, .4, .14, .5]]);
+      lamp({ a0: inner + 8, a1: outer, y0: y1 - h, y1, round: .25, rise: r.rise ?? .01 }, [['tail', .06, .96, .66, .9], ['tail', .5, .96, .14, .5], ['reverse', .08, .4, .14, .5]]);
       break;
     case 'tall': case 'block': if (r.lamp === 'tall' || square || d.twoBox) {
       const a0 = square ? corner - 13 : corner + 2, a1 = square ? corner - 1 : corner + 15, mid = (a0 + a1) / 2;
@@ -674,26 +676,22 @@ function rearFace(d, wrap, shell) {
       if (r.lamp === 'tall' && up >= .15) {
         // Up the corner of the body beside the tailgate glass, with a short lamp on the tailgate at its foot.
         lamp({ a0, a1, y0: y1 - (r.lampH ?? .16), y1: y1 + up, round: .12 }, [['tail', .3, .7, .44, .95], ['tail', .16, .84, .08, .3], [turn, .2, .8, .33, .41]]);
-        if (!square) lamp({ a0: a0 - 15, a1: a0 - 1.5, y0: y1 - .13, y1: y1 - .01, round: .2 }, [['clearlens', .1, .52, .2, .8], ['tail', .6, .94, .2, .8]]);
+        if (square) lamp({a0:a0-8,a1:a0-1,y0:y1-.1,y1:y1-.026,round:.23},[['reverse',.1,.9,.19,.81]]);
+        else lamp({ a0: a0 - 15, a1: a0 - 1.5, y0: y1 - .13, y1: y1 - .01, round: .2 }, [['reverse', .1, .52, .2, .8], ['tail', .6, .94, .2, .8]]);
         break;
       }
       if (r.lamp === 'block') {
         // An upright lamp at the corner: tail lamp, indicator and reversing lamp one above the other.
         const tall = Math.min(r.lampH ?? .4, y1 - d.rearBumper - .04);
-        lamp({ a0, a1, y0: y1 - tall, y1, round: .08 }, [['tail', .16, .84, .62, .93], [turn || 'tail', .16, .84, .36, .56], ['clearlens', .16, .84, .08, .29]]);
+        lamp({ a0, a1, y0: y1 - tall, y1, round: .08 }, [['tail', .16, .84, .62, .93], [turn || 'tail', .16, .84, .36, .56], ['reverse', .16, .84, .08, .29]]);
         break;
       }
     }
     // Falls through: a tail with no upright corner wears its lamp round it.
     default:
       // Round the corner, taller at the flank: a strip along its head, the block under it, and the small lamps inboard.
-      lamp({ a0: inner, a1: outer, y0: y1 - h, y1, round: .28, grow: r.grow ?? 1.3, rise: r.rise ?? .02 }, [['tail', .05, .96, .7, .9], ['tail', .52, .96, .13, .52], ['clearlens', .07, .26, .15, .5], [turn, .3, .47, .15, .5]]);
+      lamp({ a0: inner, a1: outer, y0: y1 - h, y1, round: .28, grow: r.grow ?? 1.3, rise: r.rise ?? .02 }, [['tail', .05, .96, .7, .9], ['tail', .52, .96, .13, .52], ['reverse', .07, .26, .15, .5], [turn, .3, .47, .15, .5]]);
       break;
-  }
-  // The stop lamp at the head of the rear window, in the band the glass is bonded with.
-  if (!pickup && !d.cargo) {
-    const pane = shell.glass.rear, y = shell.top(pane[0] + shell.glass.band(pane) * .55);
-    wrap({ a0: -8.5, a1: 8.5, y0: y - .011, y1: y + .011, kind: 'tail', off: .007, rows: 1, round: .15 });
   }
   if (r.strip) wrap({ a0: -inner + 1, a1: inner - 1, y0: y1 - h * .62, y1: y1 - h * .38, kind: r.strip === 'chrome' ? 'chrome' : 'gloss', off: .009, rows: 1 });
   const py = r.plateY ?? (pickup ? d.rearBumper + .04 : lerp(d.rearBumper, deck, d.twoBox ? .5 : .42));
@@ -728,13 +726,17 @@ function rearFace(d, wrap, shell) {
 /** Triangles for a design: the painted shell with its glass and trim, and the lamps. */
 export function buildVehicle(design) {
   const d = resolveDesign(design), shell = loft(d);
-  const body = mesh(['position', 'normal', 'color', 'aFinish', 'aPaintWeight']), lamps = mesh(['position', 'normal', 'color']);
+  const body = mesh(['position', 'normal', 'color', 'aFinish', 'aPaintWeight']), lamps = mesh(['position', 'normal', 'color', 'aLampRole']);
   body.panels = [];
   const triangles = skin(d, shell, body);
-  const plates = { front: frontFace(d, wrapper(d, triangles, 'front', body, lamps)), rear: rearFace(d, wrapper(d, triangles, 'rear', body, lamps), shell) };
+  const plates = { front: frontFace(d, wrapper(d, triangles, 'front', body, lamps)), rear: rearFace(d, wrapper(d, triangles, 'rear', body, lamps)) };
   const z = x => d.L / 2 - x, { width, belt, top, roofWidth } = shell;
   const trim = (p,n,kind) => body.vertex(p,n,TONE[kind],FINISH[kind],kind==='paint'?1:0);
   frontWipers(trim,shell);
+  highStop((p,n,kind)=>{
+    if(kind==='stop')lamps.vertex(p,n,TONE.stop);
+    else trim(p,n,kind);
+  },shell);
   function accent(side,from,to,height,thickness,kind,door) {
     const steps=Math.ceil((to-from)/.21);
     let previous;

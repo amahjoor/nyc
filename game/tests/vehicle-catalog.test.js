@@ -234,7 +234,19 @@ test('a drawn exterior is a closed, paintable car of its published size with lam
     assert.ok(box.max.x > W / 2 && box.max.x < W / 2 + .25 && Math.abs(box.max.x + box.min.x) < .001, spec.id);
     const lamps = mesh.lamps.getAttribute('position'), z = [...lamps.array].filter((_, i) => i % 3 === 2), colour = mesh.lamps.getAttribute('color');
     assert.ok(Math.max(...z) > L / 2 - .5 && Math.min(...z) < -L / 2 + .5, spec.id);
-    for (let i = 0; i < lamps.count; i++) if (lamps.getZ(i) < 0) assert.ok(colour.getX(i) > colour.getZ(i) * 3, `${spec.id} shows red behind`);
+    const role=mesh.lamps.getAttribute('aLampRole');
+    assert.equal(role.count,lamps.count);
+    const clear=new Set();
+    for(let i=0;i<lamps.count;i++){
+      if(role.getX(i)===2){
+        assert.ok(lamps.getZ(i)<-1 && colour.getZ(i)>=colour.getX(i),spec.id);
+        clear.add(Math.sign(lamps.getX(i)));
+      }else if(lamps.getZ(i)<0){
+        assert.ok(colour.getX(i)>colour.getZ(i)*3,`${spec.id} shows red behind`);
+      }
+    }
+    assert.deepEqual(clear,new Set([-1,1]),`${spec.id} reversing lamps`);
+    assert.ok(role.array.includes(1),`${spec.id} stop lamp`);
     seen.add(JSON.stringify([...pos.array.slice(0, 600)].map(v => Math.round(v * 100))));
   }
   assert.equal(seen.size, picks.length, 'no two are the same car');

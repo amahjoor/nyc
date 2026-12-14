@@ -9,7 +9,7 @@ import { buildCar, createCarMaterial, createLampMaterial, wheelGeometry, WHEEL, 
 import * as THREE from './vendor/three.module.min.js';
 import { plateFor } from './license-plates.js';
 import { createPlateBatch, createPlateMesh, setPlateGlow } from './vehicle-plates.js';
-import { effectiveHeadlights } from './vehicle-lights.js';
+import { effectiveHeadlights, rearLights } from './vehicle-lights.js';
 import { streetShadows } from './street-shadows.js';
 import { finishTyres, finishAlloy } from './vehicle-finish.js';
 
@@ -324,7 +324,7 @@ export function createWorld(city, survey, { orthoTexture, orthoBounds, profiles 
 
 // Vehicles share materials; only wheels remain separate for steering/spin
 // animation. All models face +Z and sit on the ground at y=0.
-const carPaint = createCarMaterial({ doubleSided: true }), carGlow = createLampMaterial();
+const carPaint = createCarMaterial({ doubleSided: true });
 const tireMaterial = new THREE.MeshStandardMaterial({ color: 0x17191a, roughness: .9 });
 const { tyre: wheelTyre } = wheelGeometry();
 // Close-up wheels have a recessed brake rotor, machined spokes and lug bolts.
@@ -403,22 +403,31 @@ function rimOf(id = '', shape = 'sedan') {
   if (FINE.test(id)) return sum % 2 ? RIMS.multi : RIMS.dark;
   return id && sum % 6 === 0 ? RIMS.dark : id && sum % 6 === 1 ? RIMS.multi : RIMS.alloy;
 }
-const leftIndicator = createLampMaterial(1), rightIndicator = createLampMaterial(-1);
 const flashingSide = car => hasDriver(car) && !car.controlled ? car.indicator || 0 : 0;
-const manualLamps=createLampMaterial();manualLamps.emissiveIntensity=3.15;
-const highBeamLamps = createLampMaterial(0, 1.8);
-highBeamLamps.name = 'Vehicle high beams';
-highBeamLamps.emissiveIntensity = manualLamps.emissiveIntensity;
-const parkedLamps = createLampMaterial();
-parkedLamps.name = 'Parked car lamps';
-parkedLamps.emissiveIntensity = .02;
+// Reuse a fixed set of uniforms for nearby cars. Their more distant
+// neighbours carry the same two rear bits in the indicator buffer.
+function lampSet(rear){
+  const make=(side=0,front=1)=>createLampMaterial(side,front,rear);
+  const lamps={auto:make(),left:make(1),right:make(-1),normal:make(),high:make(0,1.8),off:make()};
+  lamps.high.name='Vehicle high beams';
+  lamps.high.emissiveIntensity=lamps.normal.emissiveIntensity=3.15;
+  lamps.off.name='Parked car lamps';
+  lamps.off.emissiveIntensity=.02;
+  return lamps;
+}
+const lampSets=[0,1,2,3].map(lampSet);
+const {auto:carGlow,off:parkedLamps}=lampSets[0];
 const bodies = new Map();
 const modelPaints = new Map();
 /** The colour of a boro taxi, as the simulation names it. */
 export const GREEN_CAB = 0x74b541;
 
 /** Lamps brighten after dark; 0 is daylight, 1 is night. Shared by every car. */
-export function setVehicleLamps(night) { leftIndicator.emissiveIntensity = rightIndicator.emissiveIntensity = carGlow.emissiveIntensity = .55 + 2.6 * Math.max(0, Math.min(1, night)); setPlateGlow(night); }
+export function setVehicleLamps(night) {
+  const level=.55+2.6*Math.max(0,Math.min(1,night));
+  for(const lamps of lampSets)lamps.left.emissiveIntensity=lamps.right.emissiveIntensity=lamps.auto.emissiveIntensity=level;
+  setPlateGlow(night);
+}
 
 /** The body a car has (fleet.js): however it is drawn, it is the same one. */
 export const carShape = bodyShape;
@@ -450,7 +459,7 @@ function createCarSet({ name, label, capacity, lit, select, library }) {
     const lampGeometry = new THREE.BufferGeometry();
     for (const [key,attr] of Object.entries(built.lamps.attributes)) lampGeometry.setAttribute(key,attr);
     lampGeometry.setIndex(built.lamps.index);
-    const indicators = new THREE.InstancedBufferAttribute(new Float32Array(capacity),1);
+    const indicators = new THREE.InstancedBufferAttribute(new Float32Array(capacity*2),2);
     lampGeometry.setAttribute('aIndicator',indicators);
     const lamps = new THREE.InstancedMesh(lampGeometry, lens, capacity); lamps.name = `${label} ${key} lamps`;
     const meshes = [body, lamps];
@@ -505,7 +514,7 @@ function createCarSet({ name, label, capacity, lit, select, library }) {
     mesh.receiveShadow = true; add(mesh); return mesh;
   };
   const cabins = interiorBatch(-1), drivers = new Map();
-  const FIELDS = 13, seen = new Float64Array(capacity * FIELDS), pose = new Float64Array(FIELDS);
+  const FIELDS = 14, seen = new Float64Array(capacity * FIELDS), pose = new Float64Array(FIELDS);
   const matrix = new THREE.Matrix4(), interiorMatrix = new THREE.Matrix4(), position = new THREE.Vector3(), quaternion = new THREE.Quaternion(), euler = new THREE.Euler(0, 0, 0, 'YXZ'), one = new THREE.Vector3(1, 1, 1), color = new THREE.Color();
   const visibleCars = [], ids = [], looks = [], colors = [], worn = [], shod = [], wheelScale = new THREE.Vector3();
   const sight=new THREE.Frustum(), clip=new THREE.Matrix4(), bounds=new THREE.Sphere();
@@ -541,6 +550,7 @@ function createCarSet({ name, label, capacity, lit, select, library }) {
         for (let i = 0; i < 4; i++) pose[6 + i] = Number.isFinite(wheels[i]) ? wheels[i] : pose[1];
         pose[10] = hasDriver(car) ? driverLook(car.id,car.type,car.unit) : -1;
         pose[11] = flashingSide(car);
+        pose[13] = lit ? rearLights(car) : 0;
         // A car at the line does not flicker between its two sets of wheels: it changes four metres past it either way.
         const far = eye ? Math.hypot(car.x - eye.x, car.z - eye.z) > FAR_WHEELS + (wasFar.get(car) ? -4 : 4) : false;
         wasFar.set(car, far); pose[12] = far ? 1 : 0;
@@ -599,7 +609,7 @@ function createCarSet({ name, label, capacity, lit, select, library }) {
         plates.add(matrix, item.built, plateFor(car));
         const far = seen[o + 12] === 1;
         if (!far) cabins.setMatrixAt(cabin++, interiorMatrix.multiplyMatrices(matrix, item.cabin));
-        item.indicators.setX(i,seen[o + 11]);
+        item.indicators.setXY(i,seen[o+11],seen[o+13]);
         const occupant = seen[o + 10];
         if (occupant >= 0) {
           if (!drivers.has(occupant)) drivers.set(occupant, interiorBatch(occupant));
@@ -842,8 +852,8 @@ export function updateCarVisuals(mesh, car, dt) {
   mesh.userData.detail.lamps.visible = mesh.userData.detail.plates.visible = !car.destroyed;
   const signal = flashingSide(car);
   const headlights = effectiveHeadlights(car);
-  mesh.userData.detail.lamps.material = signal > 0 ? leftIndicator : signal < 0 ? rightIndicator
-    : headlights === 'high' ? highBeamLamps : headlights === 'normal' ? manualLamps : headlights === 'off' ? parkedLamps : carGlow;
+  const lamps=lampSets[rearLights(car)];
+  mesh.userData.detail.lamps.material=signal>0?lamps.left:signal<0?lamps.right:(lamps[headlights]||lamps.auto);
   const steering = Number.isFinite(car._steering) ? car._steering : 0;
   mesh.userData.detail.steeringWheel.rotation.z = -3 * steering;
   const speed = Number.isFinite(car.speed) ? car.speed : 0;

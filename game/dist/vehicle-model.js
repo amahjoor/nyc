@@ -270,35 +270,54 @@ export function createCarMaterial({ instancedPaint = false, bodyPaint = null, do
   return material;
 }
 
-/** Lamps glow in their own colour: amber-white ahead, red behind. */
-export function createLampMaterial(indicator = 0, frontGain = 1) {
-  const material = new THREE.MeshStandardMaterial({ vertexColors: true, color: 0xffffff, emissive: 0xffffff, emissiveIntensity: .55, roughness: .25 });
-  material.side = THREE.DoubleSide;
-  material.name = 'Vehicle lamps';
-  material.onBeforeCompile = shader => {
-    shader.uniforms.nycIndicator = {value:indicator};
-    shader.uniforms.nycFrontGain = {value:frontGain};
-    shader.vertexShader = `uniform float nycIndicator;
+/** The same optics serve both a single car and an instanced stream. */
+export function createLampMaterial(indicator=0,frontGain=1,rear=0) {
+  const material=new THREE.MeshStandardMaterial({vertexColors:true,color:0xffffff,emissive:0xffffff,
+    emissiveIntensity:.55,roughness:.25,side:THREE.DoubleSide});
+  material.name='Vehicle lamps';
+  // Imported lenses have a combined tail/stop bulb. Generated exteriors
+  // have separate high stop and clear reverse lenses as well.
+  material.defaultAttributeValues={aLampRole:[0]};
+  material.onBeforeCompile=shader=>{
+    shader.uniforms.nycIndicator={value:indicator};
+    shader.uniforms.nycRear={value:rear};
+    shader.uniforms.nycFrontGain={value:frontGain};
+    shader.vertexShader=`uniform float nycIndicator;
+uniform float nycRear;
+uniform float nycFrontGain;
+attribute float aLampRole;
 #ifdef USE_INSTANCING
-attribute float aIndicator;
+attribute vec2 aIndicator;
 #endif
-varying float vIndicator;
-varying float vHeadlamp;
-` + shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+varying vec4 vLens;
+`+shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
 #ifdef USE_INSTANCING
-  float side = aIndicator;
+  vec2 state=aIndicator;
 #else
-  float side = nycIndicator;
+  vec2 state=vec2(nycIndicator,nycRear);
 #endif
-  vIndicator = step(.45,position.x*side)*step(1.,abs(position.z));
-  vHeadlamp = step(1.,position.z);`);
-    shader.fragmentShader = 'uniform float nycFrontGain;\nvarying float vIndicator;\nvarying float vHeadlamp;\n' + shader.fragmentShader;
-    // A lens is deep in colour until its lamp is lit, and from behind it is the dark back of its housing.
-    shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= gl_FrontFacing ? .5 : .03;')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n#ifdef USE_COLOR\ntotalEmissiveRadiance *= vColor.rgb;\n#endif\ntotalEmissiveRadiance *= mix(1.,nycFrontGain,vHeadlamp);\ntotalEmissiveRadiance = mix(totalEmissiveRadiance,vec3(2.8,.73,.025),vIndicator);\nif ( ! gl_FrontFacing ) totalEmissiveRadiance *= 0.0;');
+  float ordinary=1.-step(.5,aLampRole);
+  float tail=ordinary*step(1.,-position.z);
+  float stop=step(.5,aLampRole)-step(1.5,aLampRole);
+  float reverseLight=step(1.5,aLampRole);
+  float indicator=ordinary*step(.45,position.x*state.x)*step(1.,abs(position.z));
+  float running=ordinary*(1.-tail*.64);
+  // Keep the roof sign and forward lamps on their own circuit.
+  vLens=vec4(running,(tail+stop)*mod(state.y,2.),reverseLight*step(1.5,state.y),indicator);
+  if(position.z>1.)vLens.x*=nycFrontGain;`);
+    shader.fragmentShader='varying vec4 vLens;\n'+shader.fragmentShader
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        diffuseColor.rgb *= gl_FrontFacing ? .48 : .03;`)
+      .replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
+        #ifdef USE_COLOR
+          totalEmissiveRadiance *= vColor.rgb;
+        #endif
+        totalEmissiveRadiance *= vLens.x;
+        totalEmissiveRadiance += vLens.y*vec3(5.1,.062,.015)+vLens.z*vec3(3.65,3.9,4.1);
+        totalEmissiveRadiance = mix(totalEmissiveRadiance,vec3(3.6,.86,.025),vLens.w);
+        if ( ! gl_FrontFacing ) totalEmissiveRadiance *= 0.0;`);
+    finishLamps(shader);
   };
-  const compile=material.onBeforeCompile;
-  material.onBeforeCompile=shader=>{compile(shader);finishLamps(shader);};
   return material;
 }
 

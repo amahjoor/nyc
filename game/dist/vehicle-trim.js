@@ -64,11 +64,8 @@ export function mirrorHousing(emit,side,x,y,z,kind) {
 }
 
 // Sample both bow and crown from the same cross sections as the glass.
-// The two resting blades sit on different arcs, the arms below them.
-export function frontWipers(emit,shell) {
-  const {rings,stations,glass}=shell;
-  const start=glass.screen[0],run=glass.screen[1]-start;
-  if(run<.14)return;
+function glassSurface({rings,stations},[start,end],direction) {
+  const run=end-start;
   const read=(row,u)=>{
     const x=row[12][0]*Math.abs(u);
     let k=12;
@@ -76,14 +73,41 @@ export function frontWipers(emit,shell) {
     const a=row[k],b=row[k+1],t=(a[0]-x)/Math.max(.0001,a[0]-b[0]);
     return [Math.sign(u)*x,a[1]+t*(b[1]-a[1]),a[2]+t*(b[2]-a[2])];
   };
-  const at=(u,h,offset)=>{
+  return (u,h,offset)=>{
     const x=start+run*h;
     let i=1;
     while(i<stations.length-1 && x>stations[i])i++;
     const a=read(rings[i-1],u),b=read(rings[i],u);
     const t=(x-stations[i-1])/(stations[i]-stations[i-1]);
-    return [a[0]+t*(b[0]-a[0]),a[1]+t*(b[1]-a[1])+offset,a[2]+t*(b[2]-a[2])+offset];
+    return [a[0]+t*(b[0]-a[0]),a[1]+t*(b[1]-a[1])+offset,a[2]+t*(b[2]-a[2])+direction*offset];
   };
+}
+
+// A rear windscreen can begin well ahead of the rear axle. Follow
+// the bonded strip itself so the stop lamp also fits a long fastback.
+export function highStop(emit,shell){
+  const {glass}=shell,pane=glass.rear;
+  const run=pane[1]-pane[0];
+  if(run<.002)return;
+  const at=glassSurface(shell,pane,-1),band=glass.band(pane)/run;
+  function strip(half,start,end,offset,kind){
+    let old;
+    for(let i=-3;i<=3;i++){
+      const u=half*i/3;
+      const next=[at(u,start*band,offset),at(u,end*band,offset)];
+      if(old)quad(emit,old[0],next[0],next[1],old[1],kind,[0,1,-1]);
+      old=next;
+    }
+  }
+  strip(.31,.01,1.33,.004,'gloss');
+  strip(.28,.17,1.21,.009,'stop');
+}
+
+// The two resting blades sit on different arcs, the arms below them.
+export function frontWipers(emit,shell) {
+  const pane=shell.glass.screen,run=pane[1]-pane[0];
+  if(run<.14)return;
+  const at=glassSurface(shell,pane,1);
   for(const [lo,hi,lift] of [[-.91,.004,.053],[.055,.94,.028]]){
     const width=.008/Math.max(.4,run);
     let old;
