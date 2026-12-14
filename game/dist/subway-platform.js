@@ -1,24 +1,21 @@
 import * as THREE from './vendor/three.module.min.js';
+import {stationLamps,SUBWAY_LAYER} from './subway-light.js';
 import { paintSubwaySign } from './subway-signs.js';
 import { LANDING, LIFT_TRAVEL, platformAt, streetPassage, localFloor, worldPoint } from './subway-space.js';
 import { PLATFORM_EDGE, platformTrainOffset, TRAIN_X, CAR_CENTRES, BENCHES, GATE_Z, fareStation } from './subway-service.js';
 
 const clamp=(n,lo,hi)=>Math.max(lo,Math.min(n,hi));
 const stairs=14,landing=LANDING;
-export const SUBWAY_LAYER=3;
+export {SUBWAY_LAYER};
 export function createPlatformView(scene,platformLines=new Map()) {
   const root=new THREE.Group(), station=new THREE.Group(), hall=new THREE.Group(), tunnel=new THREE.Group(), train=new THREE.Group(), leaves=[new THREE.Group(),new THREE.Group()];
   root.name='Subway concourse and trains';station.name='Station platform';train.name='Scheduled train';
   scene.add(root);root.add(station,train,tunnel);station.add(hall);train.add(...leaves);
-  const fill=new THREE.HemisphereLight(0xe5eced,0x98948a,1.05);
-  fill.layers.set(SUBWAY_LAYER);root.add(fill);
-  for(const [parent,x,y,z,power] of [[hall,0,3.26,-9,7],[station,0,3.36,11,11],[station,0,3.36,30,11],[train,TRAIN_X,2.5,12,4]]){
-    const light=new THREE.PointLight(0xfff2d8,power,10,2);light.position.set(x,y,z);parent.add(light);
-  }
+  const lamps=stationLamps();
   const cube=new THREE.BoxGeometry(1,1,1), materials=new Map(), batches=new Map(), labels=[];
   const material=(color,lit=true)=>{
     const key=color+lit;
-    if(!materials.has(key))materials.set(key,lit?new THREE.MeshStandardMaterial({color,roughness:.69,emissive:color,emissiveIntensity:.045}):new THREE.MeshBasicMaterial({color}));
+    if(!materials.has(key))materials.set(key,lit?lamps.apply(new THREE.MeshStandardMaterial({color,roughness:.69,emissive:color,emissiveIntensity:.045})):new THREE.MeshBasicMaterial({color}));
     return materials.get(key);
   };
   const box=(parent,color,x,y,z,w,h,d,lit=true,tilt=0,roll=0)=>{
@@ -56,7 +53,7 @@ export function createPlatformView(scene,platformLines=new Map()) {
     const texture=new THREE.CanvasTexture(canvas);
     texture.colorSpace=THREE.SRGBColorSpace;texture.wrapS=texture.wrapT=THREE.RepeatWrapping;
     texture.repeat.set(repeatX,repeatY);texture.anisotropy=8;
-    const mesh=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshStandardMaterial({map:texture,roughness:.62}));
+    const mesh=new THREE.Mesh(new THREE.PlaneGeometry(w,h),lamps.apply(new THREE.MeshStandardMaterial({map:texture,roughness:.62})));
     parent.add(mesh);labels.push(mesh);return mesh;
   }
 
@@ -350,6 +347,10 @@ export function createPlatformView(scene,platformLines=new Map()) {
     const offset=platformTrainOffset(j);
     train.visible=offset!==null;
     place(train,trainFrame,offset??0);
+    lamps.position(0,station,0,hall.position.y+3.26,-9,7);
+    lamps.position(1,station,0,3.36,11,11);
+    lamps.position(2,station,0,3.36,30,11);
+    lamps.position(3,train,TRAIN_X,2.5,12,4);
     const door=j.phase==='dwell'?clamp(Math.min(j.duration-j.remaining,j.remaining)/.7,0,1):0;
     leaves[0].position.z=-door*.73;leaves[1].position.z=door*.73;
   }
@@ -360,7 +361,7 @@ export function createPlatformView(scene,platformLines=new Map()) {
   return {root,station,train,update,preview,dispose(){
     root.removeFromParent();
     root.traverse(object=>{if(object.isInstancedMesh)object.dispose();});
-    root.traverse(o=>{if(o.isLight)o.dispose();});passageMesh.geometry.dispose();
+    passageMesh.geometry.dispose();
     cube.dispose();for(const mat of materials.values())mat.dispose();
     for(const mesh of labels){mesh.geometry.dispose();mesh.material.map.dispose();mesh.material.dispose();}
   }};

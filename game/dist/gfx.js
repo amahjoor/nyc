@@ -4,6 +4,7 @@ import { shared, CASCADES, installShaderChunks, shareSceneUniforms, createNoiseT
 import { Sky } from './sky.js';
 import { PostPipeline } from './post.js';
 import { WEATHER, weatherLight, createRain } from './weather.js';
+import {SUBWAY_LAYER} from './subway-light.js';
 import { StreetReflections } from './street-reflections.js';
 
 // Three's stock chunks are extended before any material can compile.
@@ -66,6 +67,10 @@ export class Graphics {
     // Fill light for renderers that cannot build a reflection map.
     this.fill = new THREE.HemisphereLight(0xffffff, 0x444444, 0); this.fill.name = 'Sky fill'; scene.add(this.fill);
 
+    // Keep the same light set for the street, the stair threshold and
+    // the enclosed concourse. Only the radiance changes underground.
+    for(const light of [...this.cascades,this.fill])light.layers.enable(SUBWAY_LAYER);
+    this._subwayInterior=false;
     this.sky = new Sky(this.accelerated); scene.add(this.sky.mesh);
     this.reflections=this.accelerated?new StreetReflections():null;
     this.post = this.accelerated ? new PostPipeline(renderer, { samples: QUALITY[this.quality].samples }) : null;
@@ -164,14 +169,30 @@ export class Graphics {
     // The haze glow belongs to the sun, not the moon.
     shared.uNycFog.value.w = state.keyIsMoon ? .15 : 1;
     this.fog.color.fromArray(state.fogColor); this.fog.density = state.fogDensity;
-    this.sun.color.fromArray(state.keyColor); this.sun.intensity = 1;
+    this._sceneLights();
+    this.sky.update(state);
+  }
+
+  get subwayInterior(){return this._subwayInterior;}
+  set subwayInterior(value){
+    if(this._subwayInterior===Boolean(value))return;
+    this._subwayInterior=Boolean(value);
+    this._sceneLights();
+  }
+
+  _sceneLights(){
+    const state=this.state;
+    this.sun.color.fromArray(state.keyColor);
+    this.sun.intensity=this.subwayInterior?0:1;
     this._sunDirection.fromArray(state.keyDirection);
-    if (this.accelerated) {
+    if(this.subwayInterior){
+      this.fill.color.set(0xe5eced);this.fill.groundColor.set(0x98948a);
+      this.fill.intensity=1.05;
+    } else if (this.accelerated) {
       // After dark a street is never only moonlit: windows, signs and
       // shopfronts fill it with a low warm light from every side.
       this.fill.color.setRGB(.069, .088, .14); this.fill.groundColor.setRGB(.051, .047, .048); this.fill.intensity = state.lightsOn;
-    } else { this.fill.color.fromArray(state.ambientSky); this.fill.groundColor.fromArray(state.ambientGround); }
-    this.sky.update(state);
+    } else { this.fill.color.fromArray(state.ambientSky); this.fill.groundColor.fromArray(state.ambientGround); this.fill.intensity=1; }
   }
 
   /** Fit each cascade around the area in view, snapped to its own texels. */
@@ -251,7 +272,6 @@ export class Graphics {
     const exposure=this.subwayInterior?1.12:this.state.exposure;
     if (!this.accelerated) {
       if (renderer.isWebGLRenderer) this.sky.renderPanorama(renderer);
-      this.fill.intensity = 1;
       if (renderer.capabilities) renderer.toneMappingExposure = Math.min(3,exposure);
       renderer.render(scene, camera);
       return;

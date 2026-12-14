@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as THREE from '../dist/vendor/three.module.min.js';
 import { createSubway, createSubwayEntrances } from '../dist/subway.js';
+import {createGraphics} from '../dist/gfx.js';
+import {SUBWAY_LAYER} from '../dist/subway-light.js';
 import { platformAt } from '../dist/subway-space.js';
 
 const data = JSON.parse(readFileSync(new URL('../dist/transit.json', import.meta.url), 'utf8'));
@@ -62,4 +64,45 @@ test('the Union Square L platform uses its own route bullet and changes its depa
   view.preview(portal, platform, () => 0);
   assert.equal(view.station.getObjectByName('Second Avenue station vault').visible, false);
   view.dispose();
+});
+
+test('stairs and arriving trains never change the light set used to compile the city',t=>{
+  const original=globalThis.document;
+  globalThis.document={createElement:recordingCanvas};
+  t.after(()=>{if(original)globalThis.document=original;else delete globalThis.document;});
+  const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera();
+  const g=createGraphics({renderer:{shadowMap:{}},scene,camera});
+  const lights=()=>{
+    const rows=[];
+    scene.traverseVisible(o=>{if(o.isLight && camera.layers.test(o.layers))rows.push(o.uuid);});
+    return rows.sort();
+  };
+  const street=lights(),initial=g.fill.color.clone();
+  const subway=createSubway(data),view=subway.preview(scene);
+  const stop='R22',platform=subway.table.platforms[stop],station=subway.table.stationAt(stop);
+  const portal={...station,station,stop,kind:0,open:false,y:0,angle:0};
+  const frame=platformAt(platform,portal,0);
+  const service=subway.table.departures(station,43200)[0];
+  const journey={station,platform,stop,service,phase:'station',remaining:14,index:service.index};
+  view.update(journey,frame,frame);
+  camera.layers.enable(SUBWAY_LAYER);
+  assert.deepEqual(lights(),street);
+  let m;
+  view.station.traverse(o=>{if(o.material?.isMeshStandardMaterial)m=o.material;});
+  const shader={...THREE.ShaderLib.standard,uniforms:{}};
+  m.onBeforeCompile(shader);
+  const lamps=shader.uniforms.stationLamp.value;
+  assert.deepEqual(lamps.map(p=>p.w),[7,11,11,0]);
+  camera.layers.set(SUBWAY_LAYER);g.subwayInterior=true;
+  view.update({...journey,phase:'dwell'},frame,frame);
+  assert.deepEqual(lights(),street);
+  assert.equal(g.sun.intensity,0);
+  assert.equal(lamps[3].w,4);
+  const at=lamps[3].x;
+  view.update({...journey,phase:'dwell'},frame,{...frame,x:frame.x+7});
+  assert.ok(Math.abs(lamps[3].x-at-7)<1e-4);
+  camera.layers.set(0);g.subwayInterior=false;
+  assert.equal(g.sun.intensity,1);assert.ok(g.fill.color.equals(initial));
+  view.dispose();
+  assert.deepEqual(lights(),street);
 });
