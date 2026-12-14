@@ -22,10 +22,10 @@ export const footwear={
 // Rest measurements of the posed exports, in metres.
 export const forms={
   'mercer-form':[.663,1.783,.393],
-  'dress-form':[.602,1.767,.379],
-  'studio-form':[.585,1.781,.392],
+  'dress-form':[.602,1.767,.383],
+  'studio-form':[.585,1.781,.393],
   'showroom-form':[.708,1.776,.591],
-  'pinstripe-form':[.669,1.778,.414],
+  'pinstripe-form':[.669,1.778,.415],
   'track-form':[.664,1.779,.425]
 };
 
