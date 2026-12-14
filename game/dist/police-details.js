@@ -18,13 +18,25 @@ export function planPolicePosts({focus,fronts=[],entrances=[],walks=[],boardings
   isWater=()=>false,blocked=()=>false,lotAt=()=>null}) {
   if(!kerbs || !walks.length)return [];
   const candidates=[];
+  // A curbside post can be only a metre from the glass on a narrow
+  // sidewalk. Keep both its origin and its stopping points out of the
+  // space used to approach a door, swing it open and pass on the steps.
+  function waitingInDoor(x,z){
+    return fronts.some(f=>{
+      if(!(f.width>=4))return false;
+      const dx=x-f.x,dz=z-f.z;
+      if(Math.abs(dx)>3 || Math.abs(dz)>3 || Math.abs(dx*f.tx+dz*f.tz)>1.24)return false;
+      const out=dx*f.nx+dz*f.nz;
+      return out>-.37 && out<2.56;
+    });
+  }
   const add=(id,post,x,z,tx,tz,reach,unitId=null,details={})=>{
     const gap=Math.hypot(x-focus.x,z-focus.z);
     if(gap>144)return;
     const hash=unitHash(id), pool=byPost[post], unit=UNIT[unitId] || pool[hash%pool.length];
     candidates.push({id,post,unit,x,z,tx,tz,reach,hash,gap,...details});
   };
-  function land(id,post,x,z,unitId=null,{offsets,y,...details}={}) {
+  function land(id,post,x,z,unitId=null,{offsets,y,reach:limit,...details}={}) {
     if(Math.hypot(x-focus.x,z-focus.z)>165)return;
     const e=snapToKerb(kerbs,x,z,35);
     if(!e)return;
@@ -33,8 +45,12 @@ export function planPolicePosts({focus,fronts=[],entrances=[],walks=[],boardings
     for(const offset of offsets || (post==='subway' ? [6,-6] : [0,3,-3])){
       if(Math.abs(offset)>e.room)continue;
       const px=e.x-e.nx*1.35+e.tx*offset,pz=e.z-e.nz*1.35+e.tz*offset;
-      if(blocked(px,pz) || (ground && Number.isFinite(y) && Math.abs(ground(px,pz)-y)>3))continue;
-      add(id,post,px,pz,e.tx,e.tz,Math.min(post==='subway'?2:4.5,(e.room-Math.abs(offset))*.65),unitId,details);
+      if(blocked(px,pz) || waitingInDoor(px,pz) || (ground && Number.isFinite(y) && Math.abs(ground(px,pz)-y)>3))continue;
+      let reach=Math.min(limit??(post==='subway'?2:4.5),(e.room-Math.abs(offset))*.65);
+      while(reach>0 && (waitingInDoor(px+e.tx*reach,pz+e.tz*reach)||waitingInDoor(px-e.tx*reach,pz-e.tz*reach))){
+        reach=Math.max(0,reach-.48);
+      }
+      add(id,post,px,pz,e.tx,e.tz,reach,unitId,details);
       break;
     }
   }

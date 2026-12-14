@@ -144,3 +144,15 @@ test('gunfire draws a brief muzzle flash at the shooter',()=>{
   scene.update(police,1.06);
   assert.equal(flash.visible,false);
 });
+
+test('a curbside worker leaves the approach and landing of a shop clear',()=>{
+  const car={id:'8',_kerb:true,parked:true,x:-40,z:0};
+  const point=fronts=>planPolicePosts({...context,cars:[car],fronts}).find(p=>p.post==='parking');
+  const p=point([]);
+  const door={place:{kind:'coffee'},x:p.x,z:p.z+.94,nx:0,nz:-1,tx:1,tz:0,width:5};
+  for(const x of [door.x,door.x+p.reach,door.x-p.reach]){
+    const post=point([{...door,x}]);
+    assert.ok(post);
+    for(const side of [-1,0,1])assert.ok(Math.abs(x-post.x-side*post.tx*post.reach)>1.24);
+  }
+});
