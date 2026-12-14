@@ -81,8 +81,16 @@ vec3 hairBend(vec3 p,vec4 swing,out vec2 slope){
   vec2 a=swing.xy*flow,b=swing.zw*flow;
   // Round the change of direction between the two lengths.
   float d=h/uHairShape.z;
-  float f=clamp((d-.262)/.324,0.,1.);
-  float low=max(0.,d-.586)+.162*f*f;
+  float middle=.424;
+  if(uHairShape.z>.536*uHairShape.w){
+    // Stagger the second bend across a wide curtain of loose hair.
+    float side=p.x/uHairShape.w;
+    float wave=sin(32.*side)+.31*sin(97.*side);
+    middle+=.088*wave;
+    b*=.93+.046*wave;
+  }
+  float f=clamp((d-middle+.162)/.324,0.,1.);
+  float low=max(0.,d-middle-.162)+.162*f*f;
   float end=low*uHairShape.z;
   vec2 offset=a*(h-end)+b*end;
   float lossA=1.-sqrt(max(.5,1.-dot(a,a)));

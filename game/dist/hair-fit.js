@@ -124,6 +124,15 @@ export function drapeHair(pieces,eye,height){
     const tip=ease(.194,.25,h)*ease(end*step-.144,end*step-.024,h);
     const settle=braid?.746+.172*tip:.68+.191*tip-(.24-.113*tip)*side;
     p[i+2]-=size*sweep*settle*Math.min(.136,Math.max(0,move-.005));
+    if(hair.id==='long01'){
+      // A shallow U with individual wisps below it. Vary by material
+      // position, never by vertex index or by UV chart.
+      const x=p[i]/size;
+      const edge=ease(.344,.641,h);
+      const wave=Math.sin(62*x+12*z)+.414*Math.sin(193*x-91*z);
+      p[i+1]+=size*edge*(.064*ease(.018,.155,Math.abs(x+.013))+.012*wave);
+      p[i+2]-=size*edge*(.007+.006*wave);
+    }
   }
   return hair;
 }
