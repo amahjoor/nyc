@@ -245,3 +245,22 @@ test('at the same approach speed, a bag, a breakaway lamp and a fixed trunk tran
   assert.ok(!tree.body.pose && tree.car.damage>lamp.car.damage);
   assert.ok(bag.car.speed>lamp.car.speed && lamp.car.speed>tree.car.speed);
 });
+
+test('long rails, fallen poles and shifted furniture still cross negative cell boundaries',()=>{
+  const scene=new StreetObjects();
+  const rail={id:'rail',x:-13,z:-.5,y:0,radius:.05,height:.8,tx:1,tz:0,half:3,kind:'rail'};
+  const lamp={id:'streetlight',x:-12,z:-8,y:0,radius:.08,height:6,kind:'lamp'};
+  const chair={id:'seat',x:-12,z:-12,y:0,radius:.34,height:.77,kind:'chair'};
+  scene.replace('crossing',[rail,lamp,chair]);
+  const query=(x,z)=>scene.contact(x,z,.3,0);
+  assert.equal(query(-16.34,-.5).body,rail);
+  assert.equal(query(-16.36,-.5),null);
+  assert.equal(query(-16.1,-8),null);
+  scene.applyPose('streetlight',[0,0,0,Math.PI/2,-1,0,0,0,0,0,0,0,1]);
+  assert.equal(query(-16.1,-8).body,lamp);
+  scene.applyPose('seat',[-7,0,0,0,0,0,0,0,0,0,0,0,1]);
+  assert.equal(query(-19,-12).body,chair);
+  assert.equal(query(-12,-12),null);
+  scene.replace('crossing',[]);
+  assert.equal(scene.grid.size,0);
+});

@@ -3,6 +3,9 @@ import {furnitureModel,pushFurniture,stepFurniture} from './loose-furniture.js';
 // Local contact shapes for streamed street furniture. Dimensions are in metres.
 // Breakaway and drag values are tuned for gameplay.
 const CELL = 16;
+// No string allocation for each step. Signed cell coordinates in the
+// city fit in 16 bits, including negative blocks.
+const cellKey=(i,j)=>i*65536+j;
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 export const propId = (kind, x, z) => `${kind}:${Math.round(x * 100)}:${Math.round(z * 100)}`;
 
@@ -21,7 +24,7 @@ export class StreetObjects {
     const x = body.x + (body.pose?.dx || 0), z = body.z + (body.pose?.dz || 0);
     for (let i = Math.floor((x - reach) / CELL); i <= Math.floor((x + reach) / CELL); i++) {
       for (let j = Math.floor((z - reach) / CELL); j <= Math.floor((z + reach) / CELL); j++) {
-        const key = i + ',' + j;
+        const key = cellKey(i,j);
         let cell = this.grid.get(key);
         if (add) {
           if (!cell) this.grid.set(key, cell = new Set());
@@ -74,7 +77,7 @@ export class StreetObjects {
   }
 
   skateRail(x,y,z,heading){
-    const cell=this.grid.get(Math.floor(x/CELL)+','+Math.floor(z/CELL));
+    const cell=this.grid.get(cellKey(Math.floor(x/CELL),Math.floor(z/CELL)));
     let nearest=null,best=.27;
     for(const body of cell||[]){
       if(body.kind!=='rail' || body.pose || !(body.half>0))continue;
@@ -99,7 +102,7 @@ export class StreetObjects {
     const hiX=Math.floor((Math.max(x,endX)+radius)/CELL);
     let nearest=null;
     for(let i=Math.floor((Math.min(x,endX)-radius)/CELL);i<=hiX;i++)for(let j=loZ;j<=hiZ;j++){
-      const cell=this.grid.get(i+','+j);
+      const cell=this.grid.get(cellKey(i,j));
       if(!cell)continue;
       for(const body of cell){
         if(body.kind!=='tree' || Math.abs(body.y-y)>1.72)continue;
@@ -118,9 +121,16 @@ export class StreetObjects {
     let best = null;
     for (let i = Math.floor((x - radius) / CELL); i <= Math.floor((x + radius) / CELL); i++) {
       for (let j = Math.floor((z - radius) / CELL); j <= Math.floor((z + radius) / CELL); j++) {
-        const cell = this.grid.get(i + ',' + j);
+        const cell = this.grid.get(cellKey(i,j));
         if (!cell) continue;
         for (const body of cell) {
+          // Until a prop moves, its whole horizontal segment is within
+          // half + radius of its origin. Tilted and shoved objects take
+          // the full posed contact path, including their fall arcs.
+          if(!body.pose){
+            const reach=radius+body.radius+(body.half||0);
+            if(Math.abs(x-body.x)>reach || Math.abs(z-body.z)>reach)continue;
+          }
           if (body.belowGrade && !Number.isFinite(y)) continue;
           // Static placement queries are also used by the handler to plan the
           // next patrol step. Only moving actors should hit the working animal.
