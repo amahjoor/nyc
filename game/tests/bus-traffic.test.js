@@ -167,3 +167,31 @@ test('a bus stops once at a stop sign, commits through a late yellow and ignores
     assert.ok(low>6 && bus.frame.z>100);
   }
 });
+
+test('the driver yields to a crossing walker and watches the far side before reapplying power',()=>{
+  const sim=street({x:140}),bus=schedule();
+  const walker={x:-7,y:5,z:67,gaitX:1.5,gaitZ:0};
+  sim.setWalkers([walker]);
+  const {brake,low}=runStreet(sim,bus,20,23,(t,frame)=>{
+    walker.x=-7+1.5*Math.max(0,t-8);
+    if(Math.abs(walker.x-frame.x)<1.7)assert.ok(frame.z+6<walker.z-1);
+  });
+  assert.ok(brake<4.2 && low<3);
+  assert.ok(bus.frame.z>92);
+});
+
+test('a person in the road stops the run, but a passenger, a waiting rider or another level leaves it clear',()=>{
+  for(const where of ['road','aboard','pole','bridge','roof']){
+    const sim=street({x:140}),bus=schedule();
+    Object.assign(sim.player,{mode:'walk',x:where==='pole'?-3.54:-1.7,y:where==='bridge'?10:5,z:58});
+    if(where==='roof')sim.player.standing={bus:true};
+    if(where==='aboard')sim.busPassenger={};
+    let held;
+    const {waiting,low}=runStreet(sim,bus,20,37,(t,frame)=>{
+      if(t===25){held=frame.z;sim.player.x=22;}
+    });
+    if(where==='road')assert.ok(waiting>9 && held>49 && held<51);
+    else assert.ok(low>6 && waiting===0,where);
+    assert.ok(bus.frame.z>85);
+  }
+});

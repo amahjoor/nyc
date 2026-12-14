@@ -1,6 +1,7 @@
-import {busClock,BUS_HALF_LENGTH} from './passenger-bus.js';
+import {busClock,BUS_HALF_LENGTH,BUS_HALF_WIDTH} from './passenger-bus.js';
 import {controlAhead} from './traffic-junction.js';
 import {vehicleAspect} from './signal-plan.js';
+import {crossingLimit} from './traffic-motion.js';
 import {trafficAtHeight} from './road-level.js';
 import {busBody,carBody,roadGap} from './road-body.js';
 
@@ -112,6 +113,34 @@ function signalLimit(bus,sim,speed,dt){
     Math.min(Math.sqrt(4.1*room+.64)-.8,room*1.48));
 }
 
+function streetLimit(bus,sim,scheduled,dt){
+  const frame=bus.frame;
+  const speed=frame.speed??scheduled;
+  let limit=signalLimit(bus,sim,speed,dt);
+  const s=Math.sin(frame.angle),c=Math.cos(frame.angle);
+  const reach=BUS_HALF_LENGTH+6+speed*.8+speed*speed/4.2;
+  function yieldTo(person){
+    if(!trafficAtHeight(person,frame.y))return;
+    // Waiting at the pole is clear of the bus. Allow extra space
+    // for a moving person or a bicycle approaching the lane.
+    const moving=person.speed>.1 || Math.abs(person.gaitX)>.1 || Math.abs(person.gaitZ)>.1;
+    const width=BUS_HALF_WIDTH-(moving?0:.41);
+    const hazard=crossingLimit(frame,person,s,c,BUS_HALF_LENGTH,width,reach);
+    if(!hazard)return;
+    const required=speed*speed/(2*Math.max(.05,hazard.room));
+    const brake=Math.max(3.16,required*1.1);
+    if(hazard.limit<speed+.1)bus.yieldUntil=sim.elapsed+.35;
+    limit=Math.min(limit,Math.max((frame.speed||0)-brake*dt,hazard.limit));
+  }
+  for(const walker of sim._walkers||[])yieldTo(walker);
+  const p=sim.player;
+  if(p?.mode==='walk' && !sim.room && !sim.subway && !sim.busPassenger &&
+      !p.standing?.bus && !p.move?.support?.bus && !p.airCarry?.bus)yieldTo(p);
+  // A person leaving the lane can briefly fall outside the prediction
+  // window as the bus slows. Look again before applying power.
+  return sim.elapsed<bus.yieldUntil?Math.min(limit,speed):limit;
+}
+
 export function advanceStreetBus(bus,now,dt,occupied,cars,fleet,resync=false,sim=null){
   now=busClock(now,bus.streetTime??bus.clock);
   const elapsed=now-(bus.streetTime??bus.clock);
@@ -126,6 +155,7 @@ export function advanceStreetBus(bus,now,dt,occupied,cars,fleet,resync=false,sim
     const body=busBody(target);
     if(!nearby(bus,cars,fleet,14,target).some(o=>roadGap(body,o.body)<.16)){
       bus.control=null;
+      bus.yieldUntil=0;
       bus.update(now,true);
       bus.frame.speed=0;
       return;
@@ -142,7 +172,7 @@ export function advanceStreetBus(bus,now,dt,occupied,cars,fleet,resync=false,sim
     const previous=before.speed??scheduled;
     const obstacles=nearby(bus,cars,fleet,Math.min(85,17+scheduled*1.14+scheduled*scheduled/5.4));
     const clear=clearPath(bus,occupied,obstacles,delta,scheduled);
-    const limit=Math.min(previous+1.68*delta,clear.limit,sim?signalLimit(bus,sim,previous,delta):Infinity);
+    const limit=Math.min(previous+1.68*delta,clear.limit,sim?streetLimit(bus,sim,scheduled,delta):Infinity);
     step=Math.min(step,clear.time,delta*limit/scheduled);
   }
   bus.update(bus.clock+step,occupied);
