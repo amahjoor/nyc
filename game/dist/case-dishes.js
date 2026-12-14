@@ -1,20 +1,11 @@
+import {displayLibrary,sharedDisplay,attachDisplay} from './display-library.js';
 import { roomModel } from './room-model.js';
 
 // A few millimetres of garnish can matter in a display case. The builder
 // simplifies each dish with vertex colour and contact shading attached.
 export function readCaseDishes(buffer) {
-  const data=new DataView(buffer), dishes=new Map();
-  if(data.getUint32(0)!==0x4e594433)throw Error('Unknown dish library');
-  let p=4;
-  while(p<buffer.byteLength){
-    const n=data.getUint8(p++);
-    const name=String.fromCharCode(...new Uint8Array(buffer,p,n));
-    p+=n;
-    const vertices=data.getUint16(p,true),elements=data.getUint16(p+2,true);
-    p+=4;
-    if(!vertices || !elements || elements%3 || p+8*vertices+elements>buffer.byteLength)throw Error('Truncated dish');
+  return displayLibrary(buffer,0x4e594433,'dish',8,(data,p,vertices)=>{
     const position=new Float32Array(vertices*3), color=new Uint32Array(vertices), tile=new Uint8Array(vertices);
-    const index=new Uint16Array(elements);
     let low=Infinity, radius=0;
     for(let i=0;i<vertices;i++,p+=8){
       const xy=data.getUint32(p,true),surface=data.getUint16(p+3,true);
@@ -24,32 +15,11 @@ export function readCaseDishes(buffer) {
       color[i]=data.getUint32(p+4)&0xffffff;
       tile[i]=(surface>>>12)+8;
     }
-    let last=0;
-    for(let i=0;i<elements;i++){
-      let code=0,bits=0;
-      for(;;){
-        const b=data.getUint8(p++);
-        code|=(b&127)<<bits;
-        if(b<128)break;
-        if(bits===14)throw Error('Oversized dish index');
-        bits+=7;
-      }
-      last+=(code>>>1)^-(code&1);
-      if(last<0 || last>=vertices)throw Error('Bad dish index');
-      index[i]=last;
-    }
-    dishes.set(name,{position,color,tile,index,low,radius});
-  }
-  return dishes;
+    return {position,color,tile,low,radius};
+  });
 }
 
-let library;
-function load() {
-  if(!library)library=Promise.resolve().then(()=>fetch(new URL('./assets/case-dishes.bin',import.meta.url)))
-    .then(response=>response.arrayBuffer()).then(readCaseDishes)
-    .catch(()=>{library=null;return null;});
-  return library;
-}
+const load=sharedDisplay(new URL('./assets/case-dishes.bin',import.meta.url),readCaseDishes);
 
 // A skewed lot shears the case. Use an orthogonal frame within it so bowls
 // stay round, with a little space at the front for their handwritten tickets.
@@ -79,16 +49,6 @@ export function caseDisplay(room,y,slots,models,mask) {
 
 // One optional download for all kitchens. Keep the ticketed trays if
 // offline, and do not attach late results to a block that has streamed out.
-export async function fillCase(furniture,room,y,slots,mask,source=load()) {
-  let retired=false;
-  const retire=()=>{retired=true;};
-  furniture.geometry.addEventListener('dispose',retire);
-  try{
-    const models=await source;
-    if(retired || !models)return;
-    const display=caseDisplay(room,y,slots,models,mask);
-    if(display)furniture.add(display);
-  }finally{
-    furniture.geometry.removeEventListener('dispose',retire);
-  }
+export function fillCase(furniture,room,y,slots,mask,source=load()) {
+  return attachDisplay(furniture,source,models=>caseDisplay(room,y,slots,models,mask));
 }
