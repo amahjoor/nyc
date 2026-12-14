@@ -173,7 +173,13 @@ export const SHOP_LIGHT = /* glsl */`
   // Local light from the bottle shelves and the narrow brass picture lights.
   // The brightest spill stays attached to the lip even on skewed lots.
   vec3 haze=vec3(0.);
-  if(venue>0.) {
+  if(venue<0.){
+    // Indirect light from a concealed lip near the perimeter.
+    float rise=3.032-p.y;
+    float gap=min(sideWall,backWall);
+    float bounce=1./(1.+17.*gap*gap+6.*rise*rise);
+    light+=vec3(1.,.623,.282)*bounce*(overhead?2.031:1.675);
+  }else if(venue>0.) {
     vec3 amber=vec3(1.,.57,.24);
     float strip=smoothstep(.7,1.2,p.y)*(1.-smoothstep(2.5,2.88,p.y));
     float side=sideWall-.17;

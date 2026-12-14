@@ -1,3 +1,4 @@
+import {spaFixture,spaLighting} from './spa-detail.js';
 import {animalStation} from './pet-fittings.js';
 import {treatmentFixture} from './consultation.js';
 import {fixtureFrame} from './room-model.js';
@@ -68,6 +69,7 @@ function brochures(m,t,f){
 
 export function receptionDetails(m,room){
   const {finish:f,width:w,depth:d}=room;
+  if(f.reception==='massage')spaLighting(m,room);
   const half=w/2,band=Math.min(w*.64,4.84),edge=f.side*(half-band);
   for(let i=0;i<2;i++){
     const a=i?edge:f.side*(half-.032);
@@ -84,12 +86,13 @@ export function receptionDetails(m,room){
   }
   if(f.panel!=='glass'){
     for(const side of [-1,1])
-      hangingLamp(m,f.desk+side*(f.span*.5-.273),d-1.77,2.127,f.shift===1?'school':'globe',f.accent,f.metal);
+      hangingLamp(m,f.desk+side*(f.span*.5-.273),d-1.77,2.551,f.shift===1?'school':'globe',f.accent,f.metal);
   }
 }
 
 export function receptionFixture(m,t,room,glass){
   const f=room.finish;
+  if(f.reception==='massage'&&spaFixture(m,t,f))return true;
   if(t.shape==='serviceDesk')frontDesk(m,t,f);
   else if(t.shape==='deskMonitor')deskScreen(m,t);
   else if(t.shape==='chair'||t.shape==='bench')waitingSeat(m,t,f);

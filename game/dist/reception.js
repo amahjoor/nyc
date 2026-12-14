@@ -58,7 +58,7 @@ export function waiting(r,prop){
   r.wall=wall;
   const timber=spa||(!clinic&&shift%2===1);
   r.floor=timber?(spa?'#977043':'#b69371'):floor;
-  r.light={color:spa?0xffdfb5:0xfff2e5,power:spa?53:68,ceiling:spa?'#765343':'#eee9df',strip:spa?'#ffe2a7':'#fff8e8'};
+  r.light={color:spa?0xffdfb5:0xfff2e5,power:spa?44:68,ceiling:spa?'#765343':'#eee9df',recessed:spa,strip:spa?null:'#fff8e8'};
   const area=workArea(r,side);
   const span=area?.span??Math.min(2.82+.16*shift,r.width*.467);
   const desk=side*(r.half-.18-span/2),b=r.depth-1.51;
@@ -75,7 +75,10 @@ export function waiting(r,prop){
   const waitingEnd=area?furnishArea(r,area):r.depth-1.31;
   seating(r,-side,waitingEnd);
   const nearEnd=b-(area?1.68:1.25);
-  if(kind==='vet'&&nearEnd>2.19){
+  if(spa&&nearEnd>2.16){
+    const length=Math.min(nearEnd-.965,2.172);
+    r.add(side*(r.half-.251),.965+length/2,.452,length,1.452,wood,0,true,'linenRack',[-side,0]);
+  }else if(kind==='vet'&&nearEnd>2.19){
     const length=Math.min(1.883,nearEnd-1);
     const station=r.add(side*(r.half-.402),1+length/2,.771,length,1.182,accent,0,true,'petStation',[-side,0]);
     f.cat=stationCat(station,r.seed);

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {planRoom,buildRoom} from '../dist/interiors.js';
 import {counterPath,populateShop} from '../dist/shop-life.js';
 import {shopAisle,pathsFromDoor} from '../dist/room-walk.js';
+import {displayStrips} from '../dist/shop-daylight.js';
 import {wallPhotos} from '../dist/shop-prints.js';
 import {blocksShopEntry} from '../dist/room.js';
 
@@ -61,7 +62,7 @@ test('a populated reception batches the shelves, printed material and seats with
 });
 
 test('a full-size partition leaves a continuous player-width path beside the equipment and back to the counter',()=>{
-  for(const [kind,type] of Object.entries({clinic:'examTable',dentist:'dentalChair',vet:'vetTable'})){
+  for(const [kind,type] of Object.entries({clinic:'examTable',dentist:'dentalChair',vet:'vetTable',massage:'massageBed'})){
     for(let i=0;i<24;i++){
       const room=branch(kind,i,[5.8,6.2,7,9][i%4],7+i%7);
       const {area,side}=room.finish;
@@ -77,5 +78,17 @@ test('a full-size partition leaves a continuous player-width path beside the equ
     }
     assert.equal(branch(kind,4,5.2,13).finish.area,undefined);
     assert.equal(branch(kind,3,6,6).finish.area,undefined);
+  }
+});
+
+test('both the small linen rack and larger spa cabinet cast light onto their own shelves',()=>{
+  for(const deep of [6,13]){
+    const room=branch('massage',0,7,deep);
+    const strip=displayStrips(room).filter(l=>l.w!==0);
+    assert.equal(strip.length,deep===6?1:2);
+    for(const l of strip){
+      const prop=room.things.find(t=>t.shape===(l.w>0?'linenRack':'workCabinet'));
+      assert.ok(Math.abs(l.x-prop.a)<prop.w*.5&&Math.abs(l.y-prop.b)<prop.d*.5);
+    }
   }
 });

@@ -97,6 +97,8 @@ export function displayStrips(room){
   }
   for(const t of room.things){
     if(out.length===4)break;
+    if(t.shape==='linenRack')line(t.a+t.face[0]*.176,t.b,.995,t.d*.412);
+    if(t.shape==='workCabinet' && room.finish?.reception==='massage')line(t.a,t.b-.147,1.55,-t.w*.37);
     if(t.shape!=='showcase' && t.shape!=='hotServery' && t.shape!=='orderPass')continue;
     const [a,b]=t.face||[0,-1];
     const across=!!b;

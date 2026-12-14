@@ -1,7 +1,7 @@
 import {animalTable} from './pet-fittings.js';
 import {fixtureFrame} from './room-model.js';
 
-const equipment={dentist:'dentalChair',clinic:'examTable',vet:'vetTable'};
+const equipment={dentist:'dentalChair',clinic:'examTable',vet:'vetTable',massage:'massageBed'};
 
 // Reserve an open passage between the partition and the reception desk.
 // All measurements are in the storefront frame, including corner lots.
@@ -28,7 +28,7 @@ export function furnishArea(r,area){
   r.add(at((width-.1)/2),r.depth-.379,width-.166,.521,.926,wood,0,true,'workCabinet',[0,-1]);
   const b=from+.443*length;
   r.add(at(.681),b,.983,2.175,1.19,accent,0,true,type,[0,-1]);
-  r.add(at(width/2),b,width-.294,.557,.053,metal,2.906,false,'taskPanel');
+  if(type!=='massageBed')r.add(at(width/2),b,width-.294,.557,.053,metal,2.906,false,'taskPanel');
   prints.push({a:at(0),side:-side,b,up:1.486,h:.842,tile:tiles[1],offset:.023});
   return from-.17;
 }
