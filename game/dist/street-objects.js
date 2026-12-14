@@ -198,11 +198,14 @@ export class StreetObjects {
     return kg > 0 ? kg / (kg + 1650*(1/retained-1)) : retained;
   }
 
-  step(dt, blocked, heightAt, time=0) {
+  step(dt, blocked, heightAt, time=0, bumper=null) {
     for (const body of this.moving.values()) {
       const p = body.pose, basket = body.kind === 'basket';
       if(furnitureModel(body.kind)){
         if(body.loaded)this._index(body,false);
+        if(body.pushedBy!=null && bumper){
+          if(!body.loaded || time>=p.clearAt || p.tilt>.84 || !bumper(body,p))body.pushedBy=null;
+        }
         stepFurniture(body,dt,blocked,heightAt,(hit,p,mass)=>{
           return this._push(hit,{transfer:true,mass},p.vx,p.vz,false,time);
         });

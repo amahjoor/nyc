@@ -9,6 +9,8 @@
 import * as THREE from './vendor/three.module.min.js';
 import { wallFinder } from './places.js';
 import { cafeChair,cafeTable,cafeBox,cafeSurface } from './cafe-furniture.js';
+import { propId } from './street-objects.js';
+import { propInstance } from './prop-instance.js';
 import { DOOR } from './room.js';
 
 const CELL = 256;
@@ -93,9 +95,73 @@ export function seatsOf(row) {
   return seats;
 }
 
+// Project only the next second of traffic. A taxi passing parallel to the
+// curb should not empty the patio. A diner who has to leave first unloads
+// the cushion and steps sideways through the opening towards the sidewalk.
+export function atTable(guest,now,dt,cars,leave){
+  const seat=guest.seat,table=seat.table;
+  if(guest.absentUntil>now)return false;
+  if(!guest.rising){
+    const shifted=Math.hypot(seat.x-seat.baseX,seat.z-seat.baseZ)>.32;
+    const scattered=seat.tipped || shifted || table.tipped ||
+      Math.hypot(table.x-table.baseX,table.z-table.baseZ)>.39;
+    if(scattered && !guest.wasHere)return false;
+    let from=null,lead=1.18;
+    for(const car of cars){
+      if(Math.abs(car.x-seat.x)>23 || Math.abs(car.z-seat.z)>23 || Math.abs(car.y-seat.y)>1.35)continue;
+      const dx=seat.x-car.x,dz=seat.z-car.z;
+      const vx=car.velocityX??car.speed*Math.sin(car.angle);
+      const vz=car.velocityZ??car.speed*Math.cos(car.angle);
+      const v2=vx*vx+vz*vz;
+      if(!(v2>5))continue;
+      const speed=Math.sqrt(v2),seconds=((vx*dx+vz*dz)/speed-2.15)/speed;
+      if(seconds<-.2 || seconds>lead || Math.abs(dx*vz-dz*vx)>speed*1.53)continue;
+      from=car;lead=seconds;
+    }
+    if(scattered || from || !guest.sitting){
+      // Run out of the car's swept path across the curb. Using the
+      // position of the oncoming car as a target would send the diner
+      // down the same line as the approaching bumper.
+      let nx=seat.nx,nz=seat.nz;
+      if(from){
+        const side=Math.cos(from.angle)*nx-Math.sin(from.angle)*nz;
+        if(Math.abs(side)>.48){
+          nx=Math.sign(side)*Math.cos(from.angle);
+          nz=-Math.sign(side)*Math.sin(from.angle);
+        }
+      }
+      guest.rising={from:{x:guest.x-nx*3,z:guest.z-nz*3},time:0,
+        duration:Math.min(.55,Math.max(.224,scattered ? .25:lead*.575)),
+        x:guest.x,z:guest.z,heading:guest.heading};
+      guest.suspendCarry=true;
+    }else{
+      guest.x=seat.x;guest.z=seat.z;guest.heading=seat.heading;guest.y=seat.y;
+      guest.wasHere=true;seat.weight=1;
+    }
+  }
+  const rise=guest.rising;
+  if(rise){
+    rise.time+=dt;
+    const t=Math.min(1,rise.time/rise.duration),step=t*t*(3-2*t);
+    seat.weight=1-step;
+    guest.x=rise.x+seat.nx*.897*step;
+    guest.z=rise.z+seat.nz*.897*step;
+    const turn=Math.atan2(seat.nx,seat.nz)-rise.heading;
+    guest.heading=rise.heading+Math.atan2(Math.sin(turn),Math.cos(turn))*step;
+    if(t===1){
+      leave(guest,rise.from);
+      guest.absentUntil=now+90;
+      guest.rising=null;guest.suspendCarry=false;guest.sitting=true;guest.wasHere=false;
+      seat.weight=1;
+      return false;
+    }
+  }
+  return true;
+}
+
 /** Keep each row together under the existing ten-parts-per-table budget.
  * The three repeated models each use one instanced draw for the street. */
-export function createDiningMesh({scene=null,heightAt=()=>0,capacity=4000}={}) {
+export function createDiningMesh({scene=null,heightAt=()=>0,capacity=4000,physics=null}={}) {
   const mesh=new THREE.Group(),material=cafeSurface();
   mesh.name='Sidewalk cafes';scene?.add(mesh);
   const tables=Math.floor(capacity/10);
@@ -107,13 +173,15 @@ export function createDiningMesh({scene=null,heightAt=()=>0,capacity=4000}={}) {
     mesh.add(batch);
     return batch;
   }
-  const contacts=[];
+  const contacts=[],seats=[];
+  let bodies=[];
   const tops=batch('Café tables',cafeTable(),tables);
   const chairs=batch('Woven café chairs',cafeChair(CAFE.seatHeight),tables*2);
   const boxes=batch('Sidewalk planters',cafeBox(),tables*2);
   const matrix=new THREE.Matrix4(),colour=new THREE.Color();
   const accents=[0x203433,0x8b332a,0x194d3d,0x273b60];
-  function put(item,x,z,angle){
+  function put(item,x,z,angle,point){
+    const first=contacts.length;
     matrix.makeRotationY(angle).setPosition(x,heightAt(x,z),z);
     item.setMatrixAt(item.count,matrix);
     const y=matrix.elements[13],planter=item===boxes;
@@ -122,24 +190,72 @@ export function createDiningMesh({scene=null,heightAt=()=>0,capacity=4000}={}) {
       contacts.push({x:x+u*Math.cos(angle)+v*Math.sin(angle),y,z:z-u*Math.sin(angle)+v*Math.cos(angle),
         angle,w:.184,d:.184,strength:.83});
     }
+    if(physics){
+      const chair=item===chairs,kind=chair?'chair':planter?'patio-planter':'cafe-table';
+      if(!item.geometry.boundingBox)item.geometry.computeBoundingBox();
+      const body={id:propId(kind,x,z),kind,x,y,z,radius:chair ? .213:.28,height:item.geometry.boundingBox.max.y};
+      if(planter){
+        point={};
+        Object.assign(body,{half:.391,tx:Math.cos(angle),tz:-Math.sin(angle),height:.58,radius:.197});
+      }
+      const draw=propInstance(item,item.count,body,matrix);
+      const marks=contacts.slice(first);
+      Object.assign(point,{baseX:x,baseZ:z,propId:body.id,y});
+      body.draw=p=>{
+        draw(p);
+        const heading=angle+(p.yaw||0);
+        const floor=y+p.lift-(p.air||0)-body.radius*Math.sin(p.tilt);
+        point.x=x+p.dx;point.z=z+p.dz;point.y=floor;point.heading=heading;
+        point.moving=!p.settled;point.tipped=p.tilt>.16;
+        // Move the five contact patches with the feet. A piece on its
+        // side has a broad patch between its base and its far edge.
+        const t=Math.sin(p.tilt),reach=body.height*t;
+        const centre=marks[0],fade=Math.max(0,1-(p.air||0)*2);
+        centre.x=point.x+p.nx*reach*.5;centre.z=point.z+p.nz*reach*.5;centre.y=floor;
+        centre.angle=t>.2?Math.atan2(p.nx,p.nz):heading;
+        if(planter){
+          body.tx=Math.cos(heading);body.tz=-Math.sin(heading);
+          centre.d=.416+reach;centre.strength=.79*fade;
+          return;
+        }
+        centre.d=.56+reach;centre.strength=(.41+.14*t)*fade;
+        for(let i=0;i<4;i++){
+          const foot=marks[i+1],u=i<2?-.163:.163,v=i%2 ? .163:-.163;
+          foot.x=point.x+u*Math.cos(heading)+v*Math.sin(heading);
+          foot.z=point.z-u*Math.sin(heading)+v*Math.cos(heading);
+          foot.y=floor;foot.angle=heading;foot.strength=.83*fade*(1-t);
+        }
+      };
+      bodies.push(body);
+    }
     item.geometry.attributes.accent.setXYZ(item.count++,colour.r,colour.g,colour.b);
   }
   let drawn=0;
   return {
-    mesh,contacts,
+    mesh,contacts,seats,atTable,
     get parts(){return drawn;},
     update(rows){
       let whole=0;
-      drawn=0;contacts.length=0;
+      drawn=0;contacts.length=0;seats.length=0;bodies=[];
       for(const batch of mesh.children)batch.count=0;
       for(const row of rows){
         const cost=row.tables*10+4;
         if(row.tables<1 || drawn+cost>capacity)break;
         const {x,z,tx,tz,nx,nz}=row,angle=Math.atan2(nx,nz);
         colour.setHex(accents[Math.abs(Math.round(x*3+z*7))%accents.length]);
-        const place=(item,along)=>put(item,x+tx*along+nx*CAFE.out,z+tz*along+nz*CAFE.out,angle);
-        for(let i=0;i<row.tables;i++)place(tops,(i-(row.tables-1)*.5)*CAFE.pitch);
-        for(const seat of seatsOf(row))put(chairs,seat.x,seat.z,seat.heading);
+        const places=[];
+        for(let i=0;i<row.tables;i++){
+          const along=(i-(row.tables-1)*.5)*CAFE.pitch;
+          const table={x:x+tx*along+nx*CAFE.out,z:z+tz*along+nz*CAFE.out};
+          put(tops,table.x,table.z,angle,table);
+          places.push(table);
+        }
+        let n=0;
+        for(const seat of seatsOf(row)){
+          Object.assign(seat,{table:places[n++>>1],nx,nz});
+          put(chairs,seat.x,seat.z,seat.heading,seat);
+          seats.push(seat);
+        }
         // Planters span the sidewalk, perpendicular to the row.
         const end=row.tables*CAFE.pitch*.5+.25;
         for(const side of [-1,1])put(boxes,x+tx*side*end+nx*CAFE.out,z+tz*side*end+nz*CAFE.out,
@@ -147,6 +263,7 @@ export function createDiningMesh({scene=null,heightAt=()=>0,capacity=4000}={}) {
         whole++;
         drawn+=cost;
       }
+      physics?.replace('patio',bodies);
       for(const batch of mesh.children){
         batch.instanceMatrix.needsUpdate=true;
         batch.geometry.attributes.accent.needsUpdate=true;
@@ -155,6 +272,7 @@ export function createDiningMesh({scene=null,heightAt=()=>0,capacity=4000}={}) {
       return whole;
     },
     dispose(){
+      physics?.replace('patio',[]);
       for(const batch of mesh.children){batch.geometry.dispose();batch.dispose();}
       material.dispose();mesh.removeFromParent();
     },

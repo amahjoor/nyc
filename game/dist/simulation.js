@@ -640,6 +640,7 @@ export class Simulation {
   sit(seat) {
     const p = this.player;
     if (!seat || this.seat || p.reaction || this.ending || p.mode !== 'walk' || p.move || p.swing > .08 || p.grounded === false) return false;
+    if(seat.propId && (seat.moving || seat.tipped))return false;
     const distance = Math.hypot(seat.x - p.x, seat.z - p.z), y = seat.y ?? p.y;
     if (!(distance <= 1.45 && Math.abs(y - p.y) <= 1.2 && Number.isFinite(seat.heading))) return false;
     const path=seat.path??seatApproach(p,seat);
@@ -1929,12 +1930,32 @@ export class Simulation {
     }
   }
 
+  _pressFurniture(body,pose){
+    const car=this.cars.find(c=>c.id===body.pushedBy);
+    if(!car)return false;
+    const x=body.x+pose.dx,z=body.z+pose.dz;
+    const hit=carContact(car,x,z,body.radius,body.y);
+    if(!hit)return true;
+    const drive=(car.velocityX??0)*hit.nx+(car.velocityZ??0)*hit.nz;
+    if(drive<.5)return false;
+    const push=Math.min(8.2,drive+Math.min(2,hit.depth*6))-(pose.vx*hit.nx+pose.vz*hit.nz);
+    if(push>0){
+      pose.vx+=hit.nx*push;pose.vz+=hit.nz*push;
+      pose.twist+=.09*push*(body.tx*hit.nz-body.tz*hit.nx);
+    }
+    if(hit.depth>.22 && !pose.restTilt){
+      pose.restTilt=Math.PI/2;pose.spin=4;
+      pose.nx=hit.nx;pose.nz=hit.nz;
+    }
+    return true;
+  }
+
   _tick(input, dt) {
     this.elapsed += dt;
     if(this.player.mode!=='walk' || this.room || this.subway || this.busPassenger)this.player.water=null;
     this.shopping.tick();
     if (this.streetObjects.moving.size) this.streetObjects.step(dt,
-      (x,z,r,y)=>this._contact(x,z,r,false,y), (x,z)=>this.groundHeight(x,z), this.elapsed);
+      (x,z,r,y)=>this._contact(x,z,r,false,y), (x,z)=>this.groundHeight(x,z), this.elapsed,(body,p)=>this._pressFurniture(body,p));
     this.noticeTime = Math.max(0, this.noticeTime - dt);
     this._impactCooldown = Math.max(0, this._impactCooldown - dt);
     this._timeSinceCrime += dt;
@@ -2436,6 +2457,19 @@ export class Simulation {
       return;
     }
     if (this.seat) {
+      const seat=this.seat;
+      if(seat.propId){
+        const chair=this.streetObjects.byId.get(seat.propId),motion=chair?.pose;
+        if(!chair || motion?.tilt>.19 || motion?.air>.018){
+          this.pushPlayer((motion?.vx||0)*.33,(motion?.vz||0)*.33,{fall:seat.weight>.39,rest:.23});
+          return;
+        }
+        if(motion){
+          const x=chair.x+motion.dx,z=chair.z+motion.dz;
+          if(Math.hypot(x-seat.x,z-seat.z)>.5){this.seat=null;return;}
+          seat.x=x;seat.z=z;seat.y=chair.y+motion.lift;
+        }
+      }
       stepSeating(player, this.seat, dt);
       if (this.room) Object.assign(this.room, roomLocal(this.room, player.x, player.z));
       if (this.seat.leaving && this.seat.progress === 0) this.seat = null;

@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as THREE from '../dist/vendor/three.module.min.js';
+import { StreetObjects } from '../dist/street-objects.js';
+import { drivingCity } from './fixtures/parked-cab.js';
 import { indexFootprints } from '../dist/places.js';
 import { createDining, planDining, createDiningMesh, seatsOf, CAFE } from '../dist/dining.js';
 
@@ -96,4 +98,69 @@ test('two chairs to a table, each facing it across the table from the other', ()
     // Heading 0 faces +z; a quarter turn faces +x.
     assert.ok(Math.abs(Math.sin(seat.heading) - toward) < 1e-9 && Math.abs(Math.cos(seat.heading)) < 1e-9, 'facing the table');
   });
+});
+
+const smallRow={x:6,z:0,tx:1,tz:0,nx:0,nz:1,tables:1};
+
+test('chair, woven legs, contact shadows and seating coordinates move together after a nudge and a reload',()=>{
+  const physics=new StreetObjects(),cafes=createDiningMesh({physics,heightAt:()=>2});
+  cafes.update([smallRow]);
+  const chairs=cafes.mesh.getObjectByName('Woven café chairs');
+  const initial=cafes.seats[0],body=physics.byId.get(initial.propId);
+  assert.equal(physics.byId.size,5);
+  assert.equal(body.kind,'chair');
+  assert.equal(initial.table,cafes.seats[1].table);
+  physics.strike({body,nx:0,nz:-1},{mode:'walk'},.47,1.63,false,0);
+  for(let i=0;i<240;i++)physics.step(1/120,()=>null,()=>2);
+  for(let refresh=0;refresh<2;refresh++){
+    const seat=cafes.seats[0],matrix=new THREE.Matrix4();
+    chairs.getMatrixAt(0,matrix);
+    const centre=cafes.contacts[5];
+    assert.ok(!seat.moving && !seat.tipped && seat.z-seat.baseZ>.3);
+    assert.equal(seat.propId,initial.propId);
+    assert.ok(Math.abs(centre.z-seat.z)<.0001 && Math.abs(matrix.elements[14]-seat.z)<.0001);
+    assert.ok(Math.abs(matrix.elements[8]-Math.sin(seat.heading))<.0001);
+    assert.equal(centre.angle,seat.heading);
+    assert.equal(cafes.seats[1].z,CAFE.out);
+    cafes.update([smallRow]);
+  }
+  cafes.dispose();
+  assert.equal(physics.byId.size,0);
+});
+
+test('a guest stays for passing traffic, rises and leaves once for a car crossing the curb',()=>{
+  const cafes=createDiningMesh({physics:new StreetObjects()});
+  cafes.update([smallRow]);
+  const seat=cafes.seats[0],guest={...seat,seat,sitting:true};
+  const car={x:seat.x-4,z:5,y:0,speed:8,angle:Math.PI/2},fled=[];
+  const tick=i=>cafes.atTable(guest,i/60,1/60,[car],g=>fled.push(g));
+  assert.ok(tick(0));
+  assert.equal(seat.weight,1);
+  Object.assign(car,{x:seat.x,z:9,angle:Math.PI});
+  for(let i=1;i<15;i++)assert.ok(tick(i));
+  assert.ok(seat.weight>0 && seat.weight<1 && guest.z>seat.z);
+  for(let i=15;i<120;i++)tick(i);
+  assert.ok(guest.z-seat.z>.65 && !tick(120));
+  assert.deepEqual(fled,[guest]);
+  cafes.dispose();
+});
+
+test('standing up is interrupted if the actual seat support is knocked away',()=>{
+  const sim=drivingCity({bounds:{minX:-200,maxX:200,minZ:-200,maxZ:200},
+    spawn:{x:0,z:0,angle:0},roads:[],buildings:[]});
+  const cafes=createDiningMesh({physics:sim.streetObjects});
+  cafes.update([smallRow]);
+  const seat=cafes.seats[0];
+  Object.assign(sim.player,{x:seat.x,z:seat.z+.92,y:0,angle:0});
+  assert.ok(sim.sit(seat));
+  for(let i=0;i<230;i++)sim.step({},1/120);
+  assert.equal(sim.seat.weight,1);
+  sim.stand();
+  sim.streetObjects.strike({body:sim.streetObjects.byId.get(seat.propId),nx:0,nz:-1},{id:7},0,9,true,2);
+  for(let i=0;i<16;i++)sim.step({},1/120);
+  assert.equal(sim.seat,null);
+  assert.ok(sim.player.reaction && seat.tipped);
+  for(let i=0;i<460;i++)sim.step({},1/120);
+  assert.equal(sim.sit(seat),false);
+  cafes.dispose();
 });

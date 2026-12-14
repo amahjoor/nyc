@@ -117,7 +117,7 @@ import { createTransitNetwork } from './transit-network.js';
 import { clockTime } from './subway-service.js';
 import { createBuses, createBusStops } from './bus.js';
 import { createSheds, planSheds, createShedMesh } from './sheds.js';
-import { createDining, planDining, createDiningMesh, seatsOf } from './dining.js';
+import { createDining, planDining, createDiningMesh } from './dining.js';
 import { planStands, vendorOf, createStandMesh } from './stands.js';
 import { createCollection, planTrash, createTrashMesh } from './trash.js';
 import { aboveTheStreet } from './aloft.js';
@@ -3071,8 +3071,13 @@ function syncScene(dt,controls,fieldApproach) {
     if(gfx.hours>=11 && gfx.hours<23 && diners.length){
       const away=new Set([phone?.companion?.person.id]);
       for(const person of crowd?.people ?? [])if(person.socialContact)away.add(person.socialContact.id);
+      const traffic=sim.cars.filter(car=>Math.abs(car.speed)>2.2);
+      const leave=(guest,from)=>{
+        const person=crowd?.fleeOntoStreet(guest);
+        if(person)person.fireOrigin=from;
+      };
       for(const diner of diners)if(!(diner.absentUntil>sim.elapsed) && !away.has(streetKey(diner)) &&
-        (!sim.seat||Math.hypot(sim.seat.x-diner.x,sim.seat.z-diner.z)>.2))bystanders.push(diner);
+        sim.seat?.propId!==diner.seat.propId && diningMesh.atTable(diner,sim.elapsed,dt,traffic,leave))bystanders.push(diner);
     }
     // A newsstand is minded from before dawn; a fruit cart through the day.
     for(const vendor of vendors)if(!(vendor.absentUntil>sim.elapsed) && (vendor.fruit?gfx.hours>=7&&gfx.hours<20:gfx.hours>=5&&gfx.hours<23))bystanders.push(vendor);
@@ -4084,7 +4089,7 @@ function frame(now) {
           down:4.5});
       }
       else if(event.kind==='propImpact' && sim.elapsed-event.at<.4){
-        const material={bag:'bagHit',basket:'tinHit',rail:'railHit',lamp:'poleHit',sapling:'timberHit'}[event.prop];
+        const material={bag:'bagHit',basket:'tinHit',rail:'railHit',lamp:'poleHit',sapling:'timberHit',chair:'timberHit','cafe-table':'tinHit',sandwichboard:'timberHit','patio-planter':'timberHit'}[event.prop];
         if(material)audio.effect(material,event,Math.min(.95,.23+event.speed*.047),40,true);
       }
       else if(event.kind==='vault' || event.kind==='climb'){
@@ -4175,15 +4180,14 @@ function frame(now) {
       }
       if(dining&&diningMesh){
         const rows=planDining(dining.near(lit.x,lit.z,200),footprints,(x,z)=>Boolean(streetscape?.surfaceAt(x,z)),{fronts});
-        const drawn=diningMesh.update(rows);
+        diningMesh.update(rows);
         // Who is at the tables: the same people at the same chairs each time, with the faces of the neighbourhood. About half the chairs are taken.
         const lastDiners=new Map(diners.map(d=>[d.id,d]));
-        diners=[];patioSeats=[];
-        for(const row of rows.slice(0,drawn))for(const seat of seatsOf(row)){
-          patioSeats.push(seat);
-          const id='patio/'+seat.x+','+seat.z, previous=lastDiners.get(id);
-          if(previous){previous.seat=seat;previous.y=pavingHeight(seat.x,seat.z);diners.push(previous);continue;}
-          const random=seeded((Math.round(seat.x*31+seat.z*17)>>>0)||1);
+        diners=[];patioSeats=diningMesh.seats;
+        for(const seat of patioSeats){
+          const {baseX:x,baseZ:z}=seat,id='patio/'+x+','+z,previous=lastDiners.get(id);
+          if(previous){previous.seat=seat;diners.push(previous);continue;}
+          const random=seeded((Math.round(x*31+z*17)>>>0)||1);
           if(random()>.55)continue;
           const look=dress('casual',random,demographics.tracts?demographics.tonesAt(seat.x,seat.z,.5):null);
           look.kit &= KIT.longHair|KIT.shortSleeves|KIT.woman;
@@ -4493,11 +4497,13 @@ function nearestSeat(){
   }else {
     for(const seat of props?.seats||[])consider(seat);
     for(const seat of patioSeats){
+      if(seat.moving || seat.tipped)continue;
       if(Math.abs(seat.x-p.x)>best||Math.abs(seat.z-p.z)>best)continue;
-      if(sim.bystanders.some(d=>d.sitting && !(d.absentUntil>sim.elapsed) && d.x===seat.x && d.z===seat.z))continue;
+      if(sim.bystanders.some(d=>d.sitting && d.seat===seat && !(d.absentUntil>sim.elapsed)))continue;
       const sin=Math.sin(seat.heading), cos=Math.cos(seat.heading);
       const local=pt=>({a:(pt.x-seat.x)*cos-(pt.z-seat.z)*sin,b:(pt.x-seat.x)*sin+(pt.z-seat.z)*cos});
-      consider(seat,(from,to)=>!crossesFixture(local(from),local(to),{a:0,b:.58,w:.62,d:.62},.06));
+      const table={...local(seat.table),w:.62,d:.62};
+      consider(seat,(from,to)=>!crossesFixture(local(from),local(to),table,.06));
     }
   }
   return choice;
@@ -4954,7 +4960,7 @@ async function boot() {
   shedMesh=createShedMesh({scene,heightAt:groundHeight,physics:sim.streetObjects});
   trashMesh=createTrashMesh({scene,physics:sim.streetObjects,heightAt:pavingHeight});
   fetch('./collection.bin').then(response=>response.ok?response.arrayBuffer():null).then(buffer=>{collection=createCollection(buffer);frontsFor=null;}).catch(()=>{});
-  diningMesh=createDiningMesh({scene,heightAt:pavingHeight});standMesh=createStandMesh({scene,heightAt:groundHeight});
+  diningMesh=createDiningMesh({scene,heightAt:pavingHeight,physics:sim.streetObjects});standMesh=createStandMesh({scene,heightAt:groundHeight});
   loadData('dining.json').then(data=>{dining=createDining(data);frontsFor=null;}).catch(()=>{});
   boardMesh=createSkateboard();scene.add(boardMesh);
   bikeDocks=createBikeDocks({scene,heightAt:pavingHeight});

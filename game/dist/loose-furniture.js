@@ -5,6 +5,7 @@ const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const models={
   chair:{kg:6.8,drag:3.6,tip:2.45,rebound:.23,spin:1.21},
   'cafe-table':{kg:22,drag:4.65,tip:4.28,rebound:.14,spin:.63},
+  'patio-planter':{kg:88,drag:5.1,tip:8,rebound:.068,spin:.32},
   sandwichboard:{kg:9,drag:3.7,tip:2.72,rebound:.09,spin:1}
 };
 
@@ -16,6 +17,7 @@ export function pushFurniture(body,actor,vx,vz,nx,nz,vehicle,time){
   const model=models[body.kind],p=body.pose || {dx:0,dz:0,lift:0,tilt:0,air:0,vy:0,spin:0,yaw:0,twist:0};
   const relativeX=vx-(p.vx||0),relativeZ=vz-(p.vz||0);
   const closing=relativeX*nx+relativeZ*nz;
+  if(body.half && !vehicle && !actor.transfer)return null;
   const overrun=vehicle && Math.hypot(vx,vz)>2.54;
   if(!overrun && closing < (vehicle ? .105:.23))return null;
   const kg=actor.mass || (vehicle?actor.identity?.performance?.kg||1550:79);
@@ -36,13 +38,16 @@ export function pushFurniture(body,actor,vx,vz,nx,nz,vehicle,time){
   const limit=Math.max(1,Math.hypot(p.vx,p.vz)/10.3);
   p.vx/=limit;p.vz/=limit;
   p.twist=clamp((p.twist||0)+moment*model.spin,-8,8);
-  if(p.tilt<.22){
+  if(p.tilt<.22 && (!actor.transfer || !p.restTilt)){
     p.nx=nx;p.nz=nz;
-    p.restTilt=launch>model.tip || overrun && closing>model.tip*.45?Math.PI/2:0;
+    p.restTilt=launch>model.tip || overrun && !body.half && closing>model.tip*.45?Math.PI/2:0;
     p.spin=p.restTilt?Math.min(11,2.8+launch*.59):0;
   }
   if(launch>model.tip)p.vy=Math.max(p.vy||0,Math.min(2.23,(launch-model.tip)*.21));
   p.settled=false;
+  // A heavy box will stay under pressure from the bumper after the
+  // first impact, even if it hits a second object almost immediately.
+  if(overrun && body.half && launch>1.5)body.pushedBy=actor.id;
   if(!actor.transfer){
     p.actor=actor.id??'player';
     p.clearAt=time+(overrun?clamp(6.2/Math.max(1,Math.hypot(vx,vz))+.55,.81,2.93):.125);
@@ -66,8 +71,12 @@ export function stepFurniture(body,dt,contact,heightAt,transfer){
   let dx=p.dx+p.vx*dt,dz=p.dz+p.vz*dt;
   const x=body.x+dx,z=body.z+dz,r=body.radius;
   const y=body.y+p.lift,reach=Math.sin(tilt)*body.height;
-  const hit=body.loaded && (contact(x,z,r,y) ||
+  let hit=body.loaded && (contact(x,z,r,y) ||
     (reach>r*.4 && contact(x+p.nx*reach,z+p.nz*reach,r,y+Math.cos(tilt)*body.height)));
+  if(body.half && body.loaded && !hit){
+    const ax=body.half*body.tx,az=body.half*body.tz;
+    hit=contact(x+ax,z+az,r,y) || contact(x-ax,z-az,r,y);
+  }
   if(hit){
     const other=hit.body;
     const shifting=models[other?.kind] && (transfer(hit,p,model.kg) ||

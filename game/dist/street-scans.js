@@ -71,6 +71,11 @@ export function createStreetScans({ scene = null, physics = null, base = new URL
         if(node.material.name==='standing_chalkboard_01_board')paintSlate(geometry,node.material);
         const mesh = new THREE.InstancedMesh(geometry, node.material, EACH);
         mesh.name = 'Scanned ' + name; mesh.count = 0; mesh.castShadow = true; mesh.receiveShadow = true; streetShadows(mesh);
+        if(name==='outdoor_table_chair_set_01'){
+          geometry.computeBoundingBox();
+          mesh.userData.fixture=node.name.endsWith('_table')?'cafe-table':'chair';
+          mesh.userData.part=node.name.slice(name.length+1);
+        }
         group.add(mesh); parts.push(mesh);
       });
       const box = new THREE.Box3().setFromObject(gltf.scene);
@@ -94,17 +99,32 @@ export function createStreetScans({ scene = null, physics = null, base = new URL
       const center=box.getCenter(new THREE.Vector3()).applyMatrix4(matrix);
       const long=Math.max(extent.x,extent.z),radius=Math.min(extent.x,extent.z)/2;
       const along=turn+(extent.x>extent.z?Math.PI/2:0);
-      const kind=name==='trashbag'?'bag':name==='metal_trash_can'?'basket':'street-scan';
+      const kind=name==='trashbag'?'bag':name==='metal_trash_can'?'basket':
+        name==='standing_chalkboard_01'?'sandwichboard':'street-scan';
       const body={kind,id:name+':'+[x,y,z].map(v=>Math.round(v*100)).join(','),
         x:center.x,y,z:center.z,height:extent.y,radius,half:long/2-radius,
         tx:Math.sin(along),tz:Math.cos(along),fixed:kind==='street-scan'};
       if(kind!=='bag' && !fitsFrontage(edge,body))return false;
       if(blocksApproach(laidFronts,body.x,body.z,radius,body.half,body.tx,body.tz))return false;
-      if(physics && !body.fixed){
-        const draw=model.parts.map(mesh=>propInstance(mesh,model.count,body,matrix));
-        body.draw=pose=>{for(const update of draw)update(pose);};
+      // Keep the whole set clear of the doorway on placement but give
+      // each chair and table its own origin, momentum and persistent ID.
+      if(physics && name==='outdoor_table_chair_set_01'){
+        for(const mesh of model.parts){
+          const kind=mesh.userData.fixture,box=mesh.geometry.boundingBox;
+          const centre=box.getCenter(new THREE.Vector3()).applyMatrix4(matrix);
+          const piece={id:body.id+'/'+mesh.userData.part,kind,x:centre.x,y,z:centre.z,
+            height:(box.max.y-box.min.y)*size,radius:(kind==='chair' ? .203:.27)*size};
+          piece.draw=propInstance(mesh,model.count,piece,matrix);
+          bodies.push(piece);
+        }
+      }else if(physics){
+        if(!body.fixed){
+          if(kind==='sandwichboard'){body.half=0;body.radius=Math.min(.254*size,long*.43);}
+          const draw=model.parts.map(mesh=>propInstance(mesh,model.count,body,matrix));
+          body.draw=pose=>{for(const update of draw)update(pose);};
+        }
+        bodies.push(body);
       }
-      if(physics)bodies.push(body);
     }
     for (const part of model.parts) {
       part.setMatrixAt(model.count, matrix);
