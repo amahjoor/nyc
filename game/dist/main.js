@@ -2184,8 +2184,11 @@ function showPlayer(dt,p,floor,eyeView,riding) {
   const visibleOnFoot=!p.water && !sim.seat && !sim.shopping.payment && !phoneHand?.amount &&
     (striking || p.armed || !(pizzaShift?.carry || pizzaShift?.gesture || courierBag(sim.mission) || p.carry));
   ownBody=eyeView && p.mode==='walk' && Boolean(ending || arrest>.2 || visibleOnFoot);
-  playerBody.setFirstPerson(ownBody ? camera : null);
-  mesh.visible=!atmTerminal?.active && Boolean(ownBody || ((p.mode==='walk'||skating||riding||driving)&&!eyeView));
+  // Keep the seated arms, legs and the wheel grip in the driver's
+  // view. The same eye-camera mask already hides the head on foot.
+  const seatedBody=eyeView && driving && !ending && !phoneHand?.amount;
+  playerBody.setFirstPerson(ownBody || seatedBody ? camera : null);
+  mesh.visible=!atmTerminal?.active && Boolean(ownBody || seatedBody || ((p.mode==='walk'||skating||riding||driving)&&!eyeView));
   // What the simulation has just begun is begun here too: a swing, a kick, a vault, a hand to a car door.
   const take=sim.room && !sim.seat && sim.doorway?.take;
   if(p.swing>0 && (sim.meleeAction!==playerSeen.action || p.swing>playerSeen.swing+.1))animator.punch(Math.abs(p.speed)>1.2,p.swingClip);
@@ -3432,7 +3435,7 @@ function updateFirstPerson(look,vertical,dt,onPitch){
   if(lookBackProgress>0 && p.mode==='walk')walkingLookBackYaw=yaw;
   const aimZoom=!ending && !(sim.police?.arrest>.2) && focusedAim();
   eyeFocus=ending?0:THREE.MathUtils.damp(eyeFocus,Number(aimZoom),15,dt);
-  camera.near=.07;camera.fov=THREE.MathUtils.lerp(70,54,eyeFocus);camera.updateProjectionMatrix();
+  camera.near=driving ? .046 : .07;camera.fov=THREE.MathUtils.lerp(driving ? 76 : 70,54,eyeFocus);camera.updateProjectionMatrix();
   chaseHeight=null;chaseEyeOffset=null;snapChase=true;
 }
 

@@ -32,8 +32,14 @@ export function placeDriverCamera(camera, carMesh, turn, pitch, seat, duck=0,hei
   const profile=driver.userData.cabin;
   const drop=profile?seatDrop(profile,height,seat?.along<0):0;
   const eye=profile ? .56+(drop+height*.371)/driver.scale.y:1.18;
-  cabinSeatPoint(driver, seat, camera.position.set(.1*duck,eye-.28*duck,-.015+.09*duck));
+  // Lean away from the headrest to look over a shoulder or down
+  // at the controls. Keep the wheel in peripheral vision at rest.
+  const behind=seat ? 0 : Math.max(0,-Math.cos(turn));
+  const lean=seat ? 0 : Math.min(1,Math.max(behind,Math.sin(pitch)*1.45,Math.abs(Math.sin(turn))*.72));
+  const back=seat ? .015 : .085-.155*lean;
+  cabinSeatPoint(driver,seat,camera.position.set(.1*duck-.235*behind,eye-.28*duck,-back+.09*duck));
   driver.getWorldQuaternion(camera.quaternion);
-  camera.quaternion.multiply(look.setFromEuler(angles.set(-pitch, Math.PI + turn, 0, 'YXZ')));
+  const dip=seat ? 0 : .095*Math.max(0,1-Math.abs(pitch))*Math.max(0,Math.cos(turn));
+  camera.quaternion.multiply(look.setFromEuler(angles.set(-pitch-dip,Math.PI+turn,0,'YXZ')));
 }
 const look = new THREE.Quaternion(), angles = new THREE.Euler();

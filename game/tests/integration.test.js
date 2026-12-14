@@ -1672,8 +1672,11 @@ test('View cycles the camera to the driver seat in the same car model',async()=>
     const cycle=()=>{pad.buttons[8].pressed=true;app.frames();pad.buttons[8].pressed=false;app.frames();};
     cycle();cycle();
     assert.equal(app.state().firstPersonView,true);
+    const game=app.window.nycGame;
+    await app.until(()=>game.playerBody,'the seated driver model loads');
     app.key('KeyF');app.key('KeyF',false);app.frames();
     const sim=app.simulation(), scene=app.renderState().scene;
+    assert.ok(game.playerBody.mesh.visible,'keep the posed body in the seat during the eye draw');
     assert.equal(sim.player.mode,'drive');
     const car=sim.vehicle, exterior=scene.children.find(mesh=>mesh.userData.chassis&&Math.hypot(mesh.position.x-car.x,mesh.position.z-car.z)<.01);
     assert.ok(exterior);assert.equal(exterior.visible,true);assert.equal(exterior.userData.detail.driver.visible,false);

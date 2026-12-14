@@ -56,6 +56,14 @@ test('the seat camera looks through the fitted windshield through damage, repair
     }
     update();
     const clear = pane.material;
+    const driver=mesh.userData.detail.driver;
+    const atRest=driver.worldToLocal(camera.position.clone());
+    placeDriverCamera(camera,mesh,0,.86);
+    const lowered=driver.worldToLocal(camera.position.clone());
+    assert.ok(lowered.z>atRest.z+.08,'lean past the jacket to see the controls');
+    placeDriverCamera(camera,mesh,Math.PI,0);
+    assert.ok(driver.worldToLocal(camera.position.clone()).x<-.17,'the view clears the driver headrest');
+    update();
     const ray = new THREE.Raycaster(camera.position, camera.getWorldDirection(new THREE.Vector3()));
     assert.ok(ray.intersectObject(pane).length, 'the driver looks through the actual windshield');
     impactVehicle(car, 16, 0, -1, 2);
