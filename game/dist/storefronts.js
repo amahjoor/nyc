@@ -17,7 +17,7 @@ import { drawDisplayMarks } from './window-display.js';
 import { punMode } from './business-puns.js';
 import { isOpen, signFor, brandKey, placeName } from './places.js';
 import { bankIdentity, drawBankName } from './bank.js';
-import { roomPoint } from './room.js';
+import { cornerFront, roomPoint } from './room.js';
 import { buildRoom } from './interiors.js';
 import { planShopEntrance, treadHeight } from './shop-entrance.js';
 import { buildShopSteps } from './shop-steps.js';
@@ -356,14 +356,9 @@ export function createStorefronts({ createCanvas = () => document.createElement(
         // The map is laid on whole metres, so a texel is always the same square of ground.
         const originX = Math.round(focus.x) - MAP_SPAN / 2, originZ = Math.round(focus.z) - MAP_SPAN / 2;
         faces = [...shown]; faceRows = new Map();
-        for (const front of shown) for (const { side, length } of front.returns || []) {
+        for (const front of shown) for (const edge of front.returns || []) {
           if (faces.length >= TABLE_ROWS - 1) break;
-          const half = Math.min(9, front.width) / 2;
-          const skew = front.skew || 0, scale = Math.hypot(1,skew);
-          const [x,z] = roomPoint(front,side * half,length / 2);
-          faces.push({ ...front, x, z, side, width: length * scale,
-            nx: side * (front.tx + skew * front.nx) / scale, nz: side * (front.tz + skew * front.nz) / scale,
-            tx: (-front.nx + skew * front.tx) / scale, tz: (-front.nz + skew * front.tz) / scale });
+          faces.push(cornerFront(front, edge));
         }
         faces.forEach((face, i) => {
           if (!faceRows.has(face.place.id)) faceRows.set(face.place.id, []);

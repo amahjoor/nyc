@@ -9,6 +9,18 @@ export const WINDOW_SILL = .64, WINDOW_HEAD = 2.27;
 /** Where a point of the room is in the world: (a, b) to [x, z]. */
 export const roomPoint = (room, a, b) => [room.x + room.tx * (a + (room.skew || 0) * b) - room.nx * b, room.z + room.tz * (a + (room.skew || 0) * b) - room.nz * b];
 
+/** Measure a corner shop's return as another wall in street coordinates.
+ * The sign, furnished glass and projected facade fittings all use this span.
+ */
+export function cornerFront(front, {side, length}) {
+  const half = Math.min(9, front.width) / 2;
+  const skew = front.skew || 0, scale = Math.hypot(1, skew);
+  const [x, z] = roomPoint(front, side * half, length / 2);
+  return { ...front, x, z, side, width: length * scale,
+    nx: side * (front.tx + skew * front.nx) / scale, nz: side * (front.tz + skew * front.nz) / scale,
+    tx: (-front.nx + skew * front.tx) / scale, tz: (-front.nz + skew * front.tz) / scale };
+}
+
 /**
  * Move someone of `radius` about the room: from (a, b) by (da, db), kept
  * within the walls and out of the furniture. `out` is true when they have

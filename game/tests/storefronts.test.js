@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { cornerFront, roomPoint } from '../dist/room.js';
 import { DISPLAYS } from '../dist/window-display.js';
 import assert from 'node:assert/strict';
 import * as THREE from '../dist/vendor/three.module.min.js';
@@ -235,6 +236,19 @@ test('Bank of America and Chase have full-colour fascia signs before optional lo
   assert.deepEqual([1,2,3].map(row=>table[row*stride+15]>=LOGO_TRIM),[true,true,false]);
   assert.ok(surface.drawn.some(item=>item.text==='Bank of America') && surface.drawn.some(item=>item.text==='CHASE'));
   store.dispose();
+});
+
+test('corner measurements meet the room on a skewed return at both ends', () => {
+  for (const skew of [-.25, 0, .31]) for (const side of [-1, 1]) {
+    const front = {x:17, z:-2, tx:.6, tz:.8, nx:.8, nz:-.6, width:14, skew};
+    const ret = cornerFront(front, {side, length:6});
+    assert.ok(Math.abs(ret.nx * ret.tx + ret.nz * ret.tz) < 1e-7);
+    assert.ok(Math.abs(Math.hypot(ret.nx, ret.nz) - 1) < 1e-7);
+    for (const end of [-1, 1]) {
+      const [x, z] = roomPoint(front, side * 4.5, end === -1 ? 0 : 6);
+      assert.ok(Math.hypot(x - ret.x - end * ret.tx * ret.width / 2, z - ret.z - end * ret.tz * ret.width / 2) < 1e-7);
+    }
+  }
 });
 
 test('a corner carries one tenant and one room around both street faces', () => {
