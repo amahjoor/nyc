@@ -732,6 +732,34 @@ test('getting into a kerbside car makes it an ordinary car at once', () => {
   assert.equal(car._kerb, false, 'so it is drawn and simulated as the player\'s car from this frame');
 });
 
+test('stopped cars share contact between ticks but refreshed terrain and player support still take effect', () => {
+  let samples=0, rise=0;
+  const sim=new Simulation(city({sampleSurface:(x,z)=>{samples++;return {elevation:x*.03+z*.02+rise};}}));
+  const cars=sim.cars=Array.from({length:24},(_,id)=>({id:'standing'+id,x:id,z:10,angle:0,parked:true,
+    identity:{asset:{wheels:{x:.8,front:1.25,rear:-1.25}}}}));
+  sim.updateGrounding();
+  const car=cars[3];
+  samples=0;
+  for(let i=0;i<24;i++)sim.updateGrounding(true);
+  assert.equal(samples,24*(5+1),'one refresh for each car plus the player on foot every step');
+  car.x+=.1;
+  sim.updateGrounding(true);
+  assert.ok(Math.abs(car.y-(car.x*.03+.2))<1e-5);
+  const wheels=car.wheelHeights;
+  car.angle=.5;
+  sim.updateGrounding(true);
+  assert.notDeepEqual(wheels,car.wheelHeights);
+  sim.player.standing={id:car.id};
+  for(let i=0;i<3;i++){
+    rise+=.35;sim.updateGrounding(true);
+    assert.ok(Math.abs(car.y-(car.x*.03+.2+rise))<1e-5);
+  }
+  sim.player.standing=null;
+  rise=3;
+  sim.updateGrounding();
+  for(const c of cars)assert.ok(Math.abs(c.y-(c.x*.03+.2+rise))<1e-5);
+});
+
 test('standing kerbside cars are re-seated on the ground a few at a time', () => {
   let samples = 0;
   const sim = new Simulation(city({ sampleSurface: (x, z) => { samples++; return { elevation: x * .01 }; } }));

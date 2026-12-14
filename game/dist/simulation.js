@@ -1095,17 +1095,27 @@ export class Simulation {
     this.updateGrounding();
   }
 
-  updateGrounding() {
+  updateGrounding(fixedStep = false) {
     // Reuse the same sampled surface as the renderer. Four wheel contact
     // points establish the support plane while suspension remains visual.
     const due = this._kerbTurn = ((this._kerbTurn || 0) + 1) % KERB_GROUNDING_TURNS;
     const turn = this._trafficTurn = ((this._trafficTurn || 0) + 1) % TRAFFIC_GROUNDING_TURNS;
-    let kerbside = 0, traffic = 0;
+    let kerbside = 0, traffic = 0, slot = -1;
     for (const car of this.cars) {
+      slot++;
+      const occupied = car.controlled || car.id === this.player.vehicleId || car.id === this.player.standing?.id;
       // Kerbside cars take turns, so streaming terrain still reaches each one.
-      if (car._kerb && Number.isFinite(car.y) && kerbside++ % KERB_GROUNDING_TURNS !== due) continue;
+      if (car._kerb && !occupied && Number.isFinite(car.y) && kerbside++ % KERB_GROUNDING_TURNS !== due) continue;
       // So does traffic too far from the player for a centimetre to show.
-      if (car._edge && !car.controlled && Number.isFinite(car.y) && traffic++ % TRAFFIC_GROUNDING_TURNS !== turn && distance(car, this.player) > TRAFFIC_GROUNDED_WITHIN) continue;
+      if (car._edge && !occupied && Number.isFinite(car.y) && traffic++ % TRAFFIC_GROUNDING_TURNS !== turn &&
+          (car.x-this.player.x)**2 + (car.z-this.player.z)**2 > TRAFFIC_GROUNDED_WITHIN**2) continue;
+      // A stopped car at a red light does not need five identical terrain
+      // queries 120 times a second. Keep the staggered refresh for streaming,
+      // and resample immediately for explicit requests or changes of support.
+      const contact = car._groundContact;
+      if (fixedStep && !occupied && !car._kerb && !car.transportId && slot % KERB_GROUNDING_TURNS !== due &&
+          contact && car.x === contact.x && car.z === contact.z && car.angle === contact.angle &&
+          car.y === contact.y && car._edge === contact.edge && car.identity === contact.identity) continue;
       const sin = Math.sin(car.angle), cos = Math.cos(car.angle);
       // A new or teleported actor has no previous level. Its first sample is
       // ground-only; carrying an old Y could capture an unrelated overpass.
@@ -1144,6 +1154,11 @@ export class Simulation {
       car.y = (fl + fr + rl + rr) / 4;
       car.pitch = -Math.atan2((fl + fr - rl - rr) / 2, axle.front - axle.rear);
       car.roll = Math.atan2((fr + rr - fl - rl) / 2, axle.x * 2);
+      if (!car._kerb) {
+        const patch = car._groundContact ??= {};
+        patch.x = car.x; patch.z = car.z; patch.angle = car.angle; patch.y = car.y;
+        patch.edge = car._edge; patch.identity = car.identity;
+      }
     }
     if (this.player.inPickup || this.player.mode==='walk' && this.player.water || this.player.mode === 'transport' || this.subway || this.busPassenger || this.room || this.seat) return;
     const vehicle = this.player.vehicleId && this.cars.find(car => car.id === this.player.vehicleId);
@@ -2131,7 +2146,7 @@ export class Simulation {
       }
       this._hitPeople(car);
     }
-    this.updateGrounding();
+    this.updateGrounding(true);
     if(!this.onlineReplica || this.heat || this.police.calls.length)this.police.update(dt);
     this._updateMission(dt,Boolean(this.subway));
     if (this.health <= 0 && !this.ending) {
