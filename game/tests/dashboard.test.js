@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from '../dist/vendor/three.module.min.js';
-import {createCar} from '../dist/world.js';
+import {createCar,createParkedCars} from '../dist/world.js';
 import {designFor} from '../dist/vehicle-designs.js';
 import {generateVehicle} from '../dist/vehicle-generator.js';
 import {cluster,consoleFace} from '../dist/car-interior.js';
@@ -41,6 +41,22 @@ test('the trim clears both displays and the demister meets the lower glass on sh
         ray.set(camera.position,v.normalize());
         assert.equal(ray.intersectObject(cabin,false).length,0,name+' trim across the display');
       }
+    }
+  }
+});
+
+test('a short pickup keeps both the seats and parcel shelf out of the open bed',()=>{
+  for(const year of [1995,2021]){
+    const model=generateVehicle(designFor('Ford','Ranger',year,'pickup'));
+    const single=year===1995;
+    const cabin=createCar({model,shape:'pickup'}).userData.detail.steeringWheel.parent;
+    const lot=createParkedCars({capacity:2,library:{forCar:()=>model}});
+    lot.update([{_kerb:true,type:'sedan',shape:'pickup',id:1,x:0,z:0,y:0,angle:0}]);
+    const parked=lot.group.getObjectByName('Parked '+cabin.name);
+    assert.equal(parked.count,1);
+    for(const {geometry} of [cabin,parked]){
+      geometry.computeBoundingBox();
+      assert.equal(geometry.boundingBox.min.z>-.5,single);
     }
   }
 });

@@ -514,12 +514,13 @@ function createCarSet({ name, label, capacity, lit, select, library }) {
   farRims.setColorAt(0, new THREE.Color(1, 1, 1));
   const faces = new Map(Object.entries(RIMS).map(([pattern, geometry]) => [geometry, new THREE.Color(RIM_FACES[pattern] ?? 0xb1bac1)]));
   const wasFar = new WeakMap();
-  const interiorBatch = occupant => {
-    const template = cabinMesh(occupant, true), mesh = new THREE.InstancedMesh(template.geometry, template.material, capacity);
+  const interiorBatch = (occupant,singleCab=false) => {
+    const template = cabinMesh(occupant,true,'modern',singleCab), mesh = new THREE.InstancedMesh(template.geometry, template.material, capacity);
     mesh.name = `${label} ${template.name}`;
     mesh.receiveShadow = true; add(mesh); return mesh;
   };
   const cabins = interiorBatch(-1), drivers = new Map();
+  let singleCabs=null;
   const FIELDS = 14, seen = new Float64Array(capacity * FIELDS), pose = new Float64Array(FIELDS);
   const matrix = new THREE.Matrix4(), interiorMatrix = new THREE.Matrix4(), position = new THREE.Vector3(), quaternion = new THREE.Quaternion(), euler = new THREE.Euler(0, 0, 0, 'YXZ'), one = new THREE.Vector3(1, 1, 1), color = new THREE.Color();
   const visibleCars = [], ids = [], looks = [], colors = [], worn = [], shod = [], wheelScale = new THREE.Vector3();
@@ -604,7 +605,9 @@ function createCarSet({ name, label, capacity, lit, select, library }) {
       for (const driver of drivers.values()) driver.count = 0;
       for (const mesh of rims.values()) mesh.count = 0;
       plates.begin();
-      let wheel = 0, slot = 0, farWheel = 0, cabin = 0;
+      let wheel = 0, slot = 0, farWheel = 0;
+      cabins.count=0;
+      if(singleCabs)singleCabs.count=0;
       for (const car of visibleCars) {
         if(culled[slot]){looks[slot++].idle=0;continue;}
         const item = looks[slot], i = item.used++, axle = item.wheels;
@@ -614,7 +617,10 @@ function createCarSet({ name, label, capacity, lit, select, library }) {
         matrix.compose(position, quaternion, one); item.body.setMatrixAt(i, matrix);
         plates.add(matrix, item.built, plateFor(car));
         const far = seen[o + 12] === 1;
-        if (!far) cabins.setMatrixAt(cabin++, interiorMatrix.multiplyMatrices(matrix, item.cabin));
+        if(!far){
+          const batch=item.built.layout?.singleCab ? (singleCabs??=interiorBatch(-1,true)) : cabins;
+          batch.setMatrixAt(batch.count++,interiorMatrix.multiplyMatrices(matrix,item.cabin));
+        }
         item.indicators.setXY(i,seen[o+11],seen[o+13]);
         const occupant = seen[o + 10];
         if (occupant >= 0) {
@@ -651,7 +657,7 @@ function createCarSet({ name, label, capacity, lit, select, library }) {
           styles.delete(key); removeStyle(item);
         }
       }
-      cabins.count = cabin; cabins.visible = cabin > 0; cabins.instanceMatrix.needsUpdate = true;
+      for(const batch of [cabins,singleCabs])if(batch){batch.visible=batch.count>0;batch.instanceMatrix.needsUpdate=true;}
       for (const mesh of [farTyres, farRims]) { mesh.count = farWheel; mesh.visible = farWheel > 0; mesh.instanceMatrix.needsUpdate = true; }
       farRims.instanceColor.needsUpdate = true;
       for (const driver of drivers.values()) { driver.visible = driver.count > 0; driver.instanceMatrix.needsUpdate = true; }
@@ -731,8 +737,8 @@ function steeringWheel(trim){
   return wheelTemplates.get(trim).clone();
 }
 
-function cabinMesh(occupant = -1, distant = false, trim='modern') {
-  const key = [occupant,distant,trim].join(':');
+function cabinMesh(occupant = -1, distant = false, trim='modern',singleCab=false) {
+  const key = [occupant,distant,trim,singleCab].join(':');
   if (interiors.has(key)) return interiors.get(key).clone();
   const batch = new Batches(), group = new THREE.Group(), matrix = new THREE.Matrix4();
   // The same upholstery near and far: a seat does not change its shape as the car drives off.
@@ -744,18 +750,18 @@ function cabinMesh(occupant = -1, distant = false, trim='modern') {
   if (occupant < 0) {
     // The dashboard underside, parcel shelf and door liners keep daylight
     // from showing through below the belt line when a window is missing.
-    batch.box(upholstery,0,.68,-.99,1.42,.15,.55,0x2b2c30);
+    if(!singleCab)batch.box(upholstery,0,.68,-.99,1.42,.15,.55,0x2b2c30);
     batch.box(upholstery,0,.65,.67,1.55,.35,.27,0x22262a);
     for (const x of [-.39,.39]) {
       pad(x,.49,0,.27,.105,.3,0x49484a);
       pad(x,.72,-.19,.255,.32,.087,0x3a3a3c,-.14);
       pad(x,.74,-.13,.19,.25,.05,0x545256,-.14);
       pad(x,1.04,-.22,.133,.102,.067,0x424246);
-      pad(x,.81,-.92,.13,.10,.07,0x36383b);
+      if(!singleCab)pad(x,.81,-.92,.13,.10,.07,0x36383b);
     }
-    pad(0,.65,-.92,.73,.23,.12,0x38393c);
-    pad(0,.57,-.90,.78,.24,.12,0x37373b,-.12);
-    batch.box(upholstery,0,.27,-.14,1.58,.14,1.98,0x252326);
+    if(!singleCab)pad(0,.65,-.92,.73,.23,.12,0x38393c);
+    if(!singleCab)pad(0,.57,-.90,.78,.24,.12,0x37373b,-.12);
+    batch.box(upholstery,0,.27,singleCab?.22:-.14,1.58,.14,singleCab?1.26:1.98,0x252326);
     if(distant){
       pad(0,.86,.59,.82,.14,.24,0x282a2c);
       batch.box(upholstery,0,.83,.47,1.47,.021,.052,0x747778);
@@ -786,7 +792,7 @@ function cabinMesh(occupant = -1, distant = false, trim='modern') {
   }
   batch.finish(group,false);
   const mesh = group.children[0]; mesh.removeFromParent();
-  mesh.name = occupant < 0 ? 'Cabin upholstery' : 'Seated driver';
+  mesh.name = occupant < 0 ? singleCab ? 'Single cab upholstery' : 'Cabin upholstery' : 'Seated driver';
   interiors.set(key,mesh); return mesh.clone();
 }
 
@@ -825,7 +831,7 @@ export function createCar({ unit = 'patrol', type = 'sedan', color: tint = 0xbcc
   detail.bay.position.set(0,detail.height*.40,detail.hood.position.z+detail.bay.scale.z*.40);
   detail.bay.visible = false; chassis.add(detail.bay);
   const trim=detail.trim=trimFor(model,shape);
-  const cabin = cabinMesh(-1,false,trim), driver = detail.driver = cabinMesh(driverLook(seed,type,unit));
+  const cabin = cabinMesh(-1,false,trim,built.layout?.singleCab), driver = detail.driver = cabinMesh(driverLook(seed,type,unit));
   detail.steeringWheel = steeringWheel(trim);
   detail.steeringWheel.position.set(.39,.86,.28);
   detail.steeringWheel.rotation.x = .38;
