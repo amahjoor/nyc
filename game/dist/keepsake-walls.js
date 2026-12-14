@@ -67,3 +67,24 @@ export function keepsakeFloor(g,room){
   g.fillText('N E W   Y O R K',w*50,55.2,(size-.2)*100);
   g.restore();
 }
+
+// Flat files and case goods meet the floor across their full footprint.
+// A trestle, open table or wire stand only touches at its feet.
+export function giftShadow(shadow,x,{shape,b,w,d,batch}){
+  if(shape==='easel'){
+    shadow(x,b,.663,.511,.346,.256);
+    shadow(x,b+.37,.061,.061,.078,.741);
+    for(const s of [-1,1])shadow(x+s*w*.432,b-.321,.051,.057,.087,.781);
+  }else if(shape==='cardWheel'){
+    shadow(x,b,.412,.412,.282,.291);
+    shadow(x,b,.462,.462,.131,.736);
+  }else if(['printBin','modelTable','workTable'].includes(shape)){
+    shadow(x,b,w-.089,d-.078,.321,.315);
+    for(const s of [-1,1])for(const k of [-1,1])
+      shadow(x+s*(w*.5-.126),b+k*(d*.5-.098),.063,.063,.115,.812);
+  }else if(shape==='galleryBay'){
+    if(batch%3===0)return false;
+    shadow(x,b,w-.066,d-.129,.239,.245);
+  }else return false;
+  return true;
+}

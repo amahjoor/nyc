@@ -9,7 +9,7 @@ const signs=[-1,1];
 function ticket(f,item,x,v,y,width=.237){
   f.box(x,v,width+.012,.013,width*.35+.009,y-.005,dark,5);
   const [kind,title]=item.name.split(' · ');
-  f.tickets.push({point:f.point,x,v:v+.007,y,width,heading:title?kind.toUpperCase():'NEW YORK  /  MODEL',
+  f.tickets.push({point:f.point,x,v:v+.007,y,width,heading:title?kind.toUpperCase():item.form==='pencils'?'STUDIO  /  COLOUR':'NEW YORK  /  MODEL',
     title:(title||kind)+'  $'+item.price});
 }
 
@@ -213,15 +213,18 @@ function gallery(f,t){
   const warm=t.batch%3===0;
   if(warm)lowBase(f,.596,true);
   const item=t.featured;
-  const tile=['frame','folio','card'].includes(item.form)?item.tile:(p.edition+t.batch*3)%16;
+  const tile=item.tile;
   const max=Math.min(w-.17,.86);
   const v=-d/2+.044;
   // Split the wall between a large print on wire and a changeable pair.
   if(t.batch%3===1 && w>1.045){
     const width=Math.min(.623,(w-.14)*.47);
+    // Pair a work for sale with a study outside the shop's current
+    // edition. The next featured work may be only one bay away.
+    const other=Array.from({length:16},(_,i)=>i).filter(id=>!p.items.some(item=>item.tile===id));
     for(const s of signs){
       const x=s*w*.236;
-      poster(f,x,v,1.316,width,(tile+(s===1?0:5))%16);
+      poster(f,x,v,1.316,width,s===1?tile:other[(t.batch+p.seed)%other.length]);
       f.rod([x,v-.014,1.316+width],[x,v-.014,2.365],.0037,steel);
     }
   }else{

@@ -1,4 +1,4 @@
-import {keepsakeFloor,keepsakeWall} from './keepsake-walls.js';
+import {keepsakeFloor,keepsakeWall,giftShadow} from './keepsake-walls.js';
 import {footwearWall,footwearFloor} from './footwear-walls.js';
 import {bookshopWall,bookshopFloor} from './bookshop-walls.js';
 import {provisionWall,provisionSide,provisionFloor} from './provision-signs.js';
@@ -146,6 +146,7 @@ function paintFloor(ctx, room, right, random) {
   for (const thing of room.things) {
     if (!thing.solid || thing.y > .5) continue;
     const x = width / 2 + right * thing.a, {w,d,b,shape}=thing;
+    if(finish.gift && giftShadow(shadow,x,thing))continue;
     if(shape==='floralIsland'){
       shadow(x,b,w-.17,d-.19,.375,.413);
       for(const s of [-1,1])for(const q of [-1,1])shadow(x+s*(w/2-.073),b+q*(d/2-.113),.082,.088,.132,.79);
