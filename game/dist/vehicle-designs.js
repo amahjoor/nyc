@@ -13,11 +13,76 @@ const BOXY = { screen: .4, cowlAft: .5, rearHeader: .12, glassRun: .07, rearDrop
 const FAST = { rearHeader: .8, glassRun: .62, rearDrop: .13 }, FASTBACK = { rearHeader: 1.3, deck: .3, deckK: .76, rearDrop: .08 };
 const ROUND = { lamp: 'round' }, TALL = { lamp: 'tall' }, BAR = { lamp: 'bar' }, BLOCK = { lamp: 'block' }, WRAP = { lamp: 'wrap' };
 
+// The shape changes that distinguish common generations in traffic.
+// Angles of lamps and grilles are measured from the nose/tail axis.
+// Keeping these with their size rows preserves alternate bodies for the
+// same registration and the taxi and patrol versions of the same model.
+const CRV17={
+  face:{grille:'hex',grilleHalf:29,grilleLow:.47,hexWide:[.62,1,.96],bars:2,lampIn:29,lamp:'projector',lampH:.092},
+  rear:{lamp:'tall',lampUp:.43,lampDrop:.048,strip:'chrome',exhaust:2},
+  rearHeader:.45,glassRun:.27,railKind:'silver',tumble:.76
+};
+const CRV23={
+  nose:.69,noseR:.28,noseW:.86,cowlAft:.56,faceRun:.053,bow:.048,tailR:.22,
+  face:{grille:'hex',grilleHalf:30,grilleLow:.3,hexWide:[.71,1,.94],hexMid:.78,bars:0,chrome:false,
+    lamp:'projector',lampIn:31,lampOut:60,lampH:.075,lampRise:.016,intakeTop:.18,intakeHalf:30},
+  rear:{lamp:'tall',lampUp:.45,lampH:.205,lampDrop:.045,strip:'gloss',exhaust:2}
+};
+const RAV4={
+  noseR:.25,noseW:.86,archTrim:true,tailW:.92,tailR:.23,bow:.105,flare:.039,tumble:.76,
+  face:{grille:'hex',grilleHalf:32,grilleTop:.86,grilleLow:.31,hexWide:[.64,1,.9],hexMid:.75,
+    bars:2,chrome:false,skid:true,lamp:'blade',lampRise:.054,lampIn:25,lampH:.093},
+  rear:{lamp:'blade',lampIn:18,lampH:.107,lampDrop:.082,rise:.06,grow:1.62,strip:'chrome',exhaust:2}
+};
+const ROGUE={
+  noseR:.29,noseW:.85,tailR:.26,faceRun:.06,tumble:.79,railKind:'silver',
+  face:{lamp:'split',grilleHalf:28,grilleLow:.16,grilleWide:[.56,1],frame:.034,bars:2,
+    lampIn:32,lampOut:65,lampH:.041,intake:false},
+  rear:{lamp:'hook',lampIn:22,lampOut:64,lampH:.14,lampDrop:.105,rise:.069,grow:1.57,exhaust:0}
+};
+const SIENNA={
+  noseR:.43,noseW:.75,cowlAft:.22,bow:.105,screen:.88,beltRise:.103,
+  face:{grille:'mouth',grilleHalf:21,chrome:false,mouthHalf:41,mouthTop:.73,mouthLow:.032,
+    lamp:'blade',lampIn:22,lampH:.08,lampRise:.057,bars:7},
+  rear:{lamp:'fin',lampIn:18,lampH:.096,lampDrop:.093,grow:1.98,rise:.035,strip:'gloss',exhaust:0}
+};
+const CIVIC16={
+  ...FASTBACK,beltRise:.085,noseW:.73,bow:.114,
+  face:{lamp:'projector',lampIn:23,lampOut:65,lampH:.13,chrome:false,intakeHalf:28,intakeTop:.46},
+  rear:{lamp:'hook',lampIn:20,lampOut:60,lampH:.197,grow:1.34,rise:.046,lampDrop:.065}
+};
+const ACCORD18={
+  ...FASTBACK,noseR:.35,noseW:.83,cowlAft:.57,
+  face:{grille:'trap',grilleLow:.14,grilleHalf:29,grilleWide:[.83,1],bars:5,
+    barKind:'trim',lamp:'projector',lampIn:29,lampH:.089,lampGrow:.61,intake:false,fog:false},
+  rear:{lamp:'hook',lampIn:14,lampH:.152,lampDrop:.047,rise:.016,strip:'chrome',exhaust:2}
+};
+const CAMRY18={
+  noseR:.44,noseW:.76,cowlAft:.47,bow:.114,tailR:.37,beltRise:.083,
+  face:{grille:'mouth',mouthHalf:43,mouthLow:.04,mouthTop:.695,grilleHalf:17,chrome:false,
+    lamp:'blade',lampIn:20,lampH:.115,lampRise:.079,bars:6},
+  rear:{lamp:'blade',lampIn:16,lampOut:67,lampDrop:.084,lampH:.126,rise:.069,grow:1.51,exhaust:2}
+};
+const MUSTANG15={
+  noseW:.86,noseR:.28,cowlAft:.8,hoodK:.586,bow:.046,tumble:.66,flare:.043,tailR:.23,
+  face:{lamp:'triple',lampIn:31,lampOut:59,lampH:.133,chrome:false,grille:'hex',
+    grilleHalf:29,grilleLow:.445,hexMid:.28,hexWide:[.8,1,.84],bars:0,fog:false,intakeTop:.29},
+  rear:{lamp:'triple',lampIn:19,lampOut:46,lampH:.186,exhaust:2,emblem:false}
+};
+const STINGRAY={
+  cowlAft:.31,screen:.91,hoodK:.49,faceRun:.135,nose:.44,noseLow:.215,clear:.133,
+  rearHeader:1.38,rearDrop:.059,deck:.52,deckK:.83,peak:.478,noseR:.61,noseW:.62,
+  bow:.149,tailR:.23,tailW:.91,flare:.052,tumble:.665,cladding:false,
+  face:{lamp:'blade',lampIn:31,lampOut:65,lampH:.089,lampRise:.112,
+    grille:'none',emblem:false,intake:true,intakeHalf:43,intakeTop:.457,chrome:false},
+  rear:{lamp:'pair',lampIn:16,lampOut:48,lampDrop:.084,lampH:.13,exhaust:2,strip:'gloss'}
+};
+
 const ROWS = [
   // Honda
-  ['Honda', 'CR-V', 'suv', [[1997, 2001, 4510, 1750, 1675, 2620, { ...BOXY, screen: .5, rear: TALL }], [2002, 2006, 4535, 1785, 1680, 2620, { rear: TALL }], [2007, 2011, 4520, 1820, 1680, 2620, { rear: TALL }], [2012, 2016, 4530, 1820, 1650, 2620, { rear: TALL }], [2017, 2022, 4590, 1855, 1680, 2660, { rear: TALL }], [2023, 2030, 4695, 1865, 1680, 2700, { rear: TALL, cowlAft: .56 }]]],
-  ['Honda', 'Accord', 'sedan', [[1994, 1997, 4675, 1780, 1400, 2715], [1998, 2002, 4795, 1785, 1445, 2715], [2003, 2007, 4815, 1815, 1450, 2740], [2008, 2012, 4930, 1845, 1475, 2800], [2013, 2017, 4860, 1850, 1465, 2775], [2018, 2022, 4880, 1860, 1450, 2830, FASTBACK], [2023, 2030, 4970, 1860, 1450, 2830, { ...FASTBACK, rear: BAR }]]],
-  ['Honda', 'Civic', 'sedan', [[1996, 2000, 4450, 1705, 1390, 2620], [2001, 2005, 4440, 1715, 1440, 2620], [2006, 2011, 4490, 1750, 1435, 2700, { screen: .95, cowlAft: .36 }], [2012, 2015, 4525, 1750, 1435, 2670, { screen: .9, cowlAft: .4 }], [2016, 2021, 4630, 1800, 1415, 2700, FASTBACK], [2022, 2030, 4675, 1800, 1415, 2735]]],
+  ['Honda', 'CR-V', 'suv', [[1997, 2001, 4510, 1750, 1675, 2620, { ...BOXY, screen: .5, rear: TALL }], [2002, 2006, 4535, 1785, 1680, 2620, { rear: TALL }], [2007, 2011, 4520, 1820, 1680, 2620, { rear: TALL }], [2012, 2016, 4530, 1820, 1650, 2620, { rear: TALL }], [2017, 2022, 4590, 1855, 1680, 2660, CRV17], [2023, 2030, 4695, 1865, 1680, 2700, CRV23]]],
+  ['Honda', 'Accord', 'sedan', [[1994, 1997, 4675, 1780, 1400, 2715], [1998, 2002, 4795, 1785, 1445, 2715], [2003, 2007, 4815, 1815, 1450, 2740], [2008, 2012, 4930, 1845, 1475, 2800], [2013, 2017, 4860, 1850, 1465, 2775], [2018, 2022, 4880, 1860, 1450, 2830, ACCORD18], [2023, 2030, 4970, 1860, 1450, 2830, { ...FASTBACK, rear: BAR }]]],
+  ['Honda', 'Civic', 'sedan', [[1996, 2000, 4450, 1705, 1390, 2620], [2001, 2005, 4440, 1715, 1440, 2620], [2006, 2011, 4490, 1750, 1435, 2700, { screen: .95, cowlAft: .36 }], [2012, 2015, 4525, 1750, 1435, 2670, { screen: .9, cowlAft: .4 }], [2016, 2021, 4630, 1800, 1415, 2700, CIVIC16], [2022, 2030, 4675, 1800, 1415, 2735]]],
   ['Honda', 'Pilot', 'suv', [[2003, 2008, 4775, 1965, 1790, 2700], [2009, 2015, 4850, 1995, 1845, 2775, BOXY], [2016, 2022, 4940, 1995, 1775, 2820], [2023, 2030, 5085, 1995, 1800, 2890, { screen: .55 }]]],
   ['Honda', 'Odyssey', 'minivan', [[1999, 2004, 5110, 1920, 1740, 3000], [2005, 2010, 5105, 1960, 1750, 3000], [2011, 2017, 5155, 2010, 1735, 3000], [2018, 2030, 5210, 1995, 1735, 3000]]],
   ['Honda', 'HR-V', 'suv', [[2016, 2022, 4295, 1770, 1605, 2610, { ...FAST, glassRun: .4, rearHeader: .55 }], [2023, 2030, 4570, 1840, 1620, 2655]]],
@@ -28,10 +93,10 @@ const ROWS = [
   ['Honda', 'Insight', 'sedan', [[2010, 2014, 4390, 1695, 1425, 2550, { shape: 'hatch', cowlAft: .25, screen: 1.0, rearHeader: .95, glassRun: .8, rearDrop: .18 }], [2019, 2022, 4665, 1820, 1410, 2700, FASTBACK]]],
   ['Honda', 'Prologue', 'suv', [[2024, 2030, 4875, 1990, 1645, 3095, { face: { grille: 'bar', chrome: false }, rear: WRAP }]]],
   // Toyota
-  ['Toyota', 'RAV4', 'suv', [[1996, 2000, 4115, 1695, 1650, 2410], [2001, 2005, 4195, 1735, 1680, 2490], [2006, 2012, 4600, 1815, 1685, 2660, { rear: BLOCK }], [2013, 2018, 4570, 1845, 1660, 2660], [2019, 2030, 4595, 1855, 1700, 2690, { noseR: .32, noseW: .84, archTrim: true }]]],
+  ['Toyota', 'RAV4', 'suv', [[1996, 2000, 4115, 1695, 1650, 2410], [2001, 2005, 4195, 1735, 1680, 2490], [2006, 2012, 4600, 1815, 1685, 2660, { rear: BLOCK }], [2013, 2018, 4570, 1845, 1660, 2660], [2019, 2030, 4595, 1855, 1700, 2690, RAV4]]],
   ['Toyota', 'RAV4 Prime (PHEV)', 'suv', [[2021, 2030, 4595, 1855, 1700, 2690, { noseR: .32, noseW: .84 }]]],
-  ['Toyota', 'Camry', 'sedan', [[1992, 1996, 4770, 1770, 1400, 2620], [1997, 2001, 4785, 1780, 1415, 2670], [2002, 2006, 4805, 1795, 1490, 2720], [2007, 2011, 4805, 1820, 1470, 2775], [2012, 2017, 4850, 1820, 1470, 2775], [2018, 2024, 4880, 1840, 1445, 2825], [2025, 2030, 4915, 1840, 1445, 2825]]],
-  ['Toyota', 'Sienna', 'minivan', [[1998, 2003, 4930, 1865, 1710, 2900], [2004, 2010, 5080, 1965, 1750, 3030], [2011, 2020, 5085, 1985, 1750, 3030], [2021, 2030, 5175, 1995, 1740, 3060]]],
+  ['Toyota', 'Camry', 'sedan', [[1992, 1996, 4770, 1770, 1400, 2620], [1997, 2001, 4785, 1780, 1415, 2670], [2002, 2006, 4805, 1795, 1490, 2720], [2007, 2011, 4805, 1820, 1470, 2775], [2012, 2017, 4850, 1820, 1470, 2775], [2018, 2024, 4880, 1840, 1445, 2825, CAMRY18], [2025, 2030, 4915, 1840, 1445, 2825]]],
+  ['Toyota', 'Sienna', 'minivan', [[1998, 2003, 4930, 1865, 1710, 2900], [2004, 2010, 5080, 1965, 1750, 3030], [2011, 2020, 5085, 1985, 1750, 3030], [2021, 2030, 5175, 1995, 1740, 3060, SIENNA]]],
   ['Toyota', 'Highlander', 'suv', [[2001, 2007, 4690, 1825, 1735, 2715], [2008, 2013, 4785, 1910, 1760, 2790], [2014, 2019, 4855, 1925, 1730, 2790], [2020, 2030, 4950, 1930, 1730, 2850]]],
   ['Toyota', 'Grand Highlander', 'suv', [[2024, 2030, 5115, 1990, 1780, 2950]]],
   ['Toyota', 'Corolla', 'sedan', [[1993, 1997, 4380, 1685, 1385, 2465], [1998, 2002, 4420, 1695, 1385, 2465], [2003, 2008, 4530, 1700, 1480, 2600], [2009, 2013, 4540, 1760, 1465, 2600], [2014, 2019, 4650, 1775, 1455, 2700], [2020, 2030, 4630, 1780, 1435, 2700]]],
@@ -56,7 +121,7 @@ const ROWS = [
   ['Toyota', 'bZ4X', 'suv', [[2023, 2030, 4690, 1860, 1650, 2850, { face: { grille: 'none' }, archTrim: true }]]],
   ['Toyota', 'Crown', 'sedan', [[2023, 2030, 4980, 1840, 1540, 2850, FASTBACK]]],
   // Nissan
-  ['Nissan', 'Rogue', 'suv', [[2008, 2013, 4645, 1800, 1660, 2690], [2014, 2020, 4630, 1840, 1715, 2705], [2021, 2030, 4650, 1840, 1700, 2705, { noseR: .3, noseW: .86, face: { lamp: 'split' } }]]],
+  ['Nissan', 'Rogue', 'suv', [[2008, 2013, 4645, 1800, 1660, 2690], [2014, 2020, 4630, 1840, 1715, 2705], [2021, 2030, 4650, 1840, 1700, 2705, ROGUE]]],
   ['Nissan', 'Rogue Sport', 'hatch', [[2017, 2022, 4365, 1805, 1590, 2645, { shape: 'suv' }]]],
   ['Nissan', 'Altima', 'sedan', [[1998, 2001, 4660, 1755, 1420, 2620], [2002, 2006, 4860, 1790, 1470, 2800], [2007, 2012, 4820, 1795, 1470, 2775], [2013, 2018, 4865, 1830, 1470, 2775], [2019, 2030, 4900, 1850, 1445, 2825]]],
   ['Nissan', 'Pathfinder', 'suv', [[1996, 2004, 4530, 1770, 1725, 2700, BOXY], [2005, 2012, 4740, 1850, 1845, 2850, BOXY], [2013, 2020, 5010, 1960, 1770, 2900], [2022, 2030, 5005, 1980, 1765, 2900, { screen: .55, noseR: .28, noseW: .88 }]]],
@@ -149,7 +214,7 @@ const ROWS = [
   ['Ford', 'Maverick', 'pickup', [[2022, 2030, 5070, 1845, 1745, 3075, { bed: 1.38 }]]],
   ['Ford', 'Fusion', 'sedan', [[2006, 2012, 4830, 1835, 1455, 2730], [2013, 2020, 4870, 1850, 1480, 2850, FASTBACK]]],
   ['Ford', 'Edge', 'suv', [[2007, 2014, 4720, 1925, 1700, 2825], [2015, 2024, 4780, 1930, 1740, 2850, { rear: BAR }]]],
-  ['Ford', 'Mustang', 'coupe', [[1994, 2004, 4655, 1855, 1350, 2575], [2005, 2014, 4780, 1880, 1410, 2720, { face: { lamp: 'round', lampR: .075, lampAt: 36, grille: 'trap', grilleLow: .55 }, noseW: .9, noseR: .24 }], [2015, 2030, 4790, 1915, 1385, 2720]], { cowlAft: .75, rearHeader: 1.0, deck: .3, deckK: .78, rear: { lamp: 'block', lampH: .14, lampIn: 28, lampOut: 60 } }],
+  ['Ford', 'Mustang', 'coupe', [[1994, 2004, 4655, 1855, 1350, 2575], [2005, 2014, 4780, 1880, 1410, 2720, { face: { lamp: 'round', lampR: .075, lampAt: 36, grille: 'trap', grilleLow: .55 }, noseW: .9, noseR: .24 }], [2015, 2030, 4790, 1915, 1385, 2720, MUSTANG15]], { cowlAft: .75, rearHeader: 1.0, deck: .3, deckK: .78, rear: { lamp: 'block', lampH: .14, lampIn: 28, lampOut: 60 } }],
   ['Ford', 'Mustang Mach-E', 'suv', [[2021, 2030, 4715, 1880, 1625, 2985, { face: { grille: 'none' }, ...FAST, rear: { lamp: 'block', lampH: .16, lampIn: 34, lampOut: 60 } }]]],
   ['Ford', 'Bronco', 'suv', [[2021, 2030, 4810, 1930, 1855, 2950, { ...BOXY, screen: .3, cowlAft: .6, hoodK: .63, flare: .06, archTrim: true, face: { ...ROUND, grille: 'bar', lampAt: 36, chrome: false, intake: false }, rear: { lamp: 'block', lampH: .3, lampDrop: .1 }, rails: false }]]],
   ['Ford', 'Bronco Sport', 'suv', [[2021, 2030, 4385, 1890, 1785, 2670, { ...BOXY, screen: .45, face: { ...ROUND, grille: 'bar', lampAt: 38, chrome: false }, rear: { lamp: 'block', lampH: .22, lampDrop: .1 } }]]],
@@ -188,7 +253,7 @@ const ROWS = [
   ['Chevrolet', 'Impala', 'sedan', [[2000, 2005, 5080, 1855, 1455, 2805], [2006, 2013, 5090, 1850, 1490, 2805], [2014, 2020, 5115, 1855, 1495, 2835]]],
   ['Chevrolet', 'Cruze', 'sedan', [[2011, 2015, 4600, 1795, 1475, 2685], [2016, 2019, 4665, 1795, 1460, 2700]]],
   ['Chevrolet', 'Camaro', 'coupe', [[2010, 2015, 4835, 1920, 1375, 2850], [2016, 2024, 4785, 1895, 1350, 2810]], { cowlAft: .7, cowlK: .72, tumble: .68, face: { lamp: 'block', lampH: .07, grille: 'bar' } }],
-  ['Chevrolet', 'Corvette', 'coupe', [[1997, 2019, 4495, 1875, 1240, 2710, { cowlAft: .85, hoodK: .5 }], [2020, 2030, 4630, 1935, 1235, 2720, { cowlAft: .3, screen: .8 }]]],
+  ['Chevrolet', 'Corvette', 'coupe', [[1997, 2019, 4495, 1875, 1240, 2710, { cowlAft: .85, hoodK: .5 }], [2020, 2030, 4630, 1935, 1235, 2720, STINGRAY]]],
   ['Chevrolet', 'Bolt EV', 'hatch', [[2017, 2023, 4165, 1765, 1595, 2600, { face: { grille: 'none' } }]]],
   ['Chevrolet', 'Bolt EUV', 'suv', [[2022, 2023, 4305, 1770, 1615, 2675, { face: { grille: 'none', lamp: 'split' } }]]],
   ['Chevrolet', 'Sonic', 'hatch', [[2012, 2020, 4040, 1735, 1515, 2525]]],
@@ -381,7 +446,7 @@ const ROWS = [
   ['Jaguar', 'XF', 'sedan', [[2009, 2024, 4960, 1880, 1460, 2960]]],
   ['Jaguar', 'XJ', 'sedan', [[1998, 2019, 5130, 1900, 1455, 3030]]],
   ['Tesla', 'Model Y', 'suv', [[2020, 2030, 4750, 1920, 1625, 2890, { cowlAft: .32, screen: .95, hoodK: .55, rearHeader: 1.0, glassRun: .8, rearDrop: .14, clear: .17, cladding: false, rails: false, sunroof: 1.3, noseR: .5, noseW: .7, rear: { lamp: 'wrap', lampIn: 34, lampDrop: .12 } }]]],
-  ['Tesla', 'Model 3', 'sedan', [[2017, 2030, 4695, 1850, 1445, 2875, { cowlAft: .3, screen: .95, rearHeader: 1.25, deck: .28, deckK: .76, sunroof: 1.2, noseR: .5, noseW: .7 }]]],
+  ['Tesla', 'Model 3', 'sedan', [[2017, 2030, 4695, 1850, 1445, 2875, { cowlAft: .3, screen: .95, rearHeader: 1.25, deck: .28, deckK: .76, sunroof: 1.2, noseR: .5, noseW: .7, face: {lamp:'blade',lampRise:.096,lampIn:31,lampH:.113,intakeHalf:32}, rear:{lamp:'blade',lampIn:17,lampH:.108,strip:'gloss'} }]]],
   ['Tesla', 'Model S', 'sedan', [[2012, 2030, 4980, 1965, 1445, 2960, { ...FASTBACK, sunroof: 1.2, face: { grille: 'none', intakeHalf: 34 } }]]],
   ['Tesla', 'Model X', 'suv', [[2016, 2030, 5035, 2000, 1680, 2965, { cowlAft: .3, screen: 1.0, rearHeader: 1.0, glassRun: .75, rearDrop: .14, clear: .18, cladding: false, rails: false, sunroof: 1.2 }]]],
   ['Tesla', 'Cybertruck', 'pickup', [[2024, 2030, 5685, 2030, 1790, 3635]]],

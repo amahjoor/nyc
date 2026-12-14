@@ -516,8 +516,9 @@ function wrapper(d, triangles, end, body, lamps) {
 /** A part of the shape `s`: the shares [u0, u1] along it and [v0, v1] up it, keeping to its rise and its taper. */
 function inset(s, [u0, u1, v0, v1]) {
   const h = s.y1 - s.y0, scale = u => lerp(1, s.grow ?? 1, u), middle = u => (s.y0 + s.y1) / 2 + (s.rise ?? 0) * u + h * scale(u) * ((v0 + v1) / 2 - .5);
-  return { a0: lerp(s.a0, s.a1, u0), a1: lerp(s.a0, s.a1, u1), y0: middle(u0) - h * scale(u0) * (v1 - v0) / 2, y1: middle(u0) + h * scale(u0) * (v1 - v0) / 2,
-    rise: middle(u1) - middle(u0), grow: scale(u1) / scale(u0), lean: s.lean };
+  const shift=(s.lean??0)*((v0+v1)*.5-.5);
+  return { a0: lerp(s.a0, s.a1, u0)+shift, a1: lerp(s.a0, s.a1, u1)+shift, y0: middle(u0) - h * scale(u0) * (v1 - v0) / 2, y1: middle(u0) + h * scale(u0) * (v1 - v0) / 2,
+    rise: middle(u1) - middle(u0), grow: scale(u1) / scale(u0), lean: (s.lean??0)*(v1-v0) };
 }
 
 /** A box, or a low ball, of one finish: mirrors, handles, rails, a roof light. */
@@ -533,7 +534,7 @@ const place = (x, y, z, sx, sy, sz, ry = 0) => new THREE.Matrix4().compose(new T
 // what stands on that. Heights `at(v)` run from the chin (0) to just under the
 // hood's leading edge (1); angles are degrees round the nose.
 function frontFace(d, wrap) {
-  const f = { lamp: 'slim', grille: 'trap', ...d.face }, chin = d.clear + .03, crest = d.hoodF - .065, at = v => lerp(chin, crest, v);
+  const f = { lamp: 'slim', grille: 'trap', ...d.face }, chin = Math.max(d.noseLow-.019,d.clear+.03), crest = d.hoodF - .065, at = v => lerp(chin, crest, v);
   const tall = crest - chin, big = clamp(tall / .62, .85, 1.6);
   const inner = f.lampIn ?? 24, outer = f.lampOut ?? 63, top = crest - (f.lampDrop ?? .0);
   const layer = (s, kind, off, pad = 0, more = {}) => wrap({ ...s, ...more, y0: s.y0 - pad, y1: s.y1 + pad, a0: s.a0 - pad * 60, a1: s.a1 + pad * 60, kind, off });
@@ -545,6 +546,26 @@ function frontFace(d, wrap) {
   };
   const h = (f.lampH ?? { slim: .085, wedge: .15, block: .17, split: .04, stack: .3 }[f.lamp] ?? .1) * big;
   switch (f.lamp) {
+    case 'projector': {
+      // Projector cans behind a smoked lens and a light guide along the
+      // upper edge. The eye follows the crease into the front fender.
+      const s={a0:inner,a1:outer,y0:top-h,y1:top,rise:f.lampRise??.038,grow:f.lampGrow??.78,round:.16};
+      unit(s,'lens',[['day',.04,.92,.76,.93],['head',.095,.24,.19,.64],['head',.30,.45,.19,.64]]);
+      wrap({...inset(s,[.55,.93,.12,.23]),kind:'silver',off:.01,rows:1});
+      break;
+    }
+    case 'blade': {
+      const s={a0:inner,a1:outer,y0:top-h,y1:top,rise:f.lampRise??.073,grow:f.lampGrow??.55,round:.37};
+      unit(s,'lens',[['head',.15,.46,.36,.78],['day',.08,.93,.07,.235]]);
+      wrap({...inset(s,[.045,.095,.21,.83]),kind:'day',off:.011,rows:1});
+      break;
+    }
+    case 'triple': {
+      const s={a0:inner,a1:outer,y0:top-h,y1:top,rise:.061,grow:.59,round:.23};
+      unit(s,'lens',[['head',.1,.31,.31,.84]]);
+      for(const u of [.41,.52,.63])wrap({...inset(s,[u,u+.049,.16,.89]),lean:2.6,kind:'day',off:.012,rows:1});
+      break;
+    }
     case 'round': {
       const r = (f.lampR ?? .085) * big, a = f.lampAt ?? 34, y = at(f.lampY ?? .8), turn = r / (d.W / 2) / RAD;
       for (const [kind, k, off] of [[f.chrome === false ? 'gloss' : 'chrome', 1.2, .005], ['reflector', 1, .009], ['head', .62, .013]]) wrap({ a0: a - turn * k, a1: a + turn * k, y0: y - r * k, y1: y + r * k, round: 1, kind, off, step: 2.2, rows: 4 });
@@ -662,6 +683,49 @@ function rearFace(d, wrap) {
   const y1 = deck - (r.lampDrop ?? (d.twoBox ? .07 : .05)), h = r.lampH ?? .14;
   const inner = r.lampIn ?? 30, outer = r.lampOut ?? (square ? corner - 1 : Math.min(74, corner + 32));
   switch (r.lamp) {
+    case 'fin': {
+      const s={a0:inner,a1:outer,y0:y1-h,y1,rise:r.rise??.035,grow:r.grow??1.65,round:.12};
+      wrap({...inset(s,[.41,1.01,-.37,.03]),kind:'gloss',off:.017,rows:1});
+      lamp(s,[['tail',.04,.94,.72,.92],['tail',.08,.8,.45,.58],['reverse',.11,.32,.11,.33]]);
+      break;
+    }
+    case 'hook':
+      // A folded running light around a clear inset, with the outer
+      // return rising up the rear shoulder.
+      lamp({a0:inner,a1:outer,y0:y1-h,y1,round:.19,rise:r.rise??.023,grow:r.grow??1.28},[
+        ['tail',.042,.94,.79,.95],['tail',.55,.73,.19,.81],
+        ['tail',.19,.73,.08,.22],['reverse',.1,.38,.38,.61]]);
+      break;
+    case 'blade':
+      lamp({a0:inner,a1:outer,y0:y1-h,y1,round:.17,rise:r.rise??.038,grow:r.grow??1.46},[
+        ['tail',.05,.97,.74,.93],['tail',.43,.9,.19,.45],
+        ['reverse',.16,.39,.15,.55],[turn,.44,.87,.5,.63]]);
+      break;
+    case 'triple': {
+      // Three projecting, raked red lenses on a gloss black surround.
+      wrap({a0:-outer,a1:outer,y0:y1-h-.023,y1:y1+.017,wide:[.94,1],rows:3,kind:'gloss',off:.006});
+      const pitch=(outer-inner)/3;
+      for(let i=0;i<3;i++){
+        const a0=inner+pitch*(i+.085);
+        const s={a0,a1:a0+.59*pitch,y0:y1-h+i*.014,y1:y1-i*.005,lean:1.95,round:.17};
+        wrap({...s,kind:'redlens',off:.017,skirt:true,rows:2});
+        wrap({...inset(s,[.17,.82,.093,.92]),kind:'tail',off:.024,skirt:false,rows:2});
+      }
+      wrap({a0:8.1,a1:12.1,y0:y1-h+.015,y1:y1-h+.052,kind:'reverse',off:.012,rows:1});
+      break;
+    }
+    case 'pair': {
+      // Two separate housings either side of the deck lid.
+      const pitch=(outer-inner)/2;
+      for(let i=0;i<2;i++){
+        const a0=inner+i*pitch;
+        lamp({a0,a1:a0+pitch*.85,y0:y1-h+i*.024,y1:y1+i*.008,
+          rise:.021,lean:2,round:.28},[
+          ['tail',.055,.92,.66,.87],['tail',.4,.91,.14,.33],
+          [i?'tail':'reverse',.09,.34,.14,.54]]);
+      }
+      break;
+    }
     case 'bar':
       // A strip of light from side to side, and a lamp at each end of it.
       wrap({ a0: -outer, a1: outer, y0: y1 - h * .46, y1: y1 - h * .04, kind: 'redlens', off: .007 });

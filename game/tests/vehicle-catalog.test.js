@@ -470,3 +470,23 @@ test('climbing samples the imported body shell at the hood and roof',async()=>{
   }
   assert.equal(carTop(car,3,0),null);
 });
+
+test('common vehicles have distinct light clusters with working lenses on both corners',()=>{
+  const rows=[['Honda','CR-V',2025,'suv'],['Toyota','RAV4',2021,'suv'],['Nissan','Rogue',2023,'suv'],
+    ['Toyota','Sienna',2022,'minivan'],['Honda','Accord',2018,'sedan'],['Toyota','Camry',2022,'sedan'],
+    ['Ford','Mustang',2020,'coupe'],['Chevrolet','Corvette',2022,'coupe']];
+  const shapes=new Set();
+  for(const row of rows){
+    const spec=designFor(...row),{face,rear}=spec.design;
+    shapes.add([face.grille,face.lamp,rear.lamp].join('/'));
+    const {position,aLampRole}=generateVehicle(spec).lamps.attributes;
+    const clusters=new Set();
+    for(let i=0;i<position.count;i++){
+      if(aLampRole.getX(i)===1)continue;
+      const side=Math.sign(position.getX(i));
+      clusters.add(side*(aLampRole.getX(i)===2?3:position.getZ(i)<0?2:1));
+    }
+    assert.deepEqual(clusters,new Set([1,-1,2,-2,3,-3]),spec.id);
+  }
+  assert.equal(shapes.size,rows.length);
+});
