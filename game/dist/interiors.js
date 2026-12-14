@@ -517,11 +517,11 @@ export function buildRoom(room, y = 0, { streetView = false } = {}) {
   };
   if(room.style==='jewelry') for(const display of room.things.filter(t=>t.more?.items==='rings'))group.userData.sampleAt(display,true);
   // The menu, lettered, where the plan puts it. Drawn only where there is a page to draw on.
-  let menuBoard = null;
+  let menuBoard = null,menuReady;
   let releaseMenu;
   if (room.board && typeof document !== 'undefined') {
     const menu=buildMenu(room,y);
-    menuBoard=menu.mesh;releaseMenu=menu.release;
+    menuBoard=menu.mesh;releaseMenu=menu.release;menuReady=menu.ready;
     menuBoard.frustumCulled=streetView;
     group.add(menuBoard);
   }
@@ -616,7 +616,9 @@ export function buildRoom(room, y = 0, { streetView = false } = {}) {
   const disposeMirrors=buildShopMirrors(room,y,group,streetView?material.onBeforeCompile:null);
   const scenes=buildShopScenes(group,room,y,geometry,fixtureRanges,windowMask);
   group.userData.setSceneDetail=on=>on?scenes.activate():scenes.deactivate();
-  if(!streetView)group.userData.sceneReady=scenes.activate();
+  if(!streetView)group.userData.sceneReady=Promise.all([
+    scenes.activate(),artwork?.userData.printReady,menuReady,details.caseReady
+  ]);
   const groceries=room.grocerySlots && buildGroceryDisplays(room,y,streetView?material.onBeforeCompile:null);
   if(groceries){group.add(groceries.group);group.userData.syncGroceries=groceries.sync;}
   lightRoomSurface(material,room,y);

@@ -9,7 +9,13 @@ export const sheetOffset=6;
 
 export function serviceTexture(sheet){
   if(!sheet.map && typeof Image!=='undefined'){
-    const texture=new TextureLoader().load(sheet.url.href,()=>{sheet.ready.value=true});
+    let texture;
+    sheet.loaded=new Promise(resolve=>{
+      texture=new TextureLoader().load(sheet.url.href,()=>{
+        if(sheet.ready)sheet.ready.value=true;
+        resolve(true);
+      },undefined,()=>resolve(false));
+    });
     texture.colorSpace=SRGBColorSpace;
     texture.anisotropy=4;
     sheet.map=texture;

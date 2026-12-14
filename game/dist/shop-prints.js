@@ -16,15 +16,6 @@ const editions=[
   {url:new URL('./assets/market-prints.webp',import.meta.url),columns:4,rows:4},
   ...fittingSheets
 ];
-function editorialTexture(sheet){
-  if(sheet.ready)return serviceTexture(sheet);
-  if(!sheet.map){
-    sheet.map=new THREE.TextureLoader().load(sheet.url.href);
-    sheet.map.colorSpace=THREE.SRGBColorSpace;
-    sheet.map.anisotropy=4;
-  }
-  return sheet.map;
-}
 
 // One collection per room keeps any number of images in the same draw.
 // Indices run left to right from the top row of each contact sheet.
@@ -100,8 +91,13 @@ export function buildShopPrint(room,y){
   geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
   geo.setIndex([...frames,...images]);geo.addGroup(0,frames.length,0);geo.addGroup(frames.length,images.length,1);
   const frame=new THREE.MeshBasicMaterial({vertexColors:true,fog:false,side:THREE.DoubleSide});
-  const image=new THREE.MeshBasicMaterial({map:editorialTexture(editions[sheet]),fog:false,side:THREE.DoubleSide});
+  const stock=editions[sheet];
+  const image=new THREE.MeshBasicMaterial({map:serviceTexture(stock),fog:false,side:THREE.DoubleSide});
   const mesh=new THREE.Mesh(geo,[frame,image]);mesh.name='Framed shop photograph';
+  // A street room opens immediately. The single-shot phone camera can
+  // wait for the image and leave a bare wall if the local asset is absent.
+  mesh.visible=!!stock.map.image;
+  mesh.userData.printReady=stock.loaded.then(ok=>{mesh.visible=ok;});
   return mesh;
 }
 

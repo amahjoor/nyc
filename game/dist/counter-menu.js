@@ -1,4 +1,4 @@
-import {fittingSheets,sheetOffset} from './service-art.js';
+import {fittingSheets,sheetOffset,serviceTexture} from './service-art.js';
 import {menuPhotos} from './lunch-finish.js';
 // Paint the real menu and prices into the lightbox texture the room already uses.
 const photos={chinese:0,asian:0,mexican:1,sandwiches:2,caribbean:3,burgers:4,chicken:5};
@@ -35,12 +35,17 @@ export function counterMenu(canvas,ctx,room,map,h=canvas.height){
     map.needsUpdate=true;
   }
   paint(null);
-  let active=true;
+  let active=true,ready;
   if(picture && typeof Image!=='undefined'){
-    const url=f.quick?fittingSheets[f.sheet-sheetOffset].url:lunch?menuPhotos:menu;
+    const sheet=f.quick?fittingSheets[f.sheet-sheetOffset]:null;
+    const url=sheet?sheet.url:lunch?menuPhotos:menu;
+    if(sheet && !pictures.has(url)){
+      const map=serviceTexture(sheet);
+      pictures.set(url,sheet.loaded.then(ok=>ok?map.image:null));
+    }
     if(!pictures.has(url))pictures.set(url,new Promise(resolve=>{const photo=new Image();photo.onload=()=>resolve(photo);photo.onerror=()=>resolve(null);
       photo.src=url.href;}));
-    pictures.get(url).then(photo=>{if(active&&photo)paint(photo);});
+    ready=pictures.get(url).then(photo=>{if(active&&photo)paint(photo);});
   }
-  return ()=>{active=false;};
+  return {release:()=>{active=false;},ready};
 }

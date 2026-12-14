@@ -64,9 +64,11 @@ export async function scenePhotos({renderer,scene,front,room,height=0},place,fea
     };
     if(room){
       const model=buildRoom(room,0);staged.add(model);release.push(()=>model.userData.dispose());
-      const cancel=()=>model.userData.setSceneDetail(false);
+      let stop;
+      const cancelled=new Promise(resolve=>{stop=resolve;});
+      const cancel=()=>{model.userData.setSceneDetail(false);stop();};
       signal.addEventListener('abort',cancel,{once:true});
-      try{await model.userData.sceneReady;}finally{signal.removeEventListener('abort',cancel);}
+      try{await Promise.race([model.userData.sceneReady,cancelled]);}finally{signal.removeEventListener('abort',cancel);}
       if(signal.aborted)return [];
     }
     if(loaded){

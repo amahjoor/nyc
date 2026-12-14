@@ -87,9 +87,9 @@ export function buildMenu(room,y){
   const ctx=canvas.getContext('2d');
   const lettering=new THREE.CanvasTexture(canvas);
   lettering.colorSpace=THREE.SRGBColorSpace;lettering.anisotropy=4;
-  let release=null;
+  let release=null,ready;
   if(room.finish.counterService || room.finish.cafe && room.finish.cafe!=='roast')
-    release=counterMenu(canvas,ctx,room,lettering,height);
+    ({release,ready}=counterMenu(canvas,ctx,room,lettering,height));
   else paint(ctx,room,canvas.width,height);
   const position=[],uv=[];
   function quad(x,z,H,da,db,dx,dy,u,v,du,dv){
@@ -119,5 +119,5 @@ export function buildMenu(room,y){
   geometry.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
   const mesh=new THREE.Mesh(geometry,new THREE.MeshBasicMaterial({map:lettering,side:THREE.DoubleSide,fog:false}));
   mesh.name='Menu board';
-  return {mesh,release};
+  return {mesh,release,ready};
 }
