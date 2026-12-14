@@ -298,6 +298,35 @@ test('gunfire scatters the café staff and diners with the player unarmed', () =
   } finally {view.group.userData.dispose();}
 });
 
+test('nobody runs at a gun in the doorway: they stay down inside until the way out is clear', () => {
+  const f=fixture('coffee'), {sim,view,stand,tick}=f, plan=view.plan;
+  try {
+    // The gunman fires from the threshold and stays standing in it.
+    stand(0,.3);
+    sim.player.armed=true;
+    view.gunfireAt=sim.elapsed;
+    const inside=view.actors.filter(actor=>!actor.gone && roomLocal(plan,actor.x,actor.z).b>1.8);
+    assert.ok(inside.length>=2);
+    const where=new Map(inside.map(actor=>[actor,[actor.x,actor.z]]));
+    for(let i=0;i<80;i++)tick(.05);
+    const depth=actor=>roomLocal(plan,actor.x,actor.z).b;
+    for(const actor of inside){
+      assert.ok(actor.escape && !actor.gone,'they want out, and cannot get there');
+      const [x,z]=where.get(actor), moved=Math.hypot(actor.x-x,actor.z-z);
+      // Somebody getting up from a table or off a machine finishes that. Nobody comes down the room at the gun.
+      assert.ok(moved<1.6 && depth(actor)>1.3,'kept back at '+depth(actor).toFixed(1)+' m from the door');
+      if(!actor.sitting)assert.equal(actor.clip,'cower');
+    }
+    assert.equal(f.escaped.length,0);
+    // The gunman walks to the back of the room: they go for the door behind them.
+    const far=Math.max(...inside.map(depth));
+    stand(plan.width/2-.6,Math.min(plan.depth-.5,far+1.5));
+    view.gunfireAt=sim.elapsed;
+    for(let i=0;i<400 && inside.some(actor=>!actor.gone);i++)tick(.05);
+    assert.ok(inside.every(actor=>actor.gone) && inside.every(actor=>f.escaped.includes(actor)),'everybody is out');
+  } finally {view.group.userData.dispose();}
+});
+
 test('an injured clerk falls inside and escapes after getting back up', () => {
   const f=fixture('coffee'), {sim,view}=f, {clerk}=view;
   // A round in the shin that leaves the leg able to take weight again: one in five does not.

@@ -314,6 +314,17 @@ function advanceEscape(view, actor, dt, player) {
   const waiting = Math.min(dt, escape.delay);
   escape.delay -= waiting; dt -= waiting;
   if (!dt) return false;
+  // Nobody runs at the gun to get out. While whoever holds it is standing in the doorway, the people further in
+  // stay down where they are, and go as soon as the way out is clear.
+  if (player?.armed && player.mode === 'walk' && Math.abs(player.y-view.floor) < 1.6 && !actor.seat?.leaving && !escape.dismount) {
+    const gun = roomLocal(room,player.x,player.z), at = roomLocal(room,actor.x,actor.z);
+    if (Math.hypot(gun.a,gun.b) < 2.1 && at.b > .2 && Math.hypot(at.a,at.b) > 1.4 && Math.hypot(at.a-gun.a,at.b-gun.b) > 1.1) {
+      if (!actor.sitting) actor.clip = 'cower';
+      actor.stride = 0; escape.speed = 0; escape.path = null; escape.retry = .25; escape.pinned = true;
+      return false;
+    }
+  }
+  escape.pinned = false;
   const body = player?.mode === 'walk' && Math.abs(player.y-view.floor) < 1.6 ?
     {...roomLocal(room,player.x,player.z),w:.42,d:.42} : null;
   if (!escape.path && !actor.seat?.leaving && !escape.dismount) {
