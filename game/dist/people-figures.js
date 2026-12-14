@@ -89,11 +89,17 @@ function wardrobeMaps(layers,distant=false) {
   return {maps,normals,dyes,bases,surfaces,fabric:layers.map(p=>p.fabric||0),hatLayer:layers.findIndex(layer=>layer.hat)+1};
 }
 
-function skinMaterial(material, poses, falls, colour, wardrobe, brim, mouth, eyes, guide) {
+export function skinMaterial(material, poses, falls, colour, wardrobe, brim, mouth, eyes, guide) {
   const {maps,normals,dyes,bases,surfaces}=wardrobe;
-  // Shader structure depends on which pieces share samplers. The actual
-  // textures, base cloth colours and chosen dyes are material uniforms.
-  const programKey=(colour?'street-wear/'+JSON.stringify(surfaces):'street-depth')+'/'+wardrobe.hatLayer+'/'+Boolean(brim)+'/'+Boolean(mouth);
+  // The same program fits a tee, an apron, or a coat with a separate collar.
+  // Only the rare five-texture outfits need the larger bank of samplers.
+  const layers=surfaces.length ? Math.max(5,surfaces.length) : 0;
+  const slots=layers ? Math.max(4,maps.length,normals.length) : 0;
+  const programKey=(colour?'street-wear/'+layers+'/'+slots:'street-depth')+'/'+Boolean(mouth);
+  // Keep Three's tangent basis for every clothed figure. If an outfit has
+  // no relief, its normal slot is never sampled and can reuse a binding.
+  if(colour && layers)material.normalMap=normals[0] || maps[0];
+  const padded=(values,fill)=>Array.from({length:layers},(_,i)=>values[i]??fill);
   material.customProgramCacheKey=()=>programKey;
   material.defaultAttributeValues={...material.defaultAttributeValues,aSwing:[0,0,0,0]};
   if (mouth) material.defaultAttributeValues={...material.defaultAttributeValues, aSpeech:[0,0,0,0]};
@@ -137,6 +143,7 @@ function skinMaterial(material, poses, falls, colour, wardrobe, brim, mouth, eye
         }
       }`;
     }
+    const detail=colour && mouth && renderer?.isWebGLRenderer;
     let fragment = 'flat varying int vLayer;\n'+scalpCoverage;
     let assign = 'vLayer=cloth.x==254.?-1:(cloth.x>=250.?0:cloth.x>=248.?-2:int(cloth.x));';
     // Only the inward-facing surface of the oral cavity is visible through the lips.
@@ -152,73 +159,80 @@ function skinMaterial(material, poses, falls, colour, wardrobe, brim, mouth, eye
     if (colour) {
       shader.vertexShader = shader.vertexShader.replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n'+sample+wave+'objectNormal = mat3(nycSkin)*objectNormal;');
       vertex+=`attribute vec4 aTop,aBottom;\n`;
-      if(surfaces.length){
-        vertex += `uniform vec4 uDyes[${surfaces.length}], uBases[${surfaces.length}];
+      if(layers){
+        vertex += `uniform vec4 uDyes[${layers}], uBases[${layers}];
           flat varying vec4 vDye, vBase;\n`;
-        fragment += CLOTH_DYE+'\nflat varying vec4 vDye, vBase;\n';
+        fragment += CLOTH_DYE+`\nflat varying vec4 vDye, vBase;
+          uniform vec3 uPanels[${layers}];\n`;
         assign += `if(vLayer>0){
           vec4 treatment=uDyes[vLayer-1];
           vBase=uBases[vLayer-1];
           vDye=vec4(treatment.w==1.?aTop.rgb:(treatment.w==2.?aBottom.rgb:treatment.rgb),treatment.w);
         }`;
-        shader.uniforms.uDyes={value:dyes}; shader.uniforms.uBases={value:bases};
-        maps.forEach((map,i)=>{
-          fragment+='uniform sampler2D uWear'+i+';\n';
-          shader.uniforms['uWear'+i]={value:map};
-        });
-        diffuse='float fabricRoughness=roughness;\n'+diffuse;
-        surfaces.forEach((s,i)=>{
-          diffuse+=` else if(vLayer==${i+1}){
-            vec3 clothColour=texture2D(uWear${s.map},vMapUv).rgb;
-            diffuseColor.rgb *= vDye.w>0.?dyeCloth(clothColour,vDye.rgb,vBase):clothColour;
-            fabricRoughness=${s.roughness};
+        const pad=new THREE.Vector4();
+        shader.uniforms.uDyes={value:padded(dyes,pad)};
+        shader.uniforms.uBases={value:padded(bases,pad)};
+        // Leave room for the atlas, city light map, environment, shadows
+        // and face. On 16-unit devices reduce only surplus normal maps.
+        const available=(renderer?.capabilities.maxTextures ?? 16)-8-slots;
+        const relief=Math.min(slots,available);
+        const panels=surfaces.map(({map,normal,roughness})=>
+          new THREE.Vector3(map,normal<relief?normal:-1,roughness));
+        shader.uniforms.uPanels={value:padded(panels,new THREE.Vector3(-1,-1,1))};
+        // Samplers must have constant indices in WebGL. Select the slot
+        // with a short branch and bind unused slots to existing textures.
+        const lookup=(normal,count)=>{
+          const textures=normal?normals:maps, axis=normal?'y':'x', uv=normal?'vNormalMapUv':'vMapUv';
+          let code='vec3 texel=vec3(1.);\n';
+          for(let i=0;i<count;i++){
+            const key=normal?(i===0?'normalMap':'uNormal'+i):'uWear'+i;
+            if(key!=='normalMap'){
+              fragment+='uniform sampler2D '+key+';\n';
+              shader.uniforms[key]={value:textures[i] || textures[0] || maps[0]};
+            }
+            code+=(i?'else ':'')+`if(panel.${axis}==${i}.)texel=texture2D(${key},${uv}).rgb;\n`;
+          }
+          return code;
+        };
+        diffuse=`vec3 panel=vec3(-1.,-1.,roughness);
+          ${diffuse} else {
+            panel=uPanels[vLayer-1];
+            ${lookup(false,slots)}
+            diffuseColor.rgb *= vDye.w>0.?dyeCloth(texel,vDye.rgb,vBase):texel;
           }`;
-        });
-        shader.fragmentShader=shader.fragmentShader.replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor=fabricRoughness;');
-        // Three supplies the tangent frame from the skinned surface and its
-        // original garment UVs. The first normal sampler is the standard one.
-        normals.slice(1).forEach((normal,i)=>{
-          fragment+='uniform sampler2D uNormal'+(i+1)+';\n';
-          shader.uniforms['uNormal'+(i+1)]={value:normal};
-        });
-        const perturb=surfaces.flatMap((s,i)=>s.normal<0 ? [] : [
-          `if(vLayer==${i+1}){normal=normalize(tbn*(texture2D(${s.normal===0?'normalMap':'uNormal'+s.normal},vNormalMapUv).xyz*2.-1.));}`
-        ]).join(' else ');
-        shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_maps>',perturb);
+        shader.fragmentShader=shader.fragmentShader
+          .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor=panel.z;')
+          .replace('#include <normal_fragment_maps>',`if(panel.y>=0.){
+            ${lookup(true,relief)}
+            normal=normalize(tbn*(texel*2.-1.));
+          }`);
       }
     } else assign=sample+wave+assign;
     // Wardrobe pieces here are opaque. Cutout hair and brows still use the
     // personal atlas in both the colour and the shadow pass.
-    let tuck='';
-    if(brim){
-      vertex+='uniform vec3 uBrim; uniform vec4 uShape;\n';
-      shader.uniforms.uBrim={value:new THREE.Vector3(...brim.origin)};
-      shader.uniforms.uShape={value:new THREE.Vector4(...brim.shape)};
-      // Press the hair under the brim while it is on. Release it as the hand lifts the hat.
-      tuck=`if(cloth.x==255. || (cloth.x>=248. && cloth.x<=250.)){
-        float worn=1.-smoothstep(.015,.14,length(aGroom.xyz));
-        vec3 rel=position-uBrim;
-        float h=rel.y-dot(rel.xz,uShape.xy);
-        vec2 offset=rel.xz+uShape.xy*max(0.,h);
-        float radius=length(offset/uShape.zw);
-        float scale=1./max(1.,radius*(1.+.3*smoothstep(0.,.093,h)));
-        transformed.xz+=offset*(scale-1.)*worn*smoothstep(-.053,.011,h);
-        transformed.y+=worn*clamp(-h*.77,0.,.018)*smoothstep(-.064,-.038,h);
-        transformed.y-=max(h-.051,.036*smoothstep(.01,.084,h))*worn;
-      }`;
-    }
+    vertex+='uniform vec3 uBrim; uniform vec4 uShape; uniform int uHatLayer;\n';
+    shader.uniforms.uHatLayer={value:wardrobe.hatLayer};
+    shader.uniforms.uBrim={value:brim?new THREE.Vector3(...brim.origin):new THREE.Vector3()};
+    shader.uniforms.uShape={value:brim?new THREE.Vector4(...brim.shape):new THREE.Vector4(0,0,0,0)};
+    // Press the hair under the brim while it is on. Release it as the hand lifts the hat.
+    const tuck=`if(uShape.z>0. && (cloth.x==255. || (cloth.x>=248. && cloth.x<=250.))){
+      float worn=1.-smoothstep(.015,.14,length(aGroom.xyz));
+      vec3 rel=position-uBrim;
+      float h=rel.y-dot(rel.xz,uShape.xy);
+      vec2 offset=rel.xz+uShape.xy*max(0.,h);
+      float radius=length(offset/uShape.zw);
+      float scale=1./max(1.,radius*(1.+.3*smoothstep(0.,.093,h)));
+      transformed.xz+=offset*(scale-1.)*worn*smoothstep(-.053,.011,h);
+      transformed.y+=worn*clamp(-h*.77,0.,.018)*smoothstep(-.064,-.038,h);
+      transformed.y-=max(h-.051,.036*smoothstep(.01,.084,h))*worn;
+    }`;
     const groom='if((cloth.x==255. || (cloth.x>=248. && cloth.x<=250.)) && aGroom.w>0.) transformed=vec3(0.);'+
-      (wardrobe.hatLayer?'if(vLayer=='+wardrobe.hatLayer+') transformed+=aGroom.xyz;':'');
+      'if(vLayer>0 && vLayer==uHatLayer) transformed+=aGroom.xyz;';
     shader.vertexShader=vertex+shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n'+assign+tuck+lips+'transformed=(nycSkin*vec4(transformed+drift,1.)).xyz;'+groom);
     shader.fragmentShader=fragment+shader.fragmentShader.replace('#include <map_fragment>',diffuse);
-    // Reserve seven fragment samplers for the atlas, environment and
-    // shadow cascades, including on 16-unit mobile GPUs.
-    if(colour && mouth && renderer?.isWebGLRenderer &&
-        maps.length+normals.length+8<=renderer.capabilities.maxTextures){
-      crowdDetail(shader,picture('face-detail.webp'));
-    }
+    if(detail)crowdDetail(shader,picture('face-detail.webp'));
   };
-  return colour?lightHuman(material,'crowd',eyes,false,false,wardrobe.fabric):material;
+  return colour?lightHuman(material,'crowd',eyes,false,false,padded(wardrobe.fabric,0)):material;
 }
 
 function makeBatch(data, compact, material, depth, capacity, guide) {
@@ -311,7 +325,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
   function materials(bitmap,wardrobe,brim,mouth,eyes,guide){
     const map=new THREE.Texture(bitmap);map.flipY=false;map.colorSpace=THREE.SRGBColorSpace;map.needsUpdate=true;
     const options={map,alphaTest:.35,side:THREE.DoubleSide};
-    const material=skinMaterial(new THREE.MeshStandardMaterial({...options,normalMap:wardrobe.normals[0] || null,roughness:.82}),poses,falls,true,wardrobe,brim,mouth,eyes,guide);
+    const material=skinMaterial(new THREE.MeshStandardMaterial({...options,roughness:.82}),poses,falls,true,wardrobe,brim,mouth,eyes,guide);
     const depth=skinMaterial(new THREE.MeshDepthMaterial({...options,depthPacking:THREE.RGBADepthPacking}),poses,falls,false,wardrobe,brim,mouth,eyes,guide);
     return {guide,map,material,depth,clothes:[...wardrobe.maps,...wardrobe.normals]};
   }
