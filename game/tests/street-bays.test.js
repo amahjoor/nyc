@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from '../dist/vendor/three.module.min.js';
+import { createFoundry } from '../dist/foundry.js';
 import { STYLES, STYLE_INDEX, FLAG } from '../dist/facade.js';
 import { buildFacadeDepth, collectFacadeWalls, createFacadeDepth } from '../dist/facade-depth.js';
 import { frontSegments, reservedSpans, streetClear } from '../dist/street-bays.js';
@@ -58,6 +59,34 @@ test('shop and partial frontages keep a continuous original panel at the places 
       assert.ok(x+half<=a || x-half>=b, 'no jamb or threshold crosses reserved glass');
     }
   }
+});
+
+test('a loft shares its iron castings and keeps them clear of an angled tenant', t => {
+  const foundry = createFoundry();
+  t.after(() => foundry.dispose());
+  const plan = {bay:3,bays:3,ground:4.9,shop:false,localX:u => -u,enamel:new THREE.Color(0xb3a683)};
+  const pair = foundry.place(wall,plan);
+  t.after(() => pair.dispose());
+  assert.equal(pair.count,2);
+  pair.geometry.computeBoundingBox();
+  const {min,max} = pair.geometry.boundingBox;
+  assert.ok(min.x >= -.244 && max.x <= .244 && min.z >= -.011 && max.z < .25);
+  assert.ok(Math.abs(max.y - (plan.ground-.22)) < 1e-5);
+  assert.ok(pair.geometry.index.count/3 < 3000);
+  const normals = pair.geometry.attributes.normal;
+  for (let i=0; i<normals.count; i++) {
+    assert.ok(Math.abs(1 - Math.hypot(normals.getX(i),normals.getY(i),normals.getZ(i))) < .001);
+  }
+  const skewed = {...tenant,x:1.5,z:.15,tx:Math.cos(.08),tz:Math.sin(.08)};
+  const shop = foundry.place({...wall,reserved:reservedSpans(wall,[skewed],null)},{...plan,shop:true});
+  t.after(() => shop.dispose());
+  assert.equal(shop.count,1);
+  assert.equal(shop.geometry,pair.geometry);
+  const matrix = new THREE.Matrix4();
+  shop.getMatrixAt(0,matrix);
+  assert.equal(matrix.elements[12],-6);
+  assert.ok(Math.abs(max.y*matrix.elements[5]-plan.ground*.745) < 1e-5);
+  assert.equal(foundry.place({...wall,reserved:[[2,7]]},plan),null);
 });
 
 test('streamed stores and occupied properties can arrive after the detailed wall', t => {

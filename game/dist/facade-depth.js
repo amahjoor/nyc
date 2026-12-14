@@ -1,4 +1,5 @@
 import * as THREE from './vendor/three.module.min.js';
+import { createFoundry } from './foundry.js';
 import { buildStreetBays, frontSegments, reservedSpans } from './street-bays.js';
 import { FLAG, HEIGHT_UNIT, MATERIAL, STYLES } from './facade.js';
 
@@ -51,7 +52,7 @@ function describe(p, anchor, at) {
 
 // Cut the existing bay pattern out of the wall, then close each opening with
 // glazing at its actual setback. The front and the glass share the city's material.
-export function buildFacadeDepth(wall, facadeMaterial, depthMaterial, cube, fittingsMaterial) {
+export function buildFacadeDepth(wall, facadeMaterial, depthMaterial, cube, fittingsMaterial, foundry) {
   const {from,to,bottom,top,wallLength,tx,tz,seed,type,height,flags} = wall, style = STYLES[type];
   const bays = Math.max(1,Math.round(wallLength/style.bay)), bay = wallLength/bays, storey = style.floor;
   const ground = height * HEIGHT_UNIT < style.ground*1.7 ? 0 : style.ground;
@@ -282,7 +283,15 @@ export function buildFacadeDepth(wall, facadeMaterial, depthMaterial, cube, fitt
   fittings.forEach((m,i) => { parts.setMatrixAt(i,m); parts.setColorAt(i,paints[i]); });
   shell.castShadow = shell.receiveShadow = parts.castShadow = parts.receiveShadow = true;
   frame.add(shell,parts);
-  return {frame, dispose() { frame.removeFromParent(); g.dispose(); parts.dispose(); }};
+  if (loft && bottom < .02 && ground) {
+    const columns = foundry?.place(wall,{bay,bays,ground,shop:Boolean(flags & FLAG.SHOP),localX,enamel});
+    if (columns) frame.add(columns);
+  }
+  return {frame, dispose() {
+    frame.removeFromParent();
+    g.dispose();
+    for (const child of frame.children) if (child.isInstancedMesh) child.dispose();
+  }};
 }
 
 // Replace only the selected survey triangles. Both the colour and the shadow
@@ -303,6 +312,7 @@ function showOriginal(record, first, visible) {
 
 export function createFacadeDepth(facadeMaterial,depthMaterial) {
   const cube = new THREE.BoxGeometry(), fittings = new THREE.MeshStandardMaterial({roughness:.73,metalness:.17});
+  const foundry = createFoundry();
   const active = new Map();
   let shops=[], faces=[], room=null;
   function customShade(wall){
@@ -378,7 +388,7 @@ export function createFacadeDepth(facadeMaterial,depthMaterial) {
       const wall = describe(record.mesh.geometry.attributes.position.array,anchor,at);
       wall.customShade=customShade(wall);
       wall.reserved=reservedSpans(wall,faces,room);
-      const detail = buildFacadeDepth(wall,facadeMaterial,depthMaterial,cube,fittings);
+      const detail = buildFacadeDepth(wall,facadeMaterial,depthMaterial,cube,fittings,foundry);
       if (!detail) {
         (record.emptyFronts ||= new Set()).add(wall.first);
         dirty = true;
@@ -397,7 +407,7 @@ export function createFacadeDepth(facadeMaterial,depthMaterial) {
     },
     dispose() {
       for (const entry of active.values()) release(entry);
-      pending=[]; cube.dispose(); fittings.dispose();
+      pending=[]; cube.dispose(); fittings.dispose(); foundry.dispose();
     },
   };
 }
