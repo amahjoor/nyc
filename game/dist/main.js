@@ -3642,6 +3642,9 @@ function updateCamera(dt,roomTilt) {
     const drift = chaseCar && p.speed > 3 ? clamp(chaseCar.slipAngle || 0, -.7, .7) * .40 : 0;
     yaw+=angleDifference(p.angle + drift,yaw)*(1-Math.exp(-dt*headingRate*chaseAssist));
   }
+  const previousHeight=chaseHeight;
+  chaseHeight=updateChaseHeight(chaseHeight,p,dt,onPitch?'soccer-chase':ride?ride.home.id:driving?'car:'+p.vehicleId:'walk',onPitch);
+  const fromSeat=chaseHeight.fromSeat||0,low=chaseHeight.lower||0;
   if(driving){
     const car=chaseCar;
     desiredLookAhead.set(Math.sin(p.angle),0,Math.cos(p.angle));
@@ -3664,18 +3667,21 @@ function updateCamera(dt,roomTilt) {
         chaseLookAhead.multiplyScalar(Math.max(0,probe-.25)/previewLength);break;
       }
     }
-  }else chaseLookAhead.set(0,0,0);
+  }else if(fromSeat)chaseLookAhead.multiplyScalar(Math.exp(-dt*6));
+  else chaseLookAhead.set(0,0,0);
   const doorwayDistance=doorwayFraming(p,sim.doorway?.plan,yaw);
   const walking=p.mode==='walk' && !onPitch && !ride, cycling=p.mode==='bike';
-  const distance=ride?ride.spec.view*(farCamera?1.48:1):driving?(farCamera?14:9.3):Math.min(farCamera?10:walking?4.4:cycling?4.05+.085*speed:6.5,Math.max(.03,doorwayDistance-.15)*1.4);
+  const vehicleReach=farCamera?14:9.3;
+  const walkReach=THREE.MathUtils.lerp(farCamera?10:4.4,vehicleReach,fromSeat);
+  const reach=walking ? walkReach : farCamera?10:cycling?4.05+.085*speed:6.5;
+  const distance=ride?ride.spec.view*(farCamera?1.48:1):driving?vehicleReach:Math.min(reach,Math.max(.03,doorwayDistance-.15)*1.4);
   const aimHeight=ride?Math.max(.8,ride.spec.eye[0]*.75):driving||cycling?1.1:walking?
     THREE.MathUtils.lerp(1.45,playerCentreHeight(),THREE.MathUtils.smoothstep(doorwayDistance,.8,1.8)):
     1.45+seatEyeOffset(sim.seat,playerBody?.rig.height??PLAYER_LOOK.height);
-  const previousHeight=chaseHeight;
-  chaseHeight=updateChaseHeight(chaseHeight,p,dt,onPitch?'soccer-chase':ride?ride.home.id:driving?'car:'+p.vehicleId:'walk',onPitch);
   // Test the boom at its elevation. Knee-high objects on the sidewalk
   // should block feet without being treated as walls by the camera.
-  const streetPitch=pitch-(walking?.235:cycling?.18:0);
+  const onFoot=(1-fromSeat)*(1-.58*low);
+  const streetPitch=pitch-(walking?.235*onFoot:cycling?.18:0);
   const cameraContact=(x,z,d)=>sim.isBlocked(x,z,.2,{ignoreWater:true,
     baseHeight:onPitch?chaseHeight.height+aimHeight+Math.sin(pitch)*d-.12:ride?p.y+aimHeight+Math.sin(pitch)*d:
       walking||cycling?chaseHeight.height+aimHeight+.44+Math.sin(streetPitch)*d:undefined,
@@ -3712,10 +3718,11 @@ function updateCamera(dt,roomTilt) {
   }
   // Frame the street at eye level, with room above the shoulders for signs
   // and the skyline. Return to the torso for a short boom or a tight doorway.
-  const streetFrame=walking&&!sim.seat&&!p.water?THREE.MathUtils.smoothstep(safeDistance,1.3,3.8):0;
+  const streetFrame=walking&&!sim.seat&&!p.water?onFoot*THREE.MathUtils.smoothstep(safeDistance,1.3,3.8):0;
   const rideFrame=cycling?THREE.MathUtils.smoothstep(safeDistance,1.3,3.8):0;
   const boomPitch=pitch-.235*streetFrame-.18*rideFrame;
-  const eyeOffset=(ride?aimHeight+.5:walking||cycling?aimHeight+.10:Math.min(1.55,aimHeight+.015*doorwayDistance))+Math.sin(boomPitch)*safeDistance;
+  const walkingEye=THREE.MathUtils.lerp(aimHeight+.10,1.55,fromSeat);
+  const eyeOffset=(ride?aimHeight+.5:walking||cycling?walkingEye:Math.min(1.55,aimHeight+.015*doorwayDistance))+Math.sin(boomPitch)*safeDistance;
   if(chaseHeight!==previousHeight||chaseEyeOffset===null)chaseEyeOffset=eyeOffset;
   else chaseEyeOffset=THREE.MathUtils.damp(chaseEyeOffset,eyeOffset,safeDistance<3?22:driving?13:8,dt);
   // Eye and aim share the same smoothed elevation. Filtering only the eye
@@ -3741,14 +3748,15 @@ function updateCamera(dt,roomTilt) {
   }
   const cameraBed=p.water?waterColumn(camera.position.x,camera.position.z)?.bed:null;
   camera.position.y=Math.max(camera.position.y,(cameraBed??terrainHeight(camera.position.x,camera.position.z))+.35);
-  cameraTarget.set(anchor.x,chaseHeight.height+aimHeight+.635*streetFrame+.35*rideFrame,anchor.z);
+  const focusHeight=THREE.MathUtils.lerp(aimHeight-.347*low,1.1,fromSeat);
+  cameraTarget.set(anchor.x,chaseHeight.height+focusHeight+.635*streetFrame+.35*rideFrame,anchor.z);
   if(walking && doorwayDistance<1.9){
     const lead=1.45*(1-THREE.MathUtils.smoothstep(safeDistance,.22,1.35));
     cameraTarget.x+=backX*lead;cameraTarget.z+=backZ*lead;
     camera.near=THREE.MathUtils.lerp(.025,.15,THREE.MathUtils.smoothstep(safeDistance,.42,1.35));
   }
-  if(streetFrame>0||rideFrame>0)clearTraffic(camera.position,cameraTarget,chaseHeight,sim.cars,carTop,dt);
-  if(driving)cameraTarget.add(chaseLookAhead);
+  if(streetFrame>0 && fromSeat<.65 || rideFrame>0)clearTraffic(camera.position,cameraTarget,chaseHeight,sim.cars,carTop,dt);
+  if(driving || fromSeat)cameraTarget.add(chaseLookAhead);
   camera.lookAt(cameraTarget);
   const targetFov=driving?60+Math.min(9,Math.abs(p.speed)*.24):57;
   camera.fov=THREE.MathUtils.damp(camera.fov,targetFov,4,dt);camera.updateProjectionMatrix();

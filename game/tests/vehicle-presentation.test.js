@@ -15,6 +15,34 @@ test('a low walking camera clears a car roof immediately and settles without aff
   assert.deepEqual(aim,{x:0,y:1.6,z:0});
 });
 
+test('leaving a rolling vehicle carries the chase boom through release and follows the landing',()=>{
+  for(const fps of [12,30,60,120]){
+    const dt=1/fps;
+    const p={x:0,y:0,z:0},car=updateChaseHeight(null,p,dt,'car:7');
+    p.move={kind:'bail'};
+    let previous=1;
+    for(let i=0;i<fps;i++){
+      if(i/fps>.33){
+        p.move=null;
+        p.reaction={fall:true,angle:Math.PI/2,recover:0};
+      }
+      p.z+=13*dt;
+      const chase=updateChaseHeight(car,p,dt,'walk');
+      assert.equal(chase,car);
+      assert.ok(chase.fromSeat<=previous && previous-chase.fromSeat<1.7*dt);
+      previous=chase.fromSeat;
+    }
+    assert.equal(previous,0);
+    assert.ok(car.lower>.99);
+    const before=car.lower;
+    p.reaction.recover=1.5;
+    updateChaseHeight(car,p,0,'walk');
+    assert.equal(car.lower,before);
+    for(let i=0;i<fps;i++)updateChaseHeight(car,p,dt,'walk');
+    assert.equal(car.lower,0);
+  }
+});
+
 test('terrain ripple is absorbed by the body without changing physical support values',()=>{
   let ride, previousRaw=0,previousVisual=0,rawVariation=0,visualVariation=0;
   for(let i=0;i<300;i++){

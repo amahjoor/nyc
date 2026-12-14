@@ -69,9 +69,28 @@ export function updateBodyLean(ride, car, dt) {
 /** One vertical anchor for the camera eye and aim prevents terrain-induced nodding. */
 export function updateChaseHeight(previous, point, dt, key, followPosition = false) {
   const target=finite(point.y), x=finite(point.x), z=finite(point.z);
-  if (!previous || previous.key!==key || Math.hypot(x-previous.x,z-previous.z)>20 || Math.abs(target-previous.height)>4)
-    return {x,z,height:target,key};
   const seconds=clamp(finite(dt),0,.25);
+  const nearby=previous && Math.hypot(x-previous.x,z-previous.z)<=20 && Math.abs(target-previous.height)<=4;
+  const leaving=key==='walk' && nearby && String(previous.key).startsWith('car:') &&
+    (point.move?.kind==='getOut' || point.move?.kind==='bail' || point.reaction?.exit);
+  if (!nearby || previous.key!==key && !leaving)return {x,z,height:target,key};
+  // Keep the existing boom when the driver opens the door. Let the player
+  // steer the same camera while it eases down to their shoulder.
+  if(leaving){
+    previous.key=key;
+    previous.release=0;
+    previous.duration=point.move?.kind==='getOut' ? .66 : .91;
+  }
+  if(previous.release!=null && previous.release<1){
+    const t=previous.release=Math.min(1,previous.release+seconds/previous.duration);
+    previous.fromSeat=1-t*t*(3-2*t);
+  }
+  const r=point.reaction;
+  const load=r?.fall?clamp(r.roll ? r.roll.phase*1.37 : r.angle*.72,0,1):0;
+  const rise=clamp(((r?.recover||0)-.28)/1.16,0,1);
+  const low=load*load*(3-2*load)*(1-rise*rise*(3-2*rise));
+  previous.lower=approach(previous.lower||0,low,9,seconds);
+  if(previous.lower<.001 && !low)previous.lower=0;
   previous.height=approach(previous.height,target,followPosition?8:10,seconds);
   previous.x=followPosition?approach(previous.x,x,22,seconds):x;
   previous.z=followPosition?approach(previous.z,z,22,seconds):z;
