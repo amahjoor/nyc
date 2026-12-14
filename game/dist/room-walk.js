@@ -403,7 +403,10 @@ export function followRoute(view,actor,task,dt) {
       }
       if(remaining>.035){
         // A meeting ends at arm's length when another person occupies its mark.
-        const beside = other => (next.b>.18 && point.b>0 ||
+        // An outgoing customer temporarily occupies the next one's
+        // place. Keep walking to the counter as soon as they move.
+        const beside = other => !(task.phase==='at the counter' && other.visit?.phase==='leaving') &&
+          (next.b>.18 && point.b>0 ||
           task.phase==='back to sidewalk' && next.b<-.65 && point.b<0 && !other.visit) &&
           other!==actor && !other.gone && remaining<1 &&
           Math.hypot(x-other.x,z-other.z)<pedestrianRadius(actor)+pedestrianRadius(other)+.04 &&

@@ -3,6 +3,7 @@ import {qaxis,qmul,qrot,qslerp} from './body.js';
 import {bookGrip,cupGrip} from './hand-poses.js';
 import {wrist,reachHand} from './hand-contact.js';
 import {limbFit} from './limb-fit.js';
+import {counterLean} from './checkout-motion.js';
 import {lowerStance,turn} from './standing-reach.js';
 
 const X=[1,0,0],Y=[0,1,0],Z=[0,0,1];
@@ -96,12 +97,59 @@ export function fitInspection(rig,pose,work,matrix,heading){
 // Use the walking arm as the source of swing and lag the bag slightly
 // behind the wrist. Keep the load outside the thigh throughout the step.
 const parcelHold=wrist([-1,0,0],[0,-1,0]);
-export function fitParcel(rig,pose){
-  const chain=limbFit(rig,pose),size=rig.scale;
+function walkingGrip(rig,chain){
+  const size=rig.scale;
   const hand=chain.frame(rig.index.get('hand_l')).p;
   const run=Math.min(.319,Math.max(-.192,hand.z/size));
   const grip=new Vector3(.323+.026*run,.825+.358*run*run,.032+run*.668).multiplyScalar(size);
-  const {actual}=reachHand(rig,pose,chain,'l','wrap',parcelHold,grip,
-    {...cupGrip(rig,.012),pole:new Vector3(1,-.47,-.62)});
-  return {position:actual,rotation:new Quaternion(...mul(qaxis(Z,.049),qaxis(X,run*.673)))};
+  return {grip,rotation:new Quaternion(...mul(qaxis(Z,.049),qaxis(X,run*.673)))};
+}
+
+const overhand=wrist([0,-1,0],[0,0,1]);
+function bagHand(rig,pose,chain,grip,amount=1,orientation=parcelHold){
+  return reachHand(rig,pose,chain,'l','wrap',orientation,grip,
+    {...cupGrip(rig,.012),amount,pole:new Vector3(1,-.47,-.62)});
+}
+
+export function fitParcel(rig,pose){
+  const chain=limbFit(rig,pose),{grip,rotation}=walkingGrip(rig,chain);
+  const {actual}=bagHand(rig,pose,chain,grip);
+  return {position:actual,rotation};
+}
+
+// Both sides of the sale sample one world-space path. Raise the package
+// above the wood before moving it towards the customer. Leave it still
+// on the desk between grips, without changing scale or switching cameras.
+export function parcelPath(station,t){
+  const {x,z,nx,nz,top}=station;
+  const set=phase(.284,.48,t),take=phase(.699,.893,t);
+  const along=-.46+.455*set+.552*take;
+  const reach=phase(.131,.296,t);
+  const rise=-.431*(1-reach)+.078*reach*(1-phase(.398,.502,t))+.085*phase(.669,.749,t);
+  return new Vector3(x+nx*along,top+.365+rise,z+nz*along);
+}
+
+export function fitExchange(rig,pose,task,matrix,heading,worker){
+  const station=task.parcel,t=1-Math.max(0,task.time)/station.duration;
+  const chain=limbFit(rig,pose),inverse=matrix.clone().invert();
+  const home=worker?null:walkingGrip(rig,chain);
+  const start=new Quaternion().setFromAxisAngle(new Vector3(0,1,0),station.angle+Math.PI/2-heading);
+  const place=parcelPath(station,t).applyMatrix4(inverse);
+  const grip=worker?phase(.001,.136,t)*(1-phase(.504,.659,t)):phase(.458,.657,t);
+  const lower=worker?0:phase(.812,1,t);
+  const weight=grip*(1-lower);
+  const anchor=worker?Math.min(t,.502):Math.max(.576,t);
+  const aim=parcelPath(station,anchor).applyMatrix4(inverse);
+  const look=worker?phase(0,.12,t)*(1-phase(.524,.782,t)):phase(.267,.491,t)*(1-phase(.761,.953,t));
+  counterLean(rig,pose,chain,aim,1,weight,look);
+  if(lower){
+    place.lerp(home.grip,lower);
+    start.slerp(home.rotation,lower);
+  }
+  const fingers=bagHand(rig,pose,chain,place,grip,qslerp(overhand,parcelHold,lower));
+  // Exactly one actor submits this instance. Hand off ownership while
+  // the base is resting flat and both actors agree on its transform.
+  const visible=worker?t<.564:t>=.564;
+  const position=lower && fingers?.actual?fingers.actual:place;
+  return {position,rotation:start,visible,fingers};
 }

@@ -1,5 +1,5 @@
 import {giftMount} from './gift-mount.js';
-import {roomLocal} from './room.js';
+import {roomLocal,roomPoint} from './room.js';
 import {shopAisle} from './room-walk.js';
 
 export function viewingDistance(mount,height=1.76){
@@ -60,4 +60,28 @@ export function returnSample(v){
     v.view.claims.delete(fixture);
   }
   v.exhibit=null;
+}
+
+// The register and wrapping rolls occupy the ends of the worktop.
+// Leave one landing place at its centre and turn both walkers toward
+// it. Normal offsets keep the handoff perpendicular to a slanted desk.
+export function parcelStation(view){
+  const room=view.plan,desk=room.things.find(t=>t.counter==='gifts');
+  if(!desk)return null;
+  const aisle=shopAisle(view);
+  const [x,z]=roomPoint(room,desk.a,desk.b);
+  const {nx,nz}=room;
+  const mark=side=>{
+    const f=side*(desk.d/2+.341),u=side*.112;
+    return {...roomLocal(room,x+f*nx+u*nz,z+f*nz-u*nx),reach:true};
+  };
+  const customer=mark(1),clerk=mark(-1);
+  if(![customer,clerk].every(p=>aisle.clear(p,p,.27)&&aisle.nearest(p,true)))return null;
+  return {customer,clerk,desk,x,z,nx,nz,top:view.floor+desk.h,angle:Math.atan2(nx,nz),
+    id:'parcel-'+room.finish.edition,duration:3.296};
+}
+
+export function atParcelStation(view,mark,actor){
+  const [x,z]=roomPoint(view.plan,mark.a,mark.b);
+  return Math.hypot(x-actor.x,z-actor.z)<.099;
 }

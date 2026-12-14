@@ -5,14 +5,14 @@ import {createMotion,fitPose} from '../dist/body-motion.js';
 import {createRig} from '../dist/body.js';
 import {writeMovements} from '../dist/body-moves.js';
 import {Matrix4,Vector3} from '../dist/vendor/three.module.min.js';
-import {viewingDistance} from '../dist/gift-visit.js';
+import {viewingDistance,parcelStation} from '../dist/gift-visit.js';
 import {giftMount} from '../dist/gift-mount.js';
 import {keepsake} from '../dist/city-gifts.js';
-import {fitInspection,fitParcel} from '../dist/gift-motion.js';
+import {fitInspection,fitParcel,fitExchange} from '../dist/gift-motion.js';
 import {carriedItems} from '../dist/carried-items.js';
 import {planRoom} from '../dist/interiors.js';
 import {populateShop,inviteCustomer} from '../dist/shop-life.js';
-import {ShopDoor} from '../dist/room.js';
+import {ShopDoor,roomPoint} from '../dist/room.js';
 
 function visit(kind,name,width=7,depth=12,side=1,skew=0){
   const place={kind,group:'shop',name,x:0,z:0,id:name};
@@ -28,14 +28,15 @@ function visit(kind,name,width=7,depth=12,side=1,skew=0){
   populateShop(view);
   return {view,out,events};
 }
-const guest=i=>({state:'walk',run:{},age:5,look:{pace:1.5,height:1.59+i*.15},x:-.42+i*.42,z:2+i*.38,y:2,phase:0});
+const guest=i=>({state:'walk',run:{},age:5,look:{pace:1.5,height:1.58+i*.13},x:-.42+i*.42,z:2+i*.38,y:2,phase:0});
 
 test('visitors pick up an available edition, return it and pay once before taking a parcel outside',()=>{
   for(const shop of [['gifts','NY Souvenir'],['gifts','Museum Store'],['stationery','Paper Shop'],
     ['stationery','Letterpress'],['art','Gallery'],['art','Art Supplies']]){
     for(const layout of [[7,12,1,0],[5.12,6.5,-1,.201],[4,4.08,-1,.091]]){
-      const {view,out,events}=visit(...shop,...layout),guests=[0,1,2].map(guest);
-      const sales=[],handled=new Map(),started=new Set();
+      const {view,out,events}=visit(...shop,...layout),guests=(layout[0]>=7?[0,1,2,3]:[0,1,2]).map(guest);
+      view.clerk.keying=view.tillInput={confirm:true};
+      const sales=[],handled=new Map(),started=new Set(),packages=new Set();
       for(let t=20;t<110;t+=.05){
         view.door.step(.05);
         inviteCustomer(view,guests.filter(p=>!started.has(p)),t,(_,price)=>sales.push(price));
@@ -44,6 +45,12 @@ test('visitors pick up an available edition, return it and pay once before takin
           if(!v)continue;
           started.add(guest);
           v.step(guest,.05,t);
+          if(v.task?.parcel){
+            packages.add(guest);
+            assert.equal(v.employee.serviceOwner,v);
+            assert.equal(v.employee.keying,null);
+            assert.equal(view.tillInput,null);
+          }
           if(!v.exhibit?.held)continue;
           const {mount,fixture}=v.exhibit;
           assert.equal(view.claims.get(fixture),v);
@@ -54,8 +61,9 @@ test('visitors pick up an available edition, return it and pay once before takin
         }
         if(started.size===guests.length && !view.visitors.size)break;
       }
-      assert.equal(started.size,3);
-      assert.equal(sales.length,3,shop.join(' ')+' '+layout.join(' '));
+      assert.equal(started.size,guests.length);
+      assert.equal(packages.size,guests.length,shop.join(' '));
+      assert.equal(sales.length,guests.length,shop.join(' ')+' '+layout.join(' '));
       assert.ok(!view.queue.length && !view.claims.size && !out.size && !view.visitors.size);
       for(const g of guests){
         assert.equal(g.state,'walk');
@@ -142,4 +150,41 @@ test('the held article and bag resolve only known editions and retain their own 
     }
     for(const id of ['nyc-train-4','parcel-22','nyc-folio-42','nyc-anything'])assert.equal(props.ensure(id),false);
   }finally{props.dispose();}
+});
+
+test('the same parcel clears the counter, rests on it and passes between actors of different heights',()=>{
+  const meta=JSON.parse(readFileSync(new URL('../dist/motion.json',import.meta.url)));
+  const bytes=readFileSync(new URL('../dist/motion.bin',import.meta.url));
+  const motion=writeMovements(createMotion(meta,new Int16Array(bytes.buffer,bytes.byteOffset,bytes.byteLength/2)));
+  for(const side of [-1,1])for(const smallClerk of [true,false]){
+    const {view}=visit('stationery','Letterpress',6.1,12,side,.247);
+    const parcel=parcelStation(view),{x,z,top,desk}=parcel;
+    const participants=[true,false].map(worker=>{
+      const target=worker?parcel.clerk:parcel.customer;
+      const [px,pz]=roomPoint(view.plan,target.a,target.b);
+      const heading=Math.atan2(x-px,z-pz);
+      const height=worker===smallClerk?1.53:2.02,scale=height<1.7?.934:1.045;
+      const rig=createRig(meta,{height:height/scale});
+      const matrix=new Matrix4().makeRotationY(heading).scale(new Vector3(scale,scale,scale)).setPosition(px,view.floor,pz);
+      return {worker,heading,scale,rig,matrix};
+    });
+    let last;
+    for(let i=0;i<=120;i++){
+      const p=i/120,task={parcel,time:parcel.duration*(1-p)};
+      const holders=[];
+      for(const {worker,heading,scale,rig,matrix} of participants){
+        const pose=fitPose(motion,rig,motion.sample('idle',p*parcel.duration));
+        const {fingers,position,visible}=fitExchange(rig,pose,task,matrix,heading,worker);
+        if(fingers)assert.ok(fingers.actual.distanceTo(fingers.goal)*scale<.006);
+        if(visible)holders.push(position.applyMatrix4(matrix));
+      }
+      assert.equal(holders.length,1);
+      const at=holders[0];
+      if(last)assert.ok(last.distanceTo(at)<.052);
+      last=at;
+      const run=Math.abs((at.x-x)*parcel.nx+(at.z-z)*parcel.nz);
+      if(run<desk.d*.5+.055 && p<.86)assert.ok(at.y>=top+.364);
+      if(p>.507 && p<.664)assert.ok(Math.abs(at.y-top-.365)<.000001);
+    }
+  }
 });

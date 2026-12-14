@@ -1,6 +1,6 @@
 // Customers keep their sidewalk actor and walking route. A visit leases actual
 // employees, seats, display cases and equipment until the relevant task ends.
-import {chooseSample,handleSample,returnSample} from './gift-visit.js';
+import {chooseSample,handleSample,returnSample,parcelStation,atParcelStation} from './gift-visit.js';
 import { foodId,pantryItem,heldFood,diningTable,beverage } from './shopping.js';
 import { DOOR, roomPoint, roomLocal, roomUnderFire } from './room.js';
 import { floorAt, facePoint, followRoute, peopleInRoom, roomSeatStep, shopAisle, walkingPose, roomPose } from './room-walk.js';
@@ -43,6 +43,9 @@ export function* ask(v, role='server') {
     employee=free;(employee.requests??=[]).push(v);v.request=employee;
   }
   employee.requests.shift(); v.request=null;
+  // Service can advance while the register is paused by a menu. Retire
+  // an earlier receipt's keypress at the moment this clerk is booked.
+  if(employee===view.clerk)view.tillInput=employee.keying=null;
   employee.serviceOwner=v; employee.returning=null; v.employee=employee;return employee;
 }
 export function done(v) {if(v.employee){release(v.employee);v.employee=null;}}
@@ -156,11 +159,18 @@ function pay(v) {
   if(!v.paid){v.sale(v.room.place,v.item.price);v.paid=true;}
 }
 function waitingPoint(v,index) {
-  const aisle=shopAisle(v.view), service=v.view.route.path.at(-1);
+  const aisle=shopAisle(v.view), service=v.parcelStation?.customer || v.view.route.path.at(-1);
   const points=v.view.queueSpots??=(()=>{
     const points=[service];
     const nodes=[...aisle.nodes].filter(n=>n.b>.95 && dist(n,service)<4.5);
-    nodes.sort((a,b)=>dist(a,service)-dist(b,service));
+    if(v.parcelStation){
+      // Queue down the register side. Leave a clear lane down the
+      // centre for the customer returning with the parcel.
+      const side=v.room.finish.side;
+      const score=p=>dist(p,service)+Math.abs((p.a-service.a)*side-1.246)
+        +Math.max(0,p.b-service.b+.46)*2;
+      nodes.sort((a,b)=>score(a)-score(b));
+    }else nodes.sort((a,b)=>dist(a,service)-dist(b,service));
     for(const n of nodes) if(points.every(p=>dist(p,n)>.83) && points.length<4)points.push(n);
     return points;
   })();
@@ -679,13 +689,22 @@ function* giftVisit(v){
     }
     returnSample(v);
   }
+  const station=v.parcelStation=parcelStation(view);
   yield* queueAtCounter(v);
   const clerk=yield* ask(v);
   if(!clerk){leaveQueue(v);return;}
   yield walking(clerk,clerk.spot,'at the register');
   yield pause(clerk,'discussing the edition',1.182+view.random()*.611,floorAt(view,person),'talk');
   yield* tender(v,clerk,'paying for gifts');
-  yield pause(clerk,'wrapping a purchase',1.471,v.room.register||floorAt(view,person),'pickUp');
+  if(station){
+    if(!atParcelStation(view,station.customer,person))yield walking(person,station.customer,'moving to the wrapping desk');
+    yield walking(clerk,station.clerk,'at the wrapping desk');
+  }
+  if(station && atParcelStation(view,station.customer,person) && atParcelStation(view,station.clerk,clerk)){
+    const handover=pause(person,'collecting a purchase',station.duration,station.desk,'idle');
+    handover.parcel=station;
+    yield handover;
+  }else yield pause(clerk,'wrapping a purchase',1.471,v.room.register||floorAt(view,person),'pickUp');
   pay(v);
   v.purchaseCarry='parcel-'+v.room.finish.edition;
   person.carry=v.purchaseCarry;
@@ -798,7 +817,7 @@ function bail(v) {
 function lineUp(view,task,dt){
   const actor=task.actor;
   const facing=facePoint(view,actor,task.face,dt);
-  if(actor.preparation?.task!==task && !task.fitting && !task.exhibit)return true;
+  if(actor.preparation?.task!==task && !task.fitting && !task.exhibit && !task.parcel)return true;
   task.turning=!facing;
   if(!facing)roomPose(actor,'idle',dt);
   return facing;
@@ -850,7 +869,7 @@ function tick(v,dt,time) {
   if(v.prepTask===task)clearWare(v,true);
   // Finish the transfer in this frame. With the old task gone and
   // carry still set the server would display the dish a second time.
-  v.task=task.delivery||task.meal?v.script.next().value:null;
+  v.task=task.delivery||task.meal||task.parcel?v.script.next().value:null;
   if(v.task)v.phase=v.task.phase;
 }
 

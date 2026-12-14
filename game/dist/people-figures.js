@@ -1,4 +1,4 @@
-import {fitInspection,fitParcel} from './gift-motion.js';
+import {fitInspection,fitParcel,fitExchange} from './gift-motion.js';
 import {fitHurry} from './hurry-motion.js';
 import {fitCabinPose} from './cabin-fit.js';
 import {fitBook,counterCopy} from './book-motion.js';
@@ -521,6 +521,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
       const delivery=job?.delivery && job.actor===actor && carry && !reaction && !actor.escape && distance<NEAR;
       const eating=job?.meal && job.actor===actor && sheetSeats[clip] && actor.sitting && entry.rig?.lips &&
         carry==='fork' && !actor.escape && !reaction && distance<NEAR;
+      const exchanging=job?.parcel && !job.turning && !actor.escape && !reaction && distance<NEAR;
       const examine=job?.exhibit && job.actor===actor && !job.turning && !actor.escape && !reaction && distance<NEAR;
       const parcel=carry?.startsWith('parcel-') && entry.rig && !reaction && distance<NEAR;
       const shelf=job?.shelf && job.actor===actor && clip==='pickUp' && !actor.escape && !reaction && distance<NEAR;
@@ -532,7 +533,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
         !actor.escape && !reaction && distance<NEAR && clip==='idle';
       const arranging=actor?.florist && !actor.serviceOwner && !actor.returning && !actor.escape && !reaction && distance<NEAR &&
         clip==='idle' && Math.hypot(actor.florist.x-x,actor.florist.z-z)<.725;
-      const keying=actor?.keying && !reaction && !carry && !actor.escape && distance<NEAR && clip==='idle';
+      const keying=actor?.keying && !actor.serviceOwner && !actor.returning && !reaction && !carry && !actor.escape && distance<NEAR && clip==='idle';
       const pressing=actor?.pressing && !actor.serviceOwner && !actor.returning && !actor.escape && !reaction && distance<NEAR &&
         clip==='idle' && Math.hypot(actor.pressing.x-x,actor.pressing.z-z)<.81;
       const repair=actor?.wheel && !actor.serviceOwner && !actor.returning && !actor.escape && !reaction && distance<NEAR &&
@@ -553,7 +554,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
         entry.rig && !reaction && (!carry || vessel) && distance<NEAR;
       const words=to.speech && actor && speechPose?.(actor);
       const social=actor && distance<10 && entry.rig && !reaction && !working && !cutting &&
-        !customer && !trial && !fitting && !examine && !playing && !arranging && !keying && !pressing && !reading && !manicure && !hands && !soccerGrip && !actor.escape && (clip==='idle' || sheetSeats[clip])?
+        !customer && !trial && !fitting && !exchanging && !examine && !playing && !arranging && !keying && !pressing && !reading && !manicure && !hands && !soccerGrip && !actor.escape && (clip==='idle' || sheetSeats[clip])?
         conversation.cue(actor,member,room,words,speechPartner?.(actor)):null;
       const limp=!reaction && actor?.limp && entry.rig && distance<36 && !actor.sitting ? actor.limp : 0;
       const hurrying=actor?.haste && !reaction && !actor.trafficDodge && actor.state==='flee' &&
@@ -564,8 +565,8 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
       const check=entry.rig && !book && distance<NEAR && !reaction && !carry && cover<0 && fallCount<capacity &&
         phoneCheck(actor,look,clip,dailyTime,room,free || actor?.escape || from && fade>0 && !gaits.has(from));
       let hatOffset=null,sip=0,drink=null,gripPose=null,bite=null,lightXZ=0,lightY=0;
-      if((ride || reaction?.fall || reaction?.brace || working || trial || fitting || playing || repair || arranging || keying || pressing || shelf || examine || cutting || customer || reading || eating || delivery || manicure || soccerGrip || hands) && entry.rig && fallCount<capacity){
-        const base=motion.sample(reaction?.fall?reaction.clip:reaction?.brace || working && prep.stage!=='carry' || trial || shelf || examine || cutting || delivery?'idle':clip,reaction?.fall?reaction.time:time,fallSample);
+      if((ride || reaction?.fall || reaction?.brace || working || trial || fitting || playing || repair || arranging || keying || pressing || shelf || examine || exchanging || cutting || customer || reading || eating || delivery || manicure || soccerGrip || hands) && entry.rig && fallCount<capacity){
+        const base=motion.sample(reaction?.fall?reaction.clip:reaction?.brace || working && prep.stage!=='carry' || trial || shelf || examine || exchanging || cutting || delivery?'idle':clip,reaction?.fall?reaction.time:time,fallSample);
         if(working && prep.stage==='carry' && from && fade>0){
           motion.blend(base,motion.sample(from==='walk'?'walk':'idle',fromTime,transition),fade,base);
         }
@@ -644,6 +645,16 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
           const tool=fitWheelWork(entry.rig,pose,actor.wheel,matrix,dailyTime);
           props.add('prepPolish',tool.point,heading,tool.rotation);
         }
+        else if(exchanging){
+          const pass=fitExchange(entry.rig,pose,job,matrix,heading,job.actor!==actor);
+          if(pass.visible){
+            toolFrame.setFromAxisAngle(toolUp,heading).multiply(pass.rotation);
+            const point=pass.position.applyMatrix4(matrix);
+            props.add(job.parcel.id,point,heading,toolFrame);
+            counterShade(room,point.clone().addScaledVector(toolUp,-.337),.104);
+          }
+          carry=null;
+        }
         else if(examine){
           const sample=job.exhibit;
           const held=fitInspection(entry.rig,pose,sample,matrix,heading);
@@ -680,7 +691,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
         else{fitPitchFeet(entry.rig,pose);fitSoccerGrip(entry.rig,pose,matrix,soccerGrip);}
         release?.(pose);
         writeSkinRow(entry.rig,pose,kept,world,pixels,fallCount*stride);
-        if(room>=0 && (keying || pressing || working || manicure || playing || trial || delivery || reading || eating || examine)){
+        if(room>=0 && (keying || pressing || working || manicure || playing || trial || delivery || reading || eating || examine || exchanging)){
           counterHands(room,entry.rig,world,matrix);
         }
         const row=-(++fallCount);
