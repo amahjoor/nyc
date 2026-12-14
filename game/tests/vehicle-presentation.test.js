@@ -15,6 +15,32 @@ test('a low walking camera clears a car roof immediately and settles without aff
   assert.deepEqual(aim,{x:0,y:1.6,z:0});
 });
 
+test('entering the cabin carries the walking camera smoothly to the axle line',()=>{
+  const car={id:'parked',x:27,z:-12,y:3},key='car:'+car.id;
+  const p={x:28.7,z:-12.6,y:3,angle:0};
+  const chase=updateChaseHeight(null,p,0,'walk');
+  const dt=1/60;
+  const motion={weight:0,seat:0,yaw:0};
+  p.move={car:car.id,kind:'door',access:{motion}};
+  for(let i=0;i<=60;i++){
+    const t=i/60;
+    Object.assign(motion,{weight:t,seat:t,x:1.7-1.29*t,z:-.6+.52*t});
+    p.x=car.x+motion.x;p.z=car.z+motion.z;
+    const {x,z}=chase;
+    assert.equal(updateChaseHeight(chase,p,dt,'walk'),chase);
+    assert.ok(Math.hypot(x-chase.x,z-chase.z)<.055);
+    assert.equal(chase.fromSeat,t);
+  }
+  assert.equal(chase.x,car.x);assert.equal(chase.z,car.z);
+  assert.equal(updateChaseHeight(chase,car,dt,key),chase);
+  const aim={x:27,y:4,z:-12},eye={x:27,y:4.3,z:-17};
+  const roof=(c,x,z)=>Math.abs(c.z-z)<1.7?4.6:null;
+  clearTraffic(eye,aim,chase,[car],roof,dt,car.id);
+  assert.equal(eye.y,4.3);
+  clearTraffic(eye,aim,chase,[car,{id:'passing',x:27,z:-16}],roof,dt,car.id);
+  assert.ok(eye.y>4.6);
+});
+
 test('leaving a rolling vehicle carries the chase boom through release and follows the landing',()=>{
   for(const fps of [12,30,60,120]){
     const dt=1/fps;

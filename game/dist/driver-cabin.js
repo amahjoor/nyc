@@ -51,3 +51,28 @@ export function placeDriverCamera(camera, carMesh, turn, pitch, seat, duck=0,hei
   camera.quaternion.multiply(look.setFromEuler(angles.set(-pitch-dip,Math.PI+turn,0,'YXZ')));
 }
 const look = new THREE.Quaternion(), angles = new THREE.Euler();
+
+// Keep the walking eye on its fitted skeleton through the opening.
+// As the hips settle, reduce head motion to the normal driver view.
+const eye=new THREE.Vector3(),orientation=new THREE.Quaternion();
+export function throughDoorCamera(camera,model,pass,turn,pitch,height,seat){
+  const detail=model?.userData.detail;
+  if(!detail?.driver)return;
+  const {seat:weight,u}=pass;
+  // Keep the lens back from the A pillar as the forehead clears it.
+  // In a low coupe the swept edge of the dash is just below the eye.
+  const clip=THREE.MathUtils.smoothstep(u,.328,.535)*(1-THREE.MathUtils.smoothstep(u,.66,.801));
+  if(clip){
+    const p=detail.chassis.worldToLocal(eye.copy(camera.position));
+    const front=detail.driver.userData.cabin?.front??detail.height;
+    const y=Math.min(front-.138,(detail.sill??.72*detail.height)+.133);
+    p.y=Math.max(p.y,y);
+    p.z=Math.min(p.z,detail.latch+.453*(detail.hinge-detail.latch));
+    camera.position.lerp(detail.chassis.localToWorld(p),clip);
+  }
+  if(!weight)return;
+  eye.copy(camera.position);orientation.copy(camera.quaternion);
+  placeDriverCamera(camera,model,turn,pitch,seat,0,height);
+  camera.position.lerp(eye,1-weight);
+  camera.quaternion.slerp(orientation,1-weight);
+}

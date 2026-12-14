@@ -26,7 +26,7 @@ import { updateChaseHeight, clearTraffic } from './vehicle-presentation.js';
 import { neighborhoodShops } from './block-shops.js';
 import { mercerShops, MERCER_STREET } from './mercer.js';
 import { createRearView } from './rear-view.js';
-import { cabinSeatPoint, placeDriverCamera, seatPlayer } from './driver-cabin.js';
+import { cabinSeatPoint, placeDriverCamera, throughDoorCamera, seatPlayer } from './driver-cabin.js';
 import { createSwitchShot, LEVELS, levelsFor, ceilingFor, groundReach, SHOT_FOV, DRIFT } from './switch-shot.js';
 import { detailView, viewFromAbove } from './detail-view.js';
 import { createPickerFlight } from './picker-flight.js';
@@ -568,7 +568,7 @@ let chaseHeight=null, chaseEyeOffset=null;
 let pitchEye=null;
 const pitchEyeMotion=new THREE.Vector3(),pitchEyeTarget=new THREE.Vector3();
 let seatedEyeStart=null;
-let firstPerson=false, headAnchor, headTurn=0, headPitch=0, snapChase=false, ownBody=false;
+let firstPerson=false, headAnchor, doorLook, headTurn=0, headPitch=0, snapChase=false, ownBody=false;
 const LOOK_BACK_SECONDS=.36;
 let lookBackProgress=0;
 let shoulderActive=false, shoulderPitch=0, shoulderFocus=0, fireRequested=false;
@@ -3350,13 +3350,26 @@ function syncScene(dt,controls,fieldApproach) {
 function updateFirstPerson(look,vertical,dt,onPitch){
   const p=sim.player, ending=sim.ending, driving=p.mode==='drive'||p.mode==='passenger';
   const ride=sim.transport.active, anchor=ride??(driving?p.vehicleId:p.mode==='bike'?sim.bike:p.mode==='skate'?p.board:sim.seat??null);
+  const door=p.move?.access,pass=door?.motion;
+  const entering=driving && doorLook?.car===p.vehicleId;
   if(headAnchor!==anchor){
     // Carry the walking eye height into the seat blend, including on a high stool.
     seatedEyeStart=sim.seat && headAnchor===null ? camera.position.y-sim.seat.fromY : null;
-    if(sim.seat||headAnchor?.seatKind){headTurn=clamp(angleDifference(yaw,p.angle),-1.95,1.95);}
+    if(pass || entering)headTurn=clamp(angleDifference(yaw,p.angle),-2.8,2.8);
+    else if(sim.seat||headAnchor?.seatKind){headTurn=clamp(angleDifference(yaw,p.angle),-1.95,1.95);}
     else{yaw=p.angle;headTurn=0;headPitch=0;}
     headAnchor=anchor;
   }
+  if(pass && !ending){
+    // Turn with the step. Accumulate deltas so looking around is still
+    // live while the driver ducks and pivots under the roof.
+    if(doorLook?.door!==door){
+      const heading=p.angle-pass.yaw+(door.exit?door.angle:0);
+      doorLook={door,car:p.move.car,previous:door.exit?1:0,arc:angleDifference(heading,yaw)*(door.exit?-1:1)};
+    }
+    yaw+=doorLook.arc*(pass.gaze-doorLook.previous);
+    doorLook.previous=pass.gaze;
+  }else doorLook=null;
   if(paused||traveling||ending){look=0;vertical=0;}
   if(ending || sim.seat)lookBackProgress=0;
   else if(!paused && !traveling){
@@ -3392,7 +3405,7 @@ function updateFirstPerson(look,vertical,dt,onPitch){
     if(p.mode==='walk' && playerBody && (ownBody || phoneCameraActive())){
       // Look input is consumed after posing. Turn the drawn body on this frame
       // before reading its fitted eye sockets, including on a fast mouse turn.
-      playerBody.mesh.rotation.y=p.angle;
+      if(!pass)playerBody.mesh.rotation.y=p.angle;
     }
     if(ownBody && playerBody?.mesh.visible && p.mode==='walk'){
       const mesh=playerBody.mesh;
@@ -3444,7 +3457,13 @@ function updateFirstPerson(look,vertical,dt,onPitch){
         sightPitch+=Math.max(0,dip-headPitch)*weight;
       }
     }
+    if(pass)sightPitch+=.27*pass.weight*(1-pass.seat)+.16*Math.sin(pass.weight*Math.PI);
     camera.rotation.set(-sightPitch+fall*.3,Math.PI+yaw+lookBackTurn,p.mode==='skate' ? -.24*p.board.lean : 0,'YXZ');
+  }
+  if(pass && !ending){
+    const side=door.passenger?{side:door.seatSide,along:0}:null;
+    throughDoorCamera(camera,carModels.get(p.move.car),pass,angleDifference(yaw,p.angle-pass.yaw)+lookBackTurn,
+      headPitch,playerBody?.rig.height,side);
   }
   if(ending && !posedEnding){
     const bow=THREE.MathUtils.smoothstep(ending.t/ending.T,0,.55);
@@ -3455,7 +3474,8 @@ function updateFirstPerson(look,vertical,dt,onPitch){
   if(lookBackProgress>0 && p.mode==='walk')walkingLookBackYaw=yaw;
   const aimZoom=!ending && !(sim.police?.arrest>.2) && focusedAim();
   eyeFocus=ending?0:THREE.MathUtils.damp(eyeFocus,Number(aimZoom),15,dt);
-  camera.near=driving ? .046 : .07;camera.fov=THREE.MathUtils.lerp(driving ? 76 : 70,54,eyeFocus);camera.updateProjectionMatrix();
+  const cabinWeight=driving?1:pass?.seat||0;
+  camera.near=THREE.MathUtils.lerp(.07,.046,cabinWeight);camera.fov=THREE.MathUtils.lerp(70+6*cabinWeight,54,eyeFocus);camera.updateProjectionMatrix();
   chaseHeight=null;chaseEyeOffset=null;snapChase=true;
 }
 
@@ -3733,7 +3753,7 @@ function updateCamera(dt,roomTilt) {
   }
   const orbitYaw=(walkingLookBackYaw ?? yaw)+(input.lookingBack ? Math.PI : 0);
   const sightStep=onPitch?.4:ride?Math.max(.6,distance/40):.6;
-  const anchor=onPitch?chaseHeight:p, backX=Math.sin(orbitYaw),backZ=Math.cos(orbitYaw);
+  const anchor=onPitch || p.move?.access?chaseHeight:p, backX=Math.sin(orbitYaw),backZ=Math.cos(orbitYaw);
   const obstructed=d=>cameraContact(anchor.x-backX*d,anchor.z-backZ*d,d);
   for(let d=onPitch?Math.min(sightStep,distance):1;d<=distance;d=onPitch?Math.min(distance,d+sightStep):d+sightStep){
     if(!obstructed(d)){if(d===distance)break;continue;}
@@ -3791,10 +3811,14 @@ function updateCamera(dt,roomTilt) {
     cameraTarget.x+=backX*lead;cameraTarget.z+=backZ*lead;
     camera.near=THREE.MathUtils.lerp(.025,.15,THREE.MathUtils.smoothstep(safeDistance,.42,1.35));
   }
-  if(streetFrame>0 && fromSeat<.65 || rideFrame>0)clearTraffic(camera.position,cameraTarget,chaseHeight,sim.cars,carTop,dt);
+  if(streetFrame>0 || rideFrame>0){
+    const height=camera.position.y;
+    clearTraffic(camera.position,cameraTarget,chaseHeight,sim.cars,carTop,dt,p.move?.access?p.move.car:null);
+    camera.position.y=THREE.MathUtils.lerp(camera.position.y,height,fromSeat);
+  }
   if(driving || fromSeat)cameraTarget.add(chaseLookAhead);
   camera.lookAt(cameraTarget);
-  const targetFov=driving?60+Math.min(9,Math.abs(p.speed)*.24):57;
+  const targetFov=driving?60+Math.min(9,Math.abs(p.speed)*.24):57+3*fromSeat;
   camera.fov=THREE.MathUtils.damp(camera.fov,targetFov,4,dt);camera.updateProjectionMatrix();
   blendShoulderCamera(p,dt);
 }

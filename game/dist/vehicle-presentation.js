@@ -6,10 +6,13 @@ const approach = (value, target, rate, dt) => value + (target - value) * -Math.e
 // At eye level an approaching cab can envelop the lens, even with an
 // unobstructed player. Sample the *drawn* roof along the actual damped boom.
 // Clear it immediately, then ease back down after it leaves the frame.
-export function clearTraffic(eye, aim, chase, cars, roofAt, dt) {
+export function clearTraffic(eye, aim, chase, cars, roofAt, dt,boarding=null) {
   const dx=eye.x-aim.x, dz=eye.z-aim.z, length=Math.hypot(dx,dz);
   let lift=0;
   if(length>.4)for(const car of cars) {
+    // When the player sits, the aim point moves inside this roof. Trying
+    // to see through it makes the boom leap up and immediately fall.
+    if(boarding!=null && car.id===boarding)continue;
     const x=car.x-aim.x,z=car.z-aim.z;
     if(Math.abs(x)>length+4 || Math.abs(z)>length+4 || Math.abs((car.y||0)-aim.y)>4)continue;
     const near=clamp((x*dx+z*dz)/(length*length),0,1);
@@ -73,7 +76,16 @@ export function updateChaseHeight(previous, point, dt, key, followPosition = fal
   const nearby=previous && Math.hypot(x-previous.x,z-previous.z)<=20 && Math.abs(target-previous.height)<=4;
   const leaving=key==='walk' && nearby && String(previous.key).startsWith('car:') &&
     (point.move?.kind==='getOut' || point.move?.kind==='bail' || point.reaction?.exit);
-  if (!nearby || previous.key!==key && !leaving)return {x,z,height:target,key};
+  const moving=point.move?.access?.motion;
+  const seated=nearby && previous.doorCar===key;
+  if(!nearby || previous.key!==key && !leaving && !seated){
+    previous={x,z,height:target,key};
+    if(!moving)return previous;
+  }
+  if(seated){
+    previous.key=key;previous.fromSeat=0;
+    previous.doorCar=null;
+  }
   // Keep the existing boom when the driver opens the door. Let the player
   // steer the same camera while it eases down to their shoulder.
   if(leaving){
@@ -85,6 +97,16 @@ export function updateChaseHeight(previous, point, dt, key, followPosition = fal
     const t=previous.release=Math.min(1,previous.release+seconds/previous.duration);
     previous.fromSeat=1-t*t*(3-2*t);
   }
+  if(key==='walk' && moving){
+    previous.doorCar='car:'+point.move.car;
+    previous.fromSeat=moving.weight;
+    previous.release=null;
+  }else if(previous.doorCar && key==='walk'){
+    // Interrupted part way through the opening. Return to the pedestrian
+    // framing from the last boom length, even after losing the car.
+    previous.fromSeat=approach(previous.fromSeat,0,10,seconds);
+    if(previous.fromSeat<.001){previous.fromSeat=0;previous.doorCar=null;}
+  }
   const r=point.reaction;
   const load=r?.fall?clamp(r.roll ? r.roll.phase*1.37 : r.angle*.72,0,1):0;
   const rise=clamp(((r?.recover||0)-.28)/1.16,0,1);
@@ -94,5 +116,12 @@ export function updateChaseHeight(previous, point, dt, key, followPosition = fal
   previous.height=approach(previous.height,target,followPosition?8:10,seconds);
   previous.x=followPosition?approach(previous.x,x,22,seconds):x;
   previous.z=followPosition?approach(previous.z,z,22,seconds):z;
+  if(key==='walk' && moving?.seat){
+    // The seat is off-centre. Bring focus to the axle line before the
+    // root changes to the car, without moving the actual person.
+    const a=point.angle-moving.yaw,cs=Math.cos(a),sn=Math.sin(a);
+    previous.x-=(moving.x*cs+moving.z*sn)*moving.seat;
+    previous.z-=(moving.z*cs-moving.x*sn)*moving.seat;
+  }
   return previous;
 }
