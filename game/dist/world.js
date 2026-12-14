@@ -349,11 +349,13 @@ function roadWheel({ spokes = 5, aero = false, thin = false, face = 0xb1bac1, ba
     }
   } else {
     const spoke = new THREE.BoxGeometry(.024,.154,aero ? .058 : thin ? .013 : .020);
+    const twoTone=spokes===8 || face===0x2c2f33;
     for (const side of [-1,1]) for (let i=0;i<spokes;i++) {
       const angle = i*TAU/spokes, rotorMatrix = new THREE.Matrix4().makeRotationX(angle);
       for (const fork of thin ? [0] : [-1,1]) {
         const local = new THREE.Matrix4().makeRotationX(fork*.19).setPosition(side*.114,.121,fork*.023);
-        batch.add(spoke,wheelFinish,new THREE.Matrix4().multiplyMatrices(rotorMatrix,local),face);
+        const machined=twoTone && fork===side;
+        batch.add(spoke,wheelFinish,new THREE.Matrix4().multiplyMatrices(rotorMatrix,local),machined?0xbac1cd:twoTone?0x343c48:face);
       }
     }
     const lug = new THREE.CylinderGeometry(.008,.009,.012,6).rotateZ(Math.PI/2);
@@ -398,6 +400,9 @@ function rimOf(id = '', shape = 'sedan') {
   if (/-police$|-emergency/.test(id)) return RIMS.black;
   if (/-taxi$|-cargo$/.test(id) || shape === 'van') return RIMS.steel;
   if (/tesla|ioniq|polestar|lucid/.test(id)) return RIMS.aero;
+  if (/chevrolet-corvette|honda-cr-v-2023|toyota-rav4-2019|ford-mustang-mach/.test(id))return RIMS.dark;
+  if (/toyota-camry-2018|honda-accord-2018|nissan-rogue-2021/.test(id))return RIMS.multi;
+  if (/honda-civic-2016|toyota-sienna-2021/.test(id))return RIMS.sport;
   if (shape === 'coupe') return RIMS.sport;
   let sum = 0; for (let i = 0; i < id.length; i++) sum += id.charCodeAt(i);
   if (FINE.test(id)) return sum % 2 ? RIMS.multi : RIMS.dark;
