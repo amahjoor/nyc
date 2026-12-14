@@ -31,21 +31,72 @@ export function createShopPreview(canvas) {
   for(const [x,y,w,h] of [[42,49,86,98],[285,58,28,102],[360,0,130,80]])ctx.fillRect(x,y,w,h);
   const studio=new THREE.CanvasTexture(softboxes);studio.mapping=THREE.EquirectangularReflectionMapping;
   studio.colorSpace=THREE.SRGBColorSpace;scene.environment=studio;
+  const keyRay=key.position.clone().normalize();
+  const floor=new THREE.Mesh(new THREE.PlaneGeometry(1,1).rotateX(-Math.PI*.5),
+    new THREE.ShadowMaterial({color:0x342618,opacity:.24,depthWrite:false}));
+  floor.visible=false;floor.receiveShadow=true;
+  scene.add(floor,key.target);
+  key.shadow.mapSize.set(512,512);
+  renderer.shadowMap.type=THREE.PCFShadowMap;
+  renderer.shadowMap.autoUpdate=false;
+  let still=null;
+  function standSample(box,size){
+    // Only the camera orbits. Fit the key to the object and render its
+    // depth map once, even while the player drags the model around.
+    const span=Math.max(size.x,size.y,size.z),radius=span*.9;
+    floor.position.set(target.x,box.min.y-.0001,target.z);
+    floor.scale.setScalar(span*4);
+    key.target.position.copy(target);
+    key.position.copy(target).addScaledVector(keyRay,span*3.5);
+    const shadow=key.shadow;
+    Object.assign(shadow.camera,{left:-radius,right:radius,top:radius,bottom:-radius,near:span,far:span*6});
+    shadow.camera.updateProjectionMatrix();
+    shadow.normalBias=span*.0014;shadow.bias=-.00007;shadow.radius=3.1;
+    key.castShadow=renderer.shadowMap.enabled=renderer.shadowMap.needsUpdate=true;
+    // Present the new scene through the first shadow pass and the next
+    // composited frames before sleeping, including on a cold program.
+    still={maps:new Set(),revision:0,settle:3,radius:size.length()*.515};
+    subject.traverse(o=>{
+      if(!o.isMesh)return;
+      o.castShadow=o.receiveShadow=true;
+      for(const m of [].concat(o.material))if(m.map)still.maps.add(m.map);
+    });
+  }
   let magnification=1;
   const target=new THREE.Vector3();
   let version=0, subject=null, dispose=null, frame=0, turn=.26, distance=1, tilt=.08, drag=null;
   function draw() {
     const width=canvas.clientWidth,height=canvas.clientHeight;
     if (!width || !height || !subject) return;
-    renderer.setSize(width,height,false); camera.aspect=width/height; camera.updateProjectionMatrix();
-    const radius=distance/magnification;
+    if(still){
+      let revision=0;
+      for(const map of still.maps)revision+=map.version;
+      if(still.settle<=0 && still.width===width && still.height===height && still.turn===turn && still.tilt===tilt &&
+          still.zoom===magnification && still.revision===revision)return;
+      still.settle--;
+      Object.assign(still,{width,height,turn,tilt,zoom:magnification,revision});
+    }
+    const ratio=renderer.getPixelRatio();
+    if(canvas.width!==Math.floor(width*ratio) || canvas.height!==Math.floor(height*ratio))
+      renderer.setSize(width,height,false);
+    camera.aspect=width/height;camera.updateProjectionMatrix();
+    // A tall, deep object such as a miniature row house has a wider
+    // diagonal when turned. Fit that sphere before applying user zoom.
+    const aperture=Math.atan(Math.tan(THREE.MathUtils.degToRad(camera.fov/2))*Math.min(1,camera.aspect));
+    const radius=Math.max(distance,(still?.radius||0)/Math.sin(aperture))/magnification;
     camera.position.set(radius*Math.sin(turn)*Math.cos(tilt),radius*Math.sin(tilt),radius*Math.cos(turn)*Math.cos(tilt)).add(target);
-    camera.lookAt(target); renderer.render(scene,camera);
+    floor.visible=Boolean(still && camera.position.y>floor.position.y);
+    camera.lookAt(target);renderer.render(scene,camera);
   }
   function tick() { draw(); frame=requestAnimationFrame(tick); }
   function close() {
     version++; cancelAnimationFrame(frame); drag=null;
     if(subject) scene.remove(subject);
+    if(still){
+      still=null;
+      floor.visible=key.castShadow=renderer.shadowMap.enabled=false;
+      key.position.set(-2,3,2);key.target.position.set(0,0,0);
+    }
     dispose?.(); dispose=null; subject=null;
     renderer.clear();
   }
@@ -90,6 +141,7 @@ export function createShopPreview(canvas) {
       }else subject=showroomModel(item);
       const box=new THREE.Box3().setFromObject(subject), size=box.getSize(new THREE.Vector3());
       box.getCenter(target);
+      standSample(box,size);
       distance=item.model==='serving'?Math.max(size.y*2.65,size.x*1.97,size.z*1.97):Math.max(size.y,size.x/.90,size.z)*2.5;
       tilt=item.model==='keepsake'?(paper?.09:.268):item.model==='serving'?(item.carry.startsWith('plate-')?.60:.34):item.model==='ringSample'?.30:item.model==='book'?.06:.13;
       dispose=item.model==='serving'?()=>subject.material.dispose():()=>disposeSample(subject);
