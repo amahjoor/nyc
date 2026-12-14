@@ -20,28 +20,28 @@ const ROUND = { lamp: 'round' }, TALL = { lamp: 'tall' }, BAR = { lamp: 'bar' },
 const CRV17={
   face:{grille:'hex',grilleHalf:29,grilleLow:.47,hexWide:[.62,1,.96],bars:2,lampIn:29,lamp:'projector',lampH:.092},
   rear:{lamp:'tall',lampUp:.43,lampDrop:.048,strip:'chrome',exhaust:2},
-  rearHeader:.45,glassRun:.27,railKind:'silver',tumble:.76
+  lip:.159,rearHeader:.45,glassRun:.27,railKind:'silver',tumble:.76
 };
 const CRV23={
-  nose:.69,noseR:.28,noseW:.86,cowlAft:.56,faceRun:.053,bow:.048,tailR:.22,
+  lip:.166,nose:.69,noseR:.28,noseW:.86,cowlAft:.56,faceRun:.053,bow:.048,tailR:.22,
   face:{grille:'hex',grilleHalf:30,grilleLow:.3,hexWide:[.71,1,.94],hexMid:.78,bars:0,chrome:false,
     lamp:'projector',lampIn:31,lampOut:60,lampH:.075,lampRise:.016,intakeTop:.18,intakeHalf:30},
   rear:{lamp:'tall',lampUp:.45,lampH:.205,lampDrop:.045,strip:'gloss',exhaust:2}
 };
 const RAV4={
-  noseR:.25,noseW:.86,archTrim:true,tailW:.92,tailR:.23,bow:.105,flare:.039,tumble:.76,
+  lip:.196,rearHeader:.445,glassRun:.279,noseR:.25,noseW:.86,archTrim:true,tailW:.92,tailR:.23,bow:.105,flare:.039,tumble:.76,
   face:{grille:'hex',grilleHalf:32,grilleTop:.86,grilleLow:.31,hexWide:[.64,1,.9],hexMid:.75,
     bars:2,chrome:false,skid:true,lamp:'blade',lampRise:.054,lampIn:25,lampH:.093},
   rear:{lamp:'blade',lampIn:18,lampH:.107,lampDrop:.082,rise:.06,grow:1.62,strip:'chrome',exhaust:2}
 };
 const ROGUE={
-  noseR:.29,noseW:.85,tailR:.26,faceRun:.06,tumble:.79,railKind:'silver',
+  lip:.205,rearHeader:.545,glassRun:.365,noseR:.29,noseW:.85,tailR:.26,faceRun:.06,tumble:.79,railKind:'silver',
   face:{lamp:'split',grilleHalf:28,grilleLow:.16,grilleWide:[.56,1],frame:.034,bars:2,
     lampIn:32,lampOut:65,lampH:.041,intake:false},
   rear:{lamp:'hook',lampIn:22,lampOut:64,lampH:.14,lampDrop:.105,rise:.069,grow:1.57,exhaust:0}
 };
 const SIENNA={
-  noseR:.43,noseW:.75,cowlAft:.22,bow:.105,screen:.88,beltRise:.103,
+  lip:.168,rearHeader:.361,glassRun:.194,noseR:.43,noseW:.75,cowlAft:.22,bow:.105,screen:.88,beltRise:.103,
   face:{grille:'mouth',grilleHalf:21,chrome:false,mouthHalf:41,mouthTop:.73,mouthLow:.032,
     lamp:'blade',lampIn:22,lampH:.08,lampRise:.057,bars:7},
   rear:{lamp:'fin',lampIn:18,lampH:.096,lampDrop:.093,grow:1.98,rise:.035,strip:'gloss',exhaust:0}

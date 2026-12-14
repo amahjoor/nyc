@@ -1,5 +1,5 @@
 import * as THREE from './vendor/three.module.min.js';
-import { doorPull, mirrorHousing, frontWipers, highStop } from './vehicle-trim.js';
+import { doorPull, mirrorHousing, frontWipers, highStop, hoodSeams, roofLip } from './vehicle-trim.js';
 import { cabTop, cabDoor } from './cab-markings.js';
 
 // Car exteriors, generated from a design.
@@ -231,7 +231,8 @@ function loft(d) {
     const half = [[0, y0], [w * .52, y0], [w * .52, yLow], [side(ys[0]) - .012, ys[0]]];
     // A pressed shoulder catches a narrow run of sky over the side
     // windows. The lower edge breaks back in above the rocker panel.
-    const crease=[0,.003,-.009,-.005,.008,0,0];
+    const crease=d.shape==='coupe'?[0,.004,-.023,-.014,.013,-.006,0]:
+      d.twoBox?[0,.006,-.016,-.011,.014,-.004,0]:[0,.004,-.015,-.011,.011,-.005,0];
     const press=smooth(.22,.8,x)*(1-smooth(L-.77,L-.23,x))*smooth(.08,.43,span);
     for(let k=1;k<7;k++)half.push([side(ys[k])+crease[k]*press,ys[k]]);
     const xb = half.at(-1)[0];
@@ -245,7 +246,15 @@ function loft(d) {
       const g = smooth(d.cowl - .03, d.cowl + .03, x) * (1 - smooth(foot - .03, foot + .03, x));
       const rise = clamp(x < d.peakD ? (yTop - d.cowlY) / Math.max(.1, H - .04 - d.cowlY) : (yTop - footY) / Math.max(.1, H - d.rearDrop - footY));
       const n = lerp(xb * .98, roofWidth(x), rise ** .7), fit = Math.min(1, cabin / .22), rail = Math.min(.105, cabin * .3);
-      const hood = [[.9, .5], [.76, .84], [.64, .915], [.52, .95], [.36, .985], [.18, 1], [0, 1]].map(([k, share]) => [w * k, yBelt + cabin * share]);
+      // Fold the hood sheet between the fender and centre. The two
+      // ribs diverge from the lamp corners towards the windscreen.
+      const outer=smooth(d.faceRun,d.cowl,x),rear=smooth(foot,L-d.tailRun,x);
+      const fold=smooth(d.faceRun,.37,x)*(1-smooth(d.cowl-.37,d.cowl,x));
+      const lift=(d.shape==='coupe' ? .035 : d.twoBox ? .024 : .02)*fold;
+      const deck=rear*(1-smooth(L-.19,L-.04,x))*.012;
+      const hood=[[.9,.5,0],[.76,.84,lift*.34],[.59+outer*.074,.915,lift*.64+deck],
+        [.43+outer*.095,.95,-lift*.43],[.32+outer*.045,.985,-lift*.26],[.18,1,0],[0,1,0]]
+        .map(([k,share,dy])=>[w*k,yBelt+cabin*share+dy]);
       // Across the roof: its edge, the edge of the glass, the inside of the band round it, and on to the middle.
       // A panel van's rear doors meet at a seam, so its last point stands just off the middle.
       const across = [.985, .87, Math.max(.6, .87 - FRIT / Math.max(.2, n)), .6, d.cargo && x >= d.rearD ? .035 / Math.max(.2, n) : .3, 0];
@@ -774,10 +783,21 @@ function rearFace(d, wrap) {
     return plate;
   }
   // The lower valance, dark, with a reflector at each corner and the exhaust through it.
-  const valance = r.valanceH ?? .1;
+  const valance=r.valanceH??(d.lip ? .139 : .11);
+  // Trace the edge of the trunk below the plate. Break the long flat
+  // bumper into a painted return, lower apron and recessed reflectors.
+  const seam=Math.min(py-.109,low+valance+.117);
+  const cut=Math.min(corner-7,d.twoBox ? 32 : 27);
+  if(seam>low+valance+.025 && y1-h>seam+.055){
+    wrap({a0:-cut,a1:cut,y0:seam,y1:seam+.007,kind:'dark',rows:1,step:5,off:.003});
+    wrap({a0:cut+1.28,a1:cut+1.69,lean:3,y0:seam,y1:y1-h-.006,kind:'dark',rows:3,off:.003});
+  }
   // It stops short of the corner, where the body turns under faster than a flat band can follow.
   if (r.valance !== false) wrap({ a0: -corner + 5, a1: corner - 5, y0: low, y1: low + valance, wide: [1, .92], round: .12, kind: 'trim', off: .007 });
-  wrap({ a0: corner + 8, a1: corner + 17, y0: low + valance + .02, y1: low + valance + .05, kind: 'redlens', off: .008, rows: 1 });
+  const accentY=low+valance;
+  wrap({a0:corner-5,a1:corner+16,y0:accentY-.014,y1:accentY+.047,kind:'gloss',off:.006,rise:.026,round:.52,rows:1});
+  wrap({a0:corner-3,a1:corner+13,y0:accentY+.008,y1:accentY+.036,kind:'redlens',off:.011,rise:.021,round:.3,rows:1});
+  if(d.lip)wrap({a0:-18,a1:18,y0:low+.015,y1:low+.068,kind:'silver',off:.012,wide:[.83,1],rows:1});
   const pipes = r.exhaust ?? 1;
   if (pipes && r.valance !== false) for (const side of pipes > 1 ? [-1, 1] : [1]) {
     const a = [18, 26].map(v => v * side).sort((p, q) => p - q);
@@ -797,10 +817,15 @@ export function buildVehicle(design) {
   const z = x => d.L / 2 - x, { width, belt, top, roofWidth } = shell;
   const trim = (p,n,kind) => body.vertex(p,n,TONE[kind],FINISH[kind],kind==='paint'?1:0);
   frontWipers(trim,shell);
-  highStop((p,n,kind)=>{
+  const emitStop=(p,n,kind)=>{
     if(kind==='stop')lamps.vertex(p,n,TONE.stop);
     else trim(p,n,kind);
-  },shell);
+  };
+  if(d.lip && d.twoBox)roofLip(emitStop,d,shell);
+  else highStop(emitStop,shell);
+  const bonnet=body.index.length/3;
+  hoodSeams(trim,d,shell);
+  for(let i=bonnet;i<body.index.length/3;i++)body.panels[i]=EXTERIOR_PARTS.indexOf('hood');
   function accent(side,from,to,height,thickness,kind,door) {
     const steps=Math.ceil((to-from)/.21);
     let previous;

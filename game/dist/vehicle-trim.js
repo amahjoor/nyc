@@ -11,6 +11,48 @@ function quad(emit,a,b,c,d,material,toward) {
   for(const p of (reverse?[a,d,c,a,c,b]:[a,b,c,a,c,d]))emit(p,normal,material);
 }
 
+// Place the cut on the same ring edges as the moving hood. Independent
+// points sampled from a smooth curve can slip under a faceted panel.
+export function hoodSeams(emit,d,{stations,rings}){
+  for(const side of [-1,1]){
+    let old;
+    for(let i=0;i<stations.length;i++){
+      const station=stations[i];
+      if(station<d.faceRun+.038 || station>d.cowl-.04)continue;
+      const [x,y,z]=rings[i][11];
+      const next=[[side*(x-.0034),y+.0034,z],[side*(x+.0034),y+.0023,z]];
+      if(old)quad(emit,old[0],next[0],next[1],old[1],'dark',[0,1,0]);
+      old=next;
+    }
+  }
+}
+
+// A shallow folded edge over the tailgate. Carry the shoulder line
+// around the glass, with a black underside and a slim high stop lamp.
+export function roofLip(emit,d,shell){
+  const x=d.rearD-.048,width=shell.roofWidth(x);
+  const y=shell.top(x),z=d.L*.5-x;
+  const reach=d.lip;
+  let last;
+  for(let i=-5;i<=5;i++){
+    const t=i/5,k=t*t;
+    const a=width*t*.96,b=y-.036*k,c=z+.038*k;
+    const top=[a,b+.011,c-reach],root=[a,b-.008,c+.02];
+    const rim=[a,b-.032,c-reach+.006],low=[a,b-.066,c+.005];
+    if(last){
+      quad(emit,last.root,root,top,last.top,'paint',[0,1,0]);
+      quad(emit,last.top,top,rim,last.rim,'paint',[0,0,-1]);
+      quad(emit,last.rim,rim,low,last.low,'gloss',[0,-1,0]);
+    }
+    if(Math.abs(i)===5)quad(emit,root,top,rim,low,'paint',[i,0,0]);
+    last={root,top,rim,low};
+  }
+  const strip=(a,b,y0,y1,offset)=>[[-a,y0,z-reach-offset],[a,y0,z-reach-offset],
+    [b,y1,z-reach-offset],[-b,y1,z-reach-offset]];
+  quad(emit,...strip(.246,.272,y-.03,y+.009,.003),'gloss',[0,0,-1]);
+  quad(emit,...strip(.223,.237,y-.023,y+.003,.006),'stop',[0,0,-1]);
+}
+
 export function doorPull(emit,side,x,y,z,kind) {
   const toward=[side,0,0];
   // A dark oval recess is visible below the grip, with two short returns
