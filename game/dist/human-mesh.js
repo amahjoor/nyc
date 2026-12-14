@@ -1,3 +1,4 @@
+import {hairDye,paintedShine} from './hair-tone.js';
 import {scalpTint,scalpCoverage} from './scalp-shade.js';
 // Somebody made by human.js as something three.js can draw and bend: the
 // body and everything worn over it, each a skinned mesh of its own with its
@@ -97,7 +98,7 @@ vec3 dyeCloth(vec3 texel, vec3 dye, vec4 base) {
 
 // A picture's own colour set aside, and its light and shade kept: hair of any colour from one head of hair,
 // a shirt of any colour from one shirt. `amount` is how much of the picture's own colour is given up.
-function tinted(material, mean = .2, amount = 1, scalp = null) {
+function tinted(material, mean = .2, amount = 1, scalp = null, local = false) {
   material.userData.tint = { value: new THREE.Vector2(amount, 1 / Math.max(.02, mean)) };
   material.onBeforeCompile = shader => {
     shader.uniforms.tint = material.userData.tint;
@@ -107,12 +108,12 @@ function tinted(material, mean = .2, amount = 1, scalp = null) {
         vec4 sampledDiffuseColor = texture2D( map, vMapUv );
         float shade = dot( sampledDiffuseColor.rgb, vec3( 0.2126, 0.7152, 0.0722 ) ) * tint.y;
         // Where the picture is as light as it is on average, the colour asked for; lighter and darker about that.
-        vec3 keyed = diffuse * min( pow( shade, 0.8 ), 2.6 );
+        ${local?hairDye:'vec3 keyed = diffuse * min( pow( shade, 0.8 ), 2.6 );'}
         diffuseColor.rgb = mix( sampledDiffuseColor.rgb * diffuse, keyed, tint.x );
         ${scalp?scalpTint:'diffuseColor.a *= sampledDiffuseColor.a;'}
       #endif`);
   };
-  material.customProgramCacheKey = () => scalp?'taper':'tinted';
+  material.customProgramCacheKey = () => scalp?'taper':local?'painted-hair':'tinted';
   return material;
 }
 
@@ -133,7 +134,7 @@ export function materialFor(piece, look = {}) {
   }
   if (kind === 'eyes') return new THREE.MeshStandardMaterial({ map: picture(look.iris || 'brown_eye.webp'), roughness: .12, metalness: 0, envMapIntensity: 1.4 });
   if (kind === 'teeth') return new THREE.MeshStandardMaterial({ map: picture(piece.map), roughness: .35 });
-  if (kind === 'hair') return tinted(new THREE.MeshStandardMaterial({ map: picture(piece.map), color: hex(look.hair || '#2a211c'), roughness: .86, envMapIntensity:.32, alphaTest: .32, alphaToCoverage:true, side: THREE.DoubleSide }), piece.shade,1,piece.groom && look.scalp);
+  if (kind === 'hair') return tinted(new THREE.MeshStandardMaterial({ map: picture(piece.map), color: hex(look.hair || '#2a211c'), roughness: .86, envMapIntensity:.32, alphaTest: .32, alphaToCoverage:true, side: THREE.DoubleSide }), piece.shade,1,piece.groom && look.scalp,paintedShine(piece.id));
   if (kind === 'brows' || kind === 'lashes') {
     const material = tinted(new THREE.MeshStandardMaterial({ map: picture(piece.map), color: hex(kind === 'brows' ? look.brows || look.hair || '#2a211c' : '#120d0b'), roughness: .8, transparent: true, alphaTest: .04, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true }), piece.shade);
     material.polygonOffset = true; material.polygonOffsetFactor = -2; material.polygonOffsetUnits = -2;

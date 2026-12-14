@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {hairShade,localHairLight,paintedShine} from '../dist/hair-tone.js';
 import {ATLAS} from '../dist/human-crowd.js';
 import {cutUV,scalpTile,scalpResponse} from '../dist/scalp-shade.js';
 
@@ -32,4 +33,22 @@ test('the fitted cut stays inside its atlas tile at both sides of the nape',()=>
   }
   assert.deepEqual(remap(.5,.5),[(x+w/2)/ATLAS,(y+h/2)/ATLAS]);
   assert.ok(remap(0,0)[1]>remap(0,1)[1]);
+});
+
+
+test('hair dye discounts broad painted light without erasing individual fibres',()=>{
+  const linear=Float32Array.from({length:256},(_,i)=>i/255);
+  const values=new Uint8ClampedArray(7*7*4);
+  for(let i=0;i<49;i++){
+    const mid=i%7===3;
+    values.set(mid?[102,102,102,255]:[255,220,100,0],4*i);
+  }
+  const patch=localHairLight(values,7,7,linear);
+  for(let i=0;i<49;i++)assert.ok(Math.abs(patch[i]-(Math.abs(i%7-3)<=1?.4:0))<1e-5);
+  const broad=hairShade(4,4)/hairShade(.4,.4);
+  const narrow=hairShade(4,1)/hairShade(.4,1);
+  assert.ok(broad>1 && broad<1.55 && narrow>2.4);
+  assert.ok(Number.isFinite(hairShade(0,0)));
+  assert.ok(paintedShine('elvs_french_braid_variation') && paintedShine('bob02'));
+  assert.ok(!paintedShine('low-taper'));
 });

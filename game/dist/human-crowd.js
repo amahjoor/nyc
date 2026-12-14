@@ -1,3 +1,4 @@
+import {hairShade,localHairLight,paintedShine} from './hair-tone.js';
 import {scalpTile,cutUV,scalpResponse} from './scalp-shade.js';
 import { FINISHES } from './shoe-finish.js';
 import { paintWhiskers, putMetal, fittedMetal } from './street-features.js';
@@ -328,10 +329,15 @@ async function atlasFor(pieces,look,base,height,marks,shade,metal) {
       const response=[];
       const scalp=piece.groom && look.scalp && hexLinear(look.scalp);
       const data = context.getImageData(x, y, w, h), px = data.data, mean = Math.max(.02, piece.shade || .2), solid = !(piece.clear || piece.kind === 'hair' || piece.kind === 'brows');
+      const local=piece.kind==='hair' && paintedShine(piece.id) && localHairLight(px,w,h,linear);
       for (let i = 0; i < px.length; i += 4) {
         let r = linear[px[i]], g = linear[px[i + 1]], b = linear[px[i + 2]];
         if (tone) { r *= tone[0]; g *= tone[1]; b *= tone[2]; }
-        else if (keyed) { const shade = Math.min(2.6, ((.2126 * r + .7152 * g + .0722 * b) / mean) ** .8); r = keyed[0] * shade; g = keyed[1] * shade; b = keyed[2] * shade; }
+        else if (keyed) {
+          const value=(.2126*r+.7152*g+.0722*b)/mean;
+          const shade=local?hairShade(value,local[i/4]/mean):Math.min(2.6,value**.8);
+          r=keyed[0]*shade;g=keyed[1]*shade;b=keyed[2]*shade;
+        }
         if(scalp){
           scalpResponse(px[i+3]/255,(i/4%w+.5)/w,response);
           const show=response[0],tone=response[1];
