@@ -138,3 +138,21 @@ test('recovery stays loaded when the previous arrival point has streamed out', (
   assert.equal(sim.isBlocked(sim.player.x, sim.player.z, 0.4), false);
   assert.equal(sim.cash, 125);
 });
+
+test('wall contacts skip empty street samples and resolve courtyard, deep and rooftop positions', () => {
+  const outer = box(12, 12, 30), inner = box(20, 20, 12);
+  const block = {...outer, height: 12, holes: [inner.polygon.slice().reverse()]};
+  const sim = new Simulation(city({ buildings: [block] }));
+  let samples=0;
+  sim.groundHeight=()=>{samples++;return 4;};
+  assert.equal(sim.isBlocked(24,24,.4,{baseHeight:4}), false);
+  assert.equal(samples,0);
+  const edge=sim._contact(20.2,24,.4,false,4);
+  assert.equal(edge.kind,'building');
+  assert.ok(edge.nx>.99 && Math.abs(edge.depth-.2)<1e-7);
+  assert.equal(samples,1,'one wall shared by two grid cells');
+  const deep=sim._contact(16,24,.4,false,4);
+  assert.ok(deep.depth>4 && deep.flat);
+  assert.equal(sim.isBlocked(16,24,.4,{baseHeight:18}),false);
+  assert.equal(sim.isBlocked(19.88,19.87,.4,{baseHeight:4}),true);
+});

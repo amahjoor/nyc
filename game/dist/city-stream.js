@@ -563,7 +563,8 @@ class CityStream {
       for (let j = Math.floor((z - radius) / 1000), jEnd = Math.floor((z + radius) / 1000); j <= jEnd; j++) {
         const nodes = this.spatial.get(`${i},${j}`);
         if (nodes) for (const node of nodes) {
-          if (Math.hypot(node.x - x, node.z - z) > radius + node.radius) continue;
+          const dx=node.x-x, dz=node.z-z, reach=radius+node.radius;
+          if (dx*dx + dz*dz > reach*reach) continue;
           const record = this.cache.get(node.id);
           if (record === undefined || this.collisionRecords.get(node.id) !== record) return false;
         }

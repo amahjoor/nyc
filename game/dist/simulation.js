@@ -150,36 +150,40 @@ function pointInPolygon(x, z, polygon) {
 }
 
 function circlePolygonContact(x, z, radius, polygon, holes = []) {
-  let nearest;
-  let minimum = Infinity;
+  let from, to, nearest, bestSquared = Infinity;
   // Survey ground surfaces include open courtyards. Their inner boundaries are
   // solid walls, but their interiors must stay walkable regardless of winding.
   const inSolid = (px, pz) => pointInPolygon(px, pz, polygon) && !holes.some(hole => pointInPolygon(px, pz, hole));
-  for (const ring of [polygon, ...holes]) {
+  const inside = inSolid(x, z);
+  for (let k = -1; k < holes.length; k++) {
+    const ring = k === -1 ? polygon : holes[k];
     for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-      const [ax, az] = ring[j];
-      const [bx, bz] = ring[i];
+      const a=ring[j], b=ring[i], ax=a[0], az=a[1], bx=b[0], bz=b[1];
+      // From a pavement or a traffic lane only nearby wall segments
+      // can touch this circle. Inside solid space we still need the
+      // nearest exit, even when it is metres from the centre.
+      if (!inside && (x+radius < Math.min(ax,bx) || x-radius > Math.max(ax,bx) ||
+          z+radius < Math.min(az,bz) || z-radius > Math.max(az,bz))) continue;
       const point = closestOnSegment(x, z, ax, az, bx, bz);
-      const d = Math.hypot(x - point.x, z - point.z);
-      if (d < minimum) {
-        minimum = d;
-        nearest = { ...point, ax, az, bx, bz };
+      const dx=x-point.x, dz=z-point.z, squared=dx*dx+dz*dz;
+      if (squared < bestSquared) {
+        bestSquared=squared;
+        nearest=point; from=a; to=b;
       }
     }
   }
   if (!nearest) return null;
-  const inside = inSolid(x, z);
+  const minimum = Math.hypot(x-nearest.x,z-nearest.z);
   if (!inside && minimum >= radius) return null;
-  const flat = Math.min(nearest.t,1-nearest.t)*Math.hypot(nearest.bx-nearest.ax,nearest.bz-nearest.az) > radius*.75;
+  const edgeX=to[0]-from[0], edgeZ=to[1]-from[1], length=Math.hypot(edgeX,edgeZ);
+  const flat = Math.min(nearest.t,1-nearest.t)*length > radius*.75;
   if (minimum > 0.000001) {
     const sign = inside ? -1 : 1;
     return { flat, nx: sign * (x - nearest.x) / minimum, nz: sign * (z - nearest.z) / minimum, depth: inside ? radius + minimum : radius - minimum };
   }
   // A point exactly on an edge has no separation vector. Probe the edge normal
   // to pick its exterior, independent of clockwise/counterclockwise OSM rings.
-  const length = Math.hypot(nearest.bx - nearest.ax, nearest.bz - nearest.az) || 1;
-  let nx = (nearest.bz - nearest.az) / length;
-  let nz = -(nearest.bx - nearest.ax) / length;
+  let nx=edgeZ/(length || 1), nz=-edgeX/(length || 1);
   if (inSolid(x + nx * 0.01, z + nz * 0.01)) { nx = -nx; nz = -nz; }
   return { flat, nx, nz, depth: radius };
 }
@@ -993,18 +997,22 @@ export class Simulation {
       for(const bike of this.dockedBikes || [])if(bike.id!==this.bike?.id)checkBike(bike);
       for(const bike of this.bikeTraffic?.bicycles || [])checkBike(bike);
     }
-    const checked = new Set();
-    for (let gx = Math.floor((x - radius) / GRID_SIZE); gx <= Math.floor((x + radius) / GRID_SIZE); gx++) {
-      for (let gz = Math.floor((z - radius) / GRID_SIZE); gz <= Math.floor((z + radius) / GRID_SIZE); gz++) {
+    const x0=Math.floor((x-radius)/GRID_SIZE), x1=Math.floor((x+radius)/GRID_SIZE);
+    const z0=Math.floor((z-radius)/GRID_SIZE), z1=Math.floor((z+radius)/GRID_SIZE);
+    const checked=x0!==x1 || z0!==z1 ? new Set() : null;
+    let ground;
+    for (let gx=x0; gx<=x1; gx++) {
+      for (let gz=z0; gz<=z1; gz++) {
         for (const entry of this._buildings.get(`${gx},${gz}`) || []) {
           if(x+radius<entry.minX || x-radius>entry.maxX || z+radius<entry.minZ || z-radius>entry.maxZ)continue;
           const building=entry.building;
-          if (checked.has(building) || apertureBuildings?.includes(building)) continue;
-          checked.add(building);
-          if (Number.isFinite(baseHeight) && Number.isFinite(building.height)
-              && baseHeight > this.groundHeight(x,z) + building.height + (height === 0 ? 0 : .6)) continue;
+          if (checked?.has(building) || apertureBuildings?.includes(building)) continue;
+          checked?.add(building);
           const wall=circlePolygonContact(x,z,radius,building.polygon,building.holes);
-          if(wall)keep({...wall,kind:'building'});
+          if (!wall) continue;
+          if (Number.isFinite(baseHeight) && Number.isFinite(building.height)
+              && baseHeight > (ground ??= this.groundHeight(x,z)) + building.height + (height === 0 ? 0 : .6)) continue;
+          keep({...wall,kind:'building'});
         }
       }
     }

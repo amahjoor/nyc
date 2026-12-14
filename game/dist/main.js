@@ -5176,7 +5176,13 @@ async function boot() {
   startupPhase(.35,'Loading streets and buildings…',.58);
   requestAnimationFrame(frame);
   const [roads]=await Promise.all([roadStream.loadAround(seed.spawn),world.prepareAt(seed.spawn,300),landscapeReady]);
-  sim.setActiveCity({roads,buildings,isReadyAt:(x,z,radius,y)=>world.isReadyAt(x,z,radius,Number.isFinite(y)?y-terrainHeight(x,z):0),missionPoints:destinationsFor(roads,seed.spawn)},
+  // Altitude only relaxes streaming restrictions. On a loaded street,
+  // wall checks at every wheel and foot do not need another terrain sample.
+  function isReadyAt(x,z,radius,y){
+    if(world.isReadyAt(x,z,radius))return true;
+    return Number.isFinite(y) && world.isReadyAt(x,z,radius,y-terrainHeight(x,z));
+  }
+  sim.setActiveCity({roads,buildings,isReadyAt,missionPoints:destinationsFor(roads,seed.spawn)},
     {spawn:seed.spawn,traffic:cityLife.traffic(seed.spawn.x,seed.spawn.z,gfx.hours)});city=sim.city;yaw=sim.player.angle;
   bootReady=true;cityUp();
   // The streets are in, but the map of the city is still arriving: the bar goes on, and the button comes with the picture (showOpening).
