@@ -193,6 +193,7 @@ function staffStyle(look,room,role){
     return f?.diner?choose(0,12):0;
   }
   if(!f)return room.style==='clothes'?3:room.style==='books'?2:4;
+  if(f.provision)return f.sea?choose(0,13):choose(0,12,0);
   if(f.fine || ['hotel','bank','travel'].includes(trade))return choose(3,11,3,10);
   if(f.sound || trade==='secondhand')return choose(7,2,7,6,8);
   if(f.cool || ['clinic','pharmacy'].includes(trade))return choose(4,11,8);

@@ -303,7 +303,8 @@ test('shop clothes follow the actual cast member and every apron follows their s
   const binary=name=>Uint8Array.from(readFileSync(new URL('../dist/human/'+name,import.meta.url))).buffer;
   const human=createHuman(JSON.parse(readFileSync(new URL('../dist/human/human.json',import.meta.url))),
     binary('body.bin'),binary('parts.bin'),meta,name=>binary(name+'.bin'));
-  const jobs=[{kind:'eat'},{style:'salon'},{kind:'bar'},{style:'books'},{style:'clothes'}];
+  const jobs=[{kind:'eat'},{style:'salon'},{kind:'bar'},{style:'books'},{style:'clothes'},
+    {finish:{provision:'prime'}},{finish:{provision:'shore',sea:true}}];
   for(let member=0;member<OFFICERS[0];member++){
     if(memberInfo(member).outfit!=='business')continue;
     for(const job of jobs){
@@ -314,7 +315,7 @@ test('shop clothes follow the actual cast member and every apron follows their s
       assert.equal(design.top,clothesFor(member,look.variant).top);
       assert.equal(parseInt(design.topColour.slice(1),16),look.top);
       assert.equal(design.bottom,'broadcloth-trousers');
-      assert.equal(!!design.apron,job.kind==='eat'||job.kind==='bar'||job.style==='salon');
+      assert.equal(!!design.apron,job.kind==='eat'||job.kind==='bar'||job.style==='salon'||!!job.finish?.provision);
       if(!design.apron || job.kind==='bar')continue;
       const {wear}=lookOf(design,human);
       await human.ready(wear);
