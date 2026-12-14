@@ -548,6 +548,7 @@ export function buildRoom(room, y = 0, { streetView = false } = {}) {
     material.onBeforeCompile = shader => {
       shader.uniforms.shopInside = indoors;
       shader.uniforms.shopSkew = { value: room.skew || 0 };
+      shader.uniforms.shopDepth = { value: room.depth };
       shader.uniforms.shopFront = { value: new THREE.Vector4(room.x, y, room.z, half) };
       shader.uniforms.shopAxes = { value: new THREE.Vector4(room.tx, room.tz, room.nx, room.nz) };
       shader.uniforms.shopReturns = { value: new THREE.Vector2(...[-1, 1].map(side => room.returns?.find(r => r.side === side)?.length || 0)) };
@@ -558,12 +559,17 @@ export function buildRoom(room, y = 0, { streetView = false } = {}) {
         vShopPoint = vec3( dot( local.xz, shopAxes.xy ), local.y, dot( local.xz, shopAxes.zw ) );
         vShopEye = vec3( dot( eye.xz, shopAxes.xy ), eye.y, dot( eye.xz, shopAxes.zw ) );
         vShopPoint.x += shopSkew * vShopPoint.z; vShopEye.x += shopSkew * vShopEye.z;`);
-      shader.fragmentShader = vars + 'uniform float shopInside; uniform vec2 shopReturns;\n' + SHOP_WINDOW_GLSL + shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+      shader.fragmentShader = vars + 'uniform float shopInside, shopDepth; uniform vec2 shopReturns;\n' + SHOP_WINDOW_GLSL + shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
         bool insideEye = vShopEye.z <= 0.035 && abs(vShopEye.x) <= shopFront.w + 0.06;
         // A first-person eye leads the feet as a walker pushes through
         // the door. Only this door may open early, never a party wall.
         bool threshold = abs(vShopEye.x)<.59 && vShopEye.z>-.39 && vShopEye.y>.0 && vShopEye.y<2.24;
-        if (shopInside < 1.5 && ((shopInside < 0.5 && !threshold) || !insideEye)) {
+        // A chase or inspection camera can slip just past the glass while
+        // its owner is still outside. Once inside the actual room volume,
+        // the ray to a chair no longer crosses its front window.
+        bool withinRoom = vShopEye.z <= 0.0 && vShopEye.z > -shopDepth &&
+          abs(vShopEye.x) < shopFront.w && vShopEye.y > 0.0 && vShopEye.y < ${CEILING};
+        if (shopInside < 1.5 && ((shopInside < 0.5 && !threshold && !withinRoom) || !insideEye)) {
           vec3 ray = vShopEye - vShopPoint;
           float edge = -1.0;
           if (vShopEye.z > 0.0 && ray.z > 0.001) {

@@ -91,6 +91,19 @@ test('both storefront windings show the inside of the walls and the tops of furn
   }
 });
 
+test('walk-in rooms send the full camera bounds to the furniture visibility mask', t => {
+  const plan = planRoom({ ...front('barber'), skew:.13 }, building(10));
+  const group = buildRoom(plan, 0, {streetView:true});
+  t.after(() => group.userData.dispose());
+  const shader = {...THREE.ShaderLib.standard, uniforms:{}};
+  group.children[0].material.onBeforeCompile(shader);
+  assert.equal(shader.uniforms.shopInside.value,0);
+  assert.equal(shader.uniforms.shopDepth.value,plan.depth);
+  assert.equal(shader.uniforms.shopFront.value.w,plan.width/2);
+  assert.equal(shader.uniforms.shopSkew.value,plan.skew);
+  assert.match(shader.fragmentShader,/vShopEye\.z > -shopDepth/);
+});
+
 test('the door, display windows and corner windows use the same single sheet of tinted glass', () => {
   const hits = (origin, direction, mesh) => new THREE.Raycaster(new THREE.Vector3(...origin),
     new THREE.Vector3(...direction)).intersectObject(mesh).length;
