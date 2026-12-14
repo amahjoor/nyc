@@ -388,7 +388,7 @@ const DISTANT_GRID = 3;
  * the far one, and a larger number for a grid that many times wider still. */
 function merged(pieces, atlas, clothing, fittedBelt, distant=false, rig=null, shade=null) {
   const position=[], normal=[], uv=[], cloth=[], skinIndex=[], skinWeight=[], index=[];
-  const mouth=pieces.some(piece=>piece.mouth) ? [] : null;
+  const speaking=pieces.some(piece=>piece.mouth);
   const handBones=new Set(rig?.bones.flatMap((b,i)=>/^(lowerarm|hand|thumb|index|middle|ring|pinky)_/.test(b.name)?[i]:[]));
   const head=rig?.bind[rig.index.get('Head')]?.p;
   for (const piece of pieces) {
@@ -436,12 +436,16 @@ function merged(pieces, atlas, clothing, fittedBelt, distant=false, rig=null, sh
         if (existing!==undefined) return remap[i]=existing;
       }
       const vertex=position.length/3;
-      if (mouth) mouth.push(mouthRow);
       position.push(x,y,z); normal.push(...piece.normal.subarray(p,p+3));
       skinIndex.push(...piece.skinIndex.subarray(b,b+4)); skinWeight.push(...piece.skinWeight.subarray(b,b+4));
       if (layer) uv.push(piece.uv[u],piece.uv[u+1]);
       else uv.push(...placed.remap(piece.uv[u],piece.uv[u+1],y));
-      cloth.push(lining?.[i] ? 254 : piece.kind==='hair' ? hair : piece.kind==='eyes'?253:piece.kind==='metal'?252:piece.kind==='whiskers'||piece.kind==='lashes'?251:layer,tone?.[i] || 0);
+      // Two unnormalized bytes make one exactly representable 16-bit
+      // value. The optional second channel holds the face row, leaving
+      // a vertex input free without growing the transferred mesh.
+      const layerId=lining?.[i] ? 254 : piece.kind==='hair' ? hair : piece.kind==='eyes'?253:piece.kind==='metal'?252:piece.kind==='whiskers'||piece.kind==='lashes'?251:layer;
+      cloth.push(layerId | ((tone?.[i]||0)<<8));
+      if(speaking)cloth.push(mouthRow);
       if (cluster) cells.set(key,vertex);
       return remap[i]=vertex;
     }
@@ -451,7 +455,7 @@ function merged(pieces, atlas, clothing, fittedBelt, distant=false, rig=null, sh
     }
   }
   return {position:Float32Array.from(position), ...packStreetAttributes(normal,uv,skinWeight),
-    cloth:Uint8Array.from(cloth), mouth:mouth && Uint16Array.from(mouth),
+    cloth:Uint16Array.from(cloth),
     skinIndex:Uint8Array.from(skinIndex), index:position.length/3>65535 ? Uint32Array.from(index) : Uint16Array.from(index)};
 }
 
@@ -536,7 +540,7 @@ export async function streetFigure(human, motion, design, base) {
   const face=near.marks.eye_l.map((n,i)=>(n+near.marks.eye_r[i])*.34+near.marks.chin[i]*.32);
   return { near: a, far: b, distant: c, atlas: atlas.bitmap, preview:atlas.preview, ...sheet, wardrobe, mouthShapes, face, eyes:near.marks.iris, hair:design.hair, crown:near.marks.crown, ears:[near.marks.ear_l,near.marks.ear_r], brim:near.brim, rig:plainRig(near.rig),
     walkStyle:design.walkStyle, height:near.height,
-    transfer: [atlas.bitmap, atlas.preview, sheet.poses.buffer, sheet.palms.buffer, sheet.shears.buffer, mouthShapes.buffer, a.mouth.buffer, ...[a, b, c].flatMap(mesh => [mesh.position.buffer, mesh.normal.buffer, mesh.uv.buffer, mesh.cloth.buffer, mesh.skinIndex.buffer, mesh.skinWeight.buffer, mesh.index.buffer])] };
+    transfer: [atlas.bitmap, atlas.preview, sheet.poses.buffer, sheet.palms.buffer, sheet.shears.buffer, mouthShapes.buffer, ...[a, b, c].flatMap(mesh => [mesh.position.buffer, mesh.normal.buffer, mesh.uv.buffer, mesh.cloth.buffer, mesh.skinIndex.buffer, mesh.skinWeight.buffer, mesh.index.buffer])] };
 }
 
 // A finished cut shares the customer's existing skeleton, poses and clothing.

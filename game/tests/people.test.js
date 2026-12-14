@@ -773,7 +773,7 @@ test('street LODs share the textured cast, colours, fitted pose frames and the g
   for(const woman of [true,false]) assert.equal(memberInfo(memberFor(seeded(3),null,'office',woman)).woman,woman);
   assert.ok(STREET_CLIPS.every(id=>motion.clips.has(id)));
   const built=human.build(design,{detail:'near'}), rig=built.rig, sheet=poseSheet(motion,rig);
-  const geometry=body=>({...body,cloth:new Uint8Array(2*body.position.length/3)});
+  const geometry=body=>({...body,cloth:new Uint16Array(body.position.length/3)});
   const payload={...sheet,rig,height:built.height,near:geometry(built.pieces[0]),far:geometry(human.build(design,{detail:'far'}).pieces[0]),atlas:{close(){}}};
   let requests=0;
   let finishOutfit;

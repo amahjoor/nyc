@@ -97,10 +97,10 @@ test('the dialogue camera frames a seated face in the available viewport and res
 test('two instances of the same character keep separate mouths and a reused slot returns to rest',async()=>{
   const read=name=>readFileSync(new URL('../dist/'+name,import.meta.url));
   const data=read('motion.bin'), motion=writeMovements(createMotion(JSON.parse(read('motion.json')),new Int16Array(data.buffer,data.byteOffset,data.byteLength/2)));
-  const mesh={position:new Float32Array(9),normal:new Float32Array(9),uv:new Float32Array(6),cloth:new Uint8Array(6),
+  const mesh={position:new Float32Array(9),normal:new Float32Array(9),uv:new Float32Array(6),cloth:new Uint16Array(3),
     skinIndex:new Uint8Array(12),skinWeight:new Float32Array(12),index:Uint16Array.of(0,1,2)};
   const member={height:1.7,wide:3,frames:1,poses:new Uint16Array(12),mouthShapes:new Uint16Array(320*4),
-    near:{...mesh,mouth:Uint16Array.of(0,1,2)},far:mesh,atlas:{close(){}}};
+    near:{...mesh,cloth:Uint16Array.of(0,0,0,1,0,2)},far:mesh,atlas:{close(){}}};
   const actor={}, listener={}, pose=mouthPoseAt([1000,'F'],.5);
   const figures=createFigures({motion,grow:{member:async()=>member},capacity:3,speechPose:a=>a===actor && pose});
   try {

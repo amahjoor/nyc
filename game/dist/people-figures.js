@@ -93,18 +93,18 @@ function skinMaterial(material, poses, falls, colour, wardrobe, brim, mouth, eye
   // textures, base cloth colours and chosen dyes are material uniforms.
   const programKey=(colour?'street-wear/'+JSON.stringify(surfaces):'street-depth')+'/'+wardrobe.hatLayer+'/'+Boolean(brim)+'/'+Boolean(mouth);
   material.customProgramCacheKey=()=>programKey;
-  if (mouth) material.defaultAttributeValues={...material.defaultAttributeValues, aMouthIndex:[0], aSpeech:[0,0,0,0]};
+  if (mouth) material.defaultAttributeValues={...material.defaultAttributeValues, aSpeech:[0,0,0,0]};
   material.onBeforeCompile = (shader,renderer) => {
     shader.uniforms.uNycFalls = {value:falls};
     shader.uniforms.uNycPoses = {value:poses};
-    const sample = 'nycSkin=nycFrame(aAnim.x); if(aAnim.z>0.)nycSkin=nycSkin*(1.-aAnim.z)+nycFrame(aAnim.y)*aAnim.z;';
-    let vertex = SKIN+'attribute vec2 cloth; attribute vec4 aGroom; flat varying int vLayer;\n';
+    const sample = 'cloth=vec2(mod(aSurface.x,256.),floor(aSurface.x/256.)); nycSkin=nycFrame(aAnim.x); if(aAnim.z>0.)nycSkin=nycSkin*(1.-aAnim.z)+nycFrame(aAnim.y)*aAnim.z;';
+    let vertex = SKIN+'attribute vec2 aSurface; vec2 cloth; attribute vec4 aGroom; flat varying int vLayer;\n';
     let lips='';
     if (mouth) {
       shader.uniforms.uMouth={value:mouth};
-      vertex+='attribute float aMouthIndex; attribute vec4 aSpeech; uniform highp sampler2D uMouth;\n';
-      lips=`if(aMouthIndex>0.){
-        int row=int(aMouthIndex);
+      vertex+='attribute vec4 aSpeech; uniform highp sampler2D uMouth;\n';
+      lips=`if(aSurface.y>0.){
+        int row=int(aSurface.y);
         ivec2 p=ivec2((row%${faceColumns})*${faceTargets},row/${faceColumns});
         vec4 endShape=texelFetch(uMouth,p+ivec2(4,0),0);
         if(endShape.w>0.){${colour?`
@@ -175,7 +175,7 @@ function skinMaterial(material, poses, falls, colour, wardrobe, brim, mouth, eye
         ]).join(' else ');
         shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_maps>',perturb);
       }
-    } else assign+=sample;
+    } else assign=sample+assign;
     // Wardrobe pieces here are opaque. Cutout hair and brows still use the
     // personal atlas in both the colour and the shadow pass.
     let tuck='';
@@ -212,14 +212,16 @@ function skinMaterial(material, poses, falls, colour, wardrobe, brim, mouth, eye
 
 function makeBatch(data, compact, material, depth, capacity) {
   const geometry = new THREE.BufferGeometry();
-  for (const [key,size] of Object.entries({position:3,normal:3,uv:2,cloth:2,skinIndex:4,skinWeight:4})) {
+  for (const [key,size] of Object.entries({position:3,normal:3,uv:2,skinIndex:4,skinWeight:4})) {
     const array = key === 'skinIndex' ? data[key].map(i=>compact[i]) : data[key];
     const normalized=key==='normal' && array instanceof Int8Array ||
       key==='uv' && array instanceof Uint16Array || key==='skinWeight' && array instanceof Uint8Array;
     geometry.setAttribute(key,new THREE.BufferAttribute(array,size,normalized));
   }
   geometry.setIndex(new THREE.BufferAttribute(data.index,1));
-  if (data.mouth) geometry.setAttribute('aMouthIndex',new THREE.BufferAttribute(data.mouth,1));
+  // WebGL supplies a missing Y as zero on the two distant levels.
+  const speech=data.cloth.length===2*data.position.length/3;
+  geometry.setAttribute('aSurface',new THREE.BufferAttribute(data.cloth,speech?2:1));
   const instance = (name,size=3) => {
     const attr = new THREE.InstancedBufferAttribute(new Float32Array(capacity*size),size).setUsage(THREE.DynamicDrawUsage);
     geometry.setAttribute(name,attr); return attr;
@@ -230,7 +232,7 @@ function makeBatch(data, compact, material, depth, capacity) {
   mesh.matrixAutoUpdate=false;
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   return {mesh,anim:instance('aAnim',4),top:instance('aTop',4),bottom:instance('aBottom',4),groom:instance('aGroom',4),
-    speech:data.mouth ? instance('aSpeech',4) : null};
+    speech:speech ? instance('aSpeech',4) : null};
 }
 
 // Beyond DISTANT metres somebody is drawn from their coarsest mesh. Beyond UNSEEN_BEYOND, somebody out of the picture
