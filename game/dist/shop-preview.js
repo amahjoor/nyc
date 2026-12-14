@@ -58,7 +58,8 @@ export function createShopPreview(canvas) {
   for(const end of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(end,()=>{drag=null;});
   return {close,zoom,rotate:amount=>{turn+=amount;},async show(item,design,grow,moves) {
     close(); const current=version;
-    magnification=1;turn=item.slot==='shoes'?.62:item.model==='book'?-.32:.22;
+    const paper=item.model==='keepsake' && ['frame','card','folio','journal'].includes(item.form);
+    magnification=1;turn=item.model==='keepsake'?(paper?.13:.50):item.slot==='shoes'?.62:item.model==='book'?-.32:.22;
     if(design) {
       if(!grow || !moves)throw new Error('The character is still loading. Reopen the mirror in a moment.');
       const built=await grow(design,'close');
@@ -90,7 +91,7 @@ export function createShopPreview(canvas) {
       const box=new THREE.Box3().setFromObject(subject), size=box.getSize(new THREE.Vector3());
       box.getCenter(target);
       distance=item.model==='serving'?Math.max(size.y*2.65,size.x*1.97,size.z*1.97):Math.max(size.y,size.x/.90,size.z)*2.5;
-      tilt=item.model==='serving'?(item.carry.startsWith('plate-')?.60:.34):item.model==='ringSample'?.30:item.model==='book'?.06:.13;
+      tilt=item.model==='keepsake'?(paper?.09:.268):item.model==='serving'?(item.carry.startsWith('plate-')?.60:.34):item.model==='ringSample'?.30:item.model==='book'?.06:.13;
       dispose=item.model==='serving'?()=>subject.material.dispose():()=>disposeSample(subject);
     }
     scene.add(subject);tick();return true;
@@ -297,6 +298,8 @@ export function browseShop({$,sim,interaction,title,menu,available,order,getLook
       status.textContent='3D preview unavailable on this device.';
     }
   };
+  const featured=start && samples.find(item=>item.sku===start && item.model==='keepsake');
+  if(featured)return inspect(featured);
   const at=start && shelves.find(section=>section.items.some(item=>item.sku===start));
   if(at)rack(at,at.items.findIndex(item=>item.sku===start));
   else if(shelves.length)directory();else catalog();

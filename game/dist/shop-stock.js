@@ -1,3 +1,4 @@
+import { giftsForSale } from './city-gifts.js';
 // Game stock. Garment and haircut options use IDs from the player character
 // catalog, so the fitting mirror and the character on the street wear the same mesh.
 import { barberCuts } from './barber-cuts.js';
@@ -94,6 +95,7 @@ export const wearing=(look,item)=>Boolean(look && item?.design) && Object.entrie
 
 export function fittingStock(place) {
   const kind=typeof place==='string'?place:place.kind, name=place.registeredName ?? place.name ?? '';
+  if(kind==='gifts' || kind==='stationery' || kind==='art')return giftsForSale(typeof place==='string'?{kind}:place);
   if(kind==='books')return booksForSale(place);
   const chain=(kind==='clothes' || kind==='department') && (/\bold navy\b/i.test(name)?oldNavy:/\bt\.?\s*j\.?\s*maxx\b/i.test(name)?tjMaxx:null);
   const own=recordShop(place)?albums:chain || stock[kind] || [];

@@ -1,3 +1,4 @@
+import { keepsakeMesh } from './keepsake-models.js';
 import {hardback} from './book-model.js';
 import {albumJacket} from './record-decks.js';
 // Full-size samples seen on the inspection turntable. The sales floor uses
@@ -115,6 +116,10 @@ function acoustic(group,color){
 
 export function showroomModel(item){
   const group=new THREE.Group();
+  if(item.model==='keepsake'){
+    group.add(keepsakeMesh(item));
+    return group;
+  }
   if(item.model==='book'){
     const {geometry,material}=hardback(item.jacket);
     piece(group,geometry,material);
