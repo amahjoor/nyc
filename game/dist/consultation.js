@@ -1,6 +1,7 @@
+import {animalTable} from './pet-fittings.js';
 import {fixtureFrame} from './room-model.js';
 
-const equipment={dentist:'dentalChair',clinic:'examTable'};
+const equipment={dentist:'dentalChair',clinic:'examTable',vet:'vetTable'};
 
 // Reserve an open passage between the partition and the reception desk.
 // All measurements are in the storefront frame, including corner lots.
@@ -158,6 +159,7 @@ export function treatmentFixture(m,glass,t,room){
     m.box(t.a,t.b,t.w-.068,t.d-.057,.016,t.y-.016,0xfffff7);
   }
   else if(t.shape==='workCabinet')cabinet(m,t,f);
+  else if(t.shape==='vetTable')animalTable(m,t,f);
   else if(t.shape==='examTable')examTable(m,t,f);
   else if(t.shape==='dentalChair')dentalChair(m,t,f);
   else return false;

@@ -61,7 +61,7 @@ test('a populated reception batches the shelves, printed material and seats with
 });
 
 test('a full-size partition leaves a continuous player-width path beside the equipment and back to the counter',()=>{
-  for(const [kind,type] of Object.entries({clinic:'examTable',dentist:'dentalChair'})){
+  for(const [kind,type] of Object.entries({clinic:'examTable',dentist:'dentalChair',vet:'vetTable'})){
     for(let i=0;i<24;i++){
       const room=branch(kind,i,[5.8,6.2,7,9][i%4],7+i%7);
       const {area,side}=room.finish;

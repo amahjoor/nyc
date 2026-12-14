@@ -1,3 +1,4 @@
+import {animalStation} from './pet-fittings.js';
 import {treatmentFixture} from './consultation.js';
 import {fixtureFrame} from './room-model.js';
 import {hangingLamp} from './room-lamps.js';
@@ -92,6 +93,7 @@ export function receptionFixture(m,t,room,glass){
   if(t.shape==='serviceDesk')frontDesk(m,t,f);
   else if(t.shape==='deskMonitor')deskScreen(m,t);
   else if(t.shape==='chair'||t.shape==='bench')waitingSeat(m,t,f);
+  else if(t.shape==='petStation')animalStation(m,t,f);
   else if(t.shape==='magazines')periodicals(m,t,f);
   else if(t.shape==='brochures')brochures(m,t,f);
   else return f.area&&treatmentFixture(m,glass,t,room);
