@@ -209,7 +209,7 @@ function followCloth(upper,vertex,lower,cell,mix){
   }
 }
 
-export function easeOverWaist(upper,lower,part,rig){
+export function easeOverWaist(upper,lower,part,rig,clearance=.016){
   const scale=rig.height/1.76,step=.018*scale,pelvis=rig.bind[rig.index.get('pelvis')].p;
   let waist=-Infinity;
   for(let i=1;i<lower.at.length;i+=3)waist=Math.max(waist,lower.at[i]);
@@ -231,7 +231,7 @@ export function easeOverWaist(upper,lower,part,rig){
     }
     if(!outer)continue;
     const falloff=Math.max(0,1-Math.max(0,y-waist)/(.080*scale));
-    const ease=Math.min(.105*scale,Math.max(0,outer+.016*scale-radius))*falloff;
+    const ease=Math.min(.105*scale,Math.max(0,outer+clearance*scale-radius))*falloff;
     upper.at[i]+=x/radius*ease;
     upper.at[i+2]+=z/radius*ease;
     const mix=Math.min(1,(pelvis[1]+.085*scale-y)/(.08*scale));

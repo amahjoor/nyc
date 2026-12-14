@@ -11,7 +11,7 @@ const size=288, res=105;
 
 // Draw just the nearest height. The silhouette is populated from both
 // sides as many coat collars are single sheets.
-function project(index,uv,depth) {
+export function projectCloth(index,uv,depth,size) {
   for(let i=0;i<index.length;i+=3){
     const a=index[i]*3,b=index[i+1]*3,c=index[i+2]*3;
     const x=uv[a],y=uv[a+1],z=uv[a+2];
@@ -61,7 +61,7 @@ export function contactForClothes(pieces) {
         uv[i+1]=size*.5+res*(xx*vx+yy*vy+zz*vz);
         uv[i+2]=xx*dx+yy*dy+zz*dz;
       }
-      project(part.index,uv,depth);
+      projectCloth(part.index,uv,depth,size);
     }
     for(const {part,uv,occlusion,total} of layers){
       const n=part.normal;

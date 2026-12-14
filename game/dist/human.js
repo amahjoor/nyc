@@ -334,6 +334,7 @@ export function createHuman(meta, bodyBin, partsBin, motion, fetchBin = null) {
     // it asks for the detailed skin, applying the masks above is sufficient.
     const visible=skinOnly && !design.uniform ? worn.filter(part=>face && (part.kind==='teeth'||part.kind==='lashes')) : worn;
     const under=!painted && visible.find(p=>p.slot==='bottom');
+    const bib=under?.high>1.2;
     const fittedUnder=under ? fit(under,P) : null;
     if(fittedUnder)fitSkirt(fittedUnder,under.id,rig);
     if(drapedSkirt(under?.id))rig.drape=under.id;
@@ -361,8 +362,14 @@ export function createHuman(meta, bodyBin, partsBin, motion, fetchBin = null) {
       const polo=poloPattern(part);
       if(polo)easePoloHem(laid,rig);
       if(part.skinBone && part.slot==='top')easeNeckline(laid,rig);
-      // A top that hangs over the waist is eased out over what is under it; cut trousers ask that of any top.
-      if((part.overWaist || (under?.liftsHem && part.slot==='top' && !part.tucked && part!==under)) && fittedUnder)easeOverWaist(laid,fittedUnder,under,rig);
+      // The original matched sets record the hem in metres on the stock
+      // 1.76 m body. A shirt which reaches the hip needs the same clearance
+      // as a newer loose cut when paired with different trousers. Bibs
+      // have straps rising to the shoulders and go outside the shirt.
+      if(fittedUnder && part.slot==='top' && !part.tucked && !bib
+          && (part.overWaist || under.liftsHem || part.low<.96)){
+        easeOverWaist(laid,fittedUnder,under,rig,part.id===design.top+'2' ? .006 : .016);
+      }
       const shaft=part.kind==='shoes' && under?.overBoot ? coveredShaft(laid,fittedUnder,tall) : null;
       const made = piece(part.kind, part.id, part.corners, part.uv, part.triangles, laid.at, part.points, i => laid.bone.subarray(i * 4, i * 4 + 4), i => laid.pull.subarray(i * 4, i * 4 + 4), shaft);
       if(polo && detail!=='far')finishPolo(made,part,rig);
