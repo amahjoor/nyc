@@ -1,3 +1,4 @@
+import {hairBendGLSL,hairGuide,hairShape,swingHair} from './hair-motion.js';
 import {hipClearance} from './player-rest.js';
 import {fabricFor} from './fabric-light.js';
 import {hairDye,paintedShine} from './hair-tone.js';
@@ -166,6 +167,26 @@ export function materialFor(piece, look = {}) {
   return material;
 }
 
+function swingingHair(mesh,guide,angles){
+  const {map,alphaTest,side}=mesh.material;
+  mesh.customDepthMaterial=new THREE.MeshDepthMaterial({map,alphaTest,side,depthPacking:THREE.RGBADepthPacking});
+  for(const surface of [mesh.material,mesh.customDepthMaterial]){
+    const compile=surface.onBeforeCompile,key=surface.customProgramCacheKey();
+    surface.customProgramCacheKey=()=>key+'|swing';
+    surface.onBeforeCompile=function(shader,renderer){
+      compile.call(this,shader,renderer);
+      shader.uniforms.uHairShape={value:new THREE.Vector4(...hairShape(guide))};
+      shader.uniforms.uSwing={value:angles};
+      shader.vertexShader=hairBendGLSL+'uniform vec4 uSwing;\n'+
+        shader.vertexShader.replace('void main() {',`void main() {
+          vec2 slope;
+          vec3 drift=hairBend(position,uSwing,slope);`)
+        .replace('#include <beginnormal_vertex>','#include <beginnormal_vertex>\nobjectNormal.y+=dot(objectNormal.xz,slope);')
+        .replace('#include <skinning_vertex>','transformed+=drift;\n#include <skinning_vertex>');
+    };
+  }
+}
+
 /**
  * Returns { mesh, bones, rig, pose(local), dispose }: a group standing at the
  * origin facing +Z. `pose` takes what body-motion.js gives: each bone's turn
@@ -195,6 +216,10 @@ export function createHumanMesh(built, look = {}) {
   hang();
   const panelInverses=panels.map(()=>new THREE.Matrix4().makeTranslation(...waist).invert());
   const skeleton = new THREE.Skeleton(bones.concat(panels), inverses.concat(panelInverses)), meshes = [];
+  const guide=hairGuide(built),hairMotion=new THREE.Vector4(0,0,0,0);
+  const anchor=guide && new THREE.Vector3(...guide.root).applyMatrix4(inverses[rig.index.get('Head')]);
+  const nape=new THREE.Vector3();
+  let hairTime=0,swing=null;
   const face={value:0};
   const accessories = fitAccessories(built,look,bones,inverses);
   for (const piece of built.pieces) {
@@ -232,6 +257,7 @@ export function createHumanMesh(built, look = {}) {
       }
     }
     const mesh = new THREE.SkinnedMesh(geometry, lightHuman(materialFor(piece,look),piece.groom==='curl'?'curl':piece.kind,built.marks.iris||built.marks.eye_l,Boolean(piece.lid),Boolean(piece.occlusion),fabricFor(piece),face));
+    if(guide && piece.kind==='hair')swingingHair(mesh,guide,hairMotion);
     mesh.name = piece.kind + '/' + piece.id; mesh.frustumCulled = false; const fine = piece.kind === 'lashes' || piece.kind === 'brows' || piece.kind === 'eyes' || piece.kind === 'teeth';
     // What sits in the face is too small for the shadow map: it would only be speckled by it.
     mesh.castShadow = !fine; mesh.receiveShadow = !fine;
@@ -316,7 +342,7 @@ export function createHumanMesh(built, look = {}) {
   }
   const pelvis = rig.index.get('pelvis');
   return {
-    mesh: group, meshes, bones, rig, setFirstPerson,
+    mesh: group, meshes, bones, rig, setFirstPerson, hairMotion,
     setExpression(code){face.value=code;},
     clearChaseView(camera,reach) {
       const eye=camera.position;
@@ -334,9 +360,16 @@ export function createHumanMesh(built, look = {}) {
       if(locks)locks.material.color.set(colour);
     },
     eyeOrientation(target) { return bones[head].getWorldQuaternion(target).multiply(eyeRotation); },
-    pose(local) {
+    pose(local,dt=0,loose=true) {
       for (let i = 0; i < bones.length; i++) { const q = local.q[i]; bones[i].quaternion.set(q[0], q[1], q[2], q[3]); }
       if (local.pelvis) bones[pelvis].position.fromArray(local.pelvis);
+      if(guide && dt>0){
+        hairTime+=dt;
+        bones[head].localToWorld(nape.copy(anchor));
+        swing=swingHair(swing,guide,nape,group.rotation.y,hairTime,loose);
+        const {upper,lower}=swing;
+        hairMotion.set(upper.x,upper.z,lower.x,lower.z);
+      }
       if(panels.length){
         const fit=limbFit(rig,local);
         hang(hangingPanels(rig,i=>{
@@ -358,6 +391,6 @@ export function createHumanMesh(built, look = {}) {
     },
     /** Stand as the movements' skeleton stands before anything moves it: arms straight out. */
     rest() { hang(); rig.bones.forEach((bone, i) => { bones[i].quaternion.fromArray(bone.q); bones[i].position.fromArray(bone.t); }); },
-    dispose() { for (const mesh of [...meshes,...accessories]) { mesh.geometry.dispose(); mesh.material.dispose(); } skeleton.dispose(); },
+    dispose() { for (const mesh of [...meshes,...accessories]) { mesh.geometry.dispose(); mesh.material.dispose(); mesh.customDepthMaterial?.dispose(); } skeleton.dispose(); },
   };
 }

@@ -2364,7 +2364,7 @@ function showPlayer(dt,p,floor,eyeView,riding) {
     const car=sim.cars.find(c=>c.id===p.move.car);
     fitDoorPose(moves,playerBody.rig,playerFitted,p.move,sim.elapsed,-3*(car?._steering||0),clamp((car?.y??floor)-floor,-.2,.2));
   }
-  playerBody.pose(playerFitted);
+  playerBody.pose(playerFitted,dt,!driving && !p.water && !sim.seat && !p.reaction?.fall);
   fitStrikeContact(playerBody,sim.meleeAction);
   if(grabbedPerson){
     const sin=Math.sin(p.angle),cos=Math.cos(p.angle);
