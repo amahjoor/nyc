@@ -116,6 +116,10 @@ export class Graphics {
   }
 
   setHours(hours) { this.hours = ((hours % DAY_HOURS) + DAY_HOURS) % DAY_HOURS; this._refreshState(true); this._pendingJump = true; }
+  fadeIn(seconds) {
+    this.fadeDuration=seconds;
+    this.fadeRemaining=seconds;
+  }
   setClockRunning(running) { this.clockRunning = Boolean(running); }
   /** Jump to the next named time of day. */
   nextPreset() {
@@ -249,6 +253,7 @@ export class Graphics {
     if(!paused)this.weatherTime+=dt;
     this.underwater=underwater;
     shared.uNycTime.value = this.elapsed;
+    if(this.fadeRemaining>0)this.fadeRemaining=Math.max(0,this.fadeRemaining-dt);
     if (this.clockRunning && !paused) this.hours = (this.hours + dt * this.timeRate) % DAY_HOURS;
     this._refreshState();
     if (focus) this.focus.set(focus.x, focus.y || 0, focus.z);
@@ -284,7 +289,8 @@ export class Graphics {
     const outside=!this.overview && !this.indoors && !this.subwayInterior && !this.underwater;
     this.rain?.update(Boolean(this.state.rain && outside), this.focus.y, this.weatherTime, this.state.night, this.quality==='lite');
     shareSceneUniforms(scene);
-    const exposure=this.subwayInterior?1.12:this.state.exposure;
+    const opening=this.fadeRemaining>0?1-THREE.MathUtils.smoothstep(this.fadeRemaining,0,this.fadeDuration):1;
+    const exposure=(this.subwayInterior?1.12:this.state.exposure)*opening;
     if (!this.accelerated) {
       if (renderer.isWebGLRenderer) this.sky.renderPanorama(renderer);
       if (renderer.capabilities) renderer.toneMappingExposure = Math.min(3,exposure);

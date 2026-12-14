@@ -280,3 +280,22 @@ test('no shader calls smoothstep with its edges reversed, which GLSL leaves unde
   }
   assert.deepEqual(offenders, []);
 });
+
+test('waking fades exposure back from darkness without resetting the sky or camera',()=>{
+  const {camera,renderer,graphics}=setup({hours:14});
+  renderer.capabilities={};
+  const position=camera.position.clone();
+  graphics.setClockRunning(false);
+  graphics.update(0);
+  graphics.render();
+  const expected=renderer.toneMappingExposure;
+  graphics.fadeIn(.9);graphics.render();
+  assert.equal(renderer.toneMappingExposure,0);
+  graphics.update(.35);graphics.render();
+  assert.ok(renderer.toneMappingExposure>0&&renderer.toneMappingExposure<expected);
+  graphics.update(.62);graphics.render();
+  assert.equal(renderer.toneMappingExposure,expected);
+  assert.equal(graphics.hours,14);
+  assert.deepEqual(camera.position,position);
+  graphics.dispose();
+});
