@@ -11,7 +11,14 @@ const worktopInk = /* glsl */`
 if(printUV.x< -2.) {
   float shade=1.;
   vec3 spill=vec3(1.);
-  if(printUV.x> -6.) {
+  if(printUV.x< -12.) {
+    // A sample points down +Y in this local frame, even when the
+    // shelf runs obliquely to the street. Heel and toe have separate weight.
+    vec2 q=printUV+vec2(16.,0.);
+    float toe=length((q-vec2(0.,.047))*vec2(14.,8.9));
+    float heel=length((q+vec2(0.,.076))*vec2(16.3,12.));
+    shade*=.27+.73*smoothstep(.49,1.23,min(toe,heel));
+  }else if(printUV.x> -6.) {
     vec2 q=printUV+vec2(4.,0.);
     // Two soles and three stacks of folded garments.
     vec2 under=vec2(q.x-.52,abs(q.y)-.14);

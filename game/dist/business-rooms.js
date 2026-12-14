@@ -4,7 +4,7 @@ import { luncheonette } from './luncheonettes.js';
 import {coffee} from './cafe-plans.js';
 import {apparel} from './apparel-plans.js';
 import { brandKey, placeName, signFor } from './places.js';
-import { fittingStock } from './shop-stock.js';
+import {shoes} from './footwear-room.js';
 
 import { bankIdentity, furnishBank } from './bank.js';
 
@@ -183,22 +183,6 @@ function postoffice(r, prop) {
     r.add(a, b + .30, 1.93, .08, .14, '#536772', 2.05, false);
     for (const side of [-1, 1]) r.add(a + side * .92, b + .30, .06, .07, 1.06, '#71818a', 1.01, false);
   }
-}
-
-function shoes(r, prop) {
-  r.floor='#a6a098'; r.wall='#f1ede4'; r.light={color:0xfff8ec,power:75};
-  r.finish={floor:'stone',feature:'#3c4345',accent:'#bb7953',ink:'#f4f1e9',title:placeName(r.place),line:'',zones:['FOOTWEAR','FITTING']};
-  const a=-r.half+.72, stock=fittingStock(r.place).slice(0,3);
-  r.add(a,1.02,1.10,.67,.75,'#b9a38c');
-  for(const [i,item] of stock.entries())
-    prop('sneaker',a+(i-1)*.32,1.02+(i%2)*.09,.30,.14,.18,item.design.shoeColour||'#464246',{y:.75,solid:false,sku:item.sku,profile:item.design.shoes});
-  for (let b=2.19,i=0; b<r.depth-1.0; b+=3.13,i++) {
-    prop('shoewall',-r.half+.19,b,.34,1.91,1.67,'#c9c1b5',{face:[1,0],y:.38,solid:false});
-  }
-  r.seat(r.half-.58,1.60,-1,0,0,'#655c55',.58,1.20);
-  r.add(r.half-.045,1.60,.035,1.03,1.65,'#a9b9b7',.24,false);
-  const desk=r.half-.91;
-  r.add(desk,r.depth-1.15,1.52,.59,.99,'#675d56'); r.staff(desk,r.depth-.51,0,-1);
 }
 
 export const BUSINESS_ROOMS={bank,waiting,gym,postoffice,coffee,shoes,clothes:apparel,

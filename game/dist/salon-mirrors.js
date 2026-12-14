@@ -6,6 +6,13 @@ import {roomPoint,roomLocal} from './room.js';
 // One pass per visible wall covers all the reflecting openings on that
 // plane, including a full-length rear mirror in a fitted boutique.
 export function buildShopMirrors(room,y,group,clip){
+  if(room.finish?.footwear){
+    const bench=room.things.find(t=>t.tryOn && t.mirror);
+    if(!bench)return null;
+    const {a,b,half,bottom,top}=bench.mirror;
+    return buildRoomMirror(room,y,group,{clip,side:bench.face[0],name:'Fitting mirror',
+      sections:[[[a,b-half,bottom],[a,b+half,bottom],[a,b+half,top],[a,b-half,top]]]});
+  }
   const stations=room.things.filter(t=>t.shape==='stylingStation');
   const rear=fittingGlass(room);
   if(!stations.length && !rear)return null;

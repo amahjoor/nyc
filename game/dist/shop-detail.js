@@ -1,3 +1,5 @@
+import {footwearFixture,footwearDetails} from './footwear-display.js';
+import {fillShoes} from './shoe-displays.js';
 import {bookshopDetails,bookFixture} from './book-display.js';
 import {caseCards} from './case-cards.js';
 import {provisionDetails,provisionFixture} from './provision-display.js';
@@ -282,7 +284,7 @@ function knit(m,t) {
 }
 
 export function shopDetails(room,y) {
-  const model=roomModel(room,y), loft=!room.finish?.bookshop && !room.finish?.quick && !room.finish?.supper && !room.finish?.bakery && !room.finish?.care && !room.finish?.noodle && !room.finish?.night && !room.finish?.dealer && LOFT_FINISHES.has(room.style);
+  const model=roomModel(room,y), loft=!room.finish?.footwear && !room.finish?.bookshop && !room.finish?.quick && !room.finish?.supper && !room.finish?.bakery && !room.finish?.care && !room.finish?.noodle && !room.finish?.night && !room.finish?.dealer && LOFT_FINISHES.has(room.style);
   let dishes,clocks;
   const lunch=room.finish?.family,panes=[],turns=[],servings=[],caseSlots=[];
   if(room.finish?.reception==='travel'){
@@ -291,6 +293,7 @@ export function shopDetails(room,y) {
   }
   const drinks=room.kind==='eat' && room.things.some(t=>t.shape==='cooler' && t.h>=1.7);
   const tickets=[];
+  const samples=room.finish?.footwear?footwearDetails(model,room,tickets):null;
   const crystal=drinks||room.finish?.provision||room.finish?.florist||room.finish?.area||room.finish?.quick||room.finish?.care||room.finish?.night||room.finish?.pizza||room.finish?.dealer||room.finish?.grocer||room.things.some(t=>t.shape==='honors'||t.shape==='exhibit')||room.style==='fine'||lunch==='buns'||lunch==='teaRoom'?roomModel(room,y):null;
   if(lunch)lunchRoom(model,room);
   const fitted=new Set(room.shopScenes?.flatMap(p=>p.fixtures||[]));
@@ -343,6 +346,7 @@ export function shopDetails(room,y) {
         drinkCase(model,t,room.finish,crystal,panes);
         return true;
       }
+      if(samples && footwearFixture(model,t,room,samples))return true;
       if(room.finish?.quick && grillFixture(model,t,room,crystal,turns,caseSlots))return true;
       if(room.finish?.supper && supperFurniture(model,t,room))return true;
       if(room.finish?.bakery && bakeryFixture(model,t,room))return true;
@@ -402,6 +406,7 @@ export function shopDetails(room,y) {
         lightRoomSurface(plates.material,room,y,true);
         furniture.add(plates);
       }
+      if(samples?.slots.length)this.caseReady=fillShoes(furniture,room,y,samples.slots,mask);
       if(caseSlots.length)this.caseReady=fillCase(furniture,room,y,caseSlots,mask);
       if(servings.length)this.bySlice=caseOrders(room,y,servings,furniture);
       if(turns.length)this.spin=room.finish?.care?laundryMotion(room,y,turns,furniture):turnFixtures(room,turns,furniture);
