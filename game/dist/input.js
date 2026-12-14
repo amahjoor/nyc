@@ -77,6 +77,9 @@ export class Input {
       // Sample held movement even while the phone owns shortcuts and app navigation.
       if (!e.repeat && e.code.startsWith('Shift') && !this.skating && this.shiftDown == null) this.shiftDown = e.timeStamp;
       if (!e.repeat) this.keys.add(e.code);
+      // A quick press can start and finish between two animation frames.
+      // Preserve the edge without extending the held brake or swim input.
+      if(e.code==='Space' && !interfaceHandled && !e.repeat && this.context()==='walk')this.jumpPress='keyboard';
       if (!interfaceHandled && !e.repeat && e.code==='KeyH') this.pressHeadlights('keyboard',e.timeStamp);
       // X doubles as duck in a vehicle, where sample() reads the held key.
       if(!interfaceHandled && !e.repeat && e.code==='KeyX' && this.context()==='walk')action('useItem',e);
@@ -207,8 +210,15 @@ export class Input {
     this.controlButtons = document.querySelectorAll('[data-control]');
     for (const button of this.controlButtons) {
       const name = button.dataset.control;
-      button.addEventListener('pointerdown', e => { e.preventDefault(); button.setPointerCapture(e.pointerId); this.touch.add(name); button.classList.add('pressed'); });
-      for (const event of ['pointerup','pointercancel','lostpointercapture']) button.addEventListener(event, () => { this.touch.delete(name); button.classList.remove('pressed'); });
+      button.addEventListener('pointerdown', e => {
+        e.preventDefault();button.setPointerCapture(e.pointerId);
+        if(name==='brake' && this.context()==='walk')this.jumpPress??='touch';
+        this.touch.add(name);button.classList.add('pressed');
+      });
+      for(const event of ['pointerup','pointercancel','lostpointercapture'])button.addEventListener(event,()=>{
+        if(event==='pointercancel' && name==='brake' && this.jumpPress==='touch')this.jumpPress=null;
+        this.touch.delete(name);button.classList.remove('pressed');
+      });
     }
     const pad=document.getElementById?.('touch-brake');
     pad?.addEventListener('pointerdown',e=>{if(this.skating)this.finger={x:e.clientX,y:e.clientY,at:e.timeStamp};});
@@ -314,7 +324,7 @@ export class Input {
     this.keyWheel=this.padWheel=false;this.viewPress=null;this.padLookBack=false;
     this.stick={};this.nextTrick=null;this.spaceDown=null;this.spaceTrick=false;this.finger=null;this.skating=false;
     this.jogging=false;this.shiftDown=null;this.padPace=this.tapWindow=this.sprintWindow=0;this.padAim=false;
-    this.keys.clear();this.touch.clear();this.aimToggled=false;
+    this.keys.clear();this.touch.clear();this.aimToggled=false;this.jumpPress=null;
     this.keyManual=0;
     for (const button of this.controlButtons) button.classList.remove('pressed');
   }
@@ -325,6 +335,8 @@ export class Input {
     if(!skating){this.stick={};this.nextTrick=null;this.spaceDown=null;this.finger=null;this.spaceTrick=false;this.keyManual=0;}
     this.skating=skating;this.sampledMode=skating?'skate':onFoot?'walk':'drive';
     let manual=0, grab=0, load=0, pushFoot=1;
+    const jumpPressed=Boolean(this.jumpPress && onFoot && !skating && !activity && this.context()==='walk');
+    this.jumpPress=null;
     const has = (...keys) => keys.some(key => this.keys.has(key));
     // Arrows belong to the phone and map. WASD controls walking and vehicles.
     let forward = Number(has('KeyW') || this.touch.has('forward')) - Number(has('KeyS') || this.touch.has('back'));
@@ -496,7 +508,7 @@ export class Input {
     return {
       skateTrick:pop?.name,charge:pop?.charge??load,load,manual,grab,pushFoot,
       duck:this.context()==='drive' && (has('KeyX') || ps5 && this.psControls.ducking),
-      jog: Boolean(this.jogging || padJog), forward, turn, lift: Math.max(-1,Math.min(1,Number(climb) - Number(descend)+padLift)), brake: false, handbrake, run,
+      jog: Boolean(this.jogging || padJog), forward, turn, lift: Math.max(-1,Math.min(1,Number(climb) - Number(descend)+padLift)), brake: false, handbrake, jumpPressed, run,
       // The chase camera looks toward +Z at yaw zero. Its screen-right basis
       // is forward cross up = (-cos(yaw), 0, sin(yaw)), not world +X.
       moveX: Math.sin(cameraYaw) * walkForward - Math.cos(cameraYaw) * turn,

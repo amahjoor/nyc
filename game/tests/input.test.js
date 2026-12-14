@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { Input } from '../dist/input.js';
 import * as THREE from '../dist/vendor/three.module.min.js';
 
-function movementInput(t, handleInterfaceKey, weaponControls){
+function movementInput(t, handleInterfaceKey, weaponControls, controls=[]){
   const original=new Map(['window','document','navigator'].map(name=>[name,Object.getOwnPropertyDescriptor(globalThis,name)]));
   const listeners=new Map(),actions=[];
   const target={captures:[],captured:null,addEventListener(name,handler){if(!listeners.has(name))listeners.set(name,[]);listeners.get(name).push(handler);},
@@ -11,12 +11,46 @@ function movementInput(t, handleInterfaceKey, weaponControls){
     setPointerCapture(id){this.captures.push(id);this.captured=id;},
     hasPointerCapture(id){return this.captured===id;},releasePointerCapture(){this.captured=null;}};
   const pad={axes:[0,0,0,0],buttons:Array.from({length:12},()=>({pressed:false,value:0}))};
-  const document={hidden:false,querySelectorAll:()=>[],addEventListener:target.addEventListener};
+  const document={hidden:false,querySelectorAll:()=>controls,addEventListener:target.addEventListener};
   const globals={window:target,document,navigator:{getGamepads:()=>[pad]}};
   for(const [name,value] of Object.entries(globals))Object.defineProperty(globalThis,name,{value,configurable:true});
   t.after(()=>{for(const [name,descriptor] of original){if(descriptor)Object.defineProperty(globalThis,name,descriptor);else delete globalThis[name];}});
   return {input:new Input(target,action=>actions.push(action),handleInterfaceKey,weaponControls),pad,target,actions,document};
 }
+
+test('a tap between polls survives once on foot and never latches the handbrake',t=>{
+  let press,release,cancel;
+  const brake={dataset:{control:'brake'},setPointerCapture(){},classList:{add(){},remove(){}},
+    addEventListener(name,callback){
+      if(name==='pointerdown')press=callback;
+      if(name==='pointerup')release=callback;
+      if(name==='pointercancel')cancel=callback;
+    }};
+  const {input,target}=movementInput(t,undefined,undefined,[brake]);
+  const tap=(tagName='CANVAS')=>{
+    for(const name of ['keydown','keyup'])target.emit(name,{code:'Space',target:{tagName}});
+  };
+  const sample=(onFoot=true,activity=null)=>input.sample(0,.09,onFoot,false,activity);
+  for(const source of ['keyboard','touch']){
+    if(source==='keyboard')tap();
+    else {press({preventDefault(){}});release();}
+    const controls=sample();
+    assert.equal(controls.jumpPressed,true,source);
+    assert.equal(controls.handbrake,false);
+    assert.equal(sample().jumpPressed,false);
+  }
+  press({preventDefault(){}});cancel();
+  assert.equal(sample().jumpPressed,false);
+  tap();input.clear();
+  assert.equal(sample().jumpPressed,false);
+  tap('INPUT');
+  assert.equal(sample().jumpPressed,false);
+  tap();
+  assert.equal(sample(true,'swim').jumpPressed,false);
+  tap();
+  assert.equal(sample(false).jumpPressed,false);
+  assert.equal(sample().jumpPressed,false);
+});
 
 test('pickup keeps aim independent from movement and maps shot, pass and sprint without street actions',t=>{
   const {input,pad,actions}=movementInput(t);

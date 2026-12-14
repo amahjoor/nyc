@@ -582,6 +582,26 @@ test('you can bail out of a moving car, and a stop still uses the open door', ()
   assert.equal(car.controlled, false);
 });
 
+test('a released jump survives a frame without a physics tick, fires once, and never crosses a reset',()=>{
+  for(const press of [{jumpPressed:true},{handbrake:true}]){
+    const sim=new Simulation(city({sampleSurface:()=>({elevation:0})}));
+    sim.step(press,1/240);
+    assert.equal(sim.player.grounded,true);
+    sim.step({},1/240);
+    assert.ok(!sim.player.grounded && sim.player.vy>3.9);
+    advance(sim,1.4);
+    assert.equal(sim.player.grounded,true);
+    sim.step(press,1/240);
+    sim.reset();
+    sim.step({},1/60);
+    assert.equal(sim.player.grounded,true);
+    sim.step(press,1/240);
+    sim.travelTo({x:5,z:8,exact:true});
+    sim.step({},1/60);
+    assert.equal(sim.player.grounded,true);
+  }
+});
+
 test('jumping leaves the ground and a ledge becomes a fall', () => {
   const flat = new Simulation(city({ sampleSurface: () => ({ elevation: 3 }) }));
   assert.equal(flat.player.y, 3);

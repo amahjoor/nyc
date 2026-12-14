@@ -306,6 +306,7 @@ export class Simulation {
     this.elapsed = 0;
     this.roadWetness = 0;
     this._accumulator = 0;
+    this._jumpMode=null;
     this._impactCooldown = 0;
     this._timeSinceCrime = 100;
     this._lastTarget = null;
@@ -963,6 +964,7 @@ export class Simulation {
     Object.assign(this.player, { x: safe.x, z: safe.z });
     this.updateGrounding();
     this._accumulator = 0;
+    this._jumpMode=null;
     this._say(`Arrived${target.name ? ` at ${target.name}` : ''}.`);
     return { x: this.player.x, z: this.player.z, angle: this.player.angle };
   }
@@ -1933,6 +1935,7 @@ export class Simulation {
   }
 
   _restoreCondition() {
+    this._jumpMode=null;
     this.shopping.interrupt();
     this.room = null; this.seat = null; this.doorway = null;
     if (this.player.mode === 'bike' || this.player.mode === 'skate') this.player.mode = 'walk';
@@ -1952,6 +1955,7 @@ export class Simulation {
 
   recoverAt(facility, message) {
     this._accumulator = 0;
+    this._jumpMode=null;
     if (this.onRecovery) this._restoreCondition();
     else this.reset();
     this._say(this.onRecovery ? `${message} Heading to the ${facility}…` : message, 7);
@@ -1964,6 +1968,14 @@ export class Simulation {
     this._accumulator += clamp(finite(dt), 0, 0.25);
     const normalized = { forward: clamp(finite(input.forward), -1, 1), turn: clamp(finite(input.turn), -1, 1), lift: clamp(finite(input.lift), -1, 1), moveX: clamp(finite(input.moveX), -1, 1), moveZ: clamp(finite(input.moveZ), -1, 1), brake: Boolean(input.brake), handbrake: Boolean(input.handbrake), run: Boolean(input.run), jog: Boolean(input.jog) };
     if (Number.isFinite(input.aimYaw)) normalized.aimYaw = input.aimYaw;
+    // At 144 Hz some frames contain no physics tick. Carry one press
+    // across that gap, scoped to the mode where it was made.
+    const mode=this.player.mode;
+    if(this._jumpMode!==mode)this._jumpMode=null;
+    if((normalized.handbrake && !this._jumpHeld) || (mode==='walk' && input.jumpPressed)){
+      if(mode==='walk' || mode==='skate')this._jumpMode=mode;
+    }
+    this._jumpHeld=normalized.handbrake;
     if(this.player.mode==='skate'){
       normalized.load=clamp(finite(input.load),0,1);normalized.manual=clamp(finite(input.manual),-1,1);
       normalized.grab=Math.sign(input.grab||0);normalized.pushFoot=input.pushFoot===-1?-1:1;
@@ -2011,8 +2023,8 @@ export class Simulation {
       // Nobody is at the controls: a car rolls on, somebody on foot stays where they are.
       input = STILL;
     }
-    const jumping = Boolean(input.handbrake) && !this._jumpHeld;
-    this._jumpHeld = Boolean(input.handbrake);
+    const jumping=this._jumpMode===this.player.mode && !this.ending;
+    this._jumpMode=null;
     this.player.meleeBlock=this.player.mode==='walk' && !this.player.armed && Number.isFinite(input.aimYaw)
       && input.handbrake && !this.player.reaction && !this.player.swing && (!this.player.move || this.player.move.kind==='dodge');
     if(this.player.mode!=='walk' || this.seat || this.room || this.ending || this.player.reaction)this.player.cover=null;
