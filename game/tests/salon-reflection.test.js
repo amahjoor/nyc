@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from '../dist/vendor/three.module.min.js';
+import {createGraphics} from '../dist/gfx.js';
 import {planRoom} from '../dist/interiors.js';
 import {counterPath} from '../dist/shop-life.js';
 import {stationOpening} from '../dist/salon-detail.js';
@@ -14,11 +15,26 @@ test('a street camera beside a salon skips the extra scene pass until someone en
   const indoors=group.userData.indoors={value:0};
   const dispose=buildSalonMirrors(room,0,group),mirrors=group.getObjectByName('Styling mirrors');
   const scene=new THREE.Scene(),original={},calls=[];
+  scene.add(group);
+  const gfx=createGraphics({scene,camera,renderer:{info:{render:{}},setPixelRatio(){},setSize(){},shadowMap:{}}});
+  const lighting=c=>{
+    const list=[];
+    scene.traverseVisible(o=>{
+      if(o.isLight && c.layers.test(o.layers))list.push([o.type,o.castShadow]);
+    });
+    return list.sort();
+  };
+  const outside=lighting(camera);
   const renderer={isWebGLRenderer:true,xr:{enabled:true},shadowMap:{autoUpdate:true},
     state:{buffers:{depth:{setMask(){}}}},clear(){},
     getRenderTarget:()=>original,getActiveCubeFace:()=>0,getActiveMipmapLevel:()=>0,
     setRenderTarget(target){this.target=target;},
-    render(s,c){assert.ok(c.userData.salonReflection);calls.push(s);}};
+    render(s,c){
+      assert.ok(c.userData.salonReflection);
+      assert.ok(outside.length>=4);
+      assert.deepEqual(lighting(c),outside,'same light and shadow counts keep the street shader programs valid');
+      calls.push(s);
+    }};
   camera.position.set(0,1.66,.46);
   camera.updateMatrixWorld();
   try{
@@ -32,7 +48,8 @@ test('a street camera beside a salon skips the extra scene pass until someone en
     assert.equal(indoors.value,1);
     assert.equal(renderer.target,original);
     assert.ok(mirrors.visible && renderer.shadowMap.autoUpdate && renderer.xr.enabled);
-  }finally{dispose();}
+    assert.deepEqual(lighting(camera),outside);
+  }finally{dispose();gfx.dispose();}
 });
 
 test('four salon plans fit station lights, sinks, mirrors and seats to the lot',()=>{

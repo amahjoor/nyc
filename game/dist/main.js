@@ -36,7 +36,7 @@ import { createCar, createParkedCars, createDistantTraffic, createPerson, update
 import { plateFor } from './license-plates.js';
 import { Simulation, TRAFFIC_SIGHT } from './simulation.js';
 import { createPoliceScene } from './police-scene.js';
-import { shared } from './gfx-common.js';
+import { shared, ROOM_LAYER } from './gfx-common.js';
 import { createCarSmoke } from './car-smoke.js';
 import { GUN, carTop, setCarShell } from './player-moves.js';
 import { shotObstruction, shotPose, traceShopShot } from './weapon-aim.js';
@@ -323,7 +323,6 @@ function driverAppearance(car){
 }
 const PLAYER_LOOK={top:0xd7774e,bottom:0x1c1d22,skin:0xb98563,hair:0x14110f,kit:0,height:1.76};
 let doorHere=null, roomGroup=null, counterHere=false, meetingHere=false;
-const ROOM_LAYER=1;
 const HANDHELD_LAYER=2;
 const roomSightline=new THREE.Ray(),roomBounds=new THREE.Box3(),roomHit=new THREE.Vector3();
 // The subway: its stations, the stair entrances drawn nearby, the one the player is standing at, and the kerbs they line up with.

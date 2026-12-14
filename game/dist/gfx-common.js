@@ -56,6 +56,7 @@ export const shared = {
 };
 
 export const CASCADES = 3;
+export const ROOM_LAYER = 1;
 
 /**
  * Can this renderer draw into floating-point targets? Everything beyond a

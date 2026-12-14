@@ -1,6 +1,6 @@
 import * as THREE from './vendor/three.module.min.js';
 import { skyState, formatClock, TIME_PRESETS, DAY_HOURS, ENVIRONMENT_INTENSITY } from './atmosphere.js';
-import { shared, CASCADES, installShaderChunks, shareSceneUniforms, createNoiseTexture, supportsFloatTargets } from './gfx-common.js';
+import { shared, ROOM_LAYER, CASCADES, installShaderChunks, shareSceneUniforms, createNoiseTexture, supportsFloatTargets } from './gfx-common.js';
 import { Sky } from './sky.js';
 import { PostPipeline } from './post.js';
 import { WEATHER, weatherLight, createRain } from './weather.js';
@@ -60,6 +60,10 @@ export class Graphics {
       light.shadow.bias = [-.0000065, -.000037, -.00015][i];
       // Push the lookup off the surface by about a texel to stop acne.
       light.shadow.normalBias = [.018, .095, .66][i];
+      // A shop mirror sees only the room layer. Give that camera the
+      // same three cascades so people and clothing reuse their programs.
+      // The mirror supplies its own warm hemisphere in place of sky fill.
+      light.layers.enable(ROOM_LAYER);
       scene.add(light, light.target);
       this.cascades.push(light);
     }

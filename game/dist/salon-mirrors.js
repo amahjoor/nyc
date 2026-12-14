@@ -1,3 +1,4 @@
+import {ROOM_LAYER} from './gfx-common.js';
 import {fittingGlass} from './display-stock.js';
 import {stationOpening} from './salon-detail.js';
 import * as THREE from './vendor/three.module.min.js';
@@ -61,7 +62,7 @@ export function buildRoomMirror(room,y,group,{clip,sections,rear=false,side=1,na
   const normal=rear?new THREE.Vector3(room.nx,0,room.nz):new THREE.Vector3(room.tx+skew*room.nx,0,room.tz+skew*room.nz).normalize().multiplyScalar(side);
   const bias=new THREE.Matrix4().set(.5,0,0,.5,0,.5,0,.5,0,0,.5,.5,0,0,0,1);
   const diffuse=new THREE.HemisphereLight(0xfff3dd,0xaaa695,2.1);
-  diffuse.layers.set(1);diffuse.visible=false;group.add(diffuse);
+  diffuse.layers.set(ROOM_LAYER);diffuse.visible=false;group.add(diffuse);
   let target,last=-Infinity;
   mesh.onBeforeRender=(renderer,scene,camera)=>{
     if(!camera.isPerspectiveCamera || camera.userData.salonReflection || !renderer.isWebGLRenderer || renderer.xr.isPresenting)return;
@@ -80,7 +81,7 @@ export function buildRoomMirror(room,y,group,{clip,sections,rear=false,side=1,na
     up.setFromMatrixColumn(camera.matrixWorld,1).reflect(normal);
     virtual.position.copy(eye).addScaledVector(normal,-2*plane.distanceToPoint(eye));
     virtual.up.copy(up);virtual.lookAt(direction.add(virtual.position));virtual.updateMatrixWorld();
-    virtual.layers.set(1);virtual.projectionMatrix.copy(camera.projectionMatrix);
+    virtual.layers.set(ROOM_LAYER);virtual.projectionMatrix.copy(camera.projectionMatrix);
     const projection=virtual.projectionMatrix.elements, near=camera.near, far=room.depth+room.width+7;
     projection[10]=-(far+near)/(far-near);projection[14]=-2*far*near/(far-near);
     project.value.copy(bias).multiply(virtual.projectionMatrix).multiply(virtual.matrixWorldInverse);
@@ -96,7 +97,7 @@ export function buildRoomMirror(room,y,group,{clip,sections,rear=false,side=1,na
     const previous=renderer.getRenderTarget(), face=renderer.getActiveCubeFace(), mip=renderer.getActiveMipmapLevel();
     const xr=renderer.xr.enabled, shadows=renderer.shadowMap.autoUpdate, inside=group.userData.indoors;
     const oldInside=inside?.value, enabled=[];
-    group.traverse(o=>{if(o.isMesh && !o.layers.isEnabled(1)){o.layers.enable(1);enabled.push(o);}});
+    group.traverse(o=>{if(o.isMesh && !o.layers.isEnabled(ROOM_LAYER)){o.layers.enable(ROOM_LAYER);enabled.push(o);}});
     try {
       mesh.visible=false;diffuse.visible=true;if(inside)inside.value=2;
       renderer.xr.enabled=false;renderer.shadowMap.autoUpdate=false;
@@ -106,7 +107,7 @@ export function buildRoomMirror(room,y,group,{clip,sections,rear=false,side=1,na
       renderer.setRenderTarget(previous,face,mip);
       renderer.xr.enabled=xr;renderer.shadowMap.autoUpdate=shadows;
       if(inside)inside.value=oldInside;
-      for(const o of enabled)o.layers.disable(1);
+      for(const o of enabled)o.layers.disable(ROOM_LAYER);
       diffuse.visible=false;mesh.visible=true;
     }
   };
