@@ -740,7 +740,8 @@ export class WorldSounds {
         candidate = {actor, kind, priority, d};
     };
     for (const person of people) {
-      if (enclosed || person.gone || person.dead || person.out || person.state === 'down') continue;
+      // Somebody knocked flat says nothing. Somebody lying there with a round in them does.
+      if (enclosed || person.gone || person.dead || person.out || person.state === 'down' && !person.wound) continue;
       const d = distance(person, p);
       if (d >= 18) continue;
       count += 1 - d / 18;
@@ -758,7 +759,8 @@ export class WorldSounds {
       const seconds = following && dt < .45 ? (last.follow || 0) + dt : 0;
       const kind = pedestrianSituation(person) || (seconds > 5 ? 'followed' : null);
       if (kind && kind !== 'followed') unsafe = true;
-      const fresh = !last || last.kind !== kind || dt >= .45;
+      // The wounded call out again when nobody has come.
+      const fresh = !last || last.kind !== kind || dt >= .45 || kind === 'wounded' && now - last.since > 14;
       const since = fresh ? now : last.since;
       const used = !fresh && last.used;
       this.observations.set(person, {time:now, kind, since, used, follow:seconds});

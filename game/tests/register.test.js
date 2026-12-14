@@ -300,7 +300,8 @@ test('gunfire scatters the café staff and diners with the player unarmed', () =
 
 test('an injured clerk falls inside and escapes after getting back up', () => {
   const f=fixture('coffee'), {sim,view}=f, {clerk}=view;
-  const crowd=createCrowd();
+  // A round in the shin that leaves the leg able to take weight again: one in five does not.
+  const crowd=createCrowd({random:()=>.5});
   try {
     sim.room=null;sim.player.x=100;
     fleeShop(view,clerk);

@@ -80,15 +80,19 @@ export function catchNeighbour(person,x,z,others){
   return {x:person.x+ux*room,z:person.z+uz*room,hit};
 }
 
+// The leg somebody favours: 1 for their left and -1 for their right. It is the one that goes when nobody saw which.
+export const favouredLeg=actor=>profile(actor).lead;
+
 // A walker with weight on the other foot can catch a bad step. Someone
 // seated, already down or between supports has to get back up first.
-export function hurtLeg(actor){
+// `side` is the leg that was hurt, where that is known.
+export function hurtLeg(actor,side=profile(actor).lead){
   const style=profile(actor);
   const pace=actor.gaitSpeed ?? actor.walkSpeed ?? 0;
-  const planted=Math.sin((actor.time||0)*Math.PI*2)*style.lead;
+  const planted=Math.sin((actor.time||0)*Math.PI*2)*side;
   const caught=!actor.reaction && !actor.sitting && !actor.visit && !actor.limp &&
     actor.state==='walk' && pace>.55 && pace<2.2 && planted>.08;
-  actor.limp=style.lead*(.76+.24*style.rotation);
+  actor.limp=side*(.76+.24*style.rotation);
   actor.down=3.27+style.rest*1.83;
   return caught;
 }

@@ -80,7 +80,35 @@ export const situations = {
   robbedAgain: scene([11],
     "You took my wallet.|I know exactly who you are.|I remember your hand in my pocket.|You've got some nerve coming back.|My wallet didn't walk away by itself.|I remember what you did.|I haven't forgotten my wallet.|Oh, now you want to talk?|You remember taking my stuff?|You owe me my wallet.|I recognized you right away.|I don't trust you with my pockets.",
     "Keep your distance.|Leave me alone.|I want it back.|Stay where I can see you.|What do you want?|I've got my eye on you."),
+  // Shot, and still able to say so. The first thing out of somebody is where it hurts, so each part has its own
+  // row: nobody hit in the foot cries out about their arm. These are cried, not said: keep them to a breath.
+  shotArm: scene([28,30],
+    "Ah, my arm!|My arm, my arm!|You shot my arm!|I'm hit in the arm!|Oh God, my arm!|My arm is bleeding!",
+    "I've been shot!|Somebody help me!|Get me out of here!"),
+  shotHand: scene([28,30],
+    "Ah, my hand!|My hand, my hand!|You shot my hand!|Oh God, my hand!|I can't move my fingers!|Look at my hand!",
+    "I'm bleeding!|Somebody do something!|I have to get away!"),
+  shotFoot: scene([28,30],
+    "Ah, my foot!|My foot, my foot!|You shot my foot!|Oh God, my foot!|I can't put weight on it!|Something hit my foot!",
+    "I can't run!|Help me walk!|Wait for me!"),
+  shotLeg: scene([28,30],
+    "Ah, my leg!|My leg, my leg!|You shot my leg!|Oh God, my leg!|My leg just gave out!|I'm hit in the leg!",
+    "I can't get up!|Somebody help me up!|Don't leave me here!"),
+  shotKnee: scene([28,30],
+    "Ah, my knee!|My knee, my knee!|You shot my knee!|Oh God, my knee!|My knee is gone!|I can't bend my knee!",
+    "I can't stand!|It won't hold me!|Please, it hurts!"),
+  shotGut: scene([28,30],
+    "Oh God, my stomach!|I'm hit in the stomach!|My stomach, my stomach!|I've been shot in the gut!|It went right through me!|Something tore into me!",
+    "It burns!|I can't stand up straight!|I need a doctor!"),
+  shotChest: scene([28,30],
+    "I can't breathe!|I'm hit, I'm hit!|My chest, my chest!|Oh God, my chest!|I've been hit in the chest!|I can't get any air!",
+    "Help me breathe!|Call an ambulance!|Stay with me!"),
+  // On the ground with it, and it has not stopped.
+  wounded: scene([20,16],
+    "Please don't shoot again!|No more, please!|Somebody call an ambulance!|I need help over here!|It hurts so much!|Please, I'm begging you!|Don't let me die here!|Is anybody there?",
+    "I have a family!|Just let me go!|Please help me!"),
 };
+const CRIES = {arm:'shotArm', hand:'shotHand', foot:'shotFoot', thigh:'shotLeg', shin:'shotLeg', knee:'shotKnee', gut:'shotGut', chest:'shotChest'};
 
 // Keep overheard conversations in pairs. The reply belongs to this prompt.
 export const exchanges = [
@@ -192,8 +220,14 @@ export function recentContact(person, time) {
 }
 
 export function pedestrianSituation(person) {
-  if (person.dead || person.out || person.gone || person.state === 'down' || person.talkingTo) return null;
-  const fear = person.fear;
+  if (person.dead || person.out || person.gone || person.talkingTo) return null;
+  const wound = person.wound, fear = person.fear;
+  if (wound) {
+    // The first thing out of them is where it hurts. After that, on the ground, they plead and call for help.
+    if ((wound.age ?? 0) < 8 && CRIES[wound.region]) return CRIES[wound.region];
+    if (person.state === 'down') return 'wounded';
+  }
+  if (person.state === 'down') return null;
   if (person.state === 'cower') {
     if (person.held) return 'held';
     // Somebody who has only just started at it, or stands looking on, has not found words for it.

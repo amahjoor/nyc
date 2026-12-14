@@ -32,6 +32,7 @@ import {fitDiner,fitDelivery} from './dining-motion.js';
 import { seatHeight, sheetSeats } from './seating.js';
 import { fitBasketballHands } from './basketball-motion.js';
 import { fitFallPose } from './fall-pose.js';
+import { fitWound } from './wound-pose.js';
 import { fitPitchFeet, fitSoccerGrip } from './soccer-pose.js';
 import { carryPose,fitPose,walkClip,sitDown } from './body-motion.js';
 import { qslerp } from './body.js';
@@ -539,7 +540,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
       if(to.mesh.count>=capacity)return false;
       const room=roomLightAt(x,y,z);
       const cover=wet?rainCover(actor,look,clip,from,fade,carry,reaction,room):-1;
-      const coffee=room<0 && cups.available(actor,tick) && !carry && cover<0 && !reaction &&
+      const coffee=room<0 && cups.available(actor,tick) && !carry && cover<0 && !reaction && !actor?.wound &&
         sidewalkCoffee(actor,look,clip,from,fade,room);
       if(coffee)carry='cup';
       const at=to.mesh.count++, sample=frames(clip,time,from,fromTime,fade,cover>=0?'umbrella':carry);
@@ -588,12 +589,16 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
         !customer && !trial && !fitting && !exchanging && !examine && !playing && !arranging && !keying && !pressing && !reading && !manicure && !hands && !soccerGrip && !actor.escape && (clip==='idle' || sheetSeats[clip])?
         conversation.cue(actor,member,room,words,speechPartner?.(actor)):null;
       const limp=!reaction && actor?.limp && entry.rig && distance<36 && !actor.sitting ? actor.limp : 0;
+      // A wound somebody is still on their feet with: an arm held in, a hand on the thigh, folded over the belly.
+      const hurt=actor?.wound && !actor.dead && !actor.out ? actor.wound : null;
+      const clutch=hurt && !reaction && entry.rig && distance<NEAR && !actor.sitting && cover<0 &&
+        (hurt.region==='arm' || hurt.region==='hand' || hurt.region==='gut' || hurt.region==='chest' || hurt.region==='thigh') ? hurt : null;
       const hurrying=actor?.haste && !reaction && !actor.trafficDodge && actor.state==='flee' &&
         !carry && cover<0 && entry.rig && distance<NEAR && gaits.has(clip);
       const release=actor && entry.rig && cups.recovering(actor,dailyTime);
       const free=social && !book && cover<0 && (!carry || vessel);
       const passing=entry.rig && !book && !reaction && distance<12 && cover<0 && (!carry || vessel) && actor?.nearPass;
-      const check=entry.rig && !book && distance<NEAR && !reaction && !carry && cover<0 && fallCount<capacity &&
+      const check=entry.rig && !book && distance<NEAR && !reaction && !carry && !hurt && cover<0 && fallCount<capacity &&
         phoneCheck(actor,look,clip,dailyTime,room,free || actor?.escape || from && fade>0 && !gaits.has(from));
       let hatOffset=null,sip=0,drink=null,gripPose=null,bite=null,lightXZ=0,lightY=0;
       if((ride || reaction?.fall || reaction?.brace || working || trial || fitting || playing || repair || arranging || keying || pressing || shelf || examine || exchanging || cutting || customer || reading || eating || delivery || manicure || soccerGrip || hands) && entry.rig && fallCount<capacity){
@@ -617,7 +622,11 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
             .setPosition(ride.x+point.x,ride.y+point.y,ride.z+point.z);
           to.mesh.setMatrixAt(at,matrix);
         }
-        else if(reaction?.fall)fitFallPose(entry.rig,pose,reaction,heading);
+        else if(reaction?.fall){
+          fitFallPose(entry.rig,pose,reaction,heading);
+          // Down and still with it: round the wound, and hauling themselves along between spells of holding it.
+          if(hurt && distance<NEAR)fitWound(entry.rig,pose,hurt,{time:dailyTime,reaction,pull:hurt.pull||0,seed:member});
+        }
         else if(reaction?.brace){
           const {from,at}=reaction.brace;
           const enter=reaction.age<.124 && gaits.has(from)?stridePose(entry,from,at,transition,previous):null;
@@ -730,11 +739,12 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
       }else if(hurrying && fallCount<capacity){
         const pose=transitionPose(entry,clip,time,from,fromTime,fade,null,true,limp);
         fitHurry(entry.rig,pose,actor,(height||entry.height)/entry.height);
+        if(clutch)fitWound(entry.rig,pose,clutch,{time:dailyTime,seed:member});
         release?.(pose);
         writeSkinRow(entry.rig,pose,kept,world,pixels,fallCount*stride);
         const row=-(++fallCount);
         to.anim.setXYZ(at,row,row,0);
-      }else if((book || parcel || vessel || free || passing || check || seating || limp) && fallCount<capacity && (clip==='idle' || clip==='walk' || sheetSeats[clip])){
+      }else if((book || parcel || vessel || free || passing || check || seating || limp || clutch) && fallCount<capacity && (clip==='idle' || clip==='walk' || sheetSeats[clip])){
         const seated=Boolean(sheetSeats[clip]),scale=(height||entry.height)/entry.height;
         // Fit both contacts before blending, including when the free arm
         // waves or the other hand is following a cup.
@@ -753,6 +763,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
         sip=rhythm?.lift||0;
         if(free)gesture(entry.rig,pose,social,!!vessel,(1-sip)*(1-(fade||0)));
         if(passing)makeRoom(entry.rig,pose,passing,Boolean(vessel||check));
+        if(clutch)fitWound(entry.rig,pose,clutch,{time:dailyTime,seed:member});
         if(check){
           const phone=fitStreetPhone(entry.rig,pose,check,scale);
           // Keep the crowd within the vertex attribute limit. The two
@@ -817,12 +828,15 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
         const effort=clip==='sprint'?1:clip==='jog'?.57:0;
         const atWork=working||reading||cutting||bite||manicure;
         const focus=Math.min(1,check?.lift||sip||(atWork ? .54 : 0));
-        const expression=actor && expressions.pose(actor,member,gaze,social,words,focus,!!(reaction||actor.escape),effort);
+        // Fright and pain show in the face as a blow does.
+        const shaken=!!(reaction||actor?.escape||hurt||actor?.fear?.stage==='act'&&actor.fear.level>=.5);
+        const expression=actor && expressions.pose(actor,member,gaze,social,words,focus,shaken,effort);
         const smile=expression?.smile||0;
         faceCode=expression?.code||1;
         if(bite)to.speech.setXYZW(at,.48*bite.open+.064*bite.chew,-.084*bite.open,.054*bite.chew,.068*bite.chew);
         else if(words)to.speech.setXYZW(at,...words);
-        else if(reaction || actor?.escape)to.speech.setXYZW(at,.12,-.21,0,.11);
+        else if(hurt)to.speech.setXYZW(at,.16+.1*Math.sin(dailyTime*2.3+member),-.3,0,.14);
+        else if(shaken)to.speech.setXYZW(at,.12,-.21,0,.11);
         else if(sip>0)to.speech.setXYZW(at,.042*sip,-.068*sip,.18*sip,-.04*sip);
         else if(social?.mouth)to.speech.setXYZW(at,.39*social.mouth,smile+.38*attention,.18*social.mouth,.08*social.accent);
         else to.speech.setXYZW(at,.043*attention,smile+.52*attention,0,attention ? -.06*attention : 0);

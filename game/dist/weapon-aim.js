@@ -49,7 +49,14 @@ function actorContact(origin,ray,actor,radius,range) {
     z:actor.z+(actor.shove?.[1] || 0)};
   const hip=actor.sitting && !angle ? (actor.seat ? seatHeight(actor.seat) : .45*height/1.76) : .47*height;
   const top=hip+.53*height, hit=cylinder(origin,ray,base,up,top,radius,range);
-  if(hit)hit.zone=hit.height>top-.14*height ? 'head' : hit.height<hip ? 'legs' : 'torso';
+  if(hit){
+    hit.zone=hit.height>top-.14*height ? 'head' : hit.height<hip ? 'legs' : 'torso';
+    // Without a posed skeleton to ask, read the part off the height, and the side off where the round came in.
+    const x=origin.x+ray.x*hit.distance-base.x, z=origin.z+ray.z*hit.distance-base.z;
+    const side=x*Math.cos(heading)-z*Math.sin(heading)>=0 ? '_l' : '_r', level=hit.height/height;
+    hit.part=hit.zone==='head' ? 'head' : hit.zone==='torso' ? (hit.height<hip+.2*height ? 'gut' : 'chest') :
+      (level<.05 ? 'foot' : level<.22 ? 'shin' : level<.32 ? 'knee' : 'thigh')+side;
+  }
   return hit;
 }
 
@@ -64,6 +71,22 @@ const segments=[
   ]),
 ];
 
+/**
+ * The part of the body a round landed on, from the bone it met and how far along that bone: 'head', 'chest', 'gut',
+ * and with '_l' or '_r' for the person's own left or right, 'arm', 'hand', 'thigh', 'knee', 'shin' and 'foot'.
+ * `along` is 0 at the joint the bone starts from and 1 at the joint it ends in.
+ */
+export function shotPart(bone,along){
+  const side=bone.slice(-2), limb=bone.slice(0,-2);
+  if(bone==='neck_01')return 'head';
+  if(bone==='pelvis')return along<.4 ? 'gut' : 'chest';
+  if(limb==='upperarm')return 'arm'+side;
+  if(limb==='lowerarm')return (along>.8 ? 'hand' : 'arm')+side;
+  if(limb==='thigh')return (along>.8 ? 'knee' : 'thigh')+side;
+  if(limb==='calf')return (along<.16 ? 'knee' : along>.88 ? 'foot' : 'shin')+side;
+  return 'foot'+side;
+}
+
 export function shotPose(jointFor,actor) {
   const points=new Map(), body=[], scale=(actor.look?.height || 1.76)/1.76;
   for(const [from,to,radius,zone] of segments){
@@ -74,7 +97,7 @@ export function shotPose(jointFor,actor) {
     if(length<.001)continue;
     const up={x:dx/length,y:dy/length,z:dz/length}, r=radius*scale;
     const base={x:a.x-up.x*r*.4,y:a.y-up.y*r*.4,z:a.z-up.z*r*.4};
-    body.push({base,up,length:length+r*(zone==='head'?1.65:.8),radius:r,zone});
+    body.push({base,up,length:length+r*(zone==='head'?1.65:.8),radius:r,zone,bone:from,span:length,inset:r*.4});
   }
   return body;
 }
@@ -92,7 +115,7 @@ export function nearestShotActor(origin, direction, range, people, officers, pos
       if(body){
         for(const part of body){
           const hit=cylinder(origin,direction,part.base,part.up,part.length,part.radius,contact?.distance ?? nearest);
-          if(hit)contact={distance:hit.distance,zone:part.zone};
+          if(hit)contact={distance:hit.distance,zone:part.zone,part:shotPart(part.bone,(hit.height-part.inset)/part.span)};
         }
       }else contact=actorContact(origin, direction, actor, radius, nearest);
       if (!contact || contact.distance >= nearest) continue;

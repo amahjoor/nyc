@@ -1968,7 +1968,7 @@ function updateGunFeel(dt){
 
 // A shop worker, walker and background figure have different owners. Apply the
 // wound to the owner that will draw and advance that person on the next frame.
-function applyNpcShot(figure, direction, zone, view) {
+function applyNpcShot(figure, direction, zone, view, part) {
   const owner=figure.shotOwner || figure.contactActor || figure;
   // A follower can send another hit before it receives the dismount.
   const actor=crowd.people.find(person=>person.shotOwner===owner) || figure.contactActor || figure;
@@ -1981,11 +1981,11 @@ function applyNpcShot(figure, direction, zone, view) {
   const occupant=room && (room.actors?.includes(actor) || actor.visit?.view===room);
   if(occupant){
     fleeShop(room,actor);
-    const dead=crowd.hitByShot(actor,direction,zone);
+    const dead=crowd.hitByShot(actor,direction,zone,part);
     roomOccupantHit(room,actor);
     return dead;
   }
-  if(crowd.people.includes(actor))return crowd.hitByShot(actor,direction,zone);
+  if(crowd.people.includes(actor))return crowd.hitByShot(actor,direction,zone,part);
   let at=figure;
   if(figure.driverCar){
     const exit=sim.unseatShotDriver(figure.driverCar);
@@ -1995,10 +1995,10 @@ function applyNpcShot(figure, direction, zone, view) {
     if(actor.abandoned || actor.absentUntil>sim.elapsed)return false;
     actor.leaveBike?.();
     actor.absentUntil=sim.elapsed+60;
-  }else return crowd.hitRole(figure,direction,zone);
+  }else return crowd.hitRole(figure,direction,zone,part);
   const person=crowd.fleeOntoStreet(at);
   person.shotOwner=owner;
-  return crowd.hitByShot(person,direction,zone);
+  return crowd.hitByShot(person,direction,zone,part);
 }
 
 /** Trace from the reticle to pick a 3D point, then from the muzzle to hit it. */
@@ -2090,9 +2090,10 @@ function shotFired(event) {
     hitMark.pending=result.actor;hitMark.confirmBy=sim.elapsed+1;
     hitMark.kill=false;hitMark.until=sim.elapsed+.12;
   }else if(result.actor){
-    const actor=result.actor, dead=applyNpcShot(actor,ray,zone,result.view);
+    const actor=result.actor, dead=applyNpcShot(actor,ray,zone,result.view,result.part);
     if(!result.officer)sim.offence(dead?'killing':'assault',{x:actor.x,y:actor.y,z:actor.z,
       message:dead?'You shot somebody dead.':'You shot somebody.'});
+    if(!dead)audio.cry(actor);
     hitMark.pending=null;hitMark.kill=dead;hitMark.until=sim.elapsed+(dead?.32:.12);
   }
   // A shot carries the length of the block: everybody in earshot starts, and most of them run.

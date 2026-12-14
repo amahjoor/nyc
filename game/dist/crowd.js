@@ -4,7 +4,8 @@ import { JOG_PACE, SPRINT_PACE } from './running-motion.js';
 import {streetKey} from './npc-character.js';
 import {stepCompanion} from './companion-walk.js';
 import { passPlayer } from './passing-space.js';
-import {loseBalance, stagger, unsteadyFall, varyFall, catchNeighbour, hurtLeg, recoveryPace, shortStride} from './pedestrian-balance.js';
+import {loseBalance, stagger, unsteadyFall, varyFall, catchNeighbour, hurtLeg, favouredLeg, recoveryPace, shortStride} from './pedestrian-balance.js';
+import { woundFrom, partOf, partForZone, isLeg, worse } from './street-wounds.js';
 import { hurry } from './pedestrian-run.js';
 import { passingCue } from './street-balance.js';
 import { followFloor, receiveImpulse, stepImpulse } from './character-physics.js';
@@ -1433,7 +1434,7 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
     // A run eases into a hurried walk once there is distance, and nobody sprints for long.
     fear.eased = fear.plan==='leave' || d>fear.safe;
     const winded = now-fear.planned > 7+9*t.wind;
-    const limit = person.limp ? recoveryPace(person) : person.wounded ? 2.1 : fear.eased ? 1.75+.35*t.quick : winded ? 3.3+.6*t.wind : Infinity;
+    const limit = person.limp ? recoveryPace(person) : person.wound?.keeps==='stagger' ? 1.3+.3*t.quick : fear.eased ? 1.75+.35*t.quick : winded ? 3.3+.6*t.wind : Infinity;
     // Finding a way round whoever is in front may mean a step sideways. It never means a step back towards it.
     const open = d<45 ? (x,z) => !bodyBlocked(person,x,z) && Math.hypot(x-fear.x,z-fear.z)>=d-.25 : (x,z) => !bodyBlocked(person,x,z);
     hurry(person,fear.course,dt,others,open,limit);
@@ -1455,6 +1456,7 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
       // The blow arrived after the simulation advanced this frame. Show the
       // first recoil at the contact location before carrying momentum forward.
       if (r.justStruck) { dt=0; r.justStruck=false; }
+      if (r.fall && r.rest===Infinity && r.grounded && r.angle>=Math.PI/2 && person.wound?.keeps==='drag' && !person.dead && !person.out) dragAlong(person,r,dt);
       stepImpulse(person,dt,(actor,x,z)=>{
         if (!bodyBlocked(actor,x,z)) return catchNeighbour(actor,x,z,others) || {x,z};
         if (!bodyBlocked(actor,actor.x,z)) return {x:actor.x,z,hit:{nx:-Math.sign(r.vx),nz:0}};
@@ -1560,7 +1562,7 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
     else if (person.state === 'cower') { clip = person.held ? 'handsUp' : fear?.pose || 'cower'; rate = 1; }
     else if (person.state === 'flee' && fear?.plan === 'backoff') { clip = 'backAway'; rate = 1; }
     else if (speed < (person.clip==='idle' ? .14 : .07) || person.visit?.wait > 0) { clip = 'idle'; rate = 1; }
-    else if(person.limp){rate/=shortStride(person.limp);}
+    else if(person.limp || person.wound?.keeps==='stagger'){rate/=shortStride(person.limp||.6);}
     else if(speed>(person.clip==='sprint'?5.6:6.05)) {clip='sprint';rate=speed/(SPRINT_PACE*scale*(gait?.run??1));}
     else if(speed>(person.clip==='jog'?2:2.2)+(fear?.eased?.3:0) || (speed>.85 && !fear?.eased && (person.state==='flee'||person.visit?.interrupted||person.escape))) {
       clip='jog';rate=speed/(JOG_PACE*scale*(gait?.run??1));
@@ -1869,16 +1871,30 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
     return best;
   }
 
-  // Preserve injury and recovery across a change of room, role or pose.
-  function hitByShot(person, direction, zone = 'torso') {
+  // What a round does depends on where it lands (street-wounds.js): `part` is the knee, the hand or the belly it
+  // met, and where only the old `zone` is known a part is drawn for it. An arm is clutched and run with. A leg
+  // gives way on its own side, and is limped on or dragged afterwards. A round in the body doubles somebody over,
+  // on the spot or a few seconds later. Injury and recovery outlast a change of room, role or pose.
+  function hitByShot(person, direction, zone = 'torso', part = null) {
     if (person.dead) return true;
     if (!person.shove) person.shove = [0, 0];
     person.x += person.shove[0]; person.z += person.shove[1]; person.shove[0] = person.shove[1] = 0;
-    person.wounds = (person.wounds || 0) + 1; person.wounded = true;
     person.hop = null; person.calm = false;
-    const leg = zone === 'legs';
-    const down = leg ? !hurtLeg(person) : person.reaction?.fall || zone !== 'torso' || person.wounds > 1 || random() < .62;
-    if (!down) {
+    const down = person.state === 'down' || Boolean(person.reaction?.fall);
+    part ??= partForZone(zone,favouredLeg(person),random());
+    const {region, side} = partOf(part), leg = isLeg(region), lame = leg && (person.limp || 0)*side < 0;
+    // Weight on the other foot lets a leg give way without a fall.
+    const caught = leg && !down && hurtLeg(person,side);
+    const wound = woundFrom(part,{chance:random(),luck:random(),trauma:person.trauma || 0,
+      speed:person.gaitSpeed ?? person.walkSpeed ?? 0,down,caught,lame});
+    person.wounds = (person.wounds || 0) + 1; person.wounded = true;
+    person.trauma = (person.trauma || 0) + wound.weight;
+    wound.at = walkingTime;
+    if (wound.limp && !lame) person.limp = wound.limp;
+    if (wound.sinks) person.sinkAt = Math.min(person.sinkAt ?? Infinity, walkingTime+wound.sinks);
+    person.wound = worse(person.wound,wound);
+    person.carry = null;
+    if (!wound.falls) {
       person.hp = Math.min(person.hp ?? 3, 1); person.stun = .7;
       if (person.robbery && person.visit) rejoin(person);
       else {
@@ -1886,29 +1902,61 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
         // The round came from back along its line. The report that follows says exactly where.
         if (!person.robbery && people.includes(person)) assaulted(person,person.x-direction.x*12,person.z-direction.z*12,'shot');
       }
-      const clip=leg?'stumble':'hitChest';
-      stagger(person,direction.x*1.1,direction.z*1.1,clip);
-      show(person,clip,true);
+      stagger(person,direction.x*1.1,direction.z*1.1,wound.recoil);
+      show(person,wound.recoil,true);
       return false;
     }
-    const dead = !leg && (zone === 'head' || person.wounds >= 3 || (zone === 'torso' && (person.wounds > 1 || random() < .7)));
-    person.state = 'down'; person.down = dead ? 12 : leg ? person.down : 30; person.mad = 0; person.out = dead; person.dead = dead; person.hp = 0;
-    person.liftOff = 0;
-    const push = zone === 'head' ? .35 : .7;
-    person.vx = direction.x * push; person.vz = direction.z * push;
+    const dead = wound.fatal;
+    // They know which way it came from, for when they can move again.
+    if (!dead && !person.fear && !person.robbery && people.includes(person)) assaulted(person,person.x-direction.x*12,person.z-direction.z*12,'shot');
+    // How long they lie there: for good, or until they can try the leg.
+    const rest = dead || person.wound.keeps === 'drag' || person.wound.keeps === 'none' ? Infinity : wound.rises;
+    person.state = 'down'; person.down = dead ? 12 : rest; person.mad = 0; person.out = dead; person.dead = dead; person.hp = 0;
+    person.liftOff = 0; person.sinkAt = null;
+    // A round in the head or the body barely moves somebody. A leg that goes takes them down on its own side.
+    const push = region === 'head' ? .35 : .7, heading = person.heading || 0;
+    person.vx = direction.x * push + (leg && !down ? side*Math.cos(heading)*.8 : 0);
+    person.vz = direction.z * push - (leg && !down ? side*Math.sin(heading)*.8 : 0);
     if (person.reaction?.fall) {
-      person.reaction.rest = dead ? Infinity : person.down;
+      person.reaction.rest = rest;
       person.reaction.recover = 0;
     } else {
       person.reaction = null;
-      varyFall(person,receiveImpulse(person,person.vx,person.vz,{fall:true,rest:dead ? Infinity : person.down-2.2}));
+      varyFall(person,receiveImpulse(person,person.vx,person.vz,{fall:true,rest:rest===Infinity ? Infinity : Math.max(.6,rest-2.2)}));
       show(person, 'knocked', true);
     }
     return dead;
   }
+  // The legs go under somebody who took a round in the body and kept their feet for a while.
+  function giveWay(person) {
+    const heading = person.heading || 0, pace = Math.min(1.2,.4+(person.gaitSpeed || 0)*.5);
+    person.sinkAt = null;
+    if (person.wound) person.wound.keeps = 'drag';
+    Object.assign(person,{state:'down',down:Infinity,mad:0,hp:0,out:false,liftOff:0,hop:null,reaction:null,
+      vx:Math.sin(heading)*pace,vz:Math.cos(heading)*pace});
+    varyFall(person,receiveImpulse(person,person.vx,person.vz,{fall:true,rest:Infinity}));
+    show(person,'knocked',true);
+  }
+  // Somebody who cannot stand drags themselves along the ground head first, in pulls, if that takes them away from
+  // what put them there. The first seconds go on the wound, and nobody keeps it up for long.
+  function dragAlong(person, r, dt) {
+    const wound = person.wound, now = walkingTime;
+    wound.pull = 0;
+    if (!(dt > 0) || now < (wound.dragFrom ??= now+3.5+4*random()) || now > (wound.dragUntil ??= wound.dragFrom+(wound.region==='knee' || wound.region==='thigh' || wound.region==='shin' ? 26 : 9)+8*random())) return;
+    const threat = person.fear || nearestDanger(person,70);
+    if (!threat) return;
+    const heading = person.heading || 0;
+    const ux = r.side*Math.cos(heading)+r.forward*Math.sin(heading), uz = r.forward*Math.cos(heading)-r.side*Math.sin(heading);
+    const dx = person.x-threat.x, dz = person.z-threat.z, d = Math.hypot(dx,dz);
+    if (d > 45 || d > .5 && (dx*ux+dz*uz)/d < .2) return;
+    wound.dragClock = (wound.dragClock || 0)+dt;
+    wound.pull = Math.max(0,Math.sin(wound.dragClock*Math.PI*2/1.7));
+    const pace = (.12+.4*wound.pull)*(wound.region==='gut' || wound.region==='chest' ? .55 : 1);
+    r.vx = ux*pace; r.vz = uz*pace;
+  }
 
   const roleInjuries = new WeakMap();
-  function hitRole(figure, direction, zone) {
+  function hitRole(figure, direction, zone, part) {
     const owner = figure.shotOwner || figure.contactActor || figure;
     let actor = roleInjuries.get(owner);
     if (!actor) {
@@ -1920,9 +1968,9 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
         floor:figure.y,member:figure.member,subway:figure.subway,clip:figure.clip,time:figure.time});
       if(figure.onTransport)actor.anchor={x:figure.x,y:figure.y,z:figure.z,heading:figure.heading};
     }
-    const dead=hitByShot(actor,direction,zone);
+    const dead=hitByShot(actor,direction,zone,part);
     // A bus passenger can later return to the sidewalk as the original person.
-    if(owner.look){owner.wounds=actor.wounds;owner.wounded=true;owner.dead=dead;owner.limp=actor.limp;}
+    if(owner.look){owner.wounds=actor.wounds;owner.wounded=true;owner.dead=dead;owner.limp=actor.limp;owner.wound=actor.wound;owner.trauma=actor.trauma;}
     return dead;
   }
 
@@ -1974,7 +2022,7 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
         robbery:actor.robbery,run:actor.robbery ? null : nearestRun(actor.x,actor.z),way:1,lane:.65,s:0,shove:[0,0],age:1,
         phase:actor.phase||0,clip:actor.robbery ? 'jog' : null,time:actor.time||0,sample:0};
     if(actor.wounded){
-      person.wounds=actor.wounds;person.wounded=true;person.hp=actor.hp;
+      person.wounds=actor.wounds;person.wounded=true;person.hp=actor.hp;person.wound=actor.wound;person.trauma=actor.trauma;
       if(actor.limp){person.limp=actor.limp;person.clip='walk';}
       person.shotOwner=actor.shotOwner || actor.contactActor || actor;
     }
@@ -2220,8 +2268,11 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
         if(dt>0 && (person.fear ? dangers.length : frightened) && (person.senseIn=(person.senseIn??.35*random())-dt)<=0){
           person.senseIn=.3;sense(person);
         }
+        if(person.wound)person.wound.age=walkingTime-person.wound.at;
+        if(person.sinkAt!=null && person.sinkAt<=walkingTime && !person.reaction && person.state!=='down' && !person.dead && !person.visit && !person.grappled)giveWay(person);
         if(person.limp && dt && !person.reaction && !person.visit){
-          const left=Math.max(0,Math.abs(person.limp)-dt/36);
+          // A turned ankle is walked off in half a minute. A round in the leg is not.
+          const left=Math.max(0,Math.abs(person.limp)-dt/(person.wound?.limp ? 240 : 36));
           person.limp=left>.015?Math.sign(person.limp)*left:0;
         }
         const startX = person.x, startZ = person.z;

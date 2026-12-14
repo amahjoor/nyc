@@ -1,4 +1,4 @@
-import { noteContact } from './street-reactions.js';
+import { noteContact, pedestrianSituation } from './street-reactions.js';
 import { WorldSounds } from './world-sounds.js';
 import { mouthPoseAt } from './speech-motion.js';
 import { EnvironmentAudio } from './environment-audio.js';
@@ -377,6 +377,11 @@ export class CityAudio {
   bump(person, pace, time = this.ctx?.currentTime ?? 0) {
     const situation = noteContact(person, pace, time);
     if (situation && this.enabled) this.world?.bump(person, pace, situation);
+  }
+  /** Somebody who has just been shot, and can still say so, cries out about it. */
+  cry(person) {
+    const situation = person?.wound && pedestrianSituation(person);
+    if (situation && this.enabled) this.world?.react(person, situation);
   }
   vehicleContact(kind, car, other, speed) {
     if (this.enabled) this.world?.vehicleContact(kind, car, other, speed);
