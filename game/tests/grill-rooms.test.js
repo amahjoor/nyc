@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {planRoom} from '../dist/interiors.js';
+import {roomModel} from '../dist/room-model.js';
+import {grillPass} from '../dist/grill-pass.js';
+import {buildRoom,planRoom} from '../dist/interiors.js';
 import {shutIn} from '../dist/service-way.js';
 import {wallPhotos} from '../dist/shop-prints.js';
 import {counterPath} from '../dist/shop-life.js';
@@ -47,4 +49,42 @@ test('lunch counters keep the entrance, kitchen, register and at least one seat 
         Math.abs(t.b-s.b)>=(t.d+s.d)/2,label+' '+t.shape+' '+s.shape);
     }
   }
+});
+
+test('a single glass batch fronts the cases and hanging lights clear the order board',()=>{
+  for(const i of [0,3,5,8,11,12]){
+    const r=shop(fronts[i],7,12,i%2?1:-1);
+    const g=buildRoom(r);
+    try{
+      const glass=g.getObjectByName('Stemware'),group=g.getObjectByName('Joinery, furniture and merchandise');
+      assert.ok(glass?.material.transparent && !glass.material.depthWrite);
+      assert.equal(group.children.filter(m=>m.name==='Stemware').length,1);
+      const {position:p,surfaceTile:tile}=group.geometry.attributes;
+      assert.ok(p.array.every(Number.isFinite));
+      const lamps=new Set();
+      for(let j=0;j<p.count;j++)if(tile.getX(j)===7 && Math.abs(p.getY(j)-r.light.height)<.036){
+        const b=-p.getZ(j);
+        assert.ok(b<r.board.b);
+        lamps.add(Math.round(b/1.5));
+      }
+      assert.ok(lamps.size>1);
+    }finally{g.userData.dispose();}
+  }
+});
+
+test('the same service case repeats its order on return and varies it across the block',()=>{
+  const r=shop(fronts[8],7,12);
+  const t=r.things.find(t=>t.shape==='orderPass' && t.solid);
+  function positions(seed){
+    const m=roomModel(r,0),pane=roomModel(r,0);
+    grillPass(m,t,{...r,finish:{...r.finish,seed}},pane);
+    const geo=m.buildGeometry(),result=geo.attributes.position.array;
+    assert.ok(result.every(Number.isFinite));
+    geo.dispose();
+    return result;
+  }
+  const a=positions(111);
+  assert.deepEqual(a,positions(111));
+  const b=positions(437);
+  assert.ok(a.length!==b.length || a.some((n,i)=>n!==b[i]));
 });

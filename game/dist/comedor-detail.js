@@ -52,7 +52,7 @@ function banderitas(m,w,b){
 
 // Rear kitchen stock lives above shoulder height. The shelf skips the
 // glazed return at a corner, even where the steam line continues past it.
-function kitchenShelves(m,r){
+export function kitchenShelves(m,r){
   const f=r.finish,side=-r.width/2;
   const offset=Math.max(.59,r.returns?.find(t=>t.side===-1)?.length||0)+.171;
   const end=r.depth-1.573;
@@ -207,7 +207,7 @@ function tableKit(m,t,room){
   for(let j=-1;j<=1;j++)f.box(.005,-.037+j*.01,.114,.003,.011+.005*j,y+.125,0xf8f0d9,3);
 }
 
-function top(m,t,r){
+export function counterTable(m,t,r,supplies=tableKit){
   const f=r.finish,{a,b,w,d,y}=t,h=t.h+y;
   const retro=f.fast||f.setting==='diner';
   m.rounded(a,b,w,d,.048,h-.048,.025,f.wood,retro?2:1);
@@ -221,7 +221,7 @@ function top(m,t,r){
       m.box(a+.225*side,z,.027,.041,.346,.613,steel,5);
     }
     const kit={a:a+side*.091,b:b+d/2-.134,face:[-side,0],y:h};
-    tableKit(m,kit,r);
+    supplies(m,kit,r);
     return;
   }
   m.lathe(a,b,[[.002,.211],[.025,.203],[.058,.109],[.089,.045],
@@ -233,7 +233,7 @@ export function comedorFixture(m,t,r){
     case 'aguaFresca':juice(fixtureFrame(m,t),0,0,t.y,t.color,t.more.milk?0xead1a9:0xaf3c32);break;
     case 'tableSupplies':tableKit(m,t,r);break;
     case 'checkoutCounter':checkout(m,t,r);break;
-    case 'table':top(m,t,r);break;
+    case 'table':counterTable(m,t,r);break;
     default:return false;
   }
   return true;

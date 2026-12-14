@@ -1,3 +1,4 @@
+import {grillDetails,grillFixture} from './grill-detail.js';
 import {supperDetails} from './supper-detail.js';
 import {supperFurniture} from './supper-furniture.js';
 import {bakeryFixture,pastryLights} from './bakery-detail.js';
@@ -291,16 +292,17 @@ function knit(m,t) {
 }
 
 export function shopDetails(room,y) {
-  const model=roomModel(room,y), loft=!room.finish?.supper && !room.finish?.bakery && !room.finish?.care && !room.finish?.noodle && !room.finish?.night && !room.finish?.dealer && LOFT_FINISHES.has(room.style);
+  const model=roomModel(room,y), loft=!room.finish?.quick && !room.finish?.supper && !room.finish?.bakery && !room.finish?.care && !room.finish?.noodle && !room.finish?.night && !room.finish?.dealer && LOFT_FINISHES.has(room.style);
   let dishes;
   const lunch=room.finish?.family,panes=[],turns=[],servings=[];
   const drinks=room.kind==='eat' && room.things.some(t=>t.shape==='cooler' && t.h>=1.7);
-  const crystal=drinks||room.finish?.care||room.finish?.night||room.finish?.pizza||room.finish?.dealer||room.finish?.grocer||room.things.some(t=>t.shape==='honors'||t.shape==='exhibit')||room.style==='fine'||lunch==='buns'||lunch==='teaRoom'?roomModel(room,y):null;
+  const crystal=drinks||room.finish?.quick||room.finish?.care||room.finish?.night||room.finish?.pizza||room.finish?.dealer||room.finish?.grocer||room.things.some(t=>t.shape==='honors'||t.shape==='exhibit')||room.style==='fine'||lunch==='buns'||lunch==='teaRoom'?roomModel(room,y):null;
   if(lunch)lunchRoom(model,room);
   const fitted=new Set(room.shopScenes?.flatMap(p=>p.fixtures||[]));
   const cafe=room.finish?.cafe;
   const newBar=cafe && cafe!=='roast';
-  if(room.finish?.supper)supperDetails(model,room);
+  if(room.finish?.quick)grillDetails(model,room);
+  else if(room.finish?.supper)supperDetails(model,room);
   else if(room.finish?.bakery)pastryLights(model,room);
   else if(room.finish?.care)garmentDetails(model,room);
   else if(room.finish?.noodle)noodleDetails(model,room);
@@ -341,6 +343,7 @@ export function shopDetails(room,y) {
         drinkCase(model,t,room.finish,crystal,panes);
         return true;
       }
+      if(room.finish?.quick && grillFixture(model,t,room,crystal))return true;
       if(room.finish?.supper && supperFurniture(model,t,room))return true;
       if(room.finish?.bakery && bakeryFixture(model,t,room))return true;
       if(room.finish?.care && garmentFixture(model,t,room,crystal,turns))return true;

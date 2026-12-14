@@ -354,8 +354,8 @@ export function buildRoom(room, y = 0, { streetView = false } = {}) {
   // the finish does not swallow the bottom three centimetres of each shoe.
   box(0, room.depth / 2, room.width - .02, room.depth - .02, .008, -.008, room.floor);
   box(0, room.depth / 2, room.width - .02, room.depth - .02, .03, CEILING - .04, room.light?.ceiling || '#' + above);
-  const pendants=PENDANT_LIGHTS.has(room.style);
-  if(room.finish?.counterService && !room.finish.comedor && (!room.finish.family || room.finish.family==='wok')){
+  const pendants=PENDANT_LIGHTS.has(room.style)||room.finish?.quick;
+  if(room.finish?.counterService && !room.finish.quick && !room.finish.comedor && (!room.finish.family || room.finish.family==='wok')){
     // Suspended tiles and recessed fluorescent troffers over the service line.
     for(let a=-half+.61;a<half;a+=.61)box(a,room.depth/2,.014,room.depth-.03,.007,CEILING-.047,'#aea99e');
     for(let b=1.22;b<room.depth;b+=1.22)box(0,b,room.width-.03,.016,.007,CEILING-.047,'#aea99e');

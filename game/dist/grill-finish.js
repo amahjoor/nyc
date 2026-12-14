@@ -58,7 +58,7 @@ export function grillWall(ctx,r,span,side=0){
       ctx.fillStyle=f.feature;ctx.fillRect(0,.257,span,.077);
     }
   }else{
-    if(f.brick)facingBrick(ctx,span,2.07,r.seed+side*673);
+    if(f.brick)facingBrick(ctx,span,2.07,f.seed+side*673);
     else{
       ctx.fillStyle=r.wall;ctx.fillRect(0,0,span,2.07);
       ctx.fillStyle=f.feature;ctx.fillRect(0,.126,span,.153);
