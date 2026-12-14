@@ -84,6 +84,7 @@ import { fitDoorPose, doorwayRoot } from './car-door-pose.js';
 import { fitCarExit } from './exit-pose.js';
 import { fitFallPose } from './fall-pose.js';
 import { createMotion, createAnimator, fitPose, gripOffsetFor } from './body-motion.js';
+import { createPlayerAttention } from './player-attention.js';
 import { createFootwork } from './stride-contacts.js';
 import { streetStance } from './street-stance.js';
 import { fitPitchFeet } from './soccer-pose.js';
@@ -2331,6 +2332,19 @@ function showPlayer(dt,p,floor,eyeView,riding) {
   }
   const walking=natural && striding && !animator.jump && !p.standing;
   footwork(playerBody.rig,playerFitted,walking?p:null,animator.strideCycle,dt);
+  const listening=interaction?.speaker;
+  const looking=walking && !eyeView && !p.move && !sim.ending && !fitting &&
+    !phone?.open && !phoneHand?.amount && !sim.shopping.payment && !pizzaShift?.gesture &&
+    !(lift>0) && (!interaction?.open || listening);
+  let nearby;
+  if(looking){
+    const view=sim.room && sim.doorway;
+    nearby=view?[...(view.actors||[]),...(view.visitors||[])]:
+      (sim.nearbyPeople?.(p,3.5)||[]).filter(o=>!o.visit && !o.vehicleSeat);
+  }
+  const attention=attend(dt,looking?p:null,playerBody.rig,playerFitted,nearby,
+    listening,angleDifference(yaw,p.angle),Boolean(carry));
+  playerBody.setExpression(attention?.expression||0);
   if(pickup?.active && p.grounded && !ending){
     const sin=Math.sin(p.angle),cos=Math.cos(p.angle);
     fitPitchFeet(playerBody.rig,playerFitted,(x,z)=>sportsCourts.floorAt(pickup.courtId,p.x+x*cos+z*sin,p.z-x*sin+z*cos)-p.y);
@@ -2344,7 +2358,7 @@ function showPlayer(dt,p,floor,eyeView,riding) {
   const cup=coffeeVessel(carry);
   const drink=cup && playerBody.rig.lips && fitDrink(playerBody.rig,playerFitted,cup,{
     time:sim.elapsed,lift:Math.min(1,lift*1.12),tilt:THREE.MathUtils.smoothstep(lift,.89,1),
-    seated:Boolean(seat),motion:Math.min(1,p.speed/1.25)
+    seated:Boolean(seat),motion:Math.min(1,p.speed/1.25),shelter:attention?.shelter
   });
   if(access && !ending && !p.move.approach?.length){
     const car=sim.cars.find(c=>c.id===p.move.car);
@@ -2700,6 +2714,7 @@ function fitVehicleHands(body,p,mesh){
   }
 }
 // Use the same curb or elevated deck as walking. Sample once at contact.
+const attend=createPlayerAttention();
 const footwork=createFootwork((x,z,player)=>sim.room || sim.subway ? player.y :
   streetSurface(x,z,{referenceHeight:player.y,transportId:player.transportId,mode:'walk'})?.elevation??player.y);
 

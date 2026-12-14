@@ -46,6 +46,9 @@ float expressionSeed() {
   return fract(dot(figureEye,vec3(3141.59,912.7,512.4)));
 }
 float figureBlink() {
+  #ifdef NY_PLAYER_FACE
+    if(figureAction>1.)return faceAct(figureAction).w;
+  #endif
   float seed=expressionSeed();
   float t=mod(figureTime+seed*13.2,3.68+seed*2.18);
   return .07+.93*smoothstep(0.,.075,t)*(1.-smoothstep(.105,.24,t));
@@ -66,6 +69,8 @@ const gaze=/* glsl */`
   vec2 angle=vec2(.051*sin(beat*2.42)-.119*sign(position.x),.023*cos(beat*1.73));
   #ifdef SCREEN_LIGHT
     if(abs(aGroom.w)>1.)angle=vec2(-.119*sign(position.x),0.)+faceAct(aGroom.w).xy;
+  #elif defined(NY_PLAYER_FACE)
+    if(figureAction>1.)angle=vec2(-.119*sign(position.x),0.)+faceAct(figureAction).xy;
   #endif
   // Rotate from +Z to the requested direction without flattening the
   // cornea on a long glance or pushing the globe through the lid.
@@ -275,7 +280,7 @@ const figureLight=/* glsl */`
 }
 `;
 
-export function lightHuman(material,kind,eyes,hasLids=false,shaded=false,fabric=0) {
+export function lightHuman(material,kind,eyes,hasLids=false,shaded=false,fabric=0,face=null) {
   const crowd=kind==='crowd';
   // Under a fallen hip or elbow, the extra volume of a loose coat should
   // compress against the pavement. Use the bind height to leave the soles
@@ -288,8 +293,9 @@ export function lightHuman(material,kind,eyes,hasLids=false,shaded=false,fabric=
     }
   `:'';
   const id=kind==='curl'?6:kind==='skin'?1:kind==='hair'?2:kind==='eyes'?3:0;
+  const focus=face && (id===3 || hasLids || kind==='brows');
   const compile=material.onBeforeCompile, previous=material.customProgramCacheKey();
-  material.customProgramCacheKey=()=>previous+'|figure-'+(crowd?'crowd':id)+(soft?'-hem':'')+(hasLids?'-lids':'')+(shaded?'-contact':'')+(fabric?'-fabric':'');
+  material.customProgramCacheKey=()=>previous+'|figure-'+(crowd?'crowd':id)+(soft?'-hem':'')+(focus?'-focus-'+kind:'')+(hasLids?'-lids':'')+(shaded?'-contact':'')+(fabric?'-fabric':'');
   material.onBeforeCompile=function(shader,renderer) {
     compile.call(this,shader,renderer);
     const uniforms=shader.uniforms;
@@ -300,6 +306,7 @@ export function lightHuman(material,kind,eyes,hasLids=false,shaded=false,fabric=
     uniforms.figureWet=shared.uNycWet;
     uniforms.figureSun=shared.uNycSunDir;
     uniforms.figureRoom=playerRoom;
+    if(focus)uniforms.figureAction=face;
     uniforms.figureEye={value:new THREE.Vector3(...(eyes || [0,0,0]))};
     uniforms.figureTime=shared.uNycTime;
     const varying=(crowd?'#define SCREEN_LIGHT\nflat varying vec4 vScreen;\n':'')+'flat varying vec2 vFigure; varying vec2 vIris; varying float vOcclusion; varying vec3 vBind;\n';
@@ -312,8 +319,11 @@ export function lightHuman(material,kind,eyes,hasLids=false,shaded=false,fabric=
         vScreen=vec4((modelMatrix*instanceMatrix*vec4(screen,1.)).xyz,floor(aBottom.w*.25)/255.);
       }`:'';
     const motion=(hasLids?'transformed+=aLid*figureBlink();':'')
+      +(focus && kind==='brows'?'if(figureAction>1.)transformed.y+=faceAct(figureAction).z*.007;':'')
       +(crowd?'if(cloth.x==253.)'+gaze:id===3?gaze:'');
-    shader.vertexShader=varying+'uniform float figureRoom;\n'+expression+(crowd?expressionGLSL:'')+
+    shader.vertexShader=varying+'uniform float figureRoom;\n'+
+      (focus?'#define NY_PLAYER_FACE\nuniform float figureAction;\n':'')+
+      (crowd||focus?expressionGLSL:'')+expression+
       (shaded?'attribute float aOcclusion;\n':'')+(hasLids?'attribute vec3 aLid;\n':'')+
       shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvIris=vec2(.0);vBind=position;'+motion)
         .replace('#include <project_vertex>',hem+screenSource+'vOcclusion='+shade+';vFigure='+pick+';\n#include <project_vertex>');

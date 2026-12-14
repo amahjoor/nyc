@@ -193,6 +193,7 @@ export function createHumanMesh(built, look = {}) {
   hang();
   const panelInverses=panels.map(()=>new THREE.Matrix4().makeTranslation(...waist).invert());
   const skeleton = new THREE.Skeleton(bones.concat(panels), inverses.concat(panelInverses)), meshes = [];
+  const face={value:0};
   const accessories = fitAccessories(built,look,bones,inverses);
   for (const piece of built.pieces) {
     const geometry = new THREE.BufferGeometry();
@@ -228,7 +229,7 @@ export function createHumanMesh(built, look = {}) {
         }
       }
     }
-    const mesh = new THREE.SkinnedMesh(geometry, lightHuman(materialFor(piece,look),piece.groom==='curl'?'curl':piece.kind,built.marks.iris||built.marks.eye_l,Boolean(piece.lid),Boolean(piece.occlusion),fabricFor(piece)));
+    const mesh = new THREE.SkinnedMesh(geometry, lightHuman(materialFor(piece,look),piece.groom==='curl'?'curl':piece.kind,built.marks.iris||built.marks.eye_l,Boolean(piece.lid),Boolean(piece.occlusion),fabricFor(piece),face));
     mesh.name = piece.kind + '/' + piece.id; mesh.frustumCulled = false; const fine = piece.kind === 'lashes' || piece.kind === 'brows' || piece.kind === 'eyes' || piece.kind === 'teeth';
     // What sits in the face is too small for the shadow map: it would only be speckled by it.
     mesh.castShadow = !fine; mesh.receiveShadow = !fine;
@@ -314,6 +315,7 @@ export function createHumanMesh(built, look = {}) {
   const pelvis = rig.index.get('pelvis');
   return {
     mesh: group, meshes, bones, rig, setFirstPerson,
+    setExpression(code){face.value=code;},
     clearChaseView(camera,reach) {
       const eye=camera.position;
       fade.value.set(eye.x,eye.y,eye.z,1-THREE.MathUtils.smoothstep(reach,.54,1.024));

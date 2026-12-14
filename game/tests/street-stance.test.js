@@ -12,6 +12,7 @@ import { fitFallPose } from '../dist/fall-pose.js';
 import { fitJump } from '../dist/jump-motion.js';
 import { fitDrink, coffeeVessel } from '../dist/drink-motion.js';
 import { limbFit } from '../dist/limb-fit.js';
+import {createPlayerAttention} from '../dist/player-attention.js';
 import { makeRoom, passingCue, fitBrace } from '../dist/street-balance.js';
 import {createFootwork} from '../dist/stride-contacts.js';
 import { GRAVITY, JUMP_SPEED, stepGroundStride, receiveImpulse, stepImpulse, beginDrop } from '../dist/character-physics.js';
@@ -863,4 +864,74 @@ test('on a close pass the elbow trails and fingers stay inside the sleeve width 
       }
     }
   }
+});
+
+test('a quick look and a shoulder turn track a close pass without displacing either planted foot',async()=>{
+  const d=outfit({});
+  await human.ready(d.wear);
+  const {rig}=human.build(d);
+  const p=Object.freeze({angle:0,x:0,y:0,z:0,speed:0,velocityX:0,velocityZ:0});
+  for(const fps of [15,60,144])for(const side of [-1,1]){
+    const attend=createPlayerAttention(),dt=1/fps;
+    const other={x:side*.734,y:0,gaitX:0,gaitZ:-1.52,look:{height:1.68}};
+    const feet={};
+    let previous,peak=0,twist=0,draw=0;
+    for(let i=0;i<=fps*4;i++){
+      const t=i*dt;
+      other.z=4.21-t*1.52;
+      const pose=streetStance(rig,fitPose(motion,rig,motion.sample('idle',t)),t,0,true);
+      const aim=attend(dt,p,rig,pose,[other],null,0,true);
+      const chain=limbFit(rig,pose);
+      const direction=name=>{
+        const i=rig.index.get(name);
+        const [x,,z]=qrot(qmul(chain.frame(i).q,qinv(rig.bind[i].q)),[0,0,1]);
+        return Math.atan2(x,z);
+      };
+      const yaw=direction('Head');
+      assert.ok(Number.isInteger(aim.expression) && aim.expression>1);
+      if(i)assert.ok(Math.abs(yaw-previous)<4.5*dt);
+      previous=yaw;
+      draw=Math.max(draw,aim.shelter);
+      if(Math.abs(other.z)<.31){
+        peak=Math.max(peak,side*yaw);
+        twist=Math.max(twist,side*direction('spine_03'));
+      }
+      for(const foot of ['foot_l','foot_r']){
+        const point=chain.frame(rig.index.get(foot)).p;
+        feet[foot]??=point;
+        assert.ok(feet[foot].distanceTo(point)<.0001);
+      }
+    }
+    assert.ok(peak>.34 && twist>.213);
+    assert.ok(side<0?draw===0:draw>.74);
+  }
+});
+
+test('a listener keeps watching the speaker as eyes lead the turn, and orbiting behind never whips the neck',async()=>{
+  const d=outfit({});
+  await human.ready(d.wear);
+  const {rig}=human.build(d),p={angle:0,x:6,y:3,z:2,speed:0};
+  const partner={x:7.4,y:3,z:3,look:{height:1.88}},i=rig.index.get('Head');
+  const attend=createPlayerAttention();
+  function look(t,who,orbit){
+    const pose=streetStance(rig,fitPose(motion,rig,motion.sample('idle',t)),t,0);
+    const {expression}=attend(1/60,p,rig,pose,[],who,orbit,false);
+    const head=limbFit(rig,pose).frame(i);
+    const [x,,z]=qrot(qmul(head.q,qinv(rig.bind[i].q)),[0,0,1]);
+    return {eye:((expression-1)%64-31)/80,yaw:Math.atan2(x,z)};
+  }
+  const start=look(0,partner,0);
+  assert.ok(start.eye>start.yaw);
+  let last=start;
+  for(let n=1;n<=300;n++){
+    last=look(n/60,partner,0);
+    if(n>60)assert.ok(last.yaw>.72 && last.yaw<1.16);
+  }
+  for(let n=0;n<200;n++){
+    const current=look(5+n/60,null,n<100?3.132:-3.132);
+    assert.ok(Math.abs(current.yaw-last.yaw)<.071);
+    last=current;
+  }
+  assert.equal(attend(0,null),null);
+  assert.ok(Math.abs(look(10,null,0).yaw)<.146);
 });
