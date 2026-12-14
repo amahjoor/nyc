@@ -94,10 +94,16 @@ function combPieces(){
 }
 
 // The same parts are drawn once on the player or instanced for the crowd.
-export function carriedItems(capacity,foodOnly=false,centreDrinks=false) {
+const heldServing=key=>coffeeVessel(key)?.saucer?key.replace(/^drink-/,'drink-hand-'):key;
+export function carriedItems(capacity,foodOnly=false,centreDrinks=false,ready=null) {
   const held=new Set();
   const group = new THREE.Group(), batches = {}, active = [];
-  for (const [kind, parts] of Object.entries(pieces(foodOnly))) {
+  const models=pieces(foodOnly);
+  if(ready){
+    models.palmCup=[cylinder(.04,.033,.097,0,.004,0,0xeadcca)];
+    models.pastry=[[new THREE.IcosahedronGeometry(.045,1).scale(1.15,.72,1),0xc78956]];
+  }
+  for (const [kind, parts] of Object.entries(models)) {
     batches[kind] = parts.map(([geometry,color])=>{
       const mesh = new THREE.InstancedMesh(geometry,new THREE.MeshStandardMaterial({color,vertexColors:!!geometry.attributes.color,roughness:kind==='lacquer'?.21:.64}),capacity);
       mesh.count = 0; mesh.visible = false; mesh.name = kind; mesh.castShadow = true; mesh.frustumCulled = false;
@@ -142,14 +148,14 @@ export function carriedItems(capacity,foodOnly=false,centreDrinks=false) {
     }
     const base=portionBase(key),item=groceries[base];
     if(!item && !isServing(base))return false;
-    const heldKey=coffeeVessel(base)?.saucer?key.replace(/^drink-/,'drink-hand-'):key;
+    const heldKey=heldServing(key);
     let geometry=item?packageGeometry(base,false,portionLevel(key)):servingGeometry(heldKey);
     const cup=centreDrinks && coffeeVessel(base);
-    if(centreDrinks){
+    if(cup){
       // A pose sheet tracks the middle of the palm. Leave the shared
       // table/inspection mesh on its base and recenter only the held copy.
       geometry=geometry.clone();held.add(geometry);
-      if(cup)geometry.translate(0,-cup.height*cup.grip,0);
+      geometry.translate(0,-cup.height*cup.grip,0);
     }
     const material=item?.marketTile!=null?(pantry??=packageMaterial(false,item.id)):item?(item.shape==='bottle'?bottle:printed):crockery;
     const mesh=new THREE.InstancedMesh(geometry,material,capacity);
@@ -166,6 +172,13 @@ export function carriedItems(capacity,foodOnly=false,centreDrinks=false) {
       active.length=0;
     },
     add(kind, point, heading, rotation=null, color=null, size=null, page=null) {
+      if(ready && !batches[kind] && isServing(kind) && !ready(heldServing(kind))){
+        // Keep the prop seated in the same grip while the detailed dish
+        // is cooking. Only swap batches at the start of a new submission.
+        if(kind.startsWith('plate-hand-'))kind='pastry';
+        else if(kind.startsWith('plate-'))kind=portionLevel(kind)?'tray':'dishes';
+        else kind='palmCup';
+      }
       if(!ensure(kind))return;
       if(rotation)matrix.makeRotationFromQuaternion(rotation);
       else matrix.makeRotationY(heading);

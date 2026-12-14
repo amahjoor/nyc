@@ -1,5 +1,6 @@
 // A serving by its key, as one mesh: `plate-<dish>`, `drink-<drink>`, or the
 // house `cup` and `mug` of coffee, with a suffix for the amount left.
+import { BufferAttribute,BufferGeometry,Box3,Sphere } from './vendor/three.module.min.js';
 import { kitchen,bake } from './food-kit.js';
 import { dishes } from './food-dishes.js';
 import { drink,drinkIds } from './food-drinks.js';
@@ -12,12 +13,21 @@ export function isServing(key){
   const base=portionBase(key),pour=drinkOf(base);
   return Boolean(dishes[dishOf(base)] || pour && (pour==='cup' || pour==='mug' || poured.has(pour)));
 }
+// A slice shop uses the same paper plate for both orders, including the leftovers.
+function sharedKey(key){
+  if(!key.startsWith('plate-togo-'))return key;
+  const dish=dishOf(portionBase(key));
+  return isSliceServing(dish)?portionKey('plate-'+dish,portionLevel(key)):key;
+}
 export function servingGeometry(key){
-  if(cache.has(key))return cache.get(key);
+  key=sharedKey(key);
+  if(!cache.has(key))cache.set(key,makeServing(key));
+  return cache.get(key);
+}
+
+export function makeServing(key){
   const base=portionBase(key),level=portionLevel(key),dish=dishOf(base);
   const takeaway=base.startsWith('plate-togo-');
-  // A slice shop uses the same paper plate for both orders, including the leftovers.
-  if(takeaway && isSliceServing(dish))return servingGeometry(portionKey('plate-'+dish,level));
   const bench=kitchen(dish?'plate-'+dish:base,level>0?2:0,level/2);
   if(dish){
     if(!dishes[dish])throw Error('Missing dish geometry: '+dish);
@@ -29,5 +39,51 @@ export function servingGeometry(key){
     bench.inHand=base.startsWith('drink-hand-');
     drink(bench,drinkOf(base));
   }
-  const made=bake(bench,{progressive:Boolean(dish)});cache.set(key,made);return made;
+  return bake(bench,{progressive:Boolean(dish)});
 }
+
+// Visible diners ask once per frame until their order is ready. Keep
+// only one order in flight, so walking away cancels the rest of the line.
+// Shop and player code can still request a serving synchronously.
+export function servingLine(start=()=>new Worker(new URL('./serving-worker.js',import.meta.url),{type:'module',name:'Dishes'})){
+  let worker,pending,disabled=false;
+  function stop(){
+    disabled=true;
+    worker?.terminate();
+    worker=null;
+    pending=null;
+  }
+  function receive({data}){
+    if(data.key!==pending)return stop();
+    pending=null;
+    if(cache.has(data.key))return;
+    const mesh=new BufferGeometry();
+    for(const [name,values,size] of data.attributes)
+      mesh.setAttribute(name,new BufferAttribute(values,size));
+    const {min,max,center,radius}=data;
+    mesh.boundingBox=new Box3();
+    mesh.boundingBox.min.fromArray(min);mesh.boundingBox.max.fromArray(max);
+    mesh.boundingSphere=new Sphere();
+    mesh.boundingSphere.center.fromArray(center);mesh.boundingSphere.radius=radius;
+    cache.set(data.key,mesh);
+  }
+  return function ready(key){
+    key=sharedKey(key);
+    if(cache.has(key) || disabled)return true;
+    if(pending)return false;
+    try{
+      if(!worker){
+        worker=start();
+        worker.onerror=worker.onmessageerror=stop;
+        worker.onmessage=receive;
+      }
+      pending=key;
+      worker.postMessage(key);
+    }catch{
+      // Module workers are unavailable in some embedded browsers.
+      stop();
+    }
+    return disabled;
+  };
+}
+export const servingReady=servingLine();

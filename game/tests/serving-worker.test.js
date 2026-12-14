@@ -1,0 +1,75 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Matrix4, Vector3 } from '../dist/vendor/three.module.min.js';
+import { carriedItems } from '../dist/carried-items.js';
+import { makeServing, servingGeometry, servingLine } from '../dist/serving-models.js';
+
+test('only visible orders cook and the crowd keeps its grip through the serving swap',async t=>{
+  const old=globalThis.self,waiting=[];
+  let reply;
+  const kitchen=globalThis.self={
+    postMessage(data,transfer){
+      reply=structuredClone(data,{transfer});
+      assert.ok(transfer.every(buffer=>!buffer.byteLength));
+    }
+  };
+  t.after(()=>{if(old===undefined)delete globalThis.self;else globalThis.self=old;});
+  await import('../dist/serving-worker.js');
+  const worker={postMessage:key=>waiting.push(key)};
+  const ready=servingLine(()=>worker);
+  const dishes=carriedItems(4,false,true,ready);
+  t.after(()=>dishes.dispose());
+  const pos=new Vector3(4,1.12,-9.4);
+  const plate='plate-banana-split@1.42';
+  const add=key=>dishes.add(key,pos,.73);
+  dishes.begin();
+  add(plate);add(plate);add('plate-sundae@1.36');
+  assert.deepEqual(waiting,[plate]);
+  const tray=dishes.group.getObjectByName('tray');
+  assert.equal(tray.count,3);
+  const first=new Matrix4();tray.getMatrixAt(0,first);
+  kitchen.onmessage({data:waiting.shift()});
+  worker.onmessage({data:reply});
+  assert.equal(tray.visible,true);
+  dishes.begin();add(plate);
+  const mesh=dishes.group.getObjectByName(plate);
+  assert.equal(tray.visible,false);
+  assert.equal(mesh.count,1);
+  const next=new Matrix4();mesh.getMatrixAt(0,next);
+  assert.deepEqual(next,first);
+  assert.equal(mesh.geometry,servingGeometry(plate));
+  const full=makeServing(plate);
+  for(const [name,attr] of Object.entries(full.attributes)){
+    assert.equal(mesh.geometry.attributes[name].itemSize,attr.itemSize);
+    assert.deepEqual(mesh.geometry.attributes[name].array,attr.array,name);
+  }
+  assert.deepEqual(mesh.geometry.boundingBox,full.boundingBox);
+  assert.deepEqual(mesh.geometry.boundingSphere,full.boundingSphere);
+  assert.deepEqual(waiting,[],'the second person left before the first order was ready');
+  add('drink-espresso@1.45');
+  assert.deepEqual(waiting,['drink-hand-espresso@1.45']);
+  assert.equal(dishes.group.getObjectByName('palmCup').count,1);
+  // A shop can need the result immediately. A late reply must keep the
+  // original on-screen model alive and shared with the crowd.
+  const original=servingGeometry(waiting[0]);
+  kitchen.onmessage({data:waiting.shift()});
+  worker.onmessage({data:reply});
+  assert.equal(servingGeometry(reply.key),original);
+  dishes.begin();add('drink-espresso@1.45');
+  assert.equal(dishes.group.getObjectByName('palmCup').visible,false);
+  assert.equal(dishes.group.getObjectByName('drink-espresso@1.45').count,1);
+});
+
+test('a missing worker falls back to the synchronous kitchen without retrying every frame',()=>{
+  let attempts=0;
+  const denied=servingLine(()=>{attempts++;throw Error('not supported');});
+  assert.ok(denied('plate-bibimbap@1.253'));
+  assert.ok(denied('plate-bibimbap@1.253'));
+  assert.equal(attempts,1);
+  const worker={postMessage(){},terminate(){this.done=true;}};
+  const failed=servingLine(()=>worker);
+  assert.equal(failed('plate-sundae@1.52'),false);
+  worker.onerror();
+  assert.equal(worker.done,true);
+  assert.equal(failed('plate-sundae@1.52'),true);
+});

@@ -35,6 +35,7 @@ import { carryPose,fitPose,walkClip,sitDown } from './body-motion.js';
 import { qslerp } from './body.js';
 import { streetStance } from './street-stance.js';
 import { carriedItems } from './carried-items.js';
+import { servingReady } from './serving-models.js';
 import { createUmbrellas, rainCover } from './umbrella.js';
 import { picture, releasePicture, refinePicture, CLOTH_DYE } from './human-mesh.js';
 import { lightHuman, roomLightAt } from './human-light.js';
@@ -285,7 +286,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
     for(let i=0;i<3;i++)pose.pelvis[i]+=(old.pelvis[i]-pose.pelvis[i])*w;
     return pose;
   }
-  const group = new THREE.Group(), types = new Map(), props = carriedItems(capacity,false,true);
+  const group = new THREE.Group(), types = new Map(), props = carriedItems(capacity,false,true,servingReady);
   let dailyTime=0;
   group.matrixAutoUpdate=false;
   group.name='People'; group.add(props.group); props.group.traverse(part=>layers.forEach(l=>part.layers.enable(l))); scene?.add(group);
