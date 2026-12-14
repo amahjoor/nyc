@@ -16,6 +16,7 @@ import { roadLevelAt, trafficAtHeight } from './road-level.js';
 import { createFleet, drawVehicle, drawPaint, drawTaxi, WHEEL } from './fleet.js';
 import { walkRoom, roomPoint, roomLocal, roomHasSight, roomOccupants, DOOR } from './room.js';
 import { clearTravel } from './pedestrian-motion.js';
+import { busOccupies,carBusContact } from './bus-traffic.js';
 import { BUS_HALF_LENGTH, BUS_HALF_WIDTH } from './passenger-bus.js';
 import { clipRoomWalk } from './room-walk.js';
 import { seatApproach, seatClip, stepSeating } from './seating.js';
@@ -521,7 +522,7 @@ export class Simulation {
     places.sort((a,b)=>a.rank-b.rank);
     for(const {edge,lane,point} of places){
       const {x,z}=point;
-      if(this._nearCar(x,z,6) || this._carContact(x,z,edge.angle))continue;
+      if(busOccupies(this._roadBuses,x,z,edge.angle) || this._nearCar(x,z,6) || this._carContact(x,z,edge.angle))continue;
       const car=this._makeCar('traffic-new','sedan',point,edge.angle,edge);
       this._styleTraffic(car);
       car._lane=lane;
@@ -816,7 +817,8 @@ export class Simulation {
       let pick = this._random() * total, k = 0;
       while (k + 2 < found.length && found[k + 1] < pick) k += 2;
       const edge = found[k], lane = car.type === 'police' ? 0 : Math.floor(this._random() * edge.lanes), point = this._lanePoint(edge, clamp(9 / edge.length, 0.15, 0.75), lane);
-      if (this._carContact(point.x, point.z, edge.angle) || this._nearCar(point.x, point.z, 6, car.id)) continue;
+      if (busOccupies(this._roadBuses,point.x,point.z,edge.angle) ||
+          this._carContact(point.x, point.z, edge.angle) || this._nearCar(point.x, point.z, 6, car.id)) continue;
       Object.assign(car, { x: point.x, z: point.z, y: undefined, transportId: null, angle: edge.angle, speed: car._cruise * 0.6, _edge: edge, _lane: lane, _route: [], _stuckTime: 0, _steering: 0, _shiftHold: 0, _yellowEdge: null, _merge: null, _turn: null, _finishingTurn: null, indicator: 0, _launchDelay: 0, _halted: null, _held: 0 });
       resetVehicleDynamics(car, car.speed);
       // What comes round the corner next need not be what left.
@@ -1145,6 +1147,8 @@ export class Simulation {
   }
 
   _vehicleHit(car) {
+    const bus=carBusContact(car,this._roadBuses);
+    if(bus)return bus;
     const dx = Math.sin(car.angle) * CAR_HALF_AXLE, dz = Math.cos(car.angle) * CAR_HALF_AXLE;
     for (const other of this.cars) {
       const reach = 2 * (CAR_HALF_AXLE + CAR_RADIUS);
@@ -1432,6 +1436,7 @@ export class Simulation {
         if(space.x!==previous.x || space.z!==previous.z || space.angle!==previous.angle){
           changed=true;
           if(!Number.isFinite(space.x+space.z+space.angle) || distance(space,this.player)<7 ||
+             busOccupies(this._roadBuses,space.x,space.z,space.angle) ||
              this._carContact(space.x,space.z,space.angle,car) || this._nearCar(space.x,space.z,3.6,car.id,car.y))return false;
           Object.assign(car,{x:space.x,z:space.z,angle:space.angle,y:undefined});
         }
@@ -1444,7 +1449,8 @@ export class Simulation {
     for (const space of spaces) {
       if (reserved.has(space.id) || ids.has(space.id) || !Number.isFinite(space.x) || !Number.isFinite(space.z) || !Number.isFinite(space.angle)) continue;
       // Bumper to bumper is fine; overlapping is not.
-      if (distance(space, this.player) < 7 || this._carContact(space.x, space.z, space.angle) || this._nearCar(space.x, space.z, 3.6)) continue;
+      if (distance(space, this.player) < 7 || busOccupies(this._roadBuses,space.x,space.z,space.angle) ||
+          this._carContact(space.x, space.z, space.angle) || this._nearCar(space.x, space.z, 3.6)) continue;
       const car = this._makeCar(space.id, 'sedan', space, space.angle);
       car._kerb = true; car._kerbSpace=space; this.cars.push(car); ids.add(space.id); present++; changed = true;
     }
@@ -2026,24 +2032,24 @@ export class Simulation {
           const vx = loose ? car.velocityX : Math.sin(car.angle) * car.speed;
           const vz = loose ? car.velocityZ : Math.cos(car.angle) * car.speed;
           const dynamic = other.controlled || other._loose > 0;
-          const ox = dynamic ? other.velocityX : Math.sin(other.angle) * other.speed;
-          const oz = dynamic ? other.velocityZ : Math.cos(other.angle) * other.speed;
+          const ox = dynamic ? other.velocityX : Math.sin(other.angle) * (other.speed||0);
+          const oz = dynamic ? other.velocityZ : Math.cos(other.angle) * (other.speed||0);
           const closing = (ox - vx) * hit.nx + (oz - vz) * hit.nz;
           this.onVehicleContact?.('crash',car,other,closing);
           impactVehicle(car, closing*collisionLoad(car,other), hit.nx, hit.nz, this.elapsed, hit);
-          impactVehicle(other, closing*collisionLoad(other,car), -hit.nx, -hit.nz, this.elapsed, hit);
+          if(!hit.bus)impactVehicle(other, closing*collisionLoad(other,car), -hit.nx, -hit.nz, this.elapsed, hit);
           if (other.controlled) {
             const atFault=ox*hit.nx+oz*hit.nz>Math.max(3,closing*.55);
             this._impact(closing,car.type==='police'?'police':'vehicle',other,atFault);
           }
           car.x = x; car.z = z; car.angle = angle;
-          if (closing >= 4.5 && !other.destroyed) {
+          if (!hit.bus && closing >= 4.5 && !other.destroyed) {
             const tangent=(vx-ox)*hit.nz-(vz-oz)*hit.nx;
             const reverse={...hit,nx:-hit.nx,nz:-hit.nz};
             this._shove(car,vx,vz,collisionImpulse(car,other,hit,closing,tangent));
             this._shove(other,ox,oz,collisionImpulse(other,car,reverse,closing,tangent));
           } else {
-            if (closing > 1 && !other.parked && !other.controlled) {
+            if (!hit.bus && closing > 1 && !other.parked && !other.controlled) {
               resetVehicleDynamics(other,other.speed*.6); other._wait=.25;
             }
             resetVehicleDynamics(car); car._wait=.35;
@@ -2723,8 +2729,8 @@ export class Simulation {
     const collision = this._vehicleHit(car);
     if (collision) {
       const other = collision.car, loose = other._loose > 0;
-      const otherX = loose ? other.velocityX : Math.sin(other.angle) * other.speed;
-      const otherZ = loose ? other.velocityZ : Math.cos(other.angle) * other.speed;
+      const otherX = loose ? other.velocityX : Math.sin(other.angle) * (other.speed||0);
+      const otherZ = loose ? other.velocityZ : Math.cos(other.angle) * (other.speed||0);
       const relativeSpeed = Math.max(0, -((car.velocityX - otherX) * collision.nx + (car.velocityZ - otherZ) * collision.nz));
       this.onVehicleContact?.('crash',car,collision.car,relativeSpeed);
       impactVehicle(car, relativeSpeed*collisionLoad(car,collision.car), collision.nx, collision.nz, this.elapsed, collision);
@@ -2735,7 +2741,7 @@ export class Simulation {
       this._impact(relativeSpeed,other.type==='police'?'police':'vehicle',car,approach>Math.max(3,relativeSpeed*.55));
       // Transfer momentum along the normal. The tire and panel friction impulse
       // is bounded so a sideswipe can carry on along the struck car.
-      const movable = !other.destroyed && (loose || relativeSpeed >= 4.5);
+      const movable = !collision.bus && !other.destroyed && (loose || relativeSpeed >= 4.5);
       const tangent = (car.velocityX-otherX)*collision.nz - (car.velocityZ-otherZ)*collision.nx;
       const impulse = collisionImpulse(car,other,collision,relativeSpeed,tangent,movable);
       let velocityX = car.velocityX + impulse.x;
@@ -2751,7 +2757,7 @@ export class Simulation {
         }
       }
       const reverse = {...collision,nx:-collision.nx,nz:-collision.nz};
-      impactVehicle(other,relativeSpeed*collisionLoad(other,car),reverse.nx,reverse.nz,this.elapsed,collision);
+      if(!collision.bus)impactVehicle(other,relativeSpeed*collisionLoad(other,car),reverse.nx,reverse.nz,this.elapsed,collision);
       if (movable && relativeSpeed>0) this._shove(other,otherX,otherZ,collisionImpulse(other,car,reverse,relativeSpeed,tangent));
       if (corrected.hit) stopVehicleRotation(car,velocityX,velocityZ);
       else {

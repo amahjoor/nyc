@@ -787,6 +787,36 @@ test('traffic stops behind a scheduled bus on the same road level and resumes wh
   assert.ok(car.z<bus.z,'a bus on a higher road layer does not hold up the lane below');
 });
 
+test('parking does not stream a car into either end of an active bus',()=>{
+  const sim=new Simulation(city());sim.cars=[];
+  const spot={id:'kerb:bus',x:2,z:-30,angle:Math.PI/2};
+  sim.setRoadBuses([{x:-5,z:-30,y:8,angle:Math.PI/2}]);
+  assert.equal(sim.syncParkedCars([spot]),0);
+  sim.setRoadBuses([]);
+  assert.equal(sim.syncParkedCars([spot]),1);
+  sim.setRoadBuses([{x:14,z:-30,y:8,angle:Math.PI/2}]);
+  assert.equal(sim.syncParkedCars([{...spot,x:9}]),0);
+});
+
+test('a car cannot pass through the flank or end of a bus on a long frame',()=>{
+  for(const angle of [0,.68,Math.PI/2]){
+    const sim=drivingCity(city());sim.interact();
+    const car=sim.cars.find(c=>c.controlled);
+    const bus=Object.freeze({x:0,y:0,z:17,angle,speed:0});
+    Object.assign(car,{z:6,speed:30});
+    sim.setRoadBuses([bus]);
+    sim.step({forward:1},.25);
+    sim.step({forward:1},.25);
+    assert.ok(car.z>6);
+    // An oblique impact can slide along the side. Measure clearance on
+    // the original side of that face, rather than on the world Z axis.
+    if(angle===0)assert.ok(car.z<bus.z-8);
+    else assert.ok(car.x*Math.cos(angle)-(car.z-bus.z)*Math.sin(angle)>2.1);
+    assert.ok(Number.isFinite(car.speed) && car.damage>0);
+    assert.equal(sim._vehicleHit(car),null);
+  }
+});
+
 test('two NPC drivers make bumper contact when the follower has too little distance to brake', () => {
   const sim = new Simulation(crossing()), edge = edgeInto(sim, [0, 400], [0, 0]);
   const leader = sim._makeCar('slow', 'sedan', sim._lanePoint(edge, .5), edge.angle, edge);
