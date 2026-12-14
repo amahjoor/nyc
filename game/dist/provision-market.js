@@ -31,7 +31,9 @@ function counter(r,prop,f,start,end,along,at){
       const desk=r.add(a,b,w,d,.923,f.wood,0,true,null,face);
       desk.counter='market';
       const off=Math.min(span/2-.348,.343);
-      const x=a+(along?0:off),z=b+(along?off:0);
+      // Keep the drawer on the operator's edge and leave a clear strip
+      // in front of the screen for wrapping and pickup.
+      const x=a+(along?0:off)-face[0]*.178,z=b+(along?off:0)-face[1]*.178;
       prop('register',x,z,along?.391:.51,along?.51:.391,.331,f.feature,{face:[-face[0],-face[1]],y:desk.h,solid:false});
       r.staff(a-face[0]*.868,b-face[1]*.868,...face);
       f.desk={a,b,along};

@@ -17,6 +17,8 @@ test('both sides of the service counter have a route to the street even on corne
         assert.ok(counterPath(r),id+' customer');
         assert.ok(shopAisle({plan:r}).route(r.staff[0],{a:0,b:.77}),id+' staff');
         assert.ok(r.register && !r.register.podium,id+' checkout');
+        const {a,b}=r.register,staff=r.staff[r.register.clerk];
+        assert.ok(Math.hypot(a-staff.a,b-staff.b)<.8,id+' clerk reach');
         assert.ok(r.things.some(t=>t.counter==='market')&&r.shopScenes.some(s=>s.id==='market-scale'));
         assert.ok(r.things.some(t=>t.shape==='showcase' && t.more.items===(kind==='fishmarket'?'fish':'meat')));
         const solids=r.things.filter(t=>t.solid);
