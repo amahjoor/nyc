@@ -32,7 +32,7 @@ import {fitDiner,fitDelivery} from './dining-motion.js';
 import { seatHeight, sheetSeats } from './seating.js';
 import { fitBasketballHands } from './basketball-motion.js';
 import { fitFallPose } from './fall-pose.js';
-import { fitWound } from './wound-pose.js';
+import { fitWound, fitDucking } from './wound-pose.js';
 import { fitPitchFeet, fitSoccerGrip } from './soccer-pose.js';
 import { carryPose,fitPose,walkClip,sitDown } from './body-motion.js';
 import { qslerp } from './body.js';
@@ -739,6 +739,8 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
       }else if(hurrying && fallCount<capacity){
         const pose=transitionPose(entry,clip,time,from,fromTime,fade,null,true,limp);
         fitHurry(entry.rig,pose,actor,(height||entry.height)/entry.height);
+        // Head down under fire. A hand that is holding a wound stays on it.
+        if(actor.fear?.ducking>0 && !clutch)fitDucking(entry.rig,pose,actor.fear.ducking,member);
         if(clutch)fitWound(entry.rig,pose,clutch,{time:dailyTime,seed:member});
         release?.(pose);
         writeSkinRow(entry.rig,pose,kept,world,pixels,fallCount*stride);

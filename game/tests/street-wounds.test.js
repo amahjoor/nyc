@@ -8,7 +8,7 @@ import { writeMovements } from '../dist/body-moves.js';
 import { receiveImpulse, stepImpulse } from '../dist/character-physics.js';
 import { fitFallPose } from '../dist/fall-pose.js';
 import { limbFit } from '../dist/limb-fit.js';
-import { fitWound } from '../dist/wound-pose.js';
+import { fitWound, fitDucking } from '../dist/wound-pose.js';
 import { nearestShotActor, shotPart } from '../dist/weapon-aim.js';
 import { TRAUMA, partOf, partForZone, woundFrom, worse, isLeg, isArm } from '../dist/street-wounds.js';
 import { pedestrianSituation, situations } from '../dist/street-reactions.js';
@@ -398,4 +398,29 @@ test('the street draws the wound on a real figure: fallen, running, walking and 
     drawn({x:0,y:0,z:0,heading:0,state:'walk',limp:-.95,wound:{region:'shin',side:-1,age:4,limp:-.95}},'walk',.3);
     drawn({x:0,y:0,z:0,heading:0,state:'walk',wound:{region:'arm',side:-1,age:.05}},'idle',.3);
   }finally{figures.dispose();}
+});
+
+test('running from shots people keep their heads down, and some throw an arm over them', () => {
+  const running=()=>fitPose(motion,rig,motion.sample('jog',.2),{q:[],pelvis:[0,0,0]});
+  const plain=joints(running());
+  let covered=0;
+  for(let seed=0;seed<12;seed++){
+    const pose=running();
+    fitDucking(rig,pose,1,seed);
+    const at=joints(pose);
+    assert.ok(at('Head').y<plain('Head').y-.04 && at('Head').z>plain('Head').z+.1,'bent low');
+    assert.ok(at('upperarm_l').y-at('neck_01').y>plain('upperarm_l').y-plain('neck_01').y+.01,'shoulders up round the neck');
+    const over=['hand_l','hand_r'].filter(name=>at(name).y>at('Head').y+.05 && at(name).distanceTo(at('Head'))<.22);
+    assert.equal(over.length,seed%3===0?1:0);
+    covered+=over.length;
+    // Half way down again as the shots stop.
+    const easing=running();
+    fitDucking(rig,easing,.5,seed);
+    const half=joints(easing);
+    assert.ok(half('Head').y>at('Head').y+.01 && half('Head').y<plain('Head').y-.01);
+  }
+  assert.equal(covered,4);
+  const untouched=running(), same=copy(running());
+  fitDucking(rig,untouched,0,3);
+  assert.deepEqual(copy(untouched),same);
 });

@@ -57,6 +57,23 @@ export function fitWound(rig,pose,wound,{time=0,reaction=null,pull=0,seed=0}={})
   return onFeet(rig,pose,wound,ease(.3,.85,wound.age??1),time,seed);
 }
 
+/**
+ * Running from shots: bent low with the head down between the shoulders, and for one in three an arm thrown up over
+ * the head. `amount` is 1 while the shots are still coming and falls away after the last of them.
+ */
+export function fitDucking(rig,pose,amount,seed=0){
+  if(!(amount>0))return pose;
+  const {turn,ids,reach,at}=tools(rig,pose), s=rig.scale||1;
+  turn('spine_01',X,.2*amount);turn('spine_02',X,.14*amount);turn('neck_01',X,.2*amount);turn('Head',X,.12*amount);
+  turn('clavicle_l',Z,.16*amount);turn('clavicle_r',Z,-.16*amount);
+  if(seed%3===0){
+    const which=seed%2?1:-1, fit=limbFit(rig,pose);
+    const over=at(fit,'Head').add(new Vector3(which*.07*s,.13*s,-.03*s));
+    reach(fit,ids(which,['upperarm','lowerarm','hand']),over,new Vector3(which,.35,.2),amount);
+  }
+  return pose;
+}
+
 function onFeet(rig,pose,wound,weight,time,seed){
   if(weight<=0)return pose;
   const {turn,ids,reach,at}=tools(rig,pose), s=rig.scale||1, {region,side}=wound;

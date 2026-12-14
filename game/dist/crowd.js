@@ -1520,6 +1520,9 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
     }
     // A run eases into a hurried walk once there is distance, and nobody sprints for long.
     fear.eased = fear.plan==='leave' || d>fear.safe;
+    // Shots keep heads down for some seconds after the last of them. A gun that has not gone off, a little.
+    const low = fear.kind==='shot' ? Math.max(.3,Math.min(1,1.25-(now-fear.jolt)/4)) : fear.kind==='gun' && !fear.eased ? .3 : 0;
+    fear.ducking = (fear.ducking||0)+Math.max(-dt/1.2,Math.min(dt/.25,low-(fear.ducking||0)));
     const winded = now-fear.planned > 7+9*t.wind;
     const limit = person.limp ? recoveryPace(person) : person.wound?.keeps==='stagger' ? 1.3+.3*t.quick : fear.eased ? 1.75+.35*t.quick : winded ? 3.3+.6*t.wind : Infinity;
     // Finding a way round whoever is in front may mean a step sideways. It never means a step back towards it.
