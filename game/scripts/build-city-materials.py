@@ -10,7 +10,8 @@ DEST = Path(__file__).resolve().parents[1] / 'dist/assets/materials'
 SCANS = [('asphalt_04', 'asphalt', 2048), ('concrete_floor_02', 'concrete', 1024),
          ('brick_wall_001', 'brick', 1024), ('wood_floor', 'oak', 768),
          ('cobblestone_pavement', 'setts', 1536), ('park_dirt', 'soil', 768),
-         ('tree_bark_03', 'bark', 768), (('grass_ground', 'forest_floor'), 'park-floor', 1024)]
+         ('tree_bark_03', 'bark', 768), (('grass_ground', 'forest_floor'), 'park-floor', 1024),
+         (('concrete_wall_009', 'rusty_painted_metal'), 'masonry', 1024)]
 
 
 def download(url):
@@ -53,7 +54,7 @@ def build(scan, name, size, work):
     if isinstance(scan, str):
         args += channels(scan)
     else:
-        # Keep both ground surfaces in one texture unit on 16-sampler GPUs.
+        # Keep each pair of surfaces in one texture unit on 16-sampler GPUs.
         # Wrap 16 pixels of each tile on either end for filtering and mipmaps.
         for source in scan:
             args += ['(', *channels(source), '+channel', '-resize', f'{size - 32}x{size}!',
