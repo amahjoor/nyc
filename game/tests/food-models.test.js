@@ -1,6 +1,6 @@
 import test from 'node:test';
 import { Scene,Triangle,Vector3 } from '../dist/vendor/three.module.min.js';
-import { createContainerTosses } from '../dist/carried-items.js';
+import { carriedItems,createContainerTosses } from '../dist/carried-items.js';
 import { kitchen } from '../dist/food-kit.js';
 import { orangeBag } from '../dist/food-fruit.js';
 import { drink } from '../dist/food-drinks.js';
@@ -137,4 +137,25 @@ test('takeout uses different ware for pastries, entrees and pies while slice ord
   }
   assert.match(pantryItem('empty-togo-meal-pizza-slice').name,/paper plate/);
   assert.match(pantryItem('empty-togo-meal-pizza-margherita-pie').name,/pizza box/);
+});
+
+test('empty hand props stay out of the colour and shadow passes between uses',()=>{
+  const held=carriedItems(2);
+  const visible=()=>held.group.children.filter(m=>m.visible);
+  try{
+    assert.ok(held.ensure('folio-1'));
+    assert.equal(visible().length,0);
+    held.add('fork',new Vector3(),0);
+    held.add('fork',new Vector3(1,0,0),0);
+    assert.ok(visible().length);
+    assert.ok(visible().every(m=>m.name==='fork' && m.count===2));
+    held.begin();
+    assert.equal(visible().length,0);
+    held.add('folio-1',new Vector3(),0);
+    assert.ok(visible().length);
+    assert.ok(visible().every(m=>m.name==='folio-1' && m.count===1));
+    held.begin();
+    assert.equal(visible().length,0);
+    assert.ok(held.group.children.every(m=>m.count===0));
+  }finally{held.dispose();}
 });

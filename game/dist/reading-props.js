@@ -98,7 +98,7 @@ export function bindReaders(group,batches,capacity){
     }
     const mesh=new InstancedMesh(geometry,material,count);
     mesh.layers.mask=group.layers.mask;
-    mesh.name=key;mesh.count=0;mesh.frustumCulled=false;
+    mesh.name=key;mesh.count=0;mesh.visible=false;mesh.frustumCulled=false;
     mesh.userData.page=frame;
     batches[key]=[mesh];group.add(mesh);
   }

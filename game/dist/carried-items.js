@@ -92,11 +92,11 @@ function combPieces(){
 // The same parts are drawn once on the player or instanced for the crowd.
 export function carriedItems(capacity,foodOnly=false,centreDrinks=false) {
   const held=new Set();
-  const group = new THREE.Group(), batches = {};
+  const group = new THREE.Group(), batches = {}, active = [];
   for (const [kind, parts] of Object.entries(pieces(foodOnly))) {
     batches[kind] = parts.map(([geometry,color])=>{
       const mesh = new THREE.InstancedMesh(geometry,new THREE.MeshStandardMaterial({color,vertexColors:!!geometry.attributes.color,roughness:kind==='lacquer'?.21:.64}),capacity);
-      mesh.count = 0; mesh.name = kind; mesh.castShadow = true; mesh.frustumCulled = false;
+      mesh.count = 0; mesh.visible = false; mesh.name = kind; mesh.castShadow = true; mesh.frustumCulled = false;
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); group.add(mesh);
       return mesh;
     });
@@ -115,7 +115,7 @@ export function carriedItems(capacity,foodOnly=false,centreDrinks=false) {
       if(!samples)return false;
       batches[key]=samples.map(({geometry,material})=>{
         const mesh=new THREE.InstancedMesh(geometry,material,capacity);
-        mesh.count=0;mesh.layers.mask=group.layers.mask;mesh.frustumCulled=false;mesh.name=key;
+        mesh.count=0;mesh.visible=false;mesh.layers.mask=group.layers.mask;mesh.frustumCulled=false;mesh.name=key;
         mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
         touchScreen(mesh,capacity);
         group.add(mesh);return mesh;
@@ -131,7 +131,7 @@ export function carriedItems(capacity,foodOnly=false,centreDrinks=false) {
       if(!parts)return false;
       batches[key]=parts.map(([geometry,color])=>{
         const mesh=new THREE.InstancedMesh(geometry,new THREE.MeshStandardMaterial({color,vertexColors:!!geometry.attributes.color,roughness:.46}),capacity);
-        mesh.name=key;mesh.count=0;mesh.layers.mask=group.layers.mask;mesh.frustumCulled=false;
+        mesh.name=key;mesh.count=0;mesh.visible=false;mesh.layers.mask=group.layers.mask;mesh.frustumCulled=false;
         group.add(mesh);return mesh;
       });
       return true;
@@ -149,13 +149,18 @@ export function carriedItems(capacity,foodOnly=false,centreDrinks=false) {
     }
     const material=item?.marketTile!=null?(pantry??=packageMaterial(false,item.id)):item?(item.shape==='bottle'?bottle:printed):crockery;
     const mesh=new THREE.InstancedMesh(geometry,material,capacity);
-    mesh.count=0;mesh.name=key;mesh.frustumCulled=false;mesh.layers.mask=group.layers.mask;
+    mesh.count=0;mesh.visible=false;mesh.name=key;mesh.frustumCulled=false;mesh.layers.mask=group.layers.mask;
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);batches[key]=[mesh];group.add(mesh);return true;
   }
   const tint=new THREE.Color(),matrix = new THREE.Matrix4(),offset=new THREE.Matrix4().makeTranslation(0,-.055,0);
   return {
     group,ensure,
-    begin() { for (const meshes of Object.values(batches)) for (const mesh of meshes) mesh.count = 0; },
+    // Zero instances still enter the renderer's material and shadow lists.
+    // Only visit last frame's props and expose each batch on its first use.
+    begin() {
+      for (const mesh of active) { mesh.count=0; mesh.visible=false; }
+      active.length=0;
+    },
     add(kind, point, heading, rotation=null, color=null, size=null, page=null) {
       if(!ensure(kind))return;
       if(rotation)matrix.makeRotationFromQuaternion(rotation);
@@ -163,6 +168,7 @@ export function carriedItems(capacity,foodOnly=false,centreDrinks=false) {
       if(size)matrix.scale(size);
       matrix.setPosition(point);
       for (const mesh of batches[kind]||[]) if (mesh.count < mesh.instanceMatrix.count) {
+        if (!mesh.count) { active.push(mesh); mesh.visible=true; }
         if(page && mesh.userData.page){
           mesh.userData.page.setXYZW(mesh.count,...page);
           mesh.userData.page.needsUpdate=true;
