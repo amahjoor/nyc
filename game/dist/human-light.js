@@ -1,3 +1,4 @@
+import {shadeFabric} from './fabric-light.js';
 import {expressionGLSL} from './face-motion.js';
 import {beginCounterShades,lightCounter} from './counter-shade.js';
 import {bindSightLine,fadeThreshold} from './figure-view.js';
@@ -275,7 +276,7 @@ const figureLight=/* glsl */`
 }
 `;
 
-export function lightHuman(material,kind,eyes,hasLids=false,shaded=false) {
+export function lightHuman(material,kind,eyes,hasLids=false,shaded=false,fabric=0) {
   const crowd=kind==='crowd';
   // Under a fallen hip or elbow, the extra volume of a loose coat should
   // compress against the pavement. Use the bind height to leave the soles
@@ -289,7 +290,7 @@ export function lightHuman(material,kind,eyes,hasLids=false,shaded=false) {
   `:'';
   const id=kind==='curl'?6:kind==='skin'?1:kind==='hair'?2:kind==='eyes'?3:0;
   const compile=material.onBeforeCompile, previous=material.customProgramCacheKey();
-  material.customProgramCacheKey=()=>previous+'|figure-'+(crowd?'crowd':id)+(soft?'-hem':'')+(hasLids?'-lids':'')+(shaded?'-contact':'');
+  material.customProgramCacheKey=()=>previous+'|figure-'+(crowd?'crowd':id)+(soft?'-hem':'')+(hasLids?'-lids':'')+(shaded?'-contact':'')+(fabric?'-fabric':'');
   material.onBeforeCompile=function(shader,renderer) {
     compile.call(this,shader,renderer);
     const uniforms=shader.uniforms;
@@ -329,6 +330,7 @@ export function lightHuman(material,kind,eyes,hasLids=false,shaded=false) {
       vec3 figureSpill=vec3(0.),figureToLamp=vec3(0.,1.,0.);
       uniform float figureNight,figureWet; uniform vec3 figureSun,figureEye;
       `+shader.fragmentShader.replace('#include <opaque_fragment>',figureLight+'\n#include <opaque_fragment>');
+    shadeFabric(shader,fabric);
   };
   return material;
 }

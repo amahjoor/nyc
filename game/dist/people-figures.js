@@ -78,7 +78,7 @@ function wardrobeMaps(layers,distant=false) {
     return {map:sampler(maps,picture(layer.map,{maxEdge:512,distant})),
       normal:sampler(normals,picture(layer.normalMap,{colour:false,maxEdge:320,distant})),roughness:layer.roughness};
   });
-  return {maps,normals,dyes,bases,surfaces,hatLayer:layers.findIndex(layer=>layer.hat)+1};
+  return {maps,normals,dyes,bases,surfaces,fabric:layers.map(p=>p.fabric||0),hatLayer:layers.findIndex(layer=>layer.hat)+1};
 }
 
 function skinMaterial(material, poses, falls, colour, wardrobe, brim, mouth, eyes) {
@@ -201,7 +201,7 @@ function skinMaterial(material, poses, falls, colour, wardrobe, brim, mouth, eye
       crowdDetail(shader,picture('face-detail.webp'));
     }
   };
-  return colour?lightHuman(material,'crowd',eyes):material;
+  return colour?lightHuman(material,'crowd',eyes,false,false,wardrobe.fabric):material;
 }
 
 function makeBatch(data, compact, material, depth, capacity) {

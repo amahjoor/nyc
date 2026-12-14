@@ -1,3 +1,4 @@
+import {fabricFor} from './fabric-light.js';
 import {hairShade,localHairLight,paintedShine} from './hair-tone.js';
 import {scalpTile,cutUV,scalpResponse} from './scalp-shade.js';
 import { FINISHES } from './shoe-finish.js';
@@ -494,7 +495,7 @@ export function streetWardrobe(pieces, design, look, base) {
     const tint=piece.fixedColour || piece.ownColour ? null : slot || (colour?'fixed':null);
     const sized=name=>piece.ownColour && name ? name.replace(/^archive\//,'archive/street/') : name;
     wardrobe.push({map:textureUrl(sized(piece.map)),normalMap:textureUrl(sized(piece.normalMap)),hat:piece.kind==='hat',
-      tint,colour,shade:piece.shade,dyeBase:piece.dyeBase,roughness:piece.kind==='shoes' ? .5 : .85});
+      tint,colour,fabric:fabricFor(piece),shade:piece.shade,dyeBase:piece.dyeBase,roughness:piece.kind==='shoes' ? .5 : .85});
     clothing.set(piece,wardrobe.length);
   }
   return {wardrobe,clothing};

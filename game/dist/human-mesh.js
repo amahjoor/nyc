@@ -1,3 +1,4 @@
+import {fabricFor} from './fabric-light.js';
 import {hairDye,paintedShine} from './hair-tone.js';
 import {scalpTint,scalpCoverage} from './scalp-shade.js';
 // Somebody made by human.js as something three.js can draw and bend: the
@@ -227,7 +228,7 @@ export function createHumanMesh(built, look = {}) {
         }
       }
     }
-    const mesh = new THREE.SkinnedMesh(geometry, lightHuman(materialFor(piece,look),piece.groom==='curl'?'curl':piece.kind,built.marks.iris||built.marks.eye_l,Boolean(piece.lid),Boolean(piece.occlusion)));
+    const mesh = new THREE.SkinnedMesh(geometry, lightHuman(materialFor(piece,look),piece.groom==='curl'?'curl':piece.kind,built.marks.iris||built.marks.eye_l,Boolean(piece.lid),Boolean(piece.occlusion),fabricFor(piece)));
     mesh.name = piece.kind + '/' + piece.id; mesh.frustumCulled = false; const fine = piece.kind === 'lashes' || piece.kind === 'brows' || piece.kind === 'eyes' || piece.kind === 'teeth';
     // What sits in the face is too small for the shadow map: it would only be speckled by it.
     mesh.castShadow = !fine; mesh.receiveShadow = !fine;
