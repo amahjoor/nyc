@@ -816,7 +816,9 @@ export class Simulation {
     // of traffic in front. Move the centre of the spawning area farther
     // down the road while preserving the unseen join and retire distances.
     const lead = speed > 1 ? Math.min(TRAFFIC_LEAD, 212 / speed) : 0;
-    return { x: player.x + vx * lead, z: player.z + vz * lead };
+    // Leave one long render frame for the player and traffic to close
+    // on one another between the fixed step and the first visible frame.
+    return {x:player.x+vx*lead,z:player.z+vz*lead,buffer:(speed+11)*.1};
   }
 
   /** How near the player a car may appear at this point without being seen to. */
@@ -837,7 +839,7 @@ export class Simulation {
     for (const edge of this._graph.edges) {
       if (edge.length < 16 || this.elapsed - edge._blockedAt < BLOCK_MEMORY) continue;
       const point = this._lanePoint(edge, clamp(9 / edge.length, 0.15, 0.75)), reach = distance(point, focus);
-      if (reach > TRAFFIC_REACH || distance(point, this.player) < this._joinDistance(point)) continue;
+      if (reach > TRAFFIC_REACH || distance(point, this.player) < this._joinDistance(point)+focus.buffer) continue;
       // Inbound: the street leads toward the player, not away.
       const dx = focus.x - point.x, dz = focus.z - point.z, sin = Math.sin(edge.angle), cos = Math.cos(edge.angle);
       if (dx * sin + dz * cos <= .35 * reach) continue;
@@ -874,7 +876,7 @@ export class Simulation {
     for (const car of this.cars) {
       if (!car._edge || car.hired || car.errand || car._kerb || car.controlled || car.onlineDriver || car.siren) continue;
       // A car may go from wherever one may appear.
-      const seen = distance(car, this.player), hidden = seen >= this._joinDistance(car);
+      const seen = distance(car, this.player), hidden = seen >= this._joinDistance(car)+focus.buffer;
       if (car.type !== 'police') { moving++; if (hidden && seen > unseen) { farthest = car; unseen = seen; } }
       if (hidden && distance(car, focus) > TRAFFIC_STRAY) strays.push(car);
     }
