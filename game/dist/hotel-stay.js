@@ -1,3 +1,4 @@
+import {favoriteGift} from './city-gifts.js';
 import {menuFor,PEP} from './menu.js';
 import {formatMoney,payFor} from './money.js';
 import {hotelTower,hotelLevel,liftLanding,guestPlan} from './hotel-plan.js';
@@ -98,7 +99,7 @@ export function createHotelStays({sim,scene,menu,now,advance,save,notice,transit
     return true;
   }
   function arrive(lobby,plan,up){
-    const view=up?buildGuestRoom(plan):lobby;
+    const view=up?buildGuestRoom(plan,favoriteGift(sim)):lobby;
     const at=up?plan.entry:liftLanding(lobby);
     if(!sim.changeFloor(view,at)){if(up)view.dispose();return false;}
     active?.dispose();

@@ -342,8 +342,17 @@ export function displayGift(m,frame,item,x,z,y,options={}){
   return scale;
 }
 
-export function keepsakeMesh(item){
-  const geometry=casting(item).geometry.clone();
+export function brassStand(f,x,v,y,width){
+  const span=Math.min(.14,width*.43),metal=0xb28a4e;
+  for(const s of [-1,1]){
+    const offset=x+s*span*.34;
+    f.rod([offset,v-.062,y],[offset,v-.018,y+.084],.0042,metal);
+    f.rod([offset,v+.014,y],[offset,v-.018,y+.084],.0042,metal);
+  }
+  f.box(x,v+.011,span,.017,.008,y,metal,5);
+}
+
+export function keepsakeMesh(item,geometry=casting(item).geometry.clone()){
   geometry.computeVertexNormals();
   const print=['card','journal','mug','frame','folio','parcel'].includes(item.form);
   const map=print?serviceTexture(fittingSheets[citySheet-sheetOffset]):null;

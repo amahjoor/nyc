@@ -1,3 +1,4 @@
+import { keepsakeStand } from './keepsake-stand.js';
 import * as THREE from './vendor/three.module.min.js';
 import { createCar } from './world.js';
 import { roomPoint } from './room.js';
@@ -269,12 +270,14 @@ export function buildPremises(plan,floor,pack,cars,vehicleMeshes,layer=1) {
   });
   root.traverse(o=>o.layers.set(layer));
   root.rotation.y=Math.atan2(-plan.tz,plan.tx);root.position.set(plan.x,floor,plan.z);root.name=plan.name;
-  return {group:root,plan,floor,cars,occupied:new Set(),privateRoom:true,updateDisplays(){
+  const setKeepsake=plan.atHome?keepsakeStand(plan,root,layer):null;
+  return {group:root,plan,floor,cars,setKeepsake,occupied:new Set(),privateRoom:true,updateDisplays(){
     for(let i=pendingModels.length-1;i>=0;i--){
       const pending=pendingModels[i],model=vehicleMeshes.forCar(pending.spec);
       if(model){pending.initial.removeFromParent();pending.show(model);pendingModels.splice(i,1);}
     }
   },dispose(){
+    setKeepsake?.();
     root.removeFromParent();mesh.geometry.dispose();mesh.material.dispose();plaque.geometry.dispose();plaque.material.map.dispose();plaque.material.dispose();
     for(const card of placards){card.geometry.dispose();card.material.map.dispose();card.material.dispose();}
     if(print){print.geometry.dispose();print.material.dispose();}

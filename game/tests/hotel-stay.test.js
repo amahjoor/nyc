@@ -4,6 +4,7 @@ import * as THREE from '../dist/vendor/three.module.min.js';
 import {Simulation} from '../dist/simulation.js';
 import {planRoom} from '../dist/interiors.js';
 import {createHotelStays} from '../dist/hotel-stay.js';
+import {keptEdition} from '../dist/city-gifts.js';
 import {roomPoint} from '../dist/room.js';
 
 function visit(saved){
@@ -176,4 +177,37 @@ test('the cabin crosses intermediate floors, pauses with the game and allows ski
   assert.equal(sim.doorway,lobby);
   assert.equal(sim.player.y,lobby.floor);
   assert.equal(scene.children.length,0);
+});
+
+test('an owned keepsake arrives with the guest, changes on the desk and leaves no model on checkout',()=>{
+  const {sim,stays,lobby,book,lift,hall}=visit();
+  sim.purchases={'nyc-frame-3':1,'nyc-mug-0':1};
+  sim.favoriteGift='nyc-frame-3';
+  book();lift();
+  const room=stays.active;
+  const find=view=>view.group.children.find(c=>c.userData.keepsake);
+  const first=find(room),frame=keptEdition(sim.favoriteGift);
+  assert.equal(first.name,frame.name);
+  const uv=first.geometry.attributes.uv;
+  assert.ok(uv.array.some(n=>n>0));
+  let disposed=0;
+  first.geometry.addEventListener('dispose',()=>disposed++);
+  first.material.addEventListener('dispose',()=>disposed++);
+  room.setKeepsake(frame);
+  assert.equal(disposed,0);
+  sim.favoriteGift='nyc-mug-0';
+  room.setKeepsake(keptEdition(sim.favoriteGift));
+  assert.equal(disposed,2);
+  const second=find(room);
+  assert.equal(second.userData.keepsake,sim.favoriteGift);
+  second.material.addEventListener('dispose',()=>disposed++);
+  second.geometry.addEventListener('dispose',()=>disposed++);
+  assert.ok(hall());
+  assert.equal(disposed,4);
+  assert.equal(find(room),undefined);
+  assert.equal(sim.doorway,lobby);
+  assert.equal(lobby.setKeepsake,undefined);
+  lift();
+  assert.equal(find(stays.active).userData.keepsake,sim.favoriteGift);
+  hall();
 });

@@ -1,7 +1,7 @@
 import {giftMount} from './gift-mount.js';
 import { fixtureFrame } from './room-model.js';
 import { keepsake } from './city-gifts.js';
-import { displayGift } from './keepsake-models.js';
+import { brassStand,displayGift } from './keepsake-models.js';
 
 const dark=0x25292a,walnut=0x573c29,ivory=0xe9ddbf,pale=0xf6eedb,steel=0x959797,brass=0xb28a4e;
 const paints=[0xe2b451,0xe28439,0xbf4b34,0x812b31,0x7a414a,0x705571,0x373658,0x436485,0x377781,0x264f46,0x889063,0xd0b77e];
@@ -132,16 +132,6 @@ function cardRow(f,y,seed,h){
     f.print(x,d*.5-.107,y+.016,width-.009,width-.009,(seed+i)%16);
   }
   f.box(0,d*.5-.091,w-.076,.012,.015,y+.014,brass,5);
-}
-
-function brassStand(f,x,v,y,width){
-  const span=Math.min(.14,width*.43);
-  for(const s of signs){
-    const offset=x+s*span*.34;
-    f.rod([offset,v-.062,y],[offset,v-.018,y+.084],.0042,brass);
-    f.rod([offset,v+.014,y],[offset,v-.018,y+.084],.0042,brass);
-  }
-  f.box(x,v+.011,span,.017,.008,y,brass,5);
 }
 
 function mountedSample(f,t){

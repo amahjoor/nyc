@@ -1,3 +1,4 @@
+import {keepsakeStand} from './keepsake-stand.js';
 import * as THREE from './vendor/three.module.min.js';
 import {fixtureFrame,roomModel} from './room-model.js';
 import {useRoomShade} from './shop-daylight.js';
@@ -191,7 +192,7 @@ function bedsides(m,r,t){
 
 // Two material batches and, near the basin only, one live reflection.
 // All coordinates are local in height, keeping precision at high floors.
-export function buildGuestRoom(plan){
+export function buildGuestRoom(plan,keepsake){
   const group=new THREE.Group(),m=roomModel(plan,0),glass=roomModel(plan,0);
   group.name=plan.name;
   group.position.y=plan.floor;
@@ -222,8 +223,11 @@ export function buildGuestRoom(plan){
   panes.name='Window and shower glass';
   group.add(inside,panes);
   group.traverse(o=>o.layers.set(1));
-  return {plan,group,floor:plan.floor,privateRoom:true,guestRoom:true,actors:[],occupied:new Set(),
+  const setKeepsake=keepsakeStand(plan,group);
+  setKeepsake(keepsake);
+  return {plan,group,setKeepsake,floor:plan.floor,privateRoom:true,guestRoom:true,actors:[],occupied:new Set(),
     dispose(){
+      setKeepsake();
       group.removeFromParent();
       release();disposeMirror?.();
       for(const model of [inside,panes]){

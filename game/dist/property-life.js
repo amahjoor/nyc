@@ -1,3 +1,4 @@
+import { favoriteGift } from './city-gifts.js';
 import { roomLocal, roomPoint } from './room.js';
 import { nearestStreet } from './road-stream.js';
 import { homePlan, garagePlan, showroomPlan } from './home-plans.js';
@@ -92,7 +93,9 @@ export function createPropertyLife({sim,keys,scene,ground,vehicles,dealerFront,m
     }
     const floor=base+.18+rise;
     if(previous && !finishExit())return false;
+    plan.atHome=Boolean(home && !garage && !level && keys.homes.has(home.id));
     const view=buildPremises(plan,floor,data.furniture,cars,vehicles);
+    view.setKeepsake?.(favoriteGift(sim));
     Object.assign(view,{source:door.source,entryDoor:door,streetExit:exit,home,level,garage});
     if(!sim.enterPremises(view)){view.dispose();return false;}
     scene.add(view.group);active=view;here=null;transition();
