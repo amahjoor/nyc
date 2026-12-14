@@ -27,7 +27,9 @@ export function advanceEngine(state,car,demand,dt){
   else if(fresh){
     while(gear<ratios.length-1 && speed>up*ratios[gear])gear++;
   }else if(!hold){
-    if(gear<ratios.length-1 && speed>up*ratios[gear])gear++;
+    // Lifting to stop is not a request to cruise in a higher gear.
+    // Retain engine braking as load decays, then step down as usual.
+    if(!car.braking && gear<ratios.length-1 && speed>up*ratios[gear])gear++;
     else if(gear>0 && speed<down*ratios[gear-1])gear--;
   }
   if(!fresh && gear!==state.gear && speed>.5)hold=.36;

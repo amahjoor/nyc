@@ -341,3 +341,18 @@ test('automatic ratios and tachometer advance on physics time even with audio mu
   assert.equal(car._motor.rpm,0);
   assert.equal(car._motor.shifting,false);
 });
+
+test('releasing the throttle to brake holds the current ratio until the next downshift',()=>{
+  for(const input of [{forward:-1},{brake:true},{handbrake:true}]){
+    const {sim,car}=driving(0);
+    for(let i=0;i<720 && car.speed<19;i++)sample(sim,car,{forward:1});
+    assert.equal(car._motor.gear,1);
+    let prior=car._motor.gear;
+    for(let i=0;i<600 && car.speed>.1;i++){
+      sample(sim,car,input);
+      assert.ok(car._motor.gear<=prior,'upshift on braking at '+car.speed+' m/s');
+      prior=car._motor.gear;
+    }
+    assert.equal(car._motor.gear,0);
+  }
+});
