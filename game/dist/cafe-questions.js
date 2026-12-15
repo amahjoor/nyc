@@ -58,7 +58,7 @@ function question(a,follow){
 function open(sim){
   const {room,doorway:view,shopping:bag,player:p}=sim;
   return room && view?.plan?.place.id===room.place.id && !room.grocerySlots &&
-    (room.finish?.cafe || room.kind==='bar') && !view.closed && !view.handoff && !view.take &&
+    (room.finish?.cafe || room.finish?.bakery || room.kind==='bar') && !view.closed && !view.handoff && !view.take &&
     !sim.seat && !p.armed && p.mode==='walk' && !bag.order && !bag.eating && !bag.basket &&
     !withinCheckoutReach(room.register,room);
 }

@@ -48,6 +48,17 @@ test('ask a regular from the aisle and keep all ordering and seating controls',(
   assert.ok(prompt());
 });
 
+test('the bakery aisle uses the same guest interaction while the register stays available',()=>{
+  const {sim,cafe,figures,room,guest}=tableAt();
+  room.finish={bakery:'gelato'};
+  guest.carry='drink-cappuccino';
+  assert.equal(cafe.prompt(sim,figures),'G · Ask about the cappuccino');
+  room.register={a:room.a,b:room.b};
+  assert.equal(cafe.ask(sim,figures),false);
+  room.register=null;
+  assert.ok(cafe.ask(sim,figures));
+});
+
 test('the speaker finishes a sip before replying and looks back after a delayed voice',()=>{
   const {guest,mark,player,figures,lines,captions,step,ask}=tableAt(0,-2.22);
   const slow={replyingTo:a=>a===guest};
