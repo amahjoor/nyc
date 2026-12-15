@@ -2257,8 +2257,9 @@ function showPlayer(dt,p,floor,eyeView,riding) {
   if(playerGun)playerGun.visible=armed && (!eyeView || ownBody && !striking);
   const striding = p.mode === 'walk' && p.grounded && (!p.move || access && (access.motion?.u??0)<.21) && !p.reaction && !p.water &&
     !held && !seat && !take && !striking && !p.slide && !armed;
+  const climb=striding ? subwayVisit?.climb() : null;
   const pose = animator.update(dt, {
-    walkStyle: p.walkStyle, speed: p.mode === 'walk' ? (access && !p.move.approach?.length?0:seat?.stepSpeed ?? p.speed) : 0,
+    climb,walkStyle: p.walkStyle, speed: p.mode === 'walk' ? (access && !p.move.approach?.length?0:seat?.stepSpeed ?? p.speed) : 0,
     strideScale: playerBody.rig.stride, strideEffort: striding ? p : null,
     grounded: riding || traversing || exiting || p.grounded, vy: p.vy, sliding: (p.slide || 0) > 0, impact,
     jump:p.mode==='walk' && !held && !p.move && !p.reaction && !p.water && !seat && !striking && !armed,
@@ -2359,7 +2360,8 @@ function showPlayer(dt,p,floor,eyeView,riding) {
     if(animator.jump)fitJump(playerBody.rig,playerFitted,animator.jump,Boolean(carry));
   }
   const walking=natural && striding && !animator.jump && !p.standing;
-  footwork(playerBody.rig,playerFitted,walking?p:null,animator.strideCycle,dt);
+  if(climb)mesh.position.y+=climb.offset;
+  footwork(playerBody.rig,playerFitted,walking?p:null,animator.strideCycle,dt,climb);
   const listening=interaction?.speaker;
   const looking=walking && !p.move && !sim.ending && !fitting &&
     !phone?.open && !phoneHand?.amount && !sim.shopping.payment && !pizzaShift?.gesture &&

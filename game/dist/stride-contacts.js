@@ -4,6 +4,7 @@ import {restingFoot} from './street-stance.js';
 import {Vector3} from './vendor/three.module.min.js';
 import {qmul,qaxis,qinv,qrot} from './body.js';
 import {limbFit} from './limb-fit.js';
+import {treadLevel} from './stair-flight.js';
 import {shoeHeight} from './personal-gait.js';
 
 const X=[1,0,0], Y=[0,1,0];
@@ -141,9 +142,48 @@ function finish(l,p,time,first){
   return toe;
 }
 
+// Plant alternate feet at the centres of consecutive treads. The swing
+// rises before translating uphill and stays high over a descending edge.
+// Use the actual toe and heel extents to keep the sole clear of the riser.
+function climbTarget(rig,p,l,climb,walking){
+  const {dir,cycle,u,index,angle,run,rise}=climb;
+  const time=cycle+(l.sign<0?.5:0);
+  const phase=(time-Math.floor(time))*2;
+  const from=u-dir*(phase-.5),to=from+2*dir;
+  const t=Math.max(0,phase-1),up=rise*dir>0;
+  const f=up?ease((t-.19)/.81):ease(t/.81);
+  const foot=mix(from,to,f),yaw=angle+(dir>0?0:Math.PI);
+  const toe=rig.shoeRoll?.[24]??.202*rig.stride,heel=rig.shoeRoll?.[0]??.072*rig.stride;
+  const centre=(toe-heel)*.5;
+  const setback=up?Math.max(centre,toe-run*.5+.047):Math.min(centre,run*.5-heel-.043);
+  const delta=foot-index;
+  // Bring the free foot alongside the planted one over the nosing on a stop.
+  const across=delta*rise<0 ? ease(walking/.75) : ease((walking-.25)/.75);
+  const depth=(index+delta*across-u)*run*dir-setback;
+  const y0=treadLevel(climb,from),y1=treadLevel(climb,to);
+  const y=p.y+walking*(mix(y0,y1,ease(t))-treadLevel(climb,index));
+  const change=Math.abs(y1-y0);
+  const lift=(.048+.117*ease(change/.145)+.182*change)*Math.sin(Math.PI*t)*walking
+    +Math.sin(Math.PI*walking)*.137*ease(Math.abs(delta));
+  // Push up on the toe. On the way down reach for the lower tread
+  // with the heel first. The matching roll keeps the contact point still.
+  const pitch=walking*(up?.351*ease((phase-.625)/.375)*(1-ease(t/.42)):
+    -.119*(phase>.5?ease((phase-1.72)/.28):1-ease(phase/.258)));
+  return {x:p.x+Math.cos(yaw)*l.x+Math.sin(yaw)*depth,
+    z:p.z+Math.cos(yaw)*depth-Math.sin(yaw)*l.x,yaw,y,lift,pitch};
+}
+
+function fitClimb(rig,legs,p,climb,walking){
+  for(const l of legs){
+    const stair=climbTarget(rig,p,l,climb,walking);
+    l.last=move(l.last,stair,climb.weight);
+  }
+}
+
 // Preserve knee flexion on the loaded leg. Lower the pelvis only when
 // the measured hip-to-ankle distance would otherwise straighten the knee.
-function fitSteps(rig,pose,fit,legs,p,shift){
+function fitSteps(rig,pose,fit,legs,p,shift,climb,walking){
+  if(climb)fitClimb(rig,legs,p,climb,ease(walking));
   const c=Math.cos(p.angle),s=Math.sin(p.angle);
   let down=0;
   for(const l of legs){
@@ -151,14 +191,21 @@ function fitSteps(rig,pose,fit,legs,p,shift){
     const x=dx*c-dz*s,z=dx*s+dz*c;
     // At an abrupt reversal the pivot can pass behind the other knee.
     // Release it before either foot crosses the centre line.
-    l.goal=new Vector3(l.sign*Math.max(.042*rig.stride,x*l.sign),shoeHeight(rig,q.pitch)+q.lift+q.y-p.y,z);
+    l.goal=new Vector3(l.sign*Math.max(.042*rig.stride,x*l.sign),shoeHeight(rig,q.pitch)+q.lift+q.y-p.y-(climb?.offset??0),z);
     const hip=fit.frame(l.thigh).p;
     const usable=l.length*l.length-(l.goal.x-hip.x-shift)**2-(l.goal.z-hip.z)**2;
     down=Math.max(down,hip.y-l.goal.y-Math.sqrt(Math.max(.01,usable)));
+    // Flex the loaded knee before weight transfers. If the leg is left
+    // straight until toe-off the first-person eye dips hard on every step.
+    if(climb?.weight){
+      const compression=(climb.dir*climb.rise>0?.074:.086)-.011*Math.cos(Math.PI*2*climb.u);
+      const bent=hip.y-l.length-shoeHeight(rig,0)+compression;
+      down=Math.max(down,bent*climb.weight*ease(walking));
+    }
   }
   if(down || shift){
     const root=rig.bones[rig.index.get('pelvis')].parent;
-    const offset=qrot(qinv(rig.world[root].q),[shift,-Math.min(down,.089*rig.stride),0]);
+    const offset=qrot(qinv(rig.world[root].q),[shift,-Math.min(down,climb ? .178 : .089*rig.stride),0]);
     for(let i=0;i<3;i++)pose.pelvis[i]+=offset[i];
   }
   for(const l of legs){
@@ -173,17 +220,19 @@ function fitSteps(rig,pose,fit,legs,p,shift){
 // This controller belongs to one live player. Neither collision position
 // nor the movement clock is altered by fitting to a particular sidewalk.
 export function createFootwork(floorAt){
-  let body,legs,previous,elapsed=0,first=null;
-  return function step(rig,pose,p,cycle,dt){
+  let body,legs,previous,elapsed=0,first=null,walking=0;
+  return function step(rig,pose,p,cycle,dt,climb){
     if(!p || rig!==body || dt>.18 || (previous && distance(previous,p)>1.51)){
-      body=rig;previous=null;legs=null;first=null;
+      body=rig;previous=null;legs=null;first=null;walking=0;
     }
     if(!p)return;
     if(!legs)legs=[leg(rig,1),leg(rig,-1)];
     const last=previous,still=p.speed<=PIVOT_SPEED;
+    walking=last?clip(walking+(still?-1:1)*dt*5.5,0,1):still?0:1;
     previous={x:p.x,z:p.z,y:p.y,angle:p.angle,speed:p.speed};
     if(!last || (still && last.speed<=PIVOT_SPEED && first===null)){
       for(const l of legs)l.last=mark(l,p);
+      if(climb)fitSteps(rig,pose,limbFit(rig,pose),legs,p,0,climb,walking);
       return;
     }
     // A new acceleration can interrupt the closing step, including on
@@ -215,7 +264,7 @@ export function createFootwork(floorAt){
         shift-=l.sign*.024*Math.sin(Math.PI*u)*rig.stride;
       }
     }
-    fitSteps(rig,pose,fit,legs,p,shift);
+    fitSteps(rig,pose,fit,legs,p,shift,climb,walking);
     if(first!==null && elapsed>=first+Math.max(legs[0].span,legs[1].span))first=null;
   };
 }

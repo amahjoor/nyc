@@ -389,7 +389,14 @@ export function createAnimator(motion) {
         if(!jump.departure && clock>dt)jump.departure=motion.blend(pose,pose,0,motion.newPose());
         stride=jump.landing;
       }
-      else stride+=dt*clamp(cadence,0,2.65);
+      else if(s.climb?.weight && speed>PIVOT_SPEED && !jump){
+        // Counter-swing the shoulders with the loaded foot. Acquire the
+        // phase gradually when stepping onto the first tread.
+        const {run,cycle,weight}=s.climb;
+        stride+=dt*clamp(cadence+(speed/(2*run)-cadence)*weight,0,2.65);
+        const miss=cycle-stride;
+        stride+=weight*clamp(miss-Math.round(miss),-dt*1.26,dt*1.26);
+      }else stride+=dt*clamp(cadence,0,2.65);
       const phase = stride % 1;
       motion.sample(low[0]==='walk'?walkClip(s.walkStyle):low[0], phase * lowLength, a);
       if (high !== low) { motion.sample(high[0], phase * highLength, b); motion.blend(a, b, t, a); }
@@ -413,6 +420,11 @@ export function createAnimator(motion) {
       if (Math.abs(bank) + Math.abs(pitch) + Math.abs(gaze) > .001) {
         turnJoint(waist, qmul(qaxis(AXES.y, gaze * .45), qmul(qaxis(AXES.z, bank), qaxis(AXES.x, pitch))));
         turnJoint(neck, qmul(qaxis(AXES.y, gaze * .55), qmul(qaxis(AXES.z, -.45 * bank), qaxis(AXES.x, -.40 * pitch))));
+      }
+      if(s.climb?.weight && !jump){
+        const uphill=s.climb.rise*s.climb.dir>0,w=s.climb.weight*swing;
+        turnJoint(waist,qaxis(AXES.x,w*(uphill?.128:.056)));
+        turnJoint(neck,qaxis(AXES.x,w*(uphill?-.044:.145)));
       }
       if(jump?.departure && jump.since<0)motion.blend(jump.departure,pose,jumpBlend(jump),pose);
       // In the air: a jump's hang, and past a second of it, a fall.

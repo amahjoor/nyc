@@ -2,6 +2,7 @@ import { payFor, paymentMethod } from './money.js';
 import { FARE, GATE_Z, PLATFORM_EDGE, TRACK_FLOOR, platformTrainOffset, trackStrike, clockTime, createSubwayJourney, fareStation } from './subway-service.js';
 import { JOIN, HALL, LIFT_TRAVEL, localFloor, localPoint, worldPoint, stationFrame, platformFlight, platformAt, streetPassage, passage, cabinCamera, trainLeg, turnBetween, clamp } from './subway-space.js';
 import {entranceFlight,raisedFollowDistance} from './subway-entrance.js';
+import {climbStride} from './stair-flight.js';
 import { boardingSeat } from './subway-sitting.js';
 import { takeTransitSeat, rideSeated } from './transit-seat.js';
 import { createSubwayRiders } from './subway-riders.js';
@@ -245,6 +246,10 @@ export function createSubwayVisit(table,entrance,now,{$,interaction,sim,pay,exit
   }
   return {
     journey:j,actors:riders.visible,stairs,walk,draw,interact,cameraReach,seatAction,
+    climb(){
+      const flight=stairs();
+      return flight && climbStride(flight,sim.player);
+    },
     cabinEye:(yaw,pitch,eye)=>j.aboard?cabinCamera(j,carFrame,yaw,pitch,eye):null,
     get cabin(){return platformFrame.portal.kind!==0?platformFrame.portal:null;},
     get belowStreet(){

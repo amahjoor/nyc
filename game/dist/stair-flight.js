@@ -24,3 +24,12 @@ export function stairSpeed(flight,speed){
   const rate=clamp(3.36+(speed-1.85)*.57,2.82,5.26);
   return speed+flight.weight*(Math.min(speed,flight.run*rate)-speed);
 }
+
+// Reverse the lead leg and slope together when walking out of the
+// station. A turn across the steps releases the forward stride.
+export function climbStride(flight,p){
+  const c=Math.cos(p.angle-flight.angle),dir=c<0?-1:1;
+  const w=clamp((Math.abs(c)-.54)/.37,0,1);
+  return {...flight,dir,weight:flight.weight*w*w*(3-2*w),
+    cycle:(flight.u*dir+.5)*.5};
+}

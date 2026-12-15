@@ -15,6 +15,7 @@ import { limbFit } from '../dist/limb-fit.js';
 import {hipClearance,settlePlayer} from '../dist/player-rest.js';
 import {createPlayerAttention} from '../dist/player-attention.js';
 import { makeRoom, passingCue, fitBrace } from '../dist/street-balance.js';
+import {climbStride,stairFlight} from '../dist/stair-flight.js';
 import {createFootwork} from '../dist/stride-contacts.js';
 import { GRAVITY, JUMP_SPEED, stepGroundStride, receiveImpulse, stepImpulse, beginDrop } from '../dist/character-physics.js';
 import { designOf, castGait } from '../dist/human-cast.js';
@@ -136,17 +137,17 @@ function contact({rig,pieces},id,speed,phase) {
   const pose=streetStance(rig,fitPose(motion,rig,motion.sample(id,t)),t,speed);
   return measureShoe({rig,pieces},pose);
 }
-function vertexHeight(rig,world,piece,i) {
+function vertexPosition(rig,world,piece,i,axis=1) {
   const point=piece.position.subarray(i*3,i*3+3);
-  let height=0;
+  let coord=0;
   for(let k=i*4;k<i*4+4;k++) {
     const weight=piece.skinWeight[k];
     if(!weight)continue;
     const j=piece.skinIndex[k], bind=rig.bind[j], b=world[j];
     const offset=point.map((v,a)=>v-bind.p[a]);
-    height+=weight*(b.p[1]+qrot(qmul(b.q,qinv(bind.q)),offset)[1]);
+    coord+=weight*(b.p[axis]+qrot(qmul(b.q,qinv(bind.q)),offset)[axis]);
   }
-  return height;
+  return coord;
 }
 function measureShoe({rig,pieces},pose,side=1) {
   const world=restWorld(rig.bones.map((bone,i)=>({...bone,
@@ -155,7 +156,7 @@ function measureShoe({rig,pieces},pose,side=1) {
   for(const shoe of pieces.filter(p=>p.kind==='shoes'||p.kind==='trim'))for(let i=0;i<shoe.position.length/3;i++) {
     const point=shoe.position.subarray(i*3,i*3+3);
     if(side*point[0]<0 || point[1]>.18)continue;
-    sole=Math.min(sole,vertexHeight(rig,world,shoe,i));
+    sole=Math.min(sole,vertexPosition(rig,world,shoe,i));
   }
   return {sole,z:world[rig.index.get(side>0?'ball_l':'ball_r')].p[2]};
 }
@@ -464,7 +465,7 @@ test('the visible hands and feet find support through a fall, a pause and the pu
             const world=rig.bones.map((b,i)=>{const {q,p}=frame(i);return {q,p:p.toArray()};});
             for(const vertices of palms){
               let min=Infinity;
-              for(const i of vertices)min=Math.min(min,vertexHeight(rig,world,skin,i));
+              for(const i of vertices)min=Math.min(min,vertexPosition(rig,world,skin,i));
               assert.ok(min>-.008 && min<.022,'palm support '+min);
             }
           }
@@ -553,6 +554,52 @@ function walkTrace(rig,pacing,dt,samples,floorAt){
   }
   return trace;
 }
+
+test('climbing both ways plants alternate soles on the treads and keeps the head level above the incline',async()=>{
+  // Test a short stride, trainers and raised soles on the narrow flight,
+  // then the wider platform steps. Measure each skinned vertex against the
+  // tread below it, including toes hanging over an edge into the next step.
+  for(const [id,run,rate,fps] of [[0,.318,3.36,24],[9,.318,3.36,60],[23,.318,5.26,30],[26,.42,5.26,120]]){
+    const d=outfit(designOf(id,human));
+    await human.ready(d.wear);
+    const {rig,pieces}=human.build(d,{detail:'near'});
+    const soles=pieces.filter(p=>p.kind==='shoes'||p.kind==='trim');
+    assert.ok(soles.length);
+    for(const dir of [1,-1]){
+      const animator=createAnimator(motion),feet=createFootwork(),rise=run===.42?-.16:.165;
+      const angle=.971,dt=1/fps,speed=run*rate;
+      const p={angle:angle+(dir<0?Math.PI:0),speed,velocityX:dir*speed*Math.sin(angle),velocityZ:dir*speed*Math.cos(angle)};
+      const steps=new Set(),heights=[];
+      // Leave one tread to acquire the walk cycle from idle.
+      for(let i=-Math.floor(fps/rate);i*dt*rate<8;i++){
+        const u=5+dir*(i*dt*rate-4);
+        const stair=stairFlight(u,run,rise,10,angle);
+        const climb=climbStride(stair,p);
+        p.x=u*run*Math.sin(angle);p.z=u*run*Math.cos(angle);p.y=stair.index*rise;
+        const frame=animator.update(dt,{speed,strideScale:rig.stride,strideEffort:p,grounded:true,jump:true,climb});
+        const pose=streetStance(rig,fitPose(motion,rig,frame),i*dt,speed);
+        feet(rig,pose,p,animator.strideCycle,dt,climb);
+        if(i<0)continue;
+        const world=restWorld(rig.bones.map((bone,i)=>({...bone,t:i===motion.pelvis?pose.pelvis:bone.t,q:pose.q[i]})));
+        heights.push(world[rig.index.get('Head')].p[1]);
+        assert.equal(stair.index*rise,p.y);
+        if(i%Math.max(1,Math.floor(fps/18)))continue;
+        let low=Infinity,contact=Infinity;
+        for(const shoe of soles)for(let j=0;j<shoe.position.length/3;j++){
+          if(shoe.position[3*j+1]>.168)continue;
+          const step=Math.floor(u+dir*vertexPosition(rig,world,shoe,j,2)/run+.5);
+          const gap=vertexPosition(rig,world,shoe,j,1)+p.y+climb.offset-step*rise;
+          low=Math.min(low,gap);
+          if((shoe.position[3*j]>0)===(stair.index%2===0) && step===stair.index)contact=Math.min(contact,gap);
+        }
+        assert.ok(low>-.012 && contact<.01,[id,dir,u,low,contact].join(' '));
+        steps.add(stair.index);
+      }
+      assert.ok(steps.size>=8);
+      assert.ok(Math.max(...heights)-Math.min(...heights)<.042,[id,dir,Math.min(...heights),Math.max(...heights)].join(' '));
+    }
+  }
+});
 
 test('push off a planted foot and close to the idle marks one foot at a time',async()=>{
   const d=outfit({});
