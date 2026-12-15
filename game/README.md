@@ -1,5 +1,7 @@
 # Concrete Jungle
 
+[Walk down Mercer Street](docs/city-rendering.md) for in-game screenshots, a route through the shops, and a guide to what comes from the city survey.
+
 A playable browser prototype spanning **all five boroughs of New York City**. The complete city index contains 1,083,529 buildings from NYC OTI’s actual 2014 survey. Coarse geometry renders the citywide overview; detailed buildings, collision footprints, streets and aerial images stream around the player.
 
 The city's shapes are surveyed. How they look is drawn: every wall is dressed as a New York building type, streets are asphalt and concrete inside their mapped kerb lines, street trees stand where the city's census counted them, and the whole scene is lit by a sun, moon and sky that follow a real July day and night. [What is measured and what is drawn](#what-is-measured-and-what-is-drawn) lists which is which.

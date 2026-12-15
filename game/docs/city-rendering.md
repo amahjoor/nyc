@@ -1,0 +1,54 @@
+# A walk down Mercer Street
+
+![Third-person view from outside the salon on Mercer Street](city-view/mercer.jpg)
+
+**Try it in the web game.** Run `npm run dev` from `game/` and open [the local game](http://localhost:5173) with WebGL 2 and hardware acceleration. Exploring requires internet access for the city's streamed buildings. Select **Explore New York**, search for **Mercer Street** under **Where to?**, and choose **Spawn here**. Try midday while the shops are open.
+
+The screenshots on this page come from the game renderer. The Mercer frame has its HUD hidden. Mercer Street and Times Square use the normal third-person camera. Other frames use a first-person view or a closer camera to show the models. The scenes were recorded at different stages of development. Traffic and people keep moving, so the same spot can look different on your visit. The game can lower graphics quality automatically on slow frames.
+
+## Look through the windows
+
+Find the green sign for **Chapter Books** beside **East Coffee**. Walk parallel to the glass, then push through an open shop's door with **WASD**. Notice the change in the sightline between the people at the counter and the shelves behind them. On the way out, watch the door swing toward the street. Press **V** to change perspective.
+
+| In the salon | In a diner |
+| --- | --- |
+| ![Stylist and customer reflected in a framed mirror](city-view/salon.jpg) | ![Red booths and chrome counter stools facing a checkerboard aisle](city-view/waverly.jpg) |
+| A close camera shows the customer, the stylist and the opposite wall in the glass. | A view from inside the game's take on Waverly Diner. |
+
+Nearby rooms use solid floors, fitted furniture and the same occupants on both sides of the door. Farther away, a window shader traces simpler 3D models of the displays as you move. Those models are for viewing from outside. A walk-in room also needs a supported business type and enough space behind the frontage. The [storefront survey](storefronts.md) lists the trades and how much their floor plans vary.
+
+## Follow the street
+
+![Two pedestrians walking together past the Mercer shops](city-view/friends.jpg)
+
+A tracking camera follows a pair from the game’s crowd. Watch pairs make room for a passerby, narrow to single file and regroup when there’s space. Try jogging past, stopping and turning around. Watch the player's hands and weight shift after the stop. [More about people, clothing and motion](people.md).
+
+Walk up to an available Citi Bike or car and press **F**. Press **V** in the car for the driver's view. The rain scene below uses a staged drive. For the other view, choose **Midtown / Times Square** and look up Broadway at dusk.
+
+| A rainy turn in SoHo | Times Square at dusk |
+| --- | --- |
+| ![Rain on the windshield and the street in the rearview mirror](city-view/rain.jpg) | ![Player on the sidewalk beside a scaffold with glowing billboards beyond](city-view/times-square.jpg) |
+
+## Go upstairs
+
+At an open hotel with a fitted lobby, approach reception and press **E**. Choose a floor and pay for a night with in-game money. The key lasts 24 game hours. Find the elevator and press **E** again. Look out from the room, then take the lift down and compare the street from ground level.
+
+![Art Deco guest room above the Theater District](city-view/edison.jpg)
+
+The game matches [hotel floor counts](hotel-floors.md) to city data where possible and estimates the others. The room above is an original layout in the game's Hotel Edison. To compare apartments, open **↑ → Homes** and [tour a home](homes-and-autos.md).
+
+## What comes from the city
+
+The building survey supplies the city's shapes. The game fits facade details, shopfronts, lights and furniture to those shapes. The eight [Mercer Street tenants](../dist/mercer.js) are fictional and use the same rules for visits and opening hours as other shops. Store layouts, merchandise, staff and guest rooms are game designs.
+
+## Reproduce the checks
+
+Run these commands from `game/`.
+
+```sh
+node scripts/storefront-survey.mjs --check
+node scripts/traffic-survey.mjs --check --kerbs
+node --test tests/window-models.test.js tests/salon-reflection.test.js tests/walking-pairs.test.js tests/street-stance.test.js tests/bike-lanes.test.js tests/bikes.test.js tests/roof-tanks.test.js
+```
+
+The surveys check the bundled data and sampled routes. The tests exercise model placement, mirror projection, movement and visibility. For frame pacing, play the route in a hardware-accelerated browser on the target device. The stills cannot tell you how smoothly it runs.
