@@ -148,7 +148,9 @@ export function bakehouse(r){
   };
   // Keep the oven doors and the working strip across the rear line
   // clear even when the chair nearest the oven has a customer.
-  const tableEnd=sideBar?end:b-.864;
+  // Across the back wall guests cross from the till to the pickup
+  // shelf along the last row. Leave shoulder room behind the chair.
+  const tableEnd=sideBar?end:b-1.231;
   const tableSide=-sign;
   const minWidth=sideBar?(fountain?5.51:4.807):4.356;
   if(w>minWidth){

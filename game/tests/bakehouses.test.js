@@ -55,6 +55,9 @@ test('bakeries, bagel shops, doughnut counters and parlours keep accessible case
       assert.ok(route.pickup.every(q=>gap(p,q.customer)>.93),id);
       assert.ok(r.staff.every(s=>gap(p,s)>.79) && r.seats.every(s=>gap(p,s)>1.08),id);
     }
+    if(!r.finish.bar.sideBar){
+      for(const seat of r.seats)assert.ok(r.finish.bar.b-seat.b>1.57,id+' cross aisle');
+    }
     const base=r.things.find(t=>t.counter==='pastry');
     const glass=r.things.find(t=>t.shape==='showcase');
     assert.ok(base&&glass&&r.things.some(t=>t.shape==='breadrack'),id);
