@@ -10,7 +10,7 @@ import {sheetSeats} from '../dist/seating.js';
 const read=path=>readFileSync(new URL('../dist/'+path,import.meta.url));
 const binary=name=>Uint8Array.from(read(name)).buffer;
 
-export function handProbe(){
+export function handProbe(clip='seatChair'){
   const meta=JSON.parse(read('motion.json'));
   const motion=writeMovements(createMotion(meta,new Int16Array(binary('motion.bin'))));
   const human=createHuman(JSON.parse(read('human/human.json')),binary('human/body.bin'),
@@ -24,7 +24,7 @@ export function handProbe(){
     }
     // Skin the hand vertices with the same four bind weights as the GPU.
     return (time,transform,fit,visit)=>{
-      const pose=fitPose(motion,rig,motion.sample('seatChair',time),{q:[],pelvis:[0,0,0]},sheetSeats.seatChair);
+      const pose=fitPose(motion,rig,motion.sample(clip,time),{q:[],pelvis:[0,0,0]},sheetSeats[clip]);
       fit(rig,pose);
       const world=restWorld(rig.bones.map((bone,i)=>({...bone,t:i===motion.pelvis?pose.pelvis:bone.t,q:pose.q[i]})));
       const turns=world.map((b,j)=>qmul(b.q,qinv(rig.bind[j].q)));

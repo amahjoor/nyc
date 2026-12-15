@@ -224,6 +224,12 @@ function digitChain(rig,rotations,side,name){
   return {joints,tip:p.map((v,j)=>v+.74*tip[j])};
 }
 
+export function pointingOffset(rig,side){
+  const rotations=fingerPose(rig,'point',side),saved=cache.get(rig),key='pointing_'+side;
+  if(!saved.has(key))saved.set(key,digitChain(rig,rotations,side,'index').tip);
+  return saved.get(key);
+}
+
 export function pinchOffset(rig,side='l'){
   const rotations=fingerPose(rig,'pinch',side),saved=cache.get(rig),key='contact_'+side;
   if(!saved.has(key)){

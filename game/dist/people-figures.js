@@ -16,6 +16,7 @@ import {createPhoneChecks,fitStreetPhone} from './street-phone.js';
 import {checkFit} from './fitting-motion.js';
 import {fitTrial} from './trial-motion.js';
 import {fitWheelWork} from './wheel-motion.js';
+import {fitBrowsing} from './browse-motion.js';
 import {fitStockPick} from './stock-motion.js';
 import {fitPianist} from './piano-motion.js';
 import {fitReader} from './reading-motion.js';
@@ -614,6 +615,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
       const exchanging=job?.parcel && !job.turning && !actor.escape && !reaction && distance<NEAR;
       const examine=job?.exhibit && job.actor===actor && !job.turning && !actor.escape && !reaction && distance<NEAR;
       const parcel=carry?.startsWith('parcel-') && entry.rig && !reaction && distance<NEAR;
+      const browsing=!reaction && !carry && distance<NEAR && !actor?.escape && actor?.visit?.browse?.inspection;
       const shelf=job?.shelf && job.actor===actor && clip==='pickUp' && !actor.escape && !reaction && distance<NEAR;
       const fitting=job?.fitting && !reaction && !actor.escape && distance<NEAR &&
         (job.actor===actor && carry==='shoebox' || job.fitting.person===actor && actor.sitting && sheetSeats[clip]);
@@ -644,7 +646,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
         entry.rig && !reaction && (!carry || vessel) && distance<NEAR;
       const words=to.speech && actor && speechPose?.(actor);
       const company=clip==='walk' && distance<10?walkingCompany(actor):null;
-      const social=actor && distance<10 && entry.rig && !reaction && !working && !cutting &&
+      const social=actor && distance<10 && entry.rig && !reaction && !working && !cutting && !browsing &&
         !customer && !trial && !fitting && !exchanging && !examine && !playing && !arranging && !keying && !pressing && !seatedTask && !manicure && !hands && !soccerGrip && !actor.escape && (clip==='idle' || sheetSeats[clip] || company)?
         conversation.cue(actor,member,room,words,speechPartner?.(actor),company):null;
       const limp=!reaction && actor?.limp && entry.rig && distance<36 && !actor.sitting ? actor.limp : 0;
@@ -657,11 +659,11 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
       const release=actor && entry.rig && cups.recovering(actor,dailyTime);
       const free=social && !book && cover<0 && (!carry || vessel);
       const passing=entry.rig && !book && !reaction && distance<12 && cover<0 && (!carry || vessel) && actor?.nearPass;
-      const check=entry.rig && !book && distance<NEAR && !reaction && !carry && !hurt && cover<0 && fallCount<capacity &&
+      const check=entry.rig && !browsing && !book && distance<NEAR && !reaction && !carry && !hurt && cover<0 && fallCount<capacity &&
         phoneCheck(actor,look,clip,dailyTime,room,free || actor?.escape || from && fade>0 && !gaits.has(from));
       let hatOffset=null,sip=0,drink=null,gripPose=null,bite=null,lightXZ=0,lightY=0;
-      if((ride || reaction?.fall || reaction?.brace || working || trial || fitting || playing || repair || arranging || keying || pressing || shelf || examine || exchanging || cutting || customer || seatedTask || eating || delivery || wine || manicure || soccerGrip || hands) && entry.rig && fallCount<capacity){
-        const base=motion.sample(reaction?.fall?reaction.clip:reaction?.brace || working && prep.stage!=='carry' || trial || shelf || examine || exchanging || cutting || delivery || wine && !job.point?'idle':clip,reaction?.fall?reaction.time:time,fallSample);
+      if((ride || reaction?.fall || reaction?.brace || working || trial || fitting || playing || repair || arranging || keying || pressing || browsing || shelf || examine || exchanging || cutting || customer || seatedTask || eating || delivery || wine || manicure || soccerGrip || hands) && entry.rig && fallCount<capacity){
+        const base=motion.sample(reaction?.fall?reaction.clip:reaction?.brace || working && prep.stage!=='carry' || trial || browsing || shelf || examine || exchanging || cutting || delivery || wine && !job.point?'idle':clip,reaction?.fall?reaction.time:time,fallSample);
         if(working && prep.stage==='carry' && from && fade>0){
           motion.blend(base,motion.sample(from==='walk'?'walk':'idle',fromTime,transition),fade,base);
         }
@@ -765,6 +767,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
           }
           carry=null;
         }
+        else if(browsing)fitBrowsing(entry.rig,pose,browsing,matrix,time);
         else if(shelf){
           const pick=fitStockPick(entry.rig,pose,job.shelf,matrix,1-job.time/job.shelf.duration,time);
           if(job.shelf.held)props.add(job.shelf.id,pick.point,heading,pick.rotation);
