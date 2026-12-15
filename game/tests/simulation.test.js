@@ -941,6 +941,61 @@ function lone(sim, edge, back) {
   return car;
 }
 
+test('a stopped queue behind parked cars gets one terrain refresh per car at any fleet offset',()=>{
+  let rise=0,samples=0;
+  const sim=new Simulation(crossing({sampleSurface:()=>{samples++;return {elevation:rise};}}));
+  const edge=edgeInto(sim,[0,400],[0,0]);
+  const cars=Array.from({length:24},(_,i)=>sim._makeCar('waiting-'+i,'sedan',sim._lanePoint(edge,.1+i/38),edge.angle,edge));
+  sim.cars=[sim._makeCar('parked','sedan',{x:20,z:80},0),...cars];
+  sim.updateGrounding();
+  for(const c of cars)assert.equal(c.y,0);
+  samples=0;rise=.3;
+  for(let i=0;i<24;i++)sim.updateGrounding(true);
+  for(const c of cars)assert.equal(c.y,rise);
+  assert.equal(samples,25*5+24);
+  samples=0;
+  for(let i=0;i<24;i++){
+    for(const car of cars)car.z-=.00005;
+    sim.updateGrounding(true);
+  }
+  assert.equal(samples,25*5+24,'a driver settling at a stop keeps the same refresh interval');
+  rise=2;
+  sim.updateGrounding();
+  for(const c of cars)assert.equal(c.y,rise);
+});
+
+test('rolling wheel samples follow cumulative movement, sharp changes, nearby cars and the player',()=>{
+  const sim=new Simulation(crossing({sampleSurface:(x,z)=>({elevation:z*.04})}));
+  const edge=edgeInto(sim,[0,400],[0,0]);
+  const car=lone(sim,edge,180);
+  Object.assign(sim.player,{x:car.x+23,z:car.z});
+  sim.updateGrounding();
+  let samples=0;
+  for(let i=0;i<60;i++){
+    const last=car.wheelHeights;
+    car.z-=.023;
+    sim.updateGrounding(true);
+    if(car.wheelHeights!==last)samples++;
+    assert.ok(Math.abs(car.z-car._groundContact.z)<.1);
+  }
+  assert.ok(samples>=15 && samples<24);
+  car.angle+=.2;
+  sim.updateGrounding(true);
+  assert.equal(car._groundContact.angle,car.angle);
+  car.z+=130;
+  sim.updateGrounding(true);
+  assert.equal(car._groundContact.z,car.z);
+  for(const occupied of [true,false]){
+    sim.player.standing=occupied?{id:car.id}:null;
+    if(!occupied)Object.assign(sim.player,{x:car.x+7,z:car.z});
+    for(let i=0;i<6;i++){
+      car.z-=.01;
+      sim.updateGrounding(true);
+      assert.equal(car._groundContact.z,car.z);
+    }
+  }
+});
+
 test('wet traffic approaches a moving lead car more gently and keeps a longer buffer',()=>{
   function follow(wetness){
     const sim=new Simulation(crossing()),edge=edgeInto(sim,[0,400],[0,0]);

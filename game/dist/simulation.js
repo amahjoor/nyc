@@ -73,7 +73,8 @@ const PULL_OUT = 2;
 const TRAFFIC_CHECK = .25;
 // Kerbside cars stand still, so only one in this many is re-seated on the ground each step.
 const KERB_GROUNDING_TURNS = 24;
-// Traffic within this distance of the player is set on the road at every step; the rest, every fourth.
+// Sample rolling traffic at least every fourth tick. Close vehicles and
+// appreciable changes of pose in the foreground follow every physics tick.
 const TRAFFIC_GROUNDING_TURNS = 4, TRAFFIC_GROUNDED_WITHIN = 60;
 
 const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
@@ -1078,22 +1079,37 @@ export class Simulation {
     // points establish the support plane while suspension remains visual.
     const due = this._kerbTurn = ((this._kerbTurn || 0) + 1) % KERB_GROUNDING_TURNS;
     const turn = this._trafficTurn = ((this._trafficTurn || 0) + 1) % TRAFFIC_GROUNDING_TURNS;
-    let kerbside = 0, traffic = 0, slot = -1;
+    let kerbside = 0, slot = -1;
     for (const car of this.cars) {
       slot++;
       const occupied = car.controlled || car.id === this.player.vehicleId || car.id === this.player.standing?.id;
       // Kerbside cars take turns, so streaming terrain still reaches each one.
       if (car._kerb && !occupied && Number.isFinite(car.y) && kerbside++ % KERB_GROUNDING_TURNS !== due) continue;
-      // So does traffic too far from the player for a centimetre to show.
-      if (car._edge && !occupied && Number.isFinite(car.y) && traffic++ % TRAFFIC_GROUNDING_TURNS !== turn &&
-          (car.x-this.player.x)**2 + (car.z-this.player.z)**2 > TRAFFIC_GROUNDED_WITHIN**2) continue;
-      // A stopped car at a red light does not need five identical terrain
-      // queries 120 times a second. Keep the staggered refresh for streaming,
-      // and resample immediately for explicit requests or changes of support.
-      const contact = car._groundContact;
-      if (fixedStep && !occupied && !car._kerb && !car.transportId && slot % KERB_GROUNDING_TURNS !== due &&
-          contact && car.x === contact.x && car.z === contact.z && car.angle === contact.angle &&
-          car.y === contact.y && car._edge === contact.edge && car.identity === contact.identity) continue;
+      // A stopped car needs a single scheduled refresh, not two overlapping
+      // schedules. A car whose fleet index differs from its traffic index
+      // could previously miss every refresh at a distant red light.
+      if (fixedStep && !occupied && !car._kerb && !car.transportId) {
+        const patch=car._groundContact;
+        if (patch && car.y===patch.y && car._edge===patch.edge && car.identity===patch.identity) {
+          const travel=(car.x-patch.x)**2+(car.z-patch.z)**2;
+          const yaw=Math.abs(car.angle-patch.angle);
+          // The speed controller eases into a queue asymptotically. Treat
+          // its last millimetres as still while preserving wheel contact
+          // for nearby rolling traffic and all player interactions.
+          const stopped=travel===0 && yaw===0;
+          const settling=car._edge && travel<.005**2 && yaw<.001 &&
+            (car.x-this.player.x)**2+(car.z-this.player.z)**2>14**2;
+          if (stopped || settling) {
+            if (slot % KERB_GROUNDING_TURNS !== due) continue;
+          } else if (car._edge && slot % TRAFFIC_GROUNDING_TURNS !== turn) {
+            const range=(car.x-this.player.x)**2+(car.z-this.player.z)**2;
+            // Measure from the last sample, so small increments accumulate.
+            // A teleport or a large change of heading takes effect at once.
+            if ((range>14**2 && travel<.1**2 && yaw<.008) ||
+                (range>TRAFFIC_GROUNDED_WITHIN**2 && travel<.6**2 && yaw<.08)) continue;
+          }
+        }
+      }
       const sin = Math.sin(car.angle), cos = Math.cos(car.angle);
       // A new or teleported actor has no previous level. Its first sample is
       // ground-only; carrying an old Y could capture an unrelated overpass.
