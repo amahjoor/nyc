@@ -383,3 +383,22 @@ test('the guest pinches the edge of the banknote at the measured spot on the che
     }
   }
 });
+
+test('the first café sip lifts straight from the carrying hand and settles back on the table',()=>{
+  const rig=human.build({height:1.64},{detail:'far'}).rig;
+  const matrix=new Matrix4().makeRotationY(.48).setPosition(77,5.43,-51);
+  for(const x of [-.222,.222])for(const kind of ['drink-iced-coffee','drink-latte','drink-boba']){
+    const vessel=coffeeVessel(kind);
+    const mark=Object.assign(new Vector3(x,.307,.462).applyMatrix4(matrix),{heading:.44,timed:true});
+    const pose=()=>fitPose(motion,rig,motion.sample('seatChair',1.6),undefined,sheetSeats.seatChair);
+    const rhythm={time:53,seed:.62,cupRight:x<0};
+    const carried=fitDrink(rig,pose(),vessel,{...rhythm,seated:true});
+    const cup=phase=>fitTableSip(rig,pose(),vessel,mark,matrix,rhythm,
+      tableSip(mark,53,{sip:4,time:4*(1-phase),fromHand:true}));
+    assert.ok(cup(0).position.distanceTo(carried.position)<.0001);
+    const up=cup(.5149),down=cup(.5151);
+    assert.ok(up.position.distanceTo(down.position)<.0001);
+    assert.ok(up.rotation.angleTo(down.rotation)<.0001);
+    assert.ok(cup(.925).position.applyMatrix4(matrix).distanceTo(mark)<.005);
+  }
+});
