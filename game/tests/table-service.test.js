@@ -131,6 +131,7 @@ test('a sitting: the server is waved over, asks, takes the order, the kitchen co
       tick(60,()=>!view.cleanups.length);
       openTableService(ctx);ui.pick('Ask for the check');
       assert.ok(tick(120,()=>ui.open),'the check comes: '+ticket.phase);
+      assert.match(ticket.hint,/G · Review check/);
       const due=dish.price+(drink?drink.price:0);assert.match(ui.last.opts.message,new RegExp('Total \\$'+due.toFixed(2).replace('.','\\.')));
       ui.pick('Pay with a 20% tip');
       assert.ok(Math.abs(sim.cash-(500-due*1.2))<.011);assert.deepEqual(sales,[due]);
@@ -315,6 +316,7 @@ test('a server finishes the previous ticket before welcoming a new guest, with o
     try{
       const employee=view.actors.find(a=>room.staff.includes(a.spot)&&a.spot.role==='server')||view.clerk;
       const previous=employee.serviceOwner={};
+      ctx.hours=13;
       const spot=seats()[0];
       sitAt(spot);
       sim.seat.progress=.81;
@@ -338,10 +340,13 @@ test('a server finishes the previous ticket before welcoming a new guest, with o
       assert.ok(!order.items.length && !order.due());
       assert.deepEqual(sales,[]);
       if(kind==='bar')assert.match(ui.last.title,/bartender/);
+      if(room.style==='fine')assert.match(ui.last.opts.message,/Good afternoon/);
+      assert.match(order.hint,/G · Order with/);
       ui.pick('I need a few minutes');
       tick(4);
       assert.ok(!ui.open);
       assert.equal(order.stage,'seated');
+      assert.match(order.hint,/G · Call/);
       openTableService(ctx);
       ui.pick('Never mind');
       tick(10);
@@ -451,7 +456,9 @@ test('a second round uses a free place without replacing a half-finished serving
     ui.pick('I am ready');ui.pick('Just something');ui.pick('Glass of red');
     assert.ok(tick(130,()=>order.stage==='dining'),order.phase);
     const [glass]=order.items;
+    assert.match(order.hint,/G · .*check/);
     openTableService(ctx);ui.pick('Take a sip');
+    assert.match(order.hint,/G · Stop drinking/);
     assert.ok(tick(6,()=>!bag.eating));
     const left=glass.remaining;
     openTableService(ctx);ui.pick('Order something else');

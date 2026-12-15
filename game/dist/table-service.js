@@ -25,7 +25,7 @@ export function staffName(view,actor) {
 }
 // How the floor staff of each manner of room talk.
 const VOICES={
-  fine:{hello:p=>`Good evening, and welcome to ${p}. Are you ready to order, or shall I give you a moment?`,drink:'Very good. And to drink?',
+  fine:{hello:(p,h)=>`Good ${h>=5&&h<12?'morning':h>=12&&h<17?'afternoon':'evening'}, and welcome to ${p}. Are you ready to order, or shall I give you a moment?`,drink:'Very good. And to drink?',
     pick:d=>`The ${d} is what the kitchen is proudest of.`,sent:'Excellent. I will put that in for you right away.',enjoy:'Enjoy.',check:'Here is your check. No rush at all.'},
   diner:{hello:p=>`Hey there, welcome to ${p}. You know what you want, or you need a minute?`,drink:'You got it. Anything to drink with that?',
     pick:d=>`Can't go wrong with the ${d}. Comes out fast, too.`,sent:'Coming right up.',enjoy:'Enjoy, hon.',check:'Here you go. Pay whenever you are ready.'},
@@ -70,7 +70,7 @@ export function waitsTables(view) {
 // The live seat object changes on every sit, even on returning to the
 // same physical chair. Cancelling or declining a greeting must stick.
 const welcomes=new WeakMap();
-function noticeGuest({sim,sale}){
+function noticeGuest({sim,sale,hours}){
   const {seat,shopping:bag,doorway:view,player}=sim;
   if(!seat||seat.leaving||(seat.progress??1)<1||!bag||bag.order||bag.eating||bag.payment||
       !view?.plan||!['eat','bar'].includes(view.plan.kind)||sim.room?.place.id!==view.plan.place.id||
@@ -88,18 +88,29 @@ function noticeGuest({sim,sale}){
   visit.after=sim.elapsed+.75;
   const table=visit.table;
   if(view.claims?.has(table)||view.cleanups?.some(job=>job.table===table))return;
-  callServer(sim,view,{sale,automatic:true});
+  callServer(sim,view,{sale,hours,automatic:true});
 }
 
 /** Join the staff queue, whether noticed on arrival or calling manually. */
-export function callServer(sim,view,{sale,automatic=false}={}) {
+export function callServer(sim,view,{sale,hours,automatic=false}={}) {
   const bag=sim.shopping, room=view?.plan, table=diningTable(sim,view);
   if(!table || !waitsTables(view) || bag.order || bag.eating || sim.player.armed || sim.room?.place.id!==room.place.id)return false;
   if(view.claims.has(table) && view.claims.get(table)!==bag){sim._say('This table is still being cleared.');return false;}
   if(view.cleanups?.some(job=>job.table===table)){sim._say('This table is still being cleared.');return false;}
   const voice=voiceOf(room), place=room.place;
   const o={dineIn:true,shop:place.id,room,view,person:sim.player,table,sale,items:[],stage:'hailed',phase:'Waving your server over',
-    ready:false,label:'your table',price:0,talk:null,reply:null,wish:null,paid:false,tip:0};
+    ready:false,label:'your table',price:0,talk:null,reply:null,wish:null,paid:false,tip:0,
+    get hint(){
+      if(!sim.seat || sim.seat.leaving || this.paid)return this.phase;
+      if(this.talk?.kind==='check')return 'G · Review check   '+money(this.due());
+      if(this.talk)return 'G · Order with '+staffName(view,this.talk.server);
+      if(bag.eating)return 'G · Stop '+(bag.eating.drink?'drinking':'eating');
+      if(this.stage==='seated')return table.bar?'G · Call bartender':'G · Call server';
+      if(this.stage==='dining')return this.items.some(d=>d.state==='table')?
+        'G · '+(table.bar?'Drinks, food & tab':'Food, drinks & check'):'G · Order more or pay';
+      if(this.stage==='fired' && this.items.some(d=>d.state==='table'))return 'G · Table service   '+this.phase;
+      return this.phase;
+    }};
   if(automatic)o.phase=table.bar?'Waiting at the bar':'You’re seated';
   welcomes.set(sim.seat,{seen:true});
   view.claims.set(table,o);
@@ -231,7 +242,7 @@ export function callServer(sim,view,{sale,automatic=false}={}) {
     const voice=voiceOf(room);
     let server=yield* come('Your server is on the way');
     if(!server)return;
-    say(server,voice.hello(room.name),6);
+    say(server,voice.hello(room.name,hours),6);
     for(;;){
       const reply=yield* listen(server,'greeting',staffName(view,server)+' is waiting for your order');
       if(reply?.items?.length){yield* round(server,reply.items);break;}
@@ -509,7 +520,7 @@ export function openTableService(ctx) {
   if(o || !table || !waitsTables(view))return false;
   if(bag.eating){sim._say('Finish your '+(bag.eating.drink?'drink':'food')+' first.');return true;}
   if(sim.player.armed){sim._say('Nobody is coming over while that is out.');return true;}
-  if(callServer(sim,view,{sale:ctx.sale}))sim._say(table.bar?'You catch the bartender’s eye.':'You catch your server’s eye.',3);
+  if(callServer(sim,view,{sale:ctx.sale,hours:ctx.hours}))sim._say(table.bar?'You catch the bartender’s eye.':'You catch your server’s eye.',3);
   return true;
 }
 /** Each frame: when the server reaches the table and speaks, the choices open by themselves. */

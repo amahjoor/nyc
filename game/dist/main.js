@@ -1168,7 +1168,7 @@ function action(name,event) {
   if(name==='shop'&&sim.room) {
     if(sim.room.place.kind==='library' && streetControls() && interaction.openLibrary(sim))return;
     if(concertHere()?.request(sim,interaction))return;
-    if(openFoodCounter({$,sim,interaction,work,sale:(place,amount,tender)=>work.sale(place,amount,tender),save:saveProgress}))return;
+    if(openFoodCounter({$,sim,interaction,work,hours:gfx.hours,sale:(place,amount,tender)=>work.sale(place,amount,tender),save:saveProgress}))return;
     // Indoors, at the counter: what the place sells.
     const menu=menuFor(sim.room.place);
     const boutique=menu.some(item=>item.sku);
@@ -3138,7 +3138,7 @@ function syncScene(dt,controls,fieldApproach) {
       const gunfire=roomUnderFire(view,sim.elapsed);
       if(gunfire && sim.shopping.order?.view===view)sim.shopping.cancelOrder();
       else stepCounterOrder(sim,view,dt);
-      if(!gunfire && view===sim.doorway && !interaction?.open && !phone?.open)promptTableService({$,sim,interaction,work,sale:(place,amount,tender)=>work.sale(place,amount,tender),save:saveProgress});
+      if(!gunfire && view===sim.doorway && !interaction?.open && !phone?.open)promptTableService({$,sim,interaction,work,hours:gfx.hours,sale:(place,amount,tender)=>work.sale(place,amount,tender),save:saveProgress});
       if(gunfire || !interaction?.open)updateClerk(view,sim,yaw,eyeView?headPitch:0,dt,work,{
         outside:actor=>crowd.fleeOntoStreet(actor),palm:actor=>crowd.palm(actor),firstPerson:eyeView,
         playerHand:()=>{
@@ -4464,7 +4464,7 @@ function frame(now) {
       else if(phase==='startled')hint='The clerk raises their hands';
       else if(phase==='opening')hint='The clerk is opening the drawer';
       else if(phase==='offered')hint='The clerk is holding out the cash';
-      else if(!phase && !sim.player.armed && sim.shopping.order)hint=sim.shopping.order.phase;
+      else if(!phase && !sim.player.armed && sim.shopping.order)hint=sim.shopping.order.hint??sim.shopping.order.phase;
       else if(!phase && !sim.player.armed && sim.room.grocerySlots && sim.shopping.basket)hint='Unpaid $'+sim.shopping.total(sim.room.place).toFixed(2);
     }
     if(facing && driving){
