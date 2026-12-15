@@ -13,6 +13,7 @@ const windows=Array.from({length:LIMIT},()=>new THREE.Vector4());
 const finishes=new WeakMap();
 const playerRoom={value:-1}, colour=new THREE.Color();
 let count=0;
+const visibleShops={value:0};
 
 export function roomLightAt(x,y,z) {
   for(let i=0;i<count;i++) {
@@ -49,6 +50,7 @@ export function updateHumanLights(rooms,player) {
     windows[count].copy(bounce);
     count++;
   }
+  visibleShops.value=count;
   playerRoom.value=player?roomLightAt(player.x,player.y,player.z):-1;
 }
 
@@ -93,6 +95,128 @@ const gaze=/* glsl */`
   vBind=transformed;
 }
 `;
+
+const roomBounce=/* glsl */`
+    vec4 f=figureFrame[id], l=figureLamps[id], tint=figureTint[id];
+    vec2 tangent=vec2(f.w,-f.z);
+    vec2 delta=P.xz-f.xy;
+    float z=-dot(delta,f.zw), x=dot(delta,tangent)-z*tint.w;
+    float inside=smoothstep(-.16,.48,z)*(1.-smoothstep(l.y,l.y+.26,abs(x)));
+    inside*=1.-smoothstep(l.z,l.z+.24,z);
+    float h=P.y-l.x;
+    vec4 glass=figureWindows[id];
+    vec3 warm=mix(tint.rgb,vec3(1.,.735,.505),.43);
+    float wall=sqrt(glass.w);
+    float lamps=.52+.48*glass.z;
+    float up=smoothstep(-.75,.86,N.y);
+    // Reflected light reaches the dark side of a face. Keep the floor
+    // warm and let pale plaster return more light than dark timber.
+    vec3 indirect=mix(warm,vec3(1.,.91,.85),.42*wall);
+    vec3 light=indirect*lamps*(.126+.116*wall+.089*up)*(.72+.28*smoothstep(.01,1.36,h));
+    vec3 windowColor=mix(vec3(.097,.134,.22),vec3(1.12,1.24,1.41),day);
+    vec3 highlight=vec3(0.);
+    // Use the broad front opening and both glazed returns of corner
+    // premises. The nearest part of a window shapes the soft reflection.
+    for(int k=0;k<3;k++){
+      float span=k==0?l.z:(k==1?glass.x:glass.y);
+      if(span<.5)continue;
+      float a=k==0?clamp(x,-l.y*.68,l.y*.68):(k==1?-1.:1.)*(l.y+.43);
+      float b=k==0?-.72:clamp(z,.24,span-.24);
+      vec2 local=tangent*(a-x+(b-z)*tint.w)-f.zw*(b-z);
+      vec3 ray=vec3(local.x,1.73-h,local.y);
+      float r2=max(.014,dot(ray,ray));
+      vec3 L=ray*inversesqrt(r2);
+      float through=k==0?1./(1.+.15*r2):.81/(1.+.244*r2);
+      float facing=max(.0,dot(N,L));
+      float broad=dot(N,normalize(L+V));
+      float gloss=pow(max(0.,broad),18.+99.*glaze);
+      light+=windowColor*through*(.26+.77*facing+.073*wall);
+      highlight+=windowColor*through*(skyEdge*(.17+.19*hair)+gloss*(.016+.052*skin+.092*hair+.32*glaze));
+    }
+    float row=floor((z-1.5)/3.);
+    for(int j=0;j<2;j++){
+      float b=1.5+3.*(row+float(j));
+      if(b>l.z || b<0.)continue;
+      for(int k=0;k<2;k++){
+        float a=(float(k)-.5)*l.y*.96;
+        vec2 flatRay=tangent*(a-x+(b-z)*tint.w)-f.zw*(b-z);
+        vec3 ray=vec3(flatRay.x,l.w-h,flatRay.y);
+        float r2=max(.01,dot(ray,ray));
+        vec3 L=ray*inversesqrt(r2);
+        float reach=(1.-smoothstep(1.9,3.,abs(b-z)))/(1.+.54*r2);
+        float nl=dot(N,L), wrap=.1+.14*skin;
+        float power=(.21+1.57*L.y*L.y)*reach;
+        light+=warm*lamps*(power*max(0.,(nl+wrap)/(1.+wrap))+.083*reach);
+        float lobe=pow(max(0.,dot(N,normalize(L+V))),mix(14.,58.,skin)+197.*glaze);
+        highlight+=warm*power*(lobe*(.018+.062*skin+.085*hair+.56*glaze)+edge*max(nl,0.)*.084);
+      }
+    }
+    float floorShade=.58+.42*smoothstep(.03,.46,h);
+    vec3 indoor=(albedo*light+highlight)*floorShade*mix(.81,1.,day);
+    outgoingLight=mix(outgoingLight,indoor+(.055-.04*glaze)*min(outgoingLight,vec3(1.)),inside);
+`;
+
+// Prepared food and the person carrying it share the same daylight and
+// pendants. Resolve the centre of the serving in world space, including
+// the camera-relative hand and small crowds spanning adjoining shops.
+const servingVarying='flat varying int vServingRoom;\n';
+const lightUniforms=/* glsl */`
+uniform vec4 figureFrame[${LIMIT}],figureLamps[${LIMIT}],figureTint[${LIMIT}],figureWindows[${LIMIT}];
+`;
+const servingRoom=/* glsl */`
+{
+  vServingRoom=-1;
+  #ifdef USE_INSTANCING
+    vec3 centre=(modelMatrix*instanceMatrix[3]).xyz;
+  #else
+    vec3 centre=modelMatrix[3].xyz;
+  #endif
+  for(int i=0;i<${LIMIT};i++){
+    if(i>=visibleShops)break;
+    vec4 f=figureFrame[i],l=figureLamps[i];
+    vec2 delta=centre.xz-f.xy;
+    float z=-dot(delta,f.zw),x=dot(delta,vec2(f.w,-f.z))-z*figureTint[i].w;
+    if(z>-.22 && z<l.z+.03 && abs(x)<l.y+.08 && centre.y>l.x-.6 && centre.y<l.x+2.85){
+      vServingRoom=i;break;
+    }
+  }
+}
+`;
+
+function bindShopLights(uniforms){
+  uniforms.figureFrame={value:frames};
+  uniforms.figureLamps={value:lamps};
+  uniforms.figureTint={value:paint};
+  uniforms.figureWindows={value:windows};
+  uniforms.figureNight=shared.uNycNight;
+}
+
+export function lightServing(material){
+  const prepare=material.onBeforeCompile,key=material.customProgramCacheKey();
+  material.customProgramCacheKey=()=>key+'-shop';
+  material.onBeforeCompile=(shader,renderer)=>{
+    prepare.call(material,shader,renderer);
+    bindShopLights(shader.uniforms);
+    shader.uniforms.visibleShops=visibleShops;
+    shader.vertexShader=lightUniforms+servingVarying+'uniform int visibleShops;\n'+shader.vertexShader
+      .replace('#include <project_vertex>',servingRoom+'\n#include <project_vertex>');
+    shader.fragmentShader=lightUniforms+servingVarying+'uniform float figureNight;\n'+shader.fragmentShader
+      .replace('#include <opaque_fragment>',`
+        if(vServingRoom>=0){
+          int id=vServingRoom;
+          vec3 N=normal*mat3(viewMatrix);
+          vec3 eye=vViewPosition*mat3(viewMatrix),V=normalize(eye),P=cameraPosition-eye;
+          vec3 albedo=max(vec3(0.),diffuseColor.rgb);
+          float day=1.-figureNight;
+          float grazing=1.-max(0.,dot(N,V)),edge=grazing*grazing;
+          float skyEdge=edge*smoothstep(-.42,.47,N.y);
+          float skin=0.,hair=0.,glaze=vGloss*vGloss;
+          ${roomBounce}
+        }
+        #include <opaque_fragment>`);
+  };
+  return material;
+}
 
 const figureLight=/* glsl */`
 {
@@ -189,63 +313,8 @@ const figureLight=/* glsl */`
   }
   int id=int(vFigure.x);
   if(id>=0) {
-    vec4 f=figureFrame[id], l=figureLamps[id], tint=figureTint[id];
-    vec2 tangent=vec2(f.w,-f.z);
-    vec2 delta=P.xz-f.xy;
-    float z=-dot(delta,f.zw), x=dot(delta,tangent)-z*tint.w;
-    float inside=smoothstep(-.16,.48,z)*(1.-smoothstep(l.y,l.y+.26,abs(x)));
-    inside*=1.-smoothstep(l.z,l.z+.24,z);
-    float h=P.y-l.x;
-    vec4 glass=figureWindows[id];
-    vec3 warm=mix(tint.rgb,vec3(1.,.735,.505),.43);
-    float wall=sqrt(glass.w);
-    float lamps=.52+.48*glass.z;
-    float up=smoothstep(-.75,.86,N.y);
-    // Reflected light reaches the dark side of a face. Keep the floor
-    // warm and let pale plaster return more light than dark timber.
-    vec3 indirect=mix(warm,vec3(1.,.91,.85),.42*wall);
-    vec3 light=indirect*lamps*(.126+.116*wall+.089*up)*(.72+.28*smoothstep(.01,1.36,h));
-    vec3 windowColor=mix(vec3(.097,.134,.22),vec3(1.12,1.24,1.41),day);
-    vec3 highlight=vec3(0.);
-    // Use the broad front opening and both glazed returns of corner
-    // premises. The nearest part of a window shapes the soft reflection.
-    for(int k=0;k<3;k++){
-      float span=k==0?l.z:(k==1?glass.x:glass.y);
-      if(span<.5)continue;
-      float a=k==0?clamp(x,-l.y*.68,l.y*.68):(k==1?-1.:1.)*(l.y+.43);
-      float b=k==0?-.72:clamp(z,.24,span-.24);
-      vec2 local=tangent*(a-x+(b-z)*tint.w)-f.zw*(b-z);
-      vec3 ray=vec3(local.x,1.73-h,local.y);
-      float r2=max(.014,dot(ray,ray));
-      vec3 L=ray*inversesqrt(r2);
-      float through=k==0?1./(1.+.15*r2):.81/(1.+.244*r2);
-      float facing=max(.0,dot(N,L));
-      float broad=dot(N,normalize(L+V));
-      float gloss=pow(max(0.,broad),18.);
-      light+=windowColor*through*(.26+.77*facing+.073*wall);
-      highlight+=windowColor*through*(skyEdge*(.17+.19*hair)+gloss*(.016+.052*skin+.092*hair));
-    }
-    float row=floor((z-1.5)/3.);
-    for(int j=0;j<2;j++){
-      float b=1.5+3.*(row+float(j));
-      if(b>l.z || b<0.)continue;
-      for(int k=0;k<2;k++){
-        float a=(float(k)-.5)*l.y*.96;
-        vec2 flatRay=tangent*(a-x+(b-z)*tint.w)-f.zw*(b-z);
-        vec3 ray=vec3(flatRay.x,l.w-h,flatRay.y);
-        float r2=max(.01,dot(ray,ray));
-        vec3 L=ray*inversesqrt(r2);
-        float reach=(1.-smoothstep(1.9,3.,abs(b-z)))/(1.+.54*r2);
-        float nl=dot(N,L), wrap=.1+.14*skin;
-        float power=(.21+1.57*L.y*L.y)*reach;
-        light+=warm*lamps*(power*max(0.,(nl+wrap)/(1.+wrap))+.083*reach);
-        float lobe=pow(max(0.,dot(N,normalize(L+V))),mix(14.,58.,skin));
-        highlight+=warm*power*(lobe*(.018+.062*skin+.085*hair)+edge*max(nl,0.)*.084);
-      }
-    }
-    float floorShade=.58+.42*smoothstep(.03,.46,h);
-    vec3 indoor=(albedo*light+highlight)*floorShade*mix(.81,1.,day);
-    outgoingLight=mix(outgoingLight,indoor+.055*min(outgoingLight,vec3(1.)),inside);
+    float glaze=0.;
+    ${roomBounce}
   }
   #ifdef SCREEN_LIGHT
     if(vScreen.w>0.) {
@@ -336,11 +405,7 @@ export function lightHuman(material,kind,eyes,hasLids=false,shaded=false,fabric=
   material.onBeforeCompile=function(shader,renderer) {
     compile.call(this,shader,renderer);
     const uniforms=shader.uniforms;
-    uniforms.figureFrame={value:frames};
-    uniforms.figureLamps={value:lamps};
-    uniforms.figureTint={value:paint};
-    uniforms.figureWindows={value:windows};
-    uniforms.figureNight=shared.uNycNight;
+    bindShopLights(uniforms);
     uniforms.figureWet=shared.uNycWet;
     uniforms.figureSun=shared.uNycSunDir;
     uniforms.figureRoom=playerRoom;
@@ -366,7 +431,7 @@ export function lightHuman(material,kind,eyes,hasLids=false,shaded=false,fabric=
       shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvIris=vec2(.0);vBind=position;'+motion)
         .replace('#include <project_vertex>',hem+screenSource+'vOcclusion='+shade+';vFigure='+pick+';\n#include <project_vertex>');
     shader.fragmentShader=varying+`
-      uniform vec4 figureFrame[${LIMIT}],figureLamps[${LIMIT}],figureTint[${LIMIT}],figureWindows[${LIMIT}];
+      ${lightUniforms}
       #define NYC_FIGURE
       vec3 figureSpill=vec3(0.),figureToLamp=vec3(0.,1.,0.);
       uniform float figureNight,figureWet; uniform vec3 figureSun,figureEye;

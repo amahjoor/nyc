@@ -624,6 +624,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
         if(!drinking || side){
           const batch=side?(drinking?'rest-':'set-')+carry:carry;
           props.add(batch,point.set(mark.x,mark.y+placed.height*placed.grip,mark.z),mark.heading);
+          if(room>=0)counterShade(room,point.set(mark.x,mark.y+.023,mark.z),placed.saucer?.075:placed.radius*1.31);
         }
         if(!drinking)carry=null;
       }
@@ -992,6 +993,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
         const grip=drink.gripCentre.applyMatrix4(matrix);
         const setting=actor.serviceOwner?.table && (vessel.saucer || vessel.sideDish || vessel.bottle);
         props.add(setting?'set-'+carry:carry,grip,heading,toolFrame);
+        if(room>=0 && (!drinking || !vessel.saucer))counterShade(room,grip,vessel.radius*1.3);
         if(coffee)cups.follow(actor,tick,dailyTime,grip,toolFrame,entry.rig,gripPose);
       }
       else if(carry && rowFor(clip,carry).carry){

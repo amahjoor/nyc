@@ -47,3 +47,27 @@ test('unloading a corner shop removes both side lights and changes the wall boun
     assert.equal(slots[0].w,pale);
   }finally{updateHumanLights(null,null);}
 });
+
+test('instanced meals and the diners use the same visible rooms, including off the player floor',async()=>{
+  const {carriedItems}=await import('../dist/carried-items.js');
+  const props=carriedItems(3,false,true);
+  try{
+    const {vertexShader,fragmentShader}=ShaderLib.standard;
+    const meal={vertexShader,fragmentShader,uniforms:{}};
+    props.ensure('drink-latte');
+    props.group.getObjectByName('drink-latte').material.onBeforeCompile(meal);
+    const people=shaderFor('crowd').uniforms;
+    for(const name of ['figureFrame','figureLamps','figureTint','figureWindows','figureNight']){
+      assert.equal(meal.uniforms[name].value,people[name].value);
+    }
+    const count=meal.uniforms.visibleShops;
+    const bar={...room,x:8,light:{power:31}};
+    updateHumanLights([{plan:bar,floor:5},{plan:room,floor:1}]);
+    assert.equal(count.value,2);
+    assert.equal(roomLightAt(8,5.8,-4),0);
+    assert.equal(roomLightAt(0,1.71,-3),1);
+    assert.equal(meal.uniforms.figureWindows.value[1].z,1);
+    updateHumanLights(null);
+    assert.equal(count.value,0);
+  }finally{props.dispose();updateHumanLights(null);}
+});

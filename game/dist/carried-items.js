@@ -20,6 +20,7 @@ import { viewHand } from './view-hand.js';
 import { gripForItem } from './hand-poses.js';
 import { groceries,groceryGrip } from './grocery-stock.js';
 import { packageGeometry,packageMaterial } from './grocery-models.js';
+import { lightServing } from './human-light.js';
 import { servingMaterial } from './food-surface.js';
 import { isServing,servingGeometry } from './serving-models.js';
 import { portionBase,portionLevel } from './food-catalog.js';
@@ -125,7 +126,7 @@ export function carriedItems(capacity,foodOnly=false,centreDrinks=false,ready=nu
   // Each held product uses exactly the same shape and print as its shelf facing.
   const printed=packageMaterial(),bottle=packageMaterial(false,'grocery-water'),handMatrix=new THREE.Matrix4();
   let pantry;
-  const crockery=servingMaterial();
+  const crockery=lightServing(servingMaterial());
   let press;
   function ensure(key){
     if(batches[key])return true;
