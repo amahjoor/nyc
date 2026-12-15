@@ -733,7 +733,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
         !eating && !paying && !hurt && cover<0 && !hands && !soccerGrip &&
         seatedRest(actor,dailyTime,distance,check,social);
       if(rest)support.rest=rest;
-      let deviceGaze=null,hatOffset=null,sip=0,drink=null,gripPose=null,bite=null,lightXZ=0,lightY=0;
+      let deviceGaze=null,replySmile=0,hatOffset=null,sip=0,drink=null,gripPose=null,bite=null,lightXZ=0,lightY=0;
       if((ride || reaction?.fall || reaction?.brace || working || trial || fitting || playing || repair || arranging || keying || pressing || browsing || shelf || examine || exchanging || cutting || customer || seatedTask || eating || paying || delivery || notes || receipt || wine || manicure || soccerGrip || hands) && entry.rig && fallCount<capacity){
         const base=motion.sample(reaction?.fall?reaction.clip:reaction?.brace || working && prep.stage!=='carry' || trial || browsing || shelf || examine || exchanging || cutting || delivery || (wine || receipt) && !job.point?'idle':clip,reaction?.fall?reaction.time:time,fallSample);
         if(working && prep.stage==='carry' && from && fade>0){
@@ -915,6 +915,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
         const phone=check && fitStreetPhone(entry.rig,pose,check,scale);
         if(phone){
           deviceGaze=phone.eyes;
+          replySmile=phone.smile;
           // Keep the crowd within the vertex attribute limit. The two
           // spare dye components hold the screen centre to a millimetre
           // and its brightness. Decode in human-light before instancing.
@@ -987,7 +988,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
         // Fright and pain show in the face as a blow does.
         const shaken=!!(reaction||actor?.escape||hurt||actor?.fear?.stage==='act'&&actor.fear.level>=.5);
         const expression=actor && expressions.pose(actor,member,gaze,social,words,focus,shaken,effort);
-        const smile=expression?.smile||0;
+        const smile=(expression?.smile||0)+replySmile;
         faceCode=expression?.code||1;
         if(bite)to.speech.setXYZW(at,.48*bite.open+.064*bite.chew,-.084*bite.open,.054*bite.chew,.068*bite.chew);
         else if(words)to.speech.setXYZW(at,...words);

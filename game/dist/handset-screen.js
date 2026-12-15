@@ -89,7 +89,7 @@ export function streetScreen(canvas,feed){
   rect(305,34,25,13,3,ink);
   rect(115,932,122,5,3,ink);
   for(let column=0;column<2;column++){
-    const {name,incoming,previous,question,reply}=messages[column+(feed?2:0)];
+    const {name,incoming,previous,question,reply,answer}=messages[column+(feed?2:0)];
     c.save();
     c.translate((column+1)*352,0);
     const board=feed?'#273751':'#cbd0da',key=feed?'#4d6180':'#fff';
@@ -128,8 +128,11 @@ export function streetScreen(canvas,feed){
     rect(115,725,122,5,3,ink);
     // Row 307..476 is replaced by this strip after the send press.
     c.translate(0,441);
-    bubble(326,reply,true);
-    line(332,397,'Sent','15px',feed?'#a9b9ce':'#546178','right');
+    bubble(311,reply,true);
+    line(332,382,'Sent','15px',feed?'#a9b9ce':'#546178','right');
+    // The incoming response lives in the same strip as the sent text.
+    // Columns 240..257 hold clear background beside every response.
+    bubble(364,answer);
     rect(15,420,322,46,22,panel);
     line(32,450,'Message','18px',feed?'#b4becb':'#74839a');
     c.restore();

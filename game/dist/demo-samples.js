@@ -67,11 +67,25 @@ export function touchScreen(mesh,capacity){
     shader.fragmentShader='varying vec4 finger;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
       vec2 q=vMapUv;
       ${street?`
-        float y=740.*(1.-q.y);
+        float y=740.*(1.-q.y),dots=0.;
         if(finger.w>1.5){
           float column=floor(finger.w/32.);
           float count=finger.w-2.-column*32.;
           if(count>19.5){
+            float x=q.x*352.;
+            if(y>=360. && y<417. && x<245.){
+              if(count<24.5){
+                // Hide the answer until it arrives. Three small dots
+                // pulse in sequence while the other person is writing.
+                q.x=252./352.;
+                if(count>20.5 && x>=22. && x<73.){
+                  float dotIndex=floor((x-22.)/17.);
+                  float pulse=.5+.5*cos(2.094395*(count-21.-dotIndex));
+                  vec2 d=vec2(x-30.5-17.*dotIndex,y-389.+pulse*3.);
+                  dots=(.33+.61*pulse)*(1.-smoothstep(3.,5.,length(d)));
+                }
+              }else y=max(360.,y-6.*clamp(26.-count,0.,1.));
+            }
             if(y>=307. && y<477.)y+=441.;
           }else if(y>=424. && y<463. && q.x*352.>34.+count*14. && q.x*352.<268.){
             q.x=268./352.;
@@ -86,7 +100,13 @@ export function touchScreen(mesh,capacity){
       `:`
         if(q.y>.063 && q.y<.696)q.y=max(.089,q.y-.325*finger.w);
       `}
-      vec3 col=texture2D(map,q).rgb;
+      ${street?`
+        // Use the glass footprint. A jump to the sent strip would
+        // otherwise sample the last mip along a one-pixel seam.
+        vec2 scale=vec2(1./3.,740./944.);
+        vec3 col=textureGrad(map,q,dFdx(vMapUv)*scale,dFdy(vMapUv)*scale).rgb;
+        col=mix(col,vec3(.097,.423,.576),dots);
+      `:'vec3 col=texture2D(map,q).rgb;'}
       vec2 diff=(vMapUv-finger.xy)*vec2(1.,2.136);
       float contact=length(diff);
       float down=max(-finger.z,0.);

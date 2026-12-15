@@ -28,3 +28,32 @@ test('each chat reveals one letter per tap, then changes to the sent bubble',()=
     assert.equal(line,reply);
   }
 });
+
+test('the reply follows sending, a pause and animated dots, and gets a single delayed smile',()=>{
+  const answers=new Set();
+  for(const [i,{answer,taps,smile,delay}] of messages.entries()){
+    const sent=taps.at(-1).at;
+    const read=age=>typeReply(sent+age,i);
+    const panel=age=>read(age).panel-2-32*(i%2);
+    assert.ok(answer && !answers.has(answer));
+    answers.add(answer);
+    assert.equal(panel(.53),20);
+    const dots=new Set();
+    for(let t=.57;t<delay;t+=1/60){
+      dots.add(Math.floor(panel(t)));
+      assert.equal(read(t).smile,0);
+      assert.equal(read(t).contact,0);
+    }
+    assert.deepEqual(dots,new Set([21,22,23]));
+    assert.ok(panel(delay+.08)>25 && panel(delay+.08)<26);
+    assert.equal(panel(delay+.17),26);
+    assert.equal(read(delay+.165).smile,0);
+    assert.ok(smile>0 && smile<.5);
+    assert.equal(read(delay+.68).smile,smile);
+    for(const age of [delay+2.4,12,720]){
+      assert.equal(read(age).smile,0);
+      assert.equal(read(age).withdraw,1);
+      assert.equal(panel(age),26);
+    }
+  }
+});

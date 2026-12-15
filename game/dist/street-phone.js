@@ -89,6 +89,7 @@ export function fitStreetPhone(rig,pose,cue,scale=1){
   const touch=cue.mode==='text'?typeReply(action,cue.thread):
     cue.mode==='scroll'?scrollPage(action,cue.rhythm??seed):swipe(time,seed);
   const typing=cue.typing*(1-(touch.withdraw||0));
+  const smile=(touch.smile||0)*lift*(1-up);
   const rhythm=time*2.33+seed*8,breath=Math.sin(rhythm),sway=Math.sin(rhythm*.77);
   const s=rig.height/1.76;
   turn(rig,pose,chain,'spine_03',X,.084*lift*(1-call));
@@ -151,7 +152,7 @@ export function fitStreetPhone(rig,pose,cue,scale=1){
     eyes={eyeYaw:side-turnTo,eyePitch:nod-vertical,attention:.21*glance.eyes};
   }
   turn(rig,pose,chain,'neck_01',Y,turnTo*lift*(1-call));
-  nod*=lift*(1-call);
+  nod=nod*lift*(1-call)-.136*smile;
   // Nod around the turned face's lateral axis. A world-X tilt would
   // roll the head at a side table and leave the gaze below the visitor.
   const face=(facing+turnTo)*up;
@@ -191,5 +192,5 @@ export function fitStreetPhone(rig,pose,cue,scale=1){
     }
   }
   const screen=[.5-touch.x/.0674,.5+touch.y/.144,contact-ease((.84-lift)/.53),touch.panel??touch.travel*typing];
-  return {position,rotation:new Quaternion().fromArray(qmul(q,flip)),screen,right,left,eyes};
+  return {position,rotation:new Quaternion().fromArray(qmul(q,flip)),screen,right,left,eyes,smile};
 }
