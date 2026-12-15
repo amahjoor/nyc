@@ -180,8 +180,9 @@ export function sitDown(motion,rig,seat,time,fromTime,base,next,out,carry,scale=
   return fitPose(motion,rig,base,out,support,carry);
 }
 
-/** A pose fitted to one body: the pelvis's travel scaled to the length of its legs. Returns { q: [[x, y, z, w], ...], pelvis }. */
+/** A pose fitted to one body: the pelvis's travel scaled to the length of its legs. Returns { q: [[x, y, z, w], ...], pelvis, tableScale }. */
 export function fitPose(motion, rig, pose, out = { q: [], pelvis: [0, 0, 0] }, seat = null, carry = null, liftDrink = 0) {
+  out.tableScale=seat?.tableScale||0;
   for (let i = 0; i < motion.count; i++) { const q = out.q[i] || (out.q[i] = [0, 0, 0, 1]), o = i * 4; q[0] = pose.q[o]; q[1] = pose.q[o + 1]; q[2] = pose.q[o + 2]; q[3] = pose.q[o + 3]; }
   // A broad body carries its arms out from its sides.
   if (rig.spread) for (const [name, way] of [['upperarm_l', 1], ['upperarm_r', -1]]) {
@@ -208,7 +209,8 @@ export function fitPose(motion, rig, pose, out = { q: [], pelvis: [0, 0, 0] }, s
     supportFeet(motion, rig, out, footHeight(seat) * weight, weight);
     if(seat.bed)fitRecline(motion,rig,out,seat);
     if(seat.rest)fitSeatedRest(rig,out,seat.rest);
-    const rest=seat.seatKind==='lounge' || seat.seatKind==='bench'?1:seat.rest?.amount;
+    // Keep the same hand support through a table task and its pauses.
+    const rest=seat.tableScale || seat.seatKind==='lounge' || seat.seatKind==='bench'?1:seat.rest?.amount;
     if(rest && weight>.37)restOnLap(rig,out,carry?'l':null,rest*smooth(clamp((weight-.37)/.59,0,1)));
   }
   if (carry) fitCarryingArm(rig,out,carry,liftDrink);

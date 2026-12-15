@@ -92,6 +92,7 @@ export function fitSeatedRest(rig,pose,rest){
 // settles. Leave the carrying hand to its own object and finger fit.
 export function restOnLap(rig,pose,occupied,amount=1,chain=limbFit(rig,pose)){
   if(!(amount>0))return;
+  const {tableScale}=pose;
   // A short jacket ends under the wrist. Slide out to the flatter cloth
   // beyond its hem. A knee-length coat supports the whole open palm.
   const {lap=0,upperThigh=lap,kneeCloth=lap}=rig.armSpace||{};
@@ -107,8 +108,14 @@ export function restOnLap(rig,pose,occupied,amount=1,chain=limbFit(rig,pose)){
     const target=hip.lerp(knee,(sign===1?.531:.449)+lift*.72-drop*1.65+short*1.63);
     target.x+=sign*.026;
     target.y+=.135*rig.stride+lift+short*.54;
+    // On a low chair a tall guest's knees slope upwards. Turn the
+    // resting hand a little across the lap to clear the table apron.
+    const tuck=tableScale?ease((target.y*tableScale-.167)/.064):0;
+    target.z-=.081*tuck;
+    target.y-=.081*tuck*Math.sin(rise);
+    target.x+=sign*.041*tuck;
     const flat=qmul(qaxis(Z,-sign*Math.PI/2),qaxis(X,Math.PI/2));
-    const palm=qmul(qaxis(X,.117-rise+drop*.73+short*4.65),qmul(qaxis(Y,-sign*.187),flat));
+    const palm=qmul(qaxis(X,.117-rise+drop*.73+short*4.65),qmul(qaxis(Y,-sign*(.187+.506*tuck)),flat));
     const prior=amount<1?[shoulder,elbow,wrist].map(i=>[i,pose.q[i]]):null;
     chain.solve(shoulder,elbow,wrist,target,palm,new Vector3(sign*.39,-.83,-.71));
     chain.pronate(elbow,wrist,.7);

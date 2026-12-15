@@ -21,8 +21,8 @@ for (const [seatKind, clip] of Object.entries(SEAT_CLIPS)) {
 
 // A seated crowd instance is scaled around the cushion. Express the
 // actual floor (or the stool rail) in that figure's unscaled pose.
-export function seatSupport(seat,scale){
-  return {seatKind:seat.seatKind,seatHeight:0,footHeight:(footHeight(seat)-seatHeight(seat))/scale};
+export function seatSupport(seat,scale,atTable=false){
+  return {seatKind:seat.seatKind,seatHeight:0,tableScale:atTable?scale:0,footHeight:(footHeight(seat)-seatHeight(seat))/scale};
 }
 
 const ease = t => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };

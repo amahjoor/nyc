@@ -570,7 +570,7 @@ test('the skinned fingers clear the table edge on the way from the lap to either
 });
 
 test('the free palm stays planted as a guest leans over the plate, phone, coffee or bill',()=>{
-  const build=handProbe('seatBooth'),matrix=new Matrix4();
+  const build=handProbe('seatBooth',{...sheetSeats.seatBooth,tableScale:1}),matrix=new Matrix4();
   for(const id of [14,52,6]){
     const pose=build(id),lap={l:[],r:[]};
     pose(.41,matrix,(rig,p)=>restOnLap(rig,p,null),(name,point)=>{
@@ -589,7 +589,9 @@ test('the free palm stays planted as a guest leans over the plate, phone, coffee
         assert.ok(i===lap[free].length && i>90 && max<.003,[id,free,task,i,max].join(' '));
       }
       check('fork',(rig,p)=>fitDiner(rig,p,{meal,pickup,time:.305},matrix,{add(){}}));
-      check('drink',(rig,p)=>fitDrink(rig,p,coffeeVessel('mug'),{seated:true,table:{x,y,z,phase:.2},time:.8}));
+      for(const distance of [z,.686]){
+        check('drink',(rig,p)=>fitDrink(rig,p,coffeeVessel('mug'),{seated:true,table:{x,y,z:distance,phase:.2},time:.8}));
+      }
       const payment={duration:1,exchange:{x,y,z,follow(){}}};
       check('payment',(rig,p)=>fitGuestPayment(rig,p,{payment,time:.32},matrix));
       if(sign>0)check('phone',(rig,p)=>fitStreetPhone(rig,p,{time:1.1,seated:true,seed:.55,lift:1,typing:0}));

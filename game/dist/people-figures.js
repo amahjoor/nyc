@@ -705,9 +705,9 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
       const vessel=actor && !reaction && distance<NEAR && entry.rig?.lips && coffeeVessel(carry);
       const serving=vessel && job?.glass && job.actor===actor && !actor.escape;
       const support=sheetSeats[clip] && actor?.sitting && actor.seat && entry.rig && !reaction && distance<NEAR ?
-        seatSupport(actor.seat,(height||entry.height)/entry.height):null;
+        seatSupport(actor.seat,(height||entry.height)/entry.height,distance<10 && (mark || actor.visit?.table)):null;
       const seating=support && actor.seat.weight>0 && actor.seat.weight<1 && (!carry || vessel);
-      const plant=support && distance<10 && !carry && Math.abs(support.footHeight-sheetSeats[clip].footHeight)>.006;
+      const plant=support && distance<10 && !carry && (support.tableScale || Math.abs(support.footHeight-sheetSeats[clip].footHeight)>.006);
       const words=to.speech && actor && speechPose?.(actor);
       const company=clip==='walk' && distance<10?walkingCompany(actor):null;
       const social=actor && !desk && distance<10 && entry.rig && !reaction && !working && !cutting && !browsing &&

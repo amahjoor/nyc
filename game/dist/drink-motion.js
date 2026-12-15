@@ -110,7 +110,6 @@ export function fitDrink(rig,pose,vessel,{time,seed=.5,lift=0,tilt=0,swallow=0,s
     rotate(rig,pose,chain,'clavicle_'+side,Z,sign*.484*stretch*press);
     rotate(rig,pose,chain,'clavicle_'+side,Y,-sign*.811*stretch*press);
     rotate(rig,pose,chain,'neck_01',X,-.391*lean);
-    restOnLap(rig,pose,side,reach,chain);
   }
   const breath=Math.sin(time*(1.52+seed*.61)+seed*6.27);
   const lean=.075*lift+.067*f;
@@ -205,6 +204,7 @@ export function fitDrink(rig,pose,vessel,{time,seed=.5,lift=0,tilt=0,swallow=0,s
       rotate(rig,pose,chain,'clavicle_'+side,Z,sign*move*.72*high);
     }
   }
+  if(table)restOnLap(rig,pose,side,reach,chain);
   chain.solve(upper,elbow,hand,desired,wrist,pole);
   chain.pronate(elbow,hand);
   for(const [id,q] of grip.rotations)pose.q[id]=q.slice();
