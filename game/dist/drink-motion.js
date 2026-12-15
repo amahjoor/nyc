@@ -12,7 +12,11 @@ const china={height:.061,grip:.421,radius:.04,body:.035,handle:true,saucer:true,
 // The straw ends 45 mm above the 130 mm tumbler. Turning it in the
 // fingers brings its tip toward the drinker without tipping the milk.
 const tumbler={height:.130,grip:.464,radius:.045,body:.038,handle:false,straw:[.03675,.175,0]};
-const vessels={cup:paper,mug,'drink-coffee':paper,'drink-hot-chocolate':mug,
+const wine={height:.16,grip:.376,radius:.035,body:.006,tip:.81};
+const pint={height:.15,grip:.433,radius:.043,body:.035,tip:.529};
+const vessels={'drink-red-wine':wine,'drink-white-wine':wine,'drink-beer':pint,'drink-stout':pint,
+  'drink-soda':tumbler,'drink-lemonade':tumbler,'drink-iced-tea':{...tumbler,height:.14,body:.032,straw:[.03675,.185,0]},
+  cup:paper,mug,'drink-coffee':paper,'drink-hot-chocolate':mug,
   'drink-latte':{...mug,height:.081,radius:.044,body:.044},
   'drink-matcha':{...mug,height:.077,radius:.043,body:.043},
   'drink-green-tea':tea,'drink-barley-tea':tea,'drink-cappuccino':china,
@@ -57,27 +61,36 @@ export function lipPosition(rig,chain){
 // The returned rotation and position are local to the posed character.
 // Characters sharing a crowd skeleton can also have a small instance
 // scale. Its inverse keeps every paper cup the same size in the street.
-export function fitDrink(rig,pose,vessel,{time,seed=.5,lift=0,tilt=0,swallow=0,seated=false,scale=1,motion=0,shelter=0}){
+export function fitDrink(rig,pose,vessel,{time,seed=.5,lift=0,tilt=0,swallow=0,seated=false,scale=1,motion=0,shelter=0,table=null}){
   const chain=limbFit(rig,pose),s=rig.scale,f=Math.sin(lift*Math.PI);
+  const side=table?.x<0?'r':'l',sign=side==='l'?1:-1;
+  const reach=table?smooth(Math.min(table.phase,1-table.phase)/.177):1;
+  if(table){
+    const lean=(.169+.421*smooth((table.z-.465)/.332))*reach*(1-lift);
+    rotate(rig,pose,chain,'spine_01',X,lean*.68);
+    rotate(rig,pose,chain,'spine_02',X,lean*.32);
+    rotate(rig,pose,chain,'neck_01',X,-.27*lean);
+  }
   const breath=Math.sin(time*(1.52+seed*.61)+seed*6.27);
   const lean=.075*lift+.067*f;
   rotate(rig,pose,chain,'neck_01',X,lean*.62);
   rotate(rig,pose,chain,'Head',X,lean*.38+(vessel.straw?.091:-.189)*tilt-.057*swallow);
-  rotate(rig,pose,chain,'Head',Y,.087*lift);
-  rotate(rig,pose,chain,'clavicle_l',Z,.061*lift);
+  rotate(rig,pose,chain,'Head',Y,sign*.087*lift);
+  rotate(rig,pose,chain,'clavicle_'+side,Z,sign*.061*lift);
   const {radius,height,body,handle}=vessel;
   const arc=height*vessel.grip/scale;
-  const upper=rig.index.get('upperarm_l'),elbow=rig.index.get('lowerarm_l'),hand=rig.index.get('hand_l');
+  const upper=rig.index.get('upperarm_'+side),elbow=rig.index.get('lowerarm_'+side),hand=rig.index.get('hand_'+side);
+  const start=reach<1?pose.q.slice():null;
   // A diner hooks a smaller grip through the ceramic handle. The takeaway
   // cup meets all four fingers around the sleeve. Both use the same rim.
-  const grip=cupGrip(rig,handle?.014:body),pivot=chain.frame(upper).p;
+  const grip=cupGrip(rig,handle?.014:body,side),pivot=chain.frame(upper).p;
   const jiggle=.019*breath*(1-lift),stride=motion*.013*Math.sin(time*5.76+seed*5)*(1-lift);
-  const angle=(vessel.straw?-.193*lift-.074*tilt:-.055*lift-.347*tilt)+jiggle*.35+stride;
+  const angle=(vessel.straw?-.193*lift-.074*tilt:-.055*lift-(vessel.tip??.347)*tilt)+(table?0:jiggle*.35)+stride;
   const turn=qaxis(X,angle);
   const turnHandle=handle?qaxis(Y,.33-.49*lift):vessel.straw?qaxis(Y,Math.PI*.5):identity;
   const rotation=new Quaternion().fromArray(qmul(turn,turnHandle));
-  const handleOffset=new Vector3(handle?(radius+(vessel.reach??.026))/scale:0,0,0).applyQuaternion(rotation);
-  const roll=qaxis(Y,-.27-.31*seed-(handle?.835:.58)*lift+jiggle);
+  const handleOffset=new Vector3(handle?sign*(radius+(vessel.reach??.026))/scale:0,0,0).applyQuaternion(rotation);
+  const roll=qaxis(Y,sign*(-.27-.31*seed-(handle?.835:.58)*lift+jiggle));
   const wrist=qmul(turn,qmul(roll,qmul(palmIn,qaxis(X,.055+.134*lift))));
   // At rest allow the forearm to follow the shoulder. The rim clears
   // the chest on its way up, rolls into the lower lip, then retreats.
@@ -88,20 +101,31 @@ export function fitDrink(rig,pose,vessel,{time,seed=.5,lift=0,tilt=0,swallow=0,s
   rest.x-=.135*s*shelter;
   rest.z+=.056*s*shelter;
   rest.y+=.073*s*shelter;
+  if(table)rest.set(table.x,table.y+arc,table.z);
   const lips=lipPosition(rig,chain);
   const contact=vessel.straw?new Vector3(...vessel.straw).divideScalar(scale)
     .sub(new Vector3(0,arc,0)).applyQuaternion(rotation):
     new Vector3(...qrot(turn,[0,height/scale-arc,-radius/scale]));
   const target=lips.clone().sub(contact);
   const centre=rest.lerp(target,lift);
-  centre.z+=.085*s*f+.0024*lift;centre.x+=.027*s*f;
+  centre.z+=(table?-.045:.085)*s*f+.0024*lift;centre.x+=sign*.027*s*f;
+  if(table)centre.y+=.052*f;
   const desired=centre.add(handleOffset).sub(new Vector3(...qrot(wrist,grip.offset)));
-  chain.solve(upper,elbow,hand,desired,wrist,new Vector3(.21+.21*seed+.69*lift,-1+.225*lift,-.28+.58*lift));
+  chain.solve(upper,elbow,hand,desired,wrist,new Vector3(sign*(.21+.21*seed+.69*lift),-1+.225*lift,-.28+.58*lift));
   chain.pronate(elbow,hand);
   for(const [id,q] of grip.rotations)pose.q[id]=q.slice();
   const real=chain.frame(hand);
   const gripCentre=real.p.add(new Vector3(...qrot(real.q,grip.offset))).sub(handleOffset);
   const position=gripCentre.clone().sub(new Vector3(...qrot(turn,[0,arc,0])));
+  if(table){
+    // During approach and release the glass is supported by the table.
+    // When several sips are requested the same hand returns it each time.
+    if(start){
+      for(const i of [upper,elbow,hand])pose.q[i]=qslerp(start[i],pose.q[i],reach);
+      for(const [i] of grip.rotations)pose.q[i]=qslerp(start[i],pose.q[i],reach);
+    }
+    if(lift===0)position.set(table.x,table.y,table.z);
+  }
   return {position,gripCentre,rotation};
 }
 

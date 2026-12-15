@@ -1255,3 +1255,40 @@ test('two walkers sharing a long cut carry their own follow-through across draw 
     assert.deepEqual(draw([a]),[0,0,0,0]);
   }finally{figures.dispose();}
 });
+
+test('guests at a bar or table grasp the near side, drink from the rim and leave the glass in place',()=>{
+  const binary=name=>Uint8Array.from(readFileSync(new URL('../dist/human/'+name,import.meta.url))).buffer;
+  const human=createHuman(JSON.parse(readFileSync(new URL('../dist/human/human.json',import.meta.url))),binary('body.bin'),binary('parts.bin'),meta);
+  for(const member of [1,15,48,92]){
+    const {rig}=human.build({...designOf(member,human),wear:[]},{detail:'near'});
+    for(const side of ['l','r'])for(const bar of [true,false]){
+      const vessel=coffeeVessel(bar?'drink-beer':'drink-red-wine@1.5');
+      const seat={seatHeight:bar?.756:.465,weight:1,seatKind:bar?'stool':'chair'};
+      const spot=new Vector3((bar?.278:.194)*(side==='l'?1:-1),bar?1.04:.756,bar?.66:.609);
+      let prev;
+      for(let i=0;i<=80;i++){
+        const t=i/80,pose=fitPose(motion,rig,motion.sample(bar?'seatStool':'seatChair',0),undefined,seat);
+        const u=Math.max(0,Math.min(1,(t-.183)/.325,(.83-t)/.265));
+        const lift=Math.min(1,u*u*(3-2*u)*1.12);
+        const {position,rotation,gripCentre}=fitDrink(rig,pose,vessel,{
+          time:t*1.84,seated:true,lift,tilt:lift,table:{...spot,phase:t}
+        });
+        if(!lift)assert.ok(position.distanceTo(spot)<.001);
+        const chain=limbFit(rig,pose);
+        if(t>.19 && t<.814){
+          const hand=chain.frame(rig.index.get('hand_'+side)),grip=cupGrip(rig,vessel.body,side);
+          const actual=hand.p.add(new Vector3(...qrot(hand.q,grip.offset)));
+          assert.ok(actual.distanceTo(gripCentre)<.001);
+          const centre=position.clone().add(new Vector3(0,vessel.height*vessel.grip,0).applyQuaternion(rotation));
+          assert.ok(actual.distanceTo(centre)<.012,'fingers on the glass for '+[member,side,bar,t,actual.distanceTo(centre)]);
+        }
+        if(lift===1){
+          const local=lipPosition(rig,chain).sub(position).applyQuaternion(rotation.invert());
+          assert.ok(Math.hypot(Math.hypot(local.x,local.z)-vessel.radius,local.y-vessel.height)<.005);
+        }
+        if(prev)assert.ok(position.distanceTo(prev)<.084,'no jump during pickup or set-down');
+        prev=position;
+      }
+    }
+  }
+});

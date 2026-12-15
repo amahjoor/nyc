@@ -108,8 +108,8 @@ export function bookGrip(rig,scale,halfWidth,halfThickness){
 // Wrap around a cylinder in the wrist's local XY plane. A thumb crosses
 // the near side while the four fingers come around the far side. Fit each
 // joint to its own phalanx length, preserving the spread across the palm.
-export function cupGrip(rig,radius){
-  return cylinderGrip(rig,'l',radius,.628);
+export function cupGrip(rig,radius,side='l'){
+  return cylinderGrip(rig,side,radius,.628);
 }
 
 // A steering rim bears against the knuckles. Its much smaller radius
