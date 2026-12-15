@@ -3,6 +3,7 @@
 import { qaxis, qmul, qinv, qrot, qslerp } from './body.js';
 import { groceries } from './grocery-stock.js';
 
+import { frozenGrip } from './frozen-servings.js';
 import { isWrappedServing } from './food-catalog.js';
 
 const digits=['index','middle','ring','pinky','thumb'];
@@ -24,6 +25,7 @@ const poses={
 };
 export function gripForItem(id){
   id=id?.split('@')[0];
+  if(frozenGrip(id))return 'wrap';
   const shape=groceries[id]?.shape;
   if(id?.startsWith('plate-hand-') || isWrappedServing(id) || shape==='apple'||shape==='orange')return 'ball';
   if(id?.startsWith('folio-'))return 'support';

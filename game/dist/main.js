@@ -10,6 +10,7 @@ import { createSkateParks } from './skate-parks.js';
 import { addSkatePlaces, skateArrival } from './skate-sites.js';
 import { createSportsCourts, addCourtPlaces } from './sports-courts.js';
 import { createPickupPlay } from './pickup-play.js';
+import {frozenGrip} from './frozen-servings.js';
 import {coffeeVessel,fitDrink} from './drink-motion.js';
 import {fitJump} from './jump-motion.js';
 import {beforeBrace,fitBrace} from './street-balance.js';
@@ -2392,7 +2393,7 @@ function showPlayer(dt,p,floor,eyeView,riding) {
   if(p.reaction?.brace && !ending)fitBrace(playerBody.rig,playerFitted,p.reaction,p.angle);
   if(!ending)fitCarExit(playerBody.rig,playerFitted,p,
     exiting && carModels.get(p.move.car)?.userData.detail?.driver?.userData.cabin,dt);
-  const cup=coffeeVessel(carry);
+  const cup=coffeeVessel(carry)||(!eating && frozenGrip(carry));
   const drink=cup && playerBody.rig.lips && fitDrink(playerBody.rig,playerFitted,cup,{
     time:sim.elapsed,lift:Math.min(1,lift*1.12),tilt:THREE.MathUtils.smoothstep(lift,.89,1),
     table:eating?.glass,seated:Boolean(seat),motion:Math.min(1,p.speed/1.25),shelter:attention?.shelter
