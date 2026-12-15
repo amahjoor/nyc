@@ -193,8 +193,11 @@ function showOpening(now){
 }
 /** The heights the shot hangs at on a journey that climbs to `ceiling`, highest first: each step as it arrives there and as it leaves. */
 const shotHeights=ceiling=>LEVELS.filter(level=>level*1.02<=ceiling).reverse().flatMap(level=>[level*(1+DRIFT),level*(1-DRIFT)]);
+// Keep the CSS height supplied to the renderer. Asking the canvas for
+// clientHeight after HUD changes forces layout during every visibility pass.
+let viewportHeight = innerHeight;
 /** The picture the shot has looking straight down on `place` from `height`, for choosing the buildings' level of detail (detail-view.js). */
-const shotView=(place,height)=>viewFromAbove(place,height,SHOT_FOV,camera.aspect,renderer.domElement?.clientHeight);
+const shotView=(place,height)=>viewFromAbove(place,height,SHOT_FOV,camera.aspect,viewportHeight);
 /** Fetch what the shot will show on its way down to `target`, and on its way up from `leaving` if there is such a place. */
 function prepareDescent(target,leaving){
   const ceiling=leaving?Math.max(switchShot.ceiling,ceilingFor(levelsFor(Math.hypot(target.x-leaving.x,target.z-leaving.z)))):ceilingFor(LEVELS.length);
@@ -229,14 +232,13 @@ function arrivalSettled(){
  * leaving, the one that was fetched for it, so that a fast move between two steps asks for nothing new.
  */
 function buildingView(){
-  const tall=renderer.domElement?.clientHeight;
   if(switchShot.active&&switchShot.stage!=='land'){
     const over=switchShot.over,step=shotHeights(switchShot.ceiling).filter(height=>height>=viewHeight*.9).at(-1);
     if(over&&step&&Math.hypot(camera.position.x-over.x,camera.position.z-over.z)<step*.25)return shotView(over,step);
   }
   camera.updateMatrixWorld();
   // The shot's camera does not turn until it lands, so nothing outside its picture is drawn for it.
-  return detailView(camera.matrixWorld.elements,camera.fov,camera.aspect,camera.position.y-viewHeight,tall,switchShot.active&&switchShot.stage!=='land');
+  return detailView(camera.matrixWorld.elements,camera.fov,camera.aspect,camera.position.y-viewHeight,viewportHeight,switchShot.active&&switchShot.stage!=='land');
 }
 // What can be made out from the height the shot hangs at: the city's own shapes, its ground and its water. Everything
 // else in the scene is the size of a street's furniture: people, cars, signs, shop fronts.
@@ -1848,7 +1850,9 @@ function saveDisplaySettings(){
 }
 function resize() {
   if(!renderer)return;
-  renderer.setSize(innerWidth,innerHeight,false);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();
+  const width=innerWidth;
+  viewportHeight=innerHeight;
+  renderer.setSize(width,viewportHeight,false);camera.aspect=width/viewportHeight;camera.updateProjectionMatrix();
 }
 function restoreProgress() {
   try {
