@@ -259,3 +259,29 @@ test('the milk pattern follows the surface and clears the inside of the cup',()=
     assert.ok(half.parts.filter(p=>!p.ware).every(p=>p.pos.every((n,i)=>i%3!==1 || n<top*.61)));
   }
 });
+
+test('hot drinks share steam above the actual rim, leaving no wisp on a saucer or empty cup',async()=>{
+  const {Matrix4}=await import('../dist/vendor/three.module.min.js');
+  const {coffeeVessel}=await import('../dist/drink-motion.js');
+  for(const centred of [true,false]){
+    const batch=carriedItems(5,false,centred),where=new Vector3(-231,8.216,1080);
+    try{
+      const pick=()=>batch.group.getObjectByName('Steam over drinks');
+      for(const key of ['rest-drink-espresso','drink-latte@0','drink-iced-coffee','drink-beer'])batch.add(key,where,0);
+      assert.equal(pick(),undefined);
+      const mug=coffeeVessel('drink-latte');
+      batch.add('drink-latte',where,.62);
+      batch.add('drink-latte@1',where,.71);
+      assert.equal(pick().count,2);
+      const high=new Matrix4(),lower=new Matrix4();
+      pick().getMatrixAt(0,high);pick().getMatrixAt(1,lower);
+      const y=where.y+mug.height*(centred?1-mug.grip:1);
+      assert.ok(Math.abs(high.elements[13]-y)<.005);
+      assert.ok(lower.elements[10]<high.elements[10]);
+      assert.equal(pick().material.depthWrite,false);
+      batch.begin();
+      assert.equal(pick().visible,false);
+      assert.equal(pick().count,0);
+    }finally{batch.dispose();}
+  }
+});

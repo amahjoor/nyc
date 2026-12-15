@@ -7,6 +7,7 @@ import {headphones} from './headphones.js';
 import {demoSample,touchScreen} from './demo-samples.js';
 import {albumJacket} from './record-decks.js';
 import {bindReaders} from './reading-props.js';
+import {createSteam,warmth} from './cup-steam.js';
 import {coffeeVessel} from './drink-motion.js';
 // Prop origins are the cup's centre and the tray's underside, in metres.
 import * as THREE from './vendor/three.module.min.js';
@@ -127,7 +128,7 @@ export function carriedItems(capacity,foodOnly=false,centreDrinks=false,ready=nu
   const printed=packageMaterial(),bottle=packageMaterial(false,'grocery-water'),handMatrix=new THREE.Matrix4();
   let pantry;
   const crockery=lightServing(servingMaterial());
-  let press;
+  let press,steam;
   function ensure(key){
     if(batches[key])return true;
     const flowers=key==='tulips'||key==='roses';
@@ -174,6 +175,7 @@ export function carriedItems(capacity,foodOnly=false,centreDrinks=false,ready=nu
     }
     const material=item?.marketTile!=null?(pantry??=packageMaterial(false,item.id)):item?(item.shape==='bottle'?bottle:printed):crockery;
     const mesh=new THREE.InstancedMesh(geometry,material,capacity);
+    if(!item && !key.startsWith('rest-'))mesh.userData.warmth=warmth(serviceKey(key),centreDrinks);
     mesh.count=0;mesh.visible=false;mesh.name=key;mesh.frustumCulled=false;mesh.layers.mask=group.layers.mask;
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);batches[key]=[mesh];group.add(mesh);return true;
   }
@@ -187,6 +189,7 @@ export function carriedItems(capacity,foodOnly=false,centreDrinks=false,ready=nu
     // Zero instances still enter the renderer's material and shadow lists.
     // Only visit last frame's props and expose each batch on its first use.
     begin() {
+      steam?.begin();
       for (const mesh of active) { mesh.count=0; mesh.visible=false; }
       active.length=0;
     },
@@ -216,11 +219,13 @@ export function carriedItems(capacity,foodOnly=false,centreDrinks=false,ready=nu
           mesh.setColorAt(mesh.count,tint.setHex(color));
           uploadInstances(mesh.instanceColor,mesh.count+1);
         }
+        const hot=mesh.userData.warmth;
+        if(hot)(steam??=createSteam(group,capacity)).add(hot,held);
         mesh.setMatrixAt(mesh.count++,held);
         uploadInstances(mesh.instanceMatrix,mesh.count);
       }
     },
-    dispose() { press?.dispose();for(const geometry of held)geometry.dispose();held.clear();for (const mesh of Object.values(batches).flat()) {mesh.dispose(); if(mesh.material!==pantry && mesh.material!==printed && mesh.material!==bottle && mesh.material!==crockery){mesh.geometry.dispose();if(mesh.name.startsWith('sample-'))mesh.material.map?.dispose();mesh.material.dispose();}} pantry?.dispose();printed.dispose();bottle.dispose();crockery.dispose();group.removeFromParent(); },
+    dispose() { steam?.dispose();press?.dispose();for(const geometry of held)geometry.dispose();held.clear();for (const mesh of Object.values(batches).flat()) {mesh.dispose(); if(mesh.material!==pantry && mesh.material!==printed && mesh.material!==bottle && mesh.material!==crockery){mesh.geometry.dispose();if(mesh.name.startsWith('sample-'))mesh.material.map?.dispose();mesh.material.dispose();}} pantry?.dispose();printed.dispose();bottle.dispose();crockery.dispose();group.removeFromParent(); },
   };
 }
 

@@ -114,6 +114,7 @@ export function roomProps(room, y, position, color, servingUV=null, service=null
       const dish=servingGeometry(key);
       put(dish,[1,1,1],[0,0,0],null);
       if(service){
+        service.servingKey=key;
         service.foodHeight=dish.userData.foodHeight;
         service.resting=dish.userData.resting;
       }

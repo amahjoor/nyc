@@ -99,16 +99,22 @@ test('saucers and garnishes stay behind when lifted and clear even after an inte
       const show=(visible,level)=>group.userData.drinkAt(spot,'mug',visible,{name},level);
       show(true,2);
       const cup=group.children.find(m=>m.name==='Drink at pickup' && m.userData.order===name);
+      const steam=group.getObjectByName('Steam over drinks');
+      const hot=name==='Espresso'||name==='Cappuccino';
+      assert.equal(steam.count,Number(hot));
       const {resting}=cup.userData;
       assert.ok(resting>0 && resting<cup.geometry.attributes.position.count,name);
       spot.lifted=true;show(false);
+      assert.equal(steam.count,0);
       assert.equal(cup.geometry.drawRange.count,resting);
       assert.equal(cup.visible,true);
       spot.lifted=false;show(true,2);
+      assert.equal(steam.count,Number(hot));
       assert.equal(cup.geometry.drawRange.count,Infinity);
       spot.lifted=true;show(false);
       spot.lifted=false;show(false);
       assert.equal(cup.parent,null);
+      assert.equal(steam.visible,false);
     }
   }finally{group.userData.dispose();}
 });

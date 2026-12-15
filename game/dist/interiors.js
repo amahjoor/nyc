@@ -3,6 +3,7 @@ import {furnitureStudio} from './furniture-shop.js';
 import {smallRetailer} from './stockroom.js';
 import {hotelLobby} from './hotel-lobby.js';
 import {shopCat} from './shop-cat.js';
+import {createSteam,warmth} from './cup-steam.js';
 import {platePosition,seatLedges} from './dining-place.js';
 import {rollingBoard} from './makisu.js';
 import {furnishHall} from './civic-rooms.js';
@@ -456,9 +457,24 @@ export function buildRoom(room, y = 0, { streetView = false, furnishings = null 
       product.userData.setting=setting;
       product.userData.sticks=service.sticks;
       product.userData.resting=service.resting;
+      product.userData.servingKey=service.servingKey;
       if(service.sticks && product.userData.lifted)g.setDrawRange(0,service.sticks.end);
     }
     if(product) product.visible=visible;
+  }
+  // Rebuild just the live hot cups when a serving changes. In particular
+  // a saucer is still visible while the cup is in somebody's hand.
+  let steam;
+  const hotCups=new Map();
+  function steamAt(spot,visible){
+    const hot=visible && warmth(serviceMeshes.get(spot)?.userData.servingKey,false);
+    if(hot){
+      const [x,z]=roomPoint(room,spot.a,spot.b);
+      hotCups.set(spot,{hot,pose:new THREE.Matrix4().makeTranslation(x,y+spot.y,z)});
+      steam??=createSteam(group,room.seats.length+8);
+    }else if(!hotCups.delete(spot))return;
+    steam.begin();
+    for(const {hot,pose} of hotCups.values())steam.add(hot,pose);
   }
   group.userData.drinkAt=(pickup,kind,visible,item,level=2)=>{
     if(pickup.wine && details.wine){
@@ -472,11 +488,13 @@ export function buildRoom(room, y = 0, { streetView = false, furnishings = null 
     if(cup?.userData.resting){
       if(!visible && pickup.lifted){
         cup.geometry.setDrawRange(0,cup.userData.resting);
+        steamAt(pickup,false);
         return;
       }
       cup.geometry.setDrawRange(0,Infinity);
     }
     showProduct(pickup,kind==='mug'?'drinkMug':'paperCup',visible,item,level);
+    steamAt(pickup,visible);
   };
   group.userData.mealAt=(table,visible,item,level=2,setting)=>showProduct(table,'mealPlate',visible,item,level,setting);
   group.userData.mealRemaining=(table,item,level,setting)=>showProduct(table,'mealPlate',true,item,level,setting);
@@ -758,6 +776,7 @@ export function buildRoom(room, y = 0, { streetView = false, furnishings = null 
     furniture?.traverse(part=>{part.geometry.dispose();part.material.dispose();});
     if(artwork){artwork.geometry.dispose();for(const m of artwork.material)m.dispose();}
     for(const product of serviceMeshes.values())product.geometry.dispose();
+    steam?.dispose();hotCups.clear();
     foodMaterial?.dispose();
     for (const part of leaf.children) part.geometry.dispose();
     if (caseGlass) { caseGlass.geometry.dispose(); caseGlass.material.dispose(); }
