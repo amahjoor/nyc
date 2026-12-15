@@ -126,6 +126,6 @@ export function seatedCheck(actor,look,time){
   const typing=mode==='read'?0:ease(Math.min((age-.74)/.45,(left-.44)/.41));
   const rose=key%7<3;
   const thread=(rose?2:0)+chat(hash);
-  const greeted=mark?.answered===cycle;
+  const greeted=actor.patioStop ? !!actor.patioStop.answered : mark?.answered===cycle;
   return {seated:true,atTable:!!mark || !!actor.patioStop,greeted,seed,time:age,lift,typing,pocket,mode,rose,thread,reread,rhythm:hash/4294967296,left};
 }

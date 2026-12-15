@@ -61,10 +61,12 @@ function open(sim){
     !withinCheckoutReach(room.register,room);
 }
 function settled(a){
-  return a.sitting && a.seat && !a.seat.leaving && (a.seat.weight??1)>.99 &&
-    a.tableGlass && !a.tableGlass.timed && !a.visit && !a.serviceOwner && !a.laptop && !a.reading &&
-    !a.onPhone && !a.rising && !a.suspendCarry && !a.escape && !a.gone && !a.dead && !a.out && !a.reaction &&
-    a.look?.height>1.46 && (a.carry==='mug'||a.carry==='cup'||a.carry?.startsWith('drink-'));
+  if(!a.sitting || !a.seat || a.seat.leaving || (a.seat.weight??1)<=.99 || a.visit || a.serviceOwner ||
+    a.laptop || a.reading || a.onPhone || a.rising || a.suspendCarry || a.escape ||
+    a.gone || a.dead || a.out || a.reaction || !(a.look?.height>1.46))return false;
+  if(a.patioStop)return a.seat.progress===1;
+  return a.tableGlass && !a.tableGlass.timed &&
+    (a.carry==='mug'||a.carry==='cup'||a.carry?.startsWith('drink-'));
 }
 
 export function createCafeQuestions(){
@@ -120,7 +122,7 @@ export function createCafeQuestions(){
   function finish(time){
     const {actor,mark,controller,listener}=active;
     if(mark.heldAt!=null){
-      mark.offset-=Math.max(0,time-mark.heldAt);
+      if(!active.stop)mark.offset-=Math.max(0,time-mark.heldAt);
       delete mark.heldAt;
     }
     if(listener && actor.talkingTo===listener)delete actor.talkingTo;
@@ -132,10 +134,10 @@ export function createCafeQuestions(){
   // G belongs to the existing street menu outdoors. Keep a single
   // session through the choices, the full chat and the reply on exit.
   function listen(sim,figures,speaker){
-    if(!figures || sim.room || !speaker?.tableGlass?.patio ||
+    if(!figures || sim.room || !(speaker?.tableGlass?.patio || speaker?.patioStop) ||
         speaker.talkingTo!==sim.player || !settled(speaker))return;
-    const mark=speaker.tableGlass;
-    active={actor:speaker,mark,patio:true,request:figures.seatedTime};
+    const stop=speaker.patioStop;
+    active={actor:speaker,mark:stop||speaker.tableGlass,stop,patio:true,request:figures.seatedTime};
     speaker.cafeQuestion={patio:true};
   }
 
@@ -169,7 +171,8 @@ export function createCafeQuestions(){
       turn.duration=turn.age+(turn.reading ? .58 : 1);
     if(turn.age>=turn.duration){
       const {mark}=active;
-      if(!turn.reading)mark.answered=Math.floor((mark.heldAt+mark.offset)/mark.interval);
+      if(active.stop)mark.answered=true;
+      else if(!turn.reading)mark.answered=Math.floor((mark.heldAt+mark.offset)/mark.interval);
       finish(time);
     }
   }
@@ -177,7 +180,7 @@ export function createCafeQuestions(){
   function advance(sim,figures,work,audio,speaker){
     if(!active)listen(sim,figures,speaker);
     if(!active)return;
-    const {actor:a,room,mark,line,request,patio}=active;
+    const {actor:a,room,mark,line,request,patio,stop}=active;
     const time=figures?.seatedTime??request;
     const turn=a.cafeQuestion;
     const engaged=patio && speaker===a && a.talkingTo===sim.player;
@@ -185,9 +188,9 @@ export function createCafeQuestions(){
     // that could reopen the panel after the player has walked away.
     if(!engaged && active.pending?.show)active.pending=null;
     const available=patio ?
-      !sim.room && sim.bystanders.includes(a) && (!speaker || speaker===a) :
+      !sim.room && (stop ? a.patioStop===stop : sim.bystanders.includes(a)) && (!speaker || speaker===a) :
       sim.room===room && open(sim) && sim.doorway.actors.includes(a);
-    if(!turn || !available || !settled(a) || a.tableGlass!==mark || time<request ||
+    if(!turn || !available || !settled(a) || (a.patioStop||a.tableGlass)!==mark || time<request ||
         Math.hypot(a.x-sim.player.x,a.z-sim.player.z)>(patio?5:2.48)){
       finish(time);
       return;
@@ -195,9 +198,8 @@ export function createCafeQuestions(){
     if(mark.heldAt==null){
       // Finish a sip, a pressed key or a drag. The renderer reports
       // contact using the screen clock, which can stop during a glance.
-      const elapsed=sipElapsed(mark,time);
       if(time-request>5.7 || patio && !engaged && !active.pending){finish(time);return;}
-      if(time-request<.18 || elapsed<mark.duration)return;
+      if(time-request<.18 || !stop && sipElapsed(mark,time)<mark.duration)return;
       const reading=seatedCheck(a,a.look,time);
       if(reading && (reading.lift<.99 || turn.touching))return;
       mark.heldAt=time;

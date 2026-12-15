@@ -2,6 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createCrowd,dress,seeded } from '../dist/crowd.js';
 import { createPatioStops } from '../dist/patio-stops.js';
+import {createCafeQuestions} from '../dist/cafe-questions.js';
+import {createReaderAttention} from '../dist/reader-attention.js';
+import {typeReply} from '../dist/handset-text.js';
 import { seatedCheck } from '../dist/seated-phone.js';
 import { seatedRest } from '../dist/seated-rest.js';
 import { StreetObjects } from '../dist/street-objects.js';
@@ -159,5 +162,43 @@ test('a walker can turn back mid-step when the chair is taken out of service',()
     }
     assert.equal(actor.state,'walk');
     assert.ok(!stops.occupied(chair));
+  }finally{crowd.dispose();}
+});
+
+test('a greeting pauses a visitor at the next gap between keystrokes',()=>{
+  const {step,crowd,actor,sim}=scene({member:3});
+  const cafe=createCafeQuestions(),readers=createReaderAttention();
+  const figures={seatedTime:0},audio={replyingTo:()=>false};
+  const player=sim.player;
+  function frame(){
+    figures.seatedTime+=1/30;
+    cafe.advance(sim,figures,null,audio,actor.talkingTo?actor:null);
+    step();
+    const phone=seatedCheck(actor,actor.look,figures.seatedTime);
+    readers.begin(player,-1);
+    if(phone)readers.notice(actor,phone,actor.x,actor.y+.47,actor.z,actor.heading,actor.look.height,-1);
+    return phone;
+  }
+  try{
+    let phone;
+    for(let i=0;i<300;i++){
+      phone=frame();
+      if(phone?.typing>.5 && typeReply(phone.time,phone.thread).contact>0)break;
+    }
+    assert.ok(phone && typeReply(phone.time,phone.thread).contact>0);
+    assert.ok(!cafe.tableTopic(actor),'no drink order at an empty table');
+    Object.assign(player,{x:2,z:.5});
+    actor.talkingTo=player;
+    for(let i=0;i<60 && actor.patioStop.heldAt==null;i++)phone=frame();
+    assert.ok(actor.cafeQuestion.reading);
+    const at=actor.patioStop.age;
+    assert.equal(typeReply(phone.screenTime??phone.time,phone.thread).contact,0);
+    for(let i=0;i<132;i++)assert.equal(frame().time,phone.time);
+    assert.equal(actor.patioStop.age,at);
+    actor.talkingTo=null;
+    for(let i=0;i<30;i++)phone=frame();
+    assert.ok(!actor.cafeQuestion && actor.patioStop.heldAt==null);
+    assert.ok(actor.patioStop.age>at && actor.patioStop.age<at+1);
+    assert.ok(phone.greeted && phone.mode==='text');
   }finally{crowd.dispose();}
 });

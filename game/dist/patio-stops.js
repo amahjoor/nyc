@@ -85,7 +85,9 @@ export function stepPatio(p,dt,others){
   p.age+=dt;
   if(!stable(stop.chair) || !stable(stop.chair.table))stop.closed=true;
   if(seat.progress===1 && !seat.leaving){
-    if(p.talkingTo)return;
+    // Let a finger finish the active stroke before freezing the screen.
+    // Keep the time for speech separate from the guest's own break.
+    if(stop.heldAt!=null || p.talkingTo && !p.cafeQuestion?.patio)return;
     stop.age+=dt;
     if(!stop.closed && stop.age<stop.duration)return;
     // Wait until the exit is clear rather than standing into a passerby.
