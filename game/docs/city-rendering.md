@@ -77,7 +77,13 @@ Look for the southbound **M55** at **Broadway and Prince Street**. At a stop, us
 | --- | --- |
 | ![A seated passenger looks at his phone as the bus passes a shop](city-view/m55.jpg) | ![The player rides in a blue seat by the window](city-view/m55-player.jpg) |
 
-At **Prince St**, walk down to fare control. Press **E**, choose **Tap to pay** and walk through. Stand clear of the benches to use **E** for departures. Choose a downtown **R** toward **Bay Ridge–95 St**. On the train, face a free seat from the aisle and press **E** to sit. Watch the strip map above the doors change as the car leaves for Canal St. Use **E** again to stand.
+At **Prince St**, walk down to fare control. Press **E**, choose **Tap to pay** and walk through. Cash or a bank balance covers the fare. If you pay early, keep walking until the reader is within reach. Listen for the tone as the pass meets the glass.
+
+| From behind the player | At the reader |
+| --- | --- |
+| ![The player reaches out at fare control](city-view/pay-view.jpg) | ![A close view of the player's fingers holding a blue pass over the reader](city-view/pass.jpg) |
+
+Stand clear of the benches to use **E** for departures. Choose a downtown **R** toward **Bay Ridge–95 St**. On the train, face a free seat from the aisle and press **E** to sit. Watch the strip map above the doors change as the car leaves for Canal St. Use **E** again to stand.
 
 | At the turnstile | Inside the train |
 | --- | --- |
