@@ -698,3 +698,41 @@ test('the last dish frees a table and a server returning to the pass cannot clea
     assert.equal(view.cleanups.length,0);
   }finally{view.group.userData.dispose();}
 });
+
+test('seated greetings, replies and the drink offer use the assigned voice and cancel stale lines',()=>{
+  for(const automatic of [false,true]){
+    const {sim,view,bag,ctx,ui,seats,sitAt,tick}=store('italian');
+    try{
+      const spoken=[];
+      ctx.work={speak:(actor,text,phones,signal)=>spoken.push({actor,text,signal})};
+      sitAt(seats()[0]);
+      if(!automatic)assert.ok(openTableService(ctx));
+      assert.ok(tick(90,()=>ui.open));
+      const ticket=bag.order,server=ticket.talk.server;
+      const newest=()=>{
+        const current=spoken.at(-1);
+        assert.equal(current.actor,server);
+        assert.equal(current.signal.aborted,false);
+        assert.ok(spoken.slice(0,-1).every(line=>line.signal.aborted));
+        if(ui.open)assert.equal(current.text,ui.last.opts.message);
+      };
+      newest();
+      assert.equal(spoken.length,1);
+      tick(1);
+      assert.equal(spoken.length,1);
+      ui.pick('What do you recommend');
+      newest();
+      ui.pick('I will have the');
+      newest();
+      assert.equal(spoken.length,3);
+      ui.pick('Nothing to drink');
+      assert.ok(spoken.at(-1).signal.aborted);
+      assert.ok(tick(2,()=>spoken.length===4));
+      newest();
+      sim.seat=null;
+      tick(.25);
+      assert.ok(spoken.at(-1).signal.aborted);
+      assert.equal(bag.order,null);
+    }finally{view.group.userData.dispose();}
+  }
+});

@@ -65,7 +65,7 @@ export function waitsTables(view) {
 // The live seat object changes on every sit, even on returning to the
 // same physical chair. Cancelling or declining a greeting must stick.
 const welcomes=new WeakMap();
-function noticeGuest({sim,sale,hours}){
+function noticeGuest({sim,sale,hours,work}){
   const {seat,shopping:bag,doorway:view,player}=sim;
   if(!seat||seat.leaving||(seat.progress??1)<1||!bag||bag.order||bag.eating||bag.payment||
       !view?.plan||!['eat','bar'].includes(view.plan.kind)||sim.room?.place.id!==view.plan.place.id||
@@ -83,11 +83,11 @@ function noticeGuest({sim,sale,hours}){
   visit.after=sim.elapsed+.75;
   const table=visit.table;
   if(view.claims?.has(table)||view.cleanups?.some(job=>job.table===table))return;
-  callServer(sim,view,{sale,hours,automatic:true});
+  callServer(sim,view,{sale,hours,work,automatic:true});
 }
 
 /** Join the staff queue, whether noticed on arrival or calling manually. */
-export function callServer(sim,view,{sale,hours,automatic=false}={}) {
+export function callServer(sim,view,{sale,hours,work,automatic=false}={}) {
   const bag=sim.shopping, room=view?.plan, table=diningTable(sim,view);
   if(!table || !waitsTables(view) || bag.order || bag.eating || sim.player.armed || sim.room?.place.id!==room.place.id)return false;
   if(view.claims.has(table) && view.claims.get(table)!==bag){sim._say('This table is still being cleared.');return false;}
@@ -111,7 +111,24 @@ export function callServer(sim,view,{sale,hours,automatic=false}={}) {
   view.claims.set(table,o);
   const playerAt=()=>roomLocal(room,sim.player.x,sim.player.z);
   const seat=playerAt();
-  const say=(server,line,seconds=5)=>{o.said=line;sim._say((server?staffName(view,server)+': ':'')+line,seconds);};
+  // The assigned server speaks from their actual position. A menu
+  // choice can arrive before synthesis finishes, or during playback.
+  let speech;
+  o.stopSpeaking=()=>{
+    speech?.abort();
+    speech=null;
+  };
+  o.speak=(server,text)=>{
+    o.stopSpeaking();
+    if(!server||!work?.speak||diningTable(sim,view)!==table)return;
+    speech=new AbortController();
+    work.speak(server,text,undefined,speech.signal);
+  };
+  const say=(server,text,seconds=5)=>{
+    o.said=text;
+    sim._say((server?staffName(view,server)+': ':'')+text,seconds);
+    o.speak(server,text);
+  };
   const idle=(seconds=.25)=>pause(sim.player,undefined,seconds,null,'idle');
   o.due=()=>amountDue(o.items);
   function tableEdge(server) {
@@ -398,6 +415,7 @@ export function callServer(sim,view,{sale,hours,automatic=false}={}) {
     else sim._say('You walked out on a '+money(due)+' check.',5);
   };
   o.release=()=>{
+    if(o.stage!=='closed')o.stopSpeaking();
     o.released=true;
     if(o.exchange && bag.payment===o.exchange)bag.payment=null;
     o.exchange=null;
@@ -439,6 +457,7 @@ export function callServer(sim,view,{sale,hours,automatic=false}={}) {
       o.line?.employee?.escape || o.line?.employee?.gone || o.line?.request?.escape || o.line?.request?.gone){bag.cancelOrder();return;}
     if(!view.claims.has(table))view.claims.set(table,o);
     const here=diningTable(sim,view)===table;
+    if(!here && speech)o.stopSpeaking();
     if(!here && !o.due()){
       bag.cancelOrder();
       if(o.items.length)sim._say('You left before service. Your order was cancelled.',4);
@@ -480,7 +499,15 @@ export function callServer(sim,view,{sale,hours,automatic=false}={}) {
 function listing(ctx,o,title,message,rows,extra={}) {
   const {sim,interaction}=ctx, bag=sim.shopping;
   const available=()=>bag.order===o && !o.view.closed && !o.view.handoff && !sim.player.armed && (!extra.kind || o.talk?.kind===extra.kind);
-  interaction.openList(title,rows,row=>row.run?.(),{message,cash:sim.cash,available,...extra.options,onClose:()=>{o.talkOpen=false;extra.options?.onClose?.();}});
+  interaction.openList(title,rows,row=>row.run?.(),{
+    message,cash:sim.cash,available,...extra.options,
+    onClose:()=>{
+      if(extra.kind==='greeting')o.stopSpeaking();
+      o.talkOpen=false;
+      extra.options?.onClose?.();
+    }
+  });
+  if(extra.reply)o.speak(o.talk?.server,message);
   o.talkOpen=interaction.open;
 }
 function sendOrder(o,items) {
@@ -499,7 +526,7 @@ function orderMenu(ctx,o,{drinksOnly=false,chosen=null}={}) {
     if(chosen)rows.push({name:'Nothing to drink, thanks',run:()=>send([chosen])});
     else rows.push({name:'Back to the menu',run:()=>orderMenu(ctx,o)});
     if(!drinks.length && chosen){send([chosen]);return;}
-    listing(ctx,o,staffTitle(o,who),chosen?voice.drink:'What are you drinking?',rows,{kind:'greeting',options});
+    listing(ctx,o,staffTitle(o,who),chosen?voice.drink:'What are you drinking?',rows,{kind:'greeting',options,reply:true});
     return;
   }
   if(!foods.length && o.items.length){
@@ -519,7 +546,7 @@ function greeting(ctx,o) {
     {name:'I am ready to order',run:()=>orderMenu(ctx,o)},
     {name:'What do you recommend?',run:()=>listing(ctx,o,staffTitle(o,who),voice.pick(lower(pick.item.name)),[
       {name:'I will have the '+lower(pick.item.name),note:money(pick.price),run:()=>pick.drink?sendOrder(o,[pick]):orderMenu(ctx,o,{chosen:pick})},
-      {name:'Let me see the menu',run:()=>orderMenu(ctx,o)}],{kind:'greeting'})},
+      {name:'Let me see the menu',run:()=>orderMenu(ctx,o)}],{kind:'greeting',reply:true})},
     {name:'I need a few minutes',run:()=>{o.reply={later:true};}},
   ];
   const last=o.items.findLast(d=>d.drink && d.state==='eaten');
@@ -582,7 +609,7 @@ export function openTableService(ctx) {
   if(o || !table || !waitsTables(view))return false;
   if(bag.eating){sim._say('Finish your '+(bag.eating.drink?'drink':'food')+' first.');return true;}
   if(sim.player.armed){sim._say('Nobody is coming over while that is out.');return true;}
-  if(callServer(sim,view,{sale:ctx.sale,hours:ctx.hours}))sim._say(table.bar?'You catch the bartender’s eye.':'You catch your server’s eye.',3);
+  if(callServer(sim,view,{sale:ctx.sale,hours:ctx.hours,work:ctx.work}))sim._say(table.bar?'You catch the bartender’s eye.':'You catch your server’s eye.',3);
   return true;
 }
 /** Each frame: when the server reaches the table and speaks, the choices open by themselves. */
