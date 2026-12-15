@@ -1,3 +1,4 @@
+import {petShop} from './pet-shop.js';
 import {hardwareShop} from './hardware-shop.js';
 import {tattooStudio} from './tattoo-studio.js';
 import {beautyShop} from './beauty-shop.js';
@@ -336,13 +337,6 @@ const PROPS = {
     t.can(0, 0, .2, .02, 0, CHROME); t.box(0, 0, .03, .03, h, 0, CHROME); t.disc(0, 0, radius, .014, h - .02, CHROME);
     for (let i = 0; i < 10; i++) { const turn = i / 10 * Math.PI * 2, u = Math.cos(turn) * radius * .86, v = Math.sin(turn) * radius * .86, along = Math.abs(Math.cos(turn)) > .7; t.box(u, v, along ? .3 : .05, along ? .05 : .3, .78 - (i % 3) * .14, h - .86 + (i % 3) * .14, pick(CLOTH, seed + i * 3)); }
   },
-  /** A fish tank on a stand, lit. */
-  tank(t, w, d, h, hex, { seed = 0 }) {
-    const base = Math.min(.8, h * .45), tall = h - base - .05;
-    t.box(0, 0, w, d, base, 0, hex); t.box(0, 0, w - .02, d - .02, tall, base, '#2f7f96', true); t.box(0, 0, w - .03, d - .03, .05, base, '#c9b88a'); t.box(0, 0, w, d, .05, base + tall, BLACK);
-    for (let k = 0; k < 5; k++) { const u = (((seed + k * 37) % 100) / 100 - .5) * (w - .2), up = base + .12 + ((seed + k * 53) % 100) / 100 * (tall - .25); t.plate(u, d / 2 + .004, .07, .035, up, pick(['#ff8a2a', '#f2c230', '#f4f4f0', '#e0559a', '#4fd0ff'], seed + k), true); t.plate(u + .045, d / 2 + .004, .03, .045, up - .005, pick(['#ff8a2a', '#f2c230', '#f4f4f0', '#e0559a', '#4fd0ff'], seed + k), true); }
-    for (let k = 0; k < 3; k++) t.plate((k - 1) * w * .3, d / 2 + .004, .04, tall * (.3 + k * .12), base + .05, '#3f9a4e', true);
-  },
   /** Buckets of cut flowers on a stepped stand. */
   flowers(t, w, d, h, hex, { seed = 0 }) {
     for (let step = 0; step < 3; step++) {
@@ -462,7 +456,7 @@ export function inspectionMesh(item) {
 }
 
 // Indexed displays draw through shopDetails before the remaining props.
-export const PROP_SHAPES = [...Object.keys(PROPS),'pegboard','bike','wheelRack','poBoxes','parcelDrop','mailSupplies','copier'];
+export const PROP_SHAPES = [...Object.keys(PROPS),'tank','pegboard','bike','wheelRack','poBoxes','parcelDrop','mailSupplies','copier'];
 
 // ---------------------------------------------------------------------------
 // Laying them out. `r` is the room being made (interiors.js planRoom).
@@ -472,8 +466,6 @@ const prop = (r, shape, a, b, w, d, h, color, { y = 0, solid = true, face = [0, 
 const take = (r, test) => { const i = r.things.findIndex(test); return i < 0 ? null : r.things.splice(i, 1)[0]; };
 const takeAll = (r, test) => { const out = r.things.filter(test); r.things = r.things.filter(thing => !test(thing)); return out; };
 const isColor = (...hexes) => thing => hexes.includes(thing.color);
-/** A counter with a till on it and someone behind, across the back of the room. */
-const backCounter = (r, hex = WOOD, wide = Math.min(3, r.width - 2)) => { r.add(0, r.depth - 1.5, wide, .7, 1.0, hex); prop(r, 'register', wide / 2 - .4, r.depth - 1.5, .5, .5, .35, DARK, { y: 1.0, solid: false, face: [0, 1] }); r.staff(0, r.depth - .8, 0, -1); };
 /** Glass cases down both sides with a way between, holding `items`. */
 const caseRows = (r, from, to, items, hex = '#2a2c30', felt = FELT) => { if (to - from < 1.2) return; for (const side of [-1, 1]) for (let b = from + .7; b < to - .5; b += 1.5) prop(r, 'showcase', side * (r.half - 1.25), b, .6, 1.3, .95, hex, { face: [-side, 0], items: Array.isArray(items) ? pick(items, Math.round(b) + (side > 0 ? 1 : 0)) : items, felt }); };
 
@@ -511,14 +503,7 @@ const OWN = {
   florist,
   bikes:cycleShop,
   tattoo:tattooStudio,
-  // Pets: tanks along one wall, sacks of feed in aisles, the counter with the till.
-  pets(r) {
-    r.floor = '#a8a294'; r.wall = '#eceade';
-    for (let b = 1.9; b + 1.2 < r.depth - 2.6; b += 1.3) prop(r, 'tank', -r.half + .3, b + .6, .5, 1.2, 1.5, '#2a2c30', { face: [1, 0] });
-    r.aisles(-r.half + 2.3, r.half - .7, 3.4, r.depth - 2.8, 1.9);
-    for (let i = 0; i < 4; i++) r.add(r.half - .5, 1.9 + i * .55, .7, .5, .22, pick(['#c8452e', '#2f5f9e', '#e0b23a', '#3f7d4e'], r.seed + i), 0, i === 0);
-    backCounter(r, WHITE, Math.min(2.6, r.width - 2.4));
-  },
+  pets:petShop,
   hardware:hardwareShop,
   pharmacy: furnishPharmacy,
   butcher: provisionMarket, fishmarket: provisionMarket,

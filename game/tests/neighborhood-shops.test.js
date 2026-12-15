@@ -1,4 +1,4 @@
-import {trainPose} from '../dist/display-motion.js';
+import {ovalPose} from '../dist/display-motion.js';
 import {roomLocal} from '../dist/room.js';
 import {prepareFurnishings,unpackFurnishings} from '../dist/shop-prep.js';
 import test from 'node:test';
@@ -16,7 +16,7 @@ function shop(kind,x,width=7,depth=13,skew=0,side=1,glass=0){
   return planRoom({place,x:0,z:0,tx:side,tz:0,nx:0,nz:1,skew,width,returns},(_,z)=>z>=-depth);
 }
 
-const trades=['hardware','variety','housewares','toys','bikes','cosmetics','postoffice','copyshop','tattoo'];
+const trades=['pets','hardware','variety','housewares','toys','bikes','cosmetics','postoffice','copyshop','tattoo'];
 
 for(const kind of trades)test(kind+' shops keep an accessible register and clear staff routes across narrow, angled and corner rooms',()=>{
   const arrangements=new Set();
@@ -177,7 +177,7 @@ test('a working model train follows its rails on both bends in reflected and ske
       detail.spin(period/36);
       assert.equal(position.updateRanges.length,1);
       for(const t of turns){
-        const {x,z}=trainPose(t,t.offset+period*(k+1)/36*t.speed);
+        const {x,z}=ovalPose(t,t.offset+period*(k+1)/36*t.speed);
         // Centroid of each chassis, independent of which way it faces.
         let a=0,b=0;
         for(let i=t.start;i<t.start+24;i+=3){
@@ -215,5 +215,51 @@ test('hardware stores have a sample library, three-dimensional stock and a parts
       assert.ok(r.things.some(t=>t.shape===shape && t.solid),shape);
     assert.ok(r.shopScenes.some(p=>p.id==='repair-bench'));
     meshBudget(r,39000);
+  }
+});
+
+test('fish stay inside their glass on both windings and update only their own parts of the furniture buffer',()=>{
+  for(const winding of [-1,1])for(const glass of [0,-1,1]){
+    const r=shop('pets',0,7,13,.52*winding,winding,glass);
+    const aquaria=r.things.filter(t=>t.shape==='tank');
+    assert.ok(aquaria.length>1);
+    if(glass===-1)assert.ok(aquaria.some(t=>t.h<1));
+    assert.ok(r.finish.cat && r.things.some(t=>t.shape==='petStation'));
+    const {result}=prepareFurnishings(structuredClone(r));
+    const marks=result.stock.turns,detail=unpackFurnishings(r,result);
+    const m=detail.mesh(),p=m.geometry.attributes.position;
+    const original=p.array.slice(),tanks=marks.map(mark=>aquaria.find(t=>t.a===mark.a && t.b===mark.b));
+    const sample=marks[0];
+    assert.ok(marks.length>=aquaria.length*2 && m.children.some(k=>k.material.transparent));
+    for(let step=0;step<51;step++){
+      detail.spin(.77);
+      assert.equal(p.updateRanges.length,aquaria.length);
+      for(const [n,{start,end,a,b,face:[s]}] of marks.entries()){
+        const tank=tanks[n];
+        for(let k=start;k<end;k+=3){
+          const q=roomLocal(r,p.array[k],p.array[k+2]);
+          const up=p.array[k+1];
+          assert.ok(Math.abs((q.a-a)*s)<tank.w/2-.036 && Math.abs(q.b-b)<tank.d/2-.045);
+          assert.ok(up>(tank.h>1?.871:.331) && up<tank.h-.116);
+        }
+      }
+    }
+    assert.notDeepEqual(original.subarray(sample.start,sample.end),p.array.subarray(sample.start,sample.end));
+    let from=0;
+    for(const {start,end} of marks){
+      assert.deepEqual(original.subarray(from,start),p.array.subarray(from,start));
+      from=end;
+    }
+    assert.deepEqual(original.subarray(from),p.array.subarray(from));
+    m.traverse(child=>{child.geometry.dispose();child.material.dispose();});
+  }
+});
+
+test('pet shops fit solid bags, leads and carriers around the cat in front of the aquariums',()=>{
+  for(const x of [0,1,4,5]){
+    const r=shop('pets',x);
+    for(const shape of ['petRack','petStock','petStation','tank'])
+      assert.ok(r.things.some(t=>t.shape===shape && t.solid));
+    meshBudget(r,39500);
   }
 });

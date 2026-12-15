@@ -1,4 +1,4 @@
-import {trainPose} from './display-motion.js';
+import {ovalPose} from './display-motion.js';
 
 const navy=0x2a405a,red=0xb73625,cream=0xffde97,brass=0xd7a447,iron=0x24211f;
 const paints=[red,0x527682,0xa85831,0x376254,brass,navy];
@@ -26,7 +26,7 @@ export function rocket(f,u,v,h,id){
 }
 
 function locomotive(m,f,mark,h,i){
-  const {x,z,c,s}=trainPose(mark,mark.offset);
+  const {x,z,c,s}=ovalPose(mark,mark.offset);
   const point=(u,v,y)=>f.point(x+c*u-s*v,z+s*u+c*v,h+y);
   const box=(u,v,w,d,y,up,color,tile=0)=>{
     const ring=h=>[[-1,-1],[1,-1],[1,1],[-1,1]].map(([a,b])=>point(u+a*w*.5,v+b*d*.5,h));
@@ -81,7 +81,7 @@ export function trainSet(m,f,t,turns){
   const track={run:w-2*radius-.28,radius};
   village(m,f,h,w);
   const n=76,length=track.run*2+2*Math.PI*radius;
-  const path=Array.from({length:n},(_,i)=>trainPose(track,i*length/n));
+  const path=Array.from({length:n},(_,i)=>ovalPose(track,i*length/n));
   const ring=(v,y)=>path.map(({x,z,c,s})=>f.point(x-s*v,z+c*v,h+y));
   m.skin([ring(-.066,.002),ring(.066,.002)],0x6b5840,1,false);
   for(let i=0;i<n;i+=2){
