@@ -235,7 +235,15 @@ export function planRoom(front, inside = () => true) {
       // An open station beside the pass, with enough clearance to step into service.
       const spots=[];
       for(let b=.9;b<depth-.4;b+=.4) for(let a=-half+.45;a<=half-.45;a+=.4)
-        if(!things.some(t=>within({a,b},t,.24)) && Math.hypot(a-staff[0].a,b-staff[0].b)>.8)spots.push({a,b,da:0,db:-1,role:'server',facing:0});
+        if(!things.some(t=>within({a,b},t,.24)) && Math.hypot(a-staff[0].a,b-staff[0].b)>.8){
+          // A host in the narrow strip behind a pastry case cuts off
+          // the cook's route between the till and the machines.
+          if(r.finish?.bakery){
+            const bar=r.finish.bar,[da,db]=bar.face;
+            if((a-bar.a)*da+(b-bar.b)*db>-1.63)continue;
+          }
+          spots.push({a,b,da:0,db:-1,role:'server',facing:0});
+        }
       spots.sort((s,t)=>Math.hypot(s.a,s.b-(depth-2.4))-Math.hypot(t.a,t.b-(depth-2.4)));
       if(spots.length)staff.push(spots[0]);
     }
