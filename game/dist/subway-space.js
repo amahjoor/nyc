@@ -115,11 +115,10 @@ export function streetPassage(portal,dock,heightAt=()=>portal.y){
 
 // Each pattern carries directed segments from its own scheduled GTFS shape.
 // Sample by chainage, using a car-length chord to smooth the yaw on bends.
-export function trainLeg(table,pattern,index,from,to){
-  const flat=table.tracks[pattern.tracks[index]],points=[];
+export function railPath(flat,start,end){
+  const points=[];
   for(let i=0;i<flat.length;i+=2)points.push({x:flat[i],z:flat[i+1]});
-  const dist=lengths(points),length=dist.at(-1), reverse=pattern.direction===1;
-  const start=worldPoint(from,TRAIN_X,0,BERTH_Z),end=worldPoint(to,TRAIN_X,0,BERTH_Z);
+  const dist=lengths(points),length=dist.at(-1);
   function at(d){
     d=clamp(d,0,length);
     const i=interval(dist,d),f=(d-dist[i])/(dist[i+1]-dist[i]||1);
@@ -130,6 +129,13 @@ export function trainLeg(table,pattern,index,from,to){
     return {x:a.x+(b.x-a.x)*f+(start.x-points[0].x)*w0+(end.x-points.at(-1).x)*w1,
       z:a.z+(b.z-a.z)*f+(start.z-points[0].z)*w0+(end.z-points.at(-1).z)*w1};
   }
+  return {at,length};
+}
+
+export function trainLeg(table,pattern,index,from,to){
+  const start=worldPoint(from,TRAIN_X,0,BERTH_Z),end=worldPoint(to,TRAIN_X,0,BERTH_Z);
+  const {at,length}=railPath(table.tracks[pattern.tracks[index]],start,end);
+  const reverse=pattern.direction===1;
   return t=>{
     const ramp=RAMP_FRACTION;
     const f=t<ramp?t*t/(2*ramp*(1-ramp)):t>1-ramp?1-(1-t)**2/(2*ramp*(1-ramp)):(t-ramp/2)/(1-ramp);
