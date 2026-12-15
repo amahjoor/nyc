@@ -35,7 +35,8 @@ import { behindPartition,roomLocal } from './room.js';
 import { countedSidewalkDensity, plazaVisitorsPerMetre } from './times-square-crowd.js';
 import { OUTFITS, WALKING_PACE } from './citylife.js';
 import { drawTone } from './demographics.js';
-import { castGait, chooseVariant, clothesFor, memberFor, memberInfo, roughHeight, MEMBERS, KINDS, KIT, VARIANT_STEP } from './human-cast.js';
+import {streetOutfit,separateOutfits} from './street-wardrobe.js';
+import { castGait, memberFor, memberInfo, roughHeight, MEMBERS, KINDS, KIT, VARIANT_STEP } from './human-cast.js';
 export { KIT };
 
 const TAU = Math.PI * 2;
@@ -134,13 +135,7 @@ export function dress(outfit, random = Math.random, tones = null, style = .3, fi
   look.height = roughHeight(look.member, random);
   look.voiceKey = look.member + '/' + Math.round(look.height * 1e9);
   // Which of their outfits they are in today follows the street (human-cast.js).
-  look.variant = chooseVariant(look.member, random, style);
-  const clothes=clothesFor(look.member, look.variant);
-  if(clothes?.topColour && ['casual','visitor','athletic','summer'].includes(outfit)){
-    look.top=parseInt(clothes.topColour.slice(1),16);
-    if(clothes.bottomColour)look.bottom=parseInt(clothes.bottomColour.slice(1),16);
-  }
-  return look;
+  return streetOutfit(look,random,style);
 }
 /** Which of the cast a look is drawn as: its own, or for a look made elsewhere one that suits it, the same each time. */
 export function memberOf(look) {
@@ -444,8 +439,9 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
     const fixedMember = resident
       ? memberFor(seeded(resident.id + 9001), life.tones?.(resident.x, resident.z, 12), 'casual')
       : null;
+    const style=life.style?.(at.x,at.z,hours) ?? .3;
     const look = dress(chooseOutfit(life.wardrobe(at.x, at.z, hours), draw), draw,
-      life.tones?.(at.x, at.z, hours), life.style?.(at.x, at.z, hours) ?? .3, fixedMember);
+      life.tones?.(at.x, at.z, hours), style, fixedMember);
     const person = { run, s, way: random() < .5 ? 1 : -1, lane: clamp(.55 + random() * Math.max(.2, run.depth - .9), .5, Math.max(.55, run.depth - .25)), look,
       state: 'walk', hop: null, wait: 0, bold: random() < .6, phase: random() * TAU, clip: null, time: random() * 3, fade: 0, once: false, y: null, sample: random() * .25, age: 0, shove: [0, 0], x: at.x, z: at.z, heading: 0 };
     const prefersBreak=resident && resident.id%3===0 && run.depth>=2.4;
@@ -460,6 +456,7 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
       if ((!resident || (Math.hypot(resident.x-person.x,resident.z-person.z)<=60 && resident.contains(person.x,person.z))) &&
           !crowded && hasStandingRoom(person,nearby) && !bodyBlocked(person,person.x,person.z)) {
         if(resident)person.resident=resident;
+        else separateOutfits(look,neighbours.around(person,18),style);
         if(takingBreak){
           person.state='rest';person.wait=8+draw()*18;person.walkSpeed=0;
           const kerb=along(run,person.s);
