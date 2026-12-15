@@ -134,3 +134,18 @@ test('service businesses retain their counter or equipment in the street model',
     assert.ok(parts.some(p=>p.hi[1]>.56 && p.lo[2]>.56));
   }
 });
+
+test('the street display catalogue has distinct stock, a live trade per row and bounded storage',()=>{
+  const kinds=['music','gifts','jewelry','phones','cosmetics','bodega','liquor','sports','gym'];
+  assert.equal(new Set(kinds.map(display)).size,kinds.length);
+  for(const [a,b] of [['music','books'],['liquor','bar'],['bodega','supermarket'],['sports','clothes']]){
+    assert.notEqual(display(a),display(b));
+  }
+  tradeModels.forEach(({rooms=[],kinds=[]},i)=>{
+    const row=baseWalls.length+i;
+    assert.ok(kinds.length || rooms.length);
+    for(const kind of kinds)assert.equal(display(kind),row);
+    for(const room of rooms)assert.equal(tradeWindow({},room),row);
+  });
+  assert.ok(data.byteLength<=452608,'fits inside the previous 16-window texture');
+});
