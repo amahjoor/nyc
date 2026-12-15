@@ -1,3 +1,4 @@
+import {cabinetShop} from './cabinet-shops.js';
 import {petShop} from './pet-shop.js';
 import {hardwareShop} from './hardware-shop.js';
 import {tattooStudio} from './tattoo-studio.js';
@@ -179,7 +180,6 @@ const ITEMS = {
   meat(t, u, v, up, k) { t.box(u, v, .2, .14, .012, up, '#f4f4f0'); t.box(u, v, .15, .1, .04, up + .012, pick(['#a8322e', '#c8564e', '#8a2420', '#d98a80', '#b04038'], k)); },
   fish(t, u, v, up, k) { t.box(u, v, .22, .16, .03, up, '#eef4f6'); t.box(u - .01, v, .16, .05, .03, up + .03, pick(['#9aa8b0', '#c8ced2', '#d98a70', '#7a8a94'], k)); t.box(u + .09, v, .04, .07, .012, up + .036, '#7a8a94'); },
   sushi(t, u, v, up, k) { t.box(u, v, .14, .08, .012, up, BLACK); t.box(u, v, .11, .05, .022, up + .012, '#f4f1e6'); t.box(u, v, .11, .052, .01, up + .034, pick(['#e8704a', '#f2e0c0', '#c8322e', '#f2c230'], k)); },
-  jars(t, u, v, up, k) { t.can(u, v, .045, .13, up, pick(['#5a7a3a', '#8a6a2a', '#3a5a2a', '#b8a04a', '#e9e4d6'], k)); },
 };
 
 /** A glazed case: goods on a pad under a pane, on a dark base. `items` names what lies in it. */
@@ -466,8 +466,6 @@ const prop = (r, shape, a, b, w, d, h, color, { y = 0, solid = true, face = [0, 
 const take = (r, test) => { const i = r.things.findIndex(test); return i < 0 ? null : r.things.splice(i, 1)[0]; };
 const takeAll = (r, test) => { const out = r.things.filter(test); r.things = r.things.filter(thing => !test(thing)); return out; };
 const isColor = (...hexes) => thing => hexes.includes(thing.color);
-/** Glass cases down both sides with a way between, holding `items`. */
-const caseRows = (r, from, to, items, hex = '#2a2c30', felt = FELT) => { if (to - from < 1.2) return; for (const side of [-1, 1]) for (let b = from + .7; b < to - .5; b += 1.5) prop(r, 'showcase', side * (r.half - 1.25), b, .6, 1.3, .95, hex, { face: [-side, 0], items: Array.isArray(items) ? pick(items, Math.round(b) + (side > 0 ? 1 : 0)) : items, felt }); };
 
 /** What this module adds to a manner of room that interiors.js has already furnished. */
 const DRESS = {
@@ -508,14 +506,7 @@ const OWN = {
   pharmacy: furnishPharmacy,
   butcher: provisionMarket, fishmarket: provisionMarket,
   cosmetics:beautyShop,
-  // A smoke shop or dispensary: jars and small things under glass, more jars behind the counter.
-  smoke(r) {
-    r.floor = '#3a3a3e'; r.wall = '#dcd8cc'; r.light = { color: 0xeaffea, power: 64 };
-    caseRows(r, 2.0, r.depth - 2.4, 'jars', '#2a2c30', '#17191b');
-    r.add(0, r.depth - 1.5, r.width - 2.6, .7, 1.05, '#2a2c30'); prop(r, 'register', Math.max(-.8, -(r.width - 2.6) / 2 + .4), r.depth - 1.5, .5, .5, .35, DARK, { y: 1.05, solid: false, face: [0, 1] }); r.staff(0, r.depth - .8, 0, -1);
-    r.add(0, r.depth - .2, r.width - .8, .3, 2.0, '#2a2c30'); for (let y = .9; y < 1.9; y += .32) for (let a = -r.half + .7, i = 0; a < r.half - .6; a += .2, i++) r.add(a, r.depth - .38, .12, .08, .2, pick(['#5a7a3a', '#8a6a2a', '#3a5a2a', '#b8a04a', '#c8452e'], r.seed + i + Math.round(y * 5)), y, false);
-    r.panel(0, 0, Math.min(2.2, r.width - 2), .4, 2.3, '#3f9a4e', .32);
-  },
+  smoke:cabinetShop,
 };
 
 /** Kinds of place that get a manner of room of their own here, in place of the one interiors.js shares among several. */

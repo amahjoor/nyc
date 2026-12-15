@@ -16,7 +16,7 @@ function shop(kind,x,width=7,depth=13,skew=0,side=1,glass=0){
   return planRoom({place,x:0,z:0,tx:side,tz:0,nx:0,nz:1,skew,width,returns},(_,z)=>z>=-depth);
 }
 
-const trades=['furniture','pets','hardware','variety','housewares','toys','bikes','cosmetics','postoffice','copyshop','tattoo'];
+const trades=['smoke','dispensary','furniture','pets','hardware','variety','housewares','toys','bikes','cosmetics','postoffice','copyshop','tattoo'];
 
 for(const kind of trades)test(kind+' shops keep an accessible register and clear staff routes across narrow, angled and corner rooms',()=>{
   const arrangements=new Set();
@@ -288,4 +288,21 @@ test('showrooms fit the floor sample, furniture groupings and lamps to the usabl
   }
   assert.deepEqual(styles,new Set(['atelier','loft','linen']));
   assert.ok(beds>0);
+});
+
+test('cabinet shops distinguish timber shelving, low glazed cases and domed sample stands',()=>{
+  let domes=0;
+  for(const kind of ['smoke','dispensary'])for(const x of [0,2,4,8]){
+    const r=shop(kind,x,7,13,0,x%2?1:-1,x%3===0?1:0);
+    assert.equal(r.finish.cabinet,kind==='smoke'?'cedar':'gallery');
+    assert.ok(r.things.some(t=>t.shape==='showcase'&&t.more.items==='sealed'));
+    assert.ok(r.things.some(t=>t.shape==='specimenWall'));
+    for(const t of r.things){
+      if(t.shape==='samplePlinth'){assert.equal(kind,'dispensary');domes++;}
+      for(const pane of r.returns)if(t.face?.[0]===-pane.side && t.h>1.1 && Math.abs(t.a)>r.width*.38)
+        assert.ok(t.b-t.d/2>pane.length);
+    }
+    meshBudget(r,36500);
+  }
+  assert.ok(domes);
 });
