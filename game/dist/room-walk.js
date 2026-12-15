@@ -165,11 +165,7 @@ export function roomWalkStep(view, actor, x, z, budget, others = peopleInRoom(vi
     // Keep patio planters and chairs solid on both legs of the visit.
     if(p.b<0 && view.streetObjects){
       const street=view.streetObjects,r=pedestrianRadius(actor);
-      const hit=street.contact(wx,wz,r,actor.y,null);
-      if(hit){
-        const here=street.contact(actor.x,actor.z,r,actor.y,null);
-        if(here?.body!==hit.body || here.depth<=hit.depth)return false;
-      }
+      if(street.contact(wx,wz,r,actor.y,null,0,1.6,actor))return false;
     }
     const obstructs = t => crossesFixture(at,p,t,.15) && !crossesFixture(at,at,t,.15);
     return !(blocker && obstructs(blocker)) && !room.things.some(t=>t!==except && t.solid && obstructs(t));

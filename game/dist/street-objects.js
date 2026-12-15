@@ -119,7 +119,7 @@ export class StreetObjects {
     return nearest;
   }
 
-  contact(x, z, radius, y, actor, time, height = 1.6) {
+  contact(x, z, radius, y, actor, time, height = 1.6, stepFrom) {
     let best = null;
     for (let i = Math.floor((x - radius) / CELL); i <= Math.floor((x + radius) / CELL); i++) {
       for (let j = Math.floor((z - radius) / CELL); j <= Math.floor((z + radius) / CELL); j++) {
@@ -171,6 +171,18 @@ export class StreetObjects {
           const dx = x - ax - fx * h, dz = z - az - fz * h, gap = Math.hypot(dx, dz);
           const depth = radius + body.radius - gap;
           if (depth > 0 && (!best || depth > best.depth)) {
+            // A prop can stream in or slide under someone's feet. Project
+            // the start of their step onto this same posed capsule. Only
+            // let them withdraw, never step across its centre line. Test
+            // every other obstruction independently, even at a corner.
+            if(stepFrom){
+              const u=stepFrom.x-px,v=stepFrom.z-pz;
+              const a=clamp(u*tx+v*tz,-half,half);
+              const b=sin>.001?clamp(((u-tx*a)*fx+(v-tz*a)*fz)/(sin*sin),from,to):0;
+              const rx=u-tx*a-fx*b,rz=v-tz*a-fz*b;
+              if(gap*gap>rx*rx+rz*rz+1e-9 &&
+                  (x-stepFrom.x)*rx+(z-stepFrom.z)*rz>=-1e-9)continue;
+            }
             best = { kind: 'prop', body, depth, nx: gap ? dx / gap : tz || 1, nz: gap ? dz / gap : -tx };
           }
         }

@@ -1005,7 +1005,7 @@ export class Simulation {
     return this._rngState / 4294967296;
   }
 
-  _contact(x, z, radius, ignoreWater = false, baseHeight, actor, height = 1.6, apertureBuildings, probe = false) {
+  _contact(x, z, radius, ignoreWater = false, baseHeight, actor, height = 1.6, apertureBuildings, probe = null) {
     let contact = null;
     const keep = hit => { if (hit && (!contact || hit.depth > contact.depth)) contact = hit; };
     const bounds = this.bounds;
@@ -1029,7 +1029,7 @@ export class Simulation {
       const road = landscape.kind === 'water' ? this._nearestEdge(x, z) : null;
       if (!road || road.distance > Math.max(1, finite(road.edge.road.width, 8) / 2 - radius)) keep(landscape);
     }
-    if (this.streetObjects.grid.size) keep(this.streetObjects.contact(x,z,radius,baseHeight,actor,this.elapsed,height));
+    if (this.streetObjects.grid.size) keep(this.streetObjects.contact(x,z,radius,baseHeight,actor,this.elapsed,height,probe?.stepFrom));
     if (actor===this.player && (actor.mode==='walk' || actor.mode==='skate')) {
       const checkBike=bike=>{
         if(Math.abs(x-bike.x)>1.6 || Math.abs(z-bike.z)>1.6 || baseHeight>bike.y+1.15 || baseHeight+1.6<bike.y)return;
@@ -1083,10 +1083,11 @@ export class Simulation {
   }
 
   /** Static map collision query for cameras and pedestrian placement. */
-  isBlocked(x, z, radius = 0.5, { ignoreWater = false, baseHeight, height, apertureBuildings } = {}) {
+  isBlocked(x, z, radius = 0.5, probe = {}) {
+    const {ignoreWater = false, baseHeight, height, apertureBuildings}=probe;
     // A camera above the surface can look across a pond. Actors still use
     // shoreline collision; water must not become an infinitely tall wall.
-    return Boolean(this._contact(x, z, Math.max(0.01, radius), ignoreWater, baseHeight, undefined, height, apertureBuildings, true));
+    return Boolean(this._contact(x, z, Math.max(0.01, radius), ignoreWater, baseHeight, undefined, height, apertureBuildings, probe));
   }
 
   groundHeight(x, z) {

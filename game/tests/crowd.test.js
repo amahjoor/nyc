@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from '../dist/vendor/three.module.min.js';
 import { createCrowd, createWalkNetwork, along, dress, chooseOutfit, personGeometry, createPersonMaterial, seeded, KIT } from '../dist/crowd.js';
+import { StreetObjects } from '../dist/street-objects.js';
 import { hurry } from '../dist/pedestrian-run.js';
 import { OUTFITS } from '../dist/citylife.js';
 import { planJunction, crossingAspect } from '../dist/signal-plan.js';
@@ -983,6 +984,37 @@ test('a diagonal café row lets a walker step back between a tree and a chair', 
         assert.ok(Math.hypot(person.x-x,person.z-z)<=2.28/hz);
       }
       assert.ok(person.s<26 && person.way===-1,'continues on the sidewalk at '+hz+' Hz');
+    }finally{crowd.dispose();}
+  }
+});
+
+test('a planter that arrives under a walker lets them step clear at their normal pace',()=>{
+  const tx=.553457,tz=-.832878,nx=tz,nz=-tx;
+  const curb=s=>[1.16*nx+s*tx,1.16*nz+s*tz];
+  const props=new StreetObjects(),r=.294;
+  const box={x:.5941,z:.3012,y:0,height:.58,radius:.197,half:.391,tx:-.84247,tz:-.538743};
+  const chair={x:.9281,z:-.2211,y:0,height:.47,radius:.213};
+  props.replace('cafe',[box,chair]);
+  const blocked=(x,z,y,r,p)=>!!props.contact(x,z,r,y,null,0,1.6,p);
+  const road=(x,z)=>x*nx+z*nz>1.16;
+  for(const hz of [9,24,60]){
+    const path=run('café',curb(-30),curb(30),[nx,nz],2);
+    const {crowd,walker,step,frame}=sidewalk(2,0,blocked,60,road);
+    try{
+      frame.focus={x:3,z:2};frame.walks=[path];step(0);
+      const p=walker(30,1,1.495,1.3412);
+      Object.assign(p,{x:0,z:0,run:path,forwardPace:0});
+      p.look.build=r/.32;
+      const overlap=()=>props.contact(p.x,p.z,r,0,null)?.depth||0;
+      assert.ok(overlap()>.2);
+      for(let i=0;i<hz*2;i++){
+        const {x,z}=p,depth=overlap();
+        step(1/hz);
+        assert.ok(depth ? overlap()<depth : !overlap());
+        assert.ok(!road(p.x,p.z));
+        assert.ok(Math.hypot(p.x-x,p.z-z)<=1.5/hz);
+      }
+      assert.ok(p.s>32,'back on course at '+hz+' Hz');
     }finally{crowd.dispose();}
   }
 });

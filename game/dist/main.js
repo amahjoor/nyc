@@ -5272,7 +5272,7 @@ async function boot() {
   restoreProgress();yaw=sim.player.angle;
   loadPropertyMarket().catch(()=>{});
   signs=createStreetSigns({scene,physics:sim.streetObjects,heightAt:groundHeight,raised:(x,z)=>{const offset=streetscape?.offsetAt(x,z);return offset ? offset>.1 : null;}});
-  crowd=createCrowd({scene,boroughs,castOnly:true,heightAt:(x,z,y)=>streetSurface(x,z,{mode:'walk',referenceHeight:y})?.elevation ?? groundHeight(x,z),blocked:(x,z,y,radius)=>sim.isBlocked(x,z,radius,{baseHeight:y}),sees:(a,b)=>sim._hasSight(a,b),isRoad:(x,z)=>streetscape?.surfaceAt(x,z)==='road',
+  crowd=createCrowd({scene,boroughs,castOnly:true,heightAt:(x,z,y)=>streetSurface(x,z,{mode:'walk',referenceHeight:y})?.elevation ?? groundHeight(x,z),blocked:(x,z,y,radius,stepFrom)=>sim.isBlocked(x,z,radius,{baseHeight:y,stepFrom}),sees:(a,b)=>sim._hasSight(a,b),isRoad:(x,z)=>streetscape?.surfaceAt(x,z)==='road',
     life:{crowding:(x,z,hours)=>cityLife.crowding(x,z,hours),wardrobe:(x,z,hours)=>cityLife.wardrobe(x,z,hours),
       // Offices, shops and sights fill a street with people from all over the city; at home, and at night, it is the neighbours.
       // How dressed a street is: the shopping streets and the streets of bars most, then where the visitors are.

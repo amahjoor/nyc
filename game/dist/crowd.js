@@ -445,7 +445,7 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
       const px=person.x-car.x,pz=person.z-car.z;
       if(clearance<=Math.max(Math.abs(px*cos-pz*sin)-w,Math.abs(px*sin+pz*cos)-l)+.000001)return true;
     }
-    return blocked(x,z,person.y,r);
+    return blocked(x,z,person.y,r,person);
   }
   function pauseOnPlaza(person) {
     person.state='rest';

@@ -153,6 +153,23 @@ test('a thin street tree tips as one piece and keeps its crown attached when str
   life.dispose();
 });
 
+test('a pedestrian can ease out of a late planter only while clear of other obstacles',()=>{
+  const sim=game();
+  const from={x:.16,z:0},probe={baseHeight:0,stepFrom:from};
+  const planter={id:'box',x:0,z:0,y:0,tx:0,tz:1,half:.39,radius:.2,height:.58};
+  sim.streetObjects.replace('patio-planter',[planter]);
+  assert.equal(sim.isBlocked(.23,0,.3,{baseHeight:0}),true,'static placement');
+  assert.equal(sim.isBlocked(.16,0,.3,probe),true,'no progress');
+  assert.equal(sim.isBlocked(.11,0,.3,probe),true,'deeper');
+  assert.equal(sim.isBlocked(-.23,0,.3,probe),true,'through the planter');
+  assert.equal(sim.isBlocked(.23,0,.3,probe),false,'backing out');
+  const chair={id:'chair',x:.72,z:0,y:0,radius:.21,height:.47};
+  sim.streetObjects.replace('chair',[chair]);
+  assert.equal(sim.isBlocked(.23,0,.3,probe),true,'shallower second contact');
+  sim.streetObjects.applyPose('chair',[.6,0,0,0,1,0,0,0,0,0,0,0,1]);
+  assert.equal(sim.isBlocked(.23,0,.3,probe),false);
+});
+
 test('the nearest trunk in the lane wins across cells and stops affecting traffic on unload',()=>{
   const objects=new StreetObjects();
   const at=(id,x,y,z)=>({id,x,y,z,radius:.321,height:5});
