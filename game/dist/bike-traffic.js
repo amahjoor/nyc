@@ -4,6 +4,7 @@ import * as THREE from './vendor/three.module.min.js';
 import { receiveImpulse, stepImpulse } from './character-physics.js';
 import { bicyclePaint } from './bicycle-model.js';
 import { bikeGeometry, createBikeParts } from './bikes.js';
+import { MAX_BIKES } from './shared-scene.js';
 import { streetFrustum } from './street-instances.js';
 import { streetShadows } from './street-shadows.js';
 import { cycleBalance, PEDAL_PERIOD } from './cycling.js';
@@ -118,10 +119,12 @@ function nearestAlong(lane,focus) {
 
 export function createBikeTraffic({scene,index,heightAt,appearance,onDisplaced,onCrash,onBell,capacity=14,random=Math.random}) {
   const riders=[],bicycles=[],figures=[],matrix=new THREE.Object3D(),meshes=[];
-  const parts=createBikeParts(scene,capacity);
+  // A peer may simulate more cyclists than this device spawns locally.
+  const slots=Math.max(capacity,MAX_BIKES);
+  const parts=createBikeParts(scene,slots);
   const paint=bicyclePaint();
   for(const personal of [false,true]){
-    const mesh=new THREE.InstancedMesh(bikeGeometry(personal,true,false),paint,capacity);
+    const mesh=new THREE.InstancedMesh(bikeGeometry(personal,true,false),paint,slots);
     mesh.name=personal?'Commuter bicycles':'Citi Bike riders';mesh.count=0;
     streetShadows(mesh,.025);
     mesh.frustumCulled=false;mesh.castShadow=mesh.receiveShadow=true;scene?.add(mesh);meshes.push(mesh);
@@ -251,7 +254,7 @@ export function createBikeTraffic({scene,index,heightAt,appearance,onDisplaced,o
     sight.look(camera,light);
     let drawn=0;
     function draw(x,y,z,angle,personal,scale,wheel,pedal,lean){
-      if(drawn>=capacity || !sight.visible(center.set(x,y+.65*scale,z),2.6*scale,1.7*scale,hidden))return;
+      if(drawn>=slots || !sight.visible(center.set(x,y+.65*scale,z),2.6*scale,1.7*scale,hidden))return;
       const mesh=meshes[personal?1:0];
       matrix.scale.setScalar(scale);matrix.position.set(x,y,z);
       matrix.rotation.set(0,angle,lean,'YXZ');matrix.updateMatrix();

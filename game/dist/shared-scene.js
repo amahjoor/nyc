@@ -4,6 +4,7 @@ export const SCENE_INTERVAL = 250;
 export const SCENE_RADIUS = 180;
 export const MAX_CARS = 220;
 export const MAX_ACTORS = 240;
+export const MAX_BIKES = 64;
 const finite = (n, limit = 100000) => Number.isFinite(n) && Math.abs(n) <= limit;
 const text = (s, limit) => typeof s === 'string' && s.length <= limit;
 const round = (v, scale = 100) => Math.round((Number.isFinite(v) ? v : 0) * scale) / scale;
@@ -68,7 +69,7 @@ export function unpackActor(r) {
 export function validScene(s) {
   return s && Object.keys(s).every(key=>['cars','actors','air','bikes','doors','glass','equipment','props'].includes(key)) && Array.isArray(s.cars) && s.cars.length<=MAX_CARS && s.cars.every(validCar) &&
     Array.isArray(s.actors) && s.actors.length<=MAX_ACTORS && s.actors.every(validActor) &&
-    Array.isArray(s.bikes) && s.bikes.length<=64 && s.bikes.every(r=>Array.isArray(r) && r.length===7 && r.every(v=>finite(v))) &&
+    Array.isArray(s.bikes) && s.bikes.length<=MAX_BIKES && s.bikes.every(r=>Array.isArray(r) && r.length===7 && r.every(v=>finite(v))) &&
     Array.isArray(s.doors) && s.doors.length<=64 && s.doors.every(r=>Array.isArray(r) && r.length===3 && text(r[0],96) && finite(r[1],2) && finite(r[2],12)) &&
     Array.isArray(s.props) && s.props.length<=64 && s.props.every(r=>Array.isArray(r) && (r.length===14 || r.length===16) &&
       text(r[0],96) && r.slice(1).every(v=>finite(v,100000))) &&

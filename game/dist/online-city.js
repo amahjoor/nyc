@@ -1,4 +1,4 @@
-import { SCENE_INTERVAL, MAX_CARS, MAX_ACTORS, packActor, packCar, unpackActor, validCar, validActor } from './shared-scene.js';
+import { SCENE_INTERVAL, MAX_CARS, MAX_ACTORS, MAX_BIKES, packActor, packCar, unpackActor, validCar, validActor } from './shared-scene.js';
 import { strikeVehicleGlass } from './vehicle-damage.js';
 import { figureOf } from './crowd.js';
 
@@ -58,7 +58,7 @@ export function createOnlineCity(sim, crowd, gfx, getExtras, setDay, environment
         }
       }
       return {props:props.slice(-64),cars,actors:people.slice(0,MAX_ACTORS).map(p=>actorRow(p,walking.has(p))).filter(validActor),
-        bikes:(bikes?.bicycles || []).slice(0,64).map(b=>[b.x,b.y||0,b.z,b.angle,Number(b.personal),
+        bikes:(bikes?.bicycles || []).slice(0,MAX_BIKES).map(b=>[b.x,b.y||0,b.z,b.angle,Number(b.personal),
           (b.owner?.look?.height || 1.76)/1.76,b.owner?.pedal||0]),
         equipment:policeScene.captureEquipment(),
         glass:[...(fronts?.brokenPanes || [])].flatMap(([key,panes])=>[...panes].map(pane=>[String(key),pane])).slice(-96),
