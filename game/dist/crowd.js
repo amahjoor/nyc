@@ -1852,6 +1852,9 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
     else if (person.state === 'fight') { clip = 'guard'; rate = 1; }
     else if (person.state === 'cower') { clip = fear?.pose || (person.held ? 'handsUp' : 'cower'); rate = 1; }
     else if (person.state === 'flee' && fear?.plan === 'backoff') { clip = 'backAway'; rate = 1; }
+    // A car bearing down on them: rooted to the spot, or backing off from it with their palms out.
+    else if (person.trafficDodge?.frozen) { clip = 'frozen'; rate = 1; }
+    else if (person.trafficDodge?.ward) { clip = 'backAway'; rate = 1; }
     else if (speed < (person.clip==='idle' ? .14 : .07) || person.visit?.wait > 0) { clip = 'idle'; rate = 1; }
     else if(person.limp || person.wound?.keeps==='stagger'){rate/=shortStride(person.limp||.6);}
     else if(speed>(person.clip==='sprint'?5.6:6.05)) {clip='sprint';rate=speed/(SPRINT_PACE*scale*(gait?.run??1));}
@@ -2000,10 +2003,36 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
     const urgent=!skate && vehicleSweepsPath(motion,x,z,mx,mz,notice,0,width+.14,length);
     if(!urgent && (person.scare>0 || !vehicleSweepsPath(motion,x,z,mx,mz,notice,0,width+(skate ? .48:.85),length)))return;
     if(urgent && person.scare>1.8)return;
-    person.scare=skate?1.5:2.3;
-    person.trafficDodge=escapeStep(person,motion,others,side,length,width,ahead,urgent);
-    show(person,'flinch',true);
     scares++;
+    // What they do about it depends on how long there is, how fast it is coming, whether they saw it and who they
+    // are. With it in front of them and time to spare, most people simply get out of its way with their eyes on
+    // it. Taken by surprise they start, hands up, before they move. From one creeping up on them they back off with
+    // their palms out at it. From one that is fast and almost on them they throw themselves aside. A few cannot move.
+    const t=temperament(person), heading=person.heading||0, off=Math.hypot(dx,dz)||1;
+    const sees=(-dx*Math.sin(heading)-dz*Math.cos(heading))/off>-.25 && !person.talkingTo;
+    const kind=skate ? (sees ? 'step' : 'start') : urgent && t.nerve<.1 ? 'freeze' : urgent && speed>9 && t.quick<.8 ? 'dive' :
+      !urgent && speed<3.4 && sees ? 'ward' : sees ? 'step' : 'start';
+    // The ones with something to say about it say it. Everybody watches it go.
+    person.scare=skate ? 1.5 : 2.3;
+    if(!skate && kind!=='freeze' && t.nerve>.42)person.yell=walkingTime+1.3;
+    person.eyesOn={x:car.x,z:car.z,y:car.y,until:walkingTime+2.4+2*t.curious,follow:car};
+    if(kind==='dive'){
+      // Off their feet and out of its line, to whichever side of it they were already on. They are up again in a moment.
+      const sign=side>=0?1:-1, lx=uz*sign, lz=-ux*sign;
+      person.x+=person.shove[0];person.z+=person.shove[1];person.shove[0]=person.shove[1]=0;
+      Object.assign(person,{reaction:null,trafficDodge:null,liftOff:1.1,state:'down',hop:null,out:false,down:2.7+.9*t.quick,calm:true,mad:0,
+        vx:lx*4.2+ux*.6,vz:lz*4.2+uz*.6});
+      show(person,'knocked',true);
+      return;
+    }
+    if(kind==='freeze'){
+      // Rooted where they stand, facing it.
+      person.trafficDodge={until:1.1,age:0,pace:0,urgent:true,source:car,frozen:true};
+      return;
+    }
+    person.trafficDodge=escapeStep(person,motion,others,side,length,width,ahead,urgent);
+    if(kind==='ward')person.trafficDodge.ward=true;
+    else if(kind==='start')show(person,'flinch',true);
   }
 
   function stepTrafficDodge(person,dt,others) {
@@ -2587,7 +2616,12 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
         if(dt>0 && (person.fear ? dangers.length : frightened) && (person.senseIn=(person.senseIn??.35*random())-dt)<=0){
           person.senseIn=.3;sense(person);
         }
-        if(person.eyesOn && walkingTime>person.eyesOn.until)person.eyesOn=null;
+        person.yelling=person.yell>walkingTime;
+        if(person.eyesOn){
+          if(walkingTime>person.eyesOn.until)person.eyesOn=null;
+          // Watching something that moves: a car that nearly had them.
+          else if(person.eyesOn.follow){person.eyesOn.x=person.eyesOn.follow.x;person.eyesOn.z=person.eyesOn.follow.z;}
+        }
         if(person.calling && dt>0)ring(person,dt);
         if(person.wound)person.wound.age=walkingTime-person.wound.at;
         if(person.sinkAt!=null && person.sinkAt<=walkingTime && !person.reaction && person.state!=='down' && !person.dead && !person.visit && !person.grappled)giveWay(person);

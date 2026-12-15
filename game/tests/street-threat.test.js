@@ -606,6 +606,90 @@ test('somebody shot while crouched down, on their knees or sitting goes over fro
   }finally{crowd.dispose();}
 });
 
+test('people get out of the way of a car each in their own manner, not all with the same start',()=>{
+  const look={...dress('casual',seeded(5)),height:1.76,build:1,pace:1.4};
+  const find=want=>{
+    for(let i=0;i<6000;i++){const who={id:'c'+i,bold:i%2===0,look};if(want(temperament(who),who))return who;}
+    throw new Error('nobody like that');
+  };
+  // Somebody on the pavement, and a car driven along it at them from twelve metres off.
+  const scene=(who,{speed,facing=true,aside=0})=>{
+    const made=block(0,{random:()=>.5}), {crowd,frame,run}=made;
+    made.tick(.1);
+    Object.assign(who,{run,s:130,way:facing ? -1 : 1,lane:1.8,x:1.8,z:130,y:0,state:'walk',age:3,sample:1,shove:[0,0],phase:0,heading:facing ? Math.PI : 0});
+    crowd.people.push(who);
+    const car={id:'car',x:1.8+aside,z:118,y:0,angle:0,speed,velocityX:0,velocityZ:speed,mode:'drive',controlled:true};
+    frame.cars=[car];frame.player=car;
+    return {...made,car,drive(seconds,each){made.tick(seconds,()=>{car.z+=speed/30;each?.();});}};
+  };
+  const steady=t=>t.nerve>.2 && t.nerve<.4, vocal=t=>t.nerve>.5;
+  {
+    // Sees it coming at a moderate speed: steps out of its line with their eyes on it. No start, no hands thrown up.
+    const who=find(t=>steady(t)), {crowd,car,drive}=scene(who,{speed:6});
+    try{
+      let clips=new Set(), nearest=Infinity;
+      drive(2.5,()=>{clips.add(who.clip);nearest=Math.min(nearest,Math.hypot(who.x-car.x,who.z-car.z));});
+      assert.equal(crowd.struck.length,0);assert.ok(!clips.has('flinch'),'no start: '+[...clips]);
+      assert.ok(Math.abs(who.x-1.8)>.5 || nearest>1.2,'out of its line');
+      assert.equal(who.state,'walk');
+    }finally{crowd.dispose();}
+  }
+  {
+    // The same car from behind them: the first they know of it, and they start.
+    const who=find(t=>steady(t)), {crowd,drive}=scene(who,{speed:6,facing:false});
+    try{
+      const clips=new Set();
+      drive(1.2,()=>clips.add(who.clip));
+      assert.ok(clips.has('flinch'),'a start: '+[...clips]);
+    }finally{crowd.dispose();}
+  }
+  {
+    // Fast and almost on them: they throw themselves out of its line, are missed, and get up again.
+    const who=find(t=>steady(t) && t.quick<.6), {crowd,car,drive}=scene(who,{speed:13});
+    try{
+      let dived=false, aside=0;
+      drive(1.6,()=>{if(who.state==='down')dived=true;aside=Math.max(aside,Math.abs(who.x-1.8));});
+      assert.ok(dived,'off their feet');assert.ok(aside>1,'and '+aside.toFixed(1)+' m out of its line');
+      assert.equal(crowd.struck.length,0);assert.ok(!who.dead && !who.out);
+      drive(6);
+      assert.equal(who.state,'walk','up again and on their way');
+    }finally{crowd.dispose();}
+  }
+  {
+    // One of the few who cannot move: rooted where they stand, facing it.
+    const who=find(t=>t.nerve<.08), {crowd,drive}=scene(who,{speed:6});
+    try{
+      let frozen=0, at=null, moved=0;
+      drive(.8,()=>{
+        if(!who.trafficDodge?.frozen)return;
+        frozen++;at??=[who.x,who.z];moved=Math.max(moved,Math.hypot(who.x-at[0],who.z-at[1]));
+      });
+      assert.ok(frozen>5);assert.ok(moved<.05,'does not move from the spot');
+    }finally{crowd.dispose();}
+  }
+  {
+    // Creeping up beside them, not at them: they back off from it with their palms out.
+    const who=find(t=>steady(t)), {crowd,drive}=scene(who,{speed:3,aside:1.75});
+    try{
+      let warding=0;
+      drive(3,()=>{if(who.trafficDodge?.ward)warding++;});
+      assert.ok(warding>3,'backed away from it');assert.equal(crowd.struck.length,0);
+    }finally{crowd.dispose();}
+  }
+  {
+    // Whoever it was, they watch it go; and the ones with something to say about it say it.
+    const loud=find(t=>vocal(t) && t.quick<.6), quiet=find(t=>t.nerve>.15 && t.nerve<.4);
+    for(const [who,says] of [[loud,true],[quiet,false]]){
+      const {crowd,car,drive}=scene(who,{speed:6});
+      try{
+        let said=false, watched=false;
+        drive(1.5,()=>{said||=pedestrianSituation(who)==='nearMiss';watched||=who.eyesOn?.follow===car;});
+        assert.equal(said,says);assert.ok(watched);
+      }finally{crowd.dispose();}
+    }
+  }
+});
+
 test('a shopper inside stays in when shots come from the street, and a witness leaves away from the gun',()=>{
   const crowd=createCrowd({life:{crowding:()=>0,wardrobe:()=>({casual:1})},random:seeded(3)});
   const front={id:'front',points:[[0,0],[120,0]],normals:[[0,-1]],lengths:[0,120],length:120,depth:3};

@@ -989,15 +989,17 @@ test('a car that hits someone knocks them down, one that nearly does makes them 
   crowd.update(.016, context([{ id: 'b', x: 10, z: 2.5, angle: 0, speed: 16, velocityX: 0, velocityZ: 16, controlled: true }]));
   for (let i = 0; i < 300; i++) crowd.update(.1, context([]));
   assert.equal(other.state, 'down'); assert.equal(other.out, true);
-  // Bearing down from twelve metres off: a start, and a step aside.
+  // Bearing down fast from twelve metres off: out of its line, by a step for some and a dive for others
+  // (street-threat.test.js has who does which). Either way they are clear of it and back on their feet.
   const third = someone(-20, 3, { run: walks[0], s: 20 }); crowd.people.push(third);
   const beforeDodge = third.x;
   crowd.update(.016, context([{ id: 'c', x: -20.4, z: -9, angle: 0, speed: 12, velocityX: 0, velocityZ: 12, controlled: true }]));
-  assert.equal(third.clip, 'flinch'); assert.equal(crowd.scares, 1);
-  assert.ok(third.x > beforeDodge && third.x < beforeDodge + .15, 'starts stepping aside');
+  assert.equal(crowd.scares, 1);
+  assert.ok(third.trafficDodge || third.state === 'down', 'on their way out of its line');
   for (let i = 0; i < 8; i++) crowd.update(.05, context([]));
-  assert.ok(third.x > beforeDodge + .5, 'steps clear of the car’s line');
-  assert.equal(third.state, 'walk');
+  assert.ok(third.x > beforeDodge + .5, 'clear of the car’s line');
+  for (let i = 0; i < 60 && third.state === 'down'; i++) crowd.update(.1, context([]));
+  assert.equal(third.state, 'walk'); assert.ok(!third.dead && !third.out);
   // Traffic passing in its lane does not make the sidewalk jump.
   const fourth = someone(-30, 3, { run: walks[0], s: 10 }); crowd.people.push(fourth);
   crowd.update(.016, context([{ id: 'd', x: -30.4, z: -9, angle: 0, speed: 12, velocityX: 0, velocityZ: 12, _edge: {} }]));

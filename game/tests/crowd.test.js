@@ -467,7 +467,8 @@ test('cars only strike, startle or nudge pedestrians on the same road level', ()
       assert.equal(crowd.struck.length, Number(together && response === 'hit'), response);
       assert.equal(crowd.scares, Number(together && response !== 'hit'), response);
       assert.equal(person.state === 'down', together && response === 'hit', response);
-      if (response === 'step back' && together) assert.equal(person.clip,'flinch');
+      // Out of its way, each in their own manner (street-threat.test.js has what decides which).
+      if (response === 'step back' && together) assert.ok(person.trafficDodge);
       if (!together) {
         assert.equal(crowd.alarm(person.x, person.z, 14, .9, { y: road }), 0, 'a collision on another deck does not scatter the crowd');
         assert.equal(Math.hypot(...person.shove), 0);
@@ -484,8 +485,8 @@ test('people leave with the streets they were on, and step back from a passing c
   // A car creeping along the kerb startles people close to its path.
   const victim = crowd.people.find(p => p.run.id === 'ne-ave' && p.state === 'walk');
   crowd.update(.016, { walks, focus: { x: 0, z: 0 }, hours: 13, time: 0, junctions: [], cars: [], player: { mode: 'drive', x: victim.x - 1.5, z: victim.z, velocityX: 0, velocityZ: 4 } });
-  assert.equal(victim.clip,'flinch');
-  assert.ok(crowd.people.filter(p=>p.clip==='flinch').length<6);
+  assert.ok(victim.trafficDodge,'getting out of its way');
+  assert.ok(crowd.people.filter(p=>p.trafficDodge).length<6);
   // Half the streets unload.
   const fewer = walks.slice(0, 3);
   crowd.update(.016, { walks: fewer, focus: { x: 0, z: 0 }, hours: 13, time: 0, junctions: [], cars: [] });

@@ -252,7 +252,8 @@ export function pedestrianSituation(person) {
     return fear && (fear.stage !== 'act' || fear.plan === 'watch') ? null : 'cower';
   }
   if (person.state === 'fight') return 'fight';
-  if (person.scare > 2.45) return person.state === 'cross' ? 'crossing' : 'nearMiss';
+  // A car has just come too close, and they are somebody who says so (crowd.js).
+  if (person.yelling || person.scare > 2.45) return person.state === 'cross' ? 'crossing' : 'nearMiss';
   if (person.state === 'flee' && (person.fireOrigin || fear?.kind === 'fire')) return 'fire';
   // Walking away from a gun in somebody's hand, some have a word to say about it.
   if (person.state === 'flee' && fear?.mutter && fear.plan === 'leave') return 'uneasy';
