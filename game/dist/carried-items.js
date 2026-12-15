@@ -96,7 +96,12 @@ function combPieces(){
 }
 
 // The same parts are drawn once on the player or instanced for the crowd.
+// The server carries the full setting to the table. Once a guest lifts
+// the drink, the saucer, lime or flask stays put. Distinguish these in
+// the instance cache even when both people are carrying the same drink.
+const serviceKey=key=>key.startsWith('set-drink-')?key.slice(4):key;
 const heldServing=key=>{
+  if(key.startsWith('set-drink-'))return serviceKey(key);
   const v=coffeeVessel(key);
   return v?.saucer || v?.sideDish || v?.bottle?key.replace(/^drink-/,'drink-hand-'):key;
 };
@@ -153,7 +158,7 @@ export function carriedItems(capacity,foodOnly=false,centreDrinks=false,ready=nu
       });
       return true;
     }
-    const base=portionBase(key),item=groceries[base];
+    const base=portionBase(serviceKey(key)),item=groceries[base];
     if(!item && !isServing(base))return false;
     const heldKey=heldServing(key);
     let geometry=item?packageGeometry(base,false,portionLevel(key)):servingGeometry(heldKey);
@@ -183,7 +188,7 @@ export function carriedItems(capacity,foodOnly=false,centreDrinks=false,ready=nu
       active.length=0;
     },
     add(kind, point, heading, rotation=null, color=null, size=null, page=null) {
-      if(ready && !batches[kind] && isServing(kind) && !ready(heldServing(kind))){
+      if(ready && !batches[kind] && isServing(serviceKey(kind)) && !ready(heldServing(kind))){
         // Keep the prop seated in the same grip while the detailed dish
         // is cooking. Only swap batches at the start of a new submission.
         if(kind.startsWith('plate-hand-'))kind='pastry';

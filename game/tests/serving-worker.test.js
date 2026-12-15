@@ -81,3 +81,22 @@ test('a missing worker falls back to the synchronous kitchen without retrying ev
   assert.equal(worker.done,true);
   assert.equal(failed('plate-sundae@1.52'),true);
 });
+
+test('a full setting travels with the server while only the cup leaves a seated guest’s saucer',t=>{
+  const requested=[],items=carriedItems(4,false,true,key=>{requested.push(key);return true;});
+  t.after(()=>items.dispose());
+  const pos=new Vector3(1,1,1);
+  for(const name of ['espresso','shot','sake','water']){
+    const drink='drink-'+name;
+    items.begin();
+    items.add('set-'+drink,pos,0);
+    items.add(drink,pos,0);
+    assert.deepEqual(requested.splice(0),[drink,'drink-hand-'+name]);
+    const set=items.group.getObjectByName('set-'+drink);
+    const cup=items.group.getObjectByName(drink);
+    assert.equal(set.count,1);
+    assert.equal(cup.count,1);
+    assert.ok(set.geometry.attributes.position.count>cup.geometry.attributes.position.count,name);
+    assert.equal(set.geometry.attributes.position.count,servingGeometry(drink).attributes.position.count);
+  }
+});

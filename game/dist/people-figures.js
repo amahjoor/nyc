@@ -952,7 +952,8 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
       if(drink){
         toolFrame.setFromAxisAngle(toolUp,heading).multiply(drink.rotation);
         const grip=drink.gripCentre.applyMatrix4(matrix);
-        props.add(carry,grip,heading,toolFrame);
+        const setting=actor.serviceOwner?.table && (vessel.saucer || vessel.sideDish || vessel.bottle);
+        props.add(setting?'set-'+carry:carry,grip,heading,toolFrame);
         if(coffee)cups.follow(actor,tick,dailyTime,grip,toolFrame,entry.rig,gripPose);
       }
       else if(carry && rowFor(clip,carry).carry){
