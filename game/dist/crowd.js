@@ -362,7 +362,7 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
   const neighbours = new PedestrianGrid(),pairs=createWalkingPairs();
   const residents = createStreetPopulation(boroughs,seeded(20260310)), encountered = new Set(), localRuns = new Map(), ridingResidents = new Set();
   let meetingKey=null, meetingPlace=null, departingGuest=null, visitingGuest=null;
-  let damage = 0, scares = 0, counterblow = null;
+  let damage = 0, scares = 0, counterblow = null, disarm = false, playerNow = null;
   // Figures that are not of the crowd but are drawn with it: the player, and whoever serves in a shop.
   let extras = [], extraBodies = [];
   let network = null, source = null, balanceTimer = 0, filled = false, lastFocus = null;
@@ -1276,7 +1276,7 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
   // The muzzle is on them: within a hand's width of the line at any distance, and anywhere in front of it up close.
   const aimedAt = (danger, actor, d) => danger.angle!==null && d>.01 &&
     ((actor.x-danger.x)*Math.sin(danger.angle)+(actor.z-danger.z)*Math.cos(danger.angle))/d > (d<3.5 ? .55 : .86);
-  const planRank = {watch:0, help:0, mind:0, leave:1, object:1, backoff:2, bolt:3, duck:3, comply:3};
+  const planRank = {watch:0, help:0, mind:0, leave:1, object:1, backoff:2, bolt:3, duck:3, comply:3, kneel:3, freeze:3, grab:3};
   /**
    * Somebody takes a danger in. They answer it later, after their own delay. `hearsay` is the fright of somebody
    * they saw react, when that is all they have seen. True if this is news to them.
@@ -1341,9 +1341,17 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
   }
   function setPlan(person, plan) {
     const fear = person.fear, now = walkingTime, t = temperament(person);
+    // Nobody goes for the same gun twice.
+    if (plan==='grab' && (person.grabbed || playerNow?.mode!=='walk')) plan = 'bolt';
     Object.assign(fear, {plan, planned:now, course:null, replan:0, stuck:0, eased:false});
-    person.held = plan==='comply';
+    person.held = plan==='comply' || plan==='kneel';
     if (plan==='mind') { mind(person,fear); return; }
+    if (plan==='grab') {
+      // In reach of it and with the nerve: they come at whoever holds it, and the first blow that lands is on the gun.
+      person.fear = null; person.eyesOn = null; person.grabbed = true; person.grabUntil = now+5;
+      person.state = 'fight'; person.mad = 5; person.fights = true; person.fightFrom ??= {x:person.x, z:person.z};
+      return;
+    }
     // Where it is stays in the corner of their eye, whatever they do about it.
     if (fear.kind==='gun' && fear.level<.5) regard(person,fear,plan==='leave' ? 9 : 30);
     if (plan==='help') {
@@ -1379,11 +1387,12 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
       }
       fear.arrived = true;
     }
-    if (plan==='comply' || plan==='duck' || plan==='watch' || plan==='object') {
+    if (plan==='comply' || plan==='duck' || plan==='watch' || plan==='object' || plan==='kneel' || plan==='freeze') {
       person.state = 'cower';
-      fear.pose = plan==='comply' ? 'handsUp' : plan==='duck' ? 'cower' : plan==='object' ? 'talk' : 'idle';
-      // How long they can stand it: hands up with a gun on them, down behind nothing, looking on, or having their say.
-      fear.patience = plan==='watch' ? 5+9*t.curious : plan==='object' ? 3+3*t.nerve : 2.2+3.2*(1-t.nerve)+1.5*random();
+      fear.pose = {comply:'handsUp', duck:'cower', object:'talk', kneel:'kneel', freeze:'frozen'}[plan] || 'idle';
+      // How long they can stand it: hands up with a gun on them, down behind nothing, looking on, having their say,
+      // or unable to move.
+      fear.patience = plan==='watch' ? 5+9*t.curious : plan==='object' ? 3+3*t.nerve : plan==='freeze' ? 1.2+2.2*random() : 2.2+3.2*(1-t.nerve)+1.5*random();
       person.mad = Math.max(person.mad||0, fear.patience+1);
     } else {
       person.state = 'flee'; person.hop = null; fear.pose = null;
@@ -1516,7 +1525,19 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
     if (fear.stage!=='act') return;
     person.mad -= dt;
     const waited = now-fear.planned, unseen = now-fear.seen;
-    if (fear.plan==='comply') {
+    // How long since the muzzle was last on them.
+    if (fear.aimed) fear.onMe = now;
+    const off = now-(fear.onMe ?? fear.planned);
+    if (fear.plan==='kneel') {
+      // On their knees they stay there while it is anywhere near them. Gone, or turned away for a while, they get up.
+      person.mad = Math.max(person.mad, 1);
+      if (unseen > 1.5) setPlan(person,'leave');
+      else if (off > 2.2) setPlan(person,'bolt');
+    } else if (fear.plan==='freeze') {
+      // It passes. Then the hands go up, or they run.
+      if (unseen > 1.1) setPlan(person,'leave');
+      else if (waited > fear.patience) setPlan(person,fear.aimed && d<8 ? 'comply' : 'bolt');
+    } else if (fear.plan==='comply') {
       // The gun is gone, or pointing somewhere else: get out while it is. Kept on them, they edge back from it.
       if (unseen > 1.1) setPlan(person,'leave');
       else if (!fear.aimed && waited>.5 || d>11) setPlan(person,'bolt');
@@ -1681,6 +1702,8 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
         const guarded=player.meleeBlock && dx*Math.sin(player.angle)+dz*Math.cos(player.angle)<-.35*gap;
         if (!dodge && !guarded && person.clip===person.attackClip && gap<=1.2 && player.mode==='walk') {
           damage+=12; counterblow={vx:dx/gap*3.2,vz:dz/gap*3.2,clip:meleeMoves[person.attackClip].reaction};
+          // Somebody who went for the gun has got a hand to it.
+          if (person.grabUntil>walkingTime && player.armed) { disarm = true; person.grabUntil = 0; }
         }
         person.strikeDue=null;
       }
@@ -1725,7 +1748,7 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
     else if (person.state === 'down') { clip = 'lying'; rate = 1; }
     else if (person.robbery?.blocked || (person.escape && !person.escape.path) || sheltering) { clip = 'cower'; rate = 1; }
     else if (person.state === 'fight') { clip = 'guard'; rate = 1; }
-    else if (person.state === 'cower') { clip = person.held ? 'handsUp' : fear?.pose || 'cower'; rate = 1; }
+    else if (person.state === 'cower') { clip = fear?.pose || (person.held ? 'handsUp' : 'cower'); rate = 1; }
     else if (person.state === 'flee' && fear?.plan === 'backoff') { clip = 'backAway'; rate = 1; }
     else if (speed < (person.clip==='idle' ? .14 : .07) || person.visit?.wait > 0) { clip = 'idle'; rate = 1; }
     else if(person.limp || person.wound?.keeps==='stagger'){rate/=shortStride(person.limp||.6);}
@@ -2303,6 +2326,7 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
     update(dt, context) {
       walkingTime+=dt;
       const { walks = [], focus = { x: 0, z: 0 }, forward = null, hours = 12, player = null } = context;
+      playerNow = player;
       if (walks !== source) {
         source = walks; network = createWalkNetwork(walks, { isRoad });
         localRuns.clear();
@@ -2416,7 +2440,7 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
       for (let i = dangers.length-1; i >= 0; i--) if (walkingTime > dangers[i].until) dangers.splice(i,1);
       frightened = takingFright; takingFright = 0;
       if (dt > 0 && (casualtyScan -= dt) <= 0) { casualtyScan = .5; comeUpon(focus); }
-      damage = 0; counterblow=null; threats.length = 0; struck.length = 0; bumps.length = 0; scares = 0; figures?.begin(dt,player,context.rain);
+      damage = 0; counterblow=null; disarm = false; threats.length = 0; struck.length = 0; bumps.length = 0; scares = 0; figures?.begin(dt,player,context.rain);
       const frameStep=dt,frameEase=1-Math.exp(-dt*12);
       for (let i = people.length - 1; i >= 0; i--) if (people[i].gone || (people[i].robbery && Math.hypot(people[i].x-focus.x,people[i].z-focus.z) > range+70)) people.splice(i, 1);
       pairs.update(dt,people);
@@ -2756,6 +2780,8 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
     },
     get damage() { return damage; },
     get counterblow() { return counterblow; },
+    /** Whether somebody got a hand to the player's gun this frame and knocked it down. */
+    get disarmed() { return disarm; },
     get threats() { return threats; },
     /** People a car hit in this update ({ speed, player, x, z }), people the player barged into, and how many started back from a car. */
     get struck() { return struck; },
@@ -2777,7 +2803,7 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
       };
       let count = 0;
       for (const person of people) {
-        if (person.state === 'down' || person.dead || person.gone || person.robbery || person.grappled) continue;
+        if (person.state === 'down' || person.dead || person.gone || person.robbery || person.grappled || person.grabUntil>walkingTime) continue;
         const dx=x-person.x, dz=z-person.z, d=Math.hypot(dx,dz);
         // Whoever it happened to is at the middle of it, and has been dealt with by whatever happened.
         if (d > reach || !onLevel(person) || !seen && kind!=='shot' && d<.75) continue;

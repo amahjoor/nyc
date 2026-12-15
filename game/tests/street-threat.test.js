@@ -61,9 +61,10 @@ test('a shot starts people before they think, and a rumour takes longest',()=>{
 test('what people do depends on how close it is and whether it is on them',()=>{
   const plans=(kind,d,options)=>cast.map((person,i)=>choosePlan(person,kind,d,{...options,chance:(i*.37)%1}));
   const count=(list,plan)=>list.filter(p=>p===plan).length;
-  // Covered at close range most people stop with their hands up, and the rest run.
+  // Covered at close range most people stop where they are, and the rest run.
   const covered=plans('gun',4,{aimed:true,raised:true});
-  assert.ok(count(covered,'comply')>cast.length*.4 && count(covered,'bolt')>0 && count(covered,'comply')+count(covered,'bolt')===cast.length);
+  const stopped=count(covered,'comply')+count(covered,'kneel')+count(covered,'freeze');
+  assert.ok(stopped>cast.length*.4 && count(covered,'bolt')>0 && stopped+count(covered,'bolt')===cast.length);
   // Beside it and not covered: back off or run. Nobody stands there.
   const beside=plans('gun',2.5,{raised:true});
   assert.ok(count(beside,'backoff')>5 && count(beside,'backoff')+count(beside,'bolt')===cast.length);
@@ -76,6 +77,33 @@ test('what people do depends on how close it is and whether it is on them',()=>{
   assert.ok(plans('fight',2).every(p=>p==='backoff') && plans('fight',6).every(p=>p==='leave') && plans('fight',11).every(p=>p==='watch'));
   for(const kind of Object.keys(DANGERS))for(const d of [1,5,20,60])
     assert.ok(['comply','backoff','bolt','duck','leave','watch','mind','object'].includes(choosePlan(cast[3],kind,d,{chance:.5})));
+});
+
+test('a gun pointed at people gets different answers from different people',()=>{
+  const crowdOf=Array.from({length:600},(_,i)=>({id:'a'+i,bold:i%5<3,look:dress('casual',seeded(1700+i))}));
+  const plans=(d,options)=>crowdOf.map((person,i)=>choosePlan(person,'gun',d,{raised:true,...options,chance:(i*.37)%1}));
+  const share=(list,plan)=>list.filter(p=>p===plan).length/list.length;
+  // Covered from a few metres: hands up for most of those who stop, knees for the most frightened, and some
+  // cannot move at all. The rest run. Nobody is out of reach of it and goes for it.
+  const covered=plans(5,{aimed:true});
+  assert.ok(share(covered,'comply')>.25 && share(covered,'comply')>share(covered,'kneel') && share(covered,'comply')>share(covered,'freeze'));
+  assert.ok(share(covered,'kneel')>.04 && share(covered,'freeze')>.04 && share(covered,'bolt')>.15,[share(covered,'kneel'),share(covered,'freeze'),share(covered,'bolt')].join());
+  assert.equal(share(covered,'grab'),0);
+  assert.ok(covered.every(p=>['comply','kneel','freeze','bolt'].includes(p)));
+  // It is the timid who kneel and the slow who freeze: the same person gives the same kind of answer every time.
+  for(const [i,person] of crowdOf.entries()){
+    if(covered[i]==='kneel')assert.ok(temperament(person).nerve<.22);
+    if(covered[i]==='freeze')assert.ok(temperament(person).quick>.8);
+  }
+  // Within arm's reach of it, now and then somebody with the nerve goes for it.
+  const reach=plans(1.8,{aimed:true});
+  assert.ok(share(reach,'grab')>0 && share(reach,'grab')<.08,'going for the gun is rare: '+share(reach,'grab'));
+  for(const [i,person] of crowdOf.entries())if(reach[i]==='grab')assert.ok(temperament(person).nerve>.86);
+  // Pointed their way from across the street, some get down where they are and the rest run.
+  const across=plans(14,{aimed:true});
+  assert.ok(share(across,'duck')>.08 && share(across,'duck')<.4 && share(across,'duck')+share(across,'bolt')===1);
+  // Not pointed their way, nobody gets down: they go.
+  assert.ok(plans(14).every(p=>p==='bolt'));
 });
 
 test('a gun that is only being carried is not run from: people step back, walk off, look on or carry on',()=>{
@@ -229,17 +257,23 @@ test('a gun carried down a busy sidewalk gets looks and room, and a stampede onl
   try{
     tick(20);
     player.armed=true;
-    const plans=new Set(), eyed=new Set(), carriedOn=new Set(), ran=new Set();
+    const plans=new Set(), eyed=new Set(), carriedOn=new Set(), marks=new Map();
+    let frames=0, fastest=0;
     tick(16,()=>{
+      // How far each of them has got in the last second.
+      const second=++frames%30===0;
       for(const p of crowd.people){
-        if(gap(p)>30)continue;
+        if(gap(p)>30){marks.delete(p);continue;}
         if(p.fear?.plan)plans.add(p.fear.plan);
         if(p.eyesOn)eyed.add(p);
         if(p.avoid?.gun && p.state==='walk')carriedOn.add(p);
-        if((p.fear || p.avoid?.gun) && (p.clip==='jog' || p.clip==='sprint'))ran.add(p);
+        if(!second)continue;
+        const was=marks.get(p);
+        if(was && (p.fear || p.avoid?.gun))fastest=Math.max(fastest,Math.hypot(p.x-was[0],p.z-was[1]));
+        marks.set(p,[p.x,p.z]);
       }
     });
-    assert.equal(ran.size,0,'nobody runs from it');
+    assert.ok(fastest>1 && fastest<2.5,'nobody runs from it: the quickest covered '+fastest.toFixed(2)+' m in a second');
     assert.ok(plans.has('leave') && !plans.has('bolt') && !plans.has('duck') && !plans.has('comply'),[...plans].join());
     assert.ok(eyed.size>=5,eyed.size+' kept an eye on it');
     assert.ok(carriedOn.size>=2,carriedOn.size+' carried on, keeping their distance');
@@ -313,6 +347,68 @@ test('backing away keeps the eyes on it and covers ground at the pace the feet a
     crowd.update(0,{walks:[run],focus:{x:1.8,z:120},junctions:[],cars:[],time:0,player});
     assert.deepEqual([person.x,person.z],held);
   }finally{crowd.dispose();}
+});
+
+test('covered at close range the timid kneel, the slow freeze, and now and then somebody goes for the gun',()=>{
+  const look={...dress('casual',seeded(5)),height:1.76,build:1,pace:1.4};
+  const find=want=>{
+    for(let i=0;i<6000;i++){const who={id:'t'+i,bold:i%2===0,look};if(want(temperament(who),who))return who;}
+    throw new Error('nobody like that');
+  };
+  // Each stands on the sidewalk a little way up it from the gunman, who is facing them, and was walking towards him.
+  const scene=(who,ahead)=>{
+    const made=block(0,{random:()=>.3}), {crowd,player,run}=made;
+    made.tick(.1);
+    Object.assign(who,{run,s:120+ahead,way:-1,lane:1.8,x:1.8,z:120+ahead,y:0,state:'walk',age:3,sample:1,shove:[0,0],phase:0,heading:Math.PI});
+    crowd.people.push(who);
+    player.armed=true;player.raised=true;
+    return made;
+  };
+  {
+    const timid=find(t=>t.nerve>.14 && t.nerve<.2), {crowd,player,gap,tick}=scene(timid,4.4);
+    try{
+      tick(2.5);
+      assert.equal(timid.fear.plan,'kneel');assert.equal(timid.state,'cower');assert.equal(timid.fear.pose,'kneel');assert.equal(timid.held,true);
+      const where=gap(timid);
+      // They stay down for as long as it is on them.
+      tick(8);
+      assert.equal(timid.fear.plan,'kneel');assert.ok(Math.abs(gap(timid)-where)<.05);
+      // It swings away: a moment more on their knees, then up and gone.
+      player.angle=Math.PI/2;
+      tick(1.2);assert.equal(timid.fear.plan,'kneel');
+      tick(2.5);
+      assert.equal(timid.state,'flee');assert.equal(timid.fear.plan,'bolt');assert.equal(timid.held,false);assert.ok(gap(timid)>where+2);
+    }finally{crowd.dispose();}
+  }
+  {
+    const slow=find(t=>t.quick>.8 && t.nerve>.3 && t.nerve<.8), {crowd,gap,tick}=scene(slow,4.4);
+    try{
+      let frozen=0,up=0;
+      tick(6,()=>{if(slow.fear?.plan==='freeze' && slow.fear.pose==='frozen')frozen+=1/30;if(slow.fear?.plan==='comply' && slow.fear.pose==='handsUp')up+=1/30;});
+      assert.ok(frozen>1 && frozen<3.6,'rooted for '+frozen.toFixed(1)+' s');
+      assert.ok(up>.5,'and then the hands come up');
+      assert.ok(gap(slow)>3 && gap(slow)<5);
+    }finally{crowd.dispose();}
+  }
+  {
+    const bold=find((t,who)=>who.bold && t.nerve>.86 && t.curious>.4), {crowd,player,gap,tick}=scene(bold,1.7);
+    try{
+      let knocked=0,fought=0,scared=0;
+      tick(5,()=>{
+        if(bold.state==='fight')fought+=1/30;
+        if(bold.fear && fought)scared++;
+        if(crowd.disarmed){knocked++;player.armed=false;}
+      });
+      assert.ok(fought>.3,'they come at whoever holds it');
+      assert.equal(knocked,1,'and get a hand to it once');
+      assert.equal(scared,0,'the sight of it does not put them off while they are going for it');
+      assert.equal(bold.grabbed,true);
+      // Drawn again and put in their face, they do not try it twice.
+      player.armed=true;
+      tick(4);
+      assert.notEqual(bold.state,'fight');
+    }finally{crowd.dispose();}
+  }
 });
 
 test('a shopper inside stays in when shots come from the street, and a witness leaves away from the gun',()=>{

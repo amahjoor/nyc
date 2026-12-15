@@ -46,7 +46,7 @@ The walk has a planted stance, heel strike and toe-off. Speed and leg length set
 
 | Recorded (Quaternius, Universal Animation Library, CC0) | Written by hand here ([`body-moves.js`](../dist/body-moves.js)) |
 | --- | --- |
-| idle, walk, jog, sprint, jump (start, hang, land), jab, cross, roll, hit to chest and head, death, driving, sitting, talking, crouching, pushing, reaching, picking up, dancing, pistol aim, shot and reload | guard, kick, fall, vault, climb, car door, getting in and out, carjack, thrown from a car, break-in, hands up, cower, backing away, flinch, knocked down, lying, getting up, stumble, kneel, cuffed, cuffing |
+| idle, walk, jog, sprint, jump (start, hang, land), jab, cross, roll, hit to chest and head, death, driving, sitting, talking, crouching, pushing, reaching, picking up, dancing, pistol aim, shot and reload | guard, kick, fall, vault, climb, car door, getting in and out, carjack, thrown from a car, break-in, hands up, cower, backing away, rooted to the spot, flinch, knocked down, lying, getting up, stumble, kneel, cuffed, cuffing |
 
 A written movement is a few poses in plain angles: `thigh_r: ['x', -92]` lifts the right thigh to the front. To add one, write its poses, pick it in the character page's movement list, and look at it.
 

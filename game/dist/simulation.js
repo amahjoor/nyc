@@ -1621,6 +1621,14 @@ export class Simulation {
 
   /** Take the pistol out or put it away (player-moves.js). */
   draw() { return toggleGun(this); }
+  /** Somebody has got a hand to the pistol and knocked it down: it is out of the hand until it is drawn again. */
+  loseGrip() {
+    const p=this.player;
+    if(!p.armed)return false;
+    p.armed=false; p.reloading=0; p.guard=0;
+    this._say('They knocked the pistol down.',3);
+    return true;
+  }
   acquireWeapon(id) {
     if(typeof id!=='string' || !/^[a-z][a-z0-9-]*$/.test(id))return -1;
     const owned=this.weaponSlots.indexOf(id);

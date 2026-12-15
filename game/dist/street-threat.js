@@ -93,6 +93,9 @@ export function reactionTimes(actor,kind,d,{hearsay=false,raised=true,chance=Mat
 /**
  * What somebody does about it:
  *   'comply'  hands up and still, with the gun on them at close range;
+ *   'kneel'   down on their knees with their hands behind their head, the most frightened;
+ *   'freeze'  rooted to the spot with their hands half up, unable to do anything for a moment;
+ *   'grab'    go for the gun, from within reach of it and with the nerve to;
  *   'backoff' a few steps backwards with their eyes on it, then they turn;
  *   'bolt'    run;
  *   'duck'    get down where they are, too close to a shot to trust their legs;
@@ -107,8 +110,16 @@ export function choosePlan(actor,kind,d,{aimed=false,raised=false,hearsay=false,
   const {nerve}=temperament(actor);
   if(kind==='gun'){
     if(!raised)return uneasy(actor,d,aimed,chance);
-    if(aimed && d<8)return chance<.82-.45*nerve?'comply':'bolt';
+    if(aimed && d<8){
+      const t=temperament(actor);
+      if(d<2.3 && t.nerve>.86 && t.curious>.4)return 'grab';
+      if(chance>=.82-.45*nerve)return 'bolt';
+      // Most put their hands up. The most frightened get down on their knees, and the slow to move cannot move at all.
+      return nerve<.22?'kneel':t.quick>.8?'freeze':'comply';
+    }
     if(d<3.6)return chance<.6?'backoff':'bolt';
+    // Pointed their way from further off, some get down where they are before they run.
+    if(aimed && d<22 && chance<.1+.2*(1-nerve))return 'duck';
     return d<24||raised?'bolt':'leave';
   }
   if(kind==='shot'){

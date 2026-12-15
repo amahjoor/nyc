@@ -374,6 +374,14 @@ export function writeMovements(motion) {
     motion.define('backAway',{seconds:1,loop:true,base:'idle',keys:[
       [0,key(planted,leaving,-.012)],[.25,key(stance,swing,.012)],[.5,key(leaving,planted,-.012)],[.75,key(swing,stance,.012)]]});
   }
+  // Rooted to the spot with a gun on them: leaning back from it, hands half raised in front of the chest with the
+  // palms out, and shaking.
+  {
+    const still={hips:[],spine_01:['x',-6],spine_02:[],spine_03:[],'+Head':['x',5]};
+    const shake=(a,b)=>({...still,upperarm_l:['z',-68,'y',-62+a],lowerarm_l:['z',124+b],upperarm_r:['z',68,'y',62+b],lowerarm_r:['z',-124-a],'+spine_02':['y',a*.4]});
+    motion.define('frozen',{seconds:.48,loop:true,base:'idle',keys:[
+      [0,shake(0,0)],[.08,shake(3,-2)],[.16,shake(-2,3)],[.24,shake(2,2)],[.32,shake(-3,-1)],[.4,shake(1,-3)]]});
+  }
   // Knocked off the feet, as by a car: thrown onto the back, where `lying` keeps them, and `getUp` brings them back.
   const flat = { hips: ['x', -86], '+spine_01': ['x', 4], '+Head': ['x', 8], thigh_l: ['x', -6, 'z', 12], calf_l: ['x', 14], thigh_r: ['x', -2, 'z', -9], calf_r: ['x', 6], upperarm_l: ['z', -34, 'y', 6], lowerarm_l: ['y', -24], upperarm_r: ['z', 52, 'y', -4], lowerarm_r: ['y', 40], pelvis: [0, -.8, -.25] };
   motion.define('knocked', { seconds: .85, base: 'idle', keys: [
