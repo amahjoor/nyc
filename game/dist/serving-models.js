@@ -40,6 +40,7 @@ export function makeServing(key){
     drink(bench,drinkOf(base));
   }
   const model=bake(bench,{progressive:Boolean(dish)});
+  if(bench.resting)model.userData.resting=bench.resting;
   // The rim and carrying loop can be much higher than the last mouthful.
   // Sample just off centre, where utensils touch down, in the same height
   // field that keeps the garnish on the noodles. The bench is in cm.

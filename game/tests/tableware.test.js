@@ -88,3 +88,27 @@ test('a pair of chopsticks stays in the hand across changes of plate geometry',(
     }
   }finally{group.userData.dispose();}
 });
+
+test('saucers and garnishes stay behind when lifted and clear even after an interruption',()=>{
+  const place={id:'cafe',name:'Local',kind:'coffee'};
+  const plan=planRoom({place,x:0,z:0,tx:1,tz:0,nx:0,nz:1,width:7},(x,z)=>z<=0 && z>=-12);
+  const group=buildRoom(plan);
+  try{
+    for(const name of ['Espresso','Cappuccino','Sake','Tequila shot']){
+      const spot={a:0,b:2,y:.75,temporary:true};
+      const show=(visible,level)=>group.userData.drinkAt(spot,'mug',visible,{name},level);
+      show(true,2);
+      const cup=group.children.find(m=>m.name==='Drink at pickup' && m.userData.order===name);
+      const {resting}=cup.userData;
+      assert.ok(resting>0 && resting<cup.geometry.attributes.position.count,name);
+      spot.lifted=true;show(false);
+      assert.equal(cup.geometry.drawRange.count,resting);
+      assert.equal(cup.visible,true);
+      spot.lifted=false;show(true,2);
+      assert.equal(cup.geometry.drawRange.count,Infinity);
+      spot.lifted=true;show(false);
+      spot.lifted=false;show(false);
+      assert.equal(cup.parent,null);
+    }
+  }finally{group.userData.dispose();}
+});

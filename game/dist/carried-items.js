@@ -96,7 +96,10 @@ function combPieces(){
 }
 
 // The same parts are drawn once on the player or instanced for the crowd.
-const heldServing=key=>coffeeVessel(key)?.saucer?key.replace(/^drink-/,'drink-hand-'):key;
+const heldServing=key=>{
+  const v=coffeeVessel(key);
+  return v?.saucer || v?.sideDish || v?.bottle?key.replace(/^drink-/,'drink-hand-'):key;
+};
 export function carriedItems(capacity,foodOnly=false,centreDrinks=false,ready=null) {
   const held=new Set();
   const group = new THREE.Group(), batches = {}, active = [];

@@ -366,7 +366,7 @@ export function callServer(sim,view,{sale,hours,automatic=false}={}) {
       d.remaining=remaining;
       if(d.drink){
         d.spot.lifted=false;
-        if(d.spot.stem&&!meal.table)view.group?.userData.drinkAt?.(d.spot,'mug',false);
+        if(!meal.table)view.group?.userData.drinkAt?.(d.spot,'mug',false);
       }
       d.state=remaining && meal.table?'table':'eaten';
       if(d.state!=='table')return false;

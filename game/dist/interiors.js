@@ -454,6 +454,7 @@ export function buildRoom(room, y = 0, { streetView = false, furnishings = null 
       if(setting!==product.userData.setting)product.userData.lifted=false;
       product.userData.setting=setting;
       product.userData.sticks=service.sticks;
+      product.userData.resting=service.resting;
       if(service.sticks && product.userData.lifted)g.setDrawRange(0,service.sticks.end);
     }
     if(product) product.visible=visible;
@@ -463,6 +464,16 @@ export function buildRoom(room, y = 0, { streetView = false, furnishings = null 
       details.wine.display(pickup,visible,level);
       if(pickup.stem)return;
       level=0; // A portable glass is empty underneath its live pour.
+    }
+    // A saucer, flask or garnish occupies the first vertices in this
+    // batch. Keep it on the table until the guest finishes or leaves.
+    const cup=serviceMeshes.get(pickup);
+    if(cup?.userData.resting){
+      if(!visible && pickup.lifted){
+        cup.geometry.setDrawRange(0,cup.userData.resting);
+        return;
+      }
+      cup.geometry.setDrawRange(0,Infinity);
     }
     showProduct(pickup,kind==='mug'?'drinkMug':'paperCup',visible,item,level);
   };

@@ -56,7 +56,10 @@ function mug(k,{color=CHINA,r=4.1,h=8.6}={}){
 }
 function saucer(k,r=6.6,color=CHINA){k.ware(lathe([[0,0],[r*.5,0],[r,.75],[r*.99,.9],[r*.5,.32],[r*.36,.3],[0,.3]],28),{color,gloss:.72});}
 function demitasse(k,{r=3.1,h=5.2,tea=false,color=CHINA}={}){
-  if(!k.inHand)saucer(k,tea?7:5.8,color);
+  if(!k.inHand){
+    saucer(k,tea?7:5.8,color);
+    k.resting=k.parts[0].count;
+  }
   let v;
   k.at(0,0,0,()=>{
     v=vessel(k,tea?[[r*.5,0],[r*.56,.3],[r*.95,h*.5],[r*1.25,h]]:[[r*.6,0],[r*.7,.3],[r*.96,h*.5],[r,h]],{wall:.22,floor:.5,color,gloss:.75});
@@ -83,7 +86,7 @@ function bottle(k,{r=3,h=22,neck=.36,shoulder=.62,color=0x5a3a1a,opacity=.72,lab
   }
   k.ware(lathe([[0,0],...profile,[r*neck*.8,h],[r*neck*.8,h*.9]],28),{color,opacity,gloss:.95,shade:false});
   if(label!==null)k.ware(lathe([[r*1.012,h*.22],[r*1.012,h*.52]],28),{color:label,gloss:.3,cast:false});
-  if(cap!==null && k.amount===1)k.ware(lathe([[0,h],[r*neck*1.25,h],[r*neck*1.25,h+.6],[0,h+.65]],16),{color:cap,gloss:.6});
+  if(!k.inHand && cap!==null && k.amount===1)k.ware(lathe([[0,h],[r*neck*1.25,h],[r*neck*1.25,h+.6],[0,h+.65]],16),{color:cap,gloss:.6});
 }
 /** A counter soda, using the same can as the Borough Cola on the shelf. */
 export function can(k,x=0,z=0){
@@ -151,8 +154,13 @@ const recipes={
   water:k=>bottle(k,{r:3.1,h:21,color:0xcfe6f0,opacity:.3,label:0x3a7ab8,cap:0x3a7ab8,liquid:0xbfe0ea,shoulder:.68,neck:.42}),
   wine:k=>bottle(k,{r:3.7,h:30,color:0x1f3a22,opacity:.9,label:0xf1ead2,cap:0x7a1f2a,liquid:0x2e0a14,shoulder:.6,neck:.38}),
   soju:k=>bottle(k,{r:3.2,h:21.5,color:0x4f9a5a,opacity:.6,label:0xf1ead2,cap:0x3a8a4a,liquid:0xdcecd8,shoulder:.6}),
-  sake:k=>{const flask=vessel(k,[[2.6,0],[2.9,.4],[3.2,4],[2.6,7.5],[1.5,9.5],[1.4,11],[2,12.4]],{wall:.25,floor:.6,color:0xe9e4d8,gloss:.6,paint:toward(0x3a5a8a,(P,N,L)=>N.y<.6?smooth(.28,.31,L.y/12)*smooth(.4,.37,L.y/12):0)});
-    k.at(6.2,1.6,0,()=>{const cup=vessel(k,[[1.6,0],[1.8,.3],[2.6,3.6]],{wall:.2,floor:.5,color:0xe9e4d8,gloss:.6});pour(k,cup,1,0xf1f0e2,{gloss:.95});});void flask;},
+  sake:k=>{
+    if(!k.inHand){
+      k.at(-6.2,-1.6,0,()=>vessel(k,[[2.6,0],[2.9,.4],[3.2,4],[2.6,7.5],[1.5,9.5],[1.4,11],[2,12.4]],{wall:.25,floor:.6,color:0xe9e4d8,gloss:.6,paint:toward(0x3a5a8a,(P,N,L)=>N.y<.6?smooth(.28,.31,L.y/12)*smooth(.4,.37,L.y/12):0)}));
+      k.resting=k.parts[0].count;
+    }
+    const cup=vessel(k,[[1.6,0],[1.8,.3],[2.6,3.6]],{wall:.2,floor:.5,color:0xe9e4d8,gloss:.6});pour(k,cup,1,0xf1f0e2,{gloss:.95});
+  },
   cocktail:k=>{stem(k);const v=glassOf(k,SHAPES.coupe,{floor:.3});const y=pour(k,v,1,0xe8845a,{gloss:.9});if(k.level===2){k.add(lathe([[0,0],[1.4,0],[0,.06]],12),{at:[.6,y+.03,.3],color:0xf29a3a,gloss:.6,whole:true,cast:false});}},
   martini:k=>{stem(k);const v=glassOf(k,SHAPES.martini,{floor:.25});const y=pour(k,v,1,0xe9ecd8,{gloss:.95});
     if(k.level){k.ware(tube([[-3.4,y+.6,-.4],[3.6,y+2.2,.5]],.07,{sides:4,curve:false}),{color:0xd9c08a,gloss:.4});for(const t of [.42,.56])k.add(blob({r:[.62,.52,.52],detail:1,bump:0}),{at:[-3.4+7*t,y+.6+1.6*t,-.4+.9*t],color:0x7a8a3a,gloss:.6,whole:true});}},
@@ -167,7 +175,13 @@ const recipes={
   'red-wine':k=>{stem(k,{h:8});pour(k,glassOf(k,SHAPES.wine,{floor:.3}),.5,0x5a1220,{gloss:.95});},
   'white-wine':k=>{stem(k,{h:8});pour(k,glassOf(k,SHAPES.wine,{floor:.3}),.5,0xe9dc9a,{gloss:.95});},
   champagne:k=>{stem(k,{h:8,foot:3});const v=glassOf(k,SHAPES.flute,{floor:.3});const y=pour(k,v,.85,0xf0dc9a,{gloss:.95,paint:spots(0xfbf3d0,.2,3,1)});if(k.level===2)foam(k,v,y,0xfbf6e4,.2);},
-  shot:k=>{pour(k,glassOf(k,SHAPES.shot,{floor:.9}),1,0xe9c46a,{gloss:.95});if(k.level===2)k.at(4.2,1,.7,()=>k.add(lathe([[0,-.3],[1.7,-.3],[1.7,.3],[0,.3]],16),{at:[0,1.4,0],rot:[0,0,1.2],color:0xcfe08a,gloss:.6,paint:toward(0x6f9f2e,(P,N,L)=>smooth(1.4,1.6,Math.hypot(L.x,L.z))),whole:true}));},
+  shot:k=>{
+    if(!k.inHand && k.level){
+      k.at(4.2,1,.7,()=>k.add(lathe([[0,-.3],[1.7,-.3],[1.7,.3],[0,.3]],16),{at:[0,1.4,0],rot:[0,0,1.2],color:0xcfe08a,gloss:.6,paint:toward(0x6f9f2e,(P,N,L)=>smooth(1.4,1.6,Math.hypot(L.x,L.z))),whole:true}));
+      k.resting=k.parts[0].count;
+    }
+    pour(k,glassOf(k,SHAPES.shot,{floor:.9}),1,0xe9c46a,{gloss:.95});
+  },
 };
 recipes['boba-open']=k=>{k.filling=true;recipes.boba(k);};
 recipes.cup=recipes.coffee;
