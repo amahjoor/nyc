@@ -25,7 +25,7 @@ import {fitManicure} from './manicure-motion.js';
 import {walkingCompany} from './walking-pairs.js';
 import {createConversation,gesture} from './conversation-motion.js';
 import {fitBrace,makeRoom} from './street-balance.js';
-import {coffeeVessel,drinkRhythm,fitDrink,fitGlassDelivery,sidewalkCoffee,streetCups} from './drink-motion.js';
+import {coffeeVessel,drinkRhythm,fitDrink,tableSip,fitTableSip,fitGlassDelivery,sidewalkCoffee,streetCups} from './drink-motion.js';
 // Instanced textured people. Each cast member owns a fitted skeleton, a pose
 // sheet and two meshes over the same atlas. Only the outfit and pose vary per instance.
 import * as THREE from './vendor/three.module.min.js';
@@ -602,6 +602,20 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
       const coffee=room<0 && cups.available(actor,tick) && !carry && cover<0 && !reaction && !actor?.wound &&
         sidewalkCoffee(actor,look,clip,from,fade,room);
       if(coffee)carry='cup';
+      // Between sips the cup belongs to the table, leaving both hands
+      // free for conversation and the seated pose on the normal sheet.
+      const mark=actor?.tableGlass && actor.sitting && !actor.escape && !reaction && actor.tableGlass;
+      const placed=mark && coffeeVessel(carry);
+      const drinking=placed && distance<NEAR && sheetSeats[clip] && entry.rig?.lips &&
+        fallCount<capacity && tableSip(mark,dailyTime,actor.visit?.task);
+      if(placed){
+        const side=placed.saucer || placed.sideDish;
+        if(!drinking || side){
+          const batch=side?(drinking?'rest-':'set-')+carry:carry;
+          props.add(batch,point.set(mark.x,mark.y+placed.height*placed.grip,mark.z),mark.heading);
+        }
+        if(!drinking)carry=null;
+      }
       const at=to.mesh.count++, sample=frames(clip,time,from,fromTime,fade,cover>=0?'umbrella':carry);
       transform(entry,x,y,z,heading,height,clip==='cycle'||clip==='cycleStop'?actor?.bank:0); to.mesh.setMatrixAt(at,matrix);
       const prep=actor?.preparation && !actor.preparation.task.turning?actor.preparation:actor?.peel;
@@ -830,15 +844,15 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
         if(seating){
           pose=sitDown(motion,entry.rig,actor.seat,time,fromTime,fallSample,transition,fitted,carry,scale);
         }else if(!seated && (!from || !fade || gaits.has(from))){
-          pose=transitionPose(entry,clip,time,from,fromTime,fade,parcel || serving?null:carry,!!check,limp);
+          pose=transitionPose(entry,clip,time,from,fromTime,fade,parcel || serving || drinking?null:carry,!!check,limp);
         }else{
           const base=motion.sample(clip==='walk'?walkClip(entry.walkStyle):clip,time,fallSample);
           if(from && fade>0)motion.blend(base,motion.sample(from==='walk'?walkClip(entry.walkStyle):from,fromTime,transition),fade,base);
-          pose=fitPose(motion,entry.rig,base,fitted,sheetSeats[clip],parcel || serving?null:carry);
+          pose=fitPose(motion,entry.rig,base,fitted,sheetSeats[clip],parcel || serving || drinking?null:carry);
           if(!seated)streetStance(entry.rig,pose,time,clip==='idle'?0:1,!!vessel);
         }
         const rhythm=vessel && drinkRhythm(actor,look,dailyTime,carry);
-        sip=rhythm?.lift||0;
+        sip=(drinking||rhythm)?.lift||0;
         if(free)gesture(entry.rig,pose,social,!!vessel,(1-sip)*(1-(fade||0)));
         if(passing)makeRoom(entry.rig,pose,passing,Boolean(vessel||check));
         if(clutch)fitWound(entry.rig,pose,clutch,{time:dailyTime,seed:member});
@@ -868,6 +882,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
         }
         if(coffee)gripPose=pose;
         if(serving)drink=fitGlassDelivery(entry.rig,pose,vessel,job,matrix,rhythm);
+        else if(drinking)drink=fitTableSip(entry.rig,pose,vessel,mark,matrix,rhythm,drinking);
         else if(vessel)drink=fitDrink(entry.rig,pose,vessel,{...rhythm,motion:clip==='walk'?1:0,seated,scale,
           shelter:passing?.side>0?passing.amount:0});
         release?.(pose);

@@ -100,3 +100,18 @@ test('a full setting travels with the server while only the cup leaves a seated 
     assert.equal(set.geometry.attributes.position.count,servingGeometry(drink).attributes.position.count);
   }
 });
+
+test('an occupied table keeps only the resting part of the setting during a sip',t=>{
+  const items=carriedItems(4,false,true,()=>true);
+  t.after(()=>items.dispose());
+  const point=new Vector3(3,1.242,-9.275);
+  for(const name of ['espresso','shot','sake']){
+    const drink='drink-'+name;
+    items.begin();items.add('rest-'+drink,point,1.4);
+    const rendered=items.group.getObjectByName('rest-'+drink).geometry;
+    const original=servingGeometry(drink);
+    assert.ok(rendered.drawRange.count>0 && rendered.drawRange.count<original.attributes.position.count);
+    assert.equal(rendered.drawRange.count,original.userData.resting);
+    assert.equal(original.drawRange.count,Infinity);
+  }
+});

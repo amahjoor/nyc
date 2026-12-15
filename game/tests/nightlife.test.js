@@ -114,3 +114,23 @@ test('dance weight shifts have a support foot and soften the elbow through high 
     assert.ok(high>.048);
   }
 });
+
+test('regulars get individual drink positions and take turns at their own pace',()=>{
+  let seats=0;
+  for(const [kind,name] of houses)for(const hand of [1,-1]){
+    const room=plan(kind,name,7,14,hand);
+    const view={plan:room,actors:[],occupied:new Set(),floor:12.027};
+    populateShop(view);
+    const times=new Set();
+    for(const actor of view.actors.filter(a=>a.tableGlass)){
+      const g=actor.tableGlass;
+      assert.ok(actor.sitting && actor.carry.startsWith('drink-'));
+      assert.ok(Math.hypot(g.x-actor.x,g.z-actor.z)<.79);
+      assert.ok(g.y>view.floor+.6 && g.y<view.floor+1.12);
+      assert.ok(g.interval>g.duration*2 && g.offset>=0 && !times.has(g.offset));
+      times.add(g.offset);
+      seats++;
+    }
+  }
+  assert.ok(seats>28);
+});

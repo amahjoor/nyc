@@ -99,9 +99,9 @@ function combPieces(){
 // The server carries the full setting to the table. Once a guest lifts
 // the drink, the saucer, lime or flask stays put. Distinguish these in
 // the instance cache even when both people are carrying the same drink.
-const serviceKey=key=>key.startsWith('set-drink-')?key.slice(4):key;
+const serviceKey=key=>key.startsWith('set-drink-')?key.slice(4):key.startsWith('rest-drink-')?key.slice(5):key;
 const heldServing=key=>{
-  if(key.startsWith('set-drink-'))return serviceKey(key);
+  if(serviceKey(key)!==key)return serviceKey(key);
   const v=coffeeVessel(key);
   return v?.saucer || v?.sideDish || v?.bottle?key.replace(/^drink-/,'drink-hand-'):key;
 };
@@ -168,6 +168,7 @@ export function carriedItems(capacity,foodOnly=false,centreDrinks=false,ready=nu
       // table/inspection mesh on its base and recenter only the held copy.
       geometry=geometry.clone();held.add(geometry);
       geometry.translate(0,-cup.height*cup.grip,0);
+      if(key.startsWith('rest-drink-'))geometry.setDrawRange(0,geometry.userData.resting||0);
     }
     const material=item?.marketTile!=null?(pantry??=packageMaterial(false,item.id)):item?(item.shape==='bottle'?bottle:printed):crockery;
     const mesh=new THREE.InstancedMesh(geometry,material,capacity);
@@ -191,6 +192,7 @@ export function carriedItems(capacity,foodOnly=false,centreDrinks=false,ready=nu
       if(ready && !batches[kind] && isServing(serviceKey(kind)) && !ready(heldServing(kind))){
         // Keep the prop seated in the same grip while the detailed dish
         // is cooking. Only swap batches at the start of a new submission.
+        if(kind.startsWith('rest-drink-'))return;
         if(kind.startsWith('plate-hand-'))kind='pastry';
         else if(kind.startsWith('plate-'))kind=portionLevel(kind)?'tray':'dishes';
         else kind='palmCup';

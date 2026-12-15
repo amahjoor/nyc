@@ -1,3 +1,4 @@
+import {glassPlace,guestGlass} from './tableware.js';
 import {tableForSeat} from './dining-place.js';
 import {KEY_TOP,TOUCH} from './piano-layout.js';
 import {performanceClock} from './recital.js';
@@ -55,6 +56,7 @@ export function populateShop(view, tones) {
   view.menu=menuFor(room.place);
   view.displays=mode?[]:shopDisplays(room);
   let servings=foodService?view.menu.map(item=>servingFor(item,true)).filter(Boolean):[];
+  if(mode==='bar')servings=servings.filter(key=>key==='mug'||key.startsWith('drink-'));
   if(room.finish?.cafe){
     const house=servingFor(room.finish.signature,true);
     const others=servings.filter(key=>key!==house && (key==='mug' || key.startsWith('drink-')));
@@ -150,7 +152,12 @@ export function populateShop(view, tones) {
     if(seat.recital || seat.reading || seat.station || seat.fixture?.spa)continue;
     // Leave at least one place for the player.
     if (!['restaurant','barber','shoes'].includes(mode) && random() < .42 && view.occupied.size < room.seats.length - 1) {
-      view.occupied.add(seat); person(seat, true);
+      view.occupied.add(seat);
+      const actor=person(seat,true);
+      if((mode==='bar'||mode==='cafe') && actor.carry){
+        const table=tableForSeat(room,seat);
+        if(table)actor.tableGlass=guestGlass(view,glassPlace(view,table,seat,false));
+      }
     }
   }
   if (room.style === 'gym') {
