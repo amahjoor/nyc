@@ -1,5 +1,5 @@
 import {BufferGeometry,Color,InstancedBufferAttribute,MeshStandardMaterial,InstancedMesh,Float32BufferAttribute,Uint8BufferAttribute} from './vendor/three.module.min.js';
-import {readerPress} from './reader-press.js';
+import {readerPress,printSpread} from './reader-press.js';
 
 // A single draw per part across all the readers. Page segments have their
 // origin at a hinge, so the pose can curve the paper as it clears the spine.
@@ -102,5 +102,8 @@ export function bindReaders(group,batches,capacity){
     mesh.userData.page=frame;
     batches[key]=[mesh];group.add(mesh);
   }
-  return ()=>press?.dispose();
+  return {
+    print:(slot,page)=>printSpread(press,slot,page),
+    dispose:()=>press?.dispose()
+  };
 }

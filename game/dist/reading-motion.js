@@ -89,3 +89,36 @@ export function fitReader(rig,pose,work,matrix,time,props){
   }
   return {beat,points};
 }
+
+const local=new Matrix4();
+const turnTime=2.71;
+
+// Manually turned leaves use the same geometry, reach and spine as NPCs.
+// At rest only the gaze and margin finger advance, never the page itself.
+export function deskFrame(state,props,dt){
+  let w=state.work;
+  if(!w||w.props!==props){
+    w=state.work={props,slot:0,period:15.5,clock:0,edition:3,x:0,z:.566};
+  }
+  if(w.page!==state.page){
+    const direction=w.page?state.turn:0;
+    w.slot=(4+w.slot+direction)%4;
+    props.printSpread(w.slot,state.page);
+    w.page=state.page;
+    w.reverse=direction<0;
+    w.elapsed=direction?0:turnTime;
+  }
+  const elapsed=w.elapsed;
+  w.elapsed+=dt;
+  const back=w.reverse&&elapsed<turnTime;
+  w.edition=back?w.slot:(w.slot+3)%4;
+  w.time=back?turnTime-elapsed:elapsed<turnTime?elapsed:
+    turnTime+((elapsed-turnTime)%(w.period-turnTime));
+  return w;
+}
+
+export function fitPlayerReading(rig,pose,state,table,props,dt){
+  const work=deskFrame(state,props,dt);
+  work.y=table.h+.005;
+  return fitReader(rig,pose,work,local,work.time,props);
+}

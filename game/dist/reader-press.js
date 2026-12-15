@@ -110,3 +110,43 @@ export function readerPress(){
   texture.anisotropy=4;texture.name='City notebook';
   return texture;
 }
+
+// The reader's book gets its own ink. Reprint just the newly exposed
+// spread so the moving paper keeps the previous page on the reverse.
+export function printSpread(texture,slot,{title,section,left,right,number}){
+  if(!texture)return;
+  const g=texture.image.getContext('2d');
+  g.save();
+  g.translate(0,448*slot);
+  g.fillStyle='#f6ecd4';g.fillRect(0,0,640,448);
+  for(const [side,copy] of [left,right].entries()){
+    if(!copy)continue;
+    const x=side*320+31;
+    g.fillStyle='#854329';g.fillRect(x,39,258,2);
+    g.font='bold 13px Georgia,serif';g.fillText((side?section:title).toUpperCase(),x,29,258);
+    g.font='14px Georgia,serif';g.fillText(String(number+side),x+(side?230:1),420);
+    g.fillStyle='#302825';
+    // Layout in ems. Measure each word only once, even for a long passage.
+    g.font='100px Georgia,serif';
+    const words=copy.split(/\s+/).filter(Boolean),space=g.measureText(' ').width/100;
+    const widths=words.map(w=>g.measureText(w).width/100);
+    const wrap=size=>{
+      const lines=[];
+      let line='',width=0;
+      for(let i=0;i<words.length;i++){
+        if(line&&(width+widths[i])*size>257){lines.push(line);line='';width=0;}
+        line+=(line?' ':'')+words[i];
+        width+=widths[i]+space;
+      }
+      if(line)lines.push(line);
+      return lines;
+    };
+    let size=17,lines=wrap(size);
+    while(size>4&&lines.length*size*1.21>345)lines=wrap(--size);
+    const lead=Math.min(1.21*size,345/lines.length);
+    g.font=size+'px Georgia,serif';
+    lines.forEach((line,n)=>g.fillText(line,x,53+size+n*lead,258));
+  }
+  g.restore();
+  texture.needsUpdate=true;
+}

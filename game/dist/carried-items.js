@@ -117,7 +117,7 @@ export function carriedItems(capacity,foodOnly=false,centreDrinks=false,ready=nu
   const printed=packageMaterial(),bottle=packageMaterial(false,'grocery-water'),handMatrix=new THREE.Matrix4();
   let pantry;
   const crockery=servingMaterial();
-  let releasePress;
+  let press;
   function ensure(key){
     if(batches[key])return true;
     const flowers=key==='tulips'||key==='roses';
@@ -137,7 +137,7 @@ export function carriedItems(capacity,foodOnly=false,centreDrinks=false,ready=nu
       return true;
     }
     if(key==='readerBook'||key==='readerPage'){
-      releasePress=bindReaders(group,batches,capacity);
+      press=bindReaders(group,batches,capacity);
       return true;
     }
     if(key==='monitors' || key.startsWith('prep') || key.startsWith('pizza')){
@@ -169,6 +169,10 @@ export function carriedItems(capacity,foodOnly=false,centreDrinks=false,ready=nu
   const tint=new THREE.Color(),matrix = new THREE.Matrix4(),offset=new THREE.Matrix4().makeTranslation(0,-.055,0);
   return {
     group,ensure,
+    printSpread(slot,page){
+      ensure('readerBook');
+      press.print(slot,page);
+    },
     // Zero instances still enter the renderer's material and shadow lists.
     // Only visit last frame's props and expose each batch on its first use.
     begin() {
@@ -200,7 +204,7 @@ export function carriedItems(capacity,foodOnly=false,centreDrinks=false,ready=nu
         mesh.setMatrixAt(mesh.count++,held); mesh.instanceMatrix.needsUpdate = true;
       }
     },
-    dispose() { releasePress?.();for(const geometry of held)geometry.dispose();held.clear();for (const mesh of Object.values(batches).flat()) {mesh.dispose(); if(mesh.material!==pantry && mesh.material!==printed && mesh.material!==bottle && mesh.material!==crockery){mesh.geometry.dispose();if(mesh.name.startsWith('sample-'))mesh.material.map?.dispose();mesh.material.dispose();}} pantry?.dispose();printed.dispose();bottle.dispose();crockery.dispose();group.removeFromParent(); },
+    dispose() { press?.dispose();for(const geometry of held)geometry.dispose();held.clear();for (const mesh of Object.values(batches).flat()) {mesh.dispose(); if(mesh.material!==pantry && mesh.material!==printed && mesh.material!==bottle && mesh.material!==crockery){mesh.geometry.dispose();if(mesh.name.startsWith('sample-'))mesh.material.map?.dispose();mesh.material.dispose();}} pantry?.dispose();printed.dispose();bottle.dispose();crockery.dispose();group.removeFromParent(); },
   };
 }
 
