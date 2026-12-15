@@ -28,7 +28,7 @@ import { fitPatrolUniform } from './patrol-uniform.js';
 import { lashFringe } from './eyelashes.js';
 import { sculptSpeechFace, sculptEyelids, lidDisplacements } from './speech-face.js';
 import { drapedSkirt } from './drape.js';
-import { easeNeckline, turnCuffs, setInLining, easeOverWaist, coveredShaft, fitSkirt } from './garment-fit.js';
+import { easeNeckline, turnCuffs, coverCutoffs, finishCutoffs, setInLining, easeOverWaist, coveredShaft, fitSkirt } from './garment-fit.js';
 
 const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -300,6 +300,7 @@ export function createHuman(meta, bodyBin, partsBin, motion, fetchBin = null) {
       // The lifted hem can reveal the lower calf even though the
       // standing garment hides it. Shoes still apply their own mask.
       const hem=drapedSkirt(part.id) ? .18*tall : 0;
+      if(!cover && part.id==='repair-cutoffs')coverCutoffs(hidden,P,baseIndex,rig);
       for(const p of part.hidden){
         if(cover){if(!cover[p])cover[p]=order+1;}
         else if(!hem || P[p*3+1]>hem)hidden[p]=1;
@@ -319,6 +320,7 @@ export function createHuman(meta, bodyBin, partsBin, motion, fetchBin = null) {
         for (let j = i*3; j < i*3+3; j++) covered += hidden[lighter.tie[j]]*lighter.share[j];
         gone[i] = Number(covered >= .88);
       }
+      if(!cover && worn.some(part=>part.id==='repair-cutoffs'))coverCutoffs(gone,laid.at,laid.bone,rig);
       pieces.push(piece('skin', 'body', lighter.corners, lighter.uv, lighter.triangles, laid.at, lighter.points, i => laid.bone.subarray(i * 4, i * 4 + 4), i => laid.pull.subarray(i * 4, i * 4 + 4), gone, overlap));
       if (cover) { const over = pieces[0].cover = new Uint8Array(lighter.corners.length); for (let c = 0; c < over.length; c++) { const p = lighter.corners[c] * 3, a = cover[lighter.tie[p]]; over[c] = a && a === cover[lighter.tie[p + 1]] && a === cover[lighter.tie[p + 2]] ? a : 0; } pieces[0].worn = worn.map(part => part.kind + '/' + part.id); }
     } else {
@@ -373,6 +375,7 @@ export function createHuman(meta, bodyBin, partsBin, motion, fetchBin = null) {
       const shaft=part.kind==='shoes' && under?.overBoot ? coveredShaft(laid,fittedUnder,tall) : null;
       const made = piece(part.kind, part.id, part.corners, part.uv, part.triangles, laid.at, part.points, i => laid.bone.subarray(i * 4, i * 4 + 4), i => laid.pull.subarray(i * 4, i * 4 + 4), shaft);
       if(polo && detail!=='far')finishPolo(made,part,rig);
+      if(part.id==='repair-cutoffs')finishCutoffs(made,part,rig,P,skin.corners);
       if(part.skinBone && part.slot==='top' && !part.sheer && detail!=='far'){
         if(part.id===design.top+'2')setInLining(made,rig);
         else turnCuffs(made,part,rig);

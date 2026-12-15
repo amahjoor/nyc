@@ -80,3 +80,38 @@ test('the offset tee clears the waistband without moving its neckline',()=>{
   const covered=paired.find(p=>p.id==='foldover-boots').index.length;
   assert.ok(covered>0 && covered<alone.find(p=>p.id==='foldover-boots').index.length,'the trouser cuffs cover the boot shafts');
 });
+
+test('the denim hems clear loose shirts and each turned cuff follows its own leg',()=>{
+  const binary=name=>Uint8Array.from(readFileSync(new URL(name,assets))).buffer;
+  const meta=JSON.parse(readFileSync(new URL('../dist/motion.json',import.meta.url)));
+  const human=createHuman(manifest,binary('body.bin'),binary('parts.bin'),meta);
+  for(const sex of [0,1])for(const weight of [-.87,.2,.93])for(const detail of ['near','close']){
+    const {pieces,rig}=human.build({sex,age:31,weight,height:sex?1.57:1.91,
+      wear:['garment/repair-cutoffs','garment/relay-polo']},{detail});
+    const lower=pieces.find(p=>p.id==='repair-cutoffs'),upper=pieces.find(p=>p.id==='relay-polo');
+    const bottom=p=>Math.min(...p.position.filter((x,i)=>i%3===1));
+    const hem=bottom(lower);
+    assert.ok(bottom(upper)-hem>.08*rig.height);
+    const skin=pieces.find(p=>p.kind==='skin'),hip=rig.bind[rig.index.get('pelvis')].p[1];
+    // The detailed skin under the shorts must be masked between the
+    // hip and the inset ring at the cuff, even at the seam between legs.
+    if(detail==='close')for(const i of skin.index){
+      const y=skin.position[3*i+1],joint=rig.bones[skin.skinIndex[4*i]].name;
+      if(/^thigh_|^pelvis$/.test(joint))assert.ok(y<hem+.09 || y>hip-.049);
+    }
+    assert.ok(lower.index.every(i=>i<lower.position.length/3));
+    assert.ok(lower.uv.every(x=>x>=0 && x<=1));
+    const cuffs=[0,0];
+    for(let v=0;v<lower.position.length/3;v++){
+      const w=v*4;
+      const sum=lower.skinWeight.subarray(w,w+4).reduce((a,b)=>a+b,0);
+      assert.ok(Math.abs(sum-1)<.0001);
+      if(lower.position[3*v+1]>hem+.008)continue;
+      const side=Number(lower.position[v*3]>0);
+      assert.equal(lower.skinIndex[w],rig.index.get(side?'thigh_l':'thigh_r'));
+      assert.equal(lower.skinWeight[w],1);
+      cuffs[side]++;
+    }
+    assert.ok(cuffs.every(n=>n>=32));
+  }
+});

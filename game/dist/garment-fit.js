@@ -262,3 +262,91 @@ export function coveredShaft(boot,trousers,height){
   }
   return hidden;
 }
+
+const DENIM_LENGTH=.552;
+
+// Keep a little skin inside each turn-up. Restrict the mask to the
+// pelvis and upper legs so a hanging hand is never cut at the same height.
+export function coverCutoffs(hidden,body,indices,rig){
+  const pelvis=rig.index.get('pelvis'),l=rig.index.get('thigh_l'),r=rig.index.get('thigh_r');
+  const hip=rig.bind[l].p[1],knee=rig.bind[rig.index.get('calf_l')].p[1];
+  const edge=hip+(DENIM_LENGTH-.09)*(knee-hip);
+  for(let i=0;i<hidden.length;i++){
+    const y=body[3*i+1],bone=indices[4*i];
+    if(y>edge && y<=hip && (bone===pelvis || bone===l || bone===r))hidden[i]=1;
+  }
+}
+
+// The short denim block ends immediately below the hip. Under a loose
+// polo the entire outside edge can disappear. Cut two separate legs to
+// the wearer's mid-thigh and turn the sewn edge back into a narrow cuff.
+// Use the full body, even when dressing a lower-resolution street figure.
+export function finishCutoffs(piece,part,rig,body,corners){
+  const seams=edgesOf(part).filter(([a,b])=>piece.uv[2*a+1]<.28 && piece.uv[2*b+1]<.28);
+  if(!seams.length)return;
+  const scale=rig.height/1.76;
+  const {position:p,normal,uv,skinIndex,skinWeight}=piece;
+  const vertices=Array.from(p),normals=Array.from(normal),tex=Array.from(uv);
+  const bones=Array.from(skinIndex),weights=Array.from(skinWeight),indices=Array.from(piece.index);
+  // Leave the waistband and pocket alone. Reserve the bottom of the
+  // existing map, including the original stitching, for the new panels.
+  for(let i=1;i<tex.length;i+=2)if(tex[i]<.55)tex[i]=.55+(tex[i]-.55)*.53;
+  const legs=[-1,1].map(sign=>{
+    const side=sign>0?'l':'r',bone=rig.index.get('thigh_'+side);
+    const hip=rig.bind[bone].p,knee=rig.bind[rig.index.get('calf_'+side)].p;
+    const height=hip[1]+DENIM_LENGTH*(knee[1]-hip[1]);
+    const sample=[];
+    let x0=Infinity,x1=-Infinity,z0=Infinity,z1=-Infinity;
+    for(const v of corners){
+      const x=body[3*v],y=body[3*v+1],z=body[3*v+2];
+      if(Math.abs(y-height)>.044*scale || sign*x<=0 || sign*x>.248*scale)continue;
+      sample.push(x,z);
+      x0=Math.min(x0,x);x1=Math.max(x1,x);z0=Math.min(z0,z);z1=Math.max(z1,z);
+    }
+    return {bone,height,sample,x:(x0+x1)*.5,z:(z0+z1)*.5};
+  });
+  if(legs.some(l=>!l.sample.length))return;
+  const steps=[[.38,.36,.002,0],[.86,.299,0,0],[.93,.284,.004,-.18],
+    [1,.275,.005,-.38],[1.006,.278,-.001,-1],[.95,.29,-.009,-.15]];
+  const starts=new Map();
+  function extend(i){
+    if(starts.has(i))return starts.get(i);
+    const start=vertices.length/3;
+    starts.set(i,start);
+    const leg=legs[p[3*i]>0?1:0];
+    const x=p[3*i],y=p[3*i+1],z=p[3*i+2];
+    const u=x-leg.x,v=z-leg.z,len=Math.max(.001,Math.hypot(u,v));
+    const dx=u/len,dz=v/len;
+    let radius=.061*scale;
+    for(let k=0;k<leg.sample.length;k+=2){
+      radius=Math.max(radius,(leg.sample[k]-leg.x)*dx+(leg.sample[k+1]-leg.z)*dz);
+    }
+    radius+=.011*scale;
+    for(const [j,[t,vTex,fold,ny]] of steps.entries()){
+      const r=len+(radius-len)*t+fold*scale;
+      vertices.push(leg.x+r*dx,y+(leg.height-y)*t,leg.z+r*dz);
+      const sign=j===steps.length-1?-1:1,k=sign*Math.sqrt(1-ny*ny);
+      normals.push(k*dx,ny,k*dz);
+      tex.push(uv[2*i],vTex);
+      // Ease into independent upper-leg weights below the original seam.
+      const mix=j===0?.22:0;
+      bones.push(leg.bone,skinIndex[4*i],skinIndex[4*i+1],skinIndex[4*i+2]);
+      const a=mix*skinWeight[4*i],b=mix*skinWeight[4*i+1],c=mix*skinWeight[4*i+2];
+      weights.push(1-a-b-c,a,b,c);
+    }
+    return start;
+  }
+  for(const [a,b] of seams){
+    const left=extend(a),right=extend(b);
+    for(let k=0;k<steps.length;k++){
+      const u=left+k,v=right+k;
+      indices.push(k?v-1:b,k?u-1:a,u,u,v,k?v-1:b);
+    }
+  }
+  piece.position=Float32Array.from(vertices);
+  piece.normal=Float32Array.from(normals);
+  piece.uv=Float32Array.from(tex);
+  piece.skinIndex=Uint8Array.from(bones);
+  piece.skinWeight=Float32Array.from(weights);
+  piece.index=Uint16Array.from(indices);
+}
