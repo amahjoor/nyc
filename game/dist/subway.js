@@ -12,7 +12,7 @@ import { createPlatformView } from './subway-platform.js';
 import { paintSubwaySign } from './subway-signs.js';
 export { SUBWAY_LAYER } from './subway-platform.js';
 import { createSubwayVisit } from './subway-visit.js';
-import { raisedStation } from './subway-space.js';
+import { raisedStation,worldPoint,platformAt,HALL } from './subway-space.js';
 export { FARE };
 const CELL = 256;
 const STEP_COUNT = 12, STEP_RUN = .32, WELL_DEPTH = 2.1;
@@ -225,10 +225,22 @@ export function createSubwayEntrances({ scene = null, heightAt = () => 0, facing
   let at = null, shown = [], frames = [], portals=[], raised=[];
   function resolve(e,subway){
     const edge=kerbAt(e.x,e.z),way=edge?[edge.tx,edge.tz]:facing(e.x,e.z);
-    const angle=way?Math.atan2(way[0],way[1]):0;
-    const structure=subway?.table?.platforms[e.stop]?.structure;
-    const open=raisedStation(structure);
+    const platform=subway?.table?.platforms[e.stop];
+    const open=raisedStation(platform?.structure);
     let {x,z}=e;
+    let angle=way?Math.atan2(way[0],way[1]):open?platform.angle:0;
+    if(open && e.kind===0){
+      const dock=platformAt(platform,e,0),landing=worldPoint(dock,0,0,HALL-9);
+      let reverse=(landing.x-x)*Math.sin(angle)+(landing.z-z)*Math.cos(angle)<0;
+      if(edge){
+        const setback=(edge.x-x)*edge.nx+(edge.z-z)*edge.nz;
+        const shift=Math.min(1.38,Math.max(0,2.296-setback));
+        x-=edge.nx*shift;z-=edge.nz*shift;
+        const room=reverse?edge.before:edge.after,other=reverse?edge.after:edge.before;
+        if(room<10 && other>=10)reverse=!reverse;
+      }
+      if(reverse)angle+=Math.PI;
+    }
     if(!open && e.kind===0 && edge){
       const setback=(edge.x-x)*edge.nx+(edge.z-z)*edge.nz;
       const shift=Math.max(0,HALF_WIDTH+.28-setback);
@@ -313,6 +325,12 @@ export function createSubwayEntrances({ scene = null, heightAt = () => 0, facing
         portals.push({...e,angle});
         if(kind==='up')raised.push({x:e.x,z:e.z,y,s:Math.sin(angle),c:Math.cos(angle)});
       }
+      const approaches=new Map();
+      for(const {x,y,z,angle,kind,stop,open} of portals)if(open && kind===0){
+        if(!approaches.has(stop))approaches.set(stop,[]);
+        approaches.get(stop).push({x,y,z,angle,kind,open});
+      }
+      for(const p of portals)if(p.open)p.approaches=approaches.get(p.stop);
       shown = []; frames = [];
       const bodies = [], liners = [];
       nearby.forEach((entrance, i) => {

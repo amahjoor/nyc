@@ -6,7 +6,9 @@ import * as THREE from '../dist/vendor/three.module.min.js';
 import {StreetObjects} from '../dist/street-objects.js';
 import {viaductView} from '../dist/subway-viaduct.js';
 import {indexKerbs} from '../dist/kerb-index.js';
-import {raisedStation} from '../dist/subway-space.js';
+import {createSubway,createSubwayEntrances} from '../dist/subway.js';
+import {elevatedWalkway,sameWalkway} from '../dist/subway-walkway.js';
+import {raisedStation,platformAt,streetPassage,turnBetween,localPoint,HALL} from '../dist/subway-space.js';
 
 const data=JSON.parse(readFileSync(new URL('../dist/transit.json',import.meta.url)));
 const links=elevatedLinks(data),index=elevatedIndex(links);
@@ -90,4 +92,49 @@ test('piers sit behind both kerbs, skip crossings and steps and retire with the 
   for(const mesh of [deck,caps,posts])mesh.geometry.addEventListener('dispose',()=>disposed++);
   view.dispose();assert.equal(disposed,3);
   assert.equal(group.children.length,0);assert.equal(objects.groups.has('pier'),false);
+});
+
+test('raised walks reach their halls without folding a railing at a bend',t=>{
+  const net=createSubway(data),stairs=createSubwayEntrances();
+  t.after(()=>stairs.dispose());
+  let count=0;
+  for(const station of net.stations)for(const [x,z,kind,stop] of station.entrances){
+    const e=stairs.resolve({x,z,kind,stop,station},net);
+    if(!e.open)continue;
+    const frame=platformAt(net.table.platforms[stop],e,0);
+    const path=streetPassage(e,frame);
+    assert.ok(path.raised && path.length>0);
+    const end=localPoint(frame,path.at(path.length));
+    assert.ok(Math.abs(end.x)<.001 && Math.abs(end.z-HALL)<.001);
+    for(let i=1;i<path.points.length;i++){
+      const a=path.points[i-1],b=path.points[i];
+      const d=Math.hypot(a.x-b.x,a.z-b.z);
+      const angle=Math.abs(turnBetween(a.angle,b.angle));
+      assert.ok(2*Math.sin(angle*.5)*b.width<d,stop+' railing clearance');
+      if(b.riser)assert.ok(Math.abs(b.y-a.y)<=.196);
+    }
+    count++;
+  }
+  assert.ok(count>500);
+});
+
+test('the four 30 Av entries share the same visible landings without rebuilding on a change of entrance',t=>{
+  const net=createSubway(data),stairs=createSubwayEntrances();
+  t.after(()=>stairs.dispose());
+  const platform=net.table.platforms.R04;
+  stairs.update(net,platform);
+  const entries=stairs.portals.filter(e=>e.stop==='R04' && e.entry && e.kind===0);
+  const paths=entries.map(e=>streetPassage(e,platformAt(platform,e,0)));
+  assert.equal(paths.length,4);
+  const path=paths[0];
+  assert.ok(path.sections.length>=5);
+  for(const other of paths)assert.ok(sameWalkway(path,other));
+  const g=elevatedWalkway(path);
+  t.after(()=>g.dispose());
+  assert.equal(g.index.count/6,g.attributes.position.count/4);
+  assert.equal(g.index.array.at(-1),g.attributes.position.count-1);
+  assert.ok(g.attributes.position.array.every(Number.isFinite));
+  assert.ok(g.attributes.normal.array.every(Number.isFinite));
+  const changed=streetPassage(entries[0],platformAt(platform,entries[0],1));
+  assert.equal(sameWalkway(path,changed),false);
 });

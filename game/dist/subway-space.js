@@ -80,12 +80,18 @@ export function passage(from,to){
   }
   const dist=lengths(points),length=dist.at(-1);
   for(let i=0;i<points.length;i++)points[i].y=from.y+(to.y-from.y)*dist[i]/(length||1);
+  return walkway(points,dist);
+}
+
+function walkway(points,dist=lengths(points)){
+  const length=dist.at(-1);
   return {points,length,at(d){
     d=clamp(d,0,length);
     const i=interval(dist,d),f=(d-dist[i])/(dist[i+1]-dist[i]||1),a=points[i],b=points[i+1];
     const width=(a.width??1.45)+((b.width??1.45)-(a.width??1.45))*f;
     const clearance=(a.clearance??2.52)+((b.clearance??2.52)-(a.clearance??2.52))*f;
-    return {x:a.x+(b.x-a.x)*f,y:a.y+(b.y-a.y)*f,z:a.z+(b.z-a.z)*f,angle:a.angle+turnBetween(a.angle,b.angle)*f,width,clearance};
+    const y=b.riser?(f<.5?a.y:b.y):a.y+(b.y-a.y)*f;
+    return {x:a.x+(b.x-a.x)*f,y,z:a.z+(b.z-a.z)*f,angle:a.angle+turnBetween(a.angle,b.angle)*f,width,clearance};
   },containsEye(eye,d){
     let min=Infinity,nearest=d;
     for(let i=interval(dist,Math.max(0,d-4));i<points.length-1 && dist[i]<d+4;i++){
@@ -99,10 +105,164 @@ export function passage(from,to){
   }};
 }
 
-export function streetPassage(portal,dock,heightAt=()=>portal.y){
+// Connect skew entrances with the shortest forward tangent between two
+// circular landings. A single cubic can double back at a narrow U-turn,
+// putting one railing through the other. Both arcs exceed the path width.
+function roundLink(a,b,width,points){
+  const radius=2.08,tau=Math.PI*2;
+  const sweep=delta=>{
+    const d=(delta%tau+tau)%tau;
+    return d>tau-1e-6?0:d;
+  };
+  const centre=(p,dir)=>({x:p.x+dir*radius*Math.cos(p.angle),z:p.z-dir*radius*Math.sin(p.angle)});
+  let best;
+  for(const u of [-1,1])for(const v of [-1,1]){
+    const c=centre(a,u),d=centre(b,v);
+    const dx=d.x-c.x,dz=d.z-c.z,r=Math.hypot(dx,dz),offset=(v-u)*radius;
+    if(r<Math.abs(offset))continue;
+    const tangent=r<1e-6?a.angle:Math.atan2(dx,dz)-Math.asin(offset/r);
+    const first=sweep((tangent-a.angle)*u),second=sweep((b.angle-tangent)*v);
+    const straight=Math.sqrt(Math.max(0,r*r-offset*offset));
+    const length=(first+second)*radius+straight;
+    if(!best || length<best.length)best={length,c,d,u,v,first,second,straight,tangent};
+  }
+  const arc=(p,dir,start,radians)=>{
+    const n=Math.ceil(radians/(Math.PI/16));
+    for(let i=1;i<=n;i++){
+      const angle=start+dir*radians*i/n;
+      points.push({x:p.x-dir*radius*Math.cos(angle),z:p.z+dir*radius*Math.sin(angle),y:a.y,angle,width});
+    }
+  };
+  const {c,d,u,v,first,second,straight,tangent}=best;
+  arc(c,u,a.angle,first);
+  if(straight>1e-5)points.push({x:d.x-v*radius*Math.cos(tangent),z:d.z+v*radius*Math.sin(tangent),y:b.y,angle:tangent,width});
+  arc(d,v,tangent,second);
+  points[points.length-1]=b;
+}
+
+const WALK_WIDTH=1.019;
+function advance(p,d,y=p.y,width=WALK_WIDTH){
+  return {x:p.x+Math.sin(p.angle)*d,z:p.z+Math.cos(p.angle)*d,angle:p.angle,y,width};
+}
+function flight(points,a,b,count){
+  const rise=(b.y-a.y)/count;
+  for(let i=1;i<=count;i++){
+    const f=i/count;
+    points.push({x:a.x+(b.x-a.x)*f,z:a.z+(b.z-a.z)*f,angle:a.angle,y:a.y+rise*i,
+      width:a.width+(b.width-a.width)*f,riser:true});
+  }
+}
+
+function entryLanding(portal){
   const entry=stationFrame(portal);
-  const path=passage({...worldPoint(entry,0,localFloor(JOIN,entry.open),JOIN),angle:entry.angle},
-    {...worldPoint(dock,0,localFloor(HALL,!dock.belowGrade),HALL),angle:dock.angle});
+  return {...worldPoint(entry,0,localFloor(JOIN,entry.open),JOIN),angle:entry.angle};
+}
+
+// An elevated concourse hangs below the running gear. Street flights
+// approach from both kerbs. Keep the same structure above the street
+// when another of its entrances becomes the active walking route.
+function elevatedPassage(from,to,dock,heightAt){
+  const size=WALK_WIDTH,radius=1.768;
+  const level=to.y-2.98;
+  const top=advance(to,-.608,to.y,1.34),base=advance(top,-18*.318,level,size);
+  const turn=HALL-.608-18*.318-radius-.35;
+  const deck=(x,z,angle,y=level)=>({...worldPoint(dock,x,y-dock.y,z),width:size,angle:dock.angle+angle});
+  function landingY(z){
+    const p=deck(TRAIN_X,z,0);
+    const delta=heightAt(p.x,p.z)-(dock.y-RAISED_LEVEL);
+    const range=Math.max(0,z-turn-radius)*.063;
+    return level+clamp(delta,-range,range);
+  }
+  function approach(start){
+    const a=advance(start,.48,start.y,.766);
+    const straight=Math.cos(start.angle-dock.angle)>0?1:-1;
+    const height=landingY(localPoint(dock,advance(a,6)).z+straight*radius);
+    const n=clamp(Math.round(Math.abs(height-a.y)/.168),1,36);
+    const b=advance(a,n*.318,height,.847),c=advance(b,.81,height);
+    const points=[{...start,width:.72},a];
+    flight(points,a,b,n);points.push(c);
+    const {x,z}=localPoint(dock,c),cross=z+straight*radius;
+    // Isolated or sharply skewed stairs get their own rounded approach.
+    if(Math.abs(x-TRAIN_X)<2*radius+.18 || cross<turn+2*radius+1 ||
+       Math.abs(Math.cos(start.angle-dock.angle))<.955)return {points,c};
+    const dir=Math.sign(TRAIN_X-x);
+    for(let i=1;i<=8;i++){
+      const t=i*Math.PI/16;
+      points.push(deck(x+dir*radius*(1-Math.cos(t)),z+straight*radius*Math.sin(t),
+        dir*(straight>0?t:Math.PI-t),height));
+    }
+    points.push(deck(TRAIN_X-dir*radius,cross,dir*Math.PI/2,height));
+    return {points,c,cross,dir,height};
+  }
+  const active=approach(from),points=active.points.slice();
+  if(!active.dir){
+    roundLink(active.c,base,size,points);
+    flight(points,base,top,18);points.push({...to,width:1.432});
+    const path=walkway(points);path.raised=true;
+    return path;
+  }
+
+  const arms=[active];
+  for(const p of dock.portal.approaches||[]){
+    if(p.x===dock.portal.x && p.z===dock.portal.z)continue;
+    const arm=approach(entryLanding(p));
+    if(arm.dir && !arms.some(a=>a.dir===arm.dir && Math.abs(a.cross-arm.cross)<size*2.15))arms.push(arm);
+  }
+  const {height,dir,cross}=active;
+  for(let i=1;i<=8;i++){
+    const t=i*Math.PI/16;
+    points.push(deck(TRAIN_X-dir*radius*(1-Math.sin(t)),cross-radius*(1-Math.cos(t)),
+      dir*(Math.PI/2+t),height));
+  }
+  const levels=arms.slice().sort((a,b)=>a.cross-b.cross || a.dir-b.dir);
+  const trunkStart=turn+radius;
+  const atLevel=z=>{
+    let previous=trunkStart,y=level;
+    for(const a of levels){
+      if(z<=a.cross+size)return y+(a.height-y)*clamp((z-previous)/Math.max(.01,a.cross-size-previous),0,1);
+      previous=a.cross+size;y=a.height;
+    }
+    return y;
+  };
+  const trunk=z=>deck(TRAIN_X,z,Math.PI,atLevel(z));
+  const cuts=[...new Set(arms.flatMap(a=>[a.cross+size,a.cross-size]))].sort((a,b)=>b-a);
+  const spine=[];
+  for(const z of cuts){
+    const p=trunk(z);
+    if(spine.length){
+      const mid=(spine.at(-1).along+z)*.5;
+      for(const arm of arms)if(Math.abs(arm.cross-mid)<size)p[arm.dir===1?'openR':'openL']=true;
+    }
+    p.along=z;spine.push(p);
+    if(z<cross-radius-.025)points.push(p);
+  }
+
+  // The final return is on the platform side of the street. The camera
+  // and feet follow quarter circles even where two approaches meet.
+  const last=[];
+  for(let i=0;i<=8;i++){
+    const t=i*Math.PI/16;
+    last.push(deck(TRAIN_X+radius*(1-Math.cos(t)),turn+radius*(1-Math.sin(t)),Math.PI-t));
+  }
+  for(let i=0;i<=8;i++){
+    const t=i*Math.PI/16;
+    last.push(deck(-radius*(1-Math.sin(t)),turn+radius*(1-Math.cos(t)),Math.PI/2-t));
+  }
+  last.push(base);
+  flight(last,base,top,18);
+  last.push({...to,width:1.432});
+  points.push(...last);
+  const path=walkway(points);path.raised=true;
+  path.sections=levels.map(a=>[...a.points,deck(TRAIN_X-a.dir*size,a.cross,a.dir*Math.PI/2,a.height)]);
+  path.sections.push([...spine,...last]);
+  return path;
+}
+
+export function streetPassage(portal,dock,heightAt=()=>portal.y){
+  const from=entryLanding(portal);
+  const to={...worldPoint(dock,0,localFloor(HALL,!dock.belowGrade),HALL),angle:dock.angle};
+  if(portal.open && !dock.belowGrade)return elevatedPassage(from,to,dock,heightAt);
+  const path=passage(from,to);
   for(const [i,p] of path.points.entries()){
     const d=Math.hypot(p.x-path.points[0].x,p.z-path.points[0].z);
     p.width=.72+.73*clamp(d/5,0,1);

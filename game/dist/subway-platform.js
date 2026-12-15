@@ -5,6 +5,7 @@ import {fitStationBays,COLUMN_BAYS} from './subway-bays.js';
 import {stationTilework} from './subway-tilework.js';
 import {subwayFinish} from './subway-finish.js';
 import {carPrints} from './subway-print.js';
+import {elevatedWalkway,sameWalkway} from './subway-walkway.js';
 import {openPlatform} from './subway-outside.js';
 import {concourse} from './subway-concourse.js';
 import {fareControl} from './subway-turnstile.js';
@@ -200,10 +201,20 @@ export function createPlatformView(scene,platformLines=new Map(),platforms,raise
     material(0x787976),material(0xc7c7b8),material(0x838880),material(0xffefd0,false),
     material(0x546161),material(0x375955)]);
   passageMesh.name='Station passage';root.add(passageMesh);
-  let drawnPassage=null;
+  const footbridge=new THREE.InstancedMesh(new THREE.BufferGeometry(),fittings,1);
+  footbridge.name='Elevated access walkway';footbridge.visible=false;footbridge.castShadow=true;root.add(footbridge);
+  let drawnPassage=null,bridgePath=null;
   function buildPassage(path){
     if(path===drawnPassage)return;
     drawnPassage=path;
+    if(path.raised){
+      if(sameWalkway(bridgePath,path))return;
+      bridgePath=path;
+      footbridge.geometry.dispose();
+      footbridge.geometry=elevatedWalkway(path);
+      footbridge.boundingSphere=null;
+      return;
+    }
     const geometry=new THREE.BufferGeometry(),vertices=[],surfaces=passageMesh.material.map(()=>[]);
     function side(p,x,y){
       return [p.x+Math.cos(p.angle)*x,p.y+y,p.z-Math.sin(p.angle)*x];
@@ -246,7 +257,7 @@ export function createPlatformView(scene,platformLines=new Map(),platforms,raise
     const undergroundStop=!stationFrame.open;
     if(display!==lastStation || outsideStation===undergroundStop){
       lastStation=display;outsideStation=!undergroundStop;
-      for(const group of [station,train,tunnel,cabin,passageMesh])group.traverse(o=>{
+      for(const group of [station,train,tunnel,cabin,passageMesh,footbridge])group.traverse(o=>{
         o.layers.set(SUBWAY_LAYER);if(!stationFrame.belowGrade)o.layers.enable(0);
       });
       if(display.structure==='At Grade'){
@@ -287,7 +298,8 @@ export function createPlatformView(scene,platformLines=new Map(),platforms,raise
     station.visible=!running || Math.hypot(trainFrame.x-stationFrame.x,trainFrame.z-stationFrame.z)<105;
     place(station,stationFrame);
     if(path)buildPassage(path);
-    passageMesh.visible=Boolean(path && station.visible && !running);
+    passageMesh.visible=Boolean(path && !path.raised && station.visible && !running);
+    footbridge.visible=Boolean(path?.raised && station.visible && !running);
     const portal=stationFrame.portal;
     cabin.visible=station.visible && portal.kind!==0;
     cabin.rotation.y=portal.angle;
