@@ -39,9 +39,9 @@ export function pocketPhone(visit){
 // priority in the figure renderer. An unrelated seated task is never
 // inferred to be a break (e.g. an interview or a visit to the barber).
 export function seatedCheck(actor,look,time){
-  const {seat,visit,tableGlass:mark}=actor;
+  const {seat,visit,tableGlass:mark,busTrip}=actor;
   if(!seat || seat.leaving || (seat.weight??1)<.999 || actor.rising || actor.player ||
-    actor.onTransport || actor.busPassenger || actor.contactActor || actor.onPhone ||
+    (actor.onTransport || actor.contactActor) && !busTrip || actor.busPassenger || actor.onPhone ||
     actor.suspendCarry || actor.escape || actor.gone || actor.talkingTo || actor.reaction ||
     actor.serviceOwner || actor.piano || actor.laptop || actor.reading || actor.manicure || !(look?.height>1.46))return;
   const key=identity(look);
@@ -53,6 +53,22 @@ export function seatedCheck(actor,look,time){
     duration=pause.duration;
     age=visit.view.lastServiceTime-pause.start;
     left=pause.end-visit.view.lastServiceTime;
+  }else if(busTrip){
+    // The ride clock pauses with the game, including outside the camera.
+    // Leave a moment to settle and put the phone away ahead of this
+    // rider's own stop. Passing a different stop never restarts a reply.
+    const period=16.7+key/4294967296*11.3;
+    const elapsed=busTrip.age-.72-(key%311)*.01;
+    if(!(elapsed>0))return;
+    const cycle=Math.floor(elapsed/period);
+    hash=mix(key+cycle);
+    if(hash%100>=73)return;
+    age=elapsed-period*cycle;
+    // Use the original allotment for a new check. A delay in traffic
+    // can lengthen the ride without revealing a half-typed text.
+    if(busTrip.scheduled-(busTrip.age-age)<4.72)return;
+    duration=6.6+hash/4294967296*4.1;
+    left=Math.min(duration-age,busTrip.remaining-.42);
   }else if(mark){
     if(mark.timed)return;
     const elapsed=sipElapsed(mark,time);

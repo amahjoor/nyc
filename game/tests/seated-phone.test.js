@@ -66,3 +66,42 @@ test('the plate can interrupt a reply, leaving just enough time to put the phone
   visit.interrupted=true;
   assert.equal(at(26.9),undefined);
 });
+
+test('a bus rider can finish a reply and pocket the phone before their own stop',()=>{
+  let readers=0,quiet=0,completed=0;
+  const modes=new Set();
+  for(let i=0;i<54;i++){
+    const look={member:i,height:1.574+.007*i};
+    const seat={seatKind:'chair',seatHeight:.456,weight:1};
+    const busTrip={scheduled:45.81},rider={look,busTrip,seat,contactActor:{look},sitting:true,onTransport:true};
+    const check=createPhoneChecks();
+    let last=0,held=0;
+    for(let tick=0;tick<=1940;tick++){
+      const t=tick/40;
+      busTrip.age=t-1;
+      busTrip.remaining=46.81-t;
+      const sample=()=>check(rider,look,'seatChair',t,-1,false);
+      const cue=sample(),lift=cue?.lift||0;
+      assert.ok(Math.abs(lift-last)<.09);
+      if(cue)modes.add(cue.mode);
+      if(tick%23===0){
+        const other=seatedCheck(rider,look,9996);
+        assert.deepEqual(other,cue,'the world position and city clock do not drive a seat animation');
+      }
+      if(lift===1)held++;
+      if(t<1.72 || busTrip.remaining<=.42)assert.equal(cue,undefined);
+      if(cue?.mode==='text' && cue.time>4.65 && lift===1)completed++;
+      last=lift;
+    }
+    if(held)readers++;
+    else quiet++;
+    Object.assign(busTrip,{age:5.85,remaining:100,scheduled:3.5});
+    assert.equal(seatedCheck(rider,look,4),undefined,'a late bus never starts partway into a check');
+    busTrip.scheduled=65;
+    for(const changed of [{busTrip:null},{seat:{...seat,weight:.86}},{seat:{...seat,leaving:true}},{sitting:false,seat:null}]){
+      assert.equal(check({...rider,...changed},look,'seatChair',20,-1,false),undefined);
+    }
+  }
+  assert.ok(readers && quiet && completed);
+  assert.deepEqual(modes,new Set(['read','scroll','text']));
+});

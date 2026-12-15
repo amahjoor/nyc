@@ -116,6 +116,7 @@ export function createBusRiders(bus, seed) {
     const trip=figure.busTrip;
     trip.age=elapsed-TURN*.86-LOWER;
     trip.remaining=bus.arrivals[rider.exit]-now;
+    trip.scheduled??=trip.age+trip.remaining;
     chair.leaving=!!exiting;
     chair.weight=exiting?1-ease((driver.time-rider.rose)/RISE):ease((elapsed-TURN*.86)/LOWER);
     const turn=ease(elapsed/TURN);

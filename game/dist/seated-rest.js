@@ -16,10 +16,10 @@ const clamp=(n,max)=>Math.min(max,Math.max(-max,n));
 // Time between sitting down and the next task, including customers who
 // left the phone in their pocket. A carried drink never gets put on a lap.
 export function seatedRest(actor,time,distance,phone,company){
-  const {seat,spot,visit,tableGlass:cup,look}=actor;
+  const {seat,spot,visit,tableGlass:cup,look,busTrip}=actor;
   if(!seat || seat.leaving || (seat.weight??1)<1 || seat.bed || actor.rising ||
     actor.escape || actor.gone || actor.player || actor.reaction || actor.suspendCarry ||
-    actor.onPhone || actor.contactActor || actor.onTransport || actor.busPassenger ||
+    actor.onPhone || (actor.contactActor || actor.onTransport) && !busTrip || actor.busPassenger ||
     actor.talkingTo || actor.serviceOwner || actor.piano || actor.manicure || actor.reading ||
     actor.replicaHaircut || actor.carry && !cup || spot?.recital || spot?.treadmill ||
     spot?.station || spot?.fixture?.spa || !look)return;
@@ -32,6 +32,8 @@ export function seatedRest(actor,time,distance,phone,company){
     if(cup.timed)return;
     const elapsed=sipElapsed(cup,time);
     amount*=ease(Math.min((elapsed-cup.duration)/.72,(cup.interval-elapsed)/.57));
+  }else if(busTrip){
+    amount*=ease(busTrip.age/.64)*ease((busTrip.remaining+.33)/.84);
   }else if(!actor.subway && !spot)return;
   if(phone)amount*=1-phone.lift;
   if(company)amount*=1-ease((company.lean||0)/.31);
