@@ -35,6 +35,7 @@ import { reflectShop } from './street-reflections.js';
 import { roomProps, furnishRoom, OWN_STYLE_OF } from './room-props.js';
 import { planRegister } from './register.js';
 import { SHOP_GLASS_OPACITY, SHOP_GLASS_TINT, SHOP_WINDOW_GLSL } from './shop-window.js';
+import { fixtureInBatch } from './shop-prep.js';
 import { shopDetails } from './shop-detail.js';
 import { shopDoorFrame, buildShopFront } from './shop-front.js';
 import { PENDANT_LIGHTS } from './shop-light.js';
@@ -274,7 +275,7 @@ export function planRoom(front, inside = () => true) {
 }
 
 /** Build a room as it stands in the world, its floor at height `y`. Returns a group; dispose() frees it. */
-export function buildRoom(room, y = 0, { streetView = false } = {}) {
+export function buildRoom(room, y = 0, { streetView = false, furnishings = null } = {}) {
   const releaseShade=useRoomShade(room);
   const group = new THREE.Group(); group.name = `Inside ${room.name}`;
   const position = [], color = [], tone = new THREE.Color();
@@ -357,7 +358,7 @@ export function buildRoom(room, y = 0, { streetView = false } = {}) {
       post(a,b,.060,.007,CEILING-.061,'#fff2d3');
     }
   }
-  const details=shopDetails(room,y);
+  const details=furnishings??shopDetails(room,y);
   const LEG = '#2a2c30', props = roomProps(room, y, position, color);
   const surfaces=[];
   const fixturePanes = roomFixturePanes(room);
@@ -393,9 +394,7 @@ export function buildRoom(room, y = 0, { streetView = false } = {}) {
       !thing.shape && parseInt(thing.color.slice(1,3),16)-parseInt(thing.color.slice(5,7),16)>24)tile=1;
     surfaces.push([position.length/3,tile]);
     const { a, b, w, d, h, y: up, color: hex, shape, face } = thing;
-    // The working checkout below replaces the decorative register in the layout.
-    if (shape==='register' || thing.more?.pickup) continue;
-    if (thing.glass || shape==='tellerPane') continue;
+    if(!fixtureInBatch(thing))continue;
     // What marks the trade is drawn as itself (room-props.js): an oven, a dressed figure, a case of watches.
     if (details.draw(thing) || props.draw(thing)) continue;
     if (shape === 'bench') {

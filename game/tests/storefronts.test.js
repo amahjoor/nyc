@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import * as THREE from '../dist/vendor/three.module.min.js';
 import { shared, NYC_COMMON_GLSL } from '../dist/gfx-common.js';
 import { FACADE_FRAGMENT_PARS, FACADE_FRAGMENT, ATLAS_CELL_HEIGHT } from '../dist/facade.js';
+import { shopWorkshop,prepareFurnishings } from '../dist/shop-prep.js';
 import { planRoom } from '../dist/interiors.js';
 import { indexFootprints, solveFrontages, KIND } from '../dist/places.js';
 import { drawLogo, LOGO_TRIM, createStorefronts, rasterFronts, drawSign, MAP_SPAN, TABLE_ROWS, ATLAS, signTexture } from '../dist/storefronts.js';
@@ -321,4 +322,43 @@ test('a corner carries one tenant and one room around both street faces', () => 
     assert.equal(store.get('coffee'),undefined);
     store.dispose();
   }
+});
+
+test('admission wins over a pending window, and travel drops completed fixtures from the previous block',()=>{
+  const scene=new THREE.Scene(),sent=[];
+  let stopped=0;
+  const worker={postMessage:room=>sent.push(structuredClone(room)),terminate:()=>stopped++};
+  const finish=i=>{
+    const {result,transfer}=prepareFurnishings(sent[i]);
+    worker.onmessage({data:structuredClone(result,{transfer})});
+  };
+  const store=createStorefronts({scene,createCanvas:canvas,roomFor:f=>planRoom(f),floorFor:()=>3,
+    workshop:shopWorkshop(()=>worker)});
+  const fronts=[front('coffee','coffee',1),front('barber','barber',12),front('book','books',202)];
+  const tick=(x=0)=>store.update(fronts,{x,z:2},12);
+  tick();
+  assert.equal(sent.length,1);
+  assert.equal(store.get('coffee'),undefined);
+  assert.equal(store.textures.table.image.data[39],0,'keep the wall intact until its furniture exists');
+  const direct=store.prepare(fronts[0]);
+  assert.ok(direct.group.getObjectByName('Joinery, furniture and merchandise'));
+  assert.ok(store.textures.table.image.data[39]>0);
+  finish(0);
+  tick();
+  assert.equal(store.get('coffee'),direct);
+  assert.equal(sent.length,2);
+  tick(201);
+  assert.equal(direct.group.parent,null);
+  finish(1);
+  tick(201);
+  assert.equal(store.get('barber'),undefined);
+  assert.equal(sent[2].place.id,'book');
+  finish(2);
+  tick(201);
+  const book=store.get('book');
+  assert.equal([...store.rooms].length,1);
+  assert.ok(book.group.getObjectByName('Joinery, furniture and merchandise'));
+  store.dispose();
+  assert.equal(scene.children.length,0);
+  assert.equal(stopped,1);
 });

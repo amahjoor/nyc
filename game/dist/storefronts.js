@@ -19,6 +19,7 @@ import { isOpen, signFor, brandKey, placeName } from './places.js';
 import { bankIdentity, drawBankName } from './bank.js';
 import { CEILING,cornerFront,roomPoint } from './room.js';
 import {furnishedOverlap} from './room-fit.js';
+import { shopWorkshop } from './shop-prep.js';
 import { buildRoom } from './interiors.js';
 import { planShopEntrance, treadHeight } from './shop-entrance.js';
 import { buildShopSteps } from './shop-steps.js';
@@ -123,7 +124,7 @@ export function signTexture(canvas,context) {
  * Keep the three textures in step with the street fronts around the player.
  * `createCanvas` makes the canvas the lettering is drawn on.
  */
-export function createStorefronts({ createCanvas = () => document.createElement('canvas'), scene, roomFor, floorFor, groundAt, clearApproach, physics, populate, isClosed = () => false, policeUsing = () => false } = {}) {
+export function createStorefronts({ createCanvas = () => document.createElement('canvas'), scene, roomFor, floorFor, groundAt, clearApproach, physics, populate, workshop=shopWorkshop(), isClosed = () => false, policeUsing = () => false } = {}) {
   const mapData = new Uint8Array(MAP_SPAN * MAP_SPAN * 2), nearest = new Float32Array(MAP_SPAN * MAP_SPAN);
   const map = new THREE.DataTexture(mapData, MAP_SPAN, MAP_SPAN, THREE.RGFormat, THREE.UnsignedByteType);
   map.name = 'Whose shop front is where'; map.magFilter = map.minFilter = THREE.NearestFilter; map.generateMipmaps = false; map.needsUpdate = true;
@@ -158,6 +159,8 @@ export function createStorefronts({ createCanvas = () => document.createElement(
   let shown = [], source = null, at = null, openAt = -1, lettered = 0;
   const rooms = new Map(), brokenGlass = new Map();
   const entries = new Map();
+  // Fetch the worker's modules while the nearest blocks are streaming.
+  if(scene && typeof Worker!=='undefined')workshop.warm();
   let pending = [], windowsVisible = false, floorRevision = -1, closureRevision = -1;
   let faces = [], faceRows = new Map(), active = null, privateRoom = null, closingDoor = null;
   const sameFront=(a,b)=>a===b || ['x','z','tx','tz','nx','nz','width','skew','maxDepth'].every(k=>a[k]===b[k]) &&
@@ -224,7 +227,7 @@ export function createStorefronts({ createCanvas = () => document.createElement(
     if (!entry) return null;
     entry.shutter?.userData.dispose();entry.shutter=null;
     plan=entry.plan;
-    const group = buildRoom(plan, 0, { streetView: true }), floor = entry.floor;
+    const group = buildRoom(plan, 0, { streetView: true, furnishings:workshop.take(plan) }), floor = entry.floor;
     group.position.y = floor; scene.add(group);
     view = { plan, front, group, floor, entry, groundAt, door: group.userData.door, actors: [], occupied: new Set() };
     const broken = brokenGlass.get(plan.place.id);
@@ -433,9 +436,11 @@ export function createStorefronts({ createCanvas = () => document.createElement(
       }
       // Build at most one new room per frame. Open its panes only once its
       // furniture is in the scene, including on the first frame after travel.
-      if (pending.length) {
-        const { front, plan } = pending.shift();
-        panes(ensure(front, plan));
+      while(pending.length && rooms.has(pending[0].front.place.id))pending.shift();
+      if(pending.length && workshop.ready(pending[0].plan)){
+        const {front,plan}=pending.shift();
+        panes(ensure(front,plan));
+        if(pending.length)workshop.ready(pending[0].plan);
       }
       // Load the same shelf, salon chair or counter visible from the aisle
       // before the customer gets to the door. Keep it through departure.
@@ -450,6 +455,7 @@ export function createStorefronts({ createCanvas = () => document.createElement(
       shared.uNycPlaceRect.value.w = rooms.size ? 2 : shown.length ? 1 : 0;
     },
     dispose() {
+      workshop.dispose();
       for (const view of rooms.values()) release(view);
       for(const entry of entries.values()){removeSteps(entry);entry.shutter?.userData.dispose();}
       entries.clear();
