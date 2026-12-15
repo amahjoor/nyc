@@ -20,6 +20,14 @@ export const situations = {
   held: scene([20,16],
     "My hands are up.|I'm keeping real still.|Okay, you can see my hands.|I hear you, okay?|I'm not reaching for anything.|I'll stay where I am.|Please lower that.|I'm listening.|I don't want anyone hurt.|I'm standing still.|You have my attention.|Easy, I hear you.",
     "Please stay calm.|Give me a second.|Take a breath.|Let me go home.|I'm scared right now.|There's no need for this."),
+  // A gun in somebody's hand and nothing happening yet. Somebody with the nerve for it says so to their face.
+  gunOut: scene([5,6],
+    "Hey, put that away.|You can't carry that around here.|What do you need that for?|Put the gun down, man.|There are people out here, put it away.|Nobody wants to see that thing.|Are you out of your mind with that?|Holster that before somebody gets hurt.|You're scaring people with that.|Take that somewhere else.|Not on this block, put it away.|That had better not be loaded.",
+    "I mean it.|Come on, now.|Think about it.|Do the right thing.|Not out here.|Be smart about this."),
+  // The same gun, from somebody walking away from it: said to nobody, under their breath.
+  uneasy: scene([20,16],
+    "Nope, not today.|That's a gun.|Oh, I don't like that.|Let's not be near that.|I did not see anything.|Okay, time to go.|That's my cue to leave.|I'll take the long way.|That's not my business.|That guy has a gun out.|Something's not right over there.|I'm not sticking around for this.",
+    "Just keep walking.|Don't look back.|Eyes forward.|Stay out of it.|Nice and easy.|Other side of the street."),
   flee: scene([16,15],
     "I'm getting out of here!|Clear a path!|I need to get away!|I'm going the other way!|Let me through!|Keep moving!|I can't stay here!|I'm leaving right now!|Watch out behind you!|Come on, this way!|Get clear of here!|I need some room to run!",
     "Don't stop here!|Give people space!|Keep your head up!|Come away from there!|Watch your step!|Make some room!"),
@@ -232,12 +240,16 @@ export function pedestrianSituation(person) {
     if (person.held) return 'held';
     // Stopped for somebody lying hurt, looking on or down beside them.
     if (fear?.casualty) return fear.stage === 'act' ? 'injured' : null;
+    // Telling whoever has a gun out to put it away.
+    if (fear?.plan === 'object') return fear.stage === 'act' ? 'gunOut' : null;
     // Somebody who has only just started at it, or stands looking on, has not found words for it.
     return fear && (fear.stage !== 'act' || fear.plan === 'watch') ? null : 'cower';
   }
   if (person.state === 'fight') return 'fight';
   if (person.scare > 2.45) return person.state === 'cross' ? 'crossing' : 'nearMiss';
   if (person.state === 'flee' && (person.fireOrigin || fear?.kind === 'fire')) return 'fire';
+  // Walking away from a gun in somebody's hand, some have a word to say about it.
+  if (person.state === 'flee' && fear?.mutter && fear.plan === 'leave') return 'uneasy';
   // Backing off with their eyes on it, or stepping round a scuffle, people keep quiet.
   if (person.state === 'flee' && fear && (fear.plan === 'backoff' || fear.level < .5)) return null;
   if (person.state === 'flee' || person.visit?.scared) return 'flee';

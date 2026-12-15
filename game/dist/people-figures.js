@@ -856,7 +856,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
       }
       to.anim.setW(at,room);
       let attention=0,gaze=null;
-      if(actor && entry.rig && distance<13 && !ride && !trial && !fitting && !bite && !customer && !working && !cutting && !reaction && !soccerGrip && !hands && !hurrying){
+      if(actor && entry.rig && distance<13 && !ride && !trial && !fitting && !bite && !customer && !working && !cutting && !reaction && !soccerGrip && !hands && (!hurrying || actor.eyesOn)){
         let aim=glances.pose(actor,member,clip,x,y,z,heading,height||entry.height,room,social);
         gaze=aim;
         attention=aim?.attention||0;

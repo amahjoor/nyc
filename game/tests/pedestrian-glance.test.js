@@ -26,6 +26,29 @@ test('a listener looks to their partner before the turn, then holds the eyeline 
   assert.equal(frame(0).code,steady.code);
 });
 
+test('somebody keeping an eye on a gun turns their head to it, and only glances at it over a shoulder',()=>{
+  const settle=(actor,heading,seconds=1.5)=>{
+    const glances=createGlances();
+    let pose,turned=0,frames=0;
+    for(let i=0;i<Math.round(seconds*60);i++){
+      glances.begin(1/60,null,-1);
+      pose=glances.pose(actor,3,'walk',0,0,0,heading,1.7,0,null);
+      frames++;if(Math.abs(pose.yaw)>.5)turned++;
+    }
+    return {pose,share:turned/frames};
+  };
+  // Twelve metres off to one side of somebody walking north: further than anybody looks at a passer-by.
+  const beside=settle({eyesOn:{x:9,y:0,z:8}},0).pose;
+  assert.ok(beside.yaw>.6 && beside.yaw<=.95 && Math.abs(beside.yaw+beside.eyeYaw-Math.atan2(9,8))<.12,'head and eyes together reach it');
+  const other=settle({eyesOn:{x:-9,y:0,z:8}},0).pose;
+  assert.ok(other.yaw<-.6);
+  // Nothing to keep an eye on: the head stays near the line of the walk.
+  assert.ok(Math.abs(settle({},0).pose.yaw)<.3);
+  // Behind them: over the shoulder for a moment now and then, and eyes front for most of the walk.
+  const behind=settle({eyesOn:{x:1,y:0,z:-9}},0,20);
+  assert.ok(behind.share>.08 && behind.share<.45,'looked back for '+behind.share.toFixed(2)+' of the time');
+});
+
 test('eye contact follows different heights and the cushion under a seated visitor',()=>{
   const glances=createGlances(),a={talkingTo:{x:0,y:0,z:1.4,look:{height:1.96}}};
   const angle=()=>{

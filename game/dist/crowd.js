@@ -10,7 +10,7 @@ import { woundFrom, partOf, partForZone, isLeg, worse } from './street-wounds.js
 import { hurry } from './pedestrian-run.js';
 import { passingCue } from './street-balance.js';
 import { followFloor, receiveImpulse, stepImpulse } from './character-physics.js';
-import { DANGERS, BACK_PACE, temperament, safeDistance, glimpses, reactionTimes, choosePlan, flightCourse, catchesFright, resolve } from './street-threat.js';
+import { DANGERS, BACK_PACE, temperament, safeDistance, glimpses, reactionTimes, choosePlan, flightCourse, catchesFright, resolve, dangerLevel } from './street-threat.js';
 // People on the sidewalks.
 //
 // How many there are follows the place and the hour (citylife.js): forty to a
@@ -1276,23 +1276,26 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
   // The muzzle is on them: within a hand's width of the line at any distance, and anywhere in front of it up close.
   const aimedAt = (danger, actor, d) => danger.angle!==null && d>.01 &&
     ((actor.x-danger.x)*Math.sin(danger.angle)+(actor.z-danger.z)*Math.cos(danger.angle))/d > (d<3.5 ? .55 : .86);
-  const planRank = {watch:0, help:0, leave:1, backoff:2, bolt:3, duck:3, comply:3};
+  const planRank = {watch:0, help:0, mind:0, leave:1, object:1, backoff:2, bolt:3, duck:3, comply:3};
   /**
    * Somebody takes a danger in. They answer it later, after their own delay. `hearsay` is the fright of somebody
    * they saw react, when that is all they have seen. True if this is news to them.
    */
   function frighten(person, danger, d, {hearsay = null, aimed = false} = {}) {
-    const spec = DANGERS[danger.kind], now = walkingTime, known = person.fear;
+    const level = dangerLevel(danger), now = walkingTime, known = person.fear;
     if (known) {
       // Somebody running from a gun does not turn to mind a scuffle. A gun and its shots are the one thing.
       const armed = kind => kind==='gun' || kind==='shot';
-      if (hearsay || spec.level < known.level-.01 && !(armed(danger.kind) && armed(known.kind))) return false;
+      if (hearsay || level < known.level-.01 && !(armed(danger.kind) && armed(known.kind))) return false;
       Object.assign(known, {x:danger.x, z:danger.z, seen:now, aimed, hearsay:false});
+      if (person.eyesOn) { person.eyesOn.x = danger.x; person.eyesOn.z = danger.z; }
       if (danger.kind==='shot') known.jolt = now;
-      if (spec.level > known.level) {
-        // Worse than they thought: a shot after a gun, a gun after a scuffle. Whoever they had stopped for is left.
+      if (level > known.level) {
+        // Worse than they thought: a shot after a gun, a gun that has come up, a gun after a scuffle. Whoever they
+        // had stopped for is left.
         known.casualty?.helpers?.delete(person);
-        Object.assign(known, {kind:danger.kind, level:spec.level, gen:0, safe:Math.max(known.safe,safeDistance(person,danger.kind)), casualty:null, arrived:false});
+        person.eyesOn = null;
+        Object.assign(known, {kind:danger.kind, level, gen:0, safe:Math.max(known.safe,safeDistance(person,danger.kind,danger.raised)), casualty:null, arrived:false});
         if (known.stage==='act') {
           const next = choosePlan(person,danger.kind,d,{aimed,raised:danger.raised,chance:random()});
           if (planRank[next] > planRank[known.plan]) setPlan(person,next);
@@ -1302,12 +1305,14 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
       if (d < known.safe && (person.state==='flee' || person.state==='cower')) person.mad = Math.max(person.mad||0, 3);
       return false;
     }
-    const times = reactionTimes(person,danger.kind,d,{hearsay:Boolean(hearsay),chance:random()});
+    const times = reactionTimes(person,danger.kind,d,{hearsay:Boolean(hearsay),raised:danger.raised,chance:random()});
     // Somebody who has just run from this does not stop to stare the second time.
     const wary = Boolean(person.avoid);
-    person.fear = {kind:danger.kind, x:danger.x, z:danger.z, y:danger.y, level:spec.level*(hearsay ? .8 : 1), gen:hearsay ? hearsay.gen+1 : 0,
+    // Nobody running for their life keeps looking round at it.
+    if (level >= .5) person.eyesOn = null;
+    person.fear = {kind:danger.kind, x:danger.x, z:danger.z, y:danger.y, level:level*(hearsay ? .8 : 1), gen:hearsay ? hearsay.gen+1 : 0,
       since:now, seen:now, jolt:now, start:now+times.start*(wary ? .5 : 1), act:now+(wary ? times.start*.5 : times.act), stage:'notice', plan:null, pose:null, aimed,
-      wary, raised:danger.raised, hearsay:Boolean(hearsay), safe:safeDistance(person,danger.kind), course:null, replan:0,
+      wary, raised:danger.raised, hearsay:Boolean(hearsay), safe:safeDistance(person,danger.kind,danger.raised), course:null, replan:0,
       casualty:danger.casualty || null};
     return true;
   }
@@ -1317,7 +1322,7 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
     person.fear = {kind, x, z, y:person.y, level:Math.max(.7,DANGERS[kind].level), gen:0, since:now, seen:now, jolt:now, start:now, act:now,
       stage:'act', plan:'bolt', planned:now, pose:null, aimed:false, raised:false, hearsay:false,
       safe:Math.max(34,safeDistance(person,kind)), course:null, replan:0};
-    person.held = false;
+    person.held = false; person.eyesOn = null;
   }
   // The first thing anyone could see of it: a duck at a shot close by, a start at one further off, a stare at a gun.
   function startle(person) {
@@ -1327,6 +1332,8 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
     person.hop = null; person.held = false; person.calm = false;
     // A shot ducks anybody. Otherwise somebody already on their way out of it just goes faster.
     if (fear.wary && fear.kind!=='shot') return;
+    // A gun that is only being carried, seen from a way off: their head turns to it and their feet keep going.
+    if (fear.kind==='gun' && fear.level<.5 && d>8 && (person.state==='walk' || person.state==='cross')) { regard(person,fear,fear.act-walkingTime+.6); return; }
     person.state = 'cower';
     person.mad = Math.max(person.mad||0, fear.act-walkingTime+1);
     fear.pose = fear.kind==='shot' && d<24 ? 'cower' : fear.kind==='shot' || fear.kind==='crash' || fear.kind==='casualty' && d<6 ? 'flinch' : 'idle';
@@ -1336,6 +1343,9 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
     const fear = person.fear, now = walkingTime, t = temperament(person);
     Object.assign(fear, {plan, planned:now, course:null, replan:0, stuck:0, eased:false});
     person.held = plan==='comply';
+    if (plan==='mind') { mind(person,fear); return; }
+    // Where it is stays in the corner of their eye, whatever they do about it.
+    if (fear.kind==='gun' && fear.level<.5) regard(person,fear,plan==='leave' ? 9 : 30);
     if (plan==='help') {
       // No more than two get down beside the same person. Anybody else looks on.
       const hurt = fear.casualty, room = hurt && (hurt.helpers ??= new Set());
@@ -1369,18 +1379,34 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
       }
       fear.arrived = true;
     }
-    if (plan==='comply' || plan==='duck' || plan==='watch') {
+    if (plan==='comply' || plan==='duck' || plan==='watch' || plan==='object') {
       person.state = 'cower';
-      fear.pose = plan==='comply' ? 'handsUp' : plan==='duck' ? 'cower' : 'idle';
-      // How long they can stand it: hands up with a gun on them, down behind nothing, or looking on.
-      fear.patience = plan==='watch' ? 5+9*t.curious : 2.2+3.2*(1-t.nerve)+1.5*random();
+      fear.pose = plan==='comply' ? 'handsUp' : plan==='duck' ? 'cower' : plan==='object' ? 'talk' : 'idle';
+      // How long they can stand it: hands up with a gun on them, down behind nothing, looking on, or having their say.
+      fear.patience = plan==='watch' ? 5+9*t.curious : plan==='object' ? 3+3*t.nerve : 2.2+3.2*(1-t.nerve)+1.5*random();
       person.mad = Math.max(person.mad||0, fear.patience+1);
     } else {
       person.state = 'flee'; person.hop = null; fear.pose = null;
       // A step back is timed from when they can take it: after the blow, if there was one.
       if (plan==='backoff') fear.backUntil = null;
       person.mad = Math.max(person.mad||0, plan==='leave' ? 3 : 4.5);
+      // Some of those walking away from a gun in somebody's hand have something to say about it under their breath.
+      if (plan==='leave' && fear.kind==='gun' && fear.level<.5) fear.mutter = random()<.4;
     }
+  }
+  // Keep their eyes on where a danger is for some seconds: the head turns to it, over a shoulder now and then.
+  function regard(person, fear, seconds) {
+    person.eyesOn = {x:fear.x, z:fear.z, y:fear.y, until:walkingTime+seconds};
+  }
+  // Carry on, no nearer to a gun in somebody's hand than they have to be, and watching it. The steadiest walk
+  // straight past. Anybody else whose way leads up to it turns round first.
+  function mind(person, fear) {
+    const t = temperament(person), now = walkingTime;
+    person.avoid = {x:fear.x, z:fear.z, keep:t.nerve>.84 ? 2 : 6+5*(1-t.nerve), until:now+20, turned:-9, gun:true, faced:fear.aimed};
+    regard(person,fear,3+4*t.curious);
+    person.fear = null; person.held = false;
+    if (person.state==='cower' || person.state==='flee') rejoin(person);
+    keepAway(person);
   }
   // Carry somebody's fright through its stages. On the ground, or held, they answer when they can.
   function feel(person) {
@@ -1418,7 +1444,7 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
       if (!theirs) continue;
       const dx = other.x-person.x, dz = other.z-person.z, d = Math.hypot(dx,dz)||.01;
       if (!catchesFright(other,d,(dx*sx+dz*sz)/d,random())) continue;
-      frighten(person, {kind:theirs.kind,x:theirs.x,z:theirs.z,y:theirs.y,raised:theirs.raised},
+      frighten(person, {kind:theirs.kind,x:theirs.x,z:theirs.z,y:theirs.y,raised:theirs.kind==='gun' || theirs.raised},
         Math.hypot(theirs.x-person.x,theirs.z-person.z), {hearsay:theirs});
       return;
     }
@@ -1444,11 +1470,14 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
   function settle(person) {
     const fear = person.fear;
     person.held = false; person.fireOrigin = null;
+    if (person.eyesOn) person.eyesOn.until = Math.min(person.eyesOn.until, walkingTime+4);
     if (fear) {
       const mild = fear.level < .5, timid = 1-temperament(person).nerve;
       // Nobody steps over somebody lying there: they go round by another way, or back.
+      const carried = fear.kind==='gun' && mild;
       person.avoid = fear.casualty ? {x:fear.x, z:fear.z, keep:4.5, until:walkingTime+90, turned:-9}
-        : {x:fear.x, z:fear.z, keep:mild ? fear.safe : Math.max(34,fear.safe*.8), until:walkingTime+(mild ? 14+5*timid : 70+50*timid), turned:-9};
+        : {x:fear.x, z:fear.z, keep:mild ? fear.safe : Math.max(34,fear.safe*.8), until:walkingTime+(carried ? 30+25*timid : mild ? 14+5*timid : 70+50*timid), turned:-9,
+          gun:carried, faced:carried};
       fear.casualty?.helpers?.delete(person);
       person.fear = null;
     }
@@ -1500,6 +1529,13 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
       const hurt = fear.casualty;
       person.mad = Math.max(person.mad, 1);
       if (!hurt || hurt.gone || hurt.state!=='down' || !people.includes(hurt) || waited > fear.patience) settle(person);
+    } else if (fear.plan==='object') {
+      // They have said it. Put away, that is the end of it; still out, or coming nearer, they go. If it comes up,
+      // frighten() changes their mind for them.
+      person.mad = Math.max(person.mad, 1);
+      if (unseen > 1.5) settle(person);
+      else if (d < 2.4) setPlan(person,'backoff');
+      else if (waited > fear.patience) setPlan(person,'leave');
     } else if (fear.casualty) {
       // Looking on at somebody lying there: for a while, and then they cannot stay.
       if (person.mad <= 0 || fear.casualty.state!=='down') settle(person);
@@ -1545,11 +1581,14 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
       }
       return;
     }
+    const carried = fear.kind==='gun' && fear.level<.5;
+    // From far enough off the curious turn round to see what it is about.
+    if (carried && fear.plan==='leave' && !fear.looked && d>fear.safe && t.curious>.62) { fear.looked = true; setPlan(person,'watch'); return; }
     if (now >= fear.replan) {
       const from = {x:fear.x, z:fear.z, y:fear.y ?? person.y};
       // From across the avenue a wall in between is no longer what matters, and a long sight line is slow to trace.
       const hidden = fear.level>=.6 && now-fear.seen<3 && d<40 ? (x,z) => !eyeLine({x,z,y:person.y},from) : null;
-      fear.course = flightCourse(person,fear,(heading,reach) => clearGround(person,heading,reach),{hidden,onRoad:isRoad}) ?? away;
+      fear.course = flightCourse(person,fear,(heading,reach) => clearGround(person,heading,reach),{hidden,onRoad:isRoad,roadCost:carried ? .7 : .18}) ?? away;
       fear.replan = now+.55+.45*t.wind;
     }
     // A run eases into a hurried walk once there is distance, and nobody sprints for long.
@@ -2413,6 +2452,7 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
         if(dt>0 && (person.fear ? dangers.length : frightened) && (person.senseIn=(person.senseIn??.35*random())-dt)<=0){
           person.senseIn=.3;sense(person);
         }
+        if(person.eyesOn && walkingTime>person.eyesOn.until)person.eyesOn=null;
         if(person.wound)person.wound.age=walkingTime-person.wound.at;
         if(person.sinkAt!=null && person.sinkAt<=walkingTime && !person.reaction && person.state!=='down' && !person.dead && !person.visit && !person.grappled)giveWay(person);
         if(person.limp && dt && !person.reaction && !person.visit){
@@ -2759,6 +2799,16 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
         if (seen) {
           // Whoever already knows keeps their eyes on it, over a shoulder if need be.
           if (person.fear) { if (!sight || sight(person)) frighten(person,danger,d,{aimed}); continue; }
+          // Somebody who has taken in a gun that is only being carried, and is keeping their distance, goes on
+          // doing that while it stays down. Up close, or with whoever holds it turned on them, they think again.
+          const keeping = !raised && person.avoid?.gun ? person.avoid : null;
+          if (keeping && d>Math.min(3.2,keeping.keep*.6) && !(aimed && d<11 && !keeping.faced)) {
+            if (!sight || sight(person)) {
+              Object.assign(keeping,{x,z,until:Math.max(keeping.until,walkingTime+12)});
+              if (person.eyesOn) { person.eyesOn.x = x; person.eyesOn.z = z; }
+            }
+            continue;
+          }
           if (!glimpsed(person,d,dx,dz,aimed)) continue;
         }
         if (frighten(person,danger,d,{aimed})) count++;
@@ -2768,7 +2818,8 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
         const dx=x-actor.x, dz=z-actor.z, d=Math.hypot(dx,dz);
         if (d > reach || !onLevel(actor)) continue;
         const aimed = aimedAt(danger,actor,d);
-        if (seen && !glimpsed(actor,d,dx,dz,aimed)) continue;
+        // Nobody leaves a stall or a post over a gun that is only being carried.
+        if (seen && (!raised || !glimpsed(actor,d,dx,dz,aimed))) continue;
         actor.leaveBike?.();
         actor.absentUntil = time+60;
         // They stay where they were until their own start, and then go like anybody else.

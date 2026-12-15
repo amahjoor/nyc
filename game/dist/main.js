@@ -4246,8 +4246,9 @@ function frame(now) {
       }
       else if(event.kind==='thrown'){crowd.throwOut(event.x,event.z,event.heading,gfx.hours,driverAppearance(event.car));alarmStreet(event,10,.8,{kind:'fight'});sim.offence('carjack',{x:event.x,z:event.z,message:'You took a car with somebody in it.'});}
     }
-    // A gun in the open. Each call is one more glance at it for the street: those who make it out back off, run or
-    // put their hands up in their own time (street-threat.js), from further off when it is up and aimed, and somebody may call it in.
+    // A gun in the open. Each call is one more glance at it for the street (street-threat.js). Held down, those who
+    // make it out give it room: they walk off, look on or carry on with an eye on it. Up and aimed it is seen from
+    // further off, and they back off, run or put their hands up in their own time, and somebody may call it in.
     const armed=Boolean(sim.player.armed)&&sim.player.mode==='walk'&&!sim.room&&!sim.seat;
     gunWatch=Math.max(0,gunWatch-dt);
     sim.police.armed=armed||gunWatch>0;

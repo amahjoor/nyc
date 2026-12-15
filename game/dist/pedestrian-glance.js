@@ -39,7 +39,24 @@ export function createGlances() {
     let yaw=(walking?.16:.32)*wander*sin(t*.67)+.021*sin(1.67*t);
     let pitch=.029*sin(t*2.07)+.024*wander;
     let attention=0,eyeYaw=null,eyePitch=null;
-    if(target){
+    // Something they are keeping an eye on (crowd.js): a gun in somebody's hand. It holds their look from any
+    // distance. Behind them it gets a glance over the shoulder now and then: nobody walks away backwards.
+    const mark=actor.eyesOn;
+    let watching=false;
+    if(mark){
+      const dx=mark.x-x,dz=mark.z-z,dist=Math.hypot(dx,dz);
+      const ahead=dx*sin(heading)+dz*cos(heading),side=dx*cos(heading)-dz*sin(heading);
+      const angle=Math.atan2(side,ahead);
+      if(dist>.4 && (Math.abs(angle)<1.75 || (time*(.3+.08*choice)+phase)%1<.32)){
+        eyeYaw=clamp(angle,1.3);
+        eyePitch=Math.atan2(y+height*.928-((mark.y??y)+1.3),dist);
+        yaw=clamp(eyeYaw*.9,.95);
+        pitch=clamp(eyePitch*.66,.29);
+        attention=.4;
+        watching=true;
+      }
+    }
+    if(target && !watching){
       const dx=target.x-x,dz=target.z-z,dist=Math.hypot(dx,dz);
       const ahead=dx*sin(heading)+dz*cos(heading),side=dx*cos(heading)-dz*sin(heading);
       const talking=!!(actor.talkingTo || social?.target);

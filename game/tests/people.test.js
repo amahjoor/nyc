@@ -943,7 +943,7 @@ test('street witnesses take in a gun from their own line of sight, and answer it
     const facing=on(6,{heading:-Math.PI/2,way:-1}), turned=on(14,{heading:Math.PI/2}), hidden=on(3,{heading:-Math.PI/2,way:-1});
     const upstairs=on(4,{y:8,heading:-Math.PI/2,way:-1}), behind=on(-2,{heading:Math.PI/2}), vendor=someone(-3,2.5);
     crowd.people.push(facing,turned,hidden,upstairs,behind);
-    const gun={kind:'gun',angle:Math.PI/2,y:0,sight:person=>person!==hidden,bystanders:[vendor],time:5};
+    const gun={kind:'gun',angle:Math.PI/2,raised:true,y:0,sight:person=>person!==hidden,bystanders:[vendor],time:5};
     assert.equal(crowd.alarm(0,1.5,20,0,gun),3);
     assert.ok(facing.fear && behind.fear);assert.equal(vendor.absentUntil,65);
     for (const person of [turned,hidden,upstairs]) assert.equal(person.fear,undefined);

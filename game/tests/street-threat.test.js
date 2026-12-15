@@ -32,10 +32,13 @@ test('a gun is made out sooner up close, in front and when it is raised, and nev
   assert.ok(glimpses(raised,24,1,{chance:.05}));
   // The share of glances that catch it falls away with distance instead of stopping at a ring.
   const share=(danger,d,options)=>{let seen=0;for(let i=0;i<200;i++)if(glimpses(danger,d,1,{...options,chance:(i+.5)/200}))seen++;return seen/200;};
-  const near=share(lowered,6), mid=share(lowered,12), far=share(lowered,18);
+  const near=share(lowered,5), mid=share(lowered,9), far=share(lowered,13);
   assert.ok(near>.7 && mid>.25 && mid<near-.2 && far>.05 && far<mid-.1,[near,mid,far].join());
-  assert.ok(share(lowered,12,{aimed:true})>mid+.3);
-  assert.ok(share(lowered,12,{distracted:true})<mid*.5);
+  assert.ok(share(lowered,9,{aimed:true})>mid+.3);
+  assert.ok(share(lowered,9,{distracted:true})<mid*.5);
+  // Held down it has to be nearer to be made out at all than when it is up.
+  assert.equal(share(lowered,17),0);
+  assert.ok(share(raised,17)>.3);
 });
 
 test('a shot starts people before they think, and a rumour takes longest',()=>{
@@ -59,13 +62,12 @@ test('what people do depends on how close it is and whether it is on them',()=>{
   const plans=(kind,d,options)=>cast.map((person,i)=>choosePlan(person,kind,d,{...options,chance:(i*.37)%1}));
   const count=(list,plan)=>list.filter(p=>p===plan).length;
   // Covered at close range most people stop with their hands up, and the rest run.
-  const covered=plans('gun',4,{aimed:true});
+  const covered=plans('gun',4,{aimed:true,raised:true});
   assert.ok(count(covered,'comply')>cast.length*.4 && count(covered,'bolt')>0 && count(covered,'comply')+count(covered,'bolt')===cast.length);
   // Beside it and not covered: back off or run. Nobody stands there.
-  const beside=plans('gun',2.5);
+  const beside=plans('gun',2.5,{raised:true});
   assert.ok(count(beside,'backoff')>5 && count(beside,'backoff')+count(beside,'bolt')===cast.length);
-  assert.ok(plans('gun',15).every(p=>p==='bolt'));
-  assert.ok(plans('gun',30).every(p=>p==='leave') && plans('gun',30,{raised:true}).every(p=>p==='bolt'));
+  assert.ok(plans('gun',15,{raised:true}).every(p=>p==='bolt') && plans('gun',30,{raised:true}).every(p=>p==='bolt'));
   // A shot close by puts a few on the ground. From the next block people hurry off without running.
   const close=plans('shot',6);
   assert.ok(count(close,'duck')>0 && count(close,'duck')<cast.length/2 && count(close,'duck')+count(close,'bolt')===cast.length);
@@ -73,7 +75,41 @@ test('what people do depends on how close it is and whether it is on them',()=>{
   // A scuffle is something to step back from and look at.
   assert.ok(plans('fight',2).every(p=>p==='backoff') && plans('fight',6).every(p=>p==='leave') && plans('fight',11).every(p=>p==='watch'));
   for(const kind of Object.keys(DANGERS))for(const d of [1,5,20,60])
-    assert.ok(['comply','backoff','bolt','duck','leave','watch'].includes(choosePlan(cast[3],kind,d,{chance:.5})));
+    assert.ok(['comply','backoff','bolt','duck','leave','watch','mind','object'].includes(choosePlan(cast[3],kind,d,{chance:.5})));
+});
+
+test('a gun that is only being carried is not run from: people step back, walk off, look on or carry on',()=>{
+  const crowdOf=Array.from({length:400},(_,i)=>({id:'c'+i,bold:i%5<3,look:dress('casual',seeded(900+i))}));
+  const plans=(d,options)=>crowdOf.map((person,i)=>choosePlan(person,'gun',d,{...options,chance:(i*.37)%1}));
+  const share=(list,plan)=>list.filter(p=>p===plan).length/list.length;
+  for(const d of [1,2.5,5,8,12,14])for(const facing of [false,true])
+    assert.ok(plans(d,{aimed:facing}).every(p=>['backoff','leave','watch','mind','object'].includes(p)),'nobody bolts, ducks or puts their hands up');
+  // Beside it: a step back, or straight off.
+  const beside=plans(2.5);
+  assert.ok(share(beside,'backoff')>.5 && share(beside,'backoff')+share(beside,'leave')===1);
+  // A few metres off most walk away, some carry on with an eye on it, and now and then somebody says something.
+  const close=plans(6);
+  assert.ok(share(close,'leave')>.5 && share(close,'mind')>.1 && share(close,'mind')<.35,[share(close,'leave'),share(close,'mind')].join());
+  assert.ok(share(close,'object')>0 && share(close,'object')<.08,'objecting is rare: '+share(close,'object'));
+  // Nobody stops to look from this close: the curious do that once they are far enough off.
+  assert.equal(share(close,'watch'),0);
+  const far=plans(13);
+  assert.ok(share(far,'mind')>share(close,'mind')+.2 && share(far,'watch')>0 && share(far,'object')===0);
+  // With whoever holds it turned their way, fewer carry on.
+  assert.ok(share(plans(6,{aimed:true}),'mind')<share(close,'mind')-.05);
+  // It is something to keep a few metres from, not the length of the block.
+  for(const person of cast){
+    const room=safeDistance(person,'gun',false);
+    assert.ok(room>=7.5 && room<=16 && room<safeDistance(person,'gun')-20);
+  }
+  // It gets a second look before anybody does anything, and that look is not a start.
+  for(const person of cast){
+    const carried=reactionTimes(person,'gun',8,{raised:false,chance:.1}), up=reactionTimes(person,'gun',8,{raised:true,chance:.9});
+    assert.ok(carried.act-carried.start>=.45 && carried.act-carried.start<1.4 && carried.act-carried.start>up.act-up.start);
+  }
+  // Somebody walking away from one alarms nobody who has not seen it for themselves.
+  const walker={state:'flee',fear:{stage:'act',gen:0,level:.42,kind:'gun',plan:'leave'}};
+  for(let i=0;i<50;i++)assert.equal(catchesFright(walker,3,1,i/50),false);
 });
 
 test('nobody runs towards it: flight takes open ground away and bends for cover',()=>{
@@ -154,13 +190,13 @@ function block(perMetre=.16,options={}){
     }};
 }
 
-test('a gun drawn on a busy sidewalk empties it outwards, and nobody closes on it at a run',()=>{
+test('a gun raised on a busy sidewalk empties it outwards, and nobody closes on it at a run',()=>{
   const {crowd,player,gap,tick}=block();
   try{
     tick(20);
     const before=crowd.people.filter(p=>gap(p)<30).length;
     assert.ok(before>=8,before+' people about');
-    player.armed=true;
+    player.armed=true;player.raised=true;
     const last=new Map(), noticed=new Map();
     let ranAtIt=0, time=0;
     tick(25,()=>{
@@ -185,6 +221,39 @@ test('a gun drawn on a busy sidewalk empties it outwards, and nobody closes on i
     tick(12);
     const settled=ran.filter(p=>crowd.people.includes(p) && p.state==='walk');
     assert.ok(settled.length>=3 && settled.every(p=>p.avoid && gap(p)>=Math.min(where.get(p),p.avoid.keep)-3));
+  }finally{crowd.dispose();}
+});
+
+test('a gun carried down a busy sidewalk gets looks and room, and a stampede only when it comes up',()=>{
+  const {crowd,player,gap,tick}=block();
+  try{
+    tick(20);
+    player.armed=true;
+    const plans=new Set(), eyed=new Set(), carriedOn=new Set(), ran=new Set();
+    tick(16,()=>{
+      for(const p of crowd.people){
+        if(gap(p)>30)continue;
+        if(p.fear?.plan)plans.add(p.fear.plan);
+        if(p.eyesOn)eyed.add(p);
+        if(p.avoid?.gun && p.state==='walk')carriedOn.add(p);
+        if((p.fear || p.avoid?.gun) && (p.clip==='jog' || p.clip==='sprint'))ran.add(p);
+      }
+    });
+    assert.equal(ran.size,0,'nobody runs from it');
+    assert.ok(plans.has('leave') && !plans.has('bolt') && !plans.has('duck') && !plans.has('comply'),[...plans].join());
+    assert.ok(eyed.size>=5,eyed.size+' kept an eye on it');
+    assert.ok(carriedOn.size>=2,carriedOn.size+' carried on, keeping their distance');
+    // Those keeping their distance know where it is now, not where they first saw it.
+    player.z+=6;
+    tick(1.5);
+    const keeping=crowd.people.filter(p=>p.avoid?.gun && gap(p)<14);
+    assert.ok(keeping.length>0 && keeping.every(p=>Math.hypot(p.avoid.x-player.x,p.avoid.z-player.z)<.1));
+    // It comes up, and now they run.
+    player.raised=true;
+    tick(3);
+    const running=crowd.people.filter(p=>p.fear?.plan==='bolt' && p.state==='flee');
+    assert.ok(running.length>=3,running.length+' ran once it was raised');
+    assert.ok(running.every(p=>p.fear.level>=.8 && !p.eyesOn));
   }finally{crowd.dispose();}
 });
 
@@ -224,7 +293,7 @@ test('backing away keeps the eyes on it and covers ground at the pace the feet a
     // Walking up behind somebody who turns out to be holding a pistol.
     const person={run,s:118,way:1,lane:1.8,x:1.8,z:118,y:0,look,state:'walk',age:3,sample:1,shove:[0,0],phase:0,heading:0,bold:true,voiceKey:'backs'};
     crowd.people.push(person);
-    player.armed=true;
+    player.armed=true;player.raised=true;
     let backing=0, travelled=0, facing=0, was=gap(person);
     tick(6,()=>{
       if(person.fear?.plan!=='backoff' || person.state!=='flee'){was=gap(person);return;}
