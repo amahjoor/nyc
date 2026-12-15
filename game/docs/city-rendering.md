@@ -17,6 +17,30 @@ Find the green sign for **Chapter Books** beside **East Coffee**. Walk parallel 
 
 Nearby rooms use solid floors, fitted furniture and the same occupants on both sides of the door. Farther away, a window shader traces simpler 3D models of the displays as you move. Those models are for viewing from outside. A walk-in room also needs a supported business type and enough space behind the frontage. The [storefront survey](storefronts.md) lists the trades and how much their floor plans vary.
 
+## Take a seat
+
+At **East Coffee**, watch a guest at the window between sips. Some people check a message, others scroll or look outside. A pair facing each other can strike up a conversation. [Watch one guest reply to Lina and go back to the same mug](city-view/save-a-seat.mp4). The 14-second video uses close-up cameras and 30 fixed simulation steps per second. It has no audio.
+
+![A guest at the window of East Coffee types with one hand and holds the phone in the other](city-view/east-coffee.jpg)
+
+Try a staffed restaurant or a stool at **Sláinte** on the Bowery. Bring in-game cash or funds in your checking account. Press **E** to sit. The next available server comes over once you settle. **G** also gets their attention. With sound on, you'll hear the server speak from where they stand.
+
+| Taking the order | At the table |
+| --- | --- |
+| ![A server writes an order on a pad](city-view/notes.jpg) | ![A tilted bottle fills the guest's glass at LIMONE](city-view/glass.jpg) |
+
+Choose a dish and a drink. A wine glass starts empty and fills during the pour. Use **G** to take a bite, sip, ask for another round or get the check. If you ask for time to decide, use **G** when you're ready.
+
+Come back after paying. You can repeat your first round at current prices, or order something different. The same server can recognize you. After two matching orders with them, listen for an offer of your usual. The game remembers up to 24 places in your local save.
+
+## Stop at the library
+
+Search for **Hudson Park Library**. Face a book on a brass stand and press **G**, or step away from the display and press **G** to browse the collection. **R** shows the open book in your hands if there's space. You can also sit at a study desk and turn the pages there. Read the [controls and source notes for all eight books](library.md).
+
+| Hudson Park | A page in motion |
+| --- | --- |
+| ![A reading table and a row of wooden bookcases](city-view/hudson.jpg) | ![A page bends as the reader turns it in Washington Square](city-view/turn.jpg) |
+
 ## Follow the street
 
 ![Two pedestrians walking together past the Mercer shops](city-view/friends.jpg)
@@ -36,6 +60,10 @@ At an open hotel with a fitted lobby, approach reception and press **E**. Choose
 ![Art Deco guest room above the Theater District](city-view/edison.jpg)
 
 The game matches [hotel floor counts](hotel-floors.md) to city data where possible and estimates the others. The room above is an original layout in the game's Hotel Edison. To compare apartments, open **↑ → Homes** and [tour a home](homes-and-autos.md).
+
+At the bed, press **E** to lie down. Once you're settled, press **G** to choose how long to sleep, up to 12 game hours or checkout. In a shared session, resting leaves everyone on the same clock. Press **E** to get up.
+
+![A guest chooses a wake-up time at the Soho Grand](city-view/clock.jpg)
 
 ## What comes from the city
 
