@@ -111,15 +111,27 @@ test('a sidewalk NPC waits, boards through the door, rides seated and walks away
   };
   // Start with the normal sidewalk population, then observe the same person at each stage.
   step(76);
-  let waiting,boarding,seated,driver,exiting;
+  let waiting,boarding,seated,driver,exiting,body,anchor,previous;
+  const lowering=[],rising=[];
   for(let i=0;i<1405;i++){
     const time=78+i*.05, frame=step(time);
     driver??=frame.driver;
     waiting??=crowd.people.find(person=>person.busWait);
     if(frame.passenger?.contactActor!==waiting || !waiting)continue;
     assert.ok(!crowd.people.includes(waiting),'the rider has one active body');
-    if(frame.passenger.sitting){
-      seated=frame.passenger;
+    const r=frame.passenger,point=localPoint(bus.frame,r);
+    body??=r;
+    assert.equal(body,r,'one clock from the sidewalk to the destination');
+    if(previous)assert.ok(Math.hypot(point.x-previous.x,point.z-previous.z)<.113,'no snap on or off the cushion');
+    previous=point;
+    if(r.sitting){
+      seated=r;
+      const {weight,leaving}=r.seat;
+      if(weight===1){
+        anchor??={x:point.x,z:point.z,phase:r.idlePhase};
+        assert.ok(Math.hypot(point.x-anchor.x,point.z-anchor.z)<1e-8);
+        assert.equal(r.idlePhase,anchor.phase);
+      }else (leaving?rising:lowering).push(weight);
       if(bus.index===1)assert.ok(!bus.canExit);
     }else if(bus.index===0){
       boarding=frame.passenger;
@@ -131,6 +143,9 @@ test('a sidewalk NPC waits, boards through the door, rides seated and walks away
   assert.equal(driver.clip,'drive');assert.ok(Number.isInteger(driver.look.member));
   assert.equal(seated.look,waiting.look,'the passenger retains their original cast member and clothes');
   assert.ok(exiting,'the passenger walks out at the terminal');
+  assert.ok(anchor && rising.length>9 && lowering.length>9);
+  assert.ok(rising.every((w,i)=>i===0 || w<rising[i-1]));
+  assert.ok(lowering.every((w,i)=>i===0 || w>lowering[i-1]));
   assert.ok(crowd.people.includes(waiting),'the same NPC returns to the crowd');
   assert.ok(waiting.z>62 && waiting.x<0,'the NPC continues on the destination sidewalk');
   riders.reset();crowd.dispose();

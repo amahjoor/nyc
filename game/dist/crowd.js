@@ -2615,13 +2615,16 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
       if (figures) {
         const walk = figures.seconds('walk');
         const seat = extra.sitting && !extra.clip && extra.seat, weight = seat?.weight ?? 1;
+        // A bus rider has their own animated seat and glance clock.
+        // Keep the underlying sidewalk actor for contact and transfer.
+        const performer = extra.busTrip ? extra : extra.contactActor || extra;
         const look = extra.look, clip = extra.clip || (seat ? seatClip(seat) : extra.sitting ? 'sit' : (extra.stride || 0) > .05 ? 'walk' : 'idle');
         // A traveller's breathing mustn't spin through the clip as
         // their train or bus covers hundreds of metres of street.
         const time = extra.clip ? extra.time || 0 : clip === 'walk' ? (extra.phase || 0) / TAU * walk :
           context.time + (extra.idlePhase ?? (extra.sitting ? (extra.x * 7.3 + extra.z * 3.1) % 1.6 : (extra.x + extra.z) % 2));
         const height = seat ? extra.y + seatHeight(seat) * weight : extra.y;
-        if (figures.add(extra.member ?? figureOf(look), extra.x, height, extra.z, extra.heading || 0, look.height || 0, look, Math.hypot(extra.x - focus.x, extra.z - focus.z), clip, time, seat && weight < 1 ? 'idle' : extra.from || null, extra.fromTime || 0, seat ? 1 - weight : extra.fade || 0, extra.escape || extra.suspendCarry ? null : extra.carry,extra.reaction,extra.contactActor || extra)) continue;
+        if (figures.add(extra.member ?? figureOf(look), extra.x, height, extra.z, extra.heading || 0, look.height || 0, look, Math.hypot(extra.x - focus.x, extra.z - focus.z), clip, time, seat && weight < 1 ? 'idle' : extra.from || null, extra.fromTime || 0, seat ? 1 - weight : extra.fade || 0, extra.escape || extra.suspendCarry ? null : extra.carry,extra.reaction,performer)) continue;
       }
       // Car occupants use the seated pose of a textured figure when one is ready.
       if (extra.requiresFigure || castOnly && !extra.player) continue;
