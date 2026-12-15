@@ -1,3 +1,4 @@
+import {phoneBreak,pocketPhone} from './seated-phone.js';
 // Customers keep their sidewalk actor and walking route. A visit leases actual
 // employees, seats, display cases and equipment until the relevant task ends.
 import {chooseSample,handleSample,returnSample,parcelStation,atParcelStation} from './gift-visit.js';
@@ -261,8 +262,12 @@ function* finishDrink(v,glass,kind,fromHand=false){
     sip.fromHand=fromHand && left===1;
     yield sip;
     person.carry=portionKey(kind,left);
-    if(left)yield pause(person,fromHand?'at the café':'at the bar',
-      fromHand?1.73+2.61*view.random():3.4+4*view.random(),null,'idle');
+    if(left){
+      const rest=fromHand?1.73+2.61*view.random():3.4+4*view.random();
+      v.phoneBreak=phoneBreak(v);
+      yield pause(person,fromHand?'at the café':'at the bar',Math.max(rest,v.phoneBreak?.duration||0),null,'idle');
+      v.phoneBreak=null;
+    }
   }
 }
 
@@ -466,6 +471,7 @@ function* restaurant(v) {
   yield walking(server,side,'approaching guest');
   yield noteOrder(server,'taking table order',v.spot);done(v);
   // The kitchen makes it at the stations the dish needs and sets it on the pass.
+  v.phoneBreak=phoneBreak(v);
   const plated=yield* cookDish(v,v.item);
   let from=null;
   if(!plated || plated.held)server=plated?.held || (yield* ask(v));
@@ -475,12 +481,14 @@ function* restaurant(v) {
     from=passApproach(v.view,plated,server);
     if(from)yield walking(server,from,'collecting plate');
   }
+  pocketPhone(v);
   clearPortion(v);server.carry=servingFor(v.item,true);
   const serving=servingFor(v.item,true),lifted=isPastry(serving?.slice(6));
   const setting=lifted?null:diningPlace(v.room,v.view.floor,table,v.spot,v.item);
   const edge=servingEdge(shopAisle(v.view),v.room,floorAt(v.view,server),table,v.spot,setting);
   yield walking(server,edge||side,'serving table');
   yield setDown(v.view,server,'setting down plate',table,setting);
+  v.phoneBreak=null;
   v.view.group?.userData.mealAt?.(table,true,v.item,lifted?0:2,setting);
   done(v);
   v.utensil=v.view.group?.userData.utensilAt?.(table,setting);

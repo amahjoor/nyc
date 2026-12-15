@@ -302,3 +302,39 @@ test('interrupting a visiting guest at the check releases the same folio, staff 
     }finally{group.userData.dispose();}
   }
 });
+
+test('a phone break uses the actual kitchen wait or the space between two sips, with no extra sale',async()=>{
+  const {seatedCheck}=await import('../dist/seated-phone.js');
+  for(const kind of ['coffee','bar','italian']){
+    const plan=fixture(kind,7),group=buildRoom(plan);
+    const view={plan,group,floor:2,door:new ShopDoor(),actors:[],occupied:new Set()};
+    try{
+      populateShop(view);
+      const guest={state:'walk',run:{},age:5,look:{member:6,height:1.73,pace:1.5},x:.06,z:2,y:2,phase:0};
+      let sales=0,saw=false,before=false,after=false;
+      inviteCustomer(view,[guest],20,()=>sales++);
+      const v=guest.visit;
+      for(let t=20;t<200 && guest.visit;t+=.05){
+        view.door.step(.05);v.step(guest,.05,t);
+        const cue=seatedCheck(guest,guest.look,t);
+        if(v.task?.sip || v.task?.meal || v.task?.payment || v.task?.notes || v.task?.seating){
+          assert.ok(!cue,v.phase);
+          if(saw)after=true;else before=true;
+        }
+        if(cue?.lift===1){
+          assert.ok(before);
+          assert.equal(cue.mode,'text');
+          assert.ok(guest.sitting && !v.seat.leaving);
+          if(kind!=='italian'){
+            assert.equal(v.employee,null);
+            assert.ok(guest.carry.endsWith('@1') && guest.tableGlass);
+          }
+          saw=true;
+        }
+      }
+      assert.ok(saw && after,kind+' guest returned to service');
+      assert.equal(sales,1);
+      assert.ok(!guest.visit && !guest.sitting && !guest.tableGlass);
+    }finally{group.userData.dispose();}
+  }
+});
