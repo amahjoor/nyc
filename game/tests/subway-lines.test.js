@@ -200,3 +200,27 @@ test('the default chase view fits the trailing heel below the player on the rais
     assert.ok(heel<tilt+halfView && head>tilt-halfView);
   }
 });
+
+test('a train at every elevated berth has rails on both sides of its centre',()=>{
+  const net=createSubway(data);
+  let singles=0,isolated=0;
+  for(const p of Object.values(net.table.platforms)){
+    if(!raisedStation(p.structure))continue;
+    assert.ok(net.elevated.served.has(p));
+    const spans=net.elevated.nearby(p.x,p.z,80).filter(s=>s.link.a===p || s.link.b===p);
+    const sides=new Set(),ends=new Set();
+    for(const s of spans){
+      const x=s.x-p.x,z=s.z-p.z;
+      sides.add(Math.sign(x*Math.sin(p.angle)+z*Math.cos(p.angle)));
+      if(!s.link.apron)continue;
+      assert.equal(s.link.a,s.link.b);
+      assert.ok(Math.abs(x*Math.cos(p.angle)-z*Math.sin(p.angle))<.001);
+      ends.add(s.link.apron);
+    }
+    assert.equal(sides.size,2,p.name);
+    if(ends.size===1)singles++;
+    if(ends.size===2)isolated++;
+  }
+  assert.ok(singles>25 && isolated>0);
+  assert.equal(links.some(link=>link.apron),false);
+});

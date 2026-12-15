@@ -305,7 +305,7 @@ export function createPlatformView(scene,platformLines=new Map(),platforms,raise
     cabin.rotation.y=portal.angle;
     cabin.position.set(portal.x,portal.y+(portal.open?1:-1)*lift*LIFT_TRAVEL,portal.z);
     tunnel.visible=running && Math.hypot(trainFrame.x-stationFrame.x,trainFrame.z-stationFrame.z)>40;
-    movingWalls.visible=!outsideStation;openSides.visible=outsideStation;
+    movingWalls.visible=!outsideStation;openSides.visible=outsideStation && localRails.visible;
     place(tunnel,trainFrame,-sign*((trainFrame.distance||0)%4));
     const offset=platformTrainOffset(j);
     train.visible=offset!==null;

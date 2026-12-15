@@ -37,7 +37,7 @@ export function createSubway(data = null) {
     // can also call here and are identified on the live departure board.
     platformLines.set(platform,station.lines.filter(name=>served.has(name)).map(name=>routesByName.get(name)).filter(Boolean));
   }
-  const elevated=elevatedIndex(elevatedLinks(data));
+  const elevated=elevatedIndex(elevatedLinks(data),table.platforms);
   const grid = new Map();
   for (const station of stations) {
     const entries=new Set(station.entrances.map(e=>e.slice(0,3).join(',')));

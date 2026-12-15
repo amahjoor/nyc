@@ -55,11 +55,15 @@ function stationJoint(angle,platform){
 
 // Lay out the horizontal spans once. The renderer samples the terrain
 // only for nearby links so the height follows streamed survey updates.
-export function elevatedIndex(links){
-  const grid=new Map(),served=new Set();
-  for(const link of links){
+export function elevatedIndex(links,platforms={}){
+  const grid=new Map(),served=new Set(),ends=new Map();
+  function mark(p,angle){
+    const bit=Math.cos(angle-p.angle)>0?1:2;
+    ends.set(p,(ends.get(p)||0)|bit);
+    served.add(p);
+  }
+  function add(link){
     const {a,b,path}=link;
-    served.add(a);served.add(b);
     const n=Math.ceil(path.length/MAX_SPAN);
     let left=path.at(0),last;
     for(let i=0;i<n;i++){
@@ -69,6 +73,8 @@ export function elevatedIndex(links){
       if(!grid.has(key))grid.set(key,[]);
       const angle=Math.atan2(right.x-left.x,right.z-left.z);
       const span={x,z,left,right,link,start:i/n,end:(i+1)/n,angle,near:0,far:0};
+      if(!i)mark(a,angle);
+      if(!link.apron && i===n-1)mark(b,angle+Math.PI);
       if(last){
         span.near=Math.tan(turnBetween(last.angle,angle)*.5);
         last.far=-span.near;
@@ -76,6 +82,19 @@ export function elevatedIndex(links){
       if(i===n-1)span.far=stationJoint(angle,b.angle);
       grid.get(key).push(span);
       left=right;last=span;
+    }
+  }
+  for(const link of links)add(link);
+  // The trip shapes stop at the platform centre. Complete the local bed
+  // under a berthed train at terminals and at changes of structure. These
+  // pieces have one elevation and never create an extra scheduled link.
+  for(const p of new Set([...served,...Object.values(platforms).filter(p=>raisedStation(p.structure))])){
+    const covered=ends.get(p)||0;
+    for(const side of [1,-1]){
+      if(covered&(side>0?1:2))continue;
+      const x=Math.sin(p.angle)*side,z=Math.cos(p.angle)*side;
+      const path={length:70,at:d=>({x:p.x+d*x,z:p.z+d*z})};
+      add({a:p,b:p,path,apron:side});
     }
   }
   function nearby(x,z,radius){
