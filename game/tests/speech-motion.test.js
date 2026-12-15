@@ -135,10 +135,13 @@ test('two instances of the same character keep separate mouths and a reused slot
     const add=a=>figures.add(0,0,0,0,0,1.7,{top:0,bottom:0},2,'idle',0,null,0,0,null,null,a);
     figures.begin();add(actor);add(listener);figures.end();
     const speech=figures.types.get(0).near.speech;
-    assert.deepEqual(speech.array.slice(0,4),Float32Array.from(pose));
-    assert.deepEqual(speech.array.slice(4,8),new Float32Array(4));
+    // Read the same per-instance components as the shader, even when
+    // expressions share an interleaved stream with clothing and pose.
+    const mouth=i=>Float32Array.of(speech.getX(i),speech.getY(i),speech.getZ(i),speech.getW(i));
+    assert.deepEqual(mouth(0),Float32Array.from(pose));
+    assert.deepEqual(mouth(1),new Float32Array(4));
     figures.begin();add(listener);figures.end();
-    assert.deepEqual(speech.array.slice(0,4),new Float32Array(4));
+    assert.deepEqual(mouth(0),new Float32Array(4));
     assert.equal(figures.types.get(0).far.speech,null);
   } finally {figures.dispose();}
 });
