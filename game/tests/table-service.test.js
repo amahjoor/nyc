@@ -308,3 +308,69 @@ test('each bar stool has its own tab, reachable from the staff side of the count
     }finally{view.group.userData.dispose();}
   }
 });
+
+test('a server finishes the previous ticket before welcoming a new guest, with one request per sitting',()=>{
+  for(const kind of ['bar','american','italian']){
+    const {room,view,sim,bag,tick,sitAt,seats,ui,ctx,sales}=store(kind,7,12);
+    try{
+      const employee=view.actors.find(a=>room.staff.includes(a.spot)&&a.spot.role==='server')||view.clerk;
+      const previous=employee.serviceOwner={};
+      const spot=seats()[0];
+      sitAt(spot);
+      sim.seat.progress=.81;
+      tick(4);
+      assert.equal(bag.order,null);
+      sim.seat.progress=1;
+      tick(3);
+      const order=bag.order;
+      assert.ok(order?.dineIn);
+      assert.equal(employee.serviceOwner,previous);
+      assert.equal(order.request,employee);
+      assert.match(order.phase,/will be with you/);
+      assert.ok(!ui.open);
+      openTableService(ctx);
+      assert.ok(!ui.open,'a second key press does not trap the guest in a wait menu');
+      tick(1);
+      assert.deepEqual(employee.requests,[order]);
+      employee.serviceOwner=null;
+      assert.ok(tick(50,()=>ui.open));
+      assert.equal(order.talk.server,employee);
+      assert.ok(!order.items.length && !order.due());
+      assert.deepEqual(sales,[]);
+      if(kind==='bar')assert.match(ui.last.title,/bartender/);
+      ui.pick('I need a few minutes');
+      tick(4);
+      assert.ok(!ui.open);
+      assert.equal(order.stage,'seated');
+      openTableService(ctx);
+      ui.pick('Never mind');
+      tick(10);
+      assert.ok(!ui.open && !bag.order);
+      assert.equal(sim.cash,500);
+      sitAt(spot);
+      assert.ok(tick(40,()=>ui.open),'a fresh sitting gets a new greeting');
+    }finally{view.group.userData.dispose();}
+  }
+});
+
+test('leaving during the wait or the approach frees both staff and counter immediately',()=>{
+  for(const busy of [true,false]){
+    const {view,sim,bag,tick,sitAt,seats,ui,ctx,sales}=store('pub',7,12);
+    try{
+      const employee=view.clerk,previous=busy?{}:null;
+      employee.serviceOwner=previous;
+      sitAt(seats()[0]);
+      assert.ok(tick(6,()=>bag.order?.request || bag.order?.employee));
+      const order=bag.order;
+      assert.ok(view.claims.has(order.table));
+      sim.seat.leaving=true;
+      tick(.1);
+      assert.ok(!bag.order && !ui.open);
+      assert.ok(!view.claims.has(order.table));
+      assert.ok(!employee.requests.length);
+      assert.equal(employee.serviceOwner,previous);
+      assert.deepEqual(sales,[]);
+      assert.equal(sim.cash,500);
+    }finally{view.group.userData.dispose();}
+  }
+});

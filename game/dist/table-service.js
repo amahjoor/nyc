@@ -1,7 +1,6 @@
 import { purchaseLimit } from './money.js';
-// Table service. A guest who sits at a table waves the server over, is asked
-// what they would like, orders, watches the kitchen make it, is served, eats,
-// and settles the check before leaving. One ticket stays open for the sitting.
+// A guest gets one welcome per sitting. Staff wait on the same ticket from
+// the greeting through preparation, extra courses and settling the check.
 import { ask, done, walking, pause, reached, setDown } from './facility-visits.js';
 import { cookDish, workSteps, frontOfHouse, clearPlate, passApproach, passOf, clearWare } from './kitchen-line.js';
 import { diningTable, foodId, pantryItem, heldFood, beverage, servingSize } from './shopping.js';
@@ -58,15 +57,41 @@ export function waitsTables(view) {
     view.actors?.some(a=>room.staff.includes(a.spot) && !a.gone && !a.escape) && tableMenu(room.place).length);
 }
 
-/** Wave the server over to the table the player sits at. */
-export function callServer(sim,view,{sale}={}) {
+// The live seat object changes on every sit, even on returning to the
+// same physical chair. Cancelling or declining a greeting must stick.
+const welcomes=new WeakMap();
+function noticeGuest({sim,sale}){
+  const {seat,shopping:bag,doorway:view,player}=sim;
+  if(!seat||seat.leaving||(seat.progress??1)<1||!bag||bag.order||bag.eating||bag.payment||
+      !view?.plan||!['eat','bar'].includes(view.plan.kind)||sim.room?.place.id!==view.plan.place.id||
+      view.closed||view.handoff||player.armed||player.carry||sim.ending)return;
+  const visit=welcomes.get(seat);
+  if(!visit){
+    // Let the guest finish sitting. Stagger notices by seat without
+    // consuming the simulation's random sequence.
+    const table=diningTable(sim,view);
+    const delay=table?.bar ? .49 : .92;
+    welcomes.set(seat,{after:(sim.elapsed||0)+delay+Math.abs(seat.x+seat.z)%.39,table});
+    return;
+  }
+  if(!visit.table||visit.seen||!(sim.elapsed>=visit.after))return;
+  visit.after=sim.elapsed+.75;
+  const table=visit.table;
+  if(view.claims?.has(table)||view.cleanups?.some(job=>job.table===table))return;
+  callServer(sim,view,{sale,automatic:true});
+}
+
+/** Join the staff queue, whether noticed on arrival or calling manually. */
+export function callServer(sim,view,{sale,automatic=false}={}) {
   const bag=sim.shopping, room=view?.plan, table=diningTable(sim,view);
   if(!table || !waitsTables(view) || bag.order || bag.eating || sim.player.armed || sim.room?.place.id!==room.place.id)return false;
   if(view.claims.has(table) && view.claims.get(table)!==bag){sim._say('This table is still being cleared.');return false;}
   if(view.cleanups?.some(job=>job.table===table)){sim._say('This table is still being cleared.');return false;}
   const voice=voiceOf(room), place=room.place;
   const o={dineIn:true,shop:place.id,room,view,person:sim.player,table,sale,items:[],stage:'hailed',phase:'Waving your server over',
-    ready:false,label:'your table',price:0,talk:null,reply:null,wish:null,paid:false,tip:0,away:0};
+    ready:false,label:'your table',price:0,talk:null,reply:null,wish:null,paid:false,tip:0};
+  if(automatic)o.phase=table.bar?'Waiting at the bar':'You’re seated';
+  welcomes.set(sim.seat,{seen:true});
   view.claims.set(table,o);
   const playerAt=()=>roomLocal(room,sim.player.x,sim.player.z);
   const say=(server,line,seconds=5)=>{o.said=line;sim._say((server?staffName(view,server)+': ':'')+line,seconds);};
@@ -75,7 +100,10 @@ export function callServer(sim,view,{sale}={}) {
   function tableEdge(server) {
     const at=playerAt(), aisle=shopAisle(view), from=floorAt(view,server);
     if(table.bar){
-      const edge=servingEdge(aisle,room,from,table,at);
+      // Stop at the guest's shoulder while speaking. The handoff uses
+      // the actual setting, so staff can step back in for a short reach.
+      const face={a:table.a,b:at.b+table.drinkSide*.401};
+      const edge=servingEdge(aisle,room,from,table,at,face);
       if(edge)return edge;
     }
     const nodes=aisle.nodes.filter(n=>gap(n,at)>.62 && gap(n,table)<1.5).sort((p,q)=>gap(p,table)-gap(q,table));
@@ -83,9 +111,10 @@ export function callServer(sim,view,{sale}={}) {
   }
   function* come(phase) {
     o.phase=phase;
-    const server=yield* ask(o);
+    const server=yield* ask(o,table.bar?'cashier':'server');
     if(!server)return null;
     o.server=server;
+    if(o.stage==='hailed')phase=staffName(view,server)+' is coming over';
     yield walking(server,tableEdge(server),phase);
     facePoint(view,server,playerAt());
     return server;
@@ -316,8 +345,11 @@ export function callServer(sim,view,{sale}={}) {
       o.line?.employee?.escape || o.line?.employee?.gone || o.line?.request?.escape || o.line?.request?.gone){bag.cancelOrder();return;}
     if(!view.claims.has(table))view.claims.set(table,o);
     const here=diningTable(sim,view)===table;
-    o.away=here?0:o.away+dt;
-    if(o.away>25 && !o.due()){bag.cancelOrder();sim._say('You left your table, so the order was cancelled.',5);return;}
+    if(!here && !o.due()){
+      bag.cancelOrder();
+      if(o.items.length)sim._say('You left before service. Your order was cancelled.',4);
+      return;
+    }
     const line=o.line;
     if(line && !line.ready){
       if(!line.task){
@@ -329,7 +361,10 @@ export function callServer(sim,view,{sale}={}) {
     }
     const task=o.task??=o.script.next().value;
     if(!task){bag.cancelOrder();return;}
-    if(task.phase)o.phase=task.phase==='waiting for staff'?(o.stage==='fired'?'The kitchen has your ticket':o.phase):task.phase;
+    if(task.phase==='waiting for staff'){
+      if(o.stage==='fired')o.phase='The kitchen has your ticket';
+      else if(o.request)o.phase=staffName(view,o.request)+' will be with you shortly';
+    }else if(task.phase)o.phase=task.phase;
     if(line && !line.ready && line.phase!=='waiting for staff')o.phase=line.phase;
     if(advanceTask(o,task,dt))o.task=task.delivery?o.script.next().value:null;
   };
@@ -357,6 +392,7 @@ function sendOrder(o,items) {
   if(!items.length)return;
   o.reply={items:items.map(d=>({...d}))};
 }
+const staffTitle=(o,who)=>who+(o.table.bar?' · bartender':' · your server');
 function orderMenu(ctx,o,{drinksOnly=false,chosen=null}={}) {
   const place=o.room.place, voice=voiceOf(o.room), who=staffName(o.view,o.talk.server);
   const menu=tableMenu(place), foods=menu.filter(d=>!d.drink), drinks=menu.filter(d=>d.drink);
@@ -368,7 +404,7 @@ function orderMenu(ctx,o,{drinksOnly=false,chosen=null}={}) {
     if(chosen)rows.push({name:'Nothing to drink, thanks',run:()=>send([chosen])});
     else rows.push({name:'Back to the menu',run:()=>orderMenu(ctx,o)});
     if(!drinks.length && chosen){send([chosen]);return;}
-    listing(ctx,o,who+' · your server',chosen?voice.drink:'What are you drinking?',rows,{kind:'greeting',options});
+    listing(ctx,o,staffTitle(o,who),chosen?voice.drink:'What are you drinking?',rows,{kind:'greeting',options});
     return;
   }
   const rows=foods.map(d=>row(d,()=>orderMenu(ctx,o,{chosen:d})));
@@ -382,12 +418,12 @@ function greeting(ctx,o) {
   const pick=pool[(h>>>0)%pool.length];
   const rows=[
     {name:'I am ready to order',run:()=>orderMenu(ctx,o)},
-    {name:'What do you recommend?',run:()=>listing(ctx,o,who+' · your server',voice.pick(lower(pick.item.name)),[
+    {name:'What do you recommend?',run:()=>listing(ctx,o,staffTitle(o,who),voice.pick(lower(pick.item.name)),[
       {name:'I will have the '+lower(pick.item.name),note:money(pick.price),run:()=>pick.drink?sendOrder(o,[pick]):orderMenu(ctx,o,{chosen:pick})},
       {name:'Let me see the menu',run:()=>orderMenu(ctx,o)}],{kind:'greeting'})},
     {name:'I need a few minutes',run:()=>{o.reply={later:true};}},
   ];
-  listing(ctx,o,who+' · your server',o.said||voice.hello(o.room.name),rows,{kind:'greeting'});
+  listing(ctx,o,staffTitle(o,who),o.said||voice.hello(o.room.name),rows,{kind:'greeting'});
 }
 function check(ctx,o) {
   const {sim,save}=ctx, place=o.room.place, due=o.due();
@@ -426,19 +462,30 @@ export function openTableService(ctx) {
   if(o?.dineIn){
     if(o.talk?.kind==='greeting' && diningTable(sim,view)===o.table)greeting(ctx,o);
     else if(o.talk?.kind==='check')check(ctx,o);
+    else if(o.stage==='hailed'&&!o.talk)sim._say(o.phase,3);
     else atTable(ctx,o);
     return true;
   }
-  if(o || !diningTable(sim,view) || !waitsTables(view))return false;
+  const table=diningTable(sim,view);
+  if(o || !table || !waitsTables(view))return false;
   if(bag.eating){sim._say('Finish your '+(bag.eating.drink?'drink':'food')+' first.');return true;}
   if(sim.player.armed){sim._say('Nobody is coming over while that is out.');return true;}
-  if(callServer(sim,view,{sale:ctx.sale}))sim._say('You catch your server’s eye.',3);
+  if(callServer(sim,view,{sale:ctx.sale}))sim._say(table.bar?'You catch the bartender’s eye.':'You catch your server’s eye.',3);
   return true;
 }
 /** Each frame: when the server reaches the table and speaks, the choices open by themselves. */
 export function promptTableService(ctx) {
   const {sim,interaction}=ctx, o=sim.shopping?.order;
-  if(!o?.dineIn || !o.talk || o.talk.shown || interaction?.open)return;
+  if(interaction?.open)return;
+  if(!o){noticeGuest(ctx);return;}
+  if(!o.dineIn){
+    // Counter orders can also be brought to a seat. The guest has
+    // already ordered in this sitting, including after they finish.
+    if(sim.seat && o.table && !welcomes.get(sim.seat)?.seen && diningTable(sim,sim.doorway)===o.table)
+      welcomes.set(sim.seat,{seen:true});
+    return;
+  }
+  if(!o.talk || o.talk.shown || diningTable(sim,sim.doorway)!==o.table)return;
   o.talk.shown=true;
   if(o.talk.kind==='greeting')greeting(ctx,o);
   else if(o.talk.kind==='check')check(ctx,o);

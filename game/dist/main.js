@@ -3125,7 +3125,7 @@ function syncScene(dt,controls,fieldApproach) {
       const gunfire=roomUnderFire(view,sim.elapsed);
       if(gunfire && sim.shopping.order?.view===view)sim.shopping.cancelOrder();
       else stepCounterOrder(sim,view,dt);
-      if(view===sim.doorway && !interaction?.open && !phone?.open)promptTableService({$,sim,interaction,work,sale:(place,amount,tender)=>work.sale(place,amount,tender),save:saveProgress});
+      if(!gunfire && view===sim.doorway && !interaction?.open && !phone?.open)promptTableService({$,sim,interaction,work,sale:(place,amount,tender)=>work.sale(place,amount,tender),save:saveProgress});
       if(gunfire || !interaction?.open)updateClerk(view,sim,yaw,eyeView?headPitch:0,dt,work,{
         outside:actor=>crowd.fleeOntoStreet(actor),palm:actor=>crowd.palm(actor),firstPerson:eyeView,
         playerHand:()=>{
