@@ -14,8 +14,16 @@ export function roomDepth(front, inside = () => true) {
 // Separating axes for two rectangular or skewed shops. A common party
 // wall is fine. The tolerance absorbs survey rounding at shared corners.
 export function roomsOverlap(a,b,da=a.depth,db=b.depth){
+  return overlap(a,b,da,db,Math.min(9,a.width)*.5,Math.min(9,b.width)*.5);
+}
+
+// The nine-metre limit belongs to planning street shops. A furnished
+// showroom or an apartment across the whole floor can be wider.
+export function furnishedOverlap(a,b){
+  return overlap(a,b,a.depth,b.depth,a.width*.5,b.width*.5);
+}
+function overlap(a,b,da,db,wa,wb){
   const dx=b.x-a.x,dz=b.z-a.z,sa=a.skew||0,sb=b.skew||0;
-  const wa=Math.min(9,a.width)*.5,wb=Math.min(9,b.width)*.5;
   function separated(x,z){
     const u=a.tx*x+a.tz*z,v=b.tx*x+b.tz*z;
     const p=da*(sa*u-a.nx*x-a.nz*z),q=db*(sb*v-b.nx*x-b.nz*z);

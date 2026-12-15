@@ -3035,8 +3035,8 @@ function syncScene(dt,controls,fieldApproach) {
   if(!eyeView&&sim.room&&!sim.seat&&sim.doorway?.take?.heading!=null)p.angle=sim.doorway.take.heading;
   else if(sim.room&&p.armed&&!sim.seat&&!aerialView&&!cityView)p.angle=yaw;
   const occupiedRoom=sim.room&&sim.doorway;
-  if(occupiedRoom?.guestRoom)storefronts?.setActive(occupiedRoom.lobby,occupiedRoom);
-  else storefronts?.setActive(occupiedRoom?.privateRoom?null:occupiedRoom||null);
+  if(occupiedRoom?.privateRoom)storefronts?.setActive(occupiedRoom.lobby??null,occupiedRoom);
+  else storefronts?.setActive(occupiedRoom||null);
   roomGroup=occupiedRoom?.group||null;
   if(roomGroup)roomGroup.userData.floorY=occupiedRoom.floor;
   // Kerbside cars are drawn together, and so is traffic more than a few car

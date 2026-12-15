@@ -18,7 +18,7 @@ import { punMode } from './business-puns.js';
 import { isOpen, signFor, brandKey, placeName } from './places.js';
 import { bankIdentity, drawBankName } from './bank.js';
 import { CEILING,cornerFront,roomPoint } from './room.js';
-import {roomsOverlap} from './room-fit.js';
+import {furnishedOverlap} from './room-fit.js';
 import { buildRoom } from './interiors.js';
 import { planShopEntrance, treadHeight } from './shop-entrance.js';
 import { buildShopSteps } from './shop-steps.js';
@@ -159,7 +159,7 @@ export function createStorefronts({ createCanvas = () => document.createElement(
   const rooms = new Map(), brokenGlass = new Map();
   const entries = new Map();
   let pending = [], windowsVisible = false, floorRevision = -1, closureRevision = -1;
-  let faces = [], faceRows = new Map(), active = null, guestRoom = null, closingDoor = null;
+  let faces = [], faceRows = new Map(), active = null, privateRoom = null, closingDoor = null;
   const sameFront=(a,b)=>a===b || ['x','z','tx','tz','nx','nz','width','skew','maxDepth'].every(k=>a[k]===b[k]) &&
     JSON.stringify(a.returns)===JSON.stringify(b.returns);
   function removeSteps(entry){
@@ -208,9 +208,11 @@ export function createStorefronts({ createCanvas = () => document.createElement(
   // divide. Keep both visits live. Only one set of fixtures belongs in
   // the player's room, even when the camera also sees a street window.
   function partition(view){
-    const occupied=guestRoom||active;
-    const hidden=!!occupied && occupied!==view && Math.abs(occupied.floor-view.floor)<CEILING &&
-      roomsOverlap(occupied.plan,view.plan);
+    const occupied=privateRoom||active;
+    const hidden=!!occupied && occupied!==view &&
+      occupied.floor<view.floor+(view.plan.ceiling??CEILING) &&
+      view.floor<occupied.floor+(occupied.plan.ceiling??CEILING) &&
+      furnishedOverlap(occupied.plan,view.plan);
     if(view.partitioned===hidden)return;
     view.partitioned=hidden;
     view.group.visible=!hidden;
@@ -305,7 +307,7 @@ export function createStorefronts({ createCanvas = () => document.createElement(
       if(walker && treadHeight(entry.stairs,walker.x,walker.z)!==null)continue;
       removeSteps(entry);entries.delete(id);
     }
-    if(active)for(const view of rooms.values())partition(view);
+    if(active || privateRoom)for(const view of rooms.values())partition(view);
     table.needsUpdate = true;
   }
   // Logos fetched to this machine, by chain: { image, width, height, background }. Empty unless build-logos.mjs has been run.
@@ -342,11 +344,11 @@ export function createStorefronts({ createCanvas = () => document.createElement(
       if (view) panes(view);
       return view;
     },
-    // Hold the original lobby and its actors until the guest comes back.
-    // A low hotel can have a separate guest interior at lobby elevation.
-    setActive(view,guest=null) {
-      if (active===view&&guestRoom===guest)return;
-      guestRoom=guest;
+    // A suite keeps its original lobby and actors until checkout. Other
+    // private premises can share a shop footprint without owning a lobby.
+    setActive(view,interior=null) {
+      if (active===view && privateRoom===interior)return;
+      privateRoom=interior;
       const pendingClose = active && (isClosed(active.plan.place) || tableData[(faceRows.get(active.plan.place.id)?.[0] || 0) * ROW_SIZE + 3] === 0);
       if (active) { active.group.userData.indoors.value = 0; active.group.name = 'Through the windows of ' + active.plan.name; }
       closingDoor = !view && pendingClose ? active : null;

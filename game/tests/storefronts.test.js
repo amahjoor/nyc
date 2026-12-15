@@ -276,6 +276,30 @@ test('two very close corner tenants keep both doors, with their fixtures and occ
   for(const view of [a,b,next])view.group.userData.dispose();
 });
 
+test('an open house without a hotel lobby masks intersecting shops and preserves their occupants on return',()=>{
+  const scene=new THREE.Scene();
+  const store=createStorefronts({scene,createCanvas:canvas,roomFor:front=>planRoom(front),floorFor:()=>3});
+  const front=x=>({x,z:0,tx:1,tz:0,nx:0,nz:-1,width:5,place:{name:'Cafe',id:'Cafe'+x,kind:'coffee',group:'cafe',x,z:0}});
+  const plan={...front(0),style:'residence',width:15,depth:12,ceiling:3.2};
+  const home={plan,floor:3.1,privateRoom:true};
+  const below=store.prepare(front(0)),person={x:0,z:2};
+  below.actors.push(person);
+  store.setActive(null,home);
+  const corner=store.prepare(front(9)),next=store.prepare(front(13));
+  assert.ok(behindPartition(below,person));
+  assert.equal(behindPartition(below,{x:0,z:-1}),false,'people outside remain visible');
+  assert.equal(corner.group.visible,false,'the outer bay lies beyond a standard shop width');
+  assert.equal(next.group.visible,true);
+  store.setActive(null,{...home,floor:6.3});
+  assert.ok(corner.group.visible && below.group.visible,'a second floor leaves the shops below intact');
+  store.setActive(null,home);
+  store.setActive(null);
+  assert.equal(behindPartition(below,person),false);
+  assert.equal(store.get('Cafe0').actors[0],person);
+  assert.ok(corner.group.visible && below.group.visible);
+  for(const view of [below,corner,next])view.group.userData.dispose();
+});
+
 test('a corner carries one tenant and one room around both street faces', () => {
   const building = { id:'corner', polygon:[[0,0],[24,0],[24,18],[0,18]] };
   for (const polygon of [building.polygon, [...building.polygon].reverse(), [[0,0],[24,0],[29,18],[5,18]]]) {

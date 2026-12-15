@@ -133,7 +133,7 @@ export class StreetContacts {
       if(Math.abs(actor.x-focus.x)<16 && Math.abs(actor.z-focus.z)<16)this.shoes(actor,actor.y,posedJoint);
     }
     for(const view of rooms)for(const actor of view.actors) {
-      if(actor.hidden || actor.gone || actor.escape)continue;
+      if(view.partitioned || actor.hidden || actor.gone || actor.escape)continue;
       const heading=actor.heading||0;
       this.stamp(actor.x,view.floor,actor.z,heading,.56,.69,.52);
       if(this.shoes(actor,view.floor,posedJoint))continue;

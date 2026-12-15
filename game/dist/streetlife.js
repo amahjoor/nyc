@@ -248,7 +248,7 @@ export function createStreetLife({ scene, renderer = null, getLamps = () => [], 
      */
     update(focus, { lights = 0, cars = [], overview = false, spots = [], rooms = [], player=null } = {}) {
       if (disposed) return;
-      const shops=overview?[]:Array.from(rooms);
+      const shops=overview?[]:Array.from(rooms).filter(view=>!view.partitioned);
       updateHumanLights(shops,player);
       group.visible = !overview;
       const list = getLamps();
