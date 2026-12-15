@@ -6,6 +6,7 @@ import {bouquet} from './bouquet.js';
 import {headphones} from './headphones.js';
 import {demoSample,touchScreen} from './demo-samples.js';
 import {albumJacket} from './record-decks.js';
+import {cafeLaptop} from './cafe-laptop.js';
 import {bindReaders} from './reading-props.js';
 import {createSteam,warmth} from './cup-steam.js';
 import {coffeeVessel} from './drink-motion.js';
@@ -145,6 +146,13 @@ export function carriedItems(capacity,foodOnly=false,centreDrinks=false,ready=nu
         touchScreen(mesh,capacity);
         group.add(mesh);return mesh;
       });
+      return true;
+    }
+    if(key==='cafeLaptop'){
+      const laptop=cafeLaptop(capacity);
+      laptop.layers.mask=group.layers.mask;
+      group.add(laptop);
+      batches[key]=[laptop];
       return true;
     }
     if(key==='readerBook'||key==='readerPage'){

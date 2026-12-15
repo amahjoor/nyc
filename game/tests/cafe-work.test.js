@@ -86,3 +86,35 @@ test('each letter appears on its own keypress and the entire draft fits between 
     }
   }
 });
+
+test('the keyboard, display and lid render as one reusable batch with independent key travel',async()=>{
+  const {carriedItems}=await import('../dist/carried-items.js');
+  const {KEY_SURFACE,TRAVEL}=await import('../dist/cafe-draft.js');
+  const props=carriedItems(8,true);
+  try{
+    const count=props.group.children.length;
+    const frame=[1,7.5,keys.find(k=>k.name==='g').id,1];
+    props.begin();
+    props.add('cafeLaptop',{x:0,y:.756,z:3},.65,null,null,null,frame);
+    props.add('cafeLaptop',{x:.71,y:.756,z:1},-.55,null,null,null,[2,9,-1,0]);
+    assert.equal(props.group.children.length,count+1);
+    const mesh=props.group.children.at(-1);
+    assert.equal(mesh.name,'cafeLaptop');
+    assert.equal(mesh.count,2);
+    const {position,normal,finish,deskFrame}=mesh.geometry.attributes;
+    assert.deepEqual(Array.from(deskFrame.array.slice(0,8)),[...frame,2,9,-1,0]);
+    const caps=new Set();
+    for(let i=0;i<finish.count;i++){
+      const key=keys[finish.getX(i)-10];
+      if(!key || normal.getY(i)<.99)continue;
+      assert.ok(Math.abs(position.getY(i)-KEY_SURFACE)<.0001);
+      assert.ok(Math.abs(position.getX(i)-key.x)<=key.w*.5+.0001);
+      assert.ok(Math.abs(position.getZ(i)-key.z)<.0085);
+      assert.ok(position.getY(i)-TRAVEL>.0125);
+      caps.add(key.id);
+    }
+    assert.equal(caps.size,keys.length);
+    props.begin();
+    assert.ok(!mesh.visible && mesh.count===0);
+  }finally{props.dispose();}
+});

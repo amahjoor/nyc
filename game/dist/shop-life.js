@@ -1,3 +1,4 @@
+import {workCorner} from './cafe-desk.js';
 import {glassPlace,guestGlass} from './tableware.js';
 import {tableForSeat} from './dining-place.js';
 import {KEY_TOP,TOUCH} from './piano-layout.js';
@@ -178,6 +179,7 @@ export function populateShop(view, tones) {
         lift: .265, equipment: belt, treadmill: true, cadence: .86 + random() * .23, offset: random() * 3 }, false);
     }
   }
+  if(mode==='cafe')workCorner(view);
   view.nextVisit = random() * 5;
   view.random = random;
 }
