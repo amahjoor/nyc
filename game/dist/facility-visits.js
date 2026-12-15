@@ -932,7 +932,21 @@ export function reached(v,task,dt) {
     let from=floorAt(v.view,task.actor);task.span=0;
     for(const point of task.path.slice(task.at)){task.span+=dist(from,point);from=point;}
   }
-  if(task.spent<(task.path ? 6+3*task.span/(task.actor.look?.pace||1.35) : 1.6))return false;
+  const limit=task.path ? 6+3*task.span/(task.actor.look?.pace||1.35) : 1.6;
+  if(v.person===task.actor){
+    if(task.phase==='walking to seat' && task.spent>.55 &&
+       Math.hypot(v.person.x-v.seat.x,v.person.z-v.seat.z)<1.1 &&
+       (task.spent>=limit || (task.stuck||0)>.38)){
+      // A neighbouring stool can block the last grid point even when
+      // there is room to turn into the chair from right here.
+      const others=peopleInRoom(v.view,v.person);
+      if(chairPath(v,v.person,others) || !v.seatTries && openChairApproach(v,others))return true;
+    }
+    // A detour around another party can take longer than the original
+    // route. Let a moving guest finish it, with a bound on retries.
+    if(task.path && task.spent>=limit && task.spent<limit+10 && task.actor.stride>.12 && (task.stuck||0)<.3)return false;
+  }
+  if(task.spent<limit)return false;
   task.missed=true;task.actor.clip='idle';task.actor.stride=0;
   return true;
 }

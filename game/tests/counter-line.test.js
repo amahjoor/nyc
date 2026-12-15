@@ -98,3 +98,8 @@ test('the cook can cross between two stations without returning to the front of 
     assert.ok(distance<4.3,'length '+distance);
   }
 });
+
+test('a guest can reach the last stool or a booth after a detour around a second party',()=>{
+  assert.equal(rush('coffee',2,7,12,.62,.05).retries,0);
+  assert.equal(rush('italian',2,9,10,-.18,.05).retries,0);
+});
