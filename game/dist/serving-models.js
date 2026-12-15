@@ -60,6 +60,7 @@ export function servingLine(start=()=>new Worker(new URL('./serving-worker.js',i
     const mesh=new BufferGeometry();
     for(const [name,values,size] of data.attributes)
       mesh.setAttribute(name,new BufferAttribute(values,size));
+    if(data.sticks)mesh.userData.sticks=data.sticks;
     const {min,max,center,radius}=data;
     mesh.boundingBox=new Box3();
     mesh.boundingBox.min.fromArray(min);mesh.boundingBox.max.fromArray(max);

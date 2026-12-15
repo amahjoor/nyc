@@ -420,7 +420,8 @@ export function buildRoom(room, y = 0, { streetView = false, furnishings = null 
       const uv=isRing?null:[];
       const point=isMeal?platePosition(room,fixture,setting):{
         a:fixture.a,b:fixture.b+(isRing?.08:0),y:isRing?fixture.y+fixture.h-.314:fixture.y};
-      roomProps(room,y,positions,colors,uv).draw({shape,...point,w:.32,d:.28,h:.09,face:fixture.face,color:'#ddba79',more:{dish:item?.preparation||item?.name||'',level}});
+      const service={};
+      roomProps(room,y,positions,colors,uv,service).draw({shape,...point,w:.32,d:.28,h:.09,face:fixture.face,color:'#ddba79',more:{dish:item?.preparation||item?.name||'',level}});
       const g=new THREE.BufferGeometry();
       g.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));g.setAttribute('color',new THREE.Float32BufferAttribute(colors,uv?4:3));
       if(uv){
@@ -440,7 +441,10 @@ export function buildRoom(room, y = 0, { streetView = false, furnishings = null 
       }
       product.userData.shape=shape;product.userData.level=level;
       product.userData.order=item?.name;
+      if(setting!==product.userData.setting)product.userData.lifted=false;
       product.userData.setting=setting;
+      product.userData.sticks=service.sticks;
+      if(service.sticks && product.userData.lifted)g.setDrawRange(0,service.sticks.end);
     }
     if(product) product.visible=visible;
   }
@@ -568,7 +572,23 @@ export function buildRoom(room, y = 0, { streetView = false, furnishings = null 
   if(details.recital)group.userData.recital=details.recital;
   if(details.wine){
     group.userData.stemAt=details.wine.find;
-    group.userData.utensilAt=(table,setting)=>details.wine.forkAt(setting);
+    group.userData.utensilAt=(table,setting)=>{
+      if(setting?.utensil!=='sticks')return details.wine.forkAt(setting);
+      const product=serviceMeshes.get(table),data=product?.userData;
+      if(!data?.sticks || data.setting!==setting)return;
+      // Each reduction in portion size replaces the geometry. Resolve
+      // the live rim again when putting the chopsticks back.
+      const start=data.sticks;
+      return {
+        get grip(){return (data.sticks||start).grip;},
+        get tip(){return (data.sticks||start).tip;},
+        hold(lifted){
+          if(lifted===data.lifted || setting!==data.setting)return;
+          data.lifted=lifted;
+          product.geometry.setDrawRange(0,lifted && data.sticks?data.sticks.end:Infinity);
+        }
+      };
+    };
   }
   if(details.giftAt)group.userData.giftAt=details.giftAt;
   if(furniture)group.add(furniture);

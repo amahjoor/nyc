@@ -116,10 +116,17 @@ export function ramekin(k,x,z,color,{r=2.2,h=2,full=1,gloss=.85,cup=CHINA,paint=
 }
 /** A pair of chopsticks laid across the rim. */
 export function chopsticks(k,x,z,yaw,{color=0x4a2f24,length=22}={}){
+  let height=0,count=0;
   for(const s of [-1,1])k.at(x,z,yaw+s*.035,()=>{
     let rest=0;for(let i=0;i<=24;i++)rest=Math.max(rest,k.top((i/24-.5)*length,s*.35));
-    k.ware(tube([[-length/2,rest+.3,s*.35],[length/2,rest+.3,s*.35]],.3,{sides:6,curve:false,taper:t=>.55+.45*t}),{color,gloss:.5});
+    const stick=k.ware(tube([[-length/2,rest+.3,s*.35],[length/2,rest+.3,s*.35]],.3,{sides:6,curve:false,taper:t=>.55+.45*t}),{color,gloss:.5});
+    stick.stick=true;
+    count+=stick.count;
+    height+=(rest+.3)*.5;
   },{y:-k.top(x,z)});
+  const point=u=>[(x+u*Math.cos(yaw))*.01,height*.01,(z-u*Math.sin(yaw))*.01];
+  const end=-length/2+.4;
+  k.sticks={tip:point(end),grip:point(end+14.8),count};
 }
 /** A wedge of lemon or lime, lying on its side. */
 export function citrus(k,x,z,yaw,{rind=0xe8c53a,flesh=0xf3e08a,r=2.3,angle=1.0,lift=0}={}){

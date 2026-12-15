@@ -522,8 +522,11 @@ export function bake(k,{progressive=false}={}){
   const relief=new Uint8Array(total);
   const position=new Float32Array(total*3),normal=new Float32Array(total*3),color=new Float32Array(total*(translucent?4:3)),gloss=new Float32Array(total),uv=new Float32Array(total*2);
   let at=0;
-  // Glass is drawn after what it holds.
-  for(const part of [...kept.filter(p=>p.opacity===1),...kept.filter(p=>p.opacity<1)]){
+  // Put liftable sticks at the end so removing them from a served dish
+  // is one draw-range change. Keep glass after what it holds.
+  const sorted=[...kept.filter(p=>p.opacity===1 && !p.stick),...kept.filter(p=>p.opacity<1)];
+  if(k.sticks)sorted.push(...kept.filter(p=>p.stick));
+  for(const part of sorted){
     const {pos,nor,col,idx,count}=part,step=translucent?4:3;
     for(let i=0;i<count;i++,at++){
       const v=(idx?idx[i]:i)*3;
@@ -536,6 +539,7 @@ export function bake(k,{progressive=false}={}){
     }
   }
   const g=new T.BufferGeometry();
+  if(k.sticks)g.userData.sticks=k.sticks;
   g.setAttribute('position',new T.BufferAttribute(position,3));g.setAttribute('normal',new T.BufferAttribute(normal,3));
   g.setAttribute('color',new T.BufferAttribute(color,translucent?4:3));g.setAttribute('uv',new T.BufferAttribute(uv,2));
   g.setAttribute('foodRelief',new T.BufferAttribute(relief,1));

@@ -51,13 +51,14 @@ function pail(k,{mound,top,rice=false}){
   for(let i=0;i<4;i++)k.ware(sheet((u,v)=>[(u-.5)*w*(1-.12*v),v*3.4,v*1.6],3,3),{at:[Math.sin(i*TAU/4)*w*.5,h,Math.cos(i*TAU/4)*w*.5],rot:[0,i*TAU/4,0],color:W.PAPER,gloss:.3});
   k.ware(tube([[-w*.5,h*.8,0],[-w*.62,h+3,0],[0,h+6.4,0],[w*.62,h+3,0],[w*.5,h*.8,0]],.09,{sides:5,caps:false}),{color:0x9da2a6,gloss:.7,cast:false});
   k.cut=false;
-  if(!k.level)return;
+  const sticks=()=>W.chopsticks(k,0,2.7,.162,{length:21,color:0xc89759});
+  if(!k.level){sticks();return;}
   const y=k.level===2?h-1.6:h*.42,r=w*.5*(.73+.27*y/h)-.3;
   if(rice)F.riceMound(k,0,0,{r:r*1.09,h:k.level===2?1.15:.35,y,color:mound,outline:W.rounded(r*2,r*2,.8,2),
     grains:[0xe5bf84,0xdba96a,0xc78951,0xd6a465],flecks:{color:[0x688d39,C.carrot,0xf3d35a,0x8a4a2a,0xc98a7a],size:.57,n:k.level===2?33:15}});
   else k.add(puck(W.rounded(r*2,r*2,.6,2),.3,{dome:k.level===2?1.6:.4,bump:.3,freq:.9,n:28}),{at:[0,y,0],color:mound,gloss:.35,whole:true,paint:mottle(.1,2)});
   top?.(r,k.level===2);
-  W.chopsticks(k,0,.6,.5,{length:21});
+  sticks();
 }
 
 export const bowls={

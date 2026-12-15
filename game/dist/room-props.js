@@ -75,7 +75,7 @@ const units = () => UNITS ||= {
  * arrays buildRoom fills; `y` is the floor.
  * @returns {{draw(thing): boolean}} draw() answers false for a thing that is not a prop.
  */
-export function roomProps(room, y, position, color, servingUV=null) {
+export function roomProps(room, y, position, color, servingUV=null, service=null) {
   // The footprint ring can run either way: a room laid out mirrored has its triangles wound the other way.
   const mirrored = room.tx * room.nz - room.tz * room.nx > 0, order = mirrored ? [0, 2, 1] : [0, 1, 2], tone = new THREE.Color(), U = units();
   let A = 0, B = 0, cos = 1, sin = 0, floor = 0, checkout = null;
@@ -104,7 +104,18 @@ export function roomProps(room, y, position, color, servingUV=null) {
   };
   // The prop's own frame: u across it, v out of its front, heights from its foot.
   const t = {
-    serving: key => put(servingGeometry(key),[1,1,1],[0,0,0],null),
+    serving(key){
+      const dish=servingGeometry(key);
+      put(dish,[1,1,1],[0,0,0],null);
+      if(service && dish.userData.sticks){
+        const {tip,grip,count}=dish.userData.sticks;
+        const point=([u,h,v])=>{
+          const [x,z]=roomPoint(room,A+u*cos+v*sin,B-u*sin+v*cos);
+          return {x,y:y+floor+h,z};
+        };
+        service.sticks={tip:point(tip),grip:point(grip),end:position.length/3-count};
+      }
+    },
     model: (name, u, v, up, hex) => put(U[name], [1, 1, 1], [u, up, v], hex),
     box: (u, v, wu, wv, h, up, hex, glow) => put(U.box, [wu, h, wv], [u, up + h / 2, v], hex, glow),
     slope(u, v0, y0, v1, y1, width, thickness, hex) {

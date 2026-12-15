@@ -58,6 +58,13 @@ test('only visible orders cook and the crowd keeps its grip through the serving 
   dishes.begin();add('drink-espresso@1.45');
   assert.equal(dishes.group.getObjectByName('palmCup').visible,false);
   assert.equal(dishes.group.getObjectByName('drink-espresso@1.45').count,1);
+  const noodles='plate-lo-mein@1.21';
+  assert.equal(ready(noodles),false);
+  kitchen.onmessage({data:waiting.shift()});
+  worker.onmessage({data:reply});
+  const baked=servingGeometry(noodles);
+  assert.ok(baked.userData.sticks.count>0);
+  assert.deepEqual(baked.userData.sticks,makeServing(noodles).userData.sticks);
 });
 
 test('a missing worker falls back to the synchronous kitchen without retrying every frame',()=>{
