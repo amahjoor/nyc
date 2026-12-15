@@ -107,6 +107,7 @@ export function roomProps(room, y, position, color, servingUV=null, service=null
     serving(key){
       const dish=servingGeometry(key);
       put(dish,[1,1,1],[0,0,0],null);
+      if(service)service.foodHeight=dish.userData.foodHeight;
       if(service && dish.userData.sticks){
         const {tip,grip,count}=dish.userData.sticks;
         const point=([u,h,v])=>{

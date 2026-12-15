@@ -64,7 +64,8 @@ test('only visible orders cook and the crowd keeps its grip through the serving 
   worker.onmessage({data:reply});
   const baked=servingGeometry(noodles);
   assert.ok(baked.userData.sticks.count>0);
-  assert.deepEqual(baked.userData.sticks,makeServing(noodles).userData.sticks);
+  assert.ok(baked.userData.foodHeight>.043);
+  assert.deepEqual(baked.userData,makeServing(noodles).userData);
 });
 
 test('a missing worker falls back to the synchronous kitchen without retrying every frame',()=>{

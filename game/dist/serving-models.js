@@ -39,7 +39,15 @@ export function makeServing(key){
     bench.inHand=base.startsWith('drink-hand-');
     drink(bench,drinkOf(base));
   }
-  return bake(bench,{progressive:Boolean(dish)});
+  const model=bake(bench,{progressive:Boolean(dish)});
+  // The rim and carrying loop can be much higher than the last mouthful.
+  // Sample just off centre, where utensils touch down, in the same height
+  // field that keeps the garnish on the noodles. The bench is in cm.
+  if(dish && level){
+    const depth=bench.top(1.9,2.2)+bench.top(-1.9,2.2)+bench.top(1.9,-2.2)+bench.top(-1.9,-2.2);
+    model.userData.foodHeight=depth*.0025;
+  }
+  return model;
 }
 
 // Visible diners ask once per frame until their order is ready. Keep
@@ -60,7 +68,7 @@ export function servingLine(start=()=>new Worker(new URL('./serving-worker.js',i
     const mesh=new BufferGeometry();
     for(const [name,values,size] of data.attributes)
       mesh.setAttribute(name,new BufferAttribute(values,size));
-    if(data.sticks)mesh.userData.sticks=data.sticks;
+    Object.assign(mesh.userData,data.service);
     const {min,max,center,radius}=data;
     mesh.boundingBox=new Box3();
     mesh.boundingBox.min.fromArray(min);mesh.boundingBox.max.fromArray(max);

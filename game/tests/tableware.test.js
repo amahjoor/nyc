@@ -61,8 +61,12 @@ test('a pair of chopsticks stays in the hand across changes of plate geometry',(
       assert.ok(Math.hypot(tool.tip.x-setting.x,tool.tip.z-setting.z)<.19);
       assert.equal(plate.geometry.drawRange.count,Infinity);
       tool.hold(true);
+      let prior=Infinity;
       for(const amount of [2,4/3,2/3,0]){
         group.userData.mealRemaining(table,item,amount,setting);
+        if(name!=='Ramen' && amount>0)assert.ok(setting.y<prior,'dipping into '+name);
+        if(amount===0)assert.equal(setting.y,prior,'last lift stays steady');
+        prior=setting.y;
         const {geometry}=plate;
         const p=geometry.attributes.position;
         assert.ok(geometry.drawRange.count<p.count);
