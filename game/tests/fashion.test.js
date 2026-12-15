@@ -127,6 +127,36 @@ test('jersey binding follows the fitted neckline, both sleeves and hem without c
   }
 });
 
+test('an opaque tee covers the waist in motion but a hand at the same height stays intact',()=>{
+  const binary=name=>Uint8Array.from(readFileSync(new URL(name,assets))).buffer;
+  const motion=JSON.parse(readFileSync(new URL('../dist/motion.json',import.meta.url)));
+  const human=createHuman(manifest,binary('body.bin'),binary('parts.bin'),motion);
+  for(const id of [15,21,36,46]){
+    const design=designOf(id,human);
+    const make=wear=>human.build({...design,wear},{detail:'close',skinOnly:true,speech:true});
+    const {pieces,rig}=make(['garment/'+design.top]);
+    const skin=pieces[0],trunk=new Set(['spine_01','spine_02','spine_03']);
+    const low=rig.bind[rig.index.get('pelvis')].p[1]+.078*rig.height;
+    const exposed=body=>new Set(body.index);
+    const visible=exposed(skin);
+    const bare=make([]).pieces[0];
+    let waist=0,fingers=0;
+    for(const i of exposed(bare)){
+      const bone=rig.bones[bare.skinIndex[4*i]].name;
+      const y=bare.position[3*i+1];
+      if(trunk.has(bone) && y>low && y<.7*rig.height){
+        waist++;
+        assert.ok(!visible.has(i),design.top+' / waist');
+      }
+      if(/^(hand|index|pinky)_/.test(bone)){
+        fingers++;
+        assert.ok(visible.has(i),design.top+' / fingertips');
+      }
+    }
+    assert.ok(waist>50 && fingers>100);
+  }
+});
+
 test('the denim hems clear loose shirts and each turned cuff follows its own leg',()=>{
   const binary=name=>Uint8Array.from(readFileSync(new URL(name,assets))).buffer;
   const meta=JSON.parse(readFileSync(new URL('../dist/motion.json',import.meta.url)));

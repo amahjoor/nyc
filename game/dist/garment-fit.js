@@ -63,6 +63,22 @@ function edgesOf(part){
 // the ribbed knits it has no return at the neck, sleeves or bottom hem.
 // Work on the fitted shirt, so close-ups retain the actual asymmetric cut.
 const jersey=new Set(['offset-long-tee','gallery-box-tee','river-survey-tee','auditorium-tee']);
+// On these closed shirts the stock coverage stops above the waist.
+// Complete only the trunk. A passing forearm, the scoop neck and the
+// small overlap along the four different hemlines still need full skin.
+export function coverJersey(hidden,body,indices,rig,part){
+  if(!jersey.has(part.id))return;
+  const pelvis=rig.index.get('pelvis');
+  const clearance=part.id==='offset-long-tee'?0:part.id==='auditorium-tee'?.027:.046;
+  const low=rig.bind[pelvis].p[1]+clearance*rig.height;
+  const high=rig.bind[rig.index.get('clavicle_l')].p[1]-.06*rig.height;
+  const trunk=[pelvis,...['spine_01','spine_02','spine_03'].map(name=>rig.index.get(name))];
+  for(let i=0;i<hidden.length;i++){
+    const y=body[3*i+1];
+    if(y>=low && y<=high && trunk.includes(indices[4*i]))hidden[i]=1;
+  }
+}
+
 export function bindJersey(piece,part,rig){
   if(!jersey.has(part.id))return;
   const edges=edgesOf(part),corners=part.corners,count=corners.length;

@@ -29,7 +29,7 @@ import { fitPatrolUniform } from './patrol-uniform.js';
 import { lashFringe } from './eyelashes.js';
 import { sculptSpeechFace, sculptEyelids, lidDisplacements } from './speech-face.js';
 import { drapedSkirt } from './drape.js';
-import { easeNeckline, bindJersey, turnCuffs, coverCutoffs, finishCutoffs, setInLining, easeOverWaist, coveredShaft, fitSkirt } from './garment-fit.js';
+import { easeNeckline, bindJersey, coverJersey, turnCuffs, coverCutoffs, finishCutoffs, setInLining, easeOverWaist, coveredShaft, fitSkirt } from './garment-fit.js';
 
 const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -301,6 +301,7 @@ export function createHuman(meta, bodyBin, partsBin, motion, fetchBin = null) {
       // The lifted hem can reveal the lower calf even though the
       // standing garment hides it. Shoes still apply their own mask.
       const hem=drapedSkirt(part.id) ? .18*tall : 0;
+      if(!cover && part.slot==='top')coverJersey(hidden,P,baseIndex,rig,part);
       if(!cover && part.id==='repair-cutoffs')coverCutoffs(hidden,P,baseIndex,rig);
       for(const p of part.hidden){
         if(cover){if(!cover[p])cover[p]=order+1;}
