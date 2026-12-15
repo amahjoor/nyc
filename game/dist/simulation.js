@@ -6,6 +6,7 @@ import { stepDriverTrip } from './driver-work.js';
 import { meleeMoves, nextStrike, handGroup, strikeContact } from './melee-moves.js';
 import { TRICKS, startTrick, animateAir, landTrick } from './skate-tricks.js';
 import { motorist, phoneGlance } from './motorists.js';
+import { woundFrom, partForZone } from './street-wounds.js';
 import { Shopping,foodId,pantryItem } from './shopping.js';
 import { leaveMovingCar, stepCarExit } from './car-exit.js';
 import { GRAVITY, WALK_SPEED, JOG_SPEED, RUN_SPEED, JUMP_SPEED, stepGroundStride, receiveImpulse, stepImpulse, beginDrop } from './character-physics.js';
@@ -542,6 +543,7 @@ export class Simulation {
     car.rideDriver=null; car.driverAppearance=null; car.provokedAt=null; car.blockedForHorn=0; car.hornUntil=0; car.errand=null; car.finishedErrand=false;
     repairVehicle(car);
     car.mods = car.handling = undefined; car.driverEjected = car._driven = car._jacked = car.resprays = false;
+    car.slumped = null; car.panicUntil = 0;
     // Another car altogether: its own wheels again, and the next number.
     car.rims = undefined; car.plates = (car.plates || 0) + 1;
     car.type = taxi ? 'taxi' : 'sedan';
@@ -2152,6 +2154,7 @@ export class Simulation {
           Math.cos(car.angle)*car.speed-Math.cos(other.angle)*other.speed) : 0;
         if (relativeSpeed > 4 || obstacle && ['building','prop'].includes(obstacle.kind)) tearDoor(car);
       }
+      if (car.slumped) this._slumped(car);
       if (car._shoved && car.parked && !(car._loose > 0) && !car.controlled) this._recover(car);
       if (car.errand?.phase==='boarded') this._leaveParking(car);
       if (car.controlled || (car.parked && !(car._loose > 0))) continue;
@@ -2247,6 +2250,69 @@ export class Simulation {
     }
     const dx=Math.sin(event.angle),dz=Math.cos(event.angle);
     return this._nearCar(event.x+dx*.75,event.z+dz*.75,.28,this.player.standing?.id,event.y ?? this.player.y)?.car;
+  }
+
+  /**
+   * The driver of a car has been shot where they sit, in a `zone` of the body or a named `part` of it, and stays
+   * there. What the round did is worked out as for anybody on foot (street-wounds.js). Dead, or too badly hurt to
+   * drive, they slump in the seat and the car rolls on to a stop with nobody steering it: forward over the wheel,
+   * with their weight on the horn, or back and to one side. Hurt in an arm or a hand they get down behind the
+   * wheel and drive for their life. Hit again where they sit, somebody hurt may die there.
+   * Returns 'dead', 'slumped' or 'fled', or null with nobody in the seat to hit.
+   */
+  shootDriver(car, zone = 'torso', part = null, chance = Math.random(), luck = Math.random()) {
+    const was = car.slumped;
+    if (was?.dead) return 'dead';
+    if (!was && (!hasDriver(car) || car.controlled || car.onlineDriver)) return null;
+    part ??= partForZone(zone,chance<.5 ? 1 : -1,luck);
+    const wound = woundFrom(part,{chance,luck,trauma:was?.trauma || car.driverTrauma || 0});
+    const trauma = (was?.trauma || car.driverTrauma || 0)+wound.weight;
+    // An arm or a hand does not stop anybody driving. They go, head down, and are not waiting at the next light.
+    if (!was && !wound.fatal && wound.keeps === 'run') {
+      car.driverTrauma = trauma;
+      car.panicUntil = this.elapsed+14+8*luck;
+      return 'fled';
+    }
+    const moving = Math.abs(car.speed) > .7;
+    // Over the wheel when it came from in front or behind and they were sitting up to it, back into the seat
+    // otherwise. A head thrown back by a round stays back.
+    const forward = wound.region !== 'head' && chance < .62;
+    car.slumped = {dead:wound.fatal, at:was?.at ?? this.elapsed, struck:this.elapsed, wound, trauma, part, forward:was ? was.forward : forward,
+      side:was?.side ?? (luck < .5 ? -1 : 1), horn:(was ? was.forward : forward) ? this.elapsed : null,
+      // Somebody alive in there tries the door when they can.
+      gets:wound.fatal ? null : this.elapsed+7+9*luck};
+    if (!was) {
+      resetVehicleDynamics(car,car.speed);
+      // Nobody is steering it or braking it: it runs on for as long as it has way on it.
+      Object.assign(car,{parked:true,_edge:null,errand:null,evacuating:false,_loose:moving ? 3.5 : 0,onPhone:false,indicator:0});
+      car.duck = 0; car.panicUntil = 0;
+      if (car.type === 'police') { car._abandoned = true; car.siren = false; }
+    }
+    return wound.fatal ? 'dead' : 'slumped';
+  }
+
+  /** A body is pulled out of the driving seat, or gets itself out: the seat is empty from now on. */
+  clearSlumped(car) {
+    const slumped = car.slumped;
+    car.slumped = null; car.driverTrauma = 0;
+    return slumped;
+  }
+
+  // Somebody shot at the wheel. Over the horn it sounds until they are moved. Alive, after a while they get the
+  // door open and themselves out of it, if there is room beside the car to do it.
+  _slumped(car) {
+    const slumped = car.slumped;
+    if (car.destroyed || car.driverEjected || car.controlled) { car.slumped = null; return; }
+    if (slumped.horn != null && this.elapsed >= slumped.horn && distance(car,this.player) < 70) {
+      slumped.horn = this.elapsed+4.75;
+      this.moveEvents.push({kind:'driverHorn',car,gesture:'leaning',at:this.elapsed,x:car.x,z:car.z,y:car.y});
+    }
+    if (slumped.gets == null || this.elapsed < slumped.gets || car._loose > 0 || Math.abs(car.speed) > .3) return;
+    const x = car.x+1.55*Math.cos(car.angle), z = car.z-1.55*Math.sin(car.angle);
+    if (this.isBlocked(x,z,.35,{baseHeight:car.y}) || this._nearCar(x,z,.35,car.id,car.y)) { slumped.gets = this.elapsed+3; return; }
+    Object.assign(car,{driverEjected:true,doorOpen:1,doorSide:1,doorHold:1});
+    car.slumped = null;
+    this.moveEvents.push({kind:'driverCrawlsOut',car,x,z,y:car.y,heading:car.angle,wound:slumped.wound,part:slumped.part,trauma:slumped.trauma});
   }
 
   unseatShotDriver(car) {
@@ -3297,7 +3363,10 @@ export class Simulation {
     // level with it or already past puts their foot down. A patrol is on its way to it, and a cab is on its fare's clock.
     const shots=this.gunfire;
     let ducking=0;
-    if(shots && this.elapsed<shots.until && car.type!=='police' && !car.hired && !car.errand){
+    // Shot in the arm and still at the wheel: head down and foot down, whatever is going on round them.
+    const hurt=car.panicUntil>this.elapsed;
+    if(hurt){ducking=1;desiredSpeed*=1.55;}
+    if(!hurt && shots && this.elapsed<shots.until && car.type!=='police' && !car.hired && !car.errand){
       const gx=shots.x-car.x, gz=shots.z-car.z, gap=Math.hypot(gx,gz);
       if(gap<46 && (!Number.isFinite(car.y) || trafficAtHeight(car,shots.y))){
         const ahead=gap>.5?(gx*Math.sin(car.angle)+gz*Math.cos(car.angle))/gap:0;

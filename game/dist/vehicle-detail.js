@@ -2,7 +2,7 @@ import {DOOR_SWING} from './door-hardware.js';
 // The articulated and batched exteriors classify the same triangles as glazing.
 import * as THREE from './vendor/three.module.min.js';
 import { reflectGlass } from './vehicle-finish.js';
-import { PANEL, doorPanel, hasDriver, vehiclePaneBroken } from './vehicle-damage.js';
+import { PANEL, doorPanel, driverSeated, vehiclePaneBroken } from './vehicle-damage.js';
 import { clearGlassFragments, poseGlass, poseGlassFragments, releaseFracture } from './vehicle-glass.js';
 import { EXTERIOR_PARTS } from './vehicle-generator.js';
 
@@ -272,7 +272,7 @@ export function poseExterior(detail, car) {
   const closed = !detail.wipers && !car.dents && !hasAlteredGlazing(car);
   if(pieces.wipers)pieces.wipers.visible=!detail.wipers && !vehiclePaneBroken(car,PANEL.front);
   if (closed && combined.visible) {
-    detail.driver.visible = hasDriver(car);
+    detail.driver.visible = driverSeated(car);
     return;
   }
   combined.visible = closed;
@@ -309,7 +309,7 @@ export function poseExterior(detail, car) {
     detail.charred = !!car.destroyed;
     for (const key of ['body','hood','left','right']) if (pieces[key]) pieces[key].material = car.destroyed ? char : detail.paint;
   }
-  detail.driver.visible = hasDriver(car);
+  detail.driver.visible = driverSeated(car);
 }
 
 // Detached panels share the car's meshes. Only their short-lived world poses

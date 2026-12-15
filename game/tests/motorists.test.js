@@ -4,6 +4,7 @@ import {carTop} from '../dist/player-moves.js';
 import {handStrikes,closeStrikes,movingStrikes,meleeMoves} from '../dist/melee-moves.js';
 import {Simulation} from '../dist/simulation.js';
 import {motorist,phoneGlance} from '../dist/motorists.js';
+import {hasDriver,driverSeated} from '../dist/vehicle-damage.js';
 import {createCrowd,dress,seeded} from '../dist/crowd.js';
 import {planRoom,buildRoom} from '../dist/interiors.js';
 import {populateShop,inviteCustomer} from '../dist/shop-life.js';
@@ -202,4 +203,75 @@ test('drivers do not drive into gunfire: they stop short of it and get down, and
   // Ten quiet seconds later the street is moving again and the driver has sat up.
   for(let i=0;i<60*14;i++)ahead.sim.step({},1/60);
   assert.ok(ahead.car.speed>calm.cruise*.6 && ahead.car.duck<.05);
+});
+
+test('a driver shot at the wheel stays in the seat: dead over the horn, hurt and slumped, or off with their head down',()=>{
+  const moving=()=>{
+    const {sim,car}=street();
+    Object.assign(car,{speed:8});
+    for(let i=0;i<120;i++)sim.step({},1/60);
+    return {sim,car};
+  };
+  const events=(sim,kind)=>sim.moveEvents.filter(event=>event.kind===kind);
+  {
+    // Through the chest, and it kills: chance and luck are both low.
+    const {sim,car}=moving(), from={x:car.x,z:car.z}, speed=car.speed;
+    assert.ok(hasDriver(car) && driverSeated(car) && speed>4);
+    assert.equal(sim.shootDriver(car,'torso','chest',.1,.1),'dead');
+    assert.equal(car.slumped.dead,true);assert.equal(car.slumped.forward,true);
+    // Nobody is driving it, and somebody is still in the seat to be seen there.
+    assert.equal(hasDriver(car),false);assert.equal(driverSeated(car),true);
+    assert.equal(car.driverEjected,undefined,'no door opens and nobody is put on the street');
+    assert.equal(sim.unseatShotDriver(car),null);
+    // It runs on with nobody steering it, and comes to rest.
+    let horns=0;
+    for(let i=0;i<60*12;i++){sim.moveEvents.length=0;sim.step({},1/60);horns+=events(sim,'driverHorn').filter(e=>e.gesture==='leaning').length;}
+    const rolled=Math.hypot(car.x-from.x,car.z-from.z);
+    assert.ok(rolled>3 && rolled<speed*6,'rolled on '+rolled.toFixed(1)+' m');
+    assert.ok(Math.abs(car.speed)<.2 && car.parked);
+    assert.ok(horns>=2,'their weight is on the horn: '+horns);
+    assert.equal(car.slumped.dead,true,'and they are still there');
+    // Hit again where they sit, they are dead still.
+    assert.equal(sim.shootDriver(car,'head'),'dead');
+    // Opening that door is pulling a body out of it.
+    const body=sim.clearSlumped(car);
+    assert.equal(body.dead,true);assert.equal(car.slumped,null);
+  }
+  {
+    // A round in the belly that does not kill: slumped in the seat, alive, back and to one side.
+    const {sim,car}=moving();
+    assert.equal(sim.shootDriver(car,'torso','gut',.95,.5),'slumped');
+    assert.equal(car.slumped.dead,false);assert.equal(car.slumped.forward,false);assert.equal(car.slumped.horn,null);
+    assert.equal(hasDriver(car),false);assert.equal(driverSeated(car),true);
+    // When the car has stopped and they can, they get the door open and themselves out, and the wound goes with them.
+    let out=null;
+    for(let i=0;i<60*20 && !out;i++){sim.moveEvents.length=0;sim.step({},1/60);out=events(sim,'driverCrawlsOut')[0]||null;}
+    assert.ok(out,'they got out');
+    assert.equal(out.wound.region,'gut');assert.equal(out.car,car);
+    assert.equal(car.slumped,null);assert.equal(car.driverEjected,true);assert.equal(driverSeated(car),false);
+    assert.ok(Math.hypot(out.x-car.x,out.z-car.z)>1.2,'beside the car, not in it');
+  }
+  {
+    // A second round finishes somebody who was only hurt.
+    const {sim,car}=moving();
+    assert.equal(sim.shootDriver(car,'torso','gut',.95,.5),'slumped');
+    assert.equal(sim.shootDriver(car,'head'),'dead');
+    assert.equal(car.slumped.dead,true);assert.equal(car.slumped.gets,null,'nobody gets out now');
+  }
+  {
+    // In the arm: they keep the wheel, get their head down and go.
+    const {sim,car}=moving(), cruise=car.speed;
+    assert.equal(sim.shootDriver(car,'arms','arm_l',.5,.5),'fled');
+    assert.equal(car.slumped,undefined);assert.equal(hasDriver(car),true);
+    let fastest=0,ducked=0;
+    for(let i=0;i<60*5;i++){sim.step({},1/60);fastest=Math.max(fastest,car.speed);ducked=Math.max(ducked,car.duck||0);}
+    assert.ok(fastest>cruise*1.25,'faster than before: '+fastest.toFixed(1)+' against '+cruise.toFixed(1));
+    assert.ok(ducked>.95);
+  }
+  {
+    // Nobody in the seat, or the player's own car: nothing to hit.
+    const {sim,car}=street();
+    car.driverEjected=true;
+    assert.equal(sim.shootDriver(car,'head'),null);
+  }
 });

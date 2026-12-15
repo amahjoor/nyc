@@ -71,7 +71,7 @@ export function cabinTransform({sx,sy,sz,z,y},driver=false){
   return new Matrix4().makeScale(sx,sy,sz).setPosition(driver ? .39*sx:0,y-.56*sy,z);
 }
 
-const X=[1,0,0],Y=[0,1,0];
+const X=[1,0,0],Y=[0,1,0],Z=[0,0,1];
 function tilt(arm,rig,pose,name,axis,angle){
   const i=rig.index.get(name);
   const parent=arm.frame(rig.bones[i].parent).q;
@@ -108,7 +108,7 @@ function wristAtRim(side,turn,{sx,sy,sz}){
   return {q:qmul(qmul(frame.toArray(),qaxis([0,0,1],roll*sign)),qaxis(X,incline)),incline};
 }
 
-export function fitCabinPose(rig,pose,profile,{height=rig.height,passenger=false,rear=false,duck=0,crouch=0,turn=0,grip=true,detail=true}={}){
+export function fitCabinPose(rig,pose,profile,{height=rig.height,passenger=false,rear=false,duck=0,crouch=0,turn=0,grip=true,detail=true,slump=null}={}){
   const arm=limbFit(rig,pose),scale=height/rig.height;
   const {sx,sy,sz}=profile,drop=seatDrop(profile,height,rear);
   // A short driver in a tall van sits more upright to reach the upper arc.
@@ -123,6 +123,27 @@ export function fitCabinPose(rig,pose,profile,{height=rig.height,passenger=false
     tilt(arm,rig,pose,'spine_01',Z,.16*crouch);tilt(arm,rig,pose,'Head',X,.3*crouch);
   }
   if(!passenger && turn)tilt(arm,rig,pose,'Head',Y,-turn*.145);
+  // Shot where they sit (simulation.js). `amount` runs from upright to all the way down: forward over the wheel with
+  // the head hanging, or back into the seat and over to one `side` with the head against the glass. Dead they
+  // are still. Alive they are breathing hard and trying to sit up. Either way their hands have come off the wheel.
+  if(slump){
+    const a=slump.amount*slump.amount*(3-2*slump.amount), side=slump.side||1;
+    const stir=slump.dead?0:.045*Math.sin((slump.time||0)*2.3)+.02*Math.sin((slump.time||0)*5.1);
+    if(slump.forward){
+      tilt(arm,rig,pose,'spine_01',X,(.5+stir)*a);tilt(arm,rig,pose,'spine_02',X,.36*a);tilt(arm,rig,pose,'spine_03',X,.2*a);
+      tilt(arm,rig,pose,'neck_01',X,.3*a);tilt(arm,rig,pose,'Head',X,.38*a);tilt(arm,rig,pose,'Head',Y,.5*side*a);
+      tilt(arm,rig,pose,'spine_02',Z,.1*side*a);
+    }else{
+      tilt(arm,rig,pose,'spine_01',X,(-.1+stir)*a);tilt(arm,rig,pose,'spine_01',Z,.26*side*a);tilt(arm,rig,pose,'spine_02',Z,.2*side*a);
+      tilt(arm,rig,pose,'neck_01',Z,.3*side*a);tilt(arm,rig,pose,'Head',Z,.26*side*a);tilt(arm,rig,pose,'Head',X,-.2*a);
+    }
+    // Arms that were holding the rim hang from the shoulders, the hands in the lap.
+    for(const [name,sign] of [['l',1],['r',-1]]){
+      tilt(arm,rig,pose,'upperarm_'+name,X,1.02*a);tilt(arm,rig,pose,'upperarm_'+name,Z,-.1*sign*a);
+      tilt(arm,rig,pose,'lowerarm_'+name,X,-.22*a);
+    }
+    if(slump.amount>.3)grip=false;
+  }
   if(!detail)return drop;
   const hip=arm.frame(rig.index.get('pelvis')).p;
   const target=new Vector3(),bend=new Vector3();

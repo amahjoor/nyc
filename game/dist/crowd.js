@@ -2170,17 +2170,25 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
   // met, and where only the old `zone` is known a part is drawn for it. An arm is clutched and run with. A leg
   // gives way on its own side, and is limped on or dragged afterwards. A round in the body doubles somebody over,
   // on the spot or a few seconds later. Injury and recovery outlast a change of room, role or pose.
-  function hitByShot(person, direction, zone = 'torso', part = null) {
+  function hitByShot(person, direction, zone = 'torso', part = null, given = null) {
     if (person.dead) return true;
     if (!person.shove) person.shove = [0, 0];
     person.x += person.shove[0]; person.z += person.shove[1]; person.shove[0] = person.shove[1] = 0;
     person.hop = null; person.calm = false;
     const down = person.state === 'down' || Boolean(person.reaction?.fall);
+    // Shot where they sit, or crouched down or on their knees, somebody goes over from there: nobody is stood up
+    // to be knocked down. `lean` is how far over they are to begin with.
+    const seated = !down && Boolean(person.sitting || person.fromSeat), pose = person.fear?.pose;
+    const crouched = !down && !seated && person.state === 'cower' && !person.held && (pose === 'cower' || pose === 'kneel' || !person.fear) ||
+      !down && !seated && pose === 'kneel';
+    const lean = seated ? .8 : crouched ? (pose === 'kneel' ? .55 : .95) : 0;
+    person.fromSeat = false;
     part ??= partForZone(zone,favouredLeg(person),random());
     const {region, side} = partOf(part), leg = isLeg(region), lame = leg && (person.limp || 0)*side < 0;
     // Weight on the other foot lets a leg give way without a fall.
     const caught = leg && !down && hurtLeg(person,side);
-    const wound = woundFrom(part,{chance:random(),luck:random(),trauma:person.trauma || 0,
+    // `given` is a wound already decided: somebody shot at the wheel of a car who has only now got out of it.
+    const wound = given ? {...given} : woundFrom(part,{chance:random(),luck:random(),trauma:person.trauma || 0,
       speed:person.gaitSpeed ?? person.walkSpeed ?? 0,down,caught,lame});
     person.wounds = (person.wounds || 0) + 1; person.wounded = true;
     person.trauma = (person.trauma || 0) + wound.weight;
@@ -2189,7 +2197,7 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
     if (wound.sinks) person.sinkAt = Math.min(person.sinkAt ?? Infinity, walkingTime+wound.sinks);
     person.wound = worse(person.wound,wound);
     person.carry = null;
-    if (!wound.falls) {
+    if (!wound.falls && !lean) {
       person.hp = Math.min(person.hp ?? 3, 1); person.stun = .7;
       if (person.robbery && person.visit) rejoin(person);
       else {
@@ -2204,12 +2212,13 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
     const dead = wound.fatal;
     // They know which way it came from, for when they can move again.
     if (!dead && !person.fear && !person.robbery && people.includes(person)) assaulted(person,person.x-direction.x*12,person.z-direction.z*12,'shot');
-    // How long they lie there: for good, or until they can try the leg.
-    const rest = dead || person.wound.keeps === 'drag' || person.wound.keeps === 'none' ? Infinity : wound.rises;
+    // How long they lie there: for good, or until they can try the leg. A wound that would have left somebody on
+    // their feet tips them over from a crouch or a seat all the same, and they are up again in a moment.
+    const rest = dead || person.wound.keeps === 'drag' || person.wound.keeps === 'none' ? Infinity : wound.falls ? wound.rises : 1.4+1.4*random();
     person.state = 'down'; person.down = dead ? 12 : rest; person.mad = 0; person.out = dead; person.dead = dead; person.hp = 0;
     person.liftOff = 0; person.sinkAt = null;
     // A round in the head or the body barely moves somebody. A leg that goes takes them down on its own side.
-    const push = region === 'head' ? .35 : .7, heading = person.heading || 0;
+    const push = (region === 'head' ? .35 : .7)*(lean ? .6 : 1), heading = person.heading || 0;
     person.vx = direction.x * push + (leg && !down ? side*Math.cos(heading)*.8 : 0);
     person.vz = direction.z * push - (leg && !down ? side*Math.sin(heading)*.8 : 0);
     if (person.reaction?.fall) {
@@ -2217,7 +2226,7 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
       person.reaction.recover = 0;
     } else {
       person.reaction = null;
-      varyFall(person,receiveImpulse(person,person.vx,person.vz,{fall:true,rest:rest===Infinity ? Infinity : Math.max(.6,rest-2.2)}));
+      varyFall(person,receiveImpulse(person,person.vx,person.vz,{fall:true,rest:rest===Infinity ? Infinity : Math.max(.6,rest-2.2),lean}));
       show(person, 'knocked', true);
     }
     return dead;
@@ -2262,7 +2271,7 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
     }
     if (!actor.reaction) {
       Object.assign(actor,{x:figure.x,y:figure.y,z:figure.z,heading:figure.heading,look:figure.look,
-        floor:figure.y,member:figure.member,subway:figure.subway,clip:figure.clip,time:figure.time});
+        floor:figure.y,member:figure.member,subway:figure.subway,clip:figure.clip,time:figure.time,fromSeat:Boolean(figure.sitting)});
       if(figure.onTransport)actor.anchor={x:figure.x,y:figure.y,z:figure.z,heading:figure.heading};
     }
     const dead=hitByShot(actor,direction,zone,part);
@@ -2876,6 +2885,17 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
     },
     fleeOntoStreet:streetWitness,
     strike, closest, hitByShot, hitRole, injuredFigure,
+    /**
+     * Give somebody a wound that was dealt somewhere else, at the wheel of a car, without another round hitting
+     * them: they have it from now on, and if it killed them or took their legs they stay where they are put down.
+     */
+    bearWound(person, wound, trauma = wound.weight) {
+      Object.assign(person,{wounds:(person.wounds||0)+1, wounded:true, trauma, wound:{...wound,at:walkingTime}, carry:null, hp:wound.fatal ? 0 : 1});
+      if (wound.limp) person.limp = wound.limp;
+      if (wound.fatal) Object.assign(person,{dead:true, out:true, mad:0});
+      if (person.state==='down') person.down = wound.fatal ? 12 : wound.keeps==='drag' || wound.keeps==='none' ? Infinity : Math.max(person.down||0, wound.rises===Infinity ? 5 : wound.rises||5);
+      return person;
+    },
     roleHurt:owner=>Boolean(roleInjuries.get(owner)?.reaction),
     meleeTarget(player,bystanders=[],time=0) {
       const waiting=bystanders.filter(actor=>!(actor.absentUntil>time || actor.downUntil>time));

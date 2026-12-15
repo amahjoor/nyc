@@ -1991,18 +1991,19 @@ function applyNpcShot(figure, direction, zone, view, part) {
     return dead;
   }
   if(crowd.people.includes(actor))return crowd.hitByShot(actor,direction,zone,part);
+  // Somebody shot at the wheel stays in the seat (simulation.js): dead or badly hurt they slump there and the car
+  // rolls on with nobody steering it, and hurt in an arm they drive for their life. A round puts nobody out on the street.
+  if(figure.driverCar)return sim.shootDriver(figure.driverCar,zone,part)==='dead';
   let at=figure;
-  if(figure.driverCar){
-    const exit=sim.unseatShotDriver(figure.driverCar);
-    if(!exit)return false;
-    at={...figure,...exit};
-  }else if(actor.leaveBike || sim.bystanders.includes(actor)){
+  if(actor.leaveBike || sim.bystanders.includes(actor)){
     if(actor.abandoned || actor.absentUntil>sim.elapsed)return false;
     actor.leaveBike?.();
     actor.absentUntil=sim.elapsed+60;
   }else return crowd.hitRole(figure,direction,zone,part);
   const person=crowd.fleeOntoStreet(at);
   person.shotOwner=owner;
+  // Somebody shot on a bench goes over from the bench.
+  person.fromSeat=Boolean(figure.sitting);
   return crowd.hitByShot(person,direction,zone,part);
 }
 
@@ -3084,7 +3085,9 @@ function syncScene(dt,controls,fieldApproach) {
   function drawDriver(car,seat,profile,rotation){
     if(crowd?.mesh.visible){
       const look=driverAppearance(car), scale=look.height/1.76, ahead=.267*scale;
-      const vehicleSeat=profile && {profile,x:seat.x,y:seat.y,z:seat.z,rotation:rotation.clone(),turn:-3*(car._steering||0),duck:car.duck||0};
+      // Shot where they sit: fallen forward over the wheel or back into the seat, within half a second of the round.
+      const shot=car.slumped, slump=shot ? {amount:Math.min(1,(sim.elapsed-shot.at)/.55),forward:shot.forward,side:shot.side,dead:shot.dead,time:sim.elapsed} : null;
+      const vehicleSeat=profile && {profile,x:seat.x,y:seat.y,z:seat.z,rotation:rotation.clone(),turn:shot?0:-3*(car._steering||0),duck:shot?0:car.duck||0,slump};
       extras.push({shotOwner:look,driverCar:car,vehicleSeat,x:seat.x+Math.sin(car.angle)*ahead,y:seat.y-.54*scale,
         z:seat.z+Math.cos(car.angle)*ahead,heading:car.angle,look,clip:'drive',carry:car.onPhone?'phone':null,sitting:true,time:elapsed,requiresFigure:true});
     }
@@ -4256,7 +4259,20 @@ function frame(now) {
         Object.assign(driver,{state:'flee',mad:5,fireOrigin:{x:event.car.x,z:event.car.z}});
         alarmStreet(event,10,.7,{kind:'fire'});
       }
-      else if(event.kind==='thrown'){crowd.throwOut(event.x,event.z,event.heading,gfx.hours,driverAppearance(event.car));alarmStreet(event,10,.8,{kind:'fight'});sim.offence('carjack',{x:event.x,z:event.z,message:'You took a car with somebody in it.'});}
+      else if(event.kind==='thrown'){
+        // Somebody shot at the wheel comes out of the car as they were in it: dead, or hurt and going nowhere fast.
+        const shot=sim.clearSlumped(event.car);
+        const thrown=crowd.throwOut(event.x,event.z,event.heading,gfx.hours,driverAppearance(event.car));
+        if(shot)crowd.bearWound(thrown,shot.wound,shot.trauma);
+        else alarmStreet(event,10,.8,{kind:'fight'});
+        sim.offence('carjack',{x:event.x,z:event.z,message:shot?.dead?'You took a car with a body in it.':'You took a car with somebody in it.'});
+      }
+      else if(event.kind==='driverCrawlsOut'){
+        // Hurt at the wheel and alive: they have got the door open and themselves out of it, and the wound goes with them.
+        const hurt=crowd.fleeOntoStreet({...event,look:driverAppearance(event.car)});
+        hurt.shotOwner=hurt.look;
+        crowd.hitByShot(hurt,{x:Math.cos(event.heading),z:-Math.sin(event.heading)},'torso',event.part,event.wound);
+      }
     }
     // A gun in the open. Each call is one more glance at it for the street (street-threat.js). Held down, those who
     // make it out give it room: they walk off, look on or carry on with an eye on it. Up and aimed it is seen from

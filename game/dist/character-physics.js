@@ -41,11 +41,13 @@ export function stepGroundStride(player, desiredX, desiredZ, dt, aimYaw) {
   player.strideTurn = goal > .02 ? bounded(angleTo(player.angle, intent), .75) : 0;
 }
 
-export function receiveImpulse(actor,vx,vz,{fall=false,lift=0,rest=.45,clip='stumble',impact=0,brace=clip==='stumble'}={}) {
+// `lean` is how far over somebody already is when a fall begins, in radians from upright: crouched down, on their
+// knees or sitting, they go over from there and are never stood up first.
+export function receiveImpulse(actor,vx,vz,{fall=false,lift=0,rest=.45,clip='stumble',impact=0,brace=clip==='stumble',lean=0}={}) {
   const previous=actor.reaction;
   const r=actor.reaction={vx:vx+(previous?.vx||0),vz:vz+(previous?.vz||0),
     vy:(previous?.vy ?? actor.vy ?? 0)+lift,grounded:false,age:0,
-    fall:fall||Boolean(previous?.fall),rest,angle:previous?.angle||0,
+    fall:fall||Boolean(previous?.fall),rest,angle:previous?.angle||(fall ? lean : 0),
     spin:Math.min(8,1.8+Math.hypot(vx,vz)*.42),recover:0,clip,time:0};
   r.grounded=r.vy===0 && actor.grounded!==false && !actor.airborne && !previous?.clearance;
   if(!r.fall && brace){

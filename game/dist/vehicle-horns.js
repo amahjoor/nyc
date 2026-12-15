@@ -33,4 +33,6 @@ export function vehicleHorn(car) {
 export const hornGestures = {
   tap:[[0,.18]], courteous:[[0,.11],[.25,.12]], ordinary:[[0,.38]],
   impatient:[[0,.85],[1.04,.28]], insistent:[[0,1.22],[1.43,.46]],
+  // Somebody's weight on the wheel: it goes on until it is taken off.
+  leaning:[[0,4.6]],
 };

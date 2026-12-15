@@ -5,7 +5,7 @@ import {closePanel,updatePanel} from './dashboard.js';
 import {buildCowl,buildDashboard,buildWheel,buildDoorLiner,cabinMaterial,fitCowl,trimFor} from './car-interior.js';
 import {measureCabin,cabinTransform} from './cabin-fit.js';
 import { batchExterior, fitExterior, poseExterior, releaseCrumple } from './vehicle-detail.js';
-import { hasDriver } from './vehicle-damage.js';
+import { hasDriver, driverSeated } from './vehicle-damage.js';
 import { Parts } from './transport-models.js';
 import { OFFICERS, patrolAppearance, patrolLookForMember } from './human-cast.js';
 import { updateRide, updateBodyLean } from './vehicle-presentation.js';
@@ -559,7 +559,7 @@ function createCarSet({ name, label, capacity, lit, select, library }) {
         const wheels = car.wheelHeights || [];
         pose[0] = car.x; pose[1] = car.y || 0; pose[2] = car.z; pose[3] = car.angle || 0; pose[4] = car.pitch || 0; pose[5] = car.roll || 0;
         for (let i = 0; i < 4; i++) pose[6 + i] = Number.isFinite(wheels[i]) ? wheels[i] : pose[1];
-        pose[10] = hasDriver(car) ? driverLook(car.id,car.type,car.unit) : -1;
+        pose[10] = driverSeated(car) ? driverLook(car.id,car.type,car.unit) : -1;
         pose[11] = flashingSide(car);
         pose[13] = lit ? rearLights(car) : 0;
         // A car at the line does not flicker between its two sets of wheels: it changes four metres past it either way.

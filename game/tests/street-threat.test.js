@@ -557,6 +557,55 @@ test('a round going past somebody puts them on the ground, and one that goes wid
   }finally{crowd.dispose();}
 });
 
+test('somebody shot while crouched down, on their knees or sitting goes over from there, never from standing',()=>{
+  const look={...dress('casual',seeded(5)),height:1.76,build:1,pace:1.4};
+  const made=block(0,{random:()=>.9}), {crowd,player,gap,tick,run}=made;
+  try{
+    tick(.1);
+    const stand=(id,ahead)=>{
+      const who={id,run,s:120+ahead,way:1,lane:1.8,x:1.8,z:120+ahead,y:0,look,state:'walk',age:3,sample:1,shove:[0,0],phase:0,heading:0};
+      crowd.people.push(who);return who;
+    };
+    // On their feet: the fall starts upright.
+    const upright=stand('upright',8);
+    assert.equal(crowd.hitByShot(upright,{x:0,z:1},'head','head'),true);
+    assert.ok(upright.reaction.fall && upright.reaction.angle<.2);
+    // Put on the ground by a round going past, then hit in the head: they go over from the crouch.
+    const low=stand('low',12);
+    crowd.alarm(player.x,player.z,80,.85,{kind:'shot',y:0,line:{x:0,z:1,reach:40,hit:null}});
+    tick(2.5);
+    assert.equal(low.fear.pose,'cower');assert.equal(low.state,'cower');
+    assert.equal(crowd.hitByShot(low,{x:0,z:1},'head','head'),true);
+    assert.ok(low.reaction.fall && low.reaction.angle>.9,'already most of the way down: '+low.reaction.angle.toFixed(2));
+    // The same crouch, hit in the arm: a wound that would leave anybody standing tips them over, and they are up
+    // again and running within a few seconds.
+    const grazed=stand('grazed',16);
+    crowd.alarm(player.x,player.z,80,.85,{kind:'shot',y:0,line:{x:0,z:1,reach:40,hit:null}});
+    tick(2.5);
+    assert.equal(grazed.fear.pose,'cower');
+    assert.equal(crowd.hitByShot(grazed,{x:0,z:1},'arms','arm_l'),false);
+    assert.equal(grazed.state,'down');assert.ok(grazed.reaction.fall && grazed.reaction.angle>.9);
+    const where=gap(grazed);
+    tick(7);
+    assert.ok(!grazed.dead);assert.equal(grazed.state,'flee');assert.ok(gap(grazed)>where+3,'up and away');
+    // On their knees with their hands behind their head.
+    const kneeling=stand('kneeling',5);
+    Object.assign(kneeling,{state:'cower',held:true,mad:9,fear:{kind:'gun',x:player.x,z:player.z,y:0,level:.8,stage:'act',plan:'kneel',pose:'kneel',planned:0,seen:1e9,aimed:true,raised:true,safe:60,patience:1e9}});
+    assert.equal(crowd.hitByShot(kneeling,{x:0,z:1},'head','head'),true);
+    assert.ok(kneeling.reaction.angle>.5 && kneeling.reaction.angle<.7);
+    // Off a bench.
+    const seated=stand('seated',20);
+    seated.fromSeat=true;
+    assert.equal(crowd.hitByShot(seated,{x:0,z:1},'head','head'),true);
+    assert.ok(seated.reaction.angle>.75 && seated.reaction.angle<.85);assert.equal(seated.fromSeat,false);
+    // With their hands up they are standing, and fall like anybody standing.
+    const held=stand('held',24);
+    Object.assign(held,{state:'cower',held:true,mad:9,fear:{kind:'gun',x:player.x,z:player.z,y:0,level:.8,stage:'act',plan:'comply',pose:'handsUp',planned:0,seen:1e9,aimed:true,raised:true,safe:60,patience:1e9}});
+    assert.equal(crowd.hitByShot(held,{x:0,z:1},'head','head'),true);
+    assert.ok(held.reaction.angle<.2);
+  }finally{crowd.dispose();}
+});
+
 test('a shopper inside stays in when shots come from the street, and a witness leaves away from the gun',()=>{
   const crowd=createCrowd({life:{crowding:()=>0,wardrobe:()=>({casual:1})},random:seeded(3)});
   const front={id:'front',points:[[0,0],[120,0]],normals:[[0,-1]],lengths:[0,120],length:120,depth:3};

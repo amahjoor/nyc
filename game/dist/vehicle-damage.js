@@ -7,8 +7,12 @@ export function carCondition(car) {
   return car.glassDamage || car.shotGlass || car.brokenGlass ? Math.min(body,98) : body;
 }
 
+/** Whether somebody is in the driving seat at all: at the wheel, or shot there and slumped in it. */
+export const driverSeated = car => hasDriver(car) || !car.destroyed && Boolean(car.slumped) && !car.driverEjected && !car.controlled;
+
+/** Whether somebody is driving the car, or sitting ready to. Somebody shot at the wheel is not. */
 export function hasDriver(car) {
-  return !car.destroyed && Boolean(car.controlled || car.errand?.phase === 'boarded' || (!car._crewOut && !car._abandoned && !car._driven && !car.driverEjected &&
+  return !car.destroyed && Boolean(car.controlled || car.errand?.phase === 'boarded' || (!car._crewOut && !car._abandoned && !car._driven && !car.driverEjected && !car.slumped &&
     (car.hired || car.evacuating || car._jacked || (!car._kerb && !car.parked && car._edge))));
 }
 
