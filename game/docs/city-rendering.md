@@ -63,6 +63,18 @@ Try fried rice in Chinatown. Press **V** to watch the top chopstick pivot in you
 
 Come back after paying. You can repeat your first round at current prices, or order something different. The same server can recognize you. After two matching orders with them, listen for an offer of your usual. The game remembers up to 24 places in your local save.
 
+## Try the sidewalk tables
+
+On **MacDougal Street** in Greenwich Village, look for the wicker chairs by **Mint Masala**. The clip starts near 40.7294° N, 74.0010° W at three in the afternoon. Walk to the open side of a table and face someone sitting alone. **V** changes your view.
+
+[Ask Lee about the mango lassi](city-view/macdougal-table.mp4) in a 23-second first-person visit. Open the street conversation with **G**, then choose the question about their drink. Listen for the answer before asking whether they come here often. Use **Esc** to leave. In this take Lee pauses mid-text, answers twice, finishes the message and goes back to the lassi. Other guests can have different drinks or answers.
+
+| Stopping for a chat | A quiet table outside a café |
+| --- | --- |
+| ![The player stands beside a seated guest with a mango lassi and a phone](city-view/sidewalk-chat.jpg) | ![A guest types beside a coffee mug at a sidewalk café](city-view/sidewalk-text.jpg) |
+
+For this continuous real-time recording we positioned the player next to the table and timed the start of a text so you can see the interruption. The street audio and HUD come from the game. The left image shows the shoulder view on another visit. The right image uses a close camera with the HUD hidden.
+
 ## Stop at the library
 
 Search for **Hudson Park Library**. Face a book on a brass stand and press **G**, or step away from the display and press **G** to browse the collection. **R** shows the open book in your hands if there's space. You can also sit at a study desk and turn the pages there. Read the [controls and source notes for all eight books](library.md).

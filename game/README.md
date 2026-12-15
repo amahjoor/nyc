@@ -309,7 +309,7 @@ The offline network uses the MTA subway and six bus GTFS feeds for the week of N
 
 ## Sidewalk cafes
 
-`scripts/build-dining.mjs` bundles the city's issued Dining Out NYC licences: 1,661 for the sidewalk and 832 for the roadway (`dist/dining.json`, positions only). `dining.js` sets a row of two to five tables with chairs, and a planter at each end, against the street wall nearest each sidewalk licence. The licence does not give the number of tables or where they stand, so the row is the game's. From late morning to eleven at night about half the chairs are taken, by the same people each time; they sit still and do not come or go. Roadway licences are bundled but not drawn, because a dining cabin would stand in the lane where the game parks cars.
+`scripts/build-dining.mjs` bundles the city's issued Dining Out NYC licences: 1,661 for the sidewalk and 832 for the roadway (`dist/dining.json`, positions only). `dining.js` sets a row of two to five tables with chairs, and a planter at each end, against the street wall nearest each sidewalk licence. The licence does not give the number of tables or where they stand, so the row is the game's. Between 8 am and 11 pm, about half the chairs have regulars. A row matched to an open venue takes its drinks from that kitchen and follows the venue’s hours inside that window. Watch a guest check a phone between sips, or face a lone guest and press **G** to [ask about their drink](docs/city-rendering.md#try-the-sidewalk-tables). Roadway licences are bundled but not drawn, because a dining cabin would stand in the lane where the game parks cars.
 
 ## Newsstands and fruit stands
 
