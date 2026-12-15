@@ -1,5 +1,6 @@
 import {KEY_TOP,TOUCH} from './piano-layout.js';
 import {performanceClock} from './recital.js';
+import {browseStops,browseStep,shopDisplays} from './shop-browse.js';
 import {pickupBook} from './book-motion.js';
 import { crossesFixture, DOOR, roomLocal, roomPoint, roomUnderFire, walkRoom } from './room.js';
 import { stepImpulse } from './character-physics.js';
@@ -51,6 +52,7 @@ export function populateShop(view, tones) {
   const mode = serviceMode(room);
   const foodService = room.kind === 'eat' || room.kind === 'bar';
   view.menu=menuFor(room.place);
+  view.displays=mode?[]:shopDisplays(room);
   let servings=foodService?view.menu.map(item=>servingFor(item,true)).filter(Boolean):[];
   if(room.finish?.cafe){
     const house=servingFor(room.finish.signature,true);
@@ -461,7 +463,7 @@ export function inviteCustomer(view, people, time, sale, playerSeat = () => null
   stepServiceJobs(view,time);
   const mode=serviceMode(view.plan);
   const capacity=mode ? Math.max(2,Math.min(4,Math.floor(view.plan.width*view.plan.depth/19))) : 1;
-  if (view.closed || view.handoff || roomUnderFire(view,time) || !view.menu.length || time < view.nextVisit ||
+  if (view.closed || view.handoff || roomUnderFire(view,time) || (!view.menu.length && !view.displays?.length) || time < view.nextVisit ||
       (mode ? view.visitors.size>=capacity : view.visitor?.visit) ||
       view.actors.some(actor=>actor.escape && !actor.gone)) return;
   view.nextVisit = time + 2;
@@ -477,9 +479,9 @@ export function inviteCustomer(view, people, time, sale, playerSeat = () => null
     // This invitation is for one customer. Wait until companions
     // part ways instead of steering each of them into a different shop.
     if (walkingCompany(person)) continue;
-    if (view.route === undefined) view.route = counterPath(room,mode==='barber' && view.clerk ? [view.clerk.spot] : room.staff);
-    if (!view.route) {
-      if (!mode) return;
+    if (view.route === undefined && view.menu.length) view.route = counterPath(room,mode==='barber' && view.clerk ? [view.clerk.spot] : room.staff);
+    if (!view.route && !mode && (!view.displays?.length || trip)) return;
+    if (!view.route && mode) {
       const goal=shopAisle(view).nearest(room.staff[0]);
       if (!goal) return;
       view.route={staff:room.staff[0],path:[goal]};
@@ -490,11 +492,18 @@ export function inviteCustomer(view, people, time, sale, playerSeat = () => null
       return;
     }
     const out = { a: 0, b: Math.min(-1, start.b) };
-    const path = [start, ...(shopStairRoute(room,view.entry?.stairs,start)??[out]), ...view.route.path];
-    const item = view.menu[Math.floor(view.random() * view.menu.length)];
+    const path = [start, ...(shopStairRoute(room,view.entry?.stairs,start)??[out])];
+    const gate=path.length;
+    const only=!view.menu.length || !view.route || !trip && view.displays?.length>0 && view.visitNumber>0 && view.random()<.255;
+    const browse=browseStops(view,{a:0,b:.5},only);
+    if(only && !browse)return;
+    if(browse)browse.gate=gate;
+    if(only)path.push({a:0,b:.5});else path.push(...view.route.path);
+    const item = only?null:view.menu[Math.floor(view.random() * view.menu.length)];
     const visit = { path: [...path, ...path.slice(0,-1).reverse()], at: 1, counter: path.length - 1,
-      wait: 0, item, room, view, sale, playerSeat, step: stepCustomer };
-    if(item.model==='book'){
+      wait: 0, browse, item, room, view, sale, playerSeat, step: stepCustomer };
+    view.visitNumber++;
+    if(item?.model==='book'){
       const {a,b}=path.at(-1),[x,z]=roomPoint(room,a,b);
       visit.pickup=pickupBook(room,view.floor,{x,z});
     }
@@ -578,7 +587,7 @@ export function stepCustomer(person, dt, time, player) {
   // A fright on an ordinary shopping trip sends them back the way they came.
   if (!visit.interrupted && visit.scared) {
     visit.interrupted=true;
-    if (visit.at<=visit.counter || visit.wait>0) visit.at=visit.path.length-Math.min(visit.at,visit.counter+1);
+    if (!visit.browse?.active && (visit.at<=visit.counter || visit.wait>0)) visit.at=visit.path.length-Math.min(visit.at,visit.counter+1);
     visit.wait=0;
   }
   if (person.sitting) {
@@ -606,8 +615,9 @@ export function stepCustomer(person, dt, time, player) {
     }
     return;
   }
+  if(visit.browse?.active){browseStep(person,visit,dt);return;}
   const point = visit.path[visit.at], [x,z] = roomPoint(room, point.a, point.b);
-  if(!visit.interrupted && visit.at<visit.counter && yieldShopDoor(view,person,dt))return;
+  if(!visit.interrupted && (visit.at<visit.counter || visit.browse?.only) && yieldShopDoor(view,person,dt))return;
   if(!visit.interrupted && visit.at>visit.counter && shareDoorway(view,person,visit,dt))return;
   const dx = x - person.x, dz = z - person.z, distance = Math.hypot(dx,dz);
   const step = Math.min(distance, dt * (visit.interrupted ? 3.6 : person.look.pace));
@@ -620,7 +630,11 @@ export function stepCustomer(person, dt, time, player) {
   view.door.push(at.a + skew * at.b, at.b, next.a + skew * next.b, next.b, .29, dt);
   const lastMark = visit.at===visit.path.length-1 || visit.at===visit.chairAt;
   if (Math.hypot(x-person.x,z-person.z)>(lastMark ? .001 : .035)) return;
-  if (!visit.interrupted && visit.at === visit.counter) {
+  if(!visit.interrupted && visit.browse && visit.at===visit.browse.gate){
+    visit.browse.active=true;
+    return;
+  }
+  if (!visit.interrupted && visit.item && visit.at === visit.counter) {
     visit.wait = 3 + view.random() * 2;
     const staff = view.route.staff, [sx,sz] = roomPoint(room, staff.a, staff.b);
     person.heading = Math.atan2(sx-person.x, sz-person.z);
