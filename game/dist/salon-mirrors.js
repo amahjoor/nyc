@@ -2,7 +2,7 @@ import {ROOM_LAYER} from './gfx-common.js';
 import {fittingGlass} from './display-stock.js';
 import {stationOpening} from './salon-detail.js';
 import * as THREE from './vendor/three.module.min.js';
-import {roomPoint,roomLocal} from './room.js';
+import {roomPoint,roomLocal,CEILING} from './room.js';
 
 // One pass per visible wall covers all the reflecting openings on that
 // plane, including a full-length rear mirror in a fitted boutique.
@@ -87,6 +87,43 @@ function mirrorCrop(geometry){
   };
 }
 
+// For a small reflection, intersect the reflected ray with this room's
+// actual floor, ceiling and walls. No photographs, cubemap or scene pass.
+const glassVaryings=/* glsl */`
+  varying vec4 salonUv;
+  varying vec3 salonPoint;
+  varying vec3 salonPath;
+`;
+const glassVertex=/* glsl */`
+  vec4 salonWorld=modelMatrix*vec4(transformed,1.);
+  salonUv=salonProject*salonWorld;
+  salonPoint=salonFrame*(transformed-salonOrigin);
+  salonPath=salonFrame*reflect(salonWorld.xyz-cameraPosition,salonNormal);
+`;
+const glassFragment=/* glsl */`
+  vec3 silver=vec3(0.);
+  if(salonReady<1.){
+    vec3 stepDir=step(vec3(0.),salonPath);
+    vec3 span=salonBounds*stepDir-vec3(salonBounds.x*.5,0.,0.);
+    vec3 reach=(span-salonPoint)*(stepDir*2.-1.)/max(abs(salonPath),vec3(.0001));
+    float t=max(.0,min(reach.x,min(reach.y,reach.z)));
+    vec3 at=salonPoint+t*salonPath;
+    float wall=smoothstep(.95,1.19,at.y);
+    float face=smoothstep(.04,.37,at.y)*(1.-smoothstep(2.72,3.12,at.y));
+    float spill=1./(1.+.16*at.z*at.z);
+    vec3 paint=mix(salonPanel,salonPaint,wall);
+    vec3 trim=mix(salonFloor,vec3(.118,.092,.069),wall);
+    silver=mix(trim,paint,face)*(.27+.29*face+.42*spill);
+    silver+=vec3(.18,.21,.24)*spill+vec3(.024,.022,.014);
+  }
+  if(salonReady>.0){
+    vec3 reflection=texture2DProj(salonReflection,salonUv).rgb;
+    silver=mix(silver,reflection*vec3(.91,.95,.93)+vec3(.022,.027,.025),salonReady);
+  }
+  outgoingLight=silver;
+  #include <opaque_fragment>
+`;
+
 // Sections share a plane. Side is the direction from the wall into the room.
 export function buildRoomMirror(room,y,group,{clip,sections,rear=false,side=1,name,visible,shop=false}){
   const [planeA,planeB]=sections[0][0], points=[], indices=[];
@@ -103,17 +140,23 @@ export function buildRoomMirror(room,y,group,{clip,sections,rear=false,side=1,na
   const material=new THREE.MeshBasicMaterial({color:'#abb6b2',side:THREE.DoubleSide,fog:false});
   const texture={value:null}, project={value:new THREE.Matrix4()}, ready={value:0};
   material.customProgramCacheKey=()=>'salon-mirror-'+Boolean(clip);
+  const frame=new THREE.Matrix3().set(room.tx+(room.skew||0)*room.nx,0,room.tz+(room.skew||0)*room.nz,
+    0,1,0, -room.nx,0,-room.nz);
   material.onBeforeCompile=shader=>{
     clip?.(shader);
     shader.uniforms.salonReflection=texture;shader.uniforms.salonProject=project;shader.uniforms.salonReady=ready;
-    shader.vertexShader='varying vec4 salonUv; uniform mat4 salonProject;\n'+shader.vertexShader.replace(
-      '#include <project_vertex>','#include <project_vertex>\n salonUv=salonProject*modelMatrix*vec4(transformed,1.);');
-    shader.fragmentShader='varying vec4 salonUv; uniform sampler2D salonReflection; uniform float salonReady;\n'+
-      shader.fragmentShader.replace('#include <opaque_fragment>',`if(salonReady>.5){
-        vec3 reflection=texture2DProj(salonReflection,salonUv).rgb;
-        outgoingLight=reflection*vec3(.91,.95,.93)+vec3(.022,.027,.025);
-      }
-      #include <opaque_fragment>`);
+    shader.uniforms.salonFrame={value:frame};
+    shader.uniforms.salonNormal={value:normal};
+    shader.uniforms.salonOrigin={value:new THREE.Vector3(room.x,y,room.z)};
+    shader.uniforms.salonBounds={value:new THREE.Vector3(room.width,CEILING,room.depth)};
+    shader.uniforms.salonPaint={value:new THREE.Color(room.wall??0xe8dece)};
+    shader.uniforms.salonPanel={value:new THREE.Color(room.finish?.feature??0x4b4b46)};
+    shader.uniforms.salonFloor={value:new THREE.Color(room.floor??0xaf9d87)};
+    shader.vertexShader=glassVaryings+'uniform mat4 salonProject; uniform mat3 salonFrame; uniform vec3 salonNormal, salonOrigin;\n'+
+      shader.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\n'+glassVertex);
+    shader.fragmentShader=glassVaryings+'uniform sampler2D salonReflection; uniform float salonReady;\n'+
+      'uniform vec3 salonBounds, salonPaint, salonPanel, salonFloor;\n'+
+      shader.fragmentShader.replace('#include <opaque_fragment>',glassFragment);
   };
   const coverage=shop?streetCoverage(room,sections,geometry):null;
   const mesh=new THREE.Mesh(geometry,material);
@@ -136,15 +179,17 @@ export function buildRoomMirror(room,y,group,{clip,sections,rear=false,side=1,na
     if(behind || visible&&!visible(local) || Math.abs(eye.y-group.matrixWorld.elements[13]-y-1.6)>1.7){
       ready.value=0;return;
     }
-    let interval=32;
+    let interval=32,strength=1;
     if(street){
       const area=coverage?.(local,mesh,camera)??0;
-      if(area<(ready.value ? .007 : .012)){ready.value=0;return;}
+      strength=THREE.MathUtils.smoothstep(area,.011,.022);
+      if(!strength){ready.value=0;return;}
       interval=area>.043?62:146;
     }else if(Math.abs(local.a)>room.width/2+.5 || local.b<-.9 || local.b>room.depth+.4){
       ready.value=0;return;
     }
-    const now=performance.now();if(ready.value && now-last<interval)return;
+    const now=performance.now();
+    if(ready.value && now-last<interval){ready.value=strength;return;}
     target??=new THREE.WebGLRenderTarget(768,512,{depthBuffer:true});
     anchor.set(px,y,pz).applyMatrix4(group.matrixWorld);plane.setFromNormalAndCoplanarPoint(normal,anchor);
     camera.getWorldDirection(direction).reflect(normal);
@@ -177,7 +222,7 @@ export function buildRoomMirror(room,y,group,{clip,sections,rear=false,side=1,na
       scene.matrixWorldAutoUpdate=false;
       renderer.xr.enabled=false;renderer.shadowMap.autoUpdate=false;
       renderer.setRenderTarget(target);renderer.state.buffers.depth.setMask(true);renderer.clear();renderer.render(scene,virtual);
-      texture.value=target.texture;ready.value=1;last=now;
+      texture.value=target.texture;ready.value=strength;last=now;
     } finally {
       scene.matrixWorldAutoUpdate=update;
       renderer.setRenderTarget(previous,face,mip);
