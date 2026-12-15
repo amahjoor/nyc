@@ -516,6 +516,47 @@ test('under fire, people near a standing car get down behind the far side of it 
   }finally{calm.crowd.dispose();}
 });
 
+test('a round going past somebody puts them on the ground, and one that goes wide of them does not',()=>{
+  const look={...dress('casual',seeded(5)),height:1.76,build:1,pace:1.4};
+  // A draw that would send everybody running: nobody here gets down unless a round makes them.
+  const made=block(0,{random:()=>.9}), {crowd,player,gap,tick,run}=made;
+  try{
+    tick(.1);
+    const stand=(id,x,ahead)=>{
+      const who={id,run,s:120+ahead,way:1,lane:x,x,z:120+ahead,y:0,look,state:'walk',age:3,sample:1,shove:[0,0],phase:0,heading:0};
+      crowd.people.push(who);return who;
+    };
+    // Three people up the street. The round goes straight up it from the gun: past the first at arm's length, into
+    // the second, and nowhere near the third, who is across the pavement.
+    const grazed=stand('grazed',2.6,12), struck=stand('struck',1.8,20), wide=stand('wide',-2.4,12);
+    const fire=()=>crowd.alarm(player.x,player.z,80,.85,{kind:'shot',y:0,line:{x:0,z:1,reach:20,hit:struck}});
+    fire();
+    tick(2.5);
+    assert.equal(grazed.fear.plan,'duck');assert.equal(grazed.state,'cower');
+    assert.equal(wide.fear.plan,'bolt');assert.equal(wide.state,'flee');
+    assert.notEqual(struck.fear.plan,'duck','whoever it hit is dealt with by the wound, not by the fright of a miss');
+    const where=gap(grazed);
+    // More rounds past them keep them down. They do not get up into it.
+    for(let i=0;i<3;i++){fire();tick(1.5);}
+    assert.equal(grazed.fear.plan,'duck');assert.ok(Math.abs(gap(grazed)-where)<.2);
+    // It stops: a few seconds later they are up and away.
+    tick(6);
+    assert.equal(grazed.state,'flee');assert.ok(gap(grazed)>where+3);
+    // Somebody already running who has one go past their ear drops where they are.
+    const runner=stand('runner',1.8,9);
+    crowd.alarm(player.x,player.z,80,.85,{kind:'shot',y:0});
+    tick(2);
+    assert.equal(runner.fear.plan,'bolt');
+    crowd.alarm(player.x,player.z,80,.85,{kind:'shot',y:0,line:{x:0,z:1,reach:60,hit:null}});
+    assert.equal(runner.fear.plan,'duck');
+    // A round that stopped short of them went past nobody.
+    const beyond=stand('beyond',1.8,30);
+    crowd.alarm(player.x,player.z,80,.85,{kind:'shot',y:0,line:{x:0,z:1,reach:6,hit:null}});
+    tick(2.5);
+    assert.equal(beyond.fear.plan,'bolt');
+  }finally{crowd.dispose();}
+});
+
 test('a shopper inside stays in when shots come from the street, and a witness leaves away from the gun',()=>{
   const crowd=createCrowd({life:{crowding:()=>0,wardrobe:()=>({casual:1})},random:seeded(3)});
   const front={id:'front',points:[[0,0],[120,0]],normals:[[0,-1]],lengths:[0,120],length:120,depth:3};

@@ -493,7 +493,7 @@ body.ending-wasted #hud, body.ending-wasted #mission-panel, body.ending-wasted #
 #melee-lock { position: fixed; z-index: 3; width: 8px; height: 8px; box-sizing: border-box; border: 1.5px solid white; border-radius: 50%; box-shadow: 0 0 3px #162028; transform: translate(-50%, -50%); pointer-events: none; }
 #aim-dot{--reticle-size:24px;position:fixed;z-index:3;top:50%;left:50%;width:0;height:0;transform:translate(-50%,-50%);pointer-events:none}
 #aim-dot.focused{--reticle-size:16px}
-#aim-dot.hit{transform:translate(-50%,-50%) rotate(45deg)}#aim-dot.kill{--reticle-ink:#ee4b4f}
+#aim-dot.hit{transform:translate(-50%,-50%) rotate(45deg)}#aim-dot.kill{--reticle-ink:#ee4b4f}#aim-dot.down{--reticle-ink:#f2c14e}
 #aim-dot::before,#aim-dot::after{content:"";position:absolute;top:50%;left:50%;width:var(--reticle-size);height:1px;background:linear-gradient(to right,var(--reticle-ink,#fff) 0 4px,transparent 4px calc(100% - 4px),var(--reticle-ink,#fff) calc(100% - 4px));filter:drop-shadow(0 0 1px #16191c);transform:translate(-50%,-50%)}
 #aim-dot::after{transform:translate(-50%,-50%) rotate(90deg)}
 #weapon-status{color:var(--paper);font-size:12px;font-weight:700;letter-spacing:.05em;font-variant-numeric:tabular-nums;text-shadow:0 1px 4px #000,0 0 8px #000}

@@ -1492,8 +1492,21 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
     }
     if (now < fear.act) return;
     fear.stage = 'act';
-    setPlan(person, choosePlan(person,fear.kind,Math.hypot(fear.x-person.x,fear.z-person.z),
+    setPlan(person, fear.pin ? 'duck' : choosePlan(person,fear.kind,Math.hypot(fear.x-person.x,fear.z-person.z),
       {aimed:fear.aimed,raised:fear.raised,hearsay:fear.hearsay,chance:random()}));
+    if (fear.pin && fear.plan==='duck') fear.patience = 2+2.5*random();
+    fear.pin = false;
+  }
+  // A round has gone past somebody close enough to hear it go. Nobody runs through that: they get down, where
+  // they are or behind whatever is nearest, and stay down for some seconds after the last of it.
+  function pin(person) {
+    const fear = person.fear, now = walkingTime;
+    if (!fear || person.reaction || person.state==='down' || person.grappled) return;
+    fear.jolt = now;
+    if (fear.stage!=='act') { fear.pin = true; return; }
+    if (fear.plan==='duck' || fear.plan==='cover' || fear.plan==='kneel' || person.held) return;
+    setPlan(person,'duck');
+    if (fear.plan==='duck') fear.patience = 2+2.5*random();
   }
   // A few times a second: the frightened hear that it is not over, and the others see who is running.
   function sense(person) {
@@ -2883,8 +2896,15 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
      * make it out with a clear `sight`, take fright in their own time (street-threat.js); it returns how many it was
      * news to. A gun is asked about again every moment it stays out, so each call is one more glance at it.
      */
-    alarm(x, z, reach = 9, run = .6, { angle = null, y, sight, bystanders = [], time = 0, kind = null, raised = false } = {}) {
+    alarm(x, z, reach = 9, run = .6, { angle = null, y, sight, bystanders = [], time = 0, kind = null, raised = false, line = null } = {}) {
       kind ??= angle!==null ? 'gun' : reach>=40 ? 'shot' : reach>=12 ? 'crash' : 'fight';
+      // `line` is the way a round went, from (x, z): {x, z} a unit direction over the ground, `reach` how far it got
+      // and `hit` whoever it struck. It passed close to anybody within arm's length of that line.
+      const whizzed = actor => {
+        if (!line || actor===line.hit) return false;
+        const px = actor.x-x, pz = actor.z-z, along = px*line.x+pz*line.z;
+        return along > 1.5 && along < line.reach && Math.abs(px*line.z-pz*line.x) < 1.3;
+      };
       const danger = dangerAt(kind,x,z,{y,angle,raised}), seen = kind==='gun';
       const onLevel = actor => !Number.isFinite(y) || trafficAtHeight(actor,y);
       const glimpsed = (actor,d,dx,dz,aimed) => {
@@ -2928,6 +2948,7 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
           if (!glimpsed(person,d,dx,dz,aimed)) continue;
         }
         if (frighten(person,danger,d,{aimed})) count++;
+        if (whizzed(person)) pin(person);
       }
       for (const actor of bystanders) {
         if (actor.absentUntil>time || actor.downUntil>time) continue;

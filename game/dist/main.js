@@ -1949,7 +1949,7 @@ function fireFromView(){
 // little over half of each kick comes back by itself (`settle`), and the rest is the shooter's to pull down.
 const gunFeel={heat:0,kickPitch:0,kickYaw:0,settle:0};
 // A hit on somebody turns the reticle for a moment; a kill turns it red.
-const hitMark={until:0,kill:false,pending:null,confirmBy:0};
+const hitMark={until:0,kill:false,down:false,pending:null,confirmBy:0};
 /** How far a shot may stray from where the pistol points, in radians: least when aimed and still, most from the hip at a run. */
 function gunSpread(){
   const p=sim.player,aimed=focusedAim(),moving=Math.min(1,Math.hypot(p.velocityX||0,p.velocityZ||0)/6);
@@ -2087,16 +2087,20 @@ function shotFired(event) {
   if(result.actor?.sceneId && onlineCity?.replica){
     onlineLobby.contact(['shot',result.actor.sceneId,ray.x,ray.z,zone]);
     hitMark.pending=result.actor;hitMark.confirmBy=sim.elapsed+1;
-    hitMark.kill=false;hitMark.until=sim.elapsed+.12;
+    hitMark.kill=false;hitMark.down=false;hitMark.until=sim.elapsed+.12;
   }else if(result.actor){
     const actor=result.actor, dead=applyNpcShot(actor,ray,zone,result.view,result.part);
     if(!result.officer)sim.offence(dead?'killing':'assault',{x:actor.x,y:actor.y,z:actor.z,
       message:dead?'You shot somebody dead.':'You shot somebody.'});
     if(!dead)audio.cry(actor);
-    hitMark.pending=null;hitMark.kill=dead;hitMark.until=sim.elapsed+(dead?.32:.12);
+    // Hit, put out of the fight, or killed: the reticle says which.
+    const downed=!dead && Boolean(actor.state==='down' || actor.reaction?.fall || actor.downUntil>sim.elapsed);
+    hitMark.pending=null;hitMark.kill=dead;hitMark.down=downed;hitMark.until=sim.elapsed+(dead?.32:downed?.24:.12);
   }
   // A shot carries the length of the block: everybody in earshot starts, and most of them run. Drivers hear it too.
-  alarmStreet({...event,y:sim.player.y},80,.85,{kind:'shot'});
+  // A round that passes close to somebody without hitting them puts them on the ground (crowd.js).
+  const flat=Math.hypot(ray.x,ray.z);
+  alarmStreet({...event,y:sim.player.y},80,.85,{kind:'shot',line:flat>.5 ? {x:ray.x/flat,z:ray.z/flat,reach:result.distance*flat,hit:result.actor} : null});
   if(!sim.room)sim.noteGunfire(event.x,event.z,sim.player.y);
   sim.offence('gunfire',{x:event.x,y:sim.player.y,z:event.z,message:'Gunfire was reported.'});
 }
@@ -2150,6 +2154,7 @@ function updateWeaponHUD(){
   }
   $('aim-dot').classList.toggle('hit',sim.elapsed<hitMark.until);
   $('aim-dot').classList.toggle('kill',sim.elapsed<hitMark.until&&hitMark.kill);
+  $('aim-dot').classList.toggle('down',sim.elapsed<hitMark.until&&Boolean(hitMark.down)&&!hitMark.kill);
   const ammo=$('weapon-status');
   ammo.hidden=!controls;
   if(controls){
