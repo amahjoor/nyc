@@ -34,7 +34,30 @@ float stock=vCoach.w;
 vec3 tube=vec3(1.,.986,.95);
 float shade=1.;
 float shine=.08;
-if(stock>6.5){
+if(stock>7.5){
+  // The uprights, roof structure and cable banks are stationary in
+  // platform coordinates. The same finishes continue into the bore.
+  vec2 uv=vec2(p.z+n.z*p.x,p.y+n.y*p.x);
+  vec4 dust=texture2D(uNycNoise,uv*.56);
+  vec4 grain=texture2D(uNycNoise,uv*vec2(2.16,.58));
+  float grime=(dust.r-.5)*.59+(dust.g-.5)*.27+(grain.b-.5)*.31;
+  float edge=1.-smoothstep(.0,.6,y);
+  shade=.96+grime*.56-.19*edge;
+  if(stock>9.5){
+    metalnessFactor=.59;
+    roughnessFactor=.426+.16*(grain.b-.5);
+    vec3 rolled=vec3(.073,.081,.095)+tube*.27*smoothstep(-.35,.956,bounce.y);
+    rolled+=tube*.22*smoothstep(.79,.94,bounce.y);
+    totalEmissiveRadiance+=diffuseColor.rgb*rolled*(.51+.88*fresnel);
+  }else if(stock>8.5){
+    roughnessFactor=.91;
+    diffuseColor.rgb*=.83+grime*.67+dust.a*.18;
+  }else{
+    roughnessFactor=.49+.15*grime;
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.207,.085,.041),.38*smoothstep(.755,.87,dust.g)*grain.a);
+    totalEmissiveRadiance+=diffuseColor.rgb*(.036+.122*fresnel+.096*smoothstep(.62,.927,bounce.y));
+  }
+}else if(stock>6.5){
   // Slight brightness variation through the strip light diffusers.
   float ribs=texture2D(uNycNoise,vec2(p.z*.21,p.x*3.)).a;
   totalEmissiveRadiance+=diffuseColor.rgb*(2.92+.18*ribs);

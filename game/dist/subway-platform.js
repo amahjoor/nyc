@@ -1,6 +1,7 @@
 import * as THREE from './vendor/three.module.min.js';
 import {stationLamps,SUBWAY_LAYER} from './subway-light.js';
 import {subwayContacts} from './subway-contacts.js';
+import {fitStationBays,COLUMN_BAYS} from './subway-bays.js';
 import {stationTilework} from './subway-tilework.js';
 import {subwayFinish} from './subway-finish.js';
 import {carPrints} from './subway-print.js';
@@ -39,7 +40,8 @@ export function createPlatformView(scene,platformLines=new Map(),platforms) {
     batches.clear();
   }
   function plaque(parent,x,y,z,w,h,rotation,copies=[]){
-    const canvas=document.createElement('canvas');canvas.width=1024;canvas.height=Math.max(80,Math.round(1024*h/w));
+    const canvas=document.createElement('canvas');
+    canvas.width=w<.6?256:1024;canvas.height=Math.max(80,Math.round(canvas.width*h/w));
     const ctx=canvas.getContext('2d'), tex=new THREE.CanvasTexture(canvas);tex.colorSpace=THREE.SRGBColorSpace;
     const mesh=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({map:tex}));
     mesh.position.set(x,y,z);mesh.rotation.y=rotation;parent.add(mesh);labels.push(mesh);
@@ -114,16 +116,13 @@ export function createPlatformView(scene,platformLines=new Map(),platforms) {
   box(outside,0x777e72,.5,3.55,18,6.4,.19,29);
   box(outside,0x728a80,3.45,.77,21,.09,1.55,39);
   for(const x of [-8.3,4.6])box(cutWalls,0x76766d,x,2.7,14,.36,8,111);
-  for(let z=4;z<=40;z+=6){
-    box(station,iron,2.75,1.85,z,.13,3.7,.31);
-    for(const dz of [-.16,.16])box(station,iron,2.75,1.85,z+dz,.34,3.7,.055);
-    box(station,iron,2.75,3.52,z,.50,.17,.53);
-    box(station,iron,2.75,.14,z,.44,.28,.45);
-    box(cutCover,iron,-1.95,3.72,z,10.7,.26,.24);
+  for(const z of COLUMN_BAYS){
     box(vault,0x9fa8a8,2.75,2.16,z,.36,4.32,.38);
     box(vault,steel,-.45,4.5,z,.06,2.1,.06);
-    box(station,steel,-.45,3.43,z,.31,.16,2.36);
-    for(const x of [-.54,-.36])box(station,0xfff6dd,x,3.33,z,.06,.035,2.22,false);
+    for(const parent of [vault,outside]){
+      box(parent,steel,-.45,3.43,z,.31,.16,2.36);
+      for(const x of [-.54,-.36])box(parent,0xfff6dd,x,3.33,z,.06,.035,2.22,false);
+    }
   }
   const fittings=subwayFinish(lamps);
   fitSubwaySeats(station,train,fittings);
@@ -149,6 +148,13 @@ export function createPlatformView(scene,platformLines=new Map(),platforms) {
   }
   ceramic.face(hall,'Fare hall floor',0,0,-9,3.66,10,null);
   for(const side of [-1,1])ceramic.face(hall,'Fare hall wainscot',side*1.802,1.71,-9,10,3.42,-side*Math.PI/2);
+  // Close both returns of the stairwell where it meets the wider floor.
+  // Keep the full 3.64 m opening and the adjacent track unobstructed.
+  for(const side of [-1,1]){
+    box(underground,tile,side*2.666,1.88,1.613,1.68,3.98,.44);
+    ceramic.face(underground,'Tiled staircase return',side*2.666,1.89,1.84,1.68,3.78,0);
+  }
+  box(underground,cream,0,3.692,1.667,3.72,.57,.363);
   box(hall,tile,0,3.05,-13.98,3.74,.98,.12);
   for(const x of [-1.89,1.89])box(hall,cream,x,1.65,-9,.17,3.6,10);
 
@@ -176,10 +182,10 @@ export function createPlatformView(scene,platformLines=new Map(),platforms) {
   }
   const tabletGroup=new THREE.Group(); underground.add(tabletGroup);
   const mosaicTablet=plaque(tabletGroup,3.43,2.10,14,3.83,.79,-Math.PI/2,[[3.43,2.10,30,-Math.PI/2]]);
-  const columns=[4,10,16,22,28,34,40];
-  const columnNames=plaque(station,2.75,1.67,3.78,.68,.29,Math.PI,columns.flatMap(z=>[
-    [2.75,1.67,z+.22,0],...(z===4?[]:[[2.75,1.67,z-.22,Math.PI]])]));
-  for(const z of columns)box(station,black,2.75,1.67,z,.70,.31,.42);
+  const columnFaces=COLUMN_BAYS.flatMap(z=>[
+    [2.75,1.66,z+.229,0],[2.75,1.66,z-.229,Math.PI],[2.49,1.66,z,-Math.PI/2]]);
+  const [[columnX,columnY,columnZ,face],...copies]=columnFaces;
+  const columnNames=plaque(station,columnX,columnY,columnZ,.436,.319,face,copies);
   const departureBoard=plaque(station,-1.30,2.97,15.93,3.18,.62,Math.PI,[[-1.30,2.97,16.07,0]]);
   box(station,black,-1.30,2.97,16,3.21,.65,.13);
   for(const x of [-2.54,-.06])box(station,steel,x,3.50,16,.035,.46,.035);
@@ -206,11 +212,11 @@ export function createPlatformView(scene,platformLines=new Map(),platforms) {
   for(const side of [-1,1]){
     box(movingWalls,0x393b39,TRAIN_X+side*2.3,1.05,12,.30,4.8,88);
     for(let z=-30;z<56;z+=4){
-      box(movingWalls,0x535550,TRAIN_X+side*2.07,1.0,z,.24,4.5,.31);
       box(movingWalls,0xd9bb82,TRAIN_X+side*1.92,1.45,z,.045,.15,.39,false);
       box(openSides,0x717971,TRAIN_X+side*4.4,1.4,z,.2,4,.2);
     }
   }
+  fitStationBays({station,cutCover,underground,movingWalls,material:fittings});
   const passageMesh=new THREE.Mesh(new THREE.BufferGeometry(),[
     material(0x787976),material(0xc7c7b8),material(0x838880),material(0xffefd0,false),
     material(0x546161),material(0x375955)]);

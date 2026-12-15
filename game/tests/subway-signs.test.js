@@ -184,3 +184,39 @@ test('the tiled platform meets the feet, turns with the station and changes glaz
   view.dispose();
   assert.equal(disposed, 2);
 });
+
+test('repeating station bays share fittings, leave clearance for the car and keep their signs outside the iron', t => {
+  const old = globalThis.document;
+  globalThis.document = { createElement: recordingCanvas };
+  t.after(() => { if (old) globalThis.document = old; else delete globalThis.document; });
+  const subway = createSubway(data), view = subway.preview(new THREE.Scene());
+  const stop='R22', station=subway.table.stationAt(stop);
+  view.preview({ ...station,station,stop,kind:0,open:false,y:0,angle:0 },subway.table.platforms[stop],()=>0);
+  const columns = view.station.getObjectByName('Bolted platform columns');
+  const cables = view.station.getObjectByName('Trackside cable trays');
+  const bore = view.root.getObjectByName('Continuous tunnel cable banks');
+  const lamps = view.station.getObjectByName('Parallel fluorescent runs');
+  assert.equal(columns.count, 7);
+  assert.equal(lamps.count, 13);
+  assert.equal(cables.geometry, bore.geometry);
+  assert.equal(lamps.material, columns.material);
+  assert.equal(columns.material, cables.material);
+  const matrix = new THREE.Matrix4();
+  bore.geometry.computeBoundingBox();
+  for (let i=0;i<bore.count;i++) {
+    bore.getMatrixAt(i,matrix);
+    const bounds = bore.geometry.boundingBox.clone().applyMatrix4(matrix);
+    assert.ok(bounds.min.x > -5.05+1.58 || bounds.max.x < -5.05-1.58);
+  }
+  const labels = view.station.children.filter(m=>m.material?.map?.image.words?.includes('Prince St') && m.position.y===1.66);
+  assert.equal(labels.length, 21);
+  columns.geometry.computeBoundingBox();
+  for (const m of labels) {
+    const toZ = Math.abs(m.position.z-4-6*Math.round((m.position.z-4)/6));
+    assert.ok(toZ>.225 || 2.75-m.position.x>.255);
+  }
+  let disposed=0;
+  bore.geometry.addEventListener('dispose',()=>disposed++);
+  view.dispose();
+  assert.equal(disposed,1);
+});
