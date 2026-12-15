@@ -1029,6 +1029,41 @@ test('a listener keeps watching the speaker as eyes lead the turn, and orbiting 
   assert.ok(Math.abs(look(10,null,0).yaw)<.146);
 });
 
+test('camera changes keep the current stance and release the automatic head turn in first person',async()=>{
+  const d=outfit({});
+  await human.ready(d.wear);
+  const body=human.build(d),{rig}=body;
+  rig.hipClearance=hipClearance(body);
+  const p={angle:0,x:1,y:0,z:2,speed:0};
+  const joints=['hand_l','hand_r','foot_l','foot_r','Head'].map(name=>rig.index.get(name));
+  const attend=createPlayerAttention();
+  function frame(t,dt,first){
+    const pose=streetStance(rig,fitPose(motion,rig,motion.sample('idle',t)),t,0);
+    attend(dt,p,rig,pose,[],null,.86,false,first);
+    const chain=limbFit(rig,pose);
+    return joints.map(i=>chain.frame(i));
+  }
+  function yaw(pose){
+    const {q}=pose.at(-1);
+    const [x,,z]=qrot(qmul(q,qinv(rig.bind[joints.at(-1)].q)),[0,0,1]);
+    return Math.atan2(x,z);
+  }
+  for(let n=1;n<=260;n++){
+    const at=n/60,first=n>222;
+    const pose=frame(at,1/60,first);
+    if(n===90 || n===222 || n===247){
+      const changed=frame(at,0,!first);
+      for(let i=0;i<joints.length;i++){
+        assert.ok(changed[i].p.distanceTo(pose[i].p)<.00001);
+        assert.deepEqual(changed[i].q,pose[i].q);
+      }
+    }
+    if(n===222)assert.ok(yaw(pose)>.35);
+    if(n===260)assert.ok(Math.abs(yaw(pose))<.15);
+  }
+});
+
+
 test('after a run the player catches their breath, shifts weight on planted feet and rests a hand against the fitted coat',async()=>{
   for(const build of [{},{height:1.53,sex:.94,weight:.87,arms:-.92},{height:2.02,weight:.79}]){
     const d=outfit(build);

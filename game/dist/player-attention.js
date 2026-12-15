@@ -40,7 +40,7 @@ function lookAt(o,p,height){
 export function createPlayerAttention(){
   const expressions=createExpressions();
   let state;
-  return function attend(dt,p,rig,pose,nearby,partner,look,carrying){
+  return function attend(dt,p,rig,pose,nearby,partner,look,carrying,firstPerson=false){
     if(!p){state=null;return null;}
     dt=Math.min(.1,Math.max(0,dt));
     if(!state || state.rig!==rig || Math.hypot(p.x-state.x,p.z-state.z)>2){
@@ -55,7 +55,7 @@ export function createPlayerAttention(){
     const available=1-smooth((speed-1.62)/2.33);
     const glimpse=.5+.5*Math.sin(.95*t-1.421);
     const nod=.5+.5*Math.cos(t*1.827);
-    if(!partner && !a.target && t>=a.next && available>.16){
+    if(!firstPerson && !partner && !a.target && t>=a.next && available>.16){
       a.target=notice(p,nearby,t<a.repeat?a.last:null);
       a.until=t+(1-moving)*.43+.576+.245*nod;
       a.next=t+.18;
@@ -80,6 +80,10 @@ export function createPlayerAttention(){
       yaw+=pass*(a.pass.side*.671-yaw);
       pitch+=.021*pass;
     }
+    // Changing lenses must not restart a breath, drop a hand from a hip,
+    // or straighten an arm during a pass. Leave gaze to the player at
+    // eye level and let any previous head turn settle over time.
+    if(firstPerson){yaw=0;pitch=0;}
     const chase=(v,to,rate,cap)=>v+limit((to-v)*(1-Math.exp(-dt*rate)),dt*cap);
     // The torso trails the neck. The eyes cover the remaining angle
     // during acquisition and return to centre as the head catches up.

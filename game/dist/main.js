@@ -2337,7 +2337,7 @@ function showPlayer(dt,p,floor,eyeView,riding) {
   const walking=natural && striding && !animator.jump && !p.standing;
   footwork(playerBody.rig,playerFitted,walking?p:null,animator.strideCycle,dt);
   const listening=interaction?.speaker;
-  const looking=walking && !eyeView && !p.move && !sim.ending && !fitting &&
+  const looking=walking && !p.move && !sim.ending && !fitting &&
     !phone?.open && !phoneHand?.amount && !sim.shopping.payment && !pizzaShift?.gesture &&
     !(lift>0) && (!interaction?.open || listening);
   let nearby;
@@ -2347,7 +2347,7 @@ function showPlayer(dt,p,floor,eyeView,riding) {
       (sim.nearbyPeople?.(p,3.5)||[]).filter(o=>!o.visit && !o.vehicleSeat);
   }
   const attention=attend(dt,looking?p:null,playerBody.rig,playerFitted,nearby,
-    listening,angleDifference(yaw,p.angle),Boolean(carry));
+    listening,angleDifference(yaw,p.angle),Boolean(carry),eyeView);
   playerBody.setExpression(attention?.expression||0);
   if(pickup?.active && p.grounded && !ending){
     const sin=Math.sin(p.angle),cos=Math.cos(p.angle);
