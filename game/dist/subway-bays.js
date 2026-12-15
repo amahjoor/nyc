@@ -10,7 +10,7 @@ const iron=0x365f52,green=0x48725f,edge=0x5a826e,shade=0x21392f;
 const black=0x1b201f,sheath=0x30332f;
 export const COLUMN_BAYS=[4,10,16,22,28,34,40];
 
-function repeat(parent,name,material,layout,copies){
+export function stationBatch(parent,name,material,layout,copies){
   const g=layout.isBufferGeometry?layout:layout.geometry();
   const mesh=new THREE.InstancedMesh(g,material,copies.length);
   mesh.name=name;
@@ -142,7 +142,7 @@ function signalLamps(){
 const stations=(n,first,step)=>Array.from({length:n},(_,i)=>[0,first+i*step]);
 
 export function fitStationBays({station,cutCover,underground,movingWalls,material}){
-  const add=(parent,label,batch,poses)=>repeat(parent,label,material,batch,poses);
+  const add=(parent,label,batch,poses)=>stationBatch(parent,label,material,batch,poses);
   const bays=COLUMN_BAYS.map(z=>[0,z]);
   add(station,'Bolted platform columns',column(),COLUMN_BAYS.map(z=>[2.75,z]));
   add(cutCover,'Riveted cross girders',crossbeam(),bays);

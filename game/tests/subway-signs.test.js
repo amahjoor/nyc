@@ -291,3 +291,38 @@ test('the last elevated step clears the deck and both stair meshes land on the w
   assert.ok(tile.geometry.attributes.plinth.array.some(y=>y>2));
   view.dispose();
 });
+
+test('elevated stations reuse one canopy with clearances for the rail car and change infill at Astoria',t=>{
+  const old=globalThis.document;
+  globalThis.document={createElement:recordingCanvas};
+  t.after(()=>{if(old)globalThis.document=old;else delete globalThis.document;});
+  const net=createSubway(data),view=net.preview(new THREE.Scene());
+  const arrive=stop=>view.preview({station:net.table.stationAt(stop),stop,x:0,y:8,z:0,
+    angle:.49,kind:0,open:true},net.table.platforms[stop],()=>8);
+  arrive('R04');
+  const get=name=>view.station.getObjectByName(name);
+  const wood=get('Astoria timber ceiling'),steel=get('Ribbed steel ceiling');
+  const frames=get('Back screen frames'),glass=get('Platform wind screens');
+  const supports=get('Canopy cantilevers'),infill=get('Painted screen infill');
+  assert.ok(wood.visible && !steel.visible && !infill.visible);
+  assert.equal(glass.count,frames.count);
+  assert.equal(supports.count,get('Bolted platform columns').count);
+  assert.ok(glass.material.transparent && !glass.material.depthWrite);
+  const matrix=new THREE.Matrix4();
+  for(const mesh of [wood,steel,frames,glass,supports,infill,get('Platform eaves and strip lights'),get('Platform end rails')]){
+    mesh.geometry.computeBoundingBox();
+    for(let i=0;i<mesh.count;i++){
+      mesh.getMatrixAt(i,matrix);
+      const box=mesh.geometry.boundingBox.clone().applyMatrix4(matrix);
+      assert.ok(box.min.x>-3.42,mesh.name);
+    }
+  }
+  arrive('R09');
+  assert.ok(!wood.visible && steel.visible && infill.visible);
+  arrive('R22');
+  assert.ok(!wood.parent.visible);
+  arrive('R08');
+  assert.ok(wood.parent.visible && wood.visible && !steel.visible);
+  assert.equal(get('Astoria timber ceiling'),wood);
+  view.dispose();
+});

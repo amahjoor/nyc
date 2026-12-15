@@ -5,6 +5,7 @@ import {fitStationBays,COLUMN_BAYS} from './subway-bays.js';
 import {stationTilework} from './subway-tilework.js';
 import {subwayFinish} from './subway-finish.js';
 import {carPrints} from './subway-print.js';
+import {openPlatform} from './subway-outside.js';
 import {concourse} from './subway-concourse.js';
 import {fareControl} from './subway-turnstile.js';
 import {fitCars,openDoors} from './subway-car.js';
@@ -118,16 +119,12 @@ export function createPlatformView(scene,platformLines=new Map(),platforms) {
   box(underground,0x435454,3.46,.16,21,.034,.32,39.8);
   box(cutCover,0xdbcfac,3.452,3.04,21,.047,.071,39.8);
   box(underground,0x44423c,-7.4,1.2,17,.36,5.1,77);
-  box(outside,0x777e72,.5,3.55,18,6.4,.19,29);
-  box(outside,0x728a80,3.45,.77,21,.09,1.55,39);
   for(const x of [-8.3,4.6])box(cutWalls,0x76766d,x,2.7,14,.36,8,111);
   for(const z of COLUMN_BAYS){
     box(vault,0x9fa8a8,2.75,2.16,z,.36,4.32,.38);
     box(vault,steel,-.45,4.5,z,.06,2.1,.06);
-    for(const parent of [vault,outside]){
-      box(parent,steel,-.45,3.43,z,.31,.16,2.36);
-      for(const x of [-.54,-.36])box(parent,0xfff6dd,x,3.33,z,.06,.035,2.22,false);
-    }
+    box(vault,steel,-.45,3.43,z,.31,.16,2.36);
+    for(const x of [-.54,-.36])box(vault,0xfff6dd,x,3.33,z,.06,.035,2.22,false);
   }
   const fittings=subwayFinish(lamps);
   fitSubwaySeats(station,train,fittings);
@@ -173,6 +170,7 @@ export function createPlatformView(scene,platformLines=new Map(),platforms) {
   const glazing=lamps.apply(new THREE.MeshStandardMaterial({color:0xc1d4cf,transparent:true,opacity:.17,
     depthWrite:false,roughness:.18,side:THREE.DoubleSide}));
   glazing.forceSinglePass=true;
+  const setCanopy=openPlatform(outside,stairUp,fittings,glazing);
   fitCars(train,leaves,fittings,glazing);
   const printed=carPrints(train,platforms);
   // Close the tunnel beyond the lit station so an underground sightline ends in darkness.
@@ -258,6 +256,7 @@ export function createPlatformView(scene,platformLines=new Map(),platforms) {
       // stations retain the black enamel identity boards, including open air.
       const stop=running && travel>.5 ? service.pattern.stops[j.index+1] : j.stop ?? stationFrame.portal.stop;
       ceramic.palette(stop,stationFrame.open);
+      if(stationFrame.open)setCanopy(stop);
       vault.visible=['Q03','Q04','Q05'].includes(stop);cutCover.visible=!vault.visible;
       tabletGroup.visible=['R21','R22','R23','R26'].includes(stop);
       if(tabletGroup.visible)mosaicTablet(display.name,{mosaic:true});

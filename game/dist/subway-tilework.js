@@ -53,6 +53,11 @@ const glaze=/* glsl */`
     float polish=1.-smoothstep(.76,2.52,abs(border+.32));
     float spill=1.-smoothstep(.15,.71,side);
     ao=mix(.41,1.,smoothstep(.0,.245,side))*(1.-spill*(.06+.22*grit.r));
+    // Roof shade softens toward the tracks and both open ends.
+    if(!covered){
+      float canopy=min(min(p.z-2.,40.7-p.z),p.x+3.06);
+      ao*=1.-.31*smoothstep(-.05,1.8,canopy);
+    }
     rough=.58+.11*paint+.21*(wear-.5)-.095*polish;
     float lampX=p.x-eye.x*(3.33/max(eye.y,.06));
     float nearTube=hall?abs(lampX):min(abs(lampX+.45),abs(lampX+2.36));
