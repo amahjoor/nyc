@@ -42,16 +42,21 @@ function writer() {
   return { positions, normals, tri, quad, box };
 }
 
-function rim(out, part, { groundAt, surfacesAt }) {
+function* rim(out, part, { groundAt, surfacesAt }) {
   const foot = part.subtype === 'pedestrian bridge';
   const slab = foot ? DECK.footSlab : DECK.slab, height = foot ? DECK.rail : DECK.parapet, width = foot ? DECK.railWidth : DECK.parapetWidth;
   // The fill of an approach is held by walls for as long as walls are built.
   const V = part.vertices, skirt = part.approach ? DECK.embankment : DECK.skirt;
-  for (const { a, b, c } of part.triangles) out.tri([c.x, c.y - slab, c.z], [b.x, b.y - slab, b.z], [a.x, a.y - slab, a.z]);
+  let count = 0;
+  for (const { a, b, c } of part.triangles) {
+    if (++count % 512 === 0) yield;
+    out.tri([c.x, c.y - slab, c.z], [b.x, b.y - slab, b.z], [a.x, a.y - slab, a.z]);
+  }
   const ground = (x, z) => { const g = groundAt?.(x, z); return Number.isFinite(g) ? g : NaN; };
   const meeting = new Map();
   let metres = 0;
   for (const edge of part.edges) {
+    if (++count % 96 === 0) yield;
     const p = V[edge.i], q = V[edge.j], mx = (p.x + q.x) / 2, mz = (p.z + q.z) / 2, y = (p.y + q.y) / 2;
     let open = false;
     for (const reach of [.6, 1.6]) {
@@ -75,6 +80,7 @@ function rim(out, part, { groundAt, surfacesAt }) {
     return [p.x + nx * scale, p.z + nz * scale];
   };
   for (const edge of part.edges) {
+    if (++count % 96 === 0) yield;
     const p = V[edge.i], q = V[edge.j];
     if (edge.open) {
       out.quad([p.x, p.y - slab, p.z], [q.x, q.y - slab, q.z], [q.x, q.y, q.z], [p.x, p.y, p.z]);
@@ -96,9 +102,11 @@ function rim(out, part, { groundAt, surfacesAt }) {
   return metres;
 }
 
-function carriageways(roads) {
+function* carriageways(roads) {
   const size = 24, grid = new Map();
+  let count = 0;
   for (const road of roads) {
+    if (++count % 256 === 0) yield;
     if (!road || road.kind === 'tunnel' || road.kind === 'bridge' || !Array.isArray(road.points) || Math.max(road.fromLevel ?? GRADE, road.toLevel ?? GRADE) > GRADE) continue;
     const reach = (road.width || 8) / 2 + .7;
     for (let i = 1; i < road.points.length; i++) {
@@ -139,13 +147,14 @@ function along(road, period, run, visit) {
  * @param {object[]} parts decks as prepared by transport-surfaces.js
  * @param {object} context street centrelines, the ground and water beneath, and the deck queries
  */
-export function buildDeckStructure(parts, { roads = [], groundAt = null, waterAt = null, surfacesAt, deckFor, partOf = () => null }) {
+export function* buildDeckStructure(parts, { roads = [], groundAt = null, waterAt = null, surfacesAt, deckFor, partOf = () => null }) {
   const out = writer(), marks = { positions: [], normals: [], colors: [] };
   let parapetMetres = 0, piers = 0;
-  for (const part of parts) parapetMetres += rim(out, part, { groundAt, surfacesAt });
-  const carried = roads.filter(elevatedRoad), inCarriageway = carriageways(roads), columns = [];
+  for (const part of parts) parapetMetres += yield* rim(out, part, { groundAt, surfacesAt });
+  const carried = roads.filter(elevatedRoad), inCarriageway = yield* carriageways(roads), columns = [];
   const ground = (x, z) => { const g = groundAt?.(x, z); return Number.isFinite(g) ? g : NaN; };
   for (const road of carried) {
+    yield;
     const at = measure(road), total = at.at(-1);
     if (!(total > 1)) continue;
     const from = road.fromLevel ?? GRADE, to = road.toLevel ?? GRADE, width = road.width || 7, half = width / 2;
@@ -206,10 +215,14 @@ export function buildDeckStructure(parts, { roads = [], groundAt = null, waterAt
       out.box(x + px * mid, z + pz * mid, px, pz, (high - low) / 2 + reach, DECK.capHalf, soffit - DECK.capDepth, soffit + .05);
     });
   }
+  yield;
   const structure = new THREE.BufferGeometry();
   structure.setAttribute('position', new THREE.Float32BufferAttribute(out.positions, 3));
+  yield;
   structure.setAttribute('normal', new THREE.Float32BufferAttribute(out.normals, 3));
+  yield;
   if (out.positions.length) structure.computeBoundingSphere();
+  yield;
   const paint = new THREE.BufferGeometry();
   paint.setAttribute('position', new THREE.Float32BufferAttribute(marks.positions, 3));
   paint.setAttribute('normal', new THREE.Float32BufferAttribute(marks.normals, 3));

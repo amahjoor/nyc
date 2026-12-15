@@ -4157,7 +4157,7 @@ function frame(now) {
   centralPark?.update(sim.player,{overview:cityView||!started,eye:camera.position});
   (statue||=createStatueOfLiberty({scene,heightAt:terrainHeight})).update(camera.position);
   streetDetail?.setLocalOrthophoto(ground.localOrthophoto);
-  streetDetail?.update(sim.player,{overview:cityView||!started||aloft});
+  streetDetail?.update(sim.player,{overview:cityView||!started||aloft,urgent:traveling||shotIsHigh()});
   // During the flight prepareAt owns the destination cells. Selecting
   // the departing block again here would cancel the new curb survey.
   if(!traveling)streetscape?.update(sim.player,{overview:cityView||!started||aloft});
@@ -5383,7 +5383,7 @@ async function boot() {
     streetManifest=surfaces;startStreetscape(surfaces);
     navigation?.refreshPresets();
     // The mapped street module now supplies bridge decks only.
-    streetDetail=createStreetDetail(surfaces,{scene,orthophoto:ground.orthophoto,heightAt:groundHeight,drape:false,roadsFor:focus=>roadStream.loadAround(focus,1100),waterAt:(x,z)=>landscape?.waterAt(x,z),onChange:()=>{laneSurfaceRevision++;sim?.regroundTraffic();},onStatus:status=>{
+    streetDetail=createStreetDetail(surfaces,{scene,orthophoto:ground.orthophoto,heightAt:groundHeight,drape:false,staged:true,roadsFor:focus=>roadStream.loadAround(focus,1100),waterAt:(x,z)=>landscape?.waterAt(x,z),onChange:()=>{laneSurfaceRevision++;sim?.regroundTraffic();},onStatus:status=>{
       $('street-detail-status').textContent=status.covered&&status.failures>0
         ?'Some mapped street surfaces are unavailable here. Aerial imagery remains available; street surfaces will retry.' :'';
     }});

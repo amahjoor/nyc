@@ -238,9 +238,9 @@ export function solveDeck(feature) {
   return { X, Z, Y, triangles, boundary };
 }
 
-function prepareFeature(feature, survey = solveDeck(feature)) {
+function* prepareFeature(feature, survey = solveDeck(feature)) {
   if (!survey) return null;
-  const part = finishPart({ id: feature.id, sourceId: feature.sourceId, subtype: feature.subtype, name: feature.name || '', ...survey });
+  const part = yield* finishPart({ id: feature.id, sourceId: feature.sourceId, subtype: feature.subtype, name: feature.name || '', ...survey });
   if (!part) return null;
   // A lid over a cutting carries the ground across it, and is drawn as that ground.
   if (feature.cover === 'ground') part.cover = 'ground';
@@ -250,11 +250,12 @@ function prepareFeature(feature, survey = solveDeck(feature)) {
 }
 
 /** A deck ready to draw and to stand on, from the vertices and triangles of its surface and the edges of its rim. */
-function finishPart({ id, sourceId, subtype, name = '', X, Z, Y, triangles, boundary }) {
+function* finishPart({ id, sourceId, subtype, name = '', X, Z, Y, triangles, boundary }) {
   // Match the actual GPU vertices when sampling.
   const vertices = Array.from(X, (x, i) => ({ x: Math.fround(x), y: Math.fround(Y[i]), z: Math.fround(Z[i]) }));
   const records = [], indices = [], edges = [];
   for (let t = 0; t < triangles.length; t += 3) {
+    if (t && t % (3 * 512) === 0) yield;
     const face = [triangles[t], triangles[t + 1], triangles[t + 2]];
     let [a, b, c] = face.map(index => vertices[index]);
     const cross = (b.x - a.x) * (c.z - a.z) - (b.z - a.z) * (c.x - a.x);
@@ -312,10 +313,49 @@ function atLevel(decks, level) {
   return decks[Math.max(0, Math.min(decks.length - 1, rank))];
 }
 
+function complete(iterator) {
+  let step;
+  do { step = iterator.next(); } while (!step.done);
+  return step.value;
+}
+
+function* appendParts(parts, { cells, largeTriangles }, paved, turfed) {
+  let count = 0;
+  for (const part of parts) {
+    const { positions, indices } = part.cover === 'ground' ? turfed : paved, offset = positions.length / 3;
+    for (const point of part.vertices) positions.push(point.x, point.y, point.z);
+    for (const index of part.indices) indices.push(index + offset);
+    for (const triangle of part.triangles) {
+      if (++count % 512 === 0) yield;
+      const record = { ...triangle, id: part.id, sourceId: part.sourceId, subtype: part.subtype, grade: part.grade }, b = triangle.bounds;
+      const minX = Math.floor(b.minX / CELL_SIZE), maxX = Math.floor(b.maxX / CELL_SIZE);
+      const minZ = Math.floor(b.minZ / CELL_SIZE), maxZ = Math.floor(b.maxZ / CELL_SIZE);
+      // Avoid unbounded grid allocation for a malformed or unusually long
+      // triangle; the query still checks its exact bounds and barycentrics.
+      if ((maxX - minX + 1) * (maxZ - minZ + 1) > 4096) { largeTriangles.push(record);continue; }
+      for (let x = minX; x <= maxX; x++) for (let z = minZ; z <= maxZ; z++) {
+        const key = cellKey(x, z);
+        if (!cells.has(key)) cells.set(key, []);
+        cells.get(key).push(record);
+      }
+    }
+  }
+}
+
+function deckMesh({ positions, indices }) {
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(positions.length / 3 * 2), 2));
+  geometry.setIndex(indices);geometry.computeVertexNormals();
+  if (positions.length) geometry.computeBoundingSphere();
+  return geometry;
+}
+
 /** Surveyed outline elevations provide the deck; what holds it up is drawn
  * by deck-structure.js. Queries use the same triangles as the visible mesh. */
 export class TransportSurfaces {
-  constructor({ scene, material, structureMaterial, paintMaterial, groundMaterial = null, groundAt = null, waterAt = null } = {}) {
+  constructor({ scene, material, structureMaterial, paintMaterial, groundMaterial = null, groundAt = null, waterAt = null, staged = false } = {}) {
+    this.staged = staged;this.build = null;
     this.scene = scene;this.disposed = false;this.ownsMaterial = !material;
     this.material = material || new THREE.MeshStandardMaterial({ color: 0x3a3b3d, roughness: 1 });
     this.structureMaterial = structureMaterial || new THREE.MeshStandardMaterial({ color: 0x8f8d86, roughness: .95, side: THREE.DoubleSide });
@@ -348,62 +388,65 @@ export class TransportSurfaces {
     this.features = source;this._rebuild();
   }
 
-  /** Lay out every deck, and the approaches that lead up to them, for drawing and for queries. */
+  // Keep the visible meshes and the contact grid together until the next
+  // complete block can replace them. Selecting new tiles supersedes the
+  // pending build. Its private buffers have never reached the renderer.
   _rebuild() {
-    const accepted = [];
-    for (const feature of this.features) {
-      let part = null;
-      if (feature && typeof feature === 'object') {
-        if (!this.prepared.has(feature)) this.prepared.set(feature, prepareFeature(feature, this.surveys.get(feature)));
-        part = this.prepared.get(feature);
-      }
-      if (part) accepted.push(part);
-    }
-    this._index(accepted);
-    const approaches = buildApproaches({ roads: this.roads, groundAt: this.groundAt, surfacesAt: (x, z, mode) => this.surfacesAt(x, z, mode),
-      finish: ({ faces, rim, ...rest }) => finishPart({ ...rest, triangles: faces.flat(), boundary: new Set(rim.map(([a, b]) => edgeKey(a, b))) }) });
-    if (approaches.length) this._index([...accepted, ...approaches]);
-    this.status = { ...this.status, surfaces: accepted.length, approaches: approaches.length, rejectedFeatures: this.features.length - accepted.length };
-    this.buildStructure();
+    this.build = this._assemble();
+    if (!this.staged || !this.features.length) this.advance();
   }
 
-  _index(parts) {
-    const paved = { positions: [], indices: [] }, turfed = { positions: [], indices: [] }, cells = new Map(), largeTriangles = [];
-    for (const part of parts) {
-      const { positions, indices } = part.cover === 'ground' ? turfed : paved, offset = positions.length / 3;
-      for (const point of part.vertices) positions.push(point.x, point.y, point.z);
-      for (const index of part.indices) indices.push(index + offset);
-      for (const triangle of part.triangles) {
-        const record = { ...triangle, id: part.id, sourceId: part.sourceId, subtype: part.subtype, grade: part.grade }, b = triangle.bounds;
-        const minX = Math.floor(b.minX / CELL_SIZE), maxX = Math.floor(b.maxX / CELL_SIZE);
-        const minZ = Math.floor(b.minZ / CELL_SIZE), maxZ = Math.floor(b.maxZ / CELL_SIZE);
-        // Avoid unbounded grid allocation for a malformed or unusually long
-        // triangle; the query still checks its exact bounds and barycentrics.
-        if ((maxX - minX + 1) * (maxZ - minZ + 1) > 4096) { largeTriangles.push(record);continue; }
-        for (let x = minX; x <= maxX; x++) for (let z = minZ; z <= maxZ; z++) {
-          const key = cellKey(x, z);
-          if (!cells.has(key)) cells.set(key, []);
-          cells.get(key).push(record);
-        }
+  get building() { return Boolean(this.build); }
+
+  advance(budget = Infinity, now = () => performance.now()) {
+    if (!this.build) return false;
+    const until = budget === Infinity ? Infinity : now() + budget;
+    do {
+      if (this.build.next().done) {
+        this.build = null;
+        return true;
       }
+    } while (until === Infinity || now() < until);
+    return false;
+  }
+
+  *_assemble() {
+    const accepted = [];
+    for (const feature of this.features) {
+      if (!feature || typeof feature !== 'object') continue;
+      if (!this.prepared.has(feature)) {
+        const part = yield* prepareFeature(feature, this.surveys.get(feature));
+        this.prepared.set(feature, part);
+      }
+      const part = this.prepared.get(feature);
+      // Parapets and the ground at each edge depend on the new neighbours.
+      if (part) accepted.push({ ...part, edges: part.edges.map(edge => ({ ...edge })) });
     }
-    const mesh = ({ positions, indices }) => {
-      const geometry = new THREE.BufferGeometry();
-      geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-      geometry.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(positions.length / 3 * 2), 2));
-      geometry.setIndex(indices);geometry.computeVertexNormals();
-      if (positions.length) geometry.computeBoundingSphere();
-      return geometry;
-    };
-    const geometry = mesh(paved), lids = mesh(turfed), { indices } = paved;
-    const surveyed = parts.filter(part => !part.approach);
-    geometry.userData.sourceIds = surveyed.map(part => part.sourceId);
-    geometry.userData.transportIds = surveyed.map(part => part.id);
-    const previous = this.mesh.geometry;this.mesh.geometry = geometry;previous.dispose();
-    const former = this.ground.geometry;this.ground.geometry = lids;former.dispose();
-    this.cells = cells;this.largeTriangles = largeTriangles;this.parts = parts;
-    this.partById = new Map(parts.map(part => [part.id, part]));
-    this.status = { ...this.status, triangles: (indices.length + turfed.indices.length) / 3 };
+
+    const index = { cells: new Map(), largeTriangles: [] };
+    const paved = { positions: [], indices: [] }, turfed = { positions: [], indices: [] };
+    const surfacesAt = (x, z, mode) => orderedDecks(index, x, z, mode);
+    yield* appendParts(accepted, index, paved, turfed);
+    // Road data often arrives during the solve. Use the latest set for
+    // both the ramps and their markings, then queue any later changes.
+    this.structureDirty = false;
+    const roads = accepted.length ? this.roads : [], { groundAt, waterAt } = this;
+    const approaches = yield* buildApproaches({ roads, groundAt, surfacesAt,
+      finish: ({ faces, rim, ...rest }) => complete(finishPart({ ...rest, triangles: faces.flat(),
+        boundary: new Set(rim.map(([a, b]) => edgeKey(a, b))) })) });
+    yield* appendParts(approaches, index, paved, turfed);
+    const parts = accepted.concat(approaches), byId = new Map(parts.map(part => [part.id, part]));
+    const built = yield* buildDeckStructure(parts, { roads, groundAt, waterAt, surfacesAt,
+      deckFor: (x, z, level) => atLevel(surfacesAt(x, z, 'drive'), level), partOf: id => byId.get(id) });
+    const deck = deckMesh(paved), lids = deckMesh(turfed);
+    deck.userData.sourceIds = accepted.map(part => part.sourceId);
+    deck.userData.transportIds = accepted.map(part => part.id);
+
+    const swap = (mesh, geometry) => { const previous = mesh.geometry;mesh.geometry = geometry;previous.dispose(); };
+    swap(this.mesh, deck);swap(this.ground, lids);swap(this.structure, built.structure);swap(this.paint, built.paint);
+    this.cells = index.cells;this.largeTriangles = index.largeTriangles;this.parts = parts;
+    this.status = { surfaces: accepted.length, approaches: approaches.length, rejectedFeatures: this.features.length - accepted.length,
+      triangles: (paved.indices.length + turfed.indices.length) / 3, piers: built.piers, parapetMetres: Math.round(built.parapetMetres) };
   }
 
   /** The street centrelines near the decks: they say where lanes run and where piers may stand. */
@@ -422,19 +465,7 @@ export class TransportSurfaces {
   }
 
   /** Rebuild what stands around the decks if the roads or the ground have changed since. */
-  refresh() { if (this.structureDirty) this._rebuild(); }
-
-  buildStructure() {
-    if (this.disposed) return;
-    this.structureDirty = false;
-    const built = buildDeckStructure(this.parts, {
-      roads: this.roads, groundAt: this.groundAt, waterAt: this.waterAt,
-      surfacesAt: (x, z, mode) => this.surfacesAt(x, z, mode), deckFor: (x, z, level) => this.deckFor(x, z, level), partOf: id => this.partById?.get(id),
-    });
-    const swap = (mesh, geometry) => { const previous = mesh.geometry;mesh.geometry = geometry;previous.dispose(); };
-    swap(this.structure, built.structure);swap(this.paint, built.paint);
-    this.status = { ...this.status, piers: built.piers, parapetMetres: Math.round(built.parapetMetres) };
-  }
+  refresh() { if (this.structureDirty && !this.build) this._rebuild(); }
 
   surfacesAt(x, z, mode = 'walk') {
     if (this.disposed || !Number.isFinite(x) || !Number.isFinite(z)) return [];
@@ -487,7 +518,7 @@ export class TransportSurfaces {
 
   dispose() {
     if (this.disposed) return;
-    this.disposed = true;this.mesh.geometry.dispose();this.ground.geometry.dispose();this.structure.geometry.dispose();this.paint.geometry.dispose();
+    this.disposed = true;this.build = null;this.mesh.geometry.dispose();this.ground.geometry.dispose();this.structure.geometry.dispose();this.paint.geometry.dispose();
     if (this.ownsMaterial) this.material.dispose();
     if (this.ownsStructureMaterial) this.structureMaterial.dispose();
     if (this.ownsPaintMaterial) this.paintMaterial.dispose();

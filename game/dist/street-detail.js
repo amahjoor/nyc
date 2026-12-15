@@ -126,7 +126,7 @@ export function buildStreetGeometry(surfaces, orthophoto, memo = new Map(), heig
   return geometry;
 }
 
-export function createStreetDetail(index, { scene, orthophoto, heightAt = null, fetcher = globalThis.fetch.bind(globalThis), onStatus = () => {}, onChange = () => {}, now = () => Date.now(), drape = true, roadsFor = null, waterAt = null } = {}) {
+export function createStreetDetail(index, { scene, orthophoto, heightAt = null, fetcher = globalThis.fetch.bind(globalThis), onStatus = () => {}, onChange = () => {}, now = () => Date.now(), drape = true, staged = false, roadsFor = null, waterAt = null } = {}) {
   const group = new THREE.Group();group.name = 'NYC mapped street surfaces';scene.add(group);
   const material = new THREE.MeshStandardMaterial({ map: orthophoto.texture, color: 0xffffff, roughness: 1, metalness: 0,
     // Old building bottom caps can overlap newer mapped sidewalks at y=0.
@@ -177,12 +177,12 @@ export function createStreetDetail(index, { scene, orthophoto, heightAt = null, 
   const mesh = new THREE.Mesh(new THREE.BufferGeometry(), material);mesh.receiveShadow = true;mesh.visible = drape;group.add(mesh);
   // Decks are structures of their own: asphalt above, concrete around and beneath.
   const deckMaterials = [asphaltMaterial(), concreteMaterial(), paintMaterial()];
-  const transport = new TransportSurfaces({ material: deckMaterials[0], structureMaterial: deckMaterials[1], paintMaterial: deckMaterials[2], groundAt: heightAt, waterAt });group.add(transport.group);
+  const transport = new TransportSurfaces({ staged, material: deckMaterials[0], structureMaterial: deckMaterials[1], paintMaterial: deckMaterials[2], groundAt: heightAt, waterAt });group.add(transport.group);
   const solver = typeof Worker === 'function' ? prepareDecks(transport.surveys) : null;
   const cache = new Map(), pending = new Map(), errors = new Map(), triangulations = new Map();
   let wanted = new Map(), serial = 0, disposed = false, dirty = false, selection = '', covered = false, overviewMode = false;
   let terrainRevision = 0, roadsKey = '', structureBuilt = -Infinity, extra = [];
-  const status = () => ({ cachedCells: cache.size, loading: pending.size,
+  const status = () => ({ cachedCells: cache.size, loading: pending.size + Number(!overviewMode && transport.building),
     activeCells: [...wanted.keys()].filter(key => cache.has(key)).length,
     surfaces: mesh.geometry.userData.sourceIds?.length || 0, transport: transport.getStatus(),
     failures: [...errors.keys()].filter(key => wanted.has(key)).length, triangulatedSurfaces: triangulations.size, covered });
@@ -190,17 +190,25 @@ export function createStreetDetail(index, { scene, orthophoto, heightAt = null, 
   function rebuild() {
     const surfaces = [], structures = [];
     for (const key of wanted.keys()) if (cache.has(key)) {
-      const { data } = cache.get(key);surfaces.push(...data.surfaces);structures.push(...(data.structures || []));
+      const { data } = cache.get(key);
+      if (drape) surfaces.push(...data.surfaces);
+      structures.push(...(data.structures || []));
     }
     // With drape off another renderer owns the street surfaces (streetscape.js);
     // this module then supplies only the measured bridge decks.
-    const previous = mesh.geometry;mesh.geometry = buildStreetGeometry(drape ? surfaces : [], orthophoto, triangulations, heightAt, terrainRevision);previous.dispose();
+    if (drape) {
+      const previous = mesh.geometry;
+      mesh.geometry = buildStreetGeometry(surfaces, orthophoto, triangulations, heightAt, terrainRevision);
+      previous.dispose();
+    }
     // Opening the city map hides local rendering, but an actor may still be
     // supported by a deck. Retain those collision surfaces until local play
     // chooses its next cells, or returning from the map would drop the actor.
     // Where both hold the same deck, the one handed over says more about it, and comes first.
     if (!overviewMode) transport.setFeatures(extra.length ? [...extra, ...structures] : structures);
-    dirty = false;onChange();report();
+    dirty = false;
+    if (drape || !transport.building) onChange();
+    report();
   }
   function pump() {
     if (disposed) return;
@@ -243,7 +251,7 @@ export function createStreetDetail(index, { scene, orthophoto, heightAt = null, 
   }
   return {
     group,
-    update(focus, { overview = false } = {}) {
+    update(focus, { overview = false, urgent = false } = {}) {
       if (disposed) return;
       // Disjoint surveyed areas do not imply coverage in the gaps between them.
       const regions = index.coverageRegions || [{ bounds: index.coverageBounds }];
@@ -277,7 +285,15 @@ export function createStreetDetail(index, { scene, orthophoto, heightAt = null, 
         const asked = roadsKey = key;
         Promise.resolve(roadsFor(focus)).then(roads => { if (!disposed && asked === roadsKey) transport.setRoads(roads || []); }).catch(() => { if (asked === roadsKey) roadsKey = ''; });
       }
-      if (!overview && now() - structureBuilt > 500 && transport.structureDirty) { structureBuilt = now();transport.refresh();onChange(); }
+      if (!overview && !transport.building && transport.structureDirty && now() - structureBuilt > 500) {
+        structureBuilt = now();transport.refresh();
+        if (!transport.building) onChange();
+      }
+      // A crossing can span several incoming tiles. The last complete
+      // version carries traffic while the next one is assembled in slices.
+      if (!overview && transport.advance(urgent ? 10 : 2.4)) {
+        structureBuilt = now();onChange();report();
+      }
       pump();
     },
     setLocalOrthophoto({ texture, bounds, mercator } = {}) {

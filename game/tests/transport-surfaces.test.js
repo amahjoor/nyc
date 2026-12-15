@@ -299,3 +299,51 @@ test('a centreline marked as a bridge but coded at grade is reported one level u
   assert.equal(roadLevelAt({ points, fromLevel: 9, toLevel: 13, kind: 'bridge' }, 50, 0), 11, 'a coded slope is kept as coded');
   assert.equal(roadLevelAt({ points, fromLevel: 9, toLevel: 9 }, 50, 0), 9);
 });
+
+test('a staged crossing keeps the last complete collision grid until all new meshes are ready', t => {
+  const decks = new TransportSurfaces({ staged: true, groundAt: () => 1 });
+  t.after(() => decks.dispose());
+  const old = feature(), raised = feature({ id: 'next', elevations: { polygon: [12, 12, 12, 12], holes: [] } });
+  decks.setFeatures([old]);
+  assert.equal(decks.building, true);
+  assert.equal(decks.advance(), true);
+  assert.equal(decks.surfacesAt(10, 5)[0].elevation, 6);
+  const meshes = [decks.mesh, decks.ground, decks.structure, decks.paint];
+  const geometry = meshes.map(m => m.geometry);
+  let released = 0;
+  for (const g of geometry) g.addEventListener('dispose', () => released++);
+  decks.setFeatures([raised]);
+  let slices = 0;
+  while (!decks.advance(0)) {
+    assert.ok(++slices < 100);
+    assert.equal(released, 0);
+    meshes.forEach((m, i) => assert.equal(m.geometry, geometry[i]));
+    assert.equal(decks.surfacesAt(10, 5)[0].elevation, 6);
+  }
+  assert.ok(slices > 1);
+  assert.equal(released, 4);
+  assert.equal(decks.surfacesAt(10, 5)[0].elevation, 12);
+  assert.deepEqual(decks.mesh.geometry.userData.transportIds, ['next']);
+  assert.equal(decks.building, false);
+  assert.equal(decks.advance(), false);
+});
+
+test('a later road tile selection and disposal supersede a staged crossing', () => {
+  const decks = new TransportSurfaces({ staged: true });
+  const a = feature(), b = feature({ id: 'other' });
+  decks.setFeatures([a]);
+  decks.advance(0);
+  decks.setFeatures([b]);
+  decks.advance();
+  assert.equal(decks.surfacesAt(10, 5)[0].triangle.id, 'other');
+  decks.setFeatures([a]);
+  decks.advance(0);
+  decks.setFeatures([]);
+  assert.equal(decks.building, false);
+  assert.equal(decks.surfacesAt(10, 5).length, 0);
+  decks.setFeatures([a]);
+  decks.advance(0);
+  decks.dispose();
+  assert.equal(decks.advance(), false);
+  assert.equal(decks.group.children.length, 0);
+});

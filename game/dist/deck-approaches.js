@@ -67,11 +67,13 @@ function resample(points, step) {
  * @param {object} context streets, the ground sampler, the surveyed decks over a point, and `finish` to make a deck of a mesh
  * @returns {object[]} decks in the form transport-surfaces.js prepares
  */
-export function buildApproaches({ roads = [], groundAt = null, surfacesAt, finish }) {
+export function* buildApproaches({ roads = [], groundAt = null, surfacesAt, finish }) {
   if (!groundAt || !roads.length) return [];
   const ground = (x, z) => { const g = groundAt(x, z); return Number.isFinite(g) ? g : NaN; };
   const nodes = new Map();
+  let count = 0;
   for (const road of roads) {
+    if (++count % 384 === 0) yield;
     if (!usable(road)) continue;
     for (const last of [false, true]) {
       const key = nodeKey(last ? road.points.at(-1) : road.points[0]);
@@ -86,6 +88,7 @@ export function buildApproaches({ roads = [], groundAt = null, surfacesAt, finis
     for (let i = 1; i < road.points.length; i++) {
       const a = road.points[i - 1], b = road.points[i], span = Math.hypot(b[0] - a[0], b[1] - a[1]);
       for (let s = 0; s <= span; s += 1) {
+        if (++count % 192 === 0) yield;
         const point = [a[0] + (b[0] - a[0]) * s / (span || 1), a[1] + (b[1] - a[1]) * s / (span || 1)];
         const here = { point, index: i - 1, decks: surfacesAt(point[0], point[1], 'drive') };
         if (before) {
