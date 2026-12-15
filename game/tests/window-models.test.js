@@ -119,3 +119,18 @@ test('street menus, ovens and counters face the same cuisine as the walk-in room
     assert.ok(parts.some(p=>(p.finish&7)===3 && p.hi[1]>.46));
   }
 });
+
+test('service businesses retain their counter or equipment in the street model',()=>{
+  const trades=['barber','salon','nails','laundromat','cleaners','repair','bank','pharmacy'];
+  assert.equal(new Set(trades.map(display)).size,trades.length);
+  assert.equal(display('repair'),display('bodyshop'));
+  assert.equal(display('tailor'),display('cleaners'));
+  for(const kind of trades){
+    const id=display(kind);
+    assert.notEqual(id,display('clothes'));
+    assert.notEqual(id,display('school'));
+    const {parts}=windowModel(id);
+    assert.ok(parts.some(p=>p.hi[1]>.18 && p.hi[2]<.56));
+    assert.ok(parts.some(p=>p.hi[1]>.56 && p.lo[2]>.56));
+  }
+});

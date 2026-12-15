@@ -6,6 +6,7 @@ import {WINDOW_WIDTH_BITS} from './window-display.js';
 import * as THREE from './vendor/three.module.min.js';
 
 import {PAINT,METAL,WOOD,LIGHT,BOOKS,LABELS,FRAME,ROUND,walnut,oak,gilt,dark,ivory,fabric} from './window-materials.js';
+import {salonWindow} from './window-services.js';
 import {baseWalls,tradeModels} from './window-trades.js';
 export const WINDOW_MODEL_COUNT=baseWalls.length+tradeModels.length;
 
@@ -278,17 +279,7 @@ export function windowModel(id){
     }else plant(.864,.176,.43);
     for(const x of [.286,.708])pendant(x,.397,.802,cool?.093:.137);
   }else if(id===9){
-    for(const x of [.272,.748]){
-      picture(x,.263,.972,.364,.499,0x7c939b);
-      millwork(x,.855,.39,.178,.243);
-      stool(x,.48,.189,dark);
-      solid(x,.214,.413,.193,.195,.05,0x4b3028);
-      for(const side of [-1,1]){
-        solid(x+side*.09,.19,.504,.021,.089,.143,dark);
-        solid(x+side*.139,.333,.933,.014,.326,.016,0xffdba4,LIGHT);
-      }
-    }
-    plant(.085,.18,.48);
+    salonWindow({solid,turned,oval},true);
   }else if(id===12){
     millwork(.5,.849,.953,.3,.357,0x526053);
     for(let i=0;i<5;i++){
