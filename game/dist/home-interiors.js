@@ -224,18 +224,13 @@ function interiorShell(s,plan,lamps) {
     s.box(a,y,b,1.87,.074,.38,'#fff0c9',7);
   }
   if(home){
-    const {layout,year}=plan.property;
+    const {layout}=plan.property;
     if(layout==='loft'){
       for(let z=.35;z<d;z+=2.9){
         s.box(0,h-.14,z,w,.23,.085,'#4c514b');
         s.box(0,h-.27,z,w,.05,.20,'#535650');
       }
       for(let i=0;i<2;i++)s.box(-half+.22+i*.15,h-.26,d/2,.08,.08,d,'#907969');
-    }
-    if(year<1950 && !plan.panoramic){
-      const at=half*.56;
-      for(let i=0;i<12;i++)s.box(at-.44+i*.08,.35,.17,.052,.57,.19,'#c4c3b4');
-      s.box(at,.11,.16,1.1,.055,.10,'#a9ac9e');
     }
   }
   if(garage){

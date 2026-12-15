@@ -7,6 +7,10 @@ export function homeGlazing(r) {
   return {wide,sill:wide?.26:.83,head:r.ceiling-(wide?.27:.48),panes,bay:r.width/panes};
 }
 
+export function blindLength(r,index){
+  return r.style==='residence'?.08+.061*((r.property.variant>>>index)%5):0;
+}
+
 // Both the art hangers and the lamps use these solid stretches of
 // plaster. A railroad opening can split one partition into two pieces.
 export function galleryWalls(r){
@@ -76,6 +80,8 @@ function homeBlockers(r) {
 
 export function homeUniforms(){
   return {
+    homeBlinds:{value:new Float32Array(8)},
+    homeLoft:{value:false},
     homeWindows:{value:new THREE.Vector4()},
     homeLamps:{value:Array.from({length:LIGHTS},()=>new THREE.Vector4())},
     homeShade:{value:null},
@@ -84,6 +90,8 @@ export function homeUniforms(){
 
 export function setHomeLights(u,r,lamps){
   const {sill,head,bay}=homeGlazing(r),wrap=r.returns?.[0];
+  u.homeLoft.value=r.property?.layout==='loft' && r.style==='residence';
+  for(let i=0;i<u.homeBlinds.value.length;i++)u.homeBlinds.value[i]=blindLength(r,i);
   u.homeWindows.value.set(sill,head,r.style==='homeGarage'?0:bay,wrap?wrap.side*wrap.length:0);
   u.homeLamps.value.forEach((v,i)=>{
     const f=lamps[i];
@@ -101,6 +109,8 @@ export function setHomeLights(u,r,lamps){
 export const HOME_SUN=/* glsl */`
 uniform vec4 homeWindows,homeLamps[${LIGHTS}];
 uniform highp sampler3D homeShade;
+uniform float homeBlinds[8];
+uniform bool homeLoft;
 vec3 homeUVW(vec3 p){
   return vec3(vec2(.5,0.)+p.xz/roomSize.xy,p.y*.4);
 }
@@ -123,7 +133,15 @@ float windowSun(vec3 p,vec3 ray){
     bool sash=sill>.5;
     float across=abs(mod(hit.x+width,bay)-.5*bay);
     edge=min(min(hit.y-sill-.056,head-.05-hit.y),.5*bay-across-(sash?.08:.035));
-    if(sash)edge=min(edge,min(across-.021,abs(hit.y-mix(sill,head,.56))-.028));
+    if(sash){
+      edge=min(edge,min(across-.021,abs(hit.y-mix(sill,head,.56))-.028));
+      float tie=exp(-pow(abs((hit.y-sill)/(head-sill)-.38)/.155,2.));
+      edge=min(edge,width-.14-min(.517,roomSize.x*.085)*(.92-.42*tie)-abs(hit.x));
+    }else{
+      int i=clamp(int((hit.x+width)/bay),0,7);
+      edge=min(edge,head-homeBlinds[i]-hit.y);
+      if(homeLoft)edge=min(edge,min(across-.016,abs(hit.y-head+.492)-.018));
+    }
   }
   float spread=.013+distanceToPane*.0085;
   if(edge<=-spread)return 0.;
