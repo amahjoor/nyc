@@ -490,3 +490,45 @@ test('the fingers support both sticks as they pivot without crossing behind the 
     }
   }
 });
+
+test('handled drinks clear the table and turn with the forearm in either hand',()=>{
+  const body=handProbe('seatChair');
+  for(const [id,scale] of [[0,.91],[1,1],[7,1.09],[59,.94],[23064,.968]]){
+    const person=body(id),matrix=new Matrix4().makeScale(scale,scale,scale);
+    for(const kind of ['drink-espresso','drink-cappuccino','drink-latte','drink-tea','drink-matcha']){
+      const cup=coffeeVessel(kind);
+      for(const sign of [-1,1])for(const z of [.465,.638]){
+        const side=sign>0?'l':'r';
+        const mark={x:.261*sign,y:.286,z,heading:(sign>0?0:Math.PI)+.243,offset:0,duration:3.7,interval:12};
+        for(const p of [.181,.1821,.357,.53,.842]){
+          let lowest=Infinity,thumb=Infinity,index=Infinity,centre,inverse;
+          const time=p*mark.duration;
+          person(time,matrix,(rig,pose)=>{
+            const sip=tableSip(mark,time);
+            const result=fitTableSip(rig,pose,cup,mark,matrix,{time,seed:.52},sip);
+            centre=result.position.multiplyScalar(scale);inverse=result.rotation.clone().invert();
+            const chain=limbFit(rig,pose),joint=n=>chain.frame(rig.index.get(n+'_'+side)).p;
+            const wrist=joint('hand');
+            const bend=wrist.clone().sub(joint('lowerarm')).angleTo(joint('middle_01').sub(wrist));
+            assert.ok(bend<1.28,'wrist '+[id,kind,z,sign,p,bend]);
+            if(p===.53){
+              const mouth=lipPosition(rig,chain).multiplyScalar(scale).sub(centre).applyQuaternion(inverse);
+              assert.ok(Math.abs(mouth.y-cup.height)<.004);
+            }
+            if(p===.1821)assert.ok(centre.distanceTo(new Vector3(mark.x,mark.y+(cup.saucer?.003:0),z))<.004);
+          },(name,v)=>{
+            if(!name.endsWith('_'+side))return;
+            if(v.z>.316)lowest=Math.min(lowest,v.y-mark.y);
+            v.sub(centre).applyQuaternion(inverse);
+            const d=Math.hypot(v.x-cup.radius-(cup.reach??.026),v.z,
+              Math.max(0,v.y-cup.height*.72,.28*cup.height-v.y));
+            if(name.startsWith('index_'))index=Math.min(index,d);
+            if(name.startsWith('thumb_'))thumb=Math.min(thumb,d);
+          });
+          assert.ok(lowest>0,'through table '+[id,kind,z,sign,p,lowest]);
+          if(p<=.1821)assert.ok(index<.007 && thumb<.009,'handle '+[id,kind,z,sign,p,index,thumb]);
+        }
+      }
+    }
+  }
+});
