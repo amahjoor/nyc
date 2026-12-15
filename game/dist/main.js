@@ -5209,7 +5209,7 @@ async function boot() {
     }});
   work=new Work({sim,pizzaShift,pizzaSite:nearestPizzeria,speak:(person,line,phones,signal)=>cafeQuestions.reply(audio,person,line,phones,signal),
     openTalk:(...args)=>{warmStreetModel();return interaction.openTalk(...args);},streetName:()=>$('street-name').textContent,
-    canTalk:canTalkTo,
+    canTalk:canTalkTo,tableTopic:cafeQuestions.tableTopic,
     talkPlace:(person,request='')=>{
       const spots=(placeSource?.near(person.x,person.z,250)||[]).filter(p=>shopOpen(p))
         .sort((a,b)=>Math.hypot(a.x-person.x,a.z-person.z)-Math.hypot(b.x-person.x,b.z-person.z));

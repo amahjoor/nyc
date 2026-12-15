@@ -287,3 +287,31 @@ test('a quick street greeting waits for the saucer and respects leaving the tabl
     assert.equal(mark.heldAt,undefined);
   }
 });
+
+test('outdoor menu choices follow the actual order and stop after the follow-up',()=>{
+  const {guest,cafe}=sidewalkAt(1.74);
+  for(const [carry,label,flavor] of [
+    ['drink-lassi','mango lassi',/cardamom|curry/],
+    ['drink-iced-tea','iced tea',/lemon|ice/],
+    ['mug','coffee',/train|cup/],
+    ['drink-green-juice','green juice',/apple|ginger/],
+  ]){
+    const person={...guest,carry};
+    const topic=cafe.tableTopic(person);
+    assert.equal(topic.name,'How’s the '+label+'?');
+    assert.equal(cafe.tableTopic(person).name,topic.name);
+    assert.match(topic.answer(),flavor);
+    const next=cafe.tableTopic(person);
+    assert.equal(next.name,'Do you come here often?');
+    assert.ok(next.answer().length>14);
+    assert.equal(cafe.tableTopic(person),undefined);
+  }
+  const pending=cafe.tableTopic(guest);
+  guest.rising=true;
+  assert.equal(pending.answer(),undefined);
+  assert.equal(cafe.tableTopic(guest),undefined);
+  guest.rising=false;
+  assert.equal(cafe.tableTopic(guest).name,pending.name);
+  guest.tableGlass.patio=false;
+  assert.equal(cafe.tableTopic(guest),undefined);
+});

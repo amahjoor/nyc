@@ -54,9 +54,9 @@ function ledger(shift) {
 }
 
 export class Work {
-  constructor({ sim, phone, meet, fronts, hours, guide, pedestrian, counter, save, pizzaShift, pizzaSite, speak = () => {}, openTalk, talkReply = streetReply, talkPlace = () => null, streetName = () => '', canTalk = person => pedestrian() === person, passengerTrip = () => null, random = Math.random, now = Date.now }) {
+  constructor({ sim, phone, meet, fronts, hours, guide, pedestrian, counter, save, pizzaShift, pizzaSite, speak = () => {}, openTalk, tableTopic, talkReply = streetReply, talkPlace = () => null, streetName = () => '', canTalk = person => pedestrian() === person, passengerTrip = () => null, random = Math.random, now = Date.now }) {
     this.pizzaShift=pizzaShift;this.pizzaSite=pizzaSite;
-    Object.assign(this, { sim, phone, meet, fronts, hours, guide, pedestrian, counter, save, speak, openTalk, talkReply, talkPlace, streetName, canTalk, passengerTrip, random, now });
+    Object.assign(this, { sim, phone, meet, fronts, hours, guide, pedestrian, counter, save, speak, openTalk, tableTopic, talkReply, talkPlace, streetName, canTalk, passengerTrip, random, now });
     this.offerSerial=Math.floor(random()*900);this.offers={};
     this.streetActions = { ask: new WeakSet(), sell: new WeakSet(), steal: new WeakSet() };
     this.restore();
@@ -411,12 +411,16 @@ export class Work {
       return;
     }
     if (person) {
-      rows.push(option('Say hello', '', () => {
+      const ask=(name,answer)=>option(name,'',()=>{
         if(!this.canTalk(person))return this.sim._say('You can’t talk to them right now.');
-        const line=greetPerson(this,person);
+        const line=answer();
+        if(!line)return;
         this.speak(person,line);
         this.street(line,person);
-      }));
+      });
+      const topic=this.tableTopic?.(person);
+      if(topic)rows.push(ask(topic.name,topic.answer));
+      rows.push(ask('Say hello',()=>greetPerson(this,person)));
       if(this.openTalk) rows.push(option('Talk for a while', '', () => this.talkWith(person)));
       const action = (kind, name, note, choose) => {
         const disabled = this.streetActions[kind].has(person);

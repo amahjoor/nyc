@@ -5,6 +5,7 @@ import { interactWithTrip,courierBag } from '../dist/driver-work.js';
 import { hasKitchen,kitchenTicket } from '../dist/kitchen-shift.js';
 import { deskTicket } from '../dist/service-desk.js';
 import { Simulation } from '../dist/simulation.js';
+import { createCafeQuestions } from '../dist/cafe-questions.js';
 import { Work, EMPLOYERS } from '../dist/work.js';
 import { archiveForMember, OFFICERS } from '../dist/human-cast.js';
 import { UNIT } from '../dist/police-units.js';
@@ -333,4 +334,24 @@ test('register balances vary across similar branches and days while remaining st
   w.sale(branch,12.75,'cash');w.sale(branch,50,'card');
   w.restore(structuredClone(w.record));
   assert.equal(w.balance({...branch}),before+12.75);
+});
+
+test('a patio topic shares the street menu with greetings and stays with the chosen guest',()=>{
+  const {work,person,screen,choose}=fixture(),spoken=[];
+  work.tableTopic=createCafeQuestions().tableTopic;
+  work.speak=(who,line)=>spoken.push([who,line]);
+  Object.assign(person,{sitting:true,state:'rest',seat:{},tableGlass:{patio:true},
+    carry:'drink-cappuccino',look:{height:1.76,member:20}});
+  work.street();
+  const first='How’s the cappuccino?',second='Do you come here often?';
+  assert.equal(screen().rows[0].name,first);
+  choose(first);
+  assert.match(screen().message,/foam/);
+  assert.deepEqual(spoken[0],[person,screen().message]);
+  assert.equal(screen().rows[0].name,second);
+  choose(second);
+  assert.deepEqual(spoken[1],[person,screen().message]);
+  assert.notEqual(spoken[0][1],spoken[1][1]);
+  assert.equal(screen().rows[0].name,'Say hello');
+  assert.equal(person.carry,'drink-cappuccino');
 });

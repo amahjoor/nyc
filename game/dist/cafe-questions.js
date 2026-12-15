@@ -17,6 +17,14 @@ const opinions={
   boba:['The pearls are still warm. That’s the trick.','I always run out of tea before I finish the pearls.'],
   smoothie:['It’s practically lunch in a glass.','Good, but I’d need a bigger straw.'],
   lemonade:['Plenty of lemon. Just how I like it.','It’s tart. Try a little ice in it.'],
+  'iced-tea':['I like it plain. The lemon’s enough.','I always finish it before the ice melts.'],
+  'orange-juice':['A little pulp, just how I like it.','I trade my coffee for this on the weekends.'],
+  'green-juice':['More apple than I thought.','I can taste a little ginger at the end.'],
+  'carrot-juice':['Sweeter than you’d think.','You should see how many carrots go into one.'],
+  lassi:['The mango’s good. I like that little bit of cardamom.','I get one to go with the curry every time.'],
+  'red-wine':['I get a little cherry. Try it with the pasta.','Better now that it’s had a minute to breathe.'],
+  'white-wine':['Nice and crisp. A little like a green apple.','Pretty dry. Goes great with the fish.'],
+  water:['Cold. It’s been a long walk.','I should have asked for a slice of lemon.'],
   stout:['Give it a minute to settle.','Tastes a little like toasted bread.'],
   beer:['Nice and cold. I’m in no hurry.','I came in for the game. I stayed for this.'],
 };
@@ -37,8 +45,13 @@ const regulars=[
   'I used to come here on my lunch break.',
 ];
 const drinkOf=a=>a.carry==='mug'||a.carry==='cup'?'coffee':a.carry.slice(6);
-const serving=a=>drinkOf(a).replaceAll('-',' ');
+const serving=a=>drinkOf(a)==='lassi'?'mango lassi':drinkOf(a).replaceAll('-',' ');
 const indexOf=a=>Math.round(a.look.height*1e6)+17*(a.look.member||0);
+
+function question(a,follow){
+  const lines=follow?regulars:opinions[drinkOf(a)]||thoughts;
+  return {name:follow?'Do you come here often?':'How’s the '+serving(a)+'?',line:lines[indexOf(a)%lines.length]};
+}
 
 function open(sim){
   const {room,doorway:view,shopping:bag,player:p}=sim;
@@ -83,15 +96,25 @@ export function createCafeQuestions(){
     if(active)return Boolean(sim.room===active.room && open(sim));
     const actor=near(sim,figures);
     if(!actor)return false;
-    const follow=heard.has(actor);
-    const replies=follow?regulars:opinions[drinkOf(actor)]||thoughts;
-    const line=replies[indexOf(actor)%replies.length];
+    const {name,line}=question(actor,heard.has(actor));
     const mark=actor.tableGlass,request=figures.seatedTime;
     active={actor,line,mark,room:sim.room,request};
     actor.cafeQuestion={};
-    const question=follow?'“Do you come here often?”':'“How’s the '+serving(actor)+'?”';
-    sim._say(question,Math.max(1.65,mark.duration-sipElapsed(mark,request)+.55));
+    sim._say('“'+name+'”',Math.max(1.65,mark.duration-sipElapsed(mark,request)+.55));
     return true;
+  }
+
+  function tableTopic(actor){
+    if(!actor.tableGlass?.patio || !settled(actor))return;
+    const count=heard.get(actor)?.count||0;
+    if(count>=2)return;
+    const carry=actor.carry;
+    const {name,line}=question(actor,count>0);
+    return {name,answer(){
+      if(!settled(actor) || actor.carry!==carry || !actor.tableGlass.patio)return;
+      heard.set(actor,{count:count+1});
+      return line;
+    }};
   }
 
   function finish(time){
@@ -206,5 +229,5 @@ export function createCafeQuestions(){
     }
     finish(time);
   }
-  return {ask,prompt,advance,reply};
+  return {ask,prompt,advance,reply,tableTopic};
 }
