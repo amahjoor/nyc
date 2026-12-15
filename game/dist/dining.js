@@ -15,7 +15,7 @@ import { propId } from './street-objects.js';
 import { propInstance } from './prop-instance.js';
 import { coffeeVessel } from './drink-motion.js';
 import { drinkAtSeat } from './service-timing.js';
-import { DOOR } from './room.js';
+import { cornerFront, DOOR } from './room.js';
 
 const CELL = 256;
 /** How far apart tables stand along the wall, how far out from it, and the most in one row. */
@@ -45,10 +45,12 @@ export function createDining(data = null) {
  */
 export function planDining(points, footprints, isStreet, { fronts = [] } = {}) {
   const walls = wallFinder(footprints, isStreet), rows = [], taken = new Set();
-  const entrances = new Map();
+  const facades = new Map();
   for (const front of fronts) {
-    if (!entrances.has(front.building)) entrances.set(front.building, []);
-    entrances.get(front.building).push(front);
+    if (!facades.has(front.building)) facades.set(front.building, []);
+    const faces=facades.get(front.building);
+    faces.push(front);
+    for(const edge of front.returns||[])faces.push(cornerFront(front,edge));
   }
   for (const point of points) {
     if (point.roadway) continue;
@@ -62,17 +64,19 @@ export function planDining(points, footprints, isStreet, { fronts = [] } = {}) {
     if (!best || best.wall.length < CAFE.pitch * 2 || taken.has(best.wall)) continue;
     const { wall } = best, center = best.t * wall.length, clearance = DOOR/2+.55;
     let tenant, gap=9;
-    const doors = (entrances.get(best.building) || []).flatMap(front => {
+    const doors = (facades.get(best.building) || []).flatMap(front => {
       const dx = front.x-wall.a[0], dz = front.z-wall.a[1], along = dx*wall.tx+dz*wall.tz;
       if(front.nx*wall.nx+front.nz*wall.nz<=.99 || Math.abs(dx*wall.nx+dz*wall.nz)>=.1 ||
          along<0 || along>wall.length)return [];
-      // Licences give us a point, not a permit holder. Only use a
-      // menu from this facade, near the licensed point before setbacks.
+      // Match the licensed point to the nearest café frontage before
+      // setbacks. Side glass counts for the menu but adds no second door.
       const distance=Math.abs(along-center);
-      if(distance<gap && ['food','dining','cafe','bar'].includes(KIND[front.place?.kind]?.group)){
-        tenant=front.place;gap=distance;
+      const edge=Math.max(0,distance-(front.width||0)/2);
+      if(distance<9 && edge<gap && (!front.side || edge<clearance) &&
+          ['food','dining','cafe','bar'].includes(KIND[front.place?.kind]?.group)){
+        tenant=front.place;gap=edge;
       }
-      return [along];
+      return front.side?[]:[along];
     }).sort((a,b)=>a-b);
     let low = 0, space = null;
     for (const door of [...doors, wall.length+clearance]) {

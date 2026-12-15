@@ -212,6 +212,21 @@ test('a patio picks a menu on the same wall as its licence and keeps it after mo
   assert.equal(plan(23).tenant,undefined);
 });
 
+test('a patio by corner glass uses that menu without reserving a phantom doorway',()=>{
+  const building={polygon:[[0,0],[7,0],[7,27],[0,27]]};
+  const spot={kind:'icecream',name:'Gelato',x:3.5,z:0};
+  const around={building,x:3.5,z:0,nx:0,nz:-1,tx:1,tz:0,width:7,place:spot,returns:[{side:1,length:12}]};
+  const next={building,x:7,z:18,nx:1,nz:0,tx:0,tz:1,width:7,place:{kind:'bagels'}};
+  const fp=indexFootprints([building]),street=(x,z)=>z<0||x>7;
+  const plan=(z,fronts)=>planDining([{x:8,z}],fp,street,{fronts})[0];
+  const row=plan(11,[next,around]),plain=plan(11,[next]);
+  assert.equal(row.tenant,spot);
+  assert.deepEqual({...row,tenant:null},{...plain,tenant:null});
+  assert.equal(plan(12.8,[around,next]).tenant,spot);
+  assert.equal(plan(14,[around,next]).tenant,next.place);
+  assert.equal(plan(15,[around]).tenant,undefined);
+});
+
 test('sidewalk guests get the same drinks as inside, with room for both saucers and the spoons',()=>{
   const cafes=createDiningMesh(),served=new Set();
   for(const [kind,{group}] of Object.entries(KIND)){
