@@ -33,7 +33,7 @@ import { gripOffsetFor } from '../dist/body-motion.js';
 import { qrot } from '../dist/body.js';
 import { inviteCustomer, populateShop } from '../dist/shop-life.js';
 import { planRoom } from '../dist/interiors.js';
-import { Bone, Matrix4, Quaternion, Vector3, DataUtils } from '../dist/vendor/three.module.min.js';
+import { Bone, Matrix4, Quaternion, Vector3, Vector4, DataUtils } from '../dist/vendor/three.module.min.js';
 import { createCrowd, dress, seeded, memberOf, KIT } from '../dist/crowd.js';
 import { MOVE, startKick, tryVault, beginEntry, stepMove, lockedAt, carTop, carUnder, toggleGun, fireGun, reloadGun, GUN } from '../dist/player-moves.js';
 
@@ -848,7 +848,15 @@ test('street LODs share the textured cast, colours, fitted pose frames and the g
     assert.equal(sharedPoses.image.width,sheet.wide);
     assert.equal(type.near.anim.itemSize,4,'two poses, blend and room light index');
     assert.equal(type.near.anim.getW(0),-1,'outside the lit shops');
-    assert.deepEqual(type.near.anim.updateRanges,[{start:0,count:type.near.mesh.count*4}],'only visible instances are sent');
+    const inputs=type.near.anim.data;
+    assert.ok(inputs.isInstancedInterleavedBuffer);
+    const attributes=['anim','top','bottom','groom','swing','speech'].map(key=>type.near[key]).filter(Boolean);
+    assert.equal(inputs.stride,attributes.length*4);
+    for(const [i,attr] of attributes.entries()){
+      assert.equal(attr.data,inputs);
+      assert.equal(attr.offset,i*4);
+    }
+    assert.deepEqual(inputs.updateRanges,[{start:0,count:type.near.mesh.count*inputs.stride}],'only visible instances are sent');
     assert.deepEqual(type.near.mesh.instanceMatrix.updateRanges,[{start:0,count:type.near.mesh.count*16}]);
     assert.notDeepEqual(palette.image.data.subarray(0,rowSize),palette.image.data.subarray(rowSize,rowSize*2));
     assert.equal(type.far.anim.getX(0),-2);
@@ -1248,7 +1256,7 @@ test('two walkers sharing a long cut carry their own follow-through across draw 
       figures.end();
       const batch=figures.types.get(15).near;
       assert.equal(batch.mesh.count,people.length);
-      return [...batch.swing.array.slice(0,4*people.length)];
+      return people.flatMap((_,i)=>new Vector4().fromBufferAttribute(batch.swing,i).toArray());
     };
     let row;
     for(let j=0;j<18;j++){

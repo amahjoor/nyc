@@ -276,8 +276,13 @@ function makeBatch(data, compact, material, depth, capacity, guide) {
   // WebGL supplies a missing Y as zero on the two distant levels.
   const speech=data.cloth.length===2*data.position.length/3;
   geometry.setAttribute('aSurface',new THREE.BufferAttribute(data.cloth,speech?2:1));
-  const instance = (name,size=3) => {
-    const attr = new THREE.InstancedBufferAttribute(new Float32Array(capacity*size),size).setUsage(THREE.DynamicDrawUsage);
+  // All of a pedestrian's shader inputs change and upload together. Use
+  // one contiguous row per person, leaving Three's instance matrix separate.
+  const stride=16+(guide?4:0)+(speech?4:0);
+  const instances=new THREE.InstancedInterleavedBuffer(new Float32Array(capacity*stride),stride)
+    .setUsage(THREE.DynamicDrawUsage);
+  const instance = (name,offset) => {
+    const attr = new THREE.InterleavedBufferAttribute(instances,4,offset);
     geometry.setAttribute(name,attr); return attr;
   };
   const mesh = new THREE.InstancedMesh(geometry,material,capacity);
@@ -285,9 +290,9 @@ function makeBatch(data, compact, material, depth, capacity, guide) {
   // The batch itself never moves, only the people in it: its own matrix need not be worked out again each frame.
   mesh.matrixAutoUpdate=false;
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  return {mesh,anim:instance('aAnim',4),top:instance('aTop',4),bottom:instance('aBottom',4),groom:instance('aGroom',4),
-    guide,swing:guide?instance('aSwing',4):null,
-    speech:speech ? instance('aSpeech',4) : null};
+  return {mesh,instances,anim:instance('aAnim',0),top:instance('aTop',4),bottom:instance('aBottom',8),groom:instance('aGroom',12),
+    guide,swing:guide?instance('aSwing',16):null,
+    speech:speech ? instance('aSpeech',stride-4) : null};
 }
 
 // Preserve street interaction ranges independently of which mesh is drawn.
@@ -1012,9 +1017,13 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
         to.mesh.visible=to.mesh.count>0;
         if(to.mesh.visible)actorBounds(to.mesh);
         // Only the people drawn are sent: a batch has room for hundreds and usually holds a handful.
-        if(to.mesh.count) for(const attr of [to.anim,to.top,to.bottom,to.groom,to.speech,to.swing,to.mesh.instanceMatrix]){
-          if(!attr)continue;
-          attr.clearUpdateRanges();attr.addUpdateRange(0,to.mesh.count*attr.itemSize);attr.needsUpdate=true;
+        if(to.mesh.count){
+          const {instances,mesh}=to;
+          instances.clearUpdateRanges();instances.addUpdateRange(0,mesh.count*instances.stride);
+          instances.needsUpdate=true;
+          const matrix=mesh.instanceMatrix;
+          matrix.clearUpdateRanges();matrix.addUpdateRange(0,mesh.count*matrix.itemSize);
+          matrix.needsUpdate=true;
         }
       }},
     dispose(){
