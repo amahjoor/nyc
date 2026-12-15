@@ -835,8 +835,12 @@ test('two sidewalk guests can talk across a café table until the listener walks
   step(8.79);
   assert.ok(world.tables.voice);
   assert.notEqual(world.tables.speaker,first);
-  p.z=8;
+  const last=world.tables.voice;
+  assert.equal(world.streetTails.has(last.source),false);
+  // Leave the table while the voice would still be audible at this distance.
+  p.z=5.2;
   step(8.84);
+  assert.equal(last.gain.gain.value,0);
   assert.equal(world.tables.voice,null);
   assert.equal(audio.conversationPartner(a),null);
   p.z=0;

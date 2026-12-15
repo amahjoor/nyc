@@ -192,7 +192,9 @@ export class WorldSounds {
     if (!this.playing) return;
     const at = this.position(actor, range, exterior);
     const voice = this.source(name, false, volume * at.gain, at.pan, rate, at.cutoff, bank, null, null, timing);
-    if (exterior && actor && voice?.length > .55) {
+    // TableTalk follows each speaker and fades the line on interruption.
+    // A second gain update here would undo that fade before the source stops.
+    if (exterior && actor && name !== 'table' && voice?.length > .55) {
       this.streetTails.set(voice.source, {voice, actor, volume, range});
     }
     return voice;
