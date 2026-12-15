@@ -105,7 +105,15 @@ vec3 nycWindowInterior(int row,vec2 uv,vec2 slope,float px,float variation){
             vec2 run=vec2(p.x*18.,p.z*3.+floor(p.x*18.)*.39);
             float strip=nycHash13(vec3(floor(run),variation));
             float joinery=nycPulse(run.x,.015,.97,px*18.)*nycPulse(run.y,.005,.99,px*3.);
-            base=nycModelColor(header.y)*(.73+strip*.38)*(.49+.51*joinery);
+            base=nycModelColor(abs(header.y))*(.73+strip*.38)*(.49+.51*joinery);
+            // A negative floor code selects checked tile in place of timber.
+            if(header.y<0.){
+                vec2 tiles=p.xz*vec2(18.,16.);
+                float x=nycPulse(tiles.x*.5,0.,.5,px*9.);
+                float y=nycPulse(tiles.y*.5,0.,.5,px*8.);
+                float grout=nycPulse(tiles.x,.026,.948,px*18.)*nycPulse(tiles.y,.026,.948,px*16.);
+                base=mix(vec3(.219),nycModelColor(-header.y)*mix(.19,1.,x+y-2.*x*y),grout);
+            }
             blocked=nycDisplayShade(first+int(header.z)*2,p.xz);
             // Soft highlights below the ceiling spots, occluded by stock.
             vec2 pools=fract(p.xz*vec2(3.,2.))-.5;
@@ -151,6 +159,11 @@ vec3 nycWindowInterior(int row,vec2 uv,vec2 slope,float px,float variation){
         float sun=1.-smoothstep(.17,.177+px,length(motif-vec2(.17,.103)));
         base=mix(base,vec3(.89,.483,.178),sun);
         base*=.51+.49*smoothstep(.84,.887,face.y+.48+.137*cos(face.x*7.));
+    }else if(kind==7){
+        vec2 tiles=vec2((side>.5?p.z:p.x)*23.,p.y*19.);
+        tiles.x+=.5*mod(floor(tiles.y),2.);
+        float grout=nycPulse(tiles.x,.016,.968,px*23.)*nycPulse(tiles.y,.036,.928,px*19.);
+        base=mix(vec3(.34,.29,.258),base*(.938+.117*nycHash13(vec3(floor(tiles),variation))),grout);
     }else if(kind==2){
         base*=.81+.19*nycPulse((p.x+p.z)*35.,.078,.84,px*35.);
     }

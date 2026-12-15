@@ -5,13 +5,9 @@
 import {WINDOW_WIDTH_BITS} from './window-display.js';
 import * as THREE from './vendor/three.module.min.js';
 
-const PAINT=0, METAL=1, WOOD=2, LIGHT=3, BOOKS=4, LABELS=5, FRAME=6, ROUND=8;
-const walnut=0x603c2b, oak=0xbb8860, gilt=0xc49453, dark=0x242326, ivory=0xefe4ce;
-const fabric=[0xe2d1ae,0x446080,0x81342c,0x253536,0x6f604d,0xe9e7e1,0x382932];
-const walls=[0xcbbaa7,0xf3dcc1,0x646452,0xb87c5b,0xc4c5ae,0xe9e6df,0xdfd6bc,0x593629,
-  0xe3d6bd,0xd0c391,0xc9c7c0,0xb59e89,0xb8c6b8,0xd9b6a0,0xe3e5e3,0xeacbaa];
-
-export const WINDOW_MODEL_COUNT=walls.length;
+import {PAINT,METAL,WOOD,LIGHT,BOOKS,LABELS,FRAME,ROUND,walnut,oak,gilt,dark,ivory,fabric} from './window-materials.js';
+import {baseWalls,tradeModels} from './window-trades.js';
+export const WINDOW_MODEL_COUNT=baseWalls.length+tradeModels.length;
 
 export function windowModel(id){
   let seed=(id+1)*135791;
@@ -154,6 +150,11 @@ export function windowModel(id){
       solid(x,y+.016,.91,w-.021,.526/count,.079,fabric[(id+i+1)%7],type);
     }
     solid(x,.721,.916,w,.027,.132,walnut,WOOD);
+  }
+  const trade=tradeModels[id-baseWalls.length];
+  if(trade){
+    trade.build({solid,oval,turned,coat,rail,pendant,millwork,table,stool,plant,picture,bottle,shoe,shelf,backRack,next});
+    return {wall:trade.wall,floor:trade.floor,parts};
   }
   if(id===0){
     for(const s of [-1,1]){
@@ -328,7 +329,7 @@ export function windowModel(id){
     table(.562,.344,.417,.211,.16);plant(.67,.321,.184,.16);
     plant(.134,.691,.6);pendant(.259,.422,.611,.18);
   }
-  return {wall:walls[id],floor:id===10?0x919897:id===5||id===14?0xb2a599:0x80513a,parts};
+  return {wall:baseWalls[id],floor:id===10?0x919897:id===5||id===14?0xb2a599:0x80513a,parts};
 }
 
 // A threaded bounding volume hierarchy. Miss a whole shelf and jump past
@@ -440,9 +441,9 @@ export function windowSolids(){
   // One header texel per window. Each model pays only for its own
   // hierarchy and shadow field, even if the next has hundreds of parts.
   const width=1<<WINDOW_WIDTH_BITS;
-  let next=(walls.length+1)&~1;
-  const windows=walls.map((wall,id)=>{
-    const {floor,parts}=windowModel(id),nodes=[];
+  let next=(WINDOW_MODEL_COUNT+1)&~1;
+  const windows=Array.from({length:WINDOW_MODEL_COUNT},(_,id)=>{
+    const {wall,floor,parts}=windowModel(id),nodes=[];
     pack(nodes,parts);
     const base=next;
     next+=2*nodes.length+FLOOR_TEXELS;

@@ -23,21 +23,6 @@ export const DISPLAYS = [
   ['C L O V E R',      '#281f21', '#f0cc8a', '500 42px Georgia, serif'],
 ];
 
-// Model numbers are shared with windowModel. A mapped address keeps
-// its own sign. While the full room is outside the streaming radius or
-// still being furnished, use the fittings closest to its interior style.
-const windows={
-  clothes:0,tailor:0,cleaners:0,bakery:1,books:2,music:2,
-  coffee:3,takeout:3,diner:3,steamtable:3,fine:3,pizza:3,halal:3,sushi:3,
-  florist:4,shoes:5,bodega:6,market:6,fishmarket:6,butcher:6,
-  liquor:7,club:7,bar:7,barber:9,salon:9,nails:9,
-  hotel:11,waiting:15
-};
-
-export function tradeWindow(place,style){
-  return windows[style] ?? (place.grade ? 3 : 10);
-}
-
 // The 128 px strip at the right edge of the existing atlas holds two
 // columns of eight 512 × 64 signs, rotated clockwise to fit the gutter.
 export function drawDisplayMarks(context) {

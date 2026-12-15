@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {tradeWindow,tradeModels,baseWalls} from '../dist/window-trades.js';
+import {roomStyle} from '../dist/interiors.js';
 import { FACADE_FRAGMENT_PARS } from '../dist/facade.js';
 import { WINDOW_MODEL_COUNT,windowSolids,windowModel } from '../dist/window-models.js';
 const {image:{data,width,height}}=windowSolids();
@@ -44,7 +46,7 @@ function rayTrace(id,o,ray,skip=true){
 // This also exercises the same hierarchy with jumps disabled. An
 // over-aggressive skip would reveal the wall behind a piece of furniture.
 test('window displays use bounded 3D furniture with distinct depths and no projection sampler',()=>{
-  assert.equal(WINDOW_MODEL_COUNT,16);
+  assert.equal(WINDOW_MODEL_COUNT,baseWalls.length+tradeModels.length);
   assert.equal(width*height*4,data.length);
   assert.ok(width<=2048 && data.byteLength<512*1024);
   assert.match(FACADE_FRAGMENT_PARS,/texelFetch\(uWindowSolids/);
@@ -98,5 +100,22 @@ test('hierarchy traversal agrees with every solid from both directions and stays
       if(step.leaf!=null)count++;
     }
     assert.ok(count>20);
+  }
+});
+
+const display=kind=>tradeWindow({kind},roomStyle({kind}));
+
+test('street menus, ovens and counters face the same cuisine as the walk-in room',()=>{
+  const choices=['american','italian','pizza','chinese','mexican','japanese'].map(display);
+  assert.equal(new Set(choices).size,choices.length);
+  assert.equal(display('french'),display('italian'));
+  assert.equal(display('korean'),display('japanese'));
+  for(const id of choices){
+    assert.ok(id>=baseWalls.length && id<WINDOW_MODEL_COUNT);
+    const {wall,floor,parts}=windowModel(id);
+    assert.ok(Number.isInteger(wall) && Number.isInteger(floor));
+    assert.ok(parts.some(p=>p.lo[0]<.05 && p.hi[2]>.21));
+    assert.ok(parts.some(p=>p.hi[0]>.95 && p.hi[2]>.21));
+    assert.ok(parts.some(p=>(p.finish&7)===3 && p.hi[1]>.46));
   }
 });

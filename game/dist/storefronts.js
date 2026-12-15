@@ -13,7 +13,8 @@
 import * as THREE from './vendor/three.module.min.js';
 import { shared } from './gfx-common.js';
 import { ATLAS_CELL_HEIGHT } from './facade.js';
-import { drawDisplayMarks, tradeWindow } from './window-display.js';
+import { drawDisplayMarks } from './window-display.js';
+import { tradeWindow } from './window-trades.js';
 import { punMode } from './business-puns.js';
 import { isOpen, signFor, brandKey, placeName } from './places.js';
 import { bankIdentity, drawBankName } from './bank.js';
