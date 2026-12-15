@@ -17,6 +17,9 @@ const available=a=>!a.gone && !a.escape && !a.talkingTo && !a.reaction && !a.onP
 function across(a,b){
   if(a.room!==b.room || a.sitting!==b.sitting)return;
   const p=a.actor,q=b.actor;
+  // Seats at separate tables can face each other across a narrow aisle.
+  // Public benches without assigned tables still use distance and gaze.
+  if(a.sitting && (p.diningTable??p.visit?.table)!==(q.diningTable??q.visit?.table))return;
   if(!a.sitting && (!p.run || p.run!==q.run))return;
   const dx=q.x-p.x,dz=q.z-p.z,d=Math.hypot(dx,dz);
   if(!(d>.8 && d<(a.sitting?1.85:2.03)) || Math.abs((p.y||0)-(q.y||0))>.25)return;

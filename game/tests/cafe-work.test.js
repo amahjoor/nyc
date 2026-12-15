@@ -8,6 +8,7 @@ import {tableForSeat} from '../dist/dining-place.js';
 import {seatedCheck} from '../dist/seated-phone.js';
 import {planRoom} from '../dist/interiors.js';
 import {populateShop} from '../dist/shop-life.js';
+import {createConversation} from '../dist/conversation-motion.js';
 import {workCorner} from '../dist/cafe-desk.js';
 const cafes=['AOKO MATCHA','COFFEE ROASTERS','ESPRESSO','BRUNCH','VIVI BUBBLE TEA','DAILY PRESS'];
 function* shops(){
@@ -117,4 +118,25 @@ test('the keyboard, display and lid render as one reusable batch with independen
     props.begin();
     assert.ok(!mesh.visible && mesh.count===0);
   }finally{props.dispose();}
+});
+
+test('opposite guests share a table and leave guests across an aisle alone',()=>{
+  let turns=0,otherTables=0;
+  for(const view of shops()){
+    const c=createConversation();
+    const guests=view.actors.filter(p=>p.seat && !p.laptop);
+    for(let i=0;i<4;i++){
+      c.begin(.1,null,-1);
+      for(const guest of guests){
+        const partner=c.cue(guest,guest.member||0,0)?.target;
+        if(!partner || i<3)continue;
+        const table=tableForSeat(view.plan,guest.seat);
+        assert.equal(table,tableForSeat(view.plan,partner.seat));
+        assert.equal(table,guest.diningTable);
+        turns++;
+      }
+    }
+    if(new Set(guests.map(g=>g.diningTable)).size>1)otherTables++;
+  }
+  assert.ok(turns>300 && otherTables>180);
 });
