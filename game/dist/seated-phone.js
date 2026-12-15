@@ -15,11 +15,16 @@ function identity(look){
 
 // Short stays can have just one free interval, unlike the regulars
 // already in the room. Reserve it only after the staff member is free.
-export function phoneBreak(visit){
+export function phoneBreak(visit,betweenBites=false){
   const look=visit.person.look;
   if(!(look?.height>1.46))return;
   const hash=mix(identity(look)+visit.number);
-  if(hash%100>=(visit.mode==='cafe'?78:55))return;
+  // Pick one moment during a meal. Someone who checked over the
+  // kitchen wait will leave the phone alone once the food arrives.
+  const choice=hash%100;
+  if(betweenBites){
+    if(visit.mode!=='restaurant' || choice<55 || choice>=88)return;
+  }else if(choice>=(visit.mode==='cafe'?78:55))return;
   const start=visit.view.lastServiceTime;
   const duration=6.43+4.56*(hash/4294967296);
   return {start,end:start+duration,duration,hash};
@@ -43,7 +48,7 @@ export function seatedCheck(actor,look,time){
   let age,left,hash,duration;
   if(visit){
     const pause=visit.phoneBreak;
-    if(!pause || visit.bailed || visit.interrupted || visit.task?.sip)return;
+    if(!pause || visit.bailed || visit.interrupted || visit.task?.sip || visit.task?.meal)return;
     hash=pause.hash;
     duration=pause.duration;
     age=visit.view.lastServiceTime-pause.start;

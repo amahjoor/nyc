@@ -1,3 +1,4 @@
+import {eatCourse,positionUtensil} from './diner-course.js';
 import {phoneBreak,pocketPhone} from './seated-phone.js';
 // Customers keep their sidewalk actor and walking route. A visit leases actual
 // employees, seats, display cases and equipment until the relevant task ends.
@@ -497,19 +498,7 @@ function* restaurant(v) {
   v.phoneBreak=null;
   v.view.group?.userData.mealAt?.(table,true,v.item,lifted?0:2,setting);
   done(v);
-  v.utensil=v.view.group?.userData.utensilAt?.(table,setting);
-  v.utensil?.hold(true);
-  v.person.carry='fork';
-  const duration=8+v.view.random()*5;
-  for(const level of [2,1,0]){
-    if(lifted)v.person.carry=level?portionKey('plate-hand-'+serving.slice(6),level):null;
-    else if(level<2)v.view.group?.userData.mealRemaining?.(table,v.item,level,setting);
-    const eat=pause(v.person,'eating',duration*(level===0?.10:.45),table,'idle');
-    if(setting)eat.meal={...setting,level,duration:eat.time};
-    yield eat;
-  }
-  v.person.carry=null;
-  v.utensil?.hold(false);v.utensil=null;
+  yield* eatCourse(v,setting,lifted?'plate-hand-'+serving.slice(6):null);
   yield* settle(v,setting);
   yield* stand(v);
   // The table remains reserved until a free server buses the plate.
@@ -604,6 +593,7 @@ function takeFacing(owner,actor,slot,phase,shopping){
 }
 function pauseComplete(task,dt){
   task.time-=dt;
+  if(task.transfer)positionUtensil(task);
   if(task.shelf && !task.shelf.held && task.time<=task.shelf.duration*.54)task.lift();
   if(task.shelf && task.time<=0)task.actor.clip='idle';
   return task.time<=0;
@@ -1304,7 +1294,8 @@ export function startFacilityVisit(view,person,start,sale,playerSeat,interrupt) 
     returnSample(v);
     v.haircut=null;
     v.utensil?.hold(false);v.utensil=null;
-    if(person.carry==='cash'||v.task?.demo||person.tableGlass)person.carry=null;
+    v.recess=v.phoneBreak=null;
+    if(person.carry==='fork'||person.carry==='cash'||v.task?.demo||person.tableGlass)person.carry=null;
     person.tableGlass=null;
     if(v.slot){view.shopping?.shopperStock(v,false);view.claims.delete(v.slot);v.slot=null;}
     if(v.drink){view.group?.userData.drinkAt?.(v.drink.pickup,v.drink.kind,false);v.drink=null;}
