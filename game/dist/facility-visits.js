@@ -7,7 +7,7 @@ import { floorAt, facePoint, followRoute, peopleInRoom, roomSeatStep, shopAisle,
 import { shopStairRoute } from './shop-entrance.js';
 import { clearTravel, hasStandingRoom, pedestrianRadius } from './pedestrian-motion.js';
 import { servingFor,portionKey,isPastry,takeawayServing } from './food-catalog.js';
-import { glassTarget } from './tableware.js';
+import { glassTarget, glassPlace, guestGlass } from './tableware.js';
 import { diningPlace, servingEdge, tableTarget, tableForSeat } from './dining-place.js';
 import { seatApproach, reserveSeatEntry } from './seating.js';
 import { cookDish, workSteps, plateUp, clearPlate, clearWare, passApproach, stepKitchenChores } from './kitchen-line.js';
@@ -67,7 +67,9 @@ function seatLane(view,aisle,fixture,from,to){
 }
 function freeSeat(v) {
   const occupied=v.playerSeat?.(), aisle=shopAisle(v.view);
+  let spare=false;
   for(const spot of v.room.seats) {
+    if(v.mode==='bar' && !spot.counterPlace?.bar)continue;
     if(v.mode==='barber' && ['salon','barber'].includes(v.room.place.kind) && spot.fixture?.shape!=='cuttingChair')continue;
     const [x,z]=roomPoint(v.room,spot.a,spot.b);
     if(v.view.occupied.has(spot) || occupied && Math.hypot(x-occupied.x,z-occupied.z)<.25) continue;
@@ -75,6 +77,11 @@ function freeSeat(v) {
     const seat={...spot,x,z,y:v.view.floor,heading:Math.atan2(fx-x,fz-z)};
     const fixture=spot.fixture ?? v.room.things.find(t=>t.solid && t.a===spot.a && t.b===spot.b);
     const table=tableForSeat(v.room,spot);
+    if(v.mode==='bar'){
+      if(v.view.claims.has(table))continue;
+      // Always keep a free stool for a walk-in player.
+      if(!spare){spare=true;continue;}
+    }
     if(v.mode==='restaurant' && (!table || dist(table,spot)>1.65 || v.view.claims.has(table)))continue;
     const clear=(a,b)=>seatLane(v.view,aisle,fixture,a,b);
     // Let the normal walking controller handle most of the way around
@@ -92,7 +99,7 @@ function freeSeat(v) {
     if(approach){
       const {node,fromX,fromZ,path}=approach;
       v.spot=spot; v.view.occupied.add(spot);
-      if(v.mode==='restaurant' || v.mode==='cafe' && table && dist(table,spot)<=1.65 && !v.view.claims.has(table)){v.table=table;v.view.claims.set(table,v);}
+      if(v.mode==='restaurant' || v.mode==='bar' || v.mode==='cafe' && table && dist(table,spot)<=1.65 && !v.view.claims.has(table)){v.table=table;v.view.claims.set(table,v);}
       v.seat={...seat,fixture,fromX,fromZ,fromY:v.view.floor,path,progress:0,weight:0,
         duration:Math.max(1.5,3.8*path.length/v.person.look.pace),node};
       return true;
@@ -233,6 +240,7 @@ function* cafe(v) {
     view.group?.userData.drinkAt?.(pickup,kind,false);v.drink=null;
   }
   person.carry=kind;done(v);
+  if(!dineIn)v.purchaseCarry=kind;
   if(dineIn) {
     yield* sit(v);
     const duration=6+view.random()*4;
@@ -735,6 +743,46 @@ function* giftVisit(v){
   done(v);leaveQueue(v);
 }
 
+// The bartender visits the reserved stool, then goes back on the
+// staff queue while the guest nurses the drink. Keep the stool claimed
+// until the glass is cleared, independently of the counter line.
+function* sitAtBar(v){
+  const {view,person,room,table,spot}=v;
+  yield* sit(v);
+  if(v.giveUp)return;
+  const glass=glassPlace(view,table,spot);
+  const edge=server=>servingEdge(shopAisle(view),room,floorAt(view,server),table,spot,glass)||server.spot;
+  const bartender=yield* ask(v,'cashier');
+  yield walking(bartender,edge(bartender),'taking bar order');
+  yield pause(bartender,'listening to guest',1.45,spot,'talk');
+  yield* workSteps(v,bartender,v.item,{label:'Bartender'});
+  const kind=servingFor(v.item,true);
+  bartender.carry=kind;
+  yield walking(bartender,edge(bartender),'serving at the bar');
+  yield setGlass(view,bartender,'handing over drink',glass);
+  done(v);
+  const mark=person.tableGlass={...guestGlass(view,glass),timed:true};
+  person.carry=kind;
+  yield pause(person,'at the bar',.84+.96*view.random(),null,'idle');
+  for(const left of [1,0]){
+    const sip=pause(person,'drinking',mark.duration,null,'idle');
+    sip.sip=sip.time;
+    yield sip;
+    person.carry=portionKey(kind,left);
+    if(left)yield pause(person,'at the bar',3.4+4*view.random(),null,'idle');
+  }
+  const server=yield* ask(v,'cashier');
+  yield walking(server,edge(server),'bringing check');
+  yield pause(server,'settling check',1.2,spot,'talk');
+  pay(v);done(v);
+  const emptyCarry=person.carry;
+  person.carry=null;person.tableGlass=null;
+  view.group?.userData.drinkAt?.(glass,'mug',true,v.item,0);
+  view.cleanups.push({table,mug:glass,emptyCarry,server:null,left:1.4});
+  v.table=null;
+  yield* stand(v);
+}
+
 function* itinerary(v) {
   const out={a:0,b:Math.min(-1,v.start.b)};
   if(v.mode==='restaurant' && v.view.hasDiningSeat){
@@ -746,7 +794,8 @@ function* itinerary(v) {
   const doorwayX=v.start.a*entrance.b/(entrance.b-v.start.b);
   const viaDoor=shopStairRoute(v.room,v.view.entry?.stairs,v.start) ?? (Math.abs(doorwayX)<DOOR/2-.25 ? [] : [out]);
   yield walking(v.person,entrance,'entering',[...viaDoor,entrance]);
-  if(v.mode==='bar'){
+  if(v.mode==='bar' && v.number%3!==1 && beverage(v.item) && servingFor(v.item,true) && freeSeat(v))yield* sitAtBar(v);
+  else if(v.mode==='bar'){
     yield* queueAtCounter(v);
     const bartender=yield* ask(v);
     yield walking(bartender,bartender.spot,'taking bar order');
@@ -755,7 +804,7 @@ function* itinerary(v) {
     bartender.carry=servingFor(v.item,true);
     yield walking(bartender,bartender.spot,'serving at the bar');
     yield pause(bartender,'handing over drink',.65,floorAt(v.view,v.person));
-    v.person.carry=bartender.carry;done(v);leaveQueue(v);
+    v.purchaseCarry=v.person.carry=bartender.carry;done(v);leaveQueue(v);
   }
   else if(v.mode==='cafe')yield* cafe(v);
   else if(v.mode==='restaurant')yield* restaurant(v);
@@ -825,6 +874,7 @@ function bail(v) {
     v.seat.leaving=true;v.seat.progress=0;person.sitting=false;person.seat=null;person.spot=null;
     v.view.occupied.delete(v.spot);v.spot=null;
   }
+  person.tableGlass=null;
   person.carry=v.purchaseCarry??null;
   if(v.employee?.serviceOwner===v)done(v);
   if(v.request){v.request.requests=v.request.requests.filter(req=>req!==v);v.request=null;}
@@ -896,7 +946,7 @@ function tick(v,dt,time) {
   if(v.prepTask===task)clearWare(v,true);
   // Finish the transfer in this frame. With the old task gone and
   // carry still set the server would display the dish a second time.
-  v.task=task.delivery||task.glass||task.meal||task.parcel?v.script.next().value:null;
+  v.task=task.delivery||task.glass||task.sip||task.meal||task.parcel?v.script.next().value:null;
   if(v.task)v.phase=v.task.phase;
 }
 
@@ -977,7 +1027,8 @@ export function startFacilityVisit(view,person,start,sale,playerSeat,interrupt) 
     returnSample(v);
     v.haircut=null;
     v.utensil?.hold(false);v.utensil=null;
-    if(person.carry==='cash'||v.task?.demo)person.carry=null;
+    if(person.carry==='cash'||v.task?.demo||person.tableGlass)person.carry=null;
+    person.tableGlass=null;
     if(v.slot){view.shopping?.shopperStock(v,false);view.claims.delete(v.slot);v.slot=null;}
     if(v.drink){view.group?.userData.drinkAt?.(v.drink.pickup,v.drink.kind,false);v.drink=null;}
     clearPortion(v);leaveQueue(v);if(!keepSeat)view.occupied.delete(v.spot);

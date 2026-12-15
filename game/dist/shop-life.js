@@ -148,10 +148,18 @@ export function populateShop(view, tones) {
       view.occupied.add(seat);n++;
     }
   }
+  // At a long bar, leave space for a player and an arriving customer.
+  // Do not count an empty booth at the back as a free place at the rail.
+  let stools=mode==='bar'?room.seats.filter(s=>s.counterPlace?.bar).length:0;
+  const spare=stools>=3?2:1;
   for (const seat of room.seats) {
     if(seat.recital || seat.reading || seat.station || seat.fixture?.spa)continue;
     // Leave at least one place for the player.
     if (!['restaurant','barber','shoes'].includes(mode) && random() < .42 && view.occupied.size < room.seats.length - 1) {
+      if(mode==='bar' && seat.counterPlace?.bar){
+        if(stools<=spare)continue;
+        stools--;
+      }
       view.occupied.add(seat);
       const actor=person(seat,true);
       if((mode==='bar'||mode==='cafe') && actor.carry){

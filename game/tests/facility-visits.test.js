@@ -16,7 +16,7 @@ function visits(kind,width=7,name=kind) {
   const view={plan,group,floor:2,door:new ShopDoor(),actors:[],occupied:new Set()};
   populateShop(view);
   const actors=Array.from({length:3},(_,i)=>({state:'walk',run:{},age:5,look:{pace:1.5},x:-.42+i*.42,z:2+i*.25,y:2,phase:0}));
-  const phases=actors.map(()=>new Set()),events=[],sales=[],preparations=new Set();
+  const phases=actors.map(()=>new Set()),rounds=actors.map(()=>new Set()),events=[],sales=[],preparations=new Set();
   for(const hook of ['mealAt','sampleAt']){
     const render=group.userData[hook];
     group.userData[hook]=(fixture,show,item)=>{events.push({hook,fixture,show,item});render(fixture,show,item);};
@@ -37,6 +37,18 @@ function visits(kind,width=7,name=kind) {
           assert.ok(Math.abs(mark.a+(plan.skew||0)*mark.b)>.92);
         }
         if(v.phase==='drinking' && v.task)assert.ok(p.sitting && portionBase(p.carry)===servingFor(v.item.name,true));
+        if(v.mode==='bar' && p.tableGlass){
+          assert.ok(p.sitting && v.table.bar);
+          assert.equal(view.claims.get(v.table),v);
+          assert.equal(portionBase(p.carry),servingFor(v.item.name,true));
+          assert.ok(Math.hypot(p.tableGlass.x-p.x,p.tableGlass.z-p.z)<.79);
+          assert.ok(plan.seats.some(s=>s.counterPlace?.bar && !view.occupied.has(s) && !view.claims.has(s.counterPlace)));
+          if(v.task?.sip){
+            assert.equal(v.employee,null);
+            assert.equal(v.task.actor,p);
+          }
+          rounds[i].add(p.carry.split('@')[1]||'2');
+        }
         if(v.phase==='eating' && v.task){
           assert.equal(view.claims.get(v.table),v);
           assert.ok(group.children.some(c=>c.name==='Served plate' && c.visible));
@@ -98,7 +110,7 @@ function visits(kind,width=7,name=kind) {
     }
     assert.equal(view.claims.size,0);assert.equal(view.queue.length,0);
     assert.ok(view.actors.every(a=>!a.serviceOwner && !a.requests?.length));
-    return {phases,sales,events,actors,preparations};
+    return {phases,sales,events,actors,preparations,rounds};
   }finally{group.userData.dispose();}
 }
 
@@ -126,12 +138,19 @@ test('tea and juice kiosks prepare and hand over their house drinks even when th
 });
 
 test('bar patrons receive the drink a bartender prepared at their station',()=>{
-  const {phases,sales,actors}=visits('bar',7);
+  const {phases,sales,actors,rounds}=visits('bar',7);
+  assert.ok(phases[0].has('drinking'));
+  assert.ok(!phases[1].has('drinking'));
   assert.equal(sales.length,3);
   for(const [i,p] of phases.entries()){
     assert.ok([...p].some(text=>text.startsWith('Bartender · ')));
     assert.ok(p.has('handing over drink'));
-    assert.ok(actors[i].carry?.startsWith('drink-'));
+    if(p.has('drinking')){
+      for(const phase of ['sitting down','settling check','standing up'])assert.ok(p.has(phase));
+      assert.deepEqual([...rounds[i]],['2','1','0']);
+      assert.equal(actors[i].carry,null);
+      assert.equal(actors[i].tableGlass,null);
+    }else assert.ok(actors[i].carry?.startsWith('drink-'));
   }
 });
 test('restaurant staff plate, serve and clear the table assigned to each paying guest',()=>{

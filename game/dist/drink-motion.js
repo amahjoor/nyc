@@ -353,6 +353,7 @@ export function fitGlassDelivery(rig,pose,vessel,task,matrix,rhythm){
 // Regulars take their time. A guest on a timed visit follows the
 // duration of that sip, so a portion changes only after the glass lands.
 export function tableSip(mark,time,task){
+  if(mark.timed && !task?.sip)return null;
   const elapsed=((time+mark.offset)%mark.interval+mark.interval)%mark.interval;
   const phase=task?.sip?1-task.time/task.sip:Math.min(1,elapsed/mark.duration);
   if(phase<=0 || phase>=1)return null;
