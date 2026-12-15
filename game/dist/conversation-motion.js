@@ -4,6 +4,7 @@
 import {Vector3} from './vendor/three.module.min.js';
 import {qaxis,qmul,qinv,qslerp} from './body.js';
 import {limbFit} from './limb-fit.js';
+import {clearStride} from './arm-swing.js';
 import {fingerPose} from './hand-poses.js';
 
 const {sin,cos,PI}=Math;
@@ -206,4 +207,7 @@ export function gesture(rig,pose,cue,holding=false,weight=1){
     const [id,opened]=shape[k];
     pose.q[id]=qslerp(pose.q[id],qslerp(opened,curl[k][1],flex),lift);
   }
+  // The hand can pass through a rising knee halfway between the
+  // arm swing and the gesture even when both end poses are clear.
+  if(cue.walking)clearStride(rig,pose,chain,key,ease(lift*6));
 }

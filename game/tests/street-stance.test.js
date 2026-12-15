@@ -22,6 +22,7 @@ import { PANELS, hangingPanels, panelSkin } from '../dist/drape.js';
 import { streetBones, writeSkinRow } from '../dist/human-crowd.js';
 import { walkingPose } from '../dist/room-walk.js';
 import { createPhoneChecks, fitStreetPhone } from '../dist/street-phone.js';
+import { gesture } from '../dist/conversation-motion.js';
 import { streetStance } from '../dist/street-stance.js';
 import { barberCuts } from '../dist/barber-cuts.js';
 import { fittingStock, fittedLook } from '../dist/shop-stock.js';
@@ -203,6 +204,35 @@ test('free fingers trail the arm, gather at speed and leave the carrying hand fi
   }
 });
 
+function checkFingerClearance(rig,chain,side,label){
+  const at=key=>chain.frame(rig.index.get(key+'_'+side)).p;
+  const hip=at('thigh'),leg=at('calf').sub(hip);
+  for(const key of ['index_03','middle_03','pinky_03','thumb_03']){
+    const point=at(key).sub(hip);
+    const t=Math.max(0,Math.min(1,point.dot(leg)/leg.lengthSq()));
+    const gap=point.addScaledVector(leg,-t).length();
+    assert.ok(gap>.084*rig.stride,label+' '+key+' '+gap);
+  }
+}
+
+test('the arc into a walking gesture clears the leg on either side',async()=>{
+  for(const id of [1,25,50,52,62]){
+    const design=outfit(designOf(id,human));
+    await human.ready(design.wear);
+    const {rig}=human.build(design,{detail:'near'});
+    for(const side of ['l','r'])for(const seed of [.06,.38,.83]){
+      const toward=side==='l'?1:-1;
+      for(let i=0;i<48;i++){
+        const pose=pedestrianPose(rig,'walk',i/48);
+        const beat=Math.sin(i*.27),accent=Math.cos(i*.22);
+        const lift=.32+.22*Math.sin(i*.31);
+        gesture(rig,pose,{walking:true,toward,accent,wave:0,seed,hello:0,lift,lean:.54,beat});
+        checkFingerClearance(rig,limbFit(rig,pose),side,[id,side,seed,i].join(' '));
+      }
+    }
+  }
+});
+
 test('a stride clears the fitted trousers without a sideways snap as the knee rises',async()=>{
   for(const id of [66,25,80,87,22072,null]){
     const design=outfit(id==null?{}:designOf(id,human));
@@ -215,15 +245,8 @@ test('a stride clears the fitted trousers without a sideways snap as the knee ri
       for(let f=0;f<=73;f++){
         const pose=pedestrianPose(rig,clip,f/72);
         const chain=limbFit(rig,pose);
-        const at=key=>chain.frame(rig.index.get(key+'_'+side)).p;
-        const hip=at('thigh'),leg=at('calf').sub(hip);
-        for(const key of ['index_03','middle_03','pinky_03','thumb_03']){
-          const point=at(key).sub(hip);
-          const t=Math.max(0,Math.min(1,point.dot(leg)/leg.lengthSq()));
-          const gap=point.addScaledVector(leg,-t).length();
-          assert.ok(gap>.084*rig.stride,id+' '+clip+' '+side+' '+f+' '+key+' '+gap);
-        }
-        const x=at('hand').x/rig.stride;
+        checkFingerClearance(rig,chain,side,[id,clip,side,f].join(' '));
+        const x=chain.frame(rig.index.get('hand_'+side)).p.x/rig.stride;
         if(delta!=null)assert.ok(Math.abs(x-previous-delta)<.021,id+' '+clip+' '+side+' '+f);
         if(previous!=null)delta=x-previous;
         previous=x;
