@@ -207,7 +207,9 @@ export function fitStreetPhone(rig,pose,cue,scale=1){
   if(up && typing){
     target.x-=(.068*up+.018*beat)*s;
     target.y-=(.064*up-.025*beat)*s;
-    target.z-=.012*up*s;
+    // Draw the pointing finger back from a tall glass as the hand
+    // drops on a glance. It can stay closer on a bench or in transit.
+    target.z-=(cue.atTable?.054:.012)*up*s;
   }
   const open=seated?ease((typing-.32)/.68):0;
   const right=reachHand(rig,pose,chain,'r','point',press,target,

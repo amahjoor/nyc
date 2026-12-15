@@ -178,14 +178,16 @@ test('the cups of two sidewalk guests rest on their own halves of the marble bet
       assert.ok(cafes.atTable(g,12,.02,[],()=>{}));
       const mark=g.tableGlass;
       assert.ok(Math.abs(mark.y-5.113)<1e-6);
-      assert.ok(Math.abs(Math.hypot(mark.x-table.x,mark.z-table.z)-.182)<.001);
-      assert.ok(Math.hypot(mark.x-g.x,mark.z-g.z)<.405);
+      const dx=mark.x-g.x,dz=mark.z-g.z;
+      assert.ok(dx*Math.sin(g.heading)+dz*Math.cos(g.heading)<.58);
+      assert.ok(dx*Math.cos(g.heading)-dz*Math.sin(g.heading)<-.065);
+      assert.ok(Math.hypot(dx,dz)<.59);
       assert.ok(mark.duration>3 && mark.interval-mark.duration>5);
       cafes.atTable(g,13,.02,[],()=>{});
       assert.equal(g.tableGlass,mark);
     }
     const [left,right]=guests.map(g=>g.tableGlass);
-    assert.ok(Math.hypot(left.x-right.x,left.z-right.z)>.36);
+    assert.ok(Math.hypot(left.x-right.x,left.z-right.z)>.16);
     table.x+=.08;
     cafes.atTable(guests[0],14,.02,[],()=>{});
     assert.ok(Math.abs(guests[0].tableGlass.x-left.x-.08)<1e-6);

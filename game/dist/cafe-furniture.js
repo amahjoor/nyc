@@ -47,7 +47,9 @@ export function cafeChair(h){
 }
 
 export const marbleHeight=.763;
-export const cupPlace={along:.18,across:.028};
+// Offset the cups diagonally so the space above the near rim stays
+// clear for a phone, even on the smaller side of a two-top.
+export const cupPlace={along:.022,across:.081};
 export function cafeTable(){
   const m=builder(),{turn,rod,box}=m;
   // Cast pedestal and low feet between the knees of opposite diners.

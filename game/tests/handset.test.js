@@ -10,6 +10,7 @@ import {limbFit} from '../dist/limb-fit.js';
 import {seatSupport,previewSeats} from '../dist/seating.js';
 import {seatedRest} from '../dist/seated-rest.js';
 import {seatedCheck} from '../dist/seated-phone.js';
+import {atTable} from '../dist/dining.js';
 import {handProbe} from './hand-probe.js';
 
 const glass=.00756;
@@ -194,6 +195,42 @@ test('the gaze target fits inside the eye rotation limits down to the bottom row
           assert.ok(miss<.001,[id,thread,time,miss].join(' '));
         },()=>{});
       }
+    }
+  }
+});
+
+test('the phone and both hands clear a tall patio glass, including the pause to look up',()=>{
+  const table={x:0,y:0,z:.58,heading:Math.PI/2,originalHeading:Math.PI/2,baseX:0,baseZ:.58};
+  const seat={seatKind:'chair',seatHeight:.47,x:0,y:0,z:0,heading:0,baseX:0,baseZ:0,
+    originalHeading:0,nx:1,nz:0,table};
+  const guest={sitting:true,seat,carry:'drink-iced-coffee'};
+  atTable(guest,0,.02,[],()=>{});
+  const glass=new Vector3(guest.tableGlass.x,guest.tableGlass.y-seat.seatHeight,guest.tableGlass.z);
+  const support=seatSupport(seat,1,true);
+  const body=handProbe('seatChair',support);
+  for(const [id,k] of [[4,1.09],[7019,.91],[23064,1.09]]){
+    const check=body(id),matrix=new Matrix4().makeScale(k,k,k);
+    Object.assign(support,seatSupport(seat,k,true));
+    guest.look={height:1.72*k,member:id};
+    for(const mode of ['scroll','text'])for(const t of [.83,1.15,1.975,2.438,3.216,4.165]){
+      const cue={time:t,rhythm:.37,mode,thread:2,seated:true,atTable:true,seed:(id%11)/11,
+        typing:1,lift:1,glance:mode==='text'?{head:1,eyes:1,yaw:-.8,pitch:-.31}:null};
+      let gap=1;
+      check(t,matrix,(rig,pose)=>{
+        const phone=fitStreetPhone(rig,pose,cue,k);
+        const centre=phone.position.multiplyScalar(k);
+        const inverse=phone.rotation.invert();
+        for(let j=0;j<19;j++){
+          const p=glass.clone().add(new Vector3(0,j*.009,0)).sub(centre).applyQuaternion(inverse);
+          const d=Math.hypot(Math.max(0,Math.abs(p.x)-.037),Math.max(0,Math.abs(p.y)-.075),
+            Math.max(0,Math.abs(p.z)-.007));
+          assert.ok(d>.059);
+        }
+      },(name,p)=>{
+        p.sub(glass);
+        gap=Math.min(gap,Math.max(Math.hypot(p.x,p.z)-.046,-p.y,p.y-.168));
+      });
+      assert.ok(gap>.008,[id,k,t,gap].join(' '));
     }
   }
 });
