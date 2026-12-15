@@ -717,7 +717,8 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
       const plant=support && distance<10 && !carry && (support.tableScale || Math.abs(support.footHeight-sheetSeats[clip].footHeight)>.006);
       const words=to.speech && actor && speechPose?.(actor);
       const company=clip==='walk' && distance<10?walkingCompany(actor):null;
-      const answering=actor?.cafeQuestion?.reading;
+      const turn=actor?.cafeQuestion;
+      const answering=turn && (turn.reading || turn.patio && turn.reading==null);
       const social=actor && !answering && !desk && distance<10 && entry.rig && !reaction && !working && !cutting && !browsing &&
         !customer && !trial && !fitting && !exchanging && !examine && !notes && !playing && !arranging && !keying && !pressing && !seatedTask && !manicure && !hands && !soccerGrip && !actor.escape && (clip==='idle' || sheetSeats[clip] || company)?
         conversation.cue(actor,member,room,words,speechPartner?.(actor),company):null;

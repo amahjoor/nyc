@@ -106,13 +106,62 @@ export function createCafeQuestions(){
     active=null;
   }
 
-  function advance(sim,figures,work,audio){
+  // G belongs to the existing street menu outdoors. Keep a single
+  // session through the choices, the full chat and the reply on exit.
+  function listen(sim,figures,speaker){
+    if(!figures || sim.room || !speaker?.tableGlass?.patio ||
+        speaker.talkingTo!==sim.player || !settled(speaker))return;
+    const mark=speaker.tableGlass;
+    active={actor:speaker,mark,patio:true,request:figures.seatedTime};
+    speaker.cafeQuestion={patio:true};
+  }
+
+  function reply(audio,actor,text,phones,signal){
+    // A quick selection can land while the cup is still at the lips.
+    if(active?.patio && active.actor===actor){
+      active.pending={text,phones,signal};
+      return;
+    }
+    return audio.reply(actor,text,phones,signal);
+  }
+
+  function streetTurn(audio,turn,engaged,time){
+    const {actor,pending}=active;
+    if(pending && turn.age>.36){
+      active.pending=null;
+      if(!pending.signal?.aborted){
+        active.controller?.abort();
+        active.controller=new AbortController();
+        const own=active.controller.signal;
+        const signal=pending.signal?AbortSignal.any([own,pending.signal]):own;
+        audio.reply(actor,pending.text,pending.phones,signal);
+        turn.started=null;
+      }
+    }
+    const talking=Boolean(audio.replyingTo(actor));
+    if(talking && turn.started==null)turn.started=turn.age;
+    if(!talking)turn.started=null;
+    if(engaged || active.pending || talking && turn.age-turn.started<32)
+      turn.duration=turn.age+(turn.reading ? .58 : 1);
+    if(turn.age>=turn.duration){
+      const {mark}=active;
+      if(!turn.reading)mark.answered=Math.floor((mark.heldAt+mark.offset)/mark.interval);
+      finish(time);
+    }
+  }
+
+  function advance(sim,figures,work,audio,speaker){
+    if(!active)listen(sim,figures,speaker);
     if(!active)return;
-    const {actor:a,room,mark,line,request}=active;
+    const {actor:a,room,mark,line,request,patio}=active;
     const time=figures?.seatedTime??request;
     const turn=a.cafeQuestion;
-    if(!turn || sim.room!==room || !open(sim) || !settled(a) || a.tableGlass!==mark ||
-        !sim.doorway.actors.includes(a) || time<request || Math.hypot(a.x-sim.player.x,a.z-sim.player.z)>2.48){
+    const engaged=patio && speaker===a && a.talkingTo===sim.player;
+    const available=patio ?
+      !sim.room && sim.bystanders.includes(a) && (!speaker || speaker===a) :
+      sim.room===room && open(sim) && sim.doorway.actors.includes(a);
+    if(!turn || !available || !settled(a) || a.tableGlass!==mark || time<request ||
+        Math.hypot(a.x-sim.player.x,a.z-sim.player.z)>(patio?5:2.48)){
       finish(time);
       return;
     }
@@ -120,16 +169,17 @@ export function createCafeQuestions(){
       // Finish a sip, a pressed key or a drag. The renderer reports
       // contact using the screen clock, which can stop during a glance.
       const elapsed=sipElapsed(mark,time);
-      if(time-request>5.7){finish(time);return;}
+      if(time-request>5.7 || patio && !engaged && !active.pending){finish(time);return;}
       if(time-request<.18 || elapsed<mark.duration)return;
       const reading=seatedCheck(a,a.look,time);
       if(reading && (reading.lift<.99 || turn.touching))return;
       mark.heldAt=time;
       turn.reading=Boolean(reading);
-      if(!reading)a.talkingTo=active.listener=sim.player;
-      turn.duration=1.18+line.length*.056;
+      if(!reading && !patio)a.talkingTo=active.listener=sim.player;
+      turn.duration=patio?0:1.18+line.length*.056;
     }
     turn.age=time-mark.heldAt;
+    if(patio)return streetTurn(audio,turn,engaged,time);
     if(turn.age>.42 && !active.controller){
       active.controller=new AbortController();
       heard.set(a,{count:(heard.get(a)?.count||0)+1,next:time+turn.duration+1});
@@ -156,5 +206,5 @@ export function createCafeQuestions(){
     }
     finish(time);
   }
-  return {ask,prompt,advance};
+  return {ask,prompt,advance,reply};
 }

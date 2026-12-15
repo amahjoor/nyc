@@ -203,3 +203,87 @@ test('a guest lowers their speaking hand before reaching for the phone and does 
     assert.equal(mark.heldAt,undefined);
   }
 });
+
+function sidewalkAt(age){
+  const state=tableAt(3,age);
+  const {guest,mark,sim,player,figures,cafe,lines}=state;
+  delete sim.room;delete sim.doorway;
+  sim.bystanders=[guest];mark.patio=true;
+  guest.talkingTo=player;
+  const readers=createReaderAttention();
+  const audio={
+    replyingTo:a=>a===guest && audio.speaking,
+    reply(...args){lines.push(args);audio.speaking=true;}
+  };
+  function frame(dt){
+    cafe.advance(sim,figures,null,audio,guest.talkingTo?guest:null);
+    const cue=seatedCheck(guest,guest.look,figures.seatedTime);
+    readers.begin(player,-1);
+    if(cue)readers.notice(guest,cue,0,.46,0,0,guest.look.height,-1);
+    figures.seatedTime+=dt;
+    return cue;
+  }
+  return {...state,frame,audio};
+}
+
+test('G at a sidewalk table holds the phone through several menu choices and the last line',()=>{
+  for(const hz of [15,30,60,120]){
+    const {guest,mark,lines,frame,audio,cafe}=sidewalkAt(1.37);
+    const dt=1/hz;
+    let then,responding=false,held;
+    for(let k=0;k<hz*6;k++){
+      if(k===2)cafe.reply(audio,guest,'Hey.');
+      if(k===2*hz)audio.speaking=false;
+      if(k===3*hz)cafe.reply(audio,guest,'I’m here every morning.');
+      if(k===4*hz)delete guest.talkingTo;
+      if(k===5*hz)audio.speaking=false;
+      const cue=frame(dt);
+      assert.equal(cue?.mode,'text');
+      const at=cue.screenTime??cue.time;
+      if(k>0)assert.ok(at>=then-1e-6 && at-then<dt+.0001);
+      then=at;
+      if(mark.heldAt!=null){
+        held??=at;
+        assert.equal(at,held);
+        assert.equal(typeReply(at,cue.thread).contact,0);
+      }
+      if(k>hz && k<5*hz){
+        assert.equal(cue.glance.head,1);
+        if(cue.glance.answer!=null)responding=true;
+        if(k>2*hz && k<3*hz)assert.equal(cue.glance.answer,undefined);
+      }
+    }
+    assert.ok(responding && then>held);
+    assert.equal(guest.cafeQuestion,undefined);
+    assert.equal(mark.heldAt,undefined);
+    assert.equal(lines.length,2);
+    assert.equal(lines[0][0],guest);
+    assert.equal(lines[1][1],'I’m here every morning.');
+  }
+});
+
+test('a quick street greeting waits for the saucer and respects leaving the table or cancelling chat',()=>{
+  for(const end of ['leave','cancel','speak']){
+    const {guest,sim,mark,figures,frame,lines,cafe,audio}=sidewalkAt(-2.4);
+    const signal=new AbortController();
+    frame(.033);
+    cafe.reply(audio,guest,'Hi there.',undefined,signal.signal);
+    for(let i=0;i<54;i++)frame(1/30);
+    assert.equal(lines.length,0);
+    assert.equal(mark.heldAt,undefined);
+    if(end==='cancel')signal.abort();
+    if(end==='leave')sim.bystanders.length=0;
+    for(let i=0;i<38;i++)frame(1/30);
+    assert.equal(lines.length,end==='speak'?1:0);
+    if(lines.length){
+      assert.ok(sipElapsed(mark,figures.seatedTime)>=mark.duration);
+      assert.ok(!lines[0][3].aborted);
+      signal.abort();
+      assert.ok(lines[0][3].aborted);
+    }
+    audio.speaking=false;delete guest.talkingTo;
+    for(let i=0;i<40;i++)frame(1/30);
+    assert.equal(guest.cafeQuestion,undefined);
+    assert.equal(mark.heldAt,undefined);
+  }
+});

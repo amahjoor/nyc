@@ -4219,7 +4219,7 @@ function frame(now) {
   if(bootReady&&!traveling&&!aloft)refreshRoads();
   if(bootReady&&started&&!traveling&&!cityView&&tunnelTime<=2)refreshParkedCars();
   camera.getWorldDirection(trafficAhead);
-  if(!paused&&!mapOpen)cafeQuestions.advance(sim,figures,work,audio);
+  if(!paused&&!mapOpen)cafeQuestions.advance(sim,figures,work,audio,interaction?.speaker);
   audio.update(sim,elapsed,started&&!paused&&!traveling&&!cityView&&!mapOpen&&!switchShot.active,{
     reading:interaction?.reading,tableMate:figures?.tableMate,seatedTime:figures?.seatedTime,
     rain:gfx.state.rain,wet:gfx.wetness,wiperPhase:carModels.get(cabinVisit(sim.player)?.id)?.userData.detail.wipers?.phase,
@@ -5207,7 +5207,7 @@ async function boot() {
       if(sim.mission.phase==='active')return 'Finish your current job before clocking in.';
       return '';
     }});
-  work=new Work({sim,pizzaShift,pizzaSite:nearestPizzeria,speak:(person,line,phones,signal)=>audio.reply(person,line,phones,signal),
+  work=new Work({sim,pizzaShift,pizzaSite:nearestPizzeria,speak:(person,line,phones,signal)=>cafeQuestions.reply(audio,person,line,phones,signal),
     openTalk:(...args)=>{warmStreetModel();return interaction.openTalk(...args);},streetName:()=>$('street-name').textContent,
     canTalk:canTalkTo,
     talkPlace:(person,request='')=>{

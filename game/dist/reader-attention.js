@@ -93,11 +93,12 @@ export function createReaderAttention(){
     turn.yaw=(turn.yaw??yaw)+clamp(yaw-(turn.yaw??yaw),limit);
     turn.pitch=(turn.pitch??pitch)+clamp(pitch-(turn.pitch??pitch),limit);
     cue.glance={eyes,head,
-      yaw:turn.yaw,pitch:turn.pitch,answer:turn.age,ending:ease(remaining/.39)};
+      yaw:turn.yaw,pitch:turn.pitch,ending:ease(remaining/.39),
+      answer:!turn.patio?turn.age:turn.started==null?undefined:turn.age-turn.started};
   }
   function glance(actor,cue,x,y,z,heading,height,room){
     const {time,rhythm,seed}=cue;
-    if(actor.busTrip || actor.subway || actor.talkingTo || cue.greeted || rhythm<.19)return;
+    if(actor.busTrip || actor.subway || actor.talkingTo && !actor.cafeQuestion?.patio || cue.greeted || rhythm<.19)return;
     let m=memory.get(actor);
     if(m && (m.rhythm!==rhythm || time<m.last)){
       memory.delete(actor);m=null;
