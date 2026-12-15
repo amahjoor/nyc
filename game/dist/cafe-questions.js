@@ -21,6 +21,8 @@ const opinions={
   'orange-juice':['A little pulp, just how I like it.','I trade my coffee for this on the weekends.'],
   'green-juice':['More apple than I thought.','I can taste a little ginger at the end.'],
   'carrot-juice':['Sweeter than you’d think.','You should see how many carrots go into one.'],
+  'egg-cream':['All that foam from a splash of seltzer.','My grandpa used to let me stir the chocolate.'],
+  shake:['Give it a minute. I can barely get it up the straw.','Still got a little ice cream at the bottom.'],
   lassi:['The mango’s good. I like that little bit of cardamom.','I get one to go with the curry every time.'],
   'red-wine':['I get a little cherry. Try it with the pasta.','Better now that it’s had a minute to breathe.'],
   'white-wine':['Nice and crisp. A little like a green apple.','Pretty dry. Goes great with the fish.'],

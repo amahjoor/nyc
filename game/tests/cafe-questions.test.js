@@ -292,6 +292,8 @@ test('outdoor menu choices follow the actual order and stop after the follow-up'
   const {guest,cafe}=sidewalkAt(1.74);
   for(const [carry,label,flavor] of [
     ['drink-lassi','mango lassi',/cardamom|curry/],
+    ['drink-egg-cream','egg cream',/seltzer|chocolate/],
+    ['drink-shake','shake',/straw|ice cream/],
     ['drink-iced-tea','iced tea',/lemon|ice/],
     ['mug','coffee',/train|cup/],
     ['drink-green-juice','green juice',/apple|ginger/],
