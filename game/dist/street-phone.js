@@ -109,7 +109,13 @@ export function fitStreetPhone(rig,pose,cue,scale=1){
     :new Vector3(.234+rig.spread,-.537+.018*seed,.044+.53*hang.z/s);
   // Shorter guests at the same counter need to hold the handset a
   // little higher to keep the heel of the palm clear of the rim.
-  if(seated)high.y=Math.max(high.y,(.432/scale-shoulders.y)/s);
+  if(seated){
+    high.y=Math.max(high.y,(.432/scale-shoulders.y)/s);
+    // Make room for both cuffs. This clearance is also needed on the
+    // pause between keys, when the tapping hand is closest to the coat.
+    const bulk=ease(((rig.armSpace?.front||0)/s-.174)/.048);
+    high.z+=.058+.027*bulk;
+  }
   const goal=shoulders.clone().addScaledVector(low.lerp(high,lift),s);
   const arc=Math.sin(Math.PI*lift);
   // Clear the table edge before reaching forward. When seated the
@@ -141,8 +147,8 @@ export function fitStreetPhone(rig,pose,cue,scale=1){
   const contact=typing*touch.contact;
   const offset=[touch.x,touch.y,-.057+(seated?.041:.042)*contact];
   const target=position.clone().addScaledVector(new Vector3(...qrot(q,offset)),1/scale);
-  // The phone sits higher in the seated pose. Let the right elbow fall
-  // behind the table edge so the pointing hand rises with the forearm.
+  // As the pointing hand clears the table lift the elbow out to the
+  // side. A folded elbow below the ribs drives the sleeve into the coat.
   const finger=qmul(q,point);
   // Roll along the pointing finger to keep the three bent fingers off
   // the bottom of the display, even when reaching for the far left key.
@@ -157,8 +163,9 @@ export function fitStreetPhone(rig,pose,cue,scale=1){
     press=qslerp(withdrawing,press,ease((typing-.05)/.89));
     fingerReach=ease(typing/.39);
   }
+  const open=seated?ease((typing-.32)/.68):0;
   const right=reachHand(rig,pose,chain,'r','point',press,target,
-    {amount:fingerReach,pole:seated?new Vector3(-1,-1,-1):new Vector3(-.708,-1,-.575)});
+    {amount:fingerReach,pole:seated?new Vector3(-1-open,-1,-1+2.06*open):new Vector3(-.708,-1,-.575)});
   const screen=[.5-touch.x/.0674,.5+touch.y/.144,contact-ease((.84-lift)/.53),touch.panel??touch.travel*typing];
   return {position,rotation:new Quaternion().fromArray(qmul(q,flip)),screen,right,left};
 }

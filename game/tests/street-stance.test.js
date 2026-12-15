@@ -1274,7 +1274,7 @@ test('pose scratch vectors support in-place composition and never overwrite the 
 
 // Trace against the fitted trousers and coat. The rest skeleton alone
 // cannot tell whether the fingers went through the front of the coat.
-function lapSurface({rig,pieces},pose) {
+function outfitClearance({rig,pieces},pose,front=false) {
   const world = restWorld(rig.bones.map((b,i)=>({...b,q:pose.q[i],t:i===motion.pelvis?pose.pelvis:b.t})));
   const turns = world.map((b,i)=>qmul(b.q,qinv(rig.bind[i].q)));
   const hip = rig.bind[rig.index.get('thigh_l')].p[1], triangles=[];
@@ -1290,16 +1290,19 @@ function lapSurface({rig,pieces},pose) {
     });
     for(let k=0;k<index.length;k+=3){
       const a=index[k];
-      if(position[a*3+1]>hip-.012 || !/^(thigh|calf|pelvis)/.test(rig.bones[skinIndex[a*4]].name))continue;
+      const bone=rig.bones[skinIndex[a*4]].name;
+      if(front?!/^(spine|pelvis|clavicle)/.test(bone):
+        position[a*3+1]>hip-.012 || !/^(thigh|calf|pelvis)/.test(bone))continue;
       triangles.push([points[a],points[index[k+1]],points[index[k+2]]]);
     }
   }
-  const ray=new Ray(undefined,new Vector3(0,-1,0)),hit=new Vector3();
+  const axis=front?'z':'y';
+  const ray=new Ray(undefined,front?new Vector3(0,0,-1):new Vector3(0,-1,0)),hit=new Vector3();
   return p=>{
     let top=-Infinity;
-    ray.origin.set(p.x,1.65,p.z);
-    for(const [a,b,c] of triangles)if(ray.intersectTriangle(a,b,c,false,hit))top=Math.max(top,hit.y);
-    return p.y-top;
+    ray.origin.copy(p)[axis]=1.65;
+    for(const [a,b,c] of triangles)if(ray.intersectTriangle(a,b,c,false,hit))top=Math.max(top,hit[axis]);
+    return p[axis]-top;
   };
 }
 
@@ -1311,7 +1314,7 @@ test('bench and lounge hands rest on the seated outfit through long and short he
     for(const name of ['seatBench','seatLounge']){
       const frame=motion.sample(name,.4);
       const pose=fitPose(motion,rig,frame,undefined,previewSeats[name]);
-      const gap=lapSurface(body,pose);
+      const gap=outfitClearance(body,pose);
       const chain=limbFit(rig,pose);
       for(const side of ['l','r'])for(const digit of ['index_01','middle_01']){
         const d=gap(chain.frame(rig.index.get(digit+'_'+side)).p);
@@ -1321,5 +1324,27 @@ test('bench and lounge hands rest on the seated outfit through long and short he
       assert.deepEqual(cup.q[rig.index.get('hand_r')],pose.q[rig.index.get('hand_r')]);
       assert.notDeepEqual(cup.q[rig.index.get('hand_l')],pose.q[rig.index.get('hand_l')]);
     }
+  }
+});
+
+test('a seated texter keeps the free wrist outside the fitted coat between taps',async()=>{
+  for(const id of [16,71,23064,83003]){
+    const design=outfit(designOf(id,human));
+    await human.ready(design.wear);
+    const body=human.build(design,{detail:'near'}),{rig}=body;
+    let checked=0;
+    for(const t of [1.868,3.277,4.55]){
+      const pose=fitPose(motion,rig,motion.sample('seatChair',t),undefined,previewSeats.seatChair);
+      const cue={mode:'text',seated:true,lift:1,typing:1,thread:3,seed:.36,time:t};
+      const phone=fitStreetPhone(rig,pose,cue);
+      assert.ok(phone.left.actual.distanceTo(phone.left.goal)<.001);
+      const gap=outfitClearance(body,pose,true),chain=limbFit(rig,pose);
+      for(const bone of ['hand_r','middle_01_r','pinky_01_r']){
+        const p=chain.frame(rig.index.get(bone)).p,d=gap(p);
+        if(Number.isFinite(d))checked++;
+        assert.ok(d>.032,[id,t,bone,d].join(' '));
+      }
+    }
+    assert.ok(checked>=5);
   }
 });
