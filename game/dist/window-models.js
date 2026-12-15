@@ -342,6 +342,41 @@ function bounds(parts){
   return {lo,hi};
 }
 
+// Find a low-overlap split by sweeping the cost of both child boxes.
+// A long wall rail and the furniture down its length should not keep
+// each other alive on every ray. Prefer a front-to-back split on ties.
+function splitParts(parts){
+  const n=parts.length;
+  if(n===2){
+    if(parts[0].lo[2]>parts[1].lo[2])parts.reverse();
+    return 1;
+  }
+  let best=Infinity,axis=2,split=n>>1,order;
+  const costs=new Float64Array(n);
+  for(let a=2;a>=0;a--){
+    parts.sort((p,q)=>p.lo[a]+p.hi[a]-q.lo[a]-q.hi[a]);
+    for(const step of [-1,1]){
+      let x=1,y=1,z=1,u=0,v=0,w=0;
+      for(let k=1;k<n;k++){
+        const i=step===1?k-1:n-k;
+        const {lo,hi}=parts[i];
+        x=Math.min(x,lo[0]);y=Math.min(y,lo[1]);z=Math.min(z,lo[2]);
+        u=Math.max(u,hi[0]);v=Math.max(v,hi[1]);w=Math.max(w,hi[2]);
+        const area=(u-x)*(v-y)+(w-z)*(u-x+v-y);
+        if(step<0)costs[i]=area*k;
+        else{
+          const cost=area*k+costs[k];
+          if(cost<best){best=cost;axis=a;split=k;}
+        }
+      }
+    }
+    // Preserve the order of ties used for the winning cost.
+    if(axis===a && a!==0)order=parts.slice();
+  }
+  if(axis!==0)for(let i=0;i<n;i++)parts[i]=order[i];
+  return split;
+}
+
 function pack(nodes,parts){
   if(parts.length===1){
     const {lo,hi,color,finish}=parts[0];
@@ -351,19 +386,7 @@ function pack(nodes,parts){
   const {lo,hi}=bounds(parts);
   const node=[...lo,0,...hi,0];
   nodes.push(node);
-  // Split on the most dispersed axis. Front-to-back traversal makes an
-  // early table hit prune much of the back shelving even at an angle.
-  let axis=2,span=0;
-  for(let a=2;a>=0;a--){
-    let min=2,max=0;
-    for(const p of parts){
-      const c=p.lo[a]+p.hi[a];
-      min=Math.min(min,c);max=Math.max(max,c);
-    }
-    if(max-min>span){span=max-min;axis=a;}
-  }
-  parts.sort((a,b)=>a.lo[axis]+a.hi[axis]-b.lo[axis]-b.hi[axis]);
-  const split=parts.length>>1;
+  const split=splitParts(parts);
   pack(nodes,parts.slice(0,split));pack(nodes,parts.slice(split));
   node[3]=-nodes.length;
 }

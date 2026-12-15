@@ -85,8 +85,12 @@ test('hierarchy traversal agrees with every solid from both directions and stays
   const next=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296);
   for(let id=0;id<WINDOW_MODEL_COUNT;id++){
     let count=0;
-    for(let i=0;i<600;i++){
-      const o=[next(),next(),0],ray=[next()*2-1,next()*1.75-.875,1];
+    for(let i=0;i<1200;i++){
+      // Shallow angles see the full length of a shelf. Include a close
+      // approach from either end as well as views across the street.
+      const o=[next(),next(),0];
+      const ray=i<600 ? [next()*2-1,next()*1.75-.875,1]
+        : [(o[0]-(i%2?1.4:-.4))/.42,(o[1]-.49)/.42,1];
       const step=rayTrace(id,o,ray),exact=rayTrace(id,o,ray,false);
       assert.equal(step.leaf,exact.leaf);
       assert.equal(step.t,exact.t);
