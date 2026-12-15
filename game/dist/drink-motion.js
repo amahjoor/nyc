@@ -12,10 +12,36 @@ const china={height:.061,grip:.421,radius:.04,body:.035,handle:true,saucer:true,
 // The straw ends 45 mm above the 130 mm tumbler. Turning it in the
 // fingers brings its tip toward the drinker without tipping the milk.
 const tumbler={height:.130,grip:.464,radius:.045,body:.038,handle:false,straw:[.03675,.175,0]};
+const highball={height:.14,grip:.459,radius:.0335,body:.032,tip:.51};
+const rocks={height:.086,grip:.52,radius:.041,body:.038,tip:.55};
+const shot={height:.056,grip:.47,radius:.025,body:.022,tip:.63};
+const bottle={bottle:true,height:.21,grip:.42,radius:.014,body:.031,tip:.79};
+// Match the actual slope and exposed length of food-drinks.straw.
+function withStraw(glass,lean=.22){
+  const h=glass.height+.045;
+  return {...glass,straw:[lean*h*.5,h,0]};
+}
 const wine={height:.16,grip:.376,radius:.035,body:.006,tip:.81};
 const pint={height:.15,grip:.433,radius:.043,body:.035,tip:.529};
 const vessels={'drink-red-wine':wine,'drink-white-wine':wine,'drink-beer':pint,'drink-stout':pint,
-  'drink-soda':tumbler,'drink-lemonade':tumbler,'drink-iced-tea':{...tumbler,height:.14,body:.032,straw:[.03675,.185,0]},
+  'drink-soda':withStraw(tumbler),'drink-lemonade':withStraw(tumbler),'drink-iced-tea':withStraw(highball),
+  'drink-tea':{...china,height:.055,radius:.0425,body:.032},'drink-chai':{height:.084,grip:.49,radius:.033,body:.03},
+  'drink-soda-bottle':{...bottle,height:.20,body:.028},
+  'drink-soda-can':{height:.122,grip:.49,radius:.029,body:.033,tip:.57},
+  'drink-green-juice':highball,'drink-orange-juice':highball,'drink-carrot-juice':highball,
+  'drink-wheatgrass':shot,'drink-horchata':{...tumbler,straw:null},'drink-sorrel':highball,
+  'drink-morir-sonando':withStraw(tumbler),'drink-jamaica':withStraw(tumbler),
+  'drink-protein-shake':withStraw(tumbler),'drink-egg-cream':withStraw(pint),
+  'drink-shake':withStraw({height:.16,grip:.49,radius:.046,body:.037}),
+  'drink-lassi':withStraw(highball),'drink-vodka-soda':withStraw(highball),'drink-mojito':withStraw(highball),
+  'drink-old-fashioned':rocks,'drink-whiskey':rocks,'drink-shot':{...shot,sideDish:true},
+  'drink-champagne':{...wine,height:.20,grip:.29,radius:.023},
+  'drink-martini':{...wine,height:.116,grip:.405,radius:.056},
+  'drink-cocktail':{...wine,height:.112,grip:.416,radius:.051},
+  'drink-margarita':{...wine,height:.132,grip:.41,radius:.060},
+  'drink-water':bottle,'drink-soju':{...bottle,height:.215,body:.032},
+  'drink-wine':{...bottle,height:.30,body:.037},'drink-ginger-beer':{...bottle,height:.19,body:.029},
+  'drink-sake':{height:.037,grip:.49,radius:.026,body:.022,tip:.61,sideDish:true},
   cup:paper,mug,'drink-coffee':paper,'drink-hot-chocolate':mug,
   'drink-latte':{...mug,height:.081,radius:.044,body:.044},
   'drink-matcha':{...mug,height:.077,radius:.043,body:.043},
