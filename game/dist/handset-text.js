@@ -25,6 +25,10 @@ export const messages=threads.map(([name,incoming,previous,question,reply,answer
 });
 
 const ease=x=>x<0?0:x>1?1:x*x*(3-2*x);
+const conversation=(thread,state)=>2+32*(thread%2)+state;
+export function readReply(thread){
+  return {x:0,y:0,contact:0,panel:conversation(thread,27)};
+}
 export function typeReply(time,thread){
   const {taps,delay,smile}=messages[thread],last=taps.length-1;
   let n=0;
@@ -47,7 +51,7 @@ export function typeReply(time,thread){
     else if(arrived<0)state=21+((age-.56)*3.6)%3;
     else state=25+ease(arrived/.16);
   }
-  const panel=2+32*(thread%2)+state;
+  const panel=conversation(thread,state);
   return {x:(.5-x/352)*.0674,y:(.5-y/740)*.144,contact,panel,
     withdraw:ease((age-.18)/.51),
     smile:smile*ease((arrived-.17)/.37)*ease((2.32-arrived)/1.1)};

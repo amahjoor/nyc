@@ -148,3 +148,16 @@ test('the reader meets a visitor’s eye across a table and the tilted phone sta
     }
   }
 });
+
+test('reopened conversations keep the keyboard closed without another tap or smile',()=>{
+  const probe=handProbe('seatChair')(16);
+  for(const [thread] of messages.entries())for(const time of [1.4,3,5.6]){
+    const cue={seated:true,mode:'read',thread,reread:true,time,seed:.31,lift:1,typing:0};
+    probe(time,new Matrix4(),(rig,pose)=>{
+      const {smile,screen}=fitStreetPhone(rig,pose,cue);
+      assert.equal(smile,0);
+      assert.equal(screen[2],0);
+      assert.equal(screen[3],2+32*(thread%2)+27);
+    },()=>{});
+  }
+});

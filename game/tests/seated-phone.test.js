@@ -136,3 +136,45 @@ test('a seated reader drags the same line under the pad and can stop between str
   }
   assert.deepEqual(directions,new Set([-1,1]));
 });
+
+test('a café regular rereads the same exchange after an espresso, even on reentry',()=>{
+  const tableGlass={interval:12.55,duration:3.7,offset:0};
+  const guest={member:16,height:1.577618098047};
+  const check=n=>seatedCheck({seat:{},tableGlass},guest,n*tableGlass.interval+5.3);
+  const second=check(4),first=check(3);
+  assert.equal(first.mode,'text');
+  assert.ok(first.typing);
+  assert.equal(second.mode,'read');
+  assert.ok(second.reread);
+  assert.equal(second.thread,first.thread);
+  assert.equal(second.typing,0);
+  assert.equal(check(5),undefined);
+  assert.equal(check(6).reread,true);
+  assert.equal(check(1).reread,false);
+  assert.equal(check(10).reread,false);
+  assert.deepEqual(check(4),second);
+});
+
+test('a regular cannot send the same text twice in the next three breaks',()=>{
+  const tableGlass={duration:3.71,interval:12.69,offset:1.3};
+  let sent=0,revisits=0;
+  for(let i=0;i<40;i++){
+    const guest={height:1.56+i*.008,member:i},last=new Map();
+    for(let n=0;n<53;n++){
+      const at=n*tableGlass.interval+5.8-tableGlass.offset;
+      const cue=seatedCheck({seat:{},tableGlass},guest,at);
+      if(!cue)continue;
+      if(cue.mode==='text'){
+        assert.ok(!last.has(cue.thread) || n-last.get(cue.thread)>3);
+        last.set(cue.thread,n);sent++;
+      }
+      if(cue.reread){
+        assert.equal(cue.mode,'read');
+        assert.equal(cue.typing,0);
+        assert.ok(last.has(cue.thread));
+        revisits++;
+      }
+    }
+  }
+  assert.ok(sent>150 && revisits>75);
+});

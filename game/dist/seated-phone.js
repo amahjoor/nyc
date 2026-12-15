@@ -13,6 +13,12 @@ function identity(look){
   return mix(Math.round(look.height*1e7)+13133*(look.member||0));
 }
 
+function action(hash,longEnough){
+  const choice=(hash>>>9)%10;
+  return choice<2?'read':choice<6 && longEnough?'text':'scroll';
+}
+const chat=hash=>(hash>>>14)&1;
+
 // Short stays can have just one free interval, unlike the regulars
 // already in the room. Reserve it only after the staff member is free.
 export function phoneBreak(visit,betweenBites=false){
@@ -45,7 +51,7 @@ export function seatedCheck(actor,look,time){
     actor.suspendCarry || actor.escape || actor.gone || actor.talkingTo || actor.reaction ||
     actor.serviceOwner || actor.piano || actor.laptop || actor.reading || actor.manicure || !(look?.height>1.46))return;
   const key=identity(look);
-  let age,left,hash,duration;
+  let age,left,hash,duration,cycle=0,chance=73;
   if(visit){
     const pause=visit.phoneBreak;
     if(!pause || visit.bailed || visit.interrupted || visit.task?.sip || visit.task?.meal)return;
@@ -60,9 +66,9 @@ export function seatedCheck(actor,look,time){
     const period=16.7+key/4294967296*11.3;
     const elapsed=busTrip.age-.72-(key%311)*.01;
     if(!(elapsed>0))return;
-    const cycle=Math.floor(elapsed/period);
+    cycle=Math.floor(elapsed/period);
     hash=mix(key+cycle);
-    if(hash%100>=73)return;
+    if(hash%100>=chance)return;
     age=elapsed-period*cycle;
     // Use the original allotment for a new check. A delay in traffic
     // can lengthen the ride without revealing a half-typed text.
@@ -74,25 +80,42 @@ export function seatedCheck(actor,look,time){
     const elapsed=sipElapsed(mark,time);
     age=elapsed-mark.duration-.24;
     left=mark.interval-elapsed-.34;
-    hash=mix(key+Math.floor((time+mark.offset)/mark.interval));
-    if(hash%100>=66)return;
+    chance=66;
+    cycle=Math.floor((time+mark.offset)/mark.interval);
+    hash=mix(key+cycle);
+    if(hash%100>=chance)return;
   }else{
     if(!actor.subway && (!actor.spot || actor.spot.treadmill || actor.spot.station || actor.spot.fixture?.spa))return;
     const period=16.7+13.9*(key/4294967296);
-    const cycle=time/period+(key%343)/343;
-    hash=mix(key+Math.floor(cycle));
-    if(hash%100>=73)return;
-    age=(cycle-Math.floor(cycle))*period;
+    const phase=time/period+(key%343)/343;
+    cycle=Math.floor(phase);
+    hash=mix(key+cycle);
+    if(hash%100>=chance)return;
+    age=(phase-cycle)*period;
     left=6.6+hash/4294967296*4.1-age;
   }
   if(!(age>0 && left>0))return;
   const seed=key/4294967296;
-  const action=(hash>>>9)%10;
-  const mode=action<2?'read':action<6 && (duration??age+left)>=5.7?'text':'scroll';
+  const longEnough=(duration??age+left)>=5.7;
+  let mode=action(hash,longEnough);
+  // On a second check show the message they just exchanged. Derive
+  // that history from the same schedule even after leaving the room.
+  // One-off customers and newly boarded riders have no earlier checks.
+  let reread=false;
+  if(mode!=='scroll' && longEnough){
+    for(let back=1;back<=3 && back<=cycle;back++){
+      const previous=mix(key+cycle-back);
+      if(previous%100<chance && chat(hash)===chat(previous) && action(previous,longEnough)==='text'){
+        mode='read';
+        reread=true;
+        break;
+      }
+    }
+  }
   const pocket=ease(Math.min(age/.24,left/.18));
   const lift=ease(Math.min((age-.24)/(.57+.15*seed),(left-.18)/.47));
   const typing=mode==='read'?0:ease(Math.min((age-.74)/.45,(left-.44)/.41));
   const rose=key%7<3;
-  const thread=(rose?2:0)+((hash>>>14)&1);
-  return {seated:true,seed,time:age,lift,typing,pocket,mode,rose,thread,rhythm:hash/4294967296,left};
+  const thread=(rose?2:0)+chat(hash);
+  return {seated:true,seed,time:age,lift,typing,pocket,mode,rose,thread,reread,rhythm:hash/4294967296,left};
 }

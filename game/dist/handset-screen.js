@@ -135,6 +135,7 @@ export function streetScreen(canvas,feed){
     bubble(364,answer);
     rect(15,420,322,46,22,panel);
     line(32,450,'Message','18px',feed?'#b4becb':'#74839a');
+    rect(115,488,122,5,3,ink);
     c.restore();
   }
 }

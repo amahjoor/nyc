@@ -86,6 +86,10 @@ export function touchScreen(mesh,capacity){
                 }
               }else y=max(360.,y-6.*clamp(26.-count,0.,1.));
             }
+            // Reopening a conversation leaves the keyboard closed.
+            // Keep the idle input at the bottom, above the home bar.
+            if(count>26.5 && y>=417.)
+              y=y<717.?clamp(y-232.,414.,473.):y+204.;
             if(y>=307. && y<477.)y+=441.;
           }else if(y>=424. && y<463. && q.x*352.>34.+count*14. && q.x*352.<268.){
             q.x=268./352.;
