@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from '../dist/vendor/three.module.min.js';
 import { roomPoint, ShopDoor } from '../dist/room.js';
+import { homeDetail } from '../dist/home-detail.js';
+import { homeFixtures } from '../dist/home-light.js';
 import { homePlan, garagePlan, showroomPlan } from '../dist/home-plans.js';
 import { seesStreet, renderEnclosedShop, doorwayFraming, createRoomCamera } from '../dist/shop-view.js';
 
@@ -131,6 +133,24 @@ test('room framing stays with the player through a handoff, a turn and a change 
   assert.ok(camera.position.z>close && camera.position.z<close+.4);
   for(let i=0;i<60;i++)sample();
   assert.ok(Math.abs(camera.position.z-before[3])<.001);
+});
+
+test('the seated camera can look along a window wall without looking through the curtain',()=>{
+  for(const variant of [0,1]){
+    const home={width:5.929,depth:13.6,stories:3,layout:'parlor',beds:3,rise:3.98,floor:1,year:1820,variant};
+    const room=Object.assign(homePlan(home),{x:0,z:0,tx:1,tz:0,nx:0,nz:-1,floor:0});
+    const seat=room.seats[0],p={x:seat.a,y:0,z:seat.b};
+    Object.assign(room,{a:seat.a,b:seat.b});
+    const camera=new THREE.PerspectiveCamera(60,16/9,.025,200);
+    createRoomCamera()(camera,room,p,variant?-.24:0,.77,0,1/60,seat);
+    camera.updateMatrixWorld();
+    const model=new THREE.Mesh(homeDetail(room,homeFixtures(room)),new THREE.MeshBasicMaterial({side:THREE.DoubleSide}));
+    const ray=new THREE.Raycaster();
+    ray.setFromCamera(new THREE.Vector2(),camera);
+    const [hit]=ray.intersectObject(model);
+    assert.ok(hit.distance>1,variant+' near obstruction at '+hit.distance);
+    model.geometry.dispose();model.material.dispose();
+  }
 });
 
 test('manual orbit follows the room walls on skewed corners, including just inside the door',()=>{

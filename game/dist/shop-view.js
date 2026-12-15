@@ -40,7 +40,10 @@ export function createRoomCamera(){
     ray.direction.set(da,slope,db);
     const scale=ray.direction.length();
     ray.direction.divideScalar(scale);
-    bounds.min.set(-room.width/2+pad,pad,pad);
+    // The radiator, blind cords and pleats project in front of the
+    // residential window frame. Keep the near plane on their room side.
+    const front=room.style==='residence'?(room.panoramic?.245:.356):pad;
+    bounds.min.set(-room.width/2+pad,pad,Math.min(b,front));
     bounds.max.set(room.width/2-pad,(room.ceiling||3.1)-pad,room.depth-pad);
     let back=ray.intersectBox(bounds,hit)?Math.min(2.72,hit.distanceTo(ray.origin)/scale,Math.max(.025,gap*1.4)):0;
     for(const t of room.things){
