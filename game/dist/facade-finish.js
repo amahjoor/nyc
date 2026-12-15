@@ -1,6 +1,7 @@
 import * as THREE from './vendor/three.module.min.js';
 import { bindCitySurface } from './city-materials.js';
 import { foundryPlates } from './foundry-plate.js';
+import { OCCUPIED_ROOM_GLSL } from './facade.js';
 import { MASONRY_SAMPLE } from './masonry.js';
 
 // Repeat in wall metres, independently of the lengths of the instanced
@@ -35,6 +36,12 @@ export function facadeFinish(casting=false) {
       vFitAxis = modelMatrix[0].xz;
       vFitting = vec3( local.xy + local.z * vec2(.76,.63) + mod(modelMatrix[3].xz, 4.73), local.y );
     `);
+    shader.fragmentShader=shader.fragmentShader
+      .replace('#include <clipping_planes_pars_fragment>', '#include <clipping_planes_pars_fragment>\n'+OCCUPIED_ROOM_GLSL)
+      .replace('#include <clipping_planes_fragment>', /* glsl */`
+        #include <clipping_planes_fragment>
+        if(uNycRoom.w>1.5 && nycInsidePrivateRoom(nycOccupiedShopLocal(cameraPosition-vViewPosition*mat3(viewMatrix))))discard;
+      `);
     shader.fragmentShader = MASONRY_SAMPLE + `
       #ifdef NYC_CASTING
       uniform sampler2D uFoundry;

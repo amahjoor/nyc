@@ -5,7 +5,21 @@ import { gunzipSync } from 'node:zlib';
 import * as THREE from '../dist/vendor/three.module.min.js';
 import { createCityStream } from '../dist/city-stream.js';
 import { buildFacadeDepth, collectFacadeWalls } from '../dist/facade-depth.js';
-import { FLAG, STYLE_INDEX } from '../dist/facade.js';
+import { facadeFinish } from '../dist/facade-finish.js';
+import { FACADE_FRAGMENT_PARS, OCCUPIED_ROOM_GLSL, FLAG, STYLE_INDEX } from '../dist/facade.js';
+
+test('window bars and castings share the upper-floor opening of the courtyard wall',()=>{
+  assert.ok(FACADE_FRAGMENT_PARS.includes(OCCUPIED_ROOM_GLSL));
+  for(const casting of [false,true]){
+    const material=facadeFinish(casting);
+    const {vertexShader,fragmentShader}=THREE.ShaderLib.standard;
+    const shader={uniforms:{},vertexShader,fragmentShader};
+    material.onBeforeCompile(shader);
+    assert.ok(shader.fragmentShader.includes(OCCUPIED_ROOM_GLSL));
+    assert.match(shader.fragmentShader,/uNycRoom\.w>1\.5 && nycInsidePrivateRoom\(nycOccupiedShopLocal\(cameraPosition/);
+    material.dispose();
+  }
+});
 
 test('near loft openings have set-back glass, projecting sills and open fire escapes', () => {
   const wall = {from:0,to:15,bottom:0,top:23,wallLength:15,tx:1,tz:0,seed:65,type:STYLE_INDEX.loft,

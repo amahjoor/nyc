@@ -338,6 +338,21 @@ float nycShopOpening( vec3 point, vec3 normal ) {
 	return nycShopPane( vec2( dot( atPane.xz - center, vec2( pane.y, -pane.x ) ), atPane.y - pane.z ), pane.w );
 }
 `;
+// The surveyed wall and its projecting ironwork are separate draws.
+// Both must leave the same opening for an occupied upper floor.
+export const OCCUPIED_ROOM_GLSL = /* glsl */`
+vec3 nycOccupiedShopLocal( vec3 world ) {
+	vec3 delta = world - uNycRoom.xyz;
+	float depth = -dot( delta.xz, uNycRoomSide.xy );
+	float along = dot( delta.xz, uNycRoomEdges.xy ) - uNycRoomSide.w * depth;
+	return vec3( along, delta.y, depth );
+}
+bool nycInsidePrivateRoom( vec3 point ) {
+	return point.y > -0.4 && point.y < uNycRoomEdges.w + 0.3 &&
+		abs(point.x) < uNycRoomSide.z + 0.32 && point.z > -2.0 && point.z < uNycRoomEdges.z + 0.2;
+}
+`;
+
 export const FACADE_FRAGMENT_PARS = /* glsl */`
 ${CITY_SURFACE_GLSL}
 ${DISPLAY_GLSL}
@@ -347,20 +362,14 @@ flat varying vec4 vStyle;
 // Where in the world the fragment is, for looking up whose shop front this is.
 vec3 nycFacadeWorld = vec3( 0.0 );
 ${SHOP_OPENING_GLSL}
-vec3 nycOccupiedShopLocal( vec3 world ) {
-	vec3 delta = world - uNycRoom.xyz;
-	float depth = -dot( delta.xz, uNycRoomSide.xy );
-	float along = dot( delta.xz, uNycRoomEdges.xy ) - uNycRoomSide.w * depth;
-	return vec3( along, delta.y, depth );
-}
+${OCCUPIED_ROOM_GLSL}
 // Use the occupied room's actual geometry. The lettering lookup is painted
 // into metre-wide texels and can lose a corner to a nearby frontage.
 bool nycOccupiedShopOpening( vec3 world ) {
 	vec3 point = nycOccupiedShopLocal( world );
 	float halfWidth = uNycRoomSide.z;
 	// Residential lots use a measured frontage. Clear the occupied volume through the live surveyed shell.
-	if ( uNycRoom.w > 1.5 ) return point.y > -0.4 && point.y < uNycRoomEdges.w + 0.3 &&
-		abs(point.x) < halfWidth + 0.32 && point.z > -2.0 && point.z < uNycRoomEdges.z + 0.2;
+	if ( uNycRoom.w > 1.5 ) return nycInsidePrivateRoom( point );
 	if ( point.y <= -0.4 || point.y >= 3.25 ) return false;
 	// The polygon at grade is an approximation. A setback, party wall or
 	// window recess on the survey mesh can cross a finished room. Clear
