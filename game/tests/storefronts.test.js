@@ -362,3 +362,27 @@ test('admission wins over a pending window, and travel drops completed fixtures 
   assert.equal(scene.children.length,0);
   assert.equal(stopped,1);
 });
+
+test('a mapped shop keeps its trade in the window before and after the full interior',()=>{
+  const kinds=['coffee','books','barber','clothes','bakery','florist','shoes','bodega','pub','hotel'];
+  const displays=[3,2,9,0,1,4,5,6,7,11];
+  const fronts=kinds.map((kind,i)=>front('door'+i,kind,i*9));
+  const store=createStorefronts({scene:new THREE.Scene(),createCanvas:canvas,
+    roomFor:f=>planRoom(f),floorFor:()=>-5.375});
+  const table=store.textures.table.image.data;
+  const sample=()=>kinds.map((_,i)=>table[20*(i+1)+18]);
+  const update=show=>store.update(fronts,{x:0,z:2},13,show);
+  try{
+    update(false);
+    assert.deepEqual(sample(),displays);
+    const room=store.prepare(fronts[1]);
+    assert.ok(room);
+    assert.equal(table[58],room.floor);
+    assert.ok(table[59]>0);
+    update(true);
+    update(false);
+    assert.ok(!store.get('door1'));
+    assert.equal(table[59],0);
+    assert.deepEqual(sample(),displays);
+  }finally{store.dispose();}
+});

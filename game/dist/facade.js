@@ -678,6 +678,7 @@ NycFacade nycFacade( vec4 facade, vec4 styleIn, vec3 wallNormal, float facing, v
 	vec4 tenantSign = vec4( 0.0 ), tenantInk = vec4( 0.0 ), tenantLabel = vec4( 0.0 ), tenantAt = vec4( 0.0 );
 	float tenant = 0.0, tenantMiddle = 0.0;
 	bool furnished = false;
+	float tenantWindow = 0.0;
 	#ifdef USE_FOG
 	if ( uNycPlaceRect.w > 0.5 && v < streetStorey ) {
 		vec2 placeAt = ( nycFacadeWorld.xz - uNycPlaceRect.xy ) * uNycPlaceRect.z;
@@ -692,6 +693,7 @@ NycFacade nycFacade( vec4 facade, vec4 styleIn, vec3 wallNormal, float facing, v
 			vec4 aperture = texelFetch( uNycPlaceTable, ivec2( 4, row ), 0 );
 			vec2 outward = aperture.xy;
 			furnished = aperture.w != 0.0;
+			tenantWindow = furnished ? 0.0 : aperture.z;
 			vec2 offset = nycFacadeWorld.xz - tenantAt.xy;
 			float aside = dot( offset, vec2( outward.y, -outward.x ) );
 			if ( abs( aside ) > tenantAt.z || abs( dot( offset, outward ) ) > 0.85 || abs( dot( wallNormal.xz, outward ) ) < 0.94 ) tenant = 0.0;
@@ -741,7 +743,7 @@ NycFacade nycFacade( vec4 facade, vec4 styleIn, vec3 wallNormal, float facing, v
 				// A chain's logo is kept in its own colours; anything else is ink, coloured as the sign's lettering.
 				float isLogo = step( 7.5, tenantAt.w );
 				tenantAt.w = mod( tenantAt.w, 8.0 );
-				displayTile = tenantAt.w == 2.0 ? 7.0 : tenantAt.w == 1.0 ? 9.0 : tenantInk.a > 0.0 ? 3.0 : 0.0;
+				displayTile = tenantWindow;
 				ink = lettering.r * lettered * tenantMiddle * signBand * ( 1.0 - isLogo );
 				logo = isLogo * lettered * tenantMiddle * signBand; logoColor = pow( lettering.rgb, vec3( 2.2 ) );
 				// In the window: the health department's grade card, and OPEN in neon where there is a bar.

@@ -13,14 +13,14 @@
 import * as THREE from './vendor/three.module.min.js';
 import { shared } from './gfx-common.js';
 import { ATLAS_CELL_HEIGHT } from './facade.js';
-import { drawDisplayMarks } from './window-display.js';
+import { drawDisplayMarks, tradeWindow } from './window-display.js';
 import { punMode } from './business-puns.js';
 import { isOpen, signFor, brandKey, placeName } from './places.js';
 import { bankIdentity, drawBankName } from './bank.js';
 import { CEILING,cornerFront,roomPoint } from './room.js';
 import {furnishedOverlap} from './room-fit.js';
 import { shopWorkshop } from './shop-prep.js';
-import { buildRoom } from './interiors.js';
+import { buildRoom, roomStyle } from './interiors.js';
 import { planShopEntrance, treadHeight } from './shop-entrance.js';
 import { buildShopSteps } from './shop-steps.js';
 import { buildShopFront } from './shop-front.js';
@@ -255,7 +255,14 @@ export function createStorefronts({ createCanvas = () => document.createElement(
     const wanted = new Set(), outside=new Set();
     pending = [];
     for (let row = 1; row <= faces.length; row++) {
-      tableData[row*ROW_SIZE+19]=0;
+      // The aperture's height only matters while its width is nonzero.
+      // Restore its display model when a room goes out of range.
+      const offset=row*ROW_SIZE;
+      if(tableData[offset+19]){
+        const {place}=faces[row-1];
+        tableData[offset+18]=tradeWindow(place,roomStyle(place));
+        tableData[offset+19]=0;
+      }
       // The negative grade slot belongs to a modeled sign. Restore the
       // distant atlas lettering when that model leaves the scene.
       if(tableData[row*ROW_SIZE+7]<0)tableData[row*ROW_SIZE+7]=0;
@@ -403,6 +410,7 @@ export function createStorefronts({ createCanvas = () => document.createElement(
           tableData[o] = br; tableData[o + 1] = bg; tableData[o + 2] = bb; tableData[o + 3] = 1;
           tableData[o + 4] = lr; tableData[o + 5] = lg; tableData[o + 6] = lb; tableData[o + 7] = { A: 1, B: 2, C: 3 }[front.place.grade] || 0;
           tableData[o + 16] = front.nx; tableData[o + 17] = front.nz;
+          tableData[o + 18] = tradeWindow(front.place,roomStyle(front.place));
           tableData[o + 12] = front.x; tableData[o + 13] = front.z; tableData[o + 14] = front.width / 2; tableData[o + 15] = (TRIM[front.place.kind] || 0) + (logo || wordmark ? LOGO_TRIM : 0);
           if (!wanted.has(front.place.id) || !context) return;
           let cell = where.get(front.place.id);
