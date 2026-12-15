@@ -2442,7 +2442,8 @@ function showPlayer(dt,p,floor,eyeView,riding) {
     }
     const hand=playerBody.bones[playerBody.rig.index.get('hand_l')];
     const point=hand.localToWorld(gripHere.fromArray(gripOffsetFor(playerBody.rig,carry)));
-    if(drink)playerItems.add(carry,drink.position,0,drink.rotation);
+    if(payment?.follow)payment.follow(point,sim.elapsed);
+    else if(drink)playerItems.add(carry,drink.position,0,drink.rotation);
     else playerItems.add(carry,mesh.worldToLocal(point),0);
     if(eatingPlate && !phoneHand?.amount)eatFromPlate(playerBody,point,eating);
     else if(carry==='fork' && eating?.loaded)playerItems.add('morsel',point,0,null,eating.color);

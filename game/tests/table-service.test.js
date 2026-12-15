@@ -154,12 +154,12 @@ test('a sitting: the server is waved over, asks, takes the order, the kitchen co
       assert.equal(ui.last.opts.check,check);
       assert.equal(ticket.book.mesh,mesh);
       ui.pick('Pay with a 20% tip');
-      assert.equal(bag.payment.x,target.x);
-      assert.equal(bag.payment.z,target.z);
+      assert.ok(Math.hypot(bag.payment.x-target.x,bag.payment.z-target.z)<.065);
       assert.equal(ticket.pay(.2),false,'a paid check cannot be paid twice');
       assert.ok(Math.abs(sim.cash-(500-due*1.2))<.011);assert.deepEqual(sales,[due]);
       assert.ok(tick(90,()=>ticket.task?.receipt?.phase==='collect'));
       assert.ok(!bag.payment && mesh.parent && mesh.visible);
+      assert.ok(mesh.getObjectByName('Cash on the check').visible);
       assert.ok(tick(90,()=>!bag.order),'the ticket closes: '+ticket.phase);
       assert.equal(mesh.parent,null);assert.equal(removed,2);
       tick(90,()=>!view.cleanups.length && !view.claims.size);
@@ -555,5 +555,41 @@ test('one bartender clears the empty before taking another round on the same tab
     assert.deepEqual(order.items.map(d=>d.item.name),['Beer','Beer']);
     assert.deepEqual(order.items.map(d=>d.state),['eaten','table']);
     assert.equal(order.due(),2*order.items[0].price);
+  }finally{view.group.userData.dispose();}
+});
+
+test('a bartender takes a debit card with the tab and brings it back before clearing the folio',()=>{
+  const {view,room,sim,ui,ctx,bag,sales,sitAt,tick}=store('bar',7,13);
+  const entries=[];
+  sim.bank={checking:50000,preferredPayment:'card',sync(){},addEntry:(label,amount)=>entries.push({label,amount})};
+  try{
+    sitAt(room.seats.find(s=>s.counterPlace));
+    assert.ok(tick(60,()=>ui.open));
+    ui.pick('I am ready');ui.pick(r=>/Just something|See the drinks/.test(r.name));
+    ui.pick(r=>Boolean(r.item));
+    const o=bag.order;
+    assert.ok(tick(140,()=>o.stage==='dining'));
+    openTableService(ctx);ui.pick('Ask for the check');
+    assert.ok(tick(90,()=>ui.open));
+    assert.match(ui.last.rows[0].note,/^Card · /);
+    ui.pick('Pay with a 20% tip');
+    const due=o.due(),total=Math.round(due*120);
+    assert.equal(sim.bank.checking,50000-total);
+    assert.equal(sim.cash,500);
+    const {mesh}=o.book;
+    const card=mesh.getObjectByName('Debit card');
+    assert.ok(card && !card.visible);
+    const payment=bag.payment;
+    payment.follow(payment,sim.elapsed+.35);
+    assert.ok(card.visible);
+    assert.ok(tick(90,()=>o.task?.receipt?.phase==='collect'));
+    assert.ok(card.visible && !bag.payment);
+    assert.ok(tick(90,()=>bag.payment?.tender==='card'));
+    assert.ok(card.visible && payment!==bag.payment);
+    assert.ok(tick(30,()=>!card.visible));
+    assert.ok(tick(60,()=>!bag.order));
+    assert.equal(mesh.parent,null);
+    assert.deepEqual(entries,[{label:room.place.name,amount:-total}]);
+    assert.deepEqual(sales,[due]);
   }finally{view.group.userData.dispose();}
 });

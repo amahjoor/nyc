@@ -1,4 +1,4 @@
-import {BufferGeometry,CanvasTexture,Color,Float32BufferAttribute,Mesh,MeshBasicMaterial,SRGBColorSpace} from './vendor/three.module.min.js';
+import {BoxGeometry,BufferGeometry,CanvasTexture,Color,Float32BufferAttribute,Mesh,MeshBasicMaterial,SRGBColorSpace} from './vendor/three.module.min.js';
 import {checkPrice} from './guest-check.js';
 
 // A single small texture per open tab. The strip at the right holds the
@@ -88,6 +88,42 @@ function cover(w,d){
   return geo;
 }
 
+// The player's pinch and the table share the same object through the
+// handoff. Never draw a second bill or card at the top of the reach.
+function paymentPiece(card){
+  const geometry=new BoxGeometry(card?.054:.066,card?.0016:.0027,card?.086:.151);
+  let map=null;
+  if(typeof document!=='undefined'){
+    const page=document.createElement('canvas');
+    page.width=192;page.height=card?306:436;
+    const c=page.getContext('2d');
+    if(c){
+      c.fillStyle=card?'#153961':'#c5d3ae';c.fillRect(0,0,page.width,page.height);
+      c.translate(0,page.height);c.rotate(-Math.PI/2);
+      if(card){
+        c.fillStyle='#a23b34';c.beginPath();c.arc(289,12,91,0,7);c.fill();
+        c.fillStyle='#f8ead0';c.font='bold 22px sans-serif';c.fillText('METRO',19,36);
+        c.fillStyle='#d9b269';c.fillRect(27,62,47,37);
+        c.fillStyle='#5d4f42';c.fillRect(35,72,31,2);c.fillRect(35,88,31,2);
+        c.fillStyle='#f9efe6';c.font='18px monospace';c.fillText('••••  ••••  ••••  1837',22,135);
+        c.font='bold 13px sans-serif';c.fillText('DEBIT',239,174);
+      }else{
+        c.strokeStyle='#355944';c.strokeRect(10,10,416,172);c.lineWidth=5;c.strokeRect(16,16,404,160);
+        c.fillStyle='#38634d';c.font='bold 24px serif';c.textAlign='center';c.fillText('M E T R O',218,48);
+        for(const x of [64,372,218]){
+          c.beginPath();c.ellipse(x,100,32,40,0,0,7);c.fill();c.stroke();
+          c.fillStyle='#dfe7cc';c.font='bold 40px serif';c.fillText('$',x,113);c.fillStyle='#38634d';
+        }
+        c.font='16px serif';c.fillText('N E W   Y O R K',218,164);
+      }
+      map=new CanvasTexture(page);map.colorSpace=SRGBColorSpace;map.anisotropy=4;
+    }
+  }
+  const piece=new Mesh(geometry,new MeshBasicMaterial({map}));
+  piece.name=card?'Debit card':'Cash on the check';
+  return piece;
+}
+
 export function makeCheck(order,spot){
   const {view,room,table,check}=order;
   const map=print(check,table.bar,room.style==='fine');
@@ -101,8 +137,42 @@ export function makeCheck(order,spot){
     mesh.visible=true;
   }
   const target={x:spot.x,y:spot.y+(view.floor||0),z:spot.z,heading:spot.heading};
-  return {mesh,spot,target,place,rest:()=>place(target,spot.heading),
+  let piece;
+  function exchange(tender,start,takeBack=false){
+    const card=tender==='card';
+    if(!piece){
+      piece=paymentPiece(card);
+      mesh.add(piece);
+    }
+    const x=-.009,z=card?.022:.004;
+    const pinch=card?.031:.053;
+    const u=x-.009,v=z+pinch;
+    const cos=Math.cos(target.heading),sin=Math.sin(target.heading);
+    function finish(){
+      piece.visible=!takeBack;
+      piece.rotation.set(0,.063,0);piece.position.set(x,.009,z);
+    }
+    piece.visible=takeBack;
+    return {
+      start,tender,finish,x:target.x+cos*u+sin*v,y:target.y+.017,z:target.z+cos*v-sin*u,
+      follow(point,time){
+        const t=(time-start)/.72,p=takeBack?1-t:t;
+        if(p>=.5){
+          finish();
+          piece.visible=true;
+          return;
+        }
+        const a=Math.max(0,Math.min(1,(.5-p)/.196)),f=a*a*(3-2*a);
+        const dx=point.x-this.x,dz=point.z-this.z;
+        piece.position.set(x+f*(cos*dx-sin*dz),.009+f*Math.max(0,point.y-this.y),z+f*(sin*dx+cos*dz));
+        piece.rotation.set(.136*f,.063-.61*f,.142*f);
+        piece.visible=true;
+      }
+    };
+  }
+  return {mesh,spot,target,place,exchange,rest:()=>place(target,spot.heading),
     dispose(){
+      if(piece){piece.geometry.dispose();piece.material.map?.dispose();piece.material.dispose();}
       mesh.removeFromParent();
       mesh.geometry.dispose();coverArt.dispose();map?.dispose();
     }};
