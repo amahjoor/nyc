@@ -120,8 +120,7 @@ function roomOutline(peer){
 // and (x+half)/z. Along a clipped straight edge these intervals join
 // continuously. Their extremes are at the ends, including on concave
 // lots and at courtyards too small to show up in a grid of samples.
-function fit(edges,half,depth){
-  let allowed=[[-lean,lean]];
+function fit(edges,half,depth,allowed=[[-lean,lean]]){
   for(const [[x,z],[u,v]] of edges){
     if(z>depth)continue;
     const a=Math.max(near,z),b=Math.min(depth,v);
@@ -144,6 +143,14 @@ function fit(edges,half,depth){
     if(Math.abs(value)<Math.abs(best))best=value;
   }
   return best;
+}
+
+// Check a fixed side wall against every boundary segment, including cuts
+// between the depth samples used by roomDepth.
+export function fitsOutline(front,depth){
+  const {building,skew=0}=front;
+  const edges=localEdges(front,[building.polygon,...(building.holes||[])]);
+  return fit(edges,front.width/2-.07,depth,[[skew,skew]])!==undefined;
 }
 
 // Some library lots have a recess behind one end of a wide facade.

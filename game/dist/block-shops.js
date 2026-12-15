@@ -1,8 +1,8 @@
 // Original neighbourhood tenants in *unassigned* retail bays. These never
 // enter the business register. The survey determines the whole lease, down
 // to the position of the entrance and the back wall.
-import { KIND, wallFinder, placeSeed } from './places.js';
-import { roomDepth, builtDepth, roomsOverlap } from './room-fit.js';
+import { KIND, roomKind, wallFinder, placeSeed } from './places.js';
+import { roomDepth, builtDepth, fitsOutline, roomsOverlap } from './room-fit.js';
 import { frontSegments, reservedSpans } from './street-bays.js';
 
 const trades=[
@@ -109,4 +109,52 @@ export function neighborhoodShops(mapped,footprints,isStreet,focus){
     }
   }
   return shops.sort((a,b)=>distance(a)-distance(b)).slice(0,36);
+}
+
+// Lease the block first. A new window must never reroll the shops around
+// the corner or displace a door. A narrow sliver of leftover wall can hide
+// twelve metres of a room behind an unrelated display on the next street.
+export function fitCornerWindows(fronts,footprints,isStreet,focus){
+  const walls=wallFinder(footprints,isStreet),byBuilding=new Map();
+  for(const f of fronts){
+    if(!byBuilding.has(f.building))byBuilding.set(f.building,[]);
+    byBuilding.get(f.building).push(f);
+  }
+  for(const f of fronts){
+    if(f.returns || f.skew || f.width<4 || f.width>=9 || !roomKind(f.place) ||
+        (f.place.fictional && !f.place.id.startsWith('block-')) ||
+        Math.hypot(f.x-focus.x,f.z-focus.z)>110)continue;
+    const edges=walls(f.building);
+    if(edges.length<2)continue;
+    const wall=edges.find(e=>e.nx*f.nx+e.nz*f.nz>.9999 &&
+      Math.abs((e.a[0]-f.x)*f.nx+(e.a[1]-f.z)*f.nz)<.01 &&
+      Math.hypot(e.a[0]-f.x,e.a[1]-f.z)<e.length &&
+      Math.hypot(e.b[0]-f.x,e.b[1]-f.z)<e.length);
+    if(!wall)continue;
+    for(const side of [-1,1]){
+      const end=side<0?wall.a:wall.b;
+      const extra=side*((end[0]-f.x)*f.tx+(end[1]-f.z)*f.tz)-f.width/2;
+      const width=f.width+extra;
+      if(extra<0 || extra>.8 || width>9)continue;
+      const edge=edges.find(e=>e!==wall && (e.a===end || e.b===end) &&
+        (e.nx*f.tx+e.nz*f.tz)*side>.87 && (e.a===end?-1:1)*(e.tx*f.nx+e.tz*f.nz)>.87);
+      if(!edge)continue;
+      const skew=(edge.nx*f.nx+edge.nz*f.nz)/(edge.nx*f.tx+edge.nz*f.tz);
+      const inside=(x,z)=>footprints.at(x,z)===f.building;
+      const maxDepth=roomDepth(f,inside);
+      const fit={...f,x:end[0]-side*f.tx*width/2,z:end[1]-side*f.tz*width/2,width,skew,maxDepth};
+      const depth=builtDepth(maxDepth);
+      if(maxDepth<4 || roomDepth(fit,inside)<maxDepth || !fitsOutline(fit,depth))continue;
+      const others=byBuilding.get(f.building).filter(g=>g!==f);
+      if(others.some(g=>roomsOverlap(fit,g,depth,builtDepth(g.maxDepth??13))))continue;
+      const direction=edge.a===end?1:-1;
+      const span={x:end[0],z:end[1],tx:direction*edge.tx,tz:direction*edge.tz,
+        length:edge.length,from:0,to:edge.length};
+      const limit=reservedSpans(span,frontSegments(others))[0]?.[0]??edge.length;
+      const length=Math.min(depth,limit/Math.hypot(1,skew));
+      if(length<2)continue;
+      Object.assign(f,fit,{returns:[{side,length}]});
+      break;
+    }
+  }
 }

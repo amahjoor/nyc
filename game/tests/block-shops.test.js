@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { neighborhoodShops } from '../dist/block-shops.js';
+import { fitCornerWindows, neighborhoodShops } from '../dist/block-shops.js';
 import { planRoom } from '../dist/interiors.js';
-import { indexFootprints, signFor } from '../dist/places.js';
+import { indexFootprints, signFor, solveFrontages } from '../dist/places.js';
 import { builtDepth, roomsOverlap } from '../dist/room-fit.js';
-import { roomPoint } from '../dist/room.js';
+import { cornerFront, roomPoint } from '../dist/room.js';
 import { buildShopFront } from '../dist/shop-front.js';
 import { recordShop } from '../dist/shop-stock.js';
 
@@ -78,4 +78,46 @@ test('leases are bounded in dense blocks and the trade on each sign agrees with 
     assert.equal(new Set(shops.map(f=>f.place.id)).size,shops.length);
   }
   assert.ok(trades.size>=15);
+});
+
+test('a short corner gap opens onto the actual room and keeps every neighbouring lease',()=>{
+  for(const mirror of [1,-1]){
+    const width=7.367,b=block(width,30);
+    b.polygon=b.polygon.map(([x,z])=>[mirror*(x+z*.003),z]);
+    if(mirror<0)b.polygon.reverse();
+    const fp=indexFootprints([b]),street=(x,z)=>z<0 || mirror*x>width;
+    const place={id:'gelato',name:'Gelato',kind:'icecream',group:'food',x:mirror*3.5,z:-.3};
+    const [front]=solveFrontages([place],fp,street);
+    assert.equal(front.returns,undefined);
+    const shops=neighborhoodShops([front],fp,street,focus);
+    const leases=shops.map(f=>[f.place.id,f.place.name,f.x,f.z,f.maxDepth]);
+    assert.equal(shops.length,2);
+    const all=[front,...shops];
+    fitCornerWindows(all,fp,street,focus);
+    const room=planRoom(front,(x,z)=>fp.at(x,z)===b);
+    assert.deepEqual(room.returns,[{side:mirror,length:12}]);
+    assert.ok(Math.abs(room.width-width)<1e-7);
+    const glass=cornerFront(room,room.returns[0]);
+    assert.ok(Math.abs(glass.x-mirror*(width+glass.z*.003))<1e-7);
+    assert.ok(shops.every(f=>!roomsOverlap(f,room,builtDepth(f.maxDepth))));
+    assert.deepEqual(shops.map(f=>[f.place.id,f.place.name,f.x,f.z,f.maxDepth]),leases);
+    const saved=structuredClone(all);
+    fitCornerWindows(all,fp,street,focus);
+    assert.deepEqual(all,saved);
+  }
+});
+
+test('a blank corner cannot take floor from its neighbour or build across a courtyard',()=>{
+  for(const mode of ['neighbour','courtyard','alley','wide']){
+    const b=block(mode==='wide'?9:7.4,16);
+    if(mode==='courtyard')b.holes=[ring(7.1,3.15,.16,.21)];
+    const fp=indexFootprints([b]),street=(x,z)=>z<0 || (mode!=='alley' && x>7.4);
+    const front={building:b,x:3.5,z:0,nx:0,nz:-1,tx:1,tz:0,width:7,place:{kind:'coffee'}};
+    const all=[front];
+    if(mode==='neighbour')all.push({building:b,x:7.4,z:13,nx:1,nz:0,tx:0,tz:1,
+      width:5,place:{kind:'gifts'}});
+    const saved=structuredClone(front);
+    fitCornerWindows(all,fp,street,focus);
+    assert.deepEqual(front,saved,mode);
+  }
 });

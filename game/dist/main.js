@@ -23,7 +23,7 @@ import { createDoorDebris, doorGlassCenter, hasAlteredGlazing, vehicleShotContac
 import { PANEL, strikeVehicleGlass } from './vehicle-damage.js';
 import { headlightSetting } from './vehicle-lights.js';
 import { updateChaseHeight, clearTraffic } from './vehicle-presentation.js';
-import { neighborhoodShops } from './block-shops.js';
+import { fitCornerWindows, neighborhoodShops } from './block-shops.js';
 import { mercerShops, MERCER_STREET } from './mercer.js';
 import { createRearView } from './rear-view.js';
 import { cabinSeatPoint, placeDriverCamera, throughDoorCamera, seatPlayer } from './driver-cabin.js';
@@ -4443,6 +4443,7 @@ function frame(now) {
       fronts=solveFrontages(placeSource.near(lit.x,lit.z,250),footprints,isStreet);
       fronts.push(...mercerShops(fronts,footprints,isStreet,lit));
       fronts.push(...neighborhoodShops(fronts,footprints,isStreet,lit));
+      fitCornerWindows(fronts,footprints,isStreet,lit);
       streetscape?.fitEntrances?.(fronts,lit,footprints);
       world?.facadeDepth?.setShopFronts(fronts);
       // Sheds stand along the street walls of the buildings permitted one.
