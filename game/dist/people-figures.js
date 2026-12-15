@@ -36,6 +36,7 @@ import { fitPrepHands } from './prep-motion.js';
 import { fitBarberHands, fitHaircutCustomer } from './haircut-motion.js';
 import {fitWineService} from './wine-motion.js';
 import {fitDiner,fitDelivery,fitCheck,fitGuestPayment} from './dining-motion.js';
+import {seatedRest} from './seated-rest.js';
 import { seatHeight, sheetSeats, seatSupport } from './seating.js';
 import { fitBasketballHands } from './basketball-motion.js';
 import { fitFallPose } from './fall-pose.js';
@@ -693,6 +694,10 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
       const check=entry.rig && !browsing && !book && distance<NEAR && !reaction && !carry && !hurt && cover<0 && fallCount<capacity &&
         phoneCheck(actor,look,clip,dailyTime,room,free || actor?.escape || seating || seatedTask || manicure || fitting || paying ||
           customer || words || from && fade>0 && !gaits.has(from));
+      const rest=support && distance<10 && !seating && !ride && !words && !customer && !fitting &&
+        !eating && !paying && !hurt && cover<0 && !hands && !soccerGrip &&
+        seatedRest(actor,dailyTime,distance,check,social);
+      if(rest)support.rest=rest;
       let hatOffset=null,sip=0,drink=null,gripPose=null,bite=null,lightXZ=0,lightY=0;
       if((ride || reaction?.fall || reaction?.brace || working || trial || fitting || playing || repair || arranging || keying || pressing || browsing || shelf || examine || exchanging || cutting || customer || seatedTask || eating || paying || delivery || notes || receipt || wine || manicure || soccerGrip || hands) && entry.rig && fallCount<capacity){
         const base=motion.sample(reaction?.fall?reaction.clip:reaction?.brace || working && prep.stage!=='carry' || trial || browsing || shelf || examine || exchanging || cutting || delivery || (wine || receipt) && !job.point?'idle':clip,reaction?.fall?reaction.time:time,fallSample);
@@ -851,7 +856,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
         writeSkinRow(entry.rig,pose,kept,world,pixels,fallCount*stride);
         const row=-(++fallCount);
         to.anim.setXYZ(at,row,row,0);
-      }else if((book || parcel || vessel || free || passing || check || seating || plant || limp || clutch) && fallCount<capacity && (clip==='idle' || clip==='walk' || sheetSeats[clip])){
+      }else if((book || parcel || vessel || free || passing || check || seating || rest || plant || limp || clutch) && fallCount<capacity && (clip==='idle' || clip==='walk' || sheetSeats[clip])){
         const seated=Boolean(sheetSeats[clip]),scale=(height||entry.height)/entry.height;
         // Fit both contacts before blending, including when the free arm
         // waves or the other hand is following a cup.
@@ -919,7 +924,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
       to.anim.setW(at,room);
       let attention=0,gaze=null;
       if(actor && entry.rig && distance<13 && !ride && !trial && !fitting && !bite && !customer && !working && !notes && !cutting && !reaction && !soccerGrip && !hands && (!hurrying || actor.eyesOn)){
-        let aim=glances.pose(actor,member,clip,x,y,z,heading,height||entry.height,room,social);
+        let aim=glances.pose(actor,member,clip,x,y,z,heading,height||entry.height,room,social,rest);
         gaze=aim;
         attention=aim?.attention||0;
         const focus=check?.lift||sip;

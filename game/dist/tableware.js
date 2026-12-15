@@ -113,5 +113,6 @@ export function glassTarget(view,spot){
 }
 
 export function guestGlass(view,spot){
-  return drinkAtSeat(glassTarget(view,spot));
+  const {x,z}=view.plan;
+  return drinkAtSeat({...glassTarget(view,spot),street:{x,z}});
 }

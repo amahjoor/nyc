@@ -18,7 +18,7 @@ export function createGlances() {
     listenerRoom=room;
   }
 
-  function pose(actor,member,clip,x,y,z,heading,height,room,social) {
+  function pose(actor,member,clip,x,y,z,heading,height,room,social,rest) {
     if(!casual.has(clip) || actor.escape || actor.reaction || actor.suspendCarry || actor.preparation)return null;
     let state=memory.get(actor);
     if(!state){
@@ -39,6 +39,11 @@ export function createGlances() {
     let yaw=(walking?.16:.32)*wander*sin(t*.67)+.021*sin(1.67*t);
     let pitch=.029*sin(t*2.07)+.024*wander;
     let attention=0,eyeYaw=null,eyePitch=null;
+    if(rest){
+      const {amount,lookUp}=rest;
+      yaw+=(rest.yaw-yaw*lookUp)*amount;
+      pitch+=(rest.pitch-pitch*lookUp)*amount;
+    }
     // Something they are keeping an eye on (crowd.js): a gun in somebody's hand. It holds their look from any
     // distance. Behind them it gets a glance over the shoulder now and then: nobody walks away backwards.
     const mark=actor.eyesOn;

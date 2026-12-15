@@ -265,7 +265,10 @@ function* finishDrink(v,glass,kind,fromHand=false){
     if(left){
       const rest=fromHand?1.73+2.61*view.random():3.4+4*view.random();
       v.phoneBreak=phoneBreak(v);
-      yield pause(person,fromHand?'at the café':'at the bar',Math.max(rest,v.phoneBreak?.duration||0),null,'idle');
+      const duration=Math.max(rest,v.phoneBreak?.duration||0);
+      v.recess={start:view.lastServiceTime,end:view.lastServiceTime+duration};
+      yield pause(person,fromHand?'at the café':'at the bar',duration,null,'idle');
+      v.recess=null;
       v.phoneBreak=null;
     }
   }
@@ -471,6 +474,7 @@ function* restaurant(v) {
   yield walking(server,side,'approaching guest');
   yield noteOrder(server,'taking table order',v.spot);done(v);
   // The kitchen makes it at the stations the dish needs and sets it on the pass.
+  v.recess={start:v.view.lastServiceTime,end:Infinity};
   v.phoneBreak=phoneBreak(v);
   const plated=yield* cookDish(v,v.item);
   let from=null;
@@ -481,6 +485,7 @@ function* restaurant(v) {
     from=passApproach(v.view,plated,server);
     if(from)yield walking(server,from,'collecting plate');
   }
+  v.recess.end=v.view.lastServiceTime+.65;
   pocketPhone(v);
   clearPortion(v);server.carry=servingFor(v.item,true);
   const serving=servingFor(v.item,true),lifted=isPastry(serving?.slice(6));
@@ -488,6 +493,7 @@ function* restaurant(v) {
   const edge=servingEdge(shopAisle(v.view),v.room,floorAt(v.view,server),table,v.spot,setting);
   yield walking(server,edge||side,'serving table');
   yield setDown(v.view,server,'setting down plate',table,setting);
+  v.recess=null;
   v.phoneBreak=null;
   v.view.group?.userData.mealAt?.(table,true,v.item,lifted?0:2,setting);
   done(v);

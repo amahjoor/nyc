@@ -7,6 +7,7 @@
 // angles, and the frames between are worked out. An animator then decides,
 // from what a person is doing, which movements to show and how much of each.
 import { Vector3 } from './vendor/three.module.min.js';
+import {fitSeatedRest} from './seated-rest.js';
 import {fitRecline} from './hotel-recline.js';
 import { limbFit } from './limb-fit.js';
 import { qmul, qinv, qrot, qaxis, qslerp, restWorld } from './body.js';
@@ -208,7 +209,9 @@ export function fitPose(motion, rig, pose, out = { q: [], pelvis: [0, 0, 0] }, s
     // to pass through the floor. Finish transferring support early.
     supportFeet(motion, rig, out, footHeight(seat) * weight, weight);
     if(seat.bed)fitRecline(motion,rig,out,seat);
+    if(seat.rest)fitSeatedRest(rig,out,seat.rest);
     if(seat.seatKind==='lounge' || seat.seatKind==='bench')restOnLap(rig,out,weight,carry);
+    else if(seat.rest)restOnLap(rig,out,weight,carry,seat.rest.amount);
   }
   if (carry) fitCarryingArm(rig,out,carry,liftDrink);
   return out;
@@ -218,9 +221,9 @@ export function fitPose(motion, rig, pose, out = { q: [], pelvis: [0, 0, 0] }, s
 // slopes up for a tall sitter and down for a shorter one, so target the
 // moving leg after the feet are planted. Approach the lap as weight
 // settles. Leave the carrying hand to its own object and finger fit.
-function restOnLap(rig,pose,weight,carry){
+function restOnLap(rig,pose,weight,carry,blend=1){
   if(weight<=.37)return;
-  const chain=limbFit(rig,pose),amount=smooth(clamp((weight-.37)/.59,0,1));
+  const chain=limbFit(rig,pose),amount=blend*smooth(clamp((weight-.37)/.59,0,1));
   // A short jacket ends under the wrist. Slide out to the flatter cloth
   // beyond its hem. A knee-length coat supports the whole open palm.
   const {lap=0,upperThigh=lap,kneeCloth=lap}=rig.armSpace||{};
