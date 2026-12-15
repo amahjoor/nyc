@@ -398,7 +398,8 @@ export function serviceAisle(view,actor){
 function canStepAside(guest){
   const visit=guest.visit;
   return visit && !guest.sitting && !guest.escape &&
-    (visit.task?.actor!==guest || visit.task.phase==='waiting for staff' || visit.task.phase==='waiting for equipment');
+    (visit.task?.actor!==guest || visit.task.phase==='waiting for staff' || visit.task.phase==='waiting for equipment' ||
+     visit.mode==='cafe' && visit.task.phase==='queuing' && !visit.task.point);
 }
 function makeRoom(view, actor, goal, others) {
   const aisle=shopAisle(view);

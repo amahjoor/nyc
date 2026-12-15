@@ -37,6 +37,14 @@ function visits(kind,width=7,name=kind) {
           assert.ok(Math.abs(mark.a+(plan.skew||0)*mark.b)>.92);
         }
         if(v.phase==='drinking' && v.task)assert.ok(p.sitting && portionBase(p.carry)===servingFor(v.item.name,true));
+        if(v.mode==='cafe' && v.task?.sip){
+          const {heading}=v.seat;
+          const dx=p.tableGlass.x-p.x,dz=p.tableGlass.z-p.z;
+          assert.equal(view.claims.get(v.table),v);
+          assert.equal(v.cupRight,dx*Math.cos(heading)-dz*Math.sin(heading)<0);
+          assert.equal(v.task.fromHand,!p.carry.endsWith('@1'));
+          rounds[i].add(p.carry.split('@')[1]||'2');
+        }
         if(v.mode==='bar' && p.tableGlass){
           assert.ok(p.sitting && v.table.bar);
           assert.equal(view.claims.get(v.table),v);
@@ -135,7 +143,9 @@ function visits(kind,width=7,name=kind) {
 
 test('café makes paid orders for dine-in and takeaway guests on a shared counter',()=>{
   for(const width of [4,7]){
-    const {phases,sales,actors}=visits('coffee',width);
+    const {phases,sales,actors,rounds}=visits('coffee',width);
+    assert.deepEqual([...rounds[0]],['2','1']);assert.ok(phases[0].has('at the café'));
+    assert.equal(actors[0].tableGlass,null);
     assert.equal(sales.length,3);
     assert.ok(phases.some(p=>p.has('queuing')));
     assert.ok(phases.every(p=>[...p].some(text=>text.startsWith('Barista · '))));
