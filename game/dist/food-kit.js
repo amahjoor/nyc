@@ -140,10 +140,21 @@ export function puck(outline,h,{edge=.25,dome=0,bump=0,freq=.5,seed=0,n=28,sharp
  */
 export function tube(points,r,{sides=6,ry=null,taper=null,caps=true,curve=true,steps=null,facet=false,spin=0,section=null}={}){
   const path=curve && points.length>2?new T.CatmullRomCurve3(points.map(p=>new T.Vector3(...p)),false,'centripetal').getPoints(steps??points.length*4):points.map(p=>new T.Vector3(...p));
-  const up=new T.Vector3(0,1,0),t=new T.Vector3(),side=new T.Vector3(),nrm=new T.Vector3(),rings=[],m=path.length;
+  const last=new T.Vector3(),t=new T.Vector3(),side=new T.Vector3(),nrm=new T.Vector3(),rings=[],m=path.length;
+  const turn=new T.Quaternion();
   path.forEach((p,k)=>{
     t.copy(path[Math.min(m-1,k+1)]).sub(path[Math.max(0,k-1)]).normalize();
-    side.crossVectors(Math.abs(t.y)>.95?up.set(1,0,0):up.set(0,1,0),t).normalize();nrm.crossVectors(t,side);
+    // Carry the previous cross section round the bend. Choosing a fresh
+    // up vector at a vertical tangent folds the inside of a mug handle.
+    if(!t.lengthSq())k?t.copy(last):t.set(0,1,0);
+    if(!k){
+      if(Math.abs(t.y)>.95)side.set(1,0,0);
+      else side.set(0,1,0);
+      side.cross(t).normalize();
+    }
+    else side.applyQuaternion(turn.setFromUnitVectors(last,t));
+    nrm.crossVectors(t,side);
+    last.copy(t);
     const s=taper?taper(k/(m-1)):1,ring=[];
     for(let i=0;i<sides;i++){
       const a=spin-i/sides*TAU,f=section?section(i/sides,k/(m-1)):1,cu=Math.cos(a)*r*s*f,cv=Math.sin(a)*(ry??r)*s*f;
