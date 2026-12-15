@@ -16,6 +16,7 @@ const poses={
   manicure:[[-2,3,2],[-2,4,2],[-2,3,1],[-4,1,0],[4,8,4]],
   support:[[3,8,5],[4,10,7],[7,14,9],[12,17,12],[4,9,6]],
   platter:[[3,8,5],[4,10,7],[7,14,9],[5,17,12],[4,9,6]],
+  sticks:[[44,67.6,34],[49.5,67.4,36],[51,69.2,36],[58,77,39],[26,38,23]],
   pinch:[[61,79,37],[45,63,32],[56,71,41],[63,78,43],[26,38,23]],
   shears:[[14,17,9],[37,44,19],[47,63,32],[24,31,14],[22,33,16]],
   point:[[3,6,4],[43,71,36],[52,77,46],[63,80,44],[20,31,19]],
@@ -44,6 +45,45 @@ export function fingertipOffset(rig,side){
   return saved.get(key);
 }
 
+function shapeDigit(rig,rotations,side,name,points){
+  for(let k=0;k<points.length;k++){
+    const {joints,tip}=digitChain(rig,rotations,side,name);
+    const {p,parent,entry}=joints[k],end=joints[k+1]?.p||tip;
+    const target=points[k];
+    const a=end.map((v,j)=>v-p[j]),b=target.map((v,j)=>v-p[j]);
+    const axis=[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],length=Math.hypot(...axis);
+    if(length<1e-9)continue;
+    const angle=Math.atan2(length,a.reduce((sum,v,j)=>sum+v*b[j],0));
+    entry[1]=qmul(qaxis(qrot(qinv(parent),axis.map(v=>v/length)),angle),entry[1]);
+  }
+}
+
+// The thumb runs across the handles. The ring finger supports the
+// lower stick while the two forefingers roll the upper one against
+// the web of the thumb. Scale the grip with the palm, not the torso.
+export function chopstickGrip(rig,side,gap,scale=1){
+  const grip=fingerPose(rig,'sticks',side),saved=cache.get(rig),key='pair_'+side;
+  const sign=side==='l'?1:-1;
+  if(!saved.has(key)){
+    const s=rig.bones[rig.index.get('middle_01_'+side)].t[1]/.103;
+    const rotations=grip.map(([i,q])=>[i,q.slice()]);
+    const thumb=[[28,59,21],[56,85,25],[54,79,-12]];
+    shapeDigit(rig,rotations,side,'thumb',thumb.map(([x,y,z])=>[sign*x,y,z].map(v=>v*s*.001)));
+    const offset=[.0513*sign*s,.0921*s,.0102*s];
+    saved.set(key,{s,rotations,offset});
+  }
+  const {s,rotations:rest,offset}=saved.get(key),rotations=rest.slice();
+  // Opening about the thumb web moves the high stick a few mm at
+  // the fingers. Keep clearance between the lacquered ends as well.
+  const opening=(gap-.011)/scale;
+  const fan=[-.028-1.88*opening,-.0227-5.37*opening,.0367+2.82*opening];
+  for(let k=0;k<3;k++){
+    const [i,q]=rest[k*3];
+    rotations[k*3]=[i,qmul(qaxis([0,sign,0],fan[k]),q)];
+  }
+  return {rotations,offset,spacing:Math.max(.0101,.0113*s*scale),travel:.155*(gap-.011)};
+}
+
 // Fit around the actual handset. In the holding wrist's frame X runs
 // through the glass, Y spans the screen and Z runs up its long edge.
 // The short finger cradles the bottom instead of going through a corner.
@@ -67,16 +107,7 @@ export function handsetGrip(rig,scale=1,transfer=0){
   const offset=transfer?[.022/scale,left[1]-.032/scale,.089/scale+low[2]]
     :[.030/scale,left[1]+.0105/scale,.079/scale+low[2]];
   function shape(name,points){
-    for(let k=0;k<points.length;k++){
-      const {joints,tip}=digitChain(rig,rotations,'l',name);
-      const {p,parent,entry}=joints[k],end=joints[k+1]?.p||tip;
-      const [x,y,z]=points[k],target=[z,x,y].map((v,j)=>v/scale+offset[j]);
-      const a=end.map((v,j)=>v-p[j]),b=target.map((v,j)=>v-p[j]);
-      const axis=[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],length=Math.hypot(...axis);
-      if(length<1e-9)continue;
-      const angle=Math.atan2(length,a.reduce((sum,v,j)=>sum+v*b[j],0));
-      entry[1]=qmul(qaxis(qrot(qinv(parent),axis.map(v=>v/length)),angle),entry[1]);
-    }
+    shapeDigit(rig,rotations,'l',name,points.map(([x,y,z])=>[z,x,y].map((v,j)=>v/scale+offset[j])));
   }
   for(const name of ['index','middle','ring']){
     const p=digitChain(rig,rotations,'l',name).joints[0].p;

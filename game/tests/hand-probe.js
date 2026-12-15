@@ -23,7 +23,8 @@ export function handProbe(clip='seatChair'){
       if(/^(index|middle|pinky|thumb|ring|hand)_/.test(name))ids.push([j,name]);
     }
     // Skin the hand vertices with the same four bind weights as the GPU.
-    return (time,transform,fit,visit)=>{
+    return (time,transform,fit,visit,triangle)=>{
+      const points=triangle?[]:null;
       const pose=fitPose(motion,rig,motion.sample(clip,time),{q:[],pelvis:[0,0,0]},sheetSeats[clip]);
       fit(rig,pose);
       const world=restWorld(rig.bones.map((bone,i)=>({...bone,t:i===motion.pelvis?pose.pelvis:bone.t,q:pose.q[i]})));
@@ -38,7 +39,13 @@ export function handProbe(clip='seatChair'){
           const local=point.map((v,a)=>v-bind.p[a]),off=qrot(turns[j],local);
           for(let a=0;a<3;a++)p.setComponent(a,p.getComponent(a)+weight*(b.p[a]+off[a]));
         }
-        visit(name,p.applyMatrix4(transform));
+        p.applyMatrix4(transform);
+        if(triangle)points[i]=p.clone();
+        visit(name,p);
+      }
+      if(triangle)for(let i=0;i<skin.index.length;i+=3){
+        const a=points[skin.index[i]],b=points[skin.index[i+1]],c=points[skin.index[i+2]];
+        if(a && b && c)triangle(a,b,c);
       }
     };
   };

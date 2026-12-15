@@ -1,6 +1,6 @@
 // Seated dining. The table is measured in the diner’s body frame once
 // per draw. The wrist travels between the food and the posed lips.
-// The two chopsticks pivot separately about the same pinch.
+// The chopsticks follow the actual finger span as the wrist rolls.
 import {biteModel} from './bite-models.js';
 import {plateContact} from './service-timing.js';
 import {Matrix4,Quaternion,Vector3} from './vendor/three.module.min.js';
@@ -8,7 +8,7 @@ import {gripOffsetFor} from './body-motion.js';
 import {qaxis,qinv,qmul,qrot,qslerp} from './body.js';
 import {lipPosition} from './drink-motion.js';
 import {limbFit} from './limb-fit.js';
-import {pinchOffset} from './hand-poses.js';
+import {pinchOffset,chopstickGrip} from './hand-poses.js';
 import {reachHand,wrist,toolWrist} from './hand-contact.js';
 
 const up=new Vector3(0,1,0),X=[1,0,0],Y=[0,1,0];
@@ -38,17 +38,17 @@ const tint={miso:0xb3844d,'wonton-soup':0xdda652,'tom-yum':0xce5731,'kimchi-jjig
   'greek-salad':0x90a75d,'wedge-salad':0x90a75d,edamame:0x778c32};
 
 const ceramicSpoons=new Set(['miso','wonton-soup','tom-yum','kimchi-jjigae']);
-function cutlery(props,meal,base,tip,heading,beat){
+function cutlery(props,meal,base,tip,heading,beat,pair){
   const dir=tip.clone().sub(base).normalize();
-  const axis=dir.clone().cross(up).normalize();
+  const axis=pair?.spread??dir.clone().cross(up).normalize();
   const q=new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(axis,dir,axis.clone().cross(dir)));
   const {utensil,style,food}=meal;
-  const {p,t,reach,load,lift}=beat;
+  const {p,t,load,lift}=beat;
   if(utensil==='sticks'){
-    const gap=(style==='roll'?.015:.008)*load+.021*reach*(1-load)+.003;
+    const {spread,spacing,travel,gap}=pair;
     for(const sign of [-1,1]){
-      const point=base.clone().addScaledVector(axis,.004*sign);
-      const aim=tip.clone().addScaledVector(axis,gap*sign).sub(point).normalize();
+      const point=base.clone().addScaledVector(spread,sign*spacing+(sign>0?travel:0));
+      const aim=tip.clone().addScaledVector(spread,gap*sign).sub(point).normalize();
       props.add('prepChopstick',point,heading,new Quaternion().setFromUnitVectors(up,aim));
     }
   }else if(utensil==='spoon')props.add(ceramicSpoons.has(food)?'prepPorcelain':'prepSoupSpoon',base,heading,q);
@@ -138,21 +138,34 @@ export function fitDiner(rig,pose,task,matrix,props){
   // the fingers. Independent wrist and tip targets can drive a handle
   // through the back of the hand as the elbow rotates.
   const forward=new Vector3(-sign*(.55+.13*lift),.048+.663*lift,.845-.741*lift);
-  const {shaft,q}=toolWrist(side,dir,forward);
-  const pinch=new Vector3(...pinchOffset(rig,side));
+  // Use a shallower grip for the pair so the lower stick clears
+  // the palm on its way back through the web of the thumb.
+  const sticksAxis=sticks?new Vector3(.523*sign,.611,-1).normalize():undefined;
+  const {shaft,q}=toolWrist(side,dir,forward,sticksAxis);
+  const gap=(meal.style==='roll'?.015:.008)*load+.021*reach*(1-load)+.003;
+  const pair=sticks?chopstickGrip(rig,side,gap,scale):null;
+  const pinch=new Vector3(...(pair?.offset??pinchOffset(rig,side)));
   const offset=pinch.clone().addScaledVector(shaft,length).toArray();
   const goal=base.addScaledVector(dir,length);
   reachHand(rig,pose,chain,side,'pinch',q,goal,{
-    offset,amount:weight,bendLimit:.549+.186*(pickup?.blend||0),pole:new Vector3(sign*(.764+.241*lift),-.83,-.373+.36*lift)
+    offset,rotations:pair?.rotations,amount:weight,bendLimit:.549+.186*(pickup?.blend||0),pole:new Vector3(sign*(.764+.241*lift),-.83,-.373+.36*lift)
   });
   const hand=chain.frame(rig.index.get('hand_'+side));
   const grip=hand.p.clone().add(new Vector3(...qrot(hand.q,pinch.toArray())));
   const tip=hand.p.clone().add(new Vector3(...qrot(hand.q,offset)));
+  if(pair){
+    // The sticks separate across the fingers, independent of which
+    // way is up in the room. Use the solved wrist after the bend limit.
+    const across=new Vector3(0,0,1).addScaledVector(shaft,-shaft.z).normalize().applyAxisAngle(shaft,sign*.44);
+    pair.gap=gap;
+    pair.spread=new Vector3(...qrot(hand.q,across.toArray()));
+    if(!task.player)pair.spread.transformDirection(matrix);
+  }
   if(task.player){
-    if(pickup?weight===1:weight>.66)cutlery(props,meal,grip,tip,0,beat);
+    if(pickup?weight===1:weight>.66)cutlery(props,meal,grip,tip,0,beat,pair);
   }else{
     const heading=Math.atan2(matrix.elements[8],matrix.elements[10]);
-    cutlery(props,meal,grip.clone().applyMatrix4(matrix),tip.clone().applyMatrix4(matrix),heading,beat);
+    cutlery(props,meal,grip.clone().applyMatrix4(matrix),tip.clone().applyMatrix4(matrix),heading,beat,pair);
   }
   return {tip,lips,plate,side,...beat};
 }

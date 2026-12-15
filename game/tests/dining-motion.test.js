@@ -11,11 +11,12 @@ import {readFileSync} from 'node:fs';
 import {createMotion,fitPose} from '../dist/body-motion.js';
 import {writeMovements} from '../dist/body-moves.js';
 import {createHuman} from '../dist/human.js';
-import {Matrix4,Vector3} from '../dist/vendor/three.module.min.js';
+import {Matrix4,Vector3,Ray} from '../dist/vendor/three.module.min.js';
 import {sheetSeats} from '../dist/seating.js';
 import {fitDiner,fitDelivery,fitCheck,fitPlayerBite,fitGuestPayment} from '../dist/dining-motion.js';
 import {qrot,qinv} from '../dist/body.js';
-import {pinchOffset} from '../dist/hand-poses.js';
+import {pinchOffset,chopstickGrip} from '../dist/hand-poses.js';
+import {handProbe} from './hand-probe.js';
 import {limbFit} from '../dist/limb-fit.js';
 const read=path=>readFileSync(new URL('../dist/'+path,import.meta.url));
 const binary=name=>Uint8Array.from(read(name)).buffer;
@@ -182,7 +183,8 @@ test('cutlery stays in the pinch through a lift and returns to the same handle o
       assert.equal(props.length>0,hidden);
       if(!hidden)continue;
       const hand=limbFit(rig,pose).frame(rig.index.get('hand_'+side));
-      const pinch=hand.p.add(new Vector3(...qrot(hand.q,pinchOffset(rig,side))));
+      const center=sticks?chopstickGrip(rig,side,.011).offset:pinchOffset(rig,side);
+      const pinch=hand.p.add(new Vector3(...qrot(hand.q,center)));
       const dir=step.tip.clone().sub(pinch).normalize();
       const local=new Vector3(...qrot(qinv(hand.q),dir.toArray()));
       // The handle must never point back through the centre of the palm.
@@ -436,9 +438,55 @@ test('ingredients travel between both chopstick tips from the carton to the lips
       for(const part of parts.slice(0,2)){
         const tip=new Vector3(0,.148,0).applyQuaternion(part.q).add(part.p);
         tip.sub(bite.p).applyQuaternion(bite.q.clone().invert());
-        assert.ok(model.boundingBox.distanceToPoint(tip)<.002,[key,phase,tip.toArray()]);
+        assert.ok(model.boundingBox.distanceToPoint(tip)<.002,[key,phase,tip.toArray()].join(' '));
       }
     }
     model.dispose();
+  }
+});
+
+test('the fingers support both sticks as they pivot without crossing behind the hand',()=>{
+  const cast=handProbe('seatChair'),hit=new Vector3();
+  for(const id of [0,1,7,59,7019,23064,83003]){
+    const person=cast(id);
+    for(const scale of [.91,1,1.09])for(const sign of [-1,1])for(const t of [.05,.173,.30,.48,.83]){
+      const transform=new Matrix4().makeRotationY(-.87*sign)
+        .scale(new Vector3(scale,scale,scale)).setPosition(657,.46,3371);
+      const plate=new Vector3(.18*sign,.35,.49).applyMatrix4(transform);
+      const meal={...plate,style:'bite',utensil:'sticks',level:2,duration:3};
+      const side=sign>0?'l':'r',sticks=[],gaps=[{},{}];
+      person(t,transform,(rig,pose)=>{
+        const step=fitDiner(rig,pose,{meal,time:3*(1-t)},transform,{
+          add(kind,point,heading,q){
+            if(kind!=='prepChopstick')return;
+            const axis=new Vector3(0,1,0).applyQuaternion(q);
+            const segment=new Ray(point.clone().addScaledVector(axis,-.081),axis);
+            sticks.push({point,axis,segment});
+          }
+        });
+        assert.equal(step.side,side);
+        assert.equal(sticks.length,2);
+      },(name,p)=>{
+        if(!name.endsWith('_'+side))return;
+        for(const [k,{point,axis}] of sticks.entries()){
+          const digit=name.split('_')[0];
+          const dist=p.clone().sub(point),along=dist.dot(axis);
+          const radius=Math.max(.002,Math.min(.0038,.00325-.008*along));
+          const clearance=dist.addScaledVector(axis,-along).length()-radius;
+          gaps[k][digit]=Math.min(gaps[k][digit]??Infinity,clearance);
+        }
+      },(a,b,c)=>{
+        for(const {segment} of sticks){
+          if(segment.intersectTriangle(a,b,c,false,hit))
+            assert.ok(hit.distanceTo(segment.origin)>.231,'stick went through the hand');
+        }
+      });
+      const ends=sticks.map(({point,axis})=>point.clone().addScaledVector(axis,-.079));
+      assert.ok(ends[0].distanceTo(ends[1])>=.0076,'handles crossed');
+      for(const [k,digit] of [[0,'ring'],[0,'thumb'],[1,'index'],[1,'middle'],[1,'thumb']]){
+        const d=gaps[k][digit];
+        assert.ok(Math.abs(d)<.0025,id+' '+digit+' gap '+d);
+      }
+    }
   }
 });

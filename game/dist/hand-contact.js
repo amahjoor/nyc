@@ -12,8 +12,7 @@ export const wrist=(normal,forward)=>{
 // A pen and a fork share the same pinch. Aim the fixed axis between
 // the thumb and index finger at the target, then set the wrist roll
 // from the direction the knuckles should travel.
-export function toolWrist(side,dir,forward){
-  const shaft=new Vector3(side==='l'?.68:-.68,.52,-.51).normalize();
+export function toolWrist(side,dir,forward,shaft=new Vector3(side==='l'?.68:-.68,.52,-.51).normalize()){
   const frame=(axis,along)=>{
     const x=along.cross(axis).normalize(),y=axis.clone().cross(x);
     return new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(x,y,axis));
