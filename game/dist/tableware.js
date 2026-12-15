@@ -1,0 +1,91 @@
+import {shopAisle} from './room-walk.js';
+import {platePosition,plateSeat} from './dining-place.js';
+import {formalSetting} from './place-setting.js';
+
+export function tableware(room,table,items){
+  const {a,b}=table,marks=[];
+  const mark=([a,b],radius)=>marks.push({a,b,radius});
+  const setting=room.style==='fine' && room.things.find(t=>t.shape==='placeSetting' && t.a===a && t.b===b);
+  if(setting){
+    const {settings,light,across}=formalSetting(setting,room);
+    mark(light,.077);
+    for(const {x,z,p,stem,cloth} of settings){
+      mark([x,z],.126);mark(stem,.046);
+      for(const t of [-.074,0,.074]){
+        for(const side of [-1,1])mark(p(.154*side,t),.013);
+        mark([cloth[0]+(across?t:0),cloth[1]+(across?0:t)],.048);
+      }
+    }
+  }
+  if(table.bar){
+    const taps=room.things.find(t=>t.shape==='draftTaps');
+    if(taps)for(const db of [-.19,0,.19])mark([taps.a,taps.b+db],.161);
+  }else if(room.finish?.night){
+    mark([a+(table.round && !room.finish.dance ? .141 : 0),b],.075);
+    for(const s of [-1,1])mark([a-.113*s,b+.174*s],.064);
+  }else if(table.plateOffset!=null)mark([a,b],.238);
+  else if(!setting)mark([a,b],.089);
+  for(const item of items){
+    if(item.state!=='table' && item.state!=='eating')continue;
+    if(item.drink && item.spot)mark([item.spot.a,item.spot.b],.072);
+    else {
+      const plate=platePosition(room,table,item.setting);
+      mark([plate.a,plate.b],.163);
+    }
+  }
+  return marks;
+}
+
+// Account for furniture, walls and the seated guest when choosing a spot
+// on an otherwise clear tabletop. Refine the exact stance in servingEdge.
+export function serviceReach(view,table,guest){
+  const paths=shopAisle(view),room=view.plan,skew=room.skew||0;
+  const aisle=table.bar?[]:paths.nodes.filter(n=>Math.abs(n.a)<room.width*.5-.243 &&
+    n.b>.264 && n.b<room.depth-.248 && Math.hypot(n.a-table.a,n.b-table.b)<1.57 &&
+    Math.hypot(n.a-guest.a,n.b-guest.b)>.587 && (table.h>.95 || paths.clear(n,n,.212)));
+  return (a,b)=>{
+    if(!aisle.length)return 0;
+    let near=Infinity;
+    for(const edge of aisle){
+      const dz=edge.b-b,dx=edge.a-a+skew*dz;
+      near=Math.min(near,dx*dx+dz*dz);
+    }
+    return Math.max(0,Math.sqrt(near)-.734);
+  };
+}
+
+// Reserve the same plate space whether the guest orders food or a drink
+// first. Measure clearances in metres, including along skew frontages.
+export function glassPlace(view,table,seat){
+  const room=view.plan;
+  const spot=(u,v)=>({...table,a:table.a+u,b:table.b+v,y:(table.y||0)+table.h,temporary:true});
+  if(table.bar){
+    // Where the tap tower pushes a plate down the rail, slide the
+    // glass along the guest's side of the taps, within an arm's reach.
+    const shift=seat.b-table.b;
+    if(Math.abs(shift)>.151)return spot(.14,Math.sign(shift)*.232);
+    return spot(table.drinkOffset||0,table.drinkSide*.278);
+  }
+  if(table.shelf)return spot(0,table.drinkSide*.26);
+  const plate=plateSeat(room,table,seat),extra=serviceReach(view,table,seat);
+  const marks=tableware(room,table,[]);
+  const skew=room.skew||0;
+  const distance=(a,b,p)=>Math.hypot(a-p.a+skew*(b-p.b),b-p.b);
+  const across=Math.abs(seat.a-table.a)>Math.abs(seat.b-table.b);
+  const aw=table.w*.5-.082,bw=table.d*.5-.082;
+  const na=Math.max(2,Math.ceil(aw/.039)),nb=Math.max(2,Math.ceil(bw/.039));
+  let best=Infinity,x=0,z=0;
+  for(let i=-na;i<=na;i++)for(let j=-nb;j<=nb;j++){
+    const u=aw*i/na,v=bw*j/nb;
+    if(table.round && Math.hypot(u,v)>Math.min(aw,bw))continue;
+    const a=table.a+u,b=table.b+v;
+    const gap=distance(a,b,plate);
+    const side=Math.abs(across?b-plate.b:a-plate.a);
+    const hand=distance(a,b,seat);
+    let score=Math.max(0,hand-.74)*4+Math.abs(hand-.532)+.46*Math.abs(side-.26)+.38*Math.abs(gap-.267);
+    score+=Math.max(0,.232-gap)*32+1.65*extra(a,b);
+    for(const mark of marks)score+=Math.max(0,mark.radius+.066-distance(a,b,mark))*12;
+    if(score<best){x=u;z=v;best=score;}
+  }
+  return spot(x,z);
+}

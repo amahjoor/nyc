@@ -1,6 +1,7 @@
 import {fillGlass,pourWine,wineFor} from './wine-service.js';
 import {amountDue,guestCheck,gratuity,checkPrice as money} from './guest-check.js';
 import {makeCheck} from './check-model.js';
+import {glassPlace} from './tableware.js';
 import {checkPlace} from './check-place.js';
 import { paymentMethod } from './money.js';
 // A guest gets one welcome per sitting. Staff wait on the same ticket from
@@ -153,13 +154,7 @@ export function callServer(sim,view,{sale,hours,automatic=false}={}) {
     const reply=o.reply;o.talk=null;o.reply=null;
     return reply;
   }
-  function glassSpot(){
-    // Keep a recessed grill clear of both the plate and the drink.
-    const side=Math.sign(table.a)||1,along=table.w>=table.d;
-    const dx=table.drinkOffset??table.plateOffset??(along?-.24*side:0);
-    const dz=table.bar?table.drinkSide*.278:table.shelf?table.drinkSide*.26:table.plateOffset!=null?.254:along?.12:-.2;
-    return {...table,a:table.a+dx,b:table.b+dz,y:(table.y||0)+table.h,temporary:true};
-  }
+  const glassSpot=()=>glassPlace(view,table,playerAt());
   function* bring(server,d) {
     const name=staffName(view,server), what=lower(d.food.name);
     // The guest may still have a glass in hand when their meal arrives.

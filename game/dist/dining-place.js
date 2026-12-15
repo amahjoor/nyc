@@ -55,12 +55,7 @@ function charger(room,table,seat){
   return formalSetting(fixture,room).settings.reduce((a,b)=>distance(a)<=distance(b)?a:b);
 }
 
-export function diningPlace(room,floor,table,seat,item){
-  const food=dishStyle(item.preparation||item.name);
-  const spoon=spoons.has(food);
-  const chop=sticks.has(food)||!spoon && room.place.kind==='chinese';
-  const style=riceRolls.has(food)?'roll':noodles.has(food)?'noodles':spoon?'soup':food==='nigiri'?'fish':'bite';
-  const up=style==='noodles'?.074:spoon?.057:style==='roll'?.034:.047;
+export function plateSeat(room,table,seat){
   const inset=width=>Math.max(0,width*.5-.194);
   const delta=(p,q,span)=>limit((p-q)*.57,inset(span));
   const skew=room.skew||0;
@@ -68,8 +63,17 @@ export function diningPlace(room,floor,table,seat,item){
   const b=base?.z??(table.bar?table.b:table.b+delta(seat.b,table.b,table.d));
   const a=base?.x??table.a+(table.plateOffset??limit(delta(seat.a,table.a,table.w)
     +skew*(seat.b-b),Math.min(.24,inset(table.w))));
+  return {a,b,surface:(table.y||0)+table.h+(base?.022:.001)};
+}
+
+export function diningPlace(room,floor,table,seat,item){
+  const food=dishStyle(item.preparation||item.name);
+  const spoon=spoons.has(food);
+  const chop=sticks.has(food)||!spoon && room.place.kind==='chinese';
+  const style=riceRolls.has(food)?'roll':noodles.has(food)?'noodles':spoon?'soup':food==='nigiri'?'fish':'bite';
+  const up=style==='noodles'?.074:spoon?.057:style==='roll'?.034:.047;
+  const {a,b,surface}=plateSeat(room,table,seat);
   const [x,z]=roomPoint(room,a,b);
-  const surface=(table.y||0)+table.h+(base?.022:.001);
   return {a,b,x,z,surface,y:floor+surface+up,food,style,
     utensil:spoon?'spoon':chop?'sticks':'fork'};
 }
@@ -80,13 +84,13 @@ export function servingEdge(aisle,room,from,table,seat,setting){
   const point=setting||platePosition(room,table);
   // A continuous row of high stools has narrow gaps between the seats.
   // Use the shoulder beside this guest before reaching over their back.
-  if(table.shelf || table.ledge){
+  if(table.shelf || table.ledge || table.more?.rail){
     const side=Math.sign(point.b-seat.b)||Math.sign(from.b-seat.b)||1;
     const back=Math.sign(seat.a-table.a);
     let best,nearest=Infinity;
-    for(const offset of [.412,.449,.496,.543])for(const s of [side,-side]){
+    for(const offset of [.395,.412,.449,.496,.543])for(const s of [side,-side]){
       const b=seat.b+s*offset,dz=b-seat.b;
-      const a=seat.a+back*Math.sqrt(Math.max(0,.53**2-dz**2))-(room.skew||0)*dz;
+      const a=seat.a+back*Math.sqrt(Math.max(0,.464**2-dz**2))-(room.skew||0)*dz;
       const mark={a,b,reach:true};
       const gap=Math.hypot(a-point.a+(room.skew||0)*(b-point.b),b-point.b);
       if(gap>=nearest || Math.abs(a)>room.width/2-.24 || b<.254 || b>room.depth-.252)continue;
@@ -100,10 +104,11 @@ export function servingEdge(aisle,room,from,table,seat,setting){
     const mark={a:table.a-.738,b:point.b,reach:true};
     if(aisle.clear(mark,mark)&&aisle.route(from,mark))return mark;
   }
-  // A stem or check can be on the opposite side of a small table from the guest.
+  // A plate, glass or check can be on the opposite side of a small table from the guest.
   // Find an actual standing point between grid nodes before resorting to
   // the ordinary tray approach. Walking still has to clear every fixture.
-  if(point.stem || point.receipt){
+  const reach=point.stem || point.receipt || point.temporary || point.surface!=null;
+  if(reach){
     const skew=room.skew||0;
     const angle=Math.atan2(from.b-point.b,from.a-point.a+skew*(from.b-point.b));
     for(const radius of [.586,.677,.758,.813,.858]){
@@ -124,10 +129,14 @@ export function servingEdge(aisle,room,from,table,seat,setting){
     if(Math.abs(dx)>1.51 || Math.abs(dz)>1.51)continue;
     const distance=Math.hypot(dx+(room.skew||0)*dz,dz);
     const guest=Math.hypot(node.a-seat.a,node.b-seat.b);
-    if(distance>1.51 || guest<.61)continue;
+    if(distance>1.51 || guest<(reach?.587:.61))continue;
     const wall=Math.min(room.width*.5-Math.abs(node.a),room.depth-node.b);
     const travel=Math.hypot(from.a-node.a,from.b-node.b);
-    const cost=distance+.031*travel+Math.max(0,.713-wall)+Math.max(0,.79-guest);
+    // A narrow opening between chairs can sit between successive
+    // angles above. Keep a reachable grid point ahead of a roomy but
+    // unreachable approach on the other side.
+    const close=reach && distance<=.858 && wall>.243 && node.b>.264 && aisle.clear(node,node,.212);
+    const cost=distance+.031*travel+Math.max(0,.713-wall)+Math.max(0,.79-guest)-(close?1:0);
     candidates.push({node,cost});
   }
   candidates.sort((p,q)=>p.cost-q.cost);
