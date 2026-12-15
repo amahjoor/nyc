@@ -128,18 +128,25 @@ export function fitDiner(rig,pose,task,matrix,props){
     base.y+=.065*Math.sin(Math.PI*u);
     dir.lerp(local(pickup.tip).sub(handle).normalize(),u).normalize();
   }
-  const q=wrist([sign*.288,.964,.163],[-sign*(.315+.504*lift),-.337+.628*lift,.857-.694*lift]);
-  const contact=reachHand(rig,pose,chain,side,'pinch',q,base,{
-    amount:weight,bendLimit:.497,pole:new Vector3(sign*(.764+.241*lift),-.83,-.373+.36*lift)
+  // Solve for the tip, with the utensil aligned to a constant axis in
+  // the fingers. Independent wrist and tip targets can drive a handle
+  // through the back of the hand as the elbow rotates.
+  const shaft=new Vector3(sign*.68,.52,-.51).normalize();
+  const forward=new Vector3(-sign*(.55+.13*lift),.048+.663*lift,.845-.741*lift);
+  const frame=(axis,along)=>{
+    const x=along.cross(axis).normalize(),y=axis.clone().cross(x);
+    return new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(x,y,axis));
+  };
+  const q=frame(dir,forward).multiply(frame(shaft,up.clone()).invert()).toArray();
+  const pinch=new Vector3(...pinchOffset(rig,side));
+  const offset=pinch.clone().addScaledVector(shaft,length).toArray();
+  const goal=base.addScaledVector(dir,length);
+  reachHand(rig,pose,chain,side,'pinch',q,goal,{
+    offset,amount:weight,bendLimit:.549+.186*(pickup?.blend||0),pole:new Vector3(sign*(.764+.241*lift),-.83,-.373+.36*lift)
   });
-  // The player's utensils are children of the body. Crowd props share
-  // a world-space instance buffer. Both use the very same solved grip.
-  let grip=contact?.actual;
-  if(!grip){
-    const hand=chain.frame(rig.index.get('hand_'+side));
-    grip=hand.p.add(new Vector3(...qrot(hand.q,pinchOffset(rig,side))));
-  }
-  const tip=grip.clone().addScaledVector(dir,length);
+  const hand=chain.frame(rig.index.get('hand_'+side));
+  const grip=hand.p.clone().add(new Vector3(...qrot(hand.q,pinch.toArray())));
+  const tip=hand.p.clone().add(new Vector3(...qrot(hand.q,offset)));
   if(task.player){
     if(pickup?weight===1:weight>.66)cutlery(props,meal,grip,tip,0,beat);
   }else{

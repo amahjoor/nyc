@@ -10,6 +10,8 @@ import {createHuman} from '../dist/human.js';
 import {Matrix4,Vector3} from '../dist/vendor/three.module.min.js';
 import {sheetSeats} from '../dist/seating.js';
 import {fitDiner,fitDelivery,fitCheck,fitPlayerBite} from '../dist/dining-motion.js';
+import {qrot,qinv} from '../dist/body.js';
+import {pinchOffset} from '../dist/hand-poses.js';
 import {limbFit} from '../dist/limb-fit.js';
 const read=path=>readFileSync(new URL('../dist/'+path,import.meta.url));
 const binary=name=>Uint8Array.from(read(name)).buffer;
@@ -150,5 +152,39 @@ test('seated players lift exactly one mouthful from their own dish, even at the 
       if(t===0 || t===1)assert.deepEqual(items,[]);
     }
     assert.equal(count,1);
+  }
+});
+
+test('cutlery stays in the pinch through a lift and returns to the same handle on either side',()=>{
+  const rig=human.build({height:1.78},{detail:'far'}).rig;
+  for(const side of ['l','r'])for(const sticks of [true,false]){
+    const sign=side==='l'?1:-1;
+    const grip=sticks?new Vector3(.05*sign,.43,.47):new Vector3(.154*sign,.295,.45);
+    const end=sticks?new Vector3(-.1*sign,.43,.49):new Vector3(.154*sign,.302,.568);
+    const setting={x:0,y:.343,z:.53,style:'noodles',utensil:sticks?'sticks':'fork'};
+    let hidden,axis;
+    const utensil={grip,tip:end,hold(value){hidden=value;}};
+    const meal={setting,start:.25,duration:1.3,until:1.8,withdraw:.25,utensil};
+    for(let i=0;i<=180;i++){
+      const pose=fitPose(motion,rig,motion.sample('seatBooth',i/100),undefined,sheetSeats.seatBooth);
+      const props=[];
+      const step=fitPlayerBite(rig,pose,meal,i/100,new Matrix4(),{add(key){props.push(key);}});
+      assert.equal(step.side,side);
+      assert.equal(props.length>0,hidden);
+      if(!hidden)continue;
+      const hand=limbFit(rig,pose).frame(rig.index.get('hand_'+side));
+      const pinch=hand.p.add(new Vector3(...qrot(hand.q,pinchOffset(rig,side))));
+      const dir=step.tip.clone().sub(pinch).normalize();
+      const local=new Vector3(...qrot(qinv(hand.q),dir.toArray()));
+      // The handle must never point back through the centre of the palm.
+      assert.ok(local.x*sign>.3);
+      axis??=local;
+      assert.ok(local.distanceTo(axis)<.001);
+      if(i===25 || i===155){
+        assert.ok(pinch.distanceTo(grip)<.012);
+        assert.ok(step.tip.distanceTo(end)<.012);
+      }
+    }
+    assert.ok(axis && !hidden);
   }
 });
