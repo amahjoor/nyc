@@ -96,6 +96,24 @@ export function sculptSpeechFace(targets, ancestry, scale, lids) {
   }
   return {
     skin(corners) { return Uint16Array.from(corners, p => points.get(p) || 0); },
+    // A single skinned player can use three ordinary relative morphs.
+    // Keep these in step with the diner's open / chew speech weights,
+    // plus a small pucker for the rim of a cup. Brows use different rows.
+    meal(indices){
+      const open=new Float32Array(indices.length*3),chew=new Float32Array(open.length),sip=new Float32Array(open.length);
+      for(let i=0;i<indices.length;i++){
+        if(!indices[i])continue;
+        const delta=rows[indices[i]];
+        if(delta[19])continue;
+        for(let a=0;a<3;a++){
+          const j=i*3+a;
+          open[j]=.48*delta[a]-.084*delta[4+a];
+          chew[j]=.064*delta[a]+.054*delta[8+a]+.068*delta[12+a];
+          sip[j]=.105*delta[a]-.053*delta[4+a]+.285*delta[8+a];
+        }
+      }
+      return [open,chew,sip];
+    },
     lashes(part) {
       // Interpolate the three body anchors of each lash-card corner,
       // then blend neighbouring corners along the rim. The tip hinges

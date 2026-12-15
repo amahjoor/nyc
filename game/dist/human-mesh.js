@@ -220,7 +220,7 @@ export function createHumanMesh(built, look = {}) {
   const anchor=guide && new THREE.Vector3(...guide.root).applyMatrix4(inverses[rig.index.get('Head')]);
   const nape=new THREE.Vector3();
   let hairTime=0,swing=null;
-  const face={value:0};
+  const face={value:0},mouths=[];
   const accessories = fitAccessories(built,look,bones,inverses);
   for (const piece of built.pieces) {
     const geometry = new THREE.BufferGeometry();
@@ -241,6 +241,10 @@ export function createHumanMesh(built, look = {}) {
     geometry.setAttribute('skinWeight', new THREE.BufferAttribute(fitted.skinWeight, 4));
     if(piece.binding)geometry.setAttribute('aBinding',new THREE.BufferAttribute(piece.binding,1,true));
     if(piece.occlusion)geometry.setAttribute('aOcclusion',new THREE.BufferAttribute(piece.occlusion,1,true));
+    if(piece.meal){
+      geometry.morphTargetsRelative=true;
+      geometry.morphAttributes.position=piece.meal.map(a=>new THREE.BufferAttribute(a,3));
+    }
     if(piece.lid)geometry.setAttribute('aLid',new THREE.BufferAttribute(piece.lid,3));
     geometry.setIndex(new THREE.BufferAttribute(piece.index, 1));
     // Some cuffs share a single row of UVs. At those vertices the baked
@@ -258,6 +262,7 @@ export function createHumanMesh(built, look = {}) {
       }
     }
     const mesh = new THREE.SkinnedMesh(geometry, lightHuman(materialFor(piece,look),piece.groom==='curl'?'curl':piece.kind,built.marks.iris||built.marks.eye_l,Boolean(piece.lid),Boolean(piece.occlusion),fabricFor(piece),face));
+    if(piece.meal)mouths.push(mesh.morphTargetInfluences);
     if(guide && piece.kind==='hair')swingingHair(mesh,guide,hairMotion);
     mesh.name = piece.kind + '/' + piece.id; mesh.frustumCulled = false; const fine = piece.kind === 'lashes' || piece.kind === 'brows' || piece.kind === 'eyes' || piece.kind === 'teeth';
     // What sits in the face is too small for the shadow map: it would only be speckled by it.
@@ -345,6 +350,9 @@ export function createHumanMesh(built, look = {}) {
   return {
     mesh: group, meshes, bones, rig, setFirstPerson, hairMotion,
     setExpression(code){face.value=code;},
+    setMouth(open=0,chew=0,sip=0){
+      for(const weights of mouths){weights[0]=open;weights[1]=chew;weights[2]=sip;}
+    },
     clearChaseView(camera,reach) {
       const eye=camera.position;
       fade.value.set(eye.x,eye.y,eye.z,1-THREE.MathUtils.smoothstep(reach,.54,1.024));

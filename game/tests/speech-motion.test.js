@@ -70,7 +70,34 @@ test('facial sculpts move the lips and lower teeth on the fitted face while the 
   }
   assert.ok(lowerLip>10 && spreading>10 && tuck>10);
   assert.ok(upperTeeth>100 && lowerTeeth>100);
-  assert.deepEqual(skin.position,human.build(design,{skinOnly:true}).pieces[0].position);
+  const plain=human.build(design,{skinOnly:true}).pieces[0];
+  assert.deepEqual(skin.position,plain.position);
+  const player=human.build(design,{detail:'player'});
+  assert.equal(plain.meal,undefined);
+  assert.equal(player.mouthShapes,undefined);
+  assert.deepEqual(player.pieces[0].lid,plain.lid);
+  for(const source of [skin,teeth]){
+    const piece=player.pieces.find(p=>p.kind===source.kind);
+    const [open,chew,sip]=piece.meal;
+    assert.equal(open.length,source.position.length);
+    assert.ok(open.some(y=>y<-.008));
+    assert.ok(chew.some(y=>y<-.001));
+    assert.ok(sip.some(y=>y<-.002));
+    for(let i=0;i<source.mouth.length;i++){
+      const row=source.mouth[i]*20;
+      for(let j=0;j<3;j++){
+        const at=3*i+j;
+        if(!row || mouthShapes[row+19]){
+          assert.equal(open[at],0);
+          assert.equal(chew[at],0);
+          assert.equal(sip[at],0);
+        }else{
+          const moved=.48*mouthShapes[row+j]-.084*mouthShapes[row+4+j];
+          assert.ok(Math.abs(open[at]-moved)<1e-7);
+        }
+      }
+    }
+  }
 });
 
 test('the dialogue camera frames a seated face in the available viewport and restores the player view',()=>{

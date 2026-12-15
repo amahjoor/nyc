@@ -279,13 +279,15 @@ export function createHuman(meta, bodyBin, partsBin, motion, fetchBin = null) {
    * 'close', or 'near' and 'far' for the same person in fewer points.
    */
   function build(design, { detail = 'close', painted = false, skinOnly = false, speech = false, movingHat = false } = {}) {
+    const player=detail==='player';
+    if(player)detail='close';
     const P = shape(design);
     // Stood on the ground and brought to the height asked for, about the point under the hips.
     let low = Infinity, high = -Infinity;
     for (let i = 0; i < skin.corners.length; i++) { const y = P[skin.corners[i] * 3 + 1]; if (y < low) low = y; if (y > high) high = y; }
     const tall = statureOf(design), k = tall / (high - low);
     const lids=detail==='close' && sculptEyelids(targets,ancestryOf(design),k);
-    const face = speech && lids ? sculptSpeechFace(targets, ancestryOf(design), k, lids) : null;
+    const face = (speech || player) && lids ? sculptSpeechFace(targets, ancestryOf(design), k, lids) : null;
     for (let i = 0; i < N * 3; i += 3) { P[i] *= k; P[i + 1] = (P[i + 1] - low) * k; P[i + 2] *= k; }
     const rig = rigFor(P, design); rig.height = tall;
     if(design.gait)rig.gait=design.gait;
@@ -329,7 +331,8 @@ export function createHuman(meta, bodyBin, partsBin, motion, fetchBin = null) {
     } else {
       const weight = new Float32Array(4);
       pieces.push(piece('skin', 'body', skin.corners, skin.uv, skin.triangles, P, N, i => baseIndex.subarray(i * 4, i * 4 + 4), i => { for (let j = 0; j < 4; j++) weight[j] = baseWeight[i * 4 + j] / 255; return weight; }, hidden, overlap,tall));
-      if (face) {
+      if(player)pieces[0].meal=face.meal(face.skin(skin.corners));
+      if (speech && face) {
         pieces[0].mouth = face.skin(skin.corners);
         pieces[0].seam = seam;
       }
@@ -385,7 +388,11 @@ export function createHuman(meta, bodyBin, partsBin, motion, fetchBin = null) {
         if(part.id===design.top+'2')setInLining(made,rig);
         else turnCuffs(made,part,rig);
       }
-      if (face && part.kind==='teeth') made.mouth = face.teeth(part);
+      if (face && part.kind==='teeth'){
+        const mouth=face.teeth(part);
+        if(player)made.meal=face.meal(mouth);
+        else made.mouth=mouth;
+      }
       if(lids && part.kind==='lashes'){
         if(face && skinOnly)Object.assign(made,lashFringe(made,face.lashes(part),marks.eye_l));
         else made.lid=lidDisplacements(lids,part.corners,part);
@@ -412,7 +419,7 @@ export function createHuman(meta, bodyBin, partsBin, motion, fetchBin = null) {
     rig.soleHeight=Math.min(.075,-sole);
     if(!skinOnly && !painted)rig.armSpace=swingSpace(rig,pieces);
     if(visible.length && !painted)rig.shoeRoll=rollingContact(rig,pieces);
-    return { pieces, rig, height: tall, marks, brim, mouthShapes: face?.texture() };
+    return { pieces, rig, height: tall, marks, brim, mouthShapes: player?undefined:face?.texture() };
   }
 
   function piece(kind, id, corners, uvs, triangles, at, points, boneOf, pullOf, gone, overlap = 0, fullHeight = 0) {

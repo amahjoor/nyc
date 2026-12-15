@@ -2188,7 +2188,7 @@ function dressPlayer() {
     return;
   }
   playerDesign=key;
-  bodyShop(design,'close').then(built=>{
+  bodyShop(design,'player').then(built=>{
     if(key!==playerDesign)return;
     built.look.hair=playerHairColour;built.look.brows=design.browColour || playerHairColour;
     if(playerBody){
@@ -2387,10 +2387,14 @@ function showPlayer(dt,p,floor,eyeView,riding) {
     fitDoorPose(moves,playerBody.rig,playerFitted,p.move,sim.elapsed,-3*(car?._steering||0),clamp((car?.y??floor)-floor,-.2,.2));
   }
   playerItems.begin();
+  let jaw;
   if(bite){
     mesh.updateMatrix();
-    fitPlayerBite(playerBody.rig,playerFitted,sim.shopping.eating,sim.elapsed,mesh.matrix,playerItems);
+    jaw=fitPlayerBite(playerBody.rig,playerFitted,sim.shopping.eating,sim.elapsed,mesh.matrix,playerItems);
   }
+  const mouth=eating?THREE.MathUtils.smoothstep(lift,.81,.984):0;
+  const sipping=eating && sim.shopping.eating.drink;
+  playerBody.setMouth(jaw?.open??(sipping?0:mouth),jaw?.chew,sipping?mouth:0);
   const reading=interaction?.reading;
   if(reading && seat?.reading && seat.weight>.98 && !ending && !carry && !phoneHand?.amount)
     fitPlayerReading(playerBody.rig,playerFitted,reading,seat.reading,playerItems,dt);

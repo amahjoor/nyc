@@ -31,6 +31,7 @@ self.onmessage = async ({ data: { id, design, member, detail, hair } }) => {
     const buffers = built.pieces.flatMap(piece => [piece.position.buffer, piece.normal.buffer, piece.uv.buffer, piece.skinIndex.buffer, piece.skinWeight.buffer, piece.index.buffer]);
     for(const piece of built.pieces){
       if(piece.lid)buffers.push(piece.lid.buffer);
+      if(piece.meal)for(const shape of piece.meal)buffers.push(shape.buffer);
       if(piece.binding)buffers.push(piece.binding.buffer);
     }
     for(const [piece,shade] of contactForClothes(built.pieces)){
