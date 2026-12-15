@@ -2209,7 +2209,8 @@ function showPlayer(dt,p,floor,eyeView,riding) {
   const arrest=sim.police?.arrest||0, ending=sim.ending?.kind;
   const visibleOnFoot=!p.water && !sim.seat && !sim.shopping.payment && !phoneHand?.amount &&
     (striking || p.armed || !(pizzaShift?.carry || pizzaShift?.gesture || courierBag(sim.mission) || p.carry));
-  ownBody=eyeView && p.mode==='walk' && Boolean(ending || arrest>.2 || visibleOnFoot || sim.seat?.bed);
+  const dining=sim.seat && (sim.room?.kind==='eat'||sim.room?.kind==='bar') && !phoneHand?.amount;
+  ownBody=eyeView && p.mode==='walk' && Boolean(ending || arrest>.2 || visibleOnFoot || sim.seat?.bed || dining);
   // Keep the seated arms, legs and the wheel grip in the driver's
   // view. The same eye-camera mask already hides the head on foot.
   const seatedBody=eyeView && driving && !ending && !phoneHand?.amount;
@@ -2338,7 +2339,7 @@ function showPlayer(dt,p,floor,eyeView,riding) {
   const eatingPlate=eating && !eating.handheld && carry.startsWith('plate-');
   beforeBrace(p.reaction,playerFitted);
   beforeDrop(p.reaction,playerFitted);
-  fitPose(moves,playerBody.rig,pose,playerFitted,seat,carry,eatingPlate && !phoneHand?.amount?0:lift);
+  fitPose(moves,playerBody.rig,pose,playerFitted,seat,eating?.glass?null:carry,eatingPlate && !phoneHand?.amount?0:lift);
   const natural=!p.stealth && !p.cover && !grabbedPerson && !(p.guard>0) && !pickup?.active && !animator.playing;
   if((striding || traversing || animator.jump) && natural){
     // Crossfade shoe corrections over the same frames as the traversal clip.
@@ -2374,7 +2375,7 @@ function showPlayer(dt,p,floor,eyeView,riding) {
   const cup=coffeeVessel(carry);
   const drink=cup && playerBody.rig.lips && fitDrink(playerBody.rig,playerFitted,cup,{
     time:sim.elapsed,lift:Math.min(1,lift*1.12),tilt:THREE.MathUtils.smoothstep(lift,.89,1),
-    seated:Boolean(seat),motion:Math.min(1,p.speed/1.25),shelter:attention?.shelter
+    table:eating?.glass,seated:Boolean(seat),motion:Math.min(1,p.speed/1.25),shelter:attention?.shelter
   });
   if(access && !ending && !p.move.approach?.length){
     const car=sim.cars.find(c=>c.id===p.move.car);
@@ -2741,6 +2742,13 @@ function mealMotion(item){
   const meal=sim.shopping.eating;
   if(!meal || meal.carry!==item)return null;
   const phase=Math.max(0,sim.elapsed-meal.start)%meal.duration/meal.duration;
+  if(meal.drinkSpot && meal.table && sim.room && playerBody.rig.lips && coffeeVessel(item)){
+    const spot=meal.drinkSpot,p=sim.player,[x,z]=roomPoint(sim.room,spot.a,spot.b);
+    const dx=x-p.x,dz=z-p.z,cos=Math.cos(p.angle),sin=Math.sin(p.angle);
+    const glass={x:dx*cos-dz*sin,y:spot.y,z:dx*sin+dz*cos,phase};
+    const travel=Math.min((phase-.183)/.325,(.83-phase)/.265);
+    return {glass,lift:THREE.MathUtils.smoothstep(travel,0,1)};
+  }
   const travel=phase<.55?clamp((phase-.12)/.43,0,1):clamp((1-phase)/.36,0,1);
   return {handheld:meal.handheld,lift:travel*travel*(3-2*travel),loaded:phase>=.12 && phase<.58,color:biteColors[meal.style]??0xbf905f};
 }
@@ -3450,14 +3458,16 @@ function updateFirstPerson(look,vertical,dt,onPitch){
       const mesh=playerBody.mesh;
       playerBody.eyePosition(eyeGoal);
       // Lean over the collar as the gaze lowers toward the hands and feet.
-      const lean=.08*height*Math.sin(Math.max(0,headPitch));
+      const lean=(sim.seat?.018:.08)*height*Math.sin(Math.max(0,headPitch));
       eyeGoal.x+=lean*Math.sin(yaw);eyeGoal.z+=lean*Math.cos(yaw);
       const dx=eyeGoal.x-p.x, dz=eyeGoal.z-p.z, reach=Math.hypot(dx,dz);
       if(reach>.24 && !sim.seat?.bed && (sim.room || subwayVisit || sim.isBlocked(eyeGoal.x,eyeGoal.z,.2))){
         // At a wall keep the leaning body and its eye together inside the
         // player's collision footprint. showPlayer sets the root anew each frame.
         const excess=(reach-.24)/reach;
-        mesh.position.x-=dx*excess; mesh.position.z-=dz*excess;
+        // A seated guest leans within a reserved place. Keep their
+        // hand anchored to the table even when the view stops sooner.
+        if(!sim.seat){mesh.position.x-=dx*excess; mesh.position.z-=dz*excess;}
         eyeGoal.x-=dx*excess; eyeGoal.z-=dz*excess;
       }
       camera.position.copy(eyeGoal);
@@ -3515,7 +3525,7 @@ function updateFirstPerson(look,vertical,dt,onPitch){
   const aimZoom=!ending && !(sim.police?.arrest>.2) && focusedAim();
   eyeFocus=ending?0:THREE.MathUtils.damp(eyeFocus,Number(aimZoom),15,dt);
   const cabinWeight=driving?1:pass?.seat||0;
-  camera.near=THREE.MathUtils.lerp(.07,.046,cabinWeight);camera.fov=THREE.MathUtils.lerp(70+6*cabinWeight,54,eyeFocus);camera.updateProjectionMatrix();
+  camera.near=sim.seat?.035:THREE.MathUtils.lerp(.07,.046,cabinWeight);camera.fov=THREE.MathUtils.lerp(70+6*cabinWeight,54,eyeFocus);camera.updateProjectionMatrix();
   chaseHeight=null;chaseEyeOffset=null;snapChase=true;
 }
 
@@ -4074,7 +4084,9 @@ function frame(now) {
   if(fireRequested){fireRequested=false;fireFromView();}
   if(firstPersonActive() && phoneHand?.amount && !sim.ending)phoneHand.cameraGrip(camera,scene,$('phone').getBoundingClientRect(),innerWidth,innerHeight,renderer);
   const workingHands=pizzaShift?.firstPersonHands(firstPersonActive() && !sim.ending && !sim.player.armed && !phone?.open,camera);
-  const handItem=!workingHands && firstPersonActive() && sim.player.mode==='walk' && !sim.player.armed && !sim.ending && !sim.player.swing && !sim.player.move && (sim.shopping.payment?sim.shopping.payment.tender || 'cash':pizzaShift?.carry || courierBag(sim.mission) || sim.player.carry);
+  // When the actual seated body is in view its hands already carry
+  // the active item. The camera hand is for hidden-body views only.
+  const handItem=!workingHands && !ownBody && firstPersonActive() && sim.player.mode==='walk' && !sim.player.armed && !sim.ending && !sim.player.swing && !sim.player.move && (sim.shopping.payment?sim.shopping.payment.tender || 'cash':pizzaShift?.carry || courierBag(sim.mission) || sim.player.carry);
   if(handItem && !foodHand)foodHand=createFoodHand(camera,scene,HANDHELD_LAYER);
   const eating=mealMotion(handItem);
   const utensil=phoneHand?.amount && eating && handItem.startsWith('plate-') ? null : eating;

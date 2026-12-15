@@ -262,7 +262,7 @@ export class Shopping{
   beginEating(item,view,progress=0,{finish=true,drinkSpot=null,remaining=item.remaining||servingSize(item),onRemaining=null}={}){
     if(item.source)item=pantryItem(item.source);
     const seatTable=diningTable(this.sim,view),table=seatTable && !item.toGo && !groceries[item.id] && !view.claims.has(seatTable)?seatTable:null,drink=beverage(item);
-    const level=servingLevel(item,remaining), duration=drink?1.05:1.4;
+    const level=servingLevel(item,remaining), duration=drink?(drinkSpot?1.84:1.05):1.4;
     const style=plateStyle(item.preparation||item.name);
     const lifted=!item.toGo && isPastry(style),base=lifted?'plate-hand-'+style:table && drink?servingFor(item,true):heldFood(item);
     const handheld=Boolean(lifted || isWrappedServing(base));
