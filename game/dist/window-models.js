@@ -399,13 +399,17 @@ function shadowField(parts){
   return field;
 }
 
-// Four six-bit corner weights fit exactly in a float. A filtered
-// shadow costs one fetch only when the visible surface is the floor.
+// A 3x3 block of floor cells shares a lattice of 4x4 corners. Pack
+// each lattice row as four six-bit weights in one channel. Any floor
+// sample, including one at a block edge, still costs a single fetch.
+const FLOOR_TEXELS=(CELLS/3)**2;
 function packFloor(data,offset,field){
   const stride=CELLS+1,q=i=>Math.round(field[i]*63);
-  for(let z=0;z<CELLS;z++)for(let x=0;x<CELLS;x++){
-    const i=z*stride+x;
-    data[offset++]=q(i)+64*q(i+1)+4096*q(i+stride)+262144*q(i+stride+1);
+  for(let z=0;z<CELLS;z+=3)for(let x=0;x<CELLS;x+=3){
+    for(let row=0;row<4;row++){
+      const i=(z+row)*stride+x;
+      data[offset++]=q(i)+64*q(i+1)+4096*q(i+2)+262144*q(i+3);
+    }
   }
 }
 
@@ -418,7 +422,7 @@ export function windowSolids(){
     const {floor,parts}=windowModel(id),nodes=[];
     pack(nodes,parts);
     const base=next;
-    next+=2*nodes.length+CELLS*CELLS/4;
+    next+=2*nodes.length+FLOOR_TEXELS;
     return {wall,floor,nodes,base,field:shadowField(parts)};
   });
   const height=Math.ceil(next/width),data=new Float32Array(width*4*height);

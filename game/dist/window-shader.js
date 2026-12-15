@@ -16,10 +16,10 @@ ivec2 nycWindowAddress(int at){
 
 float nycDisplayShade(int first,vec2 at){
     vec2 q=clamp(at*48.,vec2(0.),vec2(47.999));
-    int i=int(q.x)+48*int(q.y);
-    vec4 heights=texelFetch(uWindowSolids,nycWindowAddress(first+(i>>2)),0);
-    int code=int(heights[i&3]);
-    vec4 corner=vec4((ivec4(code)>>ivec4(0,6,12,18))&ivec4(63))/63.;
+    ivec2 tile=ivec2(q)/3, cell=ivec2(q)-3*tile;
+    vec4 heights=texelFetch(uWindowSolids,nycWindowAddress(first+tile.x+16*tile.y),0);
+    ivec2 rows=ivec2(heights[cell.y],heights[cell.y+1])>>(6*cell.x);
+    vec4 corner=vec4((rows.xxyy>>ivec4(0,6,0,6))&ivec4(63))/63.;
     vec2 d=fract(q);
     vec2 ends=mix(corner.xz,corner.yw,d.x);
     return mix(ends.x,ends.y,d.y);

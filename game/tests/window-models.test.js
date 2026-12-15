@@ -57,11 +57,17 @@ test('window displays use bounded 3D furniture with distinct depths and no proje
     assert.equal(base,next);
     assert.equal(base%2,0);
     const start=(base+2*count)*4;
-    next=start/4+48*48/4;
+    next=start/4+16*16;
     assert.ok(next<=width*height);
-    const field=data.subarray(start,start+48*48);
+    const field=data.subarray(start,start+4*16*16);
     assert.ok(field.every(x=>Number.isInteger(x)&&x>=0&&x<16777216));
     assert.ok(field.some(x=>x>0),'each room casts shadows on the floor');
+    // The lattice vertices shared by two blocks must match exactly.
+    for(let z=0;z<16;z++)for(let x=0;x<16;x++){
+      const tile=(z*16+x)*4;
+      if(z)assert.equal(field[tile],field[tile-64+3]);
+      if(x)for(let lane=0;lane<4;lane++)assert.equal(field[tile+lane]&63,field[tile-4+lane]>>18);
+    }
     assert.ok(parts.length>15);
     const depths=new Set();
     for(const p of parts){
