@@ -3,7 +3,7 @@ import { giftFixture,giftDetails } from './keepsake-display.js';
 import {footwearFixture,footwearDetails} from './footwear-display.js';
 import {fillShoes} from './shoe-displays.js';
 import {bookshopDetails,bookFixture} from './book-display.js';
-import {caseCards} from './case-cards.js';
+import {caseCards,ticketFace} from './case-cards.js';
 import {provisionDetails,provisionFixture} from './provision-display.js';
 import {floristDetails,floristFixture} from './flower-display.js';
 import {hotelDetails} from './hotel-detail.js';
@@ -43,7 +43,7 @@ import { diningDetails, diningAxis } from './dining-detail.js';
 import { apparelDetails, displayLighting } from './apparel-detail.js';
 import { menuMount } from './menu-board.js';
 import { pastryDisplay } from './pastry-case.js';
-import { roomModel } from './room-model.js';
+import { roomModel,roomSurface } from './room-model.js';
 import { LOFT_FINISHES, PENDANT_LIGHTS } from './shop-light.js';
 import { WINDOW_HEAD, WINDOW_SILL } from './room.js';
 
@@ -390,34 +390,48 @@ export function shopDetails(room,y) {
       else return false;
       return true;
     },
-    mesh(mask){
-      const furniture=model.mesh(mask),glasses=crystal?.mesh(mask,true);
-      if(glasses)furniture.add(glasses);
-      if(tickets.length){
-        const cards=caseCards(room,tickets,y,mask);
-        if(cards){
-          lightRoomSurface(cards.material,room,y,true);
-          furniture.add(cards);
-        }
-      }
-      if(editions?.size)this.giftAt=shelfEdition(furniture,editions);
-      if(clocks)this.setHours=clockMotion(room,y,furniture.geometry,clocks);
-      const meals=dishes?.mesh(mask);
-      if(meals){
-        meals.name='Hot food in steam pans';
-        furniture.add(meals);
-      }
-      if(room.finish?.bay){
-        const plates=bayTags(room,y,mask);
-        lightRoomSurface(plates.material,room,y,true);
-        furniture.add(plates);
-      }
-      if(samples?.slots.length)this.caseReady=fillShoes(furniture,room,y,samples.slots,mask);
-      if(caseSlots.length)this.caseReady=fillCase(furniture,room,y,caseSlots,mask);
-      if(servings.length)this.bySlice=caseOrders(room,y,servings,furniture);
-      if(turns.length)this.spin=room.finish?.care?laundryMotion(room,y,turns,furniture):turnFixtures(room,turns,furniture);
-      if(panes.length)this.slide=coolerDoors(room,panes,furniture,glasses);
-      return furniture;
+    parts(){
+      return {
+        wood:model.buildGeometry(),glass:crystal?.buildGeometry(),hot:dishes?.buildGeometry(),
+        tickets:tickets.map(t=>ticketFace(t,model.right)),
+        editions:editions && Array.from(editions,([t,range])=>[room.things.indexOf(t),range]),
+        clocks,shoes:samples?.slots,caseSlots,servings,turns,panes,
+      };
     },
+    mesh(mask){return fitDetails(this,this.parts(),room,y,mask);},
   };
+}
+
+// The glass and opaque draws share the fixture marks. Attach motion,
+// goods and signs to the live plan after its buffers are in place.
+export function fitDetails(detail,stock,room,y,mask){
+  const {tickets,editions,clocks,shoes,caseSlots,servings,turns,panes}=stock;
+  const furniture=roomSurface(room,y,stock.wood,mask);
+  const glasses=roomSurface(room,y,stock.glass,mask,true);
+  if(glasses)furniture.add(glasses);
+  if(tickets.length){
+    const cards=caseCards(room,tickets,y,mask);
+    if(cards){
+      lightRoomSurface(cards.material,room,y,true);
+      furniture.add(cards);
+    }
+  }
+  if(editions?.length)detail.giftAt=shelfEdition(furniture,new Map(editions.map(([id,range])=>[room.things[id],range])));
+  if(clocks)detail.setHours=clockMotion(room,y,furniture.geometry,clocks);
+  const meals=roomSurface(room,y,stock.hot,mask,false,10);
+  if(meals){
+    meals.name='Hot food in steam pans';
+    furniture.add(meals);
+  }
+  if(room.finish?.bay){
+    const plates=bayTags(room,y,mask);
+    lightRoomSurface(plates.material,room,y,true);
+    furniture.add(plates);
+  }
+  if(shoes?.length)detail.caseReady=fillShoes(furniture,room,y,shoes,mask);
+  if(caseSlots.length)detail.caseReady=fillCase(furniture,room,y,caseSlots,mask);
+  if(servings.length)detail.bySlice=caseOrders(room,y,servings,furniture);
+  if(turns.length)detail.spin=room.finish?.care?laundryMotion(room,y,turns,furniture):turnFixtures(room,turns,furniture);
+  if(panes.length)detail.slide=coolerDoors(room,panes,furniture,glasses);
+  return furniture;
 }

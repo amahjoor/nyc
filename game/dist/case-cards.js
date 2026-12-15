@@ -1,6 +1,13 @@
 import {CanvasTexture,MeshBasicMaterial,Mesh,DoubleSide,SRGBColorSpace} from './vendor/three.module.min.js';
 import {roomModel} from './room-model.js';
 
+// Resolve the fixture-local projection to plain coordinates so a case
+// and its tickets can travel together from a background worker.
+export function ticketFace({x,v,y,point,width=.216,title,heading},right) {
+  const lo=x+right*width/2,hi=x-right*width/2,h=.076*width/.216;
+  return {title,heading,position:[...point(lo,v,y),...point(hi,v,y),...point(hi,v,y+h),...point(lo,v,y+h)]};
+}
+
 // One small type atlas for all enamel ticket holders, including repeats.
 export function caseCards(room,tickets,y,mask){
   if(typeof document==='undefined'||!tickets.length)return null;
@@ -22,12 +29,11 @@ export function caseCards(room,tickets,y,mask){
     g.fillStyle='#171d23';g.font=heading?'bold 39px sans-serif':'italic bold 43px Georgia, serif';g.fillText(title,160,top+85,303);
   }
   const m=roomModel(room,y);
-  for(const {x,v,y:up,point,title,width=.216} of tickets){
-    const lo=x+m.right*width/2,hi=x-m.right*width/2,h=.076*width/.216,r=labels.indexOf(title);
-    const pos=[point(lo,v,up),point(hi,v,up),point(hi,v,up+h),point(lo,v,up+h)];
+  for(const {position,title} of tickets){
+    const r=labels.indexOf(title);
     const row=r%rows,col=Math.floor(r/rows);
     const u=1-(row+.013)/rows,b=1-(row+.987)/rows,l=(col+.004)/cols,hx=(col+.996)/cols;
-    m.indexed({position:pos.flat(),uv:[l,b,hx,b,hx,u,l,u],print:'full'},[0,1,2,0,2,3],
+    m.indexed({position,uv:[l,b,hx,b,hx,u,l,u],print:'full'},[0,1,2,0,2,3],
       (a,b,h)=>[a,b,h],()=>[0xffffff,0]);
   }
   const map=new CanvasTexture(canvas);

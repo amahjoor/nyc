@@ -174,29 +174,35 @@ export function roomModel(room,y,sheet=room.finish?.sheet) {
   }
   function mesh(mask,crystal=false) {
     const geometry=buildGeometry();
-    if(!geometry)return null;
-    geometry.computeVertexNormals();
-    const material=new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide,fog:false});
-    material.customProgramCacheKey=()=> (mask?'shop-detail-window':'shop-detail')+(crystal?'-crystal':'');
-    if(crystal){
-      material.transparent=true;
-      material.forceSinglePass=true;
-      material.depthWrite=false;
-      if(mask)material.onBeforeCompile=mask;
-    }else material.onBeforeCompile=(shader,renderer)=>{
-      mask?.(shader,renderer);
-      if(!bindServiceArt(shader,sheet))bindCitySurface(shader,renderer,'shop-prints','shopArt','artReady');
-      shader.vertexShader='varying vec2 printUV;\n'+shader.vertexShader.replace(
-        '#include <begin_vertex>','#include <begin_vertex>\nprintUV=uv;');
-      shader.fragmentShader='varying vec2 printUV; uniform sampler2D shopArt; uniform bool artReady;\n'+shader.fragmentShader.replace(
-        '#include <map_fragment>','#include <map_fragment>\nif(artReady && printUV.x>=0.)diffuseColor.rgb*=texture2D(shopArt,printUV).rgb;'+worktopInk);
-    };
-    lightRoomSurface(material,room,y,false,false,true,crystal);
-    const result=new THREE.Mesh(geometry,material);
-    result.name=crystal?'Stemware':'Joinery, furniture and merchandise';
-    return result;
+    return roomSurface(room,y,geometry,mask,crystal,sheet);
   }
   return {right,mark:()=>positions.length,indexMark:()=>indices.length,indexed,quad,picture,box,skin,rounded,lathe,rod,buildGeometry,mesh};
+}
+
+// A workshop can prepare geometry before the window material and the
+// light for the current visit exist.
+export function roomSurface(room,y,geometry,mask,crystal=false,sheet=room.finish?.sheet) {
+  if(!geometry)return null;
+  if(!geometry.attributes.normal)geometry.computeVertexNormals();
+  const material=new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide,fog:false});
+  material.customProgramCacheKey=()=> (mask?'shop-detail-window':'shop-detail')+(crystal?'-crystal':'');
+  if(crystal){
+    material.transparent=true;
+    material.forceSinglePass=true;
+    material.depthWrite=false;
+    if(mask)material.onBeforeCompile=mask;
+  }else material.onBeforeCompile=(shader,renderer)=>{
+    mask?.(shader,renderer);
+    if(!bindServiceArt(shader,sheet))bindCitySurface(shader,renderer,'shop-prints','shopArt','artReady');
+    shader.vertexShader='varying vec2 printUV;\n'+shader.vertexShader.replace(
+      '#include <begin_vertex>','#include <begin_vertex>\nprintUV=uv;');
+    shader.fragmentShader='varying vec2 printUV; uniform sampler2D shopArt; uniform bool artReady;\n'+shader.fragmentShader.replace(
+      '#include <map_fragment>','#include <map_fragment>\nif(artReady && printUV.x>=0.)diffuseColor.rgb*=texture2D(shopArt,printUV).rgb;'+worktopInk);
+  };
+  lightRoomSurface(material,room,y,false,false,true,crystal);
+  const result=new THREE.Mesh(geometry,material);
+  result.name=crystal?'Stemware':'Joinery, furniture and merchandise';
+  return result;
 }
 
 export function fixtureFrame(m,{a,b,face=[0,-1],w,d}){
