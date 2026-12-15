@@ -268,8 +268,8 @@ export function createPlatformView(scene,platformLines=new Map(),platforms,raise
       // stations retain the black enamel identity boards, including open air.
       const stop=running && travel>.5 ? service.pattern.stops[j.index+1] : j.stop ?? stationFrame.portal.stop;
       ceramic.palette(stop,stationFrame.open);
-      if(stationFrame.open)setCanopy(stop);
       localRails.visible=!raisedTracks?.served.has(platforms[stop]);
+      if(stationFrame.open)setCanopy(stop,!localRails.visible);
       vault.visible=['Q03','Q04','Q05'].includes(stop);cutCover.visible=!vault.visible;
       tabletGroup.visible=['R21','R22','R23','R26'].includes(stop);
       if(tabletGroup.visible)mosaicTablet(display.name,{mosaic:true});

@@ -304,12 +304,18 @@ test('elevated stations reuse one canopy with clearances for the rail car and ch
   const wood=get('Astoria timber ceiling'),steel=get('Ribbed steel ceiling');
   const frames=get('Back screen frames'),glass=get('Platform wind screens');
   const supports=get('Canopy cantilevers'),infill=get('Painted screen infill');
+  const base=get('Platform bearing steel');
+  assert.ok(base.visible && base.castShadow && base.receiveShadow);
+  base.geometry.computeBoundingBox();
+  const bounds=base.geometry.boundingBox;
+  assert.ok(bounds.max.y<-.37 && bounds.min.y< -2.33 && bounds.min.y> -2.4);
+  assert.ok(bounds.min.z>STAIR_END-.012 && bounds.max.z<40.84);
   assert.ok(wood.visible && !steel.visible && !infill.visible);
   assert.equal(glass.count,frames.count);
   assert.equal(supports.count,get('Bolted platform columns').count);
   assert.ok(glass.material.transparent && !glass.material.depthWrite);
   const matrix=new THREE.Matrix4();
-  for(const mesh of [wood,steel,frames,glass,supports,infill,get('Platform eaves and strip lights'),get('Platform end rails')]){
+  for(const mesh of [base,wood,steel,frames,glass,supports,infill,get('Platform eaves and strip lights'),get('Platform end rails')]){
     mesh.geometry.computeBoundingBox();
     for(let i=0;i<mesh.count;i++){
       mesh.getMatrixAt(i,matrix);

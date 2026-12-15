@@ -126,6 +126,44 @@ function endCaps(){
   return m;
 }
 
+// Carry the slab down to the same crossheads as the rails. The inner
+// ends meet the track girder. Keep the stairs and walking surface clear.
+function platformSteel(){
+  const m=builder(),z=deckZ;
+  for(const x of [-1.757,2.844]){
+    m.box(x,-1.402,z,.114,1.906,span,iron,paint);
+    for(const y of [-.487,-2.321]){
+      m.box(x,y,z,.426,.101,span,shade,paint);
+      m.box(x,y+.038,z,.442,.039,span,lip,paint);
+    }
+    for(const at of COLUMN_BAYS){
+      m.box(x,-1.401,at,.316,1.755,.103,iron,paint);
+      m.box(x,-1.402,at,.173,1.759,.282,lip,paint);
+      for(const side of [-1,1]){
+        m.box(x+side*.097,-1.389,at,.036,1.642,.215,shade,paint);
+        for(const y of [-.719,-1.125,-1.692,-2.119]){
+          m.rod([x+side*.11,y,at],[x+side*.159,y,at],.039,lip,paint,.031,6,true);
+        }
+      }
+    }
+  }
+  for(let i=0;i<13;i++){
+    const at=3.735+i*2.981;
+    m.box(.579,-.787,at,5.619,.729,.074,iron,paint);
+    m.box(.579,-1.136,at,5.63,.052,.22,shade,paint);
+    for(const side of [-1,1]){
+      m.box(.545+side*1.562,-1.712,at,1.901,.144,.099,iron,paint,0,-side*.609);
+    }
+  }
+  for(const x of [-.68,1.22]){
+    m.box(x,-1.278,z,.116,.152,span,shade,paint);
+    m.box(x,-1.361,z,.214,.052,span,lip,paint);
+  }
+  m.box(3.412,-.573,z,.15,.294,span+.024,iron,paint);
+  m.box(3.457,-.706,z,.186,.051,span+.033,lip,paint);
+  return m;
+}
+
 function stairScreens(stairUp,material,glazing){
   const frame=builder(),glass=builder();
   const slope=Math.atan2(-LANDING,STAIR_END-STAIR_START);
@@ -158,6 +196,8 @@ export function openPlatform(outside,stairUp,material,glazing){
   const part=(name,model,copies=[[0,0]])=>stationBatch(outside,name,material,model,copies);
   part('Canopy cantilevers',cantilever(),COLUMN_BAYS.map(z=>[0,z]));
   part('Platform eaves and strip lights',canopy());
+  const frame=part('Platform bearing steel',platformSteel());
+  frame.receiveShadow=frame.castShadow=true;
   const timber=part('Astoria timber ceiling',soffit(true));
   const steel=part('Ribbed steel ceiling',soffit(false));
   part('Back screen frames',windbreak(),bays);
@@ -166,7 +206,8 @@ export function openPlatform(outside,stairUp,material,glazing){
   const pane=new THREE.PlaneGeometry(1.949,2.464).rotateY(-Math.PI/2).translate(3.484,1.55,0);
   stationBatch(outside,'Platform wind screens',glazing,pane,bays);
   stairScreens(stairUp,material,glazing);
-  return stop=>{
+  return (stop,raised)=>{
+    frame.visible=raised;
     timber.visible=astoria.has(stop);
     steel.visible=infill.visible=!timber.visible;
   };
