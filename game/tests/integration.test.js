@@ -1,4 +1,5 @@
 import { Ownership } from '../dist/ownership.js';
+import { instanceSlot } from '../dist/street-instances.js';
 import { createHotelStays } from '../dist/hotel-stay.js';
 import { createPropertyLife } from '../dist/property-life.js';
 import { createHousing,createAutoMarket } from '../dist/property-market.js';
@@ -1371,11 +1372,22 @@ test('surveyed street furniture in the live scene uses the same positions for dr
     }, 'street props did not load');
     for (const [kind, mesh] of [['lamp', scene.getObjectByName('Street lamps')], ['basket', app.window.nycGame.props.meshes.baskets]]) {
       const bodies = sim.streetObjects.groups.get(kind);
-      assert.equal(mesh.count, bodies.length);
-      const matrix = new THREE.Matrix4(), body = bodies.find(b => !b.pose);
-      mesh.getMatrixAt(bodies.indexOf(body), matrix);
-      assert.ok(Math.hypot(matrix.elements[12] - body.x, matrix.elements[14] - body.z) < .002);
+      // The player view can place offscreen props after the drawn
+      // prefix. Every physics object still owns a unique instance slot.
+      const matrix = new THREE.Matrix4(), slots = new Set();
+      assert.ok(mesh.count > 0 && mesh.count <= bodies.length);
+      for (const [i,body] of bodies.entries()) {
+        const slot=instanceSlot(mesh,i);
+        assert.ok(slot>=0 && slot<bodies.length && !slots.has(slot));
+        slots.add(slot);
+        if(body.pose)continue;
+        mesh.getMatrixAt(slot,matrix);
+        assert.ok(Math.hypot(matrix.elements[12]-body.x,matrix.elements[14]-body.z)<.002);
+      }
+      const body=bodies.find(b=>!b.pose);
       assert.ok(sim.isBlocked(body.x, body.z, .1, { baseHeight: body.y }));
+      if(kind==='lamp')app.window.nycGame.streetLife.submit(null);
+      assert.equal(mesh.count,bodies.length);
     }
     assert.equal(app.errors.length, 0, app.errors[0]?.stack);
   } finally { app.close(); }
