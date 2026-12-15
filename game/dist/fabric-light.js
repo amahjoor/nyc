@@ -77,6 +77,30 @@ const relief=/* glsl */`
     p.y+=.012*sin(p.x*14.+figureEye.x*1751.);
     float height=vDrape.x>0.?shirting(p,vDrape.y):trousers(p,vDrape.y);
     float strength=abs(vDrape.x)*(1.-smoothstep(16.,81.,distance2));
+    // The fitted distance field follows the moving edge, even across
+    // UV splits. Rib knit around the neck, twin rows of stitching at
+    // the sleeve and hem. Fade the yarn before the whole band recedes.
+    if(vDrape.z>.5){
+      vec3 q=vBind*(1.64/max(1.,figureEye.y));
+      float d=96.*(1.-vDrape.z);
+      bool neck=q.y>1.23 && abs(q.x)<.17;
+      bool sleeve=q.y>1.15 && abs(q.x)>.17;
+      float width=neck?15.:(sleeve?12.:19.);
+      float aa=clamp(fwidth(d),.45,6.);
+      float cuff=1.-smoothstep(width-aa,width+aa,d);
+      vec2 radial=sleeve?vec2(q.z-.02,abs(q.x)+q.y-1.61):vec2(q.x,q.z-.012);
+      float turn=atan(radial.x,radial.y);
+      float woven=turn*(neck?161.:(sleeve?79.:242.));
+      float grain=cos(woven)*(1.-smoothstep(.78,3.,fwidth(woven)));
+      float edge=d-width;
+      float ridge=1.-smoothstep(0.,1.6+aa,abs(edge));
+      float gap=min(abs(edge+2.2),abs(edge+5.6));
+      float stitch=(1.-smoothstep(.08,.57+aa*.58,gap))*(1.-smoothstep(.58,2.2,aa));
+      float thread=stitch*(.64+.36*grain);
+      float band=(neck?.43:.085)*cuff;
+      height+=(neck?.31:.08)*cuff-.24*ridge+.078*thread+(neck?.068:0.)*grain*cuff;
+      diffuseColor.rgb*=1.+strength*(-band-.26*ridge+thread*.47+(neck?.109:.024)*grain*cuff);
+    }
     // Fine thread and the diagonal twill only resolve at conversation
     // distance. Filter each frequency in screen space as it recedes.
     vec2 thread=vec2(p.x+.71*p.z,p.y-.36*p.z);
@@ -106,13 +130,14 @@ export function shadeFabric(shader,fabric){
   if(crowd ? !fabric.length : !fabric)return;
   const skin=crowd?'nycSkin':'skinMatrix';
   const pick=crowd?'uFabric[max(0,vLayer)]':'uFabric';
-  const varying='varying vec2 vDrape;\n';
+  const edge=crowd?'(vLayer>0?aSurface.y/255.:0.)':'aBinding';
+  const varying='varying vec3 vDrape;\n';
   shader.uniforms.uFabric={value:crowd?new Float32Array([0,...fabric]):fabric};
-  shader.vertexShader=varying+`uniform float uFabric${crowd?'['+(fabric.length+1)+']':''};\n`+
+  shader.vertexShader=varying+(crowd?'':'attribute float aBinding;\n')+`uniform float uFabric${crowd?'['+(fabric.length+1)+']':''};\n`+
     shader.vertexShader.replace('#include <project_vertex>',`
       mat3 clothBones=mat3(${skin});
       float loss=3.-dot(clothBones[0],clothBones[0])-dot(clothBones[1],clothBones[1])-dot(clothBones[2],clothBones[2]);
-      vDrape=vec2(${pick},smoothstep(.01,.72,loss));
+      vDrape=vec3(${pick},smoothstep(.01,.72,loss),${edge});
       #include <project_vertex>`);
   shader.fragmentShader=varying+folds+shader.fragmentShader.replace('#include <emissivemap_fragment>',relief+'\n#include <emissivemap_fragment>');
 }

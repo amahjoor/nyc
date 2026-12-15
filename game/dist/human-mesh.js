@@ -239,6 +239,7 @@ export function createHumanMesh(built, look = {}) {
     const fitted=panelSkin(rig,piece);
     geometry.setAttribute('skinIndex', new THREE.BufferAttribute(fitted.skinIndex, 4));
     geometry.setAttribute('skinWeight', new THREE.BufferAttribute(fitted.skinWeight, 4));
+    if(piece.binding)geometry.setAttribute('aBinding',new THREE.BufferAttribute(piece.binding,1,true));
     if(piece.occlusion)geometry.setAttribute('aOcclusion',new THREE.BufferAttribute(piece.occlusion,1,true));
     if(piece.lid)geometry.setAttribute('aLid',new THREE.BufferAttribute(piece.lid,3));
     geometry.setIndex(new THREE.BufferAttribute(piece.index, 1));

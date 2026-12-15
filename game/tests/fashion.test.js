@@ -81,6 +81,52 @@ test('the offset tee clears the waistband without moving its neckline',()=>{
   assert.ok(covered>0 && covered<alone.find(p=>p.id==='foldover-boots').index.length,'the trouser cuffs cover the boot shafts');
 });
 
+test('jersey binding follows the fitted neckline, both sleeves and hem without changing distant geometry',()=>{
+  const binary=name=>Uint8Array.from(readFileSync(new URL(name,assets))).buffer;
+  const motion=JSON.parse(readFileSync(new URL('../dist/motion.json',import.meta.url)));
+  const human=createHuman(manifest,binary('body.bin'),binary('parts.bin'),motion);
+  for(const top of ['offset-long-tee','river-survey-tee','gallery-box-tee','auditorium-tee']){
+    const stock=manifest.parts.find(p=>p.id===top);
+    const count=stock.corners[1],faces=stock.triangles[1];
+    for(const [sex,height,detail] of [[0,1.92,'close'],[1,1.55,'near'],[0,1.78,'far']]){
+      const {pieces}=human.build({sex,height,wear:['garment/'+top]},{detail});
+      const shirt=pieces.find(p=>p.id===top);
+      const {position,normal,index,uv,binding,skinIndex,skinWeight}=shirt;
+      if(detail==='far'){
+        assert.equal(index.length,faces);
+        assert.equal(position.length,3*count);
+        assert.equal(binding,undefined);
+        continue;
+      }
+      assert.equal(shirt.shellCount,faces);
+      assert.equal(binding.length,position.length/3);
+      assert.ok(binding.includes(0) && binding.some(d=>d>0 && d<255));
+      const loops=[0,0,0,0];
+      for(let j=faces;j<index.length;j+=12){
+        const a=index[j+1],b=index[j+2];
+        // A raw edge and two points on the turn. No gaps can open
+        // between them in motion, even at a UV seam.
+        assert.ok(a<count && b>=count && b+1<binding.length);
+        assert.equal(binding[a],255);
+        for(const i of [b,b+1]){
+          assert.equal(binding[i],255);
+          for(let k=0;k<4;k++){
+            assert.equal(skinIndex[i*4+k],skinIndex[a*4+k]);
+            assert.equal(skinWeight[i*4+k],skinWeight[a*4+k]);
+          }
+          for(let k=0;k<2;k++)assert.equal(uv[i*2+k],uv[a*2+k]);
+          assert.ok(Math.abs(Math.hypot(...normal.subarray(i*3,i*3+3))-1)<.001);
+          const d=Math.hypot(...[0,1,2].map(k=>position[i*3+k]-position[a*3+k]));
+          assert.ok(d>.001 && d<.0035);
+        }
+        const x=position[a*3]/height,y=position[a*3+1]/height;
+        loops[y<.64?0:x<-.11?1:x>.11?2:3]++;
+      }
+      assert.deepEqual(loops,[46,26,26,28],top);
+    }
+  }
+});
+
 test('the denim hems clear loose shirts and each turned cuff follows its own leg',()=>{
   const binary=name=>Uint8Array.from(readFileSync(new URL(name,assets))).buffer;
   const meta=JSON.parse(readFileSync(new URL('../dist/motion.json',import.meta.url)));

@@ -282,6 +282,9 @@ const figureLight=/* glsl */`
 
 export function lightHuman(material,kind,eyes,hasLids=false,shaded=false,fabric=0,face=null) {
   const crowd=kind==='crowd';
+  // All player textiles share a shader. A garment without a turned
+  // jersey edge supplies zero rather than another program permutation.
+  if(!crowd && fabric)material.defaultAttributeValues={...material.defaultAttributeValues,aBinding:[0]};
   // Under a fallen hip or elbow, the extra volume of a loose coat should
   // compress against the pavement. Use the bind height to leave the soles
   // on their fitted contacts. The floor is in actor space after skinning.

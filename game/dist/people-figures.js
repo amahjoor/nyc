@@ -123,7 +123,7 @@ export function skinMaterial(material, poses, falls, colour, wardrobe, brim, mou
     if (mouth) {
       shader.uniforms.uMouth={value:mouth};
       vertex+='attribute vec4 aSpeech; uniform highp sampler2D uMouth;\n';
-      lips=`if(aSurface.y>0.){
+      lips=`if(vLayer<=0 && aSurface.y>0.){
         int row=int(aSurface.y);
         ivec2 p=ivec2((row%${faceColumns})*${faceTargets},row/${faceColumns});
         vec4 endShape=texelFetch(uMouth,p+ivec2(4,0),0);

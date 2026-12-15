@@ -465,11 +465,14 @@ function merged(pieces, atlas, clothing, fittedBelt, distant=false, rig=null, sh
       // a vertex input free without growing the transferred mesh.
       const layerId=lining?.[i] ? 254 : piece.kind==='hair' ? hair : piece.kind==='eyes'?253:piece.kind==='metal'?252:piece.kind==='whiskers'||piece.kind==='lashes'?251:layer;
       cloth.push(layerId | ((tone?.[i]||0)<<8));
-      if(speaking)cloth.push(mouthRow);
+      // Garments never have a face row. Use the spare channel for
+      // distance to their fitted edges on the closest mesh only.
+      if(speaking)cloth.push(layer && piece.binding?piece.binding[i]:mouthRow);
       if (cluster) cells.set(key,vertex);
       return remap[i]=vertex;
     }
-    for (let t=0;t<piece.index.length;t+=3) {
+    const size=distant && piece.shellCount || piece.index.length;
+    for (let t=0;t<size;t+=3) {
       const a=corner(piece.index[t]), b=corner(piece.index[t+1]), c=corner(piece.index[t+2]);
       if (a!==b && b!==c && a!==c) index.push(a,b,c);
     }

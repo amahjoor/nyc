@@ -34,6 +34,9 @@ test('shader variant, layer zero and material selection stay in sync across both
   assert.deepEqual([...crowd.uniforms.uFabric.value],[0,1,0,-1]);
   const player=surface('garment',fabricFor(polo));
   assert.equal(player.uniforms.uFabric.value,1);
+  assert.match(player.vertexShader,/attribute float aBinding/);
+  assert.doesNotMatch(crowd.vertexShader,/attribute float aBinding/);
+  assert.match(crowd.vertexShader,/vLayer>0\?aSurface\.y\/255\.:0\./);
   assert.notEqual(player.key,surface('garment',0).key);
   assert.equal(player.key,surface('garment',-1).key);
   const skin=surface('skin',0);

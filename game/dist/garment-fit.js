@@ -59,6 +59,77 @@ function edgesOf(part){
   const result=Array.from(open.values());cuffEdges.set(part,result);return result;
 }
 
+// The four prints below share an open cotton T-shirt pattern. Unlike
+// the ribbed knits it has no return at the neck, sleeves or bottom hem.
+// Work on the fitted shirt, so close-ups retain the actual asymmetric cut.
+const jersey=new Set(['offset-long-tee','gallery-box-tee','river-survey-tee','auditorium-tee']);
+export function bindJersey(piece,part,rig){
+  if(!jersey.has(part.id))return;
+  const edges=edgesOf(part),corners=part.corners,count=corners.length;
+  const p=piece.position,n=piece.normal,scale=rig.height/1.76;
+  // Blend the edge direction across UV chart splits by physical point.
+  // Duplicate the roll by chart, preserving UVs and the four joint weights.
+  const tangent=new Float32Array(part.points*3),rim=new Map();
+  const width=.096*scale,nearest=new Float32Array(count).fill(width*width);
+  for(const [a,b] of edges){
+    const i=3*a,j=3*b;
+    const x=p[i],y=p[i+1],z=p[i+2],dx=p[j]-x,dy=p[j+1]-y,dz=p[j+2]-z;
+    const length=Math.hypot(dx,dy,dz);
+    if(length<1e-6)continue;
+    for(const k of [a,b]){
+      if(!rim.has(k))rim.set(k,count+2*rim.size);
+      const t=3*corners[k];
+      tangent[t]+=dx/length;tangent[t+1]+=dy/length;tangent[t+2]+=dz/length;
+    }
+    // Distance to the segment, not just the end points. A sleeve can
+    // face the chest across a small air gap, so exclude opposing panels.
+    const reach=length+width;
+    for(let k=0,v=0;k<count;k++,v+=3){
+      const u=p[v]-x;
+      if(Math.abs(u)>reach)continue;
+      const h=p[v+1]-y;
+      if(Math.abs(h)>reach)continue;
+      const w=p[v+2]-z;
+      if(Math.abs(w)>reach || n[i]*n[v]+n[i+1]*n[v+1]+n[i+2]*n[v+2]<-.25)continue;
+      const t=Math.min(1,Math.max(0,(u*dx+h*dy+w*dz)/(length*length)));
+      const d=(u-t*dx)**2+(h-t*dy)**2+(w-t*dz)**2;
+      if(d<nearest[k])nearest[k]=d;
+    }
+  }
+  const total=count+2*rim.size;
+  // A zero byte means plain cloth, including on distant meshes.
+  const binding=piece.binding=new Uint8Array(total);
+  for(let k=0;k<count;k++)binding[k]=Math.round(255*Math.max(0,1-Math.sqrt(nearest[k])/width));
+  for(const [key,size] of [['position',3],['normal',3],['uv',2],['skinIndex',4],['skinWeight',4]]){
+    const src=piece[key],dst=piece[key]=new src.constructor(total*size);
+    dst.set(src);
+    for(const [k,a] of rim){
+      const source=src.subarray(k*size,(k+1)*size);
+      dst.set(source,a*size);dst.set(source,(a+1)*size);
+    }
+  }
+  for(const [k,a] of rim){
+    const i=3*k,t=3*corners[k],dx=tangent[t],dy=tangent[t+1],dz=tangent[t+2];
+    const x=dy*n[i+2]-dz*n[i+1],y=dz*n[i]-dx*n[i+2],z=dx*n[i+1]-dy*n[i];
+    const length=Math.hypot(x,y,z)||1;
+    binding[a]=binding[a+1]=255;
+    for(let j=0;j<3;j++){
+      const h=a*3+j,out=(j===0?x:j===1?y:z)/length,up=n[i+j];
+      piece.position[h]+=scale*(.00136*out-.00132*up);
+      piece.position[h+3]-=scale*.00276*up;
+      piece.normal[h]=out;
+      piece.normal[h+3]=-up;
+    }
+  }
+  piece.shellCount=piece.index.length;
+  const index=Array.from(piece.index);
+  for(const [a,b] of edges){
+    const A=rim.get(a),B=rim.get(b);
+    if(A!==undefined && B!==undefined)index.push(b,a,A,A,B,b,B,A,A+1,A+1,B+1,B);
+  }
+  piece.index=Uint16Array.from(index);
+}
+
 export function turnCuffs(piece,part,rig){
   const s=rig.height/1.76,at=name=>rig.bind[rig.index.get(name)].p;
   const arms=['r','l'].map(side=>['upperarm_','lowerarm_','hand_'].map(k=>at(k+side)));

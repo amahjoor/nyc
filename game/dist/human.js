@@ -29,7 +29,7 @@ import { fitPatrolUniform } from './patrol-uniform.js';
 import { lashFringe } from './eyelashes.js';
 import { sculptSpeechFace, sculptEyelids, lidDisplacements } from './speech-face.js';
 import { drapedSkirt } from './drape.js';
-import { easeNeckline, turnCuffs, coverCutoffs, finishCutoffs, setInLining, easeOverWaist, coveredShaft, fitSkirt } from './garment-fit.js';
+import { easeNeckline, bindJersey, turnCuffs, coverCutoffs, finishCutoffs, setInLining, easeOverWaist, coveredShaft, fitSkirt } from './garment-fit.js';
 
 const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -375,6 +375,7 @@ export function createHuman(meta, bodyBin, partsBin, motion, fetchBin = null) {
       }
       const shaft=part.kind==='shoes' && under?.overBoot ? coveredShaft(laid,fittedUnder,tall) : null;
       const made = piece(part.kind, part.id, part.corners, part.uv, part.triangles, laid.at, part.points, i => laid.bone.subarray(i * 4, i * 4 + 4), i => laid.pull.subarray(i * 4, i * 4 + 4), shaft);
+      if(part.slot==='top' && detail!=='far')bindJersey(made,part,rig);
       if(polo && detail!=='far')finishPolo(made,part,rig);
       if(part.id==='repair-cutoffs')finishCutoffs(made,part,rig,P,skin.corners);
       if(part.skinBone && part.slot==='top' && !part.sheer && detail!=='far'){
