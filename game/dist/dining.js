@@ -8,9 +8,10 @@
 // the parking lane would stand where the game parks cars.
 import * as THREE from './vendor/three.module.min.js';
 import { wallFinder } from './places.js';
-import { cafeChair,cafeTable,cafeBox,cafeSurface } from './cafe-furniture.js';
+import { cafeChair,cafeTable,cafeBox,cafeSurface,marbleHeight } from './cafe-furniture.js';
 import { propId } from './street-objects.js';
 import { propInstance } from './prop-instance.js';
+import { drinkAtSeat } from './service-timing.js';
 import { DOOR } from './room.js';
 
 const CELL = 256;
@@ -133,10 +134,26 @@ export function atTable(guest,now,dt,cars,leave){
       guest.rising={from:{x:guest.x-nx*3,z:guest.z-nz*3},time:0,
         duration:Math.min(.55,Math.max(.224,scattered ? .25:lead*.575)),
         x:guest.x,z:guest.z,heading:guest.heading};
+      guest.tableGlass=null;
       guest.suspendCarry=true;
     }else{
       guest.x=seat.x;guest.z=seat.z;guest.heading=seat.heading;guest.y=seat.y;
       guest.wasHere=true;seat.weight=1;
+      // Each guest has a place on their half of the marble, between
+      // the two folded napkins. A moving top has no stable cup rest.
+      if(guest.carry==='cup' && !table.moving && !seat.moving){
+        if(!seat.cup || seat.topX!==table.x || seat.topZ!==table.z || seat.topY!==table.y || seat.topAngle!==table.heading){
+          const {heading}=seat;
+          const angle=seat.originalHeading+(table.heading-table.originalHeading);
+          seat.cup=drinkAtSeat({x:table.x-.18*Math.sin(angle)-.028*Math.cos(angle),
+            y:table.y+marbleHeight,z:table.z-.18*Math.cos(angle)+.028*Math.sin(angle),heading});
+          seat.topX=table.x;seat.topY=table.y;seat.topZ=table.z;seat.topAngle=table.heading;
+        }
+        guest.tableGlass=seat.cup;
+      }else{
+        seat.cup=null;
+        guest.tableGlass=null;
+      }
     }
   }
   const rise=guest.rising;
@@ -190,6 +207,7 @@ export function createDiningMesh({scene=null,heightAt=()=>0,capacity=4000,physic
       contacts.push({x:x+u*Math.cos(angle)+v*Math.sin(angle),y,z:z-u*Math.sin(angle)+v*Math.cos(angle),
         angle,w:.184,d:.184,strength:.83});
     }
+    if(point)Object.assign(point,{baseX:x,baseZ:z,y,heading:angle,originalHeading:angle});
     if(physics){
       const chair=item===chairs,kind=chair?'chair':planter?'patio-planter':'cafe-table';
       if(!item.geometry.boundingBox)item.geometry.computeBoundingBox();
@@ -200,7 +218,7 @@ export function createDiningMesh({scene=null,heightAt=()=>0,capacity=4000,physic
       }
       const draw=propInstance(item,item.count,body,matrix);
       const marks=contacts.slice(first);
-      Object.assign(point,{baseX:x,baseZ:z,propId:body.id,y});
+      point.propId=body.id;
       body.draw=p=>{
         draw(p);
         const heading=angle+(p.yaw||0);

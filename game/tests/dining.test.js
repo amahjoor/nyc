@@ -164,3 +164,31 @@ test('standing up is interrupted if the actual seat support is knocked away',()=
   assert.equal(sim.sit(seat),false);
   cafes.dispose();
 });
+
+test('the cups of two sidewalk guests rest on their own halves of the marble between sips',()=>{
+  for(const physics of [null,new StreetObjects()]){
+    const cafes=createDiningMesh({physics,heightAt:()=>4.35});
+    cafes.update([{...smallRow,tx:.8,tz:.6,nx:-.6,nz:.8}]);
+    const guests=cafes.seats.map(seat=>({seat,sitting:true,carry:'cup'}));
+    const table=guests[0].seat.table;
+    for(const g of guests){
+      assert.ok(cafes.atTable(g,12,.02,[],()=>{}));
+      const mark=g.tableGlass;
+      assert.ok(Math.abs(mark.y-5.113)<1e-6);
+      assert.ok(Math.abs(Math.hypot(mark.x-table.x,mark.z-table.z)-.182)<.001);
+      assert.ok(Math.hypot(mark.x-g.x,mark.z-g.z)<.405);
+      assert.ok(mark.duration>3 && mark.interval-mark.duration>5);
+      cafes.atTable(g,13,.02,[],()=>{});
+      assert.equal(g.tableGlass,mark);
+    }
+    const [left,right]=guests.map(g=>g.tableGlass);
+    assert.ok(Math.hypot(left.x-right.x,left.z-right.z)>.36);
+    table.x+=.08;
+    cafes.atTable(guests[0],14,.02,[],()=>{});
+    assert.ok(Math.abs(guests[0].tableGlass.x-left.x-.08)<1e-6);
+    table.tipped=true;
+    cafes.atTable(guests[0],15,.02,[],()=>{});
+    assert.ok(!guests[0].tableGlass && guests[0].rising);
+    cafes.dispose();
+  }
+});

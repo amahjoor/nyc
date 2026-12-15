@@ -1,3 +1,4 @@
+import {drinkAtSeat} from './service-timing.js';
 import {shopAisle} from './room-walk.js';
 import {platePosition,plateSeat,tableTarget} from './dining-place.js';
 import {formalSetting} from './place-setting.js';
@@ -111,11 +112,6 @@ export function glassTarget(view,spot){
   return tableTarget(view,spot,{a:spot.a,b:spot.b,surface:spot.y,face:spot.face});
 }
 
-// Derive timing from the seat instead of drawing from the shop's random
-// stream. Re-entering the room preserves occupants and their wardrobe.
 export function guestGlass(view,spot){
-  const target=glassTarget(view,spot);
-  const phase=Math.sin(target.x*12.9898+target.z*78.233)*43758.5453;
-  const seed=phase-Math.floor(phase);
-  return {...target,duration:3.15+.84*seed,interval:8.77+5.76*seed,offset:seed*37};
+  return drinkAtSeat(glassTarget(view,spot));
 }

@@ -1,4 +1,4 @@
-import {glassContact} from './service-timing.js';
+import {glassContact,sipElapsed} from './service-timing.js';
 import {Quaternion,Vector3} from './vendor/three.module.min.js';
 import {qaxis,qmul,qinv,qrot,qslerp} from './body.js';
 import {cupGrip} from './hand-poses.js';
@@ -356,7 +356,7 @@ export function fitGlassDelivery(rig,pose,vessel,task,matrix,rhythm){
 // duration of that sip, so a portion changes only after the glass lands.
 export function tableSip(mark,time,task){
   if(mark.timed && !task?.sip)return null;
-  const elapsed=((time+mark.offset)%mark.interval+mark.interval)%mark.interval;
+  const elapsed=sipElapsed(mark,time);
   const phase=task?.sip?1-task.time/task.sip:Math.min(1,elapsed/mark.duration);
   const fromHand=!!task?.fromHand && phase<.515;
   if((phase<=0 && !fromHand) || phase>=1)return null;

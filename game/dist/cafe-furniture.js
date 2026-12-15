@@ -46,6 +46,7 @@ export function cafeChair(h){
   return m.geometry();
 }
 
+export const marbleHeight=.763;
 export function cafeTable(){
   const m=builder(),{turn,rod,box}=m;
   // Cast pedestal and low feet between the knees of opposite diners.
@@ -59,7 +60,7 @@ export function cafeTable(){
     [.028,.639],[.046,.67],[.055,.69],[.138,.706],[.166,.724]],iron,metal,12);
   for(const y of [.151,.664])turn([[.046,y],[.048,y+.005],[.044,y+.011]],brass,metal,12);
   turn([[.002,.716],[.303,.716],[.326,.729],[.327,.755],[.321,.76],[.301,.76]],brass,metal,28);
-  turn([[.318,.757],[.314,.763],[.0001,.763]],0xf4e7ce,marble,30);
+  turn([[.318,.757],[.314,marbleHeight],[.0001,marbleHeight]],0xf4e7ce,marble,30);
   // Settings leave the centre clear for cups carried in the actor's palm.
   for(const side of [-1,1]){
     const x=side*.128;
