@@ -1,0 +1,91 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from '../dist/vendor/three.module.min.js';
+import { instanceSlot, layoutInstances, streetFrustum } from '../dist/street-instances.js';
+import { propInstance } from '../dist/prop-instance.js';
+
+function street(points) {
+  const g=new THREE.BoxGeometry(1,1,1);
+  const mesh=new THREE.InstancedMesh(g,new THREE.MeshBasicMaterial(),points.length);
+  g.setAttribute('ink',new THREE.InstancedBufferAttribute(new Uint8Array(points.length),1));
+  const moves=points.map(([x,z],id)=>{
+    mesh.setMatrixAt(id,new THREE.Matrix4().makeTranslation(x,0,z));
+    mesh.setColorAt(id,new THREE.Color(id*.1,.6,.4));
+    g.attributes.ink.setX(id,id+2);
+    return propInstance(mesh,id,{x,y:0,z});
+  });
+  layoutInstances(mesh,points.length);
+  return {mesh,moves};
+}
+function pose(mesh,id) {
+  const m=new THREE.Matrix4();
+  mesh.getMatrixAt(instanceSlot(mesh,id),m);
+  return new THREE.Vector3().setFromMatrixPosition(m).toArray();
+}
+const camera=new THREE.PerspectiveCamera(60,1,.1,200);
+camera.updateMatrixWorld();
+const light=[0,1,0];
+
+test('only visible instances draw while physics, print and dye keep the same identity',()=>{
+  const {mesh,moves}=street([[0,20],[0,-21],[5,-24],[-43,-20],[4,-29]]);
+  const view=streetFrustum();
+  view.look(camera,light);
+  view.submit(mesh,2);
+  assert.equal(mesh.count,3);
+  const version=mesh.instanceMatrix.version;
+  for(let i=0;i<5;i++){
+    const at=instanceSlot(mesh,i);
+    assert.equal(at<3,[1,2,4].includes(i));
+    assert.equal(mesh.geometry.attributes.ink.getX(at),i+2);
+    assert.equal(mesh.instanceColor.getX(at),Math.fround(.1*i));
+  }
+  view.submit(mesh,2);
+  assert.equal(mesh.instanceMatrix.version,version,'unchanged visibility needs no upload');
+  const move={nx:1,nz:0,tilt:0,dx:1,lift:.5,dz:0};
+  moves[0]({...move,dz:-44});
+  moves[4](move);
+  view.submit(mesh,2);
+  assert.equal(mesh.count,4);
+  assert.deepEqual(pose(mesh,0),[1,.5,-24]);
+  assert.deepEqual(pose(mesh,4),[5,.5,-29]);
+  view.look(null);
+  view.submit(mesh,2);
+  assert.equal(mesh.count,5);
+  layoutInstances(mesh,2);
+  assert.equal(mesh.count,2);
+  assert.equal(instanceSlot(mesh,0),0);
+});
+
+test('a pole outside the picture stays while its shadow reaches the street',()=>{
+  const {mesh}=street([[29,-20]]);
+  const view=streetFrustum();
+  view.look(camera,light);
+  view.submit(mesh,10);
+  assert.equal(mesh.count,0);
+  assert.equal(mesh.visible,false);
+  view.look(camera,[.85,.45,0]);
+  view.submit(mesh,10);
+  assert.equal(mesh.count,1);
+  assert.equal(mesh.visible,true);
+  view.look(camera,[-.85,.45,0]);
+  view.submit(mesh,10);
+  assert.equal(mesh.count,0);
+});
+
+test('hiding and rediscovering a whole street preserves each placement and refreshes bounds',()=>{
+  const {mesh}=street([[6,-21],[-1,-20],[10,-71]]);
+  const view=streetFrustum();
+  view.look(camera,light);
+  mesh.computeBoundingSphere();
+  view.submit(mesh,2,()=>true);
+  assert.equal(mesh.count,0);
+  assert.equal(mesh.boundingSphere,null);
+  view.submit(mesh,2,x=>x!==10);
+  assert.equal(mesh.count,1);
+  assert.deepEqual(pose(mesh,2),[10,0,-71]);
+  mesh.computeBoundingSphere();
+  assert.ok(mesh.boundingSphere.radius<1);
+  view.submit(mesh,2);
+  assert.equal(mesh.count,3);
+  assert.equal(mesh.boundingSphere,null);
+});

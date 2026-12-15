@@ -1,5 +1,6 @@
 import * as THREE from './vendor/three.module.min.js';
 import { GLTFLoader } from './vendor/GLTFLoader.min.js';
+import { layoutInstances, streetFrustum } from './street-instances.js';
 import { propInstance } from './prop-instance.js';
 import { KIND } from './places.js';
 import { snapToKerb } from './street-props.js';
@@ -55,7 +56,7 @@ const roll = (id, k) => { let h = 2166136261 ^ k; for (const c of String(id)) h 
  */
 export function createStreetScans({ scene = null, physics = null, base = new URL('./assets/scans/', import.meta.url).href } = {}) {
   const group = new THREE.Group(); group.name = 'Scanned street things'; scene?.add(group);
-  const models = new Map();
+  const models = new Map(), sight=streetFrustum();
   let disposed=false;
   if (typeof document !== 'undefined') {
     const loader = new GLTFLoader();
@@ -199,13 +200,15 @@ export function createStreetScans({ scene = null, physics = null, base = new URL
           }
         }
       }
-      physics?.replace('street-scans',bodies.slice());
       for (const model of models.values()) for (const part of model.parts) {
-        part.count = model.count; part.instanceMatrix.needsUpdate = true;
-        part.visible=part.count>0;
-        if(part.visible)part.computeBoundingSphere();
-        if(part.geometry.attributes.chalk)part.geometry.attributes.chalk.needsUpdate=true;
+        layoutInstances(part,model.count);
       }
+      physics?.replace('street-scans',bodies.slice());
+    },
+    submit(camera,light,hidden) {
+      if(!group.visible)return;
+      sight.look(camera,light);
+      for(const part of group.children)sight.submit(part,3,hidden);
     },
     dispose() {
       disposed=true;

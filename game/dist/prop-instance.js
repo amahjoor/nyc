@@ -1,5 +1,6 @@
 // Rotate an instanced prop around its base and retain its original street heading.
 import * as THREE from './vendor/three.module.min.js';
+import { instanceSlot } from './street-instances.js';
 
 const turn = new THREE.Matrix4(), matrix = new THREE.Matrix4(), axis = new THREE.Vector3();
 
@@ -14,12 +15,12 @@ export function propInstance(mesh, slot, base, rest = null, lens = null) {
     if(pose.yaw)matrix.multiply(turn.makeRotationY(pose.yaw));
     matrix.setPosition(base.x + pose.dx, base.y + pose.lift, base.z + pose.dz);
     matrix.multiply(original);
-    mesh.setMatrixAt(slot, matrix);
+    mesh.setMatrixAt(instanceSlot(mesh,slot), matrix);
     mesh.boundingSphere = null;
     mesh.instanceMatrix.needsUpdate = true;
     if (lens) {
       matrix.makeScale(0, 0, 0);
-      lens.setMatrixAt(slot, matrix);
+      lens.setMatrixAt(instanceSlot(lens,slot), matrix);
       lens.instanceMatrix.needsUpdate = true;
     }
   };
