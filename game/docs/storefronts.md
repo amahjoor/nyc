@@ -95,7 +95,7 @@ For each eligible trade the survey plans up to 32 real addresses at even interva
 | 80 | copyshop | 161 | 161 | copyshop | 32 | 1 | 1 |
 | 81 | books | 160 | 160 | books | 32 | 11 | 6 |
 | 82 | pets | 160 | 160 | pets | 32 | 1 | 8 |
-| 83 | cosmetics | 158 | 158 | cosmetics | 32 | 6 | 3 |
+| 83 | cosmetics | 158 | 158 | cosmetics | 32 | 11 | 5 |
 | 84 | gas | 153 | 153 | – | – | – | – |
 | 85 | bbq | 146 | 146 | takeout | 32 | 9 | 8 |
 | 86 | tattoo | 142 | 142 | barber | 32 | 1 | 1 |

@@ -7,16 +7,26 @@ const finishes=[
   ['skin','#e3d6c5','#b59e89','#8c684e','#d7b990','#fff2d6','#b48659','BOTANICALS   •   BATH   •   BODY','SKINCARE','BATH & BODY']
 ];
 
+function department(place,seed){
+  const name=(place.registeredName||place.name||'').toUpperCase();
+  if(/\b(MAC COSMETICS|M\.A\.C|MAKE[ -]?UP|LIPSTICK)\b/.test(name))return 0;
+  if(/\b(SEPHORA|ULTA)\b/.test(name))return (seed>>>5)%2;
+  if(/(PERFUM|PARFUM|FRAGRANCE|SCENT)/.test(name))return 1;
+  if(/(SKIN|BATH|BODY|KIEHL|AESOP|SOAP|LOTION)/.test(name))return 2;
+  return (seed>>>5)%finishes.length;
+}
+
 export function beautyShop(r){
   const {seed,width,half,depth}=r;
-  const [beauty,wall,floor,feature,accent,ink,wood,line,left,right]=finishes[(seed>>>5)%finishes.length];
+  const [beauty,wall,floor,feature,accent,ink,wood,line,left,right]=finishes[department(r.place,seed)];
   const skin=beauty==='skin',colour=beauty==='colour';
   r.wall=wall;r.floor=floor;
   r.finish={beauty,feature,accent,ink,wood,line,zones:[left,right],title:placeName(r.place),
     floor:skin?'wood':'stone',slats:skin};
   r.light={color:skin?0xffebcf:0xfff6ec,power:colour?83:76,track:true,height:2.81,ceiling:colour?'#42343a':'#efe8db'};
   const side=seed&1?1:-1;
-  const desk=tradeDesk(r,{side,layout:skin?'along':colour?'offset':'back',length:skin?2.754:2.392,
+  const layouts=skin?['offset','along']:colour?['back','offset']:['along','back'];
+  const desk=tradeDesk(r,{side,layout:layouts[(seed>>>4)&1],length:skin?2.754:2.392,
     body:wood,trim:accent,top:ink});
   let cases=0;
   for(const s of [-1,1]){

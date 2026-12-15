@@ -81,3 +81,17 @@ test('beauty departments put only low counters in front of corner glass and stoc
   }
   assert.deepEqual(designs,new Set(['colour','skin','essence']));
 });
+
+test('recognisable beauty specialities keep their stock across addresses and fictional signage',()=>{
+  for(const [registeredName,range] of [['MAC COSMETICS','colour'],['BATH & BODY WORKS','skin'],['FRAGRANCE HOUSE','essence']]){
+    const desks=new Set();
+    for(let x=3;x<12;x++){
+      const place={kind:'cosmetics',name:'Canal',registeredName,x,z:0,id:'n'+x};
+      const r=planRoom({place,width:7,x:0,z:0,tx:1,tz:0,nx:0,nz:1});
+      assert.equal(r.finish.beauty,range);
+      const desk=r.things.find(t=>t.shape==='serviceDesk');
+      desks.add([desk.a,desk.b].join('/'));
+    }
+    assert.ok(desks.size>1);
+  }
+});
