@@ -2436,8 +2436,8 @@ function showPlayer(dt,p,floor,eyeView,riding) {
     if(payment && (carry==='cash' || carry==='card')){
       const hand=playerBody.bones[playerBody.rig.index.get('hand_l')];
       hand.localToWorld(handStart.copy(cashPinch.fromArray(pinchOffset(playerBody.rig))));
-      cashTarget.set(payment.x,floor+1.12,payment.z);
-      cashTarget.lerp(handStart,1-.7*paymentReach(payment));
+      cashTarget.set(payment.x,payment.y??(floor+1.12),payment.z);
+      cashTarget.lerp(handStart,1-(payment.y==null?.7:1)*paymentReach(payment));
       reachWithHand(playerBody,'l',cashPinch,cashTarget);
     }
     const hand=playerBody.bones[playerBody.rig.index.get('hand_l')];

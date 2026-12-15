@@ -1,5 +1,7 @@
 import {fillGlass,pourWine,wineFor} from './wine-service.js';
 import {amountDue,guestCheck,gratuity,checkPrice as money} from './guest-check.js';
+import {makeCheck} from './check-model.js';
+import {checkPlace} from './check-place.js';
 import { paymentMethod } from './money.js';
 // A guest gets one welcome per sitting. Staff wait on the same ticket from
 // the greeting through preparation, extra courses and settling the check.
@@ -7,7 +9,7 @@ import { ask, done, walking, pause, reached, setDown } from './facility-visits.j
 import { cookDish, workSteps, frontOfHouse, clearPlate, passApproach, passOf, clearWare } from './kitchen-line.js';
 import { diningTable, foodId, pantryItem, heldFood, beverage, servingSize } from './shopping.js';
 import { floorAt, facePoint, shopAisle } from './room-walk.js';
-import { roomLocal, roomPoint } from './room.js';
+import { roomLocal } from './room.js';
 import { servingEdge } from './dining-place.js';
 import { menuFor, carriedOrder } from './menu.js';
 import { servingFor, portionKey } from './food-catalog.js';
@@ -238,6 +240,27 @@ export function callServer(sim,view,{sale,hours,automatic=false}={}) {
     yield pause(o.server,undefined,.6,playerAt(),'talk');
     done(o);
   }
+  function handoff(task,phase){
+    task.receipt={book:o.book,phase,duration:task.time};
+    return task;
+  }
+  function* approachCheck(collect){
+    o.phase=collect?'Your server is collecting the check':'Your server is bringing the check';
+    const server=yield* ask(o,table.bar?'cashier':'server');
+    if(!server)return null;
+    o.server=server;
+    if(!collect){
+      o.check=guestCheck(o,staffName(view,server));
+      o.book=makeCheck(o,checkPlace(o,playerAt()));
+    }
+    const spot=o.book.spot;
+    const edge=servingEdge(shopAisle(view),room,floorAt(view,server),table,playerAt(),spot);
+    const walk=walking(server,edge||tableEdge(server),o.phase);
+    yield collect?walk:handoff(walk,'carry');
+    const turn=pause(server,o.phase,.524,spot,'idle');
+    yield collect?turn:handoff(turn,'carry');
+    return server;
+  }
   function* service() {
     const voice=voiceOf(room);
     let server=yield* come('Your server is on the way');
@@ -279,23 +302,28 @@ export function callServer(sim,view,{sale,hours,automatic=false}={}) {
       else{say(server,'No problem.',3);done(o);}
     }
     o.stage='check';
-    server=yield* come('Your server is bringing the check');
+    server=yield* approachCheck(false);
     if(!server)return;
     say(server,voice.check,5);
-    o.check=guestCheck(o,staffName(view,server));
     o.stage='paying';
     // The check stays on the table until it is paid: nobody stands over a guest for it.
-    yield pause(server,staffName(view,server)+' leaves the check',.9,table,'reach');
+    yield handoff(pause(server,staffName(view,server)+' leaves the check',1.61,o.book.spot,'idle'),'place');
+    o.book.rest();
     done(o);
     o.talk={kind:'check',server};o.phase='Your check is '+money(o.due());
     while(!o.paid)yield idle();
     o.talk=null;
-    server=yield* come('Your server is collecting the check');
+    // Let the guest withdraw their hand before the server moves in.
+    while(bag.payment)yield idle(.1);
+    server=yield* approachCheck(true);
     if(server){
       const share=o.tip/Math.max(.01,o.due());
       say(server,share>=.195?'Thank you so much! Come back and see us.':share>=.145?'Thank you, have a good one.':share>0?'Thanks.':'Okay. Have a good one.',5);
-      yield pause(server,staffName(view,server)+' picks up the check',1,table,'pickUp');
+      const phase=staffName(view,server)+' picks up the check';
+      yield handoff(pause(server,phase,1.44,o.book.spot,'idle'),'collect');
+      yield handoff(walking(server,server.spot,phase),'carry');
     }
+    o.book.dispose();o.book=null;
     done(o);o.stage='closed';
   }
   o.script=service();
@@ -337,10 +365,10 @@ export function callServer(sim,view,{sale,hours,automatic=false}={}) {
     if(o.paid || o.talk?.kind!=='check' || !Number.isFinite(rate) || rate<0)return false;
     const due=o.due(), tip=gratuity(due,rate);
     if(!bag.canPay(due+tip))return false;
-    const [x,z]=roomPoint(room,table.a,table.b);
+    const {x,y,z}=o.book.target;
     const tender=bag.pay(due+tip,place.name);
     if(!tender)return false;
-    bag.payment={start:sim.elapsed,x,z,tender};
+    bag.payment={start:sim.elapsed,x,y:y+.032,z,tender};
     o.sale?.(place,due,tender);o.paid=true;o.tip=tip;
     sim._say('Paid '+money(due)+(tip?' and left '+money(tip):'')+'.',4);
     return true;
@@ -355,6 +383,7 @@ export function callServer(sim,view,{sale,hours,automatic=false}={}) {
     else sim._say('You walked out on a '+money(due)+' check.',5);
   };
   o.release=()=>{
+    o.book?.dispose();o.book=null;
     if(o.pouring){view.group?.userData.drinkAt?.(o.pouring.spot,'mug',false);o.pouring=null;}
     if(bag.eating?.table===table && o.items.some(d=>d.state==='eating'))bag.clearEating();
     if(!o.paid && o.due())bag.charge(place,o.due(),o.sale);
@@ -408,7 +437,7 @@ export function callServer(sim,view,{sale,hours,automatic=false}={}) {
       else if(o.request)o.phase=staffName(view,o.request)+' will be with you shortly';
     }else if(task.phase)o.phase=task.phase;
     if(line && !line.ready && line.phase!=='waiting for staff')o.phase=line.phase;
-    if(advanceTask(o,task,dt))o.task=task.delivery || task.wine?o.script.next().value:null;
+    if(advanceTask(o,task,dt))o.task=task.delivery || task.wine || task.receipt?o.script.next().value:null;
   };
   function advanceTask(owner,task,dt){
     if(task.point)return reached(owner,task,dt);

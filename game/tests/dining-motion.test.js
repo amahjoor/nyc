@@ -9,7 +9,7 @@ import {writeMovements} from '../dist/body-moves.js';
 import {createHuman} from '../dist/human.js';
 import {Matrix4,Vector3} from '../dist/vendor/three.module.min.js';
 import {sheetSeats} from '../dist/seating.js';
-import {fitDiner,fitDelivery} from '../dist/dining-motion.js';
+import {fitDiner,fitDelivery,fitCheck} from '../dist/dining-motion.js';
 import {limbFit} from '../dist/limb-fit.js';
 const read=path=>readFileSync(new URL('../dist/'+path,import.meta.url));
 const binary=name=>Uint8Array.from(read(name)).buffer;
@@ -78,6 +78,37 @@ test('both hands can close the utensil on the food, meet the lips and withdraw e
         assert.ok(h.clone().sub(e).angleTo(a.sub(h))<.69);
       }
       assert.ok(loaded && tasted && down);
+    }
+  }
+});
+
+test('the folio meets the tabletop and retraces the gesture when the server collects it',()=>{
+  for(const height of [1.55,1.77,1.94]){
+    const rig=human.build({height},{detail:'far'}).rig;
+    const matrix=new Matrix4().makeRotationY(height).setPosition(46,3.75,-123.446);
+    for(const [distance,h,heading] of [[.586,.75,1.32],[.758,1.04,-2.89],[.865,.74,2.61],[1.02,.74,.86]]){
+      const target=new Vector3(0,h,distance).applyMatrix4(matrix);
+      target.heading=heading;
+      const book={target,spot:{w:.122,d:.192},place(){}},path=[];
+      for(const phase of ['place','collect']){
+        let last;
+        for(let i=0;i<=64;i++){
+          const p=(phase==='place'?i:64-i)/64;
+          const task={time:1-i/64,receipt:{phase,duration:1,book}};
+          const pose=fitPose(motion,rig,motion.sample('idle',p));
+          const {point,hold,heading:angle}=fitCheck(rig,pose,task,matrix);
+          if(last)assert.ok(point.distanceTo(last)<.053);
+          assert.ok(point.y>target.y-.0001,height+' '+p+' '+h+' '+point.y);
+          if(phase==='place')path.push(point);
+          else assert.ok(point.distanceTo(path[64-i])<1e-5);
+          if(p>=.75){
+            assert.ok(point.distanceTo(target)<.0001);
+            assert.ok(Math.cos(angle-heading)>.999);
+          }
+          if(p<.22)assert.ok(hold.actual.distanceTo(hold.goal)<.025);
+          last=point;
+        }
+      }
     }
   }
 });

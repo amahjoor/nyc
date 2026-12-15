@@ -134,6 +134,13 @@ test('a sitting: the server is waved over, asks, takes the order, the kitchen co
       assert.match(ticket.hint,/G · Review check/);
       const due=dish.price+(drink?drink.price:0);assert.match(ui.last.opts.message,new RegExp('Total \\$'+due.toFixed(2).replace('.','\\.')));
       const check=ui.last.opts.check;
+      const {mesh,spot:mark,target}=ticket.book;
+      let removed=0;
+      for(const part of [mesh.material,mesh.geometry])part.addEventListener('dispose',()=>removed++);
+      assert.equal(mesh.parent,view.group);
+      assert.ok(mesh.visible && mesh.position.distanceTo(target)<1e-7);
+      assert.ok(Math.abs(mark.a-ticket.table.a)<ticket.table.w/2);
+      assert.ok(Math.abs(mark.b-ticket.table.b)<ticket.table.d/2);
       assert.equal(check.total,due);
       assert.equal(ui.last.rows[0].note,'Cash · $'+(due*1.2).toFixed(2));
       assert.match(check.seat,/^Table \d+/);
@@ -145,10 +152,16 @@ test('a sitting: the server is waved over, asks, takes the order, the kitchen co
       assert.equal(sim.cash,500);
       assert.ok(openTableService(ctx));
       assert.equal(ui.last.opts.check,check);
+      assert.equal(ticket.book.mesh,mesh);
       ui.pick('Pay with a 20% tip');
+      assert.equal(bag.payment.x,target.x);
+      assert.equal(bag.payment.z,target.z);
       assert.equal(ticket.pay(.2),false,'a paid check cannot be paid twice');
       assert.ok(Math.abs(sim.cash-(500-due*1.2))<.011);assert.deepEqual(sales,[due]);
+      assert.ok(tick(90,()=>ticket.task?.receipt?.phase==='collect'));
+      assert.ok(!bag.payment && mesh.parent && mesh.visible);
       assert.ok(tick(90,()=>!bag.order),'the ticket closes: '+ticket.phase);
+      assert.equal(mesh.parent,null);assert.equal(removed,2);
       tick(90,()=>!view.cleanups.length && !view.claims.size);
       assert.equal(view.claims.size,0);assert.ok(view.actors.every(a=>!a.serviceOwner));
       assert.ok(said.some(line=>/Thank you so much/.test(line)));
@@ -222,7 +235,11 @@ test('a guest with no cash can order and leave an unfinished serving on the tabl
     assert.match(noTip.note,/^Card · /);
     assert.ok(ui.last.rows[0].disabled);
     ui.pick('Not yet');
+    const {mesh}=ticket.book;
     bag.cancelOrder();
+    assert.equal(mesh.parent,null);
+    assert.equal(ticket.book,null);
+    assert.equal(bag.charges(view.plan.place),dish.price);
   }finally{view.group.userData.dispose();}
 });
 

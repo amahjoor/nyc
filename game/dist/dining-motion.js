@@ -141,3 +141,41 @@ export function fitDelivery(rig,pose,task,matrix){
   centre.add(adjustment);
   return {point:centre.applyMatrix4(matrix),heading,contact};
 }
+
+// Carry the folio level, lower the near edge and slide it the last few
+// centimetres. Pick it back up along the same path. Once released it
+// belongs to the table, even if the server takes a step or turns away.
+export function fitCheck(rig,pose,task,matrix){
+  const {phase,duration,book}=task.receipt;
+  const {target,spot}=book;
+  const p=phase==='carry'?0:phase==='collect'?task.time/duration:1-task.time/duration;
+  const reach=ease(p/.738),lower=ease((p-.158)/.48),withdraw=ease((p-.662)/.338);
+  const chain=limbFit(rig,pose),scale=new Vector3().setFromMatrixScale(matrix).x;
+  const aim=new Vector3(target.x,target.y,target.z).applyMatrix4(matrix.clone().invert());
+  const yaw=Math.atan2(matrix.elements[8],matrix.elements[10]);
+  const delta=target.heading-yaw;
+  const angle=Math.atan2(Math.sin(delta),Math.cos(delta));
+  const heading=yaw+angle*reach;
+  const lean=(.268+.414*ease((aim.z*scale-.538)/.408))*reach*(1-withdraw);
+  turn(rig,pose,chain,'spine_01',X,lean*.64);
+  turn(rig,pose,chain,'spine_02',X,lean*.36);
+  turn(rig,pose,chain,'neck_01',X,.294*reach*(1-withdraw)-lean*.33);
+  const start=new Vector3(.209*rig.scale,rig.height*.68,.353*rig.scale);
+  const centre=start.clone().lerp(aim,reach);
+  centre.y=start.y+(aim.y-start.y)*lower+Math.sin(Math.PI*lower)*.076/scale;
+  // The contact is just inside the nearest edge, including a sideways
+  // handoff. Do not put the fingertips through the top of the table.
+  const radius=.49/Math.max(Math.abs(Math.sin(angle))/spot.w,Math.abs(Math.cos(angle))/spot.d);
+  const grip=centre.clone();
+  grip.z-=(.078+(radius-.078)*reach+.178*withdraw)/scale;
+  grip.y+=(.016+.136*withdraw)/scale;
+  grip.x+=(.041*withdraw)/scale;
+  const q=wrist([-.43,-.88,-.19],[-.31,-.254,.916]);
+  const hold=reachHand(rig,pose,chain,'l','pinch',q,grip,{
+    pole:new Vector3(.839,-.85,-.392),amount:1-ease((withdraw-.112)/.888),bendLimit:.88
+  });
+  if(hold)centre.addScaledVector(hold.actual.clone().sub(grip),1-lower);
+  const point=centre.applyMatrix4(matrix);
+  book.place(point,heading);
+  return {point,hold,heading};
+}

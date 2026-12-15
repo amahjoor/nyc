@@ -33,7 +33,7 @@ import { ATLAS, sheetRows, streetBones, writeSkinRow, posePages } from './human-
 import { fitPrepHands } from './prep-motion.js';
 import { fitBarberHands, fitHaircutCustomer } from './haircut-motion.js';
 import {fitWineService} from './wine-motion.js';
-import {fitDiner,fitDelivery} from './dining-motion.js';
+import {fitDiner,fitDelivery,fitCheck} from './dining-motion.js';
 import { seatHeight, sheetSeats } from './seating.js';
 import { fitBasketballHands } from './basketball-motion.js';
 import { fitFallPose } from './fall-pose.js';
@@ -608,6 +608,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
       const ride=!reaction && (clip==='drive' || clip==='sit') && actor?.vehicleSeat;
       const soccerGrip=actor?.soccerGrip, hands=actor?.pickupHands;
       const job=actor?.visit?.task || actor?.serviceOwner?.task;
+      const receipt=job?.receipt && job.actor===actor && !reaction && !actor.escape && distance<NEAR;
       const wine=job?.wine && job.actor===actor && !reaction && !actor.escape && distance<NEAR;
       const delivery=job?.delivery && job.actor===actor && carry && !reaction && !actor.escape && distance<NEAR;
       const eating=job?.meal && job.actor===actor && sheetSeats[clip] && actor.sitting && entry.rig?.lips &&
@@ -662,8 +663,8 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
       const check=entry.rig && !browsing && !book && distance<NEAR && !reaction && !carry && !hurt && cover<0 && fallCount<capacity &&
         phoneCheck(actor,look,clip,dailyTime,room,free || actor?.escape || from && fade>0 && !gaits.has(from));
       let hatOffset=null,sip=0,drink=null,gripPose=null,bite=null,lightXZ=0,lightY=0;
-      if((ride || reaction?.fall || reaction?.brace || working || trial || fitting || playing || repair || arranging || keying || pressing || browsing || shelf || examine || exchanging || cutting || customer || seatedTask || eating || delivery || wine || manicure || soccerGrip || hands) && entry.rig && fallCount<capacity){
-        const base=motion.sample(reaction?.fall?reaction.clip:reaction?.brace || working && prep.stage!=='carry' || trial || browsing || shelf || examine || exchanging || cutting || delivery || wine && !job.point?'idle':clip,reaction?.fall?reaction.time:time,fallSample);
+      if((ride || reaction?.fall || reaction?.brace || working || trial || fitting || playing || repair || arranging || keying || pressing || browsing || shelf || examine || exchanging || cutting || customer || seatedTask || eating || delivery || receipt || wine || manicure || soccerGrip || hands) && entry.rig && fallCount<capacity){
+        const base=motion.sample(reaction?.fall?reaction.clip:reaction?.brace || working && prep.stage!=='carry' || trial || browsing || shelf || examine || exchanging || cutting || delivery || (wine || receipt) && !job.point?'idle':clip,reaction?.fall?reaction.time:time,fallSample);
         if(working && prep.stage==='carry' && from && fade>0){
           motion.blend(base,motion.sample(from==='walk'?'walk':'idle',fromTime,transition),fade,base);
         }
@@ -773,6 +774,10 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
           if(job.shelf.held)props.add(job.shelf.id,pick.point,heading,pick.rotation);
           carry=null;
         }
+        else if(receipt){
+          fitCheck(entry.rig,pose,job,matrix);
+          carry=null;
+        }
         else if(wine){
           fitWineService(entry.rig,pose,job,matrix,props);
           carry=null;
@@ -798,7 +803,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
         else{fitPitchFeet(entry.rig,pose);fitSoccerGrip(entry.rig,pose,matrix,soccerGrip);}
         release?.(pose);
         writeSkinRow(entry.rig,pose,kept,world,pixels,fallCount*stride);
-        if(room>=0 && (keying || pressing || working || manicure || playing || trial || delivery || wine || seatedTask || eating || examine || exchanging)){
+        if(room>=0 && (keying || pressing || working || manicure || playing || trial || delivery || receipt || wine || seatedTask || eating || examine || exchanging)){
           counterHands(room,entry.rig,world,matrix);
         }
         const row=-(++fallCount);
