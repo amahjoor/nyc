@@ -147,6 +147,35 @@ test('every arrival faces a clear hallway with space behind the player for the c
   }
 });
 
+test('counters form a continuous run, hoods sit over stoves and mirrors face their basins',()=>{
+  for(const h of housing.homes)for(let level=0;level<h.stories;level++){
+    const {rooms,things}=homePlan(h,level),bath=rooms.find(r=>r.kind==='bath');
+    const sink=things.find(t=>t.model==='bathroomSink'),mirror=things.find(t=>t.model==='bathroomMirror');
+    assert.equal(mirror.turn,2);
+    assert.equal(sink.turn,mirror.turn);
+    assert.equal(mirror.a,sink.a);
+    assert.ok(mirror.b<sink.b && mirror.y>sink.h && sink.b+sink.d/2<(bath.front+bath.back)/2-.65);
+    const units=things.filter(t=>t.solid && t.model?.startsWith('kitchen'));
+    if(!units.length)continue;
+    const across=units[0].turn===2;
+    for(const [i,t] of units.entries()){
+      const other=things.find(v=>v.solid && v!==t &&
+        Math.abs(t.a-v.a)<(t.w+v.w)/2-.001 && Math.abs(t.b-v.b)<(t.d+v.d)/2-.001);
+      assert.ok(!other,h.name+' '+t.model+' hits '+other?.model);
+      if(!i)continue;
+      const previous=units[i-1];
+      const span=across?t.w:t.d;
+      assert.ok(Math.abs(Math.hypot(t.a-previous.a,t.b-previous.b)-span)<1e-6,h.name);
+      assert.equal(t.turn,previous.turn);
+      if(t.model==='kitchenStove'){
+        const hood=things.find(t=>t.model==='hoodModern');
+        assert.equal(hood.turn,t.turn);
+        assert.equal(across?hood.a:hood.b,across?t.a:t.b);
+      }
+    }
+  }
+});
+
 test('the stair occupies its own landing opposite the side hall, including mirrored plans',()=>{
   for(const h of housing.homes.filter(h=>h.stories>1))for(let level=0;level<h.stories;level++){
     const r=homePlan(h,level),t=r.things.find(t=>t.kind==='landing');

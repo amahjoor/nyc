@@ -142,19 +142,37 @@ export function homePlan(home,level=0) {
       if(w>2.75)onTop(put('sideTableDrawers',opposite,0,.43,.43,.51),'lampSquareTable',.31,.27,.36);
       if(d>2.8)put('bookcaseOpenLow',edge,1,.84,.33,.87);
     }else if(r.kind==='bath'){
-      put(variant%3===0?'bathtub':'shower',edge,0,variant%3===0?1.42:.82,.79,variant%3===0?.57:1.95);
+      put(variant%3===0?'bathtub':'shower',edge,0,variant%3===0?Math.min(1.42,w-.85):.82,.79,variant%3===0?.57:1.95);
       put('toilet',edge,1,.48,.65,.78);
-      put('bathroomSink',opposite,0,.54,.43,.86);
-      put('bathroomMirror',opposite,0,.48,.055,.60,0,1.10,false);
+      // A shallow wall basin fits beside the shortest door return.
+      const sink=put('bathroomSink',opposite,0,.54,Math.min(.43,d*.5-.762),.86,2);
+      if(sink){
+        sink.b=r.front+.09+sink.d/2;
+        things.push({kind:'model',model:'bathroomMirror',a:sink.a,b:r.front+.099,w:.49,d:.072,h:.66,turn:2,y:1.09,solid:false});
+      }
     }else if(r.kind==='kitchen'){
+      // Plan one continuous run against a solid wall. Moving modules
+      // independently to clear a doorway separates the counter from its
+      // upper cabinets, or leaves a fridge floating in an open kitchen.
+      const across=!open && layout!=='railroad' && w>=3.49;
+      const span=across?w-1.22:d-.264;
+      const count=clamp(Math.round(span/.634),4,6),sz=Math.min(.746,span/count);
+      const turn=across?2:outside<0?3:1;
       const modules=['kitchenFridge','kitchenSink','kitchenStove','kitchenCabinetDrawer'];
-      const across=w>d,span=across?w:d,sz=Math.min(.70,(span-.35)/4);
+      if(count>=5)modules.splice(2,0,'kitchenCabinetDrawer');
+      if(count>=6)modules.splice(1,0,'kitchenCabinetDrawer');
       modules.forEach((model,i)=>{
-        const pos=i/3, fx=across?pos:edge, fz=across?0:pos;
-        const turn=across?2:outside<0?3:1;
-        const base=put(model,fx,fz,across?sz:.61,across?.61:sz,i===0?1.82:.92,turn);
-        if(i===3)onTop(base,'kitchenCoffeeMachine',.25,.27,.32,turn);
-        if(i>0)put(i===2?'hoodModern':'kitchenCabinetUpper',fx,fz,across?sz:.34,across?.34:sz,.46,turn,1.52,false);
+        const start=across?.13:(d-sz*count)/2;
+        const along=start+sz*(i+.5),outer=outside<0?r.left:r.right;
+        const cabinet=(name,depth,height,y=0)=>{
+          const inset=.096+depth*.5;
+          const a=outer-outside*(across?along:inset),b=r.front+(across?inset:along);
+          const t={kind:'model',model:name,a,b,w:across?sz:depth,d:across?depth:sz,h:height,turn,y,solid:y===0};
+          things.push(t);return t;
+        };
+        const base=cabinet(model,.61,i===0?1.82:.92);
+        if(i===count-1)onTop(base,'kitchenCoffeeMachine',.25,.27,.32,turn);
+        if(i>0)cabinet(model==='kitchenStove'?'hoodModern':'kitchenCabinetUpper',.34,.46,1.52);
       });
     }else if(r.kind==='dining'){
       const table=put(variant%2?'tableRound':'tableCross',.5,.5,Math.min(1.15,w*.55),Math.min(1.15,d*.52),.75);
