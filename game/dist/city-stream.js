@@ -815,6 +815,10 @@ class CityStream {
       for (const name of ['normal', 'aFacade', 'aStyle']) geometry.attributes[name].onUpload(releaseArray);
       geometry.computeBoundingSphere();
       const mesh = new THREE.Mesh(geometry, this.material); mesh.name = `NYC survey node ${node.resource}`;
+      // Fill depth early, shade late. Opaque pavement, people, vehicles and
+      // the modeled trim can reject the costly facade shader at covered
+      // pixels. Transparent windows still composite over the finished wall.
+      mesh.renderOrder = 5;
       mesh.customDepthMaterial = this.depthMaterial;
       mesh.castShadow = true; mesh.receiveShadow = true; mesh.visible = false; mesh.matrixAutoUpdate = false;
       const first = new THREE.Mesh(geometry, this.depthFirst); first.name = 'Depth first'; first.renderOrder = -1; first.matrixAutoUpdate = false; first.raycast = () => {};

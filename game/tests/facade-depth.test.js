@@ -78,6 +78,11 @@ test('street view swaps the actual SoHo triangles, follows the ground and restor
   for(let frame=0; frame<40; frame++) world.update(focus,camera);
   const group=record.mesh.getObjectByName('Modeled facade');
   assert.ok(group);
+  const depth=record.mesh.getObjectByName('Depth first');
+  assert.equal(depth.geometry,record.mesh.geometry,'both passes share the open wall cuts');
+  assert.equal(depth.material.colorWrite,false);
+  assert.ok(depth.renderOrder<0 && record.mesh.renderOrder>0,'street objects can occlude wall shading');
+  assert.equal(record.mesh.material.transparent,false,'windows composite after opaque walls');
   const index=record.mesh.geometry.index.array;
   assert.ok(index.some((v,i)=>v!==i));
   world.setTerrainSampler(()=>7,2);
