@@ -31,7 +31,7 @@ import { fitPitchFeet } from './soccer-pose.js';
 import { Vector3 } from './vendor/three.module.min.js';
 import { shearGrip } from './haircut-motion.js';
 import { plainRig } from './human.js';
-import { qmul, qinv, qrot } from './body.js';
+import { qmul, qmulTo, qrot, qrotTo } from './body.js';
 import { FURNITURE_CLIPS, sheetSeats } from './seating.js';
 import { fitPose, gripOffsetFor, walkClip } from './body-motion.js';
 import { fingerPose } from './hand-poses.js';
@@ -84,25 +84,43 @@ function half(value) {
 }
 /** Write one pose in the matrix layout shared by the street and shadow shaders. */
 export function writeSkinRow(rig,fitted,kept,world,out,offset){
-  rig.bones.forEach((bone, i) => {
-    const t = bone.name === 'pelvis' ? fitted.pelvis : bone.t;
-    if (bone.parent < 0) { world[i] = { p: t, q: fitted.q[i] }; return; }
-    const parent = world[bone.parent], r = qrot(parent.q, t);
-    world[i] = { p: [parent.p[0] + r[0], parent.p[1] + r[1], parent.p[2] + r[2]], q: qmul(parent.q, fitted.q[i]) };
-  });
+  for(let i=0;i<rig.bones.length;i++){
+    const bone=rig.bones[i], t=bone.name==='pelvis'?fitted.pelvis:bone.t;
+    const {p,q}=world[i]??={p:[0,0,0],q:[0,0,0,1]};
+    if(bone.parent<0){
+      for(let j=0;j<3;j++)p[j]=t[j];
+      for(let j=0;j<4;j++)q[j]=fitted.q[i][j];
+      continue;
+    }
+    const parent=world[bone.parent];
+    qrotTo(p,parent.q,t);
+    for(let k=0;k<3;k++)p[k]+=parent.p[k];
+    qmulTo(q,parent.q,fitted.q[i]);
+  }
   let belt;
   if(rig.drape){
     belt={p:rig.bind[rig.index.get('pelvis')].p,q:[0,0,0,1]};
     const panels=hangingPanels(rig,i=>world[i]);
     for(let i=0;i<panels.length;i++)world[rig.bones.length+i]=panels[i];
   }
-  kept.forEach((bone, k) => {
-    const bind = rig.bind[bone]||belt;
-    if(!bind)return;
-    const q = qmul(world[bone].q, qinv(bind.q)), moved = qrot(q, bind.p), [x, y, z, w] = q, at = offset + k * 12;
-    const m = [1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w), world[bone].p[0] - moved[0], 2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w), world[bone].p[1] - moved[1], 2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y), world[bone].p[2] - moved[2]];
-    for (let j = 0; j < 12; j++) out[at + j] = half(m[j]);
-  });
+  // Compose with the inverse bind pose and write straight into the
+  // three texels. These temporary vectors never escape the current row.
+  const q=[0,0,0,1],moved=[0,0,0];
+  for(let k=0;k<kept.length;k++){
+    const bone=kept[k],bind=rig.bind[bone]||belt;
+    if(!bind)continue;
+    const pose=world[bone],b=bind.q,at=offset+k*12;
+    q[0]=-b[0];q[1]=-b[1];q[2]=-b[2];q[3]=b[3];
+    qmulTo(q,pose.q,q);
+    qrotTo(moved,q,bind.p);
+    const x=q[0],y=q[1],z=q[2],w=q[3];
+    out[at]=half(1-2*(y*y+z*z));out[at+1]=half(2*(x*y-z*w));out[at+2]=half(2*(x*z+y*w));
+    out[at+3]=half(pose.p[0]-moved[0]);
+    out[at+4]=half(2*(x*y+z*w));out[at+5]=half(1-2*(x*x+z*z));out[at+6]=half(2*(y*z-x*w));
+    out[at+7]=half(pose.p[1]-moved[1]);
+    out[at+8]=half(2*(x*z-y*w));out[at+9]=half(2*(y*z+x*w));out[at+10]=half(1-2*(x*x+y*y));
+    out[at+11]=half(pose.p[2]-moved[2]);
+  }
 }
 /**
  * Every frame of every street movement for one skeleton: for each kept bone, the three rows of the matrix

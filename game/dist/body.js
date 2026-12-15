@@ -12,12 +12,26 @@
 // the movements recorded for that mannequin move these bodies.
 
 // --- Turns and places ------------------------------------------------------------------
-export const qmul = (a, b) => [a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1], a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0], a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3], a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2]];
+// Bulk pose writers reuse destination arrays. Keep the two-argument
+// helpers for animation code, including callers that reduce a chain.
+export function qmulTo(out,a,b){
+  const x=a[0],y=a[1],z=a[2],w=a[3], bx=b[0],by=b[1],bz=b[2],bw=b[3];
+  out[0]=w*bx+x*bw+y*bz-z*by;
+  out[1]=w*by-x*bz+y*bw+z*bx;
+  out[2]=w*bz+x*by-y*bx+z*bw;
+  out[3]=w*bw-x*bx-y*by-z*bz;
+  return out;
+}
+export const qmul=(a,b)=>qmulTo([0,0,0,0],a,b);
 export const qinv = q => [-q[0], -q[1], -q[2], q[3]];
-export const qrot = (q, v) => {
-  const [x, y, z, w] = q, tx = 2 * (y * v[2] - z * v[1]), ty = 2 * (z * v[0] - x * v[2]), tz = 2 * (x * v[1] - y * v[0]);
-  return [v[0] + w * tx + y * tz - z * ty, v[1] + w * ty + z * tx - x * tz, v[2] + w * tz + x * ty - y * tx];
-};
+export function qrotTo(out,q,v){
+  const x=q[0],y=q[1],z=q[2],w=q[3],tx=2*(y*v[2]-z*v[1]),ty=2*(z*v[0]-x*v[2]),tz=2*(x*v[1]-y*v[0]);
+  out[0]=v[0]+w*tx+y*tz-z*ty;
+  out[1]=v[1]+w*ty+z*tx-x*tz;
+  out[2]=v[2]+w*tz+x*ty-y*tx;
+  return out;
+}
+export const qrot=(q,v)=>qrotTo([0,0,0],q,v);
 export const qaxis = (axis, angle) => { const s = Math.sin(angle / 2); return [axis[0] * s, axis[1] * s, axis[2] * s, Math.cos(angle / 2)]; };
 export function qslerp(a, b, t) {
   let dot = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3]; const sign = dot < 0 ? -1 : 1; dot = Math.abs(dot);

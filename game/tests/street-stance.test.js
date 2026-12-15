@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { qinv, qmul, qrot, restWorld } from '../dist/body.js';
+import { qinv, qmul, qmulTo, qrot, qrotTo, restWorld } from '../dist/body.js';
 import { createAnimator, createMotion, fitPose, walkClip, walkingPace, WALK_CLIP_SPEED } from '../dist/body-motion.js';
 import { JOG_PACE, SPRINT_PACE } from '../dist/running-motion.js';
 import { writeMovements } from '../dist/body-moves.js';
@@ -1023,4 +1023,27 @@ test('loose hair and a single braid cover the back of a flight jacket without lo
     }
     assert.ok(cut.normal.every(Number.isFinite));
   }
+});
+
+test('pose scratch vectors support in-place composition and never overwrite the source skeleton',()=>{
+  const a=[.3,-.56,.13,.74],b=[-.8,.2,.1,.5],p=[.14,-.16,1.5];
+  assert.deepEqual(qmulTo(a.slice(),a,b),qmul(a,b));
+  const right=b.slice(),point=p.slice();
+  qmulTo(right,a,right);
+  qrotTo(point,right,point);
+  assert.deepEqual(right,qmul(a,b));
+  assert.deepEqual(point,qrot(right,p));
+  const {rig}=human.build({...designOf(1,human),wear:[]},{detail:'near'});
+  const {kept}=streetBones(motion.bones),world=[],first=pedestrianPose(rig,'walk',.15);
+  const second=pedestrianPose(rig,'jog',.5),saved=structuredClone(first),base=structuredClone(rig.bones);
+  const values=new Uint16Array(kept.length*12);
+  writeSkinRow(rig,first,kept,world,values,0);
+  const original=values.slice(),wrist=world[rig.index.get('hand_l')];
+  writeSkinRow(rig,second,kept,world,values,0);
+  assert.equal(world[rig.index.get('hand_l')],wrist);
+  assert.notDeepEqual(values,original);
+  assert.deepEqual(first,saved);
+  assert.deepEqual(rig.bones,base);
+  writeSkinRow(rig,first,kept,world,values,0);
+  assert.deepEqual(values,original);
 });
