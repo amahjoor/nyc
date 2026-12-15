@@ -18,7 +18,12 @@ Everything here is on `main`. The item numbers are those of the work plan furthe
 | 4 | Under fire, people near a standing car get down behind the far side of it | `bcabb88` |
 | 5 | A round that passes close to somebody puts them on the ground where they are | `5ec36ca` |
 | 6 | The reticle goes yellow for a hit that puts somebody down without killing them | `5ec36ca` |
-| 10, in part | A driver with a gun pointed at them answers it: most drive for it with their head down, some sit with both hands up, some get out and run | `074f94a` |
+| 7 | The people who live on a block remember being crowded, threatened, struck or shot. At a later meeting they know the player on sight: a look, a word, and they go the other way, or come over to settle it | `03755db5` |
+| 8 | Somebody stood in their face, stared at or followed gives a look, then asks what is wanted, then leaves or tells the player to back up | `3c6d78ea` |
+| 9, in part | In a shop, the timid get down and stay down while the gun is between them and the door, and the rest go round it and out | `9f404b6a` |
+| 10 | A driver with a gun pointed at them drives for it with their head down, sits with both hands up, or gets out and runs | `074f94a` |
+| 10 | A driver the player runs into sounds the horn. One in four pulls up and gets out to have it out, then walks back to the car and drives on. Thrown out of their own car, the same drivers get up and come after the player | `57cc01f4` |
+| not on the plan | Two people walking together take fright together, do the same thing about it and run on one line. If one is shot, the other gets down beside them and stays | `3c6d78ea` |
 
 Reported while playing on 15 December, and fixed the same day:
 
@@ -45,24 +50,24 @@ The day before the research, 14 December, the same part of the game got its foun
 ### To do
 
 - [ ] Shelter inside a shop under fire. Left over from item 4: shop interiors admit one scripted visitor at a time, so the shops need work first.
-- [ ] 7. Residents who remember being threatened or hurt, and are wary or confront the player next time.
-- [ ] 8. Personal space: staring, crowding or following draws a look, a challenge, moving away or a confrontation.
-- [ ] 9. Hold-ups with clerks who differ and customers who get down.
-- [ ] 10. The rest of the drivers: carjacked drivers who resist or pull the player back out, a driver who gets out over a bump, and passengers. (A gun pointed at a driver is done.)
+- [ ] 9. The rest of the hold-ups: clerks who differ (hide, refuse, reach for something). Customers who get down are done.
+- [ ] 10, left over: a driver who pulls the player back out of a car they have just taken, and passengers.
+- [ ] What residents hold against the player is kept for the session only. It should be saved with the game.
 - [ ] Somebody killed in a seat should slump in it. For now they tip out of it, which is better than standing up but not right for a bench or a restaurant chair.
 - [ ] People whose figure is not built yet are still invisible for a moment after fast travel. A stand-in figure would hide that but make them change appearance, so it was left.
 - [ ] 11. An ambulance for the wounded.
-- [ ] 12. A bed of screams and shouts under fire.
+- [ ] 12. A bed of screams and shouts under fire. Blocked: the game has spoken voices and no scream recordings, and synthetic screams would sound worse than none.
 - [ ] Armed civilians who draw or stand off. GTA 6 has them, and they are not on the plan yet.
 
 ### Checked, and not yet checked
 
-- Tests: `street-threat` (20 tests), `motorists` (12), `street-aftermath`, `street-wounds`, `police`, `people`, `crowd`, `register`, `pedestrian-glance` and `npc-voices` pass.
+- Tests: `street-threat` (24 tests), `motorists` (13), `register` (19), `street-aftermath`, `street-wounds`, `police`, `people`, `crowd`, `pedestrian-glance` and `npc-voices` pass.
 - Integration: all 97 tests passed on 15 December, across three runs. The file stops early when run whole, on untouched `main` too, so the last 22 are run by name.
 - Headless street scenes: in the gun, aim and gunfire scenes nobody closes on the gunman at a run.
 - Real browser, 15 December (headless Chromium with the GPU, Times Square at 13:00): hands up, kneeling, rooted to the spot, objecting, crouching, filming with the phone upright, the phone at the ear, and the wounded lying and dragging all looked right on the real figures.
 - Real browser, later on 15 December: drivers slumped over the wheel and back in the seat, a driver with both hands up, and a crouched person shot in the head and in the arm, frame by frame. The same pedestrian was photographed from 46 m down to 4 m and looked the same at every distance.
-- Not yet seen in a real browser: how a whole street moves round a lowered gun over time, cover behind cars, a dive out of a car's way, and the hand held on a wounded arm while running.
+- Real browser, end of 15 December: a twenty-second run of the newer behaviours (personal space, memory, companions, road rage, drivers at gunpoint) with gunfire in a busy street threw no errors.
+- Not yet seen in a real browser: how a whole street moves round a lowered gun over time, cover behind cars, a dive out of a car's way, the hand held on a wounded arm while running, and the personal-space and road-rage behaviours as a player would meet them.
 
 ### Where the code is
 
@@ -452,11 +457,11 @@ Our game has GTA 6's skeleton: people notice one at a time, a lowered gun gets l
 | Wounds by body part | Arm, hand, leg, knee and chest outcomes; clutching, limping | Arm, hand, foot, shin, thigh, knee, belly and chest outcomes; clutching, limping, dragging, sinking, cries | Ahead of what is documented |
 | Hit feedback | White, yellow and red markers | The reticle turns white on a hit, yellow when the person goes down, red on a kill | Closed |
 | After a shooting | Police check the body and call an ambulance | Passers-by stop, one or two crouch by the casualty, some film. Police attend the scene. No ambulance | No ambulance |
-| Memory | Police keep a description; a beaten man came back for a rematch | People avoid the spot for a minute or two. Someone bumped or pickpocketed remembers it when spoken to again. Nobody remembers being threatened or hurt | Partial |
+| Memory | Police keep a description; a beaten man came back for a rematch | People avoid the spot for a minute or two. Someone bumped or pickpocketed remembers it when spoken to again. Residents who were threatened, struck or shot know the player at the next meeting | Kept for the session only |
 | Fist fights | Opponents attack, flee or surrender | Someone who hits back gives up after one to three blows. Others back off, leave or watch | Close |
-| Staring, crowding, following | Glance, "Can I help you?", move away, confront | Someone followed closely for five seconds speaks up. Staring and standing close are not modelled | Partial |
-| Hold-ups | Keep the gun on the clerk; clerks differ; customers lie down or step in | The clerk raises hands, hands over the till while watched, then cowers. Customers run out, or stay down while the gun is in the doorway | One kind of clerk |
-| Drivers | Road rage; pulled back out of a stolen car; some fight | Stop short of gunfire or speed away, and duck. With a gun on them they drive for it, put their hands up or get out and run. Shot at the wheel they slump in the seat. A carjacked driver always runs | Carjacking and road rage |
+| Staring, crowding, following | Glance, "Can I help you?", move away, confront | A look, then a question, then they leave or tell the player to back up, each in their own time | Closed |
+| Hold-ups | Keep the gun on the clerk; clerks differ; customers lie down or step in | The clerk raises hands, hands over the till while watched, then cowers. Customers run out, or stay down while the gun is in the doorway. The timid stay down with the gun anywhere between them and the door | One kind of clerk |
+| Drivers | Road rage; pulled back out of a stolen car; some fight | Stop short of gunfire or speed away, and duck. With a gun on them they drive for it, put their hands up or get out and run. Shot at the wheel they slump in the seat. One in four has it out over a bump, and comes after whoever throws them out of their car | Nobody pulls the player back out |
 | Sound of fear | Music change, screams and curses | Spoken cries by situation and by wound. No scream sound | Thin |
 
 ## Work plan
@@ -471,10 +476,10 @@ The work runs in this order, starting with what the player sees most often. Each
 | 4 | Cover under fire: get down behind a standing car when one is within a few strides | Hide in shops; crouch behind cars, walls and benches | Done |
 | 5 | A near miss pins a person in place, and each shot makes people nearby flinch | Firing near someone pins them | Done |
 | 6 | A hit marker that shows hit, out of the fight, or killed | White, yellow and red markers | Done |
-| 7 | Residents who remember: someone the player threatened or hurt is wary at the next meeting, or confronts them | The beaten man who came back for a rematch | Not started |
-| 8 | Personal space: staring, crowding or following draws a look, a challenge, moving away or a confrontation | "Can I help you?" | Not started |
-| 9 | Hold-ups with clerks who differ and customers who get down | Clerks who comply, hide, resist or bargain | Not started |
-| 10 | Drivers who answer a gun pointed at them (done), then carjacked drivers who resist or pull the player back out | Some drivers stay and fight | In progress |
+| 7 | Residents who remember: someone the player threatened or hurt is wary at the next meeting, or confronts them | The beaten man who came back for a rematch | Done |
+| 8 | Personal space: staring, crowding or following draws a look, a challenge, moving away or a confrontation | "Can I help you?" | Done |
+| 9 | Hold-ups with clerks who differ and customers who get down | Clerks who comply, hide, resist or bargain | In progress |
+| 10 | Drivers who answer a gun pointed at them, have it out over a bump, and come after whoever took their car | Some drivers stay and fight | Done |
 | 11 | An ambulance for the wounded | Police call an ambulance | Not started |
 | 12 | A bed of screams and shouts under fire | Fear has a sound | Not started |
 
