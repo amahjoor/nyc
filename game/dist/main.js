@@ -3197,11 +3197,11 @@ function syncScene(dt,controls,fieldApproach) {
   }
   playerStride+=pace*Math.min(.25,Math.max(0,elapsed-strideClock))*3.3;strideClock=elapsed;
   {
-    // Diners sit out from late morning until the kitchens close.
+    // Coffee tables fill before lunch. Respect the kitchen's hours.
     const bystanders=sim.bystanders;
     bystanders.length=0;
     if(subwayVisit)bystanders.push(...subwayVisit.actors);
-    if(gfx.hours>=11 && gfx.hours<23 && diners.length){
+    if(gfx.hours>=8 && gfx.hours<23 && diners.length){
       const away=new Set([phone?.companion?.person.id]);
       for(const person of crowd?.people ?? [])if(person.socialContact)away.add(person.socialContact.id);
       const traffic=sim.cars.filter(car=>Math.abs(car.speed)>2.2);
@@ -3211,7 +3211,8 @@ function syncScene(dt,controls,fieldApproach) {
         // half a second to clear the seat before choosing a second exit.
         if(person){person.fireOrigin=from;person.scare=2.3;}
       };
-      for(const diner of diners)if(!(diner.absentUntil>sim.elapsed) && !away.has(streetKey(diner)) &&
+      for(const diner of diners)if((!diner.seat.venue || isOpen(diner.seat.venue,gfx.hours)) &&
+        !(diner.absentUntil>sim.elapsed) && !away.has(streetKey(diner)) &&
         sim.seat?.propId!==diner.seat.propId && diningMesh.atTable(diner,sim.elapsed,dt,traffic,leave))bystanders.push(diner);
     }
     // A newsstand is minded from before dawn; a fruit cart through the day.
@@ -4467,12 +4468,12 @@ function frame(now) {
         diners=[];patioSeats=diningMesh.seats;
         for(const seat of patioSeats){
           const {baseX:x,baseZ:z}=seat,id='patio/'+x+','+z,previous=lastDiners.get(id);
-          if(previous){previous.seat=seat;diners.push(previous);continue;}
+          if(previous){previous.seat=seat;previous.carry=seat.drink;diners.push(previous);continue;}
           const random=seeded((Math.round(x*31+z*17)>>>0)||1);
           if(random()>.55)continue;
           const look=dress('casual',random,demographics.tracts?demographics.tonesAt(seat.x,seat.z,.5):null);
           look.kit &= KIT.longHair|KIT.shortSleeves|KIT.woman;
-          diners.push({id,x:seat.x,y:pavingHeight(seat.x,seat.z),seat,z:seat.z,heading:seat.heading,sitting:true,look,carry:random()<.7?'cup':'tray'});
+          diners.push({id,x:seat.x,y:pavingHeight(seat.x,seat.z),seat,z:seat.z,heading:seat.heading,sitting:true,look,carry:seat.drink});
         }
       }
       // A sign also says what the place is in a language a quarter or more of its neighbours speak at home.

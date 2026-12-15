@@ -7,7 +7,9 @@
 // Licences for seating in the roadway are bundled but not drawn: a cabin in
 // the parking lane would stand where the game parks cars.
 import * as THREE from './vendor/three.module.min.js';
-import { wallFinder } from './places.js';
+import { servingFor } from './food-catalog.js';
+import { menuFor } from './menu.js';
+import { KIND, wallFinder } from './places.js';
 import { cafeChair,cafeTable,cafeBox,cafeSurface,marbleHeight } from './cafe-furniture.js';
 import { propId } from './street-objects.js';
 import { propInstance } from './prop-instance.js';
@@ -58,10 +60,18 @@ export function planDining(points, footprints, isStreet, { fronts = [] } = {}) {
     }
     if (!best || best.wall.length < CAFE.pitch * 2 || taken.has(best.wall)) continue;
     const { wall } = best, center = best.t * wall.length, clearance = DOOR/2+.55;
+    let tenant, gap=9;
     const doors = (entrances.get(best.building) || []).flatMap(front => {
       const dx = front.x-wall.a[0], dz = front.z-wall.a[1], along = dx*wall.tx+dz*wall.tz;
-      return front.nx*wall.nx+front.nz*wall.nz > .99 && Math.abs(dx*wall.nx+dz*wall.nz)<.1 &&
-        along >= 0 && along <= wall.length ? [along] : [];
+      if(front.nx*wall.nx+front.nz*wall.nz<=.99 || Math.abs(dx*wall.nx+dz*wall.nz)>=.1 ||
+         along<0 || along>wall.length)return [];
+      // Licences give us a point, not a permit holder. Only use a
+      // menu from this facade, near the licensed point before setbacks.
+      const distance=Math.abs(along-center);
+      if(distance<gap && ['food','dining','cafe','bar'].includes(KIND[front.place?.kind]?.group)){
+        tenant=front.place;gap=distance;
+      }
+      return [along];
     }).sort((a,b)=>a-b);
     let low = 0, space = null;
     for (const door of [...doors, wall.length+clearance]) {
@@ -78,7 +88,7 @@ export function planDining(points, footprints, isStreet, { fronts = [] } = {}) {
     if (!space) continue;
     taken.add(wall);
     const {along,tables} = space;
-    rows.push({ x: wall.a[0] + wall.tx * along, z: wall.a[1] + wall.tz * along, tx: wall.tx, tz: wall.tz, nx: wall.nx, nz: wall.nz, tables });
+    rows.push({ x: wall.a[0] + wall.tx * along, z: wall.a[1] + wall.tz * along, tx: wall.tx, tz: wall.tz, nx: wall.nx, nz: wall.nz, tables, tenant });
   }
   return rows;
 }
@@ -94,6 +104,21 @@ export function seatsOf(row) {
     seats.push({ x: row.x + row.tx * along + row.nx * CAFE.out, z: row.z + row.tz * along + row.nz * CAFE.out, heading: Math.atan2(-row.tx * side, -row.tz * side), seatKind: 'chair', seatHeight: CAFE.seatHeight });
   }
   return seats;
+}
+
+const houseDrinks=[
+  ['drink-espresso','drink-cappuccino','drink-iced-coffee','drink-latte'],
+  ['mug','drink-lemonade','drink-iced-tea','drink-orange-juice'],
+  ['drink-iced-coffee','drink-tea','drink-matcha','cup'],
+];
+
+function patioMenu(row,seed){
+  if(row.tenant){
+    const drinks=menuFor(row.tenant).map(item=>servingFor(item,true)).filter(id=>
+      id==='mug' || id?.startsWith('drink-') && id!=='drink-wine' && id!=='drink-shot');
+    return drinks.length?drinks:['drink-water'];
+  }
+  return houseDrinks[seed%houseDrinks.length];
 }
 
 // Project only the next second of traffic. A taxi passing parallel to the
@@ -139,14 +164,17 @@ export function atTable(guest,now,dt,cars,leave){
     }else{
       guest.x=seat.x;guest.z=seat.z;guest.heading=seat.heading;guest.y=seat.y;
       guest.wasHere=true;seat.weight=1;
+      guest.diningTable=table;
       // Each guest has a place on their half of the marble, between
       // the two folded napkins. A moving top has no stable cup rest.
-      if(guest.carry==='cup' && !table.moving && !seat.moving){
+      if((guest.carry==='cup' || guest.carry==='mug' || guest.carry?.startsWith('drink-')) &&
+          !table.moving && !seat.moving){
         if(!seat.cup || seat.topX!==table.x || seat.topZ!==table.z || seat.topY!==table.y || seat.topAngle!==table.heading){
           const {heading}=seat;
           const angle=seat.originalHeading+(table.heading-table.originalHeading);
           seat.cup=drinkAtSeat({x:table.x-.18*Math.sin(angle)-.028*Math.cos(angle),
             y:table.y+marbleHeight,z:table.z-.18*Math.cos(angle)+.028*Math.sin(angle),heading});
+          seat.cup.street={x:table.x+3*seat.nx,z:table.z+3*seat.nz};
           seat.topX=table.x;seat.topY=table.y;seat.topZ=table.z;seat.topAngle=table.heading;
         }
         guest.tableGlass=seat.cup;
@@ -268,9 +296,14 @@ export function createDiningMesh({scene=null,heightAt=()=>0,capacity=4000,physic
           put(tops,table.x,table.z,angle,table);
           places.push(table);
         }
+        const seed=Math.abs(Math.round(x*31+z*17));
+        const drinks=patioMenu(row,seed);
         let n=0;
         for(const seat of seatsOf(row)){
-          Object.assign(seat,{table:places[n++>>1],nx,nz});
+          // Stagger the orders on facing chairs. Reloading the block
+          // or looking away and back keeps every order on its own seat.
+          const drink=drinks[(Math.floor(seed/3)+n+Math.floor(n/4))%drinks.length];
+          Object.assign(seat,{table:places[n++>>1],nx,nz,drink,venue:row.tenant?.kind});
           put(chairs,seat.x,seat.z,seat.heading,seat);
           seats.push(seat);
         }

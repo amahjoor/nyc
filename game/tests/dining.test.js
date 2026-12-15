@@ -4,7 +4,10 @@ import { readFileSync } from 'node:fs';
 import * as THREE from '../dist/vendor/three.module.min.js';
 import { StreetObjects } from '../dist/street-objects.js';
 import { drivingCity } from './fixtures/parked-cab.js';
-import { indexFootprints } from '../dist/places.js';
+import { coffeeVessel } from '../dist/drink-motion.js';
+import { servingFor } from '../dist/food-catalog.js';
+import { menuFor } from '../dist/menu.js';
+import { indexFootprints, KIND } from '../dist/places.js';
 import { createDining, planDining, createDiningMesh, seatsOf, CAFE } from '../dist/dining.js';
 
 const data = JSON.parse(readFileSync(new URL('../dist/dining.json', import.meta.url), 'utf8'));
@@ -191,4 +194,58 @@ test('the cups of two sidewalk guests rest on their own halves of the marble bet
     assert.ok(!guests[0].tableGlass && guests[0].rising);
     cafes.dispose();
   }
+});
+
+test('a patio picks a menu on the same wall as its licence and keeps it after moving clear of the door',()=>{
+  const building={polygon:[[0,-18],[27,-18],[27,0],[0,0]]};
+  const tenant={kind:'juice',name:'The Squeeze',x:5,z:0};
+  const front={building,x:5,z:0,nx:0,nz:1,place:tenant};
+  const fronts=[{...front,x:8,place:{kind:'books'}},
+    {...front,x:7,nx:0,nz:-1,place:{kind:'coffee'}},
+    {...front,x:6,z:-18,place:{kind:'bar'}},front];
+  const plan=x=>planDining([{x,z:0}],indexFootprints([building]),(_x,z)=>z>0,{fronts})[0];
+  const row=plan(7);
+  assert.equal(row.tenant,tenant);
+  assert.ok(row.x>10);
+  assert.equal(plan(23).tenant,undefined);
+});
+
+test('sidewalk guests get the same drinks as inside, with room for both saucers and the spoons',()=>{
+  const cafes=createDiningMesh(),served=new Set();
+  for(const [kind,{group}] of Object.entries(KIND)){
+    if(!['food','dining','cafe','bar'].includes(group))continue;
+    for(let i=0;i<4;i++){
+      const tenant={kind,id:kind+i,x:i,z:12,name:'Local '+i};
+      const menu=menuFor(tenant).map(item=>servingFor(item,true));
+      if(!menu.some(id=>id==='mug'||id?.startsWith('drink-')))menu.push('drink-water');
+      const angle=1.7*i,dx=Math.cos(angle),dz=Math.sin(angle);
+      const row={x:12.5+i,z:-2.13*i,tx:dx,tz:dz,nx:-dz,nz:dx,tables:5,tenant};
+      cafes.update([row]);
+      const orders=cafes.seats.map(seat=>seat.drink);
+      for(const seat of cafes.seats){
+        const carry=seat.drink,cup=coffeeVessel(carry);
+        assert.equal(seat.venue,kind);
+        assert.ok(menu.includes(carry),kind+' '+carry);
+        assert.ok(cup,carry);
+        served.add(carry);
+        const person={seat,sitting:true,carry};
+        cafes.atTable(person,0,.01,[],()=>{});
+        const glass=person.tableGlass,table=seat.table;
+        assert.equal(person.diningTable,table);
+        const x=glass.x-table.x,z=glass.z-table.z;
+        const u=x*dx+z*dz,v=z*dx-x*dz;
+        assert.ok(Math.hypot(u,v)+(cup.saucer?.075:cup.radius)<.31);
+        for(const s of [-1,1]){
+          const across=Math.max(0,Math.abs(u-s*.128)-.071);
+          const deep=Math.max(0,Math.abs(v-s*.133)-.04);
+          assert.ok(Math.hypot(across,deep)>(cup.saucer?.075:cup.radius));
+        }
+        assert.ok(Math.hypot(glass.street.x-table.x,glass.street.z-table.z)>2.9);
+      }
+      cafes.update([row]);
+      assert.deepEqual(cafes.seats.map(seat=>seat.drink),orders);
+    }
+  }
+  assert.ok(served.size>33);
+  cafes.dispose();
 });
