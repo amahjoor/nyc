@@ -3,12 +3,8 @@ import {fixtureFrame} from './room-model.js';
 import {coverInk,spineInk,labelInk} from './book-model.js';
 import {readingDesk,deskBook} from './reading-room.js';
 
-const brass=0xc5904d,steel=0x343633,black=0x211b17,ivory=0xffefd0,white=0xffffff;
-const signs=[-1,1],quad=[0,1,2,0,2,3];
-function print(m,a,b,c,d,area,color=white){
-  const [l,u,r,v]=area;
-  m.indexed({position:[...a,...b,...c,...d],uv:[l,u,r,u,r,v,l,v],print:'full'},quad,(x,z,y)=>[x,z,y],()=>[color,0]);
-}
+const brass=0xc5904d,steel=0x343633,black=0x211b17,ivory=0xffefd0;
+const signs=[-1,1];
 
 // A cover can face the aisle, recline on an easel or turn all the way
 // onto its back. The spine and fore edge remain on their proper sides.
@@ -17,8 +13,8 @@ function volume(m,f,u,v,base,id,h,angle,thickness=.032,lean=0){
   const p=(x,y,z)=>f.point(u-m.right*(x+y*lean),v-y*s+z*c,base+y*c+z*s);
   const a=p(-w/2,0,t),b=p(w/2,0,t),d=p(-w/2,h,t),e=p(w/2,h,t);
   const l=p(-w/2,0,0),r=p(w/2,0,0),k=p(-w/2,h,0),j=p(w/2,h,0);
-  print(m,a,b,e,d,coverInk(id));
-  print(m,l,a,d,k,spineInk(id));
+  m.art(a,b,e,d,coverInk(id));
+  m.art(l,a,d,k,spineInk(id));
   m.quad(b,r,j,e,0xe2c693);
   m.quad(d,e,j,k,0xf8e3c1);
   const x=w/2;
@@ -26,7 +22,7 @@ function volume(m,f,u,v,base,id,h,angle,thickness=.032,lean=0){
     // A cloth back with a small copy of the jacket, like the turntable.
     m.quad(r,l,k,j,0x5b3a30);
     const p0=(x,y)=>p(x,y,-.0009);
-    print(m,p0(x*.47,h*.29),p0(-x*.47,h*.29),p0(-x*.47,h*.76),p0(x*.47,h*.76),coverInk(id));
+    m.art(p0(x*.47,h*.29),p0(-x*.47,h*.29),p0(-x*.47,h*.76),p0(x*.47,h*.76),coverInk(id));
     m.quad(l,r,b,a,0xb6a390);
   }else{
     // On a pile the visible edge points down the aisle. The board wraps
@@ -67,7 +63,7 @@ function shelf(m,f,rand,beg,end,back,base,height,section){
     const p=(x,d,y)=>f.point(-m.right*x,d,base+y);
     const l=p(a,depth,0),r=p(b,depth,0),k=p(a+lean,depth,h),j=p(b+lean,depth,h);
     const y=depth-.167;
-    print(m,l,r,j,k,spineInk(id),grouped&&accent?0xfbf4e7:0xede1d4);
+    m.art(l,r,j,k,spineInk(id),grouped&&accent?0xfbf4e7:0xede1d4);
     m.quad(k,j,p(b+lean,y,h),p(a+lean,y,h),0xd9c29b);
     m.quad(p(a,y,0),l,k,p(a+lean,y,h),0x683a2a);
     m.quad(r,p(b,y,0),p(b+lean,y,h),j,0x463129);
@@ -79,7 +75,7 @@ function plaque(m,f,u,v,y,w,id,edge=brass){
   const h=w/4;
   f.box(u,v,w+.017,.017,h+.017,y-.008,edge,5);
   const p=(a,h)=>f.point(u-a*m.right,v+.0092,h);
-  print(m,p(-w/2,y),p(w/2,y),p(w/2,y+h),p(-w/2,y+h),labelInk(id));
+  m.art(p(-w/2,y),p(w/2,y),p(w/2,y+h),p(-w/2,y+h),labelInk(id));
 }
 
 function rollingLadder(f,u,v,h,w){
@@ -159,7 +155,7 @@ function bay(m,t,finish){
     box(0,base+.018,.734,.037,1.094,1.757,classic?wood:steel,1);
     box(0,base+.043,.713,.018,1.067,1.77,ivory);
     const p=(x,y)=>point(-m.right*x,base+.055,y);
-    print(m,p(-.302,1.829),p(.302,1.829),p(.302,2.781),p(-.302,2.781),coverInk(id));
+    m.art(p(-.302,1.829),p(.302,1.829),p(.302,2.781),p(-.302,2.781),coverInk(id));
   }
   if(t.entrance)endcap(m,t,finish,-1);
   if(t.exit)endcap(m,t,finish,1);
@@ -210,7 +206,7 @@ function studyArea(m,t,room){
     box(offset,0,.413,.047,.624,1.756,f.wood,1);
     box(offset,.024,.386,.011,.598,1.769,ivory);
     const p=(x,y)=>point(offset-m.right*x,.031,2.068+y);
-    print(m,p(-.168,-.265),p(.168,-.265),p(.168,.265),p(-.168,.265),coverInk(id));
+    m.art(p(-.168,-.265),p(.168,-.265),p(.168,.265),p(-.168,.265),coverInk(id));
   }
   frame.rod([0,.023,2.559],[0,.216,2.705],.013,brass);
   frame.rod([-.314,.216,2.692],[.314,.216,2.692],.044,brass,5,.044,10);
@@ -292,7 +288,7 @@ function nook(m,t,finish){
   deskBook(m,f,.116,.066,.406,ivory,true);
   const h=Math.min(.684,r*1.167);
   const p=(x,z)=>point(-m.right*x,-d/2+.092,z);
-  print(m,p(-h*.317,.877),p(h*.317,.877),p(h*.317,.877+h),p(-h*.317,.877+h),coverInk(14));
+  m.art(p(-h*.317,.877),p(h*.317,.877),p(h*.317,.877+h),p(-h*.317,.877+h),coverInk(14));
 }
 
 function counter(m,t,finish){

@@ -82,6 +82,12 @@ export function roomModel(room,y,sheet=room.finish?.sheet) {
     vertex(b,color,tile,print,u1,0);vertex(c,upper,tile,print,u1,1);vertex(d,upper,tile,print,u0,1);
     indices.push(i,i+1,i+2,i,i+2,i+3);
   }
+  // A book cover or spine can occupy any rectangle of the atlas.
+  function art(a,b,c,d,[l,v,r,t],color=0xffffff){
+    const i=vertex(a,color,0,'full',l,v);
+    vertex(b,color,0,'full',r,v);vertex(c,color,0,'full',r,t);vertex(d,color,0,'full',l,t);
+    indices.push(i,i+1,i+2,i,i+2,i+3);
+  }
   function picture(a,b,h,w,height,print,side=0) {
     const dx=side?0:w*.5*right, dz=side?-side*w*.5*right:0;
     quad([a-dx,b-dz,h],[a+dx,b+dz,h],[a+dx,b+dz,h+height],[a-dx,b-dz,h+height],0xffffff,0,print);
@@ -184,7 +190,7 @@ export function roomModel(room,y,sheet=room.finish?.sheet) {
     const geometry=buildGeometry();
     return roomSurface(room,y,geometry,mask,crystal,sheet);
   }
-  return {right,rigid,mark:()=>positions.length,indexMark:()=>indices.length,indexed,quad,picture,box,skin,rounded,lathe,rod,buildGeometry,mesh};
+  return {right,rigid,mark:()=>positions.length,indexMark:()=>indices.length,indexed,quad,art,picture,box,skin,rounded,lathe,rod,buildGeometry,mesh};
 }
 
 // A workshop can prepare geometry before the window material and the
