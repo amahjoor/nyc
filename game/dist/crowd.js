@@ -2631,7 +2631,8 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
     queueBusRider(point, angle, {hours, running=false}={}) {
       let nearest=null, distance=running?16:14;
       for(const person of people){
-        if(person.run!==point.run || person.busWait || person.busAgain>walkingTime || !canRideBus(person))continue;
+        if(person.run!==point.run || person.busWait || person.busAgain>walkingTime ||
+           !canRideBus(person) || walkingCompany(person))continue;
         const gap=Math.hypot(person.x-point.x,person.z-point.z);
         if(gap<distance && (!running || gap>=6)){nearest=person;distance=gap;}
       }

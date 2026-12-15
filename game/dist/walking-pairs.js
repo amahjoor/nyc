@@ -77,6 +77,7 @@ export function createWalkingPairs(){
       const d2=(a.x-b.x)**2+(a.z-b.z)**2;
       if(!travelling(a) || !travelling(b) || !people.includes(a) || !people.includes(b) ||
           d2>36 || Math.abs(a.y-b.y)>.78 || (a.run===b.run && a.way!==b.way)){
+        pair.chat=false;
         partners.delete(a);partners.delete(b);pairs.delete(pair);
         continue;
       }

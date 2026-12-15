@@ -4,6 +4,8 @@ import {createCrowd,seeded} from '../dist/crowd.js';
 import {createWalkingPairs,walkingCompany} from '../dist/walking-pairs.js';
 import {createConversation} from '../dist/conversation-motion.js';
 import {createGlances} from '../dist/pedestrian-glance.js';
+import {inviteCustomer,populateShop} from '../dist/shop-life.js';
+import {planRoom} from '../dist/interiors.js';
 import {pedestrianRadius} from '../dist/pedestrian-motion.js';
 
 function block({depth=3.2,blocked,seed=5}={}){
@@ -149,5 +151,29 @@ test('a walking conversation takes turns, makes brief eye contact and yields to 
     }
     assert.equal(pair.time,at);
     assert.ok(!cue(b)?.lift);
+  }finally{crowd.dispose();}
+});
+
+test('solo errands leave companions together until they go their separate ways',()=>{
+  const {groups:[{a,b}],step,keep,crowd,street}=block();
+  try{
+    keep(a,b);
+    for(let i=0;i<18;i++)step(1/30);
+    const point={run:street,x:a.x,z:a.z,s:a.s};
+    const place={kind:'coffee',name:'Coffee',id:'block',x:0,z:a.z};
+    const plan=planRoom({place,x:0,z:a.z,width:8,tx:0,tz:1,nx:1,nz:0});
+    const view={plan,floor:a.y,actors:[],occupied:new Set()};
+    populateShop(view);
+    view.menu=[{name:'Coffee',effect:'pep',price:3}];
+    inviteCustomer(view,crowd.people,40,()=>{});
+    assert.ok(!a.visit && !b.visit);
+    assert.equal(crowd.queueBusRider(point,0),null);
+    keep(a);
+    assert.ok(!walkingCompany(a));
+    assert.equal(crowd.queueBusRider(point,0),a);
+    crowd.releaseBusWait(a);
+    inviteCustomer(view,crowd.people,43,()=>{});
+    assert.equal(view.visitor,a);
+    assert.ok(a.visit);
   }finally{crowd.dispose();}
 });

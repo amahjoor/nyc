@@ -2,6 +2,7 @@ import {pickupBook} from './book-motion.js';
 import { crossesFixture, DOOR, roomLocal, roomPoint, roomUnderFire, walkRoom } from './room.js';
 import { stepImpulse } from './character-physics.js';
 import { pathsFromDoor, peopleInRoom, roomSeatStep, roomWalkStep, shopAisle, yieldShopDoor, shareDoorway } from './room-walk.js';
+import { walkingCompany } from './walking-pairs.js';
 import { clearTravel } from './pedestrian-motion.js';
 import { startFacilityVisit, serviceMode, stepServiceJobs } from './facility-visits.js';
 import { shopStairRoute } from './shop-entrance.js';
@@ -459,6 +460,9 @@ export function inviteCustomer(view, people, time, sale, playerSeat = () => null
     const street=view.entry?.stairs && view.groundAt ? view.groundAt(person.x,person.z) : view.floor;
     if (Number.isFinite(person.y) && Math.abs(person.y - street) > 1.6) continue;
     if (start.b >= -.6 || start.b < -8 || Math.abs(start.a) > room.width / 2) continue;
+    // This invitation is for one customer. Wait until companions
+    // part ways instead of steering each of them into a different shop.
+    if (walkingCompany(person)) continue;
     if (view.route === undefined) view.route = counterPath(room,mode==='barber' && view.clerk ? [view.clerk.spot] : room.staff);
     if (!view.route) {
       if (!mode) return;
