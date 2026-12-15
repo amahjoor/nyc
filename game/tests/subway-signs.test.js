@@ -150,3 +150,37 @@ test('the line display advances with the stop, without repainting the printed ca
     assert.equal(hit?.object.name,'Scheduled subway stops');
   }
 });
+
+test('the tiled platform meets the feet, turns with the station and changes glaze without recompiling', t => {
+  const old = globalThis.document;
+  globalThis.document = { createElement: recordingCanvas };
+  t.after(() => { if (old) globalThis.document = old; else delete globalThis.document; });
+  const subway = createSubway(data), view = subway.preview(new THREE.Scene());
+  function arrive(stop) {
+    const platform = subway.table.platforms[stop], station = subway.table.stationAt(stop);
+    view.preview({ ...station, station, stop, kind: 0, open: false, y: 0, angle: .77 }, platform, () => 10);
+  }
+  arrive('R22');
+  const floor = view.station.getObjectByName('Inlaid platform pavers');
+  const wall = view.station.getObjectByName('Glazed running bond');
+  assert.equal(wall.material, floor.material);
+  const shader = { ...THREE.ShaderLib.standard, uniforms: {} };
+  floor.material.onBeforeCompile(shader);
+  const { stationPaint, stationShelter } = shader.uniforms;
+  assert.equal(stationShelter.value, 1);
+  const tint = stationPaint.value.clone(), version = floor.material.version;
+  const positions = floor.geometry.attributes.position;
+  for (let i = 0; i < positions.count; i++) assert.ok(Math.abs(positions.getY(i)) < .0001);
+  arrive('R23');
+  assert.ok(!tint.equals(stationPaint.value));
+  arrive('Q04');
+  assert.equal(wall.parent.visible, false);
+  arrive('R22');
+  assert.ok(tint.equals(stationPaint.value));
+  assert.equal(floor.material.version, version);
+  let disposed = 0;
+  floor.material.addEventListener('dispose', () => disposed++);
+  wall.geometry.addEventListener('dispose', () => disposed++);
+  view.dispose();
+  assert.equal(disposed, 2);
+});

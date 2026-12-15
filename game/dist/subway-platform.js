@@ -1,6 +1,7 @@
 import * as THREE from './vendor/three.module.min.js';
 import {stationLamps,SUBWAY_LAYER} from './subway-light.js';
 import {subwayContacts} from './subway-contacts.js';
+import {stationTilework} from './subway-tilework.js';
 import {subwayFinish} from './subway-finish.js';
 import {carPrints} from './subway-print.js';
 import {fitCars,openDoors} from './subway-car.js';
@@ -50,8 +51,7 @@ export function createPlatformView(scene,platformLines=new Map(),platforms) {
       paintSubwaySign(ctx,canvas.width,canvas.height,text,options);tex.needsUpdate=true;
     };
   }
-  // Glazed tiles and raised warning domes repeat at their physical scale,
-  // using a single face per surface even on the longest platform sightline.
+  // Tactile domes repeat at physical scale even on long platform sightlines.
   function finishSurface(parent,w,h,repeatX,repeatY,paint) {
     const canvas=document.createElement('canvas');canvas.width=canvas.height=128;
     paint(canvas.getContext('2d'));
@@ -71,7 +71,9 @@ export function createPlatformView(scene,platformLines=new Map(),platforms) {
   box(cabin,0xffeabf,0,2.18,0,.7,.05,.24,false);
   const underground=new THREE.Group(),outside=new THREE.Group(),cutWalls=new THREE.Group(),gates=new THREE.Group(),stairDown=new THREE.Group(),stairUp=new THREE.Group();
   station.add(underground,outside,cutWalls,gates,stairDown,stairUp);
-  box(station,0x747372,0,-.22,21,7,.44,39);
+  const ceramic=stationTilework(lamps);
+  box(station,0x747372,0,-.224,21.17,7,.432,39.34);
+  ceramic.face(station,'Inlaid platform pavers',.235,0,21.17,6.53,39.34,null);
   box(station,0xe1ad39,PLATFORM_EDGE+.24,.012,21,.48,.027,39);
   const edgeStrip=finishSurface(station,.48,39,2,162.5,ctx=>{
     ctx.fillStyle='#d8ab34';ctx.fillRect(0,0,128,128);
@@ -104,19 +106,10 @@ export function createPlatformView(scene,platformLines=new Map(),platforms) {
   for(let y=.84;y<3.82;y+=.96)box(vault,0xa7aaa7,3.416,y,21,.015,.015,39.8);
   for(let z=1.8;z<40.5;z+=1.2)box(vault,0x9a9fa0,-1.9,5.73,z,.28,.16,.033);
   box(underground,tile,3.61,1.82,21,.23,3.8,40);
-  const wallTile=finishSurface(cutCover,39.8,3.8,65,12.5,ctx=>{
-    ctx.fillStyle='#a7a69e';ctx.fillRect(0,0,128,128);
-    for(let row=0;row<4;row++)for(let col=-1;col<3;col++){
-      const x=col*64+(row%2)*32,y=row*32;
-      ctx.fillStyle=['#e6e4d9','#eae8df','#e2e1d8','#e8e5db'][((row+col+4)%4)];
-      ctx.fillRect(x+1,y+1,62,30);
-      ctx.fillStyle='#f2f0e7';ctx.fillRect(x+2,y+2,60,1);
-    }
-  });
-  wallTile.position.set(3.48,1.82,21);wallTile.rotation.y=-Math.PI/2;
+  ceramic.face(cutCover,'Glazed running bond',3.48,1.86,21,39.8,3.8,-Math.PI/2);
+  ceramic.face(underground,'Tiled end wall',0,1.86,40.756,7,3.8,Math.PI);
   box(underground,0x435454,3.46,.16,21,.034,.32,39.8);
-  box(cutCover,0x344945,3.45,2.89,21,.04,.31,39.8);
-  box(cutCover,0x76958b,3.425,2.89,21,.023,.19,39.8);
+  box(cutCover,0xdbcfac,3.452,3.04,21,.047,.071,39.8);
   box(underground,0x44423c,-7.4,1.2,17,.36,5.1,77);
   box(outside,0x777e72,.5,3.55,18,6.4,.19,29);
   box(outside,0x728a80,3.45,.77,21,.09,1.55,39);
@@ -138,7 +131,7 @@ export function createPlatformView(scene,platformLines=new Map(),platforms) {
   // The fare hall meets a staircase down to a subway, or up to an open-air platform.
   for(const [stairGroup,open] of [[stairDown,false],[stairUp,true]]){
     const startY=open?-landing:landing;
-    box(stairGroup,0x83837c,0,startY-.14,-9,3.7,.28,10);
+    box(stairGroup,0x83837c,0,startY-.148,-9,3.7,.28,10);
     for(let i=0;i<stairs;i++){
       const top=localFloor(-4+i*.42+.04,open);
       box(stairGroup,0x98998d,0,top-.15,-4+(i+.5)*.42,3.7,.30,.43);
@@ -154,6 +147,8 @@ export function createPlatformView(scene,platformLines=new Map(),platforms) {
       for(const x of [-1.91,1.91])box(stairGroup,tile,x,2.65,mid,.14,5.6,run);
     }
   }
+  ceramic.face(hall,'Fare hall floor',0,0,-9,3.66,10,null);
+  for(const side of [-1,1])ceramic.face(hall,'Fare hall wainscot',side*1.802,1.71,-9,10,3.42,-side*Math.PI/2);
   box(hall,tile,0,3.05,-13.98,3.74,.98,.12);
   for(const x of [-1.89,1.89])box(hall,cream,x,1.65,-9,.17,3.6,10);
 
@@ -276,6 +271,7 @@ export function createPlatformView(scene,platformLines=new Map(),platforms) {
       // These Broadway local platforms retain mosaic name tablets. Other
       // stations retain the black enamel identity boards, including open air.
       const stop=running && travel>.5 ? service.pattern.stops[j.index+1] : j.stop ?? stationFrame.portal.stop;
+      ceramic.palette(stop,stationFrame.open);
       vault.visible=['Q03','Q04','Q05'].includes(stop);cutCover.visible=!vault.visible;
       tabletGroup.visible=['R21','R22','R23','R26'].includes(stop);
       if(tabletGroup.visible)mosaicTablet(display.name,{mosaic:true});
@@ -336,7 +332,7 @@ export function createPlatformView(scene,platformLines=new Map(),platforms) {
       object.dispose();
     });
     for(const geometry of shared)geometry.dispose();
-    printed.dispose();contacts.dispose();fittings.dispose();glazing.dispose();
+    ceramic.dispose();printed.dispose();contacts.dispose();fittings.dispose();glazing.dispose();
     passageMesh.geometry.dispose();
     cube.dispose();for(const mat of materials.values())mat.dispose();
     for(const mesh of labels){mesh.geometry.dispose();mesh.material.map.dispose();mesh.material.dispose();}
