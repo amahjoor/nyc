@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from '../dist/vendor/three.module.min.js';
-import { roomPoint, ShopDoor } from '../dist/room.js';
+import { roomPoint, ShopDoor, shopWindowPanes, WINDOW_SILL, WINDOW_HEAD } from '../dist/room.js';
 import { homeDetail } from '../dist/home-detail.js';
 import { homeFixtures } from '../dist/home-light.js';
 import { homePlan, garagePlan, showroomPlan } from '../dist/home-plans.js';
@@ -166,4 +166,61 @@ test('manual orbit follows the room walls on skewed corners, including just insi
       assert.ok(camera.quaternion.toArray().every(Number.isFinite));
     }
   }
+});
+
+test('a seated view can miss a long window at the corner of the frame',()=>{
+  const camera=new THREE.PerspectiveCamera(70,16/9,.035,6500);
+  for(const tx of [-1,1]){
+    const plan={x:11,z:13,tx,tz:0,nx:0,nz:1,width:6.296,depth:8.6};
+    const at=(a,b,h)=>{const [x,z]=roomPoint(plan,a,b);return new THREE.Vector3(x,h,z);};
+    const view={plan,floor:0};
+    camera.position.copy(at(1.598,2.435,1.254));
+    for(const pitch of [.702,1.03]){
+      camera.lookAt(at(2.598,2.435,1.254-Math.tan(pitch)));
+      assert.equal(seesStreet(view,camera),false,'only the table, floor and side wall are in view');
+    }
+    camera.lookAt(at(2.598,1.552,.55));
+    assert.ok(seesStreet(view,camera),'turning to look at the next diner reveals a window');
+    camera.fov=16;camera.updateProjectionMatrix();
+    camera.position.copy(at(1.91,1,.25));
+    camera.lookAt(at(1.91,0,.25));
+    assert.ok(!seesStreet(view,camera),'below the display window');
+    camera.position.copy(at(0,1,.25));camera.lookAt(at(0,0,.25));
+    assert.ok(seesStreet(view,camera),'the door extends to the floor');
+    camera.fov=70;camera.updateProjectionMatrix();
+  }
+});
+
+test('no visible point on a shop opening loses the street on skewed lots or in portrait views',()=>{
+  const camera=new THREE.PerspectiveCamera(70,1,.035,6500);
+  const point=new THREE.Vector3();
+  let open=0,closed=0;
+  for(const sign of [-1,1])for(const skew of [-.58,.12,.51]){
+    const plan={x:-1783,z:943,tx:sign*.8,tz:sign*.6,nx:-.6,nz:.8,width:7.56,depth:10,skew,
+      returns:[{side:1,length:6},{side:-1,length:3.1}]};
+    const floor=9.25,view={plan,floor};
+    const portals=shopWindowPanes(plan);
+    portals.push({a0:-.55,a1:.55,b0:.04,b1:.04,door:true});
+    const samples=[];
+    for(const p of portals)for(let j=0;j<=5;j++){
+      const [x,z]=roomPoint(plan,p.a0+(p.a1-p.a0)*j/5,p.b0+(p.b1-p.b0)*j/5);
+      for(const h of [p.door?0:WINDOW_SILL,1.27,p.door?2.22:WINDOW_HEAD])
+        samples.push(new THREE.Vector3(x,floor+h,z));
+    }
+    for(let i=0;i<120;i++){
+      camera.aspect=[.51,1.6,2.33][i%3];
+      camera.fov=35+i%50;camera.updateProjectionMatrix();
+      const [x,z]=roomPoint(plan,Math.sin(i*2.74)*3.47,.17+(i*1.3%9.56));
+      camera.position.set(x,floor+.43+i%17*.094,z);
+      camera.rotation.set(Math.sin(5.54*i)*1.41,2.459*i,.14*Math.sin(.95*i),'YXZ');
+      camera.updateMatrixWorld();
+      if(seesStreet(view,camera)){open++;continue;}
+      closed++;
+      for(const sample of samples){
+        point.copy(sample).project(camera);
+        assert.ok(Math.max(Math.abs(point.x),Math.abs(point.y),Math.abs(point.z))>1);
+      }
+    }
+  }
+  assert.ok(open>50 && closed>50);
 });

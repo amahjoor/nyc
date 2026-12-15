@@ -1,8 +1,7 @@
 import * as THREE from './vendor/three.module.min.js';
-import { roomPoint, roomLocal, WINDOW_HEAD } from './room.js';
+import { roomPoint, roomLocal, DOOR, WINDOW_SILL, WINDOW_HEAD } from './room.js';
 
 const frustum=new THREE.Frustum(), matrix=new THREE.Matrix4();
-const probe=new THREE.Vector3();
 
 // A nearby door is eligible for interaction even when walking parallel to
 // the wall. Bring in the chase camera only when the view crosses the door.
@@ -86,6 +85,34 @@ function behindPartition(walls,eye,y,head,a0,b0,a1,b1){
   return false;
 }
 
+// A long wall can straddle every plane separately while missing the
+// frustum at a corner. Clip its aperture in two coordinates (distance
+// along the opening and height) so every surviving point satisfies all
+// six planes together. A clipped quad has at most ten vertices.
+const apertureA=new Float64Array(24),apertureB=new Float64Array(24);
+function inFrame(ax,az,bx,bz,low,high){
+  let src=apertureA,dst=apertureB,n=8;
+  src[0]=0;src[1]=low;src[2]=1;src[3]=low;
+  src[4]=1;src[5]=high;src[6]=0;src[7]=high;
+  for(const plane of frustum.planes){
+    const {x,y,z}=plane.normal;
+    const along=x*(bx-ax)+z*(bz-az),offset=x*ax+z*az+plane.constant+.035;
+    let a=src[n-2],h=src[n-1],d=offset+along*a+y*h,count=0;
+    for(let i=0;i<n;i+=2){
+      const b=src[i],k=src[i+1],next=offset+along*b+y*k;
+      if((d<0)!==(next<0)){
+        const t=d/(d-next);
+        dst[count++]=a+t*(b-a);dst[count++]=h+t*(k-h);
+      }
+      if(next>=0){dst[count++]=b;dst[count++]=k;}
+      a=b;h=k;d=next;
+    }
+    if(!count)return false;
+    const swap=src;src=dst;dst=swap;n=count;
+  }
+  return true;
+}
+
 // Keep the whole street if any part of a doorway or display window might
 // be in view, including either return window on a skewed corner lot.
 export function seesStreet(view,camera) {
@@ -103,21 +130,21 @@ export function seesStreet(view,camera) {
   camera.updateMatrixWorld();
   matrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
   frustum.setFromProjectionMatrix(matrix);
-  function possible(a0,b0,a1,b1){
+  function possible(a0,b0,a1,b1,sill=-.1){
     const [ax,az]=roomPoint(r,a0,b0),[bx,bz]=roomPoint(r,a1,b1);
-    // A plane need only test the two vertices furthest along its normal.
-    for(const plane of frustum.planes) {
-      const h=floor+(plane.normal.y>0?head:-.1);
-      if(plane.distanceToPoint(probe.set(ax,h,az))<-.08 &&
-         plane.distanceToPoint(probe.set(bx,h,bz))<-.08)return false;
-    }
+    if(!inFrame(ax,az,bx,bz,floor+sill,floor+head))return false;
     return !view.premises || !r.walls?.length ||
       !behindPartition(r.walls,local,eye.y-floor,head,a0,b0,a1,b1);
   }
-  if(possible(-half,0,half,0))return true;
+  // Private premises can have floor-to-ceiling glazing. In a street
+  // shop only the door reaches the floor. Frame thickness and mullions
+  // are deliberately included so that the test errs on the visible side.
+  const sill=view.premises?-.1:WINDOW_SILL-.035,front=view.premises?0:.04;
+  if(possible(-half,front,half,front,sill))return true;
+  if(!view.premises && possible(-DOOR/2,front,DOOR/2,front))return true;
   for(const edge of r.returns||[]){
     const a=edge.side*half;
-    if(possible(a,0,a,edge.length))return true;
+    if(possible(a,0,a,edge.length,sill))return true;
   }
   return false;
 }
