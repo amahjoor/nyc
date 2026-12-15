@@ -32,7 +32,7 @@ export function createRoomCamera(){
     const gap=Math.hypot(room.a,room.b),inside=THREE.MathUtils.smoothstep(gap,.72,1.98);
     const floor=room.floor??p.y,focus=p.y-floor+THREE.MathUtils.lerp(1.45,centre+.14,inside);
     const pad=.134,b=Math.max(pad,room.b),skew=room.skew||0;
-    const sin=Math.sin(yaw),cos=Math.cos(yaw),slope=.18+tilt;
+    const sin=Math.sin(yaw),cos=Math.cos(yaw),slope=.18+tilt+(seat?.bed?.lean||0)*.405;
     const side=.146*inside;
     const dx=-sin-side*cos,dz=-cos+side*sin;
     const db=-dx*room.nx-dz*room.nz,da=dx*room.tx+dz*room.tz-skew*db;

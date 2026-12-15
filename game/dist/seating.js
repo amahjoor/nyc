@@ -1,3 +1,5 @@
+import {stepBed} from './hotel-bed.js';
+
 // A furniture anchor is the centre of the load-bearing surface. x/y/z refer
 // to the floor beneath it; seatHeight is measured from that floor in metres.
 export const SEAT_CLIPS = {
@@ -75,6 +77,7 @@ export function reserveSeatEntry(seat,pace){
 export function stepSeating(player, seat, dt) {
   const direction = seat.leaving ? -1 : 1;
   seat.progress = Math.max(0, Math.min(1, seat.progress + direction * dt / seat.duration));
+  if(seat.bed)return stepBed(player,seat,dt);
   const {entry}=seat,turn=entry?.turn??.4;
   const align = ease(seat.progress / turn);
   const settle=(seat.progress-turn)/(1-turn);

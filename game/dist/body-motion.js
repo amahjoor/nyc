@@ -7,6 +7,7 @@
 // angles, and the frames between are worked out. An animator then decides,
 // from what a person is doing, which movements to show and how much of each.
 import { Vector3 } from './vendor/three.module.min.js';
+import {fitRecline} from './hotel-recline.js';
 import { limbFit } from './limb-fit.js';
 import { qmul, qinv, qrot, qaxis, qslerp, restWorld } from './body.js';
 import { strideHands, fingerPose, gripForItem, pinchOffset } from './hand-poses.js';
@@ -205,6 +206,7 @@ export function fitPose(motion, rig, pose, out = { q: [], pelvis: [0, 0, 0] }, s
     // The first few centimetres are where a straight leg is most likely
     // to pass through the floor. Finish transferring support early.
     supportFeet(motion, rig, out, footHeight(seat) * weight, weight);
+    if(seat.bed)fitRecline(motion,rig,out,seat);
     if(seat.seatKind==='lounge')restOnLap(rig,out,weight,carry);
   }
   if (carry) fitCarryingArm(rig,out,carry,liftDrink);
