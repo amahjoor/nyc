@@ -1,24 +1,11 @@
 // Rebuild the print sheet with Node, ImageMagick, librsvg and Liberation
 // Sans / Serif. No font files, canvas painting or text draws at runtime.
-import {spawn} from 'node:child_process';
+import {run} from './print-run.mjs';
 import {fileURLToPath} from 'node:url';
 import {readFile,writeFile} from 'node:fs/promises';
 import {jackets,shelfTags} from '../dist/book-catalog.js';
 
 const relative=path=>new URL('../'+path,import.meta.url);
-async function run(command,args,input){
-  const child=spawn(command,args,{stdio:['pipe','pipe','inherit']});
-  const buffers=[];
-  child.stdout.on('data',buf=>buffers.push(buf));
-  const done=new Promise((resolve,reject)=>{
-    child.on('error',reject);
-    child.on('close',code=>code?reject(Error(command+' exited '+code)):resolve());
-  });
-  child.stdin.on('error',e=>{if(e.code!=='EPIPE')throw e;});
-  child.stdin.end(input);
-  await done;
-  return Buffer.concat(buffers);
-}
 
 const source=fileURLToPath(relative('data/prop-references/folio-illustrations.webp'));
 const png=await run('magick',[source,'-resize','1248x1248!','-strip','png:-']);
