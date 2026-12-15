@@ -4191,7 +4191,7 @@ function frame(now) {
   if(bootReady&&started&&!traveling&&!cityView&&tunnelTime<=2)refreshParkedCars();
   camera.getWorldDirection(trafficAhead);
   audio.update(sim,elapsed,started&&!paused&&!traveling&&!cityView&&!mapOpen&&!switchShot.active,{
-    reading:interaction?.reading,
+    reading:interaction?.reading,tableMate:figures?.tableMate,seatedTime:figures?.seatedTime,
     rain:gfx.state.rain,wet:gfx.wetness,wiperPhase:carModels.get(cabinVisit(sim.player)?.id)?.userData.detail.wipers?.phase,
     altitude:playerAltitude,hours:gfx.hours,daylight:gfx.state.sunElevation>-2,throttle:controls.forward||0,braking:Boolean(controls.brake||controls.handbrake),pedaling:controls.forward>.05 && !controls.brake && !controls.handbrake,
     yaw:Math.atan2(trafficAhead.x,trafficAhead.z),pitch:Math.asin(clamp(trafficAhead.y,-1,1)),people:crowd?.people,stepCount:playerBody && animator ? Math.floor(animator.strideCycle * 2) : undefined,shore:audibleShore,footing:audibleFooting,boardSurface:audibleBoardSurface,

@@ -2,6 +2,7 @@
 // after the player moves or another NPC answers.
 export class VoiceSynthesis {
   ticket = 0;
+  get busy() { return Boolean(this.finish); }
   warm() {
     if (this.worker || this.failed) return;
     try {

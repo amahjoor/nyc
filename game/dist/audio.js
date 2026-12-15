@@ -405,7 +405,8 @@ export class CityAudio {
     return this.enabled ? this.world?.conversationPartner(actor)??null : null;
   }
   mouthPose(actor) {
-    if (this.enabled && this.world?.voice && this.ctx.currentTime<this.world.voiceEnd) return this.world.mouthPose(actor);
+    if (this.enabled && this.world && (this.world.tables?.voice || this.world.voice && this.ctx.currentTime<this.world.voiceEnd))
+      return this.world.mouthPose(actor);
     const line=this.silentLine;
     if (!line?.cues || line.actor!==actor || line.signal?.aborted) return null;
     const seconds=(performance.now()/1000-line.start)*line.rate;

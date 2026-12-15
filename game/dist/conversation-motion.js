@@ -165,7 +165,14 @@ export function createConversation(){
     state.accent=sin(now*(3.14+seed)+13*seed);
     if(target || state.lean>.01 || state.lift>.005 || spoken)return state;
   }
-  return {begin,cue};
+  // Only a pair in the most recent pose can start an audible exchange.
+  // Once started it can continue behind the listener.
+  function tableMate(actor){
+    const a=memory.get(actor),b=a?.other;
+    if(b && a.sitting && a.tick===tick && b.tick===tick && b.other===a &&
+      actor.diningTable && actor.diningTable===b.actor.diningTable)return b.actor;
+  }
+  return {begin,cue,tableMate};
 }
 
 const X=[1,0,0],Y=[0,1,0],Z=[0,0,1];

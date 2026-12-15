@@ -1,3 +1,4 @@
+import { TableTalk } from './table-talk.js';
 import { RoomSounds } from './room-sounds.js';
 import { playPiano } from './piano-sound.js';
 import { cabinVisit } from './car-door.js';
@@ -33,6 +34,7 @@ export class WorldSounds {
     this.walkers = new WeakMap();
     this.kitchenTasks = new WeakMap();
     this.rooms = new RoomSounds(this);
+    this.tables = new TableTalk(this);
     this.contacts = new WeakMap();
     this.speakers = new WeakMap();
     this.observations = new WeakMap();
@@ -456,14 +458,16 @@ export class WorldSounds {
   }
   conversationPartner(actor) {
     const pair=this.exchange;
-    if(!this.playing || !pair)return null;
+    if(!this.playing)return null;
+    if(!pair)return this.tables.partner(actor);
     return pair.a===actor?pair.b:pair.b===actor?pair.a:null;
   }
   mouthPose(actor) {
     const voice=this.voice;
-    if (!this.playing || actor!==this.talker || !voice?.cues) return null;
+    if (!this.playing) return null;
+    if (actor!==this.talker || !voice?.cues) return this.tables.mouth(actor);
     const now=this.c.currentTime;
-    if (now>=this.voiceEnd) return null;
+    if (now>=this.voiceEnd) return this.tables.mouth(actor);
     return mouthPoseAt(voice.cues,(now-voice.started)*voice.rate);
   }
   horn(car, gesture = 'tap') {
@@ -1101,12 +1105,13 @@ export class WorldSounds {
         this.loop(actor, 'sizzle', actor, 0.55 * level, 15);
     }
   }
-  update(sim, time, playing, { reading, yaw = 0, pitch = 0, people = [], throttle = 0, braking = false, pedaling = false, footing, boardSurface, stepCount, hours = 12, daylight = true, altitude = 0 } = {}) {
+  update(sim, time, playing, { reading, tableMate, seatedTime, yaw = 0, pitch = 0, people = [], throttle = 0, braking = false, pedaling = false, footing, boardSurface, stepCount, hours = 12, daylight = true, altitude = 0 } = {}) {
     this.listener = sim.player;
     this.yaw = yaw;
     this.pitch = pitch;
     this.playing = playing;
     this.footing = footing;
+    this.tables.update(playing && sim.room ? sim.doorway : null, tableMate, seatedTime);
     const p = sim.player;
     const { enclosed, underwater, cutoff, gain } = streetTransmission(sim);
     this.streetCutoff = cutoff;

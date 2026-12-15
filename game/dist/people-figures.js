@@ -531,6 +531,8 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
     swing.setXYZW(at,code+upper.x*fade,upper.z*fade,lower.x*fade,lower.z*fade);
   }
   return {
+    tableMate:conversation.tableMate,
+    get seatedTime(){return dailyTime;},
     group,types,rows,ask,seconds:clip=>rowFor(clip).seconds,
     ready:id=>Boolean(types.get(id)?.near),
     get anyReady(){for(const entry of types.values()) if(entry?.near)return true; return false;},
