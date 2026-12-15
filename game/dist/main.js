@@ -3425,7 +3425,7 @@ function updateFirstPerson(look,vertical,dt,onPitch){
     // Carry the walking eye height into the seat blend, including on a high stool.
     seatedEyeStart=sim.seat && headAnchor===null ? camera.position.y-sim.seat.fromY : null;
     if(pass || entering)headTurn=clamp(angleDifference(yaw,p.angle),-2.8,2.8);
-    else if(sim.seat?.bed){headTurn=0;headPitch=0;}
+    else if(sim.seat?.bed || sim.seat?.subway){headTurn=0;headPitch=0;}
     else if(sim.seat||headAnchor?.seatKind){headTurn=clamp(angleDifference(yaw,p.angle),-1.95,1.95);}
     else{yaw=p.angle;headTurn=0;headPitch=0;}
     headAnchor=anchor;
@@ -3755,7 +3755,7 @@ function updateCamera(dt,roomTilt) {
     camera.near=.035;camera.fov=60;camera.updateProjectionMatrix();return;
   }
   if(subwayVisit){
-    const eye=p.y+1.38,cabinEye=subwayVisit.cabinEye(yaw,pitch,eye);
+    const eye=p.y+1.38+seatEyeOffset(sim.seat,playerBody?.rig.height??PLAYER_LOOK.height),cabinEye=subwayVisit.cabinEye(yaw,pitch,eye);
     const back=cabinEye?0:subwayVisit.cameraReach(yaw,pitch,eye);
     const sin=Math.sin(yaw),cos=Math.cos(yaw);
     if(cabinEye)camera.position.set(cabinEye.x,cabinEye.y,cabinEye.z);
@@ -3952,7 +3952,7 @@ function updateTouchAction(refresh){
     && !phone?.open&&!interaction?.open&&!sim.busPassenger&&!subwayVisit&&!sim.ending&&!p.reaction&&!p.move;
   if(!enabled)currentInteractPrompt=null;
   else if(refresh)currentInteractPrompt=interactionPrompt();
-  const transitAction=sim.subway&&({gate:'FARE',services:'TRAINS',leave:'EXIT'}[sim.subway.journey.action]);
+  const transitAction=subwayVisit?.seatAction() || sim.subway&&({gate:'FARE',services:'TRAINS',leave:'EXIT'}[sim.subway.journey.action]);
   hud.text('touch-enter',(sim.busPassenger?(sim.busPassenger.reader?'PAY FARE':'REQUEST STOP'):null)||transitAction||currentInteractPrompt?.touch||(p.mode==='walk'?'ENTER':'EXIT'));
 }
 

@@ -2748,7 +2748,8 @@ export class Simulation {
           seat.x=x;seat.z=z;seat.y=chair.y+motion.lift;
         }
       }
-      stepSeating(player, this.seat, dt);
+      if(seat.subway && this.subway)this.subway.walk(player,dt);
+      else stepSeating(player,seat,dt);
       if (this.room) Object.assign(this.room, roomLocal(this.room, player.x, player.z));
       if (this.seat.leaving && this.seat.progress === 0) this.seat = null;
       return;

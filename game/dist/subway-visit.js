@@ -1,6 +1,7 @@
 import { payFor, paymentMethod } from './money.js';
 import { FARE, GATE_Z, PLATFORM_EDGE, TRACK_FLOOR, platformTrainOffset, trackStrike, clockTime, createSubwayJourney, fareStation } from './subway-service.js';
 import { JOIN, HALL, LIFT_TRAVEL, localFloor, localPoint, worldPoint, stationFrame, platformAt, streetPassage, passage, cabinCamera, trainLeg, turnBetween, clamp } from './subway-space.js';
+import { boardingSeat, sitOnSubway, rideSeated } from './subway-sitting.js';
 import { createSubwayRiders } from './subway-riders.js';
 
 export function createSubwayVisit(table,entrance,now,{$,interaction,sim,pay,exit,chime,view,resolveExit,heightAt=()=>entrance.y,stairSurface,turnCamera}) {
@@ -63,8 +64,20 @@ export function createSubwayVisit(table,entrance,now,{$,interaction,sim,pay,exit
       else select(row.service);
     },{message:choices.length?'Choose a platform and direction.':'No scheduled departures from this stop.'});
   }
+  function seatHere(){
+    if(transfer || sim.seat || sim.ending || !sim.player.grounded || sim.player.reaction || sim.player.move)return;
+    const frame=j.aboard?carFrame:platformFrame;
+    return boardingSeat(j,sim.player.angle-frame.angle,riders.clear);
+  }
+  function seatAction(){
+    if(sim.seat?.subway)return 'STAND';
+    if(seatHere())return 'SIT';
+  }
   function interact(){
     if(transfer?.walking)return;
+    if(sim.seat?.subway){sim.stand();return;}
+    const seat=seatHere();
+    if(seat){sitOnSubway(sim,j,j.aboard?carFrame:platformFrame,seat);return;}
     if(transfer && j.z>=2){chooseTrain();return;}
     switch(j.action){
       case 'gate':
@@ -108,6 +121,14 @@ export function createSubwayVisit(table,entrance,now,{$,interaction,sim,pay,exit
     }
     const visibleStation=leg && platformFrame===leg.to?leg.station:j.station;
     riders.step(j,visibleStation,dt);
+    if(sim.seat?.subway){
+      const frame=j.aboard?carFrame:platformFrame;
+      const turn=turnBetween(before.frame.angle,frame.angle);
+      if(turn)turnCamera(turn);
+      rideSeated(j,frame,p,sim.seat,dt);
+      lastFloor=frame.y;
+      return lastFloor;
+    }
     const c=Math.cos(before.frame.angle),s=Math.sin(before.frame.angle);
     const dx=(p.velocityX*c-p.velocityZ*s)*dt,dz=(p.velocityX*s+p.velocityZ*c)*dt;
     const beforeX=j.x,beforeZ=j.z;
@@ -186,6 +207,11 @@ export function createSubwayVisit(table,entrance,now,{$,interaction,sim,pay,exit
       exit:j.leaving?'Follow the exit to the street':'Follow the passage to fare control',leave:'Walk through to exit fare control',board:'Walk through the open doors',alight:j.nextPlatform?'Walk through an open door to exit':'Last stop · Walk through an open door to exit',services:'E · Choose train or transfer'};
     if(j.action==='leave' && j.hasRidden && j.station.lines.includes('SIR') && fareStation(j.station))hints.leave='E · Pay exit fare   /   Jump + move · Hop gate';
     if(transfer){prompt.textContent=transfer.walking?'Follow the passage to the '+transfer.service.route.name+' platform':'Transfer to '+transfer.service.route.name+' · Walk to the stairs at the end of this platform';return;}
+    const seat=seatAction();
+    if(seat){
+      prompt.textContent=seat==='SIT'?'E · Sit down':j.aboard && !j.nextPlatform?'Last stop · E to stand':'E · Stand up';
+      return;
+    }
     prompt.textContent=j.onTrack?'Tracks · Climb out at the steps at the platform end':j.notice||hints[j.action]||(j.aboard?'Stay aboard for the next stop':
       j.inside?'Follow the stairs to the platform':'Walk to the fare gates');
   }
@@ -213,7 +239,7 @@ export function createSubwayVisit(table,entrance,now,{$,interaction,sim,pay,exit
     return reach;
   }
   return {
-    journey:j,actors:riders.visible,walk,draw,interact,cameraReach,
+    journey:j,actors:riders.visible,walk,draw,interact,cameraReach,seatAction,
     cabinEye:(yaw,pitch,eye)=>j.aboard?cabinCamera(j,carFrame,yaw,pitch,eye):null,
     get cabin(){return platformFrame.portal.kind!==0?platformFrame.portal:null;},
     get belowStreet(){
@@ -229,6 +255,6 @@ export function createSubwayVisit(table,entrance,now,{$,interaction,sim,pay,exit
       if(!platformFrame.open && j.z>=HALL)return floor+(j.z<2?3.4:3.9);
       return Infinity;
     },
-    dispose(){panel.hidden=true;}
+    dispose(){if(sim.seat?.subway)sim.seat=null;panel.hidden=true;}
   };
 }
