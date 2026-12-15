@@ -1,14 +1,14 @@
 import { dress, KIT, seeded } from './crowd.js';
 import { BUS_DOOR_SECONDS, BUS_FLOOR, BUS_FRONT_DOOR, BUS_REAR_DOOR, BUS_HALF_WIDTH, busClock } from './passenger-bus.js';
+import { BUS_SEATS } from './bus-layout.js';
 import { localPoint, worldPoint, turnBetween } from './subway-space.js';
 
 const AISLE=.02, WALK_PACE=2.15;
 const SEATS=[[.93,3.2],[-.93,1.82],[.93,1.82],[-.93,1.13],[.93,-.25],[.93,-.94],[.93,-2.33],[-.93,-3.02]]
-  .map(([x,z])=>({x,z}));
+  .map(([x,z])=>BUS_SEATS.find(seat=>seat.x===x && seat.z===z));
 const CHAIR_STEP=.469,TURN=.509,LOWER=.772,RISE=.68;
 const ease=t=>t<0?0:t>1?1:t*t*(3-2*t);
 const standX=seat=>Math.sign(seat.x)*CHAIR_STEP;
-const seatHeading=seat=>seat.x>0?-Math.PI/2:Math.PI/2;
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const walkingTime=(from,path)=>path.reduce((sum,p,i)=>sum+distance(p,path[i-1]||from),0)/WALK_PACE;
 
@@ -103,7 +103,7 @@ export function createBusRiders(bus, seed) {
     // World coordinates are unsuitable as a phase for idle breathing.
     const figure={look:person.look,contactActor:person,onTransport:true,
       busTrip:{age:0,remaining:Infinity},phase:person.phase||0,idlePhase:(person.phase||0)%2.43};
-    const chair={seatKind:'chair',seatHeight:.456};
+    const chair={seatKind:seat.seatKind,seatHeight:seat.seatHeight};
     const rider={person,figure,chair,...start,seat,exit,heading:person.heading-frame.angle,sidewalk:point,frame,path,call:bus.index};
     if(late)queue.late=null;
     else {queue.person=null;queue.boarded=(queue.boarded||0)+1;}
@@ -120,7 +120,7 @@ export function createBusRiders(bus, seed) {
     chair.leaving=!!exiting;
     chair.weight=exiting?1-ease((driver.time-rider.rose)/RISE):ease((elapsed-TURN*.86)/LOWER);
     const turn=ease(elapsed/TURN);
-    rider.heading=rider.arrivalHeading+turnBetween(rider.arrivalHeading,seatHeading(seat))*turn;
+    rider.heading=rider.arrivalHeading+turnBetween(rider.arrivalHeading,seat.heading)*turn;
     const step=standX(seat);
     rider.x=step+(seat.x-step)*chair.weight;
     figure.sitting=chair.weight>0;

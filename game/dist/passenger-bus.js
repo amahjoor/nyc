@@ -3,8 +3,10 @@ import { localPoint, worldPoint, turnBetween, clamp } from './subway-space.js';
 import { FARE } from './subway-service.js';
 import { payFor } from './money.js';
 
-export const BUS_AXLES=[-3.76,2.63],BUS_TRACK=[-1.15,1.15];
-export const BUS_HALF_WIDTH=1.28, BUS_HALF_LENGTH=6, BUS_FRONT_DOOR=4, BUS_REAR_DOOR=-1.8, BUS_FLOOR=.36;
+import { BUS_FRONT_DOOR, BUS_REAR_DOOR, BUS_FLOOR } from './bus-layout.js';
+export { BUS_AXLES, BUS_FRONT_DOOR, BUS_REAR_DOOR, BUS_FLOOR } from './bus-layout.js';
+export const BUS_TRACK=[-1.15,1.15];
+export const BUS_HALF_WIDTH=1.28, BUS_HALF_LENGTH=6;
 export const BUS_DOOR_SECONDS=.65;
 const WIDTH=BUS_HALF_WIDTH, FRONT=BUS_FRONT_DOOR, REAR=BUS_REAR_DOOR, DWELL=11, WEEK=7*86400;
 const inDoor=(z,door)=>Math.abs(z-door)<.43;

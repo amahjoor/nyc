@@ -3,12 +3,11 @@ import * as THREE from './vendor/three.module.min.js';
 import {busGraphics} from './bus-graphics.js';
 import {finishBus,localNose,sideDetails,passengerSeat,rearVents,roofEquipment} from './bus-trim.js';
 import {busWheels,wheelTemplate,wheelArch,RADIUS} from './bus-wheels.js';
-import { BUS_AXLES as AXLES } from './passenger-bus.js';
+import { BUS_AXLES as AXLES, BUS_DOOR_RADIUS as halfDoor, BUS_FRONT_DOOR as FRONT, BUS_REAR_DOOR as REAR, BUS_POSTS, BUS_SEATS } from './bus-layout.js';
 import { Parts } from './transport-models.js';
 
 const navy=0x123c72, blue=0x1477b7, yellow=0xffcd49, steel=0x9ba6a9;
 const black=0x17232b, glass=0x446374;
-const halfDoor=.64;
 
 function sideWall(body,windows,side,start,end) {
   const z=(start+end)/2, length=end-start, x=side*1.245;
@@ -99,28 +98,25 @@ function buildLocalBus(){
     // Roof lights and handrails follow the full length without occupying the aisle.
     body.box([side*.7,2.752,0],[.075,.028,10.85],0xf5efd7,null,'lamp');
     body.rod([side*.74,2.34,-5.38],[side*.74,2.34,4.72],.024,steel);
-    for(const z of [-4.92,-2.72,-.86,1.18,3.18]){
+    for(const z of BUS_POSTS){
       body.rod([side*.74,2.34,z],[side*.74,2.77,z],.020,steel);
       body.rod([side*.74,.36,z],[side*.74,2.34,z],.023,steel);
       body.box([side*.74,1.33,z],[.069,.153,.067],yellow);
       body.box([side*.701,1.34,z],[.012,.067,.048],0xc84435);
     }
     for(const z of AXLES)wheelArch(body,side,z);
-    const wallSpans=side<0?[[-5.94,5.781]]:[[-5.94,-1.8-halfDoor],[-1.8+halfDoor,4-halfDoor],[4+halfDoor,5.781]];
+    const wallSpans=side<0?[[-5.94,5.781]]:[[-5.94,REAR-halfDoor],[REAR+halfDoor,FRONT-halfDoor],[FRONT+halfDoor,5.781]];
     for(const [a,b] of wallSpans)sideWall(body,windows,side,a,b);
     body.plate([[-5.91,2.5],[-5.61,2.28],[-5.22,1.58],[-4.66,1.05],[-3.62,.72],[-2.96,.62],
       [-3.58,.83],[-4.52,1.19],[-5.08,1.71],[-5.48,2.44],[-5.82,2.70]],.008,yellow,[side*1.288,0,0]);
-    // Side-facing priority seats leave the entry and the wheelchair bay open.
-    for(const z of [-5.15,-4.44,-3.72,-3.02,-2.33,-1.65,-.94,-.25,.44,1.13,1.82,2.51,3.2]){
-      if(side>0 && Math.abs(z+1.8)<1.03 || AXLES.some(centre=>Math.abs(z-centre)<.5))continue;
-      passengerSeat(body,side,z);
-    }
+    // The geometry is mirrored about X when the shell is mounted.
+    for(const seat of BUS_SEATS)if(side*seat.x<0)passengerSeat(body,side,seat.z);
     body.rod([side*1.12,2.55,5.61],[side*1.47,2.55,5.87],.028,black);
     body.box([side*1.47,2.35,5.86],[.107,.348,.195],black);
     body.box([side*1.47,2.35,5.757],[.091,.311,.021],0x8196a0);
     body.box([side*1.47,2.269,5.745],[.094,.013,.015],black);
   }
-  for(const [name,z] of [['front',4],['rear',-1.8]]){
+  for(const [name,z] of [['front',FRONT],['rear',REAR]]){
     body.box([1.12,.366,z],[.29,.013,1.27],0x68747a);
     body.box([1.26,.377,z],[.035,.012,1.27],yellow);
     for(const s of [-1,1]){

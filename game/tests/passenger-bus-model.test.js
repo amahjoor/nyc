@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from '../dist/vendor/three.module.min.js';
+import { BUS_SEATS, BUS_FLOOR } from '../dist/bus-layout.js';
 import { createPassengerBusModel } from '../dist/passenger-bus-model.js';
 
 function fixture(){
@@ -90,5 +91,26 @@ test('the route, destination and requested stop change on the right signs withou
   assert.deepEqual(labels.slice(n+2),['5302','B 5302']);
   const front=model.root.getObjectByName('Front destination'),side=model.root.getObjectByName('Curbside destination');
   assert.equal(front.material,side.material);
+  model.dispose();
+});
+
+test('each seat has a real cushion and space to stand, lean and use a phone between posts',()=>{
+  const {model}=fixture(),ray=new THREE.Raycaster();
+  assert.equal(BUS_SEATS.length,18);
+  model.update({door:1});
+  model.root.updateMatrixWorld(true);
+  const down=new THREE.Vector3(0,-1,0);
+  for(const {x,z,seatHeight} of BUS_SEATS){
+    const side=Math.sign(x),height=BUS_FLOOR+seatHeight;
+    ray.set(new THREE.Vector3(x,height+.28,z),down);
+    const cushion=ray.intersectObject(model.root,true)[0];
+    assert.ok(Math.abs(cushion.point.y-height)<.016,'cushion at '+x+' '+z);
+    const across=new THREE.Vector3(side,0,0);
+    for(const dy of [.33,.53,.76])for(const offset of [-.234,0,.234]){
+      ray.set(new THREE.Vector3(side*.32,height+dy,z+offset),across);
+      const nearest=ray.intersectObject(model.root,true)[0];
+      assert.ok(!nearest || nearest.distance>.68,'space at '+[x,z+offset,height+dy]);
+    }
+  }
   model.dispose();
 });
