@@ -14,6 +14,7 @@ import { commitVelocity, resetVehicleDynamics, stepVehicleDynamics, stopVehicleR
 import { startKick, tryVault, beginEntry, stepMove, fireGun, reloadGun, toggleGun, carTop, carUnder } from './player-moves.js';
 import { planJunction, junctionArms, vehicleAspect } from './signal-plan.js';
 import { laneLayout } from './lanes.js';
+import { fitTrafficLanes, fittedOffset } from './traffic-lanes.js';
 import { StreetObjects } from './street-objects.js';
 import { steerHiredCab } from './ride-driving.js';
 import { linkApproaches,junctionSpeed,distanceToEnd } from './traffic-junction.js';
@@ -227,7 +228,7 @@ function buildRoadGraph(roads) {
   const addEdge = (from, to, road, oneWay) => {
     const length = distance(from, to);
     if (from === to || length < 0.4) return;
-    const edge = { id: edges.length, from, to, road, length, angle: Math.atan2(to.x - from.x, to.z - from.z) };
+    const edge = { id: edges.length, from, to, road, oneWay, length, angle: Math.atan2(to.x - from.x, to.z - from.z) };
     edge.lane = clamp(finite(road.width, 10) * 0.19, 0.65, 2.5);
     // An ordinary street wide enough for it carries traffic in the lanes it
     // is painted with (lanes.js); every other keeps to the single file above.
@@ -1351,13 +1352,29 @@ export class Simulation {
     return this._resolvePosition(x, z, radius);
   }
 
+  fitRoads(surfaceAt,revision) {
+    fitTrafficLanes(this.cars,surfaceAt,revision);
+  }
+
   _lanePoint(edge, fraction, lane = 0) {
     // Heading zero faces +Z; the driver's right is -X, not +X. Both road
     // directions therefore occupy their own right-hand lane in NYC traffic.
     // A street with several lanes has them where they are painted: lane 0
     // the right-hand one of a one-way street, or the one beside the centreline.
-    const offset = edge.lanes > 1 ? edge.first + edge.step * Math.min(lane, edge.lanes - 1) : edge.lane;
+    const offset = fittedOffset(edge,fraction,lane);
     return { x: edge.from.x + (edge.to.x - edge.from.x) * fraction - Math.cos(edge.angle) * offset, z: edge.from.z + (edge.to.z - edge.from.z) * fraction + Math.sin(edge.angle) * offset };
+  }
+
+  // Keep distance along the road independent of a local kerb adjustment.
+  // In particular, release a completed merge against the lane here, not
+  // against the straight chord between its two junctions.
+  _laneProjection(edge,lane,car) {
+    const {from,to,angle}=edge;
+    const p=closestOnSegment(car.x,car.z,from.x,from.z,to.x,to.z);
+    const offset=fittedOffset(edge,p.t,lane);
+    p.x-=Math.cos(angle)*offset;
+    p.z+=Math.sin(angle)*offset;
+    return p;
   }
 
   /** The lane a car in `lane` of `edge` takes on going into `next`. */
@@ -3128,8 +3145,8 @@ export class Simulation {
     car.siren = car.type === 'police' && this.police.responding(car);
     car._wait = Math.max(0, car._wait - dt);
     let edge = car._edge, lane = car._lane || 0;
-    let start = this._lanePoint(edge, 0, lane), end = this._lanePoint(edge, 1, lane);
-    let projection = closestOnSegment(car.x, car.z, start.x, start.z, end.x, end.z);
+    let end = this._lanePoint(edge, 1, lane);
+    let projection = this._laneProjection(edge,lane,car);
     if (!car.hired && this._atBoundary(edge.to) && distance(car,end)<7 && this._recycleTraffic(car)) return;
     // Pick the exit on approach so the signal and entry speed match the
     // turn the driver actually takes. Hired cars already have a booked route.
@@ -3155,14 +3172,25 @@ export class Simulation {
         lane = car._lane = this._laneOnto(edge, next, lane);
         edge = car._edge = next;
         terminal=car.hired?!car._route.length:!edge.to.edges.length;
-        start = this._lanePoint(edge, 0, lane); end = this._lanePoint(edge, 1, lane);
-        projection = closestOnSegment(car.x, car.z, start.x, start.z, end.x, end.z);
+        end = this._lanePoint(edge, 1, lane);
+        projection = this._laneProjection(edge,lane,car);
       }
     }
     if (car._merge?.edge !== edge || car.siren) car._merge = null;
     const lookAhead=guided?Math.max(3.09,2.26+Math.abs(car.speed)*.303):Math.max(3.5,Math.abs(car.speed)*.7);
     const target=this._lanePoint(edge,clamp(projection.t+lookAhead/edge.length,0,1),lane);
-    if(arc && (arc!==preview?.arc || station+lookAhead>0))cornerTarget(arc,station+lookAhead,target);
+    if(arc && (arc!==preview?.arc || station+lookAhead>0)){
+      // On an unmodified street the turn's tangents are the lane.
+      // Where the kerb curves, blend onto each tangent only at the junction.
+      const at=station+lookAhead, gap=Math.max(-at,at-arc.length);
+      if(!edge.kerbFit || gap<=0)cornerTarget(arc,at,target);
+      else if(gap<5){
+        const x=target.x,z=target.z,t=gap/5,weight=t*t*(3-2*t);
+        cornerTarget(arc,at,target);
+        target.x+=(x-target.x)*weight;
+        target.z+=(z-target.z)*weight;
+      }
+    }
     let parkingSpeed=Infinity;
     const errand=car.errand;
     if (errand?.phase==='approach') {

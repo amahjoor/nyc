@@ -4093,6 +4093,7 @@ function frame(now) {
   // During the flight prepareAt owns the destination cells. Selecting
   // the departing block again here would cancel the new curb survey.
   if(!traveling)streetscape?.update(sim.player,{overview:cityView||!started||aloft});
+  if(started&&!traveling&&!cityView&&!aloft&&streetscape)sim.fitRoads(streetscape.surfaceAt,laneSurfaceRevision);
   bikeLanes?.update(sim.player,started&&!cityView&&!aloft,landscapeRevision+laneSurfaceRevision);
   roadPilot?.setLocalOrthophoto(ground.localOrthophoto);
   if(started&&!cityView&&roadPilotIndex&&!roadPilot&&!roadPilotLoading&&Date.now()>=roadPilotRetryAt&&nearRoadPilot(sim.player,600))ensureRoadPilot().catch(()=>{});
