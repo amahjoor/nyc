@@ -4139,8 +4139,8 @@ function frame(now) {
   // entire render. Keep their layouts and physics current, then rebuild
   // the draw lists with the new lens as soon as an opening is visible.
   if(!enclosed){
-    parkedCars?.submit(streetCamera,hiddenByBlock);
-    distantTraffic?.submit(streetCamera,hiddenByBlock);
+    parkedCars?.submit(streetCamera,hiddenByBlock,gfx.state?.keyDirection);
+    distantTraffic?.submit(streetCamera,hiddenByBlock,gfx.state?.keyDirection);
   }
   if(playerBody?.clearChaseView){
     const walker=sim.player;

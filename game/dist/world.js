@@ -15,6 +15,7 @@ import * as THREE from './vendor/three.module.min.js';
 import { plateFor } from './license-plates.js';
 import { createPlateBatch, createPlateMesh, setPlateGlow } from './vehicle-plates.js';
 import { effectiveHeadlights, rearLights } from './vehicle-lights.js';
+import { streetFrustum } from './street-instances.js';
 import { streetShadows } from './street-shadows.js';
 import { finishTyres, finishAlloy } from './vehicle-finish.js';
 
@@ -529,7 +530,7 @@ function createCarSet({ name, label, capacity, lit, select, library }) {
   const FIELDS = 14, seen = new Float64Array(capacity * FIELDS), pose = new Float64Array(FIELDS);
   const matrix = new THREE.Matrix4(), interiorMatrix = new THREE.Matrix4(), position = new THREE.Vector3(), quaternion = new THREE.Quaternion(), euler = new THREE.Euler(0, 0, 0, 'YXZ'), one = new THREE.Vector3(1, 1, 1), color = new THREE.Color();
   const visibleCars = [], ids = [], looks = [], colors = [], worn = [], shod = [], wheelScale = new THREE.Vector3();
-  const sight=new THREE.Frustum(), clip=new THREE.Matrix4(), bounds=new THREE.Sphere();
+  const sight=streetFrustum();
   const culled=new Uint8Array(capacity);
   let dirty=false;
   let count = -1;
@@ -590,16 +591,17 @@ function createCarSet({ name, label, capacity, lit, select, library }) {
     },
     // The player and the cabin occupants need their poses before the
     // camera is placed. Cull only the draw, after the final pose is known.
-    // Leave a margin for nearby shadows, reflections and the longest vans.
-    submit(camera=null,hiddenByBlock=null) {
-      if(camera)sight.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+    // Keep 4.5 m for the longest van plus the shared reflection margin.
+    // Reserve the remaining 5.5 m of the old 14 m envelope only on planes
+    // a shadow can reach. Preserve the full margin without a sun vector.
+    submit(camera=null,hiddenByBlock=null,light=null) {
+      const height=light?3.25:5.5;
+      sight.look(camera,light,5.5/height);
       let skipped=0;
       for(let i=0;i<count;i++){
         const j=i*FIELDS;
-        bounds.center.set(seen[j],seen[j+1]+1,seen[j+2]);
-        bounds.radius=14;
-        const hidden=camera && (!sight.intersectsSphere(bounds) ||
-          hiddenByBlock?.(seen[j],seen[j+1]+1,seen[j+2],4.5)) ? 1:0;
+        position.set(seen[j],seen[j+1]+1,seen[j+2]);
+        const hidden=sight.visible(position,4.5,height,hiddenByBlock)?0:1;
         if(culled[i]!==hidden){dirty=true;culled[i]=hidden;}
         skipped+=hidden;
       }

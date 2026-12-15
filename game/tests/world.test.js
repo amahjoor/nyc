@@ -29,6 +29,36 @@ test('a camera turn reuses parked models and submits the wheels and plates on th
   } finally { lot.dispose(); }
 });
 
+test('parked and distant vans leave the picture together with their shadows',()=>{
+  const camera=new THREE.PerspectiveCamera(54,1,.05,240);
+  camera.updateMatrixWorld();
+  const cars=[-28,11,18].map((z,i)=>({id:'kerb-'+i,type:'van',shape:'van',_kerb:true,
+    x:0,y:0,z,angle:0,color:'#ce8f63',wheelHeights:[0,0,0,0]}));
+  for(const build of [createParkedCars,createDistantTraffic]){
+    const lot=build({capacity:6});
+    const hidden=(light,blocked=null)=>{
+      lot.submit(camera,blocked,light);
+      return lot.group.userData.culledCount;
+    };
+    try{
+      lot.update(cars,null,camera.position,true);
+      assert.equal(hidden(null),1);
+      assert.equal(hidden([0,1,0]),2);
+      assert.equal(hidden([0,.07,-.997]),2);
+      assert.equal(hidden([0,.07,.997]),1);
+      assert.equal(hidden([0,.07,.997],(x,y,z,r)=>z<0 && r===4.5),2);
+      camera.rotation.y=Math.PI;camera.updateMatrixWorld();
+      assert.equal(hidden([0,1,0]),1);
+      assert.equal(hidden([0,.05,-.999]),1,'a long shadow never expands the previous range');
+      lot.submit(null,null,[0,1,0]);
+      assert.equal(lot.group.userData.culledCount,0);
+      assert.equal(lot.count,3);
+    }finally{
+      lot.dispose();camera.rotation.y=0;camera.updateMatrixWorld();
+    }
+  }
+});
+
 // Geometry can be validated without a GPU. The canvas stand-in only supports
 // procedural texture painting; these checks do not replace browser visual QA.
 const canvasDocument = {

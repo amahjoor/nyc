@@ -116,3 +116,32 @@ test('lamp light and street physics survive unrelated reordering of lenses and p
   assert.equal(group.getObjectByName('Street tree trunks').count,2);
   life.dispose();
 });
+
+test('limiting an offscreen vehicle never clips an in-frame chassis or its nearby shadow',()=>{
+  const lens=new THREE.PerspectiveCamera(57,1.6,.05,216);
+  const test=streetFrustum(),body=new THREE.Vector3(),point=new THREE.Vector3();
+  let samples=0;
+  for(const angle of [0,-.945,1.17,3.18]){
+    lens.rotation.set(-.17,angle,.034,'YXZ');
+    lens.position.set(17,2,-4);lens.updateMatrixWorld();
+    const shot=new THREE.Frustum().setFromProjectionMatrix(
+      new THREE.Matrix4().multiplyMatrices(lens.projectionMatrix,lens.matrixWorldInverse));
+    for(const light of [[0,1,0],[.68,.34,-.65],[-.31,.4,.862],[-.12,.1,.982]]){
+      const h=3.25;
+      test.look(lens,light,5.5/h);
+      for(let i=0;i<1536;i++){
+        const a=2.4*i,d=2+(i%97)*.62;
+        body.set(lens.position.x+d*Math.sin(a),1,lens.position.z+d*Math.cos(a));
+        const visible=test.visible(body,4.5,h);
+        for(const edge of [-3,0,3])for(const drop of [0,Math.min(h,9*light[1])]){
+          point.copy(body);
+          point.x+=edge*Math.sin(i)-drop*light[0]/light[1];
+          point.z+=edge*Math.cos(i)-drop*light[2]/light[1];
+          point.y+=drop?-.94:.76;
+          if(shot.containsPoint(point)){assert.ok(visible);samples++;}
+        }
+      }
+    }
+  }
+  assert.ok(samples>30000);
+});

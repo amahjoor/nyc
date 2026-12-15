@@ -51,7 +51,7 @@ export function streetFrustum() {
   const clip=new Matrix4(),frustum=new Frustum(),matrix=new Matrix4(),sphere=new Sphere();
   const reach=new Float32Array(6);
   let active=false;
-  function look(camera,light) {
+  function look(camera,light,maxSlope=Infinity) {
     active=!!camera;
     if(!active)return;
     frustum.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
@@ -59,7 +59,9 @@ export function streetFrustum() {
     // objects if they can cast a shadow into the image.
     for(let i=0;i<6;i++){
       const n=frustum.planes[i].normal;
-      reach[i]=light?Math.max(0,-(light[0]*n.x+light[1]*n.y+light[2]*n.z)/Math.max(.001,light[1])):1;
+      if(!light){reach[i]=1;continue;}
+      const toward=-(light[0]*n.x+light[1]*n.y+light[2]*n.z);
+      reach[i]=Math.min(maxSlope,Math.max(0,toward/Math.max(.001,light[1])));
     }
   }
   function inside(mesh,slot,height,hidden) {
