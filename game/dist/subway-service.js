@@ -59,7 +59,8 @@ export const clockTime=seconds=>{
 };
 
 // Local station coordinates share the floor, edge and doors drawn by the view.
-export const PLATFORM_EDGE=-3.5, GATE_Z=-6.5;
+export const PLATFORM_EDGE=-3.5, GATE_Z=-6.5, GATE_CONTACT=.35;
+const laneHalf=z=>clamp(.175+.76*(Math.abs(z-GATE_Z)-.88),.175,1.4);
 export const WAITING_RIDERS=[[-1.15,8.6],[.9,17.4],[-1.6,23.1],[1.25,31.4],[-.55,37.5]];
 export const DOORS=CAR_CENTRES.flatMap(z=>[-6,0,6].map(offset=>z+offset));
 export const TRACK_FLOOR=-1.18, CAR_HALF_LENGTH=9.9;
@@ -101,15 +102,15 @@ export function createSubwayJourney(table,entrance,now) {
       this.phase='waiting';this.remaining=Math.max(0,(service.time-this.now)/12);
       return true;
     },
-    enterPaidArea(){
+    enterPaidArea(z=GATE_Z+.7){
       if(this.inside)return;
-      this.inside=true;this.leaving=false;this.z=GATE_Z+.7;this.notice='';
+      this.inside=true;this.leaving=false;this.z=z;this.entryPaid=false;this.notice='';
       this.select(this.options().find(s=>s.pattern.stops[s.index]===this.stop));
     },
     get onTrack(){return !this.aboard && this.z>=2 && this.x<PLATFORM_EDGE;},
     get atDoor(){return doorAt(this.z) && this.x<PLATFORM_EDGE+1.5 && !this.onTrack;},
     get doorsOpen(){return this.phase==='dwell' && this.duration-this.remaining>=.7 && this.remaining>.7;},
-    walk(dx,dz,feet=0){
+    walk(dx,dz,feet=0,overGate=false){
       const open=this.doorsOpen && doorAt(this.z);
       if(this.aboard){
         const centre=CAR_CENTRES.reduce((a,b)=>Math.abs(b-this.z)<Math.abs(a-this.z)?b:a);
@@ -138,11 +139,50 @@ export function createSubwayJourney(table,entrance,now) {
         if(!open)nextX=Math.max(PLATFORM_EDGE+.19,nextX);
       }
       if(this.onTrack && dx>0 && feet<-.22 && this.z<38.4)nextX=Math.min(nextX,PLATFORM_EDGE-.05);
-      if(clear(nextX,this.z))this.x=nextX;
-      const min=this.z>=2 && Math.abs(this.x)>1.4 ? 2 : this.inside ? GATE_Z+.35 : -26;
-      const nextZ=clamp(this.z+dz,min,this.inside?40:GATE_Z-.35);
-      if(clear(this.x,nextZ))this.z=nextZ;
+      const blocked=this.z>=2 && Math.abs(this.x)>1.4;
+      let nextZ=clamp(this.z+dz,blocked?2:-26,40);
+      if(Math.min(this.z,nextZ)<=GATE_Z+2.6 && Math.max(this.z,nextZ)>=GATE_Z-2.6 && fareStation(this.station)){
+        // The entrance narrows to the gap between the two cabinets. Slide
+        // along the edge of the lane without gaining speed or snapping across.
+        const entering=!this.inside;
+        const dir=entering?1:-1;
+        const locked=entering?!this.entryPaid:this.exitFare;
+        if(locked && dir*dz>0 && !overGate){
+          const stop=GATE_Z-GATE_CONTACT*dir;
+          nextZ=entering?Math.min(nextZ,Math.max(stop,this.z)):Math.max(nextZ,Math.min(stop,this.z));
+        }
+        const room=laneHalf(this.z);
+        let x=clamp(this.x+dx,-room,room);
+        const half=laneHalf(nextZ);
+        if(Math.abs(x)>half){
+          x=clamp(x,-half,half);
+          const scale=Math.min(1,Math.hypot(dx,dz)/Math.hypot(x-this.x,nextZ-this.z));
+          x=this.x+(x-this.x)*scale;
+          nextZ=this.z+(nextZ-this.z)*scale;
+        }
+        if(clear(x,this.z))this.x=x;
+        if(Math.abs(this.x)>laneHalf(nextZ)+1e-6)return;
+        if(overGate && dir*dz>0 && Math.abs(nextZ-GATE_Z)<=GATE_CONTACT)this.hopping=true;
+      }else if(clear(nextX,this.z))this.x=nextX;
+      if(!clear(this.x,nextZ) || this.z===nextZ)return;
+      this.z=nextZ;
+      if(this.hopping && Math.abs(this.z-GATE_Z)>GATE_CONTACT)this.hopping=false;
+      // Count a walking pass at the spindle. During a vault the leading foot
+      // reaches the bar ahead of the hips, even with a very short run-up.
+      const reach=overGate && this.hopping?.16:0;
+      if(!this.inside && dz>0 && this.z>=GATE_Z-reach){
+        const hop=!this.entryPaid && fareStation(this.station);
+        this.enterPaidArea(this.z);
+        return hop;
+      }
+      if(this.inside && dz<0 && this.z<GATE_Z+reach){
+        const hop=this.exitFare;
+        this.hasRidden=false;this.inside=false;this.leaving=true;this.service=null;this.phase='station';
+        this.notice='';
+        return hop;
+      }
     },
+    get exitFare(){return !!this.hasRidden && this.station.lines.includes('SIR') && fareStation(this.station);},
     get action(){
       if(this.aboard)return this.doorsOpen?'alight':null;
       if(!this.inside)return this.z<-10.9?'exit':this.z>=GATE_Z-2.4?'gate':null;
@@ -150,10 +190,6 @@ export function createSubwayJourney(table,entrance,now) {
       if(this.z<2 || this.onTrack)return null;
       if(this.doorsOpen && this.atDoor)return 'board';
       return 'services';
-    },
-    leavePaidArea(){
-      this.inside=false;this.leaving=true;this.service=null;this.phase='station';this.z=GATE_Z-.8;
-      this.notice='';
     },
     waitForTrain(){
       if(this.phase!=='waiting' || this.remaining<=4)return;

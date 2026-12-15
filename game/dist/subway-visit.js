@@ -85,7 +85,7 @@ export function createSubwayVisit(table,entrance,now,{$,interaction,sim,pay,exit
         if(!j.entryPaid && fareStation(j.station))fare(()=>{j.entryPaid=true;});
         break;
       case 'leave':
-        if(j.hasRidden && j.station.lines.includes('SIR') && fareStation(j.station))fare(()=>{j.hasRidden=false;});
+        if(j.exitFare)fare(()=>{j.hasRidden=false;});
         break;
       case 'services':chooseTrain();break;
     }
@@ -133,18 +133,9 @@ export function createSubwayVisit(table,entrance,now,{$,interaction,sim,pay,exit
     const c=Math.cos(before.frame.angle),s=Math.sin(before.frame.angle);
     const dx=(p.velocityX*c-p.velocityZ*s)*dt,dz=(p.velocityX*s+p.velocityZ*c)*dt;
     const beforeX=j.x,beforeZ=j.z;
-    const paidExit=j.hasRidden && j.station.lines.includes('SIR') && fareStation(j.station);
     const gateFloor=platformFrame.y+localFloor(GATE_Z,!platformFrame.belowGrade);
-    const jumpingGate=!p.grounded && p.y-gateFloor>.76;
-    if(!j.aboard && (!fareStation(j.station)||Math.abs(j.x)<.78) && Math.abs(j.z-GATE_Z)<.36+Math.abs(dz)){
-      if(!j.inside && dz>0 && (j.entryPaid||!fareStation(j.station)||jumpingGate)){
-        if(!j.entryPaid && fareStation(j.station))sim.offence('fare',{x:p.x,y:p.y,z:p.z});
-        j.entryPaid=false;j.enterPaidArea();
-      }else if(j.inside && dz<0 && (!paidExit||jumpingGate)){
-        if(paidExit)sim.offence('fare',{x:p.x,y:p.y,z:p.z});
-        j.hasRidden=false;j.leavePaidArea();
-      }
-    }
+    // Keep a jump that already cleared the leading arm through its descent.
+    const jumpingGate=!p.grounded && (j.hopping || p.y-gateFloor>.76);
     const portal=platformFrame.portal;
     if(!j.inside && portal.kind!==0 && j.z<JOIN){
       if(lift===1 && dz<0 && j.z<JOIN-.5)liftTarget=0;
@@ -164,7 +155,8 @@ export function createSubwayVisit(table,entrance,now,{$,interaction,sim,pay,exit
       }
     }else{
       const onLink=!j.aboard && j.z>=JOIN && j.z<HALL;
-      j.walk(dx,onLink?dz*(HALL-JOIN)/access.length:dz,p.y-platformFrame.y);
+      const hopped=j.walk(dx,onLink?dz*(HALL-JOIN)/access.length:dz,p.y-platformFrame.y,jumpingGate);
+      if(hopped)sim.offence('fare',{x:p.x,y:p.y,z:p.z});
       if(transfer && beforeZ>=2 && j.z<2){
         transfer.walking=true;transfer.d=0;j.x=-j.x;j.z=2;
       }
@@ -206,7 +198,7 @@ export function createSubwayVisit(table,entrance,now,{$,interaction,sim,pay,exit
     detail.textContent=state;
     const hints={gate:j.entryPaid?'Fare paid · Walk through':fareStation(j.station)?'E · Pay fare   /   Jump + move · Hop gate':'Walk through to the platform',
       exit:j.leaving?'Follow the exit to the street':'Follow the passage to fare control',leave:'Walk through to exit fare control',board:'Walk through the open doors',alight:j.nextPlatform?'Walk through an open door to exit':'Last stop · Walk through an open door to exit',services:'E · Choose train or transfer'};
-    if(j.action==='leave' && j.hasRidden && j.station.lines.includes('SIR') && fareStation(j.station))hints.leave='E · Pay exit fare   /   Jump + move · Hop gate';
+    if(j.action==='leave' && j.exitFare)hints.leave='E · Pay exit fare   /   Jump + move · Hop gate';
     if(transfer){prompt.textContent=transfer.walking?'Follow the passage to the '+transfer.service.route.name+' platform':'Transfer to '+transfer.service.route.name+' · Walk to the stairs at the end of this platform';return;}
     const seat=seatAction();
     if(seat){
