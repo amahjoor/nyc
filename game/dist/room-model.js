@@ -52,8 +52,16 @@ export function roomModel(room,y,sheet=room.finish?.sheet) {
   const positions=[], colors=[], tiles=[], ink=[], indices=[], tone=new THREE.Color();
   const right=room.tx*room.nz-room.tz*room.nx>0?1:-1;
   const swatches=new Map();
+  // A mechanical assembly must keep its right angles on skewed lots.
+  // Carry the centre with the wall but leave its internal basis orthogonal.
+  let pivot;
+  function rigid(b,build){
+    const outer=pivot;
+    pivot=b;
+    try{return build();}finally{pivot=outer;}
+  }
   function vertex(point,color,tile,print=-1,u=0,v=0) {
-    const [a,b,h]=point, [x,z]=roomPoint(room,a,b);
+    const [a,b,h]=point, [x,z]=roomPoint(room,pivot===undefined?a:a-(room.skew||0)*(b-pivot),b);
     positions.push(x,y+h,z);
     let rgb=swatches.get(color);
     if(!rgb) {
@@ -176,7 +184,7 @@ export function roomModel(room,y,sheet=room.finish?.sheet) {
     const geometry=buildGeometry();
     return roomSurface(room,y,geometry,mask,crystal,sheet);
   }
-  return {right,mark:()=>positions.length,indexMark:()=>indices.length,indexed,quad,picture,box,skin,rounded,lathe,rod,buildGeometry,mesh};
+  return {right,rigid,mark:()=>positions.length,indexMark:()=>indices.length,indexed,quad,picture,box,skin,rounded,lathe,rod,buildGeometry,mesh};
 }
 
 // A workshop can prepare geometry before the window material and the

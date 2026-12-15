@@ -59,8 +59,8 @@ function hinged(along, axis) {
 
 // Both the close player and street actors use these landmarks once they
 // leave the worker. Keep this list shared as new contacts are fitted.
-export function plainRig({bones,gait,drape,world,bind,scale,stride,spread,factor,lift,height,soleHeight,shoeRoll,lips,armSpace}){
-  return {bones,gait,drape,world,bind,scale,stride,spread,factor,lift,height,soleHeight,shoeRoll,lips,armSpace};
+export function plainRig({bones,gait,drape,world,bind,tips,scale,stride,spread,factor,lift,height,soleHeight,shoeRoll,lips,armSpace}){
+  return {bones,gait,drape,world,bind,tips,scale,stride,spread,factor,lift,height,soleHeight,shoeRoll,lips,armSpace};
 }
 
 /** Years to MakeHuman's four ages, each from 0 to 1. Nobody here is younger than ten. */
@@ -182,7 +182,7 @@ export function createHuman(meta, bodyBin, partsBin, motion, fetchBin = null) {
   function rigFor(P, design) {
     const J = name => place(P, name), at = new Map(motion.bones.map(bone => [bone.name, J(bone.name)]));
     // For each limb bone: its frame as it lies in the movements' rest, and as it lies in this body.
-    const turn = new Map();
+    const turn = new Map(), tips={};
     const set = (name, restFrame, bodyFrame) => turn.set(name, qmul(bodyFrame, qinv(restFrame)));
     for (const s of ['l', 'r']) {
       const n = stem => stem + '_' + s, r = stem => restAt(n(stem)), b = stem => at.get(n(stem));
@@ -196,6 +196,7 @@ export function createHuman(meta, bodyBin, partsBin, motion, fetchBin = null) {
       set(n('hand'), frame(sub(r('middle_01'), r('hand')), restAcross), frame(sub(b('middle_01'), b('hand')), across));
       for (const finger of ['thumb', 'index', 'middle', 'ring', 'pinky']) {
         const tip = J(`${finger}_tip_${s}`), joints = [b(finger + '_01'), b(finger + '_02'), b(finger + '_03'), tip], rests = [r(finger + '_01'), r(finger + '_02'), r(finger + '_03')];
+        tips[n(finger)]=Math.hypot(...sub(tip,joints[2]));
         for (let k = 0; k < 3; k++) {
           // The last joint of a finger has nothing after it at rest: it lies the way the one before it does.
           const restAlong = k < 2 ? sub(rests[k + 1], rests[k]) : sub(rests[2], rests[1]);
@@ -224,7 +225,7 @@ export function createHuman(meta, bodyBin, partsBin, motion, fetchBin = null) {
     const world = restWorld(bones), reference = rest[pelvis].p[1];
     const heavy = Math.max(0, design.weight ?? 0), strong = Math.max(0, design.muscle ?? 0);
     return {
-      bones, world, bind, index: boneIndex, scale: world[pelvis].p[1] / reference, stride: world[pelvis].p[1] / reference,
+      bones, world, bind, tips, index: boneIndex, scale: world[pelvis].p[1] / reference, stride: world[pelvis].p[1] / reference,
       spread: heavy * .26 + strong * .1, factor: {}, lift: .2,
       at: name => world[boneIndex.get(name)].p,
     };

@@ -467,7 +467,7 @@ export function fitDetails(detail,stock,room,y,mask){
   if(servings.length)detail.bySlice=caseOrders(room,y,servings,furniture);
   if(turns.length){
     if(room.finish?.recital){
-      detail.recital=pianoClock(furniture,turns[0]);
+      detail.recital=pianoClock(room,furniture,turns[0]);
       detail.spin=detail.recital.step;
     }else if(room.finish?.department)detail.spin=displayMotion(room,turns,furniture);
     else if(room.finish?.care)detail.spin=laundryMotion(room,y,turns,furniture);

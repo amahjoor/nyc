@@ -187,8 +187,8 @@ export function venueFixture(m,t,h,crystal,turns){
       // Leave the till and the counter itself in their normal draws.
       ticketBooth(f,fixtureFrame(crystal,t),t,h);
       return false;
-    case 'pianoBench':pianoBench(f);break;
-    case 'grandPiano':grandPiano(m,f,turns);break;
+    case 'pianoBench':m.rigid(t.b,()=>pianoBench(f));break;
+    case 'grandPiano':m.rigid(t.b,()=>grandPiano(m,f,turns));break;
     case 'programmes':programme(f,t,h);break;
     case 'popcorn':concessions(f,fixtureFrame(crystal,t),t,h);break;
     case 'stage':case 'screenWall':proscenium(m,f,t,h);break;

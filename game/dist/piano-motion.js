@@ -1,49 +1,43 @@
 import {Vector3,Matrix4} from './vendor/three.module.min.js';
-import {qaxis,qinv,qmul,qrot,qslerp} from './body.js';
-import {fingerPose} from './hand-poses.js';
 import {limbFit} from './limb-fit.js';
-import {note,TRAVEL} from './piano-keys.js';
+import {turn} from './standing-reach.js';
+import {handFrame,recital,ease} from './recital.js';
+import {playHand} from './piano-fingers.js';
 
 const X=[1,0,0],Y=[0,1,0],Z=[0,0,1];
-// Height from each distal joint to the pad in the playing pose.
-const height={index:.0249,middle:.0223,ring:.0242};
-const mul=(...parts)=>parts.reduce(qmul);
 
-// Follow the keyboard in world space. The hand position is solved from
-// the playing finger on this body, with the other fingers curled clear.
+function centre(groups,time){
+  const {from,to,motion}=handFrame(groups,time);
+  const x=g=>g.notes.reduce((sum,n)=>sum+n.k.x,0)/g.notes.length;
+  return x(from)*(1-motion)+x(to)*motion;
+}
+
+// The gaze anticipates a leap and the torso follows the phrase. Keep the
+// elbows free, solving the wrists in the keyboard frame after leaning.
 export function fitPianist(rig,pose,work,matrix){
-  const chain=limbFit(rig,pose),inverse=new Matrix4().copy(matrix).invert();
-  const t=work.playhead.time,beat=t*Math.PI/.615;
-  const sway=Math.sin(beat*.5),nod=Math.sin(beat*2);
-  function pitch(bone,axis,radians){
-    const i=rig.index.get(bone),p=chain.frame(rig.bones[i].parent).q;
-    pose.q[i]=mul(qinv(p),qaxis(axis,radians),p,pose.q[i]);
-  }
-  pitch('spine_01',X,.086+.024*sway);
-  pitch('spine_03',X,.068+.033*Math.sin(beat-.44));
-  pitch('spine_03',Z,.047*sway);
-  pitch('Head',X,.333+.04*nod);
-  pitch('Head',Y,-.09+.118*Math.sin(beat*.25));
-  const size=rig.stride*new Vector3().setFromMatrixScale(matrix).y;
-  for(const side of ['l','r']){
-    const left=side==='l',sign=left?1:-1;
-    const {x,down,lift,motion,finger,next}=note(t,left);
-    const index=rig.index.get('hand_'+side),forearm=rig.index.get('lowerarm_'+side);
-    const rotation=mul(qaxis(Y,x*.481),qaxis(X,.293+.642*lift),qaxis(Y,-sign*Math.PI/2),rig.world[index].q);
-    const start=fingerPose(rig,'piano_'+finger,side),finish=fingerPose(rig,'piano_'+next,side);
-    for(let k=0;k<start.length;k++){
-      const [i,q]=start[k];
-      pose.q[i]=motion?qslerp(q,finish[k][1],motion):q.slice();
-    }
-    const wrist=chain.frame(index),pad=digit=>chain.frame(rig.index.get(digit+'_03_'+side)).p;
-    const aim=pad(finger);
-    if(motion)aim.lerp(pad(next),motion);
-    const tip=qrot(qinv(wrist.q),aim.sub(wrist.p).toArray());
-    const h=height[finger]+(height[next]-height[finger])*motion;
-    const goal=new Vector3(work.x+x*work.dx,work.y+h*size+lift-TRAVEL*down,work.z+x*work.dz);
-    const target=goal.applyMatrix4(inverse).sub(new Vector3(...qrot(rotation,tip)));
-    chain.solve(rig.index.get('upperarm_'+side),forearm,index,target,rotation,new Vector3(sign*1.08,-.34,-.235));
-    chain.pronate(forearm,index,.786);
-    pitch('thumb_01_'+side,X,-.51);
+  const {time:t,index}=work.playhead,song=recital(index);
+  const chain=limbFit(rig,pose);
+  const scale=new Vector3().setFromMatrixScale(matrix);
+  const origin=new Vector3(work.x,work.y,work.z).applyMatrix4(new Matrix4().copy(matrix).invert());
+  const beat=t*Math.PI/(index===0?.837:1.012);
+  const sway=Math.sin(beat*.5),breath=Math.sin(beat*2);
+  const left=handFrame(song.left,t),right=handFrame(song.right,t);
+  const a=playHand(rig,pose,left,scale.y,t),b=playHand(rig,pose,right,scale.y,t);
+  const imminent=centre(song.right,t+.168)*.647+centre(song.left,t+.168)*.353;
+  const reach=Math.min(1,Math.max(-1,(a.wrist.x+b.wrist.x)*1.21+imminent*.45));
+  const down=.119+.026*sway+.184*Math.abs(reach);
+  const pitch=(bone,axis,value)=>turn(rig,pose,chain,bone,axis,value);
+  pitch('spine_01',X,down*.61);
+  pitch('spine_03',X,down*.39+.029*Math.sin(beat-.44));
+  pitch('spine_01',Z,-.319*reach+.030*sway);
+  pitch('spine_03',Y,.29*imminent);
+  pitch('Head',X,.339+.037*breath-.042*ease((t-song.duration)/.76));
+  pitch('Head',Y,imminent*.905);
+  for(const leftSide of [true,false]){
+    const {wrist,q}=leftSide?a:b,side=leftSide?'l':'r',sign=leftSide?1:-1;
+    const hand=rig.index.get('hand_'+side),forearm=rig.index.get('lowerarm_'+side);
+    const target=wrist.divide(scale).add(origin);
+    chain.solve(rig.index.get('upperarm_'+side),forearm,hand,target,q,new Vector3(sign*.973,-.476,-.234));
+    chain.pronate(forearm,hand,.786);
   }
 }

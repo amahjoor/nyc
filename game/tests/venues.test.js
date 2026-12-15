@@ -4,7 +4,8 @@ import {readFileSync} from 'node:fs';
 import {ShaderLib} from '../dist/vendor/three.module.min.js';
 import {planRoom,buildRoom} from '../dist/interiors.js';
 import {populateShop} from '../dist/shop-life.js';
-import {keyX,note,TRAVEL,KEY_TOP} from '../dist/piano-keys.js';
+import {recital,pressedKeys} from '../dist/recital.js';
+import {pianoKey} from '../dist/piano-layout.js';
 import {roomLocal} from '../dist/room.js';
 import {shopAisle} from '../dist/room-walk.js';
 import {fittingSheets,playbillSheet,sheetOffset} from '../dist/service-art.js';
@@ -45,35 +46,36 @@ test('film and theatre seats face the house with space to pass up the aisle',()=
   }
 });
 
-test('the resident performer presses the right two keys and releases them on standing up',()=>{
+test('the resident performer presses the written keys and releases them on standing up',()=>{
   for(const tx of [1,-1]){
     const plan=show('theatre',4,tx),floor=6.37;
     const group=buildRoom(plan,floor,{streetView:true});
     const view={plan,group,floor,actors:[],occupied:new Set()};
     populateShop(view);
-    const {recital,turnFixtures}=group.userData;
-    const actor=recital.performer,t=plan.things.find(t=>t.shape==='grandPiano');
+    const {recital:clock,turnFixtures}=group.userData;
+    const actor=clock.performer,t=plan.things.find(t=>t.shape==='grandPiano');
     assert.ok(actor.sitting && view.occupied.has(actor.spot));
     assert.ok(view.occupied.size<plan.seats.length);
     const position=group.getObjectByName('Joinery, furniture and merchandise').geometry.attributes.position;
     const base=position.array.slice();
-    turnFixtures(.091);
-    const time=actor.piano.playhead.time;
-    assert.equal(time,.091);
-    const keys=[note(time,true),note(time,false)];
-    const moved=[0,0];
-    for(let j=0;j<position.count;j++){
-      const y=base[j*3+1];
-      if(position.getY(j)===y)continue;
-      const {b}=roomLocal(plan,position.getX(j),position.getZ(j));
-      const index=keys.findIndex(k=>Math.abs(b-t.b-keyX(k.key))<.0115);
-      assert.notEqual(index,-1);
-      assert.ok(Math.abs(y-position.getY(j)-TRAVEL*keys[index].down)<.00001);
-      assert.ok(Math.abs(y-floor-KEY_TOP)<.029);
-      moved[index]++;
+    const head=actor.piano.playhead;
+    for(const [index,at] of [[0,0],[0,.213],[0,recital().left[0].at],[1,.59],[1,recital(1).right.at(-1).at]]){
+      head.index=index;head.time=at;
+      turnFixtures(.003);
+      const active=[];
+      pressedKeys(head,(n,down)=>active.push({k:pianoKey(n.key),down,dip:0}));
+      assert.ok(active.length>0);
+      for(let j=0;j<position.count;j++){
+        const dy=base[j*3+1]-position.getY(j);
+        if(dy<.0001)continue;
+        const {b}=roomLocal(plan,base[j*3],base[j*3+2]);
+        const key=active.find(({k})=>Math.abs(b-t.b-k.x)<k.width*.5+.0001);
+        assert.ok(key,'only the written levers may move');
+        key.dip=Math.max(key.dip,dy);
+      }
+      for(const {k,down,dip} of active)assert.ok(Math.abs(dip-down*k.travel)<.00002);
+      assert.equal(position.updateRanges.length,1);
     }
-    assert.deepEqual(moved,[8,8]);
-    assert.equal(position.updateRanges.length,1);
     actor.sitting=false;
     turnFixtures(.03);
     assert.deepEqual(position.array,base);

@@ -1,4 +1,4 @@
-import {keyX,KEY_TOP} from './piano-keys.js';
+import {FIRST_KEY,LAST_KEY,pianoKey,BACK,FRONT} from './piano-layout.js';
 
 const lacquer=0x332f33,rim=0x1b171a,gold=0xc38a42,felt=0x942021;
 const sides=[-1,1];
@@ -67,12 +67,24 @@ export function grandPiano(m,f,turns){
   box(0,.666,1.273,.018,.016,.769,felt,3);
   box(0,.889,1.301,.012,.005,.641,gold,5);
   for(const s of sides)f.rounded(s*.648,.75,.059,.304,.146,.641,.016,lacquer,15);
-  // A0 to C8. The natural keys share a single buffer range.
-  const start=m.mark();
-  for(let i=0;i<52;i++)box(keyX(i)*R,.781,.0224,.233,.028,KEY_TOP-.028,0xf6ebd9,6);
-  turns.push({start,end:m.mark()});
-  for(let i=0;i<51;i++)if(i%7!==1 && i%7!==4)
-    box(keyX(i+.5)*R,.749,.0138,.119,.049,.734,rim,15);
+  // Every lever has a pivot at the fallboard. The back of a natural
+  // key is cut away around the neighbouring raised sharps.
+  const marks=[];
+  for(let key=FIRST_KEY;key<=LAST_KEY;key++){
+    marks.push(m.mark());
+    const p=pianoKey(key);
+    if(p.black){
+      box(R*p.x,(p.front+BACK)/2,p.width,p.front-BACK,.052,p.top-.052,rim,15);
+    }else{
+      const low=pianoKey(key+1),high=pianoKey(key-1);
+      const x0=low?.black?low.x+low.width/2+.0006:p.x-p.width/2;
+      const x1=high?.black?high.x-high.width/2-.0006:p.x+p.width/2;
+      box(R*p.x,(FRONT+.807)/2,p.width,FRONT-.807,.028,p.top-.028,0xf6ebd9,6);
+      box(R*(x0+x1)/2,(.807+BACK)/2,x1-x0,.807-BACK,.028,p.top-.028,0xf6ebd9,6);
+    }
+  }
+  marks.push(m.mark());
+  turns.push({marks});
 
   // Two facing pages rest on a tilted music rack.
   const score=(x,y,h,v,w,color,tile=0)=>{

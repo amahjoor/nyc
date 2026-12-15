@@ -1,4 +1,5 @@
-import {KEY_TOP,TOUCH} from './piano-keys.js';
+import {KEY_TOP,TOUCH} from './piano-layout.js';
+import {performanceClock} from './recital.js';
 import {pickupBook} from './book-motion.js';
 import { crossesFixture, DOOR, roomLocal, roomPoint, roomUnderFire, walkRoom } from './room.js';
 import { stepImpulse } from './character-physics.js';
@@ -121,11 +122,11 @@ export function populateShop(view, tones) {
   if(room.finish?.recital){
     const seat=room.seats.find(s=>s.recital),t=room.things.find(t=>t.shape==='grandPiano');
     if(seat && t){
-      const clock=view.group?.userData?.recital || {playhead:{time:0}};
+      const clock=view.group?.userData?.recital || {playhead:performanceClock()};
       const actor=person(seat,true);
       const a=t.a+t.face[0]*TOUCH;
-      const [x,z]=roomPoint(room,a,t.b),[ux,uz]=roomPoint(room,a,t.b+1);
-      actor.piano={x,z,y:view.floor+KEY_TOP,dx:ux-x,dz:uz-z,playhead:clock.playhead};
+      const [x,z]=roomPoint(room,a,t.b);
+      actor.piano={x,z,y:view.floor+KEY_TOP,dx:-room.nx,dz:-room.nz,playhead:clock.playhead};
       clock.performer=actor;
       view.occupied.add(seat);
     }
