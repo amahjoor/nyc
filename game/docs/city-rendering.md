@@ -23,6 +23,14 @@ At **East Coffee**, watch a guest at the window between sips. Some people check 
 
 ![A guest at the window of East Coffee types with one hand and holds the phone in the other](city-view/east-coffee.jpg)
 
+Try walking up to a table in first person with **V**. Stop a step away where the guest can see you. Some guests finish a swipe or lift their finger from a key, meet your eye and go right back to what they were doing. A guest in the middle of a short break may keep typing.
+
+| In the middle of a reply | Between sips of iced coffee |
+| --- | --- |
+| ![A customer in a red sweater looks up with a phone still in hand](city-view/at-the-table.jpg) | ![A guest scrolls as ice floats in a coffee beside the phone](city-view/iced-coffee.jpg) |
+
+[Walk up to the espresso table](city-view/across-the-table.mp4) in one continuous first-person shot. The silent clip uses the game's walking controls and 30 fixed simulation steps per second.
+
 Look for someone working at a clear table. In [First Draft](city-view/first-draft.mp4), a guest at East Coffee puts down a cappuccino, swipes the trackpad and writes the end of a story. Watch the space bar under the thumb. The 20-second video uses close cameras at 30 fixed steps per second. We lined up the game's [recorded sounds](../dist/assets/audio/credits.txt) with the animation during editing.
 
 | On the saucer | At the long table |
