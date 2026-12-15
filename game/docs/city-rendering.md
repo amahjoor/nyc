@@ -69,6 +69,28 @@ Walk up to an available Citi Bike or car and press **F**. Press **V** in the car
 | --- | --- |
 | ![Rain on the windshield and the street in the rearview mirror](city-view/rain.jpg) | ![Player on the sidewalk beside a scaffold with glowing billboards beyond](city-view/times-square.jpg) |
 
+## Ride through SoHo
+
+Look for the southbound **M55** at **Broadway and Prince Street**. At a stop, use **E** to check departures. Board through the front door and pay at the reader with **E**. Face an empty seat from the aisle and press **G**. A passenger beside you may finish checking their phone, put it away and stand up as their stop approaches. Press **V** to look around, **E** to request your stop and **G** to stand.
+
+| On the M55 | From the aisle |
+| --- | --- |
+| ![A seated passenger looks at his phone as the bus passes a shop](city-view/m55.jpg) | ![The player rides in a blue seat by the window](city-view/m55-player.jpg) |
+
+At **Prince St**, walk down to fare control. Press **E**, choose **Tap to pay** and walk through. Stand clear of the benches to use **E** for departures. Choose a downtown **R** toward **Bay Ridge–95 St**. On the train, face a free seat from the aisle and press **E** to sit. Watch the strip map above the doors change as the car leaves for Canal St. Use **E** again to stand.
+
+| At the turnstile | Inside the train |
+| --- | --- |
+| ![Two stainless steel turnstiles beneath the R and W sign at Prince St](city-view/prince-gate.jpg) | ![The strip map marks Prince St and the next three downtown stops](city-view/here.jpg) |
+
+![The player waits for the R train at Prince St](city-view/prince.jpg)
+
+For a different view, search for **30 Av** in Astoria, Queens. Look up from the crosswalk, then climb from the sidewalk to the overhead passage. Try the stairs in both camera views. Sections between elevated stations follow the game's train paths. The steelwork, stair connections and platform layouts are game models. The tracks extend locally at the ends of lines so the full train has a bed under it.
+
+| From the crosswalk | On the platform |
+| --- | --- |
+| ![Steel hangers support a pedestrian walkway beneath an elevated line](city-view/elevated.jpg) | ![The player stands under the wood and steel canopy at 30 Av](city-view/30av.jpg) |
+
 ## Go upstairs
 
 At an open hotel with a fitted lobby, approach reception and press **E**. Choose a floor and pay for a night with in-game money. The key lasts 24 game hours. Find the elevator and press **E** again. Look out from the room, then take the lift down and compare the street from ground level.
@@ -93,6 +115,7 @@ Run these commands from `game/`.
 node scripts/storefront-survey.mjs --check
 node scripts/traffic-survey.mjs --check --kerbs
 node --test tests/window-models.test.js tests/salon-reflection.test.js tests/walking-pairs.test.js tests/street-stance.test.js tests/bike-lanes.test.js tests/bikes.test.js tests/roof-tanks.test.js
+node --test tests/subway.test.js tests/subway-lines.test.js tests/subway-seating.test.js tests/subway-signs.test.js tests/subway-concourse.test.js
 ```
 
 The surveys check the bundled data and sampled routes. The tests exercise model placement, mirror projection, movement and visibility. For frame pacing, play the route in a hardware-accelerated browser on the target device. The stills cannot tell you how smoothly it runs.
