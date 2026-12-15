@@ -6,6 +6,7 @@
 // ten. Real stations mostly stand in the parking lane; here they are on the
 // sidewalk side of the kerb, because the game parks cars in that lane, and a
 // long station is cut to the docks that fit.
+import { layoutInstances, streetFrustum } from './street-instances.js';
 import { streetShadows } from './street-shadows.js';
 import { blocksApproach } from './door-access.js';
 import { bikeGeometry, rotatingParts, bicyclePaint, dockingHardware } from './bicycle-model.js';
@@ -146,7 +147,7 @@ export function createBikeDocks({ scene = null, heightAt = () => 0, capacity = 2
   const sharedFrame=rental.geometry;
   let personalFrame;
   const parts=createBikeParts(rental,1);
-  const available = [];
+  const available = [], sight=streetFrustum();
   const bikes = new THREE.InstancedMesh(bike, paint, capacity); bikes.name = 'Citi Bikes'; bikes.count = 0; streetShadows(bikes,.025); bikes.castShadow = bikes.receiveShadow = true;
   const steel=new THREE.MeshStandardMaterial({color:0x484f57,roughness:.55,metalness:.56});
   function batch(name,geometry,material,count){
@@ -168,6 +169,12 @@ export function createBikeDocks({ scene = null, heightAt = () => 0, capacity = 2
     setPersonal(personal){rental.geometry=personal ? (personalFrame??=bikeGeometry(true,true)) : sharedFrame;},
     pedal(wheel,phase){parts.reset();parts.draw(0,0,0,0,wheel,phase);},
     get counts() { return { bikes: bikes.count, parts: posts.count+signals.count+stands.count+plinth.count }; },
+    // Only compact the GPU batches. Rental, collision and dock lookup
+    // always use the entire row, even when the camera is turned away.
+    submit(camera,light,hidden){
+      sight.look(camera,light);
+      for(const mesh of group.children)sight.submit(mesh,mesh===stands?2.5:1.5,hidden);
+    },
     /** Returns how many stations were drawn whole. */
     update(rows, borrowedId = null) {
       for(const mesh of group.children)mesh.count=0;
@@ -208,11 +215,7 @@ export function createBikeDocks({ scene = null, heightAt = () => 0, capacity = 2
         part(plinth,end,.739,.023,.509,.046,.623);
         part(stands,end,.739);
       }
-      for(const mesh of group.children){
-        mesh.instanceMatrix.needsUpdate=true;
-        if(mesh.count)mesh.computeBoundingSphere();
-      }
-      if (signals.instanceColor)signals.instanceColor.needsUpdate=true;
+      for(const mesh of group.children)layoutInstances(mesh,mesh.count);
       return stands.count;
     },
     dispose(){

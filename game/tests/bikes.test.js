@@ -90,6 +90,46 @@ test('the cycle frame, fittings and station hardware have complete surfaces and 
   }
 });
 
+test('changing views keeps all station rentals and pairs the right lights with occupied docks',()=>{
+  const docks=createBikeDocks({capacity:6});
+  const rows=[20,-20].map(z=>({
+    x:0,z,tx:1,tz:0,nx:0,nz:1,docks:3,station:{x:0,z},
+    bikes:z>0?[true,false,true]:[false,true,false]
+  }));
+  const camera=new THREE.PerspectiveCamera(55,1,.1,100);
+  const indicators=docks.group.getObjectByName('Dock indicators');
+  const color=new THREE.Color(),matrix=new THREE.Matrix4();
+  const check=(sign,occupied)=>{
+    camera.rotation.y=sign>0 ? Math.PI : 0;
+    camera.updateMatrixWorld();
+    docks.submit(camera,[0,1,0]);
+    assert.deepEqual(docks.counts,{bikes:occupied.filter(Boolean).length,parts:9});
+    for(let i=0;i<indicators.count;i++){
+      indicators.getColorAt(i,color);
+      indicators.getMatrixAt(i,matrix);
+      const [x,,z]=matrix.elements.slice(12);
+      assert.equal(Math.sign(z),sign);
+      assert.equal(color.getHex(),occupied[Math.round(x/DOCKS.pitch)+1]?0x29f99c:0x7b92bd);
+    }
+  };
+  assert.equal(docks.update(rows),2);
+  const rentals=structuredClone(docks.available);
+  check(-1,rows[1].bikes);
+  check(1,rows[0].bikes);
+  assert.deepEqual(docks.available,rentals);
+  docks.update(rows,rentals[0].id);
+  check(1,[false,false,true]);
+  docks.submit(camera,[0,1,0],()=>true);
+  assert.ok(docks.group.children.every(mesh=>!mesh.visible));
+  assert.deepEqual(docks.available,rentals.slice(1));
+  docks.submit(null);
+  assert.deepEqual(docks.counts,{bikes:2,parts:18});
+  docks.update([]);
+  docks.submit(null);
+  assert.deepEqual(docks.counts,{bikes:0,parts:0});
+  docks.dispose();
+});
+
 test('the rotating rims and cranks leave the feet level and track the same bank',()=>{
   const bike=createBikeDocks({capacity:1});
   const [spokes,arms,pedals]=bike.rental.children[0].children;
