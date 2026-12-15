@@ -5,6 +5,7 @@ import {hotelLobby} from './hotel-lobby.js';
 import {shopCat} from './shop-cat.js';
 import {createSteam,warmth} from './cup-steam.js';
 import {prepareBite} from './serving-models.js';
+import {placeFlatware} from './served-flatware.js';
 import {platePosition,seatLedges} from './dining-place.js';
 import {rollingBoard} from './makisu.js';
 import {furnishHall} from './civic-rooms.js';
@@ -432,6 +433,8 @@ export function buildRoom(room, y = 0, { streetView = false, furnishings = null 
         service.sticks.tip.y+=floor-y;
         service.sticks.grip.y+=floor-y;
       }
+      const tool=setting?.utensil==='sticks' && service.sticks ||
+        (isMeal && placeFlatware(fixture,setting,y,positions,colors,uv,service));
       if(service.foodHeight>0 && (setting?.style==='noodles'||setting?.style==='soup'||setting?.food==='fried-rice'))
         setting.y=floor+point.y+service.foodHeight;
       const g=new THREE.BufferGeometry();
@@ -456,11 +459,11 @@ export function buildRoom(room, y = 0, { streetView = false, furnishings = null 
       product.userData.order=item?.name;
       if(setting!==product.userData.setting)product.userData.lifted=false;
       product.userData.setting=setting;
-      product.userData.sticks=service.sticks;
+      product.userData.utensil=tool;
       product.userData.resting=service.resting;
       product.userData.servingKey=service.servingKey;
       if(isMeal && level>0)prepareBite(service.servingKey);
-      if(service.sticks && product.userData.lifted)g.setDrawRange(0,service.sticks.end);
+      if(tool && product.userData.lifted)g.setDrawRange(0,tool.end);
     }
     if(product) product.visible=visible;
   }
@@ -612,26 +615,25 @@ export function buildRoom(room, y = 0, { streetView = false, furnishings = null 
   }
   const furniture=details.mesh(windowMask);
   if(details.recital)group.userData.recital=details.recital;
-  if(details.wine){
-    group.userData.stemAt=details.wine.find;
-    group.userData.utensilAt=(table,setting)=>{
-      if(setting?.utensil!=='sticks')return details.wine.forkAt(setting);
-      const product=serviceMeshes.get(table),data=product?.userData;
-      if(!data?.sticks || data.setting!==setting)return;
-      // Each reduction in portion size replaces the geometry. Resolve
-      // the live rim again when putting the chopsticks back.
-      const start=data.sticks;
-      return {
-        get grip(){return (data.sticks||start).grip;},
-        get tip(){return (data.sticks||start).tip;},
-        hold(lifted){
-          if(lifted===data.lifted || setting!==data.setting)return;
-          data.lifted=lifted;
-          product.geometry.setDrawRange(0,lifted && data.sticks?data.sticks.end:Infinity);
-        }
-      };
+  if(details.wine)group.userData.stemAt=details.wine.find;
+  group.userData.utensilAt=(table,setting)=>{
+    const formal=details.wine?.forkAt(setting);
+    if(formal)return formal;
+    const product=serviceMeshes.get(table),data=product?.userData;
+    if(!data?.utensil || data.setting!==setting)return;
+    // Geometry changes with the remaining portion. Use the current
+    // rim when the handle is put back, even between bites.
+    const start=data.utensil;
+    return {
+      get grip(){return (data.utensil||start).grip;},
+      get tip(){return (data.utensil||start).tip;},
+      hold(lifted){
+        if(lifted===data.lifted || setting!==data.setting)return;
+        data.lifted=lifted;
+        product.geometry.setDrawRange(0,lifted && data.utensil?data.utensil.end:Infinity);
+      }
     };
-  }
+  };
   if(details.giftAt)group.userData.giftAt=details.giftAt;
   if(furniture)group.add(furniture);
   if(details.caseReady)group.userData.caseReady=details.caseReady;

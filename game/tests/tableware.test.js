@@ -143,3 +143,53 @@ test('rice retains the same per-triangle finish when plated in either window ori
     }finally{group.userData.dispose();}
   }
 });
+
+test('loose flatware travels with casual plates and clears a glass on a tilted lot',()=>{
+  let places=0;
+  for(const kind of ['american','coffee','bar','mexican','pizza'])for(const tx of [-1,1]){
+    const place={id:kind,name:'Test '+kind,kind,x:0,z:0};
+    const plan=planRoom({place,x:0,z:0,tx,tz:0,nx:0,nz:1,skew:tx*.19,width:5.3},(x,z)=>z<=0&&z>=-12);
+    const group=buildRoom(plan,0,{streetView:true});
+    group.position.y=5.06;
+    try{
+      for(const seat of plan.seats){
+        const table=tableForSeat(plan,seat);
+        if(!table)continue;
+        const setting=diningPlace(plan,5.06,table,seat,{name:'Caesar salad'});
+        const {gx,gz,dx,dz}=setting.flatware;
+        const drink=glassPlace({plan,group,floor:5.06},table,seat);
+        const x=tx*(drink.a+plan.skew*drink.b)-gx,z=-drink.b-gz;
+        const u=Math.max(-.081,Math.min(.15,x*dx+z*dz));
+        assert.ok(Math.hypot(x-u*dx,z-u*dz)>.09,kind+' overlaps a glass');
+        places++;
+      }
+      const seat=plan.seats.find(s=>tableForSeat(plan,s)),table=tableForSeat(plan,seat);
+      for(const name of ['Caesar salad','Miso soup','Mushroom soup']){
+        const item={name},setting=diningPlace(plan,5.06,table,seat,item);
+        group.userData.mealAt(table,true,item,2,setting);
+        const plate=group.children.find(c=>c.userData.setting===setting);
+        const tool=group.userData.utensilAt(table,setting);
+        assert.ok(tool && tool.grip.y>5.06+table.h);
+        const point=new Vector3().copy(tool.grip).sub(group.position);
+        tool.hold(true);
+        for(const amount of [2,1,0]){
+          group.userData.mealRemaining(table,item,amount,setting);
+          const g=plate.geometry,base=g.drawRange.count,p=g.attributes.position;
+          assert.ok(base>0 && base<p.count);
+          for(const buffer of ['color','uv','surfaceTile'])assert.equal(g.attributes[buffer].count,p.count);
+          let min=Infinity,gap=Infinity;
+          for(let i=base;i<p.count;i++){
+            min=Math.min(min,p.getY(i));
+            gap=Math.min(gap,new Vector3().fromBufferAttribute(p,i).distanceTo(point));
+          }
+          assert.ok(Math.abs(min-table.h-.001)<.0001);
+          assert.ok(gap<.024,'missed the resting handle by '+gap);
+          tool.hold(false);assert.equal(g.drawRange.count,Infinity);
+          tool.hold(true);assert.equal(g.drawRange.count,base);
+        }
+        tool.hold(false);group.userData.mealAt(table,false);
+      }
+    }finally{group.userData.dispose();}
+  }
+  assert.ok(places>40);
+});

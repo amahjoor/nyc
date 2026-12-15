@@ -1,7 +1,7 @@
 // One coordinate for the serving, the utensil target and each subsequent
 // portion. Use the occupied side of a table, keeping the centre of a
 // barbecue free and leaving space for the cutlery at the near edge.
-import {roomPoint} from './room.js';
+import {roomPoint,roomLocal} from './room.js';
 import {formalSetting} from './place-setting.js';
 import {dishStyle} from './food-catalog.js';
 
@@ -66,6 +66,37 @@ export function plateSeat(room,table,seat){
   return {a,b,surface:(table.y||0)+table.h+(base?.022:.001)};
 }
 
+// Lay a loose utensil alongside the plate for a casual place setting.
+// Reserve the same space when a drink arrives before the food. Measure
+// reach in metres, but keep both ends within the local tabletop outline.
+export function flatwarePlace(room,table,seat,plate){
+  if(room.style==='fine' || !table.w || !table.d)return;
+  const {a,b}=plate;
+  const across=Math.abs(seat.a-table.a)>Math.abs(seat.b-table.b);
+  const [x,z]=roomPoint(room,a,b),[cx,cz]=roomPoint(room,seat.a,seat.b);
+  const [ax,az]=across?roomPoint(room,a+Math.sign(table.a-seat.a),b):
+    roomPoint(room,a,b+Math.sign(table.b-seat.b));
+  const size=Math.hypot(ax-x,az-z);
+  if(!size)return;
+  const dx=(ax-x)/size,dz=(az-z)/size;
+  let best,score=Infinity;
+  for(const side of [1,-1])for(const near of [.111,.084,.043]){
+    const gx=x-dz*side*.153-dx*near,gz=z+dx*side*.153-dz*near;
+    let clearance=Infinity;
+    for(const along of [-.083,.151]){
+      const p=roomLocal(room,gx+dx*along,gz+dz*along);
+      const u=p.a-table.a,v=p.b-table.b;
+      clearance=Math.min(clearance,table.w/2-Math.abs(u),table.d/2-Math.abs(v));
+      if(table.round)clearance=Math.min(clearance,Math.min(table.w,table.d)*.5-Math.hypot(u,v));
+    }
+    if(clearance<.023)continue;
+    const reach=Math.hypot(gx-cx,gz-cz);
+    const cost=Math.abs(reach-.46)+.25*Math.abs(near-.084);
+    if(cost<score){best={gx,gz,dx,dz};score=cost;}
+  }
+  return best;
+}
+
 export function diningPlace(room,floor=0,table,seat,item){
   const food=dishStyle(item.preparation||item.name);
   const spoon=spoons.has(food);
@@ -79,7 +110,7 @@ export function diningPlace(room,floor=0,table,seat,item){
   // tips at the guest and put the handle across the far rim.
   const da=seat.a-table.a,db=seat.b-table.b;
   const face=Math.abs(da)>Math.abs(db)?[Math.sign(da),0]:[0,Math.sign(db)||-1];
-  return {a,b,x,z,floor,surface,face,y:floor+surface+up,food,style,
+  return {a,b,x,z,floor,surface,face,flatware:flatwarePlace(room,table,seat,{a,b}),y:floor+surface+up,food,style,
     utensil:spoon?'spoon':chop?'sticks':'fork'};
 }
 

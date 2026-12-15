@@ -56,6 +56,9 @@ export function dinnerFork(){
   return m.finish(.28,.38);
 }
 
+const porcelainSoups=new Set(['miso','wonton-soup','tom-yum','kimchi-jjigae']);
+export const ceramicSpoon=food=>porcelainSoups.has(food);
+
 export function soupSpoon(porcelain=false){
   const m=surface();
   if(porcelain)m.stem([[-48,.36,.85,0,blue],[-46,7,2.35,0,blue],[-43,9,2.9,0,china],

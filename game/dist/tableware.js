@@ -1,6 +1,7 @@
+import {roomLocal} from './room.js';
 import {drinkAtSeat} from './service-timing.js';
 import {shopAisle} from './room-walk.js';
-import {platePosition,plateSeat,tableTarget} from './dining-place.js';
+import {flatwarePlace,platePosition,plateSeat,tableTarget} from './dining-place.js';
 import {formalSetting} from './place-setting.js';
 
 export function tableware(room,table,items){
@@ -71,7 +72,7 @@ export function glassPlace(view,table,seat,{reservePlate=true,clearAfter=true}={
     // Where the tap tower pushes a plate down the rail, slide the
     // glass along the guest's side of the taps, within an arm's reach.
     const shift=seat.b-table.b;
-    if(Math.abs(shift)>.151)return spot(.14,Math.sign(shift)*.232);
+    if(Math.abs(shift)>.151)return spot(.14,Math.sign(shift)*(reservePlate?.268:.232));
     const side=table.drinkSide*.278;
     // A diagonal lot carries the far end of the glass row away from
     // the guest. Use the spare depth on the guest's side of the bar.
@@ -86,6 +87,11 @@ export function glassPlace(view,table,seat,{reservePlate=true,clearAfter=true}={
   }
   const plate=plateSeat(room,table,seat),extra=reservePlate || clearAfter?serviceReach(view,table,seat):()=>0;
   const marks=tableware(room,table,[]);
+  const tool=reservePlate && flatwarePlace(room,table,seat,plate);
+  if(tool)for(const u of [-.081,-.024,.034,.092,.15]){
+    const p=roomLocal(room,tool.gx+tool.dx*u,tool.gz+tool.dz*u);
+    marks.push({...p,radius:.038});
+  }
   const skew=room.skew||0;
   const distance=(a,b,p)=>Math.hypot(a-p.a+skew*(b-p.b),b-p.b);
   const across=Math.abs(seat.a-table.a)>Math.abs(seat.b-table.b);
