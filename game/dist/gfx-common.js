@@ -46,9 +46,11 @@ export const shared = {
   uNycPlaceGlyphs: { value: new THREE.Vector4(0, 0, 0, 0) },
   // The room the player is standing in, so that its building's street wall
   // can be left out in front of it and the street seen from indoors. Room:
-  // the middle of its front at floor level (x, y, z), then 1 while indoors.
+  // the middle of its front at floor level (x, y, z), then 1 for a shop,
+  // 2 for a suite or lift, 3 for homes, showrooms and residential garages.
   // Side: the way out (x, z), half-width and skew. Edges: the front tangent
-  // (x, z) and the depths of the left and right corner windows.
+  // (x, z) and the depths of the left and right corner windows, or the
+  // depth and ceiling height of a private room.
   uNycRoom: { value: new THREE.Vector4(0, 0, 0, 0) },
   uNycRoomSide: { value: new THREE.Vector4(0, 1, 0, 0) },
   uNycRoomEdges: { value: new THREE.Vector4() },
@@ -243,6 +245,30 @@ const CITY_LIGHT_GLSL = /* glsl */`
 #if defined( RE_IndirectDiffuse )
 	// Sunlight returned by the walls and pavements around.
 	irradiance += uNycBounce;
+  // Homes, garages and showrooms share the street's light configuration.
+  // Changing Three's light count even for one frame would rebuild the
+  // street, characters and traffic visible through the windows.
+  if ( uNycRoom.w > 2.5 ) {
+    vec3 relative = (cameraPosition - uNycRoom.xyz) - vViewPosition * mat3(viewMatrix);
+    float across = dot(relative.xz, uNycRoomEdges.xy);
+    float depth = -dot(relative.xz, uNycRoomSide.xy);
+    float span = uNycRoomSide.z, rear = uNycRoomEdges.z, ceiling = uNycRoomEdges.w;
+    if ( abs(across) <= span+.12 && depth >= -.1 && depth <= rear+.13 &&
+         relative.y >= -.1 && relative.y <= ceiling+.13 ) {
+      float up = .5+.5*(geometryNormal*mat3(viewMatrix)).y;
+      irradiance += .68*mix(vec3(.4678,.3763,.2664),vec3(1.,.8879,.7305),up);
+      #if defined( RE_Direct )
+        vec2 centre = -uNycRoomSide.xy * (.55*rear);
+        vec3 ray = mat3(viewMatrix)*(vec3(centre.x,ceiling-.25,centre.y)-relative);
+        float reach = max(span*2.,rear)*1.4;
+        float radius = max(.01,length(ray));
+        directLight.direction = ray/radius;
+        directLight.color = vec3(1.,.7454,.4397)*42.*getDistanceAttenuation(radius,reach,1.7);
+        directLight.visible = true;
+        RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
+      #endif
+    }
+  }
   if ( uNycFire.w > 0.0 ) {
     vec3 toFire = ( viewMatrix * vec4( uNycFire.xyz, 1.0 ) ).xyz + vViewPosition;
     float dist2 = dot( toFire, toFire );

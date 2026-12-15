@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createHousing, createDealers, createAutoMarket, DESIGNS } from '../dist/property-market.js';
+import { buildPremises } from '../dist/home-interiors.js';
 import { homePlan, garagePlan, showroomPlan } from '../dist/home-plans.js';
 import { Ownership, rentDay } from '../dist/ownership.js';
 import { Simulation } from '../dist/simulation.js';
@@ -67,6 +68,23 @@ test('each listed bedroom, bath and kitchen has its furniture and every model sh
   }
   assert.equal(garagePlan(2).bays.length,2);
   assert.equal(showroomPlan().bays.length,3);
+});
+
+test('a residence, garage and showroom keep the street light count when their layer appears',t=>{
+  const doc=Object.getOwnPropertyDescriptor(globalThis,'document');
+  const context={fillRect(){},strokeRect(){},fillText(){}};
+  Object.defineProperty(globalThis,'document',{configurable:true,value:{createElement:()=>({getContext:()=>context})}});
+  t.after(()=>{if(doc)Object.defineProperty(globalThis,'document',doc);else delete globalThis.document;});
+  const furniture=read('assets/homes/furniture.json');
+  for(const base of [homePlan(rental),garagePlan(1),showroomPlan()]){
+    const plan={...base,property:rental,x:167,z:-19,tx:.6,tz:.8,nx:.8,nz:-.6};
+    const view=buildPremises(plan,8,furniture,[],null);
+    try{
+      assert.ok(view.privateRoom && view.premises);
+      assert.ok(view.group.getObjectByName('Architecture and furnishings'));
+      view.group.traverse(part=>assert.ok(!part.isLight,base.style+' relinks programs on entry'));
+    }finally{view.dispose();}
+  }
 });
 
 test('a player can reach each room on the narrowest example of every design',()=>{

@@ -252,9 +252,8 @@ export function buildPremises(plan,floor,pack,cars,vehicleMeshes,layer=1) {
   const title=plan.style==='showroom'?plan.name:plan.style==='homeGarage'?'RESIDENT PARKING':plan.property.unit?'APT '+plan.property.unit:'ENTRY';
   const plaque=sign(title,plan.style==='showroom'?4.4:1.09,plan.style==='showroom'?.72:.24);
   plaque.rotation.y=Math.PI;plaque.position.set(0,plan.style==='showroom'?2.77:2.39,plan.depth-.09);root.add(plaque);
-  const bulbs=new THREE.HemisphereLight(0xfff2de,0xb6a58d,.68);root.add(bulbs);
-  const lamp=new THREE.PointLight(0xffe0b1,42,Math.max(plan.width,plan.depth)*1.4,1.7);
-  lamp.position.set(0,plan.ceiling-.25,plan.depth*.55);root.add(lamp);
+  // Shared room uniforms drive the ceiling lamp, including for the
+  // player's clothing and any vehicles standing in the bays.
   const pendingModels=[];
   cars.forEach((car,i)=>{
     const bay=plan.bays[i];if(!bay)return;
@@ -271,7 +270,7 @@ export function buildPremises(plan,floor,pack,cars,vehicleMeshes,layer=1) {
   root.traverse(o=>o.layers.set(layer));
   root.rotation.y=Math.atan2(-plan.tz,plan.tx);root.position.set(plan.x,floor,plan.z);root.name=plan.name;
   const setKeepsake=plan.atHome?keepsakeStand(plan,root,layer):null;
-  return {group:root,plan,floor,cars,setKeepsake,occupied:new Set(),privateRoom:true,updateDisplays(){
+  return {group:root,plan,floor,cars,setKeepsake,occupied:new Set(),privateRoom:true,premises:true,updateDisplays(){
     for(let i=pendingModels.length-1;i>=0;i--){
       const pending=pendingModels[i],model=vehicleMeshes.forCar(pending.spec);
       if(model){pending.initial.removeFromParent();pending.show(model);pendingModels.splice(i,1);}
@@ -281,7 +280,6 @@ export function buildPremises(plan,floor,pack,cars,vehicleMeshes,layer=1) {
     root.removeFromParent();mesh.geometry.dispose();mesh.material.dispose();plaque.geometry.dispose();plaque.material.map.dispose();plaque.material.dispose();
     for(const card of placards){card.geometry.dispose();card.material.map.dispose();card.material.dispose();}
     if(print){print.geometry.dispose();print.material.dispose();}
-    lamp.dispose();
   }};
 }
 export function createEntrySigns(scene,ground) {

@@ -3595,7 +3595,8 @@ function updateCamera(dt,roomTilt) {
   if(indoorView&&roomGroup){
     const room=sim.room;
     shared.uNycShopDepth.value=room.depth||0;
-    shared.uNycRoom.value.set(room.x,roomGroup.userData.floorY,room.z,sim.doorway?.privateRoom?2:1);
+    const lighting=sim.doorway?.premises?3:sim.doorway?.privateRoom?2:1;
+    shared.uNycRoom.value.set(room.x,roomGroup.userData.floorY,room.z,lighting);
     shared.uNycRoomSide.value.set(room.nx,room.nz,room.width/2,room.skew||0);
     shared.uNycRoomEdges.value.set(room.tx,room.tz,
       sim.doorway?.privateRoom?room.depth:room.returns?.find(edge=>edge.side===-1)?.length||0,
