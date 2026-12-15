@@ -201,7 +201,7 @@ export function createCafeQuestions(){
       // Finish a sip, a pressed key or a drag. The renderer reports
       // contact using the screen clock, which can stop during a glance.
       if(time-request>5.7 || patio && !engaged && !active.pending){finish(time);return;}
-      if(time-request<.18 || !stop && sipElapsed(mark,time)<mark.duration)return;
+      if(time-request<.18 || stop?.cup?.sip || !stop && sipElapsed(mark,time)<mark.duration)return;
       const reading=seatedCheck(a,a.look,time);
       if(reading && (reading.lift<.99 || turn.touching))return;
       mark.heldAt=time;

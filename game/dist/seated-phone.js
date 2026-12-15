@@ -66,8 +66,9 @@ export function seatedCheck(actor,look,time){
     hash=mix(key);
     if(hash%100>=78)return;
     duration=6.6+hash/4294967296*4.1;
-    age=stop.age-.74-(key%202)*.01;
-    left=Math.min(duration-age,stop.duration-stop.age-.68);
+    const sip=stop.sip||0;
+    age=stop.age-sip-.74-(key%202)*.01;
+    left=Math.min(duration-age,stop.duration-stop.age-sip-.68);
   }else if(busTrip){
     // The ride clock pauses with the game, including outside the camera.
     // Leave a moment to settle and put the phone away ahead of this

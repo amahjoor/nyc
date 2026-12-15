@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createCrowd,dress,seeded } from '../dist/crowd.js';
+import {drinkRhythm,sidewalkCoffee,tableSip} from '../dist/drink-motion.js';
 import { createPatioStops } from '../dist/patio-stops.js';
 import {createCafeQuestions} from '../dist/cafe-questions.js';
 import {createReaderAttention} from '../dist/reader-attention.js';
@@ -8,7 +9,7 @@ import {typeReply} from '../dist/handset-text.js';
 import { seatedCheck } from '../dist/seated-phone.js';
 import { seatedRest } from '../dist/seated-rest.js';
 import { StreetObjects } from '../dist/street-objects.js';
-function scene({rate=30,member=4,way=1,side=1,z=-.8,isOpen=()=>true}={}){
+function scene({rate=30,member=4,way=1,side=1,z=-.8,isOpen=()=>true,carryingCoffee}={}){
  const table={propId:'t',baseX:1,baseZ:0,x:1,y:0,z:0};
  const chair={seatHeight:.47,seatKind:'chair',x:1,y:0,z:-.58,baseX:1,baseZ:-.58,nx:1,nz:0,heading:0,propId:'a',table,venue:'coffee'};
  const mate={...chair,z:.58,baseZ:.58,heading:Math.PI,propId:'b'};
@@ -22,7 +23,7 @@ function scene({rate=30,member=4,way=1,side=1,z=-.8,isOpen=()=>true}={}){
  crowd.update(0,frame);crowd.people.length=0;
  const actor={x:chair.x+side,z,y:0,look:{...dress('casual',seeded(4)),height:1.72,build:1,member,pace:1.4},s:30+z,run,lane:2.6-side,age:3.2,state:'walk',phase:.8,sample:1,forwardPace:1.4,walkSpeed:1.4,way,heading:way>0?0:Math.PI,shove:[0,0]};
  crowd.people.push(actor);
- const seats=[chair,mate],stops=createPatioStops(isOpen);
+ const seats=[chair,mate],stops=createPatioStops(isOpen,carryingCoffee);
  stops.refresh(seats,[]);crowd.update(0,frame);
  function step(dt=1/rate){
    sim.elapsed+=dt;frame.time=sim.elapsed;
@@ -65,6 +66,109 @@ test('a walker turns, takes a seat, checks one message and returns to the same w
       assert.ok(!stops.occupied(chair));
     }finally{crowd.dispose();}
   }
+});
+
+test('a walker brings a takeaway to the left half, texts between sips and leaves holding the same cup',()=>{
+  for(const rate of [12,30,60])for(const way of [-1,1]){
+    const {actor,crowd,frame,step,sim,chair,stops,seats}=scene({member:41,rate,way,carryingCoffee:()=>true});
+    try{
+      assert.ok(sidewalkCoffee(actor,actor.look,'walk',null,0,-1));
+      step();
+      const {cup,sip,duration}=actor.patioStop;
+      assert.ok(cup?.takeaway && cup.x>chair.x);
+      const phases=[];
+      let last,changed=false,handingBack=false;
+      for(let i=0;i<rate*36 && actor.patioStop;i++){
+        const age=actor.patioStop.age;
+        assert.equal(actor.carry,'cup');
+        const mark=actor.tableGlass;
+        const drink=mark && tableSip(mark,sim.elapsed);
+        const check=seatedCheck(actor,actor.look,sim.elapsed);
+        if(mark){
+          assert.equal(mark,cup);
+          assert.equal(actor.seat.progress,1);
+          assert.ok(age<duration && !actor.seat.leaving);
+          const phase=drink?age<sip?'first':'last':check?'text':'rest';
+          if(phase!==last)phases.push(phase);
+          last=phase;
+          if(check){
+            assert.ok(!drink && age>sip && age<duration-sip);
+            assert.equal(check.mode,'text');
+            if(!changed){
+              const top={...chair.table,y:.028};
+              const height=cup.y;
+              const next=seats.map(t=>({...t,table:top}));
+              stops.refresh(next,[]);
+              assert.ok(Math.abs(cup.y-height-top.y)<1e-5);
+              assert.equal(chair.cup,null);
+              assert.equal(next[0].cup,cup);
+              changed=true;
+            }
+          }
+          if(drink?.toHand)handingBack=true;
+        }
+        step();
+      }
+      assert.ok(changed && handingBack && !actor.patioStop && !actor.tableGlass);
+      assert.deepEqual(phases,['first','rest','text','rest','last']);
+      assert.ok(!actor.carry && sidewalkCoffee(actor,actor.look,'walk',null,0,-1));
+      assert.equal(drinkRhythm(actor,actor.look,frame.time,'cup').lift,0);
+    }finally{crowd.dispose();}
+  }
+});
+
+test('the guest finishes the first sip before answering and clears the table when interrupted',()=>{
+  const {actor,crowd,chair,sim,step}=scene({member:41,carryingCoffee:()=>true});
+  const cafe=createCafeQuestions(),figures={seatedTime:0},audio={replyingTo:()=>false};
+  try{
+    for(let i=0;i<210 && !actor.tableGlass;i++)step();
+    const {cup,sip}=actor.patioStop;
+    assert.equal(chair.cup,cup);
+    Object.assign(sim.player,{x:2,z:.36});
+    actor.talkingTo=sim.player;
+    assert.equal(cafe.tableTopic(actor).name,'How’s the coffee?');
+    for(let i=0;i<180;i++){
+      figures.seatedTime+=1/30;
+      cafe.advance(sim,figures,null,audio,actor);
+      if(actor.patioStop.age<sip)assert.equal(actor.patioStop.heldAt,undefined);
+      step();
+    }
+    assert.ok(actor.patioStop.heldAt>0 && actor.patioStop.age>=sip);
+    assert.equal(tableSip(cup,figures.seatedTime),null);
+    actor.talkingTo=null;
+    for(let i=0;i<42;i++){
+      figures.seatedTime+=1/30;
+      cafe.advance(sim,figures,null,audio,null);
+      step();
+    }
+    assert.ok(!actor.cafeQuestion);
+    chair.tipped=true;
+    step();
+    assert.equal(actor.tableGlass,null);
+    assert.equal(chair.cup,null);
+  }finally{crowd.dispose();}
+});
+
+test('a conversation cannot keep a cup floating over a vanished patio',()=>{
+  const {actor,crowd,sim,stops,chair,step}=scene({member:41,carryingCoffee:()=>true});
+  try{
+    for(let i=0;i<300 && !actor.tableGlass;i++)step();
+    const stop=actor.patioStop;
+    assert.ok(actor.tableGlass && stop);
+    actor.talkingTo=sim.player;
+    stop.heldAt=sim.elapsed;
+    stops.refresh([],[]);
+    step();
+    assert.equal(chair.cup,null);
+    assert.equal(actor.tableGlass,null);
+    assert.ok(actor.seat.leaving);
+    assert.equal(actor.carry,'cup');
+  }finally{crowd.dispose();}
+});
+
+test('a lost or raised takeaway cannot start a coffee break',()=>{
+  const {actor,step,crowd}=scene({member:41,carryingCoffee:()=>false});
+  try{step();assert.ok(!actor.patioStop && !actor.carry);}finally{crowd.dispose();}
 });
 
 test('a free table can also be a place to rest without taking the phone out',()=>{

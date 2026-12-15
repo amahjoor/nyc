@@ -4,6 +4,7 @@ import {clearTravel,hasStandingRoom,pedestrianRadius} from './pedestrian-motion.
 import {seatApproach,reserveSeatEntry,stepSeating} from './seating.js';
 import {walkingCompany} from './walking-pairs.js';
 import {sidewalkCoffee} from './drink-motion.js';
+import {patioCup} from './cafe-furniture.js';
 import {walkingPace} from './body-motion.js';
 import {castGait} from './human-cast.js';
 
@@ -19,7 +20,7 @@ function available(p){
      p.trafficDodge || p.airborne || p.roadDetour || p.walkRecovery || p.pass ||
      p.avoid || p.limp || p.scare>0 || p.bumped>0 || p.fear || p.escape ||
      p.look?.pace>1.95 || !(p.look?.height>1.46) || p.walkSpeed<.45 ||
-     walkingCompany(p) || sidewalkCoffee(p,p.look,'walk',null,0,-1))return false;
+     walkingCompany(p))return false;
   return true;
 }
 
@@ -62,7 +63,41 @@ function sit(p,chair,neighbours,street,seed){
   return true;
 }
 
+// The paper cup is already in the left hand. Let a sip carry it
+// between that hand and a spot on the left half of the marble.
+function bringCup(p,chair,seed){
+  const stop=p.patioStop;
+  stop.sip=3.25+seed*.61;
+  stop.duration+=2*stop.sip;
+  stop.cup={...patioCup(chair,true),takeaway:true,timed:true};
+  p.carry='cup';
+}
+
+function clearTableCup(p){
+  const {cup,chair}=p.patioStop;
+  if(!cup)return;
+  if(p.tableGlass===cup)p.tableGlass=null;
+  if(chair?.cup===cup)chair.cup=null;
+  cup.contact=0;
+}
+
+function coffeeAtTable(p){
+  const {age,duration,sip,chair,cup}=p.patioStop;
+  if(!cup)return;
+  if(!chair || p.seat.leaving || age>=duration){clearTableCup(p);return;}
+  p.tableGlass=chair.cup=cup;
+  cup.fromHand=age<sip;
+  cup.toHand=duration-age<sip;
+  cup.sip=cup.fromHand||cup.toHand?sip:0;
+  cup.time=cup.fromHand?sip-age:duration-age;
+}
+
 export function releasePatio(p){
+  if(p.patioStop?.cup){
+    clearTableCup(p);
+    if(p.carry==='cup')p.carry=null;
+    p.lastPatioSip=p.age;
+  }
   p.patioStop=null;p.sitting=false;p.seat=null;
   p.nextPatio=p.age+180;
   if(p.state==='rest')p.state='walk';
@@ -87,8 +122,10 @@ export function stepPatio(p,dt,others){
   if(seat.progress===1 && !seat.leaving){
     // Let a finger finish the active stroke before freezing the screen.
     // Keep the time for speech separate from the guest's own break.
-    if(stop.heldAt!=null || p.talkingTo && !p.cafeQuestion?.patio)return;
+    if(!stop.closed && (stop.heldAt!=null || p.talkingTo && !p.cafeQuestion?.patio))return;
     stop.age+=dt;
+    if(stop.closed)clearTableCup(p);
+    else coffeeAtTable(p);
     if(!stop.closed && stop.age<stop.duration)return;
     // Wait until the exit is clear rather than standing into a passerby.
     const dx=seat.fromX-p.x,dz=seat.fromZ-p.z,d=Math.hypot(dx,dz);
@@ -96,6 +133,7 @@ export function stepPatio(p,dt,others){
     seat.leaving=true;
   }
   if(stop.closed)seat.leaving=true;
+  if(seat.leaving && stop.cup)clearTableCup(p);
   // An interrupted approach retraces its initial steps, with no sudden
   // about-face while a shoulder is passing through the exit.
   if(seat.leaving && seat.progress>=seat.entry.turn)seat.outward=true;
@@ -112,10 +150,11 @@ export function stepPatio(p,dt,others){
   stop.blocked=0;
   p.x=next.x;p.y=next.y;p.z=next.z;p.heading=chairTurn(seat);
   seat.stepTime+=seat.stepSpeed*dt/(walkingPace(castGait(p.look.member))*p.look.height/1.76);
+  if(!seat.leaving && seat.progress===1)coffeeAtTable(p);
   if(seat.leaving && !seat.progress)releasePatio(p);
 }
 
-export function createPatioStops(isOpen){
+export function createPatioStops(isOpen,carryingCoffee=()=>false){
   const tables=new Map(),claims=new Map(),nextUse=new Map();
   let remaining=0;
   function refresh(seats,regulars){
@@ -130,7 +169,15 @@ export function createPatioStops(isOpen){
     for(const id of nextUse.keys())if(!tables.has(id))nextUse.delete(id);
     for(const [id,p] of claims){
       const chair=tables.get(id)?.find(a=>a.propId===p.seat?.propId);
-      if(p.patioStop)p.patioStop.chair=chair;
+      const stop=p.patioStop;
+      if(stop){
+        if(stop.cup && stop.chair?.cup===stop.cup)stop.chair.cup=null;
+        stop.chair=chair;
+        if(chair && stop.cup){
+          Object.assign(stop.cup,patioCup(chair,true));
+          if(p.tableGlass===stop.cup)chair.cup=stop.cup;
+        }
+      }
     }
   }
   function update(dt,sim,hours,crowd,allow){
@@ -139,6 +186,7 @@ export function createPatioStops(isOpen){
     for(const [id,p] of claims){
       const stop=p.patioStop;
       if(!stop || p.gone || !crowd.people.includes(p)){
+        if(stop?.cup)clearTableCup(p);
         claims.delete(id);
         if(tables.has(id))nextUse.set(id,sim.elapsed+21);
       }else if(!open || stop.chair?.venue && !isOpen(stop.chair.venue,hours))stop.closed=true;
@@ -160,7 +208,11 @@ export function createPatioStops(isOpen){
           if(!beside(p,chair) || !available(p) || !crowd.people.includes(p))continue;
           // Do not advance any of the city's shared random streams.
           const seed=(Math.imul(Math.round(p.look.height*1e7)+11987*p.look.member,0x6c8e9cf5)>>>0)/4294967296;
-          if(seed>=.54 || !sit(p,chair,near,sim.streetObjects,seed/.54))continue;
+          if(seed>=.54)continue;
+          const coffee=sidewalkCoffee(p,p.look,'walk',null,0,-1);
+          if(coffee && !carryingCoffee(p))continue;
+          if(!sit(p,chair,near,sim.streetObjects,seed/.54))continue;
+          if(coffee)bringCup(p,chair,seed/.54);
           claims.set(id,p);
           return;
         }

@@ -375,7 +375,7 @@ function seatedStreetGuest(person) {
 function canTalkTo(person) {
   const p=sim.player;
   if(person.drivingBus)return person===nearbyBusDriver();
-  if(person.patioStop && (person.seat?.progress!==1 || person.seat.leaving))return false;
+  if(person.patioStop && (person.seat?.progress!==1 || person.seat.leaving || person.tableGlass?.toHand))return false;
   if(p.mode!=='walk' || p.armed || sim.room || person.gone || person.dead || person.out || person.reaction ||
      Math.hypot(person.x-p.x,person.z-p.z,(person.y??0)-(p.y??0))>=5)return false;
   if(person===meetingActor && person.plan.walk)return phone?.outing===person.plan && phone.canJoinOuting();
@@ -418,7 +418,7 @@ async function openBusDepartures(pole){
 let sheds=null, shedMesh=null;
 // Sidewalk cafes: the addresses licensed for one, and the tables set out nearby.
 let dining=null, diningMesh=null, diners=[], patioSeats=[];
-const patioStops=createPatioStops(isOpen);
+const patioStops=createPatioStops(isOpen,p=>figures?.carryingCoffee(p));
 // Newsstands and fruit stands at the kerb, and whoever minds each.
 let standMesh=null, vendors=[], standHere=null;
 // How high the view is above the ground, and whether it is above the street (aloft.js).
