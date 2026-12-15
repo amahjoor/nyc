@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Matrix4} from '../dist/vendor/three.module.min.js';
 import {fitStreetPhone} from '../dist/street-phone.js';
+import {messages} from '../dist/handset-text.js';
 import {handProbe} from './hand-probe.js';
 
 const glass=.00756;
@@ -33,6 +34,25 @@ test('the holding hand spans the case without obscuring the active display',()=>
         contact=Math.min(contact,gap);
       });
       assert.ok(contact<.001 && bottom<.003);
+    }
+  }
+});
+
+test('seated guests press each key with the index pad while the curled fingers clear the glass',()=>{
+  for(const [id,scale,clip] of [[1,1,'seatChair'],[7019,.91,'seatStool'],[23064,1.09,'seatBooth']]){
+    const probe=handProbe(clip)(id);
+    for(const [thread,{taps}] of messages.entries())for(const {at,point} of taps){
+      const cue={seated:true,mode:'text',thread,time:at,seed:.533,lift:1,typing:1};
+      const px=(point[0]/352-.5)*.0674,py=(.5-point[1]/740)*.144;
+      let closest=Infinity;
+      const [u,v,contact]=probeScreen(probe,scale,cue,(name,{x,y,z})=>{
+        if(!name.endsWith('_r'))return;
+        if(name==='index_03_r')closest=Math.min(closest,Math.hypot(x-px,y-py,z-glass));
+        else if(Math.abs(x)<.0337 && Math.abs(y)<.072)assert.ok(z>glass,name+' in the screen');
+      });
+      assert.equal(contact,1);
+      assert.ok(Math.abs(u*352-point[0])<.001 && Math.abs((1-v)*740-point[1])<.001);
+      assert.ok(closest<.0025,id+' missed '+point+' by '+closest);
     }
   }
 });

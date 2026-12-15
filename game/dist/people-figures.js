@@ -689,7 +689,8 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
       const free=social && !book && cover<0 && (!carry || vessel);
       const passing=entry.rig && !book && !reaction && distance<12 && cover<0 && (!carry || vessel) && actor?.nearPass;
       const check=entry.rig && !browsing && !book && distance<NEAR && !reaction && !carry && !hurt && cover<0 && fallCount<capacity &&
-        phoneCheck(actor,look,clip,dailyTime,room,free || actor?.escape || from && fade>0 && !gaits.has(from));
+        phoneCheck(actor,look,clip,dailyTime,room,free || actor?.escape || seating || seatedTask || manicure || fitting || paying ||
+          customer || words || from && fade>0 && !gaits.has(from));
       let hatOffset=null,sip=0,drink=null,gripPose=null,bite=null,lightXZ=0,lightY=0;
       if((ride || reaction?.fall || reaction?.brace || working || trial || fitting || playing || repair || arranging || keying || pressing || browsing || shelf || examine || exchanging || cutting || customer || seatedTask || eating || paying || delivery || notes || receipt || wine || manicure || soccerGrip || hands) && entry.rig && fallCount<capacity){
         const base=motion.sample(reaction?.fall?reaction.clip:reaction?.brace || working && prep.stage!=='carry' || trial || browsing || shelf || examine || exchanging || cutting || delivery || (wine || receipt) && !job.point?'idle':clip,reaction?.fall?reaction.time:time,fallSample);
@@ -868,8 +869,8 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
         if(free)gesture(entry.rig,pose,social,!!vessel,(1-sip)*(1-(fade||0)));
         if(passing)makeRoom(entry.rig,pose,passing,Boolean(vessel||check));
         if(clutch)fitWound(entry.rig,pose,clutch,{time:dailyTime,seed:member});
-        if(check){
-          const phone=fitStreetPhone(entry.rig,pose,check,scale);
+        const phone=check && fitStreetPhone(entry.rig,pose,check,scale);
+        if(phone){
           // Keep the crowd within the vertex attribute limit. The two
           // spare dye components hold the screen centre to a millimetre
           // and its brightness. Decode in human-light before instancing.
@@ -899,7 +900,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
           shelter:passing?.side>0?passing.amount:0});
         release?.(pose);
         writeSkinRow(entry.rig,pose,kept,world,pixels,fallCount*stride);
-        if(serving && room>=0)counterHands(room,entry.rig,world,matrix);
+        if((serving || phone) && room>=0)counterHands(room,entry.rig,world,matrix);
         const row=-(++fallCount);
         to.anim.setXYZ(at,row,row,0);
       }else if((release || distance<14 && fade>0 && gaits.has(from)) && !carry && cover<0 && entry.rig && fallCount<capacity && gaits.has(clip)) {

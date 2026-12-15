@@ -1,0 +1,77 @@
+import {sipElapsed} from './service-timing.js';
+
+const ease=x=>x<0?0:x>1?1:x*x*(3-2*x);
+const mix=i=>{
+  i=Math.imul(i^(i>>>16),0x7feb352d);
+  i=Math.imul(i^(i>>>15),0x846ca68b);
+  return (i^(i>>>16))>>>0;
+};
+
+// The choice belongs to the guest. It mustn't advance the shop random
+// stream, change the next purchase or depend on when the camera got here.
+function identity(look){
+  return mix(Math.round(look.height*1e7)+13133*(look.member||0));
+}
+
+// Short stays can have just one free interval, unlike the regulars
+// already in the room. Reserve it only after the staff member is free.
+export function phoneBreak(visit){
+  const look=visit.person.look;
+  if(!(look?.height>1.46))return;
+  const hash=mix(identity(look)+visit.number);
+  if(hash%100>=(visit.mode==='cafe'?78:55))return;
+  const start=visit.view.lastServiceTime;
+  const duration=6.43+4.56*(hash/4294967296);
+  return {start,end:start+duration,duration,hash};
+}
+
+export function pocketPhone(visit){
+  const pause=visit.phoneBreak;
+  if(pause)pause.end=Math.min(pause.end,visit.view.lastServiceTime+.65);
+}
+
+// A reaction, an actual conversation or a prop in either hand takes
+// priority in the figure renderer. An unrelated seated task is never
+// inferred to be a break (e.g. an interview or a visit to the barber).
+export function seatedCheck(actor,look,time){
+  const {seat,visit,tableGlass:mark}=actor;
+  if(!seat || seat.leaving || (seat.weight??1)<.999 || actor.rising || actor.player ||
+    actor.onTransport || actor.busPassenger || actor.contactActor || actor.onPhone ||
+    actor.suspendCarry || actor.escape || actor.gone || actor.talkingTo || actor.reaction ||
+    actor.serviceOwner || actor.piano || actor.reading || actor.manicure || !(look?.height>1.46))return;
+  const key=identity(look);
+  let age,left,hash,duration;
+  if(visit){
+    const pause=visit.phoneBreak;
+    if(!pause || visit.bailed || visit.interrupted || visit.task?.sip)return;
+    hash=pause.hash;
+    duration=pause.duration;
+    age=visit.view.lastServiceTime-pause.start;
+    left=pause.end-visit.view.lastServiceTime;
+  }else if(mark){
+    if(mark.timed)return;
+    const elapsed=sipElapsed(mark,time);
+    age=elapsed-mark.duration-.24;
+    left=mark.interval-elapsed-.34;
+    hash=mix(key+Math.floor((time+mark.offset)/mark.interval));
+    if(hash%100>=66)return;
+  }else{
+    if(!actor.spot || actor.spot.treadmill || actor.spot.station || actor.spot.fixture?.spa)return;
+    const period=16.7+13.9*(key/4294967296);
+    const cycle=time/period+(key%343)/343;
+    hash=mix(key+Math.floor(cycle));
+    if(hash%100>=73)return;
+    age=(cycle-Math.floor(cycle))*period;
+    left=6.6+hash/4294967296*4.1-age;
+  }
+  if(!(age>0 && left>0))return;
+  const seed=key/4294967296;
+  const action=(hash>>>9)%10;
+  const mode=action<2?'read':action<6 && (duration??age+left)>=5.7?'text':'scroll';
+  const pocket=ease(Math.min(age/.24,left/.18));
+  const lift=ease(Math.min((age-.24)/(.57+.15*seed),(left-.18)/.47));
+  const typing=mode==='read'?0:ease(Math.min((age-.74)/.45,(left-.44)/.41));
+  const rose=key%7<3;
+  const thread=(rose?2:0)+((hash>>>14)&1);
+  return {seated:true,seed,time:age,lift,typing,pocket,mode,rose,thread};
+}

@@ -3,6 +3,9 @@ import {qaxis,qmul,qrot,qinv,qslerp} from './body.js';
 import {limbFit} from './limb-fit.js';
 import {turn} from './standing-reach.js';
 import {reachHand,wrist} from './hand-contact.js';
+import {typeReply} from './handset-text.js';
+import {sheetSeats} from './seating.js';
+import {seatedCheck} from './seated-phone.js';
 import {handsetGrip} from './hand-poses.js';
 
 const X=[1,0,0],Y=[0,1,0],Z=[0,0,1];
@@ -17,7 +20,8 @@ const flip=qaxis(Y,Math.PI);
 export function createPhoneChecks(){
   const memory=new WeakMap();
   return function phoneCheck(actor,look,clip,time,room,busy){
-    if(!actor?.run || room>=0 || actor.seat || actor.sitting || actor.visit || actor.serviceOwner ||
+    if(actor?.sitting)return !busy && sheetSeats[clip]?seatedCheck(actor,look,time):undefined;
+    if(!actor?.run || room>=0 || actor.seat || actor.visit || actor.serviceOwner ||
        actor.player || actor.escape || actor.preparation || actor.suspendCarry || actor.busPassenger ||
        actor.onPhone || actor.contactActor || actor.talkingTo || actor.reaction || busy ||
        (clip!=='idle' && clip!=='walk') || !(look?.height>1.46))return;
@@ -76,16 +80,17 @@ function swipe(time,seed){
 // The object is a fixed physical size. Solve in one body's coordinates
 // and transform its centre back to the pavement exactly once.
 export function fitStreetPhone(rig,pose,cue,scale=1){
-  const {time,seed,lift,typing,film=0,call=0}=cue;
+  const {time,seed,lift,film=0,call=0,seated,pocket=1}=cue;
   const chain=limbFit(rig,pose),frame=name=>chain.frame(rig.index.get(name));
-  const touch=swipe(time,seed);
+  const touch=cue.mode==='text'?typeReply(time,cue.thread):swipe(time,seed);
+  const typing=cue.typing*(1-(touch.withdraw||0));
   const rhythm=time*2.33+seed*8,breath=Math.sin(rhythm),sway=Math.sin(rhythm*.77);
   const s=rig.height/1.76;
   turn(rig,pose,chain,'spine_03',X,.084*lift*(1-call));
   turn(rig,pose,chain,'spine_02',Y,-.041*lift*(1-call));
   const shoulders=frame('upperarm_l').p.lerp(frame('upperarm_r').p,.5);
   const hang=frame('hand_l').p.sub(shoulders);
-  const down=qmul(qaxis(Y,-1.116),qaxis(X,2.64));
+  const down=seated?qmul(qaxis(Y,-.31),qaxis(X,1.17)):qmul(qaxis(Y,-1.116),qaxis(X,2.64));
   // Held up between the face and what it is pointed at, upright, to film with.
   // `tilt` is how far its top leans away from them: a quarter of the way to flat to read, nearly none to film.
   const tilt=(.441+.145*seed+.036*breath+.027*typing*touch.contact)*(1-film)+(.14+.04*breath)*film;
@@ -94,18 +99,27 @@ export function fitStreetPhone(rig,pose,cue,scale=1){
   // forward by the mouth.
   const atEar=qmul(qaxis(X,-.4+.03*breath),qaxis(Y,Math.PI/2));
   const q=qslerp(qslerp(down,reading,lift),atEar,call);
-  const high=new Vector3(.042+.029*seed-.02*film,-.137+.05*seed+.011*breath+(.2-.04*seed)*film,.361+.012*sway+.05*film);
-  const low=new Vector3(.234+rig.spread,-.537+.018*seed,.044+.53*hang.z/s);
+  const high=seated?new Vector3(.021+.041*seed,-.045+.038*seed+.008*breath,.306+.017*sway)
+    :new Vector3(.042+.029*seed-.02*film,-.137+.05*seed+.011*breath+(.2-.04*seed)*film,.361+.012*sway+.05*film);
+  const low=seated?new Vector3(.21+rig.spread,Math.max(-.32,.148-shoulders.y/s),Math.min(.14,.064-shoulders.z/s))
+    :new Vector3(.234+rig.spread,-.537+.018*seed,.044+.53*hang.z/s);
   const goal=shoulders.clone().addScaledVector(low.lerp(high,lift),s);
   const arc=Math.sin(Math.PI*lift);
-  goal.z+=s*.087*arc;
+  // Clear the table edge before reaching forward. When seated the
+  // phone comes up from the left hip, not from the end of a hanging arm.
+  if(seated){
+    goal.y+=s*.125*arc;
+    goal.z-=s*.068*arc;
+  }else goal.z+=s*.087*arc;
   goal.x+=s*.032*arc;
   if(call>0){
     const skull=frame('Head').p;
     goal.lerp(new Vector3(skull.x+.088*s,skull.y+.055*s,skull.z+.04*s),call);
   }
   const grip=handsetGrip(rig,scale);
-  const left=reachHand(rig,pose,chain,'l','phone',qmul(q,hold),goal,{...grip,pole:new Vector3(.648,-1,-.665)});
+  const pole=seated?new Vector3(1.73,-1,-1.14):new Vector3(.648,-1,-.665);
+  const left=reachHand(rig,pose,chain,'l','phone',qmul(q,hold),goal,{...grip,amount:pocket,pole});
+  if(!left)return null;
   const position=left.actual;
   const head=frame('Head'),headBind=rig.bind[rig.index.get('Head')];
   const view=position.clone().sub(head.p);
@@ -117,10 +131,16 @@ export function fitStreetPhone(rig,pose,cue,scale=1){
   turn(rig,pose,chain,'neck_01',X,.39*nod);
   turn(rig,pose,chain,'Head',X,.61*nod);
   const contact=typing*touch.contact;
-  const offset=[touch.x,touch.y,-.057+.042*contact];
+  const offset=[touch.x,touch.y,-.057+(seated?.041:.042)*contact];
   const target=position.clone().addScaledVector(new Vector3(...qrot(q,offset)),1/scale);
-  const right=reachHand(rig,pose,chain,'r','point',qmul(q,point),target,
-    {amount:typing,pole:new Vector3(-.708,-1,-.575)});
-  const screen=[.5-touch.x/.0674,.5+touch.y/.144,contact-ease((.84-lift)/.53),touch.travel*typing];
+  // The phone sits higher in the seated pose. Let the right elbow fall
+  // behind the table edge so the pointing hand rises with the forearm.
+  const finger=qmul(q,point);
+  // Roll along the pointing finger to keep the three bent fingers off
+  // the bottom of the display, even when reaching for the far left key.
+  const press=seated?qmul(qaxis(X,-.572),qmul(qaxis(Z,.271),qmul(finger,qaxis(Y,-1.15)))):finger;
+  const right=reachHand(rig,pose,chain,'r','point',press,target,
+    {amount:typing,pole:seated?new Vector3(-1,-1,-1):new Vector3(-.708,-1,-.575)});
+  const screen=[.5-touch.x/.0674,.5+touch.y/.144,contact-ease((.84-lift)/.53),touch.panel??touch.travel*typing];
   return {position,rotation:new Quaternion().fromArray(qmul(q,flip)),screen,right,left};
 }
