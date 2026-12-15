@@ -141,3 +141,29 @@ test('an occupied table keeps only the resting part of the setting during a sip'
     assert.equal(original.drawRange.count,Infinity);
   }
 });
+
+test('a hot plate arriving during other work preloads its bite only once',()=>{
+  const waiting=[],worker={postMessage:key=>waiting.push(key)},ready=servingLine(()=>worker);
+  const plate='plate-fried-rice@1.024887';
+  const pending='bite-egg',second='bite-fruit';
+  const answer=()=>{
+    const key=waiting.shift();
+    const {attributes,boundingBox,boundingSphere,userData}=makeServing(key);
+    worker.onmessage({data:{key,attributes:Object.entries(attributes).map(([k,a])=>[k,a.array,a.itemSize]),
+      min:boundingBox.min.toArray(),max:boundingBox.max.toArray(),center:boundingSphere.center.toArray(),
+      radius:boundingSphere.radius,service:userData}});
+  };
+  assert.equal(ready(plate),false);
+  for(let i=0;i<4;i++)ready(pending,true);
+  ready(second,true);
+  ready('plate-cornbread@1.167');
+  // The player can use a fallback immediately and queue the first
+  // bite behind it. Its late reply must still advance the line.
+  servingGeometry(plate);
+  assert.deepEqual(waiting,[plate]);
+  answer();assert.deepEqual(waiting,[pending]);
+  answer();assert.deepEqual(waiting,[second]);
+  answer();assert.deepEqual(waiting,[]);
+  assert.ok(ready(pending)&&ready(second));
+  assert.ok(servingGeometry(pending).boundingSphere.radius<.025);
+});

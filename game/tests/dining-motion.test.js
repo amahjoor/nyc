@@ -414,3 +414,31 @@ test('the first café sip lifts straight from the carrying hand and settles back
     assert.ok(cup(.925).position.applyMatrix4(matrix).distanceTo(mark)<.005);
   }
 });
+
+test('ingredients travel between both chopstick tips from the carton to the lips',async()=>{
+  const {biteModel,biteGeometry}=await import('../dist/bite-models.js');
+  const rig=human.build({height:1.735},{detail:'near'}).rig;
+  for(const food of ['fried-rice','dumplings','bulgogi','nigiri']){
+    const key=biteModel(food),model=biteGeometry(key);
+    const setting={x:.185,y:.41,z:.527,style:food==='nigiri'?'fish':'bite',utensil:'sticks',food};
+    const meal={setting,duration:1.4,start:5.3,until:6.7};
+    for(const phase of [.211,.29,.388,.462]){
+      const pose=fitPose(motion,rig,motion.sample('seatChair',phase),undefined,sheetSeats.seatChair);
+      const parts=[];
+      const step=fitPlayerBite(rig,pose,meal,meal.start+meal.duration*phase,new Matrix4(),{
+        add:(kind,p,h,q,color,size)=>parts.push({kind,p,q,color,size})
+      });
+      assert.deepEqual(parts.map(p=>p.kind),['prepChopstick','prepChopstick',key]);
+      const bite=parts.at(-1);
+      assert.equal(bite.color,null);
+      assert.ok(bite.p.distanceTo(step.tip)<.0001);
+      assert.equal(bite.size.x,1);
+      for(const part of parts.slice(0,2)){
+        const tip=new Vector3(0,.148,0).applyQuaternion(part.q).add(part.p);
+        tip.sub(bite.p).applyQuaternion(bite.q.clone().invert());
+        assert.ok(model.boundingBox.distanceToPoint(tip)<.002,[key,phase,tip.toArray()]);
+      }
+    }
+    model.dispose();
+  }
+});

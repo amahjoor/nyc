@@ -198,7 +198,8 @@ export function carriedItems(capacity,foodOnly=false,centreDrinks=false,ready=nu
         // Keep the prop seated in the same grip while the detailed dish
         // is cooking. Only swap batches at the start of a new submission.
         if(kind.startsWith('rest-drink-'))return;
-        if(kind.startsWith('plate-hand-'))kind='pastry';
+        if(kind.startsWith('bite-'))kind='prepBite';
+        else if(kind.startsWith('plate-hand-'))kind='pastry';
         else if(kind.startsWith('plate-'))kind=portionLevel(kind)?'tray':'dishes';
         else kind='palmCup';
       }

@@ -4,6 +4,7 @@ import {smallRetailer} from './stockroom.js';
 import {hotelLobby} from './hotel-lobby.js';
 import {shopCat} from './shop-cat.js';
 import {createSteam,warmth} from './cup-steam.js';
+import {prepareBite} from './serving-models.js';
 import {platePosition,seatLedges} from './dining-place.js';
 import {rollingBoard} from './makisu.js';
 import {furnishHall} from './civic-rooms.js';
@@ -458,6 +459,7 @@ export function buildRoom(room, y = 0, { streetView = false, furnishings = null 
       product.userData.sticks=service.sticks;
       product.userData.resting=service.resting;
       product.userData.servingKey=service.servingKey;
+      if(isMeal && level>0)prepareBite(service.servingKey);
       if(service.sticks && product.userData.lifted)g.setDrawRange(0,service.sticks.end);
     }
     if(product) product.visible=visible;

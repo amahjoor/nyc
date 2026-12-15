@@ -1,6 +1,7 @@
 // A serving by its key, as one mesh: `plate-<dish>`, `drink-<drink>`, or the
 // house `cup` and `mug` of coffee, with a suffix for the amount left.
 import { BufferAttribute,BufferGeometry,Box3,Sphere } from './vendor/three.module.min.js';
+import {biteModel,biteGeometry,isBite} from './bite-models.js';
 import { kitchen,bake } from './food-kit.js';
 import { dishes } from './food-dishes.js';
 import { drink,drinkIds } from './food-drinks.js';
@@ -11,7 +12,7 @@ const dishOf=base=>base?.startsWith('plate-')?base.slice(6).replace(/^(togo|hand
 const drinkOf=base=>base==='cup'||base==='mug'?base:base?.startsWith('drink-')?base.slice(6).replace(/^(togo|hand)-/,''):null;
 export function isServing(key){
   const base=portionBase(key),pour=drinkOf(base);
-  return Boolean(dishes[dishOf(base)] || pour && (pour==='cup' || pour==='mug' || poured.has(pour)));
+  return Boolean(isBite(key) || dishes[dishOf(base)] || pour && (pour==='cup' || pour==='mug' || poured.has(pour)));
 }
 // A slice shop uses the same paper plate for both orders, including the leftovers.
 function sharedKey(key){
@@ -32,6 +33,7 @@ export function dishRadius(key){
 }
 
 export function makeServing(key){
+  if(isBite(key))return biteGeometry(key);
   const base=portionBase(key),level=portionLevel(key),dish=dishOf(base);
   const takeaway=base.startsWith('plate-togo-');
   const bench=kitchen(dish?'plate-'+dish:base,level>0?2:0,level/2);
@@ -75,8 +77,10 @@ export function makeServing(key){
 // Shop and player code can still request a serving synchronously.
 export function servingLine(start=()=>new Worker(new URL('./serving-worker.js',import.meta.url),{type:'module',name:'Dishes'})){
   let worker,pending,disabled=false;
+  const orders=new Set();
   function stop(){
     disabled=true;
+    orders.clear();
     worker?.terminate();
     worker=null;
     pending=null;
@@ -84,6 +88,12 @@ export function servingLine(start=()=>new Worker(new URL('./serving-worker.js',i
   function receive({data}){
     if(data.key!==pending)return stop();
     pending=null;
+    // Most requests are transient (a customer in view). A served meal
+    // has a known next prop even before the hand starts to rise.
+    for(const next of orders){
+      orders.delete(next);
+      if(!ready(next))break;
+    }
     if(cache.has(data.key))return;
     const mesh=new BufferGeometry();
     for(const [name,values,size] of data.attributes)
@@ -96,10 +106,13 @@ export function servingLine(start=()=>new Worker(new URL('./serving-worker.js',i
     mesh.boundingSphere.center.fromArray(center);mesh.boundingSphere.radius=radius;
     cache.set(data.key,mesh);
   }
-  return function ready(key){
+  function ready(key,ordered=false){
     key=sharedKey(key);
     if(cache.has(key) || disabled)return true;
-    if(pending)return false;
+    if(pending){
+      if(ordered && pending!==key)orders.add(key);
+      return false;
+    }
     try{
       if(!worker){
         worker=start();
@@ -113,6 +126,12 @@ export function servingLine(start=()=>new Worker(new URL('./serving-worker.js',i
       stop();
     }
     return disabled;
-  };
+  }
+  return ready;
 }
 export const servingReady=servingLine();
+
+export function prepareBite(serving){
+  const key=biteModel(dishOf(portionBase(serving)));
+  if(key)servingReady(key,true);
+}

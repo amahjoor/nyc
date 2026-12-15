@@ -1,6 +1,7 @@
 // Seated dining. The table is measured in the diner’s body frame once
 // per draw. The wrist travels between the food and the posed lips.
 // The two chopsticks pivot separately about the same pinch.
+import {biteModel} from './bite-models.js';
 import {plateContact} from './service-timing.js';
 import {Matrix4,Quaternion,Vector3} from './vendor/three.module.min.js';
 import {gripOffsetFor} from './body-motion.js';
@@ -53,7 +54,7 @@ function cutlery(props,meal,base,tip,heading,beat){
   }else if(utensil==='spoon')props.add(ceramicSpoons.has(food)?'prepPorcelain':'prepSoupSpoon',base,heading,q);
   else props.add('fork',base,heading,q);
   if(load<=0)return;
-  const size=new Vector3(load,load,load);
+  const size=new Vector3(load,load,load),bite=biteModel(food);
   if(style==='roll'){
     const turn=new Quaternion().setFromAxisAngle(up,heading).multiply(new Quaternion().setFromAxisAngle(
       new Vector3(1,0,0),-.29-.536*lift));
@@ -66,6 +67,8 @@ function cutlery(props,meal,base,tip,heading,beat){
       new Vector3(1,0,0),tilt));
     turn.multiply(new Quaternion().setFromAxisAngle(up,.447*Math.sin(t*15)+arc*.55));
     props.add('prepNoodles',tip,heading,turn,null,size);
+  }else if(bite){
+    props.add(bite,tip,heading,q,null,size);
   }else if(utensil==='spoon'){
     props.add('prepBroth',tip,heading,q,tint[food]??0xd49953,size);
   }else{
