@@ -168,14 +168,13 @@ export function createMotion(meta, words) {
 // of the two precomputed matrix rows would shorten the rotating thigh,
 // and a fully seated hip offset during the blend drops drinks through
 // the table. Bend at the actual joints before fitting the soles.
-export function sitDown(motion,rig,seat,time,fromTime,base,next,out,carry,scale=1){
+export function sitDown(motion,rig,seat,time,fromTime,base,next,out,carry,scale=1,support=seatSupport(seat,scale)){
   const w=seat.weight,clip=seatClip(seat);
   motion.sample('idle',fromTime||0,base);
   motion.sample('seatBrace',0,next);
   motion.blend(base,next,Math.sin(Math.PI*w),base);
   motion.sample(clip,time,next);
   motion.blend(base,next,w,base);
-  const support=seatSupport(seat,scale);
   support.weight=w;
   return fitPose(motion,rig,base,out,support,carry);
 }

@@ -353,6 +353,9 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
     const pose=stridePose(entry,clip,time,fallSample,fitted,carry,reserved,limp);
     if(!fade || !gaits.has(from))return pose;
     const old=stridePose(entry,from,fromTime,transition,previous,carry,reserved,limp);
+    return blendStride(pose,old,fade);
+  }
+  function blendStride(pose,old,fade){
     const w=fade*fade*(3-2*fade);
     for(let i=0;i<pose.q.length;i++)pose.q[i]=qslerp(pose.q[i],old.q[i],w);
     for(let i=0;i<3;i++)pose.pelvis[i]+=(old.pelvis[i]-pose.pelvis[i])*w;
@@ -906,7 +909,14 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
         // waves or the other hand is following a cup.
         let pose;
         if(seating){
-          pose=sitDown(motion,entry.rig,actor.seat,time,fromTime,fallSample,transition,fitted,carry,scale);
+          const {seat}=actor;
+          pose=sitDown(motion,entry.rig,seat,time,fromTime,fallSample,transition,fitted,carry,scale,support);
+          // Blend from the same planted idle as the last step. The raw
+          // idle clip lacks the personal sway, shoe lift and arm swing.
+          if(seat.weight<.21){
+            const stance=stridePose(entry,'idle',fromTime||0,transition,previous,carry);
+            blendStride(pose,stance,1-seat.weight/.21);
+          }
         }else if(!seated && (!from || !fade || gaits.has(from))){
           pose=transitionPose(entry,clip,time,from,fromTime,fade,parcel || serving || drinking?null:carry,!!check,limp);
         }else{

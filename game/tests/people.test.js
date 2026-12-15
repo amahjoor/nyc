@@ -912,7 +912,7 @@ test('street LODs share the textured cast, colours, fitted pose frames and the g
       assert.equal(cup.count,1);
       cup.getMatrixAt(0,matrix);
       const grip=new Vector3().setFromMatrixPosition(matrix);
-      if(previous)assert.ok(grip.distanceTo(previous)<.055,'cup jumped '+grip.distanceTo(previous)+' metres');
+      if(previous)assert.ok(grip.distanceTo(previous)<.012,'cup jumped '+grip.distanceTo(previous)+' metres');
       previous=grip;
     }
     assert.ok(type.near.mesh.geometry.getAttribute('position').count>type.far.mesh.geometry.getAttribute('position').count);
