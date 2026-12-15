@@ -7,6 +7,7 @@ import {StreetObjects} from '../dist/street-objects.js';
 import {viaductView} from '../dist/subway-viaduct.js';
 import {indexKerbs} from '../dist/kerb-index.js';
 import {createSubway,createSubwayEntrances} from '../dist/subway.js';
+import {raisedFollowDistance,UP_RUN,UP_STEPS,STREET_SIGN,RISE} from '../dist/subway-entrance.js';
 import {elevatedWalkway,sameWalkway} from '../dist/subway-walkway.js';
 import {raisedStation,platformAt,streetPassage,turnBetween,localPoint,HALL} from '../dist/subway-space.js';
 
@@ -137,4 +138,17 @@ test('the four 30 Av entries share the same visible landings without rebuilding 
   assert.ok(g.attributes.normal.array.every(Number.isFinite));
   const changed=streetPassage(entries[0],platformAt(platform,entries[0],1));
   assert.equal(sameWalkway(path,changed),false);
+});
+
+test('the chase eye passes below the elevated entrance header at every pitch',()=>{
+  for(let i=0;i<=430;i++){
+    const progress=i*.01;
+    const height=Math.min(UP_STEPS,1+Math.floor(progress/UP_RUN))*RISE;
+    for(let pitch=.035;pitch<=.85;pitch+=.005){
+      const back=raisedFollowDistance(progress,pitch);
+      if(back<progress)continue;
+      const sight=height+1.38+Math.sin(pitch)*progress;
+      assert.ok(sight<STREET_SIGN-.35,'clearance below the sign at '+progress+' m, pitch '+pitch);
+    }
+  }
 });

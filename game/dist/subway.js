@@ -3,6 +3,7 @@ import * as THREE from './vendor/three.module.min.js';
 import {indexKerbs} from './kerb-index.js';
 import {elevatedLinks,elevatedIndex} from './subway-lines.js';
 import {viaductView} from './subway-viaduct.js';
+import {elevatedEntrance,UP_STEPS,UP_RUN,RISE,STREET_SIGN} from './subway-entrance.js';
 import { propId } from './street-objects.js';
 import { propInstance } from './prop-instance.js';
 import { createStairwellOpenings, HALF_WIDTH, HALF_LENGTH } from './stairwell-openings.js';
@@ -128,7 +129,7 @@ function createEntranceSigns(group, capacity, createCanvas) {
         }
         frame.makeRotationY(e.angle).setPosition(e.x, e.y, e.z);
         const stair = e.kind === 0;
-        local.makeRotationY(Math.PI).setPosition(0, stair && e.open ? 3.05 : 2.31, stair ? -2.20 : -.845);
+        local.makeRotationY(Math.PI).setPosition(0, stair && e.open ? STREET_SIGN : 2.31, stair ? -2.20 : -.845);
         mesh.setMatrixAt(mesh.count++, pose.multiplyMatrices(frame, local));
         if (stair && !e.open) {
           local.makeRotationY(Math.PI / 2).setPosition(.83, .60, -.85);
@@ -209,14 +210,15 @@ export function createSubwayEntrances({ scene = null, heightAt = () => 0, facing
     const mesh=new THREE.InstancedMesh(geo,mat,capacity);mesh.count=0;mesh.frustumCulled=false;
     overhead.add(mesh);portalParts.push({kind,mesh});
   };
-  for(let i=0;i<12;i++)part('up',1.48,(i+1)*.165,.32,0,(i+1)*.165/2,-HALF_LENGTH+(i+.5)*.32,0x7a817c);
-  part('up',1.48,.18,length-12*run,0,1.89,HALF_LENGTH-(length-12*run)/2,0x7a817c);
+  const raisedStairs=new THREE.InstancedMesh(elevatedEntrance(),
+    new THREE.MeshStandardMaterial({vertexColors:true,roughness:.591,metalness:.14}),capacity);
+  raisedStairs.name='Elevated entrance stairs';raisedStairs.count=0;raisedStairs.frustumCulled=false;
+  raisedStairs.castShadow=raisedStairs.receiveShadow=true;
+  overhead.add(raisedStairs);portalParts.push({kind:'up',mesh:raisedStairs});
   for(const side of [-1,1]){
-    for(const z of [-1.8,1.5])part('up',.11,3,.11,side*.76,1.5,z,0x365747);
     part('door',.13,2.6,1.25,side*.87,1.3,0,0x505b53);
     part('lift',.12,2.4,1.4,side*.79,1.2,0,0x52716b);
   }
-  part('up',1.85,.15,2.1,0,3.15,-1.1,0x465f53);
   for(const kind of ['door','lift']){
     part(kind,1.85,.20,1.65,0,2.57,0,0x30483e);
     part(kind,1.2,.19,.09,0,2.34,-.76,0x83b598);
@@ -284,7 +286,7 @@ export function createSubwayEntrances({ scene = null, heightAt = () => 0, facing
       for(const f of raised){
         const dx=x-f.x,dz=z-f.z,along=dx*f.s+dz*f.c;
         if(Math.abs(dx*f.c-dz*f.s)<HALF_WIDTH && along>=-HALF_LENGTH && along<HALF_LENGTH)
-          return {elevation:f.y+.165*Math.min(12,1+Math.floor((along+HALF_LENGTH)/STEP_RUN)),kind:'stairs'};
+          return {elevation:f.y+RISE*Math.min(UP_STEPS,1+Math.floor((along+HALF_LENGTH)/UP_RUN)),kind:'stairs'};
       }
       for (const f of frames) {
         const dx = x - f.x, dz = z - f.z;

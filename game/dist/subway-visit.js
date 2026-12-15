@@ -1,6 +1,7 @@
 import { payFor, paymentMethod } from './money.js';
 import { FARE, GATE_Z, PLATFORM_EDGE, TRACK_FLOOR, platformTrainOffset, trackStrike, clockTime, createSubwayJourney, fareStation } from './subway-service.js';
 import { JOIN, HALL, LIFT_TRAVEL, localFloor, localPoint, worldPoint, stationFrame, platformAt, streetPassage, passage, cabinCamera, trainLeg, turnBetween, clamp } from './subway-space.js';
+import {raisedFollowDistance} from './subway-entrance.js';
 import { boardingSeat } from './subway-sitting.js';
 import { takeTransitSeat, rideSeated } from './transit-seat.js';
 import { createSubwayRiders } from './subway-riders.js';
@@ -215,10 +216,15 @@ export function createSubwayVisit(table,entrance,now,{$,interaction,sim,pay,exit
     const street=portal.kind===0 && j.z<JOIN;
     const path=transfer?.walking?transfer.path:j.z>=JOIN && j.z<HALL?access:null;
     const along=transfer?.walking?transfer.d:(j.z-JOIN)*access.length/(HALL-JOIN);
-    const reach=street?3.5+3*clamp((JOIN-j.z)/4.3,0,1):3.5;
+    const up=portal.kind===0 && portal.open;
+    const reach=street?(up?raisedFollowDistance(j.z-JOIN+4.3,pitch):3.5+3*clamp((JOIN-j.z)/4.3,0,1)):3.5;
     for(let d=.08;d<=reach;d+=.08){
       const x=j.x+backX*d,z=j.z+backZ*d;
       if(path){
+        // The eye may still be over the lower flight as the walker leaves
+        // the street frame. Keep it in the same stair opening until it clears.
+        if(up && path===access && along+backZ*d<0 && Math.abs(x)<.765 &&
+           d<raisedFollowDistance(4.3,pitch))continue;
         const point=worldPoint(frame,x,eye-frame.y+Math.sin(pitch)*d,backZ*d);
         if(!path.containsEye(point,along))return d-.08;
       }else{
