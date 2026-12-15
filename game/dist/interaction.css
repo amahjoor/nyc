@@ -158,3 +158,29 @@ body:has(.phone:not([hidden])) .interaction {
     width:auto; max-height:47dvh;
   }
 }
+
+/* The readable copy of the ticket left at a guest's place. Keep a long
+   tab scrollable without pushing the tip and payment choices off screen. */
+.interaction .guest-check {
+  flex: 0 1 auto; overflow-y: auto; max-height: 32dvh; overscroll-behavior: contain;
+  margin: 12px 13px; padding: 13px 14px 16px; color: #2d2521; border: 0;
+  background: linear-gradient(99deg,#e9dfc8,#fff9eb 21%,#f4eedf 85%,#e9dfcc) top / 100% calc(100% - 4px) no-repeat,
+              linear-gradient(135deg,#e9dfcc 50%,transparent 51%) left bottom / 6px 6px repeat-x;
+  box-shadow: 0 2px 3px #0003;
+  font: 600 14px/1.35 ui-monospace, monospace;
+}
+.guest-check > span { display: flex; justify-content: space-between; gap: 9px; overflow-wrap: anywhere; }
+.guest-check > span b { flex-shrink: 0; font-weight: inherit; }
+.guest-check .check-staff {
+  font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: #745041;
+  border-bottom: 1px dashed #796758; padding-bottom: 6px; margin-bottom: 8px;
+}
+.guest-check .check-item + .check-item { margin-top: 4px; }
+.guest-check .check-total {
+  font-size: 16px; font-weight: 800; color: #28211e; border-top: 1px dashed #796758;
+  padding-top: 7px; margin-top: 8px;
+}
+@media (max-height: 480px) {
+  .interaction:has(.guest-check) { overflow-y: auto; }
+  .interaction:has(.guest-check) > :is(#interaction-options,.guest-check) { flex: none; }
+}

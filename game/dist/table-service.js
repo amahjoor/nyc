@@ -1,5 +1,6 @@
 import {fillGlass,pourWine,wineFor} from './wine-service.js';
-import { purchaseLimit } from './money.js';
+import {amountDue,guestCheck,gratuity,checkPrice as money} from './guest-check.js';
+import { paymentMethod } from './money.js';
 // A guest gets one welcome per sitting. Staff wait on the same ticket from
 // the greeting through preparation, extra courses and settling the check.
 import { ask, done, walking, pause, reached, setDown } from './facility-visits.js';
@@ -12,7 +13,6 @@ import { menuFor, carriedOrder } from './menu.js';
 import { servingFor, portionKey } from './food-catalog.js';
 import { foodPreviewOptions } from './food-counter.js';
 
-const money=n=>'$'+n.toFixed(2);
 const gap=(p,q)=>Math.hypot(p.a-q.a,p.b-q.b);
 const lower=name=>/^[A-Z][a-z]/.test(name) && !/^(General|Caesar|French|Greek|Italian|Korean|Thai|Western|Boston|Vietnamese|Cubano|BLT)/.test(name) ? name[0].toLowerCase()+name.slice(1) : name;
 const NAMES=['Marisol','Dante','Priya','Jo','Andre','Mei','Tasha','Luis','Nina','Sam','Farah','Kevin','Rosa','Malik','Ines','Theo'];
@@ -117,7 +117,7 @@ export function callServer(sim,view,{sale,hours,automatic=false}={}) {
   const playerAt=()=>roomLocal(room,sim.player.x,sim.player.z);
   const say=(server,line,seconds=5)=>{o.said=line;sim._say((server?staffName(view,server)+': ':'')+line,seconds);};
   const idle=(seconds=.25)=>pause(sim.player,undefined,seconds,null,'idle');
-  o.due=()=>o.items.filter(d=>d.state!=='ordered' && d.state!=='cooking' && d.state!=='pass').reduce((sum,d)=>sum+d.price,0);
+  o.due=()=>amountDue(o.items);
   function tableEdge(server) {
     const at=playerAt(), aisle=shopAisle(view), from=floorAt(view,server);
     if(table.bar){
@@ -282,6 +282,7 @@ export function callServer(sim,view,{sale,hours,automatic=false}={}) {
     server=yield* come('Your server is bringing the check');
     if(!server)return;
     say(server,voice.check,5);
+    o.check=guestCheck(o,staffName(view,server));
     o.stage='paying';
     // The check stays on the table until it is paid: nobody stands over a guest for it.
     yield pause(server,staffName(view,server)+' leaves the check',.9,table,'reach');
@@ -333,8 +334,8 @@ export function callServer(sim,view,{sale,hours,automatic=false}={}) {
     d.state='packed';return true;
   };
   o.pay=rate=>{
-    if(o.paid || o.stage!=='paying')return false;
-    const due=o.due(), tip=Math.round(due*rate*100)/100;
+    if(o.paid || o.talk?.kind!=='check' || !Number.isFinite(rate) || rate<0)return false;
+    const due=o.due(), tip=gratuity(due,rate);
     if(!bag.canPay(due+tip))return false;
     const [x,z]=roomPoint(room,table.a,table.b);
     const tender=bag.pay(due+tip,place.name);
@@ -475,12 +476,21 @@ function greeting(ctx,o) {
   listing(ctx,o,staffTitle(o,who),o.said||voice.hello(o.room.name),rows,{kind:'greeting'});
 }
 function check(ctx,o) {
-  const {sim,save}=ctx, place=o.room.place, due=o.due();
-  const lines=o.items.filter(d=>d.price && d.state!=='ordered' && d.state!=='cooking' && d.state!=='pass').map(d=>d.item.name+' '+money(d.price)).join(' · ');
-  const pay=rate=>()=>{if(o.pay(rate))save?.(place.name);};
-  const rows=[.2,.18,.15].map(rate=>({name:'Pay with a '+Math.round(rate*100)+'% tip',note:money(due*(1+rate)),disabled:purchaseLimit(sim)<Math.round(due*(1+rate)*100)/100,run:pay(rate)}));
-  rows.push({name:'Pay, no tip',note:money(due),disabled:purchaseLimit(sim)<due,run:pay(0)},{name:'Not yet',run:()=>{}});
-  listing(ctx,o,place.name+' · your check',lines+' · Total '+money(due),rows,{kind:'check'});
+  const {sim,save}=ctx,place=o.room.place,due=o.check.total;
+  const lines=o.check.lines.map(l=>l.count+' × '+l.name+' '+money(l.amount)).join(' · ');
+  const pay=rate=>()=>{
+    if(o.pay(rate))save?.(place.name);
+    else sim._say('Check your balance before paying.',3);
+  };
+  const rows=[.2,.18,.15,0].map(rate=>{
+    const total=Math.round((due+gratuity(due,rate))*100)/100,method=paymentMethod(sim,total);
+    const name=rate?'Pay with '+(rate===.18?'an ':'a ')+Math.round(rate*100)+'% tip':'Pay, no tip';
+    const tender=method==='card'?'Card':method==='cash'?'Cash':'';
+    const note=!method && !rate?'Insufficient funds':(tender?tender+' · ':'')+money(total);
+    return {name,note,disabled:!method,run:pay(rate)};
+  });
+  rows.push({name:'Not yet',run:()=>{}});
+  listing(ctx,o,place.name+' · your check',lines+' · Total '+money(due),rows,{kind:'check',options:{check:o.check}});
 }
 function atTable(ctx,o) {
   const {sim}=ctx, bag=sim.shopping, place=o.room.place, rows=[];

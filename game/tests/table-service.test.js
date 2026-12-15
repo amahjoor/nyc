@@ -133,7 +133,20 @@ test('a sitting: the server is waved over, asks, takes the order, the kitchen co
       assert.ok(tick(120,()=>ui.open),'the check comes: '+ticket.phase);
       assert.match(ticket.hint,/G · Review check/);
       const due=dish.price+(drink?drink.price:0);assert.match(ui.last.opts.message,new RegExp('Total \\$'+due.toFixed(2).replace('.','\\.')));
+      const check=ui.last.opts.check;
+      assert.equal(check.total,due);
+      assert.equal(ui.last.rows[0].note,'Cash · $'+(due*1.2).toFixed(2));
+      assert.match(check.seat,/^Table \d+/);
+      assert.equal(check.server,ticket.talk.server.name);
+      assert.deepEqual(check.lines.map(l=>l.name),ticket.items.map(d=>d.item.name));
+      ui.pick('Not yet');
+      tick(1);
+      assert.ok(!ui.open && !ticket.employee);
+      assert.equal(sim.cash,500);
+      assert.ok(openTableService(ctx));
+      assert.equal(ui.last.opts.check,check);
       ui.pick('Pay with a 20% tip');
+      assert.equal(ticket.pay(.2),false,'a paid check cannot be paid twice');
       assert.ok(Math.abs(sim.cash-(500-due*1.2))<.011);assert.deepEqual(sales,[due]);
       assert.ok(tick(90,()=>!bag.order),'the ticket closes: '+ticket.phase);
       tick(90,()=>!view.cleanups.length && !view.claims.size);
@@ -197,6 +210,19 @@ test('a guest with no cash can order and leave an unfinished serving on the tabl
     openTableService(ctx);ui.pick('Eat the');
     assert.ok(tick(5,()=>!bag.eating));
     assert.equal(ticket.items[0].state,'eaten');assert.equal(ticket.due(),dish.price);
+    openTableService(ctx);ui.pick('Ask for the check');
+    assert.ok(tick(90,()=>ui.open));
+    assert.ok(ui.last.rows.filter(r=>r.name.startsWith('Pay')).every(r=>r.disabled));
+    assert.equal(ui.last.rows.find(r=>r.name==='Pay, no tip').note,'Insufficient funds');
+    ui.pick('Not yet');
+    sim.bank={checking:dish.price*100};
+    openTableService(ctx);
+    const noTip=ui.last.rows.find(r=>r.name==='Pay, no tip');
+    assert.ok(!noTip.disabled);
+    assert.match(noTip.note,/^Card · /);
+    assert.ok(ui.last.rows[0].disabled);
+    ui.pick('Not yet');
+    bag.cancelOrder();
   }finally{view.group.userData.dispose();}
 });
 

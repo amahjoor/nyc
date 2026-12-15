@@ -1,3 +1,4 @@
+import { displayCheck } from './guest-check.js';
 import { openReadingRoom } from './library-reader.js';
 import { drawKitchen } from './kitchen-counter.js';
 import { heatLine } from './kitchen-shift.js';
@@ -138,7 +139,7 @@ export function createInteraction({ $, onOpenChange, checking=()=>null }) {
     controls[selected].focus();
   }
 
-  function openList(title, rows, onPick, { message = '', cash, available = () => true, index = 0, onClose, onRotate, onFocus, haircut, kitchen, slip, speaker } = {}) {
+  function openList(title, rows, onPick, { message = '', cash, available = () => true, index = 0, onClose, onRotate, onFocus, haircut, kitchen, slip, speaker, check } = {}) {
     if (!available()) { close(); return; }
     const opening = !session;
     $('street-talk').hidden=true;
@@ -155,8 +156,11 @@ export function createInteraction({ $, onOpenChange, checking=()=>null }) {
     endOrbit();haircutView.hidden=!haircut;$('hair-colour').hidden=!haircut;
     if(haircut)changeColour(0);
     $('interaction-title').textContent = title;
-    $('interaction-message').textContent = message;
-    $('interaction-message').hidden = !message;
+    const info=$('interaction-message');
+    info.classList.toggle('guest-check',Boolean(check));
+    if(check)displayCheck(info,check);
+    else info.textContent=message;
+    info.hidden=!message && !check;
     $('interaction-balance').hidden = cash == null;
     const bank=checking();
     $('interaction-balance').textContent=cash==null?'':'Cash '+formatMoney(cash)+(bank==null?'':'\nChecking '+formatMoney(bank));
