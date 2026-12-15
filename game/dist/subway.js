@@ -1,5 +1,8 @@
 // Mapped station entrances and the timetable used inside their platforms.
 import * as THREE from './vendor/three.module.min.js';
+import {indexKerbs} from './kerb-index.js';
+import {elevatedLinks,elevatedIndex} from './subway-lines.js';
+import {viaductView} from './subway-viaduct.js';
 import { propId } from './street-objects.js';
 import { propInstance } from './prop-instance.js';
 import { createStairwellOpenings, HALF_WIDTH, HALF_LENGTH } from './stairwell-openings.js';
@@ -35,6 +38,7 @@ export function createSubway(data = null) {
     // can also call here and are identified on the live departure board.
     platformLines.set(platform,station.lines.filter(name=>served.has(name)).map(name=>routesByName.get(name)).filter(Boolean));
   }
+  const elevated=elevatedIndex(elevatedLinks(data));
   const grid = new Map();
   for (const station of stations) {
     const entries=new Set(station.entrances.map(e=>e.slice(0,3).join(',')));
@@ -46,8 +50,8 @@ export function createSubway(data = null) {
     }
   }
   const system={
-    stations, table, routesByName,
-    preview:scene=>createPlatformView(scene,platformLines,table.platforms),
+    stations, table, routesByName, elevated,
+    preview:scene=>createPlatformView(scene,platformLines,table.platforms,elevated.served),
     visit(entrance,now,options){return createSubwayVisit(table,entrance,now,options);},
     /** Entrances within `radius` of (x, z), nearest first: { x, z, kind, station }. */
     entrancesNear(x,z,radius=200){return system.portalsNear(x,z,radius).filter(e=>e.entry);},
@@ -147,6 +151,7 @@ function createEntranceSigns(group, capacity, createCanvas) {
 export function createSubwayEntrances({ scene = null, heightAt = () => 0, facing = () => null, kerbAt = () => null, range = 220, capacity = 96, physics = null, createCanvas = globalThis.document && (() => document.createElement('canvas')) } = {}) {
   const group = new THREE.Group(); group.name = 'Subway entrances'; scene?.add(group);
   const openings = createStairwellOpenings(range, capacity);
+  let bridge;
   const signs = createCanvas && createEntranceSigns(group, capacity, createCanvas);
   // The open end is at negative Z. The treads, landing and retaining walls
   // meet under a narrow stone lip that conceals the cut edge of the paving.
@@ -285,6 +290,13 @@ export function createSubwayEntrances({ scene = null, heightAt = () => 0, facing
         && Math.hypot(focus.x - at.x, focus.z - at.z) < 40) return false;
       at = { subway, kerbs, terrainRevision, x: focus.x, z: focus.z };
       const all=subway ? (subway.portalsNear || subway.entrancesNear)(focus.x,focus.z,range).slice(0,capacity).map(e=>resolve(e,subway)) : [];
+      const spans=subway?.elevated?.nearby(focus.x,focus.z,388);
+      if(spans?.length){
+        bridge??=viaductView(group,physics,heightAt);
+        bridge.update(spans,Array.isArray(kerbs)?indexKerbs(kerbs):null,all);
+      }else if(bridge){
+        bridge.dispose();bridge=null;
+      }
       signs?.update(all,subway);
       const kindOf=e=>e.kind===1?'lift':e.kind===2?'door':e.open?'up':'down';
       const nearby=all.filter(e=>kindOf(e)==='down');
@@ -336,6 +348,6 @@ export function createSubwayEntrances({ scene = null, heightAt = () => 0, facing
       openings.update(frames); openings.setVisible(group.visible);
       return true;
     },
-    dispose() { signs?.dispose(); for(const {mesh} of portalParts){mesh.dispose();mesh.geometry.dispose();mesh.material.dispose();} physics?.replace('rail',[]); physics?.replace('stair-wall',[]); openings.dispose(); rails.dispose(); railGeometry.dispose(); railPaint.dispose(); geometry.dispose(); globe.dispose(); paint.dispose(); glow.dispose(); stairs.dispose(); globes.dispose(); group.removeFromParent(); },
+    dispose() { bridge?.dispose();signs?.dispose(); for(const {mesh} of portalParts){mesh.dispose();mesh.geometry.dispose();mesh.material.dispose();} physics?.replace('rail',[]); physics?.replace('stair-wall',[]); openings.dispose(); rails.dispose(); railGeometry.dispose(); railPaint.dispose(); geometry.dispose(); globe.dispose(); paint.dispose(); glow.dispose(); stairs.dispose(); globes.dispose(); group.removeFromParent(); },
   };
 }

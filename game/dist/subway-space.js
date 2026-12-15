@@ -9,6 +9,8 @@ export const STAIR_START=-4, STAIR_COUNT=14, STAIR_DEPTH=.42;
 export const STAIR_END=STAIR_START+STAIR_COUNT*STAIR_DEPTH;
 export const clamp=(n,lo,hi)=>Math.max(lo,Math.min(n,hi));
 export const turnBetween=(a,b)=>Math.atan2(Math.sin(b-a),Math.cos(b-a));
+// Reserve street clearance for the mezzanine and approach footbridges.
+export const RAISED_LEVEL=10.35;
 export const raisedStation=structure=>['Elevated','Viaduct','Embankment'].includes(structure);
 
 export function stationFrame(portal){
@@ -46,7 +48,7 @@ export function railFrame(x,y,z,angle){
 export function platformAt(platform,portal,height){
   const open=platform.structure!=='Subway';
   const belowGrade=!open || platform.structure==='Open Cut';
-  const elevation=belowGrade?(open?-6.4:-10):raisedStation(platform.structure)?7.2:1.1;
+  const elevation=belowGrade?(open?-6.4:-10):raisedStation(platform.structure)?RAISED_LEVEL:1.1;
   return {...railFrame(platform.x,height+elevation,platform.z,platform.angle),portal,open,belowGrade,platform};
 }
 

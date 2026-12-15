@@ -17,7 +17,7 @@ import { PLATFORM_EDGE, platformTrainOffset, TRAIN_X, CAR_CENTRES, GATE_Z, fareS
 const clamp=(n,lo,hi)=>Math.max(lo,Math.min(n,hi));
 const landing=LANDING;
 export {SUBWAY_LAYER};
-export function createPlatformView(scene,platformLines=new Map(),platforms) {
+export function createPlatformView(scene,platformLines=new Map(),platforms,raisedTracks) {
   const root=new THREE.Group(), station=new THREE.Group(), hall=new THREE.Group(), tunnel=new THREE.Group(), train=new THREE.Group(), leaves=[new THREE.Group(),new THREE.Group()];
   root.name='Subway concourse and trains';station.name='Station platform';train.name='Scheduled train';
   scene.add(root);root.add(station,train,tunnel);station.add(hall);train.add(...leaves);
@@ -93,11 +93,12 @@ export function createPlatformView(scene,platformLines=new Map(),platforms) {
   });
   edgeStrip.name='Tactile platform edge';edgeStrip.rotation.x=-Math.PI/2;
   edgeStrip.position.set(PLATFORM_EDGE+.24,.03,STAIR_END+strip/2);
-  for(const x of [-5.81,-4.32])box(station,0x8a9293,x,-1.05,14,.095,.16,113);
-  for(let z=-41;z<69;z+=1.1)box(station,0x4d4640,TRAIN_X,-1.18,z,2.15,.13,.23);
+  const localRails=new THREE.Group();station.add(localRails);
+  for(const x of [-5.81,-4.32])box(localRails,0x8a9293,x,-1.05,14,.095,.16,113);
+  for(let z=-41;z<69;z+=1.1)box(localRails,0x4d4640,TRAIN_X,-1.18,z,2.15,.13,.23);
   for(const z of [38.4,39.85])box(station,steel,PLATFORM_EDGE-.07,-.52,z,.09,1.08,.08);
   for(const y of [-.92,-.60,-.28])box(station,steel,PLATFORM_EDGE-.12,y,39.12,.13,.075,1.5);
-  box(station,0x363838,TRAIN_X,-1.36,15,3.6,.36,112);
+  box(localRails,0x363838,TRAIN_X,-1.36,15,3.6,.36,112);
   const cutCover=new THREE.Group(),vault=new THREE.Group();
   cutCover.name='Cut-and-cover station';vault.name='Second Avenue station vault';
   underground.add(cutCover,vault);
@@ -257,6 +258,7 @@ export function createPlatformView(scene,platformLines=new Map(),platforms) {
       const stop=running && travel>.5 ? service.pattern.stops[j.index+1] : j.stop ?? stationFrame.portal.stop;
       ceramic.palette(stop,stationFrame.open);
       if(stationFrame.open)setCanopy(stop);
+      localRails.visible=!raisedTracks?.has(platforms[stop]);
       vault.visible=['Q03','Q04','Q05'].includes(stop);cutCover.visible=!vault.visible;
       tabletGroup.visible=['R21','R22','R23','R26'].includes(stop);
       if(tabletGroup.visible)mosaicTablet(display.name,{mosaic:true});
