@@ -1,3 +1,4 @@
+import {hardwareShop} from './hardware-shop.js';
 import {tattooStudio} from './tattoo-studio.js';
 import {beautyShop} from './beauty-shop.js';
 import {cycleShop} from './cycle-shop.js';
@@ -45,7 +46,6 @@ import { CARE_FIXTURES, furnishPharmacy, furnishSalon } from './personal-care.js
 
 const STEEL = '#9aa1a5', DARK = '#23272b', BLACK = '#17191b', WHITE = '#ecebe4', WOOD = '#6b4a32', GLASS = '#bfd9e4', CHROME = '#c6cbce', GOLD = '#c9a23f', FELT = '#1b2440';
 const CLOTH = ['#1f2a44', '#7a1f2a', '#d9d2c0', '#2f5a45', '#c9a23f', '#3a3a40', '#b65a7a', '#5f7fa8'];
-const BRIGHT = ['#d23a2a', '#f2c230', '#e0559a', '#f4f1e6', '#e07b2a', '#8a4b9e', '#2f8fd0'];
 const SPINE = ['#7a1f2a', '#1f3a6a', '#2f5a45', '#c9a23f', '#d9d2c0', '#3a3a40', '#b65a7a', '#e07b2a', '#17191b'];
 
 const unit = geometry => { if (!geometry.index) return geometry; const g = geometry.toNonIndexed(); geometry.dispose(); return g; };
@@ -343,20 +343,6 @@ const PROPS = {
     for (let k = 0; k < 5; k++) { const u = (((seed + k * 37) % 100) / 100 - .5) * (w - .2), up = base + .12 + ((seed + k * 53) % 100) / 100 * (tall - .25); t.plate(u, d / 2 + .004, .07, .035, up, pick(['#ff8a2a', '#f2c230', '#f4f4f0', '#e0559a', '#4fd0ff'], seed + k), true); t.plate(u + .045, d / 2 + .004, .03, .045, up - .005, pick(['#ff8a2a', '#f2c230', '#f4f4f0', '#e0559a', '#4fd0ff'], seed + k), true); }
     for (let k = 0; k < 3; k++) t.plate((k - 1) * w * .3, d / 2 + .004, .04, tall * (.3 + k * .12), base + .05, '#3f9a4e', true);
   },
-  /** A board of hand tools, and tins of paint on a shelf under it. */
-  pegboard(t, w, d, h, hex, { seed = 0 }) {
-    t.box(0, 0, w, .04, h - .7, .7, '#c9a876');
-    for (let u = -w / 2 + .2, k = 0; u < w / 2 - .12; u += .26, k++) for (let up = .95, row = 0; up < h - .3; up += .52, row++) {
-      const kind = (seed + k + row * 2) % 4, tint = pick(['#c8322e', '#f2c230', '#2f5f9e', BLACK], seed + k * 3 + row);
-      if (kind === 0) { t.plate(u, .03, .035, .26, up, '#a8845c'); t.plate(u, .032, .13, .05, up + .24, '#5d6468'); }
-      else if (kind === 1) { t.plate(u, .03, .03, .3, up, CHROME); t.plate(u, .032, .07, .06, up + .28, CHROME); }
-      else if (kind === 2) { t.plate(u, .03, .05, .12, up, tint); t.plate(u, .032, .012, .2, up + .12, CHROME); }
-      else { t.plate(u, .03, .2, .09, up + .1, CHROME); t.plate(u - .07, .032, .07, .12, up + .06, tint); }
-    }
-    t.box(0, .16, w, .32, .04, .66, hex);
-    for (let u = -w / 2 + .14, k = 0; u < w / 2 - .1; u += .22, k++) { t.can(u, .16, .075, .19, .7, CHROME); t.plate(u, .237, .1, .09, .75, pick(BRIGHT, seed + k)); }
-    for (const su of [-1, 1]) t.box(su * (w / 2 - .03), .16, .04, .3, .66, 0, hex);
-  },
   /** Buckets of cut flowers on a stepped stand. */
   flowers(t, w, d, h, hex, { seed = 0 }) {
     for (let step = 0; step < 3; step++) {
@@ -476,7 +462,7 @@ export function inspectionMesh(item) {
 }
 
 // Indexed displays draw through shopDetails before the remaining props.
-export const PROP_SHAPES = [...Object.keys(PROPS),'bike','wheelRack','poBoxes','parcelDrop','mailSupplies','copier'];
+export const PROP_SHAPES = [...Object.keys(PROPS),'pegboard','bike','wheelRack','poBoxes','parcelDrop','mailSupplies','copier'];
 
 // ---------------------------------------------------------------------------
 // Laying them out. `r` is the room being made (interiors.js planRoom).
@@ -533,15 +519,7 @@ const OWN = {
     for (let i = 0; i < 4; i++) r.add(r.half - .5, 1.9 + i * .55, .7, .5, .22, pick(['#c8452e', '#2f5f9e', '#e0b23a', '#3f7d4e'], r.seed + i), 0, i === 0);
     backCounter(r, WHITE, Math.min(2.6, r.width - 2.4));
   },
-  // Hardware: tools on boards and tins of paint down the walls, aisles of fittings, keys cut at the counter.
-  hardware(r) {
-    r.floor = '#7a766c'; r.wall = '#e6e2d4';
-    for (const side of [-1, 1]) for (let b = 1.8; b + 1.8 < r.depth - 2.6; b += 1.9) prop(r, 'pegboard', side * (r.half - .05), b + .9, .1, 1.8, 2.1, '#5a4632', { solid: false, face: [-side, 0] });
-    r.aisles(-r.half + 1.6, r.half - 1.2, 3.6, r.depth - 3.0, 1.8);
-    r.add(0, r.depth - 1.5, r.width - 1.4, .7, 1.05, '#b0303a'); r.add(r.half - 1.3, r.depth - 1.5, .4, .4, .35, '#3a3d42', 1.05, false); r.staff(0, r.depth - .85, 0, -1);
-    prop(r, 'register', -r.half + 1.3, r.depth - 1.5, .5, .5, .35, DARK, { y: 1.05, solid: false, face: [0, 1] });
-    r.add(0, r.depth - .2, r.width - .6, .3, 2.0, '#8a7a66'); for (let a = -r.half + .8, i = 0; a < r.half - .5; a += .3, i++) r.add(a, r.depth - .38, .2, .06, .2, pick(BRIGHT, r.seed + i), 1.2 + (i % 3) * .26, false);
-  },
+  hardware:hardwareShop,
   pharmacy: furnishPharmacy,
   butcher: provisionMarket, fishmarket: provisionMarket,
   cosmetics:beautyShop,

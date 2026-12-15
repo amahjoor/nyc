@@ -16,7 +16,7 @@ function shop(kind,x,width=7,depth=13,skew=0,side=1,glass=0){
   return planRoom({place,x:0,z:0,tx:side,tz:0,nx:0,nz:1,skew,width,returns},(_,z)=>z>=-depth);
 }
 
-const trades=['variety','housewares','toys','bikes','cosmetics','postoffice','copyshop','tattoo'];
+const trades=['hardware','variety','housewares','toys','bikes','cosmetics','postoffice','copyshop','tattoo'];
 
 for(const kind of trades)test(kind+' shops keep an accessible register and clear staff routes across narrow, angled and corner rooms',()=>{
   const arrangements=new Set();
@@ -205,5 +205,15 @@ test('toy tables, kitchen displays and discount gondolas do not share the old st
       assert.ok(r.things.every(t=>t.shape));
       meshBudget(r,39000);
     }
+  }
+});
+
+test('hardware stores have a sample library, three-dimensional stock and a parts counter',()=>{
+  for(const x of [0,1,5]){
+    const r=shop('hardware',x);
+    for(const shape of ['pegboard','paintChips','paintBay','hardwareRack','partsDrawers'])
+      assert.ok(r.things.some(t=>t.shape===shape && t.solid),shape);
+    assert.ok(r.shopScenes.some(p=>p.id==='repair-bench'));
+    meshBudget(r,39000);
   }
 });

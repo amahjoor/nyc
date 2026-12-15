@@ -1,3 +1,4 @@
+import {hardwareFixture} from './hardware-display.js';
 import {stockFixture} from './stock-display.js';
 import {displayMotion} from './display-motion.js';
 import {inkFixture} from './tattoo-display.js';
@@ -351,6 +352,7 @@ export function shopDetails(room,y) {
     // original plan remains the source of truth for interactions.
     draw(t) {
       if(fitted.has(t))return false;
+      if((room.finish?.department==='hardware'||room.finish?.cycle) && hardwareFixture(model,t,room.finish))return true;
       if(room.finish?.department && stockFixture(model,t,room,turns))return true;
       if(room.finish?.tattoo && inkFixture(model,t,room))return true;
       if(room.finish?.mail && mailFixture(model,t,room))return true;
