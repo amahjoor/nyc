@@ -854,6 +854,102 @@ test('a driver who got out to have it out walks back to the car, and one thrown 
   }finally{crowd.dispose();}
 });
 
+test('somebody who lives on the block remembers what was done to them, and knows the player at the next meeting',()=>{
+  const look={...dress('casual',seeded(5)),height:1.76,build:1,pace:1.4};
+  const find=want=>{
+    for(let i=0;i<6000;i++){const who={resident:{id:50000+i},bold:i%2===0,look};if(want(temperament(who),who))return who;}
+    throw new Error('nobody like that');
+  };
+  // They walk up the pavement towards the player, who stands in plain view with nothing in their hands.
+  const meeting=(who,what,{later=60,armed=false}={})=>{
+    const made=block(0,{random:()=>.5}), {crowd,player,run}=made;
+    made.tick(.1);
+    Object.assign(who,{run,s:131,way:-1,lane:1.8,x:1.8,z:131,y:0,state:'walk',age:3,sample:1,shove:[0,0],phase:0,heading:Math.PI});
+    crowd.people.push(who);
+    if(what)crowd.remember(who,what);
+    // Some other time: long enough after for it to be a meeting and not the same business.
+    player.z=-400;made.tick(later);
+    Object.assign(who,{s:131,x:1.8,z:131,state:'walk',heading:Math.PI,way:-1});
+    player.z=120;player.armed=armed;
+    return made;
+  };
+  const watch=(made,who,seconds)=>{
+    const seen={looked:false,said:false,left:false,fought:false,nearest:Infinity};
+    made.tick(seconds,()=>{
+      seen.looked||=who.eyesOn?.follow===made.player;
+      seen.said||=pedestrianSituation(who)==='remembers';
+      seen.left||=who.state==='flee' && who.fear?.known===true;
+      seen.fought||=who.state==='fight';
+      seen.nearest=Math.min(seen.nearest,made.gap(who));
+    });
+    return seen;
+  };
+  {
+    // Had a gun put on them: they know the player on sight, say so, and go the other way without coming near.
+    const who=find(t=>t.nerve>.3 && t.nerve<.6), made=meeting(who,'threatened');
+    try{
+      assert.equal(made.crowd.grudges.get(who.resident.id).what,'threatened');
+      const seen=watch(made,who,8);
+      assert.ok(seen.looked && seen.said && seen.left && !seen.fought);
+      assert.ok(seen.nearest>7,'kept '+seen.nearest.toFixed(1)+' m off');
+      assert.ok(made.gap(who)>13,'and went');
+    }finally{made.crowd.dispose();}
+  }
+  {
+    // Struck, and not the kind to take it: back for more.
+    const who=find(t=>t.nerve>.7), made=meeting(who,'struck');
+    try{
+      const seen=watch(made,who,8);
+      assert.ok(seen.looked && seen.fought,'comes over to settle it');
+    }finally{made.crowd.dispose();}
+    // Struck, and the kind to take it: they leave.
+    const meek=find(t=>t.nerve<.4), other=meeting(meek,'struck');
+    try{
+      const seen=watch(other,meek,8);
+      assert.ok(seen.left && !seen.fought);
+    }finally{other.crowd.dispose();}
+  }
+  {
+    // The worse thing is what is remembered, and the real thing leaves it there: a gun on them is held against the player.
+    const who=find(t=>t.nerve>.3 && t.nerve<.6), made=block(0,{random:()=>.5});
+    try{
+      made.tick(.1);
+      Object.assign(who,{run:made.run,s:124,way:-1,lane:1.8,x:1.8,z:124,y:0,state:'walk',age:3,sample:1,shove:[0,0],phase:0,heading:Math.PI});
+      made.crowd.people.push(who);
+      made.crowd.remember(who,'pest');
+      Object.assign(made.player,{armed:true,raised:true});
+      made.tick(3);
+      assert.equal(made.crowd.grudges.get(who.resident.id).what,'threatened');
+      made.crowd.remember(who,'pest');
+      assert.equal(made.crowd.grudges.get(who.resident.id).what,'threatened','not overwritten by something lesser');
+      made.crowd.hitByShot(who,{x:0,z:1},'arms','arm_l');
+      assert.equal(made.crowd.grudges.get(who.resident.id).what,'shot');
+    }finally{made.crowd.dispose();}
+  }
+  {
+    // Nothing done to them, or somebody only passing through who will not be seen again: nothing to remember.
+    const who=find(t=>t.nerve>.3 && t.nerve<.6), made=meeting(who,null);
+    try{
+      const seen=watch(made,who,6);
+      assert.ok(!seen.said && !seen.left && !seen.fought);
+    }finally{made.crowd.dispose();}
+    const passer={id:'passing',bold:false,look}, plain=block(0,{random:()=>.5});
+    try{
+      plain.tick(.1);
+      plain.crowd.remember(passer,'shot');
+      assert.equal(plain.crowd.grudges.size,0);
+    }finally{plain.crowd.dispose();}
+  }
+  {
+    // The same business is not a meeting: a moment after it happened, nobody acts as if recognising them afresh.
+    const who=find(t=>t.nerve>.3 && t.nerve<.6), made=meeting(who,'threatened',{later:5});
+    try{
+      const seen=watch(made,who,4);
+      assert.ok(!seen.said);
+    }finally{made.crowd.dispose();}
+  }
+});
+
 test('a shopper inside stays in when shots come from the street, and a witness leaves away from the gun',()=>{
   const crowd=createCrowd({life:{crowding:()=>0,wardrobe:()=>({casual:1})},random:seeded(3)});
   const front={id:'front',points:[[0,0],[120,0]],normals:[[0,-1]],lengths:[0,120],length:120,depth:3};

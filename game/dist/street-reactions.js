@@ -32,6 +32,10 @@ export const situations = {
   calling: scene([18,19],
     "Yes, I need the police.|Hello, police, please.|I want to report a crime.|There's a man out here with a gun.|Somebody just got hurt out here.|You need to send someone right now.|I'm looking right at him.|Please hurry, he's still here.|I just watched the whole thing.|I can tell you what he looks like.|It happened right in front of me.|Send a car to this block.",
     "Yes, I'll hold.|I'm still here.|Right now, yes.|Please be quick.|I can see him.|On this street."),
+  // Somebody who lives on the block seeing again the one who threatened, struck or shot them.
+  remembers: scene([20,6],
+    "Oh no, not you.|It's you again.|That's the one from before.|I know that face.|You stay away from me.|Don't come any closer to me.|I haven't forgotten you.|You're the one who did it.|Keep well away from me.|I'm not going near you.|I saw what you're like.|Not this one again.",
+    "Leave me be.|Just keep walking.|I mean it.|Go on, go.|Stay over there.|Not again."),
   flee: scene([16,15],
     "I'm getting out of here!|Clear a path!|I need to get away!|I'm going the other way!|Let me through!|Keep moving!|I can't stay here!|I'm leaving right now!|Watch out behind you!|Come on, this way!|Get clear of here!|I need some room to run!",
     "Don't stop here!|Give people space!|Keep your head up!|Come away from there!|Watch your step!|Make some room!"),
@@ -252,6 +256,8 @@ export function pedestrianSituation(person) {
     return fear && (fear.stage !== 'act' || fear.plan === 'watch') ? null : 'cower';
   }
   if (person.state === 'fight') return 'fight';
+  // Somebody who lives here has just seen again the one who hurt or threatened them (crowd.js).
+  if (person.recalls) return 'remembers';
   // Somebody is standing too close, staring or following, and they have turned to ask what is wanted (crowd.js).
   if (person.asks) return 'followed';
   // A car has just come too close, and they are somebody who says so (crowd.js).

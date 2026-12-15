@@ -1364,6 +1364,44 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
     }
     return true;
   }
+  // --- People who remember -------------------------------------------------------------
+  // The people who live on a block are the same people every time (street-population.js), and what the player did
+  // to one of them is not forgotten when the street has calmed down. `grudges` holds the worst of it by resident:
+  // crowded, threatened with a gun, struck, or shot. Meeting the player again, on foot and in plain view, they know
+  // them: a look, a word, and then they keep well away, or leave, or, struck and not the kind to take it, come over
+  // to settle it.
+  const grudges = new Map(), GRUDGE = {pest:1, threatened:2, struck:3, shot:4};
+  function resent(person, what) {
+    const id = person.resident?.id;
+    if (id == null) return;
+    const known = grudges.get(id);
+    if (known && GRUDGE[known.what] > GRUDGE[what]) { known.at = walkingTime; return; }
+    grudges.set(id,{what, at:walkingTime, met:known?.met ?? -Infinity});
+  }
+  function recognise(person, player) {
+    const grudge = grudges.get(person.resident.id), now = walkingTime;
+    // Not while it is still going on, not twice in one meeting, and not for ever.
+    if (now-grudge.at > 1500) { grudges.delete(person.resident.id); return; }
+    if (now-grudge.at < 45 || now-grudge.met < 150 || person.fear || person.avoid || person.visit || person.talkingTo || person.reaction || person.calling ||
+        !(person.state==='walk' || person.state==='wait' || person.state==='rest') || player.mode!=='walk' || !trafficAtHeight(player,person.y)) return;
+    const dx = player.x-person.x, dz = player.z-person.z, d = Math.hypot(dx,dz), heading = person.heading||0;
+    if (d > 13 || d < .3 || (dx*Math.sin(heading)+dz*Math.cos(heading))/d < .2 || !eyeLine(person,player)) return;
+    const t = temperament(person);
+    grudge.met = now;
+    person.eyesOn = {x:player.x, z:player.z, y:player.y, until:now+7, follow:player};
+    person.recalling = now+1.8;
+    if (grudge.what==='struck' && t.nerve > .62 && !player.armed) {
+      // Beaten last time, and back for more.
+      Object.assign(person,{state:'fight', mad:8, fights:true, stomach:undefined, fightFrom:{x:person.x, z:person.z}, hop:null});
+      return;
+    }
+    if (grudge.what==='pest') { person.avoid = {x:player.x, z:player.z, keep:6, until:now+25, turned:-9}; keepAway(person); return; }
+    // Away from them, at a walk, looking back: further for a gun than for a fist.
+    person.fear = {kind:'pest', x:player.x, z:player.z, y:player.y, level:DANGERS.pest.level, gen:0, since:now, seen:now, jolt:now, start:now, act:now,
+      stage:'act', plan:null, pose:null, aimed:false, raised:false, hearsay:false, safe:grudge.what==='struck' ? 14 : 24, course:null, replan:0, known:true};
+    setPlan(person,'leave');
+    person.mad = Math.max(person.mad, 6);
+  }
   // Somebody on foot standing in their face, staring at them from a few paces, or keeping step right behind them.
   // Nobody ignores that for long, and nobody runs from it either. First a look. Then, each in their own time: the
   // timid take themselves off, most ask what is wanted, and if it goes on the steady ones leave too and somebody
@@ -1399,6 +1437,7 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
     heed.stage++;
     const goes = plan => {
       person.pest = null;
+      resent(person,'pest');
       person.fear = {kind:'pest', x:player.x, z:player.z, y:player.y, level:DANGERS.pest.level, gen:0, since:now, seen:now, jolt:now, start:now, act:now,
         stage:'act', plan:null, pose:null, aimed:false, raised:false, hearsay:false, safe:safeDistance(person,'pest'), course:null, replan:0};
       setPlan(person,plan);
@@ -1472,6 +1511,7 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
     }
     Object.assign(fear, {plan, planned:now, course:null, replan:0, stuck:0, eased:false, behind:false});
     person.held = plan==='comply' || plan==='kneel';
+    if (plan==='comply' || plan==='kneel' || plan==='freeze') resent(person,'threatened');
     if (plan==='mind') { mind(person,fear); return; }
     if (plan==='grab') {
       // In reach of it and with the nerve: they come at whoever holds it, and the first blow that lands is on the gun.
@@ -2253,6 +2293,7 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
   // incoming motion into the first step until a wall or person stops it.
   function land(best, x, z, power, momentum, strikeClip) {
     if (!best) return null;
+    resent(best,'struck');
     if (!best.shove) best.shove = [0, 0];
     loseBalance(best,power,walkingTime);
     best.stun = 0.45;
@@ -2321,6 +2362,7 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
     const wound = given ? {...given} : woundFrom(part,{chance:random(),luck:random(),trauma:person.trauma || 0,
       speed:person.gaitSpeed ?? person.walkSpeed ?? 0,down,caught,lame});
     person.wounds = (person.wounds || 0) + 1; person.wounded = true;
+    if (!wound.fatal) resent(person,'shot');
     person.trauma = (person.trauma || 0) + wound.weight;
     wound.at = walkingTime;
     if (wound.limp && !lame) person.limp = wound.limp;
@@ -2731,6 +2773,10 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
         }
         person.yelling=person.yell>walkingTime;
         person.asks=person.asking>walkingTime;
+        person.recalls=person.recalling>walkingTime;
+        if(dt>0 && player && person.resident && grudges.size && grudges.has(person.resident.id) && (person.knowIn=(person.knowIn??.4*random())-dt)<=0){
+          person.knowIn=.4;recognise(person,player);
+        }
         if(dt>0 && player && (person.pest || person.fear?.kind==='pest' || Math.abs(player.x-person.x)<4 && Math.abs(player.z-person.z)<4))pestered(person,dt,player);
         if(person.eyesOn){
           if(walkingTime>person.eyesOn.until)person.eyesOn=null;
@@ -3058,6 +3104,9 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
     get counterblow() { return counterblow; },
     /** Whether somebody got a hand to the player's gun this frame and knocked it down. */
     get disarmed() { return disarm; },
+    /** What the people who live here hold against the player, by resident: {what, at, met}. `remember` adds to it. */
+    get grudges() { return grudges; },
+    remember: resent,
     /** Cars whose drivers got back in this frame after getting out to have it out with the player. */
     get boarded() { return boarded; },
     get threats() { return threats; },
