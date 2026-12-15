@@ -76,3 +76,16 @@ export function pastryRoute(view){
   if(!pickup[0]?.worker || !pickup[0].customer)return null;
   return {staff,path,pickup,queue:line(view,service,pickup)};
 }
+
+// Reserve a real position before accepting payment. The two actors
+// draw the order themselves, so no second serving is spawned here.
+export function holdPickup(view,pass,drink){
+  const routes=view.route.pickup;
+  const index=pass.slots.findIndex((s,i)=>typeof s==='number' && routes[i]?.customer && routes[i].worker);
+  if(index<0)return null;
+  const {top}=pass;
+  const spot={...pass.pickup[index],y:drink?top:0,h:top,surface:top,
+    face:view.plan.finish.bar.face,index,drink,handed:true};
+  pass.slots[index]=spot;
+  return spot;
+}

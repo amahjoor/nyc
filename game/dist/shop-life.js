@@ -184,7 +184,7 @@ export function populateShop(view, tones) {
         lift: .265, equipment: belt, treadmill: true, cadence: .86 + random() * .23, offset: random() * 3 }, false);
     }
   }
-  if(mode==='cafe')workCorner(view);
+  if(mode==='cafe' && !bakery)workCorner(view);
   view.nextVisit = random() * 5;
   view.random = random;
 }
@@ -513,7 +513,12 @@ export function inviteCustomer(view, people, time, sale, playerSeat = () => null
     if(view.visitors.size && !hasStandingRoom(person,[...view.visitors]))continue;
     if (view.route === undefined && view.menu.length) view.route = room.finish?.bakery ? pastryRoute(view) :
       counterPath(room,mode==='barber' && view.clerk ? [view.clerk.spot] : room.staff);
-    if (!view.route && room.finish?.bakery) return;
+    if(room.finish?.bakery){
+      if(!view.route)return;
+      let waiting=0;
+      for(const guest of view.visitors)if(!guest.sitting && !guest.visit?.purchaseCarry)waiting++;
+      if(waiting>=view.route.queue.length)return;
+    }
     if (!view.route && !mode && (!view.displays?.length || trip)) return;
     if (!view.route && mode) {
       const goal=shopAisle(view).nearest(room.staff[0]);

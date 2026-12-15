@@ -1,4 +1,5 @@
 import {eatCourse,positionUtensil} from './diner-course.js';
+import {holdPickup} from './bakery-service.js';
 import {phoneBreak,pocketPhone} from './seated-phone.js';
 // Customers keep their sidewalk actor and walking route. A visit leases actual
 // employees, seats, display cases and equipment until the relevant task ends.
@@ -12,9 +13,9 @@ import { prepareCheck } from './check-model.js';
 import { glassTarget, glassPlace, guestGlass } from './tableware.js';
 import { diningPlace, servingEdge, tableTarget, tableForSeat } from './dining-place.js';
 import { seatApproach, reserveSeatEntry } from './seating.js';
-import { cookDish, workSteps, plateUp, clearPlate, clearWare, passApproach, stepKitchenChores } from './kitchen-line.js';
+import { cookDish, workSteps, passOf, plateUp, clearPlate, clearWare, passApproach, stepKitchenChores } from './kitchen-line.js';
 
-const serviceStyles={bar:'bar',club:'bar',coffee:'cafe', diner:'restaurant',fine:'restaurant',sushi:'restaurant',steamtable:'restaurant',
+const serviceStyles={bar:'bar',club:'bar',coffee:'cafe',bakery:'cafe',diner:'restaurant',fine:'restaurant',sushi:'restaurant',steamtable:'restaurant',
   pizza:'restaurant',takeout:'restaurant',halal:'restaurant',gifts:'gifts',jewelry:'jeweler',shoes:'shoes',clothes:'apparel',tech:'phones',music:'music',gym:'gym',barber:'barber',salon:'barber'};
 export const serviceMode=room=>room.grocerySlots?'grocer':serviceStyles[room.style];
 const entrance={a:0,b:.5};
@@ -69,7 +70,7 @@ function seatLane(view,aisle,fixture,from,to){
 }
 function freeSeat(v) {
   const occupied=v.playerSeat?.(), aisle=shopAisle(v.view);
-  let spare=false;
+  let spare=false,fromPickup;
   for(const spot of v.room.seats) {
     if(v.mode==='bar' && !spot.counterPlace?.bar)continue;
     if(v.mode==='barber' && ['salon','barber'].includes(v.room.place.kind) && spot.fixture?.shape!=='cuttingChair')continue;
@@ -79,6 +80,7 @@ function freeSeat(v) {
     const seat={...spot,x,z,y:v.view.floor,heading:Math.atan2(fx-x,fz-z)};
     const fixture=spot.fixture ?? v.room.things.find(t=>t.solid && t.a===spot.a && t.b===spot.b);
     const table=tableForSeat(v.room,spot);
+    if(v.room.finish?.bakery && (!table?.cafeSet || v.view.actors.some(a=>a.diningTable===table)))continue;
     if(v.mode==='bar'){
       if(v.view.claims.has(table))continue;
       // Always keep a free stool for a walk-in player.
@@ -89,13 +91,15 @@ function freeSeat(v) {
     // Let the normal walking controller handle most of the way around
     // the backrest. Reserve the shortest usable turn into the seat.
     let approach;
-    for(const node of aisle.nodes){
+    if(v.room.finish?.bakery)fromPickup??=serviceAisle(v.view,v.person);
+    for(const node of (fromPickup||aisle).nodes){
       const near=dist(node,spot);
       if(near>=1.05 || (approach && near>=approach.cost))continue;
       const [fromX,fromZ]=roomPoint(v.room,node.a,node.b);
       const path=seatApproach({x:fromX,z:fromZ},seat,clear);
       if(!path)continue;
       let cost=near+path.length;
+      if(fromPickup && Math.abs(node.a)>v.room.width/2-.46)cost+=1;
       if(v.mode==='restaurant'){
         for(let step=node;step.prev;step=step.prev)cost+=.055;
       }
@@ -103,9 +107,11 @@ function freeSeat(v) {
     }
     if(approach){
       const {node,fromX,fromZ,path}=approach;
+      const walk=fromPickup?.route(floorAt(v.view,v.person),node);
+      if(fromPickup && !walk)continue;
       v.spot=spot; v.view.occupied.add(spot);
       if(v.mode==='restaurant' || v.mode==='bar' || v.mode==='cafe'){v.table=table;v.view.claims.set(table,v);}
-      v.seat={...seat,fixture,fromX,fromZ,fromY:v.view.floor,path,progress:0,weight:0,
+      v.seat={...seat,fixture,fromX,fromZ,fromY:v.view.floor,path,walk,progress:0,weight:0,
         duration:Math.max(1.5,3.8*path.length/v.person.look.pace),node};
       return true;
     }
@@ -137,7 +143,8 @@ function setChairPath(v,from,path) {
   }
 }
 function openChairApproach(v,others) {
-  const {view,person}=v, at=floorAt(view,person);
+  const {view,person,seat}=v;
+  const at=person.sitting && seat.walk?roomLocal(v.room,seat.fromX,seat.fromZ):floorAt(view,person);
   const nodes=shopAisle(view).nodes.filter(n=>dist(n,v.spot)<1.1);
   nodes.sort((a,b)=>dist(a,at)-dist(b,at));
   for(const node of nodes){
@@ -147,7 +154,7 @@ function openChairApproach(v,others) {
   }
 }
 function* sit(v) {
-  yield walking(v.person,v.seat.node,'walking to seat');
+  yield walking(v.person,v.seat.node,'walking to seat',v.seat.walk);
   for(;;){
     const others=peopleInRoom(v.view,v.person);
     const path=Math.hypot(v.person.x-v.seat.x,v.person.z-v.seat.z)<1.5 && chairPath(v,v.person,others);
@@ -192,8 +199,13 @@ function clearChair(v,others){
 }
 
 function* stand(v) {
+  // For a chair approached from the pickup shelf, prefer the aisle
+  // traced past the other diners. A closer gap can be a dead end.
+  const entry=v.seat.walk && {x:v.seat.fromX,z:v.seat.fromZ};
   for(;;){
     const others=peopleInRoom(v.view,v.person);
+    const back=entry && chairPath(v,entry,others);
+    if(back){setChairPath(v,entry,back);break;}
     const approach=openChairApproach(v,others);
     if(approach){setChairPath(v,approach.from,approach.path);break;}
     clearChair(v,others);
@@ -208,6 +220,7 @@ function pay(v) {
   if(!v.paid){v.sale(v.room.place,v.item.price);v.paid=true;}
 }
 function waitingPoint(v,index) {
+  if(v.view.route.queue)return v.view.route.queue[index];
   const aisle=shopAisle(v.view), service=v.parcelStation?.customer || v.view.route.path.at(-1);
   const points=v.view.queueSpots??=(()=>{
     const points=[service];
@@ -283,6 +296,52 @@ function leaveGlass(v,glass){
   v.table=null;
 }
 
+// The two sides of a display case share a single order. Both motions
+// meet on the marble. The customer takes over its draw on that frame.
+function* pastryPickup(v,clerk,kind,drink,contact){
+  const {view,person,portion:spot}=v;
+  const {worker}=view.route.pickup[spot.index];
+  clerk.carry=kind;
+  yield {...walking(clerk,worker,'bringing order to pickup'),contact};
+  yield pause(clerk,'turning to the counter',.34,spot,'idle');
+  const phase=drink?'handing over drink':'handing over food';
+  const place=drink?setGlass(view,clerk,phase,spot):setDown(view,clerk,phase,spot,spot);
+  const target=place.glass||place.delivery;
+  const lift=pause(person,drink?'picking up drink':'picking up food',place.time,spot,place.clip);
+  lift[drink?'glass':'delivery']={...target,collect:true};
+  place.handoff=lift;
+  yield place;
+  clearPortion(v);
+}
+
+// Unlike a coffee bar, a pastry case can face either way or span
+// the back of the shop. The cook also takes orders at the till.
+function* bakery(v){
+  const {view,room,item}=v,drink=beverage(item);
+  yield* queueAtCounter(v);
+  const clerk=yield* ask(v,view.route.staff.role);
+  if(!clerk){leaveQueue(v);return;}
+  yield walking(clerk,clerk.spot,'taking order');
+  const pass=passOf(view);
+  for(let i=0;i<24 && !v.portion;i++){
+    v.portion=holdPickup(view,pass,drink);
+    if(!v.portion)yield pause(v.person,'waiting for pickup',.31,clerk.spot,'idle');
+  }
+  if(!v.portion){done(v);leaveQueue(v);return;}
+  yield* tender(v,clerk,'ordering and paying');
+  pay(v);
+  yield* workSteps(v,clerk,item,{label:drink?'Barista':room.finish.ice?'Scoop shop':'Baker'});
+  const contact=glassTarget(view,v.portion);
+  const {customer}=view.route.pickup[v.portion.index];
+  yield {...walking(v.person,customer,'waiting at pickup'),contact};
+  const dineIn=drink && v.number%6!==4 && freeSeat(v);
+  const kind=dineIn?servingFor(item,true):takeawayServing(item);
+  yield* pastryPickup(v,clerk,kind,drink,contact);
+  done(v);leaveQueue(v);
+  if(dineIn)yield* cafeSeat(v,kind);
+  else v.purchaseCarry=kind;
+}
+
 function* cafe(v) {
   const {view,person}=v;
   const dineIn=v.number%2===0 && freeSeat(v);
@@ -313,18 +372,21 @@ function* cafe(v) {
     view.group?.userData.drinkAt?.(pickup,kind,false);v.drink=null;
   }
   person.carry=kind;done(v);
-  if(!dineIn)v.purchaseCarry=kind;
-  if(dineIn) {
-    const glass=glassPlace(view,v.table,v.spot,{reservePlate:false});
-    const [x,z]=roomPoint(v.room,glass.a,glass.b);
-    const seat=v.seat;
-    v.cupRight=(x-seat.x)*Math.cos(seat.heading)-(z-seat.z)*Math.sin(seat.heading)<0;
-    yield* sit(v);
-    if(v.giveUp){v.purchaseCarry=kind;return;}
-    yield* finishDrink(v,glass,kind,true);
-    leaveGlass(v,glass);
-    yield* stand(v);
-  }
+  if(dineIn)yield* cafeSeat(v,kind);
+  else v.purchaseCarry=kind;
+}
+
+function* cafeSeat(v,kind){
+  const {view}=v;
+  const glass=glassPlace(view,v.table,v.spot,{reservePlate:false});
+  const [x,z]=roomPoint(v.room,glass.a,glass.b);
+  const seat=v.seat;
+  v.cupRight=(x-seat.x)*Math.cos(seat.heading)-(z-seat.z)*Math.sin(seat.heading)<0;
+  yield* sit(v);
+  if(v.giveUp){v.purchaseCarry=kind;return;}
+  yield* finishDrink(v,glass,kind,true);
+  leaveGlass(v,glass);
+  yield* stand(v);
 }
 
 // A party waiting for a server can spend several seconds here. Choose two
@@ -939,6 +1001,7 @@ function* itinerary(v) {
     yield pause(bartender,'handing over drink',.65,floorAt(v.view,v.person));
     v.purchaseCarry=v.person.carry=bartender.carry;done(v);leaveQueue(v);
   }
+  else if(v.room.finish?.bakery)yield* bakery(v);
   else if(v.mode==='cafe')yield* cafe(v);
   else if(v.mode==='restaurant')yield* restaurant(v);
   else if(v.mode==='jeweler')yield* jeweler(v);
@@ -1022,7 +1085,7 @@ function bail(v) {
   clearCheck(v);
   returnSample(v);
   v.haircut=null;
-  clearWare(v);
+  clearPortion(v);
   if(v.bailed){v.person.state='walk';v.person.shoppedUntil=(v.view.lastServiceTime||0)+90;v.detach();v.person.visit=null;return;}
   v.bailed=true;v.task=null;
   if(v.mode==='gym' && v.display){v.view.claims.delete(v.display);v.display=null;}
@@ -1079,7 +1142,7 @@ function tick(v,dt,time) {
     if(task.queueIndex>0 && v.view.queue.indexOf(v)!==task.queueIndex){v.task=null;return;}
     v.wait=actor===v.person?0:.1;
     if(!reached(v,task,dt))return;
-    if(task.missed && actor===v.person && !task.queueIndex){bail(v);return;}
+    if(task.missed && (actor===v.person && !task.queueIndex || v.portion?.handed && task.contact)){bail(v);return;}
   } else if(task.seating) {
     v.wait=.1;roomSeatStep(v.view,actor,task.seating,dt);
     if(task.seating.progress!==(task.seating.leaving?0:1))return;
@@ -1268,7 +1331,10 @@ export function stepServiceJobs(view,time) {
 export function startFacilityVisit(view,person,start,sale,playerSeat,interrupt,viaDoor) {
   const v={person,start,viaDoor,view,room:view.plan,mode:serviceMode(view.plan),playerSeat,sale,phase:'entering',wait:0,path:[start],at:0,number:view.visitNumber++};
   v.item=view.menu[Math.floor(view.random()*view.menu.length)];
-  if(v.mode==='cafe' || v.mode==='bar'){
+  if(v.room.finish?.bakery){
+    const offer=view.menu.filter(i=>beverage(i)===(v.number%2===0) && servingFor(i));
+    if(offer.length)v.item=offer[Math.floor(v.number/2)%offer.length];
+  }else if(v.mode==='cafe' || v.mode==='bar'){
     const drinks=view.menu.filter(beverage);
     if(drinks.length)v.item=drinks[v.number%drinks.length];
     const f=v.room.finish;
@@ -1292,7 +1358,7 @@ export function startFacilityVisit(view,person,start,sale,playerSeat,interrupt,v
     v.haircut=null;
     v.utensil?.hold(false);v.utensil=null;
     v.recess=v.phoneBreak=null;
-    if(person.carry==='fork'||person.carry==='cash'||v.task?.demo||person.tableGlass)person.carry=null;
+    if(person.carry==='fork'||person.carry==='cash'||v.task?.demo||person.tableGlass||v.portion?.handed)person.carry=null;
     person.tableGlass=null;
     if(v.slot){view.shopping?.shopperStock(v,false);view.claims.delete(v.slot);v.slot=null;}
     if(v.drink){view.group?.userData.drinkAt?.(v.drink.pickup,v.drink.kind,false);v.drink=null;}

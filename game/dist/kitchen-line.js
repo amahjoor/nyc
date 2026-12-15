@@ -94,7 +94,8 @@ function workPoint(station,action,actor,view){
   }
   if(station.kind==='pass' && view.plan.kitchen?.pickup){
     const pass=passOf(view);
-    const slot=pass.slots.findIndex(s=>typeof s==='number');
+    const held=actor.serviceOwner?.portion;
+    const slot=held?.handed?held.index:pass.slots.findIndex(s=>typeof s==='number');
     if(slot>=0)return {...pass.pickup[slot],y,face:[fa*side,fb*side]};
   }
   if(station.portion)return {a:station.portion.a,b:station.portion.b,y:station.portion.base,face:station.face};
@@ -317,9 +318,11 @@ export function plateUp(v,item,drink=false) {
 export function clearPlate(v,portion) {
   if(!portion)return;
   const pass=passOf(v.view);
+  if(pass?.slots[portion.index]!==portion)return;
+  pass.slots[portion.index]=portion.index;
+  if(portion.handed)return;
   if(portion.drink)v.view.group?.userData.drinkAt?.(portion,'mug',false);
   else v.view.group?.userData.mealAt?.(portion,false);
-  if(pass?.slots[portion.index]===portion)pass.slots[portion.index]=portion.index;
 }
 /** Where a server stands to lift a plate off the pass. */
 export function passApproach(view,portion,actor) {
