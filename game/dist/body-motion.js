@@ -6,10 +6,8 @@
 // ones nobody recorded are written out below as a few poses each, in plain
 // angles, and the frames between are worked out. An animator then decides,
 // from what a person is doing, which movements to show and how much of each.
-import { Vector3 } from './vendor/three.module.min.js';
-import {fitSeatedRest} from './seated-rest.js';
+import {fitSeatedRest,restOnLap} from './seated-rest.js';
 import {fitRecline} from './hotel-recline.js';
-import { limbFit } from './limb-fit.js';
 import { qmul, qinv, qrot, qaxis, qslerp, restWorld } from './body.js';
 import { strideHands, fingerPose, gripForItem, pinchOffset } from './hand-poses.js';
 import { seatHeight, footHeight, seatClip, seatSupport } from './seating.js';
@@ -210,43 +208,11 @@ export function fitPose(motion, rig, pose, out = { q: [], pelvis: [0, 0, 0] }, s
     supportFeet(motion, rig, out, footHeight(seat) * weight, weight);
     if(seat.bed)fitRecline(motion,rig,out,seat);
     if(seat.rest)fitSeatedRest(rig,out,seat.rest);
-    if(seat.seatKind==='lounge' || seat.seatKind==='bench')restOnLap(rig,out,weight,carry);
-    else if(seat.rest)restOnLap(rig,out,weight,carry,seat.rest.amount);
+    const rest=seat.seatKind==='lounge' || seat.seatKind==='bench'?1:seat.rest?.amount;
+    if(rest && weight>.37)restOnLap(rig,out,carry?'l':null,rest*smooth(clamp((weight-.37)/.59,0,1)));
   }
   if (carry) fitCarryingArm(rig,out,carry,liftDrink);
   return out;
-}
-
-// The recorded sitting poses put the hands at a fixed height. The thigh
-// slopes up for a tall sitter and down for a shorter one, so target the
-// moving leg after the feet are planted. Approach the lap as weight
-// settles. Leave the carrying hand to its own object and finger fit.
-function restOnLap(rig,pose,weight,carry,blend=1){
-  if(weight<=.37)return;
-  const chain=limbFit(rig,pose),amount=blend*smooth(clamp((weight-.37)/.59,0,1));
-  // A short jacket ends under the wrist. Slide out to the flatter cloth
-  // beyond its hem. A knee-length coat supports the whole open palm.
-  const {lap=0,upperThigh=lap,kneeCloth=lap}=rig.armSpace||{};
-  const lift=Math.max(0,lap-.117*rig.stride);
-  const short=clamp((upperThigh-lap)/rig.stride-.022,0,.054);
-  const drop=clamp((lap-kneeCloth)/rig.stride-.03,0,.078);
-  for(const side of ['l','r']){
-    if(side==='l' && carry)continue;
-    const index=name=>rig.index.get(name+'_'+side),sign=side==='l'?1:-1;
-    const shoulder=index('upperarm'),elbow=index('lowerarm'),wrist=index('hand');
-    const hip=chain.frame(index('thigh')).p,knee=chain.frame(index('calf')).p;
-    const rise=Math.atan2(knee.y-hip.y,knee.z-hip.z);
-    const target=hip.lerp(knee,(sign===1?.531:.449)+lift*.72-drop*1.65+short*1.63);
-    target.x+=sign*.026;
-    target.y+=.135*rig.stride+lift+short*.54;
-    const flat=qmul(qaxis(AXES.z,-sign*Math.PI/2),qaxis(AXES.x,Math.PI/2));
-    const palm=qmul(qaxis(AXES.x,.117-rise+drop*.73+short*4.65),qmul(qaxis(AXES.y,-sign*.187),flat));
-    const prior=amount<1?[shoulder,elbow,wrist].map(i=>[i,pose.q[i]]):null;
-    chain.solve(shoulder,elbow,wrist,target,palm,new Vector3(sign*.39,-.83,-.71));
-    chain.pronate(elbow,wrist,.7);
-    if(prior)for(const [i,q] of prior)pose.q[i]=qslerp(q,pose.q[i],amount);
-    for(const [i,q] of fingerPose(rig,'support',side))pose.q[i]=qslerp(pose.q[i],q,amount);
-  }
 }
 
 export function carryPose(kind){

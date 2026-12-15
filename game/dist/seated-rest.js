@@ -1,5 +1,8 @@
 // A chair is a support, not a loop. Derive the quieter moments from a
 // visitor's own clock and the food service, never from the current shot.
+import {Vector3} from './vendor/three.module.min.js';
+import {qaxis,qmul,qslerp} from './body.js';
+import {fingerPose} from './hand-poses.js';
 import {limbFit} from './limb-fit.js';
 import {turn} from './standing-reach.js';
 import {sipElapsed} from './service-timing.js';
@@ -81,4 +84,35 @@ export function fitSeatedRest(rig,pose,rest){
   turn(rig,pose,chain,'neck_01',Z,-.62*bank*amount);
   turn(rig,pose,chain,'neck_01',X,-.87*forward*amount);
   turn(rig,pose,chain,'Head',Y,-.188*amount);
+}
+
+// The recorded sitting poses put the hands at a fixed height. The thigh
+// slopes up for a tall sitter and down for a shorter one, so target the
+// moving leg after the feet are planted. Approach the lap as weight
+// settles. Leave the carrying hand to its own object and finger fit.
+export function restOnLap(rig,pose,occupied,amount=1,chain=limbFit(rig,pose)){
+  if(!(amount>0))return;
+  // A short jacket ends under the wrist. Slide out to the flatter cloth
+  // beyond its hem. A knee-length coat supports the whole open palm.
+  const {lap=0,upperThigh=lap,kneeCloth=lap}=rig.armSpace||{};
+  const lift=Math.max(0,lap-.117*rig.stride);
+  const short=Math.max(0,Math.min(.054,(upperThigh-lap)/rig.stride-.022));
+  const drop=Math.max(0,Math.min(.078,(lap-kneeCloth)/rig.stride-.03));
+  for(const side of ['l','r']){
+    if(side===occupied)continue;
+    const index=name=>rig.index.get(name+'_'+side),sign=side==='l'?1:-1;
+    const shoulder=index('upperarm'),elbow=index('lowerarm'),wrist=index('hand');
+    const hip=chain.frame(index('thigh')).p,knee=chain.frame(index('calf')).p;
+    const rise=Math.atan2(knee.y-hip.y,knee.z-hip.z);
+    const target=hip.lerp(knee,(sign===1?.531:.449)+lift*.72-drop*1.65+short*1.63);
+    target.x+=sign*.026;
+    target.y+=.135*rig.stride+lift+short*.54;
+    const flat=qmul(qaxis(Z,-sign*Math.PI/2),qaxis(X,Math.PI/2));
+    const palm=qmul(qaxis(X,.117-rise+drop*.73+short*4.65),qmul(qaxis(Y,-sign*.187),flat));
+    const prior=amount<1?[shoulder,elbow,wrist].map(i=>[i,pose.q[i]]):null;
+    chain.solve(shoulder,elbow,wrist,target,palm,new Vector3(sign*.39,-.83,-.71));
+    chain.pronate(elbow,wrist,.7);
+    if(prior)for(const [i,q] of prior)pose.q[i]=qslerp(q,pose.q[i],amount);
+    for(const [i,q] of fingerPose(rig,'support',side))pose.q[i]=qslerp(pose.q[i],q,amount);
+  }
 }

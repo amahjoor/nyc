@@ -13,6 +13,8 @@ import {writeMovements} from '../dist/body-moves.js';
 import {createHuman} from '../dist/human.js';
 import {Matrix4,Vector3,Ray} from '../dist/vendor/three.module.min.js';
 import {sheetSeats} from '../dist/seating.js';
+import {restOnLap} from '../dist/seated-rest.js';
+import {fitStreetPhone} from '../dist/street-phone.js';
 import {fitDiner,fitDelivery,fitCheck,fitPlayerBite,fitGuestPayment} from '../dist/dining-motion.js';
 import {qrot,qinv} from '../dist/body.js';
 import {pinchOffset,chopstickGrip} from '../dist/hand-poses.js';
@@ -563,6 +565,34 @@ test('the skinned fingers clear the table edge on the way from the lap to either
         if(i===40)assert.ok(nearest<.011,'missed handle by '+nearest);
         assert.equal(props.length,i===40?(sticks?2:1):0);
       }
+    }
+  }
+});
+
+test('the free palm stays planted as a guest leans over the plate, phone, coffee or bill',()=>{
+  const build=handProbe('seatBooth'),matrix=new Matrix4();
+  for(const id of [14,52,6]){
+    const pose=build(id),lap={l:[],r:[]};
+    pose(.41,matrix,(rig,p)=>restOnLap(rig,p,null),(name,point)=>{
+      if(!name.startsWith('hand'))lap[name.at(-1)].push(point);
+    });
+    for(const sign of [1,-1]){
+      const free=sign>0?'r':'l',x=sign*.156,y=.308,z=.526;
+      const meal={x:0,y,z:z+.07,style:'bite',utensil:'fork',level:0,duration:1};
+      const pickup={grip:{x,y,z},tip:{x,y,z:z+.119},blend:1};
+      function check(task,fit){
+        let i=0,max=0;
+        pose(.41,matrix,fit,(name,point)=>{
+          if(!name.endsWith(free) || name.startsWith('hand'))return;
+          max=Math.max(max,point.distanceTo(lap[free][i++]));
+        });
+        assert.ok(i===lap[free].length && i>90 && max<.003,[id,free,task,i,max].join(' '));
+      }
+      check('fork',(rig,p)=>fitDiner(rig,p,{meal,pickup,time:.305},matrix,{add(){}}));
+      check('drink',(rig,p)=>fitDrink(rig,p,coffeeVessel('mug'),{seated:true,table:{x,y,z,phase:.2},time:.8}));
+      const payment={duration:1,exchange:{x,y,z,follow(){}}};
+      check('payment',(rig,p)=>fitGuestPayment(rig,p,{payment,time:.32},matrix));
+      if(sign>0)check('phone',(rig,p)=>fitStreetPhone(rig,p,{time:1.1,seated:true,seed:.55,lift:1,typing:0}));
     }
   }
 });

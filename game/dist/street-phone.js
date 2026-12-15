@@ -5,6 +5,7 @@ import {turn} from './standing-reach.js';
 import {reachHand,wrist} from './hand-contact.js';
 import {typeReply} from './handset-text.js';
 import {sheetSeats} from './seating.js';
+import {restOnLap} from './seated-rest.js';
 import {seatedCheck} from './seated-phone.js';
 import {handsetGrip} from './hand-poses.js';
 
@@ -139,6 +140,7 @@ export function fitStreetPhone(rig,pose,cue,scale=1){
   // Roll along the pointing finger to keep the three bent fingers off
   // the bottom of the display, even when reaching for the far left key.
   const press=seated?qmul(qaxis(X,-.572),qmul(qaxis(Z,.271),qmul(finger,qaxis(Y,-1.15)))):finger;
+  if(seated && typing<1)restOnLap(rig,pose,'l',lift,chain);
   const right=reachHand(rig,pose,chain,'r','point',press,target,
     {amount:typing,pole:seated?new Vector3(-1,-1,-1):new Vector3(-.708,-1,-.575)});
   const screen=[.5-touch.x/.0674,.5+touch.y/.144,contact-ease((.84-lift)/.53),touch.panel??touch.travel*typing];

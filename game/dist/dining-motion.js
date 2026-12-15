@@ -9,6 +9,7 @@ import {qaxis,qinv,qmul,qrot,qslerp} from './body.js';
 import {lipPosition} from './drink-motion.js';
 import {limbFit} from './limb-fit.js';
 import {pinchOffset,chopstickGrip} from './hand-poses.js';
+import {restOnLap} from './seated-rest.js';
 import {ceramicSpoon} from './flatware.js';
 import {reachHand,wrist,toolWrist} from './hand-contact.js';
 
@@ -118,6 +119,7 @@ export function fitDiner(rig,pose,task,matrix,props){
   turn(rig,pose,chain,'neck_01',X,(.138+.061*reach-.126*lift)*weight+.145*taking*ease(weight*1.7));
   turn(rig,pose,chain,'Head',X,(.041+.024*chew+.035*reach-.112*lift)*weight);
   turn(rig,pose,chain,'Head',Y,yaw*(.38-.26*lift)*weight);
+  restOnLap(rig,pose,side,weight,chain);
   const lips=lipPosition(rig,chain);
   const spoon=meal.utensil==='spoon',sticks=meal.utensil==='sticks';
   const length=(spoon?.116:sticks?.148:.119)/scale;
@@ -305,6 +307,7 @@ export function fitGuestPayment(rig,pose,task,matrix){
   turn(rig,pose,chain,'neck_01',X,.193*read-.235*lean);
   turn(rig,pose,chain,'Head',X,.128*read);
   turn(rig,pose,chain,'Head',Y,.329*yaw*read);
+  restOnLap(rig,pose,side,read,chain);
   if(!hand)return;
   const home=new Vector3(.248*sign*rig.scale,target.y+.096,.166*rig.scale);
   const goal=home.clone().lerp(target,reach);

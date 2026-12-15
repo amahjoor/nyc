@@ -3,6 +3,7 @@ import {Quaternion,Vector3} from './vendor/three.module.min.js';
 import {qaxis,qmul,qinv,qrot,qslerp} from './body.js';
 import {handleGrip} from './cup-handle.js';
 import {cupGrip} from './hand-poses.js';
+import {restOnLap} from './seated-rest.js';
 import {limbFit} from './limb-fit.js';
 
 // Heights include the rolled lip. The serving models in food-drinks have
@@ -109,6 +110,7 @@ export function fitDrink(rig,pose,vessel,{time,seed=.5,lift=0,tilt=0,swallow=0,s
     rotate(rig,pose,chain,'clavicle_'+side,Z,sign*.484*stretch*press);
     rotate(rig,pose,chain,'clavicle_'+side,Y,-sign*.811*stretch*press);
     rotate(rig,pose,chain,'neck_01',X,-.391*lean);
+    restOnLap(rig,pose,side,reach,chain);
   }
   const breath=Math.sin(time*(1.52+seed*.61)+seed*6.27);
   const lean=.075*lift+.067*f;
