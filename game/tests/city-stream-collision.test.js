@@ -109,3 +109,33 @@ test('prepared destination and active collision remain protected under cache pre
   assert.equal(stream.cache.has(0), false);
   assert.equal(stream.isReadyAt(...Object.values(point(2)), 4), true);
 });
+
+test('readiness stops at the nearest unpublished tile, including tangencies and a failed handoff',async t=>{
+  const nodes=index.nodes.map((node,i)=>({...node,x:985+115*i,z:-12,radius:39}));
+  let fail=false;
+  const stream=createCityStream({...index,nodes},{fetcher:async url=>response(sampleFor(url)),onCollisionChange(){
+    if(fail)throw new Error('handoff failed');
+  }});
+  t.after(()=>stream.dispose());
+  for(const node of nodes)await stream.request(node,0);
+  await flush();
+  stream.focus={x:985,z:-12};
+  const compare=()=>{
+    for(let i=0;i<500;i++){
+      const x=960+i%251,z=-12+Math.sin(i*.87)*31,r=i%23*.95;
+      const ready=nodes.every(n=>stream.collisionRecords.has(n.id) || Math.hypot(n.x-x,n.z-z)>n.radius+r);
+      assert.equal(stream.isReadyAt(x,z,r),ready,[x,z,r].join(' '));
+    }
+  };
+  stream.collisionDesired=new Set([0]);stream.emitCollisions();compare();
+  assert.ok(stream.isReadyAt(1059.999,-12,1));
+  assert.equal(stream.isReadyAt(1060,-12,1),false);
+  stream.collisionDesired.add(1);fail=true;
+  assert.throws(()=>stream.emitCollisions(),/handoff failed/);
+  assert.equal(stream.isReadyAt(1060,-12,1),false);
+  compare();
+  fail=false;stream.emitCollisions();compare();
+  assert.ok(stream.isReadyAt(1060,-12,1));
+  stream.collisionDesired.clear();stream.emitCollisions();compare();
+  assert.equal(stream.isReadyAt(985,-12,.2),false);
+});

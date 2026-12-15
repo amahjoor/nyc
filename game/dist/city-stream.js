@@ -567,9 +567,27 @@ class CityStream {
     return [...candidates.values()].filter(node => Math.hypot(node.x - point.x, node.z - point.z) <= radius + node.radius);
   }
 
+  // A whole neighbourhood of pedestrians often moves within the same
+  // published tiles. The nearest *unpublished* tile bounds a disc in which
+  // all queries are safe. Only the interior of the disc is a fast path.
+  _measureReadyArea(){
+    const {x,z}=this.focus;
+    let radius=256;
+    for(const node of this.nearby(this.focus,radius)){
+      const record=this.collisionRecords.get(node.id);
+      if(record && this.cache.get(node.id)===record)continue;
+      radius=Math.min(radius,Math.hypot(node.x-x,node.z-z)-node.radius);
+      if(radius<=0)break;
+    }
+    return this.readyArea={x,z,radius:radius-.0001};
+  }
+
   isReadyAt(x, z, radius = 4, altitude = 0) {
     if (this.disposed) return false;
     if (altitude > 0 && !streamRanges(altitude).physics) return true;
+    const area=this.readyArea || this._measureReadyArea();
+    const inside=area.radius-radius;
+    if(inside>0 && (x-area.x)**2+(z-area.z)**2<inside*inside)return true;
     // A scenery cache hit alone does not mean the simulation has its walls.
     // Publish the region first, then allow movement into its cached geometry.
     for (let i = Math.floor((x - radius) / 1000), iEnd = Math.floor((x + radius) / 1000); i <= iEnd; i++) {
@@ -684,6 +702,7 @@ class CityStream {
    */
   update(focus, camera, { overview = false, altitude = 0, collisionAltitude = altitude, detail = [], view = null } = {}) {
     if (this.disposed) return;
+    if(this.readyArea && (Math.abs(focus.x-this.readyArea.x)>80 || Math.abs(focus.z-this.readyArea.z)>80))this.readyArea=null;
     this.focus = { x: focus.x, z: focus.z };
     this.facadeDepth.update(this.cache,camera?.position || focus,!overview && altitude < 75);
     const now = Date.now();
@@ -827,6 +846,7 @@ class CityStream {
       const tanks = this.tankModels.batch(mesh, data.anchors);
       const signs = !node.children.length ? this.timesSquare.attach(mesh,data.anchors) : null;
       const record = { node, mesh, tanks, signs, buildings: data.buildings, anchors: data.anchors, bytes: data.positions.byteLength + data.normals.byteLength + data.facade.byteLength + data.style.byteLength + data.anchors.reduce((sum,anchor) => sum + 64 + (anchor.fronts?.byteLength || 0),0) + (tanks?.bytes || 0), used: ++this.serial, triangles: data.triangles };
+      if(this.collisionRecords.has(node.id))this.readyArea=null;
       this.cache.set(node.id, record); this.errors.delete(node.id);
       if (!node.children.length) this.emitCollisions();
       return record;
@@ -874,6 +894,7 @@ class CityStream {
     for (const record of records.values()) for (const building of record.buildings) unique.set(building.id, building);
     const previous = this.collisionRecords;
     this.collisionRecords = records;
+    this.readyArea=null;
     try {
       this.onCollisionChange([...unique.values()], { readyAtFocus: this.isReadyAt(this.focus.x, this.focus.z, 40), loadedChunks: this.cache.size, collisionChunks: records.size });
       // A callback failure can outlive its successfully downloaded geometry.
@@ -881,7 +902,7 @@ class CityStream {
       // describes the current state and must not leave a permanent outage UI.
       for (const id of records.keys()) this.errors.delete(id);
     } catch (error) {
-      this.collisionRecords = previous;
+      this.collisionRecords = previous;this.readyArea=null;
       throw error;
     }
   }
@@ -894,6 +915,7 @@ class CityStream {
     for (const record of removable) {
       if (bytes <= this.maxCacheBytes && this.cache.size <= 320) break;
       this.facadeDepth.forget(record);
+      if(this.collisionRecords.has(record.node.id))this.readyArea=null;
       this.cache.delete(record.node.id); this.group.remove(record.mesh); record.tanks?.dispose(); record.signs?.dispose(); record.mesh.geometry.dispose(); bytes -= record.bytes; changed ||= record.buildings.length > 0;
     }
     if (changed) this.emitCollisions();
@@ -923,6 +945,7 @@ class CityStream {
     for (const record of this.cache.values()) { record.tanks?.dispose(); record.signs?.dispose(); record.mesh.geometry.dispose(); }
     this.tankModels.dispose();
     this.timesSquare.dispose();
+    this.readyArea=null;
     this.cache.clear(); this.collisionRecords.clear(); this.preparedCollisions.clear(); this.material.dispose(); this.depthMaterial.dispose(); this.depthFirst.dispose(); this.roomCutaways.dispose(); this.scene?.remove(this.group); this.group.clear();
   }
 }
