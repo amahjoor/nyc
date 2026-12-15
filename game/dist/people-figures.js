@@ -546,6 +546,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
   return {
     tableMate:conversation.tableMate,
     get seatedTime(){return dailyTime;},
+    carryingCoffee(actor){return cups.ready(actor,tick);},
     group,types,rows,ask,seconds:clip=>rowFor(clip).seconds,
     ready:id=>Boolean(types.get(id)?.near),
     get anyReady(){for(const entry of types.values()) if(entry?.near)return true; return false;},
@@ -657,7 +658,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
         const side=placed.saucer || placed.sideDish;
         if(mark.patio){
           const radius=side?.066:placed.bottle?placed.body:placed.radius*.81;
-          mark.contact=Math.fround(side || !drinking?radius:radius*Math.max(0,1-4.1*drinking.lift));
+          mark.contact=drinking?.fromHand || drinking?.toHand?0:Math.fround(side || !drinking?radius:radius*Math.max(0,1-4.1*drinking.lift));
         }
         if(!drinking || side){
           const batch=side?(drinking?'rest-':'set-')+carry:carry;
@@ -957,7 +958,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
           shelter:passing?.side>0?passing.amount:0});
         release?.(pose);
         writeSkinRow(entry.rig,pose,kept,world,pixels,fallCount*stride);
-        if((room>=0 || mark?.patio) && room===currentRoom){
+        if((room>=0 || mark?.patio || actor?.patioStop) && room===currentRoom){
           if((typing || drinking) && distance<7 && !serving)tableSound?.(actor,placed,drinking,draft,dailyTime);
           if(phone && check.mode==='text' && distance<4)handsetSound?.(actor,check,dailyTime);
         }
@@ -1047,7 +1048,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
         const setting=actor.serviceOwner?.table && (vessel.saucer || vessel.sideDish || vessel.bottle);
         props.add(setting?'set-'+carry:carry,grip,heading,toolFrame);
         if(room>=0 && (!drinking || !vessel.saucer))counterShade(room,grip,vessel.radius*1.3);
-        if(coffee)cups.follow(actor,tick,dailyTime,grip,toolFrame,entry.rig,gripPose);
+        if(coffee)cups.follow(actor,tick,dailyTime,grip,toolFrame,entry.rig,gripPose,sip);
       }
       else if(carry && rowFor(clip,carry).carry){
         const hand=palmAt(entry,sample,matrix);

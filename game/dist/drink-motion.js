@@ -64,9 +64,9 @@ const identity=[0,0,0,1];
 
 // Hold the rim still against the mouth for a beat as the bottom tips up.
 // A slow reach and a quicker release read differently from a looping wave.
-export function sipCycle(time,seed){
+export function sipCycle(time,seed,offset=seed*21.7){
   const length=8.2+4.54*seed;
-  const t=((time+seed*21.7)%length+length)%length;
+  const t=((time+offset)%length+length)%length;
   return {
     lift:smooth(t/.83)*(1-smooth((t-1.78)/.86)),
     tilt:smooth((t-.765)/.53)*(1-smooth((t-1.39)/.43)),
@@ -184,16 +184,16 @@ export function fitDrink(rig,pose,vessel,{time,seed=.5,lift=0,tilt=0,swallow=0,s
   const desired=centre.add(handleOffset).sub(new Vector3(...qrot(wrist,grip.offset)));
   const pole=new Vector3(sign*(.21+.21*seed+.69*lift),-1+.225*lift,-.28+.58*lift);
   if(table){
-    const home=smooth(phase/.56),across=smooth((phase-.385)/.615);
+    const across=smooth((phase-.385)/.615);
     if(restHand){
       // Lift clear of the near edge before moving across the table.
       // Reverse the same arc to leave the drink and return to the lap.
       const settle=desired.y;
-      const port=new Vector3(sign*.281*s,0,.154*s);
+      const port=new Vector3(sign*.311*s,0,.109*s);
       const startPoint=restHand.p;
-      port.lerp(startPoint,1-smooth(phase/.286));
+      port.lerp(startPoint,1-smooth(phase/.215));
       desired.lerp(port,1-across);
-      desired.y=startPoint.y+home*(table.y+.125*s-startPoint.y)+across*(settle-table.y-.125*s);
+      desired.y=startPoint.y+smooth((phase-.122)/.438)*(table.y+.125*s-startPoint.y)+across*(settle-table.y-.125*s);
       wrist=qslerp(restHand.q,wrist,smooth(phase/.735));
     }
     pole.lerp(new Vector3(sign*.937,-.251+.515*across,-1+.738*across),1-lift);
@@ -251,7 +251,10 @@ export function drinkRhythm(actor,look,time,kind){
   const seed=(Math.imul((look.member||0)*1223+Math.round((look.height||1.71)*1e7),0x45d9f3b)>>>0)/4294967296;
   const serving=actor.serviceOwner || actor.spot && !actor.sitting || actor.talkingTo ||
     actor.visit?.phase && !['drinking','eating'].includes(actor.visit.phase);
-  const cycle=serving || kind.endsWith('@0')?{}:sipCycle(time,seed);
+  // A takeaway returns to walking just after the last seated sip.
+  // Keep the next lift on that rhythm even after a camera turn.
+  const cycle=serving || actor.patioStop || kind.endsWith('@0')?{}:
+    actor.lastPatioSip==null?sipCycle(time,seed):sipCycle(actor.age-actor.lastPatioSip,seed,2.75);
   return {time,seed,...cycle,cupRight:actor.visit?.cupRight,carryHeight:actor.serviceOwner?.table?.h||0};
 }
 
@@ -261,6 +264,10 @@ export function drinkRhythm(actor,look,time,kind){
 export function streetCups(onDrop){
   const held=new WeakMap(),released=new WeakMap();
   return {
+    ready(actor,tick){
+      const cup=held.get(actor);
+      return cup?.tick===tick-1 && cup.lift<.025;
+    },
     available(actor,tick){
       if(!actor)return false;
       const cup=held.get(actor);
@@ -295,7 +302,7 @@ export function streetCups(onDrop){
         }
       };
     },
-    follow(actor,tick,time,grip,rotation,rig,pose){
+    follow(actor,tick,time,grip,rotation,rig,pose,lift=0){
       let cup=held.get(actor);
       if(!cup){
         cup={grip:new Vector3(),rotation:new Quaternion()};
@@ -320,7 +327,7 @@ export function streetCups(onDrop){
       cup.vz=limit((grip.z-cup.grip.z)*rate);
       cup.grip.copy(grip);
       cup.rotation.copy(rotation);
-      cup.time=time;cup.tick=tick;
+      cup.time=time;cup.tick=tick;cup.lift=lift;
     }
   };
 }
@@ -400,14 +407,16 @@ export function fitGlassDelivery(rig,pose,vessel,task,matrix,rhythm){
 // Regulars take their time. A guest on a timed visit follows the
 // duration of that sip, so a portion changes only after the glass lands.
 export function tableSip(mark,time,task){
+  if(mark.takeaway)task=mark;
   if(mark.timed && !task?.sip)return null;
-  const elapsed=sipElapsed(mark,time);
-  const phase=task?.sip?1-task.time/task.sip:Math.min(1,elapsed/mark.duration);
+  const phase=task?.sip?1-task.time/task.sip:Math.min(1,sipElapsed(mark,time)/mark.duration);
   const fromHand=!!task?.fromHand && phase<.515;
+  const toHand=!!task?.toHand && phase>=.515;
   if((phase<=0 && !fromHand) || phase>=1)return null;
   const rise=fromHand?(phase-.053)/.432:(phase-.182)/.303;
-  const lift=smooth(Math.min(rise,(cupDown-phase)/.267));
-  return {phase,lift,fromHand,tilt:smooth((lift-.86)/.14),swallow:smooth((phase-.467)/.072)*(1-smooth((phase-.54)/.068))};
+  const lower=toHand?(.947-phase)/.388:(cupDown-phase)/.267;
+  const lift=smooth(Math.min(rise,lower));
+  return {phase,lift,fromHand,toHand,tilt:smooth((lift-.86)/.14),swallow:smooth((phase-.467)/.072)*(1-smooth((phase-.54)/.068))};
 }
 
 // The crowd's rig origin is on the cushion. Convert the measured glass
@@ -418,7 +427,7 @@ export function fitTableSip(rig,pose,vessel,mark,matrix,rhythm,sip){
   const scale=new Vector3().setFromMatrixScale(matrix).x;
   // Both paths agree on the lip contact. Join them there so the first
   // sip flows from a carried cup to its permanent place on this table.
-  const table=sip.fromHand?null:{x:local.x,y:local.y,z:local.z,phase:sip.phase,angle};
+  const table=sip.fromHand||sip.toHand?null:{x:local.x,y:local.y,z:local.z,phase:sip.phase,angle};
   const result=fitDrink(rig,pose,vessel,{...rhythm,...sip,table,scale,seated:true,cupRight:local.x<0});
   const arc=vessel.height*vessel.grip/scale;
   result.gripCentre.copy(result.position).add(new Vector3(0,arc,0).applyQuaternion(result.rotation));

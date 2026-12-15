@@ -28,13 +28,13 @@ export function seatedRest(actor,time,distance,phone,company){
     if(visit.interrupted || visit.bailed || !visit.recess)return;
     const now=visit.view.lastServiceTime;
     amount*=ease(Math.min((now-visit.recess.start)/.72,(visit.recess.end-now)/.56));
+  }else if(actor.patioStop){
+    const {age,duration,sip=0}=actor.patioStop;
+    amount*=ease((age-sip)/.65)*ease((duration-age-sip)/.58);
   }else if(cup){
     if(cup.timed)return;
     const elapsed=sipElapsed(cup,time);
     amount*=ease(Math.min((elapsed-cup.duration)/.72,(cup.interval-elapsed)/.57));
-  }else if(actor.patioStop){
-    const {age,duration}=actor.patioStop;
-    amount*=ease(age/.65)*ease((duration-age)/.58);
   }else if(busTrip){
     amount*=ease(busTrip.age/.64)*ease((busTrip.remaining+.33)/.84);
   }else if(!actor.subway && !spot)return;
@@ -119,8 +119,9 @@ export function restOnLap(rig,pose,occupied,amount=1,chain=limbFit(rig,pose)){
     target.z-=.081*tuck;
     target.y-=.081*tuck*Math.sin(rise);
     target.x+=sign*.041*tuck;
+    const high=tableScale?ease((target.y*tableScale-.226)/.038):0;
     const flat=qmul(qaxis(Z,-sign*Math.PI/2),qaxis(X,Math.PI/2));
-    const palm=qmul(qaxis(X,.117-rise+drop*.73+short*4.65),qmul(qaxis(Y,-sign*(.187+.506*tuck)),flat));
+    const palm=qmul(qaxis(X,.117-rise+drop*.73+short*4.65),qmul(qaxis(Y,-sign*(.187+.506*tuck+.326*high)),flat));
     const prior=amount<1?[shoulder,elbow,wrist].map(i=>[i,pose.q[i]]):null;
     chain.solve(shoulder,elbow,wrist,target,palm,new Vector3(sign*.39,-.83,-.71));
     chain.pronate(elbow,wrist,.7);

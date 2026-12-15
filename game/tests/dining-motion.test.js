@@ -13,7 +13,7 @@ import {writeMovements} from '../dist/body-moves.js';
 import {createHuman} from '../dist/human.js';
 import {Matrix4,Vector3,Ray} from '../dist/vendor/three.module.min.js';
 import {atTable} from '../dist/dining.js';
-import {sugarPlace,marbleHeight} from '../dist/cafe-furniture.js';
+import {cupPlace,sugarPlace,marbleHeight} from '../dist/cafe-furniture.js';
 import {seatSupport,sheetSeats} from '../dist/seating.js';
 import {restOnLap} from '../dist/seated-rest.js';
 import {fitStreetPhone} from '../dist/street-phone.js';
@@ -490,6 +490,45 @@ test('the fingers support both sticks as they pivot without crossing behind the 
       for(const [k,digit] of [[0,'ring'],[0,'thumb'],[1,'index'],[1,'middle'],[1,'thumb']]){
         const d=gaps[k][digit];
         assert.ok(Math.abs(d)<.0025,id+' '+digit+' gap '+d);
+      }
+    }
+  }
+});
+
+test('a takeaway returns to the walking hand through a second sip without switching arms',()=>{
+  const table={x:0,y:0,z:.58},seat={seatKind:'chair',seatHeight:.47,y:0};
+  const support=seatSupport(seat,1,true),body=handProbe('seatChair',support),vessel=coffeeVessel('cup');
+  for(const [id,scale] of [[4,.91],[6,1],[26,1.06],[23064,1.09],[83003,1.09]]){
+    Object.assign(support,seatSupport(seat,scale,true));
+    const person=body(id);
+    const matrix=new Matrix4().makeScale(scale,scale,scale).setPosition(0,seat.seatHeight,0);
+    const mark={x:cupPlace.across,z:.58-cupPlace.along,y:marbleHeight,heading:0,takeaway:true,timed:true,sip:3.55};
+    for(const fromHand of [true,false]){
+      let last;
+      Object.assign(mark,{fromHand,toHand:!fromHand});
+      for(let i=0;i<=100;i++){
+        const t=i*.01,time=t*mark.sip;
+        mark.time=mark.sip-time;
+        const sip=tableSip(mark,time);
+        if(!sip)continue;
+        let centre;
+        person(time,matrix,(rig,pose)=>{
+          const drink=fitTableSip(rig,pose,vessel,mark,matrix,{time,seed:.52},sip);
+          centre=drink.position.clone().applyMatrix4(matrix);
+          assert.ok(centre.y>marbleHeight-.005,'base above table');
+          if(last)assert.ok(centre.distanceTo(last)<.052,'continuous path at '+id+'/'+t);
+          last=centre;
+          if(i===52){
+            const lip=lipPosition(rig,limbFit(rig,pose)).applyMatrix4(matrix);
+            assert.ok(Math.abs(lip.sub(centre).applyQuaternion(drink.rotation.invert()).y-vessel.height)<.006);
+          }
+          if(fromHand?i===86:i===11)assert.ok(centre.distanceTo(mark)<.002);
+        },(name,p)=>{
+          // The wrist can rest below the apron. It must go around
+          // the rim on both the way to the drink and the return.
+          if(name.endsWith('_l') && p.y>.711 && p.y<marbleHeight-.001)
+            assert.ok(Math.hypot(p.x,p.z-table.z)>.324,[name,id,t,p.y].join(' '));
+        });
       }
     }
   }

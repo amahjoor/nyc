@@ -13,6 +13,7 @@ import {fitDrink,coffeeVessel,sipCycle,lipPosition,sidewalkCoffee,streetCups} fr
 import {createConversation,gesture} from '../dist/conversation-motion.js';
 import {faceHairMask,fittedMetal,whiskerTips} from '../dist/street-features.js';
 import {cupGrip} from '../dist/hand-poses.js';
+import {handleGrip,rimGrip} from '../dist/cup-handle.js';
 import {fitHurry} from '../dist/hurry-motion.js';
 import {hurry} from '../dist/pedestrian-run.js';
 import {streetStance} from '../dist/street-stance.js';
@@ -192,9 +193,12 @@ test('cups follow the fingers, meet the lip seam and tilt around it while the bo
         if(!seat)streetStance(rig,pose,time,clip==='idle'?0:1,true);
         const {rotation,position,gripCentre}=fitDrink(rig,pose,vessel,{...phase,time,scale,seated:!!seat,motion:clip==='walk'?1:0});
         const chain=limbFit(rig,pose),wrist=chain.frame(rig.index.get('hand_l')),arm=chain.frame(rig.index.get('lowerarm_l'));
-        const grip=cupGrip(rig,vessel.handle?.014:vessel.body);
+        const grip=vessel.handle?handleGrip(rig,'l',scale):
+          seat && vessel.height<.095?rimGrip(rig,'l',vessel.body,scale):cupGrip(rig,vessel.body);
         const fingers=wrist.p.clone().add(new Vector3(...qrot(wrist.q,grip.offset)));
-        assert.ok(Math.abs(fingers.distanceTo(gripCentre)-(vessel.handle?(vessel.radius+(vessel.reach??.026))/scale:0))<.001,label);
+        // Check the actual side of the handle as well as the distance.
+        const point=new Vector3(vessel.handle?(vessel.radius+(vessel.reach??.026))/scale:0,0,0);
+        assert.ok(point.applyQuaternion(rotation).add(gripCentre).distanceTo(fingers)<.001,label);
         const lip=lipPosition(rig,chain).sub(position).applyQuaternion(rotation.invert()).multiplyScalar(scale);
         if(phase.lift>.999){
           const gap=vessel.straw?lip.distanceTo(new Vector3(...vessel.straw)):
@@ -218,6 +222,16 @@ test('a passerby keeps their cup at crossings and hands stay free for errands',(
   assert.ok(holds('wait') && holds('walk') && holds('cross'));
   for(const key of ['visit','serviceOwner','onPhone','sitting','preparation','reaction','suspendCarry','talkingTo'])assert.ok(!holds('walk',{[key]:true}));
   assert.ok(!holds('flee'));
+});
+
+test('a takeaway can join the patio only after a recent low grip',()=>{
+  const cups=streetCups(),actor={},grip=new Vector3(0,1,0),rotation=new Quaternion();
+  assert.equal(cups.ready(actor,10),false);
+  cups.follow(actor,10,.9,grip,rotation,null,null,.86);
+  assert.equal(cups.ready(actor,11),false);
+  cups.follow(actor,11,.94,grip,rotation,null,null,.007);
+  assert.equal(cups.ready(actor,12),true);
+  assert.equal(cups.ready(actor,13),false);
 });
 
 test('a startled walker releases one cup from their last grip without duplicating stale props',()=>{
