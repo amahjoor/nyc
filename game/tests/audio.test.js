@@ -442,7 +442,10 @@ test('a new in-person line renders in the speaker’s voice and a cancelled line
   const actor={id:'patio/5',x:1,z:0,sitting:true},controller=new AbortController();
   const line='I’ll meet you on Bleecker Street.';
   audio.reply(actor,'I can wait here.',undefined,controller.signal);
+  assert.equal(audio.replyingTo(actor),true);
+  assert.equal(audio.replyingTo({}),false);
   controller.abort();
+  assert.equal(audio.replyingTo(actor),false);
   requests[0].resolve(Float32Array.of(.4,.2));
   await new Promise(resolve=>setImmediate(resolve));
   assert.equal(world.voice,undefined);
@@ -453,6 +456,9 @@ test('a new in-person line renders in the speaker’s voice and a cancelled line
   await new Promise(resolve=>setImmediate(resolve));
   assert.equal(world.talker,actor);
   assert.equal(world.voice.source.buffer.getChannelData(0)[1],.5);
+  assert.ok(audio.replyingTo(actor));
+  audio.ctx.currentTime=world.voiceEnd+.03;
+  assert.equal(audio.replyingTo(actor),false);
 });
 
 test('street recordings follow a turning listener and a traffic bell leaves the player bell available', async t => {
@@ -665,7 +671,10 @@ test('muted dialogue still forms the words without creating an audio device',asy
   audio.silentLine.start=performance.now()/1000-.032;
   assert.ok(audio.mouthPose(actor)[3]>.7);
   assert.equal(audio.mouthPose(other),null);
+  assert.equal(audio.replyingTo(actor),true);
+  assert.equal(audio.replyingTo(other),false);
   controller.abort();assert.equal(audio.mouthPose(actor),null);
+  assert.equal(audio.replyingTo(actor),false);
 });
 
 test('the lift motor and landing bell use separate cached cues and respect mute',async t=>{

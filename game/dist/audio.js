@@ -415,6 +415,15 @@ export class CityAudio {
       if (this.silentLine===line && !signal?.aborted && timing) Object.assign(line,timing,{start:performance.now()/1000});
     }).catch(()=>{if(this.silentLine===line)this.silentLine=null;});
   }
+  replyingTo(actor){
+    if(!this.enabled){
+      const line=this.silentLine;
+      return line?.actor===actor && !line.signal?.aborted && (!line.cues ||
+        (performance.now()/1000-line.start)*line.rate*1000<line.cues.at(-2));
+    }
+    const w=this.world;
+    return w?.pendingSpeech?.actor===actor || Boolean(w?.voice && w.talker===actor && this.ctx.currentTime<w.voiceEnd);
+  }
   conversationPartner(actor) {
     return this.enabled ? this.world?.conversationPartner(actor)??null : null;
   }
