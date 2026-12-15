@@ -2,7 +2,7 @@ import * as THREE from './vendor/three.module.min.js';
 import {builder} from './metalwork.js';
 import {snapToKerb} from './kerb-index.js';
 import {propId} from './street-objects.js';
-import {RAISED_LEVEL} from './subway-space.js';
+import {railLevels} from './subway-lines.js';
 
 const dark=0x263331,iron=0x3d514c,edge=0x536862,steel=0x939c99;
 const beam=18,bearing=2.695;
@@ -135,11 +135,7 @@ export function viaductView(parent,physics,heightAt){
     if(!deck || spans.length>deck.instanceMatrix.count)allocate(spans.length);
     deck.count=caps.count=posts.count=0;
     const bodies=[];
-    const levels=new Map();
-    function elevation(platform){
-      if(!levels.has(platform))levels.set(platform,heightAt(platform.x,platform.z)+RAISED_LEVEL);
-      return levels.get(platform);
-    }
+    const elevation=railLevels(heightAt);
     for(const span of spans){
       const {x,z,left,right,link,start,end}=span;
       const dx=right.x-left.x,dz=right.z-left.z,length=Math.hypot(dx,dz);

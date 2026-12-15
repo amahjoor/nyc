@@ -1,4 +1,4 @@
-import {railPath,raisedStation,turnBetween} from './subway-space.js';
+import {railPath,raisedStation,turnBetween,RAISED_LEVEL} from './subway-space.js';
 
 const CELL=128,MAX_SPAN=18;
 
@@ -51,6 +51,45 @@ function stationJoint(angle,platform){
   const offset=angle-platform;
   const t=Math.tan(offset);
   return Math.max(-.4,Math.min(.4,t));
+}
+
+// Space paired suspension rods along the straight spine. Both ends of
+// the crossbar need steel overhead and neither rod can block a branch.
+function hangers(points,heightAt,nearby){
+  const ties=[],level=railLevels(heightAt);
+  for(let i=1;i<points.length && points[i-1].along!=null;i++){
+    const a=points[i-1],b=points[i];
+    if(b.openL || b.openR)continue;
+    const length=Math.hypot(b.x-a.x,b.z-a.z);
+    if(length<.55)continue;
+    const n=Math.ceil(length/4.7);
+    for(let j=0;j<n;j++){
+      const t=(j+.5)/n,x=a.x+(b.x-a.x)*t,z=a.z+(b.z-a.z)*t,y=a.y+(b.y-a.y)*t;
+      const {angle,width}=a;
+      let h=0,best=1.48;
+      for(const s of nearby(x,z,12)){
+        if(Math.abs(Math.cos(s.angle-angle))<.936)continue;
+        const dx=s.right.x-s.left.x,dz=s.right.z-s.left.z;
+        const f=((x-s.left.x)*dx+(z-s.left.z)*dz)/(dx*dx+dz*dz);
+        if(!(f>=0 && f<=1))continue;
+        const d=Math.hypot(s.left.x+dx*f-x,s.left.z+dz*f-z);
+        if(d>=best)continue;
+        const r=s.start+f*(s.end-s.start);
+        const rail=level(s.link.a)*(1-r)+level(s.link.b)*r;
+        best=d;h=rail-y-1.49;
+      }
+      if(h>2.46 && h<6.1)ties.push({x,y,z,angle,width,h});
+    }
+  }
+  return ties;
+}
+
+export function railLevels(heightAt){
+  const levels=new Map();
+  return platform=>{
+    if(!levels.has(platform))levels.set(platform,heightAt(platform.x,platform.z)+RAISED_LEVEL);
+    return levels.get(platform);
+  };
 }
 
 // Lay out the horizontal spans once. The renderer samples the terrain
@@ -107,5 +146,5 @@ export function elevatedIndex(links,platforms={}){
     }
     return list;
   }
-  return {nearby,served};
+  return {nearby,served,hangers:(points,heightAt)=>hangers(points,heightAt,nearby)};
 }

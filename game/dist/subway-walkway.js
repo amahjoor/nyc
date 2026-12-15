@@ -8,7 +8,9 @@ export function elevatedWalkway(path){
   // streams up front so a long mezzanine does not repeatedly grow large
   // arrays or regenerate a flat normal for each triangle of a face.
   const sections=path.sections||[path.points];
-  let faces=0;
+  const ties=path.hangers||[],end=path.sections?.at(-1)[0];
+  const pickets=end?Math.round(end.width*2/.144):0;
+  let faces=ties.length*48+(end?20+4*(pickets+1):0);
   const bars=(a,b)=>Math.max(1,Math.round(Math.hypot(b.x-a.x,b.z-a.z)/.144));
   for(const points of sections){
     for(let i=1;i<points.length;i++){
@@ -57,13 +59,45 @@ export function elevatedWalkway(path){
     face(F,G,C,B,tone,stock);face(B,C,D,A,shadow);
   }
   function post(p,side,major){
-    const h=major?1.142:1.096,q=major?.032:.012,x=p.width*side;
-    const bottom=major?-.25:.16;
+    column(p,p.width*side,major?-.25:.16,major?1.142:1.096,major?.032:.012,major?edge:iron);
+  }
+  function column(p,x,bottom,h,q,tone){
     const ends=[[-q,-q],[q,-q],[q,q],[-q,q]];
     for(let j=0;j<4;j++){
       const [a,b]=ends[j],[c,d]=ends[(j+1)%4];
-      face(at(p,x+a,bottom,b),at(p,x+a,h,b),at(p,x+c,h,d),at(p,x+c,bottom,d),major?edge:iron);
+      face(at(p,x+a,bottom,b),at(p,x+a,h,b),at(p,x+c,h,d),at(p,x+c,bottom,d),tone);
     }
+  }
+  function cross(p,x){
+    return {x:p.x+p.c*x,z:p.z-p.s*x,y:p.y,c:-p.s,s:p.c,width:0};
+  }
+  function hanger(p){
+    const h=p.h,w=p.width+.07;
+    const a=cross(p,-w-.136),b=cross(p,w+.136);
+    // Pair of channels below the bridge and a bearing plate against the
+    // soffit of the railway. Keep the knee braces above the walking line.
+    runner(a,b,0,0,-.364,.181,.164,iron);
+    runner(a,b,0,0,-.379,.036,.236,edge);
+    runner(a,b,0,0,h-.217,.204,.171,iron);
+    runner(a,b,0,0,h-.052,.052,.349,shadow);
+    for(const side of [-1,1]){
+      const x=side*w;
+      column(p,x,-.324,h-.041,.059,iron);
+      column(p,x,-.271,.144,.076,edge);
+      column(p,x,h-.336,h-.066,.083,edge);
+      const out=cross(p,x),inside=cross(p,x*.51);
+      out.y-=Math.min(.64,h-2.26);
+      runner(out,inside,0,0,h-.169,.129,.118,edge);
+    }
+  }
+  function railEnd(p){
+    const a=cross(p,-p.width),b=cross(p,p.width);
+    runner(a,b,0,0,-.29,.452,.123,iron);
+    runner(a,b,0,0,-.323,.053,.157,edge);
+    runner(a,b,0,0,.145,.053,.139,edge);
+    runner(a,b,0,0,1.067,.061,.069,iron);
+    runner(a,b,0,0,1.127,.036,.083,trim,10);
+    for(let i=0;i<=pickets;i++)post(between(a,b,i/pickets),0,!i || i===pickets);
   }
   function paving(a,b,tone,y=0){
     face(at(a,-a.width,y),at(b,-b.width,y),at(b,b.width,y),at(a,a.width,y),tone,9);
@@ -102,6 +136,8 @@ export function elevatedWalkway(path){
     for(const side of [-1,1])post(a,side,true);
   }
   for(const points of sections)section(points);
+  for(const p of ties)hanger(point(p));
+  if(end)railEnd(point(end));
   const g=new THREE.BufferGeometry();
   g.setAttribute('position',new THREE.BufferAttribute(position,3));
   g.setAttribute('color',new THREE.BufferAttribute(color,3,true));
@@ -115,6 +151,11 @@ export function elevatedWalkway(path){
 // GPU copy across a curb refresh or the transition onto the staircase.
 export function sameWalkway(previous,path){
   if(!previous?.raised)return false;
+  if(previous.hangers?.length!==path.hangers?.length)return false;
+  if(path.hangers?.some((p,i)=>{
+    const q=previous.hangers[i];
+    return Math.abs(p.h-q.h)+Math.abs(p.x-q.x)+Math.abs(p.z-q.z)>.006;
+  }))return false;
   const before=previous.sections||[previous.points],next=path.sections||[path.points];
   if(before.length!==next.length)return false;
   for(let i=0;i<before.length;i++){

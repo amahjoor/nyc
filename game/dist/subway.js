@@ -50,8 +50,8 @@ export function createSubway(data = null) {
   }
   const system={
     stations, table, routesByName, elevated,
-    preview:scene=>createPlatformView(scene,platformLines,table.platforms,elevated.served),
-    visit(entrance,now,options){return createSubwayVisit(table,entrance,now,options);},
+    preview:scene=>createPlatformView(scene,platformLines,table.platforms,elevated),
+    visit(entrance,now,options){return createSubwayVisit(table,entrance,now,options,elevated);},
     /** Entrances within `radius` of (x, z), nearest first: { x, z, kind, station }. */
     entrancesNear(x,z,radius=200){return system.portalsNear(x,z,radius).filter(e=>e.entry);},
     portalsNear(x, z, radius = 200) {

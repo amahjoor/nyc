@@ -269,7 +269,7 @@ export function createPlatformView(scene,platformLines=new Map(),platforms,raise
       const stop=running && travel>.5 ? service.pattern.stops[j.index+1] : j.stop ?? stationFrame.portal.stop;
       ceramic.palette(stop,stationFrame.open);
       if(stationFrame.open)setCanopy(stop);
-      localRails.visible=!raisedTracks?.has(platforms[stop]);
+      localRails.visible=!raisedTracks?.served.has(platforms[stop]);
       vault.visible=['Q03','Q04','Q05'].includes(stop);cutCover.visible=!vault.visible;
       tabletGroup.visible=['R21','R22','R23','R26'].includes(stop);
       if(tabletGroup.visible)mosaicTablet(display.name,{mosaic:true});
@@ -319,7 +319,7 @@ export function createPlatformView(scene,platformLines=new Map(),platforms,raise
   }
   function preview(portal,platform,heightAt){
     const frame=platformAt(platform,portal,heightAt(platform.x,platform.z));
-    update({platform,station:portal.station,phase:'station'},frame,frame,0,streetPassage(portal,frame,heightAt));
+    update({platform,station:portal.station,phase:'station'},frame,frame,0,streetPassage(portal,frame,heightAt,raisedTracks));
   }
   return {root,station,train,update,preview,contacts:contacts.place,dispose(){
     root.removeFromParent();

@@ -278,10 +278,14 @@ function elevatedPassage(from,to,dock,heightAt){
   return path;
 }
 
-export function streetPassage(portal,dock,heightAt=()=>portal.y){
+export function streetPassage(portal,dock,heightAt=()=>portal.y,tracks){
   const from=entryLanding(portal);
   const to={...worldPoint(dock,0,localFloor(HALL,!dock.belowGrade),HALL),angle:dock.angle};
-  if(portal.open && !dock.belowGrade)return elevatedPassage(from,to,dock,heightAt);
+  if(portal.open && !dock.belowGrade){
+    const path=elevatedPassage(from,to,dock,heightAt);
+    if(path.sections && tracks)path.hangers=tracks.hangers(path.sections.at(-1),heightAt);
+    return path;
+  }
   const path=passage(from,to);
   for(const [i,p] of path.points.entries()){
     const d=Math.hypot(p.x-path.points[0].x,p.z-path.points[0].z);

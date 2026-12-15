@@ -126,18 +126,25 @@ test('the four 30 Av entries share the same visible landings without rebuilding 
   const platform=net.table.platforms.R04;
   stairs.update(net,platform);
   const entries=stairs.portals.filter(e=>e.stop==='R04' && e.entry && e.kind===0);
-  const paths=entries.map(e=>streetPassage(e,platformAt(platform,e,0)));
+  const paths=entries.map(e=>streetPassage(e,platformAt(platform,e,0),()=>0,net.elevated));
   assert.equal(paths.length,4);
   const path=paths[0];
   assert.ok(path.sections.length>=5);
   for(const other of paths)assert.ok(sameWalkway(path,other));
+  assert.ok(path.hangers.length>6);
+  for(const h of path.hangers){
+    assert.ok(h.h>3.6 && h.h<3.82);
+    const local=localPoint(platformAt(platform,entries[0],0),h);
+    assert.ok(Math.abs(local.x+5.05)<.001);
+  }
+  assert.equal(sameWalkway(path,{...path,hangers:[]}),false);
   const g=elevatedWalkway(path);
   t.after(()=>g.dispose());
   assert.equal(g.index.count/6,g.attributes.position.count/4);
   assert.equal(g.index.array.at(-1),g.attributes.position.count-1);
   assert.ok(g.attributes.position.array.every(Number.isFinite));
   assert.ok(g.attributes.normal.array.every(Number.isFinite));
-  const changed=streetPassage(entries[0],platformAt(platform,entries[0],1));
+  const changed=streetPassage(entries[0],platformAt(platform,entries[0],1),()=>1,net.elevated);
   assert.equal(sameWalkway(path,changed),false);
 });
 

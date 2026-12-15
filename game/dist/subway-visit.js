@@ -7,20 +7,20 @@ import { boardingSeat } from './subway-sitting.js';
 import { takeTransitSeat, rideSeated } from './transit-seat.js';
 import { createSubwayRiders } from './subway-riders.js';
 
-export function createSubwayVisit(table,entrance,now,{$,interaction,sim,pay,exit,chime,view,resolveExit,heightAt=()=>entrance.y,stairSurface,turnCamera}) {
+export function createSubwayVisit(table,entrance,now,{$,interaction,sim,pay,exit,chime,view,resolveExit,heightAt=()=>entrance.y,stairSurface,turnCamera},tracks) {
   const j=createSubwayJourney(table,entrance,now);
   function dock(stop,portal){
     const platform=table.platforms[stop];
     return platformAt(platform,portal,heightAt(platform.x,platform.z));
   }
   let platformFrame=dock(j.stop,entrance),carFrame=platformFrame,leg=null,transfer=null;
-  let entry=stationFrame(entrance),access=streetPassage(entrance,platformFrame,heightAt);
+  let entry=stationFrame(entrance),access=streetPassage(entrance,platformFrame,heightAt,tracks);
   let lift=entrance.kind===0?1:0,liftTarget=1,lastFloor,portalCheck=0;
   const at=localPoint(entry,sim.player);
   j.x=clamp(at.x,-.45,.45);j.z=at.z;
   function connect(frame){
     platformFrame=carFrame=frame;entry=stationFrame(frame.portal);
-    access=streetPassage(frame.portal,frame,heightAt);lift=liftTarget=1;
+    access=streetPassage(frame.portal,frame,heightAt,tracks);lift=liftTarget=1;
   }
   function stairs(){
     if(j.aboard || transfer?.walking || j.onTrack || sim.seat || !sim.player.grounded)return null;
