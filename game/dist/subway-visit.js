@@ -109,7 +109,7 @@ export function createSubwayVisit(table,entrance,now,{$,interaction,sim,pay,exit
     const wasRunning=j.phase==='running';
     const oldOffset=platformTrainOffset(j),wasAboard=j.aboard;
     j.update(dt);
-    if(advanceTap(j,dt))tapped?.();
+    if(advanceTap(j,dt,p))tapped?.();
     if(warn && j.remaining<=1.75)chime();
     if(j.phase==='running'){
       if(!leg){

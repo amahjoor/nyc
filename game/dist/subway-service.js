@@ -64,7 +64,7 @@ export const READER={x:.715,y:1.161,z:.475,tilt:1.035};
 
 // The menu can open a few steps before the reader. Hold the paid pass
 // until it is within reach, then follow the moving player back to rest.
-export function advanceTap(j,dt){
+export function advanceTap(j,dt,player){
   const tap=j.tap;
   if(!tap)return;
   if(tap.read){
@@ -75,9 +75,12 @@ export function advanceTap(j,dt){
   const range=(GATE_Z-j.z)*tap.dir;
   if(range<-.05 || j.aboard){j.tap=null;return;}
   const goal=clamp((1.454-range)/.711,0,1);
-  tap.reach=clamp(goal,tap.reach-dt/.26,tap.reach+dt/.32);
+  tap.reach=clamp(goal,tap.reach-dt/.26,tap.reach+dt/.38);
   if(tap.reach>=1){
     tap.read=true;
+    // Let the arm return from the last local grip even if the player
+    // accelerates through the gate or turns back immediately afterwards.
+    tap.release={x:j.x,z:j.z,angle:player?.angle};
     return true;
   }
 }

@@ -15,6 +15,8 @@ import { limbFit } from '../dist/limb-fit.js';
 import {hipClearance,settlePlayer} from '../dist/player-rest.js';
 import {createPlayerAttention} from '../dist/player-attention.js';
 import { makeRoom, passingCue, fitBrace } from '../dist/street-balance.js';
+import {fitFareTap} from '../dist/fare-tap.js';
+import {advanceTap,GATE_Z,READER} from '../dist/subway-service.js';
 import {climbStride,stairFlight} from '../dist/stair-flight.js';
 import {createFootwork} from '../dist/stride-contacts.js';
 import { GRAVITY, JUMP_SPEED, stepGroundStride, receiveImpulse, stepImpulse, beginDrop } from '../dist/character-physics.js';
@@ -598,6 +600,52 @@ test('climbing both ways plants alternate soles on the treads and keeps the head
       assert.ok(steps.size>=8);
       assert.ok(Math.max(...heights)-Math.min(...heights)<.042,[id,dir,Math.min(...heights),Math.max(...heights)].join(' '));
     }
+  }
+});
+
+test('the travel pass meets the same glass as the display and comes away in the hand',async()=>{
+  const up=new Vector3(0,1,0),across=new Vector3(1,0,0);
+  for(const id of [0,1,9,20,29,71]){
+    const design=outfit(designOf(id,human));
+    await human.ready(design.wear);
+    const {rig}=human.build(design,{detail:'near'}),motionAt=t=>
+      streetStance(rig,fitPose(motion,rig,motion.sample('idle',t)),t,0);
+    for(const dir of [-1,1])for(const x of [-.175,0,.175])for(const d of [.35,.74])for(const face of [-.34,0,.34]){
+      const angle=.528,heading=angle+(dir>0?0:Math.PI)+face;
+      const j={x:dir*x,z:GATE_Z-dir*d,tap:{dir,angle,reach:1,away:0}};
+      const p={angle:heading};
+      const pose=motionAt(1);
+      const before=limbFit(rig,pose);
+      const feet=['foot_l','foot_r'].map(s=>before.frame(rig.index.get(s)).p);
+      let card;
+      fitFareTap(rig,pose,j,p,{add(kind,point,yaw,rotation){
+        assert.equal(kind,'card');
+        card=new Vector3(.026,0,-.014).applyQuaternion(rotation).add(point);
+        card.applyAxisAngle(up,face).add(new Vector3(x+READER.x,-READER.y,READER.z-d));
+        card.applyAxisAngle(across,Math.PI/2-READER.tilt);
+      }});
+      assert.ok(card.y>.01 && card.y<.053 && Math.abs(card.x)<.088 && Math.abs(card.z)<.105,[id,x,d,face,card.toArray()].join(' '));
+      const posed=limbFit(rig,pose);
+      for(const [i,name] of ['foot_l','foot_r'].entries()){
+        const drift=feet[i].distanceTo(posed.frame(rig.index.get(name)).p);
+        assert.ok(drift<.014,'shoe drift '+[id,x,d,face,drift]);
+      }
+    }
+    const j={x:0,z:GATE_Z-.35,tap:{dir:1,angle:0,reach:0,away:0}},p={angle:0};
+    let last;
+    for(let i=0;i<50;i++){
+      advanceTap(j,1/60,p);
+      if(j.tap?.read)j.z+=8.6/60;
+      const pose=motionAt(i/60);
+      fitFareTap(rig,pose,j,p,{add(){}});
+      const fit=limbFit(rig,pose),joint=name=>fit.frame(rig.index.get(name+'_r')).p;
+      const hand=joint('hand');
+      const angle=hand.clone().sub(joint('lowerarm')).angleTo(joint('middle_01').sub(hand));
+      assert.ok(angle<1.17);
+      if(last)assert.ok(last.distanceTo(hand)<.081);
+      last=hand;
+    }
+    assert.equal(j.tap,null);
   }
 });
 
