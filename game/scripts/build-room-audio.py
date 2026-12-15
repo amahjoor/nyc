@@ -1,6 +1,6 @@
 """Build the on-demand reading and dining effects with Python and ffmpeg.
 
-Pass a directory containing the three unmodified downloads listed below.
+Pass a directory containing the unmodified downloads listed below.
 The shipped game uses the small local bank and never needs the source files.
 """
 import argparse
@@ -25,6 +25,12 @@ SOURCES = [
      "e944c3a6261b4eda793247e90e0905a9b3a2bec48a4fab44fdd63a08109cd28a"),
     ("https://cdn.freesound.org/previews/382/382028_7039112-hq.mp3",
      "3cdeaea8436135628910bf2b7de59e3e20c58ebaba33538c43e9967cbeb907da"),
+    ("https://cdn.freesound.org/previews/565/565645_6652872-hq.mp3",
+     "83423e46d3ba602474a758aa768272174e0e3e100f1febdad753b8c99841e916"),
+    ("https://cdn.freesound.org/previews/568/568758_485650-hq.mp3",
+     "1204d8c41d7ebe09365b44b15ed4c2d9be47069ec9b3a2cc9f9015dd03bfd4d8"),
+    ("https://cdn.freesound.org/previews/272/272022_5165013-hq.mp3",
+     "11ebe295db36e29f01f0918038a9de9065fb248c4178fa9ec1d50dbc40f7903f"),
 ]
 
 
@@ -55,7 +61,7 @@ def overlap(a, b, seconds):
 
 
 def render(folder):
-    pages, pencil, wine = (read(folder, *source) for source in SOURCES)
+    pages, pencil, wine, keyboard, saucer, cup = (read(folder, *source) for source in SOURCES)
     pcm, regions = array.array("h"), {}
 
     def add(name, wave, fade=.012):
@@ -81,6 +87,16 @@ def render(folder):
         start, end = round(a*RATE), round(b*RATE)
         flowing = overlap(bottle[start:start+round(.856*RATE)], bottle[end-round(.873*RATE):end], .074)
         add(f"pour.{n}", flowing, .07)
+    # Each take contains one press and release, shorter than the
+    # fastest pair of letters on the animated keyboard.
+    keys = decode(keyboard, 125)
+    for n, at in enumerate([43.827, 45.321, 46.503, 47.826, 51.321, 52.647]):
+        start = round(at*RATE)
+        add(f"key.{n}", keys[start:start+round(.138*RATE)])
+    add("space", keys[round(16.758*RATE):round(16.916*RATE)])
+    add("saucer", decode(saucer, 185)[round(.119*RATE):round(.518*RATE)])
+    add("cup", decode(cup, 95)[round(.174*RATE):round(.456*RATE)])
+
     if sys.byteorder != "little":
         pcm.byteswap()
     # Give ffmpeg a seekable output so the FLAC header carries an

@@ -23,8 +23,9 @@ test('room effects have non-overlapping ranges inside the shipped mono FLAC',()=
   assert.equal((info>>41n)&7n,0n);
   const duration=Number(info&((1n<<36n)-1n))/24000;
   let end=0;
-  for(const [at,len] of Object.values(regions).sort((a,b)=>a[0]-b[0])){
-    assert.ok(at>=end && len>.25 && len<2);
+  for(const [name,[at,len]] of Object.entries(regions).sort((a,b)=>a[1][0]-b[1][0])){
+    const key=name.startsWith('key.') || name==='space';
+    assert.ok(at>=end && (key?len>.12 && len<.16:len>.25 && len<2),name);
     end=at+len;
   }
   assert.ok(end<duration);
