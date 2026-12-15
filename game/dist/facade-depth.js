@@ -85,7 +85,7 @@ export function buildFacadeDepth(wall, facadeMaterial, depthMaterial, cube, fitt
   }
   const wallFlags = spans.length ? flags & ~FLAG.ESCAPE : flags;
   const pos = [], norm = [], coords = [], styles = [], indices = [];
-  const fittings = [], paints = [];
+  const fittings = [], filigree = [];
   const trim = new THREE.Color(style.palettes[flags & FLAG.PALETTE][1]).multiplyScalar(.82);
   const jamb = new THREE.Color(style.palettes[flags & FLAG.PALETTE][0]).multiplyScalar(.73);
   const iron = new THREE.Color(0x383939), sash = new THREE.Color(0x393835);
@@ -112,16 +112,24 @@ export function buildFacadeDepth(wall, facadeMaterial, depthMaterial, cube, fitt
     indices.push(start,start+1,start+2,start,start+2,start+3);
   }
   const pose = new THREE.Object3D(), up = new THREE.Vector3(0,1,0);
+  function fit(color) {
+    // Keep the awnings, mouldings and platforms together. The second
+    // shadow map has an 18 cm sample spacing, too broad for spindles.
+    const {x,y,z}=pose.scale;
+    const broad=Number(x>=.11)+Number(y>=.11)+Number(z>=.11)>=2;
+    pose.updateMatrix();
+    (broad?fittings:filigree).push({matrix:pose.matrix.clone(),color});
+  }
   function box(l,r,b,t,back,front,color,angle=0) {
     pose.position.set((localX(l)+localX(r))/2,(b+t)/2,(back+front)/2);
     pose.scale.set((r-l)*scaleU,t-b,front-back); pose.rotation.set(angle,0,0);
-    pose.updateMatrix(); fittings.push(pose.matrix.clone()); paints.push(color);
+    fit(color);
   }
   function beam(l,b,d,r,t,e,width,color) {
     const dir = new THREE.Vector3(localX(r)-localX(l),t-b,e-d);
     pose.position.set((localX(l)+localX(r))/2,(b+t)/2,(d+e)/2);
     pose.scale.set(width,dir.length(),width); pose.quaternion.setFromUnitVectors(up,dir.normalize());
-    pose.updateMatrix(); fittings.push(pose.matrix.clone()); paints.push(color);
+    fit(color);
   }
   // Horizontal bands are clear of the mapped shop openings below. Their
   // stepped edges catch raking light even when the building is backlit.
@@ -279,9 +287,19 @@ export function buildFacadeDepth(wall, facadeMaterial, depthMaterial, cube, fitt
   g.setIndex(indices);
   const shell = new THREE.Mesh(g,facadeMaterial);
   shell.name = 'Recessed window openings'; shell.customDepthMaterial = depthMaterial;
-  const parts = new THREE.InstancedMesh(cube,fittingsMaterial,fittings.length);
+  const total=fittings.length+filigree.length;
+  const parts = new THREE.InstancedMesh(cube,fittingsMaterial,total);
   parts.name = 'Sills, frames and ironwork';
-  fittings.forEach((m,i) => { parts.setMatrixAt(i,m); parts.setColorAt(i,paints[i]); });
+  let i=0;
+  for(const list of [fittings,filigree])for(const {matrix,color} of list){
+    parts.setMatrixAt(i,matrix);parts.setColorAt(i++,color);
+  }
+  const coarse=fittings.length;
+  parts.onBeforeShadow=(_renderer,_scene,_camera,light)=>{
+    const level=light.userData.nycCascade;
+    parts.count=level===2?0:level===1?coarse:total;
+  };
+  parts.onAfterShadow=()=>{parts.count=total;};
   shell.castShadow = shell.receiveShadow = parts.castShadow = parts.receiveShadow = true;
   frame.add(shell,parts);
   if (lobby && foundry) frame.add(foundry.pulls(lobby,localX));

@@ -47,6 +47,18 @@ test('near loft openings have set-back glass, projecting sills and open fire esc
     if (matrix.elements[14] > 1 && matrix.elements[13] > 4) outerRail=true;
   }
   assert.ok(outerRail);
+  const count=iron.count;
+  const draw=level=>{
+    iron.onBeforeShadow(null,null,null,{userData:{nycCascade:level}});
+    const submitted=iron.count;
+    iron.onAfterShadow();assert.equal(iron.count,count);
+    return submitted;
+  };
+  assert.equal(draw(2),0);
+  const coarse=draw(1);
+  assert.ok(coarse>0 && coarse<count);
+  assert.equal(draw(0),count);
+  assert.equal(draw(undefined),count);
   assert.equal(shell.customDepthMaterial,depth);
   detail.dispose(); cube.dispose(); material.dispose(); depth.dispose();
 });
