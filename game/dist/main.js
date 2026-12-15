@@ -4444,6 +4444,7 @@ function frame(now) {
     busStops.group.visible=!cityView||Boolean(viewOverride);if(shedMesh)shedMesh.mesh.visible=busStops.group.visible;if(diningMesh)diningMesh.mesh.visible=busStops.group.visible;if(standMesh)standMesh.mesh.visible=busStops.group.visible;if(bikeDocks)bikeDocks.group.visible=busStops.group.visible;
     busStops.update(buses,lit,kerbIndex);
   }
+  bikeTraffic?.submit(streetCamera,gfx.state?.keyDirection,hiddenByBlock);
   bikeDocks?.submit(streetCamera,gfx.state?.keyDirection,hiddenByBlock);
   if(work && work.now()>=work.nextReopening)work.updateClosures();
   const enclosed=gfx.indoors && sim.doorway?.group && !seesStreet(sim.doorway,camera);

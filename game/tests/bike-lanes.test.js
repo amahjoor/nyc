@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { Scene } from '../dist/vendor/three.module.min.js';
+import { Matrix4, PerspectiveCamera, Scene } from '../dist/vendor/three.module.min.js';
 import { indexBikeLanes,createLaneMarkings } from '../dist/bike-lanes.js';
 
 test('NYC lane data covers five boroughs and draws the mapped protected lane on First Avenue',async()=>{
@@ -42,6 +42,7 @@ test('riders stop at a red, cross into the next directed block on green and keep
   for(let i=0;i<85;i++){const last={x:r.x,z:r.z};traffic.update(focus,.1,ctx);biggest=Math.max(biggest,Math.hypot(last.x-r.x,last.z-r.z));}
   assert.equal(r.edge.start,1);assert.ok(r.z>67);assert.ok(biggest<1);
   assert.equal(traffic.figures[0].look,look);assert.equal(traffic.figures[0].clip,'cycle');
+  traffic.submit(null);
   assert.equal(traffic.meshes.reduce((n,m)=>n+m.count,0),1);
   const z=r.z;traffic.update(focus,0,ctx);assert.equal(r.z,z);
 });
@@ -63,6 +64,65 @@ test('two-way path cyclists keep right and yield to people; parked cars leave la
   const moved=bikeLaneParking(lanes,{x:0,z:80},()=>true);
   assert.ok(moved.x < -3);assert.equal(bikeLaneParking(lanes,{x:0,z:3},()=>true),null);
   assert.equal(bikeLaneParking(lanes,{x:0,z:80},()=>false),null);
+});
+
+test('turning a street camera culls whole bicycles without affecting their riders',async()=>{
+  const {createBikeTraffic}=await import('../dist/bike-traffic.js');
+  const {seeded}=await import('../dist/crowd.js');
+  const index=await indexBikeLanes({lines:[['path',13,0,0,0,2000]],links:[[0,1,0,1]]});
+  const scene=new Scene(),camera=new PerspectiveCamera(55,1,.1,240);
+  const traffic=createBikeTraffic({scene,index,heightAt:()=>0,capacity:7,random:seeded(34),appearance:()=>({})});
+  const focus={x:0,z:100},ctx={visible:true};
+  traffic.update(focus,0,ctx);
+  const all=traffic.bicycles.slice(),actors=traffic.figures.slice();
+  const parts=scene.children.find(g=>g.isGroup).children;
+  const check=n=>{
+    assert.equal(traffic.meshes.reduce((n,m)=>n+m.count,0),n);
+    assert.deepEqual(parts.map(m=>m.count),[n*2,n*2,n*2]);
+  };
+  camera.position.set(0,1,100);
+  const near=all.filter(b=>b.z<100);
+  assert.ok(near.length>0 && near.length<all.length);
+  for(const sign of [-1,1]){
+    camera.rotation.y=sign<0?0:Math.PI;
+    camera.updateMatrixWorld();
+    traffic.submit(camera,[0,1,0]);
+    check(sign<0?near.length:all.length-near.length);
+    assert.deepEqual(traffic.bicycles,all);
+    assert.deepEqual(traffic.figures,actors);
+    const matrix=new Matrix4();
+    for(const mesh of [...traffic.meshes,...parts])for(let i=0;i<mesh.count;i++){
+      mesh.getMatrixAt(i,matrix);
+      assert.equal(Math.sign(matrix.elements[14]-100),sign);
+    }
+  }
+  traffic.submit(camera,[0,1,0],()=>true);
+  check(0);
+  traffic.submit(null);
+  check(all.length);
+  assert.ok(traffic.take(all[0]));
+  traffic.submit(null);
+  check(all.length-1);
+  traffic.update(focus,0,{visible:false});
+  traffic.submit(null);
+  check(0);
+});
+
+test('replicated bike frames share capacity with rotating parts across both styles',async()=>{
+  const {createBikeTraffic}=await import('../dist/bike-traffic.js');
+  const scene=new Scene(),camera=new PerspectiveCamera(55,1,.1,180);
+  camera.updateMatrixWorld();
+  const traffic=createBikeTraffic({scene,capacity:2});
+  const networkBikes=[20,-24,-28,-34].map((z,i)=>[0,1,z,0,i%2,1,i/5]);
+  traffic.update({},0,{visible:true,networkBikes});
+  traffic.submit(camera,[0,1,0]);
+  assert.deepEqual(traffic.meshes.map(m=>m.count),[1,1]);
+  assert.deepEqual(traffic.meshes.map(m=>m.instanceMatrix.array[14]),[-28,-24]);
+  const parts=scene.children.find(g=>g.isGroup).children;
+  assert.ok(parts.every(m=>m.count===4 && m.count===m.instanceMatrix.count));
+  traffic.update({},0,{visible:false,networkBikes});
+  traffic.submit(null);
+  assert.ok(parts.every(m=>!m.count));
 });
 
 test('a hard vehicle contact separates the cyclist from the bicycle and the same rider recovers it',async()=>{

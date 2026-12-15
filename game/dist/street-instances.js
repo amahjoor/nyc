@@ -56,7 +56,12 @@ export function streetFrustum() {
   function inside(mesh,slot,height,hidden) {
     mesh.getMatrixAt(slot,matrix);
     sphere.copy(mesh.geometry.boundingSphere).applyMatrix4(matrix);
-    const p=sphere.center,r=sphere.radius;
+    return visible(sphere.center,sphere.radius,height,hidden);
+  }
+  // Moving assemblies share one bound so wheels and pedals never
+  // disappear separately from the bicycle that carries them.
+  function visible(p,r,height,hidden=null) {
+    if(!active)return true;
     // A few spare metres also cover wind displacement and wet reflections.
     for(let i=0;i<6;i++){
       if(frustum.planes[i].distanceToPoint(p)<-r-4-height*reach[i])return false;
@@ -81,5 +86,5 @@ export function streetFrustum() {
     mesh.visible=n>0;
     mesh.count=n;
   }
-  return {look,submit};
+  return {look,submit,visible};
 }

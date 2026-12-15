@@ -4,6 +4,8 @@ import * as THREE from './vendor/three.module.min.js';
 import { receiveImpulse, stepImpulse } from './character-physics.js';
 import { bicyclePaint } from './bicycle-model.js';
 import { bikeGeometry, createBikeParts } from './bikes.js';
+import { streetFrustum } from './street-instances.js';
+import { streetShadows } from './street-shadows.js';
 import { cycleBalance, PEDAL_PERIOD } from './cycling.js';
 import { lanePoint } from './bike-lanes.js';
 import { vehicleAspect, stopDistance } from './signal-plan.js';
@@ -121,6 +123,7 @@ export function createBikeTraffic({scene,index,heightAt,appearance,onDisplaced,o
   for(const personal of [false,true]){
     const mesh=new THREE.InstancedMesh(bikeGeometry(personal,true,false),paint,capacity);
     mesh.name=personal?'Commuter bicycles':'Citi Bike riders';mesh.count=0;
+    streetShadows(mesh,.025);
     mesh.frustumCulled=false;mesh.castShadow=mesh.receiveShadow=true;scene?.add(mesh);meshes.push(mesh);
   }
   let counter=0,spawnIn=0,origin=null;
@@ -237,21 +240,39 @@ export function createBikeTraffic({scene,index,heightAt,appearance,onDisplaced,o
     if(!r.abandoned)onDisplaced?.(r);
     return true;
   }
-  return {riders,bicycles,figures,meshes,take,update(focus,dt,context={}){
-    parts.reset();figures.length=0;bicycles.length=0;for(const mesh of meshes)mesh.count=0;
-    if(!context.visible){spawnIn=0;return;}
-    if(context.networkBikes){
-      riders.length=0;
-      for(const [x,y,z,angle,personal,scale,pedal] of context.networkBikes){
-        const mesh=meshes[personal?1:0];
-        if(mesh.count>=mesh.instanceMatrix.count)continue;
-        matrix.scale.setScalar(scale);matrix.position.set(x,y,z);matrix.rotation.set(0,angle,0,'YXZ');matrix.updateMatrix();
-        mesh.setMatrixAt(mesh.count++,matrix.matrix);
-        parts.draw(x,y,z,angle,pedal,pedal*2*Math.PI/PEDAL_PERIOD,scale,0);
-      }
-      for(const mesh of meshes)mesh.instanceMatrix.needsUpdate=true;
-      return;
+  // The final camera follows the simulation step. Build the render
+  // batches only once that view is known. Contacts and traffic always
+  // have the complete bicycles and riders lists.
+  const sight=streetFrustum(),center=new THREE.Vector3();
+  let replicas=null;
+  function submit(camera,light,hidden){
+    parts.reset();
+    for(const mesh of meshes)mesh.count=0;
+    sight.look(camera,light);
+    let drawn=0;
+    function draw(x,y,z,angle,personal,scale,wheel,pedal,lean){
+      if(drawn>=capacity || !sight.visible(center.set(x,y+.65*scale,z),2.6*scale,1.7*scale,hidden))return;
+      const mesh=meshes[personal?1:0];
+      matrix.scale.setScalar(scale);matrix.position.set(x,y,z);
+      matrix.rotation.set(0,angle,lean,'YXZ');matrix.updateMatrix();
+      mesh.setMatrixAt(mesh.count++,matrix.matrix);
+      parts.draw(x,y,z,angle,wheel,pedal*2*Math.PI/PEDAL_PERIOD,scale,lean);
+      drawn++;
     }
+    if(replicas){
+      for(const [x,y,z,angle,personal,scale,pedal] of replicas)draw(x,y,z,angle,personal,scale,pedal,pedal,0);
+    }else{
+      for(const {x,y,z,angle,personal,owner:r} of bicycles){
+        draw(x,y,z,angle,personal,(r.look.height||1.76)/1.76,r.wheel,r.pedal,r.crash?.lean??r.bank??0);
+      }
+    }
+    for(const mesh of meshes)if(mesh.count)mesh.instanceMatrix.needsUpdate=true;
+  }
+  return {riders,bicycles,figures,meshes,take,submit,update(focus,dt,context={}){
+    figures.length=0;bicycles.length=0;
+    replicas=context.visible?context.networkBikes:null;
+    if(!context.visible){spawnIn=0;return;}
+    if(replicas){riders.length=0;return;}
     for(let i=riders.length-1;i>=0;i--)if(Math.hypot(riders[i].x-focus.x,riders[i].z-focus.z)>165)riders.splice(i,1);
     spawnIn-=dt;
     if(spawnIn<=0){spawn(focus,context);spawnIn=.85;}
@@ -259,14 +280,10 @@ export function createBikeTraffic({scene,index,heightAt,appearance,onDisplaced,o
     let remaining=Math.min(.5,dt);
     while(remaining>1e-6){const slice=Math.min(remaining,1/30);for(const r of riders)if(!r.abandoned)step(r,slice,context);remaining-=slice;}
     for(const r of riders){
-      const scale=(r.look.height||1.76)/1.76;
-      const bike=r.crash||r,lean=r.crash?.lean??r.bank??0;
+      const bike=r.crash||r,lean=r.crash?.lean??0;
       bicycles.push({id:'rider-bike-'+r.id,x:bike.x,y:bike.y,z:bike.z,angle:bike.heading,personal:Boolean(r.style),owner:r});
       r.leaveBike??=()=>abandon(r);
-      matrix.scale.setScalar(scale);matrix.position.set(bike.x,bike.y,bike.z);matrix.rotation.set(0,bike.heading,lean,'YXZ');matrix.updateMatrix();
-      const mesh=meshes[r.style];mesh.setMatrixAt(mesh.count++,matrix.matrix);
       const phase=r.pedal*2*Math.PI/PEDAL_PERIOD;
-      parts.draw(bike.x,bike.y,bike.z,bike.heading,r.wheel,phase,scale,lean);
       if(r.abandoned)continue;
       if(r.crash){
         const returning=Math.hypot(bike.x-r.x,bike.z-r.z)>.18;
@@ -279,6 +296,5 @@ export function createBikeTraffic({scene,index,heightAt,appearance,onDisplaced,o
         clip:r.footDown===1?'cycleStop':'cycle',from:r.footDown>0&&r.footDown<1?'cycleStop':null,
         fade:r.footDown,fromTime:r.pedal,time:r.pedal,cycling:true,phase});
     }
-    for(const mesh of meshes)mesh.instanceMatrix.needsUpdate=true;
   }};
 }
