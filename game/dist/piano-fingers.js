@@ -1,53 +1,17 @@
-import {Vector3,Quaternion} from './vendor/three.module.min.js';
-import {qaxis,qinv,qmul,qrot,qslerp} from './body.js';
+import {Vector3} from './vendor/three.module.min.js';
+import {qaxis,qinv,qmul,qslerp} from './body.js';
 import {fingerPose} from './hand-poses.js';
 import {TOUCH,KEY_TOP,struckTop} from './piano-layout.js';
 import {pressure} from './recital.js';
 
-export const fingers=['','thumb','index','middle','ring','pinky'];
+import {keyBend,keyFinger} from './keyboard-fingers.js';
+export {fingers} from './keyboard-fingers.js';
 const X=[1,0,0],Y=[0,1,0];
 const normal=[0,-.054,-.026,-.002,.02,.043];
 const spread=[0,-.094,-.036,-.001,.029,.069];
 const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x));
 const mix=(a,b,t)=>a+t*(b-a);
 const mul=(...q)=>q.reduce(qmul);
-
-// A curved finger forms three links with two similar interphalangeal
-// bends. Solve the bend from the length of the chord, then rotate that
-// arc into the plane through the knuckle and the moving key.
-function curl(rig,digit,orientation,target){
-  const {joints,lengths}=digit,[a,b,c]=lengths;
-  const d=target.length(),ac=4*a*c,ab=2*b*(a+c);
-  const disc=ab*ab-4*ac*((a-c)**2+b*b-d*d);
-  const angle=Math.acos(clamp((Math.sqrt(Math.max(0,disc))-ab)/(2*ac),.37,1));
-  const start=Math.atan2((c-a)*Math.sin(angle),b+(a+c)*Math.cos(angle));
-  const line=target.normalize(),up=new Vector3(0,1,0);
-  up.addScaledVector(line,-line.y).normalize();
-  const poses=[];
-  let rest=orientation,parent=orientation;
-  for(let j=0;j<3;j++){
-    const q=rig.bones[joints[j]].q,t=start+(1-j)*angle;
-    const direction=line.clone().multiplyScalar(Math.cos(t)).addScaledVector(up,Math.sin(t));
-    rest=qmul(rest,q);
-    const along=j<2?rig.bones[joints[j+1]].t:qrot(qinv(q),rig.bones[joints[j]].t);
-    const initial=new Vector3(...qrot(rest,along)).normalize();
-    const rotated=qmul(new Quaternion().setFromUnitVectors(initial,direction).toArray(),rest);
-    poses.push(qmul(qinv(parent),rotated));
-    parent=rotated;
-  }
-  return poses;
-}
-
-function digitFor(rig,side,note,scale,orientation){
-  const name=fingers[note.finger];
-  const joints=[1,2,3].map(i=>rig.index.get(name+'_0'+i+'_'+side));
-  const root=new Vector3(...qrot(orientation,rig.bones[joints[0]].t)).multiplyScalar(scale);
-  const lengths=joints.slice(1).map(i=>Math.hypot(...rig.bones[i].t)*scale);
-  const radius=(name==='thumb'?.0085:.0065)*scale;
-  lengths.push((rig.tips?.[name+'_'+side]||.021)*scale-radius*.8);
-  const reach=lengths.reduce((a,b)=>a+b);
-  return {joints,root,lengths,reach,radius,note};
-}
 
 // Wrist and fingers are expressed in the rigid frame of the keyboard,
 // with +X towards the pianist's left and +Z away from the bench.
@@ -59,7 +23,7 @@ function handShape(rig,group,scale){
   const thumb=notes.some(n=>n.finger===1);
   const index=rig.index.get('hand_'+side);
   const orientation=mul(qaxis(X,.254+.056*wide),qaxis(Y,-sign*Math.PI/2),rig.world[index].q);
-  const digits=notes.map(n=>digitFor(rig,side,n,scale,orientation));
+  const digits=notes.map(note=>({...keyFinger(rig,side,note.finger,scale,orientation),note}));
   const x=notes.reduce((sum,n)=>sum+n.k.x-sign*mix(normal[n.finger],spread[n.finger],wide),0)/notes.length;
   const handSize=Math.hypot(...rig.bones[rig.index.get('middle_01_'+side)].t)*scale/.093;
   const wrist=new Vector3(x,(.067-.012*wide)*handSize+.030*black,
@@ -84,7 +48,7 @@ function handShape(rig,group,scale){
   const thumbQ=joints.find(j=>j.i===base);
   thumbQ.q=mul(qinv(orientation),qaxis(X,-.673),orientation,thumbQ.q);
   for(const d of digits){
-    const solve=down=>curl(rig,d,orientation,target(d,down).sub(wrist).sub(d.root));
+    const solve=down=>keyBend(rig,d,orientation,target(d,down).sub(wrist).sub(d.root));
     const on=solve(1),off=solve(0);
     d.joints.forEach((i,k)=>{
       const j=joints.find(o=>o.i===i);
