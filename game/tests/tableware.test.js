@@ -21,6 +21,7 @@ test('a guest, their server, the meal, drink and open check fit together even at
         if(!table)continue;
         const label=kind+' '+width+' '+seat.a+' '+seat.b;
         const setting=diningPlace(plan,0,table,seat,{name:'Steak'});
+        assert.ok(setting.face[0]*seat.da+setting.face[1]*seat.db<0,label);
         const spot=glassPlace(view,table,seat);
         const items=[{state:'table',drink:true,spot},{state:'eating',drink:false,setting}];
         const check=checkPlace({room:plan,table,items,view},seat);

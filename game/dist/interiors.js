@@ -421,7 +421,7 @@ export function buildRoom(room, y = 0, { streetView = false, furnishings = null 
       const point=isMeal?platePosition(room,fixture,setting):{
         a:fixture.a,b:fixture.b+(isRing?.08:0),y:isRing?fixture.y+fixture.h-.314:fixture.y};
       const service={};
-      roomProps(room,y,positions,colors,uv,service).draw({shape,...point,w:.32,d:.28,h:.09,face:fixture.face,color:'#ddba79',more:{dish:item?.preparation||item?.name||'',level}});
+      roomProps(room,y,positions,colors,uv,service).draw({shape,...point,w:.32,d:.28,h:.09,face:setting?.face||fixture.face,color:'#ddba79',more:{dish:item?.preparation||item?.name||'',level}});
       // Street shops are constructed at zero and then raised as a
       // group. Body targets are always in world space, including on
       // sloped streets. Apply the actual dining floor exactly once.

@@ -74,7 +74,12 @@ export function diningPlace(room,floor=0,table,seat,item){
   const up=style==='noodles'?.074:spoon?.057:style==='roll'?.034:.047;
   const {a,b,surface}=plateSeat(room,table,seat);
   const [x,z]=roomPoint(room,a,b);
-  return {a,b,x,z,floor,surface,y:floor+surface+up,food,style,
+  // Face the dish and any resting utensils toward this diner. On a
+  // side ledge, leaving the room's default heading would point the
+  // tips at the guest and put the handle across the far rim.
+  const da=seat.a-table.a,db=seat.b-table.b;
+  const face=Math.abs(da)>Math.abs(db)?[Math.sign(da),0]:[0,Math.sign(db)||-1];
+  return {a,b,x,z,floor,surface,face,y:floor+surface+up,food,style,
     utensil:spoon?'spoon':chop?'sticks':'fork'};
 }
 
@@ -152,7 +157,7 @@ export function platePosition(room,table,setting){
 
 export function tableTarget(view,table,setting){
   const room=view.plan,place=platePosition(room,table,setting);
-  const [x,z]=roomPoint(room,place.a,place.b),[da,db]=table.face||[0,-1];
+  const [x,z]=roomPoint(room,place.a,place.b),[da,db]=setting?.face||table.face||[0,-1];
   const [u,v]=roomPoint(room,place.a+db,place.b-da);
   return {x,z,y:(view.floor||0)+place.y,heading:Math.atan2(z-v,u-x)};
 }
