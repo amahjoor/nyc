@@ -1236,7 +1236,7 @@ test('a planted reversal shifts support without sliding both shoes or crossing t
   }
 });
 
-test('two walkers sharing a long cut carry their own follow-through across draw slots',async()=>{
+async function fittedWalkers(capacity){
   const binary=name=>Uint8Array.from(readFileSync(new URL('../dist/human/'+name,import.meta.url))).buffer;
   const human=createHuman(JSON.parse(readFileSync(new URL('../dist/human/human.json',import.meta.url))),binary('body.bin'),binary('parts.bin'),meta);
   const built=human.build(designOf(15,human),{detail:'near'});
@@ -1244,10 +1244,41 @@ test('two walkers sharing a long cut carry their own follow-through across draw 
   const mesh={...piece,cloth:new Uint16Array(piece.position.length/3)};
   const guide={root:[0,height-.13,-.05],size:1,hang:.562,flex:.92};
   const sample={...poseSheet(motion,rig),rig,guide,height,near:mesh,far:mesh,atlas:{close(){}}};
-  const figures=createFigures({motion,capacity:3,castOnly:true,grow:{member:async()=>sample}});
+  const figures=createFigures({motion,capacity,castOnly:true,grow:{member:async()=>sample}});
+  figures.ask(15);
+  await new Promise(resolve=>setImmediate(resolve));
+  return {figures,height};
+}
+
+test('the live pose texture grows without dropping people mid-stride or losing its shared binding',async t=>{
+  const {figures,height}=await fittedWalkers(73);
+  t.after(()=>figures.dispose());
+  const look=dress('office',seeded(21)),type=figures.types.get(15);
+  const palette=()=>{
+    const shader={uniforms:{},vertexShader:'',fragmentShader:''};
+    type.material.onBeforeCompile(shader);
+    return shader.uniforms.uNycFalls.value;
+  };
+  const live=palette(),before=live.image.height,width=live.image.width*4;
+  assert.ok(before<73);
+  for(const count of [1,before+1,73,2]){
+    figures.begin(1/30);
+    for(let i=0;i<count;i++){
+      assert.ok(figures.add(15,0,0,0,0,height,look,5,'walk',.1,'idle',.4,.5));
+    }
+    figures.end();
+    assert.equal(palette(),live);
+    assert.equal(type.near.anim.getX(count-1),-count);
+    assert.ok(live.image.height>=count && live.image.height<=73);
+    assert.equal(live.image.data.length,live.image.height*width);
+    assert.ok(live.image.data.subarray(0,width).some(Boolean));
+    assert.deepEqual(live.image.data.slice(0,width),live.image.data.slice((count-1)*width,count*width));
+  }
+});
+
+test('two walkers sharing a long cut carry their own follow-through across draw slots',async()=>{
+  const {figures,height}=await fittedWalkers(3);
   try {
-    figures.ask(15);
-    await new Promise(resolve=>setImmediate(resolve));
     const look=dress('office',seeded(21));
     const a={heading:0,x:0,y:0,z:0},b={...a},c={...a};
     const draw=(people,dist=4)=>{

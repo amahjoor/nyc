@@ -308,13 +308,17 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
   // Live rows fit falls, workers in contact with a fixture and the brief
   // overlap between gaits for pedestrians within a few strides of the camera.
   const stride=kept.length*12, pixels=new Uint16Array(capacity*stride);
-  const falls=new THREE.DataTexture(pixels,kept.length*3,capacity,THREE.RGBAFormat,THREE.HalfFloatType);
+  // Most of a busy block uses the sampled sheet. Reserve the full CPU
+  // scratch space for an unusually busy frame, but only upload a short
+  // prefix until more live rows are actually needed.
+  const liveRows=Math.min(32,capacity);
+  const falls=new THREE.DataTexture(pixels.subarray(0,liveRows*stride),kept.length*3,liveRows,THREE.RGBAFormat,THREE.HalfFloatType);
   falls.needsUpdate=true;
   // Only the movements in use stay in CPU memory for each skeleton.
   // All outfits on screen sample one small shared texture. Copy just the
   // two neighbouring frames used for interpolation this tick. Negative
   // rows continue to refer to the separately fitted live poses.
-  let slots=Math.max(2,Math.min(2*capacity,512)), used=0;
+  let slots=Math.max(2,Math.min(2*capacity,256)), used=0;
   let sampled=new Uint16Array(slots*stride);
   const poses=new THREE.DataTexture(sampled,kept.length*3,slots,THREE.RGBAFormat,THREE.HalfFloatType);
   poses.name='Pedestrian poses this frame';
@@ -998,6 +1002,11 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
       umbrellas?.end();bags.end();
       // Sent whole: three's way of sending rows first asks the card for three of its settings, and each answer waits
       // for the card to finish everything it has been handed.
+      if(fallCount>falls.image.height){
+        const height=Math.min(capacity,THREE.MathUtils.ceilPowerOfTwo(fallCount));
+        falls.dispose();
+        falls.image={data:pixels.subarray(0,height*stride),width:kept.length*3,height};
+      }
       if(fallCount)falls.needsUpdate=true;
       if(used)poses.needsUpdate=true;
       // A mesh nobody is drawn from this frame is not handed to the renderer at all: there are three for each of a
