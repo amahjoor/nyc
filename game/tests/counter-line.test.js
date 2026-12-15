@@ -4,16 +4,16 @@ import {planRoom} from '../dist/interiors.js';
 import {ShopDoor} from '../dist/room.js';
 import {populateShop,inviteCustomer} from '../dist/shop-life.js';
 
-test('a customer changes course when the line advances before they reach their old place',()=>{
-  const place={kind:'bar',name:'place bar',x:12,z:0,id:'test12'};
-  const plan=planRoom({place,x:0,z:0,tx:-1,tz:0,nx:0,nz:1,skew:-.18,width:9},(_,z)=>z>=-10);
+function rush(kind,x,width,depth,skew,dt){
+  const place={kind,name:'place '+kind,x,z:0,id:'test'+x};
+  const plan=planRoom({place,x:0,z:0,tx:x%2?1:-1,tz:0,nx:0,nz:1,skew,width},(_,z)=>z>=-depth);
   const view={plan,floor:2,door:new ShopDoor(),actors:[],occupied:new Set()};
   populateShop(view);
   const people=Array.from({length:4},(_,i)=>({state:'walk',run:{},age:5,look:{pace:1.46+i*.083,height:1.57+i*.08},
     x:-.53+i*.32,z:2+i*.26,y:2,phase:0}));
   let sales=0,waiting=0,changed=false;
-  const arrived=new Set(),dt=.06667;
-  for(let time=20;time<150;time+=dt){
+  const arrived=new Set();
+  for(let time=20;time<420;time+=dt){
     view.door.step(dt);
     inviteCustomer(view,people.filter(p=>p.visit||!arrived.has(p)),time,()=>sales++);
     for(const p of people){
@@ -28,10 +28,23 @@ test('a customer changes course when the line advances before they reach their o
     waiting=Math.max(waiting,view.queue.length);
     if(arrived.size===4 && !view.visitors.size && !view.cleanups.length)break;
   }
-  assert.ok(waiting>=3);
-  assert.ok(changed);
   assert.equal(sales,people.length);
   assert.equal(view.queue.length,0);
   assert.equal(view.visitors.size,0);
   assert.ok(people.every(p=>p.state==='walk' && !p.visit));
+  assert.equal(view.cleanups.length,0);
+  assert.equal(view.claims.size,0);
+  assert.ok(view.actors.every(a=>!a.serviceOwner && !a.requests?.length));
+  return {waiting,changed};
+}
+
+test('a customer changes course when the line advances before they reach their old place',()=>{
+  const {waiting,changed}=rush('bar',12,9,10,-.18,.06667);
+  assert.ok(waiting>=3);
+  assert.ok(changed);
+});
+
+test('staff make room for a paying guest to leave the only open side of a chair',()=>{
+  rush('italian',5,4,4.5,-.23,.05);
+  rush('italian',6,5.43,9,.41,.05);
 });

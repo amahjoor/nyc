@@ -353,10 +353,13 @@ function* restaurant(v) {
   server=yield* ask(v);
   yield walking(server,side,'bringing check');
   yield pause(server,'settling check',1.2,v.spot,'talk');pay(v);
+  // On a shallow lot the server may be standing in the only gap
+  // beside this chair. Step away before the diner tries to leave.
+  done(v);
   yield* stand(v);
-  // Remains unavailable to another party until the server clears the plate.
-  v.view.cleanups.push({table,server,left:1.6,emptyCarry:portionKey(servingFor(v.item,true),0),returnTo:from||server.spot});
-  server.serviceOwner=table;v.employee=null;v.table=null;
+  // The table remains reserved until a free server buses the plate.
+  v.view.cleanups.push({table,server:null,left:1.6,emptyCarry:portionKey(servingFor(v.item,true),0)});
+  v.table=null;
 }
 
 function clearPortion(v){
