@@ -175,6 +175,7 @@ export function createSubwayVisit(table,entrance,now,{$,interaction,sim,pay,exit
   function draw(){
     view.update(j,platformFrame,carFrame,lift,transfer?.walking?transfer.path:access);
     riders.draw(view,platformFrame);
+    view.contacts?.(riders.visible,j,sim.player,sim.seat);
     const train=j.service, name=train?train.route.name+'  '+train.pattern.headsign:'';
     title.textContent=j.aboard?name:j.station.name;
     const state=j.phase==='running'?'Next stop · '+j.nextPlatform.name:

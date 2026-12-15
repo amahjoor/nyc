@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from '../dist/vendor/three.module.min.js';
+import {subwayContacts} from '../dist/subway-contacts.js';
 import {fitCars,openDoors} from '../dist/subway-car.js';
 import {TRAIN_X} from '../dist/subway-seating.js';
 import {DOORS} from '../dist/subway-service.js';
@@ -62,4 +63,25 @@ test('retracting leaves expose an uninterrupted opening of the correct width',t=
       }
     }
   }
+});
+
+test('foot and bench contacts travel in their own frames and retire with their occupants',()=>{
+  const station=new THREE.Group(),train=new THREE.Group();
+  const shadows=subwayContacts(station,train);
+  const [floor]=station.children,[car]=train.children;
+  const empty=floor.count;
+  assert.ok(empty>0);
+  const a={localX:TRAIN_X-1.09,localZ:8.762,localHeading:Math.PI/2,aboard:true,sitting:true};
+  const j={x:0,z:15};
+  shadows.place([a],j,{grounded:true,angle:0});
+  assert.equal(floor.count,empty+3);assert.equal(car.count,3);
+  const matrix=new THREE.Matrix4();
+  car.getMatrixAt(0,matrix);
+  assert.ok(Math.abs(matrix.elements[12]-a.localX-.4)<1e-5);
+  assert.ok(Math.abs(matrix.elements[14]-a.localZ)<1e-5);
+  assert.equal(car.instanceMatrix.updateRanges[0].count,48);
+  station.visible=false;
+  shadows.place([],j,null);
+  assert.equal(car.count,0);assert.equal(floor.count,0);
+  shadows.dispose();floor.geometry.dispose();car.dispose();floor.dispose();
 });

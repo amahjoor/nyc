@@ -1,5 +1,7 @@
 import * as THREE from './vendor/three.module.min.js';
 import {stationLamps,SUBWAY_LAYER} from './subway-light.js';
+import {subwayContacts} from './subway-contacts.js';
+import {subwayFinish} from './subway-finish.js';
 import {fitCars,openDoors} from './subway-car.js';
 import {fitSubwaySeats} from './subway-furniture.js';
 import { paintSubwaySign } from './subway-signs.js';
@@ -129,8 +131,9 @@ export function createPlatformView(scene,platformLines=new Map()) {
     box(station,steel,-.45,3.43,z,.31,.16,2.36);
     for(const x of [-.54,-.36])box(station,0xfff6dd,x,3.33,z,.06,.035,2.22,false);
   }
-  const fittings=lamps.apply(new THREE.MeshStandardMaterial({vertexColors:true,roughness:.4,metalness:.12}));
+  const fittings=subwayFinish(lamps);
   fitSubwaySeats(station,train,fittings);
+  const contacts=subwayContacts(station,train);
   // The fare hall meets a staircase down to a subway, or up to an open-air platform.
   for(const [stairGroup,open] of [[stairDown,false],[stairUp,true]]){
     const startY=open?-landing:landing;
@@ -321,7 +324,7 @@ export function createPlatformView(scene,platformLines=new Map()) {
     const frame=platformAt(platform,portal,heightAt(platform.x,platform.z));
     update({platform,station:portal.station,phase:'station'},frame,frame,0,streetPassage(portal,frame,heightAt));
   }
-  return {root,station,train,update,preview,dispose(){
+  return {root,station,train,update,preview,contacts:contacts.place,dispose(){
     root.removeFromParent();
     const shared=new Set();
     root.traverse(object=>{
@@ -330,7 +333,7 @@ export function createPlatformView(scene,platformLines=new Map()) {
       object.dispose();
     });
     for(const geometry of shared)geometry.dispose();
-    fittings.dispose();glazing.dispose();
+    contacts.dispose();fittings.dispose();glazing.dispose();
     passageMesh.geometry.dispose();
     cube.dispose();for(const mat of materials.values())mat.dispose();
     for(const mesh of labels){mesh.geometry.dispose();mesh.material.map.dispose();mesh.material.dispose();}
