@@ -11,7 +11,7 @@ export function buildShopMirrors(room,y,group,clip){
     const bench=room.things.find(t=>t.tryOn && t.mirror);
     if(!bench)return null;
     const {a,b,half,bottom,top}=bench.mirror;
-    return buildRoomMirror(room,y,group,{clip,side:bench.face[0],name:'Fitting mirror',
+    return buildRoomMirror(room,y,group,{clip,shop:true,side:bench.face[0],name:'Fitting mirror',
       sections:[[[a,b-half,bottom],[a,b+half,bottom],[a,b+half,top],[a,b-half,top]]]});
   }
   const stations=room.things.filter(t=>t.shape==='stylingStation');
@@ -21,12 +21,43 @@ export function buildShopMirrors(room,y,group,clip){
   const planeB=rear?.b??0;
   const sections=rear?[rear.outline().map(([a,h])=>[a,planeB,h])]:
     stations.map(t=>stationOpening(t).map(([u,h])=>[planeA,t.b+u,h]));
-  return buildRoomMirror(room,y,group,{clip,sections,rear:!!rear,
+  return buildRoomMirror(room,y,group,{clip,shop:true,sections,rear:!!rear,
     name:rear?'Fitting mirror':'Styling mirrors'});
 }
 
+// A window can expose just a small slice of the far end of a mirrored
+// wall. Project each opening separately and clip to the shop frontage.
+// A bounding sphere for the whole row would fire on every walk past.
+function streetCoverage(room,sections,geometry){
+  const p=new THREE.Vector4(),clip=new THREE.Matrix4(),positions=geometry.attributes.position;
+  return (eye,mesh,camera)=>{
+    if(eye.b<-6.5 || eye.b>room.depth+.25 || Math.abs(eye.a)>room.width*.5+4.5)return 0;
+    clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse).multiply(mesh.matrixWorld);
+    let i=0,area=0;
+    for(const panel of sections){
+      let left=1,right=-1,top=-1,bottom=1;
+      for(const [a,b] of panel){
+        const j=i++;
+        if(eye.b<0){
+          const through=eye.a+(a-eye.a)*(-eye.b)/(b-eye.b);
+          if(Math.abs(through)>room.width*.5-.055)continue;
+        }
+        p.set(positions.getX(j),positions.getY(j),positions.getZ(j),1).applyMatrix4(clip);
+        if(p.w<=camera.near)continue;
+        const x=p.x/p.w,y=p.y/p.w;
+        left=Math.max(-1,Math.min(x,left));right=Math.min(1,Math.max(x,right));
+        bottom=Math.max(-1,Math.min(y,bottom));top=Math.min(1,Math.max(y,top));
+      }
+      // Peripheral slivers receive the room's diffuse glass treatment.
+      const middle=(left+right)*.5;
+      if(right>left && top>bottom)area+=(right-left)*(top-bottom)*.25*(1-middle*middle);
+    }
+    return area;
+  };
+}
+
 // Sections share a plane. Side is the direction from the wall into the room.
-export function buildRoomMirror(room,y,group,{clip,sections,rear=false,side=1,name,visible}){
+export function buildRoomMirror(room,y,group,{clip,sections,rear=false,side=1,name,visible,shop=false}){
   const [planeA,planeB]=sections[0][0], points=[], indices=[];
   function polygon(section){
     const start=points.length/3;
@@ -53,6 +84,7 @@ export function buildRoomMirror(room,y,group,{clip,sections,rear=false,side=1,na
       }
       #include <opaque_fragment>`);
   };
+  const coverage=shop?streetCoverage(room,sections,geometry):null;
   const mesh=new THREE.Mesh(geometry,material);
   mesh.name=name;
   const virtual=new THREE.PerspectiveCamera(), plane=new THREE.Plane(), c=new THREE.Vector4(), q=new THREE.Vector4();
@@ -66,15 +98,22 @@ export function buildRoomMirror(room,y,group,{clip,sections,rear=false,side=1,na
   let target,last=-Infinity;
   mesh.onBeforeRender=(renderer,scene,camera)=>{
     if(!camera.isPerspectiveCamera || camera.userData.salonReflection || !renderer.isWebGLRenderer || renderer.xr.isPresenting)return;
-    // The chase camera can skim a window as a passerby rounds a corner.
-    // Avoid compiling a second set of scene shaders for an unvisited shop.
-    if(group.userData.indoors?.value===0){ready.value=0;return;}
+    const street=group.userData.indoors?.value===0;
     eye.setFromMatrixPosition(camera.matrixWorld);
     const local=roomLocal(room,eye.x,eye.z);
     const behind=rear?local.b>=planeB-.03:side*(local.a-planeA)<=.03;
-    if(behind || visible&&!visible(local) || Math.abs(local.a)>room.width/2+.5 || local.b<-.9 || local.b>room.depth+.4 ||
-      Math.abs(eye.y-group.matrixWorld.elements[13]-y-1.6)>1.7){ready.value=0;return;}
-    const now=performance.now();if(ready.value && now-last<32)return;
+    if(behind || visible&&!visible(local) || Math.abs(eye.y-group.matrixWorld.elements[13]-y-1.6)>1.7){
+      ready.value=0;return;
+    }
+    let interval=32;
+    if(street){
+      const area=coverage?.(local,mesh,camera)??0;
+      if(area<(ready.value ? .007 : .012)){ready.value=0;return;}
+      interval=area>.043?62:146;
+    }else if(Math.abs(local.a)>room.width/2+.5 || local.b<-.9 || local.b>room.depth+.4){
+      ready.value=0;return;
+    }
+    const now=performance.now();if(ready.value && now-last<interval)return;
     target??=new THREE.WebGLRenderTarget(512,384,{depthBuffer:true});
     anchor.set(px,y,pz).applyMatrix4(group.matrixWorld);plane.setFromNormalAndCoplanarPoint(normal,anchor);
     camera.getWorldDirection(direction).reflect(normal);
@@ -96,14 +135,19 @@ export function buildRoomMirror(room,y,group,{clip,sections,rear=false,side=1,na
     virtual.projectionMatrixInverse.copy(virtual.projectionMatrix).invert();
     const previous=renderer.getRenderTarget(), face=renderer.getActiveCubeFace(), mip=renderer.getActiveMipmapLevel();
     const xr=renderer.xr.enabled, shadows=renderer.shadowMap.autoUpdate, inside=group.userData.indoors;
+    const update=scene.matrixWorldAutoUpdate;
     const oldInside=inside?.value, enabled=[];
     group.traverse(o=>{if(o.isMesh && !o.layers.isEnabled(ROOM_LAYER)){o.layers.enable(ROOM_LAYER);enabled.push(o);}});
     try {
       mesh.visible=false;diffuse.visible=true;if(inside)inside.value=2;
+      // This subview runs inside a colour draw. World transforms have
+      // already been evaluated for every visible object on this frame.
+      scene.matrixWorldAutoUpdate=false;
       renderer.xr.enabled=false;renderer.shadowMap.autoUpdate=false;
       renderer.setRenderTarget(target);renderer.state.buffers.depth.setMask(true);renderer.clear();renderer.render(scene,virtual);
       texture.value=target.texture;ready.value=1;last=now;
     } finally {
+      scene.matrixWorldAutoUpdate=update;
       renderer.setRenderTarget(previous,face,mip);
       renderer.xr.enabled=xr;renderer.shadowMap.autoUpdate=shadows;
       if(inside)inside.value=oldInside;

@@ -8,7 +8,7 @@ import {stationOpening} from '../dist/salon-detail.js';
 import {wallPhotos} from '../dist/shop-prints.js';
 import { buildSalonMirrors } from '../dist/salon-mirrors.js';
 
-test('a street camera beside a salon skips the extra scene pass until someone enters',()=>{
+test('a street camera beside a salon skips offscreen mirrors and reuses the street lighting indoors',()=>{
   const room={x:0,z:0,tx:1,tz:0,nx:0,nz:1,width:6,depth:8,
     things:[{shape:'stylingStation',a:-2.4,w:.48,b:3.4,d:1.36}]};
   const group=new THREE.Group(),camera=new THREE.PerspectiveCamera();
@@ -50,6 +50,44 @@ test('a street camera beside a salon skips the extra scene pass until someone en
     assert.ok(mirrors.visible && renderer.shadowMap.autoUpdate && renderer.xr.enabled);
     assert.deepEqual(lighting(camera),outside);
   }finally{dispose();gfx.dispose();}
+});
+
+test('looking through the shop front reflects stations but a wall, distant pass or rear view does not',()=>{
+  for(const skew of [0,.43,-.61]){
+    const room={x:34,z:7,tx:0,tz:-1,nx:1,nz:0,skew,width:7,depth:10,
+      things:[{shape:'stylingStation',a:-3,w:.48,b:2.67,d:1.36}]};
+    const point=(a,b)=>new THREE.Vector3(room.x-b,1.65,room.z-a-b*skew);
+    const group=new THREE.Group(),camera=new THREE.PerspectiveCamera(50,1,.1,100);
+    const indoors=group.userData.indoors={value:0};
+    const dispose=buildSalonMirrors(room,0,group),mesh=group.getObjectByName('Styling mirrors');
+    const scene=new THREE.Scene(),calls=[];
+    scene.add(group);scene.updateMatrixWorld();
+    const renderer={isWebGLRenderer:true,xr:{enabled:false},shadowMap:{autoUpdate:true},
+      state:{buffers:{depth:{setMask(){}}}},clear(){},
+      getRenderTarget:()=>null,getActiveCubeFace:()=>0,getActiveMipmapLevel:()=>0,
+      setRenderTarget(target){this.target=target;},
+      render(s,c){
+        assert.ok(c.userData.salonReflection);
+        assert.equal(indoors.value,2);
+        assert.equal(s.matrixWorldAutoUpdate,false);
+        assert.ok(c.projectionMatrix.elements.every(Number.isFinite));
+        calls.push(s);
+      }};
+    const look=(a,b,to=-3.107)=>{
+      camera.position.copy(point(a,b));camera.lookAt(point(to,2.67));
+      camera.updateMatrixWorld();mesh.onBeforeRender(renderer,scene,camera);
+      assert.equal(indoors.value,0);
+      assert.equal(scene.matrixWorldAutoUpdate,true);
+      assert.equal(renderer.target??null,null);
+      assert.ok(mesh.visible);
+    };
+    try{
+      look(0,-12);look(7,-1);look(-3.46,-2);look(.23,-1,8);
+      assert.equal(calls.length,0);
+      look(.04,-2);
+      assert.deepEqual(calls,[scene]);
+    }finally{dispose();}
+  }
 });
 
 test('four salon plans fit station lights, sinks, mirrors and seats to the lot',()=>{
