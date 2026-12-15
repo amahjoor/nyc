@@ -56,3 +56,20 @@ test('other views can release the street lens and use world ranges',()=>{
   for(const [d,level] of [[1,0],[22,0],[23,1],[60,1],[61,2]])
     assert.equal(detail.select(null,0,0,0,1.8,d),level);
 });
+
+test('a close lens keeps the detailed hands when the body centre passes just behind it',()=>{
+  const {detail,camera,aim}=viewport();
+  const guest={};
+  camera.position.set(185,9.94,-48.3);
+  for(const height of [1.51,1.73,1.93]){
+    for(const tilt of [0,-.35,-.96]){
+      camera.rotation.x=tilt;
+      aim(576);
+      for(const z of [-48.25,-48.34,-48.15,-48.31]){
+        assert.equal(detail.select(guest,185.1,9.11,z,height,25),0);
+      }
+    }
+  }
+  camera.rotation.x=0;aim();
+  assert.equal(detail.select(guest,191,9.11,-48.22,1.73,25),1,'a shadow outside arm’s reach');
+});
