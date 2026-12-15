@@ -75,6 +75,22 @@ On **MacDougal Street** in Greenwich Village, look for the wicker chairs by **Mi
 
 For this continuous real-time recording we positioned the player next to the table and timed the start of a text so you can see the interruption. The street audio and HUD come from the game. The left image shows the shoulder view on another visit. The right image uses a close camera with the HUD hidden.
 
+## Take a coffee break at the corner
+
+Near **MacDougal Street and Bleecker Street**, look for **FIGO IL GELATO ITALIANO**. Try the afternoon. You can see the café tables through the long side window on MacDougal. Walk around the corner to the front door on Bleecker. The people and the counter stay in place as you enter. The layout and décor are imagined for this game.
+
+| Before the corner was fitted | Looking in from the same spot today |
+| --- | --- |
+| ![A separate pastry counter occupying the side of the block](city-view/old-gelato.jpg) | ![A side window looking the length of the gelato counter](city-view/gelato.jpg) |
+
+[Watch Coffee to Go](city-view/coffee-to-go.mp4). A passerby sits down with a paper cup. Follow the left hand from the first sip to the table, then watch the guest check a message, take another sip and carry the drink away. Other visitors may scroll, watch the street or simply take a breather.
+
+[Say hello to Jamie](city-view/hello-jamie.mp4). Step beside a guest on a short break, face them and press **G**. Give them a moment to finish a swipe. They'll turn to listen, then go back to the phone when you leave.
+
+![Wicker chairs, the marble tabletop and flowers in the planter next to the side window](city-view/petunias.jpg)
+
+Both clips use continuous real-time gameplay and game audio. The first uses a tracking camera and a pedestrian selected for the coffee and texting variation. The second starts the player next to a seated guest and uses first person with the HUD on. The two window views and the planter close-up use a detail camera.
+
 ## Stop at the library
 
 Search for **Hudson Park Library**. Face a book on a brass stand and press **G**, or step away from the display and press **G** to browse the collection. **R** shows the open book in your hands if there's space. You can also sit at a study desk and turn the pages there. Read the [controls and source notes for all eight books](library.md).
