@@ -1,3 +1,4 @@
+import {tableForSeat} from './dining-place.js';
 import {KEY_TOP,TOUCH} from './piano-layout.js';
 import {performanceClock} from './recital.js';
 import {browseStops,browseStep,shopDisplays} from './shop-browse.js';
@@ -104,8 +105,7 @@ export function populateShop(view, tones) {
     }
   }
   if (room.register) view.clerk=view.actors[room.register.clerk];
-  view.hasDiningSeat = room.seats.some(s=>room.things.some(t=>t.shape==='table' &&
-    (t.a-s.a)*s.da+(t.b-s.b)*s.db>0 && Math.hypot(t.a-s.a,t.b-s.b)<1.65));
+  view.hasDiningSeat=room.seats.some(s=>tableForSeat(room,s));
   if(room.finish?.studio){
     const stations=room.things.filter(t=>t.shape==='maniTable');
     for(const table of stations){

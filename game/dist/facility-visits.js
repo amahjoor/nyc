@@ -7,7 +7,7 @@ import { floorAt, facePoint, followRoute, peopleInRoom, roomSeatStep, shopAisle,
 import { shopStairRoute } from './shop-entrance.js';
 import { clearTravel, hasStandingRoom, pedestrianRadius } from './pedestrian-motion.js';
 import { servingFor,portionKey,isPastry,takeawayServing } from './food-catalog.js';
-import { diningPlace, servingEdge, tableTarget } from './dining-place.js';
+import { diningPlace, servingEdge, tableTarget, tableForSeat } from './dining-place.js';
 import { seatApproach, reserveSeatEntry } from './seating.js';
 import { cookDish, workSteps, plateUp, clearPlate, clearWare, passApproach, stepKitchenChores } from './kitchen-line.js';
 
@@ -66,8 +66,7 @@ function freeSeat(v) {
     const [fx,fz]=roomPoint(v.room,spot.a+spot.da,spot.b+spot.db);
     const seat={...spot,x,z,y:v.view.floor,heading:Math.atan2(fx-x,fz-z)};
     const fixture=spot.fixture ?? v.room.things.find(t=>t.solid && t.a===spot.a && t.b===spot.b);
-    const table=v.room.things.filter(t=>t.shape==='table' && (t.a-spot.a)*spot.da+(t.b-spot.b)*spot.db>0)
-      .sort((a,b)=>dist(a,spot)-dist(b,spot))[0];
+    const table=tableForSeat(v.room,spot);
     if(v.mode==='restaurant' && (!table || dist(table,spot)>1.65 || v.view.claims.has(table)))continue;
     const clear=(a,b)=>seatLane(v.view,aisle,fixture,a,b);
     // Let the normal walking controller handle most of the way around

@@ -157,20 +157,21 @@ export function callServer(sim,view,{sale,hours,automatic=false}={}) {
     // Keep a recessed grill clear of both the plate and the drink.
     const side=Math.sign(table.a)||1,along=table.w>=table.d;
     const dx=table.drinkOffset??table.plateOffset??(along?-.24*side:0);
-    const dz=table.bar?table.drinkSide*.278:table.plateOffset!=null?.254:along?.12:-.2;
+    const dz=table.bar?table.drinkSide*.278:table.shelf?table.drinkSide*.26:table.plateOffset!=null?.254:along?.12:-.2;
     return {...table,a:table.a+dx,b:table.b+dz,y:(table.y||0)+table.h,temporary:true};
   }
   function* bring(server,d) {
     const name=staffName(view,server), what=lower(d.food.name);
     // The guest may still have a glass in hand when their meal arrives.
     while(bag.eating && !d.drink)yield pause(server,name+' has your '+what,.3,null,'idle');
-    const edge=servingEdge(shopAisle(view),room,floorAt(view,server),table,playerAt());
+    const glass=d.drink?glassSpot():null;
+    const edge=servingEdge(shopAisle(view),room,floorAt(view,server),table,playerAt(),glass);
     yield walking(server,edge||tableEdge(server),name+' is bringing your '+what);
     const phase=name+' sets down your '+what;
-    yield d.drink?pause(server,phase,.75,table,'reach'):setDown(view,server,phase,table);
+    yield d.drink?pause(server,phase,.75,glass,'reach'):setDown(view,server,phase,table);
     server.carry=null;
     if(d.drink){
-      d.spot=glassSpot();
+      d.spot=glass;
       view.group?.userData.drinkAt?.(d.spot,'mug',true,d.food);
     }else view.group?.userData.mealAt?.(table,true,d.food);
     d.state='table';bag.revision++;

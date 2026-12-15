@@ -47,8 +47,10 @@ export function checkPlace({room,table,items,view},guest){
   const ha=(across?d:w)/2,hb=(across?w:d)/2;
   const aw=table.w/2-ha-.024,bw=table.d/2-hb-.024;
   const skew=room.skew||0;
-  const aisle=table.bar?[]:shopAisle(view).nodes.filter(n=>Math.hypot(n.a-table.a,n.b-table.b)<1.57 &&
-    Math.hypot(n.a-guest.a,n.b-guest.b)>.58);
+  const paths=shopAisle(view);
+  const aisle=table.bar?[]:paths.nodes.filter(n=>Math.abs(n.a)<room.width*.5-.243 &&
+    n.b>.264 && n.b<room.depth-.248 && Math.hypot(n.a-table.a,n.b-table.b)<1.57 &&
+    Math.hypot(n.a-guest.a,n.b-guest.b)>.587 && (table.h>.95 || paths.clear(n,n,.212)));
   const marks=tableware(room,table,items);
   const na=Math.max(2,Math.ceil(aw/.024)),nb=Math.max(2,Math.ceil(bw/.024));
   let best=Infinity,spot;
@@ -58,6 +60,8 @@ export function checkPlace({room,table,items,view},guest){
     const a=table.a+u,b=table.b+v;
     const reach=Math.hypot(u-da+skew*(v-db),v-db);
     let cost=Math.abs(reach-.496)+.17*Math.abs(across?v-db:u-da);
+    // Reserve the far end of a shelf for the cup even if it has been cleared.
+    if(table.shelf && v*table.drinkSide>0)cost+=.31;
     if(aisle.length){
       let near=Infinity;
       for(const edge of aisle){

@@ -12,10 +12,10 @@ export function amountDue(items){
 }
 
 export function guestCheck({room,table,items},server){
-  const places=table.bar?room.seats.filter(s=>s.counterPlace).map(s=>s.counterPlace):
+  const places=table.bar || table.shelf?room.seats.filter(s=>s.counterPlace && !!s.counterPlace.shelf===!!table.shelf).map(s=>s.counterPlace):
     room.things.filter(t=>t.shape==='table');
   const number=places.indexOf(table)+1;
-  const seat=(table.bar?'Bar':'Table')+(number?' '+String(number).padStart(2,'0'):'');
+  const seat=(table.bar?'Bar':table.shelf?'Counter':'Table')+(number?' '+String(number).padStart(2,'0'):'');
   const lines=[];
   for(const dish of items){
     if(!served(dish))continue;

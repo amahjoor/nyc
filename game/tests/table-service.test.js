@@ -593,3 +593,43 @@ test('a bartender takes a debit card with the tab and brings it back before clea
     assert.deepEqual(sales,[due]);
   }finally{view.group.userData.dispose();}
 });
+
+test('window ledges in a café, juice shop and narrow pub serve each stool separately',()=>{
+  for(const kind of ['coffee','juice','pub']){
+    const {view,room,bag,ui,sitAt,tick,ctx}=store(kind,4,7);
+    try{
+      const seats=room.seats.filter(s=>s.seatKind==='stool' && s.da===1);
+      assert.ok(seats.length>=(kind==='pub'?1:2));
+      const places=new Set();
+      for(const seat of seats){
+        const table=sitAt(seat);
+        assert.ok(table?.shelf && !table.bar);
+        assert.ok(!places.has(table));
+        places.add(table);
+        const ledge=room.things.find(t=>t.shape==='barShelf'||t.ledge);
+        assert.equal(table.b,seat.b);assert.equal(table.a,ledge.a);
+        assert.equal(table.h,ledge.y+ledge.h);
+        assert.ok(Math.abs(table.b-ledge.b)+table.d/2<=ledge.d/2+.0001);
+        assert.ok(tick(45,()=>ui.open),kind);
+        ui.pick('I am ready');ui.pick(r=>/Just something|See the drinks/.test(r.name));
+        ui.pick(r=>!!r.item);
+        const order=bag.order;
+        assert.ok(tick(130,()=>order.stage==='dining'),order.phase);
+        const {spot}=order.items[0];
+        assert.ok(Math.abs(spot.a-table.a)<table.w/2-.055);
+        assert.ok(Math.abs(spot.b-table.b)<table.d/2-.055);
+        assert.equal(spot.y,table.h);
+        openTableService(ctx);ui.pick('Ask for the check');
+        assert.ok(tick(90,()=>ui.open),order.phase);
+        assert.equal(order.check.seat,'Counter '+String(places.size).padStart(2,'0'));
+        const {a,b}=order.book.spot;
+        assert.ok(Math.hypot(a-spot.a,b-spot.b)>.152);
+        assert.ok(Math.abs(a-table.a)+order.book.spot.d/2<table.w/2);
+        assert.ok(Math.abs(b-table.b)+order.book.spot.w/2<table.d/2);
+        ui.pick('Pay, no tip');
+        assert.ok(tick(90,()=>!bag.order));
+        tick(35,()=>!view.cleanups.length);
+      }
+    }finally{view.group.userData.dispose();}
+  }
+});

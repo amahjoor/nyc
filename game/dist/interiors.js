@@ -3,7 +3,7 @@ import {furnitureStudio} from './furniture-shop.js';
 import {smallRetailer} from './stockroom.js';
 import {hotelLobby} from './hotel-lobby.js';
 import {shopCat} from './shop-cat.js';
-import {platePosition} from './dining-place.js';
+import {platePosition,seatLedges} from './dining-place.js';
 import {rollingBoard} from './makisu.js';
 import {furnishHall} from './civic-rooms.js';
 import {wineMerchant} from './wine-merchants.js';
@@ -247,7 +247,10 @@ export function planRoom(front, inside = () => true) {
   room.register = planRegister(room);
   if(room.register?.podium)room.things.push(room.register.podium);
   if(room.register?.attendant)room.staff.push(room.register.attendant);
-  if(kind==='eat' || kind==='bar')openServiceWay(room);
+  if(kind==='eat' || kind==='bar'){
+    openServiceWay(room);
+    seatLedges(room);
+  }
   room.shopScenes=furnishShopScenes(room);
   return room;
 }

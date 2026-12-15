@@ -4,6 +4,38 @@
 import {roomPoint} from './room.js';
 import {dishStyle} from './food-catalog.js';
 
+// A wall ledge can be one collision surface but several independent
+// places. Assign them after clipping the room to the building footprint.
+export function seatLedges(room){
+  for(const ledge of room.things){
+    if(ledge.shape!=='barShelf' && (!ledge.ledge || ledge.shape==='table'))continue;
+    const seats=room.seats.filter(s=>!s.counterPlace && s.seatKind==='stool' && s.da===1 &&
+      Math.abs(s.b-ledge.b)<ledge.d/2 && ledge.a>s.a && ledge.a-s.a<.865);
+    for(const s of seats){
+      const end=ledge.d/2-Math.abs(s.b-ledge.b);
+      let d=Math.min(.947,2*end);
+      for(const other of seats)if(s!==other)d=Math.min(d,Math.abs(s.b-other.b));
+      s.counterPlace={shape:'table',shelf:true,face:[-1,0],a:ledge.a,b:s.b,
+        w:ledge.w,d,h:(ledge.y||0)+ledge.h,drinkOffset:0,drinkSide:s.b>room.depth-.84?1:-1};
+    }
+  }
+}
+
+// A table beside the stool, on the far side of the next guest, cannot
+// take this order even if its centre is slightly ahead of the player.
+export function tableForSeat(room,seat){
+  if(seat.counterPlace)return seat.counterPlace;
+  let best,near=1.66;
+  for(const t of room.things){
+    if(t.shape!=='table')continue;
+    const a=t.a-seat.a,b=t.b-seat.b;
+    if(a*seat.da+b*seat.db<=0 || Math.abs(a*seat.db-b*seat.da)>(seat.da?t.d:t.w)/2+.02)continue;
+    const gap=Math.hypot(a,b);
+    if(gap<near){best=t;near=gap;}
+  }
+  return best||null;
+}
+
 const limit=(value,n)=>Math.max(-n,Math.min(n,value));
 const spoons=new Set(['miso','mushroom-soup','soup','wonton-soup','tom-yum','kimchi-jjigae',
   'bibimbap','borscht','goulash','chowder','matzo-ball','acai','ice-cream-cup','sundae','banana-split']);
@@ -33,6 +65,22 @@ export function diningPlace(room,floor,table,seat,item){
 // strip free. A server must be able to get there carrying a tray.
 export function servingEdge(aisle,room,from,table,seat,setting){
   const point=setting||platePosition(room,table);
+  // A continuous row of high stools has narrow gaps between the seats.
+  // Use the shoulder beside this guest before reaching over their back.
+  if(table.shelf || table.ledge){
+    const side=Math.sign(point.b-seat.b)||Math.sign(from.b-seat.b)||1;
+    const back=Math.sign(seat.a-table.a);
+    let best,nearest=Infinity;
+    for(const offset of [.412,.449,.496,.543])for(const s of [side,-side]){
+      const b=seat.b+s*offset,dz=b-seat.b;
+      const a=seat.a+back*Math.sqrt(Math.max(0,.53**2-dz**2))-(room.skew||0)*dz;
+      const mark={a,b,reach:true};
+      const gap=Math.hypot(a-point.a+(room.skew||0)*(b-point.b),b-point.b);
+      if(gap>=nearest || Math.abs(a)>room.width/2-.24 || b<.254 || b>room.depth-.252)continue;
+      if(aisle.clear(mark,mark,.206) && aisle.route(from,mark)){best=mark;nearest=gap;}
+    }
+    if(best && nearest<=.896)return best;
+  }
   if(table.bar){
     // Follow the rail from the staff side. Walking to the nearest point
     // without a side constraint can lead right round the counter to a stool.
@@ -75,7 +123,7 @@ export function servingEdge(aisle,room,from,table,seat,setting){
 
 export function platePosition(room,table,setting){
   const f=room.finish;
-  const direct=setting || table.bar || table.pass || f?.noodle || f?.comedor || f?.family || f?.cafe || f?.diner;
+  const direct=setting || table.shelf || table.bar || table.pass || f?.noodle || f?.comedor || f?.family || f?.cafe || f?.diner;
   return {a:setting?.a??table.a+(table.plateOffset??(direct?0:.1)),b:setting?.b??table.b,
     y:(table.y||0)+table.h+(direct?.001:.022)};
 }
