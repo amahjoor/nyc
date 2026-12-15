@@ -7,7 +7,7 @@ import {qaxis,qinv,qmul,qrot,qslerp} from './body.js';
 import {lipPosition} from './drink-motion.js';
 import {limbFit} from './limb-fit.js';
 import {pinchOffset} from './hand-poses.js';
-import {reachHand,wrist} from './hand-contact.js';
+import {reachHand,wrist,toolWrist} from './hand-contact.js';
 
 const up=new Vector3(0,1,0),X=[1,0,0],Y=[0,1,0];
 const ease=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
@@ -133,13 +133,8 @@ export function fitDiner(rig,pose,task,matrix,props){
   // Solve for the tip, with the utensil aligned to a constant axis in
   // the fingers. Independent wrist and tip targets can drive a handle
   // through the back of the hand as the elbow rotates.
-  const shaft=new Vector3(sign*.68,.52,-.51).normalize();
   const forward=new Vector3(-sign*(.55+.13*lift),.048+.663*lift,.845-.741*lift);
-  const frame=(axis,along)=>{
-    const x=along.cross(axis).normalize(),y=axis.clone().cross(x);
-    return new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(x,y,axis));
-  };
-  const q=frame(dir,forward).multiply(frame(shaft,up.clone()).invert()).toArray();
+  const {shaft,q}=toolWrist(side,dir,forward);
   const pinch=new Vector3(...pinchOffset(rig,side));
   const offset=pinch.clone().addScaledVector(shaft,length).toArray();
   const goal=base.addScaledVector(dir,length);
