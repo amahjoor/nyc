@@ -16,7 +16,7 @@ function shop(kind,x,width=7,depth=13,skew=0,side=1,glass=0){
   return planRoom({place,x:0,z:0,tx:side,tz:0,nx:0,nz:1,skew,width,returns},(_,z)=>z>=-depth);
 }
 
-const trades=['smoke','dispensary','furniture','pets','hardware','variety','housewares','toys','bikes','cosmetics','postoffice','copyshop','tattoo'];
+const trades=['cinema','theatre','smoke','dispensary','furniture','pets','hardware','variety','housewares','toys','bikes','cosmetics','postoffice','copyshop','tattoo'];
 
 for(const kind of trades)test(kind+' shops keep an accessible register and clear staff routes across narrow, angled and corner rooms',()=>{
   const arrangements=new Set();

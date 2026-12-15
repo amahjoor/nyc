@@ -1,3 +1,4 @@
+import {venue} from './venues.js';
 import {furnitureStudio} from './furniture-shop.js';
 import {smallRetailer} from './stockroom.js';
 import {hotelLobby} from './hotel-lobby.js';
@@ -139,15 +140,8 @@ const STYLES = {
   },
   nails:planNails,
   hotel:hotelLobby,
-  // A cinema or theatre lobby: the box office, the counter with the popcorn, posters, the doors to the house.
-  cinema(r) {
-    r.wall = '#3a1a1e'; r.floor = '#5a1f24'; r.light = { color: 0xffd6a0, power: 40 };
-    r.add(-r.half + 1.2, 2.0, 1.8, .7, 1.1, '#17191b'); r.add(-r.half + 1.2, 2.32, 1.8, .04, 1.0, GLASS, 1.1, false); r.staff(-r.half + 1.2, 1.3, 0, 1);
-    r.add(r.half - 1.6, r.depth - 2.2, 2.6, .7, 1.1, '#c8452e'); r.add(r.half - 2.2, r.depth - 2.2, .7, .6, .8, '#f2c230', 1.1, false); r.staff(r.half - 1.6, r.depth - 1.5, 0, -1);
-    for (let i = 0; i < 2; i++) r.add(-r.half + 1.2 + i * 1.5, r.depth - .06, 1.2, .1, 2.2, '#2a1014', 0, false);
-    for (let b = 3.4; b < r.depth - 1.6; b += 1.8) r.panel(-1, b, 1.1, 1.5, 1.0, GOODS[(r.seed + Math.round(b)) % GOODS.length]);
-    for (let b = 3.6; b < r.depth - 3.2; b += 1.3) for (const a of [-.8, .8]) r.add(a, b, .08, .08, .95, '#c9a23f');
-  },
+  // The audience faces a working screen or the theatre stage.
+  cinema:venue,
   lobby:furnishHall,
 };
 

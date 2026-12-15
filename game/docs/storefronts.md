@@ -4,7 +4,7 @@ Run `node scripts/storefront-survey.mjs` from `game/` to refresh this table or a
 
 The game loads 87,140 place records across 105 trades. 81,937 in 96 trades can request an interior from 52 base styles. The game still needs enough wall and floor space at the door. These counts include public buildings and multiple records in one building. They do not describe every business currently open in New York.
 
-For each eligible trade the survey plans up to 32 real addresses at even intervals in the source files. Each sits in the same 7 × 12 m rectangular shell. 94 trades produced multiple arrangements. 2 produced one.
+For each eligible trade the survey plans up to 32 real addresses at even intervals in the source files. Each sits in the same 7 × 12 m rectangular shell. 96 trades produced multiple arrangements. 0 produced one.
 
 - **Source** counts records as imported. **Game** ranks them after the game resolves trades from business names.
 - **Plans** counts arrangements of solid fixtures, including seating direction and size. Positions and dimensions are rounded to 25 cm. Identical objects can trade places without affecting the count.
@@ -107,7 +107,7 @@ For each eligible trade the survey plans up to 32 real addresses at even interva
 | 92 | police | 96 | 96 | lobby | 32 | 8 | 3 |
 | 93 | ferry | 79 | 79 | – | – | – | – |
 | 94 | housewares | 78 | 78 | aisles | 32 | 10 | 6 |
-| 95 | cinema | 71 | 71 | cinema | 32 | 1 | 2 |
+| 95 | cinema | 71 | 71 | cinema | 32 | 15 | 3 |
 | 96 | music | 69 | 53 | music | 32 | 7 | 9 |
 | 97 | sports | 64 | 64 | clothes | 32 | 2 | 29 |
 | 98 | hospital | 62 | 62 | lobby | 32 | 4 | 4 |
@@ -115,6 +115,6 @@ For each eligible trade the survey plans up to 32 real addresses at even interva
 | 100 | tailor | 60 | 60 | tailor | 32 | 6 | 3 |
 | 101 | travel | 59 | 59 | waiting | 32 | 8 | 15 |
 | 102 | art | 56 | 56 | gifts | 32 | 6 | 3 |
-| 103 | theatre | 54 | 54 | cinema | 32 | 1 | 2 |
+| 103 | theatre | 54 | 54 | cinema | 32 | 16 | 3 |
 | 104 | courthouse | 38 | 38 | lobby | 32 | 4 | 2 |
 | 105 | bags | 33 | 33 | clothes | 32 | 2 | 12 |

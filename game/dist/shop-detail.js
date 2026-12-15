@@ -1,3 +1,5 @@
+import {venueFixture,venueDetails} from './venue-detail.js';
+import {projection} from './matinee.js';
 import {cabinetFixture} from './cabinet-display.js';
 import {showroomFixture} from './furniture-display.js';
 import {petFixture} from './pet-display.js';
@@ -307,12 +309,13 @@ export function shopDetails(room,y) {
   const tickets=[];
   const editions=room.finish?.gift?new Map():null;
   const samples=room.finish?.footwear?footwearDetails(model,room,tickets):null;
-  const crystal=room.finish?.cabinet||room.finish?.department==='pets'||room.finish?.beauty||room.finish?.gift==='museum'||drinks||room.finish?.provision||room.finish?.florist||room.finish?.area||room.finish?.quick||room.finish?.care||room.finish?.night||room.finish?.pizza||room.finish?.dealer||room.finish?.grocer||room.things.some(t=>t.shape==='honors'||t.shape==='exhibit')||room.style==='fine'||lunch==='buns'||lunch==='teaRoom'?roomModel(room,y):null;
+  const crystal=room.finish?.venue||room.finish?.cabinet||room.finish?.department==='pets'||room.finish?.beauty||room.finish?.gift==='museum'||drinks||room.finish?.provision||room.finish?.florist||room.finish?.area||room.finish?.quick||room.finish?.care||room.finish?.night||room.finish?.pizza||room.finish?.dealer||room.finish?.grocer||room.things.some(t=>t.shape==='honors'||t.shape==='exhibit')||room.style==='fine'||lunch==='buns'||lunch==='teaRoom'?roomModel(room,y):null;
   if(lunch)lunchRoom(model,room);
   const fitted=new Set(room.shopScenes?.flatMap(p=>p.fixtures||[]));
   const cafe=room.finish?.cafe;
   const newBar=cafe && cafe!=='roast';
-  if(room.finish?.showroom)layRugs(model,room.finish.rugs);
+  if(room.finish?.venue)venueDetails(model,room);
+  else if(room.finish?.showroom)layRugs(model,room.finish.rugs);
   else if(room.finish?.mail==='hall')postalHall(model,room);
   else if(room.finish?.quick)grillDetails(model,room);
   else if(room.finish?.supper)supperDetails(model,room);
@@ -356,6 +359,7 @@ export function shopDetails(room,y) {
     // original plan remains the source of truth for interactions.
     draw(t) {
       if(fitted.has(t))return false;
+      if(room.finish?.venue && venueFixture(model,t,room.finish,crystal))return true;
       if(room.finish?.cabinet && cabinetFixture(model,t,room.finish,crystal))return true;
       if(room.finish?.showroom && showroomFixture(model,t,room))return true;
       if(room.finish?.department==='pets' && petFixture(model,t,room.finish,crystal,turns))return true;
@@ -433,6 +437,11 @@ export function fitDetails(detail,stock,room,y,mask){
   const furniture=roomSurface(room,y,stock.wood,mask);
   const glasses=roomSurface(room,y,stock.glass,mask,true);
   if(glasses)furniture.add(glasses);
+  if(room.finish?.screen){
+    const reel=projection(room,y,mask);
+    furniture.add(reel.mesh);
+    detail.spin=reel.step;
+  }
   if(tickets.length){
     const cards=caseCards(room,tickets,y,mask);
     if(cards){

@@ -18,7 +18,8 @@ function transferRoom(room){
 
 const bytes=a=>Buffer.from(a.buffer,a.byteOffset,a.byteLength);
 test('background details produce the same geometry, surface channels and moving parts as a direct visit',()=>{
-  for(const [kind,tx] of [['pizza',1],['gifts',-1],['coffee',1],['shoes',-1],['laundromat',1],['grocery',-1],['bikes',1],['cosmetics',-1]]){
+  for(const [kind,tx] of [['pizza',1],['gifts',-1],['coffee',1],['shoes',-1],['laundromat',1],['grocery',-1],['bikes',1],['cosmetics',-1],
+    ['toys',-1],['pets',1],['furniture',-1],['cinema',1],['theatre',-1]]){
     const room=plan(kind,tx);
     const data=transferRoom(room);
     const a=buildRoom(room,0,{streetView:true});

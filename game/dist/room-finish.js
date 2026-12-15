@@ -70,7 +70,28 @@ function surface(ctx, type, color, width, from, to, random) {
 
 function paintFloor(ctx, room, right, random) {
   const { width, depth, finish } = room, entry = Math.min(depth, finish.entryDepth || 0);
-  surface(ctx, finish.floor, room.floor, width, entry, depth, random);
+  if(finish.floor==='carpet'){
+    ctx.save();ctx.beginPath();ctx.rect(0,0,width,depth);ctx.clip();
+    ctx.fillStyle=room.floor;
+    ctx.fillRect(0,0,width,depth);
+    // Repeating woven lozenges and a continuous border either side
+    // of the aisle. Both edges stay aligned with the audience seats.
+    ctx.fillStyle=finish.feature;
+    ctx.beginPath();
+    for(let a=0;a<=width;a+=.303)for(let b=.13;b<depth;b+=.306){
+      ctx.moveTo(a-.059,b);ctx.lineTo(a,b+.084);
+      ctx.lineTo(a+.059,b);ctx.lineTo(a,b-.084);ctx.closePath();
+    }
+    ctx.fill();
+    const margin=room.seats.find(s=>s.fixture.more?.aisle);
+    const edge=margin?Math.abs(margin.a)-margin.seatWidth*.5-.093:.829;
+    for(const q of [-1,1]){
+      ctx.fillStyle=finish.feature;ctx.fillRect(width/2+q*edge-.069,0,.138,depth);
+      ctx.fillStyle=finish.accent;
+      for(const t of [-1,1])ctx.fillRect(width/2+q*edge+t*.04,0,.014,depth);
+    }
+    ctx.restore();
+  }else surface(ctx, finish.floor, room.floor, width, entry, depth, random);
   if (entry) {
     const colors = { wood: '#bc9d7c', stone: '#aaa79d', tile: '#a7a59e' };
     surface(ctx, finish.entry, colors[finish.entry], width, 0, entry, random);
@@ -381,6 +402,15 @@ function paintWall(ctx, room) {
 // The side walls carry the wayfinding seen at eye level. At a corner the
 // painted wall starts after the last pane of the shop window.
 function paintSide(ctx, room, side, span) {
+  if(room.finish?.venue && span>2){
+    const f=room.finish;
+    ctx.fillStyle=room.wall;ctx.fillRect(0,0,span,CEILING);
+    ctx.fillStyle=f.feature;ctx.fillRect(0,2.269,span,.831);
+    ctx.fillStyle=f.accent;
+    for(const y of [.119,.54,2.268,2.319,2.973])ctx.fillRect(0,y,span,.019);
+    inscription(ctx,f.title,span*.5,.329,span-.65,.214,'Georgia, serif',f.ink);
+    return;
+  }
   if(room.finish?.tattoo)return flashWall(ctx,room,span,side);
   if(room.finish?.footwear)return footwearWall(ctx,room,span,inscription,side);
   if(room.finish?.gift)return keepsakeWall(ctx,room,span,inscription,side);
@@ -541,7 +571,7 @@ export function lightRoomSurface(material,room,y,textured=false,instanced=false,
     compile.call(this,shader,renderer);
     if(!crystal)bindCounterShades(shader,room);
     shader.uniforms.surfaceAtlas={value:shopMaterials()};
-    shader.uniforms.floorTile={value:room.finish?.bank ? 0 : ({wood:1,stone:2,tile:2,rubber:4})[room.finish?.floor]||0};
+    shader.uniforms.floorTile={value:room.finish?.bank ? 0 : ({wood:1,stone:2,tile:2,carpet:3,rubber:4})[room.finish?.floor]||0};
     shader.uniforms.roomOrigin={value:new THREE.Vector3(room.x,y,room.z)};
     shader.uniforms.roomBasis={value:new THREE.Vector4(room.tx,room.tz,room.nx,room.nz)};
     shader.uniforms.roomSize={value:new THREE.Vector2(room.width,room.depth)};
