@@ -108,7 +108,7 @@ export function openReadingRoom(root,branch,atDesk,exit){
       book=data;
       index=bookIndex(book);
       const saved=recall(keyFor(entry));
-      reading=atDesk?{page:null,turn:0,elapsed:3}:null;
+      reading=atDesk?{page:null,turn:0}:null;
       el.prose.lang=entry.language;
       text(el.running,entry.title);
       text(el.byline,entry.author);
@@ -193,6 +193,7 @@ export function openReadingRoom(root,branch,atDesk,exit){
       const id=[mark.chapter,first,columns,el.frame.clientHeight,el.frame.clientWidth,size].join('/');
       if(sheet!==id){
         sheet=id;
+        reading.turn=0;
         reading.page={title:entry.title,section,number:first+1,
           left:layout.excerpt(first)||section,right:layout.excerpt(first+1)};
       }
@@ -212,7 +213,7 @@ export function openReadingRoom(root,branch,atDesk,exit){
       save();
       display();
     }
-    if(reading){reading.turn=dir;reading.elapsed=0;}
+    if(reading)reading.turn=dir;
     if(!desk&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
       el.frame.animate([{opacity:.48,translate:dir*12+'px 0'},{opacity:1,translate:'0 0'}],{duration:175,easing:'ease-out'});
     }

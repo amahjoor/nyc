@@ -94,6 +94,7 @@ import { createFigures } from './people-figures.js';
 import { createConversationCamera } from './conversation-camera.js';
 import { castWalkStyle, patrolAppearance } from './human-cast.js';
 import { carriedItems,createFoodHand,createContainerTosses } from './carried-items.js';
+import {fitPlayerReading} from './reading-motion.js';
 import { createStreetProps } from './street-props.js';
 import { createPlaceSource, placeName, isOpen, setOpeningHours, joinPlaceSources, indexFootprints, solveFrontages, facilityIndex } from './places.js';
 import { roomPoint, roomLocal, behindPartition, crossesFixture, roomRayDistance, roomUnderFire } from './room.js';
@@ -678,7 +679,7 @@ const zoomAerial=factor=>{const next=clamp(aerialZoomGoal*factor,AERIAL_ZOOM_MIN
 const chaseLookAhead=new THREE.Vector3(), desiredLookAhead=new THREE.Vector3();
 
 function announce(text) { if(sim){sim.notice=text;sim.noticeTime=4;} }
-function firstPersonActive(){return started&&firstPerson&&!aerialView&&!cityView&&!viewOverride&&!switchShot.active&&!fitting&&!atmTerminal?.active;}
+function firstPersonActive(){return started&&(firstPerson||Boolean(interaction?.reading))&&!aerialView&&!cityView&&!viewOverride&&!switchShot.active&&!fitting&&!atmTerminal?.active;}
 function phoneCameraActive(){return phone?.open && phone.screen==='camera';}
 // Trying clothes on in a shop. `tryOnLook` is the design the player's body is drawn with while a piece is being looked
 // at (their own with that piece in it), or null. `fitting` is the camera's part in it, `{slot, turn, fresh}`: which part
@@ -2211,7 +2212,7 @@ function showPlayer(dt,p,floor,eyeView,riding) {
   const visibleOnFoot=!p.water && !sim.seat && !sim.shopping.payment && !phoneHand?.amount &&
     (striking || p.armed || !(pizzaShift?.carry || pizzaShift?.gesture || courierBag(sim.mission) || p.carry));
   const dining=sim.seat && (sim.room?.kind==='eat'||sim.room?.kind==='bar') && !phoneHand?.amount;
-  ownBody=eyeView && p.mode==='walk' && Boolean(ending || arrest>.2 || visibleOnFoot || sim.seat?.bed || dining);
+  ownBody=eyeView && p.mode==='walk' && Boolean(ending || arrest>.2 || visibleOnFoot || sim.seat?.bed || dining || interaction?.reading);
   // Keep the seated arms, legs and the wheel grip in the driver's
   // view. The same eye-camera mask already hides the head on foot.
   const seatedBody=eyeView && driving && !ending && !phoneHand?.amount;
@@ -2382,6 +2383,10 @@ function showPlayer(dt,p,floor,eyeView,riding) {
     const car=sim.cars.find(c=>c.id===p.move.car);
     fitDoorPose(moves,playerBody.rig,playerFitted,p.move,sim.elapsed,-3*(car?._steering||0),clamp((car?.y??floor)-floor,-.2,.2));
   }
+  playerItems.begin();
+  const reading=interaction?.reading;
+  if(reading && seat?.reading && seat.weight>.98 && !ending && !carry && !phoneHand?.amount)
+    fitPlayerReading(playerBody.rig,playerFitted,reading,seat.reading,playerItems,dt);
   playerBody.pose(playerFitted,dt,!driving && !p.water && !sim.seat && !p.reaction?.fall);
   fitStrikeContact(playerBody,sim.meleeAction);
   if(grabbedPerson){
@@ -2422,7 +2427,6 @@ function showPlayer(dt,p,floor,eyeView,riding) {
       }
     }
   }
-  playerItems.begin();
   if(kitchenGesture?.tool && !armed && !held){
     const hand=playerBody.bones[playerBody.rig.index.get('hand_r')];
     const point=hand.localToWorld(gripHere.copy(gripOffset));
@@ -3526,7 +3530,14 @@ function updateFirstPerson(look,vertical,dt,onPitch){
   const aimZoom=!ending && !(sim.police?.arrest>.2) && focusedAim();
   eyeFocus=ending?0:THREE.MathUtils.damp(eyeFocus,Number(aimZoom),15,dt);
   const cabinWeight=driving?1:pass?.seat||0;
-  camera.near=sim.seat?.035:THREE.MathUtils.lerp(.07,.046,cabinWeight);camera.fov=THREE.MathUtils.lerp(70+6*cabinWeight,54,eyeFocus);camera.updateProjectionMatrix();
+  camera.near=sim.seat?.035:THREE.MathUtils.lerp(.07,.046,cabinWeight);
+  camera.fov=THREE.MathUtils.lerp(70+6*cabinWeight,54,eyeFocus);
+  if(interaction?.reading && sim.seat?.reading){
+    // Keep the normal orbit intact when the reader puts the book away.
+    camera.lookAt(p.x+.566*Math.sin(p.angle),sim.seat.y+sim.seat.reading.h+.047,p.z+.566*Math.cos(p.angle));
+    camera.fov=clamp(38/Math.min(1,camera.aspect),38,75);
+  }
+  camera.updateProjectionMatrix();
   chaseHeight=null;chaseEyeOffset=null;snapChase=true;
 }
 
@@ -3701,7 +3712,7 @@ function updateCamera(dt,roomTilt) {
       clearance:conversationClearance,panel:$('interaction').getBoundingClientRect(),width:innerWidth,height:innerHeight,dt});
     return;
   }
-  if(firstPerson){
+  if(firstPerson||interaction?.reading){
     const sensitivity=focusedAim() ? .65 : 1;
     updateFirstPerson(look*sensitivity,vertical*sensitivity,dt,onPitch);return;
   }

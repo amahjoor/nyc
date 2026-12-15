@@ -135,7 +135,7 @@ export function populateShop(view, tones) {
   if(study.length){
     const first=Math.floor(random()*study.length);
     let n=0;
-    for(let i=0;i<study.length && n<3;i++){
+    for(let i=0;i<study.length && n<Math.min(3,study.length-(room.place.kind==='library'?1:0));i++){
       const seat=study[(i+first)%study.length];
       if((i && random()<.56) || view.occupied.size>=room.seats.length-1)continue;
       const actor=person(seat,true),table=seat.reading;

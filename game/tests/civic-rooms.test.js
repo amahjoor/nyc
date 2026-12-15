@@ -62,6 +62,7 @@ test('library readers leave an open seat and place their books on the right side
     populateShop(view);
     assert.ok(view.occupied.size<room.seats.length);
     const visitors=view.actors.filter(a=>a.reading);
+    assert.ok(room.seats.some(seat=>seat.reading&&!view.occupied.has(seat)),'a player can use a desk');
     assert.ok(visitors.length>=1 && visitors.length<=3);
     for(const actor of visitors){
       assert.ok(actor.sitting && view.occupied.has(actor.spot));

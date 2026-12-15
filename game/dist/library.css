@@ -1,3 +1,4 @@
+body:has(#library-reader:not([hidden])) #hud { visibility:hidden; }
 #library-reader {
   --ivory: #f9f0dc;
   --gold: #ecc480;
