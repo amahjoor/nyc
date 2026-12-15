@@ -5,7 +5,7 @@ import { roomPoint, ShopDoor, shopWindowPanes, WINDOW_SILL, WINDOW_HEAD } from '
 import { homeDetail } from '../dist/home-detail.js';
 import { homeFixtures } from '../dist/home-light.js';
 import { homePlan, garagePlan, showroomPlan } from '../dist/home-plans.js';
-import { seesStreet, renderEnclosedShop, doorwayFraming, createRoomCamera } from '../dist/shop-view.js';
+import { createShopLens, seesStreet, renderEnclosedShop, doorwayFraming, createRoomCamera } from '../dist/shop-view.js';
 
 test('passing a shop does not zoom the camera into the player',()=>{
   const r={x:20,z:-7,nx:.6,nz:.8};
@@ -194,7 +194,8 @@ test('a seated view can miss a long window at the corner of the frame',()=>{
 test('no visible point on a shop opening loses the street on skewed lots or in portrait views',()=>{
   const camera=new THREE.PerspectiveCamera(70,1,.035,6500);
   const point=new THREE.Vector3();
-  let open=0,closed=0;
+  const lens=createShopLens(),combined=new THREE.Matrix4(),street=new THREE.Frustum(),far=new THREE.Vector3();
+  let open=0,closed=0,crops=0,rays=0;
   for(const sign of [-1,1])for(const skew of [-.58,.12,.51]){
     const plan={x:-1783,z:943,tx:sign*.8,tz:sign*.6,nx:-.6,nz:.8,width:7.56,depth:10,skew,
       returns:[{side:1,length:6},{side:-1,length:3.1}]};
@@ -214,13 +215,46 @@ test('no visible point on a shop opening loses the street on skewed lots or in p
       camera.position.set(x,floor+.43+i%17*.094,z);
       camera.rotation.set(Math.sin(5.54*i)*1.41,2.459*i,.14*Math.sin(.95*i),'YXZ');
       camera.updateMatrixWorld();
-      if(seesStreet(view,camera)){open++;continue;}
-      closed++;
+      const original=camera.projectionMatrix.clone();
+      const visible=seesStreet(view,camera),submit=lens({...view,group:{}},camera);
+      assert.deepEqual(camera.projectionMatrix,original);
+      if(visible)open++;
+      else closed++;
+      if(submit && submit!==camera){
+        crops++;
+        street.setFromProjectionMatrix(combined.multiplyMatrices(submit.projectionMatrix,submit.matrixWorldInverse));
+      }
       for(const sample of samples){
         point.copy(sample).project(camera);
-        assert.ok(Math.max(Math.abs(point.x),Math.abs(point.y),Math.abs(point.z))>1);
+        if(Math.max(Math.abs(point.x),Math.abs(point.y),Math.abs(point.z))>1)continue;
+        assert.ok(visible);
+        if(!submit || submit===camera)continue;
+        far.subVectors(sample,camera.position).setLength(120).add(camera.position);
+        assert.ok(street.containsPoint(far),'even a distant object on this sightline is retained');
+        rays++;
       }
     }
   }
-  assert.ok(open>50 && closed>50);
+  assert.ok(open>50 && closed>50 && crops>75 && rays>100);
+});
+
+test('street compaction leaves the original lens intact and skips auxiliary views',()=>{
+  const camera=new THREE.PerspectiveCamera(75,1.5,.035,1600);
+  const plan={x:0,z:0,nx:0,nz:-1,tx:1,tz:0,width:6,depth:9};
+  const view={plan,group:{},floor:0},lens=createShopLens();
+  camera.position.set(0,1.5,8);
+  const submit=lens(view,camera);
+  assert.ok(submit && submit!==camera);
+  const street=new THREE.Frustum().setFromProjectionMatrix(
+    new THREE.Matrix4().multiplyMatrices(submit.projectionMatrix,submit.matrixWorldInverse));
+  assert.ok(street.containsPoint(new THREE.Vector3(0,1,-60)));
+  assert.ok(!street.containsPoint(new THREE.Vector3(55,1,-60)),'van parked behind the wall');
+  assert.ok(new THREE.Vector3(55,1,-60).project(camera).x<1);
+  for(const extra of [{privateRoom:true},{premises:{}},{plan:{...plan,style:'salon'}},{group:null}])
+    assert.equal(lens({...view,...extra},camera),null);
+  camera.position.x=2.91;
+  assert.ok(lens(view,camera),'solid wall behind the chase camera');
+  assert.equal(lens({...view,plan:{...plan,returns:[{side:1,length:9}]}},camera),null);
+  camera.position.z=.12;
+  assert.equal(lens(view,camera),null);
 });

@@ -90,7 +90,8 @@ function behindPartition(walls,eye,y,head,a0,b0,a1,b1){
 // along the opening and height) so every surviving point satisfies all
 // six planes together. A clipped quad has at most ten vertices.
 const apertureA=new Float64Array(24),apertureB=new Float64Array(24);
-function inFrame(ax,az,bx,bz,low,high){
+const vertex=new THREE.Vector4();
+function inFrame(ax,az,bx,bz,low,high,bounds){
   let src=apertureA,dst=apertureB,n=8;
   src[0]=0;src[1]=low;src[2]=1;src[3]=low;
   src[4]=1;src[5]=high;src[6]=0;src[7]=high;
@@ -110,12 +111,21 @@ function inFrame(ax,az,bx,bz,low,high){
     if(!count)return false;
     const swap=src;src=dst;dst=swap;n=count;
   }
+  if(bounds)for(let i=0;i<n;i+=2){
+    const u=src[i];
+    vertex.set(ax+u*(bx-ax),src[i+1],az+u*(bz-az),1).applyMatrix4(matrix);
+    if(vertex.w<.04){
+      bounds.min.set(-1,-1);bounds.max.set(1,1);
+      break;
+    }
+    bounds.expandByPoint(vertex.multiplyScalar(1/vertex.w));
+  }
   return true;
 }
 
-// Keep the whole street if any part of a doorway or display window might
-// be in view, including either return window on a skewed corner lot.
-export function seesStreet(view,camera) {
+// Include the lower part of the doorway and both returns on a corner lot.
+// Only the street instance batches need the union of all visible openings.
+export function seesStreet(view,camera,bounds=null) {
   if(view.liftCab)return false;
   const {plan:r,floor}=view, eye=camera.position;
   const local=roomLocal(r,eye.x,eye.z), half=r.width/2;
@@ -132,7 +142,7 @@ export function seesStreet(view,camera) {
   frustum.setFromProjectionMatrix(matrix);
   function possible(a0,b0,a1,b1,sill=-.1){
     const [ax,az]=roomPoint(r,a0,b0),[bx,bz]=roomPoint(r,a1,b1);
-    if(!inFrame(ax,az,bx,bz,floor+sill,floor+head))return false;
+    if(!inFrame(ax,az,bx,bz,floor+sill,floor+head,bounds))return false;
     return !view.premises || !r.walls?.length ||
       !behindPartition(r.walls,local,eye.y-floor,head,a0,b0,a1,b1);
   }
@@ -140,13 +150,43 @@ export function seesStreet(view,camera) {
   // shop only the door reaches the floor. Frame thickness and mullions
   // are deliberately included so that the test errs on the visible side.
   const sill=view.premises?-.1:WINDOW_SILL-.035,front=view.premises?0:.04;
-  if(possible(-half,front,half,front,sill))return true;
-  if(!view.premises && possible(-DOOR/2,front,DOOR/2,front))return true;
+  let visible=possible(-half,front,half,front,sill);
+  if(!view.premises && (bounds || !visible) && possible(-DOOR/2,front,DOOR/2,front))visible=true;
   for(const edge of r.returns||[]){
+    if(!bounds && visible)break;
     const a=edge.side*half;
-    if(possible(a,0,a,edge.length,sill))return true;
+    if(possible(a,0,a,edge.length,sill))visible=true;
   }
-  return false;
+  return visible;
+}
+
+// Crop only the frustum used to compact outdoor instance buffers. Leave the
+// render camera, indoor geometry, street simulation and shadow padding alone.
+// Secondary views (especially the mirrors in salons) need the full street.
+export function createShopLens(){
+  const bounds=new THREE.Box2(),projectionMatrix=new THREE.Matrix4();
+  const lens={projectionMatrix,matrixWorldInverse:null};
+  return (view,camera)=>{
+    if(!view?.group || view.privateRoom || view.premises || view.liftCab || view.plan.style==='salon')return null;
+    const r=view.plan,{a,b}=roomLocal(r,camera.position.x,camera.position.z);
+    let distance=b;
+    // The chase camera can be backed against a solid side wall.
+    for(const edge of r.returns||[])distance=Math.min(distance,r.width/2-edge.side*a);
+    if(distance<.2)return null;
+    bounds.makeEmpty();
+    if(!seesStreet(view,camera,bounds))return camera;
+    // Include the reveals and door jambs even at oblique angles.
+    const pad=.035+.055/distance;
+    const left=Math.max(-1,bounds.min.x-pad),right=Math.min(1,bounds.max.x+pad);
+    const bottom=Math.max(-1,bounds.min.y-pad),top=Math.min(1,bounds.max.y+pad);
+    const w=right-left,d=top-bottom;
+    if(!(w>0 && d>0))return null;
+    if(w*d>=3.95)return camera;
+    projectionMatrix.set(2/w,0,0,-(right+left)/w, 0,2/d,0,-(top+bottom)/d, 0,0,1,0, 0,0,0,1);
+    projectionMatrix.multiply(camera.projectionMatrix);
+    lens.matrixWorldInverse=camera.matrixWorldInverse;
+    return lens;
+  };
 }
 
 // Occluded objects can still cast shadows. Reuse the last complete street

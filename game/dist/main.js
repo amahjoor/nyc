@@ -103,7 +103,7 @@ import { seatApproach, seatEyeOffset, seatHeight } from './seating.js';
 import { beginRegisterTake, updateClerk, registerAction } from './register.js';
 import { fleeShop, inviteCustomer, populateShop, roomOccupantHit } from './shop-life.js';
 import { createStorefronts } from './storefronts.js';
-import { seesStreet, renderEnclosedShop, doorwayFraming, createRoomCamera } from './shop-view.js';
+import { createShopLens, seesStreet, renderEnclosedShop, doorwayFraming, createRoomCamera } from './shop-view.js';
 import { warmStreetModel } from './street-talk.js';
 import { streetKey } from './npc-character.js';
 import { Work } from './work.js';
@@ -3629,7 +3629,7 @@ function playerCentreHeight(){
   return sim.seat?THREE.MathUtils.lerp(standing,seatHeight(sim.seat)+.34*tall/1.76,sim.seat.weight):standing;
 }
 
-const followInRoom=createRoomCamera();
+const followInRoom=createRoomCamera(),shopLens=createShopLens();
 function updateCamera(dt,roomTilt) {
   if(camera.view?.enabled)camera.clearViewOffset();
   const previousLookBackYaw=walkingLookBackYaw;
@@ -4112,9 +4112,10 @@ function frame(now) {
   if(tickPickup)pickup.tick(dt,controls,input.keys,now,firstPersonActive());
   syncScene(paused||traveling||cityView||mapOpen?0:dt,controls,fieldApproach);if(!mapOpen)updateCamera(dt,roomTilt);updateWeaponHUD();
   // Auxiliary views can look back through the car or out of a mirror.
-  const streetCamera=phoneCameraActive()||sim.room||cityView||aerialView?null:camera;
-  streetCamera?.updateMatrixWorld();
-  const hiddenByBlock=streetCamera && !sim.subway && !viewOverride && !mapOpen
+  const streetCamera=phoneCameraActive()||cityView||aerialView?null:
+    sim.room?(mapOpen?null:shopLens(sim.doorway,camera)):camera;
+  if(streetCamera===camera)camera.updateMatrixWorld();
+  const hiddenByBlock=streetCamera && !sim.room && !sim.subway && !viewOverride && !mapOpen
     ? streetView(streetCamera.position,footprints,terrainHeight,landscapeRevision,gfx.state?.keyDirection) : null;
   parkedCars?.submit(streetCamera,hiddenByBlock);distantTraffic?.submit(streetCamera,hiddenByBlock);
   if(playerBody?.clearChaseView){
