@@ -2350,8 +2350,12 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
             const span=(end-start)/arrivals;
             const person=spawn(run,hours,start+span*n,start+span*(n+1),null,!fresh);
             if (!person || (!fresh && visible(person))) {previous=null;continue;}
-            if(fresh && previous && pairs.join(previous,person,start+span*n,span,beside))neighbours.put(previous);
-            previous=person;
+            if(!fresh){
+              pairs.refill(person,neighbours.around(person,10),start,end,visible,beside);
+            }else if(previous && pairs.join(previous,person,start+span*n,span,beside)){
+              neighbours.put(previous);
+              previous=null;
+            }else previous=person;
             people.push(person); neighbours.put(person);
           }
         }

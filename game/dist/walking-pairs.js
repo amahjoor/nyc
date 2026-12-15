@@ -12,6 +12,13 @@ const travelling=p=>!!p.run && !p.gone && !p.visit && !p.driverCar && !p.talking
   !p.busWait && !p.airborne && !p.sitting && !p.roadDetour && !p.avoid &&
   (p.state==='walk' || p.state==='wait' || p.state==='cross');
 
+// Keep both shoulders on the pavement, allowing a little extra room
+// on the kerb side. Use this centre for arrivals and when regrouping.
+function centreOf(depth,gap,mid){
+  const half=gap*.5;
+  return Math.max(half+.47,Math.min(depth-half-.42,mid));
+}
+
 function ready(p){
   return !p.detour && !p.pass && !p.trafficDodge && !p.nearPass && !p.onPhone &&
     !(p.age<p.keepRightUntil) && !(p.scare>0) && !(p.bumped>0) && (p.forwardPace??1)>.55;
@@ -23,26 +30,48 @@ export function createWalkingPairs(){
   // allotted stretches. Never move a walker already on screen. If either
   // new spot is blocked, both original positions and routes survive.
   function join(a,b,s,span,place){
+    if(span>10 || span<.7 || a?.age)return false;
+    return meet(a,b,s,place,null);
+  }
+
+  // Later arrivals come one at a time. A new one may start beside a
+  // recent arrival outside the camera. Never relocate the earlier actor.
+  function refill(b,nearby,start,end,visible,place){
+    if(b.run.depth<1.96 || b.run.plaza || b.run.stair || visible(b))return false;
+    let nearest=null,d=10;
+    for(const a of nearby){
+      if(a.run!==b.run || a.age>5 || a.state!=='walk' || a.s<start+.2 || a.s>end-.2 ||
+          a.resident || partners.has(a) || !travelling(a) || !ready(a) || visible(a))continue;
+      const gap=Math.abs(a.s-b.s);
+      if(gap<d){d=gap;nearest=a;}
+    }
+    return !!nearest && meet(nearest,b,nearest.s,place,visible);
+  }
+
+  function meet(a,b,s,place,visible){
     if(!a || !b || a===b || partners.has(a) || partners.has(b) || a.run!==b.run ||
         !travelling(a) || !travelling(b) || a.state!=='walk' || b.state!=='walk' ||
-        a.age || b.age || a.resident || b.resident || a.look.member===b.look.member)return false;
+        b.age || a.resident || b.resident || a.look.member===b.look.member)return false;
     const {run,way}=a;
     if(run.depth<1.96 || run.stair || run.plaza || s<2 || run.length-s<2 ||
-        (way>0?run.length-s:s)<8 || span>10 || span<.7)return false;
+        (way>0?run.length-s:s)<8)return false;
     // Use the existing independent phases, leaving the random stream
     // for outfits, pedestrian intentions and signals alone.
     const seed=(a.phase*.73+b.phase*1.63)%1;
-    if(seed>.29)return false;
-    const n=seed/.29;
+    const chance=visible ? .43 : run.depth<2.34 ? .20 : .255;
+    if(seed>chance)return false;
+    const n=seed/chance;
     const spacing=run.depth<2.34 ? .834+.096*n : .92+.19*n;
     const side=a.lane<run.depth*.5?1:-1;
-    const lane=a.lane+spacing*side;
-    if(lane<.46 || lane>run.depth-.39)return false;
+    const mid=centreOf(run.depth,spacing,a.lane+spacing*side*.5);
+    const lane=mid+spacing*side*.5;
     const offset=.105+.079*Math.cos(3.7*b.phase);
-    const one=place(a,s-offset,a.lane,way,a);
+    const one=visible ? a : place(a,s-offset,mid-spacing*side*.5,way,a);
     const two=one && place(b,s+offset,lane,way,a);
     if(!two || Math.abs(one.y-two.y)>.18 || !hasStandingRoom(two,[one]))return false;
-    Object.assign(a,one);Object.assign(b,two);
+    if(visible && (visible(two) || (a.x-two.x)**2+(a.z-two.z)**2>1.55))return false;
+    if(!visible)Object.assign(a,one);
+    Object.assign(b,two);
     const together={a,b,seed:n,age:0,time:0,length:8.4+3.1*n,spacing,side,turn:null};
     partners.set(a,{friend:b,group:together,first:true});
     partners.set(b,{friend:a,group:together,first:false});
@@ -90,7 +119,7 @@ export function createWalkingPairs(){
       const together=depth>=1.96 && ready(a) && ready(b);
       if(together){
         const gap=Math.min(pair.spacing,depth-.91),half=gap*.5;
-        const centre=Math.max(half+.47,Math.min(depth-half-.42,(a.lane+b.lane)*.5));
+        const centre=centreOf(depth,gap,(a.lane+b.lane)*.5);
         one.lane=centre-half*pair.side;two.lane=centre+half*pair.side;
       }
       const stagger=.19*Math.sin(pair.time*.71+pair.seed*6);
@@ -110,5 +139,5 @@ export function createWalkingPairs(){
     for(const {a,b} of pairs){partners.delete(a);partners.delete(b);}
     pairs.clear();
   }
-  return {join,turn,remember,update,clear};
+  return {join,refill,turn,remember,update,clear};
 }

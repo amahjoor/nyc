@@ -41,6 +41,7 @@ test('friends share a route without extra arrivals, missing stretches, cloned ou
           assert.ok(Math.abs(a.s-b.s)<.4);
           assert.notEqual(a.look.member,b.look.member);
           assert.ok(Math.abs(a.lane-b.lane)>.78);
+          assert.ok(Math.min(a.lane,b.lane)>.46 && Math.max(a.lane,b.lane)<depth-.41);
           assert.doesNotThrow(()=>JSON.stringify(a));
         }
       }finally{crowd.dispose();}
@@ -176,4 +177,40 @@ test('solo errands leave companions together until they go their separate ways',
     assert.equal(view.visitor,a);
     assert.ok(a.visit);
   }finally{crowd.dispose();}
+});
+
+test('a refill places only the newcomer, outside view, inside the original catchment',()=>{
+  const pairs=createWalkingPairs(),run={depth:2,length:120};
+  const a={run,x:1.39,z:20,s:20,y:0,way:1,lane:1.39,heading:0,phase:0,age:2,state:'walk',look:{member:2,pace:1.3}};
+  const b={...a,x:1,z:27,s:27,age:0,way:-1,look:{member:3,pace:1.4}};
+  const old=JSON.stringify([a,b]);
+  const place=(actor,s,lane,way)=>({x:lane,z:s,y:0,s,lane,way,look:actor.look});
+  const away=()=>false;
+  assert.equal(pairs.refill(b,[a],22,42,away,place),false);
+  assert.equal(pairs.refill(b,[a],0,30,p=>p===a,place),false);
+  assert.equal(pairs.refill(b,[a],0,30,p=>p.x<.8,place),false);
+  assert.equal(pairs.refill(b,[a],0,30,away,()=>null),false);
+  assert.equal(JSON.stringify([a,b]),old);
+  assert.ok(pairs.refill(b,[a],0,30,away,place));
+  assert.deepEqual(a,JSON.parse(old)[0]);
+  assert.equal(b.way,a.way);
+  assert.equal(walkingCompany(b).friend,a);
+  assert.ok(Math.abs(b.x-a.x)>.74 && Math.abs(b.s-a.s)<.2);
+  pairs.clear();
+});
+
+test('a previously filled block can acquire pairs without exceeding the crowd budget',()=>{
+  for(const depth of [1.9,2,3.2]){
+    const {crowd,step}=block({seed:1,depth});
+    try{
+      crowd.people.length=0;
+      for(let i=0;i<80;i++){
+        const before=crowd.count;
+        step(.1);
+        assert.ok(crowd.count<=before+1);
+      }
+      assert.equal(crowd.count,18);
+      assert.equal(crowd.people.some(p=>walkingCompany(p)),depth>=2);
+    }finally{crowd.dispose();}
+  }
 });
