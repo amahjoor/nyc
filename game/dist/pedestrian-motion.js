@@ -150,6 +150,9 @@ export function localWalkRoute(actor, goal, blocked, step=1.2, limit=12) {
       if(seen[key])continue;
       const x=start.x+i*step,z=start.z+j*step;
       if(blocked(x,z)){seen[key]=1;continue;}
+      // The origin can be touching a post. A clear midpoint alone
+      // does not mean the walker can take the first step away from it.
+      if(n===0 && blocked(from.x+(x-from.x)*.01,from.z+(z-from.z)*.01))continue;
       if(blocked((x+from.x)/2,(z+from.z)/2))continue;
       seen[key]=1;
       const point={i,j,x,z,prev:from};
@@ -210,7 +213,12 @@ export function walkTowards(person, x, z, budget, others, allowed, obstacles = o
         const step=clearTravel(person,ux,uz,Math.min(travel,speed*dt),others);
         if(step>.000001 && (!allowed || allowed(person.x+ux*step,person.z+uz*step))){
           bestX=ux;bestZ=uz;travel=step;
-        }else travel=Math.min(travel,maxChange*dt);
+        }else{
+          // The shorter restart step can clip a corner the original
+          // endpoint cleared. Test the position we actually publish.
+          travel=Math.min(travel,maxChange*dt);
+          if(allowed && !allowed(person.x+bestX*travel,person.z+bestZ*travel))travel=0;
+        }
       }else travel=0;
     }
   }
