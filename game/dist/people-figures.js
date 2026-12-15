@@ -713,7 +713,9 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
       const serving=vessel && job?.glass && job.actor===actor && !actor.escape;
       const support=sheetSeats[clip] && actor?.sitting && actor.seat && entry.rig && !reaction && distance<NEAR ?
         seatSupport(actor.seat,(height||entry.height)/entry.height,distance<10 && (mark || actor.patioStop || actor.visit?.table)):null;
-      const seating=support && actor.seat.weight>0 && actor.seat.weight<1 && (!carry || vessel);
+      // At zero weight the last pivot may still use a chair clip. Keep
+      // the standing origin until the hips start to take weight.
+      const seating=support && actor.seat.weight<1 && (!carry || vessel);
       const plant=support && distance<10 && !carry && (support.tableScale || Math.abs(support.footHeight-sheetSeats[clip].footHeight)>.006);
       const words=to.speech && actor && speechPose?.(actor);
       const company=clip==='walk' && distance<10?walkingCompany(actor):null;
@@ -950,7 +952,8 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
           mark,sip:()=>fitTableSip(entry.rig,pose,vessel,mark,matrix,rhythm,drinking)
         });
         else if(drinking)drink=fitTableSip(entry.rig,pose,vessel,mark,matrix,rhythm,drinking);
-        else if(vessel)drink=fitDrink(entry.rig,pose,vessel,{...rhythm,motion:clip==='walk'?1:0,seated,scale,
+        else if(vessel)drink=fitDrink(entry.rig,pose,vessel,{...rhythm,motion:clip==='walk'?1-(fade||0):0,seated,scale,
+          seatWeight:seated?actor.seat?.weight:0,
           shelter:passing?.side>0?passing.amount:0});
         release?.(pose);
         writeSkinRow(entry.rig,pose,kept,world,pixels,fallCount*stride);

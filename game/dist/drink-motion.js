@@ -90,7 +90,7 @@ export function lipPosition(rig,chain){
 // The returned rotation and position are local to the posed character.
 // Characters sharing a crowd skeleton can also have a small instance
 // scale. Its inverse keeps every paper cup the same size in the street.
-export function fitDrink(rig,pose,vessel,{time,seed=.5,lift=0,tilt=0,swallow=0,seated=false,scale=1,motion=0,shelter=0,table=null,carryHeight=0,cupRight=false}){
+export function fitDrink(rig,pose,vessel,{time,seed=.5,lift=0,tilt=0,swallow=0,seated=false,seatWeight=Number(seated),scale=1,motion=0,shelter=0,table=null,carryHeight=0,cupRight=false}){
   const chain=limbFit(rig,pose),s=rig.scale,f=Math.sin(lift*Math.PI);
   const side=(table?table.x<0:cupRight)?'r':'l',sign=side==='l'?1:-1;
   const phase=table?Math.min(1,Math.max(0,Math.min(table.phase,1-table.phase)/.177)):1;
@@ -164,8 +164,8 @@ export function fitDrink(rig,pose,vessel,{time,seed=.5,lift=0,tilt=0,swallow=0,s
   }
   // At rest allow the forearm to follow the shoulder. The rim clears
   // the chest on its way up, rolls into the lower lip, then retreats.
-  const rest=pivot.clone().add(new Vector3(s*(-.047+.089*seed+jiggle),s*((seated?-.152:-.231)+.129*seed+jiggle+stride),
-    s*((seated?.286:.252)+.055*seed+stride)));
+  const rest=pivot.clone().add(new Vector3(s*(-.047+.089*seed+jiggle),s*(-.231+.079*seatWeight+.129*seed+jiggle+stride),
+    s*(.252+.034*seatWeight+.055*seed+stride)));
   // Draw a drink inward as another shoulder passes the carrying arm.
   // Keep the wrist level and preserve the target at the mouth.
   rest.x-=.135*s*shelter;

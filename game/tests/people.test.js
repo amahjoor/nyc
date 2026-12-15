@@ -885,6 +885,22 @@ test('street LODs share the textured cast, colours, fitted pose frames and the g
       const grip=new Vector3(...[0,1,2].map(i=>at(a,i)*(1-t)+at(b,i)*t)).applyMatrix4(matrix);
       assert.ok(grip.distanceTo(new Vector3().setFromMatrixPosition(placed))<.002,carry+' stays in the drawn palm');
     }
+    // A near-stationary pivot can have a chair clip with both feet still
+    // carrying the body. The cup must meet the next stride at that height.
+    const walker={seat:{seatKind:'chair',seatHeight:.47},sitting:true,patioStop:{},look};
+    let previous;
+    for(const [clip,w] of [['seatChair',.003],['seatChair',0],['walk',0]]){
+      walker.seat.weight=w;
+      figures.begin(1/60);
+      assert.ok(figures.add(member,0,.47*w,0,0,height,look,4,clip,.4,'idle',.2,1-w,'cup',null,walker));
+      figures.end();
+      const cup=figures.group.getObjectByName('cup'),matrix=new Matrix4();
+      assert.equal(cup.count,1);
+      cup.getMatrixAt(0,matrix);
+      const grip=new Vector3().setFromMatrixPosition(matrix);
+      if(previous)assert.ok(grip.distanceTo(previous)<.055,'cup jumped '+grip.distanceTo(previous)+' metres');
+      previous=grip;
+    }
     assert.ok(type.near.mesh.geometry.getAttribute('position').count>type.far.mesh.geometry.getAttribute('position').count);
     figures.begin();
     const submitOutfit=()=>figures.add(outfit,0,0,0,0,height,look,5,'idle',0,null,0,0);
