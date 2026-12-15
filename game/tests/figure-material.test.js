@@ -50,7 +50,9 @@ test('a new cut, number of layers, shoe finish, and brim can all reuse one stree
 test('five distinct textures retain every print and stay within the mobile sampler budget',()=>{
   const coat=Array.from({length:5},(_,i)=>({map:i,normal:i,roughness:.7}));
   const mobile=dress(coat),desktop=dress(coat,0,true,32);
-  assert.notEqual(mobile.key,dress(full).key);
+  assert.equal(mobile.key,dress(full).key);
+  assert.equal(mobile.fragmentShader,dress(full).fragmentShader);
+  assert.equal(desktop.fragmentShader,dress(full,0,true,32).fragmentShader);
   assert.equal(dress(coat,0,false).key,dress(full,4,false).key);
   for(const d of [desktop,mobile]){
     assert.equal(d.uniforms.uWear4.value,d.wardrobe.maps[4]);
@@ -60,6 +62,20 @@ test('five distinct textures retain every print and stay within the mobile sampl
   assert.equal(mobile.uniforms.uNormal3,undefined);
   assert.equal(desktop.uniforms.uNormal4.value,desktop.wardrobe.normals[4]);
   assert.equal(desktop.uniforms.uPanels.value[4].y,4);
+});
+
+test('a spare print binding keeps four cloth normal maps on a 16-unit device',()=>{
+  const cut=Array.from({length:4},(_,i)=>({map:i,normal:i,roughness:.7}));
+  const jacket=dress(cut);
+  assert.deepEqual(jacket.uniforms.uPanels.value.map(v=>v.y),[0,1,2,3,-1]);
+  assert.equal(jacket.uniforms.uWear4.value,jacket.wardrobe.normals[3]);
+  assert.equal(jacket.uniforms.uWear3.value,jacket.wardrobe.maps[3]);
+  assert.match(jacket.fragmentShader,/panel.y==3.\)texel=texture2D\(uWear4,vNormalMapUv\)/);
+  assert.equal(Object.keys(jacket.uniforms).filter(k=>/^uWear|^uNormal/.test(k)).length,7);
+  assert.equal((jacket.fragmentShader.match(/uniform sampler2D uWear4;/g)||[]).length,1);
+  const threePrints=dress([...cut,{map:2,normal:4,roughness:.6}].map(s=>({...s,map:s.map%3})));
+  assert.equal(threePrints.uniforms.uWear3.value,threePrints.wardrobe.normals[4]);
+  assert.equal(threePrints.uniforms.uWear4.value,threePrints.wardrobe.normals[3]);
 });
 
 test('salon hair alone needs neither clothing arrays nor garment samplers',()=>{

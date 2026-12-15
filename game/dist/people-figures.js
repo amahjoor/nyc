@@ -91,10 +91,10 @@ function wardrobeMaps(layers,distant=false) {
 
 export function skinMaterial(material, poses, falls, colour, wardrobe, brim, mouth, eyes, guide) {
   const {maps,normals,dyes,bases,surfaces}=wardrobe;
-  // The same program fits a tee, an apron, or a coat with a separate collar.
-  // Only the rare five-texture outfits need the larger bank of samplers.
+  // A complete street outfit can use five independent prints. Keep that
+  // layout even for a plain tee so the first coat never compiles mid-walk.
   const layers=surfaces.length ? Math.max(5,surfaces.length) : 0;
-  const slots=layers ? Math.max(4,maps.length,normals.length) : 0;
+  const slots=layers ? Math.max(5,maps.length,normals.length) : 0;
   const programKey=(colour?'street-wear/'+layers+'/'+slots:'street-depth')+'/'+Boolean(mouth);
   // Keep Three's tangent basis for every clothed figure. If an outfit has
   // no relief, its normal slot is never sampled and can reuse a binding.
@@ -173,22 +173,27 @@ export function skinMaterial(material, poses, falls, colour, wardrobe, brim, mou
         shader.uniforms.uDyes={value:padded(dyes,pad)};
         shader.uniforms.uBases={value:padded(bases,pad)};
         // Leave room for the atlas, city light map, environment, shadows
-        // and face. On 16-unit devices reduce only surplus normal maps.
+        // and face. On a 16-unit device a fourth normal map can occupy
+        // the unused fifth print binding, without changing the shader.
         const available=(renderer?.capabilities.maxTextures ?? 16)-8-slots;
-        const relief=Math.min(slots,available);
+        const dedicated=Math.min(slots,available);
+        const relief=Math.min(slots,dedicated+slots-maps.length);
         const panels=surfaces.map(({map,normal,roughness})=>
           new THREE.Vector3(map,normal<relief?normal:-1,roughness));
         shader.uniforms.uPanels={value:padded(panels,new THREE.Vector3(-1,-1,1))};
         // Samplers must have constant indices in WebGL. Select the slot
         // with a short branch and bind unused slots to existing textures.
         const lookup=(normal,count)=>{
-          const textures=normal?normals:maps, axis=normal?'y':'x', uv=normal?'vNormalMapUv':'vMapUv';
+          const axis=normal?'y':'x', uv=normal?'vNormalMapUv':'vMapUv';
           let code='vec3 texel=vec3(1.);\n';
           for(let i=0;i<count;i++){
-            const key=normal?(i===0?'normalMap':'uNormal'+i):'uWear'+i;
-            if(key!=='normalMap'){
+            const sharedSlot=normal && i>=dedicated;
+            const key=sharedSlot?'uWear'+(slots-1-(i-dedicated)):
+              normal?(i===0?'normalMap':'uNormal'+i):'uWear'+i;
+            if(!sharedSlot && key!=='normalMap'){
               fragment+='uniform sampler2D '+key+';\n';
-              shader.uniforms[key]={value:textures[i] || textures[0] || maps[0]};
+              const texture=normal?normals[i]||normals[0]:maps[i]||normals[dedicated+slots-1-i];
+              shader.uniforms[key]={value:texture || maps[0]};
             }
             code+=(i?'else ':'')+`if(panel.${axis}==${i}.)texel=texture2D(${key},${uv}).rgb;\n`;
           }
@@ -203,7 +208,7 @@ export function skinMaterial(material, poses, falls, colour, wardrobe, brim, mou
         shader.fragmentShader=shader.fragmentShader
           .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor=panel.z;')
           .replace('#include <normal_fragment_maps>',`if(panel.y>=0.){
-            ${lookup(true,relief)}
+            ${lookup(true,slots)}
             normal=normalize(tbn*(texel*2.-1.));
           }`);
       }
