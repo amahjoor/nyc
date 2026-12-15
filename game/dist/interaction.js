@@ -1,5 +1,5 @@
 import { displayCheck } from './guest-check.js';
-import { bookInReach } from './library-shelves.js';
+import { bookInReach, readingView } from './library-shelves.js';
 import { openReadingRoom } from './library-reader.js';
 import { drawKitchen } from './kitchen-counter.js';
 import { heatLine } from './kitchen-shift.js';
@@ -288,12 +288,13 @@ export function createInteraction({ $, onOpenChange, checking=()=>null }) {
   leave.addEventListener('focus', () => { selected = controls.indexOf(leave); });
   leave.addEventListener('click', close);
 
-  function openLibrary(sim) {
+  function openLibrary(sim,canPose=true) {
     const room=sim.room,seat=sim.seat;
     const available=()=>room?.place.kind==='library' && sim.room===room && sim.seat===seat &&
       !sim.ending && sim.player.mode==='walk' && !sim.doorway?.closed && !sim.doorway?.handoff;
     if(session || !available())return false;
-    const library=openReadingRoom($('library-reader'),room.place.name,Boolean(seat?.reading),close,bookInReach(sim)?.id);
+    const view=canPose?readingView(sim):null;
+    const library=openReadingRoom($('library-reader'),room.place.name,view,close,bookInReach(sim)?.id);
     session={library,available,onClose:library.close};
     onOpenChange(true);
     return true;

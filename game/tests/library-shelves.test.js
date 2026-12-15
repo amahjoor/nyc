@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {planRoom,buildRoom} from '../dist/interiors.js';
 import {roomPoint} from '../dist/room.js';
-import {bindings,jackets,spines,bookInReach} from '../dist/library-shelves.js';
+import {bindings,jackets,spines,bookInReach,readingView} from '../dist/library-shelves.js';
 
 function branch(x,pane){
   return planRoom({x,z:0,nx:0,nz:1,tx:x%2?-1:1,tz:0,width:7,skew:x%3?.23:-.295,
@@ -71,4 +71,22 @@ test('G selects the facing edition within reach and retains general browsing at 
   }
   assert.equal(seen.size,bindings.length);
   assert.equal(bookInReach({room:null}),null);
+});
+
+test('physical reading needs a clear footprint and a free hand, or the reserved reading desk',()=>{
+  const room=branch(4,0);
+  room.floor=6.8;
+  const t=shelves(room)[2],side=t.face[0];
+  const face=t.a+side*t.w/2;
+  const [x,z]=roomPoint(room,face,t.b);
+  const at=distance=>{
+    const [a,b]=roomPoint(room,face+side*distance,t.b);
+    return {x:a,z:b,angle:Math.atan2(x-a,z-b)};
+  };
+  const player=at(.67);
+  assert.equal(readingView({room,player}),'held');
+  assert.equal(readingView({room,player:at(.37)}),null);
+  assert.equal(readingView({room,player:{...player,carry:'tea'}}),null);
+  assert.equal(readingView({room,player,seat:{}}),null);
+  assert.equal(readingView({room,player,seat:{reading:{}}}),'desk');
 });

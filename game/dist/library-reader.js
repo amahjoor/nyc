@@ -49,7 +49,7 @@ const markup=`
   <button data-lib="next" aria-label="Next page">→</button>
 </footer>`;
 
-export function openReadingRoom(root,branch,atDesk,exit,featured){
+export function openReadingRoom(root,branch,view,exit,featured){
   root.innerHTML=markup;
   const el=Object.fromEntries([...root.querySelectorAll('[data-lib]')].map(n=>[n.dataset.lib,n]));
   const settings='nyc.reader.settings';
@@ -69,8 +69,9 @@ export function openReadingRoom(root,branch,atDesk,exit,featured){
     for(const key of ['message','shelf','spread','toc'])el[key].hidden=key!==name;
     el.spread.inert=desk;
     root.classList.toggle('lib-desk',desk);
-    el.desk.hidden=!atDesk;
-    text(el.desk,desk?'Read':'Desk');
+    el.desk.hidden=!view;
+    el.desk.title=view==='held'?'Toggle book in hands (R)':'Toggle desk view (R)';
+    text(el.desk,desk?'Read':view==='held'?'Hold':'Desk');
     el.back.hidden=name==='shelf'||(name==='message'&&!entries);
     text(el.back,name==='toc'?'‹ Read':'‹ Books');
     text(el.title,name==='shelf'||!entry?'':entry.title);
@@ -113,7 +114,7 @@ export function openReadingRoom(root,branch,atDesk,exit,featured){
       book=data;
       index=bookIndex(book);
       const saved=recall(keyFor(entry));
-      reading=atDesk?{page:null,turn:0}:null;
+      reading=view?{page:null,turn:0,held:view==='held'}:null;
       el.prose.lang=entry.language;
       text(el.running,entry.title);
       text(el.byline,entry.author);
@@ -313,7 +314,7 @@ export function openReadingRoom(root,branch,atDesk,exit,featured){
     if(key==='-'||key==='_')resize(-1);
     if(key.toLowerCase()==='l')el.light.click();
     if(key.toLowerCase()==='c')contents();
-    if(atDesk&&key.toLowerCase()==='r')el.desk.click();
+    if(view&&key.toLowerCase()==='r')el.desk.click();
   }
   const observer=new ResizeObserver(reflow);
   observer.observe(el.frame);

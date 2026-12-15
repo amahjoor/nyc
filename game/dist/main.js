@@ -1167,7 +1167,7 @@ function action(name,event) {
   }
   if(name==='shop' && phone?.joinOuting())return;
   if(name==='shop'&&sim.room) {
-    if(sim.room.place.kind==='library' && streetControls() && interaction.openLibrary(sim))return;
+    if(sim.room.place.kind==='library' && streetControls() && interaction.openLibrary(sim,Boolean(playerBody)&&!phoneHand?.amount))return;
     if(concertHere()?.request(sim,interaction))return;
     if(openFoodCounter({$,sim,interaction,work,hours:gfx.hours,sale:(place,amount,tender)=>work.sale(place,amount,tender),save:saveProgress}))return;
     // Indoors, at the counter: what the place sells.
@@ -2396,8 +2396,8 @@ function showPlayer(dt,p,floor,eyeView,riding) {
   const sipping=eating && sim.shopping.eating.drink;
   playerBody.setMouth(jaw?.open??(sipping?0:mouth),jaw?.chew,sipping?mouth:0);
   const reading=interaction?.reading;
-  if(reading && seat?.reading && seat.weight>.98 && !ending && !carry && !phoneHand?.amount)
-    fitPlayerReading(playerBody.rig,playerFitted,reading,seat.reading,playerItems,dt);
+  if(reading && (reading.held || seat?.reading && seat.weight>.98) && !ending && !carry && !phoneHand?.amount)
+    fitPlayerReading(playerBody.rig,playerFitted,reading,seat?.reading,playerItems,dt);
   playerBody.pose(playerFitted,dt,!driving && !p.water && !sim.seat && !p.reaction?.fall);
   fitStrikeContact(playerBody,sim.meleeAction);
   if(grabbedPerson){
@@ -3466,7 +3466,7 @@ function updateFirstPerson(look,vertical,dt,onPitch){
     camera.rotation.set(-headPitch-ride.pitch,Math.PI+yaw+lookBackTurn,-ride.roll*.5,'YXZ');
   }else{
     if(p.mode==='bike'||p.mode==='skate'||sim.seat){headTurn=clamp(headTurn+look,-1.95,1.95);yaw=p.angle+headTurn;}
-    else{yaw+=look;if(!p.inPickup && !p.reaction && !p.move && !(p.swing>0 && sim.meleeAction?.target) && !ending)p.angle=yaw;}
+    else if(!interaction?.reading?.held){yaw+=look;if(!p.inPickup && !p.reaction && !p.move && !(p.swing>0 && sim.meleeAction?.target) && !ending)p.angle=yaw;}
     const floor=p.y??roomGroup?.userData.floorY;
     const height=playerBody?.rig.height??PLAYER_LOOK.height;
     let eyeHeight=height-.12+seatEyeOffset(sim.seat,height);
@@ -3481,7 +3481,7 @@ function updateFirstPerson(look,vertical,dt,onPitch){
       const mesh=playerBody.mesh;
       playerBody.eyePosition(eyeGoal);
       // Lean over the collar as the gaze lowers toward the hands and feet.
-      const lean=(sim.seat?.018:.08)*height*Math.sin(Math.max(0,headPitch));
+      const lean=interaction?.reading?.held?0:(sim.seat?.018:.08)*height*Math.sin(Math.max(0,headPitch));
       eyeGoal.x+=lean*Math.sin(yaw);eyeGoal.z+=lean*Math.cos(yaw);
       const dx=eyeGoal.x-p.x, dz=eyeGoal.z-p.z, reach=Math.hypot(dx,dz);
       if(reach>.24 && !sim.seat?.bed && (sim.room || subwayVisit || sim.isBlocked(eyeGoal.x,eyeGoal.z,.2))){
@@ -3550,7 +3550,15 @@ function updateFirstPerson(look,vertical,dt,onPitch){
   const cabinWeight=driving?1:pass?.seat||0;
   camera.near=sim.seat?.035:THREE.MathUtils.lerp(.07,.046,cabinWeight);
   camera.fov=THREE.MathUtils.lerp(70+6*cabinWeight,54,eyeFocus);
-  if(interaction?.reading && sim.seat?.reading){
+  const reading=interaction?.reading;
+  if(reading?.held && reading.work && playerBody){
+    const w=reading.work;
+    eyeGoal.set(w.x,w.y+.024,w.z-.014).applyMatrix4(playerBody.mesh.matrixWorld);
+    const span=Math.max(.348,.481/camera.aspect);
+    camera.lookAt(eyeGoal);
+    camera.fov=clamp(2*Math.atan2(span/2,camera.position.distanceTo(eyeGoal))*180/Math.PI,32,88);
+    camera.near=.025;
+  }else if(reading && sim.seat?.reading){
     // Keep the normal orbit intact when the reader puts the book away.
     camera.lookAt(p.x+.566*Math.sin(p.angle),sim.seat.y+sim.seat.reading.h+.047,p.z+.566*Math.cos(p.angle));
     camera.fov=clamp(38/Math.min(1,camera.aspect),38,75);

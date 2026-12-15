@@ -2,8 +2,9 @@
 
 Search for **Hudson Park Library** or **Mulberry Street Library** and walk through the glass doors during opening hours.
 
-- Press **G** or tap **Read** to browse. Pick a cover to start or resume. Reading is free.
-- For the physical book, sit in an empty study chair with **E** before opening the collection. **R** or the **Desk** button lets you watch your character turn the pages. **R** switches back to the typeset text.
+- Walk up to a book on a brass stand and face the cover. **G** or **Read** opens that edition. **Esc** returns to the full collection. The display selection varies by branch.
+- At a desk or anywhere away from a stand, **G** or **Read** opens all eight titles. Pick a cover to start or resume. Reading is free.
+- Stand in the aisle with your hands free and room to hold a book. Press **R** or **Hold** to see the pages in your hands. If you're too close to a case, step back before opening the book. You can also sit in an empty study chair with **E** and choose **R** or **Desk** while reading. **R** switches back to the typeset text.
 - Use **←** or **→**, **Page Up** or **Page Down**, the on-screen arrows, or swipe across the page. Press **C** for the contents, **+** and **−** for type size and **L** for night mode.
 - On a controller, use the D-pad to choose a title, then confirm. In the book, left and right turn the pages and up and down select controls.
 - **Esc** steps back. The close button exits directly. Bookmarks stay in this browser profile and follow the passage across changes of page size. Finishing a book marks it read. Open its contents to start over or jump to a different chapter.
@@ -22,6 +23,12 @@ The library carries full English text editions from [Standard Ebooks](https://st
 | `jekyll` | [The Strange Case of Dr. Jekyll and Mr. Hyde](https://standardebooks.org/ebooks/robert-louis-stevenson/the-strange-case-of-dr-jekyll-and-mr-hyde) |
 | `holmes` | [The Adventures of Sherlock Holmes](https://standardebooks.org/ebooks/arthur-conan-doyle/the-adventures-of-sherlock-holmes) |
 | `douglass` | [Narrative of the Life of Frederick Douglass](https://standardebooks.org/ebooks/frederick-douglass/narrative-of-the-life-of-frederick-douglass) |
+
+## Reprinting the bindings
+
+The shelf models and the reader share the original illustrations in [library-covers.js](../dist/library-covers.js). [library-shelves.js](../dist/library-shelves.js) fixes their order on the print sheet. Rebuild it from `game` with `node scripts/print-library.mjs`. The typesetter uses librsvg, ImageMagick with WebP, Liberation Serif and Liberation Sans. Run the same command with `--check` to compare the result with the shipped print.
+
+The 64 spine designs also include local guidebooks and fictional titles from the city’s bookstores. Only books displayed face-out on the stands or in the reader have a complete text.
 
 ## Rebuilding the texts
 

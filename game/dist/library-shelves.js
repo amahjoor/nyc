@@ -1,3 +1,5 @@
+import {roomRayDistance} from './room.js';
+
 // Keep this in print order. The full catalog and the texts themselves
 // are loaded only after a reader picks up a book.
 export const bindings=[
@@ -54,4 +56,17 @@ export function bookInReach({room,seat,player}){
     }
   }
   return nearest;
+}
+
+// Leave enough room for the open cover, both hands and the moving page.
+// The typeset reader remains available against a wall or with a full hand.
+export function readingView({room,player:p,seat}){
+  if(p.carry||p.move||p.reaction||p.armed)return null;
+  if(seat)return seat.reading?'desk':null;
+  const x=Math.sin(p.angle),z=Math.cos(p.angle);
+  for(const side of [-.2,0,.2]){
+    const at={x:p.x+side*z,y:room.floor+1.1,z:p.z-side*x};
+    if(roomRayDistance(room,at,{x,y:0,z},.55)<.55)return null;
+  }
+  return 'held';
 }
