@@ -1,6 +1,7 @@
 // Drinks: the vessel, what is in it and how much is left.
 import { blob,lathe,puck,tube,sheet,brick,circle,TAU,fbm,sn,smooth,mottle,toward,spots,volumeHeight } from './food-kit.js';
 import { sodaCan } from './food-packaging.js';
+import {crema} from './food-relief.js';
 import { CHINA,PAPER,FOIL } from './food-ware.js';
 
 const GLASS=0xdcecea;
@@ -17,13 +18,19 @@ function vessel(k,profile,{wall=.14,floor=.5,color=CHINA,opacity=1,gloss=.7,pain
   return {width,floor:base,top:top[1],r:top[0]};
 }
 /** Decrease the volume while leaving the vessel and its rim in place. */
-function pour(k,v,share,color,{gloss=.85,paint=null,headroom=.9}={}){
+function pour(k,v,share,color,{gloss=.85,paint=null,headroom=.9,relief=0}={}){
   if(k.amount<=0)return v.floor;
   const full=v.floor+(v.top*headroom-v.floor)*share;
   const y=volumeHeight(v.floor,full,v.width,k.amount),rings=[[0,v.floor+.02]];
   for(let i=0;i<=6;i++){const h=v.floor+.02+(y-v.floor-.02)*i/6;rings.push([v.width(h)*.93,h]);}
-  const r=rings.at(-1)[0];rings.push([r*.6,y+.02],[r*.3,y+.02],[0,y+.02]);
-  k.add(lathe(rings,32),{color,gloss,paint,whole:true,cast:false});
+  const r=rings.at(-1)[0];
+  if(relief===crema){
+    const lip=v.width(y);
+    rings.push([lip,y+.094],[lip*.985,y+.062],[lip*.96,y+.042],[lip*.92,y+.025],
+      [lip*.86,y+.023],[lip*.81,y+.022]);
+  }
+  rings.push([r*.6,y+.02],[r*.3,y+.02],[0,y+.02]);
+  k.add(lathe(rings,32),{color,gloss,relief,paint,whole:true,cast:false});
   return y+.02;
 }
 function ice(k,v,y,n=4){for(let i=0;i<n;i++){const a=i*TAU/n+.4,d=v.width(y)*.45;k.add(brick(1.5,1.2,1.5,.3,{n:12}),{at:[Math.cos(a)*d,Math.max(v.floor+.55,y-.75),Math.sin(a)*d],rot:[k.rand(-.4,.4),k.rand(TAU),k.rand(-.4,.4)],color:0xe6f0f0,gloss:.9,whole:true,cast:false});}}
@@ -54,6 +61,53 @@ function mug(k,{color=CHINA,r=4.1,h=8.6}={}){
   k.ware(tube([[r*.96,h*.78,0],[r+2.3,h*.72,0],[r+2.7,h*.45,0],[r+2.1,h*.22,0],[r*.96,h*.2,0]],.5,{sides:8,ry:.62,caps:false,steps:16}),{color,gloss:.72});
   return v;
 }
+// A pour through the centre draws a fine stem between the waves of milk.
+// Keep the microfoam on the liquid surface, below the edge of the cup.
+function rosetta(k,v,y,matcha){
+  const r=v.width(y)*.91;
+  const coat={color:matcha?0xfaf8e3:0xfff6ed,relief:crema,gloss:.45,paint:mottle(.065,3.6),whole:true,cast:false};
+  const stroke=(path,lift=.032,n=15)=>k.add(sheet((u,t)=>{
+    const [x,z]=path(u,t-.5);
+    return [r*x,y+lift+.021*Math.sin(Math.PI*t),-r*z];
+  },n,3),coat);
+  for(const s of [-1,1]){
+    // Swing the jug to either side. The first waves are thin and long,
+    // with a final, heavier pour inside. Keep the edge slightly uneven.
+    for(let i=0;i<4;i++)stroke((u,t)=>{
+      const f=u*(1.78-.16*i+.061*s);
+      const width=[.787,.726,.669,.546][i],rise=[.754,.76,.714,.479][i];
+      const mid=Math.sin(Math.PI*u);
+      const b=(.016+.034*i)*(.4+.86*mid)+.013+.048*(1-u)**2*i;
+      const z=[-.724,-.682,-.606,-.392][i]+rise*(1-Math.cos(f))-b*t*Math.cos(f);
+      const x=width*Math.sin(f)+t*b*Math.sin(f);
+      return [s*(x-.084*u**3+.009*Math.sin(12*u+i))+.014*Math.sin(8*z),z+.016*s*mid];
+    },.028+i*.014);
+    // Pinch the upper leaf at its tip and pull the spout through it.
+    stroke((u,t)=>{
+      const bow=Math.pow(Math.sin(Math.PI*u),.68);
+      const x=.288*u+.075*bow+.211*t*bow;
+      return [s*x-.023,.018+.376*u+.035*s*bow-.149*t*bow];
+    },.087);
+    stroke((u,t)=>{
+      const bow=Math.pow(Math.sin(Math.PI*u),.72);
+      const w=.012+.196*bow;
+      return [s*(.114*bow+t*w)+.026*u-.015,.376+.267*u+.021*s*bow+.159*t*bow+.04*bow];
+    },.095);
+  }
+  stroke((u,t)=>[.014*Math.sin(u*4.1)-.021+.065*t*Math.pow(Math.sin(Math.PI*u),.8),.52-1.23*u],.131);
+}
+
+function milkFoam(k,matcha=false){
+  const v=mug(k,matcha?{r:4.3,h:7.6,color:0xd9d2c4}:{r:4.4,h:8});
+  const y=pour(k,v,1,matcha?0x79944d:0xab6c3b,{relief:crema,gloss:.493,paint:[
+    toward(matcha?0xbad586:0xda9458,(P,N,L)=>N.y>.4?
+      .65*smooth(3.723,2.35,Math.hypot(L.x,L.z)+.89*sn(3*L.z,L.x,1)):0),
+    toward(matcha?0x6d8231:0x753815,(P,N,L)=>smooth(3.65,4.23,Math.hypot(L.x,L.z))),
+    mottle(.249,2.86)]});
+  if(k.amount===1)rosetta(k,v,y,matcha);
+  else if(k.amount>0)foam(k,v,y,matcha?0xc5d799:0xe6d2b0,.1);
+}
+
 function saucer(k,r=6.6,color=CHINA){k.ware(lathe([[0,0],[r*.5,0],[r,.75],[r*.99,.9],[r*.5,.32],[r*.36,.3],[0,.3]],28),{color,gloss:.72});}
 function demitasse(k,{r=3.1,h=5.2,tea=false,color=CHINA}={}){
   if(!k.inHand){
@@ -97,9 +151,9 @@ const coffee=0x3a2114,cola=0x3a1c12,beer=0xd79a2e;
 const recipes={
   coffee:k=>pour(k,paperCup(k,{band:'key'}),1,coffee),
   espresso:k=>{const v=demitasse(k);const y=pour(k,v,1,0x2e170c);if(k.level)foam(k,v,y,0xb9844a,.12);},
-  latte:k=>{const v=mug(k,{r:4.4,h:8});const y=pour(k,v,1,0xb98a5e,{paint:k.amount===1?toward(0xf6ecd8,(P,N,L)=>N.y>.5?smooth(.2,.55,1-Math.hypot(L.x*.9,L.z+.5-.4*Math.abs(L.x))/2.6)*.95:0):null});if(k.amount>0 && k.amount<1)foam(k,v,y,0xe6d2b0,.1);},
+  latte:k=>milkFoam(k),
   cappuccino:k=>{const v=demitasse(k,{r:4,h:6});const y=pour(k,v,.85,0xb98a5e);if(k.level)foam(k,v,y,0xf3e6cc,.5);if(k.level===2)k.sprinkle('fleck',22,{r:2.6,color:[0x6a4028],size:.3,onFood:y,flat:true});},
-  matcha:k=>{const v=mug(k,{r:4.3,h:7.6,color:0xd9d2c4});pour(k,v,1,0x9cb85a,{paint:k.level===2?toward(0xf3f1dc,(P,N,L)=>N.y>.5?smooth(.3,.6,1-Math.hypot(L.x,L.z)/2.4)*.9:0):null});},
+  matcha:k=>milkFoam(k,true),
   'hot-chocolate':k=>{const v=mug(k,{color:0xb23a2a});const y=pour(k,v,1,0x5a3220);if(k.level===2){for(let i=0;i<5;i++){const a=i*1.3;k.add(brick(1.2,.9,1.2,.35,{n:10}),{at:[Math.cos(a)*1.7,y-.3,Math.sin(a)*1.7],rot:[0,a,0],color:0xfbf7f0,gloss:.3,whole:true,cast:false});}}},
   tea:k=>{const v=demitasse(k,{tea:true,r:3.4,h:5.4});pour(k,v,1,0xb5662a,{gloss:.9});if(k.level===2)wheel(k,{r:v.r+.4,top:v.top},0xe9c63a,0xf3e08a);},
   'hk-milk-tea':k=>{

@@ -37,7 +37,7 @@ export const SHOP_LIGHT = /* glsl */`
   // Tile the surface scans in physical units with explicit gradients so each
   // mip level stays on the correct side of the material atlas.
   #ifdef PLATED_MEAL
-  if(tile>16.5 && tile<21.5) {
+  if(tile>16.5 && tile<22.5) {
     vec4 crumbs=crumbRelief(uNycNoise,p,tile-16.);
     pigment*=crumbColour(crumbs);
     N=normalize(N+.47*vec3(crumbs.z,crumbs.z*.523-crumbs.w*.86,crumbs.w));

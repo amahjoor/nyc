@@ -242,3 +242,20 @@ test('utensils have one surface per instance with stable normals and two indepen
     }
   }finally{held.dispose();}
 });
+
+test('the milk pattern follows the surface and clears the inside of the cup',()=>{
+  for(const key of ['latte','matcha']){
+    const k=kitchen(key);
+    drink(k,key);
+    const [liquid,...pattern]=k.parts.filter(p=>!p.ware);
+    const top=Math.max(...liquid.pos.filter((_,i)=>i%3===1));
+    assert.ok(pattern.length);
+    for(const {pos} of pattern)for(let i=0;i<pos.length;i+=3){
+      assert.ok(Math.hypot(pos[i],pos[i+2])<3.93);
+      assert.ok(pos[i+1]>top-.069 && pos[i+1]<top+.1);
+    }
+    const half=kitchen(key,1);
+    drink(half,key);
+    assert.ok(half.parts.filter(p=>!p.ware).every(p=>p.pos.every((n,i)=>i%3!==1 || n<top*.61)));
+  }
+});

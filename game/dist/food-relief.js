@@ -1,6 +1,6 @@
 // A one-byte finish per vertex follows a meal from its case to the table.
-// IDs 1..5 use surface slots 17..21 in the room batch.
-export const crust=1,wafer=2,flatbread=3,rice=4,stew=5;
+// IDs 1..6 use surface slots 17..22 in the room batch.
+export const crust=1,wafer=2,flatbread=3,rice=4,stew=5,crema=6;
 
 // The same centimetre scale on the counter and on the plate. Orient the
 // coordinates obliquely so even the sides of a roll have breakup. At a
@@ -16,7 +16,14 @@ vec4 crumbRelief(sampler2D layers,vec3 p,float kind) {
   vec2 bump=vec2(fine.b,fine.a)-.5;
   float pore=smoothstep(.59,.84,fine.b+.37*bump.y);
   float scale=1.,toast=0.;
-  if(kind<1.5){
+  if(kind>5.5){
+    // Microfoam breaks into sparse bubbles at the surface. The noise is
+    // mip mapped so subpixel pores disappear into a smooth highlight.
+    float air=smoothstep(.767,.952,fine.a+.19*bump.x);
+    scale+=.23*bump.y+.18*bump.x+.28*(coarse.b-.5)-.191*air;
+    toast=.42*air;
+    bump*=.57;
+  }else if(kind<1.5){
     // Flour, bubbles and torn darker edges of a fresh crust.
     scale+=.67*bump.y+.58*bump.x+.69*(coarse.b-.5)-.39*pore;
     toast=smoothstep(.58,.8,coarse.g+.3*bump.x)*.42;
