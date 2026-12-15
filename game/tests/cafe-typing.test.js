@@ -30,7 +30,7 @@ test('the assigned finger touches the depressed cap on every keystroke',()=>{
 
 test('the other hand rests above the keys during a sip, even after returning mid-phrase',()=>{
   const body=handProbe('seatStool');
-  for(const [id,scale,sign] of [[7,1.09,-1],[1,.91,1]]){
+  for(const [id,scale,sign] of [[7,1.09,-1],[1,.91,1],[83003,.98,1],[59,1,-1]]){
     const cup={...mark,x:.257*sign,y:desk.y,z:.46,heading:sign>0?0:Math.PI};
     const person=body(id),transform=new Matrix4().makeScale(scale,scale,scale);
     let last;
@@ -49,7 +49,7 @@ test('the other hand rests above the keys during a sip, even after returning mid
         low=Math.min(low,p.y);
         if(name===(sign===1?'index_03_r':'index_03_l'))tip.copy(p);
       });
-      assert.ok(low>.0105);
+      assert.ok(low>.0105,id+' finger at '+low+' during frame '+i);
       if(sip){
         assert.ok(tip.length()>.012 && tip.y<.063);
         if(last)assert.ok(tip.distanceTo(last)<.001);

@@ -194,6 +194,10 @@ export function fitDrink(rig,pose,vessel,{time,seed=.5,lift=0,tilt=0,swallow=0,s
       port.lerp(startPoint,1-smooth(phase/.215));
       desired.lerp(port,1-across);
       desired.y=startPoint.y+smooth((phase-.122)/.438)*(table.y+.125*s-startPoint.y)+across*(settle-table.y-.125*s);
+      // A wrist starting over the keyboard is already at table height.
+      // Lift the fingertips before sweeping sideways across the keys.
+      const above=smooth((startPoint.y-table.y)*scale/.062);
+      desired.y+=.044*above*smooth(phase/.143)*(1-smooth((phase-.143)/.37))/scale;
       wrist=qslerp(restHand.q,wrist,smooth(phase/.735));
     }
     pole.lerp(new Vector3(sign*.937,-.251+.515*across,-1+.738*across),1-lift);
