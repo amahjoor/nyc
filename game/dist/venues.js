@@ -19,7 +19,8 @@ export function venue(r){
   const {seed,place,width,half,depth}=r,live=place.kind==='theatre';
   const i=(seed>>>4)%3,side=seed&1?1:-1;
   const [feature,accent,wall,floor,wood]=(live?stages:velvet)[i];
-  const featureDepth=live && depth>6.7?1.885:live && depth>=5.15?1.205:.386;
+  const recital=live && depth>=9.04 && width>=5.21;
+  const featureDepth=recital?.84:live && depth>6.7?1.885:live && depth>=5.15?1.205:.386;
   const upstage=depth-featureDepth-.05;
   const start=1.578;
   const length=Math.min([2.096,2.484,2.798][(seed>>>9)%3],upstage-start-.253);
@@ -27,7 +28,7 @@ export function venue(r){
   const title=placeName(place);
   const f=r.finish={title,feature,accent,wood,metal:accent,second:wall,ink:'#ffebc9',
     line:'',zones:[],floor:live?'wood':'carpet',venue:live?'theatre':'cinema',
-    side,sheet:playbillSheet,show:(seed>>>6)%4,frames:[]};
+    side,recital,sheet:playbillSheet,show:(seed>>>6)%4,frames:[]};
   r.light={power:live?47:39,color:live?0xffdcaa:0xffe6c3,track:true,height:2.881,ceiling:'#28272c'};
   const office=salesDesk(r,side*(half-1.243),start+length*.5,[-side,0],length,.723,wood);
   Object.assign(office.more,{trim:accent,top:'#b89b76',tickets:true});
@@ -40,9 +41,19 @@ export function venue(r){
   displayUnit(r,live?'programmes':'popcorn',-side*(half-.448),start+run*.5,[side,0],run,.723,
     live?1.245:1.829,wood);
 
+  // A floor-level pit leaves the stage and both side exits clear.
+  // The player's left hand is always upstage, even on mirrored lots.
+  if(recital){
+    const dir=r.right,b=upstage-.94;
+    displayUnit(r,'grandPiano',dir*.355,b,[-dir,0],1.382,1.82,1.272,'#161316');
+    r.seat(-dir*.983,b,dir,0,0,'#38272a',.416,.608,.458,'chair');
+    r.things.at(-1).shape='pianoBench';
+    r.seats.at(-1).recital=true;
+  }
+
   // Keep a passable middle aisle and space between each seat and the
   // back in front of it. The last metre or two stay clear of the stage.
-  const first=start+length+.947,end=upstage-(live?1.112:1.699);
+  const first=start+length+.947,end=upstage-(recital?2.755:live?1.112:1.699);
   const gap=i===2?1.551:1.356;
   const rows=Math.min(3,1+Math.floor((end-first)/gap));
   const pitch=i===0?.745:i===1?.893:.827;

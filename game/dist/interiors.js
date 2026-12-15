@@ -555,6 +555,7 @@ export function buildRoom(room, y = 0, { streetView = false, furnishings = null 
     lamp.position.set(lx, y + CEILING - .5, lz); group.add(lamp);
   }
   const furniture=details.mesh(windowMask);
+  if(details.recital)group.userData.recital=details.recital;
   if(details.giftAt)group.userData.giftAt=details.giftAt;
   if(furniture)group.add(furniture);
   if(details.caseReady)group.userData.caseReady=details.caseReady;

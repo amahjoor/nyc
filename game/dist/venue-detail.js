@@ -1,3 +1,4 @@
+import {pianoBench,grandPiano} from './piano-detail.js';
 import {fixtureFrame} from './room-model.js';
 
 const brass=0xc29654,dark=0x1d191e,bulb=0xffd888,red=0xb23622;
@@ -40,7 +41,7 @@ function proscenium(m,f,t,h){
       box(u,d/2,.129,.041,.054,.118,dark,5);
       box(u,d/2+.023,.109,.009,.024,.137,bulb,7);
     }
-    if(d>1.092){
+    if(d>.76){
       const x=w*.266;
       f.lathe(x,.037,[[.306,.165],[.344,.136],[.369,.041],[.396,.017],[1.689,.013]],dark,5,14);
       rod([x,.033,1.683],[x-.228,.15,1.754],.017,brass);
@@ -179,13 +180,15 @@ function ticketBooth(f,gl,t,h){
   lightbox(f,0,v+.084,2.148,Math.min(w-.26,1.559),.357,8,h.metal);
 }
 
-export function venueFixture(m,t,h,crystal){
+export function venueFixture(m,t,h,crystal,turns){
   const f=fixtureFrame(m,t);
   switch(t.shape){
     case 'serviceDesk':
       // Leave the till and the counter itself in their normal draws.
       ticketBooth(f,fixtureFrame(crystal,t),t,h);
       return false;
+    case 'pianoBench':pianoBench(f);break;
+    case 'grandPiano':grandPiano(m,f,turns);break;
     case 'programmes':programme(f,t,h);break;
     case 'popcorn':concessions(f,fixtureFrame(crystal,t),t,h);break;
     case 'stage':case 'screenWall':proscenium(m,f,t,h);break;

@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {ShaderLib} from '../dist/vendor/three.module.min.js';
 import {planRoom,buildRoom} from '../dist/interiors.js';
+import {populateShop} from '../dist/shop-life.js';
+import {keyX,note,TRAVEL,KEY_TOP} from '../dist/piano-keys.js';
 import {roomLocal} from '../dist/room.js';
 import {shopAisle} from '../dist/room-walk.js';
 import {fittingSheets,playbillSheet,sheetOffset} from '../dist/service-art.js';
@@ -21,8 +23,16 @@ test('film and theatre seats face the house with space to pass up the aisle',()=
     assert.ok(stage && r.seats.length>=4);
     assert.ok(r.things.some(t=>t.shape===(cinema?'popcorn':'programmes')));
     const aisle=shopAisle({plan:r});
-    assert.ok(aisle.route({a:0,b:.53},{a:0,b:stage.b-stage.d*.5-.556}));
+    const pit=r.things.find(t=>t.shape==='grandPiano');
+    if(!cinema)assert.ok(pit);
+    const front=pit || stage;
+    assert.ok(aisle.route({a:0,b:.53},{a:0,b:front.b-front.d*.5-.556}));
     for(const s of r.seats){
+      if(s.recital){
+        assert.equal(s.da,tx);
+        assert.ok(aisle.route({a:0,b:.7},{a:s.a,b:s.b-.731}));
+        continue;
+      }
       assert.equal(s.db,1);
       assert.ok(s.fixture && s.fixture.b<stage.b);
       const gap={a:s.a,b:s.b+.614};
@@ -33,6 +43,46 @@ test('film and theatre seats face the house with space to pass up the aisle',()=
       assert.equal(p.tile<4,cinema);
     }
   }
+});
+
+test('the resident performer presses the right two keys and releases them on standing up',()=>{
+  for(const tx of [1,-1]){
+    const plan=show('theatre',4,tx),floor=6.37;
+    const group=buildRoom(plan,floor,{streetView:true});
+    const view={plan,group,floor,actors:[],occupied:new Set()};
+    populateShop(view);
+    const {recital,turnFixtures}=group.userData;
+    const actor=recital.performer,t=plan.things.find(t=>t.shape==='grandPiano');
+    assert.ok(actor.sitting && view.occupied.has(actor.spot));
+    assert.ok(view.occupied.size<plan.seats.length);
+    const position=group.getObjectByName('Joinery, furniture and merchandise').geometry.attributes.position;
+    const base=position.array.slice();
+    turnFixtures(.091);
+    const time=actor.piano.playhead.time;
+    assert.equal(time,.091);
+    const keys=[note(time,true),note(time,false)];
+    const moved=[0,0];
+    for(let j=0;j<position.count;j++){
+      const y=base[j*3+1];
+      if(position.getY(j)===y)continue;
+      const {b}=roomLocal(plan,position.getX(j),position.getZ(j));
+      const index=keys.findIndex(k=>Math.abs(b-t.b-keyX(k.key))<.0115);
+      assert.notEqual(index,-1);
+      assert.ok(Math.abs(y-position.getY(j)-TRAVEL*keys[index].down)<.00001);
+      assert.ok(Math.abs(y-floor-KEY_TOP)<.029);
+      moved[index]++;
+    }
+    assert.deepEqual(moved,[8,8]);
+    assert.equal(position.updateRanges.length,1);
+    actor.sitting=false;
+    turnFixtures(.03);
+    assert.deepEqual(position.array,base);
+    const version=position.version;
+    turnFixtures(.24);
+    assert.equal(position.version,version);
+    group.userData.dispose();
+  }
+  assert.ok(!show('theatre',2,1,5.44,6.45).finish.recital);
 });
 
 test('projection stays on the silver screen at the floor offset, including in reflected storefronts',()=>{

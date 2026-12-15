@@ -1,3 +1,4 @@
+import {KEY_TOP,TOUCH} from './piano-keys.js';
 import {pickupBook} from './book-motion.js';
 import { crossesFixture, DOOR, roomLocal, roomPoint, roomUnderFire, walkRoom } from './room.js';
 import { stepImpulse } from './character-physics.js';
@@ -61,7 +62,7 @@ export function populateShop(view, tones) {
     const [x, z] = roomPoint(room, spot.a, spot.b);
     const [fx,fz] = roomPoint(room,spot.a+spot.da,spot.b+spot.db);
     const staff = (room.staff.includes(spot) && spot.role!=='dj') || spot.fixture?.manicure==='artist';
-    const look = dress(spot.treadmill ? 'athletic' : staff ? 'staff' : room.finish?.night?'evening':'casual',
+    const look = dress(spot.treadmill ? 'athletic' : staff ? 'staff' : spot.recital || room.finish?.night?'evening':'casual',
       random, tones?.(x, z),room.finish?.night ? .84 : .3);
     look.kit &= KIT.longHair | KIT.shortSleeves | KIT.woman | (spot.treadmill ? KIT.shorts : 0);
     if(staff)dressStaff(look,room,spot.role);
@@ -117,6 +118,18 @@ export function populateShop(view, tones) {
       }
     }
   }
+  if(room.finish?.recital){
+    const seat=room.seats.find(s=>s.recital),t=room.things.find(t=>t.shape==='grandPiano');
+    if(seat && t){
+      const clock=view.group?.userData?.recital || {playhead:{time:0}};
+      const actor=person(seat,true);
+      const a=t.a+t.face[0]*TOUCH;
+      const [x,z]=roomPoint(room,a,t.b),[ux,uz]=roomPoint(room,a,t.b+1);
+      actor.piano={x,z,y:view.floor+KEY_TOP,dx:ux-x,dz:uz-z,playhead:clock.playhead};
+      clock.performer=actor;
+      view.occupied.add(seat);
+    }
+  }
   const study=room.seats.filter(s=>s.reading);
   if(study.length){
     const first=Math.floor(random()*study.length);
@@ -131,7 +144,7 @@ export function populateShop(view, tones) {
     }
   }
   for (const seat of room.seats) {
-    if(seat.reading || seat.station || seat.fixture?.spa)continue;
+    if(seat.recital || seat.reading || seat.station || seat.fixture?.spa)continue;
     // Leave at least one place for the player.
     if (!['restaurant','barber','shoes'].includes(mode) && random() < .42 && view.occupied.size < room.seats.length - 1) {
       view.occupied.add(seat); person(seat, true);

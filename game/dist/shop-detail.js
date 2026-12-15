@@ -1,3 +1,4 @@
+import {pianoClock} from './piano-keys.js';
 import {venueFixture,venueDetails} from './venue-detail.js';
 import {projection} from './matinee.js';
 import {cabinetFixture} from './cabinet-display.js';
@@ -359,7 +360,7 @@ export function shopDetails(room,y) {
     // original plan remains the source of truth for interactions.
     draw(t) {
       if(fitted.has(t))return false;
-      if(room.finish?.venue && venueFixture(model,t,room.finish,crystal))return true;
+      if(room.finish?.venue && venueFixture(model,t,room.finish,crystal,turns))return true;
       if(room.finish?.cabinet && cabinetFixture(model,t,room.finish,crystal))return true;
       if(room.finish?.showroom && showroomFixture(model,t,room))return true;
       if(room.finish?.department==='pets' && petFixture(model,t,room.finish,crystal,turns))return true;
@@ -465,7 +466,10 @@ export function fitDetails(detail,stock,room,y,mask){
   if(caseSlots.length)detail.caseReady=fillCase(furniture,room,y,caseSlots,mask);
   if(servings.length)detail.bySlice=caseOrders(room,y,servings,furniture);
   if(turns.length){
-    if(room.finish?.department)detail.spin=displayMotion(room,turns,furniture);
+    if(room.finish?.recital){
+      detail.recital=pianoClock(furniture,turns[0]);
+      detail.spin=detail.recital.step;
+    }else if(room.finish?.department)detail.spin=displayMotion(room,turns,furniture);
     else if(room.finish?.care)detail.spin=laundryMotion(room,y,turns,furniture);
     else detail.spin=turnFixtures(room,turns,furniture);
   }

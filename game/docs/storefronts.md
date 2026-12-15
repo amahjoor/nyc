@@ -115,6 +115,6 @@ For each eligible trade the survey plans up to 32 real addresses at even interva
 | 100 | tailor | 60 | 60 | tailor | 32 | 6 | 3 |
 | 101 | travel | 59 | 59 | waiting | 32 | 8 | 15 |
 | 102 | art | 56 | 56 | gifts | 32 | 6 | 3 |
-| 103 | theatre | 54 | 54 | cinema | 32 | 16 | 3 |
+| 103 | theatre | 54 | 54 | cinema | 32 | 16 | 4 |
 | 104 | courthouse | 38 | 38 | lobby | 32 | 4 | 2 |
 | 105 | bags | 33 | 33 | clothes | 32 | 2 | 12 |
