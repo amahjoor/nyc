@@ -58,7 +58,8 @@ export function populateShop(view, tones) {
   view.menu=menuFor(room.place);
   view.displays=mode?[]:shopDisplays(room);
   let servings=foodService?view.menu.map(item=>servingFor(item,true)).filter(Boolean):[];
-  if(mode==='bar')servings=servings.filter(key=>key==='mug'||key.startsWith('drink-'));
+  const bakery=room.finish?.bakery;
+  if(mode==='bar'||bakery)servings=servings.filter(key=>key==='mug'||key.startsWith('drink-'));
   if(room.finish?.cafe){
     const house=servingFor(room.finish.signature,true);
     const others=servings.filter(key=>key!==house && (key==='mug' || key.startsWith('drink-')));
@@ -164,8 +165,10 @@ export function populateShop(view, tones) {
       }
       view.occupied.add(seat);
       const actor=person(seat,true);
-      if((mode==='bar'||mode==='cafe') && actor.carry){
+      if((mode==='bar'||mode==='cafe'||bakery) && actor.carry){
         const table=tableForSeat(room,seat);
+        // The high stools face the dipping cabinet, with no clear cup rest.
+        if(bakery && !table?.cafeSet){actor.carry=null;continue;}
         actor.diningTable=table;
         if(table)actor.tableGlass=guestGlass(view,glassPlace(view,table,seat,{reservePlate:false,clearAfter:false}));
       }

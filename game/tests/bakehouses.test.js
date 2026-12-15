@@ -1,8 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {seatedCheck} from '../dist/seated-phone.js';
+import {populateShop} from '../dist/shop-life.js';
+import {roomLocal,roomPoint} from '../dist/room.js';
 import {planRoom,buildRoom} from '../dist/interiors.js';
 import {legacyDish,menuFor} from '../dist/menu.js';
-import {drinkStyle} from '../dist/food-catalog.js';
+import {drinkStyle,servingFor} from '../dist/food-catalog.js';
 import {pastryTrays} from '../dist/pastry-case.js';
 import {stationOf,plateUp,clearPlate} from '../dist/kitchen-line.js';
 import {shutIn} from '../dist/service-way.js';
@@ -96,4 +99,44 @@ test('both directions of the serving case and every type of shelf build finite i
       assert.ok(vertices>800,name);
     }finally{group.userData.dispose();}
   }
+});
+
+test('bakeries and ice cream parlours leave a cup within reach and both hands free for a phone',()=>{
+  const orders=new Set(),checked=new Set(),pairs=new Set();
+  for(const [kind,name,style] of examples)for(let i=0;i<24;i++){
+    const x=i*7.77,z=-67.38*Math.sin(i),tx=i%2?1:-1,skew=.505*Math.sin(1.71*i);
+    const place={kind,name,x,z,id:'test/'+kind+i};
+    const width=[5,6.8,7.4,9][i%4];
+    const plan=planRoom({place,x,z,tx,tz:0,nx:0,nz:1,width,skew});
+    const view={plan,actors:[],floor:3.7,occupied:new Set()};
+    populateShop(view);
+    const served=new Map();
+    for(const a of view.actors){
+      if(!a.sitting)continue;
+      const t=a.diningTable,cup=a.tableGlass;
+      if(!t){assert.equal(a.carry,null);continue;}
+      assert.ok(t.cafeSet && cup);
+      assert.ok(a.carry==='mug'||a.carry.startsWith('drink-'));
+      assert.ok(view.menu.some(item=>servingFor(item,true)===a.carry));
+      orders.add(a.carry);
+      const reach=Math.hypot(a.x-cup.x,a.z-cup.z);
+      assert.ok(reach>.37 && reach<.68);
+      assert.equal(cup.y,view.floor+t.h);
+      const {a:u,b:v}=roomLocal(plan,cup.x,cup.z);
+      assert.ok(t.w*.5-Math.abs(u-t.a)>.085 && t.d*.5-Math.abs(v-t.b)>.085);
+      for(const [du,dv,r] of [[.172,.084,.083],[.045,.041,.031],[.045,.127,.031]]){
+        const [x,z]=roomPoint(plan,t.a+du,t.b+dv);
+        assert.ok(Math.hypot(x-cup.x,z-cup.z)>r+.081);
+      }
+      if(served.has(t)){
+        const other=served.get(t);
+        assert.ok(Math.hypot(cup.x-other.x,cup.z-other.z)>.18);
+        pairs.add(style);
+      }
+      served.set(t,cup);
+      if(seatedCheck(a,a.look,2*cup.interval-cup.offset+cup.duration+1.52))checked.add(style);
+    }
+  }
+  for(const id of ['mug','drink-cappuccino','drink-espresso','drink-shake','drink-egg-cream'])assert.ok(orders.has(id),id);
+  for(const [,,style] of examples)assert.ok(pairs.has(style)&&checked.has(style),style);
 });

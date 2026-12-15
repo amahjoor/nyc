@@ -68,6 +68,9 @@ export function glassPlace(view,table,seat,{reservePlate=true,clearAfter=true}={
       [Math.sign(seat.b-b)||1,0]:[0,Math.sign(a-seat.a)||1];
     return {...table,a,b,y:(table.y||0)+table.h,face,temporary:true};
   };
+  // Bakery tables keep the napkin holder and sugar jars on the
+  // positive side. Give each guest the near corner of the clear half.
+  if(table.cafeSet && !reservePlate && !clearAfter)return spot(-.146,.152*Math.sign(seat.b-table.b));
   if(table.bar){
     // Where the tap tower pushes a plate down the rail, slide the
     // glass along the guest's side of the taps, within an arm's reach.
