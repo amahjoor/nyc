@@ -10,7 +10,7 @@ import * as THREE from './vendor/three.module.min.js';
 import { servingFor } from './food-catalog.js';
 import { menuFor } from './menu.js';
 import { KIND, wallFinder } from './places.js';
-import { cafeChair,cafeTable,cafeBox,cafeSurface,marbleHeight,cupPlace } from './cafe-furniture.js';
+import { cafeChair,cafeTable,cafeBox,cafeSurface,patioCup } from './cafe-furniture.js';
 import { patioBreeze } from './patio-garden.js';
 import { propId } from './street-objects.js';
 import { propInstance } from './prop-instance.js';
@@ -176,15 +176,12 @@ export function atTable(guest,now,dt,cars,leave){
       if((guest.carry==='cup' || guest.carry==='mug' || guest.carry?.startsWith('drink-')) &&
           !table.moving && !seat.moving){
         if(!seat.cup || seat.topX!==table.x || seat.topZ!==table.z || seat.topY!==table.y || seat.topAngle!==table.heading){
-          const angle=seat.originalHeading+(table.heading-table.originalHeading);
+          const place=patioCup(seat);
           const cup=coffeeVessel(guest.carry);
           // Turn the loop towards the guest’s right shoulder, clear of
           // the sugar dispenser. The straw also starts toward the guest.
-          const heading=angle+(cup?.handle?2.263:cup?.straw?Math.PI/2:cup?.sideDish?2.65:0);
-          const {along,across}=cupPlace;
-          seat.cup=drinkAtSeat({x:table.x-along*Math.sin(angle)-across*Math.cos(angle),
-            y:table.y+marbleHeight,z:table.z-along*Math.cos(angle)+across*Math.sin(angle),heading,
-            patio:true,contact:0});
+          place.heading+=cup?.handle?2.263:cup?.straw?Math.PI/2:cup?.sideDish?2.65:0;
+          seat.cup=drinkAtSeat(place);
           seat.cup.street={x:table.x+3*seat.nx,z:table.z+3*seat.nz};
           seat.topX=table.x;seat.topY=table.y;seat.topZ=table.z;seat.topAngle=table.heading;
         }
@@ -301,7 +298,8 @@ export function createDiningMesh({scene=null,heightAt=()=>0,capacity=4000,physic
     let dirty=false;
     for(const seat of seats){
       const mark=seat.cup,i=seat.shadeIndex;
-      const contact=mark?.contact||0;
+      // A negative radius mirrors a carried cup across the centre line.
+      const contact=(mark?.contact||0)*(mark?.takeaway?-1:1);
       if(shades.array[i]!==contact){shades.array[i]=contact;dirty=true;}
       if(mark)mark.contact=0;
     }

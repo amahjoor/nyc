@@ -326,6 +326,10 @@ test('a cup grounds only its own place as rows turn a corner, lift and empty',()
   cafes.placeShadows();
   assert.equal(shades.version,version+1);
   assert.equal(shades.array[cafes.seats[0].shadeIndex],.0625);
+  // A passerby places a takeaway on the other side of the centre line.
+  cafes.seats[0].cup={takeaway:true,contact:.03125};
+  cafes.placeShadows();
+  assert.equal(shades.array[cafes.seats[0].shadeIndex],-.03125);
   assert.equal(shades.array[cafes.seats[1].shadeIndex],0);
   assert.equal(shades.getX(1)+shades.getY(1),0);
   cafes.placeShadows();

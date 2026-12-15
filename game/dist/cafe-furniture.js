@@ -51,6 +51,16 @@ export const marbleHeight=.763;
 // Offset the cups diagonally so the space above the near rim stays
 // clear for a phone, even on the smaller side of a two-top.
 export const cupPlace={along:.022,across:.081};
+
+// A takeaway stays on the left, a served drink goes on the right.
+// Keep the mark anchored to the top as the table moves or streams in.
+export function patioCup(seat,left=false){
+  const {table}=seat;
+  const heading=(seat.originalHeading??seat.heading)+(table.heading??0)-(table.originalHeading??0);
+  const {along,across}=cupPlace,side=left?across:-across;
+  return {x:table.x-along*sin(heading)+side*cos(heading),y:table.y+marbleHeight,
+    z:table.z-along*cos(heading)-side*sin(heading),heading,patio:true,contact:0};
+}
 // Leave space between the dispenser and the wrist reaching over a cup.
 export const sugarPlace=[-.036,-.25],votivePlace=[-.128,-.226];
 export function cafeTable(){
@@ -112,7 +122,8 @@ export function cafeBox(){
 }
 
 // Chairs use the instance accent for their weave. On a table the same
-// channels give the radii of the two contacts on the marble.
+// channels give the two cup radii. A negative value mirrors the spot
+// for a left-handed carry without using another instance attribute.
 export function cafeSurface(){
   const m=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.74,side:THREE.DoubleSide});
   m.name='Sidewalk café furniture';
@@ -159,8 +170,9 @@ export function cafeSurface(){
       if(id>3.5 && id<4.5){
         float v=q.x*48.+sin(q.z*28.+cos(51.*q.x))*.43+2.5*sin(8.*q.z+q.x*13.);
         diffuseColor.rgb*=.92+.083*sin(v*.71)-.14*smoothstep(.87,1.,cos(v));
-        vec2 cup=vec2(${cupPlace.along},-${cupPlace.across});
-        float contact=max(tableContact(q.xz+cup,vAccent.r),tableContact(q.xz-cup,vAccent.g));
+        vec2 side=-${cupPlace.across}*sign(vAccent.rg);
+        float contact=max(tableContact(q.xz+vec2(${cupPlace.along},side.x),abs(vAccent.r)),
+                          tableContact(q.xz-vec2(${cupPlace.along},side.y),abs(vAccent.g)));
         contact=max(contact,tableContact(q.xz-vec2(${sugarPlace.join(',')}),.04));
         contact=max(contact,tableContact(q.xz-vec2(${votivePlace.join(',')}),.039));
         vec2 linen=abs(q.xz*(q.x<0.?-1.:1.)-vec2(.128,.133)) - vec2(.067,.035);
