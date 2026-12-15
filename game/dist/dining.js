@@ -10,7 +10,7 @@ import * as THREE from './vendor/three.module.min.js';
 import { servingFor } from './food-catalog.js';
 import { menuFor } from './menu.js';
 import { KIND, wallFinder } from './places.js';
-import { cafeChair,cafeTable,cafeBox,cafeSurface,marbleHeight } from './cafe-furniture.js';
+import { cafeChair,cafeTable,cafeBox,cafeSurface,marbleHeight,cupPlace } from './cafe-furniture.js';
 import { propId } from './street-objects.js';
 import { propInstance } from './prop-instance.js';
 import { drinkAtSeat } from './service-timing.js';
@@ -172,8 +172,10 @@ export function atTable(guest,now,dt,cars,leave){
         if(!seat.cup || seat.topX!==table.x || seat.topZ!==table.z || seat.topY!==table.y || seat.topAngle!==table.heading){
           const {heading}=seat;
           const angle=seat.originalHeading+(table.heading-table.originalHeading);
-          seat.cup=drinkAtSeat({x:table.x-.18*Math.sin(angle)-.028*Math.cos(angle),
-            y:table.y+marbleHeight,z:table.z-.18*Math.cos(angle)+.028*Math.sin(angle),heading});
+          const {along,across}=cupPlace;
+          seat.cup=drinkAtSeat({x:table.x-along*Math.sin(angle)-across*Math.cos(angle),
+            y:table.y+marbleHeight,z:table.z-along*Math.cos(angle)+across*Math.sin(angle),heading,
+            patio:true,contact:0});
           seat.cup.street={x:table.x+3*seat.nx,z:table.z+3*seat.nz};
           seat.topX=table.x;seat.topY=table.y;seat.topZ=table.z;seat.topAngle=table.heading;
         }
@@ -274,11 +276,26 @@ export function createDiningMesh({scene=null,heightAt=()=>0,capacity=4000,physic
       };
       bodies.push(body);
     }
-    item.geometry.attributes.accent.setXYZ(item.count++,colour.r,colour.g,colour.b);
+    if(item===tops)item.geometry.attributes.accent.setXYZ(item.count++,0,0,0);
+    else item.geometry.attributes.accent.setXYZ(item.count++,colour.r,colour.g,colour.b);
+  }
+  // Use only marks that were actually submitted with this frame's
+  // guests. A vacated seat or a lifted cup leaves no spot behind.
+  const shades=tops.geometry.attributes.accent;
+  shades.setUsage(THREE.DynamicDrawUsage);
+  function placeShadows(){
+    let dirty=false;
+    for(const seat of seats){
+      const mark=seat.cup,i=seat.shadeIndex;
+      const contact=mark?.contact||0;
+      if(shades.array[i]!==contact){shades.array[i]=contact;dirty=true;}
+      if(mark)mark.contact=0;
+    }
+    if(dirty)shades.needsUpdate=true;
   }
   let drawn=0;
   return {
-    mesh,contacts,seats,atTable,
+    mesh,contacts,seats,atTable,placeShadows,
     get parts(){return drawn;},
     update(rows){
       let whole=0;
@@ -303,7 +320,8 @@ export function createDiningMesh({scene=null,heightAt=()=>0,capacity=4000,physic
           // Stagger the orders on facing chairs. Reloading the block
           // or looking away and back keeps every order on its own seat.
           const drink=drinks[(Math.floor(seed/3)+n+Math.floor(n/4))%drinks.length];
-          Object.assign(seat,{table:places[n++>>1],nx,nz,drink,venue:row.tenant?.kind});
+          const shadeIndex=(seats.length>>1)*3+(Math.sin(seat.heading-angle)>0?0:1);
+          Object.assign(seat,{table:places[n++>>1],nx,nz,drink,venue:row.tenant?.kind,shadeIndex});
           put(chairs,seat.x,seat.z,seat.heading,seat);
           seats.push(seat);
         }

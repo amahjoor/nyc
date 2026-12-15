@@ -4303,6 +4303,7 @@ function frame(now) {
       figures?.look(camera,sim.player.armed ? GUN.range+5 : 0,hiddenByBlock,renderer.domElement?.height);
     }
     crowd.update(paused||mapOpen||traveling?0:dt,{replica:Boolean(onlineCity?.replica),walks:streetscape?.walks()||noStreetFurniture,focus:lit,forward:[ahead.x/flat,ahead.z/flat],hours:gfx.hours,rain:gfx.state.rain,weekday,time:sim.elapsed,junctions:sim.junctions,cars:sim.cars,player:sim.player,playerContacts:!sim.busPassenger,officers:sim.police.officers.concat(sim.police.downOfficers),enclosedSubway:subwayVisit?.enclosed && !aerialView && !cityView,localStreets:streetHidden&&!onlineCity});
+    diningMesh?.placeShadows();
     for(const bump of crowd.bumps)audio.bump(bump.person,bump.pace,sim.elapsed);
     if(crowd.disarmed)sim.loseGrip();
     for(const car of crowd.boarded)sim.reseatDriver(car);

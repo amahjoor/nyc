@@ -47,6 +47,7 @@ export function cafeChair(h){
 }
 
 export const marbleHeight=.763;
+export const cupPlace={along:.18,across:.028};
 export function cafeTable(){
   const m=builder(),{turn,rod,box}=m;
   // Cast pedestal and low feet between the knees of opposite diners.
@@ -143,8 +144,8 @@ export function cafeBox(){
   return m.geometry();
 }
 
-// Instance colour is the second colour of the weave. Leave brass,
-// varnished wood and the tableware independent of the café's palette.
+// Chairs use the instance accent for their weave. On a table the same
+// channels give the radii of the two contacts on the marble.
 export function cafeSurface(){
   const m=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.74,side:THREE.DoubleSide});
   m.name='Sidewalk café furniture';
@@ -161,6 +162,11 @@ export function cafeSurface(){
       varying vec4 vCafe; varying vec3 vAccent;
       uniform sampler2D uCitySurface;
       uniform bool uCitySurfaceReady;
+      float tableContact(vec2 delta,float radius){
+        float d=length(delta)-radius;
+        return smoothstep(0.,.027,radius)*(.55*(1.-smoothstep(-.013,.011,d))+
+          .31*(1.-smoothstep(-.02,.056,d)));
+      }
       `+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
       vec3 q=vCafe.xyz;
       float id=vCafe.w;
@@ -185,6 +191,13 @@ export function cafeSurface(){
       if(id>3.5 && id<4.5){
         float v=q.x*48.+sin(q.z*28.+cos(51.*q.x))*.43+2.5*sin(8.*q.z+q.x*13.);
         diffuseColor.rgb*=.92+.083*sin(v*.71)-.14*smoothstep(.87,1.,cos(v));
+        vec2 cup=vec2(${cupPlace.along},-${cupPlace.across});
+        float contact=max(tableContact(q.xz+cup,vAccent.r),tableContact(q.xz-cup,vAccent.g));
+        contact=max(contact,tableContact(q.xz-vec2(.022,-.215),.04));
+        contact=max(contact,tableContact(q.xz-vec2(-.083,-.219),.039));
+        vec2 linen=abs(q.xz*(q.x<0.?-1.:1.)-vec2(.128,.133)) - vec2(.067,.035);
+        contact=max(contact,.52*(1.-smoothstep(0.,.022,length(max(linen,vec2(0.))))));
+        diffuseColor.rgb*=1.-contact*smoothstep(.752,.762,q.y);
         cafeGloss=.49;
       }
       if(id>4.5 && id<5.5){

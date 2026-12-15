@@ -655,6 +655,10 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
       }
       if(placed){
         const side=placed.saucer || placed.sideDish;
+        if(mark.patio){
+          const radius=side?.066:placed.bottle?placed.body:placed.radius*.81;
+          mark.contact=Math.fround(side || !drinking?radius:radius*Math.max(0,1-4.1*drinking.lift));
+        }
         if(!drinking || side){
           const batch=side?(drinking?'rest-':'set-')+carry:carry;
           props.add(batch,point.set(mark.x,mark.y+placed.height*placed.grip,mark.z),mark.heading);

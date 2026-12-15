@@ -249,3 +249,38 @@ test('sidewalk guests get the same drinks as inside, with room for both saucers 
   assert.ok(served.size>33);
   cafes.dispose();
 });
+
+test('a cup grounds only its own place as rows turn a corner, lift and empty',()=>{
+  const cafes=createDiningMesh(),left=.031,right=.065;
+  cafes.update([smallRow,{...smallRow,x:3,z:7,tx:0,tz:1,nx:1,nz:0}]);
+  const tops=cafes.mesh.getObjectByName('Café tables');
+  const shades=tops.geometry.attributes.accent;
+  function fill(){
+    for(const seat of cafes.seats){
+      const guest={seat,sitting:true,carry:'drink-latte'};
+      cafes.atTable(guest,0,.02,[],()=>{});
+      const {x,z}=guest.tableGlass;
+      const table=seat.table;
+      const u=(x-table.x)*Math.cos(table.heading)-(z-table.z)*Math.sin(table.heading);
+      guest.tableGlass.contact=Math.fround(u<0?left:right);
+    }
+    cafes.placeShadows();
+  }
+  fill();
+  const version=shades.version;
+  fill();
+  assert.equal(shades.version,version,'a still table needs no new instance buffer');
+  for(let i=0;i<2;i++){
+    assert.equal(shades.getX(i),Math.fround(left));
+    assert.equal(shades.getY(i),Math.fround(right));
+  }
+  cafes.seats[0].cup.contact=.0625;
+  cafes.placeShadows();
+  assert.equal(shades.version,version+1);
+  assert.equal(shades.array[cafes.seats[0].shadeIndex],.0625);
+  assert.equal(shades.array[cafes.seats[1].shadeIndex],0);
+  assert.equal(shades.getX(1)+shades.getY(1),0);
+  cafes.placeShadows();
+  assert.equal(shades.getX(0)+shades.getY(0),0);
+  cafes.dispose();
+});
