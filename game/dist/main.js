@@ -4138,6 +4138,10 @@ function frame(now) {
   // around the old player while terrain is still loading would discard it.
   // Continue rendering and downloads; resume selection after arrival/rollback.
   // How high the view is above the ground under it, and whether that is too high to see a street's furniture (aloft.js).
+  const streetHidden=Boolean(subwayVisit?.enclosed && !viewOverride && !aerialView && !cityView && !traveling);
+  // Keep loading roads, buildings, terrain and stair openings. Resume the
+  // street businesses before arrival, then fill the kerb just before dwell.
+  const tunnelTime=streetHidden && !onlineCity && subwayVisit.inTunnel ? subwayVisit.journey.remaining : 0;
   const playerAltitude=(sim.player.y||0)-groundHeight(sim.player.x,sim.player.z);
   viewHeight=Math.max(0,camera.position.y-groundHeight(camera.position.x,camera.position.z),playerAltitude);
   aloft=started&&!cityView&&!switchShot.active&&aboveTheStreet(viewHeight,aloft);
@@ -4184,7 +4188,7 @@ function frame(now) {
   gfx.update(dt,{underwater:Boolean(immersed),focus:lit,footprints,heightAt:terrainHeight,overview:(cityView&&!viewOverride)||aloft,paused:paused||mapOpen||Boolean(subwayVisit)||Boolean(busClockLocal)||hotelStays?.holdClock,height:viewHeight});
   // The streets under an aircraft are not driven on: they are fetched again when the view comes down.
   if(bootReady&&!traveling&&!aloft)refreshRoads();
-  if(bootReady&&started&&!traveling&&!cityView)refreshParkedCars();
+  if(bootReady&&started&&!traveling&&!cityView&&tunnelTime<=2)refreshParkedCars();
   camera.getWorldDirection(trafficAhead);
   audio.update(sim,elapsed,started&&!paused&&!traveling&&!cityView&&!mapOpen&&!switchShot.active,{
     reading:interaction?.reading,
@@ -4221,7 +4225,7 @@ function frame(now) {
   const vessel=sim.transport?.active;
   water.update(lit,{overview:cityView&&!viewOverride,swimmer:surfaceSwimmer,vessel:vessel?.spec.kind==='boat'?vessel:null});
   // Lamps and headlights are gathered before the frame that they light.
-  const streetVisible=(!overview||Boolean(viewOverride))&&!aloft;
+  const streetVisible=(!overview||Boolean(viewOverride))&&!aloft&&!streetHidden;
   const signSpill=world.timesSquare.update(lit,groundHeight,sim.streetObjects,streetVisible,gfx.state.lightsOn,gfx.elapsed);
   streetLife.update(lit,{lights:gfx.state.lightsOn,cars:sim.cars,overview:!streetVisible,
     rooms:storefronts?.rooms,player:sim.player,
@@ -4248,7 +4252,7 @@ function frame(now) {
   }
   carSmoke?.update(paused||traveling?0:dt,smoking,renderer.domElement?.height||720,sim?.player,camera.position);smoking.length=0;
   // Signals show what the simulation's traffic is obeying, on the same clock.
-  signs.group.visible=!cityView||Boolean(viewOverride);
+  signs.group.visible=!streetHidden&&(!cityView||Boolean(viewOverride));
   if(signs.group.visible)signs.update(sim.junctions,lit,sim.onlineClock??sim.elapsed,streetscape?.walks(),sim.paintedCrossings);
   // How much traffic, and whose cabs, follows the hour and the neighbourhood.
   // It joins the streets where the camera is not looking.
@@ -4265,7 +4269,7 @@ function frame(now) {
       camera.updateMatrixWorld();
       figures?.look(camera,sim.player.armed ? GUN.range+5 : 0,hiddenByBlock,renderer.domElement?.height);
     }
-    crowd.update(paused||mapOpen||traveling?0:dt,{replica:Boolean(onlineCity?.replica),walks:streetscape?.walks()||noStreetFurniture,focus:lit,forward:[ahead.x/flat,ahead.z/flat],hours:gfx.hours,rain:gfx.state.rain,weekday,time:sim.elapsed,junctions:sim.junctions,cars:sim.cars,player:sim.player,playerContacts:!sim.busPassenger,officers:sim.police.officers.concat(sim.police.downOfficers),enclosedSubway:subwayVisit?.enclosed && !aerialView && !cityView});
+    crowd.update(paused||mapOpen||traveling?0:dt,{replica:Boolean(onlineCity?.replica),walks:streetscape?.walks()||noStreetFurniture,focus:lit,forward:[ahead.x/flat,ahead.z/flat],hours:gfx.hours,rain:gfx.state.rain,weekday,time:sim.elapsed,junctions:sim.junctions,cars:sim.cars,player:sim.player,playerContacts:!sim.busPassenger,officers:sim.police.officers.concat(sim.police.downOfficers),enclosedSubway:subwayVisit?.enclosed && !aerialView && !cityView,localStreets:streetHidden&&!onlineCity});
     for(const bump of crowd.bumps)audio.bump(bump.person,bump.pace,sim.elapsed);
     if(crowd.disarmed)sim.loseGrip();
     for(const car of crowd.boarded)sim.reseatDriver(car);
@@ -4383,7 +4387,7 @@ function frame(now) {
   // or the streets around change, or the player has gone thirty metres.
   placeTimer-=dt;
   // From the air no shop front, shed or stand can be made out, and at an aircraft's speed they would be worked out afresh several times a second.
-  if(placeSource&&placeTimer<=0&&!aloft){
+  if(placeSource&&placeTimer<=0&&!aloft&&tunnelTime<=5){
     placeTimer=.4;placeSource.request(lit.x,lit.z,700);
     markDoors();
     const walks=streetscape?.walks()||noStreetFurniture;
@@ -4571,7 +4575,7 @@ function frame(now) {
   const enclosed=gfx.indoors && sim.doorway?.group && !seesStreet(sim.doorway,camera);
   // Keep the last furnished street ready. Do not stream a new block of
   // shops around a private hallway while its walls fill the frame.
-  if(!enclosed || !sim.doorway.privateRoom){
+  if(tunnelTime<=4 && (!enclosed || !sim.doorway.privateRoom)){
     storefronts?.update(fronts,lit,gfx.hours,Boolean(viewOverride)||started&&!cityView&&!aerialView,
       landscapeRevision+laneSurfaceRevision,work?.closureRevision,sim.player.mode==='walk'?sim.player:null);
   }
@@ -4582,7 +4586,7 @@ function frame(now) {
   // A red-light camera's flash: the frame blows out for a tenth of a second.
   const flashed=sim.cameraFlash&&sim.elapsed-sim.cameraFlash.at<.11;
   if(flashed!==cameraFlashing){cameraFlashing=flashed;$('world').style.filter=flashed?'brightness(2.2)':'';}
-  props.group.visible=crowd.mesh.visible;
+  props.group.visible=crowd.mesh.visible&&!streetHidden;
   if(props.group.visible&&!aloft)props.update(streetscape?.walks()||noStreetFurniture,lit,signs.poles,bikeRows);
   setVehicleLamps(gfx.state.lightsOn);
   const furnishedRooms=storefronts?.rooms;

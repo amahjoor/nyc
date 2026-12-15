@@ -1169,3 +1169,33 @@ test('a runner who reached the far pavement can keep walking without retracing a
     assert.ok(p.z<14 && !p.roadDetour && !p.landing && !p.queuePoint);
   }finally{crowd.dispose();}
 });
+
+test('underground travellers keep every pose while the hidden sidewalk shares steps offline', t => {
+  const crowd = createCrowd({ life: life(.08), range: 150, random: seeded(9) });
+  t.after(() => crowd.dispose());
+  const context = { walks: corner(), focus: { x: 0, z: 0 }, hours: 12, time: 0, cars: [], junctions: [] };
+  const step = () => { context.time += .02; crowd.update(.02, context); };
+  step();
+  const walker = crowd.people[0], age = walker.age;
+  const rider = { x: 1, y: -8, z: 0, subway: true, look: dress('casual', seeded(17)), clip: 'sit' };
+  const frames = [], positions = [];
+  crowd.setFigures({
+    group: new THREE.Group(), seconds: () => 1, end() {}, dispose() {},
+    begin: dt => frames.push(dt), add(member, x) { positions.push(x); return true; },
+  });
+  crowd.setExtras([{ ...rider, x: -25, subway: false }, rider]);
+  Object.assign(context, { localStreets: true, enclosedSubway: true });
+  for (let i = 0; i < 4; i++) {
+    rider.x += .5; step();
+    if (i < 3) assert.equal(walker.age, age);
+  }
+  assert.ok(Math.abs(walker.age - age - .08) < 1e-6);
+  assert.deepEqual(frames, [.02, .02, .02, .02]);
+  assert.deepEqual(positions, [1.5, 2, 2.5, 3]);
+  context.localStreets = false;
+  step();
+  assert.ok(Math.abs(walker.age - age - .10) < 1e-6);
+  context.enclosedSubway = false;
+  step();
+  assert.ok(positions.includes(-25));
+});

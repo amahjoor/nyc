@@ -247,6 +247,9 @@ export function createSubwayVisit(table,entrance,now,{$,interaction,sim,pay,exit
       return lower && (j.z>=JOIN || j.aboard || this.cabin && lift>.65);
     },
     get enclosed(){return this.belowStreet && (j.aboard || transfer?.walking || j.z>=HALL || (j.z-JOIN)*access.length/(HALL-JOIN)>2 || this.cabin && lift>.85);},
+    // A line can emerge midway to an open cut or an elevated station.
+    // Only skip furnishing intermediate blocks on wholly underground legs.
+    get inTunnel(){return Boolean(leg && j.aboard && !leg.from.open && !leg.to.open);},
     get section(){return transfer?.walking?'transfer':j.aboard?'car':j.z<JOIN?'entrance':j.z<HALL?'passage':'station';},
     ceiling(floor){
       if(j.aboard)return floor+2.6;

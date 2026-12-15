@@ -2599,6 +2599,58 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
       !person.grappled && !person.robbery && !person.roadDetour && ['walk','rest'].includes(person.state);
   }
 
+  let hiddenStreetTime = 0;
+
+  function beginCast(dt, player, rain) {
+    sinks[0].count = sinks[1].count = 0;
+    damage = 0; counterblow = null; disarm = false; scares = 0;
+    boarded.length = threats.length = struck.length = bumps.length = 0;
+    figures?.begin(dt, player, rain);
+  }
+
+  function finishCast(context, focus) {
+    // Whoever else is drawn with the crowd: sitting, standing, walking at their own pace, or in a movement they name.
+    for (const extra of extras) {
+      if(context.enclosedSubway && !extra.subway)continue;
+      if (figures) {
+        const walk = figures.seconds('walk');
+        const seat = extra.sitting && !extra.clip && extra.seat, weight = seat?.weight ?? 1;
+        const look = extra.look, clip = extra.clip || (seat ? seatClip(seat) : extra.sitting ? 'sit' : (extra.stride || 0) > .05 ? 'walk' : 'idle');
+        // A traveller's breathing mustn't spin through the clip as
+        // their train or bus covers hundreds of metres of street.
+        const time = extra.clip ? extra.time || 0 : clip === 'walk' ? (extra.phase || 0) / TAU * walk :
+          context.time + (extra.idlePhase ?? (extra.sitting ? (extra.x * 7.3 + extra.z * 3.1) % 1.6 : (extra.x + extra.z) % 2));
+        const height = seat ? extra.y + seatHeight(seat) * weight : extra.y;
+        if (figures.add(extra.member ?? figureOf(look), extra.x, height, extra.z, extra.heading || 0, look.height || 0, look, Math.hypot(extra.x - focus.x, extra.z - focus.z), clip, time, seat && weight < 1 ? 'idle' : extra.from || null, extra.fromTime || 0, seat ? 1 - weight : extra.fade || 0, extra.escape || extra.suspendCarry ? null : extra.carry,extra.reaction,extra.contactActor || extra)) continue;
+      }
+      // Car occupants use the seated pose of a textured figure when one is ready.
+      if (extra.requiresFigure || castOnly && !extra.player) continue;
+      const look = extra.look, scale = (look.height || 1.72) / 1.72, to = sinks[figures && (look.kit & KIT.woman) ? 1 : 0];
+      if (to.count >= to.mesh.instanceMatrix.count) continue;
+      const at = to.count++;
+      place.set(extra.x, extra.y, extra.z);
+      if(extra.cycling){place.x-=.24*Math.sin(extra.heading||0);place.z-=.24*Math.cos(extra.heading||0);place.y+=.15;}
+      turn.setFromAxisAngle(up, extra.heading || 0); size.set(scale, scale, scale);
+      const seat = extra.sitting && extra.seat, weight = seat?.weight ?? 1;
+      if (seat) place.y += (seatHeight(seat) - .45 * scale) * weight;
+      if (extra.reaction?.fall || extra.downUntil > context.time) tiltFallingFigure(extra.reaction,look.height||1.72);
+      matrix.compose(place, turn, size); to.mesh.setMatrixAt(at, matrix);
+      colour.setHex(look.top); to.tops.setXYZ(at, colour.r, colour.g, colour.b);
+      colour.setHex(look.bottom); to.bottoms.setXYZ(at, colour.r, colour.g, colour.b);
+      colour.setHex(look.skin); to.skins.setXYZ(at, colour.r, colour.g, colour.b);
+      colour.setHex(look.hair); to.hairs.setXYZ(at, colour.r, colour.g, colour.b);
+      to.tops.needsUpdate = to.bottoms.needsUpdate = to.skins.needsUpdate = to.hairs.needsUpdate = true;
+      // They keep their own stride: the shader's clock does not move them.
+      to.gaits.setXYZW(at, extra.phase || 0, extra.clip === 'handsUp' || extra.clip === 'cower' ? -3 : extra.clip === 'reach' || extra.clip === 'pickUp' ? -4 : extra.cycling ? -2 : extra.sitting ? -1 : extra.stride || 0, extra.sitting ? weight : 0, look.kit || 0);
+    }
+    figures?.end();
+    for(const to of sinks){
+      to.mesh.count=to.count;
+      uploadInstances(to.mesh.instanceMatrix,to.count);
+      uploadInstances(to.gaits,to.count);
+    }
+  }
+
   return {
     mesh, people, crossing,
     cornerWalk,
@@ -2619,9 +2671,23 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
      * hours, time (the simulation's clock), junctions, cars, and the player.
      */
     update(dt, context) {
-      walkingTime+=dt;
       const { walks = [], focus = { x: 0, z: 0 }, forward = null, hours = 12, player = null } = context;
       playerNow = player;
+      const frameTime = dt;
+      // The station cast and train must pose on every frame. A ceiling
+      // hides the walking network upstairs, so it can take longer steps
+      // offline. Keep the last crossing list for drivers between steps.
+      if (context.enclosedSubway && context.localStreets && !context.replica && dt > 0) {
+        hiddenStreetTime += dt;
+        if (hiddenStreetTime < .08) {
+          beginCast(frameTime, player, context.rain);
+          finishCast(context, focus);
+          return;
+        }
+        dt = Math.min(.12, hiddenStreetTime);
+      }
+      hiddenStreetTime = 0;
+      walkingTime += dt;
       if (walks !== source) {
         source = walks; network = createWalkNetwork(walks, { isRoad });
         localRuns.clear();
@@ -2731,11 +2797,11 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
         }
         filled = true;
       }
-      crossing.length = 0; sinks[0].count = sinks[1].count = 0;
+      crossing.length = 0;
       for (let i = dangers.length-1; i >= 0; i--) if (walkingTime > dangers[i].until) dangers.splice(i,1);
       frightened = takingFright; takingFright = 0;
       if (dt > 0 && (casualtyScan -= dt) <= 0) { casualtyScan = .5; comeUpon(focus); }
-      damage = 0; counterblow=null; disarm = false; boarded.length = 0; threats.length = 0; struck.length = 0; bumps.length = 0; scares = 0; figures?.begin(dt,player,context.rain);
+      beginCast(frameTime, player, context.rain);
       const frameStep=dt,frameEase=1-Math.exp(-dt*12);
       for (let i = people.length - 1; i >= 0; i--) if (people[i].gone || (people[i].robbery && Math.hypot(people[i].x-focus.x,people[i].z-focus.z) > range+70)) people.splice(i, 1);
       pairs.update(dt,people);
@@ -2911,46 +2977,7 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
         const kit=person.visit?.haircut ? look.kit & ~KIT.cap : look.kit;
         to.gaits.setXYZW(at, person.phase, seat && !approaching ? -1 : moving, seat ? weight : 0, kit | (woman ? KIT.woman : 0));
       }
-      // Whoever else is drawn with the crowd: sitting, standing, walking at their own pace, or in a movement they name.
-      for (const extra of extras) {
-        if(context.enclosedSubway && !extra.subway)continue;
-        if (figures) {
-          const walk = figures.seconds('walk');
-          const seat = extra.sitting && !extra.clip && extra.seat, weight = seat?.weight ?? 1;
-          const look = extra.look, clip = extra.clip || (seat ? seatClip(seat) : extra.sitting ? 'sit' : (extra.stride || 0) > .05 ? 'walk' : 'idle');
-          // A traveller's breathing mustn't spin through the clip as
-          // their train or bus covers hundreds of metres of street.
-          const time = extra.clip ? extra.time || 0 : clip === 'walk' ? (extra.phase || 0) / TAU * walk :
-            context.time + (extra.idlePhase ?? (extra.sitting ? (extra.x * 7.3 + extra.z * 3.1) % 1.6 : (extra.x + extra.z) % 2));
-          const height = seat ? extra.y + seatHeight(seat) * weight : extra.y;
-          if (figures.add(extra.member ?? figureOf(look), extra.x, height, extra.z, extra.heading || 0, look.height || 0, look, Math.hypot(extra.x - focus.x, extra.z - focus.z), clip, time, seat && weight < 1 ? 'idle' : extra.from || null, extra.fromTime || 0, seat ? 1 - weight : extra.fade || 0, extra.escape || extra.suspendCarry ? null : extra.carry,extra.reaction,extra.contactActor || extra)) continue;
-        }
-        // Car occupants use the seated pose of a textured figure when one is ready.
-        if (extra.requiresFigure || castOnly && !extra.player) continue;
-        const look = extra.look, scale = (look.height || 1.72) / 1.72, to = sinks[figures && (look.kit & KIT.woman) ? 1 : 0];
-        if (to.count >= to.mesh.instanceMatrix.count) continue;
-        const at = to.count++;
-        place.set(extra.x, extra.y, extra.z);
-        if(extra.cycling){place.x-=.24*Math.sin(extra.heading||0);place.z-=.24*Math.cos(extra.heading||0);place.y+=.15;}
-        turn.setFromAxisAngle(up, extra.heading || 0); size.set(scale, scale, scale);
-        const seat = extra.sitting && extra.seat, weight = seat?.weight ?? 1;
-        if (seat) place.y += (seatHeight(seat) - .45 * scale) * weight;
-        if (extra.reaction?.fall || extra.downUntil > context.time) tiltFallingFigure(extra.reaction,look.height||1.72);
-        matrix.compose(place, turn, size); to.mesh.setMatrixAt(at, matrix);
-        colour.setHex(look.top); to.tops.setXYZ(at, colour.r, colour.g, colour.b);
-        colour.setHex(look.bottom); to.bottoms.setXYZ(at, colour.r, colour.g, colour.b);
-        colour.setHex(look.skin); to.skins.setXYZ(at, colour.r, colour.g, colour.b);
-        colour.setHex(look.hair); to.hairs.setXYZ(at, colour.r, colour.g, colour.b);
-        to.tops.needsUpdate = to.bottoms.needsUpdate = to.skins.needsUpdate = to.hairs.needsUpdate = true;
-        // They keep their own stride: the shader's clock does not move them.
-        to.gaits.setXYZW(at, extra.phase || 0, extra.clip === 'handsUp' || extra.clip === 'cower' ? -3 : extra.clip === 'reach' || extra.clip === 'pickUp' ? -4 : extra.cycling ? -2 : extra.sitting ? -1 : extra.stride || 0, extra.sitting ? weight : 0, look.kit || 0);
-      }
-      figures?.end();
-      for(const to of sinks){
-        to.mesh.count=to.count;
-        uploadInstances(to.mesh.instanceMatrix,to.count);
-        uploadInstances(to.gaits,to.count);
-      }
+      finishCast(context,focus);
     },
     /**
      * Draw these with the crowd, after it: each { x, y, z, heading, phase, stride, look }, where `look` is
