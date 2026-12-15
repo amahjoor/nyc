@@ -2,6 +2,7 @@ import { landmarkBridges } from './landmark-bridges.js';
 import * as THREE from './vendor/three.module.min.js';
 import { mercatorCoefficients, atlasProjectionGLSL } from './imagery-projection.js';
 import { cellsAround } from './road-stream.js';
+import { prepareDecks } from './deck-prep.js';
 import { TransportSurfaces } from './transport-surfaces.js';
 import { concreteMaterial } from './deck-structure.js';
 import { asphaltMaterial, paintMaterial } from './streetscape.js';
@@ -177,6 +178,7 @@ export function createStreetDetail(index, { scene, orthophoto, heightAt = null, 
   // Decks are structures of their own: asphalt above, concrete around and beneath.
   const deckMaterials = [asphaltMaterial(), concreteMaterial(), paintMaterial()];
   const transport = new TransportSurfaces({ material: deckMaterials[0], structureMaterial: deckMaterials[1], paintMaterial: deckMaterials[2], groundAt: heightAt, waterAt });group.add(transport.group);
+  const solver = typeof Worker === 'function' ? prepareDecks(transport.surveys) : null;
   const cache = new Map(), pending = new Map(), errors = new Map(), triangulations = new Map();
   let wanted = new Map(), serial = 0, disposed = false, dirty = false, selection = '', covered = false, overviewMode = false;
   let terrainRevision = 0, roadsKey = '', structureBuilt = -Infinity, extra = [];
@@ -213,6 +215,8 @@ export function createStreetDetail(index, { scene, orthophoto, heightAt = null, 
           if (!response.ok) throw new Error('Street surfaces unavailable');
           const data = await response.json();
           if (!Array.isArray(data.surfaces)) throw new Error('Incomplete street surfaces');
+          clearTimeout(timer);
+          if (solver && data.structures?.length) await solver.prime(data.structures, controller.signal);
           // A canceled request may resolve after travel. It never owns the
           // replacement selection, even when the player returns to its cell.
           if (disposed || controller.signal.aborted || !wanted.has(key)) return;
@@ -315,7 +319,7 @@ export function createStreetDetail(index, { scene, orthophoto, heightAt = null, 
       disposed = true;
       for (const controller of pending.values()) controller.abort();
       pending.clear();cache.clear();wanted.clear();errors.clear();triangulations.clear();
-      transport.dispose();for (const deckMaterial of deckMaterials) deckMaterial.dispose();mesh.geometry.dispose();material.dispose();scene.remove(group);
+      solver?.dispose();transport.dispose();for (const deckMaterial of deckMaterials) deckMaterial.dispose();mesh.geometry.dispose();material.dispose();scene.remove(group);
     },
   };
 }

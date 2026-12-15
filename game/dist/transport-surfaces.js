@@ -168,7 +168,9 @@ function improve(X, Z, faces) {
   return triangles;
 }
 
-function prepareFeature(feature) {
+/** The survey alone fixes the vertices and face order. No live terrain,
+ * traffic or renderer state is needed to solve it on a worker. */
+export function solveDeck(feature) {
   if (!feature || feature.kind !== 'transport' || !DECK_TYPES.has(feature.subtype)
     || feature.elevationStatus !== 'surveyed' || feature.elevationUnits !== 'meters'
     || feature.verticalDatum !== 'NAVD88' || typeof feature.id !== 'string' || !feature.id
@@ -230,7 +232,13 @@ function prepareFeature(feature) {
     pending.push([u, m, w], [m, v, w]);
   }
   relax(X, Z, Y, triangles);
-  const part = finishPart({ id: feature.id, sourceId: feature.sourceId, subtype: feature.subtype, name: feature.name || '', X, Z, Y, triangles, boundary });
+  return { X, Z, Y, triangles, boundary };
+}
+
+function prepareFeature(feature, survey = solveDeck(feature)) {
+  if (!survey) return null;
+  const part = finishPart({ id: feature.id, sourceId: feature.sourceId, subtype: feature.subtype, name: feature.name || '', ...survey });
+  if (!part) return null;
   // A lid over a cutting carries the ground across it, and is drawn as that ground.
   if (feature.cover === 'ground') part.cover = 'ground';
   // Some decks are the street level where they lie: a lid, or a park bridge that a drive crosses at grade.
@@ -241,7 +249,7 @@ function prepareFeature(feature) {
 /** A deck ready to draw and to stand on, from the vertices and triangles of its surface and the edges of its rim. */
 function finishPart({ id, sourceId, subtype, name = '', X, Z, Y, triangles, boundary }) {
   // Match the actual GPU vertices when sampling.
-  const vertices = X.map((x, i) => ({ x: Math.fround(x), y: Math.fround(Y[i]), z: Math.fround(Z[i]) }));
+  const vertices = Array.from(X, (x, i) => ({ x: Math.fround(x), y: Math.fround(Y[i]), z: Math.fround(Z[i]) }));
   const records = [], indices = [], edges = [];
   for (let t = 0; t < triangles.length; t += 3) {
     const face = [triangles[t], triangles[t + 1], triangles[t + 2]];
@@ -293,7 +301,7 @@ export class TransportSurfaces {
     this.paint = new THREE.Mesh(new THREE.BufferGeometry(), this.paintMaterial);
     this.paint.name = 'Deck lane lines';this.paint.receiveShadow = true;this.group.add(this.paint);
     scene?.add(this.group);
-    this.groundAt = groundAt;this.waterAt = waterAt;this.roads = [];this.parts = [];this.prepared = new WeakMap();
+    this.groundAt = groundAt;this.waterAt = waterAt;this.roads = [];this.parts = [];this.prepared = new WeakMap();this.surveys = new WeakMap();
     this.cells = new Map();this.largeTriangles = [];this.features = [];
     this.status = { surfaces: 0, triangles: 0, rejectedFeatures: 0, approaches: 0, piers: 0, parapetMetres: 0 };
   }
@@ -313,7 +321,7 @@ export class TransportSurfaces {
     for (const feature of this.features) {
       let part = null;
       if (feature && typeof feature === 'object') {
-        if (!this.prepared.has(feature)) this.prepared.set(feature, prepareFeature(feature));
+        if (!this.prepared.has(feature)) this.prepared.set(feature, prepareFeature(feature, this.surveys.get(feature)));
         part = this.prepared.get(feature);
       }
       if (part) accepted.push(part);
