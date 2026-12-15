@@ -104,15 +104,15 @@ function rail(m,t,p,g){
   rounded(0,0,w+.073,d+.086,.083,.957,.041,top,p.vinyl||p.night==='cellar'?2:p.dance?11:1);
   if(p.tall)rod([-.5*w,lip+.041,.984],[.5*w,lip+.041,.984],.048,wood,1,.048,12);
   // The register and taps share the centre. The pass is at the far end.
-  // Place lamps, half-finished drinks and the garnish tray at the ends,
-  // leaving the working side and the pickup area open.
+  // Leave the customer edge empty at seated rails. The bartender owns
+  // the garnish tray, so keep it on the inside of the bar.
   if(w>4.58){
     for(const s of [-1,1]){
       const u=(w*.5-.243)*s,v=.189;
       f.lathe(u,v,[[t.h,.074],[t.h+.024,.061],[t.h+.04,.022],[t.h+.208,.014],[t.h+.24,.046]],accent,5,12);
       f.lathe(u,v,[[t.h+.219,.104],[t.h+.327,.048]],p.dance?0xea63c5:0xffcf81,7,14);
       f.lathe(u,v,[[t.h+.324,.049],[t.h+.334,.051],[t.h+.346,.017]],accent,5,12);
-      if(w<5.45)continue;
+      if(w<5.45||p.rail.seated)continue;
       const x=s*(w*.5-1.108);
       for(let i=0;i<3;i++){
         const at=x+.134*(i-1),z=.135+.039*(i%2);
@@ -123,11 +123,11 @@ function rail(m,t,p,g){
         else f.rod([at,z+.031,t.h+height+.005],[at,z+.037,t.h+height+.006],.022,0xc3ce56,6,.021,12);
       }
     }
-    const x=w*.5-1.36;
-    bottle(m,f,x,.007,t.h,8,true,1,3);
-    f.lathe(x-.122,-.012,[[t.h,.045],[t.h+.148,.057],[t.h+.198,.022],[t.h+.22,.021]],chrome,5,14);
-    f.lathe(x-.248,.021,[[t.h,.055],[t.h+.081,.066]],ink,11,10);
-    for(let j=0;j<6;j++)rod([x-.247,.021,t.h+.074],[x-.28+.016*j,.017,t.h+.2-(j%3)*.011],.005,j%2?cream:ink,4);
+    const x=w*.5-1.36,tray=p.rail.seated?-.21:0;
+    bottle(m,f,x,tray+.007,t.h,8,true,1,3);
+    f.lathe(x-.122,tray-.012,[[t.h,.045],[t.h+.148,.057],[t.h+.198,.022],[t.h+.22,.021]],chrome,5,14);
+    f.lathe(x-.248,tray+.021,[[t.h,.055],[t.h+.081,.066]],ink,11,10);
+    for(let j=0;j<6;j++)rod([x-.247,tray+.021,t.h+.074],[x-.28+.016*j,tray+.017,t.h+.2-(j%3)*.011],.005,j%2?cream:ink,4);
   }
   // Non-slip mats and a card coaster, clipped to the free ends of the rail.
   if(w>2.334)for(const s of [-1,1]){

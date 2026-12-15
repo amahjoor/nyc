@@ -9,6 +9,7 @@ import { recipeFor } from '../dist/recipes.js';
 import { shutIn } from '../dist/service-way.js';
 import { menuFor } from '../dist/menu.js';
 import { Shopping,diningTable } from '../dist/shopping.js';
+import {floorAt} from '../dist/room-walk.js';
 import { roomPoint,ShopDoor } from '../dist/room.js';
 import { KIND } from '../dist/places.js';
 
@@ -268,4 +269,42 @@ test('a cook with no ticket keeps the kitchen going and drops it when an order c
     assert.ok(tick(300,()=>ticket.stage==='dining'),ticket.phase);
     assert.equal(sim.cash,500);
   }finally{view.group.userData.dispose();}
+});
+
+test('each bar stool has its own tab, reachable from the staff side of the counter',()=>{
+  for(const args of [['bar',7,12],['bar',4.8,6],['club',9,14],['pub',5,6],['pub',7,11]]){
+    const {room,view,sitAt,sim,tick,bag,ui,ctx}=store(...args);
+    try{
+      const stools=room.seats.filter(s=>s.seatKind==='stool');
+      const desk=room.things.find(t=>t.shape==='serviceDesk');
+      assert.ok(stools.length>1);
+      const places=new Set();
+      for(const s of stools){
+        const table=sitAt(s);
+        assert.ok(table?.bar);
+        assert.equal(diningTable(sim,view),table);
+        assert.ok(!places.has(table));
+        places.add(table);
+        assert.ok(openTableService(ctx));
+        const ticket=bag.order;
+        assert.ok(tick(40,()=>ui.open),ticket.phase);
+        const at=floorAt(view,ticket.server);
+        assert.ok(at.a<desk.a-desk.w/2 && Math.abs(at.b-s.b)<.5);
+        ui.pick('I am ready');
+        ui.pick(r=>/Just something|See the drinks/.test(r.name));
+        ui.pick(r=>Boolean(r.item));
+        assert.ok(tick(130,()=>ticket.items[0]?.state==='table'),ticket.phase);
+        const {spot}=ticket.items[0];
+        assert.equal(spot.y,desk.h);
+        assert.ok(Math.abs(spot.a-desk.a)<desk.w/2-.058);
+        const tap=room.things.find(t=>t.shape==='draftTaps');
+        assert.ok(Math.abs(spot.b-tap.b)>.36 || spot.a>tap.a+tap.w/2+.066);
+        assert.ok(Math.abs(spot.b-desk.b)<desk.d/2-.058);
+        assert.ok(Math.abs(spot.b-s.b)<.76);
+        assert.ok(floorAt(view,ticket.server).a<desk.a-desk.w/2);
+        bag.cancelOrder();
+        tick(10,()=>!view.cleanups.length);
+      }
+    }finally{view.group.userData.dispose();}
+  }
 });

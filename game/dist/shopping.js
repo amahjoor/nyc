@@ -59,6 +59,7 @@ export function diningTable(sim,view){
   const at=roomLocal(view.plan,seat.x,seat.z);
   const spot=view.plan.seats.find(s=>Math.hypot(s.a-at.a,s.b-at.b)<.14);
   if(!spot)return null;
+  if(spot.counterPlace)return spot.counterPlace;
   return view.plan.things.filter(t=>t.shape==='table' && (t.a-spot.a)*spot.da+(t.b-spot.b)*spot.db>0 && Math.hypot(t.a-spot.a,t.b-spot.b)<1.66)
     .sort((a,b)=>Math.hypot(a.a-spot.a,a.b-spot.b)-Math.hypot(b.a-spot.a,b.b-spot.b))[0]||null;
 }

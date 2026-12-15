@@ -33,9 +33,16 @@ export function diningPlace(room,floor,table,seat,item){
 // strip free. A server must be able to get there carrying a tray.
 export function servingEdge(aisle,room,from,table,seat,setting){
   const point=setting||platePosition(room,table);
+  if(table.bar){
+    // Follow the rail from the staff side. Walking to the nearest point
+    // without a side constraint can lead right round the counter to a stool.
+    const mark={a:table.a-.738,b:point.b,reach:true};
+    if(aisle.clear(mark,mark)&&aisle.route(from,mark))return mark;
+  }
   const candidates=[];
   for(const node of aisle.nodes){
     const dx=node.a-point.a,dz=node.b-point.b;
+    if(table.bar&&dx>-.55)continue;
     if(Math.abs(dx)>1.51 || Math.abs(dz)>1.51)continue;
     const distance=Math.hypot(dx+(room.skew||0)*dz,dz);
     const guest=Math.hypot(node.a-seat.a,node.b-seat.b);
@@ -51,7 +58,7 @@ export function servingEdge(aisle,room,from,table,seat,setting){
 
 export function platePosition(room,table,setting){
   const f=room.finish;
-  const direct=setting || table.pass || f?.noodle || f?.comedor || f?.family || f?.cafe || f?.diner;
+  const direct=setting || table.bar || table.pass || f?.noodle || f?.comedor || f?.family || f?.cafe || f?.diner;
   return {a:setting?.a??table.a+(table.plateOffset??(direct?0:.1)),b:setting?.b??table.b,
     y:(table.y||0)+table.h+(direct?.001:.022)};
 }

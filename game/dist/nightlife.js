@@ -75,9 +75,21 @@ export function nightlife(r,prop){
     split(start+.109,end-.109,Math.min(pitch,span-.238),(b,span,i,n)=>{
       if(n>3 && Math.abs(b-mid)<.49)return;
       if(dance && i%2)return;
+      // One place per stool. Keep the counter itself as one collider.
+      // Shift the plate and glass away from the tap tower and end lamps.
+      const edge=b<mid?1:-1;
+      const direction=Math.abs(b-taps)<.78?Math.sign(b-taps)||-1:edge;
+      const shift=direction*Math.max(0,.435-Math.abs(b-taps));
+      const at=Math.max(start+.39,Math.min(end-.39,b+shift));
+      const drinkSide=at+direction*.3>end-.32||at+direction*.3<start+.32?-direction:direction;
+      const inFront=Math.abs(at+drinkSide*.278-taps)<.37;
       r.seat(rail+.757,b,-1,0,.3,seat,.436,.436,.756);
+      r.seats.at(-1).counterPlace={a:rail+.097,b:at,w:.435,d:Math.min(.83,span),h:1.04,face:[1,0],
+        shape:'table',bar:true,plateOffset:0,drinkSide,drinkOffset:inFront?.143:0};
     });
   }
+
+  counter.seated=r.seats.some(s=>s.counterPlace);
 
   // Keep a clear path to the pass at the back. Full booths, freestanding
   // cafe tables and wall seats load from different directions.

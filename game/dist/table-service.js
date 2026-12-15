@@ -74,6 +74,10 @@ export function callServer(sim,view,{sale}={}) {
   o.due=()=>o.items.filter(d=>d.state!=='ordered' && d.state!=='cooking' && d.state!=='pass').reduce((sum,d)=>sum+d.price,0);
   function tableEdge(server) {
     const at=playerAt(), aisle=shopAisle(view), from=floorAt(view,server);
+    if(table.bar){
+      const edge=servingEdge(aisle,room,from,table,at);
+      if(edge)return edge;
+    }
     const nodes=aisle.nodes.filter(n=>gap(n,at)>.62 && gap(n,table)<1.5).sort((p,q)=>gap(p,table)-gap(q,table));
     return nodes.find(n=>aisle.route(from,n)) || nodes[0] || at;
   }
@@ -111,8 +115,8 @@ export function callServer(sim,view,{sale}={}) {
       const side=Math.sign(table.a)||1, along=table.w>=table.d;
       // A recessed grill occupies the centre. Keep the drink clear of
       // the hot grate and the diner's plate.
-      const dx=table.plateOffset??(along?-.24*side:0);
-      const dz=table.plateOffset!=null?.254:along?.12:-.2;
+      const dx=table.drinkOffset??table.plateOffset??(along?-.24*side:0);
+      const dz=table.bar?table.drinkSide*.278:table.plateOffset!=null?.254:along?.12:-.2;
       d.spot={...table,a:table.a+dx,b:table.b+dz,y:table.h,temporary:true};
       view.group?.userData.drinkAt?.(d.spot,'mug',true,d.food);
     }else view.group?.userData.mealAt?.(table,true,d.food);
