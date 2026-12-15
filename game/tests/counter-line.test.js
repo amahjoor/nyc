@@ -74,3 +74,9 @@ test('takeaway guests clear the opening before the next customer steps up',()=>{
 test('two departing guests can rejoin the same patch of pavement without waiting each other out',()=>{
   assert.equal(rush('coffee',1,4.33,6,-.62,.05).retries,0);
 });
+
+test('a departing party rounds an occupied booth before dishes travel the other way',()=>{
+  for(const x of [1,4])assert.equal(rush('italian',x,5,8,-.59,.05).retries,0);
+  assert.equal(rush('chinese',4,6.1,9.2,0,.05).retries,0);
+  assert.equal(rush('coffee',2,4,4,0,.05).retries,0);
+});

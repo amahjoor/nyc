@@ -656,3 +656,33 @@ test('window ledges in a café, juice shop and narrow pub serve each stool separ
     }finally{view.group.userData.dispose();}
   }
 });
+
+test('the last dish frees a table and a server returning to the pass cannot clear the next party',()=>{
+  const {room,view}=store('italian');
+  try{
+    const table=room.things.find(t=>t.shape==='table');
+    const server=view.actors.find(a=>a.spot.role==='server');
+    const party={};
+    const job={table,server,left:0,returnTo:server.spot};
+    server.serviceOwner=job;
+    const helper=view.actors.find(a=>a!==server && room.staff.includes(a.spot));
+    const mug={table,server:helper,left:.08,mug:{...table,y:table.h},returnTo:helper.spot};
+    helper.serviceOwner=mug;
+    view.claims.set(table,party);
+    view.cleanups.push(job,mug);
+    view.lastServiceTime=0;
+    stepServiceJobs(view,.05);
+    assert.ok(job.cleared && !mug.cleared);
+    assert.equal(view.claims.get(table),party);
+    // Finish the second pickup before the first worker arrives at the pass.
+    job.trip={actor:server,phase:'returning dishes',point:{a:0,b:.5},at:0};
+    stepServiceJobs(view,.1);
+    assert.ok(mug.cleared && !view.claims.has(table));
+    const next={};
+    view.claims.set(table,next);
+    view.closed=true;
+    stepServiceJobs(view,.15);
+    assert.equal(view.claims.get(table),next);
+    assert.equal(view.cleanups.length,0);
+  }finally{view.group.userData.dispose();}
+});

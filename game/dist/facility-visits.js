@@ -997,7 +997,8 @@ function tick(v,dt,time) {
 function busTable(view,job){
   if(job.mug)view.group?.userData.drinkAt?.(job.mug,'mug',false);
   else view.group?.userData.mealAt?.(job.table,false);
-  view.claims.delete(job.table);
+  job.cleared=true;
+  if(!view.cleanups.some(other=>other.table===job.table && !other.cleared))view.claims.delete(job.table);
 }
 export function stepServiceJobs(view,time) {
   const dt=Math.max(0,Math.min(.1,time-(view.lastServiceTime??time)));view.lastServiceTime=time;
@@ -1006,7 +1007,8 @@ export function stepServiceJobs(view,time) {
   if(!gunfire)stepKitchenChores(view,dt);
   if(view.closed || view.handoff || gunfire){
     for(const job of view.cleanups){
-      busTable(view,job);if(job.server)release(job.server);
+      if(!job.cleared)busTable(view,job);
+      if(job.server)release(job.server);
     }
     view.cleanups.length=0;return;
   }
@@ -1017,6 +1019,17 @@ export function stepServiceJobs(view,time) {
   }
   for(const job of view.cleanups){
     if(!job.server){
+      // Let a departing guest clear a narrow aisle before sending a
+      // server down the same path with an empty tray.
+      if(view.visitors?.size && (job.waited||0)<9){
+        let passing=false;
+        for(const guest of view.visitors){
+          if(guest.visit?.phase==='leaving'||guest.visit?.phase==='standing up'){
+            passing=true;break;
+          }
+        }
+        if(passing){job.waited=(job.waited||0)+dt;continue;}
+      }
       const server=view.actors.find(a=>view.plan.staff.includes(a.spot) && !a.dj && a.spot.role!=='cook' && !a.serviceOwner && !a.requests?.length && !a.gone && !a.escape);
       if(!server)continue;
       const aisle=shopAisle(view),side=aisle.nodes.filter(n=>dist(n,job.table)<1.45)
@@ -1040,7 +1053,7 @@ export function stepServiceJobs(view,time) {
     job.left-=dt;
     if(job.left<=0){
       busTable(view,job);
-      job.cleared=true;job.server.carry=job.emptyCarry||'dishes';
+      job.server.carry=job.emptyCarry||'dishes';
       if(job.server.escape){job.server.serviceOwner=null;job.finished=true;}
     }
   }

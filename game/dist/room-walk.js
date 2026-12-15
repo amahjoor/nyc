@@ -301,7 +301,7 @@ export function yieldShopDoor(view,actor,dt){
 
 // If someone stops in a narrow aisle, search the connected floor around them.
 // Leave occupied service marks within reach and keep through traffic on the floor.
-function roomDetour(view, actor, goal, others) {
+function roomDetour(view, actor, goal, others, exact=false) {
   const aisle=shopAisle(view), room=view.plan, start=floorAt(view,actor);
   const clear=(a,b)=>{
     if(!insideWalls(room,a,b) || !aisle.clear(a,b,.15))return false;
@@ -317,7 +317,7 @@ function roomDetour(view, actor, goal, others) {
   for(let i=0;i<queue.length;i++){
     const node=queue[i], gap=distance(node,goal);
     if(gap<1 && clear(node,goal)){best=node;reached=true;break;}
-    if(gap<bestGap && gap<1.4 && goal.b>0 && aisle.clear(node,goal,.12)){bestGap=gap;best=node;}
+    if(!exact && gap<bestGap && gap<1.4 && goal.b>0 && aisle.clear(node,goal,.12)){bestGap=gap;best=node;}
     for(const next of aisle.adjacent(node))if(!previous.has(next) && clear(node,next)){
       previous.set(next,node);queue.push(next);
     }
@@ -411,7 +411,8 @@ export function followRoute(view,actor,task,dt) {
         // A meeting ends at arm's length when another person occupies its mark.
         // An outgoing customer temporarily occupies the next one's
         // place. Keep walking to the counter as soon as they move.
-        const beside = other => !(task.phase==='at the counter' && other.visit?.phase==='leaving') &&
+        const corner=task.phase==='leaving' && task.at<task.path.length-1;
+        const beside = other => !corner && !(task.phase==='at the counter' && other.visit?.phase==='leaving') &&
           (next.b>.18 && point.b>0 ||
           task.phase==='back to sidewalk' && next.b<-.65 && point.b<0 &&
             (!other.visit || task.at===task.path.length-1 && leavingRoom(other))) &&
@@ -423,7 +424,15 @@ export function followRoute(view,actor,task,dt) {
           else task.stuck+=dt;
           if(task.stuck>.55+(task.delay||0) && point.b>=0 && task.rise===undefined){
             task.yielding=makeRoom(view,actor,point,others);
-            const route=!task.yielding && roomDetour(view,actor,point,others);
+            // A person beside an elbow in the aisle can be within
+            // reach through the back of a chair. Replan to the door
+            // itself before discarding the turn around that chair.
+            const exit=corner && !task.yielding && roomDetour(view,actor,task.path.at(-1),others,true);
+            if(exit){
+              task.path=exit;task.at=0;task.bestGap=undefined;task.stuck=0;
+              return false;
+            }
+            const route=!task.yielding && roomDetour(view,actor,point,others,corner);
             // Wait for a crossing server before taking a long route
             // behind the counter. Re-evaluate once the lane can clear.
             if(route && !task.delay && task.phase==='leaving' &&
