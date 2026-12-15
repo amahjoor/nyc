@@ -151,3 +151,19 @@ test('a late bank or a missing pose cannot replay a missed key or cup contact',(
   for(const phase of [.81,.822,.827,.83])step(mark.interval+mark.duration*phase);
   assert.deepEqual(calls.map(c=>c[0]),['cup']);
 });
+
+test('a nearby patio saucer loads the room samples once and sends contact to the street mix',async()=>{
+  const {room,world,calls}=fixture();
+  world.playing=true;
+  const actor={tableGlass:{patio:true}},vessel=coffeeVessel('drink-cappuccino');
+  const reach=(t,phase)=>room.diner(actor,vessel,{phase},null,t);
+  reach(0,.76);
+  assert.ok(room.loading);
+  await room.loading;
+  reach(.04,.79);reach(.08,.84);reach(.08,.84);
+  assert.equal(room.loading,null);
+  assert.equal(calls.length,1);
+  assert.equal(calls[0][0],'saucer');
+  assert.equal(calls[0][1],actor.tableGlass);
+  assert.equal(calls[0][5],true);
+});

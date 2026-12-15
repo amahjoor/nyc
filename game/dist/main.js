@@ -5332,13 +5332,14 @@ async function boot() {
     if(gfx.accelerated && renderer.compile && bodyShop.threaded())
       loadUniform(OFFICERS[1],true).catch(error=>console.warn('Wardrobe preview unavailable',error));
     if(typeof Worker!=='undefined' || typeof OffscreenCanvas!=='undefined'){
+      const canHearTable=actor=>audio.enabled && (actor.tableGlass?.patio?audio.world?.patio?.actors:sim.room);
       figures=createFigures({motion:moves,grow:bodyShop,scene,capacity:400,layers:[ROOM_LAYER,SUBWAY_LAYER],castOnly:true,
         dropCup:release=>looseContainers().dropCup(release),
         handsetSound:(actor,check,time)=>{
-          if(sim.room && audio.enabled)audio.world?.rooms.handset(actor,check,time);
+          if(canHearTable(actor))audio.world?.rooms.handset(actor,check,time);
         },
         tableSound:(actor,vessel,sip,draft,time)=>{
-          if(sim.room && audio.enabled)audio.world?.rooms.diner(actor,vessel,sip,draft,time);
+          if(canHearTable(actor))audio.world?.rooms.diner(actor,vessel,sip,draft,time);
         },
         speechPose:actor=>audio.mouthPose(actor),speechPartner:actor=>audio.conversationPartner(actor)});crowd.setFigures(figures);
     }

@@ -953,7 +953,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
           shelter:passing?.side>0?passing.amount:0});
         release?.(pose);
         writeSkinRow(entry.rig,pose,kept,world,pixels,fallCount*stride);
-        if(room>=0 && room===currentRoom){
+        if((room>=0 || mark?.patio) && room===currentRoom){
           if((typing || drinking) && distance<7 && !serving)tableSound?.(actor,placed,drinking,draft,dailyTime);
           if(phone && check.mode==='text' && distance<4)handsetSound?.(actor,check,dailyTime);
         }

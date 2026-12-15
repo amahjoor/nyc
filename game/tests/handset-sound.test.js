@@ -71,3 +71,12 @@ test('quiet settings, a new break, a closed keyboard and missed frames cannot re
   }
   assert.deepEqual(events,['buzz']);
 });
+
+test('at a sidewalk table both taps and the reply use the outdoor mix',()=>{
+  const calls=[],room=new RoomSounds({c,playing:true,play:(...args)=>calls.push(args)});
+  const actor={tableGlass:{patio:true}};
+  const {taps,delay}=messages[0];
+  const at=t=>room.handset(actor,{mode:'text',thread:0,seed:.89,rhythm:.54,time:t,typing:1,lift:1},t);
+  for(const t of [taps[0].at,taps.at(-1).at+delay]){at(t-.02);at(t+.01);}
+  assert.deepEqual(calls.map(call=>[call[0],call[5]]),[['tap',true],['buzz',true]]);
+});

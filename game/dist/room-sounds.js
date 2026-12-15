@@ -54,6 +54,7 @@ export class RoomSounds {
   // never types the missed part of a sentence all at once.
   diner(actor,vessel,sip,frame,time){
     const mark=actor.tableGlass;
+    if(mark.patio && (vessel.saucer || vessel.handle))this.prepare();
     let last=this.actions.get(mark);
     const phase=sip?.phase??0;
     if(!last){
@@ -67,8 +68,8 @@ export class RoomSounds {
     if(dt<=0 || dt>.135 || !this.bank || !this.world.playing)return;
     if(previous<cupDown && phase>=cupDown && phase-previous<.12){
       const rate=.96+.09*Math.random();
-      if(vessel.saucer)this.world.play('saucer',mark,.225,7,rate,false,this.bank);
-      else if(vessel.handle)this.world.play('cup',mark,.245,7,rate,false,this.bank);
+      if(vessel.saucer)this.world.play('saucer',mark,.225,7,rate,!!mark.patio,this.bank);
+      else if(vessel.handle)this.world.play('cup',mark,.245,7,rate,!!mark.patio,this.bank);
     }
     if(!frame || !actor.laptop)return;
     const {pressed}=frame;
@@ -101,8 +102,9 @@ export class RoomSounds {
       if(!hit)return;
     }
     this.handsets??=handsetSounds(this.world.c);
-    if(answer)this.world.play('buzz',actor,.076,3.55,.91+.16*cue.seed,false,this.handsets);
-    else this.world.play('tap',actor,.067,2.77,.95+.1*Math.sin(15*at),false,this.handsets);
+    const outside=!!actor.tableGlass?.patio;
+    if(answer)this.world.play('buzz',actor,.076,3.55,.91+.16*cue.seed,outside,this.handsets);
+    else this.world.play('tap',actor,.067,2.77,.95+.1*Math.sin(15*at),outside,this.handsets);
   }
 
   service(task,actor,level){
