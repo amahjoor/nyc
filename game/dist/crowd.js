@@ -380,11 +380,29 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
   // A stopped driver occupies the same space as a parked car. Walkers
   // check many possible footsteps, so bin the actual body footprints once
   // before placing new people or choosing a way around a blocked sidewalk.
-  const stopped=new Map(),buckets=[];
+  const stopped=new Map(),moving=new Map(),buckets=[];
+  const streetVehicles=[],underWay=[],noTraffic=[];
   const cell=(i,j)=>i*65536+j;
+  function bin(grid,key,motion){
+    let values=grid.get(key);
+    if(!values)grid.set(key,values=buckets.pop()||[]);
+    values.push(motion);
+  }
+  function recycle(grid){
+    for(const values of grid.values()){values.length=0;buckets.push(values);}
+    grid.clear();
+  }
+  // Keep the original car order for simultaneous arrivals. Each moving
+  // vehicle is in every cell in reach, so one lookup covers a walker
+  // even across a corner. Small traffic sets cost less to scan directly.
+  const noticeRange=30;
+  const wakeRange=({car,speed})=>car.controlled || car._loose>0 ? noticeRange : 4.5+speed*.17;
+  function nearbyTraffic(x,z){
+    return moving.size ? moving.get(cell(Math.floor(x/noticeRange),Math.floor(z/noticeRange)))||noTraffic : underWay;
+  }
   function indexTraffic(cars,player){
-    for(const values of stopped.values()){values.length=0;buckets.push(values);}
-    stopped.clear();streetVehicles.length=underWay.length=0;
+    recycle(stopped);recycle(moving);
+    streetVehicles.length=underWay.length=0;
     const insert=car=>{
       const motion=vehicleMotion(car);
       if(motion.speed>=1)underWay.push(motion);
@@ -396,16 +414,18 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
       const reach=Math.hypot(motion.l,motion.w)+.52;
       for(let i=Math.floor((car.x-reach)/8);i<=Math.floor((car.x+reach)/8);i++){
         for(let j=Math.floor((car.z-reach)/8);j<=Math.floor((car.z+reach)/8);j++){
-          const key=cell(i,j);
-          let values=stopped.get(key);
-          if(!values)stopped.set(key,values=buckets.pop()||[]);
-          values.push(motion);
+          bin(stopped,cell(i,j),motion);
         }
       }
     };
     for(const car of cars)insert(car);
     if(player?.mode==='skate' || player?.mode==='drive' &&
        !cars.some(car=>car===player || player.vehicleId!=null && car.id===player.vehicleId))insert(player);
+    if(underWay.length<10 || underWay.some(m=>wakeRange(m)>noticeRange))return;
+    for(const motion of underWay){
+      const i=Math.floor(motion.car.x/noticeRange),j=Math.floor(motion.car.z/noticeRange);
+      for(let di=-1;di<=1;di++)for(let dj=-1;dj<=1;dj++)bin(moving,cell(i+di,j+dj),motion);
+    }
   }
   function bodyBlocked(person,x,z){
     const r=pedestrianRadius(person);
@@ -1721,7 +1741,6 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
    * What a moving car does to someone: hit at speed they are thrown down, nudged
    * they stagger, and when one bears down on them they start back from it.
    */
-  const streetVehicles = [], underWay = [];
   const canDodge = person => !person.reaction && !person.grappled && !person.sitting &&
     ['walk','wait','rest','cross','flee'].includes(person.state);
 
@@ -1835,11 +1854,10 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
   function traffic(person, dt, player, playerContacts, others) {
     person.scare = Math.max(0, (person.scare || 0) - dt);
     if (person.state === 'down') return;
-    for (const motion of underWay) {
+    for (const motion of nearbyTraffic(person.x+person.shove[0],person.z+person.shove[1])) {
       const {car,sin:fx,cos:fz,vx,vz,speed:v}=motion;
-      // Distance first: it is the cheapest question and rules out nearly every car.
       const dx = person.x + person.shove[0] - car.x, dz = person.z + person.shove[1] - car.z;
-      if (dx > 30 || dx < -30 || dz > 30 || dz < -30) continue;
+      if (Math.abs(dx)>noticeRange || Math.abs(dz)>noticeRange) continue;
       if (!trafficAtHeight(car, person.y)) continue;
       const along = dx * fx + dz * fz, across = dx * fz - dz * fx, ux = vx / v, uz = vz / v;
       if (car.mode!=='skate' && Math.abs(along) < 2.55 && Math.abs(across) < 1.2) {
@@ -2197,8 +2215,8 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
        p.driverCar || p.visit || p.reaction || p.talkingTo || p.robbery || p.grappled ||
        p.roadDetour || p.airborne || p.busWait || p.trafficDodge || p.shove?.[0] || p.shove?.[1] ||
        (p.x-focus.x)**2+(p.z-focus.z)**2<40*40 || !figures?.outsideView?.(p))return false;
-    for(const {car,speed} of underWay){
-      const gap=car.controlled || car._loose>0?30:4.5+speed*.17;
+    for(const motion of nearbyTraffic(p.x,p.z)){
+      const {car}=motion,gap=wakeRange(motion);
       if(Math.abs(car.x-p.x)<gap && Math.abs(car.z-p.z)<gap)return false;
     }
     return true;

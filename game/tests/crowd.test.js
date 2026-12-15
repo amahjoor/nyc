@@ -696,6 +696,45 @@ test('a sidewalk detour goes around a stalled group only when the curb lane is c
   }
 });
 
+test('a busy street checks across cell corners and resolves simultaneous arrivals in traffic order',()=>{
+  for(const reverse of [false,true]){
+    const {crowd,walker,step,frame}=sidewalk(3.4);
+    try {
+      const person=walker(30.3,1,1.4,.54);
+      const first={x:-.15,z:29.8,angle:0,speed:2}, second={x:.8,z:30.6,angle:0,speed:2.2};
+      frame.cars=Array.from({length:48},(_,i)=>({x:80+i,z:30,angle:0,speed:8}));
+      frame.cars.splice(9,0,first);
+      frame.cars.push(second);
+      if(reverse)frame.cars.reverse();
+      step(1/60);
+      assert.equal(crowd.struck.length,1);
+      assert.equal(crowd.struck[0].person,person);
+      assert.equal(crowd.struck[0].car,reverse?second:first);
+      // Change both the set and its size while the same pedestrian stays put.
+      frame.cars=[frame.cars[0],frame.cars.at(-1)].filter(car=>car.x>30);
+      person.struck=0;
+      step(1/60);
+      assert.equal(crowd.struck.length,0);
+    } finally {crowd.dispose();}
+  }
+});
+
+test('a moving car wakes an unseen walker across cell boundaries and releases them after passing',()=>{
+  const {crowd,walker,step,frame}=sidewalk(4,0,undefined,140);
+  try {
+    const person=walker(90.2,1,1.4);
+    crowd.setFigures({group:{},begin(){},end(){},seconds:()=>1,outsideView:()=>true,add:()=>true,dispose(){}});
+    frame.cars=Array.from({length:36},(_,i)=>({x:-88-i,z:90,angle:0,speed:8}));
+    const nearby={x:-1.7,z:89,angle:0,speed:10};
+    frame.cars.push(nearby);
+    for(let i=0;i<12;i++){step(1/60);assert.ok(!person.pendingWalk);}
+    nearby.x=164;
+    let quiet=false;
+    for(let i=0;i<12;i++){step(1/60);quiet||=person.pendingWalk>0;}
+    assert.ok(quiet);
+  } finally {crowd.dispose();}
+});
+
 test('near misses from a car or skateboard make a walker flinch and move clear', () => {
   for(const mode of ['drive','skate']){
     for(const scenario of ['approaching','departing','far to the side','other level']){
