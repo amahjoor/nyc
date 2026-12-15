@@ -1,4 +1,5 @@
 import { displayCheck } from './guest-check.js';
+import { bookInReach } from './library-shelves.js';
 import { openReadingRoom } from './library-reader.js';
 import { drawKitchen } from './kitchen-counter.js';
 import { heatLine } from './kitchen-shift.js';
@@ -292,7 +293,7 @@ export function createInteraction({ $, onOpenChange, checking=()=>null }) {
     const available=()=>room?.place.kind==='library' && sim.room===room && sim.seat===seat &&
       !sim.ending && sim.player.mode==='walk' && !sim.doorway?.closed && !sim.doorway?.handoff;
     if(session || !available())return false;
-    const library=openReadingRoom($('library-reader'),room.place.name,Boolean(seat?.reading),close);
+    const library=openReadingRoom($('library-reader'),room.place.name,Boolean(seat?.reading),close,bookInReach(sim)?.id);
     session={library,available,onClose:library.close};
     onOpenChange(true);
     return true;
@@ -325,6 +326,6 @@ export function createInteraction({ $, onOpenChange, checking=()=>null }) {
     return true;
   }
   return { get open() { return Boolean(session); }, get speaker() { return session?.speaker; },
-    get reading() { return session?.library?.reading; }, openLibrary, openList, openTalk, close, update, handleKey,
+    get reading() { return session?.library?.reading; }, bookInReach, openLibrary, openList, openTalk, close, update, handleKey,
     focus:()=>{if(session?.library)session.library.focus();else if(session)focus(selected);} };
 }

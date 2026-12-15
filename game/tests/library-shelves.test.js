@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {planRoom,buildRoom} from '../dist/interiors.js';
-import {bindings,jackets,spines} from '../dist/library-shelves.js';
+import {roomPoint} from '../dist/room.js';
+import {bindings,jackets,spines,bookInReach} from '../dist/library-shelves.js';
 
 function branch(x,pane){
   return planRoom({x,z:0,nx:0,nz:1,tx:x%2?-1:1,tz:0,width:7,skew:x%3?.23:-.295,
@@ -43,4 +44,31 @@ test('both sides of an oblique room show the correct hardbacks above the shelf i
     }finally{model.userData.dispose();}
   }
   assert.equal(seen.size,4);
+});
+
+test('G selects the facing edition within reach and retains general browsing at a desk or in the aisle',()=>{
+  const seen=new Set();
+  for(let i=0;i<48;i++){
+    const room=branch(i,i%3?7:0);
+    for(const t of shelves(room)){
+      const {offset,pick}=t.more.display,side=t.face[0];
+      const a=t.a+side*(t.w/2-.07),b=t.b-side*offset;
+      const [targetX,targetZ]=roomPoint(room,a,b);
+      room.a=a+side*.82;
+      room.b=b+(i%2?.14:-.14);
+      const [x,z]=roomPoint(room,room.a,room.b);
+      const player={angle:Math.atan2(targetX-x,targetZ-z)};
+      const sim={room,player};
+      assert.equal(bookInReach(sim),bindings[pick]);
+      assert.equal(bookInReach({...sim,seat:{}}),null);
+      player.angle+=Math.PI;
+      assert.equal(bookInReach(sim),null);
+      player.angle-=Math.PI;
+      room.a+=side*1.2;
+      assert.equal(bookInReach(sim),null);
+      seen.add(pick);
+    }
+  }
+  assert.equal(seen.size,bindings.length);
+  assert.equal(bookInReach({room:null}),null);
 });

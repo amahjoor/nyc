@@ -29,3 +29,29 @@ export function stockLibrary(room){
     n++;
   }
 }
+
+// Aim at the center of a displayed jacket. Compare directions in world
+// space so an oblique facade doesn't select the next case along.
+export function bookInReach({room,seat,player}){
+  if(seat||room?.place.kind!=='library')return null;
+  const sx=Math.sin(player.angle),sz=Math.cos(player.angle);
+  let nearest=null,best=Infinity;
+  for(const bay of room.things){
+    const display=bay.more?.display;
+    if(bay.shape!=='stacks'||!display)continue;
+    const face=bay.face[0];
+    const b=bay.b-face*display.offset-room.b;
+    const a=bay.a+face*(bay.w/2-.072)-room.a;
+    if(a*face>=0 || Math.abs(b)>bay.d*.57)continue;
+    const u=a+(room.skew||0)*b;
+    const x=u*room.tx-room.nx*b,z=u*room.tz-room.nz*b;
+    const distance=Math.hypot(x,z),along=sx*x+sz*z;
+    if(distance>1.48||along<.7*distance)continue;
+    const score=distance+2*(distance-along);
+    if(score<best){
+      best=score;
+      nearest=bindings[display.pick];
+    }
+  }
+  return nearest;
+}

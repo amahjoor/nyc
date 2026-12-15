@@ -4501,8 +4501,10 @@ function frame(now) {
     const music=!meetingHere && concertHere()?.hint(sim);
     musicHere=Boolean(music);
     if(music)hint=music;
-    if(!meetingHere && sim.room?.place.kind==='library' && !sim.doorway?.closed)
-      hint='G · Browse books'+(sim.seat?'   E · Stand':'');
+    if(!meetingHere && sim.room?.place.kind==='library' && !sim.doorway?.closed){
+      const book=interaction.bookInReach(sim);
+      hint=book?'G · Read '+book.title:'G · Browse books'+(sim.seat?'   E · Stand':'');
+    }
     const kitchen=pizzaShift?.prompt();
     if(kitchen && !tripAction(sim))hint='E · '+kitchen.label+(kitchen.op==='clock'?'   G · Order food':'');
     hud.text('place-hint',hint);

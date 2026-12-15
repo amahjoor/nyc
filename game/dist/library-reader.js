@@ -49,7 +49,7 @@ const markup=`
   <button data-lib="next" aria-label="Next page">→</button>
 </footer>`;
 
-export function openReadingRoom(root,branch,atDesk,exit){
+export function openReadingRoom(root,branch,atDesk,exit,featured){
   root.innerHTML=markup;
   const el=Object.fromEntries([...root.querySelectorAll('[data-lib]')].map(n=>[n.dataset.lib,n]));
   const settings='nyc.reader.settings';
@@ -101,6 +101,11 @@ export function openReadingRoom(root,branch,atDesk,exit){
       if(!entry){
         if(!data.editions?.length)throw Error('Empty catalog');
         entries=data.editions;
+        const i=entries.findIndex(e=>e.id===featured);
+        if(i>=0){
+          selected=i;
+          return load(entries[i]);
+        }
         shelf();
         return;
       }
