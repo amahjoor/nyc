@@ -93,6 +93,12 @@ test('a residence, garage and showroom keep the street light count when their la
       assert.ok(homeShade.value.image.data instanceof Uint8Array);
       assert.equal(homeWindows.value.z>0,plan.style!=='homeGarage');
       assert.deepEqual(finish.userData.roomSize.toArray(),[plan.width,plan.depth,plan.ceiling]);
+      const {uv,position}=mesh.geometry.attributes;
+      assert.equal(uv.count,position.count);
+      assert.equal(uv.getX(0),-1,'unprinted walls do not pick up a corner of the atlas');
+      if(base.style==='residence'){
+        assert.ok(mesh.geometry.index && uv.array.some(v=>v>=0),'rooms hang framed work in the same draw');
+      }
       mesh.geometry.addEventListener('dispose',()=>disposed++);
       assert.ok(view.privateRoom && view.premises);
       view.group.traverse(part=>assert.ok(!part.isLight,base.style+' relinks programs on entry'));

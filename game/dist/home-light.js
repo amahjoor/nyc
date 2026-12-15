@@ -7,6 +7,23 @@ export function homeGlazing(r) {
   return {wide,sill:wide?.26:.83,head:r.ceiling-(wide?.27:.48),panes,bay:r.width/panes};
 }
 
+// Both the art hangers and the lamps use these solid stretches of
+// plaster. A railroad opening can split one partition into two pieces.
+export function galleryWalls(r){
+  const front=r.rooms[0],rear=r.rooms.at(-1),result=[];
+  for(const wall of r.walls){
+    if(wall.w<1.31)continue;
+    const entry=Math.abs(wall.b-rear.front)<.001;
+    if(!entry && Math.abs(wall.b-front.back)>.001)continue;
+    const hearth=!entry && front.kind==='living' && wall.w>2.28 && r.property.layout==='parlor' &&
+      !r.things.some(t=>t.solid && t.kind==='model' && t.b<wall.b && t.b+t.d/2>wall.b-.39 &&
+        Math.abs(t.a-wall.a)<.91+t.w/2);
+    const side=entry?1:-1;
+    result.push({a:wall.a,b:wall.b+side*wall.d/2,side,w:wall.w,hearth,entry});
+  }
+  return result;
+}
+
 const LIGHTS=12;
 
 // A single set of small uniforms is shared with the fixture builders.
@@ -28,6 +45,10 @@ export function homeFixtures(r) {
     const {left,right,front,back,kind}=room;
     const pendant=high && kind==='dining';
     add(pendant?'pendant':'flush',(left+right)/2,(front+back)/2,h-(pendant?.62:.12),kind==='kitchen'?2.51:1.93);
+  }
+  for(const wall of galleryWalls(r)){
+    if(wall.entry || wall.w<2.85 || lamps.length+2>LIGHTS)continue;
+    for(const sign of [-1,1])add('sconce',wall.a+sign*wall.w*.32,wall.b-.176,2.115,.53);
   }
   return lamps;
 }
@@ -164,13 +185,13 @@ export const HOME_LIGHT=/* glsl */`
     float range=max(.002,dot(diff,diff));
     if(range>18.)continue;
     vec3 L=diff*inversesqrt(range);
-    bool low=source.y<1.7;
+    bool low=source.w<.7;
     float cone=low?.79:smoothstep(.04,.91,L.y);
     float energy=source.w*(1.-smoothstep(8.,18.,range))/(.66+.76*range);
-    if(range>.47) {
+    if(range>.24) {
       // Fade a neighbouring light when it lies beyond another partition.
       float mask=textureLod(homeShade,homeUVW(p+.43*diff),1.6).r;
-      energy*=1.-.84*smoothstep(.12,.49,mask);
+      energy*=1.-.84*smoothstep(.24,1.68,range)*smoothstep(.12,.49,mask);
     }
     float diffuse=max(0.,dot(N,L));
     float lobe=pow(max(.0,dot(N,normalize(L+V))),gloss);

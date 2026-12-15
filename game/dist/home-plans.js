@@ -212,7 +212,7 @@ export function homePlan(home,level=0) {
   const floorHeight=Math.min(home.rise-.15,layout==='loft'?3.55:layout==='parlor'?3.20:2.88);
   for(const w of walls)w.h=floorHeight-.10;
   const returns=home.corner?[{side:home.corner,length:Math.min(depth*.44,front.back)}]:[];
-  return {width,depth,rooms,things,walls,seats,returns,openings,staff:[],finish,ceiling:floorHeight,frontRoom:front.kind,panoramic:['corner','open','loft'].includes(layout)||home.floor>8,
+  return {property:home,width,depth,rooms,things,walls,seats,returns,openings,staff:[],finish,ceiling:floorHeight,frontRoom:front.kind,panoramic:['corner','open','loft'].includes(layout)||home.floor>8,
     style:'residence',name:home.name,entry,level};
 }
 

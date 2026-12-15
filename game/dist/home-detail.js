@@ -1,3 +1,4 @@
+import { galleryWalls } from './home-light.js';
 import { fixtureFrame, roomModel } from './room-model.js';
 
 const local={x:0,z:0,tx:1,tz:0,nx:0,nz:-1};
@@ -143,9 +144,96 @@ function entryDoor(m,r,wood,trim){
   for(let i=-21;i<=21;i++)f.box(i*.023,.532,.007,.457,.004,.042,wood,4);
 }
 
+function print(f,u,v,cy,size,id,wood){
+  const up=cy-.5*size;
+  f.box(u,v+.014,size,.031,size,up,wood,1);
+  f.box(u,v+.031,size*.944,.015,size*.944,up+size*.028,0xe9dfc8);
+  frame(f,u,v+.037,up,size,size,.032,.023,wood,1);
+  frame(f,u,v+.041,up+.03,size-.06,size-.06,.009,.012,brass,5);
+  f.print(u,v+.04,cy-.393*size,size*.786,size*.786,id);
+}
+
+function hearth(f,trim,stone,h){
+  // A projecting mantel and an inset iron grate. Individual tile edges
+  // wrap the cheeks so the return is visible from the passage.
+  f.box(0,.135,1.653,.281,.047,.017,0x4f4942,3);
+  f.box(0,.069,1.44,.12,1.041,.044,stone,3);
+  f.box(0,.136,1.04,.024,.804,.063,ebony,5);
+  f.box(0,.151,.93,.022,.726,.076,0x161517);
+  for(const s of sides){
+    f.box(s*.611,.154,.179,.091,.92,.068,stone);
+    for(let i=-1;i<=1;i++)f.box(s*.611+i*.042,.206,.019,.019,.742,.157,0xa09685,3);
+    for(const y of [.06,.902,.938])f.box(s*.611,.158,.236,.163,.04,y,stone,3);
+    f.box(s*.49,.165,.064,.043,.787,.072,0x594d3d,5);
+  }
+  f.box(0,.141,1.47,.154,.133,.961,stone);
+  f.box(0,.157,1.514,.183,.037,1.059,0x807c73,3);
+  f.box(0,.131,1.621,.246,.06,1.094,stone,3);
+  f.box(0,.171,.978,.033,.038,.822,brass,5);
+  for(let i=-9;i<=9;i++)f.rod([i*.046,.215,.094],[i*.046,.218,.372],.007,0x49423a);
+  for(const y of [.108,.205,.349])f.rod([-.46,.219,y],[.46,.219,y],.016,0x574739);
+  for(let i=-2;i<=2;i++)f.rod([i*.155-.043,.191,.118],[i*.155+.107,.181,.237],.043,0x573c2e,1,.036,7);
+  const size=Math.min(1.073,h-1.586);
+  print(f,0,.004,1.259+size*.5,size,14,trim);
+  for(const s of sides){
+    const x=s*.611;
+    f.lathe(x,.153,[[1.155,.074],[1.18,.065],[1.215,.033],[1.236,.017],[1.382,.021],[1.407,.049],[1.442,.039]],brass,5);
+    f.lathe(x,.153,[[1.435,.028],[1.604,.028]],plaster,4);
+    f.lathe(x,.153,[[1.604,.003],[1.617,.003]],bronze,5);
+  }
+}
+
+function wallHangings(m,r,classic,wood){
+  const v=r.property.variant,half=r.width/2,h=r.ceiling;
+  const monochrome=[12,13,14,15],color=[2,4,6,7,5,10,0,1];
+  const prints=classic && (v&2)===0?monochrome:color;
+  const pick=i=>prints[((v>>>11)+i)%prints.length];
+  for(const [index,wall] of galleryWalls(r).entries()){
+    const f=plane(m,wall.a,wall.b,0,wall.side);
+    const cy=Math.min(1.68,h-.756);
+    if(wall.hearth){
+      f.box(0,.003,wall.w-.017,.01,h-1.05,.918,r.finish[5]);
+      hearth(f,wood,0xd4c6ae,h);
+      for(const s of sides)if(wall.w>3.21){
+        const width=wall.w*.362;
+        frame(f,s*wall.w*.285,.017,1.044,width-.153,h-1.35,.024,.023,r.finish[3]);
+      }
+      continue;
+    }
+    const count=wall.w>4.73?3:wall.w>2.94?2:1;
+    const size=Math.min(wall.entry?.58:.94,(wall.w*.563)/count-.085,h-1.44);
+    for(let i=0;i<count;i++)print(f,(i+.5-count*.5)*(size+.069),.001,cy,size,pick(index+i),wood);
+  }
+  if(Math.abs(r.entry.a)>half-1){
+    const side=Math.sign(r.entry.a),start=r.rooms[0].back,span=r.depth-start-1.35;
+    const count=Math.max(1,Math.floor(span/1.77));
+    for(let i=0;i<count;i++){
+      const f=plane(m,side*half,start+span*(i+.5)/count,-side,0);
+      print(f,0,0,1.616,Math.min(.583,span*.67/count),pick(2+i),wood);
+    }
+  }
+  for(const room of r.rooms){
+    if(room.kind!=='dining' && room.kind!=='study')continue;
+    const f=plane(m,(room.left+room.right)*.5,room.back-.055,0,-1);
+    const size=Math.min(.812,h-1.46,(room.right-room.left)/3);
+    for(const s of sides)print(f,s*.58*size,.0,1.62,size,s>0?9:11,wood);
+  }
+}
+
+function wallLight(m,t,classic){
+  const f=plane(m,t.a,t.b+.176,0,-1);
+  const metal=classic?brass:0x4b5351;
+  f.rod([0,0,t.y-.105],[0,.054,t.y-.105],.089,metal,5,.074,12);
+  f.rod([0,.037,t.y-.105],[0,.181,t.y-.166],.019,metal,5,.017,10);
+  f.lathe(0,.176,[[t.y-.17,.025],[t.y-.117,.043],[t.y-.098,.061]],metal,5);
+  f.lathe(0,.176,[[t.y-.105,.095],[t.y+.079,.063]],0xffeac6,7,14);
+  f.lathe(0,.176,[[t.y-.111,.098],[t.y-.1,.099]],metal,5,14);
+}
+
 function chandelier(m,light,h,classic,loft){
   const {a,b,y,kind}=light;
   if(kind==='floor')return;
+  if(kind==='sconce')return wallLight(m,light,classic);
   const metal=classic?brass:0x353c3c;
   const globe=(x,z,up,r)=>{
     const profile=[];
@@ -206,6 +294,7 @@ export function homeDetail(r,lamps){
     }
   }
   crown(plane(m,0,r.depth,0,-1),r.width,h,classic);
+  wallHangings(m,r,classic,wood);
   for(const lamp of lamps)chandelier(m,lamp,h,classic,layout==='loft');
   return m.buildGeometry();
 }

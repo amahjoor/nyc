@@ -1,3 +1,5 @@
+import { citySheet } from './keepsake-models.js';
+import { bindServiceArt } from './service-art.js';
 import { homeDetail } from './home-detail.js';
 import { HOME_LIGHT, HOME_SUN, homeFixtures, homeGlazing, homeUniforms, setHomeLights } from './home-light.js';
 import { bindFloorContacts } from './street-contact.js';
@@ -24,11 +26,13 @@ export function premisesFinish(prepare) {
     bindCitySurface(shader,renderer,'brick','roomBrick','hasRoomBrick');
     bindCitySurface(shader,renderer,'concrete','roomConcrete','hasRoomConcrete');
     bindFloorContacts(shader);
+    bindServiceArt(shader,citySheet);
     Object.assign(shader.uniforms,mat.userData.lighting);
     shader.uniforms.roomSize={value:mat.userData.roomSize};
-    shader.vertexShader='attribute float finish; varying float vFinish; varying vec3 vRoomPoint;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvFinish=finish; vRoomPoint=position;');
-    shader.fragmentShader='uniform sampler2D roomOak,roomBrick,roomConcrete; uniform bool hasRoomOak,hasRoomBrick,hasRoomConcrete; uniform vec3 roomSize; varying float vFinish; varying vec3 vRoomPoint;\n'+HOME_SUN+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+    shader.vertexShader='attribute float finish; varying float vFinish; varying vec2 printUV; varying vec3 vRoomPoint;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvFinish=finish; vRoomPoint=position; printUV=uv;');
+    shader.fragmentShader='varying vec2 printUV; uniform sampler2D shopArt; uniform bool artReady; uniform sampler2D roomOak,roomBrick,roomConcrete; uniform bool hasRoomOak,hasRoomBrick,hasRoomConcrete; uniform vec3 roomSize; varying float vFinish; varying vec3 vRoomPoint;\n'+HOME_SUN+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
       vec3 p = vRoomPoint;
+      if(artReady && printUV.x>=0.)diffuseColor.rgb*=texture2D(shopArt,printUV).rgb;
       vec4 surfaceSample = vec4(.5,.5,.5,.82);
       if(vFinish > .5 && vFinish < 1.5){
         float grain = sin(p.x*134.0+p.y*102.0+1.4*sin(p.z*2.1+p.x*9.0))*.038 + .025*sin(31.0*p.x+p.z*1.7+p.y*23.0);
@@ -98,9 +102,11 @@ function surfaces() {
       const finish=join(surfaces,attrs?.surfaceTile,1);
       for(let i=base;i<finish.count;i++)finish.array[i]&=31;
       geo.setAttribute('finish',finish);
+      const uv=new Float32Array(finish.count*2);
+      geo.setAttribute('uv',new THREE.BufferAttribute(uv,2));
+      uv.fill(-1,0,base*2);
       if(details){
-        const uv=new Float32Array(finish.count*2);
-        uv.set(attrs.uv.array,base*2);geo.setAttribute('uv',new THREE.BufferAttribute(uv,2));
+        uv.set(attrs.uv.array,base*2);
         const Index=finish.count>=65535?Uint32Array:Uint16Array;
         const indices=new Index(base+details.index.count);
         for(let i=0;i<base;i++)indices[i]=i;
