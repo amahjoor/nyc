@@ -1,3 +1,5 @@
+import { HOME_LIGHT, HOME_SUN, homeFixtures, homeGlazing, homeUniforms, setHomeLights } from './home-light.js';
+import { bindFloorContacts } from './street-contact.js';
 import { ROOM_LAYER } from './gfx-common.js';
 import { keepsakeStand } from './keepsake-stand.js';
 import * as THREE from './vendor/three.module.min.js';
@@ -15,14 +17,16 @@ const cube = new THREE.BoxGeometry(1,1,1).toNonIndexed().attributes.position;
 export function premisesFinish(prepare) {
   const mat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.82,side:THREE.DoubleSide});
   mat.userData.roomSize=new THREE.Vector3();
-  // Indoor fill remains present when the in-game sun sets.
+  mat.userData.lighting=homeUniforms();
   mat.onBeforeCompile=(shader,renderer)=>{
     bindCitySurface(shader,renderer,'oak','roomOak','hasRoomOak');
     bindCitySurface(shader,renderer,'brick','roomBrick','hasRoomBrick');
     bindCitySurface(shader,renderer,'concrete','roomConcrete','hasRoomConcrete');
+    bindFloorContacts(shader);
+    Object.assign(shader.uniforms,mat.userData.lighting);
     shader.uniforms.roomSize={value:mat.userData.roomSize};
     shader.vertexShader='attribute float finish; varying float vFinish; varying vec3 vRoomPoint;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvFinish=finish; vRoomPoint=position;');
-    shader.fragmentShader='uniform sampler2D roomOak,roomBrick,roomConcrete; uniform bool hasRoomOak,hasRoomBrick,hasRoomConcrete; uniform vec3 roomSize; varying float vFinish; varying vec3 vRoomPoint;\n'+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+    shader.fragmentShader='uniform sampler2D roomOak,roomBrick,roomConcrete; uniform bool hasRoomOak,hasRoomBrick,hasRoomConcrete; uniform vec3 roomSize; varying float vFinish; varying vec3 vRoomPoint;\n'+HOME_SUN+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
       vec3 p = vRoomPoint;
       vec4 surfaceSample = vec4(.5,.5,.5,.82);
       if(vFinish > .5 && vFinish < 1.5){
@@ -42,15 +46,13 @@ export function premisesFinish(prepare) {
         }
       }else if(vFinish>2.5 && vFinish<3.5 && hasRoomConcrete){
         surfaceSample=texture2D(roomConcrete,vec2(p.x,p.z)/3.0);
-      }else if(vFinish>3.5){
+      }else if(vFinish>3.5 && vFinish<4.5){
         diffuseColor.rgb*=1.0+.024*sin(p.x*137.0+p.y*130.0)*sin(p.z*142.0+p.y*134.0);
       }
-      diffuseColor.rgb*=clamp(1.0+(surfaceSample.r-.5)*2.65,.32,1.8);
-      float wallDistance = min(roomSize.x*.5-abs(p.x),min(p.z,roomSize.y-p.z));
-      diffuseColor.rgb*=mix(.77,1.0,smoothstep(0.0,.55,max(wallDistance,p.y)));`);
+      diffuseColor.rgb*=clamp(1.0+(surfaceSample.r-.5)*2.65,.32,1.8);`);
     shader.fragmentShader=shader.fragmentShader.replace('#include <roughnessmap_fragment>',
       '#include <roughnessmap_fragment>\nroughnessFactor=clamp(roughnessFactor+(surfaceSample.a-.82)*.68,.24,.98);');
-    shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>','outgoingLight += diffuseColor.rgb * .20;\n#include <opaque_fragment>');
+    shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',HOME_LIGHT+'\n#include <opaque_fragment>');
   };
   if(prepare)prepare(new THREE.Mesh(new THREE.BufferGeometry(),mat));
   return mat;
@@ -73,7 +75,7 @@ function surfaces() {
     model(t,pack,palette) {
       const [points,faces]=pack.models[t.model], turn=t.turn||0, angle=turn*Math.PI/2, sn=Math.sin(angle), cs=Math.cos(angle);
       for(const [mat,indices] of Object.entries(faces)){
-        const tone=tint(palette[mat]||pack.palette[mat]),finish=mat.startsWith('wood')?1:mat.startsWith('carpet')?4:0;
+        const tone=tint(palette[mat]||pack.palette[mat]),finish=mat.startsWith('wood')?1:mat.startsWith('carpet')?4:mat==='lamp'?7:mat==='glass'||mat.startsWith('metal')?6:0;
         for(const i of indices){
           const u=points[i*3]/1000-.5, v=points[i*3+2]/1000-.5;
           vertex(t.a+(cs*u+sn*v)*t.w,(t.y||0)+points[i*3+1]/1000*t.h,t.b+(cs*v-sn*u)*t.d,tone,finish);
@@ -140,8 +142,7 @@ function windowWall(s,plan,wall,trim,garage) {
     for(let i=0;i<Math.ceil(h/.32);i++)s.box(0,.16+i*.32,.095,plan.width-.70,.29,.05,'#6d7777');
     return;
   }
-  const wide=plan.panoramic || plan.style==='showroom', sill=wide?.26:.83,head=h-(wide?.27:.48);
-  const panes=Math.max(2,Math.round(plan.width/(wide?1.75:2.0))),bay=plan.width/panes;
+  const {wide,sill,head,panes,bay}=homeGlazing(plan);
   s.box(0,sill/2,0,plan.width,sill,.16,wall);
   s.box(0,(head+h)/2,0,plan.width,h-head,.18,wall);
   for(let i=0;i<=panes;i++){
@@ -155,7 +156,7 @@ function windowWall(s,plan,wall,trim,garage) {
   s.box(0,sill+.025,.045,plan.width,.07,.25,trim);
   s.box(0,head-.025,.025,plan.width,.065,.17,trim);
 }
-function interiorShell(s,plan) {
+function interiorShell(s,plan,lamps) {
   const {width:w,depth:d,ceiling:h,style}=plan,half=w/2;
   const home=style==='residence',garage=style==='homeGarage', finish=plan.finish||[];
   const wall=finish[1]||(garage?'#b5b2a9':'#e2e2df'), trim=finish[5]||'#424d50';
@@ -191,9 +192,12 @@ function interiorShell(s,plan) {
   s.box(0,1.045,d-.073,1.02,2.09,.055,elevator?'#9caaa8':home?finish[2]:'#748586');
   if(elevator)s.box(0,1.04,d-.105,.019,2.07,.014,'#545d5e');
   else s.box(.39,1.02,d-.117,.12,.045,.08,'#ceb77d');
-  for(let i=0;i<(home?2:4);i++){
-    const bx=home?0:(i%2-.5)*w*.52,bz=home?d*(.29+i*.44):d*(i<2?.28:.73);
-    s.box(bx,h-.043,bz,home?.60:1.9,.08,home?.36:.42,'#fff1cf');
+  for(const {kind,a,b,y} of lamps){
+    if(kind==='floor')continue;
+    const strip=kind==='strip',pendant=kind==='pendant',span=kind==='hall'?.23:.36;
+    s.box(a,h-.033,b,strip?1.92:span,.066,strip?.44:span,trim);
+    if(pendant)s.box(a,(y+h)/2,b,.031,h-y,.031,trim,5);
+    s.box(a,y,b,strip?1.87:span-.03,strip?.074:.112,strip?.38:span-.03,'#fff0c9',7);
   }
   if(plan.property?.stories>1 && home){
     // The rear stair landing connects the two furnished levels.
@@ -245,7 +249,8 @@ function interiorShell(s,plan) {
 }
 export function buildPremises(plan,floor,pack,cars,vehicleMeshes,layer=ROOM_LAYER,prepared=null) {
   const root=new THREE.Group(),s=surfaces();
-  interiorShell(s,plan);
+  const lamps=homeFixtures(plan);
+  interiorShell(s,plan,lamps);
   const print=plan.style==='residence'?hangPrint(root,s,plan):null;
   const finish=plan.finish||['','#dfded5','#95775d','#a9917b','#69818a','#445966'];
   const palette={wood:finish[2],woodDark:finish[5],carpet:finish[4],carpetDarker:finish[5],carpetBlue:finish[4],carpetWhite:'#e4dfce',plant:'#518568'};
@@ -280,6 +285,7 @@ export function buildPremises(plan,floor,pack,cars,vehicleMeshes,layer=ROOM_LAYE
   });
   root.traverse(o=>o.layers.set(layer));
   root.rotation.y=Math.atan2(-plan.tz,plan.tx);root.position.set(plan.x,floor,plan.z);root.name=plan.name;
+  const releaseLights=setHomeLights(material.userData.lighting,plan,lamps);
   const setKeepsake=plan.atHome?keepsakeStand(plan,root,layer):null;
   return {group:root,plan,floor,cars,setKeepsake,occupied:new Set(),privateRoom:true,premises:true,updateDisplays(){
     for(let i=pendingModels.length-1;i>=0;i--){
@@ -287,7 +293,7 @@ export function buildPremises(plan,floor,pack,cars,vehicleMeshes,layer=ROOM_LAYE
       if(model){pending.initial.removeFromParent();pending.show(model);pendingModels.splice(i,1);}
     }
   },dispose(){
-    setKeepsake?.();
+    setKeepsake?.();releaseLights();
     root.removeFromParent();mesh.geometry.dispose();
     if(!prepared)material.dispose();
     plaque.geometry.dispose();plaque.material.map.dispose();plaque.material.dispose();

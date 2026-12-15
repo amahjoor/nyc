@@ -5,6 +5,7 @@ import { createHousing, createDealers, createAutoMarket, DESIGNS } from '../dist
 import { PerspectiveCamera } from '../dist/vendor/three.module.min.js';
 import { createRoomCamera } from '../dist/shop-view.js';
 import { buildPremises, premisesFinish } from '../dist/home-interiors.js';
+import { homeFixtures, homeGlazing, homeUniforms, setHomeLights } from '../dist/home-light.js';
 import { homePlan, garagePlan, showroomPlan } from '../dist/home-plans.js';
 import { Ownership, rentDay } from '../dist/ownership.js';
 import { Simulation } from '../dist/simulation.js';
@@ -87,15 +88,44 @@ test('a residence, garage and showroom keep the street light count when their la
     try{
       const mesh=view.group.getObjectByName('Architecture and furnishings');
       assert.equal(mesh.material,compiled);
+      const {homeShade,homeWindows}=finish.userData.lighting;
+      assert.ok(homeShade.value.image.data instanceof Uint8Array);
+      assert.equal(homeWindows.value.z>0,plan.style!=='homeGarage');
       assert.deepEqual(finish.userData.roomSize.toArray(),[plan.width,plan.depth,plan.ceiling]);
       mesh.geometry.addEventListener('dispose',()=>disposed++);
       assert.ok(view.privateRoom && view.premises);
       view.group.traverse(part=>assert.ok(!part.isLight,base.style+' relinks programs on entry'));
     }finally{view.dispose();}
+    assert.equal(finish.userData.lighting.homeShade.value,null);
   }
   assert.equal(disposed,3,'each visit releases its geometry and keeps the prepared program');
   finish.dispose();
   assert.equal(disposed,4);
+});
+
+test('private lighting follows each plan without clipping a lamp or inheriting the previous window',()=>{
+  const u=homeUniforms();
+  for(const h of housing.homes)for(let level=0;level<h.stories;level++){
+    const r=homePlan(h,level),{bay,panes,sill,head}=homeGlazing(r);
+    assert.ok(Math.abs(bay*panes-r.width)<1e-5 && sill<head && head<r.ceiling);
+    const lamps=homeFixtures(r);
+    assert.ok(lamps.length && lamps.length<=u.homeLamps.value.length);
+    for(const f of lamps){
+      assert.ok(Math.abs(f.a)<r.width/2 && f.b>0 && f.b<r.depth);
+      assert.ok(f.y<r.ceiling && f.y>(f.kind==='floor'?1.1:2.1));
+    }
+  }
+  const corner=housing.homes.find(h=>h.corner),room=homePlan(corner);
+  const end=setHomeLights(u,room,homeFixtures(room));
+  assert.equal(Math.sign(u.homeWindows.value.w),corner.corner);
+  let disposed=0;
+  u.homeShade.value.addEventListener('dispose',()=>disposed++);
+  end();
+  assert.equal(disposed,1);
+  const garage=garagePlan(1),leave=setHomeLights(u,garage,homeFixtures(garage));
+  assert.equal(u.homeWindows.value.w,0);
+  assert.equal(u.homeLamps.value[4].w,0);
+  leave();
 });
 
 test('every arrival faces a clear hallway with space behind the player for the chase camera',()=>{
