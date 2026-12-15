@@ -89,11 +89,12 @@ function relax(X, Z, Y, triangles) {
     start[v] = best < 0 ? 0 : Y[best];
   }
   for (const v of inside) Y[v] = start[v];
-  const slot = new Map(inside.map((v, i) => [v, i])), neighbours = inside.map(() => new Map());
+  const slot = new Int32Array(Y.length).fill(-1), neighbours = inside.map(() => new Map());
+  for (let i = 0; i < inside.length; i++) slot[inside[i]] = i;
   for (let t = 0; t < triangles.length; t += 3) {
     for (let k = 0; k < 3; k++) {
-      const v = triangles[t + k], at = slot.get(v);
-      if (at === undefined) continue;
+      const v = triangles[t + k], at = slot[v];
+      if (at < 0) continue;
       const a = triangles[t + (k + 1) % 3], b = triangles[t + (k + 2) % 3];
       const ax = X[a] - X[v], az = Z[a] - Z[v], bx = X[b] - X[v], bz = Z[b] - Z[v];
       const la = Math.hypot(ax, az), lb = Math.hypot(bx, bz);
@@ -104,17 +105,27 @@ function relax(X, Z, Y, triangles) {
       weights.set(b, (weights.get(b) || 0) + half / lb);
     }
   }
-  const lists = neighbours.map(weights => { let total = 0; for (const w of weights.values()) total += w; return { entries: [...weights], total }; });
+  // Long spans take hundreds of sweeps. Pack the stencil once in insertion
+  // order so the Gauss-Seidel solve keeps the same sums and update order.
+  const rows = new Uint32Array(inside.length + 1), totals = new Float64Array(inside.length);
+  for (let i = 0; i < inside.length; i++) rows[i + 1] = rows[i] + neighbours[i].size;
+  const columns = new Uint32Array(rows[inside.length]), weights = new Float64Array(columns.length);
+  for (let i = 0; i < inside.length; i++) {
+    let at = rows[i], total = 0;
+    for (const [n, w] of neighbours[i]) {
+      columns[at] = n; weights[at++] = w; total += w;
+    }
+    totals[i] = total;
+  }
   for (let sweep = 0; sweep < 600; sweep++) {
     let moved = 0;
     for (let i = 0; i < inside.length; i++) {
-      const { entries, total } = lists[i];
-      if (!(total > 0)) continue;
+      if (!(totals[i] > 0)) continue;
       let sum = 0;
-      for (const [n, w] of entries) sum += Y[n] * w;
-      const next = sum / total, change = Math.abs(next - Y[inside[i]]);
+      for (let k = rows[i]; k < rows[i + 1]; k++) sum += Y[columns[k]] * weights[k];
+      const v = inside[i], next = sum / totals[i], change = Math.abs(next - Y[v]);
       if (change > moved) moved = change;
-      Y[inside[i]] = next;
+      Y[v] = next;
     }
     if (moved < 1e-6) break;
   }
