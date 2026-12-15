@@ -66,7 +66,7 @@ export function plateSeat(room,table,seat){
   return {a,b,surface:(table.y||0)+table.h+(base?.022:.001)};
 }
 
-export function diningPlace(room,floor,table,seat,item){
+export function diningPlace(room,floor=0,table,seat,item){
   const food=dishStyle(item.preparation||item.name);
   const spoon=spoons.has(food);
   const chop=sticks.has(food)||!spoon && room.place.kind==='chinese';
@@ -74,7 +74,7 @@ export function diningPlace(room,floor,table,seat,item){
   const up=style==='noodles'?.074:spoon?.057:style==='roll'?.034:.047;
   const {a,b,surface}=plateSeat(room,table,seat);
   const [x,z]=roomPoint(room,a,b);
-  return {a,b,x,z,surface,y:floor+surface+up,food,style,
+  return {a,b,x,z,floor,surface,y:floor+surface+up,food,style,
     utensil:spoon?'spoon':chop?'sticks':'fork'};
 }
 

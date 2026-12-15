@@ -47,7 +47,8 @@ test('a guest, their server, the meal, drink and open check fit together even at
 test('a pair of chopsticks stays in the hand across changes of plate geometry',()=>{
   const place={id:'takeout',name:'Noodle Garden',kind:'chinese'};
   const plan=planRoom({place,x:0,z:0,tx:1,tz:0,nx:0,nz:1,skew:.19,width:7},(x,z)=>z<=0 && z>=-12);
-  const group=buildRoom(plan,4.7);
+  const group=buildRoom(plan,0,{streetView:true});
+  group.position.y=4.7;
   try{
     const seat=plan.seats.find(s=>tableForSeat(plan,s)),table=tableForSeat(plan,seat);
     for(const name of ['Chicken lo mein','Pork fried rice','Ramen']){
@@ -57,6 +58,7 @@ test('a pair of chopsticks stays in the hand across changes of plate geometry',(
       const plate=group.children.find(o=>o.name==='Served plate' && o.visible);
       const tool=group.userData.utensilAt(table,setting);
       assert.ok(tool,name);
+      assert.ok(setting.y>4.7+table.h);
       assert.ok(tool.tip.y>setting.y-.04);
       assert.ok(Math.hypot(tool.tip.x-setting.x,tool.tip.z-setting.z)<.19);
       assert.equal(plate.geometry.drawRange.count,Infinity);
@@ -70,7 +72,7 @@ test('a pair of chopsticks stays in the hand across changes of plate geometry',(
         const {geometry}=plate;
         const p=geometry.attributes.position;
         assert.ok(geometry.drawRange.count<p.count);
-        const grip=new Vector3().copy(tool.grip),tri=new Triangle(),point=new Vector3();
+        const grip=new Vector3().copy(tool.grip).sub(group.position),tri=new Triangle(),point=new Vector3();
         let gap=Infinity;
         for(let i=geometry.drawRange.count;i<p.count;i+=3){
           tri.a.fromBufferAttribute(p,i);tri.b.fromBufferAttribute(p,i+1);tri.c.fromBufferAttribute(p,i+2);

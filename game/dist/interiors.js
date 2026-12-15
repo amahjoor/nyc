@@ -422,8 +422,16 @@ export function buildRoom(room, y = 0, { streetView = false, furnishings = null 
         a:fixture.a,b:fixture.b+(isRing?.08:0),y:isRing?fixture.y+fixture.h-.314:fixture.y};
       const service={};
       roomProps(room,y,positions,colors,uv,service).draw({shape,...point,w:.32,d:.28,h:.09,face:fixture.face,color:'#ddba79',more:{dish:item?.preparation||item?.name||'',level}});
+      // Street shops are constructed at zero and then raised as a
+      // group. Body targets are always in world space, including on
+      // sloped streets. Apply the actual dining floor exactly once.
+      const floor=setting?.floor??y;
+      if(service.sticks){
+        service.sticks.tip.y+=floor-y;
+        service.sticks.grip.y+=floor-y;
+      }
       if(service.foodHeight>0 && (setting?.style==='noodles'||setting?.style==='soup'||setting?.food==='fried-rice'))
-        setting.y=y+point.y+service.foodHeight;
+        setting.y=floor+point.y+service.foodHeight;
       const g=new THREE.BufferGeometry();
       g.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));g.setAttribute('color',new THREE.Float32BufferAttribute(colors,uv?4:3));
       if(uv){

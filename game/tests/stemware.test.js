@@ -37,9 +37,10 @@ test('newly set tables have a distinct empty glass at each place in direct and w
           assert.ok(!stems.has(stem),kind);
           stems.add(stem);
           if(plan.style==='fine'){
-            const place=diningPlace(plan,0,table,guest,{name:'Spaghetti pomodoro'});
+            const place=diningPlace(plan,12.42,table,guest,{name:'Spaghetti pomodoro'});
             const fork=group.userData.utensilAt(table,place);
             assert.ok(fork);
+            assert.ok(Math.abs(fork.grip.y-12.42-table.h)<.018);
             const [a,b]=stem.fork.span;
             const index=group.getObjectByName('Stemware').parent.geometry.index;
             const before=index.array.slice(a,b);

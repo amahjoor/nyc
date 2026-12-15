@@ -125,7 +125,7 @@ export function tableGlasses(room,floor,mask,solid,glass,stems=[]){
     if(!fork)return;
     const point=([a,b,h])=>{
       const [x,z]=roomPoint(room,a,b);
-      return {x,y:floor+h,z};
+      return {x,y:(setting.floor??floor)+h,z};
     };
     let saved;
     return {grip:point(fork.grip),tip:point(fork.tip),hold(lifted){
