@@ -29,6 +29,8 @@ Look for someone working at a clear table. In [First Draft](city-view/first-draf
 | --- | --- |
 | ![A cappuccino with cocoa and a matching green stripe on the cup and saucer](city-view/cappuccino.jpg) | ![The writer's hands and the draft on the screen in front of them](city-view/first-draft.jpg) |
 
+At **Porter Coffee**, walk up to a table with two people facing each other. [Listen to a short exchange about a rooftop](city-view/overheard.mp4). The guests wait for a gap between sips. Walk away and their voices fade into the room. This clip includes the game's voices and room sound recorded in real time.
+
 Try a staffed restaurant or a stool at **Sláinte** on the Bowery. Bring in-game cash or funds in your checking account. Press **E** to sit. The next available server comes over once you settle. **G** also gets their attention. With sound on, you'll hear the server speak from where they stand.
 
 | Taking the order | At the table |
@@ -36,6 +38,8 @@ Try a staffed restaurant or a stool at **Sláinte** on the Bowery. Bring in-game
 | ![A server writes an order on a pad](city-view/notes.jpg) | ![A tilted bottle fills the guest's glass at LIMONE](city-view/glass.jpg) |
 
 Choose a dish and a drink. A wine glass starts empty and fills during the pour. Use **G** to take a bite, sip, ask for another round or get the check. If you ask for time to decide, use **G** when you're ready.
+
+For breakfast at **Ruby’s Grill**, watch the booths by the window. Some people check a message while their food cooks. Others put down the fork halfway through their meal. [Between Bites at LIMONE](city-view/between-bites.mp4) follows one diner as she texts and returns to the same half-finished plate. This silent 21-second capture uses a moving review camera at 30 fixed simulation steps per second.
 
 Try fried rice in Chinatown. Press **V** to watch the top chopstick pivot in your hand and lift some of the rice.
 
