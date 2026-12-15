@@ -12,7 +12,7 @@ function shop(kind,x,width=7,depth=12,skew=0,side=1,glass=0){
   return planRoom({place,x:0,z:0,tx:side,tz:0,nx:0,nz:1,skew,width,returns},(_,z)=>z>=-depth);
 }
 
-const trades=['bikes'];
+const trades=['bikes','cosmetics'];
 
 for(const kind of trades)test(kind+' shops keep an accessible register and clear staff routes across narrow, angled and corner rooms',()=>{
   const arrangements=new Set();
@@ -64,4 +64,20 @@ test('the cycle club, repair bench and commuter shop stock complete bikes on sta
   assert.deepEqual(bikes,new Set(['city','road','track']));
   assert.deepEqual(mounts,new Set(['wall','plinth','stand']));
   assert.ok(shop('bikes',1,4,4).things.some(t=>t.shape==='bike'));
+});
+
+test('beauty departments put only low counters in front of corner glass and stock both tester faces',()=>{
+  const designs=new Set();
+  for(const x of [0,4,5]){
+    const r=shop('cosmetics',x,7,12,0,1,-1);
+    designs.add(r.finish.beauty);
+    const left=r.things.filter(t=>t.face?.[0]===1);
+    assert.ok(left.some(t=>t.shape==='showcase'));
+    for(const t of left.filter(t=>t.h>1.1))assert.ok(t.b-t.d/2>3.206);
+    if(r.finish.beauty!=='skin')assert.ok(left.some(t=>t.shape==='stylingStation'));
+    assert.ok(r.things.some(t=>t.shape==='testerBar'));
+    assert.ok(r.things.some(t=>t.shape==='scentRail'));
+    meshBudget(r,34000);
+  }
+  assert.deepEqual(designs,new Set(['colour','skin','essence']));
 });

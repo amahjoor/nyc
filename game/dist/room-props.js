@@ -1,3 +1,4 @@
+import {beautyShop} from './beauty-shop.js';
 import {cycleShop} from './cycle-shop.js';
 import { keepsakeShop } from './keepsake-shop.js';
 import {bookshop} from './bookshop.js';
@@ -541,13 +542,7 @@ const OWN = {
   },
   pharmacy: furnishPharmacy,
   butcher: provisionMarket, fishmarket: provisionMarket,
-  // Cosmetics: counters of small things under glass with mirrors on them, shelves of bottles round the walls.
-  cosmetics(r) {
-    r.floor = '#d2c8c0'; r.wall = '#f6ecee'; r.light = { color: 0xfff4f8, power: 80 };
-    r.shelves(-1, 1.6, r.depth - 2.2, '#f4f1ec', ['#e0559a', '#f6a8c0', '#c9a23f', '#f4f1e6']); r.shelves(1, 1.6, r.depth - 2.2, '#f4f1ec', ['#8a4b9e', '#f6a8c0', '#17191b', '#c9a23f']);
-    for (let b = 3.2; b < r.depth - 3.2; b += 2.2) { prop(r, 'showcase', 0, b, Math.min(2.0, r.width - 3.4), .7, .95, WHITE, { items: 'jars', felt: '#f6ecee' }); r.add(0, b, .3, .04, .4, '#bcd3da', .95, false); }
-    backCounter(r, WHITE, Math.min(2.2, r.width - 3));
-  },
+  cosmetics:beautyShop,
   // A smoke shop or dispensary: jars and small things under glass, more jars behind the counter.
   smoke(r) {
     r.floor = '#3a3a3e'; r.wall = '#dcd8cc'; r.light = { color: 0xeaffea, power: 64 };

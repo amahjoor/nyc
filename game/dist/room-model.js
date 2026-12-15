@@ -221,9 +221,14 @@ export function fixtureFrame(m,{a,b,face=[0,-1],w,d}){
     const [x,z]=point(u,v,0);
     m.lathe(x,z,...params);
   };
+  // Ink sits on the front of a pack, sign or fixture. A single quad
+  // avoids six separate faces per label in densely stocked rooms.
+  const label=(u,v,w,h,up,color,tile=0)=>{
+    m.quad(point(u-w/2,v,up),point(u+w/2,v,up),point(u+w/2,v,up+h),point(u-w/2,v,up+h),color,tile);
+  };
   const print=(u,v,up,width,height,tile)=>{
     const lo=u+.5*width*m.right,hi=u-.5*width*m.right;
     m.quad(point(lo,v,up),point(hi,v,up),point(hi,v,up+height),point(lo,v,up+height),0xffffff,0,tile);
   };
-  return {point,box,rounded,rod,lathe,print,width:db?w:d,depth:db?d:w};
+  return {point,box,rounded,rod,lathe,print,label,width:db?w:d,depth:db?d:w};
 }

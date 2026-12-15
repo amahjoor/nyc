@@ -138,7 +138,7 @@ function collection(m,frame,fixture,finish){
   }
 }
 
-export function displayCase(m,t,finish,crystal){
+export function displayCase(m,t,finish,crystal,stock=collection){
   const f=fixtureFrame(m,t),gl=fixtureFrame(crystal,t);
   const {width:w,depth:d}=f,{style}=t.more,c=style==='steel'?nickel:finish.accent;
   const foot=t.h-.361,body=style==='stone'?0xe4d4bc:t.color;
@@ -169,7 +169,7 @@ export function displayCase(m,t,finish,crystal){
     gl.box(0,s*(d/2-.013),w-.046,.006,.315,foot+.03,0xe3efee,13);
   }
   gl.box(0,0,w-.009,d-.009,.009,t.h-.009,0xe6eef0,13);
-  collection(m,f,t,finish);
+  stock(m,f,t,finish);
 }
 
 export function opticalRack(m,f,seed,finish){

@@ -1,3 +1,4 @@
+import {beautyFixture} from './beauty-display.js';
 import {cycleFixture} from './cycle-display.js';
 import {shelfEdition} from './gift-mount.js';
 import { giftFixture,giftDetails } from './keepsake-display.js';
@@ -298,7 +299,7 @@ export function shopDetails(room,y) {
   const tickets=[];
   const editions=room.finish?.gift?new Map():null;
   const samples=room.finish?.footwear?footwearDetails(model,room,tickets):null;
-  const crystal=room.finish?.gift==='museum'||drinks||room.finish?.provision||room.finish?.florist||room.finish?.area||room.finish?.quick||room.finish?.care||room.finish?.night||room.finish?.pizza||room.finish?.dealer||room.finish?.grocer||room.things.some(t=>t.shape==='honors'||t.shape==='exhibit')||room.style==='fine'||lunch==='buns'||lunch==='teaRoom'?roomModel(room,y):null;
+  const crystal=room.finish?.beauty||room.finish?.gift==='museum'||drinks||room.finish?.provision||room.finish?.florist||room.finish?.area||room.finish?.quick||room.finish?.care||room.finish?.night||room.finish?.pizza||room.finish?.dealer||room.finish?.grocer||room.things.some(t=>t.shape==='honors'||t.shape==='exhibit')||room.style==='fine'||lunch==='buns'||lunch==='teaRoom'?roomModel(room,y):null;
   if(lunch)lunchRoom(model,room);
   const fitted=new Set(room.shopScenes?.flatMap(p=>p.fixtures||[]));
   const cafe=room.finish?.cafe;
@@ -345,6 +346,7 @@ export function shopDetails(room,y) {
     // original plan remains the source of truth for interactions.
     draw(t) {
       if(fitted.has(t))return false;
+      if(room.finish?.beauty && beautyFixture(model,t,room,crystal))return true;
       if(room.finish?.cycle && cycleFixture(model,t))return true;
       if(room.finish?.gift && giftFixture(model,t,room,crystal,turns,tickets,editions))return true;
       if(t.shape==='hotServery'){

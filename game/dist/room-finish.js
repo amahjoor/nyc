@@ -436,7 +436,7 @@ function paintSide(ctx, room, side, span) {
   const zone = f.zones[side < 0 ? 0 : 1];
   // One band above each bank of equipment. Keep it above the stacked
   // dryers and PO boxes so it can be read from the opposite aisle.
-  const up = gym ? .78 : .27, high = gym ? .92 : .64;
+  const up = f.beauty ? .105 : gym ? .78 : .27, high = f.beauty ? .401 : gym ? .92 : .64;
   ctx.fillStyle = 'rgba(35,33,31,.18)'; ctx.fillRect(x + .035, up + .038, w, high);
   ctx.fillStyle = f.feature; ctx.fillRect(x, up, w, high);
   ctx.fillStyle = f.accent; ctx.fillRect(x, up, .055, high);

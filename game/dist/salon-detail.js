@@ -71,7 +71,7 @@ function tools(f,side){
   }
 }
 
-function station(m,t){
+export function station(m,t,accessories=tools){
   const f=fixtureFrame(m,t), {point,box,rod,width:w,depth:d}=f;
   const back=-d/2+.133, panel=t.more?.panel||lacquer;
   const surround=(inner,outer,offset,color,tile)=>{
@@ -104,7 +104,7 @@ function station(m,t){
     rod([k*w*.446,-.11,.779],[k*w*.446,.08,.904],.009,bronze);
   }
   box(centre,-.044,w*.27,d*.68,.14,.001,iron);
-  tools(f,side);
+  accessories(f,side);
 }
 
 function stylingChair(m,t) {
