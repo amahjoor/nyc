@@ -203,6 +203,35 @@ test('free fingers trail the arm, gather at speed and leave the carrying hand fi
   }
 });
 
+test('a stride clears the fitted trousers without a sideways snap as the knee rises',async()=>{
+  for(const id of [66,25,80,87,22072,null]){
+    const design=outfit(id==null?{}:designOf(id,human));
+    await human.ready(design.wear);
+    const {rig}=human.build(design,{detail:'near'});
+    const {armSpace}=rig;
+    assert.ok(armSpace.radius>.07*rig.stride);
+    for(const clip of ['walk','jog','sprint'])for(const side of ['l','r']){
+      let previous,delta;
+      for(let f=0;f<=73;f++){
+        const pose=pedestrianPose(rig,clip,f/72);
+        const chain=limbFit(rig,pose);
+        const at=key=>chain.frame(rig.index.get(key+'_'+side)).p;
+        const hip=at('thigh'),leg=at('calf').sub(hip);
+        for(const key of ['index_03','middle_03','pinky_03','thumb_03']){
+          const point=at(key).sub(hip);
+          const t=Math.max(0,Math.min(1,point.dot(leg)/leg.lengthSq()));
+          const gap=point.addScaledVector(leg,-t).length();
+          assert.ok(gap>.084*rig.stride,id+' '+clip+' '+side+' '+f+' '+key+' '+gap);
+        }
+        const x=at('hand').x/rig.stride;
+        if(delta!=null)assert.ok(Math.abs(x-previous-delta)<.021,id+' '+clip+' '+side+' '+f);
+        if(previous!=null)delta=x-previous;
+        previous=x;
+      }
+    }
+  }
+});
+
 test('a pedestrian keeps their gait across outfits and walks the same distance in a shop',async()=>{
   const traits=new Set(),rests=new Set();
   for(let id=0;id<100;id++){

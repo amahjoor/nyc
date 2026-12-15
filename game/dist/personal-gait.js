@@ -1,5 +1,6 @@
 import { Vector3 } from './vendor/three.module.min.js';
 import { qinv, qmul, qrot, qaxis } from './body.js';
+import { clearStride } from './arm-swing.js';
 import { limbFit } from './limb-fit.js';
 import { shortStride } from './pedestrian-balance.js';
 import { walkingPace } from './body-motion.js';
@@ -166,6 +167,7 @@ export function walkingBody(rig,pose,clip,time,holding,turn,limp=0) {
       turn('upperarm_'+side,X,-.079*Math.abs(limp));
       turn('lowerarm_'+side,X,-Math.abs(limp)*(brace?.69:.32));
     }
+    clearStride(rig,pose,fit,side);
   }
   return pose;
 }

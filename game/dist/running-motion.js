@@ -59,8 +59,12 @@ function runningArms(motion,pose,fit,side,phase,sprint) {
     const parent=fit.frame(motion.bones[i].parent);
     pose.q[i]=qmul(qinv(parent.q),qmul(delta,here.q));
   };
-  place('upperarm','lowerarm',pitch,.205-.049*swing);
-  place('lowerarm','hand',wrist,-.138-.15*swing);
+  // Swing inside the shoulder at the top. Open the elbow on the
+  // downward sweep before the knee rises through its path.
+  const arc=.5+.5*Math.cos((phase+.119)*Math.PI*2);
+  const travel=arc*(1.62-.62*arc);
+  place('upperarm','lowerarm',pitch,.119+.206*travel);
+  place('lowerarm','hand',wrist,-.31+.539*travel);
 }
 
 export function fitRunningClip(motion,id) {

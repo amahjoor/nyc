@@ -1,5 +1,6 @@
 import { Vector3 } from './vendor/three.module.min.js';
 import { qmul, qinv, qrot, qaxis, qslerp } from './body.js';
+import { clearStride } from './arm-swing.js';
 import { fingerPose } from './hand-poses.js';
 import { limbFit } from './limb-fit.js';
 import { walkingBody, restingHands } from './personal-gait.js';
@@ -96,6 +97,13 @@ export function streetStance(rig, pose, time, speed, carrying=false, weight=1, c
       pose.q[thigh]=qslerp(thighQ,pose.q[thigh],idle);
       pose.q[calf]=qslerp(calfQ,pose.q[calf],idle);
       pose.q[foot]=qslerp(ankle,pose.q[foot],idle);
+    }
+  }
+  if(!carrying && (!g || clip?.id==='idle')){
+    const chain=fit||limbFit(rig,pose);
+    for(const sign of [1,-1]){
+      if(g?.rest==='wrist' || (g?.rest==='hip' && g.side===sign))continue;
+      clearStride(rig,pose,chain,sign===1?'l':'r',weight);
     }
   }
   return pose;

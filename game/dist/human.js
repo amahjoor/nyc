@@ -17,6 +17,7 @@
 // modelled in, which is the pose it is nearest to most of the time.
 //
 // No DOM and no three.js here: this runs in a worker (body-worker.js).
+import { swingSpace } from './arm-swing.js';
 import { flightPattern, flightFabric, wearableCatalog } from './human-catalog.js';
 import { barberCuts, sculptCut } from './barber-cuts.js';
 import { poloPattern, easePoloHem, finishPolo } from './polo.js';
@@ -58,8 +59,8 @@ function hinged(along, axis) {
 
 // Both the close player and street actors use these landmarks once they
 // leave the worker. Keep this list shared as new contacts are fitted.
-export function plainRig({bones,gait,drape,world,bind,scale,stride,spread,factor,lift,height,soleHeight,shoeRoll,lips}){
-  return {bones,gait,drape,world,bind,scale,stride,spread,factor,lift,height,soleHeight,shoeRoll,lips};
+export function plainRig({bones,gait,drape,world,bind,scale,stride,spread,factor,lift,height,soleHeight,shoeRoll,lips,armSpace}){
+  return {bones,gait,drape,world,bind,scale,stride,spread,factor,lift,height,soleHeight,shoeRoll,lips,armSpace};
 }
 
 /** Years to MakeHuman's four ages, each from 0 to 1. Nobody here is younger than ten. */
@@ -405,6 +406,7 @@ export function createHuman(meta, bodyBin, partsBin, motion, fetchBin = null) {
       for(let i=1;i<piece.position.length;i+=3)sole=Math.min(sole,piece.position[i]);
     }
     rig.soleHeight=Math.min(.075,-sole);
+    if(!skinOnly && !painted)rig.armSpace=swingSpace(rig,pieces);
     if(visible.length && !painted)rig.shoeRoll=rollingContact(rig,pieces);
     return { pieces, rig, height: tall, marks, brim, mouthShapes: face?.texture() };
   }
