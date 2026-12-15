@@ -4,6 +4,7 @@ import { layoutInstances, streetFrustum } from './street-instances.js';
 import { propInstance } from './prop-instance.js';
 import { KIND } from './places.js';
 import { snapToKerb } from './street-props.js';
+import { scanDetails, distantBatch } from './scan-detail.js';
 import { streetShadows } from './street-shadows.js';
 import { fitStreetProps, disposeStreetProps } from './texture-budget.js';
 import { bindCitySurface } from './city-materials.js';
@@ -60,8 +61,10 @@ export function createStreetScans({ scene = null, physics = null, base = new URL
   let disposed=false;
   if (typeof document !== 'undefined') {
     const loader = new GLTFLoader();
+    const levels=fetch(new URL('../street-details.bin',new URL(base,import.meta.url)))
+      .then(res=>res.ok?res.arrayBuffer():null).then(bytes=>bytes&&scanDetails(bytes)).catch(()=>null);
     for (const name of SCANS) loader.load(`${base}${name}/${name}.gltf`, async gltf => {
-      await fitStreetProps(gltf.scene);
+      const [detail]=await Promise.all([levels,fitStreetProps(gltf.scene)]);
       if(disposed){disposeStreetProps(gltf.scene);return;}
       const parts = [];
       gltf.scene.updateMatrixWorld(true);
@@ -71,7 +74,17 @@ export function createStreetScans({ scene = null, physics = null, base = new URL
         const geometry = node.geometry.clone(); geometry.applyMatrix4(node.matrixWorld);
         if(node.material.name==='standing_chalkboard_01_board')paintSlate(geometry,node.material);
         const mesh = new THREE.InstancedMesh(geometry, node.material, EACH);
-        mesh.name = 'Scanned ' + name; mesh.count = 0; mesh.castShadow = true; mesh.receiveShadow = true; streetShadows(mesh);
+        mesh.name = 'Scanned ' + name; mesh.count = 0; mesh.castShadow = true; mesh.receiveShadow = true;
+        const far=detail?.(name,geometry);
+        const range=streetShadows(mesh,.032,far?.indices);
+        if(range){
+          let distant=false;
+          mesh.onBeforeRender=(renderer,scene,camera)=>{
+            distant=distantBatch(mesh,camera,renderer.domElement.height,far.error,distant);
+            if(distant)geometry.setDrawRange(range.offset,range.count);
+          };
+          mesh.onAfterRender=()=>{if(distant)geometry.setDrawRange(0,range.full);};
+        }
         if(name==='outdoor_table_chair_set_01'){
           geometry.computeBoundingBox();
           mesh.userData.fixture=node.name.endsWith('_table')?'cafe-table':'chair';

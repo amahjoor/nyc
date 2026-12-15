@@ -39,7 +39,7 @@ export function silhouette(position, index, cell, bones=null) {
 
 // Each caller owns its geometry. Append the index range once, before the
 // first upload. Never swap WebGL buffers between a shadow and colour pass.
-export function streetShadows(mesh, cell=.032) {
+export function streetShadows(mesh, cell=.032, distant=null) {
   const g=mesh.geometry;
   if(g.groups.length||g.drawRange.start||Number.isFinite(g.drawRange.count))return;
   const position=g.attributes.position;
@@ -47,11 +47,14 @@ export function streetShadows(mesh, cell=.032) {
   const source=g.index?.array, full=source?.length??position.count;
   const small=full>1200 ? silhouette(position.array,source,cell,g.attributes.skinIndex?.array) : null;
   const reduced=small?.length>0 && small.length<full*.86 ? small.length : 0;
-  if(reduced){
-    const joined=new small.constructor(full+small.length);
+  const offset=full+reduced;
+  if(reduced||distant){
+    const Index=position.count>65535?Uint32Array:Uint16Array;
+    const joined=new Index(offset+(distant?.length||0));
     if(source)joined.set(source);
     else for(let i=0;i<full;i++)joined[i]=i;
-    joined.set(small,full);
+    if(reduced)joined.set(small,full);
+    if(distant)joined.set(distant,offset);
     g.setIndex(new BufferAttribute(joined,1));
     g.setDrawRange(0,full);
   }
@@ -62,7 +65,8 @@ export function streetShadows(mesh, cell=.032) {
     if(level===2)g.setDrawRange(0,0);
     else if(reduced && (level===1||light.userData.metresPerTexel>=cell*.84))g.setDrawRange(full,reduced);
   };
-  mesh.onAfterShadow=()=>{g.setDrawRange(0,reduced?full:Infinity);};
+  mesh.onAfterShadow=()=>{g.setDrawRange(0,reduced||distant?full:Infinity);};
+  if(distant)return {offset,count:distant.length,full};
 }
 
 // A skinned pose can be well outside its rest-mesh bounds. Enclose every
