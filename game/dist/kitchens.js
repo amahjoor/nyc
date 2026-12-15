@@ -360,8 +360,12 @@ function bakeKitchen(r,prop) {
   // service. A scoop, toaster and payment terminal never share a mark.
   const far=-span/2;
   const pass=span/2-.988;
-  const wellLength=Math.min(span-1.98,1.872);
-  const equipmentEnd=f.ice?far+.538+wellLength:f.bagels&&span>3.347?far+1.146:far+.611;
+  // Each parlour uses the far end of the counter for its own drinks.
+  // Keep even the shortest case clear at the till and pick-up end.
+  const coffee=f.bakery==='gelato';
+  const wellStart=(coffee || f.fountain) ? .855 : .538;
+  const wellLength=Math.min(span-wellStart-1.442,1.872);
+  const equipmentEnd=f.ice?far+wellStart+wellLength:f.bagels&&span>3.347?far+1.146:far+.611;
   const board=Math.min(pass,equipmentEnd+.399);
   const top=counter.h;
   station(r,'case',counter,{...mark(board),top:top+.012});
@@ -374,10 +378,15 @@ function bakeKitchen(r,prop) {
     onTop(r,prop,'coffeeBrewer',...place(far+.361,.051),top,face,['brew','espresso','fountain']);
     if(f.bagels&&span>3.347)onTop(r,prop,'toaster',...place(far+.921,.059),top,face,['flat']);
   }else{
-    onTop(r,prop,'shakeMixer',...place(far+.26,.042),top,face,['blender']);
+    if(coffee){
+      onTop(r,prop,'espresso',...place(far+.423,.042),top,face,['espresso','brew'],[.733,.492,.56]);
+    }else{
+      onTop(r,prop,'shakeMixer',...place(far+(f.fountain?.19:.26),.042),top,face,['blender']);
+      if(f.fountain)onTop(r,prop,'sodaFountain',...place(far+.597,.042),top,face,['fountain'],[.431,.468,.624]);
+    }
     // Work from a cold well set into the top of the display unit. The
     // marked centre is also used by the server's hand motion.
-    const length=wellLength,mid=far+.538+length/2;
+    const length=wellLength,mid=far+wellStart+length/2;
     const [x,z]=place(mid,-.016);
     const count=2*Math.max(1,Math.round(length/.44)),pitch=(length-.036)/count;
     const pans=Array.from({length:count},(_,i)=>{

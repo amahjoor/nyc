@@ -1,5 +1,7 @@
 import {lunchBoards} from './market-lunch.js';
 import {spiceHouse} from './spice-house.js';
+import {bakeryStyle} from './bakehouses.js';
+import {placeSeed} from './places.js';
 
 // Keep regional counters independent even within a single permit class.
 // Saved orders use the full kind menu, where old rows must keep their index.
@@ -18,6 +20,12 @@ const boards={
   ]
 };
 
+const parlours={
+  gelato:[['Espresso',3.5,'pep'],['Cappuccino',5,'pep']],
+  fountain:[['Shake',7,'pep'],['Egg cream',4.5,'pep']],
+  swirl:[['Shake',7,'pep']]
+};
+
 function extended(rows,options){
   const all=rows.slice(),names=new Set(rows.map(([name])=>name));
   for(const board of options)for(const row of board)if(!names.has(row[0])){
@@ -27,6 +35,14 @@ function extended(rows,options){
 }
 
 export function houseMenu(place,original){
+  if(place.kind==='icecream'){
+    if(place.id==null&&!place.name&&!place.registeredName)return extended(original,Object.values(parlours));
+    const drinks=parlours[bakeryStyle(place,placeSeed(place))];
+    const fixed=original.staples;
+    // Keep the full list in its original order for saved purchases.
+    const treats=original.slice(fixed).filter(([name])=>name!=='Shake');
+    return Object.assign([...original.slice(0,fixed),...drinks,...treats],{staples:fixed+drinks.length});
+  }
   if(place.kind==='fishmarket' || place.kind==='butcher'){
     const lists=lunchBoards(place);
     return lists.length===1?lists[0]:extended(original,lists);

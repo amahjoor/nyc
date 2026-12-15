@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {planRoom,buildRoom} from '../dist/interiors.js';
+import {legacyDish,menuFor} from '../dist/menu.js';
+import {drinkStyle} from '../dist/food-catalog.js';
 import {pastryTrays} from '../dist/pastry-case.js';
 import {stationOf,plateUp,clearPlate} from '../dist/kitchen-line.js';
 import {shutIn} from '../dist/service-way.js';
@@ -42,7 +44,7 @@ test('bakeries, bagel shops, doughnut counters and parlours keep accessible case
     }
     assert.equal(stationOf(view,'case').thing,base,id);
     if(kind==='icecream')assert.equal(stationOf(view,'scoop').thing.shape,'gelatoWell');
-    const stock=r.things.filter(t=>t.y===base.h&&['coffeeBrewer','toaster','shakeMixer','gelatoWell','register'].includes(t.shape));
+    const stock=r.things.filter(t=>t.y===base.h&&['coffeeBrewer','toaster','shakeMixer','sodaFountain','espresso','gelatoWell','register'].includes(t.shape));
     for(const t of stock){
       assert.ok(Math.abs(t.a-base.a)+t.w/2<=base.w/2+.001&&Math.abs(t.b-base.b)+t.d/2<=base.d/2+.001,id+' '+t.shape);
       for(const o of stock)if(t!==o)assert.ok(Math.abs(t.a-o.a)>=(t.w+o.w)/2 || Math.abs(t.b-o.b)>=(t.d+o.d)/2,id);
@@ -56,6 +58,26 @@ test('bakeries, bagel shops, doughnut counters and parlours keep accessible case
     }
   }
   assert.equal(axes.size,2);
+});
+
+test('parlour drinks match the fitted machines, from narrow corners to a long side counter',()=>{
+  const names=['Italian Gelato','Soda Fountain','Swirl'];
+  const expected=[['Espresso','Cappuccino'],['Shake','Egg cream'],['Shake']];
+  for(const [i,name] of names.entries())for(const width of [4,4.32,5.7,7.4,9])for(const depth of [4,7,8,13]){
+    const room=shop('icecream',name,width,depth);
+    const cups=menuFor({...room.place,id:name}).filter(row=>drinkStyle(row.name));
+    assert.deepEqual(cups.map(row=>row.name),expected[i]);
+    for(const cup of cups){
+      const [job,shape]=cup.name==='Shake'?['blender','shakeMixer']:
+        cup.name==='Egg cream'?['fountain','sodaFountain']:['espresso','espresso'];
+      assert.equal(stationOf({plan:room},job)?.thing.shape,shape);
+      assert.ok(room.board.lines.some(([item])=>item===cup.name));
+    }
+    const well=room.things.find(t=>t.shape==='gelatoWell');
+    assert.ok(well.more.pans.every(p=>p.span>.11));
+  }
+  assert.equal(legacyDish('icecream','7').name,'Shake');
+  assert.ok(expected.flat().every(name=>menuFor({kind:'icecream'}).some(item=>item.name===name)));
 });
 
 test('both directions of the serving case and every type of shelf build finite indexed geometry',()=>{
