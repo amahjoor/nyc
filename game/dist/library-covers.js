@@ -55,6 +55,13 @@ const plates={
     path('M22 84Q54 43 91 15 M42 59L42 46 M52 49L69 44 M66 36V23 M74 29L89 24 M14 86H106 M36 90H84')]
 };
 
+// The physical hardbacks use the same engraved artwork as the reader.
+export function plateForBook(id){
+  const [cloth,foil,tint,draw]=plates[id];
+  const svg=draw().replaceAll('currentColor',foil).replaceAll('var(--cloth)',cloth).replaceAll('var(--tint)',tint);
+  return {cloth,foil,tint,svg};
+}
+
 export function binding(button,edition,percent){
   const [bg,foil,accent,draw]=plates[edition.id]||plates.washington;
   button.className='lib-cover';

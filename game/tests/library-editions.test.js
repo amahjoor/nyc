@@ -3,6 +3,10 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 
+import {plateForBook} from '../dist/library-covers.js';
+import {bindings,jackets,spines} from '../dist/library-shelves.js';
+import {fittingSheets,librarySheet,sheetOffset} from '../dist/service-art.js';
+
 const data=name=>readFileSync(new URL('../dist/assets/library/'+name+'.json',import.meta.url));
 const catalog=JSON.parse(data('catalog'));
 
@@ -43,4 +47,22 @@ test('prefaces, letters, epilogues, verse, subheadings and endnotes survive conv
   assert.equal(read('time').at(-2).title,'Epilogue');
   assert.equal(read('time').at(-1).title,'Endnotes');
   assert.equal(read('douglass').at(-2).title,'Appendix');
+});
+
+test('physical cloth bindings and electronic editions use the same titles, plates and shelf order',()=>{
+  assert.deepEqual(bindings,catalog.editions.map(({id,title})=>({id,title})));
+  for(const {id} of bindings){
+    const {svg}=plateForBook(id);
+    assert.match(svg,/<path/);
+    assert.doesNotMatch(svg,/var\(|currentColor/);
+  }
+  const print=readFileSync(fittingSheets[librarySheet-sheetOffset].url);
+  assert.equal(print.toString('ascii',8,12),'WEBP');
+  assert.equal(jackets.length,bindings.length);
+  assert.equal(spines.length,64);
+  const areas=[...jackets,...spines];
+  for(const [i,[l,b,r,t]] of areas.entries()){
+    assert.ok(l>0&&l<r&&r<1&&b>0&&b<t&&t<1);
+    for(const [x,y,u,v] of areas.slice(i+1))assert.ok(x>r||y>t||u<l||v<b);
+  }
 });
