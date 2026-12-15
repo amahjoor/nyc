@@ -4442,8 +4442,13 @@ function frame(now) {
     busStops.update(buses,lit,kerbIndex);
   }
   if(work && work.now()>=work.nextReopening)work.updateClosures();
-  storefronts?.update(fronts,lit,gfx.hours,Boolean(viewOverride)||started&&!cityView&&!aerialView,
-    landscapeRevision+laneSurfaceRevision,work?.closureRevision,sim.player.mode==='walk'?sim.player:null);
+  const enclosed=gfx.indoors && sim.doorway?.group && !seesStreet(sim.doorway,camera);
+  // Keep the last furnished street ready. Do not stream a new block of
+  // shops around a private hallway while its walls fill the frame.
+  if(!enclosed || !sim.doorway.privateRoom){
+    storefronts?.update(fronts,lit,gfx.hours,Boolean(viewOverride)||started&&!cityView&&!aerialView,
+      landscapeRevision+laneSurfaceRevision,work?.closureRevision,sim.player.mode==='walk'?sim.player:null);
+  }
   interaction?.update(paused||cityView||mapOpen||traveling?0:dt);
   phone?.update(elapsed);
   updateTouchAction(updateHUD);
@@ -4468,7 +4473,7 @@ function frame(now) {
     patio:diningMesh?.mesh.visible?diningMesh.contacts:[],
     debris:streetLitter?.mesh.visible?streetLitter.pieces:[],
     player:subwayVisit?null:sim.player,body:playerBody});
-  if(gfx.indoors && sim.doorway?.group && !seesStreet(sim.doorway,camera)){
+  if(enclosed){
     renderEnclosedShop(gfx,sim.doorway,storefronts?.rooms||[],[
       world.group,landscape?.group,ground?.group,streetscape?.group,streetDetail?.group,
       parkedCars?.group,distantTraffic?.group,streetLife?.group,bikeDocks?.group,

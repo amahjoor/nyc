@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from '../dist/vendor/three.module.min.js';
 import { roomPoint, ShopDoor } from '../dist/room.js';
+import { homePlan, garagePlan, showroomPlan } from '../dist/home-plans.js';
 import { seesStreet, renderEnclosedShop, doorwayFraming, createRoomCamera } from '../dist/shop-view.js';
 
 test('passing a shop does not zoom the camera into the player',()=>{
@@ -53,6 +54,48 @@ test('street visibility keeps side glass, a glimpse of the front at the edge and
     assert.ok(seesStreet(view,camera));
     camera.position.copy(at(0,-.1));camera.lookAt(at(0,3));assert.ok(seesStreet(view,camera));
   }
+});
+
+test('the street stays live through high windows and corner glass in private rooms',()=>{
+  const camera=new THREE.PerspectiveCamera(25,1,.025,6500);
+  const orientation={x:23,z:-68,tx:.6,tz:.8,nx:.8,nz:-.6},floor=32;
+  for(const corner of [-1,1]){
+    const home={width:9,depth:12,layout:'corner',beds:2,rise:3.5,floor:10,variant:7,stories:1,corner};
+    const plan=Object.assign(homePlan(home),orientation),view={privateRoom:true,premises:true,plan,floor};
+    const at=(a,b,h=1.55)=>{const [x,z]=roomPoint(plan,a,b);return new THREE.Vector3(x,floor+h,z);};
+    camera.position.copy(at(0,3));
+    camera.lookAt(at(0,5));assert.ok(!seesStreet(view,camera));
+    camera.lookAt(at(corner*5,3));assert.ok(seesStreet(view,camera));
+    camera.lookAt(at(-corner*5,3));assert.ok(!seesStreet(view,camera));
+    camera.position.copy(at(0,.53));
+    camera.lookAt(at(0,0,2.57));assert.ok(seesStreet(view,camera));
+    camera.lookAt(at(0,7));assert.ok(!seesStreet(view,camera));
+    // Hotel mirrors use a second view, so continue rendering the street.
+    assert.ok(seesStreet({...view,premises:false},camera));
+    camera.position.copy(at(0,3));
+    camera.lookAt(at(0,0));
+    view.plan=Object.assign(garagePlan(2),orientation);
+    assert.ok(!seesStreet(view,camera));
+    view.plan=Object.assign(showroomPlan(),orientation);
+    assert.ok(seesStreet(view,camera));
+  }
+});
+
+test('a solid wall can cover the whole street view, a gap by the hall or above a divider keeps it live',()=>{
+  const camera=new THREE.PerspectiveCamera(65,1.76,.025,6500);
+  const plan={x:23,z:-68,tx:.6,tz:.8,nx:.8,nz:-.6,width:6,depth:14,ceiling:3.2};
+  const view={privateRoom:true,premises:true,plan,floor:7};
+  const at=(a,b)=>{const [x,z]=roomPoint(plan,a,b);return new THREE.Vector3(x,8.55,z);};
+  camera.position.copy(at(0,13.5));camera.lookAt(at(0,0));
+  const wall={a:-.55,b:12,w:4.9,d:.11,h:3.1};
+  plan.walls=[wall];
+  assert.equal(seesStreet(view,camera),false);
+  wall.h=1.67;assert.ok(seesStreet(view,camera));
+  wall.h=3.1;wall.w=1.4;assert.ok(seesStreet(view,camera));
+  wall.w=4.9;camera.position.copy(at(2.45,13.5));
+  camera.lookAt(at(2.45,0));assert.ok(seesStreet(view,camera));
+  camera.position.copy(at(0,12.07));camera.lookAt(at(0,0));
+  assert.ok(seesStreet(view,camera));
 });
 
 test('only the interior draw can skip exterior objects, even if the draw fails',()=>{

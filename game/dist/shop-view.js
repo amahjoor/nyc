@@ -63,31 +63,58 @@ export function createRoomCamera(){
   };
 }
 
+// A solid partition hides a window only if the projection of all four
+// corners lies inside that one wall. Leave the view intact through gaps,
+// over short walls and whenever the eye is against the partition itself.
+function behindPartition(walls,eye,y,head,a0,b0,a1,b1){
+  for(const wall of walls){
+    const across=wall.w>wall.d;
+    const depth=across?eye.b:eye.a, delta=(across?wall.b:wall.a)-depth;
+    if(Math.abs(delta)<.16)continue;
+    const t0=delta/((across?b0:a0)-depth), t1=delta/((across?b1:a1)-depth);
+    if(!(t0>0 && t0<1 && t1>0 && t1<1))continue;
+    const t=Math.max(t0,t1),base=wall.y||0;
+    if(y+(-.1-y)*t<base+.025 || y+(head-y)*t>base+wall.h-.025)continue;
+    const center=across?wall.a:wall.b,span=(across?wall.w:wall.d)*.5-.025;
+    const from=across?eye.a:eye.b;
+    if(Math.abs(from+((across?a0:b0)-from)*t0-center)<span &&
+       Math.abs(from+((across?a1:b1)-from)*t1-center)<span)return true;
+  }
+  return false;
+}
+
 // Keep the whole street if any part of a doorway or display window might
 // be in view, including either return window on a skewed corner lot.
 export function seesStreet(view,camera) {
   if(view.liftCab)return false;
   const {plan:r,floor}=view, eye=camera.position;
   const local=roomLocal(r,eye.x,eye.z), half=r.width/2;
-  if(view.privateRoom || r.style==='salon' || !Number.isFinite(floor) ||
+  // Mirrors can see outside even when the eye is turned to the back.
+  // Apartments and showrooms can have higher windows than store glass.
+  const ceiling=view.premises?r.ceiling:3.05;
+  const head=view.premises?ceiling:WINDOW_HEAD+.075;
+  if((view.privateRoom && !view.premises) || r.style==='salon' || !Number.isFinite(floor) ||
       local.b<.07 || local.b>r.depth || Math.abs(local.a)>half-.04 ||
-      eye.y<floor || eye.y>floor+3.05)return true;
+      eye.y<floor || eye.y>floor+ceiling)return true;
+  if(r.style==='homeGarage')return false;
   camera.updateMatrixWorld();
   matrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
   frustum.setFromProjectionMatrix(matrix);
-  function possible([ax,az],[bx,bz]){
+  function possible(a0,b0,a1,b1){
+    const [ax,az]=roomPoint(r,a0,b0),[bx,bz]=roomPoint(r,a1,b1);
     // A plane need only test the two vertices furthest along its normal.
     for(const plane of frustum.planes) {
-      const h=floor+(plane.normal.y>0?WINDOW_HEAD+.075:-.1);
+      const h=floor+(plane.normal.y>0?head:-.1);
       if(plane.distanceToPoint(probe.set(ax,h,az))<-.08 &&
          plane.distanceToPoint(probe.set(bx,h,bz))<-.08)return false;
     }
-    return true;
+    return !view.premises || !r.walls?.length ||
+      !behindPartition(r.walls,local,eye.y-floor,head,a0,b0,a1,b1);
   }
-  if(possible(roomPoint(r,-half,0),roomPoint(r,half,0)))return true;
+  if(possible(-half,0,half,0))return true;
   for(const edge of r.returns||[]){
     const a=edge.side*half;
-    if(possible(roomPoint(r,a,0),roomPoint(r,a,edge.length)))return true;
+    if(possible(a,0,a,edge.length))return true;
   }
   return false;
 }

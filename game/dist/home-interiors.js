@@ -162,9 +162,8 @@ function interiorShell(s,plan) {
   s.box(0,-.09,d/2,w+.20,.18,d+.2,home?'#614c3f':'#a09f99',home?0:3);
   s.box(0,h+.06,d/2,w+.22,.12,d+.20,'#e6e3db');
   for(const side of [-1,1]){
-    const wrap=home && plan.property.corner===side;
-    const end=wrap?Math.min(d*.44,plan.rooms[0].back):0;
-    if(wrap){
+    const end=plan.returns?.find(edge=>edge.side===side)?.length||0;
+    if(end){
       s.box(side*half,.16,end/2,.12,.32,end,wall);
       s.box(side*half,h-.16,end/2,.12,.32,end,wall);
       const bays=Math.ceil(end/1.75);
