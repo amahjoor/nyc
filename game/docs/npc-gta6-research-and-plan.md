@@ -474,7 +474,7 @@ The work runs in this order, starting with what the player sees most often. Each
 | 7 | Residents who remember: someone the player threatened or hurt is wary at the next meeting, or confronts them | The beaten man who came back for a rematch | Not started |
 | 8 | Personal space: staring, crowding or following draws a look, a challenge, moving away or a confrontation | "Can I help you?" | Not started |
 | 9 | Hold-ups with clerks who differ and customers who get down | Clerks who comply, hide, resist or bargain | Not started |
-| 10 | Carjacked drivers who resist or pull the player back out | Some drivers stay and fight | Not started |
+| 10 | Drivers who answer a gun pointed at them (done), then carjacked drivers who resist or pull the player back out | Some drivers stay and fight | In progress |
 | 11 | An ambulance for the wounded | Police call an ambulance | Not started |
 | 12 | A bed of screams and shouts under fire | Fear has a sound | Not started |
 
