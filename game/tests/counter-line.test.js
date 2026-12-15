@@ -56,3 +56,9 @@ test('staff make room for a paying guest to leave the only open side of a chair'
 test('a café waits for clear pavement before admitting another customer',()=>{
   rush('coffee',1,4.33,6,-.62,.05);
 });
+
+test('an escort leaves an open lane into wall seats and narrow booths',()=>{
+  rush('italian',1,6.1,9.2,0,.05);
+  rush('italian',4,5,8,-.59,.05);
+  rush('italian',1,7,12,.62,.05);
+});

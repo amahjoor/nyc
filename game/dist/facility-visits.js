@@ -93,7 +93,10 @@ function freeSeat(v) {
       const [fromX,fromZ]=roomPoint(v.room,node.a,node.b);
       const path=seatApproach({x:fromX,z:fromZ},seat,clear);
       if(!path)continue;
-      const cost=near+path.length;
+      let cost=near+path.length;
+      if(v.mode==='restaurant'){
+        for(let step=node;step.prev;step=step.prev)cost+=.055;
+      }
       if(!approach || cost<approach.cost)approach={node,fromX,fromZ,path,cost};
     }
     if(approach){
@@ -297,6 +300,35 @@ export function setDown(view,actor,phase,table,setting){
   return lay;
 }
 
+// Keep the escort beside the guest's path. Standing on the nearest
+// node to a table can close the entire aisle in front of a booth.
+function escortMark(v,fallback){
+  const {view,room,seat,person,table}=v,aisle=shopAisle(view);
+  const start=floorAt(view,person),route=aisle.route(start,seat.node);
+  if(!route)return fallback;
+  const skew=room.skew||0;
+  const width=(at,p,q)=>{
+    const dz=q.b-p.b,dx=q.a-p.a+skew*dz;
+    const z=at.b-p.b,x=at.a-p.a+skew*z;
+    const t=Math.max(0,Math.min(1,(dx*x+dz*z)/(dx*dx+dz*dz||1)));
+    return Math.hypot(x-dx*t,z-dz*t);
+  };
+  let cost=Infinity,best=null;
+  const people=peopleInRoom(view,v.employee);
+  for(const mark of aisle.nodes){
+    if(mark.b<.67 || dist(mark,table)>2.85 || Math.abs(mark.a)>room.width/2-.26)continue;
+    let space=Infinity,prev=start;
+    for(const node of route){space=Math.min(space,width(mark,prev,node));prev=node;}
+    const score=dist(mark,table)+.53*dist(mark,seat.node)+
+      9*Math.max(0,.765-space)+4*Math.max(0,1.05-dist(mark,v.spot));
+    if(score>=cost || !aisle.clear(mark,mark,.23))continue;
+    const [x,z]=roomPoint(room,mark.a,mark.b);
+    if(!hasStandingRoom({x,z,y:view.floor,look:v.employee.look},people))continue;
+    best=mark;cost=score;
+  }
+  return best||fallback;
+}
+
 function* restaurant(v) {
   // Full tables leave the next party waiting by the entrance. Counter-only
   // footprints serve a takeaway on the same route as other walk-up orders.
@@ -313,9 +345,13 @@ function* restaurant(v) {
   const nearby=shopAisle(v.view).nodes.filter(n=>dist(n,table)<1.45 && dist(n,v.spot)>.56);
   nearby.sort((a,b)=>dist(a,table)-dist(b,table));
   const side=nearby[0]||service;
-  const hostMark=nearby.find(n=>dist(n,v.seat.node)>.95 && dist(n,v.spot)>.95)||side;
+  const hostMark=escortMark(v,side);
   yield { ...walking(host,hostMark,'escorting to table'), follower:v.person };
-  yield* sit(v);done(v);
+  // A host standing beside a booth can fill its only aisle. Once
+  // the guest has followed, step away while they turn into the seat.
+  done(v);
+  yield* sit(v);
+  if(v.giveUp)return;
   let server=yield* ask(v);
   yield walking(server,side,'approaching guest');
   yield noteOrder(server,'taking table order',v.spot);done(v);
