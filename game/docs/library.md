@@ -1,5 +1,15 @@
 # The reading rooms
 
+Search for **Hudson Park Library** or **Mulberry Street Library** and walk through the glass doors during opening hours.
+
+- Press **G** or tap **Read** to browse. Pick a cover to start or resume. Reading is free.
+- For the physical book, sit in an empty study chair with **E** before opening the collection. **R** or the **Desk** button lets you watch your character turn the pages. **R** switches back to the typeset text.
+- Use **←** or **→**, **Page Up** or **Page Down**, the on-screen arrows, or swipe across the page. Press **C** for the contents, **+** and **−** for type size and **L** for night mode.
+- On a controller, use the D-pad to choose a title, then confirm. In the book, left and right turn the pages and up and down select controls.
+- **Esc** steps back. The close button exits directly. Bookmarks stay in this browser profile and follow the passage across changes of page size. Finishing a book marks it read. Open its contents to start over or jump to a different chapter.
+
+## Text and rights
+
 The library carries full English text editions from [Standard Ebooks](https://standardebooks.org/). The source EPUBs identify their texts as believed to be in the public domain in the United States. Standard Ebooks contributors dedicate their contributions under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). The [publisher’s rights note](https://standardebooks.org/about/standard-ebooks-and-the-public-domain) explains the territorial limitation. Check the source works in each intended distribution territory before an international release.
 
 | File key | Edition |
