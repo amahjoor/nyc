@@ -289,6 +289,8 @@ function makeBatch(data, compact, material, depth, capacity, guide) {
 
 // Preserve street interaction ranges independently of which mesh is drawn.
 const DISTANT=60, UNSEEN_BEYOND=20, SHADOW_REACH=10;
+// How far off somebody who is out of the picture still has their figure built and kept, in metres.
+const READY_WITHIN=45;
 const NEAR=22;
 export function createFigures({motion, grow, capacity=320, scene=null, layer=0, layers=[layer], castOnly=false, speechPose, speechPartner, dropCup}={}) {
   const cups=streetCups(dropCup);
@@ -564,7 +566,13 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
       return {x:p.x,y:p.y,z:p.z};
     },
     add(member,x,y,z,heading,height,look,distance,clip,time,from,fromTime,fade,carry=null,reaction=null,actor=null) {
-      if(sight && distance>UNSEEN_BEYOND && !sight.intersectsSphere(around.set(point.set(x,y+1,z),SHADOW_REACH)))return true;
+      if(sight && distance>UNSEEN_BEYOND && !sight.intersectsSphere(around.set(point.set(x,y+1,z),SHADOW_REACH))){
+        // Out of the picture, but only a turn of the head away: have their figure ready for when the camera comes
+        // round, behind whatever is wanted for the picture itself, and do not let it go while they are this close.
+        // Without this everybody behind the camera was built only once they were looked at, and stepped out of thin air.
+        if(distance<READY_WITHIN && ask(member,distance+READY_WITHIN,tick))types.get(member).seen=tick;
+        return true;
+      }
       if (!ask(member,distance,tick)) {
         if(castOnly)return false;
         const own=member%1000;
