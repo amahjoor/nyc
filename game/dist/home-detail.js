@@ -1,0 +1,211 @@
+import { fixtureFrame, roomModel } from './room-model.js';
+
+const local={x:0,z:0,tx:1,tz:0,nx:0,nz:-1};
+const sides=[-1,1];
+const brass=0xb5894c, bronze=0x684129, plaster=0xe9dfcd, bevel=0xc4b699, ebony=0x282726;
+const plane=(m,a,b,x,z)=>fixtureFrame(m,{a,b,face:[x,z]});
+
+function frame(f,u,v,y,w,h,gauge,depth,color,tile=0){
+  for(const s of sides){
+    f.box(u+s*(w-gauge)*.5,v,gauge,depth,h,y,color,tile);
+    f.box(u,v,w-gauge*2,depth,gauge,y+(s>0?h-gauge:0),color,tile);
+  }
+}
+
+// Repeat the raised fields at a fixed scale and close them at every
+// corner. The last panel is never sliced in half by a doorway.
+function wainscot(f,width,cap,paint,rail) {
+  f.box(0,.011,width,.025,cap-.019,.014,paint);
+  f.box(0,.023,width,.033,.14,.012,rail,1);
+  f.box(0,.033,width,.042,.025,.142,paint);
+  f.box(0,.024,width,.031,.042,cap-.046,rail,1);
+  f.box(0,.035,width,.048,.018,cap-.008,rail,1);
+  if(width<.41)return;
+  const count=Math.max(1,Math.round(width/.79)),step=width/count;
+  for(let i=0;i<count;i++){
+    const u=(i+.5-count*.5)*step;
+    frame(f,u,.027,.228,step-.107,cap-.351,.026,.023,paint);
+    frame(f,u,.028,.255,step-.16,cap-.405,.011,.013,rail);
+  }
+}
+
+function crown(f,width,h,classic) {
+  f.box(0,.021,width,.055,.104,h-.114,classic?plaster:0xebe7de);
+  f.box(0,.025,width,.062,.014,h-.134,classic?bevel:0xbabcc0);
+  f.box(0,.042,width,.092,.038,h-.047,plaster);
+  if(classic){
+    f.box(0,.059,width,.126,.029,h-.021,plaster);
+    f.box(0,.032,width,.076,.024,h-.083,bevel);
+    f.box(0,.028,width,.067,.017,h-.164,plaster);
+  }
+}
+
+function doorway(m,r,q,classic,wood,trim){
+  const {a,b,axis,width}=q,across=axis==='b';
+  const top=Math.min(r.ceiling-.145,classic?2.27:2.18);
+  const front=plane(m,a,b,across?0:1,across?1:0);
+  front.box(0,0,width+.008,.11,r.ceiling-top,top,r.finish[1]);
+  front.box(0,0,width,.172,.012,.021,classic?wood:brass,classic?1:5);
+  for(const side of sides){
+    const f=plane(m,a,b,across?0:side,across?side:0);
+    for(const s of sides){
+      const u=s*(width/2+.036);
+      f.box(u,.075,.093,.046,top,.018,trim);
+      f.box(u,.08,.126,.062,.213,.021,wood,1);
+      f.box(u-s*.043,.009,.022,.132,top,.018,wood,1);
+      f.box(u-s*.014,.097,.014,.022,top,.019,classic?bevel:wood);
+      if(classic){
+        f.box(u,.091,.13,.052,.139,top-.053,trim);
+        f.rod([u,.119,top+.019],[u,.137,top+.019],.047,wood,1,.038,12);
+        f.rod([u,.137,top+.019],[u,.144,top+.019],.024,brass,5,.019,12);
+      }
+    }
+    f.box(0,.065,width+.214,.056,.089,top,trim);
+    f.box(0,.069,width+.259,.086,.03,top+.091,wood,1);
+    f.box(0,.09,width-.013,.024,.018,top+.012,classic?bevel:wood);
+    // Light switch on the jamb, within reach on both sides of the door.
+    f.box(width/2+.17,.062,.083,.021,.129,1.09,0xe2d7bf);
+    f.box(width/2+.17,.077,.029,.012,.059,1.124,0xada897);
+    f.box(width/2+.17,.087,.018,.018,.029,1.145,plaster);
+  }
+}
+
+function landing(m,r,t,wood,rail){
+  const side=Math.sign(t.a),entrance=t.a-side*t.w/2;
+  // The short visible flight leads to a closed stair door. The upper
+  // landing has a level gallery and the return door instead of rising
+  // through the roof. Step count leaves headroom on a low floor.
+  const topFloor=r.level+1===r.property.stories;
+  const steps=topFloor?0:Math.min(6,Math.floor((t.w-.43)/.238),Math.floor((r.ceiling-2.08)/.163));
+  const tread=.238,rise=.163,top=steps*rise;
+  const pos=i=>entrance+side*i*tread;
+  for(let i=0;i<steps;i++){
+    const a=pos(i+.5),up=(i+1)*rise;
+    m.box(a,t.b,tread,t.d,up-.028,.014,rail,1);
+    m.box(a-side*.014,t.b,tread+.034,t.d+.016,.037,up-.014,wood,1);
+    m.box(a-side*.132,t.b,.012,t.d-.04,.008,up+.023,brass,5);
+  }
+  const span=t.w-steps*tread;
+  m.box(pos(steps)+side*span/2,t.b,span,t.d,top+.019,.006,wood,1);
+  const wall=plane(m,t.a+side*t.w/2,t.b,-side,0);
+  wall.box(0,.048,.938,.09,1.994,top,rail,1);
+  wall.box(0,.104,.806,.048,1.92,top+.023,wood,1);
+  for(const [bottom,height] of [[.15,.65],[.95,.89]]){
+    frame(wall,0,.133,top+bottom,.61,height,.032,.025,rail,1);
+    frame(wall,0,.139,top+bottom+.032,.55,height-.064,.014,.011,wood,1);
+  }
+  wall.rod([-.28,.135,top+.91],[-.28,.191,top+.91],.034,brass,5,.041,10);
+  for(const s of sides){
+    const b=t.b+s*(t.d/2-.038);
+    for(let i=0;i<=Math.max(1,steps);i++){
+      const y=steps?rise*Math.min(steps,i+1):0;
+      const x=steps?pos(i+.16):entrance+side*(i?t.w-.24:.047);
+      m.lathe(x,b,[[y,.042],[y+.14,.043],[y+.18,.023],[y+.31,.029],[y+.48,.019],
+        [y+.514,.032],[y+.557,.023],[y+.801,.025],[y+.895,.039]],rail,1,8);
+      if(!i)m.lathe(x,b,[[y+.86,.065],[y+.94,.042],[y+.973,.059],[y+1.03,.022]],brass,5,10);
+    }
+    if(steps){
+      m.rod([pos(.16),b,.843+rise],[pos(steps+.16),b,.843+top],.044,wood,1,.044,10);
+    }else m.rod([entrance+side*.047,b,.85],[entrance+side*(t.w-.24),b,.85],.044,wood,1,.044,10);
+  }
+}
+
+function entryDoor(m,r,wood,trim){
+  const f=plane(m,0,r.depth,0,-1);
+  if(r.property.floor>1){
+    for(const s of sides){
+      f.box(s*.52,.092,.046,.091,2.12,0,0x525657,6);
+      f.box(s*.29,.104,.035,.013,2.06,.012,0x8d9693,6);
+    }
+    f.box(.738,.035,.151,.041,.326,1,0x464c48,6);
+    for(const y of [1.08,1.216]){
+      f.rod([.738,.052,y],[.738,.065,y],.042,brass,5,.036,12);
+      f.rod([.738,.065,y],[.738,.071,y],.027,0xffebac,7,.022,12);
+    }
+    return;
+  }
+  for(const s of sides){
+    const u=s*.214;
+    frame(f,u,.106,.158,.36,.665,.031,.035,trim,1);
+    frame(f,u,.111,1.098,.36,.828,.035,.029,trim,1);
+    frame(f,u,.125,1.143,.288,.745,.012,.01,wood,1);
+  }
+  f.box(0,.115,.294,.05,.084,.911,bronze,5);
+  f.box(0,.146,.261,.016,.04,.936,brass,5);
+  f.rod([0,.096,1.524],[0,.127,1.524],.018,brass,5,.025,12);
+  f.rod([0,.131,1.524],[0,.136,1.524],.013,ebony,6,.015,12);
+  f.box(-.397,.132,.089,.02,.232,.929,bronze,5);
+  f.rod([-.397,.13,1.047],[-.397,.197,1.047],.028,brass,5,.037,12);
+  f.rod([-.4,.195,1.047],[-.262,.195,1.047],.019,brass,5,.022,10);
+  for(const y of [.255,1.063,1.858])f.rod([.515,.098,y],[.515,.098,y+.105],.022,brass);
+  f.rounded(0,.532,1.11,.617,.018,.017,.029,trim,4);
+  f.rounded(0,.532,1.025,.534,.007,.035,.023,0x96704d,4);
+  for(let i=-21;i<=21;i++)f.box(i*.023,.532,.007,.457,.004,.042,wood,4);
+}
+
+function chandelier(m,light,h,classic,loft){
+  const {a,b,y,kind}=light;
+  if(kind==='floor')return;
+  const metal=classic?brass:0x353c3c;
+  const globe=(x,z,up,r)=>{
+    const profile=[];
+    for(let i=0;i<=6;i++)profile.push([up-r*Math.cos(i*Math.PI/6),Math.max(.007,r*Math.sin(i*Math.PI/6))]);
+    m.lathe(x,z,profile,0xffebbc,7,12);
+  };
+  if(kind!=='pendant'){
+    const r=kind==='hall'?.138:.205;
+    m.lathe(a,b,[[h-.078,r*.82],[h-.05,r],[h-.023,r*.88],[h-.007,r*.79]],metal,5,16);
+    m.lathe(a,b,[[h-.174,r*.36],[y-.03,r*.77],[y-.012,r*.89],[h-.07,r*.88]],0xffebcd,7,16);
+    m.lathe(a,b,[[h-.19,r*.23],[h-.166,r*.35]],metal,5,12);
+    return;
+  }
+  if(classic){
+    // Turned ceiling medallion, stem and five individual glass globes.
+    m.lathe(a,b,[[h-.104,.094],[h-.063,.148],[h-.049,.241],[h-.057,.275],
+      [h-.042,.302],[h-.02,.318],[h-.016,.39],[h-.023,.412],[h-.011,.438],[h,.458]],plaster,0,28);
+    m.lathe(a,b,[[y-.11,.025],[y-.046,.068],[y+.012,.055],[y+.054,.031],[h-.132,.018],[h-.086,.085]],metal,5,12);
+    for(let i=0;i<5;i++){
+      const angle=i*Math.PI*.4,x=a+.287*Math.cos(angle),z=b+.287*Math.sin(angle);
+      m.rod([a,b,y],[x,z,y-.066],.014,metal);
+      m.rod([x,z,y-.066],[x,z,y+.006],.014,metal,5,.042,9);
+      globe(x,z,y+.067,.078);
+    }
+  }else{
+    m.rod([a,b,y+.11],[a,b,h],.011,ebony);
+    m.lathe(a,b,[[y,.206],[y+.074,.172],[y+.14,.081],[y+.18,.054]],loft?0x304540:0xdbcdb4,5,20,false);
+    m.lathe(a,b,[[y-.01,.21],[y+.012,.21]],metal,5,20,false);
+    m.lathe(a,b,[[y,.201],[y+.04,.174]],0xffedc7,7,20);
+    globe(a,b,y-.009,.066);
+  }
+}
+
+export function homeDetail(r,lamps){
+  const m=roomModel(local,0);
+  const {layout,year}=r.property,half=.5*r.width,h=r.ceiling;
+  const classic=['parlor','railroad','garden'].includes(layout)||layout==='gallery' && year<1960;
+  const wood=classic?0x613e2c:r.finish[2],trim=classic?r.finish[5]:0xc9c3b8;
+  for(const q of r.openings)doorway(m,r,q,classic,wood,trim);
+  const flight=r.things.find(t=>t.kind==='landing');
+  if(flight)landing(m,r,flight,wood,r.finish[5]);
+  entryDoor(m,r,wood,r.finish[5]);
+  for(const side of sides){
+    const start=r.returns.find(e=>e.side===side)?.length||0;
+    const p=plane(m,side*half,(r.depth+start)*.5,-side,0);
+    const span=r.depth-start;
+    crown(p,span,h,classic);
+    if(classic)wainscot(p,span,.913,trim,wood);
+    else p.box(0,.016,span,.044,.13,.016,trim);
+  }
+  for(const wall of r.walls){
+    const across=wall.w>wall.d;
+    const width=across?wall.w:wall.d;
+    for(const s of sides){
+      const f=plane(m,wall.a+(across?0:s*wall.w/2),wall.b+(across?s*wall.d/2:0),across?0:s,across?s:0);
+      crown(f,width,h,classic);
+      if(classic && (across || Math.sign(r.entry.a-wall.a)===s))wainscot(f,width,.913,trim,wood);
+    }
+  }
+  crown(plane(m,0,r.depth,0,-1),r.width,h,classic);
+  for(const lamp of lamps)chandelier(m,lamp,h,classic,layout==='loft');
+  return m.buildGeometry();
+}

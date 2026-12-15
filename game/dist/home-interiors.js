@@ -1,3 +1,4 @@
+import { homeDetail } from './home-detail.js';
 import { HOME_LIGHT, HOME_SUN, homeFixtures, homeGlazing, homeUniforms, setHomeLights } from './home-light.js';
 import { bindFloorContacts } from './street-contact.js';
 import { ROOM_LAYER } from './gfx-common.js';
@@ -82,10 +83,31 @@ function surfaces() {
         }
       }
     },
-    mesh(mat) {
-      const geo=new THREE.BufferGeometry();
-      geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
-      geo.setAttribute('finish',new THREE.Float32BufferAttribute(surfaces,1));geo.computeVertexNormals();geo.computeBoundingSphere();
+    mesh(mat,details) {
+      const geo=new THREE.BufferGeometry(),base=surfaces.length,attrs=details?.attributes;
+      // Furniture and scanned floorboards have separate face vertices.
+      // Keep the smaller curved profiles indexed and append them once.
+      function join(values,extra,components,scale=1){
+        const data=new Float32Array(values.length+(extra?.array.length||0));
+        data.set(values);
+        if(extra)for(let i=0;i<extra.array.length;i++)data[values.length+i]=extra.array[i]*scale;
+        return new THREE.BufferAttribute(data,components);
+      }
+      geo.setAttribute('position',join(positions,attrs?.position,3));
+      geo.setAttribute('color',join(colors,attrs?.color,3,1/255));
+      const finish=join(surfaces,attrs?.surfaceTile,1);
+      for(let i=base;i<finish.count;i++)finish.array[i]&=31;
+      geo.setAttribute('finish',finish);
+      if(details){
+        const uv=new Float32Array(finish.count*2);
+        uv.set(attrs.uv.array,base*2);geo.setAttribute('uv',new THREE.BufferAttribute(uv,2));
+        const Index=finish.count>=65535?Uint32Array:Uint16Array;
+        const indices=new Index(base+details.index.count);
+        for(let i=0;i<base;i++)indices[i]=i;
+        for(let i=0;i<details.index.count;i++)indices[base+i]=base+details.index.array[i];
+        geo.setIndex(new THREE.BufferAttribute(indices,1));
+      }
+      geo.computeVertexNormals();geo.computeBoundingSphere();
       const mesh=new THREE.Mesh(geo,mat);mesh.name='Architecture and furnishings';return mesh;
     },
   };
@@ -172,8 +194,7 @@ function interiorShell(s,plan,lamps) {
     }
     const brick=home && plan.property.layout==='loft' && side===-1;
     s.box(side*(half+.06),h/2,(end+d)/2,.12,h,d-end,brick?'#a36851':wall,brick?2:0);
-    s.box(side*(half-.008),.08,d/2,.04,.16,d,trim);
-    if(home)s.box(side*(half-.028),h-.10,d/2,.075,.12,d,'#d1c8b3');
+    if(!home)s.box(side*(half-.008),.08,d/2,.04,.16,d,trim);
   }
   s.box(0,h/2,d+.065,w,h,.13,wall);
   windowWall(s,plan,wall,trim,garage);
@@ -183,7 +204,7 @@ function interiorShell(s,plan,lamps) {
     for(let i=.75;i<d;i+=1.5)s.box(0,.003,i,w,.008,.012,'#818581');
   }
   for(const t of plan.walls){
-    s.box(t.a,t.h/2,t.b,t.w,t.h,t.d,wall);
+    s.box(t.a,h/2,t.b,t.w,h,t.d,wall);
     s.box(t.a,.064,t.b,t.w+.02,.125,t.d+.02,trim);
   }
   // Solid rear hall and a visible, inset apartment/garage entrance.
@@ -191,42 +212,19 @@ function interiorShell(s,plan,lamps) {
   s.box(0,1.09,d-.018,1.18,2.18,.085,trim);
   s.box(0,1.045,d-.073,1.02,2.09,.055,elevator?'#9caaa8':home?finish[2]:'#748586');
   if(elevator)s.box(0,1.04,d-.105,.019,2.07,.014,'#545d5e');
-  else s.box(.39,1.02,d-.117,.12,.045,.08,'#ceb77d');
-  for(const {kind,a,b,y} of lamps){
-    if(kind==='floor')continue;
-    const strip=kind==='strip',pendant=kind==='pendant',span=kind==='hall'?.23:.36;
-    s.box(a,h-.033,b,strip?1.92:span,.066,strip?.44:span,trim);
-    if(pendant)s.box(a,(y+h)/2,b,.031,h-y,.031,trim,5);
-    s.box(a,y,b,strip?1.87:span-.03,strip?.074:.112,strip?.38:span-.03,'#fff0c9',7);
-  }
-  if(plan.property?.stories>1 && home){
-    // The rear stair landing connects the two furnished levels.
-    const left=-half+.62;
-    for(let i=0;i<5;i++)s.box(left,.085*(i+1),d-.31-i*.23,.98,.17*(i+1),.26,finish[2]);
-    s.box(left-.42,1.13,d-.83,.04,.05,1.19,trim);
+  else if(!home)s.box(.39,1.02,d-.117,.12,.045,.08,'#ceb77d');
+  if(!home)for(const {a,b,y} of lamps){
+    s.box(a,h-.033,b,1.92,.066,.44,trim);
+    s.box(a,y,b,1.87,.074,.38,'#fff0c9',7);
   }
   if(home){
-    const {layout,year,design}=plan.property,front=plan.rooms[0].back;
+    const {layout,year}=plan.property;
     if(layout==='loft'){
       for(let z=.35;z<d;z+=2.9){
         s.box(0,h-.14,z,w,.23,.085,'#4c514b');
         s.box(0,h-.27,z,w,.05,.20,'#535650');
       }
       for(let i=0;i<2;i++)s.box(-half+.22+i*.15,h-.26,d/2,.08,.08,d,'#907969');
-    }else if(['parlor','gallery','garden'].includes(layout)){
-      for(const side of [-1,1]){
-        const x=side*(half-.01);
-        s.box(x,.49,front/2,.042,.96,front,finish[3],1);
-        s.box(x-side*.026,.98,front/2,.082,.068,front,finish[2],1);
-        for(let z=.23;z<front;z+=.78)s.box(x-side*.027,.50,z,.043,.80,.037,finish[2],1);
-      }
-      if(design==='parlor' || design==='brownstone'){
-        s.box(-half+.14,.61,front*.47,.25,1.14,1.39,'#c6bba9');
-        s.box(-half+.28,.49,front*.47,.035,.83,.93,'#4c4940');
-        s.box(-half+.17,1.20,front*.47,.39,.095,1.55,'#e8dac6');
-      }
-    }else{
-      for(const side of [-1,1])s.box(side*(half-.19),h-.11,front/2,.30,.21,front,finish[1]);
     }
     if(year<1950 && !plan.panoramic){
       const at=half*.56;
@@ -264,7 +262,8 @@ export function buildPremises(plan,floor,pack,cars,vehicleMeshes,layer=ROOM_LAYE
   }
   const material=prepared||premisesFinish();
   material.userData.roomSize.set(plan.width,plan.depth,plan.ceiling);
-  const mesh=s.mesh(material);root.add(mesh);
+  const details=plan.style==='residence'?homeDetail(plan,lamps):null;
+  const mesh=s.mesh(material,details);root.add(mesh);
   const title=plan.style==='showroom'?plan.name:plan.style==='homeGarage'?'RESIDENT PARKING':plan.property.unit?'APT '+plan.property.unit:'ENTRY';
   const plaque=sign(title,plan.style==='showroom'?4.4:1.09,plan.style==='showroom'?.72:.24);
   plaque.rotation.y=Math.PI;plaque.position.set(0,plan.style==='showroom'?2.77:2.39,plan.depth-.09);root.add(plaque);

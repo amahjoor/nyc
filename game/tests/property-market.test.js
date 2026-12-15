@@ -5,6 +5,7 @@ import { createHousing, createDealers, createAutoMarket, DESIGNS } from '../dist
 import { PerspectiveCamera } from '../dist/vendor/three.module.min.js';
 import { createRoomCamera } from '../dist/shop-view.js';
 import { buildPremises, premisesFinish } from '../dist/home-interiors.js';
+import { homeDetail } from '../dist/home-detail.js';
 import { homeFixtures, homeGlazing, homeUniforms, setHomeLights } from '../dist/home-light.js';
 import { homePlan, garagePlan, showroomPlan } from '../dist/home-plans.js';
 import { Ownership, rentDay } from '../dist/ownership.js';
@@ -143,6 +144,35 @@ test('every arrival faces a clear hallway with space behind the player for the c
       if(!t.solid || Math.abs(t.a-a)>=t.w/2+.4)continue;
       assert.ok(t.b+t.d/2+.4<=front || t.b-t.d/2-.4>=b,home.id+' '+t.kind);
     }
+  }
+});
+
+test('the stair occupies its own landing opposite the side hall, including mirrored plans',()=>{
+  for(const h of housing.homes.filter(h=>h.stories>1))for(let level=0;level<h.stories;level++){
+    const r=homePlan(h,level),t=r.things.find(t=>t.kind==='landing');
+    assert.ok(t.solid && t.a*r.entry.a<=0 && t.w>.75);
+    for(const other of r.things)if(t!==other && other.solid){
+      assert.ok(Math.abs(t.a-other.a)>=(t.w+other.w)/2 || Math.abs(t.b-other.b)>=(t.d+other.d)/2,
+        h.name+' stairs intersect '+(other.model||other.kind));
+    }
+  }
+});
+
+test('moldings and ceiling fittings fit inside the narrowest mirrored and unmirrored floors',()=>{
+  const smallest=new Map();
+  for(const h of housing.homes)for(let i=0;i<h.stories;i++){
+    const key=h.design+'/'+i+'/'+(h.variant%2);
+    if(!smallest.has(key)||h.width<smallest.get(key).width)smallest.set(key,{...homePlan(h,i),property:h});
+  }
+  for(const r of smallest.values()){
+    const model=homeDetail(r,homeFixtures(r));
+    model.computeBoundingBox();
+    const {min,max}=model.boundingBox;
+    assert.ok(min.x>=-r.width/2-.035 && max.x<=r.width/2+.035,r.name+' side walls');
+    assert.ok(min.z>=-.035 && max.z<=r.depth+.06,r.name+' front and back');
+    assert.ok(min.y>=-.02 && max.y<=r.ceiling+.02,r.name+' ceiling');
+    assert.ok(model.index.count>0 && model.index.count/3<50000,r.name+' trim budget');
+    model.dispose();
   }
 });
 

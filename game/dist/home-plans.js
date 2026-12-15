@@ -12,12 +12,13 @@ export const finishesFor = home => PALETTES[(home.variant>>>4)%PALETTES.length];
 const labelOf = {living:'Living',sleep:'Sleeping alcove',bed:'Bedroom',bath:'Bath',kitchen:'Kitchen',dining:'Dining',study:'Study',studio:'Studio',entry:'Hall',laundry:'Laundry'};
 export function homePlan(home,level=0) {
   const {width,depth,layout,beds,variant}=home, half=width/2;
-  const finish=finishesFor(home), things=[],walls=[],rooms=[],seats=[];
+  const finish=finishesFor(home), things=[],walls=[],openings=[],rooms=[],seats=[];
   const mirror=(variant&1)?-1:1;
   const zone=(kind,left,right,front,back)=>{const r={kind,label:labelOf[kind],left,right,front,back};rooms.push(r);return r;};
   const wall=(a,b,w,d,h=2.82)=>{if(w<=.02 || d<=.02)return;const t={kind:'wall',a,b,w,d,h,solid:true};walls.push(t);things.push(t);};
   function doorwayWall(axis, fixed, start, end, door) {
     const mid=clamp(door,start+.65,end-.65);
+    openings.push({axis,a:axis==='b'?mid:fixed,b:axis==='a'?mid:fixed,width:1.3});
     for(const [s,e] of [[start,mid-.65],[mid+.65,end]])if(e>s+.05){
       if(axis==='b')wall((s+e)/2,fixed,e-s,.11);else wall(fixed,(s+e)/2,.11,e-s);
     }
@@ -35,6 +36,11 @@ export function homePlan(home,level=0) {
   const hallA=sideHall?half-hallWidth/2:layout==='corner'?-.44:layout==='gallery'?.38:0;
   const leftHall=hallA-hallWidth/2,rightHall=hallA+hallWidth/2;
   const rear=depth-1.45;
+  // The stair starts on the side opposite a narrow passage. Save its
+  // footprint before placing the coat stand or bench and mirror it once.
+  const run=Math.min(2.15,half-.78);
+  const landing=home.stories>1?{kind:'landing',a:-half+run/2,b:depth-.72,w:run,d:.94,
+    h:level+1<home.stories?1.42:.95,y:0,solid:true}:null;
   let remaining=Math.max(0,sleeping-(isUpper?1:0));
   const program=[];
   if(!isUpper)program.push('kitchen');
@@ -77,6 +83,7 @@ export function homePlan(home,level=0) {
       keep(hallA,(r.front+r.back)/2,1.04,d);
       keep(hallA/2,r.front+.68,Math.abs(hallA)+1.0,1.02);
     }else if(r.kind==='entry'){
+      if(landing)keep(landing.a,landing.b,landing.w,landing.d);
       keep(hallA/2,rear+.64,Math.abs(hallA)+1.0,1.08);
       keep(hallA,rear+.34,1.06,.72);
     }else{
@@ -166,8 +173,10 @@ export function homePlan(home,level=0) {
     }
   }
   for(const r of rooms)furnish(r);
+  if(landing)things.push(landing);
   if(mirror<0){
     for(const t of things){t.a=-t.a;if(t.turn)t.turn=(4-t.turn)%4;}
+    for(const opening of openings)opening.a=-opening.a;
     for(const r of rooms)[r.left,r.right]=[-r.right,-r.left];
   }
   for(const t of things){
@@ -185,7 +194,7 @@ export function homePlan(home,level=0) {
   const floorHeight=Math.min(home.rise-.15,layout==='loft'?3.55:layout==='parlor'?3.20:2.88);
   for(const w of walls)w.h=floorHeight-.10;
   const returns=home.corner?[{side:home.corner,length:Math.min(depth*.44,front.back)}]:[];
-  return {width,depth,rooms,things,walls,seats,returns,staff:[],finish,ceiling:floorHeight,frontRoom:front.kind,panoramic:['corner','open','loft'].includes(layout)||home.floor>8,
+  return {width,depth,rooms,things,walls,seats,returns,openings,staff:[],finish,ceiling:floorHeight,frontRoom:front.kind,panoramic:['corner','open','loft'].includes(layout)||home.floor>8,
     style:'residence',name:home.name,entry,level};
 }
 
