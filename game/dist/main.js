@@ -5294,6 +5294,9 @@ async function boot() {
     if(typeof Worker!=='undefined' || typeof OffscreenCanvas!=='undefined'){
       figures=createFigures({motion:moves,grow:bodyShop,scene,capacity:400,layers:[ROOM_LAYER,SUBWAY_LAYER],castOnly:true,
         dropCup:release=>looseContainers().dropCup(release),
+        tableSound:(actor,vessel,sip,draft,time)=>{
+          if(sim.room && audio.enabled)audio.world?.rooms.diner(actor,vessel,sip,draft,time);
+        },
         speechPose:actor=>audio.mouthPose(actor),speechPartner:actor=>audio.conversationPartner(actor)});crowd.setFigures(figures);
     }
     // The character page saves a design in this browser; coming back from it, the player is drawn afresh.

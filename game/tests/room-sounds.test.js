@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {cafeDraft,drafts} from '../dist/cafe-draft.js';
+import {drinkAtSeat,cupDown} from '../dist/service-timing.js';
+import {tableSip,coffeeVessel} from '../dist/drink-motion.js';
 import {RoomSounds} from '../dist/room-sounds.js';
 import {noteOrder} from '../dist/facility-visits.js';
 import {pourBeat} from '../dist/wine-motion.js';
@@ -102,4 +105,49 @@ test('a server makes one audible contact per stroke, handoff and stream',async()
       assert.equal(calls.length,1);
     }
   }
+});
+
+test('the writing guest sounds each letter once, releases the space bar and touches the saucer',()=>{
+  for(const hz of [10,15,30,60,120]){
+    const {room,world,calls}=fixture();
+    room.bank={regions};world.playing=true;
+    const mark=drinkAtSeat({x:1,y:3,z:2}),desk={index:0};
+    mark.interval+=10.7;mark.offset=0;
+    const actor={tableGlass:mark,laptop:desk},cup=coffeeVessel('drink-cappuccino');
+    const heard=[];
+    for(let i=0;i<4*mark.interval*hz;i++){
+      const time=i/hz,frame=cafeDraft(desk,mark,time),sip=tableSip(mark,time);
+      const at=calls.length;
+      for(let j=0;j<2;j++)room.diner(actor,cup,sip,frame,time);
+      assert.ok(calls.length-at<=1);
+      if(at===calls.length)continue;
+      const [name,where,level,range,rate]=calls.at(-1);
+      assert.ok(regions[name] && level<.25 && range<=7 && rate>=.9 && rate<=1.09);
+      if(name==='saucer'){
+        assert.equal(where,mark);
+        assert.ok(sip.phase>=cupDown && !sip.lift);
+        heard.push('|');
+      }else{
+        assert.equal(where,desk);assert.equal(sip,null);
+        const stroke=frame.pressed;
+        assert.ok(Math.abs(frame.age-stroke.at)<1/hz+1e-6);
+        assert.equal(stroke.key.name===' ',name==='space');
+        heard.push(stroke.key.name);
+      }
+    }
+    assert.equal(heard.join(''),drafts.map(d=>'|'+d.line).join(''));
+  }
+});
+
+test('a late bank or a missing pose cannot replay a missed key or cup contact',()=>{
+  const {room,world,calls}=fixture();
+  const mark=drinkAtSeat({x:0,z:0}),actor={tableGlass:mark,laptop:{index:1}},mug=coffeeVessel('mug');
+  world.playing=true;
+  const step=time=>room.diner(actor,mug,tableSip(mark,time),cafeDraft(actor.laptop,mark,time),time);
+  step(0);step(mark.duration*.818);step(mark.duration*.827);
+  room.bank={regions};
+  step(mark.duration*.839);step(mark.duration+2.15);step(mark.duration+2.17);
+  assert.equal(calls.length,0);
+  for(const phase of [.81,.822,.827,.83])step(mark.interval+mark.duration*phase);
+  assert.deepEqual(calls.map(c=>c[0]),['cup']);
 });

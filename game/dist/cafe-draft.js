@@ -78,5 +78,5 @@ export function cafeDraft(desk,mark,time){
   const review=swap?1-ease(age/.74):ease((t-draft.end)/.867);
   const blink=(time%1)<.61 || depth>0;
   const screen=[page,index+(blink?.5:0),stroke?.key.id??-1,depth];
-  return {time:t,age,amount,touch,drag,review,screen,draft,stroke};
+  return {time:t,age,amount,touch,drag,review,screen,draft,stroke,pressed:before};
 }

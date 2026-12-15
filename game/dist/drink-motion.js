@@ -1,4 +1,4 @@
-import {glassContact,sipElapsed} from './service-timing.js';
+import {glassContact,sipElapsed,cupDown} from './service-timing.js';
 import {Quaternion,Vector3} from './vendor/three.module.min.js';
 import {qaxis,qmul,qinv,qrot,qslerp} from './body.js';
 import {handleGrip} from './cup-handle.js';
@@ -393,7 +393,7 @@ export function tableSip(mark,time,task){
   const fromHand=!!task?.fromHand && phase<.515;
   if((phase<=0 && !fromHand) || phase>=1)return null;
   const rise=fromHand?(phase-.053)/.432:(phase-.182)/.303;
-  const lift=smooth(Math.min(rise,(.826-phase)/.267));
+  const lift=smooth(Math.min(rise,(cupDown-phase)/.267));
   return {phase,lift,fromHand,tilt:smooth((lift-.86)/.14),swallow:smooth((phase-.467)/.072)*(1-smooth((phase-.54)/.068))};
 }
 

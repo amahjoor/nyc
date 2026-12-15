@@ -1,4 +1,4 @@
-import {glassContact,plateContact,wineStream,writing} from './service-timing.js';
+import {cupDown,glassContact,plateContact,wineStream,writing} from './service-timing.js';
 
 // A small bank for quiet, close-up actions. The animation owns the
 // clock. Repeated frames and late decodes never replay an old gesture.
@@ -45,6 +45,35 @@ export class RoomSounds {
     const turning=(previous<.095&&next>=.095&&next<.64)||
       (previous>.905&&next<=.905&&next>.36);
     if(turning)this.sample('turn',4,at,gain,7,1.03);
+  }
+
+  // Use the same press and cup contact as the hands. Only cross a beat
+  // on consecutive poses, so a guest reappearing after a long absence
+  // never types the missed part of a sentence all at once.
+  diner(actor,vessel,sip,frame,time){
+    const mark=actor.tableGlass;
+    let last=this.actions.get(mark);
+    const phase=sip?.phase??0;
+    if(!last){
+      this.actions.set(mark,{time,phase,age:frame?.age});
+      return;
+    }
+    const dt=time-last.time,previous=last.phase,age=last.age;
+    last.age=frame?.age;
+    last.phase=phase;
+    last.time=time;
+    if(dt<=0 || dt>.135 || !this.bank || !this.world.playing)return;
+    if(previous<cupDown && phase>=cupDown && phase-previous<.12){
+      const rate=.96+.09*Math.random();
+      if(vessel.saucer)this.world.play('saucer',mark,.225,7,rate,false,this.bank);
+      else if(vessel.handle)this.world.play('cup',mark,.245,7,rate,false,this.bank);
+    }
+    if(!frame || !actor.laptop)return;
+    const {pressed}=frame;
+    if(!pressed || age==null || age>=pressed.at || frame.age<pressed.at)return;
+    const {key}=pressed;
+    if(key.name===' ')this.world.play('space',actor.laptop,.117,5,.97+.05*Math.random(),false,this.bank);
+    else this.sample('key',6,actor.laptop,.164-.009*key.finger,5,.133+.012*Math.random());
   }
 
   service(task,actor,level){

@@ -304,7 +304,7 @@ const DISTANT=60, UNSEEN_BEYOND=20, SHADOW_REACH=10;
 // How far off somebody who is out of the picture still has their figure built and kept, in metres.
 const READY_WITHIN=45;
 const NEAR=22;
-export function createFigures({motion, grow, capacity=320, scene=null, layer=0, layers=[layer], castOnly=false, speechPose, speechPartner, dropCup}={}) {
+export function createFigures({motion, grow, capacity=320, scene=null, layer=0, layers=[layer], castOnly=false, speechPose, speechPartner, dropCup, tableSound}={}) {
   const cups=streetCups(dropCup);
   const expressions=createExpressions(),glances=createGlances(),conversation=createConversation(),phoneCheck=createPhoneChecks();
   const {rows} = sheetRows(motion), {compact,kept} = streetBones(motion.bones);
@@ -920,6 +920,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
           shelter:passing?.side>0?passing.amount:0});
         release?.(pose);
         writeSkinRow(entry.rig,pose,kept,world,pixels,fallCount*stride);
+        if((typing || drinking) && distance<7 && room>=0 && !serving)tableSound?.(actor,placed,drinking,draft,dailyTime);
         if((serving || phone || typing) && room>=0)counterHands(room,entry.rig,world,matrix);
         const row=-(++fallCount);
         to.anim.setXYZ(at,row,row,0);
