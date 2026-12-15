@@ -1,0 +1,102 @@
+{
+  "publisher": "Standard Ebooks",
+  "dedication": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "editions": [
+    {
+      "id": "washington",
+      "title": "Washington Square",
+      "author": "Henry James",
+      "language": "en-GB",
+      "source": "https://standardebooks.org/ebooks/henry-james/washington-square",
+      "sourceSha256": "9491f958bc6e5724e409f1594fa7d295cb6e06425249439e09d3d2d84d16e5ae",
+      "revision": "2026-12-08T05:09:57Z",
+      "chapters": 35,
+      "words": 63629,
+      "sha256": "a4a92490b8f9f77cc65f11eee9e799d5faf20674b19e8a72a28e65c63fcd983f"
+    },
+    {
+      "id": "gatsby",
+      "title": "The Great Gatsby",
+      "author": "F. Scott Fitzgerald",
+      "language": "en-GB",
+      "source": "https://standardebooks.org/ebooks/f-scott-fitzgerald/the-great-gatsby",
+      "sourceSha256": "76b4c7cb4ca9457705f9ffaabd6b903d00bcc2d3eb90c0ecfb067b21d7e6a452",
+      "revision": "2026-12-08T05:09:54Z",
+      "chapters": 11,
+      "words": 48156,
+      "sha256": "e33c75649cc2e3c660f70dfa0224917befcd48902f1fc929dd81fab228a58dc9"
+    },
+    {
+      "id": "innocence",
+      "title": "The Age of Innocence",
+      "author": "Edith Wharton",
+      "language": "en-GB",
+      "source": "https://standardebooks.org/ebooks/edith-wharton/the-age-of-innocence",
+      "sourceSha256": "e571388ff823511ef39d7f8d007699caf7290efb4d9412689b14e06257efb7b1",
+      "revision": "2026-12-08T05:09:51Z",
+      "chapters": 34,
+      "words": 101176,
+      "sha256": "060f82fb0f1f07c3c5ccc8e31eb58348edc23420399982b474fb03c996471a44"
+    },
+    {
+      "id": "time",
+      "title": "The Time Machine",
+      "author": "H. G. Wells",
+      "language": "en-GB",
+      "source": "https://standardebooks.org/ebooks/h-g-wells/the-time-machine",
+      "sourceSha256": "e27f560ac86ace1562b5bed6af83d80add46ce6afb97f951de2c3d04b9e2168c",
+      "revision": "2026-11-15T03:01:25Z",
+      "chapters": 14,
+      "words": 32289,
+      "sha256": "27c1c352aedfc8a82c0385e8668aa1c604a599a2db14a95b149382f2d0894853"
+    },
+    {
+      "id": "alice",
+      "title": "Alice’s Adventures in Wonderland",
+      "author": "Lewis Carroll",
+      "language": "en-GB",
+      "source": "https://standardebooks.org/ebooks/lewis-carroll/alices-adventures-in-wonderland/john-tenniel",
+      "sourceSha256": "5071d439c669e6dd4fe2726592313cb956ebd98e852b2b60d6725c90efb92edc",
+      "revision": "2026-11-30T05:39:20Z",
+      "chapters": 13,
+      "words": 26554,
+      "sha256": "ed5bbaddeede870e042e2749ae957451a8b3312ede88af3f0d4865734651a9b5"
+    },
+    {
+      "id": "jekyll",
+      "title": "The Strange Case of Dr. Jekyll and Mr. Hyde",
+      "author": "Robert Louis Stevenson",
+      "language": "en-GB",
+      "source": "https://standardebooks.org/ebooks/robert-louis-stevenson/the-strange-case-of-dr-jekyll-and-mr-hyde",
+      "sourceSha256": "5d1d649206bacdc73b16e02f39044882bf50702d5c4909c01d1ebca9a0bea0b3",
+      "revision": "2026-12-08T05:10:08Z",
+      "chapters": 10,
+      "words": 25556,
+      "sha256": "06ce5a3b7f998a04f9a6c5576e717f95c4c7c896eed1728c1237129ddcb14404"
+    },
+    {
+      "id": "holmes",
+      "title": "The Adventures of Sherlock Holmes",
+      "author": "Arthur Conan Doyle",
+      "language": "en-GB",
+      "source": "https://standardebooks.org/ebooks/arthur-conan-doyle/the-adventures-of-sherlock-holmes",
+      "sourceSha256": "aece5b2fc17ec14516dbcb1cb32f18140f00483c97c28ba865ade9c2fcdfe295",
+      "revision": "2026-12-08T05:09:48Z",
+      "chapters": 12,
+      "words": 104583,
+      "sha256": "5f469e9efc5f81ade9f4ae9e0c2177821436325bcfe9a54f68644c0fa3fc9cf7"
+    },
+    {
+      "id": "douglass",
+      "title": "Narrative of the Life of Frederick Douglass",
+      "author": "Frederick Douglass",
+      "language": "en-US",
+      "source": "https://standardebooks.org/ebooks/frederick-douglass/narrative-of-the-life-of-frederick-douglass",
+      "sourceSha256": "cfc17aac2623f998040f0b016a2e9f5f114dcefbafbdeab1620e5ac244b14369",
+      "revision": "2026-12-08T05:09:54Z",
+      "chapters": 15,
+      "words": 40293,
+      "sha256": "b1d1f9e84b68f0181a78da28aecc93aeccd2c66cfda4a90a7adf8f4098b08707"
+    }
+  ]
+}
