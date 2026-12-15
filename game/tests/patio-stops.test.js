@@ -68,6 +68,35 @@ test('a walker turns, takes a seat, checks one message and returns to the same w
   }
 });
 
+test('the first step into a chair and the last one out keep the incoming pose',()=>{
+  for(const rate of [24,60]){
+    const {actor,crowd,step}=scene({rate,member:41,carryingCoffee:()=>true});
+    const frames=[];
+    actor.clip='walk';actor.time=.48;
+    crowd.setFigures({group:{},begin(){},end(){},dispose(){},seconds:()=>1,
+      add(id,x,y,z,heading,height,look,distance,clip,time,from,fromTime,fade,carry,reaction,who){
+        if(who===actor)frames.push({clip,time,from,fromTime,fade,stop:Boolean(who.patioStop)});
+        return true;
+      }});
+    try{
+      for(let i=0;i<rate*36;i++){
+        step();
+        if(!actor.patioStop)break;
+      }
+      const first=frames[0],last=frames.at(-1);
+      assert.ok(first.stop && !last.stop);
+      assert.ok(first.clip==='walk' && first.time>=.48 && first.fade<.2);
+      const turn=frames.at(-2);
+      assert.ok(turn.stop && turn.from==='idle' && turn.fade>.84);
+      assert.ok(last.clip==='idle' || last.from==='idle' && last.fade>.72);
+      const clock=last.clip==='idle'?last.time:last.fromTime;
+      assert.ok(Math.abs(clock-turn.fromTime-1/rate)<.00001);
+      for(let i=1;i<frames.length-1;i++)
+        assert.ok(Math.abs(frames[i].fromTime-frames[i-1].fromTime-1/rate)<.00001);
+    }finally{crowd.dispose();}
+  }
+});
+
 test('a walker brings a takeaway to the left half, texts between sips and leaves holding the same cup',()=>{
   for(const rate of [12,30,60])for(const way of [-1,1]){
     const {actor,crowd,frame,step,sim,chair,stops,seats}=scene({member:41,rate,way,carryingCoffee:()=>true});

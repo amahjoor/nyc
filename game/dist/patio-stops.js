@@ -38,7 +38,7 @@ function sit(p,chair,neighbours,street,seed){
   const seat={x:chair.x,y:chair.y,z:chair.z,propId:chair.propId,
     seatKind:chair.seatKind,seatHeight:chair.seatHeight,heading:chair.heading,
     fromX:p.x,fromY:p.y,fromZ:p.z,fromAngle:p.heading,turn:arc(chair.heading-p.heading),
-    stepTime:p.time||0,progress:0,weight:0};
+    stepTime:p.time||0,idleTime:p.from==='idle'?p.fromTime||0:0,progress:0,weight:0};
   seat.path=seatApproach(p,seat,(a,b)=>{
     const d=distance(a,b),dx=b.x-a.x,dz=b.z-a.z;
     if(d && clearTravel(p,dx/d,dz/d,d,others,a.x,a.z)<d)return false;
@@ -118,6 +118,7 @@ export function stepPatio(p,dt,others){
   if(!dt)return;
   const stop=p.patioStop,seat=p.seat;
   p.age+=dt;
+  seat.idleTime+=dt;
   if(!stable(stop.chair) || !stable(stop.chair.table))stop.closed=true;
   if(seat.progress===1 && !seat.leaving){
     // Let a finger finish the active stroke before freezing the screen.
@@ -151,7 +152,13 @@ export function stepPatio(p,dt,others){
   p.x=next.x;p.y=next.y;p.z=next.z;p.heading=chairTurn(seat);
   seat.stepTime+=seat.stepSpeed*dt/(walkingPace(castGait(p.look.member))*p.look.height/1.76);
   if(!seat.leaving && seat.progress===1)coffeeAtTable(p);
-  if(seat.leaving && !seat.progress)releasePatio(p);
+  if(seat.leaving && !seat.progress){
+    // The last step ends in a pivot. Resume from that pose even when
+    // the crowd's filtered walking speed is still above a standstill.
+    // animate() advances this clock for the release frame.
+    p.clip='idle';p.time=seat.idleTime-dt;p.from=null;p.fade=0;
+    releasePatio(p);
+  }
 }
 
 export function createPatioStops(isOpen,carryingCoffee=()=>false){
