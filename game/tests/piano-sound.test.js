@@ -1,67 +1,80 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import {WorldSounds} from '../dist/world-sounds.js';
-import {PHRASE,note} from '../dist/piano-keys.js';
-import {pianoTone} from '../dist/piano-sound.js';
+import {performanceClock,recital} from '../dist/recital.js';
 
-function setup(){
+const regions=JSON.parse(readFileSync(new URL('../dist/assets/audio/recital.json',import.meta.url)));
+async function setup(index=0,missing=false){
   const ctx={
-    createGain:()=>({connect(){}}),
+    currentTime:0,createGain:()=>({connect(){}}),
     createBuffer(channels,n,rate){
       const samples=new Float32Array(n);
       return {getChannelData:()=>samples,duration:n/rate};
     }
   };
   const world=new WorldSounds(ctx,{});
-  const playhead={time:0},actor={sitting:true,piano:{x:0,y:8,z:2,playhead}};
+  const playhead=performanceClock(),actor={sitting:true,piano:{x:0,y:8,z:2,playhead}};
   const view={door:{angle:0},actors:[actor]},sim={doorway:view,room:{}};
   const notes=[];
-  world.play=(name,point,gain,range,rate,exterior,bank)=>{
-    assert.equal(point,actor.piano);
-    assert.equal(name,'piano');
-    const current=[note(playhead.time,true),note(playhead.time,false)];
-    const hit=current.find(h=>pianoTone(ctx,h.key)===bank);
-    assert.ok(hit && hit.down>0);
-    notes.push({gain,bank});
+  world.readBank=async(key,file)=>{
+    assert.equal(key,'recital.json');
+    assert.equal(file,'recital.flac');
+    if(missing)throw Error('Audio offline');
+    return {regions};
   };
+  world.play=(name,point,gain,range,rate,exterior,bank,timing)=>{
+    assert.equal(point,actor.piano);
+    const [offset,length]=bank.regions[name];
+    assert.ok(offset>=0 && length>0);
+    const key=Number(name)+12*Math.log2(rate);
+    notes.push({gain,bank,key,timing,length,rate});
+  };
+  playhead.index=index;
+  world.interiors(sim);
+  await new Promise(resolve=>setImmediate(resolve));
+  playhead.playing=true;
   return {world,notes,actor,sim,playhead};
 }
 
-test('a full piano phrase triggers each strike once at the position of the keyboard',()=>{
-  const {world,notes,sim,playhead}=setup();
-  const frames=Math.round(PHRASE*30);
-  for(let k=0;k<frames;k++){
-    playhead.time=k*PHRASE/frames;
-    world.interiors(sim);
-    world.interiors(sim);
-  }
-  assert.equal(notes.length,192);
-  const tones=new Set(notes.map(n=>n.bank));
-  assert.equal(tones.size,18);
-  for(const {buffer} of tones){
-    const wave=buffer.getChannelData(0);
-    assert.equal(Math.abs(wave[0]),0);
-    assert.equal(Math.abs(wave.at(-1)),0);
-    assert.ok(wave.every(x=>Math.abs(x)<.85));
-    assert.ok(wave.some(x=>Math.abs(x)>.2));
+test('the mixer schedules every attack once even when the frame rate changes between phrases',async()=>{
+  assert.equal(readFileSync(new URL('../dist/assets/audio/recital.flac',import.meta.url)).toString('ascii',0,4),'fLaC');
+  for(const index of [0,1]){
+    const {world,notes,sim,playhead}=await setup(index);
+    const song=recital(index);
+    for(let i=0;playhead.time<song.duration;i++){
+      const dt=[1/14,1/60,1/24,1/11][i%4];
+      world.c.currentTime+=dt;
+      playhead.time=world.c.currentTime-1;
+      world.interiors(sim);
+      world.interiors(sim);
+    }
+    assert.equal(notes.length,song.notes.length);
+    for(const [j,{key,timing,length,rate}] of notes.entries()){
+      const note=song.notes[j];
+      assert.ok(Math.abs(key-note.key)<.001);
+      assert.ok(Math.abs(timing.at-note.at-.993)<.0001);
+      assert.ok(Math.abs(timing.duration-note.off+note.at)<.0001);
+      assert.ok(timing.duration+.31<length/rate);
+    }
   }
 });
 
-test('the doorway attenuates the recital and missing frames never queue a burst of notes',()=>{
-  const {world,actor,sim,playhead,notes}=setup();
+test('a shut door mutes the recital and missing frames never queue a burst of old notes',async()=>{
+  const {world,actor,sim,playhead,notes}=await setup();
   sim.room=null;
+  playhead.time=.004;
   world.interiors(sim);
   assert.equal(notes.length,0);
-  playhead.time=.08;
   sim.doorway.door.angle=.52;
   world.interiors(sim);
   assert.equal(notes.length,1);
   assert.ok(notes[0].gain<.084);
   sim.room={};
-  playhead.time=PHRASE-.012;
+  playhead.time=6.8;
   world.interiors(sim);
   assert.ok(notes.length<=3);
-  let count=notes.length;
+  const count=notes.length;
   for(const flag of ['sitting','escape','gone']){
     actor[flag]=!actor[flag];
     playhead.time+=.311;
@@ -69,4 +82,15 @@ test('the doorway attenuates the recital and missing frames never queue a burst 
     assert.equal(notes.length,count);
     actor[flag]=!actor[flag];
   }
+});
+
+test('a failed audio download keeps the score playable with a generated fallback',async()=>{
+  const {world,sim,playhead,notes}=await setup(0,true);
+  playhead.time=0;
+  world.interiors(sim);
+  assert.equal(notes.length,1);
+  assert.equal(notes[0].bank.fallback,true);
+  const a=notes[0].bank.buffer.getChannelData(0);
+  assert.ok(a.every(x=>Math.abs(x)<1));
+  assert.ok(a.some(x=>Math.abs(x)>.2));
 });

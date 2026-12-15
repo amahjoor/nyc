@@ -1,21 +1,24 @@
-import {note} from './piano-keys.js';
+import {recital,firstAt} from './recital.js';
 
 const rate=24000,tau=Math.PI*2;
-const scale=[0,2,3,5,7,8,10]; // A0 to G1
-const cache=new WeakMap(),last=new WeakMap();
+const cache=new WeakMap(),players=new WeakMap();
 const partials=[1,.614,.427,.271,.084,.125,.153,.075,.053,.034];
 
-// Damped, slightly inharmonic pairs of strings. The hammer loses its
-// brightness well before the soundboard stops ringing. Render each of
-// the 18 notes on first use, then share it across all concert rooms.
-export function pianoTone(context,key){
-  if(!cache.has(context))cache.set(context,new Map());
-  const tones=cache.get(context);
-  if(tones.has(key))return tones.get(key);
-  const pitch=27.5*2**(Math.floor(key/7)+scale[key%7]/12);
-  const length=key<24?1.57:1.181;
-  const buffer=context.createBuffer(1,Math.round(rate*length),rate);
-  const wave=buffer.getChannelData(0);
+// A small fallback for a missing or undecodable sample bank. Cache one
+// damped waveform per octave and let the player transpose it.
+function fallback(context){
+  const regions={};
+  const keys=[33,45,57,69,81,93,105],time=2.24;
+  const total=context.createBuffer(1,keys.length*time*rate,rate);
+  for(const [j,key] of keys.entries()){
+    const pitch=440*2**((key-69)/12);
+    const wave=total.getChannelData(0).subarray(Math.round(j*rate*time),Math.round((j+1)*rate*time));
+    regions[key]=[j*time,time];
+    synth(wave,pitch);
+  }
+  return {buffer:total,regions,fallback:true};
+}
+function synth(wave,pitch){
   function mode(f,decay,level){
     const r=Math.exp(-decay/rate),step=tau*f/rate;
     const a=2*r*Math.cos(step),b=r*r;
@@ -42,25 +45,42 @@ export function pianoTone(context,key){
     if(k>=far)wave[k]+=.089*wave[k-far];
     wave[k]*=Math.min(1,(wave.length-k-1)/(.098*rate));
   }
-  const tone={buffer,regions:{piano:[0,buffer.duration]}};
-  tones.set(key,tone);
-  return tone;
 }
 
+function pianoBank(world){
+  let session=cache.get(world);
+  if(!session){
+    session={bank:null};
+    cache.set(world,session);
+    world.readBank('recital.json','recital.flac')
+      .then(bank=>{session.bank=bank;})
+      .catch(()=>{session.bank=fallback(world.c);});
+  }
+  return session.bank;
+}
+
+// The mixer schedules attacks on its audio clock. A late video frame
+// must never collapse a quick turn into a single chord or repeat notes.
 export function playPiano(world,actor,level){
-  const playhead=actor.piano.playhead;
-  if(!last.has(playhead))last.set(playhead,[-1,-1]);
-  const hands=last.get(playhead);
-  for(let hand=0;hand<2;hand++){
-    const left=hand===0;
-    const {key,slot,progress}=note(playhead.time,left);
-    // Trigger near contact. Holding the note, pausing, losing the room
-    // or skipping a long frame must never replay a run of old notes.
-    if(progress<.049 || slot===hands[hand])continue;
-    const entering=hands[hand]===-1;
-    hands[hand]=slot;
-    if(progress>(entering?.161:.464))continue;
-    const strength=(left?.351:.396)*(slot%4===0?1:slot%2?.806:.924);
-    world.play('piano',actor.piano,level*strength,26,1,false,pianoTone(world.c,key));
+  const head=actor.piano.playhead,bank=pianoBank(world);
+  if(!bank || !head.playing)return;
+  const notes=recital(head.index).notes,t=head.time;
+  let p=players.get(head);
+  if(!p || p.index!==head.index || t<p.time-.001 || t-p.time>.6){
+    p={index:head.index,next:firstAt(notes,t-.056)};
+    players.set(head,p);
+  }
+  const now=world.c.currentTime;
+  p.time=t;
+  for(;p.next<notes.length;p.next++){
+    const n=notes[p.next];
+    if(n.at>t+.176)break;
+    if(n.at<t-.075)continue;
+    const root=bank.fallback?33+12*Math.round((n.key-33)/12):Math.round(n.key/3)*3;
+    const speed=2**((n.key-root)/12);
+    const strength=level*.417*(n.velocity/82)**1.44;
+    const at=Math.max(now,now+n.at-t-.007);
+    const duration=n.off-n.at,release=n.left?.133:.086;
+    world.play(String(root),actor.piano,strength,26,speed,false,bank,{at,duration,release});
   }
 }

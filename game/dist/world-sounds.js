@@ -156,7 +156,12 @@ export class WorldSounds {
       spatial?.disconnect();
     };
     const [start, length] = region, started = c.currentTime;
-    if (note) {
+    if (note?.release) {
+      this.transients.add(source);
+      source.start(note.at, start, length);
+      gain.gain.setTargetAtTime(0, note.at + note.duration, note.release);
+      source.stop(note.at + note.duration + note.release * 5);
+    } else if (note) {
       source.loop = true;
       source.loopStart = start + region[2];
       source.loopEnd = start + region[3];
@@ -178,10 +183,10 @@ export class WorldSounds {
     }
     return { source, filter, gain, pan, spatial, name, length, started };
   }
-  play(name, actor, volume, range, rate = 1, exterior = false, bank) {
+  play(name, actor, volume, range, rate = 1, exterior = false, bank, timing) {
     if (!this.playing) return;
     const at = this.position(actor, range, exterior);
-    const voice = this.source(name, false, volume * at.gain, at.pan, rate, at.cutoff, bank);
+    const voice = this.source(name, false, volume * at.gain, at.pan, rate, at.cutoff, bank, null, null, timing);
     if (exterior && actor && voice?.length > .55) {
       this.streetTails.set(voice.source, {voice, actor, volume, range});
     }
