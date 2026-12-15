@@ -317,3 +317,25 @@ test('cocoa rests on the foam and thins out with each sip',()=>{
   }
   assert.equal(count,0);
 });
+
+test('a tapered glass and its contents follow the outside contour down to the foot',()=>{
+  for(const [kind,part,foot,start,end,rim] of [
+    ['martini',1,7,.4,11.6,5.6],
+    ['champagne',1,8,.4,9.5,1.9],
+    ['red-wine',1,8,.4,8.6,3],
+    ['cocktail',1,7,.4,7.6,3.2]
+  ]){
+    for(const amount of [1,.5,.125]){
+      const k=kitchen(kind,2,amount);
+      drink(k,kind);
+      for(const {pos} of k.parts.slice(part,part+2)){
+        for(let i=0;i<pos.length;i+=3){
+          const h=pos[i+1];
+          if(h<foot || h>end)continue;
+          const outer=start+(rim-start)*(h-foot)/(end-foot);
+          assert.ok(Math.hypot(pos[i],pos[i+2])<=outer+.001,kind);
+        }
+      }
+    }
+  }
+});

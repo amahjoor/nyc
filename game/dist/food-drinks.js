@@ -10,11 +10,27 @@ const GLASS=0xdcecea;
  * inside at a height, so that it can be filled.
  */
 function vessel(k,profile,{wall=.14,floor=.5,color=CHINA,opacity=1,gloss=.7,paint=null,seg=28}={}){
-  const top=profile.at(-1),inner=[...profile].reverse().filter(([,y])=>y>=profile[0][1]+floor).map(([r,y])=>[Math.max(.05,r-wall),y]);
-  const base=profile[0][1]+floor;
-  inner.push([Math.max(.05,inner.at(-1)[0]),base],[0,base]);
+  const top=profile.at(-1),base=profile[0][1]+floor,inner=[];
+  // Continue the slope to the floor. Dropping the last ring vertically
+  // exposes the inside wall through the foot of a tapered glass.
+  for(let i=profile.length-1;i>0;i--){
+    const [r,y]=profile[i],[r0,y0]=profile[i-1];
+    inner.push([Math.max(.05,r-wall),y]);
+    if(y0<=base){
+      const u=(base-y0)/(y-y0);
+      inner.push([Math.max(.05,r0+u*(r-r0)-wall),base],[0,base]);
+      break;
+    }
+  }
   k.ware(lathe([[0,profile[0][1]],...profile,[top[0]-wall*.5,top[1]+wall*.4],...inner],seg),{color,opacity,gloss,paint,shade:opacity===1});
-  const width=y=>{for(let i=0;i<inner.length-1;i++){const [r0,y0]=inner[i],[r1,y1]=inner[i+1];if(y<=y0 && y>=y1)return y0===y1?r1:r1+(r0-r1)*(y-y1)/(y0-y1);}return inner[0][0];};
+  const width=y=>{
+    if(y<=base)return inner.at(-2)[0];
+    for(let i=1;i<inner.length-1;i++){
+      const [r0,y0]=inner[i-1],[r1,y1]=inner[i];
+      if(y<=y0 && y>=y1)return y0===y1?r1:r1+(r0-r1)*(y-y1)/(y0-y1);
+    }
+    return inner[0][0];
+  };
   return {width,floor:base,top:top[1],r:top[0]};
 }
 /** Decrease the volume while leaving the vessel and its rim in place. */
@@ -29,6 +45,9 @@ function pour(k,v,share,color,{gloss=.85,paint=null,headroom=.9,relief=0}={}){
     const lip=v.width(y);
     rings.push([lip,y+.094],[lip*.985,y+.062],[lip*.96,y+.042],[lip*.92,y+.025],
       [lip*.86,y+.023],[lip*.81,y+.022]);
+  }else{
+    const lip=v.width(y);
+    rings.push([lip,y],[v.width(y+.046),y+.046],[lip*.965,y+.02]);
   }
   rings.push([r*.6,y+.02],[r*.3,y+.02],[0,y+.02]);
   k.add(lathe(rings,32),{color,gloss,relief,paint,whole:true,cast:false});
