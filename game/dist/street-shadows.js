@@ -37,10 +37,10 @@ export function silhouette(position, index, cell, bones=null) {
   return result.slice(0,n);
 }
 
-// Each caller owns its geometry. Append the index range once, before the
-// first upload. Never swap WebGL buffers between a shadow and colour pass.
-export function streetShadows(mesh, cell=.032, distant=null) {
-  const g=mesh.geometry;
+// All the batches of one model can share the same vertex and index
+// buffers. Install the lower-detail range once, before the first upload.
+const casters=new WeakMap();
+function prepare(g,cell,distant){
   if(g.groups.length||g.drawRange.start||Number.isFinite(g.drawRange.count))return;
   const position=g.attributes.position;
   if(position.isInterleavedBufferAttribute)return;
@@ -58,6 +58,18 @@ export function streetShadows(mesh, cell=.032, distant=null) {
     g.setIndex(new BufferAttribute(joined,1));
     g.setDrawRange(0,full);
   }
+  const ranges={full,reduced,cell,far:distant?{offset,count:distant.length,full}:null};
+  casters.set(g,ranges);
+  return ranges;
+}
+
+// A shared geometry still needs the range set and restored on *each*
+// instance, including a single moving car and its parked counterparts.
+export function streetShadows(mesh, size=.032, distant=null) {
+  const g=mesh.geometry;
+  const ranges=casters.get(g) || prepare(g,size,distant);
+  if(!ranges)return;
+  const {full,reduced,cell,far}=ranges;
   // At the city-wide cascade each texel is 0.88 to 7 metres wide.
   // Keep the two street cascades and leave the skyline to large objects.
   mesh.onBeforeShadow=(_renderer,_object,_camera,light)=>{
@@ -65,8 +77,8 @@ export function streetShadows(mesh, cell=.032, distant=null) {
     if(level===2)g.setDrawRange(0,0);
     else if(reduced && (level===1||light.userData.metresPerTexel>=cell*.84))g.setDrawRange(full,reduced);
   };
-  mesh.onAfterShadow=()=>{g.setDrawRange(0,reduced||distant?full:Infinity);};
-  if(distant)return {offset,count:distant.length,full};
+  mesh.onAfterShadow=()=>{g.setDrawRange(0,reduced||far?full:Infinity);};
+  if(far)return far;
 }
 
 // A skinned pose can be well outside its rest-mesh bounds. Enclose every

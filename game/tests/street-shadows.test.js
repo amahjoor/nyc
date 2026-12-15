@@ -51,3 +51,24 @@ test('a new batch of actors encloses animated extremities and releases old bound
   assert.equal(mesh.boundingSphere.containsPoint(new Vector3(17,1,-17)),false);
   mesh.dispose();mesh.geometry.dispose();mesh.material.dispose();
 });
+
+test('shared castings keep one reduced index range and restore the full range after every batch',()=>{
+  const geometry=new SphereGeometry(.21,64,24),original=geometry.index.array;
+  const first=new InstancedMesh(geometry,undefined,2),second=new Mesh(geometry);
+  streetShadows(first,.047);
+  const combined=geometry.index.array;
+  assert.ok(combined.length>original.length);
+  streetShadows(second,.047);
+  assert.equal(geometry.index.array,combined);
+  for(const mesh of [first,second,first]){
+    for(const [cascade,texel] of [[0,.023],[0,.047],[1,.185],[2,1.7]]){
+      mesh.onBeforeShadow(null,null,null,{userData:{nycCascade:cascade,metresPerTexel:texel}});
+      if(cascade===2)assert.equal(geometry.drawRange.count,0);
+      else if(texel<.03)assert.equal(geometry.drawRange.count,original.length);
+      else assert.equal(geometry.drawRange.count,combined.length-original.length);
+      mesh.onAfterShadow();
+      assert.deepEqual(geometry.drawRange,{start:0,count:original.length});
+    }
+  }
+  first.dispose();first.material.dispose();second.material.dispose();geometry.dispose();
+});

@@ -504,6 +504,7 @@ function createCarSet({ name, label, capacity, lit, select, library }) {
     if (lit) { style('cab', 'taxi', 'sedan', 0xf3ba31); style('boro cab', 'taxi', 'sedan', GREEN_CAB); }
   }
   const tyres = new THREE.InstancedMesh(wheelTyre, tireMaterial, capacity * 4); tyres.name = `${label} car tyres`; tyres.castShadow = true;
+  streetShadows(tyres,.053);
   // The alloys a car shows close by are the ones it shows from down the street.
   const rims = new Map(Object.entries(RIMS).map(([pattern, geometry]) => {
     const mesh = new THREE.InstancedMesh(geometry, wheelFinish, capacity * 4); mesh.name = `${label} car wheels, ${pattern}`; add(mesh);
@@ -873,6 +874,7 @@ export function createCar({ unit = 'patrol', type = 'sedan', color: tint = 0xbcc
     const roll = new THREE.Group();
     roll.scale.setScalar(axle.radius / WHEEL.radius);
     const tire = new THREE.Mesh(wheelTyre, tireMaterial); tire.castShadow = true;
+    streetShadows(tire,.053);
     const hub = new THREE.Mesh(rim, wheelFinish);
     // Steering turns the axle around Y; the child spins around that axle's X.
     // Mixing both rotations on one default Euler pivot would wobble the axle.

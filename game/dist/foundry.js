@@ -1,3 +1,4 @@
+import {streetShadows} from './street-shadows.js';
 import * as THREE from './vendor/three.module.min.js';
 import { fitPlate } from './foundry-plate.js';
 import { facadeFinish } from './facade-finish.js';
@@ -104,6 +105,7 @@ export function createFoundry() {
       if (!centres.length) return null;
       const mesh = new THREE.InstancedMesh(column ||= ironColumn(),paint,centres.length);
       mesh.name = 'Cast iron columns';
+      streetShadows(mesh,.047);
       const pose = new THREE.Matrix4().makeScale(scale,height/HEIGHT,scale);
       const tone = shop && wall.seed <= 132 ? new THREE.Color(0x3a3833) : enamel;
       centres.forEach((x,i) => {
@@ -116,6 +118,7 @@ export function createFoundry() {
     pulls({middle,bay,depth,rise},localX) {
       const pair = new THREE.InstancedMesh(pull ||= brassPull(),paint,2);
       pair.name = 'Paired bronze door pulls';
+      streetShadows(pair,.019);
       const pose = new THREE.Matrix4();
       for (const [i,side] of [[0,-1],[1,1]]) {
         pair.setMatrixAt(i,pose.makeTranslation(localX(middle+side*.037*bay),rise+1.12,depth+.001));
