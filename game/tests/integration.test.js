@@ -77,6 +77,7 @@ import { createStreetSigns } from '../dist/street-signs.js';
 import { createCrowd, dress, seeded, KIT } from '../dist/crowd.js';
 import { createHumanShop } from '../dist/human-shop.js';
 import { loadPerson, savePerson } from '../dist/human-designs.js';
+import { createCafeQuestions } from '../dist/cafe-questions.js';
 import { foodPreviewOptions,openFoodCounter,openInventory } from '../dist/food-counter.js';
 import { stepCounterOrder } from '../dist/facility-visits.js';
 import { promptTableService } from '../dist/table-service.js';
@@ -426,7 +427,7 @@ async function bootHarness({ stored = null, displayStored = null, unavailableSto
       assert.equal(fullIndex.stats.buildingFeatures,index.stats.buildingFeatures);
       return createCityStream(geometryIndex,options);
     },
-    updateChaseHeight, clearTraffic, createShopLens, seesStreet, renderEnclosedShop, doorwayFraming, createRoomCamera, MERCER_STREET, mercerShops, neighborhoodShops, cabinSeatPoint, createRearView, placeDriverCamera, throughDoorCamera, seatPlayer, fitDoorPose, doorwayRoot, cabinVisit, createCityGround, worldToGeographic, atlasZoomFor, createRoadStream, nearestStreet, localDestinations, createCityNavigation,
+    updateChaseHeight, clearTraffic, createCafeQuestions, createShopLens, seesStreet, renderEnclosedShop, doorwayFraming, createRoomCamera, MERCER_STREET, mercerShops, neighborhoodShops, cabinSeatPoint, createRearView, placeDriverCamera, throughDoorCamera, seatPlayer, fitDoorPose, doorwayRoot, cabinVisit, createCityGround, worldToGeographic, atlasZoomFor, createRoadStream, nearestStreet, localDestinations, createCityNavigation,
     createStreetDetail:(manifest,options)=>createStreetDetail(manifest,{...options,now:()=>timestamp}),
     renderStats, performanceName, availableCents, formatMoney, payFor, purchaseLimit, vehicleHandling, ...vehicleDetail, ...vehicleDamage, createCarSmoke, createCentralPark, GUN, carTop, setCarShell, nearestShotActor, shotObstruction, shotPose, traceShopShot, beforeDrop, fitCarExit, fitFallPose, fitPitchFeet, shared, ROOM_LAYER,
     fitPlayerBite, fitPlayerReading, fitFareTap, fingerPose, pinchOffset, setHandSource, isOpen, setOpeningHours, roomPoint, roomLocal, behindPartition, crossesFixture, roomRayDistance, roomOccupants, roomUnderFire, seatApproach, seatEyeOffset, seatHeight, beginRegisterTake, updateClerk, registerAction, fleeShop, inviteCustomer, populateShop, roomOccupantHit, createHumanShop:(meta,options)=>createHumanShop(meta,{...options,base:'./human/'}), createHumanMesh, createMotion, createAnimator, fitPose, streetStance, createFootwork, createPlayerAttention, fitJump, beforeBrace, fitBrace, coffeeVessel, fitDrink, gripOffsetFor, writeMovements, streetSight, createFigures, loadPerson, savePerson, foodPreviewOptions,openFoodCounter,openInventory,stepCounterOrder,promptTableService,browseShop, changeClothes, ownedWearables, wearing, createStreetLitter, createStreetScans, favoriteGift, fittedLook, patrolAppearance, carriedItems,createFoodHand,createContainerTosses,

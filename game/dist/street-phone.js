@@ -93,6 +93,11 @@ export function fitStreetPhone(rig,pose,cue,scale=1){
   const keyboard=seated && rig.iris && cue.mode==='text'?typing:0;
   const smile=(touch.smile||0)*lift*(1-up);
   const rhythm=time*2.33+seed*8,breath=Math.sin(rhythm),sway=Math.sin(rhythm*.77);
+  // A spoken aside keeps the page steady while the guest moves. Let the
+  // free wrist mark a phrase and the chin dip briefly in reply.
+  const reply=glance?.answer;
+  const talking=reply==null?0:up*glance.ending*ease((reply-.23)/.24);
+  const beat=talking?talking*(.64*Math.sin(5.48*reply+seed)+.36*Math.sin(8.12*reply)):0;
   const s=rig.height/1.76;
   turn(rig,pose,chain,'spine_03',X,.084*lift*(1-call));
   turn(rig,pose,chain,'spine_02',Y,-.041*lift*(1-call));
@@ -115,7 +120,7 @@ export function fitStreetPhone(rig,pose,cue,scale=1){
   // little higher to keep the heel of the palm clear of the rim.
   if(seated){
     high.y=Math.max(high.y-.046*up,(.432/scale-shoulders.y)/s);
-    high.y+=.024*keyboard*(1-up);
+    high.y+=.024*keyboard*(1-up)+.009*beat;
     // Make room for both cuffs. This clearance is also needed on the
     // pause between keys, when the tapping hand is closest to the coat.
     const bulk=ease(((rig.armSpace?.front||0)/s-.174)/.048);
@@ -158,7 +163,7 @@ export function fitStreetPhone(rig,pose,cue,scale=1){
     eyes={eyeYaw:side-turnTo,eyePitch:nod-vertical,attention:.21*glance.eyes};
   }
   turn(rig,pose,chain,'neck_01',Y,turnTo*lift*(1-call));
-  nod=nod*lift*(1-call)-.136*smile;
+  nod=nod*lift*(1-call)-.136*smile+.051*beat;
   // Nod around the turned face's lateral axis. A world-X tilt would
   // roll the head at a side table and leave the gaze below the visitor.
   const face=(facing+turnTo)*up;
@@ -200,8 +205,8 @@ export function fitStreetPhone(rig,pose,cue,scale=1){
     fingerReach=ease(typing/.39);
   }
   if(up && typing){
-    target.x-=.068*up*s;
-    target.y-=.064*up*s;
+    target.x-=(.068*up+.018*beat)*s;
+    target.y-=(.064*up-.025*beat)*s;
     target.z-=.012*up*s;
   }
   const open=seated?ease((typing-.32)/.68):0;

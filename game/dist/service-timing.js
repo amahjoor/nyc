@@ -15,5 +15,5 @@ export function drinkAtSeat(target){
 }
 
 export function sipElapsed(mark,time){
-  return ((time+mark.offset)%mark.interval+mark.interval)%mark.interval;
+  return (((mark.heldAt??time)+mark.offset)%mark.interval+mark.interval)%mark.interval;
 }

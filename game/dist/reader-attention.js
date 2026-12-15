@@ -1,6 +1,6 @@
 import {seatHeight} from './seating.js';
 import {scrollPage} from './handset-scroll.js';
-import {messages,spacePoint} from './handset-text.js';
+import {messages,spacePoint,typeReply} from './handset-text.js';
 
 const ease=x=>x<=0?0:x>=1?1:x*x*(3-2*x);
 const clamp=(x,max)=>Math.max(-max,Math.min(max,x));
@@ -62,8 +62,42 @@ export function createReaderAttention(){
     player=listener;currentRoom=room;
   }
   function notice(actor,cue,x,y,z,heading,height,room){
+    glance(actor,cue,x,y,z,heading,height,room);
+    const turn=actor.cafeQuestion;
+    if(!turn)return;
+    const time=cue.screenTime??cue.time;
+    if(!turn.reading){
+      turn.touching=cue.mode==='text'?typeReply(time,cue.thread).contact>0:
+        cue.mode==='scroll' && scrollPage(time,cue.rhythm).contact>0;
+      return;
+    }
+    if(!player || currentRoom!==room)return;
+    // An answer counts as the acknowledgment for this break. Keep the
+    // pause already spent on eye contact, and retire the rest of it so
+    // the guest doesn't look up twice when the held clock runs again.
+    if(turn.last==null){
+      memory.set(actor,{rhythm:cue.rhythm,last:cue.time,pause:{at:time,duration:cue.time-time}});
+      turn.initialEyes=cue.glance?.eyes||0;
+      turn.initialHead=cue.glance?.head||0;
+    }
+    const dx=player.x-x,dz=player.z-z,c=Math.cos(heading),s=Math.sin(heading);
+    const here=y+.49*height,there=(player.y??0)+.928*(player.look?.height||player.height||1.735);
+    // Leave a frame at rest before the screen clock starts again.
+    const remaining=turn.duration-turn.age-.078;
+    const eyes=Math.max(turn.initialEyes,ease(turn.age/.13))*ease((remaining-.13)/.23);
+    const head=Math.max(turn.initialHead,ease((turn.age-.047)/.33))*ease(remaining/.377);
+    const yaw=clamp(Math.atan2(dx*c-dz*s,dx*s+dz*c),1.21);
+    const pitch=Math.atan2(here-there,Math.hypot(dx,dz));
+    const limit=1.95*Math.max(0,turn.age-(turn.last??turn.age));
+    turn.last=turn.age;
+    turn.yaw=(turn.yaw??yaw)+clamp(yaw-(turn.yaw??yaw),limit);
+    turn.pitch=(turn.pitch??pitch)+clamp(pitch-(turn.pitch??pitch),limit);
+    cue.glance={eyes,head,
+      yaw:turn.yaw,pitch:turn.pitch,answer:turn.age,ending:ease(remaining/.39)};
+  }
+  function glance(actor,cue,x,y,z,heading,height,room){
     const {time,rhythm,seed}=cue;
-    if(actor.busTrip || actor.subway || actor.talkingTo || rhythm<.19)return;
+    if(actor.busTrip || actor.subway || actor.talkingTo || cue.greeted || rhythm<.19)return;
     let m=memory.get(actor);
     if(m && (m.rhythm!==rhythm || time<m.last)){
       memory.delete(actor);m=null;

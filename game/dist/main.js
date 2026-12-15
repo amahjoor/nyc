@@ -69,6 +69,7 @@ import { createStreetSigns } from './street-signs.js';
 import { createCrowd, dress, seeded, KIT } from './crowd.js';
 import { createHumanShop } from './human-shop.js';
 import { createHumanMesh } from './human-mesh.js';
+import {createCafeQuestions} from './cafe-questions.js';
 import { foodPreviewOptions,openFoodCounter,openInventory } from './food-counter.js';
 import { stepCounterOrder } from './facility-visits.js';
 import { promptTableService } from './table-service.js';
@@ -909,6 +910,7 @@ function updatePerspectiveButton(){
 }
 const closedAfterIncident = place => work.isClosed(place);
 const shopOpen = place => !closedAfterIncident(place) && (pizzaShift?.state?.venue.id===place.id || isOpen(place.kind,gfx.hours));
+const cafeQuestions=createCafeQuestions();
 function atShopCounter(){
   return Boolean(sim.room)&&sim.room.staff.some(spot=>Math.hypot(spot.a-sim.room.a,spot.b-sim.room.b)<2.6);
 }
@@ -1174,6 +1176,7 @@ function action(name,event) {
   if(name==='shop'&&sim.room) {
     if(sim.room.place.kind==='library' && streetControls() && interaction.openLibrary(sim,Boolean(playerBody)&&!phoneHand?.amount))return;
     if(concertHere()?.request(sim,interaction))return;
+    if(cafeQuestions.ask(sim,figures))return;
     if(openFoodCounter({$,sim,interaction,work,hours:gfx.hours,sale:(place,amount,tender)=>work.sale(place,amount,tender),save:saveProgress}))return;
     // Indoors, at the counter: what the place sells.
     const menu=menuFor(sim.room.place);
@@ -4215,6 +4218,7 @@ function frame(now) {
   if(bootReady&&!traveling&&!aloft)refreshRoads();
   if(bootReady&&started&&!traveling&&!cityView&&tunnelTime<=2)refreshParkedCars();
   camera.getWorldDirection(trafficAhead);
+  if(!paused&&!mapOpen)cafeQuestions.advance(sim,figures,work,audio);
   audio.update(sim,elapsed,started&&!paused&&!traveling&&!cityView&&!mapOpen&&!switchShot.active,{
     reading:interaction?.reading,tableMate:figures?.tableMate,seatedTime:figures?.seatedTime,
     rain:gfx.state.rain,wet:gfx.wetness,wiperPhase:carModels.get(cabinVisit(sim.player)?.id)?.userData.detail.wipers?.phase,
@@ -4553,6 +4557,7 @@ function frame(now) {
     const music=!meetingHere && concertHere()?.hint(sim);
     musicHere=Boolean(music);
     if(music)hint=music;
+    if(sim.room && !meetingHere && !music)hint=cafeQuestions.prompt(sim,figures)||hint;
     if(!meetingHere && sim.room?.place.kind==='library' && !sim.doorway?.closed){
       const book=interaction.bookInReach(sim);
       hint=book?'G · Read '+book.title:'G · Browse books'+(sim.seat?'   E · Stand':'');

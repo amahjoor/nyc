@@ -81,7 +81,7 @@ export function seatedCheck(actor,look,time){
     age=elapsed-mark.duration-.24;
     left=mark.interval-elapsed-.34;
     chance=66;
-    cycle=Math.floor((time+mark.offset)/mark.interval);
+    cycle=Math.floor(((mark.heldAt??time)+mark.offset)/mark.interval);
     hash=mix(key+cycle);
     if(hash%100>=chance)return;
   }else{
@@ -117,5 +117,6 @@ export function seatedCheck(actor,look,time){
   const typing=mode==='read'?0:ease(Math.min((age-.74)/.45,(left-.44)/.41));
   const rose=key%7<3;
   const thread=(rose?2:0)+chat(hash);
-  return {seated:true,seed,time:age,lift,typing,pocket,mode,rose,thread,reread,rhythm:hash/4294967296,left};
+  const greeted=mark?.answered===cycle;
+  return {seated:true,greeted,seed,time:age,lift,typing,pocket,mode,rose,thread,reread,rhythm:hash/4294967296,left};
 }

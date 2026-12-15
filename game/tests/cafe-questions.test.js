@@ -1,0 +1,205 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createCafeQuestions} from '../dist/cafe-questions.js';
+import {seatedCheck} from '../dist/seated-phone.js';
+import {createReaderAttention} from '../dist/reader-attention.js';
+import {sipElapsed} from '../dist/service-timing.js';
+import {typeReply} from '../dist/handset-text.js';
+import {scrollPage} from '../dist/handset-scroll.js';
+
+function tableAt(cycle=3,age=1.24){
+  const mark={duration:3.7,interval:12.55,offset:0};
+  const guest={sitting:true,seat:{},x:0,y:0,z:0,heading:0,carry:'drink-espresso',
+    tableGlass:mark,look:{member:16,height:1.577618098047}};
+  const player={mode:'walk',x:0,y:0,z:1.33,angle:Math.PI};
+  const room={place:{id:'local'},finish:{cafe:'espresso'},a:1,b:4,register:{a:3,b:1}};
+  const captions=[],lines=[];
+  const sim={player,room,shopping:{},doorway:{actors:[guest],plan:room},_say:s=>captions.push(s)};
+  const work={speak:(...args)=>lines.push(args)};
+  const figures={seatedTime:cycle*mark.interval+mark.duration+.24+age};
+  const cafe=createCafeQuestions(),readers=createReaderAttention();
+  const ask=()=>cafe.ask(sim,figures);
+  function step(dt,voice){
+    const t=figures.seatedTime+=dt;
+    const cue=seatedCheck(guest,guest.look,t);
+    readers.begin(player,0);
+    if(cue)readers.notice(guest,cue,0,.46,0,0,guest.look.height,0);
+    cafe.advance(sim,figures,work,voice);
+    return cue;
+  }
+  return {guest,player,room,mark,sim,figures,cafe,lines,captions,step,ask};
+}
+
+test('ask a regular from the aisle and keep all ordering and seating controls',()=>{
+  const {sim,cafe,figures,room,guest,player}=tableAt();
+  const prompt=()=>cafe.prompt(sim,figures);
+  assert.equal(prompt(),'G · Ask about the espresso');
+  for(const [object,vars] of [
+    [sim,{seat:{}}],[sim.shopping,{eating:{},order:{},basket:{}}],[player,{mode:'sit',angle:0,z:3}],
+    [sim.doorway,{closed:true,handoff:{}}],[figures,{tableMate:()=>({})}],
+    [guest,{reading:{},laptop:{},reaction:{},escape:{},talkingTo:{},visit:{},sitting:false,heading:Math.PI}],
+    [guest.seat,{leaving:true,weight:.71}],[room,{register:{a:1,b:4}}],[guest.tableGlass,{timed:true}],
+  ])for(const [key,value] of Object.entries(vars)){
+    const old=object[key];object[key]=value;
+    assert.equal(prompt(),undefined,key);
+    assert.equal(cafe.ask(sim,figures),false,key);
+    object[key]=old;
+  }
+  assert.ok(prompt());
+});
+
+test('the speaker finishes a sip before replying and looks back after a delayed voice',()=>{
+  const {guest,mark,player,figures,lines,captions,step,ask}=tableAt(0,-2.22);
+  const slow={replyingTo:a=>a===guest};
+  assert.ok(ask());
+  assert.match(captions[0],/espresso/);
+  for(let i=0;i<52;i++)step(1/30,slow);
+  assert.equal(lines.length,0);
+  assert.equal(mark.heldAt,undefined);
+  for(let i=0;i<174;i++)step(1/30,slow);
+  assert.equal(guest.talkingTo,player);
+  assert.ok(mark.heldAt<figures.seatedTime);
+  assert.equal(lines.length,1);
+  assert.equal(lines[0][0],guest);
+  const signal=lines[0][3];
+  assert.ok(!signal.aborted);
+  assert.equal(captions[1],'“'+lines[0][1]+'”');
+  for(let i=0;i<30;i++)step(1/30);
+  assert.equal(guest.talkingTo,undefined);
+  assert.ok(mark.heldAt!=null);
+  for(let i=0;i<30;i++)step(1/30);
+  assert.equal(guest.cafeQuestion,undefined);
+  assert.equal(mark.heldAt,undefined);
+  assert.ok(sipElapsed(mark,figures.seatedTime)>mark.duration);
+});
+
+test('a question between keystrokes releases the finger, keeps the word and returns to the same bubble',()=>{
+  for(const hz of [15,30,60,120]){
+    const {guest,player,figures,cafe,sim,mark,lines,captions,step,ask}=tableAt();
+    assert.ok(ask());
+    let held,looks=0,next=false,last;
+    for(let i=0;i<hz*6;i++){
+      const cue=step(1/hz),time=cue.screenTime??cue.time;
+      const finger=typeReply(time,cue.thread);
+      assert.equal(cue.mode,'text');
+      if(i===hz)assert.ok(ask());
+      if(guest.cafeQuestion?.age>.05){
+        held??=finger.panel;
+        assert.equal(finger.contact,0);
+        assert.equal(finger.panel,held);
+        if(cue.glance?.head>.97)looks++;
+      }else if(held && finger.panel>held)next=true;
+      if(last)assert.ok(time>=last-1e-8 && time-last<1/hz+1e-7);
+      last=time;
+    }
+    assert.ok(held && next && looks>hz*2);
+    assert.equal(lines.length,1);
+    assert.equal(mark.heldAt,undefined);
+    assert.match(cafe.prompt(sim,figures),/regular/);
+    assert.ok(ask());
+    assert.equal(captions.at(-1),'“Do you come here often?”');
+    for(let i=0;i<hz*2;i++)step(1/hz);
+    assert.equal(lines.length,2);
+    player.z=3;
+    step(1/hz);
+    assert.ok(lines[1][3].aborted);
+    player.z=1.33;
+    for(let i=0;i<hz*7;i++)step(1/hz);
+    assert.equal(ask(),false);
+    assert.equal(guest.cafeQuestion,undefined);
+  }
+});
+
+test('a guest finishes the drag, gives one answer, then returns to the same line',()=>{
+  const {guest,mark,step,lines,ask}=tableAt(2,1.71);
+  assert.ok(ask());
+  let panel,down=false,resumed=false;
+  for(let i=0;i<480;i++){
+    const cue=step(1/60);
+    const touch=scrollPage(cue.screenTime??cue.time,cue.rhythm);
+    if(!guest.cafeQuestion?.reading && !panel && touch.contact===1)down=true;
+    if(guest.cafeQuestion?.reading){
+      assert.equal(touch.contact,0);
+      panel??=touch.panel;
+      assert.equal(touch.panel,panel);
+    }
+    if(!guest.cafeQuestion && panel && touch.panel!==panel)resumed=true;
+  }
+  assert.ok(down && panel && resumed);
+  assert.equal(mark.heldAt,undefined);
+  assert.equal(lines.length,1);
+});
+
+test('answering replaces the automatic glance and preserves the progress of a half typed word',()=>{
+  for(const delay of [.02,.27,.52,.9]){
+    const {guest,step,ask}=tableAt(3,.7);
+    let cue;
+    for(let i=0;i<120;i++){
+      cue=step(1/60);
+      if(cue.glance)break;
+    }
+    assert.ok(cue?.glance);
+    for(let i=0;i<delay*60;i++)step(1/60);
+    assert.ok(ask());
+    let last,responded=false,back=false,previous=0;
+    for(let i=0;i<351;i++){
+      const next=step(1/60),time=next.screenTime??next.time;
+      const head=next.glance?.head||0;
+      if(i>0)assert.ok(Math.abs(head-previous)<.1);
+      previous=head;
+      if(last)assert.ok(time-last>=-1e-6 && time-last<1/60+1e-5);
+      last=time;
+      if(guest.cafeQuestion?.age>.8)responded=true;
+      if(responded && !guest.cafeQuestion){
+        assert.ok(head<.001);
+        back=true;
+      }
+    }
+    assert.ok(back);
+  }
+});
+
+test('leaving, taking a seat or starting service restores the cup and cancels a pending line',()=>{
+  for(const leave of [
+    ({sim})=>sim.room=null,
+    ({sim})=>sim.seat={},
+    ({sim})=>sim.shopping.order={},
+    ({sim})=>sim.doorway.actors=[],
+    ({guest})=>guest.rising=guest.seat.leaving=true,
+  ]){
+    const state=tableAt(),{step,ask,mark,guest,lines}=state;
+    assert.ok(ask());
+    for(let i=0;i<60;i++)step(1/60);
+    assert.ok(mark.heldAt && lines.length);
+    leave(state);
+    step(1/60);
+    assert.ok(lines[0][3].aborted);
+    assert.equal(guest.cafeQuestion,undefined);
+    assert.equal(guest.talkingTo,undefined);
+    assert.equal(mark.heldAt,undefined);
+  }
+});
+
+test('a guest lowers their speaking hand before reaching for the phone and does not greet the player twice',()=>{
+  for(const hz of [15,30,60,120]){
+    const {guest,mark,step,ask,player,figures}=tableAt(3,-2);
+    assert.ok(ask());
+    let listening=false,lowered,first,lifted=false;
+    for(let i=0;i<11*hz;i++){
+      const cue=step(1/hz);
+      if(guest.talkingTo===player)listening=true;
+      else if(listening)lowered??=figures.seatedTime;
+      if(!cue)continue;
+      if(!first){
+        first=cue;
+        assert.ok(figures.seatedTime-lowered>=1);
+        assert.ok(cue.time<=1/hz+.0001);
+        assert.equal(cue.lift,0);
+      }
+      if(cue.lift===1)lifted=true;
+      assert.equal(cue.glance,undefined);
+    }
+    assert.ok(lifted && listening);
+    assert.equal(mark.heldAt,undefined);
+  }
+});

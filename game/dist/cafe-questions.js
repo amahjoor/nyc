@@ -1,0 +1,160 @@
+import {withinCheckoutReach} from './checkout-model.js';
+import {sipElapsed} from './service-timing.js';
+import {seatedCheck} from './seated-phone.js';
+
+// Regulars know the drink in front of them. A second question can
+// pick up the exchange, then leave the guest to finish in peace.
+const opinions={
+  espresso:['I get a little orange at the end. No sugar for me.','That tiny cup got me through a double yesterday.'],
+  latte:['The milk’s nice and silky. Look at the little leaf.','I keep saying I’ll make these at home. Here I am.'],
+  cappuccino:['I like the cocoa on the foam.','Still foamy all the way down to the bottom.'],
+  coffee:['Good enough to miss my train for.','I walk past two other places for this cup.'],
+  'iced-coffee':['Strong. Even after all that ice melts.','I get it iced even when it’s snowing out.'],
+  matcha:['It’s earthy. I like mine without syrup.','Watch them whisk it. That’s my favorite part.'],
+  'hot-chocolate':['Pretty rich. I’m taking my time with it.','My hands thawed out before I even took a sip.'],
+  tea:['Give it a couple minutes. It’s worth the wait.','I could sit here with this tea all afternoon.'],
+  chai:['You can really taste the ginger.','That cardamom gets me every time.'],
+  boba:['The pearls are still warm. That’s the trick.','I always run out of tea before I finish the pearls.'],
+  smoothie:['It’s practically lunch in a glass.','Good, but I’d need a bigger straw.'],
+  lemonade:['Plenty of lemon. Just how I like it.','It’s tart. Try a little ice in it.'],
+  stout:['Give it a minute to settle.','Tastes a little like toasted bread.'],
+  beer:['Nice and cold. I’m in no hurry.','I came in for the game. I stayed for this.'],
+};
+const thoughts=[
+  'My first time trying it. So far, so good.',
+  'I usually get the same thing. Decided to mix it up.',
+  'The guy at the next table had one. Looked good to me.',
+  'Pretty good. I’d order it again.',
+];
+const regulars=[
+  'Every Thursday. My sister works around the corner.',
+  'Only when I miss the express.',
+  'I wrote half a play at this table.',
+  'Just moved here. Still figuring out the neighborhood.',
+  'Since they opened. They finally remember my name.',
+  'Most mornings. It’s quieter here than my apartment.',
+  'A friend put me onto this place last week.',
+  'I used to come here on my lunch break.',
+];
+const drinkOf=a=>a.carry==='mug'||a.carry==='cup'?'coffee':a.carry.slice(6);
+const serving=a=>drinkOf(a).replaceAll('-',' ');
+const indexOf=a=>Math.round(a.look.height*1e6)+17*(a.look.member||0);
+
+function open(sim){
+  const {room,doorway:view,shopping:bag,player:p}=sim;
+  return room && view?.plan?.place.id===room.place.id && !room.grocerySlots &&
+    (room.finish?.cafe || room.kind==='bar') && !view.closed && !view.handoff && !view.take &&
+    !sim.seat && !p.armed && p.mode==='walk' && !bag.order && !bag.eating && !bag.basket &&
+    !withinCheckoutReach(room.register,room);
+}
+function settled(a){
+  return a.sitting && a.seat && !a.seat.leaving && (a.seat.weight??1)>.99 &&
+    a.tableGlass && !a.tableGlass.timed && !a.visit && !a.serviceOwner && !a.laptop && !a.reading &&
+    !a.onPhone && !a.rising && !a.suspendCarry && !a.escape && !a.gone && !a.dead && !a.out && !a.reaction &&
+    a.look?.height>1.46 && (a.carry==='mug'||a.carry==='cup'||a.carry?.startsWith('drink-'));
+}
+
+export function createCafeQuestions(){
+  const heard=new WeakMap();
+  let active;
+  function near(sim,figures){
+    if(active || !figures || !open(sim))return;
+    const p=sim.player,s=Math.sin(p.angle),c=Math.cos(p.angle);
+    let best,score=1.89;
+    for(const a of sim.doorway.actors){
+      if(!settled(a) || a.talkingTo || figures.tableMate?.(a))continue;
+      const dx=a.x-p.x,dz=a.z-p.z,d=Math.hypot(dx,dz);
+      if(d<.46 || d>score || s*dx+c*dz<.76*d)continue;
+      if(dx*Math.sin(a.heading)+dz*Math.cos(a.heading)>-.29*d)continue;
+      const history=heard.get(a);
+      if(history?.count>=2 || figures.seatedTime<history?.next)continue;
+      const rank=d+.34*Math.abs(dx*c-dz*s);
+      if(rank<score){best=a;score=rank;}
+    }
+    return best;
+  }
+
+  function prompt(sim,figures){
+    const a=near(sim,figures);
+    if(a)return heard.has(a)?'G · Ask if they’re a regular':'G · Ask about the '+serving(a);
+  }
+
+  function ask(sim,figures){
+    if(active)return Boolean(sim.room===active.room && open(sim));
+    const actor=near(sim,figures);
+    if(!actor)return false;
+    const follow=heard.has(actor);
+    const replies=follow?regulars:opinions[drinkOf(actor)]||thoughts;
+    const line=replies[indexOf(actor)%replies.length];
+    const mark=actor.tableGlass,request=figures.seatedTime;
+    active={actor,line,mark,room:sim.room,request};
+    actor.cafeQuestion={};
+    const question=follow?'“Do you come here often?”':'“How’s the '+serving(actor)+'?”';
+    sim._say(question,Math.max(1.65,mark.duration-sipElapsed(mark,request)+.55));
+    return true;
+  }
+
+  function finish(time){
+    const {actor,mark,controller,listener}=active;
+    if(mark.heldAt!=null){
+      mark.offset-=Math.max(0,time-mark.heldAt);
+      delete mark.heldAt;
+    }
+    if(listener && actor.talkingTo===listener)delete actor.talkingTo;
+    delete actor.cafeQuestion;
+    controller?.abort();
+    active=null;
+  }
+
+  function advance(sim,figures,work,audio){
+    if(!active)return;
+    const {actor:a,room,mark,line,request}=active;
+    const time=figures?.seatedTime??request;
+    const turn=a.cafeQuestion;
+    if(!turn || sim.room!==room || !open(sim) || !settled(a) || a.tableGlass!==mark ||
+        !sim.doorway.actors.includes(a) || time<request || Math.hypot(a.x-sim.player.x,a.z-sim.player.z)>2.48){
+      finish(time);
+      return;
+    }
+    if(mark.heldAt==null){
+      // Finish a sip, a pressed key or a drag. The renderer reports
+      // contact using the screen clock, which can stop during a glance.
+      const elapsed=sipElapsed(mark,time);
+      if(time-request>5.7){finish(time);return;}
+      if(time-request<.18 || elapsed<mark.duration)return;
+      const reading=seatedCheck(a,a.look,time);
+      if(reading && (reading.lift<.99 || turn.touching))return;
+      mark.heldAt=time;
+      turn.reading=Boolean(reading);
+      if(!reading)a.talkingTo=active.listener=sim.player;
+      turn.duration=1.18+line.length*.056;
+    }
+    turn.age=time-mark.heldAt;
+    if(turn.age>.42 && !active.controller){
+      active.controller=new AbortController();
+      heard.set(a,{count:(heard.get(a)?.count||0)+1,next:time+turn.duration+1});
+      active.caption='“'+line+'”';
+      sim._say(active.caption,turn.duration-.34);
+      work.speak(a,line,undefined,active.controller.signal);
+    }
+    // A voice can start late on its first decode. Leave enough time to
+    // finish speaking and turn back, with a bound on a stalled load.
+    if(turn.age>turn.duration-.58 && turn.age<9 && audio?.replyingTo(a)){
+      if(sim.notice===active.caption)sim.noticeTime=Math.max(sim.noticeTime,.82);
+      turn.duration=turn.age+.62;
+      heard.get(a).next=time+1.62;
+    }
+    if(turn.age<turn.duration)return;
+    // An empty-handed guest has to lower the arm used to gesture.
+    // Don't run the next phone lift offscreen under that animation.
+    if(active.listener){
+      if(a.talkingTo===active.listener){
+        delete a.talkingTo;
+        mark.answered=Math.floor((mark.heldAt+mark.offset)/mark.interval);
+      }
+      if(turn.age<turn.duration+1)return;
+    }
+    finish(time);
+  }
+  return {ask,prompt,advance};
+}
