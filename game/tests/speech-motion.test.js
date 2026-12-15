@@ -255,3 +255,55 @@ test('closing a chat returns to the live walking camera and can be interrupted b
     assert.equal(camera.near,.14);
   }
 });
+
+test('a low table, a blocked shoulder or a tight chair never brings the lens into a patio guest',()=>{
+  const p={x:-.45,y:.04,z:-1.3};
+  const guest={x:0,y:0,z:0,heading:2.57,sitting:true,seat:{seatHeight:.47,nx:-.84,nz:-.54},
+    tableGlass:{patio:true,x:.37,y:.76,z:-.42}};
+  for(const obstruction of ['table','wall','both']){
+    const camera=new PerspectiveCamera(57,1366/768,.15,100);
+    camera.position.set(-1.85,1.34,-5.41);
+    camera.lookAt(0,1.16,0);
+    const view=createConversationCamera(camera),playerEye=new Vector3(p.x,1.66,p.z);
+    const face=new Vector3(.11,1.186,-.156);
+    let tries=0;
+    const clearance=(from,direction,reach)=>{
+      tries++;
+      assert.ok(Math.abs(direction.length()-1)<1e-6);
+      if(from.y<1.23 || obstruction==='both' || obstruction==='wall' && direction.x<-.32)return .16;
+      return reach;
+    };
+    const shot={person:guest,player:p,playerEye,firstPerson:false,facePosition:(_,v)=>v.copy(face),
+      clearance,panel:{left:994,top:14},width:1366,height:768,dt:1/30};
+    for(let i=0;i<75;i++){
+      view.update(shot);
+      assert.ok(camera.position.distanceTo(face)>1);
+      assert.ok(camera.position.distanceTo(playerEye)>.35);
+    }
+    if(obstruction==='wall')assert.ok(tries>75);
+    camera.updateMatrixWorld();
+    const f=face.clone().project(camera);
+    assert.ok(f.x>-.92 && f.x<.43 && Math.abs(f.y)<.9);
+  }
+});
+
+test('a patio camera eases toward one final field of view without passing through the player',()=>{
+  for(const hz of [10,15,25,30,60,120]){
+    const camera=new PerspectiveCamera(57,1366/768,.15,100);
+    const player={x:-.45,y:.04,z:-1.3};
+    const guest={x:0,y:0,z:0,heading:2.57,sitting:true,seat:{seatHeight:.47,nx:-.84,nz:-.54},
+      tableGlass:{patio:true,x:.37,y:.76,z:-.42}};
+    camera.position.set(-1.85,1.34,-5.41);
+    camera.lookAt(0,1.16,0);
+    const view=createConversationCamera(camera),playerEye=new Vector3(player.x,1.66,player.z);
+    let fov=camera.fov;
+    for(let i=0;i<hz;i++){
+      view.update({person:guest,player,playerEye,firstPerson:false,clearance:(_,__,d)=>d,
+        panel:{left:994,top:14},width:1366,height:768,dt:1/hz});
+      assert.ok(Number.isFinite(camera.fov) && camera.fov<=fov+1e-6 && fov-camera.fov<9);
+      assert.ok(Math.hypot(camera.position.x-player.x,camera.position.z-player.z)>1.024);
+      fov=camera.fov;
+    }
+    assert.ok(fov<34);
+  }
+});

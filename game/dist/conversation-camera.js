@@ -4,12 +4,42 @@ import {Matrix4, MathUtils, Quaternion, Vector3} from './vendor/three.module.min
 export function createConversationCamera(camera) {
   const eye=new Vector3(), focus=new Vector3(), face=new Vector3(), direction=new Vector3();
   const rotation=new Matrix4(), targetRotation=new Quaternion();
-  let previous,returning,offsetX=0,offsetY=0;
+  let previous,returning,entry=0,offsetX=0,offsetY=0;
   function save(player,frame){
     frame.eye.copy(camera.position);frame.turn.copy(camera.quaternion);
     frame.fov=camera.fov;frame.near=camera.near;
     frame.x=player.x;frame.y=player.y||0;frame.z=player.z;
     return frame;
+  }
+  const sight=new Vector3(),shoulder=new Vector3();
+  function patioView(person,playerEye,clearance){
+    // Check the path at head height. A ray from the low composition
+    // target can start inside a chair and collapse the lens onto a lap.
+    sight.copy(focus);
+    sight.y=Math.max(focus.y+.19,person.tableGlass.y+.54);
+    const dx=playerEye.x-sight.x,dz=playerEye.z-sight.z;
+    const distance=Math.max(.05,Math.hypot(dx,dz));
+    const x=dx/distance,z=dz/distance;
+    // Start on the open side of the table. Try the other shoulder if
+    // a planter, tree or the shop wall is in the way.
+    const seat=person.seat;
+    let side=seat && seat.nx*z-seat.nz*x<0?-1:1;
+    shoulder.copy(playerEye);
+    let best=0;
+    for(let i=0;i<2;i++,side=-side){
+      // Keep a full shoulder in the foreground beyond the chase fade.
+      direction.set(dx+.84*x+.80*z*side,playerEye.y+.087-sight.y,dz+.84*z-.80*x*side);
+      const reach=direction.length();
+      direction.divideScalar(reach);
+      const clear=clearance(sight,direction,reach);
+      const use=Math.min(reach,clear-.065);
+      if(use>best){best=use;shoulder.copy(sight).addScaledVector(direction,use);}
+      if(use>=reach-.07)break;
+    }
+    // The player is already standing on this part of the sidewalk.
+    // Never push into the guest when both paths begin inside furniture.
+    if(best<.82)shoulder.set(playerEye.x+.56*z,playerEye.y+.087,playerEye.z-.56*x);
+    return shoulder;
   }
   function faceOf(person,facePosition){
     if(facePosition?.(person,face))return;
@@ -50,7 +80,8 @@ export function createConversationCamera(camera) {
       faceOf(person,facePosition);
       // Keep the phone, hands and glass in the shot without following
       // the moving wrist. The tabletop is a stable composition anchor.
-      const table=person.sitting && person.tableGlass?.patio && person.tableGlass;
+      const mark=person.sitting && person.tableGlass;
+      const table=mark?.patio && Number.isFinite(mark.x+mark.y+mark.z) && mark;
       if(table){
         face.x+=(table.x-face.x)*.32;
         face.z+=(table.z-face.z)*.32;
@@ -66,10 +97,19 @@ export function createConversationCamera(camera) {
           offsetX=offsetY=0;
         }
         focus.copy(face);
+        entry=0;
       }
-      const blend=1-Math.exp(-10*dt);
+      // Ease into the shot. Use its end position for the field of view
+      // so moving past a tree doesn't zoom in and then out again.
+      let blend=1-Math.exp(-10*dt);
+      if(entry<.44){
+        const start=MathUtils.smoothstep(entry,0,.44);
+        entry+=Math.min(dt,.075);
+        blend=start>.99999?1:(MathUtils.smoothstep(entry,0,.44)-start)/(1-start);
+      }
       focus.lerp(face,1-Math.exp(-12*dt));
-      if (firstPerson) camera.position.copy(playerEye);
+      if (firstPerson) eye.copy(playerEye);
+      else if(table)eye.copy(patioView(person,playerEye,clearance));
       else {
         direction.set(player.x-focus.x,0,player.z-focus.z);
         const distance=direction.length(), heading=person.heading ?? person.angle ?? 0;
@@ -83,14 +123,15 @@ export function createConversationCamera(camera) {
         const reach=MathUtils.clamp(distance*.83,.94,1.45);
         const clear=clearance(focus,direction,reach);
         eye.copy(focus).addScaledVector(direction,Math.max(.12,Math.min(reach,clear-.055)));
-        camera.position.lerp(eye,blend);
       }
-      targetRotation.setFromRotationMatrix(rotation.lookAt(camera.position,focus,camera.up));
+      if(firstPerson)camera.position.copy(eye);
+      else camera.position.lerp(eye,blend);
+      targetRotation.setFromRotationMatrix(rotation.lookAt(eye,focus,camera.up));
       camera.quaternion.slerp(targetRotation,blend);
       const stacked=width<=720, freeWidth=stacked ? width : Math.max(1,panel.left), freeHeight=stacked ? Math.max(1,panel.top) : height;
       const span=table?Math.max(.535,.36*freeHeight/freeWidth):Math.max(.34,.20*freeHeight/freeWidth);
       const halfHeight=tall/1.76*span*height/freeHeight;
-      const fov=MathUtils.radToDeg(2*Math.atan(halfHeight/Math.max(.12,camera.position.distanceTo(focus))));
+      const fov=MathUtils.radToDeg(2*Math.atan(halfHeight/Math.max(.12,eye.distanceTo(focus))));
       camera.fov=MathUtils.lerp(camera.fov,MathUtils.clamp(fov,20,table?76:64),blend);
       camera.near=.035;
       offsetX=MathUtils.lerp(offsetX,(width-freeWidth)/2,blend);
