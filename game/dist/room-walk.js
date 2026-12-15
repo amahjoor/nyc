@@ -403,7 +403,7 @@ export function serviceAisle(view,actor){
 // only way out. Let a waiting guest step to a free spot beside the route.
 function canStepAside(guest){
   const visit=guest.visit;
-  if(visit?.portion?.handed && visit.employee?.carry)return false;
+  if(visit?.pickupSpot)return false;
   return visit && !guest.sitting && !guest.escape &&
     (visit.task?.actor!==guest || visit.task.phase==='waiting for staff' || visit.task.phase==='waiting for equipment' ||
      visit.mode==='cafe' && visit.task.phase==='queuing' && !visit.task.point);

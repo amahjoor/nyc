@@ -1,5 +1,5 @@
 import {eatCourse,positionUtensil} from './diner-course.js';
-import {holdPickup} from './bakery-service.js';
+import {coffeePickup,holdPickup} from './bakery-service.js';
 import {phoneBreak,pocketPhone} from './seated-phone.js';
 // Customers keep their sidewalk actor and walking route. A visit leases actual
 // employees, seats, display cases and equipment until the relevant task ends.
@@ -298,11 +298,11 @@ function leaveGlass(v,glass){
 
 // The two sides of a display case share a single order. Both motions
 // meet on the marble. The customer takes over its draw on that frame.
-function* pastryPickup(v,clerk,kind,drink,contact){
-  const {view,person,portion:spot}=v;
-  const {worker}=view.route.pickup[spot.index];
+function* counterHandoff(v,clerk,kind,worker,drink){
+  const {view,person,pickupSpot:spot}=v;
   clerk.carry=kind;
-  yield {...walking(clerk,worker,'bringing order to pickup'),contact};
+  const phaseToCase=drink?'bringing drink to pickup':'bringing order to pickup';
+  yield {...walking(clerk,worker,phaseToCase),contact:glassTarget(view,spot)};
   yield pause(clerk,'turning to the counter',.34,spot,'idle');
   const phase=drink?'handing over drink':'handing over food';
   const place=drink?setGlass(view,clerk,phase,spot):setDown(view,clerk,phase,spot,spot);
@@ -311,8 +311,8 @@ function* pastryPickup(v,clerk,kind,drink,contact){
   lift[drink?'glass':'delivery']={...target,collect:true};
   place.handoff=lift;
   yield place;
-  if(drink)v.liftedCup={at:view.lastServiceTime,height:spot.h};
-  clearPortion(v);
+  if(drink)v.liftedCup={at:view.lastServiceTime,height:spot.y};
+  v.pickupSpot=null;
 }
 
 // Unlike a coffee bar, a pastry case can face either way or span
@@ -332,14 +332,16 @@ function* bakery(v){
   yield* tender(v,clerk,'ordering and paying');
   pay(v);
   yield* workSteps(v,clerk,item,{label:drink?'Barista':room.finish.ice?'Scoop shop':'Baker'});
-  const contact=glassTarget(view,v.portion);
-  const {customer}=view.route.pickup[v.portion.index];
+  v.pickupSpot=v.portion;
+  const contact=glassTarget(view,v.pickupSpot);
+  const {customer,worker}=view.route.pickup[v.portion.index];
   yield {...walking(v.person,customer,'waiting at pickup'),contact};
   const dineIn=drink && v.number%6!==4 && freeSeat(v);
   const kind=dineIn?servingFor(item,true):takeawayServing(item);
   // Pick up with the hand that will set the cup on the table.
   const glass=dineIn && cupSpot(v);
-  yield* pastryPickup(v,clerk,kind,drink,contact);
+  yield* counterHandoff(v,clerk,kind,worker,drink);
+  clearPortion(v);
   done(v);leaveQueue(v);
   if(dineIn)yield* cafeSeat(v,kind,glass);
   else v.purchaseCarry=kind;
@@ -347,35 +349,26 @@ function* bakery(v){
 
 function* cafe(v) {
   const {view,person}=v;
+  const rail=view.coffeePickup??=coffeePickup(view);
+  if(!rail)return;
+  const {worker,customer,spot}=rail;
   const dineIn=v.number%2===0 && freeSeat(v);
   yield* queueAtCounter(v);
   const barista=yield* ask(v);
+  if(!barista){leaveQueue(v);return;}
   yield walking(barista,barista.spot,'taking order');
   yield* tender(v,barista,'ordering and paying');pay(v);
-  const machine=sample(v,'espresso')||sample(v,'blenders')||sample(v,'teaSealer')||sample(v,'teaWhisk');
-  const pickup=v.room.things.find(t=>t.more?.pickup)||machine||barista.spot;
-  const counter=v.room.things.find(t=>t.solid && t.a===machine?.a && t.d>1);
-  const a=counter?.a ?? barista.spot.a;
-  const counterGuest=waitingPoint(v,0);
-  const collect={a:a+.78,b:pickup.b};
-  yield walking(person,collect,'waiting at pickup');
+  v.pickupSpot=spot;
+  yield {...walking(person,customer,'waiting at pickup'),contact:glassTarget(view,spot)};
   // A small coffee window uses one lane for payment and pickup.
   // Let the takeaway through before inviting the next guest forward.
-  if(dineIn || dist(counterGuest,collect)>1.13)leaveQueue(v);
+  if(dineIn || dist(waitingPoint(v,0),customer)>1.13)leaveQueue(v);
   yield* workSteps(v,barista,v.item,{label:'Barista'});
   const kind=dineIn?servingFor(v.item,true):takeawayServing(v.item);
-  barista.carry=kind;
-  yield walking(barista,{a:a-.73,b:pickup.b},'bringing drink to pickup');
-  facePoint(view,person,floorAt(view,barista));
-  yield pause(barista,'handing over drink',.65,floorAt(view,person));
-  if(pickup.more?.pickup){
-    v.drink={pickup,kind};barista.carry=null;
-    view.group?.userData.drinkAt?.(pickup,kind,true,v.item);
-    yield pause(person,'picking up drink',.65,pickup);
-    view.group?.userData.drinkAt?.(pickup,kind,false);v.drink=null;
-  }
-  person.carry=kind;done(v);
-  if(dineIn)yield* cafeSeat(v,kind);
+  const glass=dineIn && cupSpot(v);
+  yield* counterHandoff(v,barista,kind,worker,true);
+  done(v);
+  if(dineIn)yield* cafeSeat(v,kind,glass);
   else v.purchaseCarry=kind;
 }
 
@@ -388,7 +381,7 @@ function cupSpot(v){
   return glass;
 }
 
-function* cafeSeat(v,kind,glass=cupSpot(v)){
+function* cafeSeat(v,kind,glass){
   yield* sit(v);
   if(v.giveUp){v.purchaseCarry=kind;return;}
   yield* finishDrink(v,glass,kind,true);
@@ -1094,7 +1087,7 @@ function bail(v) {
   v.haircut=null;
   clearPortion(v);
   if(v.bailed){v.person.state='walk';v.person.shoppedUntil=(v.view.lastServiceTime||0)+90;v.detach();v.person.visit=null;return;}
-  v.bailed=true;v.task=null;
+  v.bailed=true;v.task=null;v.pickupSpot=null;
   if(v.mode==='gym' && v.display){v.view.claims.delete(v.display);v.display=null;}
   const {person}=v;
   if(person.sitting && v.seat){
@@ -1149,7 +1142,7 @@ function tick(v,dt,time) {
     if(task.queueIndex>0 && v.view.queue.indexOf(v)!==task.queueIndex){v.task=null;return;}
     v.wait=actor===v.person?0:.1;
     if(!reached(v,task,dt))return;
-    if(task.missed && (actor===v.person && !task.queueIndex || v.portion?.handed && task.contact)){bail(v);return;}
+    if(task.missed && (actor===v.person && !task.queueIndex || v.pickupSpot && task.contact)){bail(v);return;}
   } else if(task.seating) {
     v.wait=.1;roomSeatStep(v.view,actor,task.seating,dt);
     if(task.seating.progress!==(task.seating.leaving?0:1))return;
@@ -1365,10 +1358,10 @@ export function startFacilityVisit(view,person,start,sale,playerSeat,interrupt,v
     v.haircut=null;
     v.utensil?.hold(false);v.utensil=null;
     v.recess=v.phoneBreak=null;
-    if(person.carry==='fork'||person.carry==='cash'||v.task?.demo||person.tableGlass||v.portion?.handed)person.carry=null;
+    if(person.carry==='fork'||person.carry==='cash'||v.task?.demo||person.tableGlass||v.pickupSpot)person.carry=null;
     person.tableGlass=null;
     if(v.slot){view.shopping?.shopperStock(v,false);view.claims.delete(v.slot);v.slot=null;}
-    if(v.drink){view.group?.userData.drinkAt?.(v.drink.pickup,v.drink.kind,false);v.drink=null;}
+    v.pickupSpot=null;
     clearPortion(v);leaveQueue(v);if(!keepSeat)view.occupied.delete(v.spot);
     if(v.request)v.request.requests=v.request.requests.filter(req=>req!==v);
     if(v.table){view.claims.delete(v.table);view.group?.userData.mealAt?.(v.table,false);}

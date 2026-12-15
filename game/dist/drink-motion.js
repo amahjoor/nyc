@@ -264,7 +264,7 @@ export function drinkRhythm(actor,look,time,kind){
   // away. Lower it into the walking pose over that first step.
   const job=actor.serviceOwner||actor.visit,raised=job?.liftedCup;
   let carryHeight=actor.serviceOwner?.table?.h||0;
-  if(job?.portion?.handed)carryHeight=job.portion.h;
+  if(job?.pickupSpot)carryHeight=job.pickupSpot.y;
   else if(raised)carryHeight=raised.height*(1-smooth((job.view.lastServiceTime-raised.at)/1.08));
   return {time,seed,...cycle,cupRight:actor.visit?.cupRight,carryHeight};
 }

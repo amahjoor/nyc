@@ -3,8 +3,8 @@
 // from the door, but that employee is not the one behind the glass.
 import {shopAisle} from './room-walk.js';
 
-function approach(view,target,side){
-  const {plan}=view,{bar}=plan.finish;
+function approach(view,target,side,bar=view.plan.finish.bar){
+  const {plan}=view;
   const aisle=shopAisle(view),skew=plan.skew||0,[da,db]=bar.face;
   // Find the normal in metres. On a skew lot the long edge of a side
   // counter runs diagonally across the rectangular street frame.
@@ -13,6 +13,9 @@ function approach(view,target,side){
   const across=(target.a-bar.a)*da+(target.b-bar.b)*db;
   const reach=side*(bar.depth/2+.328)-across;
   const point={a:target.a+reach*(x-z*skew),b:target.b+reach*z};
+  // In a kiosk the pickup dot can be closer to the back wall than
+  // the worker's shoulders. Slide along the bar, staying on this side.
+  if(da)point.b=Math.max(.42,Math.min(plan.depth-.32,point.b));
   let best=null,score=Infinity;
   function consider(p){
     if(p.b<.42 || p.b>plan.depth-.32 || Math.abs(p.a)>plan.width*.5-.32 ||
@@ -27,6 +30,19 @@ function approach(view,target,side){
   best=null;score=Infinity;
   for(const n of aisle.nodes)consider(n);
   return best;
+}
+
+// Coffee counters have a shallow pickup ledge on the long side of
+// the machine. Both hands should meet at its painted cup position.
+export function coffeePickup(view){
+  const {things}=view.plan;
+  const spot=things.find(t=>t.more?.pickup);
+  const rail=things.find(t=>t.counter==='coffee');
+  if(!spot || !rail)return null;
+  const bar={a:rail.a,b:rail.b,depth:rail.w,face:[-1,0]};
+  const customer=approach(view,spot,-1,bar);
+  const worker=approach(view,spot,1,bar);
+  return customer && worker?{customer,worker,spot}:null;
 }
 
 // Leave a lane from the pickup shelf to the door. In a small shop

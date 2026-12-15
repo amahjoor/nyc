@@ -151,3 +151,44 @@ test('pickup honours occupied places, releases on interruption and gives up befo
     assert.deepEqual(pass.slots,[0,1]);
   }
 });
+
+test('coffee windows keep a clear pickup, including a stool beside a skew rear wall',()=>{
+  for(const [i,params] of [
+    ['coffee','Porter Coffee',4,4,.42,-1],
+    ['coffee','Coffee',4,4,.42,-1],
+    ['coffee','Bubble Tea',4.32,7,-.42,1],
+    ['coffee','Matcha House',4,6,.098,-1],
+    ['juice','Daily Juice',6.8,9.5,.42,1],
+    ['coffee','East Coffee',9,13,-.42,-1],
+  ].entries()){
+    const view=shop(...params),label=view.plan.name;
+    const {guests,tick,admitted,sales,step,regulars}=customers(view,3,1/[12,24,30][i%3]);
+    const orders=new Map(),collected=new Set();
+    for(let j=0;j<160/step;j++){
+      tick(20+j*step);
+      if(admitted.size===guests.length && !view.visitors.size && !view.cleanups.length)break;
+      for(const p of view.visitors){
+        const v=p.visit,t=v.task;
+        assert.ok(!v.bailed,label+' '+v.phase);
+        if(!t?.glass)continue;
+        const {x,y,z,collect}=t.glass;
+        const spot=view.coffeePickup.spot;
+        assert.equal(view.floor+spot.y,y);
+        assert.deepEqual([x,z],roomPoint(view.plan,spot.a,spot.b));
+        assert.ok(Math.hypot(t.actor.x-x,t.actor.z-z)<.89,label);
+        if(!collect){
+          assert.ok(!p.carry && t.actor.carry);
+          orders.set(p,t.actor.carry);
+        }else{
+          assert.ok(!v.employee.carry && p.carry);
+          assert.equal(p.carry,orders.get(p));
+          collected.add(p);
+        }
+      }
+    }
+    assert.equal(collected.size,guests.length,label);
+    assert.equal(sales.length,guests.length);
+    assert.equal(view.occupied.size,regulars);
+    assert.equal(view.queue.length+view.claims.size+view.visitors.size+view.cleanups.length,0,label);
+  }
+});

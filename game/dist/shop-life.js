@@ -497,6 +497,15 @@ export function inviteCustomer(view, people, time, sale, playerSeat = () => null
       view.actors.some(actor=>actor.escape && !actor.gone)) return;
   view.nextVisit = time + 2;
   const room = view.plan;
+  // The stool and bar share one aisle in a narrow coffee window.
+  // Give a departing guest time to finish the last sip and walk out
+  // before inviting someone else to stand beside the till.
+  if(room.finish?.cafe && room.width<4.68){
+    for(const p of view.visitors){
+      const v=p.visit;
+      if(p.seat?.leaving || v?.phase==='leaving' || p.sitting && v?.task?.sip && !v.task.fromHand)return;
+    }
+  }
   for (const person of people) {
     const trip=person.driverCar?.errand;
     if (trip && (trip.phase!=='waiting' || trip.shop.id!==view.plan.place.id)) continue;

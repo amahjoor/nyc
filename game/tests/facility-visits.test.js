@@ -128,7 +128,15 @@ function visits(kind,width=7,name=kind) {
           assert.ok(Math.hypot(v.employee.x-p.x,v.employee.z-p.z)<.85);
           if(v.phase==='styling hair')assert.equal(p.look.haircut,v.item.design.hair);
         }
-        if(v.phase==='picking up drink' && v.task)assert.ok(group.children.some(c=>c.name==='Drink at pickup' && c.visible));
+        if(v.phase==='picking up drink' && v.task){
+          // The same cup that came off the machine changes hands at
+          // the marble, with no second, static cup underneath it.
+          assert.ok(v.task.glass.collect && p.carry && !v.employee.carry);
+          const {x,y,z}=v.task.glass;
+          assert.equal(y,view.floor+v.pickupSpot.y);
+          for(const actor of [p,v.employee])assert.ok(Math.hypot(x-actor.x,z-actor.z)<.9);
+          assert.ok(!group.children.some(c=>c.name==='Drink at pickup' && c.visible && c.userData.order===v.item.name && c.userData.level===2));
+        }
         if(v.phase.startsWith('Chef · ') && v.task)assert.equal(v.employee.spot.role,'cook');
         if(v.phase==='serving table' && v.task){
           assert.equal(v.employee.spot.role,'server');

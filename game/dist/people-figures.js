@@ -1055,7 +1055,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
       if(drink){
         toolFrame.setFromAxisAngle(toolUp,heading).multiply(drink.rotation);
         const grip=drink.gripCentre.applyMatrix4(matrix);
-        const setting=actor.serviceOwner?.table && !actor.serviceOwner.portion?.handed && (vessel.saucer || vessel.sideDish || vessel.bottle);
+        const setting=actor.serviceOwner?.table && !actor.serviceOwner.pickupSpot && (vessel.saucer || vessel.sideDish || vessel.bottle);
         props.add(setting?'set-'+carry:carry,grip,heading,toolFrame);
         if(room>=0 && (!drinking || !vessel.saucer))counterShade(room,grip,vessel.radius*1.3);
         if(coffee)cups.follow(actor,tick,dailyTime,grip,toolFrame,entry.rig,gripPose,sip);

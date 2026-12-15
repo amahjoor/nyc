@@ -706,7 +706,7 @@ test('a guest takes a drink off a high pastry case with the same hand used for t
     for(const cupRight of [true,false])for(const kind of ['drink-espresso','drink-shake','mug','cup']){
       const vessel=coffeeVessel(kind);
       const glass={duration:1.52,x:0,y:h,z:.794,heading:1.63,collect:true};
-      const actor={visit:{cupRight,phase:'picking up drink',portion:{h,handed:true}}};
+      const actor={visit:{cupRight,phase:'picking up drink',pickupSpot:{y:h}}};
       let prior;
       for(let i=65;i>=0;i--){
         const t=i/65,time=30+(1-t)*glass.duration;
