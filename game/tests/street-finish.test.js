@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { createStreetLife } from '../dist/streetlife.js';
 import { StreetContacts, bindStreetContacts } from '../dist/street-contact.js';
 import { indexFootprints } from '../dist/places.js';
 import { roadFinish } from '../dist/road-finish.js';
@@ -124,4 +125,26 @@ test('a wheel shadow stays on its own level and a moving actor leaves no trace',
   assert.equal(uNycContactRect.value.z,0);
   contacts.dispose();
   assert.equal(uNycContact.value,null);
+});
+
+test('a fully enclosed shop keeps its floor contacts and restores the street on the first open frame',()=>{
+  const life=createStreetLife(),focus={x:0,y:9,z:0};
+  const shader={uniforms:{},fragmentShader:'#include <opaque_fragment>'};
+  bindStreetContacts(shader);
+  const actor=x=>({x,y:9,z:0,heading:0});
+  const guest=actor(3),staff=actor(-3),player={...actor(0),mode:'walk',angle:0};
+  const room={visitors:new Set([guest]),actors:[staff],floor:9},other={actors:[actor(-6)],floor:9};
+  const street={rooms:[room,other],people:[guest],cars:[{...actor(6),angle:0}],player};
+  function at(x){
+    const {data,width}=shader.uniforms.uNycContact.value.image;
+    return data[2*((width/2)*width+width/2+x)];
+  }
+  for(const roomOnly of [null,room,null]){
+    life.updateContacts(focus,{...street,roomOnly});
+    for(const x of [-21,0,21])assert.ok(at(x)>0);
+    for(const x of [-43,43])assert.equal(at(x)>0,!roomOnly);
+  }
+  life.updateContacts(focus,{...street,roomOnly:{privateRoom:true}});
+  assert.ok(at(0)>0 && !at(-21) && !at(21));
+  life.dispose();
 });

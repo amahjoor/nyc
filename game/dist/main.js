@@ -4135,7 +4135,13 @@ function frame(now) {
   if(streetCamera===camera)camera.updateMatrixWorld();
   const hiddenByBlock=streetCamera && !sim.room && !sim.subway && !viewOverride && !mapOpen
     ? streetView(streetCamera.position,footprints,terrainHeight,landscapeRevision,gfx.state?.keyDirection) : null;
-  parkedCars?.submit(streetCamera,hiddenByBlock);distantTraffic?.submit(streetCamera,hiddenByBlock);
+  // A room with no view of the street hides these groups for the
+  // entire render. Keep their layouts and physics current, then rebuild
+  // the draw lists with the new lens as soon as an opening is visible.
+  if(!enclosed){
+    parkedCars?.submit(streetCamera,hiddenByBlock);
+    distantTraffic?.submit(streetCamera,hiddenByBlock);
+  }
   if(playerBody?.clearChaseView){
     const walker=sim.player;
     const confined=walker.mode==='walk' && !viewOverride && !firstPersonActive() && !cityView && !aerialView &&
@@ -4249,14 +4255,14 @@ function frame(now) {
   streetLife.update(lit,{lights:gfx.state.lightsOn,cars:sim.cars,overview:!streetVisible,
     rooms:storefronts?.rooms,player:sim.player,
     spots:signSpill.length ? policeScene.spots.concat(signSpill) : policeScene.spots});
-  streetLife.submit(streetCamera,gfx.state.keyDirection);
+  if(!enclosed)streetLife.submit(streetCamera,gfx.state.keyDirection);
   const birdsOut=started&&!cityView&&!aloft&&!traveling&&!switchShot.active&&!sim.room&&!subwayVisit&&!immersed&&gfx.state.sunElevation>-2;
   cityBirds.update(paused||mapOpen?0:dt,{focus:sim.player,forward:trafficAhead,visible:birdsOut,
     walks:birdsOut?streetscape?.walks()||noStreetFurniture:noStreetFurniture});
   doorDebris?.update(paused||traveling?0:dt);
   // Photographed things set out by the shop fronts: boards, planters, crates, bags at the kerb.
   (streetScans||=createStreetScans({scene,physics:sim.streetObjects})).update(fronts,sim.player,kerbIndex,pavingHeight,started&&!cityView&&!aloft&&!subwayVisit&&!shotIsHigh());
-  streetScans.submit(streetCamera,gfx.state.keyDirection,hiddenByBlock);
+  if(!enclosed)streetScans.submit(streetCamera,gfx.state.keyDirection,hiddenByBlock);
   // What lies in the gutters, and is blown along them by passing cars.
   containerTosses?.update(paused||traveling||cityView||mapOpen?0:dt,sim.room);
   (streetLitter||=createStreetLitter({scene})).update(paused||traveling?0:dt,sim.player,kerbIndex,roadHeight,sim.cars,started&&!cityView&&!aloft&&!sim.room&&!subwayVisit&&!shotIsHigh());
@@ -4593,8 +4599,10 @@ function frame(now) {
     busStops.update(buses,lit,kerbIndex);
   }
   if(enclosed)bikeTraffic?.clearDraw();
-  else bikeTraffic?.submit(streetCamera,gfx.state?.keyDirection,hiddenByBlock);
-  bikeDocks?.submit(streetCamera,gfx.state?.keyDirection,hiddenByBlock);
+  else{
+    bikeTraffic?.submit(streetCamera,gfx.state?.keyDirection,hiddenByBlock);
+    bikeDocks?.submit(streetCamera,gfx.state?.keyDirection,hiddenByBlock);
+  }
   if(work && work.now()>=work.nextReopening)work.updateClosures();
   // Keep the last furnished street ready. Do not stream a new block of
   // shops around a private hallway while its walls fill the frame.
@@ -4620,7 +4628,8 @@ function frame(now) {
   // Above the street nothing of its furniture is drawn; each is shown again by its own update when the view comes down.
   if(aloft)for(const thing of [crowd?.mesh,signs?.group,props?.group,subwayStairs?.group,busStops?.group,shedMesh?.mesh,diningMesh?.mesh,standMesh?.mesh,bikeDocks?.group,trashMesh?.mesh])if(thing)thing.visible=false;
   if(figures)figures.group.visible=crowd.mesh.visible;
-  streetLife.updateContacts(lit,{enabled:streetVisible&&!shotIsHigh(), cars:sim.cars,buses:subwayVisit?undefined:streetBuses?.roadBuses,
+  streetLife.updateContacts(lit,{enabled:streetVisible&&!shotIsHigh(),roomOnly:enclosed?sim.doorway:null,
+    cars:sim.cars,buses:subwayVisit?undefined:streetBuses?.roadBuses,
     people:crowd.mesh.visible?crowd.people:[],rooms:storefronts?.rooms,posedJoint:figures?.posedJoint,
     cycles:bikeTraffic?.bicycles,docked:bikeDocks?.available,rental:sim.bike,hydrants:props.hydrants,baskets:props.bases,
     patio:diningMesh?.mesh.visible?diningMesh.contacts:[],

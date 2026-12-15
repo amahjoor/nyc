@@ -254,7 +254,14 @@ export function createStreetLife({ scene, renderer = null, getLamps = () => [], 
       if(branches)for(const mesh of branches.meshes)sight.submit(mesh,23);
     },
     updateContacts(focus,actors) {
-      if (!disposed) contacts.update(focus,{...actors, lamps, trees:treeSource || []});
+      if(disposed)return;
+      const {roomOnly,enabled,player,body,posedJoint}=actors;
+      // A guest from the street belongs to the visitors set. Permanent
+      // occupants use the room's floor and seated footprint instead.
+      if(roomOnly){
+        contacts.update(focus,{enabled,player,body,posedJoint,
+          rooms:roomOnly.actors?[roomOnly]:[],people:roomOnly.visitors||[]});
+      }else contacts.update(focus,{...actors, lamps, trees:treeSource || []});
     },
     /**
      * @param {{x:number,z:number}} focus centre of the light map
