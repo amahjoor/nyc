@@ -40,6 +40,7 @@ import { streetStance } from './street-stance.js';
 import { carriedItems } from './carried-items.js';
 import { servingReady } from './serving-models.js';
 import { createUmbrellas, rainCover } from './umbrella.js';
+import { streetBags } from './street-bags.js';
 import { picture, releasePicture, refinePicture, CLOTH_DYE } from './human-mesh.js';
 import { lightHuman, roomLightAt } from './human-light.js';
 import { createGlances, turnHead } from './pedestrian-glance.js';
@@ -89,7 +90,7 @@ function wardrobeMaps(layers,distant=false) {
   return {maps,normals,dyes,bases,surfaces,fabric:layers.map(p=>p.fabric||0),hatLayer:layers.findIndex(layer=>layer.hat)+1};
 }
 
-export function skinMaterial(material, poses, falls, colour, wardrobe, brim, mouth, eyes, guide) {
+export function skinMaterial(material, poses, falls, colour, wardrobe, brim, mouth, eyes, guide, bag) {
   const {maps,normals,dyes,bases,surfaces}=wardrobe;
   // A complete street outfit can use five independent prints. Keep that
   // layout even for a plain tee so the first coat never compiles mid-walk.
@@ -109,11 +110,13 @@ export function skinMaterial(material, poses, falls, colour, wardrobe, brim, mou
     const sample = 'cloth=vec2(mod(aSurface.x,256.),floor(aSurface.x/256.)); nycSkin=nycFrame(aAnim.x); if(aAnim.z>0.)nycSkin=nycSkin*(1.-aAnim.z)+nycFrame(aAnim.y)*aAnim.z;';
     let vertex = SKIN+'attribute vec2 aSurface; vec2 cloth; attribute vec4 aGroom; flat varying int vLayer;\n';
     shader.uniforms.uHairShape={value:guide?new THREE.Vector4(...hairShape(guide)):new THREE.Vector4(0,0,0,1)};
-    vertex+=hairBendGLSL+'attribute vec4 aSwing;\n';
+    shader.uniforms.uPack={value:bag?new THREE.Vector4(bag.base[1],bag.base[2],bag.scale,bag.chest):new THREE.Vector4()};
+    vertex+=hairBendGLSL+'attribute vec4 aSwing; uniform vec4 uPack;\n';
     const wave=`vec3 drift=vec3(0.);
       if(uHairShape.z>0. && cloth.x==255.){
         vec2 slope;
-        drift=hairBend(position,aSwing,slope);
+        float pack=floor(aSwing.x*.5+.5);
+        drift=hairBend(position,vec4(aSwing.x-2.*pack,aSwing.yzw),slope);
         ${colour?'objectNormal.y+=dot(objectNormal.xz,slope);':''}
       }`;
     let lips='';
@@ -231,9 +234,24 @@ export function skinMaterial(material, poses, falls, colour, wardrobe, brim, mou
       transformed.y+=worn*clamp(-h*.77,0.,.018)*smoothstep(-.064,-.038,h);
       transformed.y-=max(h-.051,.036*smoothstep(.01,.084,h))*worn;
     }`;
+    // A rear lock rests on the actual moving torso. Deflect only the
+    // length behind the collar, preserving the actor's head movement.
+    const packDrape=`if(cloth.x==255. && aSwing.x>1. && uPack.z>0.){
+      mat4 chest=nycBone(uPack.w,aAnim.x);
+      if(aAnim.z>0.)chest=chest*(1.-aAnim.z)+nycBone(uPack.w,aAnim.y)*aAnim.z;
+      vec3 local=transpose(mat3(chest))*(transformed-(chest*vec4(0.,uPack.xy,1.)).xyz)/uPack.z;
+      float daypack=1.-step(3.,aSwing.x);
+      float rear=1.-smoothstep(.054,.143,(position.z-uHairShape.y)/uPack.z);
+      float wrap=smoothstep(0.,.232,.103+daypack*.115-local.y)*rear;
+      float pocket=smoothstep(.132,.269,-local.y);
+      float depth=.158+daypack*(.018+.05*pocket);
+      float push=wrap*max(0.,local.z+depth);
+      // Lift the ends by the extra distance travelled over the flap.
+      transformed+=mat3(chest)*vec3(0.,.40*push,-push)*uPack.z;
+    }`;
     const groom='if((cloth.x==255. || (cloth.x>=248. && cloth.x<=250.)) && aGroom.w>0.) transformed=vec3(0.);'+
       'if(vLayer>0 && vLayer==uHatLayer) transformed+=aGroom.xyz;';
-    shader.vertexShader=vertex+shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n'+assign+tuck+lips+'transformed=(nycSkin*vec4(transformed+drift,1.)).xyz;'+groom);
+    shader.vertexShader=vertex+shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n'+assign+tuck+lips+'transformed=(nycSkin*vec4(transformed+drift,1.)).xyz;'+packDrape+groom);
     shader.fragmentShader=fragment+shader.fragmentShader.replace('#include <map_fragment>',diffuse);
     if(detail)crowdDetail(shader,picture('face-detail.webp'));
   };
@@ -325,13 +343,17 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
   group.matrixAutoUpdate=false;
   group.name='People'; group.add(props.group); props.group.traverse(part=>layers.forEach(l=>part.layers.enable(l))); scene?.add(group);
   const queue = new Map();
+  const bags=streetBags(capacity);
+  bags.group.traverse(part=>layers.forEach(l=>part.layers.enable(l)));
+  group.add(bags.group);
   let umbrellas=null,wet=false;
   let loading=0, disposed=false;
-  function materials(bitmap,wardrobe,brim,mouth,eyes,guide){
+  function materials(bitmap,wardrobe,brim,mouth,eyes,guide,bag){
+    const pack=bag && {...bag,chest:compact[bag.chest]};
     const map=new THREE.Texture(bitmap);map.flipY=false;map.colorSpace=THREE.SRGBColorSpace;map.needsUpdate=true;
     const options={map,alphaTest:.35,side:THREE.DoubleSide};
-    const material=skinMaterial(new THREE.MeshStandardMaterial({...options,roughness:.82}),poses,falls,true,wardrobe,brim,mouth,eyes,guide);
-    const depth=skinMaterial(new THREE.MeshDepthMaterial({...options,depthPacking:THREE.RGBADepthPacking}),poses,falls,false,wardrobe,brim,mouth,eyes,guide);
+    const material=skinMaterial(new THREE.MeshStandardMaterial({...options,roughness:.82}),poses,falls,true,wardrobe,brim,mouth,eyes,guide,pack);
+    const depth=skinMaterial(new THREE.MeshDepthMaterial({...options,depthPacking:THREE.RGBADepthPacking}),poses,falls,false,wardrobe,brim,mouth,eyes,guide,pack);
     return {guide,map,material,depth,clothes:[...wardrobe.maps,...wardrobe.normals]};
   }
   function addBatch(data,surfaces,name){
@@ -361,7 +383,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
       const width=faceColumns*faceTargets;
       const mouth=data.mouthShapes && new THREE.DataTexture(data.mouthShapes,width,data.mouthShapes.length/(width*4),THREE.RGBAFormat,THREE.HalfFloatType);
       if (mouth) mouth.needsUpdate=true;
-      const surfaces=materials(small?data.preview:data.atlas,wardrobe,wardrobe.hatLayer && data.brim,mouth,data.eyes,data.guide), batch=mesh=>addBatch(mesh,surfaces,'Person '+member);
+      const surfaces=materials(small?data.preview:data.atlas,wardrobe,wardrobe.hatLayer && data.brim,mouth,data.eyes,data.guide,data.bag), batch=mesh=>addBatch(mesh,surfaces,'Person '+member);
       // The mesh for somebody down the block throws no shadow: it would be a smudge, and it is most of the crowd.
       const distant=data.distant?batch(data.distant):null;
       if(distant)distant.mesh.castShadow=false;
@@ -371,7 +393,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
       const rig=data.rig?{...data.rig,index:motion.index}:null;
       const pages=posePages(motion,rows,rig,data.walkStyle,data);
       types.set(member,{near,far,distant,portrait:small?data.atlas:null,height:data.height,walkStyle:data.walkStyle,rig,...pages,
-        hair:data.hair,crown:data.crown,ears:data.ears,brim:data.brim,face:data.face,hasHat:Boolean(wardrobe.hatLayer),cuts:new Map(),seen:tick,mouth,...surfaces});
+        bag:data.bag,hair:data.hair,crown:data.crown,ears:data.ears,brim:data.brim,face:data.face,hasHat:Boolean(wardrobe.hatLayer),cuts:new Map(),seen:tick,mouth,...surfaces});
     }).catch(error=>{
       if (!disposed) {types.set(member,{retry:performance.now()+15000}); console.warn('Could not load a street figure',member,error);}
     }).finally(()=>{loading--;pump();});
@@ -394,7 +416,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
     entry.cuts.set(hair,null);
     grow.member(member,'haircut',hair).then(({mesh,atlas,guide})=>{
       if(disposed || types.get(member)!==entry || !mesh.index.length){atlas.close();return;}
-      const surfaces=materials(atlas,wardrobeMaps([]),entry.hasHat && entry.brim,null,null,guide);
+      const surfaces=materials(atlas,wardrobeMaps([]),entry.hasHat && entry.brim,null,null,guide,entry.bag);
       entry.cuts.set(hair,{...surfaces,batch:addBatch(mesh,surfaces,'Hair '+hair)});
     }).catch(()=>{entry.cuts.set(hair,{retry:performance.now()+15000});});
   }
@@ -471,11 +493,14 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
     return out.set(axis(0),axis(1),axis(2)).applyMatrix4(matrix);
   }
   const nape=new THREE.Vector3(),swings=new WeakMap();
-  function trail(actor,entry,to,at,heading,distance,loose){
+  function trail(actor,entry,to,at,heading,distance,loose,pack){
     const {guide,swing}=to;
     if(!guide)return;
+    // Each bend lies in [-.7,.7]. Offset its first component in steps
+    // of two to carry a bag choice without another vertex attribute.
+    const code=pack?2*pack:0;
     if(!actor || !entry.rig || !loose || distance>=16){
-      swing.setXYZW(at,0,0,0,0);
+      swing.setXYZW(at,code,0,0,0);
       if(actor)swings.delete(actor);
       return;
     }
@@ -484,7 +509,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
     swings.set(actor,state);
     const {upper,lower}=state;
     const fade=1-THREE.MathUtils.smoothstep(distance,10,16);
-    swing.setXYZW(at,upper.x*fade,upper.z*fade,lower.x*fade,lower.z*fade);
+    swing.setXYZW(at,code+upper.x*fade,upper.z*fade,lower.x*fade,lower.z*fade);
   }
   return {
     group,types,rows,ask,seconds:clip=>rowFor(clip).seconds,
@@ -498,7 +523,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
         layers.forEach(l=>umbrellas.mesh.layers.enable(l));
         group.add(umbrellas.mesh);
       }
-      umbrellas?.begin();
+      umbrellas?.begin();bags.begin();
       const currentRoom=player?roomLightAt(player.x,player.y||0,player.z):-1;
       glances.begin(dt,player,currentRoom);
       expressions.begin(dt);
@@ -865,13 +890,14 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
       const restyled=cut && cut.mesh.count<capacity;
       to.groom.setXYZW(at,hatOffset?.x||0,hatOffset?.y||0,hatOffset?.z||0,restyled?faceCode:-faceCode);
       const loose=!ride && !actor?.sitting && !reaction?.fall;
+      const pack=distance<DISTANT && !ride && bags.add(actor,look,entry.bag,to,at,skinPoint,dailyTime,room);
       if(restyled){
         const slot=cut.mesh.count++;
         cut.mesh.setMatrixAt(slot,matrix);
         cut.anim.setXYZW(slot,to.anim.getX(at),to.anim.getY(at),to.anim.getZ(at),to.anim.getW(at));
         cut.groom.setXYZW(slot,hatOffset?.x||0,hatOffset?.y||0,hatOffset?.z||0,0);
-        trail(actor,entry,cut,slot,heading,distance,loose);
-      }else trail(actor,entry,to,at,heading,distance,loose);
+        trail(actor,entry,cut,slot,heading,distance,loose,pack);
+      }else trail(actor,entry,to,at,heading,distance,loose,pack);
       if (actor && (actor.talkingTo || actor===tracked || distance<Math.max(16,shotRange))) {
         submitted.set(actor,{entry,to,at,tick,x:actor.x,y:actor.y||0,z:actor.z});
       }
@@ -911,7 +937,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
       return true;
     },
     end(){
-      umbrellas?.end();
+      umbrellas?.end();bags.end();
       // Sent whole: three's way of sending rows first asks the card for three of its settings, and each answer waits
       // for the card to finish everything it has been handed.
       if(fallCount)falls.needsUpdate=true;
@@ -940,7 +966,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
         }
       }},
     dispose(){
-      disposed=true;poses.dispose();falls.dispose();queue.clear();props.dispose();umbrellas?.dispose();
+      disposed=true;poses.dispose();falls.dispose();queue.clear();props.dispose();umbrellas?.dispose();bags.dispose();
       for(const entry of types.values())if(entry?.near)disposeEntry(entry);
       types.clear();group.removeFromParent();
     },
