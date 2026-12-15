@@ -39,7 +39,9 @@ Try a staffed restaurant or a stool at **Sláinte** on the Bowery. Bring in-game
 
 Choose a dish and a drink. A wine glass starts empty and fills during the pour. Use **G** to take a bite, sip, ask for another round or get the check. If you ask for time to decide, use **G** when you're ready.
 
-For breakfast at **Ruby’s Grill**, watch the booths by the window. Some people check a message while their food cooks. Others put down the fork halfway through their meal. [Between Bites at LIMONE](city-view/between-bites.mp4) follows one diner as she texts and returns to the same half-finished plate. This silent 21-second capture uses a moving review camera at 30 fixed simulation steps per second.
+For breakfast at **Ruby’s Grill**, watch the booths by the window. Some people check a message while their food cooks. Others put down the fork halfway through their meal. [Between Bites at LIMONE](city-view/between-bites.mp4) follows one diner as she texts and returns to the same half-finished plate. This silent 24-second capture uses a moving review camera at 30 fixed simulation steps per second.
+
+![A guest at Ruby’s checks a message with breakfast on the table](city-view/rubys.jpg)
 
 Try fried rice in Chinatown. Press **V** to watch the top chopstick pivot in your hand and lift some of the rice.
 
