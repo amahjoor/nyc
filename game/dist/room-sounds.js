@@ -1,3 +1,5 @@
+import {messages} from './handset-text.js';
+import {handsetSounds} from './handset-sound.js';
 import {cupDown,glassContact,plateContact,wineStream,writing} from './service-timing.js';
 
 // A small bank for quiet, close-up actions. The animation owns the
@@ -74,6 +76,33 @@ export class RoomSounds {
     const {key}=pressed;
     if(key.name===' ')this.world.play('space',actor.laptop,.117,5,.97+.05*Math.random(),false,this.bank);
     else this.sample('key',6,actor.laptop,.164-.009*key.finger,5,.133+.012*Math.random());
+  }
+
+  // Follow the same clock as the key presses. Leave quiet phones
+  // alone, and never catch up on taps missed behind a wall or on pause.
+  handset(actor,cue,time){
+    if(cue.mode!=='text' || cue.seed<.42)return;
+    const at=cue.screenTime??cue.time;
+    let state=this.actions.get(actor);
+    if(!state || state.rhythm!==cue.rhythm){
+      this.actions.set(actor,{rhythm:cue.rhythm,time,at});
+      return;
+    }
+    const dt=time-state.time,previous=state.at;
+    state.at=at;state.time=time;
+    if(!this.world.playing || dt<=0 || dt>.135 || at<=previous || at-previous>.135 || cue.lift<.95)return;
+    const {taps,delay}=messages[cue.thread];
+    const arrives=taps.at(-1).at+delay;
+    const answer=previous<arrives && at>=arrives;
+    if(!answer){
+      if(cue.seed<.65 || cue.typing<.96)return;
+      let hit=false;
+      for(const key of taps)if(previous<key.at && at>=key.at){hit=true;break;}
+      if(!hit)return;
+    }
+    this.handsets??=handsetSounds(this.world.c);
+    if(answer)this.world.play('buzz',actor,.076,3.55,.91+.16*cue.seed,false,this.handsets);
+    else this.world.play('tap',actor,.067,2.77,.95+.1*Math.sin(15*at),false,this.handsets);
   }
 
   service(task,actor,level){

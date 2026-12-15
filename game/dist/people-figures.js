@@ -305,7 +305,7 @@ const DISTANT=60, UNSEEN_BEYOND=20, SHADOW_REACH=10;
 // How far off somebody who is out of the picture still has their figure built and kept, in metres.
 const READY_WITHIN=45;
 const NEAR=22;
-export function createFigures({motion, grow, capacity=320, scene=null, layer=0, layers=[layer], castOnly=false, speechPose, speechPartner, dropCup, tableSound}={}) {
+export function createFigures({motion, grow, capacity=320, scene=null, layer=0, layers=[layer], castOnly=false, speechPose, speechPartner, dropCup, tableSound, handsetSound}={}) {
   const cups=streetCups(dropCup);
   const readers=createReaderAttention();
   const expressions=createExpressions(),glances=createGlances(),conversation=createConversation(),phoneCheck=createPhoneChecks();
@@ -359,7 +359,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
     return pose;
   }
   const group = new THREE.Group(), types = new Map(), props = carriedItems(capacity,false,true,servingReady);
-  let dailyTime=0;
+  let dailyTime=0,currentRoom=-1;
   group.matrixAutoUpdate=false;
   group.name='People'; group.add(props.group); props.group.traverse(part=>layers.forEach(l=>part.layers.enable(l))); scene?.add(group);
   const queue = new Map();
@@ -558,7 +558,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
         group.add(umbrellas.mesh);
       }
       umbrellas?.begin();bags.begin();
-      const currentRoom=player?roomLightAt(player.x,player.y||0,player.z):-1;
+      currentRoom=player?roomLightAt(player.x,player.y||0,player.z):-1;
       glances.begin(dt,player,currentRoom);
       readers.begin(player,currentRoom);
       expressions.begin(dt);
@@ -948,7 +948,10 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
           shelter:passing?.side>0?passing.amount:0});
         release?.(pose);
         writeSkinRow(entry.rig,pose,kept,world,pixels,fallCount*stride);
-        if((typing || drinking) && distance<7 && room>=0 && !serving)tableSound?.(actor,placed,drinking,draft,dailyTime);
+        if(room>=0 && room===currentRoom){
+          if((typing || drinking) && distance<7 && !serving)tableSound?.(actor,placed,drinking,draft,dailyTime);
+          if(phone && check.mode==='text' && distance<4)handsetSound?.(actor,check,dailyTime);
+        }
         if((serving || phone || typing) && room>=0)counterHands(room,entry.rig,world,matrix);
         const row=-(++fallCount);
         to.anim.setXYZ(at,row,row,0);

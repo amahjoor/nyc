@@ -5327,6 +5327,9 @@ async function boot() {
     if(typeof Worker!=='undefined' || typeof OffscreenCanvas!=='undefined'){
       figures=createFigures({motion:moves,grow:bodyShop,scene,capacity:400,layers:[ROOM_LAYER,SUBWAY_LAYER],castOnly:true,
         dropCup:release=>looseContainers().dropCup(release),
+        handsetSound:(actor,check,time)=>{
+          if(sim.room && audio.enabled)audio.world?.rooms.handset(actor,check,time);
+        },
         tableSound:(actor,vessel,sip,draft,time)=>{
           if(sim.room && audio.enabled)audio.world?.rooms.diner(actor,vessel,sip,draft,time);
         },
