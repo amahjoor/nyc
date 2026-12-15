@@ -38,7 +38,7 @@ export function seatedCheck(actor,look,time){
   if(!seat || seat.leaving || (seat.weight??1)<.999 || actor.rising || actor.player ||
     actor.onTransport || actor.busPassenger || actor.contactActor || actor.onPhone ||
     actor.suspendCarry || actor.escape || actor.gone || actor.talkingTo || actor.reaction ||
-    actor.serviceOwner || actor.piano || actor.reading || actor.manicure || !(look?.height>1.46))return;
+    actor.serviceOwner || actor.piano || actor.laptop || actor.reading || actor.manicure || !(look?.height>1.46))return;
   const key=identity(look);
   let age,left,hash,duration;
   if(visit){
