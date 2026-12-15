@@ -477,6 +477,21 @@ test('fine measured water replaces its coarser level in both graphics and collis
   assert.equal(f.landscape.base.water.material.userData.coverage.landscapeWaterCoverageCount.value, 0);assert.equal(f.landscape.waterAt(2, 2).elevation, 9);
 });
 
+test('pedestrian probes cross a grid seam into water and follow the active region',async t=>{
+  const {landscape}=fixture(t);
+  await landscape.prepareAt({x:2,z:2});
+  for(const [x,z] of [[-.19,2],[8,-.19],[-.1,-.1],[.3,.1],[4,4],[5,5]]){
+    const hit=landscape.contactAt(x,z,.32),expected=waterContact(water,x,z,.32);
+    assert.deepEqual(hit,expected);
+  }
+  assert.equal(landscape.waterAt(-.19,2),null);
+  assert.equal(landscape.contactAt(2,2,.32).id,water.id);
+  await landscape.prepareAt({x:102,z:2});
+  assert.equal(landscape.contactAt(2,2,.32),null);
+  await landscape.prepareAt({x:2,z:2});
+  assert.equal(landscape.contactAt(2,2,.32).id,water.id);
+});
+
 test('a clipped detail boundary cannot become an invented shoreline', async t => {
   const f = fixture(t), large = { ...water, polygon: [[0, 0], [20, 0], [20, 20], [0, 20]], holes: [], elevation: null };
   f.landscape.index.baseFeaturesUrl = 'base-water';f.files.set('base-water', { version: 1, water: [large] });

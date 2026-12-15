@@ -9,6 +9,7 @@ import { PARK_GROUND_PARS_GLSL, PARK_GROUND_GLSL, createParkGroundUniforms, bind
 
 const finite = Number.isFinite;
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+const waterCell = (column, row) => column * 65536 + row;
 const contains = (bounds, x, z) => x >= bounds.minX && x <= bounds.maxX && z >= bounds.minZ && z <= bounds.maxZ;
 const validBounds = bounds => bounds && [bounds.minX, bounds.maxX, bounds.minZ, bounds.maxZ].every(finite)
   && bounds.maxX > bounds.minX && bounds.maxZ > bounds.minZ;
@@ -557,6 +558,7 @@ export class Landscape {
     this.orthophoto = orthophoto;this.localOrthophoto = localOrthophoto;
     this.group = new THREE.Group();this.group.name = 'Measured NYC landscape reconstruction';this.group.matrixAutoUpdate = false;scene?.add(this.group);
     this.cache = new Map();this.pending = new Map();this.errors = new Map();this.wanted = new Map();this.preparing = new Map();this.serial = 0;this.disposed = false;
+    this.fineWater = [];
     this.layers = { terrain: true, water: true, vegetation: true };this.base = null;this.basePromise = null;this.baseWaterReady = false;this.review = null;this.focus = { x: 0, z: 0 };
     this.airportTexture = new THREE.Texture();
     this.airportTexture.flipY = false;
@@ -661,7 +663,7 @@ export class Landscape {
     for (const feature of entry.waterFeatures) {
       const b = feature.bounds;
       for (let x = Math.floor(b.minX / 500); x <= Math.floor(b.maxX / 500); x++) for (let z = Math.floor(b.minZ / 500); z <= Math.floor(b.maxZ / 500); z++) {
-        const key = `${x},${z}`;if (!entry.waterSpatial.has(key)) entry.waterSpatial.set(key, []);entry.waterSpatial.get(key).push(feature);
+        const key = waterCell(x,z);if (!entry.waterSpatial.has(key)) entry.waterSpatial.set(key, []);entry.waterSpatial.get(key).push(feature);
       }
     }
     if (tiles.length) {
@@ -775,8 +777,10 @@ export class Landscape {
   }
 
   _coverage() {
+    const entries = [...this.cache.entries()].filter(([id]) => this.wanted.has(id));
+    this.fineWater = entries.map(([, entry]) => entry);
     if (!this.base) return;
-    const u = this.base.material.userData.uniforms, entries = [...this.cache.entries()].filter(([id]) => this.wanted.has(id));
+    const u = this.base.material.userData.uniforms;
     const overlays = [...this.terrainOverlays.values()];
     const cover = (uniforms, replacements) => {
       uniforms.landscapeCoverageCount.value = this.layers.terrain ? replacements.length : 0;
@@ -785,7 +789,7 @@ export class Landscape {
         uniforms.landscapeCoverageFrame.value[i].set(f ? f.x : 0, f ? f.z : 0, f ? f.cos : 1, f ? f.sin : 0);
       });
     };
-    cover(u, [...entries.map(([, entry]) => entry), ...overlays]);
+    cover(u, [...this.fineWater, ...overlays]);
     // A baked road patch replaces every older terrain LOD, including an
     // overlapping park. Hiding only the base would leave two competing meshes.
     for (const entry of this.cache.values()) cover(entry.material.userData.uniforms, overlays);
@@ -927,42 +931,51 @@ export class Landscape {
       }
     }
   }
-  *_waterFeatures(x, z, radius = 0) {
-    const fine = [...this.cache.entries()].filter(([id]) => this.wanted.has(id)).map(([, entry]) => entry);
-    const candidates = entry => {
-      const result = new Set();
-      for (let column = Math.floor((x - radius) / 500); column <= Math.floor((x + radius) / 500); column++) {
-        for (let row = Math.floor((z - radius) / 500); row <= Math.floor((z + radius) / 500); row++) {
-          for (const feature of entry?.waterSpatial.get(`${column},${row}`) || []) result.add(feature);
+  // Runners can test dozens of steps in a single frame. Most are in one
+  // completely dry cell. Avoid rebuilding the active region list and
+  // allocating iterators or sets for each collision probe.
+  _waterQuery(x, z, radius, collision) {
+    if (!finite(x) || !finite(z) || !finite(radius) || radius < 0) return null;
+    const left=Math.floor((x-radius)/500), right=Math.floor((x+radius)/500);
+    const top=Math.floor((z-radius)/500), bottom=Math.floor((z+radius)/500);
+    const spans=left!==right || top!==bottom;
+    let contact=null;
+    for(let i=-1;i<this.fineWater.length;i++){
+      const entry=i<0?this.base:this.fineWater[i];
+      if(!entry?.waterSpatial.size)continue;
+      let visited;
+      for(let column=left;column<=right;column++)for(let row=top;row<=bottom;row++){
+        const candidates=entry.waterSpatial.get(waterCell(column,row));
+        if(!candidates)continue;
+        for(const feature of candidates){
+          const b=feature.bounds;
+          if(x+radius<b.minX || x-radius>b.maxX || z+radius<b.minZ || z-radius>b.maxZ)continue;
+          if(i>=0 && this.base?.waterById.has(feature.id))continue;
+          if(spans){
+            visited??=new Set();
+            if(visited.has(feature))continue;
+            visited.add(feature);
+          }
+          const hit=collision?waterContact(feature,x,z,radius):inWater(feature,x,z) && feature;
+          if(!hit || (contact && hit.depth<=contact.depth))continue;
+          // A clipped region may refine the height, never the shoreline.
+          const level=i<0?this._waterElevation(feature,x,z):feature.elevation;
+          contact=level===feature.elevation?hit:{...hit,elevation:level};
+          if(!collision)return contact;
         }
       }
-      return result;
-    };
-    for (const feature of candidates(this.base)) {
-      let level = null;
-      for (const entry of fine) if (contains(entry.terrain.bounds, ...localOf(entry.terrain.frame, x, z))) {
-        const candidate = entry.waterById.get(feature.id);if (candidate && finite(candidate.elevation)) { level = candidate;break; }
-      }
-      // Fine assets contain clipped polygons. Their artificial tile edges
-      // are not shorelines: retain the full official outline for collision.
-      yield level ? { ...feature, elevation: level.elevation } : feature;
-    }
-    for (const entry of fine) for (const feature of candidates(entry)) if (!this.base?.waterById.has(feature.id)) yield feature;
-  }
-  waterAt(x, z) {
-    for (const feature of this._waterFeatures(x, z)) if (contains(feature.bounds, x, z) && inWater(feature, x, z)) return feature;
-    return null;
-  }
-  contactAt(x, z, radius = 0) {
-    if (!finite(x) || !finite(z) || !finite(radius) || radius < 0) return null;
-    let contact = null;
-    for (const feature of this._waterFeatures(x, z, radius)) {
-      const b = feature.bounds;
-      if (x + radius < b.minX || x - radius > b.maxX || z + radius < b.minZ || z - radius > b.maxZ) continue;
-      const next = waterContact(feature, x, z, radius);if (next && (!contact || next.depth > contact.depth)) contact = next;
     }
     return contact;
   }
+  _waterElevation(feature,x,z) {
+    for(const entry of this.fineWater){
+      const level=entry.waterById.get(feature.id);
+      if(level && finite(level.elevation) && contains(entry.terrain.bounds,...localOf(entry.terrain.frame,x,z)))return level.elevation;
+    }
+    return feature.elevation;
+  }
+  waterAt(x, z) { return this._waterQuery(x,z,0,false); }
+  contactAt(x, z, radius = 0) { return this._waterQuery(x,z,radius,true); }
   addTerrainOverlay(id, data) {
     if (this.disposed) throw new Error('Landscape is disposed.');
     if (!id || this.terrainOverlays.has(id) || this.terrainOverlays.size >= 8) throw new Error('Invalid terrain overlay identity.');
@@ -1008,6 +1021,6 @@ export class Landscape {
     for (const controller of this.pending.values()) controller.abort();this.pending.clear();
     if (this.base) this._release(this.base);for (const entry of this.cache.values()) this._release(entry);
     for (const entry of this.terrainOverlays.values()) this._release(entry);this.terrainOverlays.clear();
-    this.regionParkGround.clear();this.cache.clear();this.wanted.clear();this.preparing.clear();this.retainedTerrainRegions.clear();this.errors.clear();this.scene?.remove(this.group);
+    this.fineWater.length=0;this.regionParkGround.clear();this.cache.clear();this.wanted.clear();this.preparing.clear();this.retainedTerrainRegions.clear();this.errors.clear();this.scene?.remove(this.group);
   }
 }
