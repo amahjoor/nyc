@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {planRoom} from '../dist/interiors.js';
+import {shopAisle} from '../dist/room-walk.js';
 import {ShopDoor} from '../dist/room.js';
 import {pedestrianRadius} from '../dist/pedestrian-motion.js';
 import {populateShop,inviteCustomer} from '../dist/shop-life.js';
@@ -79,4 +80,21 @@ test('a departing party rounds an occupied booth before dishes travel the other 
   for(const x of [1,4])assert.equal(rush('italian',x,5,8,-.59,.05).retries,0);
   assert.equal(rush('chinese',4,6.1,9.2,0,.05).retries,0);
   assert.equal(rush('coffee',2,4,4,0,.05).retries,0);
+});
+
+test('the cook can cross between two stations without returning to the front of the restaurant',()=>{
+  const place={id:'latin',name:'latin',kind:'latin',x:0,z:0};
+  const plan=planRoom({place,x:0,z:0,width:7,tx:1,tz:0,nx:0,nz:1},(_,z)=>z<0 && z>-12);
+  const aisle=shopAisle({plan}),stove={a:-2.93,b:9.5},pass={a:.75,b:9.75};
+  for(const [start,end] of [[stove,pass],[pass,stove]]){
+    const path=aisle.route(start,end);
+    assert.equal(path.at(-1),end);
+    let distance=0,at=start;
+    for(const p of path){
+      assert.ok(aisle.clear(at,p));
+      distance+=Math.hypot(p.a-at.a,p.b-at.b);
+      at=p;
+    }
+    assert.ok(distance<4.3,'length '+distance);
+  }
 });

@@ -36,18 +36,40 @@ export function shopAisle(view) {
     }
     return best;
   }
+  // The original tree records paths from the front door. Two nearby
+  // stations on different branches can share an aisle much closer to
+  // the kitchen than their common ancestor. Search just that part of
+  // the floor, reusing the connected edges for subsequent trips.
+  const grid=new Map(nodes.map(n=>[n.a+','+n.b,n])),links=new Map();
+  function adjacent(node){
+    let next=links.get(node);
+    if(next)return next;
+    next=[];
+    for(const [a,b] of [[.25,0],[-.25,0],[0,.25],[0,-.25]]){
+      const n=grid.get((node.a+a)+','+(node.b+b));
+      if(n && (node.prev===n || n.prev===node || clear(node,n)))next.push(n);
+    }
+    links.set(node,next);
+    return next;
+  }
+  const previous=new Map(),queue=[];
   function route(start,end) {
     if(clear(start,end))return [end];
     const from=nearest(start,true),to=nearest(end,true);
     if(!from || !to)return null;
-    const left=[],right=[];
-    for(let n=from;n;n=n.prev)left.push(n);
-    for(let n=to;n;n=n.prev)right.push(n);
-    while(left.length && right.length && left.at(-1)===right.at(-1)) {
-      const common=left.pop();right.pop();
-      if(!left.length || !right.length || left.at(-1)!==right.at(-1)){left.push(common);break;}
+    previous.clear();previous.set(from,null);
+    queue.length=0;queue.push(from);
+    for(let i=0;i<queue.length && !previous.has(to);i++){
+      const node=queue[i];
+      for(const n of adjacent(node))if(!previous.has(n)){
+        previous.set(n,node);queue.push(n);
+      }
     }
-    const path=[...left,...right.reverse(),end], result=[];
+    if(!previous.has(to))return null;
+    const path=[];
+    for(let n=to;n;n=previous.get(n))path.push(n);
+    path.reverse();path.push(end);
+    const result=[];
     for(let i=0;i<path.length;i++) {
       const anchor=result.at(-1)||start;
       while(i+1<path.length && clear(anchor,path[i+1]))i++;
@@ -55,8 +77,6 @@ export function shopAisle(view) {
     }
     return result;
   }
-  const grid = new Map(nodes.map(n=>[n.a+','+n.b,n]));
-  const adjacent = n => [[.25,0],[-.25,0],[0,.25],[0,-.25]].map(([a,b])=>grid.get((n.a+a)+','+(n.b+b))).filter(Boolean);
   return view.aisle={nodes,clear,nearest,route,adjacent};
 }
 
@@ -137,6 +157,9 @@ export function roomWalkStep(view, actor, x, z, budget, others = peopleInRoom(vi
   const room = view.plan, at = floorAt(view,actor);
   const inside = (wx,wz) => {
     const p = roomLocal(room,wx,wz);
+    // A sidestep around someone waiting beside the door should not
+    // strand a customer outside the front wall on the way to a seat.
+    if(p.b<=0 && at.b>0 && actor.visit?.task?.phase==='walking to seat')return false;
     if (!insideWalls(room,at,p)) return false;
     const obstructs = t => crossesFixture(at,p,t,.15) && !crossesFixture(at,at,t,.15);
     return !(blocker && obstructs(blocker)) && !room.things.some(t=>t!==except && t.solid && obstructs(t));
@@ -301,7 +324,7 @@ export function yieldShopDoor(view,actor,dt){
 
 // If someone stops in a narrow aisle, search the connected floor around them.
 // Leave occupied service marks within reach and keep through traffic on the floor.
-function roomDetour(view, actor, goal, others, exact=false) {
+function roomSearch(view,actor,others) {
   const aisle=shopAisle(view), room=view.plan, start=floorAt(view,actor);
   const clear=(a,b)=>{
     if(!insideWalls(room,a,b) || !aisle.clear(a,b,.15))return false;
@@ -313,30 +336,70 @@ function roomDetour(view, actor, goal, others, exact=false) {
   for(const node of aisle.nodes)if(distance(start,node)<.85 && clear(start,node)){
     queue.push(node);previous.set(node,null);
   }
-  let best=null, bestGap=Infinity, reached=false;
-  for(let i=0;i<queue.length;i++){
-    const node=queue[i], gap=distance(node,goal);
-    if(gap<1 && clear(node,goal)){best=node;reached=true;break;}
-    if(!exact && gap<bestGap && gap<1.4 && goal.b>0 && aisle.clear(node,goal,.12)){bestGap=gap;best=node;}
+  function expand(node){
     for(const next of aisle.adjacent(node))if(!previous.has(next) && clear(node,next)){
       previous.set(next,node);queue.push(next);
     }
   }
-  if(!best)return null;
-  const path=[];
-  for(let p=best;p;p=previous.get(p))path.push(p);
-  path.reverse();
-  if(reached && best!==goal)path.push(goal);
-  const route=[];
-  for(let i=0;i<path.length;i++){
-    while(i+1<path.length && clear(route.at(-1)||start,path[i+1]))i++;
-    route.push(path[i]);
+  function pathTo(best,goal){
+    const path=[];
+    for(let p=best;p;p=previous.get(p))path.push(p);
+    path.reverse();
+    if(goal && best!==goal)path.push(goal);
+    const route=[];
+    for(let i=0;i<path.length;i++){
+      while(i+1<path.length && clear(route.at(-1)||start,path[i+1]))i++;
+      route.push(path[i]);
+    }
+    return route;
   }
-  return route;
+  return {queue,clear,expand,pathTo,start};
+}
+
+function roomDetour(view, actor, goal, others, exact=false) {
+  const {queue,clear,expand,pathTo}=roomSearch(view,actor,others);
+  let best=null, bestGap=Infinity;
+  for(let i=0;i<queue.length;i++){
+    const node=queue[i], gap=distance(node,goal);
+    if(gap<1 && clear(node,goal))return pathTo(node,goal);
+    if(!exact && gap<bestGap && gap<1.4 && goal.b>0 && shopAisle(view).clear(node,goal,.12)){
+      bestGap=gap;best=node;
+    }
+    expand(node);
+  }
+  return best?pathTo(best):null;
+}
+
+// Use the part of the floor this server can reach, including the
+// occupied chairs. An empty gap behind a booth can be sealed on both
+// ends by other guests. Reuse the search for the check and the walk.
+export function serviceAisle(view,actor){
+  const aisle=shopAisle(view),others=peopleInRoom(view,actor).filter(p=>
+    p.sitting || p.reservedSpace || p.visit && !p.visit.task?.point);
+  if(!others.length)return aisle;
+  const {queue,clear,expand,pathTo,start}=roomSearch(view,actor,others);
+  for(let i=0;i<queue.length;i++)expand(queue[i]);
+  function route(_,end){
+    if(clear(start,end))return [end];
+    for(const node of queue)if(distance(node,end)<.87 && clear(node,end))return pathTo(node,end);
+    return null;
+  }
+  function available(a,b,radius){
+    if(!aisle.clear(a,b,radius))return false;
+    const [x,z]=roomPoint(view.plan,b.a,b.b);
+    const r=pedestrianRadius(actor);
+    return !others.some(p=>Math.hypot(p.x-x,p.z-z)<r+pedestrianRadius(p)+.025);
+  }
+  return {nodes:queue,clear:available,route};
 }
 
 // In a one-person aisle the guest being served may be standing in the worker's
 // only way out. Let a waiting guest step to a free spot beside the route.
+function canStepAside(guest){
+  const visit=guest.visit;
+  return visit && !guest.sitting && !guest.escape &&
+    (visit.task?.actor!==guest || visit.task.phase==='waiting for staff' || visit.task.phase==='waiting for equipment');
+}
 function makeRoom(view, actor, goal, others) {
   const aisle=shopAisle(view);
   const [gx,gz]=roomPoint(view.plan,goal.a,goal.b);
@@ -344,7 +407,7 @@ function makeRoom(view, actor, goal, others) {
   if(length<.01)return null;
   const ux=(gx-actor.x)/length, uz=(gz-actor.z)/length;
   for(const guest of others){
-    if(!guest.visit || guest.sitting || guest.escape || guest.visit.task?.actor===guest ||
+    if(!canStepAside(guest) ||
         clearTravel(actor,ux,uz,Math.min(length,1.4),[guest])>=Math.min(length,1.4))continue;
     const from=floorAt(view,guest), bystanders=peopleInRoom(view,guest);
     let best=null, cost=Infinity;
@@ -369,7 +432,7 @@ export function followRoute(view,actor,task,dt) {
   if((task.phase==='leaving'||task.phase==='back to sidewalk') && shareDoorway(view,actor,task,dt))return false;
   if(task.yielding){
     const {guest,x,z}=task.yielding;
-    if(guest.visit && !guest.sitting && !guest.escape && guest.visit.task?.actor!==guest && Math.hypot(guest.x-x,guest.z-z)>.04){
+    if(canStepAside(guest) && Math.hypot(guest.x-x,guest.z-z)>.04){
       const walked=roomWalkStep(view,guest,x,z,dt*(guest.look?.pace||1.35),undefined,null,null,dt);
       walkingPose(guest,walked,dt);
       if(walked>.001)return false;
@@ -411,11 +474,13 @@ export function followRoute(view,actor,task,dt) {
         // A meeting ends at arm's length when another person occupies its mark.
         // An outgoing customer temporarily occupies the next one's
         // place. Keep walking to the counter as soon as they move.
-        const corner=task.phase==='leaving' && task.at<task.path.length-1;
-        const beside = other => !corner && !(task.phase==='at the counter' && other.visit?.phase==='leaving') &&
+        const corner=task.at<task.path.length-1 && (task.phase==='leaving' || task.contact ||
+          !shopAisle(view).clear(next,task.path[task.at+1],.15));
+        const far=task.contact && Math.hypot(actor.x-task.contact.x,actor.z-task.contact.z)>.872;
+        const beside = other => !corner && !far && !(task.phase==='at the counter' && other.visit?.phase==='leaving') &&
           (next.b>.18 && point.b>0 ||
           task.phase==='back to sidewalk' && next.b<-.65 && point.b<0 &&
-            (!other.visit || task.at===task.path.length-1 && leavingRoom(other))) &&
+            (!other.visit || task.at===task.path.length-1 && task.stuck>.42 && leavingRoom(other))) &&
           other!==actor && !other.gone && remaining<1 &&
           Math.hypot(x-other.x,z-other.z)<pedestrianRadius(actor)+pedestrianRadius(other)+.04 &&
           Math.hypot(other.x-actor.x,other.z-actor.z)<pedestrianRadius(actor)+pedestrianRadius(other)+.15;
@@ -432,7 +497,7 @@ export function followRoute(view,actor,task,dt) {
               task.path=exit;task.at=0;task.bestGap=undefined;task.stuck=0;
               return false;
             }
-            const route=!task.yielding && roomDetour(view,actor,point,others,corner);
+            const route=!task.yielding && roomDetour(view,actor,point,others,corner||far);
             // Wait for a crossing server before taking a long route
             // behind the counter. Re-evaluate once the lane can clear.
             if(route && !task.delay && task.phase==='leaving' &&
