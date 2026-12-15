@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {planRoom} from '../dist/interiors.js';
 import {ShopDoor} from '../dist/room.js';
+import {pedestrianRadius} from '../dist/pedestrian-motion.js';
 import {populateShop,inviteCustomer} from '../dist/shop-life.js';
 
 function rush(kind,x,width,depth,skew,dt){
@@ -25,6 +26,9 @@ function rush(kind,x,width,depth,skew,dt){
       v.step(p,dt,time);
       if(moved){changed=true;assert.notEqual(v.task,old);}
     }
+    for(const a of view.visitors)for(const b of view.visitors)if(a!==b){
+      assert.ok(Math.hypot(a.x-b.x,a.z-b.z)>=pedestrianRadius(a)+pedestrianRadius(b)-.001);
+    }
     waiting=Math.max(waiting,view.queue.length);
     if(arrived.size===4 && !view.visitors.size && !view.cleanups.length)break;
   }
@@ -47,4 +51,8 @@ test('a customer changes course when the line advances before they reach their o
 test('staff make room for a paying guest to leave the only open side of a chair',()=>{
   rush('italian',5,4,4.5,-.23,.05);
   rush('italian',6,5.43,9,.41,.05);
+});
+
+test('a café waits for clear pavement before admitting another customer',()=>{
+  rush('coffee',1,4.33,6,-.62,.05);
 });

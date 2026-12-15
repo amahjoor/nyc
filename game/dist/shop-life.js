@@ -8,7 +8,7 @@ import { crossesFixture, DOOR, roomLocal, roomPoint, roomUnderFire, walkRoom } f
 import { stepImpulse } from './character-physics.js';
 import { pathsFromDoor, peopleInRoom, roomSeatStep, roomWalkStep, shopAisle, yieldShopDoor, shareDoorway } from './room-walk.js';
 import { walkingCompany } from './walking-pairs.js';
-import { clearTravel } from './pedestrian-motion.js';
+import { clearTravel, hasStandingRoom } from './pedestrian-motion.js';
 import { startFacilityVisit, serviceMode, stepServiceJobs } from './facility-visits.js';
 import { shopStairRoute } from './shop-entrance.js';
 import { seatApproach, seatApproachEnd } from './seating.js';
@@ -494,6 +494,9 @@ export function inviteCustomer(view, people, time, sale, playerSeat = () => null
     // This invitation is for one customer. Wait until companions
     // part ways instead of steering each of them into a different shop.
     if (walkingCompany(person)) continue;
+    // The visitor list can still include someone walking back to the
+    // sidewalk. Wait for space before adding another body at that point.
+    if(view.visitors.size && !hasStandingRoom(person,[...view.visitors]))continue;
     if (view.route === undefined && view.menu.length) view.route = counterPath(room,mode==='barber' && view.clerk ? [view.clerk.spot] : room.staff);
     if (!view.route && !mode && (!view.displays?.length || trip)) return;
     if (!view.route && mode) {
