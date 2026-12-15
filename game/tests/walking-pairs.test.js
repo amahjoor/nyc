@@ -1,0 +1,98 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createCrowd,seeded} from '../dist/crowd.js';
+import {createWalkingPairs,walkingCompany} from '../dist/walking-pairs.js';
+import {pedestrianRadius} from '../dist/pedestrian-motion.js';
+
+function block({depth=3.2,blocked,seed=5}={}){
+  const street={id:'broadway',points:[[0,0],[0,90]],normals:[[-1,0]],length:90,lengths:[0,90],depth};
+  let count=18;
+  const life={crowding:()=>count/street.length,wardrobe:()=>({casual:1})};
+  const crowd=createCrowd({life,capacity:64,range:120,random:seeded(seed),blocked});
+  const frame={walks:[street],focus:{x:2,z:45},time:0,hours:13,cars:[]};
+  const step=dt=>{frame.time+=dt;crowd.update(dt,frame);};
+  step(0);
+  const groups=crowd.people.map(walkingCompany).filter(p=>p?.first).map(p=>p.group);
+  function keep(...actors){
+    count=actors.length;street.crowdedAt=-1;
+    crowd.people.splice(0,crowd.count,...actors);
+    step(0);
+  }
+  return {crowd,street,groups,keep,step};
+}
+
+test('friends share a route without extra arrivals, missing stretches, cloned outfits or circular save data',()=>{
+  for(const depth of [1.5,2,3.2]){
+    let found=0;
+    for(let seed=1;seed<=8;seed++){
+      const {crowd,groups}=block({depth,seed});
+      try{
+        assert.equal(crowd.count,18);
+        assert.equal(new Set(crowd.people.map(p=>Math.floor(p.s/5))).size,18);
+        for(const {a,b} of groups){
+          found++;
+          assert.equal(walkingCompany(a).friend,b);
+          assert.equal(walkingCompany(b).friend,a);
+          assert.equal(a.way,b.way);
+          assert.ok(Math.abs(a.s-b.s)<.4);
+          assert.notEqual(a.look.member,b.look.member);
+          assert.ok(Math.abs(a.lane-b.lane)>.78);
+          assert.doesNotThrow(()=>JSON.stringify(a));
+        }
+      }finally{crowd.dispose();}
+      for(const {a,b} of groups)assert.ok(!walkingCompany(a) && !walkingCompany(b));
+    }
+    assert.equal(found>0,depth>=2);
+  }
+});
+
+test('two people go single file around a closure, then return alongside without sliding or overlap',()=>{
+  for(const hz of [15,30,60]){
+    const blocked=(x,z)=>z>=18 && z<=21 && x<2.36;
+    const {crowd,groups,keep,step}=block({blocked});
+    try{
+      const {a,b}=groups.find(g=>g.a.s<12 && g.a.way===1);
+      keep(a,b);
+      let narrow=false;
+      for(let i=0;i<18*hz;i++){
+        const ax=a.x,az=a.z,bx=b.x,bz=b.z;
+        step(1/hz);
+        const gap=Math.hypot(a.x-b.x,a.z-b.z);
+        assert.ok(gap>=pedestrianRadius(a)+pedestrianRadius(b)-.001);
+        assert.ok(Math.max(Math.hypot(a.x-ax,a.z-az),Math.hypot(b.x-bx,b.z-bz))<1.9/hz);
+        assert.ok(!blocked(a.x,a.z) && !blocked(b.x,b.z));
+        if(a.z>18 && b.z<21 && Math.abs(a.x-b.x)<.3){
+          narrow=true;
+          assert.ok(!walkingCompany(a).group.chat);
+        }
+      }
+      assert.ok(narrow && a.z>31 && b.z>31);
+      assert.ok(Math.abs(a.z-b.z)<.35 && Math.abs(a.x-b.x)>.8);
+      assert.equal(walkingCompany(a).group.chat,true);
+    }finally{crowd.dispose();}
+  }
+});
+
+test('a blocked placement leaves both original walkers alone and an occupied crossing remains optional',()=>{
+  const pairs=createWalkingPairs();
+  const run={depth:3.2,length:90};
+  const a={run,x:1,z:2,s:2,way:1,lane:1,phase:0,age:0,state:'walk',look:{member:2,pace:1.3}};
+  const b={...a,x:2,z:8,s:8,way:-1,look:{member:3,pace:1.4}};
+  const place=(actor,s,lane,way)=>({x:lane,z:s,y:0,s,lane,way,look:actor.look});
+  const old=JSON.stringify([a,b]);
+  assert.equal(pairs.join(a,b,5,5,(p,...args)=>p===a && place(p,...args)),false);
+  assert.equal(JSON.stringify([a,b]),old);
+  assert.ok(pairs.join(a,b,5,5,place));
+  const link={kind:'cross',end:1,run:{}};
+  pairs.remember(a,1,link);
+  a.state='wait';a.hop=link;
+  pairs.update(.05,[a,b]);
+  assert.equal(walkingCompany(b).pace,undefined);
+  assert.equal(pairs.turn(b,1,[]),undefined);
+  assert.equal(pairs.turn(b,1,[{link}]),link);
+  assert.equal(b.state,'walk');
+  assert.equal(b.hop,undefined);
+  b.visit={};
+  pairs.update(.05,[a,b]);
+  assert.ok(!walkingCompany(a) && !walkingCompany(b));
+});

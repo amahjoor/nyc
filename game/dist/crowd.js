@@ -2,6 +2,7 @@ import { handGroup, handStrikes, meleeMoves, nextStrike } from './melee-moves.js
 import { walkingPace } from './body-motion.js';
 import { JOG_PACE, SPRINT_PACE } from './running-motion.js';
 import {streetKey} from './npc-character.js';
+import {createWalkingPairs,walkingCompany} from './walking-pairs.js';
 import {stepCompanion} from './companion-walk.js';
 import { passPlayer } from './passing-space.js';
 import {loseBalance, stagger, unsteadyFall, varyFall, catchNeighbour, hurtLeg, favouredLeg, recoveryPace, shortStride} from './pedestrian-balance.js';
@@ -358,7 +359,7 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
   mesh.add(sinks[1].mesh);
   scene?.add(mesh);
   const people = [], crossing = [], threats = [], struck = [], bumps = [];
-  const neighbours = new PedestrianGrid();
+  const neighbours = new PedestrianGrid(),pairs=createWalkingPairs();
   const residents = createStreetPopulation(boroughs,seeded(20260310)), encountered = new Set(), localRuns = new Map(), ridingResidents = new Set();
   let meetingKey=null, meetingPlace=null, departingGuest=null, visitingGuest=null;
   let damage = 0, scares = 0, counterblow = null;
@@ -449,6 +450,17 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
     const at=along(person.run,person.s);
     // On the red steps, the view is south down Broadway.
     person.heading=person.run.stair ? Math.atan2(-at.tx,-at.tz)+(random()-.5)*.9 : random()*TAU;
+  }
+
+  function beside(person,s,lane,way,previous){
+    const candidate={run:person.run,s,lane,way,look:person.look};
+    locate(candidate);
+    const {x,z}=candidate;
+    candidate.y=heightAt(x,z);
+    if(!hasStandingRoom(candidate,neighbours.around(candidate).filter(p=>p!==previous)) ||
+        !onSidewalk(candidate,x,z) || (isRoad!==assumedRoad && isRoad(x,z)))return;
+    candidate.tickX=x;candidate.tickZ=z;
+    return candidate;
   }
 
   function spawn(run, hours, start = 0, end = run.length, resident = null, refill = false) {
@@ -697,11 +709,12 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
     }
     const keepRight=person.age<person.keepRightUntil;
     const laneDepth=(at.x-person.x)*at.nx+(at.z-person.z)*at.nz;
-    const preferred=keepRight ? streamLane(person,at) : person.lane;
+    const company=walkingCompany(person);
+    const preferred=keepRight ? streamLane(person,at) : company?.lane??person.lane;
     let pass=person.pass;
     if(pass && (keepRight || pass.lead.state!=='walk' || pass.lead.run!==run || pass.lead.way!==way || !others.includes(pass.lead) ||
         (pass.lead.x-person.x)*fx+(pass.lead.z-person.z)*fz < -1.1))pass=person.pass=null;
-    const comfortable=person.limp?Math.min(look.pace,recoveryPace(person)):look.pace;
+    const comfortable=person.limp?Math.min(look.pace,recoveryPace(person)):company?.pace??look.pace;
     let pace=comfortable, lead=null, nearest=Infinity;
     obstacles.length=0;
     for(const p of others){
@@ -730,7 +743,7 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
       if(p!==pass?.lead)pace=Math.min(pace,Math.max(0,.7*speed+2.2*(space-.05)));
       if(ahead<nearest){lead=p;nearest=ahead;}
     }
-    if(!keepRight && !pass && lead?.state==='walk' && look.pace>lead.look.pace+.38 && nearest<1.9 &&
+    if(!keepRight && !pass && lead?.state==='walk' && lead!==company?.friend && look.pace>lead.look.pace+.38 && nearest<1.9 &&
         Math.min(person.s,run.length-person.s)>4 && person.age>=(person.checkPassAt||0)){
       const lane=passingLane(person,lead,at,others,onWalk);
       if(lane!==null)pass=person.pass={lead,lane};
@@ -1026,12 +1039,14 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
       return {link,load,weight:(link.kind==='turn'?1.3:1)/(1+load*load*2)};
     });
     const open=options.filter(option=>option.load<1.15);
+    const together=pairs.turn(person,end,open);
+    if(together)return together;
     const available=open.length?open:options;
     const returnWeight=open.length || !options.length ? .12 : 1.25;
     let total=returnWeight;
     for(const option of available)total+=option.weight;
     let roll=random()*total;
-    for(const option of available){roll-=option.weight;if(roll<=0)return option.link;}
+    for(const option of available){roll-=option.weight;if(roll<=0)return pairs.remember(person,end,option.link);}
     return null;
   }
 
@@ -2330,10 +2345,13 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
           const fresh = !filled || !run.peopled;
           if (!fresh && visible(middle) && end-start<90) continue;
           const arrivals = fresh ? Math.floor(lack + random()) : (random() < lack ? 1 : 0);
+          let previous=null;
           for (let n = 0; n < arrivals && people.length < capacity; n++) {
             const span=(end-start)/arrivals;
             const person=spawn(run,hours,start+span*n,start+span*(n+1),null,!fresh);
-            if (!person || (!fresh && visible(person))) continue;
+            if (!person || (!fresh && visible(person))) {previous=null;continue;}
+            if(fresh && previous && pairs.join(previous,person,start+span*n,span,beside))neighbours.put(previous);
+            previous=person;
             people.push(person); neighbours.put(person);
           }
         }
@@ -2358,6 +2376,7 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
       damage = 0; counterblow=null; threats.length = 0; struck.length = 0; bumps.length = 0; scares = 0; figures?.begin(dt,player,context.rain);
       const frameStep=dt,frameEase=1-Math.exp(-dt*12);
       for (let i = people.length - 1; i >= 0; i--) if (people[i].gone || (people[i].robbery && Math.hypot(people[i].x-focus.x,people[i].z-focus.z) > range+70)) people.splice(i, 1);
+      pairs.update(dt,people);
       for (let i = 0; i < people.length; i++) {
         const person = people[i];
         let dt=frameStep;
@@ -2769,6 +2788,6 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
     setFigures(set) { figures = set; if (set && !set.group.parent) mesh.parent?.add(set.group); },
     get figures() { return figures; },
     get modelled() { return Boolean(figures?.anyReady); },
-    dispose() { geometry.dispose(); other.dispose(); material.dispose(); figures?.dispose(); for (const to of sinks) to.mesh.dispose(); mesh.removeFromParent(); people.length = 0; },
+    dispose() { pairs.clear();geometry.dispose(); other.dispose(); material.dispose(); figures?.dispose(); for (const to of sinks) to.mesh.dispose(); mesh.removeFromParent(); people.length = 0; },
   };
 }
