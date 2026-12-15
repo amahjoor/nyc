@@ -90,12 +90,23 @@ export function lipPosition(rig,chain){
 export function fitDrink(rig,pose,vessel,{time,seed=.5,lift=0,tilt=0,swallow=0,seated=false,scale=1,motion=0,shelter=0,table=null,carryHeight=0}){
   const chain=limbFit(rig,pose),s=rig.scale,f=Math.sin(lift*Math.PI);
   const side=table?.x<0?'r':'l',sign=side==='l'?1:-1;
-  const reach=table?smooth(Math.min(table.phase,1-table.phase)/.177):1;
+  const phase=table?Math.min(1,Math.max(0,Math.min(table.phase,1-table.phase)/.177)):1;
+  const reach=smooth(phase);
+  const restHand=phase<1 && chain.frame(rig.index.get('hand_'+side));
   if(table){
-    const lean=(.169+.421*smooth((table.z-.465)/.332))*reach*(1-lift);
-    rotate(rig,pose,chain,'spine_01',X,lean*.68);
-    rotate(rig,pose,chain,'spine_02',X,lean*.32);
-    rotate(rig,pose,chain,'neck_01',X,-.27*lean);
+    // A lounge starts much farther back than a high stool. Use the
+    // shoulder position in the actual seated pose to recover that reach.
+    const shoulder=chain.frame(rig.index.get('upperarm_'+side)).p;
+    const leanBack=smooth((.032-shoulder.z/s)/.175);
+    const stretch=smooth((table.z/s-.51)/.319);
+    const press=reach*(1-lift);
+    const lean=(.156+.578*stretch+.453*leanBack)*press;
+    rotate(rig,pose,chain,'spine_01',X,lean*.73);
+    rotate(rig,pose,chain,'spine_02',X,lean*.27);
+    rotate(rig,pose,chain,'spine_02',Y,sign*(.61*Math.abs(table.x)-.191)*stretch*press);
+    rotate(rig,pose,chain,'clavicle_'+side,Z,sign*.484*stretch*press);
+    rotate(rig,pose,chain,'clavicle_'+side,Y,-sign*.811*stretch*press);
+    rotate(rig,pose,chain,'neck_01',X,-.391*lean);
   }
   const breath=Math.sin(time*(1.52+seed*.61)+seed*6.27);
   const lean=.075*lift+.067*f;
@@ -122,7 +133,8 @@ export function fitDrink(rig,pose,vessel,{time,seed=.5,lift=0,tilt=0,swallow=0,s
   const rotation=new Quaternion().fromArray(qmul(turn,turnHandle));
   const handleOffset=new Vector3(handle?(radius+(vessel.reach??.026))/scale:0,0,0).applyQuaternion(rotation);
   const roll=qaxis(Y,sign*(-.27-.31*seed-(handle?.835:.58)*lift+jiggle));
-  const wrist=qmul(turn,qmul(roll,qmul(palmIn,qaxis(X,.055+.134*lift))));
+  let wrist=qmul(turn,qmul(roll,qmul(palmIn,qaxis(X,.055+.134*lift))));
+  if(table)wrist=qmul(qaxis(Z,sign*.47*smooth((.061-height*vessel.grip)/.038)*(1-lift)),wrist);
   // At rest allow the forearm to follow the shoulder. The rim clears
   // the chest on its way up, rolls into the lower lip, then retreats.
   const rest=pivot.clone().add(new Vector3(s*(-.047+.089*seed+jiggle),s*((seated?-.152:-.231)+.129*seed+jiggle+stride),
@@ -143,7 +155,23 @@ export function fitDrink(rig,pose,vessel,{time,seed=.5,lift=0,tilt=0,swallow=0,s
   centre.z+=(table?-.045:.085)*s*f+.0024*lift;centre.x+=sign*.027*s*f;
   if(table)centre.y+=.052*f;
   const desired=centre.add(handleOffset).sub(new Vector3(...qrot(wrist,grip.offset)));
-  chain.solve(upper,elbow,hand,desired,wrist,new Vector3(sign*(.21+.21*seed+.69*lift),-1+.225*lift,-.28+.58*lift));
+  const pole=new Vector3(sign*(.21+.21*seed+.69*lift),-1+.225*lift,-.28+.58*lift);
+  if(table){
+    const home=smooth(phase/.56),across=smooth((phase-.385)/.615);
+    if(restHand){
+      // Lift clear of the near edge before moving across the table.
+      // Reverse the same arc to leave the drink and return to the lap.
+      const settle=desired.y;
+      const port=new Vector3(sign*.281*s,0,.154*s);
+      const startPoint=restHand.p;
+      port.lerp(startPoint,1-smooth(phase/.286));
+      desired.lerp(port,1-across);
+      desired.y=startPoint.y+home*(table.y+.125*s-startPoint.y)+across*(settle-table.y-.125*s);
+      wrist=qslerp(restHand.q,wrist,smooth(phase/.735));
+    }
+    pole.lerp(new Vector3(sign*.937,-.251+.515*across,-1+.738*across),1-lift);
+  }
+  chain.solve(upper,elbow,hand,desired,wrist,pole);
   chain.pronate(elbow,hand);
   for(const [id,q] of grip.rotations)pose.q[id]=q.slice();
   const real=chain.frame(hand);
@@ -153,7 +181,7 @@ export function fitDrink(rig,pose,vessel,{time,seed=.5,lift=0,tilt=0,swallow=0,s
     // During approach and release the glass is supported by the table.
     // When several sips are requested the same hand returns it each time.
     if(start){
-      for(const i of [upper,elbow,hand])pose.q[i]=qslerp(start[i],pose.q[i],reach);
+      for(const i of [upper,elbow,hand])pose.q[i]=qslerp(start[i],pose.q[i],smooth(phase/.248));
       for(const [i] of grip.rotations)pose.q[i]=qslerp(start[i],pose.q[i],reach);
     }
     if(lift===0)position.set(table.x,table.y+(vessel.saucer?.003/scale:0),table.z);
@@ -321,4 +349,26 @@ export function fitGlassDelivery(rig,pose,vessel,task,matrix,rhythm){
   const rotation=initial.rotation.slerp(new Quaternion().setFromAxisAngle(new Vector3(0,1,0),angle),extend);
   const position=gripCentre.clone().sub(new Vector3(0,arc,0).applyQuaternion(rotation));
   return {position,gripCentre,rotation,contact};
+}
+// Regulars take their time. A guest on a timed visit follows the
+// duration of that sip, so a portion changes only after the glass lands.
+export function tableSip(mark,time,task){
+  const elapsed=((time+mark.offset)%mark.interval+mark.interval)%mark.interval;
+  const phase=task?.sip?1-task.time/task.sip:Math.min(1,elapsed/mark.duration);
+  if(phase<=0 || phase>=1)return null;
+  const lift=smooth(Math.min((phase-.182)/.303,(.826-phase)/.267));
+  return {phase,lift,tilt:smooth((lift-.86)/.14),swallow:smooth((phase-.467)/.072)*(1-smooth((phase-.54)/.068))};
+}
+
+// The crowd's rig origin is on the cushion. Convert the measured glass
+// from floor coordinates using the full instance transform, including scale.
+export function fitTableSip(rig,pose,vessel,mark,matrix,rhythm,sip){
+  const local=new Vector3(mark.x,mark.y,mark.z).applyMatrix4(matrix.clone().invert());
+  const angle=mark.heading-Math.atan2(matrix.elements[8],matrix.elements[10]);
+  const scale=new Vector3().setFromMatrixScale(matrix).x;
+  const table={x:local.x,y:local.y,z:local.z,phase:sip.phase,angle};
+  const result=fitDrink(rig,pose,vessel,{...rhythm,...sip,table,scale,seated:true});
+  const arc=vessel.height*vessel.grip/scale;
+  result.gripCentre.copy(result.position).add(new Vector3(0,arc,0).applyQuaternion(result.rotation));
+  return result;
 }

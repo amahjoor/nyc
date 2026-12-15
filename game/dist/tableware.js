@@ -1,5 +1,5 @@
 import {shopAisle} from './room-walk.js';
-import {platePosition,plateSeat} from './dining-place.js';
+import {platePosition,plateSeat,tableTarget} from './dining-place.js';
 import {formalSetting} from './place-setting.js';
 
 export function tableware(room,table,items){
@@ -56,7 +56,7 @@ export function serviceReach(view,table,guest){
 
 // Reserve the same plate space whether the guest orders food or a drink
 // first. Measure clearances in metres, including along skew frontages.
-export function glassPlace(view,table,seat){
+export function glassPlace(view,table,seat,reservePlate=true){
   const room=view.plan;
   const spot=(u,v)=>{
     const a=table.a+u,b=table.b+v;
@@ -71,10 +71,14 @@ export function glassPlace(view,table,seat){
     // glass along the guest's side of the taps, within an arm's reach.
     const shift=seat.b-table.b;
     if(Math.abs(shift)>.151)return spot(.14,Math.sign(shift)*.232);
-    return spot(table.drinkOffset||0,table.drinkSide*.278);
+    const side=table.drinkSide*.278;
+    // A diagonal lot carries the far end of the glass row away from
+    // the guest. Use the spare depth on the guest's side of the bar.
+    const depth=seat.a-table.a+(room.skew||0)*(shift-side);
+    return spot(Math.max(table.drinkOffset||0,Math.min(.14,depth-.681)),side);
   }
   if(table.shelf)return spot(0,table.drinkSide*.26);
-  const plate=plateSeat(room,table,seat),extra=serviceReach(view,table,seat);
+  const plate=plateSeat(room,table,seat),extra=reservePlate?serviceReach(view,table,seat):()=>0;
   const marks=tableware(room,table,[]);
   const skew=room.skew||0;
   const distance=(a,b,p)=>Math.hypot(a-p.a+skew*(b-p.b),b-p.b);
@@ -90,9 +94,22 @@ export function glassPlace(view,table,seat){
     const side=Math.abs(across?b-plate.b:a-plate.a);
     const hand=distance(a,b,seat);
     let score=Math.max(0,hand-.74)*4+Math.abs(hand-.532)+.46*Math.abs(side-.26)+.38*Math.abs(gap-.267);
-    score+=Math.max(0,.232-gap)*32+1.65*extra(a,b);
+    if(reservePlate)score+=Math.max(0,.232-gap)*32+1.65*extra(a,b);
     for(const mark of marks)score+=Math.max(0,mark.radius+.066-distance(a,b,mark))*12;
     if(score<best){x=u;z=v;best=score;}
   }
   return spot(x,z);
+}
+
+export function glassTarget(view,spot){
+  return tableTarget(view,spot,{a:spot.a,b:spot.b,surface:spot.y,face:spot.face});
+}
+
+// Derive timing from the seat instead of drawing from the shop's random
+// stream. Re-entering the room preserves occupants and their wardrobe.
+export function guestGlass(view,spot){
+  const target=glassTarget(view,spot);
+  const phase=Math.sin(target.x*12.9898+target.z*78.233)*43758.5453;
+  const seed=phase-Math.floor(phase);
+  return {...target,duration:3.15+.84*seed,interval:8.77+5.76*seed,offset:seed*37};
 }

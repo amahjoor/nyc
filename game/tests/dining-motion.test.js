@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {drinkStyles} from '../dist/food-catalog.js';
-import {coffeeVessel,fitDrink,fitGlassDelivery,lipPosition} from '../dist/drink-motion.js';
+import {coffeeVessel,fitDrink,fitGlassDelivery,fitTableSip,tableSip,lipPosition} from '../dist/drink-motion.js';
 import {diningPlace,platePosition} from '../dist/dining-place.js';
 import {fitOrderPad} from '../dist/order-pad.js';
 import {prepTool} from '../dist/prep-tools.js';
@@ -311,5 +311,54 @@ test('the pen travels with the fingers and touches each ruled line of an order',
     }
     assert.deepEqual([...notes],[1,2]);
     assert.equal(last,11);
+  }
+});
+
+test('a seated reach lifts clear of the bar before moving across it',()=>{
+  for(const height of [1.51,1.7,1.92]){
+    const rig=human.build({height},{detail:'far'}).rig;
+    for(const sign of [-1,1]){
+      const side=sign<0?'r':'l',table={x:sign*.278,y:1.04,z:.681};
+      let min=Infinity,play=0;
+      for(let i=0;i<=100;i++){
+        const phase=i/100;
+        const pose=fitPose(motion,rig,motion.sample('seatStool',phase*3),undefined,{seatKind:'stool',seatHeight:.756,weight:1});
+        const lift=Math.max(0,Math.min(1,(phase-.183)/.31,(.829-phase)/.265));
+        const cup=fitDrink(rig,pose,coffeeVessel('drink-beer'),{seated:true,table:{...table,phase},lift,time:phase*3,seed:.42});
+        const chain=limbFit(rig,pose);
+        for(const [name,r] of [['lowerarm',.04],['hand',.033],['index_03',.009]]){
+          const p=chain.frame(rig.index.get(name+'_'+side)).p;
+          if(p.z+r>.45 && p.y+r>.98)min=Math.min(min,p.y-r-table.y);
+        }
+        if(i===19 || i===82)play=Math.max(play,Math.abs(cup.position.z-table.z));
+      }
+      assert.ok(min>0,'through bar '+[height,sign,min]);
+      assert.ok(play<.032,'out of reach '+[height,sign,play]);
+    }
+  }
+});
+
+test('a visitor lifts from a measured tabletop relative to the cushion, then lets go',()=>{
+  const rig=human.build({height:1.59},{detail:'far'}).rig;
+  const vessel=coffeeVessel('drink-whiskey');
+  const mark={offset:.39,interval:10.32,duration:3.55,heading:.632};
+  assert.equal(tableSip(mark,5),null);
+  assert.equal(tableSip(mark,1.432).lift,1);
+  for(const [clip,h,fwd,side] of [['seatLounge',.24,.619,-.17],['seatStool',.284,.681,.278]]){
+    const matrix=new Matrix4().makeRotationY(2.173).scale(new Vector3(.974,.974,.974)).setPosition(-430,9.17,1201);
+    const base=new Vector3(side,h,fwd).applyMatrix4(matrix);
+    Object.assign(mark,base);
+    for(const t of [.05,.181,.184,.52,.825,.94]){
+      const pose=fitPose(motion,rig,motion.sample(clip,t),undefined,sheetSeats[clip]);
+      const sip=tableSip(mark,93,{sip:4,time:4*(1-t)});
+      const cup=fitTableSip(rig,pose,vessel,mark,matrix,{time:81,seed:.437},sip);
+      if(t===.52){
+        const local=lipPosition(rig,limbFit(rig,pose)).sub(cup.position).applyQuaternion(cup.rotation.invert());
+        assert.ok(Math.abs(local.y*.974-vessel.height)<.004);
+      }else{
+        const at=cup.position.applyMatrix4(matrix);
+        assert.ok(at.distanceTo(base)<.006,'jump '+[clip,t,at.distanceTo(base)]);
+      }
+    }
   }
 });

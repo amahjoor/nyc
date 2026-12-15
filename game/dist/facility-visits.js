@@ -7,6 +7,7 @@ import { floorAt, facePoint, followRoute, peopleInRoom, roomSeatStep, shopAisle,
 import { shopStairRoute } from './shop-entrance.js';
 import { clearTravel, hasStandingRoom, pedestrianRadius } from './pedestrian-motion.js';
 import { servingFor,portionKey,isPastry,takeawayServing } from './food-catalog.js';
+import { glassTarget } from './tableware.js';
 import { diningPlace, servingEdge, tableTarget, tableForSeat } from './dining-place.js';
 import { seatApproach, reserveSeatEntry } from './seating.js';
 import { cookDish, workSteps, plateUp, clearPlate, clearWare, passApproach, stepKitchenChores } from './kitchen-line.js';
@@ -272,8 +273,7 @@ function greeting(v) {
 // becomes the origin of the table mesh when the gesture is over.
 export function setGlass(view,actor,phase,spot){
   const lay=pause(actor,phase,1.52,spot,'idle');
-  const mark={a:spot.a,b:spot.b,surface:spot.y,face:spot.face};
-  lay.glass={...tableTarget(view,spot,mark),duration:lay.time};
+  lay.glass={...glassTarget(view,spot),duration:lay.time};
   return lay;
 }
 
