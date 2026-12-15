@@ -219,3 +219,26 @@ test('partial noodle and rice dishes settle lower and draw inward on both sides'
     }
   }
 });
+
+test('utensils have one surface per instance with stable normals and two independently held sticks',()=>{
+  const held=carriedItems(2);
+  try{
+    const p=new Vector3();
+    held.begin();
+    for(const name of ['fork','prepSoupSpoon','prepPorcelain','prepChopstick','prepBroth']){
+      held.add(name,p,0);
+      if(name==='prepChopstick')held.add(name,p,.1);
+      const parts=held.group.children.filter(mesh=>mesh.name===name && mesh.visible);
+      assert.equal(parts.length,1,name);
+      const {geometry,count}=parts[0];
+      assert.equal(count,name==='prepChopstick'?2:1);
+      const {normal,position}=geometry.attributes;
+      assert.ok(geometry.index.count<3600 && position.count===normal.count);
+      geometry.computeBoundingBox();
+      const {min,max}=geometry.boundingBox;
+      assert.ok(max.y-min.y<.24);
+      for(let i=0;i<normal.count;i++)
+        assert.ok(Math.abs(new Vector3().fromBufferAttribute(normal,i).length()-1)<1e-5);
+    }
+  }finally{held.dispose();}
+});

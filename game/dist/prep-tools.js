@@ -1,4 +1,5 @@
 // Implements are authored at the handle. Positive Z points toward the food.
+import {lacquerSticks,soupSpoon,spoonful} from './flatware.js';
 import {BoxGeometry,CylinderGeometry,SphereGeometry,TorusGeometry,LatheGeometry,Vector2,Vector3,TubeGeometry,CatmullRomCurve3} from './vendor/three.module.min.js';
 const steel=0xb5c3c5,dark=0x3e4341,wood=0x97704b;
 const box=(w,h,d,x,y,z,color)=>[new BoxGeometry(w,h,d).translate(x,y,z),color];
@@ -61,13 +62,13 @@ const tools={
   prepBerry:()=>[oval(0,0,0,.039,.035,.037,0xf29f9e),oval(-.015,-.016,.011,.022,.017,.024,0xe78283)],
   // The diner holds each handle at the origin. The two sticks are
   // independent instances so the tips can close on the picked-up bite.
-  prepChopstick:()=>[cylinder(.0019,.0039,.235,0,.0345,0,0xc89759),
-    cylinder(.004,.004,.019,0,-.066,0,0x732c1e)],
-  prepSoupSpoon:()=>[box(.008,.148,.004,0,.027,0,steel),oval(0,.116,0,.018,.023,.005,steel)],
+  prepChopstick:()=>[lacquerSticks()],
+  prepSoupSpoon:()=>[soupSpoon()],
+  prepPorcelain:()=>[soupSpoon(true)],
   prepMaki:()=>[cylinder(.018,.018,.026,0,0,0,0x203024),cylinder(.016,.016,.027,0,0,0,0xffefd8),
     cylinder(.009,.008,.028,0,0,0,0xee8453),box(.005,.028,.009,-.01,0,0,0x8baa64)],
   prepBite:()=>[oval(0,0,0,.015,.012,.013,0xffffff)],
-  prepBroth:()=>[oval(0,0,.004,.014,.017,.003,0xffffff)],
+  prepBroth:()=>[spoonful()],
   prepNoodles:noodleStrands,
   // The grip is 12 cm above the sole. Both are measured from the
   // same point used by the presser's wrist solve.

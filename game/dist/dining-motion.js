@@ -35,6 +35,7 @@ const tint={miso:0xb3844d,'wonton-soup':0xdda652,'tom-yum':0xce5731,'kimchi-jjig
   dumplings:0xf6cc8b,steak:0x713a2a,ribeye:0x845034,'fried-rice':0xd39853,
   'greek-salad':0x90a75d,'wedge-salad':0x90a75d,edamame:0x778c32};
 
+const ceramicSpoons=new Set(['miso','wonton-soup','tom-yum','kimchi-jjigae']);
 function cutlery(props,meal,base,tip,heading,beat){
   const dir=tip.clone().sub(base).normalize();
   const axis=dir.clone().cross(up).normalize();
@@ -48,7 +49,8 @@ function cutlery(props,meal,base,tip,heading,beat){
       const aim=tip.clone().addScaledVector(axis,gap*sign).sub(point).normalize();
       props.add('prepChopstick',point,heading,new Quaternion().setFromUnitVectors(up,aim));
     }
-  }else props.add(utensil==='spoon'?'prepSoupSpoon':'fork',base,heading,q);
+  }else if(utensil==='spoon')props.add(ceramicSpoons.has(food)?'prepPorcelain':'prepSoupSpoon',base,heading,q);
+  else props.add('fork',base,heading,q);
   if(load<=0)return;
   const size=new Vector3(load,load,load);
   if(style==='roll'){

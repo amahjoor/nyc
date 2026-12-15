@@ -12,6 +12,7 @@ import {coffeeVessel} from './drink-motion.js';
 import * as THREE from './vendor/three.module.min.js';
 
 import { pizzaPieces } from './slice-props.js';
+import { dinnerFork } from './flatware.js';
 import { prepTool } from './prep-tools.js';
 import { roomRayDistance } from './room.js';
 import { viewHand } from './view-hand.js';
@@ -37,8 +38,7 @@ function pieces(foodOnly){
     dishes:[cylinder(.14,.125,.018,0,.009,0,0xe5ddcc)],
     tray:[cylinder(.157,.146,.018,0,.009,0,0x915d40),cylinder(.106,.089,.018,0,.026,0,0xf0e9dc),
       cylinder(.054,.058,.033,0,.049,0,0xcb854b)],
-    fork:[box(.007,.124,.004,0,.035,0,0xbac0bf),box(.022,.015,.004,0,.099,0,0xbac0bf),
-      ...[-1,0,1].map(i=>box(.003,.022,.003,i*.009,.116,0,0xbac0bf))],
+    fork:[dinnerFork()],
     morsel:[[new THREE.IcosahedronGeometry(.012,0).scale(1.18,.80,.93).translate(0,.119,0),0xffffff]],
     takeout:[box(.161,.149,.108,0,.073,0,0xb99c74),box(.166,.012,.114,0,.148,0,0xe6d0ab)],
   };
@@ -107,7 +107,7 @@ export function carriedItems(capacity,foodOnly=false,centreDrinks=false,ready=nu
   }
   for (const [kind, parts] of Object.entries(models)) {
     batches[kind] = parts.map(([geometry,color])=>{
-      const mesh = new THREE.InstancedMesh(geometry,new THREE.MeshStandardMaterial({color,vertexColors:!!geometry.attributes.color,roughness:kind==='lacquer'?.21:.64}),capacity);
+      const mesh = new THREE.InstancedMesh(geometry,new THREE.MeshStandardMaterial({color,vertexColors:!!geometry.attributes.color,roughness:kind==='lacquer'?.21:.64,...geometry.userData.finish}),capacity);
       mesh.count = 0; mesh.visible = false; mesh.name = kind; mesh.castShadow = true; mesh.frustumCulled = false;
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); group.add(mesh);
       return mesh;
@@ -144,7 +144,7 @@ export function carriedItems(capacity,foodOnly=false,centreDrinks=false,ready=nu
       const parts=key==='monitors'?headphones():key.startsWith('pizza')?pizzaPieces(key):prepTool(key);
       if(!parts)return false;
       batches[key]=parts.map(([geometry,color])=>{
-        const mesh=new THREE.InstancedMesh(geometry,new THREE.MeshStandardMaterial({color,vertexColors:!!geometry.attributes.color,roughness:.46}),capacity);
+        const mesh=new THREE.InstancedMesh(geometry,new THREE.MeshStandardMaterial({color,vertexColors:!!geometry.attributes.color,roughness:.46,...geometry.userData.finish}),capacity);
         mesh.name=key;mesh.count=0;mesh.visible=false;mesh.layers.mask=group.layers.mask;mesh.frustumCulled=false;
         group.add(mesh);return mesh;
       });
