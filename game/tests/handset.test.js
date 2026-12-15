@@ -4,7 +4,7 @@ import {Matrix4} from '../dist/vendor/three.module.min.js';
 import {fitStreetPhone} from '../dist/street-phone.js';
 import {scrollPage} from '../dist/handset-scroll.js';
 import {messages} from '../dist/handset-text.js';
-import {qmul,qinv} from '../dist/body.js';
+import {qmul,qinv,qrot} from '../dist/body.js';
 import {limbFit} from '../dist/limb-fit.js';
 import {seatSupport,previewSeats} from '../dist/seating.js';
 import {seatedRest} from '../dist/seated-rest.js';
@@ -121,6 +121,28 @@ test('on short and tall seats the skinned index pad follows both directions of s
         touches++;
       }
       assert.ok(touches>=12);
+    }
+  }
+});
+
+test('the reader meets a visitor’s eye across a table and the tilted phone stays above its edge',()=>{
+  for(const [id,k,clip] of [[1,1,'seatChair'],[7019,.91,'seatStool'],[23064,1.09,'seatBooth']]){
+    const seat=previewSeats[clip],support=seatSupport(seat,k,true);
+    const probe=handProbe(clip,support)(id),matrix=new Matrix4().makeScale(k,k,k);
+    for(const yaw of [-1.02,-.51,0,.55,1.02])for(const pitch of [-.38,-.27,.19]){
+      const t=2.44,glance={yaw,pitch,head:1,eyes:1};
+      const cue={mode:'scroll',rhythm:.63,seed:.422,time:t,seated:true,lift:1,typing:1,glance};
+      probe(t,matrix,(rig,pose)=>{
+        const phone=fitStreetPhone(rig,pose,cue,k);
+        const j=rig.index.get('Head'),h=limbFit(rig,pose).frame(j);
+        const f=qrot(qmul(h.q,qinv(rig.bind[j].q)),[0,0,1]);
+        assert.ok(Math.abs(Math.atan2(f[0],f[2])+phone.eyes.eyeYaw-yaw)<.002);
+        assert.ok(Math.abs(Math.asin(-f[1])-phone.eyes.eyePitch-pitch)<.002);
+        assert.ok(Math.abs(phone.eyes.eyeYaw)<.38 && Math.abs(phone.eyes.eyePitch)<.33);
+        assert.ok(phone.position.y*k>.43);
+      },(name,{y,z})=>{
+        if(z>=.309)assert.ok(y>.29 || y<.214,[name,y,z]);
+      });
     }
   }
 });

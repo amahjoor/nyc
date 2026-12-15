@@ -12,6 +12,7 @@ import {fitCheckout} from './checkout-motion.js';
 import {fitPress} from './press-motion.js';
 import {monitorFit} from './headphones.js';
 import {danceStep,mixRecords} from './music-motion.js';
+import {createReaderAttention} from './reader-attention.js';
 import {createPhoneChecks,fitStreetPhone} from './street-phone.js';
 import {checkFit} from './fitting-motion.js';
 import {fitTrial} from './trial-motion.js';
@@ -306,6 +307,7 @@ const READY_WITHIN=45;
 const NEAR=22;
 export function createFigures({motion, grow, capacity=320, scene=null, layer=0, layers=[layer], castOnly=false, speechPose, speechPartner, dropCup, tableSound}={}) {
   const cups=streetCups(dropCup);
+  const readers=createReaderAttention();
   const expressions=createExpressions(),glances=createGlances(),conversation=createConversation(),phoneCheck=createPhoneChecks();
   const {rows} = sheetRows(motion), {compact,kept} = streetBones(motion.bones);
   // Live rows fit falls, workers in contact with a fixture and the brief
@@ -558,6 +560,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
       umbrellas?.begin();bags.begin();
       const currentRoom=player?roomLightAt(player.x,player.y||0,player.z):-1;
       glances.begin(dt,player,currentRoom);
+      readers.begin(player,currentRoom);
       expressions.begin(dt);
       conversation.begin(dt,player,currentRoom);
       submitted.clear();fallCount=used=0;props.begin();ready.length=0;
@@ -730,7 +733,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
         !eating && !paying && !hurt && cover<0 && !hands && !soccerGrip &&
         seatedRest(actor,dailyTime,distance,check,social);
       if(rest)support.rest=rest;
-      let hatOffset=null,sip=0,drink=null,gripPose=null,bite=null,lightXZ=0,lightY=0;
+      let deviceGaze=null,hatOffset=null,sip=0,drink=null,gripPose=null,bite=null,lightXZ=0,lightY=0;
       if((ride || reaction?.fall || reaction?.brace || working || trial || fitting || playing || repair || arranging || keying || pressing || browsing || shelf || examine || exchanging || cutting || customer || seatedTask || eating || paying || delivery || notes || receipt || wine || manicure || soccerGrip || hands) && entry.rig && fallCount<capacity){
         const base=motion.sample(reaction?.fall?reaction.clip:reaction?.brace || working && prep.stage!=='carry' || trial || browsing || shelf || examine || exchanging || cutting || delivery || (wine || receipt) && !job.point?'idle':clip,reaction?.fall?reaction.time:time,fallSample);
         if(working && prep.stage==='carry' && from && fade>0){
@@ -908,8 +911,10 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
         if(free)gesture(entry.rig,pose,social,!!vessel,(1-sip)*(1-(fade||0)));
         if(passing)makeRoom(entry.rig,pose,passing,Boolean(vessel||check));
         if(clutch)fitWound(entry.rig,pose,clutch,{time:dailyTime,seed:member});
+        if(check?.seated)readers.notice(actor,check,x,y,z,heading,height||entry.height,room);
         const phone=check && fitStreetPhone(entry.rig,pose,check,scale);
         if(phone){
+          deviceGaze=phone.eyes;
           // Keep the crowd within the vertex attribute limit. The two
           // spare dye components hold the screen centre to a millimetre
           // and its brightness. Decode in human-light before instancing.
@@ -961,8 +966,8 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
       let attention=0,gaze=null;
       if(actor && entry.rig && distance<13 && !typing && !ride && !trial && !fitting && !bite && !customer && !working && !notes && !cutting && !reaction && !soccerGrip && !hands && (!hurrying || actor.eyesOn)){
         let aim=glances.pose(actor,member,clip,x,y,z,heading,height||entry.height,room,social,rest);
-        gaze=aim;
-        attention=aim?.attention||0;
+        gaze=deviceGaze||aim;
+        attention=gaze?.attention||0;
         const focus=check?.lift||sip;
         if(aim && focus>0)aim={yaw:aim.yaw*(1-focus),pitch:aim.pitch*(1-focus)};
         if(aim){
@@ -978,7 +983,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
       if(to.speech){
         const effort=clip==='sprint'?1:clip==='jog'?.57:0;
         const atWork=working||typing||notes||paying||seatedTask||cutting||bite||manicure;
-        const focus=Math.min(1,check?.lift||sip||(atWork ? .54 : 0));
+        const focus=Math.min(1,check?.lift||sip||(atWork ? .54 : 0))*(1-(check?.glance?.eyes||0));
         // Fright and pain show in the face as a blow does.
         const shaken=!!(reaction||actor?.escape||hurt||actor?.fear?.stage==='act'&&actor.fear.level>=.5);
         const expression=actor && expressions.pose(actor,member,gaze,social,words,focus,shaken,effort);

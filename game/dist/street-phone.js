@@ -8,7 +8,7 @@ import {typeReply} from './handset-text.js';
 import {sheetSeats} from './seating.js';
 import {restOnLap} from './seated-rest.js';
 import {seatedCheck} from './seated-phone.js';
-import {handsetGrip} from './hand-poses.js';
+import {handsetGrip,fingerPose} from './hand-poses.js';
 
 const X=[1,0,0],Y=[0,1,0],Z=[0,0,1];
 const ease=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
@@ -85,8 +85,9 @@ function swipe(time,seed){
 export function fitStreetPhone(rig,pose,cue,scale=1){
   const {time,seed,lift,film=0,call=0,seated,pocket=1}=cue;
   const chain=limbFit(rig,pose),frame=name=>chain.frame(rig.index.get(name));
-  const touch=cue.mode==='text'?typeReply(time,cue.thread):
-    cue.mode==='scroll'?scrollPage(time,cue.rhythm??seed):swipe(time,seed);
+  const action=cue.screenTime??time,glance=cue.glance,up=glance?.head||0;
+  const touch=cue.mode==='text'?typeReply(action,cue.thread):
+    cue.mode==='scroll'?scrollPage(action,cue.rhythm??seed):swipe(time,seed);
   const typing=cue.typing*(1-(touch.withdraw||0));
   const rhythm=time*2.33+seed*8,breath=Math.sin(rhythm),sway=Math.sin(rhythm*.77);
   const s=rig.height/1.76;
@@ -97,7 +98,7 @@ export function fitStreetPhone(rig,pose,cue,scale=1){
   const down=seated?qmul(qaxis(Y,-.31),qaxis(X,1.17)):qmul(qaxis(Y,-1.116),qaxis(X,2.64));
   // Held up between the face and what it is pointed at, upright, to film with.
   // `tilt` is how far its top leans away from them: a quarter of the way to flat to read, nearly none to film.
-  const tilt=(.441+.145*seed+.036*breath+.027*typing*touch.contact)*(1-film)+(.14+.04*breath)*film;
+  const tilt=(.441+.157*up+.145*seed+.036*breath+.027*typing*touch.contact)*(1-film)+(.14+.04*breath)*film;
   const reading=qmul(qaxis(Y,.087*sway+.09),qmul(qaxis(X,tilt),qaxis(Z,-.056+.043*breath)));
   // At the ear to talk into: along the cheek with its face to the head, the top back by the ear and the bottom
   // forward by the mouth.
@@ -110,11 +111,11 @@ export function fitStreetPhone(rig,pose,cue,scale=1){
   // Shorter guests at the same counter need to hold the handset a
   // little higher to keep the heel of the palm clear of the rim.
   if(seated){
-    high.y=Math.max(high.y,(.432/scale-shoulders.y)/s);
+    high.y=Math.max(high.y-.046*up,(.432/scale-shoulders.y)/s);
     // Make room for both cuffs. This clearance is also needed on the
     // pause between keys, when the tapping hand is closest to the coat.
     const bulk=ease(((rig.armSpace?.front||0)/s-.174)/.048);
-    high.z+=.058+.027*bulk;
+    high.z+=.058+.027*bulk+.009*up;
   }
   const goal=shoulders.clone().addScaledVector(low.lerp(high,lift),s);
   const arc=Math.sin(Math.PI*lift);
@@ -138,12 +139,25 @@ export function fitStreetPhone(rig,pose,cue,scale=1){
   const head=frame('Head'),headBind=rig.bind[rig.index.get('Head')];
   const view=position.clone().sub(head.p);
   const forward=qrot(qmul(head.q,qinv(headBind.q)),Z);
-  const yaw=Math.atan2(view.x,view.z)-Math.atan2(forward[0],forward[2]);
-  const pitch=Math.atan2(-view.y,Math.hypot(view.x,view.z))-Math.asin(-forward[1]);
-  turn(rig,pose,chain,'neck_01',Y,Math.max(-.38,Math.min(.38,yaw))*lift*(1-call));
-  const nod=Math.max(0,Math.min(.765,pitch-.115))*lift*(1-call);
-  turn(rig,pose,chain,'neck_01',X,.39*nod);
-  turn(rig,pose,chain,'Head',X,.61*nod);
+  const facing=Math.atan2(forward[0],forward[2]),dip=Math.asin(-forward[1]);
+  const yaw=Math.atan2(view.x,view.z)-facing;
+  const pitch=Math.atan2(-view.y,Math.hypot(view.x,view.z))-dip;
+  let turnTo=Math.max(-.38,Math.min(.38,yaw)),nod=Math.max(0,Math.min(.765,pitch-.115));
+  let eyes;
+  if(glance){
+    const side=glance.yaw-facing,vertical=glance.pitch-dip;
+    turnTo+=(Math.max(-.859,Math.min(.859,side*.82))-turnTo)*up;
+    nod+=(Math.max(-.41,Math.min(.42,vertical*.75))-nod)*up;
+    eyes={eyeYaw:side-turnTo,eyePitch:nod-vertical,attention:.21*glance.eyes};
+  }
+  turn(rig,pose,chain,'neck_01',Y,turnTo*lift*(1-call));
+  nod*=lift*(1-call);
+  // Nod around the turned face's lateral axis. A world-X tilt would
+  // roll the head at a side table and leave the gaze below the visitor.
+  const face=(facing+turnTo)*up;
+  const across=up?[Math.cos(face),0,-Math.sin(face)]:X;
+  turn(rig,pose,chain,'neck_01',across,.39*nod);
+  turn(rig,pose,chain,'Head',across,.61*nod);
   const contact=typing*touch.contact;
   const offset=[touch.x,touch.y,-.057+(seated?.041:.042)*contact];
   const target=position.clone().addScaledVector(new Vector3(...qrot(q,offset)),1/scale);
@@ -163,9 +177,19 @@ export function fitStreetPhone(rig,pose,cue,scale=1){
     press=qslerp(withdrawing,press,ease((typing-.05)/.89));
     fingerReach=ease(typing/.39);
   }
+  if(up && typing){
+    target.x-=.068*up*s;
+    target.y-=.064*up*s;
+    target.z-=.012*up*s;
+  }
   const open=seated?ease((typing-.32)/.68):0;
   const right=reachHand(rig,pose,chain,'r','point',press,target,
     {amount:fingerReach,pole:seated?new Vector3(-1-open,-1,-1+2.06*open):new Vector3(-.708,-1,-.575)});
+  if(up && typing){
+    for(const [id,q] of fingerPose(rig,'running','r')){
+      pose.q[id]=qslerp(pose.q[id],q,.79*up*typing);
+    }
+  }
   const screen=[.5-touch.x/.0674,.5+touch.y/.144,contact-ease((.84-lift)/.53),touch.panel??touch.travel*typing];
-  return {position,rotation:new Quaternion().fromArray(qmul(q,flip)),screen,right,left};
+  return {position,rotation:new Quaternion().fromArray(qmul(q,flip)),screen,right,left,eyes};
 }

@@ -1327,15 +1327,16 @@ test('bench and lounge hands rest on the seated outfit through long and short he
   }
 });
 
-test('a seated texter keeps the free wrist outside the fitted coat between taps',async()=>{
+test('a seated texter keeps the free wrist outside the fitted coat between taps and on a pause',async()=>{
   for(const id of [16,71,23064,83003]){
     const design=outfit(designOf(id,human));
     await human.ready(design.wear);
     const body=human.build(design,{detail:'near'}),{rig}=body;
     let checked=0;
-    for(const t of [1.868,3.277,4.55]){
+    for(const t of [1.868,3.277,4.55])for(const up of [0,1]){
       const pose=fitPose(motion,rig,motion.sample('seatChair',t),undefined,previewSeats.seatChair);
-      const cue={mode:'text',seated:true,lift:1,typing:1,thread:3,seed:.36,time:t};
+      const glance=up?{head:1,eyes:1,yaw:-.87,pitch:-.25}:null;
+      const cue={mode:'text',seated:true,lift:1,typing:1,thread:3,seed:.36,time:t,glance};
       const phone=fitStreetPhone(rig,pose,cue);
       assert.ok(phone.left.actual.distanceTo(phone.left.goal)<.001);
       const gap=outfitClearance(body,pose,true),chain=limbFit(rig,pose);
@@ -1345,6 +1346,6 @@ test('a seated texter keeps the free wrist outside the fitted coat between taps'
         assert.ok(d>.032,[id,t,bone,d].join(' '));
       }
     }
-    assert.ok(checked>=5);
+    assert.ok(checked>=9);
   }
 });
