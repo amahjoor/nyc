@@ -21,6 +21,7 @@ export function createConversationCamera(camera) {
         const d=Math.hypot(person.x-player.x,person.z-player.z,(person.y??0)-(player.y??0));
         if(!(d<4) || !available(person))continue;
         if(d<reach){nearest=person;reach=d;}
+        if((person.x-player.x)*direction.x+(person.z-player.z)*direction.z<-.24)continue;
         faceOf(person,facePosition);
         face.sub(camera.position);
         const depth=face.dot(direction);
@@ -28,7 +29,8 @@ export function createConversationCamera(camera) {
         // Include the shoulders and a little space above the head. The
         // narrow angular margin works from either side of the player.
         face.addScaledVector(direction,-depth);
-        const dy=face.y-MathUtils.clamp(face.y,-.09,.34);
+        // A seated reader may dip below the centreline of the chase view.
+        const dy=face.y-MathUtils.clamp(face.y,person.sitting?-.28:-.09,.34);
         const miss=Math.hypot(face.x,dy,face.z);
         if(miss>.215+.046*depth)continue;
         const score=miss+.12*d;

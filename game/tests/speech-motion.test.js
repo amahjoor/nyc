@@ -201,3 +201,17 @@ test('the face, handset and cup fit beside the conversation menu on both sides o
     }
   }
 });
+
+test('a reader leaning forward in the chase view stays addressable as pedestrians pass behind',()=>{
+  const camera=new PerspectiveCamera(57,16/9,.15,100);
+  const player={x:0,y:0,z:0};
+  const guest={x:.18,y:0,z:-1.35,sitting:true};
+  const bystander={x:0,y:0,z:.61};
+  const people=[bystander,guest];
+  camera.position.set(0,1.24,4.22);
+  camera.lookAt(0,1.54,-1.35);
+  const view=createConversationCamera(camera);
+  const faces=(a,out)=>out.set(a.x,a.sitting ? .989 : 1.54,a.z);
+  assert.equal(view.speaker(player,people,()=>true,faces),guest);
+  assert.equal(view.speaker(player,people,a=>a===bystander,faces),bystander);
+});
