@@ -84,7 +84,7 @@ export function fitPlayerBite(rig,pose,meal,elapsed,matrix,props){
   const {start,until,duration,setting,utensil,withdraw=0}=meal;
   const t=elapsed-start,left=until-withdraw-elapsed;
   const phase=left<=0?duration:Math.max(0,t)%duration;
-  const weight=utensil?ease((t+withdraw)/withdraw)*ease((left+withdraw)/withdraw):
+  const weight=utensil?Math.min(1,Math.max(0,1+Math.min(t,left)/withdraw)):
     ease(t/.196)*ease(left/.213);
   const task={meal:{...setting,duration,level:1},player:true,time:duration-phase,weight};
   if(utensil){
@@ -108,10 +108,14 @@ export function fitDiner(rig,pose,task,matrix,props){
   const sign=(handle?handle.x>0:plate.x>.084)?1:-1,side=sign===1?'l':'r';
   const yaw=Math.atan2(plate.x,Math.max(.22,plate.z));
   const s=rig.scale;
-  const lean=.056+.159*lift+reach*(.14+.178*ease((plate.z-.47)/.22));
-  turn(rig,pose,chain,'spine_01',X,lean*weight);
+  // A shorter guest needs the shoulder over the edge of the table
+  // before the fingers can close on a flat handle. Let the eyes lead.
+  const taking=pickup?.blend||0,moving=taking && weight<1;
+  const across=taking?Math.min(.44,Math.max(.12,(handle.z-.32)*1.4+.4*(1.67-rig.height))):0;
+  const lean=.056+across*taking+.159*lift+reach*(.14+.178*ease((plate.z-.47)/.22));
+  turn(rig,pose,chain,'spine_01',X,lean*(moving?ease((weight-.39)/.61):weight));
   turn(rig,pose,chain,'spine_02',Y,.52*yaw*(.6+.4*reach)*weight);
-  turn(rig,pose,chain,'neck_01',X,(.138+.061*reach-.126*lift)*weight);
+  turn(rig,pose,chain,'neck_01',X,(.138+.061*reach-.126*lift)*weight+.145*taking*ease(weight*1.7));
   turn(rig,pose,chain,'Head',X,(.041+.024*chew+.035*reach-.112*lift)*weight);
   turn(rig,pose,chain,'Head',Y,yaw*(.38-.26*lift)*weight);
   const lips=lipPosition(rig,chain);
@@ -134,10 +138,20 @@ export function fitDiner(rig,pose,task,matrix,props){
     base.y+=.065*Math.sin(Math.PI*u);
     dir.lerp(local(pickup.tip).sub(handle).normalize(),u).normalize();
   }
+  // Retract the fingers from under the apron, come up on the near
+  // side, then clear the edge. Reverse the same path on release.
+  const acrossTable=moving?ease((weight-.49)/.51):1;
+  if(moving){
+    const raised=ease((weight-.22)/.34);
+    const low=plate.y+(-.229+.263*raised)/scale;
+    base.lerp(new Vector3(.16*sign/scale,low,.164/scale),1-acrossTable);
+    base.y+=.055*Math.sin(Math.PI*acrossTable)/scale;
+    dir.lerp(new Vector3(-.655*sign,-.424,.634),1-acrossTable).normalize();
+  }
   // Solve for the tip, with the utensil aligned to a constant axis in
   // the fingers. Independent wrist and tip targets can drive a handle
   // through the back of the hand as the elbow rotates.
-  const forward=new Vector3(-sign*(.55+.13*lift),.048+.663*lift,.845-.741*lift);
+  const forward=new Vector3(-sign*(.55+.13*lift),.048+.06*taking+.663*lift,.845-.741*lift);
   // Use a shallower grip for the pair so the lower stick clears
   // the palm on its way back through the web of the thumb.
   const sticksAxis=sticks?new Vector3(.523*sign,.611,-1).normalize():undefined;
@@ -146,9 +160,16 @@ export function fitDiner(rig,pose,task,matrix,props){
   const pair=sticks?chopstickGrip(rig,side,gap,scale):null;
   const pinch=new Vector3(...(pair?.offset??pinchOffset(rig,side)));
   const offset=pinch.clone().addScaledVector(shaft,length).toArray();
-  const goal=base.addScaledVector(dir,length);
+  // Before contact the hand can turn around the pinch. Once the
+  // utensil is held, the distant tip must follow the food instead.
+  const guide=moving?length*ease((weight-.76)/.24):length;
+  const goal=base.addScaledVector(dir,guide);
+  const pole=new Vector3(sign*(.764+.241*lift),-.83,-.373+.36*lift);
+  if(moving)pole.lerp(new Vector3(sign*.47,-1.15,-.79),1-acrossTable);
   reachHand(rig,pose,chain,side,'pinch',q,goal,{
-    offset,rotations:pair?.rotations,amount:weight,bendLimit:.549+.186*(pickup?.blend||0),pole:new Vector3(sign*(.764+.241*lift),-.83,-.373+.36*lift)
+    offset:moving?pinch.clone().addScaledVector(shaft,guide).toArray():offset,
+    rotations:pair?.rotations,amount:moving?ease(weight/.39):weight,
+    bendLimit:.549+.4*taking+.27*(1-acrossTable),pole
   });
   const hand=chain.frame(rig.index.get('hand_'+side));
   const grip=hand.p.clone().add(new Vector3(...qrot(hand.q,pinch.toArray())));
@@ -163,7 +184,7 @@ export function fitDiner(rig,pose,task,matrix,props){
   }
   if(task.player){
     if(pickup?weight===1:weight>.66)cutlery(props,meal,grip,tip,0,beat,pair);
-  }else{
+  }else if(!pickup || weight===1){
     const heading=Math.atan2(matrix.elements[8],matrix.elements[10]);
     cutlery(props,meal,grip.clone().applyMatrix4(matrix),tip.clone().applyMatrix4(matrix),heading,beat,pair);
   }

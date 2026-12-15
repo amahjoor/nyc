@@ -532,3 +532,37 @@ test('handled drinks clear the table and turn with the forearm in either hand',(
     }
   }
 });
+
+test('the skinned fingers clear the table edge on the way from the lap to either handle',()=>{
+  const build=handProbe();
+  for(const [id,scale] of [[0,.91],[14,1],[7,1.09],[83003,1]]){
+    const sample=build(id),matrix=new Matrix4().makeScale(scale,scale,scale);
+    for(const side of ['r','l'])for(const sticks of [false,true]){
+      const sign=side==='l'?1:-1;
+      const grip=sticks?new Vector3(.052*sign,.391,.461):new Vector3(.154*sign,.302,.461);
+      const tip=sticks?new Vector3(-.094*sign,.391,.484):new Vector3(.154*sign,.309,.58);
+      const meal={x:0,y:.358,z:.493,style:'noodles',level:0,duration:1,utensil:sticks?'sticks':'fork'};
+      let prev;
+      for(let i=0;i<=40;i++){
+        const task={meal,time:.5,pickup:{grip,tip,blend:1},weight:i/40};
+        const mid=new Vector3();
+        let nearest=Infinity,count=0;
+        const props=[];
+        sample(i*.02,matrix,(rig,pose)=>{
+          fitDiner(rig,pose,task,matrix,{add:id=>props.push(id)});
+        },(name,p)=>{
+          if(!name.endsWith('_'+side))return;
+          nearest=Math.min(nearest,p.distanceTo(grip));
+          mid.add(p);count++;
+          if(p.y>.235 && p.y<.293 && Math.abs(p.x)<.35)
+            assert.ok(p.z<.275,'fingers through the table edge at frame '+i);
+        });
+        mid.multiplyScalar(1/count);
+        if(prev)assert.ok(prev.distanceTo(mid)<.063,'wrist jumped');
+        prev=mid;
+        if(i===40)assert.ok(nearest<.011,'missed handle by '+nearest);
+        assert.equal(props.length,i===40?(sticks?2:1):0);
+      }
+    }
+  }
+});
