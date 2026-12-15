@@ -111,3 +111,25 @@ test('only visible roof hardware draws for the main camera without cutting shado
   parent.visible=true;check(camera,4);
   batch.dispose();models.look(camera);models.dispose();
 });
+
+test('coarse shadows keep the roof and barrel while a close view retains the ladder and bands',()=>{
+  const models=createRoofTankModels(),parent=new Group();
+  const tank={x:2,z:2,radius:2,base:14,height:5,roof:12};
+  const batch=models.batch(parent,[{elevation:1,tanks:[tank]}]);
+  const [barrel]=parent.children,g=barrel.geometry,p=g.attributes.position;
+  const cast=metresPerTexel=>{
+    barrel.onBeforeShadow(null,null,null,{userData:{metresPerTexel}});
+    const n=Math.min(p.count,g.drawRange.count);
+    assert.equal(n%3,0);
+    assert.ok(p.array.subarray(1,n*3).some((v,i)=>i%3===0 && v>.999));
+    assert.ok(p.array.subarray(1,n*3).some((v,i)=>i%3===0 && Math.abs(v)<1e-6));
+    barrel.onAfterShadow();
+    assert.equal(g.drawRange.count,Infinity);
+    return n;
+  };
+  const full=cast(.02),rungs=cast(.047),hull=cast(.19);
+  assert.equal(p.count,full);
+  assert.ok(hull<rungs && rungs<full);
+  assert.equal(cast(.02),full);
+  batch.dispose();models.dispose();
+});

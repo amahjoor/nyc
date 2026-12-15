@@ -87,6 +87,7 @@ function tankGeometry(stand) {
     add(geometry.translate(center.x,center.y,center.z),tint);
   }
   const iron = 0x474446;
+  let hull,ladder;
   if (stand) {
     const corners = [[-.66,-.66],[.66,-.66],[.66,.66],[-.66,.66]];
     for (let i = 0; i < 4; i++) {
@@ -98,15 +99,18 @@ function tankGeometry(stand) {
     }
   } else {
     add(new THREE.CylinderGeometry(1,1,.84,48).translate(0,.42,0),0x88705a,true);
-    for (const y of [.05,.16,.30,.47,.67,.82])
-      add(new THREE.CylinderGeometry(1.012,1.012,.012,32,1,true).translate(0,y,0),iron);
     add(new THREE.ConeGeometry(1.085,.17,24).translate(0,.915,0),0x666963);
     add(new THREE.CylinderGeometry(1.084,1.084,.014,24,1,true).translate(0,.83,0),0x575951);
+    hull=points.length/3;
     // A service ladder rises from the frame to the lip of the conical lid.
     for (const x of [-.125,.125]) beam([x,0,1.065],[x,.89,1.065],.025,iron);
     for (let i = 1; i <= 10; i++) beam([-.125,i*.081,1.065],[.125,i*.081,1.065],.018,iron);
+    ladder=points.length/3;
+    for (const y of [.05,.16,.30,.47,.67,.82])
+      add(new THREE.CylinderGeometry(1.012,1.012,.012,32,1,true).translate(0,y,0),iron);
   }
   const geometry = new THREE.BufferGeometry();
+  if(!stand)geometry.userData.casters={hull,ladder};
   for (const [name,array] of [['position',points],['normal',normals],['color',colors]])
     geometry.setAttribute(name,new THREE.Float32BufferAttribute(array,3));
   geometry.setAttribute('aTimber',new THREE.Uint8BufferAttribute(timber,1));
@@ -164,6 +168,18 @@ export function createRoofTankModels() {
         return mesh;
       };
       const barrels = make(vessel,'Surveyed rooftop water tanks'), stands = make(frame,'Water tank frames');
+      // The solid barrel and roof already cast beneath the retaining
+      // bands. Keep the bands until their protrusion fits in one shadow
+      // texel and the ladder until its rungs are smaller than that.
+      const {hull,ladder}=vessel.userData.casters;
+      let radius=0;
+      for(const {tank} of sites)radius=Math.max(radius,tank.radius);
+      barrels.onBeforeShadow=(_renderer,_scene,_camera,light)=>{
+        const texel=light.userData.metresPerTexel;
+        if(texel>=.065*radius)vessel.setDrawRange(0,hull);
+        else if(texel>=.012*radius)vessel.setDrawRange(0,ladder);
+      };
+      barrels.onAfterShadow=()=>vessel.setDrawRange(0,Infinity);
       const bounds=sites.map(()=>new THREE.Sphere());
       let view=null,shown=0,count=0;
       // The bounding sphere of the complete batch is valid for both
