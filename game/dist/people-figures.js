@@ -44,7 +44,7 @@ import { carryPose,fitPose,walkClip,sitDown } from './body-motion.js';
 import { qslerp } from './body.js';
 import { streetStance } from './street-stance.js';
 import { carriedItems } from './carried-items.js';
-import { servingReady } from './serving-models.js';
+import { servingReady, dishRadius } from './serving-models.js';
 import { createUmbrellas, rainCover } from './umbrella.js';
 import { streetBags } from './street-bags.js';
 import { picture, releasePicture, refinePicture, CLOTH_DYE } from './human-mesh.js';
@@ -803,7 +803,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
           carry=null;
         }
         else if(delivery){
-          const served=fitDelivery(entry.rig,pose,job,matrix);
+          const served=fitDelivery(entry.rig,pose,job,matrix,dishRadius(carry));
           props.add(carry,served.point,served.heading);
           counterShade(room,served.point,.144);
           carry=null;

@@ -156,7 +156,7 @@ export function fitDiner(rig,pose,task,matrix,props){
 // As a plate touches down, draw the fingers out along the near lip.
 // The last fraction glides along the table when a diner is seated on
 // the far side. It ends exactly at the room renderer’s plate anchor.
-export function fitDelivery(rig,pose,task,matrix){
+export function fitDelivery(rig,pose,task,matrix,radius=.112){
   const {delivery}=task;
   const left=Math.max(0,Math.min(1,task.time/delivery.duration));
   const p=delivery.collect?left:1-left;
@@ -175,18 +175,37 @@ export function fitDelivery(rig,pose,task,matrix){
   const bend=(.27+.237*ease((goal.z-.49)/.38))*set*(1-.705*withdraw);
   turn(rig,pose,chain,'spine_01',X,bend);
   turn(rig,pose,chain,'neck_01',X,.164*set-.081*withdraw);
+  // Keep the palm level until the last fingers reach the rim. Tipping
+  // the wrist earlier drives the heel of the hand through the porcelain.
+  const depth=offset[1]*1.38;
+  const slide=ease((p-.207)/.458),open=ease((p-.438)/.226);
+  const yaw=-.56*ease(p/.517),dip=.41*open;
+  const rim=Math.max(.064,Math.min(.176,radius));
+  const reach=((rim-.007)/scale+depth)*slide+.093*withdraw/scale;
   const guide=centre.clone();
-  guide.x+=(.057*set+.066*withdraw)/scale;
-  guide.z-=(.092*set+.162*withdraw)/scale;
-  guide.y+=(.036*lower+.103*withdraw)/scale;
-  const q=qslerp(palm.q,wrist([0,.976,.211],[-.36,-.153,.841]),set);
-  const contact=reachHand(rig,pose,chain,'l','support',q,guide,{
-    offset,pole:new Vector3(.92,-.77,-.463),bendLimit:.602
-  });
-  // Keep the dish on the palm on the way down. Once supported by the
-  // table, let the hand follow the rim as far as the arm will reach.
-  const adjustment=contact.actual.clone().sub(guide).multiplyScalar(1-lower);
-  centre.add(adjustment);
+  guide.x-=Math.sin(yaw)*reach;
+  guide.z-=Math.cos(yaw)*reach;
+  guide.y+=Math.sin(dip)*depth+offset[0]*.898*ease((p-.579)/.116)+.109*withdraw/scale;
+  const q=qmul(qaxis(Y,yaw),qmul(qaxis(X,dip),palm.q));
+  // Taller servers flex at the knees as they come level with a low
+  // tabletop. Keep both soles planted where the walking clip left them.
+  const dipBody=Math.min(.153,Math.max(0,rig.height*.436-goal.y))*ease((p-.372)/.284)*(1-.75*withdraw);
+  if(dipBody>0){
+    const root=chain.frame(rig.bones[rig.index.get('pelvis')].parent);
+    const shift=qrot(qinv(root.q),[0,-dipBody,0]);
+    for(let k=0;k<3;k++)pose.pelvis[k]+=shift[k];
+    for(const side of ['l','r']){
+      const foot=rig.index.get('foot_'+side),ankle=chain.frame(foot);
+      ankle.p.y+=dipBody;
+      chain.solve(rig.index.get('thigh_'+side),rig.index.get('calf_'+side),foot,
+        ankle.p,ankle.q,new Vector3(side==='l'?.213:-.213,0,1));
+    }
+  }
+  const pole=chain.frame(rig.index.get('lowerarm_l')).p.sub(chain.frame(rig.index.get('upperarm_l')).p);
+  pole.normalize().lerp(new Vector3(.467,-1.1,-.54),ease(p/.237));
+  const contact=reachHand(rig,pose,chain,'l','platter',q,guide,{offset,pole});
+  // Any overreach is taken up before the plate slides to its table mark.
+  centre.addScaledVector(contact.actual.clone().sub(guide),1-lower);
   return {point:centre.applyMatrix4(matrix),heading,contact};
 }
 
