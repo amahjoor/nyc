@@ -289,6 +289,29 @@ export class Graphics {
     finally{if(target)renderer.setRenderTarget(previous);}
   }
 
+  // A close character has distinct skin, fabric, hair and accessory
+  // programs. Link one piece per street frame with the real shadows and
+  // environment. Keep its materials alive so a departing actor never
+  // drops the last reference to the program just before the next arrival.
+  prepareStreetOutfit(body) {
+    this.outfit?.body.dispose();
+    const pieces=[];
+    body.mesh.traverse(part=>{if(part.material)pieces.push(part);});
+    this.outfit={body,pieces};
+  }
+
+  _preparePiece() {
+    const pieces=this.outfit?.pieces;
+    if(!pieces?.length || this.overview || !this.localShadows || this.indoors || this.subwayInterior ||
+        this.underwater || (this.accelerated && !this.post?.targets?.scene))return;
+    try{this.prepareLayer(pieces.pop());}
+    catch(error){
+      // Optional warm-up must never stop a game on a limited driver.
+      pieces.length=0;
+      console.warn('Could not prepare the street wardrobe',error);
+    }
+  }
+
   render() {
     const { renderer, scene, camera } = this;
     const outside=!this.overview && !this.indoors && !this.subwayInterior && !this.underwater;
@@ -323,9 +346,12 @@ export class Graphics {
       occlusion:this.overview?0:1-.322*(this.indoorDepth||0),
       sunDirection: state.keyIsMoon ? null : this._sunDirection, shafts: this.subwayInterior || this.overview || state.rain ? 0 : .5 * lowSun,
     });
+    this._preparePiece();
   }
 
   dispose() {
+    this.outfit?.body.dispose();
+    this.outfit=null;
     this.rain?.dispose();
     this.post?.dispose(); this.sky.dispose();this.reflections?.dispose();
     for (const light of this.cascades) { light.shadow.map?.dispose(); this.scene.remove(light, light.target); }

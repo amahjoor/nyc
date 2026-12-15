@@ -48,6 +48,39 @@ test('weather changes the sky and pavement together, with no indoor or paused fa
   assert.equal(scene.getObjectByName('Rain'),undefined);
 });
 
+test('street wardrobe links one piece per street frame, including rigid accessories',()=>{
+  const {graphics:g,renderer}=setup(),target={};
+  const mesh=new THREE.Group(),head=new THREE.Bone();
+  const part=()=>new THREE.Mesh(new THREE.BoxGeometry(),new THREE.MeshBasicMaterial());
+  const coat=part(),cap=part();
+  head.add(cap);mesh.add(head,coat);
+  const linked=[];
+  let disposed=0;
+  const body={mesh,dispose(){disposed++;for(const p of [coat,cap]){p.geometry.dispose();p.material.dispose();}}};
+  let current=null;
+  Object.assign(renderer,{getRenderTarget:()=>current,setRenderTarget:value=>current=value,
+    compile(o){assert.equal(current,target);linked.push(o);}});
+  g.accelerated=true;
+  g.prepareStreetOutfit(body);
+  g.localShadows=true;
+  g._preparePiece();
+  g.post={targets:{scene:target},dispose(){}};
+  for(const key of ['indoors','overview','subwayInterior','underwater']){
+    g[key]=true;g._preparePiece();g[key]=false;
+  }
+  assert.equal(linked.length,0);
+  g._preparePiece();
+  assert.deepEqual(linked,[coat]);
+  assert.equal(current,null);
+  g._preparePiece();g._preparePiece();
+  assert.deepEqual(linked,[coat,cap]);
+  assert.equal(mesh.parent,null,'the preview never enters the scene');
+  assert.equal(disposed,0);
+  g.dispose();
+  assert.equal(disposed,1);
+});
+
+
 test('preparing an approaching layer uses the game pass and restores the current render target',()=>{
   const {graphics:g,scene,camera,renderer}=setup();
   const root=new THREE.Group(),mat=new THREE.MeshBasicMaterial(),old={},hdr={};

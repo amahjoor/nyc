@@ -92,7 +92,7 @@ import { writeMovements } from './body-moves.js';
 import { streetSight } from './street-sight.js';
 import { createFigures } from './people-figures.js';
 import { createConversationCamera } from './conversation-camera.js';
-import { castWalkStyle, patrolAppearance } from './human-cast.js';
+import { castWalkStyle, patrolAppearance, OFFICERS } from './human-cast.js';
 import { carriedItems,createFoodHand,createContainerTosses } from './carried-items.js';
 import {fitPlayerBite} from './dining-motion.js';
 import {fitPlayerReading} from './reading-motion.js';
@@ -2942,6 +2942,15 @@ function aimHeldGun(body,gun,target,turnLimit){
   }
   reachWithHand(body,'l',gripOffset,target);
 }
+async function loadUniform(member,preview=false){
+  if(uniformBuilds.has(member))return;
+  uniformBuilds.set(member,'loading');
+  let built;
+  try{built=await bodyShop.member(member,'near');}
+  catch{uniformBuilds.delete(member);return;}
+  uniformBuilds.set(member,built);
+  if(preview)gfx.prepareStreetOutfit(createHumanMesh(built,built.look));
+}
 function drawOfficers(dt,p,extras){
   const officers=sim.police.officers.concat(sim.police.downOfficers);
   for(const [id,model] of officerModels){
@@ -2953,11 +2962,7 @@ function drawOfficers(dt,p,extras){
   for(const officer of officers){
     const look=officer.look ??= patrolAppearance(officer.carId,officer.uniform,officer.unit), member=look.member, r=officer.reaction;
     let model=officerModels.get(officer.id), built=uniformBuilds.get(member);
-    if(!model && !built && bodyShop){
-      uniformBuilds.set(member,'loading');
-      bodyShop.member(member,'near').then(result=>uniformBuilds.set(member,result))
-        .catch(()=>uniformBuilds.delete(member));
-    }
+    if(!model && !built && bodyShop)loadUniform(member);
     if(!model && built && built!=='loading'){
       const body=createHumanMesh(built,built.look);
       body.mesh.traverse(part=>part.layers.enable(ROOM_LAYER));scene.add(body.mesh);
@@ -5256,6 +5261,10 @@ async function boot() {
   afterCityUp.then(()=>Promise.all([loadData('motion.json'),fetch('./motion.bin').then(response=>{if(!response.ok)throw new Error('motion');return response.arrayBuffer();})])).then(([meta,buffer])=>{
     moves=writeMovements(createMotion(meta,new Int16Array(buffer)));
     animator=createAnimator(moves);bodyShop=createHumanShop(meta,{moves});dressPlayer();
+    // This costume also includes swaying hair and a rigid cap. All
+    // uniforms share the same fabric shaders regardless of their print.
+    if(gfx.accelerated && renderer.compile && bodyShop.threaded())
+      loadUniform(OFFICERS[1],true).catch(error=>console.warn('Wardrobe preview unavailable',error));
     if(typeof Worker!=='undefined' || typeof OffscreenCanvas!=='undefined'){
       figures=createFigures({motion:moves,grow:bodyShop,scene,capacity:400,layers:[ROOM_LAYER,SUBWAY_LAYER],castOnly:true,
         dropCup:release=>looseContainers().dropCup(release),
