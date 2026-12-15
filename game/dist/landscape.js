@@ -3,6 +3,7 @@ import { mercatorCoefficients, atlasProjectionGLSL } from './imagery-projection.
 import { airports } from './airport-data.js';
 import { createLeafMaterial } from './foliage.js';
 import { STILL_WATER_GLSL } from './water.js';
+import { prepareLakes } from './lake-prep.js';
 import { buildTerrainChunks } from './terrain-chunks.js';
 import { PARK_GROUND_PARS_GLSL, PARK_GROUND_GLSL, createParkGroundUniforms, bindParkGround, bindGroundGrain } from './park-ground.js';
 
@@ -39,6 +40,10 @@ export function prepareTerrain(data, { base = null, blendMargin = 20 } = {}) {
 }
 
 export function sampleTerrain(terrain, x, z) {
+  return sampleGrid(terrain,x,z,false);
+}
+
+function sampleGrid(terrain,x,z,elevationOnly){
   if (!terrain || !finite(x) || !finite(z)) return null;
   const frame = terrain.frame;
   if (frame) { const dx = x - frame.x, dz = z - frame.z;x = dx * frame.cos + dz * frame.sin;z = dz * frame.cos - dx * frame.sin; }
@@ -54,6 +59,7 @@ export function sampleTerrain(terrain, x, z) {
   const first = u + v <= 1, U = first ? u : 1 - u, V = first ? v : 1 - v;
   const [h0, hx, hz] = values;
   const elevation = h0 + (hx - h0) * U + (hz - h0) * V;
+  if(elevationOnly)return elevation;
   const sign = first ? 1 : -1;let nx = -(hx - h0) / terrain.dx * sign, nz = -(hz - h0) / terrain.dz * sign;
   if (frame) { const turned = nx * frame.cos - nz * frame.sin;nz = nx * frame.sin + nz * frame.cos;nx = turned; }
   const length = Math.hypot(nx, 1, nz), measured = indices.map(i => terrain.heights[i]);
@@ -207,6 +213,10 @@ export function partitionWater(water,heightAt,cellSize=4000){
     if(positions.length)tiles.push(geometryFrom(positions,sourceIds));
   }
   return {features,tiles};
+}
+
+export function surveyLakes(water,terrain){
+  return partitionWater(water,(x,z)=>sampleGrid(terrain,x,z,true));
 }
 
 function boundaryDistance(point, rings) {
@@ -607,7 +617,12 @@ export class Landscape {
             const features = await this._json(this.index.baseFeaturesUrl, controller.signal);
             if (this.disposed || controller.signal.aborted) return null;
             if (features?.version !== 1 || !Array.isArray(features.water)) throw new Error('Invalid measured NYC water coverage.');
-            this._features(this.base, features);this.baseWaterReady = true;this.errors.delete('base-features');this.onChange();
+            const lakes=features.water.length>=64 && typeof Worker!=='undefined'
+              ? await prepareLakes(features.water,this.base.terrain,controller.signal) : null;
+            if(this.disposed || controller.signal.aborted)return null;
+            this._features(this.base,features,lakes);
+            this._coverage();
+            this.baseWaterReady = true;this.errors.delete('base-features');this.onChange();
           }
           catch (error) { if (!this.disposed) this.errors.set('base-features', { error: error.message, retryAt: Infinity }); }
         }
@@ -637,9 +652,9 @@ export class Landscape {
     this._features(entry, features);return entry;
   }
 
-  _features(entry, features) {
+  _features(entry, features, lakes=null) {
     const water = Array.isArray(features?.water) ? features.water : [], canopies = Array.isArray(features?.canopies) ? features.canopies : [];
-    const {features:shorelines,tiles}=partitionWater(water,(x,z)=>sampleTerrain(entry.terrain,x,z)?.elevation);
+    const {features:shorelines,tiles}=lakes??surveyLakes(water,entry.terrain);
     entry.waterFeatures = shorelines;
     entry.allWaterFeatures = entry.waterFeatures;
     entry.waterById = new Map(entry.waterFeatures.map(feature => [feature.id, feature]));entry.waterSpatial = new Map();

@@ -8,8 +8,8 @@ export function packMesh(geometry,transfer){
     transfer.add(a.array.buffer);
     attributes[key]={array:a.array,size:a.itemSize,unit:a.normalized};
   }
-  const index=geometry.index.array;
-  transfer.add(index.buffer);
+  const index=geometry.index?.array??null;
+  if(index)transfer.add(index.buffer);
   if(!geometry.boundingSphere)geometry.computeBoundingSphere();
   const {center,radius}=geometry.boundingSphere;
   return {attributes,index,center:center.toArray(),radius};
@@ -19,7 +19,7 @@ export function unpackMesh({attributes,index,center,radius}){
   const geometry=new BufferGeometry();
   for(const [key,a] of Object.entries(attributes))
     geometry.setAttribute(key,new BufferAttribute(a.array,a.size,a.unit));
-  geometry.setIndex(new BufferAttribute(index,1));
+  if(index)geometry.setIndex(new BufferAttribute(index,1));
   geometry.boundingSphere=new Sphere(new Vector3(...center),radius);
   return geometry;
 }

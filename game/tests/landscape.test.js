@@ -3,7 +3,8 @@ import { createParkGroundMaterial } from '../dist/park-ground.js';
 import { StreetObjects } from '../dist/street-objects.js';
 import assert from 'node:assert/strict';
 import * as THREE from '../dist/vendor/three.module.min.js';
-import { prepareTerrain, sampleTerrain, buildTerrainGeometry, partitionTerrain, partitionWater, buildWaterGeometry, buildCanopyGeometry, waterContact, reviewedWaterFeatures, Landscape } from '../dist/landscape.js';
+import { prepareLakes,packLakes } from '../dist/lake-prep.js';
+import { surveyLakes, prepareTerrain, sampleTerrain, buildTerrainGeometry, partitionTerrain, partitionWater, buildWaterGeometry, buildCanopyGeometry, waterContact, reviewedWaterFeatures, Landscape } from '../dist/landscape.js';
 
 const bounds = (minX = 0, maxX = 10, minZ = 0, maxZ = 10) => ({ minX, maxX, minZ, maxZ });
 const grid = (overrides = {}) => ({ version: 1, bounds: bounds(), width: 2, height: 2, heights: [0, 10, 20, 30], units: 'meters', verticalDatum: 'NAVD88', sourceId: 'official-dem', ...overrides });
@@ -412,6 +413,59 @@ test('separate lake meshes cull independently and share one coverage mask and ma
   landscape.dispose();
   assert.equal(geometry,2);
   assert.equal(material,1);
+});
+
+test('a background lake survey transfers the drawn triangles and keeps the source rings for physics',async()=>{
+  const terrain=prepareTerrain(grid({bounds:bounds(-200,200,-200,200)}));
+  const source=[water,{id:'skipped',polygon:[]},
+    {...water,id:'draped',holes:[],elevation:null,polygon:[[-66,-66],[-3,-66],[-3,-3],[-66,-3]]}];
+  const direct=surveyLakes(source,terrain);
+  let stopped=0,pending;
+  const worker={postMessage(message){pending=structuredClone(message);},terminate(){stopped++;}};
+  const ready=prepareLakes(source,terrain,new AbortController().signal,()=>worker);
+  const input=JSON.parse(pending.source);
+  const {result,transfer}=packLakes(input,surveyLakes(input,pending.grid));
+  const data=structuredClone(result,{transfer});
+  assert.ok(transfer.length && transfer.every(b=>b.byteLength===0));
+  worker.onmessage({data});
+  const {features,tiles}=await ready;
+  assert.equal(stopped,1);
+  assert.deepEqual(features,direct.features);
+  assert.equal(features[0].holes,water.holes);
+  assert.equal(features[1].polygon,source[2].polygon);
+  assert.equal(tiles.length,2);
+  for(const [i,tile] of tiles.entries()){
+    const other=direct.tiles[i];
+    assert.equal(tile.index,null);
+    assert.deepEqual(tile.userData,other.userData);
+    assert.deepEqual(tile.boundingSphere,other.boundingSphere);
+    for(const key of ['position','normal'])assert.deepEqual(tile.attributes[key].array,other.attributes[key].array);
+  }
+});
+
+test('failed, blocked or canceled lake jobs end once and permit local loading',async()=>{
+  const terrain=prepareTerrain(grid());
+  for(const mode of ['start','post','load','empty','short','clone','timeout','closed','abort']){
+    const controller=new AbortController();
+    let stopped=0;
+    const worker={
+      postMessage(){if(mode==='post')throw Error('blocked');},
+      terminate(){stopped++;},
+    };
+    if(mode==='closed')controller.abort();
+    const ready=prepareLakes([water],terrain,controller.signal,()=>{
+      if(mode==='start')throw Error('no workers');
+      return worker;
+    },5);
+    if(mode==='load')worker.onerror({});
+    if(mode==='clone')worker.onmessageerror();
+    if(mode==='empty')worker.onmessage({data:null});
+    if(mode==='short')worker.onmessage({data:{bounds:[],surfaces:[]}});
+    if(mode==='abort')controller.abort();
+    assert.equal(await ready,null);
+    worker.onmessage?.({data:{bounds:[bounds()],surfaces:[]}});
+    assert.equal(stopped,mode==='start'||mode==='closed'?0:1);
+  }
 });
 
 test('fine measured water replaces its coarser level in both graphics and collision', async t => {
