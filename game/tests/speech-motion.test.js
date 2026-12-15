@@ -215,3 +215,43 @@ test('a reader leaning forward in the chase view stays addressable as pedestrian
   assert.equal(view.speaker(player,people,()=>true,faces),guest);
   assert.equal(view.speaker(player,people,a=>a===bystander,faces),bystander);
 });
+
+test('closing a chat returns to the live walking camera and can be interrupted by another greeting',()=>{
+  for(const hz of [15,30,60,120])for(const reopen of [false,true]){
+    const camera=new PerspectiveCamera(57,1366/768,.14,100),view=createConversationCamera(camera);
+    const player={x:0,y:.085,z:0},dt=1/hz;
+    const guest={x:1,y:0,z:-1.4,heading:0,sitting:true};
+    const shot={person:guest,player,playerEye:new Vector3(0,1.74,0),firstPerson:false,
+      clearance:()=>1.8,panel:{left:934,top:14},width:1366,height:768,dt};
+    const walk=new Vector3(0,2,4);
+    camera.position.copy(walk);
+    camera.lookAt(0,1.5,-2);
+    const turn=camera.quaternion.clone();
+    for(let i=0;i<hz;i++)view.update(shot);
+    const offset=()=>camera.view?.enabled?camera.view.offsetX:0;
+    let last=offset();
+    for(let k=0;k<hz;k++){
+      camera.clearViewOffset();
+      if(reopen && k===Math.round(.19*hz)){
+        view.update(shot);
+        last=offset();
+        continue;
+      }
+      player.x+=dt;
+      view.release(player,true);
+      // A new input can move the walking camera as the two shots blend.
+      walk.x=player.x;walk.z+=.2*dt;
+      camera.position.copy(walk);
+      camera.quaternion.copy(turn);
+      camera.fov=57;camera.updateProjectionMatrix();
+      view.resume(player,dt);
+      assert.ok(offset()<=last+.001 && last-offset()<88);
+      last=offset();
+    }
+    assert.equal(last,0);
+    assert.deepEqual(camera.position.toArray(),walk.toArray());
+    assert.ok(camera.quaternion.angleTo(turn)<1e-6);
+    assert.equal(camera.fov,57);
+    assert.equal(camera.near,.14);
+  }
+});

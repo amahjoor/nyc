@@ -4,7 +4,13 @@ import {Matrix4, MathUtils, Quaternion, Vector3} from './vendor/three.module.min
 export function createConversationCamera(camera) {
   const eye=new Vector3(), focus=new Vector3(), face=new Vector3(), direction=new Vector3();
   const rotation=new Matrix4(), targetRotation=new Quaternion();
-  let previous, offsetX=0, offsetY=0;
+  let previous,returning,offsetX=0,offsetY=0;
+  function save(player,frame){
+    frame.eye.copy(camera.position);frame.turn.copy(camera.quaternion);
+    frame.fov=camera.fov;frame.near=camera.near;
+    frame.x=player.x;frame.y=player.y||0;frame.z=player.z;
+    return frame;
+  }
   function faceOf(person,facePosition){
     if(facePosition?.(person,face))return;
     const tall=person.look?.height || 1.76;
@@ -51,8 +57,15 @@ export function createConversationCamera(camera) {
         face.y-=MathUtils.clamp((face.y-table.y)*.38,.13,.225);
       }
       if (!previous) {
-        previous={eye:camera.position.clone(),turn:camera.quaternion.clone(),fov:camera.fov,near:camera.near,x:player.x,y:player.y||0,z:player.z};
-        focus.copy(face); offsetX=offsetY=0;
+        if(returning){
+          previous=returning.goal;
+          offsetX*=returning.weight;offsetY*=returning.weight;
+          returning=null;
+        }else{
+          previous=save(player,{eye:new Vector3(),turn:new Quaternion()});
+          offsetX=offsetY=0;
+        }
+        focus.copy(face);
       }
       const blend=1-Math.exp(-10*dt);
       focus.lerp(face,1-Math.exp(-12*dt));
@@ -84,12 +97,41 @@ export function createConversationCamera(camera) {
       offsetY=MathUtils.lerp(offsetY,(height-freeHeight)/2,blend);
       camera.setViewOffset(width,height,offsetX,offsetY,width,height);
     },
-    release(player) {
+    release(player,smooth=false) {
+      // Give the chase camera its own previous sample, never a weighted
+      // sample of the close-up. Movement and look input stay live.
+      if(returning){
+        camera.position.copy(returning.goal.eye);
+        camera.quaternion.copy(returning.goal.turn);
+        camera.fov=returning.goal.fov;
+        camera.near=returning.goal.near;
+        if(!smooth)returning=null;
+      }
       if (!previous) return;
+      if(smooth){
+        returning={time:0,eye:camera.position.clone(),goal:previous,turn:camera.quaternion.clone(),
+          fov:camera.fov,near:camera.near,width:camera.view.fullWidth,height:camera.view.fullHeight,
+          x:player.x,y:player.y||0,z:player.z};
+      }
       camera.position.copy(previous.eye);
       camera.position.x+=player.x-previous.x; camera.position.y+=(player.y||0)-previous.y; camera.position.z+=player.z-previous.z;
       camera.quaternion.copy(previous.turn); camera.fov=previous.fov; camera.near=previous.near;
       camera.clearViewOffset(); previous=null;
+    },
+    resume(player,dt) {
+      if(!returning)return;
+      const from=returning;
+      from.time+=Math.min(.084,dt);
+      if(from.time>=.39){returning=null;return;}
+      save(player,from.goal);
+      const w=from.weight=1-MathUtils.smoothstep(from.time,0,.39);
+      eye.set(player.x-from.x,(player.y||0)-from.y,player.z-from.z).add(from.eye);
+      camera.position.lerp(eye,w);
+      camera.quaternion.slerp(from.turn,w);
+      camera.fov=MathUtils.lerp(camera.fov,from.fov,w);
+      camera.near=MathUtils.lerp(camera.near,from.near,w);
+      const {width,height}=from;
+      camera.setViewOffset(width,height,offsetX*w,offsetY*w,width,height);
     },
   };
 }

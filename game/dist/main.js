@@ -3646,9 +3646,11 @@ function updateCamera(dt,roomTilt) {
   const previousLookBackYaw=walkingLookBackYaw;
   walkingLookBackYaw=null;
   const p=sim.player,driving=p.mode==='drive'||p.mode==='passenger';
-  const partner=started && !aerialView && !cityView && !mapOpen && !traveling && !viewOverride && !switchShot.active &&
-    !fitting && !sim.ending && !phone?.open && interaction?.speaker;
-  if (!partner) conversationCamera?.release(p);
+  const streetViewActive=started && !aerialView && !cityView && !mapOpen && !traveling && !viewOverride && !switchShot.active &&
+    !fitting && !sim.ending && !phone?.open;
+  const partner=streetViewActive && interaction?.speaker;
+  if (!partner) conversationCamera?.release(p,streetViewActive && !interaction?.open && !sim.room &&
+    p.mode==='walk' && !subwayVisit && !sim.busPassenger && !p.move);
   const indoorView=started&&sim.room&&!aerialView&&!cityView;
   const turf=started && p.mode==='walk' && !sim.room && !sim.seat && !subwayVisit && !p.move && !p.reaction && !sim.ending
     && (pickup?.active || sportsCourts?.soccerSurfaceAt(p.x,p.z));
@@ -4131,7 +4133,9 @@ function frame(now) {
   }
   sportsCourts?.update(sim.player, started && !cityView && !aloft, landscapeRevision + laneSurfaceRevision);
   if(tickPickup)pickup.tick(dt,controls,input.keys,now,firstPersonActive());
-  syncScene(paused||traveling||cityView||mapOpen?0:dt,controls,fieldApproach);if(!mapOpen)updateCamera(dt,roomTilt);updateWeaponHUD();
+  syncScene(paused||traveling||cityView||mapOpen?0:dt,controls,fieldApproach);
+  if(!mapOpen){updateCamera(dt,roomTilt);conversationCamera?.resume(sim.player,dt);}
+  updateWeaponHUD();
   // Auxiliary views can look back through the car or out of a mirror.
   const enclosed=camera.layers.isEnabled(ROOM_LAYER) && sim.doorway?.group && !seesStreet(sim.doorway,camera);
   const streetCamera=phoneCameraActive()||cityView||aerialView?null:
