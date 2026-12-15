@@ -49,6 +49,24 @@ function visits(kind,width=7,name=kind) {
           }
           rounds[i].add(p.carry.split('@')[1]||'2');
         }
+        if(v.task?.payment){
+          assert.ok(p.sitting && !v.paid);
+          assert.equal(v.task.actor,p);
+          assert.equal(v.task.payment.exchange.tender,'cash');
+          assert.equal(v.book.mesh.parent,group);
+          assert.ok(v.book.mesh.visible);
+          assert.ok(Math.abs(v.book.mesh.position.y-v.book.spot.y)<.001);
+          assert.equal(v.book.mesh.children.length,1);
+        }
+        if(v.task?.receipt){
+          const {phase,book}=v.task.receipt;
+          assert.equal(book,v.book);
+          assert.equal(v.task.actor,v.employee);
+          if(phase==='collect'){
+            assert.ok(v.paid && book.mesh.children[0].visible);
+            assert.ok(p.sitting);
+          }
+        }
         if(v.phase==='eating' && v.task){
           assert.equal(view.claims.get(v.table),v);
           assert.ok(group.children.some(c=>c.name==='Served plate' && c.visible));
@@ -109,6 +127,7 @@ function visits(kind,width=7,name=kind) {
       assert.equal(p.x.toFixed(2),(-.42+.42*i).toFixed(2));assert.ok(Math.abs(p.z-2-i*.25)<.001);
     }
     assert.equal(view.claims.size,0);assert.equal(view.queue.length,0);
+    assert.equal(group.getObjectByName('Guest check'),undefined);
     assert.ok(view.actors.every(a=>!a.serviceOwner && !a.requests?.length));
     return {phases,sales,events,actors,preparations,rounds};
   }finally{group.userData.dispose();}
@@ -146,7 +165,7 @@ test('bar patrons receive the drink a bartender prepared at their station',()=>{
     assert.ok([...p].some(text=>text.startsWith('Bartender · ')));
     assert.ok(p.has('handing over drink'));
     if(p.has('drinking')){
-      for(const phase of ['sitting down','settling check','standing up'])assert.ok(p.has(phase));
+      for(const phase of ['sitting down','leaving check','settling check','collecting check','standing up'])assert.ok(p.has(phase));
       assert.deepEqual([...rounds[i]],['2','1','0']);
       assert.equal(actors[i].carry,null);
       assert.equal(actors[i].tableGlass,null);
@@ -158,7 +177,7 @@ test('restaurant staff plate, serve and clear the table assigned to each paying 
     const {phases,sales,events}=visits(kind,width);
     assert.equal(sales.length,3);
     if(kind==='italian')assert.ok(phases.some(actions=>actions.has('waiting for host')));
-    for(const actions of phases)for(const phase of ['escorting to table','taking table order','serving table','eating','settling check'])assert.ok(actions.has(phase),kind+' '+width+' '+phase+': '+[...actions].join('|'));
+    for(const actions of phases)for(const phase of ['escorting to table','taking table order','serving table','eating','leaving check','settling check','collecting check'])assert.ok(actions.has(phase),kind+' '+width+' '+phase+': '+[...actions].join('|'));
     // The kitchen works each plate through its own steps at the line.
     for(const actions of phases)assert.ok([...actions].filter(phase=>phase.startsWith('Chef · ')).length>=2,[...actions].join('|'));
     const served=new Set();
@@ -242,4 +261,34 @@ test('packed business, search, stock and saved wardrobe agree on the trade',()=>
   }
   assert.equal(fittingStock({kind:'department',name:'TJ MAXX'})[0].sku,'knit-wine');
   assert.equal(fittingStock({kind:'clothes',name:'OLD NAVY'})[0].sku,'crew-navy');
+});
+
+test('interrupting a visiting guest at the check releases the same folio, staff and seat exactly once',()=>{
+  for(const when of ['bringing check','settling check','collecting check']){
+    const plan=fixture('italian',7),group=buildRoom(plan);
+    const view={plan,group,floor:2,door:new ShopDoor(),actors:[],occupied:new Set()};
+    try{
+      populateShop(view);
+      const guest={state:'walk',run:{},age:5,look:{height:1.7,pace:1.5},x:.06,z:2,y:2,phase:0};
+      let sales=0;
+      inviteCustomer(view,[guest],20,()=>sales++);
+      const v=guest.visit;
+      for(let t=20;t<190 && v.phase!==when;t+=.05){
+        view.door.step(.05);
+        v.step(guest,.05,t);
+      }
+      assert.equal(v.phase,when);
+      const {book,employee,table,spot}=v;
+      assert.ok(group.children.includes(book.mesh) && view.claims.has(table));
+      let released=0;
+      book.mesh.geometry.addEventListener('dispose',()=>released++);
+      v.bail();
+      v.detach();
+      assert.equal(released,1);
+      assert.equal(book.mesh.parent,null);
+      assert.equal(employee.serviceOwner,null);
+      assert.ok(!view.occupied.has(spot) && !view.claims.has(table));
+      assert.equal(sales,when==='collecting check'?1:0);
+    }finally{group.userData.dispose();}
+  }
 });

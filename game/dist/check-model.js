@@ -125,9 +125,9 @@ function paymentPiece(card){
   return piece;
 }
 
-export function prepareCheck(order,server,guest){
+export function prepareCheck(order,server,guest,paths){
   order.check=guestCheck(order,staffName(order.view,server));
-  return makeCheck(order,checkPlace(order,guest));
+  return makeCheck(order,checkPlace(order,guest,paths));
 }
 
 export function makeCheck(order,spot){

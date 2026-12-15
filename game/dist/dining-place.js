@@ -85,7 +85,7 @@ export function diningPlace(room,floor=0,table,seat,item){
 
 // Prefer the occupied end of the table, leaving the wall-side storage
 // strip free. A server must be able to get there carrying a tray.
-export function servingEdge(aisle,room,from,table,seat,setting){
+export function servingEdge(aisle,room,from,table,seat,setting,clearance=0){
   const point=setting||platePosition(room,table);
   // A continuous row of high stools has narrow gaps between the seats.
   // Use the shoulder beside this guest before reaching over their back.
@@ -93,13 +93,13 @@ export function servingEdge(aisle,room,from,table,seat,setting){
     const side=Math.sign(point.b-seat.b)||Math.sign(from.b-seat.b)||1;
     const back=Math.sign(seat.a-table.a);
     let best,nearest=Infinity;
-    for(const offset of [.395,.412,.449,.496,.543])for(const s of [side,-side]){
+    for(const offset of [.395,.412,.449,.496,.543,.61,.65,.672,.686,.708,.763])for(const s of [side,-side]){
       const b=seat.b+s*offset,dz=b-seat.b;
-      const a=seat.a+back*Math.sqrt(Math.max(0,.464**2-dz**2))-(room.skew||0)*dz;
+      const a=seat.a+back*Math.sqrt(Math.max(0,(clearance||.464)**2-dz**2))-(room.skew||0)*dz;
       const mark={a,b,reach:true};
       const gap=Math.hypot(a-point.a+(room.skew||0)*(b-point.b),b-point.b);
       if(gap>=nearest || Math.abs(a)>room.width/2-.24 || b<.254 || b>room.depth-.252)continue;
-      if(aisle.clear(mark,mark,.206) && aisle.route(from,mark)){best=mark;nearest=gap;}
+      if(aisle.clear(mark,mark,clearance?.177:.206) && aisle.route(from,mark)){best=mark;nearest=gap;}
     }
     if(best && nearest<=.896)return best;
   }
@@ -112,6 +112,7 @@ export function servingEdge(aisle,room,from,table,seat,setting){
   // A plate, glass or check can be on the opposite side of a small table from the guest.
   // Find an actual standing point between grid nodes before resorting to
   // the ordinary tray approach. Walking still has to clear every fixture.
+  clearance||=.587;
   const reach=point.stem || point.receipt || point.temporary || point.surface!=null;
   if(reach){
     const skew=room.skew||0;
@@ -122,7 +123,7 @@ export function servingEdge(aisle,room,from,table,seat,setting){
         const da=radius*Math.cos(t),db=radius*Math.sin(t);
         const mark={a:point.a+da-skew*db,b:point.b+db,reach:true};
         if(Math.abs(mark.a)>room.width*.5-.243||mark.b<.264||mark.b>room.depth-.248||
-           Math.hypot(mark.a-seat.a+skew*(mark.b-seat.b),mark.b-seat.b)<.587)continue;
+           Math.hypot(mark.a-seat.a+skew*(mark.b-seat.b),mark.b-seat.b)<clearance)continue;
         if(aisle.clear(mark,mark,.212) && aisle.route(from,mark))return mark;
       }
     }
@@ -133,8 +134,8 @@ export function servingEdge(aisle,room,from,table,seat,setting){
     if(table.bar&&dx>-.55)continue;
     if(Math.abs(dx)>1.51 || Math.abs(dz)>1.51)continue;
     const distance=Math.hypot(dx+(room.skew||0)*dz,dz);
-    const guest=Math.hypot(node.a-seat.a,node.b-seat.b);
-    if(distance>1.51 || guest<(reach?.587:.61))continue;
+    const guest=Math.hypot(node.a-seat.a+(room.skew||0)*(node.b-seat.b),node.b-seat.b);
+    if(distance>1.51 || guest<(reach?clearance:.61))continue;
     const wall=Math.min(room.width*.5-Math.abs(node.a),room.depth-node.b);
     const travel=Math.hypot(from.a-node.a,from.b-node.b);
     // A narrow opening between chairs can sit between successive

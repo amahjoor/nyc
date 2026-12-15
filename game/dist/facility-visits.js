@@ -3,10 +3,11 @@
 import {chooseSample,handleSample,returnSample,parcelStation,atParcelStation} from './gift-visit.js';
 import { foodId,pantryItem,heldFood,diningTable,beverage } from './shopping.js';
 import { DOOR, roomPoint, roomLocal, roomUnderFire } from './room.js';
-import { floorAt, facePoint, followRoute, peopleInRoom, roomSeatStep, shopAisle, walkingPose, roomPose } from './room-walk.js';
+import { floorAt, facePoint, followRoute, peopleInRoom, roomSeatStep, shopAisle, serviceAisle, walkingPose, roomPose } from './room-walk.js';
 import { shopStairRoute } from './shop-entrance.js';
 import { clearTravel, hasStandingRoom, pedestrianRadius } from './pedestrian-motion.js';
 import { servingFor,portionKey,isPastry,takeawayServing } from './food-catalog.js';
+import { prepareCheck } from './check-model.js';
 import { glassTarget, glassPlace, guestGlass } from './tableware.js';
 import { diningPlace, servingEdge, tableTarget, tableForSeat } from './dining-place.js';
 import { seatApproach, reserveSeatEntry } from './seating.js';
@@ -359,6 +360,58 @@ function escortMark(v,fallback){
   return best||fallback;
 }
 
+// A visiting party uses the same folio and printed line items as the
+// player. Keep the glass or place setting on the table during payment.
+function* settle(v,setting,glass){
+  const {person,view,room,table,spot,item}=v;
+  const server=yield* ask(v,table.bar?'cashier':'server');
+  const order={view,room,table,items:[{
+    item,price:item.price,state:'table',drink:!!glass,spot:glass,setting
+  }]};
+  const paths=table.bar?shopAisle(view):serviceAisle(view,server);
+  const book=v.book=prepareCheck(order,server,spot,paths);
+  const space=pedestrianRadius(person)+pedestrianRadius(server)+.028;
+  // The person on the next stool may stand up during the walk.
+  // Recheck the last step in the live scene before lowering the book.
+  for(let attempt=0;attempt<3;attempt++){
+    const aisle=attempt?serviceAisle(view,server):paths;
+    const from=floorAt(view,server);
+    const edge=servingEdge(aisle,room,from,table,spot,book.spot,space) ||
+      servingEdge(shopAisle(view),room,from,table,spot,book.spot,space) || server.spot;
+    const approach=walking(server,edge,'bringing check',aisle.route(from,edge));
+    approach.contact=book.target;
+    yield book.handoff(approach,'carry');
+    if(Math.hypot(server.x-book.target.x,server.z-book.target.z)<=.906)break;
+  }
+  if(Math.hypot(server.x-book.target.x,server.z-book.target.z)>.906){
+    // A player can stand in the only gap beside a banquette. Bring
+    // the bill back to the till and let the guest pay on their way out.
+    yield book.handoff(walking(server,server.spot,'returning to register'),'carry');
+    clearCheck(v);done(v);
+    v.payAtCounter=true;
+    return;
+  }
+  yield book.handoff(pause(server,'bringing check',.52,book.spot,'idle'),'carry');
+  yield book.handoff(pause(server,'leaving check',1.61,book.spot,'idle'),'place');
+  book.rest();
+  const duration=2.72+.323*(v.number%3);
+  const gesture=pause(person,'settling check',duration,null,'idle');
+  const exchange=book.exchange('cash',0);
+  gesture.payment={duration,exchange};
+  yield gesture;
+  exchange.finish();
+  pay(v);
+  yield book.handoff(pause(server,'collecting check',1.44,book.spot,'idle'),'collect');
+  yield book.handoff(walking(server,server.spot,'returning to register'),'carry');
+  clearCheck(v);
+  done(v);
+}
+
+function clearCheck(v){
+  v.book?.dispose();
+  v.book=null;
+}
+
 function* restaurant(v) {
   // Full tables leave the next party waiting by the entrance. Counter-only
   // footprints serve a takeaway on the same route as other walk-up orders.
@@ -416,12 +469,7 @@ function* restaurant(v) {
   }
   v.person.carry=null;
   v.utensil?.hold(false);v.utensil=null;
-  server=yield* ask(v);
-  yield walking(server,side,'bringing check');
-  yield pause(server,'settling check',1.2,v.spot,'talk');pay(v);
-  // On a shallow lot the server may be standing in the only gap
-  // beside this chair. Step away before the diner tries to leave.
-  done(v);
+  yield* settle(v,setting);
   yield* stand(v);
   // The table remains reserved until a free server buses the plate.
   v.view.cleanups.push({table,server:null,left:1.6,emptyCarry:portionKey(servingFor(v.item,true),0)});
@@ -844,10 +892,7 @@ function* sitAtBar(v){
     person.carry=portionKey(kind,left);
     if(left)yield pause(person,'at the bar',3.4+4*view.random(),null,'idle');
   }
-  const server=yield* ask(v,'cashier');
-  yield walking(server,edge(server),'bringing check');
-  yield pause(server,'settling check',1.2,spot,'talk');
-  pay(v);done(v);
+  yield* settle(v,null,glass);
   const emptyCarry=person.carry;
   person.carry=null;person.tableGlass=null;
   view.group?.userData.drinkAt?.(glass,'mug',true,v.item,0);
@@ -885,6 +930,13 @@ function* itinerary(v) {
   else if(v.mode==='grocer')yield* groceriesVisit(v);
   else if(v.mode==='gifts')yield* giftVisit(v);
   else yield* retail(v,v.mode);
+  if(v.payAtCounter){
+    yield* queueAtCounter(v);
+    const clerk=yield* ask(v,v.mode==='bar'?'cashier':'server');
+    yield walking(clerk,clerk.spot,'at the register');
+    yield* tender(v,clerk,'paying at the counter');
+    pay(v);done(v);
+  }
   yield walking(v.person,entrance,'leaving');
   yield walking(v.person,v.start,'back to sidewalk',[...viaDoor.reverse(),v.start]);
   leaveQueue(v);
@@ -952,6 +1004,7 @@ export function reached(v,task,dt) {
 }
 // A guest who cannot get to where the visit needs them walks back out.
 function bail(v) {
+  clearCheck(v);
   returnSample(v);
   v.haircut=null;
   clearWare(v);
@@ -1035,7 +1088,7 @@ function tick(v,dt,time) {
   if(v.prepTask===task)clearWare(v,true);
   // Finish the transfer in this frame. With the old task gone and
   // carry still set the server would display the dish a second time.
-  v.task=task.delivery||task.glass||task.sip||task.meal||task.parcel?v.script.next().value:null;
+  v.task=task.delivery||task.glass||task.sip||task.meal||task.receipt||task.payment||task.parcel?v.script.next().value:null;
   if(v.task)v.phase=v.task.phase;
 }
 
@@ -1136,6 +1189,7 @@ export function startFacilityVisit(view,person,start,sale,playerSeat,interrupt) 
   v.script=itinerary(v);
   v.bail=()=>bail(v);
   v.detach=(keepSeat=false)=>{
+    clearCheck(v);
     returnSample(v);
     v.haircut=null;
     v.utensil?.hold(false);v.utensil=null;

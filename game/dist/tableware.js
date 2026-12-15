@@ -38,8 +38,8 @@ export function tableware(room,table,items){
 
 // Account for furniture, walls and the seated guest when choosing a spot
 // on an otherwise clear tabletop. Refine the exact stance in servingEdge.
-export function serviceReach(view,table,guest){
-  const paths=shopAisle(view),room=view.plan,skew=room.skew||0;
+export function serviceReach(view,table,guest,paths=shopAisle(view)){
+  const room=view.plan,skew=room.skew||0;
   const aisle=table.bar?[]:paths.nodes.filter(n=>Math.abs(n.a)<room.width*.5-.243 &&
     n.b>.264 && n.b<room.depth-.248 && Math.hypot(n.a-table.a,n.b-table.b)<1.57 &&
     Math.hypot(n.a-guest.a,n.b-guest.b)>.587 && (table.h>.95 || paths.clear(n,n,.212)));

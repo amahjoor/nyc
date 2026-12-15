@@ -3,7 +3,7 @@ import {roomPoint} from './room.js';
 
 // Test the whole rectangle, not just the centre. In particular, one stool
 // only owns a short section of the rail, and a round top has no corners.
-export function checkPlace({room,table,items,view},guest){
+export function checkPlace({room,table,items,view},guest,paths){
   const da=guest.a-table.a,db=guest.b-table.b;
   const across=table.bar || Math.abs(da)>Math.abs(db);
   const sign=Math.sign(across?da:db)||1;
@@ -11,7 +11,7 @@ export function checkPlace({room,table,items,view},guest){
   const ha=(across?d:w)/2,hb=(across?w:d)/2;
   const aw=table.w/2-ha-.024,bw=table.d/2-hb-.024;
   const skew=room.skew||0;
-  const extra=serviceReach(view,table,guest);
+  const extra=serviceReach(view,table,guest,paths);
   const marks=tableware(room,table,items);
   const na=Math.max(2,Math.ceil(aw/.024)),nb=Math.max(2,Math.ceil(bw/.024));
   let best=Infinity,spot;
