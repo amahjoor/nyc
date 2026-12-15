@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {Matrix4} from '../dist/vendor/three.module.min.js';
+import {Matrix4,Vector3} from '../dist/vendor/three.module.min.js';
 import {fitStreetPhone} from '../dist/street-phone.js';
 import {scrollPage} from '../dist/handset-scroll.js';
+import {readingPoint} from '../dist/reader-attention.js';
 import {messages} from '../dist/handset-text.js';
 import {qmul,qinv,qrot} from '../dist/body.js';
 import {limbFit} from '../dist/limb-fit.js';
@@ -159,5 +160,40 @@ test('reopened conversations keep the keyboard closed without another tap or smi
       assert.equal(screen[2],0);
       assert.equal(screen[3],2+32*(thread%2)+27);
     },()=>{});
+  }
+});
+
+// Project a ray from between the eyes onto the actual posed glass.
+function traceRead(rig,pose,device,scale,point){
+  const index=rig.index.get('Head'),bind=rig.bind[index];
+  const head=limbFit(rig,pose).frame(index);
+  const world=qmul(head.q,qinv(bind.q));
+  const toGlass=device.rotation.clone().invert();
+  const {readX,readY}=device.eyes;
+  const look=qrot(world,[readX,readY,1]);
+  const ray=new Vector3(...look).applyQuaternion(toGlass);
+  const offset=[0,rig.iris[1],rig.iris[2]].map((v,i)=>v-bind.p[i]);
+  const eye=new Vector3(...qrot(world,offset)).add(head.p).sub(device.position)
+    .multiplyScalar(scale).applyQuaternion(toGlass);
+  const hit=eye.addScaledVector(ray,(glass-eye.z)/ray.z);
+  const x=(point[0]/352-.5)*.0674,y=(.5-point[1]/740)*.144;
+  return Math.hypot(x-hit.x,y-hit.y);
+}
+
+test('the gaze target fits inside the eye rotation limits down to the bottom row of keys',()=>{
+  for(const [id,scale,clip,seed] of [[16,1,'seatChair',.797],[7019,.91,'seatStool',.112],
+    [5,1,'seatBooth',.935],[23064,1.09,'seatChair',.563]]){
+    const probe=handProbe(clip)(id);
+    for(const [thread,{taps,delay}] of messages.entries()){
+      const send=taps.at(-1).at;
+      for(const time of [...taps.map(key=>key.at),send+.67,send+delay+.57]){
+        const cue={time,typing:1,lift:1,mode:'text',thread,seated:true,seed};
+        probe(time,new Matrix4(),(rig,pose)=>{
+          const device=fitStreetPhone(rig,pose,cue,scale);
+          const miss=traceRead(rig,pose,device,scale,readingPoint(cue));
+          assert.ok(miss<.001,[id,thread,time,miss].join(' '));
+        },()=>{});
+      }
+    }
   }
 });

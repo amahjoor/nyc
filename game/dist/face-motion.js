@@ -56,8 +56,8 @@ export function createExpressions(){
     const beatTime=t*(.838+.16*seed);
     const fix=Math.floor(beatTime)+smooth((beatTime-Math.floor(beatTime))/.085);
     const scan=(1-.71*interest)*(1-focus);
-    const horizontal=(aim?.eyeYaw||0)*(1-focus)+.062*sin(fix*1.914)*scan+(seed>0?.153:-.153)*away;
-    const vertical=(aim?.eyePitch||0)*(1-focus)+.029*cos(fix*3.74)*scan-.064*away-.233*focus;
+    const horizontal=(aim?.eyeYaw||0)*(1-focus)+(aim?.readX||0)*focus+.062*sin(fix*1.914)*scan+(seed>0?.153:-.153)*away;
+    const vertical=(aim?.eyePitch||0)*(1-focus)+.029*cos(fix*3.74)*scan-.064*away+(aim?.readY??-.233)*focus;
     state.x=follow(state.x,clamp(horizontal,.376),38);
     state.y=follow(state.y,clamp(vertical,.329),33);
     if(now>=state.next || (turn>.81 && state.look<.41 && now-state.blink>1.31)){

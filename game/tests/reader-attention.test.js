@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createReaderAttention} from '../dist/reader-attention.js';
+import {createReaderAttention,readingPoint} from '../dist/reader-attention.js';
 import {scrollPage} from '../dist/handset-scroll.js';
-import {messages,typeReply} from '../dist/handset-text.js';
+import {createExpressions} from '../dist/face-motion.js';
+import {messages,spacePoint,typeReply} from '../dist/handset-text.js';
 
 function atTable(actor={}){
   const readers=createReaderAttention();
@@ -77,4 +78,37 @@ test('short interruptions and people elsewhere leave a reader alone',()=>{
     const cue=tick(i/30,{mode:'read'},i<52 || i>55?{z:3}:{});
     assert.equal(cue.glance,undefined);
   }
+});
+
+test('a reader anticipates keys, checks each word, then watches for the answer',()=>{
+  for(const [thread,{taps,delay}] of messages.entries()){
+    const see=(time,screenTime)=>readingPoint({time,screenTime,thread,mode:'text'});
+    for(const [i,{at,point}] of taps.entries()){
+      if(point===spacePoint)assert.deepEqual(see(at),[41+14*(i-1),441]);
+      else assert.deepEqual(see(at-.054),point);
+      assert.deepEqual(see(at+1,at),see(at));
+    }
+    const sent=taps.at(-1).at;
+    assert.deepEqual(see(sent+.38),[272,333]);
+    assert.deepEqual(see(sent+.88),[53,388]);
+    assert.ok(see(sent+delay+.38)[0]<see(sent+delay+.69)[0]);
+  }
+});
+
+test('reading the phone leaves room for a look up, then a return to the screen',()=>{
+  const face=createExpressions(),actor={x:1,z:1};
+  const gaze={readX:-.09,readY:-.221,eyeYaw:.219,eyePitch:.165};
+  function settle(focus){
+    let result;
+    for(let i=0;i<15;i++){
+      face.begin(1/60);
+      result=face.pose(actor,16,gaze,null,null,focus,false,0);
+    }
+    return result;
+  }
+  assert.ok(settle(1).x<-.08 && settle(1).y<-.217);
+  const visitor=settle(0);
+  assert.ok(visitor.x>.14 && visitor.y>.124);
+  const back=settle(1);
+  assert.ok(back.x<-.08 && back.y<-.22);
 });

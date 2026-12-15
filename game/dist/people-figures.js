@@ -410,7 +410,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
       const near=batch(data.near),far=batch(data.far);
       streetShadows(near.mesh,.033);
       streetShadows(far.mesh,.055);
-      const rig=data.rig?{...data.rig,index:motion.index}:null;
+      const rig=data.rig?{...data.rig,index:motion.index,iris:data.eyes}:null;
       const pages=posePages(motion,rows,rig,data.walkStyle,data);
       types.set(member,{near,far,distant,portrait:small?data.atlas:null,height:data.height,walkStyle:data.walkStyle,rig,...pages,
         bag:data.bag,hair:data.hair,crown:data.crown,ears:data.ears,brim:data.brim,face:data.face,hasHat:Boolean(wardrobe.hatLayer),cuts:new Map(),seen:tick,mouth,...surfaces});

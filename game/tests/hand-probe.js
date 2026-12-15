@@ -16,7 +16,8 @@ export function handProbe(clip='seatChair',seat=sheetSeats[clip]){
   const human=createHuman(JSON.parse(read('human/human.json')),binary('human/body.bin'),
     binary('human/parts.bin'),meta,name=>binary('human/'+name+'.bin'));
   return id=>{
-    const {rig,pieces}=human.build(designOf(id,human),{skinOnly:true});
+    const {rig,pieces,marks}=human.build(designOf(id,human),{skinOnly:true});
+    rig.iris=marks.iris;
     const skin=pieces[0],ids=[];
     for(let j=0;j<skin.position.length/3;j++){
       const name=rig.bones[skin.skinIndex[j*4]].name;

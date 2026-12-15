@@ -1,6 +1,6 @@
 import {seatHeight} from './seating.js';
 import {scrollPage} from './handset-scroll.js';
-import {messages} from './handset-text.js';
+import {messages,spacePoint} from './handset-text.js';
 
 const ease=x=>x<=0?0:x>=1?1:x*x*(3-2*x);
 const clamp=(x,max)=>Math.max(-max,Math.min(max,x));
@@ -19,6 +19,38 @@ function pauseAt(cue){
   }
   const spare=time+left-Math.max(ready,end)-.89;
   if(spare>=.82)return {at:ready,duration:Math.min(spare,.93+.417*rhythm)};
+}
+
+// Pick a fixation on the same 352 x 740 display the hand is using.
+// Glance at the next key a little ahead of the finger. At a space
+// check the word just written, and after sending read the answer.
+export function readingPoint(cue,touch){
+  const {mode,reread,thread,rose}=cue;
+  const time=cue.screenTime??cue.time;
+  if(mode==='text'){
+    const {taps,delay}=messages[thread];
+    if(time<taps[0].at-.17)return [time<1.02?74:155,276];
+    for(let i=0;i<taps.length;i++){
+      const {at,point}=taps[i];
+      if(time<at+.112)return point===spacePoint?[41+14*(i-1),441]:point;
+    }
+    const age=time-taps.at(-1).at;
+    if(age<.65)return [272,333];
+    if(age<delay+.24)return [53,388];
+    return [age<delay+.49?92:125,388];
+  }
+  if(reread){
+    const k=Math.floor(time/.83)%4;
+    return k===0?[109,277]:k===1?[276,334]:[k===2?64:116,386];
+  }
+  // Keep the line under the eye while the page glides, then read
+  // further down. The dark handset carries an album list, the light
+  // one a map and directions to the bookstore.
+  const shift=(touch.panel||0)*204;
+  const step=Math.floor(time/(.64+.33*cue.seed));
+  if(rose)return [step%2?151:218,187+(2+step%3)*99-shift];
+  const row=step%4;
+  return row===0?[232,326-shift]:row===1?[96,405-shift]:[160,519-shift];
 }
 
 // One short acknowledgment per check. Only the screen clock stops,

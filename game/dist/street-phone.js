@@ -7,6 +7,7 @@ import {scrollPage} from './handset-scroll.js';
 import {typeReply,readReply} from './handset-text.js';
 import {sheetSeats} from './seating.js';
 import {restOnLap} from './seated-rest.js';
+import {readingPoint} from './reader-attention.js';
 import {seatedCheck} from './seated-phone.js';
 import {handsetGrip,fingerPose} from './hand-poses.js';
 
@@ -89,6 +90,7 @@ export function fitStreetPhone(rig,pose,cue,scale=1){
   const touch=cue.reread?readReply(cue.thread):cue.mode==='text'?typeReply(action,cue.thread):
     cue.mode==='scroll'?scrollPage(action,cue.rhythm??seed):swipe(time,seed);
   const typing=cue.typing*(1-(touch.withdraw||0));
+  const keyboard=seated && rig.iris && cue.mode==='text'?typing:0;
   const smile=(touch.smile||0)*lift*(1-up);
   const rhythm=time*2.33+seed*8,breath=Math.sin(rhythm),sway=Math.sin(rhythm*.77);
   const s=rig.height/1.76;
@@ -113,6 +115,7 @@ export function fitStreetPhone(rig,pose,cue,scale=1){
   // little higher to keep the heel of the palm clear of the rim.
   if(seated){
     high.y=Math.max(high.y-.046*up,(.432/scale-shoulders.y)/s);
+    high.y+=.024*keyboard*(1-up);
     // Make room for both cuffs. This clearance is also needed on the
     // pause between keys, when the tapping hand is closest to the coat.
     const bulk=ease(((rig.armSpace?.front||0)/s-.174)/.048);
@@ -144,6 +147,9 @@ export function fitStreetPhone(rig,pose,cue,scale=1){
   const yaw=Math.atan2(view.x,view.z)-facing;
   const pitch=Math.atan2(-view.y,Math.hypot(view.x,view.z))-dip;
   let turnTo=Math.max(-.38,Math.min(.38,yaw)),nod=Math.max(0,Math.min(.765,pitch-.115));
+  // Bring the keyboard into view before the first tap. A small
+  // person on the same bench sees the bottom row at a steeper angle.
+  if(seated && rig.iris)nod+=.117+keyboard*(.119+.28*Math.max(0,1-scale*s));
   let eyes;
   if(glance){
     const side=glance.yaw-facing,vertical=glance.pitch-dip;
@@ -159,6 +165,21 @@ export function fitStreetPhone(rig,pose,cue,scale=1){
   const across=up?[Math.cos(face),0,-Math.sin(face)]:X;
   turn(rig,pose,chain,'neck_01',across,.39*nod);
   turn(rig,pose,chain,'Head',across,.61*nod);
+  if(seated && rig.iris && lift>.61){
+    const [x,y]=readingPoint(cue,touch);
+    const glass=qrot(q,[(.5-x/352)*.0674,(.5-y/740)*.144,-.00756]);
+    // Express the fixation in the actual head frame after the neck
+    // and head turns. Use the midpoint of this character's irises.
+    const skull=frame('Head');
+    const ray=position.clone().sub(skull.p);
+    const inverse=qmul(headBind.q,qinv(skull.q));
+    const local=qrot(inverse,[ray.x+glass[0]/scale,ray.y+glass[1]/scale,ray.z+glass[2]/scale]);
+    const depth=Math.max(.13,local[2]+headBind.p[2]-rig.iris[2]);
+    const watch=ease((lift-.61)/.36);
+    eyes??={};
+    eyes.readX=watch*Math.max(-.35,Math.min(.35,(local[0]+headBind.p[0])/depth));
+    eyes.readY=-.233*(1-watch)+watch*Math.max(-.329,Math.min(.329,(local[1]+headBind.p[1]-rig.iris[1])/depth));
+  }
   const contact=typing*touch.contact;
   const offset=[touch.x,touch.y,-.057+(seated?.041:.042)*contact];
   const target=position.clone().addScaledVector(new Vector3(...qrot(q,offset)),1/scale);
