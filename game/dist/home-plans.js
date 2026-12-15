@@ -113,14 +113,17 @@ export function homePlan(home,level=0) {
       things.push(thing);return thing;
     }
     function onTop(base,model,w,d,h,turn=0){
-      if(base)things.push({kind:'model',model,a:base.a,b:base.b,y:base.h,w,d,h,turn,solid:false});
+      if(base)things.push({kind:'model',model,support:base.model,a:base.a,b:base.b,y:base.h,w,d,h,turn,solid:false});
     }
     const edge=outside<0?0:1, opposite=1-edge;
     if(['living','studio','sleep'].includes(r.kind)){
       if(r.kind==='studio')put('bedSingle',0,.45,1.03,Math.min(2.02,d*.76),.58);
       const sofa=w>8 && variant%3===1?'loungeSofaLong':variant%3===0?'loungeDesignSofa':'loungeSofa';
-      put(sofa,0,.52,.86,Math.min(sofa==='loungeSofaLong'?2.46:2.08,d*.64),.86,3);
-      const table=put(layout==='corner'?'tableCoffeeGlassSquare':'tableCoffee',.24,.50,.53,Math.min(1.02,d*.30),.40,1);
+      const couch=put(sofa,0,.52,.86,Math.min(sofa==='loungeSofaLong'?2.46:2.08,d*.64),.86,3);
+      // Keep the lower shelf of a coffee table beyond the seated toes.
+      if(couch)keep(couch.a+couch.w/2+.242,couch.b,.484,.623);
+      const tableX=couch?clamp((couch.a+1.243-r.left-.385)/(w-.77),0,1):.24;
+      const table=put(layout==='corner'?'tableCoffeeGlassSquare':'tableCoffee',tableX,.50,.53,Math.min(1.02,d*.30),.40,1);
       onTop(table,'books',.26,.32,.08,1);
       put('pottedPlant',0,0,.43,.43,.94);
       if(r.kind==='studio'){
@@ -201,8 +204,11 @@ export function homePlan(home,level=0) {
     if(!t.model || !/^(lounge|chair|bench)/.test(t.model))continue;
     const da=[0,-1,0,1][t.turn],db=[-1,0,1,0][t.turn];
     const seatKind=t.model.startsWith('lounge')?'lounge':t.model.startsWith('bench')?'bench':'chair';
-    seats.push({a:t.a,b:t.b,da,db,seatKind,seatHeight:seatKind==='lounge'?.43:.45,
-      seatWidth:da?t.d:t.w,seatDepth:da?t.w:t.d,fixture:t});
+    // The lounge pose sits back in the cushion. Its knees need to clear
+    // the front edge on both a short armchair and a deep sofa.
+    const depth=da?t.w:t.d,forward=seatKind==='lounge'?Math.max(0,depth*.5-.22):0;
+    seats.push({a:t.a+da*forward,b:t.b+db*forward,da,db,seatKind,seatHeight:seatKind==='lounge'?.43:.45,
+      seatWidth:da?t.d:t.w,seatDepth:depth-2*forward,fixture:t});
   }
   // Arrive facing down the actual hall, with enough space behind the
   // shoulders for the chase camera. Mirror the hall with the room plan.

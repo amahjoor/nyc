@@ -253,7 +253,9 @@ export function buildPremises(plan,floor,pack,cars,vehicleMeshes,layer=ROOM_LAYE
   const print=plan.style==='residence'?hangPrint(root,s,plan):null;
   const finish=plan.finish||['','#dfded5','#95775d','#a9917b','#69818a','#445966'];
   const palette={wood:finish[2],woodDark:finish[5],carpet:finish[4],carpetDarker:finish[5],carpetBlue:finish[4],carpetWhite:'#e4dfce',plant:'#518568'};
-  for(const t of plan.things)if(t.kind==='model')s.model(t,pack,palette);
+  const stock=t=>s.model(t,pack,palette);
+  const details=plan.style==='residence'?homeDetail(plan,lamps,stock):null;
+  if(!details)for(const t of plan.things)if(t.kind==='model')stock(t);
   const placards=[];
   if(plan.style==='showroom')for(let i=0;i<cars.length;i++){
     const bay=plan.bays[i],car=cars[i],x=bay.a+1.22,z=bay.b+2.13;
@@ -263,7 +265,6 @@ export function buildPremises(plan,floor,pack,cars,vehicleMeshes,layer=ROOM_LAYE
   }
   const material=prepared||premisesFinish();
   material.userData.roomSize.set(plan.width,plan.depth,plan.ceiling);
-  const details=plan.style==='residence'?homeDetail(plan,lamps):null;
   const mesh=s.mesh(material,details);root.add(mesh);
   const title=plan.style==='showroom'?plan.name:plan.style==='homeGarage'?'RESIDENT PARKING':plan.property.unit?'APT '+plan.property.unit:'ENTRY';
   const plaque=sign(title,plan.style==='showroom'?4.4:1.09,plan.style==='showroom'?.72:.24);

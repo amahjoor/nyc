@@ -4630,7 +4630,7 @@ function nearestSeat(){
       consider({...spot,x,z,y:sim.doorway?.floor??p.y,seatHeight:seatHeight(spot),heading:Math.atan2(fx-x,fz-z)},(from,to)=>{
         const a=roomLocal(sim.room,from.x,from.z), b=roomLocal(sim.room,to.x,to.z);
         if(Math.abs(b.a)>sim.room.width/2-.1||b.b<.1||b.b>sim.room.depth-.1)return false;
-        return !sim.room.things.some(t=>t.solid&&(t.a!==spot.a||t.b!==spot.b)&&crossesFixture(a,b,t,.08));
+        return !sim.room.things.some(t=>t.solid&&t!==spot.fixture&&(t.a!==spot.a||t.b!==spot.b)&&crossesFixture(a,b,t,.08));
       });
     }
   }else {

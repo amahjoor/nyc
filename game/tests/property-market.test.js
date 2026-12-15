@@ -2,9 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createHousing, createDealers, createAutoMarket, DESIGNS } from '../dist/property-market.js';
-import { PerspectiveCamera } from '../dist/vendor/three.module.min.js';
+import { DoubleSide, Mesh, MeshBasicMaterial, PerspectiveCamera, Raycaster, Vector3 } from '../dist/vendor/three.module.min.js';
 import { createRoomCamera } from '../dist/shop-view.js';
 import { buildPremises, premisesFinish } from '../dist/home-interiors.js';
+import { roomModel } from '../dist/room-model.js';
+import { furnishHome } from '../dist/home-furnishings.js';
 import { homeDetail } from '../dist/home-detail.js';
 import { homeFixtures, homeGlazing, homeUniforms, setHomeLights } from '../dist/home-light.js';
 import { homePlan, garagePlan, showroomPlan } from '../dist/home-plans.js';
@@ -179,6 +181,40 @@ test('counters form a continuous run, hoods sit over stoves and mirrors face the
         assert.equal(across?hood.a:hood.b,across?t.a:t.b);
       }
     }
+  }
+});
+
+test('new lounge seating and coffee tables preserve the playable footprint in both orientations',()=>{
+  const small=new Map();
+  for(const h of housing.homes){
+    const r=homePlan(h);
+    for(const t of r.things){
+      if(!t.model || !/^(lounge|tableCoffee)/.test(t.model))continue;
+      const key=t.model+t.turn,prior=small.get(key)?.things[0];
+      if(!prior || t.w*t.d<prior.w*prior.d)small.set(key,{...r,things:[t]});
+    }
+  }
+  for(const r of small.values()){
+    const m=roomModel({x:0,z:0,tx:1,tz:0,nx:0,nz:-1},0),[t]=r.things;
+    furnishHome(m,r);
+    const g=m.buildGeometry();g.computeBoundingBox();
+    for(const point of [g.boundingBox.min,g.boundingBox.max]){
+      assert.ok(Math.abs(point.x-t.a)<t.w/2+.012);
+      assert.ok(Math.abs(point.z-t.b)<t.d/2+.012);
+    }
+    if(t.model.startsWith('lounge')){
+      const seat=r.seats.find(s=>s.fixture===t);
+      const fore=(seat.a-t.a)*seat.da+(seat.b-t.b)*seat.db;
+      const lip=(seat.da?t.w:t.d)*.5;
+      // Even the shortest seated rig puts the knee about 27 cm ahead.
+      assert.ok(fore+.27>=lip+.044);
+      const mesh=new Mesh(g,new MeshBasicMaterial({side:DoubleSide}));
+      const origin=new Vector3(seat.a-seat.da*.087+seat.db*.122,1,seat.b-seat.db*.087-seat.da*.122);
+      const [hit]=new Raycaster(origin,new Vector3(0,-1,0)).intersectObject(mesh);
+      assert.ok(hit && Math.abs(hit.point.y-seat.seatHeight)<.015,t.model);
+      mesh.material.dispose();
+    }
+    g.dispose();
   }
 });
 

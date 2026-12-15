@@ -1,4 +1,5 @@
 import { blindLength, galleryWalls, homeGlazing } from './home-light.js';
+import { furnishHome } from './home-furnishings.js';
 import { fixtureFrame, roomModel } from './room-model.js';
 
 const local={x:0,z:0,tx:1,tz:0,nx:0,nz:-1};
@@ -361,7 +362,7 @@ function chandelier(m,light,h,classic,loft){
   }
 }
 
-export function homeDetail(r,lamps){
+export function homeDetail(r,lamps,stock){
   const m=roomModel(local,0);
   const {layout,year}=r.property,half=.5*r.width,h=r.ceiling;
   const classic=['parlor','railroad','garden'].includes(layout)||layout==='gallery' && year<1960;
@@ -391,5 +392,6 @@ export function homeDetail(r,lamps){
   windowFittings(m,r,classic);
   wallHangings(m,r,classic,wood);
   for(const lamp of lamps)chandelier(m,lamp,h,classic,layout==='loft');
+  furnishHome(m,r,stock);
   return m.buildGeometry();
 }
