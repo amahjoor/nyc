@@ -7,23 +7,33 @@ const finishes=[
   ['skin','#e3d6c5','#b59e89','#8c684e','#d7b990','#fff2d6','#b48659','BOTANICALS   •   BATH   •   BODY','SKINCARE','BATH & BODY']
 ];
 
-function department(place,seed){
-  const name=(place.registeredName||place.name||'').toUpperCase();
-  if(/\b(MAC COSMETICS|M\.A\.C|MAKE[ -]?UP|LIPSTICK)\b/.test(name))return 0;
-  if(/\b(SEPHORA|ULTA)\b/.test(name))return (seed>>>5)%2;
-  if(/(PERFUM|PARFUM|FRAGRANCE|SCENT)/.test(name))return 1;
-  if(/(SKIN|BATH|BODY|KIEHL|AESOP|SOAP|LOTION)/.test(name))return 2;
+// Set the department independently of the light and shelf finishes.
+function department(name,seed){
+  if(/\b(MAC COSMETICS|M\.A\.C|MAKE[ -]?UP|LIPSTICK|LIP LAB)\b/.test(name))return 0;
+  if(/\b(SEPHORA|ULTA)\b/.test(name))return (seed>>>5)%3===1?1:0;
+  if(/(PERFUM|PARFUM|FRAGRANCE|SCENT|LE LABO)/.test(name))return 1;
+  if(/(SKIN|BATH|BODY|KIEHL|AESOP|GLOSSIER|THE ORDINARY|SOAP|LOTION)/.test(name))return 2;
   return (seed>>>5)%finishes.length;
 }
 
+const alternate=[
+  ['#d4d0cc','#8b8882','#242328','#bcab99','#f5eee6','#353337'],
+  ['#e5d6c4','#a47453','#342936','#d6ae73','#fae7ce','#715349'],
+  ['#f6e5de','#ddcbc2','#a86560','#ba7461','#fff8ed','#dfb6ac']
+];
+
 export function beautyShop(r){
   const {seed,width,half,depth}=r;
-  const [beauty,wall,floor,feature,accent,ink,wood,line,left,right]=finishes[department(r.place,seed)];
+  const name=(r.place.registeredName||r.place.name||'').toUpperCase();
+  const range=department(name,seed),base=finishes[range];
+  const beauty=base[0],[line,left,right]=base.slice(-3);
+  const second=/MAC COSMETICS|GLOSSIER/.test(name) || (seed>>>13)%3===1;
+  const [wall,floor,feature,accent,ink,wood]=second?alternate[range]:base.slice(1);
   const skin=beauty==='skin',colour=beauty==='colour';
   r.wall=wall;r.floor=floor;
   r.finish={beauty,feature,accent,ink,wood,line,zones:[left,right],title:placeName(r.place),
-    floor:skin?'wood':'stone',slats:skin};
-  r.light={color:skin?0xffebcf:0xfff6ec,power:colour?83:76,track:true,height:2.81,ceiling:colour?'#42343a':'#efe8db'};
+    floor:skin&&!second?'wood':'stone',slats:skin&&!second};
+  r.light={color:skin?0xffebcf:0xfff6ec,power:colour?83:76,track:true,height:2.81,ceiling:colour?feature:'#efe8db'};
   const side=seed&1?1:-1;
   const layouts=skin?['offset','along']:colour?['back','offset']:['along','back'];
   const desk=tradeDesk(r,{side,layout:layouts[(seed>>>4)&1],length:skin?2.754:2.392,
@@ -46,7 +56,7 @@ export function beautyShop(r){
           {more:{opening:colour?'oval':'stepped',index:i,panel:feature,beauty}});
       }else if(s===1 && !cases && i===0)low(b,w);
       else displayUnit(r,'beautyShelf',s*(half-.232),b,face,w,.393,2.122,wood,{more:{bay:i+(s>0?2:0)}});
-    },{sill:low,span:1.788,min:.752,limit:4});
+    },{sill:low,span:second?1.426:1.788,min:.752,limit:4});
   }
   if(!cases){
     displayUnit(r,'showcase',side*(half-.33),1.98,[-side,0],.805,.56,1.036,wood,
@@ -58,11 +68,11 @@ export function beautyShop(r){
   if(width>=4.857 && run>=.822){
     const n=Math.min(3,1+Math.floor((run-.822)/2.39));
     for(let i=0;i<n;i++){
-      const long=skin || (!colour && i%2===1);
+      const long=skin || (!colour && i%2===1) || (colour && second && i===1);
       const x=side*(i%2?1:-1)*Math.min(.423,(width-4.857)*.16);
       const b=2.43+(i+.5)*run/n;
       const w=Math.min(long?1.584:colour?1.974:1.467,width-3.314-Math.abs(x)*2);
-      displayUnit(r,'testerBar',x,b,long?[side,0]:[0,-1],long?Math.min(w,run/n):w,.749,i%2?.911:.861,wood,
+      displayUnit(r,'testerBar',x,b,long?[side,0]:[0,-1],long?Math.min(w,run/n):w,.749,(i+Number(second))%2?.936:skin?.817:.865,wood,
         {more:{line:colour?i%2?'skin':'colour':skin?'skin':'essence'}});
     }
   }

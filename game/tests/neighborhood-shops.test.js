@@ -95,3 +95,15 @@ test('recognisable beauty specialities keep their stock across addresses and fic
     assert.ok(desks.size>1);
   }
 });
+
+test('nearby SoHo beauty counters have their own palettes and fixture arrangements',()=>{
+  const designs=new Set(),desks=new Set();
+  for(const [name,x,z] of [['SEPHORA',275,-52],['MAC COSMETICS',190,135],['GLOSSIER',317,117]]){
+    const r=planRoom({width:7,x:0,z:0,tx:1,tz:0,nx:0,nz:1,place:{name,x,z,kind:'cosmetics'}});
+    designs.add(r.finish.feature);
+    const t=r.things.find(t=>t.shape==='serviceDesk');
+    desks.add([t.a,t.b].join('/'));
+  }
+  assert.equal(designs.size,3);
+  assert.ok(desks.size>1);
+});
