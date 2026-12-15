@@ -131,6 +131,29 @@ function feetClearCar(hit,x,y,z){
   return y >= (top ?? (hit.car.y||0)+.85)-.07;
 }
 
+// A route or a camera only needs to know whether this disc fits. Fold
+// winding and wall clearance into one pass and stop at the first touch.
+// Contact resolution still finds the nearest exit and its exact normal.
+function discMeetsBuilding(x,z,radius,polygon,holes){
+  let solid=false;
+  for(let k=-1;k<(holes?.length||0);k++){
+    const ring=k<0?polygon:holes[k];
+    let inside=false;
+    for(let i=0,j=ring.length-1;i<ring.length;j=i++){
+      const a=ring[j],b=ring[i],az=a[1],bz=b[1];
+      if((z+radius<az&&z+radius<bz)||(z-radius>az&&z-radius>bz))continue;
+      const ax=a[0],bx=b[0];
+      if((az>z)!==(bz>z) && x<(ax-bx)*(z-bz)/(az-bz)+bx)inside=!inside;
+      if((x+radius<ax&&x+radius<bx)||(x-radius>ax&&x-radius>bx))continue;
+      const dx=bx-ax,dz=bz-az,length=dx*dx+dz*dz;
+      const t=length?clamp(((x-ax)*dx+(z-az)*dz)/length,0,1):0;
+      if(Math.hypot(x-(ax+t*dx),z-(az+t*dz))<radius)return true;
+    }
+    if(inside)solid=k===-1;
+  }
+  return solid;
+}
+
 function circlePolygonContact(x, z, radius, polygon, holes = []) {
   let from, to, nearest, bestSquared = Infinity;
   // Survey ground surfaces include open courtyards. Their inner boundaries are
@@ -981,7 +1004,7 @@ export class Simulation {
     return this._rngState / 4294967296;
   }
 
-  _contact(x, z, radius, ignoreWater = false, baseHeight, actor, height = 1.6, apertureBuildings) {
+  _contact(x, z, radius, ignoreWater = false, baseHeight, actor, height = 1.6, apertureBuildings, probe = false) {
     let contact = null;
     const keep = hit => { if (hit && (!contact || hit.depth > contact.depth)) contact = hit; };
     const bounds = this.bounds;
@@ -1019,6 +1042,7 @@ export class Simulation {
       for(const bike of this.dockedBikes || [])if(bike.id!==this.bike?.id)checkBike(bike);
       for(const bike of this.bikeTraffic?.bicycles || [])checkBike(bike);
     }
+    if(probe && contact)return true;
     const x0=Math.floor((x-radius)/GRID_SIZE), x1=Math.floor((x+radius)/GRID_SIZE);
     const z0=Math.floor((z-radius)/GRID_SIZE), z1=Math.floor((z+radius)/GRID_SIZE);
     const overlap=x0!==x1 || z0!==z1;
@@ -1033,10 +1057,12 @@ export class Simulation {
           const building=entry.building;
           if (checked?.has(building) || apertureBuildings?.includes(building)) continue;
           if(overlap)(checked??=new Set()).add(building);
-          const wall=circlePolygonContact(x,z,radius,building.polygon,building.holes);
+          const wall=probe?discMeetsBuilding(x,z,radius,building.polygon,building.holes)
+            :circlePolygonContact(x,z,radius,building.polygon,building.holes);
           if (!wall) continue;
           if (Number.isFinite(baseHeight) && Number.isFinite(building.height)
               && baseHeight > (ground ??= this.groundHeight(x,z)) + building.height + (height === 0 ? 0 : .6)) continue;
+          if(probe)return true;
           keep({...wall,kind:'building'});
         }
       }
@@ -1059,7 +1085,7 @@ export class Simulation {
   isBlocked(x, z, radius = 0.5, { ignoreWater = false, baseHeight, height, apertureBuildings } = {}) {
     // A camera above the surface can look across a pond. Actors still use
     // shoreline collision; water must not become an infinitely tall wall.
-    return Boolean(this._contact(x, z, Math.max(0.01, radius), ignoreWater, baseHeight, undefined, height, apertureBuildings));
+    return Boolean(this._contact(x, z, Math.max(0.01, radius), ignoreWater, baseHeight, undefined, height, apertureBuildings, true));
   }
 
   groundHeight(x, z) {

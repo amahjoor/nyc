@@ -93,3 +93,23 @@ test('all delivery destinations are connected to spawn through surveyed free spa
     assert.ok(reached.has(z * nx + x), `No collision-free route to ${point.name}`);
   }
 });
+
+test('quick passage probes and full wall contacts agree on surveyed blocks, courtyards and exact tangencies',()=>{
+  const city=applySurvey(sourceCity,survey);
+  const sim=new Simulation(city);
+  for(let i=0;i<city.buildings.length;i+=13){
+    const building=city.buildings[i];
+    for(const ring of [building.polygon,...(building.holes||[])]){
+      const [a,b,c]=ring;
+      for(const [x,z] of [a,[(a[0]+b[0])/2,(a[1]+b[1])/2],c]){
+        for(const radius of [.01,.29,.5,1.3]){
+          for(const bias of [-1,-.15,0,1,1.4]){
+            const u=x+bias*radius,v=z+radius*(i%3-1);
+            const expected=sim._contact(u,v,radius,false,0);
+            assert.equal(sim.isBlocked(u,v,radius,{baseHeight:0}),Boolean(expected));
+          }
+        }
+      }
+    }
+  }
+});
