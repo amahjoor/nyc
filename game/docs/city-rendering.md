@@ -23,6 +23,12 @@ At **East Coffee**, watch a guest at the window between sips. Some people check 
 
 ![A guest at the window of East Coffee types with one hand and holds the phone in the other](city-view/east-coffee.jpg)
 
+Look for someone working at a clear table. In [First Draft](city-view/first-draft.mp4), a guest at East Coffee puts down a cappuccino, swipes the trackpad and writes the end of a story. Watch the space bar under the thumb. The 20-second video uses close cameras at 30 fixed steps per second. We lined up the game's [recorded sounds](../dist/assets/audio/credits.txt) with the animation during editing.
+
+| On the saucer | At the long table |
+| --- | --- |
+| ![A cappuccino with cocoa and a matching green stripe on the cup and saucer](city-view/cappuccino.jpg) | ![The writer's hands and the draft on the screen in front of them](city-view/first-draft.jpg) |
+
 Try a staffed restaurant or a stool at **Sláinte** on the Bowery. Bring in-game cash or funds in your checking account. Press **E** to sit. The next available server comes over once you settle. **G** also gets their attention. With sound on, you'll hear the server speak from where they stand.
 
 | Taking the order | At the table |
@@ -30,6 +36,10 @@ Try a staffed restaurant or a stool at **Sláinte** on the Bowery. Bring in-game
 | ![A server writes an order on a pad](city-view/notes.jpg) | ![A tilted bottle fills the guest's glass at LIMONE](city-view/glass.jpg) |
 
 Choose a dish and a drink. A wine glass starts empty and fills during the pour. Use **G** to take a bite, sip, ask for another round or get the check. If you ask for time to decide, use **G** when you're ready.
+
+Try fried rice in Chinatown. Press **V** to watch the top chopstick pivot in your hand and lift some of the rice.
+
+![A first-person view of chopsticks holding a bite of fried rice above its carton](city-view/rice.jpg)
 
 Come back after paying. You can repeat your first round at current prices, or order something different. The same server can recognize you. After two matching orders with them, listen for an offer of your usual. The game remembers up to 24 places in your local save.
 
