@@ -1,6 +1,7 @@
 // In-place running clips need a contact interval tied to world travel.
 // Bake the adjustments once on the reference skeleton, before fitting the
 // same samples to a player, pedestrian pose sheet or carried prop.
+import { strideHands } from './hand-poses.js';
 import { Vector3, Quaternion } from './vendor/three.module.min.js';
 import { qaxis, qmul, qrot, qinv, qslerp } from './body.js';
 import { limbFit } from './limb-fit.js';
@@ -48,7 +49,7 @@ function runningArms(motion,pose,fit,side,phase,sprint) {
   const swing=-Math.cos((phase+.034)*Math.PI*2);
   const pitch=sprint?.37-.88*swing:.225-.575*swing;
   const wrist=pitch-(sprint?1.47:1.37)-.17*swing;
-  // Preserve the captured hand, forearm twist and fingers. Keep the
+  // Preserve the captured forearm twist. Keep the
   // elbows outside the jacket as the hands pass the hips.
   const place=(name,to,angle,out)=>{
     const i=motion.index.get(name+'_'+side), j=motion.index.get(to+'_'+side);
@@ -94,6 +95,7 @@ export function fitRunningClip(motion,id) {
     }
     pose.q.forEach((q,i)=>frame.q.set(q,i*4));
     frame.pelvis=pose.pelvis;
+    strideHands(motion,frame,phase,sprint?.816:.632);
     samples.push(frame);
   }
   motion.clips.set(id,{...raw,seconds,sample(time,out){

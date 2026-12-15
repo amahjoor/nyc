@@ -159,9 +159,49 @@ function measureShoe({rig,pieces},pose,side=1) {
 
 function pedestrianPose(rig,id,phase,carry=null,limp=0){
   const clip=motion.clip(id), time=phase*clip.seconds;
-  const sample=motion.sample(id==='walk'?walkClip(rig.gait.style):id,time);
+  const sample=motion.sample(id==='walk'?walkClip(rig.gait?.style):id,time);
   return streetStance(rig,fitPose(motion,rig,sample,undefined,null,carry),time,id==='idle'?0:1,!!carry,1,clip,limp);
 }
+
+test('free fingers trail the arm, gather at speed and leave the carrying hand fitted',async()=>{
+  for(const id of [null,3,2019,66]){
+    const design=outfit(id==null?{}:designOf(id,human));
+    await human.ready(design.wear);
+    const {rig}=human.build(design);
+    for(const side of ['l','r']){
+      const joint=name=>rig.index.get(name+'_'+side);
+      const spans={};
+      for(const clip of ['idle','walk','jog','sprint']){
+        const reach=[];
+        for(let j=0;j<16;j++){
+          const pose=pedestrianPose(rig,clip,j/16),fit=limbFit(rig,pose);
+          const wrist=fit.frame(joint('hand'));
+          const forward=qrot(wrist.q,[0,1,0]);
+          const tip=fit.frame(joint('middle_03')).p;
+          tip.sub(fit.frame(joint('middle_01')).p);
+          reach.push(tip.toArray().reduce((d,v,i)=>d+v*forward[i],0)/rig.stride);
+          if(clip==='walk'){
+            const lower=fit.frame(joint('lowerarm')).p;
+            const along=wrist.p.sub(lower).normalize().toArray();
+            assert.ok(along.reduce((d,v,i)=>d+v*forward[i],0)>.96);
+          }
+        }
+        if(clip==='walk')assert.ok(Math.max(...reach)-Math.min(...reach)>.003);
+        spans[clip]=reach.reduce((sum,x)=>sum+x,0)/reach.length;
+      }
+      assert.ok(spans.idle>.033 && spans.walk>.033);
+      assert.ok(spans.walk>spans.jog && spans.jog>spans.sprint);
+    }
+    const grip=pedestrianPose(rig,'idle',0,'cup');
+    for(const clip of ['walk','jog','sprint']){
+      const pose=pedestrianPose(rig,clip,.39,'cup');
+      for(const finger of ['thumb','index','middle','ring','pinky'])for(const n of [1,2,3]){
+        const i=rig.index.get(finger+'_0'+n+'_l');
+        assert.deepEqual(pose.q[i],grip.q[i]);
+      }
+    }
+  }
+});
 
 test('a pedestrian keeps their gait across outfits and walks the same distance in a shop',async()=>{
   const traits=new Set(),rests=new Set();

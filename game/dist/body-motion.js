@@ -9,7 +9,7 @@
 import { Vector3 } from './vendor/three.module.min.js';
 import { limbFit } from './limb-fit.js';
 import { qmul, qinv, qrot, qaxis, qslerp, restWorld } from './body.js';
-import { fingerPose, gripForItem, pinchOffset } from './hand-poses.js';
+import { strideHands, fingerPose, gripForItem, pinchOffset } from './hand-poses.js';
 import { seatHeight, footHeight, seatClip } from './seating.js';
 import { fitRunningClip, JOG_PACE, SPRINT_PACE } from './running-motion.js';
 import { PIVOT_SPEED } from './character-physics.js';
@@ -68,6 +68,7 @@ function plantWalkingFeet(motion,style){
       turn('upperarm_l','x',energy*.16*swing);
       turn('upperarm_r','x',-energy*.16*swing);
     }
+    strideHands(motion,pose,phase,.237+energy*.116);
     baked.push(pose);
   }
   const variant={...walk,id:walkClip(style)};

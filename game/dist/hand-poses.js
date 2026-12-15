@@ -7,6 +7,8 @@ import { isWrappedServing } from './food-catalog.js';
 
 const digits=['index','middle','ring','pinky','thumb'];
 const poses={
+  relaxed:[[6,13,6],[10,17,8],[14,23,10],[20,26,12],[7,10,7]],
+  running:[[31,49,21],[35,56,25],[39,58,30],[45,65,33],[8,14,8]],
   wrap:[[38,61,32],[47,67,38],[53,73,40],[58,78,43],[14,25,15]],
   phone:[[12,83,55],[15,88,52],[20,85,49],[35,74,43],[8,23,17]],
   manicure:[[-2,3,2],[-2,4,2],[-2,3,1],[-4,1,0],[4,8,4]],
@@ -155,20 +157,44 @@ export function fingerPose(rig,style,side='l'){
   if(!cache.has(rig))cache.set(rig,new Map());
   const saved=cache.get(rig), key=side+style;
   if(saved.has(key))return saved.get(key);
-  const wrist=rig.world[rig.index.get('hand_'+side)].q, result=[];
+  const rest=rig.world??rig.rest,wrist=rest[rig.index.get('hand_'+side)].q, result=[];
   for(const [digit,name] of digits.entries())for(let joint=0;joint<3;joint++){
     const i=rig.index.get(name+'_0'+(joint+1)+'_'+side);
-    const local=qmul(qinv(rig.world[i].q),wrist);
+    const local=qmul(qinv(rest[i].q),wrist);
     // The long fingers sweep toward the palm normal. The thumb flexes
     // across the knuckles as well as inward.
     const axis=name==='thumb'?[side==='l'?-.90:.90,0,-.436]:[0,0,-1];
     let bend=qaxis(axis,poses[style][digit][joint]*Math.PI/180*(side==='l'?1:-1));
-    if(style==='phone' && name==='thumb' && joint===0)
-      bend=qmul(qaxis([0,0,side==='l'?-1:1],.46),bend);
+    if(name==='thumb' && joint===0){
+      const adduction=style==='phone'?.46:style==='relaxed'?-.232:style==='running'?-.113:0;
+      if(adduction)bend=qmul(qaxis([0,0,side==='l'?-1:1],adduction),bend);
+    }
     result.push([i,qmul(rig.bones[i].q,qmul(qmul(local,bend),qinv(local)))]);
   }
   if(style==='pinch')opposeThumb(rig,result,side);
   saved.set(key,result);return result;
+}
+
+// Bake into the locomotion clips once. An action layer can then take over
+// either hand, including during the transition to or from a carrying pose.
+// Let the wrist trail the forearm at mid-swing. The little finger stays
+// more curled than the index and the outer joints follow a fraction later.
+export function strideHands(motion,frame,phase,effort){
+  for(const side of ['l','r']){
+    const sign=side==='l'?1:-1,angle=phase*2*Math.PI;
+    const i=motion.index.get('hand_'+side),offset=i*4;
+    const rest=motion.bones[i].q,capture=frame.q.subarray(offset,offset+4);
+    const wrist=qslerp(rest,capture,.29-.13*effort);
+    const trail=sign*(.102-.04*effort)*Math.sin(angle-.19);
+    frame.q.set(qmul(wrist,qaxis([1,0,0],trail-.043)),offset);
+    const open=fingerPose(motion,'relaxed',side),run=fingerPose(motion,'running',side);
+    const pulse=sign*.11*Math.cos(angle-.48),delay=sign*.023*Math.sin(angle-.48);
+    for(let k=0;k<open.length;k++){
+      const [joint,a]=open[k];
+      const load=effort-pulse-delay*(k%3);
+      frame.q.set(qslerp(a,run[k][1],load),joint*4);
+    }
+  }
 }
 
 // Bring the thumb pad against the index pad. Work in wrist space so that

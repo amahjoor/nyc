@@ -1,5 +1,6 @@
 import { Vector3 } from './vendor/three.module.min.js';
 import { qmul, qinv, qrot, qaxis, qslerp } from './body.js';
+import { fingerPose } from './hand-poses.js';
 import { limbFit } from './limb-fit.js';
 import { walkingBody, restingHands } from './personal-gait.js';
 
@@ -66,10 +67,13 @@ export function streetStance(rig, pose, time, speed, carrying=false, weight=1, c
         turn('upperarm_'+arm,Z,sign*(.076*g.loose-.077));
         turn('lowerarm_'+arm,X,.114-.252*g.elbow);
       }
-      for(const side of ['l','r'])for(const finger of ['index','middle','ring','pinky']){
-        for(let joint=1;joint<=3;joint++){
-          const i=index.get(finger+'_0'+joint+'_'+side);
-          pose.q[i]=qslerp(pose.q[i],bones[i].q,(g ? .39+.39*g.loose : .56)*idle);
+      for(const side of ['l','r']){
+        const wrist=index.get('hand_'+side);
+        pose.q[wrist]=qslerp(pose.q[wrist],bones[wrist].q,idle*.66);
+        const sway=(side==='l'?1:-1)*breath;
+        const relax=idle*(.83+.146*(g?.loose??.5)+.021*sway);
+        for(const [i,q] of fingerPose(rig,'relaxed',side)){
+          pose.q[i]=qslerp(pose.q[i],q,relax);
         }
       }
     }
