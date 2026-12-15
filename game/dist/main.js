@@ -5224,16 +5224,12 @@ async function boot() {
     pedestrian:()=>{
       const p=sim.player;
       if(p.mode!=='walk' || sim.room || p.armed)return null;
-      let closest=null, reach=4;
-      const consider=person=>{
-        const distance=Math.hypot(person.x-p.x,(person.y??0)-(p.y??0),person.z-p.z);
-        if(distance<reach && canTalkTo(person)){closest=person;reach=distance;}
-      };
-      for(const walker of crowd?.people ?? [])consider(walker);
-      for(const guest of sim.bystanders)if(seatedStreetGuest(guest))consider(guest);
-      const posted=!sim.heat && !subwayVisit && policeScene.postedNear(p,reach);
-      if(posted)consider(posted);
-      return closest;
+      const people=crowd?.people.slice()||[];
+      for(const guest of sim.bystanders)if(seatedStreetGuest(guest))people.push(guest);
+      const posted=!sim.heat && !subwayVisit && policeScene.postedNear(p,4);
+      if(posted)people.push(posted);
+      conversationCamera ??= createConversationCamera(camera);
+      return conversationCamera.speaker(p,people,canTalkTo,conversationFace);
     },
     counter:()=>registerAction(sim)?sim.room.place:null});
   ownership=new Ownership(sim,{day:()=>work.record.tradingDay,save:saveProgress});

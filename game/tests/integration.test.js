@@ -120,6 +120,7 @@ import { fingerPose, pinchOffset } from '../dist/hand-poses.js';
 import { setHandSource } from '../dist/view-hand.js';
 import { createPhoneHand } from '../dist/phone-hand.js';
 import { createPhone, describePlace } from '../dist/phone.js';
+import { createConversationCamera } from '../dist/conversation-camera.js';
 import { createPhoneLens } from '../dist/phone-camera.js';
 import { createFleet, vehicleName } from '../dist/fleet.js';
 import { createVehicleMeshLibrary } from '../dist/vehicle-assets.js';
@@ -434,7 +435,7 @@ async function bootHarness({ stored = null, displayStored = null, unavailableSto
     createSkateParks, addSkatePlaces, skateArrival, createSportsCourts, addCourtPlaces, createStatueOfLiberty, STATUE, castWalkStyle, OFFICERS, Landscape, RoadPilot, AbortSignal, createGraphics, createStreetLife, createCityBirds, createWater, WATER_LEVEL, BOARDINGS, TRANSPORT, transportDestination, TransportFleet, createTransportScene, setVehicleLamps, OFFICER_LOOK, createPoliceScene, createCityLife, manhattanCore, createStreetSigns, createCrowd, dress, seeded, KIT, createStreetProps, createPlaceSource, placeName, joinPlaceSources, indexFootprints, solveFrontages, createStorefronts, createInteraction, createATM, CityRides, PhoneBank, createPhoneHand, createPhone, describePlace, createFleet, createVehicleMeshLibrary, designFor, createSwitchShot, createPickerFlight, createTileStore, offersAt, shopRows, planRoom, buildRoom, roomKind, hasRoom, doorBlips, plateFor, createDemographics, characterAt, createTransitNetwork, busClock, busFare, createStreetBuses, clockTime, createBuses, createBusStops, createSheds, planSheds, createShedMesh, createDining, planDining, createDiningMesh, planStands, vendorOf, createStandMesh, createCollection, planTrash, createTrashMesh, aboveTheStreet, indexBikeLanes:trackBikeLanes, createLaneMarkings, bikeLaneParking, createBikeTraffic, cycleBalance, fitCyclist, PEDAL_PERIOD, createSkateboard, createBikeShare, planBikeDocks, createBikeDocks, menuFor, createSubway, createSubwayEntrances, SUBWAY_LAYER, FARE, indexKerbs, snapToKerb, grindCurb, formatDistance,
     // Bundled survey cells only: these tests stay offline.
     createStreetscape:options=>createStreetscape({...options,live:false,now:()=>timestamp}),
-    createPhoneLens,
+    createPhoneLens,createConversationCamera,
     LEVELS, levelsFor, ceilingFor, groundReach, SHOT_FOV, DRIFT, detailView, viewFromAbove,
     setTimeout(callback, delay) {
       const timer=setTimeout(()=>{timers.delete(timer);callback();},delay).unref();

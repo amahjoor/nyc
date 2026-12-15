@@ -145,3 +145,33 @@ test('two instances of the same character keep separate mouths and a reused slot
     assert.equal(figures.types.get(0).far.speech,null);
   } finally {figures.dispose();}
 });
+
+test('G can address a seated guest past a nearer passerby with a clear view of their face',()=>{
+  const camera=new PerspectiveCamera(58,16/9,.05,120);
+  const player={x:0,y:0,z:0};
+  const past={x:.57,y:0,z:-.44};
+  const guest={x:0,y:0,z:-1.68,sitting:true,seat:{seatHeight:.455},look:{height:1.72}};
+  const hidden={x:0,y:0,z:-.8};
+  const crowd=[past,guest,hidden];
+  const view=createConversationCamera(camera);
+  const available=a=>a!==hidden;
+  for(const pos of [[0,1.65,0],[0,2.03,2.32]]){
+    camera.position.set(...pos);
+    camera.lookAt(0,1.1,guest.z);
+    assert.equal(view.speaker(player,crowd,available),guest);
+    camera.lookAt(past.x,1.57,past.z);
+    assert.equal(view.speaker(player,crowd,available),past);
+    camera.lookAt(0,1.23,guest.z);
+    assert.equal(view.speaker(player,crowd,a=>a!==guest && a!==hidden),past);
+    assert.equal(view.speaker(player,crowd,()=>false),null);
+    assert.equal(view.speaker(player,[{...guest,z:-4}],available),null);
+  }
+  const touching={...past,x:.13,z:0},closer={...guest,x:.04,z:0};
+  assert.equal(view.speaker(player,[touching,closer],available),closer);
+  // Use the actual pose when the guest is leaning away from the anchor.
+  camera.position.set(0,1.67,0);
+  camera.lookAt(0,1.17,-1.68);
+  assert.equal(view.speaker(player,crowd,available,(a,out)=>a===guest && out.set(-.46,1.21,a.z)),past);
+  camera.lookAt(-.46,1.17,-1.68);
+  assert.equal(view.speaker(player,crowd,available,(a,out)=>a===guest && out.set(-.46,1.21,a.z)),guest);
+});

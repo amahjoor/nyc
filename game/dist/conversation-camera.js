@@ -5,13 +5,41 @@ export function createConversationCamera(camera) {
   const eye=new Vector3(), focus=new Vector3(), face=new Vector3(), direction=new Vector3();
   const rotation=new Matrix4(), targetRotation=new Quaternion();
   let previous, offsetX=0, offsetY=0;
+  function faceOf(person,facePosition){
+    if(facePosition?.(person,face))return;
+    const tall=person.look?.height || 1.76;
+    const stand=tall*.91, seated=(person.seat?.seatHeight ?? .46)+tall*.43;
+    face.set(person.x,(person.y||0)+(person.sitting?seated:stand),person.z);
+  }
   return {
+    // Use the same face the camera will follow. Someone brushing past a
+    // shoulder shouldn't steal a greeting meant for a guest at a table.
+    speaker(player,people,available,facePosition){
+      camera.getWorldDirection(direction);
+      let nearest,reach=4,watching,best=Infinity;
+      for(const person of people){
+        const d=Math.hypot(person.x-player.x,person.z-player.z,(person.y??0)-(player.y??0));
+        if(!(d<4) || !available(person))continue;
+        if(d<reach){nearest=person;reach=d;}
+        faceOf(person,facePosition);
+        face.sub(camera.position);
+        const depth=face.dot(direction);
+        if(depth<.24)continue;
+        // Include the shoulders and a little space above the head. The
+        // narrow angular margin works from either side of the player.
+        face.addScaledVector(direction,-depth);
+        const dy=face.y-MathUtils.clamp(face.y,-.09,.34);
+        const miss=Math.hypot(face.x,dy,face.z);
+        if(miss>.215+.046*depth)continue;
+        const score=miss+.12*d;
+        if(score<best){watching=person;best=score;}
+      }
+      // At contact distance two projected shoulders can be indistinguishable.
+      return reach<.24?nearest:watching||nearest||null;
+    },
     update({person, player, playerEye, firstPerson, facePosition, clearance, panel, width, height, dt}) {
       const tall=person.look?.height || 1.76;
-      if (!facePosition(person,face)) {
-        const stand=tall*.91, seated=(person.seat?.seatHeight ?? .46)+tall*.43;
-        face.set(person.x,(person.y||0)+(person.sitting?seated:stand),person.z);
-      }
+      faceOf(person,facePosition);
       if (!previous) {
         previous={eye:camera.position.clone(),turn:camera.quaternion.clone(),fov:camera.fov,near:camera.near,x:player.x,y:player.y||0,z:player.z};
         focus.copy(face); offsetX=offsetY=0;
