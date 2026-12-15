@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
-import { Group, Matrix4 } from '../dist/vendor/three.module.min.js';
+import { Group, Matrix4, PerspectiveCamera } from '../dist/vendor/three.module.min.js';
 import { decodeI3S } from '../dist/city-stream.js';
 import { createRoofTankModels, indexRoofTanks, matchRoofTanks } from '../dist/roof-tanks.js';
 
@@ -63,4 +63,51 @@ test('terrain changes resize the frame and hide tanks on incompatible roofs', ()
   batch.dispose();
   assert.equal(parent.children.length,0);
   models.dispose();
+});
+
+test('only visible roof hardware draws for the main camera without cutting shadows or a second view',()=>{
+  const parent=new Group(),models=createRoofTankModels();
+  const anchor={elevation:4,tanks:[20,-35,65,-25].map((z,i)=>
+    ({x:i,z,radius:2,base:17+i,height:3+i,roof:11}))};
+  const batch=models.batch(parent,[anchor]);
+  const [barrel,stand]=parent.children;
+  const camera=new PerspectiveCamera(50,1,.1,95),other=camera.clone();
+  camera.position.y=18;
+  const a=new Matrix4(),b=new Matrix4();
+  function check(cam,n,sign){
+    for(const part of parent.children)part.onBeforeRender(null,null,cam);
+    assert.equal(barrel.count,n);
+    assert.equal(stand.count,n);
+    for(let i=0;i<n;i++){
+      barrel.getMatrixAt(i,a);stand.getMatrixAt(i,b);
+      if(sign)assert.equal(Math.sign(a.elements[14]),sign);
+      assert.equal(a.elements[12],b.elements[12]);
+      assert.equal(a.elements[14],b.elements[14]);
+      assert.equal(a.elements[13],b.elements[13]+b.elements[5]);
+      assert.equal(a.elements[13],anchor.tanks[a.elements[12]].base);
+    }
+    for(const part of parent.children)part.onAfterRender();
+  }
+  camera.updateMatrixWorld();models.look(camera);
+  check(camera,2,-1);
+  const version=barrel.instanceMatrix.version;
+  models.look(camera);check(camera,2,-1);
+  assert.equal(barrel.instanceMatrix.version,version);
+  check(other,4);
+  assert.equal(barrel.count,4);
+  camera.rotation.y=Math.PI;
+  camera.updateMatrixWorld();models.look(camera);
+  check(camera,2,1);
+  models.look(null);check(camera,4);
+  camera.position.y=100;
+  camera.updateMatrixWorld();models.look(camera);
+  check(camera,0);check(other,4);
+  anchor.elevation=1;batch.update();
+  check(camera,4);
+  anchor.elevation=38;batch.update();models.look(camera);
+  check(camera,0);check(other,0);
+  anchor.elevation=4;batch.update();
+  parent.visible=false;models.look(camera);
+  parent.visible=true;check(camera,4);
+  batch.dispose();models.look(camera);models.dispose();
 });

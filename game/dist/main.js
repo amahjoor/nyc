@@ -4071,6 +4071,7 @@ function frame(now) {
   viewHeight=Math.max(0,camera.position.y-groundHeight(camera.position.x,camera.position.z),playerAltitude);
   aloft=started&&!cityView&&!switchShot.active&&aboveTheStreet(viewHeight,aloft);
   if(!traveling)world.update(sim.player,camera,{overview:cityView||!started,altitude:started&&!cityView?viewHeight:0,collisionAltitude:Math.max(0,playerAltitude-35),view:started?buildingView():null});
+  world.tankModels.look(streetCamera);
   // Under the shot the ground is painted for the place and the height in the picture; otherwise for the street the player is on.
   const shotOver=switchShot.active?switchShot.over:null;
   // Over the picker's map a place that has been chosen is photographed at the zoom the map's own height wants,

@@ -113,6 +113,13 @@ function tankGeometry(stand) {
   return geometry;
 }
 
+function exchange(mesh,a,b){
+  const values=mesh.instanceMatrix.array;
+  for(let i=a*16,j=b*16,end=i+16;i<end;i++,j++){
+    const x=values[i];values[i]=values[j];values[j]=x;
+  }
+}
+
 /** Two shared forms across all loaded tiles. Each batch follows its survey mesh's visibility. */
 export function createRoofTankModels() {
   const material = new THREE.MeshStandardMaterial({vertexColors:true,roughness:.85});
@@ -135,7 +142,14 @@ export function createRoofTankModels() {
   };
   const pose = new THREE.Object3D();
   let vessel, frame;
+  const projection=new THREE.Matrix4(),frustum=new THREE.Frustum(),batches=new Set();
   return {
+    // Terrain can change the height and number of tanks independently of
+    // the camera. Rebuild the visible prefix without altering roof data.
+    look(camera) {
+      if(camera)frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+      for(const batch of batches)batch.select(camera);
+    },
     batch(parent, anchors) {
       const sites = [];
       for (const anchor of anchors) {
@@ -150,8 +164,18 @@ export function createRoofTankModels() {
         return mesh;
       };
       const barrels = make(vessel,'Surveyed rooftop water tanks'), stands = make(frame,'Water tank frames');
+      const bounds=sites.map(()=>new THREE.Sphere());
+      let view=null,shown=0,count=0;
+      // The bounding sphere of the complete batch is valid for both
+      // passes. Shadows and mirrors must include off-screen casters.
+      for(const mesh of [barrels,stands]){
+        mesh.onBeforeRender=(_renderer,_scene,camera)=>{
+          if(view && camera===view)mesh.count=shown;
+        };
+        mesh.onAfterRender=()=>{mesh.count=count;};
+      }
       function update() {
-        let count = 0;
+        view=null;count=0;
         for (const {anchor,tank} of sites) {
           const y = anchor.elevation + tank.roof, gap = tank.base - y;
           // Reject incompatible elevations between the 2022 fixtures and 2014 roofs.
@@ -162,17 +186,44 @@ export function createRoofTankModels() {
           pose.position.set(tank.x,y,tank.z); pose.scale.set(tank.radius,rise,tank.radius);
           pose.updateMatrix(); stands.setMatrixAt(count,pose.matrix);
           pose.position.y += rise; pose.scale.y = tank.height;
-          pose.updateMatrix(); barrels.setMatrixAt(count++,pose.matrix);
+          pose.updateMatrix(); barrels.setMatrixAt(count,pose.matrix);
+          const half=(rise+tank.height)*.5;
+          bounds[count].center.set(tank.x,y+half,tank.z);
+          bounds[count].radius=Math.hypot(half,1.11*tank.radius)+.05;
+          count++;
         }
         for (const mesh of [barrels,stands]) {
           mesh.count=count; mesh.instanceMatrix.needsUpdate=true; mesh.computeBoundingSphere();
         }
       }
+      function select(camera) {
+        view=parent.visible?camera:null;
+        if(!view)return;
+        // Keep the two instance arrays in lockstep. A stationary camera
+        // tests each site once with no upload or per-frame allocation.
+        let i=0,n=count,dirty=false;
+        while(i<n){
+          if(frustum.intersectsSphere(bounds[i])){i++;continue;}
+          do{n--;}while(n>i && !frustum.intersectsSphere(bounds[n]));
+          if(i>=n)break;
+          const swap=bounds[i];bounds[i]=bounds[n];bounds[n]=swap;
+          exchange(barrels,i,n);exchange(stands,i,n);
+          dirty=true;i++;
+        }
+        if(dirty){
+          barrels.instanceMatrix.needsUpdate=true;
+          stands.instanceMatrix.needsUpdate=true;
+        }
+        shown=n;
+      }
       update();
-      return {update, bytes:sites.length*2*64, dispose() {
+      const batch={update,select,bytes:sites.length*(2*64+32),dispose() {
+        batches.delete(batch);
         parent.remove(barrels,stands); barrels.dispose(); stands.dispose();
       }};
+      batches.add(batch);
+      return batch;
     },
-    dispose() { vessel?.dispose(); frame?.dispose(); material.dispose(); },
+    dispose() { batches.clear(); vessel?.dispose(); frame?.dispose(); material.dispose(); },
   };
 }
