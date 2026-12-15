@@ -5,22 +5,32 @@ import {qaxis,qinv,qmul,qrot} from './body.js';
 // the sleeves, the hands themselves and long skirt hems.
 export function swingSpace(rig,pieces){
   const {index,bind,bones,stride:s}=rig;
-  const hip=bind[index.get('thigh_l')].p;
+  const hip=bind[index.get('thigh_l')].p, knee=bind[index.get('calf_l')].p;
   const torso=bones.map(b=>/^(pelvis|spine_|thigh_)/.test(b.name));
-  let radius=.076*s,front=.11*s,back=.11*s;
+  let radius=.076*s,front=.11*s,back=.11*s,upperThigh=0,lap=0,kneeCloth=0;
   for(const piece of pieces){
     if(!['garment','suit','uniform','skin'].includes(piece.kind))continue;
     const {position:v,skinIndex:j}=piece;
     for(let i=0,k=0;i<v.length;i+=3,k+=4){
       const y=v[i+1]-hip[1];
-      if(y<-.222*s || y>.134*s || !torso[j[k]])continue;
+      if(y>.134*s || !torso[j[k]])continue;
+      // The front of a long coat rotates up with the thigh when seated.
+      // Sample the cloth between the hip and knee under the two palms.
+      const t=y/(knee[1]-hip[1]);
+      if(t>.42 && t<.94 && Math.abs(Math.abs(v[i])-hip[0]-t*(knee[0]-hip[0]))<.065*s){
+        const depth=v[i+2]-hip[2]-t*(knee[2]-hip[2]);
+        if(t<=.53)upperThigh=Math.max(upperThigh,depth);
+        else if(t<.83)lap=Math.max(lap,depth);
+        if(t>.77)kneeCloth=Math.max(kneeCloth,depth);
+      }
+      if(y<-.222*s)continue;
       radius=Math.max(radius,Math.abs(v[i])-hip[0]);
       front=Math.max(front,v[i+2]-hip[2]);
       back=Math.max(back,hip[2]-v[i+2]);
     }
   }
   const palm=Math.hypot(...bones[index.get('middle_01_l')].t);
-  return {radius:Math.min(.174*s,radius),front:Math.min(.23*s,front),back:Math.min(.21*s,back),palm};
+  return {radius:Math.min(.174*s,radius),front:Math.min(.23*s,front),back:Math.min(.21*s,back),lap:Math.min(.248*s,lap),upperThigh,kneeCloth,palm};
 }
 
 function softMax(a,b,width){
