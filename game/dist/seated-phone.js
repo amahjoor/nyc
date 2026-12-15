@@ -56,7 +56,7 @@ export function seatedCheck(actor,look,time){
     hash=mix(key+Math.floor((time+mark.offset)/mark.interval));
     if(hash%100>=66)return;
   }else{
-    if(!actor.spot || actor.spot.treadmill || actor.spot.station || actor.spot.fixture?.spa)return;
+    if(!actor.subway && (!actor.spot || actor.spot.treadmill || actor.spot.station || actor.spot.fixture?.spa))return;
     const period=16.7+13.9*(key/4294967296);
     const cycle=time/period+(key%343)/343;
     hash=mix(key+Math.floor(cycle));

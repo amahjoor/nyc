@@ -2918,7 +2918,10 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
           const walk = figures.seconds('walk');
           const seat = extra.sitting && !extra.clip && extra.seat, weight = seat?.weight ?? 1;
           const look = extra.look, clip = extra.clip || (seat ? seatClip(seat) : extra.sitting ? 'sit' : (extra.stride || 0) > .05 ? 'walk' : 'idle');
-          const time = extra.clip ? extra.time || 0 : extra.sitting ? (extra.x * 7.3 + extra.z * 3.1) % 1.6 + context.time : clip === 'walk' ? (extra.phase || 0) / TAU * walk : context.time + (extra.x + extra.z) % 2;
+          // A traveller's breathing mustn't spin through the clip as
+          // their train or bus covers hundreds of metres of street.
+          const time = extra.clip ? extra.time || 0 : clip === 'walk' ? (extra.phase || 0) / TAU * walk :
+            context.time + (extra.idlePhase ?? (extra.sitting ? (extra.x * 7.3 + extra.z * 3.1) % 1.6 : (extra.x + extra.z) % 2));
           const height = seat ? extra.y + seatHeight(seat) * weight : extra.y;
           if (figures.add(extra.member ?? figureOf(look), extra.x, height, extra.z, extra.heading || 0, look.height || 0, look, Math.hypot(extra.x - focus.x, extra.z - focus.z), clip, time, seat && weight < 1 ? 'idle' : extra.from || null, extra.fromTime || 0, seat ? 1 - weight : extra.fade || 0, extra.escape || extra.suspendCarry ? null : extra.carry,extra.reaction,extra.contactActor || extra)) continue;
         }
