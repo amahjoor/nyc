@@ -1,5 +1,6 @@
 import {BoxGeometry,BufferGeometry,CanvasTexture,Color,Float32BufferAttribute,Mesh,MeshBasicMaterial,SRGBColorSpace} from './vendor/three.module.min.js';
-import {checkPrice} from './guest-check.js';
+import {checkPrice,guestCheck,staffName} from './guest-check.js';
+import {checkPlace} from './check-place.js';
 
 // A single small texture per open tab. The strip at the right holds the
 // pen and the blank corner supplies a white texel for the solid edges.
@@ -124,6 +125,11 @@ function paymentPiece(card){
   return piece;
 }
 
+export function prepareCheck(order,server,guest){
+  order.check=guestCheck(order,staffName(order.view,server));
+  return makeCheck(order,checkPlace(order,guest));
+}
+
 export function makeCheck(order,spot){
   const {view,room,table,check}=order;
   const map=print(check,table.bar,room.style==='fine');
@@ -171,6 +177,10 @@ export function makeCheck(order,spot){
     };
   }
   return {mesh,spot,target,place,exchange,rest:()=>place(target,spot.heading),
+    handoff(task,phase){
+      task.receipt={book:this,phase,duration:task.time};
+      return task;
+    },
     dispose(){
       if(piece){piece.geometry.dispose();piece.material.map?.dispose();piece.material.dispose();}
       mesh.removeFromParent();

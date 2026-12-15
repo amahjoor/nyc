@@ -1,8 +1,8 @@
 import {fillGlass,pourWine,wineFor} from './wine-service.js';
-import {amountDue,guestCheck,gratuity,checkPrice as money} from './guest-check.js';
-import {makeCheck} from './check-model.js';
+import {amountDue,staffName,gratuity,checkPrice as money} from './guest-check.js';
+export {staffName} from './guest-check.js';
+import {prepareCheck} from './check-model.js';
 import {glassPlace} from './tableware.js';
-import {checkPlace} from './check-place.js';
 import { paymentMethod } from './money.js';
 // A guest gets one welcome per sitting. Staff wait on the same ticket from
 // the greeting through preparation, extra courses and settling the check.
@@ -18,14 +18,6 @@ import { foodPreviewOptions } from './food-counter.js';
 
 const gap=(p,q)=>Math.hypot(p.a-q.a,p.b-q.b);
 const lower=name=>/^[A-Z][a-z]/.test(name) && !/^(General|Caesar|French|Greek|Italian|Korean|Thai|Western|Boston|Vietnamese|Cubano|BLT)/.test(name) ? name[0].toLowerCase()+name.slice(1) : name;
-const NAMES=['Marisol','Dante','Priya','Jo','Andre','Mei','Tasha','Luis','Nina','Sam','Farah','Kevin','Rosa','Malik','Ines','Theo'];
-/** The name on a member of staff's apron: the same person keeps it. */
-export function staffName(view,actor) {
-  if(actor.name)return actor.name;
-  const place=view.plan.place, index=view.actors.indexOf(actor);
-  let h=2166136261;for(const c of String(place.id??place.name??''))h=Math.imul(h^c.charCodeAt(0),16777619);
-  return actor.name=NAMES[((h>>>0)+index*5)%NAMES.length];
-}
 // How the floor staff of each manner of room talk.
 const VOICES={
   fine:{hello:(p,h)=>`Good ${h>=5&&h<12?'morning':h>=12&&h<17?'afternoon':'evening'}, and welcome to ${p}. Are you ready to order, or shall I give you a moment?`,drink:'Very good. And to drink?',
@@ -240,10 +232,7 @@ export function callServer(sim,view,{sale,hours,automatic=false}={}) {
     yield pause(o.server,undefined,.6,playerAt(),'talk');
     done(o);
   }
-  function handoff(task,phase){
-    task.receipt={book:o.book,phase,duration:task.time};
-    return task;
-  }
+  const handoff=(task,phase)=>o.book.handoff(task,phase);
   function* finishExchange(){
     while(bag.payment===o.exchange)yield idle(.08);
     o.exchange.finish();
@@ -275,10 +264,7 @@ export function callServer(sim,view,{sale,hours,automatic=false}={}) {
     const server=yield* ask(o,table.bar?'cashier':'server');
     if(!server)return null;
     o.server=server;
-    if(!collect){
-      o.check=guestCheck(o,staffName(view,server));
-      o.book=makeCheck(o,checkPlace(o,playerAt()));
-    }
+    if(!collect)o.book=prepareCheck(o,server,playerAt());
     const spot=o.book.spot;
     const edge=servingEdge(shopAisle(view),room,floorAt(view,server),table,playerAt(),spot);
     const walk=walking(server,edge||tableEdge(server),o.phase);

@@ -43,3 +43,12 @@ export function displayCheck(element,check){
     row('Total',checkPrice(check.total),'check-total'));
   element.scrollTop=0;
 }
+
+const NAMES=['Marisol','Dante','Priya','Jo','Andre','Mei','Tasha','Luis','Nina','Sam','Farah','Kevin','Rosa','Malik','Ines','Theo'];
+/** The name on a member of staff's apron: the same person keeps it. */
+export function staffName(view,actor) {
+  if(actor.name)return actor.name;
+  const place=view.plan.place, index=view.actors.indexOf(actor);
+  let h=2166136261;for(const c of String(place.id??place.name??''))h=Math.imul(h^c.charCodeAt(0),16777619);
+  return actor.name=NAMES[((h>>>0)+index*5)%NAMES.length];
+}
