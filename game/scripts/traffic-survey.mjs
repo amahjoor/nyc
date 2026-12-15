@@ -1,9 +1,11 @@
-// Run with node scripts/traffic-survey.mjs [--check] from the game directory.
+// Run with node scripts/traffic-survey.mjs [--check] [--kerbs] from the game directory.
 // Use the shipped Lower Manhattan centreline tiles. Drive one ordinary
 // junction movement at a time, without signals, buildings or other actors.
 // The geometric check covers the vehicle centre, not its swept body.
 import {readFileSync} from 'node:fs';
 import {Simulation} from '../dist/simulation.js';
+import {buildCell,cellBounds} from '../dist/streetscape.js';
+import {sampleLanes} from '../dist/traffic-lanes.js';
 
 const roads=new Map();
 for(const key of ['-1_-1','0_-1','-1_0','0_0']){
@@ -16,6 +18,42 @@ const sim=new Simulation({
 });
 const {edges,nodes}=sim._graph;
 for(const node of nodes)node.plan=null;
+const surveyed=process.argv.includes('--kerbs');
+const grids=new Map();
+function surface(x,z){
+  const entry=grids.get(Math.floor(x/500)+','+Math.floor(z/500))?.find(x,z);
+  return entry?(entry.road?'road':'sidewalk'):null;
+}
+
+let missed=0;
+if(surveyed){
+  for(let x=-2;x<2;x++)for(let z=-2;z<2;z++){
+    const key=x+','+z;
+    const file=new URL('../dist/street-detail/'+x+'_'+z+'.json',import.meta.url);
+    const {surfaces}=JSON.parse(readFileSync(file));
+    const {grid}=await buildCell(surfaces,[...roads.values()],{bounds:cellBounds(key,500),census:[]});
+    grids.set(key,grid);
+  }
+  // Compare identical half-metre stations. Horizontal overlap with a
+  // tunnel or bridge carries no information about its driving surface.
+  let narrow=0,before=0,after=0,samples=0;
+  for(const e of edges){
+    if(e.road.fromLevel!==13 || e.road.toLevel!==13 || e.road.roadwayType!==1)continue;
+    e.kerbFit=sampleLanes(e,surface);
+    if(e.kerbFit)narrow++;
+    const s=Math.sin(e.angle),c=Math.cos(e.angle);
+    for(let lane=0;lane<e.lanes;lane++)for(let d=.25;d<e.length;d+=.5){
+      const p=sim._lanePoint(e,d/e.length,lane);
+      const old=e.first+lane*e.step;
+      const x=e.from.x+s*d-c*old,z=e.from.z+c*d+s*old;
+      if(surface(x,z)==='sidewalk')before++;
+      if(surface(p.x,p.z)==='sidewalk')after++;
+      samples++;
+    }
+  }
+  console.log(narrow,'narrowings,',samples,'lane samples, on sidewalk:',before,'before,',after,'after');
+  if(after>=before)missed++;
+}
 const turn=(a,b)=>Math.atan2(Math.sin(b.angle-a.angle),Math.cos(b.angle-a.angle));
 
 function outside(edge,p){
@@ -62,7 +100,10 @@ function drive(edge,next,lane){
     sim.elapsed+=1/fps;
     lateral=Math.max(lateral,Math.abs(turn(before,car))*fps*before.speed);
     braking=Math.max(braking,(before.speed-car.speed)*fps);
-    deviation=Math.max(deviation,Math.min(...route.map(e=>outside(e,car))));
+    // A carriageway can bend away from the straight map chord. Keep the
+    // original envelope check unless the survey confirms asphalt here.
+    const outsideBy=Math.min(...route.map(e=>outside(e,car)));
+    if(outsideBy>deviation && (!surveyed || surface(car.x,car.z)!=='road'))deviation=outsideBy;
     if(route.indexOf(car._edge)<exit)continue;
     const d=(car.x-next.from.x)*Math.sin(next.angle)+(car.z-next.from.z)*Math.cos(next.angle);
     const stop=next.length-(car.identity?.asset?.design?.L??4.6)/2;
@@ -97,4 +138,4 @@ for(const key of ['lateral','braking','deviation','seconds']){
   console.log(key,'median, p90, p99, max',...[.5,.9,.99,1].map(p=>values[Math.floor(p*(values.length-1))]?.toFixed(2)));
 }
 if(failures.length)console.error(failures.slice(0,10));
-if(process.argv.includes('--check') && (failures.length || passes.length<1000))process.exitCode=1;
+if(process.argv.includes('--check') && (missed || failures.length || passes.length<1000))process.exitCode=1;
