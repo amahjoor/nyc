@@ -196,22 +196,27 @@ function budVase(m,x,b,y,f){
 function diningPlace(m,t,room,crystal){
   const {a,b}=t,y=t.y+.002,across=diningAxis(t,room);
   const f=room.finish, single=t.more?.single, pale=room.place.kind==='seafood';
+  const windowSide=across && b<1.085;
   for(const s of single?[-single]:[-1,1]){
     const x=a+(across?s*(single?.08:.224):0),z=b+(across?0:s*.221);
     const p=(u,v,h)=>[x+s*(across?v:u),z+s*(across?u:v),y+h];
     m.lathe(x,z,[[y,.073],[y+.008,.091],[y+.019,.121],[y+.024,.12],[y+.01,.077]],0xfff4e1,ceramic,18);
     m.lathe(x,z,[[y+.019,.1215],[y+.022,.1215],[y+.023,.118]],pale?f.feature:brass,steel,18,false);
     // Keep the cloth off the plate. Orders arrive directly over it.
-    napkin(m,...p(-.213,.012,0),across);
+    napkin(m,...p(windowSide?-.213*s:-.213,.012,0),across);
     for(const side of [-1,1]){
       const i=side*.154;
       m.rod(p(i,.098,.008),p(i,-.04,.008),.008,silver,steel,.004);
       if(side<0)for(let j=-1;j<=1;j++)m.rod(p(i,-.036,.008),p(i+j*.007,-.087,.015),.003,silver,steel,.002);
       else m.rod(p(i,-.023,.008),p(i,-.107,.012),.01,silver,steel,.004);
     }
-    setStem(m,crystal,...p(.194,-.135,.002));
+    // In a wall booth both stems need to be served from the aisle.
+    // The single window seat can only be approached from the rear.
+    const aisle=!across && Math.abs(a)>.53;
+    const side=windowSide?s:aisle?-s*Math.sign(a):1;
+    setStem(m,crystal,...p(.194*side,-.135,.002));
   }
-  const x=a+(across?0:Math.sign(a||1)*.315),z=b+(across?.3:0);
+  const x=a+(across?0:Math.sign(a||1)*.315),z=b+(across?(windowSide?-.313:.3):0);
   if(f.lamp==='pleat'||f.supper==='lounge')lamp(m,x,z,y);
   else if(f.lamp==='school'||f.lamp==='globe')budVase(m,x,z,y,f);
   else votive(m,crystal,x,z,y,f);

@@ -39,6 +39,23 @@ export function servingEdge(aisle,room,from,table,seat,setting){
     const mark={a:table.a-.738,b:point.b,reach:true};
     if(aisle.clear(mark,mark)&&aisle.route(from,mark))return mark;
   }
+  // A stem can be on the opposite side of a small table from the guest.
+  // Find an actual standing point between grid nodes before resorting to
+  // the ordinary tray approach. Walking still has to clear every fixture.
+  if(point.stem){
+    const skew=room.skew||0;
+    const angle=Math.atan2(from.b-point.b,from.a-point.a+skew*(from.b-point.b));
+    for(const radius of [.586,.677,.758,.813,.858]){
+      for(let i=0;i<32;i++){
+        const t=angle+Math.ceil(i/2)*(i%2?-1:1)*Math.PI/16;
+        const da=radius*Math.cos(t),db=radius*Math.sin(t);
+        const mark={a:point.a+da-skew*db,b:point.b+db,reach:true};
+        if(Math.abs(mark.a)>room.width*.5-.243||mark.b<.264||mark.b>room.depth-.248||
+           Math.hypot(mark.a-seat.a+skew*(mark.b-seat.b),mark.b-seat.b)<.587)continue;
+        if(aisle.clear(mark,mark,.212) && aisle.route(from,mark))return mark;
+      }
+    }
+  }
   const candidates=[];
   for(const node of aisle.nodes){
     const dx=node.a-point.a,dz=node.b-point.b;
