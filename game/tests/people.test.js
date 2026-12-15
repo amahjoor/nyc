@@ -149,14 +149,14 @@ test('eyewear fits different faces and beard fibres follow the speaking jaw',()=
   assert.ok(styles.size>=10);
 });
 
-test('free hands settle onto the person’s own thighs in a low lounge seat',()=>{
+test('free hands settle onto the person’s own thighs in a lounge seat or on a bench',()=>{
   const binary=name=>Uint8Array.from(readFileSync(new URL('../dist/human/'+name,import.meta.url))).buffer;
   const human=createHuman(JSON.parse(readFileSync(new URL('../dist/human/human.json',import.meta.url))),binary('body.bin'),binary('parts.bin'),meta);
   for(const member of [1,15,26,48,73,92]){
     const {rig}=human.build({...designOf(member,human),wear:[]},{detail:'near'});
-    for(const height of [.43,.52])for(const carry of [null,'cup']){
-      const seat={seatKind:'lounge',seatHeight:height,weight:1};
-      const pose=fitPose(motion,rig,motion.sample('seatLounge',.44),undefined,seat,carry);
+    for(const height of [.43,.52])for(const carry of [null,'cup'])for(const kind of ['bench','lounge']){
+      const seat={seatKind:kind,seatHeight:height,weight:1};
+      const pose=fitPose(motion,rig,motion.sample(kind==='bench'?'seatBench':'seatLounge',.44),undefined,seat,carry);
       const chain=limbFit(rig,pose);
       for(const side of carry?['r']:['r','l']){
         const joint=name=>chain.frame(rig.index.get(name+'_'+side)).p;

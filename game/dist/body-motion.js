@@ -208,13 +208,13 @@ export function fitPose(motion, rig, pose, out = { q: [], pelvis: [0, 0, 0] }, s
     // to pass through the floor. Finish transferring support early.
     supportFeet(motion, rig, out, footHeight(seat) * weight, weight);
     if(seat.bed)fitRecline(motion,rig,out,seat);
-    if(seat.seatKind==='lounge')restOnLap(rig,out,weight,carry);
+    if(seat.seatKind==='lounge' || seat.seatKind==='bench')restOnLap(rig,out,weight,carry);
   }
   if (carry) fitCarryingArm(rig,out,carry,liftDrink);
   return out;
 }
 
-// The recorded lounge pose puts the hands at a fixed height. The thigh
+// The recorded sitting poses put the hands at a fixed height. The thigh
 // slopes up for a tall sitter and down for a shorter one, so target the
 // moving leg after the feet are planted. Approach the lap as weight
 // settles. Leave the carrying hand to its own object and finger fit.
