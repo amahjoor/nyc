@@ -264,3 +264,29 @@ test('long rails, fallen poles and shifted furniture still cross negative cell b
   scene.replace('crossing',[]);
   assert.equal(scene.grid.size,0);
 });
+
+test('a lamp expands its footprint immediately on impact and releases every cell when unloaded',()=>{
+  const objects=new StreetObjects();
+  const lamp={kind:'lamp',id:'broadway',x:2.2,z:-3.1,y:0,nx:0,nz:-1,radius:.12,height:8.2};
+  objects.replace('corner',[lamp]);
+  const at=x=>objects.contact(x,lamp.z,.33,0);
+  assert.equal(at(9.88),null);
+  const hit=at(1.8);
+  assert.equal(hit.body,lamp);
+  objects.strike(hit,{id:'car'},14,0,true,0);
+  for(let t=0;t<120;t++)objects.step(1/60,()=>false,()=>0,t/60);
+  assert.equal(at(9.88).body,lamp);
+  assert.equal(at(11.1),null);
+  objects.replace('corner',[]);
+  assert.equal(objects.grid.size,0);
+});
+
+test('a board finds a rail within skating reach across the cell boundary',()=>{
+  const scene=new StreetObjects();
+  const rail={id:'skate',x:-.11,z:0,y:0,radius:.04,height:.8,tx:0,tz:1,half:3,kind:'rail'};
+  scene.replace('park',[rail]);
+  assert.equal(scene.skateRail(.12,.8,1,0)?.id,rail.id);
+  assert.equal(scene.skateRail(.18,.8,1,0),null);
+  scene.replace('park',[]);
+  assert.equal(scene.grid.size,0);
+});

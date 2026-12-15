@@ -2,7 +2,7 @@ import {furnitureModel,pushFurniture,stepFurniture} from './loose-furniture.js';
 
 // Local contact shapes for streamed street furniture. Dimensions are in metres.
 // Breakaway and drag values are tuned for gameplay.
-const CELL = 16;
+const CELL = 6;
 // No string allocation for each step. Signed cell coordinates in the
 // city fit in 16 bits, including negative blocks.
 const cellKey=(i,j)=>i*65536+j;
@@ -19,8 +19,10 @@ export class StreetObjects {
   }
 
   _index(body, add) {
-    // Include the fall arc of upright poles. Loose props are reindexed as they move.
-    const reach = body.radius + (body.half || 0) + (body.kind === 'lamp' || body.kind === 'sapling' ? body.height : 1);
+    // A post needs its full fall arc only after the first impact. A
+    // board can find a rail just past its edge without a body collision.
+    const margin=body.kind==='rail'?.27:0;
+    const reach=body.radius+(body.half||0)+(body.pose?Math.max(margin,body.height??1):margin);
     const x = body.x + (body.pose?.dx || 0), z = body.z + (body.pose?.dz || 0);
     for (let i = Math.floor((x - reach) / CELL); i <= Math.floor((x + reach) / CELL); i++) {
       for (let j = Math.floor((z - reach) / CELL); j <= Math.floor((z + reach) / CELL); j++) {
@@ -180,8 +182,10 @@ export class StreetObjects {
   _push(hit,actor,vx,vz,vehicle,time){
     const body=hit.body;
     if(body.fixed || body.belowGrade)return null;
+    const standing=!body.pose;
     const retained=pushFurniture(body,actor,vx,vz,-hit.nx,-hit.nz,vehicle,time);
     if(retained===null)return null;
+    if(standing && body.loaded)this._index(body,true);
     this.damage.set(body.id,body.pose);
     this.moving.set(body.id,body);
     body.draw?.(body.pose);
@@ -221,7 +225,9 @@ export class StreetObjects {
     }
     Object.assign(pose, { vx: nx * launch, vz: nz * launch, spin: loose ? 3 + launch : 1.1,
       settled: false, actor: actor.id ?? 'player', clearAt: time + (loose ? .35 : .85) });
+    const standing=!body.pose;
     body.pose = pose;
+    if(standing && body.loaded)this._index(body,true);
     this.damage.set(body.id, pose);
     this.onStrike?.(hit,actor,vx,vz,vehicle);
     this.moving.set(body.id, body);
