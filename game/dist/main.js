@@ -1151,7 +1151,7 @@ function action(name,event) {
     if(!streetControls())return;
     if(!tripAction(sim) && pizzaShift.interact())return;
   }
-  if((name==='shop'||name==='interact')&&sim.room?.finish?.hotel&&streetControls()&&!sim.seat){
+  if((name==='shop'||name==='interact')&&sim.room?.finish?.hotel&&streetControls()&&(!sim.seat||sim.seat.bed)){
     if(hotelStays.interact(name==='shop'))return;
   }
   if(name==='shop'&&sim.room?.guestRoom)return;
@@ -2209,7 +2209,7 @@ function showPlayer(dt,p,floor,eyeView,riding) {
   const arrest=sim.police?.arrest||0, ending=sim.ending?.kind;
   const visibleOnFoot=!p.water && !sim.seat && !sim.shopping.payment && !phoneHand?.amount &&
     (striking || p.armed || !(pizzaShift?.carry || pizzaShift?.gesture || courierBag(sim.mission) || p.carry));
-  ownBody=eyeView && p.mode==='walk' && Boolean(ending || arrest>.2 || visibleOnFoot);
+  ownBody=eyeView && p.mode==='walk' && Boolean(ending || arrest>.2 || visibleOnFoot || sim.seat?.bed);
   // Keep the seated arms, legs and the wheel grip in the driver's
   // view. The same eye-camera mask already hides the head on foot.
   const seatedBody=eyeView && driving && !ending && !phoneHand?.amount;
@@ -3394,6 +3394,7 @@ function updateFirstPerson(look,vertical,dt,onPitch){
     // Carry the walking eye height into the seat blend, including on a high stool.
     seatedEyeStart=sim.seat && headAnchor===null ? camera.position.y-sim.seat.fromY : null;
     if(pass || entering)headTurn=clamp(angleDifference(yaw,p.angle),-2.8,2.8);
+    else if(sim.seat?.bed){headTurn=0;headPitch=0;}
     else if(sim.seat||headAnchor?.seatKind){headTurn=clamp(angleDifference(yaw,p.angle),-1.95,1.95);}
     else{yaw=p.angle;headTurn=0;headPitch=0;}
     headAnchor=anchor;
@@ -3452,7 +3453,7 @@ function updateFirstPerson(look,vertical,dt,onPitch){
       const lean=.08*height*Math.sin(Math.max(0,headPitch));
       eyeGoal.x+=lean*Math.sin(yaw);eyeGoal.z+=lean*Math.cos(yaw);
       const dx=eyeGoal.x-p.x, dz=eyeGoal.z-p.z, reach=Math.hypot(dx,dz);
-      if(reach>.24 && (sim.room || subwayVisit || sim.isBlocked(eyeGoal.x,eyeGoal.z,.2))){
+      if(reach>.24 && !sim.seat?.bed && (sim.room || subwayVisit || sim.isBlocked(eyeGoal.x,eyeGoal.z,.2))){
         // At a wall keep the leaning body and its eye together inside the
         // player's collision footprint. showPlayer sets the root anew each frame.
         const excess=(reach-.24)/reach;
@@ -3487,6 +3488,7 @@ function updateFirstPerson(look,vertical,dt,onPitch){
       if(r?.fall) fall=Math.sin(r.angle)*(1-Math.min(1,r.recover/1.5));
     }
     let sightPitch=headPitch;
+    if(sim.seat?.bed)sightPitch=clamp(headPitch-.47*sim.seat.bed.lean,-1.48,1.4);
     if(p.mode==='walk' && !sim.seat && !p.reaction && !phoneHand?.amount){
       const move=p.move;
       if(move && ['kick','lowKick','stomp'].includes(move.kind)){
@@ -3722,7 +3724,8 @@ function updateCamera(dt,roomTilt) {
       camera.near=.035;camera.fov=61;camera.updateProjectionMatrix();
       chaseHeight=null;chaseEyeOffset=null;snapChase=false;return;
     }
-    followInRoom(camera,sim.room,p,yaw,playerCentreHeight(),roomTilt,dt,sim.seat);
+    const lean=sim.seat?.bed?.lean||0;
+    followInRoom(camera,sim.room,p,yaw,playerCentreHeight()-.287*lean,roomTilt,dt,sim.seat);
     chaseHeight=null;chaseEyeOffset=null;snapChase=false;return;
   }
   // A manual orbit owns the view for 1.1 seconds. Ease assistance back in so
@@ -3873,7 +3876,7 @@ function interactionPrompt() {
   if(p.mode==='skate')return interact('EXIT');
   if(p.mode==='passenger')return vehicle(cityRides?.choosing?'EXIT':'STOP');
   if(cityRides?.canBoard())return vehicle('BOARD');
-  if(sim.seat)return interact('STAND');
+  if(sim.seat)return interact(sim.seat.bed?'GET UP':'STAND');
   if(sim.room?.finish?.hotel&&hotelStays?.touch)return interact(hotelStays.touch);
   if(propertyLife?.touch && p.mode==='walk')return interact(propertyLife.touch);
   if(pickupCourt())return interact('PLAY');
@@ -4123,7 +4126,8 @@ function frame(now) {
   const immersed=cameraWater && camera.position.y<cameraWater.level;
   water.waterfront.underwater(camera.position,Boolean(immersed&&cameraWater.tidal));
   water.waterfront.update(lit,terrainHeight,landscapeRevision,cityView&&!viewOverride);
-  gfx.update(dt,{underwater:Boolean(immersed),focus:lit,footprints,heightAt:terrainHeight,overview:(cityView&&!viewOverride)||aloft,paused:paused||mapOpen||Boolean(subwayVisit)||Boolean(busClockLocal),height:viewHeight});
+  gfx.dimming=hotelStays?.fade||0;
+  gfx.update(dt,{underwater:Boolean(immersed),focus:lit,footprints,heightAt:terrainHeight,overview:(cityView&&!viewOverride)||aloft,paused:paused||mapOpen||Boolean(subwayVisit)||Boolean(busClockLocal)||hotelStays?.holdClock,height:viewHeight});
   // The streets under an aircraft are not driven on: they are fetched again when the view comes down.
   if(bootReady&&!traveling&&!aloft)refreshRoads();
   if(bootReady&&started&&!traveling&&!cityView)refreshParkedCars();
@@ -5116,6 +5120,7 @@ async function boot() {
   hotelStays=createHotelStays({sim,scene,menu:()=>interaction,save:saveProgress,notice:announce,
     closed:closedAfterIncident,sale:(place,price,tender)=>work.sale(place,price,tender),
     now:()=>work.record.tradingDay*1440+work.record.businessMinute,
+    clock:()=>gfx.hours,shared:()=>Boolean(onlineLobby?.joined),
     advance:minutes=>{
       // An online city shares its clock with other players.
       if(onlineLobby?.joined)return;

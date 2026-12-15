@@ -7,7 +7,7 @@ import {createHotelStays} from '../dist/hotel-stay.js';
 import {keptEdition} from '../dist/city-gifts.js';
 import {roomPoint} from '../dist/room.js';
 
-function visit(saved){
+function visit(saved,online=false){
   const scene=new THREE.Scene(),sales=[],saves=[],clock={minute:1301};
   const sim=new Simulation({bounds:{minX:-500,maxX:500,minZ:-500,maxZ:500},roads:[],buildings:[],
     spawn:{x:10,z:0,angle:0},missionPoints:[]});
@@ -16,7 +16,7 @@ function visit(saved){
   const lobby={plan:planRoom(front),front,floor:14.1,actors:[],occupied:new Set()};
   let list,closed=false;
   const menu={openList(title,rows,pick,options){list={title,rows,pick,options};}};
-  const stays=createHotelStays({sim,scene,menu:()=>menu,now:()=>clock.minute,
+  const stays=createHotelStays({sim,scene,menu:()=>menu,now:()=>clock.minute,shared:()=>online,
     advance:t=>clock.minute+=t,closed:()=>closed,save:()=>saves.push(stays.record()),
     sale:(...args)=>sales.push(args),transition(){},notice(){}});
   stays.restore(saved);
@@ -59,6 +59,10 @@ function visit(saved){
     list:()=>list,close:()=>closed=true};
 }
 
+function elapse(sim,stays,seconds=3){
+  for(let i=0;i<seconds*30;i++){sim.step({},1/30);stays.update(1/30);}
+}
+
 test('choose a numbered floor, keep the key while exploring and rest at the bed once',()=>{
   const {sim,clock,stays,lobby,sales,scene,book,lift,hall,bedside,list}=visit();
   book(2);
@@ -84,13 +88,27 @@ test('choose a numbered floor, keep the key while exploring and rest at the bed 
   assert.ok(lift());
   assert.equal(sim.room.number,card.number);
   bedside();
-  assert.equal(stays.touch,'REST');
+  assert.equal(stays.touch,'LIE DOWN');
   assert.ok(stays.interact());
+  assert.ok(sim.seat.bed);
+  elapse(sim,stays);
+  assert.equal(clock.minute,1301,'lying down alone does not skip time');
+  assert.equal(stays.touch,'SLEEP');
+  assert.ok(stays.interact(true));
   const rest=list();
-  rest.pick(rest.rows[0]);rest.pick(rest.rows[0]);
+  assert.equal(stays.holdClock,true);
+  const eight=rest.rows.find(r=>r.minutes===480);
+  assert.match(eight.note,/5:41 AM tomorrow/);
+  rest.pick(eight);rest.pick(eight);
+  assert.equal(clock.minute,1301,'dim before the jump');
+  stays.update(.27);
+  assert.ok(stays.fade>0 && stays.fade<1);
+  stays.update(.3);rest.pick(eight);
   assert.equal(clock.minute,1301+480);
-  assert.ok(sim.pep>0);
-  assert.equal(stays.touch,undefined);
+  assert.ok(sim.pep>0 && !stays.holdClock);
+  assert.ok(stays.interact());
+  elapse(sim,stays);
+  assert.equal(sim.seat,null);
   assert.deepEqual([sim.cash,sim.health,sim.heat],[510,100,0]);
   assert.equal(stays.record()[0].rested,true);
   assert.ok(hall());
@@ -210,4 +228,61 @@ test('an owned keepsake arrives with the guest, changes on the desk and leaves n
   lift();
   assert.equal(find(stays.active).userData.keepsake,sim.favoriteGift);
   hall();
+});
+
+test('a guest can read the clock, cancel, nap twice, and get up after checkout',()=>{
+  const {book,lift,bedside,sim,clock,stays,list,hall}=visit();
+  book();lift();bedside();
+  const {x,z,angle}=sim.player;
+  stays.interact();
+  elapse(sim,stays,.54);
+  assert.ok(sim.seat.progress>0 && sim.seat.progress<1);
+  stays.interact();
+  elapse(sim,stays);
+  assert.deepEqual([sim.player.x,sim.player.z,sim.player.angle],[x,z,angle]);
+  stays.interact();elapse(sim,stays);
+  stays.interact(true);
+  const options=list();
+  assert.deepEqual(options.rows.slice(0,12).map(x=>x.minutes),Array.from({length:12},(_,i)=>(i+1)*60));
+  options.options.onClose();
+  assert.ok(!stays.holdClock && sim.seat.bed);
+  stays.interact(true);
+  options.pick(options.rows[2]);
+  assert.ok(!sim.seat.bed.nap,'an older menu cannot choose a nap');
+  const pick=i=>{const menu=list();menu.pick(menu.rows[i]);stays.update(.7);};
+  pick(2);
+  assert.equal(clock.minute,1301+180);
+  clock.minute=stays.record()[0].until-38;
+  sim.health=63;
+  stays.interact(true);
+  assert.equal(list().rows.length,1);
+  assert.equal(list().rows[0].minutes,38);
+  pick(0);
+  assert.equal(sim.health,63,'the stay has one health bonus');
+  assert.equal(clock.minute,1301+1440);
+  assert.deepEqual(stays.record(),[]);
+  assert.match(stays.hint,/check out/);
+  stays.interact();
+  elapse(sim,stays);
+  assert.equal(sim.seat,null);
+  assert.ok(hall());
+});
+
+test('rest is local in a shared city and travel cancels an unfinished time jump',()=>{
+  for(const shared of [true,false]){
+    const {book,lift,bedside,sim,clock,stays,list}=visit(undefined,shared);
+    book();lift();bedside();
+    stays.interact();
+    elapse(sim,stays);
+    stays.interact(true);
+    const {pick,rows}=list();
+    if(shared)assert.deepEqual(rows.map(r=>r.minutes),[0]);
+    pick(rows[0]);
+    if(!shared){sim.room=sim.doorway=null;}
+    stays.update(1);
+    assert.equal(clock.minute,1301);
+    assert.equal(sim.health,shared?100:52);
+    assert.equal(stays.fade,0);
+    if(!shared)assert.equal(sim.seat,null);
+  }
 });

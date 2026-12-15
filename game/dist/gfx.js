@@ -295,7 +295,7 @@ export class Graphics {
     this.rain?.update(Boolean(this.state.rain && outside), this.focus.y, this.weatherTime, this.state.night, this.quality==='lite');
     shareSceneUniforms(scene);
     const opening=this.fadeRemaining>0?1-THREE.MathUtils.smoothstep(this.fadeRemaining,0,this.fadeDuration):1;
-    const exposure=(this.subwayInterior?1.12:this.state.exposure)*opening;
+    const exposure=(this.subwayInterior?1.12:this.state.exposure)*opening*(1-(this.dimming||0));
     if (!this.accelerated) {
       if (renderer.isWebGLRenderer) this.sky.renderPanorama(renderer);
       if (renderer.capabilities) renderer.toneMappingExposure = Math.min(3,exposure);
