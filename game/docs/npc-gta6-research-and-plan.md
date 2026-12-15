@@ -18,6 +18,17 @@ Everything here is on `main`. The item numbers are those of the work plan furthe
 | 4 | Under fire, people near a standing car get down behind the far side of it | `bcabb88` |
 | 5 | A round that passes close to somebody puts them on the ground where they are | `5ec36ca` |
 | 6 | The reticle goes yellow for a hit that puts somebody down without killing them | `5ec36ca` |
+| 10, in part | A driver with a gun pointed at them answers it: most drive for it with their head down, some sit with both hands up, some get out and run | `074f94a` |
+
+Reported while playing on 15 December, and fixed the same day:
+
+| What was wrong | What happens now | Commit |
+| --- | --- | --- |
+| A driver who was shot appeared dead on the street beside the car | They stay in the seat: slumped over the wheel with the horn going, or back against the door, and the car rolls on. Hurt and alive they crawl out after some seconds. Hit in an arm they drive for it. Pulling the door of such a car drags the body out | `be73d0c` |
+| Somebody shot while crouched, kneeling or sitting stood up first and then fell | They go over from where they are. A wound that would leave them standing tips them over, and they get up and run | `be73d0c` |
+| A driver ducking behind the wheel under fire threw an error every frame in the real renderer (a missing axis constant from the day before) | Fixed. It was found by looking at the game in a real browser, which the tests cannot do | `be73d0c` |
+| People appeared out of thin air, most of all after turning round | People within 45 m have their figure built and kept even when out of the picture. In a busy street, people within 25 m who were not drawn yet fell from about 1 in 20 to under 1 in 100 | `7a0bf82` |
+| Everybody a car bore down on did the same startled gesture | It depends on the person and the moment: a step aside with eyes on the car, a start only when taken by surprise, backing off palms-out from a creeping car, a dive from a fast one, and a few who freeze. Some shout after it | `37e52a7` |
 
 The day before the research, 14 December, the same part of the game got its foundations:
 
@@ -37,18 +48,21 @@ The day before the research, 14 December, the same part of the game got its foun
 - [ ] 7. Residents who remember being threatened or hurt, and are wary or confront the player next time.
 - [ ] 8. Personal space: staring, crowding or following draws a look, a challenge, moving away or a confrontation.
 - [ ] 9. Hold-ups with clerks who differ and customers who get down.
-- [ ] 10. Carjacked drivers who resist or pull the player back out.
+- [ ] 10. The rest of the drivers: carjacked drivers who resist or pull the player back out, a driver who gets out over a bump, and passengers. (A gun pointed at a driver is done.)
+- [ ] Somebody killed in a seat should slump in it. For now they tip out of it, which is better than standing up but not right for a bench or a restaurant chair.
+- [ ] People whose figure is not built yet are still invisible for a moment after fast travel. A stand-in figure would hide that but make them change appearance, so it was left.
 - [ ] 11. An ambulance for the wounded.
 - [ ] 12. A bed of screams and shouts under fire.
 - [ ] Armed civilians who draw or stand off. GTA 6 has them, and they are not on the plan yet.
 
 ### Checked, and not yet checked
 
-- Tests: `street-threat` (18 tests), `street-aftermath`, `street-wounds`, `police`, `people`, `crowd`, `register`, `pedestrian-glance` and `npc-voices` pass.
+- Tests: `street-threat` (20 tests), `motorists` (12), `street-aftermath`, `street-wounds`, `police`, `people`, `crowd`, `register`, `pedestrian-glance` and `npc-voices` pass.
 - Integration: all 97 tests passed on 15 December, across three runs. The file stops early when run whole, on untouched `main` too, so the last 22 are run by name.
 - Headless street scenes: in the gun, aim and gunfire scenes nobody closes on the gunman at a run.
 - Real browser, 15 December (headless Chromium with the GPU, Times Square at 13:00): hands up, kneeling, rooted to the spot, objecting, crouching, filming with the phone upright, the phone at the ear, and the wounded lying and dragging all looked right on the real figures.
-- Not yet seen in a real browser: how a whole street moves round a lowered gun over time, cover behind cars, and the hand held on a wounded arm while running. Nobody has played it yet.
+- Real browser, later on 15 December: drivers slumped over the wheel and back in the seat, a driver with both hands up, and a crouched person shot in the head and in the arm, frame by frame. The same pedestrian was photographed from 46 m down to 4 m and looked the same at every distance.
+- Not yet seen in a real browser: how a whole street moves round a lowered gun over time, cover behind cars, a dive out of a car's way, and the hand held on a wounded arm while running.
 
 ### Where the code is
 
@@ -392,6 +406,20 @@ The lifelike effect is authored at scale with conventional systems, not generate
 
 The volume cannot be copied, but the structure can: a threat ladder, a disposition per person, report-then-respond policing, wounds by zone, and before-and-after beats round every interaction. None of these depends on motion capture.
 
+## Cars, near misses and people in seats
+
+GTA 6's public record is nearly silent here, so these behaviours in our game are our own judgement, not copies. A second round of research on 15 December found no source that describes how a GTA 6 pedestrian gets out of the way of a car, what a driver does with a gun on them, what happens to a driver killed at the wheel, or how somebody shot in a seat or a crouch goes down.
+
+What it did find for GTA 6:
+
+- Rob Nelson describes running over a cyclist who "went flying", and says the team tries not to be too punitive about accidents ([GamesBeat, 3 Dec 2026](https://gamesbeat.com/rockstars-rob-nelson-explains-how-gta-vi-became-a-living-world/)).
+- After a near miss a cyclist berates the player's driving, and drivers flash their lights when cut off. Chases and fights follow contact, not misses.
+- Riders can be knocked off by a car door, a kick or a bullet, and also crash unaided.
+- A carjacked driver can win a struggle and leave the player knocked down, according to a fan wiki.
+- Players complain of over-reaction and of cars driving into them. Nobody was found complaining that reactions are too uniform.
+
+The full notes, including what is documented for the earlier games, are in `gta6_vehicles_and_near_misses.md` in the research notes folder.
+
 ## Where GTA 6 falls short
 
 The faults people report are mostly failures of consistency and of variety in timing. They are the things not to copy.
@@ -428,7 +456,7 @@ Our game has GTA 6's skeleton: people notice one at a time, a lowered gun gets l
 | Fist fights | Opponents attack, flee or surrender | Someone who hits back gives up after one to three blows. Others back off, leave or watch | Close |
 | Staring, crowding, following | Glance, "Can I help you?", move away, confront | Someone followed closely for five seconds speaks up. Staring and standing close are not modelled | Partial |
 | Hold-ups | Keep the gun on the clerk; clerks differ; customers lie down or step in | The clerk raises hands, hands over the till while watched, then cowers. Customers run out, or stay down while the gun is in the doorway | One kind of clerk |
-| Drivers | Road rage; pulled back out of a stolen car; some fight | Stop short of gunfire or speed away, and duck. A carjacked driver always runs | One kind of driver |
+| Drivers | Road rage; pulled back out of a stolen car; some fight | Stop short of gunfire or speed away, and duck. With a gun on them they drive for it, put their hands up or get out and run. Shot at the wheel they slump in the seat. A carjacked driver always runs | Carjacking and road rage |
 | Sound of fear | Music change, screams and curses | Spoken cries by situation and by wound. No scream sound | Thin |
 
 ## Work plan
