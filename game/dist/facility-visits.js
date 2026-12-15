@@ -887,7 +887,7 @@ function tick(v,dt,time) {
   if(v.prepTask===task)clearWare(v,true);
   // Finish the transfer in this frame. With the old task gone and
   // carry still set the server would display the dish a second time.
-  v.task=task.delivery||task.meal||task.parcel?v.script.next().value:null;
+  v.task=task.delivery||task.glass||task.meal||task.parcel?v.script.next().value:null;
   if(v.task)v.phase=v.task.phase;
 }
 
@@ -1142,5 +1142,5 @@ export function stepCounterOrder(sim,view,dt){
     }
     if(!pauseComplete(task,dt))return;
   }
-  o.task=task.delivery?o.script.next().value:null;
+  o.task=task.delivery||task.glass?o.script.next().value:null;
 }

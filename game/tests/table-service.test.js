@@ -355,7 +355,12 @@ test('each bar stool has its own tab, reachable from the staff side of the count
         ui.pick('I am ready');
         ui.pick(r=>/Just something|See the drinks/.test(r.name));
         ui.pick(r=>Boolean(r.item));
-        assert.ok(tick(130,()=>ticket.items[0]?.state==='table'),ticket.phase);
+        let placing=false;
+        assert.ok(tick(130,()=>{
+          if(placing && !ticket.task?.glass)assert.equal(ticket.server.carry,null,'drink snapped back into the hand');
+          placing=!!ticket.task?.glass;
+          return ticket.items[0]?.state==='table';
+        }),ticket.phase);
         const {spot}=ticket.items[0];
         assert.equal(spot.y,desk.h);
         assert.ok(Math.abs(spot.a-desk.a)<desk.w/2-.058);

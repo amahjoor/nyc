@@ -465,7 +465,7 @@ export function callServer(sim,view,{sale,hours,automatic=false}={}) {
       else if(o.request)o.phase=staffName(view,o.request)+' will be with you shortly';
     }else if(task.phase)o.phase=task.phase;
     if(line && !line.ready && line.phase!=='waiting for staff')o.phase=line.phase;
-    if(advanceTask(o,task,dt))o.task=task.delivery || task.wine || task.receipt?o.script.next().value:null;
+    if(advanceTask(o,task,dt))o.task=task.delivery || task.glass || task.wine || task.receipt?o.script.next().value:null;
   };
   function advanceTask(owner,task,dt){
     if(task.point)return reached(owner,task,dt);
