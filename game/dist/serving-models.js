@@ -25,6 +25,12 @@ export function servingGeometry(key){
   return cache.get(key);
 }
 
+// Animation can start while a worker is still building the visible dish.
+// Never cook the same meal synchronously just to measure the rim.
+export function dishRadius(key){
+  return cache.get(sharedKey(key))?.userData.dishRadius;
+}
+
 export function makeServing(key){
   const base=portionBase(key),level=portionLevel(key),dish=dishOf(base);
   const takeaway=base.startsWith('plate-togo-');
@@ -40,6 +46,19 @@ export function makeServing(key){
     drink(bench,drinkOf(base));
   }
   const model=bake(bench,{progressive:Boolean(dish)});
+  // The fingers slide out under the bottom 2.5 cm of the dish. Ignore a
+  // flared soup bowl's upper lip, garnish and any cutlery laid across it.
+  if(dish){
+    const ware=bench.parts.find(p=>p.ware && p.bottom<.31);
+    if(ware){
+      let r2=0;
+      const {pos}=ware;
+      for(let i=0;i<pos.length;i+=3){
+        if(pos[i+1]<=2.5)r2=Math.max(r2,pos[i]**2+pos[i+2]**2);
+      }
+      model.userData.dishRadius=Math.sqrt(r2)*.01;
+    }
+  }
   if(bench.resting)model.userData.resting=bench.resting;
   // The rim and carrying loop can be much higher than the last mouthful.
   // Sample just off centre, where utensils touch down, in the same height

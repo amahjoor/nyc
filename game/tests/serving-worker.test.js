@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Matrix4, Vector3 } from '../dist/vendor/three.module.min.js';
 import { carriedItems } from '../dist/carried-items.js';
-import { makeServing, servingGeometry, servingLine } from '../dist/serving-models.js';
+import { makeServing, servingGeometry, servingLine, dishRadius } from '../dist/serving-models.js';
 
 test('only visible orders cook and the crowd keeps its grip through the serving swap',async t=>{
   const old=globalThis.self,waiting=[];
@@ -63,9 +63,20 @@ test('only visible orders cook and the crowd keeps its grip through the serving 
   kitchen.onmessage({data:waiting.shift()});
   worker.onmessage({data:reply});
   const baked=servingGeometry(noodles);
+  assert.ok(Math.abs(dishRadius(noodles)-.0487)<.001);
   assert.ok(baked.userData.sticks.count>0);
   assert.ok(baked.userData.foodHeight>.043);
   assert.deepEqual(baked.userData,makeServing(noodles).userData);
+});
+
+test('the same lower edge supports a full dish and its empty return trip',()=>{
+  const reach=key=>{
+    const full=servingGeometry(key),empty=servingGeometry(key+'@0');
+    assert.ok(Math.abs(full.userData.dishRadius-empty.userData.dishRadius)<.0001);
+    return dishRadius(key);
+  };
+  assert.ok(Math.abs(reach('plate-kimbap')-.115)<.001);
+  assert.ok(reach('plate-wonton-soup')<reach('plate-pasta'));
 });
 
 test('a missing worker falls back to the synchronous kitchen without retrying every frame',()=>{
