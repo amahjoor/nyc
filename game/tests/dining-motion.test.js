@@ -9,7 +9,7 @@ import {writeMovements} from '../dist/body-moves.js';
 import {createHuman} from '../dist/human.js';
 import {Matrix4,Vector3} from '../dist/vendor/three.module.min.js';
 import {sheetSeats} from '../dist/seating.js';
-import {fitDiner,fitDelivery,fitCheck} from '../dist/dining-motion.js';
+import {fitDiner,fitDelivery,fitCheck,fitPlayerBite} from '../dist/dining-motion.js';
 import {limbFit} from '../dist/limb-fit.js';
 const read=path=>readFileSync(new URL('../dist/'+path,import.meta.url));
 const binary=name=>Uint8Array.from(read(name)).buffer;
@@ -110,5 +110,45 @@ test('the folio meets the tabletop and retraces the gesture when the server coll
         }
       }
     }
+  }
+});
+
+test('seated players lift exactly one mouthful from their own dish, even at the end of a serving',()=>{
+  const rig=human.build({height:1.73},{detail:'far'}).rig;
+  for(const [style,utensil,morsel] of [
+    ['roll','sticks','prepMaki'],['noodles','sticks','prepNoodles'],['soup','spoon','prepBroth'],['bite','fork','prepBite']
+  ]){
+    const matrix=new Matrix4().makeRotationY(-1.166).setPosition(-360,5.616,12);
+    const local=new Vector3(.05,.344,.484);
+    const setting={...local.clone().applyMatrix4(matrix),style,utensil};
+    const meal={setting,duration:1.4,start:5.3,until:6.7};
+    let opened=false,count=0;
+    for(let frame=0;frame<101;frame++){
+      const t=frame*.01;
+      const pose=fitPose(motion,rig,motion.sample('seatBooth',t),undefined,sheetSeats.seatBooth);
+      const items=[];
+      meal.level=t>=.54?0:2/3;
+      const step=fitPlayerBite(rig,pose,meal,meal.start+meal.duration*t,matrix,{
+        add(id,point,heading,q){
+          assert.equal(heading,0);
+          assert.ok(point.length()<2 && Math.abs(q.length()-1)<.0001);
+          items.push(id);
+        }
+      });
+      if(t>=.18 && t<.21)assert.ok(step.tip.distanceTo(local)<.059);
+      if(step.open>.94){
+        if(!opened)count++;
+        opened=true;
+      }else opened=false;
+      if(t===.5){
+        assert.equal(items.at(-1),morsel);
+        assert.equal(items.length,utensil==='sticks'?3:2);
+        assert.ok(step.tip.distanceTo(step.lips)<.013);
+      }
+      if(t>.54)assert.ok(!items.includes(morsel));
+      if(t>.6 && t<.72)assert.ok(step.chew>0);
+      if(t===0 || t===1)assert.deepEqual(items,[]);
+    }
+    assert.equal(count,1);
   }
 });

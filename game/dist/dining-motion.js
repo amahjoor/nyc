@@ -6,6 +6,7 @@ import {gripOffsetFor} from './body-motion.js';
 import {qaxis,qinv,qmul,qrot,qslerp} from './body.js';
 import {lipPosition} from './drink-motion.js';
 import {limbFit} from './limb-fit.js';
+import {pinchOffset} from './hand-poses.js';
 import {reachHand,wrist} from './hand-contact.js';
 
 const up=new Vector3(0,1,0),X=[1,0,0],Y=[0,1,0];
@@ -14,7 +15,7 @@ const ease=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
 export function biteRhythm(task){
   const {level,duration,style}=task.meal;
   const p=Math.min(1,Math.max(0,1-task.time/duration));
-  const count=duration>4.68 || style==='roll'?2:1;
+  const count=!task.player && (duration>4.68 || style==='roll')?2:1;
   const t=level?p*count-Math.min(count-1,Math.floor(p*count)):0;
   const reach=ease(t/.173)*(1-ease((t-.211)/.246));
   const lift=ease((t-.208)/.28)*(1-ease((t-.56)/.268));
@@ -68,8 +69,19 @@ function cutlery(props,meal,base,tip,heading,beat){
   }
 }
 
+// Player portions are timed by Shopping, including a bite extended to
+// "finish". Ease into the first stroke and out of the last one only.
+// Never clear the final stroke when the portion count changes at contact.
+export function fitPlayerBite(rig,pose,meal,elapsed,matrix,props){
+  const {start,until,duration,setting}=meal;
+  const phase=Math.max(0,elapsed-start)%duration;
+  const weight=ease((elapsed-start)/.196)*ease((until-elapsed)/.213);
+  const task={meal:{...setting,duration,level:1},player:true,time:duration-phase,weight};
+  return fitDiner(rig,pose,task,matrix,props);
+}
+
 export function fitDiner(rig,pose,task,matrix,props){
-  const chain=limbFit(rig,pose),meal=task.meal;
+  const chain=limbFit(rig,pose),meal=task.meal,weight=task.weight??1;
   const beat=biteRhythm(task),{lift,load,reach,chew,t}=beat;
   const plate=new Vector3(meal.x,meal.y,meal.z).applyMatrix4(matrix.clone().invert());
   const scale=new Vector3().setFromMatrixScale(matrix).x;
@@ -79,16 +91,18 @@ export function fitDiner(rig,pose,task,matrix,props){
   const yaw=Math.atan2(plate.x,Math.max(.22,plate.z));
   const s=rig.scale;
   const lean=.056+.159*lift+reach*(.14+.178*ease((plate.z-.47)/.22));
-  turn(rig,pose,chain,'spine_01',X,lean);
-  turn(rig,pose,chain,'spine_02',Y,.52*yaw*(.6+.4*reach));
-  turn(rig,pose,chain,'neck_01',X,.138+.061*reach-.126*lift);
-  turn(rig,pose,chain,'Head',X,.041+.024*chew+.035*reach-.112*lift);
-  turn(rig,pose,chain,'Head',Y,yaw*(.38-.26*lift));
+  turn(rig,pose,chain,'spine_01',X,lean*weight);
+  turn(rig,pose,chain,'spine_02',Y,.52*yaw*(.6+.4*reach)*weight);
+  turn(rig,pose,chain,'neck_01',X,(.138+.061*reach-.126*lift)*weight);
+  turn(rig,pose,chain,'Head',X,(.041+.024*chew+.035*reach-.112*lift)*weight);
+  turn(rig,pose,chain,'Head',Y,yaw*(.38-.26*lift)*weight);
   const lips=lipPosition(rig,chain);
   const spoon=meal.utensil==='spoon',sticks=meal.utensil==='sticks';
   const length=(spoon?.116:sticks?.148:.119)/scale;
   const dir=new Vector3(-sign*(.463+.205*lift),-.574-.184*reach+.693*lift,.646-1.572*lift).normalize();
-  const rest=new Vector3(sign*.127*s,.414*s,.401*s);
+  // Player poses stand on the floor, crowd poses are relative to the
+  // cushion. Rest above the actual plate in either coordinate frame.
+  const rest=new Vector3(sign*.127*s,plate.y+.067/scale,.401*s);
   const near=plate.clone();
   near.x+=sign*.027;near.z-=.022;
   const aim=rest.lerp(near,reach).lerp(lips,lift);
@@ -98,11 +112,22 @@ export function fitDiner(rig,pose,task,matrix,props){
   const base=aim.clone().addScaledVector(dir,-length);
   const q=wrist([sign*.288,.964,.163],[-sign*(.315+.504*lift),-.337+.628*lift,.857-.694*lift]);
   const contact=reachHand(rig,pose,chain,side,'pinch',q,base,{
-    bendLimit:.497,pole:new Vector3(sign*(.764+.241*lift),-.83,-.373+.36*lift)
+    amount:weight,bendLimit:.497,pole:new Vector3(sign*(.764+.241*lift),-.83,-.373+.36*lift)
   });
-  const tip=contact.actual.clone().addScaledVector(dir,length);
-  const heading=Math.atan2(matrix.elements[8],matrix.elements[10]);
-  cutlery(props,meal,contact.actual.clone().applyMatrix4(matrix),tip.clone().applyMatrix4(matrix),heading,beat);
+  // The player's utensils are children of the body. Crowd props share
+  // a world-space instance buffer. Both use the very same solved grip.
+  let grip=contact?.actual;
+  if(!grip){
+    const hand=chain.frame(rig.index.get('hand_'+side));
+    grip=hand.p.add(new Vector3(...qrot(hand.q,pinchOffset(rig,side))));
+  }
+  const tip=grip.clone().addScaledVector(dir,length);
+  if(task.player){
+    if(weight>.66)cutlery(props,meal,grip,tip,0,beat);
+  }else{
+    const heading=Math.atan2(matrix.elements[8],matrix.elements[10]);
+    cutlery(props,meal,grip.clone().applyMatrix4(matrix),tip.clone().applyMatrix4(matrix),heading,beat);
+  }
   return {tip,lips,plate,side,...beat};
 }
 
