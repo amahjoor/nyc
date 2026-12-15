@@ -1,6 +1,7 @@
 // The station's local +Z points from the sidewalk into its fare hall.
 // The street mesh owns the first flight. The second flight gives trains
 // enough clearance below the pavement (or above it on a viaduct).
+import {stairFlight} from './stair-flight.js';
 import { TRAIN_X, RAMP_FRACTION } from './subway-service.js';
 
 export const LIFT_TRAVEL=3.2;
@@ -20,6 +21,11 @@ export function stationFrame(portal){
   return {x:x+Math.sin(angle)*distance,z:z+Math.cos(angle)*distance,angle,
     y:y+sign*((kind===0?(open?1.98:1.94):LIFT_TRAVEL)+FLIGHT+LANDING)+(portal.grade||0)*end,
     portal,open};
+}
+
+export function platformFlight(frame,z){
+  return stairFlight((z-STAIR_START)/STAIR_DEPTH-.5,STAIR_DEPTH,
+    (frame.belowGrade?-1:1)*LANDING/STAIR_COUNT,STAIR_COUNT,frame.angle);
 }
 
 export function localFloor(z,open){
@@ -84,8 +90,22 @@ export function passage(from,to){
 }
 
 function walkway(points,dist=lengths(points)){
-  const length=dist.at(-1);
-  return {points,length,at(d){
+  const length=dist.at(-1),flights=[];
+  for(let i=1;i<points.length;i++){
+    if(!points[i].riser)continue;
+    const start=i-1;
+    while(points[i+1]?.riser)i++;
+    const count=i-start;
+    flights.push({d:dist[start],count,angle:points[start].angle,
+      run:(dist[i]-dist[start])/count,rise:(points[i].y-points[start].y)/count});
+  }
+  return {points,length,stairs(d){
+    for(const f of flights){
+      const stair=stairFlight((d-f.d)/f.run,f.run,f.rise,f.count,f.angle);
+      if(stair)return stair;
+    }
+    return null;
+  },at(d){
     d=clamp(d,0,length);
     const i=interval(dist,d),f=(d-dist[i])/(dist[i+1]-dist[i]||1),a=points[i],b=points[i+1];
     const width=(a.width??1.45)+((b.width??1.45)-(a.width??1.45))*f;

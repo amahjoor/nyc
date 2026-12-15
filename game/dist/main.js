@@ -3473,7 +3473,7 @@ function updateFirstPerson(look,vertical,dt,onPitch){
   }else{
     if(p.mode==='bike'||p.mode==='skate'||sim.seat){headTurn=clamp(headTurn+look,-1.95,1.95);yaw=p.angle+headTurn;}
     else if(!interaction?.reading?.held){yaw+=look;if(!p.inPickup && !p.reaction && !p.move && !(p.swing>0 && sim.meleeAction?.target) && !ending)p.angle=yaw;}
-    const floor=p.y??roomGroup?.userData.floorY;
+    const floor=(p.y??roomGroup?.userData.floorY??0)+(subwayVisit?.stairs()?.offset??0);
     const height=playerBody?.rig.height??PLAYER_LOOK.height;
     let eyeHeight=height-.12+seatEyeOffset(sim.seat,height);
     if(sim.seat && seatedEyeStart!==null)eyeHeight+=(seatedEyeStart-(height-.12))*(1-sim.seat.weight);
@@ -3766,7 +3766,7 @@ function updateCamera(dt,roomTilt) {
     camera.near=.035;camera.fov=60;camera.updateProjectionMatrix();return;
   }
   if(subwayVisit){
-    const eye=p.y+1.38+seatEyeOffset(sim.seat,playerBody?.rig.height??PLAYER_LOOK.height),cabinEye=subwayVisit.cabinEye(yaw,pitch,eye);
+    const eye=p.y+(subwayVisit.stairs()?.offset??0)+1.38+seatEyeOffset(sim.seat,playerBody?.rig.height??PLAYER_LOOK.height),cabinEye=subwayVisit.cabinEye(yaw,pitch,eye);
     const back=cabinEye?0:subwayVisit.cameraReach(yaw,pitch,eye);
     const sin=Math.sin(yaw),cos=Math.cos(yaw);
     if(cabinEye)camera.position.set(cabinEye.x,cabinEye.y,cabinEye.z);

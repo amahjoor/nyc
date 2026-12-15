@@ -1,7 +1,19 @@
+import {stairFlight} from './stair-flight.js';
 import {builder} from './metalwork.js';
 import {HALF_LENGTH} from './stairwell-openings.js';
 
 export const UP_STEPS=12,RISE=.165,UP_RUN=.32,STREET_SIGN=3.576;
+export const WELL_DEPTH=2.1;
+export const treadHeight=index=>index>=UP_STEPS?-WELL_DEPTH+.16:-.08-index*RISE;
+
+export function entranceFlight(portal,fromLanding){
+  const distance=fromLanding+2*HALF_LENGTH;
+  const u=distance/UP_RUN+(portal.open?.5:-.5);
+  if(portal.open)return stairFlight(u,UP_RUN,RISE,UP_STEPS,portal.angle);
+  const lip=treadHeight(UP_STEPS)-treadHeight(0)+UP_STEPS*RISE;
+  return stairFlight(u,UP_RUN,-RISE,UP_STEPS,portal.angle,lip);
+}
+
 const iron=0x285044,edge=0x45685b,shadow=0x172925,trim=0x929c97;
 
 // Draw each flight and its inclined shelter as one instance. The roof

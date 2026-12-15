@@ -7,9 +7,10 @@ import {StreetObjects} from '../dist/street-objects.js';
 import {viaductView} from '../dist/subway-viaduct.js';
 import {indexKerbs} from '../dist/kerb-index.js';
 import {createSubway,createSubwayEntrances} from '../dist/subway.js';
-import {raisedFollowDistance,UP_RUN,UP_STEPS,STREET_SIGN,RISE} from '../dist/subway-entrance.js';
+import {stairSpeed} from '../dist/stair-flight.js';
+import {entranceFlight,treadHeight,raisedFollowDistance,UP_RUN,UP_STEPS,STREET_SIGN,RISE} from '../dist/subway-entrance.js';
 import {elevatedWalkway,sameWalkway} from '../dist/subway-walkway.js';
-import {raisedStation,platformAt,streetPassage,turnBetween,localPoint,HALL} from '../dist/subway-space.js';
+import {platformFlight,STAIR_START,STAIR_DEPTH,STAIR_COUNT,localFloor,raisedStation,platformAt,streetPassage,turnBetween,localPoint,HALL} from '../dist/subway-space.js';
 
 const data=JSON.parse(readFileSync(new URL('../dist/transit.json',import.meta.url)));
 const links=elevatedLinks(data),index=elevatedIndex(links);
@@ -151,4 +152,40 @@ test('the chase eye passes below the elevated entrance header at every pitch',()
       assert.ok(sight<STREET_SIGN-.35,'clearance below the sign at '+progress+' m, pitch '+pitch);
     }
   }
+});
+
+test('the walking eye follows the incline between the real street, bridge and platform treads',()=>{
+  function walk(distance,sample){
+    let previous,steps=0;
+    for(let i=0;i<distance*100;i++){
+      const [ground,stair]=sample((i+.031)*.01);
+      const eye=ground+(stair?.offset??0)+1.38;
+      if(previous){
+        if(Math.abs(previous.ground-ground)>.03)steps++;
+        assert.ok(Math.abs(previous.eye-eye)<.008,'eye moved by '+(eye-previous.eye)+' m at '+i);
+      }
+      previous={ground,eye};
+    }
+    return steps;
+  }
+  for(const open of [false,true]){
+    const portal={open,angle:.941};
+    assert.equal(walk(4.3,d=>{
+      const i=Math.floor(d/UP_RUN);
+      return [open ? RISE*Math.min(UP_STEPS,1+i) : treadHeight(i),entranceFlight(portal,d-4.3)];
+    }),open?UP_STEPS-1:UP_STEPS);
+    assert.equal(walk((STAIR_COUNT+1)*STAIR_DEPTH,d=>{
+      const z=STAIR_START-.5*STAIR_DEPTH+d;
+      return [localFloor(z,open),platformFlight({belowGrade:!open,angle:2.84},z)];
+    }),STAIR_COUNT);
+  }
+  const p=data.platforms.R04;
+  const portal={open:true,angle:p.angle,x:p.x+14,z:p.z+28,kind:0,y:0};
+  const path=streetPassage(portal,platformAt(p,portal,0));
+  assert.equal(walk(path.length,d=>[path.at(d).y,path.stairs(d)]),path.points.filter(p=>p.riser).length);
+  const flight=path.stairs(1.63);
+  assert.equal(stairSpeed(null,1.85),1.85);
+  assert.ok(stairSpeed(flight,1.85)>1 && stairSpeed(flight,1.85)<1.2);
+  assert.ok(stairSpeed(flight,8.6)>stairSpeed(flight,1.85));
+  assert.equal(stairSpeed(flight,.4),.4);
 });

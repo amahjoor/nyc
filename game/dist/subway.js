@@ -3,7 +3,7 @@ import * as THREE from './vendor/three.module.min.js';
 import {indexKerbs} from './kerb-index.js';
 import {elevatedLinks,elevatedIndex} from './subway-lines.js';
 import {viaductView} from './subway-viaduct.js';
-import {elevatedEntrance,UP_STEPS,UP_RUN,RISE,STREET_SIGN} from './subway-entrance.js';
+import {elevatedEntrance,UP_STEPS,UP_RUN,RISE,STREET_SIGN,treadHeight,WELL_DEPTH} from './subway-entrance.js';
 import { propId } from './street-objects.js';
 import { propInstance } from './prop-instance.js';
 import { createStairwellOpenings, HALF_WIDTH, HALF_LENGTH } from './stairwell-openings.js';
@@ -16,8 +16,6 @@ import { createSubwayVisit } from './subway-visit.js';
 import { raisedStation,worldPoint,platformAt,HALL } from './subway-space.js';
 export { FARE };
 const CELL = 256;
-const STEP_COUNT = 12, STEP_RUN = .32, WELL_DEPTH = 2.1;
-const treadHeight = index => index >= STEP_COUNT ? -WELL_DEPTH + .16 : -.08 - index * .165;
 
 /** The stations and their entrances, from transit.json. */
 export function createSubway(data = null) {
@@ -158,14 +156,14 @@ export function createSubwayEntrances({ scene = null, heightAt = () => 0, facing
   // meet under a narrow stone lip that conceals the cut edge of the paving.
   const parts = [], add = (w, h, d, x, y, z, tone) => { const g = new THREE.BoxGeometry(w, h, d).toNonIndexed(); g.translate(x, y, z); parts.push([g, tone]); };
   const GREEN = [.03, .2, .11], DARK = [.02, .02, .022];
-  const width = HALF_WIDTH * 2, length = HALF_LENGTH * 2, depth = WELL_DEPTH, run = STEP_RUN;
+  const width = HALF_WIDTH * 2, length = HALF_LENGTH * 2, depth = WELL_DEPTH, run = UP_RUN;
   const stone = [.27,.26,.23], wall = [.20,.205,.19];
-  for (let i = 0; i < STEP_COUNT; i++) {
+  for (let i = 0; i < UP_STEPS; i++) {
     const top = treadHeight(i), front = -HALF_LENGTH + i * run, grey = .30 - i * .015;
     add(width, depth + top, run, 0, (top - depth) / 2, front + run / 2, [grey,grey,grey * .95]);
     add(width, .012, .035, 0, top + .004, front + .022, i === 0 ? [.66,.45,.10] : [grey+.065,grey+.065,grey+.055]);
   }
-  const landing = length - STEP_COUNT * run;
+  const landing = length - UP_STEPS * run;
   add(width, .16, landing, 0, -depth + .08, HALF_LENGTH - landing / 2, [.13,.13,.12]);
   for (const side of [-1,1]) {
     add(.11, depth + .06, length + .12, side * (HALF_WIDTH + .035), (.06 - depth) / 2, 0, wall);
@@ -293,7 +291,7 @@ export function createSubwayEntrances({ scene = null, heightAt = () => 0, facing
         if (Math.abs(dx) > 2.3 || Math.abs(dz) > 2.3) continue;
         const across = dx*f.c - dz*f.s, along = dx*f.s + dz*f.c;
         if (Math.abs(across) >= HALF_WIDTH || Math.abs(along) >= HALF_LENGTH) continue;
-        const step = Math.floor((along + HALF_LENGTH) / STEP_RUN);
+        const step = Math.floor((along + HALF_LENGTH) / UP_RUN);
         return { elevation: f.y + across*f.crossfall + along*f.grade + treadHeight(step), kind: 'stairs' };
       }
       return null;

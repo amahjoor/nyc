@@ -1,7 +1,7 @@
 import { payFor, paymentMethod } from './money.js';
 import { FARE, GATE_Z, PLATFORM_EDGE, TRACK_FLOOR, platformTrainOffset, trackStrike, clockTime, createSubwayJourney, fareStation } from './subway-service.js';
-import { JOIN, HALL, LIFT_TRAVEL, localFloor, localPoint, worldPoint, stationFrame, platformAt, streetPassage, passage, cabinCamera, trainLeg, turnBetween, clamp } from './subway-space.js';
-import {raisedFollowDistance} from './subway-entrance.js';
+import { JOIN, HALL, LIFT_TRAVEL, localFloor, localPoint, worldPoint, stationFrame, platformFlight, platformAt, streetPassage, passage, cabinCamera, trainLeg, turnBetween, clamp } from './subway-space.js';
+import {entranceFlight,raisedFollowDistance} from './subway-entrance.js';
 import { boardingSeat } from './subway-sitting.js';
 import { takeTransitSeat, rideSeated } from './transit-seat.js';
 import { createSubwayRiders } from './subway-riders.js';
@@ -20,6 +20,12 @@ export function createSubwayVisit(table,entrance,now,{$,interaction,sim,pay,exit
   function connect(frame){
     platformFrame=carFrame=frame;entry=stationFrame(frame.portal);
     access=streetPassage(frame.portal,frame,heightAt);lift=liftTarget=1;
+  }
+  function stairs(){
+    if(j.aboard || transfer?.walking || j.onTrack || sim.seat || !sim.player.grounded)return null;
+    if(j.z<JOIN)return entry.portal.kind===0 ? entranceFlight(entry.portal,j.z-JOIN) : null;
+    if(j.z<HALL)return access.stairs((j.z-JOIN)*access.length/(HALL-JOIN));
+    return platformFlight(platformFrame,j.z);
   }
   function pose(){
     if(j.aboard)return {frame:carFrame,z:j.z,floor:0};
@@ -238,7 +244,7 @@ export function createSubwayVisit(table,entrance,now,{$,interaction,sim,pay,exit
     return reach;
   }
   return {
-    journey:j,actors:riders.visible,walk,draw,interact,cameraReach,seatAction,
+    journey:j,actors:riders.visible,stairs,walk,draw,interact,cameraReach,seatAction,
     cabinEye:(yaw,pitch,eye)=>j.aboard?cabinCamera(j,carFrame,yaw,pitch,eye):null,
     get cabin(){return platformFrame.portal.kind!==0?platformFrame.portal:null;},
     get belowStreet(){
