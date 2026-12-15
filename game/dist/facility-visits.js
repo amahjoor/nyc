@@ -161,10 +161,40 @@ function* sit(v) {
   yield {actor:v.person,phase:'sitting down',seating:v.seat};
   v.seat.clearance=null;
 }
+// A register in a small dining room may be beside the only open
+// side of a chair. A free worker can move away from the seat sweep,
+// wait for the guest to stand, then return to their station.
+function clearChair(v,others){
+  const {view,room}=v,aisle=shopAisle(view);
+  for(const worker of others){
+    if(!room.staff.includes(worker.spot) || worker.returning || worker.serviceOwner ||
+       worker.gone || worker.escape || worker.carry || worker.sitting ||
+       Math.hypot(worker.x-v.person.x,worker.z-v.person.z)>1.93)continue;
+    const path=openChairApproach(v,others.filter(other=>other!==worker));
+    if(!path)continue;
+    const lane=[path.from,...path.path.points,v.seat];
+    const at=floorAt(view,worker),people=peopleInRoom(view,worker);
+    let best,cost=Infinity;
+    for(const node of aisle.nodes){
+      const [x,z]=roomPoint(room,node.a,node.b);
+      const gap=Math.hypot(x-worker.x,z-worker.z);
+      if(gap<.33 || gap>1.96 || gap>=cost || node.b<.67 ||
+         lane.some(p=>Math.hypot(x-p.x,z-p.z)<.94) || !aisle.clear(at,node,.15))continue;
+      if(clearTravel(worker,(x-worker.x)/gap,(z-worker.z)/gap,gap,people)<gap)continue;
+      best=node;cost=gap;
+    }
+    if(!best)continue;
+    worker.returning={...walking(worker,best,'making room'),aside:v};
+    return;
+  }
+}
+
 function* stand(v) {
   for(;;){
-    const approach=openChairApproach(v,peopleInRoom(v.view,v.person));
+    const others=peopleInRoom(v.view,v.person);
+    const approach=openChairApproach(v,others);
     if(approach){setChairPath(v,approach.from,approach.path);break;}
+    clearChair(v,others);
     yield pause(v.person,'standing up',.35,null,'idle');
   }
   v.seat.leaving=true;yield {actor:v.person,phase:'standing up',seating:v.seat};
@@ -913,6 +943,7 @@ function bail(v) {
   clearWare(v);
   if(v.bailed){v.person.state='walk';v.person.shoppedUntil=(v.view.lastServiceTime||0)+90;v.detach();v.person.visit=null;return;}
   v.bailed=true;v.task=null;
+  if(v.mode==='gym' && v.display){v.view.claims.delete(v.display);v.display=null;}
   const {person}=v;
   if(person.sitting && v.seat){
     v.seat.leaving=true;v.seat.progress=0;person.sitting=false;person.seat=null;person.spot=null;
@@ -1014,8 +1045,18 @@ export function stepServiceJobs(view,time) {
   }
   for(const actor of view.actors) {
     if(!actor.returning || actor.serviceOwner || actor.escape || actor.gone)continue;
+    if(actor.returning.waitFor){
+      const v=actor.returning.waitFor;
+      if(v.person.visit===v && v.person.sitting && !v.interrupted)continue;
+      actor.returning=true;
+    }
     if(actor.returning===true)actor.returning=walking(actor,actor.spot,'returning to station');
-    if(reached({view},actor.returning,dt)){actor.returning=null;actor.clip=null;facePoint(view,actor,{a:actor.spot.a+actor.spot.da,b:actor.spot.b+actor.spot.db});}
+    const task=actor.returning;
+    if(reached({view},task,dt)){
+      actor.returning=task.aside && !task.missed ? {waitFor:task.aside} : null;
+      actor.clip=null;
+      facePoint(view,actor,task.aside?.spot||{a:actor.spot.a+actor.spot.da,b:actor.spot.b+actor.spot.db});
+    }
   }
   for(const job of view.cleanups){
     if(!job.server){
