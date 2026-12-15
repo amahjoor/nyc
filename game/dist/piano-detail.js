@@ -21,7 +21,8 @@ export function grandPiano(m,f,turns){
     [.323,-.899],[.216,-.857],[.102,-.761],[-.01,-.596],[-.156,-.393],
     [-.298,-.285],[-.51,-.199],[-.625,-.105],[-.677,.039],[-.679,.617]];
   const shell=(base,h,color,tile,angle=0,scale=1)=>{
-    const edge=y=>profile.map(([x,z])=>point(x*R*scale,z*scale,y+(.679-x)*angle));
+    // The front flap is folded back, clear of the tilted music rack.
+    const edge=y=>profile.map(([x,z])=>point(x*R*scale,Math.min(z,angle?.319:1)*scale,y+(.679-x)*angle));
     m.skin([edge(base),edge(base+h)],color,tile);
   };
   // Three legs with brass ferrules, castors and a suspended pedal lyre.
@@ -53,9 +54,11 @@ export function grandPiano(m,f,turns){
   const slope=.218;
   rod([-.481*R,.113,.937],[-.569*R,-.031,.952+1.248*slope],.013,rim,1);
   shell(.951,.029,lacquer,15,slope,1.014);
-  shell(.98,.006,rim,15,slope,1.013);
+  shell(.98,.006,rim,11,slope,1.013);
+  const flap=y=>[[.682,.322],[.682,.026],[-.682,.026],[-.682,.322]].map(([x,z])=>point(x*R,z,y+(.679-x)*slope));
+  m.skin([flap(.987),flap(1.005)],lacquer,11);
   for(let j=0;j<3;j++){
-    box(.674*R,.351-j*.419,.044,.073,.019,.943,gold,5);
+    box(.674*R,.296-j*.419,.044,.073,.019,.943,gold,5);
   }
 
   box(0,.722,1.346,.348,.076,.588,rim,15);
@@ -82,9 +85,9 @@ export function grandPiano(m,f,turns){
     score(s*.112,.026,.279,.622,.219,0xf3e7cc,6);
     for(let k=0;k<5;k++){
       const y=.052+.048*k;
-      for(let j=0;j<4;j++)score(s*.112,y+.005*j,.0018,.626,.177,0x827461);
+      for(let j=0;j<5;j++)score(s*.112,y+.005*j,.0018,.626,.177,0x827461);
       for(let j=0;j<8;j++){
-        const x=.02*(j-3.5)+s*.112,a=y+.0032*((j*3+k*7+s+13)%6);
+        const x=.02*(j-3.5)+s*.112,a=y+.0032*((j*j+3*j*k+k*5+s*3+16)%7);
         score(x,a,.005,.629,.009,rim);
         score(x+.004,a,.014,.63,.0017,rim);
       }
