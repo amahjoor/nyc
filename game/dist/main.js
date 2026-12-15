@@ -5062,7 +5062,7 @@ async function boot() {
     },
     counter:()=>registerAction(sim)?sim.room.place:null});
   ownership=new Ownership(sim,{day:()=>work.record.tradingDay,save:saveProgress});
-  propertyLife=createPropertyLife({sim,keys:ownership,scene,ground:groundHeight,vehicles:vehicleMeshes,menu:()=>interaction,notice:announce,
+  propertyLife=createPropertyLife({sim,keys:ownership,scene,ground:groundHeight,vehicles:vehicleMeshes,prepareLayer:mesh=>gfx.prepareLayer(mesh),menu:()=>interaction,notice:announce,
     dealerFront:item=>solveFrontages([{...item,kind:'dealer'}],footprints,(x,z)=>Boolean(streetscape?.surfaceAt(x,z)))[0],
     transition:()=>{yaw=sim.player.angle;headAnchor=undefined;snapChase=true;input.clear();},ready:()=>bootReady&&!traveling&&!paused,
     directions:marketDirections,travel,phone:()=>phone});

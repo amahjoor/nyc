@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { createHousing, createDealers, createAutoMarket, DESIGNS } from '../dist/property-market.js';
 import { PerspectiveCamera } from '../dist/vendor/three.module.min.js';
 import { createRoomCamera } from '../dist/shop-view.js';
-import { buildPremises } from '../dist/home-interiors.js';
+import { buildPremises, premisesFinish } from '../dist/home-interiors.js';
 import { homePlan, garagePlan, showroomPlan } from '../dist/home-plans.js';
 import { Ownership, rentDay } from '../dist/ownership.js';
 import { Simulation } from '../dist/simulation.js';
@@ -78,15 +78,24 @@ test('a residence, garage and showroom keep the street light count when their la
   Object.defineProperty(globalThis,'document',{configurable:true,value:{createElement:()=>({getContext:()=>context})}});
   t.after(()=>{if(doc)Object.defineProperty(globalThis,'document',doc);else delete globalThis.document;});
   const furniture=read('assets/homes/furniture.json');
+  let compiled,disposed=0;
+  const finish=premisesFinish(mesh=>{compiled=mesh.material;});
+  finish.addEventListener('dispose',()=>disposed++);
   for(const base of [homePlan(rental),garagePlan(1),showroomPlan()]){
     const plan={...base,property:rental,x:167,z:-19,tx:.6,tz:.8,nx:.8,nz:-.6};
-    const view=buildPremises(plan,8,furniture,[],null);
+    const view=buildPremises(plan,8,furniture,[],null,1,finish);
     try{
+      const mesh=view.group.getObjectByName('Architecture and furnishings');
+      assert.equal(mesh.material,compiled);
+      assert.deepEqual(finish.userData.roomSize.toArray(),[plan.width,plan.depth,plan.ceiling]);
+      mesh.geometry.addEventListener('dispose',()=>disposed++);
       assert.ok(view.privateRoom && view.premises);
-      assert.ok(view.group.getObjectByName('Architecture and furnishings'));
       view.group.traverse(part=>assert.ok(!part.isLight,base.style+' relinks programs on entry'));
     }finally{view.dispose();}
   }
+  assert.equal(disposed,3,'each visit releases its geometry and keeps the prepared program');
+  finish.dispose();
+  assert.equal(disposed,4);
 });
 
 test('every arrival faces a clear hallway with space behind the player for the chase camera',()=>{

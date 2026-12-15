@@ -1,3 +1,4 @@
+import { ROOM_LAYER } from './gfx-common.js';
 import { keepsakeStand } from './keepsake-stand.js';
 import * as THREE from './vendor/three.module.min.js';
 import { createCar } from './world.js';
@@ -8,7 +9,54 @@ import { plateFor } from './license-plates.js';
 import { streetCarId } from './ownership.js';
 
 const cube = new THREE.BoxGeometry(1,1,1).toNonIndexed().attributes.position;
-function surfaces(plan) {
+// Only one private property is occupied at a time. Keep the finish
+// through visits and prepare its shader when the first entries stream
+// in. A visit still owns and releases every vertex of its own plan.
+export function premisesFinish(prepare) {
+  const mat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.82,side:THREE.DoubleSide});
+  mat.userData.roomSize=new THREE.Vector3();
+  // Indoor fill remains present when the in-game sun sets.
+  mat.onBeforeCompile=(shader,renderer)=>{
+    bindCitySurface(shader,renderer,'oak','roomOak','hasRoomOak');
+    bindCitySurface(shader,renderer,'brick','roomBrick','hasRoomBrick');
+    bindCitySurface(shader,renderer,'concrete','roomConcrete','hasRoomConcrete');
+    shader.uniforms.roomSize={value:mat.userData.roomSize};
+    shader.vertexShader='attribute float finish; varying float vFinish; varying vec3 vRoomPoint;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvFinish=finish; vRoomPoint=position;');
+    shader.fragmentShader='uniform sampler2D roomOak,roomBrick,roomConcrete; uniform bool hasRoomOak,hasRoomBrick,hasRoomConcrete; uniform vec3 roomSize; varying float vFinish; varying vec3 vRoomPoint;\n'+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+      vec3 p = vRoomPoint;
+      vec4 surfaceSample = vec4(.5,.5,.5,.82);
+      if(vFinish > .5 && vFinish < 1.5){
+        float grain = sin(p.x*134.0+p.y*102.0+1.4*sin(p.z*2.1+p.x*9.0))*.038 + .025*sin(31.0*p.x+p.z*1.7+p.y*23.0);
+        diffuseColor.rgb *= 1.0+grain;
+        if(hasRoomOak)surfaceSample=texture2D(roomOak,vec2(p.z+p.y,p.x+p.y*.5)/1.7);
+      }else if(vFinish>1.5 && vFinish<2.5){
+        if(hasRoomBrick){
+          surfaceSample=texture2D(roomBrick,vec2(p.z+p.x,p.y)/2.05);
+        }else{
+        vec2 brick=vec2((p.z+p.x)*3.7,p.y*12.2);
+        brick.x+=mod(floor(brick.y),2.0)*.5;
+        vec2 f=fract(brick);
+        float mortar=1.0-smoothstep(.02,.095,min(min(f.x,1.0-f.x),min(f.y,1.0-f.y)));
+        float variation=fract(sin(dot(floor(brick),vec2(13.13,52.23)))*2156.9);
+        diffuseColor.rgb=mix(diffuseColor.rgb*(.82+.32*variation),vec3(.46,.40,.32),mortar*.77);
+        }
+      }else if(vFinish>2.5 && vFinish<3.5 && hasRoomConcrete){
+        surfaceSample=texture2D(roomConcrete,vec2(p.x,p.z)/3.0);
+      }else if(vFinish>3.5){
+        diffuseColor.rgb*=1.0+.024*sin(p.x*137.0+p.y*130.0)*sin(p.z*142.0+p.y*134.0);
+      }
+      diffuseColor.rgb*=clamp(1.0+(surfaceSample.r-.5)*2.65,.32,1.8);
+      float wallDistance = min(roomSize.x*.5-abs(p.x),min(p.z,roomSize.y-p.z));
+      diffuseColor.rgb*=mix(.77,1.0,smoothstep(0.0,.55,max(wallDistance,p.y)));`);
+    shader.fragmentShader=shader.fragmentShader.replace('#include <roughnessmap_fragment>',
+      '#include <roughnessmap_fragment>\nroughnessFactor=clamp(roughnessFactor+(surfaceSample.a-.82)*.68,.24,.98);');
+    shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>','outgoingLight += diffuseColor.rgb * .20;\n#include <opaque_fragment>');
+  };
+  if(prepare)prepare(new THREE.Mesh(new THREE.BufferGeometry(),mat));
+  return mat;
+}
+
+function surfaces() {
   const positions=[],colors=[],surfaces=[],tones=new Map();
   const tint=value=>{
     if(!tones.has(value))tones.set(value,new THREE.Color(value));
@@ -32,48 +80,10 @@ function surfaces(plan) {
         }
       }
     },
-    mesh() {
+    mesh(mat) {
       const geo=new THREE.BufferGeometry();
       geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
       geo.setAttribute('finish',new THREE.Float32BufferAttribute(surfaces,1));geo.computeVertexNormals();geo.computeBoundingSphere();
-      const mat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.82,side:THREE.DoubleSide});
-      // Indoor fill remains present when the in-game sun sets.
-      mat.onBeforeCompile=(shader,renderer)=>{
-        bindCitySurface(shader,renderer,'oak','roomOak','hasRoomOak');
-        bindCitySurface(shader,renderer,'brick','roomBrick','hasRoomBrick');
-        bindCitySurface(shader,renderer,'concrete','roomConcrete','hasRoomConcrete');
-        shader.uniforms.roomSize={value:new THREE.Vector2(plan.width,plan.depth)};
-        shader.vertexShader='attribute float finish; varying float vFinish; varying vec3 vRoomPoint;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvFinish=finish; vRoomPoint=position;');
-        shader.fragmentShader='uniform sampler2D roomOak,roomBrick,roomConcrete; uniform bool hasRoomOak,hasRoomBrick,hasRoomConcrete; uniform vec2 roomSize; varying float vFinish; varying vec3 vRoomPoint;\n'+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
-          vec3 p = vRoomPoint;
-          vec4 surfaceSample = vec4(.5,.5,.5,.82);
-          if(vFinish > .5 && vFinish < 1.5){
-            float grain = sin(p.x*134.0+p.y*102.0+1.4*sin(p.z*2.1+p.x*9.0))*.038 + .025*sin(31.0*p.x+p.z*1.7+p.y*23.0);
-            diffuseColor.rgb *= 1.0+grain;
-            if(hasRoomOak)surfaceSample=texture2D(roomOak,vec2(p.z+p.y,p.x+p.y*.5)/1.7);
-          }else if(vFinish>1.5 && vFinish<2.5){
-            if(hasRoomBrick){
-              surfaceSample=texture2D(roomBrick,vec2(p.z+p.x,p.y)/2.05);
-            }else{
-            vec2 brick=vec2((p.z+p.x)*3.7,p.y*12.2);
-            brick.x+=mod(floor(brick.y),2.0)*.5;
-            vec2 f=fract(brick);
-            float mortar=1.0-smoothstep(.02,.095,min(min(f.x,1.0-f.x),min(f.y,1.0-f.y)));
-            float variation=fract(sin(dot(floor(brick),vec2(13.13,52.23)))*2156.9);
-            diffuseColor.rgb=mix(diffuseColor.rgb*(.82+.32*variation),vec3(.46,.40,.32),mortar*.77);
-            }
-          }else if(vFinish>2.5 && vFinish<3.5 && hasRoomConcrete){
-            surfaceSample=texture2D(roomConcrete,vec2(p.x,p.z)/3.0);
-          }else if(vFinish>3.5){
-            diffuseColor.rgb*=1.0+.024*sin(p.x*137.0+p.y*130.0)*sin(p.z*142.0+p.y*134.0);
-          }
-          diffuseColor.rgb*=clamp(1.0+(surfaceSample.r-.5)*2.65,.32,1.8);
-          float wallDistance = min(roomSize.x*.5-abs(p.x),min(p.z,roomSize.y-p.z));
-          diffuseColor.rgb*=mix(.77,1.0,smoothstep(0.0,.55,max(wallDistance,p.y)));`);
-        shader.fragmentShader=shader.fragmentShader.replace('#include <roughnessmap_fragment>',
-          '#include <roughnessmap_fragment>\nroughnessFactor=clamp(roughnessFactor+(surfaceSample.a-.82)*.68,.24,.98);');
-        shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>','outgoingLight += diffuseColor.rgb * .20;\n#include <opaque_fragment>');
-      };
       const mesh=new THREE.Mesh(geo,mat);mesh.name='Architecture and furnishings';return mesh;
     },
   };
@@ -234,8 +244,8 @@ function interiorShell(s,plan) {
     }
   }
 }
-export function buildPremises(plan,floor,pack,cars,vehicleMeshes,layer=1) {
-  const root=new THREE.Group(),s=surfaces(plan);
+export function buildPremises(plan,floor,pack,cars,vehicleMeshes,layer=ROOM_LAYER,prepared=null) {
+  const root=new THREE.Group(),s=surfaces();
   interiorShell(s,plan);
   const print=plan.style==='residence'?hangPrint(root,s,plan):null;
   const finish=plan.finish||['','#dfded5','#95775d','#a9917b','#69818a','#445966'];
@@ -248,7 +258,9 @@ export function buildPremises(plan,floor,pack,cars,vehicleMeshes,layer=1) {
     const card=sign(car.name+'   '+formatMoney(car.price),1.06,.25,'#f1efdf','#203941');
     card.position.set(x,.84,z);root.add(card);placards.push(card);
   }
-  const mesh=s.mesh();root.add(mesh);
+  const material=prepared||premisesFinish();
+  material.userData.roomSize.set(plan.width,plan.depth,plan.ceiling);
+  const mesh=s.mesh(material);root.add(mesh);
   const title=plan.style==='showroom'?plan.name:plan.style==='homeGarage'?'RESIDENT PARKING':plan.property.unit?'APT '+plan.property.unit:'ENTRY';
   const plaque=sign(title,plan.style==='showroom'?4.4:1.09,plan.style==='showroom'?.72:.24);
   plaque.rotation.y=Math.PI;plaque.position.set(0,plan.style==='showroom'?2.77:2.39,plan.depth-.09);root.add(plaque);
@@ -277,7 +289,9 @@ export function buildPremises(plan,floor,pack,cars,vehicleMeshes,layer=1) {
     }
   },dispose(){
     setKeepsake?.();
-    root.removeFromParent();mesh.geometry.dispose();mesh.material.dispose();plaque.geometry.dispose();plaque.material.map.dispose();plaque.material.dispose();
+    root.removeFromParent();mesh.geometry.dispose();
+    if(!prepared)material.dispose();
+    plaque.geometry.dispose();plaque.material.map.dispose();plaque.material.dispose();
     for(const card of placards){card.geometry.dispose();card.material.map.dispose();card.material.dispose();}
     if(print){print.geometry.dispose();print.material.dispose();}
   }};

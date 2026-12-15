@@ -1,13 +1,15 @@
+import { ROOM_LAYER } from './gfx-common.js';
 import { favoriteGift } from './city-gifts.js';
 import { roomLocal, roomPoint } from './room.js';
 import { nearestStreet } from './road-stream.js';
 import { homePlan, garagePlan, showroomPlan } from './home-plans.js';
-import { buildPremises, createEntrySigns } from './home-interiors.js';
+import { buildPremises, createEntrySigns, premisesFinish } from './home-interiors.js';
 import { formatMoney } from './money.js';
 
 const gap=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const cell=(x,z)=>Math.floor(x/160)+','+Math.floor(z/160);
-export function createPropertyLife({sim,keys,scene,ground,vehicles,dealerFront,menu,notice,transition,ready,directions,travel,phone}) {
+export function createPropertyLife({sim,keys,scene,ground,vehicles,dealerFront,menu,notice,transition,ready,directions,travel,phone,prepareLayer}) {
+  let finish=null;
   let active=null,near=[],data=null,lastFocus=null,doors=[],here=null;
   const signs=createEntrySigns(scene,ground),grid=new Map();
   function attach(catalog) {
@@ -44,6 +46,7 @@ export function createPropertyLife({sim,keys,scene,ground,vehicles,dealerFront,m
       for(let i=ix-1;i<=ix+1;i++)for(let j=iz-1;j<=iz+1;j++)for(const item of grid.get(i+','+j)||[])
         if(gap(item,p)<145)near.push(item);
       doors=near.map(item=>doorFor(item,fronts)).filter(Boolean);
+      if(doors.length && !finish && prepareLayer)finish=premisesFinish(prepareLayer);
       keys.restoreNearby();
     }
     signs.update(active?[]:doors.filter(d=>gap(d,p)<100));
@@ -94,7 +97,7 @@ export function createPropertyLife({sim,keys,scene,ground,vehicles,dealerFront,m
     const floor=base+.18+rise;
     if(previous && !finishExit())return false;
     plan.atHome=Boolean(home && !garage && !level && keys.homes.has(home.id));
-    const view=buildPremises(plan,floor,data.furniture,cars,vehicles);
+    const view=buildPremises(plan,floor,data.furniture,cars,vehicles,ROOM_LAYER,finish);
     view.setKeepsake?.(favoriteGift(sim));
     Object.assign(view,{source:door.source,entryDoor:door,streetExit:exit,home,level,garage});
     if(!sim.enterPremises(view)){view.dispose();return false;}
