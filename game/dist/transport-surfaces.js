@@ -3,7 +3,10 @@ import { buildDeckStructure } from './deck-structure.js';
 import { buildApproaches } from './deck-approaches.js';
 
 const DECK_TYPES = new Set(['bridge', 'overpass', 'pedestrian bridge']);
-const CELL_SIZE = 32;
+// The contact grid follows the mesh spacing. A query on a span should
+// inspect a few local triangles, even near long survey slivers.
+const CELL_SIZE = 10;
+const cellKey = (x, z) => x * 65536 + z;
 const MAX_LEVEL_CHANGE = 1.5;
 const MAX_ENTRY_CHANGE = .30;
 // The survey measures a deck only along its outline. Its inside is meshed this
@@ -279,6 +282,36 @@ function finishPart({ id, sourceId, subtype, name = '', X, Z, Y, triangles, boun
   return { id, sourceId, subtype, name, vertices, indices, triangles: records, edges };
 }
 
+/** Every deck over a point, lowest first: one surface for each structure. */
+function orderedDecks(index, x, z, mode) {
+  const candidates = index.cells.get(cellKey(Math.floor(x / CELL_SIZE), Math.floor(z / CELL_SIZE)));
+  if (!candidates && !index.largeTriangles.length) return [];
+  let found;
+  for (const list of [candidates || [], index.largeTriangles]) for (const triangle of list) {
+    if (mode === 'drive' && triangle.subtype === 'pedestrian bridge') continue;
+    const { a, b, c, bounds } = triangle;
+    if (x < bounds.minX || x > bounds.maxX || z < bounds.minZ || z > bounds.maxZ || found?.has(triangle.id)) continue;
+    const denominator = (b.z - c.z) * (a.x - c.x) + (c.x - b.x) * (a.z - c.z);
+    const wa = ((b.z - c.z) * (x - c.x) + (c.x - b.x) * (z - c.z)) / denominator;
+    const wb = ((c.z - a.z) * (x - c.x) + (a.x - c.x) * (z - c.z)) / denominator, wc = 1 - wa - wb;
+    if (Math.min(wa, wb, wc) < -1e-7) continue;
+    found ??= new Map();
+    found.set(triangle.id, { elevation: wa * a.y + wb * b.y + wc * c.y, triangle });
+  }
+  if (!found) return [];
+  return [...found.values()].sort((p, q) => p.elevation - q.elevation);
+}
+
+/**
+ * The deck that carries a road at `level`, the city's code for how high a
+ * street runs: 13 is the ground and each step of four is one level up.
+ */
+function atLevel(decks, level) {
+  if (!decks.length) return null;
+  const rank = Math.round(((Number.isFinite(level) ? level : GRADE_LEVEL) - GRADE_LEVEL) / LEVEL_STEP) - 1;
+  return decks[Math.max(0, Math.min(decks.length - 1, rank))];
+}
+
 /** Surveyed outline elevations provide the deck; what holds it up is drawn
  * by deck-structure.js. Queries use the same triangles as the visible mesh. */
 export class TransportSurfaces {
@@ -348,7 +381,7 @@ export class TransportSurfaces {
         // triangle; the query still checks its exact bounds and barycentrics.
         if ((maxX - minX + 1) * (maxZ - minZ + 1) > 4096) { largeTriangles.push(record);continue; }
         for (let x = minX; x <= maxX; x++) for (let z = minZ; z <= maxZ; z++) {
-          const key = `${x},${z}`;
+          const key = cellKey(x, z);
           if (!cells.has(key)) cells.set(key, []);
           cells.get(key).push(record);
         }
@@ -403,34 +436,12 @@ export class TransportSurfaces {
     this.status = { ...this.status, piers: built.piers, parapetMetres: Math.round(built.parapetMetres) };
   }
 
-  /** Every deck over a point, lowest first: one surface for each structure. */
   surfacesAt(x, z, mode = 'walk') {
     if (this.disposed || !Number.isFinite(x) || !Number.isFinite(z)) return [];
-    const found = new Map();
-    const candidates = this.cells.get(`${Math.floor(x / CELL_SIZE)},${Math.floor(z / CELL_SIZE)}`) || [];
-    for (const list of [candidates, this.largeTriangles]) for (const triangle of list) {
-      if (mode === 'drive' && triangle.subtype === 'pedestrian bridge') continue;
-      const { a, b, c, bounds } = triangle;
-      if (x < bounds.minX || x > bounds.maxX || z < bounds.minZ || z > bounds.maxZ || found.has(triangle.id)) continue;
-      const denominator = (b.z - c.z) * (a.x - c.x) + (c.x - b.x) * (a.z - c.z);
-      const wa = ((b.z - c.z) * (x - c.x) + (c.x - b.x) * (z - c.z)) / denominator;
-      const wb = ((c.z - a.z) * (x - c.x) + (a.x - c.x) * (z - c.z)) / denominator, wc = 1 - wa - wb;
-      if (Math.min(wa, wb, wc) < -1e-7) continue;
-      found.set(triangle.id, { elevation: wa * a.y + wb * b.y + wc * c.y, triangle });
-    }
-    return [...found.values()].sort((p, q) => p.elevation - q.elevation);
+    return orderedDecks(this, x, z, mode);
   }
 
-  /**
-   * The deck that carries a road at `level`, the city's code for how high a
-   * street runs: 13 is the ground and each step of four is one level up.
-   */
-  deckFor(x, z, level) {
-    const decks = this.surfacesAt(x, z, 'drive');
-    if (!decks.length) return null;
-    const rank = Math.round(((Number.isFinite(level) ? level : GRADE_LEVEL) - GRADE_LEVEL) / LEVEL_STEP) - 1;
-    return decks[Math.max(0, Math.min(decks.length - 1, rank))];
-  }
+  deckFor(x, z, level) { return atLevel(this.surfacesAt(x, z, 'drive'), level); }
 
   _result({ elevation, triangle }) {
     return { elevation, normal: { ...triangle.normal }, sourceId: triangle.sourceId,
@@ -440,10 +451,12 @@ export class TransportSurfaces {
 
   sampleSurface(x, z, { referenceHeight, mode = 'walk', transportId = null, level } = {}) {
     if (this.disposed || !Number.isFinite(x) || !Number.isFinite(z)) return null;
+    const decks = this.surfacesAt(x, z, mode);
+    if (!decks.length) return null;
     // Traffic knows which road it is on, and the road knows its level.
     if (mode === 'drive' && level > GRADE_LEVEL + .5) {
       // A car already on the ground does not leap to a deck far above it.
-      const deck = this.deckFor(x, z, level);
+      const deck = atLevel(decks, level);
       if (deck && !(Number.isFinite(referenceHeight) && !transportId && deck.elevation - referenceHeight > 2.5)) return this._result(deck);
     }
     // A deck at grade is the ground where it lies: a lid over a cutting, a park bridge a drive runs
@@ -451,12 +464,12 @@ export class TransportSurfaces {
     // anyone whose height is not yet known. Only what is already down in the gap, or follows a road
     // coded below grade, passes under.
     if (!(level < GRADE_LEVEL - .05)) {
-      const top = this.surfacesAt(x, z, mode).find(found => found.triangle.grade);
+      const top = decks.find(found => found.triangle.grade);
       if (top && !(Number.isFinite(referenceHeight) && !transportId && top.elevation - referenceHeight > 2.5)) return this._result(top);
     }
     if (!Number.isFinite(referenceHeight)) return null;
     let best = null, distance = Infinity;
-    for (const found of this.surfacesAt(x, z, mode)) {
+    for (const found of decks) {
       const delta = Math.abs(found.elevation - referenceHeight);
       // Enter only a nearly continuous measured approach. Once an actor is
       // already on a deck, retain that level through ordinary slope changes.
