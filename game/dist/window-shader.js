@@ -27,6 +27,9 @@ float nycDisplayShade(int first,vec2 at){
 
 vec3 nycWindowInterior(int row,vec2 uv,vec2 slope,float px,float variation){
     vec3 o=vec3(uv,0.), ray=vec3(slope,1.);
+    // Flip the layout and its ray together. This also keeps its floor
+    // shadows attached at either orientation along the block.
+    if(variation>.536){o.x=1.-o.x;ray.x=-ray.x;}
     vec3 s=step(vec3(0.),ray)*2.-1.;
     vec3 inv=s/max(abs(ray),vec3(.00001));
     vec3 span=(step(vec3(0.),ray)-o)*inv;
@@ -93,6 +96,10 @@ vec3 nycWindowInterior(int row,vec2 uv,vec2 slope,float px,float variation){
         rgb=lo.w;
     }
     vec3 p=clamp(o+ray*t,0.,1.);
+    vec3 wall=nycModelColor(header.x);
+    float warm=clamp(.335+.84*(wall.r-wall.b)+.36*(variation-.5),0.,1.);
+    vec3 bulb=mix(vec3(.91,.969,1.04),vec3(1.,.69,.381),warm);
+    vec2 lamps=vec2(2.+floor(variation*2.996),2.);
     vec3 local=(p-a)/max(b-a,vec3(.0001));
     float side=step(.5,abs(normal.x));
     vec2 face=vec2(mix(local.x,local.z,side),local.y);
@@ -116,14 +123,14 @@ vec3 nycWindowInterior(int row,vec2 uv,vec2 slope,float px,float variation){
             }
             blocked=nycDisplayShade(first+int(header.z)*2,p.xz);
             // Soft highlights below the ceiling spots, occluded by stock.
-            vec2 pools=fract(p.xz*vec2(3.,2.))-.5;
-            emission+=vec3(.08,.056,.025)*pow(max(0.,1.-dot(pools,pools)*2.5),3.);
+            vec2 pools=fract(p.xz*lamps)-.5;
+            emission+=bulb*.078*pow(max(0.,1.-dot(pools,pools)*2.5),3.);
         }else if(normal.y<-.5){
-            vec2 grid=p.xz*vec2(3.,2.);
+            vec2 grid=p.xz*lamps;
             float lens=1.-smoothstep(.057,.09+px*4.,length(fract(grid)-.5));
             base=(row==0||row==3||row==7)?vec3(.091,.065,.046):vec3(.36,.289,.215);
-            base*=.73+.27*nycPulse(grid.x,.012,.976,px*3.)*nycPulse(grid.y,.008,.985,px*2.);
-            emission=vec3(3.3,2.47,1.59)*lens;
+            base*=.73+.27*nycPulse(grid.x,.012,.976,px*lamps.x)*nycPulse(grid.y,.008,.985,px*2.);
+            emission=bulb*3.1*lens;
         }else{
             float stripe=nycPulse(face.x*5.,.017,.966,px*5.);
             base*=mix(.61,1.,stripe)*(.14+.86*smoothstep(.043,.055,p.y));
@@ -133,7 +140,7 @@ vec3 nycWindowInterior(int row,vec2 uv,vec2 slope,float px,float variation){
             vec2 glowAt=vec2(fract(face.x*3.)-.5,(p.y-.73)*2.1);
             float pool=1./(1.+dot(glowAt,glowAt)*9.);
             base*=.43+pool*1.3+.11*nycPulse(face.x*79.,.14,.86,px*79.);
-            emission+=vec3(1.,.693,.329)*(cove*.42+pool*pool*.215)*side;
+            emission+=bulb*(cove*.407+pool*pool*.215)*side;
             if(row==3||row==7||row==2||row==4){
                 vec2 brick=p.yy*vec2(0.,23.)+vec2(face.x*13.,0.);
                 brick.x+=mod(floor(brick.y),2.)*.5;
@@ -155,10 +162,30 @@ vec3 nycWindowInterior(int row,vec2 uv,vec2 slope,float px,float variation){
         base=mix(base,dye*dye,.72);
         base=mix(base,vec3(.91,.774,.51),horizontal*(.43+.32*group))*(.41+.59*seam);
     }else if(kind==6){
-        vec2 motif=(face-.5)*vec2(.84,1.);
-        float sun=1.-smoothstep(.17,.177+px,length(motif-vec2(.17,.103)));
-        base=mix(base,vec3(.89,.483,.178),sun);
-        base*=.51+.49*smoothstep(.84,.887,face.y+.48+.137*cos(face.x*7.));
+        // A small run of prints. Pick the composition from the actual
+        // frame position, so two sleeves in a bin can be different.
+        float printId=nycHash13(a*31.+vec3(variation,0.,float(row)));
+        float unit=max(.006,px/max(.044,min(b.y-a.y,mix(b.x-a.x,b.z-a.z,side))));
+        vec2 motif=face-.5;
+        if(printId<.32){
+            float sun=1.-smoothstep(.145,.156+unit,length(motif-vec2(.17,.094)));
+            base=mix(base,vec3(.89,.483,.178),sun);
+            base*=.39+.61*smoothstep(.0,.03+unit,motif.y+.14+.137*cos(face.x*7.));
+        }else if(printId<.67){
+            float disc=length(motif+vec2(.11,.033));
+            float ink=1.-smoothstep(.295,.31+unit,disc);
+            float grooves=nycPulse(disc*14.,.1,.72,unit*14.);
+            base=mix(base,vec3(.035,.025,.03)+.053*grooves,ink);
+            base=mix(base,vec3(.846,.451,.178),1.-smoothstep(.068,.084+unit,disc));
+            base=mix(base,vec3(.76,.62,.398),nycBox(face.x,.829,.877,unit));
+        }else{
+            float skyline=nycHash13(vec3(floor(face.x*9.),printId,variation));
+            float tower=1.-smoothstep(.15,.17+unit,abs(face.x-.32));
+            float height=.26+.3*skyline+.19*tower;
+            float rays=nycPulse((face.y+face.x*.36)*11.,.12,.66,unit*11.);
+            vec3 paper=mix(vec3(.84,.632,.347),vec3(.94,.85,.651),rays);
+            base=mix(base*.42,paper,smoothstep(height,height+unit,face.y));
+        }
     }else if(kind==7){
         vec2 tiles=vec2((side>.5?p.z:p.x)*23.,p.y*19.);
         tiles.x+=.5*mod(floor(tiles.y),2.);
@@ -174,9 +201,9 @@ vec3 nycWindowInterior(int row,vec2 uv,vec2 slope,float px,float variation){
     float key=max(0.,dot(normal,normalize(toLamp+vec3(.0001))));
     float front=max(0.,dot(normal,vec3(-.29,.59,-.748)));
     float falloff=1./(.65+3.2*dot(toLamp,toLamp));
-    vec3 glow=vec3(1.,.797,.551)*(key*.91+.33)*falloff;
+    vec3 glow=bulb*(key*.91+.33)*falloff;
     vec3 sky=vec3(.84,.917,1.)*(.14+front*.874)*(1.-.86*p.z);
-    vec2 wash=fract(p.xz*vec2(3.,2.))-.5;
+    vec2 wash=fract(p.xz*lamps)-.5;
     float spot=1./(1.+dot(wash,wash)*6.);
     vec3 light=vec3(.092,.083,.079)+glow*(.43+spot*1.07)+sky*.572;
     if(kind>=0){
