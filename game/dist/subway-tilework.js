@@ -3,16 +3,16 @@ import * as THREE from './vendor/three.module.min.js';
 // The floor, wall and fare hall share a finish in local metres. The
 // offsets in the shader are the mounting positions of the tube lights.
 const fields=/* glsl */`
-varying vec3 vStop;
+varying vec4 vStop;
 varying vec3 vStopNormal;
 varying vec3 vStopEye;
 `;
 
 const glaze=/* glsl */`
 {
-  vec3 p=vStop,n=vStopNormal,eye=normalize(vStopEye);
+  vec3 p=vStop.xyz,n=vStopNormal,eye=normalize(vStopEye);
   bool floorFace=n.y>.6;
-  bool hall=p.z<0.;
+  bool hall=p.z<0. || vStop.w>.0;
   bool endFace=abs(n.z)>.6;
   vec2 metres=floorFace?p.xz:vec2(endFace?p.x:p.z,p.y);
   vec2 pitch=floorFace?vec2(.36,.48):vec2(.307,.152);
@@ -62,6 +62,7 @@ const glaze=/* glsl */`
   }else{
     stone=vec3(.791,.774,.717)*(1.+.092*paint+.26*dirt);
     stone+=vec3(.054,.038,.015)*(grain.y-.5);
+    p.y-=vStop.w;
     float stain=1.-smoothstep(.14,.7,p.y);
     float stripe=smoothstep(.305,.33,p.y)*(1.-smoothstep(.373,.386,p.y));
     stripe+=smoothstep(2.78,2.79,p.y)*(1.-smoothstep(2.998,3.01,p.y));
@@ -108,9 +109,9 @@ export function stationTilework(lamps){
   mat.onBeforeCompile=shader=>{
     prepare(shader);
     Object.assign(shader.uniforms,{stationPaint,stationShelter});
-    shader.vertexShader=fields+shader.vertexShader.replace('#include <project_vertex>',/* glsl */`
+    shader.vertexShader=fields+'attribute float plinth;\n'+shader.vertexShader.replace('#include <project_vertex>',/* glsl */`
       #include <project_vertex>
-      vStop=position;
+      vStop=vec4(position,plinth);
       vStopNormal=normal;
       vStopEye=transpose(mat3(modelMatrix))*(cameraPosition-modelMatrix[3].xyz)-position;
     `);
@@ -119,11 +120,20 @@ export function stationTilework(lamps){
   };
   mat.customProgramCacheKey=()=> 'station ceramic';
   const faces=[];
-  function face(parent,name,x,y,z,w,h,turn){
+  function face(parent,name,x,y,z,w,h,turn,rise=0){
     const geometry=new THREE.PlaneGeometry(w,h);
     if(turn===null)geometry.rotateX(-Math.PI/2);
     else geometry.rotateY(turn);
     geometry.translate(x,y,z);
+    // The grout stays level. In the stairwell the border and the scuff
+    // line follow the rise of the handrail instead of running into the steps.
+    const p=geometry.attributes.position;
+    const plinth=new THREE.BufferAttribute(new Float32Array(p.count),1);
+    if(rise)for(let i=0;i<p.count;i++){
+      const shift=(.5-(p.getZ(i)-z)/w)*rise;
+      p.setY(i,p.getY(i)+shift);plinth.setX(i,shift);
+    }
+    geometry.setAttribute('plinth',plinth);
     const mesh=new THREE.Mesh(geometry,mat);
     mesh.name=name;
     faces.push(mesh);parent.add(mesh);

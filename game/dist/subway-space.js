@@ -5,6 +5,8 @@ import { TRAIN_X, RAMP_FRACTION } from './subway-service.js';
 
 export const LIFT_TRAVEL=3.2;
 export const JOIN=-21, HALL=-14, LANDING=2.24, FLIGHT=2.8;
+export const STAIR_START=-4, STAIR_COUNT=14, STAIR_DEPTH=.42;
+export const STAIR_END=STAIR_START+STAIR_COUNT*STAIR_DEPTH;
 export const clamp=(n,lo,hi)=>Math.max(lo,Math.min(n,hi));
 export const turnBetween=(a,b)=>Math.atan2(Math.sin(b-a),Math.cos(b-a));
 export const raisedStation=structure=>['Elevated','Viaduct','Embankment'].includes(structure);
@@ -21,7 +23,8 @@ export function stationFrame(portal){
 export function localFloor(z,open){
   const sign=open?1:-1;
   if(z<HALL)return -sign*(LANDING+FLIGHT*(1-clamp(Math.floor((z-JOIN)/.5)/14,0,1)));
-  return -sign*(14-clamp(Math.floor((z+4)/.42),0,14))*.16;
+  const pass=clamp(Math.floor((z-STAIR_START)/STAIR_DEPTH),0,STAIR_COUNT);
+  return -sign*(STAIR_COUNT-pass)*(LANDING/STAIR_COUNT);
 }
 
 export function worldPoint(frame,x,y,z){

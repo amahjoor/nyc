@@ -5,15 +5,16 @@ import {fitStationBays,COLUMN_BAYS} from './subway-bays.js';
 import {stationTilework} from './subway-tilework.js';
 import {subwayFinish} from './subway-finish.js';
 import {carPrints} from './subway-print.js';
+import {concourse} from './subway-concourse.js';
 import {fareControl} from './subway-turnstile.js';
 import {fitCars,openDoors} from './subway-car.js';
 import {fitSubwaySeats} from './subway-furniture.js';
 import { paintSubwaySign } from './subway-signs.js';
-import { LANDING, LIFT_TRAVEL, platformAt, streetPassage, localFloor, worldPoint } from './subway-space.js';
+import { LANDING, STAIR_END, LIFT_TRAVEL, platformAt, streetPassage, worldPoint } from './subway-space.js';
 import { PLATFORM_EDGE, platformTrainOffset, TRAIN_X, CAR_CENTRES, GATE_Z, fareStation } from './subway-service.js';
 
 const clamp=(n,lo,hi)=>Math.max(lo,Math.min(n,hi));
-const stairs=14,landing=LANDING;
+const landing=LANDING;
 export {SUBWAY_LAYER};
 export function createPlatformView(scene,platformLines=new Map(),platforms) {
   const root=new THREE.Group(), station=new THREE.Group(), hall=new THREE.Group(), tunnel=new THREE.Group(), train=new THREE.Group(), leaves=[new THREE.Group(),new THREE.Group()];
@@ -75,10 +76,13 @@ export function createPlatformView(scene,platformLines=new Map(),platforms) {
   const underground=new THREE.Group(),outside=new THREE.Group(),cutWalls=new THREE.Group(),gates=new THREE.Group(),stairDown=new THREE.Group(),stairUp=new THREE.Group();
   station.add(underground,outside,cutWalls,gates,stairDown,stairUp);
   const ceramic=stationTilework(lamps);
-  box(station,0x747372,0,-.224,21.17,7,.432,39.34);
-  ceramic.face(station,'Inlaid platform pavers',.235,0,21.17,6.53,39.34,null);
-  box(station,0xe1ad39,PLATFORM_EDGE+.24,.012,21,.48,.027,39);
-  const edgeStrip=finishSurface(station,.48,39,2,162.5,ctx=>{
+  // Stop the platform at the last riser. On an elevated flight a longer
+  // slab would bury that tread while the walker is still one step below.
+  const centre=(40.84+STAIR_END)/2,deck=40.84-STAIR_END,strip=40.5-STAIR_END;
+  box(station,0x747372,0,-.224,centre,7,.432,deck);
+  ceramic.face(station,'Inlaid platform pavers',.235,0,centre,6.53,deck,null);
+  box(station,0xe1ad39,PLATFORM_EDGE+.24,.012,STAIR_END+strip/2,.48,.027,strip);
+  const edgeStrip=finishSurface(station,.48,strip,2,strip/.24,ctx=>{
     ctx.fillStyle='#d8ab34';ctx.fillRect(0,0,128,128);
     for(let i=16;i<128;i+=32)for(let j=16;j<128;j+=32){
       for(const [offset,color,radius] of [[1.5,'#ae8028',7],[-1,'#efd06b',6.5],[0,'#e2b53f',5]]){
@@ -87,7 +91,7 @@ export function createPlatformView(scene,platformLines=new Map(),platforms) {
     }
   });
   edgeStrip.name='Tactile platform edge';edgeStrip.rotation.x=-Math.PI/2;
-  edgeStrip.position.set(PLATFORM_EDGE+.24,.03,21);
+  edgeStrip.position.set(PLATFORM_EDGE+.24,.03,STAIR_END+strip/2);
   for(const x of [-5.81,-4.32])box(station,0x8a9293,x,-1.05,14,.095,.16,113);
   for(let z=-41;z<69;z+=1.1)box(station,0x4d4640,TRAIN_X,-1.18,z,2.15,.13,.23);
   for(const z of [38.4,39.85])box(station,steel,PLATFORM_EDGE-.07,-.52,z,.09,1.08,.08);
@@ -128,25 +132,7 @@ export function createPlatformView(scene,platformLines=new Map(),platforms) {
   const fittings=subwayFinish(lamps);
   fitSubwaySeats(station,train,fittings);
   const contacts=subwayContacts(station,train,gates);
-  // The fare hall meets a staircase down to a subway, or up to an open-air platform.
-  for(const [stairGroup,open] of [[stairDown,false],[stairUp,true]]){
-    const startY=open?-landing:landing;
-    box(stairGroup,0x83837c,0,startY-.148,-9,3.7,.28,10);
-    for(let i=0;i<stairs;i++){
-      const top=localFloor(-4+i*.42+.04,open);
-      box(stairGroup,0x98998d,0,top-.15,-4+(i+.5)*.42,3.7,.30,.43);
-      box(stairGroup,0xc4b99b,0,top+.004,-4+i*.42+.035,3.7,.018,.06);
-      for(const x of [-1.72,1.72]){
-        if(i%4===1)box(stairGroup,steel,x,top+.42,-4+(i+.5)*.42,.045,.84,.045);
-      }
-    }
-    const run=stairs*.42,slope=Math.atan2(startY,run),mid=-4+run/2;
-    for(const x of [-1.72,1.72])box(stairGroup,steel,x,startY/2+.91,mid,.07,.075,Math.hypot(run,landing),true,slope);
-    if(!open){
-      box(stairGroup,0x767975,0,landing/2+3.5,mid,3.84,.15,Math.hypot(run,landing),true,slope);
-      for(const x of [-1.91,1.91])box(stairGroup,tile,x,2.65,mid,.14,5.6,run);
-    }
-  }
+  concourse(hall,stairDown,stairUp,fittings,ceramic);
   ceramic.face(hall,'Fare hall floor',0,0,-9,3.66,10,null);
   for(const side of [-1,1])ceramic.face(hall,'Fare hall wainscot',side*1.802,1.71,-9,10,3.42,-side*Math.PI/2);
   // Close both returns of the stairwell where it meets the wider floor.
@@ -160,7 +146,6 @@ export function createPlatformView(scene,platformLines=new Map(),platforms) {
   for(const x of [-1.89,1.89])box(hall,cream,x,1.65,-9,.17,3.6,10);
 
   box(hall,0xa4a499,0,3.5,-9,3.85,.2,10);
-  box(hall,0xfff1c9,0,3.34,-9.4,1.4,.09,.32,false);
   const turnstile=fareControl(gates,fittings);
   const streetSign=plaque(hall,0,2.40,-13.88,2.3,.43,0);
   streetSign('↑ Street',{exit:true});
@@ -168,7 +153,8 @@ export function createPlatformView(scene,platformLines=new Map(),platforms) {
   exitArrow('↑ Street',{exit:true});
   const trainArrow=plaque(station,1.22,2.98,2.96,2.1,.43,Math.PI);trainArrow('↑ Trains');
   box(station,black,1.22,2.98,3,2.12,.45,.065);
-  const gateSign=plaque(hall,0,2.68,GATE_Z,3.3,.48,Math.PI);
+  const gateSign=plaque(hall,0,2.68,GATE_Z-.038,3.3,.48,Math.PI);
+  plaque(hall,0,2.68,GATE_Z+.038,3.3,.48,0)('↑ Street',{exit:true});
   const stationLabels=plaque(station,3.40,2.05,7,3.35,.54,-Math.PI/2,[[3.40,2.05,22,-Math.PI/2],[3.40,2.05,37,-Math.PI/2]]);
   for(const z of [7,22,37]){
     box(station,black,3.445,2.05,z,.07,.56,3.37);

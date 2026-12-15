@@ -6,7 +6,7 @@ import { createSubway, createSubwayEntrances } from '../dist/subway.js';
 import {createGraphics} from '../dist/gfx.js';
 import {SUBWAY_LAYER} from '../dist/subway-light.js';
 import {FARE,GATE_Z,GATE_CONTACT} from '../dist/subway-service.js';
-import { platformAt } from '../dist/subway-space.js';
+import { platformAt, localFloor, STAIR_END, STAIR_DEPTH, STAIR_COUNT, STAIR_START } from '../dist/subway-space.js';
 
 const data = JSON.parse(readFileSync(new URL('../dist/transit.json', import.meta.url), 'utf8'));
 
@@ -263,4 +263,31 @@ test('the reader reuses one display and each third of a turn brings the next bar
   }
   view.dispose();
   assert.equal(disposed,4);
+});
+
+test('the last elevated step clears the deck and both stair meshes land on the walking surface',t=>{
+  const old=globalThis.document;
+  globalThis.document={createElement:recordingCanvas};
+  t.after(()=>{if(old)globalThis.document=old;else delete globalThis.document;});
+  const view=createSubway(data).preview(new THREE.Scene());
+  const at=name=>view.station.getObjectByName(name);
+  const m=new THREE.Matrix4();
+  for(const open of [false,true]){
+    const steps=at(open?'Elevated treads':'Subway treads');
+    assert.equal(steps.count,STAIR_COUNT);
+    for(let i=0;i<STAIR_COUNT;i++){
+      steps.getMatrixAt(i,m);
+      const y=m.elements[13],z=m.elements[14];
+      assert.ok(Math.abs(z-(STAIR_START+STAIR_DEPTH*(i+.5)))<1e-5);
+      assert.ok(Math.abs(y-localFloor(z,open))<1e-5);
+      assert.equal(Math.sign(m.elements[10]),open?-1:1);
+    }
+  }
+  assert.equal(at('Elevated treads').geometry,at('Subway treads').geometry);
+  const tile=at('Stairwell tile'),deck=at('Inlaid platform pavers');
+  assert.equal(tile.material,deck.material);
+  deck.geometry.computeBoundingBox();
+  assert.ok(Math.abs(deck.geometry.boundingBox.min.z-STAIR_END)<1e-5);
+  assert.ok(tile.geometry.attributes.plinth.array.some(y=>y>2));
+  view.dispose();
 });
