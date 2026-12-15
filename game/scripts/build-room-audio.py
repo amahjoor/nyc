@@ -1,0 +1,110 @@
+"""Build the on-demand reading and dining effects with Python and ffmpeg.
+
+Pass a directory containing the three unmodified downloads listed below.
+The shipped game uses the small local bank and never needs the source files.
+"""
+import argparse
+import array
+import hashlib
+import io
+import json
+import math
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import zipfile
+
+TARGET = Path(__file__).resolve().parents[1] / "dist/assets/audio"
+RATE = 24000
+# CC0. Original authors and landing pages are in assets/audio/credits.txt.
+SOURCES = [
+    ("https://opengameart.org/sites/default/files/BookFlip_SFX.zip",
+     "aa59a4f7a1f0aa1d1cbcb9561cf1120f2cc66a07ff49b7cc7dc8810ccb9646fe"),
+    ("https://opengameart.org/sites/default/files/pencil.zip",
+     "e944c3a6261b4eda793247e90e0905a9b3a2bec48a4fab44fdd63a08109cd28a"),
+    ("https://cdn.freesound.org/previews/382/382028_7039112-hq.mp3",
+     "3cdeaea8436135628910bf2b7de59e3e20c58ebaba33538c43e9967cbeb907da"),
+]
+
+
+def read(folder, url, digest):
+    data = (folder / url.split("/")[-1]).read_bytes()
+    if hashlib.sha256(data).hexdigest() != digest:
+        raise ValueError(f"Check the source or review changes to {url}")
+    return zipfile.ZipFile(io.BytesIO(data)) if url.endswith(".zip") else data
+
+
+def decode(data, cutoff):
+    raw = subprocess.check_output([
+        "ffmpeg", "-loglevel", "error", "-i", "pipe:0", "-af", f"highpass=f={cutoff}",
+        "-ar", str(RATE), "-ac", "1", "-f", "f32le", "pipe:1"
+    ], input=data)
+    wave = array.array("f", raw)
+    if sys.byteorder != "little":
+        wave.byteswap()
+    return wave
+
+
+def overlap(a, b, seconds):
+    count = round(seconds * RATE)
+    for i in range(count):
+        theta = math.pi * .5 * i / (count - 1)
+        a[i-count] = a[i-count] * math.cos(theta) + b[i] * math.sin(theta)
+    return a + b[count:]
+
+
+def render(folder):
+    pages, pencil, wine = (read(folder, *source) for source in SOURCES)
+    pcm, regions = array.array("h"), {}
+
+    def add(name, wave, fade=.012):
+        # Even out the sustained strokes while preserving little transients.
+        rms = math.sqrt(sum(s*s for s in wave) / len(wave))
+        level = min(.095 / rms, .87 / max(map(abs, wave)))
+        regions[name] = [round(len(pcm)/RATE, 6), round(len(wave)/RATE, 6)]
+        for i, s in enumerate(wave):
+            gain = min(1, i / (.006 * RATE), (len(wave)-1-i) / (fade * RATE))
+            pcm.append(round(32767 * level * s * gain))
+        pcm.extend([0] * (RATE // 20))
+
+    for n, which in enumerate([1, 5, 6, 10]):
+        add(f"turn.{n}", decode(pages.read(f"BookFlip{which}.wav"), 135))
+    writing = decode(pencil.read("flac/pencil_write.flac"), 210)
+    for n, (start, end) in enumerate([(.294, .996), (.018, .439), (.676, .995)]):
+        add(f"note.{n}", writing[round(start*RATE):round(end*RATE)], .027)
+
+    # Keep the initial splash and final drops of each take. Crossfade
+    # the middle of the two pours to the time of the animated stream.
+    bottle = decode(wine, 104)
+    for n, (a, b) in enumerate([(2.985, 7.265), (9.234, 12.876)]):
+        start, end = round(a*RATE), round(b*RATE)
+        flowing = overlap(bottle[start:start+round(.856*RATE)], bottle[end-round(.873*RATE):end], .074)
+        add(f"pour.{n}", flowing, .07)
+    if sys.byteorder != "little":
+        pcm.byteswap()
+    # Give ffmpeg a seekable output so the FLAC header carries an
+    # exact frame count even on browsers that require a duration.
+    with tempfile.TemporaryDirectory() as folder:
+        out = Path(folder) / "rooms.flac"
+        subprocess.run([
+            "ffmpeg", "-loglevel", "error", "-f", "s16le", "-ac", "1", "-ar", str(RATE),
+            "-i", "pipe:0", "-fflags", "+bitexact", "-compression_level", "10", str(out)
+        ], input=pcm.tobytes(), check=True)
+        sound = out.read_bytes()
+    return {"rooms.json": (json.dumps(regions, sort_keys=True) + "\n").encode(), "rooms.flac": sound}
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("folder", type=Path)
+    parser.add_argument("--check", action="store_true")
+    args = parser.parse_args()
+    for filename, contents in render(args.folder).items():
+        path = TARGET / filename
+        if args.check:
+            if path.read_bytes() != contents:
+                raise SystemExit(filename + " differs")
+        else:
+            path.write_bytes(contents)
+        print(filename, len(contents), "bytes")

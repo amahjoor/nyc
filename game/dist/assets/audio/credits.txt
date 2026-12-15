@@ -131,3 +131,17 @@ Salamander Grand Piano V2 — Alexander Holm, CC BY 3.0
 https://github.com/Tonejs/audio/tree/master/salamander
 https://creativecommons.org/licenses/by/3.0/
 Edited from the Tone.js MP3 selection. Mixed to mono, trimmed, level-matched, resampled and packed in recital.flac. Neighbouring pitches are transposed at playback.
+
+Reading and table service — rooms.flac
+CC0 1.0 — https://creativecommons.org/publicdomain/zero/1.0/
+Trimmed, filtered, mixed to mono and resampled. The two pours use crossfades.
+
+Book Flip Sounds (1, 5, 6, 10) — Voltiment555
+https://opengameart.org/content/book-flip-sounds
+
+Pencil Sounds — AntumDeluge, pencil_write by NachtmahrTV
+https://opengameart.org/content/pencil-sounds
+https://freesound.org/s/571800/
+
+Pouring Wine.wav — bfederi1
+https://freesound.org/people/bfederi1/sounds/382028/
