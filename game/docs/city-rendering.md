@@ -23,6 +23,8 @@ At **East Coffee**, watch a guest at the window between sips. Some people check 
 
 ![A guest at the window of East Coffee types with one hand and holds the phone in the other](city-view/east-coffee.jpg)
 
+Watch the exchange from the other side of the phone in [Already did](city-view/already-did.mp4). Look for a glance down to the keyboard, three dots, then a smile. After an espresso break the same guest checks Lina’s answer again. The 18-second clip uses close cameras and 30 fixed simulation steps per second. We synced the room recording, taps, vibration and [saucer sound](../dist/assets/audio/credits.txt) to the frames during editing. In the game, some phones stay silent.
+
 Try walking up to a table in first person with **V**. Stop a step away where the guest can see you. Some guests finish a swipe or lift their finger from a key, meet your eye and go right back to what they were doing. A guest in the middle of a short break may keep typing.
 
 | In the middle of a reply | Between sips of iced coffee |
