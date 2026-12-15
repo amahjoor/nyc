@@ -2,6 +2,7 @@ import * as THREE from './vendor/three.module.min.js';
 import {stationLamps,SUBWAY_LAYER} from './subway-light.js';
 import {subwayContacts} from './subway-contacts.js';
 import {subwayFinish} from './subway-finish.js';
+import {carPrints} from './subway-print.js';
 import {fitCars,openDoors} from './subway-car.js';
 import {fitSubwaySeats} from './subway-furniture.js';
 import { paintSubwaySign } from './subway-signs.js';
@@ -11,7 +12,7 @@ import { PLATFORM_EDGE, platformTrainOffset, TRAIN_X, CAR_CENTRES, GATE_Z, fareS
 const clamp=(n,lo,hi)=>Math.max(lo,Math.min(n,hi));
 const stairs=14,landing=LANDING;
 export {SUBWAY_LAYER};
-export function createPlatformView(scene,platformLines=new Map()) {
+export function createPlatformView(scene,platformLines=new Map(),platforms) {
   const root=new THREE.Group(), station=new THREE.Group(), hall=new THREE.Group(), tunnel=new THREE.Group(), train=new THREE.Group(), leaves=[new THREE.Group(),new THREE.Group()];
   root.name='Subway concourse and trains';station.name='Station platform';train.name='Scheduled train';
   scene.add(root);root.add(station,train,tunnel);station.add(hall);train.add(...leaves);
@@ -192,6 +193,7 @@ export function createPlatformView(scene,platformLines=new Map()) {
     depthWrite:false,roughness:.18,side:THREE.DoubleSide}));
   glazing.forceSinglePass=true;
   fitCars(train,leaves,fittings,glazing);
+  const printed=carPrints(train,platforms);
   // Close the tunnel beyond the lit station so an underground sightline ends in darkness.
   // Leave the track bore open at both ends as the cars pass through.
   box(underground,tile,0,1.8,40.9,7,3.8,.25);
@@ -297,6 +299,7 @@ export function createPlatformView(scene,platformLines=new Map()) {
       insideSign(next?'Next stop: '+next:service?.pattern.headsign || '',{routes});
       lastTrain=board;
     }
+    printed.update(j);
     const sign=service?.pattern.direction===1?-1:1;
 
     station.visible=!running || Math.hypot(trainFrame.x-stationFrame.x,trainFrame.z-stationFrame.z)<105;
@@ -333,7 +336,7 @@ export function createPlatformView(scene,platformLines=new Map()) {
       object.dispose();
     });
     for(const geometry of shared)geometry.dispose();
-    contacts.dispose();fittings.dispose();glazing.dispose();
+    printed.dispose();contacts.dispose();fittings.dispose();glazing.dispose();
     passageMesh.geometry.dispose();
     cube.dispose();for(const mat of materials.values())mat.dispose();
     for(const mesh of labels){mesh.geometry.dispose();mesh.material.map.dispose();mesh.material.dispose();}

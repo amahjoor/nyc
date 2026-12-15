@@ -2,7 +2,7 @@
 // a street rail, a hanging enamel board, or a small column identification plate.
 const face = 'Helvetica, Arial, sans-serif';
 
-function routeBullet(ctx, route, x, y, diameter) {
+export function routeBullet(ctx, route, x, y, diameter) {
   const radius = diameter / 2, express = /^[67F]X$/.test(route.name);
   ctx.fillStyle = '#' + route.color;
   ctx.beginPath();

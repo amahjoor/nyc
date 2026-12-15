@@ -89,6 +89,7 @@ function sideWall(){
     }
     body.box(x,2.096,0,1.654,.033,.145,brushed,4);
     body.box(x,2.071,.034,1.597,.016,.029,seal);
+    body.box(x,2.078,.091,1.259,.104,.024,steel,1);
     body.box(x,CAR_FLOOR,0,1.612,.016,.18,steel,4);
     for(const dz of [-.056,-.038,.041,.059])body.box(x,CAR_FLOOR+.009,dz,1.595,.0025,.007,gap);
     body.box(x,2.165,-.076,.198,.039,.045,gap);
@@ -177,7 +178,12 @@ function carInterior(){
       m.wire([[.698,2.412],[.696,2.307],[.701,2.256],[.723,2.209],[.814,2.07]].map(([x,y])=>[at(x),y,z+1.08]),.019,polish,1,9);
       m.rod([at(.811),2.07,z+1.044],[at(.811),2.07,z+1.116],.034,steel,1);
     }
-    m.rod([at(.811),2.071,-9.72],[at(.811),2.071,9.72],.021,polish,1,.021,12,true);
+    // End each run at a hanger. The span above the middle doorway
+    // stays clear so the next stops can be read from the aisle.
+    for(const sign of [-1,1]){
+      m.rod([at(.811),2.071,1.08*sign],[at(.811),2.071,9.72*sign],.021,polish,1,.021,12,true);
+      m.rod([at(.811),2.071,1.035*sign],[at(.811),2.071,1.057*sign],.034,polish,1,.034,10,true);
+    }
     for(const z of [-9.66,9.66])m.rod([at(.811),2.071,z-.074],[at(.811),2.071,z+.074],.038,lip,1);
   }
   for(let i=-3;i<=3;i++){

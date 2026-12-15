@@ -106,3 +106,47 @@ test('stairs and arriving trains never change the light set used to compile the 
   view.dispose();
   assert.deepEqual(lights(),street);
 });
+
+test('the line display advances with the stop, without repainting the printed car cards',t=>{
+  const original=globalThis.document;
+  globalThis.document={createElement:recordingCanvas};
+  t.after(()=>{if(original)globalThis.document=original;else delete globalThis.document;});
+  const subway=createSubway(data),view=subway.preview(new THREE.Scene());
+  t.after(()=>view.dispose());
+  const stop='R22',station=subway.table.stationAt(stop);
+  const service=subway.table.departures(station,2*86400+43200).find(s=>s.pattern.route==='R' && s.pattern.direction===1);
+  assert.ok(service);
+  const {pattern,index}=service,p=pattern.stops;
+  const platform=i=>subway.table.platforms[p[i]];
+  const frame=i=>platformAt(platform(i),{...station,station,stop,kind:0,open:false,angle:0,y:0},0);
+  const schedule=view.train.getObjectByName('Scheduled subway stops').material.map;
+  const posters=view.train.getObjectByName('Car cards and numbers').material.map;
+  assert.ok(['East Coffee','Hudson Park','LIMONE','Chapter Books'].every(name=>posters.image.words.includes(name)));
+  const saved=posters.version;
+  const visit=(i,phase='dwell',time=4)=>{
+    const j={station,platform:platform(i),nextPlatform:platform(i+1),stop:p[i],index:i,service,phase,remaining:time,duration:10};
+    view.update(j,frame(i),frame(i));
+    return schedule.image.words.splice(0).filter(Boolean);
+  };
+  const here=visit(index);
+  assert.ok(here.includes('HERE')&&here.includes('Prince St'));
+  const underway=visit(index,'running',8);
+  assert.ok(underway.includes('NEXT')&&underway.includes('Canal St')&&!underway.includes('Prince St'));
+  assert.deepEqual(visit(index,'running',3),[]);
+  const arrived=visit(index+1);
+  assert.ok(arrived.includes('HERE')&&arrived.includes('Canal St'));
+  const terminal=visit(p.length-1);
+  assert.ok(terminal.includes('HERE')&&!terminal.includes('NEXT'));
+  assert.equal(posters.version,saved);
+  // A rail crossing the printed names can still make a correct strip
+  // map useless. Sample the face from both sides of the standing aisle.
+  view.train.updateMatrixWorld(true);
+  for(const side of [-1,1])for(const dz of [-.88,-.5,0,.5,.88]){
+    const eye=view.train.localToWorld(new THREE.Vector3(-5.05-side*.43,1.54,12));
+    const target=view.train.localToWorld(new THREE.Vector3(-5.05+side*1.2,2.21,12+dz));
+    const ray=new THREE.Raycaster(eye,target.sub(eye).normalize());
+    ray.layers.set(SUBWAY_LAYER);
+    const hit=ray.intersectObject(view.train)[0];
+    assert.equal(hit?.object.name,'Scheduled subway stops');
+  }
+});
