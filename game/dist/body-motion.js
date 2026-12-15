@@ -270,7 +270,7 @@ export function fitCarryingArm(rig, pose, item, liftDrink) {
   pose.q[upper] = qmul(qinv(parent),elbow);
   pose.q[lower] = qmul(qinv(elbow),forearm);
   pose.q[hand] = qmul(qinv(forearm),kind === 'tray' ? palmUp : palmIn);
-  for(const [i,q] of fingerPose(rig,style))pose.q[i]=q.slice();
+  for(const [i,q] of fingerPose(rig,style==='support'?'platter':style))pose.q[i]=q.slice();
 }
 
 // The grip lies between wrist and knuckles. The cup centre sits one radius
@@ -279,7 +279,7 @@ export function gripOffsetFor(rig, kind) {
   if(kind==='fork'||kind==='cash'||kind==='card')return pinchOffset(rig);
   const knuckle = rig.bones[rig.index.get('middle_01_l')].t;
   kind=carryPose(kind);
-  return [kind === 'cup' ? .046 : kind === 'tray' ? .014 : 0, knuckle[1]*.74, knuckle[2]*.74];
+  return [kind === 'cup' ? .046 : kind === 'tray' ? knuckle[1]*.291 : 0, knuckle[1]*.74, knuckle[2]*.74];
 }
 
 // Flex the thighs to put reachable feet on the support. Counter-rotate at

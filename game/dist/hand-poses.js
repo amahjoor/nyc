@@ -14,6 +14,7 @@ const poses={
   piano_ready:[[-15,15,9],[-17,16,7],[-14,16,7],[-8,12,5],[3,8,5]],
   manicure:[[-2,3,2],[-2,4,2],[-2,3,1],[-4,1,0],[4,8,4]],
   support:[[3,8,5],[4,10,7],[7,14,9],[12,17,12],[4,9,6]],
+  platter:[[3,8,5],[4,10,7],[7,14,9],[5,17,12],[4,9,6]],
   pinch:[[61,79,37],[45,63,32],[56,71,41],[63,78,43],[26,38,23]],
   shears:[[14,17,9],[37,44,19],[47,63,32],[24,31,14],[22,33,16]],
   point:[[3,6,4],[43,71,36],[52,77,46],[63,80,44],[20,31,19]],
@@ -169,6 +170,9 @@ export function fingerPose(rig,style,side='l'){
     if(name==='thumb' && joint===0){
       const adduction=style==='phone'?.46:style==='relaxed'?-.232:style==='running'?-.113:0;
       if(adduction)bend=qmul(qaxis([0,0,side==='l'?-1:1],adduction),bend);
+      // Open the thumb out beside the index so its tip stays below
+      // the same plane as the four pads supporting the dish.
+      if(style==='platter')bend=qmul(qaxis([0,1,0],-.82),bend);
     }
     result.push([i,qmul(rig.bones[i].q,qmul(qmul(local,bend),qinv(local)))]);
   }
