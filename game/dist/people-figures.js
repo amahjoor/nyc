@@ -18,6 +18,7 @@ import {fitWheelWork} from './wheel-motion.js';
 import {fitStockPick} from './stock-motion.js';
 import {fitReader} from './reading-motion.js';
 import {fitManicure} from './manicure-motion.js';
+import {walkingCompany} from './walking-pairs.js';
 import {createConversation,gesture} from './conversation-motion.js';
 import {fitBrace,makeRoom} from './street-balance.js';
 import {coffeeVessel,drinkRhythm,fitDrink,sidewalkCoffee,streetCups} from './drink-motion.js';
@@ -629,9 +630,10 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
       const seating=sheetSeats[clip] && actor?.sitting && actor.seat?.weight>0 && actor.seat.weight<1 &&
         entry.rig && !reaction && (!carry || vessel) && distance<NEAR;
       const words=to.speech && actor && speechPose?.(actor);
+      const company=clip==='walk' && distance<10?walkingCompany(actor):null;
       const social=actor && distance<10 && entry.rig && !reaction && !working && !cutting &&
-        !customer && !trial && !fitting && !exchanging && !examine && !playing && !arranging && !keying && !pressing && !reading && !manicure && !hands && !soccerGrip && !actor.escape && (clip==='idle' || sheetSeats[clip])?
-        conversation.cue(actor,member,room,words,speechPartner?.(actor)):null;
+        !customer && !trial && !fitting && !exchanging && !examine && !playing && !arranging && !keying && !pressing && !reading && !manicure && !hands && !soccerGrip && !actor.escape && (clip==='idle' || sheetSeats[clip] || company)?
+        conversation.cue(actor,member,room,words,speechPartner?.(actor),company):null;
       const limp=!reaction && actor?.limp && entry.rig && distance<36 && !actor.sitting ? actor.limp : 0;
       // A wound somebody is still on their feet with: an arm held in, a hand on the thigh, folded over the belly.
       const hurt=actor?.wound && !actor.dead && !actor.out ? actor.wound : null;

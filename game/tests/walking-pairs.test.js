@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createCrowd,seeded} from '../dist/crowd.js';
 import {createWalkingPairs,walkingCompany} from '../dist/walking-pairs.js';
+import {createConversation} from '../dist/conversation-motion.js';
+import {createGlances} from '../dist/pedestrian-glance.js';
 import {pedestrianRadius} from '../dist/pedestrian-motion.js';
 
 function block({depth=3.2,blocked,seed=5}={}){
@@ -95,4 +97,57 @@ test('a blocked placement leaves both original walkers alone and an occupied cro
   b.visit={};
   pairs.update(.05,[a,b]);
   assert.ok(!walkingCompany(a) && !walkingCompany(b));
+});
+
+test('a walking conversation takes turns, makes brief eye contact and yields to a close pass',()=>{
+  const {groups:[pair],step,keep,crowd}=block();
+  const {a,b}=pair,actors=[a,b];
+  keep(a,b);
+  const talk=createConversation(),looks=createGlances(),dt=1/30;
+  const seated={sitting:true,seat:{weight:1},x:3,y:0,z:0,heading:0};
+  const solo={state:'rest',x:4,y:0,z:0,heading:0};
+  const count=actors.map(()=>({words:0,lift:0,nod:0,forward:0,across:0}));
+  let contact=0;
+  const cue=p=>talk.cue(p,p.look.member,-1,null,null,walkingCompany(p));
+  try{
+    for(let i=0;i<600;i++){
+      step(dt);talk.begin(dt,null,-1);looks.begin(dt,null,-1);
+      assert.ok(!talk.cue(seated,6,3,null,null,false));
+      assert.ok(!talk.cue(solo,7,-1,null,null,null));
+      let both=true,otherSpeaking=false;
+      for(const [j,p] of actors.entries()){
+        const turn=cue(p);
+        assert.equal(turn.target,actors[1-j]);
+        const aim=looks.pose(p,p.look.member,'walk',p.x,p.y,p.z,p.heading,p.look.height,-1,turn);
+        assert.ok(!otherSpeaking || !turn.mouth);
+        otherSpeaking=turn.mouth>0;
+        if(turn.mouth>.3)count[j].words++;
+        if(turn.lift>.4)count[j].lift++;
+        if(Math.abs(turn.nod)>.52)count[j].nod++;
+        if(Math.abs(aim.yaw)<.18)count[j].forward++;
+        const toward=(j?-1:1)*aim.yaw;
+        if(toward>.49)count[j].across++;
+        if(toward<.35)both=false;
+      }
+      if(both)contact++;
+    }
+    assert.ok(contact>5 && contact<120);
+    for(const c of count){
+      assert.ok(c.forward>330 && c.across>36);
+      assert.ok(c.words>60 && c.lift>30 && c.nod>7);
+    }
+    const at=pair.time;
+    a.trafficDodge={};
+    step(0);
+    assert.equal(pair.chat,false);
+    for(let i=0;i<30;i++){
+      talk.begin(dt,null,-1);
+      for(const p of actors){
+        const turn=cue(p);
+        assert.ok(!turn?.target && !turn?.mouth);
+      }
+    }
+    assert.equal(pair.time,at);
+    assert.ok(!cue(b)?.lift);
+  }finally{crowd.dispose();}
 });

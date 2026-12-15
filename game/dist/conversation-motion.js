@@ -72,13 +72,16 @@ export function createConversation(){
     return d>.6 && d<3.9 && sin(actor.heading)*dx+cos(actor.heading)*dz>d*.4;
   }
 
-  function cue(actor,member,room,spoken,partner){
+  function cue(actor,member,room,spoken,partner,company){
     let state=memory.get(actor);
     const seated=!!actor.sitting;
     const candidate=!partner && available(actor) && (seated?
       actor.seat && !actor.seat.leaving && (actor.seat.weight??1)>.99:actor.state==='rest');
+    const strolling=company?.group?.chat && !partner && !spoken && available(actor) &&
+      available(company.friend) && actor.state==='walk' && company.friend.state==='walk' &&
+      !actor.nearPass && !actor.trafficDodge && !actor.fear;
     const staff=actor.spot && !seated && !actor.spot.treadmill;
-    if(!state && !candidate && !spoken && !partner && !actor.talkingTo && !staff)return;
+    if(!state && !candidate && !strolling && !spoken && !partner && !actor.talkingTo && !staff)return;
     if(!state){
       const seed=Math.abs(sin(member*56.13+(actor.phase||actor.x*.12+actor.z*.31||0))*1233.588)%1;
       state={actor,seed,side:seed<.28?1:-1,lift:0,lean:0,talk:0,hello:0,lastGreeting:-60,started:now,seen:false,tick:-1};
@@ -93,21 +96,42 @@ export function createConversation(){
     const other=state.other;
     if(other && !available(other.actor)){other.other=null;state.other=null;}
     const paired=!!state.other;
-    const target=actor.talkingTo || partner || state.other?.actor;
+    const target=actor.talkingTo || partner || (strolling?company.friend:state.other?.actor);
+    // Keep the same arm on the way down if a passer interrupts the turn.
+    state.walking=!!strolling || (!target && !!state.walking && state.lift>.004);
+    state.look=0;
     const seed=state.seed;
     let talk=spoken?1:0,amplitude=0,nod=0,beat=0,blend=0;
-    if(paired && !spoken){
-      const length=state.length;
-      const t=(now-state.start)%length;
-      const from=state.first?.16:length*.49;
-      const to=state.first?length*.426:length*.868;
+    if((paired || strolling) && !spoken){
+      // Both walkers read the same clock, even when only one is in
+      // view. It stops at a crossing or when they go single file.
+      const pair=strolling?company.group:null;
+      const first=pair?company.first:state.first;
+      const length=pair?pair.length:state.length;
+      const age=pair?pair.time:now-state.joined;
+      const clock=pair?age+length*pair.seed:now-state.start;
+      const t=clock%length;
+      const rhythm=pair?sin(Math.floor(clock/length)*2.31+pair.seed*4.2):0;
+      const split=length*(.49+.069*rhythm);
+      const from=first ? .16 : split;
+      const to=first?split-length*.064:length*(.868-.051*rhythm);
       const u=t-from;
-      talk=ease(u/.19)*ease((to-t)/.23)*ease((now-state.joined)/.43);
-      const answer=t-(state.first?length*.79:length*.35);
+      talk=ease(u/.19)*ease((to-t)/.23)*ease(age/.43);
+      const answer=t-(first?length*.79:split-length*.14);
       nod=sin(answer*11.6)*pulse(answer,-.08,.77);
       blend=pulse(u,.18,1.27)+.72*pulse(u,1.56,1.24);
       beat=sin(u*5.19+seed)*.79+sin(u*7.14)*.21;
       amplitude=talk*Math.max(0,.3+sin(19.4*u)*.32+.38*sin(13.3*u)+.15*cos(34*u));
+      if(pair){
+        // Brief sideways looks at a point of emphasis and the reply.
+        // Between them, both walkers can look where they're going.
+        const side=(target.x-actor.x)*cos(actor.heading)-(target.z-actor.z)*sin(actor.heading);
+        state.toward=side>0?1:-1;
+        const listen=first?split:.16;
+        const exchange=rhythm>-.32 ? pulse(t,listen+.66+seed*.24,1.21) : 0;
+        state.look=Math.max(exchange,pulse(u,.06+seed*.39,1.42+seed*.59),pulse(answer,-.81,1.56));
+        blend*=.68+.19*seed;
+      }
     }else if(spoken){
       if(!state.wasSpeaking)state.started=now;
       const u=(now-state.started)%(2.9+.69*seed);
@@ -125,7 +149,8 @@ export function createConversation(){
     const follow=(from,want,rate)=>from+(want-from)*(1-Math.exp(-dt*rate));
     const amount=Math.min(1,hello+blend*talk);
     state.lift=follow(state.lift,amount,amount>state.lift?7.8:5.6);
-    state.lean=follow(state.lean,target?(talk?.87:.36):0,4);
+    const lean=strolling ? .1+.72*state.look : target ? (talk ? .87 : .36) : 0;
+    state.lean=follow(state.lean,lean,4);
     state.hello=follow(state.hello,hello,8.1);
     state.talk=follow(state.talk,talk,8);
     state.beat=follow(state.beat||0,beat,13);
@@ -147,7 +172,7 @@ const neutral=[0,Math.SQRT1_2,Math.SQRT1_2,0];
 export function gesture(rig,pose,cue,holding=false,weight=1){
   if(!cue || weight<=0)return;
   const {seed,beat,accent,wave}=cue;
-  const side=holding?-1:cue.side,key=side>0?'l':'r';
+  const side=holding?-1:cue.walking?cue.toward:cue.side,key=side>0?'l':'r';
   const s=rig.stride||1,chain=limbFit(rig,pose);
   const lift=weight*cue.lift,lean=weight*cue.lean;
   function rotate(name,axis,amount){
@@ -155,7 +180,7 @@ export function gesture(rig,pose,cue,holding=false,weight=1){
     pose.q[id]=qmul(qmul(qmul(qinv(q),qaxis(axis,amount)),q),pose.q[id]);
   }
   rotate('spine_02',X,(.044+.024*accent)*lean+.022*lift);
-  rotate('spine_03',Y,side*(.031*accent*lean-.074*lift));
+  rotate('spine_03',Y,cue.walking?cue.toward*.135*lean:side*(.031*accent*lean-.074*lift));
   rotate('spine_03',Z,side*(.015*lean+.042*lift));
   if(lift<.004)return;
   const upper=rig.index.get('upperarm_'+key),elbow=rig.index.get('lowerarm_'+key),hand=rig.index.get('hand_'+key);

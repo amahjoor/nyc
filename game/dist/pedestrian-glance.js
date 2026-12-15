@@ -44,7 +44,7 @@ export function createGlances() {
       const ahead=dx*sin(heading)+dz*cos(heading),side=dx*cos(heading)-dz*sin(heading);
       const talking=!!(actor.talkingTo || social?.target);
       const visible=dist>.27 && dist<(staff||talking?4.8:3.16) &&
-        ahead>-.04*dist && Math.abs((target.y??y)-y)<1.24;
+        ahead>(social?.walking?-.63:-.04)*dist && Math.abs((target.y??y)-y)<1.24;
       if(visible && time>=state.next && (staff || choice>.24)){
         state.since=time+.09+.19*choice;
         state.until=state.since+(staff?1.9:.47)+.48*choice;
@@ -70,6 +70,12 @@ export function createGlances() {
         const nod=greeting<.72?sin(2*Math.PI*greeting/.72)*sin(Math.PI*greeting/.72):0;
         pitch+=.099*nod;
         attention=talking?.27:staff?.46:.132;
+        if(social?.walking){
+          const look=social.look;
+          yaw*=look;pitch*=look;
+          eyeYaw*=Math.min(1,look*1.8);eyePitch*=look;
+          attention*=look;
+        }
       }
     }
     if(actor.nearPass && !actor.talkingTo){
