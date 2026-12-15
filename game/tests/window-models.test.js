@@ -1,13 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { FACADE_FRAGMENT_PARS } from '../dist/facade.js';
-import { windowSolids,windowModel } from '../dist/window-models.js';
+import { WINDOW_MODEL_COUNT,windowSolids,windowModel } from '../dist/window-models.js';
 const {image:{data,width,height}}=windowSolids();
 function rayTrace(id,o,ray,skip=true){
- const row=id*width*4,count=data[row+2],inv=ray.map(d=>1/(Math.abs(d)<1e-6?1e-6:d));
+ const row=data[id*4+3]*4,count=data[id*4+2],inv=ray.map(d=>1/(Math.abs(d)<1e-6?1e-6:d));
  let t=Math.min(...inv.map((d,i)=>d*(Number(d>0)-o[i]))),leaf=null;
  let budget=0;
- for(let i=1;i<count;){
+ for(let i=0;i<count;){
    budget++;
    const p=row+i*8;
    let enter=0,leave=t;
@@ -44,16 +44,21 @@ function rayTrace(id,o,ray,skip=true){
 // This also exercises the same hierarchy with jumps disabled. An
 // over-aggressive skip would reveal the wall behind a piece of furniture.
 test('window displays use bounded 3D furniture with distinct depths and no projection sampler',()=>{
-  assert.equal(height,16);
+  assert.equal(WINDOW_MODEL_COUNT,16);
+  assert.equal(width*height*4,data.length);
   assert.ok(width<=2048 && data.byteLength<512*1024);
   assert.match(FACADE_FRAGMENT_PARS,/texelFetch\(uWindowSolids/);
   assert.doesNotMatch(FACADE_FRAGMENT_PARS,/uWindowRooms/);
-  for(let i=0;i<height;i++){
+  let next=(WINDOW_MODEL_COUNT+1)&~1;
+  for(let i=0;i<WINDOW_MODEL_COUNT;i++){
     const {parts}=windowModel(i);
-    const row=i*width*4;
-    assert.equal(data[row+2],parts.length*2);
-    const start=row+data[row+3]*4;
-    assert.ok(start>=row+parts.length*16 && start+48*48===(i+1)*width*4);
+    const row=i*4,count=data[row+2],base=data[row+3];
+    assert.equal(count,parts.length*2-1);
+    assert.equal(base,next);
+    assert.equal(base%2,0);
+    const start=(base+2*count)*4;
+    next=start/4+48*48/4;
+    assert.ok(next<=width*height);
     const field=data.subarray(start,start+48*48);
     assert.ok(field.every(x=>Number.isInteger(x)&&x>=0&&x<16777216));
     assert.ok(field.some(x=>x>0),'each room casts shadows on the floor');
@@ -72,7 +77,7 @@ test('hierarchy traversal agrees with every solid from both directions and stays
   const limit=Number(FACADE_FRAGMENT_PARS.match(/count<([0-9]+);count\+\+/)[1]);
   let seed=0x6627;
   const next=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296);
-  for(let id=0;id<height;id++){
+  for(let id=0;id<WINDOW_MODEL_COUNT;id++){
     let count=0;
     for(let i=0;i<600;i++){
       const o=[next(),next(),0],ray=[next()*2-1,next()*1.75-.875,1];
@@ -80,7 +85,7 @@ test('hierarchy traversal agrees with every solid from both directions and stays
       assert.equal(step.leaf,exact.leaf);
       assert.equal(step.t,exact.t);
       assert.ok(step.budget<=limit,'traversal budget on room '+id);
-      if(step.leaf)count++;
+      if(step.leaf!=null)count++;
     }
     assert.ok(count>20);
   }

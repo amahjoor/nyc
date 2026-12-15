@@ -2,6 +2,7 @@
 // shared across the city. X goes across the window, Y up from the floor,
 // Z into the building. The facade supplies actual dimensions in metres.
 // Walk-in stores and their moving actors have their own geometry.
+import {WINDOW_WIDTH_BITS} from './window-display.js';
 import * as THREE from './vendor/three.module.min.js';
 
 const PAINT=0, METAL=1, WOOD=2, LIGHT=3, BOOKS=4, LABELS=5, FRAME=6, ROUND=8;
@@ -9,6 +10,8 @@ const walnut=0x603c2b, oak=0xbb8860, gilt=0xc49453, dark=0x242326, ivory=0xefe4c
 const fabric=[0xe2d1ae,0x446080,0x81342c,0x253536,0x6f604d,0xe9e7e1,0x382932];
 const walls=[0xcbbaa7,0xf3dcc1,0x646452,0xb87c5b,0xc4c5ae,0xe9e6df,0xdfd6bc,0x593629,
   0xe3d6bd,0xd0c391,0xc9c7c0,0xb59e89,0xb8c6b8,0xd9b6a0,0xe3e5e3,0xeacbaa];
+
+export const WINDOW_MODEL_COUNT=walls.length;
 
 export function windowModel(id){
   let seed=(id+1)*135791;
@@ -407,24 +410,25 @@ function packFloor(data,offset,field){
 }
 
 export function windowSolids(){
-  const rows=walls.map((_,id)=>{
-    const {wall,floor,parts}=windowModel(id);
-    const header=[wall,floor,0,0,0,0,0,0],nodes=[header];
+  // One header texel per window. Each model pays only for its own
+  // hierarchy and shadow field, even if the next has hundreds of parts.
+  const width=1<<WINDOW_WIDTH_BITS;
+  let next=(walls.length+1)&~1;
+  const windows=walls.map((wall,id)=>{
+    const {floor,parts}=windowModel(id),nodes=[];
     pack(nodes,parts);
-    header[2]=nodes.length;
-    return {nodes,field:shadowField(parts)};
+    const base=next;
+    next+=2*nodes.length+CELLS*CELLS/4;
+    return {wall,floor,nodes,base,field:shadowField(parts)};
   });
-  // Two RGBA texels per node. Exact integer RGB and node indices still
-  // fit in the mantissa. No filtering, mipmaps or external assets.
-  const solids=Math.max(...rows.map(r=>r.nodes.length))*2;
-  const width=solids+CELLS*CELLS/4;
-  const data=new Float32Array(width*4*rows.length);
-  rows.forEach(({nodes,field},row)=>{
-    nodes[0][3]=solids;
-    nodes.forEach((p,i)=>data.set(p,row*width*4+i*8));
-    packFloor(data,(row*width+solids)*4,field);
+  const height=Math.ceil(next/width),data=new Float32Array(width*4*height);
+  windows.forEach(({wall,floor,nodes,base,field},id)=>{
+    data.set([wall,floor,nodes.length,base],4*id);
+    // Pairs of texels start at an even address and never straddle rows.
+    nodes.forEach((values,i)=>data.set(values,base*4+i*8));
+    packFloor(data,(base+2*nodes.length)*4,field);
   });
-  const model=new THREE.DataTexture(data,width,rows.length,THREE.RGBAFormat,THREE.FloatType);
+  const model=new THREE.DataTexture(data,width,height,THREE.RGBAFormat,THREE.FloatType);
   model.name='Window solids · furniture and fittings';
   model.needsUpdate=true;
   return model;

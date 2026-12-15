@@ -1,3 +1,4 @@
+import {WINDOW_WIDTH_BITS} from './window-display.js';
 // Trace furniture only for the visible pixels of an unoccupied pane.
 // A near, walk-in shop cuts through this surface in all render passes.
 export const WINDOW_GLSL=/* glsl */`
@@ -9,10 +10,14 @@ vec3 nycModelColor(float rgb){
     return c*c;
 }
 
-float nycDisplayShade(int row,int offsetX,vec2 at){
+ivec2 nycWindowAddress(int at){
+    return ivec2(at & ${(1<<WINDOW_WIDTH_BITS)-1},at >> ${WINDOW_WIDTH_BITS});
+}
+
+float nycDisplayShade(int first,vec2 at){
     vec2 q=clamp(at*48.,vec2(0.),vec2(47.999));
     int i=int(q.x)+48*int(q.y);
-    vec4 heights=texelFetch(uWindowSolids,ivec2(offsetX+(i>>2),row),0);
+    vec4 heights=texelFetch(uWindowSolids,nycWindowAddress(first+(i>>2)),0);
     int code=int(heights[i&3]);
     vec4 corner=vec4((ivec4(code)>>ivec4(0,6,12,18))&ivec4(63))/63.;
     vec2 d=fract(q);
@@ -27,18 +32,19 @@ vec3 nycWindowInterior(int row,vec2 uv,vec2 slope,float px,float variation){
     vec3 span=(step(vec3(0.),ray)-o)*inv;
     float t=min(span.z,min(span.x,span.y));
     vec3 normal=-s*step(span,vec3(t));
-    vec4 header=texelFetch(uWindowSolids,ivec2(0,row),0);
+    vec4 header=texelFetch(uWindowSolids,ivec2(row,0),0);
     vec3 a=vec3(0.), b=vec3(1.);
     int kind=-1;
     float rgb=header.x;
     // Each internal box carries a jump over all its descendants. A leaf
     // stores its finish, colour and actual solid bounds. Near surfaces
     // progressively shorten the ray, including the room's own side walls.
-    int node=1;
+    int node=0, first=int(header.w);
     for(int count=0;count<104;count++){
         if(node>=int(header.z))break;
-        vec4 lo=texelFetch(uWindowSolids,ivec2(2*node,row),0);
-        vec4 hi=texelFetch(uWindowSolids,ivec2(2*node+1,row),0);
+        ivec2 at=nycWindowAddress(first+2*node);
+        vec4 lo=texelFetch(uWindowSolids,at,0);
+        vec4 hi=texelFetch(uWindowSolids,at+ivec2(1,0),0);
         vec3 p0=(lo.xyz-o)*inv, p1=(hi.xyz-o)*inv;
         vec3 enter=min(p0,p1),leave=max(p0,p1);
         float nearT=max(enter.x,max(enter.y,enter.z));
@@ -100,7 +106,7 @@ vec3 nycWindowInterior(int row,vec2 uv,vec2 slope,float px,float variation){
             float strip=nycHash13(vec3(floor(run),variation));
             float joinery=nycPulse(run.x,.015,.97,px*18.)*nycPulse(run.y,.005,.99,px*3.);
             base=nycModelColor(header.y)*(.73+strip*.38)*(.49+.51*joinery);
-            blocked=nycDisplayShade(row,int(header.w),p.xz);
+            blocked=nycDisplayShade(first+int(header.z)*2,p.xz);
             // Soft highlights below the ceiling spots, occluded by stock.
             vec2 pools=fract(p.xz*vec2(3.,2.))-.5;
             emission+=vec3(.08,.056,.025)*pow(max(0.,1.-dot(pools,pools)*2.5),3.);

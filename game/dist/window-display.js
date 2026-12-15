@@ -1,3 +1,6 @@
+// Fixed power-of-two width for the furniture and contact shadow texture.
+export const WINDOW_WIDTH_BITS=10;
+
 // Off-map shops are scenery. Each wordmark has a second colourway and
 // matches one of the eight ground-floor window models.
 // Surveyed tenants still own their entire frontage and the first 153 cells.
