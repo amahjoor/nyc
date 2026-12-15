@@ -230,5 +230,15 @@ export function fixtureFrame(m,{a,b,face=[0,-1],w,d}){
     const lo=u+.5*width*m.right,hi=u-.5*width*m.right;
     m.quad(point(lo,v,up),point(hi,v,up),point(hi,v,up+height),point(lo,v,up+height),0xffffff,0,tile);
   };
-  return {point,box,rounded,rod,lathe,print,label,width:db?w:d,depth:db?d:w};
+  // A short printed arc follows a round jar in either winding. The edges
+  // rise with the points of the can and keep the same UV origin as print.
+  const wrap=(u,v,up,r,h,tile)=>{
+    const at=(i,y)=>{
+      const a=(2-i)*.48*m.right;
+      return point(u+Math.sin(a)*r,v+Math.cos(a)*r,y);
+    };
+    for(let i=0;i<4;i++)
+      m.quad(at(i,up),at(i+1,up),at(i+1,up+h),at(i,up+h),0xffffff,0,tile,i/4,(i+1)/4);
+  };
+  return {point,box,rounded,rod,lathe,print,wrap,label,width:db?w:d,depth:db?d:w};
 }

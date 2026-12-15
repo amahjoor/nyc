@@ -1,3 +1,4 @@
+import {shelfSheet} from './service-art.js';
 import {placeName} from './places.js';
 import {displayUnit,tradeDesk,wallBays} from './retail-plan.js';
 
@@ -8,7 +9,7 @@ export function shopFloor(r,spec){
   const {palette,zones,line,layout,span=1.711,side=seed&1?1:-1,track=false}=spec;
   const [feature,accent,wall,floor,wood,second]=palette;
   r.wall=wall;r.floor=floor;
-  r.finish={department:r.place.kind,feature,accent,wood,second,zones,title:placeName(r.place),line,
+  r.finish={department:r.place.kind,sheet:shelfSheet,feature,accent,wood,second,zones,title:placeName(r.place),line,
     floor:spec.floor||'stone',brick:!!spec.brick,ink:spec.ink||'#fff6df',slats:!!spec.slats};
   r.light={power:spec.power??77,color:track?0xffe6cd:0xfff9f1,strip:track?null:'#fffded',
     height:track?2.81:2.968,track,ceiling:spec.ceiling||'#e9e5dc'};

@@ -79,7 +79,7 @@ export function displayShelves(f,t,finish,fill){
 
 // Leave gaps between product families. Tins and stacks alternate with
 // cartons, which have separate tops, labels, bands and shelf tickets.
-export function packaged(f,w,y,i,k,slot=0){
+export function packaged(f,w,y,i,k,slot=0,series=8){
   const type=(slot+i)%4;
   const n=Math.max(2,Math.min(16,Math.floor(w/(type===1?.171:.226))));
   const pitch=w/n;
@@ -89,8 +89,7 @@ export function packaged(f,w,y,i,k,slot=0){
     if(type===1){
       const r=Math.min(.072,pitch*.408);
       f.lathe(x,0,[[y,r],[y+.139,r],[y+.16,r*.53],[y+.193,r*.52]],color,6,6);
-      f.label(x,r+.002,r*1.1,.061,y+.049,paper);
-      f.label(x,r+.003,r*.84,.016,y+.077,pantry[(key+3)%7]);
+      f.wrap(x,0,y+.013,r+.004,.118,series+key%4);
       f.box(x,0,r*.856,.071,.021,y+.193,key%2?dark:ivory,6);
     }else if(type===2){
       for(let q=0;q<3;q++){
@@ -100,9 +99,7 @@ export function packaged(f,w,y,i,k,slot=0){
       }
     }else{
       f.box(x,.011,pitch-.009,.194,h,y,color);
-      f.label(x,.109,pitch*.9,h*.2,y+h*.69,paper);
-      f.label(x,.111,pitch*.554,h*.089,y+h*.748,dark);
-      f.label(x,.11,pitch*.747,h*.244,y+.027,pantry[(key+2)%7]);
+      f.print(x,.109,y+.009,pitch-.026,h-.018,series+key%4);
     }
     if(j%3===0){f.label(x,f.depth/2+.013,.089,.033,y-.039,ivory);f.label(x,f.depth/2+.014,.047,.011,y-.029,dark);}
   }
@@ -145,21 +142,26 @@ export function salesTable(f,t){
   f.rounded(0,0,w,d,.065,t.h-.065,.057,t.color,1);
 }
 
-export function rack(m,f,t,finish,fill=packaged){
+export function rack(m,f,t,finish,fill=packaged,endCap){
   const {box,width:w,depth:d}=f;
   box(0,0,w-.044,.047,t.h-.054,.029,t.color,1);
   box(0,0,w-.06,d-.042,.129,.002,finish.feature,1);
   for(const s of [-1,1]){
     box(s*(w*.5-.017),0,.036,d,t.h,0,t.color,1);
     box(s*(w*.5-.016),0,.038,d-.101,.14,t.h-.241,finish.accent);
+    const [da,db]=t.face;
+    const end=fixtureFrame(m,{a:t.a+s*db*w*.5,b:t.b-s*da*w*.5,face:[s*db,-s*da],w:da?d:.04,d:da?.04:d});
+    if(endCap){
+      endCap(m,end,t,finish);
+      continue;
+    }
     for(let j=0;j<3;j++){
       const u=s*(w*.5+.026),up=.166+j*.309;
       box(u,0,.059,d-.068,.038,up,finish.feature,5);
       for(let i=-1;i<=1;i++){
         const z=i*(d-.094)/3;
         box(u,z,.069,.162,.226,up+.038,pantry[(i+4+j+t.more.seed)%7]);
-        box(u+s*.036,z,.005,.127,.093,up+.114,paper);
-        box(u+s*.039,z,.002,.084,.021,up+.167,dark);
+        end.print(i*(d-.094)/3,.063,.089+up,.138,.143,8+(i+5+j+t.more.seed)%4);
       }
     }
   }
