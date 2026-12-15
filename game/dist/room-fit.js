@@ -146,6 +146,39 @@ function fit(edges,half,depth){
   return best;
 }
 
+// Some library lots have a recess behind one end of a wide facade.
+// Keep the doorway in its original lease. Project every wall segment,
+// courtyard and adjacent lease onto it and use an uninterrupted span.
+function fitLibrary(front,edges,half){
+  let best;
+  for(let depth=13;depth>=4;depth--){
+    let bays=[[-half,half]];
+    for(const [[x,z],[u,v]] of edges){
+      if(z>depth)continue;
+      const a=z>=near?x:x+(u-x)*(near-z)/(v-z);
+      const b=v<=depth?u:x+(u-x)*(depth-z)/(v-z);
+      const lo=Math.min(a,b)-.012,hi=Math.max(a,b)+.012;
+      if(lo>=half||hi<=-half)continue;
+      const free=[];
+      for(const [from,to] of bays){
+        if(lo-from>=4)free.push([from,Math.min(lo,to)]);
+        if(to-hi>=4)free.push([Math.max(from,hi),to]);
+      }
+      bays=free;
+      if(!bays.length)break;
+    }
+    for(const [from,to] of bays){
+      const width=to-from,shift=(to+from)/2,area=width*builtDepth(depth);
+      if(!best||area>best.area)best={depth,width,shift,area};
+    }
+  }
+  if(!best)return;
+  front.x+=best.shift*front.tx;
+  front.z+=best.shift*front.tz;
+  front.width=best.width;
+  front.maxDepth=best.depth;
+}
+
 export function fitAngledLots(tenants){
   for(const front of tenants){
     if(front.returns?.length || front.skew || front.width<4)continue;
@@ -153,7 +186,8 @@ export function fitAngledLots(tenants){
     const edges=localEdges(front,[building.polygon,...(building.holes||[])]);
     // Keep straight rooms and every existing corner entrance unchanged.
     const initial=fit(edges,half-.07,4);
-    if(initial===0||initial===undefined)continue;
+    const library=front.place?.kind==='library';
+    if(initial===0 || (initial===undefined && !library))continue;
     let blocked=false;
     for(const other of tenants){
       if(other===front || other.width<4)continue;
@@ -166,6 +200,10 @@ export function fitAngledLots(tenants){
       edges.push(...localEdges(front,[roomOutline(other)]));
     }
     if(blocked)continue;
+    if(initial===undefined){
+      fitLibrary(front,edges,half);
+      continue;
+    }
     for(let d=13;d>=4;d--){
       // A tenth of a millimetre accommodates shared survey vertices.
       const s=fit(edges,half-.0001,d);

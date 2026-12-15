@@ -77,3 +77,33 @@ test('the fitted plan follows a rotated lot and can run along the opposite shear
     }
   }
 });
+
+test('a recessed library can fit a reading hall without crossing its alcove or leaving the frontage',()=>{
+  const building={polygon:[[12.594,20.659],[-15.636,27.756],[-25.378,18.261],[-13.182,11.027],
+    [-4.139,5.664],[-.776,3.669],[-4.689,0],[4.689,0],[8.365,9.608]]};
+  const front={building,x:0,z:0,tx:1,tz:0,nx:0,nz:-1,width:9.378,place:{kind:'library',name:'Hudson Park Library'}};
+  const ix=indexFootprints([building]),inside=(x,z)=>ix.at(x,z)===building;
+  assert.ok(!hasRoom(front,inside));
+  fitAngledLots([front]);
+  assert.ok(front.x>0 && front.x+front.width/2<=4.689);
+  assert.ok(front.width>5.15);
+  const room=planRoom(front,inside);
+  assert.ok(room.seats.some(s=>s.reading));
+  for(let z=.1;z<room.depth;z+=.1){
+    for(const x of [-room.width/2,0,room.width/2])assert.ok(inside(...roomPoint(room,x,z)));
+  }
+});
+
+test('a neighboring lease or a courtyard can block the last bay of a library',()=>{
+  const polygon=[[-4,0],[4,0],[4,15],[-4,15],[-4,4],[-1,3]];
+  const building={polygon,holes:[[[1,2],[2,2],[2,3],[1,3]]]};
+  const front={building,x:0,z:0,tx:1,tz:0,nx:0,nz:-1,width:8,place:{kind:'library'}};
+  fitAngledLots([front]);
+  assert.equal(front.maxDepth,undefined);
+  assert.equal(front.width,8);
+  building.holes=[];
+  const adjacent={...front,x:3.2,z:0,width:4,place:{kind:'books'}};
+  fitAngledLots([front,adjacent]);
+  assert.equal(front.maxDepth,undefined);
+  assert.equal(front.x,0);
+});
