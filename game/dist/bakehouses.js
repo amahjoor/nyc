@@ -108,7 +108,10 @@ export function bakehouse(r){
     }
   }
   if(sideBar&&fountain){
-    bays(start+.213,end-.941,.754,.722,(z)=>{
+    // Keep both pickup places and the register clear of stool backs.
+    // The payment end reverses with the side of the shop.
+    const from=start+(sign>0?1.82:.213),to=end-(sign<0?1.82:.213);
+    bays(from,to,.754,.722,(z)=>{
       r.seat(a-sign*.781,z,sign,0,.288,seat,.387,.387,.746);
     });
   }

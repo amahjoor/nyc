@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {pastryRoute} from '../dist/bakery-service.js';
+import {shopAisle} from '../dist/room-walk.js';
 import {seatedCheck} from '../dist/seated-phone.js';
 import {populateShop} from '../dist/shop-life.js';
 import {roomLocal,roomPoint} from '../dist/room.js';
@@ -30,6 +32,20 @@ test('bakeries, bagel shops, doughnut counters and parlours keep accessible case
     const r=shop(kind,name,w,d,hand),view={plan:r},id=[name,w,d,hand].join(' ');
     assert.equal(r.finish.bakery,style,id);
     assert.ok(r.register&&counterPath(r)&&!shutIn(r).length,id);
+    const route=pastryRoute(view),aisle=shopAisle(view);
+    assert.equal(route.staff,r.staff[r.register.clerk],id);
+    const register=route.path.at(-1);
+    const [da,db]=r.finish.bar.face;
+    const side=q=>(q.a-r.finish.bar.a)*da+(q.b-r.finish.bar.b)*db;
+    const gap=(p,q)=>Math.hypot(p.a-q.a+r.skew*(p.b-q.b),p.b-q.b);
+    assert.ok(side(register)<-.65 && gap(register,r.register)<1.1,id);
+    for(const [i,spot] of r.kitchen.pickup.entries()){
+      const {customer,worker}=route.pickup[i];
+      assert.ok(aisle.route(register,customer) && aisle.route(route.staff,worker),id);
+      assert.ok(side(customer)<-.65 && side(worker)>.65,id);
+      assert.ok(gap(spot,customer)<.89 && gap(spot,worker)<.89,id);
+      assert.ok(aisle.clear(customer,customer,.281) && aisle.clear(worker,worker,.281),id);
+    }
     const base=r.things.find(t=>t.counter==='pastry');
     const glass=r.things.find(t=>t.shape==='showcase');
     assert.ok(base&&glass&&r.things.some(t=>t.shape==='breadrack'),id);

@@ -11,6 +11,7 @@ import { pathsFromDoor, peopleInRoom, roomSeatStep, roomWalkStep, shopAisle, yie
 import { walkingCompany } from './walking-pairs.js';
 import { temperament } from './street-threat.js';
 import { clearTravel, hasStandingRoom } from './pedestrian-motion.js';
+import {pastryRoute} from './bakery-service.js';
 import { startFacilityVisit, serviceMode, stepServiceJobs } from './facility-visits.js';
 import { customerApproach } from './shop-entrance.js';
 import { seatApproach, seatApproachEnd } from './seating.js';
@@ -510,7 +511,9 @@ export function inviteCustomer(view, people, time, sale, playerSeat = () => null
     // The visitor list can still include someone walking back to the
     // sidewalk. Wait for space before adding another body at that point.
     if(view.visitors.size && !hasStandingRoom(person,[...view.visitors]))continue;
-    if (view.route === undefined && view.menu.length) view.route = counterPath(room,mode==='barber' && view.clerk ? [view.clerk.spot] : room.staff);
+    if (view.route === undefined && view.menu.length) view.route = room.finish?.bakery ? pastryRoute(view) :
+      counterPath(room,mode==='barber' && view.clerk ? [view.clerk.spot] : room.staff);
+    if (!view.route && room.finish?.bakery) return;
     if (!view.route && !mode && (!view.displays?.length || trip)) return;
     if (!view.route && mode) {
       const goal=shopAisle(view).nearest(room.staff[0]);
