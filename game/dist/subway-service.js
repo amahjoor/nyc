@@ -1,3 +1,5 @@
+import {TRAIN_X, CAR_CENTRES, BENCHES} from './subway-seating.js';
+export {TRAIN_X, CAR_CENTRES, BENCHES};
 // Times are scheduled seconds from Monday midnight on a repeating service week.
 // Trips after midnight can belong to the previous service day (e.g. 25:10).
 const DAY=86400;
@@ -57,10 +59,9 @@ export const clockTime=seconds=>{
 };
 
 // Local station coordinates share the floor, edge and doors drawn by the view.
-export const PLATFORM_EDGE=-3.5, TRAIN_X=-5.05, GATE_Z=-6.5;
-export const BENCHES=[9,24,35];
+export const PLATFORM_EDGE=-3.5, GATE_Z=-6.5;
 export const WAITING_RIDERS=[[-1.15,8.6],[.9,17.4],[-1.6,23.1],[1.25,31.4],[-.55,37.5]];
-export const CAR_CENTRES=[-8,12,32], DOORS=CAR_CENTRES.flatMap(z=>[-6,0,6].map(offset=>z+offset));
+export const DOORS=CAR_CENTRES.flatMap(z=>[-6,0,6].map(offset=>z+offset));
 export const TRACK_FLOOR=-1.18, CAR_HALF_LENGTH=9.9;
 const doorAt=z=>z>=2 && z<=40 && DOORS.some(door=>Math.abs(z-door)<=.55);
 export function platformTrainOffset(j){

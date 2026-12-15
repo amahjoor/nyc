@@ -1,8 +1,10 @@
 import * as THREE from './vendor/three.module.min.js';
 import {stationLamps,SUBWAY_LAYER} from './subway-light.js';
+import {CAR_BAYS} from './subway-seating.js';
+import {fitSubwaySeats} from './subway-furniture.js';
 import { paintSubwaySign } from './subway-signs.js';
 import { LANDING, LIFT_TRAVEL, platformAt, streetPassage, localFloor, worldPoint } from './subway-space.js';
-import { PLATFORM_EDGE, platformTrainOffset, TRAIN_X, CAR_CENTRES, BENCHES, GATE_Z, fareStation } from './subway-service.js';
+import { PLATFORM_EDGE, platformTrainOffset, TRAIN_X, CAR_CENTRES, GATE_Z, fareStation } from './subway-service.js';
 
 const clamp=(n,lo,hi)=>Math.max(lo,Math.min(n,hi));
 const stairs=14,landing=LANDING;
@@ -127,11 +129,8 @@ export function createPlatformView(scene,platformLines=new Map()) {
     box(station,steel,-.45,3.43,z,.31,.16,2.36);
     for(const x of [-.54,-.36])box(station,0xfff6dd,x,3.33,z,.06,.035,2.22,false);
   }
-  for(const z of BENCHES){
-    box(station,0x876447,2.2,.50,z,.65,.12,2.9);
-    box(station,0x906c4d,2.49,.91,z,.1,.59,2.9);
-    for(const dz of [-.95,.95])box(station,black,2.19,.23,z+dz,.21,.45,.13);
-  }
+  const fittings=lamps.apply(new THREE.MeshStandardMaterial({vertexColors:true,roughness:.4,metalness:.12}));
+  fitSubwaySeats(station,train,fittings);
   // The fare hall meets a staircase down to a subway, or up to an open-air platform.
   for(const [stairGroup,open] of [[stairDown,false],[stairUp,true]]){
     const startY=open?-landing:landing;
@@ -200,7 +199,7 @@ export function createPlatformView(scene,platformLines=new Map()) {
     }
     for(const side of [-1,1]){
       const x=TRAIN_X+side*1.45;
-      for(const [offset,width] of [[-8.3,2.96],[-3,4.4],[3,4.4],[8.3,2.96]]){
+      for(const {offset,width} of CAR_BAYS){
         const z=centre+offset;
         box(train,metal,x,.65,z,.1,1.3,width);
         box(train,metal,x,2.41,z,.1,.45,width);
@@ -209,8 +208,6 @@ export function createPlatformView(scene,platformLines=new Map()) {
         box(train,windowTint,x,1.73,z,.022,.8,width-.31);
         if(width>4)box(train,black,x,1.73,z,.12,.8,.06);
         for(const h of [.39,.53,.67])box(train,0x959c99,x+side*.06,h,z,.032,.035,width);
-        box(train,0x4e8c9a,x-side*.32,.55,z,.52,.15,width-.32);
-        box(train,0x6ca0ae,x-side*.12,.89,z,.11,.65,width-.32);
       }
       for(const offset of [-6,0,6])for(const [index,sign] of [[0,-1],[1,1]]){
         const z=centre+offset+sign*.4, parent=side===1?leaves[index]:train;
@@ -360,7 +357,12 @@ export function createPlatformView(scene,platformLines=new Map()) {
   }
   return {root,station,train,update,preview,dispose(){
     root.removeFromParent();
-    root.traverse(object=>{if(object.isInstancedMesh)object.dispose();});
+    root.traverse(object=>{
+      if(!object.isInstancedMesh)return;
+      if(object.material===fittings)object.geometry.dispose();
+      object.dispose();
+    });
+    fittings.dispose();
     passageMesh.geometry.dispose();
     cube.dispose();for(const mat of materials.values())mat.dispose();
     for(const mesh of labels){mesh.geometry.dispose();mesh.material.map.dispose();mesh.material.dispose();}
