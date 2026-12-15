@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {scrollPage} from '../dist/handset-scroll.js';
 import {createPhoneChecks} from '../dist/street-phone.js';
 import {drinkAtSeat} from '../dist/service-timing.js';
 import {tableSip} from '../dist/drink-motion.js';
@@ -104,4 +105,34 @@ test('a bus rider can finish a reply and pocket the phone before their own stop'
   }
   assert.ok(readers && quiet && completed);
   assert.deepEqual(modes,new Set(['read','scroll','text']));
+});
+
+test('a seated reader drags the same line under the pad and can stop between strokes',()=>{
+  const span=.144*204/740;
+  const directions=new Set();
+  for(let i=0;i<=72;i++){
+    const rhythm=i/72;
+    let last,anchor,strokes=0;
+    for(let frame=0;frame<=11*120;frame++){
+      const t=frame/120,q=scrollPage(t,rhythm);
+      assert.ok(q.panel>=0 && q.panel<=1 && q.contact>=0 && q.contact<=1);
+      if(last){
+        const d=q.panel-last.panel;
+        if(Math.abs(d)>1e-10){
+          directions.add(Math.sign(d));
+          assert.equal(q.contact,1);
+          assert.equal(last.contact,1);
+        }
+        assert.ok(Math.hypot(q.x-last.x,q.y-last.y)<.002);
+      }
+      if(q.contact===1){
+        if(last?.contact!==1){anchor=q.y-span*q.panel;strokes++;}
+        assert.ok(Math.abs(q.y-span*q.panel-anchor)<1e-9);
+        assert.equal(scrollPage(q.free,rhythm).contact,0);
+      }
+      last=q;
+    }
+    assert.equal(strokes,4);
+  }
+  assert.deepEqual(directions,new Set([-1,1]));
 });

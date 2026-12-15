@@ -94,5 +94,5 @@ export function seatedCheck(actor,look,time){
   const typing=mode==='read'?0:ease(Math.min((age-.74)/.45,(left-.44)/.41));
   const rose=key%7<3;
   const thread=(rose?2:0)+((hash>>>14)&1);
-  return {seated:true,seed,time:age,lift,typing,pocket,mode,rose,thread};
+  return {seated:true,seed,time:age,lift,typing,pocket,mode,rose,thread,rhythm:hash/4294967296,left};
 }

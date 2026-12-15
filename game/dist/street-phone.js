@@ -3,6 +3,7 @@ import {qaxis,qmul,qrot,qinv,qslerp} from './body.js';
 import {limbFit} from './limb-fit.js';
 import {turn} from './standing-reach.js';
 import {reachHand,wrist} from './hand-contact.js';
+import {scrollPage} from './handset-scroll.js';
 import {typeReply} from './handset-text.js';
 import {sheetSeats} from './seating.js';
 import {restOnLap} from './seated-rest.js';
@@ -84,7 +85,8 @@ function swipe(time,seed){
 export function fitStreetPhone(rig,pose,cue,scale=1){
   const {time,seed,lift,film=0,call=0,seated,pocket=1}=cue;
   const chain=limbFit(rig,pose),frame=name=>chain.frame(rig.index.get(name));
-  const touch=cue.mode==='text'?typeReply(time,cue.thread):swipe(time,seed);
+  const touch=cue.mode==='text'?typeReply(time,cue.thread):
+    cue.mode==='scroll'?scrollPage(time,cue.rhythm??seed):swipe(time,seed);
   const typing=cue.typing*(1-(touch.withdraw||0));
   const rhythm=time*2.33+seed*8,breath=Math.sin(rhythm),sway=Math.sin(rhythm*.77);
   const s=rig.height/1.76;

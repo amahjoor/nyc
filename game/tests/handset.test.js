@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Matrix4} from '../dist/vendor/three.module.min.js';
 import {fitStreetPhone} from '../dist/street-phone.js';
+import {scrollPage} from '../dist/handset-scroll.js';
 import {messages} from '../dist/handset-text.js';
 import {qmul,qinv} from '../dist/body.js';
 import {limbFit} from '../dist/limb-fit.js';
@@ -96,5 +97,30 @@ test('a café guest draws the tapping hand back before raising it past the table
       assert.ok(gap>0,[clip,t,'hand in table',gap].join(' '));
     }
     assert.ok(crossed);
+  }
+});
+
+test('on short and tall seats the skinned index pad follows both directions of scroll',()=>{
+  for(const [id,scale,clip] of [[1,1,'seatChair'],[7019,.91,'seatStool'],[23064,1.09,'seatBooth']]){
+    const probe=handProbe(clip)(id);
+    for(const rhythm of [.121,.336,.829]){
+      let touches=0;
+      for(let i=36;i<236;i+=2){
+        const time=i/23;
+        if(scrollPage(time,rhythm).contact<1)continue;
+        const cue={seated:true,mode:'scroll',rhythm,time,seed:.31,lift:1,typing:1};
+        const finger=[];
+        const [u,v,contact,panel]=probeScreen(probe,scale,cue,(name,{x,y,z})=>{
+          if(name==='index_03_r')finger.push({x,y,z});
+          else if(name.endsWith('_r') && Math.abs(x)<.0337 && Math.abs(y)<.072)assert.ok(z>glass,name);
+        });
+        const gap=Math.min(...finger.map(({x,y,z})=>Math.hypot(x-(u-.5)*.0674,y-(v-.5)*.144,z-glass)));
+        assert.ok(gap<.0025,[id,time,gap].join(' '));
+        assert.equal(contact,1);
+        assert.equal(panel,scrollPage(time,rhythm).panel);
+        touches++;
+      }
+      assert.ok(touches>=12);
+    }
   }
 });
