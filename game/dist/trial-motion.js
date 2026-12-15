@@ -143,7 +143,7 @@ export function fitTrial(rig,pose,task,scale=1,actor=task.actor,matrix=null){
     const touching=(ease((swipe-.089)/.135)-ease((swipe-.65)/.165))*active;
     const angle=mul(qaxis(Y,.097*sway),qaxis(X,.292+.204*active+.036*breath),qaxis(Z,-.077));
     const q=item([.043,-.242+.143*active+.008*breath,.344+.024*(1-active)],angle);
-    const grip=handsetGrip(rig,scale);
+    const grip=handsetGrip(rig,scale,ease(weight/.79));
     arm('l','phone',mul(q,wrist([0,0,-1],[-1,0,0])),[0,.028+(link?.staff?-.043:.051)*weight,0],grip.offset,.74,grip.rotations);
     const p=[-.007+.014*travel,.007+travel*.063,-.062+.047*touching];
     const tap=wrist([-.051,.871,-.42],[.643,.339,.869]);

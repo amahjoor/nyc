@@ -47,14 +47,25 @@ export function fingertipOffset(rig,side){
 // Fit around the actual handset. In the holding wrist's frame X runs
 // through the glass, Y spans the screen and Z runs up its long edge.
 // The short finger cradles the bottom instead of going through a corner.
-export function handsetGrip(rig,scale=1){
+export function handsetGrip(rig,scale=1,transfer=0){
+  if(transfer>0 && transfer<1){
+    const a=handsetGrip(rig,scale),b=handsetGrip(rig,scale,1);
+    return {offset:a.offset.map((v,j)=>v+(b.offset[j]-v)*transfer),
+      rotations:a.rotations.map(([i,q],j)=>[i,qslerp(q,b.rotations[j][1],transfer)])};
+  }
   if(!cache.has(rig))cache.set(rig,new Map());
-  const saved=cache.get(rig),key='handset';
+  const saved=cache.get(rig),key=transfer?'passing':'handset';
   if(saved.get(key)?.scale===scale)return saved.get(key);
   const rotations=fingerPose(rig,'phone').map(([i,q])=>[i,q.slice()]);
   const left=digitChain(rig,rotations,'l','index').joints[0].p;
   const low=digitChain(rig,rotations,'l','pinky').joints[0].p;
-  const offset=[.022/scale,left[1]-.032/scale,.089/scale+low[2]];
+  // Seat the handset across the first phalanges. Reach across the
+  // back before curling around the right rail, leaving the full width
+  // of the keyboard free for the other hand.
+  // Move into the palm when handing it to someone else so two hands
+  // can reach the same device from opposite sides of the counter.
+  const offset=transfer?[.022/scale,left[1]-.032/scale,.089/scale+low[2]]
+    :[.030/scale,left[1]+.0105/scale,.079/scale+low[2]];
   function shape(name,points){
     for(let k=0;k<points.length;k++){
       const {joints,tip}=digitChain(rig,rotations,'l',name);
@@ -70,10 +81,13 @@ export function handsetGrip(rig,scale=1){
   for(const name of ['index','middle','ring']){
     const p=digitChain(rig,rotations,'l',name).joints[0].p;
     const y=(p[2]-offset[2])*scale;
-    shape(name,[[.055,y,-.014],[.049,y,.017],[.026,y,.018]]);
+    shape(name,transfer?[[.055,y,-.014],[.049,y,.017],[.026,y,.018]]
+      :[[.021,y,-.017],[.047,y,-.018],[.048,y,.008]]);
   }
-  shape('pinky',[[.027,-.088,-.012],[.031,-.086,.012],[.019,-.08,.017]]);
-  shape('thumb',[[-.049,-.021,-.002],[-.05,.019,.017],[-.033,.028,.021]]);
+  shape('pinky',transfer?[[.027,-.088,-.012],[.031,-.086,.012],[.019,-.08,.017]]
+    :[[.004,-.083,-.014],[.022,-.084,.002],[.036,-.082,.014]]);
+  shape('thumb',transfer?[[-.049,-.021,-.002],[-.05,.019,.017],[-.033,.028,.021]]
+    :[[-.072,-.014,-.013],[-.054,.024,.001],[-.049,.049,.011]]);
   const result={scale,rotations,offset};saved.set(key,result);return result;
 }
 
