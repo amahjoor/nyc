@@ -339,3 +339,25 @@ test('a tapered glass and its contents follow the outside contour down to the fo
     }
   }
 });
+
+test('a takeaway cone keeps its full waffle and sleeve as the scoop disappears',()=>{
+  const bounds=key=>{
+    const mesh=servingGeometry(key);
+    mesh.computeBoundingBox();
+    return mesh.boundingBox;
+  };
+  const empty=bounds('plate-togo-cone@0'),full=bounds('plate-togo-cone');
+  assert.ok(empty.max.y>.155 && empty.max.y<.162);
+  assert.ok(full.max.y>empty.max.y+.05);
+  assert.ok(bounds('plate-cone').max.y<full.max.y-.045);
+  const rim=key=>{
+    const pos=servingGeometry(key).attributes.position;
+    const radii=[];
+    for(let i=0;i<pos.count;i++){
+      if(pos.getY(i)<.004)radii.push(Math.hypot(pos.getX(i),pos.getZ(i)));
+    }
+    return Math.max(...radii);
+  };
+  assert.ok(rim('plate-togo-cone')>.01);
+  assert.equal(rim('plate-togo-cone@0'),rim('plate-togo-cone'));
+});

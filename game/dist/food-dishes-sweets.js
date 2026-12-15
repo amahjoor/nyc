@@ -157,8 +157,24 @@ export const sweets={
     for(let i=0;i<n;i++)k.at(-2.6+k.rand(-.4,.4),(i-1.5)*2.1,.15+k.rand(-.12,.12),()=>k.drop(tube([[-6,0,0],[0,0,.3],[6,0,0]],.95,{sides:10,section:a=>1+.16*Math.cos(a*TAU*5),steps:10}),0,0,{color:0xc98a34,gloss:.25,inside:0xe9c88a,whole:false,paint:[mottle(.14,2.4),spots(0x9a5e1e,.25,1.8,i)]}));
     if(k.level)sugar(k,-2.6,0,6.4,140,.8);W.ramekin(k,7,3.4,C.chocolate,{r:2.2,full:k.level===2?1:.4});k.biteAngle=-.15;k.biteAt=0;},
   // ---- frozen ----
-  cone:k=>{coneOf(k);k.cut=false;if(!k.level)return;
-    if(k.level===2){k.add(lathe([[2.85,10.7],[1.4,10.8],[0,10.8]],16),{color:C.strawberry,gloss:.4,whole:true});F.scoop(k,0,0,{r:3.4,color:C.strawberry,dark:0xd9607a,lift:-.5});}else k.add(lathe([[2.9,11.2],[1.6,11.7],[0,11.8]],20,{bump:.05}),{color:C.strawberry,gloss:.5,whole:true});},
+  cone:k=>{
+    // The takeaway waffle has the same long taper and folded paper
+    // sleeve as the one under the scoop in the clerk's hand.
+    const h=k.takeaway?15.4:11,r=k.takeaway?4.15:3.1;
+    coneOf(k,{r,h});
+    if(k.takeaway){
+      const sleeve=lathe([[.88,0],[1.08,.32],[2.77,8.12],[2.82,8.42],[2.9,8.53],[2.85,8.71],[2.33,8.7]],32);
+      k.ware(sleeve,{color:0xffedcf,gloss:.23,paint:[
+        toward(0x297777,(P,N,L)=>L.y>7.33&&L.y<7.87||L.y>6.93&&L.y<7.13?1:0),
+        mottle(.055,1.52)]});
+    }
+    k.cut=false;
+    if(!k.level)return;
+    if(k.level===2){
+      k.add(lathe([[r-.25,h-.3],[1.4,h-.2],[0,h-.2]],k.takeaway?22:16),{color:C.strawberry,gloss:.4,whole:true});
+      F.scoop(k,0,0,{r:r+.3,color:C.strawberry,dark:0xd9607a,lift:-.5});
+    }else k.add(lathe([[r-.2,h+.2],[1.6,h+.7],[0,h+.8]],20,{bump:.05}),{color:C.strawberry,gloss:.5,whole:true});
+  },
   'soft-serve':k=>{k.ware(lathe([[0,0],[2.2,0],[2.4,4.4],[3.4,5.4],[3.6,8],[3.3,8],[3.2,5.6],[2.2,4.6],[0,4.6]],24,{wave:(a,j)=>j<3?1+.02*Math.sin(a*12):1}),{color:0xe3bd7a,gloss:.2,paint:[toward(0xb98a44,(P,N,L)=>.5*smooth(.8,.95,Math.abs(Math.sin(L.y*4)))*(L.y>5?1:0)),mottle(.05,1.5)]});k.cut=false;
     if(!k.level)return;F.swirl(k,0,0,{r:3,h:k.level===2?7.6:2.4,turns:k.level===2?3.6:1.4,thick:1.5,color:C.vanilla,lift:8-k.top(0,0)});},
   sundae:k=>{if(k.takeaway)paperCup(k,{r0:3.8,r1:6.2,h:9.4});else k.ware(lathe([[0,0],[3.4,0],[3.4,.25],[.8,.8],[.6,2.2],[1.4,3],[5,5.6],[6.2,9.4],[6.3,9.6],[6.05,9.6],[4.8,5.9],[1,3.5],[0,3.5]],32),{color:0xdcecea,opacity:.24,gloss:.95,shade:false});k.cut=false;
