@@ -56,6 +56,37 @@ function streetCoverage(room,sections,geometry){
   };
 }
 
+// Fit one reflected frustum around the pieces of glass on a wall. Reuse
+// a single allocation at every distance. Only rasterize enough texels to
+// cover the projected glass, with a margin for motion between updates.
+function mirrorCrop(geometry){
+  const clip=new THREE.Matrix4(),crop=new THREE.Matrix4(),p=new THREE.Vector4();
+  const positions=geometry.attributes.position;
+  return function frame(camera,mesh,canvas,target,bias){
+    clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse).multiply(mesh.matrixWorld);
+    let x0=1,y0=1,x1=-1,y1=-1;
+    for(let i=0;i<positions.count;i++){
+      p.set(positions.getX(i),positions.getY(i),positions.getZ(i),1).applyMatrix4(clip);
+      if(p.w<=.01){x0=y0=-1;x1=y1=1;break;}
+      const x=p.x/p.w,y=p.y/p.w;
+      x0=Math.min(x0,x);x1=Math.max(x1,x);
+      y0=Math.min(y0,y);y1=Math.max(y1,y);
+    }
+    x0=Math.max(-1.08,x0-.075);x1=Math.min(1.08,x1+.075);
+    y0=Math.max(-1.08,y0-.075);y1=Math.min(1.08,y1+.075);
+    if(x0>=x1 || y0>=y1)return false;
+    const dx=x1-x0,dy=y1-y0;
+    crop.set(2/dx,0,0,-(x0+x1)/dx, 0,2/dy,0,-(y0+y1)/dy, 0,0,1,0, 0,0,0,1);
+    camera.projectionMatrix.premultiply(crop);
+    const w=Math.min(target.width,Math.ceil((canvas?.width||1024)*dx*.5));
+    const h=Math.min(target.height,Math.ceil((canvas?.height||768)*dy*.5));
+    target.viewport.set(0,0,w,h);target.scissor.copy(target.viewport);target.scissorTest=true;
+    const sx=w*.5/target.width,sy=h*.5/target.height;
+    bias.set(sx,0,0,sx, 0,sy,0,sy, 0,0,.5,.5, 0,0,0,1);
+    return true;
+  };
+}
+
 // Sections share a plane. Side is the direction from the wall into the room.
 export function buildRoomMirror(room,y,group,{clip,sections,rear=false,side=1,name,visible,shop=false}){
   const [planeA,planeB]=sections[0][0], points=[], indices=[];
@@ -92,7 +123,7 @@ export function buildRoomMirror(room,y,group,{clip,sections,rear=false,side=1,na
   const eye=new THREE.Vector3(), direction=new THREE.Vector3(), up=new THREE.Vector3(), anchor=new THREE.Vector3();
   const [px,pz]=roomPoint(room,planeA,planeB), skew=room.skew||0;
   const normal=rear?new THREE.Vector3(room.nx,0,room.nz):new THREE.Vector3(room.tx+skew*room.nx,0,room.tz+skew*room.nz).normalize().multiplyScalar(side);
-  const bias=new THREE.Matrix4().set(.5,0,0,.5,0,.5,0,.5,0,0,.5,.5,0,0,0,1);
+  const bias=new THREE.Matrix4(),crop=mirrorCrop(geometry);
   const diffuse=new THREE.HemisphereLight(0xfff3dd,0xaaa695,2.1);
   diffuse.layers.set(ROOM_LAYER);diffuse.visible=false;group.add(diffuse);
   let target,last=-Infinity;
@@ -114,7 +145,7 @@ export function buildRoomMirror(room,y,group,{clip,sections,rear=false,side=1,na
       ready.value=0;return;
     }
     const now=performance.now();if(ready.value && now-last<interval)return;
-    target??=new THREE.WebGLRenderTarget(512,384,{depthBuffer:true});
+    target??=new THREE.WebGLRenderTarget(768,512,{depthBuffer:true});
     anchor.set(px,y,pz).applyMatrix4(group.matrixWorld);plane.setFromNormalAndCoplanarPoint(normal,anchor);
     camera.getWorldDirection(direction).reflect(normal);
     up.setFromMatrixColumn(camera.matrixWorld,1).reflect(normal);
@@ -123,6 +154,7 @@ export function buildRoomMirror(room,y,group,{clip,sections,rear=false,side=1,na
     virtual.layers.set(ROOM_LAYER);virtual.projectionMatrix.copy(camera.projectionMatrix);
     const projection=virtual.projectionMatrix.elements, near=camera.near, far=room.depth+room.width+7;
     projection[10]=-(far+near)/(far-near);projection[14]=-2*far*near/(far-near);
+    if(!crop(virtual,mesh,renderer.domElement,target,bias)){ready.value=0;return;}
     project.value.copy(bias).multiply(virtual.projectionMatrix).multiply(virtual.matrixWorldInverse);
     // Clip at the reflecting surface so the wall behind the glass never
     // appears between the reflected eye and the chairs.

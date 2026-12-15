@@ -62,6 +62,8 @@ test('looking through the shop front reflects stations but a wall, distant pass 
     const dispose=buildSalonMirrors(room,0,group),mesh=group.getObjectByName('Styling mirrors');
     const scene=new THREE.Scene(),calls=[];
     scene.add(group);scene.updateMatrixWorld();
+    const shader={vertexShader:'#include <project_vertex>',fragmentShader:'#include <opaque_fragment>',uniforms:{}};
+    mesh.material.onBeforeCompile(shader);
     const renderer={isWebGLRenderer:true,xr:{enabled:false},shadowMap:{autoUpdate:true},
       state:{buffers:{depth:{setMask(){}}}},clear(){},
       getRenderTarget:()=>null,getActiveCubeFace:()=>0,getActiveMipmapLevel:()=>0,
@@ -71,6 +73,20 @@ test('looking through the shop front reflects stations but a wall, distant pass 
         assert.equal(indoors.value,2);
         assert.equal(s.matrixWorldAutoUpdate,false);
         assert.ok(c.projectionMatrix.elements.every(Number.isFinite));
+        const target=this.target,viewport=target.viewport;
+        assert.ok(target.scissorTest && target.scissor.equals(viewport));
+        assert.ok(viewport.z>0 && viewport.z<=target.width);
+        assert.ok(viewport.w>0 && viewport.w<=target.height);
+        const q=point(-3.107,2.67);
+        const sample=q.clone().applyMatrix4(shader.uniforms.salonProject.value);
+        const expected=q.clone().project(c);
+        for(const [uv,ndc,pixels,total] of [
+          [sample.x,expected.x,viewport.z,target.width],
+          [sample.y,expected.y,viewport.w,target.height]
+        ]){
+          assert.ok(uv>0 && uv<pixels/total);
+          assert.ok(Math.abs(uv*total-(.5+.5*ndc)*pixels)<.001);
+        }
         calls.push(s);
       }};
     const look=(a,b,to=-3.107)=>{
