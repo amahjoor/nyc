@@ -13,7 +13,7 @@ import {writeMovements} from '../dist/body-moves.js';
 import {createHuman} from '../dist/human.js';
 import {Matrix4,Vector3} from '../dist/vendor/three.module.min.js';
 import {sheetSeats} from '../dist/seating.js';
-import {fitDiner,fitDelivery,fitCheck,fitPlayerBite} from '../dist/dining-motion.js';
+import {fitDiner,fitDelivery,fitCheck,fitPlayerBite,fitGuestPayment} from '../dist/dining-motion.js';
 import {qrot,qinv} from '../dist/body.js';
 import {pinchOffset} from '../dist/hand-poses.js';
 import {limbFit} from '../dist/limb-fit.js';
@@ -358,6 +358,27 @@ test('a visitor lifts from a measured tabletop relative to the cushion, then let
       }else{
         const at=cup.position.applyMatrix4(matrix);
         assert.ok(at.distanceTo(base)<.006,'jump '+[clip,t,at.distanceTo(base)]);
+      }
+    }
+  }
+});
+
+test('the guest pinches the edge of the banknote at the measured spot on the check',()=>{
+  const matrix=new Matrix4().makeRotationY(-2.13).scale(new Vector3(.974,.974,.974)).setPosition(-430,9.17,1201);
+  for(const height of [1.54,1.71,1.94]){
+    const {rig}=human.build({height},{detail:'far'});
+    for(const [clip,h] of [['seatStool',.234],['seatBooth',.318],['seatChair',.376]]){
+      for(const side of [-.364,-.142,.06,.249,.341])for(const z of [.32,.44,.58,.67]){
+        const aim=new Vector3(side,h,z).applyMatrix4(matrix);
+        const pose=fitPose(motion,rig,motion.sample(clip,1.33),undefined,sheetSeats[clip]);
+        let held;
+        const exchange={...aim,follow(point,time){held=point;assert.ok(Math.abs(time-.36)<.002);}};
+        const task={time:1/3,payment:{duration:1,exchange}};
+        const {side:hand}=fitGuestPayment(rig,pose,task,matrix);
+        const palm=limbFit(rig,pose).frame(rig.index.get('hand_'+hand));
+        const tip=palm.p.add(new Vector3(...qrot(palm.q,pinchOffset(rig,hand)))).applyMatrix4(matrix);
+        assert.ok(held.distanceTo(tip)<.0001);
+        assert.ok(held.distanceTo(aim)<.005,[clip,height,side,z,held.distanceTo(aim)]);
       }
     }
   }

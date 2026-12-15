@@ -226,3 +226,35 @@ export function fitCheck(rig,pose,task,matrix){
   book.place(point,heading);
   return {point,hold,heading};
 }
+
+// Look at the subtotal, bring the money up on the near side of the
+// table, then slide it onto the folio. Its mesh stays with the book
+// once the fingers open, even when the guest is drawn from far away.
+export function fitGuestPayment(rig,pose,task,matrix){
+  const {duration,exchange}=task.payment;
+  const p=Math.min(1,Math.max(0,1-task.time/duration));
+  const read=ease(p/.197)*(1-ease((p-.79)/.21));
+  const hand=ease((p-.221)/.179)*(1-ease((p-.81)/.19));
+  const reach=ease((p-.391)/.256)*(1-ease((p-.717)/.198));
+  const chain=limbFit(rig,pose);
+  const target=new Vector3(exchange.x,exchange.y,exchange.z).applyMatrix4(matrix.clone().invert());
+  const sign=target.x>.013?1:-1,side=sign>0?'l':'r';
+  const yaw=Math.atan2(target.x,Math.max(.12,target.z));
+  const distance=Math.hypot(target.x,target.z)/rig.scale;
+  const lean=.105*read+(.131+.626*ease((distance-.435)/.346))*reach;
+  turn(rig,pose,chain,'spine_01',X,lean);
+  turn(rig,pose,chain,'spine_02',Y,.53*yaw*read);
+  turn(rig,pose,chain,'neck_01',X,.193*read-.235*lean);
+  turn(rig,pose,chain,'Head',X,.128*read);
+  turn(rig,pose,chain,'Head',Y,.329*yaw*read);
+  if(!hand)return;
+  const home=new Vector3(.248*sign*rig.scale,target.y+.096,.166*rig.scale);
+  const goal=home.clone().lerp(target,reach);
+  goal.y+=.098*Math.sin(Math.PI*reach);
+  const q=wrist([-.51,-.89*sign,-.16*sign],[-.247*sign,-.332,1]);
+  const contact=reachHand(rig,pose,chain,side,'pinch',q,goal,{amount:hand,bendLimit:.825});
+  if(!contact)return;
+  const point=contact.actual.applyMatrix4(matrix);
+  exchange.follow(point,Math.min(1,(p-.4)/.533)*.72);
+  return {point,side};
+}
