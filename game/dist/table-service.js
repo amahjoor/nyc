@@ -10,7 +10,7 @@ import { cookDish, workSteps, frontOfHouse, clearPlate, passApproach, passOf, cl
 import { diningTable, foodId, pantryItem, heldFood, beverage, servingSize } from './shopping.js';
 import { floorAt, facePoint, shopAisle } from './room-walk.js';
 import { roomLocal } from './room.js';
-import { servingEdge } from './dining-place.js';
+import { diningPlace, servingEdge } from './dining-place.js';
 import { menuFor, carriedOrder } from './menu.js';
 import { servingFor, portionKey } from './food-catalog.js';
 import { foodPreviewOptions } from './food-counter.js';
@@ -165,15 +165,17 @@ export function callServer(sim,view,{sale,hours,automatic=false}={}) {
     // The guest may still have a glass in hand when their meal arrives.
     while(bag.eating && !d.drink)yield pause(server,name+' has your '+what,.3,null,'idle');
     const glass=d.drink?glassSpot():null;
-    const edge=servingEdge(shopAisle(view),room,floorAt(view,server),table,playerAt(),glass);
+    const at=playerAt();
+    if(!d.drink)d.setting=diningPlace(room,view.floor||0,table,at,d.food);
+    const edge=servingEdge(shopAisle(view),room,floorAt(view,server),table,at,glass||d.setting);
     yield walking(server,edge||tableEdge(server),name+' is bringing your '+what);
     const phase=name+' sets down your '+what;
-    yield d.drink?pause(server,phase,.75,glass,'reach'):setDown(view,server,phase,table);
+    yield d.drink?pause(server,phase,.75,glass,'reach'):setDown(view,server,phase,table,d.setting);
     server.carry=null;
     if(d.drink){
       d.spot=glass;
       view.group?.userData.drinkAt?.(d.spot,'mug',true,d.food);
-    }else view.group?.userData.mealAt?.(table,true,d.food);
+    }else view.group?.userData.mealAt?.(table,true,d.food,2,d.setting);
     d.state='table';bag.revision++;
   }
   function* round(server,items) {
@@ -365,7 +367,7 @@ export function callServer(sim,view,{sale,hours,automatic=false}={}) {
     else view.group?.userData.mealAt?.(table,false);
     view.claims.delete(table);
     d.state='eating';
-    bag.beginEating(d.food,view,0,{finish,drinkSpot:d.spot,remaining:d.remaining||servingSize(d.food),onRemaining:(remaining,meal)=>{
+    bag.beginEating(d.food,view,0,{finish,setting:d.setting,drinkSpot:d.spot,remaining:d.remaining||servingSize(d.food),onRemaining:(remaining,meal)=>{
       d.remaining=remaining;
       if(d.drink){
         d.spot.lifted=false;
@@ -374,7 +376,7 @@ export function callServer(sim,view,{sale,hours,automatic=false}={}) {
       d.state=remaining && meal.table?'table':'eaten';
       if(d.state!=='table')return false;
       if(d.drink)view.group?.userData.drinkAt?.(d.spot,'mug',true,d.food,meal.level);
-      else if(meal.handheld)view.group?.userData.mealAt?.(table,true,d.food,meal.level);
+      else if(meal.handheld)view.group?.userData.mealAt?.(table,true,d.food,meal.level,d.setting);
       view.claims.set(table,o);
       return true;
     }});

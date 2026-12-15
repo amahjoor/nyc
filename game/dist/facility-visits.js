@@ -1049,7 +1049,8 @@ export function startCounterOrder(sim,view,{item,basket=false,sale}){
   }
   function* tableDelivery(server){
     const at=roomLocal(room,sim.player.x,sim.player.z);
-    const edge=servingEdge(shopAisle(view),room,floorAt(view,server),o.table,at);
+    const setting=drink?null:diningPlace(room,view.floor||0,o.table,at,food);
+    const edge=servingEdge(shopAisle(view),room,floorAt(view,server),o.table,at,setting);
     yield walking(server,edge||tableEdge(),'Bringing your order to the table');
     if(dist(floorAt(view,server),o.table)>2.3){
       // No way through to this table: the order waits at the counter instead.
@@ -1057,9 +1058,9 @@ export function startCounterOrder(sim,view,{item,basket=false,sale}){
       yield walking(server,cashierSpot(server),'Bringing your order to the counter');
       return;
     }
-    yield drink?pause(server,'Setting down your order',.7,o.table,'reach'):setDown(view,server,'Setting down your order',o.table);
+    yield drink?pause(server,'Setting down your order',.7,o.table,'reach'):setDown(view,server,'Setting down your order',o.table,setting);
     if(drink){o.drinkSpot={...o.table,y:o.table.h,temporary:true};view.group?.userData.drinkAt?.(o.drinkSpot,'mug',true,food);}
-    else view.group?.userData.mealAt?.(o.table,true,food);
+    else view.group?.userData.mealAt?.(o.table,true,food,2,setting);
     done(o);
   }
   o.deliverToSeat=seat=>{

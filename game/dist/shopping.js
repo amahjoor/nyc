@@ -1,4 +1,4 @@
-import {tableForSeat} from './dining-place.js';
+import {diningPlace,tableForSeat} from './dining-place.js';
 import { payFor, purchaseLimit } from './money.js';
 import { servingFor,portionKey,isWrappedServing,isPastry,isSliceServing,takeawayServing } from './food-catalog.js';
 import { groceries,groceryPrice } from './grocery-stock.js';
@@ -258,7 +258,7 @@ export class Shopping{
     this.beginEating(item,view,0,{finish});
     this.sim._say((beverage(item)?'Drinking ':'Eating ')+item.name+'.');return true;
   }
-  beginEating(item,view,progress=0,{finish=true,drinkSpot=null,remaining=item.remaining||servingSize(item),onRemaining=null}={}){
+  beginEating(item,view,progress=0,{finish=true,setting=null,drinkSpot=null,remaining=item.remaining||servingSize(item),onRemaining=null}={}){
     if(item.source)item=pantryItem(item.source);
     const seatTable=diningTable(this.sim,view),table=seatTable && !item.toGo && !groceries[item.id] && !view.claims.has(seatTable)?seatTable:null,drink=beverage(item);
     const level=servingLevel(item,remaining), duration=drink?(drinkSpot?1.84:1.05):1.4;
@@ -267,18 +267,22 @@ export class Shopping{
     const handheld=Boolean(lifted || isWrappedServing(base));
     if(table){
       view.claims.set(table,this);
-      if(!drink)view.group?.userData.mealAt?.(table,true,item,lifted?0:level);
+      if(!drink){
+        const sim=this.sim;
+        setting??=diningPlace(view.plan,view.floor||0,table,roomLocal(view.plan,sim.player.x,sim.player.z),item);
+        view.group?.userData.mealAt?.(table,true,item,lifted?0:level,setting);
+      }
     }
     const start=this.sim.elapsed-progress;
     const carry=table && !drink && !handheld?'fork':portionKey(base,level);
-    this.eating={item,base,style,level,start,duration,
+    this.eating={item,base,style,level,start,duration,setting,
       until:start+duration*(finish?remaining:1),initial:remaining,remaining,finish,onRemaining,table,view,drink,drinkSpot,handheld,carry,seat:this.sim.seat};
     this.sim.player.carry=carry;this.revision++;
   }
   portion(e,level){
     if(e.level===level)return;
     e.level=level;
-    if(e.table && !e.drink && !e.handheld)e.view.group?.userData.mealRemaining?.(e.table,e.item,level);
+    if(e.table && !e.drink && !e.handheld)e.view.group?.userData.mealRemaining?.(e.table,e.item,level,e.setting);
     else{
       const next=portionKey(e.base,level);
       if(this.sim.player.carry===e.carry)this.sim.player.carry=next;

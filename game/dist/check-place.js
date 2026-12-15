@@ -30,7 +30,7 @@ function tableware(room,table,items){
     if(item.state!=='table' && item.state!=='eating')continue;
     if(item.drink && item.spot)mark([item.spot.a,item.spot.b],.072);
     else {
-      const plate=platePosition(room,table);
+      const plate=platePosition(room,table,item.setting);
       mark([plate.a,plate.b],.163);
     }
   }

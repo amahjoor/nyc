@@ -2,6 +2,7 @@
 // portion. Use the occupied side of a table, keeping the centre of a
 // barbecue free and leaving space for the cutlery at the near edge.
 import {roomPoint} from './room.js';
+import {formalSetting} from './place-setting.js';
 import {dishStyle} from './food-catalog.js';
 
 // A wall ledge can be one collision surface but several independent
@@ -44,6 +45,16 @@ const sticks=new Set(['sushi','kimbap','nigiri','lo-mein','ramen','pho','mixian'
 const riceRolls=new Set(['sushi','kimbap']);
 const noodles=new Set(['ramen','pho','mixian','japchae','lo-mein','pasta','meatballs','pad-thai','chow-fun','alfredo']);
 
+// A charger is part of the room mesh. Serve on the one by this chair
+// rather than putting the order over a lamp or halfway across the table.
+function charger(room,table,seat){
+  if(room.style!=='fine')return null;
+  const fixture=room.things.find(t=>t.shape==='placeSetting' && t.a===table.a && t.b===table.b);
+  if(!fixture)return null;
+  const distance=({x,z})=>Math.hypot(x-seat.a,z-seat.b);
+  return formalSetting(fixture,room).settings.reduce((a,b)=>distance(a)<=distance(b)?a:b);
+}
+
 export function diningPlace(room,floor,table,seat,item){
   const food=dishStyle(item.preparation||item.name);
   const spoon=spoons.has(food);
@@ -53,11 +64,13 @@ export function diningPlace(room,floor,table,seat,item){
   const inset=width=>Math.max(0,width*.5-.194);
   const delta=(p,q,span)=>limit((p-q)*.57,inset(span));
   const skew=room.skew||0;
-  const b=table.b+delta(seat.b,table.b,table.d);
-  const a=table.a+(table.plateOffset??limit(delta(seat.a,table.a,table.w)
+  const base=charger(room,table,seat);
+  const b=base?.z??(table.bar?table.b:table.b+delta(seat.b,table.b,table.d));
+  const a=base?.x??table.a+(table.plateOffset??limit(delta(seat.a,table.a,table.w)
     +skew*(seat.b-b),Math.min(.24,inset(table.w))));
   const [x,z]=roomPoint(room,a,b);
-  return {a,b,x,z,y:floor+(table.y||0)+table.h+up,food,style,
+  const surface=(table.y||0)+table.h+(base?.022:.001);
+  return {a,b,x,z,surface,y:floor+surface+up,food,style,
     utensil:spoon?'spoon':chop?'sticks':'fork'};
 }
 
@@ -125,7 +138,7 @@ export function platePosition(room,table,setting){
   const f=room.finish;
   const direct=setting || table.shelf || table.bar || table.pass || f?.noodle || f?.comedor || f?.family || f?.cafe || f?.diner;
   return {a:setting?.a??table.a+(table.plateOffset??(direct?0:.1)),b:setting?.b??table.b,
-    y:(table.y||0)+table.h+(direct?.001:.022)};
+    y:setting?.surface??(table.y||0)+table.h+(direct?.001:.022)};
 }
 
 export function tableTarget(view,table,setting){
