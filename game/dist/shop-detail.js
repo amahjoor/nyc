@@ -1,3 +1,4 @@
+import {tableGlasses} from './stemware.js';
 import {pianoClock} from './piano-keys.js';
 import {venueFixture,venueDetails} from './venue-detail.js';
 import {projection} from './matinee.js';
@@ -424,7 +425,7 @@ export function shopDetails(room,y) {
         wood:model.buildGeometry(),glass:crystal?.buildGeometry(),hot:dishes?.buildGeometry(),
         tickets:tickets.map(t=>ticketFace(t,model.right)),
         editions:editions && Array.from(editions,([t,range])=>[room.things.indexOf(t),range]),
-        clocks,shoes:samples?.slots,caseSlots,servings,turns,panes,
+        stems:crystal?.stems,clocks,shoes:samples?.slots,caseSlots,servings,turns,panes,
       };
     },
     mesh(mask){return fitDetails(this,this.parts(),room,y,mask);},
@@ -438,6 +439,7 @@ export function fitDetails(detail,stock,room,y,mask){
   const furniture=roomSurface(room,y,stock.wood,mask);
   const glasses=roomSurface(room,y,stock.glass,mask,true);
   if(glasses)furniture.add(glasses);
+  if(furniture && (room.kind==='bar'||room.kind==='eat'))detail.wine=tableGlasses(room,y,mask,furniture,glasses,stock.stems);
   if(room.finish?.screen){
     const reel=projection(room,y,mask);
     furniture.add(reel.mesh);

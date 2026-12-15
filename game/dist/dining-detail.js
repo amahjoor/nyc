@@ -1,3 +1,4 @@
+import {setStem} from './stemware.js';
 import { fixtureFrame } from './room-model.js';
 
 const brass=0xc09354, walnut=0x603922, leather=0x462420,iron=0x211f21, silver=0xb5b1a2;
@@ -159,14 +160,6 @@ function napkin(m,x,z,y,across){
     roll(-.033,b,.001),roll(.034,b,.001),roll(.035,b,.012),roll(.012,b,.018),roll(-.031,b,.023),
   ]),0xaf813e,steel);
 }
-function wine(m,crystal,x,z,y,tone){
-  crystal.lathe(x,z,[[y,.036],[y+.004,.036],[y+.008,.011],[y+.013,.003],[y+.084,.003],
-    [y+.095,.02],[y+.109,.038],[y+.132,.046],[y+.158,.042],[y+.178,.037]],0xffffff,glass,16,false);
-  // A hollow rim and foot, with the contents visible between them.
-  for(const [h,r] of [[.003,.036],[.177,.037]])m.lathe(x,z,
-    [[y+h,r],[y+h+.0017,r],[y+h+.0017,r-.0014]],0xb5c0b8,glass,16,false);
-  m.lathe(x,z,[[y+.091,.011],[y+.103,.029],[y+.113,.038],[y+.128,.043]],tone,ceramic,16);
-}
 export function diningAxis(t,room){
   if(t.more?.across!=null)return t.more.across;
   const {a,b}=t;
@@ -216,7 +209,7 @@ function diningPlace(m,t,room,crystal){
       if(side<0)for(let j=-1;j<=1;j++)m.rod(p(i,-.036,.008),p(i+j*.007,-.087,.015),.003,silver,steel,.002);
       else m.rod(p(i,-.023,.008),p(i,-.107,.012),.01,silver,steel,.004);
     }
-    wine(m,crystal,...p(.194,-.135,.002),pale?0xe1c880:0x58101d);
+    setStem(m,crystal,...p(.194,-.135,.002));
   }
   const x=a+(across?0:Math.sign(a||1)*.315),z=b+(across?.3:0);
   if(f.lamp==='pleat'||f.supper==='lounge')lamp(m,x,z,y);

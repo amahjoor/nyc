@@ -441,7 +441,14 @@ export function buildRoom(room, y = 0, { streetView = false, furnishings = null 
     }
     if(product) product.visible=visible;
   }
-  group.userData.drinkAt=(pickup,kind,visible,item,level=2)=>showProduct(pickup,kind==='mug'?'drinkMug':'paperCup',visible,item,level);
+  group.userData.drinkAt=(pickup,kind,visible,item,level=2)=>{
+    if(pickup.wine && details.wine){
+      details.wine.display(pickup,visible,level);
+      if(pickup.stem)return;
+      level=0; // A portable glass is empty underneath its live pour.
+    }
+    showProduct(pickup,kind==='mug'?'drinkMug':'paperCup',visible,item,level);
+  };
   group.userData.mealAt=(table,visible,item,level=2,setting)=>showProduct(table,'mealPlate',visible,item,level,setting);
   group.userData.mealRemaining=(table,item,level,setting)=>showProduct(table,'mealPlate',true,item,level,setting);
   group.userData.sampleAt=(display,visible)=>showProduct(display,'ringSample',visible);
@@ -556,6 +563,7 @@ export function buildRoom(room, y = 0, { streetView = false, furnishings = null 
   }
   const furniture=details.mesh(windowMask);
   if(details.recital)group.userData.recital=details.recital;
+  if(details.wine)group.userData.stemAt=details.wine.find;
   if(details.giftAt)group.userData.giftAt=details.giftAt;
   if(furniture)group.add(furniture);
   if(details.caseReady)group.userData.caseReady=details.caseReady;

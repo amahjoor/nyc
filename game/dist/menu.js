@@ -125,7 +125,9 @@ function offered(rows,place){
   const specials=plates?plates.map(dish=>rows.find(row=>dishStyle(row[0])===dish)?.[0]).filter(Boolean):
     place.kind==='chinese'?lunchSpecials[chineseKitchen(place,placeSeed(place))]:
     place.kind==='pizza'?[houseSlice(place)].filter(Boolean):
-    place.kind==='coffee'?cafeSpecials[cafeHouse(place,placeSeed(place))]:null;
+    place.kind==='coffee'?cafeSpecials[cafeHouse(place,placeSeed(place))]:
+    place.kind==='seafood'?['Glass of white wine']:
+    ['italian','french','steakhouse'].includes(place.kind) || place.kind==='bar' && /wine|vino|enoteca/i.test(place.name)?['Glass of red wine']:null;
   const rest=rows.slice(staples).map((row,i)=>[Math.imul(h^Math.imul(i+1,0x9e3779b1),0x85ebca6b)>>>0,i])
     .filter(([,i])=>!specials || !localOnly.has(rows[staples+i][0]) || specials.includes(rows[staples+i][0]))
     .sort((a,b)=>a[0]-b[0]);

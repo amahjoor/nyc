@@ -1,3 +1,4 @@
+import {setStem} from './stemware.js';
 // The counter and service side use the same dimensions as the order and
 // preparation stations. Stock, glass and fittings render in two batches.
 import {fixtureFrame} from './room-model.js';
@@ -201,9 +202,7 @@ function table(m,g,t,p){
     m.lathe(x,z,[[h,.059],[h+.005,.059]],cream,3,12);
     const wine=p.night==='cellar'||p.night==='social',base=h+.005;
     if(wine){
-      g.lathe(x,z,[[base,.032],[base+.006,.031],[base+.012,.005],[base+.093,.004],
-        [base+.116,.036],[base+.15,.041],[base+.203,.033]],0xece7df,13,14,false);
-      m.lathe(x,z,[[base+.098,.007],[base+.122,.035],[base+.148,.038]],0x721426,10,12);
+      setStem(m,g,x,z,base);
     }else{
       g.lathe(x,z,[[base,.029],[base+.013,.031],[base+.123,.039]],0xf2f3ea,13,10,false);
       m.lathe(x,z,[[base+.011,.028],[base+.086,.033]],s<0?0xab4e13:0xcd7e25,10,10);
