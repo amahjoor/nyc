@@ -1,4 +1,4 @@
-import {bindServiceArt} from './service-art.js';
+import {bindServiceArt,librarySheet} from './service-art.js';
 import * as THREE from './vendor/three.module.min.js';
 import { roomPoint } from './room.js';
 import { lightRoomSurface } from './room-finish.js';
@@ -46,9 +46,13 @@ if(printUV.x< -2.) {
 }
 `;
 
+// Library walls keep the historical city photographs. The shelves and
+// desk books use a different print sheet in the furniture draw.
+const furnishingSheet=room=>room.place?.kind==='library'?librarySheet:room.finish?.sheet;
+
 // Small items share one indexed draw. Coordinates are (across, depth, up)
 // in metres in the plan's frame, including shops on skewed corner lots.
-export function roomModel(room,y,sheet=room.finish?.sheet) {
+export function roomModel(room,y,sheet=furnishingSheet(room)) {
   const positions=[], colors=[], tiles=[], ink=[], indices=[], tone=new THREE.Color();
   const right=room.tx*room.nz-room.tz*room.nx>0?1:-1;
   const swatches=new Map();
@@ -195,7 +199,7 @@ export function roomModel(room,y,sheet=room.finish?.sheet) {
 
 // A workshop can prepare geometry before the window material and the
 // light for the current visit exist.
-export function roomSurface(room,y,geometry,mask,crystal=false,sheet=room.finish?.sheet) {
+export function roomSurface(room,y,geometry,mask,crystal=false,sheet=furnishingSheet(room)) {
   if(!geometry)return null;
   if(!geometry.attributes.normal)geometry.computeVertexNormals();
   const material=new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide,fog:false});

@@ -1,3 +1,4 @@
+import {stockLibrary} from './library-shelves.js';
 import {displayUnit,salesDesk,wallBays,bays} from './retail-plan.js';
 
 // These are public entrance halls imagined for the surveyed frontages.
@@ -156,6 +157,7 @@ export function furnishHall(r){
   const displayEnd=sideDesk?deskFront-.423:end;
   if(library){
     sideDisplay(r,side,start,displayEnd);
+    stockLibrary(r);
     if(w>=5.142 && end-start>2.48)study(r,-side,start,end);
     else seats(r,-side,start,end,false);
   }else{
