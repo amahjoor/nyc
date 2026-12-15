@@ -4574,7 +4574,7 @@ function frame(now) {
         subwayView.root.visible=false;
         gfx.prepareLayer(subwayView.root);
       }
-      const near=onFoot&&subwayStairs.portals.find(e=>Math.hypot(e.x-sim.player.x,e.z-sim.player.z)<6);
+      const near=started && !cityView && subwayStairs.approach(sim.player,onFoot,previewPortal);
       if(near && subway.table.platforms[near.stop]){
         subwayView ||= subway.preview(scene);subwayView.root.visible=true;
         if(previewPortal!==near){subwayView.preview(near,subway.table.platforms[near.stop],groundHeight);previewPortal=near;}

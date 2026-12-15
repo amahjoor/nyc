@@ -247,6 +247,21 @@ export function createSubwayEntrances({ scene = null, heightAt = () => 0, facing
     /** The entrances drawn, as { x, z, station }. */
     get entrances() { return shown; },
     get portals() { return portals; },
+    // A rider near the threshold gets that entrance immediately. At street
+    // distances, keep the elevated stop in view even from a moving vehicle.
+    // Prefer the same connector when several stairs serve this platform.
+    approach(player,onFoot,previous){
+      let nearest=null,best=155,held=null;
+      for(const portal of portals){
+        if(!portal.open && !onFoot)continue;
+        const d=Math.hypot(portal.x-player.x,portal.z-player.z);
+        if(onFoot && d<6)return portal;
+        if(!portal.open)continue;
+        if(portal.source===previous?.source && d<177)held=portal;
+        if(d<best){best=d;nearest=portal;}
+      }
+      return held && (!nearest || held.stop===nearest.stop)?held:nearest;
+    },
     /** Walking uses the same grade and treads as the rendered well. */
     surfaceAt(x, z) {
       for(const f of raised){

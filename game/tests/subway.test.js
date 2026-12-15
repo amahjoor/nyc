@@ -353,3 +353,23 @@ test('a car wall blocks boarding, open doorways preserve position along the plat
   j.walk(1,0,-1.18);assert.ok(j.onTrack);
   j.z=39;j.walk(1,0,-1.18);assert.equal(j.onTrack,false);
 });
+
+test('an elevated platform stays above the street on a drive past more than one staircase',t=>{
+  const net=createSubway(data),stairs=createSubwayEntrances();
+  t.after(()=>stairs.dispose());
+  const platform=net.table.platforms.R04;
+  stairs.update(net,platform);
+  const stop=stairs.portals.filter(e=>e.stop==='R04' && e.kind===0);
+  const origin=stop[0],other=stop.at(-1);
+  const far={x:origin.x+127,z:origin.z};
+  const preview=stairs.approach(far,false);
+  assert.ok(preview?.open && preview.stop==='R04');
+  assert.equal(stairs.approach(other,false,preview),preview);
+  assert.equal(stairs.approach(other,true,preview),other);
+  assert.equal(stairs.approach({x:origin.x+250,z:origin.z},false,preview),null);
+  const prince=net.table.platforms.R22;
+  stairs.update(net,prince);
+  const down=stairs.portals.find(e=>e.stop==='R22' && e.kind===0);
+  assert.equal(stairs.approach(down,false,preview),null);
+  assert.equal(stairs.approach(down,true),down);
+});
