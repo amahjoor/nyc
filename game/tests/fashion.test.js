@@ -157,6 +157,37 @@ test('an opaque tee covers the waist in motion but a hand at the same height sta
   }
 });
 
+test('the loose shirt falls over the torso without pulling the back, hem or printed graphics out of shape',()=>{
+  const binary=name=>Uint8Array.from(readFileSync(new URL(name,assets))).buffer;
+  const motion=JSON.parse(readFileSync(new URL('../dist/motion.json',import.meta.url)));
+  const top='offset-long-tee';
+  const pattern=manifest.parts.find(p=>p.id===top);
+  const parts=[...manifest.parts,{...pattern,id:'control'}];
+  const human=createHuman({...manifest,parts},binary('body.bin'),binary('parts.bin'),motion);
+  for(const id of [15,22,32,52]){
+    const design=designOf(id,human);
+    const fit=shirt=>human.build({...design,top:shirt,wear:['garment/'+shirt]},{detail:'near'})
+      .pieces.find(p=>p.slot==='top');
+    const {position:before,index}=fit('control'),after=fit(top).position;
+    let moved=0;
+    for(let i=0;i<before.length;i+=3){
+      assert.equal(before[i],after[i]);
+      assert.equal(before[i+1],after[i+1]);
+      const change=after[i+2]-before[i+2];
+      assert.ok(change>=0 && change<.05);
+      if(before[i+2]<0 || before[i+1]<.54*design.height)assert.equal(change,0);
+      if(change>.003)moved++;
+    }
+    assert.ok(moved>12);
+    const length=(p,a,b)=>Math.hypot(p[a]-p[b],p[a+1]-p[b+1],p[a+2]-p[b+2]);
+    for(let t=0;t<index.length;t++){
+      const a=index[t]*3,b=index[t+(t%3===2?-2:1)]*3;
+      const delta=Math.abs(length(before,a,b)-length(after,a,b));
+      assert.ok(delta<length(before,a,b)*.41+1e-5);
+    }
+  }
+});
+
 test('the denim hems clear loose shirts and each turned cuff follows its own leg',()=>{
   const binary=name=>Uint8Array.from(readFileSync(new URL(name,assets))).buffer;
   const meta=JSON.parse(readFileSync(new URL('../dist/motion.json',import.meta.url)));

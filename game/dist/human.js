@@ -29,7 +29,7 @@ import { fitPatrolUniform } from './patrol-uniform.js';
 import { lashFringe } from './eyelashes.js';
 import { sculptSpeechFace, sculptEyelids, lidDisplacements } from './speech-face.js';
 import { drapedSkirt } from './drape.js';
-import { easeNeckline, bindJersey, coverJersey, turnCuffs, coverCutoffs, finishCutoffs, setInLining, easeOverWaist, coveredShaft, fitSkirt } from './garment-fit.js';
+import { easeNeckline, hangJersey, bindJersey, coverJersey, turnCuffs, coverCutoffs, finishCutoffs, setInLining, easeOverWaist, coveredShaft, fitSkirt } from './garment-fit.js';
 
 const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -374,6 +374,7 @@ export function createHuman(meta, bodyBin, partsBin, motion, fetchBin = null) {
           && (part.overWaist || under.liftsHem || part.low<.96)){
         easeOverWaist(laid,fittedUnder,under,rig,part.id===design.top+'2' ? .006 : .016);
       }
+      if(part.slot==='top')hangJersey(laid,part,rig);
       const shaft=part.kind==='shoes' && under?.overBoot ? coveredShaft(laid,fittedUnder,tall) : null;
       const made = piece(part.kind, part.id, part.corners, part.uv, part.triangles, laid.at, part.points, i => laid.bone.subarray(i * 4, i * 4 + 4), i => laid.pull.subarray(i * 4, i * 4 + 4), shaft);
       if(part.slot==='top' && detail!=='far')bindJersey(made,part,rig);

@@ -79,6 +79,58 @@ export function coverJersey(hidden,body,indices,rig,part){
   }
 }
 
+// Let the front panel bridge hollows between high points and fall
+// from them under its own weight. Work in the fitted pose once, before
+// normals, seams and bag straps are calculated. Never pull a vertex
+// through the fitted surface or make the lower layer any tighter.
+export function hangJersey(upper,part,rig){
+  if(!jersey.has(part.id))return;
+  const p=upper.at,h=rig.height;
+  const chest=rig.bind[rig.index.get('spine_03')].p[1]/h;
+  const points=[];
+  for(let i=0;i<p.length;i+=3){
+    const x=p[i]/h,y=p[i+1]/h-chest,z=p[i+2]/h;
+    if(Math.abs(x)<.119 && y>-.107 && y<.11 && z>.018)points.push({i,x,y,z});
+  }
+  const ease=v=>v<=0?0:v>=1?1:v*v*(3-2*v);
+  const pull=new Float32Array(part.points);
+  for(const {i,x,y,z} of points){
+    let support=z;
+    for(const q of points){
+      if(q.z<=support)continue;
+      const dx=q.x-x,dy=q.y-y;
+      // A fold can hang down from a projection but not reach far back
+      // up it. Keep the sharper contour where fabric turns at the side.
+      const out=Math.max(0,Math.abs(x)-Math.abs(q.x));
+      const fall=dy<0?-dy*.83:dy*(.13+dy);
+      support=Math.max(support,q.z-fall-.047*Math.abs(dx)-.7*dx*dx-13*out*out);
+    }
+    const slack=support-z;
+    if(slack<=0)continue;
+    const side=ease((.113-Math.abs(x))/.052)*ease((z-.018)/.059);
+    const anchored=ease((y+.107)/.075)*ease((.11-y)/.059);
+    pull[i/3]=h*Math.min(.032,slack)*.89*ease(slack/.009)*side*anchored;
+  }
+  // Limit changes between neighbours to keep printed graphics from
+  // stretching over a fold. Adjoining UV islands use the same point.
+  const {triangles,corners}=part;
+  for(let pass=0;pass<4;pass++){
+    let changed=false;
+    for(let t=0;t<triangles.length;t++){
+      const a=corners[triangles[t]],b=corners[triangles[t+(t%3===2?-2:1)]];
+      if(pull[a]===pull[b])continue;
+      const i=3*a,j=3*b;
+      const limit=.4*Math.sqrt((p[i]-p[j])**2+(p[i+1]-p[j+1])**2+(p[i+2]-p[j+2])**2);
+      if(Math.abs(pull[a]-pull[b])<=limit+1e-6)continue;
+      if(pull[a]>pull[b])pull[a]=pull[b]+limit;
+      else pull[b]=pull[a]+limit;
+      changed=true;
+    }
+    if(!changed)break;
+  }
+  for(const {i} of points)p[i+2]+=pull[i/3];
+}
+
 export function bindJersey(piece,part,rig){
   if(!jersey.has(part.id))return;
   const edges=edgesOf(part),corners=part.corners,count=corners.length;
