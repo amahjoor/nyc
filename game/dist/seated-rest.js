@@ -32,6 +32,9 @@ export function seatedRest(actor,time,distance,phone,company){
     if(cup.timed)return;
     const elapsed=sipElapsed(cup,time);
     amount*=ease(Math.min((elapsed-cup.duration)/.72,(cup.interval-elapsed)/.57));
+  }else if(actor.patioStop){
+    const {age,duration}=actor.patioStop;
+    amount*=ease(age/.65)*ease((duration-age)/.58);
   }else if(busTrip){
     amount*=ease(busTrip.age/.64)*ease((busTrip.remaining+.33)/.84);
   }else if(!actor.subway && !spot)return;

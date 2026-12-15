@@ -30,6 +30,7 @@ import { uploadInstances } from './street-instances.js';
 import { seatClip, seatHeight } from './seating.js';
 import { crossingAspect } from './signal-plan.js';
 import { trafficAtHeight } from './road-level.js';
+import { releasePatio, stepPatio } from './patio-stops.js';
 import { PedestrianGrid, clearTravel, hasStandingRoom, limitPedestrianStep, localWalkRoute, pedestrianRadius, recoverStandingRoom, walkTowards } from './pedestrian-motion.js';
 import { allocateWalkers } from './walk-demand.js';
 import { createStreetPopulation } from './street-population.js';
@@ -2616,7 +2617,7 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
   }
 
   function canRideBus(person) {
-    return !person.gone && !person.reaction && !person.airborne && !person.visit && !person.driverCar && !person.talkingTo &&
+    return !person.patioStop && !person.gone && !person.reaction && !person.airborne && !person.visit && !person.driverCar && !person.talkingTo &&
       !person.grappled && !person.robbery && !person.roadDetour && ['walk','rest'].includes(person.state);
   }
 
@@ -2718,7 +2719,7 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
         // People on stretches that are no longer loaded go with them.
         const kept = new Set(walks);
         for (let i = people.length - 1; i >= 0; i--) if ((people[i].run && !kept.has(people[i].run)) || (people[i].hop && !kept.has(people[i].hop.run))) {
-          if (people[i].visit || people[i].robbery) people[i].run = null;
+          if (people[i].visit || people[i].robbery || people[i].patioStop) people[i].run = null;
           else {
             if(people[i].resident)encountered.delete(people[i].resident.id);
             people.splice(i, 1);
@@ -2890,8 +2891,12 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
           person.sitting=false; person.seat=null; person.visit=null; }
         if(person.haste && (person.state!=='flee' || person.reaction || person.trafficDodge))person.haste=null;
         const fighting = person.reaction || person.state === 'fight' || person.state === 'down' || person.state === 'flee' || person.state === 'cower';
+        if(person.patioStop && (fighting || person.grappled || person.state!=='rest'))releasePatio(person);
         if(person.grappled && !person.reaction && person.state!=='down'){
           person.strikeDue=null;
+        }else if(person.patioStop){
+          stepPatio(person,dt,others);
+          if(!person.patioStop)rejoin(person);
         }else if (person.visit && !fighting) {
           if (person.driverCar?.errand) person.driverCar.errand.phase='visiting';
           // Shots outside: stay in, and stay down until it has been quiet for a while.
@@ -2934,7 +2939,7 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
           limitPedestrianStep(person,fromX,fromZ,others);
         // The ground is read a few times a second; a sidewalk does not change underfoot.
         person.sample -= dt;
-        if (!person.reaction && (!person.visit || !person.escape && !person.visit.mode && person.visit.path[person.visit.at]?.b<0)) {
+        if (!person.reaction && !person.patioStop && (!person.visit || !person.escape && !person.visit.mode && person.visit.path[person.visit.at]?.b<0)) {
           if (person.sample<=0 || person.supportY==null) {
             person.supportY=heightAt(person.x,person.z,person.y); person.sample=.22;
           }

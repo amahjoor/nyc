@@ -59,6 +59,15 @@ export function seatedCheck(actor,look,time){
     duration=pause.duration;
     age=visit.view.lastServiceTime-pause.start;
     left=pause.end-visit.view.lastServiceTime;
+  }else if(actor.patioStop){
+    // Short rests have room for one check, with a moment to settle
+    // and another to pocket the phone before standing.
+    const stop=actor.patioStop;
+    hash=mix(key);
+    if(hash%100>=78)return;
+    duration=6.6+hash/4294967296*4.1;
+    age=stop.age-.74-(key%202)*.01;
+    left=Math.min(duration-age,stop.duration-stop.age-.68);
   }else if(busTrip){
     // The ride clock pauses with the game, including outside the camera.
     // Leave a moment to settle and put the phone away ahead of this
@@ -118,5 +127,5 @@ export function seatedCheck(actor,look,time){
   const rose=key%7<3;
   const thread=(rose?2:0)+chat(hash);
   const greeted=mark?.answered===cycle;
-  return {seated:true,atTable:!!mark,greeted,seed,time:age,lift,typing,pocket,mode,rose,thread,reread,rhythm:hash/4294967296,left};
+  return {seated:true,atTable:!!mark || !!actor.patioStop,greeted,seed,time:age,lift,typing,pocket,mode,rose,thread,reread,rhythm:hash/4294967296,left};
 }

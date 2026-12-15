@@ -131,6 +131,7 @@ import { createTransitNetwork } from './transit-network.js';
 import { clockTime } from './subway-service.js';
 import { createBuses, createBusStops } from './bus.js';
 import { createSheds, planSheds, createShedMesh } from './sheds.js';
+import { createPatioStops } from './patio-stops.js';
 import { createDining, planDining, createDiningMesh } from './dining.js';
 import { planStands, vendorOf, createStandMesh } from './stands.js';
 import { createCollection, planTrash, createTrashMesh } from './trash.js';
@@ -374,6 +375,7 @@ function seatedStreetGuest(person) {
 function canTalkTo(person) {
   const p=sim.player;
   if(person.drivingBus)return person===nearbyBusDriver();
+  if(person.patioStop && (person.seat?.progress!==1 || person.seat.leaving))return false;
   if(p.mode!=='walk' || p.armed || sim.room || person.gone || person.dead || person.out || person.reaction ||
      Math.hypot(person.x-p.x,person.z-p.z,(person.y??0)-(p.y??0))>=5)return false;
   if(person===meetingActor && person.plan.walk)return phone?.outing===person.plan && phone.canJoinOuting();
@@ -416,6 +418,7 @@ async function openBusDepartures(pole){
 let sheds=null, shedMesh=null;
 // Sidewalk cafes: the addresses licensed for one, and the tables set out nearby.
 let dining=null, diningMesh=null, diners=[], patioSeats=[];
+const patioStops=createPatioStops(isOpen);
 // Newsstands and fruit stands at the kerb, and whoever minds each.
 let standMesh=null, vendors=[], standHere=null;
 // How high the view is above the ground, and whether it is above the street (aloft.js).
@@ -3215,6 +3218,7 @@ function syncScene(dt,controls,fieldApproach) {
         !(diner.absentUntil>sim.elapsed) && !away.has(streetKey(diner)) &&
         sim.seat?.propId!==diner.seat.propId && diningMesh.atTable(diner,sim.elapsed,dt,traffic,leave))bystanders.push(diner);
     }
+    patioStops.update(dt,sim,gfx.hours,crowd,started && !onlineCity?.replica && !subwayVisit && !aerialView);
     // A newsstand is minded from before dawn; a fruit cart through the day.
     for(const vendor of vendors)if(!(vendor.absentUntil>sim.elapsed) && (vendor.fruit?gfx.hours>=7&&gfx.hours<20:gfx.hours>=5&&gfx.hours<23))bystanders.push(vendor);
     extras.push(...bystanders);pedestrians.push(...bystanders);
@@ -4480,6 +4484,7 @@ function frame(now) {
           look.kit &= KIT.longHair|KIT.shortSleeves|KIT.woman;
           diners.push({id,x:seat.x,y:pavingHeight(seat.x,seat.z),seat,z:seat.z,heading:seat.heading,sitting:true,look,carry:seat.drink});
         }
+        patioStops.refresh(patioSeats,diners);
       }
       // A sign also says what the place is in a language a quarter or more of its neighbours speak at home.
       if(demographics.tracts)for(const front of fronts){const [language,share]=demographics.languagesAt(front.x,front.z).find(([name])=>name!=='english')||[];front.language=share>=.25?language:null;}
@@ -4810,7 +4815,7 @@ function nearestSeat(){
   }else {
     for(const seat of props?.seats||[])consider(seat);
     for(const seat of patioSeats){
-      if(seat.moving || seat.tipped)continue;
+      if(seat.moving || seat.tipped || patioStops.occupied(seat))continue;
       if(Math.abs(seat.x-p.x)>best||Math.abs(seat.z-p.z)>best)continue;
       if(sim.bystanders.some(d=>d.sitting && d.seat===seat && !(d.absentUntil>sim.elapsed)))continue;
       const sin=Math.sin(seat.heading), cos=Math.cos(seat.heading);
