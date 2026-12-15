@@ -19,7 +19,11 @@ export function tableware(room,table,items){
       }
     }
   }
-  if(table.bar){
+  if(table.cafeSet){
+    // Footprints of the metal napkin dispenser and the two shakers.
+    mark([a+.172,b+.084],.082);
+    for(const side of [-1,1])mark([a+.045,b+.084+side*.043],.031);
+  }else if(table.bar){
     const taps=room.things.find(t=>t.shape==='draftTaps');
     if(taps)for(const db of [-.19,0,.19])mark([taps.a,taps.b+db],.161);
   }else if(room.finish?.night){

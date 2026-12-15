@@ -311,6 +311,7 @@ function* pastryPickup(v,clerk,kind,drink,contact){
   lift[drink?'glass':'delivery']={...target,collect:true};
   place.handoff=lift;
   yield place;
+  if(drink)v.liftedCup={at:view.lastServiceTime,height:spot.h};
   clearPortion(v);
 }
 
@@ -336,9 +337,11 @@ function* bakery(v){
   yield {...walking(v.person,customer,'waiting at pickup'),contact};
   const dineIn=drink && v.number%6!==4 && freeSeat(v);
   const kind=dineIn?servingFor(item,true):takeawayServing(item);
+  // Pick up with the hand that will set the cup on the table.
+  const glass=dineIn && cupSpot(v);
   yield* pastryPickup(v,clerk,kind,drink,contact);
   done(v);leaveQueue(v);
-  if(dineIn)yield* cafeSeat(v,kind);
+  if(dineIn)yield* cafeSeat(v,kind,glass);
   else v.purchaseCarry=kind;
 }
 
@@ -376,12 +379,16 @@ function* cafe(v) {
   else v.purchaseCarry=kind;
 }
 
-function* cafeSeat(v,kind){
+function cupSpot(v){
   const {view}=v;
   const glass=glassPlace(view,v.table,v.spot,{reservePlate:false});
   const [x,z]=roomPoint(v.room,glass.a,glass.b);
   const seat=v.seat;
   v.cupRight=(x-seat.x)*Math.cos(seat.heading)-(z-seat.z)*Math.sin(seat.heading)<0;
+  return glass;
+}
+
+function* cafeSeat(v,kind,glass=cupSpot(v)){
   yield* sit(v);
   if(v.giveUp){v.purchaseCarry=kind;return;}
   yield* finishDrink(v,glass,kind,true);

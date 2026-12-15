@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {planRoom} from '../dist/interiors.js';
-import {ShopDoor} from '../dist/room.js';
+import {roomPoint,ShopDoor} from '../dist/room.js';
 import {populateShop,inviteCustomer} from '../dist/shop-life.js';
 import {seatedCheck} from '../dist/seated-phone.js';
 import {plateUp,clearPlate,passOf} from '../dist/kitchen-line.js';
@@ -52,6 +52,7 @@ test('walk-ins pay the baker, take one order off the case and leave or sit for c
   for(const [i,params] of runs.entries()){
     const view=shop(...params),label=view.plan.name;
     const {guests,tick,admitted,sales,regulars,step}=customers(view,3,1/[12,20,30][i%3]);
+    const hands=new Map();
     const orders=new Map(),placed=new Map(),taken=new Map(),sitting=new Set();
     for(let j=0;j<175/step;j++){
       const time=20+j*step;
@@ -77,6 +78,7 @@ test('walk-ins pay the baker, take one order off the case and leave or sit for c
             const before=placed.get(p);
             assert.deepEqual([p.carry,target.x,target.z,target.heading],before);
             taken.set(p,p.carry);
+            hands.set(p,v.cupRight);
           }else{
             assert.equal(actor,clerk);
             assert.ok(!p.carry && clerk.carry);
@@ -87,6 +89,12 @@ test('walk-ins pay the baker, take one order off the case and leave or sit for c
           assert.ok(p.sitting && v.table.cafeSet && view.claims.get(v.table)===v);
           assert.equal(p.carry,taken.get(p)+'@1');
           assert.ok(!v.employee && p.tableGlass);
+          const {x,z}=p.tableGlass,{heading}=v.seat;
+          assert.equal(hands.get(p),(x-p.x)*Math.cos(heading)-(z-p.z)*Math.sin(heading)<0);
+          for(const [a,b,r] of [[.172,.084,.082],[.045,.041,.031],[.045,.127,.031]]){
+            const [cx,cz]=roomPoint(view.plan,v.table.a+a,v.table.b+b);
+            assert.ok(Math.hypot(cx-x,cz-z)>r+.062,label+' cup against dispenser');
+          }
           if(seatedCheck(p,p.look,time) && !sitting.has(p)){coffeeBreaks++;sitting.add(p);}
         }
         for(const other of view.visitors){

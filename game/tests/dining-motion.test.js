@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {drinkStyles} from '../dist/food-catalog.js';
-import {coffeeVessel,fitDrink,fitGlassDelivery,fitTableSip,tableSip,lipPosition} from '../dist/drink-motion.js';
+import {coffeeVessel,drinkRhythm,fitDrink,fitGlassDelivery,fitTableSip,tableSip,lipPosition} from '../dist/drink-motion.js';
 import {diningPlace,platePosition} from '../dist/dining-place.js';
 import {fitOrderPad} from '../dist/order-pad.js';
 import {prepTool} from '../dist/prep-tools.js';
@@ -691,6 +691,43 @@ test('the fingers take a short cup from the patio by the rim and clear the sugar
           for(const [finger,gap] of Object.entries(pads)){
             assert.ok(Math.abs(gap)<.006,[name,id,finger,gap].join(' '));
           }
+        }
+      }
+    }
+  }
+});
+
+test('a guest takes a drink off a high pastry case with the same hand used for the walk',()=>{
+  const h=1.152;
+  for(const height of [1.51,1.68,1.98]){
+    const rig=human.build({height},{detail:'far'}).rig;
+    const scale=height<1.6?.974:1.027;
+    const matrix=new Matrix4().makeScale(scale,scale,scale);
+    for(const cupRight of [true,false])for(const kind of ['drink-espresso','drink-shake','mug','cup']){
+      const vessel=coffeeVessel(kind);
+      const glass={duration:1.52,x:0,y:h,z:.794,heading:1.63,collect:true};
+      const actor={visit:{cupRight,phase:'picking up drink',portion:{h,handed:true}}};
+      let prior;
+      for(let i=65;i>=0;i--){
+        const t=i/65,time=30+(1-t)*glass.duration;
+        const rhythm=drinkRhythm(actor,{height,member:23},time,kind);
+        const sample=()=>fitPose(motion,rig,motion.sample('idle',time));
+        const pose=sample(),task={time:t*glass.duration,glass};
+        const result=fitGlassDelivery(rig,pose,vessel,task,matrix,rhythm);
+        const world=result.position.clone().applyMatrix4(matrix);
+        assert.ok(world.y>=h-.0001);
+        if(prior)assert.ok(prior.distanceTo(world)<.05);
+        prior=world;
+        if(t>.62)assert.ok(world.distanceTo(glass)<.0001);
+        if(!i){
+          const carried=fitDrink(rig,sample(),vessel,{...rhythm,scale});
+          assert.ok(carried.position.distanceTo(result.position)<.0001);
+          assert.ok(carried.rotation.angleTo(result.rotation)<.0001);
+        }
+        const chain=limbFit(rig,pose);
+        for(const [bone,r] of [['lowerarm',.042],['hand',.033],['middle_03',.009],['pinky_03',.008]]){
+          const p=chain.frame(rig.index.get(bone+(cupRight?'_r':'_l'))).p.multiplyScalar(scale);
+          assert.ok(p.z+r<=.31 || p.y>=h+r,'clipped case '+[kind,height,cupRight,bone,i,p.y-h]);
         }
       }
     }
