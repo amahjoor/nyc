@@ -4,8 +4,9 @@ import * as THREE from '../dist/vendor/three.module.min.js';
 import { createStorefronts } from '../dist/storefronts.js';
 import { planRoom } from '../dist/interiors.js';
 import { roomPoint,roomLocal } from '../dist/room.js';
-import { planShopEntrance,treadHeight,shopStairRoute } from '../dist/shop-entrance.js';
+import { planShopEntrance,treadHeight,shopStairRoute,customerApproach } from '../dist/shop-entrance.js';
 import { followRoute,roomWalkStep,yieldShopDoor } from '../dist/room-walk.js';
+import {StreetObjects} from '../dist/street-objects.js';
 import { Simulation } from '../dist/simulation.js';
 
 function front(mirror,skew){
@@ -14,6 +15,42 @@ function front(mirror,skew){
     width:8,tx:mirror*c,tz:mirror*s,nx:-s,nz:c,skew};
 }
 function canvas(){return {getContext:()=>null};}
+
+test('a planter pushed into the doorway blocks a new step but permits backing out',()=>{
+  const plan={x:0,z:0,tx:1,tz:0,nx:0,nz:1,width:6,depth:8,things:[]};
+  const streetObjects=new StreetObjects(),view={plan,streetObjects,floor:1};
+  const person={x:0,y:1,z:1.53,look:{height:1.72}};
+  const planter={id:1,kind:'patio-planter',x:0,z:1,y:1,radius:.21,height:.6};
+  streetObjects.replace('patio',[planter]);
+  roomWalkStep(view,person,0,-.5,.08,[]);
+  assert.ok(person.z>=1.53);
+  // A passing car has moved the planter against the shopper's back.
+  streetObjects.replace('patio',[{...planter,z:1.61}]);
+  roomWalkStep(view,person,0,0,.08,[]);
+  assert.ok(person.z<1.5);
+});
+
+test('a customer waits for a safe approach if the only detour is in the road',()=>{
+  for(const mirror of [-1,1]){
+    const plan=front(mirror,.26),start={a:-2.85,b:-1.52};
+    const [x,z]=roomPoint(plan,start.a,start.b);
+    const [px,pz]=roomPoint(plan,-1.84+1.05*plan.skew,-1.05);
+    const person={x,y:1,z},streetObjects=new StreetObjects();
+    const occupied={id:1,kind:'patio-planter',x:px,z:pz,y:1,
+      tx:plan.nx,tz:plan.nz,radius:.197,half:.391,height:.6};
+    const view={plan,streetObjects,clearApproach:(x,z)=>roomLocal(plan,x,z).b> -1.89};
+    streetObjects.replace('patio',[occupied]);
+    assert.equal(customerApproach(view,person,start,true),null);
+    view.clearApproach=(x,z)=>roomLocal(plan,x,z).b> -2.46;
+    const route=customerApproach(view,person,start,true);
+    assert.equal(route.length,2);
+    const along=point=>point.a+point.b*plan.skew;
+    assert.ok(Math.abs(along(route[0])-along(start))<.001);
+    assert.ok(Math.abs(along(route[1]))<.001);
+    streetObjects.replace('patio',[]);
+    assert.ok(customerApproach(view,person,start,true).length<2);
+  }
+});
 
 test('a player coming out gets the centre of the door, then the shopper can come in',()=>{
   for(const mirror of [-1,1]){

@@ -1,7 +1,8 @@
 // A level landing with a flight of equal risers down to the surveyed paving.
 // Coordinates s and t run down and across the flight. The door stays square to
 // the façade even where the room behind it has a skewed footprint.
-import {roomLocal,roomPoint} from './room.js';
+import {DOOR,roomLocal,roomPoint} from './room.js';
+import {pedestrianRadius} from './pedestrian-motion.js';
 
 const HALF = .72, MAX_RISE = .18, LEVEL_SILL = .12;
 function frame(room, turn) {
@@ -70,4 +71,42 @@ export function shopStairRoute(room,stairs,start){
   }
   if(stairs.turn)add(0,0);
   return points;
+}
+
+// Plan the pavement part once on arrival. Both the walk in and the walk
+// back to the original spot should clear the same chairs and planters.
+export function customerApproach(view,person,start,walkIn){
+  const room=view.plan,stairs=shopStairRoute(room,view.entry?.stairs,start);
+  if(stairs)return stairs;
+  const throughDoor=walkIn && Math.abs(start.a*.5/(.5-start.b))<DOOR/2-.25;
+  const out={a:0,b:Math.min(-1,start.b)};
+  const straight=throughDoor?[]:[out];
+  const street=view.streetObjects;
+  if(!street)return straight;
+  const radius=pedestrianRadius(person);
+  const clear=(path,detour=false)=>{
+    let x=person.x,z=person.z;
+    for(const point of path){
+      const [u,v]=roomPoint(room,point.a,point.b);
+      const steps=Math.ceil(Math.hypot(u-x,v-z)/.16);
+      for(let i=1;i<=steps;i++){
+        const px=x+(u-x)*i/steps,pz=z+(v-z)*i/steps;
+        if(street.contact(px,pz,radius,person.y,null))return false;
+        if(detour && point.b<0 && view.clearApproach && (i===steps || i%3===0) &&
+            !view.clearApproach(px,pz))return false;
+      }
+      x=u;z=v;
+    }
+    return true;
+  };
+  const door={a:0,b:throughDoor?.5:0};
+  if(clear([...straight,door]))return straight;
+  // Move out to the walking lane before crossing the row. Hold the
+  // same position along the façade, even on a skewed shop floor.
+  const skew=room.skew||0;
+  for(let b=Math.min(start.b-.25,-1.95);b>=-3.25;b-=.32){
+    const path=[{a:start.a+(start.b-b)*skew,b},{a:-skew*b,b}];
+    if(clear([...path,{a:0,b:0}],true))return path;
+  }
+  return null;
 }

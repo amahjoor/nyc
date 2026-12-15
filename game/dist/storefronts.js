@@ -230,7 +230,7 @@ export function createStorefronts({ createCanvas = () => document.createElement(
     plan=entry.plan;
     const group = buildRoom(plan, 0, { streetView: true, furnishings:workshop.take(plan) }), floor = entry.floor;
     group.position.y = floor; scene.add(group);
-    view = { plan, front, group, floor, entry, groundAt, door: group.userData.door, actors: [], occupied: new Set() };
+    view = { plan, front, group, floor, entry, groundAt, clearApproach, streetObjects:physics, door: group.userData.door, actors: [], occupied: new Set() };
     const broken = brokenGlass.get(plan.place.id);
     if (broken) group.userData.setBrokenGlass(broken);
     partition(view);

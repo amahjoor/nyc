@@ -12,7 +12,7 @@ import { walkingCompany } from './walking-pairs.js';
 import { temperament } from './street-threat.js';
 import { clearTravel, hasStandingRoom } from './pedestrian-motion.js';
 import { startFacilityVisit, serviceMode, stepServiceJobs } from './facility-visits.js';
-import { shopStairRoute } from './shop-entrance.js';
+import { customerApproach } from './shop-entrance.js';
 import { seatApproach, seatApproachEnd } from './seating.js';
 import { menuFor } from './menu.js';
 import { servingFor,portionKey } from './food-catalog.js';
@@ -514,13 +514,14 @@ export function inviteCustomer(view, people, time, sale, playerSeat = () => null
       if (!goal) return;
       view.route={staff:room.staff[0],path:[goal]};
     }
+    const viaDoor=customerApproach(view,person,start,mode);
+    if(!viaDoor)continue;
     if (mode) {
-      startFacilityVisit(view,person,start,sale,playerSeat,interruptService);
+      startFacilityVisit(view,person,start,sale,playerSeat,interruptService,viaDoor);
       view.nextVisit=time+2.2+view.random()*1.8;
       return;
     }
-    const out = { a: 0, b: Math.min(-1, start.b) };
-    const path = [start, ...(shopStairRoute(room,view.entry?.stairs,start)??[out])];
+    const path = [start, ...viaDoor];
     const gate=path.length;
     const only=!view.menu.length || !view.route || !trip && view.displays?.length>0 && view.visitNumber>0 && view.random()<.255;
     const browse=browseStops(view,{a:0,b:.5},only);

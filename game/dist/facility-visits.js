@@ -4,9 +4,8 @@ import {phoneBreak,pocketPhone} from './seated-phone.js';
 // employees, seats, display cases and equipment until the relevant task ends.
 import {chooseSample,handleSample,returnSample,parcelStation,atParcelStation} from './gift-visit.js';
 import { foodId,pantryItem,heldFood,diningTable,beverage } from './shopping.js';
-import { DOOR, roomPoint, roomLocal, roomUnderFire } from './room.js';
+import { roomPoint, roomLocal, roomUnderFire } from './room.js';
 import { floorAt, facePoint, followRoute, peopleInRoom, roomSeatStep, shopAisle, serviceAisle, walkingPose, roomPose } from './room-walk.js';
-import { shopStairRoute } from './shop-entrance.js';
 import { clearTravel, hasStandingRoom, pedestrianRadius } from './pedestrian-motion.js';
 import { servingFor,portionKey,isPastry,takeawayServing } from './food-catalog.js';
 import { prepareCheck } from './check-model.js';
@@ -920,15 +919,13 @@ function* sitAtBar(v){
 }
 
 function* itinerary(v) {
-  const out={a:0,b:Math.min(-1,v.start.b)};
   if(v.mode==='restaurant' && v.view.hasDiningSeat){
     while(!freeSeat(v)){
       if(!v.view.claims.size && !v.playerSeat?.())break;
       yield pause(v.person,'waiting for table',.5,null,'idle');
     }
   }
-  const doorwayX=v.start.a*entrance.b/(entrance.b-v.start.b);
-  const viaDoor=shopStairRoute(v.room,v.view.entry?.stairs,v.start) ?? (Math.abs(doorwayX)<DOOR/2-.25 ? [] : [out]);
+  const viaDoor=v.viaDoor;
   yield walking(v.person,entrance,'entering',[...viaDoor,entrance]);
   if(v.mode==='bar' && v.number%3!==1 && beverage(v.item) && servingFor(v.item,true) && freeSeat(v))yield* sitAtBar(v);
   else if(v.mode==='bar'){
@@ -956,7 +953,7 @@ function* itinerary(v) {
     pay(v);done(v);
   }
   yield walking(v.person,entrance,'leaving');
-  yield walking(v.person,v.start,'back to sidewalk',[...viaDoor.reverse(),v.start]);
+  yield walking(v.person,v.start,'back to sidewalk',[...viaDoor].reverse().concat(v.start));
   leaveQueue(v);
 }
 
@@ -1040,9 +1037,9 @@ function bail(v) {
   if(v.request){v.request.requests=v.request.requests.filter(req=>req!==v);v.request=null;}
   leaveQueue(v);
   v.script=(function*(){
-    const at=floorAt(v.view,person),stairs=v.view.entry?.stairs;
+    const at=floorAt(v.view,person);
     if(at.b>0)yield walking(person,entrance,'leaving');
-    const via=shopStairRoute(v.room,stairs,v.start)?.reverse() ?? (at.b>0?[{a:0,b:Math.min(-1,v.start.b)}]:[]);
+    const via=at.b>0 || v.view.entry?.stairs?[...v.viaDoor].reverse():[];
     yield walking(person,v.start,'back to sidewalk',[...via,v.start]);
   })();
 }
@@ -1268,8 +1265,8 @@ export function stepServiceJobs(view,time) {
   }
   view.cleanups=view.cleanups.filter(job=>!job.finished);
 }
-export function startFacilityVisit(view,person,start,sale,playerSeat,interrupt) {
-  const v={person,start,view,room:view.plan,mode:serviceMode(view.plan),playerSeat,sale,phase:'entering',wait:0,path:[start],at:0,number:view.visitNumber++};
+export function startFacilityVisit(view,person,start,sale,playerSeat,interrupt,viaDoor) {
+  const v={person,start,viaDoor,view,room:view.plan,mode:serviceMode(view.plan),playerSeat,sale,phase:'entering',wait:0,path:[start],at:0,number:view.visitNumber++};
   v.item=view.menu[Math.floor(view.random()*view.menu.length)];
   if(v.mode==='cafe' || v.mode==='bar'){
     const drinks=view.menu.filter(beverage);

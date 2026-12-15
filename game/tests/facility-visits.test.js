@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { planRoom,buildRoom } from '../dist/interiors.js';
 import { populateShop,inviteCustomer } from '../dist/shop-life.js';
 import { ShopDoor,roomLocal } from '../dist/room.js';
+import {StreetObjects} from '../dist/street-objects.js';
 import { pedestrianRadius } from '../dist/pedestrian-motion.js';
 import { KIND,facilityIndex,unpackPlace } from '../dist/places.js';
 import { fittingStock, fittedLook, purchaseStock } from '../dist/shop-stock.js';
@@ -10,6 +11,33 @@ import { servingFor,portionBase } from '../dist/food-catalog.js';
 import { plateStyle } from '../dist/menu.js';
 
 const fixture=(kind,width,name=kind)=>planRoom({place:{id:name,kind,name,x:0,z:0},x:0,z:0,width,tx:1,tz:0,nx:0,nz:1},(x,z)=>z<0 && z>-(width===4?6:12));
+
+test('customers take the open side of a sidewalk planter on the way in and out',()=>{
+  for(const kind of ['coffee','gifts']){
+    const plan=fixture(kind,8),group=buildRoom(plan),streetObjects=new StreetObjects();
+    try{
+      streetObjects.replace('patio',[{id:1,kind:'patio-planter',x:-1.84,y:2,z:1.066,
+        tx:0,tz:1,half:.391,radius:.197,height:.6}]);
+      const view={plan,group,streetObjects,floor:2,door:new ShopDoor(),actors:[],occupied:new Set()};
+      populateShop(view);
+      const p={state:'walk',run:{},age:5,look:{pace:1.55},x:-3,z:1.48,y:2,phase:0};
+      let paid=0,entered=false,around=0;
+      for(let i=0;i<1000;i++){
+        const time=20+i/20;
+        view.door.step(.05);
+        inviteCustomer(view,entered?[]:[p],time,()=>paid++);
+        if(!p.visit)break;
+        p.visit.step(p,.05,time);
+        assert.ok(!streetObjects.contact(p.x,p.z,pedestrianRadius(p),p.y,null,time));
+        if(p.z<0)entered=true;
+        if(Math.abs(p.x+1.84)<.12 && p.z>1.97)around|=entered?2:1;
+      }
+      assert.equal(around,3);
+      assert.equal(paid,1);
+      assert.ok(!p.visit && Math.hypot(p.x+3,p.z-1.48)<.04);
+    }finally{group.userData.dispose();}
+  }
+});
 
 function visits(kind,width=7,name=kind) {
   const plan=fixture(kind,width,name),group=buildRoom(plan);
