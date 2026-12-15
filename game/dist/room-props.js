@@ -1,3 +1,4 @@
+import {tattooStudio} from './tattoo-studio.js';
 import {beautyShop} from './beauty-shop.js';
 import {cycleShop} from './cycle-shop.js';
 import { keepsakeShop } from './keepsake-shop.js';
@@ -523,6 +524,7 @@ const OWN = {
   gifts:keepsakeShop,
   florist,
   bikes:cycleShop,
+  tattoo:tattooStudio,
   // Pets: tanks along one wall, sacks of feed in aisles, the counter with the till.
   pets(r) {
     r.floor = '#a8a294'; r.wall = '#eceade';
@@ -554,7 +556,7 @@ const OWN = {
 };
 
 /** Kinds of place that get a manner of room of their own here, in place of the one interiors.js shares among several. */
-export const OWN_STYLE_OF = { gifts:'gifts',art:'gifts',stationery:'gifts', jewelry: 'jewelry', optician: 'optician', pawn: 'pawn', shoes: 'shoes', books: 'books', florist: 'florist', bikes: 'bikes', pets: 'pets', hardware: 'hardware', pharmacy: 'pharmacy',
+export const OWN_STYLE_OF = { gifts:'gifts',art:'gifts',stationery:'gifts', jewelry: 'jewelry', optician: 'optician', pawn: 'pawn', shoes: 'shoes', books: 'books', florist: 'florist', bikes: 'bikes', tattoo:'tattoo', pets: 'pets', hardware: 'hardware', pharmacy: 'pharmacy',
   electronics: 'electronics', music: 'music', butcher: 'butcher', fishmarket: 'fishmarket', cosmetics: 'cosmetics', smoke: 'smoke', dispensary: 'smoke',
   repair: 'workshop', bodyshop: 'workshop', copyshop: 'copyshop', tailor: 'tailor', gym: 'gym', laundromat: 'laundromat', postoffice: 'postoffice' };
 export const OWN_STYLES = Object.keys(OWN), DRESSED_STYLES = Object.keys(DRESS);

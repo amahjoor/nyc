@@ -6,13 +6,14 @@ import {shopAisle} from '../dist/room-walk.js';
 import {counterPath} from '../dist/shop-life.js';
 import {blocksShopEntry,CEILING} from '../dist/room.js';
 
-function shop(kind,x,width=7,depth=12,skew=0,side=1,glass=0){
+// Input depth is the measured lot. planRoom leaves .4 m behind the back wall.
+function shop(kind,x,width=7,depth=13,skew=0,side=1,glass=0){
   const place={kind,name:'place '+kind,x,z:0,id:'shop-'+x};
   const returns=glass?[{side:glass,length:3.206}]:[];
   return planRoom({place,x:0,z:0,tx:side,tz:0,nx:0,nz:1,skew,width,returns},(_,z)=>z>=-depth);
 }
 
-const trades=['bikes','cosmetics','postoffice','copyshop'];
+const trades=['bikes','cosmetics','postoffice','copyshop','tattoo'];
 
 for(const kind of trades)test(kind+' shops keep an accessible register and clear staff routes across narrow, angled and corner rooms',()=>{
   const arrangements=new Set();
@@ -131,12 +132,31 @@ test('a print studio and shipping store on the same lot keep different prioritie
 });
 
 test('shallow branches keep the first machine beside the desk, even at a corner',()=>{
-  for(const [w,d] of [[4,4],[7,4.6],[9,5]])for(const [kind,shape] of [['copyshop','copier'],['postoffice','parcelDrop']]){
+  for(const [w,d] of [[4,4],[7,4],[7,5],[9,5]])for(const [kind,shape] of [['copyshop','copier'],['postoffice','parcelDrop']]){
     for(const x of [1,2,5,8]){
       const r=shop(kind,x,w,d,-.27,-1,-1);
+      assert.equal(r.depth,d-.4);
       assert.ok(r.things.some(t=>t.shape===shape));
       assert.ok(counterPath(r));
       if(w===7 && kind==='copyshop')assert.ok(r.things.filter(t=>t.solid).length>=4);
     }
   }
+});
+
+test('ink studios fit reclining workstations to both wall windings and keep the consultation seats separate',()=>{
+  const looks=new Set();
+  for(const x of [0,2,7])for(const winding of [-1,1]){
+    const r=shop('tattoo',x,7,12,0,winding,-1);
+    looks.add(r.finish.tattoo);
+    assert.equal(r.style,'tattoo');
+    assert.ok(!r.staff.some(s=>s.role==='barber'));
+    assert.ok(r.things.some(t=>t.shape==='inkStation'));
+    assert.ok(r.seats.length && r.seats.every(t=>t.fixture.shape==='bench'));
+    const prints=r.things.filter(t=>t.shape==='flashFrame');
+    assert.ok(prints.length>=7);
+    for(const t of prints)assert.ok(t.a>0 || t.b-t.d*.5>3.206);
+    meshBudget(r,21200);
+  }
+  assert.deepEqual(looks,new Set(['flash','line','blackwork']));
+  assert.ok(shop('tattoo',2,7,5).things.some(t=>t.shape==='inkStation'));
 });

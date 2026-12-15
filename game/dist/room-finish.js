@@ -1,3 +1,4 @@
+import {flashWall} from './flash-wall.js';
 import {keepsakeFloor,keepsakeWall,giftShadow} from './keepsake-walls.js';
 import {footwearWall,footwearFloor} from './footwear-walls.js';
 import {bookshopWall,bookshopFloor} from './bookshop-walls.js';
@@ -152,6 +153,14 @@ function paintFloor(ctx, room, right, random) {
   for (const thing of room.things) {
     if (!thing.solid || thing.y > .5) continue;
     const x = width / 2 + right * thing.a, {w,d,b,shape}=thing;
+    if(shape==='inkStation'){
+      const along=thing.more.hand*right;
+      shadow(x+along*.257,b,.614,1.74,.334,.363);
+      shadow(x+along*.257,b,.441,.441,.152,.72);
+      shadow(x-along*.488,b+.102,.418,.522,.232,.527);
+      shadow(x-along*.399,b-.74,.419,.382,.157,.398);
+      continue;
+    }
     if(shape==='bike'){
       const raised=thing.more.mount!=='plinth';
       shadow(x,b,w*.86,d*.86,raised?.41:.209,raised?.14:.47);
@@ -372,6 +381,7 @@ function paintWall(ctx, room) {
 // The side walls carry the wayfinding seen at eye level. At a corner the
 // painted wall starts after the last pane of the shop window.
 function paintSide(ctx, room, side, span) {
+  if(room.finish?.tattoo)return flashWall(ctx,room,span,side);
   if(room.finish?.footwear)return footwearWall(ctx,room,span,inscription,side);
   if(room.finish?.gift)return keepsakeWall(ctx,room,span,inscription,side);
   if(room.finish?.bookshop)return bookshopWall(ctx,room,span,inscription,side);

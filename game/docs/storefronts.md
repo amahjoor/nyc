@@ -2,9 +2,9 @@
 
 Run `node scripts/storefront-survey.mjs` from `game/` to refresh this table or append `--check` to verify it. The inputs are the bundled places 2026-11-17 and shops 2026-11-17 indexes and their cells.
 
-The game loads 87,140 place records across 105 trades. 81,937 in 96 trades can request an interior from 51 base styles. The game still needs enough wall and floor space at the door. These counts include public buildings and multiple records in one building. They do not describe every business currently open in New York.
+The game loads 87,140 place records across 105 trades. 81,937 in 96 trades can request an interior from 52 base styles. The game still needs enough wall and floor space at the door. These counts include public buildings and multiple records in one building. They do not describe every business currently open in New York.
 
-For each eligible trade the survey plans up to 32 real addresses at even intervals in the source files. Each sits in the same 7 × 12 m rectangular shell. 85 trades produced multiple arrangements. 11 produced one.
+For each eligible trade the survey plans up to 32 real addresses at even intervals in the source files. Each sits in the same 7 × 12 m rectangular shell. 86 trades produced multiple arrangements. 10 produced one.
 
 - **Source** counts records as imported. **Game** ranks them after the game resolves trades from business names.
 - **Plans** counts arrangements of solid fixtures, including seating direction and size. Positions and dimensions are rounded to 25 cm. Identical objects can trade places without affecting the count.
@@ -98,7 +98,7 @@ For each eligible trade the survey plans up to 32 real addresses at even interva
 | 83 | cosmetics | 158 | 158 | cosmetics | 32 | 19 | 10 |
 | 84 | gas | 153 | 153 | – | – | – | – |
 | 85 | bbq | 146 | 146 | takeout | 32 | 9 | 8 |
-| 86 | tattoo | 142 | 142 | barber | 32 | 1 | 1 |
+| 86 | tattoo | 142 | 142 | tattoo | 32 | 6 | 3 |
 | 87 | college | 131 | 127 | lobby | 32 | 8 | 4 |
 | 88 | museum | 122 | 122 | lobby | 32 | 4 | 4 |
 | 89 | steakhouse | 104 | 105 | fine | 32 | 28 | 9 |

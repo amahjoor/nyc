@@ -57,7 +57,7 @@ export const STYLE_OF = {
   secondhand: 'cases', pawn: 'cases', jewelry: 'cases', optician: 'cases', pharmacy: 'aisles', variety: 'aisles', hardware: 'aisles', pets: 'aisles', stationery: 'aisles', toys: 'aisles', housewares: 'aisles',
   bank: 'bank', cleaners: 'cleaners', phones: 'tech', electronics: 'tech',
   clinic: 'waiting', dentist: 'waiting', vet: 'waiting', massage: 'waiting', travel: 'waiting',
-  salon: 'salon', nails: 'nails', barber: 'barber', tattoo: 'barber',
+  salon: 'salon', nails: 'nails', barber: 'barber',
   hotel: 'hotel', cinema: 'cinema', theatre: 'cinema',
 };
 // Trades with fittings of their own (room-props.js): a jeweller is not a pawnbroker, nor a butcher a supermarket.
@@ -141,19 +141,6 @@ const STYLES = {
     r.seat(-r.half + .4, 1.7, 1, 0, 0, '#b65a7a', .55, 1.4);
   },
   nails:planNails,
-  // A barber's: three or four chairs facing one long mirror, a bench to wait on, the pole's colours on the wall.
-  barber(r) {
-    r.wall = '#e8e4da'; r.floor = '#2f3236';
-    r.panel(-1, 2.6, Math.max(2, r.depth - 4), 1.2, 1.0, '#bcd3da'); r.add(-r.half + .25, r.depth / 2 + .6, .4, Math.max(2, r.depth - 4), .05, WOOD, .9, false);
-    for (let b = Math.min(3.2,r.depth-1.1); b < r.depth - .72; b += 1.9) { r.seat(-r.half + 1.3, b, -1, 0, .1, '#7a1f1f', .65, .65, .55); r.add(-r.half + 1.62, b, .12, .6, .6, '#7a1f1f', .55, false); r.add(-r.half + 1.3, b, .2, .2, .12, STEEL, 0, false); }
-    r.staff(-r.half + 1.9, 3.2 + .9, -1, 0);
-    r.people.at(-1).role='barber';
-    for (let b = 2.2; b < r.depth - 1.2; b += .7) r.seat(r.half - .4, b, -1, 0, 0, '#23272b', .55, .62);
-    const desk=r.half-.72;
-    r.add(desk, 1.62, Math.min(1.2,r.half-1.15), .5, 1.0, BLACK); r.staff(desk,.94,0,1);
-    for (let i = 0; i < 3; i++) r.add(-.9 + i * .9, r.depth - .04, .5, .05, 1.3, ['#b01515', '#f4f1e6', '#1a3fa0'][i], 1.1, false);
-  },
-
   hotel:hotelLobby,
   // A cinema or theatre lobby: the box office, the counter with the popcorn, posters, the doors to the house.
   cinema(r) {
