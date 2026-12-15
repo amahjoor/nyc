@@ -1,6 +1,4 @@
 import {CAR_ROWS,PLATFORM_ROWS} from './subway-seating.js';
-import {localPoint,worldPoint} from './subway-space.js';
-import {stepSeating} from './seating.js';
 
 // Choose a free place in the same bay as the player. The first and
 // last rails bound the approach as well as the cushion. Looking across
@@ -22,33 +20,4 @@ export function boardingSeat(j,heading,clear){
     }
   }
   return nearest;
-}
-
-export function sitOnSubway(sim,j,frame,anchor){
-  const {player}=sim;
-  const step={x:anchor.x+.394*Math.sin(anchor.heading),z:anchor.z};
-  const stand=worldPoint(frame,step.x,0,step.z);
-  stand.distance=Math.hypot(j.x-step.x,j.z-step.z);
-  return sim.sit({...anchor,...worldPoint(frame,anchor.x,0,anchor.z),heading:frame.angle+anchor.heading,
-    path:{length:stand.distance,points:[stand]},
-    subway:{anchor,step,from:{x:j.x,z:j.z,angle:player.angle-frame.angle}}});
-}
-
-// Move the entire reversible seating path with the support before
-// advancing the bend at the knees. The old standing position on the
-// pavement must never pull a passenger back to the previous station.
-export function rideSeated(j,frame,player,seat,dt){
-  const {anchor,step,from}=seat.subway;
-  const start=worldPoint(frame,from.x,0,from.z);
-  seat.fromX=start.x;seat.fromY=start.y;seat.fromZ=start.z;
-  seat.fromAngle=from.angle+frame.angle;
-  seat.heading=anchor.heading+frame.angle;
-  Object.assign(seat,worldPoint(frame,anchor.x,0,anchor.z));
-  Object.assign(seat.path.points[0],worldPoint(frame,step.x,0,step.z));
-  // Compute footstep speed only from the distance travelled down the
-  // aisle, even when the train is changing its speed or heading.
-  Object.assign(player,worldPoint(frame,j.x,0,j.z));
-  stepSeating(player,seat,dt);
-  const p=localPoint(frame,player);
-  j.x=p.x;j.z=p.z;
 }

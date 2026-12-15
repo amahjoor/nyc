@@ -1,7 +1,8 @@
 import { payFor, paymentMethod } from './money.js';
 import { FARE, GATE_Z, PLATFORM_EDGE, TRACK_FLOOR, platformTrainOffset, trackStrike, clockTime, createSubwayJourney, fareStation } from './subway-service.js';
 import { JOIN, HALL, LIFT_TRAVEL, localFloor, localPoint, worldPoint, stationFrame, platformAt, streetPassage, passage, cabinCamera, trainLeg, turnBetween, clamp } from './subway-space.js';
-import { boardingSeat, sitOnSubway, rideSeated } from './subway-sitting.js';
+import { boardingSeat } from './subway-sitting.js';
+import { takeTransitSeat, rideSeated } from './transit-seat.js';
 import { createSubwayRiders } from './subway-riders.js';
 
 export function createSubwayVisit(table,entrance,now,{$,interaction,sim,pay,exit,chime,view,resolveExit,heightAt=()=>entrance.y,stairSurface,turnCamera}) {
@@ -77,7 +78,7 @@ export function createSubwayVisit(table,entrance,now,{$,interaction,sim,pay,exit
     if(transfer?.walking)return;
     if(sim.seat?.subway){sim.stand();return;}
     const seat=seatHere();
-    if(seat){sitOnSubway(sim,j,j.aboard?carFrame:platformFrame,seat);return;}
+    if(seat){takeTransitSeat(sim,j,j.aboard?carFrame:platformFrame,seat,'subway');return;}
     if(transfer && j.z>=2){chooseTrain();return;}
     switch(j.action){
       case 'gate':
