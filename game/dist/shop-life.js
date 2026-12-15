@@ -8,6 +8,7 @@ import { crossesFixture, DOOR, roomLocal, roomPoint, roomUnderFire, walkRoom } f
 import { stepImpulse } from './character-physics.js';
 import { pathsFromDoor, peopleInRoom, roomSeatStep, roomWalkStep, shopAisle, yieldShopDoor, shareDoorway } from './room-walk.js';
 import { walkingCompany } from './walking-pairs.js';
+import { temperament } from './street-threat.js';
 import { clearTravel, hasStandingRoom } from './pedestrian-motion.js';
 import { startFacilityVisit, serviceMode, stepServiceJobs } from './facility-visits.js';
 import { shopStairRoute } from './shop-entrance.js';
@@ -350,7 +351,10 @@ function advanceEscape(view, actor, dt, player) {
   // stay down where they are, and go as soon as the way out is clear.
   if (player?.armed && player.mode === 'walk' && Math.abs(player.y-view.floor) < 1.6 && !actor.seat?.leaving && !escape.dismount) {
     const gun = roomLocal(room,player.x,player.z), at = roomLocal(room,actor.x,actor.z);
-    if (Math.hypot(gun.a,gun.b) < 2.1 && at.b > .2 && Math.hypot(at.a,at.b) > 1.4 && Math.hypot(at.a-gun.a,at.b-gun.b) > 1.1) {
+    // Nor does everybody make a dash past it. With whoever holds it further into the room but still between them and
+    // the door, the timid get down where they are and stay down, while the rest go round and out.
+    const past = gun.b > .2 && gun.b < at.b-.5 && temperament(actor).nerve < .34;
+    if ((Math.hypot(gun.a,gun.b) < 2.1 || past) && at.b > .2 && Math.hypot(at.a,at.b) > 1.4 && Math.hypot(at.a-gun.a,at.b-gun.b) > 1.1) {
       if (!actor.sitting) actor.clip = 'cower';
       actor.stride = 0; escape.speed = 0; escape.path = null; escape.retry = .25; escape.pinned = true;
       return false;

@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {temperament} from '../dist/street-threat.js';
 import assert from 'node:assert/strict';
 import { buildRoom, planRoom } from '../dist/interiors.js';
 import { beginRegisterTake, registerAction, updateClerk } from '../dist/register.js';
@@ -324,6 +325,34 @@ test('nobody runs at a gun in the doorway: they stay down inside until the way o
     view.gunfireAt=sim.elapsed;
     for(let i=0;i<400 && inside.some(actor=>!actor.gone);i++)tick(.05);
     assert.ok(inside.every(actor=>actor.gone) && inside.every(actor=>f.escaped.includes(actor)),'everybody is out');
+  } finally {view.group.userData.dispose();}
+});
+
+test('with the gun in the room between them and the door, the timid get down and stay down and the rest get out', () => {
+  const f=fixture('coffee'), {sim,view,stand,tick}=f, plan=view.plan;
+  try {
+    const depth=actor=>roomLocal(plan,actor.x,actor.z).b;
+    const inside=view.actors.filter(actor=>!actor.gone && actor!==view.clerk && depth(actor)>3.2).sort((a,b)=>depth(b)-depth(a));
+    assert.ok(inside.length>=2);
+    // Who somebody is goes with them: one of these two is among the most timid, and the other is not.
+    const idWhere=want=>{for(let i=0;i<4000;i++){if(want(temperament({resident:{id:70000+i},look:{}}).nerve))return 70000+i;}};
+    const [timid,steady]=inside;
+    timid.resident={id:idWhere(nerve=>nerve<.2)};steady.resident={id:idWhere(nerve=>nerve>.45)};
+    assert.ok(temperament(timid).nerve<.34 && temperament(steady).nerve>.34);
+    // The gunman has come a little way in and fired: nearer the door than either of them, and not standing in it.
+    stand(0,2.6);
+    sim.player.armed=true;
+    view.gunfireAt=sim.elapsed;
+    const at=[timid.x,timid.z];
+    for(let i=0;i<240 && !steady.gone;i++)tick(.05);
+    assert.ok(steady.gone && f.escaped.includes(steady),'the steady one went round and out');
+    assert.ok(!timid.gone && timid.escape?.pinned,'the timid one is still in there');
+    assert.ok(Math.hypot(timid.x-at[0],timid.z-at[1])<1.6);
+    if(!timid.sitting)assert.equal(timid.clip,'cower');
+    // The gun goes to the back of the room, past them: the door is behind them now, and they take it.
+    stand(plan.width/2-.6,Math.min(plan.depth-.5,depth(timid)+1.5));
+    for(let i=0;i<400 && !timid.gone;i++)tick(.05);
+    assert.ok(timid.gone && f.escaped.includes(timid));
   } finally {view.group.userData.dispose();}
 });
 
