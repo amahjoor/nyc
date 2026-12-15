@@ -36,7 +36,9 @@ export function makeServing(key){
   if(isBite(key))return biteGeometry(key);
   const base=portionBase(key),level=portionLevel(key),dish=dishOf(base);
   const takeaway=base.startsWith('plate-togo-');
-  const bench=kitchen(dish?'plate-'+dish:base,level>0?2:0,level/2);
+  // A cup leaving its saucer keeps the very same ice and cocoa.
+  const seed=dish?'plate-'+dish:base.replace(/^drink-hand-/,'drink-');
+  const bench=kitchen(seed,level>0?2:0,level/2);
   if(dish){
     if(!dishes[dish])throw Error('Missing dish geometry: '+dish);
     bench.takeaway=takeaway;

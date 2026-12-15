@@ -285,3 +285,35 @@ test('hot drinks share steam above the actual rim, leaving no wisp on a saucer o
     }finally{batch.dispose();}
   }
 });
+
+test('lifting a cup leaves the saucer and keeps the same contents in the same place',()=>{
+  for(const key of ['cappuccino','espresso','tea','hk-milk-tea','iced-coffee','latte']){
+    for(const fill of ['','@1','@0']){
+      const table=servingGeometry('drink-'+key+fill);
+      const hand=servingGeometry('drink-hand-'+key+fill);
+      const rest=table.userData.resting??0;
+      const a=table.attributes.position.array.subarray(3*rest),b=hand.attributes.position.array;
+      assert.equal(a.length,b.length);
+      for(let i=0;i<b.length;i++){
+        const lift=rest && i%3===1?.003:0;
+        assert.ok(Math.abs(a[i]-b[i]-lift)<1e-6,key+fill);
+      }
+    }
+  }
+});
+
+test('cocoa rests on the foam and thins out with each sip',()=>{
+  let count=Infinity;
+  for(const amount of [1,.5,.25,0]){
+    const k=kitchen('drink-cappuccino',amount?2:0,amount);
+    drink(k,'cappuccino');
+    const flecks=k.parts.filter(p=>p.count===6);
+    assert.ok(flecks.length<count);
+    count=flecks.length;
+    for(const f of flecks){
+      const h=f.top-k.top(f.cx,f.cz);
+      assert.ok(h>0 && h<.041);
+    }
+  }
+  assert.equal(count,0);
+});
