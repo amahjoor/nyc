@@ -1,3 +1,4 @@
+import {smallRetailer} from './stockroom.js';
 import {hotelLobby} from './hotel-lobby.js';
 import {shopCat} from './shop-cat.js';
 import {platePosition} from './dining-place.js';
@@ -102,13 +103,7 @@ const STYLES = {
     for (let b = 3.4; b < r.depth - 3; b += 2.2) { r.add(0, b, Math.min(2.2, r.width - 3.4), 1.0, .8, WOOD); r.add(0, b, Math.min(2.0, r.width - 3.6), .8, .16, GOODS[(r.seed + Math.round(b)) % GOODS.length], .8, false); }
     r.add(0, r.depth - 1.5, Math.min(3, r.width - 2), .7, 1.0, WOOD); r.staff(0, r.depth - .8, 0, -1);
   },
-  // A chemist's, a discount store, a hardware shop: rows of shelves, and a counter across the back with what is kept behind it.
-  aisles(r) {
-    r.floor = '#c6c2b6'; r.wall = '#eceade';
-    r.add(-r.half + 1.2, 1.9, 2.0, .7, 1.0, WHITE); r.staff(-r.half + 1.2, 1.15, 0, 1);
-    r.aisles(-r.half + 1.0, r.half - .7, 3.6, r.depth - 2.8, 1.8);
-    r.add(0, r.depth - 1.5, r.width - 1.4, .7, 1.15, WHITE); r.add(0, r.depth - .3, r.width - .4, .5, 2.2, '#dfe5e8'); r.panel(0, 0, r.width - 1.6, .45, 2.4, '#b0303a', .56); r.staff(0, r.depth - .9, 0, -1);
-  },
+  aisles:smallRetailer,
   // Take-out: the counter straight ahead under a lit menu, the kitchen behind it, a fridge of drinks, a few seats.
   takeout(r) {
     r.floor = '#b5aa94'; r.wall = '#efe6cf'; r.light = { color: 0xfff6e0, power: 75 };

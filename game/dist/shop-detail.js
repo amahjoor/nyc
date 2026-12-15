@@ -1,3 +1,5 @@
+import {stockFixture} from './stock-display.js';
+import {displayMotion} from './display-motion.js';
 import {inkFixture} from './tattoo-display.js';
 import {mailFixture,postalHall} from './mail-display.js';
 import {beautyFixture} from './beauty-display.js';
@@ -333,7 +335,7 @@ export function shopDetails(room,y) {
   const salon=Boolean(room.finish?.portrait);
   if(salon)salonFitOut(model,room);
   if(room.style==='clothes'||salon||room.light?.track)displayLighting(model,room);
-  if(room.light?.strip && room.finish?.cycle){
+  if(room.light?.strip && (room.finish?.cycle || room.finish?.department)){
     for(const side of [-1,1])model.box(side*room.width*.26,room.depth*.5,.082,room.depth-.9,.014,2.929,room.light.strip,7);
   }
   const house=room.finish?.house;
@@ -349,6 +351,7 @@ export function shopDetails(room,y) {
     // original plan remains the source of truth for interactions.
     draw(t) {
       if(fitted.has(t))return false;
+      if(room.finish?.department && stockFixture(model,t,room,turns))return true;
       if(room.finish?.tattoo && inkFixture(model,t,room))return true;
       if(room.finish?.mail && mailFixture(model,t,room))return true;
       if(room.finish?.beauty && beautyFixture(model,t,room,crystal))return true;
@@ -443,7 +446,11 @@ export function fitDetails(detail,stock,room,y,mask){
   if(shoes?.length)detail.caseReady=fillShoes(furniture,room,y,shoes,mask);
   if(caseSlots.length)detail.caseReady=fillCase(furniture,room,y,caseSlots,mask);
   if(servings.length)detail.bySlice=caseOrders(room,y,servings,furniture);
-  if(turns.length)detail.spin=room.finish?.care?laundryMotion(room,y,turns,furniture):turnFixtures(room,turns,furniture);
+  if(turns.length){
+    if(room.finish?.department)detail.spin=displayMotion(room,turns,furniture);
+    else if(room.finish?.care)detail.spin=laundryMotion(room,y,turns,furniture);
+    else detail.spin=turnFixtures(room,turns,furniture);
+  }
   if(panes.length)detail.slide=coolerDoors(room,panes,furniture,glasses);
   return furniture;
 }

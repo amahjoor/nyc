@@ -1,3 +1,6 @@
+import {trainPose} from '../dist/display-motion.js';
+import {roomLocal} from '../dist/room.js';
+import {prepareFurnishings,unpackFurnishings} from '../dist/shop-prep.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {planRoom} from '../dist/interiors.js';
@@ -13,7 +16,7 @@ function shop(kind,x,width=7,depth=13,skew=0,side=1,glass=0){
   return planRoom({place,x:0,z:0,tx:side,tz:0,nx:0,nz:1,skew,width,returns},(_,z)=>z>=-depth);
 }
 
-const trades=['bikes','cosmetics','postoffice','copyshop','tattoo'];
+const trades=['variety','housewares','toys','bikes','cosmetics','postoffice','copyshop','tattoo'];
 
 for(const kind of trades)test(kind+' shops keep an accessible register and clear staff routes across narrow, angled and corner rooms',()=>{
   const arrangements=new Set();
@@ -159,4 +162,48 @@ test('ink studios fit reclining workstations to both wall windings and keep the 
   }
   assert.deepEqual(looks,new Set(['flash','line','blackwork']));
   assert.ok(shop('tattoo',2,7,5).things.some(t=>t.shape==='inkStation'));
+});
+
+test('a working model train follows its rails on both bends in reflected and skewed lots',()=>{
+  for(const tx of [-1,1])for(const skew of [-.52,0,.52]){
+    const room=shop('toys',tx===1?0:2,7,13,skew,tx);
+    const {result}=prepareFurnishings(structuredClone(room));
+    const {turns}=result.stock;
+    assert.equal(turns.length,4);
+    const detail=unpackFurnishings(room,result),mesh=detail.mesh(),position=mesh.geometry.attributes.position;
+    const before=position.array.slice(),origin=turns[0];
+    const period=(origin.run*2+Math.PI*2*origin.radius)/origin.speed;
+    for(let k=0;k<36;k++){
+      detail.spin(period/36);
+      assert.equal(position.updateRanges.length,1);
+      for(const t of turns){
+        const {x,z}=trainPose(t,t.offset+period*(k+1)/36*t.speed);
+        // Centroid of each chassis, independent of which way it faces.
+        let a=0,b=0;
+        for(let i=t.start;i<t.start+24;i+=3){
+          const p=roomLocal(room,position.array[i],position.array[i+2]);
+          a+=p.a*.125;b+=p.b*.125;
+        }
+        const [da,db]=t.face;
+        assert.ok(Math.hypot(a-t.a-db*x-da*z,b-t.b+da*x-db*z)<.00002);
+      }
+      if(k===11)assert.notDeepEqual(before.subarray(origin.start,origin.end),position.array.subarray(origin.start,origin.end));
+    }
+    assert.deepEqual(position.array.subarray(0,origin.start),before.subarray(0,origin.start));
+    assert.deepEqual(position.array.subarray(turns.at(-1).end),before.subarray(turns.at(-1).end));
+    for(let i=origin.start;i<turns.at(-1).end;i++)assert.ok(Math.abs(position.array[i]-before[i])<.00001);
+    mesh.geometry.dispose();mesh.material.dispose();
+  }
+});
+
+test('toy tables, kitchen displays and discount gondolas do not share the old striped blocks',()=>{
+  for(const [kind,shape] of [['toys','trainSet'],['housewares','tableSetting'],['variety','discountRack']]){
+    for(const x of [0,1,4]){
+      const r=shop(kind,x);
+      assert.ok(r.things.some(t=>t.shape===shape));
+      assert.ok(r.things.some(t=>t.shape==='stockBay'));
+      assert.ok(r.things.every(t=>t.shape));
+      meshBudget(r,39000);
+    }
+  }
 });

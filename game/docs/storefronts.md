@@ -4,7 +4,7 @@ Run `node scripts/storefront-survey.mjs` from `game/` to refresh this table or a
 
 The game loads 87,140 place records across 105 trades. 81,937 in 96 trades can request an interior from 52 base styles. The game still needs enough wall and floor space at the door. These counts include public buildings and multiple records in one building. They do not describe every business currently open in New York.
 
-For each eligible trade the survey plans up to 32 real addresses at even intervals in the source files. Each sits in the same 7 × 12 m rectangular shell. 86 trades produced multiple arrangements. 10 produced one.
+For each eligible trade the survey plans up to 32 real addresses at even intervals in the source files. Each sits in the same 7 × 12 m rectangular shell. 89 trades produced multiple arrangements. 7 produced one.
 
 - **Source** counts records as imported. **Game** ranks them after the game resolves trades from business names.
 - **Plans** counts arrangements of solid fixtures, including seating direction and size. Positions and dimensions are rounded to 25 cm. Identical objects can trade places without affecting the count.
@@ -69,7 +69,7 @@ For each eligible trade the survey plans up to 32 real addresses at even interva
 | 54 | gifts | 326 | 326 | gifts | 32 | 7 | 5 |
 | 55 | french | 317 | 317 | fine | 32 | 29 | 13 |
 | 56 | kosher | 303 | 331 | steamtable | 32 | 8 | 8 |
-| 57 | variety | 299 | 299 | aisles | 32 | 1 | 7 |
+| 57 | variety | 299 | 299 | aisles | 32 | 8 | 7 |
 | 58 | dispensary | 281 | 281 | smoke | 32 | 1 | 5 |
 | 59 | florist | 280 | 280 | florist | 32 | 24 | 4 |
 | 60 | furniture | 278 | 278 | store | 32 | 1 | 25 |
@@ -106,12 +106,12 @@ For each eligible trade the survey plans up to 32 real addresses at even interva
 | 91 | african | 101 | 101 | steamtable | 32 | 11 | 10 |
 | 92 | police | 96 | 96 | lobby | 32 | 8 | 3 |
 | 93 | ferry | 79 | 79 | – | – | – | – |
-| 94 | housewares | 78 | 78 | aisles | 32 | 1 | 8 |
+| 94 | housewares | 78 | 78 | aisles | 32 | 10 | 6 |
 | 95 | cinema | 71 | 71 | cinema | 32 | 1 | 2 |
 | 96 | music | 69 | 53 | music | 32 | 7 | 9 |
 | 97 | sports | 64 | 64 | clothes | 32 | 2 | 29 |
 | 98 | hospital | 62 | 62 | lobby | 32 | 4 | 4 |
-| 99 | toys | 61 | 61 | aisles | 32 | 1 | 8 |
+| 99 | toys | 61 | 61 | aisles | 32 | 9 | 6 |
 | 100 | tailor | 60 | 60 | tailor | 32 | 6 | 3 |
 | 101 | travel | 59 | 59 | waiting | 32 | 8 | 15 |
 | 102 | art | 56 | 56 | gifts | 32 | 6 | 3 |
