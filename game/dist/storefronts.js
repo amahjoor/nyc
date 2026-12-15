@@ -39,6 +39,22 @@ const WINDOW_RANGE = 48, MAX_ROOMS = 14;
 // Kinds of place with something of their own on the front, as the shader numbers them.
 const TRIM = { barber: 1, bar: 2, pub: 2, club: 2 };
 
+// A window may be a full shop depth from the door, around a corner.
+// Project onto the glazed stretch only, in the shop's unscaled wall frame.
+function windowDistanceSq(f,focus){
+  const x=focus.x-f.x,z=focus.z-f.z;
+  let best=x*x+z*z;
+  if(!f.returns?.length)return best;
+  const a=x*f.tx+z*f.tz,b=-x*f.nx-z*f.nz;
+  const half=Math.min(9,f.width)/2,s=f.skew||0;
+  for(const edge of f.returns){
+    const dx=a-edge.side*half;
+    const t=Math.max(0,Math.min(edge.length,(b+s*dx)/(1+s*s)));
+    best=Math.min(best,(dx-s*t)**2+(b-t)**2);
+  }
+  return best;
+}
+
 const linear = hex => { const n = parseInt(hex.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255].map(c => { const s = c / 255; return s <= .04045 ? s / 12.92 : ((s + .055) / 1.055) ** 2.4; }); };
 
 /**
@@ -273,7 +289,7 @@ export function createStorefronts({ createCanvas = () => document.createElement(
       const existing=rooms.get(id);
       const visiting = existing?.visitor?.visit || existing?.cleanups?.length || existing?.actors.some(actor=>actor.escape && !actor.gone) || (existing?.handoff && existing.clerk && !existing.clerk.gone);
       const occupied = active?.plan.place.id === id || closingDoor?.plan.place.id === id || (existing && policeUsing(existing));
-      const distance=Math.hypot(front.x-focus.x,front.z-focus.z);
+      const distance=Math.sqrt(windowDistanceSq(front,focus));
       if(!visiting && !occupied){
         if(!visible || distance>WINDOW_RANGE)continue;
         if(!isOpen(front.place.kind,hours) || isClosed(front.place)){
@@ -382,7 +398,7 @@ export function createStorefronts({ createCanvas = () => document.createElement(
       const moved = !at || Math.hypot(focus.x - at.x, focus.z - at.z) > 12;
       if (fronts !== source || moved) {
         source = fronts; at = { x: focus.x, z: focus.z };
-        shown = fronts.map(front => ({ front, distance: Math.hypot(front.x - focus.x, front.z - focus.z) })).filter(entry => entry.distance < MAP_SPAN / 2 - 8)
+        shown = fronts.map(front => ({ front, distance: Math.sqrt(windowDistanceSq(front,focus)) })).filter(entry => entry.distance < MAP_SPAN / 2 - 8)
           .sort((a, b) => a.distance - b.distance).slice(0, TABLE_ROWS - 1).map(entry => entry.front);
         // The map is laid on whole metres, so a texel is always the same square of ground.
         const originX = Math.round(focus.x) - MAP_SPAN / 2, originZ = Math.round(focus.z) - MAP_SPAN / 2;
@@ -455,7 +471,7 @@ export function createStorefronts({ createCanvas = () => document.createElement(
       // before the customer gets to the door. Keep it through departure.
       for(const view of rooms.values()){
         const range=view.detail?14:10;
-        const near=view===active || showWindows && (view.plan.x-focus.x)**2+(view.plan.z-focus.z)**2<range*range;
+        const near=view===active || showWindows && windowDistanceSq(view.plan,focus)<range*range;
         if(near!==Boolean(view.detail)){
           view.detail=near;
           view.group.userData.setSceneDetail(near);

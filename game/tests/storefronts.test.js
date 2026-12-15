@@ -75,6 +75,26 @@ test('fitted Mercer signs survive closing, shutters obstruct only closed shops a
   }
 });
 
+test('a person at the far end of a glazed return sees the detailed room even on a busy block',()=>{
+  for(const side of [-1,1]){
+    const scene=new THREE.Scene();
+    const f=front('gelato','icecream',0,{front:{skew:.32*side,returns:[{side,length:12}]}});
+    const p={x:side*8.3,z:-11.9};
+    const line=Array.from({length:15},(_,i)=>front('next'+i,'coffee',p.x+side*(4+i/2),{front:{z:p.z}}));
+    const fronts=[...line,f];
+    const store=createStorefronts({scene,createCanvas:canvas,roomFor:f=>planRoom(f),floorFor:()=>0});
+    store.update(fronts,p,15,true);
+    const view=store.get('gelato');
+    assert.ok(view?.detail,'visible stock has priority over closer doors');
+    assert.equal(store.fronts[0],f);
+    store.update(fronts,{...p,z:-18},15,true);
+    assert.equal(view.detail,true);
+    store.update(fronts,{...p,z:-27},15,true);
+    assert.equal(view.detail,false,'the wall ends at the back of the shop');
+    store.dispose();
+  }
+});
+
 test('the map gives each front its stretch of wall, and the nearer front wins where two meet', () => {
   const data = new Uint8Array(MAP_SPAN * MAP_SPAN * 2), nearest = new Float32Array(MAP_SPAN * MAP_SPAN), origin = -256;
   const fronts = [front('a', 'bodega', 0), front('b', 'pizza', 5), front('c', 'supermarket', 60, { front: { width: 20 } }), { ...front('d', 'coffee', -40), tx: 0, tz: 1, nx: 1, nz: 0, x: -40, z: 30 }];
