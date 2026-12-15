@@ -626,6 +626,9 @@ export function buildRoom(room, y = 0, { streetView = false, furnishings = null 
   for (const {a0,b0,a1,b1} of sheets) addWindow(a0,b0,a1,b1);
   const windowGeometry = new THREE.BufferGeometry();
   windowGeometry.setAttribute('position',new THREE.Float32BufferAttribute(windowVertices,3));
+  // Each isolated triangle belongs to one pane, including the returns
+  // around a corner. Keep its normal when individual sheets are removed.
+  windowGeometry.computeVertexNormals();
   const windows = new THREE.Mesh(windowGeometry,glass);
   windows.name = 'Storefront window glass'; group.add(windows);
   // Origin at the jamb. The rotation sign follows the footprint winding.

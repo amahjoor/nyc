@@ -261,23 +261,28 @@ export function reflectShop(material,room) {
   material.onBeforeCompile=shader=>{
     bindReflections(shader);
     shader.uniforms.storeOut={value:outward};
-    const varying='varying vec3 vWindowPoint;\n';
-    shader.vertexShader=varying+shader.vertexShader.replace('#include <project_vertex>',
-      'vWindowPoint=(modelMatrix*vec4(transformed,1.)).xyz;\n#include <project_vertex>');
+    // A pixel on a pane can be narrower than one floating-point step in
+    // world space. Differentiating neighbouring world positions made the
+    // reflection jump across the opposite block. Carry the rigid plane
+    // normal through the door hinge and interpolate a camera-relative ray.
+    const varying='varying vec3 vPaneRay; flat varying vec3 vPaneNormal;\n';
+    shader.vertexShader=varying+shader.vertexShader.replace('#include <project_vertex>',`
+      vPaneRay=(modelMatrix*vec4(transformed,1.)).xyz-cameraPosition;
+      vPaneNormal=normalize(mat3(modelMatrix)*normal);
+      #include <project_vertex>`);
     shader.fragmentShader=varying+'uniform vec2 storeOut;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',/* glsl */`
-      vec3 px=dFdx(vWindowPoint), py=dFdy(vWindowPoint);
-      vec3 N=normalize(cross(px,py));
-      vec3 V=normalize(cameraPosition-vWindowPoint);
+      vec3 N=vPaneNormal;
+      vec3 V=-normalize(vPaneRay);
       vec3 R=reflect(-V,N);
       float front=smoothstep(-.16,.13,dot(V.xz,storeOut));
       float edge=1.-abs(dot(V,N));
       float fresnel=edge*edge*edge;
-      vec4 walls=blockReflection(vWindowPoint,R,.016);
+      vec4 walls=blockReflection(cameraPosition+vPaneRay,R,.016);
       vec3 sky=blockSky*(.136+.6*smoothstep(-.013,.38,R.y));
       vec3 tint=vec3(.77,.87,.99);
       outgoingLight=mix(sky,walls.rgb,walls.a)*tint+.026*diffuseColor.rgb;
       diffuseColor.a*=mix(.54,1.45+.45*walls.a+3.58*fresnel,front);
-      diffuseColor.a*=smoothstep(.19,.88,length(cameraPosition-vWindowPoint));
+      diffuseColor.a*=smoothstep(.19,.88,length(vPaneRay));
       #include <opaque_fragment>`);
   };
 }

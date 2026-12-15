@@ -143,6 +143,20 @@ test('the door, display windows and corner windows use the same single sheet of 
     const windows = group.getObjectByName('Storefront window glass');
     const door = group.getObjectByName('Storefront door glass');
     assert.equal(door.material, windows.material);
+    const directions=new Set();
+    for(const mesh of [windows,door]){
+      const {normal,position}=mesh.geometry.attributes;
+      assert.equal(normal.count,position.count);
+      const {index}=mesh.geometry;
+      const direction=i=>new THREE.Vector3().fromBufferAttribute(normal,index?index.getX(i):i);
+      for(let i=0;i<(index?.count??normal.count);i+=3){
+        const n=direction(i);
+        assert.ok(Math.abs(n.length()-1)<1e-5 && Math.abs(n.y)<1e-5);
+        for(const j of [1,2])assert.ok(n.dot(direction(i+j))>.999);
+        if(mesh===windows)directions.add(Math.abs(n.z).toFixed(3));
+      }
+    }
+    assert.equal(directions.size,2,'corner glass reflects along both street normals');
     assert.ok(windows.material.transparent && !windows.material.depthWrite && windows.material.forceSinglePass);
     group.updateMatrixWorld(true);
     assert.equal(hits([10.25,1.5,2], [0,0,-1], door), 1);
