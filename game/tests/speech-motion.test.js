@@ -175,3 +175,29 @@ test('G can address a seated guest past a nearer passerby with a clear view of t
   camera.lookAt(-.46,1.17,-1.68);
   assert.equal(view.speaker(player,crowd,available,(a,out)=>a===guest && out.set(-.46,1.21,a.z)),guest);
 });
+
+test('the face, handset and cup fit beside the conversation menu on both sides of a sidewalk table',()=>{
+  for(const [width,height,panel] of [[1366,768,{left:910,top:80}],[390,844,{left:12,top:411}],[1024,768,{left:592,top:20}]]){
+    const camera=new PerspectiveCamera(70,width/height,.064,1234);
+    const guest={x:0,y:0,z:0,heading:0,sitting:true,tableGlass:{patio:true,x:.077,y:.76,z:.501}};
+    const face=new Vector3(0,1.235,0);
+    for(const side of [-1,1])for(const firstPerson of [true,false]){
+      const view=createConversationCamera(camera);
+      const player={x:1.087*side,y:0,z:.84};
+      const playerEye=new Vector3(player.x,1.68,player.z);
+      camera.position.copy(playerEye);
+      camera.lookAt(face);
+      const shot={person:guest,player,playerEye,firstPerson,facePosition:(_,v)=>v.copy(face),
+        clearance:()=>2,panel,width,height,dt:1/30};
+      for(let i=0;i<74;i++)view.update(shot);
+      camera.updateMatrixWorld();
+      for(const point of [face.clone(),new Vector3(0,1.386,0),new Vector3(.077,.76,.501),new Vector3(.142*side,1.027,.346)]){
+        point.project(camera);
+        const x=(1+point.x)*width*.5,y=(1-point.y)*height*.5;
+        assert.ok(x>12 && x<(width>720?panel.left:width)-12);
+        assert.ok(y>12 && y<(width>720?height:panel.top)-12);
+      }
+      view.release(player);
+    }
+  }
+});

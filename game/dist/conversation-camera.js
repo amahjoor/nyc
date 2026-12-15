@@ -40,6 +40,14 @@ export function createConversationCamera(camera) {
     update({person, player, playerEye, firstPerson, facePosition, clearance, panel, width, height, dt}) {
       const tall=person.look?.height || 1.76;
       faceOf(person,facePosition);
+      // Keep the phone, hands and glass in the shot without following
+      // the moving wrist. The tabletop is a stable composition anchor.
+      const table=person.sitting && person.tableGlass?.patio && person.tableGlass;
+      if(table){
+        face.x+=(table.x-face.x)*.32;
+        face.z+=(table.z-face.z)*.32;
+        face.y-=MathUtils.clamp((face.y-table.y)*.38,.13,.225);
+      }
       if (!previous) {
         previous={eye:camera.position.clone(),turn:camera.quaternion.clone(),fov:camera.fov,near:camera.near,x:player.x,y:player.y||0,z:player.z};
         focus.copy(face); offsetX=offsetY=0;
@@ -65,9 +73,10 @@ export function createConversationCamera(camera) {
       targetRotation.setFromRotationMatrix(rotation.lookAt(camera.position,focus,camera.up));
       camera.quaternion.slerp(targetRotation,blend);
       const stacked=width<=720, freeWidth=stacked ? width : Math.max(1,panel.left), freeHeight=stacked ? Math.max(1,panel.top) : height;
-      const halfHeight=tall/1.76*Math.max(.34,.20*freeHeight/freeWidth)*height/freeHeight;
+      const span=table?Math.max(.535,.36*freeHeight/freeWidth):Math.max(.34,.20*freeHeight/freeWidth);
+      const halfHeight=tall/1.76*span*height/freeHeight;
       const fov=MathUtils.radToDeg(2*Math.atan(halfHeight/Math.max(.12,camera.position.distanceTo(focus))));
-      camera.fov=MathUtils.lerp(camera.fov,MathUtils.clamp(fov,20,64),blend);
+      camera.fov=MathUtils.lerp(camera.fov,MathUtils.clamp(fov,20,table?76:64),blend);
       camera.near=.035;
       offsetX=MathUtils.lerp(offsetX,(width-freeWidth)/2,blend);
       offsetY=MathUtils.lerp(offsetY,(height-freeHeight)/2,blend);
