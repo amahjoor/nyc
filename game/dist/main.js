@@ -3768,12 +3768,12 @@ function updateCamera(dt,roomTilt) {
     camera.near=.035;camera.fov=60;camera.updateProjectionMatrix();return;
   }
   if(subwayVisit){
-    const eye=p.y+(subwayVisit.stairs()?.offset??0)+1.38+seatEyeOffset(sim.seat,playerBody?.rig.height??PLAYER_LOOK.height),cabinEye=subwayVisit.cabinEye(yaw,pitch,eye);
-    const back=cabinEye?0:subwayVisit.cameraReach(yaw,pitch,eye);
+    const floor=p.y+seatEyeOffset(sim.seat,playerBody?.rig.height??PLAYER_LOOK.height);
+    const {eye,cabinEye,back,dip}=subwayVisit.follow(yaw,pitch,floor);
     const sin=Math.sin(yaw),cos=Math.cos(yaw);
     if(cabinEye)camera.position.set(cabinEye.x,cabinEye.y,cabinEye.z);
     else camera.position.set(p.x-sin*back,eye+Math.sin(pitch)*back,p.z-cos*back);
-    camera.lookAt(p.x+sin*.28,eye,p.z+cos*.28);
+    camera.lookAt(p.x+sin*.28,eye-dip,p.z+cos*.28);
     camera.near=.035;camera.fov=57;camera.updateProjectionMatrix();
     chaseHeight=null;chaseEyeOffset=null;return;
   }

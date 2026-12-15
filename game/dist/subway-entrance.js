@@ -64,8 +64,14 @@ export function elevatedEntrance(){
   return m.geometry();
 }
 
+// Centre the following view near the belt to fit the trailing toe below
+// the player and still clear the sign at the foot of the flight.
+export const RAISED_EYE=1.017;
+export function raisedFollowDip(back){
+  return .213*Math.min(1,Math.max(0,(2.88-back)/.75));
+}
 export function raisedFollowDistance(progress,pitch){
   const climb=RISE/UP_RUN;
-  const cap=(STREET_SIGN-.27-1.38-.329)/Math.max(.36,climb+Math.sin(pitch));
+  const cap=(STREET_SIGN-.27-RAISED_EYE-.329)/Math.max(.36,climb+Math.sin(pitch));
   return Math.min(3.86,Math.max(1.08,cap)+Math.max(0,1-progress*.88)*.94);
 }

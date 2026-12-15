@@ -8,7 +8,7 @@ import {viaductView} from '../dist/subway-viaduct.js';
 import {indexKerbs} from '../dist/kerb-index.js';
 import {createSubway,createSubwayEntrances} from '../dist/subway.js';
 import {stairSpeed} from '../dist/stair-flight.js';
-import {entranceFlight,treadHeight,raisedFollowDistance,UP_RUN,UP_STEPS,STREET_SIGN,RISE} from '../dist/subway-entrance.js';
+import {entranceFlight,treadHeight,raisedFollowDistance,raisedFollowDip,RAISED_EYE,UP_RUN,UP_STEPS,STREET_SIGN,RISE} from '../dist/subway-entrance.js';
 import {elevatedWalkway,sameWalkway} from '../dist/subway-walkway.js';
 import {platformFlight,STAIR_START,STAIR_DEPTH,STAIR_COUNT,localFloor,raisedStation,platformAt,streetPassage,turnBetween,localPoint,HALL} from '../dist/subway-space.js';
 
@@ -148,7 +148,7 @@ test('the chase eye passes below the elevated entrance header at every pitch',()
     for(let pitch=.035;pitch<=.85;pitch+=.005){
       const back=raisedFollowDistance(progress,pitch);
       if(back<progress)continue;
-      const sight=height+1.38+Math.sin(pitch)*progress;
+      const sight=height+RAISED_EYE+Math.sin(pitch)*progress;
       assert.ok(sight<STREET_SIGN-.35,'clearance below the sign at '+progress+' m, pitch '+pitch);
     }
   }
@@ -188,4 +188,15 @@ test('the walking eye follows the incline between the real street, bridge and pl
   assert.ok(stairSpeed(flight,1.85)>1 && stairSpeed(flight,1.85)<1.2);
   assert.ok(stairSpeed(flight,8.6)>stairSpeed(flight,1.85));
   assert.equal(stairSpeed(flight,.4),.4);
+});
+
+test('the default chase view fits the trailing heel below the player on the raised flight',()=>{
+  for(let progress=0;progress<4.3;progress+=.01){
+    const pitch=.38,back=raisedFollowDistance(progress,pitch);
+    const up=Math.sin(pitch)*back;
+    const tilt=Math.atan2(up+raisedFollowDip(back),back+.28),halfView=57*Math.PI/360;
+    const heel=Math.atan2(RAISED_EYE+up+.105,back-.384);
+    const head=Math.atan2(RAISED_EYE+up-1.94,back);
+    assert.ok(heel<tilt+halfView && head>tilt-halfView);
+  }
 });

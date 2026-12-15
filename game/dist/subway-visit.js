@@ -1,7 +1,7 @@
 import { payFor, paymentMethod } from './money.js';
 import { FARE, GATE_Z, PLATFORM_EDGE, TRACK_FLOOR, platformTrainOffset, trackStrike, clockTime, createSubwayJourney, fareStation } from './subway-service.js';
 import { JOIN, HALL, LIFT_TRAVEL, localFloor, localPoint, worldPoint, stationFrame, platformFlight, platformAt, streetPassage, passage, cabinCamera, trainLeg, turnBetween, clamp } from './subway-space.js';
-import {entranceFlight,raisedFollowDistance} from './subway-entrance.js';
+import {entranceFlight,raisedFollowDistance,raisedFollowDip,RAISED_EYE} from './subway-entrance.js';
 import {climbStride} from './stair-flight.js';
 import { boardingSeat } from './subway-sitting.js';
 import { takeTransitSeat, rideSeated } from './transit-seat.js';
@@ -250,7 +250,17 @@ export function createSubwayVisit(table,entrance,now,{$,interaction,sim,pay,exit
       const flight=stairs();
       return flight && climbStride(flight,sim.player);
     },
-    cabinEye:(yaw,pitch,eye)=>j.aboard?cabinCamera(j,carFrame,yaw,pitch,eye):null,
+    follow(yaw,pitch,y){
+      // Keep the same framing over the landings between flights. Return
+      // to normal height over the last few metres before the concourse.
+      const raised=entry.open && entry.portal.kind===0 && !j.aboard && !transfer?.walking;
+      const w=raised?clamp((HALL-j.z)*access.length/(HALL-JOIN)/3.8,0,1):0;
+      const blend=w*w*(3-2*w);
+      const eye=y+(stairs()?.offset??0)+1.38+(RAISED_EYE-1.38)*blend;
+      const cabinEye=j.aboard?cabinCamera(j,carFrame,yaw,pitch,eye):null;
+      const back=cabinEye?0:cameraReach(yaw,pitch,eye);
+      return {eye,cabinEye,back,dip:blend*raisedFollowDip(back)};
+    },
     get cabin(){return platformFrame.portal.kind!==0?platformFrame.portal:null;},
     get belowStreet(){
       const lower=platformFrame.belowGrade || (!j.aboard && !platformFrame.portal.open && j.z<2);
