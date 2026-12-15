@@ -303,7 +303,7 @@ export class Shopping{
     }else if(e.table && !e.remaining){
       const mug=e.drink?e.drinkSpot||{...e.table,y:e.table.h,temporary:true}:null;
       if(mug)e.view.group?.userData.drinkAt?.(mug,'mug',true,e.item,0);
-      e.view.cleanups.push({table:e.table,mug,emptyCarry:portionKey(servingFor(e.item,true),0),server:null,left:1.4});
+      e.view.cleanups.push({table:e.table,seat:roomLocal(e.view.plan,e.seat.x,e.seat.z),setting:e.setting,mug,emptyCarry:portionKey(servingFor(e.item,true),0),server:null,left:1.4});
       if(this.sim.player.carry===e.carry)this.sim.player.carry=null;
     }else{
       if(e.table){

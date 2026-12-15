@@ -307,7 +307,7 @@ function* cafe(v) {
   person.carry=kind;done(v);
   if(!dineIn)v.purchaseCarry=kind;
   if(dineIn) {
-    const glass=glassPlace(view,v.table,v.spot,false);
+    const glass=glassPlace(view,v.table,v.spot,{reservePlate:false});
     const [x,z]=roomPoint(v.room,glass.a,glass.b);
     const seat=v.seat;
     v.cupRight=(x-seat.x)*Math.cos(seat.heading)-(z-seat.z)*Math.sin(seat.heading)<0;
@@ -449,7 +449,7 @@ function* restaurant(v) {
   const host=yield* ask(v);
   yield walking(host,meeting?.host || entrance,'welcoming guest');
   yield pause(host,'seating guest',.6,floorAt(v.view,v.person),'talk');
-  const table=v.table;
+  const table=v.table,seat=v.spot;
   const service={a:v.seat.node.a,b:v.seat.node.b};
   // A server reaches the open edge of this guest's table.
   const nearby=shopAisle(v.view).nodes.filter(n=>dist(n,table)<1.45 && dist(n,v.spot)>.56);
@@ -499,7 +499,7 @@ function* restaurant(v) {
   yield* settle(v,setting);
   yield* stand(v);
   // The table remains reserved until a free server buses the plate.
-  v.view.cleanups.push({table,server:null,left:1.6,emptyCarry:portionKey(servingFor(v.item,true),0)});
+  v.view.cleanups.push({table,seat,setting,server:null,left:1.6,emptyCarry:portionKey(servingFor(v.item,true),0)});
   v.table=null;
 }
 
@@ -1106,12 +1106,69 @@ function tick(v,dt,time) {
   if(v.task)v.phase=v.task.phase;
 }
 
-function busTable(view,job){
+function clearSurface(view,job){
   if(job.mug)view.group?.userData.drinkAt?.(job.mug,'mug',false);
   else view.group?.userData.mealAt?.(job.table,false);
+}
+
+function busTable(view,job){
+  if(!job.lifted)clearSurface(view,job);
   job.cleared=true;
+  const owner=view.claims.get(job.table);
+  if(owner?.dineIn && !owner.released)return;
   if(!view.cleanups.some(other=>other.table===job.table && !other.cleared))view.claims.delete(job.table);
 }
+
+function resetStem(view,job){
+  if(job.mug?.stem && job.mug.lifted){
+    job.mug.lifted=false;
+    clearSurface(view,job);
+  }
+}
+
+function clearingPoint(view,server,job){
+  const {table,seat,setting,mug}=job;
+  const aisle=shopAisle(view),from=floorAt(view,server);
+  // The counter staff always work from the service side. At tables
+  // the leftovers may be well off centre, especially on a round top.
+  if(seat){
+    const paths=table.bar?aisle:serviceAisle(view,server);
+    let edge;
+    if(table.shelf && mug){
+      const back=Math.sign(seat.a-table.a);
+      const mark={a:seat.a+back*.387,b:seat.b+(mug.b-seat.b)*.67,reach:true};
+      if(paths.clear(mark,mark,.18) && paths.route(from,mark))edge=mark;
+    }
+    edge??=servingEdge(paths,view.plan,from,table,seat,mug||setting);
+    if(edge){
+      job.path=paths.route(from,edge);
+      return edge;
+    }
+  }
+  return aisle.nodes.filter(n=>dist(n,table)<1.45)
+    .sort((a,b)=>dist(a,table)-dist(b,table)).find(n=>aisle.route(from,n));
+}
+
+function startCollection(view,job){
+  const {server,mug,table,emptyCarry,setting}=job;
+  if(!emptyCarry)return;
+  server.carry=emptyCarry;
+  const task=mug?setGlass(view,server,'lifting glass',mug):
+    setDown(view,server,'lifting plate',table,setting);
+  const target=task.glass||task.delivery;
+  if(!target || Math.hypot(server.x-target.x,server.z-target.z)>.954){
+    server.carry=null;
+    return;
+  }
+  // Swap the static serving for the hand-held copy while they still
+  // coincide. The normal delivery path then runs in reverse.
+  target.duration=task.time=job.left;
+  target.collect=true;
+  job.task=task;job.lifted=true;
+  if(mug?.stem)mug.lifted=true;
+  clearSurface(view,job);
+}
+
 export function stepServiceJobs(view,time) {
   const dt=Math.max(0,Math.min(.1,time-(view.lastServiceTime??time)));view.lastServiceTime=time;
   if(!dt || !view.cleanups)return;
@@ -1120,6 +1177,7 @@ export function stepServiceJobs(view,time) {
   if(view.closed || view.handoff || gunfire){
     for(const job of view.cleanups){
       if(!job.cleared)busTable(view,job);
+      resetStem(view,job);
       if(job.server)release(job.server);
     }
     view.cleanups.length=0;return;
@@ -1141,6 +1199,7 @@ export function stepServiceJobs(view,time) {
   }
   for(const job of view.cleanups){
     if(!job.server){
+      if(time<job.retryAt)continue;
       // Let a departing guest clear a narrow aisle before sending a
       // server down the same path with an empty tray.
       if(view.visitors?.size && (job.waited||0)<9){
@@ -1154,29 +1213,53 @@ export function stepServiceJobs(view,time) {
       }
       const server=view.actors.find(a=>view.plan.staff.includes(a.spot) && !a.dj && a.spot.role!=='cook' && !a.serviceOwner && !a.requests?.length && !a.gone && !a.escape);
       if(!server)continue;
-      const aisle=shopAisle(view),side=aisle.nodes.filter(n=>dist(n,job.table)<1.45)
-        .sort((a,b)=>dist(a,job.table)-dist(b,job.table)).find(n=>aisle.route(floorAt(view,server),n));
+      const side=clearingPoint(view,server,job);
       if(!side)continue;
       job.server=server;server.serviceOwner=job;server.returning=null;
-      job.returnTo=server.spot;job.approach=walking(server,side,'clearing table');
+      job.returnTo=server.spot;job.approach=walking(server,side,'clearing table',job.path);
+      job.approach.contact=job.mug?glassTarget(view,job.mug):tableTarget(view,job.table,job.setting);
     }
     if(job.approach){
       if(!reached({view},job.approach,dt))continue;
+      const target=job.approach.contact;
       job.approach=null;
+      if(Math.hypot(target.x-job.server.x,target.z-job.server.z)>.954 && (job.tries||0)<2){
+        // Give a queue crossing the aisle a chance to move. The same
+        // spot remains set, and the worker can help a waiting guest.
+        job.tries=(job.tries||0)+1;
+        release(job.server);job.server=null;
+        job.retryAt=time+.81;job.path=null;
+        continue;
+      }
     }
     if(job.cleared){
       job.trip??=walking(job.server,job.returnTo,'returning dishes');
       if(job.server.escape || reached({view},job.trip,dt)){
-        job.finished=true;if(!job.server.escape)release(job.server);
+        resetStem(view,job);
+        job.finished=true;
+        if(job.server.escape)job.server.serviceOwner=null;
+        else release(job.server);
       }
       continue;
     }
-    if(!job.server.escape){facePoint(view,job.server,job.table);job.server.clip='pickUp';job.server.time=(job.server.time||0)+dt;}
+    if(job.server.escape){
+      busTable(view,job);resetStem(view,job);
+      job.server.serviceOwner=null;job.finished=true;
+      continue;
+    }
+    if(!job.started){
+      const facing=facePoint(view,job.server,job.mug||job.setting||job.table,job.emptyCarry?dt:undefined);
+      if(!facing)continue;
+      startCollection(view,job);
+      job.started=true;
+    }
+    roomPose(job.server,job.task?.clip||'pickUp',dt);
     job.left-=dt;
+    if(job.task)job.task.time=job.left;
     if(job.left<=0){
+      job.task=null;
       busTable(view,job);
       job.server.carry=job.emptyCarry||'dishes';
-      if(job.server.escape){job.server.serviceOwner=null;job.finished=true;}
     }
   }
   view.cleanups=view.cleanups.filter(job=>!job.finished);

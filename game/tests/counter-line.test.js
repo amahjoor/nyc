@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {planRoom} from '../dist/interiors.js';
 import {shopAisle} from '../dist/room-walk.js';
-import {ShopDoor} from '../dist/room.js';
+import {ShopDoor,roomLocal} from '../dist/room.js';
 import {pedestrianRadius} from '../dist/pedestrian-motion.js';
 import {populateShop,inviteCustomer} from '../dist/shop-life.js';
 
@@ -14,7 +14,7 @@ function rush(kind,x,width,depth,skew,dt){
   const people=Array.from({length:4},(_,i)=>({state:'walk',run:{},age:5,look:{pace:1.46+i*.083,height:1.57+i*.08},
     x:-.53+i*.32,z:2+i*.26,y:2,phase:0}));
   let sales=0,waiting=0,changed=false;
-  const retries=new Set();
+  const retries=new Set(),cleared=new Set();
   const arrived=new Set();
   for(let time=20;time<420;time+=dt){
     view.door.step(dt);
@@ -29,6 +29,18 @@ function rush(kind,x,width,depth,skew,dt){
       if(v.bailed)retries.add(p);
       if(moved){changed=true;assert.notEqual(v.task,old);}
     }
+    for(const job of view.cleanups){
+      if(!job.task)continue;
+      assert.equal(job.server.serviceOwner,job);
+      assert.equal(job.server.carry,job.emptyCarry);
+      const target=job.mug?job.task.glass:job.task.delivery;
+      assert.ok(job.lifted && target.collect);
+      assert.ok(Math.hypot(job.server.x-target.x,job.server.z-target.z)<.955);
+      if(job.table.bar){
+        assert.ok(roomLocal(plan,job.server.x,job.server.z).a<job.table.a);
+      }
+      cleared.add(job);
+    }
     for(const a of view.visitors)for(const b of view.visitors)if(a!==b){
       assert.ok(Math.hypot(a.x-b.x,a.z-b.z)>=pedestrianRadius(a)+pedestrianRadius(b)-.001);
     }
@@ -42,7 +54,7 @@ function rush(kind,x,width,depth,skew,dt){
   assert.equal(view.cleanups.length,0);
   assert.equal(view.claims.size,0);
   assert.ok(view.actors.every(a=>!a.serviceOwner && !a.requests?.length));
-  return {waiting,changed,retries:retries.size};
+  return {waiting,changed,retries:retries.size,cleared:cleared.size};
 }
 
 test('a customer changes course when the line advances before they reach their old place',()=>{
@@ -102,4 +114,10 @@ test('the cook can cross between two stations without returning to the front of 
 test('a guest can reach the last stool or a booth after a detour around a second party',()=>{
   assert.equal(rush('coffee',2,7,12,.62,.05).retries,0);
   assert.equal(rush('italian',2,9,10,-.18,.05).retries,0);
+});
+
+test('servers lift the actual empty setting, including between occupied stools',()=>{
+  assert.equal(rush('coffee',2,9,12,0,.05).cleared,2);
+  assert.equal(rush('italian',2,9,10,-.18,.05).cleared,4);
+  assert.ok(rush('bar',3,9,12,0,.05).cleared>0);
 });

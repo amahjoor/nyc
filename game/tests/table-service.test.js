@@ -542,8 +542,20 @@ test('a second round uses a free place without replacing a half-finished serving
     assert.ok(!ui.last.rows.some(r=>r.name.startsWith('Order something')));
     ui.pick('Drink the ');
     assert.ok(tick(9,()=>!bag.eating));
+    const cleanup=view.cleanups.find(job=>job.mug===glass.spot);
+    assert.ok(cleanup && !cleanup.cleared);
     openTableService(ctx);ui.pick('Order something else');
-    assert.ok(tick(80,()=>ui.open),order.phase);
+    let lifted=false;
+    assert.ok(tick(80,()=>{
+      assert.equal(view.claims.get(order.table),order);
+      if(cleanup.task?.glass?.collect){
+        assert.equal(cleanup.server.carry,cleanup.emptyCarry);
+        assert.ok(cleanup.mug.lifted);
+        lifted=true;
+      }
+      return ui.open;
+    }),order.phase);
+    assert.ok(lifted && cleanup.cleared && !cleanup.mug.lifted);
     ui.pick('I am ready');
     assert.ok(!ui.last.rows.some(r=>r.item?.name===plate.item.name));
     ui.pick('Glass of red');

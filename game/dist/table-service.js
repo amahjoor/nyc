@@ -110,6 +110,7 @@ export function callServer(sim,view,{sale,hours,automatic=false}={}) {
   welcomes.set(sim.seat,{seen:true});
   view.claims.set(table,o);
   const playerAt=()=>roomLocal(room,sim.player.x,sim.player.z);
+  const seat=playerAt();
   const say=(server,line,seconds=5)=>{o.said=line;sim._say((server?staffName(view,server)+': ':'')+line,seconds);};
   const idle=(seconds=.25)=>pause(sim.player,undefined,seconds,null,'idle');
   o.due=()=>amountDue(o.items);
@@ -356,11 +357,13 @@ export function callServer(sim,view,{sale,hours,automatic=false}={}) {
         d.spot.lifted=false;
         if(!meal.table)view.group?.userData.drinkAt?.(d.spot,'mug',false);
       }
+      // Keep the seat claimed through cleanup, even on the frame the
+      // last bite goes away and a new round can be requested.
+      if(meal.table)view.claims.set(table,o);
       d.state=remaining && meal.table?'table':'eaten';
       if(d.state!=='table')return false;
       if(d.drink)view.group?.userData.drinkAt?.(d.spot,'mug',true,d.food,meal.level);
       else if(meal.handheld)view.group?.userData.mealAt?.(table,true,d.food,meal.level,d.setting);
-      view.claims.set(table,o);
       return true;
     }});
     sim._say((d.drink?'Drinking ':'Eating ')+lower(d.food.name)+'.');
@@ -395,6 +398,7 @@ export function callServer(sim,view,{sale,hours,automatic=false}={}) {
     else sim._say('You walked out on a '+money(due)+' check.',5);
   };
   o.release=()=>{
+    o.released=true;
     if(o.exchange && bag.payment===o.exchange)bag.payment=null;
     o.exchange=null;
     o.book?.dispose();o.book=null;
@@ -414,14 +418,19 @@ export function callServer(sim,view,{sale,hours,automatic=false}={}) {
       if(d.portion){clearPlate(o,d.portion);d.portion=null;}
       if(d.state==='table'){
         // What is left on the table is cleared like any other plate.
-      const level=2*(d.remaining??servingSize(d.food))/servingSize(d.food);
-      const carry=portionKey(servingFor(d.food,true),level);
-      if(d.drink){view.group?.userData.drinkAt?.(d.spot,'mug',false);const mug={...d.spot};view.group?.userData.drinkAt?.(mug,'mug',true,d.food,level);view.cleanups.push({table,mug,emptyCarry:carry,server:null,left:1.2});}
-      else view.cleanups.push({table,mug:null,emptyCarry:carry,server:null,left:1.2});
+        const level=2*(d.remaining??servingSize(d.food))/servingSize(d.food);
+        const emptyCarry=portionKey(servingFor(d.food,true),level);
+        let mug=null;
+        if(d.drink){
+          view.group?.userData.drinkAt?.(d.spot,'mug',false);
+          mug={...d.spot};
+          view.group?.userData.drinkAt?.(mug,'mug',true,d.food,level);
+        }
+        view.cleanups.push({table,seat,setting:d.setting,mug,emptyCarry,server:null,left:1.2});
         d.state='left';
       }
     }
-    if(view.claims.get(table)===o && !view.cleanups.some(job=>job.table===table))view.claims.delete(table);
+    if(view.claims.get(table)===o && !view.cleanups.some(job=>job.table===table && !job.cleared))view.claims.delete(table);
     if(o.request){o.request.requests=o.request.requests.filter(req=>req!==o);o.request=null;}
     if(o.employee?.serviceOwner===o)done(o);
   };

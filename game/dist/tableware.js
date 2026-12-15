@@ -56,7 +56,7 @@ export function serviceReach(view,table,guest,paths=shopAisle(view)){
 
 // Reserve the same plate space whether the guest orders food or a drink
 // first. Measure clearances in metres, including along skew frontages.
-export function glassPlace(view,table,seat,reservePlate=true){
+export function glassPlace(view,table,seat,{reservePlate=true,clearAfter=true}={}){
   const room=view.plan;
   const spot=(u,v)=>{
     const a=table.a+u,b=table.b+v;
@@ -77,8 +77,13 @@ export function glassPlace(view,table,seat,reservePlate=true){
     const depth=seat.a-table.a+(room.skew||0)*(shift-side);
     return spot(Math.max(table.drinkOffset||0,Math.min(.14,depth-.681)),side);
   }
-  if(table.shelf)return spot(0,table.drinkSide*.26);
-  const plate=plateSeat(room,table,seat),extra=reservePlate?serviceReach(view,table,seat):()=>0;
+  if(table.shelf){
+    // With no plate to make room for, leave the mug near the inner
+    // edge so a server can reach over the stool after the guest leaves.
+    if(clearAfter && !reservePlate)return spot(.114*Math.sign(seat.a-table.a),table.drinkSide*.173);
+    return spot(0,table.drinkSide*.26);
+  }
+  const plate=plateSeat(room,table,seat),extra=reservePlate || clearAfter?serviceReach(view,table,seat):()=>0;
   const marks=tableware(room,table,[]);
   const skew=room.skew||0;
   const distance=(a,b,p)=>Math.hypot(a-p.a+skew*(b-p.b),b-p.b);
@@ -95,6 +100,7 @@ export function glassPlace(view,table,seat,reservePlate=true){
     const hand=distance(a,b,seat);
     let score=Math.max(0,hand-.74)*4+Math.abs(hand-.532)+.46*Math.abs(side-.26)+.38*Math.abs(gap-.267);
     if(reservePlate)score+=Math.max(0,.232-gap)*32+1.65*extra(a,b);
+    else if(clearAfter)score+=3.28*extra(a,b);
     for(const mark of marks)score+=Math.max(0,mark.radius+.066-distance(a,b,mark))*12;
     if(score<best){x=u;z=v;best=score;}
   }

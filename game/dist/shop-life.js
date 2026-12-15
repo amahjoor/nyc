@@ -164,7 +164,7 @@ export function populateShop(view, tones) {
       const actor=person(seat,true);
       if((mode==='bar'||mode==='cafe') && actor.carry){
         const table=tableForSeat(room,seat);
-        if(table)actor.tableGlass=guestGlass(view,glassPlace(view,table,seat,false));
+        if(table)actor.tableGlass=guestGlass(view,glassPlace(view,table,seat,{reservePlate:false,clearAfter:false}));
       }
     }
   }
