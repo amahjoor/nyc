@@ -305,6 +305,7 @@ test('walking out on a served meal is reported by staff who see it; standing up 
     ui.pick('I am ready');ui.pick(r=>r.item);if(ui.open)ui.pick('Nothing');
     assert.ok(tick(300,()=>ticket.stage==='dining'));
     bag.leave(view);sim.room=null;
+    assert.deepEqual(bag.regulars,[]);
     assert.equal(bag.order,null);assert.equal(calls.length,1);assert.equal(calls[0][0],'theft');assert.ok(calls[0][1].witnessReport);
     assert.equal(sim.cash,500);assert.deepEqual(sales,[]);
   }finally{fled.view.group.userData.dispose();}
@@ -590,6 +591,10 @@ test('one bartender clears the empty before taking another round on the same tab
     assert.deepEqual(order.items.map(d=>d.item.name),['Beer','Beer']);
     assert.deepEqual(order.items.map(d=>d.state),['eaten','table']);
     assert.equal(order.due(),2*order.items[0].price);
+    openTableService(ctx);ui.pick('Ask for the check');
+    assert.ok(tick(90,()=>ui.open));
+    ui.pick('Pay, no tip');
+    assert.deepEqual(bag.regulars[0].items,[order.items[0].food.id]);
   }finally{view.group.userData.dispose();}
 });
 
@@ -734,5 +739,71 @@ test('seated greetings, replies and the drink offer use the assigned voice and c
       assert.ok(spoken.at(-1).signal.aborted);
       assert.equal(bag.order,null);
     }finally{view.group.userData.dispose();}
+  }
+});
+
+test('returning guests can repeat a paid first round after a reload, or just look at the menu',()=>{
+  for(const kind of ['bar','coffee','italian']){
+    let saved,ids,price;
+    for(let visit=0;visit<3;visit++){
+      const {view,room,ui,ctx,bag,sitAt,seats,tick,sim,sales}=store(kind);
+      try{
+        if(saved)bag.restore(saved);
+        const spoken=[];
+        ctx.work={speak:(actor,text)=>spoken.push(text)};
+        const place=kind==='bar'?room.seats.find(s=>s.counterPlace?.bar):seats()[0];
+        sitAt(place);
+        if(visit===1)assert.ok(openTableService(ctx));
+        assert.ok(tick(75,()=>ui.open));
+        const ticket=bag.order;
+        assert.equal(spoken[0],ui.last.opts.message);
+        if(!visit){
+          assert.ok(!ui.last.rows.some(r=>r.name.includes('last time')));
+          ui.pick('I am ready');
+          if(kind==='italian'){
+            ui.pick('Spaghetti pomodoro');ui.pick('Glass of red wine');
+          }else{
+            ui.pick(r=>/Just something|See the drinks/.test(r.name));ui.pick(r=>!!r.item);
+          }
+        }else{
+          assert.match(spoken[0],visit===1?/again|you’re back/i:/usual/i);
+          assert.equal(ticket.items.length,0);
+          assert.equal(sim.cash,500);
+          assert.equal(ui.last.rows[0].name,'I am ready to order');
+          const option=ui.last.rows.find(r=>r.name.startsWith(visit===1?'Same as last time':'My usual'));
+          assert.equal(option.note,'$'+price.toFixed(2));
+          if(visit===2){
+            ui.pick('I am ready');
+            assert.ok(ui.last.rows.length);
+            assert.equal(ticket.items.length,0);
+            break;
+          }
+          ui.pick(option.name);
+        }
+        assert.ok(tick(180,()=>ticket.stage==='dining'),ticket.phase);
+        if(!visit){
+          ids=ticket.items.map(d=>d.food.id);
+          price=ticket.due();
+          assert.equal(ids.length,kind==='italian'?2:1);
+          assert.deepEqual(bag.record().regulars,[]);
+        }else{
+          assert.deepEqual(ticket.items.map(d=>d.food.id),ids);
+          assert.equal(ticket.due(),price);
+        }
+        openTableService(ctx);ui.pick('Ask for the check');
+        assert.ok(tick(90,()=>ui.open));
+        sim.cash=0;
+        assert.equal(ticket.pay(0),false);
+        assert.equal(bag.regulars.length,visit);
+        sim.cash=500;
+        ui.pick('Pay, no tip');
+        assert.equal(ticket.pay(0),false);
+        assert.equal(sim.cash,500-price);
+        assert.deepEqual(sales,[price]);
+        saved=JSON.parse(JSON.stringify(bag.record()));
+        assert.deepEqual(saved.regulars[0].items,ids);
+        assert.equal(saved.regulars[0].repeats,visit+1);
+      }finally{view.group.userData.dispose();}
+    }
   }
 });

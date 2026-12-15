@@ -1,3 +1,4 @@
+import {rememberRound,returningOrder} from './regular-order.js';
 import {fillGlass,pourWine,wineFor} from './wine-service.js';
 import {amountDue,staffName,gratuity,checkPrice as money} from './guest-check.js';
 export {staffName} from './guest-check.js';
@@ -35,6 +36,20 @@ const VOICES={
 };
 const VOICE_OF={fine:'fine',diner:'diner',sushi:'sushi',coffee:'cafe',bakery:'cafe',bar:'bar',club:'bar'};
 const voiceOf=room=>VOICES[VOICE_OF[room.style]||'counter'];
+
+function welcome(room,server,bag,hours){
+  const voice=voiceOf(room);
+  const last=bag.regulars?.length && returningOrder(bag,room,server,tableMenu(room.place));
+  if(!last?.known)return voice.hello(room.name,hours);
+  if(last.usual){
+    if(voice===VOICES.bar)return 'Hey, good to see you. The usual?';
+    if(voice===VOICES.cafe)return 'Hey! Can I get your usual started?';
+    return 'Welcome back. Shall I put in your usual order?';
+  }
+  const order=last.items.map(d=>lower(d.item.name)).join(' and ').replace(' and glass of ',' and a glass of ');
+  if(voice===VOICES.diner || voice===VOICES.bar)return 'Hey, you’re back! Same as last time?';
+  return 'Good to see you again. The '+order+' like last time?';
+}
 
 /** What a guest at this place can be brought at a table: food and drink the kitchen makes. */
 export function tableMenu(place) {
@@ -185,6 +200,7 @@ export function callServer(sim,view,{sale,hours,work,automatic=false}={}) {
   }
   function* round(server,items) {
     const voice=voiceOf(room), name=staffName(view,server);
+    o.firstRound??={staff:room.staff.indexOf(server.spot),items};
     for(const d of items){d.state='ordered';o.items.push(d);}
     o.stage='fired';
     say(server,voice.sent,4);
@@ -295,7 +311,7 @@ export function callServer(sim,view,{sale,hours,work,automatic=false}={}) {
     const voice=voiceOf(room);
     let server=yield* come('Your server is on the way');
     if(!server)return;
-    say(server,voice.hello(room.name,hours),6);
+    say(server,welcome(room,server,bag,hours),6);
     for(;;){
       const reply=yield* listen(server,'greeting',staffName(view,server)+' is waiting for your order');
       if(reply?.items?.length){yield* round(server,reply.items);break;}
@@ -400,7 +416,9 @@ export function callServer(sim,view,{sale,hours,work,automatic=false}={}) {
     if(!tender)return false;
     o.tender=tender;
     bag.payment=o.exchange=o.book.exchange(tender,sim.elapsed);
-    o.sale?.(place,due,tender);o.paid=true;o.tip=tip;o.talk=null;
+    o.paid=true;o.tip=tip;o.talk=null;
+    rememberRound(bag,o);
+    o.sale?.(place,due,tender);
     o.phase='Paid '+money(due+tip)+' by '+(tender==='card'?'card':'cash');
     sim._say('Paid '+money(due)+(tip?' and left '+money(tip):'')+'.',4);
     return true;
@@ -549,6 +567,14 @@ function greeting(ctx,o) {
       {name:'Let me see the menu',run:()=>orderMenu(ctx,o)}],{kind:'greeting',reply:true})},
     {name:'I need a few minutes',run:()=>{o.reply={later:true};}},
   ];
+  if(!o.items.length){
+    const previous=returningOrder(ctx.sim.shopping,o.room,o.talk.server,menu);
+    if(previous){
+      const {items}=previous;
+      const name=(previous.usual?'My usual':'Same as last time')+' · '+items.map(d=>d.item.name).join(' + ');
+      rows.splice(1,0,{name,note:money(items.reduce((sum,d)=>sum+d.price,0)),run:()=>sendOrder(o,items)});
+    }
+  }
   const last=o.items.findLast(d=>d.drink && d.state==='eaten');
   const refill=last && menu.find(d=>d.drink && d.food.id===last.food.id);
   if(refill)rows.splice(1,0,{name:'Another '+lower(refill.item.name),note:money(refill.price),run:()=>sendOrder(o,[refill])});
