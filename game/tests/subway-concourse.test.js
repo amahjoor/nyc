@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createSubwayJourney,GATE_CONTACT,GATE_Z} from '../dist/subway-service.js';
+import {createSubwayVisit} from '../dist/subway-visit.js';
+import {advanceTap,createSubwayJourney,GATE_CONTACT,GATE_Z} from '../dist/subway-service.js';
 
 function hall(name='Prince St'){
   const station={name,lines:[name==='Prince St'?'R':'SIR'],stops:['A']};
@@ -89,5 +90,44 @@ test('a jump over a closed gate registers once at the spindle and never on a fre
       if(i===5)assert.ok(j.hopping);
     }
     assert.equal(hops,dir>0?1:0);
+  }
+});
+
+test('a confirmed fare is charged once and reads only at the pad on either side',()=>{
+  for(const dir of [1,-1])for(const hz of [20,60,120]){
+    const sim={player:{x:0,z:0,angle:0,grounded:true},cash:10};
+    const station={name:'St George',lines:['SIR'],stops:['A']};
+    const platform={x:1,z:5,angle:0,structure:'Subway'};
+    const table={platforms:{A:platform},departures:()=>[]};
+    const entry={station,stop:'A',angle:0,kind:0,x:0,y:0,z:-25};
+    let pay,count=0;
+    const interaction={openList(title,rows,ok){pay=ok;}};
+    const visit=createSubwayVisit(table,entry,0,{sim,$:()=>({}),interaction,pay(){count++;}});
+    const j=visit.journey,dt=1/hz;
+    j.inside=j.hasRidden=dir<0;
+    j.z=GATE_Z-dir*1.75;
+    visit.interact();pay();pay();
+    assert.equal(count,1);assert.equal(sim.cash,7);
+    assert.equal(j.tap.dir,dir);
+    for(let i=0;i<hz;i++)assert.ok(!advanceTap(j,dt));
+    assert.equal(j.tap.reach,0);
+    j.z=GATE_Z-dir*.74;
+    for(let i=0;i<hz/8;i++)advanceTap(j,dt);
+    assert.ok(j.tap.reach>0 && !j.tap.read);
+    j.z=GATE_Z-dir*2;
+    for(let i=0;i<hz/3;i++)advanceTap(j,dt);
+    assert.equal(j.tap.reach,0);
+    let beeps=0;
+    for(let i=0;i<2*hz;i++){
+      if(advanceTap(j,dt)){
+        assert.ok(!beeps && Math.abs(GATE_Z-j.z)<=.75);
+        beeps++;
+      }
+      assert.ok(!j.walk(0,dir*3.15*dt));
+      if(!beeps)assert.equal(j.inside,dir<0);
+    }
+    assert.equal(beeps,1);assert.equal(j.tap,null);
+    assert.equal(j.inside,dir>0);
+    assert.equal(sim.cash,7);
   }
 });

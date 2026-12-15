@@ -260,6 +260,20 @@ export class CityAudio {
     }
     return buffer;
   }
+  fareTap(){
+    if(!this.ctx || !this.enabled)return;
+    const c=this.ctx,start=c.currentTime;
+    for(const [frequency,level] of [[1082,.076],[2164,.017]]){
+      const tone=c.createOscillator(),gain=c.createGain();
+      tone.frequency.value=frequency;
+      gain.gain.setValueAtTime(.0001,start);
+      gain.gain.exponentialRampToValueAtTime(level,start+.005);
+      gain.gain.setValueAtTime(level,start+.076);
+      gain.gain.exponentialRampToValueAtTime(.0001,start+.133);
+      tone.connect(gain).connect(this.master);tone.start(start);tone.stop(start+.14);
+      tone.onended=()=>{tone.disconnect();gain.disconnect();};
+    }
+  }
   trainDoors() {
     if(!this.ctx || !this.enabled)return;
     const c=this.ctx;

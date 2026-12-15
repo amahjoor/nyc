@@ -60,6 +60,27 @@ export const clockTime=seconds=>{
 
 // Local station coordinates share the floor, edge and doors drawn by the view.
 export const PLATFORM_EDGE=-3.5, GATE_Z=-6.5, GATE_CONTACT=.35;
+export const READER={x:.715,y:1.161,z:.475,tilt:1.035};
+
+// The menu can open a few steps before the reader. Hold the paid pass
+// until it is within reach, then follow the moving player back to rest.
+export function advanceTap(j,dt){
+  const tap=j.tap;
+  if(!tap)return;
+  if(tap.read){
+    tap.away+=dt;
+    if(tap.away>=.423)j.tap=null;
+    return;
+  }
+  const range=(GATE_Z-j.z)*tap.dir;
+  if(range<-.05 || j.aboard){j.tap=null;return;}
+  const goal=clamp((1.454-range)/.711,0,1);
+  tap.reach=clamp(goal,tap.reach-dt/.26,tap.reach+dt/.32);
+  if(tap.reach>=1){
+    tap.read=true;
+    return true;
+  }
+}
 const laneHalf=z=>clamp(.175+.76*(Math.abs(z-GATE_Z)-.88),.175,1.4);
 export const WAITING_RIDERS=[[-1.15,8.6],[.9,17.4],[-1.6,23.1],[1.25,31.4],[-.55,37.5]];
 export const DOORS=CAR_CENTRES.flatMap(z=>[-6,0,6].map(offset=>z+offset));
@@ -146,7 +167,8 @@ export function createSubwayJourney(table,entrance,now) {
         // along the edge of the lane without gaining speed or snapping across.
         const entering=!this.inside;
         const dir=entering?1:-1;
-        const locked=entering?!this.entryPaid:this.exitFare;
+        const reading=this.tap && !this.tap.read && this.tap.dir===dir;
+        const locked=reading || (entering?!this.entryPaid:this.exitFare);
         if(locked && dir*dz>0 && !overGate){
           const stop=GATE_Z-GATE_CONTACT*dir;
           nextZ=entering?Math.min(nextZ,Math.max(stop,this.z)):Math.max(nextZ,Math.min(stop,this.z));

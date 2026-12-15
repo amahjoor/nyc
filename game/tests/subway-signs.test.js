@@ -240,6 +240,9 @@ test('the reader reuses one display and each third of a turn brings the next bar
   const resting=map.offset.y;
   assert.ok(rotor.quaternion.angleTo(new THREE.Quaternion())<1e-6);
   j.entryPaid=true;
+  j.tap={dir:1,read:false};
+  at(-1);assert.equal(map.offset.y,resting);
+  j.tap.read=true;
   const v=new THREE.Vector3();
   for(let i=-24;i<=24;i++){
     at(i/24);

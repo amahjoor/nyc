@@ -950,7 +950,7 @@ function startSubway(entrance){
       return subwayStairs.portals.find(e=>e.station===station && e.source.x===x && e.source.z===z && e.kind===kind)
         || subwayStairs.resolve({x,z,kind,stop:platform,station},subway);
     },
-    turnCamera:delta=>{yaw+=delta;},chime:()=>audio.trainDoors(),pay:()=>saveProgress('Transit fare'),
+    turnCamera:delta=>{yaw+=delta;},chime:()=>audio.trainDoors(),tapped:()=>audio.fareTap(),pay:()=>saveProgress('Transit fare'),
     exit:()=>{const name=subwayVisit.journey.station.name;finishSubway();announce(name+' · Street exit');}
   });
   sim.subway=subwayVisit;

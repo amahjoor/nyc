@@ -1,5 +1,5 @@
 import { payFor, paymentMethod } from './money.js';
-import { FARE, GATE_Z, PLATFORM_EDGE, TRACK_FLOOR, platformTrainOffset, trackStrike, clockTime, createSubwayJourney, fareStation } from './subway-service.js';
+import { FARE, advanceTap, GATE_Z, PLATFORM_EDGE, TRACK_FLOOR, platformTrainOffset, trackStrike, clockTime, createSubwayJourney, fareStation } from './subway-service.js';
 import { JOIN, HALL, LIFT_TRAVEL, localFloor, localPoint, worldPoint, stationFrame, platformFlight, platformAt, streetPassage, passage, cabinCamera, trainLeg, turnBetween, clamp } from './subway-space.js';
 import {entranceFlight,raisedFollowDistance,raisedFollowDip,RAISED_EYE} from './subway-entrance.js';
 import {climbStride} from './stair-flight.js';
@@ -7,7 +7,7 @@ import { boardingSeat } from './subway-sitting.js';
 import { takeTransitSeat, rideSeated } from './transit-seat.js';
 import { createSubwayRiders } from './subway-riders.js';
 
-export function createSubwayVisit(table,entrance,now,{$,interaction,sim,pay,exit,chime,view,resolveExit,heightAt=()=>entrance.y,stairSurface,turnCamera},tracks) {
+export function createSubwayVisit(table,entrance,now,{$,interaction,sim,pay,exit,chime,tapped,view,resolveExit,heightAt=()=>entrance.y,stairSurface,turnCamera},tracks) {
   const j=createSubwayJourney(table,entrance,now);
   function dock(stop,portal){
     const platform=table.platforms[stop];
@@ -52,11 +52,14 @@ export function createSubwayVisit(table,entrance,now,{$,interaction,sim,pay,exit
   const riders=createSubwayRiders();j.clearRiders=riders.clear;
   const panel=$('subway-status'), title=$('subway-location'), detail=$('subway-service'), prompt=$('subway-action');
   panel.hidden=false;
-  function fare(go){
+  function fare(dir){
     const rows=[{name:'Tap to pay',note:'$'+FARE.toFixed(2),disabled:!paymentMethod(sim,FARE)}];
     interaction.openList(j.station.name,rows,()=>{
+      if(dir>0 ? j.inside || j.entryPaid : !j.inside || !j.exitFare)return;
       if(!payFor(sim,FARE,'Subway fare'))return;
-      go();pay();
+      if(dir>0)j.entryPaid=true;else j.hasRidden=false;
+      j.tap={dir,reach:0,read:false,away:0,angle:platformFrame.angle};
+      pay();
     },{cash:sim.cash,message:'Fare control · Jump while moving through the gate to hop it.'});
   }
   function chooseTrain(){
@@ -90,10 +93,10 @@ export function createSubwayVisit(table,entrance,now,{$,interaction,sim,pay,exit
     if(transfer && j.z>=2){chooseTrain();return;}
     switch(j.action){
       case 'gate':
-        if(!j.entryPaid && fareStation(j.station))fare(()=>{j.entryPaid=true;});
+        if(!j.entryPaid && fareStation(j.station))fare(1);
         break;
       case 'leave':
-        if(j.exitFare)fare(()=>{j.hasRidden=false;});
+        if(j.exitFare)fare(-1);
         break;
       case 'services':chooseTrain();break;
     }
@@ -106,6 +109,7 @@ export function createSubwayVisit(table,entrance,now,{$,interaction,sim,pay,exit
     const wasRunning=j.phase==='running';
     const oldOffset=platformTrainOffset(j),wasAboard=j.aboard;
     j.update(dt);
+    if(advanceTap(j,dt))tapped?.();
     if(warn && j.remaining<=1.75)chime();
     if(j.phase==='running'){
       if(!leg){
@@ -207,6 +211,10 @@ export function createSubwayVisit(table,entrance,now,{$,interaction,sim,pay,exit
     const hints={gate:j.entryPaid?'Fare paid · Walk through':fareStation(j.station)?'E · Pay fare   /   Jump + move · Hop gate':'Walk through to the platform',
       exit:j.leaving?'Follow the exit to the street':'Follow the passage to fare control',leave:'Walk through to exit fare control',board:'Walk through the open doors',alight:j.nextPlatform?'Walk through an open door to exit':'Last stop · Walk through an open door to exit',services:'E · Choose train or transfer'};
     if(j.action==='leave' && j.exitFare)hints.leave='E · Pay exit fare   /   Jump + move · Hop gate';
+    if(j.tap && !j.tap.read){
+      prompt.textContent=j.tap.reach?'Tapping pass':'Fare paid · Walk up to the reader';
+      return;
+    }
     if(transfer){prompt.textContent=transfer.walking?'Follow the passage to the '+transfer.service.route.name+' platform':'Transfer to '+transfer.service.route.name+' · Walk to the stairs at the end of this platform';return;}
     const seat=seatAction();
     if(seat){

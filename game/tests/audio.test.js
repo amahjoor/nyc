@@ -783,3 +783,10 @@ test('street rain, passing spray and roof taps travel through open doors and rec
     assert.notDeepEqual(a,b);
   }
 });
+
+test('a short fare tap sounds once on the city channel and respects mute',t=>{
+  const audio=useAudio(t);
+  audio.ctx=new AudioContext();audio.master=node();
+  audio.enabled=false;audio.fareTap();assert.deepEqual(audio.ctx.tones,[]);
+  audio.enabled=true;audio.fareTap();assert.deepEqual(audio.ctx.tones,[1082,2164]);
+});

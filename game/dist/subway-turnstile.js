@@ -1,10 +1,10 @@
 import * as THREE from './vendor/three.module.min.js';
 import {builder} from './metalwork.js';
-import {FARE,GATE_CONTACT,GATE_Z} from './subway-service.js';
+import {FARE,READER,GATE_CONTACT,GATE_Z} from './subway-service.js';
 
 const steel=0xbcc4c6,chrome=0xd5d9d9,rim=0x758188,shadow=0x252c30;
 const polished=1,brushed=4;
-const tilt=1.035;
+const {tilt}=READER;
 const spindle=new THREE.Vector3(Math.SQRT1_2,-Math.SQRT1_2,0);
 const pitch=2*Math.PI/3;
 
@@ -150,9 +150,9 @@ function readerFaces(parent){
     indices.push(base,base+1,base+2,base,base+2,base+3);
   }
   for(const side of [-1,1]){
-    face(side,side*.715,1.161,side*.475,.214,.276,tilt,side===-1?4:200,4,188,248);
-    face(side,side*.715,.8,side*.714,.22,.111,0,side===-1?405:623,12,203,104);
-    face(side,-side*.715,.8,side*.714,.189,.111,0,846,12,174,104);
+    face(side,side*READER.x,READER.y,side*READER.z,.214,.276,tilt,side===-1?4:200,4,188,248);
+    face(side,side*READER.x,.8,side*.714,.22,.111,0,side===-1?405:623,12,203,104);
+    face(side,-side*READER.x,.8,side*.714,.189,.111,0,846,12,174,104);
     face(side,1.337,.961,side*.033,.589,.259,0,406,126,266,118);
     face(side,-1.337,.961,side*.033,.589,.259,0,683,126,325,118);
   }
@@ -169,7 +169,7 @@ function readerFaces(parent){
 export function fareControl(parent,material){
   parent.position.z=GATE_Z;
   const cases=builder();
-  cabinet(cases,-.715);cabinet(cases,.715);
+  cabinet(cases,-READER.x);cabinet(cases,READER.x);
   barriers(cases);
   fitting(parent,'Turnstile housings',cases,material);
   const rotor=fitting(parent,'Tripod arms',arms(),material);
@@ -181,7 +181,8 @@ export function fareControl(parent,material){
       const contact=(j.z-GATE_Z)/GATE_CONTACT;
       const angle=!j.hopping && Math.abs(contact)<1?(contact+1)*.5*pitch:0;
       rotor.quaternion.setFromAxisAngle(spindle,angle);
-      if(j.exitFare)map.offset.y=-2/3;
+      if(j.tap && !j.tap.read)map.offset.y=j.tap.dir>0?0:-2/3;
+      else if(j.exitFare)map.offset.y=-2/3;
       else if(j.entryPaid)map.offset.y=-1/3;
       else if(!(j.inside && contact<1 && map.offset.y===-1/3))map.offset.y=0;
     },
