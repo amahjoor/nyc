@@ -1,3 +1,4 @@
+import {glassContact} from './service-timing.js';
 import {Quaternion,Vector3} from './vendor/three.module.min.js';
 import {qaxis,qmul,qinv,qrot,qslerp} from './body.js';
 import {cupGrip} from './hand-poses.js';
@@ -291,7 +292,7 @@ export function fitGlassDelivery(rig,pose,vessel,task,matrix,rhythm){
   const arc=vessel.height*vessel.grip/scale;
   end.y+=arc;
   const extend=smooth(p/.589),down=smooth((p-.135)/.41);
-  const rest=smooth((p-.503)/.109),back=smooth((p-.621)/.262);
+  const rest=smooth((p-.503)/(glassContact-.503)),back=smooth((p-.621)/.262);
   const release=smooth((p-.661)/.265),drop=smooth((p-.789)/.205);
   const hand=rig.index.get('hand_l'),h=(end.y-arc)*scale;
   const chain=limbFit(rig,pose),neutral=chain.frame(hand);

@@ -1,6 +1,7 @@
 // Seated dining. The table is measured in the diner’s body frame once
 // per draw. The wrist travels between the food and the posed lips.
 // The two chopsticks pivot separately about the same pinch.
+import {plateContact} from './service-timing.js';
 import {Matrix4,Quaternion,Vector3} from './vendor/three.module.min.js';
 import {gripOffsetFor} from './body-motion.js';
 import {qaxis,qinv,qmul,qrot,qslerp} from './body.js';
@@ -160,7 +161,7 @@ export function fitDelivery(rig,pose,task,matrix,radius=.112){
   const {delivery}=task;
   const left=Math.max(0,Math.min(1,task.time/delivery.duration));
   const p=delivery.collect?left:1-left;
-  const set=ease(p/.851),lower=ease((p-.163)/.568),withdraw=ease((p-.752)/.248);
+  const set=ease(p/.851),lower=ease((p-.163)/(plateContact-.163)),withdraw=ease((p-.752)/.248);
   const chain=limbFit(rig,pose),hand=rig.index.get('hand_l');
   const scale=new Vector3().setFromMatrixScale(matrix).x;
   const goal=new Vector3(delivery.x,delivery.y,delivery.z).applyMatrix4(matrix.clone().invert());

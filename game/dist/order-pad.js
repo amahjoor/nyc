@@ -1,5 +1,6 @@
 // A pocket guest-check book. Model units are cm, like the food props.
 // The local origin sits in the book's centre, page up and clip at +Z.
+import {writing} from './service-timing.js';
 import {BoxGeometry,Quaternion,Vector3} from './vendor/three.module.min.js';
 import {bake,kitchen,lathe,tube} from './food-kit.js';
 import {qaxis,qinv,qmul,qrot} from './body.js';
@@ -72,26 +73,26 @@ export function fitOrderPad(rig,pose,task,matrix,props){
   const local=(x,y,z)=>new Vector3(x,y,z).divideScalar(scale).applyQuaternion(q).add(centre);
   const visible=hold===1;
   if(visible)props.add('prepOrderPad',world,0,orient);
-  const mark=(p-.331)/.353*count;
+  const mark=(p-writing.start)/writing.span*count;
   const ink=paper+.00048;
   let x,z,lift;
   for(let i=0;i<count;i++){
-    const t=mark-i,letters=6-(i%3),at=letters*Math.min(1,Math.max(0,t/.819));
+    const t=mark-i,letters=6-(i%3),at=letters*Math.min(1,Math.max(0,t/writing.stroke));
     const row=.0468-i*.0129;
     if(visible)for(let j=0;j<at;j++){
       const pos=local(.031-j*pitch,ink,row).applyMatrix4(matrix);
       props.add('prepOrderInk',pos,0,orient,null,new Vector3(Math.min(1,at-j),1,1));
     }
     if(i===Math.max(0,Math.min(count-1,Math.floor(mark)))){
-      const back=ease((t-.819)/.181);
+      const back=ease((t-writing.stroke)/(1-writing.stroke));
       x=.031-pitch*at;
       z=row+stroke(at%1);
       lift=0;
       if(t<0)lift=.024*ease(-t/.231);
-      else if(t>=.819 && i<count-1){
+      else if(t>=writing.stroke && i<count-1){
         x+=pitch*letters*back;z-=.0129*back;
         lift=.009*Math.sin(Math.PI*back);
-      }else if(t>.819)lift=.024*back;
+      }else if(t>writing.stroke)lift=.024*back;
     }
   }
   const nib=local(x-.133*(1-raise),ink+lift,z);

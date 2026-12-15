@@ -1,3 +1,4 @@
+import {wineStream} from './service-timing.js';
 import {Matrix4,Quaternion,Vector3} from './vendor/three.module.min.js';
 import {qaxis,qinv,qmul,qrot} from './body.js';
 import {limbFit} from './limb-fit.js';
@@ -12,7 +13,7 @@ export function pourBeat(task){
   const p=1-task.time/task.wine.duration;
   const stretch=ease(p/.306)*(1-ease((p-.742)/.258));
   const tip=ease((p-.134)/.201)*(1-ease((p-.701)/.161));
-  const flow=ease((p-.303)/.034)*(1-ease((p-.701)/.038));
+  const flow=ease((p-wineStream.start)/.034)*(1-ease((p-.701)/(wineStream.end-.701)));
   return {stretch,tip,flow,amount:ease((p-.314)/.438)};
 }
 
