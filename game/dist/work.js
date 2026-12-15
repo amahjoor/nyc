@@ -411,12 +411,16 @@ export class Work {
       return;
     }
     if (person) {
+      const title=person.sitting ? streetIdentity(person).name : 'Passerby';
       const ask=(name,answer)=>option(name,'',()=>{
         if(!this.canTalk(person))return this.sim._say('You can’t talk to them right now.');
         const line=answer();
         if(!line)return;
-        this.speak(person,line);
-        this.street(line,person);
+        const turn=this.speak(person,line);
+        if(turn?.whenReady){
+          this.streetMenu(person,title,name,[]);
+          turn.whenReady(()=>this.street(line,person));
+        }else this.street(line,person);
       });
       const topic=this.tableTopic?.(person);
       if(topic)rows.push(ask(topic.name,topic.answer));
@@ -429,9 +433,9 @@ export class Work {
       rows.push(action('ask', 'Ask for spare change', 'They can say no.', () => this.trade(person, 'ask')));
       if (this.record.cart) rows.push(action('sell', 'Sell a coffee', `$5 · ${this.record.cups} cups left`, () => this.pourCoffee(person)));
       rows.push(action('steal', 'Steal wallet', 'A witness may report it.', () => this.trade(person, 'steal')));
+      return this.streetMenu(person,title,message,rows);
     }
-    if (!rows.length) return this.board('Walk up to a pedestrian and press E.');
-    this.streetMenu(person,person.sitting ? streetIdentity(person).name : 'Passerby',message,rows);
+    return this.board('Walk up to a pedestrian and press E.');
   }
 
   streetMenu(person,title,message,rows,available=()=>this.canTalk(person)) {

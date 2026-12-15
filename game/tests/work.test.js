@@ -355,3 +355,20 @@ test('a patio topic shares the street menu with greetings and stays with the cho
   assert.equal(screen().rows[0].name,'Say hello');
   assert.equal(person.carry,'drink-cappuccino');
 });
+
+test('the street menu keeps a question in view until the seated speaker is ready',()=>{
+  const {work,person,screen,choose}=fixture();
+  let display;
+  work.tableTopic=createCafeQuestions().tableTopic;
+  work.speak=()=>({whenReady:show=>display=show});
+  Object.assign(person,{sitting:true,state:'rest',seat:{},tableGlass:{patio:true},
+    carry:'drink-lassi',look:{height:1.76,member:20}});
+  work.street();
+  const question='How’s the mango lassi?';
+  choose(question);
+  assert.equal(screen().rows.length,0);
+  assert.equal(screen().message,question);
+  display();
+  assert.match(screen().message,/cardamom|curry/);
+  assert.equal(screen().rows[0].name,'Do you come here often?');
+});

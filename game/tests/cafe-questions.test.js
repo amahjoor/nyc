@@ -315,3 +315,21 @@ test('outdoor menu choices follow the actual order and stop after the follow-up'
   guest.tableGlass.patio=false;
   assert.equal(cafe.tableTopic(guest),undefined);
 });
+
+test('the question stays visible through the sip and leaving never opens a delayed reply',()=>{
+  for(const leave of [false,true]){
+    const {guest,lines,cafe,frame,audio}=sidewalkAt(-2.55);
+    frame(.03);
+    let shown=0;
+    cafe.reply(audio,guest,'Good with the curry.').whenReady(()=>shown++);
+    for(let k=0;k<36;k++)frame(1/30);
+    assert.equal(shown,0);
+    if(leave)delete guest.talkingTo;
+    for(let k=0;k<67;k++){
+      frame(1/30);
+      assert.equal(shown,lines.length);
+    }
+    assert.equal(shown,leave?0:1);
+    if(leave)assert.equal(guest.cafeQuestion,undefined);
+  }
+});

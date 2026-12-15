@@ -142,8 +142,8 @@ export function createCafeQuestions(){
   function reply(audio,actor,text,phones,signal){
     // A quick selection can land while the cup is still at the lips.
     if(active?.patio && active.actor===actor){
-      active.pending={text,phones,signal};
-      return;
+      const pending=active.pending={text,phones,signal};
+      return {whenReady(show){pending.show=show;}};
     }
     return audio.reply(actor,text,phones,signal);
   }
@@ -157,6 +157,7 @@ export function createCafeQuestions(){
         active.controller=new AbortController();
         const own=active.controller.signal;
         const signal=pending.signal?AbortSignal.any([own,pending.signal]):own;
+        pending.show?.();
         audio.reply(actor,pending.text,pending.phones,signal);
         turn.started=null;
       }
@@ -180,6 +181,9 @@ export function createCafeQuestions(){
     const time=figures?.seatedTime??request;
     const turn=a.cafeQuestion;
     const engaged=patio && speaker===a && a.talkingTo===sim.player;
+    // A menu question belongs to that visit. Leave no delayed answer
+    // that could reopen the panel after the player has walked away.
+    if(!engaged && active.pending?.show)active.pending=null;
     const available=patio ?
       !sim.room && sim.bystanders.includes(a) && (!speaker || speaker===a) :
       sim.room===room && open(sim) && sim.doorway.actors.includes(a);
