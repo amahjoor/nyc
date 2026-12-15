@@ -57,9 +57,14 @@ export function streetBones(bones) {
   kept.forEach((id,column)=>{compact[id]=column;});
   return {kept,compact};
 }
+// These rows can be requested by dozens of different rigs on the same
+// frame. Give the worker one contiguous prefix. A tray is local to a
+// restaurant, so those grips can be filled when a server needs them.
+const initialRows=new Set(['idle','cup/idle','umbrella/idle','walk','cup/walk','umbrella/walk','jog','cup/jog','flinch']);
+
 /** Where each movement's frames are in a sheet of poses: Map of id to { first, count, loop, seconds }, and how many frames in all. */
 export function sheetRows(motion, clips = STREET_CLIPS) {
-  const rows = new Map(); let frames = 0;
+  const rows = new Map(),later=new Map(); let frames = 0;
   const carried = new Set(['strum','crouch','reach','talk','pickUp','idle','walk','jog','sprint',...FURNITURE_CLIPS]);
   for (const id of clips) {
     const clip=motion.clip(id), kinds=carried.has(id)?[null,'cup','tray']:id==='drive'?[null,'cup']:[null];
@@ -68,11 +73,19 @@ export function sheetRows(motion, clips = STREET_CLIPS) {
     for(const carry of kinds){
       const fps=carry==='fork'?8:id==='jog'||id==='sprint'?26:SHEET_FPS;
       const count=Math.max(2,Math.round(clip.seconds*fps)+(clip.loop?0:1));
-      rows.set(carry ? carry+'/'+id : id, { id, carry, first:frames, count, loop:clip.loop, seconds:clip.seconds });
-      frames += count;
+      const key=carry?carry+'/'+id:id;
+      const batch=initialRows.has(key)?rows:later;
+      batch.set(key,{id,carry,first:frames,count,loop:clip.loop,seconds:clip.seconds});
+      if(batch===rows)frames+=count;
     }
   }
-  return { rows, frames };
+  const initial=frames;
+  for(const [key,row] of later){
+    row.first=frames;
+    rows.set(key,row);
+    frames+=row.count;
+  }
+  return { rows, frames, initial };
 }
 
 // A float as the sixteen bits a half-float texture wants.
@@ -128,11 +141,24 @@ export function writeSkinRow(rig,fitted,kept,world,out,offset){
  * that carries a point from where the body was modelled to where that frame has it. Half floats, four to a texel.
  */
 export function poseSheet(motion, rig, clips = STREET_CLIPS, walkStyle) {
-  const { kept } = streetBones(motion.bones), { rows, frames } = sheetRows(motion, clips), wide = kept.length * 3, out = new Uint16Array(wide * frames * 4);
+  const {rows,frames}=sheetRows(motion,clips);
+  return writeSheet(motion,rig,walkStyle,rows,frames);
+}
+
+export function streetStarterSheet(motion,rig,walkStyle){
+  const {rows,initial}=sheetRows(motion);
+  return writeSheet(motion,rig,walkStyle,rows,initial);
+}
+
+function writeSheet(motion,rig,walkStyle,rows,frames){
+  const {kept}=streetBones(motion.bones),wide=kept.length*3,out=new Uint16Array(wide*frames*4);
   const palms = new Float32Array(frames*3);
   const shears=new Float32Array((rows.get('cutHair')?.count||0)*5);
   const write=poseWriter(motion,rig,walkStyle);
-  for(const row of rows.values())for(let f=0;f<row.count;f++)write(row,f,out,palms,shears,row.first+f);
+  for(const row of rows.values()){
+    if(row.first>=frames)break;
+    for(let f=0;f<row.count;f++)write(row,f,out,palms,shears,row.first+f);
+  }
   return { poses: out, palms, shears, wide, frames };
 }
 
@@ -185,8 +211,6 @@ function poseWriter(motion,rig,walkStyle){
 // Every passerby can walk and wait as soon as their worker job finishes.
 // Less common movements use the very same fitter on their first visible
 // samples. Keep a few recent clips for transitions and repeated work.
-export const WALKING_CLIPS=STREET_CLIPS.slice(0,2);
-
 export function posePages(motion,rows,rig,walkStyle,data){
   const stride=streetBones(motion.bones).kept.length*12;
   const initial={poses:data.poses,palms:data.palms,first:0};
@@ -557,7 +581,7 @@ export async function streetFigure(human, motion, design, base) {
   }
   const a=merged(nearParts,atlas,clothing,fittedBelt,false,near.rig,shade);
   const b=merged(near.pieces,atlas,clothing,fittedBelt,true,null,shade);
-  const sheet=poseSheet(motion, near.rig, WALKING_CLIPS, design.walkStyle);
+  const sheet=streetStarterSheet(motion,near.rig,design.walkStyle);
   // Somebody at the far end of the block is thirty pixels tall: a grid three times as wide again is a pixel or two of them.
   const c = merged(near.pieces, atlas, clothing, fittedBelt, DISTANT_GRID,null,shade);
   const face=near.marks.eye_l.map((n,i)=>(n+near.marks.eye_r[i])*.34+near.marks.chin[i]*.32);

@@ -25,7 +25,7 @@ import { portionBase } from '../dist/food-catalog.js';
 import { footHeight, previewSeats, sheetSeats } from '../dist/seating.js';
 import { FIELDS, DEFAULT_DESIGN, tidy, randomDesign, loadDesign, saveDesign } from '../dist/body-designs.js';
 import { createFigures } from '../dist/people-figures.js';
-import { STREET_CLIPS, WALKING_CLIPS, sheetRows, posePages, poseSheet, streetWardrobe, packStreetAttributes } from '../dist/human-crowd.js';
+import { STREET_CLIPS, streetStarterSheet, sheetRows, posePages, poseSheet, streetWardrobe, packStreetAttributes } from '../dist/human-crowd.js';
 import { castGait, castWalkStyle, OFFICERS, VARIANT_STEP, patrolAppearance, patrolLookForMember, memberFor, memberInfo, designOf } from '../dist/human-cast.js';
 import { lookOf } from '../dist/human-looks.js';
 import { loadPerson, savePerson } from '../dist/human-designs.js';
@@ -776,9 +776,15 @@ test('on-demand street poses and grips exactly match a full animation sheet out 
   const human=createHuman(JSON.parse(readFileSync(new URL('../dist/human/human.json',import.meta.url))),binary('body.bin'),binary('parts.bin'),meta);
   const design=designOf(5,human),{rig}=human.build(design,{detail:'near'});
   const full=poseSheet(motion,rig,STREET_CLIPS,design.walkStyle);
-  const first=poseSheet(motion,rig,WALKING_CLIPS,design.walkStyle);
+  const first=streetStarterSheet(motion,rig,design.walkStyle);
   assert.ok(first.poses.byteLength<full.poses.byteLength/10);
   const {rows}=sheetRows(motion),cache=posePages(motion,rows,rig,design.walkStyle,first);
+  assert.ok(first.frames<=232,'stay within the old worker budget');
+  for(const name of ['idle','walk','umbrella/walk','flinch','jog','cup/jog']){
+    const row=rows.get(name);
+    assert.ok(row.first+row.count<=first.frames,name);
+    assert.equal(cache.page(row.first+row.count-1).poses,first.poses);
+  }
   const stride=first.wide*4;
   for(const row of [...rows.values()].reverse().concat(rows.get('cutHair'))){
     for(let f=row.count-1;f>=0;f--){
