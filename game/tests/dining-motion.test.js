@@ -45,6 +45,11 @@ test('service lowers a held dish to its exact table mark on skew and mirrored lo
       job.time=end.duration*(1-i/40);
       const pose=fitPose(motion,rig,motion.sample('idle',i/40),undefined,null,server.carry);
       const {point}=fitDelivery(rig,pose,job,matrix);
+      if(i%5===0){
+        const empty=fitPose(motion,rig,motion.sample('idle',i/40),undefined,null,server.carry+'@0');
+        const lift=fitDelivery(rig,empty,{time:end.duration*i/40,delivery:{...end,collect:true}},matrix);
+        assert.ok(point.distanceTo(lift.point)<.0001,'return trip follows the rim of the same dish');
+      }
       if(last)assert.ok(point.distanceTo(last)<.055);
       assert.ok(point.y>=end.y-.0001);
       last=point;
@@ -247,6 +252,13 @@ test('servers settle glasses upright at the table mark before releasing them',()
         const pose=fitPose(motion,rig,motion.sample('idle',time));
         task.time=task.glass.duration*(1-time);
         const result=fitGlassDelivery(rig,pose,vessel,task,matrix,{time,seed:.5});
+        if(i%5===0){
+          const empty=fitPose(motion,rig,motion.sample('idle',time));
+          const pickup={time:task.glass.duration*time,glass:{...task.glass,collect:true}};
+          const lift=fitGlassDelivery(rig,empty,vessel,pickup,matrix,{time,seed:.5});
+          assert.ok(lift.gripCentre.distanceTo(result.gripCentre)<.0001);
+          assert.ok(lift.rotation.angleTo(result.rotation)<.0001);
+        }
         const pos=result.position.applyMatrix4(matrix);
         const vertical=new Vector3(0,1,0).applyQuaternion(result.rotation);
         assert.ok(pos.y>=target.y-.0001,'through tabletop '+[name,height,time,pos.y-target.y]);

@@ -158,7 +158,8 @@ export function fitDiner(rig,pose,task,matrix,props){
 // the far side. It ends exactly at the room renderer’s plate anchor.
 export function fitDelivery(rig,pose,task,matrix){
   const {delivery}=task;
-  const p=Math.max(0,Math.min(1,1-task.time/delivery.duration));
+  const left=Math.max(0,Math.min(1,task.time/delivery.duration));
+  const p=delivery.collect?left:1-left;
   const set=ease(p/.851),lower=ease((p-.163)/.568),withdraw=ease((p-.752)/.248);
   const chain=limbFit(rig,pose),hand=rig.index.get('hand_l');
   const scale=new Vector3().setFromMatrixScale(matrix).x;

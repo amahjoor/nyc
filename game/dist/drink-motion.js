@@ -285,7 +285,8 @@ export function streetCups(onDrop){
 // loosen. From that instant the hand can retreat independently.
 export function fitGlassDelivery(rig,pose,vessel,task,matrix,rhythm){
   const {x,y,z,heading,duration}=task.glass;
-  const p=1-task.time/duration,scale=new Vector3().setFromMatrixScale(matrix).x;
+  const p=task.glass.collect?task.time/duration:1-task.time/duration;
+  const scale=new Vector3().setFromMatrixScale(matrix).x;
   const end=new Vector3(x,y,z).applyMatrix4(matrix.clone().invert());
   const arc=vessel.height*vessel.grip/scale;
   end.y+=arc;
