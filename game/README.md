@@ -415,7 +415,7 @@ In the public online lobby, up to four people can clock in at the same pizzeria.
 
 Being wanted runs from one star to five. The game’s wanted rules are in `dist/police.js`.
 
-Police attention depends on who saw the incident, what they could report and how serious it was. People need a clear view to identify a suspect. Civilian calls take four to nine seconds, and a wallet theft may go unreported. A report records the location and vehicle from the incident. Gunfire heard through a wall can draw an investigation, and a store alarm can report the location alone.
+Police attention depends on who saw the incident, what they could report and how serious it was. People need a clear view to identify a suspect. On the street the call is made by one of the people who saw it, where you can watch them make it: they get clear, stop, turn to where it happened and put a phone to their ear, and it counts when they have said it. Knock them down or turn a gun on them first and the call is never made, though with other people about one of them may take it up, and somebody you lose sight of makes it from wherever they got to. A pistol carried openly for long enough gets reported the same way. Indoors, or with only a driver or somebody's ears to go by, a call takes four to nine seconds, and a wallet theft may go unreported. A report records the location and vehicle from the incident. Gunfire heard through a wall can draw an investigation, and a store alarm can report the location alone.
 
 Minor traffic violations and threats can earn a warning. Warnings expire after 16 seconds, and repeated reported violations in that window can earn a star. Light bumps and crashes caused by other drivers leave the player clear. A hard collision can earn a star if it is reported.
 

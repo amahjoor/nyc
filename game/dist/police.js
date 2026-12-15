@@ -268,8 +268,9 @@ export class Police {
       if(queued!==-1)this.calls.splice(queued,1);
       this._charge({...record,known:null});return 'heard';
     }
+    let near=0;
     if(!witnessReport){
-      const near=spec.reach>0?sim.witnesses(at.x,at.z,spec.reach,at.y,{exclude:victim,indoors:localResponse}):0;
+      near=spec.reach>0?sim.witnesses(at.x,at.z,spec.reach,at.y,{exclude:victim,indoors:localResponse}):0;
       const victimChance=victim && !victim.dead && victim.state!=='down' ? .5 : 0;
       const chance=1-(1-victimChance)*(1-(spec.call||0))**near;
       if(!(chance>0 && this._random()<chance)){
@@ -278,8 +279,14 @@ export class Police {
       }
     }
     if(queued!==-1){this.calls[queued].known??=record.known;return 'called';}
-    this.calls.push({...record,due:sim.elapsed+4+this._random()*5});
-    if(!this.stars && !spec.minor)sim._say(kind==='gunfire'&&record.known===null?'Someone heard the shots and called police.':'A witness is calling the police.',4);
+    const call={...record,due:sim.elapsed+4+this._random()*5};
+    // On the street somebody who saw it makes the call where they can be seen making it (crowd.js): it gets through
+    // when they have said it, and not at all if they are stopped. Indoors, or with only a driver or ears to go by,
+    // the call is simply made.
+    const caller=!localResponse && !witnessReport && record.known!==null ? sim.callIn?.(at,spec.reach,victim) : null;
+    if(caller)Object.assign(call,{caller,due:Infinity,lapse:sim.elapsed+26,others:near>1});
+    this.calls.push(call);
+    if(!caller && !this.stars && !spec.minor)sim._say(kind==='gunfire'&&record.known===null?'Someone heard the shots and called police.':'A witness is calling the police.',4);
     return 'called';
   }
 
@@ -325,8 +332,24 @@ export class Police {
   _answer() {
     const sim = this.sim;
     for (let i = this.calls.length - 1; i >= 0; i--) {
-      const call = this.calls[i];
-      if (sim.elapsed < call.due) continue;
+      const call = this.calls[i], who = call.caller;
+      if (who) {
+        const ring = who.calling;
+        if (ring?.dropped || who.dead || who.out) {
+          // Stopped before they had said it. With other people about, one of them may take it up.
+          this.calls.splice(i, 1);
+          const next = call.others && this._random() < .5 ? sim.callIn?.(call.at,OFFENCES[call.kind].reach,who) : null;
+          if (next) this.calls.push({...call,caller:next,lapse:sim.elapsed+26,others:false,said:false});
+          else if (!this.stars) sim._say('The call to the police was cut short.',3);
+          continue;
+        }
+        if (ring?.active && !call.said) {
+          call.said = true;
+          if (!this.stars && !OFFENCES[call.kind].minor) sim._say('A witness is on the phone to the police.',4);
+        }
+        // They have said it. Or they got away, and made the call from wherever they got to.
+        if (!(ring?.done || !ring && call.said || sim.elapsed >= call.lapse)) continue;
+      } else if (sim.elapsed < call.due) continue;
       this.calls.splice(i, 1);
       this._charge(call);
     }

@@ -303,7 +303,7 @@ let playerStride=0, strideClock=0;
 let sessionAppearance=null;
 let playerBody=null, playerDesign='', animator=null, moves=null, figures=null, bodyShop=null;
 let playerHairColour=null;
-let gunSeen=0, brandished=-99;
+let gunSeen=0, brandished=-99, carriedOpenly=-99;
 let foodHand=null;
 let doorDebris=null, carSmoke=null, playerGun=null, gunWatch=0, endingShown=null;
 const smoking=[], struckSeen=new WeakMap(), blastSeen=new WeakMap();
@@ -4258,6 +4258,11 @@ function frame(now) {
       const raised=focusedAim();
       const noticed=alarmStreet(sim.player,raised?36:20,.65,{kind:'gun',raised,angle:sim.player.angle,sight:person=>sim._hasSight(person,sim.player)});
       if(noticed&&raised&&sim.elapsed-brandished>8){brandished=sim.elapsed;sim.offence('brandish',{message:'Threatening someone with a pistol was reported.'});}
+      // Only carried, it threatens nobody, but walk about with it for long enough and somebody phones that in too.
+      else if(noticed&&!raised&&sim.elapsed-carriedOpenly>25){
+        carriedOpenly=sim.elapsed;
+        if(Math.random()<.35)sim.offence('brandish',{severity:.6,message:'Somebody reported a man carrying a pistol.'});
+      }
     }
     if(onlineCity?.replica)sim.setWalkers(onlineCity.actors.filter(actor=>actor.pedestrian),onlineCity.actors);
     else {
@@ -5110,6 +5115,8 @@ async function boot() {
       style:(x,z)=>{const c=characterAt(x,z);return clamp(Math.max(c.shopping||0,(c.evenings||0)*.8,(c.visited||0)*.5),0,1);},
       tones:(x,z,hours)=>{if(!demographics.tracts)return null;const c=characterAt(x,z),day=hours>7&&hours<20?1:.35;return demographics.tonesAt(x,z,Math.min(.85,Math.max(c.business,c.visited,c.shopping*.7)*day));}}});
   crowd.mesh.traverse(object=>{object.layers.enable(ROOM_LAYER);object.layers.enable(SUBWAY_LAYER);});
+  // Whoever reports a crime on the street is one of the people on it, seen doing it and able to be stopped (police.js).
+  sim.callIn=(at,reach,victim)=>crowd.callIn(at.x,at.z,reach,{y:at.y,exclude:victim});
   // The city's own lists: sidewalk counts, and the signals that favour people
   // on foot. Without them the model answers alone and nothing is lost but detail.
   const signalHints=(x,z)=>({...cityLife.hintsAt(x,z),core:manhattanCore(x,z)});

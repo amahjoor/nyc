@@ -194,6 +194,10 @@ test('people looking on get a phone out and hold it up at it', () => {
       const held = fitStreetPhone(rig, pose, cue, 1), fit = limbFit(rig, pose), at = name => fit.frame(rig.index.get(name)).p;
       heights.push(held.position.y-at('Head').y);
       assert.ok(held.position.z > at('Head').z+.25, 'out in front of the face');
+      // Upright, with its face to them: the screen looks back at whoever holds it, and its top is up.
+      const [qx,qy,qz,qw] = held.rotation.toArray();
+      const facing = 1-2*(qx*qx+qy*qy), top = 1-2*(qx*qx+qz*qz);
+      assert.ok(facing < -.9 && top > .9, 'held upright towards them: '+[facing,top].map(v => v.toFixed(2)));
       // Reading it, the same handset sits a hand lower.
       const reading = streetStance(rig, fitPose(motion, rig, motion.sample('idle', .4)), .4, 0);
       assert.ok(held.position.y > fitStreetPhone(rig, reading, {...cue, film:0}, 1).position.y+.12);
@@ -207,4 +211,39 @@ test('people looking on get a phone out and hold it up at it', () => {
   // Somebody with their hands up, or down behind a car, is not.
   for (const fear of [{plan:'comply', stage:'act'}, {plan:'duck', stage:'act'}, {plan:'watch', stage:'startle'}])
     assert.equal(createPhoneChecks()({run:{}, state:'cower', fear}, {height:1.6, member:1}, 'idle', 3, -1, false), undefined);
+});
+
+test('somebody phoning it in has the phone at their ear, whoever they are, and puts it away after', () => {
+  const binary = name => Uint8Array.from(readFileSync(new URL('../dist/human/'+name, import.meta.url))).buffer;
+  const human = createHuman(JSON.parse(readFileSync(new URL('../dist/human/human.json', import.meta.url))), binary('body.bin'), binary('parts.bin'), meta);
+  const {rig} = human.build(designOf(15, human), {detail:'near'});
+  let callers = 0;
+  for (let i = 0; i < 40; i++) {
+    const look = {height:1.5+i*.012, member:i%23}, actor = {run:{}, state:'rest', calling:{active:true}}, checks = createPhoneChecks();
+    let cue;
+    for (let t = 0; t <= 2; t += 1/30) cue = checks(actor, look, 'idle', t, -1, false);
+    // Not only the people who walk about looking at their phones: anybody.
+    assert.ok(cue && cue.call > .95 && cue.lift > .95 && cue.typing < .05 && cue.film < .05);
+    callers++;
+    if (i < 6) {
+      const pose = streetStance(rig, fitPose(motion, rig, motion.sample('idle', .4)), .4, 0);
+      const held = fitStreetPhone(rig, pose, cue, 1), fit = limbFit(rig, pose), at = name => fit.frame(rig.index.get(name)).p;
+      const head = at('Head'), dx = held.position.x-head.x, dy = held.position.y-head.y, dz = held.position.z-head.z;
+      assert.ok(dx > .05 && dx < .13 && dy > 0 && dy < .12 && Math.abs(dz) < .1, 'against the left side of the head: '+[dx,dy,dz].map(v => v.toFixed(2)));
+      // Its face is to the head and its top is up by the ear.
+      const [qx,qy,qz,qw] = held.rotation.toArray();
+      const faceX = 2*(qx*qz+qw*qy), topY = 1-2*(qx*qx+qz*qz);
+      assert.ok(faceX < -.9 && topY > .8, 'flat against the cheek: '+[faceX,topY].map(v => v.toFixed(2)));
+      // The other hand is not poking at it.
+      assert.ok(Math.hypot(at('hand_r').x-held.position.x, at('hand_r').y-held.position.y, at('hand_r').z-held.position.z) > .3);
+    }
+    // The call over, it comes down and is gone: most of them were not carrying one in their hand before.
+    actor.calling = null;
+    let last;
+    for (let t = 2; t <= 4; t += 1/30) last = checks(actor, look, 'idle', t, -1, false);
+    assert.ok(!last || last.call < .05);
+  }
+  assert.equal(callers, 40);
+  // With their hands up, or running, nobody is on the phone.
+  assert.equal(createPhoneChecks()({run:{}, state:'flee', calling:{active:false}}, {height:1.6, member:1}, 'jog', 3, -1, false), undefined);
 });

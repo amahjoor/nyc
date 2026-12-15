@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createCrowd, dress, seeded} from '../dist/crowd.js';
 import {DANGERS, BACK_PACE, temperament, safeDistance, glimpses, reactionTimes, choosePlan, flightCourse, catchesFright} from '../dist/street-threat.js';
+import {pedestrianSituation} from '../dist/street-reactions.js';
 
 const angleBetween=(a,b)=>Math.abs(Math.atan2(Math.sin(a-b),Math.cos(a-b)));
 // Forty different people: the same wardrobe, their own heights, builds and voices.
@@ -409,6 +410,59 @@ test('covered at close range the timid kneel, the slow freeze, and now and then 
       assert.notEqual(bold.state,'fight');
     }finally{crowd.dispose();}
   }
+});
+
+test('somebody who saw it stops, turns and phones it in, and a gun turned on them or a blow ends the call',()=>{
+  const look={...dress('casual',seeded(5)),height:1.76,build:1,pace:1.4};
+  const made=block(0,{random:()=>.3}), {crowd,player,gap,tick,run}=made;
+  try{
+    tick(.1);
+    const witness=(id,ahead)=>{
+      const who={id,run,s:120+ahead,way:-1,lane:1.8,x:1.8,z:120+ahead,y:0,look,state:'walk',age:3,sample:1,shove:[0,0],phase:0,heading:Math.PI};
+      crowd.people.push(who);return who;
+    };
+    // Twelve metres up the street, walking this way: they saw it.
+    const first=witness('caller',12);
+    assert.equal(crowd.callIn(player.x,player.z,26,{y:0,exclude:first}),null,'nobody else is about');
+    assert.equal(crowd.callIn(player.x,player.z,26,{y:0}),first);
+    assert.equal(crowd.callIn(player.x,player.z,26,{y:0}),null,'one call each');
+    const call=first.calling;
+    assert.ok(call && !call.active && !call.done);
+    tick(.5);assert.equal(call.active,false,'a moment to get the phone out');
+    tick(2.5);
+    assert.equal(call.active,true);assert.equal(first.state,'rest');
+    assert.equal(pedestrianSituation(first),'calling');
+    assert.ok(Math.cos(first.heading-Math.atan2(player.x-first.x,player.z-first.z))>.95,'turned to where it happened');
+    const stood=gap(first);
+    let finished=null;
+    tick(6,()=>{if(call.done && finished===null)finished=gap(first);});
+    assert.equal(call.done,true);assert.ok(Math.abs(finished-stood)<.3,'stood there for it');
+    tick(3);
+    assert.equal(first.calling,null);assert.equal(first.state,'walk');
+    // The next one has the gun turned on them while they are talking.
+    const second=witness('covered',11);
+    first.gone=true;
+    assert.equal(crowd.callIn(player.x,player.z,26,{y:0}),second);
+    tick(3);assert.equal(second.calling.active,true);
+    player.armed=true;player.raised=true;
+    tick(1.5);
+    assert.equal(second.calling?.dropped ?? true,true,'the phone goes down');
+    assert.notEqual(pedestrianSituation(second),'calling');
+    player.armed=false;player.raised=false;
+    // And one who is knocked down before they have said it.
+    second.gone=true;
+    tick(.2);
+    const third=witness('struck',10);
+    assert.equal(crowd.callIn(player.x,player.z,26,{y:0}),third);
+    tick(1);
+    Object.assign(third,{state:'down',down:3});
+    tick(.2);
+    assert.equal(third.calling.dropped,true);
+    // Somebody with their back to it who was not frightened by it saw nothing to report.
+    const away=witness('unaware',14);
+    Object.assign(away,{way:1,heading:0});third.gone=true;
+    assert.equal(crowd.callIn(player.x,player.z,26,{y:0}),null);
+  }finally{crowd.dispose();}
 });
 
 test('a shopper inside stays in when shots come from the street, and a witness leaves away from the gun',()=>{

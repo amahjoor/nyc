@@ -411,6 +411,35 @@ test('a crime nobody saw never happened, and one somebody saw counts when their 
   assert.equal(sim.offence('assault', { x: 6, z: 50 }), null);
 });
 
+test('a witness on the street makes the call where they can be stopped, and it only counts if they finish', () => {
+  const sim = alone(new Simulation(grid())); sim.cars = [];
+  const witness = { x: 16, z: 50, state: 'walk' };
+  sim.setWalkers([], [witness]); sim.police._random = () => 0;
+  // The street hands over whoever is placed to report it (crowd.js).
+  let asked = 0;
+  sim.callIn = () => { asked++; witness.calling = { active: false, done: false, dropped: false }; return witness; };
+  assert.equal(sim.offence('assault', { x: 6, z: 50 }), 'called'); assert.equal(asked, 1);
+  // Nothing comes of it while they are getting clear and getting their phone out.
+  advance(sim, 12); assert.equal(sim.heat, 0); assert.equal(sim.police.calls.length, 1);
+  witness.calling.active = true; advance(sim, 1); assert.equal(sim.heat, 0);
+  witness.calling.done = true; advance(sim, .2);
+  assert.equal(sim.stars, 1); assert.equal(sim.police.state, 'search'); assert.equal(sim.police.calls.length, 0);
+  assert.deepEqual(sim.police.lastKnown, { x: 6, z: 50 });
+  // Stopped before they have said it, with nobody else about to take it up: it never happened.
+  sim.heat = 0; sim.police.clear();
+  assert.equal(sim.offence('assault', { x: 6, z: 50 }), 'called');
+  witness.calling.dropped = true; advance(sim, 1);
+  assert.equal(sim.heat, 0); assert.equal(sim.police.calls.length, 0); assert.equal(asked, 2);
+  // Left alone and lost sight of, they make the call from wherever they got to.
+  assert.equal(sim.offence('assault', { x: 6, z: 50 }), 'called');
+  advance(sim, 20); assert.equal(sim.heat, 0);
+  advance(sim, 8); assert.equal(sim.stars, 1);
+  // Indoors, or with nobody on the street placed to do it, the call is simply made as before.
+  sim.heat = 0; sim.police.clear(); sim.callIn = () => null;
+  assert.equal(sim.offence('assault', { x: 6, z: 50 }), 'called');
+  advance(sim, 9.5); assert.equal(sim.stars, 1);
+});
+
 test('a nearby witness behind a wall cannot see theft but can report hearing shots',()=>{
   const sim=alone(new Simulation(grid({roads:[],buildings:[box(9,46,1,8)]})));
   sim.cars=[];sim.police._random=()=>0;

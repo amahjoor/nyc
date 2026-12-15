@@ -1316,6 +1316,26 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
       casualty:danger.casualty || null};
     return true;
   }
+  // Somebody who saw a crime reports it where they can be seen doing it (police.js). They get clear of it first,
+  // stop, turn to where it happened and talk. Hit, knocked down or with a gun turned on them, they never finish.
+  function ring(person, dt) {
+    const call = person.calling, now = walkingTime;
+    if (call.done || call.dropped) { call.active = false; if (now > (call.ended ??= now)+1.2) person.calling = null; return; }
+    if (person.dead || person.out || person.state==='down' || person.reaction) { call.dropped = true; return; }
+    const fear = person.fear;
+    if (fear?.raised && fear.aimed && now-fear.seen<.6 && Math.hypot(fear.x-person.x,fear.z-person.z)<16) { call.dropped = true; return; }
+    // Nobody dials at a run, with their hands up or on the ground.
+    const standing = person.state==='rest' || person.state==='wait' || person.state==='cower' && fear?.stage==='act' && (fear.plan==='watch' || fear.plan==='object');
+    if (!(standing || person.state==='walk' || person.state==='cross') || person.held || person.grappled || person.visit || person.talkingTo) { call.active = false; return; }
+    if ((call.wait -= dt) > 0) return;
+    if (person.state==='walk') { person.state = 'rest'; person.walkSpeed = 0; }
+    if (person.state==='rest') person.wait = Math.max(person.wait||0, .5);
+    if (person.state==='cower') person.mad = Math.max(person.mad||0, 1);
+    if (person.state!=='cross') turnTo(person,Math.atan2(call.x-person.x,call.z-person.z),dt,3.5);
+    call.active = true;
+    call.spoken += dt;
+    if (call.spoken >= call.talk) call.done = true;
+  }
   // Somebody who has been hit or shot knows where it came from, and goes at once.
   function assaulted(person, x, z, kind) {
     const now = walkingTime;
@@ -2477,6 +2497,7 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
           person.senseIn=.3;sense(person);
         }
         if(person.eyesOn && walkingTime>person.eyesOn.until)person.eyesOn=null;
+        if(person.calling && dt>0)ring(person,dt);
         if(person.wound)person.wound.age=walkingTime-person.wound.at;
         if(person.sinkAt!=null && person.sinkAt<=walkingTime && !person.reaction && person.state!=='down' && !person.dead && !person.visit && !person.grappled)giveWay(person);
         if(person.limp && dt && !person.reaction && !person.visit){
@@ -2856,6 +2877,29 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
         count++;
       }
       return count;
+    },
+    /**
+     * Somebody who saw what happened at (x, z) gets a phone out to report it, the steadier and the further off
+     * sooner than the timid and the near: the person, whose `calling` says how the call is going (`active` with the
+     * phone at their ear, `done` when it has been made, `dropped` if they were stopped), or null when nobody on the
+     * street is placed to.
+     */
+    callIn(x, z, reach, {y, exclude = null} = {}) {
+      let best = null, top = -Infinity;
+      for (const person of people) {
+        if (person===exclude || person.calling || person.dead || person.out || person.gone || person.state==='down' || person.reaction ||
+            person.visit || person.robbery || person.grappled || person.talkingTo || (person.look.height||1.7)<1.5) continue;
+        const dx = x-person.x, dz = z-person.z, d = Math.hypot(dx,dz);
+        if (d > reach || d < 2.5 || Number.isFinite(y) && !trafficAtHeight(person,y)) continue;
+        // They saw it: it frightened them, or it was in front of them, or right beside them.
+        const heading = person.heading||0;
+        if (!person.fear && d > 8 && dx*Math.sin(heading)+dz*Math.cos(heading) < 0 || !eyeLine(person,{x,z,y})) continue;
+        const t = temperament(person), score = t.nerve+.6*t.warm+Math.min(1,d/18)+.3*random();
+        if (score > top) { top = score; best = person; }
+      }
+      if (!best) return null;
+      best.calling = {x, z, talk:4+3*random(), wait:.8+1.4*temperament(best).quick, spoken:0, active:false, done:false, dropped:false};
+      return best;
     },
     /** What is frightening the street now: [{ kind, x, z, until }]. */
     get dangers() { return dangers; },

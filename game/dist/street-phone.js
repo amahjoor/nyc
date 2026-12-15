@@ -23,14 +23,17 @@ export function createPhoneChecks(){
        (clip!=='idle' && clip!=='walk') || !(look?.height>1.46))return;
     const state=actor.state;
     // Stopped to look at a fight or at somebody lying hurt: a good many of them have a phone up at it.
-    const filming=state==='cower' && actor.fear?.plan==='watch' && actor.fear.stage==='act';
-    if(!filming && state!=='walk' && state!=='wait' && state!=='rest' && state!=='cross')return;
-    const hash=Math.imul(Math.round(look.height*1e7)+13133*(look.member||0),0x7feb352d)>>>0;
-    if(hash%100>=(filming?42:18))return;
-    const seed=hash/4294967296;
+    // Reporting what they saw (crowd.js): anybody has a phone for that, and it goes to their ear.
+    const calling=Boolean(actor.calling?.active);
     let m=memory.get(actor);
+    const talking=calling || m?.call>.02;
+    const filming=!talking && state==='cower' && actor.fear?.plan==='watch' && actor.fear.stage==='act';
+    if(!talking && !filming && state!=='walk' && state!=='wait' && state!=='rest' && state!=='cross')return;
+    const hash=Math.imul(Math.round(look.height*1e7)+13133*(look.member||0),0x7feb352d)>>>0;
+    if(!talking && hash%100>=(filming?42:18))return;
+    const seed=hash/4294967296;
     if(!m){
-      m={last:time,paused:false,start:time,lift:0,using:0,film:0};
+      m={last:time,paused:false,start:time,lift:0,using:0,film:0,call:0};
       memory.set(actor,m);
     }
     const dt=Math.min(.1,time-m.last);
@@ -43,13 +46,14 @@ export function createPhoneChecks(){
     // It takes a moment to think of it and get the thing out. Then it stays up for as long as they stand there.
     const shooting=filming && time-m.start>.7+1.6*seed;
     m.film+=Math.max(-dt/.4,Math.min(dt/.55,Number(shooting)-m.film));
-    const read=shooting || !filming && paused && elapsed>.19+.61*seed && elapsed<4.89+5.1*seed;
-    const glance=state==='walk' && walking<1.86+.57*seed;
+    m.call=(m.call||0)+Math.max(-dt/.4,Math.min(dt/.6,Number(calling)-(m.call||0)));
+    const read=calling || shooting || !filming && !talking && paused && elapsed>.19+.61*seed && elapsed<4.89+5.1*seed;
+    const glance=!talking && state==='walk' && walking<1.86+.57*seed;
     const wanted=read?1:glance?.82:0;
     const rate=dt/(read?.742:glance?.676:.48);
     m.lift+=Math.max(-rate,Math.min(rate,wanted-m.lift));
-    m.using+=Math.max(-dt/.263,Math.min(dt/.328,Number(read && !filming && m.lift>.84)-m.using));
-    return {seed,time:elapsed,lift:ease(m.lift),typing:ease(m.using),film:ease(m.film),rose:hash%7<2};
+    m.using+=Math.max(-dt/.263,Math.min(dt/.328,Number(read && !filming && !talking && m.lift>.84)-m.using));
+    return {seed,time:elapsed,lift:ease(m.lift),typing:ease(m.using),film:ease(m.film),call:ease(m.call),rose:hash%7<2};
   };
 }
 
@@ -72,26 +76,34 @@ function swipe(time,seed){
 // The object is a fixed physical size. Solve in one body's coordinates
 // and transform its centre back to the pavement exactly once.
 export function fitStreetPhone(rig,pose,cue,scale=1){
-  const {time,seed,lift,typing,film=0}=cue;
+  const {time,seed,lift,typing,film=0,call=0}=cue;
   const chain=limbFit(rig,pose),frame=name=>chain.frame(rig.index.get(name));
   const touch=swipe(time,seed);
   const rhythm=time*2.33+seed*8,breath=Math.sin(rhythm),sway=Math.sin(rhythm*.77);
   const s=rig.height/1.76;
-  turn(rig,pose,chain,'spine_03',X,.084*lift);
-  turn(rig,pose,chain,'spine_02',Y,-.041*lift);
+  turn(rig,pose,chain,'spine_03',X,.084*lift*(1-call));
+  turn(rig,pose,chain,'spine_02',Y,-.041*lift*(1-call));
   const shoulders=frame('upperarm_l').p.lerp(frame('upperarm_r').p,.5);
   const hang=frame('hand_l').p.sub(shoulders);
   const down=qmul(qaxis(Y,-1.116),qaxis(X,2.64));
   // Held up between the face and what it is pointed at, upright, to film with.
-  const tilt=(.441+.145*seed+.036*breath+.027*typing*touch.contact)*(1-film)+(1.34+.05*breath)*film;
+  // `tilt` is how far its top leans away from them: a quarter of the way to flat to read, nearly none to film.
+  const tilt=(.441+.145*seed+.036*breath+.027*typing*touch.contact)*(1-film)+(.14+.04*breath)*film;
   const reading=qmul(qaxis(Y,.087*sway+.09),qmul(qaxis(X,tilt),qaxis(Z,-.056+.043*breath)));
-  const q=qslerp(down,reading,lift);
+  // At the ear to talk into: along the cheek with its face to the head, the top back by the ear and the bottom
+  // forward by the mouth.
+  const atEar=qmul(qaxis(X,-.4+.03*breath),qaxis(Y,Math.PI/2));
+  const q=qslerp(qslerp(down,reading,lift),atEar,call);
   const high=new Vector3(.042+.029*seed-.02*film,-.137+.05*seed+.011*breath+(.2-.04*seed)*film,.361+.012*sway+.05*film);
   const low=new Vector3(.234+rig.spread,-.537+.018*seed,.044+.53*hang.z/s);
   const goal=shoulders.clone().addScaledVector(low.lerp(high,lift),s);
   const arc=Math.sin(Math.PI*lift);
   goal.z+=s*.087*arc;
   goal.x+=s*.032*arc;
+  if(call>0){
+    const skull=frame('Head').p;
+    goal.lerp(new Vector3(skull.x+.088*s,skull.y+.055*s,skull.z+.04*s),call);
+  }
   const grip=handsetGrip(rig,scale);
   const left=reachHand(rig,pose,chain,'l','phone',qmul(q,hold),goal,{...grip,pole:new Vector3(.648,-1,-.665)});
   const position=left.actual;
@@ -100,8 +112,8 @@ export function fitStreetPhone(rig,pose,cue,scale=1){
   const forward=qrot(qmul(head.q,qinv(headBind.q)),Z);
   const yaw=Math.atan2(view.x,view.z)-Math.atan2(forward[0],forward[2]);
   const pitch=Math.atan2(-view.y,Math.hypot(view.x,view.z))-Math.asin(-forward[1]);
-  turn(rig,pose,chain,'neck_01',Y,Math.max(-.38,Math.min(.38,yaw))*lift);
-  const nod=Math.max(0,Math.min(.765,pitch-.115))*lift;
+  turn(rig,pose,chain,'neck_01',Y,Math.max(-.38,Math.min(.38,yaw))*lift*(1-call));
+  const nod=Math.max(0,Math.min(.765,pitch-.115))*lift*(1-call);
   turn(rig,pose,chain,'neck_01',X,.39*nod);
   turn(rig,pose,chain,'Head',X,.61*nod);
   const contact=typing*touch.contact;

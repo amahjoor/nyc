@@ -28,6 +28,10 @@ export const situations = {
   uneasy: scene([20,16],
     "Nope, not today.|That's a gun.|Oh, I don't like that.|Let's not be near that.|I did not see anything.|Okay, time to go.|That's my cue to leave.|I'll take the long way.|That's not my business.|That guy has a gun out.|Something's not right over there.|I'm not sticking around for this.",
     "Just keep walking.|Don't look back.|Eyes forward.|Stay out of it.|Nice and easy.|Other side of the street."),
+  // On the phone to the police about what they have just seen, loud enough to be heard doing it.
+  calling: scene([18,19],
+    "Yes, I need the police.|Hello, police, please.|I want to report a crime.|There's a man out here with a gun.|Somebody just got hurt out here.|You need to send someone right now.|I'm looking right at him.|Please hurry, he's still here.|I just watched the whole thing.|I can tell you what he looks like.|It happened right in front of me.|Send a car to this block.",
+    "Yes, I'll hold.|I'm still here.|Right now, yes.|Please be quick.|I can see him.|On this street."),
   flee: scene([16,15],
     "I'm getting out of here!|Clear a path!|I need to get away!|I'm going the other way!|Let me through!|Keep moving!|I can't stay here!|I'm leaving right now!|Watch out behind you!|Come on, this way!|Get clear of here!|I need some room to run!",
     "Don't stop here!|Give people space!|Keep your head up!|Come away from there!|Watch your step!|Make some room!"),
@@ -236,6 +240,8 @@ export function pedestrianSituation(person) {
     if (person.state === 'down') return 'wounded';
   }
   if (person.state === 'down') return null;
+  // With a phone at their ear, telling the police.
+  if (person.calling?.active) return 'calling';
   if (person.state === 'cower') {
     if (person.held) return 'held';
     // Stopped for somebody lying hurt, looking on or down beside them.
