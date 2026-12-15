@@ -58,7 +58,14 @@ export function serviceReach(view,table,guest){
 // first. Measure clearances in metres, including along skew frontages.
 export function glassPlace(view,table,seat){
   const room=view.plan;
-  const spot=(u,v)=>({...table,a:table.a+u,b:table.b+v,y:(table.y||0)+table.h,temporary:true});
+  const spot=(u,v)=>{
+    const a=table.a+u,b=table.b+v;
+    // Turn the handle toward the hand beside the plate, even on a
+    // mirrored frontage. A mug's handle is on its local positive X axis.
+    const face=Math.abs(seat.a-table.a)>Math.abs(seat.b-table.b)?
+      [Math.sign(seat.b-b)||1,0]:[0,Math.sign(a-seat.a)||1];
+    return {...table,a,b,y:(table.y||0)+table.h,face,temporary:true};
+  };
   if(table.bar){
     // Where the tap tower pushes a plate down the rail, slide the
     // glass along the guest's side of the taps, within an arm's reach.

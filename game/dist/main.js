@@ -2762,7 +2762,8 @@ function mealMotion(item){
   if(meal.drinkSpot && meal.table && sim.room && playerBody.rig.lips && coffeeVessel(item)){
     const spot=meal.drinkSpot,p=sim.player,[x,z]=roomPoint(sim.room,spot.a,spot.b);
     const dx=x-p.x,dz=z-p.z,cos=Math.cos(p.angle),sin=Math.sin(p.angle);
-    const glass={x:dx*cos-dz*sin,y:spot.y,z:dx*sin+dz*cos,phase};
+    const [da,db]=spot.face||[0,-1],[u,v]=roomPoint(sim.room,spot.a+db,spot.b-da);
+    const glass={x:dx*cos-dz*sin,y:spot.y,z:dx*sin+dz*cos,phase,angle:Math.atan2(z-v,u-x)-p.angle};
     const travel=Math.min((phase-.183)/.325,(.83-phase)/.265);
     return {glass,lift:THREE.MathUtils.smoothstep(travel,0,1)};
   }

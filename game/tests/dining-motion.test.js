@@ -207,3 +207,19 @@ test('every menu drink meets the lips at its rim or straw, in either hand',()=>{
     }
   }
 });
+
+test('a mug turns from its place on the table into the holding hand without swapping sides',()=>{
+  const rig=human.build({height:1.71},{detail:'far'}).rig;
+  const vessel=coffeeVessel('mug');
+  for(const sign of [1,-1]){
+    const table={x:.267*sign,y:.318,z:.514,phase:0,angle:sign<0?Math.PI:0};
+    for(const lift of [0,.5,1]){
+      table.phase=.2+.25*lift;
+      const pose=fitPose(motion,rig,motion.sample('seatChair',.3),undefined,sheetSeats.seatChair);
+      const {rotation}=fitDrink(rig,pose,vessel,{time:1.2,table,lift,tilt:lift,seated:true});
+      const handle=new Vector3(1,0,0).applyQuaternion(rotation);
+      assert.ok(sign*handle.x>.91);
+      if(!lift)assert.ok(Math.abs(handle.z)<1e-4);
+    }
+  }
+});

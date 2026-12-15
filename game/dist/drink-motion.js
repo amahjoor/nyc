@@ -113,9 +113,14 @@ export function fitDrink(rig,pose,vessel,{time,seed=.5,lift=0,tilt=0,swallow=0,s
   const jiggle=.019*breath*(1-lift),stride=motion*.013*Math.sin(time*5.76+seed*5)*(1-lift);
   const angle=(vessel.straw?-.193*lift-.074*tilt:-.055*lift-(vessel.tip??.347)*tilt)+(table?0:jiggle*.35)+stride;
   const turn=qaxis(X,angle);
-  const turnHandle=handle?qaxis(Y,.33-.49*lift):vessel.straw?qaxis(Y,Math.PI*.5):identity;
+  let heading=handle?.33-.49*lift+(sign<0?Math.PI:0):vessel.straw?Math.PI*.5:0;
+  if(table?.angle!=null){
+    const delta=table.angle-heading;
+    heading+=Math.atan2(Math.sin(delta),Math.cos(delta))*(1-smooth(lift));
+  }
+  const turnHandle=heading?qaxis(Y,heading):identity;
   const rotation=new Quaternion().fromArray(qmul(turn,turnHandle));
-  const handleOffset=new Vector3(handle?sign*(radius+(vessel.reach??.026))/scale:0,0,0).applyQuaternion(rotation);
+  const handleOffset=new Vector3(handle?(radius+(vessel.reach??.026))/scale:0,0,0).applyQuaternion(rotation);
   const roll=qaxis(Y,sign*(-.27-.31*seed-(handle?.835:.58)*lift+jiggle));
   const wrist=qmul(turn,qmul(roll,qmul(palmIn,qaxis(X,.055+.134*lift))));
   // At rest allow the forearm to follow the shoulder. The rim clears
@@ -127,7 +132,7 @@ export function fitDrink(rig,pose,vessel,{time,seed=.5,lift=0,tilt=0,swallow=0,s
   rest.x-=.135*s*shelter;
   rest.z+=.056*s*shelter;
   rest.y+=.073*s*shelter;
-  if(table)rest.set(table.x,table.y+arc,table.z);
+  if(table)rest.set(table.x,table.y+arc+(vessel.saucer?.003/scale:0),table.z);
   const lips=lipPosition(rig,chain);
   const contact=vessel.straw?new Vector3(...vessel.straw).divideScalar(scale)
     .sub(new Vector3(0,arc,0)).applyQuaternion(rotation):
@@ -150,7 +155,7 @@ export function fitDrink(rig,pose,vessel,{time,seed=.5,lift=0,tilt=0,swallow=0,s
       for(const i of [upper,elbow,hand])pose.q[i]=qslerp(start[i],pose.q[i],reach);
       for(const [i] of grip.rotations)pose.q[i]=qslerp(start[i],pose.q[i],reach);
     }
-    if(lift===0)position.set(table.x,table.y,table.z);
+    if(lift===0)position.set(table.x,table.y+(vessel.saucer?.003/scale:0),table.z);
   }
   return {position,gripCentre,rotation};
 }
