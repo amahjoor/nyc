@@ -1,7 +1,7 @@
 import {glassContact,sipElapsed,cupDown} from './service-timing.js';
 import {Quaternion,Vector3} from './vendor/three.module.min.js';
 import {qaxis,qmul,qinv,qrot,qslerp} from './body.js';
-import {handleGrip} from './cup-handle.js';
+import {handleGrip,rimGrip} from './cup-handle.js';
 import {cupGrip} from './hand-poses.js';
 import {restOnLap} from './seated-rest.js';
 import {limbFit} from './limb-fit.js';
@@ -118,12 +118,17 @@ export function fitDrink(rig,pose,vessel,{time,seed=.5,lift=0,tilt=0,swallow=0,s
   rotate(rig,pose,chain,'Head',Y,sign*.087*lift);
   rotate(rig,pose,chain,'clavicle_'+side,Z,sign*.061*lift);
   const {radius,height,body,handle}=vessel;
-  const arc=height*vessel.grip/scale;
+  const low=seated && !handle && height<.095;
+  let arc=height*vessel.grip/scale;
+  // A large hand needs more clearance over the table. Move up the
+  // cylinder while it is supported, then settle into the carrying grip.
+  if(table && !handle && !low)arc+=Math.max(0,.054*s-arc)*(1-lift);
   const upper=rig.index.get('upperarm_'+side),elbow=rig.index.get('lowerarm_'+side),hand=rig.index.get('hand_'+side);
   const start=reach<1?pose.q.slice():null;
   // A diner hooks a smaller grip through the ceramic handle. The takeaway
   // cup meets all four fingers around the sleeve. Both use the same rim.
-  const grip=handle?handleGrip(rig,side,scale):cupGrip(rig,body,side),pivot=chain.frame(upper).p;
+  const grip=handle?handleGrip(rig,side,scale):low?rimGrip(rig,side,body,scale):cupGrip(rig,body,side);
+  const pivot=chain.frame(upper).p;
   const jiggle=.019*breath*(1-lift),stride=motion*.013*Math.sin(time*5.76+seed*5)*(1-lift);
   const angle=(vessel.straw?-.193*lift-.074*tilt:-.055*lift-(vessel.tip??.347)*tilt)+(table?0:jiggle*.35)+stride;
   const turn=qaxis(X,angle);
@@ -136,7 +141,13 @@ export function fitDrink(rig,pose,vessel,{time,seed=.5,lift=0,tilt=0,swallow=0,s
   const rotation=new Quaternion().fromArray(qmul(turn,turnHandle));
   const handleOffset=new Vector3(handle?(radius+(vessel.reach??.026))/scale:0,0,0).applyQuaternion(rotation);
   let wrist;
-  if(handle){
+  if(low){
+    const yaw=qaxis(Y,sign*(.62-1.07*lift));
+    // Approach over the rim, then roll under once the last two
+    // fingers can leave the table. Keep the wrist below eye level.
+    const roll=qaxis(Z,-sign*.837*smooth(lift));
+    wrist=qmul(turn,qmul(yaw,qmul(roll,grip.q)));
+  }else if(handle){
     // A wrist above the saucer rolls under as the elbow comes forward.
     const sideAngle=heading-(sign<0?Math.PI:0);
     const stretch=(table?.z||0)/s;
@@ -149,7 +160,7 @@ export function fitDrink(rig,pose,vessel,{time,seed=.5,lift=0,tilt=0,swallow=0,s
   }else{
     const roll=qaxis(Y,sign*(-.27-.31*seed-.58*lift+jiggle));
     wrist=qmul(turn,qmul(roll,qmul(palmIn,qaxis(X,.055+.134*lift))));
-    if(table)wrist=qmul(qaxis(Z,sign*.47*smooth((.061-height*vessel.grip)/.038)*(1-lift)),wrist);
+    if(table)wrist=qmul(qaxis(X,-.07*smooth((.076-height*vessel.grip)/.026)*(1-lift)),wrist);
   }
   // At rest allow the forearm to follow the shoulder. The rim clears
   // the chest on its way up, rolls into the lower lip, then retreats.

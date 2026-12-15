@@ -175,7 +175,7 @@ export function atTable(guest,now,dt,cars,leave){
           const cup=coffeeVessel(guest.carry);
           // Turn the loop towards the guest’s right shoulder, clear of
           // the sugar dispenser. The straw also starts toward the guest.
-          const heading=angle+(cup?.handle?2.263:cup?.straw?Math.PI/2:0);
+          const heading=angle+(cup?.handle?2.263:cup?.straw?Math.PI/2:cup?.sideDish?2.65:0);
           const {along,across}=cupPlace;
           seat.cup=drinkAtSeat({x:table.x-along*Math.sin(angle)-across*Math.cos(angle),
             y:table.y+marbleHeight,z:table.z-along*Math.cos(angle)+across*Math.sin(angle),heading,

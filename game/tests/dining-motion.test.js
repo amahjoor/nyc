@@ -12,7 +12,9 @@ import {createMotion,fitPose} from '../dist/body-motion.js';
 import {writeMovements} from '../dist/body-moves.js';
 import {createHuman} from '../dist/human.js';
 import {Matrix4,Vector3,Ray} from '../dist/vendor/three.module.min.js';
-import {sheetSeats} from '../dist/seating.js';
+import {atTable} from '../dist/dining.js';
+import {sugarPlace,marbleHeight} from '../dist/cafe-furniture.js';
+import {seatSupport,sheetSeats} from '../dist/seating.js';
 import {restOnLap} from '../dist/seated-rest.js';
 import {fitStreetPhone} from '../dist/street-phone.js';
 import {fitDiner,fitDelivery,fitCheck,fitPlayerBite,fitGuestPayment} from '../dist/dining-motion.js';
@@ -595,6 +597,63 @@ test('the free palm stays planted as a guest leans over the plate, phone, coffee
       const payment={duration:1,exchange:{x,y,z,follow(){}}};
       check('payment',(rig,p)=>fitGuestPayment(rig,p,{payment,time:.32},matrix));
       if(sign>0)check('phone',(rig,p)=>fitStreetPhone(rig,p,{time:1.1,seated:true,seed:.55,lift:1,typing:0}));
+    }
+  }
+});
+
+test('the fingers take a short cup from the patio by the rim and clear the sugar dispenser',()=>{
+  const table={x:0,y:0,z:.58,heading:Math.PI/2,originalHeading:Math.PI/2,baseX:0,baseZ:.58};
+  const seat={seatKind:'chair',seatHeight:.47,x:0,y:0,z:0,heading:0,baseX:0,baseZ:0,
+    originalHeading:0,nx:1,nz:0,table};
+  const support=seatSupport(seat,1,true),body=handProbe('seatChair',support);
+  const sugar=new Vector3(sugarPlace[1],marbleHeight,table.z-sugarPlace[0]);
+  for(const [id,scale] of [[4,.91],[6,1],[23064,1.09],[83003,1.09]]){
+    Object.assign(support,seatSupport(seat,scale,true));
+    const person=body(id);
+    const matrix=new Matrix4().makeScale(scale,scale,scale).setPosition(0,seat.seatHeight,0);
+    for(const name of ['sake','wheatgrass','green-tea','whiskey','martini','iced-coffee']){
+      const guest={seat,sitting:true,carry:'drink-'+name};
+      seat.cup=null;
+      atTable(guest,1,.016,[],()=>{});
+      const mark=guest.tableGlass,vessel=coffeeVessel(guest.carry);
+      for(const phase of [.145,.162,.18,.185,.218,.348,.525,.772,.826,.849,.878]){
+        const t=phase*mark.duration,sip=tableSip(mark,t,{sip:1,time:1-phase});
+        const pads={thumb:1,index:1,middle:1};
+        let nearest=1,origin,inverse;
+        person(t,matrix,(rig,pose)=>{
+          const result=fitTableSip(rig,pose,vessel,mark,matrix,{time:t,seed:.36},sip);
+          origin=result.position.applyMatrix4(matrix);
+          inverse=result.rotation.invert();
+          if(phase===.525 && vessel.height<.095){
+            const wrist=limbFit(rig,pose).frame(rig.index.get('hand_r')).p.applyMatrix4(matrix);
+            assert.ok(Math.abs(wrist.y-origin.y)<.065);
+          }
+          if(phase===.18 || phase===.826){
+            assert.ok(origin.distanceTo(mark)<.001);
+          }
+        },(name,p)=>{
+          if(!name.endsWith('_r'))return;
+          if(Math.hypot(p.x,p.z-table.z)<.324)nearest=Math.min(nearest,p.y-marbleHeight);
+          assert.ok(p.y>sugar.y+.131 || Math.hypot(p.x-sugar.x,p.z-sugar.z)>.044);
+          if(vessel.sideDish){
+            const c=Math.cos(mark.heading),s=Math.sin(mark.heading);
+            const x=mark.x-.062*c-.016*s,z=mark.z+.062*s-.016*c;
+            assert.ok(p.y>mark.y+.124 || Math.hypot(p.x-x,p.z-z)>.032);
+          }
+          if(phase!==.18 && phase!==.525)return;
+          const finger=name.split('_')[0];
+          if(!(finger in pads))return;
+          p.sub(origin).applyQuaternion(inverse);
+          const gap=Math.max(Math.hypot(p.x,p.z)-vessel.body,-p.y,p.y-vessel.height);
+          pads[finger]=Math.min(pads[finger],gap);
+        });
+        assert.ok(nearest>0,[name,id,phase,nearest].join(' '));
+        if((phase===.18 || phase===.525) && vessel.height<.095){
+          for(const [finger,gap] of Object.entries(pads)){
+            assert.ok(Math.abs(gap)<.006,[name,id,finger,gap].join(' '));
+          }
+        }
+      }
     }
   }
 });

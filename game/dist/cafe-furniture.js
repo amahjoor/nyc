@@ -50,6 +50,8 @@ export const marbleHeight=.763;
 // Offset the cups diagonally so the space above the near rim stays
 // clear for a phone, even on the smaller side of a two-top.
 export const cupPlace={along:.022,across:.081};
+// Leave space between the dispenser and the wrist reaching over a cup.
+export const sugarPlace=[-.036,-.25],votivePlace=[-.128,-.226];
 export function cafeTable(){
   const m=builder(),{turn,rod,box}=m;
   // Cast pedestal and low feet between the knees of opposite diners.
@@ -72,7 +74,7 @@ export function cafeTable(){
     rod([x-.069,.78,side*.139],[x+.035,.78,side*.139],.004,0xc5bbb0,metal,.006,7);
     m.add(new THREE.SphereGeometry(.014,8,4).scale(1.4,.21,.68).translate(x+.051,.78,side*.139),0xc1b7ac,metal);
   }
-  const x=.022,z=-.215;
+  const [x,z]=sugarPlace;
   // A pressed-glass sugar dispenser with ribbed cap and pouring spout.
   turn([[.038,.764],[.042,.781],[.04,.856],[.028,.865]],0xb8bcb6,glass,12,[x,0,z]);
   for(let i=0;i<10;i++){
@@ -82,7 +84,7 @@ export function cafeTable(){
   turn([[.034,.857],[.037,.87],[.024,.89],[.001,.89]],0xaba9a1,metal,12,[x,0,z]);
   rod([x,.889,z],[x+.009,.921,z],.006,0xbdb8ae,metal,.006,7);
   turn([[.004,.764],[.039,.764],[.043,.809],[.039,.825],[.036,.821],[.036,.8],[0,.8]],
-    0x62887a,glass,14,[-.083,0,z-.004]);
+    0x62887a,glass,14,[votivePlace[0],0,votivePlace[1]]);
   return m.geometry();
 }
 
@@ -195,8 +197,8 @@ export function cafeSurface(){
         diffuseColor.rgb*=.92+.083*sin(v*.71)-.14*smoothstep(.87,1.,cos(v));
         vec2 cup=vec2(${cupPlace.along},-${cupPlace.across});
         float contact=max(tableContact(q.xz+cup,vAccent.r),tableContact(q.xz-cup,vAccent.g));
-        contact=max(contact,tableContact(q.xz-vec2(.022,-.215),.04));
-        contact=max(contact,tableContact(q.xz-vec2(-.083,-.219),.039));
+        contact=max(contact,tableContact(q.xz-vec2(${sugarPlace.join(',')}),.04));
+        contact=max(contact,tableContact(q.xz-vec2(${votivePlace.join(',')}),.039));
         vec2 linen=abs(q.xz*(q.x<0.?-1.:1.)-vec2(.128,.133)) - vec2(.067,.035);
         contact=max(contact,.52*(1.-smoothstep(0.,.022,length(max(linen,vec2(0.))))));
         diffuseColor.rgb*=1.-contact*smoothstep(.752,.762,q.y);
