@@ -19,7 +19,11 @@ Nearby rooms use solid floors, fitted furniture and the same occupants on both s
 
 ## Take a seat
 
-At **East Coffee**, watch a guest at the window between sips. Some people check a message, others scroll or look outside. A pair facing each other can strike up a conversation. [Watch one guest reply to Lina and go back to the same mug](city-view/save-a-seat.mp4). The 14-second video uses close-up cameras and 30 fixed simulation steps per second. It has no audio.
+[Ask about the espresso](city-view/espresso-regular.mp4) at **East Coffee**. This 24-second first-person visit was recorded in real time with the HUD and game audio on. You can hear both replies.
+
+To try it, stand in the aisle, away from the register, and face a customer sitting alone with a drink. When **G · Ask about the espresso** or a similar prompt appears, press **G**. Give them a moment to finish a sip or lift their finger from the phone. After they answer, **G** lets you ask whether they’re a regular. You can walk away at any point. Customers already talking or working at a laptop keep to themselves. While you’re seated or have an order in progress, **G** stays available for service.
+
+Watch a guest at the window between sips. Some people check a message, others scroll or look outside. A pair facing each other can strike up a conversation. [Watch one guest reply to Lina and go back to the same mug](city-view/save-a-seat.mp4). The 14-second video uses close-up cameras and 30 fixed simulation steps per second. It has no audio.
 
 ![A guest at the window of East Coffee types with one hand and holds the phone in the other](city-view/east-coffee.jpg)
 
