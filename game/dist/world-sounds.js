@@ -1,3 +1,4 @@
+import { RoomSounds } from './room-sounds.js';
 import { playPiano } from './piano-sound.js';
 import { cabinVisit } from './car-door.js';
 import { streetTransmission } from './environment-audio.js';
@@ -31,6 +32,7 @@ export class WorldSounds {
     this.sirens = new WeakMap();
     this.walkers = new WeakMap();
     this.kitchenTasks = new WeakMap();
+    this.rooms = new RoomSounds(this);
     this.contacts = new WeakMap();
     this.speakers = new WeakMap();
     this.observations = new WeakMap();
@@ -1043,7 +1045,7 @@ export class WorldSounds {
       }
     }
   }
-  interiors(sim) {
+  interiors(sim, reading) {
     const view = sim.doorway;
     const openness = Math.abs(view?.door?.angle || 0);
     if (view && view === this.doorView && view.door && view.plan) {
@@ -1059,15 +1061,22 @@ export class WorldSounds {
     this.doorView = view;
     const level = sim.room ? 1 : Math.min(1, openness) * 0.32;
     if (!level) return;
+    if (view?.hasDiningSeat || sim.room?.place?.kind === 'library' || reading) this.rooms.prepare();
+    this.rooms.read(reading?.work, sim.player, .3);
     for (const actor of view?.actors || []) {
       if (actor.gone || actor.escape) continue;
       if (actor.sitting && actor.piano) playPiano(this, actor, level);
       const owner = actor.serviceOwner,
         station = owner?.cooking?.at;
       const task = owner?.task;
+      if (actor.sitting && actor.reading) {
+        this.rooms.prepare();
+        this.rooms.read(actor.reading, actor.reading, .21 * level);
+      }
+      this.rooms.service(task, actor, level);
       if (task !== this.kitchenTasks.get(actor)) {
         this.kitchenTasks.set(actor, task);
-        if (task && !task.point && task.actor === actor) {
+        if (task && !task.point && !task.delivery && !task.glass && task.actor === actor) {
           if (task.phase === 'setting down plate' || station === 'pass')
             this.effect('plate', actor, 0.43 * level, 12);
           else if (['wok', 'range', 'flat'].includes(station)) this.effect('pot', actor, 0.34 * level, 12);
@@ -1092,7 +1101,7 @@ export class WorldSounds {
         this.loop(actor, 'sizzle', actor, 0.55 * level, 15);
     }
   }
-  update(sim, time, playing, { yaw = 0, pitch = 0, people = [], throttle = 0, braking = false, pedaling = false, footing, boardSurface, stepCount, hours = 12, daylight = true, altitude = 0 } = {}) {
+  update(sim, time, playing, { reading, yaw = 0, pitch = 0, people = [], throttle = 0, braking = false, pedaling = false, footing, boardSurface, stepCount, hours = 12, daylight = true, altitude = 0 } = {}) {
     this.listener = sim.player;
     this.yaw = yaw;
     this.pitch = pitch;
@@ -1142,7 +1151,7 @@ export class WorldSounds {
       if (!enclosed) this.pedestrianSteps(people, this.c.currentTime);
       this.wheels(p, pedaling, boardSurface);
       this.vehicles(sim, throttle, braking);
-      this.interiors(sim);
+      this.interiors(sim, reading);
     } else {
       if (this.wasPlaying) {
         this.cars = new WeakMap();

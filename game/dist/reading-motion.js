@@ -67,6 +67,7 @@ export function fitReader(rig,pose,work,matrix,time,props){
     props.add('readerPage',world(x,y),0,yaw.clone().multiply(new Quaternion().setFromAxisAngle(Z,phi)),null,null,[i,spread,0,0]);
   }));
   const {turn,hold,release,track,down}=beat;
+  work.leaf=turn;
   // During the scan, the index finger creeps down the outer margin and
   // resets as the sheet lifts. Its shadow follows the same contact.
   const margin=mix(tilt?-.154-.003*track:-.12-.012*track,tip.x*.979,hold);

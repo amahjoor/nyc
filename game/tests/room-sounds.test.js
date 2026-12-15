@@ -1,0 +1,104 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {RoomSounds} from '../dist/room-sounds.js';
+import {noteOrder} from '../dist/facility-visits.js';
+import {pourBeat} from '../dist/wine-motion.js';
+
+const read=name=>readFileSync(new URL('../dist/assets/audio/rooms.'+name,import.meta.url));
+const regions=JSON.parse(read('json'));
+
+function fixture(){
+  const calls=[],c={currentTime:0};
+  const world={c,readBank:async()=>({regions}),
+    play:(...args)=>calls.push(args),effect:(...args)=>calls.push(args)};
+  return {calls,world,room:new RoomSounds(world)};
+}
+
+test('room effects have non-overlapping ranges inside the shipped mono FLAC',()=>{
+  const file=read('flac');
+  assert.equal(file.toString('ascii',0,4),'fLaC');
+  const info=file.readBigUInt64BE(18);
+  assert.equal(info>>44n,24000n);
+  assert.equal((info>>41n)&7n,0n);
+  const duration=Number(info&((1n<<36n)-1n))/24000;
+  let end=0;
+  for(const [at,len] of Object.values(regions).sort((a,b)=>a[0]-b[0])){
+    assert.ok(at>=end && len>.25 && len<2);
+    end=at+len;
+  }
+  assert.ok(end<duration);
+});
+
+test('a delayed or failed decode cannot replay a turn, and retries are bounded',async()=>{
+  const {world,room,calls}=fixture();
+  let requests=0,finish;
+  world.readBank=async()=>{requests++;throw Error('offline');};
+  room.prepare();room.prepare();
+  await room.loading;
+  for(let i=0;i<200;i++)room.prepare();
+  assert.equal(requests,1);
+  world.c.currentTime=51;
+  world.readBank=()=>new Promise(resolve=>{finish=resolve;});
+  room.prepare();
+  const work={};
+  const flip=leaf=>{work.leaf=leaf;room.read(work,null,.3);};
+  flip(0);flip(.14);
+  finish({regions});await room.loading;
+  flip(.15);flip(.68);flip(1);
+  assert.equal(calls.length,0);
+  for(const leaf of [.99,.89,.85,.2,0,0,.13,.13,.33,.89,1,1])flip(leaf);
+  assert.equal(calls.length,2);
+  assert.notEqual(calls[0][0],calls[1][0]);
+  assert.ok(calls.every(([name])=>name.startsWith('turn.')));
+  // Reprinting the spread or switching chapters resets the sheet.
+  flip(0);flip(1);
+  assert.equal(calls.length,2);
+});
+
+test('a server makes one audible contact per stroke, handoff and stream',async()=>{
+  const {calls,room}=fixture();
+  room.prepare();await room.loading;
+  const actor={},spot={x:1,y:.9,z:2};
+  function advance(task,inspect){
+    const duration=task.time;
+    calls.length=0;
+    for(let t=0;t<=duration;t+=.071){
+      const prev=calls.length;
+      task.time=duration-t;
+      room.service(task,{},1);
+      assert.equal(calls.length,prev);
+      for(let i=0;i<5;i++)room.service(task,actor,1);
+      if(calls.length!==prev)inspect?.(task,t/duration,calls.at(-1));
+    }
+  }
+  for(let i=1;i<=4;i++){
+    advance(noteOrder(actor,'order',spot,i));
+    assert.equal(calls.length,i);
+    for(const [name,at] of calls){
+      assert.match(name,/^note\./);
+      assert.equal(at,actor);
+    }
+  }
+  for(let i=0;i<2;i++){
+    const wine={duration:3.68,phase:'pour',target:spot};
+    advance({actor,wine,time:wine.duration},(task,progress,[name,at,gain,range,rate])=>{
+      assert.ok(progress>.3 && pourBeat(task).flow>0);
+      assert.equal(at,spot);
+      assert.ok(Math.abs(regions[name][1]/rate-1.6)<.03);
+    });
+    assert.equal(calls.length,1);
+    assert.match(calls[0][0],/^pour\./);
+  }
+  for(const collect of [false,true]){
+    for(const [key,duration,contact,sound] of [['delivery',.926,.731,'plate'],['glass',1.52,.612,'glassClink']]){
+      const point={...spot,collect,duration};
+      advance({actor,time:duration,[key]:point},(_,progress,[name,at])=>{
+        assert.equal(name,sound);
+        assert.equal(at,point);
+        assert.ok(Math.abs((collect?1-progress:progress)-contact)*duration<.075);
+      });
+      assert.equal(calls.length,1);
+    }
+  }
+});
