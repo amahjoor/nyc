@@ -149,6 +149,31 @@ test('eyewear fits different faces and beard fibres follow the speaking jaw',()=
   assert.ok(styles.size>=10);
 });
 
+test('free hands settle onto the person’s own thighs in a low lounge seat',()=>{
+  const binary=name=>Uint8Array.from(readFileSync(new URL('../dist/human/'+name,import.meta.url))).buffer;
+  const human=createHuman(JSON.parse(readFileSync(new URL('../dist/human/human.json',import.meta.url))),binary('body.bin'),binary('parts.bin'),meta);
+  for(const member of [1,15,26,48,73,92]){
+    const {rig}=human.build({...designOf(member,human),wear:[]},{detail:'near'});
+    for(const height of [.43,.52])for(const carry of [null,'cup']){
+      const seat={seatKind:'lounge',seatHeight:height,weight:1};
+      const pose=fitPose(motion,rig,motion.sample('seatLounge',.44),undefined,seat,carry);
+      const chain=limbFit(rig,pose);
+      for(const side of carry?['r']:['r','l']){
+        const joint=name=>chain.frame(rig.index.get(name+'_'+side)).p;
+        const hip=joint('thigh'),knee=joint('calf');
+        for(const digit of ['index_01','middle_01','pinky_01']){
+          const knuckle=joint(digit);
+          const t=(knuckle.z-hip.z)/(knee.z-hip.z);
+          const support=hip.clone().lerp(knee,t);
+          const gap=(knuckle.y-support.y)/rig.stride;
+          assert.ok(t>.45 && t<1 && Math.abs(support.x-knuckle.x)<.087);
+          assert.ok(gap>.096 && gap<.145,[member,height,side,digit,gap].join(' '));
+        }
+      }
+    }
+  }
+});
+
 test('cups follow the fingers, meet the lip seam and tilt around it while the body moves',()=>{
   const binary=name=>Uint8Array.from(readFileSync(new URL('../dist/human/'+name,import.meta.url))).buffer;
   const human=createHuman(JSON.parse(readFileSync(new URL('../dist/human/human.json',import.meta.url))),binary('body.bin'),binary('parts.bin'),meta);

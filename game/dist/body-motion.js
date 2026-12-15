@@ -6,6 +6,8 @@
 // ones nobody recorded are written out below as a few poses each, in plain
 // angles, and the frames between are worked out. An animator then decides,
 // from what a person is doing, which movements to show and how much of each.
+import { Vector3 } from './vendor/three.module.min.js';
+import { limbFit } from './limb-fit.js';
 import { qmul, qinv, qrot, qaxis, qslerp, restWorld } from './body.js';
 import { fingerPose, gripForItem, pinchOffset } from './hand-poses.js';
 import { seatHeight, footHeight, seatClip } from './seating.js';
@@ -173,7 +175,7 @@ export function sitDown(motion,rig,seat,time,fromTime,base,next,out,carry,scale=
   motion.sample(clip,time,next);
   motion.blend(base,next,w,base);
   const foot=(footHeight(seat)-seatHeight(seat))/scale;
-  return fitPose(motion,rig,base,out,{seatHeight:0,footHeight:foot,weight:w},carry);
+  return fitPose(motion,rig,base,out,{seatHeight:0,seatKind:seat.seatKind,footHeight:foot,weight:w},carry);
 }
 
 /** A pose fitted to one body: the pelvis's travel scaled to the length of its legs. Returns { q: [[x, y, z, w], ...], pelvis }. */
@@ -202,9 +204,36 @@ export function fitPose(motion, rig, pose, out = { q: [], pelvis: [0, 0, 0] }, s
     // The first few centimetres are where a straight leg is most likely
     // to pass through the floor. Finish transferring support early.
     supportFeet(motion, rig, out, footHeight(seat) * weight, weight);
+    if(seat.seatKind==='lounge')restOnLap(rig,out,weight,carry);
   }
   if (carry) fitCarryingArm(rig,out,carry,liftDrink);
   return out;
+}
+
+// The recorded lounge pose puts the hands at a fixed height. The thigh
+// slopes up for a tall sitter and down for a shorter one, so target the
+// moving leg after the feet are planted. Approach the lap as weight
+// settles. Leave the carrying hand to its own object and finger fit.
+function restOnLap(rig,pose,weight,carry){
+  if(weight<=.37)return;
+  const chain=limbFit(rig,pose),amount=smooth(clamp((weight-.37)/.59,0,1));
+  for(const side of ['l','r']){
+    if(side==='l' && carry)continue;
+    const index=name=>rig.index.get(name+'_'+side),sign=side==='l'?1:-1;
+    const shoulder=index('upperarm'),elbow=index('lowerarm'),wrist=index('hand');
+    const hip=chain.frame(index('thigh')).p,knee=chain.frame(index('calf')).p;
+    const rise=Math.atan2(knee.y-hip.y,knee.z-hip.z);
+    const target=hip.lerp(knee,sign===1?.531:.449);
+    target.x+=sign*.026;
+    target.y+=.135*rig.stride;
+    const flat=qmul(qaxis(AXES.z,-sign*Math.PI/2),qaxis(AXES.x,Math.PI/2));
+    const palm=qmul(qaxis(AXES.x,.12-rise),qmul(qaxis(AXES.y,-sign*.187),flat));
+    const prior=amount<1?[shoulder,elbow,wrist].map(i=>[i,pose.q[i]]):null;
+    chain.solve(shoulder,elbow,wrist,target,palm,new Vector3(sign*.61,-.83,-.53));
+    chain.pronate(elbow,wrist,.7);
+    if(prior)for(const [i,q] of prior)pose.q[i]=qslerp(q,pose.q[i],amount);
+    for(const [i,q] of fingerPose(rig,'support',side))pose.q[i]=qslerp(pose.q[i],q,amount);
+  }
 }
 
 export function carryPose(kind){
