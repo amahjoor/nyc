@@ -1,4 +1,4 @@
-import {walking,pause} from './facility-visits.js';
+import {walking,pause,setGlass} from './facility-visits.js';
 import {servingEdge} from './dining-place.js';
 import {floorAt,shopAisle} from './room-walk.js';
 import {stationOf,standAt} from './kitchen-line.js';
@@ -44,7 +44,7 @@ export function* pourWine(o,server,name,d,guest,fallback){
     yield pause(server,name+' picks up a clean glass',.64,stand.face);
     server.carry='drink-'+wine+'@0';
     yield walking(server,tableSide()||server.spot,name+' brings a glass');
-    yield pause(server,name+' sets down the glass',.72,spot);
+    yield setGlass(view,server,name+' sets down the glass',spot);
     server.carry=null;
     art?.drinkAt?.(spot,'mug',true,d.food,0);
     yield walking(server,stand.point,backstage);

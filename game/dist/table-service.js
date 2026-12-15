@@ -6,7 +6,7 @@ import {checkPlace} from './check-place.js';
 import { paymentMethod } from './money.js';
 // A guest gets one welcome per sitting. Staff wait on the same ticket from
 // the greeting through preparation, extra courses and settling the check.
-import { ask, done, walking, pause, reached, setDown } from './facility-visits.js';
+import { ask, done, walking, pause, reached, setDown, setGlass } from './facility-visits.js';
 import { cookDish, workSteps, frontOfHouse, clearPlate, passApproach, passOf, clearWare } from './kitchen-line.js';
 import { diningTable, foodId, pantryItem, heldFood, beverage, servingSize } from './shopping.js';
 import { floorAt, facePoint, shopAisle } from './room-walk.js';
@@ -165,7 +165,7 @@ export function callServer(sim,view,{sale,hours,automatic=false}={}) {
     const edge=servingEdge(shopAisle(view),room,floorAt(view,server),table,at,glass||d.setting);
     yield walking(server,edge||tableEdge(server),name+' is bringing your '+what);
     const phase=name+' sets down your '+what;
-    yield d.drink?pause(server,phase,.75,glass,'reach'):setDown(view,server,phase,table,d.setting);
+    yield d.drink?setGlass(view,server,phase,glass):setDown(view,server,phase,table,d.setting);
     server.carry=null;
     if(d.drink){
       d.spot=glass;

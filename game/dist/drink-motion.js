@@ -87,7 +87,7 @@ export function lipPosition(rig,chain){
 // The returned rotation and position are local to the posed character.
 // Characters sharing a crowd skeleton can also have a small instance
 // scale. Its inverse keeps every paper cup the same size in the street.
-export function fitDrink(rig,pose,vessel,{time,seed=.5,lift=0,tilt=0,swallow=0,seated=false,scale=1,motion=0,shelter=0,table=null}){
+export function fitDrink(rig,pose,vessel,{time,seed=.5,lift=0,tilt=0,swallow=0,seated=false,scale=1,motion=0,shelter=0,table=null,carryHeight=0}){
   const chain=limbFit(rig,pose),s=rig.scale,f=Math.sin(lift*Math.PI);
   const side=table?.x<0?'r':'l',sign=side==='l'?1:-1;
   const reach=table?smooth(Math.min(table.phase,1-table.phase)/.177):1;
@@ -132,6 +132,7 @@ export function fitDrink(rig,pose,vessel,{time,seed=.5,lift=0,tilt=0,swallow=0,s
   rest.x-=.135*s*shelter;
   rest.z+=.056*s*shelter;
   rest.y+=.073*s*shelter;
+  if(carryHeight)rest.y=Math.max(rest.y,(carryHeight+.091)/scale+arc);
   if(table)rest.set(table.x,table.y+arc+(vessel.saucer?.003/scale:0),table.z);
   const lips=lipPosition(rig,chain);
   const contact=vessel.straw?new Vector3(...vessel.straw).divideScalar(scale)
@@ -178,7 +179,7 @@ export function drinkRhythm(actor,look,time,kind){
   const serving=actor.serviceOwner || actor.spot && !actor.sitting || actor.talkingTo ||
     actor.visit?.phase && !['drinking','eating'].includes(actor.visit.phase);
   const cycle=serving || kind.endsWith('@0')?{}:sipCycle(time,seed);
-  return {time,seed,...cycle};
+  return {time,seed,...cycle,carryHeight:actor.serviceOwner?.table?.h||0};
 }
 
 // Track only the cups assigned to passersby, separate from purchased
@@ -249,4 +250,75 @@ export function streetCups(onDrop){
       cup.time=time;cup.tick=tick;
     }
   };
+}
+
+// Begin with the same grip and vessel transform as a walking server.
+// The glass settles upright on the measured surface before the fingers
+// loosen. From that instant the hand can retreat independently.
+export function fitGlassDelivery(rig,pose,vessel,task,matrix,rhythm){
+  const {x,y,z,heading,duration}=task.glass;
+  const p=1-task.time/duration,scale=new Vector3().setFromMatrixScale(matrix).x;
+  const end=new Vector3(x,y,z).applyMatrix4(matrix.clone().invert());
+  const arc=vessel.height*vessel.grip/scale;
+  end.y+=arc;
+  const extend=smooth(p/.589),down=smooth((p-.135)/.41);
+  const rest=smooth((p-.503)/.109),back=smooth((p-.621)/.262);
+  const release=smooth((p-.661)/.265),drop=smooth((p-.789)/.205);
+  const hand=rig.index.get('hand_l'),h=(end.y-arc)*scale;
+  const chain=limbFit(rig,pose),neutral=chain.frame(hand);
+  const idle=pose.q.slice();
+  const initial=fitDrink(rig,pose,vessel,{...rhythm,scale,lift:0,tilt:0,carryHeight:h});
+  const palm=chain.frame(hand);
+  const offset=qrot(qinv(palm.q),initial.gripCentre.clone().sub(palm.p).toArray());
+  const reach=Math.hypot(end.x,end.z)*scale;
+  const low=smooth((rig.height-end.y-.62)/.51);
+  // At a high counter, shorter staff need shoulder elevation instead
+  // of a deep bow that would put the upper sleeve below the bar.
+  const high=smooth((h-.78)/.23);
+  const short=smooth((1.738-rig.height*scale)/.218);
+  const press=(1-release)*smooth(p/.54);
+  const lean=(.231+.42*smooth((reach-.414)/.45)+.315*low-.204*high)*press;
+  rotate(rig,pose,chain,'spine_01',X,.69*lean);
+  rotate(rig,pose,chain,'spine_02',X,.31*lean);
+  rotate(rig,pose,chain,'spine_02',Y,(.74*Math.atan2(end.x,end.z)-.4)*press);
+  rotate(rig,pose,chain,'clavicle_l',Z,.724*short*high*press);
+  rotate(rig,pose,chain,'clavicle_l',Y,-.654*press);
+  rotate(rig,pose,chain,'neck_01',X,.171*extend*(1-release)-.37*lean);
+  const goal=initial.gripCentre.clone().lerp(end,extend);
+  const start=initial.gripCentre.y;
+  goal.y=start+(end.y-start)*down+.094*Math.sin(Math.PI*down)/scale;
+  goal.y=Math.max(goal.y,start+smooth(p/.18)*(end.y+.074*(1-down)/scale-start));
+  // Lift the heel of the hand on small cups.
+  const roll=.546*smooth((.066-arc*scale)/.039)*extend;
+  const hold=qmul(qaxis(Z,roll),qmul(qaxis(Y,.532*press),palm.q));
+  const wrist=qslerp(hold,neutral.q,smooth((p-.732)/.241));
+  // Draw the arm back across the top before letting the wrist drop.
+  // A direct blend to idle swings through the counter on the way down.
+  const pivot=goal.clone().sub(new Vector3(...qrot(hold,offset)));
+  const y0=pivot.y;
+  pivot.lerp(neutral.p,back);
+  pivot.x+=.082*Math.sin(Math.PI*back);
+  pivot.y=y0+(neutral.p.y-y0)*drop+.136*Math.sin(Math.PI*back);
+  const upper=rig.index.get('upperarm_l'),elbow=rig.index.get('lowerarm_l');
+  const out=smooth((pivot.z*scale-.177)/.359);
+  const fold=smooth((p-.664)/.141);
+  const bend=new Vector3(.21+.21*(rhythm.seed??.5),-1,-.28).lerp(
+    new Vector3(.56+.39*out,-.753+out*(.57+.47*high)+.49*fold,-.32-.92*fold),
+    smooth(p/.237));
+  chain.solve(upper,elbow,hand,pivot,wrist,bend);
+  chain.pronate(elbow,hand);
+  const now=chain.frame(hand);
+  const contact=now.p.add(new Vector3(...qrot(now.q,offset)));
+  const gripCentre=contact.clone().lerp(goal,rest);
+  gripCentre.y=Math.max(gripCentre.y,end.y);
+  if(p>.587){
+    for(const i of [upper,elbow,hand])pose.q[i]=qslerp(pose.q[i],idle[i],smooth((p-.85)/.15));
+    const open=smooth((p-.587)/.146);
+    for(const [i] of cupGrip(rig,vessel.handle?.014:vessel.body,'l').rotations)
+      pose.q[i]=qslerp(pose.q[i],idle[i],open);
+  }
+  const angle=heading-Math.atan2(matrix.elements[8],matrix.elements[10]);
+  const rotation=initial.rotation.slerp(new Quaternion().setFromAxisAngle(new Vector3(0,1,0),angle),extend);
+  const position=gripCentre.clone().sub(new Vector3(0,arc,0).applyQuaternion(rotation));
+  return {position,gripCentre,rotation,contact};
 }

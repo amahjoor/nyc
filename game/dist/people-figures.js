@@ -24,7 +24,7 @@ import {fitManicure} from './manicure-motion.js';
 import {walkingCompany} from './walking-pairs.js';
 import {createConversation,gesture} from './conversation-motion.js';
 import {fitBrace,makeRoom} from './street-balance.js';
-import {coffeeVessel,drinkRhythm,fitDrink,sidewalkCoffee,streetCups} from './drink-motion.js';
+import {coffeeVessel,drinkRhythm,fitDrink,fitGlassDelivery,sidewalkCoffee,streetCups} from './drink-motion.js';
 // Instanced textured people. Each cast member owns a fitted skeleton, a pose
 // sheet and two meshes over the same atlas. Only the outfit and pose vary per instance.
 import * as THREE from './vendor/three.module.min.js';
@@ -643,6 +643,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
       if(order && order.at<=order.counter && distance<NEAR)counterCopy(props,order);
       const book=entry.rig && !reaction && (pickup||carry?.startsWith('folio-')) && distance<NEAR;
       const vessel=actor && !reaction && distance<NEAR && entry.rig?.lips && coffeeVessel(carry);
+      const serving=vessel && job?.glass && job.actor===actor && !actor.escape;
       const seating=sheetSeats[clip] && actor?.sitting && actor.seat?.weight>0 && actor.seat.weight<1 &&
         entry.rig && !reaction && (!carry || vessel) && distance<NEAR;
       const words=to.speech && actor && speechPose?.(actor);
@@ -826,11 +827,11 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
         if(seating){
           pose=sitDown(motion,entry.rig,actor.seat,time,fromTime,fallSample,transition,fitted,carry,scale);
         }else if(!seated && (!from || !fade || gaits.has(from))){
-          pose=transitionPose(entry,clip,time,from,fromTime,fade,parcel?null:carry,!!check,limp);
+          pose=transitionPose(entry,clip,time,from,fromTime,fade,parcel || serving?null:carry,!!check,limp);
         }else{
           const base=motion.sample(clip==='walk'?walkClip(entry.walkStyle):clip,time,fallSample);
           if(from && fade>0)motion.blend(base,motion.sample(from==='walk'?walkClip(entry.walkStyle):from,fromTime,transition),fade,base);
-          pose=fitPose(motion,entry.rig,base,fitted,sheetSeats[clip],parcel?null:carry);
+          pose=fitPose(motion,entry.rig,base,fitted,sheetSeats[clip],parcel || serving?null:carry);
           if(!seated)streetStance(entry.rig,pose,time,clip==='idle'?0:1,!!vessel);
         }
         const rhythm=vessel && drinkRhythm(actor,look,dailyTime,carry);
@@ -863,10 +864,12 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
           carry=null;
         }
         if(coffee)gripPose=pose;
-        if(vessel)drink=fitDrink(entry.rig,pose,vessel,{...rhythm,motion:clip==='walk'?1:0,seated,scale,
+        if(serving)drink=fitGlassDelivery(entry.rig,pose,vessel,job,matrix,rhythm);
+        else if(vessel)drink=fitDrink(entry.rig,pose,vessel,{...rhythm,motion:clip==='walk'?1:0,seated,scale,
           shelter:passing?.side>0?passing.amount:0});
         release?.(pose);
         writeSkinRow(entry.rig,pose,kept,world,pixels,fallCount*stride);
+        if(serving && room>=0)counterHands(room,entry.rig,world,matrix);
         const row=-(++fallCount);
         to.anim.setXYZ(at,row,row,0);
       }else if((release || distance<14 && fade>0 && gaits.has(from)) && !carry && cover<0 && entry.rig && fallCount<capacity && gaits.has(clip)) {

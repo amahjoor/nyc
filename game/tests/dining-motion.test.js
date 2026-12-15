@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {drinkStyles} from '../dist/food-catalog.js';
-import {coffeeVessel,fitDrink,lipPosition} from '../dist/drink-motion.js';
+import {coffeeVessel,fitDrink,fitGlassDelivery,lipPosition} from '../dist/drink-motion.js';
 import {diningPlace,platePosition} from '../dist/dining-place.js';
-import {setDown} from '../dist/facility-visits.js';
+import {setDown,setGlass} from '../dist/facility-visits.js';
 import {roomPoint} from '../dist/room.js';
 import {readFileSync} from 'node:fs';
 import {createMotion,fitPose} from '../dist/body-motion.js';
@@ -220,6 +220,47 @@ test('a mug turns from its place on the table into the holding hand without swap
       const handle=new Vector3(1,0,0).applyQuaternion(rotation);
       assert.ok(sign*handle.x>.91);
       if(!lift)assert.ok(Math.abs(handle.z)<1e-4);
+    }
+  }
+});
+
+test('servers settle glasses upright at the table mark before releasing them',()=>{
+  const floor=12.34,plan={x:-11,z:34,tx:0,tz:1,nx:1,nz:0,skew:.13};
+  const view={plan,floor};
+  for(const height of [1.51,1.77,1.93]){
+    const rig=human.build({height},{detail:'far'}).rig;
+    for(const [name,h,dist] of [['beer',1.04,.738],['beer',1.04,.878],['red-wine',1.04,.733],['espresso',1.04,.793],['latte',.75,.655],['espresso',.75,.817]]){
+      const spot={a:1.2,b:2.4,y:h,face:[-1,0]};
+      const [x,z]=roomPoint(plan,spot.a,spot.b);
+      const task=setGlass(view,{carry:'drink-'+name},'Serving',spot);
+      assert.deepEqual([task.glass.x,task.glass.y,task.glass.z],[x,floor+h,z]);
+      assert.equal(task.clip,'idle');
+      const head=.733,scale=height>1.8?1.031:.984;
+      const matrix=new Matrix4().makeRotationY(head).scale(new Vector3(scale,scale,scale))
+        .setPosition(x-dist*Math.sin(head),floor,z-dist*Math.cos(head));
+      const vessel=coffeeVessel(task.actor.carry),target=new Vector3(x,floor+h,z);
+      let prior;
+      for(let i=0;i<=60;i++){
+        const time=i/60;
+        const pose=fitPose(motion,rig,motion.sample('idle',time));
+        task.time=task.glass.duration*(1-time);
+        const result=fitGlassDelivery(rig,pose,vessel,task,matrix,{time,seed:.5});
+        const pos=result.position.applyMatrix4(matrix);
+        const vertical=new Vector3(0,1,0).applyQuaternion(result.rotation);
+        assert.ok(pos.y>=target.y-.0001,'through tabletop '+[name,height,time,pos.y-target.y]);
+        assert.ok(vertical.y>.999);
+        if(prior)assert.ok(pos.distanceTo(prior)<.064,'jump '+[name,height,time]);
+        if(time<.525)assert.ok(result.gripCentre.distanceTo(result.contact)<.009,'early release');
+        if(time>=.62)assert.ok(pos.distanceTo(target)<.0001,'final position');
+        // The nearest edge of a bar is about 30 cm from the staff.
+        // Check both reaching and returning, including the fingertips.
+        const chain=limbFit(rig,pose);
+        for(const [bone,r] of [['upperarm',.052],['lowerarm',.042],['hand',.033],['middle_03',.009],['index_03',.008]]){
+          const p=chain.frame(rig.index.get(bone+'_l')).p.multiplyScalar(scale);
+          assert.ok(p.z+r<=.289 || p.y>=h+r,'through counter '+[bone,name,height,time,p.y-h]);
+        }
+        prior=pos;
+      }
     }
   }
 });

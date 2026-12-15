@@ -261,6 +261,15 @@ function greeting(v) {
   return null;
 }
 
+// A glass travels in the server's hand up to contact. This same point
+// becomes the origin of the table mesh when the gesture is over.
+export function setGlass(view,actor,phase,spot){
+  const lay=pause(actor,phase,1.52,spot,'idle');
+  const mark={a:spot.a,b:spot.b,surface:spot.y,face:spot.face};
+  lay.glass={...tableTarget(view,spot,mark),duration:lay.time};
+  return lay;
+}
+
 export function setDown(view,actor,phase,table,setting){
   const lay=pause(actor,phase,.926,setting||table,'reach');
   if(actor.carry?.startsWith('plate-'))lay.delivery={...tableTarget(view,table,setting),duration:lay.time};
@@ -1062,8 +1071,9 @@ export function startCounterOrder(sim,view,{item,basket=false,sale}){
       yield walking(server,cashierSpot(server),'Bringing your order to the counter');
       return;
     }
-    yield drink?pause(server,'Setting down your order',.7,o.table,'reach'):setDown(view,server,'Setting down your order',o.table,setting);
-    if(drink){o.drinkSpot={...o.table,y:o.table.h,temporary:true};view.group?.userData.drinkAt?.(o.drinkSpot,'mug',true,food);}
+    if(drink)o.drinkSpot={...o.table,y:(o.table.y||0)+o.table.h,temporary:true};
+    yield drink?setGlass(view,server,'Setting down your order',o.drinkSpot):setDown(view,server,'Setting down your order',o.table,setting);
+    if(drink)view.group?.userData.drinkAt?.(o.drinkSpot,'mug',true,food);
     else view.group?.userData.mealAt?.(o.table,true,food,2,setting);
     done(o);
   }
