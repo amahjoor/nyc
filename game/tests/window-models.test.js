@@ -149,3 +149,27 @@ test('the street display catalogue has distinct stock, a live trade per row and 
   });
   assert.ok(data.byteLength<=452608,'fits inside the previous 16-window texture');
 });
+
+// A broad-phase check of the display bounds, not a physics simulation.
+// Allow for trim and for fittings mounted on the wall or suspended
+// from the ceiling. Catch disconnected plinths, stands and merchandise
+// in the middle of a window even when a straight-on view hides the gap.
+test('freestanding window displays meet their base or an adjacent fixture',()=>{
+  const joins=(a,b)=>a.lo.every((v,i)=>v<=b.hi[i]+.007 && a.hi[i]+.007>=b.lo[i]);
+  for(let id=0;id<WINDOW_MODEL_COUNT;id++){
+    const free=new Set(windowModel(id).parts);
+    while(free.size){
+      const group=[free.values().next().value];
+      free.delete(group[0]);
+      for(const part of group)for(const other of free)if(joins(part,other)){
+        group.push(other);
+        free.delete(other);
+      }
+      const lo=[0,1,2].map(k=>Math.min(...group.map(p=>p.lo[k])));
+      const hi=[0,1,2].map(k=>Math.max(...group.map(p=>p.hi[k])));
+      if(lo[0]<.008 || hi[0]>.992 || lo[2]>.697 || hi[2]>.929 || lo[1]>.76 || hi[1]>.992)continue;
+      if(hi.every((v,k)=>v-lo[k]<.06))continue;
+      assert.ok(lo[1]<.008,'suspended group in model '+id+' at '+lo.join(', '));
+    }
+  }
+});

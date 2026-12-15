@@ -191,7 +191,7 @@ export function windowModel(id){
       solid(.386,y,.419,.592,.009,.18,gilt,METAL);
       for(let j=0;j<9;j++)oval(.126+j*.065,y+.032,.394,.059,.054,.116,i%2?0xebac58:0xb46631);
     }
-    for(const x of [.097,.675])solid(x,.24,.372,.009,.221,.012,gilt,METAL);
+    for(const x of [.097,.675])solid(x,.228,.372,.009,.233,.012,gilt,METAL);
     solid(.386,.438,.419,.592,.009,.18,ivory);
     for(const x of [.16,.381,.605])pendant(x,.409,.69);
     table(.823,.695,.213,.259);
@@ -292,6 +292,7 @@ export function windowModel(id){
     stool(.453,.122);plant(.576,.37,.225,.3);pendant(.46,.379,.665,.11);
   }else if(id===13){
     picture(.459,.448,.988,.423,.35,0x6a798a);
+    solid(.5,0,.744,.535,.064,.391,walnut,WOOD);
     solid(.5,.05,.743,.621,.173,.482,0xd4b39a);
     solid(.5,.182,.706,.628,.072,.465,ivory);
     solid(.5,.236,.582,.645,.057,.23,0x85413a);
@@ -313,6 +314,7 @@ export function windowModel(id){
     }
   }else{
     picture(.625,.441,.969,.38,.31,0xb67258);
+    solid(.6,0,.676,.523,.06,.218,walnut,WOOD);
     solid(.6,.047,.675,.59,.152,.259,0x4d6259);
     solid(.6,.195,.773,.59,.155,.069,0x45574e);
     for(const x of [.35,.85])solid(x,.168,.672,.082,.133,.25,0x506962);

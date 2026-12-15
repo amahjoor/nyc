@@ -16,7 +16,7 @@ function records({solid,oval,turned,millwork,pendant,shelf}){
     for(let i=0;i<2;i++){
       const a=x+(i?-.059:.059);
       for(let j=0;j<5;j++){
-        const y=.225+j*.012;
+        const y=.23;
         solid(a,y,.229+.057*j,.112,.191,.022,fabric[(j+i)%fabric.length],j?0:FRAME);
         if(j===3)solid(a-.028,y+.191,.234+.057*j,.041,.029,.015,ivory);
       }
@@ -108,7 +108,7 @@ function cosmetics({solid,turned,oval,backRack,shelf}){
   for(const x of [.29,.712]){
     for(let i=0;i<3;i++){
       const z=.246+i*.109,h=.245+.075*i;
-      solid(x,.019,z,.309,h,.111,i%2?ivory:dark);
+      solid(x,0,z,.309,h+.019,.111,i%2?ivory:dark);
       solid(x,h+.019,z,.313,.014,.113,0xfbdce3,LIGHT);
       for(let j=0;j<6;j++){
         const p=x-.118+j*.047;
@@ -116,7 +116,8 @@ function cosmetics({solid,turned,oval,backRack,shelf}){
         turned(p,h+.114,z,.023,.026,.023,1,j%2?dark:gilt,METAL);
       }
     }
-    oval(x,.684,.602,.196,.27,.051,0xe3a078,FRAME);
+    oval(x,.684,.602,.196,.27,.051,0xe3a078,METAL);
+    oval(x,.683,.587,.159,.214,.044,0xa3635c,WOOD);
     solid(x,.785,.611,.006,.215,.011,dark);
   }
 }
@@ -138,7 +139,7 @@ function grocery({solid,shelf,backRack,millwork,turned,oval}){
   for(const x of [.134,.489])solid(x,.283,.152,.011,.238,.015,0xc8c5ae,METAL);
   for(let i=0;i<2;i++)for(let j=0;j<5;j++){
     const x=.172+j*.069,y=.328+i*.11;
-    oval(x,y,.228,.069,.055,.105,fabric[(j+i)%6]);
+    oval(x,y-.014,.228,.069,.055,.105,fabric[(j+i)%6]);
   }
   millwork(.627,.301,.247,.19,.316,oak);
   solid(.653,.317,.263,.131,.047,.093,dark);
@@ -154,7 +155,7 @@ function wine({solid,turned,bottle,millwork,shelf,pendant}){
     for(let j=0;j<8;j++)bottle(.217+j*.079,y+.029,.845,.139,[0x3a4323,0x723324,0xcb7f37][(j+i)%3]);
   }
   for(const x of [.329,.673]){
-    turned(x,.01,.299,.239,.289,.244,.926,oak,WOOD);
+    turned(x,0,.299,.239,.299,.244,.926,oak,WOOD);
     for(const h of [.036,.242])turned(x,h,.299,.243,.024,.245,1,dark,METAL);
     turned(x,.282,.299,.253,.021,.261,1,walnut,WOOD);
     for(const s of [-1,0,1])bottle(x+s*.057,.304,.293+Math.abs(s)*.043,.173,0x29412e);
@@ -163,15 +164,21 @@ function wine({solid,turned,bottle,millwork,shelf,pendant}){
   millwork(.17,.604,.115,.166,.272);
 }
 
-function showroom({solid,shoe,rail,coat,millwork,pendant}){
+function showroom({solid,oval,shoe,rail,coat,millwork,pendant}){
+  // A fitting bench and duffel between the window and the shoe wall.
+  for(const x of [.44,.677])solid(x,0,.556,.023,.136,.12,dark,METAL);
+  solid(.557,.131,.556,.343,.026,.141,oak,WOOD);
+  oval(.567,.216,.554,.218,.126,.127,0x364852);
+  for(const x of [.514,.621])solid(x,.163,.495,.014,.105,.033,0xac7043);
+  solid(.568,.269,.497,.112,.017,.029,0x945630);
   for(let i=0;i<4;i++){
     const y=.142+i*.143;
     solid(.745,y,.88,.379,.017,.133,ivory);
     for(let j=0;j<3;j++)shoe(.615+.129*j,y+.018,.872,.098,fabric[(i+j)%5]);
   }
-  rail(.28,.824,.07,.367,true);
+  rail(.28,.824,0,.367,true);
   millwork(.27,.253,.201,.163,.097);
-  coat(.27,.1,.241,0x376275,0xeccc9d,false);
+  coat(.27,.253,.097,0x376275,0xeccc9d,false);
   for(let i=0;i<3;i++){
     const x=.467+.154*i,h=.164+.069*i;
     solid(x,0,.244,.148,h,.134,i===2?0xc74229:0xb2aaa1);
@@ -186,7 +193,7 @@ function fitness({solid,turned,oval}){
     solid(x,.166,.975,.189,.562,.045,0x647381,METAL);
     solid(x,.073,.364,.161,.068,.438,dark);
     for(const s of [-1,1]){
-      solid(x+s*.078,.014,.364,.021,.136,.471,0x636b70,METAL);
+      solid(x+s*.078,0,.364,.021,.15,.471,0x636b70,METAL);
       solid(x+s*.078,.145,.51,.019,.326,.029,0xb7bec6,METAL);
       solid(x+s*.078,.462,.449,.02,.029,.147,dark);
     }
@@ -196,7 +203,7 @@ function fitness({solid,turned,oval}){
     solid(x,.878,.338,.082,.027,.327,0xcceeff,LIGHT);
   }
   for(const x of [.063,.928])for(const z of [.714,.862]){
-    turned(x,.03,z,.052,.534,.056,1,dark,METAL);
+    turned(x,0,z,.052,.564,.056,1,dark,METAL);
     for(let i=0;i<4;i++)oval(x,.089+i*.132,z,.122,.089,.128,i===2?0x93281c:0x353a3e);
   }
 }

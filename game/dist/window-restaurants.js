@@ -49,7 +49,7 @@ function lunchCounter({solid,turned,oval,stool,bottle,pendant}){
     turned(x,.306,.861,.125,.194,.12,1,steel,METAL);
     turned(x,.499,.861,.138,.035,.129,.32,steel,METAL);
     solid(x,.358,.785,.018,.026,.062,dark);
-    for(let i=0;i<4;i++)turned(x+(x<.5?.123:-.123),.306+i*.013,.853,.09,.012,.092,1.31,ivory);
+    for(let i=0;i<4;i++)turned(x+(x<.5 ? .123 : -.123),.306+i*.013,.853,.09,.012,.092,1.31,ivory);
   }
   for(const x of [.25,.5,.75]){
     solid(x,.599,.945,.232,.143,.025,0x7b3027);
@@ -61,6 +61,7 @@ function lunchCounter({solid,turned,oval,stool,bottle,pendant}){
   solid(.48,.29,.46,.896,.036,.252,steel,METAL);
   solid(.48,.326,.46,.892,.018,.25,ivory);
   solid(.48,.082,.317,.89,.012,.016,steel,METAL);
+  for(const x of [.092,.864])solid(x,.082,.36,.013,.012,.093,steel,METAL);
   for(let i=0;i<5;i++){
     const x=.132+i*.172;
     stool(x,.22,.223,red);
@@ -126,7 +127,7 @@ function sliceShop({solid,turned,oval,pendant,stool}){
     solid(.638,h,.81,.488,.165,.312,steel,METAL);
     solid(.615,h+.017,.651,.414,.095,.029,0x323435);
     solid(.615,h+.043,.634,.317,.038,.014,0xe78839,LIGHT);
-    solid(.615,h+.126,.62,.354,.012,.036,dark);
+    solid(.615,h+.126,.635,.354,.012,.044,dark);
     for(const y of [.041,.112])oval(.849,h+y,.646,.027,.038,.026,0x622b27);
   }
   solid(.638,.616,.797,.566,.109,.346,0x868a8c,METAL);
@@ -181,7 +182,7 @@ function takeaway({solid,turned,oval,stool,plant,shelf},lanterns){
       solid(x+.071,y,.889,.036,.012,.008,paint);
     }
   }
-  solid(.522,.016,.551,.755,.324,.178,paint,WOOD);
+  solid(.522,0,.551,.755,.34,.178,paint,WOOD);
   solid(.521,.332,.551,.77,.022,.205,ivory);
   for(const y of [.076,.29])solid(.522,y,.458,.738,.012,.013,gilt,METAL);
   solid(.779,.354,.559,.094,.082,.071,dark);
@@ -223,7 +224,7 @@ function sushiBar({solid,turned,oval,pendant,stool,picture}){
   solid(.5,.03,.988,.993,.806,.024,0x4b332a);
   for(let j=0;j<21;j++)solid(.036+.046*j,.087,.945,.014,.734,.031,oak,WOOD);
   picture(.5,.413,.891,.29,.319,0x426365);
-  solid(.48,.026,.551,.856,.294,.221,walnut,WOOD);
+  solid(.48,0,.551,.856,.32,.221,walnut,WOOD);
   solid(.48,.319,.551,.891,.033,.255,oak,WOOD);
   solid(.48,.341,.418,.882,.007,.004,gilt,METAL);
   for(let j=0;j<5;j++){

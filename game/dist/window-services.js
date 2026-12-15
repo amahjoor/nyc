@@ -26,7 +26,7 @@ function stylingChair({solid,turned,oval},x,z,cover,barber){
   for(const s of [-1,1]){
     solid(x+s*.084,.161,z,.014,.096,.022,chrome,METAL);
     solid(x+s*.084,.254,z,.028,.025,.154,cover);
-    solid(x+s*.056,.051,z+.119,.008,.101,.021,chrome,METAL);
+    solid(x+s*.056,.051,z+.102,.008,.101,.073,chrome,METAL);
   }
   solid(x,.049,z+.122,.135,.018,.061,dark);
 }
@@ -61,6 +61,7 @@ export function salonWindow(model,barber=false){
   }
   if(barber){
     const x=.085;
+    for(const s of [-1,1])solid(x+s*.056,0,.548,.014,.51,.223,oak,WOOD);
     for(let i=0;i<4;i++)solid(x,.104+i*.129,.548,.129,.014,.256,oak,WOOD);
     for(let i=0;i<3;i++)solid(x,.118+i*.129,.539,.101,.094,.21,ivory);
     turned(.911,.009,.242,.122,.217,.136,.77,0x8a5a33,WOOD);
@@ -124,9 +125,9 @@ function laundry(model){
     solid(x,.005,.481,.024,.336,.946,0x80aeb7,TILE);
     solid(x,.348,.481,.031,.035,.947,0x215b67);
   }
-  for(let i=0;i<4;i++)for(let j=0;j<2;j++)washer(model,.167+i*.222,.017+j*.345);
-  solid(.5,.713,.823,.956,.044,.269,0x1a6875);
-  solid(.5,.715,.682,.847,.022,.015,0xd5eff8,LIGHT);
+  for(let i=0;i<4;i++)for(let j=0;j<2;j++)washer(model,.167+i*.222,j*.34);
+  solid(.5,.679,.823,.956,.044,.269,0x1a6875);
+  solid(.5,.692,.682,.847,.022,.015,0xd5eff8,LIGHT);
   for(const x of [.225,.714])solid(x,.858,.448,.293,.022,.068,0xe1f9ff,LIGHT);
   table(.234,.278,.351,.213,.277);
   for(let i=0;i<6;i++)solid(.215,.279+i*.021,.27,.187,.019,.146,i%3?0xe4edec:0x95b7c6);
@@ -207,7 +208,7 @@ function bank({solid,turned,plant}){
   sidePanel(solid,1,.778,0x5586a1);
   solid(.5,.012,.96,.962,.83,.064,0x1b3747);
   for(const x of [.234,.524]){
-    solid(x,.018,.731,.255,.313,.175,0xb8a488,WOOD);
+    solid(x,0,.731,.255,.331,.175,0xb8a488,WOOD);
     solid(x,.296,.72,.277,.038,.228,ivory);
     solid(x-.032,.332,.708,.026,.129,.034,dark);
     solid(x-.032,.398,.702,.158,.131,.019,dark);
@@ -222,7 +223,7 @@ function bank({solid,turned,plant}){
     }
     solid(.405,.29,z,.294,.033,.005,0x305185);
   }
-  solid(.839,.044,.412,.193,.647,.21,0x193148,METAL);
+  solid(.839,0,.412,.193,.691,.21,0x193148,METAL);
   solid(.839,.309,.29,.168,.295,.044,chrome,METAL);
   solid(.839,.415,.257,.135,.119,.03,0x4376a2,LIGHT);
   solid(.839,.331,.239,.125,.03,.066,dark,METAL);
