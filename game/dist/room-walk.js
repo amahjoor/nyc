@@ -392,7 +392,13 @@ export function followRoute(view,actor,task,dt) {
       const at=floorAt(view,actor);
       const others=peopleInRoom(view,actor);
       const machine=task.rise===undefined ? null : actor.visit?.display;
-      const step=roomWalkStep(view,actor,x,z,Math.min(left,gap),others,machine,null,dt);
+      // Someone queued at the threshold can push an outgoing walker
+      // alongside the jamb. Recover the opening before heading outside.
+      let wx=x,wz=z;
+      if(task.phase==='back to sidewalk' && at.b>0 && point.b<0 && !insideWalls(room,at,point)){
+        [wx,wz]=roomPoint(room,-.29*(room.skew||0),.29);
+      }
+      const step=roomWalkStep(view,actor,wx,wz,Math.min(left,gap),others,machine,null,dt);
       const next=floorAt(view,actor), skew=room.skew||0;
       if(Math.abs(next.b)<.85)view.door?.push(at.a+skew*at.b,at.b,next.a+skew*next.b,next.b,.25,dt);
       left-=step;
@@ -407,7 +413,8 @@ export function followRoute(view,actor,task,dt) {
         // place. Keep walking to the counter as soon as they move.
         const beside = other => !(task.phase==='at the counter' && other.visit?.phase==='leaving') &&
           (next.b>.18 && point.b>0 ||
-          task.phase==='back to sidewalk' && next.b<-.65 && point.b<0 && !other.visit) &&
+          task.phase==='back to sidewalk' && next.b<-.65 && point.b<0 &&
+            (!other.visit || task.at===task.path.length-1 && leavingRoom(other))) &&
           other!==actor && !other.gone && remaining<1 &&
           Math.hypot(x-other.x,z-other.z)<pedestrianRadius(actor)+pedestrianRadius(other)+.04 &&
           Math.hypot(other.x-actor.x,other.z-actor.z)<pedestrianRadius(actor)+pedestrianRadius(other)+.15;

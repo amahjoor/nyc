@@ -477,7 +477,10 @@ export function stepEscape(view, actor, dt, outside, player) {
 export function inviteCustomer(view, people, time, sale, playerSeat = () => null) {
   stepServiceJobs(view,time);
   const mode=serviceMode(view.plan);
-  const capacity=mode ? Math.max(2,Math.min(4,Math.floor(view.plan.width*view.plan.depth/19))) : 1;
+  // Some takeaway windows have their entire service mark in the
+  // doorway. There is no separate standing place for a second guest.
+  const windowOnly=mode==='restaurant' && !view.hasDiningSeat && view.route?.path.at(-1)?.b<.9;
+  const capacity=mode && !windowOnly ? Math.max(2,Math.min(4,Math.floor(view.plan.width*view.plan.depth/19))) : 1;
   if (view.closed || view.handoff || roomUnderFire(view,time) || (!view.menu.length && !view.displays?.length) || time < view.nextVisit ||
       (mode ? view.visitors.size>=capacity : view.visitor?.visit) ||
       view.actors.some(actor=>actor.escape && !actor.gone)) return;

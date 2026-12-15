@@ -713,7 +713,8 @@ function* retail(v,mode) {
   yield* queueAtCounter(v);
   let worker=yield* ask(v);
   yield walking(worker,worker.spot,'at counter'); yield pause(worker,'speaking with customer',1.3,floorAt(view,person),'talk');
-  leaveQueue(v);
+  // A takeaway customer stays at the register until their food is ready.
+  if(mode!=='counter')leaveQueue(v);
   if(mode==='barber'){
     done(v);
     if(yield* haircut(v))pay(v);
@@ -742,7 +743,10 @@ function* retail(v,mode) {
   }
   if(mode==='counter')yield* workSteps(v,worker,v.item);
   pay(v);done(v);
-  if(mode==='counter')person.carry=takeawayServing(v.item)||'takeout';
+  if(mode==='counter'){
+    // The next customer can step up once this one is through the door.
+    v.purchaseCarry=person.carry=takeawayServing(v.item)||'takeout';
+  }
   if(mode==='gym')yield* workout(v);
 }
 
@@ -853,6 +857,7 @@ function* itinerary(v) {
   else yield* retail(v,v.mode);
   yield walking(v.person,entrance,'leaving');
   yield walking(v.person,v.start,'back to sidewalk',[...viaDoor.reverse(),v.start]);
+  leaveQueue(v);
 }
 
 function move(v,task,dt) {

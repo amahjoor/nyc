@@ -13,6 +13,7 @@ function rush(kind,x,width,depth,skew,dt){
   const people=Array.from({length:4},(_,i)=>({state:'walk',run:{},age:5,look:{pace:1.46+i*.083,height:1.57+i*.08},
     x:-.53+i*.32,z:2+i*.26,y:2,phase:0}));
   let sales=0,waiting=0,changed=false;
+  const retries=new Set();
   const arrived=new Set();
   for(let time=20;time<420;time+=dt){
     view.door.step(dt);
@@ -24,6 +25,7 @@ function rush(kind,x,width,depth,skew,dt){
       const old=v.task;
       const moved=old?.queueIndex>0 && old.queueIndex!==view.queue.indexOf(v);
       v.step(p,dt,time);
+      if(v.bailed)retries.add(p);
       if(moved){changed=true;assert.notEqual(v.task,old);}
     }
     for(const a of view.visitors)for(const b of view.visitors)if(a!==b){
@@ -39,7 +41,7 @@ function rush(kind,x,width,depth,skew,dt){
   assert.equal(view.cleanups.length,0);
   assert.equal(view.claims.size,0);
   assert.ok(view.actors.every(a=>!a.serviceOwner && !a.requests?.length));
-  return {waiting,changed};
+  return {waiting,changed,retries:retries.size};
 }
 
 test('a customer changes course when the line advances before they reach their old place',()=>{
@@ -61,4 +63,14 @@ test('an escort leaves an open lane into wall seats and narrow booths',()=>{
   rush('italian',1,6.1,9.2,0,.05);
   rush('italian',4,5,8,-.59,.05);
   rush('italian',1,7,12,.62,.05);
+});
+
+test('takeaway guests clear the opening before the next customer steps up',()=>{
+  assert.equal(rush('italian',1,4,4,0,.05).retries,0);
+  assert.equal(rush('chinese',2,4,4.5,-.23,.05).retries,0);
+  assert.equal(rush('chinese',4,4.1,5.5,.48,.05).retries,0);
+});
+
+test('two departing guests can rejoin the same patch of pavement without waiting each other out',()=>{
+  assert.equal(rush('coffee',1,4.33,6,-.62,.05).retries,0);
 });
