@@ -85,8 +85,8 @@ export function createBusRiders(bus, seed) {
     return false;
   }
 
-  function startBoarding(now,crowd,late=false){
-    const seat=SEATS.find(seat=>!riders.some(rider=>rider.seat===seat));
+  function startBoarding(now,crowd,late,occupied){
+    const seat=SEATS.find(seat=>seat!==occupied && !riders.some(rider=>rider.seat===seat));
     const person=late?queue.late:queue.person;
     if(!seat || !person)return;
     const point=late?queue.latePoint:queue.point,frame=bus.frame,z=BUS_FRONT_DOOR;
@@ -129,7 +129,11 @@ export function createBusRiders(bus, seed) {
 
   return {
     driver,
-    update(clock,dt,crowd){
+    available(seat){
+      if(transfer && Math.abs(transfer.z-seat.z)<.58)return false;
+      return !riders.some(rider=>rider.seat===seat);
+    },
+    update(clock,dt,crowd,occupied){
       if(activeCrowd!==crowd){this.reset();activeCrowd=crowd;}
       driver.time+=dt;
       if(!crowd || !dt)return;
@@ -182,8 +186,8 @@ export function createBusRiders(bus, seed) {
         if(rider && startExit(rider,crowd,now))return;
       }
       if(bus.canBoard && queue?.index===bus.index){
-        if(queue.person)startBoarding(now,crowd);
-        else if(queue.late)startBoarding(now,crowd,true);
+        if(queue.person)startBoarding(now,crowd,false,occupied);
+        else if(queue.late)startBoarding(now,crowd,true,occupied);
       }
     },
     draw(drivers,passengers){

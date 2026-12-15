@@ -2749,6 +2749,7 @@ export class Simulation {
         }
       }
       if(seat.subway && this.subway)this.subway.walk(player,dt);
+      else if(seat.bus && this.busPassenger)this.busPassenger.walk(player,dt);
       else stepSeating(player,seat,dt);
       if (this.room) Object.assign(this.room, roomLocal(this.room, player.x, player.z));
       if (this.seat.leaving && this.seat.progress === 0) this.seat = null;

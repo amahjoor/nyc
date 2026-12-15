@@ -4093,12 +4093,34 @@ test('transit map and curbside boarding follow a scheduled bus to its downstream
     };
     for(let n=0;!seatedRider() && bus.canBoard && n<160;n++)app.frames(1,100);
     assert.ok(seatedRider(),'a Broadway pedestrian boards the same scheduled bus as the player');
+    const ride=sim.busPassenger;
+    const walkTo=(angle,there)=>{
+      app.face(bus.frame.angle+angle);app.key('KeyW');
+      for(let n=0;n<44 && !there();n++)app.frames(1,50);
+      app.key('KeyW',false);
+      assert.ok(there(),[angle,ride.x,ride.z].join(' '));
+    };
+    walkTo(Math.PI/2,()=>ride.x>-.15);
+    walkTo(Math.PI,()=>ride.z<.69);
+    app.frames(6,30);
+    assert.equal(ride.seatAction(),'SIT',[ride.x,ride.z,sim.player.angle,bus.frame.angle].join(' '));
+    app.key('KeyG');app.key('KeyG',false);app.frames(19,70);
+    const {anchor}=sim.seat.bus;
+    assert.equal(sim.seat.weight,1);
+    assert.equal(ride.seatAction(),'STAND');
+    app.key('KeyE');app.key('KeyE',false);
+    assert.ok(bus.requested);
+    assert.equal(sim.cash,7);
     const next=bus.index+1;
     // Advance the city clock to the next published call without skipping
     // the normal bus update, passenger movement, or door checks.
     game.graphics.setHours(((bus.arrivals[next]+2)%86400)/3600);
     app.frames(2,100);
     assert.equal(bus.index,next);assert.ok(bus.canExit);
+    assert.ok(Math.hypot(ride.x-anchor.x,ride.z-anchor.z)<1e-5);
+    app.key('KeyG');app.key('KeyG',false);app.frames(18,70);
+    assert.equal(sim.seat,null);
+    walkTo(Math.PI,()=>ride.z<-1.69);
     app.face(bus.frame.angle-Math.PI/2);app.key('KeyW');
     for(let n=0;sim.busPassenger && n<35;n++)app.frames(1,100);
     app.key('KeyW',false);assert.equal(sim.busPassenger,null);

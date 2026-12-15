@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { Simulation } from '../dist/simulation.js';
+import { BUS_FLOOR, BUS_SEATS } from '../dist/bus-layout.js';
 import { createTransitNetwork } from '../dist/transit-network.js';
 import { busFare,busStreetContact,createBusPassenger,createScheduledBus } from '../dist/passenger-bus.js';
 import { createBusRiders } from '../dist/bus-riders.js';
@@ -160,15 +162,21 @@ for(const blocked of [false,true])test(`a late runner ${blocked?'misses a bus wh
   const walker=z=>({run,s:25+z,lane:.64,way:-1,x:-.64,y:0,z,look:{...dress('casual',seeded(59)),pace:1.4},
     state:'walk',age:2,heading:Math.PI,phase:0,shove:[0,0],steerX:0,steerZ:0});
   const regular=walker(0), late=walker(-13.2);
+  const occupied=BUS_SEATS.find(s=>s.x>0 && s.z===3.2);
   crowd.people.push(regular);
   let ran=false, seated=false, movingInAisle=false, returned=false;
   for(let i=0;i<1170;i++){
     const time=92+i*.05;
     if(i===40)crowd.people.push(late);
-    bus.update(time);riders.update(time,.05,crowd);
+    bus.update(time);riders.update(time,.05,crowd,occupied);
     crowd.update(.05,{walks,focus:bus.frame,time});
     const passengers=[];
     riders.draw([],passengers);
+    for(const guest of passengers){
+      if(guest.seat?.weight!==1)continue;
+      const at=localPoint(bus.frame,guest);
+      assert.ok(Math.hypot(at.x-occupied.x,at.z-occupied.z)>.5,'leave the player their seat');
+    }
     if(late.busWait?.running && late.walkSpeed>2.2)ran=true;
     const aboard=passengers.find(rider=>rider.contactActor===late);
     if(aboard){
@@ -185,4 +193,71 @@ for(const blocked of [false,true])test(`a late runner ${blocked?'misses a bus wh
   assert.ok(returned,'the same NPC returns to ordinary sidewalk walking');
   assert.equal(bus.departures[0],departure,'the bus did not wait for the runner');
   riders.reset();crowd.dispose();
+});
+
+function inAisle(side,z=.44){
+  const bus=schedule('Q70'),at={x:side*.09,z};
+  const spawn=worldPoint(bus.frame,at.x,BUS_FLOOR,at.z);
+  const sim=new Simulation({spawn,roads:[],buildings:[],
+    bounds:{minX:-4000,maxX:4000,minZ:-4000,maxZ:4000},sampleSurface:()=>({elevation:5})});
+  sim.cars=[];
+  const p=sim.player;
+  Object.assign(p,spawn,{angle:bus.frame.angle+side*Math.PI/2,grounded:true});
+  let yaw=p.angle,time=96;
+  const ride=sim.busPassenger=createBusPassenger(bus,at,{sim,paid(){},turnCamera(delta){yaw+=delta;},exit(){}});
+  const step=(input={})=>{
+    bus.update(time+=1/60,true);
+    sim.step(input,1/60);
+  };
+  return {sim,ride,p,bus,step,yaw:()=>yaw};
+}
+
+test('a request, a bend and an interrupted sit stay in the same bus frame',()=>{
+  for(const side of [-1,1]){
+    const {sim,ride,p,step,bus,yaw}=inAisle(side);
+    assert.equal(ride.seatAction(),'SIT');
+    assert.ok(ride.useSeat());
+    const {anchor}=sim.seat.bus;
+    assert.equal(anchor.x,side*.93);
+    assert.equal(ride.seatAction(),'STAND');
+    const start=yaw()-bus.frame.angle;
+    let turn=0;
+    for(let i=0;i<3600;i++){
+      step({moveX:.55,moveZ:.18});
+      if(i===320)ride.interact();
+      turn=Math.max(turn,Math.abs(bus.frame.angle));
+      if(i<90)continue;
+      assert.equal(sim.seat.weight,1);
+      assert.equal(sim.seat.stepSpeed,0);
+      assert.ok(Math.abs(p.y-bus.frame.y-BUS_FLOOR)<1e-6);
+      assert.ok(Math.hypot(ride.x-anchor.x,ride.z-anchor.z)<1e-6);
+      assert.ok(Math.abs(Math.sin(yaw()-bus.frame.angle-start))<1e-6);
+      assert.ok(Math.abs(Math.sin(p.angle-bus.frame.angle-anchor.heading))<1e-6);
+      const eye=localPoint(bus.frame,ride.seatedCamera(i*.05,p.y+1.14,.48));
+      assert.ok(Math.abs(eye.x)<.65 && Math.abs(eye.z)<5.6 && Math.hypot(eye.x-ride.x,eye.z-ride.z)>.82);
+    }
+    assert.ok(bus.requested && turn>.2);
+    assert.ok(ride.useSeat());
+    for(let i=0;i<90 && sim.seat;i++)step();
+    assert.equal(sim.seat,null);
+    assert.ok(Math.hypot(ride.x-side*.09,ride.z-.44)<1e-6);
+    assert.ok(ride.useSeat());
+    for(let i=0;i<33;i++)step();
+    assert.ok(sim.seat.weight>0 && sim.seat.weight<1);
+    assert.ok(ride.useSeat());
+    for(let i=0;i<90 && sim.seat;i++)step();
+    assert.equal(sim.seat,null);
+    assert.ok(Math.hypot(ride.x-side*.09,ride.z-.44)<1e-6);
+  }
+});
+
+test('seats facing away, the reader bay and a place reserved by a boarding rider are unavailable',()=>{
+  const {bus,ride,p}=inAisle(1);
+  const chair=BUS_SEATS.find(s=>s.z===.44 && s.x>0);
+  bus.actors={available:seat=>seat!==chair};
+  assert.equal(ride.seatAction(),null);
+  assert.equal(ride.useSeat(),false);
+  p.angle-=Math.PI;
+  assert.ok(ride.useSeat());
+  assert.equal(inAisle(-1,4).ride.seatAction(),null);
 });

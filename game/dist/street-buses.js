@@ -27,6 +27,7 @@ export function createStreetBuses({network,timetable,scene,kerb,heightAt,sim,pai
     bus.model.root.removeFromParent();pool.push(bus.model);buses.delete(key);
   }
   function leave(){
+    if(sim.seat?.bus)sim.seat=null;
     visit=null;sim.busPassenger=null;sim.updateGrounding();onExit();
   }
   return {
@@ -61,7 +62,7 @@ export function createStreetBuses({network,timetable,scene,kerb,heightAt,sim,pai
         const aboard=bus===visit?.bus || player.standing?.id===bus.id || player.move?.support?.id===bus.id || player.airCarry?.id===bus.id;
         advanceStreetBus(bus,now,dt,aboard,sim.cars,buses.values(),jumped && bus===visit?.bus,sim);
         if(bus.finished || bus!==visit?.bus && range(bus.frame,player)>255){remove(key,bus);continue;}
-        bus.actors.update(bus.clock,dt,crowd);
+        bus.actors.update(bus.clock,dt,crowd,bus===visit?.bus?sim.seat?.bus?.anchor:null);
         bus.draw();
         bus.frame.id=bus.id;bus.frame.bus=true;
         roadBuses.push(bus.frame);

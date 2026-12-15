@@ -362,7 +362,7 @@ function streetBusService(network,times){
 }
 function nearbyBusDriver(){
   const ride=sim?.busPassenger;
-  if(ride && ride.z>2.8 && !sim.player.armed && !sim.ending && !crowd?.roleHurt(ride.bus.actors.driver))return ride.bus.actors.driver;
+  if(ride && !sim.seat && ride.z>2.8 && !sim.player.armed && !sim.ending && !crowd?.roleHurt(ride.bus.actors.driver))return ride.bus.actors.driver;
   return null;
 }
 function seatedStreetGuest(person) {
@@ -1124,8 +1124,10 @@ function action(name,event) {
     return;
   }
   if(sim.busPassenger && name==='shop'){
+    if(mapOpen || paused || traveling)return;
+    if(sim.busPassenger.useSeat())return;
     const driver=nearbyBusDriver();
-    if(driver && !mapOpen && !paused && !traveling)work.street('',driver);
+    if(driver)work.street('',driver);
     return;
   }
   if(sim.busPassenger && !['pause','map','cash','phone','inventory'].includes(name))return;
@@ -3429,7 +3431,7 @@ function updateFirstPerson(look,vertical,dt,onPitch){
     // Carry the walking eye height into the seat blend, including on a high stool.
     seatedEyeStart=sim.seat && headAnchor===null ? camera.position.y-sim.seat.fromY : null;
     if(pass || entering)headTurn=clamp(angleDifference(yaw,p.angle),-2.8,2.8);
-    else if(sim.seat?.bed || sim.seat?.subway){headTurn=0;headPitch=0;}
+    else if(sim.seat?.bed || sim.seat?.subway || sim.seat?.bus){headTurn=0;headPitch=0;}
     else if(sim.seat||headAnchor?.seatKind){headTurn=clamp(angleDifference(yaw,p.angle),-1.95,1.95);}
     else{yaw=p.angle;headTurn=0;headPitch=0;}
     headAnchor=anchor;
@@ -3753,8 +3755,13 @@ function updateCamera(dt,roomTilt) {
     const dx=-Math.sin(angle),dz=-Math.cos(angle);
     const side=dx>0?1.10:-1.10,end=dz>0?5.57:-5.57;
     const back=Math.max(.05,Math.min(1.85,dx?(side-seat.x)/dx:Infinity,dz?(end-seat.z)/dz:Infinity));
-    const sin=Math.sin(yaw),cos=Math.cos(yaw),eye=p.y+1.43;
+    const sin=Math.sin(yaw),cos=Math.cos(yaw),weight=sim.seat?.weight||0;
+    const eye=p.y+1.43+seatEyeOffset(sim.seat,playerBody?.rig.height??PLAYER_LOOK.height);
     camera.position.set(p.x-sin*back,eye+.19*back,p.z-cos*back);
+    if(weight>0){
+      const view=seat.seatedCamera(angle,eye,pitch);
+      camera.position.lerp(view,weight);
+    }
     camera.lookAt(p.x+sin*.30,eye,p.z+cos*.30);
     camera.near=.035;camera.fov=60;camera.updateProjectionMatrix();return;
   }
@@ -4099,8 +4106,13 @@ function frame(now) {
     $('subway-status').hidden=false;
     setTransitText('subway-location',pattern.line.name+'  '+pattern.head);
     setTransitText('subway-service',bus.docked?'At '+bus.stops[bus.index].name:'Next stop · '+bus.next.name);
-    const prompt=ride.reader?'E · Pay $'+bus.fare.toFixed(2)+' fare · Walk down the aisle to skip':bus.canExit?'Walk through an open door to exit':bus.requested?'Stop requested':'E · Request next stop';
-    setTransitText('subway-action',prompt+(nearbyBusDriver()?' · G · Talk to driver':''));
+    const prompt=ride.reader?'E · Pay $'+bus.fare.toFixed(2)+' fare · Walk down the aisle to skip':
+      bus.canExit && !sim.seat?'Walk through an open door to exit':bus.requested?'Stop requested':
+      bus.index===bus.stops.length-1?'Last stop':'E · Request next stop';
+    const secondary=ride.seatAction();
+    const action=secondary==='SIT'?'Sit down':secondary==='STAND'?(bus.canExit?'Stand up to exit':'Stand up'):
+      nearbyBusDriver()?'Talk to driver':null;
+    setTransitText('subway-action',prompt+(action?' · G · '+action:''));
   }
   const flash = input.headlightFlash;
   if (flash!==flashingHeadlightCar) {
@@ -4539,8 +4551,9 @@ function frame(now) {
     hud.text('place-hint',hint);
     $('place-hint').hidden=!hint;
   }
-  $('touch-shop').hidden=!(propertyLife?.touch || meetingHere || sim.room || standHere || shopHere) || Boolean(interaction?.open);
-  hud.text('touch-shop',sim.room?.place.kind==='library'&&!meetingHere?'READ':musicHere?'MUSIC':sim.room?.finish?.hotel?hotelStays.touch||'HOTEL':propertyLife?.touch || (meetingHere?(phone?.outing?.walk?'TALK':'MEET'):'SHOP'));
+  const busAction=sim.busPassenger?.seatAction() || (nearbyBusDriver()?'TALK':null);
+  $('touch-shop').hidden=!(busAction || propertyLife?.touch || meetingHere || sim.room || standHere || shopHere) || Boolean(interaction?.open);
+  hud.text('touch-shop',busAction || (sim.room?.place.kind==='library'&&!meetingHere?'READ':musicHere?'MUSIC':sim.room?.finish?.hotel?hotelStays.touch||'HOTEL':propertyLife?.touch || (meetingHere?(phone?.outing?.walk?'TALK':'MEET'):'SHOP')));
   gfx.indoors=camera.layers.isEnabled(ROOM_LAYER);
   gfx.subwayInterior=Boolean(subwayVisit?.enclosed);
   gfx.indoorDepth=subwayVisit?.belowStreet?1:gfx.indoors?clamp(sim.room.b/1.8,0,1):0;

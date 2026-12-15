@@ -3,7 +3,8 @@ import { localPoint, worldPoint, turnBetween, clamp } from './subway-space.js';
 import { FARE } from './subway-service.js';
 import { payFor } from './money.js';
 
-import { BUS_FRONT_DOOR, BUS_REAR_DOOR, BUS_FLOOR } from './bus-layout.js';
+import { takeTransitSeat, rideSeated } from './transit-seat.js';
+import { BUS_SEATS, BUS_FRONT_DOOR, BUS_REAR_DOOR, BUS_FLOOR } from './bus-layout.js';
 export { BUS_AXLES, BUS_FRONT_DOOR, BUS_REAR_DOOR, BUS_FLOOR } from './bus-layout.js';
 export const BUS_TRACK=[-1.15,1.15];
 export const BUS_HALF_WIDTH=1.28, BUS_HALF_LENGTH=6;
@@ -166,15 +167,46 @@ export function busStreetContact(bus,p,previous,allowBoard=true){
 }
 
 export function createBusPassenger(bus,at,{sim,turnCamera,exit,paid}){
-  let {x,z}=at,angle=bus.frame.angle,settled=bus.fare===0;
-  const entryDoor=inDoor(z,REAR)?REAR:FRONT;
+  const local={x:at.x,z:at.z};
+  let angle=bus.frame.angle,settled=bus.fare===0;
+  const entryDoor=inDoor(local.z,REAR)?REAR:FRONT;
   function evade(){
     if(settled)return;
     settled=true;sim.offence('fare',{x:sim.player.x,y:sim.player.y,z:sim.player.z});
   }
+  function availableSeat(){
+    if(!settled || sim.seat || sim.ending || !sim.player?.grounded || sim.player.reaction || sim.player.move || Math.abs(local.x)>.47)return;
+    const facing=Math.sin(sim.player.angle-angle);
+    let best,score=Infinity;
+    for(const seat of BUS_SEATS){
+      const side=Math.sign(seat.x),along=Math.abs(seat.z-local.z),across=Math.abs(seat.x-local.x);
+      if(along>.35 || facing*side<-.42 || local.z>2.8 && facing*side<.61)continue;
+      const reach=Math.hypot(along,across);
+      if(reach>1.35 || reach-facing*side*.39>=score || bus.actors && !bus.actors.available(seat))continue;
+      best=seat;score=reach-facing*side*.39;
+    }
+    return best;
+  }
   const visit={bus,
-    get reader(){return !settled && Math.abs(z-entryDoor)<.87;},
-    get x(){return x;},get z(){return z;},
+    get reader(){return !settled && Math.abs(local.z-entryDoor)<.87;},
+    get x(){return local.x;},get z(){return local.z;},
+    seatedCamera(relativeYaw,eye,pitch){
+      // Side-facing chairs back right onto the windows. Slide the camera
+      // along the aisle to leave space behind the player's head.
+      const {x,z}=local,side=Math.sign(x);
+      const across=-side*(.29+.34*side*Math.sin(relativeYaw));
+      const along=clamp(z-1.73*Math.cos(relativeYaw),-5.51,5.15);
+      return worldPoint(bus.frame,across,eye-bus.frame.y+.31+.38*Math.sin(pitch),along);
+    },
+    seatAction(){
+      if(sim.seat?.bus)return sim.seat.leaving?null:'STAND';
+      return availableSeat()?'SIT':null;
+    },
+    useSeat(){
+      if(sim.seat?.bus)return sim.stand();
+      const anchor=availableSeat();
+      return !!anchor && takeTransitSeat(sim,local,bus.frame,anchor,'bus',BUS_FLOOR);
+    },
     interact(){
       if(this.reader){
         if(payFor(sim,bus.fare,'Bus fare')){settled=true;paid();}
@@ -195,6 +227,11 @@ export function createBusPassenger(bus,at,{sim,turnCamera,exit,paid}){
         p.velocityX=vx*Math.cos(delta)+vz*Math.sin(delta);p.velocityZ=vz*Math.cos(delta)-vx*Math.sin(delta);
       }
       angle=frame.angle;
+      if(sim.seat?.bus){
+        rideSeated(local,frame,p,sim.seat,dt);
+        return;
+      }
+      let {x,z}=local;
       const c=Math.cos(angle),s=Math.sin(angle);
       const dx=(c*p.velocityX-s*p.velocityZ)*dt,dz=(s*p.velocityX+c*p.velocityZ)*dt;
       // The aisle connects the two vestibules. Seats fill the side bays.
@@ -203,6 +240,7 @@ export function createBusPassenger(bus,at,{sim,turnCamera,exit,paid}){
       if(Math.abs(x)<=.46 || vestibule(nextZ))z=nextZ;
       const through=bus.canExit && vestibule(z);
       x=clamp(x+dx,through?-1.65:vestibule(z)?-1.05:-.46,.46);
+      local.x=x;local.z=z;
       if(!this.reader || !bus.docked)evade();
       const point=worldPoint(frame,x,BUS_FLOOR,z);
       Object.assign(p,{...point,speed:Math.hypot(dx,dz)/dt,grounded:true,vy:0});
