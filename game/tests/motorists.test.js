@@ -275,3 +275,73 @@ test('a driver shot at the wheel stays in the seat: dead over the horn, hurt and
     assert.equal(sim.shootDriver(car,'head'),null);
   }
 });
+
+test('a driver with a gun on them drives for it, sits with their hands up, or gets out and runs',()=>{
+  // Three drivers, one of each kind when standing: which they are goes with the driver, not the moment.
+  const kindOf=id=>{const own=(motorist({id}).phoneOffset*7.31)%1;return own<.45?'surrender':own<.75?'bail':'flee';};
+  const ids={};
+  for(let i=0;i<400 && Object.keys(ids).length<3;i++)ids[kindOf('driver-'+i)]??='driver-'+i;
+  assert.deepEqual(Object.keys(ids).sort(),['bail','flee','surrender']);
+  const events=(sim,kind)=>sim.moveEvents.filter(event=>event.kind===kind);
+  const standing=id=>{
+    const {sim,car}=street();
+    Object.assign(car,{id,speed:0,motorist:null});
+    return {sim,car};
+  };
+  const hold=(sim,car,seconds,aimed=true)=>{
+    let out=null,handsUp=0,fastest=0;
+    for(let i=0;i<seconds*60;i++){
+      if(aimed)sim.threatenDriver(car);
+      // Held at a light for the test: something in the way that is not the gun.
+      sim.moveEvents.length=0;sim.step({},1/60);
+      out||=events(sim,'driverBails')[0]||null;handsUp=Math.max(handsUp,car.handsUp||0);fastest=Math.max(fastest,car.speed);
+    }
+    return {out,handsUp,fastest};
+  };
+  {
+    // Hands up: nothing for the first moment, then off the wheel, and the car stays where it is.
+    const {sim,car}=standing(ids.surrender), from={x:car.x,z:car.z};
+    assert.equal(sim.threatenDriver(car),null,'it takes a moment to take in');
+    const held=hold(sim,car,3);
+    assert.equal(car.threat.kind,'surrender');assert.ok(held.handsUp>.95);
+    assert.ok(Math.hypot(car.x-from.x,car.z-from.z)<.6 && car.speed<.2,'sitting still');
+    assert.equal(held.out,null);assert.ok(hasDriver(car));
+    // The gun comes off them: a couple of seconds, the hands come down, and they are gone, faster than they would drive.
+    const after=hold(sim,car,8,false);
+    assert.equal(car.threat,null);assert.ok((car.handsUp||0)<.05);
+    assert.ok(after.fastest>car._cruise*1.2,'drove off at '+after.fastest.toFixed(1)+' against a cruise of '+car._cruise.toFixed(1));
+  }
+  {
+    // Out of the door: the car is left standing with it open, and the driver is on the street beside it.
+    const {sim,car}=standing(ids.bail);
+    const held=hold(sim,car,3);
+    assert.ok(held.out,'they got out');
+    assert.equal(held.out.car,car);assert.ok(Math.hypot(held.out.x-car.x,held.out.z-car.z)>1.2);
+    assert.equal(car.driverEjected,true);assert.equal(car.doorSide,1);assert.equal(hasDriver(car),false);assert.equal(car.threat,null);
+  }
+  {
+    // Standing, and they go for it anyway: head down, foot down.
+    const {sim,car}=standing(ids.flee);
+    const held=hold(sim,car,5);
+    assert.equal(held.out,null);assert.ok(held.handsUp<.05);
+    assert.ok(held.fastest>car._cruise*1.2 && car.duck>.9);
+  }
+  {
+    // Already moving, nearly everybody drives for it: the driver who would have got out at a light does not at speed.
+    const {sim,car}=street();
+    Object.assign(car,{id:ids.bail,speed:8,motorist:null});
+    for(let i=0;i<60;i++)sim.step({},1/60);
+    const held=hold(sim,car,3);
+    assert.equal(held.out,null);
+    assert.ok(car.threat?.kind==='flee' || car.threat?.kind==='surrender');
+  }
+  {
+    // Somebody already shot at the wheel, a patrol car and the player's own car are nobody to threaten.
+    const {sim,car}=street();
+    sim.shootDriver(car,'head');
+    assert.equal(sim.threatenDriver(car),null);
+    const other=street();
+    other.car.controlled=true;
+    assert.equal(other.sim.threatenDriver(other.car),null);
+  }
+});

@@ -543,7 +543,7 @@ export class Simulation {
     car.rideDriver=null; car.driverAppearance=null; car.provokedAt=null; car.blockedForHorn=0; car.hornUntil=0; car.errand=null; car.finishedErrand=false;
     repairVehicle(car);
     car.mods = car.handling = undefined; car.driverEjected = car._driven = car._jacked = car.resprays = false;
-    car.slumped = null; car.panicUntil = 0;
+    car.slumped = null; car.panicUntil = 0; car.threat = null; car.handsUp = 0;
     // Another car altogether: its own wheels again, and the next number.
     car.rims = undefined; car.plates = (car.plates || 0) + 1;
     car.type = taxi ? 'taxi' : 'sedan';
@@ -2291,6 +2291,39 @@ export class Simulation {
     return wound.fatal ? 'dead' : 'slumped';
   }
 
+  /**
+   * The player has a gun up and on somebody at the wheel. Each driver answers it once, after a moment of their own,
+   * and not all the same way. Moving, nearly all of them get their head down and drive for it. Standing at a light
+   * or in a queue, the larger share sit where they are with their hands up for as long as the gun is on them, some
+   * get the door open and run, and the rest drive for it anyway. Returns what this one is doing about it:
+   * 'flee', 'surrender' or 'bail', or null while they have not taken it in or with nobody there to threaten.
+   */
+  threatenDriver(car) {
+    if (car.type === 'police' || car.controlled || car.onlineDriver || car.hired || car.slumped || !hasDriver(car)) return null;
+    const threat = car.threat ??= {since:this.elapsed, seen:this.elapsed, kind:null};
+    threat.seen = this.elapsed;
+    if (threat.kind) return threat.kind;
+    const driver = motorist(car), own = (driver.phoneOffset*7.31)%1;
+    if (this.elapsed-threat.since < .25+.5*(driver.patience-5)/8) return null;
+    const standing = Math.abs(car.speed) < 1.2;
+    threat.kind = standing ? (own < .45 ? 'surrender' : own < .75 ? 'bail' : 'flee') : own < .85 ? 'flee' : 'surrender';
+    if (threat.kind === 'flee') car.panicUntil = this.elapsed+12;
+    if (threat.kind === 'bail') threat.bailAt = this.elapsed+.5+.8*own;
+    return threat.kind;
+  }
+
+  // Somebody with a gun on them who has decided to leave the car to whoever is holding it: out of the door and gone,
+  // once the car is standing and there is room beside it. With no room they sit with their hands up instead.
+  _bail(car) {
+    const threat = car.threat;
+    if (this.elapsed < threat.bailAt || Math.abs(car.speed) > 1.5) return;
+    const x = car.x+1.55*Math.cos(car.angle), z = car.z-1.55*Math.sin(car.angle);
+    if (this.isBlocked(x,z,.35,{baseHeight:car.y}) || this._nearCar(x,z,.35,car.id,car.y)) { threat.kind = 'surrender'; return; }
+    Object.assign(car,{parked:true,_edge:null,driverEjected:true,errand:null,evacuating:false,doorOpen:1,doorSide:1,doorHold:1,threat:null,handsUp:0});
+    resetVehicleDynamics(car);
+    this.moveEvents.push({kind:'driverBails',car,x,z,y:car.y,heading:car.angle});
+  }
+
   /** A body is pulled out of the driving seat, or gets itself out: the seat is empty from now on. */
   clearSlumped(car) {
     const slumped = car.slumped;
@@ -3484,6 +3517,18 @@ export class Simulation {
     // Standing behind something that is going nowhere (a car left in the lane,
     // the player on foot, or a car itself standing behind one of those) shuts
     // the block: others turn off before it.
+    // A gun on them (threatenDriver). With their hands up they sit where they are; when it has been off them for
+    // a couple of seconds they do not wait to see whether it comes back.
+    const threat=car.threat;
+    if(threat){
+      if(this.elapsed-threat.seen>2.2){
+        if(threat.kind==='surrender')car.panicUntil=this.elapsed+9;
+        car.threat=null;
+      }else if(threat.kind==='surrender' || threat.kind==='bail')desiredSpeed=0;
+    }
+    car.handsUp=clamp((car.handsUp||0)+(car.threat?.kind==='surrender' ? dt/.28 : -dt/.3),0,1);
+    if(car.threat?.kind==='bail')this._bail(car);
+    if(!car._edge)return;
     const obstruction = afoot || leader?.parked || leader?._held>BLOCK_PATIENCE;
     if (obstruction && car.speed < .3 && motorist(car).honks) {
       car.blockedForHorn=(car.blockedForHorn || 0)+dt;

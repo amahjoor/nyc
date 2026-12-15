@@ -3087,7 +3087,7 @@ function syncScene(dt,controls,fieldApproach) {
       const look=driverAppearance(car), scale=look.height/1.76, ahead=.267*scale;
       // Shot where they sit: fallen forward over the wheel or back into the seat, within half a second of the round.
       const shot=car.slumped, slump=shot ? {amount:Math.min(1,(sim.elapsed-shot.at)/.55),forward:shot.forward,side:shot.side,dead:shot.dead,time:sim.elapsed} : null;
-      const vehicleSeat=profile && {profile,x:seat.x,y:seat.y,z:seat.z,rotation:rotation.clone(),turn:shot?0:-3*(car._steering||0),duck:shot?0:car.duck||0,slump};
+      const vehicleSeat=profile && {profile,x:seat.x,y:seat.y,z:seat.z,rotation:rotation.clone(),turn:shot?0:-3*(car._steering||0),duck:shot?0:car.duck||0,slump,handsUp:shot?0:car.handsUp||0};
       extras.push({shotOwner:look,driverCar:car,vehicleSeat,x:seat.x+Math.sin(car.angle)*ahead,y:seat.y-.54*scale,
         z:seat.z+Math.cos(car.angle)*ahead,heading:car.angle,look,clip:'drive',carry:car.onPhone?'phone':null,sitting:true,time:elapsed,requiresFigure:true});
     }
@@ -4271,6 +4271,10 @@ function frame(now) {
         else alarmStreet(event,10,.8,{kind:'fight'});
         sim.offence('carjack',{x:event.x,z:event.z,message:shot?.dead?'You took a car with a body in it.':'You took a car with somebody in it.'});
       }
+      else if(event.kind==='driverBails'){
+        // Out of the door and away from whoever has the gun, leaving them the car.
+        crowd.fleeOntoStreet({...event,look:driverAppearance(event.car)});
+      }
       else if(event.kind==='driverCrawlsOut'){
         // Hurt at the wheel and alive: they have got the door open and themselves out of it, and the wound goes with them.
         const hurt=crowd.fleeOntoStreet({...event,look:driverAppearance(event.car)});
@@ -4289,6 +4293,16 @@ function frame(now) {
       const raised=focusedAim();
       const noticed=alarmStreet(sim.player,raised?36:20,.65,{kind:'gun',raised,angle:sim.player.angle,sight:person=>sim._hasSight(person,sim.player)});
       if(noticed&&raised&&sim.elapsed-brandished>8){brandished=sim.elapsed;sim.offence('brandish',{message:'Threatening someone with a pistol was reported.'});}
+      // Up and on somebody at the wheel: they see it through the glass, and each does something about it (simulation.js).
+      if(raised){
+        const p=sim.player, fx=Math.sin(p.angle), fz=Math.cos(p.angle);
+        for(const car of sim.cars){
+          const dx=car.x-p.x, dz=car.z-p.z, d=Math.hypot(dx,dz);
+          if(d>16 || d<.5 || car.controlled || car.parked || !car._edge || Math.abs((car.y??p.y)-p.y)>2.5)continue;
+          if((dx*fx+dz*fz)/d<(d<5 ? .8 : .955) || !sim._hasSight(p,car))continue;
+          sim.threatenDriver(car);
+        }
+      }
       // Only carried, it threatens nobody, but walk about with it for long enough and somebody phones that in too.
       else if(noticed&&!raised&&sim.elapsed-carriedOpenly>25){
         carriedOpenly=sim.elapsed;

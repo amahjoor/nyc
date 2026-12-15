@@ -108,7 +108,7 @@ function wristAtRim(side,turn,{sx,sy,sz}){
   return {q:qmul(qmul(frame.toArray(),qaxis([0,0,1],roll*sign)),qaxis(X,incline)),incline};
 }
 
-export function fitCabinPose(rig,pose,profile,{height=rig.height,passenger=false,rear=false,duck=0,crouch=0,turn=0,grip=true,detail=true,slump=null}={}){
+export function fitCabinPose(rig,pose,profile,{height=rig.height,passenger=false,rear=false,duck=0,crouch=0,turn=0,grip=true,detail=true,slump=null,surrender=0}={}){
   const arm=limbFit(rig,pose),scale=height/rig.height;
   const {sx,sy,sz}=profile,drop=seatDrop(profile,height,rear);
   // A short driver in a tall van sits more upright to reach the upper arc.
@@ -143,6 +143,16 @@ export function fitCabinPose(rig,pose,profile,{height=rig.height,passenger=false
       tilt(arm,rig,pose,'lowerarm_'+name,X,-.22*a);
     }
     if(slump.amount>.3)grip=false;
+  }
+  // A gun on them through the glass: both hands off the wheel and up beside the head, where they can be seen.
+  if(surrender>0){
+    const a=surrender*surrender*(3-2*surrender);
+    for(const [name,sign] of [['l',1],['r',-1]]){
+      tilt(arm,rig,pose,'upperarm_'+name,X,-.55*a);tilt(arm,rig,pose,'upperarm_'+name,Z,.5*sign*a);
+      tilt(arm,rig,pose,'lowerarm_'+name,X,-1.05*a);
+    }
+    tilt(arm,rig,pose,'spine_01',X,-.06*a);
+    if(surrender>.25)grip=false;
   }
   if(!detail)return drop;
   const hip=arm.frame(rig.index.get('pelvis')).p;
