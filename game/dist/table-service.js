@@ -1,3 +1,4 @@
+import {fillGlass,pourWine,wineFor} from './wine-service.js';
 import { purchaseLimit } from './money.js';
 // A guest gets one welcome per sitting. Staff wait on the same ticket from
 // the greeting through preparation, extra courses and settling the check.
@@ -130,6 +131,13 @@ export function callServer(sim,view,{sale,automatic=false}={}) {
     const reply=o.reply;o.talk=null;o.reply=null;
     return reply;
   }
+  function glassSpot(){
+    // Keep a recessed grill clear of both the plate and the drink.
+    const side=Math.sign(table.a)||1,along=table.w>=table.d;
+    const dx=table.drinkOffset??table.plateOffset??(along?-.24*side:0);
+    const dz=table.bar?table.drinkSide*.278:table.plateOffset!=null?.254:along?.12:-.2;
+    return {...table,a:table.a+dx,b:table.b+dz,y:(table.y||0)+table.h,temporary:true};
+  }
   function* bring(server,d) {
     const name=staffName(view,server), what=lower(d.food.name);
     // A plate being cleared from an earlier course goes first.
@@ -140,13 +148,7 @@ export function callServer(sim,view,{sale,automatic=false}={}) {
     yield d.drink?pause(server,phase,.75,table,'reach'):setDown(view,server,phase,table);
     server.carry=null;
     if(d.drink){
-      // The glass goes beside the plate, toward the wall side of the table.
-      const side=Math.sign(table.a)||1, along=table.w>=table.d;
-      // A recessed grill occupies the centre. Keep the drink clear of
-      // the hot grate and the diner's plate.
-      const dx=table.drinkOffset??table.plateOffset??(along?-.24*side:0);
-      const dz=table.bar?table.drinkSide*.278:table.plateOffset!=null?.254:along?.12:-.2;
-      d.spot={...table,a:table.a+dx,b:table.b+dz,y:table.h,temporary:true};
+      d.spot=glassSpot();
       view.group?.userData.drinkAt?.(d.spot,'mug',true,d.food);
     }else view.group?.userData.mealAt?.(table,true,d.food);
     d.state='table';bag.revision++;
@@ -172,9 +174,14 @@ export function callServer(sim,view,{sale,automatic=false}={}) {
     }
     for(const d of front){
       d.state='cooking';
-      yield* workSteps(o,server,d.item,{label:name});
-      server.carry=d.drink?servingFor(d.food,true)||heldFood(d.food):servingFor(d.food,true)||'tray';
-      yield* bring(server,d);
+      if(d.drink && wineFor(d.food)){
+        yield* pourWine(o,server,name,d,playerAt(),glassSpot());
+        bag.revision++;
+      }else{
+        yield* workSteps(o,server,d.item,{label:name});
+        server.carry=d.drink?servingFor(d.food,true)||heldFood(d.food):servingFor(d.food,true)||'tray';
+        yield* bring(server,d);
+      }
       if(dishes.length)say(server,'Your food will be right out.',3);
       else say(server,voice.enjoy,3);
     }
@@ -270,12 +277,19 @@ export function callServer(sim,view,{sale,automatic=false}={}) {
   /** Start on something that has been set down. */
   o.consume=(d,finish=true)=>{
     if(bag.eating || d.state!=='table')return false;
-    if(d.drink)view.group?.userData.drinkAt?.(d.spot,'mug',false);
+    if(d.drink){
+      d.spot.lifted=true;
+      view.group?.userData.drinkAt?.(d.spot,'mug',false);
+    }
     else view.group?.userData.mealAt?.(table,false);
     view.claims.delete(table);
     d.state='eating';
-    bag.beginEating(d.food,view,0,{finish,remaining:d.remaining||servingSize(d.food),onRemaining:(remaining,meal)=>{
+    bag.beginEating(d.food,view,0,{finish,drinkSpot:d.spot,remaining:d.remaining||servingSize(d.food),onRemaining:(remaining,meal)=>{
       d.remaining=remaining;
+      if(d.drink){
+        d.spot.lifted=false;
+        if(d.spot.stem&&!meal.table)view.group?.userData.drinkAt?.(d.spot,'mug',false);
+      }
       d.state=remaining && meal.table?'table':'eaten';
       if(d.state!=='table')return false;
       if(d.drink)view.group?.userData.drinkAt?.(d.spot,'mug',true,d.food,meal.level);
@@ -314,6 +328,7 @@ export function callServer(sim,view,{sale,automatic=false}={}) {
     else sim._say('You walked out on a '+money(due)+' check.',5);
   };
   o.release=()=>{
+    if(o.pouring){view.group?.userData.drinkAt?.(o.pouring.spot,'mug',false);o.pouring=null;}
     if(bag.eating?.table===table && o.items.some(d=>d.state==='eating'))bag.clearEating();
     if(!o.paid && o.due())bag.charge(place,o.due(),o.sale);
     clearWare(o);
@@ -366,15 +381,16 @@ export function callServer(sim,view,{sale,automatic=false}={}) {
       else if(o.request)o.phase=staffName(view,o.request)+' will be with you shortly';
     }else if(task.phase)o.phase=task.phase;
     if(line && !line.ready && line.phase!=='waiting for staff')o.phase=line.phase;
-    if(advanceTask(o,task,dt))o.task=task.delivery?o.script.next().value:null;
+    if(advanceTask(o,task,dt))o.task=task.delivery || task.wine?o.script.next().value:null;
   };
   function advanceTask(owner,task,dt){
     if(task.point)return reached(owner,task,dt);
     if(task.actor!==sim.player){
-      if(task.face)facePoint(view,task.actor,task.face);
+      if(task.face)facePoint(view,task.actor,task.face,dt);
       task.actor.clip=task.clip;task.actor.stride=0;task.actor.time=(task.actor.time||0)+dt;
     }
     task.time-=dt;
+    if(task.wine)fillGlass(o,task);
     return task.time<=0;
   }
   bag.order=o;bag.revision++;

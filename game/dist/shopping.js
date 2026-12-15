@@ -259,7 +259,7 @@ export class Shopping{
     this.beginEating(item,view,0,{finish});
     this.sim._say((beverage(item)?'Drinking ':'Eating ')+item.name+'.');return true;
   }
-  beginEating(item,view,progress=0,{finish=true,remaining=item.remaining||servingSize(item),onRemaining=null}={}){
+  beginEating(item,view,progress=0,{finish=true,drinkSpot=null,remaining=item.remaining||servingSize(item),onRemaining=null}={}){
     if(item.source)item=pantryItem(item.source);
     const seatTable=diningTable(this.sim,view),table=seatTable && !item.toGo && !groceries[item.id] && !view.claims.has(seatTable)?seatTable:null,drink=beverage(item);
     const level=servingLevel(item,remaining), duration=drink?1.05:1.4;
@@ -273,7 +273,7 @@ export class Shopping{
     const start=this.sim.elapsed-progress;
     const carry=table && !drink && !handheld?'fork':portionKey(base,level);
     this.eating={item,base,style,level,start,duration,
-      until:start+duration*(finish?remaining:1),initial:remaining,remaining,finish,onRemaining,table,view,drink,handheld,carry,seat:this.sim.seat};
+      until:start+duration*(finish?remaining:1),initial:remaining,remaining,finish,onRemaining,table,view,drink,drinkSpot,handheld,carry,seat:this.sim.seat};
     this.sim.player.carry=carry;this.revision++;
   }
   portion(e,level){
@@ -292,7 +292,7 @@ export class Shopping{
     if(e.onRemaining?.(e.remaining,e)){
       if(this.sim.player.carry===e.carry)this.sim.player.carry=null;
     }else if(e.table && !e.remaining){
-      const mug=e.drink?{...e.table,y:e.table.h,temporary:true}:null;
+      const mug=e.drink?e.drinkSpot||{...e.table,y:e.table.h,temporary:true}:null;
       if(mug)e.view.group?.userData.drinkAt?.(mug,'mug',true,e.item,0);
       e.view.cleanups.push({table:e.table,mug,emptyCarry:portionKey(servingFor(e.item,true),0),server:null,left:1.4});
       if(this.sim.player.carry===e.carry)this.sim.player.carry=null;

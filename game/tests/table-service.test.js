@@ -374,3 +374,70 @@ test('leaving during the wait or the approach frees both staff and counter immed
     }finally{view.group.userData.dispose();}
   }
 });
+
+function requestWine(store,bar=false){
+  const {tick,sitAt,seats,bag,ui}=store;
+  const spot=seats().find(s=>!!s.counterPlace===bar);
+  const table=sitAt(spot);
+  assert.ok(tick(90,()=>ui.open));
+  ui.pick('I am ready');
+  ui.pick(r=>/Just something|See the drinks/.test(r.name));
+  ui.pick(r=>/wine/.test(r.name));
+  const o=bag.order;
+  assert.ok(tick(100,()=>o.task?.wine?.phase==='pour' && o.task.time<2.15));
+  return {order:o,drink:o.items[0],table};
+}
+
+test('wine is poured at the correct setting, billed only after delivery and put back after a sip',()=>{
+  for(const kind of ['seafood','french','steakhouse','italian','bar']){
+    const shop=store(kind,7,13,kind==='bar'?'French Wine Bar':'North');
+    const {view,sim,tick,bag,ctx}=shop;
+    const contents=()=>view.group.getObjectByName('Wine in glass');
+    try{
+      const {order,drink,table}=requestWine(shop,kind==='bar');
+      assert.equal(Boolean(drink.spot.stem),kind!=='bar');
+      assert.equal(drink.spot.wine,kind==='seafood'?'white-wine':'red-wine');
+      assert.equal(order.due(),0);
+      const server=floorAt(view,order.server),spot=drink.spot;
+      assert.ok(Math.hypot(spot.a-server.a,spot.b-server.b)<.797);
+      const node=contents();
+      assert.ok(node);
+      assert.ok(tick(90,()=>order.stage==='dining'));
+      assert.equal(contents(),node);
+      assert.equal(order.due(),drink.price);
+      assert.equal(sim.cash,500);
+      assert.ok(order.consume(drink,false));
+      assert.equal(contents(),undefined);
+      assert.equal(bag.eating.drinkSpot,spot);
+      assert.ok(tick(6,()=>!bag.eating));
+      assert.ok(contents());
+      assert.equal(drink.remaining,3);
+      order.consume(drink);
+      assert.ok(tick(10,()=>!bag.eating));
+      assert.equal(contents(),undefined);
+      assert.ok(view.cleanups.some(job=>job.table===table && job.mug===spot));
+      assert.equal(order.due(),drink.price);
+      assert.ok(openTableService(ctx));
+    }finally{view.group.userData.dispose();}
+  }
+});
+
+test('leaving halfway through a pour releases the server, glass and claim without a charge',()=>{
+  for(const kind of ['bar','italian']){
+    const shop=store(kind,7,13,kind==='bar'?'Wine Bar':'North');
+    const {view,sim,tick,bag,sales}=shop;
+    try{
+      const {order,table}=requestWine(shop,kind==='bar');
+      assert.ok(view.group.getObjectByName('Wine in glass'));
+      sim.seat.leaving=true;
+      tick(.1);
+      assert.equal(view.group.getObjectByName('Wine in glass'),undefined);
+      assert.equal(order.pouring,null);
+      assert.ok(!bag.order && !order.server.serviceOwner && !order.server.carry);
+      assert.ok(!view.claims.has(table));
+      assert.deepEqual(sales,[]);
+      assert.equal(sim.cash,500);
+      assert.equal(bag.charges(view.plan.place),0);
+    }finally{view.group.userData.dispose();}
+  }
+});
