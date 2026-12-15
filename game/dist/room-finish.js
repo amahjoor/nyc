@@ -146,6 +146,13 @@ function paintFloor(ctx, room, right, random) {
   for (const thing of room.things) {
     if (!thing.solid || thing.y > .5) continue;
     const x = width / 2 + right * thing.a, {w,d,b,shape}=thing;
+    if(shape==='bike'){
+      const raised=thing.more.mount!=='plinth';
+      shadow(x,b,w*.86,d*.86,raised?.41:.209,raised?.14:.47);
+      if(!raised)shadow(x,b,w-.134,d-.134,.084,.52);
+      else if(thing.more.mount==='stand')shadow(x-.238*thing.face[1]*right,b+.238*thing.face[0],.197,.172,.093,.72);
+      continue;
+    }
     if(finish.gift && giftShadow(shadow,x,thing))continue;
     if(shape==='floralIsland'){
       shadow(x,b,w-.17,d-.19,.375,.413);
@@ -529,7 +536,7 @@ export function lightRoomSurface(material,room,y,textured=false,instanced=false,
     shader.uniforms.roomTint={value:new THREE.Color(room.light?.color??0xffecda)};
     const night=room.finish?.night;
     shader.uniforms.venue={value:room.finish?.hotel?-2:room.finish?.reception==='massage'?-1:night==='dance'?5:night==='loft'?4:night==='cabaret'?3:night?1:0};
-    shader.uniforms.roomTrack={value:room.style==='clothes' || !!room.finish?.portrait};
+    shader.uniforms.roomTrack={value:room.style==='clothes' || !!room.finish?.portrait || !!room.light?.track};
     const stations=room.things.filter(t=>t.shape==='stylingStation');
     shader.uniforms.taskLamps={value:new THREE.Vector4(stations[0]?.b||0,stations.at(-1)?.b||0,stations[0]?.d/2||0,
       stations.length>1?stations[1].b-stations[0].b:1)};

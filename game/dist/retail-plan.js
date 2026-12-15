@@ -37,3 +37,21 @@ export function salesDesk(r,a,b,face,length,depth,color,{screen=false,height=1,c
   }
   return t;
 }
+
+// A cross-counter at the back, a recessed one to one side or a long
+// counter with a walk-in lane behind it. Reserve the working side and
+// customer approach before fitting the rest of the room.
+export function tradeDesk(r,{side,layout,body,trim,top,length=2.6,clerk=0}){
+  const {width,depth,half}=r;
+  const along=layout==='along' && width>=5.4 && depth>=7;
+  const back=layout!=='offset' || width<5;
+  const run=along?Math.min(length,depth-4.2):Math.min(length,width-2.19);
+  const a=along?side*(half-1.28):back?0:side*(half-run*.5-.414);
+  const b=depth-(along?1.32+run*.5:1.596);
+  const t=salesDesk(r,a,b,along?[-side,0]:[0,-1],run,.718,body,{clerk});
+  Object.assign(t.more,{trim,top});
+  const near=b-t.d/2;
+  const wallEnd=s=>along && s!==side?depth-.824:near-.641;
+  const centreEnd=near-1.32;
+  return {t,along,wallEnd,centreEnd};
+}

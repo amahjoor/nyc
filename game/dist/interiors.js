@@ -338,7 +338,7 @@ export function buildRoom(room, y = 0, { streetView = false, furnishings = null 
       box(a, room.depth / 2, .14, length, .06, CEILING - .13, '#676967');
       box(a, room.depth / 2, .084, length - .07, .022, CEILING - .15, room.light.strip);
     }
-  } else if (!room.finish?.hall && !pendants && room.style!=='clothes' && !room.light?.recessed) {
+  } else if (!room.finish?.hall && !pendants && room.style!=='clothes' && !room.light?.recessed && !room.light?.track) {
     for (let b = 1.5; b < room.depth; b += 3) box(0, b, room.width * (dim ? .12 : .5), dim ? .12 : .5, .05, CEILING - .1, dim ? '#ffd9a0' : '#fffbe8');
   }
   // A cylinder standing on end, shaded like the boxes.

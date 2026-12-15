@@ -1,3 +1,4 @@
+import {cycleFixture} from './cycle-display.js';
 import {shelfEdition} from './gift-mount.js';
 import { giftFixture,giftDetails } from './keepsake-display.js';
 import {footwearFixture,footwearDetails} from './footwear-display.js';
@@ -327,7 +328,10 @@ export function shopDetails(room,y) {
   else if(PENDANT_LIGHTS.has(room.style))pendants(model,room);
   const salon=Boolean(room.finish?.portrait);
   if(salon)salonFitOut(model,room);
-  if(room.style==='clothes'||salon)displayLighting(model,room);
+  if(room.style==='clothes'||salon||room.light?.track)displayLighting(model,room);
+  if(room.light?.strip && room.finish?.cycle){
+    for(const side of [-1,1])model.box(side*room.width*.26,room.depth*.5,.082,room.depth-.9,.014,2.929,room.light.strip,7);
+  }
   const house=room.finish?.house;
   if(house)fittingMirror(model,room);
   if(house && house!=='loft')fashionInterior(model,room);
@@ -341,6 +345,7 @@ export function shopDetails(room,y) {
     // original plan remains the source of truth for interactions.
     draw(t) {
       if(fitted.has(t))return false;
+      if(room.finish?.cycle && cycleFixture(model,t))return true;
       if(room.finish?.gift && giftFixture(model,t,room,crystal,turns,tickets,editions))return true;
       if(t.shape==='hotServery'){
         dishes??=roomModel(room,y,10);

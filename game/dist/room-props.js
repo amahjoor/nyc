@@ -1,3 +1,4 @@
+import {cycleShop} from './cycle-shop.js';
 import { keepsakeShop } from './keepsake-shop.js';
 import {bookshop} from './bookshop.js';
 import {provisionMarket} from './provision-market.js';
@@ -379,13 +380,6 @@ const PROPS = {
   guitar(t, w, d, h, hex, { seed = 0 }) { acousticGuitar(t, hex === WOOD ? pick(['#bf864a','#9b5737','#d2a163'],seed) : hex); },
   /** A television on a wall, on. */
   tv(t, w, d, h, hex, { seed = 0 }) { t.box(0, 0, w, .05, h, 0, BLACK); t.plate(0, .03, w - .06, h - .06, .03, pick(['#2f6f9e', '#3f8a6a', '#8a5a9e', '#c8784a', '#4a6ab0'], seed), true); t.plate(-w * .15, .032, w * .4, h * .3, h * .2, pick(['#f2c230', '#e8f4ff', '#ff8a2a', '#9fe0b0'], seed), true); },
-  /** A bicycle, side on. */
-  bike(t, w, d, h, hex, { seed = 0 }) {
-    const r = Math.min(.34, h * .36), reach = w / 2 - r, frame = pick(['#c8322e', '#1f3a6a', BLACK, '#f2c230', '#2f5a45', '#f4f1e6'], seed);
-    for (const s of [-1, 1]) { t.ring(s * reach, 0, r, r, BLACK); t.box(s * reach, 0, .03, .05, .03, r - .015, CHROME); }
-    t.box(-reach * .45, 0, reach * 1.05, .03, .03, r, frame); t.box(0, 0, reach * 1.1, .03, .03, r + .34, frame); t.box(-reach * .08, 0, .03, .03, .5, r, frame); t.box(reach * .78, 0, .03, .03, .62, r, frame);
-    t.box(-reach * .08, 0, .22, .09, .04, r + .52, BLACK); t.rodV(reach * .78, 0, .46, .014, r + .64, CHROME);
-  },
   /** An espresso machine with its grinder, cups on top. */
   espresso: espressoStation,
   blenders(t,w,d,h) {
@@ -479,7 +473,8 @@ export function inspectionMesh(item) {
   return new THREE.Mesh(geometry,new THREE.MeshStandardMaterial({vertexColors:true,roughness:.56,metalness:item.model==='ringSample'?.36:.07}));
 }
 
-export const PROP_SHAPES = Object.keys(PROPS);
+// Indexed displays draw through shopDetails before the remaining props.
+export const PROP_SHAPES = [...Object.keys(PROPS),'bike','wheelRack'];
 
 // ---------------------------------------------------------------------------
 // Laying them out. `r` is the room being made (interiors.js planRoom).
@@ -526,15 +521,7 @@ const OWN = {
   books:bookshop,
   gifts:keepsakeShop,
   florist,
-  // Bicycles: a row of them nose to tail each side, wheels and helmets on the wall, the stand where they are mended.
-  bikes(r) {
-    r.floor = '#5a5a58'; r.wall = '#e6e6de'; r.light = { color: 0xf4f8ff, power: 76 };
-    for (const side of [-1, 1]) for (let b = 2.0; b + 1.8 < r.depth - 2.4; b += 1.95) prop(r, 'bike', side * (r.half - .75), b + .9, .5, 1.8, 1.05, BLACK, { face: [-side, 0] });
-    for (let a = -r.half + 1.2, i = 0; a < r.half - .9; a += .8, i++) r.add(a, r.depth - .08, .5, .1, .5, pick(BRIGHT, r.seed + i), 1.6, false);
-    r.add(-r.half + 1.4, r.depth - 1.5, 2.0, .8, .95, '#3a3d42'); r.staff(-r.half + 1.4, r.depth - .7, 0, -1);
-    prop(r, 'register', -r.half + .8, r.depth - 1.5, .5, .5, .35, DARK, { y: .95, solid: false, face: [0, 1] });
-    prop(r, 'pegboard', r.half - .05, r.depth - 1.6, .1, 1.6, 2.0, '#3a3a3e', { solid: false, face: [-1, 0] });
-  },
+  bikes:cycleShop,
   // Pets: tanks along one wall, sacks of feed in aisles, the counter with the till.
   pets(r) {
     r.floor = '#a8a294'; r.wall = '#eceade';

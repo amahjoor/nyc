@@ -1,0 +1,67 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {planRoom} from '../dist/interiors.js';
+import {shopDetails} from '../dist/shop-detail.js';
+import {shopAisle} from '../dist/room-walk.js';
+import {counterPath} from '../dist/shop-life.js';
+import {blocksShopEntry,CEILING} from '../dist/room.js';
+
+function shop(kind,x,width=7,depth=12,skew=0,side=1,glass=0){
+  const place={kind,name:'place '+kind,x,z:0,id:'shop-'+x};
+  const returns=glass?[{side:glass,length:3.206}]:[];
+  return planRoom({place,x:0,z:0,tx:side,tz:0,nx:0,nz:1,skew,width,returns},(_,z)=>z>=-depth);
+}
+
+const trades=['bikes'];
+
+for(const kind of trades)test(kind+' shops keep an accessible register and clear staff routes across narrow, angled and corner rooms',()=>{
+  const arrangements=new Set();
+  for(const [w,d,skew] of [[4,4,0],[4.33,6,-.62],[5.43,9,.41],[6.2,11,-.28],[7,12,0]]){
+    for(const x of [1,2,3,5,8,10]){
+      const r=shop(kind,x,w,d,skew,x%2?1:-1,[0,-1,1][x%3]),label=[kind,w,d,x].join(' ');
+      const solid=r.things.filter(t=>t.solid),aisle=shopAisle({plan:r});
+      assert.ok(r.register && !r.register.podium && !r.register.support && counterPath(r),label);
+      assert.ok(r.staff.length && r.finish.title,label);
+      for(const person of r.staff)assert.ok(aisle.route(person,{a:0,b:.688}),label);
+      for(const [i,t] of solid.entries()){
+        assert.ok(!blocksShopEntry(r,t),label);
+        for(const o of solid.slice(0,i))assert.ok(
+          Math.abs(t.a-o.a)>=(t.w+o.w)*.5-.001 || Math.abs(t.b-o.b)>=(t.d+o.d)*.5-.001,
+          label+' '+t.shape+' overlaps '+o.shape);
+      }
+      if(w===7)arrangements.add(JSON.stringify(solid.map(t=>[t.a,t.b,t.w,t.d])));
+    }
+  }
+  assert.ok(arrangements.size>=2);
+});
+
+function meshBudget(r,maxTriangles){
+  const model=shopDetails(r,0);
+  for(const t of r.things)model.draw(t);
+  const {wood,glass}=model.parts();
+  let count=0;
+  for(const g of [wood,glass]){
+    if(!g)continue;
+    count+=g.index.count/3;g.computeBoundingBox();
+    const {min,max}=g.boundingBox;
+    assert.ok(min.x>=-r.width/2-.05 && max.x<=r.width/2+.05 &&
+      min.y>=-.01 && max.y<=CEILING+.01 && min.z>=-r.depth-.05 && max.z<.05,JSON.stringify(g.boundingBox));
+    g.dispose();
+  }
+  assert.ok(count>500 && count<=maxTriangles,r.name+' '+count+' triangles');
+}
+
+test('the cycle club, repair bench and commuter shop stock complete bikes on stands, plinths and wall mounts',()=>{
+  const bikes=new Set(),mounts=new Set();
+  for(const x of [0,1,5]){
+    const r=shop('bikes',x);
+    for(const t of r.things.filter(t=>t.shape==='bike')){
+      bikes.add(t.more.kind);mounts.add(t.more.mount);
+      assert.ok(Math.min(t.w,t.d)>=.565 && Math.max(t.w,t.d)>1.73 && t.solid);
+    }
+    meshBudget(r,22500);
+  }
+  assert.deepEqual(bikes,new Set(['city','road','track']));
+  assert.deepEqual(mounts,new Set(['wall','plinth','stand']));
+  assert.ok(shop('bikes',1,4,4).things.some(t=>t.shape==='bike'));
+});
