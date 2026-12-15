@@ -91,7 +91,17 @@ test('a loft shares its iron castings and keeps them clear of an angled tenant',
   const {min,max} = pair.geometry.boundingBox;
   assert.ok(min.x >= -.244 && max.x <= .244 && min.z >= -.011 && max.z < .25);
   assert.ok(Math.abs(max.y - (plan.ground-.22)) < 1e-5);
-  assert.ok(pair.geometry.index.count/3 < 3000);
+  // The visible casting and its lighter shadow share the index buffer.
+  const visible = pair.geometry.drawRange.count;
+  assert.equal(pair.geometry.drawRange.start,0);
+  assert.ok(visible > 0 && visible/3 < 3000);
+  pair.onBeforeShadow(null,null,null,{userData:{nycCascade:1}});
+  const {start,count} = pair.geometry.drawRange;
+  assert.equal(start,visible);
+  assert.ok(count > 0 && count < visible);
+  assert.equal(start+count,pair.geometry.index.count);
+  pair.onAfterShadow();
+  assert.deepEqual(pair.geometry.drawRange,{start:0,count:visible});
   const normals = pair.geometry.attributes.normal;
   for (let i=0; i<normals.count; i++) {
     assert.ok(Math.abs(1 - Math.hypot(normals.getX(i),normals.getY(i),normals.getZ(i))) < .001);
