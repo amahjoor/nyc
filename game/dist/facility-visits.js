@@ -188,7 +188,13 @@ function* queueAtCounter(v) {
   let previous=-1;
   while(true) {
     const index=view.queue.indexOf(v);
-    if(index!==previous){yield walking(person,waitingPoint(v,index),index?'queuing':'at the counter');previous=index;}
+    if(index!==previous){
+      const turn=walking(person,waitingPoint(v,index),index?'queuing':'at the counter');
+      turn.queueIndex=index;
+      yield turn;
+      previous=index;
+      continue;
+    }
     if(index===0)break;
     yield pause(person,'queuing',.25,view.route.staff,'idle');
   }
@@ -861,9 +867,12 @@ function tick(v,dt,time) {
     if(dx*dx+dz*dz<6.25 && !watching.carry && !v.haircut)turnTo(watching,actor,dt);
   }
   if(task.point) {
+    // Do not walk past a new opening in the line just to visit an old
+    // waiting spot. A crowded waiting spot can be skipped entirely.
+    if(task.queueIndex>0 && v.view.queue.indexOf(v)!==task.queueIndex){v.task=null;return;}
     v.wait=actor===v.person?0:.1;
     if(!reached(v,task,dt))return;
-    if(task.missed && actor===v.person){bail(v);return;}
+    if(task.missed && actor===v.person && !task.queueIndex){bail(v);return;}
   } else if(task.seating) {
     v.wait=.1;roomSeatStep(v.view,actor,task.seating,dt);
     if(task.seating.progress!==(task.seating.leaving?0:1))return;
