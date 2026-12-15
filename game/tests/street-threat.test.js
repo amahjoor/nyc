@@ -465,6 +465,57 @@ test('somebody who saw it stops, turns and phones it in, and a gun turned on the
   }finally{crowd.dispose();}
 });
 
+test('under fire, people near a standing car get down behind the far side of it and stay while it shields them',()=>{
+  const look={...dress('casual',seeded(5)),height:1.76,build:1,pace:1.4};
+  // Always the choice to take cover when there is any, so that the test is about where and for how long.
+  const made=block(0,{random:()=>.05}), {crowd,player,gap,tick,run,frame}=made;
+  try{
+    // A car parked at the kerb, nose up the street, eight metres on from the shooter.
+    const car={id:'parked',x:-1.25,z:128,y:0,angle:0,parked:true,speed:0};
+    frame.cars=[car];
+    tick(.1);
+    const who={id:'covers',run,s:125,way:1,lane:1.8,x:1.8,z:125,y:0,look,state:'walk',age:3,sample:1,shove:[0,0],phase:0,heading:0};
+    crowd.people.push(who);
+    const fire=()=>crowd.alarm(player.x,player.z,80,.85,{kind:'shot',y:0});
+    fire();
+    let nearest=Infinity, towards=0, was=gap(who);
+    tick(5,()=>{nearest=Math.min(nearest,gap(who));if(gap(who)<was-.02)towards++;was=gap(who);});
+    assert.equal(who.fear.plan,'cover');assert.equal(who.state,'cower');assert.equal(who.fear.pose,'cower');
+    assert.equal(towards,0,'getting there never took them nearer the gun');
+    // Down beyond the far end of it, with the car between them and where the shots came from.
+    assert.ok(who.z>car.z+2.3 && Math.abs(who.x-car.x)<1.2,'at '+who.x.toFixed(1)+', '+who.z.toFixed(1));
+    assert.ok((who.x-car.x)*(player.x-car.x)+(who.z-car.z)*(player.z-car.z)<0);
+    // More shots: they stay where they are.
+    const spot=[who.x,who.z];
+    for(let i=0;i<4;i++){fire();tick(2);}
+    assert.equal(who.fear.plan,'cover');assert.ok(Math.hypot(who.x-spot[0],who.z-spot[1])<.05);
+    // The shooter walks round to their side of it: no cover any more, and they are off.
+    player.x=-1.25;player.z=136;fire();
+    tick(1.5);
+    assert.equal(who.fear.plan,'bolt');assert.equal(who.state,'flee');
+    const second=gap(who);
+    tick(2);
+    assert.ok(gap(who)>second+3,'running from where the gun is now');
+    // They do not go back behind it.
+    assert.equal(who.fear.covered,true);
+  }finally{crowd.dispose();}
+  // Quiet for a while behind it, they get up and leave. With no car about, nobody waits for one.
+  const calm=block(0,{random:()=>.05});
+  try{
+    calm.frame.cars=[{id:'parked',x:-1.25,z:128,y:0,angle:0,parked:true,speed:0}];
+    calm.tick(.1);
+    const who={id:'covers',run:calm.run,s:125,way:1,lane:1.8,x:1.8,z:125,y:0,look,state:'walk',age:3,sample:1,shove:[0,0],phase:0,heading:0};
+    const open={id:'runs',run:calm.run,s:108,way:-1,lane:1.8,x:1.8,z:108,y:0,look,state:'walk',age:3,sample:1,shove:[0,0],phase:0,heading:Math.PI};
+    calm.crowd.people.push(who,open);
+    calm.crowd.alarm(calm.player.x,calm.player.z,80,.85,{kind:'shot',y:0});
+    calm.tick(5);
+    assert.equal(who.fear.plan,'cover');
+    assert.notEqual(open.fear.plan,'cover','the nearest car is too far to be any use');
+    calm.tick(14);
+    assert.ok(who.state!=='cower' && calm.gap(who)>12,'up and away once it has been quiet');
+  }finally{calm.crowd.dispose();}
+});
+
 test('a shopper inside stays in when shots come from the street, and a witness leaves away from the gun',()=>{
   const crowd=createCrowd({life:{crowding:()=>0,wardrobe:()=>({casual:1})},random:seeded(3)});
   const front={id:'front',points:[[0,0],[120,0]],normals:[[0,-1]],lengths:[0,120],length:120,depth:3};

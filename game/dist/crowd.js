@@ -1276,7 +1276,40 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
   // The muzzle is on them: within a hand's width of the line at any distance, and anywhere in front of it up close.
   const aimedAt = (danger, actor, d) => danger.angle!==null && d>.01 &&
     ((actor.x-danger.x)*Math.sin(danger.angle)+(actor.z-danger.z)*Math.cos(danger.angle))/d > (d<3.5 ? .55 : .86);
-  const planRank = {watch:0, help:0, mind:0, leave:1, object:1, backoff:2, bolt:3, duck:3, comply:3, kneel:3, freeze:3, grab:3};
+  const planRank = {watch:0, help:0, mind:0, leave:1, object:1, backoff:2, bolt:3, duck:3, cover:3, comply:3, kneel:3, freeze:3, grab:3};
+  /**
+   * Somewhere to get down out of the line of fire: beside a car standing within a few strides, on whichever side
+   * or end of it is away from the danger. Only one that is further from it than they are now.
+   */
+  function coverFrom(person, fear, reach = 7.5) {
+    const from = Math.hypot(person.x-fear.x, person.z-fear.z);
+    let best = null, near = reach;
+    for (const motion of streetVehicles) {
+      const car = motion.car;
+      if (!motion.l || motion.speed >= 1.4 || car.controlled || car.destroyed || !trafficAtHeight(car,person.y)) continue;
+      if (Math.abs(car.x-person.x) > near+motion.l || Math.abs(car.z-person.z) > near+motion.l) continue;
+      const ax = car.x-fear.x, az = car.z-fear.z, gap = Math.hypot(ax,az);
+      // Whoever is shooting is standing at this one.
+      if (gap < 3.5) continue;
+      // Behind its side with the danger abeam of it, and behind its end with the danger ahead or astern.
+      const along = ax*motion.sin+az*motion.cos, across = ax*motion.cos-az*motion.sin;
+      const x = Math.abs(across) >= Math.abs(along) ? car.x+motion.cos*Math.sign(across)*(motion.w+.45) : car.x+motion.sin*Math.sign(along)*(motion.l+.5);
+      const z = Math.abs(across) >= Math.abs(along) ? car.z-motion.sin*Math.sign(across)*(motion.w+.45) : car.z+motion.cos*Math.sign(along)*(motion.l+.5);
+      const d = Math.hypot(x-person.x, z-person.z);
+      if (d >= near || Math.hypot(x-fear.x,z-fear.z) < from+.5 || bodyBlocked(person,x,z)) continue;
+      near = d; best = {x, z, car, cx:car.x, cz:car.z, w:motion.w, l:motion.l};
+    }
+    return best;
+  }
+  // Whether the car is between somebody and the danger: the straight line from one to the other passes through it.
+  function shielded(person, fear, spot) {
+    const car = spot.car, sin = Math.sin(car.angle||0), cos = Math.cos(car.angle||0);
+    const fx = person.x-car.x, fz = person.z-car.z, dx = fear.x-person.x, dz = fear.z-person.z;
+    return meetsVehicle(fx*cos-fz*sin, fx*sin+fz*cos, dx*cos-dz*sin, dx*sin+dz*cos, spot.w, spot.l);
+  }
+  // Whether somebody down behind a car has lost it: it has driven off, or the danger has come round it or up to it.
+  const uncovered = (person, fear, spot) => Math.hypot(spot.car.x-spot.cx, spot.car.z-spot.cz) > .6 ||
+    !shielded(person,fear,spot) || Math.hypot(fear.x-person.x,fear.z-person.z) < 3.5;
   /**
    * Somebody takes a danger in. They answer it later, after their own delay. `hearsay` is the fright of somebody
    * they saw react, when that is all they have seen. True if this is news to them.
@@ -1363,7 +1396,17 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
     const fear = person.fear, now = walkingTime, t = temperament(person);
     // Nobody goes for the same gun twice.
     if (plan==='grab' && (person.grabbed || playerNow?.mode!=='walk')) plan = 'bolt';
-    Object.assign(fear, {plan, planned:now, course:null, replan:0, stuck:0, eased:false});
+    // Under fire, or with a gun on them from across the street, with a car standing within a few strides: a good
+    // many get down behind it instead of running in the open. Once out from behind it they do not go back.
+    if ((plan==='duck' || plan==='bolt') && (fear.kind==='shot' || fear.kind==='gun' && plan==='duck') && !fear.hearsay && !fear.covered) {
+      // The nearer the shooting, the fewer trust their legs to get them out of it.
+      const off = Math.hypot(fear.x-person.x,fear.z-person.z);
+      if (off < 34 && (plan==='duck' || random() < (.25+.4*(1-t.nerve))*Math.min(1,(34-off)/20))) {
+        fear.cover = coverFrom(person,fear);
+        if (fear.cover) plan = 'cover';
+      }
+    }
+    Object.assign(fear, {plan, planned:now, course:null, replan:0, stuck:0, eased:false, behind:false});
     person.held = plan==='comply' || plan==='kneel';
     if (plan==='mind') { mind(person,fear); return; }
     if (plan==='grab') {
@@ -1416,6 +1459,7 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
       person.mad = Math.max(person.mad||0, fear.patience+1);
     } else {
       person.state = 'flee'; person.hop = null; fear.pose = null;
+      if (plan==='cover') person.mad = Math.max(person.mad||0, 8);
       // A step back is timed from when they can take it: after the blow, if there was one.
       if (plan==='backoff') fear.backUntil = null;
       person.mad = Math.max(person.mad||0, plan==='leave' ? 3 : 4.5);
@@ -1541,14 +1585,19 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
     if (fear.casualty) { fear.x = fear.casualty.x; fear.z = fear.casualty.z; }
     const dx = fear.x-person.x, dz = fear.z-person.z, d = Math.hypot(dx,dz);
     person.steerX = person.steerZ = 0;
-    if (fear.plan!=='duck' && d>.05) turnTo(person,Math.atan2(dx,dz),dt,fear.stage==='act' ? 5 : 9);
+    if (fear.plan!=='duck' && fear.plan!=='cover' && d>.05) turnTo(person,Math.atan2(dx,dz),dt,fear.stage==='act' ? 5 : 9);
     if (fear.stage!=='act') return;
     person.mad -= dt;
     const waited = now-fear.planned, unseen = now-fear.seen;
     // How long since the muzzle was last on them.
     if (fear.aimed) fear.onMe = now;
     const off = now-(fear.onMe ?? fear.planned);
-    if (fear.plan==='kneel') {
+    if (fear.plan==='cover') {
+      // Down behind a car for as long as it is between them and the shooting. Once it has been quiet a while, they go.
+      person.mad = Math.max(person.mad, 1);
+      if (uncovered(person,fear,fear.cover)) { fear.covered = true; setPlan(person,'bolt'); }
+      else if (now-fear.jolt > fear.patience) { fear.covered = true; setPlan(person,unseen>6 ? 'leave' : 'bolt'); }
+    } else if (fear.plan==='kneel') {
       // On their knees they stay there while it is anywhere near them. Gone, or turned away for a while, they get up.
       person.mad = Math.max(person.mad, 1);
       if (unseen > 1.5) setPlan(person,'leave');
@@ -1606,6 +1655,26 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
       fear.arrived = true;
       if (helping) { Object.assign(fear,{planned:now,pose:'crouch'}); person.state = 'cower'; person.steerX = person.steerZ = 0; }
       else setPlan(person,'watch');
+      return;
+    }
+    if (fear.plan==='cover') {
+      const spot = fear.cover, gap = Math.hypot(spot.x-person.x, spot.z-person.z);
+      person.mad = Math.max(person.mad, 3);
+      // It has driven off.
+      if (Math.hypot(spot.car.x-spot.cx,spot.car.z-spot.cz) > .6) { fear.covered = true; setPlan(person,'bolt'); return; }
+      // Near enough is the first place the car is between them and it: nobody edges back towards a gun to be tidy.
+      if (gap > .5 && !(gap < 1.3 && !uncovered(person,fear,spot))) {
+        // At a run, slowing into it.
+        // Round the end of the car if need be, and never by a step that takes them nearer the gun.
+        hurry(person,Math.atan2(spot.x-person.x,spot.z-person.z),dt,others,(x,z) => !bodyBlocked(person,x,z) && Math.hypot(x-fear.x,z-fear.z) >= d-.25,Math.max(1.2,Math.min(4.4,gap*3.2)));
+        // No way to it: no good.
+        fear.stuck = person.haste?.braced ? (fear.stuck||0)+dt : 0;
+        if (fear.stuck > .7 || now-fear.planned > 5) { fear.covered = true; setPlan(person,'bolt'); }
+        return;
+      }
+      // Down behind it, arms over their head, for a few seconds longer than the shooting.
+      Object.assign(fear,{behind:true,pose:'cower',patience:4+5*(1-t.nerve)+2*random()});
+      person.state = 'cower'; person.steerX = person.steerZ = 0;
       return;
     }
     if (fear.plan==='backoff') {
