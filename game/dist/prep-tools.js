@@ -1,4 +1,5 @@
 // Implements are authored at the handle. Positive Z points toward the food.
+import {orderTools} from './order-pad.js';
 import {lacquerSticks,soupSpoon,spoonful} from './flatware.js';
 import {BoxGeometry,CylinderGeometry,SphereGeometry,TorusGeometry,LatheGeometry,Vector2,Vector3,TubeGeometry,CatmullRomCurve3} from './vendor/three.module.min.js';
 const steel=0xb5c3c5,dark=0x3e4341,wood=0x97704b;
@@ -41,6 +42,7 @@ const wineBottle=(glass,foil)=>[
   oval(0,-.036,.0373,.011,.013,.0016,foil),
 ];
 const tools={
+  ...orderTools,
   prepClaret:()=>wineBottle(0x1e2e20,0x812439),
   prepChardonnay:()=>wineBottle(0x667848,0xd3ab5e),
   prepWhiteFlow:()=>[cylinder(.003,.003,1,0,0,0,0xe5bf61)],

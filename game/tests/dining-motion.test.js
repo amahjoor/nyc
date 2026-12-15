@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import {drinkStyles} from '../dist/food-catalog.js';
 import {coffeeVessel,fitDrink,fitGlassDelivery,lipPosition} from '../dist/drink-motion.js';
 import {diningPlace,platePosition} from '../dist/dining-place.js';
-import {setDown,setGlass} from '../dist/facility-visits.js';
+import {fitOrderPad} from '../dist/order-pad.js';
+import {prepTool} from '../dist/prep-tools.js';
+import {setDown,setGlass,noteOrder} from '../dist/facility-visits.js';
 import {roomPoint} from '../dist/room.js';
 import {readFileSync} from 'node:fs';
 import {createMotion,fitPose} from '../dist/body-motion.js';
@@ -262,5 +264,52 @@ test('servers settle glasses upright at the table mark before releasing them',()
         prior=pos;
       }
     }
+  }
+});
+
+test('the pen travels with the fingers and touches each ruled line of an order',()=>{
+  const single=noteOrder({},'writing',{a:0,b:0});
+  const pair=noteOrder({},'writing',{a:0,b:0},2);
+  assert.ok(pair.time>single.time);
+  for(const name of ['prepOrderPad','prepOrderPen','prepOrderInk']){
+    const [[shape]]=prepTool(name);
+    assert.ok(shape.attributes.color.count===shape.attributes.position.count);
+    assert.ok(shape.boundingSphere.radius>0 && shape.boundingSphere.radius<.124,name);
+    shape.dispose();
+  }
+  for(const height of [1.51,1.73,1.95]){
+    const rig=human.build({height},{detail:'far'}).rig,scale=height>1.7?1.041:.967;
+    const matrix=new Matrix4().makeRotationY(-.619).scale(new Vector3(scale,scale,scale)).setPosition(752,13.37,-824);
+    const notes=new Set();
+    let last=0;
+    for(let i=0;i<=120;i++){
+      const time=i/120;
+      const pose=fitPose(motion,rig,motion.sample('idle',time*pair.notes.duration));
+      pair.time=(1-time)*pair.notes.duration;
+      const parts=[],props={add:(name,p,heading,q)=>parts.push({name,p,q})};
+      fitOrderPad(rig,pose,pair,matrix,props);
+      if(time<.12 || time>.881){assert.equal(parts.length,0);continue;}
+      if(time<.15 || time>.85)continue;
+      const pad=parts.find(p=>p.name==='prepOrderPad'),pen=parts.find(p=>p.name==='prepOrderPen');
+      assert.ok(pad && pen);
+      const place=p=>p.clone().sub(pad.p).applyQuaternion(pad.q.clone().invert());
+      const chain=limbFit(rig,pose),hand=chain.frame(rig.index.get('hand_r'));
+      const grip=hand.p.add(new Vector3(...qrot(hand.q,pinchOffset(rig,'r')))).applyMatrix4(matrix);
+      const shaft=new Vector3(0,.043,0).applyQuaternion(pen.q).add(pen.p);
+      assert.ok(shaft.distanceTo(grip)<.001,'pen slipped');
+      const ink=parts.filter(p=>p.name==='prepOrderInk');
+      assert.ok(ink.length>=last);last=ink.length;
+      for(const mark of ink){
+        const pt=place(mark.p);
+        assert.ok(Math.abs(pt.x)<.047 && Math.abs(pt.z)<.065 && Math.abs(pt.y-.0065)<.0002);
+      }
+      const tip=place(pen.p);
+      if(time>.331 && time<.684 && Math.abs(tip.y-.0065)<.001){
+        assert.ok(Math.abs(tip.x)<.048);
+        notes.add(tip.z>.04035?1:2);
+      }
+    }
+    assert.deepEqual([...notes],[1,2]);
+    assert.equal(last,11);
   }
 });

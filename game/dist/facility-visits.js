@@ -21,6 +21,13 @@ export const pause=(actor,phase,time,face,clip='reach')=>({actor,phase,time,face
 const ASK_PATIENCE=14, KITCHEN_ROLES=['cook','deliCook','prep'];
 const release=actor=>{actor.serviceOwner=null;actor.returning=true;actor.carry=null;actor.clip=null;actor.stride=0;actor.fade=0;};
 function employees(v) {return v.view.actors.filter(a=>v.room.staff.includes(a.spot) && !a.dj && !a.escape && !a.gone);}
+export function noteOrder(actor,phase,face,count=1) {
+  const duration=1.97+.492*count;
+  const task=pause(actor,phase,duration,face,'idle');
+  task.notes={count,duration};
+  return task;
+}
+
 export function* ask(v, role='server') {
   const {view}=v;
   const staff=employees(v);
@@ -297,7 +304,7 @@ function* restaurant(v) {
   yield* sit(v);done(v);
   let server=yield* ask(v);
   yield walking(server,side,'approaching guest');
-  yield pause(server,'taking table order',1.45,v.spot,'talk');done(v);
+  yield noteOrder(server,'taking table order',v.spot);done(v);
   // The kitchen makes it at the stations the dish needs and sets it on the pass.
   const plated=yield* cookDish(v,v.item);
   let from=null;

@@ -6,7 +6,7 @@ import {checkPlace} from './check-place.js';
 import { paymentMethod } from './money.js';
 // A guest gets one welcome per sitting. Staff wait on the same ticket from
 // the greeting through preparation, extra courses and settling the check.
-import { ask, done, walking, pause, reached, setDown, setGlass } from './facility-visits.js';
+import { ask, done, walking, pause, reached, setDown, setGlass, noteOrder } from './facility-visits.js';
 import { cookDish, workSteps, frontOfHouse, clearPlate, passApproach, passOf, clearWare } from './kitchen-line.js';
 import { diningTable, foodId, pantryItem, heldFood, beverage, servingSize } from './shopping.js';
 import { floorAt, facePoint, shopAisle } from './room-walk.js';
@@ -178,7 +178,9 @@ export function callServer(sim,view,{sale,hours,automatic=false}={}) {
     for(const d of items){d.state='ordered';o.items.push(d);}
     o.stage='fired';
     say(server,voice.sent,4);
-    yield pause(server,name+' writes down your order',1.2,playerAt(),'talk');
+    if(items.length===1 && (table.bar || voice===VOICES.counter || voice===VOICES.cafe))
+      yield pause(server,name+' confirms your order',1.2,playerAt(),'talk');
+    else yield noteOrder(server,name+' writes down your order',playerAt(),items.length);
     const front=items.filter(d=>d.drink || frontOfHouse(d.item,place.kind)), dishes=items.filter(d=>!front.includes(d));
     const cook=view.actors.find(a=>['cook','deliCook'].includes(a.spot.role) && !a.gone && !a.escape && a!==server);
     if(dishes.length){
