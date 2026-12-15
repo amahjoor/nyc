@@ -1,10 +1,11 @@
 import * as THREE from './vendor/three.module.min.js';
+import { patioBreeze, plantCafeBox } from './patio-garden.js';
 import { builder } from './metalwork.js';
 import { bindCitySurface } from './city-materials.js';
 
 // Metres in a local frame. Chairs face +Z. The same dimensions drive
 // seating, walking clearances and the silhouettes in the street.
-const metal=1,wood=2,cane=3,marble=4,leaves=5,glass=6,linen=7;
+const metal=1,wood=2,cane=3,marble=4,glass=6,linen=7;
 const iron=0x222523,brass=0xae8548,bent=0xb47a40,oak=0x754328;
 const {sin,cos,PI}=Math;
 
@@ -89,9 +90,9 @@ export function cafeTable(){
 }
 
 export function cafeBox(){
-  const m=builder(),{box,rod,loft}=m;
+  const m=builder(),{box,rod}=m;
   box(0,.271,0,1.485,.47,.354,0x40322d,wood);
-  box(0,.523,0,1.45,.039,.334,0x41321d,8);
+  box(0,.523,0,1.45,.039,.334,0x664a30,8);
   for(const side of [-1,1]){
     for(const level of [.111,.198,.285,.372,.459]){
       box(0,level,side*.18,1.486,.078,.019,oak,wood);
@@ -106,45 +107,7 @@ export function cafeBox(){
       box(side*.743,y,0,.033,.033,.387,iron,metal);
     }
   }
-  let seed=73771;
-  const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
-  const palette=[0x61772a,0x557733,0x304e28,0x839133,0x618944];
-  for(let i=-6;i<=6;i++){
-    const x=.101*i,z=(rand()-.5)*.141;
-    for(let j=0;j<11;j++){
-      const k=.67*PI*j+rand(),h=.206+rand()*.326,span=.091+rand()*.086;
-      const width=.011+.031*rand(),curl=rand();
-      const rows=[];
-      for(const v of [0,.48,.786,1]){
-        const r=v*v*span, w=width*(.028+sin(v*PI));
-        const t=k+.24*v;
-        const p=x+r*cos(t),q=z+r*sin(t);
-        const y=.521+(v*(1.4+.59*curl)-v*v*(.48+.67*curl))*h;
-        rows.push([[p+w*sin(t),y-w*.43,q-w*cos(t)],[p,y,q],[p-w*sin(t),y-w*.39,q+w*cos(t)]]);
-      }
-      loft(rows,palette[Math.floor(rand()*5)],leaves);
-    }
-  }
-  for(let i=0;i<40;i++){
-    const x=rand()*1.33-.665, z=rand()*.29-.145;
-    const a=rand()*PI*2,r=.055+.084*rand(),h=.088+.12*rand();
-    const band=[];
-    for(const t of [0,.66,1]){
-      const y=.538+h*sin(2.42*t),p=x+cos(a)*t*r,q=z+sin(a)*t*r,w=.002+.032*sin(t*PI);
-      band.push([[p-w*sin(a),y-w*.62,q+w*cos(a)],[p,y,q],[p+w*sin(a),y-w*.61,q-w*cos(a)]]);
-    }
-    loft(band,palette[i%5],leaves);
-    if(i%4===0){
-      const y=.767+.162*rand(),c=i%3===1?0xf4c5b8:0xb9344a;
-      const u=x+.035*sin(a),v=z+.035*cos(a);
-      rod([x,.544,z],[u,y,v],.003,0x72883a,leaves,.002,4);
-      for(let j=0;j<7;j++){
-        const t=2*PI*j/7;
-        const bud=new THREE.OctahedronGeometry(.018).scale(.73,.72,1.);
-        m.add(bud.rotateX(a).translate(u+.023*cos(t),y+.026*rand(),v+.023*sin(t)),c,leaves);
-      }
-    }
-  }
+  plantCafeBox(m);
   return m.geometry();
 }
 
@@ -155,13 +118,14 @@ export function cafeSurface(){
   m.name='Sidewalk café furniture';
   m.onBeforeCompile=(shader,renderer)=>{
     bindCitySurface(shader,renderer,'oak');
+    patioBreeze(shader);
     shader.vertexShader=`
-      attribute float finish;
       attribute vec3 accent;
       varying vec3 vAccent;
       varying vec4 vCafe;
       `+shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
-        vCafe=vec4(position,finish); vAccent=accent;`);
+        vCafe=vec4(position,finish); vAccent=accent;
+        if(finish==5. || finish==9.)vCafe.xz=uv;`);
     shader.fragmentShader=`
       varying vec4 vCafe; varying vec3 vAccent;
       uniform sampler2D uCitySurface;
@@ -205,10 +169,22 @@ export function cafeSurface(){
         cafeGloss=.49;
       }
       if(id>4.5 && id<5.5){
-        diffuseColor.rgb*=.22+.94*smoothstep(.52,.89,q.y);
+        float side=abs(2.*q.x-1.);
+        float pitch=q.z*11.-side*(.96-.37*q.z);
+        float detail=1.-smoothstep(.3,1.1,fwidth(pitch));
+        float vein=.36*(1.-smoothstep(.009,.05,side))+.079*smoothstep(.85,1.,cos(6.283*pitch));
+        float rib=.94+vein*detail+.13*smoothstep(.76,1.,side);
+        diffuseColor.rgb*=rib*(.29+1.06*smoothstep(.535,.812,q.y))*(.73+.51*q.z);
+        cafeGloss=.18;
+      }
+      if(id>8.5 && id<9.5){
+        float rim=smoothstep(.09,1.,q.z);
+        vec3 color=mix(vAccent,vec3(.98,.76,.57),step(diffuseColor.g,.9)*.82);
+        diffuseColor.rgb=color*(.38+.81*rim)+vec3(.08,.011,.004)*rim;
+        cafeGloss=.09;
       }
       if(id>5.5 && id<6.5)cafeGloss=.51;
-      if(id>7.5){
+      if(id>7.5 && id<8.5){
         float dirt=uCitySurfaceReady?texture2D(uCitySurface,q.xz*1.71).r:.5;
         diffuseColor.rgb*=clamp(3.7*dirt-.91,.18,1.51)*(.53+.42*abs(q.z)*5.);
       }

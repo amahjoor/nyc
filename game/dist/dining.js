@@ -11,6 +11,7 @@ import { servingFor } from './food-catalog.js';
 import { menuFor } from './menu.js';
 import { KIND, wallFinder } from './places.js';
 import { cafeChair,cafeTable,cafeBox,cafeSurface,marbleHeight,cupPlace } from './cafe-furniture.js';
+import { patioBreeze } from './patio-garden.js';
 import { propId } from './street-objects.js';
 import { propInstance } from './prop-instance.js';
 import { coffeeVessel } from './drink-motion.js';
@@ -233,7 +234,11 @@ export function createDiningMesh({scene=null,heightAt=()=>0,capacity=4000,physic
   const tops=batch('Café tables',cafeTable(),tables);
   const chairs=batch('Woven café chairs',cafeChair(CAFE.seatHeight),tables*2);
   const boxes=batch('Sidewalk planters',cafeBox(),tables*2);
+  const shade=boxes.customDepthMaterial=new THREE.MeshDepthMaterial({
+    side:THREE.DoubleSide,depthPacking:THREE.RGBADepthPacking});
+  shade.onBeforeCompile=patioBreeze;
   const matrix=new THREE.Matrix4(),colour=new THREE.Color();
+  const flowers=[0xe04368,0xca3347,0xe87339,0x945bbc,0xe85649].map(hex=>new THREE.Color(hex));
   const accents=[0x203433,0x8b332a,0x194d3d,0x273b60];
   function put(item,x,z,angle,point){
     const first=contacts.length;
@@ -284,8 +289,9 @@ export function createDiningMesh({scene=null,heightAt=()=>0,capacity=4000,physic
       };
       bodies.push(body);
     }
+    const tint=planter?flowers[Math.abs(Math.round(x*17+z*31))%flowers.length]:colour;
     if(item===tops)item.geometry.attributes.accent.setXYZ(item.count++,0,0,0);
-    else item.geometry.attributes.accent.setXYZ(item.count++,colour.r,colour.g,colour.b);
+    else item.geometry.attributes.accent.setXYZ(item.count++,tint.r,tint.g,tint.b);
   }
   // Use only marks that were actually submitted with this frame's
   // guests. A vacated seat or a lifted cup leaves no spot behind.
@@ -351,7 +357,7 @@ export function createDiningMesh({scene=null,heightAt=()=>0,capacity=4000,physic
     dispose(){
       physics?.replace('patio',[]);
       for(const batch of mesh.children){batch.geometry.dispose();batch.dispose();}
-      material.dispose();mesh.removeFromParent();
+      shade.dispose();material.dispose();mesh.removeFromParent();
     },
   };
 }

@@ -81,6 +81,37 @@ test('each table has a top, a leg and two chairs, all over the sidewalk, with a 
   cafes.dispose(); small.dispose(); assert.equal(scene.children.length, 0);
 });
 
+test('a single planter batch keeps its flower colours and shadow movement across reloads',()=>{
+  const cafes=createDiningMesh();
+  const rows=Array.from({length:7},(_,i)=>({x:5.73*i,z:4.9*i,tx:1,tz:0,nx:0,nz:1,tables:3}));
+  cafes.update(rows);
+  const boxes=cafes.mesh.getObjectByName('Sidewalk planters'),g=boxes.geometry;
+  assert.equal(cafes.mesh.children.length,3);
+  assert.equal(boxes.count,14);
+  assert.ok(g.index.count/3<=3244 && g.attributes.position.count<4944);
+  for(const attr of Object.values(g.attributes))assert.ok(attr.array.every(Number.isFinite));
+  const {position,normal,uv,accent}=g.attributes;
+  assert.equal(uv.count,position.count);
+  for(let i=0;i<normal.count;i++)assert.ok(Math.abs(Math.hypot(normal.getX(i),normal.getY(i),normal.getZ(i))-1)<.001);
+  const palette=()=>Array.from({length:boxes.count},(_,i)=>[accent.getX(i),accent.getY(i),accent.getZ(i)].join());
+  const tints=palette();
+  assert.ok(new Set(tints).size>=4);
+  cafes.update([]);cafes.update(rows);
+  assert.deepEqual(palette(),tints);
+  const compile=mat=>{
+    const shader={uniforms:{},vertexShader:'#include <begin_vertex>',fragmentShader:'#include <color_fragment>'};
+    mat.onBeforeCompile(shader);
+    return shader.uniforms.uPlanterClock;
+  };
+  const depth=boxes.customDepthMaterial;
+  assert.ok(compile(depth));
+  assert.equal(compile(depth),compile(boxes.material));
+  let released=0;
+  depth.addEventListener('dispose',()=>released++);
+  cafes.dispose();
+  assert.equal(released,1);
+});
+
 test('every part of a patio row stays clear of the shop entrance', () => {
   const building = {polygon:[[0,-10],[14,-10],[14,0],[0,0]]};
   const fronts = [{building,x:7,z:0,nx:0,nz:1}];

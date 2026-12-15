@@ -35,7 +35,7 @@ export function builder() {
     const line=new THREE.CatmullRomCurve3(points.map(p=>new THREE.Vector3(...p)));
     add(new THREE.TubeGeometry(line,n,r,5),c,s);
   }
-  function loft(loops,c,s,wrap=false,closed=false) {
+  function loft(loops,c,s,wrap=false,closed=false,stations) {
     const pos=[],index=[],m=loops.length,n=loops[0].length;
     for(const loop of loops)for(const p of loop)pos.push(...p);
     for(let i=0;i<(wrap?m:m-1);i++)for(let j=0;j<(closed?n:n-1);j++){
@@ -44,6 +44,11 @@ export function builder() {
     }
     const g=new THREE.BufferGeometry();
     g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setIndex(index);g.computeVertexNormals();
+    if(stations){
+      const tex=[];
+      for(const v of stations)for(let j=0;j<n;j++)tex.push(j/(n-1),v);
+      g.setAttribute('uv',new THREE.Float32BufferAttribute(tex,2));
+    }
     add(g,c,s);
   }
   // Turn a radius/height profile about an arbitrary axis. Make separate
