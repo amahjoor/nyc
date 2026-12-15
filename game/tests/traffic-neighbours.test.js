@@ -21,7 +21,7 @@ test('buffered driver lists retain fleet order on approach, rollback, teleport a
       c.x+=Math.sin(i*.248)*.26;c.z+=Math.cos(i*.248)*.26;
       if(step===26 && i===13){c.x=87;c.z=83;}
       field.moved(i,c);
-      if((i+step)%7===0)for(const reach of [5.1,26,52,70])check(field,cars,i,reach);
+      if((i+step)%7===0)for(const reach of [5.1,14,20,26,32,52,70])check(field,cars,i,reach);
       if((step===26 || step===54) && i===13){
         c.x=x;c.z=z;
         field.moved(i,c);
@@ -43,4 +43,12 @@ test('two approaching cars can both cross most of the buffer without missing con
   }
   check(field,cars,0,5);
   assert.ok(field.around(0,5).includes(cars[1]));
+});
+
+test('a queue scans fewer cars without missing a faster approach on the same tick',()=>{
+  const cars=Array.from({length:13},(_,id)=>({id,x:0,z:id*5}));
+  const field=new TrafficNeighbours().prepare(cars);
+  const sizes=[5,14,29,46].map(reach=>field.around(0,reach).length);
+  assert.deepEqual(sizes,[2,5,7,11]);
+  for(const r of [20,20.1,32,32.1,52,52.1])check(field,cars,0,r);
 });

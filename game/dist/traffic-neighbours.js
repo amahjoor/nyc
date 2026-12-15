@@ -1,7 +1,9 @@
 // The simulation advances at 120 Hz. Most of the fleet stays on the
 // same block for many steps. A buffered neighbour list lets each driver
 // re-evaluate the current poses without scanning the entire fleet.
-const PAD=3.6,NEAR=7,FAR=52;
+// Queueing drivers usually need only 14–20 metres. Preserve the longer
+// lookahead for moving traffic and include the same padding at each range.
+const PAD=3.6,NEAR=7,QUEUE=20,STREET=32,FAR=52;
 export class TrafficNeighbours {
   constructor(){
     this.slots=[];
@@ -21,7 +23,7 @@ export class TrafficNeighbours {
     this.slots.length=cars.length;
     this.revision++;
     for(let i=0;i<cars.length;i++){
-      const slot=this.slots[i]??={near:[],far:[],revision:-1};
+      const slot=this.slots[i]??={near:[],queue:[],street:[],far:[],revision:-1};
       slot.car=cars[i];slot.x=cars[i].x;slot.z=cars[i].z;
     }
     return this;
@@ -36,8 +38,8 @@ export class TrafficNeighbours {
     const a=this.slots[i];
     if(a.revision!==this.revision){
       a.revision=this.revision;
-      const {near,far}=a;
-      near.length=far.length=0;
+      const {near,queue,street,far}=a;
+      near.length=queue.length=street.length=far.length=0;
       // Either car can travel PAD since the last rebuild. Preserve fleet
       // order for ties and for the first overlapping contact patch.
       for(let j=0;j<this.slots.length;j++){
@@ -47,9 +49,12 @@ export class TrafficNeighbours {
         const dz=Math.abs(b.z-a.z);
         if(dz>FAR+2*PAD)continue;
         far.push(b.car);
-        if(dx<=NEAR+2*PAD && dz<=NEAR+2*PAD)near.push(b.car);
+        const gap=Math.max(dx,dz);
+        if(gap<=STREET+2*PAD)street.push(b.car);
+        if(gap<=QUEUE+2*PAD)queue.push(b.car);
+        if(gap<=NEAR+2*PAD)near.push(b.car);
       }
     }
-    return reach<=NEAR?a.near:a.far;
+    return reach<=NEAR?a.near:reach<=QUEUE?a.queue:reach<=STREET?a.street:a.far;
   }
 }
