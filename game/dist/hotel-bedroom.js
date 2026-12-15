@@ -4,17 +4,17 @@ const signs=[-1,1],ivory=0xfff7e9;
 
 // A pillow cover stitched around two stuffed panels. The indentation at
 // each corner and the welting follow the same curve as the cloth.
-function pillow(m,f,u,v,height,width,loft,lean,roll,color,welt){
+function pillow(m,f,u,v,height,width,loft,lean,roll,color,welt,display=false){
   const co=Math.cos(lean),sn=Math.sin(lean);
   const cr=Math.cos(roll),sr=Math.sin(roll);
   const point=(x,y,z)=>f.point(u+cr*x-sr*y,v+co*z-sn*(cr*y+sr*x),height+sn*z+co*(cr*y+sr*x));
   const square=t=>Math.sign(t)*Math.pow(Math.abs(t),.39);
-  const rings=[];
-  for(let j=-6;j<=6;j++){
-    const angle=j*Math.PI/12;
+  const rings=[],bands=display?4:6,n=display?20:36;
+  for(let j=-bands;j<=bands;j++){
+    const angle=j*Math.PI/(2*bands);
     const ring=[];
-    for(let i=0;i<36;i++){
-      const theta=i*Math.PI/18;
+    for(let i=0;i<n;i++){
+      const theta=i*Math.PI*2/n;
       const sc=square(Math.cos(angle));
       const x=square(Math.cos(theta)),y=square(Math.sin(theta));
       const corner=Math.pow(Math.abs(x*y),5);
@@ -24,14 +24,14 @@ function pillow(m,f,u,v,height,width,loft,lean,roll,color,welt){
     }
     rings.push(ring);
   }
-  m.skin(rings,color,35);
-  for(let i=0;i<36;i++)m.rod(rings[6][i],rings[6][(i+1)%36],.0035,welt,3,.0035,4);
+  m.skin(rings,color,display?3:35);
+  for(let i=0;i<n;i++)m.rod(rings[bands][i],rings[bands][(i+1)%n],.0035,welt,3,.0035,4);
 }
 
 // A gridded cloth can hang down the sides of the mattress, dip at the
 // seams and fold back at the pillows without a row of solid white boxes.
-function linen(m,f,start,stop,width,height,tuck,depth,hue,seed,fold=0){
-  const count=48,rows=Math.max(13,Math.round(30*(stop-start)));
+function linen(m,f,start,stop,width,height,tuck,depth,hue,seed,fold=0,display=false){
+  const count=display?28:48,rows=Math.max(display?8:13,Math.round((display?17:30)*(stop-start)));
   const indices=[],position=[];
   for(let j=0;j<=rows;j++){
     const t=j/rows,z=start+t*(stop-start);
@@ -56,7 +56,7 @@ function linen(m,f,start,stop,width,height,tuck,depth,hue,seed,fold=0){
       }
     }
   }
-  m.indexed({position},indices,f.point,()=>[hue,35]);
+  m.indexed({position},indices,f.point,()=>[hue,display?3:35]);
 }
 
 function headwall(m,r){
@@ -155,4 +155,28 @@ export function makeBed(m,r){
     pillow(m,f,u,-.506+s*.016,.803,w*.433,.23,.91,-s*.061,linenTone,0xbcb6a6);
   }
   pillow(m,f,-.057,-.297,.854,.554,.192,.451,.097,h.second,h.metal);
+}
+
+// A showroom sample can be seen from both ends. Keep the frame and the
+// drape within the measured footprint of the display. No headwall or
+// bedside lighting is baked into the room around it.
+export function displayBed(m,f,t,h){
+  const w=f.width,seed=t.more.seed;
+  const tone=h.showroom==='linen'?0xe5dbc8:h.second;
+  f.rounded(0,0,w-.125,2.02,.135,.005,.053,0x35271e,1);
+  f.rounded(0,0,w,2.09,.149,.11,.054,h.wood,1);
+  f.rounded(0,0,w,2.11,.017,.214,.044,h.metal,5);
+  f.rounded(0,-.02,w-.046,2.055,.131,.26,.061,h.second,3);
+  f.rounded(0,-.02,w-.048,2.053,.199,.385,.075,0xebdecb,3);
+  f.rounded(0,-.02,w-.045,2.055,.02,.509,.065,ivory,3);
+  f.box(0,-1.07,w,.09,t.h-.083,.04,h.wood,1);
+  for(let i=-2;i<=2;i++){
+    f.rounded(i*w/5,-.976,w/5-.012,.136,.923,.252,.059,tone,3);
+    f.rod([i*w/5,-.926,.926],[i*w/5,-.895,.926],.016,h.wood,3);
+  }
+  linen(m,f,-.566,1.131,w,.632,.144,.26,ivory,seed,.038,true);
+  linen(m,f,-.622,-.245,w+.009,.688,.048,.198,tone,seed,.018,true);
+  linen(m,f,.461,.93,w+.032,.664,.011,.309,h.feature,seed,0,true);
+  for(const s of signs)pillow(m,f,s*(w*.25-.031),-.69,.822,w*.454,.233,.564,s*.021,ivory,h.wood,true);
+  pillow(m,f,-.042,-.396,.85,.582,.21,.505,.082,h.second,h.metal,true);
 }

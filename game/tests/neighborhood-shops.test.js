@@ -16,7 +16,7 @@ function shop(kind,x,width=7,depth=13,skew=0,side=1,glass=0){
   return planRoom({place,x:0,z:0,tx:side,tz:0,nx:0,nz:1,skew,width,returns},(_,z)=>z>=-depth);
 }
 
-const trades=['pets','hardware','variety','housewares','toys','bikes','cosmetics','postoffice','copyshop','tattoo'];
+const trades=['furniture','pets','hardware','variety','housewares','toys','bikes','cosmetics','postoffice','copyshop','tattoo'];
 
 for(const kind of trades)test(kind+' shops keep an accessible register and clear staff routes across narrow, angled and corner rooms',()=>{
   const arrangements=new Set();
@@ -262,4 +262,30 @@ test('pet shops fit solid bags, leads and carriers around the cat in front of th
       assert.ok(r.things.some(t=>t.shape===shape && t.solid));
     meshBudget(r,39500);
   }
+});
+
+test('showrooms fit the floor sample, furniture groupings and lamps to the usable frontage',()=>{
+  const styles=new Set();
+  let beds=0;
+  for(const x of [0,1,2,4,8,11])for(const glass of [0,1,-1]){
+    const r=shop('furniture',x,7,13,0,x%2?1:-1,glass);
+    styles.add(r.finish.showroom);
+    assert.ok(r.finish.prints.length && r.finish.rugs.length && r.seats.length);
+    assert.ok(r.things.some(t=>t.shape==='finishLibrary'));
+    const aisle=shopAisle({plan:r});
+    for(const s of r.seats){
+      assert.equal(s.seatKind,'lounge');
+      const front={a:s.a+s.da*(s.seatDepth*.5+.283),b:s.b};
+      assert.ok(aisle.route({a:0,b:.616},front));
+    }
+    for(const p of r.finish.prints)if(p.side===glass)assert.ok(p.b-p.h/2>3.206);
+    for(const t of r.things.filter(t=>t.shape==='displayBed')){
+      assert.ok(t.w>=2.24 && t.d>=1.65 && t.solid);
+      if(t.face[0]===-glass)assert.ok(t.b-.5*t.d>3.206);
+      beds++;
+    }
+    meshBudget(r,33700);
+  }
+  assert.deepEqual(styles,new Set(['atelier','loft','linen']));
+  assert.ok(beds>0);
 });

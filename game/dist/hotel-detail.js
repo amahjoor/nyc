@@ -151,13 +151,17 @@ function cornice(m,room){
   }
 }
 
-export function hotelDetails(m,room){
-  const {finish:f}=room;
-  for(const {a,b,w,d,tile} of f.rugs){
+export function layRugs(m,rugs){
+  for(const {a,b,w,d,tile} of rugs){
     m.box(a,b,w+.013,d+.02,.009,.002,0x472815,3);
     const u=w/2,v=d/2;
     m.quad([a-u,b-v,.012],[a+u,b-v,.012],[a+u,b+v,.012],[a-u,b+v,.012],0xffffff,3,tile);
   }
+}
+
+export function hotelDetails(m,room){
+  const {finish:f}=room;
+  layRugs(m,f.rugs);
   for(const lift of f.lifts)elevator(m,room,lift);
   for(const lamp of f.lamps)lampArm(m,room,lamp);
   cornice(m,room);

@@ -1,3 +1,4 @@
+import {showroomFixture} from './furniture-display.js';
 import {petFixture} from './pet-display.js';
 import {hardwareFixture} from './hardware-display.js';
 import {stockFixture} from './stock-display.js';
@@ -14,7 +15,7 @@ import {bookshopDetails,bookFixture} from './book-display.js';
 import {caseCards,ticketFace} from './case-cards.js';
 import {provisionDetails,provisionFixture} from './provision-display.js';
 import {floristDetails,floristFixture} from './flower-display.js';
-import {hotelDetails} from './hotel-detail.js';
+import {hotelDetails,layRugs} from './hotel-detail.js';
 import {hotelFixture} from './hotel-furniture.js';
 import {clockFaces,clockMotion} from './travel-clocks.js';
 import {receptionDetails,receptionFixture} from './reception-detail.js';
@@ -310,7 +311,8 @@ export function shopDetails(room,y) {
   const fitted=new Set(room.shopScenes?.flatMap(p=>p.fixtures||[]));
   const cafe=room.finish?.cafe;
   const newBar=cafe && cafe!=='roast';
-  if(room.finish?.mail==='hall')postalHall(model,room);
+  if(room.finish?.showroom)layRugs(model,room.finish.rugs);
+  else if(room.finish?.mail==='hall')postalHall(model,room);
   else if(room.finish?.quick)grillDetails(model,room);
   else if(room.finish?.supper)supperDetails(model,room);
   else if(room.finish?.bakery)pastryLights(model,room);
@@ -353,6 +355,7 @@ export function shopDetails(room,y) {
     // original plan remains the source of truth for interactions.
     draw(t) {
       if(fitted.has(t))return false;
+      if(room.finish?.showroom && showroomFixture(model,t,room))return true;
       if(room.finish?.department==='pets' && petFixture(model,t,room.finish,crystal,turns))return true;
       if((room.finish?.department==='hardware'||room.finish?.cycle) && hardwareFixture(model,t,room.finish))return true;
       if(room.finish?.department && stockFixture(model,t,room,turns))return true;

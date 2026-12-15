@@ -1,3 +1,4 @@
+import {furnitureStudio} from './furniture-shop.js';
 import {smallRetailer} from './stockroom.js';
 import {hotelLobby} from './hotel-lobby.js';
 import {shopCat} from './shop-cat.js';
@@ -99,6 +100,7 @@ const STYLES = {
   liquor:wineMerchant,
   // Any other shop: goods on the walls and on tables, the till at the back.
   store(r) {
+    if(r.place.kind==='furniture')return furnitureStudio(r);
     r.shelves(-1, 1.4, r.depth - 2.4, '#b8b2a4', GOODS); r.shelves(1, 1.4, r.depth - 2.4, '#b8b2a4', GOODS.slice(3).concat(GOODS));
     for (let b = 3.4; b < r.depth - 3; b += 2.2) { r.add(0, b, Math.min(2.2, r.width - 3.4), 1.0, .8, WOOD); r.add(0, b, Math.min(2.0, r.width - 3.6), .8, .16, GOODS[(r.seed + Math.round(b)) % GOODS.length], .8, false); }
     r.add(0, r.depth - 1.5, Math.min(3, r.width - 2), .7, 1.0, WOOD); r.staff(0, r.depth - .8, 0, -1);
