@@ -1,5 +1,6 @@
 import { citySheet } from './keepsake-models.js';
 import { bindServiceArt } from './service-art.js';
+import { RUG_GLSL } from './home-rug.js';
 import { homeDetail } from './home-detail.js';
 import { HOME_LIGHT, HOME_SUN, homeFixtures, homeGlazing, homeUniforms, setHomeLights } from './home-light.js';
 import { bindFloorContacts } from './street-contact.js';
@@ -30,9 +31,10 @@ export function premisesFinish(prepare) {
     Object.assign(shader.uniforms,mat.userData.lighting);
     shader.uniforms.roomSize={value:mat.userData.roomSize};
     shader.vertexShader='attribute float finish; varying float vFinish; varying vec2 printUV; varying vec3 vRoomPoint;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvFinish=finish; vRoomPoint=position; printUV=uv;');
-    shader.fragmentShader='varying vec2 printUV; uniform sampler2D shopArt; uniform bool artReady; uniform sampler2D roomOak,roomBrick,roomConcrete; uniform bool hasRoomOak,hasRoomBrick,hasRoomConcrete; uniform vec3 roomSize; varying float vFinish; varying vec3 vRoomPoint;\n'+HOME_SUN+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+    shader.fragmentShader='varying vec2 printUV; uniform sampler2D shopArt; uniform bool artReady; uniform sampler2D roomOak,roomBrick,roomConcrete; uniform bool hasRoomOak,hasRoomBrick,hasRoomConcrete; uniform vec3 roomSize; varying float vFinish; varying vec3 vRoomPoint;\n'+HOME_SUN+RUG_GLSL+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
       vec3 p = vRoomPoint;
-      if(artReady && printUV.x>=0.)diffuseColor.rgb*=texture2D(shopArt,printUV).rgb;
+      if(vFinish>8.5 && vFinish<11.5)diffuseColor.rgb=rugFiber(printUV,diffuseColor.rgb,vFinish);
+      else if(artReady && printUV.x>=0.)diffuseColor.rgb*=texture2D(shopArt,printUV).rgb;
       vec4 surfaceSample = vec4(.5,.5,.5,.82);
       if(vFinish > .5 && vFinish < 1.5){
         float grain = sin(p.x*134.0+p.y*102.0+1.4*sin(p.z*2.1+p.x*9.0))*.038 + .025*sin(31.0*p.x+p.z*1.7+p.y*23.0);
@@ -236,14 +238,6 @@ function interiorShell(s,plan,lamps) {
   if(garage){
     for(const bay of plan.bays)for(const side of [-1,1])s.box(bay.a+side*1.42,.014,bay.b,.072,.022,5.45,'#e5d398');
     for(let i=0;i<4;i++)s.box(0,1.07+i*.08,.13,w-.85,.045,.01,'#d2c37e');
-  }
-  if(home && plan.rooms[0].kind!=='bed'){
-    const r=plan.rooms[0],w0=(r.right-r.left)*.51,d0=(r.back-r.front)*.60;
-    s.box((r.left+r.right)/2,.027,(r.front+r.back)/2,w0,.012,d0,finish[4],4);
-    for(const side of [-1,1]){
-      s.box(0,.035,(r.front+r.back)/2+side*(d0/2-.10),w0-.14,.008,.065,'#d4c7a9');
-      s.box(side*(w0/2-.105),.035,(r.front+r.back)/2,.055,.008,d0-.20,'#d4c7a9');
-    }
   }
 }
 export function buildPremises(plan,floor,pack,cars,vehicleMeshes,layer=ROOM_LAYER,prepared=null) {

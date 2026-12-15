@@ -1,4 +1,5 @@
 import { blindLength, galleryWalls, homeGlazing } from './home-light.js';
+import { homeRug } from './home-rug.js';
 import { furnishHome } from './home-furnishings.js';
 import { fixtureFrame, roomModel } from './room-model.js';
 
@@ -392,6 +393,7 @@ export function homeDetail(r,lamps,stock){
   windowFittings(m,r,classic);
   wallHangings(m,r,classic,wood);
   for(const lamp of lamps)chandelier(m,lamp,h,classic,layout==='loft');
+  homeRug(m,r);
   furnishHome(m,r,stock);
   return m.buildGeometry();
 }
