@@ -118,3 +118,16 @@ ride-sources.tsv lists the recordist, license and source of each field recording
 https://zenodo.org/records/4060432
 https://creativecommons.org/licenses/by/3.0/
 Driving layers in ride.flac use filtered and crossfaded excerpts of the Camry, Trans Am, Citroën diesel, Nissan Leaf, rolling tire, gravel spin and Golf braking recordings listed in ride-sources.tsv.
+
+Theatre piano
+
+Ludwig van Beethoven — Für Elise, WoO 59. Public-domain score transcribed by Stelios Samelis for Mutopia.
+https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=931&lang=en
+Johann Sebastian Bach — Prelude in C major, BWV 846. Public-domain score transcribed by Tobias Erbsland for Mutopia.
+https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=5
+Fingering, timing and performance dynamics by Concrete Jungle.
+
+Salamander Grand Piano V2 — Alexander Holm, CC BY 3.0
+https://github.com/Tonejs/audio/tree/master/salamander
+https://creativecommons.org/licenses/by/3.0/
+Edited from the Tone.js MP3 selection. Mixed to mono, trimmed, level-matched, resampled and packed in recital.flac. Neighbouring pitches are transposed at playback.
