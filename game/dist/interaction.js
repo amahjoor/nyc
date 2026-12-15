@@ -1,3 +1,4 @@
+import { openReadingRoom } from './library-reader.js';
 import { drawKitchen } from './kitchen-counter.js';
 import { heatLine } from './kitchen-shift.js';
 import { formatMoney } from './money.js';
@@ -282,8 +283,20 @@ export function createInteraction({ $, onOpenChange, checking=()=>null }) {
   leave.addEventListener('focus', () => { selected = controls.indexOf(leave); });
   leave.addEventListener('click', close);
 
+  function openLibrary(sim) {
+    const room=sim.room,seat=sim.seat;
+    const available=()=>room?.place.kind==='library' && sim.room===room && sim.seat===seat &&
+      !sim.ending && sim.player.mode==='walk' && !sim.doorway?.closed && !sim.doorway?.handoff;
+    if(session || !available())return false;
+    const library=openReadingRoom($('library-reader'),room.place.name,Boolean(seat?.reading),close);
+    session={library,available,onClose:library.close};
+    onOpenChange(true);
+    return true;
+  }
+
   function handleKey(event) {
     if (!session) return false;
+    if (session.library) { session.library.handleKey(event);return true; }
     const key = event.key || event.code;
     if (session.chat && document.activeElement===$('street-line')) {
       if (event.isComposing) return true;
@@ -307,5 +320,7 @@ export function createInteraction({ $, onOpenChange, checking=()=>null }) {
     }
     return true;
   }
-  return { get open() { return Boolean(session); }, get speaker() { return session?.speaker; }, openList, openTalk, close, update, handleKey, focus:()=>{if(session)focus(selected);} };
+  return { get open() { return Boolean(session); }, get speaker() { return session?.speaker; },
+    get reading() { return session?.library?.reading; }, openLibrary, openList, openTalk, close, update, handleKey,
+    focus:()=>{if(session?.library)session.library.focus();else if(session)focus(selected);} };
 }

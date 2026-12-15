@@ -1165,6 +1165,7 @@ function action(name,event) {
   }
   if(name==='shop' && phone?.joinOuting())return;
   if(name==='shop'&&sim.room) {
+    if(sim.room.place.kind==='library' && streetControls() && interaction.openLibrary(sim))return;
     if(concertHere()?.request(sim,interaction))return;
     if(openFoodCounter({$,sim,interaction,work,sale:(place,amount,tender)=>work.sale(place,amount,tender),save:saveProgress}))return;
     // Indoors, at the counter: what the place sells.
@@ -4471,13 +4472,15 @@ function frame(now) {
     const music=!meetingHere && concertHere()?.hint(sim);
     musicHere=Boolean(music);
     if(music)hint=music;
+    if(!meetingHere && sim.room?.place.kind==='library' && !sim.doorway?.closed)
+      hint='G · Browse books'+(sim.seat?'   E · Stand':'');
     const kitchen=pizzaShift?.prompt();
     if(kitchen && !tripAction(sim))hint='E · '+kitchen.label+(kitchen.op==='clock'?'   G · Order food':'');
     hud.text('place-hint',hint);
     $('place-hint').hidden=!hint;
   }
   $('touch-shop').hidden=!(propertyLife?.touch || meetingHere || sim.room || standHere || shopHere) || Boolean(interaction?.open);
-  hud.text('touch-shop',musicHere?'MUSIC':sim.room?.finish?.hotel?hotelStays.touch||'HOTEL':propertyLife?.touch || (meetingHere?(phone?.outing?.walk?'TALK':'MEET'):'SHOP'));
+  hud.text('touch-shop',sim.room?.place.kind==='library'&&!meetingHere?'READ':musicHere?'MUSIC':sim.room?.finish?.hotel?hotelStays.touch||'HOTEL':propertyLife?.touch || (meetingHere?(phone?.outing?.walk?'TALK':'MEET'):'SHOP'));
   gfx.indoors=camera.layers.isEnabled(ROOM_LAYER);
   gfx.subwayInterior=Boolean(subwayVisit?.enclosed);
   gfx.indoorDepth=subwayVisit?.belowStreet?1:gfx.indoors?clamp(sim.room.b/1.8,0,1):0;
