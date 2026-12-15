@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {planRoom} from '../dist/interiors.js';
+import {bedSeat} from '../dist/hotel-bed.js';
 import {guestPlan} from '../dist/hotel-plan.js';
 import {buildGuestRoom} from '../dist/hotel-suite.js';
 import {displayStrips} from '../dist/shop-daylight.js';
@@ -67,4 +68,27 @@ test('a vanity on either side reflects from the sink and skips the scene pass fr
     v.dispose();
     assert.equal(group.parent,null);
   }
+});
+
+test('only occupied bedding shifts and darkens, then returns exactly, in the existing room draw',()=>{
+  const v=suite('Moxy',7),p=v.plan,mesh=v.group.getObjectByName('Hotel bedroom and joinery');
+  const {position,color,normal}=mesh.geometry.attributes;
+  const made=position.array.slice(),base=color.array.slice(),lighting=normal.array.slice();
+  try{
+    for(const lane of [-1,1]){
+      const seat=bedSeat({...p,a:p.bed.a,b:p.bed.b+lane*1.2});
+      seat.progress=1;
+      v.settle(seat);
+      assert.ok(position.array.some((v,i)=>v!==made[i]));
+      assert.ok(position.array.every(Number.isFinite));
+      assert.ok(color.array.some((v,i)=>v<base[i]*.65));
+      const version=position.version;
+      v.settle(seat);
+      assert.equal(position.version,version);
+      v.settle(null);
+      assert.deepEqual(position.array,made);
+      assert.deepEqual(color.array,base);
+      assert.deepEqual(normal.array,lighting);
+    }
+  }finally{v.dispose();}
 });

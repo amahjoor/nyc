@@ -4,7 +4,7 @@ import {fixtureFrame,roomModel} from './room-model.js';
 import {useRoomShade} from './shop-daylight.js';
 import {buildRoomMirror} from './salon-mirrors.js';
 import {vase} from './house-plants.js';
-import {makeBed} from './hotel-bedroom.js';
+import {makeBed,bedCushions} from './hotel-bedroom.js';
 import {tiledBath} from './hotel-bath.js';
 import {bedsideLamp,hardbacks,hotelFixture} from './hotel-furniture.js';
 
@@ -200,7 +200,7 @@ export function buildGuestRoom(plan,keepsake){
   shell(m,plan);
   windows(m,glass,plan);
   hallDoor(m,plan);
-  makeBed(m,plan);
+  const pillows=makeBed(m,plan),end=m.mark();
   writingTable(m,plan);
   for(const t of plan.things){
     if(t.shape==='wardrobe')dressing(m,plan,t);
@@ -225,7 +225,8 @@ export function buildGuestRoom(plan,keepsake){
   group.traverse(o=>o.layers.set(1));
   const setKeepsake=keepsakeStand(plan,group);
   setKeepsake(keepsake);
-  return {plan,group,setKeepsake,floor:plan.floor,privateRoom:true,guestRoom:true,actors:[],occupied:new Set(),
+  const settle=bedCushions(plan,inside.geometry,pillows,end);
+  return {plan,group,setKeepsake,settle,floor:plan.floor,privateRoom:true,guestRoom:true,actors:[],occupied:new Set(),
     dispose(){
       setKeepsake();
       group.removeFromParent();

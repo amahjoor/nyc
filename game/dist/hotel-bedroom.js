@@ -1,4 +1,4 @@
-import {fixtureFrame} from './room-model.js';
+import {fixtureFrame,roomModel} from './room-model.js';
 
 const signs=[-1,1],ivory=0xfff7e9;
 
@@ -143,18 +143,88 @@ export function makeBed(m,r){
     f.rod([x-s*.248,-.728,1.061],[x-s*.259,-.723,1.054],.036,0xffebbc,7);
   }
 
+  const sheets=m.mark();
   linen(m,f,-.566,1.139,w,.632,.144,.26,linenTone,r.level,.038);
   linen(m,f,-.622,-.245,w+.009,.688,.048,.198,ivory,r.level,.018);
   linen(m,f,.488,.912,w+.032,.664,.011,.309,h.accent,r.level);
   for(const at of [.509,.878]){
     linen(m,f,at,at+.014,w+.049,.674,0,.305,h.metal,r.level);
   }
+  const start=m.mark();
+  pillows(m,r,0);
+  return {start,sheets};
+}
+
+function pillows(m,r,lane){
+  const {side,bed:t,finish:h}=r;
+  const f=fixtureFrame(m,{...t,face:[-side,0]}),w=f.width;
+  const tone=h.hotel==='warehouse'?0xe9e5db:ivory;
   for(const s of signs){
     const u=s*(w*.25-.031);
-    pillow(m,f,u,-.721,.831,w*.454,.196,.37,s*.021,ivory,0xd0caba);
-    pillow(m,f,u,-.506+s*.016,.803,w*.433,.23,.91,-s*.061,linenTone,0xbcb6a6);
+    if(s===lane){
+      pillow(m,f,u,-.735,.678,w*.454,.153,1.356,s*.017,ivory,0xd0caba);
+      pillow(m,f,u,-.591,.725,w*.433,.172,1.454,-s*.023,tone,0xbcb6a6);
+    }else{
+      pillow(m,f,u,-.721,.831,w*.454,.196,.37,s*.021,ivory,0xd0caba);
+      pillow(m,f,u,-.506+s*.016,.803,w*.433,.23,.91,-s*.061,tone,0xbcb6a6);
+    }
   }
-  pillow(m,f,-.057,-.297,.854,.554,.192,.451,.097,h.second,h.metal);
+  pillow(m,f,lane?-lane*w*.198:-.057,-.297,.854,.554,.192,.451,.097,h.second,h.metal);
+}
+
+// The throw slides onto the unused side. Compress only the two cushions
+// behind this guest, keeping their piping stitched to the moving panels.
+// Preserve the room's single draw and upload only the changed vertex range.
+export function bedCushions(plan,geometry,{start,sheets},end){
+  const fields=['position','normal'].map(name=>{
+    const attribute=geometry.attributes[name];
+    return {name,attribute,rest:attribute.array.slice(start,end)};
+  });
+  // Soft contact on the actual cloth, including the curved pillow. Bake
+  // this only on changing sides. A folded bed does no work between frames.
+  const {color,position}=geometry.attributes;
+  const light=color.array.slice(sheets,end),shade=new Uint8Array(light.length);
+  function occlusion(origin,pillows){
+    for(let i=sheets;i<end;i+=3){
+      const p=i<start?position.array:pillows,k=i<start?i:i-start;
+      const x=p[k]-origin.x,z=p[k+2]-origin.z;
+      const across=Math.abs(x*plan.nx+z*plan.nz),along=-(x*plan.tx+z*plan.tz)*plan.side;
+      const neck=Math.max(0,Math.min(1,(-along-.38)*5));
+      const outline=along>.17?Math.abs(across-.155):across;
+      const spread=along>.17?.159:.312-neck*.148;
+      const ends=Math.max(0,along-.78,-along-.653)*5;
+      const falloff=Math.exp(-1.62*((outline/spread)**2+ends*ends));
+      for(let c=i-sheets;c<i-sheets+3;c++)shade[c]=light[c]*(1-.73*falloff);
+    }
+  }
+  let lane=0,weight=0;
+  return seat=>{
+    const next=seat?.bed?.lane||lane;
+    const t=Math.max(0,Math.min(1,((seat?.progress||0)-.29)/.403));
+    if(t===weight&&next===lane)return;
+    if(next!==lane){
+      const m=roomModel(plan,0);
+      pillows(m,plan,next);
+      const flat=m.buildGeometry();
+      flat.computeVertexNormals();
+      for(const field of fields)field.target=flat.attributes[field.name].array;
+      occlusion(seat.bed.pillow,flat.attributes.position.array);
+      flat.dispose();
+      lane=next;
+    }
+    weight=t;
+    const amount=t*t*(3-2*t);
+    for(let k=0;k<light.length;k++)color.array[sheets+k]=Math.round(light[k]+amount*(shade[k]-light[k]));
+    color.clearUpdateRanges();
+    color.addUpdateRange(sheets,light.length);
+    color.needsUpdate=true;
+    for(const {rest,attribute,target} of fields){
+      for(let i=0;i<rest.length;i++)attribute.array[start+i]=rest[i]+amount*(target[i]-rest[i]);
+      attribute.clearUpdateRanges();
+      attribute.addUpdateRange(start,rest.length);
+      attribute.needsUpdate=true;
+    }
+  };
 }
 
 // A showroom sample can be seen from both ends. Keep the frame and the
