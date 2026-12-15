@@ -1,3 +1,4 @@
+import {readRegulars} from './regular-order.js';
 import {diningPlace,tableForSeat} from './dining-place.js';
 import { payFor, purchaseLimit } from './money.js';
 import { servingFor,portionKey,isWrappedServing,isPastry,isSliceServing,takeawayServing } from './food-catalog.js';
@@ -65,10 +66,12 @@ export function diningTable(sim,view){
 
 export class Shopping{
   constructor(sim){
+    this.regulars=[];
     this.sim=sim;this.inventory=Object.create(null);this.sold=Object.create(null);this.reservations=new Map();this.basket=null;this.order=null;this.revision=0;this.eating=null;this.held=null;
   }
   restore(record){
     if(!record || typeof record!=='object')return;
+    this.regulars=readRegulars(record.regulars);
     // Before service was saved, pastries always came wrapped. For other dishes only
     // the held unit had a takeaway flag, even when the inventory held several.
     const packedCount=(id,count)=>{
@@ -104,7 +107,12 @@ export class Shopping{
     }
     this.revision++;
   }
-  record(){const e=this.eating;return {serviceVersion:1,inUse:e && !e.onRemaining?{id:portionId(e.item,e.initial),progress:this.sim.elapsed-e.start,finish:e.finish}:null,inventory:this.inventory,held:this.held,sold:Object.fromEntries(Object.entries(this.sold).map(([id,set])=>[id,[...set]]))};}
+  record(){
+    const e=this.eating;
+    const inUse=e && !e.onRemaining?{id:portionId(e.item,e.initial),progress:this.sim.elapsed-e.start,finish:e.finish}:null;
+    return {serviceVersion:1,inUse,regulars:this.regulars,inventory:this.inventory,held:this.held,
+      sold:Object.fromEntries(Object.entries(this.sold).map(([id,set])=>[id,[...set]]))};
+  }
   missing(shop,index,visible=false){const visitor=this.reservations.get(shop)?.get(index);
     return this.sold[shop]?.has(index) || visitor && (!visible || visitor.collected) || (this.basket?.shop===shop && this.basket.units.some(s=>s.index===index)) ||
     (this.order?.shop===shop && this.order.slot?.index===index && (!visible || this.order.collected));}
