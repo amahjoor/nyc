@@ -31,7 +31,7 @@ test('a camera turn reuses parked models and submits the wheels and plates on th
 
 // Geometry can be validated without a GPU. The canvas stand-in only supports
 // procedural texture painting; these checks do not replace browser visual QA.
-globalThis.document = {
+const canvasDocument = {
   createElement(tag) {
     assert.equal(tag, 'canvas');
     const context = {
@@ -46,7 +46,17 @@ globalThis.document = {
 const city = JSON.parse(readFileSync(new URL('../dist/city.json', import.meta.url), 'utf8'));
 const survey = JSON.parse(readFileSync(new URL('../dist/survey.json', import.meta.url), 'utf8'));
 const profiles = JSON.parse(readFileSync(new URL('../dist/facade-profiles.json', import.meta.url), 'utf8'));
-const world = createWorld(city, survey, { profiles });
+function buildWithTextures() {
+  const original = globalThis.document;
+  globalThis.document = canvasDocument;
+  try {
+    return createWorld(city, survey, { profiles });
+  } finally {
+    if (original === undefined) delete globalThis.document;
+    else globalThis.document = original;
+  }
+}
+const world = buildWithTextures();
 
 test('official survey is required instead of quietly generating a substitute city', () => {
   assert.throws(() => createWorld(city), /survey geometry is required/);
