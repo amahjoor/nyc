@@ -1,3 +1,4 @@
+import {formalSetting} from './place-setting.js';
 import {setStem} from './stemware.js';
 import { fixtureFrame } from './room-model.js';
 
@@ -160,18 +161,6 @@ function napkin(m,x,z,y,across){
     roll(-.033,b,.001),roll(.034,b,.001),roll(.035,b,.012),roll(.012,b,.018),roll(-.031,b,.023),
   ]),0xaf813e,steel);
 }
-export function diningAxis(t,room){
-  if(t.more?.across!=null)return t.more.across;
-  const {a,b}=t;
-  // Either table can end up off centre in a narrow shop. Match the
-  // direction of the actual facing pair and leave space for the lamp.
-  const adjacent=room.things.find(s=>{
-    if(s.shape!=='chair' || !s.face)return false;
-    const dx=a-s.a,dz=b-s.b,[u,v]=s.face;
-    return dx*u+dz*v>.4 && dx*u+dz*v<.92 && Math.abs(dx*v-dz*u)<.16;
-  });
-  return adjacent ? !!adjacent.face[0] : t.w>.64;
-}
 function votive(m,crystal,x,b,y,f){
   m.lathe(x,b,[[y,.047],[y+.005,.049],[y+.019,.045]],f.accent,steel);
   crystal.lathe(x,b,[[y+.018,.046],[y+.123,.048],[y+.124,.045]],0xfadaaf,glass,16,false);
@@ -194,29 +183,21 @@ function budVase(m,x,b,y,f){
 }
 
 function diningPlace(m,t,room,crystal){
-  const {a,b}=t,y=t.y+.002,across=diningAxis(t,room);
-  const f=room.finish, single=t.more?.single, pale=room.place.kind==='seafood';
-  const windowSide=across && b<1.085;
-  for(const s of single?[-single]:[-1,1]){
-    const x=a+(across?s*(single?.08:.224):0),z=b+(across?0:s*.221);
-    const p=(u,v,h)=>[x+s*(across?v:u),z+s*(across?u:v),y+h];
+  const {across,y,settings,light:[x,z]}=formalSetting(t,room);
+  const f=room.finish,pale=room.place.kind==='seafood';
+  for(const {x,z,p,stem,cloth} of settings){
     m.lathe(x,z,[[y,.073],[y+.008,.091],[y+.019,.121],[y+.024,.12],[y+.01,.077]],0xfff4e1,ceramic,18);
     m.lathe(x,z,[[y+.019,.1215],[y+.022,.1215],[y+.023,.118]],pale?f.feature:brass,steel,18,false);
     // Keep the cloth off the plate. Orders arrive directly over it.
-    napkin(m,...p(windowSide?-.213*s:-.213,.012,0),across);
+    napkin(m,...cloth,across);
     for(const side of [-1,1]){
       const i=side*.154;
       m.rod(p(i,.098,.008),p(i,-.04,.008),.008,silver,steel,.004);
       if(side<0)for(let j=-1;j<=1;j++)m.rod(p(i,-.036,.008),p(i+j*.007,-.087,.015),.003,silver,steel,.002);
       else m.rod(p(i,-.023,.008),p(i,-.107,.012),.01,silver,steel,.004);
     }
-    // In a wall booth both stems need to be served from the aisle.
-    // The single window seat can only be approached from the rear.
-    const aisle=!across && Math.abs(a)>.53;
-    const side=windowSide?s:aisle?-s*Math.sign(a):1;
-    setStem(m,crystal,...p(.194*side,-.135,.002));
+    setStem(m,crystal,...stem);
   }
-  const x=a+(across?0:Math.sign(a||1)*.315),z=b+(across?(windowSide?-.313:.3):0);
   if(f.lamp==='pleat'||f.supper==='lounge')lamp(m,x,z,y);
   else if(f.lamp==='school'||f.lamp==='globe')budVase(m,x,z,y,f);
   else votive(m,crystal,x,z,y,f);
