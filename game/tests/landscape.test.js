@@ -3,7 +3,7 @@ import { createParkGroundMaterial } from '../dist/park-ground.js';
 import { StreetObjects } from '../dist/street-objects.js';
 import assert from 'node:assert/strict';
 import * as THREE from '../dist/vendor/three.module.min.js';
-import { prepareTerrain, sampleTerrain, buildTerrainGeometry, partitionTerrain, buildWaterGeometry, buildCanopyGeometry, waterContact, reviewedWaterFeatures, Landscape } from '../dist/landscape.js';
+import { prepareTerrain, sampleTerrain, buildTerrainGeometry, partitionTerrain, partitionWater, buildWaterGeometry, buildCanopyGeometry, waterContact, reviewedWaterFeatures, Landscape } from '../dist/landscape.js';
 
 const bounds = (minX = 0, maxX = 10, minZ = 0, maxZ = 10) => ({ minX, maxX, minZ, maxZ });
 const grid = (overrides = {}) => ({ version: 1, bounds: bounds(), width: 2, height: 2, heights: [0, 10, 20, 30], units: 'meters', verticalDatum: 'NAVD88', sourceId: 'official-dem', ...overrides });
@@ -360,6 +360,58 @@ test('vegetation selection follows the camera region instead of truncating sourc
   assert.deepEqual(entry.vegetation.geometry.userData.sourceIds, ['far']);
   f.landscape.update({ x: 610, z: 10 }, { overview: true });assert.equal(entry.vegetation.visible, false);
   assert.equal(f.landscape.getStatus().canopies, 0, 'whole-city overview does not draw thousands of nearby crown meshes');
+});
+
+test('water cells preserve the exact surveyed and draped triangles, holes and normals',()=>{
+  const long={...water,id:'channel',polygon:[[-2,0],[112,0],[112,80],[-2,80]],elevation:null};
+  const far={...water,id:'lake',polygon:[[4200,60],[4260,60],[4250,126]],holes:[]};
+  const samples=[water,far,long,{...water,id:'missing',sourceId:null},{...water,polygon:[]}];
+  const getLevel=(x,z)=>x+z>168?null:x*.07+z*.03;
+  const {features,tiles}=partitionWater(samples,getLevel);
+  assert.deepEqual(features.map(f=>f.id),['pond','lake','channel']);
+  assert.deepEqual(features[2].bounds,bounds(-2,112,0,80));
+  assert.equal(tiles.length,2);
+  for(const tile of tiles){
+    const ids=tile.userData.sourceIds;
+    const single=buildWaterGeometry(samples.filter(f=>ids.includes(f.id)),getLevel);
+    const {position,normal}=tile.attributes;
+    assert.deepEqual(position.array,single.attributes.position.array);
+    assert.deepEqual(normal.array,single.attributes.normal.array);
+    for(let i=0;i<position.count;i++){
+      const v=new THREE.Vector3().fromBufferAttribute(position,i);
+      assert.ok(tile.boundingSphere.distanceToPoint(v)<.00001);
+    }
+    single.dispose();tile.dispose();
+  }
+  assert.deepEqual(tiles.map(tile=>tile.userData.sourceIds),[['pond','channel'],['lake']]);
+});
+
+test('separate lake meshes cull independently and share one coverage mask and material lifetime',async t=>{
+  const {landscape,files}=fixture(t);
+  landscape.index.baseFeaturesUrl='base-water';
+  const lake={...water,id:'west',polygon:[[-8005,0],[-7995,0],[-7995,10],[-8005,10]],holes:[]};
+  files.set('base-water',{version:1,water:[water,lake]});
+  await landscape.prepareAt({x:2,z:2});
+  const root=landscape.base.water,[near,far]=root.children;
+  assert.equal(near.material,far.material);
+  assert.equal(near.material.userData.coverage.landscapeWaterCoverageCount.value,1);
+  assert.equal(landscape.waterAt(-8000,3).id,lake.id);
+  const camera=new THREE.PerspectiveCamera(50,1,.15,600);
+  camera.position.set(4,7,45);
+  camera.updateMatrixWorld();
+  const frustum=new THREE.Frustum().setFromProjectionMatrix(
+    new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+  assert.ok(frustum.intersectsObject(near));
+  assert.ok(!frustum.intersectsObject(far));
+  landscape.setLayers({water:false});
+  assert.equal(root.visible,false);
+  assert.equal(landscape.waterAt(-8000,3).id,lake.id);
+  let geometry=0,material=0;
+  for(const o of root.children)o.geometry.addEventListener('dispose',()=>geometry++);
+  near.material.addEventListener('dispose',()=>material++);
+  landscape.dispose();
+  assert.equal(geometry,2);
+  assert.equal(material,1);
 });
 
 test('fine measured water replaces its coarser level in both graphics and collision', async t => {

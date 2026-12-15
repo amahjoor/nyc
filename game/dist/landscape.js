@@ -140,41 +140,73 @@ function geometryFrom(positions, sourceIds, colors = null, normals = null, crown
  */
 export function buildWaterGeometry(features, heightAt = null) {
   const positions = [], sourceIds = [];
-  for (const feature of features) {
-    if (!feature.sourceId) continue;
-    if (!finite(feature.elevation)) {
-      if (!heightAt) continue;
-      const parts = polygonParts(feature);if (!parts) continue;
-      const before = positions.length, stack = [];
-      for (const triangle of parts.triangles) {
-        const [a, b, c] = triangle.map(i => parts.vertices[i]);
-        stack.push((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x) > 0 ? [a, c, b] : [a, b, c]);
-      }
-      // Cut each triangle until it follows the ground it lies on.
-      while (stack.length && positions.length - before < 180_000) {
-        const [a, b, c] = stack.pop(), ab = a.distanceTo(b), bc = b.distanceTo(c), ca = c.distanceTo(a);
-        if (Math.max(ab, bc, ca) > 24) {
-          if (ab >= bc && ab >= ca) { const m = a.clone().add(b).multiplyScalar(.5);stack.push([a, m, c], [m, b, c]); }
-          else if (bc >= ca) { const m = b.clone().add(c).multiplyScalar(.5);stack.push([a, b, m], [a, m, c]); }
-          else { const m = c.clone().add(a).multiplyScalar(.5);stack.push([a, b, m], [m, b, c]); }
-          continue;
-        }
-        const heights = [a, b, c].map(point => heightAt(point.x, point.y));
-        if (!heights.every(finite)) continue;
-        [a, b, c].forEach((point, i) => positions.push(point.x, heights[i] + .07, point.y));
-      }
-      if (positions.length > before) sourceIds.push(feature.id);
-      continue;
-    }
-    const parts = polygonParts(feature);if (!parts) continue;
-    for (const triangle of parts.triangles) {
-      const [a, b, c] = triangle.map(i => parts.vertices[i]);
-      const points = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x) > 0 ? [a, c, b] : [a, b, c];
-      for (const point of points) positions.push(point.x, feature.elevation + .025, point.y);
-    }
-    sourceIds.push(feature.id);
+  for(const feature of features){
+    const parts=feature.sourceId && polygonParts(feature);
+    if(parts)appendWater(positions,sourceIds,feature,parts,heightAt);
   }
   return geometryFrom(positions, sourceIds);
+}
+
+function appendWater(positions,sourceIds,feature,parts,heightAt) {
+  if (!finite(feature.elevation)) {
+    if (!heightAt) return;
+    const before = positions.length, stack = [];
+    for (const triangle of parts.triangles) {
+      const [a, b, c] = triangle.map(i => parts.vertices[i]);
+      stack.push((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x) > 0 ? [a, c, b] : [a, b, c]);
+    }
+    // Cut each triangle until it follows the ground it lies on.
+    while (stack.length && positions.length - before < 180_000) {
+      const [a, b, c] = stack.pop(), ab = a.distanceTo(b), bc = b.distanceTo(c), ca = c.distanceTo(a);
+      if (Math.max(ab, bc, ca) > 24) {
+        if (ab >= bc && ab >= ca) { const m = a.clone().add(b).multiplyScalar(.5);stack.push([a, m, c], [m, b, c]); }
+        else if (bc >= ca) { const m = b.clone().add(c).multiplyScalar(.5);stack.push([a, b, m], [a, m, c]); }
+        else { const m = c.clone().add(a).multiplyScalar(.5);stack.push([a, b, m], [m, b, c]); }
+        continue;
+      }
+      // Endpoints and split points are shared by neighbouring triangles.
+      const ha=a.level??=heightAt(a.x,a.y)??NaN;
+      const hb=b.level??=heightAt(b.x,b.y)??NaN;
+      const hc=c.level??=heightAt(c.x,c.y)??NaN;
+      if(finite(ha) && finite(hb) && finite(hc))positions.push(a.x,ha+.07,a.y,b.x,hb+.07,b.y,c.x,hc+.07,c.y);
+    }
+    if (positions.length > before) sourceIds.push(feature.id);
+    return;
+  }
+  for (const triangle of parts.triangles) {
+    const [a, b, c] = triangle.map(i => parts.vertices[i]);
+    const points = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x) > 0 ? [a, c, b] : [a, b, c];
+    for (const point of points) positions.push(point.x, feature.elevation + .025, point.y);
+  }
+  sourceIds.push(feature.id);
+}
+
+// Assign whole surveyed features to a cell. A pond spanning a boundary
+// stays intact. Each mesh's bounds still come from every vertex, including
+// islands and points outside the nominal cell. Keep the source order for
+// overlapping shore queries, independently of the order of the draw calls.
+export function partitionWater(water,heightAt,cellSize=4000){
+  const cells=new Map(),features=[];
+  for(const feature of water){
+    if(!feature.sourceId)continue;
+    const parts=polygonParts(feature);
+    if(!parts)continue;
+    let minX=Infinity,minZ=Infinity,maxX=-Infinity,maxZ=-Infinity;
+    for(const p of parts.rings[0]){
+      minX=Math.min(minX,p.x);maxX=Math.max(maxX,p.x);
+      minZ=Math.min(minZ,p.y);maxZ=Math.max(maxZ,p.y);
+    }
+    features.push({...feature,bounds:{minX,minZ,maxX,maxZ}});
+    const key=Math.floor((minX+maxX)*.5/cellSize)+','+Math.floor((minZ+maxZ)*.5/cellSize);
+    let batch=cells.get(key);
+    if(!batch)cells.set(key,batch={positions:[],sourceIds:[]});
+    appendWater(batch.positions,batch.sourceIds,feature,parts,heightAt);
+  }
+  const tiles=[];
+  for(const {positions,sourceIds} of cells.values()){
+    if(positions.length)tiles.push(geometryFrom(positions,sourceIds));
+  }
+  return {features,tiles};
 }
 
 function boundaryDistance(point, rings) {
@@ -607,9 +639,8 @@ export class Landscape {
 
   _features(entry, features) {
     const water = Array.isArray(features?.water) ? features.water : [], canopies = Array.isArray(features?.canopies) ? features.canopies : [];
-    entry.waterFeatures = water.filter(feature => feature.sourceId && polygonParts(feature))
-      .map(feature => ({ ...feature, bounds: { minX: Math.min(...feature.polygon.map(point => point[0])), maxX: Math.max(...feature.polygon.map(point => point[0])),
-        minZ: Math.min(...feature.polygon.map(point => point[1])), maxZ: Math.max(...feature.polygon.map(point => point[1])) } }));
+    const {features:shorelines,tiles}=partitionWater(water,(x,z)=>sampleTerrain(entry.terrain,x,z)?.elevation);
+    entry.waterFeatures = shorelines;
     entry.allWaterFeatures = entry.waterFeatures;
     entry.waterById = new Map(entry.waterFeatures.map(feature => [feature.id, feature]));entry.waterSpatial = new Map();
     for (const feature of entry.waterFeatures) {
@@ -618,13 +649,21 @@ export class Landscape {
         const key = `${x},${z}`;if (!entry.waterSpatial.has(key)) entry.waterSpatial.set(key, []);entry.waterSpatial.get(key).push(feature);
       }
     }
-    if (water.length) {
-      const geometry = buildWaterGeometry(water, (x, z) => sampleTerrain(entry.terrain, x, z)?.elevation);
+    if (tiles.length) {
       const material = new THREE.MeshStandardMaterial({ color: 0x647773, roughness: .3, metalness: .08, side: THREE.DoubleSide });
       clipWaterCoverage(material);
       // Shoreline and elevation are surveyed; optical water appearance is a
       // visualization, not a claim about water color or a new physical feature.
-      entry.water = new THREE.Mesh(geometry, material);entry.water.name = 'Mapped NYC water';entry.water.receiveShadow = true;entry.group.add(entry.water);
+      const meshes=tiles.map(geometry=>{
+        const mesh=new THREE.Mesh(geometry,material);
+        mesh.receiveShadow=true;mesh.matrixAutoUpdate=false;
+        return mesh;
+      });
+      entry.waterMaterial=material;
+      entry.water=meshes.length===1?meshes[0]:new THREE.Group().add(...meshes);
+      entry.water.matrixAutoUpdate=false;
+      entry.water.name='Mapped NYC water';
+      entry.group.add(entry.water);
     }
     if (canopies.length) {
       entry.canopyFeatures = canopies;entry.vegetationSelection = null;
@@ -712,7 +751,12 @@ export class Landscape {
     if (entry.registeredStems) this.physics.replace(entry, []);
     entry.vegetationGeneration = (entry.vegetationGeneration || 0) + 1;
     this.group.remove(entry.group);
-    entry.group.traverse(object => { object.geometry?.dispose();object.material?.dispose(); });
+    const materials=new Set();
+    entry.group.traverse(object => {
+      object.geometry?.dispose();
+      if(object.material)materials.add(object.material);
+    });
+    for(const material of materials)material.dispose();
   }
 
   _coverage() {
@@ -730,8 +774,8 @@ export class Landscape {
     // A baked road patch replaces every older terrain LOD, including an
     // overlapping park. Hiding only the base would leave two competing meshes.
     for (const entry of this.cache.values()) cover(entry.material.userData.uniforms, overlays);
-    for (const mesh of [this.base.water, this.base.reviewedWater]) {
-      const coverage = mesh?.material.userData.coverage;if (!coverage) continue;
+    for (const material of [this.base.waterMaterial, this.base.reviewedWater?.material]) {
+      const coverage = material?.userData.coverage;if (!coverage) continue;
       // Mask only the refined rectangle, not the entire source lake. A lake
       // can cross a detail boundary and must remain visible on its other side.
       coverage.landscapeWaterCoverageCount.value = entries.length;
