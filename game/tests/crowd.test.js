@@ -964,7 +964,8 @@ test('a diagonal café row lets a walker step back between a tree and a chair', 
     [.00913,1.13646,.213],[1.03274,-.46424,.213],[1.34522,-.95287,.28]];
   const blocked=(x,z,y,r=0)=>props.some(([cx,cz,radius])=>Math.hypot(x-cx,z-cz)<r+radius);
   const road=(x,z)=>x*nx+z*nz>1.141;
-  for(const hz of [15,30,60]){
+  const guest={x:.63407,z:.15919,y:0,look:{height:1.72,build:.28267/.32},sitting:true};
+  for(const occupied of [false,true])for(const hz of [15,30,60]){
     const path=run('café',curb(-30),curb(30),[nx,nz],2);
     const {crowd,walker,step,frame}=sidewalk(2,0,blocked,60,road);
     try{
@@ -972,10 +973,12 @@ test('a diagonal café row lets a walker step back between a tree and a chair', 
       const person=walker(30,1,2.27,.78);
       Object.assign(person,{x:0,z:0,run:path,forwardPace:0});
       person.look.build=.346/.32;
+      if(occupied)crowd.setExtras([],[guest]);
       for(let i=0;i<hz*5;i++){
         const {x,z}=person;
         step(1/hz);
         assert.ok(!blocked(person.x,person.z,0,.346));
+        if(occupied)assert.ok(Math.hypot(person.x-guest.x,person.z-guest.z)>=.346+.28267+.025);
         assert.ok(!road(person.x,person.z));
         assert.ok(Math.hypot(person.x-x,person.z-z)<=2.28/hz);
       }

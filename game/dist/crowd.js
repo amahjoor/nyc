@@ -794,18 +794,27 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
     return isRoad(x,z) && Math.abs(heightAt(x,z,person.y)-heightAt(at.x,at.z,person.y))<.65;
   }
 
+  // A moving pair of shoulders can come within 2.5 cm. Requiring the
+  // usual 6 cm of standing room on the very first centimetre traps a
+  // walker against a seated customer, even when stepping away.
+  function routeSpace(person,others){
+    const probe={x:0,y:person.y,z:0,look:person.look};
+    return (x,z)=>{
+      probe.x=x;probe.z=z;
+      if(hasStandingRoom(probe,others))return true;
+      const dx=x-person.x,dz=z-person.z,d=Math.hypot(dx,dz);
+      return d>0 && d<=.1 && clearTravel(person,dx/d,dz/d,d,others)>=d;
+    };
+  }
+
   function startRoadDetour(person) {
     const {run,s,way}=person;
     const ahead=way>0?run.length-s:s;
     if(isRoad===assumedRoad || run.plaza || ahead<2.5 || person.age<(person.roadRetryAt||0))return false;
     person.roadRetryAt=person.age+2;
     const nearby=neighbours.around(person,12,[]);
-    const probe={x:0,y:person.y,z:0,look:person.look};
-    const blocked=(x,z)=>{
-      if(!onCurbRoute(person,x,z))return true;
-      probe.x=x;probe.z=z;
-      return !hasStandingRoom(probe,nearby);
-    };
+    const clear=routeSpace(person,nearby);
+    const blocked=(x,z)=>!onCurbRoute(person,x,z) || !clear(x,z);
     for(const reach of [5,8]){
       const at=along(run,s+way*Math.min(reach,ahead-.35)), lane=Math.min(.6,run.depth/2);
       const goal={x:at.x-at.nx*lane,z:at.z-at.nz*lane};
@@ -896,11 +905,8 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
     if(person.age-check.since<(yielding?6:1.7)+(person.phase||0)% .35)return;
     const {run,s,way}=person, lane=clamp(person.lane,.32,Math.max(.32,run.depth-.28));
     const stationary=others.filter(p=>(p.walkSpeed ?? p.speed ?? 0)<.18);
-    const probe={x:0,y:person.y,z:0,look:person.look};
-    const blocked=(x,z)=>{
-      probe.x=x;probe.z=z;
-      return !onSidewalk(person,x,z) || !hasStandingRoom(probe,stationary);
-    };
+    const clear=routeSpace(person,stationary);
+    const blocked=(x,z)=>!onSidewalk(person,x,z) || !clear(x,z);
     const routeTo=offset=>{
       const at=along(run,s+way*offset);
       return localWalkRoute(person,{x:at.x-at.nx*lane,z:at.z-at.nz*lane},blocked,.55,16);
