@@ -161,18 +161,44 @@ function coffeeHead(k,v,y,milk){
   }
 }
 
-// The cup uses an explicit 3 mm base offset. Avoid seating it on
-// that same saucer twice when the kitchen stacks parts.
-function saucer(k,r=6.6,color=CHINA){k.ware(lathe([[0,0],[r*.5,0],[r,.75],[r*.99,.9],[r*.5,.32],[r*.36,.3],[0,.3]],28),{color,gloss:.72,cast:false});}
-function demitasse(k,{r=3.1,h=5.2,tea=false,color=CHINA}={}){
-  if(!k.inHand){
-    saucer(k,tea?7:5.8,color);
-    k.resting=k.parts[0].count;
+// A foot ring sits flat in the well. The bump and the pin line on
+// the upturned rim repeat the coloured slip just below the cup lip.
+function saucer(k,r,color,ink){
+  const profile=[[0,.07],[r*.36,.07],[r*.39,0],[r*.43,0],[r*.45,.09],
+    [r*.51,.13],[r*.61,.24],[r*.75,.46],[r*.96,.84],[r,.94],
+    [r,1.03],[r*.987,1.09],[r*.954,1.09],[r*.947,1.08],[r*.915,1.03],
+    [r*.909,1.02],[r*.7,.68],[r*.54,.467],[r*.5,.44],[r*.47,.31],[r*.44,.3],[0,.3]];
+  k.ware(lathe(profile,36),{color,gloss:.76,cast:false,paint:[
+    toward(ink,(P,N,L)=>L.y>1.025 && L.y<1.085?1:0),
+    mottle(.032,3.72)
+  ]});
+  k.resting=k.parts[0].count;
+}
+
+function demitasse(k,{r=3.1,h=5.2,tea=false}={}){
+  const color=tea?0xeee4ce:0xede9e0,ink=tea?0x35547e:r>3.5?0x28554f:0x88351f;
+  // The cup uses an explicit 3 mm base offset. The saucer does
+  // not contribute to the height field or it would add that twice.
+  if(!k.inHand)saucer(k,tea?7:r*1.65,color,ink);
+  const foot=r*(tea?.52:.595);
+  const rim=tea?1.25*r:r;
+  const profile=[[foot*.93,0],[foot,.05],[foot,.198],[foot*1.05,.28],
+    [r*(tea?.75:.83),h*.21],[r*(tea?.884:.928),h*.368],[r*(tea?1:.97),h*.536]];
+  for(const t of [.763,.807,.818,.863,.874,.9,.91,.922,.933,.98,1]){
+    const radius=tea?rim*(.58+.42*t):rim*(.955+.045*t);
+    profile.push([radius,h*t]);
   }
   let v;
   k.at(0,0,0,()=>{
-    v=vessel(k,tea?[[r*.5,0],[r*.56,.3],[r*.95,h*.5],[r*1.25,h]]:[[r*.6,0],[r*.7,.3],[r*.96,h*.5],[r,h]],{wall:.22,floor:.5,color,gloss:.75});
-    k.ware(tube([[r*.9,h*.75,0],[r+1.5,h*.7,0],[r+1.7,h*.42,0],[r*.82,h*.25,0]],.3,{sides:6,ry:.4,caps:false,steps:12}),{color,gloss:.75});
+    v=vessel(k,profile,{wall:.256,floor:.55,color,gloss:.78,seg:36,paint:[
+      toward(ink,(P,N,L)=>{
+        if(N.x*L.x+N.z*L.z<0)return 0;
+        const t=L.y/h;
+        return (t>.81 && t<.87) || (t>.903 && t<.93)?1:0;
+      }),mottle(.031,3.4)
+    ]});
+    k.ware(tube([[r*.88,h*.75,0],[r+1.5,h*.7,0],[r+1.7,h*.42,0],[r*.788,h*.25,0]],
+      .31,{sides:12,ry:.4,caps:false,steps:21}),{color,gloss:.76});
   },{y:k.inHand?0:.3});
   if(k.inHand)return v;
   return {...v,floor:v.floor+.3,top:v.top+.3,width:y=>v.width(y-.3),lift:.3};
