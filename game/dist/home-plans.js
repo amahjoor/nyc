@@ -177,10 +177,15 @@ export function homePlan(home,level=0) {
     seats.push({a:t.a,b:t.b,da,db,seatKind,seatHeight:seatKind==='lounge'?.43:.45,
       seatWidth:da?t.d:t.w,seatDepth:da?t.w:t.d,fixture:t});
   }
+  // Arrive facing down the actual hall, with enough space behind the
+  // shoulders for the chase camera. Mirror the hall with the room plan.
+  // In a side hall only the inner partition (11 cm) projects into
+  // the passage. Measure from its face to the inside of the outer wall.
+  const entry={a:mirror*(hallA+(sideHall?.11/4:0)),b:depth-2.35};
   const floorHeight=Math.min(home.rise-.15,layout==='loft'?3.55:layout==='parlor'?3.20:2.88);
   for(const w of walls)w.h=floorHeight-.10;
   return {width,depth,rooms,things,walls,seats,staff:[],finish,ceiling:floorHeight,frontRoom:front.kind,panoramic:['corner','open','loft'].includes(layout)||home.floor>8,
-    style:'residence',name:home.name,entry:{a:0,b:depth-.83},level};
+    style:'residence',name:home.name,entry,level};
 }
 
 export function garagePlan(spaces) {

@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createHousing, createDealers, createAutoMarket, DESIGNS } from '../dist/property-market.js';
+import { PerspectiveCamera } from '../dist/vendor/three.module.min.js';
+import { createRoomCamera } from '../dist/shop-view.js';
 import { buildPremises } from '../dist/home-interiors.js';
 import { homePlan, garagePlan, showroomPlan } from '../dist/home-plans.js';
 import { Ownership, rentDay } from '../dist/ownership.js';
@@ -84,6 +86,24 @@ test('a residence, garage and showroom keep the street light count when their la
       assert.ok(view.group.getObjectByName('Architecture and furnishings'));
       view.group.traverse(part=>assert.ok(!part.isLight,base.style+' relinks programs on entry'));
     }finally{view.dispose();}
+  }
+});
+
+test('every arrival faces a clear hallway with space behind the player for the chase camera',()=>{
+  const place=createRoomCamera(),camera=new PerspectiveCamera();
+  for(const home of housing.homes)for(let level=0;level<home.stories;level++){
+    const plan=homePlan(home,level);
+    const {a,b}=plan.entry;
+    const room={...plan,a,b,x:0,z:0,tx:1,tz:0,nx:0,nz:-1,floor:0};
+    const player={x:a,y:0,z:b};
+    place(camera,room,player,Math.PI,.96,0,1/60);
+    assert.ok(camera.position.z-b>2 && camera.position.z<room.depth-.1,home.id+' camera');
+    assert.ok(Math.abs(a)<room.width*.5-.4);
+    const front=room.rooms[0].back-.5;
+    for(const t of room.things){
+      if(!t.solid || Math.abs(t.a-a)>=t.w/2+.4)continue;
+      assert.ok(t.b+t.d/2+.4<=front || t.b-t.d/2-.4>=b,home.id+' '+t.kind);
+    }
   }
 });
 
