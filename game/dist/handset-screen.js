@@ -1,7 +1,11 @@
+import {keyRows,keyPoint,spacePoint,sendPoint,messages} from './handset-text.js';
+
 // A screen and a few lines of scrollback, shared by every instance of
 // this handset. Only the UV window and touch ring change while reading.
 export function streetScreen(canvas,feed){
-  canvas.width=352;
+  // The first column scrolls. Each other column holds a conversation,
+  // its keyboard and a second version of the input row after sending.
+  canvas.width=3*352;
   canvas.height=944;
   const c=canvas.getContext('2d');
   function rect(x,y,w,h,r,color){
@@ -84,4 +88,50 @@ export function streetScreen(canvas,feed){
   for(let i=0;i<4;i++)rect(268+7*i,43-i*3,5,5+i*3,1,ink);
   rect(305,34,25,13,3,ink);
   rect(115,932,122,5,3,ink);
+  for(let column=0;column<2;column++){
+    const {name,incoming,previous,question,reply}=messages[column+(feed?2:0)];
+    c.save();
+    c.translate((column+1)*352,0);
+    const board=feed?'#273751':'#cbd0da',key=feed?'#4d6180':'#fff';
+    const panel=feed?'#344560':'#e4e9f2',accent=feed?mint:blue;
+    rect(0,0,352,944,0,bg);
+    rect(42,24,52,52,26,column?'#167a72':'#d45b49');
+    line(68,59,name[0],'bold 27px',paper,'center');
+    line(14,62,'‹','bold 43px',accent);
+    line(107,59,name,'bold 24px',ink);
+    for(let j=0;j<4;j++)rect(268+7*j,45-j*3,5,5+j*3,1,ink);
+    rect(305,36,25,13,3,ink);
+    rect(0,91,352,2,0,panel);
+    line(176,123,'Today','bold 15px',feed?'#a9b9ce':'#546178','center');
+    const bubble=(y,text,sent=false)=>{
+      c.font='19px sans-serif';
+      const w=c.measureText(text).width+30,x=sent?336-w:16;
+      rect(x,y,w,45,19,sent?blue:panel);
+      line(x+15,y+29,text,'19px',sent?paper:ink);
+    };
+    bubble(138,incoming);
+    bubble(196,previous,true);
+    bubble(253,question);
+    rect(15,420,322,46,22,panel);
+    for(let i=0;i<reply.length;i++)line(41+14*i,450,reply[i],'20px',ink,'center');
+    rect(sendPoint[0]-17,sendPoint[1]-17,34,34,17,blue);
+    line(sendPoint[0],sendPoint[1]+7,'↑','bold 22px',paper,'center');
+    rect(0,477,352,263,0,board);
+    const cap=(x,y,w,text)=>{
+      rect(x-w/2,y-25,w,52,6,'#80889a');
+      rect(x-w/2,y-26,w,50,6,key);
+      line(x,y+6,text,'21px',ink,'center');
+    };
+    keyRows.forEach((row,i)=>[...row].forEach((ch,j)=>cap(...keyPoint(i,j),30,ch)));
+    cap(26,625,40,'⇧');cap(326,625,40,'⌫');cap(...spacePoint,182,'space');
+    cap(43,688,69,'123');cap(309,688,69,'↵');
+    rect(115,725,122,5,3,ink);
+    // Row 307..476 is replaced by this strip after the send press.
+    c.translate(0,441);
+    bubble(326,reply,true);
+    line(332,397,'Sent','15px',feed?'#a9b9ce':'#546178','right');
+    rect(15,420,322,46,22,panel);
+    line(32,450,'Message','18px',feed?'#b4becb':'#74839a');
+    c.restore();
+  }
 }

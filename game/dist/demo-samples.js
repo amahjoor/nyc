@@ -68,8 +68,21 @@ export function touchScreen(mesh,capacity){
       vec2 q=vMapUv;
       ${street?`
         float y=740.*(1.-q.y);
-        float scroll=y<92.?0.:(y>644.?1.:finger.w);
-        q.y=1.-(y+204.*scroll)/944.;
+        if(finger.w>1.5){
+          float column=floor(finger.w/32.);
+          float count=finger.w-2.-column*32.;
+          if(count>19.5){
+            if(y>=307. && y<477.)y+=441.;
+          }else if(y>=424. && y<463. && q.x*352.>34.+count*14. && q.x*352.<268.){
+            q.x=268./352.;
+          }
+          q.x=(1.+column+q.x)/3.;
+        }else{
+          float scroll=y<92.?0.:(y>644.?1.:finger.w);
+          y+=204.*scroll;
+          q.x/=3.;
+        }
+        q.y=1.-y/944.;
       `:`
         if(q.y>.063 && q.y<.696)q.y=max(.089,q.y-.325*finger.w);
       `}
