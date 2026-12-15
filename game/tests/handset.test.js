@@ -28,18 +28,20 @@ function probeScreen(probe,scale,cue,check){
 
 test('the holding hand spans the case without obscuring the active display',()=>{
   const body=handProbe('idle');
-  for(const id of [1,8,7019,83003,23064]){
+  for(const id of [1,8,16,45,54,7019,83003,23064]){
     const probe=body(id);
     for(const scale of [.91,1,1.09]){
-      let bottom=Infinity,contact=Infinity;
+      let bottom=Infinity,contact=Infinity,thumb=Infinity;
       probeScreen(probe,scale,{time:2,seed:.36,typing:1,lift:1},(name,{x,y,z})=>{
         if(!name.endsWith('_l'))return;
         assert.ok(Math.abs(x)>=.0337 || Math.abs(y)>=.072 || z<glass-.001,name+' covers screen');
         const gap=Math.max(0,Math.abs(x)-.0365,Math.abs(y)-.0755,-.002-z,z-glass);
+        if(name==='thumb_03_l')thumb=Math.min(thumb,gap);
         if(name.startsWith('pinky'))bottom=Math.min(bottom,gap);
         contact=Math.min(contact,gap);
       });
       assert.ok(contact<.001 && bottom<.003);
+      assert.ok(thumb<.0012,[id,scale,'thumb gap',thumb].join(' '));
     }
   }
 });

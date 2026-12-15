@@ -117,8 +117,12 @@ export function handsetGrip(rig,scale=1,transfer=0){
   }
   shape('pinky',transfer?[[.027,-.088,-.012],[.031,-.086,.012],[.019,-.08,.017]]
     :[[.004,-.083,-.014],[.022,-.084,.002],[.036,-.082,.014]]);
+  // A fixed thumb pose leaves air between a small hand and the rail.
+  // Estimate pad thickness from this hand's last joint and give the
+  // larger hands room to curl without covering the screen.
+  const rail=-.0315-.42*scale*Math.hypot(...rig.bones[rig.index.get('thumb_03_l')].t);
   shape('thumb',transfer?[[-.049,-.021,-.002],[-.05,.019,.017],[-.033,.028,.021]]
-    :[[-.072,-.014,-.013],[-.054,.024,.001],[-.049,.049,.011]]);
+    :[[rail-.012,-.018,-.014],[rail-.002,.015,.001],[rail-.001,.041,.003]]);
   const result={scale,rotations,offset};saved.set(key,result);return result;
 }
 
