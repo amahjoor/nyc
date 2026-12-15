@@ -1,3 +1,4 @@
+import {figureDetail} from './figure-detail.js';
 import {hairBendGLSL,hairShape,swingHair} from './hair-motion.js';
 import {fitInspection,fitParcel,fitExchange} from './gift-motion.js';
 import {fitHurry} from './hurry-motion.js';
@@ -286,11 +287,8 @@ function makeBatch(data, compact, material, depth, capacity, guide) {
     speech:speech ? instance('aSpeech',4) : null};
 }
 
-// Beyond DISTANT metres somebody is drawn from their coarsest mesh. Beyond UNSEEN_BEYOND, somebody out of the picture
-// is not drawn at all, unless within SHADOW_REACH metres of its edge.
+// Preserve street interaction ranges independently of which mesh is drawn.
 const DISTANT=60, UNSEEN_BEYOND=20, SHADOW_REACH=10;
-// Within NEAR metres somebody is drawn from their finest mesh, twenty-five thousand triangles; past it from one of a fifth
-// as many, whose corners are a pixel or two out at that distance.
 const NEAR=22;
 export function createFigures({motion, grow, capacity=320, scene=null, layer=0, layers=[layer], castOnly=false, speechPose, speechPartner, dropCup}={}) {
   const cups=streetCups(dropCup);
@@ -452,6 +450,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
     entry.portrait?.close();
     entry.mouth?.dispose();
   }
+  const detail=figureDetail();
   const frustum=new THREE.Frustum(), projection=new THREE.Matrix4(), inverse=new THREE.Matrix4(), around=new THREE.Sphere();
   let sight=null, hiddenByBlock=null, tick=0, shotRange=0;
   const submitted=new Map();
@@ -541,11 +540,12 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
      * null. With one, somebody more than UNSEEN_BEYOND metres off who is not in the picture, nor near enough to its
      * edge for their shadow to fall into it, is not drawn. Without one, everybody is.
      */
-    look(camera, rangeForShots=0, occluded=null){
+    look(camera, rangeForShots=0, occluded=null, pixels=0){
       hiddenByBlock=camera?occluded:null;
       shotRange=rangeForShots;
-      if(!camera){sight=null;return;}
+      if(!camera){sight=null;detail.look(null);return;}
       sight=frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix,inverse.copy(camera.matrixWorld).invert()));
+      detail.look(camera,projection,pixels);
     },
     // A little wider than the drawing margin so a walker resumes full
     // motion before entering the picture, including a nearby shadow.
@@ -574,8 +574,10 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
       }
       if (distance>Math.max(NEAR,shotRange) && actor!==tracked && !actor?.talkingTo &&
           hiddenByBlock?.(x,y+1,z,2.6))return true;
-      const entry=types.get(member), to=distance>NEAR ? (distance>DISTANT && entry.distant ? entry.distant : entry.far) : entry.near;
-      if(distance<=NEAR && entry.portrait){
+      const entry=types.get(member);
+      const level=detail.select(actor,x,y,z,height||entry.height,distance);
+      const to=level===0?entry.near:level===2 && entry.distant?entry.distant:entry.far;
+      if((!level || distance<=NEAR) && entry.portrait){
         entry.map.dispose();
         entry.map.image.close();
         entry.map.image=entry.portrait;
