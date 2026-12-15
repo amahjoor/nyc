@@ -1,10 +1,10 @@
 import * as THREE from './vendor/three.module.min.js';
 import {CAR_FLOOR,PLATFORM_ROWS} from './subway-seating.js';
-import {PLATFORM_EDGE} from './subway-service.js';
+import {GATE_Z,PLATFORM_EDGE} from './subway-service.js';
 
 // Ambient contact survives under a roof, where the street sun and its
 // cascades cannot reach. Each batch moves in its own support frame.
-export function subwayContacts(station,train){
+export function subwayContacts(station,train,gates){
   const n=48,pixels=new Uint8Array(n*n*4);
   for(let y=0;y<n;y++)for(let x=0;x<n;x++){
     const r=((x+.5)*2/n-1)**2+((y+.5)*2/n-1)**2;
@@ -28,8 +28,9 @@ export function subwayContacts(station,train){
     mesh.setMatrixAt(mesh.count++,matrix);
   }
   function feet(aboard,x,z,a,seated){
-    if(!aboard && (x<PLATFORM_EDGE+.56||z<2.1))return;
-    const mesh=aboard?car:floor,y=aboard?CAR_FLOOR:0;
+    const hall=gates && z>-13.5 && z<-4.48;
+    if(!aboard && (x<PLATFORM_EDGE+.56 || !hall && z<2.1))return;
+    const mesh=aboard?car:floor,y=aboard?CAR_FLOOR:hall?gates.position.y:0;
     const s=Math.sin(a),c=Math.cos(a);
     const forward=seated?.4:.038;
     shade(mesh,x+s*forward,y,z+c*forward,a,1.14,seated?1.18:.92);
@@ -43,6 +44,12 @@ export function subwayContacts(station,train){
   function place(riders,journey,player,seat){
     car.count=floor.count=0;
     if(station.visible){
+      if(gates?.visible)for(const side of [-1,1]){
+        const y=gates.position.y;
+        shade(floor,.715*side,y,GATE_Z,0,1.28,2.94);
+        shade(floor,.715*side,y,GATE_Z,0,.88,2.48);
+        shade(floor,1.39*side,y,GATE_Z,0,1.26,.57);
+      }
       for(const {x,z} of PLATFORM_ROWS){
         shade(floor,x,0,z,0,1.44,4.13);
         for(const end of [-.794,.794])shade(floor,x,0,z+end,0,1,.56);

@@ -5,6 +5,7 @@ import {fitStationBays,COLUMN_BAYS} from './subway-bays.js';
 import {stationTilework} from './subway-tilework.js';
 import {subwayFinish} from './subway-finish.js';
 import {carPrints} from './subway-print.js';
+import {fareControl} from './subway-turnstile.js';
 import {fitCars,openDoors} from './subway-car.js';
 import {fitSubwaySeats} from './subway-furniture.js';
 import { paintSubwaySign } from './subway-signs.js';
@@ -126,7 +127,7 @@ export function createPlatformView(scene,platformLines=new Map(),platforms) {
   }
   const fittings=subwayFinish(lamps);
   fitSubwaySeats(station,train,fittings);
-  const contacts=subwayContacts(station,train);
+  const contacts=subwayContacts(station,train,gates);
   // The fare hall meets a staircase down to a subway, or up to an open-air platform.
   for(const [stairGroup,open] of [[stairDown,false],[stairUp,true]]){
     const startY=open?-landing:landing;
@@ -160,14 +161,7 @@ export function createPlatformView(scene,platformLines=new Map(),platforms) {
 
   box(hall,0xa4a499,0,3.5,-9,3.85,.2,10);
   box(hall,0xfff1c9,0,3.34,-9.4,1.4,.09,.32,false);
-  const turnstile=new THREE.Group();
-  gates.add(turnstile);turnstile.position.set(.89,.82,GATE_Z);
-  box(turnstile,steel,-.85,0,0,1.7,.055,.065);
-  for(const x of [-1.05,1.05]){
-    box(gates,steel,x,.51,GATE_Z,.34,1.03,1.24);
-    box(gates,black,x,1.05,GATE_Z-.32,.29,.13,.32);
-    box(gates,0x79c2a3,x,1.125,GATE_Z-.34,.16,.015,.18,false);
-  }
+  const turnstile=fareControl(gates,fittings);
   const streetSign=plaque(hall,0,2.40,-13.88,2.3,.43,0);
   streetSign('↑ Street',{exit:true});
   const exitArrow=plaque(station,1.22,2.98,3.04,2.1,.43,0);
@@ -287,8 +281,7 @@ export function createPlatformView(scene,platformLines=new Map(),platforms) {
       stairDown.visible=stationFrame.belowGrade;stairUp.visible=!stationFrame.belowGrade;gates.visible=fareStation(stationFrame.portal.station);
       hall.position.y=gates.position.y=stationFrame.belowGrade?landing:-landing;
     }
-    const freeExit=j.inside && j.z<GATE_Z+1.45 && !(j.hasRidden && j.station.lines.includes('SIR') && fareStation(j.station));
-    turnstile.rotation.y=j.entryPaid || freeExit?Math.PI*.48:0;
+    if(gates.visible)turnstile.update(j);
     const next=j.nextPlatform?.name;
     const direction=service && (service.pattern.direction===0?display.north:display.south);
     const minutes=Math.ceil(j.remaining*12/60);
@@ -338,7 +331,7 @@ export function createPlatformView(scene,platformLines=new Map(),platforms) {
       object.dispose();
     });
     for(const geometry of shared)geometry.dispose();
-    ceramic.dispose();printed.dispose();contacts.dispose();fittings.dispose();glazing.dispose();
+    turnstile.dispose();ceramic.dispose();printed.dispose();contacts.dispose();fittings.dispose();glazing.dispose();
     passageMesh.geometry.dispose();
     cube.dispose();for(const mat of materials.values())mat.dispose();
     for(const mesh of labels){mesh.geometry.dispose();mesh.material.map.dispose();mesh.material.dispose();}

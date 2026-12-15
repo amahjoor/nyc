@@ -5,6 +5,7 @@ import * as THREE from '../dist/vendor/three.module.min.js';
 import { createSubway, createSubwayEntrances } from '../dist/subway.js';
 import {createGraphics} from '../dist/gfx.js';
 import {SUBWAY_LAYER} from '../dist/subway-light.js';
+import {FARE,GATE_Z,GATE_CONTACT} from '../dist/subway-service.js';
 import { platformAt } from '../dist/subway-space.js';
 
 const data = JSON.parse(readFileSync(new URL('../dist/transit.json', import.meta.url), 'utf8'));
@@ -219,4 +220,47 @@ test('repeating station bays share fittings, leave clearance for the car and kee
   bore.geometry.addEventListener('dispose',()=>disposed++);
   view.dispose();
   assert.equal(disposed,1);
+});
+
+test('the reader reuses one display and each third of a turn brings the next bar to waist height',t=>{
+  const old=globalThis.document;
+  globalThis.document={createElement:recordingCanvas};
+  t.after(()=>{if(old)globalThis.document=old;else delete globalThis.document;});
+  const subway=createSubway(data),view=subway.preview(new THREE.Scene());
+  const stop='R22',station=subway.table.stationAt(stop),platform=subway.table.platforms[stop];
+  const portal={...station,station,stop,kind:0,open:false,y:0,angle:0};
+  const frame=platformAt(platform,portal,0);
+  const j={station,platform,stop,phase:'station',entryPaid:false};
+  const rotor=view.station.getObjectByName('Tripod arms');
+  const screen=view.station.getObjectByName('Fare reader displays');
+  const map=screen.material.map,version=map.version,vertices=rotor.geometry.attributes.position;
+  const at=position=>{j.z=GATE_Z+position*GATE_CONTACT;view.update(j,frame,frame);};
+  at(-1);
+  assert.ok(map.image.words.includes('Tap here') && map.image.words.includes('$'+FARE.toFixed(2)));
+  const resting=map.offset.y;
+  assert.ok(rotor.quaternion.angleTo(new THREE.Quaternion())<1e-6);
+  j.entryPaid=true;
+  const v=new THREE.Vector3();
+  for(let i=-24;i<=24;i++){
+    at(i/24);
+    assert.notEqual(map.offset.y,resting);
+    for(let k=0;k<vertices.count;k++){
+      v.fromBufferAttribute(vertices,k).applyQuaternion(rotor.quaternion).add(rotor.position);
+      assert.ok(v.y>.018 && v.x<.512 && Math.abs(v.z)<.66);
+    }
+  }
+  at(0);
+  assert.ok(Math.abs(rotor.quaternion.angleTo(new THREE.Quaternion())-Math.PI/3)<1e-6);
+  j.hopping=true;at(0);
+  assert.ok(rotor.quaternion.angleTo(new THREE.Quaternion())<1e-6);
+  const entry=map.offset.y;
+  j.entryPaid=false;j.exitFare=true;at(1);
+  assert.ok(map.offset.y!==entry && map.offset.y!==resting);
+  assert.equal(map.version,version);
+  let disposed=0;
+  for(const target of [map,screen.geometry,screen.material,rotor.geometry]){
+    target.addEventListener('dispose',()=>disposed++);
+  }
+  view.dispose();
+  assert.equal(disposed,4);
 });
