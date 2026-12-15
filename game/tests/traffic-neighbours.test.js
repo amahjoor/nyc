@@ -52,3 +52,36 @@ test('a queue scans fewer cars without missing a faster approach on the same tic
   assert.deepEqual(sizes,[2,5,7,11]);
   for(const r of [20,20.1,32,32.1,52,52.1])check(field,cars,0,r);
 });
+
+test('driver crossing candidates cover walkers and bicycles at both ends of the movement buffer',()=>{
+  const field=new TrafficNeighbours();
+  const cars=[{x:-6,z:3},{x:90,z:80}];
+  let walkers=Array.from({length:45},(_,i)=>({x:i*6-80,z:Math.cos(i*.9)*70,pedal:i%2?0:undefined}));
+  const checkAll=()=>{
+    field.prepare(cars,walkers.slice());
+    for(const [i,c] of cars.entries())for(const range of [12,31.99,32,32.01,53,60]){
+      const here=w=>Math.abs(w.x-c.x)<=range && Math.abs(w.z-c.z)<=range;
+      const candidates=field.crosswalk(i,range)??walkers;
+      assert.deepEqual(candidates.filter(here),walkers.filter(here));
+    }
+  };
+  checkAll();
+  assert.ok(field.crosswalk(0,32).length<field.crosswalk(0,53).length);
+  assert.equal(field.crosswalk(0,54),null);
+  for(let t=0;t<130;t++){
+    for(const c of cars)c.x+=.39;
+    for(const [i,w] of walkers.entries()){
+      w.x-=.26;
+      w.z+=Math.sin(i+t*.015)*.3;
+    }
+    if(t===25)walkers.reverse();
+    if(t===33)walkers.splice(1,8);
+    if(t===45)walkers[1]={x:cars[1].x,z:cars[1].z};
+    if(t===61)cars[0].x=-90;
+    if(t===77)walkers=[];
+    if(t===80)walkers.push({x:cars[0].x+39,z:cars[0].z});
+    checkAll();
+  }
+  field.prepare(cars);
+  assert.equal(field.crosswalk(0,32),null,'standalone actors are read live');
+});

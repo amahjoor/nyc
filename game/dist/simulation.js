@@ -2096,7 +2096,10 @@ export class Simulation {
     this.distanceTravelled += distance(before, this.player);
     this._trafficTimer = (this._trafficTimer || 0) - dt;
     if (!this.onlineReplica && this._trafficTimer <= 0) { this._trafficTimer = .5; this._balanceTraffic(); }
-    const drivers=this.cars.length>=32 ? (this._neighbours??=new TrafficNeighbours()).prepare(this.cars) : null;
+    // In the standalone simulation, cars can move walkers within the
+    // fleet loop. Only buffer walkers advanced by the crowd between ticks.
+    const drivers=this.cars.length>=32 ? (this._neighbours??=new TrafficNeighbours())
+      .prepare(this.cars,this.peopleReact?this._walkers:null) : null;
     for (let i=0;i<this.cars.length;i++) {
       const car=this.cars[i];
       if (car.onlineDriver || this.onlineReplica && !car.controlled) {
@@ -3433,10 +3436,9 @@ export class Simulation {
     const signal = car.errand || car._merge || car._finishingTurn || (preview && Math.abs(preview.angle)>=STRAIGHT_ON?preview:null) || (turn && Math.abs(turn.angle) >= STRAIGHT_ON ? turn : null);
     car.indicator = signal && (this.elapsed-signal.since) % .8 < .4 ? (signal.side ?? Math.sign(signal.angle)) : 0;
     if (car._held > BLOCK_PATIENCE) edge._blockedAt = this.elapsed;
-    for(const walker of this._walkers||[]){
-      if(!trafficAtHeight(car,walker.y))continue;
+    for(const walker of drivers?.crosswalk(index,range)??this._walkers??[]){
       const wait=crossingLimit(car,walker,sin,cos,halfLength,halfWidth,range);
-      if(wait){
+      if(wait && trafficAtHeight(car,walker.y)){
         yieldRoom=Math.min(yieldRoom,wait.room);
         desiredSpeed=Math.min(desiredSpeed,wait.limit);
       }
