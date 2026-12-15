@@ -43,6 +43,18 @@ test('scene records preserve actor outfits, patrol identity, vehicle glazing and
 });
 
 
+test('the final status bit is independent of injury count across redraws',()=>{
+  const figure={x:11,y:0,z:4,heading:0,look:{height:1.76},clip:'idle'};
+  for(const dead of [false,true])for(const wounds of [0,1,2,3]){
+    const row=packActor({...figure,wounds,dead},1,42);
+    assert.ok(validActor(row));
+    const remote=unpackActor(row);
+    assert.equal(remote.dead,dead);
+    assert.equal(remote.wounds,wounds);
+    assert.equal(remote.sceneId,42);
+  }
+});
+
 test('online shots use the current world position and keep the same actor ID across redraws and injury',()=>{
   const sim={cars:[],player:{x:10,y:0,z:4},police:{},streetObjects:new StreetObjects()};
   const crowd=createCrowd(), owner={x:400,y:0,z:0}, look={height:1.76};
@@ -58,7 +70,11 @@ test('online shots use the current world position and keep the same actor ID acr
     city.contact(['shot',id,0,1,'torso'],sim.player);
     const frame=city.capture();
     assert.ok(validScene(frame));
-    assert.equal(unpackActor(frame.actors[0]).dead,true);
-    assert.equal(frame.actors[0][17],id);
+    const local=draw(),remote=unpackActor(frame.actors[0]);
+    assert.equal(local.state,'down');
+    assert.equal(local.wounds,2);
+    assert.equal(remote.wounds,local.wounds);
+    assert.equal(remote.dead,local.dead);
+    assert.equal(remote.sceneId,id);
   }finally{crowd.dispose();}
 });
