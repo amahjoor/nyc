@@ -83,6 +83,8 @@ export function roomProps(room, y, position, color, servingUV=null, service=null
   const put = (shape, size, at, hex, glow = false, pitchCos = 1, pitchSin = 0) => {
     const p = shape.attributes.position, n = shape.attributes.normal;
     const vertexColor = hex === null && shape.attributes.color;
+    const finish=servingUV && service && shape.attributes.foodRelief;
+    if(finish)service.tiles=new Uint8Array(p.count);
     if (!vertexColor) tone.set(hex ?? '#686763');
     for (let i = 0; i < p.count; i += 3) for (const k of order) {
       const py = p.getY(i + k) * size[1], pz = p.getZ(i + k) * size[2];
@@ -97,6 +99,10 @@ export function roomProps(room, y, position, color, servingUV=null, service=null
       if (vertexColor) tone.fromBufferAttribute(vertexColor,i+k);
       position.push(x, y + floor + ly, z); color.push(tone.r * shade, tone.g * shade, tone.b * shade);
       if(servingUV){
+        if(finish){
+          const relief=finish.getX(i+k);
+          service.tiles[position.length/3-1]=relief?16+relief:6;
+        }
         color.push(shape.attributes.color.itemSize===4?shape.attributes.color.getW(i+k):1);
         servingUV.push(shape.attributes.uv.getX(i+k),shape.attributes.uv.getY(i+k));
       }

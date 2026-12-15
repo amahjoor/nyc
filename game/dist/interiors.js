@@ -438,11 +438,12 @@ export function buildRoom(room, y = 0, { streetView = false, furnishings = null 
         g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
         if(!foodMaterial){
           foodMaterial=new THREE.MeshBasicMaterial({map:ingredientMap(),vertexColors:true,transparent:true,fog:false,side:THREE.DoubleSide,forceSinglePass:true});
+          foodMaterial.defines={...foodMaterial.defines,PLATED_MEAL:1};
           if(windowMask)foodMaterial.onBeforeCompile=windowMask;
           lightRoomSurface(foodMaterial,room,y,true);
         }
       }
-      g.setAttribute('surfaceTile',new THREE.BufferAttribute(new Uint8Array(positions.length/3).fill(isRing?5:6),1));
+      g.setAttribute('surfaceTile',new THREE.BufferAttribute(service.tiles||new Uint8Array(positions.length/3).fill(isRing?5:6),1));
       if(product){
         product.geometry.dispose();product.geometry=g;
       }else{

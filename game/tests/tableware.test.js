@@ -112,3 +112,28 @@ test('saucers and garnishes stay behind when lifted and clear even after an inte
     }
   }finally{group.userData.dispose();}
 });
+
+test('rice retains the same per-triangle finish when plated in either window orientation',async()=>{
+  const {servingGeometry}=await import('../dist/serving-models.js');
+  const {portionKey,servingFor}=await import('../dist/food-catalog.js');
+  const item={name:'Pork fried rice'};
+  for(const tx of [1,-1]){
+    const place={id:'takeout',name:'Noodle Garden',kind:'chinese'};
+    const plan=planRoom({place,x:0,z:0,tx,tz:0,nx:0,nz:1,skew:.19,width:7},(x,z)=>z<=0 && z>=-12);
+    const group=buildRoom(plan,0,{streetView:true});
+    try{
+      const seat=plan.seats.find(s=>tableForSeat(plan,s)),table=tableForSeat(plan,seat);
+      const setting=diningPlace(plan,0,table,seat,item);
+      for(const level of [2,4/3,2/3,0]){
+        group.userData.mealRemaining(table,item,level,setting);
+        const dish=group.getObjectByName('Served plate');
+        const relief=servingGeometry(portionKey(servingFor(item.name),level)).attributes.foodRelief.array;
+        const tiles=dish.geometry.attributes.surfaceTile.array;
+        assert.equal(dish.material.defines.PLATED_MEAL,1);
+        assert.equal(tiles.length,relief.length);
+        assert.equal(tiles.includes(20),level>0);
+        for(let i=0;i<tiles.length;i++)assert.equal(tiles[i],relief[i]?16+relief[i]:6);
+      }
+    }finally{group.userData.dispose();}
+  }
+});
