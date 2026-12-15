@@ -247,21 +247,6 @@ export const BUSINESS_FIXTURES = {
     t.plate(w * .32, d / 2 + .003, .08, .12, .39, chrome);
   },
 
-  mailSupplies(t, w, d, h, frame) {
-    t.box(0, -d * .46, w, .04, h, 0, frame);
-    for (const u of [-w / 2 + .025, w / 2 - .025]) t.box(u, 0, .05, d, h, 0, frame);
-    for (let shelf = 0; shelf < 3; shelf++) {
-      const up = .20 + shelf * .43;
-      t.box(0, 0, w, d, .045, up, frame);
-      for (let i = 0; i < 3; i++) {
-        const u = (i - 1) * w * .28, height = .13 + .045 * ((i + shelf) % 3);
-        t.box(u, .015, w * .25, d * .81, height, up + .047, '#ebe7db');
-        t.plate(u, .016 + d * .406, w * .25, .028, up + height, '#bd514a');
-        t.plate(u + .03, .017 + d * .406, w * .10, .022, up + .11, '#466675');
-      }
-    }
-  },
-
   planter(t, w, d, h, ceramic) {
     t.cone(0, 0, w * .41, .42, .035, ceramic);
     const greens = ['#586d4e', '#768363', '#3c5947'];
@@ -271,25 +256,5 @@ export const BUSINESS_FIXTURES = {
       t.post(u * .66, v * .66, .014, top - .36, .36, greens[0]);
       t.ball(u, v, w * .17, .24, d * .11, top, greens[i % 3]);
     }
-  },
-
-  poBoxes(t, w, d, h, frame) {
-    t.box(0, 0, w, d, h, 0, frame);
-    const columns = Math.max(2, Math.round(w / .27)), rows = 6;
-    const step = (w - .1) / columns, rise = (h - .28) / rows;
-    for (let col = 0; col < columns; col++) for (let row = 0; row < rows; row++) {
-      const u = -.5 * (w - .1) + step * (col + .5), up = .16 + row * rise;
-      t.plate(u, d / 2 + .003, step - .012, rise - .014, up, row % 2 ? '#9ba4a3' : '#a4acab');
-      t.plate(u - step * .17, d / 2 + .006, .067, .032, up + rise * .58, '#e8e5d8');
-      t.plate(u + step * .24, d / 2 + .006, .027, .035, up + rise * .32, rubber);
-    }
-  },
-
-  parcelDrop(t, w, d, h, blue) {
-    t.box(0, 0, w, d, h * .85, .035, blue);
-    t.box(0, -.025, w - .025, d - .05, h * .14, h * .85, blue);
-    t.plate(0, d / 2 + .004, w * .8, .22, h * .58, rubber);
-    t.box(0, d / 2 - .02, w * .76, .07, .14, h * .59, steel);
-    t.plate(0, d / 2 + .004, w * .48, .10, h * .35, '#ece9db');
   },
 };

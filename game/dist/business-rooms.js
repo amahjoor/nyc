@@ -1,3 +1,4 @@
+import {mailShop} from './mail-shops.js';
 import {waiting} from './reception.js';
 import { supperClub } from './supper-clubs.js';
 import { luncheonette } from './luncheonettes.js';
@@ -160,30 +161,5 @@ function gym(r, prop) {
   }
 }
 
-function postoffice(r, prop) {
-  r.floor = '#aaa9a2'; r.wall = '#dddcd3';
-  r.finish = { floor: 'tile', feature: '#263e54', ink: '#f4f0e4', accent: '#c86055', title: placeName(r.place), line: 'RETAIL SERVICES', zones: ['PACKING TABLE', 'PO BOXES'] };
-  const a = -r.half + 1.15, b = r.depth - 1.46;
-  r.add(a, b, 1.98, .78, 1.03, '#687d87');
-  r.staff(a, b + .76, 0, -1);
-  // Postal scale, weighing pan and two taped cartons at the service window.
-  r.add(a - .56, b, .42, .35, .08, '#505b60', 1.04, false);
-  r.add(a - .56, b, .39, .33, .022, '#c5c9c8', 1.12, false);
-  for (let i = 0; i < 2; i++) {
-    const boxA = a + .58, up = 1.04 + i * .20;
-    r.add(boxA, b, .42 - i * .06, .32, .20, '#b38f63', up, false);
-    r.add(boxA, b, .064, .321, .008, '#e0c295', up + .20, false);
-  }
-  prop('parcelDrop', r.half - .64, 1.02, .9, .76, 1.32, '#355575');
-  for (let depth = 2.45; depth < Math.min(6.4, r.depth - .65); depth += 1.38)
-    prop('poBoxes', r.half - .19, depth, .33, 1.34, 1.66, '#53616a', { face: [-1, 0], y: .35 });
-  if (b > 3.9) {
-    r.add(-r.half + .53, 2.15, .76, 1.65, .95, '#9b8b75', 0, true, 'table');
-    prop('mailSupplies', r.half - 1.04, r.depth - .34, 1.58, .55, 1.63, '#71818a');
-    r.add(a, b + .30, 1.93, .08, .14, '#536772', 2.05, false);
-    for (const side of [-1, 1]) r.add(a + side * .92, b + .30, .06, .07, 1.06, '#71818a', 1.01, false);
-  }
-}
-
-export const BUSINESS_ROOMS={bank,waiting,gym,postoffice,coffee,shoes,clothes:apparel,
+export const BUSINESS_ROOMS={bank,waiting,gym,postoffice:mailShop,coffee,shoes,clothes:apparel,
   diner:luncheonette,fine:supperClub};

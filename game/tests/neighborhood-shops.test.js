@@ -12,7 +12,7 @@ function shop(kind,x,width=7,depth=12,skew=0,side=1,glass=0){
   return planRoom({place,x:0,z:0,tx:side,tz:0,nx:0,nz:1,skew,width,returns},(_,z)=>z>=-depth);
 }
 
-const trades=['bikes','cosmetics'];
+const trades=['bikes','cosmetics','postoffice','copyshop'];
 
 for(const kind of trades)test(kind+' shops keep an accessible register and clear staff routes across narrow, angled and corner rooms',()=>{
   const arrangements=new Set();
@@ -106,4 +106,37 @@ test('nearby SoHo beauty counters have their own palettes and fixture arrangemen
   }
   assert.equal(designs.size,3);
   assert.ok(desks.size>1);
+});
+
+test('postal clerks keep their scale clear of the register, with space for outgoing parcels',()=>{
+  for(const x of [1,3,5,8]){
+    const r=shop('postoffice',x);
+    const scale=r.things.find(t=>t.shape==='parcelScale');
+    assert.equal(scale.y,r.register.up);
+    assert.ok(Math.hypot(scale.a-r.register.a,scale.b-r.register.b)>.495);
+    for(const shape of ['poBoxes','parcelDrop','parcelSort','mailDesk'])assert.ok(r.things.some(t=>t.shape===shape),shape);
+    meshBudget(r,16100);
+  }
+});
+
+test('a print studio and shipping store on the same lot keep different priorities',()=>{
+  for(const [name,style] of [['The UPS Store','parcels'],['FedEx Office','express'],['Canal Copy','studio']]){
+    const r=planRoom({width:7,x:0,z:0,tx:-1,tz:0,nx:0,nz:1,place:{kind:'copyshop',name,x:0,z:0}});
+    assert.equal(r.finish.mail,style);
+    for(const shape of ['mailDesk','copier','mailSupplies',style==='parcels'?'labelKiosk':'plotter'])assert.ok(r.things.some(t=>t.shape===shape),name+' '+shape);
+    assert.equal(r.things.some(t=>t.shape==='plotter'),style!=='parcels');
+    assert.equal(r.register.da!==0,style==='express');
+    meshBudget(r,15400);
+  }
+});
+
+test('shallow branches keep the first machine beside the desk, even at a corner',()=>{
+  for(const [w,d] of [[4,4],[7,4.6],[9,5]])for(const [kind,shape] of [['copyshop','copier'],['postoffice','parcelDrop']]){
+    for(const x of [1,2,5,8]){
+      const r=shop(kind,x,w,d,-.27,-1,-1);
+      assert.ok(r.things.some(t=>t.shape===shape));
+      assert.ok(counterPath(r));
+      if(w===7 && kind==='copyshop')assert.ok(r.things.filter(t=>t.solid).length>=4);
+    }
+  }
 });

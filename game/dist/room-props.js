@@ -475,7 +475,7 @@ export function inspectionMesh(item) {
 }
 
 // Indexed displays draw through shopDetails before the remaining props.
-export const PROP_SHAPES = [...Object.keys(PROPS),'bike','wheelRack'];
+export const PROP_SHAPES = [...Object.keys(PROPS),'bike','wheelRack','poBoxes','parcelDrop','mailSupplies','copier'];
 
 // ---------------------------------------------------------------------------
 // Laying them out. `r` is the room being made (interiors.js planRoom).

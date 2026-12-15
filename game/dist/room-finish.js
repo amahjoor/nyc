@@ -79,6 +79,12 @@ function paintFloor(ctx, room, right, random) {
     ctx.fillStyle = '#525455';
     for (let b = .15; b < .96; b += .075) ctx.fillRect(width / 2 - .66, b, 1.32, .022);
   }
+  if (finish.mail==='hall') {
+    for(const [inset,tint,weight] of [[.56,'#776048',.104],[.681,'#aa835a',.035]]){
+      ctx.strokeStyle=tint;ctx.lineWidth=weight;
+      ctx.strokeRect(inset,inset,width-inset*2,depth-inset*2);
+    }
+  }
   if (room.style === 'bank') {
     ctx.strokeStyle = '#85765c'; ctx.lineWidth = .055;
     ctx.strokeRect(.37, .38, width - .74, depth - .76);

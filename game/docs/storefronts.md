@@ -4,7 +4,7 @@ Run `node scripts/storefront-survey.mjs` from `game/` to refresh this table or a
 
 The game loads 87,140 place records across 105 trades. 81,937 in 96 trades can request an interior from 51 base styles. The game still needs enough wall and floor space at the door. These counts include public buildings and multiple records in one building. They do not describe every business currently open in New York.
 
-For each eligible trade the survey plans up to 32 real addresses at even intervals in the source files. Each sits in the same 7 × 12 m rectangular shell. 83 trades produced multiple arrangements. 13 produced one.
+For each eligible trade the survey plans up to 32 real addresses at even intervals in the source files. Each sits in the same 7 × 12 m rectangular shell. 85 trades produced multiple arrangements. 11 produced one.
 
 - **Source** counts records as imported. **Game** ranks them after the game resolves trades from business names.
 - **Plans** counts arrangements of solid fixtures, including seating direction and size. Positions and dimensions are rounded to 25 cm. Identical objects can trade places without affecting the count.
@@ -78,7 +78,7 @@ For each eligible trade the survey plans up to 32 real addresses at even interva
 | 63 | shoes | 253 | 253 | shoes | 32 | 12 | 32 |
 | 64 | massage | 244 | 244 | waiting | 32 | 17 | 21 |
 | 65 | bagels | 243 | 244 | bakery | 32 | 7 | 5 |
-| 66 | postoffice | 240 | 240 | postoffice | 32 | 1 | 1 |
+| 66 | postoffice | 240 | 240 | postoffice | 32 | 7 | 4 |
 | 67 | european | 237 | 238 | diner | 32 | 12 | 9 |
 | 68 | fishmarket | 235 | 235 | fishmarket | 32 | 15 | 4 |
 | 69 | seafood | 233 | 233 | fine | 32 | 27 | 9 |
@@ -92,7 +92,7 @@ For each eligible trade the survey plans up to 32 real addresses at even interva
 | 77 | carwash | 177 | 177 | – | – | – | – |
 | 78 | bikes | 173 | 163 | bikes | 32 | 6 | 14 |
 | 79 | department | 173 | 173 | clothes | 32 | 8 | 32 |
-| 80 | copyshop | 161 | 161 | copyshop | 32 | 1 | 1 |
+| 80 | copyshop | 161 | 161 | copyshop | 32 | 7 | 3 |
 | 81 | books | 160 | 160 | books | 32 | 11 | 6 |
 | 82 | pets | 160 | 160 | pets | 32 | 1 | 8 |
 | 83 | cosmetics | 158 | 158 | cosmetics | 32 | 19 | 10 |

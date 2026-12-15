@@ -1,6 +1,6 @@
 import {nightlife} from './nightlife.js';
 import {garageRoom} from './garages.js';
-import { placeName } from './places.js';
+import {mailShop} from './mail-shops.js';
 
 export const NEIGHBORHOOD_FIXTURES = {
   toolChest(t, w, d, h, enamel) {
@@ -26,17 +26,6 @@ export const NEIGHBORHOOD_FIXTURES = {
           .12 + radius + radius * .44 * Math.sin(angle), '#42494c');
       }
     }
-  },
-  copier(t, w, d, h, color) {
-    t.box(0, 0, w * .94, d * .94, .10, .04, '#424a4c');
-    t.box(0, 0, w, d, h * .51, .14, color);
-    for (let i = 0; i < 3; i++) t.plate(0, d / 2 + .003, w * .84, .024, .24 + .15 * i, '#58656a');
-    t.box(-w * .33, 0, w * .34, d, h * .24, h * .62, color);
-    t.box(0, -d * .31, w, d * .38, h * .24, h * .62, '#444e52');
-    t.box(w * .17, d * .08, w * .45, d * .57, .021, h * .62, '#f5f0de');
-    t.box(0, 0, w, d, h * .09, h * .84, '#505d63');
-    t.box(0, -d * .07, w * .94, d * .79, h * .07, h * .93, color);
-    t.plate(w * .27, d / 2 + .005, w * .22, .066, h * .85, '#8ed2ce', true);
   },
   sewingMachine(t, w, d, h, enamel) {
     t.box(0, 0, w, d, .06, 0, enamel);
@@ -91,18 +80,4 @@ export const NEIGHBORHOOD_FIXTURES = {
   },
 };
 
-function serviceShop(r, prop) {
-  const desk = r.half - .94, counter = r.depth - 1.40;
-  r.floor = '#b6b4a8'; r.wall = '#e1dfd5';
-  r.finish = { floor: 'tile', feature: '#245967', accent: '#c79351',
-    ink: '#fff2da', title: placeName(r.place), line: 'PRINT & SHIP', zones: [] };
-  prop('serviceDesk', desk, counter, 1.54, .69, .97, '#697673', { trim: '#98a5a1', top: '#c5c7bc' });
-  prop('register', desk, counter, .40, .34, .38, '#465052', { y: .97, solid: false, face: [0, 1] });
-  r.staff(desk, counter + .76, 0, -1);
-  for (let b = 1.04; b < r.depth - .62; b += 1.7)
-    prop('copier', -r.half + .55, b, .82, .86, 1.17, '#d7d9d4', { face: [1, 0] });
-  if (counter > 4) prop('writingDesk', r.half - .45, 1.9, .67, 1.40, .86, '#927b63', { face: [-1, 0] });
-  prop('mailSupplies', -r.half + .94, r.depth - .32, 1.57, .53, 1.66, '#71818a');
-}
-
-export const NEIGHBORHOOD_ROOMS = { workshop: garageRoom, copyshop: serviceShop, bar: nightlife, club: nightlife };
+export const NEIGHBORHOOD_ROOMS = { workshop: garageRoom, copyshop: mailShop, bar: nightlife, club: nightlife };

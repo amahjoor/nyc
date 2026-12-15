@@ -1,3 +1,4 @@
+import {mailFixture,postalHall} from './mail-display.js';
 import {beautyFixture} from './beauty-display.js';
 import {cycleFixture} from './cycle-display.js';
 import {shelfEdition} from './gift-mount.js';
@@ -304,7 +305,8 @@ export function shopDetails(room,y) {
   const fitted=new Set(room.shopScenes?.flatMap(p=>p.fixtures||[]));
   const cafe=room.finish?.cafe;
   const newBar=cafe && cafe!=='roast';
-  if(room.finish?.quick)grillDetails(model,room);
+  if(room.finish?.mail==='hall')postalHall(model,room);
+  else if(room.finish?.quick)grillDetails(model,room);
   else if(room.finish?.supper)supperDetails(model,room);
   else if(room.finish?.bakery)pastryLights(model,room);
   else if(room.finish?.care)garmentDetails(model,room);
@@ -346,6 +348,7 @@ export function shopDetails(room,y) {
     // original plan remains the source of truth for interactions.
     draw(t) {
       if(fitted.has(t))return false;
+      if(room.finish?.mail && mailFixture(model,t,room))return true;
       if(room.finish?.beauty && beautyFixture(model,t,room,crystal))return true;
       if(room.finish?.cycle && cycleFixture(model,t))return true;
       if(room.finish?.gift && giftFixture(model,t,room,crystal,turns,tickets,editions))return true;
