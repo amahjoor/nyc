@@ -3,6 +3,11 @@ import assert from 'node:assert/strict';
 import {Matrix4} from '../dist/vendor/three.module.min.js';
 import {fitStreetPhone} from '../dist/street-phone.js';
 import {messages} from '../dist/handset-text.js';
+import {qmul,qinv} from '../dist/body.js';
+import {limbFit} from '../dist/limb-fit.js';
+import {seatSupport,previewSeats} from '../dist/seating.js';
+import {seatedRest} from '../dist/seated-rest.js';
+import {seatedCheck} from '../dist/seated-phone.js';
 import {handProbe} from './hand-probe.js';
 
 const glass=.00756;
@@ -54,5 +59,42 @@ test('seated guests press each key with the index pad while the curled fingers c
       assert.ok(Math.abs(u*352-point[0])<.001 && Math.abs((1-v)*740-point[1])<.001);
       assert.ok(closest<.0025,id+' missed '+point+' by '+closest);
     }
+  }
+});
+
+test('a café guest draws the tapping hand back before raising it past the table edge',()=>{
+  // Near edge, underside and top in metres relative to the cushion,
+  // from café two-tops, breakfast booths and high shared tables.
+  for(const [clip,id,scale,edge,under,top] of [
+    ['seatChair',14,1,.312,.225,.286],
+    ['seatChair',23064,1.09,.312,.225,.286],
+    ['seatBooth',23064,1.09,.347,.229,.29],
+    ['seatStool',7019,.91,.309,.214,.275],
+  ]){
+    const seat=previewSeats[clip],support=seatSupport(seat,scale,true);
+    const probe=handProbe(clip,support)(id),matrix=new Matrix4().makeScale(scale,scale,scale);
+    const visit={recess:{start:0,end:7},phoneBreak:{start:0,end:7,duration:7,hash:3<<9},view:{}};
+    const look={height:1.72*scale,member:id},actor={look,seat,visit};
+    let last,crossed=false;
+    for(let i=1;i<210;i++){
+      const t=visit.view.lastServiceTime=i/30;
+      const cue=seatedCheck(actor,look,t);
+      support.rest=seatedRest(actor,t,3,cue);
+      let gap=1;
+      probe(t,matrix,(rig,pose)=>{
+        fitStreetPhone(rig,pose,cue,scale);
+        const joint=rig.index.get('hand_r'),q=pose.q[joint];
+        const angle=2*Math.acos(Math.min(1,Math.abs(qmul(qinv(rig.bones[joint].q),q)[3])));
+        assert.ok(angle<1.5,[clip,t,'wrist angle',angle].join(' '));
+        const wrist=limbFit(rig,pose).frame(joint).p;
+        if(last)assert.ok(wrist.distanceTo(last)*scale<.119,[clip,t,'wrist speed'].join(' '));
+        last=wrist;
+      },(name,{y,z})=>{
+        if(y>=under && y<=top)gap=Math.min(gap,edge-z);
+        if(z>edge && y>top && name.endsWith('_r'))crossed=true;
+      });
+      assert.ok(gap>0,[clip,t,'hand in table',gap].join(' '));
+    }
+    assert.ok(crossed);
   }
 });

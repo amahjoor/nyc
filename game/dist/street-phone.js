@@ -12,6 +12,7 @@ import {handsetGrip} from './hand-poses.js';
 const X=[1,0,0],Y=[0,1,0],Z=[0,0,1];
 const ease=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
 const hold=wrist([0,0,-1],[-1,0,0]);
+const withdrawing=wrist([.31,.84,-.38],[.658,-.33,.698]);
 const point=wrist([-.051,.871,-.42],[.643,.339,.869]);
 const flip=qaxis(Y,Math.PI);
 
@@ -104,6 +105,9 @@ export function fitStreetPhone(rig,pose,cue,scale=1){
     :new Vector3(.042+.029*seed-.02*film,-.137+.05*seed+.011*breath+(.2-.04*seed)*film,.361+.012*sway+.05*film);
   const low=seated?new Vector3(.21+rig.spread,Math.max(-.32,.148-shoulders.y/s),Math.min(.14,.064-shoulders.z/s))
     :new Vector3(.234+rig.spread,-.537+.018*seed,.044+.53*hang.z/s);
+  // Shorter guests at the same counter need to hold the handset a
+  // little higher to keep the heel of the palm clear of the rim.
+  if(seated)high.y=Math.max(high.y,(.432/scale-shoulders.y)/s);
   const goal=shoulders.clone().addScaledVector(low.lerp(high,lift),s);
   const arc=Math.sin(Math.PI*lift);
   // Clear the table edge before reaching forward. When seated the
@@ -120,6 +124,7 @@ export function fitStreetPhone(rig,pose,cue,scale=1){
   const grip=handsetGrip(rig,scale);
   const pole=seated?new Vector3(1.73,-1,-1.14):new Vector3(.648,-1,-.665);
   const left=reachHand(rig,pose,chain,'l','phone',qmul(q,hold),goal,{...grip,amount:pocket,pole});
+  if(seated && typing<1)restOnLap(rig,pose,'l',pocket*(1-ease((typing-.41)/.48)),chain);
   if(!left)return null;
   const position=left.actual;
   const head=frame('Head'),headBind=rig.bind[rig.index.get('Head')];
@@ -139,10 +144,19 @@ export function fitStreetPhone(rig,pose,cue,scale=1){
   const finger=qmul(q,point);
   // Roll along the pointing finger to keep the three bent fingers off
   // the bottom of the display, even when reaching for the far left key.
-  const press=seated?qmul(qaxis(X,-.572),qmul(qaxis(Z,.271),qmul(finger,qaxis(Y,-1.15)))):finger;
-  if(seated && typing<1)restOnLap(rig,pose,'l',lift,chain);
+  let press=seated?qmul(qaxis(X,-.572),qmul(qaxis(Z,.271),qmul(finger,qaxis(Y,-1.15)))):finger;
+  let fingerReach=typing;
+  if(seated && typing>0 && typing<1){
+    // Curl the pointing hand back toward the belt first, then raise it
+    // on the near side of the table. Retrace the arc after the last tap.
+    const up=ease((typing-.10)/.62),across=ease((typing-.405)/.595);
+    const port=new Vector3(-.103/scale,(.138+.248*up)/scale,.202/scale);
+    target.lerp(port,1-across);
+    press=qslerp(withdrawing,press,ease((typing-.05)/.89));
+    fingerReach=ease(typing/.39);
+  }
   const right=reachHand(rig,pose,chain,'r','point',press,target,
-    {amount:typing,pole:seated?new Vector3(-1,-1,-1):new Vector3(-.708,-1,-.575)});
+    {amount:fingerReach,pole:seated?new Vector3(-1,-1,-1):new Vector3(-.708,-1,-.575)});
   const screen=[.5-touch.x/.0674,.5+touch.y/.144,contact-ease((.84-lift)/.53),touch.panel??touch.travel*typing];
   return {position,rotation:new Quaternion().fromArray(qmul(q,flip)),screen,right,left};
 }
