@@ -7,8 +7,8 @@ import {turn} from './standing-reach.js';
 import {KEY_SURFACE,TRAVEL,keyPressure} from './cafe-draft.js';
 
 const X=[1,0,0],Y=[0,1,0];
-const home=[0,.024,.029,.053,.075,.097];
-const away=[0,-.006,.04,.047,.044,.034];
+const home=[0,.027,.029,.053,.075,.097];
+const away=[0,-.016,.04,.047,.044,.034];
 const cache=new WeakMap();
 const padA={finger:2,x:-.033,z:-.079,pad:true};
 const padB={finger:2,x:-.019,z:-.038,pad:true};
@@ -37,7 +37,7 @@ function fitKeys(rig,side,key,scale){
     const padInset=i===2?.00115:i===3?.00172+.00069*row:i===4?.00072+.00071*row:i===5?.0003:0;
     const y=(pad?.0126:KEY_SURFACE)+finger.radius-padInset*size;
     const here=new Vector3(x,y,z);
-    digits.push({finger,play,here});
+    digits.push({finger,play,here,thumb:i===1});
     if(play){
       const v=here.clone().sub(wrist).sub(finger.root);
       const length=v.length(),extra=length-finger.reach*.928;
@@ -45,9 +45,11 @@ function fitKeys(rig,side,key,scale){
     }
   }
   const up=[],down=[];
-  for(const {finger,play,here} of digits){
+  for(const {finger,play,here,thumb} of digits){
     const offset=here.clone().sub(wrist).sub(finger.root);
-    const bend=height=>keyBend(rig,finger,q,offset.clone().add(new Vector3(0,height,0)));
+    // Oppose the thumb across the palm, clear of the index knuckle.
+    const bend=height=>keyBend(rig,finger,q,offset.clone().add(new Vector3(0,height,0)),
+      thumb?new Vector3(-sign,.078,-.1):undefined);
     const high=bend(play && pad?0:play?.009:.014);
     const low=play && !pad?bend(-TRAVEL):high;
     for(let j=0;j<3;j++){

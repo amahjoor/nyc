@@ -7,14 +7,14 @@ const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 // A curved finger forms three links with two similar interphalangeal
 // bends. Solve the bend from the length of the chord, then rotate that
 // arc into the plane through the knuckle and the moving key.
-export function keyBend(rig,digit,orientation,target){
+export function keyBend(rig,digit,orientation,target,up=new Vector3(0,1,0)){
   const {joints,lengths}=digit,[a,b,c]=lengths;
   const d=target.length(),ac=4*a*c,ab=2*b*(a+c);
   const disc=ab*ab-4*ac*((a-c)**2+b*b-d*d);
   const angle=Math.acos(clamp((Math.sqrt(Math.max(0,disc))-ab)/(2*ac),.37,1));
   const start=Math.atan2((c-a)*Math.sin(angle),b+(a+c)*Math.cos(angle));
-  const line=target.normalize(),up=new Vector3(0,1,0);
-  up.addScaledVector(line,-line.y).normalize();
+  const line=target.normalize();
+  up.addScaledVector(line,-up.dot(line)).normalize();
   const poses=[];
   let rest=orientation,parent=orientation;
   for(let j=0;j<3;j++){
