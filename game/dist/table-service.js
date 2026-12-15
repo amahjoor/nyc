@@ -51,6 +51,15 @@ export function tableMenu(place) {
   }
   return rows;
 }
+
+// A setting has room for one glass and one plate. A half-finished
+// serving stays there even if the guest calls for another course.
+function nextRound(o){
+  const occupied=new Set(o.items.filter(d=>d.state==='table'||d.state==='eating').map(d=>d.drink));
+  if(occupied.size===2)return [];
+  return tableMenu(o.room.place).filter(d=>!occupied.has(d.drink));
+}
+
 /** Whether this room waits on its tables right now. */
 export function waitsTables(view) {
   const room=view?.plan;
@@ -140,8 +149,8 @@ export function callServer(sim,view,{sale,automatic=false}={}) {
   }
   function* bring(server,d) {
     const name=staffName(view,server), what=lower(d.food.name);
-    // A plate being cleared from an earlier course goes first.
-    while(view.cleanups.some(job=>job.table===table) || (bag.eating && !d.drink))yield pause(server,name+' has your '+what,.3,null,'idle');
+    // The guest may still have a glass in hand when their meal arrives.
+    while(bag.eating && !d.drink)yield pause(server,name+' has your '+what,.3,null,'idle');
     const edge=servingEdge(shopAisle(view),room,floorAt(view,server),table,playerAt());
     yield walking(server,edge||tableEdge(server),name+' is bringing your '+what);
     const phase=name+' sets down your '+what;
@@ -245,6 +254,12 @@ export function callServer(sim,view,{sale,automatic=false}={}) {
       const want=o.wish;o.wish=null;
       if(want==='check')break;
       o.stage='hailed';
+      // Let a solo bartender bus this setting before booking them for the
+      // next round. Otherwise the server can end up waiting on themself.
+      while(view.cleanups.some(job=>job.table===table && !job.cleared)){
+        o.phase='Clearing your place';
+        yield idle();
+      }
       server=yield* come('Your server is on the way');
       if(!server)return;
       say(server,'What else can I get you?',5);
@@ -411,7 +426,7 @@ function sendOrder(o,items) {
 const staffTitle=(o,who)=>who+(o.table.bar?' · bartender':' · your server');
 function orderMenu(ctx,o,{drinksOnly=false,chosen=null}={}) {
   const place=o.room.place, voice=voiceOf(o.room), who=staffName(o.view,o.talk.server);
-  const menu=tableMenu(place), foods=menu.filter(d=>!d.drink), drinks=menu.filter(d=>d.drink);
+  const menu=nextRound(o), foods=menu.filter(d=>!d.drink), drinks=menu.filter(d=>d.drink);
   const send=items=>sendOrder(o,items);
   const options=foodPreviewOptions(ctx.$);
   const row=(d,run)=>({item:d.item,name:d.item.name,note:money(d.price),run});
@@ -423,12 +438,16 @@ function orderMenu(ctx,o,{drinksOnly=false,chosen=null}={}) {
     listing(ctx,o,staffTitle(o,who),chosen?voice.drink:'What are you drinking?',rows,{kind:'greeting',options});
     return;
   }
+  if(!foods.length && o.items.length){
+    listing(ctx,o,place.name+' · drinks','',drinks.map(d=>row(d,()=>send([d]))),{kind:'greeting',options});
+    return;
+  }
   const rows=foods.map(d=>row(d,()=>orderMenu(ctx,o,{chosen:d})));
   if(drinks.length)rows.push({name:foods.length?'Just something to drink':'See the drinks',run:()=>orderMenu(ctx,o,{drinksOnly:true})});
   listing(ctx,o,place.name+' · menu','',rows,{kind:'greeting',options});
 }
 function greeting(ctx,o) {
-  const place=o.room.place, voice=voiceOf(o.room), who=staffName(o.view,o.talk.server), menu=tableMenu(place);
+  const place=o.room.place, voice=voiceOf(o.room), who=staffName(o.view,o.talk.server), menu=nextRound(o);
   const meals=menu.filter(d=>!d.drink && d.item.effect==='meal'), pool=meals.length?meals:menu;
   let h=7;for(const c of String(place.id??place.name))h=Math.imul(h^c.charCodeAt(0),16777619);
   const pick=pool[(h>>>0)%pool.length];
@@ -439,6 +458,9 @@ function greeting(ctx,o) {
       {name:'Let me see the menu',run:()=>orderMenu(ctx,o)}],{kind:'greeting'})},
     {name:'I need a few minutes',run:()=>{o.reply={later:true};}},
   ];
+  const last=o.items.findLast(d=>d.drink && d.state==='eaten');
+  const refill=last && menu.find(d=>d.drink && d.food.id===last.food.id);
+  if(refill)rows.splice(1,0,{name:'Another '+lower(refill.item.name),note:money(refill.price),run:()=>sendOrder(o,[refill])});
   listing(ctx,o,staffTitle(o,who),o.said||voice.hello(o.room.name),rows,{kind:'greeting'});
 }
 function check(ctx,o) {
@@ -464,7 +486,7 @@ function atTable(ctx,o) {
     if(remaining>1)rows.push({name:(d.drink?'Drink the ':'Eat the ')+name,note:'Finish the serving',run:()=>o.consume(d)});
   }
   if(o.stage==='dining' && here){
-    rows.push({name:'Order something else',run:()=>o.ask('more')});
+    if(nextRound(o).length)rows.push({name:'Order something else',run:()=>o.ask('more')});
     if(o.due())rows.push({name:'Ask for the check',note:money(o.due()),run:()=>o.ask('check')});
   }
   if(o.stage==='seated' && here)rows.push({name:'Call your server',run:()=>o.ask('hail')});

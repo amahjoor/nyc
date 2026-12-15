@@ -441,3 +441,69 @@ test('leaving halfway through a pour releases the server, glass and claim withou
     }finally{view.group.userData.dispose();}
   }
 });
+
+test('a second round uses a free place without replacing a half-finished serving',()=>{
+  const {view,ui,ctx,bag,sitAt,seats,tick,sim}=store('italian');
+  try{
+    sitAt(seats()[0]);
+    assert.ok(tick(35,()=>ui.open));
+    const order=bag.order;
+    ui.pick('I am ready');ui.pick('Just something');ui.pick('Glass of red');
+    assert.ok(tick(130,()=>order.stage==='dining'),order.phase);
+    const [glass]=order.items;
+    openTableService(ctx);ui.pick('Take a sip');
+    assert.ok(tick(6,()=>!bag.eating));
+    const left=glass.remaining;
+    openTableService(ctx);ui.pick('Order something else');
+    assert.ok(tick(60,()=>ui.open));
+    ui.pick('I am ready');
+    assert.ok(ui.last.rows.every(r=>r.item),'no second glass while the first is in use');
+    ui.pick('Spaghetti pomodoro');
+    assert.equal(ui.open,false);
+    assert.ok(tick(180,()=>order.stage==='dining'),order.phase);
+    const [,plate]=order.items;
+    assert.equal(glass.state,'table');
+    assert.equal(glass.remaining,left);
+    assert.equal(order.due(),glass.price+plate.price);
+    openTableService(ctx);
+    assert.ok(!ui.last.rows.some(r=>r.name.startsWith('Order something')));
+    ui.pick('Drink the ');
+    assert.ok(tick(9,()=>!bag.eating));
+    openTableService(ctx);ui.pick('Order something else');
+    assert.ok(tick(80,()=>ui.open),order.phase);
+    ui.pick('I am ready');
+    assert.ok(!ui.last.rows.some(r=>r.item?.name===plate.item.name));
+    ui.pick('Glass of red');
+    assert.ok(tick(120,()=>order.stage==='dining'),order.phase);
+    const refill=order.items[2];
+    assert.equal(refill.spot.stem,glass.spot.stem);
+    assert.equal(plate.state,'table');
+    assert.equal(glass.state,'eaten');
+    assert.equal(refill.state,'table');
+    assert.equal(order.due(),2*glass.price+plate.price);
+    assert.equal(sim.cash,500);
+  }finally{view.group.userData.dispose();}
+});
+
+test('one bartender clears the empty before taking another round on the same tab',()=>{
+  const {view,room,ui,ctx,bag,sitAt,tick}=store('bar',7,13);
+  try{
+    sitAt(room.seats.find(s=>s.counterPlace));
+    assert.ok(tick(45,()=>ui.open));
+    const order=bag.order;
+    for(const a of view.actors)if(a!==order.server)a.gone=true;
+    ui.pick('I am ready');ui.pick('Just something');ui.pick('Beer');
+    assert.ok(tick(120,()=>order.stage==='dining'),order.phase);
+    openTableService(ctx);ui.pick('Drink the ');
+    assert.ok(tick(12,()=>!bag.eating));
+    assert.ok(view.cleanups.length);
+    openTableService(ctx);ui.pick('Order something else');
+    assert.ok(tick(90,()=>ui.open),order.phase);
+    assert.ok(!view.cleanups.some(j=>!j.cleared));
+    ui.pick('Another beer');
+    assert.ok(tick(90,()=>order.stage==='dining'),order.phase);
+    assert.deepEqual(order.items.map(d=>d.item.name),['Beer','Beer']);
+    assert.deepEqual(order.items.map(d=>d.state),['eaten','table']);
+    assert.equal(order.due(),2*order.items[0].price);
+  }finally{view.group.userData.dispose();}
+});
