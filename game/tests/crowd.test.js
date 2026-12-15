@@ -516,6 +516,8 @@ test('the player and shop staff are drawn after the crowd, with their own stride
   assert.ok(crowd.count>0,'street pedestrians continue to simulate above the train');
   assert.equal(mesh.count,1);
   mesh.getMatrixAt(0,matrix);assert.equal(at.setFromMatrixPosition(matrix).y,-8);
+  assert.deepEqual(mesh.instanceMatrix.updateRanges,[{start:0,count:16}]);
+  assert.deepEqual(gait.updateRanges,[{start:0,count:4}]);
   crowd.setExtras(null); crowd.update(.016, context);
   assert.equal(mesh.count, crowd.count);
   crowd.dispose();

@@ -29,6 +29,7 @@ import {coffeeVessel,drinkRhythm,fitDrink,tableSip,fitTableSip,fitGlassDelivery,
 // Instanced textured people. Each cast member owns a fitted skeleton, a pose
 // sheet and two meshes over the same atlas. Only the outfit and pose vary per instance.
 import * as THREE from './vendor/three.module.min.js';
+import { uploadInstances } from './street-instances.js';
 import { streetShadows, actorBounds } from './street-shadows.js';
 import { ATLAS, sheetRows, streetBones, writeSkinRow, posePages } from './human-crowd.js';
 import { fitPrepHands } from './prep-motion.js';
@@ -1017,14 +1018,8 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
         to.mesh.visible=to.mesh.count>0;
         if(to.mesh.visible)actorBounds(to.mesh);
         // Only the people drawn are sent: a batch has room for hundreds and usually holds a handful.
-        if(to.mesh.count){
-          const {instances,mesh}=to;
-          instances.clearUpdateRanges();instances.addUpdateRange(0,mesh.count*instances.stride);
-          instances.needsUpdate=true;
-          const matrix=mesh.instanceMatrix;
-          matrix.clearUpdateRanges();matrix.addUpdateRange(0,mesh.count*matrix.itemSize);
-          matrix.needsUpdate=true;
-        }
+        uploadInstances(to.instances,to.mesh.count);
+        uploadInstances(to.mesh.instanceMatrix,to.mesh.count);
       }},
     dispose(){
       disposed=true;poses.dispose();falls.dispose();queue.clear();props.dispose();umbrellas?.dispose();bags.dispose();

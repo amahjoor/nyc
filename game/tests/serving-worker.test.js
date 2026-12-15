@@ -4,6 +4,21 @@ import { Matrix4, Vector3 } from '../dist/vendor/three.module.min.js';
 import { carriedItems } from '../dist/carried-items.js';
 import { makeServing, servingGeometry, servingLine, dishRadius } from '../dist/serving-models.js';
 
+test('held props upload just the active prefix as people arrive and leave',t=>{
+  const props=carriedItems(400);
+  t.after(()=>props.dispose());
+  for(const count of [3,1,2,0]){
+    props.begin();
+    for(let i=0;i<count;i++)props.add('cup',new Vector3(i,0,0),0,null,0xaaaaaa);
+    const cup=props.group.getObjectByName('cup');
+    assert.equal(cup.visible,count>0);
+    assert.equal(cup.count,count);
+    if(!count)continue;
+    assert.deepEqual(cup.instanceMatrix.updateRanges,[{start:0,count:16*count}]);
+    assert.deepEqual(cup.instanceColor.updateRanges,[{start:0,count:3*count}]);
+  }
+});
+
 test('only visible orders cook and the crowd keeps its grip through the serving swap',async t=>{
   const old=globalThis.self,waiting=[];
   let reply;

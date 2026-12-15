@@ -10,6 +10,7 @@ import {bindReaders} from './reading-props.js';
 import {coffeeVessel} from './drink-motion.js';
 // Prop origins are the cup's centre and the tray's underside, in metres.
 import * as THREE from './vendor/three.module.min.js';
+import { uploadInstances } from './street-instances.js';
 
 import { pizzaPieces } from './slice-props.js';
 import { dinnerFork } from './flatware.js';
@@ -206,12 +207,16 @@ export function carriedItems(capacity,foodOnly=false,centreDrinks=false,ready=nu
         if (!mesh.count) { active.push(mesh); mesh.visible=true; }
         if(page && mesh.userData.page){
           mesh.userData.page.setXYZW(mesh.count,...page);
-          mesh.userData.page.needsUpdate=true;
+          uploadInstances(mesh.userData.page,mesh.count+1);
         }
         const item=groceries[portionBase(kind)];
         const held=item && groceryGrip(item)?handMatrix.copy(matrix).multiply(offset):matrix;
-        if(color!==null){mesh.setColorAt(mesh.count,tint.setHex(color));mesh.instanceColor.needsUpdate=true;}
-        mesh.setMatrixAt(mesh.count++,held); mesh.instanceMatrix.needsUpdate = true;
+        if(color!==null){
+          mesh.setColorAt(mesh.count,tint.setHex(color));
+          uploadInstances(mesh.instanceColor,mesh.count+1);
+        }
+        mesh.setMatrixAt(mesh.count++,held);
+        uploadInstances(mesh.instanceMatrix,mesh.count);
       }
     },
     dispose() { press?.dispose();for(const geometry of held)geometry.dispose();held.clear();for (const mesh of Object.values(batches).flat()) {mesh.dispose(); if(mesh.material!==pantry && mesh.material!==printed && mesh.material!==bottle && mesh.material!==crockery){mesh.geometry.dispose();if(mesh.name.startsWith('sample-'))mesh.material.map?.dispose();mesh.material.dispose();}} pantry?.dispose();printed.dispose();bottle.dispose();crockery.dispose();group.removeFromParent(); },

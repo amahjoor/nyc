@@ -1,5 +1,14 @@
 import { Frustum, Matrix4, Sphere } from './vendor/three.module.min.js';
 
+// A dynamic draw owns the first count rows. During a frame several
+// people can add to the same batch before the renderer consumes it.
+export function uploadInstances(attribute,count) {
+  if(!count)return;
+  attribute.clearUpdateRanges();
+  attribute.addUpdateRange(0,count*(attribute.stride??attribute.itemSize));
+  attribute.needsUpdate=true;
+}
+
 // Physics keeps its original slot until the next street layout. The GPU
 // gets a dense prefix containing the instances the camera can actually see.
 const orders=new WeakMap();

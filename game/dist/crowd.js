@@ -26,6 +26,7 @@ import { DANGERS, BACK_PACE, temperament, safeDistance, glimpses, reactionTimes,
 // Yorkers, cross against it when nothing is coming. They are drawn as one
 // instanced mesh whose walk cycle runs in the vertex shader.
 import * as THREE from './vendor/three.module.min.js';
+import { uploadInstances } from './street-instances.js';
 import { seatClip, seatHeight } from './seating.js';
 import { crossingAspect } from './signal-plan.js';
 import { trafficAtHeight } from './road-level.js';
@@ -2782,7 +2783,11 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
         to.gaits.setXYZW(at, extra.phase || 0, extra.clip === 'handsUp' || extra.clip === 'cower' ? -3 : extra.clip === 'reach' || extra.clip === 'pickUp' ? -4 : extra.cycling ? -2 : extra.sitting ? -1 : extra.stride || 0, extra.sitting ? weight : 0, look.kit || 0);
       }
       figures?.end();
-      for (const to of sinks) { to.mesh.count = to.count; to.mesh.instanceMatrix.needsUpdate = true; to.gaits.needsUpdate = true; }
+      for(const to of sinks){
+        to.mesh.count=to.count;
+        uploadInstances(to.mesh.instanceMatrix,to.count);
+        uploadInstances(to.gaits,to.count);
+      }
     },
     /**
      * Draw these with the crowd, after it: each { x, y, z, heading, phase, stride, look }, where `look` is
