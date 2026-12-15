@@ -9,7 +9,22 @@ const pin=(r,h)=>cylinder(r,r,h,0,-h*.32,0,steel);
 const vessel=(r,base,h,x,y,color)=>[new LatheGeometry([[0,0],[base,0],[r,h],[r-.003,h],[base-.003,.004],[0,.004]].map(([a,b])=>new Vector2(a,b)),24).translate(x,y,0),color];
 const bottle=color=>[cylinder(.035,.035,.15,0,0,0,color),cylinder(.014,.035,.036,0,.093,0,color),cylinder(.014,.014,.069,0,.145,0,color)];
 const spoon=(radius,length)=>[pin(.006,length),oval(0,-length*.82,.008,radius,.012,radius*1.25,steel)];
+// The lip is 18 cm above the serving hand. Foil, punt, label and neck
+// share this origin, both in transit and during the tableside pour.
+const wineBottle=(glass,foil)=>[
+  [new LatheGeometry([[0,-.082],[.021,-.107],[.034,-.106],[.037,-.099],[.037,.055],
+    [.036,.076],[.031,.089],[.021,.101],[.014,.112],[.013,.157],[.015,.16],[.015,.18],
+    [.009,.18],[.009,.167]].map(([r,y])=>new Vector2(r,y)),24),glass],
+  cylinder(.0375,.0375,.068,0,-.043,0,0xf6e6c4),
+  cylinder(.0379,.0379,.006,0,-.061,0,foil),
+  cylinder(.0138,.0144,.044,0,.142,0,foil),
+  cylinder(.0156,.0156,.008,0,.172,0,0xc8a762),
+  oval(0,-.036,.0373,.011,.013,.0016,foil),
+];
 const tools={
+  prepClaret:()=>wineBottle(0x1e2e20,0x812439),
+  prepChardonnay:()=>wineBottle(0x667848,0xd3ab5e),
+  prepWhiteFlow:()=>[cylinder(.003,.003,1,0,0,0,0xe5bf61)],
   prepWaffle:()=>[
     cylinder(.044,.009,.137,0,-.012,0,0xd69243),
     cylinder(.046,.044,.011,0,.053,0,0xebae61),
