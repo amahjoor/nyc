@@ -4151,6 +4151,7 @@ function frame(now) {
   streetLife.update(lit,{lights:gfx.state.lightsOn,cars:sim.cars,overview:!streetVisible,
     rooms:storefronts?.rooms,player:sim.player,
     spots:signSpill.length ? policeScene.spots.concat(signSpill) : policeScene.spots});
+  streetLife.submit(streetCamera,gfx.state.keyDirection);
   const birdsOut=started&&!cityView&&!aloft&&!traveling&&!switchShot.active&&!sim.room&&!subwayVisit&&!immersed&&gfx.state.sunElevation>-2;
   cityBirds.update(paused||mapOpen?0:dt,{focus:sim.player,forward:trafficAhead,visible:birdsOut,
     walks:birdsOut?streetscape?.walks()||noStreetFurniture:noStreetFurniture});

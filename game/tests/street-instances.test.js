@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from '../dist/vendor/three.module.min.js';
 import { instanceSlot, layoutInstances, streetFrustum } from '../dist/street-instances.js';
+import { createStreetLife } from '../dist/streetlife.js';
 import { propInstance } from '../dist/prop-instance.js';
 
 function street(points) {
@@ -88,4 +89,30 @@ test('hiding and rediscovering a whole street preserves each placement and refre
   view.submit(mesh,2);
   assert.equal(mesh.count,3);
   assert.equal(mesh.boundingSphere,null);
+});
+
+test('lamp light and street physics survive unrelated reordering of lenses and poles',()=>{
+  const lamps=[[46,-20],[0,-24],[0,41],[0,-33]].map(([x,z])=>({x,y:0,z,nx:1,nz:0}));
+  const trees=[[-2,50],[5,-39]].map(([x,z])=>({x,y:0,z,species:'oak',girth:.12}));
+  const props=new Map();
+  const life=createStreetLife({getLamps:()=>lamps,getTrees:()=>trees,
+    physics:{replace:(kind,items)=>props.set(kind,items)}});
+  const group=life.group;
+  life.update({x:0,z:0});
+  life.submit(camera,[.94,.21,0]);
+  const poles=group.getObjectByName('Street lamps'),bulbs=group.getObjectByName('Street lamp lenses');
+  assert.equal(life.lampCount,4);
+  assert.equal(poles.count,3);
+  assert.equal(bulbs.count,2);
+  assert.equal(props.get('lamp').length,4);
+  assert.equal(group.getObjectByName('Street tree trunks').count,1);
+  props.get('lamp')[3].draw({nx:0,nz:1,tilt:.3,dx:.5,lift:.2,dz:0});
+  life.submit(null);
+  assert.equal(poles.count,4);
+  assert.equal(bulbs.count,4);
+  assert.equal(pose(poles,3)[0],.5);
+  assert.deepEqual(pose(bulbs,3),[0,0,0]);
+  assert.deepEqual(pose(bulbs,0),[46,0,-20]);
+  assert.equal(group.getObjectByName('Street tree trunks').count,2);
+  life.dispose();
 });

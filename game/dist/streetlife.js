@@ -4,6 +4,8 @@ import { updateHumanLights } from './human-light.js';
 import { createLeafMaterial } from './foliage.js';
 import { propId } from './street-objects.js';
 import { VehicleLights } from './vehicle-lights.js';
+import { layoutInstances, streetFrustum } from './street-instances.js';
+import { streetShadows } from './street-shadows.js';
 import { propInstance } from './prop-instance.js';
 import { flaredTrunk, trunkMaterial } from './tree-trunk.js';
 import { StreetContacts } from './street-contact.js';
@@ -118,12 +120,14 @@ void main() {
 export function createStreetLife({ scene, renderer = null, getLamps = () => [], getTrees = () => [], physics = null } = {}) {
   const accelerated = supportsFloatTargets(renderer);
   const group = new THREE.Group(); group.name = 'Street furniture'; scene?.add(group);
+  const sight=streetFrustum();
   const poleMaterial = new THREE.MeshStandardMaterial({ color: 0x4a4d4b, roughness: .55, metalness: .7 }); poleMaterial.name = 'Lamp post';
   const lensMaterial = new THREE.MeshBasicMaterial({ color: 0x000000, toneMapped: false, fog: true }); lensMaterial.name = 'Lamp lens';
   const posts = new THREE.InstancedMesh(lampGeometry(), poleMaterial, MAX_LAMPS);
   posts.name = 'Street lamps'; posts.castShadow = true; posts.receiveShadow = true; posts.count = 0; posts.frustumCulled = false;
   const lenses = new THREE.InstancedMesh(lensGeometry(), lensMaterial, MAX_LAMPS);
   lenses.name = 'Street lamp lenses'; lenses.count = 0; lenses.frustumCulled = false;
+  streetShadows(posts);
   group.add(posts, lenses);
   // Trees: a trunk and two leafy masses each.
   const barkMaterial=trunkMaterial(),branchMaterial=new THREE.MeshStandardMaterial({color:0x493c31,roughness:.96});
@@ -216,7 +220,7 @@ export function createStreetLife({ scene, renderer = null, getLamps = () => [], 
         stems.push(stem);
       }
     }
-    for (const mesh of [trunks, crowns, boughs]) { mesh.count = mesh === boughs ? treeCount * 2 : treeCount; mesh.instanceMatrix.needsUpdate = true; if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true; }
+    for(const mesh of [trunks,crowns,boughs])layoutInstances(mesh,mesh===boughs?treeCount*2:treeCount);
     branches?.finish(branchCount);
     physics?.replace('tree', stems);
   }
@@ -231,14 +235,24 @@ export function createStreetLife({ scene, renderer = null, getLamps = () => [], 
       if (physics) lampBodies.push({ ...lamp, id:propId('lamp',lamp.x,lamp.z), radius:.13, height:8.2,
         draw:propInstance(posts,i,lamp,dummy.matrix,lenses) });
     });
-    posts.count = lenses.count = lamps.length;
-    posts.instanceMatrix.needsUpdate = lenses.instanceMatrix.needsUpdate = true;
+    layoutInstances(posts,lamps.length);
+    layoutInstances(lenses,lamps.length);
     physics?.replace('lamp', lampBodies);
   }
   return {
     group,
     get lampCount() { return lamps.length; },
     get treeCount() { return treeCount; },
+    submit(camera,light) {
+      if(!group.visible)return;
+      sight.look(camera,light);
+      sight.submit(posts,11);
+      sight.submit(lenses,0);
+      sight.submit(trunks,23);
+      sight.submit(crowns,23);
+      sight.submit(boughs,23);
+      if(branches)for(const mesh of branches.meshes)sight.submit(mesh,23);
+    },
     updateContacts(focus,actors) {
       if (!disposed) contacts.update(focus,{...actors, lamps, trees:treeSource || []});
     },

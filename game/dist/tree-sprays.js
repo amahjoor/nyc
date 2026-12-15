@@ -1,3 +1,4 @@
+import { layoutInstances } from './street-instances.js';
 import {summerLeaves} from './summer-leaves.js';
 import * as THREE from './vendor/three.module.min.js';
 import { shared } from './gfx-common.js';
@@ -132,10 +133,7 @@ export function createStreetBranches(group,barkMaterial,onLoaded) {
       wood.setMatrixAt(i,matrix);sprays.setMatrixAt(i,matrix);sprays.setColorAt(i,tint);
     },
     finish(count) {
-      for (const mesh of meshes) {
-        mesh.count=count;mesh.instanceMatrix.needsUpdate=true;
-        if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;
-      }
+      for(const mesh of meshes)layoutInstances(mesh,count);
     },
     dispose() {
       for(const mesh of meshes){mesh.removeFromParent();mesh.geometry.dispose();mesh.dispose();}
