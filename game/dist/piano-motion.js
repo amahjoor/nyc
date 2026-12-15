@@ -1,4 +1,5 @@
 import {Vector3,Matrix4} from './vendor/three.module.min.js';
+import {qslerp} from './body.js';
 import {limbFit} from './limb-fit.js';
 import {turn} from './standing-reach.js';
 import {handFrame,recital,ease} from './recital.js';
@@ -15,10 +16,20 @@ function centre(groups,time){
 // The gaze anticipates a leap and the torso follows the phrase. Keep the
 // elbows free, solving the wrists in the keyboard frame after leaning.
 export function fitPianist(rig,pose,work,matrix){
-  const {time:t,index}=work.playhead,song=recital(index);
-  const chain=limbFit(rig,pose);
+  const {previous,time}=work.playhead;
   const scale=new Vector3().setFromMatrixScale(matrix);
   const origin=new Vector3(work.x,work.y,work.z).applyMatrix4(new Matrix4().copy(matrix).invert());
+  const mix=ease((time+.92)/.84);
+  const old=previous && mix<1?{q:pose.q.slice(),pelvis:pose.pelvis.slice()}:null;
+  perform(rig,pose,work.playhead,origin,scale);
+  if(old){
+    perform(rig,old,previous,origin,scale);
+    for(let i=0;i<pose.q.length;i++)if(old.q[i]!==pose.q[i] && pose.q[i])pose.q[i]=qslerp(old.q[i],pose.q[i],mix);
+  }
+}
+
+function perform(rig,pose,{time:t,index},origin,scale){
+  const song=recital(index),chain=limbFit(rig,pose);
   const beat=t*Math.PI/(index===0?.837:1.012);
   const sway=Math.sin(beat*.5),breath=Math.sin(beat*2);
   const left=handFrame(song.left,t),right=handFrame(song.right,t);

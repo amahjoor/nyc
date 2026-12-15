@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {WorldSounds} from '../dist/world-sounds.js';
-import {performanceClock,recital} from '../dist/recital.js';
+import {performanceClock,recital,concertProgram,advanceSong} from '../dist/recital.js';
 
 const regions=JSON.parse(readFileSync(new URL('../dist/assets/audio/recital.json',import.meta.url)));
 async function setup(index=0,missing=false){
@@ -82,6 +82,47 @@ test('a shut door mutes the recital and missing frames never queue a burst of ol
     assert.equal(notes.length,count);
     actor[flag]=!actor[flag];
   }
+});
+
+test('requests from beside the piano and from a seat cue the chosen piece during a short rest',async()=>{
+  const {world,sim,actor,playhead}=await setup();
+  const clock={performer:actor,playhead};
+  sim.doorway.group={userData:{recital:clock}};
+  actor.x=0;actor.z=0;
+  sim.player={x:0,z:2.2};
+  const {hint,request}=concertProgram(clock);
+  let pick,rows,available;
+  const interaction={openList(_,r,f,options){rows=r;pick=f;available=options.available;}};
+  assert.match(hint(sim),/Für Elise/);
+  playhead.time=1.5;
+  const steps=[];
+  world.play=()=>({
+    source:{stop:time=>steps.push(time)},
+    gain:{gain:{cancelScheduledValues(){},setTargetAtTime(gain){assert.equal(gain,0);}}}
+  });
+  world.interiors(sim);
+  assert.ok(request(sim,interaction));
+  assert.match(rows[0].note,/Restart/);
+  pick(rows[1]);
+  assert.match(hint(sim),/Prelude/);
+  assert.ok(playhead.time<0 && playhead.previous);
+  world.interiors(sim);
+  assert.equal(steps.length,1);
+  assert.ok(steps[0]<.3);
+  advanceSong(playhead,1.3);
+  assert.ok(!playhead.previous);
+  sim.player.z=5;
+  assert.ok(!request(sim,interaction));
+  sim.seat={};
+  assert.ok(request(sim,interaction));
+  pick(rows[1]);
+  assert.ok(playhead.time<0);
+  sim.doorway=null;
+  assert.ok(!available());
+  pick(rows[0]);
+  assert.equal(playhead.index,1);
+  advanceSong(playhead,recital(1).duration+3.2);
+  assert.equal(playhead.index,0);
 });
 
 test('a failed audio download keeps the score playable with a generated fallback',async()=>{

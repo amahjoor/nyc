@@ -322,7 +322,7 @@ function driverAppearance(car){
   return car.driverAppearance=look;
 }
 const PLAYER_LOOK={top:0xd7774e,bottom:0x1c1d22,skin:0xb98563,hair:0x14110f,kit:0,height:1.76};
-let doorHere=null, roomGroup=null, counterHere=false, meetingHere=false;
+let doorHere=null, roomGroup=null, musicHere=false, meetingHere=false;
 const HANDHELD_LAYER=2;
 const roomSightline=new THREE.Ray(),roomBounds=new THREE.Box3(),roomHit=new THREE.Vector3();
 // The subway: its stations, the stair entrances drawn nearby, the one the player is standing at, and the kerbs they line up with.
@@ -908,6 +908,11 @@ function atShopCounter(){
   return Boolean(sim.room)&&sim.room.staff.some(spot=>Math.hypot(spot.a-sim.room.a,spot.b-sim.room.b)<2.6);
 }
 
+function concertHere(){
+  if(!sim.room?.finish?.recital || (!sim.seat && atShopCounter()))return null;
+  return sim.doorway?.group?.userData?.recital?.program;
+}
+
 function openGarage(place, index=0) {
   const rows=shopRows(place.kind,sim.vehicle);
   for(const row of rows)row.disabled=row.price===null;
@@ -1160,6 +1165,7 @@ function action(name,event) {
   }
   if(name==='shop' && phone?.joinOuting())return;
   if(name==='shop'&&sim.room) {
+    if(concertHere()?.request(sim,interaction))return;
     if(openFoodCounter({$,sim,interaction,work,sale:(place,amount,tender)=>work.sale(place,amount,tender),save:saveProgress}))return;
     // Indoors, at the counter: what the place sells.
     const menu=menuFor(sim.room.place);
@@ -4392,7 +4398,6 @@ function frame(now) {
       hint=policeScene.identify(sim.player,sim.police.officers)||'';
     }
     shopHere=null;doorHere=null;
-    counterHere=atShopCounter();
     if(sim.room){
       const phase=sim.doorway?.handoff?.phase;
       if(sim.doorway?.take)hint='Taking the cash';
@@ -4417,13 +4422,16 @@ function frame(now) {
     propertyLife?.update(fronts,started&&!paused&&!mapOpen&&!cityView&&!traveling&&!subwayVisit);
     if(propertyLife?.hint)hint=propertyLife.hint;
     if(sim.room?.finish?.hotel&&hotelStays?.hint)hint=hotelStays.hint;
+    const music=!meetingHere && concertHere()?.hint(sim);
+    musicHere=Boolean(music);
+    if(music)hint=music;
     const kitchen=pizzaShift?.prompt();
     if(kitchen && !tripAction(sim))hint='E · '+kitchen.label+(kitchen.op==='clock'?'   G · Order food':'');
     hud.text('place-hint',hint);
     $('place-hint').hidden=!hint;
   }
   $('touch-shop').hidden=!(propertyLife?.touch || meetingHere || sim.room || standHere || shopHere) || Boolean(interaction?.open);
-  hud.text('touch-shop',sim.room?.finish?.hotel?hotelStays.touch||'HOTEL':propertyLife?.touch || (meetingHere?(phone?.outing?.walk?'TALK':'MEET'):'SHOP'));
+  hud.text('touch-shop',musicHere?'MUSIC':sim.room?.finish?.hotel?hotelStays.touch||'HOTEL':propertyLife?.touch || (meetingHere?(phone?.outing?.walk?'TALK':'MEET'):'SHOP'));
   gfx.indoors=camera.layers.isEnabled(ROOM_LAYER);
   gfx.subwayInterior=Boolean(subwayVisit?.enclosed);
   gfx.indoorDepth=subwayVisit?.belowStreet?1:gfx.indoors?clamp(sim.room.b/1.8,0,1):0;

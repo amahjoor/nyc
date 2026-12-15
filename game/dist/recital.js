@@ -32,12 +32,47 @@ export function performanceClock(){
   return {index:0,time:-lead,playing:false};
 }
 
+function cue(head,index){
+  head.previous={index:head.index,time:head.time};
+  head.index=index;
+  head.time=-lead;
+  head.revision=(head.revision||0)+1;
+}
+
+export function concertProgram(clock){
+  const head=clock.playhead;
+  function available(sim){
+    const actor=clock.performer,view=sim.doorway;
+    if(!sim.room || view?.group?.userData?.recital!==clock || view.closed || view.handoff ||
+      sim.player.armed || !actor?.sitting || actor.gone || actor.escape)return false;
+    return sim.seat?!sim.seat.leaving:Math.hypot(actor.x-sim.player.x,actor.z-sim.player.z)<2.76;
+  }
+  function hint(sim){
+    if(!available(sim))return '';
+    return recital(head.index).title+'   ·   G · Request a piece';
+  }
+  function request(sim,interaction){
+    if(!available(sim))return false;
+    const now=recital(head.index);
+    const rows=scores.map((score,i)=>({
+      name:score.title,note:score.composer.split(' ').at(-1)+(i===head.index?' · Restart':''),index:i
+    }));
+    interaction.openList('Request a piece',rows,row=>{
+      if(available(sim))cue(head,row.index);
+    },{message:'Now playing '+now.title+' by '+now.composer,available:()=>available(sim)});
+    return true;
+  }
+  return {hint,request};
+}
+
 export function advanceSong(head,dt){
   head.time+=dt;
   while(head.time>=recital(head.index).duration+rest){
-    head.time-=recital(head.index).duration+rest+lead;
-    head.index=(head.index+1)%scores.length;
+    const excess=head.time-recital(head.index).duration-rest;
+    cue(head,(head.index+1)%scores.length);
+    head.time+=excess;
   }
+  if(head.time>=0)head.previous=null;
 }
 
 // First event at or after a time. Supports opening a door halfway through

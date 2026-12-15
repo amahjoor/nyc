@@ -65,12 +65,20 @@ export function playPiano(world,actor,level){
   const head=actor.piano.playhead,bank=pianoBank(world);
   if(!bank || !head.playing)return;
   const notes=recital(head.index).notes,t=head.time;
+  const now=world.c.currentTime;
   let p=players.get(head);
-  if(!p || p.index!==head.index || t<p.time-.001 || t-p.time>.6){
-    p={index:head.index,next:firstAt(notes,t-.056)};
+  if(!p || p.revision!==head.revision || p.index!==head.index || t<p.time-.001 || t-p.time>.6){
+    // Dampen the old chord when the player requests an encore. A key
+    // queued ahead of a slow render frame may not have sounded yet.
+    if(p)for(const {gain,source,until} of p.voices){
+      if(until<=now)continue;
+      gain.gain.cancelScheduledValues(now);
+      gain.gain.setTargetAtTime(0,now,.043);
+      source.stop(now+.21);
+    }
+    p={index:head.index,revision:head.revision,voices:[],next:firstAt(notes,t-.056)};
     players.set(head,p);
   }
-  const now=world.c.currentTime;
   p.time=t;
   for(;p.next<notes.length;p.next++){
     const n=notes[p.next];
@@ -81,6 +89,10 @@ export function playPiano(world,actor,level){
     const strength=level*.417*(n.velocity/82)**1.44;
     const at=Math.max(now,now+n.at-t-.007);
     const duration=n.off-n.at,release=n.left?.133:.086;
-    world.play(String(root),actor.piano,strength,26,speed,false,bank,{at,duration,release});
+    const voice=world.play(String(root),actor.piano,strength,26,speed,false,bank,{at,duration,release});
+    if(voice){
+      p.voices=p.voices.filter(v=>v.until>now);
+      p.voices.push({gain:voice.gain,source:voice.source,until:at+duration+release*5});
+    }
   }
 }

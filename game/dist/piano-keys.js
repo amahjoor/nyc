@@ -1,4 +1,4 @@
-import {performanceClock,advanceSong,pressedKeys} from './recital.js';
+import {performanceClock,concertProgram,advanceSong,pressedKeys} from './recital.js';
 import {roomPoint} from './room.js';
 import {BACK,FIRST_KEY} from './piano-layout.js';
 
@@ -9,6 +9,7 @@ export function pianoClock(room,mesh,{marks}){
   const facing=piano.face[0],ux=facing*room.tx,uz=facing*room.tz;
   const [px,pz]=roomPoint(room,piano.a+facing*BACK,piano.b);
   const playhead=performanceClock(),clock={playhead,performer:null};
+  clock.program=concertProgram(clock);
   let moving=false;
   function press(n,down){
     const i=n.key-FIRST_KEY;
