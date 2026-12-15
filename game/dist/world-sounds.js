@@ -35,6 +35,7 @@ export class WorldSounds {
     this.kitchenTasks = new WeakMap();
     this.rooms = new RoomSounds(this);
     this.tables = new TableTalk(this);
+    this.patio = { actors:null, hasDiningSeat:true, outdoor:true };
     this.contacts = new WeakMap();
     this.speakers = new WeakMap();
     this.observations = new WeakMap();
@@ -838,7 +839,7 @@ export class WorldSounds {
         pair.answering = true;
         this.say(pair.b, pair.lines[1]);
       } else this.exchange = null;
-    } else if (companion && now >= (this.nextExchange ?? 0) &&
+    } else if (companion && !this.tables.pair && now >= (this.nextExchange ?? 0) &&
         [bystander,companion].every(actor => now - this.speakerFor(actor).last >= 17) &&
         (!sim._hasSight || sim._hasSight(bystander,companion))) {
       this.exchangeDeck ??= [];
@@ -1111,11 +1112,16 @@ export class WorldSounds {
     this.pitch = pitch;
     this.playing = playing;
     this.footing = footing;
-    this.tables.update(playing && sim.room ? sim.doorway : null, tableMate, seatedTime);
     const p = sim.player;
     const { enclosed, underwater, cutoff, gain } = streetTransmission(sim);
     this.streetCutoff = cutoff;
     this.streetLevel = gain;
+    // Reuse the current bystanders. The patio stays the same listening
+    // space when a chair is freed or another guest comes into view.
+    this.patio.actors = playing && p.mode==='walk' && !enclosed && !underwater && !sim.busPassenger &&
+      !sim.subway && sim.bystanders?.length ? sim.bystanders : null;
+    const dining = this.patio.actors ? this.patio : sim.room && playing ? sim.doorway : null;
+    this.tables.update(dining, tableMate, seatedTime);
     this.fallContact(p);
     this.feet(sim, time, stepCount);
     if (this.heldHorn && (!playing || p.mode !== 'drive' || sim.vehicle !== this.heldHorn.car ||

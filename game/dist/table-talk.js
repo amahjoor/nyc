@@ -31,9 +31,9 @@ export const overheard=[
   ["How was the new place?", "We could see the river from the roof."]
 ];
 
-const close=(a,p)=>Math.hypot(a.x-p.x,a.z-p.z)<4.35;
-const settled=a=>a.sitting && a.seat && !a.seat.leaving && (a.seat.weight??1)>.99 &&
-  a.tableGlass && !a.tableGlass.timed && !a.laptop && !a.reading && !a.suspendCarry &&
+const close=(a,p)=>Math.hypot(a.x-p.x,a.z-p.z,(a.y||0)-(p.y||0))<4.35;
+const settled=(a,outdoor)=>a.sitting && a.seat && !a.seat.leaving && (a.seat.weight??1)>.99 &&
+  a.tableGlass && (!outdoor || a.tableGlass.patio) && !a.tableGlass.timed && !a.laptop && !a.reading && !a.suspendCarry &&
   !a.gone && !a.escape && !a.reaction && !a.talkingTo && !a.onPhone && !a.dead && !a.out;
 
 function canSpeak(mark,clock,length){
@@ -93,9 +93,9 @@ export class TableTalk {
   nearby(view,mate,p){
     let first,other,best=Infinity;
     for(const a of view.actors){
-      if(!a.diningTable || !settled(a) || !close(a,p))continue;
+      if(!a.diningTable || !settled(a,view.outdoor) || !close(a,p))continue;
       const b=mate(a);
-      if(!b || b.diningTable!==a.diningTable || !settled(b) || !close(b,p))continue;
+      if(!b || b.diningTable!==a.diningTable || !settled(b,view.outdoor) || !close(b,p))continue;
       const distance=Math.hypot(a.x+b.x-2*p.x,a.z+b.z-2*p.z)*.5;
       const score=distance+(this.recent===a.diningTable?2.25:0);
       if(score>=best)continue;
@@ -134,11 +134,11 @@ export class TableTalk {
       return;
     }
     const {a,b,takes}=pair;
-    if(now>pair.until || !settled(a) || !settled(b) || !close(a,w.listener) || !close(b,w.listener) ||
+    if(now>pair.until || !settled(a,view.outdoor) || !settled(b,view.outdoor) || !close(a,w.listener) || !close(b,w.listener) ||
         !view.actors.includes(a) || !view.actors.includes(b) || a.diningTable!==b.diningTable)return this.stop(4);
     const v=this.voice;
     if(v && now<this.end){
-      const at=w.position(this.speaker,6);
+      const at=w.position(this.speaker,6,!!view.outdoor);
       v.pan?.pan.setTargetAtTime(at.pan,now,.08);
       v.gain.gain.setTargetAtTime(.38*at.gain,now,.08);
       v.filter.frequency.setTargetAtTime(at.cutoff,now,.08);
@@ -152,7 +152,7 @@ export class TableTalk {
     const take=takes[v?1:0];
     if(!canSpeak(take.actor.tableGlass,clock,take.length))return;
     if(!v && !canSpeak(b.tableGlass,clock+take.length+.41,takes[1].length))return;
-    const voice=w.play('table',take.actor,.38,6,take.rate,false,take.bank);
+    const voice=w.play('table',take.actor,.38,6,take.rate,!!view.outdoor,take.bank);
     if(!voice)return this.stop(4);
     voice.cues=take.cues;
     voice.rate=take.rate;

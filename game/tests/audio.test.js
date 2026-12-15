@@ -799,3 +799,51 @@ test('a short fare tap sounds once on the city channel and respects mute',t=>{
   audio.enabled=false;audio.fareTap();assert.deepEqual(audio.ctx.tones,[]);
   audio.enabled=true;audio.fareTap();assert.deepEqual(audio.ctx.tones,[1082,2164]);
 });
+
+test('two sidewalk guests can talk across a café table until the listener walks on or boards a bus',async t=>{
+  const audio=useAudio(t);
+  await audio.setEnabled(true);
+  const {world,ctx}=audio,spoken=[];
+  world.synthesis={warm(){},async render(id,text){
+    spoken.push(text);
+    return {pcm:new Float32Array(22050),cues:[500,'O',1000,'-']};
+  }};
+  const diningTable={};
+  const guest=x=>({x,y:0,z:.73,sitting:true,seat:{},diningTable,
+    tableGlass:{patio:true,interval:12,duration:3.6,offset:2}});
+  const a=guest(-.58),b=guest(.58);
+  const p={x:0,y:0,z:0,mode:'walk'};
+  const sim={player:p,cars:[],bystanders:[a,b]};
+  const tableMate=actor=>actor===a?b:a;
+  function step(t){
+    ctx.currentTime=t;
+    world.update(sim,t,true,{seatedTime:t,tableMate});
+  }
+  step(0);
+  p.y=6;step(2);
+  p.y=0;b.tableGlass.patio=false;step(4);
+  assert.equal(spoken.length,0);
+  b.tableGlass.patio=true;
+  step(6);
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(spoken.length,2);
+  step(7.14);
+  assert.equal(audio.conversationPartner(a),b);
+  assert.ok(world.tables.voice);
+  const first=world.tables.speaker;
+  assert.ok(audio.mouthPose(first));
+  step(8.79);
+  assert.ok(world.tables.voice);
+  assert.notEqual(world.tables.speaker,first);
+  p.z=8;
+  step(8.84);
+  assert.equal(world.tables.voice,null);
+  assert.equal(audio.conversationPartner(a),null);
+  p.z=0;
+  step(13);
+  assert.ok(world.tables.pair);
+  sim.busPassenger={};
+  step(13.1);
+  assert.equal(world.tables.pair,null);
+  assert.equal(world.patio.actors,null);
+});
