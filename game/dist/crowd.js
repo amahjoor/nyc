@@ -905,12 +905,27 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
       const at=along(run,s+way*offset);
       return localWalkRoute(person,{x:at.x-at.nx*lane,z:at.z-at.nz*lane},blocked,.55,16);
     };
+    // When the start is flush against a post the open wedge behind
+    // a walker can fall between all four directions of the search grid.
+    // Test one stride, from the first few centimetres out to its end.
+    function backOut(){
+      const here=along(run,s);
+      for(let i=0;i<=16;i++){
+        const a=(i%2?1:-1)*Math.ceil(i/2)*Math.PI/16;
+        const dx=-way*(here.tx*Math.cos(a)-here.tz*Math.sin(a));
+        const dz=-way*(here.tz*Math.cos(a)+here.tx*Math.sin(a));
+        if([.025,.1,.25,.45,.65,.85,1.05].some(r=>blocked(person.x+dx*r,person.z+dz*r)))continue;
+        return [{x:person.x+dx*1.05,z:person.z+dz*1.05}];
+      }
+      return [];
+    }
     const forward=Math.min(6,way>0?run.length-s:s);
     let path=routeTo(forward), last=path.at(-1);
     if(!last || (projectRun(run,last.x,last.z).s-s)*way<Math.min(1.75,forward*.7)){
       if(startRoadDetour(person))return;
       if(yielding){person.walkCheck=null;return;}
       path=routeTo(-3);
+      if(!path.length)path=backOut();
       if(path.length)person.way=-way;
     }
     person.detour=null;person.pass=null;person.walkCheck=null;

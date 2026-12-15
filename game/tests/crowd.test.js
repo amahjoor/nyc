@@ -955,6 +955,35 @@ test('a walker backs out of a sidewalk pocket and goes around it', () => {
   }
 });
 
+test('a diagonal café row lets a walker step back between a tree and a chair', () => {
+  // MacDougal Street, translated so the walker starts at the origin.
+  // Neither world axis fits through the opening beside the sapling.
+  const tx=.553457,tz=-.832878,nx=tz,nz=-tx;
+  const curb=s=>[1.141*nx+s*tx,1.141*nz+s*tz];
+  const props=[[-.24326,-.31359,.0508],[.3216,.64782,.28],[.63407,.15919,.213],
+    [.00913,1.13646,.213],[1.03274,-.46424,.213],[1.34522,-.95287,.28]];
+  const blocked=(x,z,y,r=0)=>props.some(([cx,cz,radius])=>Math.hypot(x-cx,z-cz)<r+radius);
+  const road=(x,z)=>x*nx+z*nz>1.141;
+  for(const hz of [15,30,60]){
+    const path=run('café',curb(-30),curb(30),[nx,nz],2);
+    const {crowd,walker,step,frame}=sidewalk(2,0,blocked,60,road);
+    try{
+      frame.focus={x:3,z:2};frame.walks=[path];step(0);
+      const person=walker(30,1,2.27,.78);
+      Object.assign(person,{x:0,z:0,run:path,forwardPace:0});
+      person.look.build=.346/.32;
+      for(let i=0;i<hz*5;i++){
+        const {x,z}=person;
+        step(1/hz);
+        assert.ok(!blocked(person.x,person.z,0,.346));
+        assert.ok(!road(person.x,person.z));
+        assert.ok(Math.hypot(person.x-x,person.z-z)<=2.28/hz);
+      }
+      assert.ok(person.s<26 && person.way===-1,'continues on the sidewalk at '+hz+' Hz');
+    }finally{crowd.dispose();}
+  }
+});
+
 test('a trapped runner stops playing the jogging animation until they can move', () => {
   let trapped=false;
   const {crowd,walker,step}=sidewalk(3.4,0,()=>trapped);
