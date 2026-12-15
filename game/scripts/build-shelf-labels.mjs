@@ -1,9 +1,6 @@
 // Print only the packaging. Every carton, tin, bag and lid is a solid
 // model. Run with Node, librsvg, Liberation Sans and ImageMagick.
-import {execFileSync} from 'node:child_process';
-import {mkdtempSync,unlinkSync,rmdirSync,writeFileSync} from 'node:fs';
-import {tmpdir} from 'node:os';
-import {join} from 'node:path';
+import {printSheet} from './print-sheets.mjs';
 
 const ink='#20303c',ivory='#fff2ce',yellow='#f7be34';
 const rect=(x,y,w,h,c)=>'<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" fill="'+c+'"/>';
@@ -60,13 +57,4 @@ let svg='<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" font
 for(const [j,build] of [enamel,parts,goods,pets].entries()){
   for(let i=0;i<4;i++)svg+='<svg x="'+(i*tile)+'" y="'+(j*tile)+'" width="256" height="256" overflow="hidden">'+build(i)+'</svg>';
 }
-const dir=mkdtempSync(join(tmpdir(),'retail-')),source=join(dir,'labels.svg');
-writeFileSync(source,svg+'</svg>');
-try{
-  const png=execFileSync('rsvg-convert',['-w',String(side*2),source],{maxBuffer:8<<20,timeout:30000});
-  const data=execFileSync('magick',['png:-','-resize',side+'x'+side,'-strip','-quality','91','webp:-'],{input:png,timeout:30000});
-  writeFileSync(new URL('../dist/assets/shelf-prints.webp',import.meta.url),data);
-}finally{
-  unlinkSync(source);
-  rmdirSync(dir);
-}
+printSheet(svg,side,'shelf');
