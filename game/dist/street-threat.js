@@ -21,6 +21,9 @@ export const DANGERS={
   fight:{level:.3,sight:12,hearing:5,lasts:2.5,safe:[11,6.5]},
   crash:{level:.45,sight:16,hearing:14,lasts:3,safe:[17,10]},
   fire:{level:.6,sight:26,hearing:10,lasts:6,safe:[30,20]},
+  // Somebody standing too close, staring or dogging their steps. Nothing anybody else on the street takes fright
+  // at: it is between the two of them (crowd.js `pestered`).
+  pest:{level:.2,sight:5,hearing:0,lasts:1.5,safe:[7.5,4.5]},
   // Somebody lying hurt. Nothing to run from: something to stop for, go to, or be unable to look at.
   casualty:{level:.25,sight:14,hearing:0,lasts:2,safe:[9,4.5]},
 };

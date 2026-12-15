@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {createCrowd, dress, seeded} from '../dist/crowd.js';
 import {DANGERS, BACK_PACE, temperament, safeDistance, glimpses, reactionTimes, choosePlan, flightCourse, catchesFright} from '../dist/street-threat.js';
 import {pedestrianSituation} from '../dist/street-reactions.js';
+import {walkingCompany} from '../dist/walking-pairs.js';
 
 const angleBetween=(a,b)=>Math.abs(Math.atan2(Math.sin(a-b),Math.cos(a-b)));
 // Forty different people: the same wardrobe, their own heights, builds and voices.
@@ -311,7 +312,8 @@ test('shots clear the block: a start, then everyone in earshot runs and keeps ru
     // Each of them further off than they were, and the ground round the shooter is bare but for anyone lying low.
     const still=about.filter(p=>crowd.people.includes(p));
     assert.ok(still.every(p=>gap(p)>walking.get(p)+4 || p.fear?.plan==='duck'),'everyone has put distance behind them');
-    assert.ok(crowd.people.filter(p=>gap(p)<20).every(p=>p.fear?.plan==='duck'));
+    // Whoever is still near it is lying low, or has just got up from lying low and is on their way.
+    assert.ok(crowd.people.filter(p=>gap(p)<20).every(p=>p.fear?.plan==='duck' || p.state==='flee' && p.fear?.plan==='bolt'));
     assert.ok(still.filter(p=>p.state==='flee').length>still.length*.6,'and most are still going');
     // Ten quiet seconds later the nearest have slowed to a walk, none of them towards it.
     tick(16);
@@ -686,6 +688,134 @@ test('people get out of the way of a car each in their own manner, not all with 
         drive(1.5,()=>{said||=pedestrianSituation(who)==='nearMiss';watched||=who.eyesOn?.follow===car;});
         assert.equal(said,says);assert.ok(watched);
       }finally{crowd.dispose();}
+    }
+  }
+});
+
+test('two people walking together take fright together, run together, and one does not leave the other lying there',()=>{
+  const {crowd,player,gap,tick}=block(.3);
+  try{
+    tick(25);
+    const friendOf=p=>walkingCompany(p)?.friend;
+    const pairs=crowd.people.filter(p=>friendOf(p) && p.state==='walk' && gap(p)>8 && gap(p)<60 && crowd.people.indexOf(p)<crowd.people.indexOf(friendOf(p)));
+    assert.ok(pairs.length>=3,pairs.length+' pairs walking together');
+    const mates=new Map(pairs.map(p=>[p,friendOf(p)]));
+    crowd.alarm(player.x,player.z,80,.85,{kind:'shot',y:0});
+    // They know it at the same moment, and are each other's company through it.
+    for(const [a,b] of mates){
+      assert.ok(a.fear && b.fear);assert.equal(a.fear.with,b);assert.equal(b.fear.with,a);
+      assert.equal(a.fear.start,b.fear.start);assert.ok(Math.abs(a.fear.act-b.fear.act)<.2);
+    }
+    tick(2.2);
+    crowd.alarm(player.x,player.z,80,.85,{kind:'shot',y:0});
+    // Whatever one does, the other does: nobody puts their hands up while their friend runs.
+    const same=[...mates].filter(([a,b])=>a.fear?.plan===b.fear?.plan);
+    assert.ok(same.length>=mates.size-1,same.length+' of '+mates.size+' pairs doing the same thing');
+    tick(3);
+    // Running, they keep together on the one line.
+    const running=[...mates].filter(([a,b])=>a.state==='flee' && b.state==='flee' && a.fear.plan==='bolt' && b.fear.plan==='bolt');
+    assert.ok(running.length>=2);
+    const close=running.filter(([a,b])=>Math.hypot(a.x-b.x,a.z-b.z)<7);
+    assert.ok(close.length>=running.length-1,close.length+' of '+running.length+' pairs still together');
+    // One of them is hit and goes down. The other comes back to them and gets down beside them, and stays.
+    const [hurt,friend]=running.find(([a,b])=>temperament(b).nerve>=.2 && Math.hypot(a.x-b.x,a.z-b.z)<7);
+    crowd.hitByShot(hurt,{x:0,z:1},'legs','knee_l');
+    assert.equal(hurt.state,'down');
+    assert.equal(friend.fear.plan,'help');assert.equal(friend.fear.casualty,hurt);
+    tick(6);
+    crowd.alarm(player.x,player.z,80,.85,{kind:'shot',y:0});
+    tick(2);
+    assert.equal(friend.fear?.plan,'help','still with them, shooting or no shooting');
+    assert.ok(Math.hypot(friend.x-hurt.x,friend.z-hurt.z)<1.6,'down beside them');
+    assert.equal(friend.state,'cower');assert.equal(friend.fear.pose,'crouch');
+    assert.equal(pedestrianSituation(friend),'injured');
+  }finally{crowd.dispose();}
+});
+
+test('somebody stood in their face gets a look, then a question, and then they go or tell them to back up',()=>{
+  const look={...dress('casual',seeded(5)),height:1.76,build:1,pace:1.4};
+  const find=want=>{
+    for(let i=0;i<6000;i++){const who={id:'p'+i,bold:i%2===0,look};if(want(temperament(who),who))return who;}
+    throw new Error('nobody like that');
+  };
+  // Somebody standing on the pavement, and the player a pace away from them.
+  const scene=(who,{turned=true,armed=false,gapTo=1}={})=>{
+    const made=block(0,{random:()=>.5}), {crowd,player,run}=made;
+    made.tick(.1);
+    Object.assign(who,{run,s:120+gapTo,way:1,lane:1.8,x:1.8,z:120+gapTo,y:0,state:'rest',wait:60,walkSpeed:0,age:3,sample:1,shove:[0,0],phase:0,heading:0});
+    crowd.people.push(who);
+    Object.assign(player,{angle:turned ? 0 : Math.PI/2,armed});
+    return made;
+  };
+  const watch=(made,who,seconds)=>{
+    const seen={look:null,faced:null,asked:null,went:null,objected:null,fought:null};
+    let t=0;
+    made.tick(seconds,()=>{
+      t+=1/30;
+      if(who.eyesOn?.follow===made.player)seen.look??=t;
+      if(Math.cos(who.heading-Math.atan2(made.player.x-who.x,made.player.z-who.z))>.9)seen.faced??=t;
+      if(pedestrianSituation(who)==='followed')seen.asked??=t;
+      if(who.fear?.kind==='pest' && who.state==='flee')seen.went??=t;
+      if(who.fear?.kind==='pest' && who.fear.plan==='object')seen.objected??=t;
+      if(who.state==='fight')seen.fought??=t;
+    });
+    return seen;
+  };
+  {
+    // Most people: a look, they turn, they ask, and when it goes on they take themselves off. Nobody runs.
+    const who=find(t=>t.nerve>.3 && t.nerve<.7), made=scene(who);
+    try{
+      const seen=watch(made,who,16);
+      assert.ok(seen.look>1 && seen.look<4,'a look after '+seen.look?.toFixed(1)+' s');
+      assert.ok(seen.faced>=seen.look && seen.asked>seen.look+1.4,'then the question');
+      assert.ok(seen.went>seen.asked+3,'then they go');assert.equal(seen.objected,null);assert.equal(seen.fought,null);
+      assert.ok(['leave','backoff','watch'].includes(who.fear?.plan) || who.avoid,'at a walk: '+who.fear?.plan);
+      assert.ok(made.gap(who)>2.5);
+    }finally{made.crowd.dispose();}
+  }
+  {
+    // The timid do not ask: a look, and they are gone.
+    const who=find(t=>t.nerve<.2), made=scene(who);
+    try{
+      const seen=watch(made,who,10);
+      assert.ok(seen.look>0 && seen.went>seen.look);assert.equal(seen.asked,null);
+    }finally{made.crowd.dispose();}
+  }
+  {
+    // Somebody with the nerve for it asks, and then says to back up. Given room, that is the end of it.
+    const who=find(t=>t.nerve>.8 && t.nerve<.88), made=scene(who);
+    try{
+      const seen=watch(made,who,13);
+      assert.ok(seen.asked>0 && seen.objected>seen.asked+3);assert.equal(seen.went,null);
+      assert.equal(pedestrianSituation(who),'fight');
+      made.player.z-=6;
+      made.tick(3);
+      assert.equal(who.fear,null);assert.notEqual(who.state,'fight');
+    }finally{made.crowd.dispose();}
+  }
+  {
+    // The hardest of them, crowded for longer still, shove whoever it is off.
+    const who=find(t=>t.nerve>.89), made=scene(who);
+    try{
+      const seen=watch(made,who,24);
+      assert.ok(seen.objected>0 && seen.fought>seen.objected+2,'squared up after telling them');
+    }finally{made.crowd.dispose();}
+  }
+  {
+    // Stepping away after the look ends it. Standing beside them facing the same way, or holding a gun, is another matter.
+    const who=find(t=>t.nerve>.3 && t.nerve<.7), made=scene(who);
+    try{
+      made.tick(4);
+      assert.ok(who.pest?.stage>=1);
+      made.player.z-=8;made.tick(4);
+      assert.equal(who.pest,null);assert.equal(who.fear ?? null,null);
+    }finally{made.crowd.dispose();}
+    for(const options of [{turned:false},{armed:true}]){
+      const other=find(t=>t.nerve>.3 && t.nerve<.7), beside=scene(other,options);
+      try{
+        const seen=watch(beside,other,14);
+        assert.equal(seen.asked,null);assert.equal(seen.went,null);
+      }finally{beside.crowd.dispose();}
     }
   }
 });

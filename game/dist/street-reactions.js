@@ -246,12 +246,14 @@ export function pedestrianSituation(person) {
     if (person.held) return 'held';
     // Stopped for somebody lying hurt, looking on or down beside them.
     if (fear?.casualty) return fear.stage === 'act' ? 'injured' : null;
-    // Telling whoever has a gun out to put it away.
-    if (fear?.plan === 'object') return fear.stage === 'act' ? 'gunOut' : null;
+    // Telling whoever has a gun out to put it away, or whoever is in their face to get out of it.
+    if (fear?.plan === 'object') return fear.stage !== 'act' ? null : fear.kind === 'pest' ? 'fight' : 'gunOut';
     // Somebody who has only just started at it, or stands looking on, has not found words for it.
     return fear && (fear.stage !== 'act' || fear.plan === 'watch') ? null : 'cower';
   }
   if (person.state === 'fight') return 'fight';
+  // Somebody is standing too close, staring or following, and they have turned to ask what is wanted (crowd.js).
+  if (person.asks) return 'followed';
   // A car has just come too close, and they are somebody who says so (crowd.js).
   if (person.yelling || person.scare > 2.45) return person.state === 'cross' ? 'crossing' : 'nearMiss';
   if (person.state === 'flee' && (person.fireOrigin || fear?.kind === 'fire')) return 'fire';
