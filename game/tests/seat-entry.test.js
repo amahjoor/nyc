@@ -1,10 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {createMotion,sitDown} from '../dist/body-motion.js';
-import {createRig,restWorld} from '../dist/body.js';
+import {createHuman} from '../dist/human.js';
+import {designOf} from '../dist/human-cast.js';
+import {lookOf} from '../dist/human-looks.js';
+import {createMotion,fitPose,sitDown} from '../dist/body-motion.js';
+import {createRig,restWorld,qmul,qinv,qrot} from '../dist/body.js';
 import {writeMovements} from '../dist/body-moves.js';
-import {previewSeats,seatHeight,reserveSeatEntry,stepSeating} from '../dist/seating.js';
+import {previewSeats,seatSupport,seatHeight,reserveSeatEntry,stepSeating} from '../dist/seating.js';
 
 test('a reserved booth is entered at the aisle end before sliding to the middle',()=>{
   for(const sign of [1,-1]){
@@ -57,5 +60,37 @@ test('guests bend at the knees and clear the floor while moving into every seat 
         if(weight===1)assert.ok(Math.abs(world[motion.pelvis].p[1]-.086*rig.stride)<.005);
       }
     }
+  }
+});
+
+test('shoe soles stay on the floor after an outfit and its wearer are scaled around a fixed bench',async()=>{
+  const bin=name=>Uint8Array.from(readFileSync(new URL('../dist/human/'+name,import.meta.url))).buffer;
+  const human=createHuman(JSON.parse(readFileSync(new URL('../dist/human/human.json',import.meta.url))),
+    bin('body.bin'),bin('parts.bin'),meta,async name=>bin(name+'.bin'));
+  const seat={seatKind:'bench',seatHeight:.465,footHeight:.015};
+  for(const [id,tall] of [[165073,1.653],[66017,1.573],[1008,1.726],[1079,1.635],[72,1.598]]){
+    const design=designOf(id,human),{wear}=lookOf(design,human);
+    await human.ready(wear);
+    const {pieces,rig,height}=human.build({...design,wear},{detail:'near'});
+    const shoe=pieces.find(p=>p.kind==='shoes'),scale=tall/height;
+    const pose=fitPose(motion,rig,motion.sample('seatBench',.1),undefined,seatSupport(seat,scale));
+    const world=restWorld(rig.bones.map((b,j)=>({...b,q:pose.q[j],t:j===motion.pelvis?pose.pelvis:b.t})));
+    const turns=world.map((b,j)=>qmul(b.q,qinv(rig.bind[j].q)));
+    // Test the bottom of each skinned shoe. An ankle at the right height
+    // can still put half a trainer below the floor when a knee turns out.
+    const soles=[Infinity,Infinity];
+    for(let i=0;i<shoe.position.length/3;i++){
+      const p=shoe.position.subarray(i*3,i*3+3);
+      let y=seat.seatHeight-seat.footHeight;
+      for(let k=i*4;k<i*4+4;k++){
+        const weight=shoe.skinWeight[k];
+        if(!weight)continue;
+        const j=shoe.skinIndex[k],off=qrot(turns[j],p.map((v,a)=>v-rig.bind[j].p[a]));
+        y+=weight*(world[j].p[1]+off[1])*scale;
+      }
+      const side=p[0]>0?1:0;
+      soles[side]=Math.min(soles[side],y);
+    }
+    for(const h of soles)assert.ok(h>-.006 && h<.015,shoe.id+' sole at '+h);
   }
 });

@@ -36,7 +36,7 @@ import { fitPrepHands } from './prep-motion.js';
 import { fitBarberHands, fitHaircutCustomer } from './haircut-motion.js';
 import {fitWineService} from './wine-motion.js';
 import {fitDiner,fitDelivery,fitCheck,fitGuestPayment} from './dining-motion.js';
-import { seatHeight, sheetSeats } from './seating.js';
+import { seatHeight, sheetSeats, seatSupport } from './seating.js';
 import { fitBasketballHands } from './basketball-motion.js';
 import { fitFallPose } from './fall-pose.js';
 import { fitWound, fitDucking } from './wound-pose.js';
@@ -671,8 +671,10 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
       const book=entry.rig && !reaction && (pickup||carry?.startsWith('folio-')) && distance<NEAR;
       const vessel=actor && !reaction && distance<NEAR && entry.rig?.lips && coffeeVessel(carry);
       const serving=vessel && job?.glass && job.actor===actor && !actor.escape;
-      const seating=sheetSeats[clip] && actor?.sitting && actor.seat?.weight>0 && actor.seat.weight<1 &&
-        entry.rig && !reaction && (!carry || vessel) && distance<NEAR;
+      const support=sheetSeats[clip] && actor?.sitting && actor.seat && entry.rig && !reaction && distance<NEAR ?
+        seatSupport(actor.seat,(height||entry.height)/entry.height):null;
+      const seating=support && actor.seat.weight>0 && actor.seat.weight<1 && (!carry || vessel);
+      const plant=support && distance<10 && !carry && Math.abs(support.footHeight-sheetSeats[clip].footHeight)>.006;
       const words=to.speech && actor && speechPose?.(actor);
       const company=clip==='walk' && distance<10?walkingCompany(actor):null;
       const social=actor && distance<10 && entry.rig && !reaction && !working && !cutting && !browsing &&
@@ -698,7 +700,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
           motion.blend(base,motion.sample(from==='walk'?'walk':'idle',fromTime,transition),fade,base);
         }
         if((soccerGrip || hands) && from && fade>0)motion.blend(base,motion.sample(from,fromTime,transition),fade,base);
-        const pose=fitPose(motion,entry.rig,base,fitted,customer||seatedTask||eating||paying||manicure||fitting?sheetSeats[clip]:null,
+        const pose=fitPose(motion,entry.rig,base,fitted,customer||seatedTask||eating||paying||manicure||fitting?support||sheetSeats[clip]:null,
           delivery || fitting || trial && job.demo.model==='shoebox'?carry:null);
         if(ride){
           const scale=(height||entry.height)/entry.height;
@@ -849,7 +851,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
         writeSkinRow(entry.rig,pose,kept,world,pixels,fallCount*stride);
         const row=-(++fallCount);
         to.anim.setXYZ(at,row,row,0);
-      }else if((book || parcel || vessel || free || passing || check || seating || limp || clutch) && fallCount<capacity && (clip==='idle' || clip==='walk' || sheetSeats[clip])){
+      }else if((book || parcel || vessel || free || passing || check || seating || plant || limp || clutch) && fallCount<capacity && (clip==='idle' || clip==='walk' || sheetSeats[clip])){
         const seated=Boolean(sheetSeats[clip]),scale=(height||entry.height)/entry.height;
         // Fit both contacts before blending, including when the free arm
         // waves or the other hand is following a cup.
@@ -861,7 +863,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
         }else{
           const base=motion.sample(clip==='walk'?walkClip(entry.walkStyle):clip,time,fallSample);
           if(from && fade>0)motion.blend(base,motion.sample(from==='walk'?walkClip(entry.walkStyle):from,fromTime,transition),fade,base);
-          pose=fitPose(motion,entry.rig,base,fitted,sheetSeats[clip],parcel || serving || drinking?null:carry);
+          pose=fitPose(motion,entry.rig,base,fitted,support||sheetSeats[clip],parcel || serving || drinking?null:carry);
           if(!seated)streetStance(entry.rig,pose,time,clip==='idle'?0:1,!!vessel);
         }
         const rhythm=vessel && drinkRhythm(actor,look,dailyTime,carry);

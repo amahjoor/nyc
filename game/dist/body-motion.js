@@ -11,7 +11,7 @@ import {fitRecline} from './hotel-recline.js';
 import { limbFit } from './limb-fit.js';
 import { qmul, qinv, qrot, qaxis, qslerp, restWorld } from './body.js';
 import { strideHands, fingerPose, gripForItem, pinchOffset } from './hand-poses.js';
-import { seatHeight, footHeight, seatClip } from './seating.js';
+import { seatHeight, footHeight, seatClip, seatSupport } from './seating.js';
 import { fitRunningClip, JOG_PACE, SPRINT_PACE } from './running-motion.js';
 import { PIVOT_SPEED } from './character-physics.js';
 import { jumpStep, jumpBlend } from './jump-motion.js';
@@ -176,8 +176,9 @@ export function sitDown(motion,rig,seat,time,fromTime,base,next,out,carry,scale=
   motion.blend(base,next,Math.sin(Math.PI*w),base);
   motion.sample(clip,time,next);
   motion.blend(base,next,w,base);
-  const foot=(footHeight(seat)-seatHeight(seat))/scale;
-  return fitPose(motion,rig,base,out,{seatHeight:0,seatKind:seat.seatKind,footHeight:foot,weight:w},carry);
+  const support=seatSupport(seat,scale);
+  support.weight=w;
+  return fitPose(motion,rig,base,out,support,carry);
 }
 
 /** A pose fitted to one body: the pelvis's travel scaled to the length of its legs. Returns { q: [[x, y, z, w], ...], pelvis }. */
@@ -296,7 +297,9 @@ function supportFeet(motion, rig, pose, support, weight) {
     const knee = qrot(upper, rig.bones[calf].t), shin = qrot(lower, rig.bones[foot].t);
     const ankleY = pelvisY + qrot(hips, rig.bones[thigh].t)[1] + knee[1] + shin[1];
     const reach = Math.hypot(knee[1], knee[2]);
-    const target = clamp((knee[1] + support + rest[foot].p[1] - ankleY) / reach, -1, 1);
+    const sole=Math.max(rest[foot].p[1]+(rig.soleHeight||0),rig.shoeRoll?.[12]||0);
+    const contact=support+sole-ankleY;
+    const target = clamp((knee[1] + contact) / reach, -1, 1);
     const bend=clamp(Math.atan2(knee[1],knee[2])-Math.asin(target),-.65,.14);
     let thighAngle=bend,ankleAngle=0;
     // Near upright, a thigh by itself has two solutions on opposite
@@ -306,7 +309,7 @@ function supportFeet(motion, rig, pose, support, weight) {
       const fold=smooth(weight/.47);
       const lowerReach=Math.hypot(shin[1],shin[2]);
       const dz=shin[2]+knee[2]+fold*(knee[1]*Math.sin(bend)+knee[2]*(Math.cos(bend)-1));
-      const onFloor=knee[1]+shin[1]+(support+rest[foot].p[1]-ankleY)*plant;
+      const onFloor=knee[1]+shin[1]+contact*plant;
       // A short leg on a high seat may finish above the floor.
       const onSeat=shin[1]+knee[1]*Math.cos(bend)-knee[2]*Math.sin(bend);
       const dy=onFloor+fold*(onSeat-onFloor);
@@ -320,10 +323,13 @@ function supportFeet(motion, rig, pose, support, weight) {
     const leg=ankleAngle?qmul(qaxis(AXES.x,ankleAngle),lower):lower;
     pose.q[thigh]=qmul(qinv(hips),bent);
     pose.q[calf]=qmul(qinv(bent),leg);
-    const shoe = qmul(lower, pose.q[foot]), toe = qrot(shoe, rig.bones[ball].t);
-    const pitch = Math.atan2(toe[1], toe[2]);
-    const level = Math.atan2(rest[ball].p[1] - rest[foot].p[1], rest[ball].p[2] - rest[foot].p[2]);
-    pose.q[foot] = qmul(qinv(leg), qmul(qaxis(AXES.x, (pitch - level) * plant), shoe));
+    // Keep each foot's turnout but level the whole outsole. Matching
+    // toe height alone can roll the outer edge through the floor.
+    const shoe=qmul(lower,pose.q[foot]);
+    const forward=qrot(qmul(shoe,qinv(rest[foot].q)),AXES.z);
+    const flat=qmul(qaxis(AXES.y,Math.atan2(forward[0],forward[2])),rest[foot].q);
+    pose.q[foot]=qmul(qinv(leg),qslerp(shoe,flat,plant));
+    pose.q[ball]=qslerp(pose.q[ball],rig.bones[ball].q,plant);
   }
 }
 /** How much an arm hangs at the side in a pose: 1 straight down, 0 once it is level or raised. */
