@@ -1,3 +1,4 @@
+import { playPiano } from './piano-sound.js';
 import { cabinVisit } from './car-door.js';
 import { streetTransmission } from './environment-audio.js';
 import { advanceEngine } from './engine-motion.js';
@@ -1055,6 +1056,7 @@ export class WorldSounds {
     if (!level) return;
     for (const actor of view?.actors || []) {
       if (actor.gone || actor.escape) continue;
+      if (actor.sitting && actor.piano) playPiano(this, actor, level);
       const owner = actor.serviceOwner,
         station = owner?.cooking?.at;
       const task = owner?.task;

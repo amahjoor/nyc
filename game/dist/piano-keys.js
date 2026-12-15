@@ -31,7 +31,7 @@ export function note(time,left){
   const lift=Math.sin(motion*Math.PI)*(.018+.005*Math.abs(key-next));
   // Crossing the run, lead with the finger nearer the next note.
   const finger=i=>fingers[Math.floor((left?i-15:35-i)/3)];
-  return {key,x:keyX(key+motion*(next-key)),down,lift,motion,finger:finger(key),next:finger(next)};
+  return {key,slot:slot%score.length,progress:u,x:keyX(key+motion*(next-key)),down,lift,motion,finger:finger(key),next:finger(next)};
 }
 
 export function pianoClock(mesh,{start,end}){
