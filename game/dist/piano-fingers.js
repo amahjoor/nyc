@@ -4,8 +4,8 @@ import {fingerPose} from './hand-poses.js';
 import {TOUCH,KEY_TOP,struckTop} from './piano-layout.js';
 import {pressure} from './recital.js';
 
-import {keyBend,keyFinger} from './keyboard-fingers.js';
-export {fingers} from './keyboard-fingers.js';
+import {bendFinger,fingerLinks} from './finger-ik.js';
+export {fingers} from './finger-ik.js';
 const X=[1,0,0],Y=[0,1,0];
 const normal=[0,-.054,-.026,-.002,.02,.043];
 const spread=[0,-.094,-.036,-.001,.029,.069];
@@ -23,7 +23,7 @@ function handShape(rig,group,scale){
   const thumb=notes.some(n=>n.finger===1);
   const index=rig.index.get('hand_'+side);
   const orientation=mul(qaxis(X,.254+.056*wide),qaxis(Y,-sign*Math.PI/2),rig.world[index].q);
-  const digits=notes.map(note=>({...keyFinger(rig,side,note.finger,scale,orientation),note}));
+  const digits=notes.map(note=>({...fingerLinks(rig,side,note.finger,scale,orientation),note}));
   const x=notes.reduce((sum,n)=>sum+n.k.x-sign*mix(normal[n.finger],spread[n.finger],wide),0)/notes.length;
   const handSize=Math.hypot(...rig.bones[rig.index.get('middle_01_'+side)].t)*scale/.093;
   const wrist=new Vector3(x,(.067-.012*wide)*handSize+.030*black,
@@ -48,7 +48,7 @@ function handShape(rig,group,scale){
   const thumbQ=joints.find(j=>j.i===base);
   thumbQ.q=mul(qinv(orientation),qaxis(X,-.673),orientation,thumbQ.q);
   for(const d of digits){
-    const solve=down=>keyBend(rig,d,orientation,target(d,down).sub(wrist).sub(d.root));
+    const solve=down=>bendFinger(rig,d,orientation,target(d,down).sub(wrist).sub(d.root));
     const on=solve(1),off=solve(0);
     d.joints.forEach((i,k)=>{
       const j=joints.find(o=>o.i===i);

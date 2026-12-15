@@ -1,6 +1,6 @@
 import {Vector3} from './vendor/three.module.min.js';
 import {qaxis,qmul,qslerp} from './body.js';
-import {keyBend,keyFinger} from './keyboard-fingers.js';
+import {bendFinger,fingerLinks} from './finger-ik.js';
 import {limbFit} from './limb-fit.js';
 import {reachHand} from './hand-contact.js';
 import {turn} from './standing-reach.js';
@@ -27,7 +27,7 @@ function fitKeys(rig,side,key,scale){
   }
   const digits=[];
   for(let i=1;i<=5;i++){
-    const finger=keyFinger(rig,side,i,scale,q);
+    const finger=fingerLinks(rig,side,i,scale,q);
     const play=i===key?.finger;
     const x=play?(i===1?-.022:key.x):sign*home[i]*size;
     const z=play?key.z:away[i]+(pad?key.z-.04:0);
@@ -48,7 +48,7 @@ function fitKeys(rig,side,key,scale){
   for(const {finger,play,here,thumb} of digits){
     const offset=here.clone().sub(wrist).sub(finger.root);
     // Oppose the thumb across the palm, clear of the index knuckle.
-    const bend=height=>keyBend(rig,finger,q,offset.clone().add(new Vector3(0,height,0)),
+    const bend=height=>bendFinger(rig,finger,q,offset.clone().add(new Vector3(0,height,0)),
       thumb?new Vector3(-sign,.078,-.1):undefined);
     const high=bend(play && pad?0:play?.009:.014);
     const low=play && !pad?bend(-TRAVEL):high;
