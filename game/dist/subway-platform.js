@@ -1,6 +1,6 @@
 import * as THREE from './vendor/three.module.min.js';
 import {stationLamps,SUBWAY_LAYER} from './subway-light.js';
-import {CAR_BAYS} from './subway-seating.js';
+import {fitCars,openDoors} from './subway-car.js';
 import {fitSubwaySeats} from './subway-furniture.js';
 import { paintSubwaySign } from './subway-signs.js';
 import { LANDING, LIFT_TRAVEL, platformAt, streetPassage, localFloor, worldPoint } from './subway-space.js';
@@ -185,49 +185,15 @@ export function createPlatformView(scene,platformLines=new Map()) {
   box(station,black,-1.30,2.97,16,3.21,.65,.13);
   for(const x of [-2.54,-.06])box(station,steel,x,3.50,16,.035,.46,.035);
 
-  const metal=0xb9bdba, carLength=19.8, windowTint=0x819e9d;
-  Object.assign(material(windowTint),{transparent:true,opacity:.16,depthWrite:false,metalness:.25});
-  for(const centre of CAR_CENTRES){
-    box(train,0x787675,TRAIN_X,-.055,centre,2.90,.14,carLength);
-    box(train,0xcdcbbd,TRAIN_X,2.70,centre,2.96,.16,carLength);
-    for(const end of [-1,1]){
-      const z=centre+end*9.84;
-      box(train,metal,TRAIN_X,.50,z,2.88,1.0,.13);
-      for(const x of [-1.04,0,1.04])box(train,metal,TRAIN_X+x,1.65,z,.26,1.55,.13);
-      for(const x of [-.52,.52])box(train,windowTint,TRAIN_X+x,1.66,z,.77,1.28,.025);
-      box(train,black,TRAIN_X,2.38,z,2.87,.49,.14);
-    }
-    for(const side of [-1,1]){
-      const x=TRAIN_X+side*1.45;
-      for(const {offset,width} of CAR_BAYS){
-        const z=centre+offset;
-        box(train,metal,x,.65,z,.1,1.3,width);
-        box(train,metal,x,2.41,z,.1,.45,width);
-        for(const dz of [-width/2+.11,width/2-.11])box(train,black,x,1.73,z+dz,.12,1.0,.2);
-        for(const h of [1.32,2.15])box(train,black,x,h,z,.12,.055,width);
-        box(train,windowTint,x,1.73,z,.022,.8,width-.31);
-        if(width>4)box(train,black,x,1.73,z,.12,.8,.06);
-        for(const h of [.39,.53,.67])box(train,0x959c99,x+side*.06,h,z,.032,.035,width);
-      }
-      for(const offset of [-6,0,6])for(const [index,sign] of [[0,-1],[1,1]]){
-        const z=centre+offset+sign*.4, parent=side===1?leaves[index]:train;
-        box(parent,metal,x,.68,z,.12,1.36,.80);
-        box(parent,metal,x,2.31,z,.12,.56,.80);
-        for(const dz of [-.34,.34])box(parent,black,x,1.69,z+dz,.12,.68,.095);
-        box(parent,windowTint,x,1.69,z,.022,.68,.61);
-      }
-      box(train,steel,TRAIN_X+side*.81,2.27,centre,.055,.055,18.9);
-    }
-    for(const offset of [-3,3]){
-      box(train,steel,TRAIN_X+.8,1.33,centre+offset,.055,2.57,.055);
-      box(train,0xfff2d5,TRAIN_X,2.59,centre+offset,.34,.05,4.2,false);
-    }
-  }
+  const glazing=lamps.apply(new THREE.MeshStandardMaterial({color:0xc1d4cf,transparent:true,opacity:.17,
+    depthWrite:false,roughness:.18,side:THREE.DoubleSide}));
+  glazing.forceSinglePass=true;
+  fitCars(train,leaves,fittings,glazing);
   // Close the tunnel beyond the lit station so an underground sightline ends in darkness.
   // Leave the track bore open at both ends as the cars pass through.
   box(underground,tile,0,1.8,40.9,7,3.8,.25);
   const exteriorSigns=CAR_CENTRES.map(z=>[TRAIN_X+1.525,2.39,z+2.9,Math.PI/2]);
-  const interiorSigns=CAR_CENTRES.flatMap(z=>[[TRAIN_X,2.36,z+9.7,Math.PI],[TRAIN_X,2.36,z-9.7,0]]);
+  const interiorSigns=CAR_CENTRES.flatMap(z=>[[TRAIN_X,2.34,z+9.668,Math.PI],[TRAIN_X,2.34,z-9.668,0]]);
   const signAt=(poses,w,h)=>{
     const [[x,y,z,angle],...copies]=poses;
     return plaque(train,x,y,z,w,h,angle,copies);
@@ -349,7 +315,7 @@ export function createPlatformView(scene,platformLines=new Map()) {
     lamps.position(2,station,0,3.36,30,11);
     lamps.position(3,train,TRAIN_X,2.5,12,4);
     const door=j.phase==='dwell'?clamp(Math.min(j.duration-j.remaining,j.remaining)/.7,0,1):0;
-    leaves[0].position.z=-door*.73;leaves[1].position.z=door*.73;
+    openDoors(leaves,door);
   }
   function preview(portal,platform,heightAt){
     const frame=platformAt(platform,portal,heightAt(platform.x,platform.z));
@@ -357,12 +323,14 @@ export function createPlatformView(scene,platformLines=new Map()) {
   }
   return {root,station,train,update,preview,dispose(){
     root.removeFromParent();
+    const shared=new Set();
     root.traverse(object=>{
       if(!object.isInstancedMesh)return;
-      if(object.material===fittings)object.geometry.dispose();
+      if(object.geometry!==cube)shared.add(object.geometry);
       object.dispose();
     });
-    fittings.dispose();
+    for(const geometry of shared)geometry.dispose();
+    fittings.dispose();glazing.dispose();
     passageMesh.geometry.dispose();
     cube.dispose();for(const mat of materials.values())mat.dispose();
     for(const mesh of labels){mesh.geometry.dispose();mesh.material.map.dispose();mesh.material.dispose();}
