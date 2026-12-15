@@ -258,13 +258,13 @@ export function drinkRhythm(actor,look,time,kind){
     actor.visit?.phase && !['drinking','eating'].includes(actor.visit.phase);
   // A takeaway returns to walking just after the last seated sip.
   // Keep the next lift on that rhythm even after a camera turn.
-  const cycle=serving || actor.patioStop || kind.endsWith('@0')?{}:
+  const cycle=serving || actor.patioStop || kind.startsWith('plate-') || kind.endsWith('@0')?{}:
     actor.lastPatioSip==null?sipCycle(time,seed):sipCycle(actor.age-actor.lastPatioSip,seed,2.75);
   // The grip stays at pickup height until the guest starts to turn
   // away. Lower it into the walking pose over that first step.
   const job=actor.serviceOwner||actor.visit,raised=job?.liftedCup;
   let carryHeight=actor.serviceOwner?.table?.h||0;
-  if(job?.pickupSpot)carryHeight=job.pickupSpot.y;
+  if(job?.pickupSpot)carryHeight=job.pickupSpot.carryHeight??job.pickupSpot.y;
   else if(raised)carryHeight=raised.height*(1-smooth((job.view.lastServiceTime-raised.at)/1.08));
   return {time,seed,...cycle,cupRight:actor.visit?.cupRight,carryHeight};
 }
@@ -343,24 +343,54 @@ export function streetCups(onDrop){
   };
 }
 
+// Keep each toe planted as a short guest reaches above the display.
+// Rotate about the forefoot and redistribute the rise through both legs.
+function tiptoe(rig,pose,chain,amount){
+  if(amount<=0)return;
+  const tilt=qaxis(X,.902*amount);
+  const feet=['l','r'].map(side=>{
+    const foot=chain.frame(rig.index.get('foot_'+side));
+    const toe=chain.frame(rig.index.get('ball_'+side));
+    const shift=new Vector3(...qrot(tilt,foot.p.clone().sub(toe.p).toArray())).add(toe.p).sub(foot.p);
+    return {side,foot,toe,shift};
+  });
+  const offset=feet[0].shift.clone().add(feet[1].shift).multiplyScalar(.47);
+  const root=rig.bones[rig.index.get('pelvis')].parent;
+  const delta=qrot(qinv(chain.frame(root).q),offset.toArray());
+  for(let i=0;i<3;i++)pose.pelvis[i]+=delta[i];
+  for(const {side,foot,toe,shift} of feet){
+    const ankle=rig.index.get('foot_'+side),ball=rig.index.get('ball_'+side);
+    const turned=qmul(tilt,foot.q);
+    chain.solve(rig.index.get('thigh_'+side),rig.index.get('calf_'+side),ankle,foot.p.add(shift),turned,
+      new Vector3(side==='l'?.223:-.223,0,1));
+    pose.q[ball]=qmul(qinv(turned),toe.q);
+  }
+}
+
 // Begin with the same grip and vessel transform as a walking server.
 // The glass settles upright on the measured surface before the fingers
 // loosen. From that instant the hand can retreat independently.
-export function fitGlassDelivery(rig,pose,vessel,task,matrix,rhythm){
+export function fitGlassDelivery(rig,pose,vessel,task,matrix,rhythm,partner=false){
   const {x,y,z,heading,duration}=task.glass;
-  const p=task.glass.collect?task.time/duration:1-task.time/duration;
+  let p=task.glass.collect?task.time/duration:1-task.time/duration;
+  if(task.glass.exchange){
+    // Meet above the case. Keep the cone still for a beat as the
+    // receiving fingers close and the other hand opens around it.
+    p=partner?1-(1-glassContact)*smooth(p):glassContact*smooth(p/.84);
+  }
   const scale=new Vector3().setFromMatrixScale(matrix).x;
   const end=new Vector3(x,y,z).applyMatrix4(matrix.clone().invert());
   const arc=vessel.height*vessel.grip/scale;
   end.y+=arc;
   const extend=smooth(p/.589),down=smooth((p-.135)/.41);
   const rest=smooth((p-.503)/(glassContact-.503)),back=smooth((p-.621)/.262);
-  const release=smooth((p-.661)/.265),drop=smooth((p-.789)/.205);
+  const release=smooth((p-.661)/.265);
+  const drop=task.glass.exchange?smooth((p-.752)/.242):smooth((p-.789)/.205);
   const side=rhythm.cupRight?'r':'l',sign=side==='l'?1:-1;
   const hand=rig.index.get('hand_'+side),h=(end.y-arc)*scale;
   const chain=limbFit(rig,pose),neutral=chain.frame(hand);
   const idle=pose.q.slice();
-  const initial=fitDrink(rig,pose,vessel,{...rhythm,scale,lift:0,tilt:0,carryHeight:h});
+  const initial=fitDrink(rig,pose,vessel,{...rhythm,scale,lift:0,tilt:0,carryHeight:h-(vessel.clearance||0)});
   const palm=chain.frame(hand);
   const offset=qrot(qinv(palm.q),initial.gripCentre.clone().sub(palm.p).toArray());
   const reach=Math.hypot(end.x,end.z)*scale;
@@ -371,19 +401,26 @@ export function fitGlassDelivery(rig,pose,vessel,task,matrix,rhythm){
   const shelf=smooth((h-1.042)/.103);
   const short=smooth((1.738+.073*shelf-rig.height*scale)/(.218+.095*shelf));
   const press=(1-release)*smooth(p/.54);
-  const lean=(.231+.42*smooth((reach-.414)/.45)+.315*low-.204*high-.108*shelf*short)*press;
+  const passing=task.glass.exchange;
+  const lowReach=passing?smooth((1.562-rig.height*scale)/.207):0;
+  if(passing)tiptoe(rig,pose,chain,press*Math.max(lowReach,short*smooth((reach-.657)/.125)));
+  const lean=passing?
+    (.09+.103*smooth((reach-.652)/.14)-.171*lowReach)*press:
+    (.231+.42*smooth((reach-.414)/.45)+.315*low-.204*high-.108*shelf*short)*press;
   rotate(rig,pose,chain,'spine_01',X,.69*lean);
   rotate(rig,pose,chain,'spine_02',X,.31*lean);
-  rotate(rig,pose,chain,'spine_02',Y,(.74*Math.atan2(end.x,end.z)-sign*.4)*press);
-  rotate(rig,pose,chain,'clavicle_'+side,Z,sign*(.724+.61*shelf)*short*high*press);
-  rotate(rig,pose,chain,'clavicle_'+side,Y,-sign*.654*press);
+  const yaw=passing?.287-.311*lowReach:.4;
+  rotate(rig,pose,chain,'spine_02',Y,(.74*Math.atan2(end.x,end.z)-sign*yaw)*press);
+  const rise=passing?.54+.37*lowReach:(.724+.61*shelf)*high;
+  rotate(rig,pose,chain,'clavicle_'+side,Z,sign*rise*short*press);
+  rotate(rig,pose,chain,'clavicle_'+side,Y,-sign*(passing?.54-.166*lowReach:.654)*press);
   rotate(rig,pose,chain,'neck_01',X,.171*extend*(1-release)-.37*lean);
   const goal=initial.gripCentre.clone().lerp(end,extend);
   const start=initial.gripCentre.y;
-  goal.y=start+(end.y-start)*down+.094*Math.sin(Math.PI*down)/scale;
+  goal.y=start+(end.y-start)*down+(passing?.019:.094)*Math.sin(Math.PI*down)/scale;
   goal.y=Math.max(goal.y,start+smooth(p/.18)*(end.y+.074*(1-down)/scale-start));
   // Lift the heel of the hand on small cups.
-  const roll=(.546+.215*shelf)*smooth((.066+.011*shelf-arc*scale)/.039)*extend;
+  const roll=(passing?.268:(.546+.215*shelf)*smooth((.066+.011*shelf-arc*scale)/.039))*extend;
   const hold=qmul(qaxis(Z,sign*roll),qmul(qaxis(Y,sign*.532*press),palm.q));
   const wrist=qslerp(hold,neutral.q,smooth((p-.732)/.241));
   // Draw the arm back across the top before letting the wrist drop.
@@ -392,12 +429,15 @@ export function fitGlassDelivery(rig,pose,vessel,task,matrix,rhythm){
   const y0=pivot.y;
   pivot.lerp(neutral.p,back);
   pivot.x+=sign*.082*Math.sin(Math.PI*back);
-  pivot.y=y0+(neutral.p.y-y0)*drop+.136*Math.sin(Math.PI*back);
+  // Approach the cone from below the clerk's fingers. Only the
+  // upper hand arcs up and over it during the exchange.
+  const lower=task.glass.exchange && partner!==Boolean(task.glass.collect);
+  pivot.y=y0+(neutral.p.y-y0)*drop+(lower?.017:.136)*Math.sin(Math.PI*back);
   const upper=rig.index.get('upperarm_'+side),elbow=rig.index.get('lowerarm_'+side);
   const out=smooth((pivot.z*scale-.177)/.359);
   const fold=smooth((p-.664)/.141);
   const bend=new Vector3(sign*(.21+.21*(rhythm.seed??.5)),-1,-.28).lerp(
-    new Vector3(sign*(.56+.39*out),-.753+out*(.57+.47*high)+.49*fold,-.32-.92*fold),
+    new Vector3(sign*(.56+.39*out),-.753+out*(.57+.47*high)+.49*fold+1.21*lowReach,-.32-.92*fold),
     smooth(p/.237));
   chain.solve(upper,elbow,hand,pivot,wrist,bend);
   chain.pronate(elbow,hand);

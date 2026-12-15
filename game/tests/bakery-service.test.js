@@ -70,7 +70,11 @@ test('walk-ins pay the baker, take one order off the case and leave or sit for c
           const actor=task.actor,clerk=view.clerk;
           assert.equal(clerk.serviceOwner,v);
           assert.equal(passOf(view).slots[v.portion.index],v.portion);
-          assert.equal(target.y,view.floor+view.pass.top);
+          assert.equal(target.y,view.floor+(task.glass?v.pickupSpot.y:v.pickupSpot.h));
+          if(target.exchange){
+            assert.equal(target.exchange,'plate-togo-cone');
+            assert.ok(target.y>view.floor+view.pass.top+.06);
+          }
           assert.ok(Math.hypot(actor.x-target.x,actor.z-target.z)<.9,label);
           if(target.collect){
             assert.equal(actor,p);

@@ -1,5 +1,6 @@
 import {eatCourse,positionUtensil} from './diner-course.js';
-import {coffeePickup,holdPickup} from './bakery-service.js';
+import {frozenGrip} from './frozen-servings.js';
+import {coffeePickup,conePickup,holdPickup} from './bakery-service.js';
 import {phoneBreak,pocketPhone} from './seated-phone.js';
 // Customers keep their sidewalk actor and walking route. A visit leases actual
 // employees, seats, display cases and equipment until the relevant task ends.
@@ -300,18 +301,27 @@ function leaveGlass(v,glass){
 // meet on the marble. The customer takes over its draw on that frame.
 function* counterHandoff(v,clerk,kind,worker,drink){
   const {view,person,pickupSpot:spot}=v;
+  const ice=frozenGrip(kind);
+  if(ice){
+    spot.carryHeight=spot.h;
+    spot.y=spot.h+(ice.clearance||0);
+  }
   clerk.carry=kind;
   const phaseToCase=drink?'bringing drink to pickup':'bringing order to pickup';
   yield {...walking(clerk,worker,phaseToCase),contact:glassTarget(view,spot)};
   yield pause(clerk,'turning to the counter',.34,spot,'idle');
   const phase=drink?'handing over drink':'handing over food';
-  const place=drink?setGlass(view,clerk,phase,spot):setDown(view,clerk,phase,spot,spot);
+  const place=drink || ice?setGlass(view,clerk,phase,spot):setDown(view,clerk,phase,spot,spot);
+  if(ice?.clearance){
+    place.time=place.glass.duration=1.12;
+    place.glass.exchange=kind;
+  }
   const target=place.glass||place.delivery;
   const lift=pause(person,drink?'picking up drink':'picking up food',place.time,spot,place.clip);
-  lift[drink?'glass':'delivery']={...target,collect:true};
+  lift[place.glass?'glass':'delivery']={...target,collect:true};
   place.handoff=lift;
   yield place;
-  if(drink)v.liftedCup={at:view.lastServiceTime,height:spot.y};
+  if(drink || ice)v.liftedCup={at:view.lastServiceTime,height:spot.carryHeight??spot.y};
   v.pickupSpot=null;
 }
 
@@ -331,11 +341,13 @@ function* bakery(v){
   if(!v.portion){done(v);leaveQueue(v);return;}
   yield* tender(v,clerk,'ordering and paying');
   pay(v);
-  yield* workSteps(v,clerk,item,{label:drink?'Barista':room.finish.ice?'Scoop shop':'Baker'});
   v.pickupSpot=v.portion;
+  const route=view.route.pickup[v.portion.index];
+  const frozen=frozenGrip(takeawayServing(item));
+  const {customer,worker}=frozen?.clearance?conePickup(view,v.portion,route,v.person.look?.height):route;
   const contact=glassTarget(view,v.pickupSpot);
-  const {customer,worker}=view.route.pickup[v.portion.index];
   yield {...walking(v.person,customer,'waiting at pickup'),contact};
+  yield* workSteps(v,clerk,item,{label:drink?'Barista':room.finish.ice?'Scoop shop':'Baker'});
   const dineIn=drink && v.number%6!==4 && freeSeat(v);
   const kind=dineIn?servingFor(item,true):takeawayServing(item);
   // Pick up with the hand that will set the cup on the table.

@@ -28,6 +28,7 @@ import {fitManicure} from './manicure-motion.js';
 import {walkingCompany} from './walking-pairs.js';
 import {createConversation,gesture} from './conversation-motion.js';
 import {fitBrace,makeRoom} from './street-balance.js';
+import {frozenGrip} from './frozen-servings.js';
 import {coffeeVessel,drinkRhythm,fitDrink,tableSip,fitTableSip,fitGlassDelivery,sidewalkCoffee,streetCups} from './drink-motion.js';
 // Instanced textured people. Each cast member owns a fitted skeleton, a pose
 // sheet and two meshes over the same atlas. Only the outfit and pose vary per instance.
@@ -713,8 +714,13 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
       const pickup=order?.wait>0?order:null;
       if(order && order.at<=order.counter && distance<NEAR)counterCopy(props,order);
       const book=entry.rig && !reaction && (pickup||carry?.startsWith('folio-')) && distance<NEAR;
-      const vessel=actor && !reaction && distance<NEAR && entry.rig?.lips && coffeeVessel(carry);
-      const serving=vessel && job?.glass && job.actor===actor && !actor.escape;
+      // Both actors solve the reach during a direct handoff. Only the
+      // current owner submits geometry to the prop batch.
+      const exchange=job?.glass?.exchange;
+      const partner=exchange && job.actor!==actor;
+      const frozen=actor && frozenGrip(exchange||carry,!!actor.serviceOwner);
+      const vessel=actor && !reaction && distance<NEAR && entry.rig?.lips && (frozen||coffeeVessel(carry));
+      const serving=vessel && job?.glass && (job.actor===actor || partner) && !actor.escape;
       const support=sheetSeats[clip] && actor?.sitting && actor.seat && entry.rig && !reaction && distance<NEAR ?
         seatSupport(actor.seat,(height||entry.height)/entry.height,distance<10 && (mark || actor.patioStop || actor.visit?.table)):null;
       // At zero weight the last pivot may still use a chair clip. Keep
@@ -925,7 +931,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
           pose=fitPose(motion,entry.rig,base,fitted,support||sheetSeats[clip],parcel || serving || drinking?null:carry);
           if(!seated)streetStance(entry.rig,pose,time,clip==='idle'?0:1,!!vessel);
         }
-        const rhythm=vessel && drinkRhythm(actor,look,dailyTime,carry);
+        const rhythm=vessel && drinkRhythm(actor,look,dailyTime,exchange||carry);
         sip=(drinking||rhythm)?.lift||0;
         if(free)gesture(entry.rig,pose,social,!!vessel,(1-sip)*(1-(fade||0)));
         if(passing)makeRoom(entry.rig,pose,passing,Boolean(vessel||check));
@@ -958,7 +964,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
           carry=null;
         }
         if(coffee)gripPose=pose;
-        if(serving)drink=fitGlassDelivery(entry.rig,pose,vessel,job,matrix,rhythm);
+        if(serving)drink=fitGlassDelivery(entry.rig,pose,vessel,job,matrix,rhythm,partner);
         else if(typing)drink=fitTyping(entry.rig,pose,desk,matrix,draft,drinking && {
           mark,sip:()=>fitTableSip(entry.rig,pose,vessel,mark,matrix,rhythm,drinking)
         });
@@ -1052,9 +1058,9 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
           props.add(part,grip,heading,toolNext);
         }
       }else if(clip==='curlWeight')props.add('dumbbell',palmAt(entry,sample,matrix),heading);
-      if(drink){
+      if(drink && !partner){
         toolFrame.setFromAxisAngle(toolUp,heading).multiply(drink.rotation);
-        const grip=drink.gripCentre.applyMatrix4(matrix);
+        const grip=(frozen?drink.position:drink.gripCentre).applyMatrix4(matrix);
         const setting=actor.serviceOwner?.table && !actor.serviceOwner.pickupSpot && (vessel.saucer || vessel.sideDish || vessel.bottle);
         props.add(setting?'set-'+carry:carry,grip,heading,toolFrame);
         if(room>=0 && (!drinking || !vessel.saucer))counterShade(room,grip,vessel.radius*1.3);

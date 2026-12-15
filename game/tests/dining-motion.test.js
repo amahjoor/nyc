@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {designOf} from '../dist/human-cast.js';
+import {frozenGrip} from '../dist/frozen-servings.js';
 import {drinkStyles} from '../dist/food-catalog.js';
 import {coffeeVessel,drinkRhythm,fitDrink,fitGlassDelivery,fitTableSip,tableSip,lipPosition} from '../dist/drink-motion.js';
 import {diningPlace,platePosition} from '../dist/dining-place.js';
@@ -703,8 +705,10 @@ test('a guest takes a drink off a high pastry case with the same hand used for t
     const rig=human.build({height},{detail:'far'}).rig;
     const scale=height<1.6?.974:1.027;
     const matrix=new Matrix4().makeScale(scale,scale,scale);
-    for(const cupRight of [true,false])for(const kind of ['drink-espresso','drink-shake','mug','cup']){
-      const vessel=coffeeVessel(kind);
+    const orders=['drink-espresso','drink-shake','mug','cup','plate-togo-ice-cream-cup',
+      'plate-togo-soft-serve','plate-togo-sundae','plate-togo-italian-ice'];
+    for(const cupRight of [true,false])for(const kind of orders){
+      const vessel=frozenGrip(kind)||coffeeVessel(kind);
       const glass={duration:1.52,x:0,y:h,z:.794,heading:1.63,collect:true};
       const actor={visit:{cupRight,phase:'picking up drink',pickupSpot:{y:h}}};
       let prior;
@@ -731,5 +735,47 @@ test('a guest takes a drink off a high pastry case with the same hand used for t
         }
       }
     }
+  }
+});
+
+test('a cone passes between two grips above the case without losing contact or sliding on tiptoe',()=>{
+  const key='plate-togo-cone',floor=6.5,top=1.152;
+  const glass={x:1,y:floor+top+frozenGrip(key).clearance,z:2,heading:1,duration:1.12,exchange:key};
+  for(const [guest,clerk,near,far] of [[17,18,.65,.61],[30,59,.48,.75],[70,18,.477,.752]]){
+    const a=human.build(designOf(guest,human),{skinOnly:true}).rig;
+    const b=human.build(designOf(clerk,human),{skinOnly:true}).rig;
+    const last=[null,null];
+    let up=0;
+    for(let i=0;i<=120;i++){
+      const collect=i>=60,t=collect?i/60-1:i/60;
+      const task={glass:{...glass,collect},time:(1-t)*glass.duration};
+      const points=[];
+      for(const [n,rig] of [a,b].entries()){
+        const serving=n===1,partner=serving===collect;
+        const matrix=new Matrix4().makeRotationY(serving?Math.PI:0).setPosition(glass.x,floor,glass.z+(serving?far:-near));
+        const cone=frozenGrip(key,serving);
+        const time=1.2+i/60;
+        const pose=fitPose(motion,rig,motion.sample('idle',time));
+        const chain=limbFit(rig,pose),toe=rig.index.get('ball_l'),ankle=rig.index.get('foot_l');
+        const before=chain.frame(toe).p,heel=chain.frame(ankle).p;
+        const r=fitGlassDelivery(rig,pose,cone,task,matrix,{time,seed:.4},partner);
+        assert.ok(chain.frame(toe).p.distanceTo(before)<.001);
+        if(!serving)up=Math.max(up,chain.frame(ankle).p.y-heel.y);
+        const p=r.position.applyMatrix4(matrix);
+        if(!partner){
+          assert.ok(p.y>=top+floor+.04);
+          assert.ok(r.contact.distanceTo(r.gripCentre)<.012,'missed grip '+[guest,clerk,i,serving]);
+        }
+        const wrist=chain.frame(rig.index.get('hand_l')).p;
+        if(last[n])assert.ok(wrist.distanceTo(last[n])<.059,'jump '+[i,n]);
+        last[n]=wrist;
+        if(i===60){
+          assert.ok(p.distanceTo(glass)<.0001);
+          points.push(r.contact.applyMatrix4(matrix));
+        }
+      }
+      if(i===60)assert.ok(points[1].y-points[0].y>.077);
+    }
+    if(a.height<1.4)assert.ok(up>.031);
   }
 });

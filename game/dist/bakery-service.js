@@ -105,3 +105,25 @@ export function holdPickup(view,pass,drink){
   pass.slots[index]=spot;
   return spot;
 }
+
+// Both people can take a half-step closer when passing a cone.
+export function conePickup(view,spot,route,height=1.7){
+  const aisle=shopAisle(view);
+  const distance=(p,q)=>Math.hypot(p.a-q.a+(view.plan.skew||0)*(p.b-q.b),p.b-q.b);
+  function stepIn(from){
+    const gap=distance(from,spot),step=Math.min(.117,gap-.58)/gap;
+    if(step<=0)return from;
+    const point={a:from.a+step*(spot.a-from.a),b:from.b+step*(spot.b-from.b),reach:true};
+    return aisle.clear(from,point,.193)?point:from;
+  }
+  const worker=stepIn(route.worker),customer=stepIn(route.customer);
+  // Offer over the near lip for a short guest. The clerk keeps
+  // the upper grip until the other hand closes around the sleeve.
+  const gap=distance(customer,spot);
+  const shift=Math.max(0,Math.min(gap-.477,.184,(1.562-height)*1.01))/gap;
+  if(shift>0){
+    spot.a+=shift*(customer.a-spot.a);
+    spot.b+=shift*(customer.b-spot.b);
+  }
+  return {worker,customer};
+}
