@@ -2218,7 +2218,9 @@ function showPlayer(dt,p,floor,eyeView,riding) {
     animator.play(move,{rate,fadeIn:.08,fadeOut:.18});
   }
   playerSeen.move=move;
-  const impact=playerSeen.grounded===false&&p.grounded!==false?-playerSeen.vy:0;
+  const contact=p.touchdown && p.touchdown!==playerSeen.touchdown?p.touchdown:null;
+  playerSeen.touchdown=p.touchdown;
+  const impact=contact?.impact ?? (playerSeen.grounded===false&&p.grounded!==false?-playerSeen.vy:0);
   playerSeen.grounded=p.grounded!==false;if(p.grounded===false)playerSeen.vy=p.vy||0;
   const held=p.mode==='passenger'?'sit':riding||driving?'drive':ending==='wasted'||sim.health<=0?'death':ending==='busted'?'cuffed':arrest>.6?'kneel':arrest>.2?'handsUp':null;
   // The fall plays from the start of Wasted and can settle before recovery.
@@ -2238,7 +2240,7 @@ function showPlayer(dt,p,floor,eyeView,riding) {
     strideScale: playerBody.rig.stride, strideEffort: striding ? p : null,
     grounded: riding || traversing || exiting || p.grounded, vy: p.vy, sliding: (p.slide || 0) > 0, impact,
     jump:p.mode==='walk' && !held && !p.move && !p.reaction && !p.water && !seat && !striking && !armed,
-    clearance:p.grounded?0:p.airGap,
+    clearance:p.grounded?0:p.airGap,landingAge:contact?.age,
     guard: (p.guard || 0) > 0, aim: armed && (!eyeView || !striking) && gunRaised(), held, heldTime, seat,
   });
   // The phone can look back at this body even when the gameplay camera hides it.

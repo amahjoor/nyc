@@ -16,7 +16,7 @@ export function jumpStep(previous,s,dt,stride){
   if(!s.jump || s.sliding || s.impact>9)return null;
   if(s.grounded!==false){
     if(!previous)return null;
-    previous.since=previous.since<0?0:previous.since+dt;
+    previous.since=previous.since<0?(s.landingAge??0):previous.since+dt;
     previous.remaining=0;
     if(previous.impact==null){
       previous.impact=Math.max(previous.fall,s.impact||0);
@@ -25,7 +25,10 @@ export function jumpStep(previous,s,dt,stride){
   }
   const vy=s.vy||0;
   let flight=previous;
-  if(!flight || flight.since>=0){
+  if(!flight || flight.since>=0 || s.landingAge!=null){
+    // The previous frame can still be descending when a buffered jump
+    // has already left the ground. Only its rising part is a new flight.
+    if(s.landingAge!=null && vy>0)dt=Math.min(dt,Math.max(0,(JUMP_SPEED-vy)/GRAVITY));
     const landing=Math.ceil((stride+.146)*2)/2;
     flight={landing,left:landing%1===0,age:0,since:-1,
       drive:vy>1,speed:Math.abs(s.speed||0)};

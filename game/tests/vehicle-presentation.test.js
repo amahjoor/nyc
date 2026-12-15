@@ -127,3 +127,23 @@ test('a pitch camera anchor filters fixed-step position changes and resets on a 
   const next=updateChaseHeight(anchor,{x:10,y:3,z:2},1/120,'walk');
   assert.deepEqual(next,{x:10,height:3,z:2,key:'walk'});
 });
+
+test('the chase anchor absorbs foot contact once, independent of render rate and separate from terrain',()=>{
+  for(const fps of [10,15,30,60,144]){
+    const point={x:0,y:5,z:0};
+    let a=updateChaseHeight(null,point,0,'walk'),peak=0;
+    for(let i=0;i<=fps/2;i++){
+      point.touchdown={impact:4.15,age:i/fps};
+      a=updateChaseHeight(a,point,1/fps,'walk');
+      peak=Math.max(peak,5-a.height);
+      assert.ok(a.height>=4.94 && a.height<=5);
+    }
+    assert.ok(peak>.05 && peak<.06);
+    assert.equal(a.height,5);
+    point.touchdown={impact:14,age:.118};
+    const hard=updateChaseHeight(a,point,1/fps,'walk');
+    assert.ok(hard.height>4.86 && hard.height<4.9);
+    point.reaction={fall:true,angle:.5};
+    assert.equal(updateChaseHeight(a,point,1/fps,'walk').height,5);
+  }
+});

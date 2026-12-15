@@ -538,6 +538,9 @@ export class WorldSounds {
   feet(sim, time, stepCount) {
     const p = sim.player,
       previous = this.foot;
+    const point=p.touchdown;
+    const contact=point && point!==this.lastLanding && point.age<=.25?point:null;
+    this.lastLanding=point;
     this.foot =
       this.playing && p.mode === 'walk' && !p.move && !p.reaction && !sim.seat && !sim.subway?.journey.aboard
         ? { x: p.x, z: p.z, y: p.y, ground: p.grounded, vy: p.vy || 0, time, stepCount }
@@ -547,41 +550,41 @@ export class WorldSounds {
       return;
     }
     const travel = Math.hypot(p.x - previous.x, p.z - previous.z);
-    if (travel > 2.5 || (!p.grounded && !p.water)) {
+    if (!contact && (travel > 2.5 || (!p.grounded && !p.water))) {
       this.stride = 0;
       return;
     }
-    const landing = p.grounded && !previous.ground,
+    const landing = contact || p.grounded && !previous.ground,
       speed = travel / (time - previous.time);
+    const weight=landing?limit(((contact?.impact??-previous.vy)-2)/6,0,1):0;
     if (!landing && p.slide > 0) { this.stride = 0; return; }
     const stride = 0.78 + limit((speed - 2) / 5, 0, 1) * 0.48;
     this.stride += travel;
     const synced = !p.water && Number.isFinite(stepCount) && Number.isFinite(previous.stepCount);
     if (!landing && (synced ? stepCount === previous.stepCount || travel < .001 : this.stride < stride)) return;
-    this.stride %= stride;
-    const surface = p.water
-      ? p.grounded
-        ? 'wade'
-        : 'water'
-      : p.standing
-        ? 'metalStep'
-        : sim.room
-          ? sim.room.finish?.floor === 'wood'
-            ? 'wood'
-            : 'tile'
-          : this.footing?.(p) || 'hard';
+    this.stride = landing ? 0 : this.stride % stride;
+    const site=contact||p;
+    let surface;
+    if(p.water)surface=p.grounded?'wade':'water';
+    else if(contact?contact.metal:p.standing)surface='metalStep';
+    else if(contact?.floor)surface=contact.floor;
+    else if(!contact && sim.room)surface=sim.room.finish?.floor==='wood'?'wood':'tile';
+    else surface=this.footing?.(site)||'hard';
     const basic = p.water ? 'water' : surface === 'wood' ? 'wood' : 'hard';
     const variants = basic === 'wood' ? 2 : 3;
     this.stepIndex = (this.stepIndex + 1 + Math.floor(Math.random() * (variants - 1))) % variants;
     this.play(
       this.variation(surface, basic === surface ? basic + (1 + this.stepIndex) : undefined) ||
         basic + (1 + this.stepIndex),
-      p,
-      0.205 + limit(speed * 0.021, 0, 0.135),
+      site,
+      0.205 + limit(speed * 0.021, 0, 0.135) + .16*weight,
       10,
-      0.96 + 0.08 * Math.random(),
+      0.96 + 0.08 * Math.random() - .08*weight,
     );
-    if (landing && previous.vy < -4 && !p.water) this.play('fall', p, limit(-previous.vy / 16, 0.25, 1), 14);
+    if (weight>0 && !p.water){
+      if(weight>.45)this.play('fall',site,.16+.27*weight,14,1.16-.2*weight);
+      this.effect('cloth',site,.074+.18*weight,8);
+    }
   }
   boardContact(p) {
     const board = this.playing && p.mode === 'skate' ? p.board : null;

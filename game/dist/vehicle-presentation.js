@@ -113,7 +113,16 @@ export function updateChaseHeight(previous, point, dt, key, followPosition = fal
   const low=load*load*(3-2*load)*(1-rise*rise*(3-2*rise));
   previous.lower=approach(previous.lower||0,low,9,seconds);
   if(previous.lower<.001 && !low)previous.lower=0;
-  previous.height=approach(previous.height,target,followPosition?8:10,seconds);
+  // A short compression follows the knees. Keep it out of the terrain
+  // filter so a low refresh rate cannot stretch the landing or add pitch.
+  previous.followY=approach(previous.followY??previous.height,target,followPosition?8:10,seconds);
+  previous.height=previous.followY;
+  const hit=point.touchdown;
+  if(key==='walk' && hit && !r && !point.move && !point.water){
+    const phase=clamp(hit.age<.118?hit.age/.118:(.38-hit.age)/.262,0,1);
+    const weight=clamp((hit.impact-1.65)*.023,0,.138);
+    previous.height-=phase*phase*(3-2*phase)*weight;
+  }
   previous.x=followPosition?approach(previous.x,x,22,seconds):x;
   previous.z=followPosition?approach(previous.z,z,22,seconds):z;
   if(key==='walk' && moving?.seat){

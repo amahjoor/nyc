@@ -967,7 +967,7 @@ export class Simulation {
     Object.assign(this.player, { x: safe.x, z: safe.z });
     this.updateGrounding();
     this._accumulator = 0;
-    this._jumpMode=null;this._footJump=null;
+    this._jumpMode=null;this._footJump=null;this.player.touchdown=null;
     this._say(`Arrived${target.name ? ` at ${target.name}` : ''}.`);
     return { x: this.player.x, z: this.player.z, angle: this.player.angle };
   }
@@ -1938,7 +1938,7 @@ export class Simulation {
   }
 
   _restoreCondition() {
-    this._jumpMode=null;this._footJump=null;
+    this._jumpMode=null;this._footJump=null;this.player.touchdown=null;
     this.shopping.interrupt();
     this.room = null; this.seat = null; this.doorway = null;
     if (this.player.mode === 'bike' || this.player.mode === 'skate') this.player.mode = 'walk';
@@ -2012,6 +2012,11 @@ export class Simulation {
 
   _tick(input, dt) {
     this.elapsed += dt;
+    const p=this.player;
+    if(p.touchdown){
+      p.touchdown.age+=dt;
+      if(p.touchdown.age>.42 || p.mode!=='walk' || p.move || p.reaction || p.water || this.seat)p.touchdown=null;
+    }
     if(this.player.mode!=='walk' || this.room || this.subway || this.busPassenger)this.player.water=null;
     this.shopping.tick();
     if (this.streetObjects.moving.size) this.streetObjects.step(dt,
@@ -2820,6 +2825,12 @@ export class Simulation {
     player.transportId = surface?.transportId || null;
     player.standing = under && ground === under.top ? under.car.bus ? busStance(under.car) :
       { id: under.car.id, x: under.car.x, z: under.car.z, angle:under.car.angle } : null;
+    // A whole plant and push-off can fit between two rendered frames.
+    // Preserve the impact speed and contact point for pose, sound and camera.
+    if(onFoot && impact>1.2){
+      player.touchdown={age:0,impact,x:player.x,y:ground,z:player.z,metal:Boolean(player.standing),
+        floor:this.room ? this.room.finish?.floor==='wood'?'wood':'tile' : null};
+    }
     if(player.airCarry && player.standing?.id===player.airCarry.id){
       player.velocityX-=player.airCarry.x;player.velocityZ-=player.airCarry.z;
     }
