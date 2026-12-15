@@ -248,9 +248,12 @@ export function createBikeTraffic({scene,index,heightAt,appearance,onDisplaced,o
   // have the complete bicycles and riders lists.
   const sight=streetFrustum(),center=new THREE.Vector3();
   let replicas=null;
-  function submit(camera,light,hidden){
+  function clearDraw(){
     parts.reset();
     for(const mesh of meshes)mesh.count=0;
+  }
+  function submit(camera,light,hidden){
+    clearDraw();
     sight.look(camera,light);
     let drawn=0;
     function draw(x,y,z,angle,personal,scale,wheel,pedal,lean){
@@ -271,7 +274,7 @@ export function createBikeTraffic({scene,index,heightAt,appearance,onDisplaced,o
     }
     for(const mesh of meshes)if(mesh.count)mesh.instanceMatrix.needsUpdate=true;
   }
-  return {riders,bicycles,figures,meshes,take,submit,update(focus,dt,context={}){
+  return {riders,bicycles,figures,meshes,take,submit,clearDraw,update(focus,dt,context={}){
     figures.length=0;bicycles.length=0;
     replicas=context.visible?context.networkBikes:null;
     if(!context.visible){spawnIn=0;return;}

@@ -4112,6 +4112,7 @@ function frame(now) {
   if(tickPickup)pickup.tick(dt,controls,input.keys,now,firstPersonActive());
   syncScene(paused||traveling||cityView||mapOpen?0:dt,controls,fieldApproach);if(!mapOpen)updateCamera(dt,roomTilt);updateWeaponHUD();
   // Auxiliary views can look back through the car or out of a mirror.
+  const enclosed=camera.layers.isEnabled(ROOM_LAYER) && sim.doorway?.group && !seesStreet(sim.doorway,camera);
   const streetCamera=phoneCameraActive()||cityView||aerialView?null:
     sim.room?(mapOpen?null:shopLens(sim.doorway,camera)):camera;
   if(streetCamera===camera)camera.updateMatrixWorld();
@@ -4265,6 +4266,9 @@ function frame(now) {
   if(crowd.mesh.visible){
     const ahead=camera.getWorldDirection(crowdAhead),flat=Math.hypot(ahead.x,ahead.z)||1;
     // People out of the picture are not drawn. The phone's camera looks its own way, so while it is up they all are.
+    const roomView=sim.room && (enclosed || streetCamera) && !phoneCameraActive() &&
+      !sim.doorway?.privateRoom && !sim.doorway?.liftCab;
+    figures?.indoorView(roomView?sim.doorway:null,enclosed?null:streetCamera);
     if(phoneCameraActive())figures?.look(null);
     else{
       camera.updateMatrixWorld();
@@ -4570,10 +4574,10 @@ function frame(now) {
     busStops.group.visible=!cityView||Boolean(viewOverride);if(shedMesh)shedMesh.mesh.visible=busStops.group.visible;if(diningMesh)diningMesh.mesh.visible=busStops.group.visible;if(standMesh)standMesh.mesh.visible=busStops.group.visible;if(bikeDocks)bikeDocks.group.visible=busStops.group.visible;
     busStops.update(buses,lit,kerbIndex);
   }
-  bikeTraffic?.submit(streetCamera,gfx.state?.keyDirection,hiddenByBlock);
+  if(enclosed)bikeTraffic?.clearDraw();
+  else bikeTraffic?.submit(streetCamera,gfx.state?.keyDirection,hiddenByBlock);
   bikeDocks?.submit(streetCamera,gfx.state?.keyDirection,hiddenByBlock);
   if(work && work.now()>=work.nextReopening)work.updateClosures();
-  const enclosed=gfx.indoors && sim.doorway?.group && !seesStreet(sim.doorway,camera);
   // Keep the last furnished street ready. Do not stream a new block of
   // shops around a private hallway while its walls fill the frame.
   if(tunnelTime<=4 && (!enclosed || !sim.doorway.privateRoom)){
@@ -4609,6 +4613,7 @@ function frame(now) {
       world.group,landscape?.group,ground?.group,streetscape?.group,streetDetail?.group,
       parkedCars?.group,distantTraffic?.group,streetLife?.group,bikeDocks?.group,
       streetScans?.group,props?.group,subwayStairs?.group,signs?.group,water?.waterfront?.group,
+      shedMesh?.mesh,diningMesh?.mesh,standMesh?.mesh,trashMesh?.mesh,streetLitter?.mesh,busStops?.group,
       ...carModels.values(),
     ]);
   }else{

@@ -470,6 +470,17 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
   }
   const detail=figureDetail();
   const frustum=new THREE.Frustum(), projection=new THREE.Matrix4(), inverse=new THREE.Matrix4(), around=new THREE.Sphere();
+  const openings=new THREE.Frustum();
+  let interior=null,streetOutside=false;
+  function behindShopWall(x,y,z){
+    const {plan:r,floor}=interior,dx=x-r.x,dz=z-r.z;
+    const b=-dx*r.nx-dz*r.nz,a=dx*r.tx+dz*r.tz-(r.skew||0)*b;
+    // Keep the entire room, including anyone straddling a wall or
+    // crossing the threshold. Bodies overlap neighbouring areas.
+    if(b>=-2 && b<=r.depth+2 && Math.abs(a)<=r.width/2+2 &&
+      y>=floor-2 && y<=floor+(r.ceiling||3.1)+1)return false;
+    return !streetOutside || !openings.intersectsSphere(around.set(point.set(x,y+1,z),SHADOW_REACH));
+  }
   let sight=null, hiddenByBlock=null, tick=0, shotRange=0;
   const submitted=new Map();
   let tracked=null;
@@ -567,6 +578,13 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
       sight=frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix,inverse.copy(camera.matrixWorld).invert()));
       detail.look(camera,projection,pixels);
     },
+    // Pose only people who can contribute to this interior render. The
+    // same off-camera cache still readies their meshes for a quick turn.
+    indoorView(view,street){
+      interior=view;
+      streetOutside=Boolean(view && street);
+      if(streetOutside)openings.setFromProjectionMatrix(projection.multiplyMatrices(street.projectionMatrix,street.matrixWorldInverse));
+    },
     // A little wider than the drawing margin so a walker resumes full
     // motion before entering the picture, including a nearby shadow.
     outsideView(actor){
@@ -584,7 +602,9 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
       return {x:p.x,y:p.y,z:p.z};
     },
     add(member,x,y,z,heading,height,look,distance,clip,time,from,fromTime,fade,carry=null,reaction=null,actor=null) {
-      if(sight && distance>UNSEEN_BEYOND && !sight.intersectsSphere(around.set(point.set(x,y+1,z),SHADOW_REACH))){
+      const outside=interior && (!actor || actor!==tracked && !actor.talkingTo) && distance>shotRange &&
+        behindShopWall(x,y,z);
+      if(outside || sight && distance>UNSEEN_BEYOND && !sight.intersectsSphere(around.set(point.set(x,y+1,z),SHADOW_REACH))){
         // Out of the picture, but only a turn of the head away: have their figure ready for when the camera comes
         // round, behind whatever is wanted for the picture itself, and do not let it go while they are this close.
         // Without this everybody behind the camera was built only once they were looked at, and stepped out of thin air.

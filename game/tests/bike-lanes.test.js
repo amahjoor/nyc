@@ -100,6 +100,12 @@ test('turning a street camera culls whole bicycles without affecting their rider
   check(0);
   traffic.submit(null);
   check(all.length);
+  traffic.clearDraw();
+  check(0);
+  assert.deepEqual(traffic.bicycles,all);
+  assert.deepEqual(traffic.figures,actors);
+  traffic.submit(null);
+  check(all.length);
   assert.ok(traffic.take(all[0]));
   traffic.submit(null);
   check(all.length-1);

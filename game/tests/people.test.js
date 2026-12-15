@@ -1337,3 +1337,30 @@ test('guests at a bar or table grasp the near side, drink from the rim and leave
     }
   }
 });
+
+test('a café wall skips outdoor poses and keeps the threshold, guests and street through a window',async t=>{
+  const {figures,height}=await fittedWalkers(9);
+  t.after(()=>figures.dispose());
+  const {PerspectiveCamera}=await import('../dist/vendor/three.module.min.js');
+  const street=new PerspectiveCamera(26,1,.035,2048);
+  street.position.set(0,1.4,4);street.updateMatrixWorld();
+  const plan={x:0,z:0,nx:0,nz:-1,tx:1,tz:0,width:8,depth:10,skew:.4};
+  const view={floor:0,plan};
+  const look=dress('office',seeded(13));
+  const people=[[0,0,-1.2],[7.1,.45,9.6],[1.3,0,-12],[1.3,0,20],[17,0,-2],[0,7,4]]
+    .map(([x,y,z])=>({x,y,z,heading:0}));
+  function draw(room,window){
+    figures.indoorView(room,window);
+    figures.begin(.025);
+    for(const p of people)
+      assert.ok(figures.add(15,p.x,p.y,p.z,0,height,look,8,'idle',.3,null,0,0,null,null,p));
+    figures.end();
+    return figures.types.get(15).near.mesh.count;
+  }
+  assert.equal(draw(null,null),6);
+  assert.equal(draw(view,null),2);
+  assert.equal(draw(view,street),4,'the near shadow margin also covers the person upstairs');
+  figures.trackContact(people[4]);
+  assert.equal(draw(view,null),3);
+  assert.equal(draw(null,null),6,'turning to the door restores everyone in the same frame');
+});
