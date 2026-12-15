@@ -1,6 +1,7 @@
 import {Vector3,Quaternion,Matrix4} from './vendor/three.module.min.js';
 import {qaxis,qinv,qmul,qrot} from './body.js';
-import {fingerPose} from './hand-poses.js';
+import {fingerPose,bookGrip} from './hand-poses.js';
+import {reachHand,wrist} from './hand-contact.js';
 import {limbFit} from './limb-fit.js';
 import {EDGE,SECTIONS,STOCK} from './reading-props.js';
 
@@ -34,6 +35,18 @@ export function bookLeaf(beat,emit){
   return {x,y};
 }
 
+const underneath=qmul(qaxis(Y,-.42),wrist([0,1,0],[0,0,1]));
+function supportBook(rig,pose,chain,aim,tilt){
+  // Slide four fingers under the lower board and curl the opposing
+  // thumb around the near edge. The binding is a fixed physical size.
+  const pad=.0186*rig.scale;
+  const {offset,rotations,thumb}=bookGrip(rig,1,.1225,pad);
+  const contact=qrot(underneath,thumb);
+  const target=aim(.112-contact[0],pad-.0106-offset[0],-.1132-contact[2]);
+  return reachHand(rig,pose,chain,'l','support',qmul(tilt,underneath),target,
+    {offset:[0,0,0],rotations,pole:new Vector3(.575,-1,-.32)});
+}
+
 function pitch(rig,pose,chain,bone,axis,radians){
   const i=rig.index.get(bone),p=chain.frame(rig.bones[i].parent).q;
   pose.q[i]=mul(qinv(p),qaxis(axis,radians),p,pose.q[i]);
@@ -44,6 +57,8 @@ export function fitReader(rig,pose,work,matrix,time,props){
   const t=time+work.clock;
   const beat=readingBeat(t,work.period);
   const yaw=new Quaternion().setFromRotationMatrix(new Matrix4().extractRotation(matrix));
+  const tilt=work.held?qaxis(X,work.pitch):null;
+  if(tilt)yaw.multiply(new Quaternion(...tilt));
   const book=new Vector3(work.x,work.y,work.z);
   const world=(x,y,z=0)=>new Vector3(x,y,z).applyQuaternion(yaw).add(book);
   const aim=(x,y,z)=>world(x,y,z).applyMatrix4(inverse);
@@ -54,18 +69,22 @@ export function fitReader(rig,pose,work,matrix,time,props){
   const {turn,hold,release,track,down}=beat;
   // During the scan, the index finger creeps down the outer margin and
   // resets as the sheet lifts. Its shadow follows the same contact.
-  const margin=mix(-.12-.012*track,tip.x*.979,hold);
-  props?.add('readerBook',book,0,yaw,null,null,[0,spread,margin,tip.y]);
+  const margin=mix(tilt?-.154-.003*track:-.12-.012*track,tip.x*.979,hold);
+  props?.add('readerBook',book,0,yaw,null,null,[0,spread,margin,tilt?-tip.y:tip.y]);
   const breath=.019*Math.sin(t*2.048);
-  const lean=.264+breath+hold*.087;
+  const lean=tilt?.069+breath*.7+hold*.035:.264+breath+hold*.087;
   pitch(rig,pose,chain,'spine_01',X,lean*.582);
   pitch(rig,pose,chain,'spine_03',X,lean*.418);
-  pitch(rig,pose,chain,'spine_03',Y,turn*hold*.174);
-  pitch(rig,pose,chain,'Head',X,.313+down*.071-breath*.73-.133*Math.sin(turn*Math.PI));
-  pitch(rig,pose,chain,'Head',Y,mix(.084-.148*track,tip.x*.669,hold));
+  pitch(rig,pose,chain,'spine_03',Y,turn*hold*(tilt?.026:.174));
+  pitch(rig,pose,chain,'Head',X,(tilt?.46:.313)+down*.071-breath*.73-.133*Math.sin(turn*Math.PI));
+  pitch(rig,pose,chain,'Head',Y,(tilt?.27:1)*mix(.084-.148*track,tip.x*.669,hold));
   const points=[],size=rig.stride*new Vector3().setFromMatrixScale(matrix).y;
   for(const side of ['l','r']){
     const left=side==='l',sign=left?1:-1;
+    if(tilt&&left){
+      points.push(supportBook(rig,pose,chain,aim,tilt));
+      continue;
+    }
     const index=rig.index.get('hand_'+side);
     const forearm=rig.index.get('lowerarm_'+side);
     const u=left?.133+release*.084:margin;
@@ -73,10 +92,13 @@ export function fitReader(rig,pose,work,matrix,time,props){
     // elevation is fixed in metres but the pad follows this character.
     const height=left?.03+.020*size+.041*release:
       mix(.031+.015*size,tip.y+.014*size,hold)+.046*Math.sin(hold*Math.PI);
-    const v=left?.036-release*.076:mix(.034-.102*down,-.049,hold);
-    const axis=left?-.22:.169+turn*hold*.628;
-    const downQ=mul(qaxis(Y,axis),qaxis(X,.26+turn*hold*.075),qaxis(Y,-sign*Math.PI/2),rig.world[index].q);
-    for(const [i,q] of fingerPose(rig,left?'support':'manicure',side))pose.q[i]=q.slice();
+    const v=left?.036-release*.076:mix(tilt?-.08-.011*down:.034-.102*down,-.049,hold);
+    const axis=left?-.22:.169+turn*hold*.628+(tilt?.18*(1-hold):0);
+    const lift=tilt?.446*Math.sin(turn*Math.PI):0;
+    const palm=mul(qaxis(X,.26+turn*hold*.075-lift),qaxis(Y,-sign*Math.PI/2),rig.world[index].q);
+    const hand=qmul(qaxis(Y,axis),tilt?qmul(qaxis([0,0,1],-.16),palm):palm);
+    const downQ=tilt?qmul(tilt,hand):hand;
+    for(const [i,q] of fingerPose(rig,left?'support':tilt?'turn':'manicure',side))pose.q[i]=q.slice();
     const wrist=chain.frame(index),end=rig.index.get((left?'middle':'index')+'_03_'+side);
     const grip=qrot(qinv(wrist.q),chain.frame(end).p.sub(wrist.p).toArray());
     const goal=aim(u,height,v);
@@ -119,6 +141,13 @@ export function deskFrame(state,props,dt){
 
 export function fitPlayerReading(rig,pose,state,table,props,dt){
   const work=deskFrame(state,props,dt);
-  work.y=table.h+.005;
+  if(state.held){
+    work.held=true;
+    work.breath=(work.breath||0)+dt*2.056;
+    const lift=Math.sin(work.breath);
+    work.pitch=-.566+.012*lift;
+    work.y=.658*rig.height+.006*lift;
+    work.z=Math.min(.425,.229*rig.height)+.003*Math.cos(work.breath);
+  }else work.y=table.h+.005;
   return fitReader(rig,pose,work,local,work.time,props);
 }

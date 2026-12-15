@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {Matrix4,Vector3} from '../dist/vendor/three.module.min.js';
 import {handProbe} from './hand-probe.js';
 import {STOCK} from '../dist/reading-props.js';
-import {deskFrame,readingBeat,fitReader,bookLeaf} from '../dist/reading-motion.js';
+import {deskFrame,readingBeat,fitReader,fitPlayerReading,bookLeaf} from '../dist/reading-motion.js';
 
 test('skinned hands clear the pages and the index pad follows the turning leaf',()=>{
   const build=handProbe();
@@ -65,4 +65,50 @@ test('the player turns pages on demand in either direction and keeps ink in sync
   state.page={title:'Reflow'};
   assert.equal(step(0).paper,state.page);
   assert.equal(prints,12);
+});
+
+test('standing reader supports the tilted board from below and tracks both directions with the free hand',()=>{
+  const build=handProbe('idle');
+  const transform=new Matrix4(),axis=new Vector3(1,0,0);
+  const props={printSpread(){},add(){}};
+  for(const id of [83003,22072,7019,11,41,1]){
+    const sample=build(id),state={page:{title:'A'},turn:0,held:true};
+    for(const dir of [1,-1]){
+      state.page={title:'Page '+dir};
+      state.turn=dir;
+      for(let i=0;i<=58;i++){
+        if(state.work?.page===state.page)state.work.elapsed=i/20;
+        let tip,work,turn;
+        let board=Infinity,thumb=Infinity,right=Infinity,edge=Infinity;
+        sample(i/20,transform,(rig,pose)=>{
+          const {points,beat}=fitPlayerReading(rig,pose,state,null,props,.05);
+          work=state.work;
+          assert.ok(points.every(({goal,actual})=>goal.distanceTo(actual)<.003));
+          for(const side of ['l','r']){
+            const bone=rig.index.get('hand_'+side);
+            const dot=pose.q[bone].reduce((sum,q,i)=>sum+q*rig.bones[bone].q[i],0);
+            assert.ok(Math.abs(dot)>Math.cos(.59),'wrist rolls with the rising page');
+          }
+          turn=beat.turn;
+          tip=bookLeaf(beat);
+        },(name,p)=>{
+          const {x,y,z}=p.sub(work).applyAxisAngle(axis,-work.pitch);
+          if(name.endsWith('_l')){
+            if(name.startsWith('thumb')){
+              const paper=Math.max(-z-.112,y-.029),end=Math.max(-z-.122,y-.007);
+              thumb=Math.min(thumb,paper,end);
+            }else if(Math.abs(z)<.122&&Math.abs(x)<.177)board=Math.min(board,.001-y);
+          }else if(Math.abs(z)<.112&&Math.abs(x)<.164){
+            right=Math.min(right,y-STOCK);
+            if(name.startsWith('index'))edge=Math.min(edge,Math.hypot(x-tip.x,y-tip.y));
+          }
+        });
+        const tag=id+' turn '+turn;
+        assert.ok(Math.abs(thumb)<.006,tag+' thumb '+thumb);
+        assert.ok(Math.abs(board)<.005,tag+' board '+board);
+        assert.ok(right>-.004,tag+' page '+right);
+        if(turn>.001&&turn<.999)assert.ok(edge<.006,tag+' tip '+edge);
+      }
+    }
+  }
 });

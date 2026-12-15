@@ -12,6 +12,7 @@ const poses={
   wrap:[[38,61,32],[47,67,38],[53,73,40],[58,78,43],[14,25,15]],
   phone:[[12,83,55],[15,88,52],[20,85,49],[35,74,43],[8,23,17]],
   piano_ready:[[-15,15,9],[-17,16,7],[-14,16,7],[-8,12,5],[3,8,5]],
+  turn:[[-2,3,2],[1,6,2],[2,12,6],[5,19,8],[4,8,4]],
   manicure:[[-2,3,2],[-2,4,2],[-2,3,1],[-4,1,0],[4,8,4]],
   support:[[3,8,5],[4,10,7],[7,14,9],[12,17,12],[4,9,6]],
   platter:[[3,8,5],[4,10,7],[7,14,9],[5,17,12],[4,9,6]],
@@ -101,7 +102,8 @@ export function bookGrip(rig,scale,halfWidth,halfThickness){
       entry[1]=qmul(qaxis(qrot(qinv(parent),[0,0,1]),angle),entry[1]);
     }
   }
-  const result={w,t,rotations,offset};
+  const thumb=digitChain(rig,rotations,'l','thumb').tip;
+  const result={w,t,rotations,offset,thumb};
   saved.set('book',result);
   return result;
 }

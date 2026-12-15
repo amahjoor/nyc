@@ -87,8 +87,10 @@ export function bindReaders(group,batches,capacity){
             if(${page?'true':'false'}){
               shade-=.4*(1.-smoothstep(.0,.089,length(vec2(.164*(x-.84),p.y+.061))));
             }else{
-              float rest=1.-smoothstep(.043,.178,cityPageXY.w);
-              shade-=.358*(1.-smoothstep(.0,.094,length((p-vec2(.136,.007))*vec2(1.3,.81))));
+              // A negative height marks the copy held by its lower edge.
+              float rest=1.-smoothstep(.043,.178,abs(cityPageXY.w));
+              vec2 support=cityPageXY.w<0.?vec2(.112,-.124):vec2(.136,.007);
+              shade-=.358*(1.-smoothstep(.0,.094,length((p-support)*vec2(1.3,.81))));
               shade-=.477*rest*(1.-smoothstep(.0,.112,length(p-vec2(cityPageXY.z,-.069))));
             }
             diffuseColor.rgb=texture2D(cityPress,citySheet.xy).rgb*max(.24,shade);
