@@ -56,10 +56,12 @@ function cutlery(props,meal,base,tip,heading,beat){
       new Vector3(1,0,0),-.29-.536*lift));
     props.add('prepMaki',tip,heading,turn,null,size);
   }else if(style==='noodles'){
-    size.y*=.49+1.52*Math.sin(Math.PI*lift);
-    const tilt=.29*Math.sin(t*19)+.06*Math.sin(p*14);
+    const arc=Math.sin(Math.PI*lift);
+    size.y*=.54+1.073*arc;
+    const tilt=.235*Math.sin(t*19)+.092*Math.sin(p*14);
     const turn=new Quaternion().setFromAxisAngle(up,heading).multiply(new Quaternion().setFromAxisAngle(
       new Vector3(1,0,0),tilt));
+    turn.multiply(new Quaternion().setFromAxisAngle(up,.447*Math.sin(t*15)+arc*.55));
     props.add('prepNoodles',tip,heading,turn,null,size);
   }else if(utensil==='spoon'){
     props.add('prepBroth',tip,heading,q,tint[food]??0xd49953,size);

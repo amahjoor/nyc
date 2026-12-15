@@ -1,9 +1,27 @@
 // Implements are authored at the handle. Positive Z points toward the food.
-import {BoxGeometry,CylinderGeometry,SphereGeometry,TorusGeometry,LatheGeometry,Vector2} from './vendor/three.module.min.js';
+import {BoxGeometry,CylinderGeometry,SphereGeometry,TorusGeometry,LatheGeometry,Vector2,Vector3,TubeGeometry,CatmullRomCurve3} from './vendor/three.module.min.js';
 const steel=0xb5c3c5,dark=0x3e4341,wood=0x97704b;
 const box=(w,h,d,x,y,z,color)=>[new BoxGeometry(w,h,d).translate(x,y,z),color];
 const cylinder=(top,base,h,x,y,z,color)=>[new CylinderGeometry(top,base,h,16).translate(x,y,z),color];
 const oval=(x,y,z,w,h,d,color)=>[new SphereGeometry(1,14,8).scale(w,h,d).translate(x,y,z),color];
+// Loose coils at the tips with unequal tails. Build once per prop pool,
+// then swing the hanging bundle with the hand's lift and withdrawal.
+function noodleStrands(){
+  return [-1,0,1].map(i=>{
+    const path=[];
+    for(let n=0;n<=12;n++){
+      const a=n*.66+i*2.18;
+      path.push(new Vector3(.007*Math.sin(a),.0032*Math.cos(a)-.00042*n,i*.0037+.0017*Math.sin(.6*a)));
+    }
+    for(let j=1;j<=9;j++){
+      const t=j/9;
+      path.push(new Vector3(.006*Math.sin(1.33+.67*j+2.18*i)+.005*i,
+        -.006-t*(.069+.016*i),.005*Math.sin(t*8+i*1.2)+i*.0027));
+    }
+    const strand=new TubeGeometry(new CatmullRomCurve3(path),32,.00163,6,false);
+    return [strand,i===1?0xd49648:i===0?0xf2bd69:0xffdb86];
+  });
+}
 const grip=()=>box(.023,.026,.105,0,0,.016,dark);
 const pin=(r,h)=>cylinder(r,r,h,0,-h*.32,0,steel);
 const vessel=(r,base,h,x,y,color)=>[new LatheGeometry([[0,0],[base,0],[r,h],[r-.003,h],[base-.003,.004],[0,.004]].map(([a,b])=>new Vector2(a,b)),24).translate(x,y,0),color];
@@ -50,7 +68,7 @@ const tools={
     cylinder(.009,.008,.028,0,0,0,0xee8453),box(.005,.028,.009,-.01,0,0,0x8baa64)],
   prepBite:()=>[oval(0,0,0,.015,.012,.013,0xffffff)],
   prepBroth:()=>[oval(0,0,.004,.014,.017,.003,0xffffff)],
-  prepNoodles:()=>[-1,0,1].map(k=>cylinder(.0021,.0019,.061+.013*k,k*.005,-.029-k*.006,0,0xf4cf7d)),
+  prepNoodles:noodleStrands,
   // The grip is 12 cm above the sole. Both are measured from the
   // same point used by the presser's wrist solve.
   prepIron:()=>[

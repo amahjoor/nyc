@@ -38,7 +38,10 @@ function pasta(k,{color=C.noodle,sauce=null,over=null,vessel='bowl',thick=.26,n=
   if(vessel==='bowl')W.bowl(k,10.4,4,{color:W.CHINA});else W.plate(k,12.5);
   W.leavings(k,{crumbs:[color],smear,r:4.4});
   if(!k.level)return;
-  const s=k.level===2?1:.6;
+  // A fork gathers loose strands from a mound. Removing a flat slice
+  // exposes a solid wall of pasta, so change its volume and strand count.
+  k.bites=false;
+  const s=Math.cbrt(k.amount);
   F.noodles(k,0,0,{r:r*s,h:1.9*s,color,n:Math.round(n*s),thick,flat});
   if(sauce!==null)F.coat(k,0,0,r*.62*s,sauce,{thick:.22,amp:.3});
   if(over)over(s);
@@ -53,11 +56,12 @@ function pail(k,{mound,top,rice=false}){
   k.cut=false;
   const sticks=()=>W.chopsticks(k,0,2.7,.162,{length:21,color:0xc89759});
   if(!k.level){sticks();return;}
-  const y=k.level===2?h-1.6:h*.42,r=w*.5*(.73+.27*y/h)-.3;
-  if(rice)F.riceMound(k,0,0,{r:r*1.09,h:k.level===2?1.15:.35,y,color:mound,outline:W.rounded(r*2,r*2,.8,2),
-    grains:[0xe5bf84,0xdba96a,0xc78951,0xd6a465],flecks:{color:[0x688d39,C.carrot,0xf3d35a,0x8a4a2a,0xc98a7a],size:.57,n:k.level===2?33:15}});
-  else k.add(puck(W.rounded(r*2,r*2,.6,2),.3,{dome:k.level===2?1.6:.4,bump:.3,freq:.9,n:28}),{at:[0,y,0],color:mound,gloss:.35,whole:true,paint:mottle(.1,2)});
-  top?.(r,k.level===2);
+  k.bites=false;
+  const y=(h-1.6)*Math.pow(k.amount,.78),r=w*.5*(.73+.27*y/h)-.3;
+  if(rice)F.riceMound(k,0,0,{r:r*1.09,h:1.15*Math.sqrt(k.amount),y,color:mound,outline:W.rounded(r*2,r*2,.8,2),
+    grains:[0xe5bf84,0xdba96a,0xc78951,0xd6a465],flecks:{color:[0x688d39,C.carrot,0xf3d35a,0x8a4a2a,0xc98a7a],size:.57,n:Math.round(33*Math.sqrt(k.amount))}});
+  else k.add(puck(W.rounded(r*2,r*2,.6,2),.3,{dome:1.6*Math.sqrt(k.amount),bump:.3,freq:.9,n:28}),{at:[0,y,0],color:mound,gloss:.35,whole:true,paint:mottle(.1,2)});
+  top?.(r,k.amount>.5);
   sticks();
 }
 

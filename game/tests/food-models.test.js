@@ -1,6 +1,7 @@
 import test from 'node:test';
 import { Box3,Quaternion,Scene,Triangle,Vector3 } from '../dist/vendor/three.module.min.js';
 import { carriedItems,createContainerTosses } from '../dist/carried-items.js';
+import { dishes } from '../dist/food-dishes.js';
 import { kitchen } from '../dist/food-kit.js';
 import { orangeBag } from '../dist/food-fruit.js';
 import { drink } from '../dist/food-drinks.js';
@@ -200,5 +201,21 @@ test('a tumbling paper cup hits the pavement once, spreads a stain and then slee
     const empty=scene.getObjectByName('Thrown container');
     assert.equal(empty.userData.item,'cup@0');
     assert.ok(empty.position.z>1.5 && empty.position.y<5.1);
+  }
+});
+
+test('partial noodle and rice dishes settle lower and draw inward on both sides',()=>{
+  for(const key of ['pasta','alfredo','lo-mein','fried-rice']){
+    let height=Infinity,width=Infinity;
+    for(const amount of [1,2/3,1/3]){
+      const k=kitchen('plate-'+key,2,amount);
+      dishes[key](k);
+      const food=k.parts.filter(p=>!p.ware);
+      const top=Math.max(...food.map(p=>p.top));
+      const a=Math.min(...food.map(p=>p.minX)),b=Math.max(...food.map(p=>p.maxX));
+      assert.ok(a<0 && b>0 && !k.bites);
+      assert.ok(top<height && b-a<width,key+' '+amount);
+      height=top;width=b-a;
+    }
   }
 });
