@@ -1780,3 +1780,22 @@ test('loading protected lane geometry moves an occupied parking space without ch
   sim.syncParkedCars([{...space,x:35.1}]);
   assert.equal(sim.cars[0],same);assert.equal(same.x,35.1);
 });
+
+test('jumping into a reversal plants the braking foot then pushes off once',()=>{
+  for(const fps of [15,30,60,120,144]){
+    const sim=new Simulation(city({sampleSurface:()=>({elevation:0})}));
+    const p=sim.player;
+    advance(sim,.75,{moveZ:-1},fps);
+    const start=p.z;
+    sim.step({moveZ:1,jumpPressed:true},1/fps);
+    assert.ok(p.grounded && p.velocityZ<0);
+    for(let i=0;i<fps*.19 && p.grounded;i++)sim.step({moveZ:1},1/fps);
+    assert.ok(!p.grounded && p.vy>3 && p.velocityZ>=-.05);
+    advance(sim,.5,{moveZ:1},fps);
+    assert.ok(p.z>start && p.vy<0);
+    advance(sim,.75,{moveZ:1},fps);
+    assert.ok(p.grounded);
+    sim.step({moveZ:1,jumpPressed:true},1/60);
+    assert.ok(!p.grounded && p.vy>3.8,'forward jumps leave immediately');
+  }
+});

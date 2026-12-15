@@ -47,7 +47,7 @@ const CAR_RADIUS = 0.92;
 // On foot: a short hop, then gravity. A curb is a step; anything taller is a fall.
 // Keep an ordinary running jump responsive on either side of a foot
 // contact. A buffered jump still plants the feet before pushing off.
-const LEDGE_GRACE=.075, LANDING_BUFFER=.115, PLANT_TIME=.05;
+const LEDGE_GRACE=.075, LANDING_BUFFER=.115, PLANT_TIME=.05, REVERSE_PLANT=.13;
 const STEP_DROP = 0.65, HARD_LANDING = 9.25, FALL_HURT = 10;
 const CAR_HALF_AXLE = 1.12;
 const starterFleet = createFleet();
@@ -2811,7 +2811,14 @@ export class Simulation {
     const sliding = (player.slide || 0) > 0;
     if (sliding) player.slide = Math.max(0, player.slide - dt);
     if (!air && !sliding && !player.water) {
-      stepGroundStride(player, desiredX, desiredZ, dt, aiming ? input.aimYaw : undefined);
+      const brakeTime=stepGroundStride(player, desiredX, desiredZ, dt, aiming ? input.aimYaw : undefined);
+      // A jump pressed on the same tick as a reversal needs a braking
+      // step. Otherwise it inherits a full walking stride the wrong way.
+      if(jumping && brakeTime>dt && !aiming && !player.standing && !this.busPassenger){
+        const takeoff=this.elapsed+Math.min(REVERSE_PLANT,brakeTime);
+        this._footJump={takeoff,expires:takeoff+FIXED_STEP};
+        jumping=false;
+      }
     } else {
       // Air steering, swimming and recovering balance have different drag.
       const rate = player.water ? 4 : sliding ? 1.8 : magnitude > .02 ? 1.7 : .28;

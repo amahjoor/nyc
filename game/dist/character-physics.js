@@ -39,6 +39,7 @@ export function stepGroundStride(player, desiredX, desiredZ, dt, aimYaw) {
   player.strideSide = ((player.velocityX - vx) * cos - (player.velocityZ - vz) * sin) / dt;
   player.strideStop = goal<=.02 || pivot;
   player.strideTurn = goal > .02 ? bounded(angleTo(player.angle, intent), .75) : 0;
+  return pivot ? speed/push : 0;
 }
 
 // `lean` is how far over somebody already is when a fall begins, in radians from upright: crouched down, on their
