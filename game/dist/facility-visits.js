@@ -307,6 +307,8 @@ function* restaurant(v) {
   yield setDown(v.view,server,'setting down plate',table,setting);
   v.view.group?.userData.mealAt?.(table,true,v.item,lifted?0:2,setting);
   done(v);
+  v.utensil=v.view.group?.userData.utensilAt?.(table,setting);
+  v.utensil?.hold(true);
   v.person.carry='fork';
   const duration=8+v.view.random()*5;
   for(const level of [2,1,0]){
@@ -317,6 +319,7 @@ function* restaurant(v) {
     yield eat;
   }
   v.person.carry=null;
+  v.utensil?.hold(false);v.utensil=null;
   server=yield* ask(v);
   yield walking(server,side,'bringing check');
   yield pause(server,'settling check',1.2,v.spot,'talk');pay(v);
@@ -948,6 +951,7 @@ export function startFacilityVisit(view,person,start,sale,playerSeat,interrupt) 
   v.detach=(keepSeat=false)=>{
     returnSample(v);
     v.haircut=null;
+    v.utensil?.hold(false);v.utensil=null;
     if(person.carry==='cash'||v.task?.demo)person.carry=null;
     if(v.slot){view.shopping?.shopperStock(v,false);view.claims.delete(v.slot);v.slot=null;}
     if(v.drink){view.group?.userData.drinkAt?.(v.drink.pickup,v.drink.kind,false);v.drink=null;}

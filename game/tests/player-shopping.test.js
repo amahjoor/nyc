@@ -215,10 +215,14 @@ test('a seated meal changes on the actual table when eaten and stays empty when 
     assert.ok(bag.accept(ticket));assert.ok(bag.consume(ticket.food.id,view));assert.equal(sim.player.carry,'fork');
     const plate=()=>view.group.children.find(c=>c.name==='Served plate' && c.visible);
     const served=plate(),full=served.geometry;
+    assert.ok(bag.eating.utensil);
+    const indices=view.group.getObjectByName('Stemware').parent.geometry.index.array,before=indices.slice();
+    bag.eating.utensil.hold(true);assert.ok(!indices.every((i,n)=>i===before[n]));
     assert.equal(plate().userData.level,2);tick(1.5);assert.equal(plate().userData.level,4/3);
     assert.equal(plate(),served);assert.notEqual(served.geometry,full);
     tick(.8);assert.equal(plate().userData.level,2/3);
     tick(1.4);assert.equal(plate().userData.level,0);tick(1);assert.equal(sim.player.carry,null);
+    assert.deepEqual(indices,before);
     assert.equal(bag.inventory['empty-'+ticket.food.id],undefined);
     tick(40,()=>view.cleanups.some(j=>j.cleared));
     assert.ok(view.actors.some(a=>a.carry==='plate-pasta@0'));assert.equal(plate(),undefined);

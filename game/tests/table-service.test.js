@@ -226,6 +226,13 @@ test('a guest with no cash can order and leave an unfinished serving on the tabl
     assert.equal(plate().userData.level,2);
     openTableService(ctx);ui.pick('Take a bite');
     assert.equal(bag.eating.setting,setting);
+    const indices=view.group.getObjectByName('Stemware').parent.geometry.index.array;
+    const before=indices.slice();
+    bag.eating.utensil.hold(true);
+    bag.clearEating();
+    assert.deepEqual(indices,before);
+    assert.equal(ticket.items[0].remaining,3);
+    openTableService(ctx);ui.pick('Take a bite');
     assert.ok(tick(5,()=>!bag.eating));
     assert.equal(plate().userData.level,4/3);
     assert.equal(ticket.items[0].state,'table');assert.equal(ticket.items[0].remaining,2);

@@ -190,13 +190,17 @@ function diningPlace(m,t,room,crystal){
     m.lathe(x,z,[[y+.019,.1215],[y+.022,.1215],[y+.023,.118]],pale?f.feature:brass,steel,18,false);
     // Keep the cloth off the plate. Orders arrive directly over it.
     napkin(m,...cloth,across);
+    let fork;
     for(const side of [-1,1]){
-      const i=side*.154;
+      const i=side*.154,start=m.indexMark();
       m.rod(p(i,.098,.008),p(i,-.04,.008),.008,silver,steel,.004);
-      if(side<0)for(let j=-1;j<=1;j++)m.rod(p(i,-.036,.008),p(i+j*.007,-.087,.015),.003,silver,steel,.002);
+      if(side<0){
+        for(let j=-1;j<=1;j++)m.rod(p(i,-.036,.008),p(i+j*.007,-.087,.015),.003,silver,steel,.002);
+        fork={a:x,b:z,span:[start,m.indexMark()],grip:p(i,.032,.008),tip:p(i,-.087,.015)};
+      }
       else m.rod(p(i,-.023,.008),p(i,-.107,.012),.01,silver,steel,.004);
     }
-    setStem(m,crystal,...stem);
+    setStem(m,crystal,...stem,fork);
   }
   if(f.lamp==='pleat'||f.supper==='lounge')lamp(m,x,z,y);
   else if(f.lamp==='school'||f.lamp==='globe')budVase(m,x,z,y,f);

@@ -73,21 +73,31 @@ function cutlery(props,meal,base,tip,heading,beat){
 // "finish". Ease into the first stroke and out of the last one only.
 // Never clear the final stroke when the portion count changes at contact.
 export function fitPlayerBite(rig,pose,meal,elapsed,matrix,props){
-  const {start,until,duration,setting}=meal;
-  const phase=Math.max(0,elapsed-start)%duration;
-  const weight=ease((elapsed-start)/.196)*ease((until-elapsed)/.213);
+  const {start,until,duration,setting,utensil,withdraw=0}=meal;
+  const t=elapsed-start,left=until-withdraw-elapsed;
+  const phase=left<=0?duration:Math.max(0,t)%duration;
+  const weight=utensil?ease((t+withdraw)/withdraw)*ease((left+withdraw)/withdraw):
+    ease(t/.196)*ease(left/.213);
   const task={meal:{...setting,duration,level:1},player:true,time:duration-phase,weight};
+  if(utensil){
+    // Take the handle first, then arc the tips out over the plate.
+    // During the reach and withdrawal the utensil rests on the table.
+    utensil.hold(weight===1);
+    task.pickup={...utensil,blend:1-ease(t/.222)*ease(left/.237)};
+  }
   return fitDiner(rig,pose,task,matrix,props);
 }
 
 export function fitDiner(rig,pose,task,matrix,props){
   const chain=limbFit(rig,pose),meal=task.meal,weight=task.weight??1;
   const beat=biteRhythm(task),{lift,load,reach,chew,t}=beat;
-  const plate=new Vector3(meal.x,meal.y,meal.z).applyMatrix4(matrix.clone().invert());
+  const inverse=matrix.clone().invert(),local=p=>new Vector3(p.x,p.y,p.z).applyMatrix4(inverse);
+  const plate=local(meal),pickup=task.pickup;
+  const handle=pickup && local(pickup.grip);
   const scale=new Vector3().setFromMatrixScale(matrix).x;
   // Keep the elbow on the open side of the plate, especially where
   // the diner reaches past the rim of a built-in grill.
-  const sign=plate.x>.084?1:-1,side=sign===1?'l':'r';
+  const sign=(handle?handle.x>0:plate.x>.084)?1:-1,side=sign===1?'l':'r';
   const yaw=Math.atan2(plate.x,Math.max(.22,plate.z));
   const s=rig.scale;
   const lean=.056+.159*lift+reach*(.14+.178*ease((plate.z-.47)/.22));
@@ -110,6 +120,12 @@ export function fitDiner(rig,pose,task,matrix,props){
   aim.z+=.116*Math.sin(Math.PI*lift)+.008*lift;
   aim.x+=sign*.037*Math.sin(Math.PI*lift);
   const base=aim.clone().addScaledVector(dir,-length);
+  if(pickup?.blend){
+    const u=pickup.blend;
+    base.lerp(handle,u);
+    base.y+=.065*Math.sin(Math.PI*u);
+    dir.lerp(local(pickup.tip).sub(handle).normalize(),u).normalize();
+  }
   const q=wrist([sign*.288,.964,.163],[-sign*(.315+.504*lift),-.337+.628*lift,.857-.694*lift]);
   const contact=reachHand(rig,pose,chain,side,'pinch',q,base,{
     amount:weight,bendLimit:.497,pole:new Vector3(sign*(.764+.241*lift),-.83,-.373+.36*lift)
@@ -123,7 +139,7 @@ export function fitDiner(rig,pose,task,matrix,props){
   }
   const tip=grip.clone().addScaledVector(dir,length);
   if(task.player){
-    if(weight>.66)cutlery(props,meal,grip,tip,0,beat);
+    if(pickup?weight===1:weight>.66)cutlery(props,meal,grip,tip,0,beat);
   }else{
     const heading=Math.atan2(matrix.elements[8],matrix.elements[10]);
     cutlery(props,meal,grip.clone().applyMatrix4(matrix),tip.clone().applyMatrix4(matrix),heading,beat);

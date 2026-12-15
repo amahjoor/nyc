@@ -246,7 +246,7 @@ export class Shopping{
   finishServing(meal) {
     if(!meal || meal!==this.eating || meal.finish)return false;
     // Extend the bite already in progress, keeping its portion count and table ticket.
-    meal.finish=true;meal.until=meal.start+meal.duration*meal.initial;
+    meal.finish=true;meal.until=meal.start+meal.duration*meal.initial+meal.withdraw;
     return true;
   }
   consume(id,view=null,finish=true){
@@ -261,7 +261,7 @@ export class Shopping{
   beginEating(item,view,progress=0,{finish=true,setting=null,drinkSpot=null,remaining=item.remaining||servingSize(item),onRemaining=null}={}){
     if(item.source)item=pantryItem(item.source);
     const seatTable=diningTable(this.sim,view),table=seatTable && !item.toGo && !groceries[item.id] && !view.claims.has(seatTable)?seatTable:null,drink=beverage(item);
-    const level=servingLevel(item,remaining), duration=drink?(drinkSpot?1.84:1.05):1.4;
+    const level=servingLevel(item,remaining);
     const style=plateStyle(item.preparation||item.name);
     const lifted=!item.toGo && isPastry(style),base=lifted?'plate-hand-'+style:table && drink?servingFor(item,true):heldFood(item);
     const handheld=Boolean(lifted || isWrappedServing(base));
@@ -273,10 +273,15 @@ export class Shopping{
         view.group?.userData.mealAt?.(table,true,item,lifted?0:level,setting);
       }
     }
-    const start=this.sim.elapsed-progress;
     const carry=table && !drink && !handheld?'fork':portionKey(base,level);
-    this.eating={item,base,style,level,start,duration,setting,
-      until:start+duration*(finish?remaining:1),initial:remaining,remaining,finish,onRemaining,table,view,drink,drinkSpot,handheld,carry,seat:this.sim.seat};
+    const utensil=carry==='fork'?view.group?.userData.utensilAt?.(table,setting):null;
+    // Take up a utensil from the rim once, keep it between bites and
+    // return it once. Extending the meal reuses the same grip.
+    const withdraw=utensil?.25:0;
+    const start=this.sim.elapsed-progress+withdraw;
+    const duration=drink?(drinkSpot?1.84:1.05):utensil?1.3:1.4;
+    this.eating={item,base,style,level,start,duration,setting,utensil,withdraw,
+      until:start+duration*(finish?remaining:1)+withdraw,initial:remaining,remaining,finish,onRemaining,table,view,drink,drinkSpot,handheld,carry,seat:this.sim.seat};
     this.sim.player.carry=carry;this.revision++;
   }
   portion(e,level){
@@ -292,6 +297,7 @@ export class Shopping{
   clearEating(){
     const e=this.eating;if(!e)return;
     this.eating=null;
+    e.utensil?.hold(false);
     if(e.onRemaining?.(e.remaining,e)){
       if(this.sim.player.carry===e.carry)this.sim.player.carry=null;
     }else if(e.table && !e.remaining){
@@ -338,6 +344,7 @@ export class Shopping{
     if(e){
       if(e.table && (e.seat!==sim.seat || sim.seat?.leaving || sim.room?.place.id!==e.view.plan.place.id)){
         if(!e.drink)e.view.group?.userData.mealAt?.(e.table,false);
+        e.utensil?.hold(false);e.utensil=null;
         e.view.claims.delete(e.table);e.table=null;
         if(!e.handheld)e.base=heldFood(e.item);
         e.carry=sim.player.carry=portionKey(e.base,e.level);

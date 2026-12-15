@@ -566,7 +566,10 @@ export function buildRoom(room, y = 0, { streetView = false, furnishings = null 
   }
   const furniture=details.mesh(windowMask);
   if(details.recital)group.userData.recital=details.recital;
-  if(details.wine)group.userData.stemAt=details.wine.find;
+  if(details.wine){
+    group.userData.stemAt=details.wine.find;
+    group.userData.utensilAt=(table,setting)=>details.wine.forkAt(setting);
+  }
   if(details.giftAt)group.userData.giftAt=details.giftAt;
   if(furniture)group.add(furniture);
   if(details.caseReady)group.userData.caseReady=details.caseReady;

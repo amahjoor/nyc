@@ -6,7 +6,7 @@ import {diningTable} from '../dist/shopping.js';
 import {menuFor} from '../dist/menu.js';
 import {roomPoint} from '../dist/room.js';
 import {wineLine} from '../dist/stemware.js';
-import {servingEdge} from '../dist/dining-place.js';
+import {diningPlace,servingEdge} from '../dist/dining-place.js';
 import {shopAisle} from '../dist/room-walk.js';
 
 test('newly set tables have a distinct empty glass at each place in direct and worker-built rooms',()=>{
@@ -36,6 +36,19 @@ test('newly set tables have a distinct empty glass at each place in direct and w
           assert.ok(stem,kind);
           assert.ok(!stems.has(stem),kind);
           stems.add(stem);
+          if(plan.style==='fine'){
+            const place=diningPlace(plan,0,table,guest,{name:'Spaghetti pomodoro'});
+            const fork=group.userData.utensilAt(table,place);
+            assert.ok(fork);
+            const [a,b]=stem.fork.span;
+            const index=group.getObjectByName('Stemware').parent.geometry.index;
+            const before=index.array.slice(a,b);
+            assert.ok(before.some(i=>i!==before[0]));
+            fork.hold(true);fork.hold(true);
+            assert.ok(index.array.subarray(a,b).every(i=>i===before[0]));
+            fork.hold(false);fork.hold(false);
+            assert.deepEqual(index.array.subarray(a,b),before);
+          }
           const edge=servingEdge(aisle,plan,from,table,guest,{a:stem.a,b:stem.b,stem});
           const db=edge.b-stem.b;
           assert.ok(Math.hypot(edge.a-stem.a+plan.skew*db,db)<.835,'reachable '+kind+' stem');

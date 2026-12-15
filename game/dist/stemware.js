@@ -3,13 +3,13 @@ import {roomPoint} from './room.js';
 
 // Keep the empty crystal in the two shared room draws. Record the index
 // spans, including the rim, so picking one up never leaves a second glass.
-export function setStem(m,glass,a,b,y){
+export function setStem(m,glass,a,b,y,fork){
   const shell=glass.indexMark(),edge=m.indexMark();
   glass.lathe(a,b,[[y,.034],[y+.002,.034],[y+.005,.007],[y+.012,.0032],[y+.08,.0032],
     [y+.086,.030],[y+.115,.04],[y+.16,.035]],0xf1f6f8,10,20,false);
   for(const [h,r] of [[.002,.034],[.159,.035]])m.lathe(a,b,
     [[y+h,r],[y+h+.0013,r],[y+h+.0013,r-.0014]],0xc3cfc9,10,20,false);
-  (glass.stems??=[]).push({a,b,y,shell:[shell,glass.indexMark()],edge:[edge,m.indexMark()]});
+  (glass.stems??=[]).push({a,b,y,fork,shell:[shell,glass.indexMark()],edge:[edge,m.indexMark()]});
 }
 
 function hideSpan(index,[start,end],saved){
@@ -117,5 +117,22 @@ export function tableGlasses(room,floor,mask,solid,glass,stems=[]){
     }
     pour.fill(level*.5);
   }
-  return {find,display};
+  // Each setting owns its baked fork, even on the worker-built path.
+  // Hide only its triangles while the same fork is in a diner's hand.
+  function forkAt(setting){
+    if(setting?.utensil!=='fork')return;
+    const fork=stems.find(s=>s.fork?.a===setting.a && s.fork?.b===setting.b)?.fork;
+    if(!fork)return;
+    const point=([a,b,h])=>{
+      const [x,z]=roomPoint(room,a,b);
+      return {x,y:floor+h,z};
+    };
+    let saved;
+    return {grip:point(fork.grip),tip:point(fork.tip),hold(lifted){
+      if(lifted===Boolean(saved))return;
+      const span=hideSpan(solid.geometry.index,fork.span,saved);
+      saved=lifted?span:null;
+    }};
+  }
+  return {find,display,forkAt};
 }
