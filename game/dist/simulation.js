@@ -566,7 +566,7 @@ export class Simulation {
     car.rideDriver=null; car.driverAppearance=null; car.provokedAt=null; car.blockedForHorn=0; car.hornUntil=0; car.errand=null; car.finishedErrand=false;
     repairVehicle(car);
     car.mods = car.handling = undefined; car.driverEjected = car._driven = car._jacked = car.resprays = false;
-    car.slumped = null; car.panicUntil = 0; car.threat = null; car.handsUp = 0;
+    car.slumped = null; car.panicUntil = 0; car.threat = null; car.handsUp = 0; car.bumped = null;
     // Another car altogether: its own wheels again, and the next number.
     car.rims = undefined; car.plates = (car.plates || 0) + 1;
     car.type = taxi ? 'taxi' : 'sedan';
@@ -2181,6 +2181,7 @@ export class Simulation {
         if (relativeSpeed > 4 || obstacle && ['building','prop'].includes(obstacle.kind)) tearDoor(car);
       }
       if (car.slumped) this._slumped(car);
+      if (car.bumped) this._roadRage(car);
       if (car._shoved && car.parked && !(car._loose > 0) && !car.controlled) this._recover(car);
       if (car.errand?.phase==='boarded') this._leaveParking(car);
       if (car.controlled || (car.parked && !(car._loose > 0))) continue;
@@ -2206,6 +2207,7 @@ export class Simulation {
           if (other.controlled) {
             const atFault=ox*hit.nx+oz*hit.nz>Math.max(3,closing*.55);
             this._impact(closing,car.type==='police'?'police':'vehicle',other,atFault);
+            this._bumped(car,closing);
           }
           car.x = x; car.z = z; car.angle = angle;
           drivers?.moved(i,car);
@@ -2350,6 +2352,39 @@ export class Simulation {
     this.moveEvents.push({kind:'driverBails',car,x,z,y:car.y,heading:car.angle});
   }
 
+  /** Whether whoever drives this car is quick to have it out with somebody: about one driver in four. */
+  angryDriver(car) { const driver = motorist(car); return driver.confronts || driver.patience < 7.2; }
+
+  // The player's car and somebody else's have met, with them in it. They all sound the horn. Clipped or shunted,
+  // the quick-tempered pull up to have it out, and get out if the player has stopped too. The rest drive on.
+  _bumped(car, speed) {
+    if (car.type === 'police' || car.controlled || car.hired || car.slumped || car.threat || !hasDriver(car)) return;
+    this._driverHorn(car,true);
+    car.provokedAt = this.elapsed;
+    if (speed > 1.2 && !car.bumped) car.bumped = {at:this.elapsed, angry:this.angryDriver(car)};
+  }
+
+  _roadRage(car) {
+    const bump = car.bumped, p = this.player;
+    if (this.elapsed-bump.at > 10 || !bump.angry || car.slumped || car.driverEjected || car.threat || car.controlled) { car.bumped = null; return; }
+    if (Math.abs(car.speed) > .8 || this.elapsed-bump.at < 1.4 || distance(car,p) > 20 || playerTravelSpeed(p) > 1.5) return;
+    const x = car.x+1.55*Math.cos(car.angle), z = car.z-1.55*Math.sin(car.angle);
+    if (this.isBlocked(x,z,.35,{baseHeight:car.y}) || this._nearCar(x,z,.35,car.id,car.y)) return;
+    Object.assign(car,{parked:true,_edge:null,driverEjected:true,errand:null,doorOpen:1,doorSide:1,doorHold:1,bumped:null});
+    resetVehicleDynamics(car);
+    this.moveEvents.push({kind:'driverConfronts',car,x,z,y:car.y,heading:car.angle,returns:true});
+  }
+
+  /** Somebody who got out to have it out has walked back to their car and is at the wheel again. */
+  reseatDriver(car) {
+    if (car.controlled || car.destroyed || car.slumped || !car.driverEjected) return false;
+    Object.assign(car,{driverEjected:false,parked:false,doorOpen:1,doorHold:.5,doorSide:1,_wait:1.2});
+    this.police._rebind(car);
+    if (car._edge) return true;
+    Object.assign(car,{driverEjected:true,parked:true});
+    return false;
+  }
+
   /** A body is pulled out of the driving seat, or gets itself out: the seat is empty from now on. */
   clearSlumped(car) {
     const slumped = car.slumped;
@@ -2401,7 +2436,7 @@ export class Simulation {
           car.parked=true; car._edge=null; car.driverEjected=true; car.errand=null;
           car.doorOpen=1; car.doorSide=1; car.doorHold=1;
           resetVehicleDynamics(car);
-          this.moveEvents.push({kind:'driverConfronts',car,x,z,y:car.y,heading:car.angle});
+          this.moveEvents.push({kind:'driverConfronts',car,x,z,y:car.y,heading:car.angle,returns:true});
         }
       }
       car.provokedAt=this.elapsed;
@@ -3069,6 +3104,7 @@ export class Simulation {
       car.z = corrected.z;
       const approach=-(car.velocityX*collision.nx+car.velocityZ*collision.nz);
       this._impact(relativeSpeed,other.type==='police'?'police':'vehicle',car,approach>Math.max(3,relativeSpeed*.55));
+      if(car.controlled)this._bumped(other,relativeSpeed);
       // Transfer momentum along the normal. The tire and panel friction impulse
       // is bounded so a sideswipe can carry on along the struck car.
       const movable = !collision.bus && !other.destroyed && (loose || relativeSpeed >= 4.5);
@@ -3553,6 +3589,8 @@ export class Simulation {
       }else if(threat.kind==='surrender' || threat.kind==='bail')desiredSpeed=0;
     }
     car.handsUp=clamp((car.handsUp||0)+(car.threat?.kind==='surrender' ? dt/.28 : -dt/.3),0,1);
+    // Run into by the player, and the kind to have it out: they pull up, and wait to see whether the player does.
+    if(car.bumped?.angry && this.elapsed-car.bumped.at<6 && distance(car,this.player)<28)desiredSpeed=0;
     if(car.threat?.kind==='bail')this._bail(car);
     if(!car._edge)return;
     const obstruction = afoot || leader?.parked || leader?._held>BLOCK_PATIENCE;

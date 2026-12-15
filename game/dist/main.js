@@ -4263,6 +4263,7 @@ function frame(now) {
     crowd.update(paused||mapOpen||traveling?0:dt,{replica:Boolean(onlineCity?.replica),walks:streetscape?.walks()||noStreetFurniture,focus:lit,forward:[ahead.x/flat,ahead.z/flat],hours:gfx.hours,rain:gfx.state.rain,weekday,time:sim.elapsed,junctions:sim.junctions,cars:sim.cars,player:sim.player,playerContacts:!sim.busPassenger,officers:sim.police.officers.concat(sim.police.downOfficers),enclosedSubway:subwayVisit?.enclosed && !aerialView && !cityView});
     for(const bump of crowd.bumps)audio.bump(bump.person,bump.pace,sim.elapsed);
     if(crowd.disarmed)sim.loseGrip();
+    for(const car of crowd.boarded)sim.reseatDriver(car);
     if(crowd.damage && !pickup?.active){
       sim.hurt(crowd.damage);
       if(crowd.counterblow)sim.pushPlayer(crowd.counterblow.vx,crowd.counterblow.vz,{fall:sim.health<30,clip:crowd.counterblow.clip || 'hitChest'});
@@ -4298,6 +4299,8 @@ function frame(now) {
       else if(event.kind==='driverConfronts'){
         const actor=crowd.fleeOntoStreet({...event,look:driverAppearance(event.car)});
         Object.assign(actor,{state:'fight',mad:5,hp:3,attack:.8});
+        // When they have had their say, they go back to their car and drive on.
+        if(event.returns)actor.returnsTo=event.car;
       }
       else if(event.kind==='shot')shotFired(event);
       else if(event.kind==='glass'){
@@ -4318,7 +4321,11 @@ function frame(now) {
         const shot=sim.clearSlumped(event.car);
         const thrown=crowd.throwOut(event.x,event.z,event.heading,gfx.hours,driverAppearance(event.car));
         if(shot)crowd.bearWound(thrown,shot.wound,shot.trauma);
-        else alarmStreet(event,10,.8,{kind:'fight'});
+        else{
+          alarmStreet(event,10,.8,{kind:'fight'});
+          // About one driver in four is up again in a moment and coming for whoever took the car.
+          if(sim.angryDriver(event.car))Object.assign(thrown,{avenges:true,down:2.4});
+        }
         sim.offence('carjack',{x:event.x,z:event.z,message:shot?.dead?'You took a car with a body in it.':'You took a car with somebody in it.'});
       }
       else if(event.kind==='driverBails'){

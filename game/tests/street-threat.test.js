@@ -820,6 +820,40 @@ test('somebody stood in their face gets a look, then a question, and then they g
   }
 });
 
+test('a driver who got out to have it out walks back to the car, and one thrown out of theirs comes after whoever took it',()=>{
+  const look={...dress('casual',seeded(5)),height:1.76,build:1,pace:1.4};
+  const made=block(0,{random:()=>.5}), {crowd,player,gap,tick,frame}=made;
+  try{
+    tick(.1);
+    // Their car stands at the kerb with its door open, and they are in the player's face.
+    const car={id:'theirs',x:-1.25,z:126,y:0,angle:0,parked:true,speed:0,driverEjected:true};
+    frame.cars=[car];
+    const driver=crowd.fleeOntoStreet({x:1.2,z:121.2,y:0,heading:Math.PI,look});
+    Object.assign(driver,{state:'fight',mad:1.5,hp:3,attack:.8,returnsTo:car});
+    let reseated=[];
+    tick(12,()=>{reseated.push(...crowd.boarded);});
+    assert.deepEqual(reseated,[car],'back at the door of their own car, once');
+    assert.equal(driver.gone,true);
+    // With the car taken in the meantime, they are left on foot.
+    const stranded=crowd.fleeOntoStreet({x:1.2,z:121.2,y:0,heading:Math.PI,look});
+    Object.assign(stranded,{state:'fight',mad:1.5,hp:3,attack:.8,returnsTo:car});
+    car.controlled=true;reseated=[];
+    tick(6,()=>{reseated.push(...crowd.boarded);});
+    assert.deepEqual(reseated,[],'nobody gets back into a car that has been taken');assert.ok(!stranded.boarding);
+    // Thrown out of their car: the one who is not having it is up in a moment and after the player.
+    const thrown=crowd.throwOut(1.8,123,0,13,look);
+    Object.assign(thrown,{avenges:true,down:2.4});
+    let fought=0;
+    tick(8,()=>{if(thrown.state==='fight')fought+=1/30;});
+    assert.ok(fought>1,'came after them for '+fought.toFixed(1)+' s');
+    // Anybody else thrown out gets up and runs.
+    const meek=crowd.throwOut(1.8,126,0,13,look);
+    let ran=false;
+    tick(9,()=>{ran||=meek.state==='flee';if(meek.state==='fight')throw new Error('fought');});
+    assert.ok(ran);
+  }finally{crowd.dispose();}
+});
+
 test('a shopper inside stays in when shots come from the street, and a witness leaves away from the gun',()=>{
   const crowd=createCrowd({life:{crowding:()=>0,wardrobe:()=>({casual:1})},random:seeded(3)});
   const front={id:'front',points:[[0,0],[120,0]],normals:[[0,-1]],lengths:[0,120],length:120,depth:3};

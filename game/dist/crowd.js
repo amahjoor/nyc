@@ -364,6 +364,8 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
   const residents = createStreetPopulation(boroughs,seeded(20260310)), encountered = new Set(), localRuns = new Map(), ridingResidents = new Set();
   let meetingKey=null, meetingPlace=null, departingGuest=null, visitingGuest=null;
   let damage = 0, scares = 0, counterblow = null, disarm = false, playerNow = null;
+  // Cars somebody got back into this frame, having got out of them to have it out with the player.
+  const boarded = [];
   // Figures that are not of the crowd but are drawn with it: the player, and whoever serves in a shop.
   let extras = [], extraBodies = [];
   let network = null, source = null, balanceTimer = 0, filled = false, lastFocus = null;
@@ -1838,7 +1840,10 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
         if(r.brace)person.clip='idle';
         if (r.fall) {
           if (person.calm || person.robbery) rejoin(person);
-          else {
+          else if (person.avenges && player && !person.wound) {
+            // Thrown out of their own car, and not having it: up, and after whoever took it.
+            Object.assign(person,{avenges:false, state:'fight', mad:7, fights:true, fightFrom:{x:person.x, z:person.z}});
+          } else {
             // Back on their feet with it still going on: away from that, not just from whoever is nearest.
             const danger = person.fear ? null : nearestDanger(person,60);
             if (danger) assaulted(person,danger.x,danger.z,danger.kind);
@@ -1873,6 +1878,14 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
       return;
     }
     person.mad = (person.mad || 0) - dt;
+    if (person.boarding) {
+      // Back to the door they got out of, and in.
+      const car = person.returnsTo, x = car.x+1.55*Math.cos(car.angle), z = car.z-1.55*Math.sin(car.angle), gap = Math.hypot(x-person.x,z-person.z);
+      if (car.controlled || car.destroyed || !car.driverEjected || walkingTime > person.boarding) { person.boarding = 0; person.returnsTo = null; rejoin(person); return; }
+      if (gap > .45) { walkTowards(person,x,z,Math.min(gap,(person.look.pace||1.4)*1.25*dt),others,(px,pz)=>!bodyBlocked(person,px,pz)); return; }
+      boarded.push(car); person.gone = true;
+      return;
+    }
     if (!player || person.stun > 0) {
       if (person.mad <= 0) rejoin(person);
       return;
@@ -1906,7 +1919,12 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
       person.strikeDue=clip==='jab'?.38:clip==='cross'?.42:meleeMoves[clip].contact;
       show(person,clip,true);
     } else person.attack = Math.max(0, (person.attack || 0) - dt);
-    if (person.mad <= 0) rejoin(person);
+    if (person.mad <= 0) {
+      // Got out of their car to have it out: said, they walk back to it. With it gone, or taken, they are on foot.
+      const car = person.returnsTo;
+      if (car && !person.wound && !car.controlled && !car.destroyed && car.driverEjected && Math.hypot(car.x-person.x,car.z-person.z) < 30) { person.boarding = walkingTime+14; person.mad = 14; }
+      else { person.returnsTo = null; rejoin(person); }
+    }
   }
 
   // --- What they are seen doing ---------------------------------------------------------
@@ -1931,7 +1949,7 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
     else if (person.airborne) {clip='fall';rate=1;}
     else if (person.state === 'down') { clip = 'lying'; rate = 1; }
     else if (person.robbery?.blocked || (person.escape && !person.escape.path) || sheltering) { clip = 'cower'; rate = 1; }
-    else if (person.state === 'fight') { clip = 'guard'; rate = 1; }
+    else if (person.state === 'fight' && !person.boarding) { clip = 'guard'; rate = 1; }
     else if (person.state === 'cower') { clip = fear?.pose || (person.held ? 'handsUp' : 'cower'); rate = 1; }
     else if (person.state === 'flee' && fear?.plan === 'backoff') { clip = 'backAway'; rate = 1; }
     // A car bearing down on them: rooted to the spot, or backing off from it with their palms out.
@@ -2675,7 +2693,7 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
       for (let i = dangers.length-1; i >= 0; i--) if (walkingTime > dangers[i].until) dangers.splice(i,1);
       frightened = takingFright; takingFright = 0;
       if (dt > 0 && (casualtyScan -= dt) <= 0) { casualtyScan = .5; comeUpon(focus); }
-      damage = 0; counterblow=null; disarm = false; threats.length = 0; struck.length = 0; bumps.length = 0; scares = 0; figures?.begin(dt,player,context.rain);
+      damage = 0; counterblow=null; disarm = false; boarded.length = 0; threats.length = 0; struck.length = 0; bumps.length = 0; scares = 0; figures?.begin(dt,player,context.rain);
       const frameStep=dt,frameEase=1-Math.exp(-dt*12);
       for (let i = people.length - 1; i >= 0; i--) if (people[i].gone || (people[i].robbery && Math.hypot(people[i].x-focus.x,people[i].z-focus.z) > range+70)) people.splice(i, 1);
       pairs.update(dt,people);
@@ -3040,6 +3058,8 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
     get counterblow() { return counterblow; },
     /** Whether somebody got a hand to the player's gun this frame and knocked it down. */
     get disarmed() { return disarm; },
+    /** Cars whose drivers got back in this frame after getting out to have it out with the player. */
+    get boarded() { return boarded; },
     get threats() { return threats; },
     /** People a car hit in this update ({ speed, player, x, z }), people the player barged into, and how many started back from a car. */
     get struck() { return struck; },

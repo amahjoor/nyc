@@ -345,3 +345,55 @@ test('a driver with a gun on them drives for it, sits with their hands up, or ge
     assert.equal(other.sim.threatenDriver(other.car),null);
   }
 });
+
+test('run into by the player, the quick-tempered pull up and get out, and afterwards walk back and drive on',()=>{
+  const temper=id=>{const driver=motorist({id});return driver.confronts || driver.patience<7.2;};
+  const ids={};
+  for(let i=0;i<200 && Object.keys(ids).length<2;i++)ids[temper('bump-'+i)?'angry':'calm']??='bump-'+i;
+  const events=(sim,kind)=>sim.moveEvents.filter(event=>event.kind===kind);
+  const bumped=id=>{
+    const {sim,car}=street();
+    Object.assign(car,{id,speed:6,motorist:null});
+    for(let i=0;i<90;i++)sim.step({},1/60);
+    assert.equal(sim.angryDriver(car),id===ids.angry);
+    // The player has pulled up right behind them after the knock.
+    Object.assign(sim.player,{x:car.x,z:car.z-7,speed:0,velocityX:0,velocityZ:0});
+    sim._bumped(car,3);
+    return {sim,car};
+  };
+  {
+    const {sim,car}=bumped(ids.angry);
+    assert.equal(car.bumped.angry,true);
+    let out=null;
+    for(let i=0;i<60*8 && !out;i++){sim.moveEvents.length=0;sim.step({},1/60);out=events(sim,'driverConfronts')[0]||null;}
+    assert.ok(out,'they got out to have it out');
+    assert.equal(out.returns,true);assert.equal(out.car,car);
+    assert.ok(Math.abs(car.speed)<.8 && car.driverEjected && car.parked && !hasDriver(car));
+    // Said, they are back at the wheel and off.
+    assert.equal(sim.reseatDriver(car),true);
+    assert.ok(hasDriver(car) && !car.driverEjected && car._edge);
+    const from={x:car.x,z:car.z};
+    for(let i=0;i<60*6;i++)sim.step({},1/60);
+    assert.ok(Math.hypot(car.x-from.x,car.z-from.z)>8,'drives on');
+    // Nobody gets back into a car somebody else has taken, or one with nobody missing from it.
+    assert.equal(sim.reseatDriver(car),false);
+  }
+  {
+    // Anybody else sounds the horn and keeps going.
+    const {sim,car}=bumped(ids.calm), from={x:car.x,z:car.z};
+    assert.equal(car.bumped.angry,false);
+    let out=null;
+    for(let i=0;i<60*6;i++){sim.moveEvents.length=0;sim.step({},1/60);out||=events(sim,'driverConfronts')[0]||null;}
+    assert.equal(out,null);assert.ok(hasDriver(car));
+    assert.ok(Math.hypot(car.x-from.x,car.z-from.z)>15,'kept going');
+  }
+  {
+    // The angry one who is not followed gives it up after a few seconds and drives on.
+    const {sim,car}=bumped(ids.angry);
+    Object.assign(sim.player,{x:car.x+80,z:car.z});
+    const from={x:car.x,z:car.z};
+    let out=null;
+    for(let i=0;i<60*14;i++){sim.moveEvents.length=0;sim.step({},1/60);out||=events(sim,'driverConfronts')[0]||null;}
+    assert.equal(out,null);assert.ok(Math.hypot(car.x-from.x,car.z-from.z)>15);
+  }
+});
