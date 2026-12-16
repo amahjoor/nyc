@@ -107,6 +107,24 @@ On **MacDougal Street** in Greenwich Village, look for the wicker chairs by **Mi
 
 For this continuous real-time recording we positioned the player next to the table and timed the start of a text so you can see the interruption. The street audio and HUD come from the game. The left image shows the shoulder view on another visit. The right image uses a close camera with the HUD hidden.
 
+## Take your coffee outside
+
+At **East Coffee**, stand on the customer side of the till, press **G** and pick **Iced coffee**. If the barista is helping another customer, you can watch them finish. When your drink arrives on the counter, [ask for it to go](city-view/ask-to-go.mp4) with **G** → **Make it to go**. Wait for the lid, then press **G** → **Pay and collect**. Tap **X** for a sip or hold it to finish. To stay for a drink, choose **Pay and drink here** instead.
+
+The clip starts as the barista brings the order back. We placed the player at the counter with $30 for the test. The menu choices, payment and sip play in a continuous first-person view at game speed. We raised the audio level.
+
+| Earlier first-person grip | Current first-person grip |
+| --- | --- |
+| ![Fingers hang beneath a takeaway cup](city-view/old-palm-iced.jpg) | ![Thumb and fingers wrap around the tapered wall](city-view/palm-iced.jpg) |
+
+These first-person stills hold the same point halfway through a sip. Try a [porcelain latte](city-view/palm-mug.jpg) to see the left index finger hook through its handle. The two drinks below are staged on the same table with a close camera. Both are 3D servings you can carry.
+
+| Paper sleeve and drinking slot | Clear lid, ice and straw |
+| --- | --- |
+| ![Latte in a paper cup with a Night Shift sleeve](city-view/latte-go.jpg) | ![Milk, ice and a green straw under a fitted lid](city-view/iced-go.jpg) |
+
+Watch for a customer who takes a seat at a sidewalk table with their purchase. They may lower the cup, check a text and take a second sip before leaving. Look through the sides of an iced coffee to see how much is left. You can ask about their drink when they pause.
+
 ## Take a coffee break at the corner
 
 Near **MacDougal Street and Bleecker Street**, look for **FIGO IL GELATO ITALIANO**. Try the afternoon. You can see the café tables through the long side window on MacDougal. Walk around the corner to the front door on Bleecker. The people and the counter stay in place as you enter. The layout and décor are imagined for this game.
@@ -216,6 +234,7 @@ If you change the ponytail texture or its UV mapping, run `node scripts/build-po
 ```sh
 node scripts/storefront-survey.mjs --check
 node scripts/traffic-survey.mjs --check --kerbs
+node --test tests/takeaway-cups.test.js tests/view-drink.test.js tests/prep-motion.test.js tests/player-shopping.test.js
 node --test tests/iced-drinks.test.js tests/food-models.test.js tests/room-sounds.test.js tests/dining-motion.test.js
 node --test tests/roast-prints.test.js tests/shop-prep.test.js tests/shop-daylight.test.js
 node --test tests/phone-occlusion.test.js
