@@ -93,7 +93,9 @@ On **Mercer Street**, look for **Feather & Rye** in the afternoon. [A black-and-
 
 For this recording we picked the cookie from the bakery’s order rotation, hid the HUD and followed the guest with a moving camera. The customer chose a seat and took a phone break during play. The name and interior of this bakery are fictional.
 
-[Two questions at Feather & Rye](city-view/two-questions.mp4) shows the first-person controls and sound. Stand in the aisle facing a solo guest. Press **G** to ask about the cookie during their first bite. Wait for the answer, then try **G** again while they’re scrolling. If you walk away, they go back to their snack. This also works for guests taking a break with a drink in cafés and bars. Take a seat yourself and **G** goes back to table service where available.
+[Side B](city-view/thumb-scroll.mp4) follows a regular as she sets her mug down and scrolls through records with her thumb. Watch *Pearl Street* slide down the screen, then back up. Other regulars prefer to hold the phone in one hand and swipe with the other. The recording follows a guest from the room with the HUD hidden and the camera moving in for a closer look. The names and cover art on the phone are fictional.
+
+[Two questions at Feather & Rye](city-view/two-questions.mp4) shows the first-person controls and sound. Stand in the aisle facing a solo guest. Press **G** to ask about the cookie during their first bite. Wait for the answer, then try **G** again while they’re reading a message. If you walk away, they go back to their snack. This also works for guests taking a break with a drink in cafés and bars. Take a seat yourself and **G** goes back to table service where available.
 
 We started the recording beside a guest with a cookie. Both questions use the usual input and camera. The guest’s answers depend on the person and what they ordered.
 
@@ -176,6 +178,7 @@ Run these commands from `game/`.
 ```sh
 node scripts/storefront-survey.mjs --check
 node scripts/traffic-survey.mjs --check --kerbs
+node --test tests/seated-phone.test.js tests/handset.test.js tests/cafe-questions.test.js tests/pastry-motion.test.js tests/bakery-service.test.js
 node --test tests/window-models.test.js tests/salon-reflection.test.js tests/walking-pairs.test.js tests/street-stance.test.js tests/bike-lanes.test.js tests/bikes.test.js tests/roof-tanks.test.js
 node --test tests/subway.test.js tests/subway-lines.test.js tests/subway-seating.test.js tests/subway-signs.test.js tests/subway-concourse.test.js
 ```
