@@ -3,6 +3,7 @@
 import * as THREE from './vendor/three.module.min.js';
 import { forelocks, partDirection, fringeSurface } from './fringe.js';
 import { paintedShine } from './hair-tone.js';
+import { ponytailEdge } from './ponytail-edge.js';
 import { mulberry } from './human-looks.js';
 
 const {sin,cos,PI}=Math;
@@ -250,6 +251,61 @@ function clippedRoots(cut,buffer,limit,scale){
   }
 }
 
+// Short, tapered hairs curl back from the hairline. Follow its actual
+// edge, which rises above the ear and turns sharply at the sideburn.
+function tiedHairline(cut,buffer,limit,scale,random){
+  const {position,normal,index,skinIndex,skinWeight}=cut;
+  const {vertices,uv,normals,triangles,weights,joints,roots}=buffer;
+  const a=new THREE.Vector3(),b=a.clone(),base=a.clone(),n=a.clone();
+  const tangent=a.clone(),across=a.clone(),p=a.clone(),shade=a.clone();
+  const lines=ponytailEdge.length/4,lengths=new Float32Array(lines);
+  // Edges refer to triangle corners. A UV split can give two corners
+  // at one position different coverage, so sample each face separately.
+  function anchor(key,values,out){
+    const i=ponytailEdge[key],j=i%3===2?i-2:i+1,t=ponytailEdge[key+1]*.001;
+    out.fromArray(values,3*index[i]).lerp(shade.fromArray(values,3*index[j]),t);
+    return index[t<.5?i:j];
+  }
+  let total=0;
+  for(let i=0;i<lines;i++){
+    anchor(i*4,position,a);anchor(i*4+2,position,b);
+    lengths[i]=total+=a.distanceTo(b);
+  }
+  if(!total)return;
+  let edge=0;
+  for(let i=0;i<limit;i++){
+    const u=total*(i+random())/limit;
+    while(edge<lines-1 && lengths[edge]<u)edge++;
+    const first=vertices.length/3,key=edge*4;
+    const j=anchor(key,position,a),k=anchor(key+2,position,b);
+    const fraction=1-(lengths[edge]-u)/Math.max(.000001,a.distanceTo(b));
+    const from=fraction<.5?j:k;
+    base.lerpVectors(a,b,fraction);across.subVectors(b,a).normalize();
+    anchor(key,normal,n);anchor(key+2,normal,b);n.lerp(b,fraction).normalize();
+    const reach=scale*(.00078+.00205*random()**2);
+    const width=scale*(.00012+.00021*random());
+    const sweep=.73*(random()-.5);
+    tangent.crossVectors(n,across).addScaledVector(across,sweep).normalize();
+    const length=scale*(.0047+.0044*random()),curve=scale*(random()-.5)*.002;
+    for(let step=0;step<=3;step++){
+      const t=step===1?.172:step===2?.48:step/3,d=(reach+length)*t-reach,arc=sin(step*PI/3);
+      const rise=scale*(.00011+.00062*arc-.00143*t*t)-4*d*d;
+      for(const side of [-1,1]){
+        const spread=curve*arc+side*width*(.032+arc);
+        p.copy(base).addScaledVector(n,rise).addScaledVector(tangent,d).addScaledVector(across,spread);
+        shade.copy(n).addScaledVector(across,.11*side).normalize();
+        vertices.push(p.x,p.y,p.z);normals.push(shade.x,shade.y,shade.z);
+        uv.push(.5+.29*side,.763-.68*t);roots.push(from);
+        for(let m=4*from;m<4*from+4;m++){joints.push(skinIndex[m]);weights.push(skinWeight[m]);}
+      }
+      if(step){
+        const v=first+step*2;
+        triangles.push(v-2,v-1,v,v,v-1,v+1);
+      }
+    }
+  }
+}
+
 // Grow cards directly from the fitted, skinned surface. A stratified pass
 // through triangle area avoids bunching on the high-resolution fringe. The
 // original cut still supplies the silhouette and all long-range detail.
@@ -262,7 +318,8 @@ export function surfaceLocks(cut,marks,opacity) {
   const loose=paintedShine(id),part=partDirection(id);
   const surface=loose&&fringeSurface(cut,marks,opacity);
   const closeCrop=cut.grid && cut.groom==='crop';
-  const pieces=closeCrop?0:curls?230:braid?135:crop?218:236;
+  const tied=!!cut.hairline;
+  const pieces=closeCrop?0:tied?112:curls?230:braid?135:crop?218:236;
   const steps=curls?7:5;
   const random=mulberry((id.length+id.charCodeAt(1))*3167),jitter=()=>(random()-.5)*2;
   const areas=closeCrop?null:new Float32Array(index.length/3);
@@ -301,7 +358,10 @@ export function surfaceLocks(cut,marks,opacity) {
     const sweep=x<.022?-.84:.84;
     T.set(sweep*top+.09*jitter(),-1+top*.72,-.11+top*(front*1.66-.78));
     if(!crop&&front>.6&&h<.084)T.set(sweep*1.18,-.60,-.33);
-    if(loose){
+    if(tied){
+      if(h<-.056 || (h<.01 && z<-.076))continue;
+      T.set(-x,.038-h,-.095-z);
+    }else if(loose){
       if(part && front>.31 && x*part>-.046){
         T.set(part*(.53+front*.68),-.63+top*.21,-.49+front*.24);
       }else if(id.includes('bangs') && front>.57){
@@ -317,9 +377,9 @@ export function surfaceLocks(cut,marks,opacity) {
     if(T.lengthSq()<.0036)continue;
     T.normalize();
     B.crossVectors(T,N).normalize();
-    const length=scale*(curls?.015:cut.groom==='crop'?.013:braid?.020:crop?.029:.041)*(.91+.31*jitter());
-    const height=scale*(curls?.011:cut.groom==='crop'?.0045:braid?.0055:.0062)*(.98+.41*jitter());
-    const width=scale*(curls?.0019:loose?.00057:.00105)*(.94+.31*jitter());
+    const length=scale*(curls?.015:tied?.022:braid?.020:crop?.029:.041)*(.91+.31*jitter());
+    const height=scale*(curls?.011:tied?.0049:braid?.0055:.0062)*(.98+.41*jitter());
+    const width=scale*(curls?.0019:tied?.00035:loose?.00057:.00105)*(.94+.31*jitter());
     const phase=random()*PI*2,spin=jitter(),start=out.length/3;
     if(surface){
       if(!surface.covered(root.x,root.y,root.z))continue;
@@ -368,6 +428,7 @@ export function surfaceLocks(cut,marks,opacity) {
   const room=3370-triangles.length/3;
   const buffer={vertices:out,uv,normals,triangles,joints,weights,roots};
   if(cut.grid)clippedRoots(cut,buffer,Math.min(Math.floor(room/6),closeCrop?556:318),scale);
+  else if(tied)tiedHairline(cut,buffer,Math.min(Math.floor(room/6),455),scale,random);
   else if(loose)forelocks(cut,marks,buffer,Math.min(Math.floor(room/8),231),surface,random);
   else fringe(cut,marks,buffer,Math.min(Math.floor(room/8),162),opacity);
   if(!triangles.length)return null;

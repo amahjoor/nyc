@@ -22,7 +22,7 @@ import { flightPattern, flightFabric, wearableCatalog } from './human-catalog.js
 import { barberCuts, sculptCut } from './barber-cuts.js';
 import { poloPattern, easePoloHem, finishPolo } from './polo.js';
 import { shoeFinish, rollingContact } from './shoe-finish.js';
-import { fitFringe, brimFit, underBrim, drapeHair } from './hair-fit.js';
+import { fitFringe, fitPonytail, brimFit, underBrim, drapeHair } from './hair-fit.js';
 import { qmul, qinv, qrot, restWorld } from './body.js';
 import { punMode, parodyFabric } from './business-puns.js';
 import { fitPatrolUniform } from './patrol-uniform.js';
@@ -389,6 +389,7 @@ export function createHuman(meta, bodyBin, partsBin, motion, fetchBin = null) {
       if(part.slot==='top')hangJersey(laid,part,rig);
       const shaft=part.kind==='shoes' && under?.overBoot ? coveredShaft(laid,fittedUnder,tall) : null;
       const made = piece(part.kind, part.id, part.corners, part.uv, part.triangles, laid.at, part.points, i => laid.bone.subarray(i * 4, i * 4 + 4), i => laid.pull.subarray(i * 4, i * 4 + 4), shaft);
+      if(part.id==='ponytail01')fitPonytail(made,marks);
       if(part.slot==='top' && detail!=='far')bindJersey(made,part,rig);
       if(polo && detail!=='far')finishPolo(made,part,rig);
       if(part.id==='repair-cutoffs')finishCutoffs(made,part,rig,P,skin.corners);

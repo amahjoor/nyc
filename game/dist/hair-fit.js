@@ -136,3 +136,19 @@ export function drapeHair(pieces,eye,height){
   }
   return hair;
 }
+
+export function fitPonytail(cut,marks){
+  if(cut.position.length!==4049*3 || cut.index.length!==5352*3)return;
+  // Nine broad strips at the end of the mesh lie across the direction
+  // of growth. Replace them with fitted strands on the close model.
+  cut.index=cut.index.slice(0,4700*3);
+  cut.hairline=true;
+  const p=cut.position,n=cut.normal,[x,y,z]=marks.eye_l;
+  const scale=Math.abs(x)/.03;
+  for(let i=2937*3;i<3533*3;i+=3){
+    const crown=ease(.016,.079,(p[i+1]-y)/scale);
+    const back=ease(.061,.132,(z-p[i+2])/scale);
+    const rise=.00175*scale*crown*back;
+    for(let k=0;k<3;k++)p[i+k]+=n[i+k]*rise;
+  }
+}

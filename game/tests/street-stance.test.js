@@ -29,6 +29,7 @@ import { gesture } from '../dist/conversation-motion.js';
 import { streetStance } from '../dist/street-stance.js';
 import { barberCuts } from '../dist/barber-cuts.js';
 import { fittingStock, fittedLook } from '../dist/shop-stock.js';
+import {ponytailEdge} from '../dist/ponytail-edge.js';
 import { Ray, Triangle, Vector3 } from '../dist/vendor/three.module.min.js';
 import { previewSeats } from '../dist/seating.js';
 import { createHuman } from '../dist/human.js';
@@ -874,6 +875,47 @@ test('short strands stay on the taper through both temples and the crown',()=>{
     assert.ok(hairGap(cut,card)<.0029*scale);
     assert.ok(card.roots.some(i=>cut.uv[2*i+1]>.85));
     assert.ok(card.roots.some(i=>cut.uv[2*i+1]<.08));
+  }
+});
+
+test('pulled-back wisps follow the visible contour on different heads',async()=>{
+  for(const [age,height,sex] of [[23,1.66,1],[57,1.78,0],[76,1.51,1]]){
+    const design=outfit({age,height,sex,hair:'ponytail01'});
+    await human.ready(design.wear);
+    const {pieces,marks}=human.build(design,{detail:'near'});
+    const cut=pieces.find(p=>p.kind==='hair'),card=surfaceLocks(cut,marks);
+    const {index,position}=cut;
+    assert.ok(cut.hairline);
+    const edge=i=>{
+      const j=ponytailEdge[i],k=j%3===2?j-2:j+1;
+      const point=a=>new Vector3().fromArray(position,3*index[a]);
+      assert.ok(ponytailEdge[i+1]<=1000);
+      return point(j).lerp(point(k),ponytailEdge[i+1]*.001);
+    };
+    const segments=[];
+    for(let i=0;i<ponytailEdge.length;i+=4){
+      assert.equal(Math.floor(ponytailEdge[i]/3),Math.floor(ponytailEdge[i+2]/3));
+      segments.push([edge(i),edge(i+2)]);
+    }
+    // The last 455 locks start on this visible outline. Check both
+    // temples, the forehead and the back of the neck.
+    const [eyeX,eyeY,eyeZ]=marks.eye_l;
+    const sides=new Set(),p=new Vector3(),closest=new Vector3(),along=new Vector3();
+    for(let i=card.position.length/3-455*8;i<card.position.length/3;i+=8){
+      p.fromArray(card.position,i*3);
+      const gap=Math.min(...segments.map(([a,b])=>{
+        along.subVectors(b,a);
+        const t=closest.subVectors(p,a).dot(along)/along.lengthSq();
+        return closest.copy(a).addScaledVector(along,Math.max(0,Math.min(1,t))).distanceTo(p);
+      }));
+      assert.ok(gap<.003*eyeX/.03,[i,age,gap,eyeX].join(' '));
+      if(p.z>eyeZ)sides.add('forehead');
+      if(p.y<eyeY-.033 && p.z<eyeZ-.083)sides.add('nape');
+      if(Math.abs(p.x)>1.86*eyeX)sides.add(Math.sign(p.x));
+    }
+    assert.equal(sides.size,4);
+    assert.ok(card.position.every(Number.isFinite));
+    assert.ok(card.index.length/3<=3370);
   }
 });
 
