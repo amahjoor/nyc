@@ -224,11 +224,25 @@ test('a craft is reported with the player, and what the lobby says about craft r
   assert.deepEqual(game.socket.sent.at(-1), ['craft', 'home', 'pier6']);
 });
 
-test('a friend starting a shared court game nearby is announced', async t => {
-  const game = await page(t);
+test('the feed above the radar says what other players do and lets each line go by itself', async t => {
+  const helicopter = { spec: { name: 'Tour helicopter' } };
+  const game = await page(t, { transport: { craft: id => id === 'pier6' ? helicopter : null, roster() {}, pilot() {}, taken() {} } });
   await game.ui.open(true, true); game.welcome(7); await game.play(100);
-  game.socket.receive({ type: 'pickupOpen', name: 'Mercer 5', sport: 'basketball' });
-  game.socket.receive({ type: 'pickupOpen', name: 'Mercer 5', sport: 'chess' });
-  assert.equal(game.said.at(-1), 'Mercer 5 is playing pickup basketball online · walk onto the court to join');
-  assert.equal(game.said.filter(text => text.includes('pickup')).length, 1);
+  game.socket.receive({ type: 'news', items: [['joined', 5, 'Mercer 5', 4, ''], ['craft', 5, 'Mercer 5', 4, 'pier6'], ['with', 3, 'Vestry 3', 2, 'Mercer 5'],
+    // This player's own doings, a kind this game does not know, and broken rows say nothing.
+    ['joined', 7, 'Canal 7', 6, ''], ['promoted', 5, 'Mercer 5', 4, ''], ['court', 5, 'Mercer 5', 4, 'chess'], ['left', 5, 'Mercer 5', 99, ''], 'noise'] });
+  assert.deepEqual(game.ui.news, ['Mercer 5 joined', 'Mercer 5 took the tour helicopter', 'Vestry 3 is riding with Mercer 5']);
+  game.socket.receive({ type: 'news', items: [['wasted', 3, 'Vestry 3', 2, ''], ['court', 5, 'Mercer 5', 4, 'basketball'], ['sprint', 3, 'Vestry 3', 2, 41250], ['left', 5, 'Mercer 5', 4, '']] });
+  // Five lines at most: the oldest make room.
+  assert.deepEqual(game.ui.news, ['Vestry 3 is riding with Mercer 5', 'Vestry 3 was wasted', 'Mercer 5 started pickup basketball',
+    'Vestry 3 finished the Broadway sprint in 41.3 s', 'Mercer 5 left']);
+  // A signal from someone nearby is news too, and none of it is put in the middle of the screen.
+  game.socket.receive({ type: 'snapshot', online: 2, best: null, space: 'street', near: [[3, 'Vestry 3', 4, 0, 4, 0, 0, 2, 1]] });
+  assert.equal(game.ui.news.at(-1), 'Vestry 3 · Follow me');
+  assert.deepEqual(game.said, ['Connected to the online lobby · Canal 7']);
+  // A line stays nine seconds, then fades out.
+  await game.pass(9100);
+  assert.equal(game.ui.news.length, 5);
+  await game.pass(700);
+  assert.deepEqual(game.ui.news, []);
 });

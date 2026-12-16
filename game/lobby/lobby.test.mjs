@@ -34,7 +34,10 @@ test('two clients meet, move, signal, change interiors, race and disconnect',asy
   const a=new WebSocket(url,PROTOCOL),b=new WebSocket(url,PROTOCOL);
   await Promise.all([a,b].map(ws=>wait(ws,m=>m.type==='welcome')));
   const state=(ws,x,z,mode=0,space='street')=>ws.send(JSON.stringify(['state',x,3,z,0,mode,space,2]));
+  const arrival=wait(a,m=>m.type==='news' && m.items.some(item=>item[0]==='joined' && item[1]===2));
   state(a,10,20);state(b,12,20,2);
+  // Each player is told when another arrives, with the colour they have on the map.
+  assert.deepEqual((await arrival).items.find(item=>item[1]===2),['joined',2,'Mulberry 2',2,'']);
   const nearby=await wait(a,m=>m.near?.length===1);
   assert.equal(nearby.online,2);assert.equal(nearby.near[0][6],2);
   b.send('["signal",0]');await wait(a,m=>m.near?.[0]?.[8]===0);
@@ -47,10 +50,16 @@ test('two clients meet, move, signal, change interiors, race and disconnect',asy
   state(b,SPRINT[0].x,SPRINT[0].z);await wait(b,m=>m.type==='race' && m.gate===1);
   state(b,SPRINT[1].x,SPRINT[1].z);await wait(b,m=>m.type==='race' && m.interrupted);
   b.send('["sprint"]');await wait(b,m=>m.type==='race' && m.gate===0);
+  const finished=wait(a,m=>m.type==='news' && m.items.some(item=>item[0]==='sprint'));
   for(const [i,p] of SPRINT.entries()){
     clock+=10000;
     state(b,p.x,p.z);await wait(b,m=>i===SPRINT.length-1?m.type==='finish':m.type==='race'&&m.gate===i+1);
   }
+  assert.deepEqual((await finished).items.find(item=>item[0]==='sprint'),['sprint',2,'Mulberry 2',2,20000]);
+  // A wasted player is named to the whole lobby once, however long they stay down.
+  const down=wait(a,m=>m.type==='news' && m.items.some(item=>item[0]==='wasted'));
+  b.send(JSON.stringify(['motion',null,null,true,0,1,null]));b.send(JSON.stringify(['motion',null,null,true,0,1,null]));
+  assert.equal((await down).items.filter(item=>item[0]==='wasted').length,1);
   b.close();await wait(a,m=>m.online===1 && m.best?.ms===20000);
   const bad=once(a,'close');a.send('["state",null,0,0,0,0,"street",0]');assert.equal((await bad)[0],1008);
 });
@@ -107,17 +116,20 @@ test('one player flies a craft the whole lobby sees, a second rides along, and i
   const row=(x,y,z,grounded=1,speed=0,vy=0)=>['pier6',x,y,z,.55,0,0,speed,vy,grounded,0];
   const a=await join(), b=await join(), far=await join();
   a.at(-622,3,2474);b.at(-620,3,2474);far.at(9000,3,9000);
+  const took=wait(far.ws,m=>m.type==='news' && m.items.some(item=>item[0]==='craft'));
   a.craft(row(-622,3,2474));
+  assert.deepEqual((await took).items.find(item=>item[0]==='craft'),['craft',a.id,'Canal 1',0,'pier6']);
   // Whoever is near hears a pilot ten times a second. Everyone hears where each craft is once a second.
   const near=await wait(b.ws,m=>m.type==='city' && m.motion.some(r=>r[0]===a.id && r[5]?.length===11));
   assert.deepEqual(near.motion.find(r=>r[0]===a.id)[5],row(-622,3,2474));
   assert.deepEqual((await wait(far.ws,m=>m.type==='crafts' && m.rows.length===1)).rows,[[a.id,...row(-622,3,2474)]]);
 
-  // A second pilot is refused and told who has it. They ride along instead.
-  const refused=wait(b.ws,m=>m.type==='craftTaken');
+  // A second pilot is refused and told who has it. They ride along instead, and the lobby hears of both.
+  const refused=wait(b.ws,m=>m.type==='craftTaken'), riding=wait(far.ws,m=>m.type==='news' && m.items.some(item=>item[0]==='with'));
   b.craft(row(-622,3,2474));
   assert.deepEqual(await refused,{type:'craftTaken',craft:'pier6',pilot:a.id,row:row(-622,3,2474)});
   b.craft(['pier6']);
+  assert.deepEqual((await riding).items.find(item=>item[0]==='with'),['with',b.id,'Mulberry 2',0,'Canal 1']);
   await wait(a.ws,m=>m.type==='city' && m.motion.some(r=>r[0]===b.id && r[5]?.length===1));
 
   // In the air neither of them has a street to share with anyone.
@@ -449,13 +461,13 @@ for(const sport of ['soccer','basketball'])test('two real clients share pickup '
   send(a,['state',0,0,0,0,0,'street',0]);
   send(a,['pickup','join',id]);
   await wait(a,m=>m.type==='pickup' && m.error);
-  // A friend standing at the court is told when the shared game starts, and then joins it.
+  // The lobby is told when a shared game starts. A friend at the court then joins it.
   send(b,['state',court.x,0,court.z,0,0,'street',0]);
   await wait(b,m=>m.type==='snapshot' && m.space==='street');
-  const told=wait(b,m=>m.type==='pickupOpen'), opened=wait(a,m=>m.court===id);
+  const told=wait(b,m=>m.type==='news' && m.items.some(item=>item[0]==='court')), opened=wait(a,m=>m.court===id);
   send(a,['state',court.x,0,court.z,0,0,'street',0]);
   send(a,['pickup','join',id]);
-  assert.deepEqual(await told,{type:'pickupOpen',name:one.name,sport});
+  assert.deepEqual((await told).items.find(item=>item[0]==='court'),['court',one.id,one.name,0,sport]);
   const first=await opened, joined=wait(b,m=>m.court===id);
   send(b,['pickup','join',id]);
   const second=await joined;

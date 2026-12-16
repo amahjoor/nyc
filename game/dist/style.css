@@ -815,3 +815,12 @@ body.ending-wasted #hud, body.ending-wasted #mission-panel, body.ending-wasted #
 }
 .hud-bottom.in-cabin .route-label {display:none}
 .hud-bottom.in-cabin .toast:not(.visible) {display:none}
+
+/* What other players are doing, above the radar. */
+.map-panel{position:relative}
+.online-feed{position:absolute;left:-1px;bottom:100%;width:max(100%,250px);margin:0 0 10px;padding:0;list-style:none;display:flex;flex-direction:column;gap:4px;pointer-events:none}
+.online-feed li{padding:6px 10px;font-size:11px;line-height:1.35;letter-spacing:.2px;color:var(--paper);background:#171d20e0;border-left:3px solid var(--feed,#fff4de);animation:online-feed-in .2s ease-out}
+.online-feed li.leaving{opacity:0;transition:opacity .6s}
+.map-panel.expanded .online-feed,.map-panel.radar-expanded .online-feed{display:none}
+@keyframes online-feed-in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.online-feed li{animation:none}}

@@ -22,7 +22,11 @@ A player whose connection drops rejoins automatically, with growing waits for up
 
 The server checks the registered business, rebuilds its fixtures and checks the cook’s city position for each action. It runs the oven clock and credits the online wallets of the cooks who worked on the order and are still on shift. Each receives $256 for a counter order or $432 for a street delivery, plus crust and sequence tips. Other cooks can pick up a pie or box left by a departing coworker.
 
-**Pickup basketball and soccer** are shared the same way at any of the city's courts and pitches. Walk onto the court, press the play key and choose **Play with friends online**. Everyone who does so at that court is in one game, placed on alternating teams, with the lobby running the ball and filling the other places. Players within 300 metres are told that a game has started.
+**Pickup basketball and soccer** are shared the same way at any of the city's courts and pitches. Walk onto the court, press the play key and choose **Play with friends online**. Everyone who does so at that court is in one game, placed on alternating teams, with the lobby running the ball and filling the other places. The whole lobby is told that a game has started.
+
+**The feed** above the radar says what the other players are doing as it happens: who joined or left, who was wasted or busted, who took which aircraft or boat, who is riding with whom, a court game starting, a sprint finished. On the street map, **NEXT PLAYER** (or `[` and `]`, or a gamepad's shoulder buttons) steps through the players; the pin, its route and the travel button go with the one chosen.
+
+**D-Ride** works for every player at once. A booked cab is run by the game of the player who booked it, and a friend can get into it with them.
 
 ## Run a lobby
 

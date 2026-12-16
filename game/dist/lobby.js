@@ -1,6 +1,7 @@
 import * as THREE from './vendor/three.module.min.js';
 import {inviteFriends} from './lobby-invite.js';
 import {lobbyRoster} from './lobby-roster.js';
+import {createFeed} from './online-feed.js';
 import { pieModel } from './slice-rush.js';
 import { pizzaModels } from './slice-props.js';
 import { remoteCharacter } from './online-avatar.js';
@@ -142,6 +143,14 @@ export function createLobbyUI({scene,layers,sample,travel,route,showOnMap,announ
   // Bodies the local player cannot walk through, and each player's last known wasted or busted state.
   const bodies=[], conditions=new Map();
   const riding=key=>motion.get(key)?.seat || motion.get(key)?.craft || null;
+  // What other players are doing goes in the feed above the radar. What happens to this player's own
+  // connection stays in the middle of the screen.
+  const feed=createFeed(document.getElementById('online-feed'),announce);
+  const NEWS={joined:name=>name+' joined',left:name=>name+' left',wasted:name=>name+' was wasted',busted:name=>name+' was busted',
+    craft:(name,craft)=>name+' took the '+(city.transport?.craft(craft)?.spec.name.toLowerCase() || 'controls'),
+    with:(name,driver)=>typeof driver==='string' && driver.length<=32 ? name+' is riding with '+driver : null,
+    court:(name,sport)=>['basketball','soccer'].includes(sport) ? name+' started pickup '+sport : null,
+    sprint:(name,ms)=>Number.isFinite(ms) ? name+' finished the Broadway sprint in '+(ms/1000).toFixed(1)+' s' : null};
   if(city.transport)city.transport.countAboard=craft=>[...motion.values()].filter(state=>state.craft?.length===1 && state.craft[0]===craft).length;
   let doorSentAt=-Infinity;
   let id=0, host=0, seconds=0, serverTimeAt=0, publishedAt=-Infinity;
@@ -229,8 +238,14 @@ export function createLobbyUI({scene,layers,sample,travel,route,showOnMap,announ
         account.updateBalance(m.balance);controls();
       }else if(joined && m.type==='pickup'){
         onPickup?.(m);
-      }else if(joined && m.type==='pickupOpen' && typeof m.name==='string' && m.name.length<=32 && ['basketball','soccer'].includes(m.sport)){
-        announce(m.name+' is playing pickup '+m.sport+' online · walk onto the court to join');
+      }else if(joined && m.type==='news' && Array.isArray(m.items)){
+        for(const item of m.items.slice(0,64)){
+          if(!Array.isArray(item))continue;
+          const [kind,who,name,tint,detail]=item;
+          if(who===id || !Object.hasOwn(NEWS,kind) || typeof name!=='string' || name.length>32 || !COLOURS[tint])continue;
+          const text=NEWS[kind](name,detail);
+          if(text)feed.add(text,hex(tint));
+        }
       }else if(joined && m.type==='appearance'){
         designs.set(m.id,m.design);peers.get(m.id)?.character.dress(m.design);
       }else if(joined && m.type==='city' && m.space===space){
@@ -246,7 +261,6 @@ export function createLobbyUI({scene,layers,sample,travel,route,showOnMap,announ
             conditions.set(peer,condition);
             const known=peers.get(peer);
             if(known)showCondition(known,condition);
-            if(condition)announce((known?.name || elsewhere.get(peer)?.name || 'A player')+(condition===1?' was wasted':' was busted'));
           }
         }
         city.drivers(m.motion.flatMap(row=>row[2]?[row[2]]:[]));
@@ -283,7 +297,7 @@ export function createLobbyUI({scene,layers,sample,travel,route,showOnMap,announ
           }
           p.moving=Math.hypot(x-p.x,z-p.z)>.03;
           if(Math.hypot(x-p.x,z-p.z)>16)p.group.position.set(x,y,z);
-          if(signal!==p.signal && signal!==-1)announce(p.name+' · '+SIGNALS[signal]);
+          if(signal!==p.signal && signal!==-1)feed.add(p.name+' · '+SIGNALS[signal],p.colour);
           Object.assign(p,{x,y,z,angle,signal});active.add(id);
         }
         for(const [id,p] of peers)if(!active.has(id)){removePeer(p);peers.delete(id);}
@@ -361,7 +375,9 @@ export function createLobbyUI({scene,layers,sample,travel,route,showOnMap,announ
     }
     return true;
   }
-  return {walkers,bodies,get playerId(){return id;},get joined(){return joined;},get supportsPickup(){return joined&&pickup;},
+  return {walkers,bodies,get playerId(){return id;},get joined(){return joined;},
+    /** The lines now in the feed above the radar. */
+    get news(){return feed.lines;},get supportsPickup(){return joined&&pickup;},
     /** Seats of this car that other players have taken, as [across, along] in metres. */
     seatsTaken(car){
       const taken=[];

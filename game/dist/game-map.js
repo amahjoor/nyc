@@ -102,6 +102,7 @@ export class GameMap {
     listen(byId('game-map-zoom-in'), 'click', () => this.zoom(.65));
     listen(byId('game-map-zoom-out'), 'click', () => this.zoom(1 / .65));
     listen(byId('game-map-recenter'), 'click', () => this.recenter());
+    listen(byId('game-map-players'), 'click', () => { if (this.stepPlayer(1)) this.onCue('select'); });
     listen(byId('game-map-city'), 'click', () => this.showCity());
     listen(byId('game-map-spawn'), 'click', () => this.spawnAtPin());
     bindMapZoom(this.canvas,(factor,event)=>{
@@ -125,13 +126,16 @@ export class GameMap {
         const elements = [byId('game-map-address'), byId('game-map-search-button'),
           ...Array.from(byId('game-map-search-results').children || []),
           ...['game-map-close','game-map-canvas','game-map-zoom-in','game-map-zoom-out'].map(byId),
-          ...this.key.focusable(), byId('game-map-recenter'), byId('game-map-city'),
+          ...this.key.focusable(), byId('game-map-players'), byId('game-map-recenter'), byId('game-map-city'),
           ...[this.transit.guide,this.transit.skip].filter(el=>el&&!el.hidden), byId('game-map-spawn')
         ].filter(element => !element.disabled);
         const i = elements.indexOf(document.activeElement);
         const next = i < 0 ? (event.shiftKey ? elements.length - 1 : 0) : (i + (event.shiftKey ? -1 : 1) + elements.length) % elements.length;
         event.preventDefault();elements[next]?.focus();
       } else if (!typing && document.activeElement !== this.transit.select && ['ArrowLeft','ArrowRight'].includes(key) && this.key.stepTarget(key === 'ArrowLeft' ? -1 : 1)) {
+        this.onCue('select');
+        event.preventDefault();event.stopImmediatePropagation();
+      } else if (!typing && (key === '[' || key === ']') && this.stepPlayer(key === '[' ? -1 : 1)) {
         this.onCue('select');
         event.preventDefault();event.stopImmediatePropagation();
       } else if (document.activeElement === this.canvas && key === 'Delete' && this.pin && !this.busy) {
@@ -239,6 +243,18 @@ export class GameMap {
     this.view.span = span;
     const after = mapScreenToWorld(anchor, this.view);this.view.x += before.x - after.x;this.view.z += before.z - after.z;
     this.following = false;this.clampCenter();this.draw();
+  }
+  /**
+   * Step to the next or the previous online player. The view goes to them and the pin, with
+   * its route and the travel button, is put on them and stays with them as they move.
+   */
+  stepPlayer(direction = 1) {
+    const players = this.onlinePlayers;
+    if (!this.open || this.busy || !players.length) return false;
+    const at = players.findIndex(peer => peer.name === this.followed);
+    const next = players[at < 0 ? (direction > 0 ? 0 : players.length - 1) : (at + direction + players.length) % players.length];
+    this.view.x = next.x;this.view.z = next.z;this.view.span = Math.min(this.view.span, 900);this.following = false;this.clampCenter();
+    return this.setPin({ x: next.x, z: next.z, name: next.name + ' · online player', player: next.name }) === true;
   }
   recenter() { this.view.x = this.player.x;this.view.z = this.player.z;this.view.span = 1000;this.following = true;this.clampCenter();this.draw(); }
   showCity() { const b = this.city.bounds;this.view.x = (b.minX + b.maxX) / 2;this.view.z = (b.minZ + b.maxZ) / 2;this.view.span = this.fullSpan();this.following = false;this.dirty = true;this.draw(); }
@@ -597,6 +613,8 @@ export class GameMap {
       this.clearAddressResults();
       this.byId('game-map-address').value = point.name || '';
     }
+    // A pin put on an online player keeps to them. Any other pin lets them go.
+    this.followed = point.player || null;this.followedAt = Date.now();
     this.pin = { x: point.x, z: point.z, name: point.name || 'Map pin' };this.route = null;this.progress = null;this.transit.refresh();
     this.setStatus(point.name || '');this.updateControls();this.onPin(this.transit.active ? null : { ...this.pin });this.dirty = true;this.draw();return true;
   }
@@ -606,6 +624,7 @@ export class GameMap {
       this.clearAddressResults();
       this.byId('game-map-address').value = '';
     }
+    this.followed = null;
     this.pin = null;this.route = null;this.progress = null;this.transit.refresh();this.onPin(null);this.setStatus('');this.updateControls();this.dirty = true;this.draw();this.canvas.focus();
   }
   setOnlinePlayers(players) {
@@ -613,6 +632,16 @@ export class GameMap {
     if(players.length===previous.length && players.every((p,i)=>
       p.name===previous[i].name && p.x===previous[i].x && p.z===previous[i].z && p.colour===previous[i].colour))return;
     this.onlinePlayers=players;this.dirty=true;
+    const button=this.byId('game-map-players');
+    if(button){button.hidden=button.disabled=!players.length;}
+    // The pin follows the player it was put on: at most every few seconds, and only once they have moved on.
+    const friend=this.followed && players.find(peer=>peer.name===this.followed);
+    if(this.followed && !friend)this.followed=null;
+    else if(friend && this.pin && !this.busy && Date.now()-this.followedAt>4000 && Math.hypot(friend.x-this.pin.x,friend.z-this.pin.z)>30){
+      const centred=Math.hypot(this.view.x-this.pin.x,this.view.z-this.pin.z)<1;
+      if(centred){this.view.x=friend.x;this.view.z=friend.z;this.clampCenter();}
+      this.setPin({x:friend.x,z:friend.z,name:this.pin.name,player:friend.name});
+    }
   }
   setRoute(route) { this.route = route?.ok === false ? null : route;this.progress = null;this.dirty = true;this.updateDirections();this.draw(); }
   setRouteProgress(progress) { this.progress = progress;this.updateDirections(); }

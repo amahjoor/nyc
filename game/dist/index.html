@@ -117,6 +117,7 @@
   </section>
   <div class="hud-bottom" id="hud" hidden>
     <section class="map-panel" id="map-panel" aria-label="Neighborhood map">
+      <ol id="online-feed" class="online-feed" aria-live="polite" aria-label="What other players are doing"></ol>
       <button id="map-button" class="minimap-button" type="button" aria-label="Open street map" aria-controls="game-map" aria-expanded="false">
         <canvas id="minimap" width="440" height="440" aria-hidden="true"></canvas>
       </button>
@@ -683,7 +684,7 @@
             <div id="game-map-places"></div>
           </div>
         </aside>
-        <div class="game-map-position"><button id="game-map-recenter">MY LOCATION</button><button id="game-map-city">ALL FIVE BOROUGHS</button></div></div>
+        <div class="game-map-position"><button id="game-map-players" type="button" title="Step through the online players · [ and ]" hidden disabled>NEXT PLAYER</button><button id="game-map-recenter">MY LOCATION</button><button id="game-map-city">ALL FIVE BOROUGHS</button></div></div>
       <aside class="game-map-destination"><p id="transit-itinerary" aria-live="polite"></p><button type="button" id="transit-board-guide" hidden></button><button type="button" id="transit-finish" hidden>Skip to arrival</button><p id="game-map-status" role="status"></p><p id="game-map-directions" class="game-map-directions" aria-live="polite"></p><div id="game-map-pin-actions" hidden><button id="game-map-spawn" disabled>Spawn here</button></div></aside>
     </div>
   </section>

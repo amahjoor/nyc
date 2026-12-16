@@ -537,3 +537,50 @@ test('online friends are named on the street map and the phone, and held at the 
   assert.deepEqual(dots(mini),[near.colour]);
   assert.deepEqual(names(pause),[]);
 });
+
+test('the street map steps through the online players and keeps its pin on the one chosen', t => {
+  const pins=[];
+  const {map,byId,document}=fixture(t,{onPin:pin=>pins.push(pin)});
+  const canal={name:'Canal 3',x:40,z:30,colour:'#4aa59b'},prince={name:'Prince 6',x:5200,z:-2400,colour:'#e68a53'};
+  const button=byId('game-map-players');
+  map.update({player:{x:0,z:0,angle:0}});
+  map.setOnlinePlayers([canal,prince]);
+  assert.equal(button.hidden,false);assert.equal(button.disabled,false);
+  assert.equal(map.stepPlayer(1),false,'only on the open map');
+  map.setOpen(true);
+  // The button and the bracket keys go round the players in lobby order, either way.
+  button.fire('click');
+  assert.deepEqual(map.pin,{x:40,z:30,name:'Canal 3 · online player'});
+  assert.deepEqual([map.view.x,map.view.z],[40,30]);assert.ok(map.view.span<=900);
+  const press=key=>document.fire('keydown',{key,preventDefault(){},stopImmediatePropagation(){},stopPropagation(){}});
+  press(']');assert.equal(map.pin.name,'Prince 6 · online player');assert.deepEqual([map.view.x,map.view.z],[5200,-2400]);
+  press(']');assert.equal(map.pin.name,'Canal 3 · online player');
+  press('[');assert.equal(map.pin.name,'Prince 6 · online player');
+  assert.equal(byId('game-map-address').value,'Prince 6 · online player');
+  assert.deepEqual(pins.at(-1),{x:5200,z:-2400,name:'Prince 6 · online player'});
+
+  // The pin and the view go with the player, a few seconds apart and not for a few steps.
+  const count=pins.length;
+  map.setOnlinePlayers([canal,{...prince,x:5300}]);
+  assert.equal(map.pin.x,5200,'not within seconds of being chosen');
+  map.followedAt-=5000;
+  map.setOnlinePlayers([canal,{...prince,x:5210}]);
+  assert.equal(map.pin.x,5200);assert.equal(pins.length,count);
+  map.setOnlinePlayers([canal,{...prince,x:5400,z:-2300}]);
+  assert.deepEqual(map.pin,{x:5400,z:-2300,name:'Prince 6 · online player'});
+  assert.deepEqual([map.view.x,map.view.z],[5400,-2300]);assert.equal(pins.length,count+1);
+
+  // Any other pin lets the player go, and a player who leaves takes nothing with them.
+  map.setPin({x:100,z:100,name:'Elsewhere'});
+  map.followedAt-=5000;
+  map.setOnlinePlayers([canal,{...prince,x:6000}]);
+  assert.deepEqual(map.pin,{x:100,z:100,name:'Elsewhere'});
+  press('[');assert.equal(map.pin.name,'Prince 6 · online player');
+  map.setOnlinePlayers([canal]);
+  map.followedAt-=5000;
+  map.setOnlinePlayers([{...canal,x:900}]);
+  assert.equal(map.pin.name,'Prince 6 · online player');assert.equal(map.pin.x,6000);
+  map.setOnlinePlayers([]);
+  assert.equal(button.hidden,true);assert.equal(button.disabled,true);
+  assert.equal(map.stepPlayer(1),false);
+});

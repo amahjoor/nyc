@@ -28,11 +28,11 @@ const MAX_CRAFTS = 64;
 
 export function createLobby({limit=512, origins=null, accounts=null, accountOrigins=new Set(), clock=()=>performance.now(), staleMs=STALE_MS}={}) {
   if (!Number.isInteger(limit) || limit<1 || limit>4096) throw Error('Capacity must be 1–4096');
-  // Friends close by are told that a shared game has started, so that they can walk over and join it.
-  const players = new Map(), pickup=createPickupSessions(courts,send,(player,sport)=>{
-    for(const other of players.values())if(other!==player && other.modern && other.space==='street' && !other.pickup &&
-      other.ws.readyState===WebSocket.OPEN && Math.hypot(other.x-player.x,other.z-player.z)<=300)send(other.ws,{type:'pickupOpen',name:player.name,sport});
-  });
+  // What the whole lobby is told as it happens: who came and went, who was wasted or busted, who took
+  // which craft, who is riding with whom, a court game starting, a sprint finished.
+  const news = [], leaving = new Map();
+  const tell = (kind,p,detail='') => { if(news.length<64)news.push([kind,p.id,p.name,p.tint,detail]); };
+  const players = new Map(), pickup=createPickupSessions(courts,send,(player,sport)=>tell('court',player,sport));
   const slices=createSliceSessions({send,accounts,players});
   let sliceClock=clock();
   let pickupClock=clock();
@@ -59,9 +59,14 @@ export function createLobby({limit=512, origins=null, accounts=null, accountOrig
   function fly(p,craft) {
     const row=craft?.length===11 ? craft : null;
     if(p.craft && p.craft[0]!==row?.[0])letGo(p);
+    const rode=p.aboard?.[0];
     p.aboard=null;
     if(!row){
-      if(craft && crafts.has(craft[0]))p.aboard=craft;
+      if(craft && crafts.has(craft[0])){
+        p.aboard=craft;
+        const pilot=players.get(crafts.get(craft[0]).pilot);
+        if(craft[0]!==rode && pilot && pilot!==p)tell('with',p,pilot.name);
+      }
       p.craftRefused=null;return;
     }
     if(Math.hypot(row[1]-p.x,row[3]-p.z)>80)return;
@@ -74,6 +79,7 @@ export function createLobby({limit=512, origins=null, accounts=null, accountOrig
       p.craftRefused=row[0];return;
     }
     if(!held && crafts.size>=MAX_CRAFTS)return;
+    if(held?.pilot!==p.id)tell('craft',p,row[0]);
     crafts.set(row[0],{row,pilot:p.id});p.craft=row;p.craftRefused=null;
   }
   const aloft = p => {
@@ -118,6 +124,8 @@ export function createLobby({limit=512, origins=null, accounts=null, accountOrig
   function depart(p) {
     if(players.get(p.id)!==p)return;
     pickup.leave(p,false);slices.leave(p,false);letGo(p);players.delete(p.id);
+    // A dropped connection that comes straight back is not news. Say so only once it has stayed away.
+    if(p.seen)leaving.set(p.name,{id:p.id,name:p.name,tint:p.tint,at:Date.now()});
   }
   function raceUpdate(p) {
     if(p.gate===null)return;
@@ -139,7 +147,7 @@ export function createLobby({limit=512, origins=null, accounts=null, accountOrig
       p.gate=null;
       if(!best || ms<best.ms) best={name:p.name,ms};
       const balance = p.account ? accounts.reward(p.account,SPRINT_REWARD) : undefined;
-      send(p.ws,{type:'finish',ms,balance});
+      send(p.ws,{type:'finish',ms,balance});tell('sprint',p,ms);
     }else send(p.ws,{type:'race',gate:p.gate});
   }
   sockets.on('connection',(ws,account)=>{
@@ -185,7 +193,9 @@ export function createLobby({limit=512, origins=null, accounts=null, accountOrig
         if(p.space!==space || Math.hypot(p.x-x,p.z-z)>SCENE_RADIUS){
           p.host=0;p.scene=null;p.lastScene=0;p.ride=null;p.seat=null;
         }
+        const arriving=!p.seen;
         Object.assign(p,{x,y,z,angle,mode,space,tint,seen:true});
+        if(arriving && !leaving.delete(p.name))tell('joined',p);
         p.lastState=now;
         if(p.pickup && (p.space!=='street' || p.mode!==0))pickup.leave(p);
         raceUpdate(p);
@@ -207,8 +217,14 @@ export function createLobby({limit=512, origins=null, accounts=null, accountOrig
         if(occupied && !p.rejected)send(ws,{type:'occupied',car:ride[0]});
         p.rejected=occupied;
         p.pose=pose;p.ride=occupied?null:ride;p.awake=awake===true;p.heat=bounded(heat,100)?heat:0;
+        const condition=status===1 || status===2?status:0, sat=p.seat?.[0];
+        if(condition && condition!==p.status)tell(condition===1?'wasted':'busted',p);
         // Someone riding in a cab they booked reports the cab and their seat in it.
-        p.status=status===1 || status===2?status:0;p.seat=occupied?null:seat;
+        p.status=condition;p.seat=occupied?null:seat;
+        if(p.seat && p.seat[0]!==sat){
+          const driver=[...players.values()].find(other=>other!==p && other.space===p.space && other.ride?.[0]===p.seat[0]);
+          if(driver)tell('with',p,driver.name);
+        }
         fly(p,ride?null:craft);
       }else if(p.modern && m[0]==='craft' && m[1]==='home' && m.length===3){
         // A craft goes back to its boarding point for everyone, unless another player has the controls.
@@ -257,6 +273,8 @@ export function createLobby({limit=512, origins=null, accounts=null, accountOrig
     // Nearby rows carry the detail. The map also places friends who are across the city or indoors.
     const roster=++ticks%ROSTER_TICKS ? null : JSON.stringify({type:'roster',players:[...players.values()]
       .filter(p=>p.seen).slice(0,MAX_ROSTER).map(p=>[p.id,p.name,Math.round(p.x),Math.round(p.z),p.tint])});
+    for(const [name,gone] of leaving)if(now-gone.at>4000){leaving.delete(name);tell('left',gone);}
+    const told=news.length ? JSON.stringify({type:'news',items:news.splice(0)}) : null;
     let fleet=null;
     if(roster){
       // A craft let go of in the air with nobody left in it goes back to its boarding point.
@@ -318,6 +336,7 @@ export function createLobby({limit=512, origins=null, accounts=null, accountOrig
           p.profiles.set(other.id,other.revision);
         }
         if(roster){p.ws.send(roster);p.ws.send(fleet);}
+        if(told)p.ws.send(told);
         const host=players.get(p.host);
         if(host?.scene && p!==host && p.space===host.space && p.lastScene!==host.sceneAt){
           send(p.ws,{type:'scene',host:host.id,space:p.space,frame:host.scene});p.lastScene=host.sceneAt;

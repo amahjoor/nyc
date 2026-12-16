@@ -23,13 +23,14 @@ Done, with the commit that did it:
 - [x] Ride in a car a friend drives; players on foot are solid to each other; wasted and busted are shown on the name tag (`69a03674`).
 - [x] Every online player marked on the street map, the phone map and the radar (`bef14bd3`).
 - [x] The helicopter, planes, boats, bus, motorcycle, tram and train are shared across the lobby: one player has the controls, everyone sees the craft where it is, anyone standing at it while it is stopped can ride along, and a passenger takes over when the pilot leaves (`2d776616`, `45daf7c2`).
-- [x] Pickup basketball and soccer: the shared game is the first choice at a court, and players within 300 metres are told that one started (`fb6eba24`).
-- [x] D-Ride for everyone. A booked cab used to exist only in the game that ran the street's traffic; in every other player's game it was thrown away a quarter of a second after it was booked and the booking cancelled itself. A cab is now run by the game of the player who booked it, and reported to the others with its driver at the wheel. A cab in passing traffic can be flagged down the same way, and a friend can get into a cab someone else booked.
+- [x] Pickup basketball and soccer: the shared game is the first choice at a court, and the lobby is told that one started (`fb6eba24`).
+- [x] D-Ride for everyone (`a8def818`). A booked cab used to exist only in the game that ran the street's traffic; in every other player's game it was thrown away a quarter of a second after it was booked and the booking cancelled itself. A cab is now run by the game of the player who booked it, and reported to the others with its driver at the wheel. A cab in passing traffic can be flagged down the same way, and a friend can get into a cab someone else booked.
+
+- [x] The feed above the radar. The lobby tells everyone, as it happens, who joined or left, who was wasted or busted, who took which aircraft or boat, who is riding with whom, that a court game started and that a sprint was finished. A nearby player's signal goes there too. Each line is tinted like its player on the map and fades after nine seconds; five show at most. A connection that drops and comes straight back is not reported as leaving and joining.
+- [x] Stepping through the players on the street map: the NEXT PLAYER button, the `[` and `]` keys, or a gamepad's shoulder buttons. The view goes to the player, and the pin with its route and travel button is put on them and follows them as they move.
 
 To do:
 
-- [ ] The feed above the map: joined, left, wasted, busted, who took which aircraft or boat, who is riding with whom, a court game starting, a sprint finished.
-- [ ] Step through the players on the street map, with the view and the route following the chosen player.
 - [ ] Two players in the same shop: check that each sees the other inside and at the till.
 - [ ] Deploy to the friends site.
 

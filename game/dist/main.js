@@ -653,6 +653,11 @@ const input=new Input(canvas, action, interfaceKey, weaponControls, index=>{
     if(gameMap.key.stepTarget(index === 14 ? -1 : 1))audio.interfaceCue('select');
     return true;
   }
+  // The shoulder buttons step through the online players on the map.
+  if (mapOpen && (index === 4 || index === 5) && gameMap.onlinePlayers.length) {
+    if(gameMap.stepPlayer(index === 4 ? -1 : 1))audio.interfaceCue('select');
+    return true;
+  }
   if(interaction?.open){
     if(index===8){interaction.close();return true;}
     const key=({0:'Enter',1:'Escape',12:'ArrowUp',13:'ArrowDown',14:'ArrowLeft',15:'ArrowRight'})[index];
