@@ -779,3 +779,40 @@ test('a cone passes between two grips above the case without losing contact or s
     if(a.height<1.4)assert.ok(up>.031);
   }
 });
+
+test('a seated guest keeps the plate level, slides the palm free and lowers it past the near edge',()=>{
+  for(const [member,scale] of [[13,.97],[27,1.03],[69,1]]){
+    const rig=human.build(designOf(member,human),{skinOnly:true}).rig;
+    const support=seatSupport({seatKind:'chair',seatHeight:.451,weight:1},scale,true);
+    const matrix=new Matrix4().makeScale(scale,scale,scale).setPosition(0,.451,0);
+    for(const side of [-1,1]){
+      const centre=new Vector3(.146*side,.74,.457);
+      const delivery={...centre,duration:1.85,seated:true,heading:-1.5*Math.PI};
+      let wrist,elbow;
+      for(let i=0;i<=160;i++){
+        const t=i/160;
+        const pose=fitPose(motion,rig,motion.sample('seatChair',1+delivery.duration*t),undefined,support,'plate-doughnut');
+        const dish=fitDelivery(rig,pose,{delivery,time:delivery.duration*(1-t)},matrix,.082);
+        if(t===0)assert.ok(dish.point.y>=centre.y+.099);
+        if(t<.4)assert.ok(dish.contact.actual.distanceTo(dish.contact.goal)<.002);
+        assert.ok(dish.point.y>=centre.y-1e-5);
+        if(t>.667){
+          assert.ok(centre.distanceTo(dish.point)<.001);
+          assert.ok(Math.abs(Math.sin(dish.heading)-1)<1e-5);
+        }
+        const chain=limbFit(rig,pose);
+        const at=bone=>chain.frame(rig.index.get(bone+'_l')).p.applyMatrix4(matrix);
+        const hand=at('hand'),arm=at('lowerarm');
+        if(wrist){
+          assert.ok(hand.distanceTo(wrist)<.017);
+          assert.ok(arm.distanceTo(elbow)<.035);
+        }
+        wrist=hand;elbow=arm;
+        for(const finger of ['index_03','thumb_03','pinky_03']){
+          const tip=at(finger);
+          if(tip.y>.668 && tip.y<.75)assert.ok(tip.z<.271);
+        }
+      }
+    }
+  }
+});

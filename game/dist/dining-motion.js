@@ -193,13 +193,55 @@ export function fitDiner(rig,pose,task,matrix,props){
   return {tip,lips,plate,side,...beat};
 }
 
+// A guest starts sitting with the weight of the dish on the same
+// palm that carried it across the room. Keep the underside clear of
+// the near edge until the seated reach slides the fingers out.
+export function supportPlate(rig,pose,matrix,top,weight){
+  const chain=limbFit(rig,pose),hand=rig.index.get('hand_l');
+  const scale=new Vector3().setFromMatrixScale(matrix).x;
+  const {p,q}=chain.frame(hand),offset=gripOffsetFor(rig,'tray');
+  const centre=p.add(new Vector3(...qrot(q,offset)));
+  const minimum=(top-matrix.elements[13]+.103)/scale;
+  const up=Math.max(0,minimum-centre.y);
+  if(weight>0 && up>0){
+    const elbow=chain.frame(rig.index.get('lowerarm_l')).p;
+    const pole=elbow.sub(chain.frame(rig.index.get('upperarm_l')).p);
+    centre.y+=up*ease(weight/.37);
+    reachHand(rig,pose,chain,'l','platter',q,centre,{offset,pole});
+  }
+}
+
+// Solve the wrist along an arc clear of the table edge. A direct
+// blend between the palm-up hold and the lap can flip the forearm.
+function releasePlate(rig,pose,chain,progress){
+  const u=ease(progress);
+  const shoulder=rig.index.get('upperarm_l'),elbow=rig.index.get('lowerarm_l'),hand=rig.index.get('hand_l');
+  const start=chain.frame(hand);
+  const out=new Vector3(.467,-1.1,-.54);
+  restOnLap(rig,pose,'r',1,chain);
+  if(u===1)return;
+  const end=chain.frame(hand);
+  const point=start.p.clone().lerp(end.p,u);
+  const arc=Math.sin(Math.PI*u);
+  point.x+=.049*arc;
+  point.y=start.p.y+(end.p.y-start.p.y)*ease((progress-.173)/.702);
+  point.z-=.086*arc;
+  const near=new Vector3(.39,-.83,-.71);
+  chain.solve(shoulder,elbow,hand,point,qslerp(start.q,end.q,u),out.lerp(near,u));
+  chain.pronate(elbow,hand,.753-.053*u);
+  pose.q[hand]=qslerp(pose.q[hand],rig.bones[hand].q,.64*arc);
+}
+
 // As a plate touches down, draw the fingers out along the near lip.
 // The last fraction glides along the table when a diner is seated on
 // the far side. It ends exactly at the room renderer’s plate anchor.
 export function fitDelivery(rig,pose,task,matrix,radius=.112){
   const {delivery}=task;
+  if(delivery.seated)supportPlate(rig,pose,matrix,delivery.y,1);
   const left=Math.max(0,Math.min(1,task.time/delivery.duration));
-  const p=delivery.collect?left:1-left;
+  const progress=delivery.collect?left:1-left;
+  const retreat=delivery.seated?(progress-.667)/.333:0;
+  const p=delivery.seated?Math.min(1,progress/.667):progress;
   const set=ease(p/.851),lower=ease((p-.163)/(plateContact-.163)),withdraw=ease((p-.752)/.248);
   const chain=limbFit(rig,pose),hand=rig.index.get('hand_l');
   const scale=new Vector3().setFromMatrixScale(matrix).x;
@@ -209,12 +251,13 @@ export function fitDelivery(rig,pose,task,matrix,radius=.112){
   const angle=Math.atan2(matrix.elements[8],matrix.elements[10]);
   const delta=delivery.heading-angle;
   // Boards and platters are symmetric, so turn at most a quarter circle.
-  const heading=angle+Math.atan2(Math.sin(2*delta),Math.cos(2*delta))*.5*set;
+  const heading=angle+(delivery.seated?Math.atan2(Math.sin(delta),Math.cos(delta)):
+    Math.atan2(Math.sin(2*delta),Math.cos(2*delta))*.5)*set;
   const centre=start.clone().lerp(goal,set);
   centre.y=start.y+(goal.y-start.y)*lower+.029*Math.sin(Math.PI*lower);
-  const bend=(.27+.237*ease((goal.z-.49)/.38))*set*(1-.705*withdraw);
+  const bend=(.27+.237*ease((goal.z-.49)/.38))*set*(1-.705*withdraw)*(1-ease(retreat));
   turn(rig,pose,chain,'spine_01',X,bend);
-  turn(rig,pose,chain,'neck_01',X,.164*set-.081*withdraw);
+  turn(rig,pose,chain,'neck_01',X,(.164*set-.081*withdraw)*(1-ease(retreat)));
   // Keep the palm level until the last fingers reach the rim. Tipping
   // the wrist earlier drives the heel of the hand through the porcelain.
   const depth=offset[1]*1.38;
@@ -230,7 +273,7 @@ export function fitDelivery(rig,pose,task,matrix,radius=.112){
   // Taller servers flex at the knees as they come level with a low
   // tabletop. Keep both soles planted where the walking clip left them.
   const dipBody=Math.min(.153,Math.max(0,rig.height*.436-goal.y))*ease((p-.372)/.284)*(1-.75*withdraw);
-  if(dipBody>0){
+  if(!delivery.seated && dipBody>0){
     const root=chain.frame(rig.bones[rig.index.get('pelvis')].parent);
     const shift=qrot(qinv(root.q),[0,-dipBody,0]);
     for(let k=0;k<3;k++)pose.pelvis[k]+=shift[k];
@@ -243,9 +286,11 @@ export function fitDelivery(rig,pose,task,matrix,radius=.112){
   }
   const pole=chain.frame(rig.index.get('lowerarm_l')).p.sub(chain.frame(rig.index.get('upperarm_l')).p);
   pole.normalize().lerp(new Vector3(.467,-1.1,-.54),ease(p/.237));
-  const contact=reachHand(rig,pose,chain,'l','platter',q,guide,{offset,pole});
+  const contact=reachHand(rig,pose,chain,'l','platter',q,guide,{offset,pole,
+    bendLimit:delivery.seated?2-1.04*ease((p-.423)/.436):0});
   // Any overreach is taken up before the plate slides to its table mark.
   centre.addScaledVector(contact.actual.clone().sub(guide),1-lower);
+  if(retreat>0)releasePlate(rig,pose,chain,retreat);
   return {point:centre.applyMatrix4(matrix),heading,contact};
 }
 
