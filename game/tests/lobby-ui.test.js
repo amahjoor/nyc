@@ -47,3 +47,13 @@ test('a nearby player keeps their row through movement, signals and mode changes
   assert.equal(count.textContent,'0');
   assert.ok(list.children[0].textContent.includes(RENDEZVOUS.name));
 });
+
+test('copies only the shareable entry point of the hosted game',async()=>{
+  const {webInvite}=await import('../dist/lobby-invite.js');
+  assert.equal(webInvite('https://example.org/?view=soho#lobby'),'https://example.org/');
+  assert.equal(webInvite('https://example.org/game/index.html?debug=1'),'https://example.org/game/');
+  for(const url of ['file:///game/index.html','concrete://game/','http://localhost:5173/',
+    'https://127.0.0.1:3000/','https://[::1]/','https://visitor@example.org/']){
+    assert.equal(webInvite(url),null);
+  }
+});

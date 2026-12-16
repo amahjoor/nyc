@@ -875,7 +875,9 @@
   <form method="dialog"><button class="close-dialog" aria-label="Close lobby">×</button></form>
   <header class="lobby-header">
     <h2 id="lobby-title">Online lobby</h2>
+    <button id="lobby-copy" type="button" aria-live="polite" hidden>Copy game link</button>
     <p id="lobby-status" role="status">Offline</p>
+    <input id="lobby-link" aria-label="Game link to copy" readonly hidden>
   </header>
   <button id="lobby-join">Join public lobby</button>
   <div id="lobby-actions" hidden>

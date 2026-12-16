@@ -1,4 +1,5 @@
 import * as THREE from './vendor/three.module.min.js';
+import {inviteFriends} from './lobby-invite.js';
 import {lobbyRoster} from './lobby-roster.js';
 import { pieModel } from './slice-rush.js';
 import { pizzaModels } from './slice-props.js';
@@ -81,6 +82,7 @@ const validPeer = row => Array.isArray(row) && row.length===9 && Number.isSafeIn
 export function createLobbyUI({scene,layers,sample,travel,route,showOnMap,announce,getShop,city,sampleMotion,account,offline,onPickup,pickupShirt,onSlice,onJoined}){
   const el=id=>document.getElementById('lobby-'+id);
   const peers=new Map(),dialog=el('dialog');
+  inviteFriends(dialog,el('copy'),el('link'));
   const startSprint=el('race').textContent;
   const roster=lobbyRoster(el('near'),el('count'));
   let signalTimer=null;
