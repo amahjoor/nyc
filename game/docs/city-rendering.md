@@ -83,13 +83,19 @@ Near **MacDougal Street and Bleecker Street**, look for **FIGO IL GELATO ITALIAN
 | --- | --- |
 | ![A separate pastry counter occupying the side of the block](city-view/old-gelato.jpg) | ![A side window looking the length of the gelato counter](city-view/gelato.jpg) |
 
+Inside, watch for someone stepping out of the queue to meet the server at the pickup spot. [Espresso and a text](city-view/espresso-and-a-text.mp4) follows a customer from there to the window. Watch the cup on the saucer while the guest uses both hands to text, then see which hand picks it back up.
+
+[Watch the cone change hands](city-view/waffle-cone.mp4). The server holds the wide end of the waffle and leaves the paper sleeve free for the customer. Look along the counter for a rack of cones and a jar of tiny tasting spoons. Smaller shops only put out what fits between the equipment and the pickup spots.
+
+These two recordings use uninterrupted gameplay and game audio. We hid the HUD and moved the camera to follow the customer or look across the counter. Who comes in, what they order and whether they check a phone can change from visit to visit.
+
 [Watch Coffee to Go](city-view/coffee-to-go.mp4). A passerby sits down with a paper cup. Follow the left hand from the first sip to the table, then watch the guest check a message, take another sip and carry the drink away. Other visitors may scroll, watch the street or simply take a breather.
 
 [Say hello to Jamie](city-view/hello-jamie.mp4). Step beside a guest on a short break, face them and press **G**. Give them a moment to finish a swipe. They'll turn to listen, then go back to the phone when you leave.
 
 ![Wicker chairs, the marble tabletop and flowers in the planter next to the side window](city-view/petunias.jpg)
 
-Both clips use continuous real-time gameplay and game audio. The first uses a tracking camera and a pedestrian selected for the coffee and texting variation. The second starts the player next to a seated guest and uses first person with the HUD on. The two window views and the planter close-up use a detail camera.
+Both sidewalk clips use continuous real-time gameplay and game audio. *Coffee to Go* uses a tracking camera and a pedestrian selected for the coffee and texting variation. *Say hello to Jamie* starts the player next to a seated guest in first person with the HUD on. The two window views and the planter close-up use a detail camera.
 
 ## Stop at the library
 
