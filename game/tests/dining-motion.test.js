@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {designOf} from '../dist/human-cast.js';
 import {frozenGrip} from '../dist/frozen-servings.js';
+import {packedDrink} from '../dist/drink-profile.js';
 import {drinkStyles} from '../dist/food-catalog.js';
 import {coffeeVessel,drinkRhythm,fitDrink,fitGlassDelivery,fitTableSip,tableSip,lipPosition} from '../dist/drink-motion.js';
 import {diningPlace,platePosition} from '../dist/dining-place.js';
@@ -206,10 +207,11 @@ test('cutlery stays in the pinch through a lift and returns to the same handle o
   }
 });
 
-test('every menu drink meets the lips at its rim or straw, in either hand',()=>{
+test('every menu drink meets the lips at the rim, lid or straw, in either hand',()=>{
+  const styles=[...drinkStyles,...drinkStyles.filter(id=>packedDrink(id)).map(id=>'togo-'+id)];
   for(const height of [1.5,1.78,1.96]){
     const rig=human.build({height},{detail:'far'}).rig;
-    for(const clip of ['seatChair','seatStool','idle'])for(const id of drinkStyles)for(const side of [1,-1]){
+    for(const clip of ['seatChair','seatStool','idle'])for(const id of styles)for(const side of [1,-1]){
       const key='drink-'+id,vessel=coffeeVessel(key),seat=sheetSeats[clip];
       assert.ok(vessel,id);
       const pose=fitPose(motion,rig,motion.sample(clip,.3),undefined,seat,seat?null:key);
@@ -217,6 +219,7 @@ test('every menu drink meets the lips at its rim or straw, in either hand',()=>{
       const {position,rotation}=fitDrink(rig,pose,vessel,{time:1.2,table,lift:1,tilt:1,seated:Boolean(seat)});
       const local=lipPosition(rig,limbFit(rig,pose)).sub(position).applyQuaternion(rotation.invert());
       const gap=vessel.straw?local.distanceTo(new Vector3(...vessel.straw)):
+        id.startsWith('togo-')?Math.hypot(local.x,local.z+vessel.radius,local.y-vessel.height):
         Math.hypot(Math.hypot(local.x,local.z)-vessel.radius,local.y-vessel.height);
       assert.ok(gap<.005,id);
     }

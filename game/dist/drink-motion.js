@@ -1,4 +1,4 @@
-import {strawAxis,tumblerProfile,milkStraw} from './drink-profile.js';
+import {strawAxis,tumblerProfile,milkStraw,packedDrink,paperRadius,paperSleeve,paperGrip} from './drink-profile.js';
 import {glassContact,sipElapsed,cupDown} from './service-timing.js';
 import {Quaternion,Vector3} from './vendor/three.module.min.js';
 import {qaxis,qmul,qinv,qrot,qslerp} from './body.js';
@@ -54,6 +54,15 @@ const vessels={'drink-red-wine':wine,'drink-white-wine':wine,'drink-beer':pint,'
   'drink-espresso':{...china,height:.053,radius:.031,body:.027},
   'drink-hk-milk-tea':{...china,height:.064,radius:.05,reach:.006},
   'drink-iced-coffee':icedTumbler,'drink-thai-tea':icedTumbler,'drink-boba':tumbler,'drink-smoothie':tumbler};
+// Model coordinates are in centimetres. Carry a packaged drink by its
+// sleeve and aim at its actual opening, even on a short espresso cup.
+for(const base of Object.keys(vessels)){
+  if(!base.startsWith('drink-'))continue;
+  const id=base.slice(6),pack=packedDrink(id);
+  if(pack)vessels['drink-togo-'+id]=pack.paper?
+    {height:pack.h*.01,radius:pack.slot*.01,body:(paperRadius(pack,pack.h*paperGrip)+paperSleeve)*.01,grip:paperGrip}:
+    withStraw({...tumbler,iced:!!pack.iced},pack.lean);
+}
 export function coffeeVessel(item){
   if(!item)return null;
   return vessels[item.split('@')[0]]||null;

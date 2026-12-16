@@ -127,7 +127,7 @@ export function carriedItems(capacity,foodOnly=false,centreDrinks=false,ready=nu
   }
   // Each held product uses exactly the same shape and print as its shelf facing.
   const printed=packageMaterial(),bottle=packageMaterial(false,'grocery-water'),handMatrix=new THREE.Matrix4();
-  let pantry;
+  let pantry,printedCups;
   const crockery=lightServing(servingMaterial());
   let press,steam;
   function ensure(key){
@@ -178,7 +178,8 @@ export function carriedItems(capacity,foodOnly=false,centreDrinks=false,ready=nu
       geometry=geometry.clone();rests.add(geometry);
       geometry.setDrawRange(0,geometry.userData.resting||0);
     }
-    const material=item?.marketTile!=null?(pantry??=packageMaterial(false,item.id)):item?(item.shape==='bottle'?bottle:printed):crockery;
+    const material=base.startsWith('drink-togo-')?(printedCups??=lightServing(servingMaterial(true))):
+      item?.marketTile!=null?(pantry??=packageMaterial(false,item.id)):item?(item.shape==='bottle'?bottle:printed):crockery;
     const mesh=new THREE.InstancedMesh(geometry,material,capacity);
     // Offset the mesh in the hand, leaving its local surface coordinates
     // (foam, ice, droplets) identical to the shared serving on the table.
@@ -235,7 +236,21 @@ export function carriedItems(capacity,foodOnly=false,centreDrinks=false,ready=nu
         uploadInstances(mesh.instanceMatrix,mesh.count);
       }
     },
-    dispose() { steam?.dispose();press?.dispose();for(const geometry of rests)geometry.dispose();rests.clear();for (const mesh of Object.values(batches).flat()) {mesh.dispose(); if(mesh.material!==pantry && mesh.material!==printed && mesh.material!==bottle && mesh.material!==crockery){mesh.geometry.dispose();if(mesh.name.startsWith('sample-'))mesh.material.map?.dispose();mesh.material.dispose();}} pantry?.dispose();printed.dispose();bottle.dispose();crockery.dispose();group.removeFromParent(); },
+    dispose() {
+      steam?.dispose();press?.dispose();
+      for(const geometry of rests)geometry.dispose();
+      rests.clear();
+      const shared=new Set([pantry,printed,bottle,crockery,printedCups]);
+      for(const mesh of Object.values(batches).flat()){
+        mesh.dispose();
+        if(shared.has(mesh.material))continue;
+        mesh.geometry.dispose();
+        if(mesh.name.startsWith('sample-'))mesh.material.map?.dispose();
+        mesh.material.dispose();
+      }
+      for(const material of shared)material?.dispose();
+      group.removeFromParent();
+    },
   };
 }
 
@@ -265,8 +280,8 @@ export function createContainerTosses(scene,roomLayer,groundAt,blocked,impact){
       return;
     }
     const geometry=product?packageGeometry(base,false,0):servingGeometry(key);
-    const surface=product?(product.marketTile!=null?'market':product.shape==='bottle'?'bottle':'printed'):'serving';
-    if(!materials.has(surface))materials.set(surface,product?packageMaterial(false,surface==='bottle'?'grocery-water':base):servingMaterial());
+    const surface=base.startsWith('drink-togo-')?'sleeve':product?(product.marketTile!=null?'market':product.shape==='bottle'?'bottle':'printed'):'serving';
+    if(!materials.has(surface))materials.set(surface,product?packageMaterial(false,surface==='bottle'?'grocery-water':base):servingMaterial(surface==='sleeve'));
     const mesh=new THREE.Mesh(geometry,materials.get(surface));
     mesh.name='Thrown container';mesh.userData.item=key;
     mesh.position.copy(origin);mesh.rotation.y=angle;mesh.layers.set(room?roomLayer:0);

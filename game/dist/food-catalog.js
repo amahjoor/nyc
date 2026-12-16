@@ -1,3 +1,4 @@
+import {packedDrink} from './drink-profile.js';
 // Which model each thing on a menu is served as. Model names are stable: orders,
 // hands, tables and saved meals all refer to them.
 const plates={
@@ -73,6 +74,8 @@ export const portionBase=key=>key?.split('@')[0];
 // Service travels with the item. Sitting down later must not replate a packed meal.
 export const takeawayServing=item=>{
   const base=servingFor(item);
+  const id=base==='cup'?'coffee':base?.startsWith('drink-')?base.slice(6):'';
+  if(packedDrink(id))return 'drink-togo-'+id;
   return base?.startsWith('plate-')?base.replace('plate-','plate-togo-'):base;
 };
 const pastries=new Set([

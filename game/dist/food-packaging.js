@@ -7,7 +7,7 @@ import { groceries } from './grocery-stock.js';
 const cola=groceries['grocery-cola'].tile,chips=groceries['grocery-chips'].tile;
 const aluminum=0xc5cbd0;
 
-function stamp(outline,holes=[]){
+export function stamp(outline,holes=[],sides=40){
   const shape=new T.Shape();
   shape.absellipse(...outline,0,TAU,false);
   for(const ellipse of holes){
@@ -15,7 +15,7 @@ function stamp(outline,holes=[]){
     hole.absellipse(...ellipse,0,TAU,true);
     shape.holes.push(hole);
   }
-  return new T.ShapeGeometry(shape,20).rotateX(-Math.PI/2);
+  return new T.ShapeGeometry(shape,sides/2).rotateX(-Math.PI/2);
 }
 
 export function sodaCan(k,tile=cola){

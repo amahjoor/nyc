@@ -1,4 +1,5 @@
 import {shared,createNoiseTexture} from './gfx-common.js';
+import {cupLabels} from './cup-art.js';
 import {coldFinish} from './cold-surface.js';
 import {foodRelief} from './food-relief.js';
 // One material for every serving. Colour is carried by the vertices, and so is
@@ -23,8 +24,8 @@ export function ingredientMap(){
 }
 // A gallery still is captured once, so its printed surfaces must finish loading first.
 export function readyIngredientMap(){ingredientMap();return ready || Promise.resolve(null);}
-export function servingMaterial(){
-  const material=new T.MeshStandardMaterial({map:ingredientMap(),vertexColors:true,roughness:.7,side:T.DoubleSide,transparent:true,forceSinglePass:true});
+export function servingMaterial(takeawayCup=false){
+  const material=new T.MeshStandardMaterial({map:takeawayCup?cupLabels():ingredientMap(),vertexColors:true,roughness:.7,side:T.DoubleSide,transparent:true,forceSinglePass:true});
   material.onBeforeCompile=shader=>{
     shared.uNycNoise.value ||= createNoiseTexture();
     shader.uniforms.crumbNoise=shared.uNycNoise;

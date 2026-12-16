@@ -7,7 +7,7 @@ import {StreetObjects} from '../dist/street-objects.js';
 import { pedestrianRadius } from '../dist/pedestrian-motion.js';
 import { KIND,facilityIndex,unpackPlace } from '../dist/places.js';
 import { fittingStock, fittedLook, purchaseStock } from '../dist/shop-stock.js';
-import { servingFor,portionBase } from '../dist/food-catalog.js';
+import { servingFor,portionBase,takeawayServing } from '../dist/food-catalog.js';
 import { plateStyle } from '../dist/menu.js';
 
 const fixture=(kind,width,name=kind)=>planRoom({place:{id:name,kind,name,x:0,z:0},x:0,z:0,width,tx:1,tz:0,nx:0,nz:1},(x,z)=>z<0 && z>-(width===4?6:12));
@@ -186,7 +186,7 @@ test('café makes paid orders for dine-in and takeaway guests on a shared counte
     assert.ok(phases.some(p=>p.has('queuing')));
     assert.ok(phases.every(p=>[...p].some(text=>text.startsWith('Barista · '))));
     assert.ok(phases[0].has('drinking') && !phases[1].has('drinking'));
-    assert.equal(actors[1].carry,servingFor('Iced coffee'));assert.equal(actors[0].carry,null);
+    assert.equal(actors[1].carry,'drink-togo-iced-coffee');assert.equal(actors[0].carry,null);
   }
 });
 test('tea and juice kiosks prepare and hand over their house drinks even when the pickup queue fills',()=>{
@@ -197,7 +197,7 @@ test('tea and juice kiosks prepare and hand over their house drinks even when th
   ])for(const width of [4,7]){
     const {preparations,actors,sales}=visits(kind,width,name);
     assert.equal(sales.length,3);
-    assert.equal(actors[1].carry,servingFor(item));
+    assert.equal(actors[1].carry,takeawayServing(item));
     assert.ok(preparations.has(action),name+' '+[...preparations].join(', '));
   }
 });

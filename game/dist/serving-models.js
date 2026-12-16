@@ -37,7 +37,7 @@ export function makeServing(key){
   const base=portionBase(key),level=portionLevel(key),dish=dishOf(base);
   const takeaway=base.startsWith('plate-togo-');
   // A cup leaving its saucer keeps the very same ice and cocoa.
-  const seed=dish?'plate-'+dish:base.replace(/^drink-hand-/,'drink-');
+  const seed=dish?'plate-'+dish:base.replace(/^drink-(hand|togo)-/,'drink-');
   const bench=kitchen(seed,level>0?2:0,level/2);
   if(dish){
     if(!dishes[dish])throw Error('Missing dish geometry: '+dish);
@@ -47,6 +47,7 @@ export function makeServing(key){
     if(base.startsWith('plate-hand-'))bench.parts=bench.parts.filter(part=>!part.ware);
   }else {
     bench.inHand=base.startsWith('drink-hand-');
+    bench.takeaway=base.startsWith('drink-togo-');
     drink(bench,drinkOf(base));
   }
   const model=bake(bench,{progressive:Boolean(dish)});

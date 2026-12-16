@@ -1,5 +1,6 @@
 import {ice,drinkingStraw as straw} from './iced-drinks.js';
-import {strawAxis,tumblerProfile,glassFloor,glassWall,milkStraw} from './drink-profile.js';
+import {takeawayHot,takeawayLid} from './takeaway-cups.js';
+import {packedDrink,strawAxis,tumblerProfile,glassFloor,glassWall,milkStraw} from './drink-profile.js';
 // Drinks: the vessel, what is in it and how much is left.
 import { blob,lathe,puck,tube,sheet,brick,circle,TAU,fbm,sn,smooth,mottle,toward,spots,volumeHeight } from './food-kit.js';
 import { sodaCan } from './food-packaging.js';
@@ -227,13 +228,26 @@ export function can(k,x=0,z=0){
   k.at(x,z,.14,()=>sodaCan(k));
 }
 
-function overMilk(k,color,paint,strawColor){
+function overMilk(k,id,color,paint,strawColor){
   const v=glassOf(k,SHAPES.tumbler,{chilled:true});
   const y=pour(k,v,1,color,{relief:milkSwirl,paint});
   ice(k,v,y,4,strawAxis(v,milkStraw.lean));
   straw(k,v,{...milkStraw,color:strawColor});
+  if(k.takeaway)takeawayLid(k,id,v,milkStraw);
 }
 const coffee=0x3a2114,cola=0x3a1c12,beer=0xd79a2e;
+const toGoColours={
+  'iced-tea':0xa8561e,soda:cola,lemonade:0xf0e08a,jamaica:0x9a1f3a,sorrel:0x8a1a2e,horchata:0xeadfc4,
+  'morir-sonando':0xf6b86a,smoothie:0xd96a8a,'protein-shake':0xd9c4a0,lassi:0xf3b03a,shake:0xf0d9b8,
+  'orange-juice':0xf29a1f,'green-juice':0x6e9a3a,'carrot-juice':0xe86a1a,'egg-cream':0x8a5a3a
+};
+function packedCold(k,id,pack){
+  const v=glassOf(k,SHAPES.tumbler,{chilled:true});
+  const y=pour(k,v,1,toGoColours[id],{gloss:.67,paint:mottle(.052,1.5)});
+  if(pack.iced)ice(k,v,y,id==='soda'||id==='lemonade'||id==='jamaica'?4:3,strawAxis(v,pack.lean));
+  straw(k,v,pack);
+  takeawayLid(k,id,v,pack);
+}
 const recipes={
   coffee:k=>pour(k,paperCup(k,{band:'key'}),1,coffee),
   espresso:k=>{const v=demitasse(k);const y=pour(k,v,1,0x2e170c);coffeeHead(k,v,y,false);},
@@ -250,13 +264,13 @@ const recipes={
   chai:k=>{const v=glassOf(k,[[2.6,0],[2.7,.2],[3.3,8.4]]);const y=pour(k,v,1,0xc69462);if(k.level)foam(k,v,y,0xe9d2ae,.15);},
   'green-tea':k=>pour(k,yunomi(k),1,0xa9b24e,{gloss:.9}),
   'barley-tea':k=>pour(k,yunomi(k,{color:0x7a5a3a}),1,0xa86a2a,{gloss:.9}),
-  'iced-coffee':k=>overMilk(k,0x6e4028,toward(0xc9a27a,(P,N,L)=>
+  'iced-coffee':k=>overMilk(k,'iced-coffee',0x6e4028,toward(0xc9a27a,(P,N,L)=>
     .5*smooth(2,9,L.y)*(.5+.5*sn(L.x*.5,L.y*.3,L.z*.5))),0x2f8a4a),
   soda:k=>{const v=glassOf(k,SHAPES.tumbler,{chilled:true});const y=pour(k,v,1,cola);ice(k,v,y);straw(k,v,{color:0xf1ece4,stripe:0xc9382c});},
   'soda-can':k=>can(k),
   lemonade:k=>{const v=glassOf(k,SHAPES.tumbler,{chilled:true});const y=pour(k,v,1,0xf0e08a);ice(k,v,y);if(k.level===2)wheel(k,v,0xe9c63a,0xf6eaa0);straw(k,v);},
   'iced-tea':k=>{const v=glassOf(k,SHAPES.highball,{chilled:true});const y=pour(k,v,1,0xa8561e);ice(k,v,y,3);if(k.level===2)wheel(k,v,0xe9c63a,0xf6eaa0);straw(k,v);},
-  'thai-tea':k=>overMilk(k,0xe08a3a,toward(0xf3d9b0,(P,N,L)=>.8*smooth(8,12,L.y))),
+  'thai-tea':k=>overMilk(k,'thai-tea',0xe08a3a,toward(0xf3d9b0,(P,N,L)=>.8*smooth(8,12,L.y))),
   horchata:k=>{const v=glassOf(k,SHAPES.tumbler,{chilled:true});const y=pour(k,v,1,0xeadfc4);const stick=[[-1,y-2,.6],[1.6,v.top+3,.2]];ice(k,v,y,3,stick);if(k.level===2){k.sprinkle('fleck',18,{r:3,color:[0x8a5a2e],size:.3,onFood:y-.5,flat:true});k.ware(tube(stick,.28,{sides:6,curve:false}),{color:0x8a5a2e,gloss:.2});}},
   'morir-sonando':k=>{const v=glassOf(k,SHAPES.tumbler,{chilled:true});const y=pour(k,v,1,0xf6b86a);ice(k,v,y,3);straw(k,v);},
   jamaica:k=>{const v=glassOf(k,SHAPES.tumbler,{chilled:true});const y=pour(k,v,1,0x9a1f3a);ice(k,v,y);straw(k,v);},
@@ -331,5 +345,9 @@ export const drinkIds=Object.freeze(Object.keys(recipes).filter(id=>id!=='cup'&&
 /** Build a drink on the bench: an id from `drinkIds`, or the house `cup` or `mug` of coffee. */
 export function drink(k,id){
   const make=recipes[id];if(!make)throw Error('Missing drink: '+id);
-  k.cut=false;make(k);
+  k.cut=false;
+  const pack=k.takeaway && packedDrink(id);
+  if(pack?.paper)return takeawayHot(k,id,pack);
+  if(pack && !pack.milk)return packedCold(k,id,pack);
+  make(k);
 }

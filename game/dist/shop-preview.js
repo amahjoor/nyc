@@ -137,7 +137,7 @@ export function createShopPreview(canvas) {
       if(item.model==='serving'){
         const id=portionBase(item.carry);
         subject=id.startsWith('grocery-')?new THREE.Mesh(packageGeometry(id,false,portionLevel(item.carry)),packageMaterial(false,id)):
-          new THREE.Mesh(servingGeometry(item.carry),servingMaterial());
+          new THREE.Mesh(servingGeometry(item.carry),servingMaterial(id.startsWith('drink-togo-')));
       }else subject=showroomModel(item);
       const box=new THREE.Box3().setFromObject(subject), size=box.getSize(new THREE.Vector3());
       box.getCenter(target);
