@@ -54,7 +54,10 @@ export function seatedCheck(actor,look,time){
   let age,left,hash,duration,cycle=0,chance=73;
   if(visit){
     const pause=visit.phoneBreak;
-    if(!pause || visit.bailed || visit.interrupted || visit.task?.sip || visit.task?.meal)return;
+    // If the player spoke during the bite, wait for the answer before
+    // taking the phone out, even when several service steps precede a draw.
+    if(!pause || visit.bailed || visit.interrupted || actor.cafeQuestion?.waitingForBreak ||
+      visit.task?.sip || visit.task?.meal)return;
     hash=pause.hash;
     duration=pause.duration;
     age=visit.view.lastServiceTime-pause.start;
@@ -127,6 +130,6 @@ export function seatedCheck(actor,look,time){
   const typing=mode==='read'?0:ease(Math.min((age-.74)/.45,(left-.44)/.41));
   const rose=key%7<3;
   const thread=(rose?2:0)+chat(hash);
-  const greeted=actor.patioStop ? !!actor.patioStop.answered : mark?.answered===cycle;
+  const greeted=visit ? !!visit.recess?.answered : actor.patioStop ? !!actor.patioStop.answered : mark?.answered===cycle;
   return {seated:true,atTable:!!mark || !!actor.patioStop || !!visit?.pastry,greeted,seed,time:age,lift,typing,pocket,mode,rose,thread,reread,rhythm:hash/4294967296,left};
 }

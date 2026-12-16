@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {planRoom} from '../dist/interiors.js';
 import {roomPoint,ShopDoor} from '../dist/room.js';
 import {populateShop,inviteCustomer} from '../dist/shop-life.js';
+import {createCafeQuestions} from '../dist/cafe-questions.js';
 import {seatedCheck} from '../dist/seated-phone.js';
 import {plateUp,clearPlate,passOf} from '../dist/kitchen-line.js';
 import {pedestrianRadius} from '../dist/pedestrian-motion.js';
@@ -287,5 +288,117 @@ test('an interrupted snack releases the table, the food in hand and any phone br
     assert.equal(view.occupied.size,regulars);
     assert.ok(passOf(view).slots.every(Number.isInteger));
     assert.equal(view.claims.size+view.visitors.size+view.queue.length,0);
+  }
+});
+
+test('G pauses one visiting guest between sips or bites and resumes the same order and screen',()=>{
+  for(const [number,member,title,phone] of [[0,23,'coffee',true],[1,23,'roll with butter',true],[3,24,'black-and-white cookie',false]]){
+    const view=shop('bakery','Maison Pâtisserie',7.5,10,-.42);
+    view.visitNumber=number;
+    const {guests:[guest],tick,sales,regulars,step}=customers(view,1,.05,()=>({member,height:1.74,pace:1.5}));
+    const cafe=createCafeQuestions(),player={mode:'walk'},captions=[],lines=[];
+    const sim={room:{...view.plan,a:0,b:3},doorway:view,player,shopping:{},_say:s=>captions.push(s)};
+    const work={speak:(...args)=>lines.push(args)};
+    const figures={tableMate:a=>a!==guest};
+    let asked=false,held=0,first,continued=false,finished=false;
+    for(let i=0;i<120/step;i++){
+      const time=figures.seatedTime=20+i*step;
+      tick(time);
+      const v=guest.visit,task=v?.task;
+      if(guest.sitting){
+        const {x,z,heading}=guest;
+        Object.assign(player,{x:x+Math.sin(heading),z:z+Math.cos(heading),angle:heading+Math.PI});
+        const prompt=cafe.prompt(sim,figures);
+        if(!task?.recess && !task?.nextBreak)assert.equal(prompt,undefined);
+        if(!asked && task?.recess && time-task.recess.start>1.2){
+          assert.equal(prompt,'G · Ask about the '+title);
+          assert.ok(cafe.ask(sim,figures));
+          asked=true;
+        }
+      }
+      cafe.advance(sim,figures,work);
+      if(!asked)continue;
+      const check=seatedCheck(guest,guest.look,time);
+      if(task?.recess?.heldAt!=null){
+        assert.equal(Boolean(check),phone);
+        assert.equal(guest.cafeQuestion.reading,phone);
+        assert.equal(view.claims.get(v.table),v);
+        assert.ok(!v.employee && !v.bailed);
+        const now=[task.time,check?.time,check?.mode,guest.carry];
+        if(!first)first=now;
+        assert.deepEqual(now,first);
+        held+=step;
+      }else if(held && task?.recess){
+        if(phone && check?.time>first[1]+.2 || !phone && task.time<first[0]-.2)continued=true;
+      }
+      if(continued && (task?.sip || task?.meal))finished=true;
+      if(!v && !view.cleanups.length)break;
+    }
+    assert.ok(asked && held>2 && continued && finished,title);
+    assert.equal(lines.length,1);
+    assert.equal(lines[0][0],guest);
+    assert.equal(captions[0],'“How’s the '+title+'?”');
+    assert.equal(captions[1],'“'+lines[0][1]+'”');
+    assert.ok(!guest.cafeQuestion && !guest.talkingTo && !guest.visit);
+    assert.equal(sales.length,1);
+    assert.equal(view.claims.size+view.cleanups.length,0);
+    assert.equal(view.occupied.size,regulars);
+  }
+});
+
+test('a question during the first sip or bite waits for free hands and cancels when the player leaves',()=>{
+  for(const number of [0,3])for(const leave of ['before','during','stay']){
+    const view=shop('bakery','Maison Pâtisserie',7.5,10,-.42);
+    view.visitNumber=number;
+    const {guests:[guest],tick,sales,step}=customers(view,1,.04);
+    const player={mode:'walk'},sim={room:{...view.plan,a:0,b:3},player,doorway:view,shopping:{},
+      _say(line,duration){this.notice=line;this.noticeTime=duration;}};
+    const cafe=createCafeQuestions(),figures={tableMate:a=>a!==guest},lines=[];
+    const work={speak:(...args)=>lines.push(args)};
+    let asked,answered,resumed,departed;
+    for(let i=0;i<120/step;i++){
+      const time=figures.seatedTime=20+i*step;
+      tick(time);
+      const v=guest.visit,task=v?.task;
+      if(!asked && task?.nextBreak){
+        const {x,z,heading}=guest;
+        Object.assign(player,{x:x+Math.sin(heading),z:z+Math.cos(heading),angle:heading+Math.PI});
+        assert.equal(cafe.prompt(sim,figures),'G · Ask about the '+(number?'black-and-white cookie':'coffee'));
+        assert.ok(cafe.ask(sim,figures));
+        asked=task.nextBreak;
+      }
+      if(asked && !departed && (leave==='before' || leave==='during' && lines.length)){
+        player.x+=10;
+        departed=true;
+      }
+      // Render more slowly than the simulation. The first frame of
+      // the break can be several ticks after the last bite frame.
+      if(task?.recess && guest.cafeQuestion?.waitingForBreak)assert.ok(!seatedCheck(guest,guest.look,time));
+      if(i%4===0 || departed)cafe.advance(sim,figures,work);
+      if(!asked)continue;
+      if(task?.nextBreak){
+        assert.ok(!guest.talkingTo && !lines.length);
+        assert.equal(asked.heldAt,undefined);
+      }
+      if(task?.recess){
+        assert.equal(task.recess,asked);
+        if(lines.length && !departed){
+          if(guest.talkingTo===player)answered=true;
+          if(!guest.cafeQuestion && seatedCheck(guest,guest.look,time)?.greeted)resumed=true;
+        }
+      }
+      if(departed){
+        assert.ok(!guest.cafeQuestion && !guest.talkingTo);
+        assert.equal(asked.heldAt,undefined);
+        assert.equal(sim.noticeTime,0);
+        if(lines.length)assert.ok(lines[0][3].aborted);
+      }
+      if(!v && !view.cleanups.length)break;
+    }
+    assert.equal(lines.length,leave==='before'?0:1);
+    if(leave==='stay')assert.ok(answered && resumed);
+    assert.ok(asked && !guest.visit && !guest.cafeQuestion && !guest.talkingTo);
+    assert.equal(sales.length,1);
+    assert.equal(view.claims.size+view.cleanups.length,0);
   }
 });
