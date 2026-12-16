@@ -29,7 +29,7 @@ import { gesture } from '../dist/conversation-motion.js';
 import { streetStance } from '../dist/street-stance.js';
 import { barberCuts } from '../dist/barber-cuts.js';
 import { fittingStock, fittedLook } from '../dist/shop-stock.js';
-import { Ray, Vector3 } from '../dist/vendor/three.module.min.js';
+import { Ray, Triangle, Vector3 } from '../dist/vendor/three.module.min.js';
 import { previewSeats } from '../dist/seating.js';
 import { createHuman } from '../dist/human.js';
 import { DEFAULT_PERSON } from '../dist/human-designs.js';
@@ -834,6 +834,46 @@ test('barber and salon fit the same tapered cuts to the head and moving nape',as
         for(let k=0;k<3;k++)assert.ok(Math.abs(hair.position[i*3+k]-hair.position[other*3+k])<.0001);
       }
     }
+  }
+});
+
+// Measure against the actual rendered triangles, including the seam at
+// the nape. A wisp can be bound to the right bone and still float.
+function hairGap(cut,card){
+  const {position:p,grid:{columns,rows}}=cut,stride=rows+1;
+  const tri=new Triangle(),point=new Vector3(),closest=new Vector3();
+  function distance(a,b,c){
+    tri.a.fromArray(p,3*a);
+    tri.b.fromArray(p,3*b);
+    tri.c.fromArray(p,3*c);
+    return tri.closestPointToPoint(point,closest).distanceTo(point);
+  }
+  let max=0;
+  for(let i=0;i<card.roots.length;i++){
+    const j=card.roots[i],column=Math.floor(j/stride),row=j%stride;
+    point.fromArray(card.position,3*i);
+    let gap=Infinity;
+    for(let x=column-1;x<=column;x++)for(let y=Math.max(0,row-1);y<=Math.min(rows-1,row);y++){
+      const a=(x+columns)%columns*stride+y,b=a+stride;
+      if(y)gap=Math.min(gap,distance(a,a+1,b));
+      gap=Math.min(gap,distance(b,a+1,b+1));
+    }
+    max=Math.max(max,gap);
+  }
+  return max;
+}
+
+test('short strands stay on the taper through both temples and the crown',()=>{
+  for(const [age,height,sex] of [[24,1.6,1],[45,1.91,0],[84,1.73,1]]){
+    const design=outfit({age,height,sex,hair:'low-taper'});
+    const {pieces,marks}=human.build(design,{detail:'near'});
+    const cut=pieces.find(p=>p.kind==='hair'),card=surfaceLocks(cut,marks);
+    const scale=Math.abs(marks.eye_l[0])/.03;
+    assert.ok(card.position.every(Number.isFinite));
+    assert.ok(cut.uv.every(v=>v>=0 && v<=1));
+    assert.ok(hairGap(cut,card)<.0029*scale);
+    assert.ok(card.roots.some(i=>cut.uv[2*i+1]>.85));
+    assert.ok(card.roots.some(i=>cut.uv[2*i+1]<.08));
   }
 });
 

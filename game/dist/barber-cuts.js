@@ -68,14 +68,16 @@ function scalp(at,skin,marks,head){
   return {section,y,z,sy,sx,unit};
 }
 
-function hairline(th,style,age){
+function hairline(th,style,age,flow){
   const a=Math.abs(th);
   const fade=style==='low-taper',coils=style==='tight-coils'||style==='round-twist',classic=style==='parted-wave';
   const front=style==='round-twist'?1.226:coils?1.078:fade?1.064:classic?1.042:1.087;
-  const templeCut=classic?.159*smooth(32,72,age):0;
-  const b=front-(classic?.056:.013)*smooth(.2,.6,a)-templeCut*(.32+.68*smooth(.06,.48,a));
-  const temple=b+(1.46-b)*smooth(.47,.83,a)+.082*smooth(.75,1.02,a);
-  const sideburn=(fade?.248:.286)*smooth(.824,.998,a)*(1-smooth(1.063,1.412,a));
+  const templeCut=(classic?.159:fade?.146:0)*smooth(32,72,age);
+  const edge=fade?.015*sin(th*14*flow+.69)+.011*cos(th*21)+.007*sin(th*26*flow):0;
+  const b=front+edge-(classic?.056:.013)*smooth(.2,.6,a)-templeCut*(.32+.68*smooth(.06,.48,a));
+  const temple=b+(1.46-b)*(fade?smooth(.417,.942,a):smooth(.47,.83,a))+.082*smooth(.75,1.02,a);
+  const sideburn=fade?.177*smooth(.803,1.036,a)*(1-smooth(1.036,1.472,a)):
+    .286*smooth(.824,.998,a)*(1-smooth(1.063,1.412,a));
   return temple+sideburn+.527*smooth(1.687,2.112,a)+.268*smooth(1.98,2.859,a)
     -.045*smooth(2.28,2.4,a)*(1-smooth(2.4,2.54,a));
 }
@@ -94,7 +96,7 @@ export function sculptCut(part,at,skin,marks,rig,brim,normalsOf,age=30){
   const flowSign=(Math.floor(marks.eye_l[0]*10000)%2)?1:-1;
   const faces=[];
   for(let i=0;i<=count;i++){
-    const theta=PI*(i/(count*.5)-1),angle=Math.abs(theta),limit=hairline(theta,part.id,age);
+    const theta=PI*(i/(count*.5)-1),angle=Math.abs(theta),limit=hairline(theta,part.id,age,flowSign);
     const dx=sin(theta),dz=cos(theta),line=section(theta);
     const front=1-smooth(.21,1.14,angle);
     for(let j=0;j<=rows;j++){
@@ -114,7 +116,16 @@ export function sculptCut(part,at,skin,marks,rig,brim,normalsOf,age=30){
         lift=(volume+knots*(round?.88:comb))*rise;
         drag=-.005*crown;
       }else if(crop){
-        lift=(.0008+.007*crown+.0014*sin(42*h+3*forward)*crown)*rise;
+        // Keep the taper short above the ear. Small neighbouring
+        // locks follow a sweep from the crown towards one temple.
+        const along=side*flowSign-.24*forward+.041*sin(6*forward+2*h);
+        const fringe=smooth(.09,.76,forward)*smooth(.12,.63,h);
+        const split=1-smooth(.012,.189,Math.abs(along-.173));
+        const tufts=.00076*sin(27*along+4*h+sin(13*forward))
+          +.00049*cos(13*side-21*forward+9*h)+.00038*sin(14*h+22*side);
+        const top=.0098+.0044*fringe-.0031*split*fringe+tufts;
+        lift=(.00067+top*crown)*rise;
+        drag=-flowSign*.0026*crown*rise*(.22+.78*fringe);
       }else{
         // A crown part and a bank of ridges combed across the forehead.
         const flow=flowSign*side+.09*sin(3*forward)-.365;
@@ -130,7 +141,8 @@ export function sculptCut(part,at,skin,marks,rig,brim,normalsOf,age=30){
       position[3*k]=side*d+unit*drag;
       position[3*k+1]=y+h*d;
       position[3*k+2]=z+forward*d;
-      uv[2*k]=i/count;
+      const comb=crop?flowSign*.043*(1-angle*angle/(PI*PI))*smooth(.08,.96,h):0;
+      uv[2*k]=i/count+comb;
       uv[2*k+1]=1-t;
       const bind=Math.min(1,Math.max(0,pull));
       skinIndex[4*k]=head;skinWeight[4*k]=bind;
@@ -146,5 +158,5 @@ export function sculptCut(part,at,skin,marks,rig,brim,normalsOf,age=30){
   if(brim)underBrim(position,brim);
   const index=Uint16Array.from(faces);
   const normal=normalsOf(position,corners,index,n);
-  return {...part,grid:{columns:count,rows},position,index,normal,uv,skinIndex,skinWeight};
+  return {...part,grid:{columns:count,rows,flow:flowSign},position,index,normal,uv,skinIndex,skinWeight};
 }

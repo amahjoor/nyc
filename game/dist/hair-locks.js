@@ -206,15 +206,19 @@ function clippedRoots(cut,buffer,limit,scale){
     p.lerpVectors(a.lerp(b,y-j),c.lerp(d,y-j),x-i);
     return first+(x-i>.5?row:0)+(y-j>.5?1:0);
   }
-  const curl=groom==='curl',swept=groom==='swept';
+  const curl=groom==='curl',swept=groom==='swept',crop=groom==='crop';
   for(let i=0;i<limit;i++){
+    // The short crop hugs the temple closely. Sample the whole cut
+    // along the same curved surface used by the fitted hairline.
+    const upper=crop && i%2===1;
     const u=(i+random())/limit,theta=2*PI*(u-.5),face=1-THREE.MathUtils.smoothstep(Math.abs(theta),.48,1.13);
     const taper=1-face;
     const grow=.083+taper*(curl?.3:swept?.19:.39);
-    const start=grow*(.201+random()**1.4*.456);
-    const length=(.032+taper*.006)*(1+.46*jitter())+(swept?.041*face:0);
-    const sweep=.0039*jitter()+taper*Math.sign(theta)*.0038-.0055*face;
-    const width=scale*(curl?.000384:.000357)*(.92+.59*jitter());
+    const start=upper?.14+random()*.64:grow*(.201+random()**1.4*.456);
+    const length=upper?.107+.058*jitter():(.032+taper*.006)*(1+.46*jitter())+(swept?.041*face:0);
+    const sweep=upper?-grid.flow*.158*length*(.35+.65*face)+.0047*jitter():
+      .0039*jitter()+taper*Math.sign(theta)*.0038-.0055*face;
+    const width=scale*(upper?.00051:crop?.000257:curl?.000384:.000357)*(.92+.59*jitter());
     const spin=jitter();
     const base=vertices.length/3;
     const phase=random()*2*PI;
@@ -224,7 +228,8 @@ function clippedRoots(cut,buffer,limit,scale){
       sample(normal,x,z,n);n.normalize();
       sample(position,x+.0015,z,along);
       along.sub(point).normalize();
-      const rise=scale*(.00013+arc*(curl?.00091:.00066)-.00034*t);
+      const rise=scale*(upper?-.00043+arc*(.00205+.00067*spin):
+        .00013+arc*(curl?.00091:.00066)-.00034*t);
       point.addScaledVector(n,rise);
       for(const s of [-1,1]){
         side.copy(point).addScaledVector(along,s*width*(.041+arc*(1.08-.38*t)));
@@ -256,21 +261,22 @@ export function surfaceLocks(cut,marks,opacity) {
   const curls=id==='afro01'||cut.groom==='curl',braid=id.includes('braid')||id.includes('bun');
   const loose=paintedShine(id),part=partDirection(id);
   const surface=loose&&fringeSurface(cut,marks,opacity);
-  const pieces=curls?230:braid?135:crop?218:236;
+  const closeCrop=cut.grid && cut.groom==='crop';
+  const pieces=closeCrop?0:curls?230:braid?135:crop?218:236;
   const steps=curls?7:5;
   const random=mulberry((id.length+id.charCodeAt(1))*3167),jitter=()=>(random()-.5)*2;
-  const areas=new Float32Array(index.length/3);
+  const areas=closeCrop?null:new Float32Array(index.length/3);
   const vec=()=>new THREE.Vector3();
   const a=vec(),b=vec(),c=vec(),root=vec(),N=vec(),T=vec(),B=vec(),p=vec(),n=vec();
   let total=0;
-  for(let i=0;i<index.length;i+=3){
+  if(areas)for(let i=0;i<index.length;i+=3){
     a.fromArray(position,3*index[i]);
     b.fromArray(position,3*index[i+1]).sub(a);
     c.fromArray(position,3*index[i+2]).sub(a);
     total+=b.cross(c).length();
     areas[i/3]=total;
   }
-  if(!(total>0))return null;
+  if(areas && !(total>0))return null;
   const out=[],normals=[],uv=[],triangles=[],joints=[],weights=[],roots=[];
   let tri=0;
   for(let j=0;j<pieces;j++){
@@ -361,7 +367,7 @@ export function surfaceLocks(cut,marks,opacity) {
   }
   const room=3370-triangles.length/3;
   const buffer={vertices:out,uv,normals,triangles,joints,weights,roots};
-  if(cut.grid)clippedRoots(cut,buffer,Math.min(Math.floor(room/6),318),scale);
+  if(cut.grid)clippedRoots(cut,buffer,Math.min(Math.floor(room/6),closeCrop?556:318),scale);
   else if(loose)forelocks(cut,marks,buffer,Math.min(Math.floor(room/8),231),surface,random);
   else fringe(cut,marks,buffer,Math.min(Math.floor(room/8),162),opacity);
   if(!triangles.length)return null;
