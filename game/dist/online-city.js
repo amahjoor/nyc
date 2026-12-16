@@ -31,6 +31,8 @@ export function createOnlineCity(sim, crowd, gfx, getExtras, setDay, environment
     }
     Object.assign(car,{type,x,y,z,angle,speed,color,shape:shape||undefined,unit:unit||undefined,rims:rims||undefined,
       parked:!!(flags&1),_kerb:!!(flags&2),siren:!!(flags&4),destroyed:!!(flags&8),driverEjected:!!(flags&16),
+      // A cab another player booked: their game moves it, and it has its own driver at the wheel.
+      chauffeured:!!(flags&32),
       damage,missingDoors,doorOpen,doorSide,plates,glassDamage,shotGlass,brokenGlass,velocityX:Math.sin(angle)*speed,velocityZ:Math.cos(angle)*speed});
     carIndex.set(id,car);
     return car;
@@ -74,9 +76,11 @@ export function createOnlineCity(sim, crowd, gfx, getExtras, setDay, environment
       indexCars();
       const local=sim.vehicle;
       const driven=new Map([...tracked].map(car=>[String(car.id),car]));
-      const next=new Set(sim.cars.filter(car=>car.personalId && car!==local));
+      // The player's own cars and the cab they booked are this game's to move, whoever runs the street.
+      const next=new Set(sim.cars.filter(car=>(car.personalId || car.ownRide) && car!==local));
+      const mine=new Set(sim.cars.filter(car=>car.ownRide).map(car=>String(car.id)));
       for(const row of frame.cars) {
-        if(local && row[0]===String(local.id))continue;
+        if(local && row[0]===String(local.id) || mine.has(row[0]))continue;
         // A player's car follows that player's own reports, which are fresher than the host's copy of it.
         if(driven.has(row[0]))continue;
         next.add(updateCar(row));
@@ -156,7 +160,7 @@ export function createOnlineCity(sim, crowd, gfx, getExtras, setDay, environment
         const task=replicaHaircut.task;task.time=Math.max(0,task.time-dt);
       }
       for(const car of sim.cars){
-        if(car.controlled || car.onlineDriver || car.parked || car.destroyed)continue;
+        if(car.controlled || car.onlineDriver || car.ownRide || car.parked || car.destroyed)continue;
         car.x+=car.velocityX*dt;car.z+=car.velocityZ*dt;
       }
     },
@@ -171,7 +175,7 @@ export function createOnlineCity(sim, crowd, gfx, getExtras, setDay, environment
       indexCars();
       const next=new Set();
       for(const row of rows) {
-        if(sim.vehicle && String(sim.vehicle.id)===row[0])continue;
+        if(sim.vehicle && String(sim.vehicle.id)===row[0] || carIndex.get(row[0])?.ownRide)continue;
         const exists=carIndex.has(row[0]), before=carIndex.get(row[0]);
         const shown=before?.onlineDriver && before.net ? [before.x,before.z,before.angle] : null;
         const car=updateCar(row);

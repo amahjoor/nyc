@@ -239,7 +239,7 @@ export function createLobbyUI({scene,layers,sample,travel,route,showOnMap,announ
         motion.clear();
         for(const [peer,pose,ride,status,seat,craft] of m.motion){
           const aboard=!ride && validBerth(craft)?craft:null;
-          motion.set(peer,{pose,ride,seat:!ride && validRider(seat)?seat:null,craft:aboard});
+          motion.set(peer,{pose,ride,seat:validRider(seat)?seat:null,craft:aboard});
           if(aboard?.length===11)city.transport?.pilot(peer,aboard);
           const condition=status===1 || status===2?status:0;
           if((conditions.get(peer)||0)!==condition){

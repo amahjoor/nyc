@@ -325,6 +325,77 @@ test('D Ride passengers follow the dispatched driver, can hurry or stop early, a
   }
 });
 
+test('online, a cab booked while another player\'s game runs the street arrives, carries its passenger and is shown with its driver', async()=>{
+  const {CityRides}=await import('../dist/phone-services.js');
+  const {Simulation}=await import('../dist/simulation.js');
+  const {createOnlineCity}=await import('../dist/online-city.js');
+  const {packCar,validCar}=await import('../dist/shared-scene.js');
+  const {hasDriver}=await import('../dist/vehicle-damage.js');
+  const street={id:'test-road',kind:'street',name:'Broadway',width:10,oneway:true,points:[[-240,8],[250,8]]};
+  const game=()=>{
+    const sim=new Simulation({spawn:{x:0,z:0},bounds:{minX:-500,maxX:500,minZ:-500,maxZ:500},buildings:[],roads:[street],missionPoints:[]});
+    sim.cash=60;sim.cars=[];
+    return {sim,city:createOnlineCity(sim,null,{},()=>[],()=>{},()=>({policeScene:{captureEquipment:()=>[]}}),()=>{})};
+  };
+  const {sim,city}=game();
+  // The street as the other player's game sends it four times a second: one parked car, and no cab of this player's.
+  const parked=['traffic-7','sedan',-30,0,14,0,0,'#445566','sedan','Honda','Civic',2019,'',1,0,0,0,0,1,0,0,0,'','sedan'];
+  const frame={cars:[parked],actors:[],bikes:[],air:null,doors:[],glass:[],equipment:[],props:[]};
+  city.receive(frame);assert.equal(sim.onlineReplica,true);
+  const planner={plan:(a,b)=>({ok:true,distance:Math.abs(b.x-a.x),legs:[{distance:Math.abs(b.x-a.x),roadId:street.id,points:[[a.x,8],[b.x,8]]}]})};
+  let paid=0,ticks=0;
+  const rides=new CityRides(sim,{planner:()=>planner,paid:()=>paid++});
+  const quote=await rides.quote({name:'Midtown',x:230,z:8});
+  assert.equal(rides.request(quote),'');
+  const trip=rides.trip,car=trip.car,start=car.x;
+  assert.match(car.id,/^ride-[a-z0-9]+-1$/);
+  const step=()=>{sim.step({},.05);rides.update();city.advance(.05);if(++ticks%5===0)city.receive(frame);};
+  for(let i=0;i<1500 && trip.phase==='approaching';i++)step();
+  assert.equal(rides.trip?.phase,'waiting',rides.receipt);
+  assert.ok(car.x>start+20 && sim.cars.includes(car));
+  assert.ok(sim.cars.some(other=>other.id==='traffic-7'),'the rest of the street still comes from the other game');
+  Object.assign(sim.player,{x:car.x-1.4*Math.cos(car.angle)-Math.sin(car.angle),z:car.z+1.4*Math.sin(car.angle)-Math.cos(car.angle)});
+  assert.ok(rides.board(),sim.notice);
+  for(let i=0;i<80;i++)step();
+  assert.equal(sim.player.mode,'passenger');assert.equal(sim.player.x,car.x);assert.ok(car.x>4 && car.speed>1);
+
+  // This player's game says where the cab is. Another player's game draws it with its driver and can ride along.
+  const row=packCar(car);
+  assert.ok(validCar(row));assert.equal(row[13]&32,32);
+  const friend=game();
+  friend.city.drivers([row]);
+  const seen=friend.city.car(car.id);
+  assert.ok(seen.onlineDriver && seen.chauffeured && hasDriver(seen));
+  Object.assign(seen,{speed:0,velocityX:0,velocityZ:0});
+  Object.assign(friend.sim.player,{x:seen.x+1.5,z:seen.z});friend.sim.updateGrounding();
+  friend.sim.onlineSeats=()=>[[car.passengerSeat.side,car.passengerSeat.along]];
+  assert.ok(friend.sim.interact(),friend.sim.notice);
+  assert.equal(friend.sim.player.mode,'passenger');
+  assert.notDeepEqual(friend.sim.player.onlineRide.seat,car.passengerSeat);
+
+  for(let i=0;i<2200 && rides.trip;i++)step();
+  assert.equal(rides.trip,null);assert.equal(sim.player.mode,'walk');assert.ok(Math.abs(sim.player.x-230)<10);
+  assert.equal(sim.cash,60-quote.fare);assert.equal(paid,1);
+  // Paid off, the cab is no longer this game's to move.
+  assert.equal(car.ownRide,false);assert.equal(packCar(car)[13]&32,0);
+  city.receive(frame);assert.equal(sim.cars.includes(car),false);
+
+  // A cab in the other game's traffic can be flagged down. From then on this game drives it.
+  const hailer=game(), cab=['traffic-9','taxi',2,0,8,Math.PI/2,0,'#f2c400','sedan','Ford','Crown Victoria',2011,'',0,0,0,0,0,1,0,0,0,'','sedan'];
+  const street2={...frame,cars:[parked,cab]};
+  hailer.city.receive(street2);
+  Object.assign(hailer.sim.player,{x:2,z:6.2});hailer.sim.updateGrounding();
+  const taxis=new CityRides(hailer.sim,{planner:()=>planner,paid(){}});
+  const passing=taxis.nearbyCab();
+  assert.equal(passing?.id,'traffic-9');
+  assert.ok(taxis.boardStreetCab(passing),hailer.sim.notice);
+  assert.ok(taxis.choosing && passing.ownRide && passing._edge);assert.equal(hailer.sim.player.mode,'passenger');
+  assert.equal(taxis.request(await taxis.quote({name:'Uptown',x:200,z:8})),'');
+  for(let i=0;i<200;i++){hailer.sim.step({},.05);taxis.update();hailer.city.advance(.05);if(i%5===0)hailer.city.receive(street2);}
+  assert.ok(passing.x>30,'the other game\'s stale copy does not hold the cab back: '+passing.x);
+  assert.equal(hailer.sim.player.x,passing.x);assert.equal(packCar(passing)[13]&32,32);
+});
+
 test('stock orders settle the displayed price, retain remaining cost basis and survive reload',async()=>{
   const {PhoneBank}=await import('../dist/phone-services.js');
   const {listingBySymbol,sharePrice}=await import('../dist/market.js');

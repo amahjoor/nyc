@@ -207,7 +207,8 @@ export function createLobby({limit=512, origins=null, accounts=null, accountOrig
         if(occupied && !p.rejected)send(ws,{type:'occupied',car:ride[0]});
         p.rejected=occupied;
         p.pose=pose;p.ride=occupied?null:ride;p.awake=awake===true;p.heat=bounded(heat,100)?heat:0;
-        p.status=status===1 || status===2?status:0;p.seat=ride?null:seat;
+        // Someone riding in a cab they booked reports the cab and their seat in it.
+        p.status=status===1 || status===2?status:0;p.seat=occupied?null:seat;
         fly(p,ride?null:craft);
       }else if(p.modern && m[0]==='craft' && m[1]==='home' && m.length===3){
         // A craft goes back to its boarding point for everyone, unless another player has the controls.

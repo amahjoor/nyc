@@ -167,6 +167,8 @@ export class CityRides {
   constructor(sim, {planner, paid}) {
     this.sim=sim; this.planner=planner; this.paid=paid;
     this.trip=null; this.receipt=''; this.bookings=0;
+    // Online, every player's game books its own cabs. The tag keeps their names apart.
+    this.tag=Math.random().toString(36).slice(2,8);
   }
   get choosing(){return this.trip?.phase==='choosing';}
   nearbyCab() {
@@ -174,7 +176,10 @@ export class CityRides {
     if(p.mode!=='walk' || p.move || p.reaction || s.ending || s.seat || s.room)return null;
     if(this.canBoard())return this.trip.car;
     const car=s.getNearbyCar();
-    if(car?.type!=='taxi' || !hasDriver(car) || !car._edge || s.transport?.nearby() || s.getNearbyBike(car))return null;
+    if(car?.type!=='taxi' || s.transport?.nearby() || s.getNearbyBike(car))return null;
+    // Online, a cab in traffic that another player's game runs has no lane in this game until it is hailed.
+    if(s.onlineReplica && !car._edge)return car.parked || car.onlineDriver || car.destroyed || car.driverEjected ? null : car;
+    if(!hasDriver(car) || !car._edge)return null;
     return car;
   }
   boardStreetCab(car) {
@@ -183,11 +188,17 @@ export class CityRides {
     if(this.trip){s._say('You already have a ride booked.');return false;}
     if(vehicleTravelSpeed(car)>4){s._say('Wait for the cab to slow down.');return false;}
     if(s.mission.phase==='active'){s._say('Finish your active delivery before taking a ride.');return false;}
+    if(!car._edge){
+      const lane=s._nearestEdge(car.x,car.z,car.angle);
+      if(!lane || lane.distance>12){s._say('This cab cannot take a fare here.');return false;}
+      car._edge=lane.edge;
+    }
     const driver=car.rideDriver || drivers[this.bookings++ % drivers.length];
     const pickup={x:car.x,z:car.z};
     this.trip={phase:'choosing',car,driver,pickup,stop:{point:pickup,edge:car._edge},cruise:car._cruise,remaining:0,fare:0};
     this.receipt='';
-    Object.assign(car,{rideDriver:driver,hired:true,parked:true,speed:0,velocityX:0,velocityZ:0,_turn:null,
+    // `ownRide` marks a cab this player's game runs itself, also online while another game runs the street.
+    Object.assign(car,{rideDriver:driver,hired:true,ownRide:true,parked:true,speed:0,velocityX:0,velocityZ:0,_turn:null,
       passengerSeat:{side:nearestPassengerSeat(car,s.player).side,along:-.76}});
     this.seatPassenger(car);
     return true;
@@ -199,7 +210,7 @@ export class CityRides {
   }
   releaseBooking(car) {
     if(this.trip?.car===car && this.trip.phase==='waiting'){
-      car.hired=false;this.trip=null;this.receipt='Pickup canceled. No fare charged.';
+      car.hired=false;car.ownRide=false;this.trip=null;this.receipt='Pickup canceled. No fare charged.';
     }
   }
   async quote(destination) {
@@ -228,8 +239,8 @@ export class CityRides {
     const approach=stop && findApproach(s,stop);
     if(!approach) return 'No driver can reach this pickup. Try a different street.';
     const driver=drivers[this.bookings++ % drivers.length], edge=approach.path[0];
-    const car=s._makeCar('ride-'+this.bookings,'taxi',approach.point,edge.angle,edge);
-    car.hired=true; car.rideDriver=driver; car._route=approach.path.slice(1);
+    const car=s._makeCar('ride-'+this.tag+'-'+this.bookings,'taxi',approach.point,edge.angle,edge);
+    car.hired=true; car.ownRide=true; car.rideDriver=driver; car._route=approach.path.slice(1);
     s.cars.push(car); s.updateGrounding();
     this.receipt='';
     this.trip={...quote,pickup,stop,car,driver,cruise:car._cruise,phase:'approaching',remaining:approach.distance,
@@ -376,7 +387,7 @@ export class CityRides {
     // Return the driver to local traffic once the passenger is clear of the door.
     const nearby=s._nearestEdge(car.x,car.z,car.angle);
     const next=!car.destroyed && car.burningSince==null && !car.driverEjected && nearby?.distance<12 ? nearby.edge : null;
-    Object.assign(car,{hired:false,passengerSeat:null,rideHurry:false,_ridePlan:null,_cruise:t.cruise,_edge:next,_route:[],_turn:null,_wait:2,parked:!next});
+    Object.assign(car,{hired:false,ownRide:false,passengerSeat:null,rideHurry:false,_ridePlan:null,_cruise:t.cruise,_edge:next,_route:[],_turn:null,_wait:2,parked:!next});
     if(!s.ending)s._say(this.receipt,6);
   }
 }

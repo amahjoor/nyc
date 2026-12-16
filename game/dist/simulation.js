@@ -2157,7 +2157,8 @@ export class Simulation {
       .prepare(this.cars,this.peopleReact?this._walkers:null) : null;
     for (let i=0;i<this.cars.length;i++) {
       const car=this.cars[i];
-      if (car.onlineDriver || this.onlineReplica && !car.controlled) {
+      // Online, another game runs the street's traffic. This one still drives the player's car and the cab they booked.
+      if (car.onlineDriver || this.onlineReplica && !car.controlled && !car.ownRide) {
         if (!this.room && !this.subway?.enclosed && ['walk','bike','skate'].includes(this.player.mode) &&
             vehicleTravelSpeed(car)>.02 && distance(car,this.player)<7) this._hitPerson(car,this.player,vehicleTravelSpeed(car));
         continue;

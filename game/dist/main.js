@@ -1445,6 +1445,11 @@ function settleMeetup(){
   switchShot.adjustArrival(sim.player);
   meetupArrival=null;
 }
+// The cab this player booked and is riding in. Their game drives it, so their game says where it is.
+function bookedCab() {
+  const p=sim.player, car=cityRides?.trip?.car;
+  return p.mode==='passenger' && car?.ownRide && car.id===p.vehicleId ? car : null;
+}
 // The car and seat a passenger is in, for the other players who draw them there.
 function riderSeat() {
   const p=sim.player;
@@ -1478,7 +1483,7 @@ async function openOnlineLobby(autoJoin = false, signedIn = false) {
     onlineLobby=createLobbyUI({scene,account:getOnlineAccount(),offline:offlineAppearance,layers:[ROOM_LAYER,SUBWAY_LAYER],announce,getShop:()=>bodyShop,
       onSlice:m=>pizzaShift?.receive(m),onJoined:()=>pizzaShift?.connected(),
       onPickup:message=>pickup?.receive(message),pickupShirt:id=>pickup?.shirtFor(id),city:onlineCity,sampleMotion:()=>({pose:capturePose(playerBody,sim.player),
-        ride:sim.player.mode==='drive' && sim.vehicle?packCar(sim.vehicle):null,awake:!paused&&!mapOpen&&!document.hidden,heat:sim.heat,
+        ride:sim.player.mode==='drive' && sim.vehicle?packCar(sim.vehicle):bookedCab()?packCar(bookedCab()):null,awake:!paused&&!mapOpen&&!document.hidden,heat:sim.heat,
         // Wasted and busted are named, so friends are told even if they were looking away.
         status:sim.ending?.kind==='wasted'?1:sim.ending?.kind==='busted'?2:0,seat:riderSeat(),
         // The aircraft, boat or bike this player has the controls of, or rides along in.
@@ -3418,7 +3423,7 @@ function syncScene(dt,controls,fieldApproach) {
       const seat=ridingHere?(p.onlineRide?.seat||car.passengerSeat||{side:-1,along:0}):null;
       seatPlayer(playerBody,playerFitted,driver,seat,-3*(car._steering||0),p.duckAmount||0,Boolean(phoneHand?.amount));
     }
-    if(!car.onlineDriver && !car.controlled && occupied && mesh.visible){
+    if((!car.onlineDriver || car.chauffeured) && !car.controlled && occupied && mesh.visible){
       driver.localToWorld(driverSeat.set(0,.56,0));
       drawDriver(car,driverSeat,driver.userData.cabin,driver.getWorldQuaternion(driverRotation));
     }

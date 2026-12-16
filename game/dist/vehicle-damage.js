@@ -13,7 +13,7 @@ export const driverSeated = car => hasDriver(car) || !car.destroyed && Boolean(c
 /** Whether somebody is driving the car, or sitting ready to. Somebody shot at the wheel is not. */
 export function hasDriver(car) {
   return !car.destroyed && Boolean(car.controlled || car.errand?.phase === 'boarded' || (!car._crewOut && !car._abandoned && !car._driven && !car.driverEjected && !car.slumped &&
-    (car.hired || car.evacuating || car._jacked || (!car._kerb && !car.parked && car._edge))));
+    (car.hired || car.chauffeured || car.evacuating || car._jacked || (!car._kerb && !car.parked && car._edge))));
 }
 
 // For two moving bodies the normal change in velocity is proportional to
