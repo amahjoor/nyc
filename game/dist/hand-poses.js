@@ -97,7 +97,8 @@ export function handsetGrip(rig,scale=1,transfer=0){
   }
   if(!cache.has(rig))cache.set(rig,new Map());
   const saved=cache.get(rig),key=transfer?'passing':'handset';
-  if(saved.get(key)?.scale===scale)return saved.get(key);
+  const last=saved.get(key);
+  if(last && Math.abs(last.scale-scale)<1e-6)return last;
   const rotations=fingerPose(rig,'phone').map(([i,q])=>[i,q.slice()]);
   const left=digitChain(rig,rotations,'l','index').joints[0].p;
   const low=digitChain(rig,rotations,'l','pinky').joints[0].p;
@@ -126,6 +127,45 @@ export function handsetGrip(rig,scale=1,transfer=0){
   shape('thumb',transfer?[[-.049,-.021,-.002],[-.05,.019,.017],[-.033,.028,.021]]
     :[[rail-.012,-.018,-.014],[rail-.002,.015,.001],[rail-.001,.041,.003]]);
   const result={scale,rotations,offset};saved.set(key,result);return result;
+}
+
+// The hand and the phone share a wrist. In that frame the glass
+// is parallel to YZ and the thumb sweeps about its base on the X
+// axis. Fit the bend over the case once per hand size.
+export function thumbScroll(rig,scale,swipe,amount){
+  const {rotations,offset}=handsetGrip(rig,scale);
+  const saved=cache.get(rig);
+  const start=rotations.length-3; // last digit in fingerPose
+  let fit=saved.get('thumbScroll');
+  if(!fit || Math.abs(fit.scale-scale)>1e-5){
+    const thumb=rotations.slice(start).map(([i,q])=>[i,q.slice()]);
+    const base=rig.bones[thumb[0][0]].t;
+    const x=(base[1]-offset[1])*scale,y=(base[2]-offset[2])*scale;
+    // From the joint at the base to the centre line is about 65 mm
+    // for a small palm and 90 mm for a broad one.
+    const size=(-x-.065)/.025;
+    const at=(across,depth)=>[offset[0]+depth/scale,offset[1]+across/scale,base[2]];
+    shapeDigit(rig,thumb,'l','thumb',[
+      at(x+.008+.012*size,.002),at(-.037,.023+.008*size),at(-.014,.0104+.0027*size),
+    ]);
+    // The pad sits just inside the end of the distal phalanx.
+    const tip=digitChain(rig,thumb,'l','thumb').tip;
+    const radius=(tip[1]-base[1])*scale-.0025;
+    fit={scale,thumb,x,y,radius,angle:Math.atan2(.0035,radius)};
+    saved.set('thumbScroll',fit);
+  }
+  const {thumb,x,y,radius,angle}=fit;
+  // Centre the 40 mm drag on this joint. Preserve its vertical
+  // travel so the page stays under the pad on either stroke.
+  const dy=(swipe.y+.011)*amount;
+  const curl=qaxis([1,0,0],angle+Math.asin(Math.min(1,Math.max(-1,dy/radius))));
+  const hover=qaxis([0,0,1],-.161*(1-swipe.contact*amount)-.042*(1-amount));
+  const root=qmul(qmul(curl,hover),thumb[0][1]);
+  const pose=rotations.slice();
+  pose[start]=[thumb[0][0],root];
+  pose[start+1]=thumb[1];
+  pose[start+2]=thumb[2];
+  return {rotations:pose,offset,x:-(x+Math.sqrt(Math.max(0,radius*radius-dy*dy))),y:y+dy};
 }
 
 // A book presses between two planes. The long fingers rest across the

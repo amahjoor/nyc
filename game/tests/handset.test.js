@@ -212,8 +212,8 @@ test('the phone and both hands clear a tall patio glass, including the pause to 
     const check=body(id),matrix=new Matrix4().makeScale(k,k,k);
     Object.assign(support,seatSupport(seat,k,true));
     guest.look={height:1.72*k,member:id};
-    for(const mode of ['scroll','text'])for(const t of [.83,1.15,1.975,2.438,3.216,4.165]){
-      const cue={time:t,rhythm:.37,mode,thread:2,seated:true,atTable:true,seed:(id%11)/11,
+    for(const [mode,oneHand] of [['scroll',false],['text',false],['scroll',true]])for(const t of [.83,1.15,1.975,2.438,3.216,4.165]){
+      const cue={time:t,rhythm:.37,mode,oneHand,thread:2,seated:true,atTable:true,seed:(id%11)/11,
         typing:1,lift:1,glance:mode==='text'?{head:1,eyes:1,yaw:-.8,pitch:-.31}:null};
       let gap=1;
       check(t,matrix,(rig,pose)=>{
@@ -231,6 +231,46 @@ test('the phone and both hands clear a tall patio glass, including the pause to 
         gap=Math.min(gap,Math.max(Math.hypot(p.x,p.z)-.046,-p.y,p.y-.168));
       });
       assert.ok(gap>.008,[id,k,t,gap].join(' '));
+    }
+  }
+});
+
+test('one-handed scrolling keeps the thumb pad on the moving page and the other hand on the lap',()=>{
+  for(const [id,scale,clip] of [[1,1,'seatChair'],[7019,.91,'seatStool'],[23064,1.09,'seatBooth'],[50,1.16,'seatBench']]){
+    const probe=handProbe(clip)(id);
+    for(const rhythm of [.121,.57,.829]){
+      let touches=0,previous;
+      for(let i=13;i<188;i++){
+        const time=i/18;
+        const swipe=scrollPage(time,rhythm);
+        if(swipe.contact===0 && i%11){previous=null;continue;}
+        const cue={seated:true,mode:'scroll',oneHand:true,rhythm,time,seed:.42,lift:1,typing:1};
+        const fingers=[];
+        let other=1,lowest=1;
+        const [u,v,contact,panel]=probeScreen(probe,scale,cue,(bone,p)=>{
+          if(bone.endsWith('_r'))other=Math.min(other,p.length());
+          if(bone.startsWith('thumb') && bone.endsWith('_l') && Math.abs(p.x)<.0365){
+            lowest=Math.min(lowest,p.z);
+            if(bone==='thumb_03_l')fingers.push(p.clone());
+          }
+        });
+        assert.equal(panel,swipe.panel);
+        assert.equal(contact,swipe.contact);
+        assert.ok(other>.19,'other hand close to the screen');
+        assert.ok(lowest>glass-.001,'thumb inside glass');
+        if(!contact)assert.ok(lowest>glass+.004,'thumb never lifts');
+        if(contact===1){
+          const point=new Vector3((u-.5)*.0674,(v-.5)*.144,glass);
+          const gap=Math.min(...fingers.map(p=>p.distanceTo(point)));
+          assert.ok(gap<.0025,[id,time,gap].join(' '));
+          if(previous){
+            assert.ok(Math.abs((v-previous.v)*740-(panel-previous.panel)*204)<.001);
+          }
+          previous={v,panel};
+          touches++;
+        }else previous=null;
+      }
+      assert.ok(touches>18);
     }
   }
 });
