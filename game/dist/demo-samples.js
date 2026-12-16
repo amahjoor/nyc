@@ -1,4 +1,5 @@
 import {InstancedBufferAttribute,Vector3,BufferGeometry,Float32BufferAttribute,MeshStandardMaterial} from './vendor/three.module.min.js';
+import {cardY,cardHeight,visibleHeight,headers,firstCard} from './handset-map.js';
 import {streetScreen} from './handset-screen.js';
 import {showroomModel} from './showroom-models.js';
 import {fittingStock} from './shop-stock.js';
@@ -64,11 +65,13 @@ export function touchScreen(mesh,capacity){
   m.onBeforeCompile=shader=>{
     shader.vertexShader='attribute vec4 swipe; varying vec4 finger;\n'+shader.vertexShader.replace(
       '#include <begin_vertex>','#include <begin_vertex>\nfinger=swipe;');
-    shader.fragmentShader='varying vec4 finger;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+    if(street)shader.uniforms.uScreenHeight={value:m.map.image.height};
+    shader.fragmentShader=(street?'uniform float uScreenHeight;\n':'')+'varying vec4 finger;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
       vec2 q=vMapUv;
       ${street?`
         float y=740.*(1.-q.y),dots=0.;
-        if(finger.w>1.5){
+        float card=floor((finger.w-${firstCard}.)*.5);
+        if(finger.w>1.5 && card<0.){
           float column=floor(finger.w/32.);
           float count=finger.w-2.-column*32.;
           if(count>19.5){
@@ -96,18 +99,26 @@ export function touchScreen(mesh,capacity){
           }
           q.x=(1.+column+q.x)/3.;
         }else{
-          float scroll=y<92.?0.:(y>644.?1.:finger.w);
-          y+=204.*scroll;
-          q.x/=3.;
+          float page=card<0.?finger.w:finger.w-${firstCard}.-2.*card;
+          y+=204.*(y<92.?0.:(y>644.?1.:page));
+          float x=q.x*352.;
+          if(card>=0. && x>=44. && x<220. && y>=21. && y<69.){
+            x=x-44.+mod(card,6.)*176.;
+            y=y-21.+${headers}.+floor(card/6.)*48.;
+          }else if(card>=1. && y>=${cardY}. && y<${cardY+visibleHeight}.){
+            x+=mod(card-1.,3.)*352.;
+            y=944.+floor((card-1.)/3.)*${cardHeight}.+(y-${cardY}.)*${cardHeight}./${visibleHeight}.;
+          }
+          q.x=x/1056.;
         }
-        q.y=1.-y/944.;
+        q.y=1.-y/uScreenHeight;
       `:`
         if(q.y>.063 && q.y<.696)q.y=max(.089,q.y-.325*finger.w);
       `}
       ${street?`
         // Use the glass footprint. A jump to the sent strip would
         // otherwise sample the last mip along a one-pixel seam.
-        vec2 scale=vec2(1./3.,740./944.);
+        vec2 scale=vec2(1./3.,740./uScreenHeight);
         vec3 col=textureGrad(map,q,dFdx(vMapUv)*scale,dFdy(vMapUv)*scale).rgb;
         col=mix(col,vec3(.097,.423,.576),dots);
       `:'vec3 col=texture2D(map,q).rgb;'}

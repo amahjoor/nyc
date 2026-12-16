@@ -1,12 +1,13 @@
+import {meetingCards,mapHeight} from './handset-map.js';
 import {keyRows,keyPoint,spacePoint,sendPoint,messages} from './handset-text.js';
 
 // A screen and a few lines of scrollback, shared by every instance of
-// this handset. Only the UV window and touch ring change while reading.
+// this handset. Only the UV window and key shading change while reading.
 export function streetScreen(canvas,feed){
   // The first column scrolls. Each other column holds a conversation,
   // its keyboard and a second version of the input row after sending.
   canvas.width=3*352;
-  canvas.height=944;
+  canvas.height=feed?944:mapHeight;
   const c=canvas.getContext('2d');
   function rect(x,y,w,h,r,color){
     c.fillStyle=color;
@@ -50,9 +51,6 @@ export function streetScreen(canvas,feed){
     rect(17,919,173,3,1,mint);
   }else{
     line(16,67,'‹','bold 45px',blue);
-    rect(47,26,57,57,28,'#ea8964');
-    line(75,65,'J','bold 30px',paper,'center');
-    line(117,63,'Jamie','bold 24px',dark);
     line(176,142,'Today','bold 15px','#7c8495','center');
     function bubble(y,text,right=false){
       c.font='20px sans-serif';
@@ -64,21 +62,7 @@ export function streetScreen(canvas,feed){
     bubble(165,'You here yet?');
     bubble(233,'Just got off the train',true);
     bubble(299,'Where should we meet?',true);
-    bubble(378,'Spring and Mercer');
-    // A little illustrated location card in the thread.
-    c.save();
-    rect(16,442,289,194,16,'#d4e4e0');c.clip();
-    c.translate(159,535);c.rotate(-.45);
-    for(let j=-2;j<=2;j++){
-      rect(j*84-7,-200,16,400,0,'#ffffff');
-      rect(-200,j*64-7,400,16,0,'#ffffff');
-    }
-    rect(15,-53,55,37,2,'#f1ccd3');
-    line(-65,5,'Spring St','bold 12px','#475e74');
-    c.restore();
-    rect(140,490,40,50,20,'#d84551');rect(151,501,18,18,9,paper);
-    bubble(655,'By the bookstore');
-    bubble(728,'I see you!',true);
+    meetingCards(c,rect,line,bubble,paper,ink);
     rect(19,864,313,48,24,'#e6eaf1');
     line(40,895,'Message','18px','#7989a5');
     rect(291,872,32,32,16,blue);

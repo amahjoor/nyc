@@ -13,6 +13,7 @@ import {fitPress} from './press-motion.js';
 import {monitorFit} from './headphones.js';
 import {danceStep,mixRecords} from './music-motion.js';
 import {createReaderAttention} from './reader-attention.js';
+import {createMeetups} from './handset-map.js';
 import {createPhoneChecks,fitStreetPhone,phoneOverDrink} from './street-phone.js';
 import {checkFit} from './fitting-motion.js';
 import {fitTrial} from './trial-motion.js';
@@ -311,6 +312,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
   const cups=streetCups(dropCup);
   const readers=createReaderAttention();
   const expressions=createExpressions(),glances=createGlances(),conversation=createConversation(),phoneCheck=createPhoneChecks();
+  const meetup=createMeetups();
   const {rows} = sheetRows(motion), {compact,kept} = streetBones(motion.bones);
   // Live rows fit falls, workers in contact with a fixture and the brief
   // overlap between gaits for pedestrians within a few strides of the camera.
@@ -964,6 +966,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
           lightXZ=Math.round(1000*phone.position.x)*2048+Math.round(1000*phone.position.z)+1024;
           lightY=Math.round(power*255)*4+phone.position.y;
           toolFrame.setFromAxisAngle(toolUp,heading).multiply(phone.rotation);
+          phone.screen[3]=meetup(actor,check,x,z,phone.screen[3]);
           props.add(check.rose?'sample-street-phone-rose':'sample-street-phone-slate',
             phone.position.applyMatrix4(matrix),heading,toolFrame,null,null,phone.screen);
         }
