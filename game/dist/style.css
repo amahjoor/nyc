@@ -212,7 +212,20 @@ body:has(.cash-display:not([hidden])) .mission-panel { top:var(--money-clearance
 @keyframes startup-train { from { transform: translateX(-110%); } to { transform: translateX(390%); } }
 .intro:has(#startup-loading:not([hidden])) .intro-title { animation: startup-title .5s cubic-bezier(.2, .7, .2, 1) both; }
 @keyframes startup-title { from { opacity: .4; transform: translateX(-22px); } }
-.startup-loading { width: min(320px, 100%); }
+.start-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 232px));
+  gap: 12px;
+  align-items: center;
+}
+.startup-loading { padding: 0 6px; }
+#start-online[hidden] + .startup-loading { grid-column: 1 / -1; width: min(320px, 100%); padding: 0; }
+#start-online:not([hidden]) + .startup-loading #startup-stage { font: 600 14px/1.25 var(--ui); }
+#start-online:not([hidden]) + .startup-loading #startup-progress { margin: 10px 0 0; }
+@media (max-width: 600px) {
+  .start-actions { grid-template-columns: minmax(0, 258px); }
+  .startup-loading { display: grid; align-content: center; min-height: 54px; padding: 0; }
+}
 #startup-stage {
   margin: 0;
   color: var(--brand-cream);
@@ -285,7 +298,6 @@ body:has(.cash-display:not([hidden])) .mission-panel { top:var(--money-clearance
   box-shadow: 0 6px 24px #0a0206aa;
 }
 #start-online {
-  margin-top: 8px;
   color: var(--brand-cream);
   background: var(--brand-ink);
 }

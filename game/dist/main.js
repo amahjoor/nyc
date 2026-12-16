@@ -189,9 +189,9 @@ function showOpening(now){
   if(!started&&!whole&&now-openingSince<20000)return;
   openingVeiled=false;canvas.style.transition='opacity 1.2s ease-out';canvas.style.opacity='1';
   $('startup-art').classList.add('is-leaving');
-  // Loading ends here, with the city coming up out of the black: the bar fills as it does, and only then is the way in offered.
+  // The map picker needs the skyline. Account setup can run while it streams.
   startupPhase(1,'City ready');$('startup-progress').value=1;
-  setTimeout(()=>{$('startup-loading').hidden=true;$('start-button').hidden=false;$('start-online').hidden=false;},450);
+  setTimeout(()=>{$('startup-loading').hidden=true;$('start-button').hidden=false;},450);
   // The fade done, the canvas goes back to the stylesheet's own transitions.
   setTimeout(()=>{canvas.style.transition='';canvas.style.opacity='';$('startup-art').hidden=true;},1300);
 }
@@ -1595,9 +1595,16 @@ $('start-button').addEventListener('click',()=>{
   started=true;paused=false;$('intro').hidden=true;setView('city');
   canvas.focus();
 });
-$('start-online').addEventListener('click', async () => {
-  if (!bootReady || started) return;
-  if (!await getOnlineAccount().enter())return;
+const startOnline=$('start-online');
+startOnline.addEventListener('click', async () => {
+  if(started || startOnline.hidden || startOnline.disabled)return;
+  if(!await getOnlineAccount().enter())return;
+  // A saved character can sign in before the first road request returns.
+  // Wait for the same city boot as solo play before moving or joining.
+  startOnline.disabled=true;
+  $('start-online-label').textContent='Joining…';
+  await bootTask;
+  if(!bootReady || started)return;
   $('start-button').click();
   if (await travel(RENDEZVOUS)) await openOnlineLobby(true,true);
 });
@@ -5510,6 +5517,7 @@ async function boot() {
   navigation=createCityNavigation({canvas,camera,input,bounds:city.bounds,heightAt:terrainHeight,onTravel:travel,onMapPickStart:()=>pickerFlight.cancel(),onMapPick:cue=>audio.interfaceCue(cue),onDestinationSelected:focusCityDestination,getPresets:cityPresets,getDefaultPlaces:defaultCityPresets,searchLocal:findLocally});
   window.nycGame={get pizzaShift(){return pizzaShift;},get propertyLife(){return propertyLife;},get propertyMarket(){return propertyCatalog;},get ownership(){return ownership;},get pickup(){return pickup;},graphics:gfx,get playerBody(){return playerBody;},enter:front=>goIn(front),get streetscape(){return streetscape;},get streetLife(){return streetLife;},get policeDetails(){return policeScene.details.actors;},get parkedCars(){return parkedCars;},get distantTraffic(){return distantTraffic;},get world(){return world;},get simulation(){return sim;},get signs(){return signs;},get crowd(){return crowd;},get props(){return props;},get places(){return placeSource;},get storefronts(){return storefronts;},get fronts(){return fronts;},get phone(){return phone;},get fleet(){return fleet;},get subway(){return subway;},get subwayJourney(){return subwayVisit?.journey||null;},get streetBuses(){return streetBuses;},get buses(){return buses;},get sheds(){return sheds;},get dining(){return dining;},get standMesh(){return standMesh;},get aloft(){return aloft;},get viewHeight(){return viewHeight;},get trash(){return trashMesh;},get weekday(){return weekday;},set weekday(day){weekday=((day%7)+7)%7;},get map(){return gameMap;},findLocally,get bikeTraffic(){return bikeTraffic;},get bikeShare(){return bikeShare;},get bikeDocks(){return bikeDocks;},get diningMesh(){return diningMesh;},get shedMesh(){return shedMesh;},get busStops(){return busStops;},get demographics(){return demographics;},get subwayStairs(){return subwayStairs;},get cityLife(){return cityLife;},heightAt:(x,z)=>terrainHeight(x,z),travel:place=>travel(place),get streetDetail(){return streetDetail;},get landscape(){return landscape;},get centralPark(){return centralPark;},get statue(){return statue;},setView:view=>{viewOverride=view&&Array.isArray(view.position)&&Array.isArray(view.target)?view:null;},getState:()=>({time:gfx.clock,switching:switchShot.active,player:{...sim.player},heat:sim.heat,health:sim.health,mission:{...sim.mission},cash:sim.cash,deliveries:sim.deliveries,cars:sim.cars.length,parkedCars:sim.cars.filter(car=>car._kerb).length,buildings:buildings.length,totalBuildings:cityIndex.stats.buildingFeatures,stream:world.getStatus(),ground:ground.getStatus(),streetDetail:streetDetail?.getStatus()||null,streetscape:streetscape?.getStatus()||null,landscape:landscape?.getStatus()||null,reconstruction:reconstructionReview?{model:reconstructionReview.model,summary:reconstructionReview.summary}:null,roadReconstruction:roadReconstructionReview?{model:roadReconstructionReview.model,summary:roadReconstructionReview.summary}:null,roadPilot:roadPilot?roadPilot.getStatus():{ready:false,loading:Boolean(roadPilotLoading),error:roadPilotError},navigation:navigation.getState(),map:gameMap.getState(),routeGuidance,cityView,aerialView,firstPersonView:firstPersonActive(),traveling,bootReady,shadows:{enabled:shadowsEnabled,active:renderer.shadowMap.enabled},drawCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles,started,paused})};
   startupPhase(.35,'Loading streets and buildings…',.58);
+  startOnline.hidden=false;
   requestAnimationFrame(frame);
   const [roads]=await Promise.all([roadStream.loadAround(seed.spawn),world.prepareAt(seed.spawn,300),landscapeReady]);
   // Altitude only relaxes streaming restrictions. On a loaded street,
@@ -5526,7 +5534,8 @@ async function boot() {
   $('start-button').disabled=false;
 }
 restoreDisplaySettings();
-boot().catch(error=>{
+const bootTask=boot().catch(error=>{
+  startOnline.hidden=true;
   console.error(error);$('startup-loading').hidden=true;$('load-error').hidden=false;
   $('load-error').textContent=error.message.includes('WebGL')?'This game needs WebGL 2. Try a current desktop browser with hardware acceleration enabled.':error.message;
   $('startup-retry').hidden=false;

@@ -1,4 +1,5 @@
 import { Ownership } from '../dist/ownership.js';
+import { RENDEZVOUS } from '../dist/lobby-protocol.js';
 import { createPatioStops } from '../dist/patio-stops.js';
 import { frozenGrip } from '../dist/frozen-servings.js';
 import { fitCornerWindows } from '../dist/block-shops.js';
@@ -422,7 +423,7 @@ async function bootHarness({ stored = null, displayStored = null, unavailableSto
   const context = vm.createContext({
     ...globals, performance:{now:()=>timestamp},
     THREE: { ...THREE, WebGLRenderer: RendererStub },
-    createPatioStops, frozenGrip, fitCornerWindows,
+    createPatioStops, frozenGrip, fitCornerWindows, RENDEZVOUS,
     Ownership,createHotelStays,createPropertyLife,createHousing,createAutoMarket,carPortrait,headlightSetting,
     createSportsCourts, addCourtPlaces, createPickupPlay, withTeamShirt, fitBasketballHands, createPizzaShift, PICKUP_NAMES,
     vehicleName, facilityIndex, pizzaVenue,
@@ -478,7 +479,7 @@ async function bootHarness({ stored = null, displayStored = null, unavailableSto
       }
       assert.fail(message);
     }
-    if(beforeBootReady)await beforeBootReady({elements,until,roadWaiters});
+    if(beforeBootReady)await beforeBootReady({elements,until,roadWaiters,context});
     await until(()=>vm.runInContext('bootReady',context)||!elements.get('load-error').hidden,'production boot did not finish');
     // Getting into a car takes as long as the movement drawn for it (player-moves.js, tested in people.test.js).
     // These flows press the key and go straight on, so here it is immediate. So is what follows a death or an
@@ -693,13 +694,14 @@ test('five-borough app boots, walks, enters a cab, delivers, saves and pauses th
       {const shown=elements.get('startup-progress').value;assert.ok(shown>=.35&&shown<.6,`the bar is part way: ${shown}`);}
       assert.match(elements.get('startup-stage').textContent,/streets and buildings/);
       assert.equal(loading.hidden,false);assert.equal(start.disabled,true);
+      assert.equal(elements.get('start-online').hidden,false,'sign-in can overlap street loading');
       holdStartupRoads=false;roadWaiters.splice(0).forEach(resolve=>resolve());
     }
   });
   try {
     assert.equal(app.errors.length, 0, app.errors[0]?.stack);
     assert.equal(app.elements.get('start-button').disabled, false);
-    // Loading is not over until the city is on screen: until then the bar is still climbing and there is no way in.
+    // The solo map stays behind the progress bar until the city is on screen.
     assert.equal(app.elements.get('start-button').hidden,true);
     assert.equal(app.elements.get('startup-loading').hidden,false);
     assert.ok(app.elements.get('startup-progress').value<1);
@@ -894,11 +896,48 @@ test('blocked local storage does not prevent the game from starting or playing',
   } finally { app.close(); }
 });
 
+test('online sign-in can retry while the city loads and joins once after the roads arrive',async()=>{
+  let hold=true,attempts=0;
+  const events=[];
+  const app=await bootHarness({
+    holdRoads:url=>hold && url.startsWith('./roads/'),
+    beforeBootReady:async({elements,until,roadWaiters,context})=>{
+      await until(()=>roadWaiters.length>0);
+      const button=elements.get('start-online');
+      // Isolate the account and network. Leave the real city loader and
+      // both production start buttons in charge of when travel can begin.
+      context.onlineAccount=()=>({enter:async()=>++attempts>1});
+      context.travel=async place=>{events.push(place.name);return true;};
+      context.openOnlineLobby=async(auto,signedIn)=>events.push([auto,signedIn]);
+      button.click();
+      await new Promise(resolve=>setImmediate(resolve));
+      assert.equal(attempts,1);
+      assert.equal(button.disabled,false);
+      assert.equal(elements.get('intro').hidden,false);
+      button.click();
+      await until(()=>button.disabled);
+      assert.equal(elements.get('start-online-label').textContent,'Joining…');
+      button.click();
+      assert.equal(attempts,2);
+      assert.equal(elements.get('intro').hidden,false);
+      assert.deepEqual(events,[]);
+      hold=false;roadWaiters.splice(0).forEach(resolve=>resolve());
+    }
+  });
+  try{
+    await app.until(()=>events.length>=2);
+    assert.deepEqual(events,[RENDEZVOUS.name,[true,true]]);
+    assert.equal(app.state().started,true);
+    assert.deepEqual(app.errors,[]);
+  }finally{app.close();}
+});
+
 test('a failed city request displays the loading error and keeps play disabled', async () => {
   const app = await bootHarness({ fetchOK: false });
   try {
     assert.equal(app.errors.length, 1);
     assert.equal(app.elements.get('start-button').disabled, true);
+    assert.equal(app.elements.get('start-online').hidden, true);
     assert.equal(app.elements.get('load-error').hidden, false);
     assert.match(app.elements.get('load-error').textContent, /city data could not load/);
     assert.equal(app.elements.get('startup-loading').hidden,true);
@@ -915,6 +954,7 @@ test('unavailable survey geometry exhausts bounded retries and leaves play disab
   try{
     assert.equal(app.errors.length,1);
     assert.equal(app.state().bootReady,false);
+    assert.equal(app.elements.get('start-online').hidden,true);
     assert.equal(app.elements.get('start-button').disabled,true);
     assert.equal(app.elements.get('load-error').hidden,false);
     assert.match(app.elements.get('load-error').textContent,/NYC geometry service returned 503/);

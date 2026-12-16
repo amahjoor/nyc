@@ -78,12 +78,14 @@
       <h1 class="game-wordmark intro-title" aria-label="Concrete Jungle">
         <svg viewBox="0 0 500 230" aria-hidden="true"><use href="#brand-title"/></svg>
       </h1>
-      <div id="startup-loading" class="startup-loading">
-        <p id="startup-stage" role="status">Loading the city map…</p>
-        <progress id="startup-progress" max="1" value="0" aria-label="City startup progress"></progress>
+      <div class="start-actions">
+        <button class="start-button" id="start-online" type="button" hidden><span id="start-online-label">Play Online</span><span class="start-arrow" aria-hidden="true">↗</span></button>
+        <div id="startup-loading" class="startup-loading">
+          <p id="startup-stage" role="status">Loading the city map…</p>
+          <progress id="startup-progress" max="1" value="0" aria-label="City startup progress"></progress>
+        </div>
+        <button class="start-button" id="start-button" type="button" disabled hidden><span>Explore New York</span><span class="start-arrow" aria-hidden="true">↗</span></button>
       </div>
-      <button class="start-button" id="start-online" type="button" hidden><span>Play Online</span><span class="start-arrow" aria-hidden="true">↗</span></button>
-      <button class="start-button" id="start-button" type="button" disabled hidden><span>Explore New York</span><span class="start-arrow" aria-hidden="true">↗</span></button>
       <p id="load-error" class="load-error" role="alert" hidden></p>
       <button class="start-button" id="startup-retry" type="button" hidden><span>Reload game</span><span class="start-arrow" aria-hidden="true">↻</span></button>
     </div>
