@@ -38,18 +38,42 @@ function model(mode, colour) {
   }
   return vehicleTemplates.get(key).clone();
 }
-function label(text,alert=false){
-  const canvas=document.createElement('canvas');canvas.width=384;canvas.height=64;
-  const ctx=canvas.getContext('2d');ctx.fillStyle=alert?'rgba(122,24,20,.92)':'rgba(16,29,31,.87)';ctx.fillRect(0,0,384,64);
-  ctx.fillStyle='#fff4df';ctx.font='bold 32px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(text,192,32,360);
-  const texture=new THREE.CanvasTexture(canvas);
-  const sprite=new THREE.Sprite(new THREE.SpriteMaterial({map:texture,depthWrite:false}));
-  sprite.scale.set(2.2,.37,1);sprite.position.y=2.35;
-  return sprite;
+// A small screen-sized tag, tinted like the same friend on the street map.
+// Build its texture only when their name or condition changes.
+function label(text,colour,alert=false){
+  const canvas=document.createElement('canvas');
+  const ctx=canvas.getContext('2d'),font='bold 34px sans-serif';
+  ctx.font=font;
+  canvas.width=Math.min(620,Math.ceil(ctx.measureText(text).width)+90);
+  canvas.height=76;
+  ctx.font=font;
+  ctx.beginPath();ctx.roundRect(2,2,canvas.width-4,72,21);
+  ctx.fillStyle=alert?'rgba(113,30,24,.95)':'rgba(15,23,26,.9)';
+  ctx.fill();ctx.lineWidth=2;ctx.strokeStyle='rgba(255,244,222,.35)';ctx.stroke();
+  ctx.beginPath();ctx.arc(31,38,10,0,2*Math.PI);ctx.fillStyle=colour;ctx.fill();
+  ctx.fillStyle='#fff4df';ctx.textBaseline='middle';ctx.fillText(text,56,39,canvas.width-78);
+  const map=new THREE.CanvasTexture(canvas);
+  map.colorSpace=THREE.SRGBColorSpace;
+  const tag=new THREE.Sprite(new THREE.SpriteMaterial({map,sizeAttenuation:false,depthWrite:false,toneMapped:false}));
+  tag.position.y=2.2;
+  tag.userData.aspect=canvas.width/canvas.height;
+  return tag;
+}
+function placeTag(tag,size,distance,seat){
+  tag.visible=distance<52;
+  if(!tag.visible)return;
+  tag.material.opacity=Math.min(1,(52-distance)/16);
+  tag.scale.set(size*tag.userData.aspect,size,1);
+  tag.position.y=2.2;
+  if(seat){
+    // Put the other occupants just above the driver's label.
+    const row=seat[2]>-.4?1:seat[1]<0?2:3;
+    tag.position.y+=row*size*distance*1.08;
+  }
 }
 function createPeer(row,scene,layers,getShop){
   const [id,name,x,y,z,angle,mode,tint]=row;
-  const group=new THREE.Group(), figure=model(mode,tint), tag=label(name);
+  const group=new THREE.Group(), figure=model(mode,tint), tag=label(name,hex(tint));
   group.name='Online player '+id;group.add(figure,tag);
   group.traverse(object=>layers.forEach(layer=>object.layers.enable(layer)));
   group.position.set(x,y,z);figure.rotation.y=angle;scene.add(group);
@@ -64,7 +88,7 @@ function showCondition(peer,condition){
   if(peer.condition===condition)return;
   peer.condition=condition;
   peer.group.remove(peer.tag);peer.tag.material.map.dispose();peer.tag.material.dispose();
-  peer.tag=label(condition?peer.name+' · '+CONDITIONS[condition]:peer.name,condition>0);
+  peer.tag=label(condition?peer.name+' · '+CONDITIONS[condition]:peer.name,peer.colour,condition>0);
   peer.layers.forEach(layer=>peer.tag.layers.enable(layer));
   peer.group.add(peer.tag);
 }
@@ -360,7 +384,7 @@ export function createLobbyUI({scene,layers,sample,travel,route,showOnMap,announ
     if (autoJoin) {
       if(dialog.open && !socket) await join(true,signedIn);
     }
-  },controls,pad,frame(now,dt){
+  },controls,pad,frame(now,dt,camera=null,viewportHeight=720){
     if(!joined)return;
     const clock=performance.now();
     if(attempt && clock-welcomedAt>SETTLED_MS)attempt=0;
@@ -385,6 +409,10 @@ export function createLobbyUI({scene,layers,sample,travel,route,showOnMap,announ
       }
     }
     const f=1-Math.exp(-dt*17);
+    // A non-attenuating sprite uses view units. Keep the rendered label
+    // about 25 CSS pixels tall across different cameras and screen sizes.
+    const tagSize=50/(Math.max(1,viewportHeight)*(camera?.projectionMatrix.elements[5]||2));
+    const eye=camera?.position||local;
     bodies.length=0;
     for(const [peerId,p] of peers){
       const pos=p.group.position, state=motion.get(peerId);
@@ -406,6 +434,7 @@ export function createLobbyUI({scene,layers,sample,travel,route,showOnMap,announ
         }
       }
       p.group.visible=local.visible;
+      placeTag(p.tag,tagSize,Math.hypot(pos.x-eye.x,pos.y-eye.y,pos.z-eye.z),state?.seat);
       p.figure.visible=!(p.mode>=1 && p.mode<=3 && state?.ride);
       p.character.frame(state?.pose,p.figure.rotation.y,f,now,pickupShirt?.(peerId),turn);
       const key=kitchenHands.get(peerId);

@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 // clock the test advances. Returns the pieces a test drives and inspects.
 async function page(t, {joinTicket = async () => ({ url: 'wss://lobby.test/lobby', ticket: 'ticket' }) } = {}) {
   let clock = 1000;
-  const elements = new Map(), sockets = [], said = [], pageEvents = new Map(), mapped = [];
+  const elements = new Map(), sockets = [], said = [], pageEvents = new Map(), mapped = [], groups = [];
   const element = () => ({
     textContent: '', hidden: false, disabled: false, dataset: {}, value: '0', open: false, children: [], style: { setProperty() {} },
     add() {}, focus() {}, append() {}, remove() {}, replaceChildren() {}, addEventListener() {}, querySelectorAll: () => [],
@@ -23,7 +23,7 @@ async function page(t, {joinTicket = async () => ({ url: 'wss://lobby.test/lobby
     document: { hidden: false, getElementById(id) { if (!elements.has(id)) elements.set(id, element()); return elements.get(id); },
       addEventListener(name, run) { pageEvents.set(name, run); },
       // A name tag is drawn on a canvas before it becomes a texture.
-      createElement: () => ({ width: 0, height: 0, getContext: () => new Proxy({}, { get: () => () => {}, set: () => true }) }) },
+      createElement: () => ({ width: 0, height: 0, getContext: () => new Proxy({}, { get: (_,key) => key==='measureText' ? text=>({width:text.length*17}) : ()=>{}, set: () => true }) }) },
     window: { addEventListener() {} }, location: { href: 'http://localhost:5173/' },
     Option: class {}, WebSocket: Socket, performance: { now: () => clock },
   };
@@ -34,13 +34,13 @@ async function page(t, {joinTicket = async () => ({ url: 'wss://lobby.test/lobby
   const { createLobbyUI } = await import('../dist/lobby.js');
   const account = { profile: { balance: 0 }, enter: async () => true, join: () => joinTicket(), updateBalance() {}, logout: async () => {} };
   const city = { disconnect() {}, release() {}, time() {}, advance() {}, drivers() {}, capture: () => ({}), receive() {}, contact() {}, denyDrive() {} };
-  const ui = createLobbyUI({ scene: { add() {} }, layers: [], account, city, announce: text => said.push(text), getShop: () => null,
+  const ui = createLobbyUI({ scene: { add(group) { groups.push(group); } }, layers: [], account, city, announce: text => said.push(text), getShop: () => null,
     sample: () => ({ x: 1, y: 0, z: 2, angle: 0, mode: 'walk', space: 'street', visible: true }),
     sampleMotion: () => ({ pose: null, ride: null, awake: true, heat: 0 }),
     showOnMap: players => { mapped.length = 0; mapped.push(...players); }, travel() {}, route() {}, offline() {}, onPickup() {}, onSlice() {}, onJoined() {} });
   const settle = () => new Promise(resolve => setImmediate(resolve));
   return {
-    ui, sockets, said, mapped, settle, status: () => elements.get('lobby-status').textContent, show: name => pageEvents.get(name)(),
+    ui, sockets, said, mapped, groups, settle, status: () => elements.get('lobby-status').textContent, show: name => pageEvents.get(name)(),
     get socket() { return sockets.at(-1); },
     async pass(ms) { clock += ms; t.mock.timers.tick(ms); await settle(); },
     welcome(id = 7) { sockets.at(-1).receive({ type: 'welcome', id, name: 'Canal ' + id, capacity: 16, pickup: true, pizzaShift: 2 }); },
@@ -160,4 +160,32 @@ test('the map places friends across the city and prefers the live row of one who
   assert.deepEqual(game.mapped, [{ name: 'Vestry 3', x: 5200, z: -2400, colour: '#edc45f' }, { name: 'Bleecker 4', x: 11.5, z: 9.5, colour: '#7599c2' }]);
   game.socket.drop(1006);
   assert.deepEqual(game.mapped, []);
+});
+
+test('name tags stay compact at street level and fade out before the distant player does',async t=>{
+  const game=await page(t);
+  await game.ui.open(true,true);game.welcome();await game.play(100);
+  game.socket.receive({type:'snapshot',online:3,space:'street',near:[
+    [2,'Canal 2',1,0,2,0,0,1,-1],[3,'Mulberry 3',6,0,2,0,0,2,-1]
+  ]});
+  const tags=game.groups.map(group=>group.children.find(c=>c.isSprite));
+  const draw=(distance,height,zoom)=>{
+    const camera={position:{x:1,y:0,z:2+distance},projectionMatrix:{elements:{5:zoom}}};
+    game.ui.frame(1100,.016,camera,height);
+    return tags[0].scale.y*height*zoom/2;
+  };
+  assert.equal(draw(1,640,2),25);
+  assert.equal(tags[0].material.sizeAttenuation,false);
+  assert.equal(tags[0].material.depthTest,true);
+  assert.equal(tags[0].material.map.colorSpace,'srgb');
+  assert.ok(tags[0].scale.x<tags[1].scale.x,'shorter names need less backing');
+  assert.equal(draw(24,1440,1.25),25);
+  draw(44,720,2);
+  assert.equal(tags[0].material.opacity,.5);
+  draw(88,720,2);
+  assert.equal(tags[0].visible,false);
+  assert.equal(game.groups[0].visible,true);
+  draw(6,720,2);
+  assert.equal(tags[0].visible,true);
+  assert.equal(tags[0].material.opacity,1);
 });

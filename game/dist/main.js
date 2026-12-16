@@ -4078,7 +4078,7 @@ function frame(now) {
   const dt=frameSeconds*(sim?.ending ? .36 : 1);lastFrame=now;
   sampleFrameTime(elapsedSeconds);
   frameCalm.note(elapsedSeconds);
-  onlineLobby?.frame(now,frameSeconds);
+  onlineLobby?.frame(now,frameSeconds,camera,viewportHeight);
   if(meetupArrival)settleMeetup();
   updateUsePress();
   if(openingVeiled)showOpening(now);
