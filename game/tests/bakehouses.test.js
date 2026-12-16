@@ -9,7 +9,7 @@ import {planRoom,buildRoom} from '../dist/interiors.js';
 import {legacyDish,menuFor} from '../dist/menu.js';
 import {drinkStyle,servingFor} from '../dist/food-catalog.js';
 import {roomModel} from '../dist/room-model.js';
-import {dressCounter,counterDisplay} from '../dist/pastry-top.js';
+import {dressCounter,counterDisplay,bakeryTableSupplies} from '../dist/pastry-top.js';
 import {pastry,pastryTrays} from '../dist/pastry-case.js';
 import {stationOf,plateUp,clearPlate} from '../dist/kitchen-line.js';
 import {shutIn} from '../dist/service-way.js';
@@ -206,4 +206,23 @@ test('pastry displays sit on the marble clear of the cook and both pickups on sk
     }
   }
   assert.deepEqual(built,new Set(['cones','stand','supplies','toppings','bagels']));
+});
+
+test('folded napkins, dispenser trim and sugar pourers stay inside the reserved footprints',()=>{
+  for(const [kind,name] of examples)for(const hand of [-1,1]){
+    const room=shop(kind,name,9,12,hand);
+    const t=room.things.find(t=>t.cafeSet),model=roomModel(room,0);
+    assert.ok(t,name);
+    model.rigid(t.b+.084,()=>bakeryTableSupplies(model,t,room.finish));
+    const geometry=model.buildGeometry(),p=geometry.attributes.position;
+    const reserved=[[.172,.084,.082],[.045,.041,.031],[.045,.127,.031]].map(
+      ([u,v,r])=>[...roomPoint(room,t.a+u,t.b+v),r]);
+    for(let i=0;i<p.count;i++){
+      const x=p.getX(i),z=p.getZ(i),y=p.getY(i)-t.h;
+      assert.ok(y>-.0001 && y<.215,name);
+      const shadow=y<.002?.021:0;
+      assert.ok(reserved.some(([a,b,r])=>Math.hypot(x-a,z-b)<=r+shadow),name+' '+i);
+    }
+    geometry.dispose();
+  }
 });

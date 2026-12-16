@@ -34,9 +34,9 @@ export function counterDisplay(room){
 
 // Tiny contact gradients use the same marble surface and illumination
 // as the counter, so only the occlusion darkens the lower edge.
-function contact(m,{point},top,{kind,width,depth},paint){
+function marbleContact(m,{point},top,paint){
   const dark=new Color(paint).multiplyScalar(.32);
-  function foot(u,v,w,d,r,fade){
+  return function foot(u,v,w,d,r,fade){
     function at(i,spread){
       const a=(Math.floor(i/4)+(i%4)/3)*Math.PI*.5;
       return point(u+(i<4||i>=12?1:-1)*(w/2-r)+Math.cos(a)*(r+spread),
@@ -46,7 +46,11 @@ function contact(m,{point},top,{kind,width,depth},paint){
       const j=(i+1)%16;
       m.quad(at(i,-.006),at(j,-.006),at(j,fade),at(i,fade),dark,2,-1,0,1,paint);
     }
-  }
+  };
+}
+
+function contact(m,frame,top,{kind,width,depth},paint){
+  const foot=marbleContact(m,frame,top,paint);
   if(kind==='supplies'){
     for(const [u,v] of [[-.13,-.022],[.003,.017],[.129,0]])foot(u,v,.114,.114,.056,.017);
   }else if(kind==='stand')foot(0,0,.173,.173,.086,.026);
@@ -211,4 +215,66 @@ export function dressCounter(m,crystal,room,t,bake){
       }
     });
   }
+}
+
+// The dispenser and two narrow shakers share the footprint reserved
+// in tableware. The folded sheet bends across the opening in the lid.
+export function bakeryTableSupplies(m,t,f){
+  const frame=fixtureFrame(m,{...t,a:t.a+.172,b:t.b+.084,face:[0,1]});
+  const y=t.h,trim=f.copper?bronze:inox;
+  const {rounded,lathe,box,point,rod}=frame;
+  const foot=marbleContact(m,frame,y,f.top);
+  foot(0,0,.114,.093,.016,.02);
+  rounded(0,0,.113,.09,.013,y,.012,ink);
+  rounded(0,0,.12,.097,.016,y+.009,.015,trim,5);
+  rounded(0,0,.115,.093,.117,y+.019,.015,f.feature,6);
+  rounded(0,0,.12,.097,.026,y+.128,.016,trim,5);
+  rounded(0,0,.108,.083,.009,y+.149,.014,trim,5);
+  rounded(0,0,.079,.022,.003,y+.157,.01,ink);
+  // Two paper edges. The lower one is tucked under the first fold.
+  for(const side of [-1,1]){
+    const sheet=(v,h,curl)=>[[-.035,0],[.034,.002],[.034,.004],[-.035,.002]]
+      .map(([u,d])=>point(u,side*v+d,y+h+curl*u));
+    m.skin([sheet(.002,.159,0),sheet(.003,.183,.044),sheet(.006,.196,.087),
+      sheet(.014,.201,.111),sheet(.021,side>0?.197:.183,.157)],side>0?0xe3cfab:0xfff7e3,0);
+    // A recessed frame on both faces with polished rails.
+    const z=side*.0465;
+    box(0,z,.071,.002,.069,y+.041,trim,5);
+    box(0,z*1.031,.064,.002,.062,y+.0445,f.seat,6);
+    const disc=v=>[0,side*v,y+.076];
+    rod(disc(.048),disc(.05),.024,trim,5,.024,16);
+    rod(disc(.05),disc(.051),.02,f.feature,6,.02,16);
+    for(const offset of [-1,0,1]){
+      const s=.052*side;
+      const h=.076+offset*.006;
+      rod([-.012,s,y+h],[.011,s,y+h],.0011,cream,5,.0011,4);
+    }
+  }
+
+  for(const side of [-1,1])m.rigid(t.b+.084+side*.043,()=>{
+    const a=-.127,b=side*.043;
+    const sugar=!f.bagels && side===1;
+    const fill=side===1?0xf8ecd2:f.bagels?0x473934:f.ice?0x74432a:0xab6737;
+    foot(a,b,.058,.058,.028,.01);
+    lathe(a,b,[[y,.023],[y+.004,.03],[y+.009,.03],[y+.014,.028]],0xc4c1ac,6);
+    const upper=y+(sugar?.094:.079);
+    lathe(a,b,[[y+.013,.027],[upper-.016,.027],[upper-.008,.025],[upper,.021]],fill,9);
+    for(let i=0;i<10;i++){
+      const angle=tau*i/10;
+      const u=a+.026*Math.cos(angle),v=b+.026*Math.sin(angle);
+      rod([u,v,y+.012],[u,v,upper-.015],.003,0xd4cdb9,6,.0017,4);
+    }
+    lathe(a,b,[[upper-.003,.022],[upper+.003,.025],[upper+.008,.025],
+      [upper+.011,.022],[upper+.015,.017]],inox,5,14);
+    lathe(a,b,[[upper,.0253],[upper+.002,.0253]],ink,5,14,false);
+    if(sugar){
+      const rim=upper+.016;
+      lathe(a,b,[[rim-.001,.011],[rim+.004,.01],[rim+.008,.006]],trim,5);
+      rod([a,b,rim+.007],[a-.007,b+.005,rim+.025],.005,inox,5,.005,7);
+      rod([a-.007,b+.005,rim+.025],[a-.007,b+.005,rim+.026],.0033,ink,5,.0033,7);
+    }else for(let i=0;i<6;i++){
+      const u=a+.009*Math.cos(tau*i/6),v=b+.009*Math.sin(tau*i/6);
+      lathe(u,v,[[upper+.015,.0015],[upper+.0157,.0015]],ink,0,5);
+    }
+  });
 }

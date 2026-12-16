@@ -2,6 +2,7 @@
 // a ridged scoop track, with the serving mark at the near edge.
 import {fixtureFrame} from './room-model.js';
 import {hangingLamp} from './room-lamps.js';
+import {bakeryTableSupplies} from './pastry-top.js';
 import {pastry} from './pastry-case.js';
 
 const chrome=0xb7b9b0,brass=0xba8d45,ink=0x392b25,cream=0xffe4b5;
@@ -267,11 +268,7 @@ export function bakeryFixture(m,t,room){
     m.rounded(t.a,t.b,t.w,t.d,.046,t.h-.046,.104,f.top,2);
     m.rounded(t.a,t.b,t.w+.007,t.d+.007,.019,t.h-.057,.104,f.accent,5);
     m.lathe(t.a,t.b,[[0,.239],[.04,.226],[.078,.055],[.656,.039],[.683,.163]],f.fountain?chrome:ink,5);
-    const x=t.a+.172,z=t.b+.084,y=t.h;
-    m.box(x,z,.117,.096,.158,y,f.feature,5);
-    m.rounded(x,z,.124,.099,.021,y+.141,.02,chrome,5);
-    m.box(x,z,.064,.012,.056,y+.161,cream);
-    for(const side of [-1,1])m.lathe(x-.127,z+side*.043,[[y,.031],[y+.105,.026],[y+.116,.023]],side<0?f.accent:f.top,6,10);
+    m.rigid(t.b+.084,()=>bakeryTableSupplies(m,t,f));
   }else return false;
   return true;
 }
