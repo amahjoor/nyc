@@ -89,6 +89,10 @@ Inside, watch for someone stepping out of the queue to meet the server at the pi
 
 These two recordings use uninterrupted gameplay and game audio. We hid the HUD and moved the camera to follow the customer or look across the counter. Who comes in, what they order and whether they check a phone can change from visit to visit.
 
+On **Mercer Street**, look for **Feather & Rye** in the afternoon. [A black-and-white cookie](city-view/black-and-white-cookie.mp4) follows a guest from the chair turn to the last bite. Watch the plate while the guest checks a message. The cookie comes back with a bite missing, and the plate stays behind for the café staff. A customer with no free seat takes a wrapped order to go.
+
+For this recording we picked the cookie from the bakery’s order rotation, hid the HUD and followed the guest with a moving camera. The customer chose a seat and took a phone break during play. The name and interior of this bakery are fictional.
+
 [Watch Coffee to Go](city-view/coffee-to-go.mp4). A passerby sits down with a paper cup. Follow the left hand from the first sip to the table, then watch the guest check a message, take another sip and carry the drink away. Other visitors may scroll, watch the street or simply take a breather.
 
 [Say hello to Jamie](city-view/hello-jamie.mp4). Step beside a guest on a short break, face them and press **G**. Give them a moment to finish a swipe. They'll turn to listen, then go back to the phone when you leave.
