@@ -154,3 +154,20 @@ test('a climb hangs on its step for a higher picture that has not arrived, but n
   for (let t = 0; t < 9; t += 1 / 60) stuck.update(1 / 60, true, false);
   assert.equal(stuck.stage, 'hold');
 });
+
+test('a multiplayer arrival can shift along the sidewalk until the camera starts its final drop',()=>{
+  const shot=createSwitchShot();
+  shot.depart(null,chase);
+  shot.arrive({x:85,y:3,z:96,angle:0});
+  shot.adjustArrival({x:83,y:3,z:96});
+  assert.deepEqual(shot.over,{x:83,z:96});
+  run(shot,.25);
+  assert.equal(shot.stage,'cross');
+  shot.adjustArrival({x:81,y:3,z:96});
+  assert.deepEqual(shot.over,{x:81,z:96});
+  let frames=0;
+  while(shot.stage!=='land'&&frames++<600)shot.update(1/60);
+  assert.equal(shot.stage,'land');
+  shot.adjustArrival({x:80,y:3,z:96});
+  assert.deepEqual(shot.over,{x:81,z:96});
+});

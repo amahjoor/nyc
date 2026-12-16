@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { allocateWalkers } from '../dist/walk-demand.js';
 import { createCrowd, seeded } from '../dist/crowd.js';
-import { sidewalkArrivals } from '../dist/sidewalk-arrival.js';
+import { meetupSpot, sidewalkArrivals } from '../dist/sidewalk-arrival.js';
 import { Simulation, GREEN_CAB } from '../dist/simulation.js';
 
 test('a busy plaza leaves room on connecting sidewalks without boosting a quiet street',()=>{
@@ -86,4 +86,31 @@ test('walk-up travel finds a sidewalk with a clear approach and leaves an exact 
   assert.equal(sim.player.x,target.x);
   assert.equal(sim.player.z,target.z);
   assert.deepEqual(sidewalkArrivals({...streets,surfaceAt:()=>null},target,place),[]);
+});
+
+test('players arriving together take different places on the same sidewalk',()=>{
+  const sim={player:{mode:'walk',angle:0,x:0,y:7,z:0},city:{},isBlocked:()=>false,_nearCar:()=>false};
+  const streets={surfaceAt:()=> 'sidewalk'};
+  const players=Array.from({length:16},(_,i)=>({onlinePeer:i+1,x:0,y:7,z:0}));
+  const places=players.map(self=>meetupSpot(sim,streets,players.filter(p=>p!==self),self.onlinePeer));
+  assert.equal(places[0],null,'the player already there stays put');
+  places[0]=sim.player;
+  for(const a of places){
+    assert.ok(a && Math.hypot(a.x,a.z)<7);
+    for(const b of places)if(a!==b)assert.ok(Math.hypot(a.x-b.x,a.z-b.z)>1.3);
+  }
+  assert.deepEqual(meetupSpot(sim,streets,players.slice(1,2),1,true),places[1],'a returning player makes room for whoever stayed');
+  assert.equal(meetupSpot(sim,streets,[{...players[0],y:10}],2),null,'another floor is clear');
+  assert.equal(meetupSpot(sim,streets,[{...players[0],x:2}],2),null,'a clear arrival never moves');
+});
+
+test('an online arrival stays on the sidewalk and leaves space for cars, street furniture and pedestrians',()=>{
+  const sim={player:{mode:'walk',angle:0,x:0,y:0,z:0},city:{},isBlocked:(x,z)=>z<0,
+    _nearCar:(x,z)=>z>2,nearbyPeople:()=>[{x:-1.65,z:0}]};
+  const peers=[{onlinePeer:1,x:0,y:0,z:0},{onlinePeer:2,x:0,y:0,z:1.65}];
+  const streets={surfaceAt:(x,z)=>x>.4||x< -2.5?'road':'sidewalk'};
+  assert.deepEqual(meetupSpot(sim,streets,peers,3),{x:-1.65,z:1.65});
+  sim.city.waterColumn=()=>true;
+  assert.equal(meetupSpot(sim,streets,peers,3),null);
+  assert.equal(meetupSpot(sim,null,peers,3),null);
 });

@@ -42,3 +42,31 @@ export function sidewalkArrivals(streets,target,place){
   }
   return candidates.sort((a,b)=>a.score-b.score).slice(0,16);
 }
+
+// Friends all get the same best sidewalk from the survey. While the camera is
+// high, let the first player keep it. Later arrivals take clear spots beside
+// them, then the next row along the pavement. No change if the block is full.
+export function meetupSpot(sim, streets, peers, ownId, returning=false) {
+  const p=sim.player;
+  if(!streets || !peers.length || p.mode!=='walk' || sim.room || sim.seat)return null;
+  const nearby=peers.filter(q=>Math.abs(q.y-p.y)<1.6 && Math.hypot(q.x-p.x,q.z-p.z)<9);
+  const overlap=nearby.filter(q=>Math.hypot(q.x-p.x,q.z-p.z)<1.1);
+  if(!overlap.length)return null;
+  // Several arrivals can see one another before any new positions are sent.
+  // Count people still at the starting point, reserving a space for each.
+  const ahead=overlap.filter(q=>q.onlinePeer<ownId).length;
+  if(!returning && !ahead)return null;
+  let skip=Math.max(0,ahead-1);
+  const dx=Math.sin(p.angle), dz=Math.cos(p.angle);
+  for(const along of [0,1,-1,2,-2,3,-3])for(const across of [1,-1,0,2,-2]){
+    if(!along&&!across)continue;
+    const x=p.x+1.65*(across*dz+along*dx), z=p.z+1.65*(along*dz-across*dx);
+    if(nearby.some(q=>Math.hypot(q.x-x,q.z-z)<1.3))continue;
+    if(streets.surfaceAt(x,z)!=='sidewalk' || streets.surfaceAt(x+.42*dz,z-.42*dx)!=='sidewalk' ||
+       streets.surfaceAt(x-.42*dz,z+.42*dx)!=='sidewalk')continue;
+    if(sim.isBlocked(x,z,.55)||sim._nearCar(x,z,.55)||sim.city.waterColumn?.(x,z))continue;
+    if(sim.nearbyPeople?.({x,y:p.y,z},1)?.some(q=>!q.gone && Math.hypot(q.x-x,q.z-z)<.9))continue;
+    if(skip--<=0)return {x,z};
+  }
+  return null;
+}

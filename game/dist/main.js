@@ -5,6 +5,7 @@ import { createPropertyLife } from './property-life.js';
 import { carPortrait } from './home-interiors.js';
 import { onlineAccount } from './online-account.js';
 import { RENDEZVOUS } from './lobby-protocol.js';
+import { meetupSpot } from './sidewalk-arrival.js';
 import { createATM } from './atm.js';
 import { createSkateParks } from './skate-parks.js';
 import { addSkatePlaces, skateArrival } from './skate-sites.js';
@@ -1432,6 +1433,17 @@ function offlineAppearance(){
   sessionAppearance=null;dressPlayer();
 }
 let onlineLobby=null, onlineCity=null, sharedExtras=[], shotFigures=[];
+let meetupArrival=null;
+function settleMeetup(){
+  if(traveling || !switchShot.active || switchShot.stage==='land'){meetupArrival=null;return;}
+  if(!onlineLobby?.joined || !onlineLobby.bodies.length)return;
+  const spot=meetupSpot(sim,streetscape,onlineLobby.bodies,onlineLobby.playerId,meetupArrival.returning);
+  if(!spot)return;
+  Object.assign(sim.player,spot);
+  sim.updateGrounding();
+  switchShot.adjustArrival(sim.player);
+  meetupArrival=null;
+}
 // The car and seat a passenger is in, for the other players who draw them there.
 function riderSeat() {
   const p=sim.player;
@@ -4067,6 +4079,7 @@ function frame(now) {
   sampleFrameTime(elapsedSeconds);
   frameCalm.note(elapsedSeconds);
   onlineLobby?.frame(now,frameSeconds);
+  if(meetupArrival)settleMeetup();
   updateUsePress();
   if(openingVeiled)showOpening(now);
   if(sim)sim.paintedCrossings=streetscape?.paintedCrossings(sim.junctions);
@@ -5059,6 +5072,7 @@ async function travel(place,recovery=null){
     if(!started)$('start-button').click();
     setView('street');$('travel-note').textContent='';
     switchShot.arrive({x:sim.player.x,y:sim.player.y||0,z:sim.player.z,angle:sim.player.angle});
+    meetupArrival=place===RENDEZVOUS?{returning:Boolean(onlineLobby?.joined)}:null;
     // A new borough can upload several batches of meshes after the fly-in.
     // Discard samples from the previous block and let those uploads settle.
     qualityTimer=-2.5;slowSeconds=0;

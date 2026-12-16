@@ -113,6 +113,12 @@ export function createSwitchShot() {
       pending = { ...place }; arrived = 0;
       if (from) top = Math.max(stage === 'rise' ? step : 0, levelsFor(Math.hypot(place.x - from.x, place.z - from.z)) - 1);
     },
+    // A friend may already be standing on this landing spot. Follow the
+    // nearby replacement without restarting the climb or the descent.
+    adjustArrival({x,y,z}) {
+      const target=pending || to;
+      if(target && stage && stage!=='land')Object.assign(target,{x,y,z});
+    },
     cancel() { stage = null; pending = null; },
     update(dt, settled = true, climb = true) {
       if (stage === null) return null;

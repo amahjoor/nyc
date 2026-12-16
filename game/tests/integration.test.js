@@ -1,5 +1,6 @@
 import { Ownership } from '../dist/ownership.js';
 import { RENDEZVOUS } from '../dist/lobby-protocol.js';
+import { meetupSpot } from '../dist/sidewalk-arrival.js';
 import { createPatioStops } from '../dist/patio-stops.js';
 import { frozenGrip } from '../dist/frozen-servings.js';
 import { fitCornerWindows } from '../dist/block-shops.js';
@@ -423,7 +424,7 @@ async function bootHarness({ stored = null, displayStored = null, unavailableSto
   const context = vm.createContext({
     ...globals, performance:{now:()=>timestamp},
     THREE: { ...THREE, WebGLRenderer: RendererStub },
-    createPatioStops, frozenGrip, fitCornerWindows, RENDEZVOUS,
+    createPatioStops, frozenGrip, fitCornerWindows, RENDEZVOUS, meetupSpot,
     Ownership,createHotelStays,createPropertyLife,createHousing,createAutoMarket,carPortrait,headlightSetting,
     createSportsCourts, addCourtPlaces, createPickupPlay, withTeamShirt, fitBasketballHands, createPizzaShift, PICKUP_NAMES,
     vehicleName, facilityIndex, pizzaVenue,

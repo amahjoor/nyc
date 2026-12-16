@@ -323,7 +323,7 @@ export function createLobbyUI({scene,layers,sample,travel,route,showOnMap,announ
     }
     return true;
   }
-  return {walkers,bodies,get joined(){return joined;},get supportsPickup(){return joined&&pickup;},
+  return {walkers,bodies,get playerId(){return id;},get joined(){return joined;},get supportsPickup(){return joined&&pickup;},
     /** Seats of this car that other players have taken, as [across, along] in metres. */
     seatsTaken(car){
       const taken=[];
