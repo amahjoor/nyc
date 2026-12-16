@@ -402,3 +402,36 @@ test('a question during the first sip or bite waits for free hands and cancels w
     assert.equal(view.claims.size+view.cleanups.length,0);
   }
 });
+
+test('the same iced coffee goes out the door or stays for two sips, a break and collection',()=>{
+  for(const [number,stay] of [[1,false],[4,true]]){
+    const view=shop('coffee','East Coffee',9,13,-.42,-1);
+    view.visitNumber=number;
+    const {guests:[guest],sales,admitted,tick,regulars,step}=customers(view,1);
+    const levels=new Set(),events=[];
+    let ordered,paid,emptied;
+    view.group.userData.drinkAt=(glass,kind,show,item,level)=>{
+      if(show && level===0){emptied=glass;events.push('empty');}
+      if(emptied && glass===emptied && !show)events.push('clear');
+    };
+    for(let i=0;i<120/step;i++){
+      tick(20+i*step);
+      if(guest.visit){
+        const {item,phase,task}=guest.visit;
+        ordered=item.name;paid=item.price;
+        if(task?.sip)levels.add(guest.carry);
+        if(phase==='at the café' && !events.includes('rest')){
+          assert.ok(guest.sitting && guest.tableGlass && !guest.visit.employee);
+          events.push('rest');
+        }
+      }else if(admitted.size && !view.cleanups.length)break;
+    }
+    assert.equal(ordered,'Iced coffee');
+    assert.deepEqual(sales,[paid]);
+    assert.deepEqual([...levels],stay?['drink-iced-coffee','drink-iced-coffee@1']:[]);
+    assert.deepEqual(events,stay?['rest','empty','clear']:[]);
+    assert.equal(guest.carry,stay?null:takeawayServing('Iced coffee'));
+    assert.equal(view.occupied.size,regulars);
+    assert.equal(view.queue.length+view.claims.size+view.visitors.size+view.cleanups.length,0);
+  }
+});

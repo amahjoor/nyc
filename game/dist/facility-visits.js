@@ -1,3 +1,4 @@
+import {counterChoice} from './counter-orders.js';
 import {cafeBreak,eatCourse,holdBreak,pastryCourse,positionUtensil} from './diner-course.js';
 import {frozenGrip} from './frozen-servings.js';
 import {coffeePickup,conePickup,holdPickup} from './bakery-service.js';
@@ -1362,16 +1363,8 @@ export function stepServiceJobs(view,time) {
 export function startFacilityVisit(view,person,start,sale,playerSeat,interrupt,viaDoor) {
   const v={person,start,viaDoor,view,room:view.plan,mode:serviceMode(view.plan),playerSeat,sale,phase:'entering',wait:0,path:[start],at:0,number:view.visitNumber++};
   v.item=view.menu[Math.floor(view.random()*view.menu.length)];
-  if(v.room.finish?.bakery){
-    const offer=view.menu.filter(i=>beverage(i)===(v.number%2===0) && servingFor(i));
-    if(offer.length)v.item=offer[Math.floor(v.number/2)%offer.length];
-  }else if(v.mode==='cafe' || v.mode==='bar'){
-    const drinks=view.menu.filter(beverage);
-    if(drinks.length)v.item=drinks[v.number%drinks.length];
-    const f=v.room.finish;
-    if(['pearl','matcha','press'].includes(f?.cafe) && v.number%3!==2)
-      v.item=drinks.find(item=>item.name===f.signature)||v.item;
-  }
+  if(v.mode==='cafe' || v.mode==='bar')
+    v.item=counterChoice(view.menu,v.room.finish,v.mode,v.number) || v.item;
   if(v.mode==='jeweler')v.item=view.menu.find(i=>i.model==='ringSample')||v.item;
   if(v.mode==='restaurant'){
     const meals=view.menu.filter(i=>i.effect==='meal');if(meals.length)v.item=meals[v.number%meals.length];
