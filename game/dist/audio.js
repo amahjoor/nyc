@@ -286,10 +286,13 @@ export class CityAudio {
       tone.onended=()=>{tone.disconnect();gain.disconnect();};
     }
   }
-  gunshot() {
+  /** A pistol shot. `level` under 1 is one fired at a distance by somebody else. */
+  gunshot(level = 1) {
     if (!this.ctx || !this.enabled) return;
     // A pistol shot in four parts: the crack of the round, the bark of the gun, its thump, and what the street gives back.
-    const c = this.ctx, t = c.currentTime, out = this.master;
+    const c = this.ctx, t = c.currentTime;
+    let out = this.master;
+    if (level < 1) { out = c.createGain(); out.gain.value = level; out.connect(this.master); }
     const noise = (type, frequency, q, level, attack, length) => {
       const source = c.createBufferSource(), filter = c.createBiquadFilter(), gain = c.createGain();
       source.buffer = this.noise; filter.type = type; filter.frequency.value = frequency; filter.Q.value = q;

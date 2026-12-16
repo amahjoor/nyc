@@ -17,10 +17,18 @@ export function capturePose(body, player) {
     Math.atan2(Math.sin(body.mesh.rotation.y-player.angle), Math.cos(body.mesh.rotation.y-player.angle)),hip.x,hip.y,hip.z,btoa(String.fromCharCode(...packed))];
 }
 
-export function remoteCharacter(group, layers, getShop) {
+/**
+ * Another player's body. `makeGun` puts a pistol in the right hand of a body it is given and returns it,
+ * hidden; without it nobody is seen to carry one.
+ */
+export function remoteCharacter(group, layers, getShop, makeGun = null) {
   let desired=tidyPerson(null), seen=null, body=null, pending=false, disposed=false, retry=0;
   let shirt=null,seenShirt=null;
-  let previousPose='', bytes='', target=null;
+  let previousPose='', bytes='', target=null, gun=null;
+  function dropGun() {
+    gun?.traverse(part=>{part.geometry?.dispose();part.material?.dispose();});
+    gun?.removeFromParent();gun=null;
+  }
   function load(now) {
     const shop=getShop();
     if(!shop || !desired || (desired===seen && seenShirt===shirt) || pending || now<retry)return;
@@ -30,7 +38,7 @@ export function remoteCharacter(group, layers, getShop) {
       const next=createHumanMesh(built,built.look);
       next.mesh.name='Player character';
       next.mesh.traverse(part=>layers.forEach(layer=>part.layers.enable(layer)));
-      if(body){group.remove(body.mesh);body.dispose();}
+      if(body){dropGun();group.remove(body.mesh);body.dispose();}
       body=next;target=next.mesh.quaternion.clone();group.add(body.mesh);seen=design;seenShirt=colour;
     }).catch(()=>{retry=performance.now()+3000;}).finally(()=>{pending=false;});
   }
@@ -58,6 +66,17 @@ export function remoteCharacter(group, layers, getShop) {
         body.bones[i].quaternion.slerp(target,f);
       }
     },
+    /** Show or put away the pistol in their hand. */
+    arm(show){
+      if(!body || !makeGun)return;
+      if(show && !gun)gun=makeGun(body);
+      if(gun)gun.visible=show && body.mesh.visible;
+    },
+    /** Where a joint of the body is as it is drawn now, written to `point`, or nothing while there is no body to ask. */
+    joint(name,point){
+      const bone=body?.mesh.visible ? body.bones[body.rig.index.get(name)] : null;
+      return bone ? bone.getWorldPosition(point) : null;
+    },
     placeCarry(prop,heading){
       const hand=body?.bones[body.rig.index.get('hand_l')];
       if(hand){
@@ -65,6 +84,6 @@ export function remoteCharacter(group, layers, getShop) {
       }else prop.position.set(.15*Math.cos(heading)+.28*Math.sin(heading),1.02,.28*Math.cos(heading)-.15*Math.sin(heading));
       prop.rotation.y=heading;
     },
-    dispose(){disposed=true;if(body){group.remove(body.mesh);body.dispose();}}
+    dispose(){disposed=true;if(body){dropGun();group.remove(body.mesh);body.dispose();}}
   };
 }

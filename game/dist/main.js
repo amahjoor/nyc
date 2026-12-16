@@ -847,6 +847,24 @@ function meleeTarget(){
   if(!officer || (person && Math.hypot(person.x-p.x,person.z-p.z)<Math.hypot(officer.x-p.x,officer.z-p.z)))return person;
   return officer;
 }
+// Another player within reach and in front, as a punch or a kick looks for anyone on the street.
+function rivalInReach(){
+  if(!onlineLobby?.joined || pickup?.active)return null;
+  const p=sim.player,fx=Math.sin(p.angle),fz=Math.cos(p.angle);
+  let best=null,reach=1.85;
+  for(const rival of onlineLobby.targets){
+    const dx=rival.x-p.x,dz=rival.z-p.z,gap=Math.hypot(dx,dz);
+    if(rival.seated || gap>reach || gap<.01 || Math.abs((rival.y??p.y)-p.y)>1.3 || (dx*fx+dz*fz)/gap<.2)continue;
+    best=rival;reach=gap;
+  }
+  return best;
+}
+/** Whoever a blow thrown now would be meant for: the nearest of the people on the street, the police and the other players. */
+function strikeTarget(){
+  const p=sim.player,local=meleeTarget(),rival=rivalInReach();
+  if(!rival || local && Math.hypot(local.x-p.x,local.z-p.z)<=Math.hypot(rival.x-p.x,rival.z-p.z))return local;
+  return rival;
+}
 function resolveMelee(event) {
   const {action,x,y,z,angle,low}=event, kick=event.kind==='kick';
   audio.effect('swing',sim.player,.32,11);
@@ -857,6 +875,11 @@ function resolveMelee(event) {
   const target=action?.point && action.touched!==false ? action.target : null;
   if (target && !sim.player.reaction && !sim.ending) {
     const heavy=kick || action.heavy;
+    if(target.onlinePeer){
+      // Another player takes the blow in their own game (lobby.js).
+      onlineLobby.hit(target.onlinePeer,'strike',Math.round(angle*100)/100,heavy?1:0,'');sim.assault(target.x,target.z);
+      audio.effect(heavy?'heavyHit':'bodyHit',target,.62,17);return target;
+    }
     if(target.sceneId && onlineCity?.replica){
       onlineLobby.contact(['strike',target.sceneId,angle,0,'']);sim.assault(target.x,target.z);
       audio.effect(heavy?'heavyHit':'bodyHit',target,.62,17);return target;
@@ -903,7 +926,7 @@ function meleeFocus(controls){
   }
   const eligible=a=>a && !a.gone && !a.dead && !(a.hp<=0 || a.health<=0 || a.absentUntil>sim.elapsed || a.downUntil>sim.elapsed)
     && Math.abs((a.y??p.y)-p.y)<1.4 && Math.hypot(a.x-p.x,a.z-p.z)<5.5 && sim._hasSight(p,a);
-  const actors=[...(crowd?.people||[]),...streetTargets(),...sim.police.officers,...sim.police.fieldOfficers];
+  const actors=[...(crowd?.people||[]),...streetTargets(),...sim.police.officers,...sim.police.fieldOfficers,...(onlineLobby?.joined ? onlineLobby.targets.filter(rival=>!rival.seated) : [])];
   if(!actors.includes(lockedPerson) || !eligible(lockedPerson)){
     lockedPerson=null;
     let best=Infinity;
@@ -1288,7 +1311,7 @@ function action(name,event) {
   if(name==='fight' || name==='light' || name==='heavy' || name==='heavyMelee' || name==='cover') {
     if(sim.doorway?.take)return;
     if(!streetControls() || sim.seat || sim.room)return;
-    const target=grabbedPerson || lockedPerson || meleeTarget();
+    const target=grabbedPerson || lockedPerson || strikeTarget();
     if(name==='cover' || name==='heavy' && (!target && !input.focusing || sim.player.armed || sim.player.cover)){
       if(sim.toggleCover() || name==='cover' || sim.player.armed)return;
     }
@@ -1524,10 +1547,15 @@ async function openOnlineLobby(autoJoin = false, signedIn = false) {
     onlineLobby=createLobbyUI({scene,account:getOnlineAccount(),offline:offlineAppearance,layers:[ROOM_LAYER,SUBWAY_LAYER],announce,getShop:()=>bodyShop,
       onSlice:m=>pizzaShift?.receive(m),onJoined:()=>pizzaShift?.connected(),
       decor:{mine:()=>propertyLife?.decorToShare(),show:rows=>propertyLife?.showDecor(rows)},
+      // Players hurting each other: the pistol in another player's hand, a round or a blow landing here, a shot heard, a kill of this player's.
+      combat:{gun:createGun,struck:peerStruck,heard:peerFired,
+        killed:name=>sim.offence('killing',{x:sim.player.x,y:sim.player.y,z:sim.player.z,message:'You killed '+name+'.'})},
       onPickup:message=>pickup?.receive(message),pickupShirt:id=>pickup?.shirtFor(id),city:onlineCity,sampleMotion:()=>({pose:capturePose(playerBody,sim.player),
         ride:sim.player.mode==='drive' && sim.vehicle?packCar(sim.vehicle):bookedCab()?packCar(bookedCab()):null,awake:!paused&&!mapOpen&&!document.hidden,heat:sim.heat,
         // Wasted and busted are named, so friends are told even if they were looking away.
         status:sim.ending?.kind==='wasted'?1:sim.ending?.kind==='busted'?2:0,seat:riderSeat(),
+        // Whose doing it was, if another player's, and whether the pistol is in this player's hand.
+        slayer:sim.slayer||0,armed:Boolean(sim.player.armed) && sim.player.mode==='walk' && !sim.ending,
         // The aircraft, boat or bike this player has the controls of, or rides along in.
         craft:onlineCity.transport?.report()||null,
         cab:summonedCab()?packCar(summonedCab()):null}),
@@ -2133,11 +2161,19 @@ function shotFired(event) {
     const actor=figure.contactActor || figure;
     return !figure.player && !uniformed.has(actor) && !actor.abandoned && !(actor.absentUntil>sim.elapsed);
   });
+  // The other players can be shot as anyone can.
+  if(onlineLobby?.joined && !pickup?.active)people.push(...onlineLobby.targets);
   const views=[...new Set([view,...(storefronts?.rooms || [])])].filter(Boolean);
   const cars=sim.cars.filter(car=>Math.hypot(car.x-event.x,car.z-event.z)<GUN.range+8);
   const poses=new Map();
   function poseFor(actor){
     if(poses.has(actor))return poses.get(actor);
+    if(actor.onlinePeer){
+      // Another player is hit where their body is drawn. In a seat there is nowhere else to hit them.
+      const drawn=shotPose((person,name)=>onlineLobby.joint(person.onlinePeer,name,new THREE.Vector3()),actor) || (actor.seated ? [] : null);
+      poses.set(actor,drawn);
+      return drawn;
+    }
     const body=uniformed.has(actor) ? officerModels.get(actor.id)?.body : null;
     const pose=shotPose((person,name)=>{
       const point=new THREE.Vector3();
@@ -2199,13 +2235,24 @@ function shotFired(event) {
   const impact=start.clone().addScaledVector(ray,result.distance);
   police.shots.push({at:sim.elapsed,hit:Boolean(result.actor),x:start.x,y:start.y,z:start.z,tx:impact.x,ty:impact.y,tz:impact.z});
   police.shotsFired++;police.armed=true;gunWatch=20;
+  if(onlineLobby?.joined){
+    // Where another game runs the street the police are not drawn from here, and the flash is shown apart from theirs.
+    if(onlineCity?.replica)peerShots.push(police.shots.at(-1));
+    onlineLobby.fired([start.x,start.y,start.z,impact.x,impact.y,impact.z].map(value=>Math.round(value*100)/100));
+  }
   const zone=result.zone;
   if(result.actor){
     carSmoke?.impact(impact.x,impact.y,impact.z,ray.x,ray.y,ray.z,'body');
   }else if(result.distance<GUN.range-.01){
     carSmoke?.impact(impact.x,impact.y,impact.z,ray.x,ray.y,ray.z,result.metal?'metal':'wall');
   }
-  if(result.actor?.sceneId && onlineCity?.replica){
+  if(result.actor?.onlinePeer){
+    // Another player takes the round in their own game (lobby.js). The reticle says it landed.
+    const rival=result.actor;
+    onlineLobby.hit(rival.onlinePeer,'shot',Math.round(ray.x*1000)/1000,Math.round(ray.z*1000)/1000,zone);
+    hitMark.pending=null;hitMark.kill=false;hitMark.down=false;hitMark.until=sim.elapsed+.12;
+    sim.offence('assault',{x:rival.x,y:rival.y,z:rival.z,message:'You shot '+(rival.name || 'somebody')+'.'});
+  }else if(result.actor?.sceneId && onlineCity?.replica){
     onlineLobby.contact(['shot',result.actor.sceneId,ray.x,ray.z,zone]);
     hitMark.pending=result.actor;hitMark.confirmBy=sim.elapsed+1;
     hitMark.kill=false;hitMark.down=false;hitMark.until=sim.elapsed+.12;
@@ -2224,6 +2271,45 @@ function shotFired(event) {
   alarmStreet({...event,y:sim.player.y},80,.85,{kind:'shot',line:flat>.5 ? {x:ray.x/flat,z:ray.z/flat,reach:result.distance*flat,hit:result.actor} : null});
   if(!sim.room)sim.noteGunfire(event.x,event.z,sim.player.y);
   sim.offence('gunfire',{x:event.x,y:sim.player.y,z:event.z,message:'Gunfire was reported.'});
+}
+// Shots fired by other players, for the flash at the muzzle, while another game runs the street.
+const peerShots=[];
+/** Another player's round or blow has landed on this one (lobby.js). What it costs is decided here, in the game of whoever was hit. */
+function peerStruck({from,name,kind,x,z,zone}){
+  if(!started || !sim || sim.ending || sim.health<=0 || traveling || pickup?.active || pizzaShift?.active)return;
+  const p=sim.player;
+  if(kind==='shot'){
+    sim.struckBy(from,name);
+    sim.hurt(zone==='head'?60:zone==='legs'?15:25,'player');
+    audio.effect('bodyHit',p,.55,17);
+    // A round in the leg of somebody already badly hurt takes the leg from under them.
+    if(zone==='legs' && sim.health>0 && sim.health<35 && p.mode==='walk')sim.pushPlayer(x*1.4,z*1.4,{fall:true,lift:.3,rest:.6});
+  }else{
+    // A blow is slipped or blocked as one from anybody on the street is (crowd.js).
+    const fx=Math.sin(x),fz=Math.cos(x),heavy=z===1;
+    const slipped=p.move?.kind==='dodge' && p.move.t>=.04 && p.move.t<=.28;
+    const blocked=p.meleeBlock && fx*Math.sin(p.angle)+fz*Math.cos(p.angle)<-.35;
+    if(slipped || blocked || p.mode!=='walk')return;
+    sim.struckBy(from,name);
+    sim.hurt(heavy?18:12,'player');
+    audio.effect(heavy?'heavyHit':'bodyHit',p,.62,17);
+    sim.pushPlayer(fx*(heavy?4.2:3.2),fz*(heavy?4.2:3.2),{fall:sim.health<30,clip:'hitChest'});
+  }
+  if(sim.elapsed-(peerStruck.said||-Infinity)>8 || peerStruck.by!==from){
+    peerStruck.said=sim.elapsed;peerStruck.by=from;
+    announce(name+(kind==='shot'?' is shooting at you':' hit you'));
+  }
+}
+/** Another player fired: the shot is heard, its flash is seen, and the street takes fright as it does at anyone's gun. */
+function peerFired(from,[x,y,z,tx,ty,tz]){
+  if(!started || !sim || traveling)return;
+  const shot={at:sim.elapsed,hit:false,x,y,z,tx,ty,tz};
+  if(onlineCity?.replica)peerShots.push(shot);else sim.police.shots.push(shot);
+  const gap=Math.hypot(x-sim.player.x,z-sim.player.z);
+  audio.gunshot(Math.max(.1,1-gap/170));
+  const dx=tx-x,dz=tz-z,flat=Math.hypot(dx,dz);
+  alarmStreet({x,y,z},80,.85,{kind:'shot',line:flat>.5 ? {x:dx/flat,z:dz/flat,reach:flat,hit:null} : null});
+  if(!sim.room)sim.noteGunfire(x,z,y);
 }
 /** The pistol in the player's hand: a few boxes, held by the bone of the right hand. */
 function pistolMesh() {
@@ -4174,7 +4260,7 @@ function frame(now) {
       const p=sim.player;
       if(!streetControls() || p.armed || p.mode!=='walk' || p.reaction || sim.room || sim.seat || wheelSelection!==null || sim.elapsed>queuedStrike.expires)queuedStrike=null;
       else if(!p.move && !(p.swing>.08)){
-        sim.fight(lockedPerson || meleeTarget(),queuedStrike.style);
+        sim.fight(lockedPerson || strikeTarget(),queuedStrike.style);
         queuedStrike=null;
       }
     }
@@ -4544,8 +4630,10 @@ function frame(now) {
     sim.onlineBodies=onlineLobby?.joined?onlineLobby.bodies:null;
     sim.onlineSeats=car=>onlineLobby?.seatsTaken(String(car.id)) || [];
     sim.onPeerBump=(peer,vx,vz,fall)=>onlineLobby?.bump(peer,vx,vz,fall);
+    sim.peerName=id=>onlineLobby?.nameOf(id) || '';
+    while(peerShots.length && sim.elapsed-peerShots[0].at>.3)peerShots.shift();
   }
-  policeScene.update(onlineCity?.replica?{sim,helicopter:onlineCity.air,shots:[]}:sim.police,elapsed,started&&!cityView);
+  policeScene.update(onlineCity?.replica?{sim,helicopter:onlineCity.air,shots:peerShots}:sim.police,elapsed,started&&!cityView);
   // Shop fronts take the names of the places the registers put behind them.
   // Whose front is whose is worked out again when the places, the buildings
   // or the streets around change, or the player has gone thirty metres.

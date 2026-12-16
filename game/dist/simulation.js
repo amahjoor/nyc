@@ -1853,6 +1853,11 @@ export class Simulation {
     if (this.health <= 0) this._downed = cause;
   }
 
+  /** Another player's round, blow or car has just landed on this one. If it ends here within ten seconds, it was their doing. */
+  struckBy(id, name = '') {
+    this.attacker = {id, name, at:this.elapsed};
+  }
+
   interact(targetCar=null) {
     const player = this.player;
     if (this.ending || player.reaction || player.move?.access || player.move?.kind==='bail') return false;
@@ -2032,7 +2037,7 @@ export class Simulation {
     if (this.player.mode === 'bike' || this.player.mode === 'skate') this.player.mode = 'walk';
     this.player.board = null;
     this.bike = null;
-    this._downed = null; this.ending = null;
+    this._downed = null; this.ending = null; this.attacker = null; this.slayer = 0;
     this.player.airCarry=null;this.player.move=null;
     this.player.armed = false; this.player.reloading = 0; this.player.standing = null;
     this.health = 100;
@@ -2159,8 +2164,10 @@ export class Simulation {
       const car=this.cars[i];
       // Online, another game runs the street's traffic. This one still drives the player's car and the cab they booked.
       if (car.onlineDriver || this.onlineReplica && !car.controlled && !car.ownRide) {
+        // The car was moved before this step, and the player's own walk has already stepped them clear of it.
+        // Reach a little past the bodywork for them, where the car is coming at them.
         if (!this.room && !this.subway?.enclosed && ['walk','bike','skate'].includes(this.player.mode) &&
-            vehicleTravelSpeed(car)>.02 && distance(car,this.player)<7) this._hitPerson(car,this.player,vehicleTravelSpeed(car));
+            vehicleTravelSpeed(car)>.02 && distance(car,this.player)<7) this._hitPerson(car,this.player,vehicleTravelSpeed(car),false,.16);
         continue;
       }
       if(car.bodyRock){
@@ -2251,8 +2258,11 @@ export class Simulation {
     this._updateMission(dt,Boolean(this.subway));
     if (this.health <= 0 && !this.ending) {
       const cause = this._downed || 'wreck';
-      const reason = { fire: 'Caught in a vehicle fire.', fight: 'You got knocked out.', police: 'Shot by the police.', fall: 'That fall put you down.', traffic: 'You were run down.', train: 'Struck by a subway train.' };
-      const line = cause === 'wreck' ? 'Your car was wrecked.' : reason[cause] || 'You were injured.';
+      const by = this.attacker && this.elapsed - this.attacker.at < 10 ? this.attacker : null;
+      // Whose doing it was, for the lobby to say (lobby.js).
+      this.slayer = by?.id || 0;
+      const reason = { fire: 'Caught in a vehicle fire.', fight: 'You got knocked out.', police: 'Shot by the police.', fall: 'That fall put you down.', traffic: 'You were run down.', train: 'Struck by a subway train.', player: 'Another player killed you.' };
+      const line = by ? (by.name || this.peerName?.(by.id) || 'Another player') + ' killed you.' : cause === 'wreck' ? 'Your car was wrecked.' : reason[cause] || 'You were injured.';
       this.end('wasted', line, loss => this.recoverAt('hospital', line + ' ' + loss));
     }
   }
@@ -2496,12 +2506,17 @@ export class Simulation {
     receiveImpulse(p,vx,vz,options);
   }
 
-  _hitPerson(car, person, speed, bystander = false) {
+  _hitPerson(car, person, speed, bystander = false, reach = 0) {
     if(person===this.player && person.inPickup)return;
     if(person.move?.kind==='bail' && person.move.car===car.id)return;
     if(person.standing?.id===car.id || person.move?.support?.id===car.id || person.absentUntil>this.elapsed) return;
-    const hit = carContact(car, person.x, person.z, PLAYER_RADIUS, person.y);
+    const hit = carContact(car, person.x, person.z, PLAYER_RADIUS + reach, person.y);
     if (!hit || feetClearCar(hit,person.x,person.y,person.z)) return;
+    if (reach && hit.depth <= reach) {
+      // Within reach but not touching: only the side of the car that is moving towards them counts.
+      const vx = car.velocityX ?? Math.sin(car.angle)*car.speed, vz = car.velocityZ ?? Math.cos(car.angle)*car.speed;
+      if (vx*hit.nx + vz*hit.nz < .3*speed) return;
+    }
     const player = person === this.player, hard = speed > 3;
     const first = !(person.trafficHitUntil > this.elapsed);
     if (first) this.onVehicleContact?.('person',car,person,speed);
@@ -2516,6 +2531,7 @@ export class Simulation {
           const vx=car.velocityX || Math.sin(car.angle)*car.speed, vz=car.velocityZ || Math.cos(car.angle)*car.speed;
           this.pushPlayer(vx*.60+hit.nx,vz*.60+hit.nz,{fall:true,lift:Math.min(4.5,speed*.21),rest:.5});
         }
+        if (car.onlineDriver && car.onlineDriverId) this.struckBy(car.onlineDriverId);
         this.hurt(Math.min(36, speed * 1.5), 'traffic');
       }
     } else if (person.state !== 'down' && !(person.downUntil > this.elapsed)) {

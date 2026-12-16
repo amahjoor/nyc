@@ -97,7 +97,7 @@ test('friends share one street scene, retain it on late join and elect a new pub
   const cab=['ride-k3-1','taxi',60,3,20,.1,6,'#f2c400','sedan','Ford','Crown Victoria',2011,'',32,0,0,0,0,1,0,0,0,'','sedan'];
   b.send('motion',null,null,true,0,0,null,null,cab);
   const summoned=await wait(a.ws,m=>m.type==='city' && m.motion.some(row=>row[6]));
-  assert.deepEqual(summoned.motion.find(row=>row[0]===b.id).slice(2),[null,0,null,null,cab]);
+  assert.deepEqual(summoned.motion.find(row=>row[0]===b.id).slice(2),[null,0,null,null,cab,0]);
   b.send('motion',null,null,true,0,0,null,null,cab.with(2,900));
   await wait(a.ws,m=>m.type==='city' && m.motion.some(row=>row[0]===b.id && row[6]===null));
   b.send('state',13,3,20,0,0,'room/shop42',1);
@@ -206,6 +206,55 @@ test('a home is shown to the friends standing in it as the player who holds it f
   neighbour.into('street');neighbour.send('decor',rows);
   await wait(guest.ws,m=>m.type==='snapshot');await wait(guest.ws,m=>m.type==='snapshot');
   assert.equal(again,false);assert.equal(leaked,false);
+});
+
+test('players hurt each other: a round or a blow reaches whoever it landed on, a shot is heard, and a kill is named',async t=>{
+  const lobby=createLobby({clock:()=>5000});t.after(()=>lobby.close());
+  lobby.server.listen(0,'127.0.0.1');await once(lobby.server,'listening');
+  const url='ws://127.0.0.1:'+lobby.server.address().port+'/lobby';
+  async function join(){
+    const ws=new WebSocket(url,PROTOCOL);
+    const {id}=await wait(ws,m=>m.type==='welcome');
+    const send=(...parts)=>ws.send(JSON.stringify(parts));
+    const got=[];ws.on('message',bytes=>got.push(JSON.parse(bytes)));
+    return {ws,id,send,got,at:(x,z,space='street')=>send('state',x,3,z,0,0,space,0)};
+  }
+  const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+  const hits=player=>player.got.filter(m=>m.type==='hit');
+  const a=await join(), b=await join(), far=await join();
+  a.at(10,20);b.at(30,20);far.at(10,2000);
+  await wait(a.ws,m=>m.near?.length===1);await wait(far.ws,m=>m.type==='snapshot');
+  // A round says the way it was going and where it landed, and who fired it.
+  const shot=wait(b.ws,m=>m.type==='hit');
+  a.send('hit',b.id,'shot',1,0,'torso');
+  assert.deepEqual(await shot,{type:'hit',from:a.id,name:'Canal 1',kind:'shot',x:1,z:0,zone:'torso'});
+  // Sooner than a pistol fires again, a blow from across the street, a part nobody has, and someone out of range: none arrive.
+  a.send('hit',b.id,'shot',1,0,'head');a.send('hit',b.id,'strike',0,0,'');
+  await pause(160);a.send('hit',b.id,'shot',1,0,'wing');a.send('hit',far.id,'shot',1,0,'torso');
+  // The shot is heard by whoever is in earshot.
+  const heard=wait(b.ws,m=>m.type==='fire');
+  a.send('fire',[10,4.4,20,30,4.2,20]);
+  assert.deepEqual(await heard,{type:'fire',from:a.id,row:[10,4.4,20,30,4.2,20]});
+  // At arm's length a blow lands: the way the attacker faced, and that it was a heavy one.
+  const blow=wait(b.ws,m=>m.type==='hit' && m.kind==='strike');
+  a.at(29,20);a.send('hit',b.id,'strike',1.57,1,'');
+  assert.deepEqual(await blow,{type:'hit',from:a.id,name:'Canal 1',kind:'strike',x:1.57,z:1,zone:''});
+  // The pistol in a player's hand is shown to the others.
+  a.send('motion',null,null,true,0,0,null,null,null,1);
+  await wait(b.ws,m=>m.type==='city' && m.motion.some(row=>row[0]===a.id && row[7]===1));
+  // Wasted by another player: the lobby says whose doing it was.
+  const news=wait(far.ws,m=>m.type==='news' && m.items.some(item=>item[0]==='killed'));
+  b.send('slain',a.id);b.send('motion',null,null,true,0,1,null);
+  assert.deepEqual((await news).items.find(item=>item[0]==='killed'),['killed',a.id,'Canal 1',0,'Mulberry 2']);
+  // Down, they take nothing more. Back from hospital they are left alone for a few seconds, until they fire themselves.
+  await pause(160);a.send('hit',b.id,'shot',1,0,'torso');
+  b.send('motion',null,null,true,0,0,null);
+  await pause(160);a.send('hit',b.id,'shot',1,0,'torso');
+  await wait(b.ws,m=>m.type==='snapshot');await wait(b.ws,m=>m.type==='snapshot');
+  assert.equal(hits(b).length,2);assert.equal(hits(far).length,0);assert.equal(far.got.some(m=>m.type==='fire'),false);
+  b.send('fire',[30,4.4,20,29,4.4,20]);
+  const again=wait(b.ws,m=>m.type==='hit' && m.zone==='legs');
+  await pause(160);a.send('hit',b.id,'shot',1,0,'legs');await again;
 });
 
 const password='sample.test.password';

@@ -72,7 +72,7 @@ function placeTag(tag,size,distance,seat){
     tag.position.y+=row*size*distance*1.08;
   }
 }
-function createPeer(row,scene,layers,getShop){
+function createPeer(row,scene,layers,getShop,makeGun){
   const [id,name,x,y,z,angle,mode,tint]=row;
   const group=new THREE.Group(), figure=model(mode,tint), tag=label(name,hex(tint));
   group.name='Online player '+id;group.add(figure,tag);
@@ -80,8 +80,8 @@ function createPeer(row,scene,layers,getShop){
   group.position.set(x,y,z);figure.rotation.y=angle;scene.add(group);
   const colour=hex(tint);
   // The same shape as a pedestrian, so the local player collides with it as with anyone on the street.
-  const body={onlinePeer:id,x,y,z,heading:angle,speed:0,look:{height:1.72},shove:[0,0]};
-  return {group,figure,tag,colour,character:remoteCharacter(group,layers,getShop),mode,tint,name,x,y,z,angle,signal:-1,moving:false,body,condition:0,layers};
+  const body={onlinePeer:id,name,x,y,z,heading:angle,speed:0,look:{height:1.72},shove:[0,0]};
+  return {group,figure,tag,colour,character:remoteCharacter(group,layers,getShop,makeGun),mode,tint,name,x,y,z,angle,signal:-1,moving:false,body,condition:0,layers};
 }
 const CONDITIONS=['','WASTED','BUSTED'];
 // Wasted and busted are said on the name tag, for as long as they last.
@@ -125,7 +125,7 @@ const validPeer = row => Array.isArray(row) && row.length===9 && Number.isSafeIn
   Number.isInteger(row[6]) && MODES[row[6]] && Number.isInteger(row[7]) && COLOURS[row[7]] &&
   Number.isInteger(row[8]) && row[8]>=-1 && row[8]<SIGNALS.length;
 
-export function createLobbyUI({scene,layers,sample,travel,route,showOnMap,announce,getShop,city,sampleMotion,account,offline,onPickup,pickupShirt,onSlice,onJoined,decor}){
+export function createLobbyUI({scene,layers,sample,travel,route,showOnMap,announce,getShop,city,sampleMotion,account,offline,onPickup,pickupShirt,onSlice,onJoined,decor,combat}){
   const el=id=>document.getElementById('lobby-'+id);
   const peers=new Map(),dialog=el('dialog');
   // Players beyond the nearby rows, or in another space: enough to place them on the map.
@@ -142,17 +142,20 @@ export function createLobbyUI({scene,layers,sample,travel,route,showOnMap,announ
   const designs=new Map(), motion=new Map(), walkers=[], kitchenHands=new Map(), pies=pizzaModels();
   // Bodies the local player cannot walk through, and each player's last known wasted or busted state.
   const bodies=[], conditions=new Map();
+  // Everyone who can be shot or struck: each player whose body is drawn, on foot, on a bike or in a seat.
+  const targets=[];
   const riding=key=>motion.get(key)?.seat || motion.get(key)?.craft || null;
   // What other players are doing goes in the feed above the radar. What happens to this player's own
   // connection stays in the middle of the screen.
   const feed=createFeed(document.getElementById('online-feed'),announce);
   const NEWS={joined:name=>name+' joined',left:name=>name+' left',wasted:name=>name+' was wasted',busted:name=>name+' was busted',
+    killed:(name,victim)=>typeof victim==='string' && victim.length<=32 ? name+' killed '+victim : null,
     craft:(name,craft)=>name+' took the '+(city.transport?.craft(craft)?.spec.name.toLowerCase() || 'controls'),
     with:(name,driver)=>typeof driver==='string' && driver.length<=32 ? name+' is riding with '+driver : null,
     court:(name,sport)=>['basketball','soccer'].includes(sport) ? name+' started pickup '+sport : null,
     sprint:(name,ms)=>Number.isFinite(ms) ? name+' finished the Broadway sprint in '+(ms/1000).toFixed(1)+' s' : null};
   if(city.transport)city.transport.countAboard=craft=>[...motion.values()].filter(state=>state.craft?.length===1 && state.craft[0]===craft).length;
-  let doorSentAt=-Infinity, decorSent='';
+  let doorSentAt=-Infinity, decorSent='', slainSent=false;
   let id=0, host=0, seconds=0, serverTimeAt=0, publishedAt=-Infinity;
   let socket=null, joined=false, me='',capacity=0,online=0,lastSent=-Infinity,gate=null,best='',space=null;
   let assignedTint=0, connecting=false, pickup=false, slices=false;
@@ -171,11 +174,11 @@ export function createLobbyUI({scene,layers,sample,travel,route,showOnMap,announ
   }
   function clearPeers(){
     for(const p of peers.values())removePeer(p);
-    peers.clear();walkers.length=0;bodies.length=0;roster.clear();showOnMap([]);
+    peers.clear();walkers.length=0;bodies.length=0;targets.length=0;roster.clear();showOnMap([]);
   }
   function reset(message){
     if(gate!==null)route(null,SPRINT[gate]);
-    decorSent='';serverTimeAt=0;city.disconnect();designs.clear();motion.clear();conditions.clear();elsewhere.clear();host=0;id=0;publishedAt=-Infinity;
+    decorSent='';slainSent=false;serverTimeAt=0;city.disconnect();designs.clear();motion.clear();conditions.clear();elsewhere.clear();host=0;id=0;publishedAt=-Infinity;
     kitchenHands.clear();clearPeers();offline();joined=false;pickup=false;slices=false;onPickup?.({court:null});onSlice?.({disconnected:true});socket=null;gate=null;best='';space=null;
     resetSignal();el('status').textContent=message;el('race').textContent=startSprint;controls();
   }
@@ -242,8 +245,11 @@ export function createLobbyUI({scene,layers,sample,travel,route,showOnMap,announ
         for(const item of m.items.slice(0,64)){
           if(!Array.isArray(item))continue;
           const [kind,who,name,tint,detail]=item;
-          if(who===id || !Object.hasOwn(NEWS,kind) || typeof name!=='string' || name.length>32 || !COLOURS[tint])continue;
-          const text=NEWS[kind](name,detail);
+          if(!Object.hasOwn(NEWS,kind) || typeof name!=='string' || name.length>32 || !COLOURS[tint])continue;
+          // What this player did is not news to them, except whom they killed.
+          if(who===id && kind!=='killed')continue;
+          const text=NEWS[kind](who===id?'You':name,detail);
+          if(text && who===id)combat?.killed(detail);
           if(text)feed.add(text,hex(tint));
         }
       }else if(joined && m.type==='appearance'){
@@ -252,9 +258,9 @@ export function createLobbyUI({scene,layers,sample,travel,route,showOnMap,announ
         if(m.host!==host){city.release(m.host===id);host=m.host;publishedAt=-Infinity;}
         seconds=m.seconds;serverTimeAt=performance.now();
         motion.clear();
-        for(const [peer,pose,ride,status,seat,craft] of m.motion){
+        for(const [peer,pose,ride,status,seat,craft,,armed] of m.motion){
           const aboard=!ride && validBerth(craft)?craft:null;
-          motion.set(peer,{pose,ride,seat:validRider(seat)?seat:null,craft:aboard});
+          motion.set(peer,{pose,ride,seat:validRider(seat)?seat:null,craft:aboard,armed:armed===1});
           if(aboard?.length===11)city.transport?.pilot(peer,aboard);
           const condition=status===1 || status===2?status:0;
           if((conditions.get(peer)||0)!==condition){
@@ -265,11 +271,19 @@ export function createLobbyUI({scene,layers,sample,travel,route,showOnMap,announ
         }
         // The cars other players' games move: the one each drives or rides in, and a cab on its way to them.
         city.drivers(m.motion.flatMap(row=>[row[2],row[6]].filter(Boolean)));
+        // Whose car it is, so that whoever it runs down knows who did it.
+        for(const row of m.motion){const car=row[2] && city.car(row[2][0]);if(car)car.onlineDriverId=row[0];}
       }else if(joined && m.type==='contact' && host===id && m.space===space){
         city.contact(m.event,m.source);
       }else if(joined && m.type==='decor' && m.space===space && Array.isArray(m.rows)){
         // The home this player is visiting, as the friend who holds it furnished it.
         decor?.show(m.rows);
+      }else if(joined && m.type==='hit' && Number.isSafeInteger(m.from) && typeof m.name==='string' && m.name.length<=32 &&
+          (m.kind==='shot' || m.kind==='strike') && Number.isFinite(m.x) && Number.isFinite(m.z)){
+        // Another player's round or blow landed on this one.
+        combat?.struck(m);
+      }else if(joined && m.type==='fire' && Array.isArray(m.row) && m.row.length===6 && m.row.every(Number.isFinite)){
+        combat?.heard(m.from,m.row);
       }else if(joined && m.type==='occupied'){
         city.denyDrive(m.car);
       }else if(joined && m.type==='crafts' && Array.isArray(m.rows)){
@@ -295,7 +309,7 @@ export function createLobbyUI({scene,layers,sample,travel,route,showOnMap,announ
           let p=peers.get(id);
           if(!p || p.mode!==mode || p.tint!==tint){
             if(p)removePeer(p);
-            p=createPeer(row,scene,layers,getShop);peers.set(id,p);
+            p=createPeer(row,scene,layers,getShop,combat?.gun);peers.set(id,p);
             if(designs.has(id))p.character.dress(designs.get(id));
             showCondition(p,conditions.get(id)||0);
           }
@@ -379,7 +393,15 @@ export function createLobbyUI({scene,layers,sample,travel,route,showOnMap,announ
     }
     return true;
   }
-  return {walkers,bodies,get playerId(){return id;},get joined(){return joined;},
+  const sendNow=message=>{if(joined && socket?.readyState===WebSocket.OPEN)socket.send(JSON.stringify(message));};
+  return {walkers,bodies,targets,get playerId(){return id;},get joined(){return joined;},
+    /** This player's round or blow landed on another: 'shot' with the way it was going and where it landed, or 'strike' with the way they faced and whether it was heavy. */
+    hit(peer,kind,a,b,zone){sendNow(['hit',peer,kind,a,b,zone]);},
+    /** This player fired, from the muzzle to where the round landed, for those in earshot. */
+    fired(row){sendNow(['fire',row]);},
+    /** Where a joint of another player's body is drawn, or nothing. */
+    joint(peer,name,point){return peers.get(peer)?.character.joint(name,point) || null;},
+    nameOf(peer){return peers.get(peer)?.name || elsewhere.get(peer)?.name || '';},
     /** The lines now in the feed above the radar. */
     get news(){return feed.lines;},get supportsPickup(){return joined&&pickup;},
     /** Seats of this car that other players have taken, as [across, along] in metres. */
@@ -444,7 +466,10 @@ export function createLobbyUI({scene,layers,sample,travel,route,showOnMap,announ
       const furnished=decor?.mine() || null,key=furnished?space+JSON.stringify(furnished):'';
       if(key!==decorSent){decorSent=key;socket.send(JSON.stringify(['decor',furnished]));}
       const state=sampleMotion();
-      socket.send(JSON.stringify(['motion',state.pose,state.ride,state.awake,state.heat,state.status||0,state.seat||null,state.craft||null,state.cab||null]));
+      // Wasted by another player: the lobby is told whose doing it was before it is told of the death.
+      if(state.status===1 && !slainSent && state.slayer)socket.send(JSON.stringify(['slain',state.slayer]));
+      slainSent=state.status===1;
+      socket.send(JSON.stringify(['motion',state.pose,state.ride,state.awake,state.heat,state.status||0,state.seat||null,state.craft||null,state.cab||null,state.armed?1:0]));
       if(host===id && now-publishedAt>=SCENE_INTERVAL){
         publishedAt=now;socket.send(JSON.stringify(['scene',city.capture()]));
       }
@@ -454,7 +479,7 @@ export function createLobbyUI({scene,layers,sample,travel,route,showOnMap,announ
     // about 25 CSS pixels tall across different cameras and screen sizes.
     const tagSize=50/(Math.max(1,viewportHeight)*(camera?.projectionMatrix.elements[5]||2));
     const eye=camera?.position||local;
-    bodies.length=0;
+    bodies.length=0;targets.length=0;
     for(const [peerId,p] of peers){
       const pos=p.group.position, state=motion.get(peerId);
       // A driver or passenger is drawn in the car as this game shows it, never trailing behind it.
@@ -489,6 +514,14 @@ export function createLobbyUI({scene,layers,sample,travel,route,showOnMap,announ
       if(inside)p.tag.position.y=(craft.spec.eye?.[0]||2)+2.6+(state.craft.length===1?tagSize*distance*1.08:0);
       p.figure.visible=!(p.mode>=1 && p.mode<=3 && state?.ride);
       p.character.frame(state?.pose,p.figure.rotation.y,f,now,pickupShirt?.(peerId),turn,inside);
+      p.character.arm(Boolean(state?.armed) && !car && !craft);
+      if(!inside && p.group.visible && !conditions.get(peerId)){
+        // In a seat the body is wherever the car or the bike has it, and is hit only where it is drawn.
+        const body=p.body;
+        if(car || craft || p.mode!==0 || state?.seat){body.x=pos.x;body.y=pos.y;body.z=pos.z;body.heading=p.figure.rotation.y;}
+        body.seated=Boolean(car || craft);
+        targets.push(body);
+      }
       const key=kitchenHands.get(peerId);
       if(key!==p.pie?.userData.key){
         p.pie?.removeFromParent();p.pie=null;

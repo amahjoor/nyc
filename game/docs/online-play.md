@@ -37,6 +37,9 @@ Done, with the commit that did it:
 
 - [x] A friend's home is shown as they furnished it, and changes as they arrange it ([how homes are furnished](home-furnishing.md)).
 
+- [x] Players can hurt each other, as they can anyone in the city (asked for on 2026-12-16). The pistol, a punch or a kick, and a car all land on another player. The game of whoever was hit decides what it cost; the lobby passes on that it landed after checking place, reach and rate. Another player's pistol is seen in their hand and heard when it fires. The feed says who killed whom and the wasted screen names them. Ten seconds of safety after hospital; none of it during a pickup game or a pizzeria shift. The amounts are in [the lobby guide](../lobby/README.md).
+- [x] A car that another game moves now runs down a player on foot. It never did: the player's own step moved them clear of the car before the game looked for the contact, so neither another player's car nor the traffic of a street someone else's game runs could touch them.
+
 To do:
 
 - [ ] Hailing a bus stop departure online waits in real time; alone it skips the wait.
@@ -50,10 +53,12 @@ To do:
   - both stood in the same shop and each saw the other with their name;
   - the map's NEXT PLAYER put the pin and a route on the other player;
   - both booked a D-Ride at the same moment from the same corner: both cabs arrived at separate places at the kerb, the other game showed the booked cab with its driver and saw it drive off, and the cab booked in the game that did not run the street drove 760 metres through four streets and arrived, charging its fare.
+- Two browsers again for players hurting each other (2026-12-16): a punch took 12 from the other player and named the attacker; the pistol was seen in the other player's hand, and a round to the body took 25; a car driven at 17 metres a second threw the player on foot and took 26; two more rounds ended it, the wasted screen read "Canal 1 killed you." and the other player's feed "You killed Mulberry 2".
+- Not checked for players hurting each other: a shot through a car's glass at its driver, a blow blocked or slipped, the ten seconds of safety (the lobby test covers that one), and what a third player sees and hears.
 - Not checked in a browser: planes, boats, the bus, the tram and the train as shared craft (they use the same code as the helicopter), the court menu, the feed's other lines, and flagging down a cab from passing traffic online.
 
 ## Decisions that are the owner's to make
 
-- **Players hurting each other.** The lobby passes on a shove and nothing more. Shooting or running over another player does nothing to them. GTA Online has this; it changes what a public lobby is like.
+- **A passive mode.** Players can now hurt each other everywhere, as the owner asked. GTA Online lets a player opt out; there is no such switch here yet.
 - **Typed chat.** Players can send four fixed signals. Free text in a public lobby needs someone to moderate it.
 - **One world or many.** The lobby holds 16 players in one city. Private sessions for a group of friends would need a room code and a second lobby process per room.

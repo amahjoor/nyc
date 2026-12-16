@@ -25,6 +25,10 @@ const RATE = 60, BURST = 300, FLOOD = 1200;
 const STALE_MS = 3000;
 // The city has a few dozen aircraft, boats and bikes to board. Remember where this many were left.
 const MAX_CRAFTS = 64;
+// Players can hurt each other. A round carries the pistol's 70 metres and a little more for what the two games
+// disagree on; a blow needs arm's length. Someone just back from hospital cannot be hurt for a few seconds,
+// unless they start it.
+const SHOT_REACH = 90, STRIKE_REACH = 4, SHOT_GAP_MS = 140, STRIKE_GAP_MS = 300, HEARD = 220, SAFE_MS = 10000;
 
 export function createLobby({limit=512, origins=null, accounts=null, accountOrigins=new Set(), clock=()=>performance.now(), staleMs=STALE_MS}={}) {
   if (!Number.isInteger(limit) || limit<1 || limit>4096) throw Error('Capacity must be 1–4096');
@@ -156,7 +160,8 @@ export function createLobby({limit=512, origins=null, accounts=null, accountOrig
       signal:-1,signalAt:-Infinity,gate:null,alive:true,tokens:BURST,refilled:Date.now(),dropped:0,
       joinedAt:Date.now(),heardAt:Date.now(),seen:false};
     Object.assign(p,{modern:ws.protocol===PROTOCOL,host:0,scene:null,sceneAt:0,profile:null,revision:0,
-      profiles:new Map(),pose:null,ride:null,seat:null,cab:null,decor:null,decorSeen:0,craft:null,aboard:null,craftRefused:null,status:0,bumpAt:0,awake:true,heat:0,lastState:0});
+      profiles:new Map(),pose:null,ride:null,seat:null,cab:null,decor:null,decorSeen:0,craft:null,aboard:null,craftRefused:null,status:0,bumpAt:0,awake:true,heat:0,lastState:0,
+      armed:0,shotAt:0,strikeAt:0,fireAt:0,slainBy:0,slainAt:0,safeUntil:0});
     if (account) { const saved=accounts.profile(account); p.profile=saved.design; p.revision=saved.revision; }
     players.set(id,p);
     send(ws,{type:'welcome',id,name,capacity:limit,pickup:p.modern,pizzaShift:p.modern?2:0});
@@ -207,7 +212,7 @@ export function createLobby({limit=512, origins=null, accounts=null, accountOrig
         p.profile=m[1];p.profileAt=now;p.revision++;
       }else if(p.modern && m[0]==='motion'){
         // Status is 1 while wasted and 2 while busted. Earlier clients send neither it, a seat nor a craft.
-        const [,pose,ride,awake,heat,status=0,seat=null,craft=null,cab=null]=m;
+        const [,pose,ride,awake,heat,status=0,seat=null,craft=null,cab=null,armed=0]=m;
         if (pose!==null && !(Array.isArray(pose) && pose.length===8 &&
           pose.slice(0,7).every(n=>bounded(n,10)) && typeof pose[7]==='string' &&
           pose[7].length<=1024 && pose[7].length%4===0 && /^[A-Za-z0-9+/]+={0,2}$/.test(pose[7]))) return;
@@ -220,7 +225,13 @@ export function createLobby({limit=512, origins=null, accounts=null, accountOrig
         p.rejected=occupied;
         p.pose=pose;p.ride=occupied?null:ride;p.awake=awake===true;p.heat=bounded(heat,100)?heat:0;
         const condition=status===1 || status===2?status:0, sat=p.seat?.[0];
-        if(condition && condition!==p.status)tell(condition===1?'wasted':'busted',p);
+        if(condition && condition!==p.status){
+          // Wasted by another player is their doing, and is said so.
+          const killer=condition===1 && now-p.slainAt<6000 ? players.get(p.slainBy) : null;
+          if(killer)tell('killed',killer,p.name);else tell(condition===1?'wasted':'busted',p);
+        }else if(!condition && p.status===1)p.safeUntil=now+SAFE_MS;
+        // Whether the pistol is in their hand, for the others to see.
+        p.armed=armed===1?1:0;
         // Someone riding in a cab they booked reports the cab and their seat in it.
         p.status=condition;p.seat=occupied?null:seat;
         if(p.seat && p.seat[0]!==sat){
@@ -244,6 +255,37 @@ export function createLobby({limit=512, origins=null, accounts=null, accountOrig
             if(other.aboard?.[0]===m[2])other.aboard=null;
           }
         }
+      }else if(p.modern && m[0]==='hit' && m.length===6){
+        // One player shot or struck another. Whoever was hit takes it in their own game. A shot gives the way the
+        // round was going and where it landed; a blow the way the attacker faced and whether it was a heavy one.
+        const [,target,kind,a,b,zone]=m, other=players.get(target), shot=kind==='shot';
+        if(!other || other===p || !other.modern || other.space!==p.space || p.status || other.status ||
+          p.pickup || other.pickup || p.sliceRoom || other.sliceRoom)return;
+        if(shot){
+          if(!bounded(a,1) || !bounded(b,1) || !['head','torso','legs'].includes(zone) || now-p.shotAt<SHOT_GAP_MS ||
+            Math.hypot(other.x-p.x,other.z-p.z)>SHOT_REACH)return;
+          p.shotAt=now;
+        }else{
+          if(kind!=='strike' || !bounded(a,100) || (b!==0 && b!==1) || zone!=='' || now-p.strikeAt<STRIKE_GAP_MS ||
+            Math.hypot(other.x-p.x,other.z-p.z)>STRIKE_REACH)return;
+          p.strikeAt=now;
+        }
+        p.safeUntil=0;
+        if(other.safeUntil>now)return;
+        send(other.ws,{type:'hit',from:p.id,name:p.name,kind,x:a,z:b,zone});
+      }else if(p.modern && m[0]==='fire' && m.length===2){
+        // A shot, from the muzzle to where it landed: the players in earshot hear it and see the flash.
+        const row=m[1];
+        if(!Array.isArray(row) || row.length!==6 || !row.every(v=>bounded(v,65000)) || now-p.fireAt<SHOT_GAP_MS || p.status ||
+          Math.hypot(row[0]-p.x,row[2]-p.z)>8 || Math.hypot(row[3]-row[0],row[4]-row[1],row[5]-row[2])>SHOT_REACH)return;
+        p.fireAt=now;p.safeUntil=0;
+        const heard=JSON.stringify({type:'fire',from:p.id,row});
+        for(const other of players.values())if(other!==p && other.modern && other.space===p.space &&
+          Math.hypot(other.x-p.x,other.z-p.z)<=HEARD && other.ws.readyState===WebSocket.OPEN)other.ws.send(heard);
+      }else if(p.modern && m[0]==='slain' && m.length===2){
+        // Sent just before the player says they are wasted: whose shot, blow or car it was.
+        const killer=players.get(m[1]);
+        if(killer && killer!==p && killer.space===p.space && Math.hypot(killer.x-p.x,killer.z-p.z)<=400){p.slainBy=killer.id;p.slainAt=now;}
       }else if(p.modern && m[0]==='bump'){
         // One player walked into another. The one who was hit moves their own body.
         const [,target,x,z,fall]=m, other=players.get(target);
@@ -355,7 +397,7 @@ export function createLobby({limit=512, origins=null, accounts=null, accountOrig
           send(p.ws,{type:'scene',host:host.id,space:p.space,frame:host.scene});p.lastScene=host.sceneAt;
         }
         send(p.ws,{type:'city',host:p.host,space:p.space,seconds:(clock()-startedAt)/1000,
-          motion:visible.filter(o=>o.modern).map(o=>[o.id,o.pose,o.ride,o.status,o.seat,o.craft || o.aboard,o.cab])});
+          motion:visible.filter(o=>o.modern).map(o=>[o.id,o.pose,o.ride,o.status,o.seat,o.craft || o.aboard,o.cab,o.armed])});
       }
       p.ws.send(heading+nearby.join(',')+'],"space":'+JSON.stringify(p.space)+'}');
     }

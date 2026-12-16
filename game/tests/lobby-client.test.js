@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 
 // The lobby client in a page with a stub document, a scripted socket and a
 // clock the test advances. Returns the pieces a test drives and inspects.
-async function page(t, {joinTicket = async () => ({ url: 'wss://lobby.test/lobby', ticket: 'ticket' }), transport, decor } = {}) {
+async function page(t, {joinTicket = async () => ({ url: 'wss://lobby.test/lobby', ticket: 'ticket' }), transport, decor, combat } = {}) {
   let clock = 1000;
   const elements = new Map(), sockets = [], said = [], pageEvents = new Map(), mapped = [], groups = [];
   const motion = { pose: null, ride: null, awake: true, heat: 0 };
@@ -39,7 +39,7 @@ async function page(t, {joinTicket = async () => ({ url: 'wss://lobby.test/lobby
   const ui = createLobbyUI({ scene: { add(group) { groups.push(group); } }, layers: [], account, city, announce: text => said.push(text), getShop: () => null,
     sample: () => ({ x: 1, y: 0, z: 2, angle: 0, mode: 'walk', space: 'street', visible: true }),
     sampleMotion: () => motion,
-    decor, showOnMap: players => { mapped.length = 0; mapped.push(...players); }, travel() {}, route() {}, offline() {}, onPickup() {}, onSlice() {}, onJoined() {} });
+    decor, combat, showOnMap: players => { mapped.length = 0; mapped.push(...players); }, travel() {}, route() {}, offline() {}, onPickup() {}, onSlice() {}, onJoined() {} });
   const settle = () => new Promise(resolve => setImmediate(resolve));
   return {
     ui, sockets, said, mapped, groups, motion, driven, settle, status: () => elements.get('lobby-status').textContent, show: name => pageEvents.get(name)(),
@@ -270,4 +270,39 @@ test('how a home is furnished is sent when it changes, and a friend\'s home is s
   game.socket.receive({ type: 'decor', space: 'room/home-1-0', rows: [] });
   game.socket.receive({ type: 'decor', space: 'street', rows: 'sofa' });
   assert.deepEqual(shown, [[['bedDouble', 0, 1, 1.5, 2, .6, 0, 0, -1]]]);
+});
+
+test('players hurting each other: what lands is sent to the lobby, what lands here reaches the game, and a kill is named', async t => {
+  const struck = [], heard = [], killed = [];
+  const game = await page(t, { combat: { gun: null, struck: hit => struck.push(hit), heard: (from, row) => heard.push([from, row]), killed: name => killed.push(name) } });
+  await game.ui.open(true, true); game.welcome(7); await game.play(100);
+  // Someone near by whose body is drawn can be shot or struck.
+  game.socket.receive({ type: 'snapshot', online: 2, best: null, space: 'street', near: [[3, 'Vestry 3', 4, 0, 4, 0, 0, 2, -1]] });
+  game.socket.receive({ type: 'city', host: 7, space: 'street', seconds: 1, motion: [[3, null, null, 0, null, null, null, 1]] });
+  game.frame();
+  assert.deepEqual(game.ui.targets.map(body => [body.onlinePeer, body.name, body.seated]), [[3, 'Vestry 3', false]]);
+  assert.equal(game.ui.nameOf(3), 'Vestry 3');
+  game.ui.hit(3, 'shot', .6, .8, 'torso'); game.ui.fired([1, 1.4, 2, 4, 1.2, 4]);
+  assert.deepEqual(game.socket.sent.filter(m => m[0] === 'hit' || m[0] === 'fire'), [['hit', 3, 'shot', .6, .8, 'torso'], ['fire', [1, 1.4, 2, 4, 1.2, 4]]]);
+  // Wasted or busted, they are no longer a target.
+  game.socket.receive({ type: 'city', host: 7, space: 'street', seconds: 1, motion: [[3, null, null, 1, null, null, null, 0]] });
+  game.frame();
+  assert.deepEqual(game.ui.targets, []);
+  // What lands on this player, and what is fired near them, is the game's to act on. What is malformed is dropped.
+  game.socket.receive({ type: 'hit', from: 3, name: 'Vestry 3', kind: 'shot', x: -.6, z: -.8, zone: 'head' });
+  game.socket.receive({ type: 'hit', from: 3, name: 'Vestry 3', kind: 'spell', x: 0, z: 0, zone: '' });
+  game.socket.receive({ type: 'fire', from: 3, row: [4, 1.4, 4, 1, 1.2, 2] });
+  game.socket.receive({ type: 'fire', from: 3, row: [4, 1.4] });
+  assert.deepEqual(struck.map(hit => [hit.from, hit.name, hit.kind, hit.zone]), [[3, 'Vestry 3', 'shot', 'head']]);
+  assert.deepEqual(heard, [[3, [4, 1.4, 4, 1, 1.2, 2]]]);
+  // Wasted by another player: the lobby hears whose doing it was once, ahead of the death. The pistol in hand goes with each report.
+  Object.assign(game.motion, { status: 1, slayer: 3, armed: true }); await game.play(300);
+  const reports = game.socket.sent.filter(m => m[0] === 'slain' || m[0] === 'motion' && m[5] === 1);
+  assert.deepEqual(reports.slice(0, 2).map(m => m[0]), ['slain', 'motion']);
+  assert.deepEqual(reports.filter(m => m[0] === 'slain'), [['slain', 3]]);
+  assert.equal(reports[1][9], 1);
+  // A kill is news to everyone, and is said to whoever did it as theirs.
+  game.socket.receive({ type: 'news', items: [['killed', 3, 'Vestry 3', 2, 'Mercer 5'], ['killed', 7, 'Canal 7', 6, 'Vestry 3'], ['killed', 3, 'Vestry 3', 2, 404]] });
+  assert.deepEqual(game.ui.news.slice(-2), ['Vestry 3 killed Mercer 5', 'You killed Vestry 3']);
+  assert.deepEqual(killed, ['Vestry 3']);
 });
