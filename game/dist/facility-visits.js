@@ -1,4 +1,4 @@
-import {eatCourse,pastryCourse,positionUtensil} from './diner-course.js';
+import {cafeBreak,eatCourse,holdBreak,pastryCourse,positionUtensil} from './diner-course.js';
 import {frozenGrip} from './frozen-servings.js';
 import {coffeePickup,conePickup,holdPickup} from './bakery-service.js';
 import {phoneBreak,pocketPhone} from './seated-phone.js';
@@ -270,20 +270,17 @@ function* finishDrink(v,glass,kind,fromHand=false){
   const mark=person.tableGlass={...guestGlass(view,glass),timed:true};
   person.carry=kind;
   if(!fromHand)yield pause(person,'at the bar',.84+.96*view.random(),null,'idle');
+  const recess={};
   for(const left of [1,0]){
     const sip=pause(person,'drinking',mark.duration,null,'idle');
     sip.sip=sip.time;
+    if(left)sip.nextBreak=recess;
     sip.fromHand=fromHand && left===1;
     yield sip;
     person.carry=portionKey(kind,left);
     if(left){
       const rest=fromHand?1.73+2.61*view.random():3.4+4*view.random();
-      v.phoneBreak=phoneBreak(v);
-      const duration=Math.max(rest,v.phoneBreak?.duration||0);
-      v.recess={start:view.lastServiceTime,end:view.lastServiceTime+duration};
-      yield pause(person,fromHand?'at the café':'at the bar',duration,null,'idle');
-      v.recess=null;
-      v.phoneBreak=null;
+      yield* cafeBreak(v,recess,fromHand?'at the café':'at the bar',rest);
     }
   }
 }
@@ -1184,6 +1181,7 @@ function tick(v,dt,time) {
     else if(task.face && !lineUp(v.view,task,dt))return;
     roomPose(actor,task.clip,dt);
     v.wait=Math.max(.01,task.time);
+    if(task.recess?.heldAt!=null){holdBreak(v,time);return;}
     const finished=pauseComplete(task,dt);
     if(task.exhibit)handleSample(v,1-task.time/task.exhibit.duration);
     if(!finished)return;

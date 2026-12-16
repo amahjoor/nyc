@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {eatCourse,positionUtensil} from '../dist/diner-course.js';
+import {cafeBreak,eatCourse,holdBreak,positionUtensil} from '../dist/diner-course.js';
 import {phoneBreak,seatedCheck} from '../dist/seated-phone.js';
 
 test('a pause between bites leaves one utensil on the half-finished plate and no server attached',()=>{
@@ -59,4 +59,36 @@ test('a pause between bites leaves one utensil on the half-finished plate and no
   }
   assert.ok(readers>25 && before>40 && none>5);
   assert.deepEqual(modes,new Set(['read','text','scroll']));
+});
+
+test('holding a break freezes only this guest’s screen and leaves room time running',()=>{
+  const view={lastServiceTime:10};
+  const guests=[0,1].map(number=>{
+    const person={seat:{},sitting:true,look:{height:1.74,member:23}};
+    const v=person.visit={person,number,view,mode:'cafe'};
+    const recess={};
+    const script=cafeBreak(v,recess,'at the café',6);
+    const task=v.task=script.next().value;
+    assert.equal(task.recess,recess);
+    assert.equal(v.recess,recess);
+    return {v,script,age:()=>seatedCheck(person,person.look,view.lastServiceTime)?.time};
+  });
+  const [talking,other]=guests;
+  view.lastServiceTime=11;
+  const {recess}=talking.v;
+  const until=recess.end;
+  recess.serviceAt=view.lastServiceTime;
+  for(const t of [11.25,12,12,13.75]){
+    view.lastServiceTime=t;
+    holdBreak(talking.v,t);
+    assert.equal(talking.age(),1);
+    assert.equal(other.age(),t-10);
+    assert.equal(recess.end,until+t-11);
+  }
+  view.lastServiceTime+=.25;
+  assert.equal(talking.age(),1.25);
+  for(const {script,v} of guests){
+    assert.ok(script.next().done);
+    assert.ok(!v.phoneBreak && !v.recess);
+  }
 });

@@ -58,11 +58,34 @@ export function* eatCourse(v,setting,handheld){
   v.utensil=null;
 }
 
+// An off-duty moment at the table belongs to this visit. Only this
+// guest's next sip or bite can wait for a reply, never the staff.
+export function* cafeBreak(v,recess,phase,quiet){
+  const start=v.view.lastServiceTime;
+  v.phoneBreak=phoneBreak(v);
+  const time=Math.max(quiet,v.phoneBreak?.duration||0);
+  v.recess=Object.assign(recess,{start,end:start+time});
+  yield {actor:v.person,phase,time,recess,clip:'idle'};
+  v.recess=v.phoneBreak=null;
+}
+
+export function holdBreak(v,time){
+  const {recess,phoneBreak:phone}=v;
+  const shift=time-recess.serviceAt;
+  recess.serviceAt=time;
+  recess.start+=shift;
+  recess.end+=shift;
+  if(phone){
+    phone.start+=shift;
+    phone.end+=shift;
+  }
+}
+
 // Handheld food and the crockery have separate meshes. At rest the
 // room owns both. While the hand moves, only the plate stays there.
 export function* pastryCourse(v,setting,target,serving){
   const {view,person,table,item}=v;
-  const base='plate-hand-'+serving.slice(6);
+  const base='plate-hand-'+serving.slice(6),recess={};
   const mark=level=>view.group?.userData.mealAt?.(table,true,item,level,setting);
   const seed=((Math.imul(Math.round((person.look?.height||1.7)*10000)+v.number,0x45d9f3b)>>>0)%997)/997;
   for(const level of [2,1]){
@@ -70,16 +93,11 @@ export function* pastryCourse(v,setting,target,serving){
     person.carry=portionKey(base,level);
     const duration=(level===2?4.52:4.03)+seed*.97;
     yield {actor:person,phase:'eating pastry',time:duration,clip:'idle',
-      meal:{...target,level,duration,pastry:base,seed}};
+      nextBreak:level===2?recess:null,meal:{...target,level,duration,pastry:base,seed}};
     person.carry=null;
     if(level===2){
       mark(1);
-      const start=view.lastServiceTime;
-      v.phoneBreak=phoneBreak(v);
-      const time=v.phoneBreak?.duration??(2.17+seed*3.21);
-      v.recess={start,end:start+time};
-      yield {actor:person,phase:'between bites',time,clip:'idle'};
-      v.recess=v.phoneBreak=null;
+      yield* cafeBreak(v,recess,'between bites',2.17+seed*3.21);
     }
   }
 }
