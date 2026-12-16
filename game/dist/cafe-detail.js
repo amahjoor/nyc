@@ -29,6 +29,72 @@ function kettle(m,x,z,y,glaze){
   m.rod([x,z+.128,y+.114],[x,z+.15,y+.155],.021,glaze,6,.015);
 }
 
+// Stackable diner china. The narrow unglazed foot seats inside the rim
+// underneath, and the matching handles all point out of the stack.
+function coffeeStack(m,a,b,y,side,glaze,count){
+  for(let i=0;i<count;i++){
+    const up=y+.078*i;
+    m.lathe(a,b,[[up,.032],[up+.007,.032],[up+.014,.043],[up+.082,.047],
+      [up+.085,.045],[up+.085,.041],[up+.058,.039]],glaze,6,10);
+    m.lathe(a,b,[[up+.065,.0466],[up+.071,.047]],glaze===cream?0x174261:cream,6,10,false);
+    const at=(z,h)=>[a,b+side*z,up+h];
+    const loop=[at(.041,.066),at(.073,.066),at(.081,.055),at(.079,.035),at(.067,.023),at(.041,.023)];
+    for(let j=1;j<loop.length;j++)m.rod(loop[j-1],loop[j],.006,glaze,6,.006,5);
+  }
+}
+
+// A fluted ceramic dripper stands in its own receiving pot. A narrow
+// timber collar sits at the place where fingers reach around the pot.
+function dripper(m,a,b,y,glaze){
+  const rings=(profile,tint,tile)=>m.lathe(a,b,profile.map(([up,r])=>[y+up,r]),tint,tile,12);
+  rings([[0,.052],[.007,.064],[.036,.064],[.109,.037],[.139,.042]],steel,5);
+  rings([[.085,.047],[.093,.046],[.111,.043],[.118,.043]],walnut,1);
+  rings([[.139,.067],[.147,.067],[.149,.031],[.157,.031],[.247,.085],[.252,.085],[.252,.079],[.194,.047]],glaze,6);
+  for(let i=0;i<12;i++){
+    const u=i*PI/6;
+    m.rod([a+.031*cos(u),b+.031*sin(u),y+.156],
+      [a+.082*cos(u),b+.082*sin(u),y+.244],.003,glaze,6,.002,4);
+  }
+  const eye=[[.041,.175],[.093,.175],[.107,.189],[.106,.221],[.094,.232],[.071,.232]];
+  for(let j=1;j<eye.length;j++){
+    const at=([z,h])=>[a,b-z,y+h];
+    m.rod(at(eye[j-1]),at(eye[j]),.006,glaze,6);
+  }
+}
+
+// Faceted moka pot, with a narrow waist, steam valve and timber grip.
+function mokaPot(m,a,b,y){
+  const ring=(h,r,lip=0)=>Array.from({length:8},(_,i)=>{
+    const angle=i*PI/4;
+    return [a+r*sin(angle),b+r*cos(angle)+(i===0?lip:0),y+h];
+  });
+  m.skin([ring(0,.064),ring(.016,.071),ring(.095,.048)],steel,5);
+  m.lathe(a,b,[[y+.095,.048],[y+.11,.048]],coal,5,10);
+  m.skin([ring(.11,.049),ring(.193,.073,.019),ring(.206,.073,.032)],0xd2d3c7,5);
+  m.skin([ring(.206,.075,.03),ring(.228,.018)],steel,5);
+  m.lathe(a,b,[[y+.228,.012],[y+.241,.018]],coal,5,8);
+  m.rod([a+.05,b,y+.069],[a+.062,b,y+.069],.008,brass);
+  m.rod([a,b-.064,y+.185],[a,b-.106,y+.197],.014,coal);
+  m.rod([a,b-.106,y+.197],[a,b-.122,y+.171],.014,walnut,1);
+  m.rod([a,b-.122,y+.171],[a,b-.112,y+.08],.014,walnut,1,.012);
+}
+
+// Turned pieces keep their round profile on skewed lots. The paper
+// labels follow the wall frame so they line up with the printed fronts.
+export function brewWare(m,item,y,feature){
+  const {a,b,kind,dark,w,h,side,count}=item;
+  m.rigid(b,()=>{
+    switch(kind){
+      case 'kettle':kettle(m,a,b-.024,y,dark?feature:cream);break;
+      case 'moka':mokaPot(m,a,b+.016,y);break;
+      case 'dripper':dripper(m,a,b+.011,y,dark?0x397d77:cream);break;
+      case 'cups':coffeeStack(m,a,b-side*.02,y,side,side>0?feature:cream,count);break;
+      case 'pitcher':pitcher(m,a,b-.014,y,h);break;
+      case 'tin':tin(m,a,b,y,w*.5-.001,h,dark?feature:cream,dark?cream:feature);break;
+    }
+  });
+}
+
 function whiskBar(m,t,f){
   const {point,box,width:w}=fixtureFrame(m,t),y=t.y;
   const [a,b]=point(-.203*w,-.09,0);

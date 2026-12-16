@@ -4,6 +4,7 @@ import {planRoom} from '../dist/interiors.js';
 import {fixtureInBatch,prepareFurnishings,unpackFurnishings} from '../dist/shop-prep.js';
 import {displayStrips} from '../dist/shop-daylight.js';
 import {shopDetails} from '../dist/shop-detail.js';
+import {roastShelves} from '../dist/roast-shelves.js';
 import {roastGallery,houseBlend,roastEdition} from '../dist/roast-prints.js';
 
 function layout(name='DUSK ROASTERS',id='dusk',tx=1,width=6.05,depth=6.6){
@@ -70,4 +71,30 @@ test('each shelf stocks the house blend and leaves room beside every bag',()=>{
     }
   }
   assert.ok(counts.size>2);
+});
+
+test('brew gear and printed stock share a stable shelf without covering the brackets',()=>{
+  const room=layout('DUSK ROASTERS','dusk',-1,6.12,12);
+  const arrangements=new Set(),kinds=new Set();
+  for(let i=0;i<64;i++){
+    room.finish.seed=Math.imul(i,0x45d9f3b)>>>0;
+    const rows=roastShelves(room);
+    assert.deepEqual(rows,roastShelves(structuredClone(room)));
+    assert.equal(rows.length,4);
+    arrangements.add(rows.flatMap(row=>row.items.map(p=>p.kind==='bag'?p.label:p.kind)).join());
+    for(const row of rows){
+      assert.equal(row.items.filter(p=>p.label===0).length,2);
+      for(const [j,t] of row.items.entries()){
+        kinds.add(t.kind);
+        assert.ok(Math.abs(t.a-row.a)+t.w*.5<row.w*.5);
+        assert.ok(Math.abs(t.b-row.b)+t.d*.5<row.d*.5);
+        for(const q of row.items.slice(j+1))
+          assert.ok(Math.abs(t.b-q.b)>(t.d+q.d)*.5+.005);
+        if(row.y<2 && Math.abs(t.b-row.b)+t.d*.5>.798)
+          assert.ok(row.y+row.h+t.h<2.16-.176);
+      }
+    }
+  }
+  assert.ok(arrangements.size>48);
+  assert.deepEqual([...kinds].sort(),['bag','cups','dripper','kettle','moka','pitcher','plant','tin']);
 });

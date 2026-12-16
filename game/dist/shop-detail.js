@@ -49,7 +49,8 @@ import {merchantFixture,wineLights} from './wine-display.js';
 import {studioLights,studioFixture} from './studio-detail.js';
 import {windowReveals} from './shop-reveals.js';
 import {dinerDetails,dinerFixture} from './diner-detail.js';
-import {fitCafe,cafeFixture} from './cafe-detail.js';
+import {roastShelves} from './roast-shelves.js';
+import {fitCafe,cafeFixture,brewWare} from './cafe-detail.js';
 import {lunchRoom,lunchFixture} from './lunch-detail.js';
 import {fashionInterior,fashionFixture,fittingMirror} from './fashion-interiors.js';
 import {salonFitOut,salonDetails} from './salon-detail.js';
@@ -249,7 +250,6 @@ function pot(m,a,b,y,size,seed) {
 }
 
 function coffee(m,room,blend) {
-  const edge=room.width/2;
   const bar=room.things.find(t=>t.counter==='coffee');
   if(bar) {
     const front=bar.b-bar.d/2, end=front+bar.d;
@@ -258,16 +258,14 @@ function coffee(m,room,blend) {
     m.rod([low,front+.065,.185],[low,end-.065,.185],.023,brass,5,.023,10);
     for(let b=front+.08;b<end;b+=.96)m.rod([bar.a+.32,b,.185],[low,b,.185],.019,brass);
     // Warm task lighting and retail shelving along the working side.
-    for(let b=1.68;b<Math.min(end,room.depth-1.3);b+=3.15){
-      for(const y of [1.73,2.16]){
-        m.box(-edge+.155,b,.266,1.88,.053,y,walnut,1);
-        m.box(-edge+.231,b,.026,1.81,.016,y-.018,linen,7);
-        for(const s of [-1,1])m.rod([-edge+.065,b+s*.81,y-.162],[-edge+.218,b+s*.81,y],.012,brass);
-        for(let j=-4;j<=4;j++) {
-          const tile=(j+5+Math.floor(y))%4;
-          if(j!==4)coffeeBag(m,-edge+.158,b+j*.194,y+.054,tile,blend,-1,1.12);
-          else pot(m,-edge+.159,b+.782,y+.054,.34,4);
-        }
+    for(const {a,b,w,d,h,y,items} of roastShelves(room)){
+      m.box(a,b,w,d,h,y,walnut,1);
+      m.box(a+.076,b,.026,d-.07,.016,y-.018,linen,7);
+      for(const s of [-1,1])m.rod([a-.09,b+s*.81,y-.162],[a+.063,b+s*.81,y],.012,brass);
+      for(const t of items){
+        if(t.kind==='bag')coffeeBag(m,t.a,t.b,y+h,t.label,blend,-1,t.scale);
+        else if(t.kind==='plant')pot(m,t.a,t.b,y+h,.313,t.seed);
+        else brewWare(m,t,y+h,room.finish.feature);
       }
     }
   }
