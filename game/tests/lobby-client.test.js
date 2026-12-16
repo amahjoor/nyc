@@ -34,14 +34,15 @@ async function page(t, {joinTicket = async () => ({ url: 'wss://lobby.test/lobby
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const { createLobbyUI } = await import('../dist/lobby.js');
   const account = { profile: { balance: 0 }, enter: async () => true, join: () => joinTicket(), updateBalance() {}, logout: async () => {} };
-  const city = { disconnect() {}, release() {}, time() {}, advance() {}, drivers() {}, capture: () => ({}), receive() {}, contact() {}, denyDrive() {}, car: () => null, transport };
+  const driven = [];
+  const city = { disconnect() {}, release() {}, time() {}, advance() {}, drivers(rows) { driven.length = 0; driven.push(...rows); }, capture: () => ({}), receive() {}, contact() {}, denyDrive() {}, car: () => null, transport };
   const ui = createLobbyUI({ scene: { add(group) { groups.push(group); } }, layers: [], account, city, announce: text => said.push(text), getShop: () => null,
     sample: () => ({ x: 1, y: 0, z: 2, angle: 0, mode: 'walk', space: 'street', visible: true }),
     sampleMotion: () => motion,
     showOnMap: players => { mapped.length = 0; mapped.push(...players); }, travel() {}, route() {}, offline() {}, onPickup() {}, onSlice() {}, onJoined() {} });
   const settle = () => new Promise(resolve => setImmediate(resolve));
   return {
-    ui, sockets, said, mapped, groups, motion, settle, status: () => elements.get('lobby-status').textContent, show: name => pageEvents.get(name)(),
+    ui, sockets, said, mapped, groups, motion, driven, settle, status: () => elements.get('lobby-status').textContent, show: name => pageEvents.get(name)(),
     get socket() { return sockets.at(-1); },
     async pass(ms) { clock += ms; t.mock.timers.tick(ms); await settle(); },
     welcome(id = 7) { sockets.at(-1).receive({ type: 'welcome', id, name: 'Canal ' + id, capacity: 16, pickup: true, pizzaShift: 2 }); },
@@ -207,6 +208,12 @@ test('a craft is reported with the player, and what the lobby says about craft r
   game.socket.receive(near);
   game.socket.receive({ type: 'city', host: 0, space: 'street', seconds: 1, motion: [[4, null, null, 0, null, row], [5, null, null, 0, null, ['pier6']], [6, null, null, 0, null, 'noise']] });
   assert.deepEqual(heard, [['pilot', 4, row]]);
+  // The cars other games move: one a player drives, and a cab on its way to another.
+  game.socket.receive({ type: 'city', host: 0, space: 'street', seconds: 1, motion: [[4, null, ['car-a'], 0, null, null, null], [5, null, null, 0, null, null, ['cab-b']]] });
+  assert.deepEqual(game.driven, [['car-a'], ['cab-b']]);
+  game.motion.cab = ['cab-mine']; game.frame(120);
+  assert.deepEqual(game.socket.sent.findLast(m => m[0] === 'motion')[8], ['cab-mine']);
+  game.socket.receive({ type: 'city', host: 0, space: 'street', seconds: 1, motion: [[4, null, null, 0, null, row], [5, null, null, 0, null, ['pier6']], [6, null, null, 0, null, 'noise']] });
   assert.equal(transport.countAboard('pier6'), 1);
   game.socket.receive(near); game.frame();
   // Both are carried where this game has the helicopter, and neither stands in anyone's way on the street.

@@ -156,7 +156,7 @@ export function createLobby({limit=512, origins=null, accounts=null, accountOrig
       signal:-1,signalAt:-Infinity,gate:null,alive:true,tokens:BURST,refilled:Date.now(),dropped:0,
       joinedAt:Date.now(),heardAt:Date.now(),seen:false};
     Object.assign(p,{modern:ws.protocol===PROTOCOL,host:0,scene:null,sceneAt:0,profile:null,revision:0,
-      profiles:new Map(),pose:null,ride:null,seat:null,craft:null,aboard:null,craftRefused:null,status:0,bumpAt:0,awake:true,heat:0,lastState:0});
+      profiles:new Map(),pose:null,ride:null,seat:null,cab:null,craft:null,aboard:null,craftRefused:null,status:0,bumpAt:0,awake:true,heat:0,lastState:0});
     if (account) { const saved=accounts.profile(account); p.profile=saved.design; p.revision=saved.revision; }
     players.set(id,p);
     send(ws,{type:'welcome',id,name,capacity:limit,pickup:p.modern,pizzaShift:p.modern?2:0});
@@ -191,7 +191,7 @@ export function createLobby({limit=512, origins=null, accounts=null, accountOrig
           !Number.isInteger(tint) || tint<0 || tint>=COLOURS.length ||
           typeof space!=='string' || !/^[a-z0-9:,._/-]{1,80}$/i.test(space)) return ws.close(1008,'Invalid position');
         if(p.space!==space || Math.hypot(p.x-x,p.z-z)>SCENE_RADIUS){
-          p.host=0;p.scene=null;p.lastScene=0;p.ride=null;p.seat=null;
+          p.host=0;p.scene=null;p.lastScene=0;p.ride=null;p.seat=null;p.cab=null;
         }
         const arriving=!p.seen;
         Object.assign(p,{x,y,z,angle,mode,space,tint,seen:true});
@@ -205,7 +205,7 @@ export function createLobby({limit=512, origins=null, accounts=null, accountOrig
         p.profile=m[1];p.profileAt=now;p.revision++;
       }else if(p.modern && m[0]==='motion'){
         // Status is 1 while wasted and 2 while busted. Earlier clients send neither it, a seat nor a craft.
-        const [,pose,ride,awake,heat,status=0,seat=null,craft=null]=m;
+        const [,pose,ride,awake,heat,status=0,seat=null,craft=null,cab=null]=m;
         if (pose!==null && !(Array.isArray(pose) && pose.length===8 &&
           pose.slice(0,7).every(n=>bounded(n,10)) && typeof pose[7]==='string' &&
           pose[7].length<=1024 && pose[7].length%4===0 && /^[A-Za-z0-9+/]+={0,2}$/.test(pose[7]))) return;
@@ -226,6 +226,8 @@ export function createLobby({limit=512, origins=null, accounts=null, accountOrig
           if(driver)tell('with',p,driver.name);
         }
         fly(p,ride?null:craft);
+        // A cab the player has booked, on its way to them or waiting: theirs to move, though they are not in it.
+        p.cab=cab!==null && !ride && validCar(cab) && Math.hypot(cab[2]-p.x,cab[4]-p.z)<=400?cab:null;
       }else if(p.modern && m[0]==='craft' && m[1]==='home' && m.length===3){
         // A craft goes back to its boarding point for everyone, unless another player has the controls.
         const held=crafts.get(m[2]);
@@ -342,7 +344,7 @@ export function createLobby({limit=512, origins=null, accounts=null, accountOrig
           send(p.ws,{type:'scene',host:host.id,space:p.space,frame:host.scene});p.lastScene=host.sceneAt;
         }
         send(p.ws,{type:'city',host:p.host,space:p.space,seconds:(clock()-startedAt)/1000,
-          motion:visible.filter(o=>o.modern).map(o=>[o.id,o.pose,o.ride,o.status,o.seat,o.craft || o.aboard])});
+          motion:visible.filter(o=>o.modern).map(o=>[o.id,o.pose,o.ride,o.status,o.seat,o.craft || o.aboard,o.cab])});
       }
       p.ws.send(heading+nearby.join(',')+'],"space":'+JSON.stringify(p.space)+'}');
     }

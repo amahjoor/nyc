@@ -1468,6 +1468,12 @@ function bookedCab() {
   const p=sim.player, car=cityRides?.trip?.car;
   return p.mode==='passenger' && car?.ownRide && car.id===p.vehicleId ? car : null;
 }
+// The cab this player booked while it is on its way or waiting at the kerb for them. Other games have
+// to know it is there before anyone is in it, or two cabs called to one corner pull up into each other.
+function summonedCab() {
+  const car=cityRides?.trip?.car;
+  return car?.ownRide && !bookedCab() && sim.cars.includes(car) ? car : null;
+}
 // The car and seat a passenger is in, for the other players who draw them there.
 function riderSeat() {
   const p=sim.player;
@@ -1505,7 +1511,8 @@ async function openOnlineLobby(autoJoin = false, signedIn = false) {
         // Wasted and busted are named, so friends are told even if they were looking away.
         status:sim.ending?.kind==='wasted'?1:sim.ending?.kind==='busted'?2:0,seat:riderSeat(),
         // The aircraft, boat or bike this player has the controls of, or rides along in.
-        craft:onlineCity.transport?.report()||null}),
+        craft:onlineCity.transport?.report()||null,
+        cab:summonedCab()?packCar(summonedCab()):null}),
       sample:()=>{
         if(!started || !sim)return null;
         const p=sim.player,car=sim.vehicle;

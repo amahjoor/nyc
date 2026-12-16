@@ -92,6 +92,14 @@ test('friends share one street scene, retain it on late join and elect a new pub
   assert.deepEqual(motion.motion[0][2],car);assert.equal(motion.seconds,0);
   const denied=wait(a.ws,m=>m.type==='occupied');a.send('motion',null,car,true,0);
   assert.equal((await denied).car,car[0]);
+  // A cab on its way to the player who booked it is passed on though nobody is in it yet. One reported
+  // from across town is not.
+  const cab=['ride-k3-1','taxi',60,3,20,.1,6,'#f2c400','sedan','Ford','Crown Victoria',2011,'',32,0,0,0,0,1,0,0,0,'','sedan'];
+  b.send('motion',null,null,true,0,0,null,null,cab);
+  const summoned=await wait(a.ws,m=>m.type==='city' && m.motion.some(row=>row[6]));
+  assert.deepEqual(summoned.motion.find(row=>row[0]===b.id).slice(2),[null,0,null,null,cab]);
+  b.send('motion',null,null,true,0,0,null,null,cab.with(2,900));
+  await wait(a.ws,m=>m.type==='city' && m.motion.some(row=>row[0]===b.id && row[6]===null));
   b.send('state',13,3,20,0,0,'room/shop42',1);
   await wait(b.ws,m=>m.type==='city' && m.host===b.id && m.space==='room/shop42');
   const returning=wait(b.ws,m=>m.type==='scene' && m.host===a.id);

@@ -263,7 +263,8 @@ export function createLobbyUI({scene,layers,sample,travel,route,showOnMap,announ
             if(known)showCondition(known,condition);
           }
         }
-        city.drivers(m.motion.flatMap(row=>row[2]?[row[2]]:[]));
+        // The cars other players' games move: the one each drives or rides in, and a cab on its way to them.
+        city.drivers(m.motion.flatMap(row=>[row[2],row[6]].filter(Boolean)));
       }else if(joined && m.type==='contact' && host===id && m.space===space){
         city.contact(m.event,m.source);
       }else if(joined && m.type==='occupied'){
@@ -437,7 +438,7 @@ export function createLobbyUI({scene,layers,sample,travel,route,showOnMap,announ
       lastSent=now;
       socket.send(JSON.stringify(['state',local.x,local.y,local.z,local.angle,MODES.indexOf(local.mode),space,assignedTint]));
       const state=sampleMotion();
-      socket.send(JSON.stringify(['motion',state.pose,state.ride,state.awake,state.heat,state.status||0,state.seat||null,state.craft||null]));
+      socket.send(JSON.stringify(['motion',state.pose,state.ride,state.awake,state.heat,state.status||0,state.seat||null,state.craft||null,state.cab||null]));
       if(host===id && now-publishedAt>=SCENE_INTERVAL){
         publishedAt=now;socket.send(JSON.stringify(['scene',city.capture()]));
       }
