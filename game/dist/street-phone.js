@@ -230,11 +230,12 @@ export function fitStreetPhone(rig,pose,cue,scale=1,rim=0,table=null){
     eyes.readY=-.233*(1-watch)+watch*Math.max(-.329,Math.min(.329,(local[1]+headBind.p[1]-rig.iris[1])/depth));
   }
   const contact=active*touch.contact;
+  const asleep=Math.max(ease((.84-lift)/.53),ease((call-.48)/.32));
   if(thumb){
-    const screen=[.5-grip.x/.0674,.5+grip.y/.144,contact-ease((.84-lift)/.53),touch.panel];
+    const screen=[.5-grip.x/.0674,.5+grip.y/.144,contact-asleep,touch.panel];
     return {position,rotation:new Quaternion().fromArray(qmul(q,flip)),screen,left,eyes,smile};
   }
-  const screen=[.5-touch.x/.0674,.5+touch.y/.144,contact-ease((.84-lift)/.53),touch.panel??touch.travel*typing];
+  const screen=[.5-touch.x/.0674,.5+touch.y/.144,contact-asleep,touch.panel??touch.travel*typing];
   if(table){
     const right=tapOnTable(rig,pose,chain,table,scale,touch,typing,up,beat);
     return {position,rotation:table.rotation,screen,right,eyes,smile};

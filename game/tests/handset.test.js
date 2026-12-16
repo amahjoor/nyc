@@ -29,6 +29,21 @@ function probeScreen(probe,scale,cue,check){
   return device.screen;
 }
 
+test('the display dims against the ear and wakes up when lowered to reading height',()=>{
+  const probe=handProbe('idle')(8);
+  const screen=(call,lift=1)=>{
+    let strength;
+    probe(2,new Matrix4(),(rig,pose)=>{
+      const device=fitStreetPhone(rig,pose,{time:2,seed:.36,typing:0,call,lift});
+      strength=1+Math.min(0,device.screen[2]);
+    },()=>{});
+    return strength;
+  };
+  const brightness=[0,.4,.64,.8,1,.64,0].map(call=>screen(call));
+  assert.deepEqual(brightness.map(v=>Math.round(v*100)),[100,100,50,0,0,50,100]);
+  assert.equal(screen(0,.28),0);
+});
+
 test('the holding hand spans the case without obscuring the active display',()=>{
   const body=handProbe('idle');
   for(const id of [1,8,16,45,54,7019,83003,23064]){
