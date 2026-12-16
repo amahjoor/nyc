@@ -1,3 +1,4 @@
+import {lidProfile,lidContact} from './drink-profile.js';
 import {counterChoice} from './counter-orders.js';
 import {cafeBreak,eatCourse,holdBreak,pastryCourse,positionUtensil} from './diner-course.js';
 import {frozenGrip} from './frozen-servings.js';
@@ -686,6 +687,7 @@ function takeFacing(owner,actor,slot,phase,shopping){
 function pauseComplete(task,dt){
   task.time-=dt;
   if(task.transfer)positionUtensil(task);
+  if(task.snap && task.time<=task.snapAt){task.snap();task.snap=null;}
   if(task.shelf && !task.shelf.held && task.time<=task.shelf.duration*.54)task.lift();
   if(task.shelf && task.time<=0)task.actor.clip='idle';
   return task.time<=0;
@@ -1555,10 +1557,21 @@ export function startCounterOrder(sim,view,{item,basket=false,sale}){
     if(!o.ready || o.table || o.packed || !o.employee)return;
     o.ready=false;o.task=null;o.hint=null;
     o.script=(function*(){
-      yield pause(o.employee,drink?'Putting on the lid':'Packing your order to go',1.4,o.counterCup||room.register,'pickUp');
-      o.packed=true;
-      if(o.counterCup)counterCup(o.employee,o.counterCup);
-      else o.employee.carry=takeawayServing(food);
+      const packed=takeawayServing(food);
+      if(o.counterCup){
+        const spot=o.counterCup,id=packed.slice(11),duration=1.76;
+        const task=pause(o.employee,'Putting on the lid',duration,spot,'idle');
+        const lid={...lidProfile(id),id};
+        o.employee.preparation={...glassTarget(view,spot),task,duration,action:'lid',lid};
+        o.preparing=o.employee;o.prepTask=task;
+        task.snapAt=duration*(1-lidContact);
+        task.snap=()=>{o.packed=true;counterCup(o.employee,spot);};
+        yield task;
+        clearWare(o);
+      }else{
+        yield pause(o.employee,drink?'Putting on the lid':'Packing your order to go',1.4,room.register,'pickUp');
+        o.employee.carry=packed;o.packed=true;
+      }
       ready();
     })();
   };

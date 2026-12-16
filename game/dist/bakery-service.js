@@ -61,7 +61,7 @@ export function counterLanding(view){
     // sides. Keep the other pickup clear for a waiting guest.
     if(things.some(t=>t!==top && t.y>=y-.01 && Math.abs(t.a-rail.a)<.35+t.w*.5 &&
       Math.abs(t.b-b)<.152+t.d*.5))continue;
-    const spot={a:rail.a+.028,b,y,face:[1,0],temporary:true};
+    const spot={a:rail.a-.018,b,y,face:[1,0],temporary:true};
     const worker=approach(view,spot,1,bar);
     if(worker)return {spot,worker};
   }
@@ -70,7 +70,7 @@ export function counterLanding(view){
   if(view.plan.staff.length===1){
     const rail=coffeePickup(view);
     if(rail && Math.hypot(rail.spot.a-register.a,rail.spot.b-register.b)<1.12){
-      return {worker:rail.worker,spot:{...rail.spot,temporary:true}};
+      return {worker:rail.worker,spot:{...rail.spot,a:bar.a-.018,temporary:true}};
     }
   }
   return null;

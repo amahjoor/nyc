@@ -251,7 +251,14 @@ test('the player can ask for a lid and keep the same takeaway cup across a sip a
       };
       choose('Make it to go');
       assert.ok(!order.ready && !order.packed);
-      tick(4,()=>order.ready);
+      tick(.5);
+      assert.equal(order.employee.preparation?.lid.id,id);
+      assert.equal(view.group.getObjectByName('Drink at pickup').userData.servingKey,id==='coffee'?'cup':'drink-iced-coffee');
+      tick(2,()=>order.packed);
+      assert.ok(order.packed && !order.ready);
+      assert.equal(view.group.getObjectByName('Drink at pickup').userData.servingKey,cup);
+      tick(2,()=>order.ready);
+      assert.ok(order.ready && !order.employee.preparation);
       assert.equal(order.employee.carry,null);
       assert.ok(order.counterCup);
       const atCounter=()=>view.group.children.filter(o=>o.name==='Drink at pickup' && o.visible);
@@ -426,7 +433,7 @@ test('an uncollected café cup follows a guest to their seat and clears on cance
         o.pack();tick(.7);bag.cancelOrder();
       }
       assert.equal(bag.order,null);
-      assert.ok(!cups().length && !view.actors.some(a=>a.serviceOwner));
+      assert.ok(!cups().length && !view.actors.some(a=>a.serviceOwner || a.preparation));
       if(change!=='seat')assert.equal(sim.cash,100);
     }finally{view.group.userData.dispose();}
   }
