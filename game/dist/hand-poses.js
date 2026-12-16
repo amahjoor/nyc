@@ -260,8 +260,12 @@ export function strideHands(motion,frame,phase,effort){
 function opposeThumb(rig,rotations,side){
   const target=digitChain(rig,rotations,side,'index').tip;
   target[1]-=.008;
+  aimFinger(rig,rotations,side,'thumb',target);
+}
+
+function aimFinger(rig,rotations,side,digit,target){
   for(let pass=0;pass<16;pass++)for(const j of [2,1,0]){
-    const {joints,tip}=digitChain(rig,rotations,side,'thumb'),{p,parent,entry}=joints[j];
+    const {joints,tip}=digitChain(rig,rotations,side,digit),{p,parent,entry}=joints[j];
     const a=tip.map((v,i)=>v-p[i]),b=target.map((v,i)=>v-p[i]);
     const axis=[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],length=Math.hypot(...axis);
     if(length<1e-8)continue;
@@ -294,4 +298,27 @@ export function pinchOffset(rig,side='l'){
     saved.set(key,index.map((v,i)=>(v+thumb[i])*.5));
   }
   return saved.get(key);
+}
+
+// Pinch the sides of a pastry from above. The thumb is opposed to
+// the first two fingers, leaving the cut face free for the next bite.
+export function pastryGrip(rig,side,radius,scale){
+  const base=fingerPose(rig,'ball',side),saved=cache.get(rig);
+  const key='pastry_'+side;
+  const span=radius/scale;
+  const existing=saved.get(key);
+  if(existing && Math.abs(existing.span-span)<1e-6)return existing;
+  const rotations=base.map(([i,q])=>[i,q.slice()]);
+  const s=rig.scale,sign=side==='l'?1:-1;
+  const x=.054*s*sign,y=.106*s,z=.05*s;
+  const edge=span+.005;
+  const pad=(name,dx,dy,dz)=>aimFinger(rig,rotations,side,name,[x+dx*sign,y+dy,z+dz]);
+  pad('thumb',0,-edge*.956,-.015*s);
+  pad('index',0,edge*.94,-.015*s);
+  pad('middle',-.003,edge*.62,-.038*s);
+  pad('ring',-.019,edge*.56,-.064*s);
+  pad('pinky',-.024,.009,-.089*s);
+  const result={rotations,offset:[x,y,z],span};
+  saved.set(key,result);
+  return result;
 }
