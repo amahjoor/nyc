@@ -97,7 +97,7 @@ export class TransportFleet {
     if (this.seatsFree && !this.seatsFree(ride)) { sim._say('There is no free seat.'); return false; }
     if (!Number.isFinite(ride.y)) ride.y = this.altitude(ride);
     this.embark(ride, true);
-    sim._say('Riding along · E get out', 7);
+    sim._say('Riding along · F get out', 7);
     return true;
   }
 
@@ -189,7 +189,8 @@ export class TransportFleet {
     if (r.line && r.t !== 0 && r.t !== 1) { sim._say('Get off when you reach the station.'); return false; }
     if (!r.line && !r.grounded) { sim._say(this.riding ? 'Wait until it has landed to get out.' : 'Land before getting out.'); return false; }
     if (Math.abs(r.speed) > 1.2) { sim._say(this.riding ? 'Wait until it stops to get out.' : 'Slow to a stop to get out.'); return false; }
-    const points = this.exits(r);
+    // A passenger steps out on the other side from the pilot, where there is one.
+    const points = this.riding ? this.exits(r).reverse() : this.exits(r);
     if (!points.length) { sim._say('Pull alongside a marked landing to get out.'); return false; }
     for (const point of points) {
       if (!this.clearExit(point,r)) continue;
