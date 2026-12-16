@@ -100,14 +100,29 @@ function settled(a){
     (a.carry==='mug'||a.carry==='cup'||a.carry?.startsWith('drink-'));
 }
 
+// At a communal desk an empty facing chair and the player's
+// clearance put the aisle just over two metres from the speaker.
+// Talk straight across one place, never through a seated neighbour.
+function acrossDesk(a,groups,dx,dz,d){
+  const table=a.diningTable || a.visit?.table;
+  if(!table?.more?.shared || Math.abs(dx*Math.cos(a.heading)-dz*Math.sin(a.heading))>.62)return false;
+  for(const group of groups)for(const other of group){
+    if(a===other || !other.sitting || other.gone)continue;
+    const x=a.x-other.x,z=a.z-other.z,along=(x*dx+z*dz)/d;
+    if(along>0 && along<d && Math.abs(x*dz-z*dx)<.35*d)return false;
+  }
+  return true;
+}
+
 export function createCafeQuestions(){
   const heard=new WeakMap();
   let active;
   function near(sim,figures){
     if(active || !figures || !open(sim))return;
     const p=sim.player,s=Math.sin(p.angle),c=Math.cos(p.angle);
-    let best,score=1.89;
-    for(const group of [sim.doorway.actors,sim.doorway.visitors||[]])for(const a of group){
+    const groups=[sim.doorway.actors,sim.doorway.visitors||[]];
+    let best,score=2.37;
+    for(const group of groups)for(const a of group){
       if(!settled(a) || a.talkingTo || figures.tableMate?.(a))continue;
       if(a.visit?.task.recess && a.visit.task.time<(a.visit.phoneBreak?1:.32))continue;
       const dx=a.x-p.x,dz=a.z-p.z,d=Math.hypot(dx,dz);
@@ -116,6 +131,7 @@ export function createCafeQuestions(){
       const history=heard.get(a.visit||a);
       if(history?.count>=2 || figures.seatedTime<history?.next)continue;
       const rank=d+.34*Math.abs(dx*c-dz*s);
+      if(rank>=1.89 && !acrossDesk(a,groups,dx,dz,d))continue;
       if(rank<score){best=a;score=rank;}
     }
     return best;

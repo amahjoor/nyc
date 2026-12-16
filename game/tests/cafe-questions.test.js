@@ -1,5 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {planRoom} from '../dist/interiors.js';
+import {tableForSeat} from '../dist/dining-place.js';
+import {roomPoint} from '../dist/room.js';
+import {pathsFromDoor} from '../dist/room-walk.js';
 import {createCafeQuestions} from '../dist/cafe-questions.js';
 import {seatedCheck} from '../dist/seated-phone.js';
 import {createReaderAttention} from '../dist/reader-attention.js';
@@ -345,4 +349,41 @@ test('the question stays visible through the sip and leaving never opens a delay
     assert.equal(shown,leave?0:1);
     if(leave)assert.equal(guest.cafeQuestion,undefined);
   }
+});
+
+test('the aisle across an empty place on the long East Coffee table is within speaking range',()=>{
+  const {sim,cafe,figures,guest,player}=tableAt();
+  const x=187.6272,z=-50.7003,h=-.5687,tx=Math.sin(h),tz=Math.cos(h);
+  const plan=planRoom({place:{kind:'coffee',name:'EAST COFFEE',id:'mercer-coffee',x,z},
+    x,z,tx,tz,nx:tz,nz:-tx,width:7.463});
+  const seat=plan.seats.find(s=>s.da===1 && Math.abs(s.b-7.3335)<.01);
+  guest.diningTable=tableForSeat(plan,seat);
+  [guest.x,guest.z]=roomPoint(plan,seat.a,seat.b);
+  guest.heading=h;
+  sim.doorway.plan=plan;
+  sim.room={...plan};
+  let spots=0;
+  for(const {a,b} of pathsFromDoor(plan,.125,.4)){
+    [player.x,player.z]=roomPoint(plan,a,b);
+    player.angle=Math.atan2(guest.x-player.x,guest.z-player.z);
+    Object.assign(sim.room,{a,b});
+    if(!cafe.prompt(sim,figures))continue;
+    const d=Math.hypot(player.x-guest.x,player.z-guest.z);
+    assert.ok(d>2 && d<2.38);
+    spots++;
+  }
+  assert.ok(spots>10);
+  // An arriving customer can take the chair between them.
+  const [cx,cz]=roomPoint(plan,seat.a+1.446,seat.b);
+  const blocker={sitting:true,x:cx,z:cz};
+  [player.x,player.z]=roomPoint(plan,seat.a+2.18,seat.b);
+  player.angle=h+Math.PI;
+  Object.assign(sim.room,{a:seat.a+2.18,b:seat.b});
+  sim.doorway.visitors=new Set([blocker]);
+  assert.equal(cafe.prompt(sim,figures),undefined);
+  sim.doorway.visitors.clear();
+  guest.diningTable={};
+  assert.equal(cafe.prompt(sim,figures),undefined);
+  guest.diningTable=tableForSeat(plan,seat);
+  assert.ok(cafe.ask(sim,figures));
 });
