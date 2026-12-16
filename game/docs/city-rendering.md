@@ -17,6 +17,12 @@ Find the green sign for **Chapter Books** beside **East Coffee**. Walk parallel 
 
 Nearby rooms use solid floors, fitted furniture and the same occupants on both sides of the door. Farther away, a window shader traces simpler 3D models of the displays as you move. Those models are for viewing from outside. A walk-in room also needs a supported business type and enough space behind the frontage. The [storefront survey](storefronts.md) lists the trades and how much their floor plans vary.
 
+| Low taper | Ponytail |
+| --- | --- |
+| ![Short hairs above the ear and along the temple on a guest wearing glasses](city-view/low-taper.jpg) | ![A double loop of elastic around an auburn ponytail](city-view/ponytail.jpg) |
+
+These two close-ups use a detail camera outside Chapter Books. For the short cut, pick **Low taper** at a barber. Look above the ears as you turn your head. On a ponytail, the loose hairs trace the forehead and the elastic wraps around the base of the tail.
+
 ## Take a seat
 
 [Ask about the espresso](city-view/espresso-regular.mp4) at **East Coffee**. This 24-second first-person visit was recorded in real time with the HUD and game audio on. You can hear both replies.
@@ -27,7 +33,7 @@ From East Coffee, follow **Mercer Street toward Spring Street** for about 37 met
 
 This clip uses real-time gameplay and game audio with the HUD hidden. The phone is silent for this guest. Other guests leave vibration on. A regular with enough space beside a drink can also leave a phone out in cafés and bakeries around the city.
 
-Try **V** for first person. At Dusk, stand beside a stool and [ask about the latte](city-view/window-latte.mp4). Watch the guest draw their hand back, turn to speak and return to the same message. At East Coffee, you can [ask about the tea](city-view/all-afternoon.mp4) from the aisle across an empty place at the long table. If someone sits between you, walk around to the other side.
+Try **V** for first person. At Dusk, stand beside a stool and [ask about the latte](city-view/window-latte.mp4). Watch the guest draw their hand back, look up at you to answer and return to the same message. At East Coffee, you can [ask about the tea](city-view/all-afternoon.mp4) from the aisle across an empty place at the long table. If someone sits between you, walk around to the other side.
 
 Both recordings start with the player in the aisle. We advanced the seated guests’ clock to the next text before recording, then used **G** in real time with the HUD and game audio on.
 
@@ -187,9 +193,12 @@ The building survey supplies the city's shapes. The game fits facade details, sh
 
 Run these commands from `game/`. The ten phone maps cover all five boroughs. If the bundled NYC street centerlines or MTA routes change, rebuild the maps with `node scripts/build-handset-map.mjs`.
 
+If you change the ponytail texture or its UV mapping, run `node scripts/build-ponytail-edge.mjs` with ImageMagick installed to update the hairline. The game uses the bundled result.
+
 ```sh
 node scripts/storefront-survey.mjs --check
 node scripts/traffic-survey.mjs --check --kerbs
+node --test tests/eye-contact.test.js tests/reader-attention.test.js tests/hair-motion.test.js tests/scalp-shade.test.js
 node --test tests/cafe-phone.test.js tests/table-phone.test.js tests/handset-sound.test.js
 node --test tests/handset-map.test.js tests/handset-screen.test.js tests/reader-contact.test.js tests/hand-detail.test.js
 node --test tests/seated-phone.test.js tests/handset.test.js tests/cafe-questions.test.js tests/pastry-motion.test.js tests/bakery-service.test.js
