@@ -27,6 +27,10 @@ From East Coffee, follow **Mercer Street toward Spring Street** for about 37 met
 
 This clip uses real-time gameplay and game audio with the HUD hidden. The phone is silent for this guest. Other guests leave vibration on. A regular with enough space beside a drink can also leave a phone out in cafés and bakeries around the city.
 
+Try **V** for first person. At Dusk, stand beside a stool and [ask about the latte](city-view/window-latte.mp4). Watch the guest draw their hand back, turn to speak and return to the same message. At East Coffee, you can [ask about the tea](city-view/all-afternoon.mp4) from the aisle across an empty place at the long table. If someone sits between you, walk around to the other side.
+
+Both recordings start with the player in the aisle. We advanced the seated guests’ clock to the next text before recording, then used **G** in real time with the HUD and game audio on.
+
 Watch a guest at the window between sips. Some people check a message, others scroll or look outside. A pair facing each other can strike up a conversation. [Watch one guest reply to Lina and go back to the same mug](city-view/save-a-seat.mp4). The 14-second video uses close-up cameras and 30 fixed simulation steps per second. It has no audio.
 
 ![A guest at the window of East Coffee types with one hand and holds the phone in the other](city-view/east-coffee.jpg)
