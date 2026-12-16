@@ -39,7 +39,30 @@ test('the ice rides down with the liquid, clearing the straw and the tapered sid
         }
       }
     }
-    assert.ok(!recipe(name,0).parts.some(p=>p.relief===iceCrystal));
+    if(name==='margarita')assert.ok(!recipe(name,0).parts.some(p=>p.relief===iceCrystal));
+  }
+});
+
+test('the last sip leaves the same number of cubes on the glass floor for collection',()=>{
+  for(const id of [...highball,...tumbler]){
+    const full=recipe(id,1).parts.filter(p=>p.relief===iceCrystal);
+    const glass=recipe(id,0),left=glass.parts.filter(p=>!p.ware);
+    assert.equal(left.length,full.length,id);
+    const top=highball.includes(id)?14:13;
+    const lean=['thai-tea','iced-coffee'].includes(id)?.42:.22;
+    for(const {bottom,top:height,pos,relief} of left){
+      assert.ok(Math.abs(bottom-.45)<1e-5 && height<1.81,id);
+      assert.equal(relief,iceCrystal);
+      for(let i=0;i<pos.length;i+=3){
+        const x=pos[i],y=pos[i+1],z=pos[i+2];
+        assert.ok(Math.hypot(x,z)<3.07);
+        if(id==='sorrel'||id==='horchata')continue;
+        const straw=lean*((y-.75)*(top*.5+6.25)/(top+3.75)-4);
+        assert.ok(Math.hypot(x-straw,z)>.33,id);
+      }
+    }
+    const {array}=bake(glass).attributes.foodRelief;
+    assert.ok(array.lastIndexOf(iceCrystal)<array.indexOf(chilledGlass));
   }
 });
 

@@ -285,6 +285,7 @@ export function kitchen(key,level=2,amount=level/2){
      * Put a solid on the bench.
      * at, rot [x, y, z], scale; color and paint; gloss 0 matt to 1 wet;
      * ware for crockery, cutlery and wrappers, which outlast the food;
+     * remains for the last ice etc. still inside an otherwise empty glass;
      * drop to rest it on what is under it (at[1] then lifts or sinks it; settle 1
      * perches it on the highest point, 0 beds it into the heap);
      * drape to lay it over what is under it, sagging no more than that many centimetres;
@@ -292,7 +293,7 @@ export function kitchen(key,level=2,amount=level/2){
      */
     add(g,o={}){
       const ware=Boolean(o.ware);
-      if(!ware && level===0)return null;
+      if(!ware && !o.remains && level===0)return null;
       const at=o.at||[0,0,0],rot=o.rot||[0,0,0],s=o.scale??1,opacity=o.opacity??1;
       euler.set(rot[0],rot[1],rot[2],'YXZ');quat.setFromEuler(euler);
       m4.compose(P.set(at[0],o.drop?0:at[1],at[2]),quat,typeof s==='number'?size.set(s,s,s):size.set(s[0],s[1],s[2]));

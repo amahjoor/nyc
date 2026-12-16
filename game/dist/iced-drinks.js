@@ -37,7 +37,11 @@ function chip(k,r,depth){
 // Keep the same random sequence in the hand, on a table and after a sip.
 export function ice(k,v,y,count=4,axis=strawAxis(v)){
   // Let the submerged part ride up the taper of a nearly empty coupe.
-  let depth=Math.max(0,Math.min(1.14,(y-v.floor)*.78));
+  // The last few millilitres uncover the bottom of each cube. Leave
+  // those cubes on the glass floor until the server takes the glass away.
+  const remains=v.chilled && !k.level;
+  let depth=Math.max(v.chilled?.74:0,Math.min(1.14,(y-v.floor)*.78));
+  if(v.chilled)y=Math.max(y,v.floor+depth);
   const room=Math.min(2.44,v.width(y)*.82);
   for(let j=0;j<5 && v.width(y-depth)<room;j++)depth*=.73;
   const span=Math.min(v.width(y-depth),v.width(y))-.084;
@@ -45,7 +49,7 @@ export function ice(k,v,y,count=4,axis=strawAxis(v)){
   const taken=[];
   for(let i=0;i<count;i++){
     let x,z,r=-Infinity;
-    const size=k.rand(.95,1.46);
+    const size=k.rand(.95,1.46)*(remains?.81:1);
     for(let j=0;j<8;j++){
       const angle=TAU*(i+k.rand(.32,.68))/count,d=span*k.rand(.437,.698);
       const u=Math.cos(angle)*d,w=Math.sin(angle)*d;
@@ -57,7 +61,7 @@ export function ice(k,v,y,count=4,axis=strawAxis(v)){
     if(r<.41)continue;
     taken.push({x,z,r});
     k.add(chip(k,r,depth),{at:[x,y,z],rot:[0,k.rand(TAU),0],whole:true,cast:false,
-      opacity:.49,color:0xc9e3eb,relief:iceCrystal,gloss:.96});
+      remains,opacity:.49,color:0xc9e3eb,relief:iceCrystal,gloss:.96});
   }
 }
 
