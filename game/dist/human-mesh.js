@@ -262,7 +262,7 @@ export function createHumanMesh(built, look = {}) {
         }
       }
     }
-    const mesh = new THREE.SkinnedMesh(geometry, lightHuman(materialFor(piece,look),piece.groom==='curl'?'curl':piece.kind,built.marks.iris||built.marks.eye_l,Boolean(piece.lid),Boolean(piece.occlusion),fabricFor(piece),face));
+    const mesh = new THREE.SkinnedMesh(geometry, lightHuman(materialFor(piece,look),piece.groom==='curl'?'curl':piece.kind,built.marks.iris||built.marks.eye_l,Boolean(piece.lid),Boolean(piece.occlusion),fabricFor(piece),face,guide?.tail));
     if(piece.meal)mouths.push(mesh.morphTargetInfluences);
     if(guide && piece.kind==='hair')swingingHair(mesh,guide,hairMotion);
     mesh.name = piece.kind + '/' + piece.id; mesh.frustumCulled = false; const fine = piece.kind === 'lashes' || piece.kind === 'brows' || piece.kind === 'eyes' || piece.kind === 'teeth';

@@ -270,13 +270,16 @@ const figureLight=/* glsl */`
     vec3 key=normalize(figureSun+vec3(-.21,.32,.07));
     vec3 H=normalize(V+key);
     float h=dot(T,H);
+    // A subpixel wisp should carry the broad sheen of the cut. Its
+    // tangent can change by a quarter turn between neighbouring pixels.
+    float filament=smoothstep(.012,.095,max(abs(a.x),abs(b.x)));
     float gloss=exp2(-29.*h*h);
     float soft=exp2(-6.*h*h);
     float facing=clamp(.32+dot(N,key),.0,1.);
     float light=facing*day*clamp(.21+length(outgoingLight)*3.,.25,1.);
     vec3 spec=mix(vec3(.94,.83,.69),sqrt(albedo),.51);
     outgoingLight=mix(outgoingLight,albedo*(.46+.62*day),.22);
-    outgoingLight+=spec*(.095*gloss+.026*soft)*light*(coil?.21:1.);
+    outgoingLight+=spec*(.095*gloss+.026*soft)*light*(coil?.21:1.)*(1.-.91*filament);
   }
   #endif
   // A part near the crown gives the underlying cut its comb direction.
@@ -297,6 +300,8 @@ const figureLight=/* glsl */`
     float scale=clamp(figureEye.x/.03,.65,1.4);
     vec3 q=(vBind-vec3(.0,figureEye.yz))/scale;
     vec2 radial=vec2(q.x-.022,q.z+.125);
+    // Pulled-back hair converges at the tie on the occiput.
+    if(figureTied)radial=vec2(q.x*1.25,q.y-.038+.32*(q.z+.17));
     float angle=atan(radial.x,radial.y);
     float arc=.094*angle+.015*sin(angle*2.+q.y*22.)+.0013*sin(9.*angle+42.*q.y);
     float spread=min(.012,max(.00002,fwidth(arc)));
@@ -383,7 +388,7 @@ const figureLight=/* glsl */`
 }
 `;
 
-export function lightHuman(material,kind,eyes,hasLids=false,shaded=false,fabric=0,face=null) {
+export function lightHuman(material,kind,eyes,hasLids=false,shaded=false,fabric=0,face=null,tied=false) {
   const crowd=kind==='crowd';
   // All player textiles share a shader. A garment without a turned
   // jersey edge supplies zero rather than another program permutation.
@@ -410,6 +415,7 @@ export function lightHuman(material,kind,eyes,hasLids=false,shaded=false,fabric=
     uniforms.figureSun=shared.uNycSunDir;
     uniforms.figureRoom=playerRoom;
     if(focus)uniforms.figureAction=face;
+    uniforms.figureTied={value:tied};
     uniforms.figureEye={value:new THREE.Vector3(...(eyes || [0,0,0]))};
     uniforms.figureTime=shared.uNycTime;
     const varying=(crowd?'#define SCREEN_LIGHT\nflat varying vec4 vScreen;\n':'')+'flat varying vec2 vFigure; varying vec2 vIris; varying float vOcclusion; varying vec3 vBind;\n';
@@ -434,7 +440,7 @@ export function lightHuman(material,kind,eyes,hasLids=false,shaded=false,fabric=
       ${lightUniforms}
       #define NYC_FIGURE
       vec3 figureSpill=vec3(0.),figureToLamp=vec3(0.,1.,0.);
-      uniform float figureNight,figureWet; uniform vec3 figureSun,figureEye;
+      uniform float figureNight,figureWet; uniform vec3 figureSun,figureEye; uniform bool figureTied;
       `+shader.fragmentShader.replace('#include <opaque_fragment>',figureLight+'\n#include <opaque_fragment>');
     shadeFabric(shader,fabric);
   };

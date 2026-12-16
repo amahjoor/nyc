@@ -11,7 +11,7 @@ export function hairGuide({pieces,marks,height}){
   if(drop<.109*size)return null;
   const hang=drop-.038*size,tail=cut.id==='ponytail01';
   const flex=clamp((drop/size-.085)*3.4,.11,1)*(tail?1.6:cut.id.includes('braid')?1.04:.746);
-  return {root:[0,eye[1],eye[2]-.171*size],hang,size,flex};
+  return {root:[0,eye[1],eye[2]-.171*size],hang,size,flex,tail};
 }
 
 function bend(link,x,z,w,damping,step){

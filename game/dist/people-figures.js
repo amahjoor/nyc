@@ -272,7 +272,7 @@ export function skinMaterial(material, poses, falls, colour, wardrobe, brim, mou
     shader.fragmentShader=fragment+shader.fragmentShader.replace('#include <map_fragment>',diffuse);
     if(detail)crowdDetail(shader,picture('face-detail.webp'),picture('hand-detail.png',{colour:false}));
   };
-  return colour?lightHuman(material,'crowd',eyes,false,false,padded(wardrobe.fabric,0)):material;
+  return colour?lightHuman(material,'crowd',eyes,false,false,padded(wardrobe.fabric,0),null,guide?.tail):material;
 }
 
 function makeBatch(data, compact, material, depth, capacity, guide) {
