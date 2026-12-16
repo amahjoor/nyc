@@ -146,9 +146,15 @@ export function fitPonytail(cut,marks){
   const p=cut.position,n=cut.normal,[x,y,z]=marks.eye_l;
   const scale=Math.abs(x)/.03;
   for(let i=2937*3;i<3533*3;i+=3){
-    const crown=ease(.016,.079,(p[i+1]-y)/scale);
+    const h=(p[i+1]-y)/scale;
+    const crown=ease(.016,.079,h);
     const back=ease(.061,.132,(z-p[i+2])/scale);
     const rise=.00175*scale*crown*back;
     for(let k=0;k<3;k++)p[i+k]+=n[i+k]*rise;
+    // Long faces from the tie to the nape bridge a curved scalp.
+    // Give them room over the occiput, fading before the ears and neck.
+    const nape=ease(-.08,-.033,h)*(1-ease(.021,.065,h));
+    const midline=1-ease(.019,.058,Math.abs(p[i])/scale);
+    p[i+2]-=.00285*scale*back*midline*nape;
   }
 }

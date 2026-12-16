@@ -878,6 +878,34 @@ test('short strands stay on the taper through both temples and the crown',()=>{
   }
 });
 
+test('pulled-back hair clears the scalp below the tie',async()=>{
+  const ray=new Ray(undefined,new Vector3(0,0,1)),hit=new Vector3();
+  for(const id of [14,50,82,93]){
+    const design={...designOf(id,human),hat:'none',hair:'ponytail01'};
+    design.wear=lookOf(design,human).wear;
+    await human.ready(design.wear);
+    const {pieces,marks}=human.build(design);
+    const {position,index}=pieces.find(p=>p.kind==='hair');
+    const skin=pieces.find(p=>p.kind==='skin').position;
+    const [ex,ey,ez]=marks.eye_l,scale=ex/.03;
+    const cap=[];
+    for(let j=0;j<index.length;j+=3){
+      if(index[j]<2937 || index[j]>=3533)continue;
+      cap.push([0,1,2].map(k=>new Vector3().fromArray(position,index[j+k]*3)));
+    }
+    let checked=0;
+    for(let i=0;i<skin.length;i+=3){
+      const p=ray.origin.fromArray(skin,i);
+      if(Math.abs(p.x)>.027*scale || Math.abs(p.y-ey)>.019*scale || ez-p.z<.117*scale)continue;
+      const z=p.z;
+      p.z-=.03;
+      assert.ok(cap.some(([a,b,c])=>ray.intersectTriangle(a,b,c,false,hit) && hit.z<z-.0004),[id,i].join(' '));
+      checked++;
+    }
+    assert.ok(checked>=3);
+  }
+});
+
 test('the elastic covers the ponytail opening and follows the same head joint',async()=>{
   assert.equal(ponytailBand(null),null);
   assert.equal(ponytailBand({id:'low-taper'}),null);
