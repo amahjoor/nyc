@@ -60,6 +60,9 @@ function counterDisplay(room, definition) {
         let surface=top;
         for(const cap of room.things)if(!cap.solid && !cap.shape && cap.h<=.085 && Math.abs(cap.y-top)<.012 &&
           Math.abs(a-cap.a)+w/2<=cap.w/2+.005 && Math.abs(b-cap.b)+d/2<=cap.d/2+.005)surface=Math.max(surface,cap.y+cap.h);
+        // Leave the run beside the register for the barista's hand and
+        // the live order. Its only occupant at build time is the worktop.
+        if(t.counter==='coffee' && till && b+d/2>till.b && b-d/2<till.b+1.04)continue;
         if(till && Math.abs(till.up-surface)<.45 && overlaps(spot,{...till,w:.53,d:.48},.035))continue;
         if(room.things.some(o=>o!==t && o.y+o.h>surface+.008 && o.y<surface+height*scale && overlaps(spot,o,.018)))continue;
         if(room.kitchen?.stations.some(s=>Math.abs(s.top-surface)<.34 && overlaps(spot,{...s,w:.32,d:.28},.035)))continue;

@@ -45,6 +45,37 @@ export function coffeePickup(view){
   return customer && worker?{customer,worker,spot}:null;
 }
 
+
+// The till stays in reach while the server sets the drink down.
+export function counterLanding(view){
+  const {things,register}=view.plan;
+  const rail=things.find(t=>t.counter==='coffee');
+  const top=things.find(t=>t.counter==='worktop');
+  if(!rail || !top || !register)return null;
+  const bar={a:rail.a,b:rail.b,depth:rail.w,face:[-1,0]};
+  const y=top.y+top.h;
+  for(const gap of [.62,.48,.79,.39]){
+    const b=register.b+gap;
+    if(b>top.b+top.d*.5-.096)continue;
+    // Allow space for the handle and the server's fingers on both
+    // sides. Keep the other pickup clear for a waiting guest.
+    if(things.some(t=>t!==top && t.y>=y-.01 && Math.abs(t.a-rail.a)<.35+t.w*.5 &&
+      Math.abs(t.b-b)<.152+t.d*.5))continue;
+    const spot={a:rail.a+.028,b,y,face:[1,0],temporary:true};
+    const worker=approach(view,spot,1,bar);
+    if(worker)return {spot,worker};
+  }
+  // The pickup mark on a short one-person counter is right beside
+  // the till. The same server handles every ticket in that lane.
+  if(view.plan.staff.length===1){
+    const rail=coffeePickup(view);
+    if(rail && Math.hypot(rail.spot.a-register.a,rail.spot.b-register.b)<1.12){
+      return {worker:rail.worker,spot:{...rail.spot,temporary:true}};
+    }
+  }
+  return null;
+}
+
 // Leave a lane from the pickup shelf to the door. In a small shop
 // there may be space for only the person being served.
 function line(view,till,pickup){

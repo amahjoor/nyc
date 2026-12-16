@@ -101,12 +101,12 @@ function onTop(r,prop,shape,a,b,up,face,jobs=[],size) {
   return thing;
 }
 /** A free stretch `need` long on top of a counter running along b (or along a), clear of what already stands on it. */
-function freeStretch(r,counter,need,alongB) {
+function freeStretch(r,counter,need,alongB,clearance=0) {
   const top=counter.h, lo=alongB?counter.b-counter.d/2:counter.a-counter.w/2, hi=alongB?counter.b+counter.d/2:counter.a+counter.w/2;
   const taken=r.things.filter(t=>t!==counter && t.y>=top-.02 && t.y<top+.5 && t.h>.06 &&
     Math.abs(t.a-counter.a)<counter.w/2+.01 && Math.abs(t.b-counter.b)<counter.d/2+.01)
     // A till needs elbow room on both sides of the mark that stands for it.
-    .map(t=>{const pad=t.shape==='register'?.34:0;return alongB?[t.b-t.d/2-pad,t.b+t.d/2+pad]:[t.a-t.w/2-pad,t.a+t.w/2+pad];}).sort((p,q)=>p[0]-q[0]);
+    .map(t=>{const pad=t.shape==='register'?.34:0;return alongB?[t.b-t.d/2-pad,t.b+t.d/2+pad+(pad?clearance:0)]:[t.a-t.w/2-pad,t.a+t.w/2+pad];}).sort((p,q)=>p[0]-q[0]);
   let at=lo+.08;
   for(const [from,to] of [...taken,[hi-.08,hi]]){
     if(from-at>=need+.06)return at+need/2+.03;
@@ -335,9 +335,13 @@ function cafeKitchen(r,prop) {
     teaSealer:['fountain','blender','brew'],teaWhisk:['brew','espresso','blender']};
   if(machine)for(const job of jobsByMachine[machine.shape])station(r,job,machine,{top:up});
   if(glass)station(r,'case',glass,{top:up+.05});
+  // Where the appliances still fit, leave a full forearm of space
+  // beside the till for a drink. Kiosks keep the single pickup lane.
+  const run=machine?.shape==='espresso'?1.11:.5;
+  const clearance=freeStretch(r,bar,run,true,.48)!=null?.48:0;
   for(const [shape,jobs] of [['toaster',['oven','flat']],[machine?.shape==='espresso'?'coffeeBrewer':null,['brew']]]){
     if(!shape)continue;
-    const at=freeStretch(r,bar,shape==='toaster'?.5:.55,true);
+    const at=freeStretch(r,bar,shape==='toaster'?.5:.55,true,clearance);
     if(at!=null)onTop(r,prop,shape,bar.a-.04,at,up,[-1,0],jobs);
   }
   if(machine?.shape==='espresso')station(r,'brew',machine,{top:up});

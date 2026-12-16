@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {planRoom} from '../dist/interiors.js';
 import {roomPoint,ShopDoor} from '../dist/room.js';
 import {populateShop,inviteCustomer} from '../dist/shop-life.js';
+import {counterLanding} from '../dist/bakery-service.js';
+import {shopAisle} from '../dist/room-walk.js';
 import {createCafeQuestions} from '../dist/cafe-questions.js';
 import {seatedCheck} from '../dist/seated-phone.js';
 import {plateUp,clearPlate,passOf} from '../dist/kitchen-line.js';
@@ -433,5 +435,26 @@ test('the same iced coffee goes out the door or stays for two sips, a break and 
     assert.equal(guest.carry,stay?null:takeawayServing('Iced coffee'));
     assert.equal(view.occupied.size,regulars);
     assert.equal(view.queue.length+view.claims.size+view.visitors.size+view.cleanups.length,0);
+  }
+});
+
+test('both long counters and narrow kiosks have a reachable handoff near the till',()=>{
+  for(const [w,d] of [[4.2,4.45],[4.55,5.03],[5.6,6.4],[6.38,7.3],[8.32,9.05]]){
+    for(const skew of [-.36,-.15,.08,.28])for(const hand of [1,-1]){
+      const view=shop('coffee','EAST COFFEE',w,d,skew,hand);
+      const {plan}=view,landing=counterLanding(view);
+      assert.ok(landing,[w,d,skew,hand].join(' '));
+      const {spot,worker}=landing;
+      const top=plan.things.find(t=>t.counter==='worktop');
+      assert.equal(spot.y,top.y+top.h);
+      assert.ok(Math.abs(spot.a-top.a)<top.w*.5-.09);
+      assert.ok(Math.abs(spot.b-top.b)<top.d*.5-.09);
+      assert.ok(Math.hypot(spot.a-plan.register.a,spot.b-plan.register.b)<1.12);
+      assert.ok(shopAisle(view).route(plan.staff[0],worker));
+      for(const scene of plan.shopScenes.filter(p=>p.id==='service-pass')){
+        const radius=.5*Math.hypot(scene.size[0],scene.size[2]);
+        assert.ok(Math.hypot(scene.a-spot.a,scene.b-spot.b)>radius+.13,'plates and napkins leave the cup clear');
+      }
+    }
   }
 });
