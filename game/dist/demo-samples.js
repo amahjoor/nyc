@@ -65,8 +65,17 @@ export function touchScreen(mesh,capacity){
   m.onBeforeCompile=shader=>{
     shader.vertexShader='attribute vec4 swipe; varying vec4 finger;\n'+shader.vertexShader.replace(
       '#include <begin_vertex>','#include <begin_vertex>\nfinger=swipe;');
-    if(street)shader.uniforms.uScreenHeight={value:m.map.image.height};
-    shader.fragmentShader=(street?'uniform float uScreenHeight;\n':'')+'varying vec4 finger;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+    if(street){
+      shader.uniforms.uScreenHeight={value:m.map.image.height};
+      shader.vertexShader='varying vec2 vGlare;\n'+shader.vertexShader.replace('#include <project_vertex>',`
+        #include <project_vertex>
+        vec3 glassNormal=normalMatrix*mat3(instanceMatrix)*normal;
+        vec3 ray=isOrthographic?vec3(0.,0.,-1.):normalize(mvPosition.xyz);
+        vec3 bounce=reflect(ray,normalize(glassNormal))*mat3(viewMatrix);
+        float graze=1.-clamp(abs(dot(ray,normalize(glassNormal))),0.,1.);
+        vGlare=vec2(graze*graze*graze,bounce.y);`);
+    }
+    shader.fragmentShader=(street?'uniform float uScreenHeight; varying vec2 vGlare;\n':'')+'varying vec4 finger;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
       vec2 q=vMapUv;
       ${street?`
         float y=740.*(1.-q.y),dots=0.;
@@ -123,11 +132,29 @@ export function touchScreen(mesh,capacity){
         col=mix(col,vec3(.097,.423,.576),dots);
       `:'vec3 col=texture2D(map,q).rgb;'}
       vec2 diff=(vMapUv-finger.xy)*vec2(1.,2.136);
-      float contact=length(diff);
       float down=max(-finger.z,0.);
-      float ring=1.-smoothstep(.003,.016,abs(contact-(.088+.052*finger.z)));
-      col+=vec3(.4,.775,1.)*max(0.,finger.z)*(.52*ring+.236*exp(-contact*6.7));
-      diffuseColor.rgb*=mix(col,vec3(.008,.012,.018),down);
+      ${street?`
+        float press=clamp(finger.z,0.,1.);
+        if(finger.w>1.5 && card<0. && finger.y<.36){
+          // The thumb can obscure the letter. Give only its keycap
+          // a cooler, depressed edge, including the wider space bar.
+          vec2 cap=vec2(finger.y<.105?.255:.042,.071);
+          vec2 dist=abs(diff)-cap+.014;
+          float border=length(max(dist,0.))+min(max(dist.x,dist.y),0.)-.014;
+          col=mix(col,vec3(.105,.29,.51),press*.53*(1.-smoothstep(-.004,.004,border)));
+        }
+        float shade=1.-smoothstep(.039,.174,length(diff+vec2(.008,.012)));
+        col*=1.-.39*press*shade;
+        col=mix(col,vec3(.008,.012,.018),down);
+        float sky=smoothstep(.03,.93,vGlare.y);
+        vec3 reflection=mix(vec3(.079,.073,.064),vec3(.49,.64,.79),sky);
+        diffuseColor.rgb*=mix(col,reflection,.028+.33*vGlare.x);
+      `:`
+        float contact=length(diff);
+        float ring=1.-smoothstep(.003,.016,abs(contact-(.088+.052*finger.z)));
+        col+=vec3(.4,.775,1.)*max(0.,finger.z)*(.52*ring+.236*exp(-contact*6.7));
+        diffuseColor.rgb*=mix(col,vec3(.008,.012,.018),down);
+      `}
     `);
   };
 }
