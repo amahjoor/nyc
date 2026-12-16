@@ -942,14 +942,18 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
         const seated=Boolean(sheetSeats[clip]),scale=(height||entry.height)/entry.height;
         // Fit both contacts before blending, including when the free arm
         // waves or the other hand is following a cup.
+        // A fitted drink chooses the actual carrying hand later. Baking
+        // the generic left-hand pose here also raised the empty arm on
+        // a right-hand pickup, through walking and sitting down.
+        const baseCarry=parcel || vessel?null:carry;
         let pose;
         if(seating){
           const {seat}=actor;
-          pose=sitDown(motion,entry.rig,seat,time,fromTime,fallSample,transition,fitted,carry,scale,support);
+          pose=sitDown(motion,entry.rig,seat,time,fromTime,fallSample,transition,fitted,baseCarry,scale,support);
           // Blend from the same planted idle as the last step. The raw
           // idle clip lacks the personal sway, shoe lift and arm swing.
           if(seat.weight<.21){
-            const stance=stridePose(entry,'idle',fromTime||0,transition,previous,carry);
+            const stance=stridePose(entry,'idle',fromTime||0,transition,previous,baseCarry);
             blendStride(pose,stance,1-seat.weight/.21);
           }
           if(seatedPlate){
@@ -961,12 +965,12 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
             carry=null;
           }
         }else if(!seated && (!from || !fade || gaits.has(from))){
-          pose=transitionPose(entry,clip,time,from,fromTime,fade,parcel || serving || drinking?null:carry,!!check,limp);
+          pose=transitionPose(entry,clip,time,from,fromTime,fade,baseCarry,!!check,limp);
         }else{
           const base=motion.sample(clip==='walk'?walkClip(entry.walkStyle):clip,time,fallSample);
           if(from && fade>0)motion.blend(base,motion.sample(from==='walk'?walkClip(entry.walkStyle):from,fromTime,transition),fade,base);
-          pose=fitPose(motion,entry.rig,base,fitted,support||sheetSeats[clip],parcel || serving || drinking?null:carry);
-          if(!seated)streetStance(entry.rig,pose,time,clip==='idle'?0:1,!!vessel);
+          pose=fitPose(motion,entry.rig,base,fitted,support||sheetSeats[clip],baseCarry);
+          if(!seated)streetStance(entry.rig,pose,time,clip==='idle'?0:1,!!baseCarry);
         }
         const rhythm=vessel && drinkRhythm(actor,look,dailyTime,exchange||carry);
         sip=(drinking||rhythm)?.lift||0;

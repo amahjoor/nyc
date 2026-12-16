@@ -1280,6 +1280,27 @@ async function fittedWalkers(capacity){
   return {figures,height};
 }
 
+test('a café guest leaves the other hand free whichever side takes the cup',async t=>{
+  const {figures,height}=await fittedWalkers(4);
+  t.after(()=>figures.dispose());
+  const look=dress('office',seeded(47));
+  for(const clip of ['idle','walk']){
+    const actors=[false,true].map(cupRight=>({x:0,y:0,z:0,visit:{cupRight,phase:'going to seat'}}));
+    figures.begin(1/30);
+    for(const guest of actors)
+      assert.ok(figures.add(15,0,0,0,0,height,look,3,clip,.17,null,0,0,'cup',null,guest));
+    figures.end();
+    for(const guest of actors){
+      const right=guest.visit.cupRight,free=new Vector3(),grip=new Vector3();
+      assert.ok(figures.posedJoint(guest,right?'hand_l':'hand_r',free));
+      assert.ok(figures.posedJoint(guest,right?'hand_r':'hand_l',grip));
+      assert.ok(free.y+.11<grip.y,[clip,right,free.y,grip.y].join(' '));
+      // An empty hand can swing out in front on a long step.
+      assert.ok(grip.z>.13 && (right?free.x>grip.x:free.x<grip.x));
+    }
+  }
+});
+
 test('the live pose texture grows without dropping people mid-stride or losing its shared binding',async t=>{
   const {figures,height}=await fittedWalkers(73);
   t.after(()=>figures.dispose());
