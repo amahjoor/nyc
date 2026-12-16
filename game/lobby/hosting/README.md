@@ -2,13 +2,13 @@
 
 The pilot uses one DigitalOcean Basic Droplet in NYC1, Ubuntu 24.04 x64, a single Node process and Caddy for HTTPS and WebSockets. The selected $6/month plan includes one shared vCPU, 1 GiB RAM, 25 GiB SSD and 1,000 GiB outbound transfer. Additional transfer is currently $0.01/GiB. Start with 16 players until tests on this host justify raising the limit. The Node process keeps the active lobby in memory and stores online accounts and cash in SQLite. A restart disconnects players and clears race records. [Droplet prices](https://www.digitalocean.com/pricing/droplets) · [Transfer billing](https://docs.digitalocean.com/products/droplets/details/pricing/)
 
-The friends playtest runs at [Concrete Jungle NYC](https://concrete-jungle.159-65-216-109.sslip.io/). Share that link and choose **Play Online** to meet at Broadway & Spring. On November 24, 2026, two separate desktop browser profiles joined over the public TLS endpoint, saw a nearby peer and started a Broadway sprint. On the shared-world build, two public browser sessions rendered different customized characters and compared a snapshot with 137 cars, including three patrol cars, and 130 street figures. The host caps the playtest at 16 concurrent players.
+The friends playtest runs at [Concrete Jungle NYC](https://concrete-jungle.159-65-216-109.sslip.io/). Share that link and choose **Play Online** to meet at Broadway & Broome. On November 24, 2026, two separate desktop browser profiles joined over the public TLS endpoint, saw a nearby peer and started a Broadway sprint. On the shared-world build, two public browser sessions rendered different customized characters and compared a snapshot with 137 cars, including three patrol cars, and 130 street figures. The host caps the playtest at 16 concurrent players.
 
 ## Existing friends site
 
 1. Open [the game](https://concrete-jungle.159-65-216-109.sslip.io/) on each computer and select **Play Online**. Use your existing username and password or choose **Create account**. Pick a separate username for each player and a password of at least 12 characters. Save your recovery key privately. This site has no email recovery.
 2. For a new character, choose your appearance and select **Save & play online**.
-3. Open **Pause → Map → Online lobby**. Check the player list and select **Meet at Broadway & Spring** to regroup. Anyone with the link can join the public lobby.
+3. Open **Pause → Map → Online lobby**. Check the player list and select **Meet at Broadway & Broome** to regroup. Anyone with the link can join the public lobby.
 
 These views show [one player on the street](../../docs/city-view/friends-street.jpg) and [the other player's lobby](../../docs/city-view/friends-lobby.jpg) from a two-browser test. The test used the playtest client with a local server and temporary accounts.
 
@@ -62,11 +62,11 @@ Keep this pair together until the host has a working mail sender and a plan for 
    node game/lobby/hosting/probe.mjs "wss://$CJ_HOST/lobby"
    ```
 
-4. Give desktop playtesters the build from the same handoff. Visit the HTTPS root, select **Play Online → Create account**, enter the emailed code and save a character. From a second network, join with a different verified account in the packaged game. Meet at Broadway & Spring, exchange a signal and start a sprint. Sign out and sign back in with a fresh email code. Relaunch and confirm the same character rejoins. Record both platforms, mail delivery and the two-player result.
+4. Give desktop playtesters the build from the same handoff. Visit the HTTPS root, select **Play Online → Create account**, enter the emailed code and save a character. From a second network, join with a different verified account in the packaged game. Meet at Broadway & Broome, exchange a signal and start a sprint. Sign out and sign back in with a fresh email code. Relaunch and confirm the same character rejoins. Record both platforms, mail delivery and the two-player result.
 
 ## Two-player street check
 
-Choose different outfits and hairstyles before joining. Meet at Broadway & Spring and confirm each player sees the other's choices while walking and turning. Pick one moving car and follow its color, direction and position at the next intersection. During a pursuit, compare the patrol vehicles and helicopter on both screens. Have the first player leave, watch traffic continue, then have them rejoin and describe the same block.
+Choose different outfits and hairstyles before joining. Meet at Broadway & Broome and confirm each player sees the other's choices while walking and turning. Pick one moving car and follow its color, direction and position at the next intersection. During a pursuit, compare the patrol vehicles and helicopter on both screens. Have the first player leave, watch traffic continue, then have them rejoin and describe the same block.
 
 A loopback test of the NYC pilot configuration connected 16 simulated clients. With 137 cars and 160 street figures in a recorded neighborhood, each of the 15 observers received all 16 published frames. This checks relay delivery. GPU frame rate and Internet performance depend on the playing devices and their networks.
 

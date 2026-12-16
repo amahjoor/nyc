@@ -2,7 +2,7 @@
 
 Select **Play Online** to sign in with your email or username and password, then enter the code sent to your email. To join for the first time, choose **Create account**, verify your email and save a character. Use **Forgot password?** to request a reset code. Players who created an account before email verification can choose **Older account recovery** under **Forgot password?** and use their original recovery key to add an email and keep their character and online cash.
 
-The lobby starts at Broadway & Spring. Your email and username are private. Other players see a stable street nickname and your fitted avatar. Select **Pause → Map → Online lobby** for the player list, signals and three-checkpoint Broadway sprint.
+The lobby starts at Broadway & Broome. Your email and username are private. Other players see a stable street nickname and your fitted avatar. Select **Pause → Map → Online lobby** for the player list, signals and three-checkpoint Broadway sprint.
 
 **Pause → Player** opens your online outfit and appearance options. Wardrobe edits are free. Changing body, face or styling costs $100,000 in online cash when confirmed. Finishing the Broadway sprint earns $5,000 online. Online cash and appearance follow the account across devices. Street jobs, shopping cash and bank balances still use the local game save.
 

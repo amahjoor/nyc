@@ -59,7 +59,7 @@ Use after checking these steps on the actual submitted BuildID and production lo
 
 > Launch from your Steam library and select Explore New York for single-player. You can play this mode without a game account. Search for SoHo, choose the destination and spawn. Walk with WASD. Open the map with M, change the zoom and return to the street. An Internet connection supplies detailed city geometry and aerial imagery.
 >
-> Multiplayer requires a Concrete Jungle account and access to its email inbox. Select Play Online → Create account, enter your email, choose a username and password, then enter the eight-digit code from your inbox. Save your free character to join at Broadway & Spring. A returning player can sign in with their email or username, password and a fresh code. A saved session rejoins directly. From single-player, use Pause → Map → Online lobby. Have a second player join with their own account, meet at Broadway & Spring, exchange a signal and start the Broadway sprint. Each player keeps their own inventory.
+> Multiplayer requires a Concrete Jungle account and access to its email inbox. Select Play Online → Create account, enter your email, choose a username and password, then enter the eight-digit code from your inbox. Save your free character to join at Broadway & Broome. A returning player can sign in with their email or username, password and a fresh code. A saved session rejoins directly. From single-player, use Pause → Map → Online lobby. Have a second player join with their own account, meet at Broadway & Broome, exchange a signal and start the Broadway sprint. Each player keeps their own inventory.
 >
 > Under Pause → Settings, change Interface sounds, choose Quit to desktop, then launch again to check the saved preference.
 

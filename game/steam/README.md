@@ -51,7 +51,7 @@ Explore all five boroughs of New York in a street-level sandbox. Walk into ficti
 
 Pick a street or landmark on the map and descend into New York. Take a bike through the neighborhood, drive across boroughs, or use the subway. The street grid follows city records, with shops and interiors built for play.
 
-Stop for a slice, try on clothes, or clock in for a shift. In a shared lobby you can find other players at Broadway and Spring, send a signal, and race through three checkpoints. Each player keeps their own inventory and progress.
+Stop for a slice, try on clothes, or clock in for a shift. In a shared lobby you can find other players at Broadway and Broome, send a signal, and race through three checkpoints. Each player keeps their own inventory and progress.
 
 **Draft feature selections:** Single-player, online multiplayer, English interface. Describe desktop and browser cross-play in the detailed description. The public lobby address and account-side features should match the build Valve receives. Measure minimum system requirements on actual target hardware.
 
