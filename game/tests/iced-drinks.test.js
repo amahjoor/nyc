@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {kitchen,bake} from '../dist/food-kit.js';
 import {drink} from '../dist/food-drinks.js';
-import {iceCrystal} from '../dist/food-relief.js';
+import {iceCrystal,chilledGlass} from '../dist/food-relief.js';
 import {servingGeometry} from '../dist/serving-models.js';
 
 const highball=['iced-tea','sorrel','vodka-soda','mojito'];
@@ -52,4 +52,19 @@ test('the chilled drink draws ice before the outer glass and keeps its shape in 
   assert.ok(position.count/3<=2352);
   const held=servingGeometry('drink-hand-iced-coffee');
   assert.deepEqual(held.attributes.position.array,position.array);
+});
+
+test('the glass stays cold as it empties and other vessels keep their original finish',()=>{
+  for(const id of [...highball,...tumbler]){
+    const glass=recipe(id,1).parts.find(p=>p.relief===chilledGlass);
+    assert.ok(glass?.ware && glass.opacity<1,id);
+    for(const amount of [.5,0]){
+      const next=recipe(id,amount).parts.filter(p=>p.relief===chilledGlass);
+      assert.equal(next.length,1);
+      assert.deepEqual(next[0].pos,glass.pos);
+    }
+  }
+  for(const id of ['red-wine','latte','coffee','orange-juice','sake']){
+    assert.ok(recipe(id,1).parts.every(p=>p.relief!==chilledGlass));
+  }
 });

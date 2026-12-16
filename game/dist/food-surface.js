@@ -1,4 +1,5 @@
 import {shared,createNoiseTexture} from './gfx-common.js';
+import {coldFinish} from './cold-surface.js';
 import {foodRelief} from './food-relief.js';
 // One material for every serving. Colour is carried by the vertices, and so is
 // how wet each part is: sauce and glazed china shine, bread and paper do not.
@@ -37,6 +38,7 @@ export function servingMaterial(){
           crumbs=crumbRelief(crumbNoise,vMeal.xyz,vMeal.w);
           diffuseColor.rgb*=crumbColour(crumbs);
         }`)
+      .replace('#include <opaque_fragment>','#include <opaque_fragment>\n'+coldFinish)
       .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=clamp(1.-vGloss,.06,1.);')
       .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
         normal=normalize(normal+.31*vec3(crumbs.z,crumbs.w,0.));`);
