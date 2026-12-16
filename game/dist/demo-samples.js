@@ -63,7 +63,9 @@ export function touchScreen(mesh,capacity){
   const street=m.userData.streetScreen;
   m.customProgramCacheKey=()=>street?'street-phone':'demo-phone';
   m.onBeforeCompile=shader=>{
-    shader.vertexShader='attribute vec4 swipe; varying vec4 finger;\n'+shader.vertexShader.replace(
+    // An instance has a single page. Perspective interpolation could
+    // round 64 down on just some pixels and reveal a different thread.
+    shader.vertexShader='attribute vec4 swipe; flat varying vec4 finger;\n'+shader.vertexShader.replace(
       '#include <begin_vertex>','#include <begin_vertex>\nfinger=swipe;');
     if(street){
       shader.uniforms.uScreenHeight={value:m.map.image.height};
@@ -75,7 +77,7 @@ export function touchScreen(mesh,capacity){
         float graze=1.-clamp(abs(dot(ray,normalize(glassNormal))),0.,1.);
         vGlare=vec2(graze*graze*graze,bounce.y);`);
     }
-    shader.fragmentShader=(street?'uniform float uScreenHeight; varying vec2 vGlare;\n':'')+'varying vec4 finger;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+    shader.fragmentShader=(street?'uniform float uScreenHeight; varying vec2 vGlare;\n':'')+'flat varying vec4 finger;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
       vec2 q=vMapUv;
       ${street?`
         float y=740.*(1.-q.y),dots=0.;

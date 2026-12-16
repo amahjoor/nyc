@@ -58,10 +58,44 @@ async function checkPixels(){
   }
 }
 
-test('the rendered handset occludes the supporting hand and preserves thumb contact',async t=>{
+// Color the map thread green and both keyboards magenta. On a tilted
+// handset the first page must never interpolate into a keyboard pixel.
+async function checkPanels(){
+  const T=await import('/vendor/three.module.min.js');
+  const {demoSample,touchScreen}=await import('/demo-samples.js');
+  const {firstCard}=await import('/handset-map.js');
+  const {geometry,material}=demoSample('street-phone-slate').find(p=>p.material.userData.streetScreen);
+  const texture=material.map.image,c=texture.getContext('2d');
+  c.fillStyle='#f0f';c.fillRect(0,0,texture.width,texture.height);
+  c.fillStyle='#0f0';c.fillRect(0,0,352,texture.height);
+  const mesh=new T.InstancedMesh(geometry,material,1);
+  touchScreen(mesh,1);
+  const camera=new T.PerspectiveCamera(38,1,.01,2);
+  camera.position.z=.25;
+  const renderer=new T.WebGLRenderer(),gl=renderer.getContext();
+  renderer.setSize(256,256);
+  const sample=new Uint8Array(32*48*4);
+  for(const yaw of [-.67,.32,.74]){
+    mesh.setMatrixAt(0,new T.Matrix4().makeRotationFromEuler(new T.Euler(.23,yaw,.12)));
+    mesh.instanceMatrix.needsUpdate=true;
+    for(const page of [firstCard,firstCard+1,34]){
+      mesh.userData.page.setXYZW(0,.5,.4,0,page);
+      mesh.userData.page.needsUpdate=true;
+      renderer.render(mesh,camera);
+      gl.readPixels(112,104,32,48,gl.RGBA,gl.UNSIGNED_BYTE,sample);
+      const channel=page===34?0:1;
+      for(let i=channel;i<sample.length;i+=4){
+        if(sample[i]<200)throw Error('Wrong handset page at '+[yaw,page,i]);
+      }
+    }
+  }
+  renderer.dispose();
+}
+
+test('the rendered phone keeps thumb contact and tilted screens stay on the same page',async t=>{
   try{await run('chromium',['--version']);}catch(error){if(error.code==='ENOENT')return t.skip('Chromium unavailable');throw error;}
   const page=`<link rel="stylesheet" href="/phone.css"><div id="phone" class="phone" style="transition:none"><canvas id="phone-thumb"></canvas></div>
-    <output>pending</output><script type="module">(${checkPixels})().then(()=>document.querySelector('output').textContent='passed',
+    <output>pending</output><script type="module">(${checkPixels})().then(${checkPanels}).then(()=>document.querySelector('output').textContent='passed',
     e=>document.querySelector('output').textContent=String(e));</script>`;
   const dist=new URL('../dist/',import.meta.url);
   const server=createServer(async(req,res)=>{
