@@ -98,3 +98,18 @@ test('brew gear and printed stock share a stable shelf without covering the brac
   assert.ok(arrangements.size>48);
   assert.deepEqual([...kinds].sort(),['bag','cups','dripper','kettle','moka','pitcher','plant','tin']);
 });
+
+test('roast shelves begin in the first solid bay beyond a corner window',()=>{
+  const room=layout('Dusk Roasters','open-corner',1,6.05,12);
+  for(const [length,bays] of [[1.9,2],[4,1],[room.depth,0]]){
+    room.returns=[{side:-1,length}];
+    const rows=roastShelves(room);
+    assert.equal(rows.length,2*bays);
+    for(const row of rows)assert.ok(row.b-row.d/2>length+.25);
+    const fronts=shopDetails(room,0).blend.labels.filter(t=>t.side===-1);
+    assert.equal(fronts.length,2*rows.length);
+    for(const t of fronts)assert.ok(t.b-t.w/2>length+.25);
+  }
+  room.returns=[{side:1,length:room.depth}];
+  assert.equal(roastShelves(room).length,4);
+});

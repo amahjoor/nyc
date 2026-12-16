@@ -54,7 +54,10 @@ export function roastShelves(room){
   if(!bar)return [];
   const shelves=[],a=-room.width*.5+.155;
   const end=Math.min(bar.b+bar.d*.5,room.depth-1.3);
-  for(let b=1.68,bay=0;b<end;b+=3.15,bay++){
+  // Start between the same uprights as the millwork, beyond any
+  // glazing down this side of a corner shop.
+  const start=Math.max(.11,room.returns?.find(t=>t.side===-1)?.length||0);
+  for(let b=start+1.57,bay=0;b<end;b+=3.15,bay++){
     for(const y of [1.73,2.16]){
       shelves.push({a,b,y,w:.266,d:1.88,h:.053,items:shelfStock(room.finish.seed,bay,y>2,a,b)});
     }
