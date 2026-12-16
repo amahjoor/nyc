@@ -4482,7 +4482,10 @@ function frame(now) {
     if(onlineCity?.replica)sim.setWalkers(onlineCity.actors.filter(actor=>actor.pedestrian),onlineCity.actors);
     else {
       const crossing=bikeTraffic?.riders.length?crowd.crossing.concat(bikeTraffic.riders.filter(r=>!r.abandoned)):crowd.crossing;
-      sim.setWalkers(onlineLobby?.walkers.length?crossing.concat(onlineLobby.walkers):crossing,crowd.people);
+      // Traffic gives way to another player who is in the roadway, as it does to anyone crossing. A player
+      // standing on the pavement is not about to be run over, and a bus that waits for one never leaves.
+      const inRoad=onlineLobby?.walkers.filter(peer=>streetscape?.surfaceAt(peer.x,peer.z)==='road');
+      sim.setWalkers(inRoad?.length?crossing.concat(inRoad):crossing,crowd.people);
       sim.onlineBodies=onlineLobby?.joined?onlineLobby.bodies:null;
       sim.onlineSeats=car=>onlineLobby?.seatsTaken(String(car.id)) || [];
       sim.onPeerBump=(peer,vx,vz,fall)=>onlineLobby?.bump(peer,vx,vz,fall);
