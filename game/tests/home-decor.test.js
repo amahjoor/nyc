@@ -1,0 +1,230 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { createHousing } from '../dist/property-market.js';
+import { homePlan } from '../dist/home-plans.js';
+import { PIECES, movable, furnitureForSale, furnitureModel, furnitureSku, footprint } from '../dist/home-catalog.js';
+import { stagedPieces, starterPieces, thingsFor, placeProblem, movePiece, takePiece, addPiece, pieceAt, carried, countPieces,
+  packPieces, readPieces, newPiece } from '../dist/home-decor.js';
+
+import { Ownership } from '../dist/ownership.js';
+import { Simulation } from '../dist/simulation.js';
+import { PhoneBank } from '../dist/phone-services.js';
+
+const read = path => JSON.parse(readFileSync(new URL('../dist/' + path, import.meta.url)));
+function player() {
+  const bank = new PhoneBank(), sim = new Simulation({ buildings: [], bounds: { minX: -200, maxX: 200, minZ: -200, maxZ: 200 }, spawn: { x: 0, z: 0, angle: 0 }, missionPoints: [],
+    roads: [{ id: 'test-road', name: 'Broadway', kind: 'residential', points: [[-100, 0], [100, 0]] }] }, { bank, bankClock: () => '10:30' });
+  sim.cars = []; sim.cash = 0; bank.restore({ checking: 1000000000 }, 0);
+  return { sim, keys: new Ownership(sim, { day: () => 0 }) };
+}
+const housing = createHousing(read('residential-lots.json'));
+const levels = home => Array.from({ length: home.stories }, (_, level) => level);
+const key = t => [t.model, t.a.toFixed(2), t.b.toFixed(2), t.w.toFixed(2), t.d.toFixed(2), t.h.toFixed(2), t.turn || 0, (t.y || 0).toFixed(2)].join(' ');
+
+test('the catalogue names and prices every model the game ships, and sells what can be moved', () => {
+  const models = read('assets/homes/furniture.json').models;
+  assert.deepEqual(Object.keys(PIECES).sort(), Object.keys(models).sort());
+  for (const [model, piece] of Object.entries(PIECES)) {
+    assert.ok(piece.name && piece.w > 0 && piece.d > 0 && piece.h > 0, model);
+    assert.equal(movable(model), piece.sort !== 'fixed');
+    if (movable(model)) assert.ok(piece.price > 0, model + ' has a price');
+    if (piece.top) assert.ok(piece.top.every(height => height > 0 && height <= piece.h + .001), model + ' offers its top within its height');
+  }
+  const stock = furnitureForSale();
+  assert.equal(stock.length, 35);
+  for (const item of stock) { assert.equal(furnitureModel(item.sku), item.piece); assert.equal(item.sku, furnitureSku(item.piece)); }
+  assert.deepEqual(footprint('loungeSofa', 1), { w: .86, d: 2.08 });
+});
+
+test('the furniture of every open house becomes pieces that build the same home, each standing where it may', () => {
+  const problems = new Map();
+  let homes = 0, count = 0;
+  for (const home of housing.homes) for (const level of levels(home)) {
+    const staged = homePlan(home, level), pieces = stagedPieces(staged), own = homePlan(home, level, pieces);
+    homes++; count += pieces.length;
+    // Pieces are kept to the centimetre.
+    const furniture = plan => plan.things.filter(t => t.kind === 'model' && movable(t.model));
+    const mine = furniture(own), theirs = furniture(staged);
+    assert.equal(mine.length, theirs.length);
+    mine.forEach((t, i) => {
+      const s = theirs[i];
+      assert.ok(t.model === s.model && (t.turn || 0) === (s.turn || 0) && ['a', 'b', 'w', 'd', 'h', 'y'].every(k => Math.abs((t[k] || 0) - (s[k] || 0)) < .0051),
+        home.name + ' level ' + level + ': ' + key(t) + ' for ' + key(s));
+    });
+    const fittings = plan => plan.things.filter(t => !(t.kind === 'model' && movable(t.model))).length;
+    assert.equal(fittings(own), fittings(staged));
+    assert.equal(own.seats.length, staged.seats.length, home.name + ' has the same places to sit');
+    assert.deepEqual(readPieces(JSON.parse(JSON.stringify(packPieces(pieces)))), pieces);
+    pieces.forEach((piece, index) => {
+      const problem = placeProblem(own, pieces, piece, index);
+      if (problem) problems.set(problem + ' · ' + piece.model, (problems.get(problem + ' · ' + piece.model) || 0) + 1);
+    });
+    // Everything set on a table or a shelf goes with it.
+    for (const piece of pieces) if (piece.y > 0 && PIECES[piece.model].sort === 'top' && piece.on < 0) {
+      const counter = own.things.some(t => t.kind === 'model' && !movable(t.model) && Math.abs(piece.a - t.a) <= t.w / 2 && Math.abs(piece.b - t.b) <= t.d / 2);
+      assert.ok(counter, piece.model + ' in ' + home.name + ' rests on something');
+    }
+  }
+  assert.ok(homes > 1500 && count > 20000);
+  // One railroad flat is staged with its media cabinet a hand's width inside a doorway's clear step.
+  assert.deepEqual([...problems], [['Blocks a doorway · cabinetTelevision', 1]], 'staged furniture that the rules would refuse');
+});
+
+const loft = housing.homes.find(home => home.layout === 'loft' && home.stories === 1 && home.width > 7);
+const plain = pieces => homePlan(loft, 0, pieces);
+
+test('a piece moves with what is on it, turns it round with it, and is refused where it cannot stand', () => {
+  let pieces = stagedPieces(homePlan(loft)), plan = plain(pieces);
+  const table = pieces.findIndex(piece => piece.model.startsWith('tableCoffee')), books = pieces.findIndex(piece => piece.on === table);
+  assert.ok(table >= 0 && books >= 0 && pieces[books].model === 'books');
+  assert.deepEqual([...carried(pieces, table)], [books]);
+  assert.equal(pieceAt(pieces, pieces[table].a, pieces[table].b), books, 'the books are picked before the table under them');
+  assert.equal(pieceAt(pieces, pieces[table].a + pieces[table].w / 2 - .02, pieces[table].b + pieces[table].d / 2 - .02), table);
+
+  // Moved a metre toward the windows and given a quarter turn, the books keep their place on it.
+  const from = pieces[table], offset = { a: pieces[books].a - from.a, b: pieces[books].b - from.b };
+  const sofa = pieces.find(piece => piece.model.startsWith('loungeSofa') || piece.model === 'loungeDesignSofa');
+  let free = null;
+  for (let a = -plan.width / 2 + 1; a < plan.width / 2 - 1 && !free; a += .25) for (let b = .8; b < 4 && !free; b += .25) {
+    const moved = movePiece(plan, pieces, table, a, b, from.turn + 1);
+    if (typeof moved !== 'string' && Math.hypot(a - from.a, b - from.b) > 1) free = { a, b, moved };
+  }
+  assert.ok(free, 'somewhere else in the room takes the table');
+  const turned = free.moved[table], carriedBooks = free.moved[books];
+  assert.deepEqual([turned.w, turned.d, turned.turn], [from.d, from.w, (from.turn + 1) % 4]);
+  assert.ok(Math.abs(carriedBooks.a - (turned.a + offset.b)) < .011 && Math.abs(carriedBooks.b - (turned.b - offset.a)) < .011);
+  assert.equal(carriedBooks.y, pieces[books].y); assert.equal(carriedBooks.on, table);
+  assert.deepEqual(pieces[table], from, 'the list it came from is untouched');
+
+  // Refusals say why.
+  assert.equal(movePiece(plan, pieces, table, sofa.a, sofa.b), 'Overlaps the ' + PIECES[sofa.model].name.toLowerCase());
+  assert.equal(movePiece(plan, pieces, table, plan.width, 2), 'Outside the walls');
+  assert.equal(movePiece(plan, pieces, table, plan.entry.a, plan.entry.b), 'Keep the way in clear');
+  const wall = plan.walls[0];
+  if (wall) assert.match(String(movePiece(plan, pieces, table, wall.a, wall.b)), /In a wall|In the way|Blocks a doorway|Overlaps/);
+  const fridge = plan.things.find(t => t.model === 'kitchenFridge');
+  assert.match(String(movePiece(plan, pieces, table, fridge.a, fridge.b)), /^In the way of the refrigerator$|In a wall|Blocks a doorway/);
+  assert.equal(placeProblem(plan, pieces, { ...newPiece('kitchenFridge', 0, 2) }), 'This cannot be moved');
+});
+
+test('small things go on tables, shelves and counters, and into storage with the piece they are on', () => {
+  let pieces = stagedPieces(homePlan(loft)), plan = plain(pieces);
+  const shelf = pieces.findIndex(piece => piece.model === 'bookcaseOpen'), table = pieces.findIndex(piece => piece.model.startsWith('tableCoffee'));
+  assert.ok(shelf >= 0, 'a loft has a tall bookcase');
+  // On the floor there is nowhere for a radio. On the bookcase it takes the highest free shelf.
+  assert.equal(addPiece(plan, pieces, 'radio', 0, 1.2), 'Set it on a table, a shelf or a counter');
+  const withRadio = addPiece(plan, pieces, 'radio', pieces[shelf].a, pieces[shelf].b, pieces[shelf].turn);
+  assert.equal(typeof withRadio, 'object');
+  const radio = withRadio.at(-1);
+  assert.equal(radio.on, shelf); assert.ok(radio.y > 1.3 && radio.y < pieces[shelf].h);
+  // The staged books fill the middle of the lower shelves, so there it went to the top. Beside them
+  // a named shelf is taken, and the nearest free one when that shelf is full.
+  const long = pieces[shelf].d > pieces[shelf].w, beside = long ? [pieces[shelf].a, pieces[shelf].b - .40] : [pieces[shelf].a - .40, pieces[shelf].b];
+  const lower = addPiece(plan, pieces, 'radio', ...beside, pieces[shelf].turn, 1);
+  assert.equal(typeof lower, 'object');
+  assert.ok(Math.abs(lower.at(-1).y - .54) < .011, 'the second shelf: ' + lower.at(-1).y);
+  const twice = addPiece(plan, lower, 'radio', ...beside, pieces[shelf].turn, 1);
+  assert.ok(twice.at(-1).y !== lower.at(-1).y && twice.at(-1).on === shelf, 'the next radio takes another shelf');
+  // The kitchen counter is part of the home and still takes a coffee machine.
+  const counter = plan.things.find(t => ['kitchenCabinetDrawer', 'kitchenSink'].includes(t.model) &&
+    !pieces.some(piece => piece.y > 0 && Math.abs(piece.a - t.a) < t.w / 2 && Math.abs(piece.b - t.b) < t.d / 2));
+  const machine = addPiece(plan, pieces, 'kitchenCoffeeMachine', counter.a, counter.b);
+  assert.equal(typeof machine, 'object'); assert.equal(machine.at(-1).on, -1); assert.ok(Math.abs(machine.at(-1).y - .92) < .011);
+  // A television is too tall for a lower shelf and too wide for a bedside table.
+  assert.equal(typeof addPiece(plan, pieces, 'televisionModern', pieces[shelf].a, pieces[shelf].b, pieces[shelf].turn, 0), 'object');
+  assert.ok(addPiece(plan, pieces, 'televisionModern', pieces[shelf].a, pieces[shelf].b, pieces[shelf].turn, 0).at(-1).y > 1.3);
+
+  // Taking the bookcase takes what stands on it, and what is left still points at the right pieces.
+  const before = withRadio.length, riders = [...carried(withRadio, shelf)];
+  const { pieces: left, taken } = takePiece(withRadio, shelf);
+  assert.equal(taken.length, riders.length + 1); assert.equal(taken[0] === 'bookcaseOpen' || taken.includes('bookcaseOpen'), true);
+  assert.ok(taken.includes('radio')); assert.equal(left.length, before - taken.length);
+  const newTable = left.findIndex(piece => piece.model.startsWith('tableCoffee'));
+  assert.ok(left.some(piece => piece.on === newTable && piece.model === 'books'));
+  assert.ok(left.every(piece => piece.on < left.length));
+  const counts = countPieces(withRadio);
+  assert.equal(counts.get('home-radio'), 1); assert.ok(counts.get('home-books') >= 2);
+  assert.equal(table >= 0, true);
+});
+
+test('a home is handed over with a bed, a lamp and two moving boxes, and a saved floor is read back or refused whole', () => {
+  let beds = 0, lamps = 0, boxes = 0, homes = 0;
+  for (const home of housing.homes.filter((_, i) => i % 7 === 0)) {
+    let slept = false;
+    for (const level of levels(home)) {
+      const staged = homePlan(home, level), kit = starterPieces(staged, !slept), plan = homePlan(home, level, kit);
+      if (kit.some(piece => PIECES[piece.model].bed)) { slept = true; beds++; }
+      lamps += kit.filter(piece => piece.model === 'lampRoundFloor').length;
+      boxes += kit.filter(piece => piece.model === 'cardboardBoxClosed').length;
+      kit.forEach((piece, index) => assert.equal(placeProblem(plan, kit, piece, index), '', home.name + ' ' + piece.model));
+      assert.ok(kit.length <= 4);
+    }
+    homes++;
+    assert.ok(slept, home.name + ' has somewhere to sleep');
+  }
+  assert.equal(beds, homes); assert.ok(lamps > homes * .9 && boxes > homes * 1.5, lamps + ' lamps and ' + boxes + ' boxes in ' + homes + ' homes');
+
+  const good = [['loungeSofa', 1, 2, 2.08, .86, .86, 0, 0, -1], ['books', 1, 2, .32, .26, .08, 0, .86, 0]];
+  assert.equal(readPieces(good).length, 2); assert.equal(readPieces(good)[1].on, 0);
+  for (const bad of [null, 'x', [[...good[0].slice(0, 8)]], [['kitchenFridge', 0, 1, .7, .6, 1.8, 0, 0, -1]], [['loungeSofa', 0, 1, 2, .8, .8, 5, 0, -1]],
+    [['loungeSofa', NaN, 1, 2, .8, .8, 0, 0, -1]], [['madeUp', 0, 1, 2, .8, .8, 0, 0, -1]]]) assert.equal(readPieces(bad), null);
+  // A piece cannot rest on itself, on something missing, or on something that itself rests on another.
+  assert.equal(readPieces([[...good[1].slice(0, 8), 0]])[0].on, -1);
+  assert.equal(readPieces([good[0], [...good[1].slice(0, 8), 7]])[1].on, -1);
+  assert.equal(thingsFor(readPieces(good))[1].support, 'loungeSofa');
+});
+
+test('a home changes hands bare, keeps what the player does to it, and gives its furniture back when they leave', () => {
+  const { sim, keys } = player();
+  const duplex = housing.homes.find(home => home.offer === 'buy' && home.stories > 1), flat = housing.homes.find(home => home.offer === 'rent' && home.stories === 1 && home.beds > 0);
+  assert.equal(keys.layout(duplex), null, 'an open house is as the seller staged it');
+  assert.equal(keys.acquire(duplex, 'buy'), '');
+  const floors = levels(duplex).map(level => keys.layout(duplex, level));
+  assert.equal(floors.flat().filter(piece => PIECES[piece.model].bed).length, 1, 'one bed in the whole home');
+  assert.ok(floors[0].some(piece => piece.model === 'lampRoundFloor'));
+  assert.ok(floors.flat().length <= 5);
+  // What it came with is the player's. Nothing is waiting in storage yet.
+  assert.deepEqual(Object.fromEntries(countPieces(floors.flat())), sim.purchases);
+  assert.equal(keys.stored().size, 0);
+  const bare = homePlan(duplex, 0, floors[0]), staged = homePlan(duplex, 0);
+  assert.ok(bare.things.some(t => t.model === 'kitchenFridge') && bare.things.some(t => t.model === 'toilet' || t.kind === 'landing'));
+  assert.ok(bare.things.length < staged.things.length - 3);
+  assert.equal(bare.seats.length, 0, 'nowhere to sit until the player brings a chair');
+
+  // The lamp goes into storage. The save file brings back the same floors and the same storage.
+  const lamp = floors[0].findIndex(piece => piece.model === 'lampRoundFloor');
+  assert.ok(keys.setLayout(duplex, 0, takePiece(floors[0], lamp).pieces));
+  assert.deepEqual([...keys.stored()], [['home-lamproundfloor', 1]]);
+  const saved = JSON.parse(JSON.stringify(keys.record())), again = player();
+  again.sim.purchases = { ...sim.purchases }; again.keys.restore(saved);
+  assert.deepEqual(levels(duplex).map(level => again.keys.layout(duplex, level)), levels(duplex).map(level => keys.layout(duplex, level)));
+  assert.deepEqual([...again.keys.stored()], [['home-lamproundfloor', 1]]);
+  assert.equal(again.keys.homes.get(duplex.id).decor.bare, true);
+
+  // A lease ended: the bed and the boxes wait in storage for the next home.
+  assert.equal(keys.acquire(flat, 'rent'), '');
+  const before = keys.stored().get('home-cardboardboxclosed') || 0, kit = keys.layout(flat, 0);
+  assert.equal(keys.endLease(flat.id), '');
+  assert.equal(keys.layout(flat), null);
+  assert.equal(keys.stored().get('home-cardboardboxclosed') || 0, before + kit.filter(piece => piece.model === 'cardboardBoxClosed').length);
+});
+
+test('a home held from before keeps its staged furniture until it is arranged, and then owns each piece once', () => {
+  const { sim, keys } = player(), home = housing.homes.find(h => h.offer === 'buy' && h.stories === 1 && h.beds > 1);
+  keys.restore({ homes: { [home.id]: { type: 'owned' } }, cars: [] });
+  assert.equal(keys.layout(home), null);
+  assert.equal(sim.purchases, undefined);
+  const staged = stagedPieces(homePlan(home)), pieces = keys.arrange(home);
+  assert.deepEqual(pieces, staged);
+  assert.deepEqual(Object.fromEntries(countPieces(staged)), sim.purchases);
+  assert.equal(keys.arrange(home), pieces);
+  assert.deepEqual(Object.fromEntries(countPieces(staged)), sim.purchases, 'arranging again grants nothing more');
+  assert.equal(keys.stored().size, 0);
+  assert.equal(keys.arrange(housing.homes.find(h => h !== home)), null, 'only in a home the player holds');
+  // A broken save keeps the home and drops only the furniture it cannot read.
+  const record = JSON.parse(JSON.stringify(keys.record()));
+  record.homes[home.id].decor.levels[0][0][0] = 'grandPiano';
+  const again = player(); again.keys.restore(record);
+  assert.ok(again.keys.homes.has(home.id)); assert.deepEqual(again.keys.homes.get(home.id).decor.levels, {});
+});

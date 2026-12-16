@@ -77,7 +77,7 @@ export function createPropertyLife({sim,keys,scene,ground,vehicles,dealerFront,m
     if(!previous && gap(door,exit)>100)return false;
     let plan,cars=[],rise=0;
     if(home){
-      plan=garage?garagePlan(home.spaces):homePlan(home,level);plan.property=home;
+      plan=garage?garagePlan(home.spaces):homePlan(home,level,keys.layout(home,level));plan.property=home;
       rise=garage?0:(home.floor-1+level)*home.rise;
       if(garage)cars=keys.parked(home.id);
     }else{

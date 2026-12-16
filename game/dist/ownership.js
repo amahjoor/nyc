@@ -1,4 +1,7 @@
 import { payFor, formatMoney } from './money.js';
+import { homePlan } from './home-plans.js';
+import { PIECES, furnitureSku } from './home-catalog.js';
+import { stagedPieces, starterPieces, countPieces, packPieces, readPieces } from './home-decor.js';
 
 const DAY = 86400000, EPOCH = Date.UTC(2026, 6, 1);
 const integer = n => Number.isSafeInteger(n) && n >= 0;
@@ -33,6 +36,20 @@ function carFinish(record) {
     destroyed:Boolean(record.destroyed),brokenGlass:(record.brokenGlass||0)&63,missingDoors:(record.missingDoors||0)&15};
 }
 
+// How a home is furnished, as the save file keeps it: whether it was handed over bare, and the
+// pieces standing on each floor the player has arranged. A floor that is not listed is still as
+// the open house was staged.
+function readDecor(saved) {
+  if (!saved || typeof saved !== 'object') return null;
+  const levels = {};
+  for (const [level, rows] of Object.entries(saved.levels || {})) {
+    const pieces = /^\d$/.test(level) ? readPieces(rows) : null;
+    if (pieces) levels[level] = pieces;
+  }
+  return { bare: saved.bare === true, levels };
+}
+const packDecor = decor => ({ bare: decor.bare, levels: Object.fromEntries(Object.entries(decor.levels).map(([level, pieces]) => [level, packPieces(pieces)])) });
+
 export class Ownership {
   constructor(sim, {day = () => 0, save = () => {}} = {}) {
     this.sim=sim;this.day=day;this.save=save;
@@ -46,6 +63,8 @@ export class Ownership {
       if(entry.type==='lease' && integer(entry.start) && entry.start<1e8 && integer(entry.paid) && entry.paid>0 &&
         entry.paid<4e6 && integer(entry.rent) && entry.rent>0 && integer(entry.deposit))
         this.homes.set(id,{type:'lease',start:entry.start,paid:entry.paid,rent:entry.rent,deposit:entry.deposit,autopay:entry.autopay!==false});
+      const decor=this.homes.has(id) && readDecor(entry.decor);
+      if(decor)this.homes.get(id).decor=decor;
     }
     for(const c of record?.cars||[]) {
       if(!c || typeof c.id!=='string' || typeof c.dealer!=='string' || typeof c.make!=='string' || typeof c.model!=='string' ||
@@ -61,7 +80,8 @@ export class Ownership {
   }
   record() {
     this.capture();
-    return {homes:Object.fromEntries(this.homes),cars:[...this.cars.values()]};
+    const homes=[...this.homes].map(([id,entry])=>[id,entry.decor?{...entry,decor:packDecor(entry.decor)}:entry]);
+    return {homes:Object.fromEntries(homes),cars:[...this.cars.values()]};
   }
   updateDealers(market) {
     let moved = false;
@@ -84,7 +104,66 @@ export class Ownership {
     const rent=offer==='rent', cost=rent?2*home.rent:home.price;
     if(!dollars(this.sim,cost,(rent?'First rent + deposit · ':'Home purchase · ')+home.address))return unavailable;
     this.homes.set(home.id,rent?{type:'lease',start:this.day(),rent:home.rent,deposit:home.rent,paid:1,autopay:true}:{type:'owned'});
+    this.homes.get(home.id).decor=this.moveIn(home);
     this.changed();return '';
+  }
+  // The furniture of an open house is the seller's. A home changes hands with its kitchen, its
+  // bathroom, a bed, a lamp and the boxes the player moved in with. The rest is for them to bring.
+  moveIn(home) {
+    const levels={};
+    let slept=false;
+    for(let level=0;level<home.stories;level++){
+      const kit=starterPieces(homePlan(home,level),!slept);
+      slept ||= kit.some(piece=>PIECES[piece.model].bed);
+      levels[level]=kit;this.grant(kit);
+    }
+    return {bare:true,levels};
+  }
+  /** These pieces become the player's, to stand in a home or wait in storage. */
+  grant(pieces) {
+    const owned=this.sim.purchases ??= {};
+    for(const piece of pieces)owned[furnitureSku(piece.model)]=(owned[furnitureSku(piece.model)] || 0)+1;
+  }
+  /** The player's furniture on a floor of a home they hold. Nothing while a home held from before is still as it was staged. */
+  layout(home,level=0) {
+    const decor=this.homes.get(home.id)?.decor;
+    if(!decor)return null;
+    if(!decor.levels[level]){
+      // A home held since before homes could be furnished keeps what it was staged with, now as the player's own.
+      decor.levels[level]=decor.bare?[]:stagedPieces(homePlan(home,level));
+      this.grant(decor.levels[level]);
+    }
+    return decor.levels[level];
+  }
+  /** Start arranging a floor: from here on its furniture is the player's to move. */
+  arrange(home,level=0) {
+    const entry=this.homes.get(home.id);
+    if(!entry)return null;
+    const fresh=!entry.decor?.levels[level];
+    entry.decor ??= {bare:false,levels:{}};
+    const pieces=this.layout(home,level);
+    if(fresh)this.changed();
+    return pieces;
+  }
+  setLayout(home,level,pieces) {
+    const decor=this.homes.get(home.id)?.decor;
+    if(!decor)return false;
+    decor.levels[level]=pieces;this.changed();return true;
+  }
+  /** How many of each piece stand in the player's homes, by SKU. */
+  placed() {
+    const counts=new Map();
+    for(const entry of this.homes.values())for(const pieces of Object.values(entry.decor?.levels || {}))countPieces(pieces,counts);
+    return counts;
+  }
+  /** What the player owns for a home that is not standing in one: SKU to count. */
+  stored() {
+    const placed=this.placed(),waiting=new Map();
+    for(const [sku,count] of Object.entries(this.sim.purchases || {})){
+      const left=sku.startsWith('home-')?count-(placed.get(sku) || 0):0;
+      if(left>0)waiting.set(sku,left);
+    }
+    return waiting;
   }
   statement(id) {
     const lease=this.homes.get(id);

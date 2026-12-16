@@ -1,0 +1,59 @@
+# Furnishing your home: research, plan and progress
+
+What was asked for on 2026-12-16: a thorough update for the houses and apartments a player owns. Things bought around the city, a mug, a book, a sofa, are bought for the home; the player arranges them; the home starts bare and becomes theirs; and the whole thing works as a room design tool for players who want to go that far.
+
+How homes are listed, toured, bought and rented is in [Homes, garages and dealerships](homes-and-autos.md).
+
+## What other games do
+
+Read on 2026-12-16 from guides, wikis and developer write-ups for The Sims 4, Animal Crossing: New Horizons, GTA Online, Cyberpunk 2077, Saints Row, Persona 5, Assassin's Creed Shadows, Hogwarts Legacy, Skyrim Hearthfire, Fallout 4 and 76, Starfield, Stardew Valley, House Flipper, Unpacking, World of Warcraft housing, Valheim, The Elder Scrolls Online and Final Fantasy XIV. Several wikis refused automated reading, so a few of their numbers come from search excerpts only.
+
+What carries over:
+
+1. **From bought to home.** Animal Crossing puts every item in pockets or home storage and the decorating screen reads from both. Starfield makes the player drop an item on the floor and pick it up again in another mode, and players dislike it. Purchases here go to storage; storage is what the designer offers.
+2. **Two ways to place, one key apart.** World of Warcraft ships a basic mode (snaps to a grid, collides, lines things up by sort) and an advanced one (free position, no collision). The Sims hides the second behind a modifier and a cheat that everyone uses.
+3. **The sort of thing decides where it goes.** Floor, wall, tabletop, rug. A held piece jumps to the right surface by itself.
+4. **Small things on furniture move with it.** World of Warcraft parents books to the shelf. The Sims hand-authors a few slots per shelf and players never have enough of them, so tops here are computed rectangles.
+5. **Nothing placed is simulated.** Every complaint about Bethesda homes, things toppling, sinking through floors or being swallowed by display cases, comes from physics on decor.
+6. **Lenient rules with a stated reason.** Unpacking's first, strict placement tested as "very frustrating" and was loosened. A refusal says why.
+7. **A camera for decorating.** Animal Crossing, The Sims and Palia leave the body for an overhead view with a cursor.
+8. **One key to storage, and nothing lost by storing.** Hogwarts Legacy refunds the cost of a conjured item when it is removed.
+9. **A number, not a bar.** Fallout 76's unquantified budget bar is resented. Final Fantasy XIV's 200, 300 and 400 items by house size is a sane scale.
+10. **Start bare, and let function arrive with what is bought.** GTA Online's homes are fixed presets whose value is what they do: a wardrobe, a radio, a place to sleep. Its players ask for control over the furniture.
+11. **Mementos from play.** Cyberpunk's first apartment fills with objects as quests resolve. Persona's bedroom collects gifts.
+12. **A comfort score that only rewards.** Valheim counts the best item in each category and gives a rested bonus. The Sims' negative moodlet for a poorly decorated room and Animal Crossing's hidden colour rules are both disliked. Unpacking has no score at all because one made players feel watched.
+13. **Shops are the catalogue.** GTA's casino store rotates its stock weekly; Shadows unlocks pieces from merchants, quests and things done in the world.
+14. **Visitors look, the owner arranges.** The Elder Scrolls Online has visitor and decorator roles.
+
+## What the game already had
+
+- 1,519 homes in 20 designs, each staged with furniture from a set of 49 models, built from the listing by `home-plans.js` and drawn as one mesh by `home-interiors.js`.
+- Keys and leases saved with the game (`ownership.js`), entered from the street door or the phone (`property-life.js`).
+- Shops that sell keepsakes, records, books, instruments and clothes, counted in the save as purchases; one keepsake could be shown on the coffee table.
+- 'Furniture', 'housewares' and 'florist' places in the city, with interiors and nothing for sale.
+
+## How it works now
+
+A furnished floor is a list of pieces (`home-decor.js`). A piece is a catalogue model with a place in the home's own frame, the room it takes up, its quarter turns, the height it rests at and the piece it rests on. The catalogue (`home-catalog.js`) gives each of the 49 models a name, a size, a price and a sort: 29 stand on the floor, 7 sit on a surface, 13 are part of the home (plumbing, the kitchen run, the laundry) and stay where they are. Fourteen of the models offer a top to set things on; a tall bookcase offers four shelves.
+
+- **An open house** is staged as before.
+- **A home that changes hands** is bare apart from what is part of it. It comes with one bed, a floor lamp and two moving boxes, placed where the staging had the bed, the lamp and the coffee table.
+- **A home held from before this update** keeps its staged furniture. The first time a floor is arranged, each staged piece becomes the player's.
+- **Storage** is everything the player owns for a home that is not standing in one. Furniture from a lease that ends goes back to storage.
+- **Rules.** A floor piece stays inside the walls, out of the walls, off the stairs, clear of the plumbing and the kitchen, off other pieces, and leaves the way in and a step either side of each doorway open. A small thing needs a table, shelf or counter with room for it; it takes the highest shelf that is free unless one is named. Each refusal is a short sentence. Of the 24,702 staged pieces in the 1,880 staged floors, the rules accept all but one media cabinet.
+
+## Plan and progress
+
+- [x] The catalogue and the layout model, with their rules.
+- [x] Furniture saved with each home; homes handed over bare; storage.
+- [ ] The designer: an overhead view of the floor, pick up, move, turn, store, bring from storage, with the reason when something cannot go there.
+- [ ] Furniture shops sell furniture, delivered to storage. One purchase furnishes a floor as the open house showed it.
+- [ ] Things bought elsewhere, mugs, books, records, prints, plants, placed on furniture and walls.
+- [ ] Comfort: the best piece of each kind counts, with milestones and a rested bonus, and no penalties.
+- [ ] Friends who visit see the home as its owner arranged it.
+- [ ] Finer turns and free placement.
+
+## What has been checked
+
+- `tests/home-decor.test.js`: the catalogue against the shipped models; every staged floor of every listed home turned into pieces and back; moving, turning, stacking, storing; the starter kit in one home in seven; the save file; a home changing hands, a lease ending, and a home held from before.
+- Not yet seen in a browser.

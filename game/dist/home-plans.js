@@ -1,4 +1,6 @@
 // Local a runs across the frontage, b runs from the street windows to the rear hall.
+import { movable } from './home-catalog.js';
+import { thingsFor } from './home-decor.js';
 const clamp = (n,lo,hi) => Math.max(lo,Math.min(hi,n));
 const PALETTES = [
   ['Ochre & oak','#efe2cb','#a37450','#c4a67b','#667650','#434e39'],
@@ -10,7 +12,9 @@ const PALETTES = [
 ];
 export const finishesFor = home => PALETTES[(home.variant>>>4)%PALETTES.length];
 const labelOf = {living:'Living',sleep:'Sleeping alcove',bed:'Bedroom',bath:'Bath',kitchen:'Kitchen',dining:'Dining',study:'Study',studio:'Studio',entry:'Hall',laundry:'Laundry'};
-export function homePlan(home,level=0) {
+// `pieces` is the furniture of a player who lives here (home-decor.js). Without it the home is
+// staged as an open house.
+export function homePlan(home,level=0,pieces=null) {
   const {width,depth,layout,beds,variant}=home, half=width/2;
   const finish=finishesFor(home), things=[],walls=[],openings=[],rooms=[],seats=[];
   const mirror=(variant&1)?-1:1;
@@ -200,8 +204,13 @@ export function homePlan(home,level=0) {
     for(const opening of openings)opening.a=-opening.a;
     for(const r of rooms)[r.left,r.right]=[-r.right,-r.left];
   }
+  if(pieces){
+    // The plumbing, the kitchen run and the walls stay. Everything else is the player's.
+    const kept=things.filter(t=>!(t.kind==='model' && movable(t.model)));
+    things.splice(0,things.length,...kept,...thingsFor(pieces));
+  }
   for(const t of things){
-    if(!t.model || !/^(lounge|chair|bench)/.test(t.model))continue;
+    if(!t.model || !/^(lounge|chair|bench)/.test(t.model) || t.y>0)continue;
     const da=[0,-1,0,1][t.turn],db=[-1,0,1,0][t.turn];
     const seatKind=t.model.startsWith('lounge')?'lounge':t.model.startsWith('bench')?'bench':'chair';
     // The lounge pose sits back in the cushion. Its knees need to clear
