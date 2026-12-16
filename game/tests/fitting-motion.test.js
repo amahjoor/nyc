@@ -1,10 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {carryBox} from '../dist/box-motion.js';
+import {fitTrial} from '../dist/trial-motion.js';
+import {streetStance} from '../dist/street-stance.js';
+import {handProbe} from './hand-probe.js';
 import {shoeMarks} from '../dist/facility-visits.js';
 import {checkFit} from '../dist/fitting-motion.js';
 import {readFileSync} from 'node:fs';
 import {createRig} from '../dist/body.js';
-import {createMotion,fitPose} from '../dist/body-motion.js';
+import {createMotion,fitPose,fitCarryingArm} from '../dist/body-motion.js';
 import {writeMovements} from '../dist/body-moves.js';
 import {Matrix4} from '../dist/vendor/three.module.min.js';
 import {limbFit} from '../dist/limb-fit.js';
@@ -54,6 +58,61 @@ test('the fitting follows the offered foot while the other foot and both clerk h
           }
         }
       }
+    }
+  }
+});
+
+test('a walking clerk braces both ends of the carton with the actual finger pads',()=>{
+  const walk=handProbe('walk');
+  for(const [id,scale] of [[3,1],[19,.93],[64,1.07],[23064,.965]]){
+    const person=walk(id),matrix=new Matrix4().makeScale(scale,scale,scale);
+    for(const t of [.035,.411,.785,1.125]){
+      const gap={};
+      let base,inverse;
+      person(t,matrix,(rig,pose)=>{
+        streetStance(rig,pose,t,1);
+        const held=carryBox(rig,pose,scale);
+        base=held.position.multiplyScalar(scale);
+        inverse=held.rotation.invert();
+        assert.equal(held.grip.length,2);
+        for(const {actual,goal} of held.grip)assert.ok(actual.distanceTo(goal)<.001);
+      },(name,p)=>{
+        p.sub(base).applyQuaternion(inverse);
+        const d=Math.max(-p.y,p.y-.141,Math.abs(p.x)-.1685,Math.abs(p.z)-.111);
+        assert.ok(d>-.002,[id,t,name,d].join(' '));
+        const digit=name.split('_')[0]+name.at(-1);
+        gap[digit]=Math.min(gap[digit]??Infinity,d);
+      });
+      for(const finger of ['index','pinky','thumb'])for(const side of ['l','r']){
+        assert.ok(gap[finger+side]<.002,[id,t,finger,side,gap[finger+side]].join(' '));
+      }
+    }
+  }
+});
+
+test('the thumb clears the end before the palm slides beneath a fitting or an offer',()=>{
+  const person=handProbe('idle')(3);
+  const actor={x:0,y:0,z:0,heading:0,look:{height:1.756}};
+  const partner={...actor,z:.78,heading:Math.PI,look:{height:1.74}};
+  const fitting={...shoeMarks({...partner,x:-.23,z:1.002},actor),seconds:3.915};
+  const demo={seconds:1.374,model:'shoebox',offer:true,partner};
+  const matrix=new Matrix4();
+  for(const bench of [true,false]){
+    const task=bench?{actor,fitting}:{actor,demo};
+    for(let i=0;i<=26;i++){
+      const t=i*.04;
+      actor.time=t;
+      task.time=(bench?fitting:demo).seconds-t;
+      let position,inverse;
+      person(t,matrix,(rig,pose)=>{
+        fitCarryingArm(rig,pose,'shoebox',0);
+        const held=bench?checkFit(rig,pose,task,actor,matrix):fitTrial(rig,pose,task,1,actor,matrix);
+        position=held.position;inverse=held.rotation.invert();
+      },(name,p)=>{
+        p.sub(position).applyQuaternion(inverse);
+        const d=Math.max(-p.y,p.y-.141,Math.abs(p.x)-.1685,Math.abs(p.z)-.111);
+        assert.ok(d>-.003,[bench,t,name,d].join(' '));
+      });
     }
   }
 });

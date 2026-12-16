@@ -1,4 +1,5 @@
-import {Vector3} from './vendor/three.module.min.js';
+import {carryBox} from './box-motion.js';
+import {Quaternion,Vector3} from './vendor/three.module.min.js';
 import {qrot,qslerp} from './body.js';
 import {gripOffsetFor} from './body-motion.js';
 import {limbFit} from './limb-fit.js';
@@ -42,7 +43,11 @@ export function checkFit(rig,pose,task,actor,matrix){
   const pad=gripOffsetFor(rig,'tray'),palm=()=>chain.frame(rig.index.get('hand_l'));
   const support=()=>{const hand=palm();return hand.p.add(new Vector3(...qrot(hand.q,pad)));};
   const from=support();
-  if(bend===0)return {position:from};
+  const scale=new Vector3().setFromMatrixScale(matrix).x;
+  // Shift the carton onto the left palm just before bending both
+  // knees. Separate the easing curves to avoid a lurch mid-crouch.
+  const transfer=hold(.025,.783,seconds-.014,.798);
+  if(bend===0)return carryBox(rig,pose,scale,{position:from,rotation:new Quaternion()},transfer);
   // Keep the carton level off the left knee while the free hand checks
   // the toe. Put the weight back over both heels before standing up.
   const drop=.49+.04*check+.031*ease((toe.z/rig.scale-.455)/.156);
@@ -53,12 +58,14 @@ export function checkFit(rig,pose,task,actor,matrix){
   turn(rig,pose,chain,'neck_01',X,.182*bend);
   turn(rig,pose,chain,'Head',X,.123*bend+.068*check);
   const box=from.lerp(new Vector3(.37,.654,.257).multiplyScalar(rig.scale),bend);
-  reachHand(rig,pose,chain,'l','support',[.5,.5,.5,.5],box,
+  reachHand(rig,pose,chain,'l','platter',[.5,.5,.5,.5],box,
     {offset:pad,pole:new Vector3(.834,-.983,-.864),amount:ease(bend/.33)});
   const goal=toe.clone();
   goal.y+=.167*(1-check)*rig.scale;
   const q=wrist([-.70,.70,.295],[.234,-.81,.627]);
   const touch=reachHand(rig,pose,chain,'r','point',q,goal,
     {pole:new Vector3(-.924,-.676,-.809),amount:ease(bend/.997),bendLimit:1.002});
-  return {position:support(),touch,toe};
+  const carton={position:support(),rotation:new Quaternion()};
+  const held=transfer<1?carryBox(rig,pose,scale,carton,transfer):carton;
+  return {...held,touch,toe};
 }

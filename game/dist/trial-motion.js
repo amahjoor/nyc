@@ -4,6 +4,7 @@ import {Vector3,Quaternion,Matrix4} from './vendor/three.module.min.js';
 import {qaxis,qmul,qrot,qslerp} from './body.js';
 import {wrist,reachHand} from './hand-contact.js';
 import {gripOffsetFor} from './body-motion.js';
+import {carryBox} from './box-motion.js';
 import {handsetGrip} from './hand-poses.js';
 import {limbFit} from './limb-fit.js';
 import {turn} from './standing-reach.js';
@@ -55,11 +56,14 @@ function passBox(rig,pose,scale,link,actor){
   const goal=new Vector3(staff?.068:-.068,0,staff?.068:-.068)
     .applyQuaternion(rotation).multiplyScalar(weight/scale).add(position);
   const amount=link.watching?engage:ease(weight/.36);
-  const contact=reachHand(rig,pose,chain,'l','support',[.5,.5,.5,.5],goal,
+  const contact=reachHand(rig,pose,chain,'l','platter',[.5,.5,.5,.5],goal,
     {offset,amount,pole:new Vector3(.64,-.9,-.43)});
   if(!link.watching && amount<1){
     const hand=chain.frame(rig.index.get('hand_l'));
     position.add(hand.p.add(new Vector3(...qrot(hand.q,offset))).sub(goal));
+  }
+  if(!link.watching && weight<.64){
+    return carryBox(rig,pose,scale,{position,rotation},ease(weight/.64));
   }
   return {position,rotation,grip:contact?[contact]:[]};
 }

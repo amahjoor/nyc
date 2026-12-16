@@ -19,6 +19,7 @@ import {createMeetups} from './handset-map.js';
 import {phoneOnTable} from './table-phone.js';
 import {roseCase} from './seated-phone.js';
 import {createPhoneChecks,fitStreetPhone,phoneOverDrink} from './street-phone.js';
+import {carryBox} from './box-motion.js';
 import {checkFit} from './fitting-motion.js';
 import {fitTrial} from './trial-motion.js';
 import {fitWheelWork} from './wheel-motion.js';
@@ -698,6 +699,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
         (carry==='fork' || job.meal.pastry && carry) && !actor.escape && !reaction && distance<NEAR;
       const exchanging=job?.parcel && !job.turning && !actor.escape && !reaction && distance<NEAR;
       const examine=job?.exhibit && job.actor===actor && !job.turning && !actor.escape && !reaction && distance<NEAR;
+      const carton=carry==='shoebox' && entry.rig && !reaction && distance<NEAR;
       const parcel=carry?.startsWith('parcel-') && entry.rig && !reaction && distance<NEAR;
       const browsing=!reaction && !carry && distance<NEAR && !actor?.escape && actor?.visit?.browse?.inspection;
       const shelf=job?.shelf && job.actor===actor && clip==='pickUp' && !actor.escape && !reaction && distance<NEAR;
@@ -822,9 +824,10 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
           for(const part of fitBarberHands(entry.rig,pose,cutting,matrix))props.add(part.tool,part.point,heading,part.rotation);
         }
         else if(fitting){
-          const {position}=checkFit(entry.rig,pose,job,actor,matrix);
+          const {position,rotation}=checkFit(entry.rig,pose,job,actor,matrix);
           if(position){
-            props.add(carry,position.applyMatrix4(matrix),heading);
+            toolFrame.setFromAxisAngle(toolUp,heading).multiply(rotation);
+            props.add(carry,position.applyMatrix4(matrix),heading,toolFrame);
             carry=null;
           }
         }
@@ -938,14 +941,14 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
         writeSkinRow(entry.rig,pose,kept,world,pixels,fallCount*stride);
         const row=-(++fallCount);
         to.anim.setXYZ(at,row,row,0);
-      }else if((typing || book || parcel || vessel || free || passing || check || seating || rest || plant || limp || clutch) && fallCount<capacity && (clip==='idle' || clip==='walk' || sheetSeats[clip])){
+      }else if((typing || book || parcel || carton || vessel || free || passing || check || seating || rest || plant || limp || clutch) && fallCount<capacity && (clip==='idle' || clip==='walk' || sheetSeats[clip])){
         const seated=Boolean(sheetSeats[clip]),scale=(height||entry.height)/entry.height;
         // Fit both contacts before blending, including when the free arm
         // waves or the other hand is following a cup.
         // A fitted drink chooses the actual carrying hand later. Baking
         // the generic left-hand pose here also raised the empty arm on
         // a right-hand pickup, through walking and sitting down.
-        const baseCarry=parcel || vessel?null:carry;
+        const baseCarry=parcel || carton || vessel?null:carry;
         let pose;
         if(seating){
           const {seat}=actor;
@@ -991,8 +994,8 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
           props.add(check.rose?'sample-street-phone-rose':'sample-street-phone-slate',
             phone.position.applyMatrix4(matrix),heading,toolFrame,null,null,phone.screen);
         }
-        if(parcel){
-          const held=fitParcel(entry.rig,pose);
+        if(parcel || carton){
+          const held=carton?carryBox(entry.rig,pose,scale):fitParcel(entry.rig,pose);
           toolFrame.setFromAxisAngle(toolUp,heading).multiply(held.rotation);
           props.add(carry,held.position.applyMatrix4(matrix),heading,toolFrame);
           carry=null;
