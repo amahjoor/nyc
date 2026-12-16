@@ -229,6 +229,8 @@ export function createLobbyUI({scene,layers,sample,travel,route,showOnMap,announ
         account.updateBalance(m.balance);controls();
       }else if(joined && m.type==='pickup'){
         onPickup?.(m);
+      }else if(joined && m.type==='pickupOpen' && typeof m.name==='string' && m.name.length<=32 && ['basketball','soccer'].includes(m.sport)){
+        announce(m.name+' is playing pickup '+m.sport+' online · walk onto the court to join');
       }else if(joined && m.type==='appearance'){
         designs.set(m.id,m.design);peers.get(m.id)?.character.dress(m.design);
       }else if(joined && m.type==='city' && m.space===space){

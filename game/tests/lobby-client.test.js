@@ -223,3 +223,12 @@ test('a craft is reported with the player, and what the lobby says about craft r
   game.ui.craftHome('pier6');
   assert.deepEqual(game.socket.sent.at(-1), ['craft', 'home', 'pier6']);
 });
+
+test('a friend starting a shared court game nearby is announced', async t => {
+  const game = await page(t);
+  await game.ui.open(true, true); game.welcome(7); await game.play(100);
+  game.socket.receive({ type: 'pickupOpen', name: 'Mercer 5', sport: 'basketball' });
+  game.socket.receive({ type: 'pickupOpen', name: 'Mercer 5', sport: 'chess' });
+  assert.equal(game.said.at(-1), 'Mercer 5 is playing pickup basketball online · walk onto the court to join');
+  assert.equal(game.said.filter(text => text.includes('pickup')).length, 1);
+});

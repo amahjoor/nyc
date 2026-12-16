@@ -22,6 +22,8 @@ A player whose connection drops rejoins automatically, with growing waits for up
 
 The server checks the registered business, rebuilds its fixtures and checks the cook’s city position for each action. It runs the oven clock and credits the online wallets of the cooks who worked on the order and are still on shift. Each receives $256 for a counter order or $432 for a street delivery, plus crust and sequence tips. Other cooks can pick up a pie or box left by a departing coworker.
 
+**Pickup basketball and soccer** are shared the same way at any of the city's courts and pitches. Walk onto the court, press the play key and choose **Play with friends online**. Everyone who does so at that court is in one game, placed on alternating teams, with the lobby running the ball and filling the other places. Players within 300 metres are told that a game has started.
+
 ## Run a lobby
 
 From the repository root, use Node 24 or newer.

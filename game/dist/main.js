@@ -463,9 +463,10 @@ function pickupCourt(){
     !p.armed && !p.move && !p.reaction && !p.standing && !p.swing && !p.water ? pickup.nearby() : null;
 }
 function openPickup(target){
-  const options=[{name:'Play with NPCs',shared:false}];
-  if(onlineLobby?.supportsPickup)options.push({name:'Join online pickup at this court',shared:true});
-  else if(!onlineLobby?.joined)options.push({name:'Sign in for online pickup',signIn:true});
+  // Online, the game that friends at this court share comes first.
+  const options=onlineLobby?.supportsPickup?[{name:'Play with friends online',shared:true},{name:'Play with NPCs',shared:false}]:
+    [{name:'Play with NPCs',shared:false}];
+  if(!onlineLobby?.joined)options.push({name:'Sign in for online pickup',signIn:true});
   interaction.openList(PICKUP_NAMES[target.court.sport],options,({shared,signIn})=>{
     if(signIn){void openOnlineLobby();return;}
     if(pickupCourt()?.id===target.id){

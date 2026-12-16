@@ -28,7 +28,11 @@ const MAX_CRAFTS = 64;
 
 export function createLobby({limit=512, origins=null, accounts=null, accountOrigins=new Set(), clock=()=>performance.now(), staleMs=STALE_MS}={}) {
   if (!Number.isInteger(limit) || limit<1 || limit>4096) throw Error('Capacity must be 1–4096');
-  const players = new Map(), pickup=createPickupSessions(courts,send);
+  // Friends close by are told that a shared game has started, so that they can walk over and join it.
+  const players = new Map(), pickup=createPickupSessions(courts,send,(player,sport)=>{
+    for(const other of players.values())if(other!==player && other.modern && other.space==='street' && !other.pickup &&
+      other.ws.readyState===WebSocket.OPEN && Math.hypot(other.x-player.x,other.z-player.z)<=300)send(other.ws,{type:'pickupOpen',name:player.name,sport});
+  });
   const slices=createSliceSessions({send,accounts,players});
   let sliceClock=clock();
   let pickupClock=clock();

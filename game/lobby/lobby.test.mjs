@@ -449,11 +449,16 @@ for(const sport of ['soccer','basketball'])test('two real clients share pickup '
   send(a,['state',0,0,0,0,0,'street',0]);
   send(a,['pickup','join',id]);
   await wait(a,m=>m.type==='pickup' && m.error);
-  for(const ws of [a,b]){
-    send(ws,['state',court.x,0,court.z,0,0,'street',0]);
-    send(ws,['pickup','join',id]);
-  }
-  const [first,second]=await Promise.all([wait(a,m=>m.court===id),wait(b,m=>m.court===id)]);
+  // A friend standing at the court is told when the shared game starts, and then joins it.
+  send(b,['state',court.x,0,court.z,0,0,'street',0]);
+  await wait(b,m=>m.type==='snapshot' && m.space==='street');
+  const told=wait(b,m=>m.type==='pickupOpen'), opened=wait(a,m=>m.court===id);
+  send(a,['state',court.x,0,court.z,0,0,'street',0]);
+  send(a,['pickup','join',id]);
+  assert.deepEqual(await told,{type:'pickupOpen',name:one.name,sport});
+  const first=await opened, joined=wait(b,m=>m.court===id);
+  send(b,['pickup','join',id]);
+  const second=await joined;
   assert.notEqual(first.state.players[first.slot].team,second.state.players[second.slot].team);
   const shared=await wait(a,m=>m.court===id && m.state.phase==='play' && m.state.players[second.slot].user===two.id);
   assert.equal(shared.state.players[first.slot].user,one.id);

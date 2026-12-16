@@ -2,7 +2,7 @@ import { createPickupMatch, pickupCourtSize, pickupInput, toCourt, validPickupIn
 
 const idle=[0,0,0,0,0,0,0,0,0];
 
-export function createPickupSessions(courts,send) {
+export function createPickupSessions(courts,send,onJoin=()=>{}) {
   const sessions=new Map();
   function leave(player, notify=true) {
     const session=player.pickup;
@@ -38,6 +38,7 @@ export function createPickupSessions(courts,send) {
         session.members.set(player,slot);
         session.match.start();
         send(player.ws,{type:'pickup',court:value,slot,state:session.match.snapshot()});
+        onJoin(player,court.sport);
         return;
       }
       if(command==='leave'){leave(player);return;}
