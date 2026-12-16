@@ -61,6 +61,12 @@ Try walking up to a table in first person with **V**. Stop a step away where the
 | --- | --- |
 | ![A customer in a red sweater looks up with a phone still in hand](city-view/at-the-table.jpg) | ![A guest scrolls as ice floats in a coffee beside the phone](city-view/iced-coffee.jpg) |
 
+| Iced coffee before | Iced coffee today |
+| --- | --- |
+| ![A straw intersects one of four square cubes](city-view/old-iced-cubes.jpg) | ![Thin trails of milk and foam collect around the green straw and floating ice](city-view/iced-cubes.jpg) |
+
+When a walk-in customer orders iced coffee, listen for a tick as they lift it and the rattle when the glass touches the table. The ice drops with the milk after the first sip and [settles at the bottom](city-view/iced-empty.jpg) after the last one. These close-ups and the [half-finished glass](city-view/iced-half.jpg) use a fixed camera and staged serving levels at East Coffee. The guest’s clothes vary between visits.
+
 [Walk up to the espresso table](city-view/across-the-table.mp4) in one continuous first-person shot. The silent clip uses the game's walking controls and 30 fixed simulation steps per second.
 
 Look for someone working at a clear table. In [First Draft](city-view/first-draft.mp4), a guest at East Coffee puts down a cappuccino, swipes the trackpad and writes the end of a story. Watch the space bar under the thumb. The 20-second video uses close cameras at 30 fixed steps per second. We lined up the game's [recorded sounds](../dist/assets/audio/credits.txt) with the animation during editing.
@@ -210,6 +216,7 @@ If you change the ponytail texture or its UV mapping, run `node scripts/build-po
 ```sh
 node scripts/storefront-survey.mjs --check
 node scripts/traffic-survey.mjs --check --kerbs
+node --test tests/iced-drinks.test.js tests/food-models.test.js tests/room-sounds.test.js tests/dining-motion.test.js
 node --test tests/roast-prints.test.js tests/shop-prep.test.js tests/shop-daylight.test.js
 node --test tests/phone-occlusion.test.js
 node --test tests/eye-contact.test.js tests/reader-attention.test.js tests/hair-motion.test.js tests/scalp-shade.test.js
