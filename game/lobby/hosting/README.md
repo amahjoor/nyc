@@ -4,7 +4,19 @@ The pilot uses one DigitalOcean Basic Droplet in NYC1, Ubuntu 24.04 x64, a singl
 
 The friends playtest runs at [Concrete Jungle NYC](https://concrete-jungle.159-65-216-109.sslip.io/). Share that link and choose **Play Online** to meet at Broadway & Spring. On November 24, 2026, two separate desktop browser profiles joined over the public TLS endpoint, saw a nearby peer and started a Broadway sprint. On the shared-world build, two public browser sessions rendered different customized characters and compared a snapshot with 137 cars, including three patrol cars, and 130 street figures. The host caps the playtest at 16 concurrent players.
 
-## Create and deploy
+## Existing friends site
+
+1. Open [the game](https://concrete-jungle.159-65-216-109.sslip.io/) on each computer and select **Play Online**. Use your existing username and password or choose **Create account**. Pick a separate username for each player and a password of at least 12 characters. Save your recovery key privately. This site has no email recovery.
+2. For a new character, choose your appearance and select **Save & play online**.
+3. Open **Pause → Map → Online lobby**. Check the player list and select **Meet at Broadway & Spring** to regroup. Anyone with the link can join the public lobby.
+
+These views show [one player on the street](../../docs/city-view/friends-street.jpg) and [the other player's lobby](../../docs/city-view/friends-lobby.jpg) from a two-browser test. The test used the playtest client with a local server and temporary accounts.
+
+To reproduce the friends build, run `python3 game/lobby/hosting/friends.py` at the repository root with Python 3.12+, Node 24 and Git history including `cdbf0846`. Use a clean checkout for release builds. The script stages `web/` and `lobby.tar.gz` together in `output/steam/friends/<12-character commit>/`. It leaves the running site alone. The pair preserves the original site's account forms, routes and database layout while using the current game and character catalog.
+
+Keep this pair together until the host has a working mail sender and a plan for existing accounts. The default build, `activate.sh` and `probe.mjs` below expect verified email.
+
+## Create and deploy with verified email
 
 1. Use doctl with an authenticated context named `concrete-jungle`. The account needs billing enabled and permission to manage SSH keys and create Droplets. Recent doctl versions support `doctl auth login --context concrete-jungle` in the browser. The local `DOCTL` environment variable may point to an alternate binary. The provisioner prints the plan by default. With `--create`, it reuses the named Droplet if present. It creates a dedicated local SSH identity and registers its public key for a new host.
 
