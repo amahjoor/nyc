@@ -18,6 +18,7 @@ import { pizzaPieces } from './slice-props.js';
 import { dinnerFork } from './flatware.js';
 import { prepTool } from './prep-tools.js';
 import { roomRayDistance } from './room.js';
+import {holdViewDrink} from './view-drink.js';
 import { viewHand } from './view-hand.js';
 import { gripForItem } from './hand-poses.js';
 import { groceries,groceryGrip } from './grocery-stock.js';
@@ -328,15 +329,21 @@ export function createFoodHand(camera,scene,layer){
   group.add(hand.group,bite);group.traverse(p=>p.layers.set(layer));group.visible=false;
   if(!camera.parent)scene.add(camera);
   camera.add(group);
+  const placeDrink=holdViewDrink(group,hand);
   let previous;
   return (id,tone,lift=0,eating=false,payment=0)=>{
     group.visible=Boolean(id && food.ensure(id));
     if(!group.visible)return;
     camera.layers.enable(layer);
+    const changed=previous!==id;
+    if(changed){food.begin();food.add(id,origin,0);previous=id;}
+    if(placeDrink(coffeeVessel(id),lift)){
+      bite.visible=morsel.visible=false;
+      return;
+    }
     const style=gripForItem(id);
     hand.pose(style,style==='pinch'?'index_03_l':'middle_01_l');
-    if(previous!==id){
-      food.begin();food.add(id,origin,0);previous=id;
+    if(changed){
       const support=style==='support',thin=style==='pinch';
       // Palm normal (+X) faces the load. Under a plate +X points up,
       // while around a mug the knuckles travel past its far side.

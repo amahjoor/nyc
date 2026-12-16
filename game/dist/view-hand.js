@@ -81,7 +81,7 @@ export function viewHand(side='l'){
     if(style!==next||anchor!==landmark){
       style=next;anchor=landmark;
       const {rig,remap}=current;
-      for(const [i,q] of fingerPose(rig,style,side))bones[remap.get(i)].quaternion.fromArray(q);
+      for(const [i,q] of style.rotations??fingerPose(rig,style,side))bones[remap.get(i)].quaternion.fromArray(q);
       mesh.position.set(0,0,0);
       const tip=bones[remap.get(rig.index.get(anchor))];
       point.set(0,0,0);
@@ -90,5 +90,5 @@ export function viewHand(side='l'){
     }
     return true;
   }
-  return {group,pose,dispose(){mesh?.skeleton.dispose();}};
+  return {group,pose,get rig(){return sources[side]?.rig;},dispose(){mesh?.skeleton.dispose();}};
 }
