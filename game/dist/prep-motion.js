@@ -3,8 +3,9 @@
 import { Vector3, Quaternion, Euler, Matrix4 } from './vendor/three.module.min.js';
 import { qmul,qaxis,qinv,qrot,qslerp } from './body.js';
 import { fingerPose,pinchOffset,fingertipOffset } from './hand-poses.js';
+import {lidContact} from './drink-profile.js';
 import { portionKey } from './food-catalog.js';
-import { limbFit } from './limb-fit.js';
+import { limbFit,tiptoe } from './limb-fit.js';
 
 const clamp=n=>Math.max(0,Math.min(1,n));
 const smooth=n=>clamp(n)**2*(3-2*clamp(n));
@@ -152,8 +153,26 @@ function transferScoop(ice,props){
   props.push({tool:ice.berry?'prepBerry':'prepVanilla',point,rotation:vessel.rotation,size});
 }
 
-export function prepHands(work){
+// The left hand braces the wall. The right brings the cover above
+// the straw first, then slides down its axis and presses the near rim.
+function lidHands(work,p,yaw){
+  const {radius,height,run,id}=work.lid;
+  const across=smooth((p-.073)/.328),press=smooth((p-.406)/(lidContact-.406));
+  const lift=.078*(1-press);
+  const slide=new Vector3(run*lift,0,0);
+  slide.applyAxisAngle(new Vector3(0,1,0),work.heading||0);
+  if(yaw)slide.applyQuaternion(yaw.clone().invert());
+  const away=smooth((p-.714)/.235),release=1-across+away;
+  const x=slide.x-.184*release,z=slide.z-.233*release;
+  const y=height+lift+.049*Math.sin(across*Math.PI)-.096*(1-across)+.081*Math.sin(away*Math.PI);
+  const brace=hand(radius+.006+.10*release,height*.57+.04*release,-.004-.154*release,'pinch');
+  const edge=hand(x-radius+.005,y+.002,z,'pinch',p<lidContact?'prepLid-'+id:null);
+  return pair(brace,edge);
+}
+
+export function prepHands(work,yaw){
   const p=clamp(1-work.task.time/work.duration),angle=2*Math.PI*(work.duration-work.task.time)*({whisk:4,shake:3,slice:1.55,chop:2.7}[work.action]||1.3);
+  if(work.lid)return lidHands(work,p,yaw);
   if(work.frozen)return iceHands(work,p).hands;
   const arch=Math.sin(Math.PI*p);
   return techniques[work.action]({p,arch,wave:Math.sin(angle),cos:Math.cos(angle),lift:(1-Math.cos(angle))*.5,
@@ -163,14 +182,14 @@ export function prepHands(work){
 // Fit the grip centre, not the wrist joint, to each target. Return actual
 // contact points after reach limiting so a utensil always follows its hand.
 export function fitPrepHands(rig,pose,work,matrix){
-  const {frame,solve,pronate}=limbFit(rig,pose),inverse=matrix.clone().invert();
+  const chain=limbFit(rig,pose),{frame,solve,pronate}=chain,inverse=matrix.clone().invert();
   const carrying=work.stage==='carry';
   const anchor=carrying?new Vector3():new Vector3(work.x,work.y,work.z).applyMatrix4(inverse);
   const scale=new Vector3().setFromMatrixScale(matrix).x;
   const yaw=new Quaternion().setFromRotationMatrix(new Matrix4().extractRotation(matrix));
   const p=clamp(1-work.task.time/work.duration);
   const ice=work.frozen?iceHands(work,p,anchor.z*scale,rig.height*scale,yaw):null;
-  let hands=ice?.hands||prepHands(work);
+  let hands=ice?.hands||prepHands(work,yaw);
   const props=[];
   let source,receiving;
   const [before,after]=work.level||[0,1];
@@ -213,11 +232,15 @@ export function fitPrepHands(rig,pose,work,matrix){
   // Hinge at the waist to keep a tall worker's elbows bent above a low board.
   const spine=rig.index.get('spine_01'),parent=frame(rig.bones[spine].parent).q;
   const stretch=ice?Math.max(0,hands.r.z)*.78/scale:0;
-  const overhead=work.chute?clamp((anchor.y+hands.r.y/scale-1.39*rig.scale)*5):0;
+  const overhead=work.lid?.74:work.chute?clamp((anchor.y+hands.r.y/scale-1.39*rig.scale)*5):0;
   const reach=anchor.z-(work.slice?.167/scale:0)+stretch+overhead*.135;
-  const lean=clamp((reach-.39)*2.69+(1.11-anchor.y)*.91)*(work.slice?.212:.434)*engage;
+  const lean=clamp((reach-.39)*2.69+(1.11-anchor.y)*.91)*(work.lid?.615:work.slice?.212:.434)*engage;
   // Turn the right shoulder toward the press as the hand rises to its
   // feed tube, even for shorter workers at a metre-high counter.
+  if(work.lid){
+    const short=smooth((1.688-rig.height*scale)/.214);
+    tiptoe(rig,pose,chain,short*smooth((anchor.z*scale-.497)/.189)*engage);
+  }
   let upper=qaxis([1,0,0],lean);
   if(overhead)upper=qmul(qaxis([0,1,0],.273*overhead*engage),upper);
   pose.q[spine]=qmul(qmul(qmul(qinv(parent),upper),parent),pose.q[spine]);
@@ -310,6 +333,14 @@ export function fitPrepHands(rig,pose,work,matrix){
       if(work.slice && tool==='prepPeel' && (work.stage!=='case' || p>.309) && (!serving || p<.557)){
         const blade=new Vector3(0,-.014,.167).applyQuaternion(rotation).add(atWork);
         if(work.stage!=='oven'||p<.256||p>.729)work.slice.lift(blade,rotation);
+      }
+      if(work.lid){
+        // Once the straw enters the hole it guides the cover. On the
+        // approach, a short reach still leaves the lid in the fingers.
+        const guided=smooth((p-.271)/.129);
+        const offset=new Vector3(work.lid.radius-.005,-.002,0).applyQuaternion(yaw);
+        atWork.lerp(target.clone().applyMatrix4(matrix),guided).add(offset);
+        rotation.setFromAxisAngle(new Vector3(0,1,0),work.heading);
       }
       if(tool===work.cup){
         // The model origin is its foot. Grip the bowl or stem as appropriate.

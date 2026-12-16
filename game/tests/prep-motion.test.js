@@ -6,6 +6,7 @@ import {createRig,qrot} from '../dist/body.js';
 import {limbFit} from '../dist/limb-fit.js';
 import {prepHands,fitPrepHands,techniques} from '../dist/prep-motion.js';
 import {prepTool} from '../dist/prep-tools.js';
+import {lidProfile,lidContact} from '../dist/drink-profile.js';
 import {pinchOffset} from '../dist/hand-poses.js';
 import {Matrix4,Vector3} from '../dist/vendor/three.module.min.js';
 import {planRoom} from '../dist/interiors.js';
@@ -227,6 +228,41 @@ test('all work phases produce finite rig poses and draw available implements',()
         assert.ok(parts?.length,prop.tool);checked.add(prop.tool);
         for(const [geometry] of parts)geometry.dispose();
       }
+    }
+  }
+});
+
+test('the fingers guide a loose lid down the straw and let go on the sealed frame',()=>{
+  for(const id of ['coffee','espresso','iced-coffee','smoothie']){
+    const lid={...lidProfile(id),id},tool='prepLid-'+id;
+    const [[mesh]]=prepTool(tool);
+    mesh.computeBoundingBox();
+    assert.ok(Math.abs(mesh.boundingBox.max.y)<.001 && mesh.boundingBox.min.y<-.006);
+    mesh.dispose();
+    for(const height of [1.46,1.58,1.74,1.94])for(const gap of [.626,.676])for(const yaw of [-2.6,.31]){
+      const rig=createRig(meta,{height});
+      const matrix=new Matrix4().makeRotationY(yaw).setPosition(5,1.3,-8);
+      const anchor=new Vector3(0,1.045,gap).applyMatrix4(matrix);
+      const work={action:'lid',heading:yaw+.21,x:anchor.x,y:anchor.y,z:anchor.z,lid,duration:1.76,task:{}};
+      let high=1;
+      for(const p of [.41,.46,.52,.615,lidContact-.001,.66,.79]){
+        work.task.time=(1-p)*work.duration;
+        const pose=fitPose(motion,rig,motion.sample('idle',p));
+        const parts=fitPrepHands(rig,pose,work,matrix);
+        if(p>=lidContact){assert.equal(parts.length,0);continue;}
+        const [cap]=parts;
+        assert.equal(cap.tool,tool);
+        const wrist=limbFit(rig,pose).frame(rig.index.get('hand_r'));
+        const tip=wrist.p.add(new Vector3(...qrot(wrist.q,pinchOffset(rig,'r')))).applyMatrix4(matrix);
+        const grip=new Vector3(.005-lid.radius,.002,0).applyAxisAngle(new Vector3(0,1,0),yaw).add(cap.point);
+        assert.ok(grip.distanceTo(tip)<.001,[id,height,gap,p,grip.distanceTo(tip)].join(' '));
+        const offset=cap.point.clone().sub(anchor).applyQuaternion(cap.rotation.clone().invert());
+        const dy=offset.y-lid.height;
+        assert.ok(dy<high && dy>=0);
+        assert.ok(Math.abs(dy*lid.run-offset.x)<.0001 && Math.abs(offset.z)<.0001);
+        high=dy;
+      }
+      assert.ok(high<.0001);
     }
   }
 });

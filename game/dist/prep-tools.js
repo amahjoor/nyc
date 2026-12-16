@@ -1,4 +1,5 @@
 // Implements are authored at the handle. Positive Z points toward the food.
+import {looseLid} from './takeaway-cups.js';
 import {orderTools} from './order-pad.js';
 import {lacquerSticks,soupSpoon,spoonful} from './flatware.js';
 import {BoxGeometry,CylinderGeometry,SphereGeometry,TorusGeometry,LatheGeometry,Vector2,Vector3,TubeGeometry,CatmullRomCurve3} from './vendor/three.module.min.js';
@@ -129,4 +130,4 @@ const tools={
   prepPeelZest:()=>[box(.048,.012,.004,.018,0,0,0xe9a039)],
   prepPusher:()=>[cylinder(.028,.026,.118,0,-.035,0,dark)],
 };
-export const prepTool=id=>tools[id]?.();
+export const prepTool=id=>id.startsWith('prepLid-')?looseLid(id.slice(8)):tools[id]?.();

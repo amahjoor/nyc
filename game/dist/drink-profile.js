@@ -1,7 +1,7 @@
 // Dimensions in cm shared by the sculpted glass, the milk surface,
 // and the lips. The base of a loose glass is the origin.
 export const tumblerProfile=[[3.1,0],[3.2,.25],[4.5,13]];
-export const glassFloor=.45,glassWall=.13;
+export const glassFloor=.45,glassWall=.13,lidRise=.574;
 export const milkStraw={lean:.42,r:.28,milk:true,iced:true};
 export function strawAxis(v,lean=.22){
   const h=v.top+4.5;
@@ -29,3 +29,15 @@ const takeaway={
   'orange-juice':juice,'green-juice':juice,'carrot-juice':juice,'egg-cream':juice
 };
 export function packedDrink(id){return Object.hasOwn(takeaway,id)?takeaway[id]:null;}
+
+// In the final part of the descent the aperture travels along the
+// actual inclined straw. Report the lid height and radius in metres.
+export function lidProfile(id){
+  const pack=packedDrink(id);
+  if(!pack)return null;
+  if(pack.paper)return {height:pack.h*.01,radius:pack.r*.01,run:0};
+  const [r,top]=tumblerProfile.at(-1);
+  const [a,b]=strawAxis({top,floor:glassFloor},pack.lean);
+  return {height:(top+lidRise)*.01,radius:r*.01,run:(b[0]-a[0])/(b[1]-a[1])};
+}
+export const lidContact=.634;
