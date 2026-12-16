@@ -93,6 +93,10 @@ On **Mercer Street**, look for **Feather & Rye** in the afternoon. [A black-and-
 
 For this recording we picked the cookie from the bakery’s order rotation, hid the HUD and followed the guest with a moving camera. The customer chose a seat and took a phone break during play. The name and interior of this bakery are fictional.
 
+[Two questions at Feather & Rye](city-view/two-questions.mp4) shows the first-person controls and sound. Stand in the aisle facing a solo guest. Press **G** to ask about the cookie during their first bite. Wait for the answer, then try **G** again while they’re scrolling. If you walk away, they go back to their snack. This also works for guests taking a break with a drink in cafés and bars. Take a seat yourself and **G** goes back to table service where available.
+
+We started the recording beside a guest with a cookie. Both questions use the usual input and camera. The guest’s answers depend on the person and what they ordered.
+
 [Watch Coffee to Go](city-view/coffee-to-go.mp4). A passerby sits down with a paper cup. Follow the left hand from the first sip to the table, then watch the guest check a message, take another sip and carry the drink away. Other visitors may scroll, watch the street or simply take a breather.
 
 [Say hello to Jamie](city-view/hello-jamie.mp4). Step beside a guest on a short break, face them and press **G**. Give them a moment to finish a swipe. They'll turn to listen, then go back to the phone when you leave.
