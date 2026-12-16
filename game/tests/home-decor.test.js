@@ -356,3 +356,58 @@ test('one purchase furnishes a bare floor as the open house showed it, using wha
   assert.equal(bare.furnish(), false); assert.match(said.at(-1), /Insufficient/);
   assert.equal(poor.keys.layout(flat), before);
 });
+
+import { goodKind, goodFor, goodObject } from '../dist/home-goods.js';
+import { kindOf } from '../dist/home-catalog.js';
+
+test('a mug, a book, a record and a framed print bought in the city go in the home at their real size', () => {
+  const mug = goodKind('nyc-mug-0'), book = goodKind('folio-0'), record = goodKind('lp-0'), print = goodKind('nyc-frame-0'), guitar = goodKind('guitar-honey'), pad = goodKind('nyc-journal-0');
+  assert.equal(mug.name, 'Porcelain mug · Hailing on Broadway');
+  assert.deepEqual([mug.w, mug.d, mug.h, mug.sort, mug.floor], [.12, .08, .1, 'top', false]);
+  // A book and a notebook lie flat, cover up. A record and a print stand on edge, tipped back.
+  assert.ok(book.h < .05 && book.w > .15 && book.d > .24, JSON.stringify(book));
+  assert.ok(pad.h < .04 && pad.d > .2);
+  assert.ok(record.h > .29 && record.d < .12 && record.floor, JSON.stringify(record));
+  assert.ok(print.h > .45 && print.d < .16 && print.floor);
+  assert.ok(guitar.h > .9 && guitar.floor);
+  assert.equal(goodKind('tee-chalk'), null, 'clothes do not go on a shelf');
+  assert.equal(goodFor('nyc-mug-0').price, 15);
+  assert.equal(kindOf('good:nyc-mug-0'), mug); assert.equal(furnitureSku('good:lp-0'), 'lp-0'); assert.equal(furnitureModel('lp-0'), 'good:lp-0');
+  assert.equal(furnitureModel('tee-chalk'), undefined);
+
+  // Bought earlier, they wait in storage beside the furniture.
+  const { sim, keys } = player(), home = housing.homes.find(h => h.offer === 'buy' && h.layout === 'loft' && h.stories === 1 && h.width > 7);
+  keys.restore({ homes: { [home.id]: { type: 'owned' } }, cars: [] });
+  sim.purchases = { 'nyc-mug-0': 2, 'folio-0': 1, 'nyc-frame-0': 1, 'tee-chalk': 1 };
+  const said = [], room = createDesigner({ home, keys, say: text => said.push(text) });
+  assert.deepEqual(room.storage().map(row => [row.model, row.count]), [['good:nyc-frame-0', 1], ['good:nyc-mug-0', 2], ['good:folio-0', 1]].sort((p, q) => kindOf(p[0]).name.localeCompare(kindOf(q[0]).name)));
+  // The mug needs a surface. On the coffee table it sits at table height and goes where the table goes.
+  const table = room.pieces.findIndex(piece => piece.model.startsWith('tableCoffee')), at = room.pieces[table];
+  assert.ok(room.take('good:nyc-mug-0'));
+  room.point(home.width / 2 - 1.2, 3.6);
+  if (!room.ghost.ok) assert.equal(room.ghost.problem, 'Set it on a table, a shelf or a counter');
+  room.point(at.a + at.w / 2 - .15, at.b + at.d / 2 - .12);
+  assert.ok(room.ghost.ok, room.ghost.problem); assert.equal(room.ghost.on, table); assert.ok(Math.abs(room.ghost.y - at.h) < .011);
+  assert.ok(room.drop());
+  const mugAt = room.pieces.length - 1;
+  assert.equal(room.pieces[mugAt].model, 'good:nyc-mug-0');
+  assert.equal(room.plan.things.find(t => t.piece === mugAt).good, 'nyc-mug-0');
+  assert.equal(room.plan.things.find(t => t.piece === mugAt).solid, false);
+  assert.deepEqual(room.storage().find(row => row.model === 'good:nyc-mug-0').count, 1);
+  // The framed print may stand on the floor against the wall.
+  assert.ok(room.take('good:nyc-frame-0'));
+  let leaning = false;
+  for (let b = .8; b < room.plan.depth - 1.5 && !leaning; b += .25) { room.point(-home.width / 2 + .1, b); if (room.ghost.ok && room.ghost.y === 0) leaning = room.drop(); }
+  assert.ok(leaning, 'the print leans on the floor by the wall');
+  // In the room it is the shop's own model, where the piece says.
+  const thing = room.plan.things.find(t => t.good === 'nyc-frame-0'), object = goodObject(thing);
+  const box = new Box3().setFromObject(object), size = box.getSize(new Vector3());
+  assert.ok(Math.abs(box.min.y) < .002 && Math.abs((box.min.x + box.max.x) / 2 - thing.a) < .02 && Math.abs((box.min.z + box.max.z) / 2 - thing.b) < .02);
+  assert.ok(Math.abs(size.x - thing.w) < .03 && Math.abs(size.z - thing.d) < .03, [size.x, size.z, thing.w, thing.d].join(' '));
+  // Saved and read back with the furniture. The mug goes to storage with the table it stands on.
+  const again = player(); again.sim.purchases = { ...sim.purchases }; again.keys.restore(JSON.parse(JSON.stringify(keys.record())));
+  assert.deepEqual(again.keys.layout(home), keys.layout(home));
+  room.point(at.a - at.w / 2 + .02, at.b - at.d / 2 + .02);
+  assert.equal(room.hover, table); assert.ok(room.store());
+  assert.equal(room.storage().find(row => row.model === 'good:nyc-mug-0').count, 2);
+});

@@ -3,13 +3,13 @@
 //
 // The plan is drawn with the street windows at the top and the door at the bottom. Mouse, keys
 // and a gamepad all move one pointer over it. home-designer.js decides what each action does.
-import { PIECES } from './home-catalog.js';
+import { kindOf } from './home-catalog.js';
 import { createDesigner } from './home-designer.js';
 import { roomPoint } from './room.js';
 
 const TINT = { seat: '#b98a63', table: '#8f6a4a', bed: '#6f8fae', store: '#7c6a58', light: '#d9b65c', plant: '#6f9a6a', other: '#8b8f8c', top: '#e6dcc4' };
 function tintOf(model) {
-  const kind = PIECES[model];
+  const kind = kindOf(model);
   if (kind.sort === 'top') return kind.plant ? TINT.plant : kind.light ? TINT.light : TINT.top;
   return kind.seat ? TINT.seat : kind.bed ? TINT.bed : kind.light ? TINT.light : kind.plant ? TINT.plant : kind.top ? TINT.table : /bookcase|cabinet|coat/i.test(model) ? TINT.store : TINT.other;
 }
@@ -45,7 +45,7 @@ export function drawPlan(context, width, height, room, { pieces, hover = -1, hel
     context.fillStyle = tintOf(piece.model); context.fillRect(...rect(piece));
     context.strokeStyle = index === hover ? '#ffffff' : '#1b1f22'; context.lineWidth = index === hover ? 2.5 : 1; context.strokeRect(...rect(piece, index === hover ? 1 : 0));
     // Which way it faces: a line along its back.
-    if (PIECES[piece.model].seat || PIECES[piece.model].bed) {
+    if (kindOf(piece.model).seat || kindOf(piece.model).bed) {
       const [da, db] = [[0, -1], [-1, 0], [0, 1], [1, 0]][piece.turn];
       context.strokeStyle = '#00000059'; context.lineWidth = 3; context.beginPath();
       context.moveTo(x(piece.a - da * piece.w / 2 - db * piece.w / 2), y(piece.b - db * piece.d / 2 - da * piece.d / 2));
@@ -100,8 +100,8 @@ export function createDesignerView({ $, sim, keys, life, setView, notice, onOpen
   function describe() {
     const held = room.held, ghost = room.ghost;
     $('designer-count').textContent = room.count + ' / ' + room.limit;
-    if (held) say(PIECES[held.model].name + (ghost?.ok ? ' · click to set down' : ' · ' + (ghost?.problem || 'point at the floor')));
-    else if (room.hover >= 0) say(PIECES[room.pieces[room.hover].model].name + ' · click to pick up · R turn · X store');
+    if (held) say(kindOf(held.model).name + (ghost?.ok ? ' · click to set down' : ' · ' + (ghost?.problem || 'point at the floor')));
+    else if (room.hover >= 0) say(kindOf(room.pieces[room.hover].model).name + ' · click to pick up · R turn · X store');
     else if (!status.textContent || /click to|point at/.test(status.textContent)) say('Point at a piece, or choose one from storage.');
   }
   const act = { drop: () => room.drop(), grab: () => room.grab(), turn: step => room.turn(step), store: () => room.store(), cancel: () => room.cancel() };

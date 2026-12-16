@@ -1,0 +1,77 @@
+// Things bought around the city that can go in a home: a mug, a model taxi, a notebook, a
+// print, a book, a record, a guitar. Each is known by the SKU it was sold under and is drawn
+// from the shop's own model of it, at the size it has in the shop.
+//
+// How a thing rests decides the room it takes up:
+//   stand  upright on its base, as modelled (a mug, a model ferry)
+//   flat   laid on its back, cover up (a notebook, a book, a tin of pencils)
+//   lean   on its edge, tipped back a little (a postcard, a print, a record, a guitar)
+// Small things need a table, a shelf or a counter. The larger leaning ones, a framed print, a
+// record and a guitar, may also stand on the floor.
+import * as THREE from './vendor/three.module.min.js';
+import { setGoods } from './home-catalog.js';
+import { keptEdition } from './city-gifts.js';
+import { booksForSale } from './bookseller.js';
+import { albums, fittingStock } from './shop-stock.js';
+import { showroomModel, disposeSample } from './showroom-models.js';
+
+const POSE = { mug: 'stand', tower: 'stand', taxi: 'stand', ferry: 'stand', train: 'stand', spire: 'stand', stoop: 'stand',
+  journal: 'flat', pencils: 'flat', card: 'lean', folio: 'lean', frame: 'lean' };
+const LEAN = .19;
+
+let listed = null;
+/** The thing a SKU names, as its shop sold it, or nothing. */
+export function goodFor(sku) {
+  if (typeof sku !== 'string') return null;
+  const keepsake = keptEdition(sku);
+  if (keepsake) return keepsake;
+  if (!listed) {
+    listed = new Map();
+    for (const item of [...albums, ...booksForSale('books'), ...fittingStock('music').filter(item => item.model === 'guitar')]) listed.set(item.sku, item);
+  }
+  return listed.get(sku) || null;
+}
+const poseOf = item => item.model === 'keepsake' ? POSE[item.form] || 'stand' : item.model === 'book' ? 'flat' : 'lean';
+
+const built = new Map();
+// The shop's model, resting the way this thing rests, with its base on the origin and its front
+// toward the street windows, the way furniture faces before it is turned.
+function rest(item) {
+  const model = showroomModel(item), pose = poseOf(item), holder = new THREE.Group(), group = new THREE.Group();
+  if (pose === 'flat') model.rotation.x = -Math.PI / 2; else if (pose === 'lean') model.rotation.x = -LEAN;
+  holder.add(model); holder.rotation.y = Math.PI; group.add(holder);
+  const box = new THREE.Box3().setFromObject(group), size = box.getSize(new THREE.Vector3()), centre = box.getCenter(new THREE.Vector3());
+  holder.position.set(-centre.x, -box.min.y, -centre.z);
+  return { group, size };
+}
+
+/** What the catalogue needs to know of a thing: its name, the room it takes up, and that it sits on a surface. */
+export function goodKind(sku) {
+  if (built.has(sku)) return built.get(sku);
+  const item = goodFor(sku);
+  let kind = null;
+  if (item) {
+    const { group, size } = rest(item);
+    disposeSample(group);
+    const round = value => Math.max(.02, Math.round(value * 100) / 100);
+    kind = { name: item.name, w: round(size.x), d: round(size.z), h: round(size.y), price: item.price, sort: 'top', good: item,
+      // A framed print, a record and a guitar are large enough to stand on the floor.
+      floor: size.y > .3 };
+  }
+  built.set(sku, kind);
+  return kind;
+}
+
+/** The thing itself for a home: turned in quarter turns, standing at a place in the home's frame. */
+export function goodObject(thing) {
+  const item = goodFor(thing.good);
+  if (!item) return null;
+  const { group } = rest(item);
+  group.rotation.y = (thing.turn || 0) * Math.PI / 2;
+  group.position.set(thing.a, thing.y || 0, thing.b);
+  group.name = item.name;
+  return group;
+}
+export { disposeSample as disposeGood };
+
+setGoods(goodKind);

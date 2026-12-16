@@ -7,13 +7,13 @@
 // (`on`, an index into the same list, or -1). What rests on a piece goes where the piece goes.
 //
 // Nothing here draws or reads input. The designer, the save file and the lobby all use it.
-import { PIECES, movable, footprint, furnitureSku } from './home-catalog.js';
+import { kindOf, movable, footprint, furnitureSku } from './home-catalog.js';
 
 export const MAX_PIECES = 160;
 // To the centimetre, and never a negative zero, which a save file would not give back.
 const cm = value => Math.round(value * 100) / 100 || 0;
-const sortOf = piece => PIECES[piece.model].sort;
-const nameOf = model => PIECES[model].name.toLowerCase();
+const sortOf = piece => kindOf(piece.model).sort;
+const nameOf = model => kindOf(model).name.toLowerCase();
 // Two rectangles sharing more than a sliver of floor.
 const overlaps = (p, q, slack = .012) => Math.abs(p.a - q.a) < (p.w + q.w) / 2 - slack && Math.abs(p.b - q.b) < (p.d + q.d) / 2 - slack;
 const within = (p, q, margin = 0) => Math.abs(p.a - q.a) <= q.w / 2 - margin - p.w / 2 + .006 && Math.abs(p.b - q.b) <= q.d / 2 - margin - p.d / 2 + .006;
@@ -21,7 +21,7 @@ const within = (p, q, margin = 0) => Math.abs(p.a - q.a) <= q.w / 2 - margin - p
 /** A new piece of this model at a place, at its catalogue size. */
 export function newPiece(model, a = 0, b = 0, turn = 0) {
   const { w, d } = footprint(model, turn);
-  return { model, a: cm(a), b: cm(b), w, d, h: PIECES[model].h, turn, y: 0, on: -1 };
+  return { model, a: cm(a), b: cm(b), w, d, h: kindOf(model).h, turn, y: 0, on: -1 };
 }
 
 /** The furniture an open house is staged with, as pieces a player can own. */
@@ -44,7 +44,7 @@ export function stagedPieces(plan) {
 /** What a home is handed over with: somewhere to sleep, a lamp, and the boxes you moved in with. */
 export function starterPieces(plan, withBed = true) {
   const staged = stagedPieces(plan), kit = [];
-  const bed = withBed && staged.find(piece => PIECES[piece.model].bed);
+  const bed = withBed && staged.find(piece => kindOf(piece.model).bed);
   if (bed) kit.push({ ...bed, on: -1 });
   if (plan.level) return kit;
   const lamp = staged.find(piece => piece.model === 'lampRoundFloor');
@@ -65,6 +65,8 @@ export function starterPieces(plan, withBed = true) {
 export function thingsFor(pieces) {
   return pieces.map((piece, index) => ({ kind: 'model', model: piece.model, a: piece.a, b: piece.b, w: piece.w, d: piece.d, h: piece.h,
     turn: piece.turn, y: piece.y, solid: sortOf(piece) === 'floor' && !(piece.y > 0), piece: index,
+    // Something bought elsewhere is drawn from the shop's own model of it, not from the furniture set.
+    ...(kindOf(piece.model).good ? { good: furnitureSku(piece.model) } : {}),
     ...(piece.on >= 0 ? { support: pieces[piece.on].model } : {}) }));
 }
 
@@ -72,7 +74,7 @@ export function thingsFor(pieces) {
 function surfaces(plan, pieces, skip) {
   const found = [];
   const offer = (thing, on) => {
-    const kind = PIECES[thing.model];
+    const kind = kindOf(thing.model);
     if (!kind?.top || thing.y > 0) return;
     const scale = thing.h / kind.h;
     kind.top.forEach((height, shelf) => found.push({ a: thing.a, b: thing.b, w: thing.w, d: thing.d, y: cm(height * scale), on, shelf,
@@ -101,24 +103,37 @@ export function carried(pieces, index) {
  * the piece it would rest on.
  */
 export function placeProblem(plan, pieces, piece, index = -1, rest = {}) {
-  const kind = PIECES[piece.model];
+  const kind = kindOf(piece.model);
   if (!kind || kind.sort === 'fixed') return 'This cannot be moved';
   const own = index >= 0 ? carried(pieces, index).add(index) : new Set();
   if (kind.sort === 'top') {
     const spots = surfaces(plan, pieces, own).filter(surface => within(piece, surface, surface.inset) && surface.clearance >= piece.h)
       .sort((p, q) => (rest.shelf === undefined ? 0 : Math.abs(p.shelf - rest.shelf) - Math.abs(q.shelf - rest.shelf)) || q.y - p.y);
-    if (!spots.length) return 'Set it on a table, a shelf or a counter';
+    if (!spots.length) {
+      // A framed print, a record or a guitar can stand on the floor against the wall or the sofa.
+      if (!kind.floor) return 'Set it on a table, a shelf or a counter';
+      const problem = floorProblem(plan, pieces, piece, own);
+      if (!problem) Object.assign(rest, { y: 0, on: -1, shelf: undefined });
+      return problem;
+    }
     for (const spot of spots) {
       const taken = pieces.some((other, at) => !own.has(at) && other.y > 0 && Math.abs(other.y - spot.y) < .02 && overlaps(piece, other));
       if (!taken) { Object.assign(rest, { y: spot.y, on: spot.on, shelf: spot.shelf }); return ''; }
     }
     return 'No room on this surface';
   }
+  const problem = floorProblem(plan, pieces, piece, own);
+  if (!problem) Object.assign(rest, { y: 0, on: -1 });
+  return problem;
+}
+
+// Why something cannot stand on the floor here, or nothing.
+function floorProblem(plan, pieces, piece, own) {
   if (Math.abs(piece.a) + piece.w / 2 > plan.width / 2 - .01 || piece.b - piece.d / 2 < .01 || piece.b + piece.d / 2 > plan.depth - .01) return 'Outside the walls';
   for (const thing of plan.things) {
     // Furniture is judged from the list of pieces, whether or not this plan was built from it.
     if (thing.piece !== undefined || thing.kind === 'model' && movable(thing.model) || !thing.solid || !overlaps(piece, thing)) continue;
-    return thing.kind === 'wall' ? 'In a wall' : thing.kind === 'landing' ? 'On the stairs' : 'In the way of the ' + (PIECES[thing.model] ? nameOf(thing.model) : 'fittings');
+    return thing.kind === 'wall' ? 'In a wall' : thing.kind === 'landing' ? 'On the stairs' : 'In the way of the ' + (kindOf(thing.model) ? nameOf(thing.model) : 'fittings');
   }
   // The way in, and a step either side of every doorway, stay open.
   if (overlaps(piece, { a: plan.entry.a, b: plan.entry.b, w: .9, d: .9 }) || overlaps(piece, { a: plan.entry.a, b: plan.depth - .5, w: 1, d: 1 })) return 'Keep the way in clear';
@@ -126,10 +141,8 @@ export function placeProblem(plan, pieces, piece, index = -1, rest = {}) {
     const gap = door.axis === 'b' ? { a: door.a, b: door.b, w: door.width - .3, d: .9 } : { a: door.a, b: door.b, w: .9, d: door.width - .3 };
     if (overlaps(piece, gap)) return 'Blocks a doorway';
   }
-  const other = pieces.find((other, at) => !own.has(at) && !(other.y > 0) && sortOf(other) === 'floor' && overlaps(piece, other));
-  if (other) return 'Overlaps the ' + nameOf(other.model);
-  Object.assign(rest, { y: 0, on: -1 });
-  return '';
+  const other = pieces.find((other, at) => !own.has(at) && !(other.y > 0) && overlaps(piece, other));
+  return other ? 'Overlaps the ' + nameOf(other.model) : '';
 }
 
 /** Put a piece somewhere else, turned or not, with everything on it. Returns the new list, or the reason it cannot go there. */

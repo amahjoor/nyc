@@ -68,19 +68,30 @@ export const PIECES = {
 // The kitchen run and the laundry offer their tops, though they stay where they are.
 for (const model of ['kitchenSink', 'kitchenCabinet', 'kitchenCabinetDrawer']) Object.assign(PIECES[model], { top: [.92], inset: .04 });
 
-/** Whether the player may pick this model up, sell it or put it in storage. */
-export const movable = model => Boolean(PIECES[model]) && PIECES[model].sort !== 'fixed';
+// Things bought in other shops, a mug, a book, a record, go in a home too. They are not in the
+// furniture set: home-goods.js knows them by the SKU they were sold under and says so here. In a
+// list of pieces such a thing is the model `good:` followed by its SKU.
+let goods = () => null;
+export const setGoods = lookup => { goods = lookup; };
+const GOOD = 'good:';
+
+/** What the catalogue knows of a model: its name, size, sort and the rest. Nothing for a model it does not know. */
+export const kindOf = model => PIECES[model] || (typeof model === 'string' && model.startsWith(GOOD) ? goods(model.slice(GOOD.length)) : null);
+
+/** Whether the player may pick this model up or put it in storage. */
+export const movable = model => { const kind = kindOf(model); return Boolean(kind) && kind.sort !== 'fixed'; };
 
 /** The room a turned piece takes up along the home's own two axes. Turns are quarter turns. */
 export function footprint(model, turn = 0) {
-  const { w, d } = PIECES[model];
+  const { w, d } = kindOf(model);
   return turn % 2 ? { w: d, d: w } : { w, d };
 }
 
-/** What a shop charges and what it is called. Furniture SKUs are the model name behind `home-`. */
-export const furnitureSku = model => 'home-' + model.toLowerCase();
+/** The SKU a piece is owned under. Furniture SKUs are the model name behind `home-`; anything else keeps the one it was sold with. */
+export const furnitureSku = model => model.startsWith(GOOD) ? model.slice(GOOD.length) : 'home-' + model.toLowerCase();
 const bySku = new Map(Object.keys(PIECES).filter(movable).map(model => [furnitureSku(model), model]));
-export const furnitureModel = sku => bySku.get(sku);
+/** The model a SKU stands in a home as, or nothing for something that does not go in one. */
+export const furnitureModel = sku => bySku.get(sku) || (goods(sku) ? GOOD + sku : undefined);
 export function furnitureItem(model) {
   const p = PIECES[model];
   return { sku: furnitureSku(model), name: p.name, price: p.price, model: 'furniture', piece: model, home: true };

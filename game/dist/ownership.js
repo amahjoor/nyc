@@ -1,6 +1,7 @@
 import { payFor, formatMoney } from './money.js';
 import { homePlan } from './home-plans.js';
-import { PIECES, furnitureSku } from './home-catalog.js';
+import { PIECES, furnitureSku, furnitureModel } from './home-catalog.js';
+import './home-goods.js';
 import { stagedPieces, starterPieces, countPieces, packPieces, readPieces } from './home-decor.js';
 
 const DAY = 86400000, EPOCH = Date.UTC(2026, 6, 1);
@@ -183,7 +184,7 @@ export class Ownership {
   stored() {
     const placed=this.placed(),waiting=new Map();
     for(const [sku,count] of Object.entries(this.sim.purchases || {})){
-      const left=sku.startsWith('home-')?count-(placed.get(sku) || 0):0;
+      const left=furnitureModel(sku)?count-(placed.get(sku) || 0):0;
       if(left>0)waiting.set(sku,left);
     }
     return waiting;

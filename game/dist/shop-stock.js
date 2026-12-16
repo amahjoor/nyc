@@ -6,7 +6,7 @@ import { FASHION_LOOKS } from './fashion.js';
 import { archiveStock, archivePiece, archiveItem } from './archive-stock.js';
 import {footwearLine,everydayPair} from './shoe-lines.js';
 import { booksForSale } from './bookseller.js';
-import { furnitureForSale } from './home-catalog.js';
+import { furnitureForSale, furnitureModel } from './home-catalog.js';
 const shirts = [
   { sku:'tee-chalk', name:'Cotton crew · Chalk', price:25, slot:'top', design:{top:'gallery-box-tee',topColour:'#dfd8ca'} },
   { sku:'shirt-indigo', name:'Button-down · Indigo', price:38, slot:'top', design:{top:'male_casualsuit03-top',topColour:'#425571'} },
@@ -131,5 +131,7 @@ export function purchaseStock(sim, shop, item, {unpaid=false,sale}={}) {
     sim.purchases[item.sku]=(sim.purchases[item.sku] || 0) + 1;
   }
   if (item.home && !unpaid) sim._say(item.name+' · $'+item.price+' · delivered to storage. Arrange it at home with G.',7);
+  // A mug, a book, a record: anything with a place on a shelf says so once it is bought.
+  else if (!unpaid && !item.design && furnitureModel(item.sku)) sim._say(item.name+' · $'+item.price+' · yours to place at home.',6);
   return {paid:unpaid?0:item.price};
 }

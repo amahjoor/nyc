@@ -12,6 +12,7 @@ import { roomPoint } from './room.js';
 import { bindCitySurface } from './city-materials.js';
 import { formatMoney } from './money.js';
 import { plateFor } from './license-plates.js';
+import { goodObject, disposeGood } from './home-goods.js';
 import { streetCarId } from './ownership.js';
 
 const cube = new THREE.BoxGeometry(1,1,1).toNonIndexed().attributes.position;
@@ -247,9 +248,12 @@ export function buildPremises(plan,floor,pack,cars,vehicleMeshes,layer=ROOM_LAYE
   const print=plan.style==='residence'?hangPrint(root,s,plan):null;
   const finish=plan.finish||['','#dfded5','#95775d','#a9917b','#69818a','#445966'];
   const palette={wood:finish[2],woodDark:finish[5],carpet:finish[4],carpetDarker:finish[5],carpetBlue:finish[4],carpetWhite:'#e4dfce',plant:'#518568'};
-  const stock=t=>s.model(t,pack,palette);
+  // What the player bought elsewhere is not in the furniture set. Each such thing is its shop's own model, added below.
+  const stock=t=>{if(!t.good)s.model(t,pack,palette);};
   const details=plan.style==='residence'?homeDetail(plan,lamps,stock):null;
   if(!details)for(const t of plan.things)if(t.kind==='model')stock(t);
+  const goods=plan.things.filter(t=>t.good).map(goodObject).filter(Boolean);
+  for(const good of goods)root.add(good);
   const placards=[];
   if(plan.style==='showroom')for(let i=0;i<cars.length;i++){
     const bay=plan.bays[i],car=cars[i],x=bay.a+1.22,z=bay.b+2.13;
@@ -289,6 +293,7 @@ export function buildPremises(plan,floor,pack,cars,vehicleMeshes,layer=ROOM_LAYE
     }
   },dispose(){
     setKeepsake?.();releaseLights();
+    for(const good of goods)disposeGood(good);
     root.removeFromParent();mesh.geometry.dispose();
     if(!prepared)material.dispose();
     plaque.geometry.dispose();plaque.material.map.dispose();plaque.material.dispose();
@@ -313,13 +318,17 @@ export function pieceGhost(pack,layer=ROOM_LAYER) {
       const key=[thing.model,thing.w,thing.d,thing.h,thing.turn].join(' ');
       if(key!==shown){
         shown=key;
-        const [points,faces]=pack.models[thing.model],angle=(thing.turn||0)*Math.PI/2,sn=Math.sin(angle),cs=Math.cos(angle),positions=[];
-        for(const indices of Object.values(faces))for(const i of indices){
-          const u=points[i*3]/1000-.5,v=points[i*3+2]/1000-.5;
-          positions.push((cs*u+sn*v)*thing.w,points[i*3+1]/1000*thing.h,(cs*v-sn*u)*thing.d);
-        }
-        body.geometry.dispose();body.geometry=new THREE.BufferGeometry();
-        body.geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+        body.geometry.dispose();
+        if(pack.models[thing.model]){
+          const [points,faces]=pack.models[thing.model],angle=(thing.turn||0)*Math.PI/2,sn=Math.sin(angle),cs=Math.cos(angle),positions=[];
+          for(const indices of Object.values(faces))for(const i of indices){
+            const u=points[i*3]/1000-.5,v=points[i*3+2]/1000-.5;
+            positions.push((cs*u+sn*v)*thing.w,points[i*3+1]/1000*thing.h,(cs*v-sn*u)*thing.d);
+          }
+          body.geometry=new THREE.BufferGeometry();
+          body.geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+        // Something from another shop is small: a block of its size shows where it would go.
+        }else body.geometry=new THREE.BoxGeometry(thing.w,thing.h,thing.d).translate(0,thing.h/2,0);
         edge.geometry.dispose();
         edge.geometry=new THREE.EdgesGeometry(new THREE.BoxGeometry(thing.w+.04,thing.h+.04,thing.d+.04));
       }

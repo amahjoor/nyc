@@ -6,7 +6,7 @@
 // there, turned, or put away. A piece that does not quite fit slides to the nearest place that
 // does, so it sits flush against a wall or beside the sofa without fine aiming. Each change is
 // saved as it is made and reported, so that the room can be drawn again.
-import { PIECES, furnitureSku, furnitureModel, footprint } from './home-catalog.js';
+import { kindOf, furnitureSku, furnitureModel, footprint } from './home-catalog.js';
 import { placeProblem, movePiece, takePiece, addPiece, pieceAt, carried, MAX_PIECES } from './home-decor.js';
 import { homePlan } from './home-plans.js';
 
@@ -39,7 +39,7 @@ export function createDesigner({ home, level = 0, keys, onChange = () => {}, say
     if (!held) { ghost = null; return; }
     const from = held.from >= 0 ? pieces[held.from] : null;
     const swap = from ? ((held.turn - from.turn) % 4 + 4) % 2 : 0;
-    const size = from ? { w: swap ? from.d : from.w, d: swap ? from.w : from.d, h: from.h } : { ...footprint(held.model, held.turn), h: PIECES[held.model].h };
+    const size = from ? { w: swap ? from.d : from.w, d: swap ? from.w : from.d, h: from.h } : { ...footprint(held.model, held.turn), h: kindOf(held.model).h };
     const base = { model: held.model, turn: held.turn, ...size, y: 0, on: -1 };
     let found = null, reason = '';
     for (const [da, db] of SLIDES) {
@@ -64,7 +64,7 @@ export function createDesigner({ home, level = 0, keys, onChange = () => {}, say
     /** What is waiting in storage that can stand in a home, floor pieces first. */
     storage() {
       return [...keys.stored()].map(([sku, count]) => ({ sku, model: furnitureModel(sku), count })).filter(row => row.model)
-        .map(row => ({ ...row, name: PIECES[row.model].name, sort: PIECES[row.model].sort }))
+        .map(row => ({ ...row, name: kindOf(row.model).name, sort: kindOf(row.model).sort }))
         .sort((p, q) => sorts[p.sort] - sorts[q.sort] || p.name.localeCompare(q.name));
     },
     /** The pointer is over this place on the floor. */
@@ -97,7 +97,7 @@ export function createDesigner({ home, level = 0, keys, onChange = () => {}, say
     },
     /** Try the next shelf up or down for a small thing in hand. */
     shelf(step = 1) {
-      if (!held || PIECES[held.model].sort !== 'top') return false;
+      if (!held || kindOf(held.model).sort !== 'top') return false;
       held.shelf = Math.max(0, (held.shelf ?? ghost?.shelf ?? 0) + step); aim();
       return true;
     },
@@ -115,7 +115,7 @@ export function createDesigner({ home, level = 0, keys, onChange = () => {}, say
       if (held && held.from < 0) { held = null; ghost = null; return true; }
       const index = held ? held.from : hover;
       if (index < 0) return false;
-      const riders = carried(pieces, index).size, { pieces: left } = takePiece(pieces, index), name = PIECES[pieces[index].model].name;
+      const riders = carried(pieces, index).size, { pieces: left } = takePiece(pieces, index), name = kindOf(pieces[index].model).name;
       return commit(left, name + (riders ? ' and ' + riders + ' on it' : '') + ' to storage');
     },
     /** Let go without changing anything. */
