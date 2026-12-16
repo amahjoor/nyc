@@ -8,7 +8,7 @@ import {pathToFileURL} from 'node:url';
 import {WebSocketServer, WebSocket} from 'ws';
 import {LEGACY_PROTOCOL,PROTOCOL,TICK_MS,RADIUS,MAX_NEARBY,MAX_ROSTER,ROSTER_TICKS,MODES,SIGNALS,SPRINT,SPRINT_REWARD,COLOURS} from '../dist/lobby-protocol.js';
 
-import { SCENE_INTERVAL, SCENE_RADIUS, validCar, validScene, validPane, validSeat } from '../dist/shared-scene.js';
+import { SCENE_INTERVAL, SCENE_RADIUS, validCar, validScene, validPane, validSeat, validCraft, validAboard } from '../dist/shared-scene.js';
 
 const {courts}=JSON.parse(readFileSync(new URL('../dist/courts.json',import.meta.url)));
 
@@ -23,6 +23,8 @@ const RATE = 60, BURST = 300, FLOOD = 1200;
 // A playing client reports ten times a second. Silence this long means the
 // tab is hidden or the connection is gone, and its owner may sign in again.
 const STALE_MS = 3000;
+// The city has a few dozen aircraft, boats and bikes to board. Remember where this many were left.
+const MAX_CRAFTS = 64;
 
 export function createLobby({limit=512, origins=null, accounts=null, accountOrigins=new Set(), clock=()=>performance.now(), staleMs=STALE_MS}={}) {
   if (!Number.isInteger(limit) || limit<1 || limit>4096) throw Error('Capacity must be 1–4096');
@@ -38,6 +40,42 @@ export function createLobby({limit=512, origins=null, accounts=null, accountOrig
   });
   const startedAt=clock();
   let nextId = 1, best = null, ticks = 0;
+  // Each craft that has left its boarding point: where it is, and who has the controls.
+  const crafts = new Map();
+  function letGo(p) {
+    const held=p.craft && crafts.get(p.craft[0]);
+    if(held?.pilot===p.id){
+      // Left to itself it neither flies on nor drifts.
+      const row=[...held.row];row[7]=row[8]=0;
+      held.row=row;held.pilot=0;
+    }
+    p.craft=null;
+  }
+  /** `craft` is where the pilot has it, or only its name from someone riding along. */
+  function fly(p,craft) {
+    const row=craft?.length===11 ? craft : null;
+    if(p.craft && p.craft[0]!==row?.[0])letGo(p);
+    p.aboard=null;
+    if(!row){
+      if(craft && crafts.has(craft[0]))p.aboard=craft;
+      p.craftRefused=null;return;
+    }
+    if(Math.hypot(row[1]-p.x,row[3]-p.z)>80)return;
+    const held=crafts.get(row[0]);
+    const pilot=held?.pilot && held.pilot!==p.id && players.has(held.pilot) ? held.pilot : 0;
+    // A game that has not yet heard where a craft went still shows it at its boarding point.
+    const elsewhere=held && held.pilot!==p.id && Math.hypot(row[1]-held.row[1],row[3]-held.row[3])>80;
+    if(pilot || elsewhere){
+      if(p.craftRefused!==row[0])send(p.ws,{type:'craftTaken',craft:row[0],pilot,row:held.row});
+      p.craftRefused=row[0];return;
+    }
+    if(!held && crafts.size>=MAX_CRAFTS)return;
+    crafts.set(row[0],{row,pilot:p.id});p.craft=row;p.craftRefused=null;
+  }
+  const aloft = p => {
+    const row=p.craft || crafts.get(p.aboard?.[0])?.row;
+    return Boolean(row) && !row[9];
+  };
   const accountAPI = accounts && accountRoutes(accounts,accountOrigins,(id,profile)=>{
     for (const p of players.values()) if (p.account===id) {
       p.profile=profile.design; p.revision=profile.revision;
@@ -75,7 +113,7 @@ export function createLobby({limit=512, origins=null, accounts=null, accountOrig
   });
   function depart(p) {
     if(players.get(p.id)!==p)return;
-    pickup.leave(p,false);slices.leave(p,false);players.delete(p.id);
+    pickup.leave(p,false);slices.leave(p,false);letGo(p);players.delete(p.id);
   }
   function raceUpdate(p) {
     if(p.gate===null)return;
@@ -106,7 +144,7 @@ export function createLobby({limit=512, origins=null, accounts=null, accountOrig
       signal:-1,signalAt:-Infinity,gate:null,alive:true,tokens:BURST,refilled:Date.now(),dropped:0,
       joinedAt:Date.now(),heardAt:Date.now(),seen:false};
     Object.assign(p,{modern:ws.protocol===PROTOCOL,host:0,scene:null,sceneAt:0,profile:null,revision:0,
-      profiles:new Map(),pose:null,ride:null,seat:null,status:0,bumpAt:0,awake:true,heat:0,lastState:0});
+      profiles:new Map(),pose:null,ride:null,seat:null,craft:null,aboard:null,craftRefused:null,status:0,bumpAt:0,awake:true,heat:0,lastState:0});
     if (account) { const saved=accounts.profile(account); p.profile=saved.design; p.revision=saved.revision; }
     players.set(id,p);
     send(ws,{type:'welcome',id,name,capacity:limit,pickup:p.modern,pizzaShift:p.modern?2:0});
@@ -152,19 +190,31 @@ export function createLobby({limit=512, origins=null, accounts=null, accountOrig
             p.profile && now-p.profileAt<500) return;
         p.profile=m[1];p.profileAt=now;p.revision++;
       }else if(p.modern && m[0]==='motion'){
-        // Status is 1 while wasted and 2 while busted. Earlier clients send neither it nor a seat.
-        const [,pose,ride,awake,heat,status=0,seat=null]=m;
+        // Status is 1 while wasted and 2 while busted. Earlier clients send neither it, a seat nor a craft.
+        const [,pose,ride,awake,heat,status=0,seat=null,craft=null]=m;
         if (pose!==null && !(Array.isArray(pose) && pose.length===8 &&
           pose.slice(0,7).every(n=>bounded(n,10)) && typeof pose[7]==='string' &&
           pose[7].length<=1024 && pose[7].length%4===0 && /^[A-Za-z0-9+/]+={0,2}$/.test(pose[7]))) return;
         if (ride!==null && (!validCar(ride) || Math.hypot(ride[2]-p.x,ride[4]-p.z)>15))return;
         if (seat!==null && !validSeat(seat))return;
+        if (craft!==null && !validCraft(craft) && !validAboard(craft))return;
         const occupied=ride && [...players.values()].some(other=>other!==p && other.space===p.space &&
           other.ride?.[0]===ride[0] && Math.hypot(other.x-p.x,other.z-p.z)<=SCENE_RADIUS);
         if(occupied && !p.rejected)send(ws,{type:'occupied',car:ride[0]});
         p.rejected=occupied;
         p.pose=pose;p.ride=occupied?null:ride;p.awake=awake===true;p.heat=bounded(heat,100)?heat:0;
         p.status=status===1 || status===2?status:0;p.seat=ride?null:seat;
+        fly(p,ride?null:craft);
+      }else if(p.modern && m[0]==='craft' && m[1]==='home' && m.length===3){
+        // A craft goes back to its boarding point for everyone, unless another player has the controls.
+        const held=crafts.get(m[2]);
+        if(held && (!held.pilot || held.pilot===p.id || !players.has(held.pilot))){
+          crafts.delete(m[2]);
+          for(const other of players.values()){
+            if(other.craft?.[0]===m[2])other.craft=null;
+            if(other.aboard?.[0]===m[2])other.aboard=null;
+          }
+        }
       }else if(p.modern && m[0]==='bump'){
         // One player walked into another. The one who was hit moves their own body.
         const [,target,x,z,fall]=m, other=players.get(target);
@@ -202,6 +252,12 @@ export function createLobby({limit=512, origins=null, accounts=null, accountOrig
     // Nearby rows carry the detail. The map also places friends who are across the city or indoors.
     const roster=++ticks%ROSTER_TICKS ? null : JSON.stringify({type:'roster',players:[...players.values()]
       .filter(p=>p.seen).slice(0,MAX_ROSTER).map(p=>[p.id,p.name,Math.round(p.x),Math.round(p.z),p.tint])});
+    let fleet=null;
+    if(roster){
+      // A craft let go of in the air with nobody left in it goes back to its boarding point.
+      for(const [id,held] of crafts)if(!held.pilot && !held.row[9] && ![...players.values()].some(p=>p.aboard?.[0]===id))crafts.delete(id);
+      fleet=JSON.stringify({type:'crafts',rows:[...crafts.values()].map(held=>[held.pilot,...held.row])});
+    }
     const heading='{"type":"snapshot","online":'+players.size+',"best":'+JSON.stringify(best)+',"near":[';
     for(const p of players.values()) {
       if(!p.seen) continue;
@@ -213,7 +269,8 @@ export function createLobby({limit=512, origins=null, accounts=null, accountOrig
     }
     // Elect once per neighbourhood. An active pursuit or an unpaused client can
     // take over; late joiners otherwise keep the existing publisher.
-    const candidates=[...players.values()].filter(p=>p.modern && p.seen && p.space!=='travel' && now-p.lastState<4000);
+    // Someone in the air has no street round them to share.
+    const candidates=[...players.values()].filter(p=>p.modern && p.seen && p.space!=='travel' && now-p.lastState<4000 && !aloft(p));
     candidates.sort((a,b)=>Number(b.awake)-Number(a.awake) || b.heat-a.heat ||
       Number(b.host===b.id)-Number(a.host===a.id) || a.id-b.id);
     const eligible=new Set(candidates);
@@ -255,13 +312,13 @@ export function createLobby({limit=512, origins=null, accounts=null, accountOrig
           send(p.ws,{type:'appearance',id:other.id,design:other.profile});
           p.profiles.set(other.id,other.revision);
         }
-        if(roster)p.ws.send(roster);
+        if(roster){p.ws.send(roster);p.ws.send(fleet);}
         const host=players.get(p.host);
         if(host?.scene && p!==host && p.space===host.space && p.lastScene!==host.sceneAt){
           send(p.ws,{type:'scene',host:host.id,space:p.space,frame:host.scene});p.lastScene=host.sceneAt;
         }
         send(p.ws,{type:'city',host:p.host,space:p.space,seconds:(clock()-startedAt)/1000,
-          motion:visible.filter(o=>o.modern).map(o=>[o.id,o.pose,o.ride,o.status,o.seat])});
+          motion:visible.filter(o=>o.modern).map(o=>[o.id,o.pose,o.ride,o.status,o.seat,o.craft || o.aboard])});
       }
       p.ws.send(heading+nearby.join(',')+'],"space":'+JSON.stringify(p.space)+'}');
     }

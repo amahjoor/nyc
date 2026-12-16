@@ -1479,7 +1479,9 @@ async function openOnlineLobby(autoJoin = false, signedIn = false) {
       onPickup:message=>pickup?.receive(message),pickupShirt:id=>pickup?.shirtFor(id),city:onlineCity,sampleMotion:()=>({pose:capturePose(playerBody,sim.player),
         ride:sim.player.mode==='drive' && sim.vehicle?packCar(sim.vehicle):null,awake:!paused&&!mapOpen&&!document.hidden,heat:sim.heat,
         // Wasted and busted are named, so friends are told even if they were looking away.
-        status:sim.ending?.kind==='wasted'?1:sim.ending?.kind==='busted'?2:0,seat:riderSeat()}),
+        status:sim.ending?.kind==='wasted'?1:sim.ending?.kind==='busted'?2:0,seat:riderSeat(),
+        // The aircraft, boat or bike this player has the controls of, or rides along in.
+        craft:onlineCity.transport?.report()||null}),
       sample:()=>{
         if(!started || !sim)return null;
         const p=sim.player,car=sim.vehicle;
@@ -1495,6 +1497,7 @@ async function openOnlineLobby(autoJoin = false, signedIn = false) {
         if(point)gameMap.setPin(point);
         else if(gameMap.pin?.x===previous.x && gameMap.pin.z===previous.z && gameMap.pin.name===previous.name)gameMap.clearPin();
       }});
+    if(onlineCity.transport)onlineCity.transport.onHome=craft=>onlineLobby.craftHome(craft);
   }
   if (!$('lobby-dialog').open) await onlineLobby.open(autoJoin,signedIn);
 }
@@ -4008,7 +4011,8 @@ function interactionPrompt() {
   if(sim.room)return sim.doorway?.door && Math.hypot(sim.room.a,sim.room.b)<1.6?interact('OPEN'):null;
   if(sim.transport.active || p.mode==='bike' || p.mode==='drive')return vehicle('EXIT');
   if(p.mode!=='walk')return null;
-  if(sim.transport.nearby())return vehicle('BOARD');
+  const craft=sim.transport.nearby();
+  if(craft)return vehicle(craft.pilot?'RIDE':'BOARD');
   const car=sim.getNearbyCar();
   if(sim.getNearbyBike(car))return vehicle('RIDE');
   if(car)return vehicle(car.onlineDriver?'RIDE':'ENTER');

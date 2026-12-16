@@ -32,16 +32,21 @@ export class TransportFleet {
     this.stops = stops;
     this.rides = stops.map(stop=>parked(stop,this.heightAt));
     this.active = null;
+    // Online, another player can have the controls of the craft this one is in.
+    this.riding = false;
   }
 
-  recall(id) {
+  /** Put a craft back at its boarding point. `announce` tells an online lobby, so that it goes back for everyone. */
+  recall(id, announce = true) {
     const index = this.rides.findIndex(ride => ride.home.id === id);
     if (index >= 0) this.rides[index] = parked(this.rides[index].home,this.heightAt);
+    if (announce) this.onRecall?.(id);
   }
 
   abandon() {
-    if (this.active) this.recall(this.active.home.id);
-    this.active = null;
+    // A craft this player only rode in stays with whoever has its controls.
+    if (this.active && !this.riding) this.recall(this.active.home.id);
+    this.active = null; this.riding = false;
   }
 
   altitude(ride) {
@@ -66,21 +71,80 @@ export class TransportFleet {
   board(ride) {
     if (!ride || ride !== this.nearby()) return false;
     const sim = this.sim;
+    if (ride.pilot) return this.rideAlong(ride);
     if (!ride.line && (this.blocked(ride, ride.x, ride.z, this.altitude(ride))
       || (isWatercraft(ride.spec) && !this.waterFits(ride, ride.x, ride.z, ride.angle)))) {
       sim._say('The boarding area is obstructed or still loading.'); return false;
     }
     ride.y = this.altitude(ride);
-    this.active = ride;
-    Object.assign(sim.player, { mode: 'transport', vehicleId: null, swing: 0, slide: 0 });
-    this.sync();
+    this.embark(ride, false);
     sim._say(ride.spec.controls, 9);
     return true;
   }
 
+  embark(ride, riding) {
+    const p = this.sim.player;
+    this.boardedAt = { x: p.x, y: p.y, z: p.z, transportId: p.transportId ?? null };
+    this.active = ride; this.riding = riding;
+    Object.assign(p, { mode: 'transport', vehicleId: null, swing: 0, slide: 0 });
+    this.sync();
+  }
+
+  /** Board a craft another player has the controls of. Their game moves it and this player goes with it. */
+  rideAlong(ride) {
+    const sim = this.sim;
+    if (!this.stopped(ride)) { sim._say('Wait for it to stop.'); return false; }
+    if (this.seatsFree && !this.seatsFree(ride)) { sim._say('There is no free seat.'); return false; }
+    if (!Number.isFinite(ride.y)) ride.y = this.altitude(ride);
+    this.embark(ride, true);
+    sim._say('Riding along · E get out', 7);
+    return true;
+  }
+
+  /** The pilot got out of the craft this player rides in. */
+  takeControls() {
+    if (!this.active || !this.riding) return;
+    this.riding = false;
+    delete this.active.pilot;
+    this.sim._say('You have the controls · '+this.active.spec.controls, 9);
+  }
+
+  /** The craft turned out to be someone else's. Back on foot where this player boarded. */
+  putOff(message) {
+    if (!this.active) return;
+    const sim = this.sim;
+    this.active = null; this.riding = false;
+    Object.assign(sim.player, { ...this.boardedAt, mode: 'walk', vehicleId: null, speed: 0, velocityX: 0, velocityZ: 0,
+      grounded: true, vy: 0, slide: 0, swing: 0 });
+    sim.updateGrounding();
+    sim._say(message);
+  }
+
+  /** At rest where someone can step on or off. */
+  stopped(ride) {
+    return (ride.line ? ride.t === 0 || ride.t === 1 : ride.grounded) && Math.abs(ride.speed) <= 1.2;
+  }
+
+  /** Where someone could step off this craft as it lies, nearest the usual way first. */
+  exits(r) {
+    if (r.line) return r.t === 0 || r.t === 1 ? [r.line.terminals[r.t].board] : [];
+    if (isWatercraft(r.spec)) {
+      const dock = this.nearestLanding(r);
+      return dock && gap(r,dock.berth) < 29 ? [dock.board] : [];
+    }
+    const points = gap(r,r.home.berth) < 2 ? [r.home.board] : [];
+    for (const side of [-1, 1]) {
+      const offset = side*(r.spec.radius+.8);
+      points.push({ x: r.x+Math.cos(r.angle)*offset, z: r.z-Math.sin(r.angle)*offset, y: r.y });
+    }
+    return points;
+  }
+
   sync() {
     const r = this.active;
-    Object.assign(this.sim.player, { x: r.x, y: r.y, z: r.z, angle: r.angle, speed: r.speed,
+    // Whoever rides behind on a motorcycle sits further back than its rider.
+    const back = this.riding && r.home.type === 'motorcycle' ? .62 : 0;
+    Object.assign(this.sim.player, { x: r.x-Math.sin(r.angle)*back, y: r.y, z: r.z-Math.cos(r.angle)*back, angle: r.angle, speed: r.speed,
       grounded: r.grounded, transportId: r.transportId, vy: r.vy,
       velocityX: Math.sin(r.angle)*r.speed, velocityZ: Math.cos(r.angle)*r.speed });
   }
@@ -123,26 +187,18 @@ export class TransportFleet {
     const r = this.active, sim = this.sim;
     if (!r) return false;
     if (r.line && r.t !== 0 && r.t !== 1) { sim._say('Get off when you reach the station.'); return false; }
-    if (!r.line && !r.grounded) { sim._say('Land before getting out.'); return false; }
-    if (Math.abs(r.speed) > 1.2) { sim._say('Slow to a stop to get out.'); return false; }
-    const points = [];
-    if (r.line) points.push(r.line.terminals[r.t].board);
-    else if (isWatercraft(r.spec)) {
-      const dock = this.nearestLanding(r);
-      if (!dock || gap(r,dock.berth) >= 29) { sim._say('Pull alongside a marked landing to get out.'); return false; }
-      points.push(dock.board);
-    } else {
-      if (gap(r,r.home.berth) < 2) points.push(r.home.board);
-      for (const side of [-1, 1]) {
-        const offset = side*(r.spec.radius+.8);
-        points.push({ x: r.x+Math.cos(r.angle)*offset, z: r.z-Math.sin(r.angle)*offset, y: r.y });
-      }
-    }
+    if (!r.line && !r.grounded) { sim._say(this.riding ? 'Wait until it has landed to get out.' : 'Land before getting out.'); return false; }
+    if (Math.abs(r.speed) > 1.2) { sim._say(this.riding ? 'Wait until it stops to get out.' : 'Slow to a stop to get out.'); return false; }
+    const points = this.exits(r);
+    if (!points.length) { sim._say('Pull alongside a marked landing to get out.'); return false; }
     for (const point of points) {
       if (!this.clearExit(point,r)) continue;
-      r.speed = r.vy = r.roll = r.pitch = 0;
-      r.entrance = point;
-      this.active = null;
+      // Another player's craft stays as they have it.
+      if (!this.riding) {
+        r.speed = r.vy = r.roll = r.pitch = 0;
+        r.entrance = point;
+      }
+      this.active = null; this.riding = false;
       Object.assign(sim.player, { ...point, mode: 'walk', vehicleId: null, speed: 0, velocityX: 0, velocityZ: 0,
         grounded: true, transportId: r.transportId, vy: 0, slide: 0, swing: 0 });
       sim.updateGrounding();
@@ -155,6 +211,7 @@ export class TransportFleet {
   step(input, dt) {
     const r = this.active;
     if (!r) return;
+    if (this.riding) { this.sync(); return; }
     if (r.line) this.followLine(r,input,dt);
     else if (isAircraft(r.spec)) this.fly(r,input,dt);
     else this.surface(r,input,dt);

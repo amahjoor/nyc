@@ -93,6 +93,71 @@ test('friends share one street scene, retain it on late join and elect a new pub
   assert.deepEqual((await second).frame.cars,[]);
 });
 
+test('one player flies a craft the whole lobby sees, a second rides along, and it rests or goes home for everyone',async t=>{
+  const lobby=createLobby({clock:()=>5000});t.after(()=>lobby.close());
+  lobby.server.listen(0,'127.0.0.1');await once(lobby.server,'listening');
+  const url='ws://127.0.0.1:'+lobby.server.address().port+'/lobby';
+  async function join(){
+    const ws=new WebSocket(url,PROTOCOL);
+    const {id}=await wait(ws,m=>m.type==='welcome');
+    const send=(...parts)=>ws.send(JSON.stringify(parts));
+    return {ws,id,send,at:(x,y,z)=>send('state',x,y,z,0,0,'street',0),craft:value=>send('motion',null,null,true,0,0,null,value)};
+  }
+  // The tour helicopter: where it is, its heading, speed and climb, and whether it is on the ground.
+  const row=(x,y,z,grounded=1,speed=0,vy=0)=>['pier6',x,y,z,.55,0,0,speed,vy,grounded,0];
+  const a=await join(), b=await join(), far=await join();
+  a.at(-622,3,2474);b.at(-620,3,2474);far.at(9000,3,9000);
+  a.craft(row(-622,3,2474));
+  // Whoever is near hears a pilot ten times a second. Everyone hears where each craft is once a second.
+  const near=await wait(b.ws,m=>m.type==='city' && m.motion.some(r=>r[0]===a.id && r[5]?.length===11));
+  assert.deepEqual(near.motion.find(r=>r[0]===a.id)[5],row(-622,3,2474));
+  assert.deepEqual((await wait(far.ws,m=>m.type==='crafts' && m.rows.length===1)).rows,[[a.id,...row(-622,3,2474)]]);
+
+  // A second pilot is refused and told who has it. They ride along instead.
+  const refused=wait(b.ws,m=>m.type==='craftTaken');
+  b.craft(row(-622,3,2474));
+  assert.deepEqual(await refused,{type:'craftTaken',craft:'pier6',pilot:a.id,row:row(-622,3,2474)});
+  b.craft(['pier6']);
+  await wait(a.ws,m=>m.type==='city' && m.motion.some(r=>r[0]===b.id && r[5]?.length===1));
+
+  // In the air neither of them has a street to share with anyone.
+  a.at(-600,80,2500);b.at(-600,80,2500);a.craft(row(-600,80,2500,0,30,2));
+  await Promise.all([a,b].map(p=>wait(p.ws,m=>m.type==='city' && m.host===0)));
+
+  // The pilot drops out in the air. It stays for the passenger, who takes the controls.
+  a.ws.close();
+  assert.deepEqual((await wait(b.ws,m=>m.type==='crafts' && m.rows[0]?.[0]===0)).rows,[[0,...row(-600,80,2500,0,0,0)]]);
+  b.craft(row(-600,80,2500,0,10,0));
+  await wait(far.ws,m=>m.type==='crafts' && m.rows[0]?.[0]===b.id);
+
+  // Landed and left, it rests where it is for everyone.
+  b.at(-500,3,2600);b.craft(row(-500,3,2600));b.craft(null);
+  assert.deepEqual((await wait(far.ws,m=>m.type==='crafts' && m.rows[0]?.[0]===0)).rows[0].slice(1,5),['pier6',-500,3,2600]);
+
+  // A game that still shows it on its pad cannot take it from there.
+  far.at(-622,3,2474);
+  const elsewhere=wait(far.ws,m=>m.type==='craftTaken');
+  far.craft(row(-622,3,2474));
+  assert.deepEqual(await elsewhere,{type:'craftTaken',craft:'pier6',pilot:0,row:row(-500,3,2600)});
+
+  // Sent home, it can be taken from the pad again.
+  far.send('craft','home','pier6');
+  await wait(far.ws,m=>m.type==='crafts' && m.rows.length===0);
+  far.craft(row(-622,3,2474));
+  await wait(b.ws,m=>m.type==='crafts' && m.rows[0]?.[0]===far.id);
+
+  // Left in the air with nobody aboard, it goes back by itself.
+  far.craft(row(-622,90,2474,0,20,0));
+  await wait(b.ws,m=>m.type==='crafts' && m.rows[0]?.[10]===0 && m.rows[0][3]===90);
+  far.ws.close();
+  await wait(b.ws,m=>m.type==='crafts' && m.rows.length===0);
+
+  // A craft cannot be reported far from the player, and a malformed report is ignored.
+  b.craft(row(4000,3,4000));b.craft(['pier6',1,2]);b.craft(['../pad']);
+  await wait(b.ws,m=>m.type==='crafts');
+  assert.deepEqual((await wait(b.ws,m=>m.type==='crafts')).rows,[]);
+});
+
 const password='sample.test.password';
 function mailbox() {
   const messages=[];

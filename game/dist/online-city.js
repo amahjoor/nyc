@@ -1,12 +1,15 @@
 import { SCENE_INTERVAL, MAX_CARS, MAX_ACTORS, MAX_BIKES, packActor, packCar, unpackActor, validCar, validActor } from './shared-scene.js';
 import { strikeVehicleGlass } from './vehicle-damage.js';
 import { figureOf } from './crowd.js';
+import { createOnlineTransport } from './online-transport.js';
 
 // A neighbourhood has one running game simulation. Followers use its live cars in
 // the normal collision/vehicle lists and its cast in the regular crowd renderer.
 export function createOnlineCity(sim, crowd, gfx, getExtras, setDay, environment, applyNpcShot) {
   let replica = null, actors = [], air = null, lastFrameAt=0;
   const tracked = new Set(), ids=new WeakMap(), bodies=new Map(), replicas=new Map();
+  // Aircraft, boats and bikes are shared across the whole lobby, not by neighbourhood.
+  const transport = sim.transport ? createOnlineTransport(sim.transport) : null;
   let serial=0;
   function actorRow(person,pedestrian) {
     const actor=person.shotOwner || person.contactActor || person;
@@ -37,7 +40,7 @@ export function createOnlineCity(sim, crowd, gfx, getExtras, setDay, environment
     for(const car of sim.cars) carIndex.set(String(car.id),car);
   }
   return {
-    get replica(){return replica;}, get actors(){return actors;}, get air(){return air;},
+    get replica(){return replica;}, get actors(){return actors;}, get air(){return air;}, transport,
     capture() {
       const visible = p=>Number.isFinite(p.x) && Number.isFinite(p.z) && !p.gone;
       const gap = p=>(p.x-sim.player.x)**2+(p.z-sim.player.z)**2;
@@ -140,6 +143,7 @@ export function createOnlineCity(sim, crowd, gfx, getExtras, setDay, environment
       // A driver reports ten times a second. Carry each report forward at the car's speed and
       // ease the drawn car onto it, so the car and whoever rides in it move on every frame.
       const ease=1-Math.exp(-dt*12);
+      transport?.advance(dt,sim.player);
       for(const car of tracked){
         const net=car.net;
         if(!net)continue;
@@ -204,7 +208,7 @@ export function createOnlineCity(sim, crowd, gfx, getExtras, setDay, environment
       replica=null;actors=[];replicas.clear();air=null;
     },
     disconnect() {
-      this.release();this.drivers([]);delete sim.onlineClock;carIndex.clear();
+      this.release();this.drivers([]);transport?.disconnect();delete sim.onlineClock;carIndex.clear();
     }
   };
 }

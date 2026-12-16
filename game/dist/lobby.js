@@ -93,6 +93,10 @@ function showCondition(peer,condition){
   peer.group.add(peer.tag);
 }
 const validRider = seat => Array.isArray(seat) && seat.length===3 && typeof seat[0]==='string' && Number.isFinite(seat[1]) && Number.isFinite(seat[2]);
+// The pilot of an aircraft, a boat or a bike sends where it is; whoever rides along sends its name alone.
+const validBerth = craft => Array.isArray(craft) && (craft.length===1 || craft.length===11) && typeof craft[0]==='string';
+// Craft whose rider sits in the open and is drawn. Everyone else is inside.
+const OPEN_CRAFT = ['scooter','motorcycle','kayak'];
 function removePeer(peer){
   peer.character.dispose();
   peer.group.removeFromParent();
@@ -137,7 +141,8 @@ export function createLobbyUI({scene,layers,sample,travel,route,showOnMap,announ
   const designs=new Map(), motion=new Map(), walkers=[], kitchenHands=new Map(), pies=pizzaModels();
   // Bodies the local player cannot walk through, and each player's last known wasted or busted state.
   const bodies=[], conditions=new Map();
-  const riding=key=>motion.get(key)?.seat || null;
+  const riding=key=>motion.get(key)?.seat || motion.get(key)?.craft || null;
+  if(city.transport)city.transport.countAboard=craft=>[...motion.values()].filter(state=>state.craft?.length===1 && state.craft[0]===craft).length;
   let doorSentAt=-Infinity;
   let id=0, host=0, seconds=0, serverTimeAt=0, publishedAt=-Infinity;
   let socket=null, joined=false, me='',capacity=0,online=0,lastSent=-Infinity,gate=null,best='',space=null;
@@ -230,8 +235,10 @@ export function createLobbyUI({scene,layers,sample,travel,route,showOnMap,announ
         if(m.host!==host){city.release(m.host===id);host=m.host;publishedAt=-Infinity;}
         seconds=m.seconds;serverTimeAt=performance.now();
         motion.clear();
-        for(const [peer,pose,ride,status,seat] of m.motion){
-          motion.set(peer,{pose,ride,seat:!ride && validRider(seat)?seat:null});
+        for(const [peer,pose,ride,status,seat,craft] of m.motion){
+          const aboard=!ride && validBerth(craft)?craft:null;
+          motion.set(peer,{pose,ride,seat:!ride && validRider(seat)?seat:null,craft:aboard});
+          if(aboard?.length===11)city.transport?.pilot(peer,aboard);
           const condition=status===1 || status===2?status:0;
           if((conditions.get(peer)||0)!==condition){
             conditions.set(peer,condition);
@@ -245,6 +252,11 @@ export function createLobbyUI({scene,layers,sample,travel,route,showOnMap,announ
         city.contact(m.event,m.source);
       }else if(joined && m.type==='occupied'){
         city.denyDrive(m.car);
+      }else if(joined && m.type==='crafts' && Array.isArray(m.rows)){
+        // A craft this player just stepped out of can still carry their name for a moment.
+        city.transport?.roster(m.rows.map(row=>Array.isArray(row) && row[0]===id?[0,...row.slice(1)]:row));
+      }else if(joined && m.type==='craftTaken' && typeof m.craft==='string'){
+        city.transport?.taken(m.craft,Number.isSafeInteger(m.pilot)?m.pilot:0,m.row);
       }else if(joined && m.type==='bump' && Number.isFinite(m.x) && Number.isFinite(m.z) && Math.hypot(m.x,m.z)<=12){
         city.bump(m.x,m.z,m.fall===true);
       }else if(joined && m.type==='scene' && m.space===space && m.host!==id){
@@ -358,6 +370,10 @@ export function createLobbyUI({scene,layers,sample,travel,route,showOnMap,announ
     bump(peer,vx,vz,fall){
       if(joined && socket?.readyState===WebSocket.OPEN)socket.send(JSON.stringify(['bump',peer,vx,vz,fall]));
     },
+    /** A craft went back to its boarding point in this game. It goes back for everyone, unless someone is flying it. */
+    craftHome(craft){
+      if(joined && socket?.readyState===WebSocket.OPEN)socket.send(JSON.stringify(['craft','home',craft]));
+    },
     get supportsSliceRush(){return joined && slices;},
     sendSlice(...command){
       if(!joined || !slices || socket?.readyState!==WebSocket.OPEN)return false;
@@ -403,7 +419,7 @@ export function createLobbyUI({scene,layers,sample,travel,route,showOnMap,announ
       lastSent=now;
       socket.send(JSON.stringify(['state',local.x,local.y,local.z,local.angle,MODES.indexOf(local.mode),space,assignedTint]));
       const state=sampleMotion();
-      socket.send(JSON.stringify(['motion',state.pose,state.ride,state.awake,state.heat,state.status||0,state.seat||null]));
+      socket.send(JSON.stringify(['motion',state.pose,state.ride,state.awake,state.heat,state.status||0,state.seat||null,state.craft||null]));
       if(host===id && now-publishedAt>=SCENE_INTERVAL){
         publishedAt=now;socket.send(JSON.stringify(['scene',city.capture()]));
       }
@@ -418,15 +434,23 @@ export function createLobbyUI({scene,layers,sample,travel,route,showOnMap,announ
       const pos=p.group.position, state=motion.get(peerId);
       // A driver or passenger is drawn in the car as this game shows it, never trailing behind it.
       const carId=state?.ride?.[0] ?? state?.seat?.[0], car=carId==null?null:city.car(carId);
+      // The same for an aircraft, a boat or a bike, with whoever is inside one left undrawn.
+      const craft=state?.craft?city.transport?.craft(state.craft[0]):null;
+      const inside=Boolean(craft) && !OPEN_CRAFT.includes(craft.home.type);
       let turn=0;
       if(car){
         pos.set(car.x,Number.isFinite(car.y)?car.y:p.y,car.z);
         p.figure.rotation.y=car.angle;turn=car.angle-p.angle;
+      }else if(craft){
+        // Whoever rides behind on a motorcycle sits further back than its rider.
+        const back=state.craft.length===1 && craft.home.type==='motorcycle'?.62:0;
+        pos.set(craft.x-Math.sin(craft.angle)*back,Number.isFinite(craft.y)?craft.y:p.y,craft.z-Math.cos(craft.angle)*back);
+        p.figure.rotation.y=craft.angle;turn=craft.angle-p.angle;
       }else{
         const before=pos.x,beforeZ=pos.z;
         pos.x+=(p.x-pos.x)*f;pos.y+=(p.y-pos.y)*f;pos.z+=(p.z-pos.z)*f;
         const delta=p.angle-p.figure.rotation.y;p.figure.rotation.y+=Math.atan2(Math.sin(delta),Math.cos(delta))*f;
-        if(p.mode===0 && !state?.seat){
+        if(p.mode===0 && !state?.seat && !state?.craft){
           const body=p.body;
           body.speed=dt>0?Math.hypot(pos.x-before,pos.z-beforeZ)/dt:0;
           body.x=pos.x;body.y=pos.y;body.z=pos.z;body.heading=p.figure.rotation.y;
@@ -434,9 +458,12 @@ export function createLobbyUI({scene,layers,sample,travel,route,showOnMap,announ
         }
       }
       p.group.visible=local.visible;
-      placeTag(p.tag,tagSize,Math.hypot(pos.x-eye.x,pos.y-eye.y,pos.z-eye.z),state?.seat);
+      const distance=Math.hypot(pos.x-eye.x,pos.y-eye.y,pos.z-eye.z);
+      placeTag(p.tag,tagSize,distance,state?.seat);
+      // The name stays readable above a craft with someone inside it, a passenger's a line above the pilot's.
+      if(inside)p.tag.position.y=(craft.spec.eye?.[0]||2)+2.6+(state.craft.length===1?tagSize*distance*1.08:0);
       p.figure.visible=!(p.mode>=1 && p.mode<=3 && state?.ride);
-      p.character.frame(state?.pose,p.figure.rotation.y,f,now,pickupShirt?.(peerId),turn);
+      p.character.frame(state?.pose,p.figure.rotation.y,f,now,pickupShirt?.(peerId),turn,inside);
       const key=kitchenHands.get(peerId);
       if(key!==p.pie?.userData.key){
         p.pie?.removeFromParent();p.pie=null;

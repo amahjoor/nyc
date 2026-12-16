@@ -3,9 +3,10 @@ import assert from 'node:assert/strict';
 
 // The lobby client in a page with a stub document, a scripted socket and a
 // clock the test advances. Returns the pieces a test drives and inspects.
-async function page(t, {joinTicket = async () => ({ url: 'wss://lobby.test/lobby', ticket: 'ticket' }) } = {}) {
+async function page(t, {joinTicket = async () => ({ url: 'wss://lobby.test/lobby', ticket: 'ticket' }), transport } = {}) {
   let clock = 1000;
   const elements = new Map(), sockets = [], said = [], pageEvents = new Map(), mapped = [], groups = [];
+  const motion = { pose: null, ride: null, awake: true, heat: 0 };
   const element = () => ({
     textContent: '', hidden: false, disabled: false, dataset: {}, value: '0', open: false, children: [], style: { setProperty() {} },
     add() {}, focus() {}, append() {}, remove() {}, replaceChildren() {}, addEventListener() {}, querySelectorAll: () => [],
@@ -33,14 +34,14 @@ async function page(t, {joinTicket = async () => ({ url: 'wss://lobby.test/lobby
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const { createLobbyUI } = await import('../dist/lobby.js');
   const account = { profile: { balance: 0 }, enter: async () => true, join: () => joinTicket(), updateBalance() {}, logout: async () => {} };
-  const city = { disconnect() {}, release() {}, time() {}, advance() {}, drivers() {}, capture: () => ({}), receive() {}, contact() {}, denyDrive() {} };
+  const city = { disconnect() {}, release() {}, time() {}, advance() {}, drivers() {}, capture: () => ({}), receive() {}, contact() {}, denyDrive() {}, car: () => null, transport };
   const ui = createLobbyUI({ scene: { add(group) { groups.push(group); } }, layers: [], account, city, announce: text => said.push(text), getShop: () => null,
     sample: () => ({ x: 1, y: 0, z: 2, angle: 0, mode: 'walk', space: 'street', visible: true }),
-    sampleMotion: () => ({ pose: null, ride: null, awake: true, heat: 0 }),
+    sampleMotion: () => motion,
     showOnMap: players => { mapped.length = 0; mapped.push(...players); }, travel() {}, route() {}, offline() {}, onPickup() {}, onSlice() {}, onJoined() {} });
   const settle = () => new Promise(resolve => setImmediate(resolve));
   return {
-    ui, sockets, said, mapped, groups, settle, status: () => elements.get('lobby-status').textContent, show: name => pageEvents.get(name)(),
+    ui, sockets, said, mapped, groups, motion, settle, status: () => elements.get('lobby-status').textContent, show: name => pageEvents.get(name)(),
     get socket() { return sockets.at(-1); },
     async pass(ms) { clock += ms; t.mock.timers.tick(ms); await settle(); },
     welcome(id = 7) { sockets.at(-1).receive({ type: 'welcome', id, name: 'Canal ' + id, capacity: 16, pickup: true, pizzaShift: 2 }); },
@@ -188,4 +189,37 @@ test('name tags stay compact at street level and fade out before the distant pla
   draw(6,720,2);
   assert.equal(tags[0].visible,true);
   assert.equal(tags[0].material.opacity,1);
+});
+
+test('a craft is reported with the player, and what the lobby says about craft reaches the game', async t => {
+  const heard = [];
+  const helicopter = { x: 50, y: 80, z: 60, angle: 1, home: { type: 'helicopter' }, spec: { eye: [1.9, 1.15] } };
+  const transport = { roster: rows => heard.push(['roster', rows]), pilot: (peer, row) => heard.push(['pilot', peer, row]),
+    taken: (...told) => heard.push(['taken', ...told]), craft: id => id === 'pier6' ? helicopter : null };
+  const game = await page(t, { transport });
+  await game.ui.open(true, true); game.welcome(7);
+  const row = ['pier6', 50, 80, 60, 1, 0, 0, 20, 0, 0, 0];
+  game.motion.craft = row; await game.play(200);
+  assert.deepEqual(game.socket.sent.findLast(m => m[0] === 'motion')[7], row);
+
+  // One nearby player flies the helicopter and another rides in it.
+  const near = { type: 'snapshot', online: 3, best: null, space: 'street', near: [[4, 'Bleecker 4', 10, 0, 10, 0, 0, 3, -1], [5, 'Mercer 5', 12, 0, 10, 0, 0, 4, -1]] };
+  game.socket.receive(near);
+  game.socket.receive({ type: 'city', host: 0, space: 'street', seconds: 1, motion: [[4, null, null, 0, null, row], [5, null, null, 0, null, ['pier6']], [6, null, null, 0, null, 'noise']] });
+  assert.deepEqual(heard, [['pilot', 4, row]]);
+  assert.equal(transport.countAboard('pier6'), 1);
+  game.socket.receive(near); game.frame();
+  // Both are carried where this game has the helicopter, and neither stands in anyone's way on the street.
+  const players = game.groups.filter(object => object.name.startsWith('Online player'));
+  assert.deepEqual(players.map(object => object.position.toArray()), [[50, 80, 60], [50, 80, 60]]);
+  assert.deepEqual(game.ui.bodies, []); assert.deepEqual(game.ui.walkers, []);
+
+  // The lobby's list of craft names this player as a pilot for a moment after they get out.
+  const jet = [4, 'JFK', 0, 0, 0, 0, 0, 0, 0, 0, 1, 0];
+  game.socket.receive({ type: 'crafts', rows: [[7, ...row], jet] });
+  assert.deepEqual(heard.at(-1), ['roster', [[0, ...row], jet]]);
+  game.socket.receive({ type: 'craftTaken', craft: 'pier6', pilot: 4, row });
+  assert.deepEqual(heard.at(-1), ['taken', 'pier6', 4, row]);
+  game.ui.craftHome('pier6');
+  assert.deepEqual(game.socket.sent.at(-1), ['craft', 'home', 'pier6']);
 });

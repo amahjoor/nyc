@@ -441,6 +441,8 @@ export function createTransportScene(scene, fleet) {
       let nearTram = false, nearRail = false;
       for(const ride of fleet.rides) {
         const id=ride.home.id, active=fleet.active===ride;
+        // Under way with this player or another one at the controls.
+        const running=active || Boolean(ride.pilot);
         const near=Math.hypot(ride.x-player.x,ride.z-player.z)<1100;
         let mesh=models.get(id);
         if(!near && !active) { if(mesh) mesh.visible=false; continue; }
@@ -466,17 +468,17 @@ export function createTransportScene(scene, fleet) {
           }
         }
         if(ride.spec.kind==='rotor'){
-          mesh.getObjectByName('mainRotor').rotation.y=active ? time*36 : .26;
-          mesh.getObjectByName('tailRotor').rotation.x=active ? time*47 : .5;
+          mesh.getObjectByName('mainRotor').rotation.y=running ? time*36 : .26;
+          mesh.getObjectByName('tailRotor').rotation.x=running ? time*47 : .5;
         }
         if(ride.spec.kind==='plane' && ride.home.type!=='jet'){
           for(const name of ['prop1','prop-1','propNose']){
-            const prop=mesh.getObjectByName(name); if(prop)prop.rotation.z=active ? time*(24+Math.abs(ride.speed)*.14) : .45;
+            const prop=mesh.getObjectByName(name); if(prop)prop.rotation.z=running ? time*(24+Math.abs(ride.speed)*.14) : .45;
           }
         }
         if(ride.home.type==='kayak') {
-          const paddle=mesh.getObjectByName('paddle'), stroke=active ? Math.min(1,Math.abs(ride.speed)) : 0;
-          paddle.position.y=active ? .72 : .33;
+          const paddle=mesh.getObjectByName('paddle'), stroke=running ? Math.min(1,Math.abs(ride.speed)) : 0;
+          paddle.position.y=running ? .72 : .33;
           paddle.rotation.set(0,.21+stroke*.48*Math.cos(time*3),.08+stroke*.43*Math.sin(time*3));
         }
       }

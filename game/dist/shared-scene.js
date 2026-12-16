@@ -53,6 +53,17 @@ function validHaircut(h){
 // A passenger names the car and the seat: metres across from its centre line
 // (the driver's side is positive) and along it (the rear row is negative).
 export const validSeat = s => Array.isArray(s) && s.length===3 && text(s[0],96) && s[0].length>0 && finite(s[1],3) && finite(s[2],3);
+// A craft is one of the city's aircraft, boats, bikes, buses and guided cars, named by its
+// boarding point. Whoever has the controls says where it is: x, y, z, heading, pitch, roll,
+// speed, climb, whether it rests on the ground or the water, and how far along a guided line.
+const craftName = id => typeof id==='string' && /^[a-z0-9-]{1,32}$/i.test(id);
+export const validCraft = r => Array.isArray(r) && r.length===11 && craftName(r[0]) && finite(r[1]) && finite(r[2],2500) && finite(r[3]) &&
+  r.slice(4,7).every(v=>finite(v,100)) && finite(r[7],400) && finite(r[8],100) && (r[9]===0 || r[9]===1) && finite(r[10],1);
+/** Whoever rides along names the craft alone. */
+export const validAboard = r => Array.isArray(r) && r.length===1 && craftName(r[0]);
+export const packCraft = ride => [ride.home.id,round(ride.x),round(ride.y),round(ride.z),
+  round(Math.atan2(Math.sin(ride.angle),Math.cos(ride.angle)),1000),round(ride.pitch,1000),
+  round(ride.roll,1000),round(ride.speed),round(ride.vy),Number(!!ride.grounded),round(ride.t ?? 0,10000)];
 export function validActor(r) {
   return Array.isArray(r) && (r.length===19 || r.length===20 && validHaircut(r[19])) && r.slice(0,11).every(v => finite(v,0xffffff)) &&
     Number.isInteger(r[4]) && r[4]>=0 && r[4]<100000 && text(r[11],40) &&
