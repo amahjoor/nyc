@@ -10,7 +10,7 @@ import {prepTool} from '../dist/prep-tools.js';
 import {setDown,setGlass,noteOrder} from '../dist/facility-visits.js';
 import {roomPoint} from '../dist/room.js';
 import {readFileSync} from 'node:fs';
-import {createMotion,fitPose} from '../dist/body-motion.js';
+import {createMotion,fitPose,gripOffsetFor,sitDown} from '../dist/body-motion.js';
 import {writeMovements} from '../dist/body-moves.js';
 import {createHuman} from '../dist/human.js';
 import {Matrix4,Vector3,Ray} from '../dist/vendor/three.module.min.js';
@@ -19,7 +19,7 @@ import {cupPlace,sugarPlace,marbleHeight} from '../dist/cafe-furniture.js';
 import {seatSupport,sheetSeats} from '../dist/seating.js';
 import {restOnLap} from '../dist/seated-rest.js';
 import {fitStreetPhone} from '../dist/street-phone.js';
-import {fitDiner,fitDelivery,fitCheck,fitPlayerBite,fitGuestPayment} from '../dist/dining-motion.js';
+import {fitDiner,fitDelivery,supportPlate,fitCheck,fitPlayerBite,fitGuestPayment} from '../dist/dining-motion.js';
 import {qrot,qinv} from '../dist/body.js';
 import {pinchOffset,chopstickGrip} from '../dist/hand-poses.js';
 import {handProbe} from './hand-probe.js';
@@ -812,6 +812,33 @@ test('a seated guest keeps the plate level, slides the palm free and lowers it p
           const tip=at(finger);
           if(tip.y>.668 && tip.y<.75)assert.ok(tip.z<.271);
         }
+      }
+    }
+  }
+});
+
+test('the dish follows the fitted palm through the entire sit and the first frame of delivery',()=>{
+  const seat={seatKind:'chair',seatHeight:.451};
+  const base=motion.sample('idle',0),next=motion.sample('seatChair',0);
+  for(const member of [13,69]){
+    const rig=human.build(designOf(member,human),{skinOnly:true}).rig;
+    let last;
+    for(let i=0;i<=60;i++){
+      seat.weight=i/60;
+      const support=seatSupport(seat,1,true);
+      const matrix=new Matrix4().makeTranslation(0,seat.weight*.451,0);
+      const pose=sitDown(motion,rig,seat,.85,0,base,next,undefined,'plate-bw-cookie',1,support);
+      const centre=supportPlate(rig,pose,matrix,.74,seat.weight);
+      const palm=limbFit(rig,pose).frame(rig.index.get('hand_l'));
+      const grip=new Vector3(...qrot(palm.q,gripOffsetFor(rig,'tray'))).add(palm.p);
+      assert.ok(grip.distanceTo(centre)<.001);
+      const plate=centre.applyMatrix4(matrix);
+      if(last)assert.ok(last.distanceTo(plate)<.028);
+      last=plate;
+      if(i===60){
+        const task={delivery:{x:.146,y:.74,z:.457,heading:Math.PI/2,seated:true,duration:1.85},time:1.85};
+        const seated=fitPose(motion,rig,motion.sample('seatChair',.85),undefined,support,'plate-bw-cookie');
+        assert.ok(fitDelivery(rig,seated,task,matrix,.085).point.distanceTo(plate)<.001);
       }
     }
   }

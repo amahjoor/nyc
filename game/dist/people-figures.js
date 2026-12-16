@@ -39,7 +39,8 @@ import { ATLAS, sheetRows, streetBones, writeSkinRow, posePages } from './human-
 import { fitPrepHands } from './prep-motion.js';
 import { fitBarberHands, fitHaircutCustomer } from './haircut-motion.js';
 import {fitWineService} from './wine-motion.js';
-import {fitDiner,fitDelivery,fitCheck,fitGuestPayment} from './dining-motion.js';
+import {fitPastry} from './pastry-motion.js';
+import {fitDiner,fitDelivery,supportPlate,fitCheck,fitGuestPayment} from './dining-motion.js';
 import {seatedRest} from './seated-rest.js';
 import { seatHeight, sheetSeats, seatSupport } from './seating.js';
 import { fitBasketballHands } from './basketball-motion.js';
@@ -684,7 +685,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
       const wine=job?.wine && job.actor===actor && !reaction && !actor.escape && distance<NEAR;
       const delivery=job?.delivery && job.actor===actor && carry && !reaction && !actor.escape && distance<NEAR;
       const eating=job?.meal && job.actor===actor && sheetSeats[clip] && actor.sitting && entry.rig?.lips &&
-        carry==='fork' && !actor.escape && !reaction && distance<NEAR;
+        (carry==='fork' || job.meal.pastry && carry) && !actor.escape && !reaction && distance<NEAR;
       const exchanging=job?.parcel && !job.turning && !actor.escape && !reaction && distance<NEAR;
       const examine=job?.exhibit && job.actor===actor && !job.turning && !actor.escape && !reaction && distance<NEAR;
       const parcel=carry?.startsWith('parcel-') && entry.rig && !reaction && distance<NEAR;
@@ -725,7 +726,8 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
         seatSupport(actor.seat,(height||entry.height)/entry.height,distance<10 && (mark || actor.patioStop || actor.visit?.table)):null;
       // At zero weight the last pivot may still use a chair clip. Keep
       // the standing origin until the hips start to take weight.
-      const seating=support && actor.seat.weight<1 && (!carry || vessel);
+      const seatedPlate=carry && actor?.visit?.pastry===carry;
+      const seating=support && (seatedPlate || actor.seat.weight<1 && (!carry || vessel));
       const plant=support && distance<10 && !carry && (support.tableScale || Math.abs(support.footHeight-sheetSeats[clip].footHeight)>.006);
       const words=to.speech && actor && speechPose?.(actor);
       const company=clip==='walk' && distance<10?walkingCompany(actor):null;
@@ -753,12 +755,12 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
       if(rest)support.rest=rest;
       let deviceGaze=null,replySmile=0,hatOffset=null,sip=0,drink=null,gripPose=null,bite=null,lightXZ=0,lightY=0;
       if((ride || reaction?.fall || reaction?.brace || working || trial || fitting || playing || repair || arranging || keying || pressing || browsing || shelf || examine || exchanging || cutting || customer || seatedTask || eating || paying || delivery || notes || receipt || wine || manicure || soccerGrip || hands) && entry.rig && fallCount<capacity){
-        const base=motion.sample(reaction?.fall?reaction.clip:reaction?.brace || working && prep.stage!=='carry' || trial || browsing || shelf || examine || exchanging || cutting || delivery || (wine || receipt) && !job.point?'idle':clip,reaction?.fall?reaction.time:time,fallSample);
+        const base=motion.sample(reaction?.fall?reaction.clip:reaction?.brace || working && prep.stage!=='carry' || trial || browsing || shelf || examine || exchanging || cutting || delivery && !job.delivery.seated || (wine || receipt) && !job.point?'idle':clip,reaction?.fall?reaction.time:time,fallSample);
         if(working && prep.stage==='carry' && from && fade>0){
           motion.blend(base,motion.sample(from==='walk'?'walk':'idle',fromTime,transition),fade,base);
         }
         if((soccerGrip || hands) && from && fade>0)motion.blend(base,motion.sample(from,fromTime,transition),fade,base);
-        const pose=fitPose(motion,entry.rig,base,fitted,customer||seatedTask||eating||paying||manicure||fitting?support||sheetSeats[clip]:null,
+        const pose=fitPose(motion,entry.rig,base,fitted,customer||seatedTask||eating||paying||manicure||fitting||delivery && job.delivery.seated?support||sheetSeats[clip]:null,
           delivery || fitting || trial && job.demo.model==='shoebox'?carry:null);
         if(ride){
           const scale=(height||entry.height)/entry.height;
@@ -879,6 +881,11 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
           counterShade(room,served.point,.144);
           carry=null;
         }
+        else if(eating && job.meal.pastry){
+          bite=fitPastry(entry.rig,pose,job,matrix);
+          if(bite.key)props.add(bite.key,bite.point,heading,bite.rotation);
+          carry=null;
+        }
         else if(eating){
           bite=fitDiner(entry.rig,pose,job,matrix,props);
           carry=null;
@@ -922,6 +929,14 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
           if(seat.weight<.21){
             const stance=stridePose(entry,'idle',fromTime||0,transition,previous,carry);
             blendStride(pose,stance,1-seat.weight/.21);
+          }
+          if(seatedPlate){
+            // A baked chair row has no cargo. Follow the fitted palm
+            // through the pivot, up to the first frame of delivery.
+            const {view,table}=actor.visit;
+            const point=supportPlate(entry.rig,pose,matrix,view.floor+table.h+.001,seat.weight);
+            props.add(carry,point.applyMatrix4(matrix),heading);
+            carry=null;
           }
         }else if(!seated && (!from || !fade || gaits.has(from))){
           pose=transitionPose(entry,clip,time,from,fromTime,fade,parcel || serving || drinking?null:carry,!!check,limp);

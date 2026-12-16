@@ -207,8 +207,9 @@ export function supportPlate(rig,pose,matrix,top,weight){
     const elbow=chain.frame(rig.index.get('lowerarm_l')).p;
     const pole=elbow.sub(chain.frame(rig.index.get('upperarm_l')).p);
     centre.y+=up*ease(weight/.37);
-    reachHand(rig,pose,chain,'l','platter',q,centre,{offset,pole});
+    return reachHand(rig,pose,chain,'l','platter',q,centre,{offset,pole}).actual;
   }
+  return centre;
 }
 
 // Solve the wrist along an arc clear of the table edge. A direct
