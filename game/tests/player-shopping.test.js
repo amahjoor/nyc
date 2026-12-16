@@ -4,6 +4,7 @@ import { planRoom,buildRoom } from '../dist/interiors.js';
 import { populateShop } from '../dist/shop-life.js';
 import { startCounterOrder,stepCounterOrder,stepServiceJobs } from '../dist/facility-visits.js';
 import { menuFor } from '../dist/menu.js';
+import {openFoodCounter} from '../dist/food-counter.js';
 import { Shopping,diningTable,pantryItem } from '../dist/shopping.js';
 import { roomPoint,ShopDoor } from '../dist/room.js';
 import { groceries } from '../dist/grocery-stock.js';
@@ -227,6 +228,43 @@ test('a seated meal changes on the actual table when eaten and stays empty when 
     tick(40,()=>view.cleanups.some(j=>j.cleared));
     assert.ok(view.actors.some(a=>a.carry==='plate-pasta@0'));assert.equal(plate(),undefined);
   }finally{view.group.userData.dispose();}
+});
+
+test('the player can ask for a lid and keep the same takeaway cup across a sip and reload',()=>{
+  for(const [name,id] of [['Iced coffee','iced-coffee'],['Coffee','coffee']]){
+    const {bag,sim,room,view,checkout,placeOrder,tick,sales}=store('coffee');
+    try{
+      checkout();
+      const item=menuFor(room.place).find(i=>i.name===name);
+      placeOrder(item);
+      const order=bag.order,cup='drink-togo-'+id;
+      tick(90,()=>order.ready);
+      const choose=label=>{
+        let row;
+        const interaction={openList(title,choices){row=choices.find(r=>r.name===label);}};
+        assert.ok(openFoodCounter({sim,interaction,save(){}}));
+        assert.ok(row,label);row.run();
+      };
+      choose('Make it to go');
+      assert.ok(!order.ready && !order.packed);
+      tick(4,()=>order.ready);
+      assert.equal(order.employee.carry,cup);
+      assert.ok(order.packed);
+      choose('Pay and collect');
+      const packed=bag.held;
+      assert.equal(packed,'togo-'+order.food.id);
+      assert.equal(sim.player.carry,cup);
+      assert.deepEqual(sales,[item.price]);
+      assert.ok(bag.consume(packed,view,false));tick(2);
+      const saved=sim.shopping=new Shopping(sim);
+      saved.restore(JSON.parse(JSON.stringify(bag.record())));
+      assert.equal(sim.player.carry,cup+'@1.5');
+      assert.equal(saved.held,'partial-3-'+packed);
+      assert.ok(saved.consume(saved.held,view));tick(5);
+      assert.equal(saved.tossEmpty(),cup+'@0');
+      assert.equal(sim.cash,100-item.price);
+    }finally{view.group.userData.dispose();}
+  }
 });
 
 test('an opened drink stays partial across saves and finishing makes an empty container',()=>{

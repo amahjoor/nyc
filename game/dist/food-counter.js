@@ -175,12 +175,15 @@ export function openFoodCounter(ctx){
     const ready=o.ready && (o.table?diningTable(sim,view)===o.table:Math.hypot(sim.player.x-o.employee.x,sim.player.z-o.employee.z)<2.65);
     const rows=[];
     if(ready){
-      if(o.table && o.food)rows.push({name:'Pay and '+(beverage(o.food)?'take a sip':'take a bite'),note:money(o.price),run:()=>{
+      const drink=o.food && beverage(o.food);
+      if(o.table && o.food)rows.push({name:'Pay and '+(drink?'take a sip':'take a bite'),note:money(o.price),run:()=>{
         if(bag.accept(o)){bag.consume(o.food.id,view,false);save(place.name);}
       }});
-      rows.push({name:o.table?'Pay and take away':o.pack && !o.packed?'Pay and eat here':'Pay and collect',note:money(o.price),run:()=>{if(bag.accept(o,Boolean(o.table)))save(place.name);}});
+      const here=drink?'Pay and drink here':'Pay and eat here';
+      const collect=o.table?'Pay and take away':o.pack && !o.packed?here:'Pay and collect';
+      rows.push({name:collect,note:money(o.price),run:()=>{if(bag.accept(o,Boolean(o.table)))save(place.name);}});
       if(!o.basket)rows.push({name:'Collect and pay later',note:money(o.price)+' due',run:()=>{if(bag.accept(o,Boolean(o.table),true))save(place.name);}});
-      if(o.pack && !o.table && !o.packed)rows.push({name:'Pack my order to go',run:o.pack});
+      if(o.pack && !o.table && !o.packed)rows.push({name:drink?'Make it to go':'Pack my order to go',run:o.pack});
     }
     rows.push({name:'Keep waiting',run:()=>{}},{name:'Cancel order',run:()=>bag.cancelOrder()});
     interaction.openList(o.label,rows,r=>r.run(),{cash:sim.cash,message:o.phase,available});return true;

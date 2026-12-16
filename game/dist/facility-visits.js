@@ -1504,11 +1504,11 @@ export function startCounterOrder(sim,view,{item,basket=false,sale}){
     o.table=seat;view.claims.set(seat,o);o.ready=false;o.task=null;
     o.script=(function*(){yield* tableDelivery(o.employee);o.ready=true;o.phase=o.table?'Your order is on the table':'Your order is up at the counter';sim._say(o.phase+'.',5);})();
   };
-  if(!basket && !slot && !drink)o.pack=()=>{
+  if(!basket && !slot && (!drink || takeawayServing(food)!==carry))o.pack=()=>{
     if(!o.ready || o.table || o.packed || !o.employee)return;
     o.ready=false;o.task=null;
     o.script=(function*(){
-      yield pause(o.employee,'Packing your order to go',1.4,room.register,'pickUp');
+      yield pause(o.employee,drink?'Putting on the lid':'Packing your order to go',1.4,room.register,'pickUp');
       o.employee.carry=takeawayServing(food);o.packed=true;o.ready=true;o.phase='Your takeaway is ready';
       sim._say('Your takeaway is ready.',5);
     })();
