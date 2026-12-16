@@ -1,3 +1,4 @@
+import {roastShelves} from './roast-shelves.js';
 import {hotelLights} from './hotel-lobby.js';
 import * as THREE from './vendor/three.module.min.js';
 
@@ -78,6 +79,11 @@ export function roomBlockers(room){
         fill(a-face[0]*(w*.5-.075),b-face[1]*(d*.5-.075),face[0]?.15:w,face[0]?d:.15,top,top+.545);
       }
     }
+  }
+  for(const shelf of roastShelves(room)){
+    const top=shelf.y+shelf.h;
+    fill(shelf.a,shelf.b,shelf.w,shelf.d,shelf.y,top);
+    for(const t of shelf.items)fill(t.a,t.b,t.w,t.d,top,top+t.h);
   }
   const map=new THREE.Data3DTexture(data,w,d,layers);
   map.format=THREE.RedFormat;

@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {roastShelves} from '../dist/roast-shelves.js';
 import {blindDrop,roomBlockers,shadeMap,useRoomShade} from '../dist/shop-daylight.js';
 import {buildRoom,planRoom} from '../dist/interiors.js';
 import {wallPhotos} from '../dist/shop-prints.js';
@@ -60,4 +61,21 @@ test('the diners share their seats and pass with the simulation and keep corner 
     assert.equal(shadeMap(a),null);
   }
   assert.equal(houses.size,6);
+});
+
+test('window shadows on a coffee display stop at the edges of stock and shelves',()=>{
+  const room={width:6,depth:9,finish:{cafe:'roast',seed:1},returns:[{side:-1,length:2.1}],
+    things:[{a:-1.77,b:3.8,w:.64,d:6,h:1,y:0,counter:'coffee',solid:true}]};
+  const map=roomBlockers(room),{data,width,height}=map.image;
+  const at=(a,b,y)=>data[Math.floor((a+3)*width/6)+width*(Math.floor(b*height/9)+Math.floor(y*10)*height)];
+  const [bottom,top]=roastShelves(room);
+  assert.ok(at(bottom.a,bottom.b,bottom.y+.02)>0);
+  for(const row of [bottom,top]){
+    for(const item of row.items)assert.ok(at(item.a,item.b,row.y+row.h+item.h/2)>0,item.kind);
+  }
+  assert.equal(at(bottom.a,bottom.b,1.36),0);
+  assert.equal(at(bottom.a,1.68,1.76),0);
+  assert.equal(at(bottom.a,bottom.b+.181,1.92),0);
+  assert.equal(at(bottom.a+.33,bottom.b,1.85),0);
+  map.dispose();
 });
