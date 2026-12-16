@@ -226,3 +226,15 @@ test('a recessed entrance leaves walking clearance past the bottom step beside t
   assert.equal(floor,15.569);assert.equal(stairs.turn,1);assert.equal(stairs.count,7);
   for(const t of [-.40,0,.40])assert.ok(clear(...stairs.point(stairs.toe+.5,t)));
 });
+
+test('the doorway keeps a sidestep inside until the walk to a seat is cancelled',()=>{
+  for(const mirror of [-1,1])for(const interrupted of [false,true]){
+    const plan={...front(mirror,-.42),depth:8,things:[]};
+    const view={plan,floor:1};
+    const [x,z]=roomPoint(plan,0,.036);
+    const person={x,z,y:1,look:{height:1.72},visit:{task:{phase:'walking to seat'},interrupted}};
+    const [dx,dz]=roomPoint(plan,0,-.32);
+    roomWalkStep(view,person,dx,dz,.14,[]);
+    assert.equal(roomLocal(plan,person.x,person.z).b<0,interrupted);
+  }
+});

@@ -159,7 +159,7 @@ export function roomWalkStep(view, actor, x, z, budget, others = peopleInRoom(vi
     const p = roomLocal(room,wx,wz);
     // A sidestep around someone waiting beside the door should not
     // strand a customer outside the front wall on the way to a seat.
-    if(p.b<=0 && at.b>0 && actor.visit?.task?.phase==='walking to seat')return false;
+    if(p.b<=0 && at.b>0 && actor.visit?.task?.phase==='walking to seat' && !leavingRoom(actor))return false;
     if (!insideWalls(room,at,p)) return false;
     // A customer is already on the store's route while still outside.
     // Keep patio planters and chairs solid on both legs of the visit.
