@@ -1,5 +1,6 @@
 import test from 'node:test';
-import { Box3,Quaternion,Scene,Triangle,Vector3 } from '../dist/vendor/three.module.min.js';
+import {coffeeVessel} from '../dist/drink-motion.js';
+import { Box3,Matrix4,Quaternion,Scene,Triangle,Vector3 } from '../dist/vendor/three.module.min.js';
 import { carriedItems,createContainerTosses } from '../dist/carried-items.js';
 import { dishes } from '../dist/food-dishes.js';
 import { kitchen } from '../dist/food-kit.js';
@@ -260,9 +261,7 @@ test('the milk pattern follows the surface and clears the inside of the cup',()=
   }
 });
 
-test('hot drinks share steam above the actual rim, leaving no wisp on a saucer or empty cup',async()=>{
-  const {Matrix4}=await import('../dist/vendor/three.module.min.js');
-  const {coffeeVessel}=await import('../dist/drink-motion.js');
+test('hot drinks share steam above the actual rim, leaving no wisp on a saucer or empty cup',()=>{
   for(const centred of [true,false]){
     const batch=carriedItems(5,false,centred),where=new Vector3(-231,8.216,1080);
     try{
@@ -284,6 +283,28 @@ test('hot drinks share steam above the actual rim, leaving no wisp on a saucer o
       assert.equal(pick().count,0);
     }finally{batch.dispose();}
   }
+});
+
+test('a shared drink pivots at the palm without shifting the local surface',()=>{
+  const batch=carriedItems(6,true,true);
+  const palm=new Vector3(73.2,1.355,-237.83);
+  const axis=new Vector3(1,0,-.4).normalize(),rot=new Quaternion().setFromAxisAngle(axis,.88);
+  const scale=new Vector3(.96,.95,1.04);
+  try{
+    for(const key of ['drink-iced-coffee','drink-thai-tea@1','drink-cappuccino','drink-latte','mug']){
+      const cup=coffeeVessel(key),matrix=new Matrix4();
+      batch.add(key,palm,0,rot,null,scale);
+      const mesh=batch.group.getObjectByName(key);
+      const shared=servingGeometry(cup.saucer?key.replace('drink-','drink-hand-'):key);
+      assert.ok(mesh.geometry===shared,key);
+      mesh.getMatrixAt(0,matrix);
+      const at=new Vector3(0,cup.height*cup.grip,0).applyMatrix4(matrix);
+      assert.ok(at.distanceTo(palm)<.00002,key);
+      const top=new Vector3(0,cup.height,0).applyMatrix4(matrix);
+      const rim=new Vector3(0,cup.height*(1-cup.grip),0).multiply(scale).applyQuaternion(rot).add(palm);
+      assert.ok(top.distanceTo(rim)<.00002,key);
+    }
+  }finally{batch.dispose();}
 });
 
 test('lifting a cup leaves the saucer and keeps the same contents in the same place',()=>{

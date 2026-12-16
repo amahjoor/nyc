@@ -110,7 +110,7 @@ const heldServing=key=>{
   return v?.saucer || v?.sideDish || v?.bottle?key.replace(/^drink-/,'drink-hand-'):key;
 };
 export function carriedItems(capacity,foodOnly=false,centreDrinks=false,ready=null) {
-  const held=new Set();
+  const rests=new Set();
   const group = new THREE.Group(), batches = {}, active = [];
   const models=pieces(foodOnly);
   if(ready){
@@ -174,15 +174,15 @@ export function carriedItems(capacity,foodOnly=false,centreDrinks=false,ready=nu
     const heldKey=heldServing(key);
     let geometry=item?packageGeometry(base,false,portionLevel(key)):servingGeometry(heldKey);
     const cup=centreDrinks && coffeeVessel(base);
-    if(cup){
-      // A pose sheet tracks the middle of the palm. Leave the shared
-      // table/inspection mesh on its base and recenter only the held copy.
-      geometry=geometry.clone();held.add(geometry);
-      geometry.translate(0,-cup.height*cup.grip,0);
-      if(key.startsWith('rest-drink-'))geometry.setDrawRange(0,geometry.userData.resting||0);
+    if(cup && key.startsWith('rest-drink-')){
+      geometry=geometry.clone();rests.add(geometry);
+      geometry.setDrawRange(0,geometry.userData.resting||0);
     }
     const material=item?.marketTile!=null?(pantry??=packageMaterial(false,item.id)):item?(item.shape==='bottle'?bottle:printed):crockery;
     const mesh=new THREE.InstancedMesh(geometry,material,capacity);
+    // Offset the mesh in the hand, leaving its local surface coordinates
+    // (foam, ice, droplets) identical to the shared serving on the table.
+    if(cup)mesh.userData.cupOffset=new THREE.Matrix4().makeTranslation(0,-cup.height*cup.grip,0);
     if(!item && !key.startsWith('rest-'))mesh.userData.warmth=warmth(serviceKey(key),centreDrinks);
     mesh.count=0;mesh.visible=false;mesh.name=key;mesh.frustumCulled=false;mesh.layers.mask=group.layers.mask;
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);batches[key]=[mesh];group.add(mesh);return true;
@@ -223,18 +223,19 @@ export function carriedItems(capacity,foodOnly=false,centreDrinks=false,ready=nu
           uploadInstances(mesh.userData.page,mesh.count+1);
         }
         const item=groceries[portionBase(kind)];
-        const held=item && groceryGrip(item)?handMatrix.copy(matrix).multiply(offset):matrix;
+        const grip=mesh.userData.cupOffset || (item && groceryGrip(item) && offset);
+        const held=grip?handMatrix.copy(matrix).multiply(grip):matrix;
         if(color!==null){
           mesh.setColorAt(mesh.count,tint.setHex(color));
           uploadInstances(mesh.instanceColor,mesh.count+1);
         }
         const hot=mesh.userData.warmth;
-        if(hot)(steam??=createSteam(group,capacity)).add(hot,held);
+        if(hot)(steam??=createSteam(group,capacity)).add(hot,matrix);
         mesh.setMatrixAt(mesh.count++,held);
         uploadInstances(mesh.instanceMatrix,mesh.count);
       }
     },
-    dispose() { steam?.dispose();press?.dispose();for(const geometry of held)geometry.dispose();held.clear();for (const mesh of Object.values(batches).flat()) {mesh.dispose(); if(mesh.material!==pantry && mesh.material!==printed && mesh.material!==bottle && mesh.material!==crockery){mesh.geometry.dispose();if(mesh.name.startsWith('sample-'))mesh.material.map?.dispose();mesh.material.dispose();}} pantry?.dispose();printed.dispose();bottle.dispose();crockery.dispose();group.removeFromParent(); },
+    dispose() { steam?.dispose();press?.dispose();for(const geometry of rests)geometry.dispose();rests.clear();for (const mesh of Object.values(batches).flat()) {mesh.dispose(); if(mesh.material!==pantry && mesh.material!==printed && mesh.material!==bottle && mesh.material!==crockery){mesh.geometry.dispose();if(mesh.name.startsWith('sample-'))mesh.material.map?.dispose();mesh.material.dispose();}} pantry?.dispose();printed.dispose();bottle.dispose();crockery.dispose();group.removeFromParent(); },
   };
 }
 
