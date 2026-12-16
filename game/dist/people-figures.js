@@ -311,9 +311,9 @@ const DISTANT=60, UNSEEN_BEYOND=20, SHADOW_REACH=10;
 const READY_WITHIN=45;
 const NEAR=22;
 const sleepingScreen=[.5,.5,-1,0];
-export function createFigures({motion, grow, capacity=320, scene=null, layer=0, layers=[layer], castOnly=false, speechPose, speechPartner, dropCup, tableSound, handsetSound}={}) {
+export function createFigures({motion, grow, capacity=320, scene=null, layer=0, layers=[layer], castOnly=false, speechPose, speechPartner, dropCup, tableSound, handsetSound, listenerEye}={}) {
   const cups=streetCups(dropCup);
-  const readers=createReaderAttention();
+  const readers=createReaderAttention(listenerEye);
   const expressions=createExpressions(),glances=createGlances(),conversation=createConversation(),phoneCheck=createPhoneChecks();
   const meetup=createMeetups();
   const {rows} = sheetRows(motion), {compact,kept} = streetBones(motion.bones);

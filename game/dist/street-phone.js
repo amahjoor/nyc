@@ -184,7 +184,16 @@ export function fitStreetPhone(rig,pose,cue,scale=1,rim=0,table=null){
   if(seated && rig.iris)nod+=(table?.195:.117)+keyboard*(.119+.28*Math.max(0,1-scale*s));
   let eyes;
   if(glance){
-    const side=glance.yaw-facing,vertical=glance.pitch-dip;
+    let side=glance.yaw-facing,vertical=glance.pitch-dip;
+    if(glance.target && rig.iris){
+      // Correct the seat estimate from the fitted head. Keep the
+      // smoothed turn in charge as somebody crosses behind a stool.
+      const [x,y,z]=glance.target;
+      const dx=x-head.p.x*scale,dz=z-head.p.z*scale;
+      const yaw=Math.atan2(dx,dz),pitch=Math.atan2(head.p.y*scale-y,Math.hypot(dx,dz));
+      side+=Math.max(-.2,Math.min(.2,yaw-glance.yaw));
+      vertical+=Math.max(-.21,Math.min(.21,pitch-glance.pitch));
+    }
     turnTo+=(Math.max(-.859,Math.min(.859,side*.82))-turnTo)*up;
     nod+=(Math.max(-.41,Math.min(.42,vertical*.75))-nod)*up;
     eyes={eyeYaw:side-turnTo,eyePitch:nod-vertical,attention:.21*glance.eyes};
@@ -207,6 +216,15 @@ export function fitStreetPhone(rig,pose,cue,scale=1,rim=0,table=null){
     const inverse=qmul(headBind.q,qinv(skull.q));
     const local=qrot(inverse,[ray.x+glass[0]/scale,ray.y+glass[1]/scale,ray.z+glass[2]/scale]);
     const depth=Math.max(.13,local[2]+headBind.p[2]-rig.iris[2]);
+    if(glance?.target){
+      // The head nods while the guest speaks. Solve the eyes after
+      // that nod and in the same reference frame as the screen.
+      const [x,y,z]=glance.target;
+      const point=qrot(inverse,[x/scale-skull.p.x,y/scale-skull.p.y,z/scale-skull.p.z]);
+      const ahead=Math.max(.13,point[2]+headBind.p[2]-rig.iris[2]);
+      eyes.eyeYaw=Math.max(-.376,Math.min(.376,(point[0]+headBind.p[0])/ahead));
+      eyes.eyePitch=Math.max(-.329,Math.min(.329,(point[1]+headBind.p[1]-rig.iris[1])/ahead));
+    }
     const watch=ease((lift-.61)/.36);
     eyes??={};
     eyes.readX=watch*Math.max(-.35,Math.min(.35,(local[0]+headBind.p[0])/depth));

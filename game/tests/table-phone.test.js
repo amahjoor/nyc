@@ -9,6 +9,8 @@ import {limbFit} from '../dist/limb-fit.js';
 import {phoneOnTable} from '../dist/table-phone.js';
 import {fitStreetPhone} from '../dist/street-phone.js';
 import {messages} from '../dist/handset-text.js';
+import {qmul,qinv,qrot} from '../dist/body.js';
+import {createReaderAttention} from '../dist/reader-attention.js';
 import {readerScroll} from '../dist/handset-scroll.js';
 
 test('the back edge and camera rest on the wood at different case and chair angles',()=>{
@@ -83,5 +85,33 @@ test('index skin follows the screen while the elbow clears the edge on the way u
       sample(time,1,'scroll',[(.5-touch.x/.0674)*352,(.5-touch.y/.144)*740]);
     }
     for(let i=36;i>=0;i--)sample(4.7-.45*i/36,i/36,'text');
+  }
+});
+
+test('a speaking guest keeps sight of the listener through a nod on a turned counter stool',()=>{
+  const scale=.96,seat={seatKind:'stool',seatHeight:.733};
+  const probe=handProbe('seatStool',seatSupport(seat,scale,true))(61);
+  const [x,y,z]=[164.95,8.787,-18.684],heading=.89;
+  const player={x:166.155,y:8.054,z:-18.729};
+  const origin=new Vector3(x,y,z),toStreet=new Quaternion().setFromAxisAngle(new Vector3(0,1,0),heading);
+  const eye=new Vector3(165.949,9.697,-18.767);
+  const readers=createReaderAttention(()=>eye);
+  const table=phoneOnTable({x:164.586,y:9.06,z:-18.382,heading:-.429},x,y,z,heading,scale);
+  const actor={cafeQuestion:{reading:true,release:1,duration:5}};
+  for(let frame=0;frame<42;frame++){
+    const t=1.45+frame/30;
+    actor.cafeQuestion.age=t;
+    const cue={mode:'text',seed:.165,rhythm:.187,left:5,thread:0,time:1.8,lift:1,seated:true,typing:1};
+    readers.begin(player,0);
+    readers.notice(actor,cue,x,y,z,heading,1.725,0);
+    probe(t,new Matrix4(),(rig,pose)=>{
+      const {eyes}=fitStreetPhone(rig,pose,cue,scale,0,table);
+      const j=rig.index.get('Head'),head=limbFit(rig,pose).frame(j),bind=rig.bind[j];
+      const rot=qmul(head.q,qinv(bind.q));
+      const offset=[0,rig.iris[1],rig.iris[2]].map((v,i)=>v-bind.p[i]);
+      const start=new Vector3(...qrot(rot,offset)).add(head.p).multiplyScalar(scale).applyQuaternion(toStreet).add(origin);
+      const ray=new Vector3(...qrot(rot,[eyes.eyeYaw,eyes.eyePitch,1])).applyQuaternion(toStreet);
+      assert.ok(ray.angleTo(eye.clone().sub(start))<.002);
+    },()=>{});
   }
 });

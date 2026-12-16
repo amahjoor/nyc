@@ -112,3 +112,30 @@ test('reading the phone leaves room for a look up, then a return to the screen',
   const back=settle(1);
   assert.ok(back.x<-.08 && back.y<-.22);
 });
+
+test('a reader samples the actual listener once per frame and ignores stale eyes after a move',()=>{
+  let calls=0;
+  const point={x:1.18,y:5.65,z:.84};
+  const readers=createReaderAttention(()=>{calls++;return point;});
+  const player={x:1,y:4,z:.88},guest={cafeQuestion:{reading:true,age:1,duration:4}};
+  const meet=(actor=guest)=>{
+    const cue={mode:'text',seed:.2,rhythm:.66,time:1.5,thread:0,left:5,lift:1};
+    readers.notice(actor,cue,0,4.71,0,0,1.73,8);
+    return cue.glance?.target;
+  };
+  readers.begin(player,8);
+  meet({});
+  assert.equal(calls,0);
+  const first=meet();
+  assert.ok(Math.abs(first[1]-.94)<1e-6);
+  assert.equal(first[0],point.x);
+  assert.equal(first[2],point.z);
+  assert.deepEqual(meet(),first);
+  assert.equal(calls,1);
+  player.x=2.25;
+  readers.begin(player,8);
+  const next=meet();
+  assert.equal(next[0],player.x);
+  assert.equal(next[2],player.z);
+  assert.equal(calls,2);
+});

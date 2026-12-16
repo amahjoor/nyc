@@ -55,11 +55,19 @@ export function readingPoint(cue,touch){
 
 // One short acknowledgment per check. Only the screen clock stops,
 // never the table service, the breathing cycle or the seat reservation.
-export function createReaderAttention(){
+export function createReaderAttention(listenerEye){
   const memory=new WeakMap();
-  let player=null,currentRoom=-1;
+  let player=null,currentRoom=-1,eye;
+  // The camera and player can be a handspan ahead of the floor marker.
+  // Read the posed eyes only for a real exchange, once per frame.
+  function target(x,y,z,c,s,there){
+    if(eye===undefined)eye=listenerEye?.()||null;
+    const valid=eye && Math.hypot(eye.x-player.x,eye.z-player.z)<.7 && Math.abs(eye.y-there)<.63;
+    const dx=(valid?eye.x:player.x)-x,dz=(valid?eye.z:player.z)-z;
+    return [dx*c-dz*s,(valid?eye.y:there)-y,dx*s+dz*c];
+  }
   function begin(listener,room){
-    player=listener;currentRoom=room;
+    player=listener;currentRoom=room;eye=undefined;
   }
   function notice(actor,cue,x,y,z,heading,height,room){
     glance(actor,cue,x,y,z,heading,height,room);
@@ -92,7 +100,7 @@ export function createReaderAttention(){
     turn.last=turn.age;
     turn.yaw=(turn.yaw??yaw)+clamp(yaw-(turn.yaw??yaw),limit);
     turn.pitch=(turn.pitch??pitch)+clamp(pitch-(turn.pitch??pitch),limit);
-    cue.glance={eyes,head,release:turn.release,
+    cue.glance={eyes,head,release:turn.release,target:target(x,y,z,c,s,there),
       yaw:turn.yaw,pitch:turn.pitch,ending:ease(remaining/.39),
       answer:!turn.patio?turn.age:turn.started==null?undefined:turn.age-turn.started};
   }
@@ -109,7 +117,7 @@ export function createReaderAttention(){
     // Look at somebody who has slowed down in front of the seat. People
     // passing the window or jogging through an aisle don't get a greeting.
     const here=y+.49*height;
-    let nearby=false,yaw,pitch;
+    let nearby=false,yaw,pitch,level;
     if(player && room===currentRoom && time>.84 && cue.lift>.96 &&
         Math.hypot(player.velocityX||0,player.velocityZ||0)<.92){
       const dx=player.x-x,dz=player.z-z,d=Math.hypot(dx,dz);
@@ -119,7 +127,7 @@ export function createReaderAttention(){
         const seated=player.seat && !player.seat.leaving;
         const there=(player.y??0)+(seated?seatHeight(player.seat)+.49*tall:.928*tall);
         if(Math.abs(there-here)<.875){
-          nearby=true;
+          nearby=true;level=there;
           yaw=Math.atan2(dx*c-dz*s,ahead);
           pitch=Math.atan2(here-there,d);
         }
@@ -148,10 +156,11 @@ export function createReaderAttention(){
     if(nearby){
       m.yaw+=clamp(yaw-m.yaw,elapsed*1.54);
       m.pitch+=clamp(pitch-m.pitch,elapsed*1.19);
+      m.target=target(x,y,z,Math.cos(heading),Math.sin(heading),level);
     }
     const eyes=ease(age/.145)*ease((remaining-.16)/.226);
     const head=ease((age-.06)/.33)*ease(remaining/.351);
-    cue.glance={head,eyes,yaw:m.yaw,pitch:m.pitch};
+    cue.glance={head,eyes,yaw:m.yaw,pitch:m.pitch,target:m.target};
   }
   return {begin,notice};
 }

@@ -670,7 +670,7 @@ const input=new Input(canvas, action, interfaceKey, weaponControls, index=>{
 },()=>pickup?.active?'pickup':!account?.open && (streetControls() || (subwayVisit || sim?.busPassenger) && !paused && !mapOpen && !interaction?.open && !phone?.open) ? sim.player.mode : 'menu', activeHeadlightCar);
 const cameraTarget=new THREE.Vector3(), desiredCamera=new THREE.Vector3(), cameraForward=new THREE.Vector3();
 let conversationCamera;
-const conversationEye=new THREE.Vector3();
+const conversationEye=new THREE.Vector3(),listenerEye=new THREE.Vector3();
 const conversationFace=(actor,out)=>figures?.facePosition?.(actor,out);
 const conversationClearance=(from,dir,reach)=>sim.room ? roomRayDistance(sim.room,from,dir,reach) : shotObstruction(from,dir,reach,streetSightBlocked);
 let walkingLookBackYaw=null;
@@ -5341,6 +5341,7 @@ async function boot() {
     if(typeof Worker!=='undefined' || typeof OffscreenCanvas!=='undefined'){
       const canHearTable=actor=>audio.enabled && (actor.tableGlass?.patio?audio.world?.patio?.actors:sim.room);
       figures=createFigures({motion:moves,grow:bodyShop,scene,capacity:400,layers:[ROOM_LAYER,SUBWAY_LAYER],castOnly:true,
+        listenerEye:()=>playerBody?.mesh.visible ? playerBody.eyePosition(listenerEye):undefined,
         dropCup:release=>looseContainers().dropCup(release),
         handsetSound:(actor,check,time)=>{
           if(canHearTable(actor))audio.world?.rooms.handset(actor,check,time);
