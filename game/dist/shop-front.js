@@ -1,6 +1,6 @@
 import * as THREE from './vendor/three.module.min.js';
 import { roomModel } from './room-model.js';
-import { DOOR, WINDOW_HEAD, WINDOW_SILL } from './room.js';
+import { DOOR, WINDOW_HEAD, WINDOW_SILL, WINDOW_JAMB } from './room.js';
 import { bindCitySurface } from './city-materials.js';
 
 // Signs, millwork and the shade above the entrance all belong to the
@@ -222,7 +222,7 @@ export function buildShopFront(room,closed=false) {
   m.box(0,-.19,DOOR-.042,.023,.004,-.004,antique,METAL);
   const top=style?3.03:2.473, wood=style?.serif?0x513627:iron;
   for(const sign of [-1,1]){
-    const inner=.7,outer=half-.22,length=outer-inner,c=sign*(outer+inner)*.5;
+    const inner=.7,outer=half-WINDOW_JAMB,length=outer-inner,c=sign*(outer+inner)*.5;
     // Raised panels on the bulkhead, with a slightly proud drip rail.
     m.box(c,-.043,length,.086,sill-.04,0,paint);
     m.box(c,-.066,length,.13,.092,0,iron);

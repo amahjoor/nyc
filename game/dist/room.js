@@ -4,7 +4,7 @@ import { fixtureShotCover, roomFixturePanes } from './room-glass.js';
 /** The width of a room's door, in metres. */
 export const DOOR = 1.1;
 export const CEILING = 3.1;
-export const WINDOW_SILL = .64, WINDOW_HEAD = 2.27;
+export const WINDOW_SILL = .64, WINDOW_HEAD = 2.27, WINDOW_JAMB = .22;
 
 /** Where a point of the room is in the world: (a, b) to [x, z]. */
 export const roomPoint = (room, a, b) => [room.x + room.tx * (a + (room.skew || 0) * b) - room.nx * b, room.z + room.tz * (a + (room.skew || 0) * b) - room.nz * b];
@@ -119,9 +119,9 @@ export function shopWindowPanes(room) {
     });
     const mullion = (half+.48)/2;
     if (half>3) front(':inner',.7,mullion-.025);
-    front('',half>3 ? mullion+.025 : .7,half-.22);
+    front('',half>3 ? mullion+.025 : .7,half-WINDOW_JAMB);
     const length = room.returns?.find(edge => edge.side === side)?.length;
-    if (length > .49) for (const [edge,b0,b1] of [['',.22,length/2-.025],[':rear',length/2+.025,length-.22]])
+    if (length > .49) for (const [edge,b0,b1] of [['',WINDOW_JAMB,length/2-.025],[':rear',length/2+.025,length-WINDOW_JAMB]])
       panes.push({id:`side:${side}${edge}`,a0:side*half,b0,a1:side*half,b1});
     return panes;
   });

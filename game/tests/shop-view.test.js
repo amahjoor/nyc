@@ -58,6 +58,32 @@ test('street visibility keeps side glass, a glimpse of the front at the edge and
   }
 });
 
+test('looking across the long café table only exposes the street once a pane is in view',()=>{
+  const camera=new THREE.PerspectiveCamera(70,1366/768,.07,4200);
+  const plan={x:0,z:0,tx:1,tz:0,nx:0,nz:-1,width:7.463,depth:12};
+  const view={plan,floor:0},half=plan.width/2;
+  for(const side of [-1,1]){
+    const post=new THREE.Vector3(-side*half,1.64,.04);
+    const pane=new THREE.Vector3(-side*(half-.22),1.64,.04);
+    camera.position.set(side*1.714,1.64,7.426);
+    const aim=b=>{
+      camera.lookAt(camera.position.clone().add(new THREE.Vector3(-side,0,-b)));
+      camera.updateMatrixWorld();
+    };
+    aim(.054);
+    assert.ok(Math.abs(post.clone().project(camera).x)<1);
+    assert.ok(Math.abs(pane.clone().project(camera).x)>1.01);
+    assert.equal(seesStreet(view,camera),false);
+    assert.ok(seesStreet({...view,premises:true,plan:{...plan,ceiling:3.1}},camera));
+    aim(.059);
+    assert.ok(Math.abs(pane.clone().project(camera).x)>1.003);
+    assert.equal(seesStreet(view,camera),false);
+    aim(.068);
+    assert.ok(Math.abs(pane.clone().project(camera).x)<1);
+    assert.ok(seesStreet(view,camera));
+  }
+});
+
 test('the street stays live through high windows and corner glass in private rooms',()=>{
   const camera=new THREE.PerspectiveCamera(25,1,.025,6500);
   const orientation={x:23,z:-68,tx:.6,tz:.8,nx:.8,nz:-.6},floor=32;

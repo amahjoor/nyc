@@ -35,7 +35,7 @@ import * as THREE from './vendor/three.module.min.js';
 import { roomKind, placeName, placeSeed } from './places.js';
 import { roomDepth,builtDepth } from './room-fit.js';
 export {roomDepth,roomKind};
-import { blocksShopEntry, CEILING, roomPoint, DOOR, ShopDoor, shopWindowPanes, WINDOW_SILL, WINDOW_HEAD } from './room.js';
+import { blocksShopEntry, CEILING, roomPoint, DOOR, ShopDoor, shopWindowPanes, WINDOW_SILL, WINDOW_HEAD, WINDOW_JAMB } from './room.js';
 import { roomFixturePanes } from './room-glass.js';
 import { reflectShop } from './street-reflections.js';
 import { roomProps, furnishRoom, OWN_STYLE_OF } from './room-props.js';
@@ -295,7 +295,7 @@ export function buildRoom(room, y = 0, { streetView = false, furnishings = null 
     if (length) {
       box(a, length / 2, wall, length, sill, 0, room.wall);
       box(a, length / 2, wall, length, CEILING - head, head, room.wall);
-      for (const b of [.11, length - .11]) box(a, b, wall, .22, head - sill, sill, room.wall);
+      for (const b of [WINDOW_JAMB / 2, length - WINDOW_JAMB / 2]) box(a, b, wall, WINDOW_JAMB, head - sill, sill, room.wall);
       box(a, length / 2, wall, .05, head - sill, sill, dark);
     }
     if (length < room.depth) box(a, (length + room.depth) / 2, wall, room.depth - length, CEILING, 0, room.wall);
@@ -303,7 +303,7 @@ export function buildRoom(room, y = 0, { streetView = false, furnishings = null 
     box(mid, .04, width, wall, sill, 0, room.wall);
     box(mid, .04, width, wall, CEILING - head, head, room.wall);
     box(side * (.7 + DOOR / 2) / 2, .04, .7 - DOOR / 2, wall, head - sill, sill, dark);
-    box(side * (half - .11), .04, .22, wall, head - sill, sill, room.wall);
+    box(side * (half - WINDOW_JAMB / 2), .04, WINDOW_JAMB, wall, head - sill, sill, room.wall);
     if (half > 3) box(side * (half + .48) / 2, .04, .05, wall, head - sill, sill, dark);
   }
   box(0, .04, DOOR, wall, CEILING - 2.22, 2.22, room.wall);

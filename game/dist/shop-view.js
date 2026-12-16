@@ -1,5 +1,5 @@
 import * as THREE from './vendor/three.module.min.js';
-import { roomPoint, roomLocal, DOOR, WINDOW_SILL, WINDOW_HEAD } from './room.js';
+import { roomPoint, roomLocal, DOOR, WINDOW_SILL, WINDOW_HEAD, WINDOW_JAMB } from './room.js';
 
 const frustum=new THREE.Frustum(), matrix=new THREE.Matrix4();
 
@@ -91,13 +91,13 @@ function behindPartition(walls,eye,y,head,a0,b0,a1,b1){
 // six planes together. A clipped quad has at most ten vertices.
 const apertureA=new Float64Array(24),apertureB=new Float64Array(24);
 const vertex=new THREE.Vector4();
-function inFrame(ax,az,bx,bz,low,high,bounds){
+function inFrame(ax,az,bx,bz,low,high,bounds,padding){
   let src=apertureA,dst=apertureB,n=8;
   src[0]=0;src[1]=low;src[2]=1;src[3]=low;
   src[4]=1;src[5]=high;src[6]=0;src[7]=high;
   for(const plane of frustum.planes){
     const {x,y,z}=plane.normal;
-    const along=x*(bx-ax)+z*(bz-az),offset=x*ax+z*az+plane.constant+.035;
+    const along=x*(bx-ax)+z*(bz-az),offset=x*ax+z*az+plane.constant+padding;
     let a=src[n-2],h=src[n-1],d=offset+along*a+y*h,count=0;
     for(let i=0;i<n;i+=2){
       const b=src[i],k=src[i+1],next=offset+along*b+y*k;
@@ -140,22 +140,31 @@ export function seesStreet(view,camera,bounds=null) {
   camera.updateMatrixWorld();
   matrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
   frustum.setFromProjectionMatrix(matrix);
+  // Both ends of the pane are known. At a distance leave a centimetre
+  // for rounding, keeping the wider guard around near-plane crossings
+  // and private interiors where the openings are only estimates.
+  const near=Math.min(local.b,half-Math.abs(local.a))<.2;
+  const padding=(near || view.premises) ? .035 : .01;
   function possible(a0,b0,a1,b1,sill=-.1){
     const [ax,az]=roomPoint(r,a0,b0),[bx,bz]=roomPoint(r,a1,b1);
-    if(!inFrame(ax,az,bx,bz,floor+sill,floor+head,bounds))return false;
+    if(!inFrame(ax,az,bx,bz,floor+sill,floor+head,bounds,padding))return false;
     return !view.premises || !r.walls?.length ||
       !behindPartition(r.walls,local,eye.y-floor,head,a0,b0,a1,b1);
   }
   // Private premises can have floor-to-ceiling glazing. In a street
-  // shop only the door reaches the floor. Frame thickness and mullions
-  // are deliberately included so that the test errs on the visible side.
+  // shop only the door reaches the floor. Stop at the solid end posts
+  // that bound the real glass. Include narrow mullions and retain the
+  // frustum padding even on the last sliver of a pane.
   const sill=view.premises?-.1:WINDOW_SILL-.035,front=view.premises?0:.04;
-  let visible=possible(-half,front,half,front,sill);
+  const jamb=view.premises?0:WINDOW_JAMB;
+  const span=Math.max(DOOR/2,half-jamb);
+  let visible=possible(-span,front,span,front,sill);
   if(!view.premises && (bounds || !visible) && possible(-DOOR/2,front,DOOR/2,front))visible=true;
   for(const edge of r.returns||[]){
     if(!bounds && visible)break;
     const a=edge.side*half;
-    if(possible(a,0,a,edge.length,sill))visible=true;
+    const inset=edge.length>.49?jamb:0;
+    if(possible(a,inset,a,edge.length-inset,sill))visible=true;
   }
   return visible;
 }
