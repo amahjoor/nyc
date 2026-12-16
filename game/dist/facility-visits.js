@@ -1,12 +1,12 @@
 import {counterChoice} from './counter-orders.js';
 import {cafeBreak,eatCourse,holdBreak,pastryCourse,positionUtensil} from './diner-course.js';
 import {frozenGrip} from './frozen-servings.js';
-import {coffeePickup,conePickup,holdPickup} from './bakery-service.js';
+import {coffeePickup,counterLanding,conePickup,holdPickup} from './bakery-service.js';
 import {phoneBreak,pocketPhone} from './seated-phone.js';
 // Customers keep their sidewalk actor and walking route. A visit leases actual
 // employees, seats, display cases and equipment until the relevant task ends.
 import {chooseSample,handleSample,returnSample,parcelStation,atParcelStation} from './gift-visit.js';
-import { foodId,pantryItem,heldFood,diningTable,beverage } from './shopping.js';
+import { foodId,pantryItem,heldFood,diningTable,withinOrderReach,beverage } from './shopping.js';
 import { roomPoint, roomLocal, roomUnderFire } from './room.js';
 import { floorAt, facePoint, followRoute, peopleInRoom, roomSeatStep, shopAisle, serviceAisle, walkingPose, roomPose } from './room-walk.js';
 import { clearTravel, hasStandingRoom, pedestrianRadius } from './pedestrian-motion.js';
@@ -1427,12 +1427,62 @@ export function startCounterOrder(sim,view,{item,basket=false,sale}){
   if(table)view.claims.set(table,o);
   const carry=basket?(shopping.basket.units.length===1?shopping.basket.units[0].id:'takeout'):heldFood(food);
   const drink=Boolean(food && !slot && beverage(food));
+  const landing=drink && room.finish?.cafe && counterLanding(view);
   function cashierSpot(worker){
     if(worker===view.clerk)return worker.spot;
     const aisle=shopAisle(view),cashier=floorAt(view,view.clerk);
     const spots=aisle.nodes.filter(n=>dist(n,room.register)<1.35 && dist(n,cashier)>.60);
     spots.sort((a,b)=>dist(a,room.register)-dist(b,room.register));
     return spots.find(n=>aisle.route(floorAt(view,worker),n))||worker.spot;
+  }
+  function clearCounter(){
+    if(!o.counterCup)return;
+    view.group?.userData.drinkAt?.(o.counterCup,'cup',false);
+    o.counterCup=null;
+  }
+  function counterCup(server,spot){
+    server.carry=null;
+    view.group?.userData.drinkAt?.(spot,o.packed?'packed':'cup',true,food);
+    o.counterCup=spot;
+  }
+  function* bringToCounter(server){
+    if(landing){
+      const {spot,worker}=landing;
+      o.pickupSpot=spot;
+      const walk={...walking(server,worker,'Bringing your order to the counter'),contact:glassTarget(view,spot)};
+      yield walk;
+      if(!walk.missed){
+        yield pause(server,'Turning to the counter',.34,spot,'idle');
+        yield setGlass(view,server,'Setting down your drink',spot);
+        counterCup(server,spot);
+        o.pickupSpot=null;
+        return;
+      }
+      o.pickupSpot=null;
+    }
+    yield walking(server,cashierSpot(server),'Bringing your order to the counter');
+    yield pause(server,'Handing over your order',.70,floorAt(view,sim.player),'reach');
+  }
+  function* collectFromCounter(server){
+    const spot=o.counterCup;
+    o.pickupSpot=spot;
+    const collect=setGlass(view,server,'Collecting your drink',spot);
+    collect.glass.collect=true;
+    clearCounter();
+    server.carry=carry;
+    yield collect;
+    o.pickupSpot=null;
+  }
+  function ready(){
+    o.ready=true;
+    if(o.counterCup){
+      // The place hint already occupies the lower middle of the view.
+      // A second copy in the notification strip would hide the drink.
+      o.phase=o.packed?'Your takeaway is ready':'Your drink is beside the register';
+      return;
+    }
+    o.phase=o.packed?'Your takeaway is ready':o.table?'Your order is on the table':o.counterOnly?'Your order is up at the counter':'The clerk is holding your order';
+    sim._say(o.phase+'.',5);
   }
   function* prepare(){
     let employee=yield* ask(o);
@@ -1472,18 +1522,15 @@ export function startCounterOrder(sim,view,{item,basket=false,sale}){
       if(seat && !view.claims.has(seat)){o.table=seat;view.claims.set(seat,o);}
     }
     if(o.table){yield* tableDelivery(server);}
-    else{
-      yield walking(server,cashierSpot(server),'Bringing your order to the counter');
-      yield pause(server,'Handing over your order',.70,floorAt(view,sim.player),'reach');
-    }
-    o.ready=true;o.phase=o.table?'Your order is on the table':o.counterOnly?'Your order is up at the counter':'The clerk is holding your order';
-    sim._say(o.phase+'.',5);
+    else yield* bringToCounter(server);
+    ready();
   }
   function tableEdge(){
     const at=roomLocal(room,sim.player.x,sim.player.z),nodes=shopAisle(view).nodes.filter(n=>dist(n,at)>.65 && dist(n,o.table)<1.45);
     nodes.sort((a,b)=>dist(a,o.table)-dist(b,o.table));return nodes[0]||at;
   }
   function* tableDelivery(server){
+    if(o.counterCup)yield* collectFromCounter(server);
     const at=roomLocal(room,sim.player.x,sim.player.z);
     const setting=drink?null:diningPlace(room,view.floor||0,o.table,at,food);
     const edge=servingEdge(shopAisle(view),room,floorAt(view,server),o.table,at,setting);
@@ -1491,7 +1538,7 @@ export function startCounterOrder(sim,view,{item,basket=false,sale}){
     if(dist(floorAt(view,server),o.table)>2.3){
       // No way through to this table: the order waits at the counter instead.
       view.claims.delete(o.table);o.table=null;o.counterOnly=true;
-      yield walking(server,cashierSpot(server),'Bringing your order to the counter');
+      yield* bringToCounter(server);
       return;
     }
     if(drink)o.drinkSpot={...o.table,y:(o.table.y||0)+o.table.h,temporary:true};
@@ -1501,16 +1548,18 @@ export function startCounterOrder(sim,view,{item,basket=false,sale}){
     done(o);
   }
   o.deliverToSeat=seat=>{
-    o.table=seat;view.claims.set(seat,o);o.ready=false;o.task=null;
-    o.script=(function*(){yield* tableDelivery(o.employee);o.ready=true;o.phase=o.table?'Your order is on the table':'Your order is up at the counter';sim._say(o.phase+'.',5);})();
+    o.table=seat;view.claims.set(seat,o);o.ready=false;o.task=null;o.hint=null;
+    o.script=(function*(){yield* tableDelivery(o.employee);ready();})();
   };
   if(!basket && !slot && (!drink || takeawayServing(food)!==carry))o.pack=()=>{
     if(!o.ready || o.table || o.packed || !o.employee)return;
-    o.ready=false;o.task=null;
+    o.ready=false;o.task=null;o.hint=null;
     o.script=(function*(){
-      yield pause(o.employee,drink?'Putting on the lid':'Packing your order to go',1.4,room.register,'pickUp');
-      o.employee.carry=takeawayServing(food);o.packed=true;o.ready=true;o.phase='Your takeaway is ready';
-      sim._say('Your takeaway is ready.',5);
+      yield pause(o.employee,drink?'Putting on the lid':'Packing your order to go',1.4,o.counterCup||room.register,'pickUp');
+      o.packed=true;
+      if(o.counterCup)counterCup(o.employee,o.counterCup);
+      else o.employee.carry=takeawayServing(food);
+      ready();
     })();
   };
   function clearPass(){
@@ -1519,7 +1568,7 @@ export function startCounterOrder(sim,view,{item,basket=false,sale}){
     o.portion=null;
   }
   o.release=()=>{
-    clearPass();clearWare(o);
+    clearPass();clearCounter();clearWare(o);
     if(o.table){view.claims.delete(o.table);if(o.drinkSpot)view.group?.userData.drinkAt?.(o.drinkSpot,'mug',false);
       else view.group?.userData.mealAt?.(o.table,false);}
     if(o.request)o.request.requests=o.request.requests.filter(req=>req!==o);
@@ -1540,7 +1589,9 @@ export function stepCounterOrder(sim,view,dt){
       const seat=!o.packed && !o.counterOnly && !o.room.grocerySlots && diningTable(sim,view);
       if(seat && !view.claims.has(seat)){o.deliverToSeat(seat);return;}
       facePoint(view,o.employee,floorAt(view,sim.player),dt);
-      if(Math.hypot(sim.player.x-o.employee.x,sim.player.z-o.employee.z)>2.65){
+      const nearby=withinOrderReach(sim,o);
+      if(o.counterCup)o.hint=nearby?'G · '+o.label+(o.packed?' · Collect takeaway':' · Ready for pickup'):'Your drink is beside the register';
+      if(!nearby){
         o.away=(o.away||0)+dt;
         if(o.away>45){sim.shopping.cancelOrder();sim._say('Your uncollected order was canceled.');}
       }else o.away=0;

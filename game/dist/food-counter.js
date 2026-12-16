@@ -1,5 +1,5 @@
 import { groceries,groceryPrice } from './grocery-stock.js';
-import { pantryItem,diningTable,beverage,preparedFood,heldFood } from './shopping.js';
+import { pantryItem,withinOrderReach,diningTable,beverage,preparedFood,heldFood } from './shopping.js';
 import { isWrappedServing,isSliceServing } from './food-catalog.js';
 import { bowls } from './food-dishes-bowls.js';
 import { handheld } from './food-dishes-handheld.js';
@@ -172,7 +172,7 @@ export function openFoodCounter(ctx){
   }
   const o=bag.order;
   if(o){
-    const ready=o.ready && (o.table?diningTable(sim,view)===o.table:Math.hypot(sim.player.x-o.employee.x,sim.player.z-o.employee.z)<2.65);
+    const ready=o.ready && withinOrderReach(sim,o);
     const rows=[];
     if(ready){
       const drink=o.food && beverage(o.food);

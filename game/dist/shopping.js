@@ -1,3 +1,4 @@
+import {withinCheckoutReach} from './checkout-model.js';
 import {readRegulars} from './regular-order.js';
 import {diningPlace,tableForSeat} from './dining-place.js';
 import { payFor, purchaseLimit } from './money.js';
@@ -62,6 +63,14 @@ export function diningTable(sim,view){
   const spot=view.plan.seats.find(s=>Math.hypot(s.a-at.a,s.b-at.b)<.14);
   if(!spot)return null;
   return tableForSeat(view.plan,spot);
+}
+
+// Keep menu availability, actual collection and the abandonment timer
+// on the same distance check, including the customer side of the till.
+export function withinOrderReach(sim,order){
+  if(order.table)return diningTable(sim,order.view)===order.table;
+  if(order.counterCup && withinCheckoutReach(order.room.register,sim.room))return true;
+  return Math.hypot(sim.player.x-order.employee.x,sim.player.z-order.employee.z)<2.65;
 }
 
 export class Shopping{
@@ -204,8 +213,7 @@ export class Shopping{
     const sim=this.sim;
     if(this.eating || !order || this.order!==order || !order.ready || sim.room?.place.id!==order.shop || order.view.closed || order.view.handoff || sim.player.armed ||
       (unpaid?order.basket:!this.canPay(order.price)))return false;
-    const near=order.table?diningTable(sim,order.view)===order.table:Math.hypot(sim.player.x-order.employee.x,sim.player.z-order.employee.z)<2.65;
-    if(!near)return false;
+    if(!withinOrderReach(sim,order))return false;
     const [x,z]=order.table?roomPoint(sim.room,order.table.a,order.table.b):[order.employee.x,order.employee.z];
     let tender;
     if(unpaid){

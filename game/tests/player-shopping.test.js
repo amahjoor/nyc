@@ -27,7 +27,7 @@ function store(kind,width=6,deep=9,name=kind){
     const slot=room.grocerySlots.find(s=>s.id===id && !sim.shopping.missing(place.id,s.index));
     go(slot.a+slot.da*.62,slot.b+slot.db*.62);return slot;
   }
-  function checkout(){const r=room.register;go(r.a+r.da*.73,r.b+r.db*.73);}
+  function checkout(){const r=room.register;go(r.a-r.da*.91,r.b-r.db*.91);}
   function placeOrder(item,basket=false){return startCounterOrder(sim,view,{item,basket,sale:(_p,n)=>sales.push(n)});}
   return {view,sim,bag:sim.shopping,room,go,tick,atShelf,checkout,placeOrder,sales,calls};
 }
@@ -132,7 +132,11 @@ test('restaurant staff prepare the player’s dish and deliver it at the counter
       });
       assert.ok(order.ready,kind+' '+order.phase);assert.ok(!seated || order.table===diningTable(sim,view));
       if(kind!=='coffee'){assert.equal(chef?.spot.role,'cook');assert.equal(server?.spot.role,'server');assert.notEqual(chef,server);}
-      if(!seated)assert.equal(order.employee.carry,kind==='coffee'?'cup':'plate-eggs');
+      if(kind==='coffee'){
+        assert.ok(order.counterCup);
+        assert.equal(order.employee.carry,null);
+        assert.equal(view.group.getObjectByName('Drink at pickup').userData.servingKey,'cup');
+      }else if(!seated)assert.equal(order.employee.carry,'plate-eggs');
       assert.ok(bag.accept(order));assert.equal(sales[0],item.price);
       assert.ok(bag.consume(order.food.id,view));tick(1);assert.ok(sim.pep>0);tick(5);assert.equal(bag.eating,null);
       if(seated){
@@ -248,9 +252,13 @@ test('the player can ask for a lid and keep the same takeaway cup across a sip a
       choose('Make it to go');
       assert.ok(!order.ready && !order.packed);
       tick(4,()=>order.ready);
-      assert.equal(order.employee.carry,cup);
+      assert.equal(order.employee.carry,null);
+      assert.ok(order.counterCup);
+      const atCounter=()=>view.group.children.filter(o=>o.name==='Drink at pickup' && o.visible);
+      assert.deepEqual(atCounter().map(c=>c.userData.servingKey),[cup]);
       assert.ok(order.packed);
       choose('Pay and collect');
+      assert.equal(atCounter().length,0);
       const packed=bag.held;
       assert.equal(packed,'togo-'+order.food.id);
       assert.equal(sim.player.carry,cup);
@@ -384,4 +392,42 @@ test('legacy bagged meals migrate one packed unit and retain the rest of the sta
   assert.equal(bag.inventory[id],1);assert.equal(bag.inventory['togo-'+id],1);
   assert.equal(sim.player.carry,'plate-togo-pasta');
   bag.setHand('empty-togo-meal-donuts-glazed-doughnut');assert.equal(bag.tossEmpty(),'plate-togo-doughnut@0');
+});
+
+test('an uncollected café cup follows a guest to their seat and clears on cancel',()=>{
+  for(const change of ['walk away','seat','cancel while packing']){
+    const {sim,room,bag,view,placeOrder,tick,go}=store('coffee',7.43);
+    const cups=()=>view.group.children.filter(m=>m.visible && m.name==='Drink at pickup');
+    const r=room.register;
+    try{
+      go(r.a-r.da,r.b-r.db);
+      assert.ok(placeOrder(menuFor(room.place).find(f=>f.name==='Iced coffee')));
+      const o=bag.order;
+      tick(90,()=>o.ready);
+      assert.ok(o.ready && o.counterCup);
+      const first=cups()[0];
+      assert.ok(first && first.userData.servingKey==='drink-iced-coffee');
+      if(change==='seat'){
+        const chair=room.seats.find(s=>{
+          go(s.a,s.b);sim.seat={x:sim.player.x,z:sim.player.z};return diningTable(sim,view);
+        });
+        assert.ok(chair);
+        tick(.1);
+        assert.ok(o.table && !o.ready && o.task.glass.collect);
+        assert.equal(o.employee.carry,'drink-iced-coffee');
+        assert.equal(first.parent,null);
+        tick(40,()=>o.ready);
+        assert.ok(o.table && o.ready && !o.employee);
+        assert.deepEqual(cups().map(c=>c.userData.servingKey),['drink-iced-coffee']);
+        assert.ok(bag.accept(o,true));
+      }else if(change==='walk away'){
+        go(r.a+3.6,r.b+2.2);tick(47);
+      }else{
+        o.pack();tick(.7);bag.cancelOrder();
+      }
+      assert.equal(bag.order,null);
+      assert.ok(!cups().length && !view.actors.some(a=>a.serviceOwner));
+      if(change!=='seat')assert.equal(sim.cash,100);
+    }finally{view.group.userData.dispose();}
+  }
 });
