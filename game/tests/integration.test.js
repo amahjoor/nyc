@@ -897,7 +897,7 @@ test('blocked local storage does not prevent the game from starting or playing',
 });
 
 test('online sign-in can retry while the city loads and joins once after the roads arrive',async()=>{
-  let hold=true,attempts=0;
+  let hold=true,attempts=0,loads=0;
   const events=[];
   const app=await bootHarness({
     holdRoads:url=>hold && url.startsWith('./roads/'),
@@ -908,10 +908,18 @@ test('online sign-in can retry while the city loads and joins once after the roa
       // both production start buttons in charge of when travel can begin.
       context.onlineAccount=()=>({enter:async()=>++attempts>1});
       context.travel=async place=>{events.push(place.name);return true;};
-      context.openOnlineLobby=async(auto,signedIn)=>events.push([auto,signedIn]);
+      context.loadLobbyModules=async()=>{
+        if(++loads===1)throw new Error('temporary module failure');
+        return [
+          {createLobbyUI:()=>({open:async(auto,signedIn)=>events.push([auto,signedIn])})},
+          {createOnlineCity:()=>({})},{},{}
+        ];
+      };
+      assert.equal(loads,0,'solo startup leaves the multiplayer scripts alone');
       button.click();
       await new Promise(resolve=>setImmediate(resolve));
       assert.equal(attempts,1);
+      assert.equal(loads,1,'request the lobby while signing in');
       assert.equal(button.disabled,false);
       assert.equal(elements.get('intro').hidden,false);
       button.click();
@@ -919,6 +927,7 @@ test('online sign-in can retry while the city loads and joins once after the roa
       assert.equal(elements.get('start-online-label').textContent,'Joining…');
       button.click();
       assert.equal(attempts,2);
+      assert.equal(loads,2,'a failed preload does not poison the next attempt');
       assert.equal(elements.get('intro').hidden,false);
       assert.deepEqual(events,[]);
       hold=false;roadWaiters.splice(0).forEach(resolve=>resolve());
@@ -927,6 +936,7 @@ test('online sign-in can retry while the city loads and joins once after the roa
   try{
     await app.until(()=>events.length>=2);
     assert.deepEqual(events,[RENDEZVOUS.name,[true,true]]);
+    assert.equal(loads,2,'opening the lobby reuses the successful request');
     assert.equal(app.state().started,true);
     assert.deepEqual(app.errors,[]);
   }finally{app.close();}

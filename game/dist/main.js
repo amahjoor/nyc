@@ -1439,12 +1439,24 @@ function riderSeat() {
   const seat=p.onlineRide?.seat || cityRides?.trip?.car?.passengerSeat || {side:-1,along:0};
   return [String(p.vehicleId),seat.side,seat.along];
 }
+// The first street view can keep the renderer busy for several frames. Fetch
+// the lobby code together during sign-in, without starting a network session.
+let lobbyModules=null;
+function loadLobbyModules(){
+  return Promise.all([import('./lobby.js'),import('./online-city.js'),import('./online-avatar.js'),import('./shared-scene.js')]);
+}
+function prepareLobby(){
+  return lobbyModules??=loadLobbyModules().catch(()=>{
+    lobbyModules=null;
+    return null;
+  });
+}
 async function openOnlineLobby(autoJoin = false, signedIn = false) {
   if (!onlineLobby) {
-    const {createLobbyUI}=await import('./lobby.js');
-    const {createOnlineCity}=await import('./online-city.js');
-    const {capturePose}=await import('./online-avatar.js');
-    const {packCar}=await import('./shared-scene.js');
+    const modules=await prepareLobby();
+    if(!modules){announce('Multiplayer could not load · try Online lobby from the map');return;}
+    if(onlineLobby)return;
+    const [{createLobbyUI},{createOnlineCity},{capturePose},{packCar}]=modules;
     onlineCity=createOnlineCity(sim,crowd,gfx,()=>sharedExtras,day=>{weekday=day;clockWas=gfx.hours;},()=>({bikes:bikeTraffic,rooms:storefronts?.rooms,fronts:storefronts,policeScene}),applyNpcShot);
     sim.streetObjects.onStrike=(hit,actor,vx,vz,vehicle)=>{
       if(onlineCity.replica && (actor===sim.player || actor===sim.vehicle))
@@ -1610,7 +1622,9 @@ $('start-button').addEventListener('click',()=>{
 const startOnline=$('start-online');
 startOnline.addEventListener('click', async () => {
   if(started || startOnline.hidden || startOnline.disabled)return;
-  if(!await getOnlineAccount().enter())return;
+  const access=getOnlineAccount().enter();
+  void prepareLobby();
+  if(!await access)return;
   // A saved character can sign in before the first road request returns.
   // Wait for the same city boot as solo play before moving or joining.
   startOnline.disabled=true;
