@@ -33,6 +33,12 @@ From East Coffee, follow **Mercer Street toward Spring Street** for about 37 met
 
 This clip uses real-time gameplay and game audio with the HUD hidden. The phone is silent for this guest. Other guests leave vibration on. A regular with enough space beside a drink can also leave a phone out in cafés and bakeries around the city.
 
+| Dusk Roasters before | Dusk Roasters today |
+| --- | --- |
+| ![Dusk’s earlier room with another coffee shop’s green poster](city-view/old-dusk-door.jpg) | ![Dusk’s plum menu, sunset print and stocked shelves seen from the door](city-view/dusk-door.jpg) |
+
+At Dusk, find the water tower on the [framed print](city-view/dusk-print.jpg), then look for it on the [house blend bags](city-view/dusk-bags.jpg). East keeps its green botanical label. Check the two menu boards for the different items each shop sells.
+
 Try **V** for first person. At Dusk, stand beside a stool and [ask about the latte](city-view/window-latte.mp4). Watch the guest draw their hand back, look up at you to answer and return to the same message. At East Coffee, you can [ask about the tea](city-view/all-afternoon.mp4) from the aisle across an empty place at the long table. If someone sits between you, walk around to the other side.
 
 Both recordings start with the player in the aisle. We advanced the seated guests’ clock to the next text before recording, then used **G** in real time with the HUD and game audio on.
@@ -42,6 +48,12 @@ Watch a guest at the window between sips. Some people check a message, others sc
 ![A guest at the window of East Coffee types with one hand and holds the phone in the other](city-view/east-coffee.jpg)
 
 Watch the exchange from the other side of the phone in [Already did](city-view/already-did.mp4). Look for a glance down to the keyboard, three dots, then a smile. After an espresso break the same guest checks Lina’s answer again. The 18-second clip uses close cameras and 30 fixed simulation steps per second. We synced the room recording, taps, vibration and [saucer sound](../dist/assets/audio/credits.txt) to the frames during editing. In the game, some phones stay silent.
+
+| Screen light before | Screen light today |
+| --- | --- |
+| ![Cool light on the knuckles wrapped around the back of the case](city-view/old-lit-fingers.jpg) | ![Warm light on the holding hand and cooler light on the tapping fingertip](city-view/lit-fingers.jpg) |
+
+These close-ups hold the same typing pose at East Coffee at night. The glass lights the finger reaching for a key. The case shields the other hand.
 
 Try walking up to a table in first person with **V**. Stop a step away where the guest can see you. Some guests finish a swipe or lift their finger from a key, meet your eye and go right back to what they were doing. A guest in the middle of a short break may keep typing.
 
@@ -198,6 +210,8 @@ If you change the ponytail texture or its UV mapping, run `node scripts/build-po
 ```sh
 node scripts/storefront-survey.mjs --check
 node scripts/traffic-survey.mjs --check --kerbs
+node --test tests/roast-prints.test.js tests/shop-prep.test.js tests/shop-daylight.test.js
+node --test tests/phone-occlusion.test.js
 node --test tests/eye-contact.test.js tests/reader-attention.test.js tests/hair-motion.test.js tests/scalp-shade.test.js
 node --test tests/cafe-phone.test.js tests/table-phone.test.js tests/handset-sound.test.js
 node --test tests/handset-map.test.js tests/handset-screen.test.js tests/reader-contact.test.js tests/hand-detail.test.js
