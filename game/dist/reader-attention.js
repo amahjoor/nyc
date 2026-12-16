@@ -162,5 +162,9 @@ export function createReaderAttention(listenerEye){
     const head=ease((age-.06)/.33)*ease(remaining/.351);
     cue.glance={head,eyes,yaw:m.yaw,pitch:m.pitch,target:m.target};
   }
-  return {begin,notice};
+  function listener(actor,x,y,z,heading){
+    if(!player || actor.talkingTo!==player)return;
+    return target(x,y,z,Math.cos(heading),Math.sin(heading),(player.y??0)+.928*(player.look?.height||player.height||1.735));
+  }
+  return {begin,notice,listener};
 }

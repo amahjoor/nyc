@@ -12,6 +12,7 @@ import {fitCheckout} from './checkout-motion.js';
 import {fitPress} from './press-motion.js';
 import {monitorFit} from './headphones.js';
 import {danceStep,mixRecords} from './music-motion.js';
+import {followEyes} from './eye-contact.js';
 import {createReaderAttention} from './reader-attention.js';
 import {createMeetups} from './handset-map.js';
 import {phoneOnTable} from './table-phone.js';
@@ -1041,6 +1042,15 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
           else {
             turnHead(sampled,a*stride,entry.rig,compact,aim);
             if(b!==a)turnHead(sampled,b*stride,entry.rig,compact,aim);
+          }
+          if(!focus && entry.rig.iris && actor.talkingTo && !actor.eyesOn && attention>.035){
+            const target=readers.listener(actor,x,y,z,heading);
+            if(target){
+              const base=compact[entry.rig.index.get('Head')]*12;
+              const from=a<0?-1-a:a, toRow=b<0?-1-b:b;
+              followEyes(gaze,target,(height||entry.height)/entry.height,entry.rig.iris,
+                a<0?pixels:sampled,base+from*stride,base+toRow*stride,to.anim.getZ(at));
+            }
           }
         }
       }

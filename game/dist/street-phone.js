@@ -7,6 +7,7 @@ import {readerScroll} from './handset-scroll.js';
 import {typeReply,readReply} from './handset-text.js';
 import {sheetSeats} from './seating.js';
 import {restOnLap} from './seated-rest.js';
+import {fixate} from './eye-contact.js';
 import {readingPoint} from './reader-attention.js';
 import {seatedCheck} from './seated-phone.js';
 import {tapOnTable} from './table-phone.js';
@@ -221,9 +222,7 @@ export function fitStreetPhone(rig,pose,cue,scale=1,rim=0,table=null){
       // that nod and in the same reference frame as the screen.
       const [x,y,z]=glance.target;
       const point=qrot(inverse,[x/scale-skull.p.x,y/scale-skull.p.y,z/scale-skull.p.z]);
-      const ahead=Math.max(.13,point[2]+headBind.p[2]-rig.iris[2]);
-      eyes.eyeYaw=Math.max(-.376,Math.min(.376,(point[0]+headBind.p[0])/ahead));
-      eyes.eyePitch=Math.max(-.329,Math.min(.329,(point[1]+headBind.p[1]-rig.iris[1])/ahead));
+      fixate(eyes,rig.iris,point[0]+headBind.p[0],point[1]+headBind.p[1],point[2]+headBind.p[2]);
     }
     const watch=ease((lift-.61)/.36);
     eyes??={};
