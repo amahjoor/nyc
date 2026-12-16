@@ -18,6 +18,7 @@ const china={height:.061,grip:.421,radius:.04,body:.035,handle:true,saucer:true,
 const [radius,height]=tumblerProfile.at(-1);
 const tumbler=withStraw({height:height*.01,grip:.464,radius:radius*.01,body:.038,handle:false},milkStraw.lean);
 const highball={height:.14,grip:.459,radius:.0335,body:.032,tip:.51};
+const icedTumbler={...tumbler,iced:true},icedHighball={...highball,iced:true};
 const rocks={height:.086,grip:.52,radius:.041,body:.038,tip:.55};
 const shot={height:.056,grip:.47,radius:.025,body:.022,tip:.63};
 const bottle={bottle:true,height:.21,grip:.42,radius:.014,body:.031,tip:.79};
@@ -28,16 +29,16 @@ function withStraw(glass,lean){
 const wine={height:.16,grip:.376,radius:.035,body:.006,tip:.81};
 const pint={height:.15,grip:.433,radius:.043,body:.035,tip:.529};
 const vessels={'drink-red-wine':wine,'drink-white-wine':wine,'drink-beer':pint,'drink-stout':pint,
-  'drink-soda':withStraw(tumbler),'drink-lemonade':withStraw(tumbler),'drink-iced-tea':withStraw(highball),
+  'drink-soda':withStraw(icedTumbler),'drink-lemonade':withStraw(icedTumbler),'drink-iced-tea':withStraw(icedHighball),
   'drink-tea':{...china,height:.055,radius:.0425,body:.032,reach:.0085},'drink-chai':{height:.084,grip:.49,radius:.033,body:.03},
   'drink-soda-bottle':{...bottle,height:.20,body:.028},
   'drink-soda-can':{height:.122,grip:.49,radius:.029,body:.033,tip:.57},
   'drink-green-juice':highball,'drink-orange-juice':highball,'drink-carrot-juice':highball,
-  'drink-wheatgrass':shot,'drink-horchata':{...tumbler,straw:null},'drink-sorrel':highball,
-  'drink-morir-sonando':withStraw(tumbler),'drink-jamaica':withStraw(tumbler),
+  'drink-wheatgrass':shot,'drink-horchata':{...icedTumbler,straw:null},'drink-sorrel':icedHighball,
+  'drink-morir-sonando':withStraw(icedTumbler),'drink-jamaica':withStraw(icedTumbler),
   'drink-protein-shake':withStraw(tumbler),'drink-egg-cream':withStraw(pint),
   'drink-shake':withStraw({height:.16,grip:.49,radius:.046,body:.037}),
-  'drink-lassi':withStraw(highball),'drink-vodka-soda':withStraw(highball),'drink-mojito':withStraw(highball),
+  'drink-lassi':withStraw(highball),'drink-vodka-soda':withStraw(icedHighball),'drink-mojito':withStraw(icedHighball),
   'drink-old-fashioned':rocks,'drink-whiskey':rocks,'drink-shot':{...shot,sideDish:true},
   'drink-champagne':{...wine,height:.20,grip:.29,radius:.023},
   'drink-martini':{...wine,height:.116,grip:.405,radius:.056},
@@ -52,7 +53,7 @@ const vessels={'drink-red-wine':wine,'drink-white-wine':wine,'drink-beer':pint,'
   'drink-green-tea':tea,'drink-barley-tea':tea,'drink-cappuccino':china,
   'drink-espresso':{...china,height:.053,radius:.031,body:.027},
   'drink-hk-milk-tea':{...china,height:.064,radius:.05,reach:.006},
-  'drink-iced-coffee':tumbler,'drink-thai-tea':tumbler,'drink-boba':tumbler,'drink-smoothie':tumbler};
+  'drink-iced-coffee':icedTumbler,'drink-thai-tea':icedTumbler,'drink-boba':tumbler,'drink-smoothie':tumbler};
 export function coffeeVessel(item){
   if(!item)return null;
   return vessels[item.split('@')[0]]||null;

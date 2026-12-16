@@ -1,3 +1,4 @@
+import {portionLevel} from './food-catalog.js';
 import {messages} from './handset-text.js';
 import {handsetSounds} from './handset-sound.js';
 import {cupDown,glassContact,plateContact,wineStream,writing} from './service-timing.js';
@@ -54,19 +55,27 @@ export class RoomSounds {
   // never types the missed part of a sentence all at once.
   diner(actor,vessel,sip,frame,time){
     const mark=actor.tableGlass;
-    if(mark.patio && (vessel.saucer || vessel.handle))this.prepare();
+    if(mark.patio && (vessel.saucer || vessel.handle || vessel.iced))this.prepare();
     let last=this.actions.get(mark);
-    const phase=sip?.phase??0;
+    const phase=sip?.phase??0,lift=sip?.lift??0;
     if(!last){
-      this.actions.set(mark,{time,phase,age:frame?.age});
+      this.actions.set(mark,{time,phase,lift,age:frame?.age});
       return;
     }
-    const dt=time-last.time,previous=last.phase,age=last.age;
+    const dt=time-last.time,previous=last.phase,was=last.lift,age=last.age;
     last.age=frame?.age;
-    last.phase=phase;
+    last.phase=phase;last.lift=lift;
     last.time=time;
     if(dt<=0 || dt>.135 || !this.bank || !this.world.playing)return;
-    if(previous<cupDown && phase>=cupDown && phase-previous<.12){
+    const lands=!sip?.toHand && previous<cupDown && phase>=cupDown && phase-previous<.12;
+    if(vessel.iced){
+      // A cup carried in or taken away never makes that table contact.
+      const lifts=!sip?.fromHand && was<.28 && lift>=.28 && phase-previous<.12;
+      if(lifts || lands){
+        const sound=lifts?'ice.lift':portionLevel(actor.carry)<2?'ice.last':'ice.full';
+        this.world.play(sound,mark,lifts?.044:.123,lifts?4.8:6,.952+.096*Math.random(),!!mark.patio,this.bank);
+      }
+    }else if(lands && (vessel.saucer || vessel.handle)){
       const rate=.96+.09*Math.random();
       if(vessel.saucer)this.world.play('saucer',mark,.225,7,rate,!!mark.patio,this.bank);
       else if(vessel.handle)this.world.play('cup',mark,.245,7,rate,!!mark.patio,this.bank);

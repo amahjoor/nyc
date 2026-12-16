@@ -10,6 +10,7 @@ import io
 import json
 import math
 from pathlib import Path
+import random
 import subprocess
 import sys
 import tempfile
@@ -60,17 +61,55 @@ def overlap(a, b, seconds):
     return a + b[count:]
 
 
+def ice_sound(land, pitch):
+    """Model the glass landing on wood, then the cubes hitting its wall."""
+    wave = array.array("f", [0.]) * round(.26 * RATE)
+    rng = random.Random(321)
+
+    def tone(ms, hz, volume, tail, noise=0):
+        start = round(ms * RATE / 1000)
+        for i in range(start, len(wave)):
+            t = (i - start) / RATE
+            strike = noise * math.exp(-520*t) * rng.uniform(-1, 1)
+            ring = math.sin(math.tau * hz * t) * math.exp(-t/tail)
+            wave[i] += volume * min(1, t/.00046) * (ring + strike)
+
+    if land:
+        tone(0, 261, .304, .021, .33)
+        tone(0, 533, .17, .009, .13)
+        tone(1, 1183*pitch, .16, .019)
+
+    # The liquid damps a full glass. Exposed ice in the emptier one
+    # excites a higher, longer ring with a small third bounce.
+    def impact(ms, tune, gain):
+        tone(ms, 1690*tune*pitch, .29*gain, .023*pitch, .49)
+        tone(ms, 2925*tune, .245*gain, .009, .27)
+        tone(ms+1, 4663*tune*pitch, .17*gain, .006)
+        tone(ms+2, 843*tune, .132*gain, .014)
+
+    if land:
+        impact(13, 1.009, .77)
+        impact(38, .972, .47)
+        if pitch > 1:
+            impact(101, 1.043, .27)
+    else:
+        impact(0, .93, .57)
+        impact(26, 1.065, .29)
+        impact(97, .952, .24)
+    return wave
+
+
 def render(folder):
     pages, pencil, wine, keyboard, saucer, cup = (read(folder, *source) for source in SOURCES)
     pcm, regions = array.array("h"), {}
 
-    def add(name, wave, fade=.012):
+    def add(name, wave, fade=.012, attack=.006):
         # Even out the sustained strokes while preserving little transients.
         rms = math.sqrt(sum(s*s for s in wave) / len(wave))
         level = min(.095 / rms, .87 / max(map(abs, wave)))
         regions[name] = [round(len(pcm)/RATE, 6), round(len(wave)/RATE, 6)]
         for i, s in enumerate(wave):
-            gain = min(1, i / (.006 * RATE), (len(wave)-1-i) / (fade * RATE))
+            gain = min(1, i / (attack * RATE), (len(wave)-1-i) / (fade * RATE))
             pcm.append(round(32767 * level * s * gain))
         pcm.extend([0] * (RATE // 20))
 
@@ -96,6 +135,9 @@ def render(folder):
     add("space", keys[round(16.758*RATE):round(16.916*RATE)])
     add("saucer", decode(saucer, 185)[round(.119*RATE):round(.518*RATE)])
     add("cup", decode(cup, 95)[round(.174*RATE):round(.456*RATE)])
+    add("ice.lift", ice_sound(False, .925), attack=.0005)
+    add("ice.full", ice_sound(True, .85), attack=.0005)
+    add("ice.last", ice_sound(True, 1.17), attack=.0005)
 
     if sys.byteorder != "little":
         pcm.byteswap()

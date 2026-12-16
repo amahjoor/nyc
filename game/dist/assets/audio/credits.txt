@@ -133,7 +133,8 @@ https://creativecommons.org/licenses/by/3.0/
 Edited from the Tone.js MP3 selection. Mixed to mono, trimmed, level-matched, resampled and packed in recital.flac. Neighbouring pitches are transposed at playback.
 
 Reading and table service — rooms.flac
-CC0 1.0 — https://creativecommons.org/publicdomain/zero/1.0/
+Three original ice and glass effects are synthesized by scripts/build-room-audio.py.
+The recordings below use CC0 1.0 — https://creativecommons.org/publicdomain/zero/1.0/
 Trimmed, filtered, mixed to mono and resampled. The two pours use crossfades.
 
 Book Flip Sounds (1, 5, 6, 10) — Voltiment555

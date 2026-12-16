@@ -167,3 +167,51 @@ test('a nearby patio saucer loads the room samples once and sends contact to the
   assert.equal(calls[0][1],actor.tableGlass);
   assert.equal(calls[0][5],true);
 });
+
+test('a chilled glass shifts and lands once per sip, with less damping on the second visit to the table',()=>{
+  for(const hz of [10,24,60,120]){
+    const {room,world,calls}=fixture();
+    room.bank={regions};world.playing=true;
+    const mark=drinkAtSeat({x:1,y:2,z:3});
+    mark.offset=0;
+    const actor={tableGlass:mark},times=[];
+    for(let i=0;i<2*mark.interval*hz;i++){
+      const time=i/hz,second=time>=mark.interval;
+      actor.carry=second?'drink-iced-coffee@1':'drink-iced-coffee';
+      const sip=tableSip(mark,time);
+      const before=calls.length;
+      for(let j=0;j<2;j++)room.diner(actor,coffeeVessel(actor.carry),sip,null,time);
+      if(calls.length===before)continue;
+      const [name,source,gain,range,rate,patio,bank]=calls.at(-1);
+      assert.equal(source,mark);
+      assert.equal(bank,room.bank);
+      assert.ok(regions[name] && gain<.13 && range<=6 && rate>.95 && rate<1.05 && !patio);
+      if(name==='ice.lift')assert.ok(sip.lift>0 && sip.lift<.55);
+      else assert.ok(!sip.lift && sip.phase>=cupDown);
+      times.push(name);
+    }
+    assert.deepEqual(times,['ice.lift','ice.full','ice.lift','ice.last']);
+    assert.equal(calls.length,times.length);
+  }
+});
+
+test('ice follows the actual lift and landing, including a first drink carried to a patio',async()=>{
+  for(const [key,fromHand,toHand,expected] of [
+    ['drink-iced-tea',true,false,['ice.full']],
+    ['drink-thai-tea@1',false,true,['ice.lift']],
+    ['drink-smoothie',false,false,[]],
+    ['drink-boba',false,false,[]],
+    ['drink-lemonade',false,false,['ice.lift','ice.full']],
+  ]){
+    const {room,world,calls}=fixture();
+    world.playing=true;
+    const actor={tableGlass:{patio:true,timed:true},carry:key},cup=coffeeVessel(key);
+    const tick=(t)=>room.diner(actor,cup,tableSip(actor.tableGlass,t,{sip:3,time:3-t,fromHand,toHand}),null,t);
+    tick(0);
+    if(cup.iced)assert.ok(room.loading);
+    await room.loading;
+    for(let i=1;i<=90;i++)tick(i/30);
+    assert.deepEqual(calls.map(c=>c[0]),expected,key);
+    assert.ok(calls.every(c=>c[5]));
+  }
+});
