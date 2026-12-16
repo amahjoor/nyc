@@ -13,3 +13,37 @@ test('the meetup preview uses the street network and measured blocks around the 
   assert.equal(lobbyMap(roads,buildings),read('assets/broome-map.svg'));
   assert.ok(read('index.html').includes('Meet at '+RENDEZVOUS.name.replace('&','&amp;')));
 });
+
+test('a nearby player keeps their row through movement, signals and mode changes',async()=>{
+  const {lobbyRoster}=await import('../dist/lobby-roster.js');
+  const create=()=>({
+    children:[],style:{setProperty(k,v){this[k]=v;}},
+    append(...kids){for(const k of kids){this.children.push(k);k.parentNode=this;}},
+    remove(){
+      if(!this.parentNode)return;
+      const list=this.parentNode.children;
+      list.splice(list.indexOf(this),1);this.parentNode=null;
+    },
+    replaceChildren(...kids){for(const k of [...this.children])k.remove();this.append(...kids);}
+  });
+  const list=Object.assign(create(),{ownerDocument:{createElement:create}}),count=create();
+  const roster=lobbyRoster(list,count);
+  const friend={name:'Prince 6',x:22,z:13,signal:-1,colour:'#282d37'};
+  const local={x:10,z:8},others=new Map([[6,friend]]);
+  roster.update(others,local);
+  const first=list.children[0];
+  assert.deepEqual(first.children.map(c=>c.textContent),['Prince 6','','13 m']);
+  const extra={name:'Canal 3',x:8,z:12,signal:3,colour:'#8bb7c8'};
+  const changed={...friend,x:10,signal:1,colour:'#446661'};
+  roster.update(new Map([[3,extra],[6,changed]]),local);
+  assert.equal(count.textContent,'2');
+  assert.equal(list.children[0],first);
+  assert.equal(first.style['--peer'],changed.colour);
+  assert.deepEqual(first.children.map(c=>c.textContent),['Prince 6','Follow me','5 m']);
+  roster.update(others,local);
+  assert.equal(list.children.length,1);
+  assert.equal(first.children[1].textContent,'');
+  roster.update(new Map(),local);
+  assert.equal(count.textContent,'0');
+  assert.ok(list.children[0].textContent.includes(RENDEZVOUS.name));
+});

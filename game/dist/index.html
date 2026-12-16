@@ -887,12 +887,12 @@
       <button id="lobby-race">Start Broadway sprint · Earn $5,000</button>
     </div>
     <section class="lobby-company" aria-labelledby="lobby-crew-title">
-      <h3 id="lobby-crew-title">Nearby players</h3>
-      <div id="lobby-near"></div>
+      <h3 id="lobby-crew-title">Nearby players <span id="lobby-count"></span></h3>
+      <ul id="lobby-near" aria-labelledby="lobby-crew-title"></ul>
       <label for="lobby-message">Nearby signal</label>
       <div class="lobby-buttons">
         <select id="lobby-message"></select>
-        <button id="lobby-signal">Send</button>
+        <button id="lobby-signal" aria-live="polite">Send</button>
       </div>
     </section>
     <div class="lobby-buttons lobby-character">

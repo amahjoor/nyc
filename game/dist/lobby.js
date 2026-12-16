@@ -1,4 +1,5 @@
 import * as THREE from './vendor/three.module.min.js';
+import {lobbyRoster} from './lobby-roster.js';
 import { pieModel } from './slice-rush.js';
 import { pizzaModels } from './slice-props.js';
 import { remoteCharacter } from './online-avatar.js';
@@ -51,7 +52,8 @@ function createPeer(row,scene,layers,getShop){
   group.name='Online player '+id;group.add(figure,tag);
   group.traverse(object=>layers.forEach(layer=>object.layers.enable(layer)));
   group.position.set(x,y,z);figure.rotation.y=angle;scene.add(group);
-  return {group,figure,tag,character:remoteCharacter(group,layers,getShop),mode,tint,name,x,y,z,angle,signal:-1,moving:false};
+  const colour='#'+COLOURS[tint].toString(16).padStart(6,'0');
+  return {group,figure,tag,colour,character:remoteCharacter(group,layers,getShop),mode,tint,name,x,y,z,angle,signal:-1,moving:false};
 }
 function removePeer(peer){
   peer.character.dispose();
@@ -80,10 +82,16 @@ export function createLobbyUI({scene,layers,sample,travel,route,showOnMap,announ
   const el=id=>document.getElementById('lobby-'+id);
   const peers=new Map(),dialog=el('dialog');
   const startSprint=el('race').textContent;
+  const roster=lobbyRoster(el('near'),el('count'));
+  let signalTimer=null;
+  function resetSignal(){
+    clearTimeout(signalTimer);signalTimer=null;
+    el('signal').textContent='Send';
+  }
   const designs=new Map(), motion=new Map(), walkers=[], kitchenHands=new Map(), pies=pizzaModels();
   let doorSentAt=-Infinity;
   let id=0, host=0, seconds=0, serverTimeAt=0, publishedAt=-Infinity;
-  let socket=null, joined=false, me='',capacity=0,online=0,lastSent=-Infinity,gate=null,best='',lastList='',space=null;
+  let socket=null, joined=false, me='',capacity=0,online=0,lastSent=-Infinity,gate=null,best='',space=null;
   let assignedTint=0, connecting=false, pickup=false, slices=false;
   function controls(){
     dialog.dataset.connected=String(joined);
@@ -96,13 +104,13 @@ export function createLobbyUI({scene,layers,sample,travel,route,showOnMap,announ
   }
   function clearPeers(){
     for(const p of peers.values())removePeer(p);
-    peers.clear();walkers.length=0;lastList='';showOnMap([]);
+    peers.clear();walkers.length=0;roster.clear();showOnMap([]);
   }
   function reset(message){
     if(gate!==null)route(null,SPRINT[gate]);
     serverTimeAt=0;city.disconnect();designs.clear();motion.clear();host=0;id=0;publishedAt=-Infinity;
     kitchenHands.clear();clearPeers();offline();joined=false;pickup=false;slices=false;onPickup?.({court:null});onSlice?.({disconnected:true});socket=null;gate=null;best='';space=null;
-    el('status').textContent=message;el('near').textContent='';el('race').textContent=startSprint;controls();
+    resetSignal();el('status').textContent=message;el('race').textContent=startSprint;controls();
   }
   function leave(){
     const previous=socket;
@@ -181,11 +189,10 @@ export function createLobbyUI({scene,layers,sample,travel,route,showOnMap,announ
         for(const key of designs.keys())if(!active.has(key))designs.delete(key);
         walkers.length=0;
         for(const p of peers.values())if(p.mode===0 || p.mode>=4)walkers.push(p);
-        showOnMap([...peers.values()].map(p=>({name:p.name,x:p.x,z:p.z,colour:'#'+COLOURS[p.tint].toString(16).padStart(6,'0')})));
+        showOnMap([...peers.values()].map(p=>({name:p.name,x:p.x,z:p.z,colour:p.colour})));
         const summary=online+' / '+capacity+' online · '+me+(best?' · Best sprint '+best:'');
         if(el('status').textContent!==summary){el('status').textContent=summary;controls();}
-        const list=[...peers.values()].map(p=>p.name).join(', ') || 'Nobody nearby. Meet others at Broadway & Broome.';
-        if(list!==lastList){el('near').textContent=list;lastList=list;}
+        if(dialog.open)roster.update(peers,sample());
       }else if(joined && m.type==='race'){
         const previous=SPRINT[gate];
         gate=Number.isInteger(m.gate) && SPRINT[m.gate]?m.gate:null;
@@ -213,16 +220,26 @@ export function createLobbyUI({scene,layers,sample,travel,route,showOnMap,announ
   };el('leave').onclick=leave;
   el('meet').onclick=()=>{dialog.close();travel(RENDEZVOUS);};
   el('race').onclick=()=>{if(joined)socket.send(JSON.stringify([gate===null?'sprint':'cancel']));};
-  el('signal').onclick=()=>{if(joined)socket.send(JSON.stringify(['signal',Number(el('message').value)]));};
+  el('signal').onclick=()=>{
+    if(!joined || socket?.readyState!==WebSocket.OPEN || signalTimer!==null)return;
+    socket.send(JSON.stringify(['signal',Number(el('message').value)]));
+    el('signal').textContent='Sent';
+    signalTimer=setTimeout(resetSignal,1600);
+  };
   for(const [i,name] of SIGNALS.entries())el('message').add(new Option(name,String(i)));
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)lastSent=-Infinity;});
   window.addEventListener('pagehide',leave);
   controls();
   function pad(index){
     if(index===1 || index===9){dialog.close();return true;}
-    const items=[...dialog.querySelectorAll('button,input,select')].filter(item=>!item.disabled && !item.closest('[hidden]'));
+    const items=[...dialog.querySelectorAll('button,input,select,#lobby-near[tabindex="0"]')].filter(item=>!item.disabled && !item.closest('[hidden]'));
     const focus=document.activeElement,at=items.indexOf(focus);
     if(index===12 || index===13){
+      if(focus===el('near')){
+        const top=focus.scrollTop;
+        focus.scrollTop+=index===13?44:-44;
+        if(focus.scrollTop!==top)return true;
+      }
       items[(at+(index===13?1:-1)+items.length)%items.length]?.focus();
     }else if(focus===el('message') && (index===14 || index===15)){
       focus.selectedIndex=(focus.selectedIndex+(index===15?1:-1)+SIGNALS.length)%SIGNALS.length;
@@ -253,6 +270,7 @@ export function createLobbyUI({scene,layers,sample,travel,route,showOnMap,announ
     }
     socket.send(JSON.stringify(['contact',host,event]));
   },async open(autoJoin = false,signedIn = false) {
+    if(joined)roster.update(peers,sample());
     dialog.showModal();
     el(joined?'meet':'join').focus();
     if (autoJoin) {
