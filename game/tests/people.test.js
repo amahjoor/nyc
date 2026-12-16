@@ -875,7 +875,13 @@ test('street LODs share the textured cast, colours, fitted pose frames and the g
     assert.notDeepEqual(palette.image.data.subarray(0,rowSize),palette.image.data.subarray(rowSize,rowSize*2));
     assert.equal(type.far.anim.getX(0),-2);
     assert.equal(type.near.anim.getX(0),-1,'the falling citizen draws their own simulated joint matrices');
-    for(const [carry,clip,weight,dist] of [['cup','walk',1,6],['tray','seatChair',.4,6],['tray','seatChair',1,45],
+    // Drink models sit on their base. Read the point at sleeve height
+    // in world space, including any tilt of the drawn cup.
+    const heldPoint=(kind,placed)=>{
+      const vessel=coffeeVessel(kind);
+      return new Vector3(0,vessel?vessel.height*vessel.grip:0,0).applyMatrix4(placed);
+    };
+    for(const [carry,clip,weight,dist] of [['cup','walk',1,6],['cup','walk',.6,36],['tray','seatChair',.4,6],['tray','seatChair',1,45],
       ['umbrella','walk',.65,6],['umbrella','idle',1,34]]) {
       const rain=carry==='umbrella';
       figures.begin(.016,null,rain);
@@ -897,7 +903,7 @@ test('street LODs share the textured cast, colours, fitted pose frames and the g
         return [...modelPoint,1].reduce((sum,v,i)=>sum+v*DataUtils.fromHalfFloat(shader.uniforms.uNycPoses.value.image.data[start+i]),0);};
       const a=to.anim.getX(0), b=to.anim.getY(0), t=to.anim.getZ(0);
       const grip=new Vector3(...[0,1,2].map(i=>at(a,i)*(1-t)+at(b,i)*t)).applyMatrix4(matrix);
-      assert.ok(grip.distanceTo(new Vector3().setFromMatrixPosition(placed))<.002,carry+' stays in the drawn palm');
+      assert.ok(grip.distanceTo(heldPoint(carry,placed))<.002,carry+' stays in the drawn palm at '+dist+' m');
     }
     // A near-stationary pivot can have a chair clip with both feet still
     // carrying the body. The cup must meet the next stride at that height.
@@ -911,7 +917,7 @@ test('street LODs share the textured cast, colours, fitted pose frames and the g
       const cup=figures.group.getObjectByName('cup'),matrix=new Matrix4();
       assert.equal(cup.count,1);
       cup.getMatrixAt(0,matrix);
-      const grip=new Vector3().setFromMatrixPosition(matrix);
+      const grip=heldPoint('cup',matrix);
       if(previous)assert.ok(grip.distanceTo(previous)<.012,'cup jumped '+grip.distanceTo(previous)+' metres');
       previous=grip;
     }
