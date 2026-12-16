@@ -136,6 +136,8 @@ export function createPhoneMarketplace({$,service,show,activate,close}) {
       fact(rent?'First month':'Purchase price',money(rent?h.rent:h.price));if(rent)fact('Refundable deposit',money(h.rent));
       fact('Due today',money(rent?h.rent*2:h.price));
       if(rent)fact('Monthly billing','Same date each game month');
+      // The open house is staged. The home itself comes with a bed, a lamp and room for the player's own things.
+      fact('Furniture','Unfurnished · furnish it from G at home');
       add('actions',rent?'Sign lease · '+money(h.rent*2):'Buy home · '+money(h.price),()=>result(keys.acquire(h,h.offer),rent?'Lease signed. Your keys are ready.':'Purchase complete. Your keys are ready.'),{className:'estate-primary'});
       return;
     }
@@ -143,6 +145,7 @@ export function createPhoneMarketplace({$,service,show,activate,close}) {
       const net=lease.deposit-lease.owed;
       fact('Deposit held',money(lease.deposit));fact('Unpaid rent',money(lease.owed));fact(net>=0?'Refund to checking':'Balance due',money(Math.abs(net)));
       fact('Garage','Stored cars return to their dealers for pickup.');
+      fact('Furniture','Goes to your storage for the next home.');
       add('actions','End lease and return keys',()=>result(service.endLease(h),'Lease ended.'),{className:'estate-primary'});return;
     }
     gallery(h);fact('Design',h.label+' · '+finishesFor(h)[0]);fact('Space',beds(h)+' · '+squareFeet(h));

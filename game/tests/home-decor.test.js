@@ -228,3 +228,131 @@ test('a home held from before keeps its staged furniture until it is arranged, a
   const again = player(); again.keys.restore(record);
   assert.ok(again.keys.homes.has(home.id)); assert.deepEqual(again.keys.homes.get(home.id).decor.levels, {});
 });
+
+import { createDesigner } from '../dist/home-designer.js';
+
+test('arranging a floor: pick up, slide into place, turn, store, bring back, and every change is saved', () => {
+  const { sim, keys } = player(), said = [], drawn = [];
+  const home = housing.homes.find(h => h.offer === 'buy' && h.layout === 'loft' && h.stories === 1 && h.width > 7);
+  keys.restore({ homes: { [home.id]: { type: 'owned' } }, cars: [] });
+  const room = createDesigner({ home, keys, say: text => said.push(text), onChange: (pieces, plan) => drawn.push(plan) });
+  const start = room.pieces, sofaAt = start.findIndex(piece => PIECES[piece.model].seat === 'lounge' && piece.w + piece.d > 2.5);
+  const sofa = start[sofaAt];
+  assert.equal(room.count, start.length); assert.deepEqual(room.storage(), []);
+
+  // Pointing at the sofa finds it. In hand it leaves a ghost; against the wall it slides in flush.
+  room.point(sofa.a, sofa.b);
+  assert.equal(room.hover, sofaAt);
+  assert.ok(room.grab()); assert.equal(room.held.from, sofaAt); assert.equal(room.hover, -1);
+  let flush = null;
+  for (const side of [-1, 1]) for (let b = .6; b < room.plan.depth - 1 && !flush; b += .2) {
+    room.point(side * (home.width / 2 - .05), b);
+    if (room.ghost.ok) flush = { side, ...room.ghost };
+  }
+  assert.ok(flush, 'somewhere along a side wall takes the sofa');
+  assert.ok(Math.abs(home.width / 2 - (flush.side * flush.a + flush.w / 2)) < .06, 'flush with the side wall: ' + flush.a);
+  // Well outside the home there is nowhere to slide to, and it says why. Letting go changes nothing.
+  room.point(home.width, 1.6);
+  assert.equal(room.ghost.ok, false); assert.equal(room.ghost.problem, 'Outside the walls');
+  assert.equal(room.drop(), false); assert.equal(said.at(-1), 'Outside the walls');
+  assert.ok(room.cancel()); assert.equal(room.pieces, start); assert.equal(drawn.length, 0);
+
+  // Turned in the hand and set down somewhere free: saved at once, and the room is drawn again.
+  room.point(sofa.a, sofa.b); room.grab(); room.turn();
+  let set = false;
+  for (let a = -home.width / 2 + 1.2; a < home.width / 2 - 1.2 && !set; a += .3) for (let b = 1; b < 3.6 && !set; b += .3) {
+    room.point(a, b);
+    if (room.ghost.ok && Math.hypot(room.ghost.a - sofa.a, room.ghost.b - sofa.b) > .8) set = room.drop();
+  }
+  assert.ok(set, 'the sofa is set down somewhere else');
+  const moved = room.pieces[sofaAt];
+  assert.deepEqual([moved.w, moved.d, moved.turn], [sofa.d, sofa.w, (sofa.turn + 1) % 4]);
+  assert.equal(keys.layout(home), room.pieces); assert.equal(drawn.length, 1);
+  assert.ok(drawn[0].seats.some(seat => seat.fixture.piece === sofaAt), 'the seat moved with it');
+  assert.equal(room.held, null);
+
+  // The coffee table goes to storage with its books, and comes back from the list.
+  const table = room.pieces.findIndex(piece => piece.model.startsWith('tableCoffee')), tableModel = room.pieces[table].model, spot = { ...room.pieces[table] };
+  const before = room.count;
+  room.point(spot.a + spot.w / 2 - .03, spot.b + spot.d / 2 - .03);
+  assert.equal(room.hover, table);
+  assert.ok(room.store()); assert.match(said.at(-1), /to storage$/);
+  assert.equal(room.count, before - 2);
+  assert.deepEqual(room.storage().map(row => [row.model, row.count, row.sort]), [[tableModel, 1, 'floor'], ['books', 1, 'top']].sort((p, q) => (p[2] === 'floor' ? 0 : 1) - (q[2] === 'floor' ? 0 : 1)));
+  assert.equal(room.take('televisionModern'), false); assert.equal(said.at(-1), 'None of these in storage');
+  assert.ok(room.take(tableModel)); assert.equal(room.held.from, -1);
+  room.point(spot.a, spot.b);
+  assert.ok(room.ghost.ok, room.ghost.problem); assert.ok(room.drop());
+  // The books need the table: on the floor beside it they are refused, on it they are taken.
+  assert.ok(room.take('books'));
+  room.point(home.width / 2 - 1.4, 3.4);
+  if (!room.ghost.ok) assert.equal(room.ghost.problem, 'Set it on a table, a shelf or a counter');
+  const back = room.pieces.at(-1);
+  room.point(back.a, back.b);
+  assert.ok(room.ghost.ok, room.ghost.problem); assert.equal(room.ghost.on, room.pieces.length - 1);
+  assert.ok(room.drop());
+  assert.equal(room.count, before); assert.deepEqual(room.storage(), []);
+  // A quarter turn where it stands carries the books round with the table.
+  room.point(back.a + back.w / 2 - .02, back.b + back.d / 2 - .02);
+  const turnedHere = room.turn();
+  if (turnedHere) assert.equal(room.pieces.at(-1).on, room.pieces.length - 2);
+  assert.equal(sim.purchases[furnitureSku(tableModel)], 1, 'nothing was bought or lost along the way');
+  assert.ok(room.clear()); assert.equal(room.count, 0); assert.equal(room.storage().reduce((sum, row) => sum + row.count, 0), start.length);
+});
+
+import { fittingStock, purchaseStock } from '../dist/shop-stock.js';
+import { menuFor } from '../dist/menu.js';
+import { showroomModel } from '../dist/showroom-models.js';
+import { setFurniturePack } from '../dist/home-pack.js';
+import { Box3, Vector3 } from '../dist/vendor/three.module.min.js';
+
+test('a furniture shop sells every piece into storage, and shows it at its real size', () => {
+  const { sim, keys } = player(), shop = { id: 'f1', kind: 'furniture', name: 'Sofa So Good' };
+  const stock = fittingStock(shop);
+  assert.equal(stock.length, 35);
+  assert.ok(stock.every(item => item.home && item.model === 'furniture' && item.price === PIECES[item.piece].price));
+  assert.deepEqual(menuFor(shop).filter(item => item.sku).map(item => item.sku), stock.map(item => item.sku));
+  // Bought at the shop, a sofa is in storage, and a second one counts beside it.
+  sim.room = { place: shop };
+  const sofa = stock.find(item => item.piece === 'loungeSofa'), funds = sim.bank.checking;
+  assert.deepEqual(purchaseStock(sim, shop, sofa), { paid: sofa.price });
+  assert.match(sim.notice, /delivered to storage/);
+  assert.equal(sim.bank.checking, funds - sofa.price * 100);
+  purchaseStock(sim, shop, sofa);
+  assert.deepEqual([...keys.stored()], [['home-loungesofa', 2]]);
+  assert.equal(purchaseStock(sim, { id: 'elsewhere', kind: 'furniture' }, sofa), null, 'only in the shop the player stands in');
+  // The sample on the turntable is the piece at the size it will have at home.
+  assert.throws(() => showroomModel(sofa), /still loading/);
+  setFurniturePack(read('assets/homes/furniture.json'));
+  for (const item of stock) {
+    const size = new Box3().setFromObject(showroomModel(item)).getSize(new Vector3()), kind = PIECES[item.piece];
+    assert.ok(Math.abs(size.x - kind.w) < .02 && Math.abs(size.y - kind.h) < .02 && Math.abs(size.z - kind.d) < .02, item.name);
+  }
+  setFurniturePack(null);
+});
+
+test('one purchase furnishes a bare floor as the open house showed it, using what is already owned', () => {
+  const { sim, keys } = player(), home = housing.homes.find(h => h.offer === 'buy' && h.stories === 1 && h.beds === 1);
+  assert.equal(keys.acquire(home, 'buy'), '');
+  const staged = stagedPieces(homePlan(home)), kit = keys.layout(home);
+  const room = createDesigner({ home, keys });
+  // The bed and the lamp it came with are part of the staging already. The boxes are not.
+  const owned = kit.filter(piece => piece.model !== 'cardboardBoxClosed').length, offer = room.staging();
+  assert.equal(offer.pieces, staged.length); assert.equal(offer.buying, staged.length - owned);
+  const price = staged.reduce((sum, piece) => sum + PIECES[piece.model].price, 0) - kit.filter(piece => piece.model !== 'cardboardBoxClosed').reduce((sum, piece) => sum + PIECES[piece.model].price, 0);
+  assert.equal(offer.cost, price);
+  const funds = sim.bank.checking;
+  assert.ok(room.furnish());
+  assert.equal(sim.bank.checking, funds - price * 100);
+  assert.deepEqual(room.pieces, staged); assert.deepEqual(keys.layout(home), staged);
+  assert.deepEqual([...keys.stored()], [['home-cardboardboxclosed', kit.filter(piece => piece.model === 'cardboardBoxClosed').length]]);
+  // Asked for again, it costs nothing and changes nothing.
+  assert.equal(room.staging().cost, 0); assert.ok(room.furnish()); assert.equal(sim.bank.checking, funds - price * 100);
+  // Without the money nothing is bought and the floor stays as it is.
+  const poor = player(), flat = housing.homes.find(h => h.offer === 'rent' && h.stories === 1);
+  assert.equal(poor.keys.acquire(flat, 'rent'), '');
+  poor.sim.bank.checking = 0; poor.sim.cash = 0;
+  const before = poor.keys.layout(flat), said = [], bare = createDesigner({ home: flat, keys: poor.keys, say: text => said.push(text) });
+  assert.equal(bare.furnish(), false); assert.match(said.at(-1), /Insufficient/);
+  assert.equal(poor.keys.layout(flat), before);
+});

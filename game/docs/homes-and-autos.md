@@ -6,11 +6,17 @@ See the furnished main floor of each design and the views from inside the game. 
 
 ## Find a home
 
-Choose **Rent** or **Buy**, then narrow the listings by neighborhood, ZIP code, address, design or garage. Sort by distance or price. Each listing shows the floor plan, bedroom count, floor, building age, parking and up-front cost. **Tour open house** takes you to the furnished unit before you commit. You can also select **Homes** on the map or press **E** at a signed entrance. A building with multiple listings lets you choose the unit.
+Choose **Rent** or **Buy**, then narrow the listings by neighborhood, ZIP code, address, design or garage. Sort by distance or price. Each listing shows the floor plan, bedroom count, floor, building age, parking and up-front cost. **Tour open house** takes you to the staged unit before you commit. You can also select **Homes** on the map or press **E** at a signed entrance. A building with multiple listings lets you choose the unit.
 
 There are 886 rentals and 633 homes for sale. The 20 designs include railroad flats, garden apartments, classic sixes, cast-iron and artist’s lofts, brownstones, detached houses, two-family duplexes and penthouses. Of the homes, 239 have two to six playable levels and 234 have garage parking. Use **WASD** to walk indoors, **E** beside an available chair to sit, and **G** for residence options, floor changes, parking or the street exit.
 
 Windows open onto the game’s live city at the height and orientation of the listed unit. The tallest listing is on floor 60. For a waterfront example, search **200 Chambers Street** and tour unit **29B**. To see a lower SoHo streetscape through a loft’s windows, visit **73 Wooster Street, 5A**.
+
+## Furnish it
+
+The open house is the seller's staging. A home changes hands with its kitchen and bathroom, one bed, a floor lamp and the two boxes you moved in with. A home you already held keeps the furniture it had.
+
+Inside, press **G** and choose **Arrange this floor**. The plan shows every piece and the room is shown beside it. Click a piece to pick it up and click to set it down, **R** to turn it, **X** to put it in storage. Storage is shared by all your homes, and furniture from a lease that ends goes back to it. Furniture shops sell 35 pieces, delivered to storage; **Furnish as the open house** buys whatever a floor is missing in one go. [How it works and what is planned](home-furnishing.md)
 
 ## Pay rent
 

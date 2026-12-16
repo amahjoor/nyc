@@ -150,6 +150,29 @@ export class Ownership {
     if(!decor)return false;
     decor.levels[level]=pieces;this.changed();return true;
   }
+  /**
+   * What it would take to furnish a floor as the open house showed it. What stands on the floor
+   * now goes back to storage first, and anything in storage that the staging uses is used; `cost`
+   * is for the pieces still missing.
+   */
+  stagingOffer(home,level=0) {
+    const staged=stagedPieces(homePlan(home,level)),have=this.stored(),buy=[];
+    for(const [sku,count] of countPieces(this.homes.get(home.id)?.decor?.levels[level] || []))have.set(sku,(have.get(sku) || 0)+count);
+    for(const piece of staged){
+      const sku=furnitureSku(piece.model);
+      if(have.get(sku)>0)have.set(sku,have.get(sku)-1);else buy.push(piece);
+    }
+    return {staged,buy,cost:buy.reduce((sum,piece)=>sum+PIECES[piece.model].price,0)};
+  }
+  /** Buy what is missing and stand the floor as the open house showed it. */
+  furnishAsStaged(home,level=0) {
+    const decor=this.homes.get(home.id)?.decor;
+    if(!decor)return 'Arrange this floor first.';
+    const {staged,buy,cost}=this.stagingOffer(home,level);
+    if(cost && !dollars(this.sim,cost,'Furniture · '+home.address))return unavailable;
+    this.grant(buy);decor.levels[level]=staged;
+    this.changed();return '';
+  }
   /** How many of each piece stand in the player's homes, by SKU. */
   placed() {
     const counts=new Map();

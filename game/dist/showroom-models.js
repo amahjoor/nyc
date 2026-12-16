@@ -5,6 +5,28 @@ import {albumJacket} from './record-decks.js';
 // the same silhouettes in fewer triangles for rooms seen across the street.
 import * as THREE from './vendor/three.module.min.js';
 import { guitarBody } from './shop-products.js';
+import { PIECES } from './home-catalog.js';
+import { furniturePack } from './home-pack.js';
+
+// A furniture shop shows its pieces in oak and green cloth. At home they take the finish of the home.
+const SHOWROOM_FINISH={wood:'#a37450',woodDark:'#5a4636',carpet:'#667650',carpetDarker:'#434e39',carpetBlue:'#58787a',carpetWhite:'#e4dfce',plant:'#518568'};
+function furniturePiece(model){
+  const pack=furniturePack(),kind=PIECES[model];
+  if(!pack?.models[model] || !kind)throw new Error('Furniture is still loading');
+  const [points,faces]=pack.models[model],positions=[],colors=[],tone=new THREE.Color();
+  for(const [mat,indices] of Object.entries(faces)){
+    tone.set(SHOWROOM_FINISH[mat] || pack.palette[mat] || '#ffffff');
+    for(const i of indices){
+      positions.push((points[i*3]/1000-.5)*kind.w,points[i*3+1]/1000*kind.h,(points[i*3+2]/1000-.5)*kind.d);
+      colors.push(tone.r,tone.g,tone.b);
+    }
+  }
+  const geometry=new THREE.BufferGeometry();
+  geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+  geometry.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+  geometry.computeVertexNormals();
+  return new THREE.Mesh(geometry,new THREE.MeshStandardMaterial({vertexColors:true,roughness:.78,side:THREE.DoubleSide}));
+}
 
 const finish=(color,metalness=0,roughness=.45)=>new THREE.MeshStandardMaterial({color,metalness,roughness});
 function piece(group,geometry,material,x=0,y=0,z=0){
@@ -116,6 +138,10 @@ function acoustic(group,color){
 
 export function showroomModel(item){
   const group=new THREE.Group();
+  if(item.model==='furniture'){
+    group.add(furniturePiece(item.piece));
+    return group;
+  }
   if(item.model==='keepsake'){
     group.add(keepsakeMesh(item));
     return group;

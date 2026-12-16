@@ -660,6 +660,21 @@
     <canvas id="phone-thumb" aria-hidden="true"></canvas>
     <button id="phone-close" class="phone-sleep" aria-label="Put away phone" title="Put away phone (Esc)"></button>
   </section>
+  <section id="home-designer" class="home-designer" hidden role="dialog" aria-label="Arrange your home">
+    <header><h2 id="designer-title">Your home</h2><span id="designer-count" title="Pieces on this floor"></span><button type="button" id="designer-done">Done</button></header>
+    <div class="designer-body">
+      <canvas id="designer-plan" tabindex="0" aria-label="Plan of this floor: the street windows are at the top and the door at the bottom"></canvas>
+      <aside class="designer-side">
+        <h3>In storage</h3>
+        <ul id="designer-storage"></ul>
+        <p id="designer-empty">Nothing in storage. Furniture shops deliver here, and anything you put away waits here.</p>
+        <p id="designer-status" role="status"></p>
+        <p class="designer-keys">Click a piece to pick it up, click again to set it down.<br><b>R</b> or the wheel turns · <b>X</b> puts away · <b>Esc</b> lets go<br>Arrow keys move the pointer</p>
+        <button type="button" id="designer-stage">Furnish as the open house</button>
+        <button type="button" id="designer-clear">Put everything in storage</button>
+      </aside>
+    </div>
+  </section>
   <section id="game-map" class="game-map" hidden role="dialog" aria-modal="true" aria-label="Street map">
     <div class="game-map-toolbar">
       <form id="game-map-search" class="game-map-search" role="search">

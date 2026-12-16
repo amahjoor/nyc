@@ -46,14 +46,16 @@ A furnished floor is a list of pieces (`home-decor.js`). A piece is a catalogue 
 
 - [x] The catalogue and the layout model, with their rules.
 - [x] Furniture saved with each home; homes handed over bare; storage.
-- [ ] The designer: an overhead view of the floor, pick up, move, turn, store, bring from storage, with the reason when something cannot go there.
-- [ ] Furniture shops sell furniture, delivered to storage. One purchase furnishes a floor as the open house showed it.
+- [x] The designer. At home press **G** and choose **Arrange this floor**. A plan of the floor shows every piece; the room itself is shown beside it from a high corner. Click a piece to pick it up and click again to set it down; **R** or the wheel turns it; **X** puts it in storage with whatever is on it; **Esc** lets go. A piece that does not quite fit slides to the nearest place that does, and when there is none the reason is given. Arrow keys and a gamepad move the same pointer. Each change is saved as it is made.
+- [x] Furniture shops sell all 35 movable pieces, each shown at its real size before it is bought and delivered to storage.
+- [x] **Furnish as the open house** in the designer stands a floor as it was staged, in one purchase, using whatever the player already owns.
 - [ ] Things bought elsewhere, mugs, books, records, prints, plants, placed on furniture and walls.
 - [ ] Comfort: the best piece of each kind counts, with milestones and a rested bonus, and no penalties.
 - [ ] Friends who visit see the home as its owner arranged it.
-- [ ] Finer turns and free placement.
+- [ ] Finer turns and free placement; picking a piece by pointing at the room itself.
 
 ## What has been checked
 
-- `tests/home-decor.test.js`: the catalogue against the shipped models; every staged floor of every listed home turned into pieces and back; moving, turning, stacking, storing; the starter kit in one home in seven; the save file; a home changing hands, a lease ending, and a home held from before.
-- Not yet seen in a browser.
+- `tests/home-decor.test.js`: the catalogue against the shipped models; every staged floor of every listed home turned into pieces and back; moving, turning, stacking, storing; the starter kit in one home in seven; the save file; a home changing hands, a lease ending, and a home held from before; a whole session in the designer; buying at a furniture shop; furnishing a floor as staged, with and without the money.
+- In the game, playing alone (2026-12-16), with screenshots: an open house staged as before; the designer on a home held from before, moving and turning the sofa, storing the coffee table with its books and bringing it back; a newly bought flat arriving with a bed, a lamp and two boxes and nowhere to sit; **Furnish as the open house** for $4,150 filling it; and a sofa bought at a furniture shop in SoHo landing in storage.
+- Not checked: the designer with a gamepad or on a phone-sized screen; homes with more than one floor in the game.

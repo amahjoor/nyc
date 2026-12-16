@@ -1,0 +1,144 @@
+// Arranging a floor of a home: what the designer does, without how it is shown.
+//
+// The player points at the floor. With nothing in hand, the piece under the pointer can be picked
+// up, turned where it stands or sent to storage. With a piece in hand, from the room or from
+// storage, a ghost of it follows the pointer and shows where it would stand; it is set down
+// there, turned, or put away. A piece that does not quite fit slides to the nearest place that
+// does, so it sits flush against a wall or beside the sofa without fine aiming. Each change is
+// saved as it is made and reported, so that the room can be drawn again.
+import { PIECES, furnitureSku, furnitureModel, footprint } from './home-catalog.js';
+import { placeProblem, movePiece, takePiece, addPiece, pieceAt, carried, MAX_PIECES } from './home-decor.js';
+import { homePlan } from './home-plans.js';
+
+// How far a piece slides to find room, and the steps it tries, nearest first.
+const REACH = .42, STEP = .03;
+const SLIDES = [];
+for (let i = -Math.round(REACH / STEP); i <= Math.round(REACH / STEP); i++) for (let j = -Math.round(REACH / STEP); j <= Math.round(REACH / STEP); j++) {
+  const da = i * STEP, db = j * STEP, far = Math.hypot(da, db);
+  if (far <= REACH + 1e-9) SLIDES.push([da, db, far + (i && j ? .004 : 0)]);
+}
+SLIDES.sort((p, q) => p[2] - q[2]);
+const cm = value => Math.round(value * 100) / 100 || 0;
+const sorts = { floor: 0, top: 1 };
+
+export function createDesigner({ home, level = 0, keys, onChange = () => {}, say = () => {} }) {
+  let pieces = keys.arrange(home, level), plan = homePlan(home, level, pieces);
+  let held = null, hover = -1, ghost = null;
+  const pointer = { a: 0, b: plan.depth / 2 };
+
+  function commit(next, message) {
+    pieces = next; plan = homePlan(home, level, pieces);
+    keys.setLayout(home, level, pieces);
+    held = null; ghost = null; hover = pieceAt(pieces, pointer.a, pointer.b);
+    onChange(pieces, plan);
+    if (message) say(message);
+    return true;
+  }
+  // Where the piece in hand would stand if it were set down now.
+  function aim() {
+    if (!held) { ghost = null; return; }
+    const from = held.from >= 0 ? pieces[held.from] : null;
+    const swap = from ? ((held.turn - from.turn) % 4 + 4) % 2 : 0;
+    const size = from ? { w: swap ? from.d : from.w, d: swap ? from.w : from.d, h: from.h } : { ...footprint(held.model, held.turn), h: PIECES[held.model].h };
+    const base = { model: held.model, turn: held.turn, ...size, y: 0, on: -1 };
+    let found = null, reason = '';
+    for (const [da, db] of SLIDES) {
+      const trial = { ...base, a: cm(pointer.a + da), b: cm(pointer.b + db) }, rest = { shelf: held.shelf };
+      const problem = placeProblem(plan, pieces, trial, held.from, rest);
+      if (!problem) { found = { ...trial, y: rest.y, on: rest.on, shelf: rest.shelf }; break; }
+      reason ||= problem;
+    }
+    ghost = found ? { ...found, ok: true, problem: '' } : { ...base, a: cm(pointer.a), b: cm(pointer.b), ok: false, problem: reason };
+  }
+
+  return {
+    home, level,
+    get pieces() { return pieces; }, get plan() { return plan; },
+    /** The piece in hand: its model, turn, and the piece it was picked up from (-1 from storage). */
+    get held() { return held; },
+    /** Where the piece in hand would stand, with `ok` and, when it cannot, the reason. */
+    get ghost() { return ghost; },
+    /** The piece under the pointer while nothing is in hand, or -1. */
+    get hover() { return hover; },
+    get count() { return pieces.length; }, limit: MAX_PIECES,
+    /** What is waiting in storage that can stand in a home, floor pieces first. */
+    storage() {
+      return [...keys.stored()].map(([sku, count]) => ({ sku, model: furnitureModel(sku), count })).filter(row => row.model)
+        .map(row => ({ ...row, name: PIECES[row.model].name, sort: PIECES[row.model].sort }))
+        .sort((p, q) => sorts[p.sort] - sorts[q.sort] || p.name.localeCompare(q.name));
+    },
+    /** The pointer is over this place on the floor. */
+    point(a, b) {
+      pointer.a = a; pointer.b = b;
+      if (held) aim(); else hover = pieceAt(pieces, a, b);
+    },
+    /** Pick up the piece under the pointer. It stays where it is until it is set down somewhere else. */
+    grab() {
+      if (held || hover < 0) return false;
+      held = { model: pieces[hover].model, turn: pieces[hover].turn, from: hover, shelf: undefined };
+      hover = -1; aim();
+      return true;
+    },
+    /** Take one of these out of storage into the hand. */
+    take(model) {
+      if (!(keys.stored().get(furnitureSku(model)) > 0)) { say('None of these in storage'); return false; }
+      if (pieces.length >= MAX_PIECES) { say('This floor is full'); return false; }
+      held = { model, turn: 0, from: -1, shelf: undefined };
+      hover = -1; aim();
+      return true;
+    },
+    /** A quarter turn: of the piece in hand, or of the piece under the pointer where it stands. */
+    turn(step = 1) {
+      if (held) { held.turn = ((held.turn + step) % 4 + 4) % 4; aim(); return true; }
+      if (hover < 0) return false;
+      const piece = pieces[hover], turned = movePiece(plan, pieces, hover, piece.a, piece.b, piece.turn + step);
+      if (typeof turned === 'string') { say(turned); return false; }
+      return commit(turned);
+    },
+    /** Try the next shelf up or down for a small thing in hand. */
+    shelf(step = 1) {
+      if (!held || PIECES[held.model].sort !== 'top') return false;
+      held.shelf = Math.max(0, (held.shelf ?? ghost?.shelf ?? 0) + step); aim();
+      return true;
+    },
+    /** Set the piece in hand down where its ghost shows. */
+    drop() {
+      if (!held) return false;
+      if (!ghost?.ok) { say(ghost?.problem || 'It cannot go there'); return false; }
+      const next = held.from >= 0 ? movePiece(plan, pieces, held.from, ghost.a, ghost.b, held.turn, ghost.shelf)
+        : addPiece(plan, pieces, held.model, ghost.a, ghost.b, held.turn, ghost.shelf);
+      if (typeof next === 'string') { say(next); return false; }
+      return commit(next);
+    },
+    /** Put the piece in hand, or the one under the pointer, into storage with everything on it. */
+    store() {
+      if (held && held.from < 0) { held = null; ghost = null; return true; }
+      const index = held ? held.from : hover;
+      if (index < 0) return false;
+      const riders = carried(pieces, index).size, { pieces: left } = takePiece(pieces, index), name = PIECES[pieces[index].model].name;
+      return commit(left, name + (riders ? ' and ' + riders + ' on it' : '') + ' to storage');
+    },
+    /** Let go without changing anything. */
+    cancel() {
+      if (!held) return false;
+      held = null; ghost = null; hover = pieceAt(pieces, pointer.a, pointer.b);
+      return true;
+    },
+    /** What it costs to furnish this floor as the open house showed it, and how many pieces that buys. */
+    staging() {
+      const offer = keys.stagingOffer(home, level);
+      return { cost: offer.cost, buying: offer.buy.length, pieces: offer.staged.length };
+    },
+    /** Pay for what is missing and stand the floor as the open house showed it. */
+    furnish() {
+      const problem = keys.furnishAsStaged(home, level);
+      if (problem) { say(problem); return false; }
+      return commit(keys.layout(home, level), 'Furnished as the open house showed it');
+    },
+    /** Everything movable on this floor goes to storage. */
+    clear() {
+      if (!pieces.length) return false;
+      return commit([], 'Everything on this floor is in storage');
+    },
+  };
+}

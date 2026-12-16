@@ -296,6 +296,40 @@ export function buildPremises(plan,floor,pack,cars,vehicleMeshes,layer=ROOM_LAYE
     if(print){print.geometry.dispose();print.material.dispose();}
   }};
 }
+// One piece by itself, for the designer: the ghost that follows the pointer and the outline of
+// the piece under it. It stands at the origin of the home's frame and is moved by its parent.
+export function pieceGhost(pack,layer=ROOM_LAYER) {
+  const group=new THREE.Group(),solid=new THREE.MeshBasicMaterial({transparent:true,opacity:.5,depthWrite:false});
+  const body=new THREE.Mesh(new THREE.BufferGeometry(),solid);
+  const edge=new THREE.LineSegments(new THREE.BufferGeometry(),new THREE.LineBasicMaterial({color:0xfff4de}));
+  group.add(body,edge);group.visible=false;group.name='Piece in hand';
+  group.traverse(o=>o.layers.set(layer));
+  let shown='';
+  return {group,
+    /** Show a piece: its model, size and turn, where it stands, and whether it may stand there. Nothing hides it. */
+    show(thing,ok=true,filled=true) {
+      group.visible=Boolean(thing);
+      if(!thing)return;
+      const key=[thing.model,thing.w,thing.d,thing.h,thing.turn].join(' ');
+      if(key!==shown){
+        shown=key;
+        const [points,faces]=pack.models[thing.model],angle=(thing.turn||0)*Math.PI/2,sn=Math.sin(angle),cs=Math.cos(angle),positions=[];
+        for(const indices of Object.values(faces))for(const i of indices){
+          const u=points[i*3]/1000-.5,v=points[i*3+2]/1000-.5;
+          positions.push((cs*u+sn*v)*thing.w,points[i*3+1]/1000*thing.h,(cs*v-sn*u)*thing.d);
+        }
+        body.geometry.dispose();body.geometry=new THREE.BufferGeometry();
+        body.geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+        edge.geometry.dispose();
+        edge.geometry=new THREE.EdgesGeometry(new THREE.BoxGeometry(thing.w+.04,thing.h+.04,thing.d+.04));
+      }
+      edge.position.y=thing.h/2;
+      body.visible=filled;
+      solid.color.set(ok?0x6fd08c:0xe0584a);edge.material.color.set(ok?0xfff4de:0xe0584a);
+      group.position.set(thing.a,thing.y||0,thing.b);
+    },
+    dispose(){group.removeFromParent();body.geometry.dispose();edge.geometry.dispose();solid.dispose();edge.material.dispose();}};
+}
 export function createEntrySigns(scene,ground) {
   const root=new THREE.Group();scene.add(root);
   let signature='';

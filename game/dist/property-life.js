@@ -3,17 +3,19 @@ import { favoriteGift } from './city-gifts.js';
 import { roomLocal, roomPoint } from './room.js';
 import { nearestStreet } from './road-stream.js';
 import { homePlan, garagePlan, showroomPlan } from './home-plans.js';
-import { buildPremises, createEntrySigns, premisesFinish } from './home-interiors.js';
+import { buildPremises, createEntrySigns, premisesFinish, pieceGhost } from './home-interiors.js';
 import { formatMoney } from './money.js';
+import { setFurniturePack } from './home-pack.js';
 
 const gap=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const cell=(x,z)=>Math.floor(x/160)+','+Math.floor(z/160);
-export function createPropertyLife({sim,keys,scene,ground,vehicles,dealerFront,menu,notice,transition,ready,directions,travel,phone,prepareLayer}) {
+export function createPropertyLife({sim,keys,scene,ground,vehicles,dealerFront,menu,notice,transition,ready,directions,travel,phone,prepareLayer,arrange}) {
   let finish=null;
   let active=null,near=[],data=null,lastFocus=null,doors=[],here=null;
   const signs=createEntrySigns(scene,ground),grid=new Map();
   function attach(catalog) {
     data=catalog;grid.clear();lastFocus=null;
+    setFurniturePack(catalog.furniture);
     keys.updateDealers(catalog.auto);
     for(const item of [...data.housing.buildings,...data.auto.dealers]){
       const key=cell(item.x,item.z);
@@ -105,6 +107,30 @@ export function createPropertyLife({sim,keys,scene,ground,vehicles,dealerFront,m
     notice(garage?'Residents’ garage':home?(keys.homes.has(home.id)?'Home · ':'Open house · ')+home.name:door.name);
     return true;
   }
+  // The furniture of the home the player stands in has changed. Build the floor again where it
+  // is, with the player where they stood.
+  function refit(pieces) {
+    const old=active;
+    if(!old?.home || old.garage || !sim.room)return false;
+    const {home,level}=old,plan=homePlan(home,level,pieces);
+    plan.property=home;
+    Object.assign(plan,{x:old.plan.x,z:old.plan.z,nx:old.plan.nx,nz:old.plan.nz,tx:old.plan.tx,tz:old.plan.tz,place:old.plan.place,atHome:old.plan.atHome});
+    const view=buildPremises(plan,old.floor,data.furniture,[],vehicles,ROOM_LAYER,finish);
+    view.setKeepsake?.(favoriteGift(sim));
+    Object.assign(view,{source:old.source,entryDoor:old.entryDoor,streetExit:old.streetExit,home,level,garage:false});
+    const {a,b}=sim.room;
+    sim.doorway=view;sim.room={...plan,floor:old.floor,a,b};
+    old.dispose();scene.add(view.group);active=view;
+    return true;
+  }
+  // A piece shown by itself in the home, for the designer. It belongs to whichever floor is built.
+  let ghost=null;
+  function showPiece(thing,ok,filled) {
+    if(!active?.home){ghost?.show(null);return;}
+    ghost ??= pieceGhost(data.furniture);
+    if(ghost.group.parent!==active.group)active.group.add(ghost.group);
+    ghost.show(thing,ok,filled);
+  }
   function collect(car) {
     const view=active;
     if(!view)return;
@@ -156,6 +182,7 @@ export function createPropertyLife({sim,keys,scene,ground,vehicles,dealerFront,m
       }else{
         if(level+1<home.stories)rows.push({name:'Go upstairs',note:'Floor '+(home.floor+level+1),act:()=>enter(door,{home,level:level+1})});
         if(level>0)rows.push({name:'Go downstairs',note:'Floor '+(home.floor+level-1),act:()=>enter(door,{home,level:level-1})});
+        if(keys.homes.has(home.id) && arrange)rows.unshift({name:'Arrange this floor',note:'Move, turn and store your furniture',act:()=>arrange(view)});
         if(keys.homes.has(home.id) && home.spaces)rows.push({name:'Enter garage',act:()=>enter(door,{home,garage:true})});
         rows.push({name:keys.homes.has(home.id)?'Property details':'View listing',act:()=>phone().openMarket('homes',home.id)});
       }
@@ -206,7 +233,7 @@ export function createPropertyLife({sim,keys,scene,ground,vehicles,dealerFront,m
     const door=doorFor(source,lastFocus?.fronts||[]);
     if(!enter(door,isDealer?{}:{home:item,garage})){directions(source);notice('Follow the pin to the entrance.');}
   }
-  return {attach,update,interact,visit,exit:finishExit,get active(){return active;},get here(){return here;},
+  return {attach,update,interact,visit,exit:finishExit,refit,showPiece,get active(){return active;},get here(){return here;},
     get hint(){
       const car=besideDisplay();
       if(car)return car.name+' · '+formatMoney(car.price)+' · E to inspect';

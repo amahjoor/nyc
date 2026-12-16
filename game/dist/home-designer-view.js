@@ -1,0 +1,211 @@
+// The designer on screen: a plan of the floor to point at, the list of what is in storage, and the
+// room itself shown from a high corner with a ghost of the piece in hand.
+//
+// The plan is drawn with the street windows at the top and the door at the bottom. Mouse, keys
+// and a gamepad all move one pointer over it. home-designer.js decides what each action does.
+import { PIECES } from './home-catalog.js';
+import { createDesigner } from './home-designer.js';
+import { roomPoint } from './room.js';
+
+const TINT = { seat: '#b98a63', table: '#8f6a4a', bed: '#6f8fae', store: '#7c6a58', light: '#d9b65c', plant: '#6f9a6a', other: '#8b8f8c', top: '#e6dcc4' };
+function tintOf(model) {
+  const kind = PIECES[model];
+  if (kind.sort === 'top') return kind.plant ? TINT.plant : kind.light ? TINT.light : TINT.top;
+  return kind.seat ? TINT.seat : kind.bed ? TINT.bed : kind.light ? TINT.light : kind.plant ? TINT.plant : kind.top ? TINT.table : /bookcase|cabinet|coat/i.test(model) ? TINT.store : TINT.other;
+}
+
+/** Draw a floor on a 2D canvas. Returns how a point of the canvas maps to the floor. */
+export function drawPlan(context, width, height, room, { pieces, hover = -1, held = null, ghost = null, player = null } = {}) {
+  const plan = room, margin = 14;
+  const scale = Math.min((width - margin * 2) / plan.width, (height - margin * 2) / plan.depth);
+  const left = (width - plan.width * scale) / 2 + plan.width * scale / 2, top = (height - plan.depth * scale) / 2;
+  const x = a => left + a * scale, y = b => top + b * scale;
+  const rect = (t, grow = 0) => [x(t.a - t.w / 2) - grow, y(t.b - t.d / 2) - grow, t.w * scale + grow * 2, t.d * scale + grow * 2];
+  context.clearRect(0, 0, width, height);
+  // The floor, the rooms by name, and the walls round it.
+  context.fillStyle = '#3a312a'; context.fillRect(x(-plan.width / 2), y(0), plan.width * scale, plan.depth * scale);
+  context.font = '600 ' + Math.max(9, Math.min(12, scale * .28)) + 'px sans-serif'; context.textAlign = 'center'; context.textBaseline = 'middle';
+  context.fillStyle = '#ffffff26';
+  for (const zone of plan.rooms) context.fillText(zone.label.toUpperCase(), x((zone.left + zone.right) / 2), y((zone.front + zone.back) / 2));
+  context.strokeStyle = '#d8cfbd'; context.lineWidth = 3; context.strokeRect(x(-plan.width / 2), y(0), plan.width * scale, plan.depth * scale);
+  // Street windows along the top, the door at the bottom.
+  context.strokeStyle = '#8ec3d6'; context.lineWidth = 4; context.beginPath(); context.moveTo(x(-plan.width / 2 + .3), y(0)); context.lineTo(x(plan.width / 2 - .3), y(0)); context.stroke();
+  context.strokeStyle = '#3a312a'; context.lineWidth = 5; context.beginPath(); context.moveTo(x(plan.entry.a - .5), y(plan.depth)); context.lineTo(x(plan.entry.a + .5), y(plan.depth)); context.stroke();
+  for (const thing of plan.things) {
+    if (thing.piece !== undefined) continue;
+    if (thing.kind === 'wall') { context.fillStyle = '#d8cfbd'; context.fillRect(...rect(thing)); }
+    else if (thing.kind === 'landing') { context.fillStyle = '#5b5148'; context.fillRect(...rect(thing)); }
+    else if (thing.kind === 'model' && thing.solid) { context.fillStyle = '#566068'; context.fillRect(...rect(thing)); context.strokeStyle = '#2a3136'; context.lineWidth = 1; context.strokeRect(...rect(thing)); }
+  }
+  // What stands on the floor first, then what sits on it.
+  const order = pieces.map((piece, index) => index).sort((p, q) => pieces[p].y - pieces[q].y);
+  for (const index of order) {
+    const piece = pieces[index], lifted = held?.from === index;
+    context.globalAlpha = lifted ? .28 : 1;
+    context.fillStyle = tintOf(piece.model); context.fillRect(...rect(piece));
+    context.strokeStyle = index === hover ? '#ffffff' : '#1b1f22'; context.lineWidth = index === hover ? 2.5 : 1; context.strokeRect(...rect(piece, index === hover ? 1 : 0));
+    // Which way it faces: a line along its back.
+    if (PIECES[piece.model].seat || PIECES[piece.model].bed) {
+      const [da, db] = [[0, -1], [-1, 0], [0, 1], [1, 0]][piece.turn];
+      context.strokeStyle = '#00000059'; context.lineWidth = 3; context.beginPath();
+      context.moveTo(x(piece.a - da * piece.w / 2 - db * piece.w / 2), y(piece.b - db * piece.d / 2 - da * piece.d / 2));
+      context.lineTo(x(piece.a - da * piece.w / 2 + db * piece.w / 2), y(piece.b - db * piece.d / 2 + da * piece.d / 2)); context.stroke();
+    }
+    context.globalAlpha = 1;
+  }
+  if (ghost) {
+    context.globalAlpha = .62; context.fillStyle = ghost.ok ? '#6fd08c' : '#e0584a'; context.fillRect(...rect(ghost));
+    context.globalAlpha = 1; context.strokeStyle = ghost.ok ? '#eafff0' : '#ffd9d3'; context.lineWidth = 2; context.strokeRect(...rect(ghost));
+  }
+  if (player) { context.fillStyle = '#ffffff'; context.beginPath(); context.arc(x(player.a), y(player.b), 3.5, 0, Math.PI * 2); context.fill(); }
+  return { toFloor: (px, py) => ({ a: (px - left) / scale, b: (py - top) / scale }), scale };
+}
+
+export function createDesignerView({ $, sim, keys, life, setView, notice, onOpenChange = () => {} }) {
+  const panel = $('home-designer'), canvas = $('designer-plan'), list = $('designer-storage'), status = $('designer-status');
+  const context = canvas.getContext('2d');
+  let room = null, map = null, dirty = true, eye = null, shownStorage = '';
+  const pointer = { a: 0, b: 1 };
+  const say = text => { status.textContent = text; };
+  const close = () => {
+    if (!room) return;
+    room = null; panel.hidden = true; setView(null); life.showPiece(null);
+    // Furniture may now stand where the player was. Step them back to the way in.
+    const here = sim.room;
+    if (here?.things.some(t => t.solid && Math.abs(here.a - t.a) < t.w / 2 + .2 && Math.abs(here.b - t.b) < t.d / 2 + .2)) {
+      const [px, pz] = roomPoint(here, here.entry.a, here.entry.b);
+      Object.assign(here, { a: here.entry.a, b: here.entry.b }); Object.assign(sim.player, { x: px, z: pz, speed: 0, velocityX: 0, velocityZ: 0 });
+    }
+    onOpenChange(false);
+  };
+  function storage() {
+    const rows = room.storage(), key = rows.map(row => row.sku + row.count).join('|') + (room.held?.from === -1 ? room.held.model : '') + '#' + room.count;
+    if (key === shownStorage) return;
+    shownStorage = key;
+    list.replaceChildren(...rows.map(row => {
+      const item = document.createElement('li'), button = document.createElement('button');
+      button.type = 'button'; button.dataset.model = row.model;
+      button.setAttribute('aria-pressed', String(room.held?.from === -1 && room.held.model === row.model));
+      const name = document.createElement('span'), count = document.createElement('b');
+      name.textContent = row.name; count.textContent = '× ' + row.count;
+      button.append(name, count); item.append(button);
+      return item;
+    }));
+    $('designer-empty').hidden = rows.length > 0;
+    // One purchase stands the floor as the open house showed it, using what is already owned.
+    const offer = room.staging(), stage = $('designer-stage');
+    stage.textContent = offer.cost ? 'Furnish as the open house · $' + offer.cost.toLocaleString('en-US') : 'Arrange as the open house';
+    stage.title = offer.buying ? 'Buys ' + offer.buying + ' of its ' + offer.pieces + ' pieces; the rest come from storage' : 'Everything it needs is already yours';
+  }
+  function describe() {
+    const held = room.held, ghost = room.ghost;
+    $('designer-count').textContent = room.count + ' / ' + room.limit;
+    if (held) say(PIECES[held.model].name + (ghost?.ok ? ' · click to set down' : ' · ' + (ghost?.problem || 'point at the floor')));
+    else if (room.hover >= 0) say(PIECES[room.pieces[room.hover].model].name + ' · click to pick up · R turn · X store');
+    else if (!status.textContent || /click to|point at/.test(status.textContent)) say('Point at a piece, or choose one from storage.');
+  }
+  const act = { drop: () => room.drop(), grab: () => room.grab(), turn: step => room.turn(step), store: () => room.store(), cancel: () => room.cancel() };
+  function press() { if (room.held) act.drop(); else act.grab(); dirty = true; }
+  function point(a, b) { pointer.a = a; pointer.b = b; room.point(a, b); dirty = true; }
+  canvas.addEventListener('pointermove', event => {
+    if (!room || !map) return;
+    const box = canvas.getBoundingClientRect(), at = map.toFloor(event.clientX - box.left, event.clientY - box.top);
+    point(at.a, at.b);
+  });
+  canvas.addEventListener('pointerdown', event => {
+    if (!room || !map) return;
+    event.preventDefault(); canvas.focus();
+    const box = canvas.getBoundingClientRect(), at = map.toFloor(event.clientX - box.left, event.clientY - box.top);
+    point(at.a, at.b);
+    if (event.button === 2) act.turn(1); else press();
+  });
+  canvas.addEventListener('contextmenu', event => event.preventDefault());
+  canvas.addEventListener('wheel', event => { if (room) { event.preventDefault(); act.turn(event.deltaY > 0 ? 1 : -1); dirty = true; } }, { passive: false });
+  list.addEventListener('click', event => {
+    const button = event.target.closest?.('button');
+    if (room && button?.dataset.model) { room.take(button.dataset.model); room.point(pointer.a, pointer.b); dirty = true; canvas.focus(); }
+  });
+  $('designer-done').addEventListener('click', close);
+  $('designer-clear').addEventListener('click', () => { if (room) { room.clear(); dirty = true; } });
+  $('designer-stage').addEventListener('click', () => { if (room) { room.furnish(); dirty = true; } });
+
+  return {
+    get open() { return Boolean(room); },
+    /** Start arranging the floor of the home the player stands in. */
+    start(view) {
+      if (room || !view?.home || view.garage || !keys.homes.has(view.home.id)) return false;
+      room = createDesigner({ home: view.home, level: view.level, keys, say, onChange: pieces => { life.refit(pieces); dirty = true; } });
+      // The floor is built from the player's own pieces from here on.
+      life.refit(room.pieces);
+      $('designer-title').textContent = view.home.name + (view.home.stories > 1 ? ' · Floor ' + (view.home.floor + view.level) : '');
+      panel.hidden = false; shownStorage = ''; status.textContent = ''; eye = null;
+      // The plan keeps the proportions of the floor: most homes are long and narrow.
+      canvas.style.setProperty('--plan-ratio', String(Math.max(.34, Math.min(1.5, room.plan.width / room.plan.depth))));
+      point(sim.room?.a ?? 0, sim.room?.b ?? 1);
+      canvas.focus(); onOpenChange(true);
+      return true;
+    },
+    close,
+    /** A key while the designer is open. Returns whether it was used. */
+    key(event) {
+      if (!room || event.type !== 'keydown') return Boolean(room);
+      const step = event.shiftKey ? .5 : .1, move = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[event.key];
+      if (move) point(pointer.a + move[0], pointer.b + move[1]);
+      else if (event.code === 'KeyR') act.turn(event.shiftKey ? -1 : 1);
+      else if (event.code === 'KeyX' || event.key === 'Delete' || event.key === 'Backspace') act.store();
+      else if (event.key === 'Enter' || event.code === 'Space') press();
+      else if (event.key === 'Escape' || event.code === 'KeyG') { if (!act.cancel()) close(); }
+      else if (event.code === 'BracketLeft' || event.code === 'BracketRight') room.shelf(event.code === 'BracketRight' ? 1 : -1);
+      else return true;
+      event.preventDefault?.(); dirty = true;
+      return true;
+    },
+    /** A gamepad button: the d-pad moves the pointer, A acts, X turns, Y stores, B lets go or leaves. */
+    pad(index) {
+      if (!room) return false;
+      const move = { 12: [0, -.25], 13: [0, .25], 14: [-.25, 0], 15: [.25, 0] }[index];
+      if (move) point(pointer.a + move[0], pointer.b + move[1]);
+      else if (index === 0) press();
+      else if (index === 2) act.turn(1);
+      else if (index === 3) act.store();
+      else if (index === 1 || index === 9) { if (!act.cancel()) close(); }
+      dirty = true;
+      return true;
+    },
+    /** Once a frame: draw the plan when something changed, and keep the room in view from a high corner. */
+    frame(dt) {
+      if (!room) return;
+      const view = life.active;
+      if (!view?.home || !sim.room) { close(); return; }
+      if (dirty) {
+        const box = canvas.getBoundingClientRect(), ratio = Math.min(2, globalThis.devicePixelRatio || 1);
+        const w = Math.max(120, Math.round(box.width)), h = Math.max(120, Math.round(box.height));
+        if (canvas.width !== w * ratio || canvas.height !== h * ratio) { canvas.width = w * ratio; canvas.height = h * ratio; }
+        context.setTransform(ratio, 0, 0, ratio, 0, 0);
+        map = drawPlan(context, w, h, room.plan, { pieces: room.pieces, hover: room.hover, held: room.held, ghost: room.ghost, player: { a: sim.room.a, b: sim.room.b } });
+        storage(); describe(); dirty = false;
+      }
+      const ghost = room.ghost, under = room.hover >= 0 ? room.pieces[room.hover] : null;
+      life.showPiece(ghost || under, ghost ? ghost.ok : true, Boolean(ghost));
+      // Look across the room from the corner furthest from what is being pointed at.
+      const plan = room.plan, focus = ghost || under || pointer;
+      const zone = plan.rooms.find(r => focus.a >= r.left && focus.a <= r.right && focus.b >= r.front && focus.b <= r.back) || { left: -plan.width / 2, right: plan.width / 2, front: 0, back: plan.depth };
+      let corner = null, far = -1;
+      for (const a of [zone.left + .25, zone.right - .25]) for (const b of [zone.front + .25, zone.back - .25]) {
+        const gap = Math.hypot(a - focus.a, b - focus.b) + (eye && Math.hypot(a - eye.ca, b - eye.cb) < .01 ? .9 : 0);
+        if (gap > far) { far = gap; corner = { a, b }; }
+      }
+      const goal = { a: corner.a, b: corner.b, ta: (focus.a + (zone.left + zone.right) / 2) / 2, tb: (focus.b + (zone.front + zone.back) / 2) / 2 };
+      const ease = eye ? 1 - Math.exp(-dt * 4) : 1;
+      eye ??= { ...goal };
+      for (const k of ['a', 'b', 'ta', 'tb']) eye[k] += (goal[k] - eye[k]) * ease;
+      eye.ca = corner.a; eye.cb = corner.b;
+      // The designer's plan has the rooms. The built floor knows where the home stands in the city.
+      const [px, pz] = roomPoint(view.plan, eye.a, eye.b), [tx, tz] = roomPoint(view.plan, eye.ta, eye.tb);
+      // The panel covers the right of the screen. Frame the room in what is left of it.
+      const edge = panel.getBoundingClientRect().left, wide = globalThis.innerWidth || 1;
+      const shift = edge > wide * .2 ? Math.min(.42, (wide - edge) / 2 / wide) : 0;
+      setView({ position: [px, view.floor + plan.ceiling - .22, pz], target: [tx, view.floor + .55, tz], fov: 74, shift });
+    },
+  };
+}
