@@ -411,3 +411,41 @@ test('a mug, a book, a record and a framed print bought in the city go in the ho
   assert.equal(room.hover, table); assert.ok(room.store());
   assert.equal(room.storage().find(row => row.model === 'good:nyc-mug-0').count, 2);
 });
+
+import { comfort } from '../dist/home-decor.js';
+
+test('comfort counts one of each kind, names what is missing and never takes anything away', () => {
+  const { sim, keys } = player(), home = housing.homes.find(h => h.offer === 'buy' && h.stories === 1 && h.beds === 1 && h.layout !== 'railroad');
+  assert.equal(keys.comfort(home), null, 'only for a home the player holds');
+  assert.equal(keys.acquire(home, 'buy'), '');
+  // Handed over bare: a bed and a lamp.
+  const bare = keys.comfort(home);
+  assert.deepEqual([bare.score, bare.of, bare.level], [2, 9, 'Bare']);
+  assert.deepEqual(bare.missing.slice(0, 2), ['somewhere to sit', 'a table']);
+  const said = [], room = createDesigner({ home, keys, say: text => said.push(text) });
+  assert.equal(room.comfort().score, 2);
+  // Furnished as the open house it has everything but something of the player's own.
+  assert.ok(room.furnish());
+  const staged = room.comfort();
+  assert.equal(staged.level, 'Comfortable'); assert.deepEqual(staged.missing, ['something of your own from the city']);
+  assert.equal(said.at(-1), 'Your home is comfortable now.');
+  // A mug from a gift shop on the coffee table makes it home. A second mug adds nothing.
+  sim.purchases['nyc-mug-0'] = 2;
+  const table = room.pieces.find(piece => piece.model.startsWith('tableCoffee'));
+  for (const [da, db] of [[.15, .1], [-.15, -.1]]) {
+    assert.ok(room.take('good:nyc-mug-0')); room.point(table.a + da * (table.w > table.d ? 1 : .5), table.b + db * (table.d > table.w ? 3 : 1));
+    assert.ok(room.ghost.ok, room.ghost.problem); assert.ok(room.drop());
+  }
+  assert.deepEqual([room.comfort().score, room.comfort().level, room.comfort().missing], [9, 'Home', []]);
+  assert.ok(said.includes('This place is home now.'));
+  assert.equal(said.filter(text => text === 'This place is home now.').length, 1);
+  // Putting things away lowers the score and says nothing about it.
+  const before = said.length;
+  assert.ok(room.clear());
+  assert.equal(room.comfort().level, 'Bare'); assert.equal(said.slice(before).some(text => /home|comfortable|liveable/i.test(text) && !/storage/.test(text)), false);
+  // A home held from before, not yet arranged, counts as it was staged.
+  const old = player(), flat = housing.homes.find(h => h.offer === 'buy' && h.stories > 1);
+  old.keys.restore({ homes: { [flat.id]: { type: 'owned' } }, cars: [] });
+  assert.ok(old.keys.comfort(flat).score >= 6); assert.equal(old.sim.purchases, undefined, 'and nothing is granted for looking');
+  assert.equal(comfort([[]]).score, 0);
+});

@@ -193,6 +193,23 @@ export function pieceAt(pieces, a, b) {
   return found;
 }
 
+// What makes a place a home, one of each kind. The best a home can do is have them all: a second
+// sofa adds nothing, and nothing is ever taken away for what is missing or how it is arranged.
+const COMFORTS = [
+  ['a bed', kind => kind.bed], ['somewhere to sit', kind => kind.seat], ['a table', kind => kind.sort === 'floor' && kind.top && !/bookcase/i.test(kind.name)],
+  ['a lamp', kind => kind.light], ['shelves or a cabinet', kind => /bookcase|cabinet|coat stand/i.test(kind.name)], ['something green', kind => kind.plant],
+  ['a television, a radio or a computer', kind => /television|radio|computer/i.test(kind.name)], ['a coffee machine', kind => /coffee machine/i.test(kind.name)],
+  ['something of your own from the city', kind => Boolean(kind.good)],
+];
+export const COMFORT_LEVELS = [[9, 'Home'], [6, 'Comfortable'], [3, 'Liveable'], [0, 'Bare']];
+/** How comfortable a home is, from the pieces on all its floors: a score out of nine, what it is called, and what is still missing. */
+export function comfort(floors) {
+  const kinds = floors.flat().map(piece => kindOf(piece.model)).filter(Boolean);
+  const missing = COMFORTS.filter(([, has]) => !kinds.some(has)).map(([name]) => name);
+  const score = COMFORTS.length - missing.length;
+  return { score, of: COMFORTS.length, level: COMFORT_LEVELS.find(([least]) => score >= least)[1], missing };
+}
+
 /** How many of each catalogue SKU these pieces use. */
 export function countPieces(pieces, counts = new Map()) {
   for (const piece of pieces) counts.set(furnitureSku(piece.model), (counts.get(furnitureSku(piece.model)) || 0) + 1);

@@ -38,9 +38,18 @@ export function createPropertyLife({sim,keys,scene,ground,vehicles,dealerFront,m
     const setback=Math.max(9.5,Math.min(20,dist));
     return {...item,x:road.x-nx*setback,z:road.z-nz*setback,nx,nz,tx:-nz,tz:nx,dealer:true,source:item};
   }
+  let restedAt=0;
   function update(fronts,playing) {
     if(active && sim.doorway!==active){active.dispose();active=null;}
     active?.updateDisplays();
+    // At home the player recovers, faster the more comfortable the home: a bare flat mends a point
+    // every few seconds, a finished one two a second. Nowhere else, and never while they are down.
+    const now=sim.elapsed,dt=Math.min(.5,Math.max(0,now-restedAt));
+    restedAt=now;
+    if(playing && active?.home && !active.garage && keys.homes.has(active.home.id) && !sim.ending && sim.health>0 && sim.health<100){
+      const ease=active.comfort ??= keys.comfort(active.home);
+      sim.health=Math.min(100,sim.health+(.25+1.75*ease.score/ease.of)*dt);
+    }
     if(!playing || !data){if(doors.length)signs.update([]);doors=[];here=null;lastFocus=null;return;}
     const p=sim.player;
     if(!lastFocus || gap(lastFocus,p)>10 || lastFocus.fronts!==fronts){

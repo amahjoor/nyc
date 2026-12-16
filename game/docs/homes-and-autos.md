@@ -16,7 +16,7 @@ Windows open onto the game’s live city at the height and orientation of the li
 
 The open house is the seller's staging. A home changes hands with its kitchen and bathroom, one bed, a floor lamp and the two boxes you moved in with. A home you already held keeps the furniture it had.
 
-Inside, press **G** and choose **Arrange this floor**. The plan shows every piece and the room is shown beside it. Click a piece to pick it up and click to set it down, **R** to turn it, **X** to put it in storage. Storage is shared by all your homes, and furniture from a lease that ends goes back to it. Furniture shops sell 35 pieces, delivered to storage; **Furnish as the open house** buys whatever a floor is missing in one go. [How it works and what is planned](home-furnishing.md)
+Inside, press **G** and choose **Arrange this floor**. The plan shows every piece and the room is shown beside it. Click a piece to pick it up and click to set it down, **R** to turn it, **X** to put it in storage. Storage is shared by all your homes, and furniture from a lease that ends goes back to it. Furniture shops sell 35 pieces, delivered to storage; **Furnish as the open house** buys whatever a floor is missing in one go. A mug, a book, a record or a print bought anywhere in the city goes on a table or a shelf the same way. The designer shows how comfortable the home is, out of nine; at home you recover health, faster the more comfortable it is, and friends online see it as you arranged it. [How it works and what is planned](home-furnishing.md)
 
 ## Pay rent
 

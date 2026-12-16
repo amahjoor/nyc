@@ -23,15 +23,19 @@ const sorts = { floor: 0, top: 1 };
 
 export function createDesigner({ home, level = 0, keys, onChange = () => {}, say = () => {} }) {
   let pieces = keys.arrange(home, level), plan = homePlan(home, level, pieces);
-  let held = null, hover = -1, ghost = null;
+  let held = null, hover = -1, ghost = null, ease = keys.comfort(home);
   const pointer = { a: 0, b: plan.depth / 2 };
 
   function commit(next, message) {
+    const before = ease;
     pieces = next; plan = homePlan(home, level, pieces);
     keys.setLayout(home, level, pieces);
     held = null; ghost = null; hover = pieceAt(pieces, pointer.a, pointer.b);
     onChange(pieces, plan);
-    if (message) say(message);
+    // Reaching the next level of comfort is worth saying. Falling back is not.
+    const after = ease = keys.comfort(home);
+    if (after.score > before.score && after.level !== before.level) say(after.level === 'Home' ? 'This place is home now.' : 'Your home is ' + after.level.toLowerCase() + ' now.');
+    else if (message) say(message);
     return true;
   }
   // Where the piece in hand would stand if it were set down now.
@@ -61,6 +65,8 @@ export function createDesigner({ home, level = 0, keys, onChange = () => {}, say
     /** The piece under the pointer while nothing is in hand, or -1. */
     get hover() { return hover; },
     get count() { return pieces.length; }, limit: MAX_PIECES,
+    /** How comfortable the whole home is: a score out of nine, its name, and what is missing. */
+    comfort: () => keys.comfort(home),
     /** What is waiting in storage that can stand in a home, floor pieces first. */
     storage() {
       return [...keys.stored()].map(([sku, count]) => ({ sku, model: furnitureModel(sku), count })).filter(row => row.model)

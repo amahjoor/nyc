@@ -100,6 +100,8 @@ export function createDesignerView({ $, sim, keys, life, setView, notice, onOpen
   function describe() {
     const held = room.held, ghost = room.ghost;
     $('designer-count').textContent = room.count + ' / ' + room.limit;
+    const ease = room.comfort();
+    $('designer-comfort').textContent = ease.level + ' · comfort ' + ease.score + ' of ' + ease.of + (ease.missing.length ? ' · still to come: ' + ease.missing.slice(0, 3).join(', ') : ' · everything a home needs');
     if (held) say(kindOf(held.model).name + (ghost?.ok ? ' · click to set down' : ' · ' + (ghost?.problem || 'point at the floor')));
     else if (room.hover >= 0) say(kindOf(room.pieces[room.hover].model).name + ' · click to pick up · R turn · X store');
     else if (!status.textContent || /click to|point at/.test(status.textContent)) say('Point at a piece, or choose one from storage.');

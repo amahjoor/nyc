@@ -2,7 +2,7 @@ import { payFor, formatMoney } from './money.js';
 import { homePlan } from './home-plans.js';
 import { PIECES, furnitureSku, furnitureModel } from './home-catalog.js';
 import './home-goods.js';
-import { stagedPieces, starterPieces, countPieces, packPieces, readPieces } from './home-decor.js';
+import { stagedPieces, starterPieces, countPieces, packPieces, readPieces, comfort } from './home-decor.js';
 
 const DAY = 86400000, EPOCH = Date.UTC(2026, 6, 1);
 const integer = n => Number.isSafeInteger(n) && n >= 0;
@@ -135,6 +135,13 @@ export class Ownership {
       this.grant(decor.levels[level]);
     }
     return decor.levels[level];
+  }
+  /** How comfortable a home the player holds is, over all its floors. A floor not yet arranged counts as it was staged. */
+  comfort(home) {
+    const decor=this.homes.get(home.id)?.decor,floors=[];
+    if(!this.homes.has(home.id))return null;
+    for(let level=0;level<home.stories;level++)floors.push(decor?.levels[level] || (decor?.bare?[]:stagedPieces(homePlan(home,level))));
+    return comfort(floors);
   }
   /** Start arranging a floor: from here on its furniture is the player's to move. */
   arrange(home,level=0) {
