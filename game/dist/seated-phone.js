@@ -131,5 +131,7 @@ export function seatedCheck(actor,look,time){
   const rose=key%7<3;
   const thread=(rose?2:0)+chat(hash);
   const greeted=visit ? !!visit.recess?.answered : actor.patioStop ? !!actor.patioStop.answered : mark?.answered===cycle;
-  return {seated:true,atTable:!!mark || !!actor.patioStop || !!visit?.pastry,greeted,seed,time:age,lift,typing,pocket,mode,rose,thread,reread,rhythm:hash/4294967296,left};
+  // The grip is a habit. Keep it stable across different feeds and seats.
+  const oneHand=mode==='scroll' && (key>>>17)%5<3;
+  return {seated:true,oneHand,atTable:!!mark || !!actor.patioStop || !!visit?.pastry,greeted,seed,time:age,lift,typing,pocket,mode,rose,thread,reread,rhythm:hash/4294967296,left};
 }

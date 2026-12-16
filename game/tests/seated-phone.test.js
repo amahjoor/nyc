@@ -178,3 +178,28 @@ test('a regular cannot send the same text twice in the next three breaks',()=>{
   }
   assert.ok(sent>150 && revisits>75);
 });
+
+test('a guest who scrolls with a thumb keeps that habit on other seats and types with a free hand',()=>{
+  const choices=new Set();
+  let checks=0;
+  for(let member=1;member<=40;member++){
+    const look={member,height:1.73},v={number:1,mode:'cafe',view:{lastServiceTime:2}};
+    const actor={seat:{weight:1},visit:v};
+    let preferred;
+    for(let i=0;i<30;i++){
+      v.phoneBreak={start:0,end:9,duration:9,hash:Math.imul(i,0x45d9f3b)>>>0};
+      actor.seat.seatKind=i%2?'chair':'stool';
+      const cue=seatedCheck(actor,look,2);
+      if(cue.mode!=='scroll'){
+        assert.equal(cue.oneHand,false);
+        continue;
+      }
+      if(preferred==null)preferred=cue.oneHand;
+      assert.equal(cue.oneHand,preferred);
+      choices.add(cue.oneHand);
+      checks++;
+    }
+  }
+  assert.ok(checks>100);
+  assert.deepEqual(choices,new Set([true,false]));
+});
