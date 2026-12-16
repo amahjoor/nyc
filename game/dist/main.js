@@ -1452,6 +1452,8 @@ function offlineAppearance(){
   sessionAppearance=null;dressPlayer();
 }
 let onlineLobby=null, onlineCity=null, sharedExtras=[], shotFigures=[];
+// The people of a street another game runs who are standing in the roadway, as of its last update.
+let roadFrame=null, roadWalkers=[];
 let meetupArrival=null;
 function settleMeetup(){
   if(traveling || !switchShot.active || switchShot.stage==='land'){meetupArrival=null;return;}
@@ -4499,17 +4501,25 @@ function frame(now) {
         if(Math.random()<.35)sim.offence('brandish',{severity:.6,message:'Somebody reported a man carrying a pistol.'});
       }
     }
-    if(onlineCity?.replica)sim.setWalkers(onlineCity.actors.filter(actor=>actor.pedestrian),onlineCity.actors);
-    else {
+    // Traffic gives way to another player who is in the roadway, as it does to anyone crossing. A player
+    // standing on the pavement is not about to be run over, and a bus that waits for one never leaves.
+    const inRoad=onlineLobby?.walkers.filter(peer=>streetscape?.surfaceAt(peer.x,peer.z)==='road') || [];
+    if(onlineCity?.replica){
+      // Another game runs this street and sends its people four times a second, wherever they stand. The cab
+      // this game drives gives way to those in the roadway, not to everyone waiting at the kerb.
+      if(roadFrame!==onlineCity.replica){
+        roadFrame=onlineCity.replica;
+        roadWalkers=onlineCity.actors.filter(actor=>actor.pedestrian && streetscape?.surfaceAt(actor.x,actor.z)==='road');
+      }
+      sim.setWalkers(inRoad.length?roadWalkers.concat(inRoad):roadWalkers,onlineCity.actors);
+    }else{
       const crossing=bikeTraffic?.riders.length?crowd.crossing.concat(bikeTraffic.riders.filter(r=>!r.abandoned)):crowd.crossing;
-      // Traffic gives way to another player who is in the roadway, as it does to anyone crossing. A player
-      // standing on the pavement is not about to be run over, and a bus that waits for one never leaves.
-      const inRoad=onlineLobby?.walkers.filter(peer=>streetscape?.surfaceAt(peer.x,peer.z)==='road');
-      sim.setWalkers(inRoad?.length?crossing.concat(inRoad):crossing,crowd.people);
-      sim.onlineBodies=onlineLobby?.joined?onlineLobby.bodies:null;
-      sim.onlineSeats=car=>onlineLobby?.seatsTaken(String(car.id)) || [];
-      sim.onPeerBump=(peer,vx,vz,fall)=>onlineLobby?.bump(peer,vx,vz,fall);
+      sim.setWalkers(inRoad.length?crossing.concat(inRoad):crossing,crowd.people);
     }
+    // Whoever runs the street, other players are solid, take seats and can be bumped.
+    sim.onlineBodies=onlineLobby?.joined?onlineLobby.bodies:null;
+    sim.onlineSeats=car=>onlineLobby?.seatsTaken(String(car.id)) || [];
+    sim.onPeerBump=(peer,vx,vz,fall)=>onlineLobby?.bump(peer,vx,vz,fall);
   }
   policeScene.update(onlineCity?.replica?{sim,helicopter:onlineCity.air,shots:[]}:sim.police,elapsed,started&&!cityView);
   // Shop fronts take the names of the places the registers put behind them.
