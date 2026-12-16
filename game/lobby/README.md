@@ -1,6 +1,12 @@
 # Concrete Jungle multiplayer
 
+The [friends site](hosting/README.md#existing-friends-site) uses a username, password and recovery key. Open **Pause → Map → Online lobby** to copy the game link and meet friends.
+
+## Servers with email verification
+
 Select **Play Online** to sign in with your email or username and password, then enter the code sent to your email. To join for the first time, choose **Create account**, verify your email and save a character. Use **Forgot password?** to request a reset code. Players who created an account before email verification can choose **Older account recovery** under **Forgot password?** and use their original recovery key to add an email and keep their character and online cash.
+
+## Playing together
 
 The lobby starts at Broadway & Broome. Your email and username are private. Other players see a stable street nickname and your fitted avatar. Select **Pause → Map → Online lobby** for the player list, signals and three-checkpoint Broadway sprint.
 

@@ -20,7 +20,7 @@ The [radio station planner](docs/radio.md) has the proposed custom stations, edi
 
 [Join the 16-player NYC playtest](https://concrete-jungle.159-65-216-109.sslip.io/) in a desktop browser. Choose **Play Online**. Each friend needs a separate account. See [sign-in and meetup instructions](lobby/hosting/README.md#existing-friends-site) for this site, which still uses usernames and recovery keys.
 
-Open **Pause → Map → Online lobby** after spawning to meet other players, send signals, or race along Broadway. [Run a multiplayer server](lobby/README.md)
+Open **Pause → Map → Online lobby** after spawning. Use **Copy game link** to invite a friend. Select **Meet at Broadway & Broome** on both computers, exchange a wave or race along Broadway. [See the lobby](docs/city-view/friends-lobby.jpg) · [Run a multiplayer server](lobby/README.md)
 
 The public build uses fictional business and wardrobe names. The local development server adds a comparison switch in Settings. [Business and wardrobe catalogs](docs/business-puns/) · [Brand and release research](docs/brand-parody-and-steam-release.md) · [Build the Steam candidates and browser client](steam/README.md)
 

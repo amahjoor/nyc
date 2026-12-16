@@ -8,7 +8,8 @@ The friends playtest runs at [Concrete Jungle NYC](https://concrete-jungle.159-6
 
 1. Open [the game](https://concrete-jungle.159-65-216-109.sslip.io/) on each computer and select **Play Online**. Use your existing username and password or choose **Create account**. Pick a separate username for each player and a password of at least 12 characters. Save your recovery key privately. This site has no email recovery.
 2. For a new character, choose your appearance and select **Save & play online**.
-3. Open **Pause → Map → Online lobby**. Check the player list and select **Meet at Broadway & Broome** to regroup. Anyone with the link can join the public lobby.
+3. Open **Pause → Map → Online lobby**. Use **Copy game link** to invite a friend. If the browser blocks clipboard access, the game selects the link for you. Press **Ctrl+C** or **⌘C** to copy it. Anyone with the link can join this public lobby.
+4. Each player can select **Meet at Broadway & Broome** to regroup. Look for your friend's street nickname, color and distance under **Nearby players**. Choose **Waving hello** and press **Send**. Your friend should see the wave next to your name. For a race, both players can start the Broadway sprint from the same corner.
 
 These views show [one player on the street](../../docs/city-view/friends-street.jpg) and [the other player's lobby](../../docs/city-view/friends-lobby.jpg) from a two-browser test. The test used the playtest client with a local server and temporary accounts.
 
