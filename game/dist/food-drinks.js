@@ -1,3 +1,4 @@
+import {ice,strawAxis} from './iced-drinks.js';
 // Drinks: the vessel, what is in it and how much is left.
 import { blob,lathe,puck,tube,sheet,brick,circle,TAU,fbm,sn,smooth,mottle,toward,spots,volumeHeight } from './food-kit.js';
 import { sodaCan } from './food-packaging.js';
@@ -53,10 +54,8 @@ function pour(k,v,share,color,{gloss=.85,paint=null,headroom=.9,relief=0}={}){
   k.add(lathe(rings,32),{color,gloss,relief,paint,whole:true,cast:false});
   return y+.02;
 }
-function ice(k,v,y,n=4){for(let i=0;i<n;i++){const a=i*TAU/n+.4,d=v.width(y)*.45;k.add(brick(1.5,1.2,1.5,.3,{n:12}),{at:[Math.cos(a)*d,Math.max(v.floor+.55,y-.75),Math.sin(a)*d],rot:[k.rand(-.4,.4),k.rand(TAU),k.rand(-.4,.4)],color:0xe6f0f0,gloss:.9,whole:true,cast:false});}}
 function straw(k,v,{color=0xf1ece4,r=.28,lean=.22,stripe=null}={}){
-  const h=v.top+4.5;
-  k.ware(tube([[-lean*4,v.floor+.3,0],[lean*h*.5,h,0]],r,{sides:8,curve:false,caps:false}),{color,gloss:.45,paint:stripe?toward(stripe,(P)=>smooth(.4,.6,Math.sin(P.y*3.2))):null});
+  k.ware(tube(strawAxis(v,lean),r,{sides:8,curve:false,caps:false}),{color,gloss:.45,paint:stripe?toward(stripe,(P)=>smooth(.4,.6,Math.sin(P.y*3.2))):null});
 }
 function wheel(k,v,color,flesh){
   const r=1.9,x=v.r-.2,y=v.top+.2;
@@ -245,16 +244,16 @@ const recipes={
   chai:k=>{const v=glassOf(k,[[2.6,0],[2.7,.2],[3.3,8.4]]);const y=pour(k,v,1,0xc69462);if(k.level)foam(k,v,y,0xe9d2ae,.15);},
   'green-tea':k=>pour(k,yunomi(k),1,0xa9b24e,{gloss:.9}),
   'barley-tea':k=>pour(k,yunomi(k,{color:0x7a5a3a}),1,0xa86a2a,{gloss:.9}),
-  'iced-coffee':k=>{const v=glassOf(k,SHAPES.tumbler);const y=pour(k,v,1,0x6e4028,{paint:toward(0xc9a27a,(P,N,L)=>.5*smooth(2,9,L.y)*(.5+.5*sn(L.x*.5,L.y*.3,L.z*.5)))});if(k.level)ice(k,v,y);straw(k,v,{color:0x2f8a4a,lean:.42});},
+  'iced-coffee':k=>{const v=glassOf(k,SHAPES.tumbler);const y=pour(k,v,1,0x6e4028,{paint:toward(0xc9a27a,(P,N,L)=>.5*smooth(2,9,L.y)*(.5+.5*sn(L.x*.5,L.y*.3,L.z*.5)))});if(k.level)ice(k,v,y,4,strawAxis(v,.42));straw(k,v,{color:0x2f8a4a,lean:.42});},
   soda:k=>{const v=glassOf(k,SHAPES.tumbler);const y=pour(k,v,1,cola);if(k.level)ice(k,v,y);straw(k,v,{color:0xf1ece4,stripe:0xc9382c});},
   'soda-can':k=>can(k),
   lemonade:k=>{const v=glassOf(k,SHAPES.tumbler);const y=pour(k,v,1,0xf0e08a);if(k.level)ice(k,v,y);if(k.level===2)wheel(k,v,0xe9c63a,0xf6eaa0);straw(k,v);},
   'iced-tea':k=>{const v=glassOf(k,SHAPES.highball);const y=pour(k,v,1,0xa8561e);if(k.level)ice(k,v,y,3);if(k.level===2)wheel(k,v,0xe9c63a,0xf6eaa0);straw(k,v);},
-  'thai-tea':k=>{const v=glassOf(k,SHAPES.tumbler);const y=pour(k,v,1,0xe08a3a,{paint:toward(0xf3d9b0,(P,N,L)=>.8*smooth(8,12,L.y))});if(k.level)ice(k,v,y);straw(k,v,{lean:.42});},
-  horchata:k=>{const v=glassOf(k,SHAPES.tumbler);const y=pour(k,v,1,0xeadfc4);if(k.level)ice(k,v,y,3);if(k.level===2){k.sprinkle('fleck',18,{r:3,color:[0x8a5a2e],size:.3,onFood:y-.5,flat:true});k.ware(tube([[-1,y-2,.6],[1.6,v.top+3,.2]],.28,{sides:6,curve:false}),{color:0x8a5a2e,gloss:.2});}},
+  'thai-tea':k=>{const v=glassOf(k,SHAPES.tumbler);const y=pour(k,v,1,0xe08a3a,{paint:toward(0xf3d9b0,(P,N,L)=>.8*smooth(8,12,L.y))});if(k.level)ice(k,v,y,4,strawAxis(v,.42));straw(k,v,{lean:.42});},
+  horchata:k=>{const v=glassOf(k,SHAPES.tumbler);const y=pour(k,v,1,0xeadfc4);const stick=[[-1,y-2,.6],[1.6,v.top+3,.2]];if(k.level)ice(k,v,y,3,stick);if(k.level===2){k.sprinkle('fleck',18,{r:3,color:[0x8a5a2e],size:.3,onFood:y-.5,flat:true});k.ware(tube(stick,.28,{sides:6,curve:false}),{color:0x8a5a2e,gloss:.2});}},
   'morir-sonando':k=>{const v=glassOf(k,SHAPES.tumbler);const y=pour(k,v,1,0xf6b86a);if(k.level)ice(k,v,y,3);straw(k,v);},
   jamaica:k=>{const v=glassOf(k,SHAPES.tumbler);const y=pour(k,v,1,0x9a1f3a);if(k.level)ice(k,v,y);straw(k,v);},
-  sorrel:k=>{const v=glassOf(k,SHAPES.highball);const y=pour(k,v,1,0x8a1a2e);if(k.level)ice(k,v,y,3);},
+  sorrel:k=>{const v=glassOf(k,SHAPES.highball);const y=pour(k,v,1,0x8a1a2e);if(k.level)ice(k,v,y,3,null);},
   boba:k=>{
     const v=glassOf(k,SHAPES.tumbler);
     pour(k,v,1,0xd9b488,{paint:toward(0x713219,(p,n,l)=>.55*smooth(6,0,l.y))});
@@ -300,7 +299,7 @@ const recipes={
   martini:k=>{stem(k);const v=glassOf(k,SHAPES.martini,{floor:.25});const y=pour(k,v,1,0xe9ecd8,{gloss:.95});
     if(k.level){k.ware(tube([[-3.4,y+.6,-.4],[3.6,y+2.2,.5]],.07,{sides:4,curve:false}),{color:0xd9c08a,gloss:.4});for(const t of [.42,.56])k.add(blob({r:[.62,.52,.52],detail:1,bump:0}),{at:[-3.4+7*t,y+.6+1.6*t,-.4+.9*t],color:0x7a8a3a,gloss:.6,whole:true});}},
   margarita:k=>{stem(k,{h:8});const v=glassOf(k,SHAPES.margarita,{floor:.25});const y=pour(k,v,1,0xd9e08a,{gloss:.7});
-    k.ware(lathe([[6,12.9],[6.12,13.2],[6,13.32],[5.84,13.2]],32,{bump:.01,freq:6}),{color:0xfbfbf6,gloss:.2,cast:false});if(k.level)ice(k,v,y,3);if(k.level===2)wheel(k,v,0x6f9f2e,0xcfe08a);},
+    k.ware(lathe([[6,12.9],[6.12,13.2],[6,13.32],[5.84,13.2]],32,{bump:.01,freq:6}),{color:0xfbfbf6,gloss:.2,cast:false});if(k.level)ice(k,v,y,3,null);if(k.level===2)wheel(k,v,0x6f9f2e,0xcfe08a);},
   'old-fashioned':k=>{const v=glassOf(k,SHAPES.rocks,{floor:.9});const y=pour(k,v,.7,0xb9641f,{gloss:.95});
     if(k.level)k.add(brick(3.4,3.4,3.4,.4,{n:12}),{at:[0,Math.max(v.floor,y-2.9),0],rot:[0,.5,0],color:0xe9f1f1,gloss:.95,whole:true,cast:false});
     if(k.level===2)k.add(sheet((u,w)=>[(u-.5)*4.6,.4*Math.sin(u*3.1),(w-.5)*1.1],6,2),{at:[1.6,y+.8,-1.2],rot:[.3,.6,.4],color:0xf08a1f,gloss:.5,whole:true,cast:false});},

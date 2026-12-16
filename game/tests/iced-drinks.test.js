@@ -1,0 +1,55 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {kitchen,bake} from '../dist/food-kit.js';
+import {drink} from '../dist/food-drinks.js';
+import {iceCrystal} from '../dist/food-relief.js';
+import {servingGeometry} from '../dist/serving-models.js';
+
+const highball=['iced-tea','sorrel','vodka-soda','mojito'];
+const tumbler=['iced-coffee','soda','lemonade','thai-tea','horchata','morir-sonando','jamaica'];
+const recipe=(id,level)=>{
+  const k=kitchen('drink-'+id,level===0?0:2,level);
+  drink(k,id);
+  return k;
+};
+
+test('the ice rides down with the liquid, clearing the straw and the tapered side',()=>{
+  for(const name of [...highball,...tumbler,'margarita']){
+    let previous=Infinity;
+    for(const amount of [1,.75,.5,.25,.125]){
+      const {parts}=recipe(name,amount);
+      const chips=parts.filter(p=>p.relief===iceCrystal);
+      assert.equal(chips.length,['iced-coffee','soda','lemonade','thai-tea','jamaica'].includes(name)?4:3,name);
+      const surface=parts.find(p=>!p.ware).top;
+      assert.ok(surface<previous);
+      previous=surface;
+      for(const {pos,bottom,top,opacity} of chips){
+        assert.ok(opacity>0 && opacity<1);
+        assert.ok(top>surface+.09 && bottom<surface);
+        const tall=highball.includes(name),height=tall?14:13;
+        const lean=['thai-tea','iced-coffee'].includes(name)?.42:.22;
+        for(let i=0;i<pos.length;i+=3){
+          const x=pos[i],y=pos[i+1],z=pos[i+2];
+          if(name==='margarita')continue;
+          const inner=3.2-.13+(tall?.15*(y-.2)/13.8:1.3*(y-.25)/12.75);
+          assert.ok(Math.hypot(x,z)<inner && y>=.45 && y<height,name);
+          if(name==='sorrel'||name==='horchata')continue;
+          const straw=lean*((y-.75)*(height*.5+6.25)/(height+3.75)-4);
+          assert.ok(Math.hypot(x-straw,z)>.33,[name,amount,x,y,z].join(' '));
+        }
+      }
+    }
+    assert.ok(!recipe(name,0).parts.some(p=>p.relief===iceCrystal));
+  }
+});
+
+test('the chilled drink draws ice before the outer glass and keeps its shape in hand',()=>{
+  const tray=bake(recipe('iced-coffee',1)),{color,foodRelief,position}=tray.attributes;
+  const first=foodRelief.array.indexOf(iceCrystal),last=foodRelief.array.lastIndexOf(iceCrystal);
+  assert.ok(first>0 && last>first && last<color.count-1);
+  assert.equal(color.getW(first-1),1);
+  assert.ok(color.getW(last+1)<color.getW(last));
+  assert.ok(position.count/3<=2352);
+  const held=servingGeometry('drink-hand-iced-coffee');
+  assert.deepEqual(held.attributes.position.array,position.array);
+});

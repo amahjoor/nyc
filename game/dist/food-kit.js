@@ -535,7 +535,13 @@ export function bake(k,{progressive=false}={}){
   let at=0;
   // Put liftable sticks at the end so removing them from a served dish
   // is one draw-range change. Keep glass after what it holds.
-  const sorted=[...kept.filter(p=>p.opacity===1 && !p.stick),...kept.filter(p=>p.opacity<1)];
+  const sorted=kept.filter(p=>p.opacity===1 && !p.stick);
+  if(translucent){
+    // Inner translucent surfaces (ice) still have to pass the depth
+    // test through the outside wall. Paint the vessel last.
+    for(const ware of [false,true])for(const p of kept)
+      if(p.opacity<1 && p.ware===ware)sorted.push(p);
+  }
   if(k.sticks)sorted.push(...kept.filter(p=>p.stick));
   for(const part of sorted){
     const {pos,nor,col,idx,count}=part,step=translucent?4:3;

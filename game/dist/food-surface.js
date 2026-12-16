@@ -33,7 +33,7 @@ export function servingMaterial(){
     shader.fragmentShader=varying+'uniform sampler2D crumbNoise;\n'+foodRelief+'\n'+shader.fragmentShader
       .replace('#include <color_fragment>',`#include <color_fragment>
         vec4 crumbs=vec4(1.,0.,0.,0.);
-        if(vMeal.w>.5){
+        if(vMeal.w>.5 && vMeal.w<6.5){
           crumbs=crumbRelief(crumbNoise,vMeal.xyz,vMeal.w);
           diffuseColor.rgb*=crumbColour(crumbs);
         }`)

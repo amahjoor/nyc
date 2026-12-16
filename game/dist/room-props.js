@@ -101,7 +101,7 @@ export function roomProps(room, y, position, color, servingUV=null, service=null
       if(servingUV){
         if(finish){
           const relief=finish.getX(i+k);
-          service.tiles[position.length/3-1]=relief?16+relief:6;
+          service.tiles[position.length/3-1]=relief && relief<=6?16+relief:6;
         }
         color.push(shape.attributes.color.itemSize===4?shape.attributes.color.getW(i+k):1);
         servingUV.push(shape.attributes.uv.getX(i+k),shape.attributes.uv.getY(i+k));
