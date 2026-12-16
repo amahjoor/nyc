@@ -133,5 +133,6 @@ export function seatedCheck(actor,look,time){
   const greeted=visit ? !!visit.recess?.answered : actor.patioStop ? !!actor.patioStop.answered : mark?.answered===cycle;
   // The grip is a habit. Keep it stable across different feeds and seats.
   const oneHand=mode==='scroll' && (key>>>17)%5<3;
-  return {seated:true,oneHand,atTable:!!mark || !!actor.patioStop || !!visit?.pastry,greeted,seed,time:age,lift,typing,pocket,mode,rose,thread,reread,rhythm:hash/4294967296,left};
+  const plannedLeft=visit?duration-age:left;
+  return {seated:true,oneHand,plannedLeft,atTable:!!mark || !!actor.patioStop || !!visit?.pastry,greeted,seed,time:age,lift,typing,pocket,mode,rose,thread,reread,rhythm:hash/4294967296,left};
 }

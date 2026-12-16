@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {scrollPage} from '../dist/handset-scroll.js';
+import {readerScroll,scrollPage} from '../dist/handset-scroll.js';
 import {createPhoneChecks} from '../dist/street-phone.js';
 import {drinkAtSeat} from '../dist/service-timing.js';
 import {tableSip} from '../dist/drink-motion.js';
@@ -202,4 +202,54 @@ test('a guest who scrolls with a thumb keeps that habit on other seats and types
   }
   assert.ok(checks>100);
   assert.deepEqual(choices,new Set([true,false]));
+});
+
+test('both grips leave the last page still as a guest gets ready for the next sip',()=>{
+  const grips=new Set();
+  for(let i=0;i<64;i++){
+    const tableGlass=drinkAtSeat({x:3.6*i,z:22});
+    const start=tableGlass.duration+.24-tableGlass.offset;
+    const person={member:i,height:1.71},actor={seat:{},tableGlass};
+    for(let k=0;k<6;k++){
+      const t=start+tableGlass.interval*k;
+      const first=seatedCheck(actor,person,t+.1);
+      if(first?.mode!=='scroll')continue;
+      let last,drags=0;
+      for(let j=1;j/60<first.time+first.left;j++){
+        const cue=seatedCheck(actor,person,t+j/60);
+        if(!cue)break;
+        const page=readerScroll(cue);
+        if(last && Math.abs(page.panel-last.panel)>1e-9){
+          assert.equal(cue.typing*page.contact,1);
+          assert.equal(last.contact,1);
+          assert.ok(Math.abs(page.panel-last.panel)<.08);
+          drags++;
+        }
+        if(cue.left<.85)assert.equal(page.contact,0);
+        last=page;
+      }
+      assert.ok(drags>12);
+      grips.add(first.oneHand);
+    }
+  }
+  assert.equal(grips.size,2);
+});
+
+test('a plate arriving halfway through a drag stops on the visible line',()=>{
+  const view={lastServiceTime:0};
+  const visit={mode:'restaurant',view,person:{look},number:2};
+  const actor={visit,sitting:true,seat:{}};
+  visit.phoneBreak=phoneBreak(visit);
+  view.lastServiceTime=2.06;
+  const cue=seatedCheck(actor,look,0);
+  assert.equal(cue.mode,'scroll');
+  const {panel,contact}=readerScroll(cue);
+  assert.equal(contact,1);
+  assert.ok(panel>0 && panel<1);
+  pocketPhone(visit);
+  for(let j=0;j<38;j++){
+    view.lastServiceTime+=1/60;
+    const page=readerScroll(seatedCheck(actor,look,0));
+    assert.ok(Math.abs(page.panel-panel)<1e-8);
+  }
 });

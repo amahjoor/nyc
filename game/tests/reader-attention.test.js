@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createReaderAttention,readingPoint} from '../dist/reader-attention.js';
-import {scrollPage} from '../dist/handset-scroll.js';
+import {readerScroll} from '../dist/handset-scroll.js';
 import {createExpressions} from '../dist/face-motion.js';
 import {messages,spacePoint,typeReply} from '../dist/handset-text.js';
 
@@ -49,7 +49,7 @@ test('a guest looks up after the swipe without losing their line when somebody m
   let held,down=false;
   for(let i=0;i<7*60;i++){
     const t=i/60,c=tick(t,{mode:'scroll'},t<1.55?{z:7}:t>2.61?{x:-5,z:-3}:{});
-    const swipe=scrollPage(c.screenTime??t,c.rhythm);
+    const swipe=readerScroll(c);
     if(c.glance){
       if(!held)held=swipe.panel;
       assert.equal(swipe.panel,held);

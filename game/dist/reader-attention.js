@@ -1,5 +1,5 @@
 import {seatHeight} from './seating.js';
-import {scrollPage} from './handset-scroll.js';
+import {readerScroll} from './handset-scroll.js';
 import {messages,spacePoint,typeReply} from './handset-text.js';
 
 const ease=x=>x<=0?0:x>=1?1:x*x*(3-2*x);
@@ -11,7 +11,7 @@ const clamp=(x,max)=>Math.max(-max,Math.min(max,x));
 function pauseAt(cue){
   const {time,mode,rhythm,left,thread}=cue;
   let ready=time,end=time;
-  if(mode==='scroll')ready=scrollPage(time,rhythm).free;
+  if(mode==='scroll')ready=readerScroll(cue).free;
   if(mode==='text'){
     const {taps}=messages[thread];
     for(const key of taps)if(time>key.at-.069 && time<key.at+.092)ready=key.at+.092;
@@ -68,7 +68,7 @@ export function createReaderAttention(){
     const time=cue.screenTime??cue.time;
     if(!turn.reading){
       turn.touching=cue.mode==='text'?typeReply(time,cue.thread).contact>0:
-        cue.mode==='scroll' && scrollPage(time,cue.rhythm).contact>0;
+        cue.mode==='scroll' && cue.typing!==0 && readerScroll(cue).contact>0;
       return;
     }
     if(!player || currentRoom!==room)return;

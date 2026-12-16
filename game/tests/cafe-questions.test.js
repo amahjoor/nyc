@@ -5,7 +5,7 @@ import {seatedCheck} from '../dist/seated-phone.js';
 import {createReaderAttention} from '../dist/reader-attention.js';
 import {sipElapsed} from '../dist/service-timing.js';
 import {typeReply} from '../dist/handset-text.js';
-import {scrollPage} from '../dist/handset-scroll.js';
+import {readerScroll} from '../dist/handset-scroll.js';
 
 function tableAt(cycle=3,age=1.24){
   const mark={duration:3.7,interval:12.55,offset:0};
@@ -127,7 +127,7 @@ test('a guest finishes the drag, gives one answer, then returns to the same line
   let panel,down=false,resumed=false;
   for(let i=0;i<480;i++){
     const cue=step(1/60);
-    const touch=scrollPage(cue.screenTime??cue.time,cue.rhythm);
+    const touch=readerScroll(cue);
     if(!guest.cafeQuestion?.reading && !panel && touch.contact===1)down=true;
     if(guest.cafeQuestion?.reading){
       assert.equal(touch.contact,0);
