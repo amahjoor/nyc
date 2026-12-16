@@ -1,0 +1,148 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+// The lobby client in a page with a stub document, a scripted socket and a
+// clock the test advances. Returns the pieces a test drives and inspects.
+async function page(t, {joinTicket = async () => ({ url: 'wss://lobby.test/lobby', ticket: 'ticket' }) } = {}) {
+  let clock = 1000;
+  const elements = new Map(), sockets = [], said = [], pageEvents = new Map();
+  const element = () => ({
+    textContent: '', hidden: false, disabled: false, dataset: {}, value: '0', open: false, children: [], style: { setProperty() {} },
+    add() {}, focus() {}, append() {}, remove() {}, replaceChildren() {}, addEventListener() {}, querySelectorAll: () => [],
+    close() { this.open = false; }, showModal() { this.open = true; }, ownerDocument: { createElement: () => element() },
+  });
+  class Socket {
+    static OPEN = 1;
+    constructor(url, protocols) { Object.assign(this, { url, protocols, readyState: 1, bufferedAmount: 0, sent: [], closed: null }); sockets.push(this); }
+    send(text) { this.sent.push(JSON.parse(text)); }
+    close(code, reason) { this.closed = { code, reason }; this.readyState = 3; }
+    receive(message) { this.onmessage({ data: JSON.stringify(message) }); }
+    drop(code, reason = '') { this.readyState = 3; this.onclose({ code, reason }); }
+  }
+  const globals = {
+    document: { hidden: false, getElementById(id) { if (!elements.has(id)) elements.set(id, element()); return elements.get(id); },
+      addEventListener(name, run) { pageEvents.set(name, run); } },
+    window: { addEventListener() {} }, location: { href: 'http://localhost:5173/' },
+    Option: class {}, WebSocket: Socket, performance: { now: () => clock },
+  };
+  const saved = Object.fromEntries(Object.keys(globals).map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
+  for (const [key, value] of Object.entries(globals)) Object.defineProperty(globalThis, key, { value, configurable: true, writable: true });
+  t.after(() => { for (const [key, descriptor] of Object.entries(saved)) descriptor ? Object.defineProperty(globalThis, key, descriptor) : delete globalThis[key]; });
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { createLobbyUI } = await import('../dist/lobby.js');
+  const account = { profile: { balance: 0 }, enter: async () => true, join: () => joinTicket(), updateBalance() {}, logout: async () => {} };
+  const city = { disconnect() {}, release() {}, time() {}, advance() {}, drivers() {}, capture: () => ({}), receive() {}, contact() {}, denyDrive() {} };
+  const ui = createLobbyUI({ scene: { add() {} }, layers: [], account, city, announce: text => said.push(text), getShop: () => null,
+    sample: () => ({ x: 1, y: 0, z: 2, angle: 0, mode: 'walk', space: 'street', visible: true }),
+    sampleMotion: () => ({ pose: null, ride: null, awake: true, heat: 0 }),
+    showOnMap() {}, travel() {}, route() {}, offline() {}, onPickup() {}, onSlice() {}, onJoined() {} });
+  const settle = () => new Promise(resolve => setImmediate(resolve));
+  return {
+    ui, sockets, said, settle, status: () => elements.get('lobby-status').textContent, show: name => pageEvents.get(name)(),
+    get socket() { return sockets.at(-1); },
+    async pass(ms) { clock += ms; t.mock.timers.tick(ms); await settle(); },
+    welcome(id = 7) { sockets.at(-1).receive({ type: 'welcome', id, name: 'Canal ' + id, capacity: 16, pickup: true, pizzaShift: 2 }); },
+    async play(ms) {
+      // Rendered frames with the lobby's ten snapshots a second.
+      for (let spent = 0; spent < ms; spent += 100) {
+        clock += 100; sockets.at(-1).receive({ type: 'snapshot', online: 1, best: null, near: [], space: 'street' }); ui.frame(clock, .1);
+      }
+    },
+    frame(ms = 16) { clock += ms; ui.frame(clock, ms / 1000); },
+  };
+}
+
+test('a dropped session says why, rejoins by itself and reports the return', async t => {
+  const game = await page(t);
+  await game.ui.open(true, true); game.welcome();
+  assert.equal(game.ui.joined, true);
+  await game.play(500);
+  game.socket.drop(1006);
+  assert.equal(game.ui.joined, false);
+  assert.equal(game.status(), 'Connection lost (code 1006) · reconnecting…');
+  assert.deepEqual(game.said, ['Connected to the online lobby · Canal 7', 'Online connection lost · reconnecting…']);
+  assert.equal(game.sockets.length, 1);
+  await game.pass(1000);
+  assert.equal(game.sockets.length, 2);
+  assert.deepEqual(game.socket.protocols, ['concrete-jungle.v2', 'cj-ticket.ticket']);
+  game.welcome(8);
+  assert.equal(game.ui.joined, true);
+  assert.equal(game.said.at(-1), 'Reconnected to the online lobby · Canal 8');
+  // The lobby names a rule it enforced. A session it keeps closing is retried at growing intervals.
+  game.socket.drop(1008, 'Invalid position');
+  assert.equal(game.status(), 'Connection lost · Invalid position · reconnecting…');
+  await game.pass(1000);
+  assert.equal(game.sockets.length, 2);
+  await game.pass(1000);
+  assert.equal(game.sockets.length, 3);
+});
+
+test('the lobby restarting on its host is retried until it answers, then abandoned with a way back', async t => {
+  let down = true, asked = 0;
+  const game = await page(t, { joinTicket: async () => {
+    asked++;
+    if (down) throw Object.assign(Error('The online service is unavailable.'), { status: 502 });
+    return { url: 'wss://lobby.test/lobby', ticket: 'fresh' };
+  } });
+  down = false; await game.ui.open(true, true); game.welcome(); await game.play(300);
+  down = true; asked = 0;
+  game.socket.drop(1012);
+  await game.pass(1000); await game.pass(2000);
+  assert.equal(asked, 2);
+  assert.equal(game.status(), 'Connection lost · reconnecting…');
+  down = false;
+  await game.pass(4000);
+  assert.equal(game.socket.protocols[1], 'cj-ticket.fresh');
+  game.welcome(); await game.play(16000);
+  // Once a session has lasted, the next loss starts again from a one second wait.
+  down = true; asked = 0;
+  game.socket.drop(1006);
+  for (const wait of [1000, 2000, 4000, 8000, 15000, 15000, 15000, 15000]) await game.pass(wait);
+  assert.equal(asked, 8);
+  assert.equal(game.status(), 'Disconnected from the public lobby. Select Join to reconnect.');
+  assert.equal(game.said.at(-1), 'Online lobby disconnected · open the map to rejoin');
+  await game.pass(60000);
+  assert.equal(asked, 8);
+});
+
+test('a second device, a full lobby and leaving all stay disconnected', async t => {
+  const game = await page(t);
+  await game.ui.open(true, true); game.welcome(); await game.play(300);
+  game.socket.drop(4409, 'Signed in again');
+  assert.equal(game.status(), 'Your account is already playing on another device.');
+  await game.pass(60000);
+  assert.equal(game.sockets.length, 1);
+  assert.deepEqual(game.said, ['Connected to the online lobby · Canal 7']);
+  await game.ui.open(true, true); game.welcome(); await game.play(300);
+  // The lobby still holds the dropped session for a moment and refuses its owner until it lets go.
+  game.socket.drop(1006);
+  await game.pass(1000); game.socket.drop(4409, 'Account already online');
+  assert.match(game.status(), /reconnecting/);
+  await game.pass(2000); game.welcome();
+  assert.equal(game.ui.joined, true);
+  await game.play(16000);
+  game.socket.drop(1006);
+  document.getElementById('lobby-leave').onclick();
+  assert.equal(game.status(), 'Offline');
+  await game.pass(60000);
+  assert.equal(game.sockets.length, 4);
+});
+
+test('a connection that goes silent is replaced without waiting for the browser to notice', async t => {
+  const game = await page(t);
+  await game.ui.open(true, true); game.welcome(); await game.play(1000);
+  const silent = game.socket;
+  for (let i = 0; i < 79; i++) game.frame(100);
+  assert.equal(game.ui.joined, true);
+  for (let i = 0; i < 3; i++) game.frame(100);
+  assert.equal(game.ui.joined, false);
+  assert.deepEqual(silent.closed, { code: undefined, reason: undefined });
+  assert.equal(game.status(), 'Connection lost (no response) · reconnecting…');
+  // The old socket's eventual close event belongs to a connection already replaced.
+  await game.pass(1000); game.welcome(9); silent.drop(1006);
+  assert.equal(game.ui.joined, true);
+  // A tab brought back from the background waits for the lobby before judging it.
+  await game.play(16000);
+  await game.pass(30000); game.show('visibilitychange'); game.frame();
+  assert.equal(game.ui.joined, true);
+});

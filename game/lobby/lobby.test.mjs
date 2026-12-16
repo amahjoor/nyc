@@ -396,3 +396,50 @@ for(const sport of ['soccer','basketball'])test('two real clients share pickup '
   const after=await wait(a,m=>m.court===id && m.state.players[second.slot].user===null);
   assert.deepEqual(after.state.score,[0,0]);
 });
+
+test('a backlog delivered at once is absorbed and only a sustained flood ends the session',async t=>{
+  const lobby=createLobby({limit:2});t.after(()=>lobby.close());
+  lobby.server.listen(0,'127.0.0.1');await once(lobby.server,'listening');
+  const url='ws://127.0.0.1:'+lobby.server.address().port+'/lobby';
+  const a=new WebSocket(url,PROTOCOL),b=new WebSocket(url,PROTOCOL);
+  await Promise.all([a,b].map(ws=>wait(ws,m=>m.type==='welcome')));
+  b.send('["state",12,3,20,0,0,"street",1]');
+  // Four seconds of walking and motion reports arrive together after a stalled connection recovers.
+  for(let i=0;i<80;i++){
+    a.send(JSON.stringify(['state',10+i/100,3,20,0,0,'street',2]));
+    a.send('["motion",null,null,true,0]');
+  }
+  const seen=await wait(b,m=>m.near?.[0]?.[2]===10.8);
+  assert.equal(seen.online,2);
+  assert.equal(a.readyState,WebSocket.OPEN);
+  const closed=once(a,'close');
+  for(let i=0;i<2000;i++)a.send('["cancel"]');
+  assert.equal((await closed)[0],1008);
+});
+
+test('a returning player replaces their own silent session while an active one refuses a second device',async t=>{
+  const inbox=mailbox();
+  const accounts=openAccounts(':memory:',inbox);
+  const lobby=createLobby({accounts,limit:2,staleMs:150});
+  t.after(()=>lobby.close());lobby.server.listen(0,'127.0.0.1');await once(lobby.server,'listening');
+  const base='ws://127.0.0.1:'+lobby.server.address().port+'/lobby';
+  const {token}=await register(accounts,inbox,'player_a');
+  await accounts.request('save',{revision:0,design:{v:2,height:1.7}},token);
+  async function connect() {
+    const {ticket}=await accounts.request('join',{},token);
+    return new WebSocket(base,[PROTOCOL,'cj-ticket.'+ticket]);
+  }
+  const first=await connect();
+  const name=(await wait(first,m=>m.type==='welcome')).name;
+  first.send('["state",10,3,20,0,0,"street",1]');
+  const second=await connect();
+  assert.equal((await once(second,'close'))[0],4409);
+  assert.equal(first.readyState,WebSocket.OPEN);
+  const replaced=once(first,'close');
+  await new Promise(resolve=>setTimeout(resolve,200));
+  const third=await connect();
+  assert.equal((await wait(third,m=>m.type==='welcome')).name,name);
+  assert.equal((await replaced)[0],4409);
+  third.send('["state",10,3,20,0,0,"street",1]');
+  assert.equal((await wait(third,m=>m.type==='snapshot')).online,1);
+});

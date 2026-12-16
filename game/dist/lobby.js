@@ -95,11 +95,15 @@ export function createLobbyUI({scene,layers,sample,travel,route,showOnMap,announ
   let id=0, host=0, seconds=0, serverTimeAt=0, publishedAt=-Infinity;
   let socket=null, joined=false, me='',capacity=0,online=0,lastSent=-Infinity,gate=null,best='',space=null;
   let assignedTint=0, connecting=false, pickup=false, slices=false;
+  // A dropped session rejoins on its own. The waits grow so that a lobby
+  // restarting on its host is met a few seconds later, not hammered.
+  const RETRY_MS=[1000,2000,4000,8000,15000,15000,15000,15000], SILENCE_MS=8000, SETTLED_MS=15000;
+  let attempt=0, retryTimer=null, heardAt=0, welcomedAt=0;
   function controls(){
     dialog.dataset.connected=String(joined);
     el('join').disabled=!!socket || connecting;
     el('join').hidden=joined;
-    el('leave').hidden=!socket;
+    el('leave').hidden=!socket && !retryTimer;
     el('logout').hidden=!account.profile;
     el('wallet').textContent=account.profile ? 'Online cash $'+account.profile.balance.toLocaleString('en-US') : '';
     el('actions').hidden=!joined;el('badge').textContent=joined?online+' ONLINE':'OFFLINE';
@@ -114,31 +118,49 @@ export function createLobbyUI({scene,layers,sample,travel,route,showOnMap,announ
     kitchenHands.clear();clearPeers();offline();joined=false;pickup=false;slices=false;onPickup?.({court:null});onSlice?.({disconnected:true});socket=null;gate=null;best='';space=null;
     resetSignal();el('status').textContent=message;el('race').textContent=startSprint;controls();
   }
+  function settle(){clearTimeout(retryTimer);retryTimer=null;attempt=0;}
   function leave(){
     const previous=socket;
-    reset('Offline');previous?.close(1000,'Left lobby');
+    settle();reset('Offline');previous?.close(1000,'Left lobby');
+  }
+  // Rejoin after a drop. `ending` is what to say if every attempt fails.
+  function lost(detail,ending='Disconnected from the public lobby. Select Join to reconnect.'){
+    if(attempt>=RETRY_MS.length){
+      settle();reset(ending);announce('Online lobby disconnected · open the map to rejoin');return;
+    }
+    if(!attempt)announce('Online connection lost · reconnecting…');
+    const delay=RETRY_MS[attempt++];
+    reset('Connection lost'+detail+' · reconnecting…');
+    retryTimer=setTimeout(()=>{retryTimer=null;controls();void join(false,true);},delay);
+    controls();
   }
   async function join(closeOnWelcome = false, signedIn = false){
     if(socket || connecting)return;
+    clearTimeout(retryTimer);retryTimer=null;
     connecting=true;controls();
     try {
       if(!signedIn && !await account.enter())return;
-      el('status').textContent='Joining the public lobby…';
+      el('status').textContent=attempt?'Reconnecting to the public lobby…':'Joining the public lobby…';
       const {url,ticket}=await account.join();
       socket=new WebSocket(url,[PROTOCOL,'cj-ticket.'+ticket]);
     } catch(error) {
-      reset(error.status ? error.message : 'Could not reach the public lobby. Try again.');
+      // A restarting lobby is unreachable or answers 502 for a few seconds.
+      if(attempt && (!error.status || error.status>=500 || error.status===429))lost('');
+      else{settle();reset(error.status ? error.message : 'Could not reach the public lobby. Try again.');}
       return;
     } finally {connecting=false;controls();}
     const conn=socket;controls();el('status').textContent='Connecting…';
     const timeout=setTimeout(()=>{if(socket===conn&&!joined)conn.close();},10000);
     conn.onmessage=event=>{
       if(conn!==socket)return;
+      heardAt=performance.now();
       let m;try{m=JSON.parse(event.data);}catch{return conn.close(1002,'Invalid lobby message');}
       if(!m || typeof m!=='object')return;
       if(m.type==='welcome' && typeof m.name==='string'){
         clearTimeout(timeout);joined=true;pickup=m.pickup===true;slices=m.pizzaShift===2;id=m.id;me=m.name;assignedTint=(m.id-1)%COLOURS.length;capacity=m.capacity;online=1;lastSent=-Infinity;controls();
-
+        welcomedAt=heardAt;
+        // `attempt` clears once this session has lasted, so a lobby that keeps closing it is not rejoined forever.
+        if(attempt)announce('Reconnected to the online lobby · '+m.name);
         el('status').textContent='Connected as '+me;
         if (closeOnWelcome && dialog.open) {
           dialog.close();
@@ -210,10 +232,18 @@ export function createLobbyUI({scene,layers,sample,travel,route,showOnMap,announ
       }
     };
     conn.onerror=()=>{if(conn===socket)el('status').textContent='Could not reach the lobby.';};
-    conn.onclose=event=>{clearTimeout(timeout);if(conn===socket)reset(({
-      4401:'Sign in again to join.',4409:'Your account is already playing on another device.',
-      4413:'The public lobby is full. Try joining again shortly.'
-    })[event.code] || 'Disconnected from the public lobby. Select Join to reconnect.');};
+    conn.onclose=event=>{
+      clearTimeout(timeout);
+      if(conn!==socket)return;
+      const refused=({4401:'Sign in again to join.',4409:'Your account is already playing on another device.',
+        4413:'The public lobby is full. Try joining again shortly.'})[event.code];
+      // The lobby holds a dropped session for a few seconds, and answers its owner 4409 until it lets go.
+      const mine=event.code===4409 && attempt>0;
+      if(refused && !mine){settle();reset(refused);return;}
+      if(!joined && !attempt){reset('Disconnected from the public lobby. Select Join to reconnect.');return;}
+      // Say why, so a repeated drop can be told apart from a poor connection.
+      lost(event.reason?' · '+event.reason:' (code '+event.code+')',refused);
+    };
   }
   el('join').onclick=()=>join(true);
   for(const mode of ['outfit','rebuild'])el(mode).onclick=async()=>{await account.enter(mode);controls();};
@@ -229,7 +259,8 @@ export function createLobbyUI({scene,layers,sample,travel,route,showOnMap,announ
     signalTimer=setTimeout(resetSignal,1600);
   };
   for(const [i,name] of SIGNALS.entries())el('message').add(new Option(name,String(i)));
-  document.addEventListener('visibilitychange',()=>{if(!document.hidden)lastSent=-Infinity;});
+  // A hidden tab receives late. Give the lobby a moment to be heard before judging it silent.
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden){lastSent=-Infinity;heardAt=performance.now();}});
   window.addEventListener('pagehide',leave);
   controls();
   function pad(index){
@@ -280,6 +311,14 @@ export function createLobbyUI({scene,layers,sample,travel,route,showOnMap,announ
     }
   },controls,pad,frame(now,dt){
     if(!joined)return;
+    const clock=performance.now();
+    if(attempt && clock-welcomedAt>SETTLED_MS)attempt=0;
+    if(clock-heardAt>SILENCE_MS){
+      // Snapshots arrive ten times a second. A silent lobby is a dead connection
+      // that the browser can take minutes to report.
+      const silent=socket;
+      lost(' (no response)');silent.close();return;
+    }
     const local=sample();
     if(!local)return;
     if(local.space!==space){clearPeers();city.release();host=0;space=local.space;}

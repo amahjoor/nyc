@@ -17,8 +17,14 @@ const gridKey = (x,z) => Math.floor(x/RADIUS)+','+Math.floor(z/RADIUS);
 const send = (socket, message) => socket.send(JSON.stringify(message));
 const bounded = (value,limit) => Number.isFinite(value) && Math.abs(value)<=limit;
 const withinGate = (p, gate) => p.space==='street' && Math.hypot(p.x-gate.x,p.z-gate.z)<17;
+// A stalled connection delivers its backlog at once. Budget sixty messages a
+// second and bank five seconds of them, so a network pause is never a kick.
+const RATE = 60, BURST = 300, FLOOD = 1200;
+// A playing client reports ten times a second. Silence this long means the
+// tab is hidden or the connection is gone, and its owner may sign in again.
+const STALE_MS = 3000;
 
-export function createLobby({limit=512, origins=null, accounts=null, accountOrigins=new Set(), clock=()=>performance.now()}={}) {
+export function createLobby({limit=512, origins=null, accounts=null, accountOrigins=new Set(), clock=()=>performance.now(), staleMs=STALE_MS}={}) {
   if (!Number.isInteger(limit) || limit<1 || limit>4096) throw Error('Capacity must be 1–4096');
   const players = new Map(), pickup=createPickupSessions(courts,send);
   const slices=createSliceSessions({send,accounts,players});
@@ -57,11 +63,20 @@ export function createLobby({limit=512, origins=null, accounts=null, accountOrig
     const account = accounts?.redeem(credential?.slice(10));
     sockets.handleUpgrade(req,socket,head,ws=>{
       if (accounts && !account) return ws.close(4401,'Sign in to play online');
+      const previous=account && [...players.values()].find(p=>p.account===account);
+      if (previous) {
+        if (Date.now()-previous.heardAt<staleMs) return ws.close(4409,'Account already online');
+        // A dropped connection lingers until its heartbeat fails. Seat its owner now.
+        depart(previous);previous.ws.close(4409,'Signed in again');
+      }
       if (players.size>=limit) return ws.close(4413,'Lobby full');
-      if (account && [...players.values()].some(p=>p.account===account)) return ws.close(4409,'Account already online');
       sockets.emit('connection',ws,account);
     });
   });
+  function depart(p) {
+    if(players.get(p.id)!==p)return;
+    pickup.leave(p,false);slices.leave(p,false);players.delete(p.id);
+  }
   function raceUpdate(p) {
     if(p.gate===null)return;
     const now=clock();
@@ -88,20 +103,29 @@ export function createLobby({limit=512, origins=null, accounts=null, accountOrig
   sockets.on('connection',(ws,account)=>{
     const id=nextId++, number=account || id, name=streets[(number-1)%streets.length]+' '+number;
     const p={ws,id,name,account,space:'',x:0,y:0,z:0,angle:0,mode:0,tint:(id-1)%COLOURS.length,
-      signal:-1,signalAt:-Infinity,gate:null,alive:true,rate:0,window:Date.now(),seen:false};
+      signal:-1,signalAt:-Infinity,gate:null,alive:true,tokens:BURST,refilled:Date.now(),dropped:0,
+      joinedAt:Date.now(),heardAt:Date.now(),seen:false};
     Object.assign(p,{modern:ws.protocol===PROTOCOL,host:0,scene:null,sceneAt:0,profile:null,revision:0,
       profiles:new Map(),pose:null,ride:null,awake:true,heat:0,lastState:0});
     if (account) { const saved=accounts.profile(account); p.profile=saved.design; p.revision=saved.revision; }
     players.set(id,p);
     send(ws,{type:'welcome',id,name,capacity:limit,pickup:p.modern,pizzaShift:p.modern?2:0});
-    ws.on('pong',()=>{p.alive=true;});
+    ws.on('pong',()=>{p.alive=true;p.heardAt=Date.now();});
     ws.on('error',()=>ws.terminate());
-    ws.on('close',()=>{pickup.leave(p,false);slices.leave(p,false);players.delete(id);});
+    ws.on('close',()=>depart(p));
     ws.on('message',(bytes,binary)=>{
       if(ws.readyState!==WebSocket.OPEN) return;
       const now=Date.now();
-      if(now-p.window>=1000){p.rate=0;p.window=now;}
-      if(++p.rate>60 || binary) return ws.close(1008,'Invalid input rate or type');
+      p.heardAt=now;
+      if(binary) return ws.close(1008,'Invalid input type');
+      p.tokens=Math.min(BURST,p.tokens+Math.max(0,now-p.refilled)*RATE/1000);p.refilled=now;
+      if(p.tokens===BURST)p.dropped=0;
+      if(p.tokens<1){
+        // Skip what is over budget. Only a sustained flood ends the session.
+        if(++p.dropped>FLOOD) ws.close(1008,'Invalid input rate');
+        return;
+      }
+      p.tokens--;
       let m;
       try{m=JSON.parse(bytes);}catch{return ws.close(1007,'Invalid JSON');}
       if(!Array.isArray(m)) return ws.close(1008,'Invalid message');
@@ -231,7 +255,7 @@ export function createLobby({limit=512, origins=null, accounts=null, accountOrig
   },TICK_MS);
   const heartbeat=setInterval(()=>{
     for(const p of players.values()){
-      if(!p.alive || !p.seen && Date.now()-p.window>30000){p.ws.terminate();continue;}
+      if(!p.alive || !p.seen && Date.now()-p.joinedAt>30000){p.ws.terminate();continue;}
       p.alive=false;p.ws.ping();
     }
   },15000);
