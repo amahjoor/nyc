@@ -7,7 +7,7 @@ import { paintWhiskers, putMetal, fittedMetal } from './street-features.js';
 import { shopApron } from './shop-apron.js';
 import { bagFit } from './bag-fit.js';
 import { browMask } from './brow-fit.js';
-import { fibreMap, surfaceLocks } from './hair-locks.js';
+import { fibreMap, ponytailBand, surfaceLocks } from './hair-locks.js';
 import { contactForClothes } from './body-occlusion.js';
 import { handStrikes, closeStrikes, movingStrikes, standingKicks } from './melee-moves.js';
 import { PANELS, hangingPanels, panelSkin } from './drape.js';
@@ -303,6 +303,22 @@ async function drawBrows(context,placed,pieces,base,look) {
   placed.delete(brow.kind+'/'+brow.id);
 }
 
+// Reuse the charcoal swatch on the head accessories atlas. Tag the
+// elastic as hair so the original disappears at the end of a haircut.
+function hairTie(pieces,placed){
+  const band=ponytailBand(pieces.find(p=>p.hairline));
+  if(!band)return null;
+  const {position,normal,uv}=band.attributes,n=position.count;
+  const skinIndex=new Uint8Array(n*4),skinWeight=new Float32Array(n*4);
+  for(let i=0;i<n;i++){
+    skinIndex[i*4]=band.userData.joint;
+    skinWeight[i*4]=1;
+  }
+  const id='ponytail-band';
+  placed.set('hair/'+id,{remap:(u,v)=>[(456+16*u)/ATLAS,(456+16*v)/ATLAS]});
+  return {kind:'hair',id,position:position.array,normal:normal.array,index:band.index.array,uv:uv.array,skinIndex,skinWeight};
+}
+
 // Downsample only across the lock. Keep all 256 height samples for
 // tapered ends. This fits the existing figure bitmap and draw.
 function addLocks(context,placed,pieces,marks,look,shade){
@@ -405,10 +421,9 @@ async function atlasFor(pieces,look,base,height,marks,shade,metal) {
   drawLashes(context,placed,pieces);
   const tips=paintWhiskers(context,pieces,marks,look);
   if(tips)placed.set('whiskers/'+tips.id,{remap:(u,v)=>[u,v]});
-  if(metal){
-    putMetal(context);
-    placed.set('metal/'+metal.id,{remap:(u,v)=>[u,v]});
-  }
+  const tie=hairTie(pieces,placed);
+  if(metal||tie)putMetal(context);
+  if(metal)placed.set('metal/'+metal.id,{remap:(u,v)=>[u,v]});
   const locks=addLocks(context,placed,pieces,marks,look,shade);
   // A small copy is enough for a face a few pixels high. Keep the complete
   // picture off the GPU until this member of the cast reaches the foreground.
@@ -420,7 +435,7 @@ async function atlasFor(pieces,look,base,height,marks,shade,metal) {
     ctx.drawImage(canvas,0,0,tile.width,tile.height);
     preview=tile.transferToImageBitmap();
   }
-  return { locks, tips, preview, bitmap: canvas.transferToImageBitmap(), place: piece => placed.get(piece.kind + '/' + piece.id) };
+  return { locks, tips, tie, preview, bitmap: canvas.transferToImageBitmap(), place: piece => placed.get(piece.kind + '/' + piece.id) };
 }
 
 // How many times wider than the far mesh's the distant mesh's grid is.
@@ -573,6 +588,7 @@ export async function streetFigure(human, motion, design, base) {
   if(metal)nearParts.push(metal);
   if(atlas.tips)nearParts.push(atlas.tips);
   if(atlas.locks)nearParts.push(atlas.locks);
+  if(atlas.tie)nearParts.push(atlas.tie);
   const mouthShapes=Uint16Array.from(close.mouthShapes,half);
   const fittedBelt=near.pieces.some(p=>p.kind==='uniform');
   if(near.rig.drape){
@@ -601,6 +617,7 @@ export async function streetHaircut(human,design,hair,base) {
   const locks=pieces.filter(p=>p.kind==='hair');
   const atlas=await atlasFor(locks,{hair:design.hairColour,scalp:design.tone||toneOf(design)},base,null,marks);
   if(atlas.locks)locks.push(atlas.locks);
+  if(atlas.tie)locks.push(atlas.tie);
   const mesh=merged(locks,atlas,new Map(),false);
   return {mesh,guide:hairGuide(built),atlas:atlas.bitmap,transfer:[atlas.bitmap,...Object.values(mesh).map(a=>a.buffer)]};
 }

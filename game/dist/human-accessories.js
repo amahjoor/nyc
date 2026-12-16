@@ -3,7 +3,7 @@ import * as THREE from './vendor/three.module.min.js';
 import { punMode } from './business-puns.js';
 import { beardGrain } from './face-detail.js';
 import { lightHuman } from './human-light.js';
-import { fittedLocks } from './hair-locks.js';
+import { fittedLocks, ponytailBand } from './hair-locks.js';
 import { ARCHIVE_ACCESSORIES, fitPlainJewelry } from './archive-accessories.js';
 
 export const beardColour=hair=>new THREE.Color(hair).lerp(new THREE.Color(.10,.06,.04),.12);
@@ -21,6 +21,11 @@ export function fitAccessories(built,look,bones,inverses){
   }
   const at=name=>new THREE.Vector3(...rig.bind[rig.index.get(name)].p);
   const cut=built.pieces.find(piece=>piece.kind==='hair');
+  const band=ponytailBand(cut);
+  if(band){
+    const tie=attach('Head','Ponytail elastic',band,{color:0x292527,roughness:.89});
+    lightHuman(tie.material,'trim');
+  }
   const layer=cut && !built.pieces.some(piece=>piece.kind==='hat') && fittedLocks(cut,marks);
   if(layer){
     const {geometry,map}=layer;

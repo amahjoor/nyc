@@ -37,7 +37,7 @@ import { DEFAULT_PERSON } from '../dist/human-designs.js';
 import { lookOf } from '../dist/human-looks.js';
 import { fringeSurface, forelocks } from '../dist/fringe.js';
 import { mulberry } from '../dist/human-looks.js';
-import { surfaceLocks } from '../dist/hair-locks.js';
+import { ponytailBand, surfaceLocks } from '../dist/hair-locks.js';
 import { browMask } from '../dist/brow-fit.js';
 import { HEAD_UV,PORTRAIT } from '../dist/face-detail.js';
 import { faceTargets } from '../dist/speech-face.js';
@@ -875,6 +875,27 @@ test('short strands stay on the taper through both temples and the crown',()=>{
     assert.ok(hairGap(cut,card)<.0029*scale);
     assert.ok(card.roots.some(i=>cut.uv[2*i+1]>.85));
     assert.ok(card.roots.some(i=>cut.uv[2*i+1]<.08));
+  }
+});
+
+test('the elastic covers the ponytail opening and follows the same head joint',async()=>{
+  assert.equal(ponytailBand(null),null);
+  assert.equal(ponytailBand({id:'low-taper'}),null);
+  for(const [age,height,sex] of [[23,1.66,1],[57,1.78,0],[76,1.51,1]]){
+    const design=outfit({age,height,sex,hair:'ponytail01'});
+    await human.ready(design.wear);
+    const {pieces,rig}=human.build(design,{detail:'near'});
+    const cut=pieces.find(p=>p.kind==='hair'),band=ponytailBand(cut);
+    assert.equal(band.userData.joint,rig.index.get('Head'));
+    assert.ok(band.attributes.normal.array.every(Number.isFinite));
+    assert.ok(band.index.count/3<=480);
+    band.computeBoundingBox();
+    const box=band.boundingBox;
+    for(const i of [3384,3425,3389,3400]){
+      assert.ok(box.containsPoint(new Vector3().fromArray(cut.position,3*i)));
+    }
+    const {x,y,z}=box.getSize(new Vector3());
+    assert.ok(x>.026 && x<.049 && y<.052 && z<.05);
   }
 });
 

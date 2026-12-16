@@ -251,6 +251,23 @@ function clippedRoots(cut,buffer,limit,scale){
   }
 }
 
+// Two turns of elastic. The opening moves with the head morph, so measure
+// it across and along the join on the fitted ponytail, in bind coordinates.
+export function ponytailBand(cut){
+  if(!cut?.hairline)return null;
+  const at=i=>new THREE.Vector3().fromArray(cut.position,3*i);
+  const low=at(3384),high=at(3425),left=at(3389),right=at(3400);
+  const dy=high.y-low.y,dz=high.z-low.z,radius=Math.hypot(dy,dz)*.5;
+  const shape=[[0,-.29],[.86,-.29],[.966,-.24],[1,-.15],[.98,-.07],[.94,-.035],
+    [.986,0],[1,.112],[.985,.194],[.904,.25],[0,.25]];
+  const band=new THREE.LatheGeometry(shape.map(([x,y])=>new THREE.Vector2(x,y)),20);
+  band.scale((right.x-left.x)*.565,radius,radius*1.12);
+  band.rotateX(Math.atan2(-dy,dz));
+  band.translate((right.x+left.x)*.5,(low.y+high.y)*.5,(low.z+high.z)*.5);
+  band.userData.joint=cut.skinIndex[3384*4];
+  return band;
+}
+
 // Short, tapered hairs curl back from the hairline. Follow its actual
 // edge, which rises above the ear and turns sharply at the sideburn.
 function tiedHairline(cut,buffer,limit,scale,random){
