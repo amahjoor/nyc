@@ -449,3 +449,49 @@ test('comfort counts one of each kind, names what is missing and never takes any
   assert.ok(old.keys.comfort(flat).score >= 6); assert.equal(old.sim.purchases, undefined, 'and nothing is granted for looking');
   assert.equal(comfort([[]]).score, 0);
 });
+
+import { waresForSale, wareFor } from '../dist/home-wares.js';
+
+test('florists, housewares shops and electronics shops sell things for the home, and they count toward comfort', () => {
+  const { sim, keys } = player(), home = housing.homes.find(h => h.offer === 'buy' && h.stories === 1 && h.beds === 1 && h.layout !== 'railroad');
+  // Each trade sells its own line and the pieces of the furniture set that belong to it.
+  for (const [kind, piece, ware, count] of [['florist', 'home-pottedplant', 'ware-fig', 10], ['housewares', 'home-kitchencoffeemachine', 'ware-kettle', 13], ['electronics', 'home-televisionmodern', 'ware-turntable', 10]]) {
+    const shop = { id: kind + '-1', kind, name: 'Shop' }, stock = fittingStock(shop);
+    assert.equal(stock.length, count, kind);
+    assert.ok(stock.some(item => item.sku === piece) && stock.some(item => item.sku === ware), kind);
+    assert.ok(stock.every(item => item.home && item.price > 0 && furnitureModel(item.sku)), kind);
+    assert.ok(stock.every(item => menuFor(shop).some(row => row.sku === item.sku)), kind + ' menu');
+    assert.deepEqual(waresForSale(kind), stock);
+  }
+  assert.deepEqual(waresForSale('books'), []); assert.equal(wareFor('ware-nothing'), null);
+  // Each is shown, and stands at home, at one size. A plant needs only the room of its pot.
+  for (const item of ['florist', 'housewares', 'electronics'].flatMap(waresForSale).filter(item => item.model === 'ware')) {
+    const size = new Box3().setFromObject(showroomModel(item)).getSize(new Vector3()), kind = goodKind(item.sku);
+    assert.ok(Math.abs(size.y - kind.h) < .011 && (item.foot ? kind.w === item.foot && size.x > kind.w : Math.abs(size.x - kind.w) < .011), item.name);
+    assert.ok(size.x > .08 && size.x < 1.2 && size.y > .08 && size.y < 1.8, item.name + ' is the size of the real thing');
+  }
+  // Bought at the florist, a tree and a snake plant wait in storage.
+  const florist = { id: 'florist-1', kind: 'florist', name: 'Petal & Stem' };
+  sim.room = { place: florist };
+  for (const sku of ['ware-fig', 'ware-snake']) assert.ok(purchaseStock(sim, florist, fittingStock(florist).find(item => item.sku === sku)));
+  assert.match(sim.notice, /delivered to storage/);
+  assert.equal(keys.acquire(home, 'buy'), '');
+  const room = createDesigner({ home, keys, say: () => {} });
+  assert.deepEqual(room.storage().filter(row => row.model.startsWith('good:')).map(row => [row.model, row.sort]), [['good:ware-fig', 'floor'], ['good:ware-snake', 'top']]);
+  // The tree stands on the floor like furniture and is in the way of whoever walks there.
+  const living = room.plan.rooms[0], spot = { a: (living.left + living.right) / 2, b: (living.front + living.back) / 2 };
+  assert.ok(room.take('good:ware-fig')); room.point(spot.a, spot.b); assert.ok(room.ghost.ok, room.ghost.problem); assert.ok(room.drop());
+  const tree = room.plan.things.find(t => t.good === 'ware-fig');
+  assert.ok(tree.solid && tree.y === 0 && tree.h > 1.5);
+  assert.ok(goodObject(tree));
+  // With a plant the bare flat has something green; a kettle is a way to make coffee; a laptop is a computer.
+  const before = room.comfort();
+  assert.ok(!before.missing.includes('something green'));
+  assert.ok(before.missing.includes('something of your own from the city'), 'a plant from the florist is furnishing, not a keepsake');
+  const kinds = sku => comfort([[{ model: 'good:' + sku }]]).missing;
+  assert.ok(!kinds('ware-kettle').includes('a coffee machine') && !kinds('ware-laptop').includes('a television, a radio or a computer') && kinds('ware-speaker').includes('a television, a radio or a computer'));
+  assert.ok(!kinds('nyc-mug-0').includes('something of your own from the city'));
+  // A postcard is three centimetres deep. A floor it stands on is still read back from the save.
+  const thin = [['loungeSofa', 1, 2, 2.08, .86, .86, 0, 0, -1], ['good:nyc-card-0', 1, 2, .13, .03, .14, 0, .86, 0]];
+  assert.equal(readPieces(thin).length, 2);
+});

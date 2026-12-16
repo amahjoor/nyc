@@ -198,8 +198,9 @@ export function pieceAt(pieces, a, b) {
 const COMFORTS = [
   ['a bed', kind => kind.bed], ['somewhere to sit', kind => kind.seat], ['a table', kind => kind.sort === 'floor' && kind.top && !/bookcase/i.test(kind.name)],
   ['a lamp', kind => kind.light], ['shelves or a cabinet', kind => /bookcase|cabinet|coat stand/i.test(kind.name)], ['something green', kind => kind.plant],
-  ['a television, a radio or a computer', kind => /television|radio|computer/i.test(kind.name)], ['a coffee machine', kind => /coffee machine/i.test(kind.name)],
-  ['something of your own from the city', kind => Boolean(kind.good)],
+  ['a television, a radio or a computer', kind => kind.media || /television|radio|computer/i.test(kind.name)], ['a coffee machine', kind => kind.brew || /coffee machine/i.test(kind.name)],
+  // A keepsake, a book, a record, a guitar. What a florist or a housewares shop delivers is furnishing, and counts above.
+  ['something of your own from the city', kind => Boolean(kind.good) && !kind.good.home],
 ];
 export const COMFORT_LEVELS = [[9, 'Home'], [6, 'Comfortable'], [3, 'Liveable'], [0, 'Bare']];
 /** How comfortable a home is, from the pieces on all its floors: a score out of nine, what it is called, and what is still missing. */
@@ -224,7 +225,7 @@ export function readPieces(rows) {
   for (const row of rows.slice(0, MAX_PIECES)) {
     if (!Array.isArray(row) || row.length !== 9) return null;
     const [model, a, b, w, d, h, turn, y, on] = row;
-    if (!movable(model) || ![a, b, w, d, h, y].every(Number.isFinite) || Math.abs(a) > 60 || b < 0 || b > 90 || w < .04 || w > 5 || d < .04 || d > 5 ||
+    if (!movable(model) || ![a, b, w, d, h, y].every(Number.isFinite) || Math.abs(a) > 60 || b < 0 || b > 90 || w < .02 || w > 5 || d < .02 || d > 5 ||
       h < .02 || h > 4 || y < 0 || y > 4 || ![0, 1, 2, 3].includes(turn) || !Number.isInteger(on) || on < -1) return null;
     pieces.push({ model, a, b, w, d, h, turn, y, on });
   }

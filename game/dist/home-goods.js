@@ -1,6 +1,6 @@
 // Things bought around the city that can go in a home: a mug, a model taxi, a notebook, a
-// print, a book, a record, a guitar. Each is known by the SKU it was sold under and is drawn
-// from the shop's own model of it, at the size it has in the shop.
+// print, a book, a record, a guitar, a plant, a kettle, a turntable. Each is known by the SKU it
+// was sold under and is drawn from the shop's own model of it, at the size it has in the shop.
 //
 // How a thing rests decides the room it takes up:
 //   stand  upright on its base, as modelled (a mug, a model ferry)
@@ -14,6 +14,7 @@ import { keptEdition } from './city-gifts.js';
 import { booksForSale } from './bookseller.js';
 import { albums, fittingStock } from './shop-stock.js';
 import { showroomModel, disposeSample } from './showroom-models.js';
+import { wareFor } from './home-wares.js';
 
 const POSE = { mug: 'stand', tower: 'stand', taxi: 'stand', ferry: 'stand', train: 'stand', spire: 'stand', stoop: 'stand',
   journal: 'flat', pencils: 'flat', card: 'lean', folio: 'lean', frame: 'lean' };
@@ -23,7 +24,7 @@ let listed = null;
 /** The thing a SKU names, as its shop sold it, or nothing. */
 export function goodFor(sku) {
   if (typeof sku !== 'string') return null;
-  const keepsake = keptEdition(sku);
+  const keepsake = keptEdition(sku) || wareFor(sku);
   if (keepsake) return keepsake;
   if (!listed) {
     listed = new Map();
@@ -31,7 +32,7 @@ export function goodFor(sku) {
   }
   return listed.get(sku) || null;
 }
-const poseOf = item => item.model === 'keepsake' ? POSE[item.form] || 'stand' : item.model === 'book' ? 'flat' : 'lean';
+const poseOf = item => item.model === 'keepsake' ? POSE[item.form] || 'stand' : item.model === 'ware' ? 'stand' : item.model === 'book' ? 'flat' : 'lean';
 
 const built = new Map();
 // The shop's model, resting the way this thing rests, with its base on the origin and its front
@@ -54,9 +55,10 @@ export function goodKind(sku) {
     const { group, size } = rest(item);
     disposeSample(group);
     const round = value => Math.max(.02, Math.round(value * 100) / 100);
-    kind = { name: item.name, w: round(size.x), d: round(size.z), h: round(size.y), price: item.price, sort: 'top', good: item,
-      // A framed print, a record and a guitar are large enough to stand on the floor.
-      floor: size.y > .3 };
+    // A tree in a basket stands on the floor like furniture. Everything else sits on a surface.
+    kind = { name: item.name, w: round(item.foot || size.x), d: round(item.foot || size.z), h: round(size.y), price: item.price, sort: item.stand === 'floor' ? 'floor' : 'top', good: item,
+      // A framed print, a record, a guitar and a tall plant are large enough to stand on the floor.
+      floor: size.y > .3, plant: Boolean(item.plant), media: Boolean(item.media), brew: Boolean(item.brew) };
   }
   built.set(sku, kind);
   return kind;

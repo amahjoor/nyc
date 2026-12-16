@@ -7,6 +7,7 @@ import * as THREE from './vendor/three.module.min.js';
 import { guitarBody } from './shop-products.js';
 import { PIECES } from './home-catalog.js';
 import { furniturePack } from './home-pack.js';
+import { wareMesh } from './home-wares.js';
 
 // A furniture shop shows its pieces in oak and green cloth. At home they take the finish of the home.
 const SHOWROOM_FINISH={wood:'#a37450',woodDark:'#5a4636',carpet:'#667650',carpetDarker:'#434e39',carpetBlue:'#58787a',carpetWhite:'#e4dfce',plant:'#518568'};
@@ -144,6 +145,10 @@ export function showroomModel(item){
   }
   if(item.model==='keepsake'){
     group.add(keepsakeMesh(item));
+    return group;
+  }
+  if(item.model==='ware'){
+    group.add(wareMesh(item));
     return group;
   }
   if(item.model==='book'){

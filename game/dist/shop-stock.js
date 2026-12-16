@@ -7,6 +7,7 @@ import { archiveStock, archivePiece, archiveItem } from './archive-stock.js';
 import {footwearLine,everydayPair} from './shoe-lines.js';
 import { booksForSale } from './bookseller.js';
 import { furnitureForSale, furnitureModel } from './home-catalog.js';
+import { sellsWares, waresForSale } from './home-wares.js';
 const shirts = [
   { sku:'tee-chalk', name:'Cotton crew · Chalk', price:25, slot:'top', design:{top:'gallery-box-tee',topColour:'#dfd8ca'} },
   { sku:'shirt-indigo', name:'Button-down · Indigo', price:38, slot:'top', design:{top:'male_casualsuit03-top',topColour:'#425571'} },
@@ -100,6 +101,8 @@ export function fittingStock(place) {
   if(kind==='books')return booksForSale(place);
   // What a furniture shop sells is delivered to the storage of the player's homes.
   if(kind==='furniture')return furnitureForSale();
+  // A florist's plants, a housewares shop's kettle and an electronics shop's turntable go the same way.
+  if(sellsWares(kind))return waresForSale(kind);
   const chain=(kind==='clothes' || kind==='department') && (/\bold navy\b/i.test(name)?oldNavy:/\bt\.?\s*j\.?\s*maxx\b/i.test(name)?tjMaxx:null);
   const own=recordShop(place)?albums:chain || stock[kind] || [];
   // A house's own shop and the resale shops sell only the archive collection; every other clothing shop has some of it beside its own lines.
