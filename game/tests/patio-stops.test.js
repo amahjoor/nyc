@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createCrowd,dress,seeded } from '../dist/crowd.js';
-import {drinkRhythm,sidewalkCoffee,tableSip} from '../dist/drink-motion.js';
+import {drinkRhythm,sidewalkCoffee,tableSip,streetCups} from '../dist/drink-motion.js';
 import { createPatioStops } from '../dist/patio-stops.js';
 import {createCafeQuestions} from '../dist/cafe-questions.js';
 import {createReaderAttention} from '../dist/reader-attention.js';
@@ -334,4 +334,64 @@ test('a greeting pauses a visitor at the next gap between keystrokes',()=>{
     assert.ok(actor.patioStop.age>at && actor.patioStop.age<at+1);
     assert.ok(phone.greeted && phone.mode==='text');
   }finally{crowd.dispose();}
+});
+
+test('a customer can set down their purchase, answer about it and leave with the same drink',()=>{
+  for(const [key,name] of [['drink-togo-iced-coffee','iced coffee'],['drink-togo-latte@1.5','latte'],['drink-boba','boba']]){
+    const {actor,crowd,chair,step,sim}=scene({member:41,carryingCoffee:p=>p.carry===key});
+    const cafe=createCafeQuestions();
+    try{
+      actor.carry=key;step();
+      assert.ok(actor.patioStop?.cup);
+      let checked=false,first=false,last=false,answer;
+      for(let i=0;i<1300 && actor.patioStop;i++){
+        assert.equal(actor.carry,key);
+        const mark=actor.tableGlass;
+        if(mark){
+          const sip=tableSip(mark,sim.elapsed);
+          first||=!!sip?.fromHand;
+          last||=!!sip?.toHand;
+          if(seatedCheck(actor,actor.look,sim.elapsed)){
+            assert.equal(sip,null);
+            assert.equal(chair.cup,mark);
+            checked=true;
+            if(!answer){
+              const topic=cafe.tableTopic(actor);
+              assert.equal(topic.name,'How’s the '+name+'?');
+              answer=topic.answer();
+            }
+          }
+        }
+        step();
+      }
+      assert.ok(first && last && checked && answer);
+      assert.ok(!actor.patioStop && !actor.tableGlass && !chair.cup);
+      assert.equal(actor.carry,key);
+      assert.equal(actor.state,'walk');
+    }finally{crowd.dispose();}
+  }
+});
+
+test('patio stops exclude empty cups, open barware, unrelated purchases and drinks mid-sip',()=>{
+  for(const key of ['drink-togo-tea@0','drink-beer','plate-togo-bagel','drink-water','drink-togo-no-such-drink','drink-togo-latte']){
+    const {actor,crowd,step}=scene({member:41,carryingCoffee:()=>key!=='drink-togo-latte'});
+    try{
+      actor.carry=key;step();
+      assert.ok(!actor.patioStop,key);
+      assert.equal(actor.carry,key);
+    }finally{crowd.dispose();}
+  }
+});
+
+test('a purchase needs a fresh, lowered grip on that particular drink',()=>{
+  const cups=streetCups(),actor={carry:'drink-togo-iced-coffee'};
+  cups.followOrder(actor,13,.83);
+  assert.ok(!cups.ready(actor,14));
+  cups.followOrder(actor,14,.01);
+  assert.ok(cups.ready(actor,15));
+  assert.ok(!cups.ready(actor,16));
+  actor.carry='drink-togo-latte';
+  assert.ok(!cups.ready(actor,15));
+  actor.carry=null;
+  assert.ok(!cups.ready(actor,15));
 });

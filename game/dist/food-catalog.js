@@ -78,6 +78,12 @@ export const takeawayServing=item=>{
   if(packedDrink(id))return 'drink-togo-'+id;
   return base?.startsWith('plate-')?base.replace('plate-','plate-togo-'):base;
 };
+// Only a drink that can travel with a guest can come back off a patio.
+export function takeawayDrink(key){
+  if(!key || !key.startsWith('drink-'))return false;
+  const id=portionBase(key);
+  return (id==='drink-boba'||id.startsWith('drink-togo-') && !!packedDrink(id.slice(11))) && portionLevel(key)>0;
+}
 const pastries=new Set([
   'doughnut','doughnut-chocolate','doughnut-sprinkle','doughnut-jelly','boston-cream',
   'croissant','muffin','pineapple-bun','cookie','bw-cookie','cupcake','butter-roll','pretzel','ice-cream-sandwich',

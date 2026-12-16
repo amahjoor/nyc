@@ -296,9 +296,21 @@ export function drinkRhythm(actor,look,time,kind){
 // items and table service. Keep the last two rendered palm positions so
 // a release mid-sip inherits the arm's motion as well as the walk.
 export function streetCups(onDrop){
-  const held=new WeakMap(),released=new WeakMap();
+  const held=new WeakMap(),released=new WeakMap(),orders=new WeakMap();
   return {
+    // A purchased drink stays on its owner. Remember only a recent
+    // lowered grip, separately from the loose cups that can be dropped.
+    followOrder(actor,tick,lift){
+      if(lift>=.025)return;
+      let order=orders.get(actor);
+      if(!order){order={};orders.set(actor,order);}
+      order.tick=tick;order.carry=actor.carry;
+    },
     ready(actor,tick){
+      if(actor.carry){
+        const order=orders.get(actor);
+        return order?.tick===tick-1 && order.carry===actor.carry;
+      }
       const cup=held.get(actor);
       return cup?.tick===tick-1 && cup.lift<.025;
     },

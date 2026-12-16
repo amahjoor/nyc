@@ -4,6 +4,7 @@ import {clearTravel,hasStandingRoom,pedestrianRadius} from './pedestrian-motion.
 import {seatApproach,reserveSeatEntry,stepSeating} from './seating.js';
 import {walkingCompany} from './walking-pairs.js';
 import {sidewalkCoffee} from './drink-motion.js';
+import {takeawayDrink} from './food-catalog.js';
 import {patioCup} from './cafe-furniture.js';
 import {walkingPace} from './body-motion.js';
 import {castGait} from './human-cast.js';
@@ -15,7 +16,7 @@ const stable=prop=>prop && !prop.tipped && !prop.moving &&
 
 function available(p){
   if(p.state!=='walk' || !p.run || p.age<1 || p.nextPatio>p.age || p.gone ||
-     p.driverCar || p.busWait || p.sitting || p.visit || p.carry || p.onPhone ||
+     p.driverCar || p.busWait || p.sitting || p.visit || (p.carry && !takeawayDrink(p.carry)) || p.onPhone ||
      p.talkingTo || p.socialContact || p.resident || p.reaction || p.grappled ||
      p.trafficDodge || p.airborne || p.roadDetour || p.walkRecovery || p.pass ||
      p.avoid || p.limp || p.scare>0 || p.bumped>0 || p.fear || p.escape ||
@@ -63,14 +64,16 @@ function sit(p,chair,neighbours,street,seed){
   return true;
 }
 
-// The paper cup is already in the left hand. Let a sip carry it
+// The cup is already in the left hand. Let a sip carry it
 // between that hand and a spot on the left half of the marble.
 function bringCup(p,chair,seed){
   const stop=p.patioStop;
   stop.sip=3.25+seed*.61;
   stop.duration+=2*stop.sip;
   stop.cup={...patioCup(chair,true),takeaway:true,timed:true};
-  p.carry='cup';
+  // An ambient walker only has a rendered prop. A paying customer
+  // already carries a specific drink and keeps it through the stop.
+  p.carry??='cup';
 }
 
 function clearTableCup(p){
@@ -216,7 +219,7 @@ export function createPatioStops(isOpen,carryingCoffee=()=>false){
           // Do not advance any of the city's shared random streams.
           const seed=(Math.imul(Math.round(p.look.height*1e7)+11987*p.look.member,0x6c8e9cf5)>>>0)/4294967296;
           if(seed>=.54)continue;
-          const coffee=sidewalkCoffee(p,p.look,'walk',null,0,-1);
+          const coffee=p.carry || sidewalkCoffee(p,p.look,'walk',null,0,-1);
           if(coffee && !carryingCoffee(p))continue;
           if(!sit(p,chair,near,sim.streetObjects,seed/.54))continue;
           if(coffee)bringCup(p,chair,seed/.54);

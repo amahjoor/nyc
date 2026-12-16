@@ -59,7 +59,7 @@ const regulars=[
 ];
 function orderOf(a){
   const key=a.visit?.pastry||portionBase(a.carry);
-  return key==='mug'||key==='cup'?'coffee':key.slice(6);
+  return key==='mug'||key==='cup'?'coffee':key.slice(key.startsWith('drink-togo-')?11:6);
 }
 function serving(a){
   const key=orderOf(a);

@@ -1109,6 +1109,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
         props.add(setting?'set-'+carry:carry,grip,heading,toolFrame);
         if(room>=0 && (!drinking || !vessel.saucer))counterShade(room,grip,vessel.radius*1.3);
         if(coffee)cups.follow(actor,tick,dailyTime,grip,toolFrame,entry.rig,gripPose,sip);
+        else if(room<0 && actor.run && !actor.sitting && actor.carry===carry)cups.followOrder(actor,tick,sip);
       }
       else if(carry && rowFor(clip,carry).carry){
         const hand=palmAt(entry,sample,matrix);
