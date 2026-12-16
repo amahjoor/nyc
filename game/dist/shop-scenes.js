@@ -21,6 +21,9 @@ function counterDisplay(room, definition) {
   const surfaces = [];
   for (const t of room.things) {
     if (!t.solid || t.y || t===room.register?.podium) continue;
+    // Pastry cases fit the counter supplies between the board and
+    // pickup spots. A generic service tray would occupy the same space.
+    if (t.counter==='pastry') continue;
     let top=t.h, rank=1;
     if (id==='service-pass' && t.shape==='passShelf') { top=Math.min(.95,t.h-.42);rank=5; }
     else if (id==='barber-tools' && t.shape==='salonBackbar') rank=5;

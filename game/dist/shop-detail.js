@@ -312,7 +312,7 @@ export function shopDetails(room,y) {
   const tickets=[];
   const editions=room.finish?.gift?new Map():null;
   const samples=room.finish?.footwear?footwearDetails(model,room,tickets):null;
-  const crystal=room.finish?.venue||room.finish?.cabinet||room.finish?.department==='pets'||room.finish?.beauty||room.finish?.gift==='museum'||drinks||room.finish?.provision||room.finish?.florist||room.finish?.area||room.finish?.quick||room.finish?.care||room.finish?.night||room.finish?.pizza||room.finish?.dealer||room.finish?.grocer||room.things.some(t=>t.shape==='honors'||t.shape==='exhibit')||room.style==='fine'||lunch==='buns'||lunch==='teaRoom'?roomModel(room,y):null;
+  const crystal=room.finish?.bakery||room.finish?.venue||room.finish?.cabinet||room.finish?.department==='pets'||room.finish?.beauty||room.finish?.gift==='museum'||drinks||room.finish?.provision||room.finish?.florist||room.finish?.area||room.finish?.quick||room.finish?.care||room.finish?.night||room.finish?.pizza||room.finish?.dealer||room.finish?.grocer||room.things.some(t=>t.shape==='honors'||t.shape==='exhibit')||room.style==='fine'||lunch==='buns'||lunch==='teaRoom'?roomModel(room,y):null;
   if(lunch)lunchRoom(model,room);
   const fitted=new Set(room.shopScenes?.flatMap(p=>p.fixtures||[]));
   const cafe=room.finish?.cafe;
@@ -407,7 +407,7 @@ export function shopDetails(room,y) {
       if(lunch && lunchFixture(model,t,room,crystal))return true;
       if(cafe && cafeFixture(model,t,room,pot))return true;
       if(salon && salonDetails(model,t))return true;
-      if(pastryDisplay(model,room,t)||diningDetails(model,t,room,crystal)||apparelDetails(model,t,room))return true;
+      if(pastryDisplay(model,room,t,crystal)||diningDetails(model,t,room,crystal)||apparelDetails(model,t,room))return true;
       if(t.shape==='mannequin' && room.style==='clothes'){
         model.rounded(t.a,t.b,t.w,t.d,.033,t.y,.039,iron,5);
         model.rounded(t.a,t.b,t.w+.002,t.d+.002,.005,t.y+.016,.04,brass,5);

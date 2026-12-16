@@ -1,6 +1,7 @@
 // Bakery and coffee displays share the case dimensions with the glass
 // panes and walkable floor plan. Units are metres. The local +v axis
 // points out of the case toward the customer.
+import { dressCounter } from './pastry-top.js';
 import { fixtureFrame } from './room-model.js';
 
 const brass=0xbe9251,walnut=0x62371f,dark=0x271b16,ivory=0xf7e4bd,steel=0x96948c;
@@ -278,7 +279,7 @@ function pastryCase(m,t,room){
   }
 }
 
-function bakeryBase(m,t,room) {
+function bakeryBase(m,t,room,crystal) {
   const casework=room.things.find(p=>p.shape==='showcase' && p.more?.items==='pastry');
   if(!casework)return false;
   const {wood,top,accent,feature,modern,fountain,ice}=room.finish;
@@ -315,11 +316,12 @@ function bakeryBase(m,t,room) {
   box(0,0,w+.021,d+.024,.013,h-.065,trim,5);
   rounded(0,0,w+.064,d+.073,.053,h-.053,.036,top,2);
   for(const s of [-1,1])box(s*(w/2-.02),0,.04,d,h-up-.09,up,wood,1);
+  dressCounter(m,crystal,room,t,(at,name)=>pastry(m,at,name));
   return true;
 }
 
-export function pastryDisplay(m,room,t){
-  if(t.counter==='pastry')return bakeryBase(m,t,room);
+export function pastryDisplay(m,room,t,crystal){
+  if(t.counter==='pastry')return bakeryBase(m,t,room,crystal);
   if(t.shape!=='showcase'||t.more?.items!=='pastry')return false;
   pastryCase(m,t,room);
   return true;

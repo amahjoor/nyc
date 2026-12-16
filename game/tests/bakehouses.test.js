@@ -8,7 +8,9 @@ import {roomLocal,roomPoint} from '../dist/room.js';
 import {planRoom,buildRoom} from '../dist/interiors.js';
 import {legacyDish,menuFor} from '../dist/menu.js';
 import {drinkStyle,servingFor} from '../dist/food-catalog.js';
-import {pastryTrays} from '../dist/pastry-case.js';
+import {roomModel} from '../dist/room-model.js';
+import {dressCounter,counterDisplay} from '../dist/pastry-top.js';
+import {pastry,pastryTrays} from '../dist/pastry-case.js';
 import {stationOf,plateUp,clearPlate} from '../dist/kitchen-line.js';
 import {shutIn} from '../dist/service-way.js';
 import {counterPath} from '../dist/shop-life.js';
@@ -167,4 +169,41 @@ test('bakeries and ice cream parlours leave a cup within reach and both hands fr
   }
   for(const id of ['mug','drink-cappuccino','drink-espresso','drink-shake','drink-egg-cream'])assert.ok(orders.has(id),id);
   for(const [,,style] of examples)assert.ok(pairs.has(style)&&checked.has(style),style);
+});
+
+test('pastry displays sit on the marble clear of the cook and both pickups on skewed lots',()=>{
+  const built=new Set();
+  for(const [kind,name] of examples)for(const width of [4,6,9])for(const hand of [1,-1]){
+    const room=shop(kind,name,width,12,hand);
+    const t=room.things.find(t=>t.counter==='pastry');
+    const {face:[da,db]}=t;
+    const along=q=>db*(q.a-t.a)-da*(q.b-t.b);
+    const board=stationOf({plan:room},'board');
+    const placements=counterDisplay(room);
+    assert.ok(!room.shopScenes.some(t=>t.id==='service-pass'),name);
+    let previous=Infinity;
+    for(const {kind,u,v,width,depth} of placements){
+      built.add(kind);
+      assert.ok(u+width/2<previous && u-width/2>along(board)+.32,name);
+      assert.ok(Math.abs(v)+depth/2<.4,name);
+      previous=u-width/2;
+    }
+    const model=roomModel(room,0),glass=roomModel(room,0);
+    dressCounter(model,glass,room,t,(at,label)=>pastry(model,at,label));
+    const cover=glass.buildGeometry(),goods=model.buildGeometry();
+    assert.equal(Boolean(cover),placements.some(p=>p.kind==='stand'));
+    assert.equal(Boolean(goods),placements.length!==0);
+    for(const geo of [cover,goods]){
+      if(!geo)continue;
+      const p=geo.attributes.position;
+      for(let i=0;i<p.count;i++){
+        const {a,b}=roomLocal(room,p.getX(i),p.getZ(i));
+        assert.ok(Math.abs(a-t.a)<t.w/2 && Math.abs(b-t.b)<t.d/2,name);
+        assert.ok(p.getY(i)>t.h-.0001 && p.getY(i)<t.h+.39,name);
+        for(const q of room.kitchen.pickup)assert.ok(Math.hypot(a-q.a,b-q.b)>.28,name);
+      }
+      geo.dispose();
+    }
+  }
+  assert.deepEqual(built,new Set(['cones','stand','supplies','toppings','bagels']));
 });
