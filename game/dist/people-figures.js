@@ -660,7 +660,11 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
       // free for conversation and the seated pose on the normal sheet.
       const mark=actor?.tableGlass && actor.sitting && !actor.escape && !reaction && actor.tableGlass;
       const placed=mark && coffeeVessel(carry);
-      const drinking=placed && distance<NEAR && sheetSeats[clip] && entry.rig?.lips &&
+      // A dine-in order picks a hand from the side of the place setting.
+      // The shared walking pose only has a left grip. Keep this order
+      // fitted on both meshes, from the barista's pass to the first sip.
+      const fitCup=distance<NEAR || actor?.visit?.cupRight!=null || actor?.serviceOwner?.cupRight!=null;
+      const drinking=placed && fitCup && sheetSeats[clip] && entry.rig?.lips &&
         fallCount<capacity && tableSip(mark,dailyTime,actor.visit?.task);
       const desk=placed && actor.laptop;
       const draft=desk && cafeDraft(desk,mark,dailyTime);
@@ -734,9 +738,9 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
       const exchange=job?.glass?.exchange;
       const partner=exchange && job.actor!==actor;
       const frozen=actor && frozenGrip(exchange||carry,!!actor.serviceOwner);
-      const vessel=actor && !reaction && distance<NEAR && entry.rig?.lips && (frozen||coffeeVessel(carry));
+      const vessel=actor && !reaction && fitCup && entry.rig?.lips && (frozen||coffeeVessel(carry));
       const serving=vessel && job?.glass && (job.actor===actor || partner) && !actor.escape;
-      const support=sheetSeats[clip] && actor?.sitting && actor.seat && entry.rig && !reaction && distance<NEAR ?
+      const support=sheetSeats[clip] && actor?.sitting && actor.seat && entry.rig && !reaction && (distance<NEAR || vessel) ?
         seatSupport(actor.seat,(height||entry.height)/entry.height,distance<10 && (mark || actor.patioStop || actor.visit?.table)):null;
       // At zero weight the last pivot may still use a chair clip. Keep
       // the standing origin until the hips start to take weight.

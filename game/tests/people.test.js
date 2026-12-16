@@ -1307,6 +1307,41 @@ test('a café guest leaves the other hand free whichever side takes the cup',asy
   }
 });
 
+test('a café guest keeps the same drink in hand across the street detail boundary',async t=>{
+  const {figures,height}=await fittedWalkers(4);
+  t.after(()=>figures.dispose());
+  const look=dress('office',seeded(47)),vessel=coffeeVessel('mug');
+  for(const cupRight of [true,false]){
+    const guest={x:0,y:0,z:0,visit:{cupRight,phase:'going to seat'}};
+    const at=(distance,clip)=>{
+      figures.begin();
+      assert.ok(figures.add(15,0,guest.y,0,0,height,look,distance,clip,.17,null,0,0,'mug',null,guest));
+      figures.end();
+      const cup=figures.group.getObjectByName('mug'),matrix=new Matrix4();
+      assert.equal(cup.count,1);
+      cup.getMatrixAt(0,matrix);
+      return new Vector3(0,vessel.height*vessel.grip,0).applyMatrix4(matrix);
+    };
+    const check=clip=>{
+      const near=at(21.98,clip),far=at(22.02,clip);
+      assert.ok(near.distanceTo(far)<.002,clip+' moved the mug '+near.distanceTo(far)+' m');
+      assert.ok(far.distanceTo(at(21.98,clip))<.002);
+    };
+    check('walk');
+    guest.sitting=true;
+    guest.seat={seatKind:'chair',seatHeight:.47,weight:.6};
+    guest.y=.47*guest.seat.weight;
+    check('seatChair');
+    guest.seat.weight=1;guest.y=.47;
+    guest.tableGlass={x:cupRight?-.19:.19,y:.76,z:.32,heading:0,timed:true};
+    guest.visit.phase='drinking';
+    guest.visit.task={sip:2,time:1,fromHand:true};
+    check('seatChair');
+    guest.visit.task.time=.49;
+    check('seatChair');
+  }
+});
+
 test('the live pose texture grows without dropping people mid-stride or losing its shared binding',async t=>{
   const {figures,height}=await fittedWalkers(73);
   t.after(()=>figures.dispose());
