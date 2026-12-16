@@ -27,7 +27,7 @@ function tableAt(cycle=3,age=1.24){
     const t=figures.seatedTime+=dt;
     const cue=seatedCheck(guest,guest.look,t);
     readers.begin(player,0);
-    if(cue)readers.notice(guest,cue,0,.46,0,0,guest.look.height,0);
+    if(cue)readers.notice(guest,cue,0,.46,0,guest.heading+(guest.cafeQuestion?.swivel||0),guest.look.height,0);
     cafe.advance(sim,figures,work,voice);
     return cue;
   }
@@ -386,4 +386,102 @@ test('the aisle across an empty place on the long East Coffee table is within sp
   assert.equal(cafe.prompt(sim,figures),undefined);
   guest.diningTable=tableForSeat(plan,seat);
   assert.ok(cafe.ask(sim,figures));
+});
+
+function windowAt(side){
+  const room=tableAt(),{guest,player}=room;
+  guest.diningTable={shelf:true};
+  guest.seat.seatKind='stool';
+  guest.tablePhone={x:.19,z:.43};
+  Object.assign(player,{x:side*1.09,z:-.55,angle:Math.atan2(-side*1.09,.55)});
+  return room;
+}
+
+test('either side of a window stool allows a turn once the fingertip clears the counter',()=>{
+  for(const side of [-1,1]){
+    const {guest,player,mark,lines,step,ask}=windowAt(side);
+    guest.seat.seatKind='chair';
+    assert.equal(ask(),false);
+    guest.seat.seatKind='stool';
+    const place={...player};
+    Object.assign(player,{x:0,z:-1,angle:0});
+    assert.equal(ask(),false);
+    Object.assign(player,place);
+    assert.ok(ask());
+    const voice={replyingTo:a=>a===guest};
+    let peak=0,last=0,watching=0,returned=false;
+    for(let i=0;i<9*60;i++){
+      const cue=step(1/60,i<372?voice:null);
+      const turn=guest.cafeQuestion,angle=(turn?.swivel||0)*side;
+      assert.ok(angle>=0 && angle<=1.59 && Math.abs(angle-last)<.067);
+      if(angle>0)assert.equal(turn.release,1);
+      if(angle>1.25 && Math.abs(cue.glance?.yaw*side-.718)<.03)watching++;
+      if(peak>1 && !angle && turn?.release>0)returned=true;
+      assert.equal(guest.heading,0);
+      assert.deepEqual(guest.tablePhone,{x:.19,z:.43});
+      peak=Math.max(peak,angle);
+      last=angle;
+    }
+    assert.ok(peak>1.29 && watching>240 && returned);
+    assert.equal(lines.length,1);
+    assert.equal(guest.cafeQuestion,undefined);
+    assert.equal(mark.heldAt,undefined);
+  }
+});
+
+test('walking on during the turn or the reply lets the window guest settle naturally',()=>{
+  for(const after of [.78,1.8]){
+    const {guest,player,mark,lines,step,ask}=windowAt(1);
+    assert.ok(ask());
+    for(let i=0;i<60*after;i++)step(1/60);
+    let last=guest.cafeQuestion.swivel;
+    assert.ok(last>0);
+    player.x=4;
+    step(1/60);
+    assert.equal(lines.length,after>1?1:0);
+    if(lines.length)assert.ok(lines[0][3].aborted);
+    assert.ok(guest.cafeQuestion.swivel>0);
+    for(let i=0;i<80;i++){
+      step(1/60);
+      const angle=guest.cafeQuestion?.swivel||0;
+      assert.ok(angle<=last && last-angle<.067);
+      last=angle;
+    }
+    assert.equal(mark.heldAt,undefined);
+    assert.equal(guest.cafeQuestion,undefined);
+    assert.equal(lines.length,after>1?1:0);
+  }
+});
+
+test('leaving a shared desk during a reply brings the hand back before the next tap',()=>{
+  const {guest,mark,player,step,ask,lines}=tableAt();
+  guest.tablePhone={x:.23,z:.39};
+  assert.ok(ask());
+  for(let i=0;i<60;i++)step(1/60);
+  assert.equal(guest.cafeQuestion.release,1);
+  player.z=3;
+  let previous=1;
+  for(let i=0;i<40;i++){
+    step(1/60);
+    const current=guest.cafeQuestion?.release||0;
+    assert.ok(previous>=current && previous-current<.07);
+    previous=current;
+  }
+  assert.ok(lines[0][3].aborted);
+  assert.equal(guest.cafeQuestion,undefined);
+  assert.equal(mark.heldAt,undefined);
+});
+
+test('walking straight back to a desk cannot restart an interrupted answer',()=>{
+  const {guest,mark,player,step,ask,lines}=tableAt();
+  guest.tablePhone={x:.23,z:.39};
+  assert.ok(ask());
+  for(let i=0;i<60 && !(guest.cafeQuestion.release>0);i++)step(1/60);
+  player.z=3;
+  step(1/60);
+  player.z=1.33;
+  for(let i=0;i<60;i++)step(1/60);
+  assert.equal(lines.length,0);
+  assert.equal(mark.heldAt,undefined);
+  assert.equal(ask(),true);
 });

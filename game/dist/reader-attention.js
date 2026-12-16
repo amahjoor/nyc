@@ -92,7 +92,7 @@ export function createReaderAttention(){
     turn.last=turn.age;
     turn.yaw=(turn.yaw??yaw)+clamp(yaw-(turn.yaw??yaw),limit);
     turn.pitch=(turn.pitch??pitch)+clamp(pitch-(turn.pitch??pitch),limit);
-    cue.glance={eyes,head,
+    cue.glance={eyes,head,release:turn.release,
       yaw:turn.yaw,pitch:turn.pitch,ending:ease(remaining/.39),
       answer:!turn.patio?turn.age:turn.started==null?undefined:turn.age-turn.started};
   }

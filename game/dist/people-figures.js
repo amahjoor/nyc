@@ -677,6 +677,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
         }
         if(!drinking)carry=null;
       }
+      if(actor?.cafeQuestion?.swivel && actor.sitting && !reaction)heading+=actor.cafeQuestion.swivel;
       const at=to.mesh.count++, sample=frames(clip,time,from,fromTime,fade,cover>=0?'umbrella':carry);
       transform(entry,x,y,z,heading,height,clip==='cycle'||clip==='cycleStop'?actor?.bank:0); to.mesh.setMatrixAt(at,matrix);
       const prep=actor?.preparation && !actor.preparation.task.turning?actor.preparation:actor?.peel;

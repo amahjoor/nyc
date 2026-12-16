@@ -100,6 +100,29 @@ function settled(a){
     (a.carry==='mug'||a.carry==='cup'||a.carry?.startsWith('drink-'));
 }
 
+const ease=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
+const windowSeat=a=>a.diningTable?.shelf && a.seat.seatKind==='stool' && !a.visit;
+
+// Window stools face out. Let someone at the side of the stool
+// ask a question and turn the guest towards that side. The last
+// part belongs to their neck and eyes. Never rotate the seat anchor.
+function turnAtWindow(a,listener,turn){
+  if(!windowSeat(a))return;
+  const x=listener.x-a.x,z=listener.z-a.z,s=Math.sin(a.heading),c=Math.cos(a.heading);
+  const yaw=Math.atan2(x*c-z*s,x*s+z*c);
+  if(Math.abs(yaw)<1.05)return;
+  turn.arc=Math.sign(yaw)*Math.min(1.59,Math.abs(yaw)-.718);
+  turn.wait=turn.reading && a.tablePhone ? .43:.075;
+  turn.duration+=.46+turn.wait*2;
+}
+
+function seatResponse(turn,a){
+  const left=turn.duration-turn.age;
+  const elapsed=Math.min(turn.age,turn.interrupted??Infinity);
+  if(turn.arc)turn.swivel=turn.arc*ease((Math.min(elapsed,left)-turn.wait)/.617);
+  if(turn.reading && a.tablePhone)turn.release=ease((Math.min(elapsed,left)-.027)/.376);
+}
+
 // At a communal desk an empty facing chair and the player's
 // clearance put the aisle just over two metres from the speaker.
 // Talk straight across one place, never through a seated neighbour.
@@ -127,7 +150,8 @@ export function createCafeQuestions(){
       if(a.visit?.task.recess && a.visit.task.time<(a.visit.phoneBreak?1:.32))continue;
       const dx=a.x-p.x,dz=a.z-p.z,d=Math.hypot(dx,dz);
       if(d<.46 || d>score || s*dx+c*dz<.76*d)continue;
-      if(dx*Math.sin(a.heading)+dz*Math.cos(a.heading)>-.29*d)continue;
+      const behind=dx*Math.sin(a.heading)+dz*Math.cos(a.heading);
+      if(behind>-.29*d && (!windowSeat(a) || behind>.715*d))continue;
       const history=heard.get(a.visit||a);
       if(history?.count>=2 || figures.seatedTime<history?.next)continue;
       const rank=d+.34*Math.abs(dx*c-dz*s);
@@ -241,8 +265,23 @@ export function createCafeQuestions(){
     const available=patio ?
       !sim.room && (stop ? a.patioStop===stop : sim.bystanders.includes(a)) && (!speaker || speaker===a) :
       sim.room===room && open(sim) && (visit?sim.doorway.visitors?.has(a):sim.doorway.actors.includes(a));
-    if(!turn || !available || !settled(a) || placeAtTable(a)!==mark || time<request ||
-        Math.hypot(a.x-sim.player.x,a.z-sim.player.z)>(patio?5:2.48)){
+    const connected=turn && available && settled(a) && placeAtTable(a)===mark && time>=request;
+    const away=Math.hypot(a.x-sim.player.x,a.z-sim.player.z)>(patio?5:2.48);
+    // Cut the voice when the player walks on. The person still needs
+    // time to turn back and bring their fingertip over the glass.
+    if(connected && (turn.arc || turn.release!=null) && mark.heldAt!=null && (away || turn.interrupted!=null)){
+      if(turn.interrupted==null){
+        active.controller?.abort();
+        if(active.caption && sim.notice===active.caption)sim.noticeTime=0;
+        turn.interrupted=turn.age;
+        turn.duration=Math.min(turn.duration,turn.age+(turn.arc?turn.wait+.617:.46));
+      }
+      turn.age=time-mark.heldAt;
+      seatResponse(turn,a);
+      if(turn.age>=turn.duration)finish(time);
+      return;
+    }
+    if(!connected || away){
       if(active.caption && sim.notice===active.caption)sim.noticeTime=0;
       finish(time);
       return;
@@ -260,10 +299,11 @@ export function createCafeQuestions(){
       turn.reading=Boolean(reading);
       if(!reading && !patio)a.talkingTo=active.listener=sim.player;
       turn.duration=patio?0:1.18+line.length*.056;
+      if(!patio)turnAtWindow(a,sim.player,turn);
     }
     turn.age=time-mark.heldAt;
     if(patio)return streetTurn(audio,turn,engaged,time);
-    if(turn.age>.42 && !active.controller){
+    if(turn.age>(turn.arc?turn.wait+.486:.42) && !active.controller){
       active.controller=new AbortController();
       heard.set(visit||a,{count:(heard.get(visit||a)?.count||0)+1,next:time+turn.duration+1});
       active.caption='“'+line+'”';
@@ -272,11 +312,13 @@ export function createCafeQuestions(){
     }
     // A voice can start late on its first decode. Leave enough time to
     // finish speaking and turn back, with a bound on a stalled load.
-    if(turn.age>turn.duration-.58 && turn.age<9 && audio?.replyingTo(a)){
+    const tail=turn.arc?turn.wait+.687:.58;
+    if(turn.age>turn.duration-tail && turn.age<9 && audio?.replyingTo(a)){
       if(sim.notice===active.caption)sim.noticeTime=Math.max(sim.noticeTime,.82);
-      turn.duration=turn.age+.62;
-      heard.get(visit||a).next=time+1.62;
+      turn.duration=turn.age+tail+.04;
+      heard.get(visit||a).next=time+tail+1.04;
     }
+    seatResponse(turn,a);
     if(turn.age<turn.duration)return;
     // An empty-handed guest has to lower the arm used to gesture.
     // Don't run the next phone lift offscreen under that animation.
