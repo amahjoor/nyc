@@ -2,7 +2,8 @@ import {steamTrays} from './lunch-line.js';
 import * as THREE from './vendor/three.module.min.js';
 import { roomPoint, CEILING } from './room.js';
 import { pastryTrays } from './pastry-case.js';
-import {drawRoastPrint} from './roast-prints.js';
+import {roastBoard} from './roast-board.js';
+import {drawRoastPrint,roastEdition} from './roast-prints.js';
 import { counterMenu } from './counter-menu.js';
 
 export function menuMount(m,{board}) {
@@ -95,6 +96,8 @@ export function buildMenu(room,y,blend){
   let release=null,ready;
   if(room.finish.counterService || room.finish.cafe && room.finish.cafe!=='roast')
     ({release,ready}=counterMenu(canvas,ctx,room,lettering,height));
+  else if(room.finish.cafe==='roast')
+    roastBoard(ctx,width,height,room.board.lines,blend?.edition??roastEdition(room.name));
   else paint(ctx,room,width,height);
   const position=[],uv=[];
   function quad(x,z,H,da,db,dx,dy,u,v,du,dv){
