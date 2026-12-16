@@ -96,15 +96,17 @@ export class RoomSounds {
     const arrives=taps.at(-1).at+delay;
     const answer=previous<arrives && at>=arrives;
     if(!answer){
-      if(cue.seed<.65 || cue.typing<.96)return;
+      if((!actor.tablePhone && cue.seed<.65) || cue.typing<.96)return;
       let hit=false;
       for(const key of taps)if(previous<key.at && at>=key.at){hit=true;break;}
       if(!hit)return;
     }
-    this.handsets??=handsetSounds(this.world.c);
+    const top=actor.tablePhone;
+    const source=top||actor;
+    const bank=top?(this.onTable??=handsetSounds(this.world.c,true)):(this.handsets??=handsetSounds(this.world.c));
     const outside=!!actor.tableGlass?.patio;
-    if(answer)this.world.play('buzz',actor,.076,3.55,.91+.16*cue.seed,outside,this.handsets);
-    else this.world.play('tap',actor,.067,2.77,.95+.1*Math.sin(15*at),outside,this.handsets);
+    if(answer)this.world.play('buzz',source,.076,3.55,.91+.16*cue.seed,outside,bank);
+    else this.world.play('tap',source,top?.052:.067,2.77,.95+.1*Math.sin(15*at),outside,bank);
   }
 
   service(task,actor,level){

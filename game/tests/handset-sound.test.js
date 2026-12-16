@@ -80,3 +80,36 @@ test('at a sidewalk table both taps and the reply use the outdoor mix',()=>{
   for(const t of [taps[0].at,taps.at(-1).at+delay]){at(t-.02);at(t+.01);}
   assert.deepEqual(calls.map(call=>[call[0],call[5]]),[['tap',true],['buzz',true]]);
 });
+
+test('a resting phone resonates at the table and retains the owner’s quiet setting',()=>{
+  const events=[],room=new RoomSounds({c,playing:true,play:(...event)=>events.push(event)});
+  const phone={x:1.03,y:.75,z:2.75},guest={x:1.12,z:2.3,tablePhone:phone};
+  const thread=1,{taps,delay}=messages[thread];
+  for(const seed of [.18,.52]){
+    const check=(t,typing=1)=>room.handset(guest,{
+      seed,rhythm:seed,time:t,mode:'text',thread,lift:1,typing,
+    },t);
+    for(const {at} of taps){check(at-.04);check(at);}
+    const arrival=taps.at(-1).at+delay;
+    check(arrival-.05,0);check(arrival,0);
+    if(seed<.42)assert.equal(events.length,0);
+  }
+  assert.equal(events.length,taps.length+1);
+  const bank=events[0][6];
+  for(const [i,[name,source,,,,external,sample]] of events.entries()){
+    assert.equal(source,phone);
+    assert.equal(external,false);
+    assert.equal(sample,bank);
+    assert.equal(name,i===taps.length?'buzz':'tap');
+  }
+  const {buffer,regions}=bank;
+  const raw=buffer.getChannelData(0);
+  const held=handsetSounds(c).buffer.getChannelData(0);
+  for(const [start,len] of Object.values(regions)){
+    const a=Math.round(start*buffer.sampleRate),b=Math.round((start+len)*buffer.sampleRate);
+    const segment=raw.subarray(a,b);
+    assert.ok(Math.abs(segment[0])<.001 && Math.abs(segment.at(-1))<.001);
+    assert.ok(segment.some((v,i)=>Math.abs(v-held[a+i])>.04));
+    assert.ok(Math.max(...segment.map(Math.abs))<.96);
+  }
+});
