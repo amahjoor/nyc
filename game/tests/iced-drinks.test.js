@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {kitchen,bake} from '../dist/food-kit.js';
 import {drink} from '../dist/food-drinks.js';
-import {iceCrystal,chilledGlass} from '../dist/food-relief.js';
+import {iceCrystal,chilledGlass,milkSwirl} from '../dist/food-relief.js';
 import {servingGeometry} from '../dist/serving-models.js';
 
 const highball=['iced-tea','sorrel','vodka-soda','mojito'];
@@ -83,5 +83,16 @@ test('the mouth of a slanted straw has an open bore, with a darker inner wall',(
       if(depth>.5 && radius<r*.9)inside=Math.max(inside,light);
     }
     assert.ok(edge>0 && inside>0 && inside<edge*.25,id);
+  }
+});
+
+test('the milk and froth stay on the two milk drinks at each fill level',()=>{
+  for(const id of [...tumbler,...highball,'red-wine','boba']){
+    for(const amount of [1,.75,.5,.25,0]){
+      const swirls=recipe(id,amount).parts.filter(p=>p.relief===milkSwirl);
+      const milky=id==='iced-coffee' || id==='thai-tea';
+      assert.equal(swirls.length,milky && amount>0?1:0,id);
+      if(swirls.length)assert.ok(!swirls[0].ware && swirls[0].opacity===1);
+    }
   }
 });

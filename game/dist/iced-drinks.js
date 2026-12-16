@@ -1,10 +1,6 @@
 import {loft,TAU} from './food-kit.js';
 import {iceCrystal} from './food-relief.js';
-
-export function strawAxis(v,lean=.22){
-  const h=v.top+4.5;
-  return [[-lean*4,v.floor+.3,0],[lean*h*.5,h,0]];
-}
+import {strawAxis} from './drink-profile.js';
 
 // A straw cuts through the layer of ice on a slant. Use the entire
 // projected segment through that layer instead of just its waterline.

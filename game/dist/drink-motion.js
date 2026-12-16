@@ -1,3 +1,4 @@
+import {strawAxis,tumblerProfile,milkStraw} from './drink-profile.js';
 import {glassContact,sipElapsed,cupDown} from './service-timing.js';
 import {Quaternion,Vector3} from './vendor/three.module.min.js';
 import {qaxis,qmul,qinv,qrot,qslerp} from './body.js';
@@ -14,15 +15,15 @@ const tea={height:.074,grip:.455,radius:.036,body:.035,handle:false};
 const china={height:.061,grip:.421,radius:.04,body:.035,handle:true,saucer:true,reach:.016};
 // The straw ends 45 mm above the 130 mm tumbler. Turning it in the
 // fingers brings its tip toward the drinker without tipping the milk.
-const tumbler={height:.130,grip:.464,radius:.045,body:.038,handle:false,straw:[.03675,.175,0]};
+const [radius,height]=tumblerProfile.at(-1);
+const tumbler=withStraw({height:height*.01,grip:.464,radius:radius*.01,body:.038,handle:false},milkStraw.lean);
 const highball={height:.14,grip:.459,radius:.0335,body:.032,tip:.51};
 const rocks={height:.086,grip:.52,radius:.041,body:.038,tip:.55};
 const shot={height:.056,grip:.47,radius:.025,body:.022,tip:.63};
 const bottle={bottle:true,height:.21,grip:.42,radius:.014,body:.031,tip:.79};
-// Match the actual slope and exposed length of food-drinks.straw.
-function withStraw(glass,lean=.22){
-  const h=glass.height+.045;
-  return {...glass,straw:[lean*h*.5,h,0]};
+function withStraw(glass,lean){
+  const [,tip]=strawAxis({top:glass.height*100,floor:0},lean);
+  return {...glass,straw:tip.map(v=>v*.01)};
 }
 const wine={height:.16,grip:.376,radius:.035,body:.006,tip:.81};
 const pint={height:.15,grip:.433,radius:.043,body:.035,tip:.529};

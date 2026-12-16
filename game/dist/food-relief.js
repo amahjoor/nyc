@@ -2,7 +2,7 @@
 // IDs 1..6 use surface slots 17..22 in the room batch.
 export const crust=1,wafer=2,flatbread=3,rice=4,stew=5,crema=6;
 // Chilled drinks use the same byte in the moving serving material.
-export const iceCrystal=7,chilledGlass=8;
+export const iceCrystal=7,chilledGlass=8,milkSwirl=9;
 
 // The same centimetre scale on the counter and on the plate. Orient the
 // coordinates obliquely so even the sides of a roll have breakup. At a

@@ -1,8 +1,9 @@
-import {ice,strawAxis,drinkingStraw as straw} from './iced-drinks.js';
+import {ice,drinkingStraw as straw} from './iced-drinks.js';
+import {strawAxis,tumblerProfile,glassFloor,glassWall,milkStraw} from './drink-profile.js';
 // Drinks: the vessel, what is in it and how much is left.
 import { blob,lathe,puck,tube,sheet,brick,circle,TAU,fbm,sn,smooth,mottle,toward,spots,volumeHeight } from './food-kit.js';
 import { sodaCan } from './food-packaging.js';
-import {crema,chilledGlass} from './food-relief.js';
+import {crema,chilledGlass,milkSwirl} from './food-relief.js';
 import { CHINA,PAPER,FOIL } from './food-ware.js';
 
 const GLASS=0xdcecea;
@@ -202,9 +203,9 @@ function demitasse(k,{r=3.1,h=5.2,tea=false}={}){
   return {...v,floor:v.floor+.3,top:v.top+.3,width:y=>v.width(y-.3),lift:.3};
 }
 const yunomi=(k,{r=3.6,h=7.4,color=0x4a5a52}={})=>vessel(k,[[r*.6,0],[r*.66,.4],[r*.95,1.6],[r,h]],{wall:.3,floor:.7,color,gloss:.6,paint:[mottle(.12,1.2),toward(0xe9e2d0,(P,N,L)=>N.x*L.x+N.z*L.z<0||(N.y>.5&&L.y<h*.5)?1:0)]});
-const glassOf=(k,profile,o={})=>vessel(k,profile,{wall:.13,floor:.45,color:GLASS,opacity:.13,gloss:.95,seg:32,...o});
+const glassOf=(k,profile,o={})=>vessel(k,profile,{wall:glassWall,floor:glassFloor,color:GLASS,opacity:.13,gloss:.95,seg:32,...o});
 const SHAPES={
-  tumbler:[[3.1,0],[3.2,.25],[4.5,13]],highball:[[3.1,0],[3.2,.2],[3.35,14]],rocks:[[3.6,0],[3.7,.2],[4.1,8.6]],
+  tumbler:tumblerProfile,highball:[[3.1,0],[3.2,.2],[3.35,14]],rocks:[[3.6,0],[3.7,.2],[4.1,8.6]],
   pint:[[3,0],[3.1,.25],[3.5,7],[4.3,12],[4.3,15]],shot:[[1.9,0],[2,.2],[2.5,5.6]],shake:[[2.6,0],[2.9,.3],[3.3,4],[4.3,13],[4.6,16]],
   martini:[[.4,7],[5.6,11.6]],coupe:[[.4,7],[3.2,7.6],[4.8,9.4],[5.1,11.2]],wine:[[.4,8],[3,8.6],[4,11.5],[3.5,16]],flute:[[.4,8],[1.9,9.5],[2.6,14],[2.3,20]],
   margarita:[[.4,8],[2.2,8.6],[2.6,10.4],[5.6,11.6],[6,13.2]],
@@ -226,6 +227,12 @@ export function can(k,x=0,z=0){
   k.at(x,z,.14,()=>sodaCan(k));
 }
 
+function overMilk(k,color,paint,strawColor){
+  const v=glassOf(k,SHAPES.tumbler,{chilled:true});
+  const y=pour(k,v,1,color,{relief:milkSwirl,paint});
+  if(k.level)ice(k,v,y,4,strawAxis(v,milkStraw.lean));
+  straw(k,v,{...milkStraw,color:strawColor});
+}
 const coffee=0x3a2114,cola=0x3a1c12,beer=0xd79a2e;
 const recipes={
   coffee:k=>pour(k,paperCup(k,{band:'key'}),1,coffee),
@@ -243,12 +250,13 @@ const recipes={
   chai:k=>{const v=glassOf(k,[[2.6,0],[2.7,.2],[3.3,8.4]]);const y=pour(k,v,1,0xc69462);if(k.level)foam(k,v,y,0xe9d2ae,.15);},
   'green-tea':k=>pour(k,yunomi(k),1,0xa9b24e,{gloss:.9}),
   'barley-tea':k=>pour(k,yunomi(k,{color:0x7a5a3a}),1,0xa86a2a,{gloss:.9}),
-  'iced-coffee':k=>{const v=glassOf(k,SHAPES.tumbler,{chilled:true});const y=pour(k,v,1,0x6e4028,{paint:toward(0xc9a27a,(P,N,L)=>.5*smooth(2,9,L.y)*(.5+.5*sn(L.x*.5,L.y*.3,L.z*.5)))});if(k.level)ice(k,v,y,4,strawAxis(v,.42));straw(k,v,{color:0x2f8a4a,lean:.42});},
+  'iced-coffee':k=>overMilk(k,0x6e4028,toward(0xc9a27a,(P,N,L)=>
+    .5*smooth(2,9,L.y)*(.5+.5*sn(L.x*.5,L.y*.3,L.z*.5))),0x2f8a4a),
   soda:k=>{const v=glassOf(k,SHAPES.tumbler,{chilled:true});const y=pour(k,v,1,cola);if(k.level)ice(k,v,y);straw(k,v,{color:0xf1ece4,stripe:0xc9382c});},
   'soda-can':k=>can(k),
   lemonade:k=>{const v=glassOf(k,SHAPES.tumbler,{chilled:true});const y=pour(k,v,1,0xf0e08a);if(k.level)ice(k,v,y);if(k.level===2)wheel(k,v,0xe9c63a,0xf6eaa0);straw(k,v);},
   'iced-tea':k=>{const v=glassOf(k,SHAPES.highball,{chilled:true});const y=pour(k,v,1,0xa8561e);if(k.level)ice(k,v,y,3);if(k.level===2)wheel(k,v,0xe9c63a,0xf6eaa0);straw(k,v);},
-  'thai-tea':k=>{const v=glassOf(k,SHAPES.tumbler,{chilled:true});const y=pour(k,v,1,0xe08a3a,{paint:toward(0xf3d9b0,(P,N,L)=>.8*smooth(8,12,L.y))});if(k.level)ice(k,v,y,4,strawAxis(v,.42));straw(k,v,{lean:.42});},
+  'thai-tea':k=>overMilk(k,0xe08a3a,toward(0xf3d9b0,(P,N,L)=>.8*smooth(8,12,L.y))),
   horchata:k=>{const v=glassOf(k,SHAPES.tumbler,{chilled:true});const y=pour(k,v,1,0xeadfc4);const stick=[[-1,y-2,.6],[1.6,v.top+3,.2]];if(k.level)ice(k,v,y,3,stick);if(k.level===2){k.sprinkle('fleck',18,{r:3,color:[0x8a5a2e],size:.3,onFood:y-.5,flat:true});k.ware(tube(stick,.28,{sides:6,curve:false}),{color:0x8a5a2e,gloss:.2});}},
   'morir-sonando':k=>{const v=glassOf(k,SHAPES.tumbler,{chilled:true});const y=pour(k,v,1,0xf6b86a);if(k.level)ice(k,v,y,3);straw(k,v);},
   jamaica:k=>{const v=glassOf(k,SHAPES.tumbler,{chilled:true});const y=pour(k,v,1,0x9a1f3a);if(k.level)ice(k,v,y);straw(k,v);},
