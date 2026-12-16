@@ -5130,7 +5130,10 @@ async function boot() {
   const [seed,index,streets,land]=await Promise.all(['city.json','city-index.json','road-index.json','boroughs.json'].map(loadData));
   // What stands where, for dressing buildings decoded on the page itself; the background decoders fetch their own.
   await lotsReady();
-  cityIndex=index;roadIndex=streets;boroughs=land.boroughs;roadStream=createRoadStream(roadIndex);
+  cityIndex=index;roadIndex=streets;boroughs=land.boroughs;
+  roadStream=createRoadStream(roadIndex,{onRetry(){
+    if(!bootReady)$('startup-stage').textContent='Retrying street data…';
+  }});
   city={...seed,bounds:roadIndex.bounds,buildings:[],roads:[],boroughs,missionPoints:[],sampleSurface:streetSurface,waterColumn,
     skateCurb:(x,y,z,angle)=>grindCurb(kerbIndex,streetscape,groundHeight,x,y,z,angle),landscapeContact:(x,z,radius)=>landscape?.contactAt(x,z,radius)};
   startupPhase(.1,'Preparing the city renderer…',.3);

@@ -25,6 +25,54 @@ test('failed street loads can be retried and do not enter the cache',async()=>{
   ok=true;assert.deepEqual(await stream.loadAround({x:500,z:500},1),[]);
 });
 
+test('one road timeout retries only the missing cell for all waiting players',async()=>{
+  const index={cellSize:1000,cells:{'0,0':{url:'a'},'1,0':{url:'b'}}};
+  const calls=[],signals=[];
+  let retries=0;
+  const stream=createRoadStream(index,{onRetry:()=>retries++,fetcher:async(url,{signal})=>{
+    calls.push(url);
+    if(url==='b'){
+      signals.push(signal);
+      if(signals.length===1)throw new DOMException('slow cell','TimeoutError');
+    }
+    return {ok:true,json:async()=>({roads:[{id:url}]})};
+  }});
+  const request=()=>stream.loadAround({x:1000,z:500},100);
+  const [a,b]=await Promise.all([request(),request()]);
+  assert.deepEqual(a,[{id:'a'},{id:'b'}]);
+  assert.deepEqual(a,b);
+  assert.deepEqual(await request(),a);
+  assert.deepEqual(calls,['a','b','b']);
+  assert.notEqual(signals[0],signals[1]);
+  assert.equal(retries,1);
+  assert.deepEqual(stream.getStatus(),{cachedCells:2,pendingCells:0});
+});
+
+test('a persistent timeout gives one retry and a readable street error',async()=>{
+  let attempts=0;
+  const stream=createRoadStream({cellSize:1000,cells:{'0,0':{url:'a'}}},{fetcher:async()=>{
+    attempts++;
+    return {ok:true,json:async()=>{throw new DOMException('body timed out','TimeoutError');}};
+  }});
+  await assert.rejects(stream.loadAround({x:500,z:500},1),/streets could not load/);
+  assert.equal(attempts,2);
+  assert.deepEqual(stream.getStatus(),{cachedCells:0,pendingCells:0});
+});
+
+test('a busy service recovers, but missing or incomplete cells are rejected immediately',async()=>{
+  for(const status of [503,404,200]){
+    let attempts=0;
+    const stream=createRoadStream({cellSize:1000,cells:{'0,0':{url:'a'}}},{fetcher:async()=>{
+      if(++attempts===1)return {ok:status===200,status,json:async()=>({})};
+      return {ok:true,json:async()=>({roads:[]})};
+    }});
+    const load=stream.loadAround({x:500,z:500},1);
+    if(status===503)assert.deepEqual(await load,[]);
+    else await assert.rejects(load,status===404?/could not load/:/incomplete/);
+    assert.equal(attempts,status===503?2:1);
+  }
+});
+
 test('travel snaps to an actual nearby surface street with its legal heading',()=>{
   const roads=[{id:1,name:'Tunnel',kind:'tunnel',points:[[0,0],[100,0]]},{id:2,name:'Actual Street',oneway:'-1',points:[[0,20],[100,20]]}];
   const point=nearestStreet(roads,{x:50,z:1});

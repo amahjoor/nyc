@@ -38,16 +38,39 @@ export function localDestinations(roads, focus) {
   return found;
 }
 
-export function createRoadStream(index,{fetcher=fetch}={}) {
+// Keep a retry inside the shared request. A single slow road tile
+// should not make the player reload a whole city or sign in twice.
+async function loadRoads(url,fetcher,onRetry){
+  const failure='The streets could not load. Try this location again.';
+  for(let attempt=0;;attempt++){
+    const signal=AbortSignal.timeout(20000);
+    let response;
+    try{
+      response=await fetcher(url,{signal});
+      if(!response.ok)throw new Error(failure);
+      const data=await response.json();
+      if(!Array.isArray(data?.roads))throw new Error('The street data is incomplete.');
+      return data.roads;
+    }catch(error){
+      const expired=signal.aborted || error.name==='TimeoutError';
+      const temporary=expired || error.name==='TypeError' ||
+        [408,502,503,504].includes(response?.status);
+      if(!temporary)throw error;
+      if(attempt)throw new Error(failure,{cause:error});
+      onRetry?.();
+      if(!expired)await new Promise(resolve=>setTimeout(resolve,350));
+    }
+  }
+}
+
+export function createRoadStream(index,{fetcher=fetch,onRetry}={}) {
   const cache=new Map(),pending=new Map();let serial=0;
   async function read(cell){
     if(cache.has(cell.key)){const entry=cache.get(cell.key);entry.used=++serial;return entry.roads;}
     if(pending.has(cell.key))return pending.get(cell.key);
-    const promise=(async()=>{
-      const response=await fetcher(cell.url,{signal:AbortSignal.timeout(20000)});if(!response.ok)throw new Error('The streets could not load. Try this location again.');
-      const data=await response.json();if(!Array.isArray(data.roads))throw new Error('The street data is incomplete.');
-      cache.set(cell.key,{roads:data.roads,used:++serial});return data.roads;
-    })();
+    const promise=loadRoads(cell.url,fetcher,onRetry).then(roads=>{
+      cache.set(cell.key,{roads,used:++serial});return roads;
+    });
     pending.set(cell.key,promise);
     try{return await promise;}finally{pending.delete(cell.key);}
   }
