@@ -9,6 +9,7 @@ import {sheetSeats} from './seating.js';
 import {restOnLap} from './seated-rest.js';
 import {readingPoint} from './reader-attention.js';
 import {seatedCheck} from './seated-phone.js';
+import {tapOnTable} from './table-phone.js';
 import {handsetGrip,thumbScroll,fingerPose} from './hand-poses.js';
 
 const X=[1,0,0],Y=[0,1,0],Z=[0,0,1];
@@ -94,13 +95,13 @@ export function phoneOverDrink(mark,vessel,x,y,z,heading){
 
 // The object is a fixed physical size. Solve in one body's coordinates
 // and transform its centre back to the pavement exactly once.
-export function fitStreetPhone(rig,pose,cue,scale=1,rim=0){
+export function fitStreetPhone(rig,pose,cue,scale=1,rim=0,table=null){
   const {time,seed,lift,film=0,call=0,seated,pocket=1}=cue;
   const chain=limbFit(rig,pose),frame=name=>chain.frame(rig.index.get(name));
   const action=cue.screenTime??time,glance=cue.glance,up=glance?.head||0;
   const touch=cue.reread?readReply(cue.thread):cue.mode==='text'?typeReply(action,cue.thread):
     cue.mode==='scroll'?readerScroll(cue):swipe(time,seed);
-  const thumb=seated && cue.oneHand && cue.mode==='scroll' && !!rig.thumbPad;
+  const thumb=seated && !table && cue.oneHand && cue.mode==='scroll' && !!rig.thumbPad;
   const active=cue.typing*(1-(touch.withdraw||0));
   const typing=thumb?0:active;
   const keyboard=seated && rig.iris && cue.mode==='text'?typing:0;
@@ -114,52 +115,63 @@ export function fitStreetPhone(rig,pose,cue,scale=1,rim=0){
   const s=rig.height/1.76;
   turn(rig,pose,chain,'spine_03',X,.084*lift*(1-call));
   turn(rig,pose,chain,'spine_02',Y,-.041*lift*(1-call));
-  const shoulders=frame('upperarm_l').p.lerp(frame('upperarm_r').p,.5);
-  const hang=frame('hand_l').p.sub(shoulders);
-  const down=seated?qmul(qaxis(Y,-.31),qaxis(X,1.17)):qmul(qaxis(Y,-1.116),qaxis(X,2.64));
-  // Held up between the face and what it is pointed at, upright, to film with.
-  // `tilt` is how far its top leans away from them: a quarter of the way to flat to read, nearly none to film.
-  const tilt=(.441+.157*up+.145*seed+.036*breath+.027*active*touch.contact)*(1-film)+(.14+.04*breath)*film;
-  const reading=qmul(qaxis(Y,.087*sway+.09),qmul(qaxis(X,tilt),qaxis(Z,-.056+.043*breath)));
-  // At the ear to talk into: along the cheek with its face to the head, the top back by the ear and the bottom
-  // forward by the mouth.
-  const atEar=qmul(qaxis(X,-.4+.03*breath),qaxis(Y,Math.PI/2));
-  const q=qslerp(qslerp(down,reading,lift),atEar,call);
-  const high=seated?new Vector3(.021+.041*seed,-.045+.038*seed+.008*breath,.306+.017*sway)
-    :new Vector3(.042+.029*seed-.02*film,-.137+.05*seed+.011*breath+(.2-.04*seed)*film,.361+.012*sway+.05*film);
-  const low=seated?new Vector3(.21+rig.spread,Math.max(-.32,.148-shoulders.y/s),Math.min(.14,.064-shoulders.z/s))
-    :new Vector3(.234+rig.spread,-.537+.018*seed,.044+.53*hang.z/s);
-  // Shorter guests at the same counter need to hold the handset a
-  // little higher to keep the heel of the palm clear of the rim.
-  if(seated){
-    if(thumb)high.x+=.023+.014*seed;
-    const floor=Math.max(.432,rim+.131+.007*breath);
-    high.y=Math.max(high.y-.046*up,(floor/scale-shoulders.y)/s);
-    high.y+=.024*keyboard*(1-up)+.009*beat;
-    // Make room for both cuffs. This clearance is also needed on the
-    // pause between keys, when the tapping hand is closest to the coat.
-    const bulk=ease(((rig.armSpace?.front||0)/s-.174)/.048);
-    high.z+=.058+.027*bulk+.009*up;
+  // Keep the shoulder behind the wrist as the finger reaches to
+  // the table. Looking up at a visitor leaves the device in place.
+  let q,left,grip,position;
+  if(table){
+    turn(rig,pose,chain,'spine_01',X,-.057*lift*(1-.71*up));
+    turn(rig,pose,chain,'spine_03',Y,.033*lift*(1-up));
+    restOnLap(rig,pose,null,pocket,chain);
+    q=table.q;
+    position=table.position;
+  }else{
+    const shoulders=frame('upperarm_l').p.lerp(frame('upperarm_r').p,.5);
+    const hang=frame('hand_l').p.sub(shoulders);
+    const down=seated?qmul(qaxis(Y,-.31),qaxis(X,1.17)):qmul(qaxis(Y,-1.116),qaxis(X,2.64));
+    // Held up between the face and what it is pointed at, upright, to film with.
+    // `tilt` is how far its top leans away from them: a quarter of the way to flat to read, nearly none to film.
+    const tilt=(.441+.157*up+.145*seed+.036*breath+.027*active*touch.contact)*(1-film)+(.14+.04*breath)*film;
+    const reading=qmul(qaxis(Y,.087*sway+.09),qmul(qaxis(X,tilt),qaxis(Z,-.056+.043*breath)));
+    // At the ear to talk into: along the cheek with its face to the head, the top back by the ear and the bottom
+    // forward by the mouth.
+    const atEar=qmul(qaxis(X,-.4+.03*breath),qaxis(Y,Math.PI/2));
+    q=qslerp(qslerp(down,reading,lift),atEar,call);
+    const high=seated?new Vector3(.021+.041*seed,-.045+.038*seed+.008*breath,.306+.017*sway)
+      :new Vector3(.042+.029*seed-.02*film,-.137+.05*seed+.011*breath+(.2-.04*seed)*film,.361+.012*sway+.05*film);
+    const low=seated?new Vector3(.21+rig.spread,Math.max(-.32,.148-shoulders.y/s),Math.min(.14,.064-shoulders.z/s))
+      :new Vector3(.234+rig.spread,-.537+.018*seed,.044+.53*hang.z/s);
+    // Shorter guests at the same counter need to hold the handset a
+    // little higher to keep the heel of the palm clear of the rim.
+    if(seated){
+      if(thumb)high.x+=.023+.014*seed;
+      const floor=Math.max(.432,rim+.131+.007*breath);
+      high.y=Math.max(high.y-.046*up,(floor/scale-shoulders.y)/s);
+      high.y+=.024*keyboard*(1-up)+.009*beat;
+      // Make room for both cuffs. This clearance is also needed on the
+      // pause between keys, when the tapping hand is closest to the coat.
+      const bulk=ease(((rig.armSpace?.front||0)/s-.174)/.048);
+      high.z+=.058+.027*bulk+.009*up;
+    }
+    const goal=shoulders.clone().addScaledVector(low.lerp(high,lift),s);
+    const arc=Math.sin(Math.PI*lift);
+    // Clear the table edge before reaching forward. When seated the
+    // phone comes up from the left hip, not from the end of a hanging arm.
+    if(seated){
+      goal.y+=s*.125*arc;
+      goal.z-=s*.068*arc;
+    }else goal.z+=s*.087*arc;
+    goal.x+=s*.032*arc;
+    if(call>0){
+      const skull=frame('Head').p;
+      goal.lerp(new Vector3(skull.x+.088*s,skull.y+.055*s,skull.z+.04*s),call);
+    }
+    grip=thumb?thumbScroll(rig,scale,touch,active):handsetGrip(rig,scale);
+    const pole=seated?new Vector3(1.73,-1,-1.14):new Vector3(.648,-1,-.665);
+    left=reachHand(rig,pose,chain,'l','phone',qmul(q,hold),goal,{...grip,amount:pocket,pole});
+    if(seated && typing<1)restOnLap(rig,pose,'l',pocket*(1-ease((typing-.41)/.48)),chain);
+    if(!left)return null;
+    position=left.actual;
   }
-  const goal=shoulders.clone().addScaledVector(low.lerp(high,lift),s);
-  const arc=Math.sin(Math.PI*lift);
-  // Clear the table edge before reaching forward. When seated the
-  // phone comes up from the left hip, not from the end of a hanging arm.
-  if(seated){
-    goal.y+=s*.125*arc;
-    goal.z-=s*.068*arc;
-  }else goal.z+=s*.087*arc;
-  goal.x+=s*.032*arc;
-  if(call>0){
-    const skull=frame('Head').p;
-    goal.lerp(new Vector3(skull.x+.088*s,skull.y+.055*s,skull.z+.04*s),call);
-  }
-  const grip=thumb?thumbScroll(rig,scale,touch,active):handsetGrip(rig,scale);
-  const pole=seated?new Vector3(1.73,-1,-1.14):new Vector3(.648,-1,-.665);
-  const left=reachHand(rig,pose,chain,'l','phone',qmul(q,hold),goal,{...grip,amount:pocket,pole});
-  if(seated && typing<1)restOnLap(rig,pose,'l',pocket*(1-ease((typing-.41)/.48)),chain);
-  if(!left)return null;
-  const position=left.actual;
   const head=frame('Head'),headBind=rig.bind[rig.index.get('Head')];
   const view=position.clone().sub(head.p);
   const forward=qrot(qmul(head.q,qinv(headBind.q)),Z);
@@ -169,7 +181,7 @@ export function fitStreetPhone(rig,pose,cue,scale=1,rim=0){
   let turnTo=Math.max(-.38,Math.min(.38,yaw)),nod=Math.max(0,Math.min(.765,pitch-.115));
   // Bring the keyboard into view before the first tap. A small
   // person on the same bench sees the bottom row at a steeper angle.
-  if(seated && rig.iris)nod+=.117+keyboard*(.119+.28*Math.max(0,1-scale*s));
+  if(seated && rig.iris)nod+=(table?.195:.117)+keyboard*(.119+.28*Math.max(0,1-scale*s));
   let eyes;
   if(glance){
     const side=glance.yaw-facing,vertical=glance.pitch-dip;
@@ -205,6 +217,11 @@ export function fitStreetPhone(rig,pose,cue,scale=1,rim=0){
     const screen=[.5-grip.x/.0674,.5+grip.y/.144,contact-ease((.84-lift)/.53),touch.panel];
     return {position,rotation:new Quaternion().fromArray(qmul(q,flip)),screen,left,eyes,smile};
   }
+  const screen=[.5-touch.x/.0674,.5+touch.y/.144,contact-ease((.84-lift)/.53),touch.panel??touch.travel*typing];
+  if(table){
+    const right=tapOnTable(rig,pose,chain,table,scale,touch,typing,up,beat);
+    return {position,rotation:table.rotation,screen,right,eyes,smile};
+  }
   const offset=[touch.x,touch.y,-.057+(seated?.041:.042)*contact];
   const target=position.clone().addScaledVector(new Vector3(...qrot(q,offset)),1/scale);
   // As the pointing hand clears the table lift the elbow out to the
@@ -238,6 +255,5 @@ export function fitStreetPhone(rig,pose,cue,scale=1,rim=0){
       pose.q[id]=qslerp(pose.q[id],q,.79*up*typing);
     }
   }
-  const screen=[.5-touch.x/.0674,.5+touch.y/.144,contact-ease((.84-lift)/.53),touch.panel??touch.travel*typing];
   return {position,rotation:new Quaternion().fromArray(qmul(q,flip)),screen,right,left,eyes,smile};
 }

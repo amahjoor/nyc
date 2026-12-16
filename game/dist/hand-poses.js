@@ -351,6 +351,19 @@ export function pointingOffset(rig,side){
   return saved.get(key);
 }
 
+// A screen resting on the table is fixed. Drive the actual finger
+// pad to its surface without moving the glass to meet a larger hand.
+export function indexContact(rig){
+  if(!rig.indexPad)return pointingOffset(rig,'r');
+  const rotations=fingerPose(rig,'point','r'),saved=cache.get(rig);
+  if(!saved.has('indexContact')){
+    const {p,parent,entry}=digitChain(rig,rotations,'r','index').joints[2];
+    const pad=qrot(qmul(parent,entry[1]),rig.indexPad);
+    saved.set('indexContact',p.map((v,j)=>v+pad[j]));
+  }
+  return saved.get('indexContact');
+}
+
 export function pinchOffset(rig,side='l'){
   const rotations=fingerPose(rig,'pinch',side),saved=cache.get(rig),key='contact_'+side;
   if(!saved.has(key)){
