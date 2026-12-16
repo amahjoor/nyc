@@ -222,8 +222,8 @@ export function bookGrip(rig,scale,halfWidth,halfThickness){
 // Wrap around a cylinder in the wrist's local XY plane. A thumb crosses
 // the near side while the four fingers come around the far side. Fit each
 // joint to its own phalanx length, preserving the spread across the palm.
-export function cupGrip(rig,radius,side='l'){
-  return cylinderGrip(rig,side,radius,.628);
+export function cupGrip(rig,radius,side='l',taper=null){
+  return cylinderGrip(rig,side,radius,.628,0,taper);
 }
 
 // A steering rim bears against the knuckles. Its much smaller radius
@@ -239,14 +239,18 @@ export function steeringGrip(rig,side,incline=0){
   return {rotations,offset:first.offset};
 }
 
-function cylinderGrip(rig,side,radius,depth,incline=0){
+function cylinderGrip(rig,side,radius,depth,incline=0,taper=null){
   if(!cache.has(rig))cache.set(rig,new Map());
-  const saved=cache.get(rig),key=side+depth+'-'+radius+'-'+incline;
+  const saved=cache.get(rig),key=side+depth+'-'+radius+'-'+incline+'-'+taper;
   if(saved.has(key))return saved.get(key);
   const mirror=side==='l'?1:-1;
   const rotations=fingerPose(rig,'wrap',side).map(([i,q])=>[i,q.slice()]);
   const y=rig.bones[rig.index.get('middle_01_'+side)].t[1]*depth;
-  const offset=[mirror*(radius+.007),y,.002];
+  // Leave room for the fleshy part of the thumb. For a flared cup
+  // the upper digits have to wrap around a wider circle than the last
+  // two. The hand scales with the wearer, the cup stays the same size.
+  const sleeve=taper!==null;
+  const offset=[mirror*(radius+(sleeve?.0315*rig.scale:.007)),y,.002];
   const c=Math.cos(incline),s=Math.sin(incline);
   for(const name of digits){
     const sign=name==='thumb'?1:-1;
@@ -257,7 +261,8 @@ function cylinderGrip(rig,side,radius,depth,incline=0){
       const across=c*(q[1]-p[1])-s*(q[2]-p[2]);
       const len=Math.hypot(q[0]-p[0],across);
       if(d*len<1e-7)continue;
-      const r=radius+.008+p[2]*.043;
+      const pad=sleeve?(name==='thumb'?.0115:name==='middle'?.0165:.0145)*rig.scale:.008;
+      const r=radius+pad+p[2]*(.043+(taper??0));
       const step=Math.acos(Math.min(1,Math.max(-1,(d*d+r*r-len*len)/(2*d*r))));
       const target=Math.atan2(z,x)+sign*step;
       const delta=Math.atan2(r*Math.sin(target)-z,r*Math.cos(target)-x)-Math.atan2(across,mirror*(q[0]-p[0]));

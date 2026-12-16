@@ -9,7 +9,7 @@ import { fitFallPose } from '../dist/fall-pose.js';
 import { fitBarberHands, fitHaircutCustomer } from '../dist/haircut-motion.js';
 import { fitBasketballHands } from '../dist/basketball-motion.js';
 import { fitPitchFeet, fitSoccerGrip } from '../dist/soccer-pose.js';
-import {fitDrink,coffeeVessel,sipCycle,lipPosition,sidewalkCoffee,streetCups} from '../dist/drink-motion.js';
+import {fitDrink,coffeeVessel,vesselGrip,sipCycle,lipPosition,sidewalkCoffee,streetCups} from '../dist/drink-motion.js';
 import {createConversation,gesture} from '../dist/conversation-motion.js';
 import {faceHairMask,fittedMetal,whiskerTips} from '../dist/street-features.js';
 import {cupGrip} from '../dist/hand-poses.js';
@@ -194,7 +194,7 @@ test('cups follow the fingers, meet the lip seam and tilt around it while the bo
         const {rotation,position,gripCentre}=fitDrink(rig,pose,vessel,{...phase,time,scale,seated:!!seat,motion:clip==='walk'?1:0});
         const chain=limbFit(rig,pose),wrist=chain.frame(rig.index.get('hand_l')),arm=chain.frame(rig.index.get('lowerarm_l'));
         const grip=vessel.handle?handleGrip(rig,'l',scale):
-          seat && vessel.height<.095?rimGrip(rig,'l',vessel.body,scale):cupGrip(rig,vessel.body);
+          seat && vessel.height<.095?rimGrip(rig,'l',vessel.body,scale):vesselGrip(rig,vessel,'l',scale);
         const fingers=wrist.p.clone().add(new Vector3(...qrot(wrist.q,grip.offset)));
         // Check the actual side of the handle as well as the distance.
         const point=new Vector3(vessel.handle?(vessel.radius+(vessel.reach??.026))/scale:0,0,0);
@@ -967,7 +967,7 @@ test('dine-in and takeaway shoppers keep their appearance and carry their order 
   inviteCustomer(view,[next],250,()=>sales++);
   assert.ok(next.visit);
   for(let t=250;t<370 && next.visit;t+=.05)next.visit.step(next,.05,t);
-  assert.equal(sales,2);assert.equal(next.state,'walk');assert.equal(next.carry,'cup');assert.strictEqual(next.look,outfit);
+  assert.equal(sales,2);assert.equal(next.state,'walk');assert.equal(next.carry,'drink-togo-coffee');assert.strictEqual(next.look,outfit);
 });
 
 test('a look made elsewhere is given a consistent adult cast member', () => {

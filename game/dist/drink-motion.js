@@ -9,14 +9,14 @@ import {limbFit} from './limb-fit.js';
 
 // Heights include the rolled lip. The serving models in food-drinks have
 // their origin at the bottom of the container, like a cup set on a table.
-const paper={height:.108,grip:.448,radius:.0415,body:.0365,handle:false};
+const paper={height:.108,grip:.448,radius:.0415,body:.0354,handle:false,taper:.11};
 const mug={height:.087,grip:.496,radius:.041,body:.041,handle:true};
 const tea={height:.074,grip:.455,radius:.036,body:.035,handle:false};
 const china={height:.061,grip:.421,radius:.04,body:.035,handle:true,saucer:true,reach:.016};
 // The straw ends 45 mm above the 130 mm tumbler. Turning it in the
 // fingers brings its tip toward the drinker without tipping the milk.
 const [radius,height]=tumblerProfile.at(-1);
-const tumbler=withStraw({height:height*.01,grip:.464,radius:radius*.01,body:.038,handle:false},milkStraw.lean);
+const tumbler=withStraw({height:height*.01,grip:.464,radius:radius*.01,body:.038,handle:false,taper:.102},milkStraw.lean);
 const highball={height:.14,grip:.459,radius:.0335,body:.032,tip:.51};
 const icedTumbler={...tumbler,iced:true},icedHighball={...highball,iced:true};
 const rocks={height:.086,grip:.52,radius:.041,body:.038,tip:.55};
@@ -60,8 +60,14 @@ for(const base of Object.keys(vessels)){
   if(!base.startsWith('drink-'))continue;
   const id=base.slice(6),pack=packedDrink(id);
   if(pack)vessels['drink-togo-'+id]=pack.paper?
-    {height:pack.h*.01,radius:pack.slot*.01,body:(paperRadius(pack,pack.h*paperGrip)+paperSleeve)*.01,grip:paperGrip}:
+    {height:pack.h*.01,radius:pack.slot*.01,body:(paperRadius(pack,pack.h*paperGrip)+paperSleeve)*.01,grip:paperGrip,taper:paperRadius(pack,1)-paperRadius(pack,0)}:
     withStraw({...tumbler,iced:!!pack.iced},pack.lean);
+}
+// The wrist rolls away from the wider upper rim of a sleeve.
+export function vesselGrip(rig,vessel,side='l',scale=1){
+  if(vessel.handle)return handleGrip(rig,side,scale);
+  const radius=vessel.taper!=null?vessel.body/scale:vessel.body;
+  return cupGrip(rig,radius,side,vessel.taper);
 }
 export function coffeeVessel(item){
   if(!item)return null;
@@ -70,6 +76,8 @@ export function coffeeVessel(item){
 
 const X=[1,0,0], Y=[0,1,0], Z=[0,0,1];
 const palmIn=[0,Math.SQRT1_2,Math.SQRT1_2,0];
+const sleeves=[1,-1].map(sign=>qmul(palmIn,qmul(qaxis(X,.085),qaxis(Y,-sign*.201))));
+export function sleeveWrist(sign=1){return sleeves[sign<0?1:0];}
 const smooth=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
 const identity=[0,0,0,1];
 
@@ -133,12 +141,15 @@ export function fitDrink(rig,pose,vessel,{time,seed=.5,lift=0,tilt=0,swallow=0,s
   let arc=height*vessel.grip/scale;
   // A large hand needs more clearance over the table. Move up the
   // cylinder while it is supported, then settle into the carrying grip.
-  if(table && !handle && !low)arc+=Math.max(0,.054*s-arc)*(1-lift);
+  if(table && !handle && !low){
+    const clearance=vessel.taper!=null?.064:.054;
+    arc+=Math.max(0,clearance*s-arc)*(1-lift);
+  }
   const upper=rig.index.get('upperarm_'+side),elbow=rig.index.get('lowerarm_'+side),hand=rig.index.get('hand_'+side);
   const start=reach<1?pose.q.slice():null;
   // A diner hooks a smaller grip through the ceramic handle. The takeaway
   // cup meets all four fingers around the sleeve. Both use the same rim.
-  const grip=handle?handleGrip(rig,side,scale):low?rimGrip(rig,side,body,scale):cupGrip(rig,body,side);
+  const grip=low?rimGrip(rig,side,body,scale):vesselGrip(rig,vessel,side,scale);
   const pivot=chain.frame(upper).p;
   const jiggle=.019*breath*(1-lift),stride=motion*.013*Math.sin(time*5.76+seed*5)*(1-lift);
   const angle=(vessel.straw?-.193*lift-.074*tilt:-.055*lift-(vessel.tip??.347)*tilt)+(table?0:jiggle*.35)+stride;
@@ -170,7 +181,8 @@ export function fitDrink(rig,pose,vessel,{time,seed=.5,lift=0,tilt=0,swallow=0,s
     wrist=qmul(turn,qmul(end,qmul(twist,grip.q)));
   }else{
     const roll=qaxis(Y,sign*(-.27-.31*seed-.58*lift+jiggle));
-    wrist=qmul(turn,qmul(roll,qmul(palmIn,qaxis(X,.055+.134*lift))));
+    const palm=vessel.taper!=null?sleeveWrist(sign):qmul(palmIn,qaxis(X,.055+.134*lift));
+    wrist=qmul(turn,qmul(roll,palm));
     if(table)wrist=qmul(qaxis(X,-.07*smooth((.076-height*vessel.grip)/.026)*(1-lift)),wrist);
   }
   // At rest allow the forearm to follow the shoulder. The rim clears
@@ -459,7 +471,7 @@ export function fitGlassDelivery(rig,pose,vessel,task,matrix,rhythm,partner=fals
   if(p>.587){
     for(const i of [upper,elbow,hand])pose.q[i]=qslerp(pose.q[i],idle[i],smooth((p-.85)/.15));
     const open=smooth((p-.587)/.146);
-    const handGrip=vessel.handle?handleGrip(rig,side,scale):cupGrip(rig,vessel.body,side);
+    const handGrip=vesselGrip(rig,vessel,side,scale);
     for(const [i] of handGrip.rotations)
       pose.q[i]=qslerp(pose.q[i],idle[i],open);
   }
