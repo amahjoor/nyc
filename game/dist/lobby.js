@@ -79,13 +79,17 @@ const validPeer = row => Array.isArray(row) && row.length===9 && Number.isSafeIn
 export function createLobbyUI({scene,layers,sample,travel,route,showOnMap,announce,getShop,city,sampleMotion,account,offline,onPickup,pickupShirt,onSlice,onJoined}){
   const el=id=>document.getElementById('lobby-'+id);
   const peers=new Map(),dialog=el('dialog');
+  const startSprint=el('race').textContent;
   const designs=new Map(), motion=new Map(), walkers=[], kitchenHands=new Map(), pies=pizzaModels();
   let doorSentAt=-Infinity;
   let id=0, host=0, seconds=0, serverTimeAt=0, publishedAt=-Infinity;
   let socket=null, joined=false, me='',capacity=0,online=0,lastSent=-Infinity,gate=null,best='',lastList='',space=null;
   let assignedTint=0, connecting=false, pickup=false, slices=false;
   function controls(){
-    el('join').disabled=!!socket || connecting;el('leave').hidden=!socket;
+    dialog.dataset.connected=String(joined);
+    el('join').disabled=!!socket || connecting;
+    el('join').hidden=joined;
+    el('leave').hidden=!socket;
     el('logout').hidden=!account.profile;
     el('wallet').textContent=account.profile ? 'Online cash $'+account.profile.balance.toLocaleString('en-US') : '';
     el('actions').hidden=!joined;el('badge').textContent=joined?online+' ONLINE':'OFFLINE';
@@ -98,7 +102,7 @@ export function createLobbyUI({scene,layers,sample,travel,route,showOnMap,announ
     if(gate!==null)route(null,SPRINT[gate]);
     serverTimeAt=0;city.disconnect();designs.clear();motion.clear();host=0;id=0;publishedAt=-Infinity;
     kitchenHands.clear();clearPeers();offline();joined=false;pickup=false;slices=false;onPickup?.({court:null});onSlice?.({disconnected:true});socket=null;gate=null;best='';space=null;
-    el('status').textContent=message;el('near').textContent='';el('race').textContent='Start Broadway sprint · $5,000';controls();
+    el('status').textContent=message;el('near').textContent='';el('race').textContent=startSprint;controls();
   }
   function leave(){
     const previous=socket;
@@ -185,13 +189,13 @@ export function createLobbyUI({scene,layers,sample,travel,route,showOnMap,announ
       }else if(joined && m.type==='race'){
         const previous=SPRINT[gate];
         gate=Number.isInteger(m.gate) && SPRINT[m.gate]?m.gate:null;
-        el('race').textContent=gate===null?'Start Broadway sprint · $5,000':'Leave sprint';
+        el('race').textContent=gate===null?startSprint:'Leave sprint';
         if(gate===null && previous)route(null,previous);
         if(m.interrupted)announce('Sprint ended · keep to the course');
         if(gate!==null){route(SPRINT[gate]);announce('Broadway sprint · '+SPRINT[gate].name);}
       }else if(joined && m.type==='finish' && Number.isFinite(m.ms)){
         if(gate!==null)route(null,SPRINT[gate]);
-        gate=null;el('race').textContent='Start Broadway sprint · $5,000';if(Number.isSafeInteger(m.balance)){account.updateBalance(m.balance);controls();}
+        gate=null;el('race').textContent=startSprint;if(Number.isSafeInteger(m.balance)){account.updateBalance(m.balance);controls();}
         announce('Sprint finished in '+(m.ms/1000).toFixed(1)+' s'+(Number.isSafeInteger(m.balance)?' · +$'+SPRINT_REWARD.toLocaleString('en-US'):''));
 
       }
