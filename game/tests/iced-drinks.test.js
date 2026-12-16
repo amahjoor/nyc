@@ -68,3 +68,20 @@ test('the glass stays cold as it empties and other vessels keep their original f
     assert.ok(recipe(id,1).parts.every(p=>p.relief!==chilledGlass));
   }
 });
+
+test('the mouth of a slanted straw has an open bore, with a darker inner wall',()=>{
+  for(const [id,r] of [['iced-coffee',.28],['boba',.53],['thai-tea',.28]]){
+    const {pos,col}=recipe(id,1).parts.find(p=>p.top>17);
+    const h=17.5,x=.42*h*.5,slope=(x+.42*4)/(h-.75),c=1/Math.hypot(slope,1);
+    let edge=0,inside=0;
+    for(let i=0;i<pos.length;i+=3){
+      const dx=pos[i]-x,dy=pos[i+1]-h;
+      const depth=-c*(dy+dx*slope),radius=Math.hypot((dx-dy*slope)*c,pos[i+2]);
+      const light=col[i]+col[i+1]+col[i+2];
+      assert.ok(radius>r*.8 && radius<r*1.001 && depth>=-.00001,id);
+      if(depth<.00001)edge=Math.max(light,edge);
+      if(depth>.5 && radius<r*.9)inside=Math.max(inside,light);
+    }
+    assert.ok(edge>0 && inside>0 && inside<edge*.25,id);
+  }
+});

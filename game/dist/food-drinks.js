@@ -1,4 +1,4 @@
-import {ice,strawAxis} from './iced-drinks.js';
+import {ice,strawAxis,drinkingStraw as straw} from './iced-drinks.js';
 // Drinks: the vessel, what is in it and how much is left.
 import { blob,lathe,puck,tube,sheet,brick,circle,TAU,fbm,sn,smooth,mottle,toward,spots,volumeHeight } from './food-kit.js';
 import { sodaCan } from './food-packaging.js';
@@ -55,9 +55,6 @@ function pour(k,v,share,color,{gloss=.85,paint=null,headroom=.9,relief=0}={}){
   rings.push([r*.6,y+.02],[r*.3,y+.02],[0,y+.02]);
   k.add(lathe(rings,32),{color,gloss,relief,paint,whole:true,cast:false});
   return y+.02;
-}
-function straw(k,v,{color=0xf1ece4,r=.28,lean=.22,stripe=null}={}){
-  k.ware(tube(strawAxis(v,lean),r,{sides:8,curve:false,caps:false}),{color,gloss:.45,paint:stripe?toward(stripe,(P)=>smooth(.4,.6,Math.sin(P.y*3.2))):null});
 }
 function wheel(k,v,color,flesh){
   const r=1.9,x=v.r-.2,y=v.top+.2;

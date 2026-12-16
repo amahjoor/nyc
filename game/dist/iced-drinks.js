@@ -64,3 +64,25 @@ export function ice(k,v,y,count=4,axis=strawAxis(v)){
       opacity:.49,color:0xc9e3eb,relief:iceCrystal,gloss:.96});
   }
 }
+
+// A cut paper straw. Fold a narrow lip back down into the tube so a
+// close view into the end shows a shadowed bore, even in a pale drink.
+export function drinkingStraw(k,v,{color=0xf1ece4,r=.28,lean=.22,stripe=null}={}){
+  const [[x,y],[u,h]]=strawAxis(v,lean);
+  const length=Math.hypot(u-x,h-y),s=(u-x)/length,c=(h-y)/length;
+  const ring=(t,width)=>Array.from({length:10},(_,i)=>{
+    const a=TAU*i/10,q=width*Math.cos(a);
+    return [x+s*t+c*q,y+c*t-s*q,width*Math.sin(a)];
+  });
+  const inner=r*.819;
+  const shape=loft([ring(0,r),ring(length-.029,r),ring(length,r*.96),
+    ring(length,inner),ring(length-.05,inner),ring(length-.63,inner),ring(0,inner)]);
+  k.ware(shape,{color,gloss:.39,paint:(ink,P,N,p)=>{
+    const radial=Math.hypot((p.x-x)*c-(p.y-y)*s,p.z);
+    if(stripe && Math.abs(p.z)>r*.86)ink.set(stripe);
+    if(radial<r*.88){
+      const gap=length-((p.x-x)*s+(p.y-y)*c);
+      ink.multiplyScalar(.092+.73*Math.exp(-gap*7));
+    }
+  }});
+}
