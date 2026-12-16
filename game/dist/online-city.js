@@ -70,13 +70,17 @@ export function createOnlineCity(sim, crowd, gfx, getExtras, setDay, environment
     receive(frame) {
       indexCars();
       const local=sim.vehicle;
-      const next=sim.cars.filter(car=>car.personalId && car!==local);
+      const driven=new Map([...tracked].map(car=>[String(car.id),car]));
+      const next=new Set(sim.cars.filter(car=>car.personalId && car!==local));
       for(const row of frame.cars) {
         if(local && row[0]===String(local.id))continue;
-        next.push(updateCar(row));
+        // A player's car follows that player's own reports, which are fresher than the host's copy of it.
+        if(driven.has(row[0]))continue;
+        next.add(updateCar(row));
       }
-      if(local)next.push(local);
-      sim.cars=next;
+      for(const car of driven.values())next.add(car);
+      if(local)next.add(local);
+      sim.cars=[...next];
       const keep=new Set();
       actors=frame.actors.map(row=>{
         const key=row[17], actor=replicas.get(key) || {};
@@ -133,6 +137,16 @@ export function createOnlineCity(sim, crowd, gfx, getExtras, setDay, environment
       }
     },
     advance(dt) {
+      // A driver reports ten times a second. Carry each report forward at the car's speed and
+      // ease the drawn car onto it, so the car and whoever rides in it move on every frame.
+      const ease=1-Math.exp(-dt*12);
+      for(const car of tracked){
+        const net=car.net;
+        if(!net)continue;
+        net.x+=car.velocityX*dt;net.z+=car.velocityZ*dt;
+        car.x+=(net.x-car.x)*ease;car.z+=(net.z-car.z)*ease;
+        car.angle+=Math.atan2(Math.sin(net.angle-car.angle),Math.cos(net.angle-car.angle))*ease;
+      }
       if(!replica || performance.now()-lastFrameAt>SCENE_INTERVAL*1.5)return;
       for(const {replicaHaircut} of actors)if(replicaHaircut){
         const task=replicaHaircut.task;task.time=Math.max(0,task.time-dt);
@@ -142,6 +156,10 @@ export function createOnlineCity(sim, crowd, gfx, getExtras, setDay, environment
         car.x+=car.velocityX*dt;car.z+=car.velocityZ*dt;
       }
     },
+    /** The car with this shared ID as it stands in this game, driven here or by someone else. */
+    car(id) { return sim.cars.find(car=>String(car.id)===id) || null; },
+    /** Another player ran into this one. */
+    bump(vx,vz,fall) { sim.pushPlayer(vx,vz,{fall,lift:fall ? .55 : 0,rest:.5}); },
     denyDrive(id) {
       if(sim.player.mode==='drive' && String(sim.vehicle?.id)===id)sim.interact();
     },
@@ -150,15 +168,19 @@ export function createOnlineCity(sim, crowd, gfx, getExtras, setDay, environment
       const next=new Set();
       for(const row of rows) {
         if(sim.vehicle && String(sim.vehicle.id)===row[0])continue;
-        const exists=carIndex.has(row[0]);
+        const exists=carIndex.has(row[0]), before=carIndex.get(row[0]);
+        const shown=before?.onlineDriver && before.net ? [before.x,before.z,before.angle] : null;
         const car=updateCar(row);
+        car.net={x:car.x,z:car.z,angle:car.angle};
+        // Keep the drawn position unless the car was moved somewhere else entirely.
+        if(shown && Math.hypot(shown[0]-car.x,shown[1]-car.z)<12)[car.x,car.z,car.angle]=shown;
         car.onlineDriver=true;
         if(!exists)sim.cars.push(car);
         next.add(car);
       }
       for(const car of tracked.keys())if(!next.has(car)) {
-        delete car.onlineDriver;
-        car.parked=true;car.speed=0;car._edge=null;
+        delete car.onlineDriver;delete car.net;
+        car.parked=true;car.speed=0;car.velocityX=car.velocityZ=0;car._edge=null;
       }
       tracked.clear();
       for(const car of next)tracked.add(car);

@@ -50,6 +50,9 @@ function validHaircut(h){
     finite(h[4],30) && h[4]>0 && Number.isFinite(h[3]) && h[3]>=0 && h[3]<=h[4] && finite(h[5],2) && h[5]>0 &&
     typeof h[6]==='string' && Object.hasOwn(SEAT_CLIPS,h[6]) && h.slice(7,10).every(v=>finite(v)) && finite(h[10],4) && h[10]>0;
 }
+// A passenger names the car and the seat: metres across from its centre line
+// (the driver's side is positive) and along it (the rear row is negative).
+export const validSeat = s => Array.isArray(s) && s.length===3 && text(s[0],96) && s[0].length>0 && finite(s[1],3) && finite(s[2],3);
 export function validActor(r) {
   return Array.isArray(r) && (r.length===19 || r.length===20 && validHaircut(r[19])) && r.slice(0,11).every(v => finite(v,0xffffff)) &&
     Number.isInteger(r[4]) && r[4]>=0 && r[4]<100000 && text(r[11],40) &&

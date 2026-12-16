@@ -1325,7 +1325,10 @@ function action(name,event) {
     if(!vehicleOnly && sim.dropPaper()){audio.effect('paper',sim.player,.4,9);return;}
     if(resolving && sim.player.mode!=='walk')return;
     if(sim.player.mode==='skate'){sim.toggleSkateboard();return;}
-    if(sim.player.mode==='passenger'){cityRides.stopEarly();return;}
+    if(sim.player.mode==='passenger'){
+      if(sim.player.onlineRide)sim.interact();else cityRides.stopEarly();
+      return;
+    }
 
     const cab=cityRides?.nearbyCab();
     if(resolving && (!cab || cab!==event.car))return;
@@ -1429,6 +1432,13 @@ function offlineAppearance(){
   sessionAppearance=null;dressPlayer();
 }
 let onlineLobby=null, onlineCity=null, sharedExtras=[], shotFigures=[];
+// The car and seat a passenger is in, for the other players who draw them there.
+function riderSeat() {
+  const p=sim.player;
+  if(p.mode!=='passenger' || p.vehicleId==null)return null;
+  const seat=p.onlineRide?.seat || cityRides?.trip?.car?.passengerSeat || {side:-1,along:0};
+  return [String(p.vehicleId),seat.side,seat.along];
+}
 async function openOnlineLobby(autoJoin = false, signedIn = false) {
   if (!onlineLobby) {
     const {createLobbyUI}=await import('./lobby.js');
@@ -1443,7 +1453,9 @@ async function openOnlineLobby(autoJoin = false, signedIn = false) {
     onlineLobby=createLobbyUI({scene,account:getOnlineAccount(),offline:offlineAppearance,layers:[ROOM_LAYER,SUBWAY_LAYER],announce,getShop:()=>bodyShop,
       onSlice:m=>pizzaShift?.receive(m),onJoined:()=>pizzaShift?.connected(),
       onPickup:message=>pickup?.receive(message),pickupShirt:id=>pickup?.shirtFor(id),city:onlineCity,sampleMotion:()=>({pose:capturePose(playerBody,sim.player),
-        ride:sim.player.mode==='drive' && sim.vehicle?packCar(sim.vehicle):null,awake:!paused&&!mapOpen&&!document.hidden,heat:sim.heat}),
+        ride:sim.player.mode==='drive' && sim.vehicle?packCar(sim.vehicle):null,awake:!paused&&!mapOpen&&!document.hidden,heat:sim.heat,
+        // Wasted and busted are named, so friends are told even if they were looking away.
+        status:sim.ending?.kind==='wasted'?1:sim.ending?.kind==='busted'?2:0,seat:riderSeat()}),
       sample:()=>{
         if(!started || !sim)return null;
         const p=sim.player,car=sim.vehicle;
@@ -3373,7 +3385,7 @@ function syncScene(dt,controls,fieldApproach) {
     if(driver)driver.visible=false;
     const ridingHere=p.mode==='passenger' && car.id===p.vehicleId;
     if(driver && drawingPlayer && (ridingHere || !car.onlineDriver && car.controlled)){
-      const seat=ridingHere?(car.passengerSeat||{side:-1,along:0}):null;
+      const seat=ridingHere?(p.onlineRide?.seat||car.passengerSeat||{side:-1,along:0}):null;
       seatPlayer(playerBody,playerFitted,driver,seat,-3*(car._steering||0),p.duckAmount||0,Boolean(phoneHand?.amount));
     }
     if(!car.onlineDriver && !car.controlled && occupied && mesh.visible){
@@ -3485,7 +3497,7 @@ function updateFirstPerson(look,vertical,dt,onPitch){
   }else if(driving){
     headTurn=clamp(headTurn+look,-2.8,2.8);
     yaw=p.angle+headTurn;
-    placeDriverCamera(camera,carModels.get(p.vehicleId),headTurn+lookBackTurn,headPitch,p.mode==='passenger' && cityRides?.trip?.car.passengerSeat,p.duckAmount,playerBody?.rig.height);
+    placeDriverCamera(camera,carModels.get(p.vehicleId),headTurn+lookBackTurn,headPitch,p.mode==='passenger' && (p.onlineRide?.seat || cityRides?.trip?.car.passengerSeat),p.duckAmount,playerBody?.rig.height);
   }else if(ride){
     const [height,forward]=ride.spec.eye;
     headTurn=clamp(headTurn+look,-2.2,2.2);yaw=p.angle+headTurn;
@@ -3956,7 +3968,7 @@ function interactionPrompt() {
   if(kitchen)return interact(kitchen.touch);
   if(sim.canDropPaper())return interact('DELIVER');
   if(p.mode==='skate')return interact('EXIT');
-  if(p.mode==='passenger')return vehicle(cityRides?.choosing?'EXIT':'STOP');
+  if(p.mode==='passenger')return vehicle(p.onlineRide || cityRides?.choosing?'EXIT':'STOP');
   if(cityRides?.canBoard())return vehicle('BOARD');
   if(sim.seat)return interact(sim.seat.bed?'GET UP':'STAND');
   if(sim.room?.finish?.hotel&&hotelStays?.touch)return interact(hotelStays.touch);
@@ -3973,7 +3985,7 @@ function interactionPrompt() {
   if(sim.transport.nearby())return vehicle('BOARD');
   const car=sim.getNearbyCar();
   if(sim.getNearbyBike(car))return vehicle('RIDE');
-  if(car)return vehicle('ENTER');
+  if(car)return vehicle(car.onlineDriver?'RIDE':'ENTER');
   if(canOpenDoor(doorHere))return interact('OPEN');
   if(crowd?.closest(p.x,p.z)||p.armed)return {touch:p.armed?'FIRE':'ATTACK',key:'CLICK'};
   return null;
@@ -4429,6 +4441,9 @@ function frame(now) {
     else {
       const crossing=bikeTraffic?.riders.length?crowd.crossing.concat(bikeTraffic.riders.filter(r=>!r.abandoned)):crowd.crossing;
       sim.setWalkers(onlineLobby?.walkers.length?crossing.concat(onlineLobby.walkers):crossing,crowd.people);
+      sim.onlineBodies=onlineLobby?.joined?onlineLobby.bodies:null;
+      sim.onlineSeats=car=>onlineLobby?.seatsTaken(String(car.id)) || [];
+      sim.onPeerBump=(peer,vx,vz,fall)=>onlineLobby?.bump(peer,vx,vz,fall);
     }
   }
   policeScene.update(onlineCity?.replica?{sim,helicopter:onlineCity.air,shots:[]}:sim.police,elapsed,started&&!cityView);

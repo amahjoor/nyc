@@ -8,7 +8,7 @@ import {pathToFileURL} from 'node:url';
 import {WebSocketServer, WebSocket} from 'ws';
 import {LEGACY_PROTOCOL,PROTOCOL,TICK_MS,RADIUS,MAX_NEARBY,MAX_ROSTER,ROSTER_TICKS,MODES,SIGNALS,SPRINT,SPRINT_REWARD,COLOURS} from '../dist/lobby-protocol.js';
 
-import { SCENE_INTERVAL, SCENE_RADIUS, validCar, validScene, validPane } from '../dist/shared-scene.js';
+import { SCENE_INTERVAL, SCENE_RADIUS, validCar, validScene, validPane, validSeat } from '../dist/shared-scene.js';
 
 const {courts}=JSON.parse(readFileSync(new URL('../dist/courts.json',import.meta.url)));
 
@@ -106,7 +106,7 @@ export function createLobby({limit=512, origins=null, accounts=null, accountOrig
       signal:-1,signalAt:-Infinity,gate:null,alive:true,tokens:BURST,refilled:Date.now(),dropped:0,
       joinedAt:Date.now(),heardAt:Date.now(),seen:false};
     Object.assign(p,{modern:ws.protocol===PROTOCOL,host:0,scene:null,sceneAt:0,profile:null,revision:0,
-      profiles:new Map(),pose:null,ride:null,awake:true,heat:0,lastState:0});
+      profiles:new Map(),pose:null,ride:null,seat:null,status:0,bumpAt:0,awake:true,heat:0,lastState:0});
     if (account) { const saved=accounts.profile(account); p.profile=saved.design; p.revision=saved.revision; }
     players.set(id,p);
     send(ws,{type:'welcome',id,name,capacity:limit,pickup:p.modern,pizzaShift:p.modern?2:0});
@@ -141,7 +141,7 @@ export function createLobby({limit=512, origins=null, accounts=null, accountOrig
           !Number.isInteger(tint) || tint<0 || tint>=COLOURS.length ||
           typeof space!=='string' || !/^[a-z0-9:,._/-]{1,80}$/i.test(space)) return ws.close(1008,'Invalid position');
         if(p.space!==space || Math.hypot(p.x-x,p.z-z)>SCENE_RADIUS){
-          p.host=0;p.scene=null;p.lastScene=0;p.ride=null;
+          p.host=0;p.scene=null;p.lastScene=0;p.ride=null;p.seat=null;
         }
         Object.assign(p,{x,y,z,angle,mode,space,tint,seen:true});
         p.lastState=now;
@@ -152,16 +152,25 @@ export function createLobby({limit=512, origins=null, accounts=null, accountOrig
             p.profile && now-p.profileAt<500) return;
         p.profile=m[1];p.profileAt=now;p.revision++;
       }else if(p.modern && m[0]==='motion'){
-        const [,pose,ride,awake,heat]=m;
+        // Status is 1 while wasted and 2 while busted. Earlier clients send neither it nor a seat.
+        const [,pose,ride,awake,heat,status=0,seat=null]=m;
         if (pose!==null && !(Array.isArray(pose) && pose.length===8 &&
           pose.slice(0,7).every(n=>bounded(n,10)) && typeof pose[7]==='string' &&
           pose[7].length<=1024 && pose[7].length%4===0 && /^[A-Za-z0-9+/]+={0,2}$/.test(pose[7]))) return;
         if (ride!==null && (!validCar(ride) || Math.hypot(ride[2]-p.x,ride[4]-p.z)>15))return;
+        if (seat!==null && !validSeat(seat))return;
         const occupied=ride && [...players.values()].some(other=>other!==p && other.space===p.space &&
           other.ride?.[0]===ride[0] && Math.hypot(other.x-p.x,other.z-p.z)<=SCENE_RADIUS);
         if(occupied && !p.rejected)send(ws,{type:'occupied',car:ride[0]});
         p.rejected=occupied;
         p.pose=pose;p.ride=occupied?null:ride;p.awake=awake===true;p.heat=bounded(heat,100)?heat:0;
+        p.status=status===1 || status===2?status:0;p.seat=ride?null:seat;
+      }else if(p.modern && m[0]==='bump'){
+        // One player walked into another. The one who was hit moves their own body.
+        const [,target,x,z,fall]=m, other=players.get(target);
+        if(m.length!==5 || !other || other===p || !other.modern || other.space!==p.space || now-p.bumpAt<400 ||
+          Math.hypot(other.x-p.x,other.z-p.z)>4 || !bounded(x,8) || !bounded(z,8) || typeof fall!=='boolean')return;
+        p.bumpAt=now;send(other.ws,{type:'bump',from:p.id,x,z,fall});
       }else if(p.modern && m[0]==='scene' && p.host===p.id && now-p.sceneAt>=SCENE_INTERVAL*.75){
         if (!validScene(m[1]))return;
         p.scene=m[1];p.sceneAt=now;
@@ -252,7 +261,7 @@ export function createLobby({limit=512, origins=null, accounts=null, accountOrig
           send(p.ws,{type:'scene',host:host.id,space:p.space,frame:host.scene});p.lastScene=host.sceneAt;
         }
         send(p.ws,{type:'city',host:p.host,space:p.space,seconds:(clock()-startedAt)/1000,
-          motion:visible.filter(o=>o.modern).map(o=>[o.id,o.pose,o.ride])});
+          motion:visible.filter(o=>o.modern).map(o=>[o.id,o.pose,o.ride,o.status,o.seat])});
       }
       p.ws.send(heading+nearby.join(',')+'],"space":'+JSON.stringify(p.space)+'}');
     }

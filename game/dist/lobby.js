@@ -38,9 +38,9 @@ function model(mode, colour) {
   }
   return vehicleTemplates.get(key).clone();
 }
-function label(text){
+function label(text,alert=false){
   const canvas=document.createElement('canvas');canvas.width=384;canvas.height=64;
-  const ctx=canvas.getContext('2d');ctx.fillStyle='rgba(16,29,31,.87)';ctx.fillRect(0,0,384,64);
+  const ctx=canvas.getContext('2d');ctx.fillStyle=alert?'rgba(122,24,20,.92)':'rgba(16,29,31,.87)';ctx.fillRect(0,0,384,64);
   ctx.fillStyle='#fff4df';ctx.font='bold 32px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(text,192,32,360);
   const texture=new THREE.CanvasTexture(canvas);
   const sprite=new THREE.Sprite(new THREE.SpriteMaterial({map:texture,depthWrite:false}));
@@ -54,8 +54,21 @@ function createPeer(row,scene,layers,getShop){
   group.traverse(object=>layers.forEach(layer=>object.layers.enable(layer)));
   group.position.set(x,y,z);figure.rotation.y=angle;scene.add(group);
   const colour=hex(tint);
-  return {group,figure,tag,colour,character:remoteCharacter(group,layers,getShop),mode,tint,name,x,y,z,angle,signal:-1,moving:false};
+  // The same shape as a pedestrian, so the local player collides with it as with anyone on the street.
+  const body={onlinePeer:id,x,y,z,heading:angle,speed:0,look:{height:1.72},shove:[0,0]};
+  return {group,figure,tag,colour,character:remoteCharacter(group,layers,getShop),mode,tint,name,x,y,z,angle,signal:-1,moving:false,body,condition:0,layers};
 }
+const CONDITIONS=['','WASTED','BUSTED'];
+// Wasted and busted are said on the name tag, for as long as they last.
+function showCondition(peer,condition){
+  if(peer.condition===condition)return;
+  peer.condition=condition;
+  peer.group.remove(peer.tag);peer.tag.material.map.dispose();peer.tag.material.dispose();
+  peer.tag=label(condition?peer.name+' · '+CONDITIONS[condition]:peer.name,condition>0);
+  peer.layers.forEach(layer=>peer.tag.layers.enable(layer));
+  peer.group.add(peer.tag);
+}
+const validRider = seat => Array.isArray(seat) && seat.length===3 && typeof seat[0]==='string' && Number.isFinite(seat[1]) && Number.isFinite(seat[2]);
 function removePeer(peer){
   peer.character.dispose();
   peer.group.removeFromParent();
@@ -98,6 +111,9 @@ export function createLobbyUI({scene,layers,sample,travel,route,showOnMap,announ
     el('signal').textContent='Send';
   }
   const designs=new Map(), motion=new Map(), walkers=[], kitchenHands=new Map(), pies=pizzaModels();
+  // Bodies the local player cannot walk through, and each player's last known wasted or busted state.
+  const bodies=[], conditions=new Map();
+  const riding=key=>motion.get(key)?.seat || null;
   let doorSentAt=-Infinity;
   let id=0, host=0, seconds=0, serverTimeAt=0, publishedAt=-Infinity;
   let socket=null, joined=false, me='',capacity=0,online=0,lastSent=-Infinity,gate=null,best='',space=null;
@@ -117,11 +133,11 @@ export function createLobbyUI({scene,layers,sample,travel,route,showOnMap,announ
   }
   function clearPeers(){
     for(const p of peers.values())removePeer(p);
-    peers.clear();walkers.length=0;roster.clear();showOnMap([]);
+    peers.clear();walkers.length=0;bodies.length=0;roster.clear();showOnMap([]);
   }
   function reset(message){
     if(gate!==null)route(null,SPRINT[gate]);
-    serverTimeAt=0;city.disconnect();designs.clear();motion.clear();elsewhere.clear();host=0;id=0;publishedAt=-Infinity;
+    serverTimeAt=0;city.disconnect();designs.clear();motion.clear();conditions.clear();elsewhere.clear();host=0;id=0;publishedAt=-Infinity;
     kitchenHands.clear();clearPeers();offline();joined=false;pickup=false;slices=false;onPickup?.({court:null});onSlice?.({disconnected:true});socket=null;gate=null;best='';space=null;
     resetSignal();el('status').textContent=message;el('race').textContent=startSprint;controls();
   }
@@ -190,12 +206,23 @@ export function createLobbyUI({scene,layers,sample,travel,route,showOnMap,announ
         if(m.host!==host){city.release(m.host===id);host=m.host;publishedAt=-Infinity;}
         seconds=m.seconds;serverTimeAt=performance.now();
         motion.clear();
-        for(const [peer,pose,ride] of m.motion)motion.set(peer,{pose,ride});
+        for(const [peer,pose,ride,status,seat] of m.motion){
+          motion.set(peer,{pose,ride,seat:!ride && validRider(seat)?seat:null});
+          const condition=status===1 || status===2?status:0;
+          if((conditions.get(peer)||0)!==condition){
+            conditions.set(peer,condition);
+            const known=peers.get(peer);
+            if(known)showCondition(known,condition);
+            if(condition)announce((known?.name || elsewhere.get(peer)?.name || 'A player')+(condition===1?' was wasted':' was busted'));
+          }
+        }
         city.drivers(m.motion.flatMap(row=>row[2]?[row[2]]:[]));
       }else if(joined && m.type==='contact' && host===id && m.space===space){
         city.contact(m.event,m.source);
       }else if(joined && m.type==='occupied'){
         city.denyDrive(m.car);
+      }else if(joined && m.type==='bump' && Number.isFinite(m.x) && Number.isFinite(m.z) && Math.hypot(m.x,m.z)<=12){
+        city.bump(m.x,m.z,m.fall===true);
       }else if(joined && m.type==='scene' && m.space===space && m.host!==id){
         if(host!==m.host){city.release();host=m.host;}
         city.receive(m.frame);
@@ -214,6 +241,7 @@ export function createLobbyUI({scene,layers,sample,travel,route,showOnMap,announ
             if(p)removePeer(p);
             p=createPeer(row,scene,layers,getShop);peers.set(id,p);
             if(designs.has(id))p.character.dress(designs.get(id));
+            showCondition(p,conditions.get(id)||0);
           }
           p.moving=Math.hypot(x-p.x,z-p.z)>.03;
           if(Math.hypot(x-p.x,z-p.z)>16)p.group.position.set(x,y,z);
@@ -222,8 +250,10 @@ export function createLobbyUI({scene,layers,sample,travel,route,showOnMap,announ
         }
         for(const [id,p] of peers)if(!active.has(id)){removePeer(p);peers.delete(id);}
         for(const key of designs.keys())if(!active.has(key))designs.delete(key);
+        for(const key of conditions.keys())if(!active.has(key))conditions.delete(key);
         walkers.length=0;
-        for(const p of peers.values())if(p.mode===0 || p.mode>=4)walkers.push(p);
+        // Someone riding in a car is carried by it. Traffic gives way to the car, not to a walker inside it.
+        for(const [key,p] of peers)if((p.mode===0 || p.mode>=4) && !riding(key))walkers.push(p);
         showOnMap([...everyone().values()].map(p=>({name:p.name,x:p.x,z:p.z,colour:p.colour})));
         const summary=online+' / '+capacity+' online · '+me+(best?' · Best sprint '+best:'');
         if(el('status').textContent!==summary){el('status').textContent=summary;controls();}
@@ -293,7 +323,17 @@ export function createLobbyUI({scene,layers,sample,travel,route,showOnMap,announ
     }
     return true;
   }
-  return {walkers,get joined(){return joined;},get supportsPickup(){return joined&&pickup;},
+  return {walkers,bodies,get joined(){return joined;},get supportsPickup(){return joined&&pickup;},
+    /** Seats of this car that other players have taken, as [across, along] in metres. */
+    seatsTaken(car){
+      const taken=[];
+      for(const state of motion.values())if(state.seat?.[0]===car)taken.push([state.seat[1],state.seat[2]]);
+      return taken;
+    },
+    /** Tell the player who was walked into, so that their own game moves them. */
+    bump(peer,vx,vz,fall){
+      if(joined && socket?.readyState===WebSocket.OPEN)socket.send(JSON.stringify(['bump',peer,vx,vz,fall]));
+    },
     get supportsSliceRush(){return joined && slices;},
     sendSlice(...command){
       if(!joined || !slices || socket?.readyState!==WebSocket.OPEN)return false;
@@ -339,20 +379,35 @@ export function createLobbyUI({scene,layers,sample,travel,route,showOnMap,announ
       lastSent=now;
       socket.send(JSON.stringify(['state',local.x,local.y,local.z,local.angle,MODES.indexOf(local.mode),space,assignedTint]));
       const state=sampleMotion();
-      socket.send(JSON.stringify(['motion',state.pose,state.ride,state.awake,state.heat]));
+      socket.send(JSON.stringify(['motion',state.pose,state.ride,state.awake,state.heat,state.status||0,state.seat||null]));
       if(host===id && now-publishedAt>=SCENE_INTERVAL){
         publishedAt=now;socket.send(JSON.stringify(['scene',city.capture()]));
       }
     }
     const f=1-Math.exp(-dt*17);
+    bodies.length=0;
     for(const [peerId,p] of peers){
-      const pos=p.group.position;
-      pos.x+=(p.x-pos.x)*f;pos.y+=(p.y-pos.y)*f;pos.z+=(p.z-pos.z)*f;
-      const delta=p.angle-p.figure.rotation.y;p.figure.rotation.y+=Math.atan2(Math.sin(delta),Math.cos(delta))*f;
+      const pos=p.group.position, state=motion.get(peerId);
+      // A driver or passenger is drawn in the car as this game shows it, never trailing behind it.
+      const carId=state?.ride?.[0] ?? state?.seat?.[0], car=carId==null?null:city.car(carId);
+      let turn=0;
+      if(car){
+        pos.set(car.x,Number.isFinite(car.y)?car.y:p.y,car.z);
+        p.figure.rotation.y=car.angle;turn=car.angle-p.angle;
+      }else{
+        const before=pos.x,beforeZ=pos.z;
+        pos.x+=(p.x-pos.x)*f;pos.y+=(p.y-pos.y)*f;pos.z+=(p.z-pos.z)*f;
+        const delta=p.angle-p.figure.rotation.y;p.figure.rotation.y+=Math.atan2(Math.sin(delta),Math.cos(delta))*f;
+        if(p.mode===0 && !state?.seat){
+          const body=p.body;
+          body.speed=dt>0?Math.hypot(pos.x-before,pos.z-beforeZ)/dt:0;
+          body.x=pos.x;body.y=pos.y;body.z=pos.z;body.heading=p.figure.rotation.y;
+          bodies.push(body);
+        }
+      }
       p.group.visible=local.visible;
-      const state=motion.get(peerId);
       p.figure.visible=!(p.mode>=1 && p.mode<=3 && state?.ride);
-      p.character.frame(state?.pose,p.figure.rotation.y,f,now,pickupShirt?.(peerId));
+      p.character.frame(state?.pose,p.figure.rotation.y,f,now,pickupShirt?.(peerId),turn);
       const key=kitchenHands.get(peerId);
       if(key!==p.pie?.userData.key){
         p.pie?.removeFromParent();p.pie=null;

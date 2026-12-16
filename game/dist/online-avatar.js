@@ -36,13 +36,15 @@ export function remoteCharacter(group, layers, getShop) {
   }
   return {
     dress(design){desired=tidyPerson(design);},
-    frame(pose,heading,f,now,teamColour=null){
+    // `turn` is how far a carrying car has turned since the pose was taken in it.
+    frame(pose,heading,f,now,teamColour=null,turn=0){
       shirt=teamColour;
       load(now);
       if(!body)return;
       body.mesh.rotation.y=heading+(pose?.[3]||0);
       if(!pose)return;
-      body.mesh.position.set(pose[0],pose[1],pose[2]);
+      const c=Math.cos(turn),s=Math.sin(turn);
+      body.mesh.position.set(pose[0]*c+pose[2]*s,pose[1],pose[2]*c-pose[0]*s);
       if(previousPose!==pose[7]){bytes=atob(pose[7]);previousPose=pose[7];}
       if(bytes.length!==body.bones.length*4)return;
       body.bones[body.rig.index.get('pelvis')].position.set(pose[4],pose[5],pose[6]);

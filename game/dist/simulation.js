@@ -38,6 +38,10 @@ import { plateFor } from './license-plates.js';
 import { streetCarId } from './ownership.js';
 import { availableCents, formatMoney, payFor, paymentMethod, purchaseLimit } from './money.js';
 
+// Seats a second player can take in a car another player drives, in metres from
+// its centre: across (the driver's side is positive) and along (the rear row is negative).
+const RIDER_SEATS = [{side:-1, along:0}, {side:-1, along:-.76}, {side:1, along:-.76}];
+
 // Simulation units are metres and seconds. A heading of zero points along +Z.
 // This module deliberately has no renderer or browser dependencies.
 const TAU = Math.PI * 2;
@@ -1186,6 +1190,11 @@ export class Simulation {
     }
     if (this.player.inPickup || this.player.mode==='walk' && this.player.water || this.player.mode === 'transport' || this.subway || this.busPassenger || this.room || this.seat) return;
     const vehicle = this.player.vehicleId && this.cars.find(car => car.id === this.player.vehicleId);
+    if(!vehicle && this.player.onlineRide){
+      // The car went with its driver's game. Stand where it was.
+      Object.assign(this.player,{mode:'walk',vehicleId:null,onlineRide:null,speed:0,velocityX:0,velocityZ:0,vy:0,grounded:true});
+      this._say('Your ride ended.');
+    }
     if(vehicle && this.player.mode==='passenger'){
       const p=this.player;
       p.x=vehicle.x;p.z=vehicle.z;p.angle=vehicle.angle;p.speed=vehicle.speed;
@@ -1330,10 +1339,12 @@ export class Simulation {
   _clipPeople(player,x,z,slide=false) {
     const dx=x-player.x, dz=z-player.z, distance=Math.hypot(dx,dz);
     if(distance<.00001)return null;
-    const people=this.nearbyPeople?.(player,distance+1) ?? [
+    const locals=this.nearbyPeople?.(player,distance+1) ?? [
       ...(this._people || []), ...this.bystanders, ...this.police.officers,
       ...this.police.fieldOfficers, ...this.police.downOfficers
     ];
+    // Other players on foot take up the same room as anyone on the street.
+    const people=this.onlineBodies?.length ? [...locals,...this.onlineBodies] : locals;
     // The broad phase also serves NPC navigation. Filter by the visible body's
     // posture here so a board can clear a fallen person or pass on another level.
     const bodies=people.filter(p=>{
@@ -1358,6 +1369,12 @@ export class Simulation {
     const closing=(vx-p.velocityX)*hit.nx+(vz-p.velocityZ)*hit.nz;
     if(closing<1.2 || person.playerBumpUntil>this.elapsed || person.dead || person.reaction?.fall)return closing;
     person.playerBumpUntil=this.elapsed+1.2;
+    if(person.onlinePeer){
+      // Another player's body belongs to their game. Pass on the push that a pedestrian would have taken here.
+      const push=Math.min(6,closing*.52);
+      this.onPeerBump?.(person.onlinePeer,-hit.nx*push,-hit.nz*push,closing>(p.mode==='skate'?3.7:6.5));
+      return closing;
+    }
     this.onPedestrianBump?.(person,closing);
     if(this.room && closing<3)return closing;
     const fall=closing>(p.mode==='skate'?3.7:6.5);
@@ -1574,7 +1591,7 @@ export class Simulation {
     let nearest = null;
     let best = 5;
     for (const car of this.cars) {
-      if (car.type === 'police' || car.hired || car.controlled || car.destroyed || car.burningSince != null) continue;
+      if (car.type === 'police' && !car.onlineDriver || car.hired || car.controlled || car.destroyed || car.burningSince != null) continue;
       if (!trafficAtHeight(car, this.player.y)) continue;
       const d = distance(this.player, car);
       if (d < best) { nearest = car; best = d; }
@@ -1860,7 +1877,7 @@ export class Simulation {
         return true;
       }
       if (!car) { this._say('Move closer to a taxi or parked car.'); return false; }
-      if (car.onlineDriver) { this._say('Another player is driving this car.'); return false; }
+      if (car.onlineDriver) return this.rideWith(car);
       if (car.destroyed || car.burningSince != null) { this._say(car.destroyed ? 'This car is burned out.' : 'The car is on fire.'); return false; }
       if (vehicleTravelSpeed(car) > 4) { this._say('Wait for the car to slow down.'); return false; }
       // With moves on, getting in takes a moment: a door opened, a window broken or a driver hauled out (player-moves.js).
@@ -1879,7 +1896,9 @@ export class Simulation {
     const car = this.cars.find(item => item.id === player.vehicleId);
     if (!car) { this.reset(); return false; }
     const bailing = vehicleTravelSpeed(car) > 4;
-    const passenger=player.mode==='passenger', seat=passenger && car.passengerSeat;
+    const passenger=player.mode==='passenger', seat=passenger && (player.onlineRide?.seat || car.passengerSeat);
+    // Another player's game drives this car. Leaving it changes nothing about how it moves.
+    const theirs=Boolean(car.onlineDriver);
     const seatSide=seat?.side ?? (passenger?-1:1), seatAlong=seat?.along ?? 0;
     const exits=[[2.2*seatSide,seatAlong],[-2.2*seatSide,seatAlong],[2.5,-1.8],[-2.5,-1.8],[0,-3.2],[0,3.2]];
     if(passenger)exits.push([-3.8,0],[-3.8,2],[-3.8,-2],[3.8,0],[3.8,2],[3.8,-2]);
@@ -1908,19 +1927,17 @@ export class Simulation {
     car.doorHold = bailing ? 3 : .55;
     car.controlled = false;
     car._route = [];
+    player.onlineRide = null;
     if (bailing) {
       if (car.speed!==car._dynamicsSpeed || car.angle!==car._dynamicsAngle || !Number.isFinite(car.velocityX+car.velocityZ)) {
         car.velocityX = Math.sin(car.angle) * car.speed;
         car.velocityZ = Math.cos(car.angle) * car.speed;
       }
-      car.parked = false;
-      car._loose = 3.2;
+      if (!theirs) { car.parked = false; car._loose = 3.2; }
       leaveMovingCar(player,car,spot,seatSide,seatAlong,passenger);
-      this._say('You bailed out. The car is still rolling.');
+      this._say(theirs ? 'You bailed out.' : 'You bailed out. The car is still rolling.');
     } else {
-      car.parked = true;
-      car._loose = 0;
-      resetVehicleDynamics(car);
+      if (!theirs) { car.parked = true; car._loose = 0; resetVehicleDynamics(car); }
       Object.assign(player, { x: spot.x, z: spot.z, mode: 'walk', vehicleId: null, transportId: car.transportId || null, speed: 0, velocityX: 0, velocityZ: 0, vy: 0, grounded: true, slide: 0, swing: 0, reaction:null, standing:null });
       if(throughFront){
         const move=player.move=parkedExit(this,car,spot,seatSide,passenger);
@@ -2443,6 +2460,29 @@ export class Simulation {
       }
       car.provokedAt=this.elapsed;
     }
+    return true;
+  }
+
+  /** Sit beside or behind another player who is driving. Their game moves the car. */
+  rideWith(car) {
+    const player=this.player;
+    if (car.destroyed || car.burningSince != null) { this._say(car.destroyed ? 'This car is burned out.' : 'The car is on fire.'); return false; }
+    if (vehicleTravelSpeed(car) > 4) { this._say('Wait for the car to slow down.'); return false; }
+    const taken=this.onlineSeats?.(car) || [];
+    const free=RIDER_SEATS.filter(seat=>!taken.some(([side,along])=>Math.abs(side-seat.side)<.5 && Math.abs(along-seat.along)<.4));
+    if(!free.length){ this._say('Every seat in this car is taken.'); return false; }
+    // The nearest free door, in the car's own frame.
+    const dx=player.x-car.x, dz=player.z-car.z;
+    const across=dx*Math.cos(car.angle)-dz*Math.sin(car.angle), along=dx*Math.sin(car.angle)+dz*Math.cos(car.angle);
+    const gap=seat=>Math.hypot(across-seat.side,along-seat.along);
+    const seat={...free.reduce((best,next)=>gap(next)<gap(best)?next:best)};
+    car.passengerSeat=seat;
+    this.seat=null;
+    Object.assign(player,{mode:'passenger',vehicleId:car.id,onlineRide:{car:car.id,seat},x:car.x,z:car.z,angle:car.angle,
+      speed:car.speed||0,velocityX:car.velocityX||0,velocityZ:car.velocityZ||0,vy:0,grounded:true,slide:0,swing:0,
+      reaction:null,standing:null,move:null,armed:false});
+    this.updateGrounding();
+    this._say('Riding along · F get out');
     return true;
   }
 
