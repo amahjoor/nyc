@@ -14,6 +14,8 @@ import {monitorFit} from './headphones.js';
 import {danceStep,mixRecords} from './music-motion.js';
 import {createReaderAttention} from './reader-attention.js';
 import {createMeetups} from './handset-map.js';
+import {phoneOnTable} from './table-phone.js';
+import {roseCase} from './seated-phone.js';
 import {createPhoneChecks,fitStreetPhone,phoneOverDrink} from './street-phone.js';
 import {checkFit} from './fitting-motion.js';
 import {fitTrial} from './trial-motion.js';
@@ -308,6 +310,7 @@ const DISTANT=60, UNSEEN_BEYOND=20, SHADOW_REACH=10;
 // How far off somebody who is out of the picture still has their figure built and kept, in metres.
 const READY_WITHIN=45;
 const NEAR=22;
+const sleepingScreen=[.5,.5,-1,0];
 export function createFigures({motion, grow, capacity=320, scene=null, layer=0, layers=[layer], castOnly=false, speechPose, speechPartner, dropCup, tableSound, handsetSound}={}) {
   const cups=streetCups(dropCup);
   const readers=createReaderAttention();
@@ -751,6 +754,18 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
       const check=entry.rig && !browsing && !book && distance<NEAR && !reaction && !carry && !hurt && cover<0 && fallCount<capacity &&
         phoneCheck(actor,look,clip,dailyTime,room,free || actor?.escape || seating || seatedTask || manicure || fitting || paying ||
           customer || words && !answering || from && fade>0 && !gaits.has(from));
+      const onTable=placed && actor.tablePhone && distance<NEAR &&
+        phoneOnTable(actor.tablePhone,x,y,z,heading,(height||entry.height)/entry.height);
+      if(onTable){
+        const spot=actor.tablePhone;
+        point.set(spot.x,spot.y+.005,spot.z);
+        if(room>=0)counterShade(room,point,.067);
+        if(!check){
+          toolFrame.setFromAxisAngle(toolUp,heading).multiply(onTable.rotation);
+          props.add(roseCase(look)?'sample-street-phone-rose':'sample-street-phone-slate',
+            point,heading,toolFrame,null,null,sleepingScreen);
+        }
+      }
       const rest=support && !desk && distance<10 && !seating && !ride && !words && !customer && !fitting &&
         !eating && !paying && !hurt && cover<0 && !hands && !soccerGrip &&
         seatedRest(actor,dailyTime,distance,check,social);
@@ -955,7 +970,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
         if(clutch)fitWound(entry.rig,pose,clutch,{time:dailyTime,seed:member});
         if(check?.seated)readers.notice(actor,check,x,y,z,heading,height||entry.height,room);
         const phone=check && fitStreetPhone(entry.rig,pose,check,scale,
-          phoneOverDrink(mark,placed,x,y,z,heading));
+          phoneOverDrink(mark,placed,x,y,z,heading),onTable);
         if(phone){
           deviceGaze=phone.eyes;
           replySmile=phone.smile;

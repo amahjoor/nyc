@@ -13,6 +13,9 @@ function identity(look){
   return mix(Math.round(look.height*1e7)+13133*(look.member||0));
 }
 
+const hasRoseCase=key=>key%7<3;
+export const roseCase=look=>hasRoseCase(identity(look));
+
 function action(hash,longEnough){
   const choice=(hash>>>9)%10;
   return choice<2?'read':choice<6 && longEnough?'text':'scroll';
@@ -128,11 +131,11 @@ export function seatedCheck(actor,look,time){
   const pocket=ease(Math.min(age/.24,left/.18));
   const lift=ease(Math.min((age-.24)/(.57+.15*seed),(left-.18)/.47));
   const typing=mode==='read'?0:ease(Math.min((age-.74)/.45,(left-.44)/.41));
-  const rose=key%7<3;
+  const rose=hasRoseCase(key);
   const thread=(rose?2:0)+chat(hash);
   const greeted=visit ? !!visit.recess?.answered : actor.patioStop ? !!actor.patioStop.answered : mark?.answered===cycle;
   // The grip is a habit. Keep it stable across different feeds and seats.
-  const oneHand=mode==='scroll' && (key>>>17)%5<3;
+  const oneHand=!actor.tablePhone && mode==='scroll' && (key>>>17)%5<3;
   const plannedLeft=visit?duration-age:left;
   return {seated:true,oneHand,plannedLeft,atTable:!!mark || !!actor.patioStop || !!visit?.pastry,greeted,seed,time:age,lift,typing,pocket,mode,rose,thread,reread,rhythm:hash/4294967296,left};
 }
