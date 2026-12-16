@@ -89,7 +89,7 @@ export function fitStreetPhone(rig,pose,cue,scale=1){
   const action=cue.screenTime??time,glance=cue.glance,up=glance?.head||0;
   const touch=cue.reread?readReply(cue.thread):cue.mode==='text'?typeReply(action,cue.thread):
     cue.mode==='scroll'?readerScroll(cue):swipe(time,seed);
-  const thumb=seated && cue.oneHand && cue.mode==='scroll';
+  const thumb=seated && cue.oneHand && cue.mode==='scroll' && !!rig.thumbPad;
   const active=cue.typing*(1-(touch.withdraw||0));
   const typing=thumb?0:active;
   const keyboard=seated && rig.iris && cue.mode==='text'?typing:0;

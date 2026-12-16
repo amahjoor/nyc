@@ -146,12 +146,32 @@ export function thumbScroll(rig,scale,swipe,amount){
     const size=(-x-.065)/.025;
     const at=(across,depth)=>[offset[0]+depth/scale,offset[1]+across/scale,base[2]];
     shapeDigit(rig,thumb,'l','thumb',[
-      at(x+.008+.012*size,.002),at(-.037,.023+.008*size),at(-.014,.0104+.0027*size),
+      at(x+.008+.012*size,.002),at(-.037,.026+.003*size),at(-.014,.0102+.0064*size),
     ]);
-    // The pad sits just inside the end of the distal phalanx.
-    const tip=digitChain(rig,thumb,'l','thumb').tip;
-    const radius=(tip[1]-base[1])*scale-.0025;
-    fit={scale,thumb,x,y,radius,angle:Math.atan2(.0035,radius)};
+    // Roll the thumb across the palm as it opposes the fingers. Share
+    // the twist along the digit. Undo each turn at the next joint so
+    // it moves the pad around the bone without changing the bend.
+    const rolls=[.73,1.64,1.86];
+    for(let j=0;j<3;j++){
+      const bone=rig.bones[thumb[j][0]],child=thumb[j+1];
+      const axis=child?rig.bones[child[0]].t:qrot(qinv(bone.q),bone.t);
+      const length=Math.hypot(...axis);
+      const turn=qaxis(axis.map(v=>v/length),rolls[j]);
+      thumb[j][1]=qmul(thumb[j][1],turn);
+      if(child)child[1]=qmul(qinv(turn),child[1]);
+    }
+    // Aim the actual pad at the glass, then rotate the stroke about
+    // the base of the thumb. Only the last hinge corrects for depth.
+    const {parent,p,entry}=digitChain(rig,thumb,'l','thumb').joints[2];
+    const pad=qrot(qmul(parent,entry[1]),rig.thumbPad);
+    const reach=Math.hypot(pad[0],pad[1]);
+    const depth=offset[0]+.0078/scale-p[0];
+    const bend=Math.atan2(pad[0],pad[1])-Math.asin(Math.max(-1,Math.min(1,depth/reach)));
+    entry[1]=qmul(qaxis(qrot(qinv(parent),[0,0,1]),bend),entry[1]);
+    const across=p[1]-base[1]+Math.sqrt(Math.max(0,reach*reach-depth*depth));
+    const up=p[2]-base[2]+pad[2];
+    const radius=Math.hypot(across,up)*scale;
+    fit={scale,thumb,x,y,radius,angle:-Math.atan2(up,across)};
     saved.set('thumbScroll',fit);
   }
   const {thumb,x,y,radius,angle}=fit;

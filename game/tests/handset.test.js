@@ -21,9 +21,9 @@ function probeScreen(probe,scale,cue,check){
     device=fitStreetPhone(rig,pose,cue,scale);
     assert.ok(device.left.actual.distanceTo(device.left.goal)<.001);
     rotation=device.rotation.clone().invert();
-  },(name,p)=>{
+  },(name,p,corner)=>{
     p.sub(device.position).multiplyScalar(scale).applyQuaternion(rotation);
-    check(name,p);
+    check(name,p,corner);
   });
   return device.screen;
 }
@@ -245,24 +245,27 @@ test('one-handed scrolling keeps the thumb pad on the moving page and the other 
         const swipe=scrollPage(time,rhythm);
         if(swipe.contact===0 && i%11){previous=null;continue;}
         const cue={seated:true,mode:'scroll',oneHand:true,rhythm,time,seed:.42,lift:1,typing:1};
-        const fingers=[];
+        let pad,nail;
         let other=1,lowest=1;
-        const [u,v,contact,panel]=probeScreen(probe,scale,cue,(bone,p)=>{
+        const [u,v,contact,panel]=probeScreen(probe,scale,cue,(bone,p,corner)=>{
+          if(corner===10655)pad=p;
+          if(corner===10737)nail=p;
           if(bone.endsWith('_r'))other=Math.min(other,p.length());
           if(bone.startsWith('thumb') && bone.endsWith('_l') && Math.abs(p.x)<.0365){
             lowest=Math.min(lowest,p.z);
-            if(bone==='thumb_03_l')fingers.push(p.clone());
           }
         });
         assert.equal(panel,swipe.panel);
         assert.equal(contact,swipe.contact);
         assert.ok(other>.19,'other hand close to the screen');
-        assert.ok(lowest>glass-.001,'thumb inside glass');
+        assert.ok(lowest>glass-.0005,'thumb inside glass');
         if(!contact)assert.ok(lowest>glass+.004,'thumb never lifts');
         if(contact===1){
           const point=new Vector3((u-.5)*.0674,(v-.5)*.144,glass);
-          const gap=Math.min(...fingers.map(p=>p.distanceTo(point)));
-          assert.ok(gap<.0025,[id,time,gap].join(' '));
+          // The back of the nail stays above the pad on both strokes.
+          const gap=pad.distanceTo(point);
+          assert.ok(gap<.0004,[id,time,gap].join(' '));
+          assert.ok(nail.z>pad.z+.006);
           if(previous){
             assert.ok(Math.abs((v-previous.v)*740-(panel-previous.panel)*204)<.001);
           }

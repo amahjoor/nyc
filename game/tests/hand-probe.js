@@ -42,7 +42,7 @@ export function handProbe(clip='seatChair',seat=sheetSeats[clip]){
         }
         p.applyMatrix4(transform);
         if(triangle)points[i]=p.clone();
-        visit(name,p);
+        visit(name,p,i);
       }
       if(triangle)for(let i=0;i<skin.index.length;i+=3){
         const a=points[skin.index[i]],b=points[skin.index[i+1]],c=points[skin.index[i+2]];

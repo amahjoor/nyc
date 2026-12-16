@@ -59,8 +59,8 @@ function hinged(along, axis) {
 
 // Both the close player and street actors use these landmarks once they
 // leave the worker. Keep this list shared as new contacts are fitted.
-export function plainRig({bones,gait,drape,world,bind,tips,scale,stride,spread,factor,lift,height,soleHeight,shoeRoll,lips,armSpace}){
-  return {bones,gait,drape,world,bind,tips,scale,stride,spread,factor,lift,height,soleHeight,shoeRoll,lips,armSpace};
+export function plainRig({bones,gait,drape,world,bind,tips,thumbPad,scale,stride,spread,factor,lift,height,soleHeight,shoeRoll,lips,armSpace}){
+  return {bones,gait,drape,world,bind,tips,thumbPad,scale,stride,spread,factor,lift,height,soleHeight,shoeRoll,lips,armSpace};
 }
 
 /** Years to MakeHuman's four ages, each from 0 to 1. Nobody here is younger than ten. */
@@ -294,6 +294,10 @@ export function createHuman(meta, bodyBin, partsBin, motion, fetchBin = null) {
     // The central seam of the upper and lower lips on the base topology.
     // Read *after* individual face morphs and scaling, before any LOD swap.
     rig.lips=[0,1,2].map(i=>(P[3*474+i]+P[3*493+i])*.5);
+    // Point 9427 lies on the pad and follows only the last thumb bone.
+    // Store it in that joint’s frame after the hand has been shaped.
+    const thumb=rig.bind[boneIndex.get('thumb_03_l')];
+    rig.thumbPad=qrot(qinv(thumb.q),sub(P.subarray(3*9427,3*9427+3),thumb.p));
     const worn = (design.wear || []).map(key => parts.get(key)).filter(Boolean);
     // What a garment covers is not drawn under it, so that it cannot show through.
     // (`painted`: nothing worn is built but hair and hats; the body is whole, and `cover` says, corner by corner,
