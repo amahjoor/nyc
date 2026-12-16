@@ -391,7 +391,20 @@ function setTransitText(id,value){
   if(field.textContent!==value)field.textContent=value;
 }
 function setTransitClock(now){
+  // Online the city clock is the lobby's, the same for every player. It is not this game's to move.
+  if(sim.onlineClock!=null)return;
   gfx.hours=((now%86400)+86400)%86400/3600;weekday=((Math.floor(now/86400)%7)+7)%7;clockWas=gfx.hours;
+}
+// The time the bus and subway timetables are read at, in seconds of the week.
+//
+// Alone it is the city clock, which runs 48 times real time and drops to real seconds while a bus is
+// near. Online the city clock belongs to the lobby and keeps its pace for everyone, so a timetable
+// read from it would send out 48 buses for every one scheduled, and they queue across every junction.
+// Online the timetables take real seconds from the lobby instead, starting from the evening the lobby
+// opens on: every player sees the same buses, as far apart as they are scheduled to be.
+const ONLINE_TRANSIT_START=2*86400+19.55*3600;
+function transitNow(){
+  return sim.onlineClock!=null ? ONLINE_TRANSIT_START+sim.onlineClock : weekday*86400+gfx.hours*3600;
 }
 async function openBusDepartures(pole){
   const available=()=>!mapOpen&&!paused&&!traveling&&!sim.busPassenger&&!sim.room&&sim.player.mode==='walk'&&Math.hypot(sim.player.x-pole.x,sim.player.z-pole.z)<3;
@@ -400,14 +413,14 @@ async function openBusDepartures(pole){
     if(!available())return;
     const stop=network.stops[pole.stop.networkIndex]||network.nearby(pole.stop,20).find(s=>s.id.startsWith('bus:')&&s.name===pole.stop.name);
     if(!stop){announce('No scheduled service at this stop.');return;}
-    const now=weekday*86400+gfx.hours*3600,plan=gameMap.transit.trip?.legs[0];
+    const now=transitNow(),plan=gameMap.transit.trip?.legs[0];
     const rows=network.departures(stop,now,times).map(service=>{
       const {pattern,time}=service,days=Math.floor(time/86400)-Math.floor(now/86400);
       return {service,name:pattern.line.name+' toward '+pattern.head,note:clockTime(time)+(days?' · '+['Mon','Tue','Wed','Thu','Fri','Sat','Sun'][Math.floor(time/86400)%7]:'')+' · next '+network.stops[pattern.stops[service.k+1]].name+' · '+(busFare(pattern.line.name)?'$'+busFare(pattern.line.name).toFixed(2):'Fare-free')};
     });
     interaction.openList(stop.name,rows,({service})=>{
       const fleet=streetBusService(network,times);
-      const clock=busClock(weekday*86400+gfx.hours*3600,now);
+      const clock=busClock(transitNow(),now);
       if(clock>service.time){announce('That bus has departed. Check the next departure.');return;}
       const when=fleet.waitFor(service);
       setTransitClock(Math.max(clock,when));
@@ -953,7 +966,7 @@ function startSubway(entrance){
   subwayView ||= subway.preview(scene);
   subwayView.root.visible=true;
   sim.doorway=null;
-  subwayVisit=subway.visit(entrance,weekday*86400+gfx.hours*3600,{
+  subwayVisit=subway.visit(entrance,transitNow(),{
     $,interaction,sim,view:subwayView,heightAt:groundHeight,
     stairSurface:(x,z)=>subwayStairs.surfaceAt(x,z),
     resolveExit(station,stop){
@@ -4148,7 +4161,7 @@ function frame(now) {
       // Online weather is local to this display. Keep prediction on the
       // shared dry surface until the server supplies a common road state.
       sim.roadWetness=sim.onlineReplica?0:gfx.wetness;
-      const busTime=weekday*86400+gfx.hours*3600;
+      const busTime=transitNow();
       busClockLocal=!subwayVisit && streetBuses?.update(busTime,dt,p,onlineCity?.replica?null:crowd);
       sim.setRoadBuses(!subwayVisit?streetBuses?.roadBuses:undefined);
       // The city normally advances 48 times faster. Near a bus use real
