@@ -178,6 +178,36 @@ test('one player flies a craft the whole lobby sees, a second rides along, and i
   assert.deepEqual((await wait(b.ws,m=>m.type==='crafts')).rows,[]);
 });
 
+test('a home is shown to the friends standing in it as the player who holds it furnished it',async t=>{
+  const lobby=createLobby({clock:()=>5000});t.after(()=>lobby.close());
+  lobby.server.listen(0,'127.0.0.1');await once(lobby.server,'listening');
+  const url='ws://127.0.0.1:'+lobby.server.address().port+'/lobby';
+  async function join(){
+    const ws=new WebSocket(url,PROTOCOL);
+    const {id}=await wait(ws,m=>m.type==='welcome');
+    const send=(...parts)=>ws.send(JSON.stringify(parts));
+    return {ws,id,send,into:space=>send('state',10,3,20,0,0,space,0)};
+  }
+  const home='room/home-1004840026-12-0', rows=[['loungeSofa',1,2,2.08,.86,.86,0,0,-1],['good:nyc-mug-0',1,2,.12,.08,.1,0,.86,0]];
+  const owner=await join(), guest=await join(), neighbour=await join();
+  owner.into(home);guest.into(home);neighbour.into('room/home-1004840026-13-0');
+  const shown=wait(guest.ws,m=>m.type==='decor');
+  owner.send('decor',rows);
+  assert.deepEqual(await shown,{type:'decor',space:home,rows});
+  // Someone who walks in later is shown it too. Someone in another home is not.
+  const late=await join(), arriving=wait(late.ws,m=>m.type==='decor');
+  let leaked=false;neighbour.ws.on('message',bytes=>{if(JSON.parse(bytes).type==='decor')leaked=true;});
+  late.into(home);assert.deepEqual((await arriving).rows,rows);
+  // A change is passed on. What cannot be a furnished floor, or is said from the street, is not.
+  const moved=wait(guest.ws,m=>m.type==='decor' && m.rows[0][1]===3);
+  owner.send('decor',[['loungeSofa',3,2,2.08,.86,.86,0,0,-1]]);await moved;
+  let again=false;guest.ws.on('message',bytes=>{if(JSON.parse(bytes).type==='decor')again=true;});
+  owner.send('decor',[['loungeSofa',3,2,2.08,.86,.86,7,0,-1]]);owner.send('decor',[['../sofa',3,2,2,1,1,0,0,-1]]);owner.send('decor','sofa');
+  neighbour.into('street');neighbour.send('decor',rows);
+  await wait(guest.ws,m=>m.type==='snapshot');await wait(guest.ws,m=>m.type==='snapshot');
+  assert.equal(again,false);assert.equal(leaked,false);
+});
+
 const password='sample.test.password';
 function mailbox() {
   const messages=[];

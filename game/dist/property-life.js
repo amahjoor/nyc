@@ -6,6 +6,7 @@ import { homePlan, garagePlan, showroomPlan } from './home-plans.js';
 import { buildPremises, createEntrySigns, premisesFinish, pieceGhost } from './home-interiors.js';
 import { formatMoney } from './money.js';
 import { setFurniturePack } from './home-pack.js';
+import { packPieces, readPieces } from './home-decor.js';
 
 const gap=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const cell=(x,z)=>Math.floor(x/160)+','+Math.floor(z/160);
@@ -123,6 +124,23 @@ export function createPropertyLife({sim,keys,scene,ground,vehicles,dealerFront,m
     old.dispose();scene.add(view.group);active=view;
     return true;
   }
+  // Online: how the home the player stands in is furnished, to send to the friends in it. Nothing for
+  // a home they do not hold, or one still as the open house was staged, which their friends see anyway.
+  function decorToShare() {
+    if(!active?.home || active.garage || !keys.homes.has(active.home.id))return null;
+    const pieces=keys.layout(active.home,active.level);
+    return pieces?packPieces(pieces):null;
+  }
+  // Online: a friend who holds the home this player is visiting says how it is furnished.
+  function showDecor(rows) {
+    if(!active?.home || active.garage || keys.homes.has(active.home.id))return false;
+    const key=JSON.stringify(rows);
+    if(active.guestDecor===key)return false;
+    const pieces=readPieces(rows);
+    if(!pieces || !refit(pieces))return false;
+    active.guestDecor=key;
+    return true;
+  }
   // A piece shown by itself in the home, for the designer. It belongs to whichever floor is built.
   let ghost=null;
   function showPiece(thing,ok,filled) {
@@ -233,7 +251,7 @@ export function createPropertyLife({sim,keys,scene,ground,vehicles,dealerFront,m
     const door=doorFor(source,lastFocus?.fronts||[]);
     if(!enter(door,isDealer?{}:{home:item,garage})){directions(source);notice('Follow the pin to the entrance.');}
   }
-  return {attach,update,interact,visit,exit:finishExit,refit,showPiece,get active(){return active;},get here(){return here;},
+  return {attach,update,interact,visit,exit:finishExit,refit,showPiece,decorToShare,showDecor,get active(){return active;},get here(){return here;},
     get hint(){
       const car=besideDisplay();
       if(car)return car.name+' · '+formatMoney(car.price)+' · E to inspect';

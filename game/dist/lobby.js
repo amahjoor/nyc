@@ -125,7 +125,7 @@ const validPeer = row => Array.isArray(row) && row.length===9 && Number.isSafeIn
   Number.isInteger(row[6]) && MODES[row[6]] && Number.isInteger(row[7]) && COLOURS[row[7]] &&
   Number.isInteger(row[8]) && row[8]>=-1 && row[8]<SIGNALS.length;
 
-export function createLobbyUI({scene,layers,sample,travel,route,showOnMap,announce,getShop,city,sampleMotion,account,offline,onPickup,pickupShirt,onSlice,onJoined}){
+export function createLobbyUI({scene,layers,sample,travel,route,showOnMap,announce,getShop,city,sampleMotion,account,offline,onPickup,pickupShirt,onSlice,onJoined,decor}){
   const el=id=>document.getElementById('lobby-'+id);
   const peers=new Map(),dialog=el('dialog');
   // Players beyond the nearby rows, or in another space: enough to place them on the map.
@@ -152,7 +152,7 @@ export function createLobbyUI({scene,layers,sample,travel,route,showOnMap,announ
     court:(name,sport)=>['basketball','soccer'].includes(sport) ? name+' started pickup '+sport : null,
     sprint:(name,ms)=>Number.isFinite(ms) ? name+' finished the Broadway sprint in '+(ms/1000).toFixed(1)+' s' : null};
   if(city.transport)city.transport.countAboard=craft=>[...motion.values()].filter(state=>state.craft?.length===1 && state.craft[0]===craft).length;
-  let doorSentAt=-Infinity;
+  let doorSentAt=-Infinity, decorSent='';
   let id=0, host=0, seconds=0, serverTimeAt=0, publishedAt=-Infinity;
   let socket=null, joined=false, me='',capacity=0,online=0,lastSent=-Infinity,gate=null,best='',space=null;
   let assignedTint=0, connecting=false, pickup=false, slices=false;
@@ -175,7 +175,7 @@ export function createLobbyUI({scene,layers,sample,travel,route,showOnMap,announ
   }
   function reset(message){
     if(gate!==null)route(null,SPRINT[gate]);
-    serverTimeAt=0;city.disconnect();designs.clear();motion.clear();conditions.clear();elsewhere.clear();host=0;id=0;publishedAt=-Infinity;
+    decorSent='';serverTimeAt=0;city.disconnect();designs.clear();motion.clear();conditions.clear();elsewhere.clear();host=0;id=0;publishedAt=-Infinity;
     kitchenHands.clear();clearPeers();offline();joined=false;pickup=false;slices=false;onPickup?.({court:null});onSlice?.({disconnected:true});socket=null;gate=null;best='';space=null;
     resetSignal();el('status').textContent=message;el('race').textContent=startSprint;controls();
   }
@@ -267,6 +267,9 @@ export function createLobbyUI({scene,layers,sample,travel,route,showOnMap,announ
         city.drivers(m.motion.flatMap(row=>[row[2],row[6]].filter(Boolean)));
       }else if(joined && m.type==='contact' && host===id && m.space===space){
         city.contact(m.event,m.source);
+      }else if(joined && m.type==='decor' && m.space===space && Array.isArray(m.rows)){
+        // The home this player is visiting, as the friend who holds it furnished it.
+        decor?.show(m.rows);
       }else if(joined && m.type==='occupied'){
         city.denyDrive(m.car);
       }else if(joined && m.type==='crafts' && Array.isArray(m.rows)){
@@ -437,6 +440,9 @@ export function createLobbyUI({scene,layers,sample,travel,route,showOnMap,announ
     if(now-lastSent>=TICK_MS && socket.readyState===WebSocket.OPEN && socket.bufferedAmount<8192){
       lastSent=now;
       socket.send(JSON.stringify(['state',local.x,local.y,local.z,local.angle,MODES.indexOf(local.mode),space,assignedTint]));
+      // In a home this player holds: how it is furnished, whenever that changes, for the friends in it.
+      const furnished=decor?.mine() || null,key=furnished?space+JSON.stringify(furnished):'';
+      if(key!==decorSent){decorSent=key;socket.send(JSON.stringify(['decor',furnished]));}
       const state=sampleMotion();
       socket.send(JSON.stringify(['motion',state.pose,state.ride,state.awake,state.heat,state.status||0,state.seat||null,state.craft||null,state.cab||null]));
       if(host===id && now-publishedAt>=SCENE_INTERVAL){

@@ -26,6 +26,8 @@ The server checks the registered business, rebuilds its fixtures and checks the 
 
 **The feed** above the radar says what the other players are doing as it happens: who joined or left, who was wasted or busted, who took which aircraft or boat, who is riding with whom, a court game starting, a sprint finished. On the street map, **NEXT PLAYER** (or `[` and `]`, or a gamepad's shoulder buttons) steps through the players; the pin, its route and the travel button go with the one chosen.
 
+**Homes** are shared with whoever is in them. A friend who walks into a home you hold sees it as you furnished it, and sees you rearrange it. Only the holder can arrange.
+
 **D-Ride** works for every player at once. A booked cab is run by the game of the player who booked it, and a friend can get into it with them.
 
 ## Run a lobby

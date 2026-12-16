@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 
 // The lobby client in a page with a stub document, a scripted socket and a
 // clock the test advances. Returns the pieces a test drives and inspects.
-async function page(t, {joinTicket = async () => ({ url: 'wss://lobby.test/lobby', ticket: 'ticket' }), transport } = {}) {
+async function page(t, {joinTicket = async () => ({ url: 'wss://lobby.test/lobby', ticket: 'ticket' }), transport, decor } = {}) {
   let clock = 1000;
   const elements = new Map(), sockets = [], said = [], pageEvents = new Map(), mapped = [], groups = [];
   const motion = { pose: null, ride: null, awake: true, heat: 0 };
@@ -39,7 +39,7 @@ async function page(t, {joinTicket = async () => ({ url: 'wss://lobby.test/lobby
   const ui = createLobbyUI({ scene: { add(group) { groups.push(group); } }, layers: [], account, city, announce: text => said.push(text), getShop: () => null,
     sample: () => ({ x: 1, y: 0, z: 2, angle: 0, mode: 'walk', space: 'street', visible: true }),
     sampleMotion: () => motion,
-    showOnMap: players => { mapped.length = 0; mapped.push(...players); }, travel() {}, route() {}, offline() {}, onPickup() {}, onSlice() {}, onJoined() {} });
+    decor, showOnMap: players => { mapped.length = 0; mapped.push(...players); }, travel() {}, route() {}, offline() {}, onPickup() {}, onSlice() {}, onJoined() {} });
   const settle = () => new Promise(resolve => setImmediate(resolve));
   return {
     ui, sockets, said, mapped, groups, motion, driven, settle, status: () => elements.get('lobby-status').textContent, show: name => pageEvents.get(name)(),
@@ -252,4 +252,22 @@ test('the feed above the radar says what other players do and lets each line go 
   assert.equal(game.ui.news.length, 5);
   await game.pass(700);
   assert.deepEqual(game.ui.news, []);
+});
+
+test('how a home is furnished is sent when it changes, and a friend\'s home is shown as they sent it', async t => {
+  let mine = null; const shown = [];
+  const game = await page(t, { decor: { mine: () => mine, show: rows => shown.push(rows) } });
+  await game.ui.open(true, true); game.welcome(7); await game.play(300);
+  const sent = () => game.socket.sent.filter(m => m[0] === 'decor').map(m => m[1]);
+  assert.deepEqual(sent(), [], 'nothing to say outside a home of one\'s own');
+  mine = [['loungeSofa', 1, 2, 2.08, .86, .86, 0, 0, -1]]; await game.play(300);
+  assert.deepEqual(sent(), [mine], 'said once, not ten times a second');
+  mine = [['loungeSofa', 3, 2, 2.08, .86, .86, 0, 0, -1]]; await game.play(200);
+  mine = null; await game.play(200);
+  assert.deepEqual(sent().map(rows => rows && rows[0][1]), [1, 3, null]);
+  // Only what is said of the place this player stands in is shown.
+  game.socket.receive({ type: 'decor', space: 'street', rows: [['bedDouble', 0, 1, 1.5, 2, .6, 0, 0, -1]] });
+  game.socket.receive({ type: 'decor', space: 'room/home-1-0', rows: [] });
+  game.socket.receive({ type: 'decor', space: 'street', rows: 'sofa' });
+  assert.deepEqual(shown, [[['bedDouble', 0, 1, 1.5, 2, .6, 0, 0, -1]]]);
 });

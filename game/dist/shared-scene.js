@@ -59,6 +59,11 @@ export const validSeat = s => Array.isArray(s) && s.length===3 && text(s[0],96) 
 const craftName = id => typeof id==='string' && /^[a-z0-9-]{1,32}$/i.test(id);
 export const validCraft = r => Array.isArray(r) && r.length===11 && craftName(r[0]) && finite(r[1]) && finite(r[2],2500) && finite(r[3]) &&
   r.slice(4,7).every(v=>finite(v,100)) && finite(r[7],400) && finite(r[8],100) && (r[9]===0 || r[9]===1) && finite(r[10],1);
+// How a home is furnished, as its owner's game sends it to the friends standing in it: up to 160
+// pieces, each a model, where it stands, its size, quarter turns, height and what it rests on.
+export const validDecor = rows => Array.isArray(rows) && rows.length<=160 && rows.every(r=>Array.isArray(r) && r.length===9 &&
+  typeof r[0]==='string' && /^[\w:.-]{1,64}$/.test(r[0]) && r.slice(1,6).every(v=>finite(v,100)) && [0,1,2,3].includes(r[6]) &&
+  finite(r[7],10) && Number.isInteger(r[8]) && r[8]>=-1 && r[8]<160);
 /** Whoever rides along names the craft alone. */
 export const validAboard = r => Array.isArray(r) && r.length===1 && craftName(r[0]);
 export const packCraft = ride => [ride.home.id,round(ride.x),round(ride.y),round(ride.z),

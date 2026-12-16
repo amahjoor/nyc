@@ -8,7 +8,7 @@ import {pathToFileURL} from 'node:url';
 import {WebSocketServer, WebSocket} from 'ws';
 import {LEGACY_PROTOCOL,PROTOCOL,TICK_MS,RADIUS,MAX_NEARBY,MAX_ROSTER,ROSTER_TICKS,MODES,SIGNALS,SPRINT,SPRINT_REWARD,COLOURS} from '../dist/lobby-protocol.js';
 
-import { SCENE_INTERVAL, SCENE_RADIUS, validCar, validScene, validPane, validSeat, validCraft, validAboard } from '../dist/shared-scene.js';
+import { SCENE_INTERVAL, SCENE_RADIUS, validCar, validScene, validPane, validSeat, validCraft, validAboard, validDecor } from '../dist/shared-scene.js';
 
 const {courts}=JSON.parse(readFileSync(new URL('../dist/courts.json',import.meta.url)));
 
@@ -43,7 +43,7 @@ export function createLobby({limit=512, origins=null, accounts=null, accountOrig
     for(const p of players.values())if(p.account===id)p.ws.close(4401,'Session ended');
   });
   const startedAt=clock();
-  let nextId = 1, best = null, ticks = 0;
+  let nextId = 1, best = null, ticks = 0, decorSerial = 0;
   // Each craft that has left its boarding point: where it is, and who has the controls.
   const crafts = new Map();
   function letGo(p) {
@@ -156,7 +156,7 @@ export function createLobby({limit=512, origins=null, accounts=null, accountOrig
       signal:-1,signalAt:-Infinity,gate:null,alive:true,tokens:BURST,refilled:Date.now(),dropped:0,
       joinedAt:Date.now(),heardAt:Date.now(),seen:false};
     Object.assign(p,{modern:ws.protocol===PROTOCOL,host:0,scene:null,sceneAt:0,profile:null,revision:0,
-      profiles:new Map(),pose:null,ride:null,seat:null,cab:null,craft:null,aboard:null,craftRefused:null,status:0,bumpAt:0,awake:true,heat:0,lastState:0});
+      profiles:new Map(),pose:null,ride:null,seat:null,cab:null,decor:null,decorSeen:0,craft:null,aboard:null,craftRefused:null,status:0,bumpAt:0,awake:true,heat:0,lastState:0});
     if (account) { const saved=accounts.profile(account); p.profile=saved.design; p.revision=saved.revision; }
     players.set(id,p);
     send(ws,{type:'welcome',id,name,capacity:limit,pickup:p.modern,pizzaShift:p.modern?2:0});
@@ -192,6 +192,8 @@ export function createLobby({limit=512, origins=null, accounts=null, accountOrig
           typeof space!=='string' || !/^[a-z0-9:,._/-]{1,80}$/i.test(space)) return ws.close(1008,'Invalid position');
         if(p.space!==space || Math.hypot(p.x-x,p.z-z)>SCENE_RADIUS){
           p.host=0;p.scene=null;p.lastScene=0;p.ride=null;p.seat=null;p.cab=null;
+          // What they said of a home belongs to that home, and what they were shown of one to the last one they stood in.
+          if(p.space!==space){p.decor=null;p.decorSeen=0;}
         }
         const arriving=!p.seen;
         Object.assign(p,{x,y,z,angle,mode,space,tint,seen:true});
@@ -228,6 +230,10 @@ export function createLobby({limit=512, origins=null, accounts=null, accountOrig
         fly(p,ride?null:craft);
         // A cab the player has booked, on its way to them or waiting: theirs to move, though they are not in it.
         p.cab=cab!==null && !ride && validCar(cab) && Math.hypot(cab[2]-p.x,cab[4]-p.z)<=400?cab:null;
+      }else if(p.modern && m[0]==='decor' && m.length===2){
+        // The player is in a home they hold and says how it is furnished, for the friends in it with them.
+        if(m[1]===null)p.decor=null;
+        else if(validDecor(m[1]) && p.space.startsWith('room/home-') && bytes.length<=24000)p.decor={space:p.space,rows:m[1],serial:++decorSerial};
       }else if(p.modern && m[0]==='craft' && m[1]==='home' && m.length===3){
         // A craft goes back to its boarding point for everyone, unless another player has the controls.
         const held=crafts.get(m[2]);
@@ -339,6 +345,11 @@ export function createLobby({limit=512, origins=null, accounts=null, accountOrig
         }
         if(roster){p.ws.send(roster);p.ws.send(fleet);}
         if(told)p.ws.send(told);
+        // A friend's home is shown as they furnished it, once when it changes or this player walks in.
+        const furnished=p.space.startsWith('room/home-') && visible.find(other=>other.decor?.space===p.space);
+        if(furnished && p.decorSeen!==furnished.decor.serial){
+          send(p.ws,{type:'decor',space:p.space,rows:furnished.decor.rows});p.decorSeen=furnished.decor.serial;
+        }
         const host=players.get(p.host);
         if(host?.scene && p!==host && p.space===host.space && p.lastScene!==host.sceneAt){
           send(p.ws,{type:'scene',host:host.id,space:p.space,frame:host.scene});p.lastScene=host.sceneAt;

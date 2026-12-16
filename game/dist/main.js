@@ -1523,6 +1523,7 @@ async function openOnlineLobby(autoJoin = false, signedIn = false) {
     };
     onlineLobby=createLobbyUI({scene,account:getOnlineAccount(),offline:offlineAppearance,layers:[ROOM_LAYER,SUBWAY_LAYER],announce,getShop:()=>bodyShop,
       onSlice:m=>pizzaShift?.receive(m),onJoined:()=>pizzaShift?.connected(),
+      decor:{mine:()=>propertyLife?.decorToShare(),show:rows=>propertyLife?.showDecor(rows)},
       onPickup:message=>pickup?.receive(message),pickupShirt:id=>pickup?.shirtFor(id),city:onlineCity,sampleMotion:()=>({pose:capturePose(playerBody,sim.player),
         ride:sim.player.mode==='drive' && sim.vehicle?packCar(sim.vehicle):bookedCab()?packCar(bookedCab()):null,awake:!paused&&!mapOpen&&!document.hidden,heat:sim.heat,
         // Wasted and busted are named, so friends are told even if they were looking away.

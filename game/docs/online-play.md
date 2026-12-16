@@ -35,10 +35,11 @@ Done, with the commit that did it:
 - [x] Other players are solid, take seats and can be bumped in every game, not only in the one that runs the street (`db718f3d`).
 - [x] Two players in the same shop each see the other inside. Each pays with their own money.
 
+- [x] A friend's home is shown as they furnished it, and changes as they arrange it ([how homes are furnished](home-furnishing.md)).
+
 To do:
 
 - [ ] Hailing a bus stop departure online waits in real time; alone it skips the wait.
-- [ ] Friends who visit a home see it as its owner furnished it (with the home update).
 
 ## What has been checked
 

@@ -52,7 +52,7 @@ A furnished floor is a list of pieces (`home-decor.js`). A piece is a catalogue 
 - [x] Things bought elsewhere go in the home too: keepsakes (mugs, the model taxi, ferry, train and towers, notebooks, pencil tins, postcards, prints), books, records and guitars. They wait in storage with the furniture and are drawn from the shop's own model at its real size. A mug stands, a book lies flat, a print or a record stands on edge. Small things need a table, a shelf or a counter and go where it goes; a framed print, a record and a guitar may also stand on the floor.
 - [ ] Hanging prints on a wall; plants from florists and what housewares and electronics shops sell.
 - [ ] Comfort: the best piece of each kind counts, with milestones and a rested bonus, and no penalties.
-- [ ] Friends who visit see the home as its owner arranged it.
+- [x] Friends who visit see the home as its holder arranged it. Online, the holder's game says how the floor is furnished whenever that changes; the lobby passes it to the players standing in that home, and to anyone who walks in later. A change made in the designer shows for the visitors as it is made. Only the holder can arrange.
 - [ ] Finer turns and free placement; picking a piece by pointing at the room itself.
 
 ## What has been checked
@@ -60,4 +60,5 @@ A furnished floor is a list of pieces (`home-decor.js`). A piece is a catalogue 
 - `tests/home-decor.test.js`: the catalogue against the shipped models; every staged floor of every listed home turned into pieces and back; moving, turning, stacking, storing; the starter kit in one home in seven; the save file; a home changing hands, a lease ending, and a home held from before; a whole session in the designer; buying at a furniture shop; furnishing a floor as staged, with and without the money.
 - In the game, playing alone (2026-12-16), with screenshots: an open house staged as before; the designer on a home held from before, moving and turning the sofa, storing the coffee table with its books and bringing it back; a newly bought flat arriving with a bed, a lamp and two boxes and nowhere to sit; **Furnish as the open house** for $4,150 filling it; and a sofa bought at a furniture shop in SoHo landing in storage.
 - In the game (2026-12-16): a two-floor townhouse arranged on each floor through the G menu; a mug, a book, a model taxi and tower, a framed print, a record and a guitar brought out of storage and seen up close on the coffee table, the media cabinet and the floor.
+- Two browsers signed in to a local copy of the lobby (2026-12-16): one player bought a flat and stood in it; the other toured the same unit and saw the bed, the lamp and the boxes in place of the staging, then all 17 pieces appear when the holder furnished it as the open house.
 - Not checked: the designer with a gamepad or on a phone-sized screen.
