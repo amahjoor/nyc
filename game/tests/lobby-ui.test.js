@@ -40,6 +40,8 @@ test('a nearby player keeps their row through movement, signals and mode changes
   assert.equal(list.children[0],first);
   assert.equal(first.style['--peer'],changed.colour);
   assert.deepEqual(first.children.map(c=>c.textContent),['Prince 6','Follow me','5 m']);
+  roster.update(new Map([[6,{...friend,x:2410}]]),local);
+  assert.equal(first.children[2].textContent,'2.4 km');
   roster.update(others,local);
   assert.equal(list.children.length,1);
   assert.equal(first.children[1].textContent,'');

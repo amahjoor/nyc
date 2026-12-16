@@ -755,11 +755,6 @@ export class GameMap {
       context.beginPath();context.moveTo(x,y-8);context.lineTo(x+7,y);context.lineTo(x,y+8);context.lineTo(x-7,y);context.closePath();
       context.fillStyle='#ffbe60';context.fill();context.strokeStyle='#32261a';context.lineWidth=2;context.stroke();
     }
-    // Phone Maps places its own location marker above its tappable business pins.
-    if (phone) { context.restore();return; }
-    // Civilian traffic stays off the map. Police show once you are wanted, held
-    // to the edge of the minimap the way a radar keeps a chase in view, and a
-    // fight shows only the person you are actually fighting.
     const mark = (x, z, draw, clampToEdge) => {
       const p = mapWorldToScreen({ x, z }, view);
       let px = p.x, py = p.y;
@@ -770,14 +765,25 @@ export class GameMap {
       } else if (px < -12 || py < -12 || px > view.width + 12 || py > view.height + 12) return;
       draw(px, py);
     };
+    // Friends read at a glance: a pale ring around their lobby colour, named on the street map
+    // and held at the rim of the radar when they are further off. A crowded public lobby keeps
+    // its distant players off the radar and names them only when zoomed in.
+    const few=this.onlinePlayers.length<=16;
     for(const peer of this.onlinePlayers)mark(peer.x,peer.z,(x,y)=>{
-      context.fillStyle=peer.colour;context.strokeStyle='#16242a';context.lineWidth=2;
-      context.beginPath();context.arc(x,y,mini?4:5,0,Math.PI*2);context.fill();context.stroke();
-      if(!mini && view.span<1300){
-        context.font='bold 12px sans-serif';context.textAlign='left';context.fillStyle='#fff4de';
-        context.fillText(peer.name,x+8,y+4);
+      context.beginPath();context.arc(x,y,mini?6:8,0,Math.PI*2);
+      context.fillStyle='#fff4de';context.fill();context.strokeStyle='#16242a';context.lineWidth=2;context.stroke();
+      context.beginPath();context.arc(x,y,mini?4:5.5,0,Math.PI*2);context.fillStyle=peer.colour;context.fill();
+      if(!mini && (few || view.span<1300)){
+        context.font='bold 12px sans-serif';context.textAlign='left';context.lineJoin='round';
+        context.strokeStyle='#16242a';context.lineWidth=3;context.strokeText(peer.name,x+12,y+4);
+        context.fillStyle='#fff4de';context.fillText(peer.name,x+12,y+4);
       }
-    },false);
+    },mini && few);
+    // Phone Maps places its own location marker above its tappable business pins.
+    if (phone) { context.restore();return; }
+    // Civilian traffic stays off the map. Police show once you are wanted, held
+    // to the edge of the minimap the way a radar keeps a chase in view, and a
+    // fight shows only the person you are actually fighting.
     if ((this.sim?.heat || 0) > 0) {
       const police = this.sim.police, searching = police?.state === 'search', beat = Math.sin((this.sim.elapsed || 0) * 6) > 0;
       // Metres to pixels, and which way a heading points on the screen.

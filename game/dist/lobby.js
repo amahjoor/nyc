@@ -8,7 +8,7 @@ import { SCENE_INTERVAL } from './shared-scene.js';
 import { buildCar, createCarMaterial, wheelGeometry, WHEEL } from './vehicle-model.js';
 import { bikeGeometry } from './bikes.js';
 import { createSkateboard } from './skateboard.js';
-import { PROTOCOL, TICK_MS, MAX_NEARBY, COLOURS, MODES, SIGNALS, RENDEZVOUS, SPRINT, SPRINT_REWARD } from './lobby-protocol.js';
+import { PROTOCOL, TICK_MS, MAX_NEARBY, MAX_ROSTER, COLOURS, MODES, SIGNALS, RENDEZVOUS, SPRINT, SPRINT_REWARD } from './lobby-protocol.js';
 
 const vehicleTemplates = new Map();
 function model(mode, colour) {
@@ -53,7 +53,7 @@ function createPeer(row,scene,layers,getShop){
   group.name='Online player '+id;group.add(figure,tag);
   group.traverse(object=>layers.forEach(layer=>object.layers.enable(layer)));
   group.position.set(x,y,z);figure.rotation.y=angle;scene.add(group);
-  const colour='#'+COLOURS[tint].toString(16).padStart(6,'0');
+  const colour=hex(tint);
   return {group,figure,tag,colour,character:remoteCharacter(group,layers,getShop),mode,tint,name,x,y,z,angle,signal:-1,moving:false};
 }
 function removePeer(peer){
@@ -74,6 +74,10 @@ function removePeer(peer){
   });
   for(const item of disposable)item.dispose();
 }
+const hex = tint => '#'+COLOURS[tint].toString(16).padStart(6,'0');
+const validPlace = row => Array.isArray(row) && row.length===5 && Number.isSafeInteger(row[0]) &&
+  typeof row[1]==='string' && row[1].length<=32 && Number.isFinite(row[2]) && Number.isFinite(row[3]) &&
+  Number.isInteger(row[4]) && row[4]>=0 && row[4]<COLOURS.length;
 const validPeer = row => Array.isArray(row) && row.length===9 && Number.isSafeInteger(row[0]) &&
   typeof row[1]==='string' && row[1].length<=32 && row.slice(2,6).every(Number.isFinite) &&
   Number.isInteger(row[6]) && MODES[row[6]] && Number.isInteger(row[7]) && COLOURS[row[7]] &&
@@ -82,6 +86,9 @@ const validPeer = row => Array.isArray(row) && row.length===9 && Number.isSafeIn
 export function createLobbyUI({scene,layers,sample,travel,route,showOnMap,announce,getShop,city,sampleMotion,account,offline,onPickup,pickupShirt,onSlice,onJoined}){
   const el=id=>document.getElementById('lobby-'+id);
   const peers=new Map(),dialog=el('dialog');
+  // Players beyond the nearby rows, or in another space: enough to place them on the map.
+  const elsewhere=new Map();
+  const everyone=()=>new Map([...[...elsewhere].filter(([key])=>!peers.has(key)),...peers]);
   inviteFriends(dialog,el('copy'),el('link'));
   const startSprint=el('race').textContent;
   const roster=lobbyRoster(el('near'),el('count'));
@@ -114,7 +121,7 @@ export function createLobbyUI({scene,layers,sample,travel,route,showOnMap,announ
   }
   function reset(message){
     if(gate!==null)route(null,SPRINT[gate]);
-    serverTimeAt=0;city.disconnect();designs.clear();motion.clear();host=0;id=0;publishedAt=-Infinity;
+    serverTimeAt=0;city.disconnect();designs.clear();motion.clear();elsewhere.clear();host=0;id=0;publishedAt=-Infinity;
     kitchenHands.clear();clearPeers();offline();joined=false;pickup=false;slices=false;onPickup?.({court:null});onSlice?.({disconnected:true});socket=null;gate=null;best='';space=null;
     resetSignal();el('status').textContent=message;el('race').textContent=startSprint;controls();
   }
@@ -192,6 +199,10 @@ export function createLobbyUI({scene,layers,sample,travel,route,showOnMap,announ
       }else if(joined && m.type==='scene' && m.space===space && m.host!==id){
         if(host!==m.host){city.release();host=m.host;}
         city.receive(m.frame);
+      }else if(joined && m.type==='roster' && Array.isArray(m.players)){
+        elsewhere.clear();
+        for(const row of m.players.slice(0,MAX_ROSTER))if(validPlace(row) && row[0]!==id)
+          elsewhere.set(row[0],{name:row[1],x:row[2],z:row[3],signal:-1,colour:hex(row[4])});
       }else if(joined && m.type==='snapshot' && Array.isArray(m.near)){
         online=m.online;best=m.best?.ms?m.best.name+' · '+(m.best.ms/1000).toFixed(1)+' s':'';
         const active=new Set();
@@ -213,10 +224,10 @@ export function createLobbyUI({scene,layers,sample,travel,route,showOnMap,announ
         for(const key of designs.keys())if(!active.has(key))designs.delete(key);
         walkers.length=0;
         for(const p of peers.values())if(p.mode===0 || p.mode>=4)walkers.push(p);
-        showOnMap([...peers.values()].map(p=>({name:p.name,x:p.x,z:p.z,colour:p.colour})));
+        showOnMap([...everyone().values()].map(p=>({name:p.name,x:p.x,z:p.z,colour:p.colour})));
         const summary=online+' / '+capacity+' online · '+me+(best?' · Best sprint '+best:'');
         if(el('status').textContent!==summary){el('status').textContent=summary;controls();}
-        if(dialog.open)roster.update(peers,sample());
+        if(dialog.open)roster.update(everyone(),sample());
       }else if(joined && m.type==='race'){
         const previous=SPRINT[gate];
         gate=Number.isInteger(m.gate) && SPRINT[m.gate]?m.gate:null;
@@ -303,7 +314,7 @@ export function createLobbyUI({scene,layers,sample,travel,route,showOnMap,announ
     }
     socket.send(JSON.stringify(['contact',host,event]));
   },async open(autoJoin = false,signedIn = false) {
-    if(joined)roster.update(peers,sample());
+    if(joined)roster.update(everyone(),sample());
     dialog.showModal();
     el(joined?'meet':'join').focus();
     if (autoJoin) {

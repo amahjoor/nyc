@@ -507,3 +507,33 @@ test('citywide place search frames and highlights every match and lets nearby ma
   assert.equal(byId('game-map-search-results').children.length, 0);
   assert.equal(map.pin.name, 'Coffee · Store 1');
 });
+
+test('online friends are named on the street map and the phone, and held at the rim of the radar', t => {
+  const {map,byId}=fixture(t);
+  const near={name:'Canal 3',x:40,z:30,colour:'#4aa59b'},far={name:'Prince 6',x:5200,z:-2400,colour:'#e68a53'};
+  map.setOnlinePlayers([near,far]);
+  map.update({player:{x:0,z:0,angle:0}});
+  const dots=canvas=>canvas.calls.filter(call=>call.key==='fill' && [near.colour,far.colour].includes(call.fillStyle)).map(call=>call.fillStyle);
+  const names=canvas=>canvas.calls.filter(call=>call.key==='fillText' && /Canal|Prince/.test(call.args[0])).map(call=>call.args[0]);
+  const mini=byId('minimap');
+  assert.deepEqual(dots(mini),[near.colour,far.colour]);
+  assert.deepEqual(names(mini),[]);
+  // The friend five kilometres away sits on the radar's rim, in their direction.
+  const arcs=mini.calls.filter(call=>call.key==='arc' && call.args[2]===4),centre=mini.width/2;
+  assert.equal(arcs.length,2);
+  const [x,y]=arcs[1].args;
+  assert.ok(Math.abs(Math.hypot(x-centre,y-centre)-(centre-12))<1e-6);
+  assert.ok(x>centre);
+  const phone=byId('phone-map-preview'),pause=byId('pause-map-canvas');
+  map.drawPreview(phone,520,{x:0,z:0},{phone:true});
+  map.drawPreview(pause,12000);
+  assert.deepEqual(names(phone),['Canal 3']);
+  assert.deepEqual(names(pause),['Canal 3','Prince 6']);
+  // A crowded public lobby names players only on a close view and leaves distant ones off the radar.
+  mini.calls.length=pause.calls.length=0;
+  map.setOnlinePlayers([near,far,...Array.from({length:15},(_,i)=>({name:'Bowery '+i,x:9000+i,z:9000,colour:'#7599c2'}))]);
+  map.update({player:{x:0,z:0,angle:0}});
+  map.drawPreview(pause,12000);
+  assert.deepEqual(dots(mini),[near.colour]);
+  assert.deepEqual(names(pause),[]);
+});

@@ -7,7 +7,7 @@ export function lobbyRoster(list,count){
   const rows=new Map();
   const empty=document.createElement('li');
   empty.className='lobby-empty';
-  empty.textContent='Nobody nearby. Meet at '+RENDEZVOUS.name+' to regroup.';
+  empty.textContent='Nobody else is online. Meet at '+RENDEZVOUS.name+' to regroup.';
   function clear(){
     rows.clear();
     count.textContent='0';
@@ -45,7 +45,8 @@ export function lobbyRoster(list,count){
       }
       const cue=SIGNALS[peer.signal]||'';
       if(row.signal.textContent!==cue)row.signal.textContent=cue;
-      const distance=local?Math.round(Math.hypot(peer.x-local.x,peer.z-local.z))+' m':'';
+      const metres=local?Math.round(Math.hypot(peer.x-local.x,peer.z-local.z)):NaN;
+      const distance=!local?'':metres<1000?metres+' m':(metres/1000).toFixed(1)+' km';
       if(row.range.textContent!==distance)row.range.textContent=distance;
     }
   }};

@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 // clock the test advances. Returns the pieces a test drives and inspects.
 async function page(t, {joinTicket = async () => ({ url: 'wss://lobby.test/lobby', ticket: 'ticket' }) } = {}) {
   let clock = 1000;
-  const elements = new Map(), sockets = [], said = [], pageEvents = new Map();
+  const elements = new Map(), sockets = [], said = [], pageEvents = new Map(), mapped = [];
   const element = () => ({
     textContent: '', hidden: false, disabled: false, dataset: {}, value: '0', open: false, children: [], style: { setProperty() {} },
     add() {}, focus() {}, append() {}, remove() {}, replaceChildren() {}, addEventListener() {}, querySelectorAll: () => [],
@@ -21,7 +21,9 @@ async function page(t, {joinTicket = async () => ({ url: 'wss://lobby.test/lobby
   }
   const globals = {
     document: { hidden: false, getElementById(id) { if (!elements.has(id)) elements.set(id, element()); return elements.get(id); },
-      addEventListener(name, run) { pageEvents.set(name, run); } },
+      addEventListener(name, run) { pageEvents.set(name, run); },
+      // A name tag is drawn on a canvas before it becomes a texture.
+      createElement: () => ({ width: 0, height: 0, getContext: () => new Proxy({}, { get: () => () => {}, set: () => true }) }) },
     window: { addEventListener() {} }, location: { href: 'http://localhost:5173/' },
     Option: class {}, WebSocket: Socket, performance: { now: () => clock },
   };
@@ -35,10 +37,10 @@ async function page(t, {joinTicket = async () => ({ url: 'wss://lobby.test/lobby
   const ui = createLobbyUI({ scene: { add() {} }, layers: [], account, city, announce: text => said.push(text), getShop: () => null,
     sample: () => ({ x: 1, y: 0, z: 2, angle: 0, mode: 'walk', space: 'street', visible: true }),
     sampleMotion: () => ({ pose: null, ride: null, awake: true, heat: 0 }),
-    showOnMap() {}, travel() {}, route() {}, offline() {}, onPickup() {}, onSlice() {}, onJoined() {} });
+    showOnMap: players => { mapped.length = 0; mapped.push(...players); }, travel() {}, route() {}, offline() {}, onPickup() {}, onSlice() {}, onJoined() {} });
   const settle = () => new Promise(resolve => setImmediate(resolve));
   return {
-    ui, sockets, said, settle, status: () => elements.get('lobby-status').textContent, show: name => pageEvents.get(name)(),
+    ui, sockets, said, mapped, settle, status: () => elements.get('lobby-status').textContent, show: name => pageEvents.get(name)(),
     get socket() { return sockets.at(-1); },
     async pass(ms) { clock += ms; t.mock.timers.tick(ms); await settle(); },
     welcome(id = 7) { sockets.at(-1).receive({ type: 'welcome', id, name: 'Canal ' + id, capacity: 16, pickup: true, pizzaShift: 2 }); },
@@ -145,4 +147,17 @@ test('a connection that goes silent is replaced without waiting for the browser 
   await game.play(16000);
   await game.pass(30000); game.show('visibilitychange'); game.frame();
   assert.equal(game.ui.joined, true);
+});
+
+test('the map places friends across the city and prefers the live row of one who is nearby', async t => {
+  const game = await page(t);
+  await game.ui.open(true, true); game.welcome(7); await game.play(200);
+  assert.deepEqual(game.mapped, []);
+  game.socket.receive({ type: 'roster', players: [[7, 'Canal 7', 1, 2, 6], [3, 'Vestry 3', 5200, -2400, 2], [4, 'Bleecker 4', 9, 9, 3],
+    [5, 'Unlisted', 0, 0, 99], 'noise'] });
+  // The server omits no one from the roster, including this player, and a nearby player has a fresher row.
+  game.socket.receive({ type: 'snapshot', online: 3, best: null, space: 'street', near: [[4, 'Bleecker 4', 11.5, 0, 9.5, 0, 0, 3, -1]] });
+  assert.deepEqual(game.mapped, [{ name: 'Vestry 3', x: 5200, z: -2400, colour: '#edc45f' }, { name: 'Bleecker 4', x: 11.5, z: 9.5, colour: '#7599c2' }]);
+  game.socket.drop(1006);
+  assert.deepEqual(game.mapped, []);
 });

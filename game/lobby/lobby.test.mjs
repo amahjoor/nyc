@@ -40,6 +40,9 @@ test('two clients meet, move, signal, change interiors, race and disconnect',asy
   b.send('["signal",0]');await wait(a,m=>m.near?.[0]?.[8]===0);
   state(b,12,20,0,'room/o1');await wait(a,m=>m.near?.length===0);
   state(b,10000,20000);await wait(a,m=>m.near?.length===0);
+  // Too far for a nearby row. The map still learns where everyone is.
+  const everyone=await wait(a,m=>m.type==='roster' && m.players.some(row=>row[2]===10000));
+  assert.deepEqual(everyone.players,[[1,'Canal 1',10,20,2],[2,'Mulberry 2',10000,20000,2]]);
   b.send('["sprint"]');await wait(b,m=>m.type==='race' && m.gate===0);
   state(b,SPRINT[0].x,SPRINT[0].z);await wait(b,m=>m.type==='race' && m.gate===1);
   state(b,SPRINT[1].x,SPRINT[1].z);await wait(b,m=>m.type==='race' && m.interrupted);

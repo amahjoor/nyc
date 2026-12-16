@@ -8,7 +8,7 @@ Select **Play Online** to sign in with your email or username and password, then
 
 ## Playing together
 
-The lobby starts at Broadway & Broome. Your email and username are private. Other players see a stable street nickname and your fitted avatar. Select **Pause → Map → Online lobby** for the player list, signals and three-checkpoint Broadway sprint.
+The lobby starts at Broadway & Broome. Your email and username are private. Other players see a stable street nickname and your fitted avatar. Select **Pause → Map → Online lobby** for the player list, signals and three-checkpoint Broadway sprint. Every player in the lobby is marked in their color on the street map, the phone map and the radar, with their street nickname. A friend beyond the radar's range is held at its rim in their direction.
 
 **Pause → Player** opens your online outfit and appearance options. Wardrobe edits are free. Changing body, face or styling costs $100,000 in online cash when confirmed. Finishing the Broadway sprint earns $5,000 online. Online cash and appearance follow the account across devices. Street jobs, shopping cash and bank balances still use the local game save.
 

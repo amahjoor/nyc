@@ -5,6 +5,9 @@ export const PROTOCOL = 'concrete-jungle.v2';
 export const TICK_MS = 100;
 export const RADIUS = 650;
 export const MAX_NEARBY = 32;
+// Everyone's whereabouts for the map, once a second.
+export const MAX_ROSTER = 64;
+export const ROSTER_TICKS = 10;
 export const MODES = ['walk','sedan','taxi','police','bike','skate'];
 export const SIGNALS = ['Waving hello', 'Follow me', 'Nice ride', 'Ready to race'];
 export const COLOURS = [0xe68a53,0x4aa59b,0xedc45f,0x7599c2,0xba809c,0x91aa67,0xcc6761,0xa69ac9];

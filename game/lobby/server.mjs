@@ -6,7 +6,7 @@ import {createPickupSessions} from './pickup-sessions.mjs';
 import {createSliceSessions} from './slice-sessions.mjs';
 import {pathToFileURL} from 'node:url';
 import {WebSocketServer, WebSocket} from 'ws';
-import {LEGACY_PROTOCOL,PROTOCOL,TICK_MS,RADIUS,MAX_NEARBY,MODES,SIGNALS,SPRINT,SPRINT_REWARD,COLOURS} from '../dist/lobby-protocol.js';
+import {LEGACY_PROTOCOL,PROTOCOL,TICK_MS,RADIUS,MAX_NEARBY,MAX_ROSTER,ROSTER_TICKS,MODES,SIGNALS,SPRINT,SPRINT_REWARD,COLOURS} from '../dist/lobby-protocol.js';
 
 import { SCENE_INTERVAL, SCENE_RADIUS, validCar, validScene, validPane } from '../dist/shared-scene.js';
 
@@ -37,7 +37,7 @@ export function createLobby({limit=512, origins=null, accounts=null, accountOrig
     for(const p of players.values())if(p.account===id)p.ws.close(4401,'Session ended');
   });
   const startedAt=clock();
-  let nextId = 1, best = null;
+  let nextId = 1, best = null, ticks = 0;
   const accountAPI = accounts && accountRoutes(accounts,accountOrigins,(id,profile)=>{
     for (const p of players.values()) if (p.account===id) {
       p.profile=profile.design; p.revision=profile.revision;
@@ -190,6 +190,9 @@ export function createLobby({limit=512, origins=null, accounts=null, accountOrig
     const stamp=clock();slices.advance(Math.max(0,stamp-sliceClock)/1000,Date.now());sliceClock=stamp;
     pickup.broadcast();
     const grid=new Map(), localLists=new Map(), now=Date.now();
+    // Nearby rows carry the detail. The map also places friends who are across the city or indoors.
+    const roster=++ticks%ROSTER_TICKS ? null : JSON.stringify({type:'roster',players:[...players.values()]
+      .filter(p=>p.seen).slice(0,MAX_ROSTER).map(p=>[p.id,p.name,Math.round(p.x),Math.round(p.z),p.tint])});
     const heading='{"type":"snapshot","online":'+players.size+',"best":'+JSON.stringify(best)+',"near":[';
     for(const p of players.values()) {
       if(!p.seen) continue;
@@ -243,6 +246,7 @@ export function createLobby({limit=512, origins=null, accounts=null, accountOrig
           send(p.ws,{type:'appearance',id:other.id,design:other.profile});
           p.profiles.set(other.id,other.revision);
         }
+        if(roster)p.ws.send(roster);
         const host=players.get(p.host);
         if(host?.scene && p!==host && p.space===host.space && p.lastScene!==host.sceneAt){
           send(p.ws,{type:'scene',host:host.id,space:p.space,frame:host.scene});p.lastScene=host.sceneAt;
