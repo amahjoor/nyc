@@ -128,5 +128,5 @@ export function seatedCheck(actor,look,time){
   const rose=key%7<3;
   const thread=(rose?2:0)+chat(hash);
   const greeted=actor.patioStop ? !!actor.patioStop.answered : mark?.answered===cycle;
-  return {seated:true,atTable:!!mark || !!actor.patioStop,greeted,seed,time:age,lift,typing,pocket,mode,rose,thread,reread,rhythm:hash/4294967296,left};
+  return {seated:true,atTable:!!mark || !!actor.patioStop || !!visit?.pastry,greeted,seed,time:age,lift,typing,pocket,mode,rose,thread,reread,rhythm:hash/4294967296,left};
 }

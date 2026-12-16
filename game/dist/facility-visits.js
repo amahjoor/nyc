@@ -1,4 +1,4 @@
-import {eatCourse,positionUtensil} from './diner-course.js';
+import {eatCourse,pastryCourse,positionUtensil} from './diner-course.js';
 import {frozenGrip} from './frozen-servings.js';
 import {coffeePickup,conePickup,holdPickup} from './bakery-service.js';
 import {phoneBreak,pocketPhone} from './seated-phone.js';
@@ -348,14 +348,17 @@ function* bakery(v){
   const contact=glassTarget(view,v.pickupSpot);
   yield {...walking(v.person,customer,'waiting at pickup'),contact};
   yield* workSteps(v,clerk,item,{label:drink?'Barista':room.finish.ice?'Scoop shop':'Baker'});
-  const dineIn=drink && v.number%6!==4 && freeSeat(v);
+  const pastry=!drink && isPastry(servingFor(item)?.slice(6));
+  const dineIn=(drink?v.number%6!==4:pastry && v.number%6!==5) && freeSeat(v);
   const kind=dineIn?servingFor(item,true):takeawayServing(item);
   // Pick up with the hand that will set the cup on the table.
-  const glass=dineIn && cupSpot(v);
+  const glass=dineIn && drink && cupSpot(v);
+  if(dineIn && pastry)v.pastry=kind;
   yield* counterHandoff(v,clerk,kind,worker,drink);
   clearPortion(v);
   done(v);leaveQueue(v);
-  if(dineIn)yield* cafeSeat(v,kind,glass);
+  if(v.pastry)yield* pastrySeat(v,kind);
+  else if(dineIn)yield* cafeSeat(v,kind,glass);
   else v.purchaseCarry=kind;
 }
 
@@ -391,6 +394,24 @@ function cupSpot(v){
   const seat=v.seat;
   v.cupRight=(x-seat.x)*Math.cos(seat.heading)-(z-seat.z)*Math.sin(seat.heading)<0;
   return glass;
+}
+
+function* pastrySeat(v,kind){
+  const {person,view,table,spot}=v;
+  yield* sit(v);
+  if(v.giveUp){v.purchaseCarry=takeawayServing(v.item);return;}
+  const {a,b}=glassPlace(view,table,spot,{reservePlate:false});
+  // Face the cut side toward the guest. This also sets the plate
+  // orientation in the room while the guest is checking a phone.
+  const setting={a,b,surface:table.h+.001,face:[spot.db,-spot.da]};
+  const target=tableTarget(view,table,setting);
+  const duration=1.85;
+  yield {...pause(person,'setting down pastry',duration,null,'idle'),
+    delivery:{...target,duration,seated:true}};
+  yield* pastryCourse(v,setting,target,kind);
+  yield* stand(v);
+  view.cleanups.push({table,seat:spot,setting,server:null,left:1.4,emptyCarry:portionKey(kind,0)});
+  v.table=null;
 }
 
 function* cafeSeat(v,kind,glass){
@@ -1370,7 +1391,8 @@ export function startFacilityVisit(view,person,start,sale,playerSeat,interrupt,v
     v.haircut=null;
     v.utensil?.hold(false);v.utensil=null;
     v.recess=v.phoneBreak=null;
-    if(person.carry==='fork'||person.carry==='cash'||v.task?.demo||person.tableGlass||v.pickupSpot)person.carry=null;
+    if(person.carry==='fork'||person.carry==='cash'||v.task?.demo||person.tableGlass||v.pickupSpot ||
+        v.pastry && !v.purchaseCarry)person.carry=null;
     person.tableGlass=null;
     if(v.slot){view.shopping?.shopperStock(v,false);view.claims.delete(v.slot);v.slot=null;}
     v.pickupSpot=null;

@@ -196,3 +196,96 @@ test('coffee windows keep a clear pickup, including a stool beside a skew rear w
     assert.equal(view.queue.length+view.claims.size+view.visitors.size+view.cleanups.length,0,label);
   }
 });
+
+test('a bakery guest returns the bitten pastry to the same plate before checking a phone',()=>{
+  for(const [number,member,style,phone] of [[1,23,'butter-roll',true],[3,24,'bw-cookie',false],[7,25,'croissant',true]]){
+    const view=shop('bakery','Maison Pâtisserie',7.5,10,-.42);
+    view.visitNumber=number;
+    const {guests:[p],tick,sales,step,regulars,admitted}=customers(view,1,.05,()=>({member,height:1.74,pace:1.5}));
+    const events=[],bites=new Set();
+    let spot,plate,checked=false,cleared=false;
+    view.group.userData.mealAt=(table,show,item,level,setting)=>{
+      assert.equal(table,spot);
+      if(!show){events.push('clear');return;}
+      assert.equal(item,p.visit.item);
+      assert.equal(setting.surface,table.h+.001);
+      assert.deepEqual(roomPoint(view.plan,setting.a,setting.b),[plate.x,plate.z]);
+      events.push(level);
+    };
+    for(let i=0;i<110/step;i++){
+      const now=20+i*step;
+      tick(now);
+      if(view.cleanups.length){
+        assert.equal(view.cleanups[0].emptyCarry,'plate-'+style+'@0');
+        cleared=true;
+      }
+      const v=p.visit;
+      if(!v){
+        if(admitted.size && !view.cleanups.length)break;
+        continue;
+      }
+      assert.ok(!v.bailed);
+      if(v.task?.delivery?.seated){
+        assert.ok(p.sitting && !v.employee && v.seat.weight===1);
+        assert.equal(p.carry,'plate-'+style);
+        spot=v.table;
+        plate=v.task.delivery;
+      }
+      const check=seatedCheck(p,p.look,now);
+      if(check){
+        assert.equal(v.phase,'between bites');
+        assert.ok(check.atTable && !p.carry);
+        checked=true;
+      }
+      if(v.phase==='between bites'){
+        assert.ok(!p.carry && !v.task?.meal);
+        assert.equal(view.claims.get(spot),v);
+        assert.deepEqual(events,[0,1]);
+      }
+      if(v.task?.meal){
+        const m=v.task.meal;
+        assert.equal(m.pastry,'plate-hand-'+style);
+        assert.equal(p.carry,m.pastry+(m.level===1?'@1':''));
+        assert.ok(!check && !v.phoneBreak && p.sitting);
+        assert.equal(m.x,plate.x);
+        assert.equal(m.z,plate.z);
+        assert.ok(Math.abs(Math.sin(m.heading-p.heading)-1)<1e-5);
+        bites.add(m.level);
+      }
+    }
+    assert.deepEqual([...bites],[2,1]);
+    assert.equal(checked,phone);
+    assert.deepEqual(events,[0,1,0,'clear']);
+    assert.ok(cleared && !p.carry && !p.sitting && !p.visit);
+    assert.equal(sales.length,1);
+    assert.equal(view.occupied.size,regulars);
+    assert.equal(view.claims.size+view.cleanups.length+view.visitors.size,0);
+  }
+});
+
+test('an interrupted snack releases the table, the food in hand and any phone break',()=>{
+  for(const phase of ['walking to seat','setting down pastry','eating pastry','between bites']){
+    const view=shop('bakery','Maison Pâtisserie',7.5,10,-.42);
+    view.visitNumber=1;
+    const {guests:[p],tick,sales,step,regulars}=customers(view,1);
+    let interrupted=false,shown=false;
+    view.group.userData.mealAt=(_,show)=>{shown=show;};
+    for(let i=0;i<100/step;i++){
+      tick(20+i*step);
+      const v=p.visit;
+      if(!v && interrupted)break;
+      if(!interrupted && v?.phase===phase){
+        assert.ok(v.table && v.pastry && (p.carry || v.phoneBreak));
+        view.closed=true;
+        interrupted=true;
+      }else if(interrupted){
+        assert.ok(!v.phoneBreak && !p.carry && !shown);
+      }
+    }
+    assert.ok(interrupted && !p.carry && !p.visit && !shown,phase);
+    assert.equal(sales.length,1);
+    assert.equal(view.occupied.size,regulars);
+    assert.ok(passOf(view).slots.every(Number.isInteger));
+    assert.equal(view.claims.size+view.visitors.size+view.queue.length,0);
+  }
+});

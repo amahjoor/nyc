@@ -57,3 +57,29 @@ export function* eatCourse(v,setting,handheld){
   person.carry=null;
   v.utensil=null;
 }
+
+// Handheld food and the crockery have separate meshes. At rest the
+// room owns both. While the hand moves, only the plate stays there.
+export function* pastryCourse(v,setting,target,serving){
+  const {view,person,table,item}=v;
+  const base='plate-hand-'+serving.slice(6);
+  const mark=level=>view.group?.userData.mealAt?.(table,true,item,level,setting);
+  const seed=((Math.imul(Math.round((person.look?.height||1.7)*10000)+v.number,0x45d9f3b)>>>0)%997)/997;
+  for(const level of [2,1]){
+    mark(0);
+    person.carry=portionKey(base,level);
+    const duration=(level===2?4.52:4.03)+seed*.97;
+    yield {actor:person,phase:'eating pastry',time:duration,clip:'idle',
+      meal:{...target,level,duration,pastry:base,seed}};
+    person.carry=null;
+    if(level===2){
+      mark(1);
+      const start=view.lastServiceTime;
+      v.phoneBreak=phoneBreak(v);
+      const time=v.phoneBreak?.duration??(2.17+seed*3.21);
+      v.recess={start,end:start+time};
+      yield {actor:person,phase:'between bites',time,clip:'idle'};
+      v.recess=v.phoneBreak=null;
+    }
+  }
+}
