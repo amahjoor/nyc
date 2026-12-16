@@ -34,7 +34,7 @@ import { checkoutAxes, drawCheckout } from './checkout-model.js';
 // drop what does not fit, as they do their boxes.
 import * as THREE from './vendor/three.module.min.js';
 import { servingGeometry } from './serving-models.js';
-import { servingFor,portionKey } from './food-catalog.js';
+import { servingFor,portionKey,takeawayServing } from './food-catalog.js';
 import { roomPoint } from './room.js';
 import { menuFor } from './menu.js';
 import { fittingStock } from './shop-stock.js';
@@ -430,6 +430,7 @@ const PROPS = {
   cup(t) { t.model('saucer',0,0,0,WHITE); chinaCup(t,0,0,.009,true); },
   phone(t,w,d,h,hex) { displayPhone(t,hex); },
   drinkMug(t,w,d,h,hex,{dish,level=2}){t.serving(portionKey(servingFor(dish,true)||'mug',level));},
+  takeawayCup(t,w,d,h,hex,{dish,level=2}){t.serving(portionKey(takeawayServing(dish),level));},
   paperCup(t,w,d,h,hex,{dish,level=2}){t.serving(portionKey(servingFor(dish)||'cup',level));},
   mealPlate(t,w,d,h,hex,{dish,style,level=2}){
     t.serving(portionKey(style?'plate-'+style:servingFor(dish)||'plate-lunch-special',level));

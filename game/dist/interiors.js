@@ -16,6 +16,7 @@ import { buildMenu } from './menu-board.js';
 import {checkoutScreens,checkoutDrawer} from './checkout-display.js';
 import {checkoutAxes} from './checkout-model.js';
 import { viewHand } from './view-hand.js';
+import {cupLabels} from './cup-art.js';
 import { ingredientMap } from './food-surface.js';
 import { buildGroceryDisplays } from './grocery-models.js';
 import { buildPharmacyPrint } from './pharmacy-display.js';
@@ -418,7 +419,19 @@ export function buildRoom(room, y = 0, { streetView = false, furnishings = null 
   // Merchandise used during service has its own visibility. Bake it in the
   // same coordinates as the permanent fixtures so the street-window mask applies.
   const serviceMeshes=new Map();
-  let foodMaterial=null,windowMask=null;
+  const foodMaterials=new Map();
+  let windowMask=null;
+  function roomServing(printedCup){
+    if(!foodMaterials.has(printedCup)){
+      const map=printedCup?cupLabels():ingredientMap();
+      const m=new THREE.MeshBasicMaterial({map,vertexColors:true,transparent:true,fog:false,side:THREE.DoubleSide,forceSinglePass:true});
+      m.defines={...m.defines,PLATED_MEAL:1};
+      if(windowMask)m.onBeforeCompile=windowMask;
+      lightRoomSurface(m,room,y,true);
+      foodMaterials.set(printedCup,m);
+    }
+    return foodMaterials.get(printedCup);
+  }
   function showProduct(fixture,shape,visible,item,level=2,setting) {
     let product=serviceMeshes.get(fixture);
     if(product && (product.userData.shape!==shape || fixture.temporary && !visible || shape==='mealPlate' &&
@@ -449,18 +462,12 @@ export function buildRoom(room, y = 0, { streetView = false, furnishings = null 
       g.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));g.setAttribute('color',new THREE.Float32BufferAttribute(colors,uv?4:3));
       if(uv){
         g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
-        if(!foodMaterial){
-          foodMaterial=new THREE.MeshBasicMaterial({map:ingredientMap(),vertexColors:true,transparent:true,fog:false,side:THREE.DoubleSide,forceSinglePass:true});
-          foodMaterial.defines={...foodMaterial.defines,PLATED_MEAL:1};
-          if(windowMask)foodMaterial.onBeforeCompile=windowMask;
-          lightRoomSurface(foodMaterial,room,y,true);
-        }
       }
       g.setAttribute('surfaceTile',new THREE.BufferAttribute(service.tiles||new Uint8Array(positions.length/3).fill(isRing?5:6),1));
       if(product){
         product.geometry.dispose();product.geometry=g;
       }else{
-        product=new THREE.Mesh(g,isRing?material:foodMaterial);product.name=isMeal?'Served plate':isRing?'Solitaire on display':'Drink at pickup';
+        product=new THREE.Mesh(g,isRing?material:roomServing(shape==='takeawayCup'));product.name=isMeal?'Served plate':isRing?'Solitaire on display':'Drink at pickup';
         serviceMeshes.set(fixture,product);group.add(product);
       }
       product.userData.shape=shape;product.userData.level=level;
@@ -506,7 +513,8 @@ export function buildRoom(room, y = 0, { streetView = false, furnishings = null 
       }
       cup.geometry.setDrawRange(0,Infinity);
     }
-    showProduct(pickup,kind==='mug'?'drinkMug':'paperCup',visible,item,level);
+    const shape=kind==='mug'?'drinkMug':kind==='packed'?'takeawayCup':'paperCup';
+    showProduct(pickup,shape,visible,item,level);
     steamAt(pickup,visible);
   };
   group.userData.mealAt=(table,visible,item,level=2,setting)=>showProduct(table,'mealPlate',visible,item,level,setting);
@@ -789,7 +797,7 @@ export function buildRoom(room, y = 0, { streetView = false, furnishings = null 
     if(artwork){artwork.geometry.dispose();for(const m of artwork.material)m.dispose();}
     for(const product of serviceMeshes.values())product.geometry.dispose();
     steam?.dispose();hotCups.clear();
-    foodMaterial?.dispose();
+    for(const m of foodMaterials.values())m.dispose();
     for (const part of leaf.children) part.geometry.dispose();
     if (caseGlass) { caseGlass.geometry.dispose(); caseGlass.material.dispose(); }
     releaseMenu?.();
