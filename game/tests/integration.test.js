@@ -1,4 +1,7 @@
 import { Ownership } from '../dist/ownership.js';
+import { createPatioStops } from '../dist/patio-stops.js';
+import { frozenGrip } from '../dist/frozen-servings.js';
+import { fitCornerWindows } from '../dist/block-shops.js';
 import { instanceSlot } from '../dist/street-instances.js';
 import { createHotelStays } from '../dist/hotel-stay.js';
 import { createPropertyLife } from '../dist/property-life.js';
@@ -419,6 +422,7 @@ async function bootHarness({ stored = null, displayStored = null, unavailableSto
   const context = vm.createContext({
     ...globals, performance:{now:()=>timestamp},
     THREE: { ...THREE, WebGLRenderer: RendererStub },
+    createPatioStops, frozenGrip, fitCornerWindows,
     Ownership,createHotelStays,createPropertyLife,createHousing,createAutoMarket,carPortrait,headlightSetting,
     createSportsCourts, addCourtPlaces, createPickupPlay, withTeamShirt, fitBasketballHands, createPizzaShift, PICKUP_NAMES,
     vehicleName, facilityIndex, pizzaVenue,
