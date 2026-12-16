@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
-mkdir -p output/steam/handoff
+archive=${1:-output/steam/handoff/lobby-linux.tar.gz}
+mkdir -p "$(dirname "$archive")"
 # Collect the same ES modules Node loads when it builds a real shop floor for the lobby.
 modules=$(node --input-type=module <<'JS'
 import {registerHooks} from 'node:module';
@@ -20,7 +21,7 @@ await import('./game/lobby/server.mjs');
 process.stdout.write([...paths].join('\n'));
 JS
 )
-tar -czf output/steam/handoff/lobby-linux.tar.gz game/package.json \
+tar -czf "$archive" game/package.json \
   game/lobby/{package.json,package-lock.json,accounts.mjs,account-mail.mjs,server.mjs,pickup-sessions.mjs,slice-sessions.mjs,pizza-places.mjs,README.md,concrete-jungle-lobby.service} \
   game/dist/{places,shops,courts.json} game/dist/human/human.json game/lobby/hosting/{backup-accounts,probe.mjs} \
   -T - <<<"$modules"
