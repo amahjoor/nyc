@@ -211,7 +211,7 @@ try {
     await waitFor('insufficient online cash',()=>evaluate("document.querySelector('[data-account-panel=login] .account-status').textContent.includes('100,000')"));
     await evaluate("document.querySelector('[data-account-panel=login] [data-account-close]').click()");
     await click('lobby-race');
-    await waitFor('Broadway sprint',()=>evaluate("nycGame.map.pin?.name==='Broadway & Spring'"));
+    await waitFor('Broadway sprint',()=>evaluate("nycGame.map.pin?.name==='Broadway & Broome'"));
     report.passes.push('Email-verified registration, character creation, authenticated lobby and sprint checkpoint');
     await click('lobby-logout');
     await waitFor('signed out',()=>evaluate("document.getElementById('lobby-logout').hidden && !document.getElementById('lobby-join').disabled"));

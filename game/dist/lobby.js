@@ -180,7 +180,7 @@ export function createLobbyUI({scene,layers,sample,travel,route,showOnMap,announ
         showOnMap([...peers.values()].map(p=>({name:p.name,x:p.x,z:p.z,colour:'#'+COLOURS[p.tint].toString(16).padStart(6,'0')})));
         const summary=online+' / '+capacity+' online · '+me+(best?' · Best sprint '+best:'');
         if(el('status').textContent!==summary){el('status').textContent=summary;controls();}
-        const list=[...peers.values()].map(p=>p.name).join(', ') || 'Nobody nearby. Meet others at Broadway & Spring.';
+        const list=[...peers.values()].map(p=>p.name).join(', ') || 'Nobody nearby. Meet others at Broadway & Broome.';
         if(list!==lastList){el('near').textContent=list;lastList=list;}
       }else if(joined && m.type==='race'){
         const previous=SPRINT[gate];

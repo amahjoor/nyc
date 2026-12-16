@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { parseStreet, parseQuery, createStreetIndex, createPlaceIndex, searchLocal, title } from '../dist/local-search.js';
+import { RENDEZVOUS, SPRINT } from '../dist/lobby-protocol.js';
 import { createRoutePlanner } from '../dist/route-planner.js';
 
 const read = path => JSON.parse(readFileSync(new URL(`../dist/${path}`, import.meta.url), 'utf8'));
@@ -70,4 +71,19 @@ test('a business is found by its name anywhere in the city', () => {
   assert.ok(searchLocal('chase bank brooklyn', { places }).every(place => place.borough === 'Brooklyn'));
   assert.deepEqual(searchLocal('zzqx nothing here', { streets, places }), []); assert.deepEqual(places.search('a'), []);
   assert.deepEqual(createPlaceIndex(null).search('fanelli'), []); assert.deepEqual(searchLocal('fanelli'), []);
+});
+
+test('Broadway and West Broadway remain separate results in both street orders', () => {
+  assert.deepEqual(labels(searchLocal('Broadway & Broome', { streets, limit: 2 })), [
+    'Broadway & Broome St · Manhattan', 'W Broadway & Broome St · Manhattan',
+  ]);
+  assert.equal(searchLocal('Broome and Broadway', { streets })[0].name, 'Broome St & Broadway');
+  assert.equal(searchLocal('West Broadway & Broome', { streets })[0].name, 'W Broadway & Broome St');
+});
+
+test('the public lobby and each sprint pin name the crossing under the player', () => {
+  for (const point of [RENDEZVOUS, ...SPRINT]) {
+    const [corner] = searchLocal(point.name + ', Manhattan', { streets, near: point });
+    assert.ok(corner && Math.hypot(corner.x - point.x, corner.z - point.z) < .5, point.name);
+  }
 });

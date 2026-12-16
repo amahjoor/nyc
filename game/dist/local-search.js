@@ -163,7 +163,10 @@ export function createStreetIndex(roads = []) {
         }
       }
     }
-    return found.sort((p, q) => q.score - p.score || p.order - q.order).slice(0, limit).map(({ order, score, ...corner }) => corner);
+    // Within one borough, keep the same tie-break as streets(). Broome
+    // meets both Broadway and W Broadway, regardless of the search order.
+    return found.sort((p, q) => q.score - p.score || p.order - q.order || p.name.length - q.name.length)
+      .slice(0, limit).map(({ order, score, ...corner }) => corner);
   }
   /** A street on its own: the middle of it in each borough it runs through. */
   function along(text, { borough = 0, limit = 3 } = {}) {
