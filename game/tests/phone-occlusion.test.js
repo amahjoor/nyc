@@ -92,10 +92,59 @@ async function checkPanels(){
   renderer.dispose();
 }
 
-test('the rendered phone keeps thumb contact and tilted screens stay on the same page',async t=>{
+// Pass real packed instance values through both shader stages. Place
+// identical surface samples the same distance in front of and behind
+// the handset, then rotate the handset through both hemispheres.
+async function checkScreenLight(){
+  const T=await import('/vendor/three.module.min.js');
+  const {packScreenLight,screenSource,screenBounce}=await import('/handset-light.js');
+  const renderer=new T.WebGLRenderer(),gl=renderer.getContext();
+  renderer.setSize(4,2);
+  const data=new T.Vector2(),axis=new T.Vector3(),centre=new T.Vector3();
+  const material=new T.ShaderMaterial({
+    uniforms:{data:{value:data},axis:{value:axis},centre:{value:centre}},
+    vertexShader:`
+      uniform vec2 data; flat varying vec4 vScreen;
+      void main(){
+        vec4 aTop=vec4(data.x),aBottom=vec4(data.y);
+        ${screenSource}
+        gl_Position=vec4(position,1.);
+      }`,
+    fragmentShader:`
+      uniform vec3 axis,centre; flat varying vec4 vScreen;
+      void main(){
+        vec3 side=gl_FragCoord.x<2.?axis:-axis;
+        vec3 P=centre+side*.07,N=-side,V=N;
+        float figureNight=1.;
+        vec2 vFigure=vec2(0.,1.);
+        vec3 albedo=vec3(1.),outgoingLight=vec3(0.);
+        ${screenBounce}
+        gl_FragColor=vec4(outgoingLight,1.);
+      }`,
+  });
+  const mesh=new T.InstancedMesh(new T.PlaneGeometry(2,2),material,1);
+  const camera=new T.OrthographicCamera(-1,1,1,-1,.01,2);
+  camera.position.z=1;
+  const sample=new Uint8Array(16);
+  for(let i=0;i<24;i++){
+    const turn=new T.Quaternion().setFromEuler(new T.Euler(i*.41,i*.57,i*.091));
+    axis.set(0,0,1).applyQuaternion(turn);
+    centre.set(-.294+.021*i,.65+.05*i,.21+.194*Math.sin(i));
+    const power=i%3===2?0:i%3===1?.45:1;
+    packScreenLight(data,centre,turn,power);
+    renderer.render(mesh,camera);
+    gl.readPixels(0,0,4,1,gl.RGBA,gl.UNSIGNED_BYTE,sample);
+    const blue=sample[2];
+    if(Math.abs(blue-169*power)>14 || sample[14]>1)
+      throw Error('Incorrect light from the screen at '+[i,blue,sample[14]]);
+  }
+  renderer.dispose();
+}
+
+test('the rendered phone keeps thumb contact, the correct page and light on the glass side',async t=>{
   try{await run('chromium',['--version']);}catch(error){if(error.code==='ENOENT')return t.skip('Chromium unavailable');throw error;}
   const page=`<link rel="stylesheet" href="/phone.css"><div id="phone" class="phone" style="transition:none"><canvas id="phone-thumb"></canvas></div>
-    <output>pending</output><script type="module">(${checkPixels})().then(${checkPanels}).then(()=>document.querySelector('output').textContent='passed',
+    <output>pending</output><script type="module">(${checkPixels})().then(${checkPanels}).then(${checkScreenLight}).then(()=>document.querySelector('output').textContent='passed',
     e=>document.querySelector('output').textContent=String(e));</script>`;
   const dist=new URL('../dist/',import.meta.url);
   const server=createServer(async(req,res)=>{

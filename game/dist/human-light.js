@@ -1,3 +1,4 @@
+import {screenBounce,screenSource} from './handset-light.js';
 import {shadeFabric} from './fabric-light.js';
 import {expressionGLSL} from './face-motion.js';
 import {beginCounterShades,lightCounter} from './counter-shade.js';
@@ -322,16 +323,7 @@ const figureLight=/* glsl */`
     ${roomBounce}
   }
   #ifdef SCREEN_LIGHT
-    if(vScreen.w>0.) {
-      vec3 ray=vScreen.xyz-P;
-      float r2=dot(ray,ray);
-      vec3 L=ray*inversesqrt(max(.0001,r2));
-      float spread=(1.-smoothstep(.16,.49,r2))*(1.-smoothstep(.02,.3,ray.y));
-      float light=spread*vScreen.w*(.061+.67*figureNight)/(1.+27.*r2);
-      float gloss=pow(max(0.,dot(N,normalize(L+V))),32.);
-      outgoingLight+=vec3(.57,.78,1.)*light*
-        (albedo*(.14+.82*max(0.,dot(N,L)))+gloss*(.075+.43*float(vFigure.y==3.)));
-    }
+    ${screenBounce}
   #endif
   outgoingLight*=1.-(.49*skin+.60*hair+.79*textile)*vOcclusion;
   if(vFigure.y==5.) {
@@ -421,12 +413,6 @@ export function lightHuman(material,kind,eyes,hasLids=false,shaded=false,fabric=
     const varying=(crowd?'#define SCREEN_LIGHT\nflat varying vec4 vScreen;\n':'')+'flat varying vec2 vFigure; varying vec2 vIris; varying float vOcclusion; varying vec3 vBind;\n';
     const shade=crowd?'cloth.y/255.':shaded?'aOcclusion':'0.';
     const pick=crowd?'vec2(aAnim.w,(cloth.x==250.||cloth.x==249.)?6.:(cloth.x==255.||cloth.x==248.)?2.:(cloth.x==253.?3.:(cloth.x==252.?4.:(cloth.x==0.?1.:(cloth.x==251.?5.:0.)))))':'vec2(figureRoom,'+id+'.)';
-    const screenSource=crowd?`
-      vScreen=vec4(0.);
-      if(aBottom.w>=4.) {
-        vec3 screen=vec3(floor(aTop.w/2048.)*.001,mod(aBottom.w,4.),(mod(aTop.w,2048.)-1024.)*.001);
-        vScreen=vec4((modelMatrix*instanceMatrix*vec4(screen,1.)).xyz,floor(aBottom.w*.25)/255.);
-      }`:'';
     const motion=(hasLids?'transformed+=aLid*figureBlink();':'')
       +(focus && kind==='brows'?'if(figureAction>1.)transformed.y+=faceAct(figureAction).z*.007;':'')
       +(crowd?'if(cloth.x==253.)'+gaze:id===3?gaze:'');
@@ -435,7 +421,7 @@ export function lightHuman(material,kind,eyes,hasLids=false,shaded=false,fabric=
       (crowd||focus?expressionGLSL:'')+expression+
       (shaded?'attribute float aOcclusion;\n':'')+(hasLids?'attribute vec3 aLid;\n':'')+
       shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvIris=vec2(.0);vBind=position;'+motion)
-        .replace('#include <project_vertex>',hem+screenSource+'vOcclusion='+shade+';vFigure='+pick+';\n#include <project_vertex>');
+        .replace('#include <project_vertex>',hem+(crowd?screenSource:'')+'vOcclusion='+shade+';vFigure='+pick+';\n#include <project_vertex>');
     shader.fragmentShader=varying+`
       ${lightUniforms}
       #define NYC_FIGURE

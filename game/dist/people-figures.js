@@ -1,3 +1,4 @@
+import {packScreenLight} from './handset-light.js';
 import {figureDetail} from './figure-detail.js';
 import {hairBendGLSL,hairShape,swingHair} from './hair-motion.js';
 import {fitInspection,fitParcel,fitExchange} from './gift-motion.js';
@@ -499,6 +500,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
   let tracked=null;
   const ready=[];
   const KEPT=96;
+  const screenLight=new THREE.Vector2();
   const toolFrame=new THREE.Quaternion(),toolNext=new THREE.Quaternion(),toolUp=new THREE.Vector3(0,1,0);
   function palmAt(entry,[a,b,t],matrix) {
     const first=entry.page(a),second=entry.page(b);
@@ -976,13 +978,10 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
         if(phone){
           deviceGaze=phone.eyes;
           replySmile=phone.smile;
-          // Keep the crowd within the vertex attribute limit. The two
-          // spare dye components hold the screen centre to a millimetre
-          // and its brightness. Decode in human-light before instancing.
-          const power=Math.max(0,Math.min(1,(check.lift-.36)*1.78))*(check.rose?.45:1);
-          lightXZ=Math.round(1000*phone.position.x)*2048+Math.round(1000*phone.position.z)+1024;
-          lightY=Math.round(power*255)*4+phone.position.y;
           toolFrame.setFromAxisAngle(toolUp,heading).multiply(phone.rotation);
+          const power=(1+Math.min(0,phone.screen[2]))*(check.rose?.45:1);
+          packScreenLight(screenLight,phone.position,toolFrame,power);
+          lightXZ=screenLight.x;lightY=screenLight.y;
           phone.screen[3]=meetup(actor,check,x,z,phone.screen[3]);
           props.add(check.rose?'sample-street-phone-rose':'sample-street-phone-slate',
             phone.position.applyMatrix4(matrix),heading,toolFrame,null,null,phone.screen);
