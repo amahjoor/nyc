@@ -25,7 +25,7 @@ import { streetStance } from './street-stance.js';
 //
 // This runs in the worker (it reads pictures with createImageBitmap and
 // paints on an OffscreenCanvas); people-figures.js draws what it makes.
-import { PORTRAIT, HEAD_UV } from './face-detail.js';
+import { PORTRAIT, HEAD_UV, BODY_UV } from './face-detail.js';
 import { fitCyclist } from './cycling.js';
 import { basketballClips } from './basketball-motion.js';
 import { fitPitchFeet } from './soccer-pose.js';
@@ -397,7 +397,7 @@ async function atlasFor(pieces,look,base,height,marks,shade,metal) {
       if(piece.grid)return cutUV(ATLAS);
       return (u,v)=>[(x+(u-u0)/(u1-u0)*w)/ATLAS, (y+(v1-v)/(v1-v0)*h)/ATLAS];
     }
-    const full=region(rect,[u0,v0,u1,v1]), head=skin && region(PORTRAIT,HEAD_UV);
+    const full=region(rect,skin?BODY_UV:[u0,v0,u1,v1]), head=skin && region(PORTRAIT,HEAD_UV);
     const remap=head?(u,v,y)=>y>height*.82 && u>HEAD_UV[0] && v>HEAD_UV[1] && v<HEAD_UV[3] ? head(u,v) : full(u,v):full;
     placed.set(key,{cell:rect,remap});
   }

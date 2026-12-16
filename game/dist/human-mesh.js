@@ -133,7 +133,8 @@ export function materialFor(piece, look = {}) {
     const material = new THREE.MeshStandardMaterial({ map: picture(look.skin), roughness: .52, metalness: 0 });
     // The picture is multiplied toward the tone asked for: [r, g, b] in linear light.
     if (look.tone) material.color.setRGB(look.tone[0], look.tone[1], look.tone[2]);
-    return look.skin ? faceDetail(material,picture('face-detail.webp'),look.skin==='young_lightskinned_male_diffuse2.webp') : material;
+    return look.skin ? faceDetail(material,picture('face-detail.webp'),look.skin==='young_lightskinned_male_diffuse2.webp',
+      picture('hand-detail.png',{colour:false})) : material;
   }
   if (kind === 'eyes') return new THREE.MeshStandardMaterial({ map: picture(look.iris || 'brown_eye.webp'), roughness: .12, metalness: 0, envMapIntensity: 1.4 });
   if (kind === 'teeth') return new THREE.MeshStandardMaterial({ map: picture(piece.map), roughness: .35 });

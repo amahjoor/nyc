@@ -1,19 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {MeshStandardMaterial,MeshDepthMaterial,Texture,Vector4,ShaderLib} from '../dist/vendor/three.module.min.js';
+import {MeshStandardMaterial,MeshDepthMaterial,Texture,TextureLoader,Vector4,ShaderLib} from '../dist/vendor/three.module.min.js';
 import {skinMaterial} from '../dist/people-figures.js';
 
-function dress(surfaces,hatLayer=0,colour=true,maxTextures=16){
+function dress(surfaces,hatLayer=0,colour=true,maxTextures=16,close=false){
   const slots=key=>Array.from({length:Math.max(-1,...surfaces.map(p=>p[key]))+1},()=>new Texture());
   const values=surfaces.map((_,i)=>new Vector4(i));
   const wardrobe={surfaces,hatLayer,maps:slots('map'),normals:slots('normal'),
     dyes:values,bases:values,fabric:surfaces.map((_,i)=>-i)};
   const brim=hatLayer?{origin:[0,1.68,0],shape:[0,.1,.12,.115]}:null;
   const material=colour?new MeshStandardMaterial():new MeshDepthMaterial();
-  skinMaterial(material,null,null,colour,wardrobe,brim,null,null,null);
+  skinMaterial(material,null,null,colour,wardrobe,brim,close?new Texture():null,null,null);
   const {vertexShader,fragmentShader}=colour?ShaderLib.standard:ShaderLib.depth;
   const shader={uniforms:{},vertexShader,fragmentShader};
-  material.onBeforeCompile(shader,{capabilities:{maxTextures}});
+  material.onBeforeCompile(shader,{isWebGLRenderer:close,capabilities:{maxTextures}});
   return {...shader,key:material.customProgramCacheKey(),wardrobe,material};
 }
 
@@ -84,4 +84,22 @@ test('salon hair alone needs neither clothing arrays nor garment samplers',()=>{
   assert.equal(hair.uniforms.uFabric,undefined);
   assert.equal(hair.uniforms.uPanels,undefined);
   assert.doesNotMatch(hair.fragmentShader,/uWear/);
+});
+
+test('close hands share one data map and leave room for clothing on a 16-unit device',t=>{
+  t.mock.method(TextureLoader.prototype,'load',url=>Object.assign(new Texture(),{name:url}));
+  const coat=Array.from({length:5},(_,i)=>({map:i,normal:i,roughness:.7}));
+  const close=layers=>dress(layers,0,true,16,true);
+  const five=close(coat),four=close(coat.slice(0,4));
+  assert.match(five.uniforms.handMap.value.name,/hand-detail\.png$/);
+  assert.notEqual(five.uniforms.handMap.value.colorSpace,five.uniforms.faceMap.value.colorSpace);
+  assert.equal(five.uniforms.handMap.value,four.uniforms.handMap.value);
+  assert.equal(five.fragmentShader,four.fragmentShader);
+  assert.equal(five.uniforms.uWear4.value,five.wardrobe.maps[4]);
+  assert.deepEqual(five.uniforms.uPanels.value.map(v=>v.y),[0,1,-1,-1,-1]);
+  assert.deepEqual(four.uniforms.uPanels.value.map(v=>v.y),[0,1,2,-1,-1]);
+  assert.equal(four.uniforms.uWear4.value,four.wardrobe.normals[2]);
+  assert.equal(dress(coat,0,false,16,true).uniforms.handMap,undefined);
+  assert.equal(dress(coat).uniforms.handMap,undefined);
+  assert.equal(dress(coat,0,true,32,true).uniforms.uPanels.value[4].y,4);
 });

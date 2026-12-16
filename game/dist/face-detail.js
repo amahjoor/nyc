@@ -42,13 +42,40 @@ const microNormal=/* glsl */`
   roughnessFactor=mix(roughnessFactor,clamp(.49-.08*lip-.21*grain,.37,.62),weight);
 `;
 
-export function faceDetail(material,texture,fullColour) {
+// Both hands share one material. Their UV islands mirror across a seam
+// just under a pixel apart in V. The map stores no baked skin colour.
+export const BODY_UV=[.005,.005,.998,.978];
+const handDetail=/* glsl */`
+  vec2 handPx=bodyUV*2048.;
+  if(handPx.x<1151.396)handPx=vec2(2302.792-handPx.x,handPx.y-.994);
+  vec2 palm=(handPx-vec2(1152.,0.))/416.;
+  if(all(greaterThan(palm,vec2(0.))) && all(lessThan(palm,vec2(1.))) && textureSize(handMap,0).x>1){
+    vec3 hand=texture2D(handMap,palm).rgb;
+    float high=hand.r-128./255.,warm=hand.g-128./255.,nail=hand.b;
+    float focus=1.-smoothstep(1.,7.84,dot(vViewPosition,vViewPosition));
+    vec3 skin=diffuseColor.rgb;
+    vec3 tint=skin*vec3(1.+.71*warm,1.-.33*warm,1.-.38*warm);
+    vec3 bed=mix(tint,vec3(.89,.5,.45),.28);
+    diffuseColor.rgb=mix(skin,mix(tint,bed,nail)*(1.+high*1.45),focus);
+    vec3 a=dFdx(-vViewPosition),b=dFdy(-vViewPosition);
+    vec3 across=cross(b,normal),along=cross(normal,a);
+    float surface=dot(a,across);
+    vec3 gradient=across*dFdx(high)+along*dFdy(high);
+    float amount=clamp(.00085*sign(surface)/max(abs(surface),1.e-10),-44000.,44000.);
+    normal=normalize(normal-amount*focus*gradient);
+    roughnessFactor=mix(roughnessFactor,.334,nail*focus);
+  }
+`;
+
+export function faceDetail(material,texture,fullColour,handMap) {
   material.onBeforeCompile=shader=>{
     shader.uniforms.faceMap={value:texture};
+    shader.uniforms.handMap={value:handMap};
     shader.uniforms.faceColour={value:fullColour?1:0};
-    shader.fragmentShader='uniform sampler2D faceMap; uniform float faceColour;\n'+
+    shader.fragmentShader='uniform sampler2D faceMap,handMap; uniform float faceColour;\n'+
       shader.fragmentShader.replace('#include <map_fragment>','#include <map_fragment>\nvec2 faceUV=vec2(vMapUv.x,1.-vMapUv.y);\n'+skinDetail)
-        .replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\n'+microNormal);
+        .replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\n'+microNormal+
+          `if(dot(vViewPosition,vViewPosition)<7.84){vec2 bodyUV=vMapUv;${handDetail}}`);
   };
   material.customProgramCacheKey=()=>'face-detail';
   return material;
@@ -58,12 +85,14 @@ export function faceDetail(material,texture,fullColour) {
 // body texture. Recover the original UVs and add high frequencies only.
 // Each member keeps the pigmentation and age detail of their own bitmap.
 export const PORTRAIT=[256,0,256,336], HEAD_UV=[.636,.145,.998,.821];
-export function crowdDetail(shader,texture){
+export function crowdDetail(shader,texture,handMap){
+  shader.uniforms.handMap={value:handMap};
+  const [u0,v0,u1,v1]=BODY_UV;
   shader.uniforms.faceMap={value:texture};
   const [x,y,w,h]=PORTRAIT,[s,t,u,v]=HEAD_UV;
   const inverse=`vec2 portrait=(vMapUv*512.-vec2(${x}.,${y}.))/vec2(${w}.,${h}.);
     vec2 faceUV=mix(vec2(${s},${1-v}),vec2(${u},${1-t}),portrait);`;
-  shader.fragmentShader='uniform sampler2D faceMap;\n'+shader.fragmentShader.replace(
+  shader.fragmentShader='uniform sampler2D faceMap,handMap;\n'+shader.fragmentShader.replace(
     '#include <emissivemap_fragment>',`#include <emissivemap_fragment>
     if(vLayer==0){
       roughnessFactor=.54;
@@ -72,6 +101,9 @@ export function crowdDetail(shader,texture){
         float faceColour=0.;
         ${skinDetail}
         ${microNormal}
+      }else if(vMapUv.x<.5 && vMapUv.y<.5 && dot(vViewPosition,vViewPosition)<7.84){
+        vec2 bodyUV=mix(vec2(${u0},${v1}),vec2(${u1},${v0}),vMapUv*2.);
+        ${handDetail}
       }
     }`);
 }

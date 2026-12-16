@@ -189,9 +189,9 @@ export function skinMaterial(material, poses, falls, colour, wardrobe, brim, mou
         shader.uniforms.uDyes={value:padded(dyes,pad)};
         shader.uniforms.uBases={value:padded(bases,pad)};
         // Leave room for the atlas, city light map, environment, shadows
-        // and face. On a 16-unit device a fourth normal map can occupy
-        // the unused fifth print binding, without changing the shader.
-        const available=(renderer?.capabilities.maxTextures ?? 16)-8-slots;
+        // and face. Close hands share one extra sampler. An unused
+        // print binding can still hold a normal map on a 16-unit device.
+        const available=(renderer?.capabilities.maxTextures ?? 16)-(detail?9:8)-slots;
         const dedicated=Math.min(slots,available);
         const relief=Math.min(slots,dedicated+slots-maps.length);
         const panels=surfaces.map(({map,normal,roughness})=>
@@ -266,7 +266,7 @@ export function skinMaterial(material, poses, falls, colour, wardrobe, brim, mou
       'if(vLayer>0 && vLayer==uHatLayer) transformed+=aGroom.xyz;';
     shader.vertexShader=vertex+shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n'+assign+tuck+lips+'transformed=(nycSkin*vec4(transformed+drift,1.)).xyz;'+packDrape+groom);
     shader.fragmentShader=fragment+shader.fragmentShader.replace('#include <map_fragment>',diffuse);
-    if(detail)crowdDetail(shader,picture('face-detail.webp'));
+    if(detail)crowdDetail(shader,picture('face-detail.webp'),picture('hand-detail.png',{colour:false}));
   };
   return colour?lightHuman(material,'crowd',eyes,false,false,padded(wardrobe.fabric,0)):material;
 }
