@@ -125,6 +125,20 @@ These first-person stills hold the same point halfway through a sip. Try a [porc
 
 Watch for a customer who takes a seat at a sidewalk table with their purchase. They may lower the cup, check a text and take a second sip before leaving. Look through the sides of an iced coffee to see how much is left. You can ask about their drink when they pause.
 
+## A walk with a coffee
+
+Watch a customer leave the counter. The wrist turns as the mug clears the edge, then the elbow absorbs each step. The other arm swings freely. Both shots show the same walker at the same point in a stride outside Chapter Books on Mercer Street. We staged the walk and used a close camera in the game.
+
+| Earlier grip | After the wrist settles |
+| --- | --- |
+| ![The wrist bends sharply down toward the mug](city-view/old-mug-in-step.jpg) | ![The forearm and knuckles line up with the handle](city-view/mug-in-step.jpg) |
+
+Try a shoe fitting and watch how the clerk shifts the carton onto one hand to free the other. Pier 36 is one of eight box designs. We brought the carton outside for the close-up. Back at East Coffee, look for the dripper and carafe on the shelf behind the counter.
+
+| East Coffee | Pier 36 |
+| --- | --- |
+| ![Coffee bags, a kettle and a pour-over set on wooden shelves](city-view/work-bay.jpg) | ![A hand under the size label of a blue and orange shoebox](city-view/pier-36.jpg) |
+
 ## Take a coffee break at the corner
 
 Near **MacDougal Street and Bleecker Street**, look for **FIGO IL GELATO ITALIANO**. Try the afternoon. You can see the café tables through the long side window on MacDougal. Walk around the corner to the front door on Bleecker. The people and the counter stay in place as you enter. The layout and décor are imagined for this game.
