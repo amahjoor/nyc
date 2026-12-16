@@ -140,8 +140,17 @@ function backStock(r){
     const shelf=r.add(0,b,span,.312,.046,feature,up,false);
     shelf.counter='display';
     if(cafe==='roast')for(let i=0;i<n;i++){
-      const a=span*((i+.5)/n-.5),color=i%2?'#af7955':'#c19c70';
-      r.add(a,b,.16,.106,.242,color,up+.046,false,'coffeeBag');
+      // Keep partly sold rows, with the house blend occupying a double
+      // facing on each shelf when space permits. Stay inside the shelf.
+      const high=up>1,slot=span/n,centre=slot*(i+.5-n*.5);
+      const label=(i+(high?3:0))%4,code=(r.seed>>>(i+Number(high)*9));
+      const pair=slot>=.36 && (label===0 || !(code&1));
+      const color=label%2?'#af7955':'#c19c70';
+      for(const dx of pair?[-.084,.084]:[0]){
+        const dz=dx>0?.021:code&2?-.058:-.021;
+        const bag=r.add(centre+dx,b+dz,.16,.106,.242,color,up+.046,false,'coffeeBag');
+        bag.blend=label;
+      }
     }else r.add(0,b,span-.04,.278,.289,accent,up+.046,false,'drinkStock');
   }
 }

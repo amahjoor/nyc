@@ -451,6 +451,24 @@ function sharedDesk(m,t,f,pot){
   }
 }
 
+// The two shelves on the back bar sit in front of dark wall panels.
+// Give the oak lip a brass edge and run a warm strip below its overhang.
+function beanShelf(m,{a,b,w,d,h,y}){
+  const front=b-d*.5,wall=b+d*.5-.009;
+  m.rounded(a,b,w,d,h,y,.014,0xb27b4b,1);
+  m.box(a,front,w-.01,.016,.039,y+.003,walnut,1);
+  m.box(a,front-.009,w-.018,.006,.009,y+.026,brass,5);
+  m.box(a,front+.019,w-.028,.035,.011,y-.008,coal,5);
+  m.box(a,front+.014,w-.059,.023,.007,y-.014,cream,7);
+  for(const s of [-1,1]){
+    const x=a+s*(w*.5-.072);
+    m.box(x,wall,.042,.031,.195,y-.195,coal,5);
+    m.box(x,b+.024,.031,d-.052,.021,y-.021,coal,5);
+    m.rod([x,wall-.016,y-.176],[x,front+.079,y-.02],.014,brass);
+    m.rod([x,wall-.016,y-.176],[x,wall-.025,y-.176],.018,brass);
+  }
+}
+
 export function cafeFixture(m,t,room,pot){
   const f=room.finish;
   if(t.more?.shared){sharedDesk(m,t,f,pot);return true;}
@@ -466,7 +484,11 @@ export function cafeFixture(m,t,room,pot){
     }
     return true;
   }
-  if(f.cafe==='roast')return false;
+  if(f.cafe==='roast'){
+    if(t.counter!=='display')return false;
+    beanShelf(m,t);
+    return true;
+  }
   if(t.counter==='coffee')serveBar(m,t,f);
   else if(t.counter==='worktop')
     m.rounded(t.a,t.b,t.w,t.d,t.h,t.y,.032,f.worktop,f.cafe==='matcha'?1:2);

@@ -366,7 +366,6 @@ export function shopDetails(room,y) {
   windowReveals(model,room,!loft && !salon && !lunch && room.style!=='bank');
   menuMount(model,room);
   if(room.style==='coffee' && !newBar)coffee(model,room,blend);
-  let bagCount=0;
   return {
     blend,
     // Return true only when this batch supplies the complete fixture. The
@@ -428,7 +427,7 @@ export function shopDetails(room,y) {
       else if(t.shape==='stool')stool(model,t);
       else if(t.shape==='table')table(model,t,room);
       else if(room.style==='clothes' && t.shape==='shirt')knit(model,t);
-      else if(t.shape==='coffeeBag')coffeeBag(model,t.a,t.b,t.y,(bagCount++)%4,blend);
+      else if(t.shape==='coffeeBag')coffeeBag(model,t.a,t.b,t.y,t.blend,blend);
       else return false;
       return true;
     },
