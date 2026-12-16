@@ -5,7 +5,7 @@ import {qaxis,qmul,qinv,qrot,qslerp} from './body.js';
 import {handleGrip,rimGrip} from './cup-handle.js';
 import {cupGrip} from './hand-poses.js';
 import {restOnLap} from './seated-rest.js';
-import {limbFit} from './limb-fit.js';
+import {limbFit,tiptoe} from './limb-fit.js';
 
 // Heights include the rolled lip. The serving models in food-drinks have
 // their origin at the bottom of the container, like a cup set on a table.
@@ -376,30 +376,6 @@ export function streetCups(onDrop){
       cup.time=time;cup.tick=tick;cup.lift=lift;
     }
   };
-}
-
-// Keep each toe planted as a short guest reaches above the display.
-// Rotate about the forefoot and redistribute the rise through both legs.
-function tiptoe(rig,pose,chain,amount){
-  if(amount<=0)return;
-  const tilt=qaxis(X,.902*amount);
-  const feet=['l','r'].map(side=>{
-    const foot=chain.frame(rig.index.get('foot_'+side));
-    const toe=chain.frame(rig.index.get('ball_'+side));
-    const shift=new Vector3(...qrot(tilt,foot.p.clone().sub(toe.p).toArray())).add(toe.p).sub(foot.p);
-    return {side,foot,toe,shift};
-  });
-  const offset=feet[0].shift.clone().add(feet[1].shift).multiplyScalar(.47);
-  const root=rig.bones[rig.index.get('pelvis')].parent;
-  const delta=qrot(qinv(chain.frame(root).q),offset.toArray());
-  for(let i=0;i<3;i++)pose.pelvis[i]+=delta[i];
-  for(const {side,foot,toe,shift} of feet){
-    const ankle=rig.index.get('foot_'+side),ball=rig.index.get('ball_'+side);
-    const turned=qmul(tilt,foot.q);
-    chain.solve(rig.index.get('thigh_'+side),rig.index.get('calf_'+side),ankle,foot.p.add(shift),turned,
-      new Vector3(side==='l'?.223:-.223,0,1));
-    pose.q[ball]=qmul(qinv(turned),toe.q);
-  }
 }
 
 // Begin with the same grip and vessel transform as a walking server.

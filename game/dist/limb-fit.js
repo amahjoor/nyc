@@ -62,3 +62,27 @@ export function limbFit(rig,pose){
   }
   return {frame,solve,pronate};
 }
+
+// Keep each toe planted as a short guest reaches above the display.
+// Rotate about the forefoot and redistribute the rise through both legs.
+export function tiptoe(rig,pose,chain,amount){
+  if(amount<=0)return;
+  const tilt=qaxis([1,0,0],.902*amount);
+  const feet=['l','r'].map(side=>{
+    const foot=chain.frame(rig.index.get('foot_'+side));
+    const toe=chain.frame(rig.index.get('ball_'+side));
+    const shift=new Vector3(...qrot(tilt,foot.p.clone().sub(toe.p).toArray())).add(toe.p).sub(foot.p);
+    return {side,foot,toe,shift};
+  });
+  const offset=feet[0].shift.clone().add(feet[1].shift).multiplyScalar(.47);
+  const root=rig.bones[rig.index.get('pelvis')].parent;
+  const delta=qrot(qinv(chain.frame(root).q),offset.toArray());
+  for(let i=0;i<3;i++)pose.pelvis[i]+=delta[i];
+  for(const {side,foot,toe,shift} of feet){
+    const ankle=rig.index.get('foot_'+side),ball=rig.index.get('ball_'+side);
+    const turned=qmul(tilt,foot.q);
+    chain.solve(rig.index.get('thigh_'+side),rig.index.get('calf_'+side),ankle,foot.p.add(shift),turned,
+      new Vector3(side==='l'?.223:-.223,0,1));
+    pose.q[ball]=qmul(qinv(turned),toe.q);
+  }
+}
