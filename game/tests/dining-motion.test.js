@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {streetStance} from '../dist/street-stance.js';
 import {designOf} from '../dist/human-cast.js';
 import {frozenGrip} from '../dist/frozen-servings.js';
 import {packedDrink} from '../dist/drink-profile.js';
 import {drinkStyles} from '../dist/food-catalog.js';
-import {coffeeVessel,drinkRhythm,fitDrink,fitGlassDelivery,fitTableSip,tableSip,lipPosition} from '../dist/drink-motion.js';
+import {coffeeVessel,sipCycle,drinkRhythm,fitDrink,fitGlassDelivery,fitTableSip,tableSip,lipPosition} from '../dist/drink-motion.js';
 import {diningPlace,platePosition} from '../dist/dining-place.js';
 import {fitOrderPad} from '../dist/order-pad.js';
 import {prepTool} from '../dist/prep-tools.js';
@@ -222,6 +223,40 @@ test('every menu drink meets the lips at the rim, lid or straw, in either hand',
         id.startsWith('togo-')?Math.hypot(local.x,local.z+vessel.radius,local.y-vessel.height):
         Math.hypot(Math.hypot(local.x,local.z)-vessel.radius,local.y-vessel.height);
       assert.ok(gap<.005,id);
+    }
+  }
+});
+
+test('either wrist stays behind a walking drink while the elbow absorbs the step',()=>{
+  const range=values=>Math.max(...values)-Math.min(...values);
+  for(const [member,seed,scale] of [[3,.05,.93],[19,.53,1],[64,.93,1.05]]){
+    const rig=human.build({...designOf(member,human),wear:[]},{detail:'near'}).rig;
+    for(const side of ['l','r'])for(const kind of ['mug','drink-latte','cup','drink-togo-iced-coffee','drink-water']){
+      const vessel=coffeeVessel(kind),label=[member,side,kind].join(' ');
+      const shoulder=[],cup=[];
+      for(let i=0;i<42;i++){
+        const time=i/24;
+        const pose=fitPose(motion,rig,motion.sample('walk',time));
+        streetStance(rig,pose,time,1);
+        const phase=i<24?{}:sipCycle((i-24)*.083,0);
+        const held=fitDrink(rig,pose,vessel,{...phase,time,seed,motion:1,scale,cupRight:side==='r'});
+        const chain=limbFit(rig,pose),joint=name=>chain.frame(rig.index.get(name+'_'+side)).p;
+        const wrist=joint('hand'),forearm=wrist.clone().sub(joint('lowerarm'));
+        const bend=forearm.angleTo(joint('middle_01').sub(wrist));
+        assert.ok(bend<.68,label+' wrist '+[i,bend]);
+        if(i<24){
+          shoulder.push(joint('upperarm').y);
+          cup.push(held.position.y);
+          assert.ok(new Vector3(0,1,0).applyQuaternion(held.rotation).y>.9995,label+' level');
+        }
+        if(phase.lift===1){
+          const lips=lipPosition(rig,chain).sub(held.position).applyQuaternion(held.rotation.invert()).multiplyScalar(scale);
+          const gap=vessel.straw?lips.distanceTo(new Vector3(...vessel.straw)):
+            Math.hypot(lips.y-vessel.height,Math.hypot(lips.x,lips.z)-vessel.radius);
+          assert.ok(gap<.004,label+' at lips '+gap);
+        }
+      }
+      assert.ok(range(cup)<.9*range(shoulder),label+' bounce '+[range(cup),range(shoulder)]);
     }
   }
 });

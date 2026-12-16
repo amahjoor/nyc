@@ -151,10 +151,24 @@ export function fitDrink(rig,pose,vessel,{time,seed=.5,lift=0,tilt=0,swallow=0,s
   // cup meets all four fingers around the sleeve. Both use the same rim.
   const grip=low?rimGrip(rig,side,body,scale):vesselGrip(rig,vessel,side,scale);
   const pivot=chain.frame(upper).p;
-  const jiggle=.019*breath*(1-lift),stride=motion*.013*Math.sin(time*5.76+seed*5)*(1-lift);
+  const jiggle=.019*breath*(1-lift);
+  // Take some bounce out of the drink with the elbow. Measure the
+  // actual step so a shorter stride or an interruption stays in sync.
+  let stride=0,level=0;
+  if(motion && !table && lift<1){
+    const other=chain.frame(rig.index.get(sign>0?'upperarm_r':'upperarm_l')).p;
+    const restHeight=(rig.bind||rig.world)[upper].p[1]-.043*s;
+    const balance=motion*(1-lift);
+    stride=balance*Math.max(-.017,Math.min(.017,.172*(other.z-pivot.z)/s));
+    level=balance*Math.max(-.021,Math.min(.021,.408*(restHeight-pivot.y)/s));
+  }
   const angle=(vessel.straw?-.193*lift-.074*tilt:-.055*lift-(vessel.tip??.347)*tilt)+(table?0:jiggle*.35)+stride;
   const turn=qaxis(X,angle);
-  let heading=handle?.33-.49*lift+(sign<0?Math.PI:0):vessel.straw?Math.PI*.5:0;
+  // Leave room above the counter while picking up a mug. Once it is
+  // clear the elbow can settle, with the handle across the forearm.
+  const supported=table?1-smooth(lift):smooth(carryHeight/.67)*(1-lift);
+  const handleYaw=-sign*(.067+.09*lift);
+  let heading=handle?handleYaw+(.33-handleYaw)*supported+(sign<0?Math.PI:0):vessel.straw?Math.PI*.5:0;
   if(table?.angle!=null){
     const delta=table.angle-heading;
     heading+=Math.atan2(Math.sin(delta),Math.cos(delta))*(1-smooth(lift));
@@ -175,23 +189,29 @@ export function fitDrink(rig,pose,vessel,{time,seed=.5,lift=0,tilt=0,swallow=0,s
     const stretch=(table?.z||0)/s;
     const start=.415+.328*smooth((stretch-.435)/.335)+.166*smooth((stretch-.72)/.16);
     const yaw=table?Math.min(1.124,Math.max(0,start-sign*Math.atan2(Math.sin(sideAngle),Math.cos(sideAngle)))):0;
-    const swing=sign*(yaw*(1-lift)-.469*lift);
-    const twist=qmul(qaxis(X,-.62*lift),qmul(qaxis(Y,swing),qaxis(Z,-sign*1.13*lift)));
-    const end=qaxis(Y,sideAngle);
-    wrist=qmul(turn,qmul(end,qmul(twist,grip.q)));
+    const swing=sign*(.5-.24*lift);
+    const twist=qmul(qaxis(X,-.66-.08*lift+.16*tilt),qmul(qaxis(Y,swing),qaxis(Z,-sign*(.108+.812*lift))));
+    const hook=supported?qslerp(twist,qaxis(Y,sign*yaw),supported):twist;
+    wrist=qmul(turn,qmul(qaxis(Y,sideAngle),qmul(hook,grip.q)));
   }else{
-    const roll=qaxis(Y,sign*(-.27-.31*seed-.58*lift+jiggle));
+    // Turn the palm inward with the elbow, then ease the twist as
+    // the cup tips. Keep the pickup angle beside a second place setting.
+    const yaw=-.27-(.1+.21*supported)*seed-(.91-.21*tilt)*lift;
+    const roll=qaxis(Y,sign*(yaw+jiggle));
     const palm=vessel.taper!=null?sleeveWrist(sign):qmul(palmIn,qaxis(X,.055+.134*lift));
     wrist=qmul(turn,qmul(roll,palm));
     if(table)wrist=qmul(qaxis(X,-.07*smooth((.076-height*vessel.grip)/.026)*(1-lift)),wrist);
   }
   // At rest allow the forearm to follow the shoulder. The rim clears
   // the chest on its way up, rolls into the lower lip, then retreats.
-  const rest=pivot.clone().add(new Vector3(s*(-.047+.089*seed+jiggle),s*(-.231+.079*seatWeight+.129*seed+jiggle+stride),
-    s*(.252+.034*seatWeight+.055*seed+stride)));
+  const tuck=1-supported;
+  const rest=pivot.clone().add(new Vector3(
+    sign*s*(-.047+.089*seed+.75*jiggle-(handle?.089:.061)*tuck),
+    s*(-.231+.079*seatWeight+.129*seed+.61*jiggle+level-(handle?.023:.033)*tuck),
+    s*(.252+.034*seatWeight+.055*seed+stride-(handle?.003:.02)*tuck)));
   // Draw a drink inward as another shoulder passes the carrying arm.
   // Keep the wrist level and preserve the target at the mouth.
-  rest.x-=.135*s*shelter;
+  rest.x-=sign*.135*s*shelter;
   rest.z+=.056*s*shelter;
   rest.y+=.073*s*shelter;
   if(carryHeight)rest.z-=.036*smooth((carryHeight-1.04)/.108);
@@ -206,7 +226,7 @@ export function fitDrink(rig,pose,vessel,{time,seed=.5,lift=0,tilt=0,swallow=0,s
   centre.z+=(table?-.045:.085)*s*f+.0024*lift;centre.x+=sign*.027*s*f;
   if(table)centre.y+=.052*f;
   const desired=centre.add(handleOffset).sub(new Vector3(...qrot(wrist,grip.offset)));
-  const pole=new Vector3(sign*(.21+.21*seed+.69*lift),-1+.225*lift,-.28+.58*lift);
+  const pole=new Vector3(sign*(.21+.21*seed+(handle?.69:1.29)*lift),-1+.225*lift,-.28+(handle?.58:0)*lift);
   if(table){
     const across=smooth((phase-.385)/.615);
     if(restHand){
