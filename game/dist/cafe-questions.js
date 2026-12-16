@@ -184,10 +184,10 @@ export function createCafeQuestions(){
     if(!actor.tableGlass?.patio || !settled(actor))return;
     const count=heard.get(actor)?.count||0;
     if(count>=2)return;
-    const carry=actor.carry;
+    const carry=portionBase(actor.carry);
     const {name,line}=question(actor,count>0);
     return {name,answer(){
-      if(!settled(actor) || actor.carry!==carry || !actor.tableGlass.patio)return;
+      if(!settled(actor) || portionBase(actor.carry)!==carry || !actor.tableGlass?.patio)return;
       heard.set(actor,{count:count+1});
       return line;
     }};

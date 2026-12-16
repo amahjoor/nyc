@@ -670,6 +670,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
       if(placed){
         const side=placed.saucer || placed.sideDish;
         if(mark.patio){
+          if(mark.upcoming && servingReady(mark.upcoming,true))mark.upcoming=null;
           const radius=side?.066:placed.bottle?placed.body:placed.radius*.81;
           mark.contact=drinking?.fromHand || drinking?.toHand?0:Math.fround(side || !drinking?radius:radius*Math.max(0,1-4.1*drinking.lift));
         }

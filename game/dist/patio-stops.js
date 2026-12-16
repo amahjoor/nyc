@@ -4,7 +4,7 @@ import {clearTravel,hasStandingRoom,pedestrianRadius} from './pedestrian-motion.
 import {seatApproach,reserveSeatEntry,stepSeating} from './seating.js';
 import {walkingCompany} from './walking-pairs.js';
 import {sidewalkCoffee} from './drink-motion.js';
-import {takeawayDrink} from './food-catalog.js';
+import {portionBase,portionLevel,portionKey,takeawayDrink} from './food-catalog.js';
 import {patioCup} from './cafe-furniture.js';
 import {walkingPace} from './body-motion.js';
 import {castGait} from './human-cast.js';
@@ -73,7 +73,16 @@ function bringCup(p,chair,seed){
   stop.cup={...patioCup(chair,true),takeaway:true,timed:true};
   // An ambient walker only has a rendered prop. A paying customer
   // already carries a specific drink and keeps it through the stop.
-  p.carry??='cup';
+  if(!p.carry){p.carry='cup';return;}
+  const base=portionBase(p.carry),level=portionLevel(p.carry);
+  // The second lift is also the walk away. Keep at least the last sip
+  // until then, even when the first taste is from a nearly empty cup.
+  const middle=level>.5?portionKey(base,level-.5):p.carry;
+  stop.sips=[
+    {at:stop.sip*.53,before:p.carry,after:middle},
+    {at:stop.duration-stop.sip*.47,before:middle,after:portionKey(base,Math.max(0,level-1))}
+  ];
+  stop.cup.upcoming=middle;
 }
 
 function clearTableCup(p){
@@ -87,6 +96,13 @@ function clearTableCup(p){
 function coffeeAtTable(p){
   const {age,duration,sip,chair,cup}=p.patioStop;
   if(!cup)return;
+  // Follow tableSip's swallow. This clock also stops for conversation.
+  const {sips}=p.patioStop;
+  while(sips?.length && age>=sips[0].at){
+    const {before,after}=sips.shift();
+    if(p.carry===before)p.carry=after;
+    cup.upcoming=sips[0]?.after;
+  }
   if(!chair || p.seat.leaving || age>=duration){clearTableCup(p);return;}
   p.tableGlass=chair.cup=cup;
   cup.fromHand=age<sip;

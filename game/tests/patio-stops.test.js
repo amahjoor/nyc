@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createCrowd,dress,seeded } from '../dist/crowd.js';
 import {drinkRhythm,sidewalkCoffee,tableSip,streetCups} from '../dist/drink-motion.js';
 import { createPatioStops } from '../dist/patio-stops.js';
+import {portionBase,portionLevel} from '../dist/food-catalog.js';
 import {createCafeQuestions} from '../dist/cafe-questions.js';
 import {createReaderAttention} from '../dist/reader-attention.js';
 import {typeReply} from '../dist/handset-text.js';
@@ -337,28 +338,42 @@ test('a greeting pauses a visitor at the next gap between keystrokes',()=>{
 });
 
 test('a customer can set down their purchase, answer about it and leave with the same drink',()=>{
-  for(const [key,name] of [['drink-togo-iced-coffee','iced coffee'],['drink-togo-latte@1.5','latte'],['drink-boba','boba']]){
+  for(const [key,name,middle,end] of [
+    ['drink-togo-iced-coffee','iced coffee',1.5,1],
+    ['drink-togo-latte@1.5','latte',1,.5],
+    ['drink-boba','boba',1.5,1],
+    ['drink-togo-iced-coffee@0.5','iced coffee',.5,0]
+  ]){
     const {actor,crowd,chair,step,sim}=scene({member:41,carryingCoffee:p=>p.carry===key});
     const cafe=createCafeQuestions();
     try{
       actor.carry=key;step();
       assert.ok(actor.patioStop?.cup);
-      let checked=false,first=false,last=false,answer;
+      let checked=false,first=false,last=false,answer,opening;
+      let level=portionLevel(key);
+      const changes=[];
       for(let i=0;i<1300 && actor.patioStop;i++){
-        assert.equal(actor.carry,key);
+        assert.equal(portionBase(actor.carry),portionBase(key));
         const mark=actor.tableGlass;
         if(mark){
           const sip=tableSip(mark,sim.elapsed);
           first||=!!sip?.fromHand;
           last||=!!sip?.toHand;
+          if(!opening && sip?.fromHand)opening=cafe.tableTopic(actor);
+          const current=portionLevel(actor.carry);
+          if(current!==level){
+            assert.ok(sip?.swallow>.8);
+            changes.push(current);
+            level=current;
+          }
           if(seatedCheck(actor,actor.look,sim.elapsed)){
             assert.equal(sip,null);
             assert.equal(chair.cup,mark);
             checked=true;
             if(!answer){
-              const topic=cafe.tableTopic(actor);
-              assert.equal(topic.name,'How’s the '+name+'?');
-              answer=topic.answer();
+              assert.equal(level,middle);
+              assert.equal(opening?.name,'How’s the '+name+'?');
+              answer=opening.answer();
             }
           }
         }
@@ -366,7 +381,8 @@ test('a customer can set down their purchase, answer about it and leave with the
       }
       assert.ok(first && last && checked && answer);
       assert.ok(!actor.patioStop && !actor.tableGlass && !chair.cup);
-      assert.equal(actor.carry,key);
+      assert.deepEqual(changes,middle===portionLevel(key)?[end]:[middle,end]);
+      assert.equal(portionLevel(actor.carry),end);
       assert.equal(actor.state,'walk');
     }finally{crowd.dispose();}
   }
