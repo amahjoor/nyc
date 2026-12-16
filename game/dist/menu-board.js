@@ -2,6 +2,7 @@ import {steamTrays} from './lunch-line.js';
 import * as THREE from './vendor/three.module.min.js';
 import { roomPoint, CEILING } from './room.js';
 import { pastryTrays } from './pastry-case.js';
+import {drawRoastPrint} from './roast-prints.js';
 import { counterMenu } from './counter-menu.js';
 
 export function menuMount(m,{board}) {
@@ -55,7 +56,7 @@ function paint(ctx,room,w,h){
 
 // One material and draw for both the hanging menu and the handwritten
 // tags in the case. Repeated products reuse one area of the canvas.
-export function buildMenu(room,y){
+export function buildMenu(room,y,blend){
   const {a,b,w,h,up}=room.board;
   const right=Math.sign(room.tx*room.nz-room.tz*room.nx)||1;
   const canvas=document.createElement('canvas'), scale=boards[room.style]?336:256;
@@ -81,16 +82,20 @@ export function buildMenu(room,y){
       cards.push({card,face:t.face,name,price,slot:slots.get(name)});
     }
   }
-  canvas.width=Math.round(w*scale);
-  const columns=Math.max(1,Math.floor(canvas.width/207)),cell=Math.floor(canvas.width/columns);
+  const width=Math.round(w*scale);
+  const columns=Math.max(1,Math.floor(width/207)),cell=Math.floor(width/columns);
   canvas.height=height+Math.ceil(slots.size/columns)*92;
+  // One square beside the price cards holds every copy of the house
+  // blend, from the framed wall print to the stock on both shelves.
+  const print=blend?.labels.length?Math.min(384,canvas.height):0;
+  canvas.width=width+(print?print+4:0);
   const ctx=canvas.getContext('2d');
   const lettering=new THREE.CanvasTexture(canvas);
   lettering.colorSpace=THREE.SRGBColorSpace;lettering.anisotropy=4;
   let release=null,ready;
   if(room.finish.counterService || room.finish.cafe && room.finish.cafe!=='roast')
     ({release,ready}=counterMenu(canvas,ctx,room,lettering,height));
-  else paint(ctx,room,canvas.width,height);
+  else paint(ctx,room,width,height);
   const position=[],uv=[];
   function quad(x,z,H,da,db,dx,dy,u,v,du,dv){
     for(const [s,t] of [[0,0],[1,0],[1,1],[0,0],[1,1],[0,1]]){
@@ -100,7 +105,13 @@ export function buildMenu(room,y){
       uv.push((u+du*s)/canvas.width,1-(v+dv*(1-t))/canvas.height);
     }
   }
-  quad(a,b,up,0,1,w,h,0,0,canvas.width,height);
+  quad(a,b,up,0,1,w,h,0,0,width,height);
+  if(print){
+    drawRoastPrint(ctx,blend.edition,width+4,0,print);
+    for(const p of blend.labels){
+      quad(p.a,p.b,p.up,p.side,p.side?0:1,p.w,p.h,width+6,2,print-4,print-4);
+    }
+  }
   for(const {card:[x,z,H],face:[da,db],name,price,slot} of cards){
     const u=slot%columns*cell,v=height+Math.floor(slot/columns)*92;
     ctx.fillStyle='#fff2cd';ctx.fillRect(u,v,cell,92);

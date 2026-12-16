@@ -56,6 +56,7 @@ import {salonFitOut,salonDetails} from './salon-detail.js';
 import { diningDetails } from './dining-detail.js';
 import { diningAxis } from './place-setting.js';
 import { apparelDetails, displayLighting } from './apparel-detail.js';
+import {houseBlend,roastGallery} from './roast-prints.js';
 import { menuMount } from './menu-board.js';
 import { pastryDisplay } from './pastry-case.js';
 import { roomModel,roomSurface } from './room-model.js';
@@ -140,7 +141,7 @@ function pendants(m,room) {
   }
 }
 
-function frameArt(m,room,side,b,up,w,h,index) {
+function frameArt(m,room,side,b,up,w,h,index,blend) {
   const near=room.width/2;
   const put=(x,z,d,width,height,color,tile)=>{
     if(side)m.box(side*(near-x),b,d,width,height,z,color,tile);
@@ -150,10 +151,12 @@ function frameArt(m,room,side,b,up,w,h,index) {
   put(.055,up+.024,.01,w-.048,h-.048,0xe4d2aa,5);
   put(.064,up+.032,.011,w-.064,h-.064,0xf4ecd8);
   const pad=Math.min(w,h)*.085;
-  m.picture(side?side*(near-.074):b,side?b:room.depth-.074,up+pad,w-2*pad,h-2*pad,index,side);
+  if(blend && index===0){
+    blend.labels.push({a:side*(near-.074),b,up:up+pad,w:w-2*pad,h:h-2*pad,side});
+  }else m.picture(side?side*(near-.074):b,side?b:room.depth-.074,up+pad,w-2*pad,h-2*pad,index,side);
 }
 
-function millwork(m,room) {
+function millwork(m,room,blend) {
   const {width:w,depth:d,style,finish}=room;
   const dark=style==='clothes'?0x312921:0x4a3329;
   const rails=[[.074,.103,.046,dark,1],[1.132,.05,.071,dark,1],[1.18,.013,.074,brass,5],
@@ -170,13 +173,17 @@ function millwork(m,room) {
       m.box(side*(w/2-.074),b,.116,.212,.016,2.784,brass,5);
     }
     if(style==='coffee'&&side<0)continue;
-    const posters=style==='coffee'?[13,12,0,15]:style==='clothes'?[8,14,10,11]:
+    const posters=style==='coffee'?roastGallery(room):style==='clothes'?[8,14,10,11]:
       style==='bakery'?[1,12,13,15]:style==='music'?[11,10,9,8]:[7,14,12,15];
-    let i=0;
-    for(let b=start+1.73;b<d-.75;b+=3.15) {
-      const tile=posters[(i+++(side>0?1:0))%posters.length];
+    const sites=[];
+    for(let b=start+1.73,index=0;b<d-.75;b+=3.15,index++) {
       const blocked=room.things.some(t=>side*t.a+t.w/2>w/2-.18 && t.y+t.h>1.42 && Math.abs(t.b-b)<(t.d+1.24)/2);
-      if(!blocked)frameArt(m,room,side,b,1.444,1.155,1.188,tile);
+      if(!blocked)sites.push({b,index});
+    }
+    for(const [i,{b,index}] of sites.entries()){
+      const slot=style==='coffee'?i:index+Number(side>0);
+      const tile=blend && sites.length===1?0:posters[slot%posters.length];
+      frameArt(m,room,side,b,1.444,1.155,1.188,tile,blend);
     }
   }
   // Overhead timber and built-up capitals, plus a lit reveal around the
@@ -209,13 +216,15 @@ function millwork(m,room) {
 }
 
 // A paper gusset and heat seal, with the printed face on the bag itself.
-function coffeeBag(m,a,b,y,label,side=0,scale=1) {
+function coffeeBag(m,a,b,y,label,blend,side=0,scale=1) {
   const point=(u,v,h)=>side?[a+side*v*scale,b+u*scale,y+h*scale]:[a+u*scale,b+v*scale,y+h*scale];
   const body=(w,d,z)=>[point(-w,-d,z),point(w,-d,z),point(w,d,z),point(-w,d,z)];
-  const kraft=label===2?0xbf915b:signs[label];
+  const kraft=blend && label===0?blend.edition.colors[5]:label===2?0xbf915b:signs[label];
   m.skin([body(.074,.05,0),body(.078,.05,.17),body(.073,.012,.219),body(.077,.012,.242)],kraft,1);
   const [x,z]=point(0,-.052,.02);
-  m.picture(x,z,y+.02*scale,.14*scale,.144*scale,label,side);
+  if(blend && label===0){
+    blend.labels.push({a:x,b:z,up:y+.02*scale,w:.14*scale,h:.144*scale,side});
+  }else m.picture(x,z,y+.02*scale,.14*scale,.144*scale,label,side);
   m.rod(point(-.077,0,.23),point(.077,0,.23),.011*scale,kraft,0);
 }
 
@@ -239,7 +248,7 @@ function pot(m,a,b,y,size,seed) {
   }
 }
 
-function coffee(m,room) {
+function coffee(m,room,blend) {
   const edge=room.width/2;
   const bar=room.things.find(t=>t.counter==='coffee');
   if(bar) {
@@ -256,7 +265,7 @@ function coffee(m,room) {
         for(const s of [-1,1])m.rod([-edge+.065,b+s*.81,y-.162],[-edge+.218,b+s*.81,y],.012,brass);
         for(let j=-4;j<=4;j++) {
           const tile=(j+5+Math.floor(y))%4;
-          if(j!==4)coffeeBag(m,-edge+.158,b+j*.194,y+.054,tile,-1,1.12);
+          if(j!==4)coffeeBag(m,-edge+.158,b+j*.194,y+.054,tile,blend,-1,1.12);
           else pot(m,-edge+.159,b+.782,y+.054,.34,4);
         }
       }
@@ -316,6 +325,7 @@ export function shopDetails(room,y) {
   if(lunch)lunchRoom(model,room);
   const fitted=new Set(room.shopScenes?.flatMap(p=>p.fixtures||[]));
   const cafe=room.finish?.cafe;
+  const blend=houseBlend(room);
   const newBar=cafe && cafe!=='roast';
   if(room.finish?.venue)venueDetails(model,room);
   else if(room.finish?.showroom)layRugs(model,room.finish.rugs);
@@ -352,12 +362,13 @@ export function shopDetails(room,y) {
   const house=room.finish?.house;
   if(house)fittingMirror(model,room);
   if(house && house!=='loft')fashionInterior(model,room);
-  else if(loft && !newBar)millwork(model,room);
+  else if(loft && !newBar)millwork(model,room,blend);
   windowReveals(model,room,!loft && !salon && !lunch && room.style!=='bank');
   menuMount(model,room);
-  if(room.style==='coffee' && !newBar)coffee(model,room);
+  if(room.style==='coffee' && !newBar)coffee(model,room,blend);
   let bagCount=0;
   return {
+    blend,
     // Return true only when this batch supplies the complete fixture. The
     // original plan remains the source of truth for interactions.
     draw(t) {
@@ -417,13 +428,13 @@ export function shopDetails(room,y) {
       else if(t.shape==='stool')stool(model,t);
       else if(t.shape==='table')table(model,t,room);
       else if(room.style==='clothes' && t.shape==='shirt')knit(model,t);
-      else if(t.shape==='coffeeBag')coffeeBag(model,t.a,t.b,t.y,(bagCount++)%4);
+      else if(t.shape==='coffeeBag')coffeeBag(model,t.a,t.b,t.y,(bagCount++)%4,blend);
       else return false;
       return true;
     },
     parts(){
       return {
-        wood:model.buildGeometry(),glass:crystal?.buildGeometry(),hot:dishes?.buildGeometry(),
+        blend,wood:model.buildGeometry(),glass:crystal?.buildGeometry(),hot:dishes?.buildGeometry(),
         tickets:tickets.map(t=>ticketFace(t,model.right)),
         editions:editions && Array.from(editions,([t,range])=>[room.things.indexOf(t),range]),
         stems:crystal?.stems,clocks,shoes:samples?.slots,caseSlots,servings,turns,panes,

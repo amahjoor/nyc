@@ -545,7 +545,7 @@ export function buildRoom(room, y = 0, { streetView = false, furnishings = null 
   let menuBoard = null,menuReady;
   let releaseMenu;
   if (room.board && typeof document !== 'undefined') {
-    const menu=buildMenu(room,y);
+    const menu=buildMenu(room,y,details.blend);
     menuBoard=menu.mesh;releaseMenu=menu.release;menuReady=menu.ready;
     menuBoard.frustumCulled=streetView;
     group.add(menuBoard);

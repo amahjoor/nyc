@@ -30,6 +30,7 @@ export function unpackFurnishings(plan,{stock,handled}){
   for(const layer of layers)if(stock[layer])parts[layer]=unpackMesh(stock[layer]);
   const batch=new Set(handled.map(i=>plan.things[i]));
   return {
+    blend:stock.blend,
     draw:t=>batch.has(t),
     mesh(mask){return fitDetails(this,parts,plan,0,mask);},
   };
