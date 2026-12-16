@@ -286,6 +286,27 @@ test('a companion waits for the walk signal and clear traffic, completes an admi
   }finally{crowd.dispose();}
 });
 
+test('somebody startled out of a crossing walks on from where they stand', () => {
+  const walks = corner(), j = junction();
+  const crowd = createCrowd({ life: life(.12), capacity: 300, range: 150, random: seeded(11) });
+  const context = time => ({ walks, focus: { x: 0, z: 0 }, hours: 13, time, junctions: [j], cars: [] });
+  try {
+    crowd.update(.016, context(0));
+    const let_go = new Set();
+    for (let i = 0; i < 60 * 90 && let_go.size < 6; i++) {
+      crowd.update(1 / 60, context(i / 60));
+      // A fright drops the crossing somebody was waiting for or part-way over, and leaves them as they were.
+      for (const person of crowd.people) if (!let_go.has(person) && (person.state === 'cross' && person.progress > .3 || person.state === 'wait')) {
+        person.hop = null; let_go.add(person);
+      }
+    }
+    assert.ok([...let_go].some(person => person.landing !== undefined), 'someone was in the road');
+    assert.equal(let_go.size, 6);
+    for (let i = 0; i < 120; i++) crowd.update(1 / 60, context(90 + i / 60));
+    for (const person of let_go) assert.ok(person.gone || person.hop || person.state === 'walk', person.state);
+  } finally { crowd.dispose(); }
+});
+
 test('walkers keep to the sidewalk, turn corners, and wait for the walk signal before crossing', () => {
   const walks = corner(), j = junction();
   // Timid walkers only: nobody crosses against the hand.

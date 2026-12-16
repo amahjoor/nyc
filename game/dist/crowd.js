@@ -1079,6 +1079,13 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
     const { junctions = [], cars = [], time } = context;
     if (!dt) return;
     person.age += dt;
+    // Somebody who started at a gun or a shot has let go of the crossing they were on (startle, hitByShot).
+    // Waiting at the kerb or part of the way over, they go on from where they stand.
+    if (!person.hop && (person.state==='wait' || person.state==='cross')) {
+      person.landing=null;person.crossStep=null;person.queuePoint=null;person.curbSpot=null;person.crossingPatience=null;
+      rejoin(person);
+      if (person.gone) return;
+    }
     const run = person.run, at = along(run,person.s);
     if(person.state==='walk' && followRoadDetour(person,others,dt))return;
     const onWalk = sidewalkBounds(person,at);
