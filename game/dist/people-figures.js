@@ -13,7 +13,7 @@ import {fitPress} from './press-motion.js';
 import {monitorFit} from './headphones.js';
 import {danceStep,mixRecords} from './music-motion.js';
 import {createReaderAttention} from './reader-attention.js';
-import {createPhoneChecks,fitStreetPhone} from './street-phone.js';
+import {createPhoneChecks,fitStreetPhone,phoneOverDrink} from './street-phone.js';
 import {checkFit} from './fitting-motion.js';
 import {fitTrial} from './trial-motion.js';
 import {fitWheelWork} from './wheel-motion.js';
@@ -952,7 +952,8 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
         if(passing)makeRoom(entry.rig,pose,passing,Boolean(vessel||check));
         if(clutch)fitWound(entry.rig,pose,clutch,{time:dailyTime,seed:member});
         if(check?.seated)readers.notice(actor,check,x,y,z,heading,height||entry.height,room);
-        const phone=check && fitStreetPhone(entry.rig,pose,check,scale);
+        const phone=check && fitStreetPhone(entry.rig,pose,check,scale,
+          phoneOverDrink(mark,placed,x,y,z,heading));
         if(phone){
           deviceGaze=phone.eyes;
           replySmile=phone.smile;

@@ -81,9 +81,20 @@ function swipe(time,seed){
   return {x,y,contact:tap+stroke,travel:drag-ease((t-2.866)/.925)};
 }
 
+// Height of the glass in the seated reader's frame. Leave drinks at
+// the far end of a table alone. The wrist travels below the centre
+// of the handset and the other hand may swing in to type.
+export function phoneOverDrink(mark,vessel,x,y,z,heading){
+  if(!mark || !vessel)return 0;
+  const c=Math.cos(heading),s=Math.sin(heading),dx=mark.x-x,dz=mark.z-z;
+  const front=dx*s+dz*c,side=dx*c-dz*s;
+  if(front<.23 || front>.622 || side<-.253 || side>.315)return 0;
+  return mark.y-y+(vessel.straw?.[1]||vessel.height);
+}
+
 // The object is a fixed physical size. Solve in one body's coordinates
 // and transform its centre back to the pavement exactly once.
-export function fitStreetPhone(rig,pose,cue,scale=1){
+export function fitStreetPhone(rig,pose,cue,scale=1,rim=0){
   const {time,seed,lift,film=0,call=0,seated,pocket=1}=cue;
   const chain=limbFit(rig,pose),frame=name=>chain.frame(rig.index.get(name));
   const action=cue.screenTime??time,glance=cue.glance,up=glance?.head||0;
@@ -122,7 +133,8 @@ export function fitStreetPhone(rig,pose,cue,scale=1){
   // little higher to keep the heel of the palm clear of the rim.
   if(seated){
     if(thumb)high.x+=.023+.014*seed;
-    high.y=Math.max(high.y-.046*up,(.432/scale-shoulders.y)/s);
+    const floor=Math.max(.432,rim+.131+.007*breath);
+    high.y=Math.max(high.y-.046*up,(floor/scale-shoulders.y)/s);
     high.y+=.024*keyboard*(1-up)+.009*beat;
     // Make room for both cuffs. This clearance is also needed on the
     // pause between keys, when the tapping hand is closest to the coat.

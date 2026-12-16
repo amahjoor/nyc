@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Matrix4,Vector3} from '../dist/vendor/three.module.min.js';
-import {fitStreetPhone} from '../dist/street-phone.js';
+import {fitStreetPhone,phoneOverDrink} from '../dist/street-phone.js';
+import {coffeeVessel} from '../dist/drink-motion.js';
 import {scrollPage} from '../dist/handset-scroll.js';
 import {readingPoint} from '../dist/reader-attention.js';
 import {messages} from '../dist/handset-text.js';
@@ -217,7 +218,8 @@ test('the phone and both hands clear a tall patio glass, including the pause to 
         typing:1,lift:1,glance:mode==='text'?{head:1,eyes:1,yaw:-.8,pitch:-.31}:null};
       let gap=1;
       check(t,matrix,(rig,pose)=>{
-        const phone=fitStreetPhone(rig,pose,cue,k);
+        const rim=phoneOverDrink(glass,coffeeVessel(guest.carry),0,0,0,0);
+        const phone=fitStreetPhone(rig,pose,cue,k,rim);
         const centre=phone.position.multiplyScalar(k);
         const inverse=phone.rotation.invert();
         for(let j=0;j<19;j++){
@@ -274,6 +276,48 @@ test('one-handed scrolling keeps the thumb pad on the moving page and the other 
         }else previous=null;
       }
       assert.ok(touches>18);
+    }
+  }
+});
+
+test('a reader clears a bakery mug all the way from the lap, including the mirrored booth',()=>{
+  const mug=coffeeVessel('mug'),table=.739,seatHeight=.451;
+  for(const [id,scale,seatKind,clip] of [[36,.987,'booth','seatBooth'],[12,.981,'chair','seatChair']]){
+    const support=seatSupport({seatKind,seatHeight},scale,true);
+    const probe=handProbe(clip,support)(id),matrix=new Matrix4().makeScale(scale,scale,scale);
+    for(const x of [.146,-.146]){
+      const root=new Vector3(17,8+seatHeight,6),heading=1.002;
+      const centre=new Vector3(x,table-seatHeight,.457);
+      const mark=centre.clone().applyAxisAngle(new Vector3(0,1,0),heading).add(root);
+      const rim=phoneOverDrink(mark,mug,root.x,root.y,root.z,heading);
+      assert.ok(Math.abs(rim-(table-seatHeight+mug.height))<1e-5);
+      assert.equal(phoneOverDrink(mark,mug,root.x,root.y,root.z,heading+Math.PI),0);
+      for(const mode of ['scroll','text']){
+        const levels=[.11,.32,.52,.69,.83,.91,.97,1,1,1,1,1,.92,.76,.54,.39,.15];
+        for(const [j,lift] of levels.entries()){
+          const time=j*.22,glance=j===10?{head:1,eyes:1,yaw:.74,pitch:-.18}:null;
+          const cue={time,mode,thread:2,oneHand:mode==='scroll',seated:true,atTable:true,
+            seed:.19,rhythm:.57,lift,typing:lift===1?1:0,glance};
+          let gap=1;
+          probe(time,matrix,(rig,pose)=>{
+            const phone=fitStreetPhone(rig,pose,cue,scale,rim);
+            const inverse=phone.rotation.invert();
+            for(let k=0;k<9;k++){
+              const q=centre.clone();q.y+=mug.height*k/8;
+              q.sub(phone.position.clone().multiplyScalar(scale)).applyQuaternion(inverse);
+              const d=Math.hypot(Math.max(0,Math.abs(q.x)-.037),Math.max(0,Math.abs(q.y)-.075),
+                Math.max(0,Math.abs(q.z)-.007));
+              assert.ok(d>mug.radius+.009);
+            }
+          },(name,p)=>{
+            p.sub(centre);
+            const bowl=Math.max(Math.hypot(p.x,p.z)-mug.radius,-p.y,p.y-mug.height);
+            const handle=Math.hypot(Math.hypot(p.x-Math.sign(x)*.052,p.y-.044)-.023,p.z)-.006;
+            gap=Math.min(gap,bowl,handle);
+          });
+          assert.ok(gap>.01,[id,mode,x,lift,gap].join(' '));
+        }
+      }
     }
   }
 });
