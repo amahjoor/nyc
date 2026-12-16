@@ -173,43 +173,35 @@ body:has(.cash-display:not([hidden])) .mission-panel { top:var(--money-clearance
   inset: 0;
   overflow: hidden;
   pointer-events: none;
-  background: #000;
+  background: #10181c;
   transition: opacity 1.2s ease-out;
 }
 .startup-art.is-leaving { opacity: 0; }
-.startup-grid, .startup-tracks {
-  position: absolute;
-  inset: -40% -30% -40% 12%;
-  transform: rotate(-26deg);
-  mask-image: linear-gradient(to right, transparent 12%, #000 45%);
-}
-.startup-grid {
-  background-image: linear-gradient(90deg, #fff0dc13 1px, transparent 1px),
-    linear-gradient(#fff0dc21 1px, transparent 1px);
-  background-size: 118px 44px;
-  animation: startup-grid 3.8s linear infinite;
-}
-.startup-tracks { display: grid; align-content: center; gap: clamp(23px, 6vh, 65px); }
-.startup-tracks i { position: relative; height: 2px; background: #fff0dc25; color: var(--brand-red); }
-.startup-tracks i::before {
+/* The pin in the lobby map sits at the center of its viewBox. */
+.startup-art::before {
   content: "";
   position: absolute;
-  inset: -3px auto -3px 0;
-  width: 27%;
-  border-radius: 12px;
-  background: linear-gradient(90deg, transparent, currentColor 88%, var(--brand-cream));
-  box-shadow: 0 0 27px -5px currentColor;
-  animation: startup-train 2.5s linear infinite;
+  inset: 0 -44% 0 0;
+  background: url("./assets/broome-map.svg") center / cover no-repeat;
+  mask-image: linear-gradient(106deg, #0001 4%, #0001 25%, #000 47%, #0008 75%);
 }
-.startup-tracks i:nth-child(even) { color: var(--brand-cream); }
-.startup-tracks i:nth-child(even)::before { animation-direction: reverse; animation-duration: 3.4s; }
-.startup-tracks i:nth-child(1)::before { animation-delay: -1.1s; }
-.startup-tracks i:nth-child(2)::before { animation-delay: -2.7s; }
-.startup-tracks i:nth-child(3)::before { animation-delay: -1.8s; }
-.startup-tracks i:nth-child(4)::before { animation-delay: -1.3s; }
-.startup-tracks i:nth-child(5)::before { animation-delay: -2.1s; }
-@keyframes startup-grid { to { background-position: 118px 0, 0 44px; } }
-@keyframes startup-train { from { transform: translateX(-110%); } to { transform: translateX(390%); } }
+.startup-art::after {
+  content: "";
+  position: absolute;
+  width: max(11.5vh, 5.1vw);
+  aspect-ratio: 1;
+  top: 50%;
+  left: 72%;
+  border: 2px solid #ff796f;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  animation: startup-pin 2.8s ease-out infinite;
+}
+@keyframes startup-pin {
+  0% { transform: translate(-50%, -50%) scale(1); opacity: 0; }
+  18% { opacity: .78; }
+  82%, 100% { transform: translate(-50%, -50%) scale(2.7); opacity: 0; }
+}
 .intro:has(#startup-loading:not([hidden])) .intro-title { animation: startup-title .5s cubic-bezier(.2, .7, .2, 1) both; }
 @keyframes startup-title { from { opacity: .4; transform: translateX(-22px); } }
 .start-actions {
@@ -218,7 +210,7 @@ body:has(.cash-display:not([hidden])) .mission-panel { top:var(--money-clearance
   gap: 12px;
   align-items: center;
 }
-.startup-loading { padding: 0 6px; }
+.startup-loading { padding: 0 6px; text-shadow: 0 1px 5px #10181c; }
 #start-online[hidden] + .startup-loading { grid-column: 1 / -1; width: min(320px, 100%); padding: 0; }
 #start-online:not([hidden]) + .startup-loading #startup-stage { font: 600 14px/1.25 var(--ui); }
 #start-online:not([hidden]) + .startup-loading #startup-progress { margin: 10px 0 0; }
@@ -252,12 +244,19 @@ body:has(.cash-display:not([hidden])) .mission-panel { top:var(--money-clearance
   color: var(--brand-cream);
   font: 500 14px/1.45 var(--ui);
 }
-@media (max-width: 700px) {
-  .startup-grid, .startup-tracks { opacity: .68; mask-image: linear-gradient(to right, transparent 22%, #000 76%); }
+@media (max-aspect-ratio: 6/5) {
+  .startup-art::before {
+    inset: 0 -24% 48% 0;
+    mask-image: linear-gradient(177deg, #000 35%, #000b 55%, transparent 96%);
+  }
+  .startup-art::after { top: 26%; left: 62%; width: max(6vh, 4.4vw); }
+}
+@media (max-width: 760px) and (aspect-ratio > 6/5) {
+  .startup-art::before { inset: -16% -55% 0 0; mask-image: linear-gradient(109deg, #0002 34%, #000 55%, #0007 85%); }
+  .startup-art::after { top: 42%; left: 77.5%; width: max(13.35vh, 5.5vw); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .startup-grid, .startup-tracks i::before, .intro:has(#startup-loading:not([hidden])) .intro-title { animation: none; }
-  .startup-tracks i::before { left: 55%; }
+  .startup-art::after, .intro:has(#startup-loading:not([hidden])) .intro-title { animation: none; }
 }
 .game-wordmark {
   margin: 0;
