@@ -1,5 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {carriedItems} from '../dist/carried-items.js';
+import {shoePackage} from '../dist/shoe-carton.js';
+import {Vector3} from '../dist/vendor/three.module.min.js';
 import {fittingStock} from '../dist/shop-stock.js';
 import {planRoom,buildRoom} from '../dist/interiors.js';
 import {counterPath} from '../dist/shop-life.js';
@@ -56,4 +59,34 @@ test('walls and islands use models from the shop inventory with a live mirror at
     }finally{group.userData.dispose();}
   }
   assert.equal(lines.size,shops.length);
+});
+
+test('a carton keeps its store label at handoff and shares a single draw with matching boxes',t=>{
+  const props=carriedItems(3),lines=new Set(),colours=new Set();
+  t.after(()=>props.dispose());
+  for(const name of shops){
+    const visit={room:shop(name)};
+    const key=shoePackage({serviceOwner:visit});
+    assert.equal(shoePackage({visit}),key);
+    lines.add(key);
+    props.begin();
+    props.add(key,new Vector3(),0);
+    props.add(key,new Vector3(1,0,0),.35);
+    const active=props.group.children.filter(m=>m.visible && m.name.startsWith('shoebox'));
+    assert.equal(active.length,1);
+    const [mesh]=active;
+    assert.equal(mesh.count,2);
+    assert.equal(mesh.name,key);
+    assert.ok(mesh.castShadow);
+    const g=mesh.geometry;
+    assert.equal(g.groups.length,0);
+    assert.ok(g.index.count<180);
+    g.computeBoundingBox();
+    assert.ok(g.boundingBox.getSize(new Vector3()).distanceTo(new Vector3(.341,.141,.227))<.0001);
+    assert.equal(g.boundingBox.min.y,0);
+    assert.ok(g.attributes.uv.array.every(n=>n>0 && n<1));
+    colours.add(g.attributes.color.array.slice(0,3).join(','));
+  }
+  assert.equal(lines.size,shops.length);
+  assert.equal(colours.size,shops.length);
 });

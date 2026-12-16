@@ -27,6 +27,7 @@ import { lightServing } from './human-light.js';
 import { servingMaterial } from './food-surface.js';
 import { isServing,servingGeometry } from './serving-models.js';
 import { portionBase,portionLevel } from './food-catalog.js';
+import {shoeCarton} from './shoe-carton.js';
 import { fittingStock } from './shop-stock.js';
 import { inspectionMesh } from './room-props.js';
 
@@ -75,11 +76,6 @@ function pieces(foodOnly){
       cylinder(.002,.004,.009,0,-.0555,0,0xc33740)],
     dumbbell:[handle(.013,.16,0,0xbfc4c6),...[-.098,.098].map(x=>handle(.056,.052,x,0x383b40))],
     jewel:model('ringSample','#e6c681',g=>g.translate(0,.012,0)).concat([box(.079,.016,.071,0,.008,0,0x364942)]),
-    shoebox:[box(.337,.109,.222,0,.0545,0,0x994a29),box(.338,.006,.223,0,.105,0,0x4f2519),
-      box(.341,.033,.227,0,.1245,0,0xc0522c),box(.051,.001,.082,0,.141,0,0xefe4d4),
-      ...[-1,1].flatMap(s=>[box(.002,.071,.099,s*.169,.054,.045,0xf4ede2),
-        box(.002,.011,.058,s*.171,.076,.055,0x292a2a),box(.002,.019,.05,s*.171,.04,.032,0x484443),
-        box(.002,.025,.015,s*.171,.04,.075,0x2d2928),box(.002,.014,.038,s*.169,.071,-.061,0x351a12)])],
     ...Object.fromEntries(fittingStock('phones').map((item,i)=>[i?item.sku:'phone',
       model('phone',item.color,g=>g.rotateY(Math.PI).translate(0,-.05,0))])),
     ...Object.fromEntries(fittingStock('music').map((item,i)=>[i?item.sku:'guitar',
@@ -137,13 +133,15 @@ export function carriedItems(capacity,foodOnly=false,centreDrinks=false,ready=nu
     const edition=/^folio-([0-9]|[1-3][0-9]|4[0-7])$/.exec(key);
     const gift=key.startsWith('nyc-')?keptEdition(key):
       /^parcel-([0-9]|1[0-5])$/.test(key)?{sku:key,name:'Shopping bag',form:'parcel',tile:Number(key.slice(7))}:null;
-    if(gift||edition||flowers||/^lp-[0-7]$/.test(key)||key.startsWith('sample-')){
-      const samples=gift?[keepsakeMesh(gift)]:edition?[hardback(Number(edition[1]))]:flowers?[bouquet(key)]:key.startsWith('sample-')?demoSample(key.slice(7)):[albumJacket(Number(key.at(-1)))];
+    const carton=key==='shoebox'||key.startsWith('shoebox-');
+    if(carton||gift||edition||flowers||/^lp-[0-7]$/.test(key)||key.startsWith('sample-')){
+      const samples=carton?[shoeCarton(key)]:gift?[keepsakeMesh(gift)]:edition?[hardback(Number(edition[1]))]:flowers?[bouquet(key)]:key.startsWith('sample-')?demoSample(key.slice(7)):[albumJacket(Number(key.at(-1)))];
       if(!samples)return false;
       batches[key]=samples.map(({geometry,material})=>{
         const mesh=new THREE.InstancedMesh(geometry,material,capacity);
         mesh.count=0;mesh.visible=false;mesh.layers.mask=group.layers.mask;mesh.frustumCulled=false;mesh.name=key;
         mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+        if(carton)mesh.castShadow=true;
         touchScreen(mesh,capacity);
         group.add(mesh);return mesh;
       });
@@ -246,7 +244,7 @@ export function carriedItems(capacity,foodOnly=false,centreDrinks=false,ready=nu
         mesh.dispose();
         if(shared.has(mesh.material))continue;
         mesh.geometry.dispose();
-        if(mesh.name.startsWith('sample-'))mesh.material.map?.dispose();
+        if(mesh.name.startsWith('sample-') || mesh.name.startsWith('shoebox'))mesh.material.map?.dispose();
         mesh.material.dispose();
       }
       for(const material of shared)material?.dispose();

@@ -19,6 +19,7 @@ import {createMeetups} from './handset-map.js';
 import {phoneOnTable} from './table-phone.js';
 import {roseCase} from './seated-phone.js';
 import {createPhoneChecks,fitStreetPhone,phoneOverDrink} from './street-phone.js';
+import {shoePackage} from './shoe-carton.js';
 import {carryBox} from './box-motion.js';
 import {checkFit} from './fitting-motion.js';
 import {fitTrial} from './trial-motion.js';
@@ -699,7 +700,8 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
         (carry==='fork' || job.meal.pastry && carry) && !actor.escape && !reaction && distance<NEAR;
       const exchanging=job?.parcel && !job.turning && !actor.escape && !reaction && distance<NEAR;
       const examine=job?.exhibit && job.actor===actor && !job.turning && !actor.escape && !reaction && distance<NEAR;
-      const carton=carry==='shoebox' && entry.rig && !reaction && distance<NEAR;
+      const box=carry==='shoebox' && shoePackage(actor);
+      const carton=box && entry.rig && !reaction && distance<NEAR;
       const parcel=carry?.startsWith('parcel-') && entry.rig && !reaction && distance<NEAR;
       const browsing=!reaction && !carry && distance<NEAR && !actor?.escape && actor?.visit?.browse?.inspection;
       const shelf=job?.shelf && job.actor===actor && clip==='pickUp' && !actor.escape && !reaction && distance<NEAR;
@@ -827,7 +829,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
           const {position,rotation}=checkFit(entry.rig,pose,job,actor,matrix);
           if(position){
             toolFrame.setFromAxisAngle(toolUp,heading).multiply(rotation);
-            props.add(carry,position.applyMatrix4(matrix),heading,toolFrame);
+            props.add(box,position.applyMatrix4(matrix),heading,toolFrame);
             carry=null;
           }
         }
@@ -835,7 +837,8 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
           const fittedItem=fitTrial(entry.rig,pose,job,(height||entry.height)/entry.height,actor,matrix);
           if(job.actor===actor){
             toolFrame.setFromAxisAngle(toolUp,heading).multiply(fittedItem.rotation);
-            props.add(job.demo.model==='album'||job.demo.model==='shoebox'?carry:'sample-'+carry,fittedItem.position.applyMatrix4(matrix),heading,toolFrame,null,null,fittedItem.touch);
+            const sample=box || (job.demo.model==='album'?carry:'sample-'+carry);
+            props.add(sample,fittedItem.position.applyMatrix4(matrix),heading,toolFrame,null,null,fittedItem.touch);
             carry=null;
           }
         }
@@ -997,7 +1000,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
         if(parcel || carton){
           const held=carton?carryBox(entry.rig,pose,scale):fitParcel(entry.rig,pose);
           toolFrame.setFromAxisAngle(toolUp,heading).multiply(held.rotation);
-          props.add(carry,held.position.applyMatrix4(matrix),heading,toolFrame);
+          props.add(box||carry,held.position.applyMatrix4(matrix),heading,toolFrame);
           carry=null;
         }
         if(book){
@@ -1126,7 +1129,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
           hand.y+=.019;
           toolFrame.setFromAxisAngle(toolUp,heading).multiply(toolNext.set(-Math.SQRT1_2,0,0,Math.SQRT1_2));
           props.add(carry,hand,heading,toolFrame);
-        }else props.add(carry,hand,heading);
+        }else props.add(box||carry,hand,heading);
       }
       if(cover>=0)umbrellas.add(cover,palmAt(entry,sample,matrix),heading,height||entry.height,time);
       return true;
