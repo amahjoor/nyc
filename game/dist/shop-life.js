@@ -1,4 +1,4 @@
-import {workCorner} from './cafe-desk.js';
+import {leavePhoneOut,workCorner} from './cafe-desk.js';
 import {glassPlace,guestGlass} from './tableware.js';
 import {tableForSeat} from './dining-place.js';
 import {KEY_TOP,TOUCH} from './piano-layout.js';
@@ -185,6 +185,7 @@ export function populateShop(view, tones) {
     }
   }
   if(mode==='cafe' && !bakery)workCorner(view);
+  if(mode==='cafe' || bakery)leavePhoneOut(view);
   view.nextVisit = random() * 5;
   view.random = random;
 }
