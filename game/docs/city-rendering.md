@@ -93,7 +93,11 @@ On **Mercer Street**, look for **Feather & Rye** in the afternoon. [A black-and-
 
 For this recording we picked the cookie from the bakery’s order rotation, hid the HUD and followed the guest with a moving camera. The customer chose a seat and took a phone break during play. The name and interior of this bakery are fictional.
 
-[Side B](city-view/thumb-scroll.mp4) follows a regular as she sets her mug down and scrolls through records with her thumb. Watch *Pearl Street* slide down the screen, then back up. Other regulars prefer to hold the phone in one hand and swipe with the other. The recording follows a guest from the room with the HUD hidden and the camera moving in for a closer look. The names and cover art on the phone are fictional.
+[By the bookstore](city-view/by-the-bookstore.mp4) follows a regular checking a message between sips. Look for the red pin on **Spring and Mercer** and the little subway marker for Prince Street. The street grid, tracks and stations come from the same city data as the game map. Players near **Bleecker and MacDougal** can see a different conversation with Ana. A rider crossing the city keeps the same map open until the next phone check.
+
+[Side B](city-view/thumb-scroll.mp4) follows another regular scrolling through records with her thumb. Watch *Pearl Street* slide down the screen, then back up. Some guests prefer to hold the phone in one hand and swipe with the other.
+
+These two clips use real-time gameplay with the HUD hidden and a moving camera for the close-ups. The conversations and album art are fictional.
 
 [Two questions at Feather & Rye](city-view/two-questions.mp4) shows the first-person controls and sound. Stand in the aisle facing a solo guest. Press **G** to ask about the cookie during their first bite. Wait for the answer, then try **G** again while they’re reading a message. If you walk away, they go back to their snack. This also works for guests taking a break with a drink in cafés and bars. Take a seat yourself and **G** goes back to table service where available.
 
@@ -173,11 +177,12 @@ The building survey supplies the city's shapes. The game fits facade details, sh
 
 ## Reproduce the checks
 
-Run these commands from `game/`.
+Run these commands from `game/`. The ten phone maps cover all five boroughs. If the bundled NYC street centerlines or MTA routes change, rebuild the maps with `node scripts/build-handset-map.mjs`.
 
 ```sh
 node scripts/storefront-survey.mjs --check
 node scripts/traffic-survey.mjs --check --kerbs
+node --test tests/handset-map.test.js tests/handset-screen.test.js tests/reader-contact.test.js tests/hand-detail.test.js
 node --test tests/seated-phone.test.js tests/handset.test.js tests/cafe-questions.test.js tests/pastry-motion.test.js tests/bakery-service.test.js
 node --test tests/window-models.test.js tests/salon-reflection.test.js tests/walking-pairs.test.js tests/street-stance.test.js tests/bike-lanes.test.js tests/bikes.test.js tests/roof-tanks.test.js
 node --test tests/subway.test.js tests/subway-lines.test.js tests/subway-seating.test.js tests/subway-signs.test.js tests/subway-concourse.test.js
