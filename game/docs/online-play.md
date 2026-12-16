@@ -29,16 +29,27 @@ Done, with the commit that did it:
 - [x] The feed above the radar. The lobby tells everyone, as it happens, who joined or left, who was wasted or busted, who took which aircraft or boat, who is riding with whom, that a court game started and that a sprint was finished. A nearby player's signal goes there too. Each line is tinted like its player on the map and fades after nine seconds; five show at most. A connection that drops and comes straight back is not reported as leaving and joining.
 - [x] Stepping through the players on the street map: the NEXT PLAYER button, the `[` and `]` keys, or a gamepad's shoulder buttons. The view goes to the player, and the pin with its route and travel button is put on them and follows them as they move.
 
+- [x] Buses online. The lobby's clock runs the city 48 times faster than real time for everyone, and the bus and subway timetables were read from it, so 48 buses left for every one scheduled. They queued nose to tail across junctions and the streets behind them stopped. Alone this never showed, because the game drops to real seconds while a bus is near. Online the timetables now take real seconds from the lobby (`7cd50144`).
+- [x] A booked cab is shown to everyone from the moment it is called, not only once its passenger is aboard. Two cabs called to one corner used to pull up into each other and neither game could move its own (`29e17752`).
+- [x] Traffic gives way to another player, and to the people of a street another game runs, only when they stand in the roadway. A friend on the pavement near the kerb used to hold a bus for as long as they stood there (`94dda9de`, `db718f3d`).
+- [x] Other players are solid, take seats and can be bumped in every game, not only in the one that runs the street (`db718f3d`).
+- [x] Two players in the same shop each see the other inside. Each pays with their own money.
+
 To do:
 
-- [ ] Two players in the same shop: check that each sees the other inside and at the till.
-- [ ] Deploy to the friends site.
+- [ ] Hailing a bus stop departure online waits in real time; alone it skips the wait.
+- [ ] Friends who visit a home see it as its owner furnished it (with the home update).
 
 ## What has been checked
 
 - Lobby server tests with real connections, and client tests for each module touched.
-- Two real browsers signed in to a local copy of the lobby (2026-12-16): one rode the motorcycle and flew the helicopter, the other boarded, was carried along, could not get out in the air and got out after landing.
-- Not yet checked in a browser: planes, boats, the bus, the tram and the train (they use the same code as the helicopter), the court menu, and D-Ride with two players.
+- Two real browsers signed in to a local copy of the lobby (2026-12-16), with screenshots:
+  - one rode the motorcycle and flew the helicopter, the other boarded, was carried along, could not get out in the air and got out after landing;
+  - the feed named the second player when they arrived;
+  - both stood in the same shop and each saw the other with their name;
+  - the map's NEXT PLAYER put the pin and a route on the other player;
+  - both booked a D-Ride at the same moment from the same corner: both cabs arrived at separate places at the kerb, the other game showed the booked cab with its driver and saw it drive off, and the cab booked in the game that did not run the street drove 760 metres through four streets and arrived, charging its fare.
+- Not checked in a browser: planes, boats, the bus, the tram and the train as shared craft (they use the same code as the helicopter), the court menu, the feed's other lines, and flagging down a cab from passing traffic online.
 
 ## Decisions that are the owner's to make
 
