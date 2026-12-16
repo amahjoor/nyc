@@ -4,6 +4,7 @@ import {planRoom} from '../dist/interiors.js';
 import {populateShop} from '../dist/shop-life.js';
 import {roomLocal} from '../dist/room.js';
 import {tableware} from '../dist/tableware.js';
+import {beginCounterShades,lightCounter,bindCounterShades,counterShade,tablePhoneShade} from '../dist/counter-shade.js';
 import {leavePhoneOut} from '../dist/cafe-desk.js';
 
 test('a phone has its own clear patch beside a drink, including skewed rooms and high window seats',()=>{
@@ -39,4 +40,24 @@ test('a phone has its own clear patch beside a drink, including skewed rooms and
   assert.ok(guests>100 && guests<240);
   assert.equal(houses.size,7);
   assert.deepEqual(seats,new Set(['chair','stool','booth']));
+});
+
+test('a rotated phone keeps its contact at a busy counter and clears it on departure',()=>{
+  const room={x:121,z:12,tx:-1,tz:0,nx:0,nz:1,skew:.12};
+  const other={...room,tx:1};
+  const first={uniforms:{}},second={uniforms:{}};
+  bindCounterShades(first,room);
+  bindCounterShades(second,other);
+  beginCounterShades();
+  lightCounter(room,4);
+  lightCounter(other,4);
+  const spot={x:117,y:4.75,z:7,heading:.37};
+  for(let i=0;i<20;i++)counterShade(0,spot,.06);
+  tablePhoneShade(0,spot);
+  const {a,b}=roomLocal(room,spot.x,spot.z);
+  assert.deepEqual(first.uniforms.phoneRest.value.toArray(),[a+b*room.skew,b,-Math.sin(.37),-Math.cos(.37)]);
+  assert.equal(first.uniforms.phoneTop.value,.75);
+  assert.equal(second.uniforms.phoneTop.value,0);
+  beginCounterShades();
+  assert.equal(first.uniforms.phoneTop.value,0);
 });

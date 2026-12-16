@@ -7,7 +7,7 @@ import {fitBook,counterCopy} from './book-motion.js';
 import {fitFlorist} from './florist-motion.js';
 import {scalpCoverage,cutLocal} from './scalp-shade.js';
 import {createExpressions} from './face-motion.js';
-import {counterShade,counterHands} from './counter-shade.js';
+import {counterShade,counterHands,tablePhoneShade} from './counter-shade.js';
 import {fitCheckout} from './checkout-motion.js';
 import {fitPress} from './press-motion.js';
 import {monitorFit} from './headphones.js';
@@ -758,9 +758,9 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
         phoneOnTable(actor.tablePhone,x,y,z,heading,(height||entry.height)/entry.height);
       if(onTable){
         const spot=actor.tablePhone;
-        point.set(spot.x,spot.y+.005,spot.z);
-        if(room>=0)counterShade(room,point,.067);
+        if(room>=0)tablePhoneShade(room,spot);
         if(!check){
+          point.set(spot.x,spot.y+.005,spot.z);
           toolFrame.setFromAxisAngle(toolUp,heading).multiply(onTable.rotation);
           props.add(roseCase(look)?'sample-street-phone-rose':'sample-street-phone-slate',
             point,heading,toolFrame,null,null,sleepingScreen);

@@ -9,14 +9,14 @@ const pt=new Vector3();
 function contacts(plan){
   let slot=byRoom.get(plan);
   if(!slot){
-    slot={count:{value:0},spots:{value:Array.from({length:limit},()=>new Vector4())}};
+    slot={count:{value:0},phone:{value:new Vector4()},top:{value:0},spots:{value:Array.from({length:limit},()=>new Vector4())}};
     byRoom.set(plan,slot);
   }
   return slot;
 }
 
 export function beginCounterShades(){
-  for(const batch of active)batch.slot.count.value=0;
+  for(const {slot} of active){slot.count.value=0;slot.top.value=0;}
   active.length=0;
 }
 
@@ -26,6 +26,8 @@ export function lightCounter(plan,floor){
 
 export function bindCounterShades(shader,plan){
   const slot=contacts(plan);
+  shader.uniforms.phoneTop=slot.top;
+  shader.uniforms.phoneRest=slot.phone;
   shader.uniforms.handCount=slot.count;
   shader.uniforms.handShades=slot.spots;
 }
@@ -42,6 +44,18 @@ export function counterShade(room,point,radius){
   spots.value[count.value++].set(a,y,b,radius);
 }
 
+// Only one regular per room leaves a phone out. Keep the actual
+// footprint separate from the round hand contacts so a busy till
+// can't steal the contact under the case.
+export function tablePhoneShade(room,spot){
+  const batch=active[room];
+  if(!batch)return;
+  const {plan:r,floor,slot}=batch;
+  const x=spot.x-r.x,z=spot.z-r.z,s=Math.sin(spot.heading),c=Math.cos(spot.heading);
+  slot.phone.value.set(x*r.tx+z*r.tz,-x*r.nx-z*r.nz,s*r.tx+c*r.tz,-s*r.nx-c*r.nz);
+  slot.top.value=spot.y-floor;
+}
+
 export function counterHands(room,rig,world,matrix){
   if(!active[room])return;
   for(const side of ['l','r']){
@@ -53,11 +67,28 @@ export function counterHands(room,rig,world,matrix){
 }
 
 export const COUNTER_UNIFORMS=/* glsl */`
+uniform vec4 phoneRest;
+uniform float phoneTop;
 uniform int handCount;
 uniform vec4 handShades[${limit}];
 `;
 
 export const COUNTER_SHADE=/* glsl */`
+if(phoneTop>0. && abs(p.y-phoneTop)<.012 && N.y>.22){
+  vec2 delta=vec2(p.x+p.z*roomSkew,p.z)-phoneRest.xy;
+  if(dot(delta,delta)<.016){
+    vec2 along=phoneRest.zw;
+    float forward=dot(along,delta);
+    vec2 edge=abs(vec2(dot(vec2(along.y,-along.x),delta),forward))-vec2(.029,.068);
+    float sd=length(max(edge,0.))+min(max(edge.x,edge.y),0.)-.008;
+    // The rim sits flush at the near end. Under the camera the
+    // shell rises by about seven millimetres and the shadow softens.
+    float gap=clamp(.0037+forward*.049,0.,.0075);
+    float contact=1.-smoothstep(-.004-gap,.006+gap*2.,sd);
+    float soft=.17*(1.-smoothstep(-.018,.031,sd));
+    outgoingLight*=1.-(.67*contact+soft)*smoothstep(.22,.88,N.y);
+  }
+}
 if(handCount>0 && N.y>.22 && p.y>.315 && p.y<1.82){
   float coverage=0.;
   for(int j=0;j<${limit};j++){
