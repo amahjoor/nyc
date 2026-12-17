@@ -174,7 +174,7 @@ export function openInventory(ctx){
 export function openFoodCounter(ctx){
   const {sim,interaction,sale,save}=ctx,room=sim.room,view=sim.doorway,bag=sim.shopping;
   // Seated at a table, the key is for the server.
-  if(openTableService(ctx))return true;
+  if((bag.order || !bag.ownDish(view)) && openTableService(ctx))return true;
   if(view?.plan?.place.id!==room?.place.id || !view?.clerk || (!room?.grocerySlots && !['eat','bar'].includes(room?.kind)))return false;
   const place=room.place,available=()=>sim.room?.place===place && !view.closed && !view.handoff && !sim.player.armed;
   if(!available()){sim._say('The counter is closed.');return true;}
@@ -221,6 +221,16 @@ export function openFoodCounter(ctx){
   }
   function counter(){
     const menu=menuFor(place),rows=[];
+    const dish=table && bag.ownDish(view);
+    if(dish)rows.push({name:'Pick up empty dish',note:'Return it at the counter',run:()=>{
+      if(bag.takeDish(view,dish))save();
+    }});
+    if(atCounter)for(const id of Object.keys(bag.inventory))if(bag.canReturn(id)){
+      const item=pantryItem(id),source=pantryItem(item.source);
+      rows.push({name:beverage(source)?'Return empty glass':'Return empty dish',note:source.name,run:()=>{
+        if(bag.returnDish(id))save();
+      }});
+    }
     if(bag.basket?.units.length)rows.push({name:'Check out basket',note:bag.basket.units.length+' items · '+money(bag.total(place)),run:()=>{
       if(startCounterOrder(sim,view,{basket:true,sale}))sim._say('The clerk is scanning your basket.');
     }});

@@ -1,4 +1,4 @@
-import {clearingLoad} from './clearing.js';
+import {clearingLoad,busTable,clearSurface} from './clearing.js';
 import {lidProfile,lidContact} from './drink-profile.js';
 import {counterChoice} from './counter-orders.js';
 import {cafeBreak,eatCourse,holdBreak,pastryCourse,positionUtensil} from './diner-course.js';
@@ -1207,19 +1207,6 @@ function tick(v,dt,time) {
   // carry still set the server would display the dish a second time.
   v.task=task.delivery||task.glass||task.sip||task.meal||task.receipt||task.payment||task.parcel?v.script.next().value:null;
   if(v.task)v.phase=v.task.phase;
-}
-
-function clearSurface(view,job){
-  if(job.mug)view.group?.userData.drinkAt?.(job.mug,'mug',false);
-  else view.group?.userData.mealAt?.(job.table,false);
-}
-
-function busTable(view,job){
-  if(!job.lifted)clearSurface(view,job);
-  job.cleared=true;
-  const owner=view.claims.get(job.table);
-  if(owner?.dineIn && !owner.released)return;
-  if(!view.cleanups.some(other=>other.table===job.table && !other.cleared))view.claims.delete(job.table);
 }
 
 function resetStem(view,job){

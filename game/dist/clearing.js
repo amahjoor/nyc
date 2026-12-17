@@ -64,3 +64,18 @@ export function clearingLoad(jobs,first,time){
   }
   return {entries,index:0,tray};
 }
+
+// The server and the player lift the same setting. Preserve a live
+// ticket and any other course still waiting for its own collection.
+export function clearSurface(view,job){
+  if(job.mug)view.group?.userData.drinkAt?.(job.mug,'mug',false);
+  else view.group?.userData.mealAt?.(job.table,false);
+}
+
+export function busTable(view,job){
+  if(!job.lifted)clearSurface(view,job);
+  job.cleared=true;
+  const owner=view.claims.get(job.table);
+  if(owner?.dineIn && !owner.released)return;
+  if(!view.cleanups.some(other=>other.table===job.table && !other.cleared))view.claims.delete(job.table);
+}

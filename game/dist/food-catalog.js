@@ -98,3 +98,18 @@ export function portionLevel(key){
   const level=Number(suffix);
   return Number.isFinite(level) && level>=0 && level<=2?level:2;
 }
+
+// These servings use paper, wood or plastic even when ordered to stay.
+// Inspect the physical container, since a coffee can be a cup or a mug.
+const disposable=new Set(['banana','oranges','cone','popcorn','chocolate','chips','doughnut-box','cut-fruit',
+  'mango-cup','italian-ice','pizza-margherita','soda-can','water','boba','protein-shake','smoothie']);
+const china=new Set(['espresso','latte','cappuccino','matcha','tea','green-tea','hot-chocolate','chai','sake','coffee']);
+export function breakableWare(key){
+  const base=portionBase(key);
+  if(!base)return null;
+  if(base==='mug' || base.startsWith('nyc-mug-'))return 'ceramic';
+  if(!/^(plate|drink)-/.test(base))return null;
+  const style=base.slice(6);
+  if(style.startsWith('togo-')||style.startsWith('hand-')||isSliceServing(style)||disposable.has(style))return null;
+  return base.startsWith('plate-')||china.has(style)?'ceramic':'glass';
+}

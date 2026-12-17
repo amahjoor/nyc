@@ -1,8 +1,9 @@
+import {busTable} from './clearing.js';
 import {withinCheckoutReach} from './checkout-model.js';
 import {readRegulars} from './regular-order.js';
 import {diningPlace,serviceTable} from './dining-place.js';
 import { payFor, purchaseLimit } from './money.js';
-import { servingFor,portionKey,isWrappedServing,isPastry,isSliceServing,takeawayServing } from './food-catalog.js';
+import { breakableWare,servingFor,portionKey,isWrappedServing,isPastry,isSliceServing,takeawayServing } from './food-catalog.js';
 import { groceries,groceryPrice } from './grocery-stock.js';
 import { carriedOrder,legacyDish,menuFor,PEP,plateStyle } from './menu.js';
 import { KIND } from './places.js';
@@ -361,7 +362,12 @@ export class Shopping{
     }else if(e.table && !e.remaining){
       const mug=e.drink?e.drinkSpot||{...e.table,y:e.table.h,temporary:true}:null;
       if(mug)e.view.group?.userData.drinkAt?.(mug,'mug',true,e.item,0);
-      e.view.cleanups.push({table:e.table,seat:roomLocal(e.view.plan,e.seat.x,e.seat.z),setting:e.setting,mug,emptyCarry:portionKey(servingFor(e.item,true),0),server:null,left:1.4});
+      const emptyId='empty-'+e.item.id;
+      const emptyCarry=portionKey(servingFor(e.item,true),0);
+      const takeable=!mug && breakableWare(emptyCarry) && pantryItem(emptyId);
+      // Give the guest a chance to pick up their own dish before a
+      // server claims it. Adjacent place settings can still be bussed.
+      e.view.cleanups.push({emptyId:takeable?emptyId:null,readyAt:this.sim.elapsed+(takeable?4:.86),table:e.table,seat:roomLocal(e.view.plan,e.seat.x,e.seat.z),setting:e.setting,mug,emptyCarry,server:null,left:1.4});
       if(this.sim.player.carry===e.carry)this.sim.player.carry=null;
     }else{
       if(e.table){
@@ -376,6 +382,34 @@ export class Shopping{
   receiveTakeaway(food,remaining=servingSize(food)){
     const packed=pantryItem('togo-'+food.id);
     this.receive(portionId(packed,remaining));
+  }
+  ownDish(view){
+    const sim=this.sim;
+    if(!view || view.closed || view.handoff || this.eating || this.payment || sim.player.armed ||
+      sim.room?.place.id!==view.plan.place.id)return;
+    const table=diningTable(sim,view);
+    return table && view.cleanups?.find(j=>j.emptyId && j.table===table &&
+      !j.server && !j.batch && !j.lifted && !j.cleared && !j.finished);
+  }
+  takeDish(view,job){
+    if(!job || this.ownDish(view)!==job)return false;
+    busTable(view,job);
+    view.cleanups.splice(view.cleanups.indexOf(job),1);
+    this.receive(job.emptyId);
+    return true;
+  }
+  canReturn(id){
+    const {room,player}=this.sim;
+    if(!room || player.armed || this.eating || this.payment || !this.inventory[id] ||
+      !withinCheckoutReach(room.register,room) || !id?.startsWith('empty-meal-'+room.place.kind+'-'))return false;
+    const item=pantryItem(id);
+    return Boolean(item && breakableWare(heldFood(item)));
+  }
+  returnDish(id){
+    if(!this.canReturn(id) || !this.discard(id))return false;
+    if(this.held===id)this.setHand(null);
+    this.sim._say('Thanks for bringing that back.',3);
+    return true;
   }
   heldEmpty(){
     const id=this.held;

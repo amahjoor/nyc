@@ -611,6 +611,10 @@ function atTable(ctx,o) {
     if(!d.drink)rows.push({name:'Pack '+name+' to go',run:()=>{if(o.pack(d))ctx.save?.();}});
     if(remaining>1)rows.push({name:(d.drink?'Drink the ':'Eat the ')+name,note:'Finish the serving',run:()=>o.consume(d)});
   }
+  const dish=here && bag.ownDish(o.view);
+  if(dish)rows.push({name:'Pick up empty dish',note:'Return it at the counter',run:()=>{
+    if(bag.takeDish(o.view,dish))ctx.save?.();
+  }});
   if(o.stage==='dining' && here){
     if(nextRound(o).length)rows.push({name:'Order something else',run:()=>o.ask('more')});
     if(o.due())rows.push({name:'Ask for the check',note:money(o.due()),run:()=>o.ask('check')});

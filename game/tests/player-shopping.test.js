@@ -482,3 +482,34 @@ test('an unpaid souvenir stays reserved during a warning and changes hands once 
     assert.equal(sim.cash,100);
   }finally{view.group.userData.dispose();}
 });
+
+test('a guest can beat the server to their plate, then hand it back only at the till',()=>{
+  const {bag,sim,room,view,placeOrder,tick,go,checkout}=store('italian',7);
+  try{
+    assert.ok(room.seats.find(s=>{go(s.a,s.b);sim.seat={x:sim.player.x,z:sim.player.z};return diningTable(sim,view);}));
+    const item=menuFor(room.place).find(i=>i.name==='Spaghetti pomodoro');
+    assert.ok(placeOrder(item));const ticket=bag.order;tick(90,()=>ticket.ready);
+    assert.ok(bag.accept(ticket));assert.ok(bag.consume(ticket.food.id,view));
+    tick(8,()=>!bag.eating);
+    const job=bag.ownDish(view),id='empty-'+ticket.food.id;
+    assert.equal(job.emptyId,id);
+    job.server={};assert.ok(!bag.takeDish(view,job));delete job.server;
+    const menu=()=>{
+      let list;
+      openFoodCounter({sim,save(){},$:()=>({}),interaction:{openList(_,rows){list=rows;}}});
+      return list;
+    };
+    const choice=menu().find(row=>row.name==='Pick up empty dish');
+    choice.run();choice.run();
+    assert.equal(sim.player.carry,'plate-pasta@0');assert.equal(bag.inventory[id],1);
+    assert.equal(view.cleanups.length,0);assert.ok(!view.claims.has(job.table));
+    assert.ok(!view.group.children.some(c=>c.name==='Served plate' && c.visible));
+    sim.seat=null;go(room.register.a+3,room.register.b);
+    assert.equal(bag.returnDish(id),false);
+    checkout();
+    const give=menu().find(row=>row.name==='Return empty dish');
+    const cash=sim.cash;give.run();give.run();
+    assert.equal(sim.cash,cash);assert.equal(sim.player.carry,null);
+    assert.ok(!bag.inventory[id]);assert.equal(bag.tossEmpty(),null);
+  }finally{view.group.userData.dispose();}
+});
