@@ -1,3 +1,4 @@
+import {clubStairHall} from './club-hall.js';
 import {fixtureFrame} from './room-model.js';
 import {deck,speakers,tuner} from './music-display.js';
 import {hangingLamp} from './room-lamps.js';
@@ -163,7 +164,7 @@ function serviceWindow(m,room){
   const p=room.finish,{depth:d,width:w}=room;
   const {wood,accent,night}=p;
   const hood=room.things.find(t=>t.shape==='exhaustHood');
-  const gap=hood?hood.w+.209:0,span=w-gap;
+  const gap=room.venue?2.07:hood?hood.w+.209:0,span=w-gap;
   if(hood){
     const x=w/2-gap/2-.018,z=d-.086,tile=night==='alehouse'?0xe8dec2:p.dance?iron:0xb09877;
     m.box(x,z,gap,.134,1.586,.827,0x675d56,2);
@@ -217,6 +218,7 @@ export function nightDetails(m,room,turns){
   const {width:w,depth:d,finish:p}=room;
   const {wood,accent,night}=p;
   serviceWindow(m,room);
+  if(room.venue)clubStairHall(m,room);
   if(p.tall)tin(m,w,d);
   if(p.vinyl||night==='social'){
     for(let a=-w*.5+.156;a<w*.5-.065;a+=.207){

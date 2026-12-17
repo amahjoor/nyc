@@ -3124,7 +3124,7 @@ export class Simulation {
         }
         player.speed = Math.hypot(x - player.x, z - player.z) / dt;
         Object.assign(player, { x, z });
-        const floor = moved.b >= 0 ? view?.walkFloor?.(at,moved) ?? view?.floor ?? this.room?.floor ?? player.y : undefined;
+        const floor = moved.b >= 0 ? view?.walkFloor?.(at,moved,this) ?? view?.floor ?? this.room?.floor ?? player.y : undefined;
         if (floor !== undefined && player.grounded !== false) player.y = floor;
         this._fall(player, dt, jumping, floor);
         if (!this.room && moved.b >= 0) this.enterRoom(room, moved);

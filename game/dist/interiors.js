@@ -37,6 +37,8 @@ import { buildShopScenes } from './shop-scene-models.js';
 // street is seen through the doorway and the two windows in that wall.
 import * as THREE from './vendor/three.module.min.js';
 import { roomKind, placeName, placeSeed } from './places.js';
+import { clubSection,finishClub } from './club-plan.js';
+import { nightRoom } from './nightlife.js';
 import { roomDepth,builtDepth } from './room-fit.js';
 export {roomDepth,roomKind};
 import { blocksShopEntry, CEILING, roomPoint, DOOR, ShopDoor, shopWindowPanes, WINDOW_SILL, WINDOW_HEAD, WINDOW_JAMB } from './room.js';
@@ -166,14 +168,26 @@ export const hasRoom = (front, inside = () => true) => Boolean(roomKind(front.pl
  * (da, db) the way they face; a seat is `lift` above the floor.
  * @returns {null | {name, kind, style, x, z, tx, tz, nx, nz, width, depth, things, staff, seats, wall, floor, light}}
  */
-export function planRoom(front, inside = () => true) {
+export function planRoom(front, inside = () => true, neighbors = []) {
   const place = front.place, kind = roomKind(place);
   if (!kind) return null;
   // As deep as the building goes behind the door, within reason.
   let depth = roomDepth(front, inside);
   if (depth < 4) return null;
   depth = builtDepth(depth);
-  const width = Math.min(9, front.width), half = width / 2, seed = placeSeed(place), style = roomStyle(place);
+  const width = Math.min(9, front.width), seed = placeSeed(place);
+  const venue=place.kind==='club' && clubSection(front,inside,neighbors,width,depth,nightRoom(place,seed),seed);
+  return furnishPlan(front,width,depth,seed,kind,venue);
+}
+
+export function planUpstairs(plan){
+  if(!plan.venue || plan.venue.level!==0)return null;
+  return furnishPlan({...plan,returns:[]},plan.width,plan.depth,(plan.finish.seed^0x57d88f3b)>>>0,plan.kind,
+    {...plan.venue,level:1});
+}
+
+function furnishPlan(front,width,depth,seed,kind,venue){
+  const {place}=front,half=width/2,style=roomStyle(place);
   const r = { width, half, depth, skew:front.skew||0, seed, place, things: [], people: [], seats: [], wall: '#d8d2c4', floor: '#8a8378', light: { color: 0xfff1dc, power: 60 } };
   // `shape` says how a thing is drawn where it is more than a box: 'table', 'chair', 'bench', 'stool'; `face` is the way a seat faces.
   r.add = (a, b, w, d, h, color, y = 0, solid = true, shape = null, face = null) => {
@@ -205,6 +219,7 @@ export function planRoom(front, inside = () => true) {
   /** Bottles along the back of a bar. */
   r.bottles = (a, b, along) => { for (let x = -along / 2 + .2; x < along / 2; x += .32) r.add(a + x, b, .14, .14, .32, ['#2f5a3a', '#c9a23f', '#7a1f2a', '#d9d2c0', '#3a2a1e'][(seed + Math.round(x * 5)) % 5], 1.72, false); };
   r.right=front.tx*front.nz-front.tz*front.nx<0?-1:1;
+  if(venue)r.venue=venue;
   r.returns=(front.returns||[]).map(({side,length})=>({side,length:Math.min(depth,length)}));
   furnishRoom(STYLES, style, r);
   // Whatever a manner of room asks for, the room is the size it is: anything that would stand in the doorway,
@@ -267,6 +282,7 @@ export function planRoom(front, inside = () => true) {
     seatLedges(room);
     backKitchen(room);
   }
+  if(venue)finishClub(room,venue);
   room.shopScenes=furnishShopScenes(room);
   return room;
 }
@@ -294,7 +310,16 @@ export function buildRoom(room, y = 0, { streetView = false, furnishings = null 
     }
   };
   const half = room.width / 2, wall = .055, sill = WINDOW_SILL, head = WINDOW_HEAD, dark = '#303638';
-  box(0, room.depth + wall / 2, room.width, wall, CEILING, 0, room.wall);
+  if(room.venue){
+    const {portal,gap}=room.stairs;
+    const lo=portal-gap/2,hi=portal+gap/2;
+    box((lo-half)/2,room.depth+wall/2,lo+half,wall,CEILING,0,room.wall);
+    box((hi+half)/2,room.depth+wall/2,half-hi,wall,CEILING,0,room.wall);
+    box(portal,room.depth+wall/2,gap,wall,CEILING-2.38,2.38,room.wall);
+    // The upper level has mullions and a continuous sill instead of a
+    // second street door, which would leave a hole over the sidewalk.
+    if(room.venue.level)box(0,.04,DOOR,wall,2.22,0,room.wall);
+  }else box(0, room.depth + wall / 2, room.width, wall, CEILING, 0, room.wall);
   for (const side of [-1, 1]) {
     const a = side * (half + wall / 2), length = room.returns?.find(edge => edge.side === side)?.length || 0;
     if (length) {
@@ -720,6 +745,7 @@ export function buildRoom(room, y = 0, { streetView = false, furnishings = null 
   unitBox.dispose();
   const frame=shopDoorFrame(room);
   leaf.add(frame);
+  if(room.venue?.level)hinge.visible=false;
   const frontage=streetView?buildShopFront(room):null;
   if(frontage){frontage.position.y=y;group.add(frontage);}
   const pane = new THREE.Mesh(new THREE.PlaneGeometry(DOOR - .1, 1.9), glass);

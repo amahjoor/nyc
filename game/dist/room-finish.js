@@ -527,11 +527,21 @@ export function buildRoomFinish(room, y) {
     const [x, z] = roomPoint(room, a, b);
     positions.push(x, y + up, z); uv.push(u / canvas.width, 1 - v / h);
   }
-  const floorY = .001, leftA = -right * width / 2, rightA = -leftA;
+  const floorY = .001, leftA = -right * width / 2, rightA = -leftA; // Wind toward the room.
   corner(leftA, .06, floorY, 0, .06 * scale); corner(rightA, .06, floorY, floorPixels, .06 * scale);
   corner(rightA, depth, floorY, floorPixels, depth * scale); corner(leftA, depth, floorY, 0, depth * scale);
-  corner(leftA, depth - .01, 0, 0, h); corner(rightA, depth - .01, 0, floorPixels, h);
-  corner(rightA, depth - .01, CEILING, floorPixels, wallTop); corner(leftA, depth - .01, CEILING, 0, wallTop);
+  function backWall(start,end,bottom=0){
+    const b=depth-.01,lo=start*right,hi=end*right;
+    const u=floorPixels*(.5+start/width),v=floorPixels*(.5+end/width);
+    corner(lo,b,bottom,u,h-bottom*scale);corner(hi,b,bottom,v,h-bottom*scale);
+    corner(hi,b,CEILING,v,wallTop);corner(lo,b,CEILING,u,wallTop);
+  }
+  if(room.venue){
+    const {portal,gap}=room.stairs,x=portal*right;
+    backWall(-width/2,x-gap/2);
+    backWall(x-gap/2,x+gap/2,2.38);
+    backWall(x+gap/2,width/2);
+  }else backWall(-width/2,width/2);
   for (const side of [-1, 1]) {
     const start = Math.max(.06, room.returns?.find(edge => edge.side === side)?.length || 0), span = depth - start;
     if (span < .025) continue;

@@ -3672,7 +3672,7 @@ function syncScene(dt,controls,fieldApproach) {
   // feet (and any shoes being tried on) sink into the floorboards. A jump or a fall still shows as one.
   const roomFloor=sim.room?roomGroup?.userData.floorY:undefined;
   const playerFloor=Number.isFinite(roomFloor)&&!sim.room?.stairs&&p.grounded!==false&&!p.reaction&&Math.abs((p.y??roomFloor)-roomFloor)<.75?roomFloor:p.y??roomGroup?.userData.floorY??0;
-  if(storefronts)for(const view of storefronts.rooms){
+  if(storefronts)for(const view of storefronts.occupiedFloors){
     if(view.plan.grocerySlots)view.shopping=sim.shopping;
     view.group.userData.slideCooler?.(view,sim.room,dt);
     if(view.group.visible){
@@ -3715,7 +3715,7 @@ function syncScene(dt,controls,fieldApproach) {
       if(behindPartition(view,actor))continue;
       extras.push(actor);pedestrians.push(actor);
     }
-    if(dt&&started&&!cityView&&!aerialView&&shopOpen(view.plan.place))inviteCustomer(view,crowd.people,sim.elapsed,(shop,price)=>work.sale(shop,price,'customer'),()=>sim.seat);
+    if(!view.privateRoom&&dt&&started&&!cityView&&!aerialView&&shopOpen(view.plan.place))inviteCustomer(view,crowd.people,sim.elapsed,(shop,price)=>work.sale(shop,price,'customer'),()=>sim.seat);
   }
   playerStride+=pace*Math.min(.25,Math.max(0,elapsed-strideClock))*3.3;strideClock=elapsed;
   {
@@ -5397,7 +5397,7 @@ async function nearestPizzeria(){
   return cityPizzerias.reduce((best,q)=>!best || byDistance(q,best)<0?q:best,null);
 }
 function roomFor(front){
-  return planRoom(front,(x,z)=>insideShopBuilding(front,x,z));
+  return planRoom(front,(x,z)=>insideShopBuilding(front,x,z),fronts);
 }
 function floorFor(room){
   // Keep the furnishings above the sidewalk and the ground under the room.

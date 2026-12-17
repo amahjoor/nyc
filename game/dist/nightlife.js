@@ -44,7 +44,7 @@ const split=(lo,hi,size,fn)=>{
 };
 
 export function nightlife(r,prop){
-  const type=nightRoom(r.place,r.seed);
+  const type=r.venue?.types[r.venue.level]??nightRoom(r.place,r.seed);
   const [wall,wood,seat,top,accent,ceiling,color,tiles]=rooms[type];
   const club=r.place.kind==='club',dance=type==='dance'||type==='loft';
   const tall=type==='alehouse'||type==='league',vinyl=type==='listening';
@@ -102,7 +102,8 @@ export function nightlife(r,prop){
 
   // Keep a clear path to the pass at the back. Full booths, freestanding
   // cafe tables and wall seats load from different directions.
-  const last=d-(galley?2.432:stage?2.083:.457);
+  // A clear cross-aisle at the end of the booth row leads to the flight.
+  const last=d-(r.venue?2.51:galley?2.432:stage?2.083:.457);
   const near=compact?.894:1.025+(type==='corner'?.738:.217*variant);
   if(w>=5.34){
     if(dance || type==='cabaret'||type==='social'){
@@ -142,7 +143,7 @@ export function nightlife(r,prop){
     r.seat(half-.763,b,1,0,.3,seat,.397,.397,.756);
   }
   if(stage){
-    const a=galley?-1.087:compact?half-1.196:variant===1?.422:-.161;
+    const a=r.venue?-.596:galley?-1.087:compact?half-1.196:variant===1?.422:-.161;
     const b=d-1.106;
     const deck=r.add(a,b,1.826,.673,.99,wood);
     deck.stage=true;
@@ -152,11 +153,11 @@ export function nightlife(r,prop){
     r.staff(a-(r.skew||0)*.58,b+.58,0,-1);
     r.people.at(-1).role='dj';
     for(const s of [-1,1]){
-      const x=s<0?-half+.331:galley?half-2.333:half-.331;
+      const x=s<0?-half+.331:r.venue?half-2.15:galley?half-2.333:half-.331;
       prop('clubSpeaker',x,d-.242,.496,.408,.859,wood,{y:1.09,solid:false,face:[0,-1]});
     }
     f.console={a,b};
-    if(guestVenue(placeName(r.place)))f.guests=true;
+    if(!r.venue?.level && guestVenue(placeName(r.place)))f.guests=true;
     if(w>5.962 && d>7.1 && dance)prop('queueRail',half-.44,.69,.237,.891,.89,seat);
   }else if((vinyl || type==='corner') && w>5.433 && d>6.2){
     const a=galley?-1.019:.216;

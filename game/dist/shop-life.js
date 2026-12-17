@@ -64,7 +64,8 @@ function musicians(room,actors,floor,person,random){
 
 export function populateShop(view, tones) {
   const room = view.plan;
-  const random = seeded(Math.round(room.x * 7919 + room.z * 104729) >>> 0 || 1);
+  const upper=room.venue?.level;
+  const random = seeded((Math.round(room.x * 7919 + room.z * 104729) ^ (upper?0x2ad15ea7:0)) >>> 0 || 1);
   view.visitors = new Set();
   view.queue = [];
   view.claims = new Map();
@@ -95,7 +96,7 @@ export function populateShop(view, tones) {
     const carry=sitting && servings.length?servings[view.actors.length%servings.length]:null;
     // This cast and their looks are seeded by the room. Preserve the same
     // person's memories when a streamed room is built again.
-    const shopIdentity='shop/'+Math.round(room.x*100)+'/'+Math.round(room.z*100)+'/'+view.actors.length;
+    const shopIdentity='shop/'+Math.round(room.x*100)+'/'+Math.round(room.z*100)+(upper?'/up/':'/')+view.actors.length;
     view.actors.push({ x, z, y: view.floor, carry, shopIdentity, lift: spot.lift || 0, sitting, spot, seat: sitting ? spot : null, look,
       heading: Math.atan2(fx-x,fz-z) });
     return view.actors.at(-1);

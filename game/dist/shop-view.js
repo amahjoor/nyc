@@ -26,7 +26,8 @@ export function createRoomCamera(){
   let lastRoom=null,reach=0,tilt=0,work=0;
   return function update(camera,room,p,yaw,centre,vertical,dt,seat,working=false){
     const stairs=room.stairs;
-    const changed=lastRoom!==room && !(stairs && lastRoom?.property===room.property);
+    const sameStairs=stairs && (room.venue?lastRoom?.place===room.place:lastRoom?.property===room.property);
+    const changed=lastRoom!==room && !sameStairs;
     if(changed){tilt=0;work=0;}
     lastRoom=room;
     // Raise the same orbit over the worktop for the duration of a shift.
@@ -238,7 +239,7 @@ export function renderEnclosedShop(gfx,view,rooms,exterior) {
   try{
     if(map){map.autoUpdate=false;map.needsUpdate=false;}
     for(const root of exterior)hide(root);
-    for(const other of rooms)if(other!==view)hide(other.group);
+    for(const other of rooms)if(other!==view && !(view.plan?.venue && other===view.lobby))hide(other.group);
     gfx.render();
   }finally{
     for(const root of hidden)root.visible=true;

@@ -21,7 +21,8 @@ import { bankIdentity, drawBankName } from './bank.js';
 import { CEILING,cornerFront,roomPoint } from './room.js';
 import {furnishedOverlap} from './room-fit.js';
 import { shopWorkshop } from './shop-prep.js';
-import { buildRoom, roomStyle } from './interiors.js';
+import { crossClubStairs } from './club-plan.js';
+import { buildRoom, planUpstairs, roomStyle } from './interiors.js';
 import { planShopEntrance, treadHeight } from './shop-entrance.js';
 import { buildShopSteps } from './shop-steps.js';
 import { buildShopFront } from './shop-front.js';
@@ -224,6 +225,7 @@ export function createStorefronts({ createCanvas = () => document.createElement(
         person.driverCar.errand.closed=true;
       } else person.gone=true;
     }
+    view.upper?.group.userData.dispose();
     view.group.userData.dispose(); rooms.delete(view.plan.place.id);
   }
   // A tiny corner may have two valid entrances but too little depth to
@@ -254,6 +256,23 @@ export function createStorefronts({ createCanvas = () => document.createElement(
     partition(view);
     populate?.(view); rooms.set(front.place.id, view);
     return view;
+  }
+  // Only a visitor entering a two-storey club pays to draw its second
+  // room. Keep it with the ground floor until the venue streams out.
+  function openClub(view){
+    if(!view.upper){
+      const plan=planUpstairs(view.plan);
+      const group=buildRoom(plan),floor=view.floor+plan.venue.rise;
+      group.position.y=floor;
+      group.name=plan.name+' · '+plan.venue.titles[1];
+      const upper=view.upper={plan,floor,group,lobby:view,front:view.front,privateRoom:true,
+        door:group.userData.door,actors:[],occupied:new Set(),groundAt,streetObjects:physics};
+      for(const level of [view,upper])
+        level.walkFloor=(at,to,sim)=>crossClubStairs(sim,level,at,to);
+      populate?.(upper);
+      scene.add(group);
+    }
+    view.upper.group.visible=true;
   }
   function panes(view) {
     for (const row of faceRows.get(view.plan.place.id) || []) {
@@ -312,6 +331,7 @@ export function createStorefronts({ createCanvas = () => document.createElement(
         if (!visiting) view.front = front;
         view.entry=entranceFor(view.front,view.plan);
         view.floor=view.entry.floor; view.group.position.y = view.floor;
+        if(view.upper)view.upper.group.position.y=view.upper.floor=view.floor+view.plan.venue.rise;
         panes(view); wanted.add(id);
       } else {
         const plan = entranceFor(front)?.plan;
@@ -349,6 +369,7 @@ export function createStorefronts({ createCanvas = () => document.createElement(
     /** The fronts in the table, row 1 first. */
     get fronts() { return shown; },
     get rooms() { return rooms.values(); },
+    get occupiedFloors() { return active?.upper?[...rooms.values(),active.upper]:rooms.values(); },
     get brokenPanes() { return brokenGlass; },
     breakGlass(view,id) {
       const key = view.plan.place.id, broken = brokenGlass.get(key) ?? new Set();
@@ -381,7 +402,9 @@ export function createStorefronts({ createCanvas = () => document.createElement(
       const pendingClose = active && (isClosed(active.plan.place) || tableData[(faceRows.get(active.plan.place.id)?.[0] || 0) * ROW_SIZE + 3] === 0);
       if (active) { active.group.userData.indoors.value = 0; active.group.name = 'Through the windows of ' + active.plan.name; }
       closingDoor = !view && pendingClose ? active : null;
+      if(active?.upper && active!==view)active.upper.group.visible=false;
       active = view;
+      if(active?.plan.venue)openClub(active);
       for(const room of rooms.values())partition(room);
       if (active) { active.group.userData.indoors.value = 1; active.detail=true;active.group.userData.setSceneDetail(true); active.group.name = 'Inside ' + active.plan.name; }
       if (!windowsVisible) floorRevision = -1;
