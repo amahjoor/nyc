@@ -9,7 +9,7 @@ import {sheetSeats} from './seating.js';
 import {restOnLap} from './seated-rest.js';
 import {fixate} from './eye-contact.js';
 import {readingPoint} from './reader-attention.js';
-import {seatedCheck} from './seated-phone.js';
+import {phoneHabit,seatedCheck} from './seated-phone.js';
 import {tapOnTable} from './table-phone.js';
 import {handsetGrip,thumbScroll,fingerPose} from './hand-poses.js';
 
@@ -49,25 +49,31 @@ export function createPhoneChecks(){
     const filming=!talking && state==='cower' && actor.fear?.plan==='watch' && actor.fear.stage==='act';
     if(!talking && !filming && state!=='walk' && state!=='wait' && state!=='rest' && state!=='cross')return;
     const hash=Math.imul(Math.round(look.height*1e7)+13133*(look.member||0),0x7feb352d)>>>0;
-    if(!talking && hash%100>=(filming?42:18))return;
+    const habit=phoneHabit(look);
+    if(!talking && (filming?hash%100>=42:hash%100>=habit.chance*.34))return;
     const seed=hash/4294967296;
     if(!m){
       m={last:time,paused:false,start:time,lift:0,using:0,film:0,call:0};
       memory.set(actor,m);
     }
-    const dt=Math.min(.1,time-m.last);
+    const dt=Math.max(0,Math.min(.1,time-m.last));
     m.last=time;
     const paused=filming || (state==='rest' || state==='wait') && clip==='idle';
-    if(paused && !m.paused)m.start=time;
+    if(paused && !m.paused){
+      m.start=time;
+      // Crossing a street doesn't restart the last message at every light.
+      // Someone finishing a reply may leave the phone alone at the next stop.
+      m.skip=time<(m.nextCheck??-Infinity);
+      if(!m.skip)m.nextCheck=time+habit.period*(.6+.3*seed);
+    }
     m.paused=paused;
-    const elapsed=(time-m.start)%(14.3+seed*11);
-    const walking=(time+47*seed)%(16.4+seed*16);
-    // It takes a moment to think of it and get the thing out. Then it stays up for as long as they stand there.
+    const elapsed=(time-m.start)%habit.period;
+    const walking=(time+47*seed)%habit.period;
     const shooting=filming && time-m.start>.7+1.6*seed;
     m.film+=Math.max(-dt/.4,Math.min(dt/.55,Number(shooting)-m.film));
     m.call=(m.call||0)+Math.max(-dt/.4,Math.min(dt/.6,Number(calling)-(m.call||0)));
-    const read=calling || shooting || !filming && !talking && paused && elapsed>.19+.61*seed && elapsed<4.89+5.1*seed;
-    const glance=!talking && state==='walk' && walking<1.86+.57*seed;
+    const read=calling || shooting || !filming && !talking && paused && !m.skip && elapsed>.19+.61*seed && elapsed<habit.length+.37;
+    const glance=!talking && state==='walk' && walking<1.39+.115*habit.length;
     const wanted=read?1:glance?.82:0;
     const rate=dt/(read?.742:glance?.676:.48);
     m.lift+=Math.max(-rate,Math.min(rate,wanted-m.lift));

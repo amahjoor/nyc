@@ -4,7 +4,7 @@ import {readerScroll,scrollPage} from '../dist/handset-scroll.js';
 import {createPhoneChecks} from '../dist/street-phone.js';
 import {drinkAtSeat} from '../dist/service-timing.js';
 import {tableSip} from '../dist/drink-motion.js';
-import {phoneBreak,pocketPhone,seatedCheck} from '../dist/seated-phone.js';
+import {phoneBreak,pocketPhone,seatedCheck,phoneHabit} from '../dist/seated-phone.js';
 
 const look={member:6,height:1.73};
 test('patrons with a drink can read, text, scroll or just watch the room between sips',()=>{
@@ -251,5 +251,43 @@ test('a plate arriving halfway through a drag stops on the visible line',()=>{
     view.lastServiceTime+=1/60;
     const page=readerScroll(seatedCheck(actor,look,0));
     assert.ok(Math.abs(page.panel-panel)<1e-8);
+  }
+});
+
+test('regulars can leave phones alone for an entire stay or alternate frequent and occasional checks',()=>{
+  const guests=[];
+  for(let i=0;i<96;i++){
+   const look={member:i,height:1.575+.0036*i};
+   const actor={seat:{weight:1},sitting:true,spot:{},look};
+   let on=0,checks=0,begin=null,shortest=Infinity,longest=0;
+   for(let frame=0;frame<2400;frame++){
+    const cue=seatedCheck(actor,look,frame/10);
+    if(cue && begin==null){checks++;begin=frame;}
+    if(cue)on++;
+    if(!cue && begin!==null){
+      const span=(frame-begin)/10;
+      if(begin>0){shortest=Math.min(shortest,span);longest=Math.max(longest,span);}
+      begin=null;
+    }
+   }
+   guests.push({look,checks,on,shortest,longest});
+  }
+  const quiet=guests.filter(p=>!p.checks);
+  assert.ok(quiet.length>9 && quiet.length<34);
+  assert.ok(guests.filter(p=>p.checks>=10).length>=8);
+  assert.ok(guests.some(p=>p.shortest<4) && guests.some(p=>p.longest>11));
+  assert.ok(guests.every(p=>p.on<1800));
+  // Occasional users may go a whole stay without checking, too.
+  const unplugged=guests.filter(p=>!phoneHabit(p.look).chance);
+  assert.ok(unplugged.length>=10 && unplugged.every(p=>!p.checks));
+  for(const {look} of unplugged){
+    const check=createPhoneChecks();
+    const person={look,run:{},state:'rest'};
+    for(let n=0;n<6;n++){
+      assert.equal(check(person,look,'idle',n*12,-1,false),undefined);
+      assert.equal(phoneBreak({mode:'cafe',number:n,view:{lastServiceTime:n},person}),undefined);
+    }
+    person.calling={active:true};
+    assert.ok(check(person,look,'idle',180,-1,false),'a witness can still report an incident');
   }
 });

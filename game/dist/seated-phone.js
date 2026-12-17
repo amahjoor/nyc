@@ -13,6 +13,27 @@ function identity(look){
   return mix(Math.round(look.height*1e7)+13133*(look.member||0));
 }
 
+// Long-lived habits and short-lived interruptions are separate. Frequency
+// does not determine check length, case colour, hand or conversation.
+const habits=new WeakMap();
+export function phoneHabit(look){
+  const key=identity(look),last=habits.get(look);
+  if(last?.key===key)return last;
+  const draw=key/4294967296;
+  const quiet=draw<.18,occasional=draw<.4,frequent=draw>=.8;
+  const cycle=mix(key^0x95ef)/4294967296,dwell=mix(key^0x732ad)/4294967296;
+  const period=occasional?39+27*cycle:frequent?16+5*cycle:22+12*cycle;
+  const length=occasional?3.3+2*dwell:frequent?7.8+4.5*dwell:5.6+3.9*dwell;
+  const chance=quiet?0:occasional?45:frequent?94:73;
+  const habit={key,period,length,chance};
+  habits.set(look,habit);
+  return habit;
+}
+
+function checkLength(habit,hash){
+  return habit.length*(.83+.34*mix(hash^0x91b32)/4294967296);
+}
+
 const hasRoseCase=key=>key%7<3;
 export const roseCase=look=>hasRoseCase(identity(look));
 
@@ -27,15 +48,17 @@ const chat=hash=>(hash>>>14)&1;
 export function phoneBreak(visit,betweenBites=false){
   const look=visit.person.look;
   if(!(look?.height>1.46))return;
-  const hash=mix(identity(look)+visit.number);
+  const habit=phoneHabit(look);
+  if(!habit.chance)return;
+  const hash=mix(habit.key+visit.number);
   // Pick one moment during a meal. Someone who checked over the
   // kitchen wait will leave the phone alone once the food arrives.
-  const choice=hash%100;
+  const choice=hash%100,window=habit.chance-18;
   if(betweenBites){
-    if(visit.mode!=='restaurant' || choice<55 || choice>=88)return;
-  }else if(choice>=(visit.mode==='cafe'?78:55))return;
+    if(visit.mode!=='restaurant' || choice<window || choice>=Math.min(98,habit.chance+15))return;
+  }else if(choice>=(visit.mode==='cafe'?habit.chance+5:window))return;
   const start=visit.view.lastServiceTime;
-  const duration=6.43+4.56*(hash/4294967296);
+  const duration=checkLength(habit,hash);
   return {start,end:start+duration,duration,hash};
 }
 
@@ -53,8 +76,9 @@ export function seatedCheck(actor,look,time){
     (actor.onTransport || actor.contactActor) && !busTrip || actor.busPassenger || actor.onPhone ||
     actor.suspendCarry || actor.escape || actor.gone || actor.talkingTo && !actor.cafeQuestion?.patio || actor.reaction ||
     actor.serviceOwner || actor.piano || actor.laptop || actor.reading || actor.manicure || !(look?.height>1.46))return;
-  const key=identity(look);
-  let age,left,hash,duration,cycle=0,chance=73;
+  const habit=phoneHabit(look),{key,period}=habit;
+  if(!habit.chance && !visit?.phoneBreak)return;
+  let age,left,hash,duration,cycle=0,chance=habit.chance;
   if(visit){
     const pause=visit.phoneBreak;
     // If the player spoke during the bite, wait for the answer before
@@ -70,8 +94,8 @@ export function seatedCheck(actor,look,time){
     // and another to pocket the phone before standing.
     const stop=actor.patioStop;
     hash=mix(key);
-    if(hash%100>=78)return;
-    duration=6.6+hash/4294967296*4.1;
+    if(hash%100>=chance+5)return;
+    duration=checkLength(habit,hash);
     const sip=stop.sip||0;
     age=stop.age-sip-.74-(key%202)*.01;
     left=Math.min(duration-age,stop.duration-stop.age-sip-.68);
@@ -79,7 +103,6 @@ export function seatedCheck(actor,look,time){
     // The ride clock pauses with the game, including outside the camera.
     // Leave a moment to settle and put the phone away ahead of this
     // rider's own stop. Passing a different stop never restarts a reply.
-    const period=16.7+key/4294967296*11.3;
     const elapsed=busTrip.age-.72-(key%311)*.01;
     if(!(elapsed>0))return;
     cycle=Math.floor(elapsed/period);
@@ -89,26 +112,30 @@ export function seatedCheck(actor,look,time){
     // Use the original allotment for a new check. A delay in traffic
     // can lengthen the ride without revealing a half-typed text.
     if(busTrip.scheduled-(busTrip.age-age)<4.72)return;
-    duration=6.6+hash/4294967296*4.1;
+    duration=checkLength(habit,hash);
     left=Math.min(duration-age,busTrip.remaining-.42);
   }else if(mark){
     if(mark.timed)return;
     const elapsed=sipElapsed(mark,time);
     age=elapsed-mark.duration-.24;
     left=mark.interval-elapsed-.34;
-    chance=66;
+    // Even heavy users leave full breaks for the drink and the room.
+    chance=Math.min(72,habit.chance-7);
     cycle=Math.floor(((mark.heldAt??time)+mark.offset)/mark.interval);
     hash=mix(key+cycle);
     if(hash%100>=chance)return;
+    left=Math.min(left,checkLength(habit,hash)-age);
   }else{
     if(!actor.subway && (!actor.spot || actor.spot.treadmill || actor.spot.station || actor.spot.fixture?.spa))return;
-    const period=16.7+13.9*(key/4294967296);
     const phase=time/period+(key%343)/343;
     cycle=Math.floor(phase);
     hash=mix(key+cycle);
     if(hash%100>=chance)return;
-    age=(phase-cycle)*period;
-    left=6.6+hash/4294967296*4.1-age;
+    // Offset the moment of reaching for the phone within each window.
+    // Even a regular doesn't do it to a metronome.
+    const span=checkLength(habit,hash);
+    age=(phase-cycle)*period-(period-span-1)*(mix(hash^0x912d)/4294967296);
+    left=span-age;
   }
   if(!(age>0 && left>0))return;
   const seed=key/4294967296;
@@ -121,7 +148,8 @@ export function seatedCheck(actor,look,time){
   if(mode!=='scroll' && longEnough){
     for(let back=1;back<=3 && back<=cycle;back++){
       const previous=mix(key+cycle-back);
-      if(previous%100<chance && chat(hash)===chat(previous) && action(previous,longEnough)==='text'){
+      const allotted=checkLength(habit,previous);
+      if(previous%100<chance && chat(hash)===chat(previous) && action(previous,allotted>=5.7)==='text'){
         mode='read';
         reread=true;
         break;
