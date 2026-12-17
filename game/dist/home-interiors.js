@@ -1,7 +1,7 @@
 import { citySheet } from './keepsake-models.js';
 import { bindServiceArt } from './service-art.js';
 import { RUG_GLSL } from './home-rug.js';
-import { homeDetail, pieceDetail } from './home-detail.js';
+import { homeDetail, pieceDetail, stairDetail } from './home-detail.js';
 import { HOME_LIGHT, HOME_SUN, homeFixtures, homeGlazing, homeUniforms, setHomeLights } from './home-light.js';
 import { bindFloorContacts } from './street-contact.js';
 import { ROOM_LAYER } from './gfx-common.js';
@@ -205,7 +205,14 @@ function interiorShell(s,plan,lamps) {
     s.box(side*(half+.06),h/2,(end+d)/2,.12,h,d-end,brick?'#a36851':wall,brick?2:0);
     if(!home)s.box(side*(half-.008),.08,d/2,.04,.16,d,trim);
   }
-  s.box(0,h/2,d+.065,w,h,.13,wall);
+  if(plan.stairs){
+    const {portal,gap,rise,high}=plan.stairs;
+    const head=high?h:rise;
+    const left=portal-gap/2,right=portal+gap/2;
+    s.box((left-half)/2,head/2,d+.07,left+half,head,.14,wall);
+    s.box((right+half)/2,head/2,d+.07,half-right,head,.14,wall);
+    s.box(portal,head/2+1.09,d+.07,gap,head-2.18,.14,wall);
+  }else s.box(0,h/2,d+.065,w,h,.13,wall);
   windowWall(s,plan,wall,trim,garage);
   if(home)floorBoards(s,plan,finish[2]);
   else {
@@ -275,6 +282,8 @@ export function buildPremises(plan,floor,pack,cars,vehicleMeshes,layer=ROOM_LAYE
   }
   material.userData.roomSize.set(plan.width,plan.depth,plan.ceiling);
   const mesh=s.mesh(material,details);root.add(mesh);
+  const stairs=plan.stairs?surfaces().mesh(material,stairDetail(plan)):null;
+  if(stairs){stairs.name='Return stair';root.add(stairs);}
   const title=plan.style==='showroom'?plan.name:plan.style==='homeGarage'?'RESIDENT PARKING':plan.property.unit?'APT '+plan.property.unit:'ENTRY';
   const plaque=sign(title,plan.style==='showroom'?4.4:1.09,plan.style==='showroom'?.72:.24);
   plaque.rotation.y=Math.PI;plaque.position.set(0,plan.style==='showroom'?2.77:2.39,plan.depth-.09);root.add(plaque);
@@ -306,7 +315,7 @@ export function buildPremises(plan,floor,pack,cars,vehicleMeshes,layer=ROOM_LAYE
     setKeepsake?.();releaseLights();
     for(const good of goods)disposeGood(good);
     for(const piece of turnedPieces)piece.geometry.dispose();
-    root.removeFromParent();mesh.geometry.dispose();
+    root.removeFromParent();mesh.geometry.dispose();stairs?.geometry.dispose();
     if(!prepared)material.dispose();
     plaque.geometry.dispose();plaque.material.map.dispose();plaque.material.dispose();
     for(const card of placards){card.geometry.dispose();card.material.map.dispose();card.material.dispose();}

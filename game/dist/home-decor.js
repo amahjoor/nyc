@@ -168,7 +168,13 @@ export function placeProblem(plan, pieces, piece, index = -1, rest = {}) {
 function floorProblem(plan, pieces, piece, own, free = false) {
   const room = extent(piece);
   if (Math.abs(room.a) + room.w / 2 > plan.width / 2 - .01 || room.b - room.d / 2 < .01 || room.b + room.d / 2 > plan.depth - .01) return 'Outside the walls';
-  // Placed freely, a piece may stand anywhere inside the home but in the way in.
+  if(plan.stairs){
+    const {portal,gap}=plan.stairs;
+    const span=Math.abs(portal-plan.entry.a);
+    if(overlaps(piece,{a:(portal+plan.entry.a)*.5,b:plan.depth-.72,w:span+.66,d:.73}) ||
+      overlaps(piece,{a:portal,b:plan.depth-.29,w:gap,d:.58}))return 'Keep the way to the stairs clear';
+  }
+  // Free placement still leaves the front door open.
   if (free) return overlaps(piece, { a: plan.entry.a, b: plan.entry.b, w: .9, d: .9 }) || overlaps(piece, { a: plan.entry.a, b: plan.depth - .5, w: 1, d: 1 }) ? 'Keep the way in clear' : '';
   for (const thing of plan.things) {
     // Furniture is judged from the list of pieces, whether or not this plan was built from it.

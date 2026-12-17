@@ -82,6 +82,7 @@ export function homeUniforms(){
   return {
     homeBlinds:{value:new Float32Array(8)},
     homeLoft:{value:false},
+    stairLamp:{value:new THREE.Vector4()},
     homeWindows:{value:new THREE.Vector4()},
     homeLamps:{value:Array.from({length:LIGHTS},()=>new THREE.Vector4())},
     homeShade:{value:null},
@@ -90,6 +91,9 @@ export function homeUniforms(){
 
 export function setHomeLights(u,r,lamps){
   const {sill,head,bay}=homeGlazing(r),wrap=r.returns?.[0];
+  const stairs=r.stairs;
+  if(stairs)u.stairLamp.value.set(stairs.mid,stairs.rise*.5+1.72,stairs.end-.24,stairs.rise);
+  else u.stairLamp.value.set(0,0,0,0);
   u.homeLoft.value=r.property?.layout==='loft' && r.style==='residence';
   for(let i=0;i<u.homeBlinds.value.length;i++)u.homeBlinds.value[i]=blindLength(r,i);
   u.homeWindows.value.set(sill,head,r.style==='homeGarage'?0:bay,wrap?wrap.side*wrap.length:0);
@@ -111,6 +115,7 @@ uniform vec4 homeWindows,homeLamps[${LIGHTS}];
 uniform highp sampler3D homeShade;
 uniform float homeBlinds[8];
 uniform bool homeLoft;
+uniform vec4 stairLamp;
 vec3 homeUVW(vec3 p){
   return vec3(vec2(.5,0.)+p.xz/roomSize.xy,p.y*.4);
 }
@@ -238,6 +243,20 @@ export const HOME_LIGHT=/* glsl */`
   outgoingLight=(diffuseColor.rgb*(light+direct)+bounce*.21)*corner;
   outgoingLight+=highlight*(brass?diffuseColor.rgb*1.47:vec3(1.));
   outgoingLight*=(1.-cavity)*mix(1.,.77,uNycNight);
+  // Beyond the back wall the shade texture contains no room samples.
+  // The landing sconce and ambient bounce light the return stair.
+  if(stairLamp.z>0. && p.z>roomSize.y+.122){
+    vec3 L=stairLamp.xyz-p;
+    float energy=0.;
+    for(int level=-1;level<=1;level++){
+      vec3 ray=L+vec3(.0,float(level)*stairLamp.w,.0);
+      float range=max(.002,dot(ray,ray));
+      float incidence=max(0.,dot(N,ray*inversesqrt(range)));
+      energy+=(.11+incidence)*2.92/(1.+range*.68)*(1.-smoothstep(9.,19.,range));
+    }
+    vec3 fill=vec3(.315,.284,.257)*(.92+.26*N.y);
+    outgoingLight=diffuseColor.rgb*(fill+vec3(1.,.81,.55)*energy)+highlight*.34;
+  }
   if(ground && uNycContactRect.z>.0){
     vec2 world=uNycRoom.xz+uNycRoomEdges.xy*p.x-uNycRoomSide.xy*p.z;
     vec2 uv=(world-uNycContactRect.xy)*uNycContactRect.z;

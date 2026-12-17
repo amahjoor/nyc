@@ -117,6 +117,8 @@ import { coffeeVessel, fitDrink } from '../dist/drink-motion.js';
 import { fitJump } from '../dist/jump-motion.js';
 import { beforeBrace, fitBrace } from '../dist/street-balance.js';
 import { createPlayerAttention } from '../dist/player-attention.js';
+import { homeFlight } from '../dist/home-stairs.js';
+import { climbStride } from '../dist/stair-flight.js';
 import { createFootwork } from '../dist/stride-contacts.js';
 import { streetStance } from '../dist/street-stance.js';
 import { writeMovements } from '../dist/body-moves.js';
@@ -462,7 +464,7 @@ async function bootHarness({ stored = null, displayStored = null, unavailableSto
     chaseVehicle, updateChaseHeight, clearTraffic, createCafeQuestions, createShopLens, seesStreet, renderEnclosedShop, doorwayFraming, createRoomCamera, MERCER_STREET, mercerShops, neighborhoodShops, cabinSeatPoint, createRearView, placeDriverCamera, throughDoorCamera, seatPlayer, fitDoorPose, doorwayRoot, streetTraces, updateRestraints, disposeRestraints, patrolCarbine, fitPatrol, placePatrol, cabinVisit, createCityGround, worldToGeographic, atlasZoomFor, createRoadStream, nearestStreet, localDestinations, createCityNavigation,
     createStreetDetail:(manifest,options)=>createStreetDetail(manifest,{...options,now:()=>timestamp}),
     renderStats, performanceName, availableCents, formatMoney, payFor, purchaseLimit, vehicleHandling, ...vehicleDetail, ...vehicleDamage, createCarSmoke, createCentralPark, GUN, carTop, setCarShell, nearestShotActor, shotObstruction, shotPose, traceShopShot, beforeDrop, fitCarExit, fitFallPose, fitPitchFeet, shared, ROOM_LAYER,
-    fitPlayerBite, fitPurchase, carryPizzaBox, fitPlayerReading, fitFareTap, fingerPose, pinchOffset, setHandSource, isOpen, setOpeningHours, visitTogether,leaveMeetingSeat, roomPoint, roomLocal, behindPartition, crossesFixture, roomRayDistance, roomHasSight, roomOccupants, roomUnderFire, seatApproach, seatEyeOffset, seatHeight, beginRegisterTake, updateClerk, registerAction, fleeShop, inviteCustomer, populateShop, roomOccupantHit, createHumanShop:(meta,options)=>createHumanShop(meta,{...options,base:'./human/'}), createHumanMesh, createMotion, createAnimator, fitPose, streetStance, createFootwork, createPlayerAttention, fitJump, beforeBrace, fitBrace, coffeeVessel, fitDrink, gripOffsetFor, writeMovements, streetSight, createFigures, loadPerson, savePerson, foodPreviewOptions,openFoodCounter,openInventory,stepCounterOrder,promptTableService,browseShop, changeClothes, ownedWearables, wearing, createStreetLitter, createStreetScans, favoriteGift, fittedLook, patrolAppearance, carriedItems,createFoodHand,createContainerTosses,
+    fitPlayerBite, fitPurchase, carryPizzaBox, fitPlayerReading, fitFareTap, fingerPose, pinchOffset, setHandSource, isOpen, setOpeningHours, visitTogether,leaveMeetingSeat, roomPoint, roomLocal, behindPartition, crossesFixture, roomRayDistance, roomHasSight, roomOccupants, roomUnderFire, seatApproach, seatEyeOffset, seatHeight, beginRegisterTake, updateClerk, registerAction, fleeShop, inviteCustomer, populateShop, roomOccupantHit, createHumanShop:(meta,options)=>createHumanShop(meta,{...options,base:'./human/'}), createHumanMesh, createMotion, createAnimator, fitPose, streetStance, homeFlight, climbStride, createFootwork, createPlayerAttention, fitJump, beforeBrace, fitBrace, coffeeVessel, fitDrink, gripOffsetFor, writeMovements, streetSight, createFigures, loadPerson, savePerson, foodPreviewOptions,openFoodCounter,openInventory,stepCounterOrder,promptTableService,browseShop, changeClothes, ownedWearables, wearing, createStreetLitter, createStreetScans, favoriteGift, fittedLook, patrolAppearance, carriedItems,createFoodHand,createContainerTosses,
     createSkateParks, addSkatePlaces, skateArrival, createSportsCourts, addCourtPlaces, createStatueOfLiberty, STATUE, castWalkStyle, OFFICERS, Landscape, RoadPilot, AbortSignal, createGraphics, distantLights, createStreetLife, createCityBirds, createWater, WATER_LEVEL, BOARDINGS, TRANSPORT, transportDestination, TransportFleet, createTransportScene, createHarborScene, createHarborService, LANDINGS, ferryDestination, createTaxiTalk, PierFishing, FISHING_SPOTS, createFishingGear, fishingCamera, rodButton, showFishing, advanceHours, setVehicleLamps, OFFICER_LOOK, createPoliceScene, createCityLife, manhattanCore, createStreetSigns, createCrowd, dress, seeded, KIT, createStreetProps, createPlaceSource, placeName, joinPlaceSources, indexFootprints, solveFrontages, createStorefronts, createInteraction, createATM, CityRides, PhoneBank, createPhoneHand, createPhone, describePlace, createFleet, createVehicleMeshLibrary, designFor, createSwitchShot, createPickerFlight, createTileStore, offersAt, shopRows, planRoom, buildRoom, roomKind, hasRoom, doorBlips, plateFor, createDemographics, characterAt, createTransitNetwork, busClock, busFare, createStreetBuses, clockTime, createBuses, createBusStops, createSheds, planSheds, createShedMesh, createDining, planDining, createDiningMesh, planStands, vendorOf, createStandMesh, createCollection, planTrash, createTrashMesh, aboveTheStreet, indexBikeLanes:trackBikeLanes, createLaneMarkings, bikeLaneParking, createBikeTraffic, cycleBalance, fitCyclist, PEDAL_PERIOD, createSkateboard, createBikeShare, planBikeDocks, createBikeDocks, menuFor, createSubway, createSubwayEntrances, SUBWAY_LAYER, FARE, indexKerbs, snapToKerb, grindCurb, formatDistance,
     // Bundled survey cells only: these tests stay offline.
     createStreetscape:options=>createStreetscape({...options,live:false,now:()=>timestamp}),
@@ -5047,4 +5049,61 @@ test('Maps opens a dry fishing spot and the rod, phone log and saved record foll
   try{
     assert.ok(next.simulation().fishing.journal().some(row=>row.note.startsWith('1 landed')));
   }finally{next.close();}
+});
+
+test('owned houses retain their furniture and street exit across continuous stairs, a visit and a save',async()=>{
+  const app=await bootHarness();
+  try{
+    app.click('start-button');app.click('view-button');app.frames(2);
+    await app.until(()=>app.window.nycGame.propertyMarket);
+    const game=app.window.nycGame,s=game.simulation,keys=game.ownership,living=game.propertyLife;
+    const homes=game.propertyMarket.housing.homes;
+    const house=homes.find(h=>h.stories>=3 && h.offer==='buy');
+    const flat=homes.find(h=>h.unit && h.offer==='buy');
+    const price=house.price+flat.price;
+    s.cash=price+510;
+    assert.equal(keys.acquire(house,'buy'),'');
+    assert.equal(keys.acquire(flat,'buy'),'');
+    assert.equal(s.cash,510);
+    assert.ok(keys.acquire(house,'buy'));
+    const saved=JSON.parse(app.storage.get('nyc-after-hours-v1'));
+    keys.restore(saved.ownership);
+    for(const h of [house,flat])assert.equal(keys.homes.get(h.id).type,'owned');
+    const outside={x:house.x+house.nx,z:house.z+house.nz};
+    Object.assign(s.player,outside);
+    await living.visit(house);app.frames(2);
+    const y0=s.player.y;
+    const ground=living.active,door=ground.plan.stairs;
+    const go=(a,b)=>{
+      for(let i=0;i<360;i++){
+        const r=s.room,da=a-r.a,db=b-r.b,gap=Math.hypot(da,db);
+        if(gap<.024)break;
+        if(i===359)assert.fail('Could not reach '+[a,b]+' from '+[r.a,r.b]);
+        const norm=Math.max(.16,gap),y=s.player.y;
+        s._walk({moveX:(da*r.tx-db*r.nx)/norm,moveZ:(da*r.tz-db*r.nz)/norm},1/45);
+        assert.ok(Math.abs(s.player.y-y)<.08);
+      }
+      for(let i=0;i<10;i++)s._walk({moveX:0,moveZ:0},1/45);
+      app.frames(2);
+      assert.equal(s.doorway,living.active);
+    };
+    go(s.room.entry.a,s.room.depth-.72);go(door.portal,s.room.depth-.72);
+    go(door.portal,door.start-.68);
+    for(const dir of [1,-1])for(let i=0;i<2;i++){
+      const from=dir===1?door.up:door.down,to=dir===1?door.down:door.up;
+      const next=s.room.level+dir;
+      go(from,door.start-.68);go(from,door.turn+.65);go(to,door.turn+.65);go(to,door.start-.68);
+      assert.equal(living.active.level,next);
+      assert.equal(s.room.place.id,'home-'+house.id+'-'+next);
+      assert.ok(Math.abs(s.player.y-y0-next*house.rise)<.0001);
+      assert.deepEqual(living.decorToShare(),saved.ownership.homes[house.id].decor.levels[next]);
+    }
+    go(door.portal,door.start-.68);go(door.portal,s.room.depth-.72);
+    const oldGroup=living.active.group;
+    assert.equal(living.exit(),true);assert.equal(oldGroup.parent,null);
+    assert.equal(s.room,null);
+    assert.ok(Math.hypot(s.player.x-outside.x,s.player.z-outside.z)<.001);
+    assert.equal(s.cash,510);
+    assert.equal(app.errors.length,0,app.errors[0]?.stack);
+  }finally{app.close();}
 });

@@ -46,9 +46,10 @@ export function walkRoom(room, a, b, da, db, radius = .35, support = null) {
 // the nearest face after penetration can push someone through the far wall.
 export const AISLE_RADIUS=.27;
 export function walkAisle(room,a,b,da,db){
+  const solids=room.stairs?.solids??room.things;
   const r=AISLE_RADIUS,side=r*Math.hypot(1,room.skew||0);
   let lo=-room.width/2+side,hi=-lo;
-  for(const t of room.things){
+  for(const t of solids){
     if(!t.solid || Math.abs(t.b-b)>=t.d/2+r-1e-7)continue;
     if(a<=t.a)hi=Math.min(hi,t.a-t.w/2-side);
     else lo=Math.max(lo,t.a+t.w/2+side);
@@ -56,8 +57,8 @@ export function walkAisle(room,a,b,da,db){
   // If a seat or a door released us just inside the margin we can
   // retreat, but cannot slip farther in or snap to the other side.
   const na=a+Math.max(Math.min(0,lo-a),Math.min(Math.max(0,hi-a),da));
-  lo=r;hi=room.depth-r;
-  for(const t of room.things){
+  lo=r;hi=(room.stairs?.end??room.depth)-r;
+  for(const t of solids){
     if(!t.solid || Math.abs(t.a-na)>=t.w/2+side-1e-7)continue;
     if(b<=t.b)hi=Math.min(hi,t.b-t.d/2-r);
     else lo=Math.max(lo,t.b+t.d/2+r);

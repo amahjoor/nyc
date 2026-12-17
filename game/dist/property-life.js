@@ -1,3 +1,4 @@
+import { stairCrossing, stairOffset } from './home-stairs.js';
 import { ROOM_LAYER } from './gfx-common.js';
 import { favoriteGift } from './city-gifts.js';
 import { roomLocal, roomPoint } from './room.js';
@@ -39,9 +40,60 @@ export function createPropertyLife({sim,keys,scene,ground,vehicles,dealerFront,m
     const setback=Math.max(9.5,Math.min(20,dist));
     return {...item,x:road.x-nx*setback,z:road.z-nz*setback,nx,nz,tx:-nz,tz:nx,dealer:true,source:item};
   }
+  // A landing belongs to both stories. Keep the facing floor in the scene
+  // while the player turns at the far wall, with its own furniture and
+  // light map. Large houses need at most the floors immediately adjacent.
+  const adjoining=new Map();
+  function releaseFloors(){
+    for(const other of adjoining.values())other.dispose();
+    adjoining.clear();
+  }
+  function flightTo(level){
+    const {home,source,entryDoor,streetExit,plan:here,level:from,floor}=active;
+    if(level<0 || level>=home.stories)return null;
+    if(adjoining.has(level))return adjoining.get(level);
+    const plan=homePlan(home,level,keys.layout(home,level));
+    const place={...here.place,id:'home-'+home.id+'-'+level};
+    Object.assign(plan,{x:here.x,z:here.z,nx:here.nx,nz:here.nz,tx:here.tx,tz:here.tz,
+      place,atHome:!level && keys.homes.has(home.id)});
+    const next=buildPremises(plan,floor+(level-from)*home.rise,data.furniture,[],vehicles);
+    Object.assign(next,{home,source,entryDoor,streetExit,level,garage:false,walkFloor});
+    next.setKeepsake?.(favoriteGift(sim));
+    adjoining.set(level,next);
+    scene.add(next.group);
+    return next;
+  }
+  function watchLanding(){
+    const {plan,level}=active;
+    const near=sim.room.b>plan.depth-1.9;
+    for(const other of adjoining.values())other.group.visible=near;
+    if(!near)return;
+    // Spread the two builds across frames, well before the first riser.
+    if(level && !adjoining.has(level-1))flightTo(level-1);
+    else if(!adjoining.has(level+1))flightTo(level+1);
+  }
+  function walkFloor(at,moved){
+    const {plan,level}=active;
+    if(moved.b<=plan.stairs.start)return active.floor;
+    const direction=stairCrossing(plan.stairs,at,moved);
+    if(direction){
+      const next=flightTo(level+direction);
+      if(next){
+        adjoining.delete(next.level);adjoining.set(level,active);
+        for(const [index,other] of adjoining)if(Math.abs(index-next.level)>1){
+          other.dispose();adjoining.delete(index);
+        }
+        active=sim.doorway=next;active.group.visible=true;
+        sim.room={...next.plan,...moved,floor:next.floor};
+        sim.police.roomChanged();
+      }
+    }
+    return active.floor+stairOffset(active.plan.stairs,moved.a,moved.b);
+  }
   let restedAt=0;
   function update(fronts,playing) {
-    if(active && sim.doorway!==active){active.dispose();active=null;}
+    if(active && sim.doorway!==active){releaseFloors();active.dispose();active=null;}
+    if(active?.plan.stairs && sim.room)watchLanding();
     active?.updateDisplays();
     // At home the player recovers, faster the more comfortable the home: a bare flat mends a point
     // every few seconds, a finished one two a second. Nowhere else, and never while they are down.
@@ -79,7 +131,7 @@ export function createPropertyLife({sim,keys,scene,ground,vehicles,dealerFront,m
   }
   function finishExit() {
     if(!active || !sim.exitPremises())return false;
-    active.dispose();active=null;transition();return true;
+    releaseFloors();active.dispose();active=null;transition();return true;
   }
   function enter(door,{home=null,level=0,garage=false}={}) {
     if(!data || !door || sim.player.mode!=='walk' || sim.seat || sim.ending || sim.player.move || sim.player.reaction || sim.subway || sim.busPassenger)return false;
@@ -113,6 +165,7 @@ export function createPropertyLife({sim,keys,scene,ground,vehicles,dealerFront,m
     const view=buildPremises(plan,floor,data.furniture,cars,vehicles,ROOM_LAYER,finish);
     view.setKeepsake?.(favoriteGift(sim));
     Object.assign(view,{source:door.source,entryDoor:door,streetExit:exit,home,level,garage});
+    if(plan.stairs)view.walkFloor=walkFloor;
     if(!sim.enterPremises(view)){view.dispose();return false;}
     scene.add(view.group);active=view;here=null;transition();
     notice(garage?'Residents’ garage':home?(keys.homes.has(home.id)?'Home · ':'Open house · ')+home.name:door.name);
@@ -126,7 +179,9 @@ export function createPropertyLife({sim,keys,scene,ground,vehicles,dealerFront,m
     const {home,level}=old,plan=homePlan(home,level,pieces);
     plan.property=home;
     Object.assign(plan,{x:old.plan.x,z:old.plan.z,nx:old.plan.nx,nz:old.plan.nz,tx:old.plan.tx,tz:old.plan.tz,place:old.plan.place,atHome:old.plan.atHome});
+    releaseFloors();
     const view=buildPremises(plan,old.floor,data.furniture,[],vehicles,ROOM_LAYER,finish);
+    if(plan.stairs)view.walkFloor=walkFloor;
     view.setKeepsake?.(favoriteGift(sim));
     Object.assign(view,{source:old.source,entryDoor:old.entryDoor,streetExit:old.streetExit,home,level,garage:false});
     const {a,b}=sim.room;
@@ -210,7 +265,7 @@ export function createPropertyLife({sim,keys,scene,ground,vehicles,dealerFront,m
       }else{
         if(level+1<home.stories)rows.push({name:'Go upstairs',note:'Floor '+(home.floor+level+1),act:()=>enter(door,{home,level:level+1})});
         if(level>0)rows.push({name:'Go downstairs',note:'Floor '+(home.floor+level-1),act:()=>enter(door,{home,level:level-1})});
-        if(keys.homes.has(home.id) && arrange)rows.unshift({name:'Arrange this floor',note:'Move, turn and store your furniture',act:()=>arrange(view)});
+        if(keys.homes.has(home.id) && arrange && sim.room.b<view.plan.depth)rows.unshift({name:'Arrange this floor',note:'Move, turn and store your furniture',act:()=>arrange(view)});
         if(keys.homes.has(home.id) && home.spaces)rows.push({name:'Enter garage',act:()=>enter(door,{home,garage:true})});
         rows.push({name:keys.homes.has(home.id)?'Property details':'View listing',act:()=>phone().openMarket('homes',home.id)});
       }
@@ -264,6 +319,12 @@ export function createPropertyLife({sim,keys,scene,ground,vehicles,dealerFront,m
   return {attach,update,interact,visit,homesForVisits:()=>availableHomes(data?.housing,keys,sim.player,active),exit:finishExit,refit,showPiece,decorToShare,showDecor,get active(){return active;},get here(){return here;},
     get hint(){
       const car=besideDisplay();
+      if(active?.plan.stairs && sim.room){
+        const {level,home,plan}=active;
+        const place='Floor '+(level+1)+' of '+home.stories;
+        if(sim.room.b>=plan.depth)return place+' · '+home.name;
+        return place+' · Stairs in the rear hall · G for options';
+      }
       if(car)return car.name+' · '+formatMoney(car.price)+' · E to inspect';
       return active?active.plan.name+' · G for '+(active.home?'residence options':'vehicle sales'):here?(here.name+' · '+(sim.player.mode==='drive'?'G to park':'E to enter')):'';
     },

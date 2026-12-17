@@ -1,4 +1,5 @@
 // Local a runs across the frontage, b runs from the street windows to the rear hall.
+import { planStairs } from './home-stairs.js';
 import { movable } from './home-catalog.js';
 import { thingsFor } from './home-decor.js';
 const clamp = (n,lo,hi) => Math.max(lo,Math.min(hi,n));
@@ -87,7 +88,10 @@ export function homePlan(home,level=0,pieces=null) {
       keep(hallA,(r.front+r.back)/2,1.04,d);
       keep(hallA/2,r.front+.68,Math.abs(hallA)+1.0,1.02);
     }else if(r.kind==='entry'){
-      if(landing)keep(landing.a,landing.b,landing.w,landing.d);
+      if(landing){
+        keep(landing.a,landing.b,landing.w,landing.d);
+        keep((hallA+landing.a)/2,landing.b,Math.abs(landing.a-hallA)+.74,.83);
+      }
       keep(hallA/2,rear+.64,Math.abs(hallA)+1.0,1.08);
       keep(hallA,rear+.34,1.06,.72);
     }else{
@@ -230,7 +234,8 @@ export function homePlan(home,level=0,pieces=null) {
   const floorHeight=Math.min(home.rise-.15,layout==='loft'?3.55:layout==='parlor'?3.20:2.88);
   for(const w of walls)w.h=floorHeight-.10;
   const returns=home.corner?[{side:home.corner,length:Math.min(depth*.44,front.back)}]:[];
-  return {property:home,width,depth,rooms,things,walls,seats,returns,openings,staff:[],finish,ceiling:floorHeight,frontRoom:front.kind,panoramic:['corner','open','loft'].includes(layout)||home.floor>8,
+  const stairs=landing?planStairs(home,level,landing,things):null;
+  return {property:home,width,depth,rooms,things,stairs,walls,seats,returns,openings,staff:[],finish,ceiling:floorHeight,frontRoom:front.kind,panoramic:['corner','open','loft'].includes(layout)||home.floor>8,
     style:'residence',name:home.name,entry,level,own:Boolean(pieces)};
 }
 

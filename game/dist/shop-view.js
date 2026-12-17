@@ -25,8 +25,10 @@ export function createRoomCamera(){
   const ray=new THREE.Ray(),bounds=new THREE.Box3(),hit=new THREE.Vector3();
   let lastRoom=null,reach=0,tilt=0,work=0;
   return function update(camera,room,p,yaw,centre,vertical,dt,seat,working=false){
-    const changed=lastRoom!==room;
-    if(changed){lastRoom=room;tilt=0;work=0;}
+    const stairs=room.stairs;
+    const changed=lastRoom!==room && !(stairs && lastRoom?.property===room.property);
+    if(changed){tilt=0;work=0;}
+    lastRoom=room;
     // Raise the same orbit over the worktop for the duration of a shift.
     // Switching stations, hand poses and tickets never changes its direction.
     work=THREE.MathUtils.damp(work,working?1:0,6,dt);
@@ -34,10 +36,18 @@ export function createRoomCamera(){
     const gap=Math.hypot(room.a,room.b),inside=THREE.MathUtils.smoothstep(gap,.72,1.98);
     const floor=room.floor??p.y,focus=p.y-floor+THREE.MathUtils.lerp(1.45,centre+.14+.51*work,inside);
     const pad=.134,b=Math.max(pad,room.b),skew=room.skew||0;
-    const sin=Math.sin(yaw),cos=Math.cos(yaw),slope=.18+tilt+.39*work+(seat?.bed?.lean||0)*.405;
+    const sin=Math.sin(yaw),cos=Math.cos(yaw);
+    let slope=.18+tilt+.39*work+(seat?.bed?.lean||0)*.405;
     const side=(.146+.143*work)*inside;
     const dx=-sin-side*cos,dz=-cos+side*sin;
     const db=-dx*room.nx-dz*room.nz,da=dx*room.tx+dz*room.tz-skew*db;
+    const onStair=stairs && b>room.depth;
+    if(onStair){
+      const blend=THREE.MathUtils.smoothstep(b,stairs.start-.63,stairs.start+.36)*
+        (1-THREE.MathUtils.smoothstep(b,stairs.turn-.32,stairs.turn+.65));
+      const climbing=(room.a-stairs.mid)*stairs.side>=0?1:-1;
+      slope+=blend*(db*climbing*stairs.rise*.39/stairs.run-.045);
+    }
     ray.origin.set(room.a-skew*(b-room.b),focus,b);
     ray.direction.set(da,slope,db);
     const scale=ray.direction.length();
@@ -45,10 +55,11 @@ export function createRoomCamera(){
     // The radiator, blind cords and pleats project in front of the
     // residential window frame. Keep the near plane on their room side.
     const front=room.style==='residence'?(room.panoramic?.245:.356):pad;
-    bounds.min.set(-room.width/2+pad,pad,Math.min(b,front));
-    bounds.max.set(room.width/2-pad,(room.ceiling||3.1)-pad,room.depth-pad);
+    const lift=onStair?p.y-floor:0;
+    bounds.min.set(-room.width/2+pad,lift+pad,Math.min(b,front));
+    bounds.max.set(room.width/2-pad,lift+(room.ceiling||3.1)-pad,(stairs?.end??room.depth)-pad);
     let back=ray.intersectBox(bounds,hit)?Math.min(2.72,hit.distanceTo(ray.origin)/scale,Math.max(.025,gap*1.4)):0;
-    for(const t of room.things){
+    for(const t of stairs?.solids??room.things){
       if(!t.solid || t===seat?.fixture)continue;
       const low=t.y||0;
       if(low+t.h+pad<focus+Math.min(0,slope*back)||low-pad>focus+Math.max(0,slope*back))continue;
@@ -56,6 +67,17 @@ export function createRoomCamera(){
       bounds.max.set(t.a+t.w/2+pad,low+t.h+pad,t.b+t.d/2+pad);
       if(bounds.containsPoint(ray.origin)){back=0;break;}
       if(ray.intersectBox(bounds,hit))back=Math.min(back,hit.distanceTo(ray.origin)/scale);
+    }
+    if(stairs && b+Math.max(0,db)*back>stairs.start){
+      // Keep the eye below the next run and above the treads even if
+      // the player looks steeply up or down the flights.
+      for(let d=.075;d<=back+.074;d+=.075){
+        const t=Math.min(back,d),z=b+db*t;
+        const height=focus+slope*t;
+        const sign=z>=stairs.turn?Math.sign(lift):((room.a+da*t-stairs.mid)*stairs.side>=0?1:-1);
+        const foot=sign*stairs.rise*.5*THREE.MathUtils.clamp((z-stairs.start)/stairs.run,0,1);
+        if(height<foot+.17 || height>foot+stairs.rise-.35){back=Math.max(.025,t-.075);break;}
+      }
     }
     // Pull in before an obstruction and ease back out after passing it.
     reach=changed||back<reach?back:THREE.MathUtils.damp(reach,back,10,dt);

@@ -14,6 +14,7 @@ import { motorist, phoneGlance } from './motorists.js';
 import { woundFrom, partForZone } from './street-wounds.js';
 import { Shopping,foodId,pantryItem } from './shopping.js';
 import { leaveMovingCar, stepCarExit } from './car-exit.js';
+import {homeFlight} from './home-stairs.js';
 import {stairSpeed} from './stair-flight.js';
 import { GRAVITY, WALK_SPEED, JOG_SPEED, RUN_SPEED, JUMP_SPEED, stepGroundStride, receiveImpulse, stepImpulse, beginDrop, startTumble } from './character-physics.js';
 import { carCondition, collisionLoad, impactVehicle, repairVehicle, stepVehicleFire, hasDriver, doorPanel, tearDoor } from './vehicle-damage.js';
@@ -3039,7 +3040,7 @@ export class Simulation {
     const running = input.run && !aiming;
     if(input.run || jumping || player.water || player.swing>0)player.stealth=false;
     const topSpeed = player.water ? (running ? 2.45 : 1.75) : player.stealth ? WALK_SPEED*.62 : (aiming ? WALK_SPEED : running ? RUN_SPEED : input.jog ? JOG_SPEED : WALK_SPEED) * (this.pep > 0 ? 1.15 : 1);
-    const pace = this.subway ? stairSpeed(this.subway.stairs(),topSpeed) : topSpeed;
+    const pace = stairSpeed(this.subway?.stairs() ?? homeFlight(this.room),topSpeed);
     const desiredX = input.moveX / divisor * pace + (player.airCarry?.x||0);
     const desiredZ = input.moveZ / divisor * pace + (player.airCarry?.z||0);
     const air = player.grounded === false;
@@ -3123,7 +3124,7 @@ export class Simulation {
         }
         player.speed = Math.hypot(x - player.x, z - player.z) / dt;
         Object.assign(player, { x, z });
-        const floor = moved.b >= 0 ? view?.floor ?? this.room?.floor ?? player.y : undefined;
+        const floor = moved.b >= 0 ? view?.walkFloor?.(at,moved) ?? view?.floor ?? this.room?.floor ?? player.y : undefined;
         if (floor !== undefined && player.grounded !== false) player.y = floor;
         this._fall(player, dt, jumping, floor);
         if (!this.room && moved.b >= 0) this.enterRoom(room, moved);

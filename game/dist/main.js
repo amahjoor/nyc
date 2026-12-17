@@ -101,6 +101,8 @@ import { fitCarExit } from './exit-pose.js';
 import { fitFallPose } from './fall-pose.js';
 import { createMotion, createAnimator, fitPose, gripOffsetFor } from './body-motion.js';
 import { createPlayerAttention } from './player-attention.js';
+import { homeFlight } from './home-stairs.js';
+import { climbStride } from './stair-flight.js';
 import { createFootwork } from './stride-contacts.js';
 import { streetStance } from './street-stance.js';
 import { fitPitchFeet } from './soccer-pose.js';
@@ -2653,7 +2655,8 @@ function showPlayer(dt,p,floor,eyeView,riding) {
   const striding=onFoot && !armed;
   const focusedStep=onFoot && !p.move && !p.cover && !p.stealth && !grabbedPerson && !pickup?.active &&
     Boolean(armed?gunRaised():lockedPerson);
-  const climb=striding ? subwayVisit?.climb() : null;
+  const flight=striding && homeFlight(sim.room);
+  const climb=flight?climbStride(flight,p):striding?subwayVisit?.climb():null;
   const pose = animator.update(dt, {
     climb,strike:striking?sim.meleeAction:null,walkStyle: p.walkStyle, speed: p.mode === 'walk' ? (access && !p.move.approach?.length?0:seat?.stepSpeed ?? p.speed) : 0,
     strideScale: playerBody.rig.stride, strideEffort: striding || focusedStep ? p : null, focused:focusedStep,
@@ -2771,7 +2774,7 @@ function showPlayer(dt,p,floor,eyeView,riding) {
     if(animator.jump)fitJump(playerBody.rig,playerFitted,animator.jump,Boolean(carry));
   }
   const walking=natural && striding && !animator.jump && !p.standing;
-  if(climb)mesh.position.y+=climb.offset;
+  if(climb && !flight)mesh.position.y+=climb.offset;
   const shuffling=focusedStep && !animator.jump && !p.standing && !animator.playing;
   footwork(playerBody.rig,playerFitted,walking || shuffling?p:null,animator.strideCycle,dt,climb,animator.shuffle);
   const listening=interaction?.speaker;
@@ -3664,7 +3667,7 @@ function syncScene(dt,controls,fieldApproach) {
   // own height follows the ground outside, which on a sloping block is lower at one end of the shop: left to that, their
   // feet (and any shoes being tried on) sink into the floorboards. A jump or a fall still shows as one.
   const roomFloor=sim.room?roomGroup?.userData.floorY:undefined;
-  const playerFloor=Number.isFinite(roomFloor)&&p.grounded!==false&&!p.reaction&&Math.abs((p.y??roomFloor)-roomFloor)<.75?roomFloor:p.y??roomGroup?.userData.floorY??0;
+  const playerFloor=Number.isFinite(roomFloor)&&!sim.room?.stairs&&p.grounded!==false&&!p.reaction&&Math.abs((p.y??roomFloor)-roomFloor)<.75?roomFloor:p.y??roomGroup?.userData.floorY??0;
   if(storefronts)for(const view of storefronts.rooms){
     if(view.plan.grocerySlots)view.shopping=sim.shopping;
     view.group.userData.slideCooler?.(view,sim.room,dt);
@@ -4214,12 +4217,14 @@ function updateCamera(dt,roomTilt) {
   // Keep the surveyed shell clear of the shop floor and its openings.
   if(indoorView&&roomGroup){
     const room=sim.room;
-    shared.uNycShopDepth.value=room.depth||0;
-    const lighting=sim.doorway?.premises?3:sim.doorway?.privateRoom?2:1;
+    shared.uNycShopDepth.value=room.stairs?.end||room.depth||0;
+    // Values over 3 describe how far the facing story extends above
+    // and below an open stair. The street uses the same private-room cut.
+    const lighting=sim.doorway?.premises?3+(room.stairs?.rise??0):sim.doorway?.privateRoom?2:1;
     shared.uNycRoom.value.set(room.x,roomGroup.userData.floorY,room.z,lighting);
     shared.uNycRoomSide.value.set(room.nx,room.nz,room.width/2,room.skew||0);
     shared.uNycRoomEdges.value.set(room.tx,room.tz,
-      sim.doorway?.privateRoom?room.depth:room.returns?.find(edge=>edge.side===-1)?.length||0,
+      sim.doorway?.privateRoom?(room.stairs?.end??room.depth):room.returns?.find(edge=>edge.side===-1)?.length||0,
       sim.doorway?.privateRoom?room.ceiling:room.returns?.find(edge=>edge.side===1)?.length||0);
   }else shared.uNycRoom.value.w=0;
   if(atmTerminal?.active){

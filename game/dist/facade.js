@@ -348,7 +348,9 @@ vec3 nycOccupiedShopLocal( vec3 world ) {
 	return vec3( along, delta.y, depth );
 }
 bool nycInsidePrivateRoom( vec3 point ) {
-	return point.y > -0.4 && point.y < uNycRoomEdges.w + 0.3 &&
+	// A stairwell exposes the flights on either side of the half-landing.
+	float rise = max(0.0, uNycRoom.w - 3.0);
+	return point.y > -0.4 - rise && point.y < uNycRoomEdges.w + 0.3 + rise &&
 		abs(point.x) < uNycRoomSide.z + 0.32 && point.z > -2.0 && point.z < uNycRoomEdges.z + 0.2;
 }
 `;
