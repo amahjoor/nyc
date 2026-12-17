@@ -6,7 +6,7 @@ This checklist tracks the web and desktop game. A checked item has been exercise
 
 - [x] Walk a diagonal block at several frame rates. People should take a straight line through a clear stretch and slow down for a tight turn without orbiting it.
 - [x] Watch collection night begin on a narrow sidewalk. Nobody should be buried in bags. Look for heaps and litter baskets across the cycle lane, including where the lane map loads after the block.
-- [ ] Follow opposing streams through a bottleneck. Watch for a queue turning in place, people stuck in a pocket and people trapped behind someone who has stopped.
+- [x] Follow opposing streams through a bottleneck. Watch for a queue turning in place, people stuck in a pocket and people trapped behind someone who has stopped.
 - [ ] Follow several cyclists past a stationary obstruction. They should check for oncoming riders, pedestrians and moving vehicles, leave the line where there is room, and merge back.
 - [ ] Step out in front of a rider. Listen for a warning, watch them brake and give them room to get going again. Check traffic signals and crossings too.
 - [ ] Watch an officer checking traffic. Their gaze, hands and attention should move with the work.
@@ -28,6 +28,7 @@ This checklist tracks the web and desktop game. A checked item has been exercise
 - [ ] Sit at different tables and counters with other guests. Check hips, feet, chair height and orientation.
 - [ ] Sit near two people talking in a café. Listen for a conversation with a thread you can follow, then walk away.
 - [ ] Listen for music near a working DJ, check the sound settings and leave the venue.
+- [ ] Choose a vinyl record at a listening station. Change records and walk away. Check each recording against its published license and credits.
 
 ## Playing together
 
