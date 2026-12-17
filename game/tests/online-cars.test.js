@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {drivingCity} from './fixtures/parked-cab.js';
 import {createOnlineCity} from '../dist/online-city.js';
-import {packCar} from '../dist/shared-scene.js';
+import {packCar,validScene,unpackActor} from '../dist/shared-scene.js';
 import {DOOR_SWING} from '../dist/door-hardware.js';
 import {createCar,updateCarVisuals} from '../dist/world.js';
 import {designFor} from '../dist/vehicle-designs.js';
@@ -25,17 +25,59 @@ test('the same seated pose faces forward around a full turn, even on a slope',()
   }
 });
 
-function street(){
+function street(extras=[]){
   const sim=drivingCity({bounds:{minX:-500,maxX:500,minZ:-500,maxZ:500},
     roads:[],buildings:[],spawn:{x:0,z:0,angle:0},missionPoints:[]});
   const car=sim.ownedCab;
   sim.cars=[car];
   sim.moves=true;
-  const city=createOnlineCity(sim,null,{},()=>[],()=>{},()=>({policeScene:{captureEquipment:()=>[]}}),()=>{});
+  const city=createOnlineCity(sim,null,{},()=>extras,()=>{},()=>({policeScene:{captureEquipment:()=>[]}}),()=>{});
   return {city,sim,car,p:sim.player};
 }
 
 const streetFrame=car=>({cars:[packCar(car)],actors:[],props:[],doors:[],glass:[]});
+
+test('traffic carries its own driver between street reports and across a change of car order',()=>{
+  const cast=[],host=street(cast),guest=street();
+  const motorist={x:0,y:0,z:3.8,look:{height:1.76},member:14,clip:'drive',sitting:true,driverCar:host.car,wounds:2};
+  const walker={x:1,y:0,z:1,look:{height:1.8},member:8,clip:'walk'};
+  cast.push(motorist,walker);
+  Object.assign(host.car,{parked:false,speed:14});
+  const other={...host.car,id:'other',z:1};
+  host.sim.cars.push(other);
+  const frame=host.city.capture();
+  assert.ok(validScene(frame));
+  assert.equal(unpackActor(frame.actors[1]).driverIndex,1);
+  guest.city.receive(frame);
+  const driver=guest.car.onlineMotorist;
+  assert.equal(driver.member,14);
+  assert.equal(driver.wounds,2);
+  assert.deepEqual(guest.city.actors.map(actor=>actor.member),[8]);
+  assert.ok(!guest.city.car('other').onlineMotorist);
+  const mesh=createCar({model:generateVehicle(designFor('Toyota','Camry',2023,'sedan'))});
+  const {driver:anchor}=mesh.userData.detail;
+  updateCarVisuals(mesh,guest.car,0);
+  assert.ok(anchor.visible);
+  const from=anchor.getWorldPosition(mesh.position.clone());
+  guest.city.advance(.2);
+  updateCarVisuals(mesh,guest.car,.2);
+  assert.ok(Math.abs(anchor.getWorldPosition(from.clone()).z-from.z-2.8)<.01);
+  other.z=44;
+  guest.city.receive(host.city.capture());
+  assert.equal(guest.car.onlineMotorist,driver);
+  cast.shift();
+  guest.city.receive(host.city.capture());
+  assert.equal(guest.car.onlineMotorist,undefined);
+  cast.unshift(motorist);
+  guest.city.receive(host.city.capture());
+  guest.city.release();
+  assert.equal(guest.car.onlineMotorist,undefined);
+  const orphan=structuredClone(frame);
+  orphan.cars.pop();
+  assert.equal(validScene(orphan),false);
+  host.car.personalId='local';
+  assert.equal(host.city.capture().actors.length,1);
+});
 
 test('a passenger keeps the open door as the driver reports new positions',()=>{
   for(const speed of [0,12]){

@@ -3315,6 +3315,7 @@ function syncScene(dt,controls,fieldApproach) {
   }
   for(const [id,mesh] of carModels)if(!activeCars.has(id)){scene.remove(mesh);carModels.delete(id);}
   const extras=[], pedestrians=[];
+  const sharedDrivers=onlineCity?.replica ? [] : null;
   if(bikeTraffic){
     bikeTraffic.update(p,dt,{networkBikes:onlineCity?.replica?.bikes,visible:started&&!cityView&&!aloft&&!traveling,
       player:p,cars:sim.cars,people:crowd?.people,junctions:sim.junctions,hours:gfx.hours,time:sim.elapsed,
@@ -3324,13 +3325,17 @@ function syncScene(dt,controls,fieldApproach) {
     pedestrians.push(...bikeTraffic.riders.filter(r=>!r.abandoned));
   }
   function drawDriver(car,seat,profile,rotation){
+    const replica=car.onlineMotorist;
+    if(sharedDrivers && !replica && !car.ownRide && !car.chauffeured)return true;
     if(crowd?.mesh.visible){
-      const look=driverAppearance(car), scale=look.height/1.76, ahead=.267*scale;
+      const look=replica?.look || driverAppearance(car), scale=look.height/1.76, ahead=.267*scale;
       // Shot where they sit: fallen forward over the wheel or back into the seat, within half a second of the round.
       const shot=car.slumped, slump=shot ? {amount:Math.min(1,(sim.elapsed-shot.at)/.55),forward:shot.forward,side:shot.side,dead:shot.dead,time:sim.elapsed} : null;
       const vehicleSeat=profile && {profile,x:seat.x,y:seat.y,z:seat.z,rotation:rotation.clone(),turn:shot?0:-3*(car._steering||0),duck:shot?0:car.duck||0,slump,handsUp:shot?0:car.handsUp||0};
-      extras.push({shotOwner:look,driverCar:car,vehicleSeat,x:seat.x+Math.sin(car.angle)*ahead,y:seat.y-.54*scale,
-        z:seat.z+Math.cos(car.angle)*ahead,heading:car.angle,look,clip:'drive',carry:car.onPhone?'phone':null,sitting:true,time:elapsed,requiresFigure:true});
+      const figure=replica ? {...replica} : {shotOwner:look,driverCar:car,look,clip:'drive',carry:car.onPhone?'phone':null,sitting:true};
+      Object.assign(figure,{vehicleSeat,x:seat.x+Math.sin(car.angle)*ahead,y:seat.y-.54*scale,
+        z:seat.z+Math.cos(car.angle)*ahead,heading:car.angle,time:elapsed,requiresFigure:true});
+      (sharedDrivers || extras).push(figure);
     }
     // The cabin model still provides the seat transform in every view.
     return true;
@@ -3620,6 +3625,7 @@ function syncScene(dt,controls,fieldApproach) {
   const companion=companionAtVenue(phone?.companion,p,dt);
   if(companion)localActors.push(companion);
   const cityActors=(onlineCity?.replica?onlineCity.actors:extras).concat(localActors.map(actor=>crowd.injuredFigure(actor,dt)));
+  if(sharedDrivers)cityActors.push(...sharedDrivers);
   shotFigures=cityActors;
   const bodies=onlineCity?.replica?onlineCity.actors:pedestrians;
   crowd?.setExtras(cityActors,companion?[...bodies,companion]:bodies);

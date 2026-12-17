@@ -8,15 +8,23 @@ import { createOnlineTransport } from './online-transport.js';
 export function createOnlineCity(sim, crowd, gfx, getExtras, setDay, environment, applyNpcShot) {
   let replica = null, actors = [], air = null, lastFrameAt=0;
   const tracked = new Set(), ids=new WeakMap(), bodies=new Map(), replicas=new Map();
+  const staffedCars=new Set();
+  function clearDrivers(){
+    for(const car of staffedCars)delete car.onlineMotorist;
+    staffedCars.clear();
+  }
   // Aircraft, boats and bikes are shared across the whole lobby, not by neighbourhood.
   const transport = sim.transport ? createOnlineTransport(sim.transport) : null;
   let serial=0;
-  function actorRow(person,pedestrian) {
+  function actorRow(person,pedestrian,carRows) {
+    const driving=person.sitting && person.driverCar && !pedestrian;
+    const index=driving ? carRows.get(String(person.driverCar.id)) : -1;
+    if(index===undefined)return null; // The car was outside this street update.
     const actor=person.shotOwner || person.contactActor || person;
     if(!ids.has(actor))ids.set(actor,++serial);
     const id=ids.get(actor);
     bodies.set(id,person);
-    return packActor(person,person.member ?? figureOf(person.look),id,pedestrian);
+    return packActor(person,person.member ?? figureOf(person.look),id,pedestrian,index);
   }
   const carIndex = new Map();
   function updateCar(row) {
@@ -54,6 +62,7 @@ export function createOnlineCity(sim, crowd, gfx, getExtras, setDay, environment
       const visible = p=>Number.isFinite(p.x) && Number.isFinite(p.z) && !p.gone;
       const gap = p=>(p.x-sim.player.x)**2+(p.z-sim.player.z)**2;
       const cars = sim.cars.filter(car=>!car.personalId && visible(car)).sort((a,b)=>gap(a)-gap(b)).slice(0,MAX_CARS).map(packCar).filter(validCar);
+      const carRows=new Map(cars.map(([id],index)=>[id,index]));
       const walking=new Set(crowd?.people);
       const people = [...walking,...getExtras()].filter(p=>p.look && visible(p));
       people.sort((a,b)=>gap(a)-gap(b));
@@ -69,7 +78,7 @@ export function createOnlineCity(sim, crowd, gfx, getExtras, setDay, environment
           props.push(pose);
         }
       }
-      return {props:props.slice(-64),cars,actors:people.slice(0,MAX_ACTORS).map(p=>actorRow(p,walking.has(p))).filter(validActor),
+      return {props:props.slice(-64),cars,actors:people.slice(0,MAX_ACTORS).map(p=>actorRow(p,walking.has(p),carRows)).filter(validActor),
         bikes:(bikes?.bicycles || []).slice(0,MAX_BIKES).map(b=>[b.x,b.y||0,b.z,b.angle,Number(b.personal),
           (b.owner?.look?.height || 1.76)/1.76,b.owner?.pedal||0]),
         equipment:policeScene.captureEquipment(),
@@ -96,11 +105,22 @@ export function createOnlineCity(sim, crowd, gfx, getExtras, setDay, environment
       if(local)next.add(local);
       sim.cars=[...next];
       const keep=new Set();
-      actors=frame.actors.map(row=>{
+      clearDrivers();
+      actors=[];
+      for(const row of frame.actors){
         const key=row[17], actor=replicas.get(key) || {};
         Object.assign(actor,unpackActor(row));
-        replicas.set(key,actor);keep.add(key);return actor;
-      });
+        replicas.set(key,actor);keep.add(key);
+        if(actor.driverIndex<0){actors.push(actor);continue;}
+        // The car moves between reports. Draw its driver from the current
+        // seat transform, never as a second person left at the last report.
+        const source=frame.cars[actor.driverIndex];
+        const car=source && carIndex.get(source[0]);
+        if(car && next.has(car) && !car.controlled && (!car.onlineDriver || car.chauffeured)){
+          car.onlineMotorist=actor;
+          staffedCars.add(car);
+        }
+      }
       for(const key of replicas.keys())if(!keep.has(key))replicas.delete(key);
       for(const [key,...pose] of frame.props)sim.streetObjects.applyPose(key,pose);
       const doors=new Map(frame.doors.map(d=>[d[0],d]));
@@ -208,6 +228,7 @@ export function createOnlineCity(sim, crowd, gfx, getExtras, setDay, environment
       setDay((2+Math.floor(hours/24))%7);
     },
     release(resume=false) {
+      clearDrivers();
       if(replica) {
         sim.onlineReplica=false;
         if(resume)crowd?.resumePedestrians(actors);

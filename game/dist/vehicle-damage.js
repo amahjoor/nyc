@@ -8,7 +8,7 @@ export function carCondition(car) {
 }
 
 /** Whether somebody is in the driving seat at all: at the wheel, or shot there and slumped in it. */
-export const driverSeated = car => hasDriver(car) || !car.destroyed && Boolean(car.slumped) && !car.driverEjected && !car.controlled;
+export const driverSeated = car => hasDriver(car) || !car.destroyed && Boolean(car.slumped || car.onlineMotorist) && !car.driverEjected && !car.controlled;
 
 /** Whether somebody is driving the car, or sitting ready to. Somebody shot at the wheel is not. */
 export function hasDriver(car) {
