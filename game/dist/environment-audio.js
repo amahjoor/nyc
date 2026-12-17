@@ -1,6 +1,7 @@
 import { cabinVisit } from './car-door.js';
 import { rainBuffer } from './rain-sound.js';
 
+const immersedInWater=p=>p.water && (p.water.depth ?? (p.water.level-p.y-1.57))>0;
 const unit = value => Math.max(0, Math.min(1, value));
 
 // Openings in a shop or vehicle admit the same outside mix for passing
@@ -8,7 +9,7 @@ const unit = value => Math.max(0, Math.min(1, value));
 export function streetTransmission(sim, cabin = cabinVisit(sim.player)) {
   const p = sim.player;
   const enclosed = sim.room || sim.subway?.enclosed || sim.subway?.journey?.aboard;
-  if (p.water && p.y + 1.4 < p.water.level) return { enclosed, underwater:true, cutoff:580, gain:.15 };
+  if (immersedInWater(p)) return { enclosed, underwater:true, cutoff:580, gain:.15 };
   if (enclosed) {
     const frame = sim.doorway?.plan;
     const distance = frame ? Math.hypot(frame.x - p.x, frame.z - p.z) : 0;
@@ -111,7 +112,7 @@ export class EnvironmentAudio {
     const subway = sim.subway?.enclosed || sim.subway?.journey?.aboard;
     const sheltered = Boolean(sim.room || subway);
     const high = unit((altitude - 8) / 65);
-    const immersed = player.water && player.y + 1.4 < player.water.level;
+    const immersed = immersedInWater(player);
     const exterior = playing && !sheltered ? (player.mode === 'drive' ? .54 : 1) * (1 - high) : 0;
 
     if (playing && time >= this.nextSample) {

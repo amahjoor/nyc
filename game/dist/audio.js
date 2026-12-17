@@ -2,6 +2,7 @@ import { noteContact, pedestrianSituation, shopContact } from './street-reaction
 import { WorldSounds } from './world-sounds.js';
 import { mouthPoseAt } from './speech-motion.js';
 import { EnvironmentAudio } from './environment-audio.js';
+import {waterSound} from './water-sound.js';
 import { renderSceneCue } from './scene-audio.js';
 
 // A filtered noise strike gives the switch its snap. Two quickly damped
@@ -217,6 +218,26 @@ export class CityAudio {
     click.connect(c.destination);
     click.onended = () => click.disconnect();
     click.start(now);
+  }
+  waterCue(event) {
+    if(!this.enabled || !this.master || !this.world?.playing)return;
+    const c=this.ctx, now=c.currentTime, kind=event.kind;
+    const force=Math.max(.1,Math.min(1.7,event.amount||.48));
+    if(kind==='stroke' || kind==='splash'){
+      const clip=this.world.variation('water','water'+(1+Math.floor(Math.random()*3)));
+      const voice=this.world.play(clip,event,force*(kind==='stroke'?.34:.58),14,.88+Math.random()*.18);
+      if(voice && kind==='stroke')return;
+    }
+    const layer=kind==='duckUnder'?'bubbles':kind;
+    const key='water-'+layer;
+    if(!this.sceneBuffers.has(key))this.sceneBuffers.set(key,waterSound(c,layer));
+    const source=c.createBufferSource(),gain=c.createGain();
+    source.buffer=this.sceneBuffers.get(key);
+    source.playbackRate.value=(kind==='splash' && event.beam ? .72 : .93)+Math.random()*.14;
+    gain.gain.value=(kind==='bubbles'?.48:kind==='resurface'?.87:1)*(.21+force*.65);
+    source.connect(gain).connect(this.master);
+    source.onended=()=>{source.disconnect();gain.disconnect();};
+    source.start(now);
   }
   sceneCue(kind, level = 1) {
     if (!this.enabled || !this.master) return;

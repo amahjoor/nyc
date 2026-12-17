@@ -897,3 +897,26 @@ test('material strikes keep a low panel thump and a longer wire rattle, spatial 
   audio.effect('basketHit',here,.72,18);
   assert.equal(ctx.clips.length,before);
 });
+
+test('the city is audible when treading and water contacts layer without cutting off rapid strokes',async t=>{
+  const {streetTransmission}=await import('../dist/environment-audio.js');
+  const audio=useAudio(t);
+  await audio.setEnabled(true);
+  audio.world.playing=true;
+  const sim={player:{mode:'walk',y:-1.42,water:{level:0}},cars:[]};
+  assert.ok(!streetTransmission(sim).underwater);
+  sim.player.y=-2;
+  assert.ok(streetTransmission(sim).underwater);
+  const ctx=audio.ctx, count=ctx.clips.length;
+  for(const kind of ['stroke','splash','duckUnder','bubbles','resurface']){
+    audio.waterCue({kind,x:1,y:0,z:1,amount:.74});
+    const layer=ctx.clips.at(-1).buffer.getChannelData(0);
+    assert.ok(layer.some(n=>Math.abs(n)>.018));
+    assert.ok(layer.every(n=>Number.isFinite(n) && Math.abs(n)<=1));
+    assert.ok(layer.at(-1)===0);
+  }
+  assert.equal(ctx.clips.length,count+5);
+  await audio.setEnabled(false);
+  audio.waterCue({kind:'splash'});
+  assert.equal(ctx.clips.length,count+5);
+});

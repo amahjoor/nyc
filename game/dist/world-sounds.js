@@ -582,7 +582,8 @@ export class WorldSounds {
       return;
     }
     const travel = Math.hypot(p.x - previous.x, p.z - previous.z);
-    if (!contact && (travel > 2.5 || (!p.grounded && !p.water))) {
+    // Stroke contacts follow the hands. Wading still follows the feet.
+    if (!contact && (travel > 2.5 || (!p.grounded && (!p.water || Number.isFinite(p.water.phase))))) {
       this.stride = 0;
       return;
     }
