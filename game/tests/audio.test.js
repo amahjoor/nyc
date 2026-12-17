@@ -944,3 +944,30 @@ test('Harbor Line gives one departure signal and varies the diesel and wash with
   assert.ok(!environment.wash && !environment.bowWave);
   assert.equal(audio.engineGain.gain.value,0);
 });
+
+test('the drag ratchet follows fish runs and the bail snaps only once per cast',async t=>{
+  const audio=useAudio(t);await audio.setEnabled(true);
+  const ctx=audio.ctx,rod={stage:'cast',tension:.3};
+  const sim={player:{mode:'walk',x:0,y:2,z:0,speed:0},cars:[],fishing:{active:rod}};
+  const tick=(time,playing=true)=>{
+    ctx.currentTime=time;audio.update(sim,time,playing,{});
+    return ctx.clips.filter(v=>[...audio.sceneBuffers].some(([key,b])=>key.startsWith('rod-') && v.buffer===b));
+  };
+  assert.equal(tick(0).length,1);
+  assert.equal(tick(1).length,1);
+  rod.stage='wait';tick(1.4);rod.stage='bite';assert.equal(tick(4.2).length,2);
+  Object.assign(rod,{stage:'fight',activeRun:true,tension:.81});
+  const drag=tick(5).at(-1);
+  assert.equal(drag.buffer,audio.sceneBuffers.get('rod-drag'));
+  assert.equal(tick(5.05).length,3);
+  assert.equal(tick(5.32).length,4);
+  Object.assign(rod,{activeRun:false,reeling:true});
+  const clips=tick(6);
+  assert.equal(clips.at(-1).buffer,audio.sceneBuffers.get('rod-wind'));
+  for(const v of clips){
+    const samples=v.buffer.getChannelData(0);
+    assert.ok(samples.every(n=>Math.abs(n)<=1) && samples.some(n=>n>.032));
+  }
+  assert.equal(tick(7,false).length,5);
+  sim.fishing.active=null;assert.equal(tick(8).length,5);
+});

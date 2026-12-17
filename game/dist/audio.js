@@ -2,7 +2,7 @@ import { noteContact, pedestrianSituation, shopContact } from './street-reaction
 import { WorldSounds } from './world-sounds.js';
 import { mouthPoseAt } from './speech-motion.js';
 import { EnvironmentAudio } from './environment-audio.js';
-import {waterSound,ferryWhistle} from './water-sound.js';
+import {waterSound,ferryWhistle,tackleSound} from './water-sound.js';
 import { renderSceneCue } from './scene-audio.js';
 
 // A filtered noise strike gives the switch its snap. Two quickly damped
@@ -219,6 +219,25 @@ export class CityAudio {
     click.onended = () => click.disconnect();
     click.start(now);
   }
+  reelCue(r) {
+    const kind=r?.stage==='fight'?(r.activeRun?'drag':r.reeling?'wind':null):
+      r?.stage==='cast'?'cast':r?.stage==='bite'?'bite':null;
+    if(!kind){this.lastReel=null;return;}
+    const c=this.ctx,now=c.currentTime;
+    const loop=kind==='drag'||kind==='wind';
+    if(this.lastReel===kind && (!loop || this.nextReel>now))return;
+    const key='rod-'+kind;
+    if(!this.sceneBuffers.has(key))this.sceneBuffers.set(key,tackleSound(c,kind));
+    const source=c.createBufferSource(),gain=c.createGain();
+    source.buffer=this.sceneBuffers.get(key);
+    source.playbackRate.value=loop?.83+.31*r.tension:1;
+    gain.gain.value=loop?.12+.21*r.tension:kind==='cast'?.51:.32;
+    this.lastReel=kind;
+    this.nextReel=now+source.buffer.duration/source.playbackRate.value-.012;
+    source.connect(gain).connect(this.master);
+    source.onended=()=>{source.disconnect();gain.disconnect();};
+    source.start(now);
+  }
   waterCue(event) {
     if(!this.enabled || !this.master || !this.world?.playing)return;
     const c=this.ctx, now=c.currentTime, kind=event.kind;
@@ -401,6 +420,7 @@ export class CityAudio {
     this.world.trafficLevel = this.environment.trafficLevel;
     this.world.shoreLevel = this.environment.waterLevel || 0;
     this.world.update(sim, time, playing, surroundings);
+    if(sim.fishing?.active || this.lastReel)this.reelCue(playing && sim.fishing?.active);
     const vessel=playing && (ferry||surroundings?.harbor?.ship);
     const atDock=vessel?.at && (ferry || surroundings.harbor.distance<190);
     if(atDock && vessel.remaining<=3.1 && this.lastFerry?.index===vessel.index && this.lastFerry.remaining>3.1){

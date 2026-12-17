@@ -46,3 +46,35 @@ export function ferryWhistle(context){
   }
   return {buffer,regions:{departure:[0,buffer.duration]}};
 }
+
+// Composite sounds of a spinning reel. The bail snaps over once, then
+// fine line whistles off the spool. Only the drag chatters under load.
+export function tackleSound(context,kind){
+  const rate=24000,cast=kind==='cast',run=kind==='drag',snag=kind==='bite';
+  const length=cast?.77:snag?.34:run?.244:.196;
+  const buffer=context.createBuffer(1,Math.round(rate*length),rate);
+  const out=buffer.getChannelData(0);
+  let seed=9382,low=0,mid=0;
+  for(let i=0;i<out.length;i++){
+    const t=i/rate,u=t/length;
+    const white=((seed=Math.imul(seed,1664525)+1013904223>>>0)/2147483648)-1;
+    low+=(white-low)*.15;mid+=(white-mid)*.69;
+    const band=mid-low;
+    const tau=Math.PI*2;
+    let signal=0;
+    if(cast){
+      const wind=Math.sin(Math.PI*u**.66)**3;
+      signal=.45*wind*(2.2*low+.31*band+.06*Math.sin(tau*t*(3830-1142*t)))+
+        Math.exp(-t*66)*(.6*band+.23*Math.sin(tau*1380*t));
+    }else if(snag){
+      const a=(t<.061?t:t-.061),e=Math.exp(-42*a)*(t<.061?.67:1);
+      signal=e*(.47*Math.sin(tau*a*1294)+.18*Math.sin(tau*a*2014)+.36*band);
+    }else{
+      const s=t%(length/(run?8:4)),click=Math.exp(-s*(run?132:206))*Math.min(1,s*1200);
+      signal=(.43*band+.25*Math.sin(tau*1180*s)+.09*Math.sin(tau*2262*s))*click+
+        (run?.17:.087)*band*Math.sin(Math.PI*u);
+    }
+    out[i]=Math.tanh(signal)*Math.min(1,t*1500,(out.length-i-1)/180);
+  }
+  return buffer;
+}
