@@ -4,7 +4,7 @@ import {GATE_Z,PLATFORM_EDGE} from './subway-service.js';
 
 // Ambient contact survives under a roof, where the street sun and its
 // cascades cannot reach. Each batch moves in its own support frame.
-export function subwayContacts(station,train,gates){
+function contactBatches(){
   const n=48,pixels=new Uint8Array(n*n*4);
   for(let y=0;y<n;y++)for(let x=0;x<n;x++){
     const r=((x+.5)*2/n-1)**2+((y+.5)*2/n-1)**2;
@@ -21,12 +21,34 @@ export function subwayContacts(station,train,gates){
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);mesh.count=0;
     parent.add(mesh);return mesh;
   }
-  const floor=batch(station,88),car=batch(train,128);
   function shade(mesh,x,y,z,angle,w,d){
     if(mesh.count>=mesh.instanceMatrix.count)return;
     matrix.makeRotationY(angle).scale(size.set(w,1,d)).setPosition(x,y+.002,z);
     mesh.setMatrixAt(mesh.count++,matrix);
   }
+  return {batch,shade,dispose(){map.dispose();mat.dispose();}};
+}
+
+export function hallContacts(parent){
+  const {batch,shade}=contactBatches(),mesh=batch(parent,188);
+  return (people,q,y,player,figures)=>{
+    mesh.count=0;
+    for(const a of people){
+      if(figures && !figures.ready(a.member))continue;
+      shade(mesh,a.localX,a.floor,a.localZ,a.localHeading,1.42,1.26);
+      shade(mesh,a.localX,a.floor,a.localZ,a.localHeading,.44,.88);
+    }
+    if(player.grounded){
+      const angle=player.angle-parent.rotation.y;
+      shade(mesh,q.x,y,q.z,angle,1.48,1.35);
+      shade(mesh,q.x,y,q.z,angle,.54,.94);
+    }
+    mesh.instanceMatrix.needsUpdate=true;
+  };
+}
+
+export function subwayContacts(station,train,gates){
+  const {batch,shade,dispose}=contactBatches(),floor=batch(station,88),car=batch(train,128);
   function feet(aboard,x,z,a,seated){
     const hall=gates && z>-13.5 && z<-4.48;
     if(!aboard && (x<PLATFORM_EDGE+.56 || !hall && z<2.1))return;
@@ -68,5 +90,5 @@ export function subwayContacts(station,train,gates){
     }
   }
   place();
-  return {place,dispose(){map.dispose();mat.dispose();}};
+  return {place,dispose};
 }

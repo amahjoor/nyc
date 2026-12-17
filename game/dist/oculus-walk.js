@@ -1,5 +1,6 @@
 import {DOOR,UPPER,GALLERY,TURN,HALF,RAIL,LOWER,WALL,hallSide,hallFloor,hallFlight,
   hallStart,hallRoute,moveInHall} from './oculus-plan.js';
+import {concourseCrowd} from './oculus-commuters.js';
 import {clamp,worldPoint,localPoint} from './subway-space.js';
 
 const streets=[
@@ -7,13 +8,14 @@ const streets=[
   {side:1,street:true,title:'Church Street',note:'Street exit · Fulton Street'}
 ];
 
-export function createOculusWalk(portal,player,interaction,gates){
+export function createOculusWalk(portal,player,interaction,gates,now){
   const {hall,site,hallGate}=portal;
   const c=Math.cos(hall.angle),s=Math.sin(hall.angle);
   const q=hallGate
     ? {x:hallGate.side*(DOOR-.08),z:hallGate.z+clamp(localPoint(hall,player).z-hallGate.z,-.45,.45),deck:'floor'}
     : hallStart(portal,player);
   site?.visit(true,hall,gates);
+  const crowd=concourseCrowd(hall,gates,now);
   let dest=null,path=[];
   function go(target){
     dest=target;
@@ -43,6 +45,7 @@ export function createOculusWalk(portal,player,interaction,gates){
     const out=moveInHall(q,dx,dz,gates);
     if(out?.street)q.x=out.street*(DOOR+.46);
     if(out?.gate)q.x=out.gate.side*DOOR;
+    crowd.advance(dt,q);
     const pos=worldPoint(hall,q.x,hallFloor(hall,q),q.z);
     const speed=Math.min(Math.hypot(p.x-pos.x,p.z-pos.z)/dt,Math.hypot(p.velocityX,p.velocityZ));
     Object.assign(p,{x:pos.x,z:pos.z,speed});
@@ -66,14 +69,15 @@ export function createOculusWalk(portal,player,interaction,gates){
     return {eye,cabinEye:null,back,dip:0};
   }
   return {
-    q,plan:hall,walk,steer,walkOut,interact,follow,
+    q,plan:hall,actors:crowd.people,walk,steer,walkOut,interact,follow,
     get guiding(){return Boolean(dest);},
     get stairs(){return hallFlight(hall,q);},
     get ceiling(){
       if(q.deck==='floor' && (Math.abs(q.x)>TURN || Math.abs(q.z)>RAIL))return hall.y+GALLERY-.7;
       return Infinity;
     },
-    draw(title,detail,prompt){
+    draw(title,detail,prompt,figures){
+      site?.contacts?.(crowd.people,q,hallFloor(hall,q),player,figures);
       title.textContent='World Trade Center · Oculus';
       detail.textContent=q.deck==='floor'?'Concourse  ·  Greenwich St west  /  Church St east':
         q.deck==='gallery'?'Gallery  ·  Trains one level down':(q.x<0?'Greenwich St':'Church St')+' stairs';

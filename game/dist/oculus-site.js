@@ -2,6 +2,7 @@ import * as THREE from './vendor/three.module.min.js';
 import {builder} from './metalwork.js';
 import {disposeStation} from './station-signs.js';
 import {vaultGeometry,vaultWidth,entranceBoards} from './oculus-vault.js';
+import {concourseCrowd} from './oculus-commuters.js';
 import {createConcourse} from './oculus-interior.js';
 import {DOOR,OCULUS,hallPlan,HALL_GATES} from './oculus-plan.js';
 import {worldPoint,localPoint,clamp} from './subway-space.js';
@@ -116,6 +117,8 @@ export function createOculusSite(group,physics,heightAt) {
       if(!model || inside)return;
       inside=createConcourse(plan,gates);
       inside.visible=visiting;
+      const {people}=concourseCrowd(plan,gates);
+      inside.userData.cast=people.filter(a=>Math.abs(a.localZ)<4).map(a=>a.member);
       group.add(inside);
       return inside;
     },
@@ -128,6 +131,7 @@ export function createOculusSite(group,physics,heightAt) {
       if(model)model.visible=true;
       for(const door of doors)door.traverse(o=>o.layers[on?'enable':'disable'](SUBWAY_LAYER));
     },
+    contacts(...args){inside?.userData.contacts(...args);},
     approach:show,
     update(p){
       const d=Math.hypot(p.x-OCULUS.x,p.z-OCULUS.z);

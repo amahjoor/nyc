@@ -3,6 +3,7 @@ import {builder} from './metalwork.js';
 import {DOOR,GALLERY,WALL,RAIL,TURN,HALF,UPPER,VESTIBULE,flightPlan,HALL_GATES} from './oculus-plan.js';
 import {vaultWidth,vaultThreshold} from './oculus-vault.js';
 import {stationSigns} from './station-signs.js';
+import {hallContacts} from './subway-contacts.js';
 import {marble,stonePlanes} from './oculus-floor.js';
 import {buildArcades} from './oculus-arcade.js';
 import {SUBWAY_LAYER} from './subway-light.js';
@@ -21,7 +22,10 @@ function structure(){
       float ao=1.-.49*exp(-abs(hallPos.y)*2.);
       vec3 hue=mix(vec3(.32,.34,.37),vec3(.88,.684,.481),edge);
       hue+=vec3(.47,.326,.178)*(glow+high);
-      totalEmissiveRadiance+=diffuseColor.rgb*hue*(.91-.31*uNycNight)*ao;
+      float shadow=smoothstep(.01,.5,abs(hallPos.y-5.27));
+      hue*=.63+.37*shadow;
+      hue+=vec3(.125,.175,.29)*(1.-edge)*(1.-uNycNight);
+      totalEmissiveRadiance+=diffuseColor.rgb*hue*(.83-.28*uNycNight)*ao;
     `);
   };
   return mat;
@@ -180,6 +184,7 @@ export function createConcourse(hall,gates=HALL_GATES){
   steps.name='Flights, shop fittings and branching columns';paving.name='Polished stone';
   steps.receiveShadow=paving.receiveShadow=true;
   root.add(steps,paving,balustrades,tubes,sheet.build());
+  root.userData.contacts=hallContacts(root);
   root.traverse(o=>o.layers.set(SUBWAY_LAYER));
   return root;
 }

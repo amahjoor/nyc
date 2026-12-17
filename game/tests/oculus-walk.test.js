@@ -95,3 +95,26 @@ test('walk to the right passage from either street, turn back and let G lead thr
     assert.ok(gate.side*q.x>DOOR);
   }
 });
+
+test('commuters move around the player and their contact shadows wait for the character mesh',t=>{
+  const stairs=hub(t),{sim,v,tick}=visit(stairs,-1);
+  const cast=v.actors;
+  assert.ok(cast.length>=30 && cast.length<=60);
+  const before=cast.map(a=>({...a}));
+  v.draw({ready:()=>false});
+  const floor=stairs.group.getObjectByName('Subway floor contacts');
+  assert.equal(floor.count,2);
+  v.draw({ready:()=>true});
+  assert.equal(floor.count,cast.length*2+2);
+  tick(300);
+  let moved=0;
+  for(const [i,a] of cast.entries()){
+    assert.ok(Number.isFinite(a.x+a.y+a.z+a.heading+a.phase));
+    const d=Math.hypot(a.x-before[i].x,a.z-before[i].z);
+    if(d>.03)moved++;
+    assert.ok(d<11 || Math.abs(a.localX)>43);
+  }
+  assert.ok(moved>=cast.length*.6);
+  assert.ok(cast.some(a=>!a.stride));
+  assert.equal(sim.subway,v);
+});

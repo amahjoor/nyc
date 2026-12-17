@@ -3965,6 +3965,7 @@ function syncScene(dt,controls,fieldApproach) {
   const companion=companionAtVenue(phone?.companion,p,dt);
   if(companion)localActors.push(companion);
   const cityActors=(onlineCity?.replica?onlineCity.actors:extras).concat(localActors.map(actor=>crowd.injuredFigure(actor,dt)));
+  if(onlineCity?.replica && subwayVisit)cityActors.push(...subwayVisit.actors);
   if(sharedDrivers)cityActors.push(...sharedDrivers);
   shotFigures=cityActors;
   traces??=streetTraces(scene,ROOM_LAYER,woundContact);
@@ -4706,7 +4707,7 @@ function frame(now) {
     sim.updateGrounding();
   }
   if(subwayVisit){
-    subwayVisit.draw();subwayStairs.openings.cabinAt(subwayVisit.cabin);
+    subwayVisit.draw(figures);subwayStairs.openings.cabinAt(subwayVisit.cabin);
   }
   if(sim.busPassenger){
     const ride=sim.busPassenger,bus=ride.bus,{pattern}=bus.service;
@@ -5265,7 +5266,10 @@ function frame(now) {
       // The walk from the corner gives the driver time to link the platform,
       // passage, signs and rolling stock before we draw any of them.
       const hall=onFoot && subwayStairs.prepareHub?.(sim.player,subway.table);
-      if(hall)gfx.prepareLayer(hall);
+      if(hall){
+        gfx.prepareLayer(hall);
+        for(const member of hall.userData.cast)figures?.ask(member,40);
+      }
       if(!subwayView && onFoot && subwayStairs.portals.some(e=>Math.hypot(e.x-sim.player.x,e.z-sim.player.z)<24)){
         subwayView=subway.preview(scene);
         subwayView.root.visible=false;
