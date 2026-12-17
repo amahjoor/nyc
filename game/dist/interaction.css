@@ -142,8 +142,10 @@ body:has(.phone:not([hidden])) .interaction {
 #street-history > div { padding:3px 0 9px; line-height:1.35; }
 #street-history strong { display:block; font-size:12px; color:#e5cda9; }
 #street-history .street-player strong { color:#b5c8dc; }
-#street-reply-status { font-size:13px; color:#c8bdb3; }
-#street-reply-status:empty { display:none; }
+#street-mic-status,#street-reply-status { font-size:13px; color:#c8bdb3; }
+#street-mic[hidden],#street-mic-status:empty,#street-reply-status:empty { display:none; }
+#street-mic[aria-pressed="true"] { color:white; background:#87353b; border-color:#ffb5a7; }
+#street-talk button:disabled { opacity:.65; cursor:default; }
 #street-choices { display:flex; flex-wrap:wrap; gap:6px; }
 #street-talk button,#street-line { font:inherit; color:inherit; }
 #street-talk button { cursor:pointer; background:#392e35; border:1px solid #786975; border-radius:4px; padding:7px 9px; }

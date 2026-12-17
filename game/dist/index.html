@@ -215,8 +215,10 @@
       <div id="street-choices"></div>
       <form id="street-compose">
         <input id="street-line" type="text" maxlength="240" autocomplete="off" aria-label="Your reply" placeholder="Say something…">
+        <button id="street-mic" type="button" aria-describedby="street-mic-status" hidden>Voice</button>
         <button id="street-send" type="submit">Say it</button>
       </form>
+      <div id="street-mic-status" role="status"></div>
     </div>
     <div id="interaction-options"></div>
     <footer><span>↑ ↓ Choose · Enter Select</span><button type="button" id="interaction-close">Esc · Leave</button></footer>

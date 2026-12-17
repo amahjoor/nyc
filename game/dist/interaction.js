@@ -1,3 +1,5 @@
+import { publicBuild } from './release-mode.js';
+import { streetMicrophone } from './street-microphone.js';
 import { displayCheck } from './guest-check.js';
 import { bookInReach, readingView } from './library-shelves.js';
 import { openReadingRoom } from './library-reader.js';
@@ -42,6 +44,7 @@ export function createInteraction({ $, onOpenChange, checking=()=>null }) {
 
   function close() {
     if (!session) return;
+    session.mic?.close();
     session.onClose?.();
     session = null;
     controls = [];
@@ -144,6 +147,7 @@ export function createInteraction({ $, onOpenChange, checking=()=>null }) {
     if (!available()) { close(); return; }
     const opening = !session;
     $('street-talk').hidden=true;
+    session?.mic?.close();
     session?.onClose?.();
     const current = { available, onClose, onRotate, haircut, kitchen, slip, speaker };
     panel.classList.toggle('conversation',Boolean(speaker));
@@ -227,7 +231,7 @@ export function createInteraction({ $, onOpenChange, checking=()=>null }) {
     } };
   }
 
-  function openTalk(name,available,onClose,speaker) {
+  function openTalk(name,available,onClose,speaker,onListen) {
     if (!openList(name,[],()=>{}, {available,onClose,speaker})) return;
     const current=session, talk=$('street-talk'), field=$('street-line'), sendButton=$('street-send');
     const choices=$('street-choices'), history=$('street-history'), status=$('street-reply-status');
@@ -243,6 +247,10 @@ export function createInteraction({ $, onOpenChange, checking=()=>null }) {
     }
     $('street-compose').onsubmit=e=>{e.preventDefault();send();};
     current.send=send;
+    const button=$('street-mic');
+    if(publicBuild)current.mic=streetMicrophone({button,field,status:$('street-mic-status'),onListen,
+      available:()=>session===current && !current.busy && available(),
+      send:line=>{field.value=line;send();}});
     let partialLine=null;
     return {close,partial(text) {
       if(session!==current) return;
@@ -269,6 +277,8 @@ export function createInteraction({ $, onOpenChange, checking=()=>null }) {
       history.scrollTop=history.scrollHeight;
       status.textContent=pending?name+' is thinking…':'';
       current.busy=pending; sendButton.disabled=pending;
+      current.mic?.cancel();
+      if(current.mic)button.hidden=pending;
       const buttons=options.map(option=>{
         const button=document.createElement('button');
         button.type='button';button.textContent=option.name;
@@ -276,7 +286,7 @@ export function createInteraction({ $, onOpenChange, checking=()=>null }) {
         return button;
       });
       choices.replaceChildren(...buttons);
-      controls=[...buttons,field,...(pending?[]:[sendButton]),leave];
+      controls=[...buttons,field,...(pending?[]:current.mic?[button,sendButton]:[sendButton]),leave];
       for (const control of controls) control.onfocus=()=>{selected=controls.indexOf(control);};
       if(hadFocus || document.activeElement===leave) {
         if(field===document.activeElement || !buttons.length) focus(controls.indexOf(field));
