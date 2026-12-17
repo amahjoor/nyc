@@ -57,7 +57,7 @@ This checklist tracks the web and desktop game. A checked item has been exercise
 ## Slice Rush
 
 - [x] Turn the camera and complete each station action without losing the view. Check the frame timing during prep, pickup and delivery.
-- [ ] Hand a pizza to a customer and keep watching them. The exchange should finish before they leave with the box.
+- [x] Hand a pizza to a customer and keep watching them. The exchange should finish before they leave with the box.
 
 ## Playing together
 

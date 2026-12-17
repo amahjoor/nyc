@@ -1,4 +1,5 @@
 import { BAKE, OVERDONE, BURNT, ONLINE_RATE, openService, clockIn, advanceService, kitchenActions, workTicket, pieModel, liveTickets, stationFor, inReach, ovenName, bakingAge } from './slice-rush.js';
+import { sliceGuests } from './slice-guests.js';
 import { pizzaVenue, deliveryStops } from './slice-venue.js';
 import { kitchenDisplay, kitchenHands, pizzaModels } from './slice-props.js';
 import { withinCheckoutReach } from './checkout-model.js';
@@ -10,10 +11,10 @@ const tools={stretch:null,sauce:'prepLadle',cheese:'prepGrater',top:null,lift:nu
 const touch={stretch:'STRETCH',sauce:'SAUCE',cheese:'CHEESE',top:'TOP',lift:'LIFT',load:'BAKE',turn:'TURN',unload:'PULL',clear:'CLEAR',box:'BOX',take:'PICK UP',serve:'SERVE'};
 const localId=0;
 const cost=(p,q)=>Math.hypot(p.x-q.sx,p.z-q.sz);
-export function createPizzaShift({sim,scene,layer,fronts,ground,blocked,nameOf,clockInIssue,network,announce,sound,save,paid}){
+export function createPizzaShift({sim,scene,layer,fronts,ground,blocked,joinStreet,nameOf,clockInIssue,network,announce,sound,save,paid}){
   let state=null,routeStop=null,me=localId,online=false,awaiting=false,cachedRoom=null,cachedVenue=null,record=null,suspended=null;
   let gesture=null,visual=null,hands=null,fallbackModels=null,fallbackPie=null,simClock=0,occasion=0,clockPending=0;
-  const customers=new Map();
+  const customers=sliceGuests({sim,ground,blocked,joinStreet});
   const notify=text=>announce(text);
   const player=()=>({x:sim.player.x,y:sim.player.y,z:sim.player.z,mode:sim.player.mode==='walk'?0:1,space:sim.room?'room/'+sim.room.place.id:'street'});
   const onFoot=()=>sim.player.mode==='walk' && !sim.seat && !sim.ending;
@@ -100,6 +101,7 @@ export function createPizzaShift({sim,scene,layer,fronts,ground,blocked,nameOf,c
     if(a.op==='status'){notify(guidance());return true;}
     if(a.op==='blocked' || a.op==='pending'){notify(a.label);return true;}
     if(gesture && gesture.until>simClock || awaiting)return true;
+    let recipient;
     if(online){
       if(!network()?.sendSlice('act',state.run,state.revision,a.op,a.ticket)){notify('The lobby connection closed.');return true;}
       awaiting=true;clockPending=simClock;
@@ -107,6 +109,7 @@ export function createPizzaShift({sim,scene,layer,fronts,ground,blocked,nameOf,c
       const outcome=workTicket(state,me,a.op,a.ticket,player());
       if(!outcome)return true;
       if(outcome.pay){
+        recipient=customers.collect(state.venue,state.tickets.find(t=>t.id===a.ticket),true);
         paid(outcome.pay);sound('cash');
         const finished=state.served===state.tickets.length;
         notify(finished?'Shift complete · '+state.served+' orders · $'+state.earned:outcome.message+' · +$'+outcome.pay);
@@ -116,7 +119,8 @@ export function createPizzaShift({sim,scene,layer,fronts,ground,blocked,nameOf,c
     }
     const duration=(a.op==='stretch'||a.op==='box') ? .72 : .46;
     gesture={op:a.op,spot:a.spot,until:simClock+duration,duration,tool:tools[a.op]};
-    sim.player.angle=Math.atan2(a.spot.x-sim.player.x,a.spot.z-sim.player.z);
+    const aim=recipient||a.spot;
+    sim.player.angle=Math.atan2(aim.x-sim.player.x,aim.z-sim.player.z);
     return true;
   }
   function receive(m){
@@ -132,6 +136,10 @@ export function createPizzaShift({sim,scene,layer,fronts,ground,blocked,nameOf,c
     if(m.state.version!==2)return;
     const newShift=!online || !state || state.run!==m.state.run;
     const rang=!newShift && m.state.tickets.some((t,i)=>t.stage==='oven' && t.rang && !state.tickets[i].rang);
+    if(!newShift)for(const t of m.state.tickets){
+      const prev=state.tickets.find(p=>p.id===t.id);
+      if(t.stage==='served' && prev && prev.stage!=='served')customers.collect(state.venue,t,prev.holder===me);
+    }
     online=true;awaiting=false;me=m.me;state=m.state;record=null;
     if(newShift){customers.clear();notify('Clocked in at '+state.venue.name+' · '+state.cooks.length+' on shift');}
     if(rang && player().space===state.venue.oven.space)sound('ovenBell');
@@ -183,6 +191,7 @@ export function createPizzaShift({sim,scene,layer,fronts,ground,blocked,nameOf,c
   }
   function tick(dt){
     simClock+=dt;
+    customers.step(dt);
     if(gesture && simClock>=gesture.until)gesture=null;
     if(awaiting && simClock-clockPending>3){awaiting=false;if(!state)online=false;}
     if(!state)return;
@@ -204,20 +213,8 @@ export function createPizzaShift({sim,scene,layer,fronts,ground,blocked,nameOf,c
     visual??=kitchenDisplay(scene,layer);
     visual.update(state,player().space,target(),models,simClock);
   }
-  function customer(){
-    if(!state)return null;
-    const p=player();
-    for(const t of liveTickets(state)){
-      if(!['boxed','carrying','onPass','baked'].includes(t.stage))continue;
-      const point=t.drop===null?state.venue.guest:state.venue.drops[t.drop];
-      if(!point || point.space!==p.space || Math.hypot(point.sx-p.x,point.sz-p.z)>58)continue;
-      const angle=t.drop===null?Math.atan2(state.venue.register.x-point.sx,state.venue.register.z-point.sz):point.angle;
-      if(!customers.has(t.id))customers.set(t.id,{id:t.id,name:t.customer});
-      return Object.assign(customers.get(t.id),{x:point.sx,y:point.floor,z:point.sz,heading:angle});
-    }
-    return null;
-  }
-  return {start,leave,receive,interact,prompt,guidance,tick,hud,customer,target,route,workplace,
+  return {start,leave,receive,interact,prompt,guidance,tick,hud,target,route,workplace,
+    customer:()=>customers.customer(state),customers:()=>customers.actors(state),
     get state(){return state;},get active(){return !!state;},get record(){return suspended||record;},
     get carry(){const t=held();return t?pieModel(t):null;},
     simpleCarry(avatar,visible){

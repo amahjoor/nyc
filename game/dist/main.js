@@ -3630,10 +3630,10 @@ function syncScene(dt,controls,fieldApproach) {
   }
   sportsCourts?.updateLife(p,dt,started&&!cityView&&!aloft&&!traveling&&!subwayVisit,pickup?.courtId,fieldApproach,crowd.roleHurt);
   const localActors=busDrivers.concat(transportScene.guests,pickup?.actors||[],sportsCourts?.actors||[]);
-  const guest=pizzaShift?.customer();
-  if(guest){
+  const pickups=pizzaShift?.customers()||[];
+  for(const guest of pickups){
     guest.look??=driverAppearance({id:'pizza-'+guest.name});
-    guest.clip='idle';guest.phase=guest.id;guest.time=elapsed;localActors.push(guest);
+    localActors.push(guest);
   }
   if(occupiedRoom?.plan.style==='showroom'){
     const r=occupiedRoom.plan,[x,z]=roomPoint(r,-3.25,9.62);
@@ -3647,7 +3647,8 @@ function syncScene(dt,controls,fieldApproach) {
   if(sharedDrivers)cityActors.push(...sharedDrivers);
   shotFigures=cityActors;
   const bodies=onlineCity?.replica?onlineCity.actors:pedestrians;
-  crowd?.setExtras(cityActors,companion?[...bodies,companion]:bodies);
+  if(companion)pickups.push(companion);
+  crowd?.setExtras(cityActors,pickups.length?bodies.concat(pickups):bodies);
   if(sim.mission.phase==='active'&&sim.mission.target){
     marker.visible=true;marker.position.set(sim.mission.target.x,groundHeight(sim.mission.target.x,sim.mission.target.z),sim.mission.target.z);markerDiamond.rotation.y=elapsed*.7;markerDiamond.position.y=5+Math.sin(elapsed*2)*.3;
   }else marker.visible=false;
@@ -5469,6 +5470,7 @@ async function boot() {
     }else {canvas.focus();input.resumeLook();}
   }});
   pizzaShift=createPizzaShift({sim,scene,layer:ROOM_LAYER,fronts:()=>fronts,ground:groundHeight,
+    joinStreet:guest=>!onlineCity?.replica && crowd?.joinSidewalk(guest),
     blocked:(x,z)=>sim.isBlocked(x,z,.35),nameOf:placeName,network:()=>onlineLobby,announce,
     sound:cue=>audio.interfaceCue(cue),paid:amount=>{sim.cash+=amount;},save:saveProgress,
     clockInIssue:()=>{

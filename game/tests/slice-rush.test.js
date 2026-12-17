@@ -139,3 +139,65 @@ test('four counter tickets close the on-site shift, save the pay and free the re
   assert.equal(scene.getObjectByName('Slice Rush kitchen').visible,false);
   use('register','clock');assert.equal(shift.state.served,0);assert.equal(cash,175);
 });
+
+function lastOrder(online=false,outside=false){
+  const {site}=setup(),room={...floorplan(),floor:4};
+  const sim={room:outside?null:room,player:{mode:'walk'},shopping:{}};
+  if(sim.room)sim.doorway={plan:room,floor:4,visitors:new Set(),player:sim.player};
+  const s=openService(site,0),me=online?9:0,t=s.tickets.at(-1);
+  clockIn(s,me);
+  for(const ticket of s.tickets)ticket.stage='served';
+  t.drop=outside?0:null;t.stage='carrying';t.holder=me;s.served=3;
+  const joined=[];
+  const shift=createPizzaShift({sim,scene:new Scene(),layer:1,fronts:()=>[],ground:()=>4,blocked:()=>false,
+    network:()=>({sendSlice:()=>true}),announce:()=>{},sound:()=>{},paid:()=>{},save:()=>{},
+    joinStreet:actor=>{joined.push(actor);return true;}});
+  const point=outside?site.drops[0]:site.register;
+  Object.assign(sim.player,{x:point.sx,y:point.floor,z:point.sz});
+  const sync=()=>shift.receive({state:structuredClone(s),me});
+  if(online)sync();else shift.restore(s);
+  const guest=shift.customer();
+  assert.ok(guest);
+  guest.look={height:1.78,pace:1.29};
+  return {shift,guest,sim,t,s,sync,joined};
+}
+
+test('the last counter customer keeps their identity, takes the box and follows the aisle out',()=>{
+  const {shift,guest,sim,joined}=lastOrder();
+  const {x,z}=guest;
+  assert.ok(Math.hypot(sim.player.x-x,sim.player.z-z)>.75);
+  assert.equal(shift.interact(),true);assert.equal(shift.active,false);
+  assert.equal(shift.customer(),null);
+  shift.tick(.16);
+  assert.strictEqual(shift.customers()[0],guest);
+  assert.deepEqual([guest.x,guest.z],[x,z]);
+  shift.tick(.3);assert.equal(guest.carry,'pizzaBox');
+  assert.equal(guest.clip,'idle');
+  let through=false,walking=false;
+  for(let i=0;i<380 && !joined.length;i++){
+    const prev=roomLocal(sim.room,guest.x,guest.z);
+    shift.tick(.05);
+    const now=roomLocal(sim.room,guest.x,guest.z);
+    if(guest.clip==='walk')walking=true;
+    if(prev.b>=0 && now.b<0){through=true;assert.ok(Math.abs(now.a)<.55);}
+    for(const fixture of sim.room.things)if(fixture.solid)
+      assert.ok(!crossesFixture(prev,now,fixture,.14));
+  }
+  assert.ok(walking && through);
+  assert.strictEqual(joined[0],guest);
+  assert.equal(shift.customers().length,0);
+  assert.equal(guest.carry,'pizzaBox');
+});
+
+test('online handoff waits for the lobby and survives the final receipt without a duplicate customer',()=>{
+  const {shift,guest,t,s,sync,joined}=lastOrder(true,true);
+  assert.ok(shift.interact());shift.tick(.5);
+  assert.strictEqual(shift.customer(),guest);
+  assert.ok(!guest.carry);
+  t.stage='served';t.holder=null;s.served=4;sync();sync();
+  assert.equal(shift.active,false);
+  assert.deepEqual(shift.customers(),[guest]);
+  for(let i=0;i<60;i++)shift.tick(.05);
+  assert.equal(guest.carry,'pizzaBox');
+  assert.deepEqual(joined,[guest]);assert.equal(shift.customers().length,0);
+});
