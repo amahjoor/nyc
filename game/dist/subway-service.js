@@ -29,7 +29,11 @@ export function createTimetable(data, stations) {
     const options=new Map(), today=Math.floor(now/DAY);
     for(const {pattern,index} of calls.get(station.id)||[]){
       // Variants with different stops ahead are distinct passenger choices.
-      const key=pattern.route+' '+pattern.headsign+' '+pattern.stops.slice(index).join('/');
+      const onward=pattern.stops.slice(index);
+      const path=platforms[onward[0]].path;
+      const key=(path?'PATH':pattern.route+' '+pattern.headsign)+' '+onward.join('/');
+      const passed=path && pattern.route==='PATH-ATW' && !onward.slice(1).includes('PATH-HOB');
+      const shown=passed?{...pattern,headsign:platforms[onward.at(-1)].name}:pattern;
       let best=options.get(key);
       for(let day=today-1;day<=today+7;day++){
         const midnight=day*DAY, mask=1<<((day%7+7)%7);
@@ -39,7 +43,7 @@ export function createTimetable(data, stations) {
           const offsets=pattern.profiles[profile], base=midnight+start;
           const time=base+offsets[index*2+1];
           if(time<now || best && time>=best.time)continue;
-          best={pattern,index,base,offsets,time,route:data.routes[pattern.route],key};
+          best={pattern:shown,index,base,offsets,time,route:data.routes[pattern.route],key};
         }
       }
       if(best)options.set(key,best);
@@ -167,7 +171,10 @@ export function createSubwayJourney(table,entrance,now) {
       }
       if(this.onTrack && dx>0 && feet<-.22 && this.z<38.4)nextX=Math.min(nextX,PLATFORM_EDGE-.05);
       const blocked=this.z>=2 && Math.abs(this.x)>1.4;
-      let nextZ=clamp(this.z+dz,blocked?2:-26,40);
+      // The mapped city ends at the river. New Jersey has playable
+      // transfers behind the fare line and a closed street shutter.
+      const limit=this.station.transferOnly?GATE_Z+GATE_CONTACT:-26;
+      let nextZ=clamp(this.z+dz,blocked?2:limit,40);
       if(Math.min(this.z,nextZ)<=GATE_Z+2.6 && Math.max(this.z,nextZ)>=GATE_Z-2.6 && fareStation(this.station)){
         // The entrance narrows to the gap between the two cabinets. Slide
         // along the edge of the lane without gaining speed or snapping across.
@@ -214,6 +221,7 @@ export function createSubwayJourney(table,entrance,now) {
     get action(){
       if(this.aboard)return this.doorsOpen?'alight':null;
       if(!this.inside)return this.z<-10.9?'exit':this.z>=GATE_Z-2.4?'gate':null;
+      if(this.station.transferOnly && this.z<2)return 'services';
       if(this.z<GATE_Z+1.9)return 'leave';
       if(this.z<2 || this.onTrack)return null;
       if(this.doorsOpen && this.atDoor)return 'board';

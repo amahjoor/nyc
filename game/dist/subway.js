@@ -1,5 +1,6 @@
 // Mapped station entrances and the timetable used inside their platforms.
 import * as THREE from './vendor/three.module.min.js';
+import {withPath} from './path-network.js';
 import {createOculusSite} from './oculus-site.js';
 import {hallPlan,oculusSide,streetDoor,HALL_GATES} from './oculus-plan.js';
 import {indexKerbs} from './kerb-index.js';
@@ -20,7 +21,8 @@ export { FARE };
 const CELL = 256;
 
 /** The stations and their entrances, from transit.json. */
-export function createSubway(data = null) {
+export function createSubway(network = null) {
+  const data=withPath(network);
   const stations = (data?.stations || []).map((station, index) => ({ ...station, index, lines: station.routes.split(' ') }));
   const table=createTimetable(data,stations);
   const routesByName=new Map(Object.values(data?.routes || {}).map(route=>[route.name,route]));
@@ -92,6 +94,8 @@ export function createSubway(data = null) {
     },
     /** Where the player comes up at a station: beside its first stair, or failing that any entrance. */
     exitOf(station, near=station) {
+      if(station.transferOnly)return null;
+      if(station.mapPin)return {x:station.mapPin[0],z:station.mapPin[1],station,kind:2,stop:station.stops[0]};
       const exits=station.exits || station.entrances;
       const [x,z,kind,stop]=exits.reduce((a,b)=>Math.hypot(b[0]-near.x,b[1]-near.z)<Math.hypot(a[0]-near.x,a[1]-near.z)?b:a);
       return {x,z,kind,stop,station};

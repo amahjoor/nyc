@@ -15,9 +15,14 @@ export function createSubwayVisit(table,entrance,now,{$,interaction,sim,pay,exit
   const guide=streetGuide(j);
   let hall=null;
   function portalFor(station,stop){
+    if(station.transferOnly){
+      const platform=table.platforms[stop],{x,z,angle}=platform;
+      return {x:x-50*Math.sin(angle),z:z-50*Math.cos(angle),y:heightAt(x,z),
+        angle,station,stop,open:false,kind:0,grade:0};
+    }
     // Keep ordinary entrances usable at the complex. Riders arriving by
     // train at the WTC platforms follow the signs through the Oculus.
-    const gate=hubSite && HALL_GATES.find(g=>g.stop===stop && g.stop!=='A38');
+    const gate=(hubSite || stop==='PATH-WTC') && HALL_GATES.find(g=>g.stop===stop && g.stop!=='A38');
     if(gate && (entrance.oculus || j.hasRidden || stop!==entrance.stop)){
       return {...hallConnection(hallPlan(heightAt),gate,station),site:hubSite};
     }
@@ -92,10 +97,11 @@ export function createSubwayVisit(table,entrance,now,{$,interaction,sim,pay,exit
   }
   if(entrance.oculus)openHall(entrance);
   function fare(dir){
-    const rows=[{name:'Tap to pay',note:'$'+FARE.toFixed(2),disabled:!paymentMethod(sim,FARE)}];
+    const price=j.station.fare??FARE;
+    const rows=[{name:'Tap to pay',note:'$'+price.toFixed(2),disabled:!paymentMethod(sim,price)}];
     interaction.openList(j.station.name,rows,()=>{
       if(dir>0 ? j.inside || j.entryPaid : !j.inside || !j.exitFare)return;
-      if(!payFor(sim,FARE,'Subway fare'))return;
+      if(!payFor(sim,price,j.platform.path?'PATH fare':'Subway fare'))return;
       if(dir>0)j.entryPaid=true;else {j.hasRidden=false;guide.start();}
       j.tap={dir,reach:0,read:false,away:0,angle:platformFrame.angle};
       pay();
@@ -110,12 +116,12 @@ export function createSubwayVisit(table,entrance,now,{$,interaction,sim,pay,exit
         color:'#'+route.color,service};
     });
     if(j.phase==='waiting' && j.remaining>4)choices.unshift({name:'Wait for selected train',note:j.service.route.name+'  '+j.service.pattern.headsign});
-    choices.push({name:'Walk to street exit',note:'Follow the stairs through fare control',exit:true});
+    if(!j.station.transferOnly)choices.push({name:'Walk to street exit',note:'Follow the stairs through fare control',exit:true});
     interaction.openList(j.station.name+' · Departures',choices,row=>{
       if(row.exit)walkOut();
       else if(!row.service)j.waitForTrain();
       else select(row.service);
-    },{message:choices.length>1?'Choose a platform and direction.':'No scheduled departures from this stop.'});
+    },{message:j.station.transferOnly?'Transfers only here. Take a World Trade Center or 33rd Street train for Manhattan.':choices.length>1?'Choose a platform and direction.':'No scheduled departures from this stop.'});
   }
   function seatHere(){
     if(transfer || sim.seat || sim.ending || !sim.player.grounded || sim.player.reaction || sim.player.move)return;
@@ -128,6 +134,7 @@ export function createSubwayVisit(table,entrance,now,{$,interaction,sim,pay,exit
     if(sim.seat?.subway)return 'STAND';
     if(seatHere())return 'SIT';
     if(j.onTrack)return 'STEPS';
+    if(!j.aboard && j.station.transferOnly)return 'TRAINS';
     if(j.aboard || transfer?.walking || !j.action || j.action==='exit')return 'EXIT';
   }
   function walkOut(){
@@ -136,12 +143,16 @@ export function createSubwayVisit(table,entrance,now,{$,interaction,sim,pay,exit
     if(sim.ending)return;
     if(sim.seat?.subway && !sim.seat.leaving)sim.stand();
     if(!transfer?.walking)transfer=null;
+    if(j.station.transferOnly && !j.aboard && !j.onTrack){chooseTrain();return;}
     guide.start();
   }
   function steer(input,dt,jumping){
     if(hall)return hall.steer(input,jumping);
     if(!guide.active)return input;
     if(jumping || interaction.open){guide.stop();return input;}
+    if(j.station.transferOnly && !j.aboard && !j.onTrack){
+      guide.stop();chooseTrain();return input;
+    }
     if(j.inside && j.exitFare && !j.aboard && j.z<GATE_Z+1.7){
       guide.stop();fare(-1);return input;
     }
@@ -300,6 +311,10 @@ export function createSubwayVisit(table,entrance,now,{$,interaction,sim,pay,exit
       return;
     }
     if(transfer){prompt.textContent=(transfer.walking?'Follow the passage to the '+transfer.service.route.name+' platform':'Transfer to '+transfer.service.route.name+' · Walk to the stairs at the end of this platform')+'   /   G · Street exit';return;}
+    if(j.station.transferOnly && !j.aboard && !j.onTrack){
+      const action=sim.seat?.subway?'Stand':seatHere()?'Sit':'Choose a train';
+      prompt.textContent='Transfer only · E · '+action+'   /   G · Departures for Manhattan';return;
+    }
     const seat=seatAction();
     if(seat && seat!=='EXIT'){
       prompt.textContent=({SIT:'E · Sit down   /   G · Street exit',STAND:j.aboard && !j.nextPlatform?'Last stop · E to stand':'E · Stand up',
@@ -314,6 +329,7 @@ export function createSubwayVisit(table,entrance,now,{$,interaction,sim,pay,exit
     const {frame}=pose();
     const a=yaw-frame.angle,backX=-Math.sin(a),backZ=-Math.cos(a);
     const portal=platformFrame.portal;
+    const closed=portal.station.transferOnly;
     const street=portal.kind===0 && j.z<JOIN;
     const path=transfer?.walking?transfer.path:j.z>=JOIN && j.z<HALL?access:null;
     const along=transfer?.walking?transfer.d:(j.z-JOIN)*access.length/(HALL-JOIN);
@@ -321,6 +337,7 @@ export function createSubwayVisit(table,entrance,now,{$,interaction,sim,pay,exit
     const reach=street?(up?raisedFollowDistance(j.z-JOIN+4.3,pitch):3.5+3*clamp((JOIN-j.z)/4.3,0,1)):3.5;
     for(let d=.08;d<=reach;d+=.08){
       const x=j.x+backX*d,z=j.z+backZ*d;
+      if(closed && !j.aboard && z<GATE_Z+.22)return d-.08;
       if(path){
         // The eye may still be over the lower flight as the walker leaves
         // the street frame. Keep it in the same stair opening until it clears.
