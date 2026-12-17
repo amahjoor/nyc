@@ -1,3 +1,4 @@
+import {shopWitness,startReport,stepReport,releaseReport} from './witness-phone.js';
 import { partOf, partForZone, isLeg } from './street-wounds.js';
 import {addMark} from './wound-mark.js';
 import { roadsideStop, stopTarget, extractionGrip } from './roadside-stop.js';
@@ -89,6 +90,7 @@ export class Police {
     this.helicopter = null;
     this.arrest = 0; this.roadside=null; this.checkDoorAt=0; this.searchRoom = null;
     // Calls on their way in, who has died, and what the police last saw the player in.
+    this.calls?.forEach(releaseReport);
     this.calls = []; this.killed = 0; this.fallen = 0; this.known = null; this.armed = false;
     // How many people the police know were hurt, how often a patrol car was rammed, and how long four stars have lasted.
     this.victims = 0; this.rammed = 0; this.heldTime = 0;
@@ -111,7 +113,7 @@ export class Police {
     if (enabled) {
       this.sim.heat = 0;
       this.sim.spotted = false;
-      this.calls.length = 0;
+      this.calls.forEach(releaseReport); this.calls.length = 0;
       this._standDown();
     }
   }
@@ -243,7 +245,7 @@ export class Police {
       if (kind === 'defuse') {
         // Somebody hurt, an officer struck, or talked round once already in the last five minutes: they are not having it.
         if (this.victims || this.killed || this.fallen || this.rammed || sim.elapsed - this.talkedDownAt < 300) return { result: 'refuses', line: pick(OFFICER_LINES.refuse) };
-        sim.heat = 0; sim.spotted = false; this.calls.length = 0;
+        sim.heat = 0; sim.spotted = false; this.calls.forEach(releaseReport); this.calls.length = 0;
         this._standDown();
         this.talkedDownAt = sim.elapsed;
         return { result: 'letsGo', line: pick(OFFICER_LINES.letGo) };
@@ -333,7 +335,7 @@ export class Police {
    * gets through, a few seconds on; seen by nobody it never happened.
    * Returns how the incident was noticed, or null.
    */
-  offence(kind, { x, y, z, message = '', seen = false, witnessReport = false, victim = null,
+  offence(kind, { x, y, z, message = '', seen = false, witnessReport = false, reporter = null, victim = null,
     severity = 1, identified = true, collision = false, weapon = null, localResponse = Boolean(this.sim.room), roomView } = {}) {
     const sim = this.sim, spec = OFFENCES[kind], player = sim.player;
     if (!spec) throw new Error(`no such offence: ${kind}`);
@@ -351,11 +353,11 @@ export class Police {
     const visibleFromStreet=view && view===this._activeRoom() &&
       (kind==='gunfire' || kind==='killing' || kind==='brandish' || kind==='assault') && this.watching(player,spec.watch);
     if (seen || spec.certain || seenInside || visibleFromStreet || (!localResponse && this.watching(at,spec.watch))) {
-      if(queued!==-1)this.calls.splice(queued,1);
+      if(queued!==-1)releaseReport(this.calls.splice(queued,1)[0]);
       this._charge(record,true);return 'seen';
     }
     if(kind==='gunfire' && (!localResponse || view) && this.watching(at,view ? 24 : 35,true)){
-      if(queued!==-1)this.calls.splice(queued,1);
+      if(queued!==-1)releaseReport(this.calls.splice(queued,1)[0]);
       this._charge({...record,known:null},false,true);return 'heard';
     }
     let near=0;
@@ -371,11 +373,13 @@ export class Police {
     }
     if(queued!==-1){this.calls[queued].known??=record.known;return 'called';}
     const call={...record,due:sim.elapsed+4+this._random()*5};
-    // On the street somebody who saw it makes the call where they can be seen making it (crowd.js): it gets through
-    // when they have said it, and not at all if they are stopped. Indoors, or with only a driver or ears to go by,
-    // the call is simply made.
-    const caller=!localResponse && !witnessReport && record.known!==null ? sim.callIn?.(at,spec.reach,victim) : null;
-    if(caller)Object.assign(call,{caller,due:Infinity,lapse:sim.elapsed+26,others:near>1});
+    // Reserve an actual witness through the end of the call. A passing
+    // driver or someone who only heard the incident may be out of sight.
+    const local=localResponse && shopWitness(view,at,spec.reach,victim,reporter);
+    if(reporter && !local)return null;
+    const caller=local || (!localResponse && !witnessReport && record.known!==null && sim.callIn?.(at,spec.reach,victim));
+    if(local)call.ring=startReport(local,sim.elapsed,call.due-sim.elapsed);
+    if(caller)Object.assign(call,{caller,due:Infinity,lapse:sim.elapsed+26,others:!local && near>1});
     this.calls.push(call);
     if(!caller && !this.stars && !spec.minor)sim._say(kind==='gunfire'&&record.known===null?'Someone heard the shots and called police.':'A witness is calling the police.',4);
     return 'called';
@@ -447,22 +451,25 @@ export class Police {
     for (let i = this.calls.length - 1; i >= 0; i--) {
       const call = this.calls[i], who = call.caller;
       if (who) {
-        const ring = who.calling;
+        if(call.ring)stepReport(who,call.ring,sim.elapsed);
+        const ring = call.ring || who.calling;
         if (ring?.dropped || who.dead || who.out) {
           // Stopped before they had said it. With other people about, one of them may take it up.
+          releaseReport(call);
           this.calls.splice(i, 1);
           const next = call.others && this._random() < .5 ? sim.callIn?.(call.at,OFFENCES[call.kind].reach,who) : null;
           if (next) this.calls.push({...call,caller:next,lapse:sim.elapsed+26,others:false,said:false});
           else if (!this.stars) sim._say('The call to the police was cut short.',3);
           continue;
         }
-        if (ring?.active && !call.said) {
+        if (ring?.active && (!call.ring || ring.spoken>1.15) && !call.said) {
           call.said = true;
           if (!this.stars && !OFFENCES[call.kind].minor) sim._say('A witness is on the phone to the police.',4);
         }
         // They have said it. Or they got away, and made the call from wherever they got to.
         if (!(ring?.done || !ring && call.said || sim.elapsed >= call.lapse)) continue;
       } else if (sim.elapsed < call.due) continue;
+      releaseReport(call);
       this.calls.splice(i, 1);
       this._charge(call);
     }

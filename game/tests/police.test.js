@@ -1172,3 +1172,30 @@ test('a private fight needs a genuine witness and a fighter is never their own c
   assert.equal(seen.assault(target.x,target.z,target),'seen');
   assert.equal(seen.police.calls.length,0);
 });
+
+test('a witness handling a shop report dials and holds the phone to their ear before dispatch',async()=>{
+  const {createPhoneChecks}=await import('../dist/street-phone.js');
+  for(const mode of ['finish','interrupted','cancel']){
+    const sim=alone(new Simulation(grid({roads:[]})));
+    const reporter={x:6,z:48,y:0,look:{height:1.7,member:18},clip:'idle',returning:true};
+    const view={actors:[reporter],plan:{x:6,z:49,nx:0,nz:1,tx:1,tz:0,things:[],place:{id:'coffee'}},floor:0};
+    const event={x:6,z:49,y:0,localResponse:true,identified:false,witnessReport:true,roomView:view,reporter};
+    assert.equal(sim.offence('theft',event),'called');
+    assert.equal(sim.police.calls[0].caller,reporter);
+    assert.equal(sim.offence('theft',event),null,'a caller cannot make a second report at the same time');
+    const check=createPhoneChecks(),pose=()=>check(reporter,reporter.look,'idle',sim.elapsed,0,true);
+    advance(sim,1.1);
+    assert.ok(pose().typing>.7 && pose().call===0);
+    advance(sim,1.2);
+    assert.equal(pose().call,1);
+    assert.equal(sim.stars,0);
+    if(mode==='interrupted')reporter.reaction={fall:true};
+    if(mode==='cancel')sim.police.setNeverWanted(true);
+    advance(sim,9);
+    assert.equal(sim.stars,mode==='finish'?1:0);
+    assert.equal(sim.police.calls.length,0);
+    assert.equal(reporter.serviceOwner,null);
+    assert.equal(reporter.calling,null);
+    assert.ok(reporter.returning);
+  }
+});

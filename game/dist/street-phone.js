@@ -26,10 +26,19 @@ const flip=qaxis(Y,Math.PI);
 export function createPhoneChecks(){
   const memory=new WeakMap();
   return function phoneCheck(actor,look,clip,time,room,busy){
+    // A report takes priority over an incidental glance or a conversation.
+    // Show the dialling gesture first, then roll the glass up to the ear.
+    const report=actor?.calling;
+    if(report?.shop && report.active && !actor.reaction && !actor.escape){
+      const t=report.spoken,left=report.talk-t;
+      const seed=(look?.member||0)%23/23;
+      return {seed,time:t,lift:ease(t/.43)*ease(left/.45),typing:ease((t-.29)/.17)*ease((1.12-t)/.22),
+        call:ease((t-.96)/.6)*ease((left-.15)/.4),rose:seed<.16};
+    }
     if(actor?.sitting)return !busy && sheetSeats[clip]?seatedCheck(actor,look,time):undefined;
     if(!actor?.run || room>=0 || actor.seat || actor.visit || actor.serviceOwner ||
        actor.player || actor.escape || actor.preparation || actor.suspendCarry || actor.busPassenger ||
-       actor.onPhone || actor.contactActor || actor.talkingTo || actor.reaction || busy ||
+       actor.onPhone || actor.contactActor || actor.talkingTo || actor.reaction || busy && !report?.active ||
        (clip!=='idle' && clip!=='walk') || !(look?.height>1.46))return;
     const state=actor.state;
     // Stopped to look at a fight or at somebody lying hurt: a good many of them have a phone up at it.
