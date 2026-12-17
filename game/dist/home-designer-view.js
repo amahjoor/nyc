@@ -150,7 +150,15 @@ export function createDesignerView({ $, sim, keys, life, setView, notice, stage 
   const context = canvas.getContext('2d');
   let room = null, map = null, dirty = true, eye = null, goal = null, shownStorage = '', steady = false, lastInRoom = null;
   const pointer = { a: 0, b: 1 };
-  const say = text => { status.textContent = text; };
+  // The status names keys. With a gamepad in use it names the pad's buttons instead.
+  const PAD_WORDS = [['click to', 'A to'], ['R turn', 'X turn'], ['X store', 'Y store'], ['[ ] lower or higher', 'LB RB lower or higher'], ['H stand it instead', 'LT stand it instead'], ['H hang it instead', 'LT hang it instead']];
+  // Under a finger there are buttons for the rest, and nothing to click.
+  const TOUCH_WORDS = [['click to', 'tap to'], [' · R turn 15°', ''], [' · R turn', ''], [' · X store', ''], [' · [ ] lower or higher', ''], [' · H stand it instead', ''], [' · H hang it instead', '']];
+  const finger = () => Boolean(globalThis.matchMedia?.('(pointer:coarse)').matches);
+  const say = text => {
+    const words = panel.dataset.pad === 'true' ? PAD_WORDS : finger() ? TOUCH_WORDS : [];
+    status.textContent = words.reduce((line, [key, other]) => line.replace(key, other), text);
+  };
   const close = () => {
     if (!room) return;
     room = null; panel.hidden = true; setView(null); life.showPiece(null);
@@ -187,9 +195,17 @@ export function createDesignerView({ $, sim, keys, life, setView, notice, stage 
     const ease = room.comfort();
     $('designer-comfort').textContent = ease.level + ' · comfort ' + ease.score + ' of ' + ease.of + (ease.missing.length ? ' · still to come: ' + ease.missing.slice(0, 3).join(', ') : ' · everything a home needs');
     $('designer-free').setAttribute('aria-pressed', String(room.free));
+    // The buttons do what the keys do, for a finger. Each is live only when it would do something.
+    const kind = held ? kindOf(held.model) : null, can = { turn: Boolean(held ? !ghost?.hung : room.hover >= 0 && !hung(room.pieces[room.hover])),
+      lower: Boolean(held && (ghost?.hung || kind.sort === 'top')), raise: Boolean(held && (ghost?.hung || kind.sort === 'top')),
+      stand: Boolean(held && kind.hang && kind.sort !== 'wall'), store: Boolean(held || room.hover >= 0), cancel: Boolean(held) };
+    for (const button of $('designer-actions').querySelectorAll('button')) {
+      button.disabled = !can[button.dataset.act];
+      if (button.dataset.act === 'stand') button.textContent = held?.stood ? 'Hang it' : 'Stand it';
+    }
     if (held) say(kindOf(held.model).name + (room.free ? ' · placed freely' : '') + (ghost?.ok ? (ghost.hung ? ' · click to hang · [ ] lower or higher' + (kindOf(held.model).sort === 'wall' ? '' : ' · H stand it instead') : ' · click to set down' + (held.stood ? ' · H hang it instead' : '')) : ' · ' + (ghost?.problem || 'point at the floor')));
     else if (room.hover >= 0) say(kindOf(room.pieces[room.hover].model).name + (hung(room.pieces[room.hover]) ? ' · click to take down · X store' : ' · click to pick up · R turn' + (room.free ? ' 15°' : '') + ' · X store'));
-    else if (!status.textContent || /click to|point at/.test(status.textContent)) say('Point at a piece, or choose one from storage.');
+    else if (!status.textContent || /(click|tap|A) to|point at/.test(status.textContent)) say('Point at a piece, or choose one from storage.');
   }
   const act = { drop: () => room.drop(), grab: () => room.grab(), turn: step => room.turn(step), store: () => room.store(), cancel: () => room.cancel() };
   function press() { if (room.held) act.drop(); else act.grab(); dirty = true; }
@@ -255,6 +271,31 @@ export function createDesignerView({ $, sim, keys, life, setView, notice, stage 
   $('designer-clear').addEventListener('click', () => { if (room) { room.clear(); dirty = true; } });
   $('designer-stage').addEventListener('click', () => { if (room) { room.furnish(); dirty = true; } });
   $('designer-free').addEventListener('click', () => { if (room) { room.setFree(); dirty = true; canvas.focus(); } });
+  $('designer-actions').addEventListener('click', event => {
+    const what = event.target.closest?.('button')?.dataset.act;
+    if (!room || !what) return;
+    ({ turn: () => act.turn(1), lower: () => room.shelf(-1), raise: () => room.shelf(1), stand: () => room.stand(), store: () => act.store(), cancel: () => act.cancel() })[what]();
+    dirty = true;
+  });
+  // Which hints to show: the keyboard's, or the gamepad's once one is used.
+  const usingPad = on => { if (panel.dataset.pad !== String(on)) panel.dataset.pad = String(on); };
+  // The next thing in storage comes to hand, for a gamepad, which has no pointer for the list.
+  function nextStored() {
+    const rows = room.storage();
+    if (!rows.length) { say('Nothing in storage'); return; }
+    const now = room.held?.from === -1 ? rows.findIndex(row => row.model === room.held.model) : -1;
+    if (room.held) room.cancel();
+    room.take(rows[(now + 1) % rows.length].model); room.point(pointer.a, pointer.b);
+  }
+  // A gamepad's left stick glides the pointer over the plan.
+  function stick(dt) {
+    const pad = [...(globalThis.navigator?.getGamepads?.() || [])].find(found => found?.connected);
+    const [ax = 0, ay = 0] = pad?.axes || [], push = Math.hypot(ax, ay);
+    if (push < .25) return;
+    const pace = 3.2 * Math.min(1, (push - .25) / .6) * dt / push, half = room.plan.width / 2;
+    usingPad(true);
+    point(Math.max(-half, Math.min(half, pointer.a + ax * pace)), Math.max(0, Math.min(room.plan.depth, pointer.b + ay * pace)));
+  }
 
   return {
     get open() { return Boolean(room); },
@@ -287,6 +328,7 @@ export function createDesignerView({ $, sim, keys, life, setView, notice, stage 
     /** A key while the designer is open. Returns whether it was used. */
     key(event) {
       if (!room || event.type !== 'keydown') return Boolean(room);
+      usingPad(false);
       const step = event.shiftKey ? .5 : .1, move = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[event.key];
       if (move) point(pointer.a + move[0], pointer.b + move[1]);
       else if (event.code === 'KeyR') act.turn(event.shiftKey ? -1 : 1);
@@ -300,14 +342,23 @@ export function createDesignerView({ $, sim, keys, life, setView, notice, stage 
       event.preventDefault?.(); dirty = true;
       return true;
     },
-    /** A gamepad button: the d-pad moves the pointer, A acts, X turns, Y stores, B lets go or leaves. */
+    /**
+     * A gamepad button: the d-pad moves the pointer, A acts, X turns, Y stores, B lets go or leaves; the shoulders
+     * lower and raise, the left trigger stands or hangs, the right trigger places freely, Back takes the next thing
+     * from storage. The left stick glides the pointer (`frame`).
+     */
     pad(index) {
       if (!room) return false;
-      const move = { 12: [0, -.25], 13: [0, .25], 14: [-.25, 0], 15: [.25, 0] }[index];
-      if (move) point(pointer.a + move[0], pointer.b + move[1]);
+      usingPad(true);
+      const move = { 12: [0, -.25], 13: [0, .25], 14: [-.25, 0], 15: [.25, 0] }[index], half = room.plan.width / 2;
+      if (move) point(Math.max(-half, Math.min(half, pointer.a + move[0])), Math.max(0, Math.min(room.plan.depth, pointer.b + move[1])));
       else if (index === 0) press();
       else if (index === 2) act.turn(1);
       else if (index === 3) act.store();
+      else if (index === 4 || index === 5) room.shelf(index === 5 ? 1 : -1);
+      else if (index === 6) room.stand();
+      else if (index === 7) { room.setFree(); say(room.free ? 'Placing freely' : 'Pieces slide into place'); }
+      else if (index === 8) nextStored();
       else if (index === 1 || index === 9) { if (!act.cancel()) close(); }
       dirty = true;
       return true;
@@ -317,6 +368,7 @@ export function createDesignerView({ $, sim, keys, life, setView, notice, stage 
       if (!room) return;
       const view = life.active;
       if (!view?.home || !sim.room) { close(); return; }
+      stick(dt);
       if (dirty) {
         const box = canvas.getBoundingClientRect(), ratio = Math.min(2, globalThis.devicePixelRatio || 1);
         const w = Math.max(120, Math.round(box.width)), h = Math.max(120, Math.round(box.height));
@@ -348,10 +400,11 @@ export function createDesignerView({ $, sim, keys, life, setView, notice, stage 
       if (steady && lastInRoom && settling > .004) aimInto(lastInRoom);
       // The designer's plan has the rooms. The built floor knows where the home stands in the city.
       const [px, pz] = roomPoint(view.plan, eye.a, eye.b), [tx, tz] = roomPoint(view.plan, eye.ta, eye.tb);
-      // The panel covers the right of the screen. Frame the room in what is left of it.
-      const edge = panel.getBoundingClientRect().left, wide = globalThis.innerWidth || 1;
-      const shift = edge > wide * .2 ? Math.min(.42, (wide - edge) / 2 / wide) : 0;
-      setView({ position: [px, view.floor + plan.ceiling - .22, pz], target: [tx, view.floor + .55, tz], fov: 74, shift });
+      // The panel covers the right of the screen, or on an upright phone the bottom of it. Frame the room in what is left.
+      const over = panel.getBoundingClientRect(), wide = globalThis.innerWidth || 1, tall = globalThis.innerHeight || 1;
+      const shift = over.left > wide * .2 ? Math.min(.42, (wide - over.left) / 2 / wide) : 0;
+      const rise = !shift && over.top > tall * .2 ? Math.min(.42, (tall - over.top) / 2 / tall) : 0;
+      setView({ position: [px, view.floor + plan.ceiling - .22, pz], target: [tx, view.floor + .55, tz], fov: 74, shift, rise });
     },
   };
 }

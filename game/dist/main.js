@@ -3892,8 +3892,9 @@ function updateCamera(dt,roomTilt) {
     camera.up.set(0,1,0);
     camera.position.set(...v.position);camera.near=v.near??.3;camera.far=v.far??9000;camera.fov=v.fov??55;
     // With a panel over one side of the screen, `shift` frames the view in what is left: a fraction
-    // of the width, positive to move the picture left.
-    if(v.shift)camera.setViewOffset(innerWidth,innerHeight,v.shift*innerWidth,0,innerWidth,innerHeight);
+    // of the width, positive to move the picture left. `rise` does the same for a panel over the
+    // bottom: a fraction of the height, positive to move the picture up.
+    if(v.shift || v.rise)camera.setViewOffset(innerWidth,innerHeight,(v.shift||0)*innerWidth,(v.rise||0)*innerHeight,innerWidth,innerHeight);
     else if(camera.view?.enabled)camera.clearViewOffset();
     camera.lookAt(...v.target);camera.updateProjectionMatrix();return;
   }
@@ -4245,7 +4246,8 @@ function frame(now) {
     // Keep polling controller button edges while paused so Start can resume.
     // An action inside sample() may change paused during this same frame.
     controls=input.sample(walkingControlYaw(),dt,sim.player.mode==='walk'&&!paused&&!mapOpen,sim.player.mode==='skate'&&!paused&&!mapOpen&&!cityView&&!traveling&&!interaction?.open,pickup?.active?(pickup.soccer?'soccer':'pickup'):sim.transport.active?.spec.kind || (sim.player.water?'swim':null));
-    if(atmTerminal?.active)controls={forward:0,turn:0,brake:false,run:false,moveX:0,moveZ:0};
+    // At the cash machine and while arranging a home, the stick moves a pointer and the player stands still.
+    if(atmTerminal?.active || homeDesigner?.open)controls={forward:0,turn:0,brake:false,run:false,moveX:0,moveZ:0};
     refreshControllerHelp();
     sim.player.duckAmount=sim.player.mode==='drive'
       ? THREE.MathUtils.damp(sim.player.duckAmount||0,Number(Boolean(controls.duck)),15,dt) : 0;

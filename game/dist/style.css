@@ -847,4 +847,18 @@ body.ending-wasted #hud, body.ending-wasted #mission-panel, body.ending-wasted #
 #designer-status{margin:0;min-height:2.9em;font-size:12px;line-height:1.45;color:#ffd9a0}
 .designer-keys{margin:0;font-size:10px;line-height:1.7;color:var(--muted)}
 .designer-keys b{color:var(--paper)}
-@media (max-width:760px){.home-designer{left:8px;right:8px;top:8px;bottom:8px;max-width:none}.designer-body{flex-direction:column}#designer-plan{max-width:none;height:auto;flex:1;aspect-ratio:auto}.designer-side{width:auto;max-height:36%}}
+.designer-keys-pad,.home-designer[data-pad=true] .designer-keys-board{display:none}
+.home-designer[data-pad=true] .designer-keys-pad{display:block}
+.designer-actions{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}
+.designer-actions button{padding:7px 4px}
+.designer-actions button:disabled{opacity:.38;cursor:default}
+/* While a home is being arranged the screen is for pointing at the room, not for walking about in it. */
+body:has(#home-designer:not([hidden])) #touch-controls{visibility:hidden}
+/* On a small screen the street map would cover the room being arranged. */
+@media (max-height:520px),(max-width:760px){body:has(#home-designer:not([hidden])) #map-panel{visibility:hidden}}
+/* A finger has no keys to be told about. */
+@media (pointer:coarse){.designer-keys-board{display:none}}
+/* A phone held sideways: everything is reachable, the storage and the buttons first, the rest by scrolling the column. */
+@media (max-height:520px){.home-designer{top:6px;right:6px;bottom:6px;padding:8px;gap:6px;max-width:min(72vw,820px)}.designer-body{gap:8px}.designer-side{overflow-y:auto;gap:6px;padding-right:2px}#designer-comfort{margin:0;padding:5px 8px;font-size:10px}#designer-storage{flex:0 0 auto;max-height:104px}#designer-status{min-height:2.4em;font-size:11px}.designer-keys{display:none}.home-designer[data-pad=true] .designer-keys-pad{display:none}}
+/* A phone held upright: the room keeps the top of the screen and the designer takes the rest. */
+@media (max-width:760px){.home-designer{left:8px;right:8px;top:36%;bottom:8px;max-width:none;padding:10px}.designer-body{flex-direction:column;gap:8px}#designer-plan{max-width:none;height:auto;flex:1 1 46%;min-height:0;aspect-ratio:auto}.designer-side{width:auto;flex:1 1 54%;overflow-y:auto;gap:6px}#designer-storage{flex:0 0 auto;max-height:118px}#designer-comfort{margin:0;padding:5px 8px;font-size:10px}}
