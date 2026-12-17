@@ -3207,7 +3207,7 @@ function drawOfficers(dt,p,extras){
     }
     if(!model){
       extras.push({contactActor:officer,x:officer.x,y:officer.y||0,z:officer.z,heading:officer.angle,phase:officer.phase,
-        stride:officer.stride,look,member,reaction:r,clip:r?.clip || (officer.cuffing?'cuffing':officer.aiming?'aim':undefined),time:r?.time??elapsed});
+        stride:officer.stride,look,member,reaction:r,clip:r?.clip || (officer.exiting?.access.motion.slide>.5?'sit':officer.cuffing?'cuffing':officer.aiming?'aim':undefined),time:r?.time??elapsed});
       continue;
     }
     const {body,gun,animator,fitted}=model, {mesh,rig}=body;
@@ -3217,7 +3217,11 @@ function drawOfficers(dt,p,extras){
     const pose=animator.update(dt,{walkStyle:castWalkStyle(member),speed:officer.speed,strideScale:rig.stride,grounded:!officer.airborne,vy:officer.vy,aim:officer.aiming,held:officer.cuffing?'cuffing':null});
     if(r) moves.sample(r.clip,r.time,pose);
     fitPose(moves,rig,pose,fitted);
-    if(r?.fall)fitFallPose(rig,fitted,r,officer.angle);
+    if(officer.exiting){
+      const car=carModels.get(officer.carId);
+      fitDoorPose(moves,rig,fitted,officer.exiting,sim.elapsed,0,clamp((car?.position.y??officer.y)-officer.y,-.2,.2));
+      doorwayRoot(mesh,officer.exiting,car?.userData.detail);
+    }else if(r?.fall)fitFallPose(rig,fitted,r,officer.angle);
     if(model.long){
       gun.visible=!officer.cuffing && !r && !officer.exiting;
       if(gun.visible){
@@ -3546,7 +3550,7 @@ function syncScene(dt,controls,fieldApproach) {
     const loaded=vehicleMeshes.forCar(car,car.controlled || Math.hypot(car.x-p.x,car.z-p.z)<14);
     // Keep the same body under load if a higher-detail model finishes streaming.
     const atDoor=p.move?.access && p.move.car===car.id;
-    const supporting=p.move?.support?.id===car.id || p.standing?.id===car.id || atDoor;
+    const supporting=p.move?.support?.id===car.id || p.standing?.id===car.id || atDoor || car.crewDoors;
     const model=supporting && mesh ? mesh.userData.model : loaded;
     if(!model){
       if(mesh){scene.remove(mesh);carModels.delete(car.id);}
@@ -3606,6 +3610,18 @@ function syncScene(dt,controls,fieldApproach) {
     if((!car.onlineDriver || car.chauffeured) && !car.controlled && occupied && mesh.visible){
       driver.localToWorld(driverSeat.set(0,.56,0));
       drawDriver(car,driverSeat,driver.userData.cabin,driver.getWorldQuaternion(driverRotation));
+      if(car.type==='police' && !car._lost && !car.slumped && !car._crewOut && !onlineCity?.replica &&
+         crowd?.mesh.visible && Math.hypot(car.x-p.x,car.z-p.z)<45){
+        const look=car.partner??=patrolAppearance(car.id,1,car.unit);
+        if(bodyShop){
+          loadUniform(car.driverAppearance?.member??patrolAppearance(car.id,0,car.unit).member);
+          loadUniform(look.member);
+        }
+        cabinSeatPoint(driver,{side:-1,along:0},driverSeat.set(0,.56,0));
+        const {x,y,z}=driverSeat;
+        extras.push({look,x,y:y-.54,z,clip:'sit',sitting:true,heading:car.angle,time:elapsed,requiresFigure:true,
+          vehicleSeat:{profile:driver.userData.cabin,x,y,z,rotation:driverRotation.clone()}});
+      }
     }
     // Scene factories may expose lamp meshes for a lightweight police flash.
     if(car.type==='police')for(const [i,light] of (mesh.userData.lights||[]).entries()){

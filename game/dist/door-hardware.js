@@ -8,7 +8,8 @@ export const INSIDE_GRIP={x:-.146,y:.48,z:-.58};
 // side. Remote angles are for the bodywork and lighting only.
 export function visibleDoor(car,side){
   const remote=side===1?car.peerDoors?.left:car.peerDoors?.right;
-  return Math.max(remote||0,car.doorSide===side?car.doorOpen||0:0);
+  const partner=side===1?car.crewDoors?.left:car.crewDoors?.right;
+  return Math.max(partner||0,remote||0,car.doorSide===side?car.doorOpen||0:0);
 }
 
 // Freeze the measurements at the start of a move. A more detailed model

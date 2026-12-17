@@ -21,7 +21,7 @@ glass.onBeforeCompile = lightenInside;
 glass.name = 'Car glass';
 const char = new THREE.MeshStandardMaterial({ color: 0x292727, metalness: .23, roughness: .91, side: THREE.DoubleSide });
 export function hasAlteredGlazing(car) {
-  return Boolean(car.brokenGlass || car.shotGlass || car.glassDamage || car.missingDoors || car.doorOpen || car.peerDoors || car.destroyed ||
+  return Boolean(car.brokenGlass || car.shotGlass || car.glassDamage || car.missingDoors || car.doorOpen || car.crewDoors || car.peerDoors || car.destroyed ||
     (car.dents && Object.values(car.dents).some(depth => depth > .055)));
 }
 

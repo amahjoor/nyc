@@ -768,3 +768,66 @@ test('one specialist settles to a knee in view and rises before the next stride'
   for(let i=0;i<9;i++)police._officers(.05);
   assert.equal(officer.kneel,0);assert.ok(officer.z>start);
 });
+
+function stoppedCrew(){
+  const sim=alone(new Simulation(grid({roads:[]}))), police=sim.police,p=sim.player;
+  sim.moves=true;sim.heat=2;police.report();police.state='chase';
+  const car=patrolAt(sim,p.x,p.z-10);
+  return {sim,police,car};
+}
+
+test('patrol partners move continuously from their seats through independent panels before pursuit',()=>{
+  const {sim,police,car}=stoppedCrew();
+  assert.ok(police._dismount(car));
+  const [driver,partner]=police.officers;
+  for(const o of [driver,partner]){
+    assert.ok(o.exiting && Math.abs(o.x-car.x)<.56);
+    assert.equal(police._canReachSuspect(o),false);
+    o.sees=true;
+  }
+  for(let i=0;i<35;i++){
+    const last=driver.x;
+    police._officers(.02);
+    assert.ok(Math.abs(driver.x-last)<.125);
+    assert.ok(!driver.aiming && !partner.aiming && !driver.cuffing);
+  }
+  assert.ok(car.crewDoors.left>.6 && car.crewDoors.right>.6);
+  assert.ok(driver.x>partner.x+.85);
+  for(let i=0;i<32;i++)police._officers(.02);
+  assert.ok(!car.crewDoors && !driver.exiting && !partner.exiting);
+  assert.equal(police._canReachSuspect(driver),true);
+  assert.ok(driver.x>car.x+1 && partner.x<car.x-1);
+  assert.equal(sim.police.shotsFired,0);
+});
+
+test('against a wall, the nearer occupant goes first and makes room for the partner on the same side',()=>{
+  for(const blocked of [1,-1]){
+    const {sim,police,car}=stoppedCrew();
+    sim.isBlocked=(x,z,r)=>blocked*(x-car.x)+r>1.14;
+    assert.ok(police._dismount(car));
+    const [lead,second]=police.officers;
+    assert.equal(lead.exiting.access.side,-blocked);
+    assert.equal(second.exiting.access.side,-blocked);
+    assert.ok(second.exiting.delay>=lead.exiting.T);
+    const end={...second.exiting.to}, T=second.exiting.T+second.exiting.delay;
+    for(let t=0;t<T;t+=.01){
+      police._officers(.01);
+      assert.ok(!car.crewDoors?.[blocked>0?'left':'right']);
+      assert.ok(Number.isFinite(second.y));
+    }
+    assert.ok(!second.exiting && !car.crewDoors);
+    assert.ok(Math.hypot(second.x-end.x,second.z-end.z)<.1);
+  }
+});
+
+test('removing a responder or clearing the scene cannot leave an animated panel open',()=>{
+  const {police,car}=stoppedCrew();
+  police._dismount(car);
+  police._officers(.6);
+  assert.ok(car.crewDoors.left>.5 && car.crewDoors.right>.5);
+  police._down(police.officers[0],'',0);
+  assert.ok(!car.crewDoors.left && car.crewDoors.right>.5);
+  assert.ok(!police.downOfficers[0].exiting);
+  police.clear();
+  assert.ok(!car.crewDoors);
+});

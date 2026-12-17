@@ -1,3 +1,4 @@
+import { crewExits, finishExit, stepCrewExit } from './patrol-exit.js';
 import { receiveImpulse, stepImpulse, followFloor } from './character-physics.js';
 import { trafficAtHeight } from './road-level.js';
 import { canStepOver, hasStandingRoom, limitPedestrianStep, localWalkRoute, walkTowards } from './pedestrian-motion.js';
@@ -115,7 +116,7 @@ export class Police {
     this.localResponse = false;
     this.localResponders = null;
     this.warningHeat = 0; this.warningUntil = 0;
-    for (const car of this.sim.cars || []) if (car.type === 'police') { car._crewOut = false; car._direct = false; car._sees = false; }
+    for (const car of this.sim.cars || []) if (car.type === 'police') { car.crewDoors=null; car._crewOut = false; car._direct = false; car._sees = false; }
   }
 
   get stars() { return clamp(Math.ceil(this.sim.heat - 1e-9), 0, MAX_STARS); }
@@ -664,8 +665,11 @@ export class Police {
     const sim = this.sim;
     const crew=car._lost===1 ? [car._remainingSide ?? 1] : [-1,1];
     if (car._crewOut || car._abandoned || car.destroyed || this.officers.length + crew.length > MAX_OFFICERS) return false;
-    const occupants=this._nearbyPeople(car,5), exits=[];
-    for(const side of crew){
+    if(sim.moves && car._retryDismount>sim.elapsed)return false;
+    const occupants=this._nearbyPeople(car,5);
+    const exits=sim.moves?crewExits(sim,car,crew,occupants):[];
+    if(!exits){car._retryDismount=sim.elapsed+.4;return false;}
+    if(!sim.moves)for(const side of crew){
       const x=car.x-Math.cos(car.angle)*side*1.7,z=car.z+Math.sin(car.angle)*side*1.7;
       let exit;
       for(const along of [0,.85,-.85,1.7,-1.7]){
@@ -678,14 +682,15 @@ export class Police {
     }
     car._crewOut = true; car.speed = 0;
     resetVehicleDynamics(car);
-    for (const {x,z,y,side} of exits) {
-      this.officers.push({ id: `officer-${++this._serial}`, carId: car.id, x,z,y, angle: car.angle, speed: 0,
+    for (const {x,z,y,side,exiting} of exits) {
+      this.officers.push({ id: `officer-${++this._serial}`, carId: car.id, x,z,y, exiting, angle: car.angle, speed: 0,
         health: OFFICER.health, phase: this._random() * 6, stride: 0, fire: 0.7 + this._random(), sees: false, aiming: false, returning: false, goal: null, unit:car.unit || 'patrol', uniform:side>0 ? 1 : 0 });
     }
     return true;
   }
 
   _board(officer, car) {
+    finishExit(officer,car);
     if(officer.fieldActor && distance(officer,officer.post)<1){
       Object.assign(officer.fieldActor,{x:officer.x,y:officer.y,z:officer.z,heading:officer.angle});
     }
@@ -719,6 +724,7 @@ export class Police {
   }
 
   _canReachSuspect(officer, view = this._activeRoom()) {
+    if(officer.exiting)return false;
     if (!this.sim.room) return !officer.room;
     if (!view || officer.room!==view || !this._roomSeesPlayer(officer)) return false;
     const plan = view.plan, player = this.sim.player;
@@ -891,12 +897,17 @@ export class Police {
       }
     }
     for (const officer of [...this.officers]) {
+      const car = sim.cars.find(other => other.id === officer.carId) || null;
+      if(officer.exiting){
+        stepCrewExit(officer,car,dt);
+        if(!officer.reaction)continue;
+      }
       if(officer.reaction){
         officer.kneeTime=officer.kneel=officer.ready=0;
         this._stepReaction(officer,dt);continue;
       }
       officer.cuffing=officer===arresting;
-      const car = sim.cars.find(other => other.id === officer.carId) || null, away = distance(officer, player);
+      const away = distance(officer, player);
       // Left behind with no car to go back to.
       if (away > 150) { this._board(officer, car); continue; }
       if (officer.room) { this._insideOfficer(officer,dt,chase,stars,speed);this._takeKnee(officer,dt,false); continue; }
@@ -1027,6 +1038,7 @@ export class Police {
     const car = this.sim.cars.find(other => other.id === officer.carId) || null;
     const index=this.officers.indexOf(officer);
     if(index<0)return;
+    finishExit(officer,car);
     this.officers.splice(index,1);
     if(officer.reaction?.fall){officer.reaction.rest=Infinity;officer.reaction.recover=0;}
     else receiveImpulse(officer,0,0,{fall:true,rest:Infinity});
