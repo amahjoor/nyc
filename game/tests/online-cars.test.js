@@ -230,3 +230,40 @@ test('a street update between simulation and drawing cannot shut the door on a p
     assert.equal(car.doorOpen,.5);
   }
 });
+
+test('passengers breathe independently, hold the reported depth and escape a sinking car',()=>{
+  for(const backSeat of [false,true]){
+    const {city,sim,p,car}=street();
+    sim.moves=false;
+    const closed=packCar(car);
+    city.drivers([closed]);
+    if(backSeat)sim.onlineSeats=()=>[[-1,0]];
+    Object.assign(p,{x:car.x-1.5,z:car.z});
+    assert.ok(sim.interact(car));
+    assert.equal(p.mode,'passenger');
+    assert.equal(p.onlineRide.seat.along!==0,backSeat);
+    sim.city.waterColumn=()=>({level:0,bed:-8,tidal:true});
+    const deep={...car,y:-3.5,flood:{entered:true,dir:-1,fill:.97}};
+    const row=packCar(deep);
+    assert.ok(validScene({...city.capture(),cars:[row]}));
+    for(let i=0;i<150;i++){
+      if(!(i%6))city.drivers([row]);
+      sim.step({},1/60);
+      assert.equal(p.y,-3.5);
+    }
+    const air=p.cabinWater.air;
+    assert.ok(air<.95 && air>.85);
+    assert.ok(car.pitch<0 && !car.controlled);
+    if(backSeat)city.drivers([]);
+    assert.ok(sim.interact());
+    for(let i=0;i<62;i++){
+      if(!backSeat && !(i%6))city.drivers([row]);
+      sim.step({},1/60);
+    }
+    assert.ok(p.water && !p.cabinWater && !p.onlineRide && !car.controlled);
+    assert.ok(Math.abs(p.water.air-air)<.05);
+    if(backSeat)assert.ok(car.y<-3.5);
+    else assert.equal(car.y,-3.5);
+    city.drivers([closed]);assert.equal(car.flood,null);
+  }
+});

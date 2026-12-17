@@ -2162,7 +2162,7 @@ export class Simulation {
     this.elapsed += dt;
     this.reputation.step(dt,!this.ending && !this.heat && !this.police.calls.length);
     const p=this.player;
-    if(p.cabinWater && !p.vehicleId)p.cabinWater=null;
+    if(p.cabinWater && !this.cars.some(car=>car.id===p.vehicleId && car.flood===p.cabinWater))p.cabinWater=null;
     if(p.touchdown){
       p.touchdown.age+=dt;
       if(p.touchdown.age>.42 || p.mode!=='walk' || p.move || p.reaction || p.water || this.seat)p.touchdown=null;
@@ -2226,16 +2226,16 @@ export class Simulation {
       .prepare(this.cars,this.peopleReact?this._walkers:null) : null;
     for (let i=0;i<this.cars.length;i++) {
       const car=this.cars[i];
+      if(car.flood){
+        stepFloodedCar(this,car,dt);
+        continue;
+      }
       // Online, another game runs the street's traffic. This one still drives the player's car and the cab they booked.
       if (car.onlineDriver || this.onlineReplica && !car.controlled && !car.ownRide) {
         // The car was moved before this step, and the player's own walk has already stepped them clear of it.
         // Reach a little past the bodywork for them, where the car is coming at them.
         if (!this.room && !this.subway?.enclosed && ['walk','bike','skate'].includes(this.player.mode) &&
             vehicleTravelSpeed(car)>.02 && distance(car,this.player)<7) this._hitPerson(car,this.player,vehicleTravelSpeed(car),false,.16);
-        continue;
-      }
-      if(car.flood){
-        stepFloodedCar(this,car,dt);
         continue;
       }
       if(car.bodyRock){
@@ -2597,7 +2597,7 @@ export class Simulation {
     const car=this.cars.find(c=>c.id===move.car);
     const {driver,seat,x,z}=move.ride;
     const inside=move.access.motion?.slide>=.5;
-    const gone=!car?.onlineDriver || car.onlineDriverId!==driver || car.destroyed || car.burningSince!=null;
+    const gone=!car?.onlineDriver || car.onlineDriverId!==driver || car.flood || car.destroyed || car.burningSince!=null;
     if(gone || !inside && Math.hypot(car.x-x,car.z-z)>.85){
       this._say(gone?'Your ride ended.':'The car pulled away.');
     }else if(occupiedSeat(seat,this.onlineSeats?.(car) || [])){

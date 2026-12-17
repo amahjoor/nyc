@@ -1,4 +1,5 @@
-import { SCENE_INTERVAL, MAX_CARS, MAX_ACTORS, MAX_BIKES, packActor, packCar, unpackActor, validCar, validActor } from './shared-scene.js';
+import { SCENE_INTERVAL, MAX_CARS, MAX_ACTORS, MAX_BIKES, packActor, packCar, waterState, unpackActor, validCar, validActor } from './shared-scene.js';
+import { receiveFlood } from './flooded-car.js';
 import { advanceHours } from './city-clock.js';
 import { strikeVehicleGlass } from './vehicle-damage.js';
 import { figureOf } from './crowd.js';
@@ -43,6 +44,7 @@ export function createOnlineCity(sim, crowd, gfx, getExtras, setDay, environment
       // A cab another player booked: their game moves it, and it has its own driver at the wheel.
       chauffeured:!!(flags&32),
       damage,missingDoors,plates,glassDamage,shotGlass,brokenGlass,velocityX:Math.sin(angle)*speed,velocityZ:Math.cos(angle)*speed});
+    if(flags&64 || car.flood)receiveFlood(sim,car,waterState(flags));
     // The local step through the door owns both the hinge and the angle. A
     // street or driver report can arrive after that step, just before drawing.
     const move=sim.player.move;

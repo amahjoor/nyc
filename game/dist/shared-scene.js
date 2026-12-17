@@ -19,12 +19,23 @@ export function packDoor(sim){
 export const validDoor = d=>Array.isArray(d) && d.length===3 && text(d[0],96) && d[0].length>0 &&
   (d[1]===-1 || d[1]===1) && finite(d[2],1) && d[2]>0;
 
+// A flood travels with the driver's normal report. The receiving player
+// owns their own breath and their own exit, even during a driver handoff.
+export function waterFlags(w) {
+  return w ? 64 | (w.entered?128:0) | (w.dir<0?256:0) |
+    (Math.round(Math.max(0,Math.min(1,w.fill||0))*100)<<9) : 0;
+}
+export function waterState(flags) {
+  return flags&64 ? {entered:!!(flags&128),dir:flags&256?-1:1,
+    fill:Math.min(1,(flags>>9&127)/100)} : null;
+}
+
 export function packCar(car) {
   const id = car.identity;
   return [String(car.id), car.type, round(car.x), round(car.y), round(car.z), round(car.angle,1000),
     round(car.speed), car.color, car.shape || '', id?.make || '', id?.model || '', id?.year || 0,
     car.unit || '', Number(!!car.parked) | Number(!!car._kerb)<<1 | Number(!!car.siren)<<2 |
-    Number(!!car.destroyed)<<3 | Number(!!car.driverEjected)<<4 | Number(!!(car.ownRide && car.hired))<<5, round(car.damage), car.missingDoors || 0,
+    Number(!!car.destroyed)<<3 | Number(!!car.driverEjected)<<4 | Number(!!(car.ownRide && car.hired))<<5 | waterFlags(car.flood), round(car.damage), car.missingDoors || 0,
     round(car.doorOpen), car.doorSide || 0, car.plates || 0, round(car.glassDamage), car.shotGlass || 0, car.brokenGlass || 0, car.rims || '', id?.shape || ''];
 }
 export function validCar(r) {

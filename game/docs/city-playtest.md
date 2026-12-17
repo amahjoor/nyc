@@ -143,7 +143,7 @@ This checklist tracks the web and desktop game. A checked item has been exercise
 ## Waterfront
 
 - [x] Walk in, jump in and fall into the river from different heights. Try treading water, diving, swimming along the shore and climbing out at different landings. Check wakes, surface reflections, audio, breathing and the underwater camera.
-- [ ] Drive into the river slowly, then at speed. Check splash, loss of traction and power, floating, sinking and getting out. Repeat as a passenger and on a pier.
+- [x] Drive into the river slowly, then at speed. Check splash, loss of traction and power, floating, sinking and getting out. Repeat as a passenger and on a pier.
 - [ ] Board a ferry, watch it cast off and travel across the harbor, move onboard and get off at the destination. Check the return trip, waiting at the dock, fares, missed sailings and arriving at Ellis Island.
 - [ ] Cast from a pier, choose where a lure lands, watch for a bite, set the hook, play a fish against line tension and land or release it. Also test a missed bite, a lost fish and leaving the water's edge.
 

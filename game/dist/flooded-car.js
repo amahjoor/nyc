@@ -55,13 +55,34 @@ function drift(sim,car,w,dt){
   commitVelocity(car);
 }
 
+export function receiveFlood(sim,car,report){
+  if(!report){
+    if(car.flood){
+      if(sim.player.cabinWater===car.flood)sim.player.cabinWater=null;
+      car.flood=null;car.pitch=car.roll=0;
+    }
+    return;
+  }
+  const column=sim.city.waterColumn?.(car.x,car.z,car);
+  const w=car.flood??={age:0,wet:0,held:0,air:1,depth:0,effort:0,nextBubbles:.9,
+    speed:Math.abs(car.speed),level:-.12,bed:Math.min(-3,car.y),tidal:true,vy:0};
+  Object.assign(w,column,report,{remote:true});
+  w.wet=Math.max(w.wet,w.fill*10.8);
+  w.settled=w.fill>=.94 && car.y<=w.bed+.02;
+  car.wheelHeights=car.wheelSupported=null;car.transportId=null;
+  const lean=smooth((car.y-w.bed)/.98);
+  car.pitch=w.dir*(w.entered ? .058+.34*smooth((w.fill-.4)/.54):.19)*lean;
+  car.roll=.094*w.fill*Math.sin(car.angle+1.3)*lean;
+}
+
 // The leading end dips first. Door seals hold air for a short time
 // before water fills the cabin. Open doors and broken glass speed it up.
 export function stepFloodedCar(sim,car,dt){
   const w=car.flood;
   const p=sim.player, occupied=p.vehicleId===car.id;
   w.age+=dt;
-  if(!w.settled){
+  if(w.remote && !car.onlineDriver && !sim.onlineReplica)w.remote=false;
+  if(!w.settled && !w.remote){
     drift(sim,car,w,dt);
     if(!w.entered){
       w.vy=Math.max(-32,w.vy-9.81*dt);car.y+=w.vy*dt;
@@ -120,7 +141,7 @@ export function escapeCar(sim,car,side,along,passenger){
     car.controlled=false;car.doorHold=2;
     p.onlineRide=null;
     leaveMovingCar(p,car,{x,z,side:offset,unsupported:true},side,along,passenger);
-    p.move.waterExit={air:p.cabinWater?.air??1};
+    p.move.waterExit={air:p.cabinWater?.air??1,depth:p.cabinWater?.depth??0};
     p.move.T=car.y<free.level-.8 ? .9 : .61;
     p.cabinWater=null;
     return true;

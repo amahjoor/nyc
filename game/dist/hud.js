@@ -196,7 +196,7 @@ export class HUD {
     this.updateCash(sim.cash);
     if (this.lastHealth !== null && sim.health !== this.lastHealth && !sim.ending) this.showHealth(sim.health);
     this.lastHealth = sim.health;
-    const body=p.water||p.cabinWater,air=body?.air??1;
+    const body=p.water||p.cabinWater||p.move?.waterExit,air=body?.air??1;
     const submerged=Boolean(body?.depth>0 || air<.995);
     $('breath-display').hidden=Boolean(!submerged || sim.ending);
     if(submerged){
