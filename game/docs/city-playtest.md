@@ -82,3 +82,23 @@ This checklist tracks the web and desktop game. A checked item has been exercise
 
 - [x] Ask about a basketball court, ask how far it is and confirm that the same place gets pinned. Check café, record shop and subway requests too.
 - [ ] With a real microphone, try a line through **G** and **Talk for a while** on a browser with local US English recognition. Check the voice setup, pause to send, interrupt a reply, cancel and return to typing. Try a phone too.
+
+## Subway and street recoveries
+
+- [ ] Turn back on the stairs, at the fare gate and from the far end of the platform. Reach the street again on foot at underground, elevated and lift entrances. Try a transfer and the final stop too.
+- [ ] Get back onto the platform from track level. Check that the hint works from either end and that a stopped train stays solid.
+- [ ] Check a train impact from each direction. Watch for contact, a fall and the player on the ground during the end screen.
+- [ ] Ride several stops. Listen for acceleration, coasting, braking and doors. Make sure each announcement finishes once and stays out of the rolling sound.
+- [ ] Visit several stations and ride a few lines. Look for musicians, short performances and people asking for change. Try tipping and walking past.
+- [ ] Bail from a skateboard. Walk up to the loose board and recover it without accidentally getting back on.
+
+## Shopping and phones
+
+- [ ] Lift and inspect a framed print, return it, then take one to the cashier. Check the hand model, inventory and when the bag appears.
+- [ ] Flip through a book before buying it, put it back, buy it at the register and open it again from inventory.
+- [ ] Compare the phone in the player's hand with the open app, wallpaper, map, camera and scrolled content in third person. Check that private text stays on the device.
+
+## Working out
+
+- [ ] Visit gyms with room to move between machines. Try different exercises, reps, rest, cancellation and leaving mid-set.
+- [ ] Train over multiple visits, save and come back. Check changes in build, striking power and resisting arrest, including the limits at high strength.
