@@ -108,7 +108,7 @@ This checklist tracks the web and desktop game. A checked item has been exercise
 - [x] Walk out on a check at several restaurants. Check who notices, who comes through the door, whether you can pay on the sidewalk and how the employee gets back to work.
 - [x] Watch a real witness pull out a phone and finish the call. Check when police respond, what happens if the call is cut short and what happens with nobody there to see it.
 - [ ] Start a conversation at a café, react warmly or argue, then meet the same person again. Check personality, context, bystander conversations and reactions to a bump.
-- [ ] Make a friend, meet for coffee and invite them home. Explore dating and long-term relationships between adult characters, including declined invitations.
+- [x] Make a friend, meet for coffee and invite them home. Explore dating and long-term relationships between adult characters, including declined invitations.
 - [ ] Record and post a short video in the in-game phone. Check playback, followers, earnings and recognition on the street.
 - [ ] Make and release music at a studio. Compare an independent video with a paid promotion, perform live, see how the audience responds and collect the fee.
 

@@ -29,8 +29,10 @@ Rockstar calls the player system in GTA VI a [Criminal Profile](https://www.best
 Scores stay between 0 and 10. Short bursts of identical replies earn no extra credit. Resolve conflict before trying to get closer. The reason under the bars refers to the last significant interaction. Conversation, texts and outings share the same state. The game remembers the latest 32 street encounters and saves contacts separately. Saved games predating trust get a starting score based on the old relationship.
 
 * A stranger generally needs 4 friendship and 3 trust to exchange numbers. A reserved person may need 5 friendship.
+* To invite a friend home, both of you must be adults and have resolved any tension. You'll need at least 5 friendship and 5 trust. Pick **Invite over** under their contact's plans or text “Want to come over?” If you have multiple homes, the phone offers your current one first. Head inside the unit, listen for the intercom and press **G** to buzz them in. Step out of the hall. They'll find a seat or a place to stand. Approach and press **G** to talk.
 * A date requires adults, mutual interest, 3 trust and no unresolved conflict. Becoming a couple requires 6 friendship, 4 trust and 2 romance.
 * Proposals require an existing relationship, 3 dates, 8 friendship, 6 trust and 4 romance. Both milestones happen in person. Spend another date together before saying vows.
+* Share some news in person or by text and check back later. If someone remembered what you told them, you'll get a more personal reply. Someone you've hurt can tell you why they're upset. An item from your bag can be offered as a gift. A friend can also turn it down.
 * A low-trust contact may talk in public but decline an outing. A recent insult can change their greeting or interrupt their usual invitations.
 
 ### Player reputation
