@@ -26,13 +26,15 @@ const designs = query.getAll('d').map(text => JSON.parse(text));
 if (query.get('n')) { const random = mulberry(Number(query.get('seed') || 1)), shares = (query.get('shares') || '313,208,145,284,49').split(',').map(Number); for (let i = 0; i < Number(query.get('n')); i++) designs.push(somebody(random, human, { shares })); }
 if (!designs.length) designs.push({ sex: 0, age: 30, european: 1, wear: ['suit/male_casualsuit02', 'shoes/shoes02', 'hair/short02', 'eyes/high-poly', 'brows/eyebrow001', 'lashes/eyelashes01', 'teeth/teeth_base'], look: { skin: 'young_lightskinned_male_diffuse.webp' } });
 const clip = query.get('clip') || 'idle', time = Number(query.get('t') || 0), people = [];
-designs.forEach((design, i) => {
+for (const [i, design] of designs.entries()) {
   const dressed = design.wear ? { wear: design.wear, look: design.look || {} } : lookOf(design, human);
+  // A piece from a later chapter of the archive collection lies in a bin that is fetched when somebody first wears it.
+  await human.ready(dressed.wear);
   const built = human.build({ ...design, wear: dressed.wear }, { detail: query.get('detail') || 'close' }), body = createHumanMesh(built, dressed.look);
   body.marks = built.marks; body.mesh.position.x = (i - (designs.length - 1) / 2) * (query.get('view') === 'face' ? .42 : .9); scene.add(body.mesh); people.push(body);
   if (clip === 'modelled') body.modelled(); else if (clip === 'rest') body.rest();
   else { const pose = moves.sample(clip, time); body.pose(fitPose(moves, body.rig, pose, undefined, previewSeats[clip])); }
-});
+}
 const view = query.get('view') || 'body', tall = people[0].rig.height, yaw = Number(query.get('yaw') || .35);
 const eye = people[0].marks.eye_l[1];
 const target = view === 'face' ? [0, eye - .02, .05] : view === 'bust' ? [0, eye - .12, 0] : [0, tall * .52, 0];
