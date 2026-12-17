@@ -74,7 +74,21 @@ const signs = new Map([
   ['HEYTEA','Hi Tea'],
   ['Vivi Bubble Tea','Bibi Bubble Tea'],
   ['Kung Fu Tea','Kung Brew Tea'],
-  ['Gong Cha','Gong Sip'],
+  ['Gong Cha','Gong Chai'], ['Cha Kee','Cha Key'], ['Bo Ky','Bowl Ky'],
+  ['Hop Kee','Hop Tea'], ['Mei Lai Wah','Mei Lai Wow'],
+  ['Mei Lai Wah Wonton Noodle','Mei Lai Wow Wonton Noodle'],
+  ['Mission Chinese Food / Basement','Mission Chinese Mood'],
+  ['Wo Hop 17','Wok Hop 17'], ['Wo Hop Kitchen','Wok Hop Kitchen'],
+  ['Wo Hop Next Door','Wok Hop Next Door'], ['Da Gennaro','Da Gennaroll'],
+  ['Da Nico Ristorante','Da Gnocchi Ristorante'], ['Osteria Barocca','Osteria Baroccoli'],
+  ["Paesano's","Piesano’s"], ["Paesano's Pizza","Piesano’s Pizza"],
+  ["Umberto's Clam House","Umberto’s Clam Chowse"], ['Il Cortile','Il Tortile'],
+  ['Il Piccolo Bufalo','Il Pickle Bufalo'], ['Zia Maria','Zia Marinara'],
+  ['Zia Maria Little Italy','Zia Marinara Little Italy'], ['Puglia','Pugliese'],
+  ['La Nonna','La Nonna Stop'], ["Sofia's of Little Italy","Sofia’s of Little Eataly"],
+  ['Casa Bella','Casa Mozzabella'], ["Aunt Jake's","Aunt Bake’s"],
+  ['Bella Dental','Bella Gentle'], ['Chinatown Optical','Chinatown Optickle'],
+  ['Gai Kitchen','Gai Kitch-In'], ['Tai Pan Bakery','Pie Pan Bakery'],
   ['Maman','Mamange'],
   ['Naya','Nayum'],
   ['Wonder','Wander'],
@@ -397,7 +411,15 @@ function soundAlike(word,kind,group){
     }
   }
   if(/^\d+$/.test(word))return source+'½';
-  if(/^[A-Z]{2,4}$/.test(word)){
+  if(word.length<=3 && !caps.has(word)){
+    if(/A$/.test(word))return source+'h';
+    if(/Y$/.test(word))return source.slice(0,-1)+'ie';
+    if(/I$/.test(word))return source.slice(0,-1)+'ee';
+    if(/O$/.test(word))return source+'h';
+    if(/EE$/.test(word))return source.slice(0,-2)+'ey';
+    if(/U$/.test(word))return source.slice(0,-1)+'oo';
+  }
+  if(/^[A-Z]{2,4}$/.test(word) && (caps.has(word) || !/[AEIOU]/.test(word))){
     const last=word.at(-1);
     const spoken={A:'Ay',B:'Bee',C:'Sea',D:'Dee',E:'Eee',F:'Eff',G:'Gee',H:'Aitch',I:'Eye',J:'Jay',K:'Kay',L:'El',M:'Em',N:'En',O:'Oh',P:'Pea',Q:'Cue',R:'Are',S:'Ess',T:'Tea',U:'You',V:'Vee',W:'Double-U',X:'Ex',Y:'Why',Z:'Zee'};
     return word.slice(0,-1)+'-'+spoken[last];
@@ -415,7 +437,7 @@ export function independentName(name,kind,group,seed){
   if(!parts.length)return null;
   for(const part of parts){
     const [word]=part;
-    if(!longest || word.length>longest[0].length)longest=part;
+    if(!longest || word.length>=longest[0].length)longest=part;
     const specific=local[word]?.[kind] || local[word]?.[group];
     const variants=specific || trades[word] || roots[word];
     if(!variants)continue;
