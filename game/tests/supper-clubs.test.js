@@ -6,7 +6,7 @@ import {shutIn} from '../dist/service-way.js';
 import {counterPath} from '../dist/shop-life.js';
 import {shopAisle} from '../dist/room-walk.js';
 import {diningTable} from '../dist/shopping.js';
-import {diningPlace,servingEdge} from '../dist/dining-place.js';
+import {diningPlace,servingEdge,tabletop} from '../dist/dining-place.js';
 
 const houses=[
   ['italian',"John's of 12th Street",'trattoria'],['italian','Osteria','osteria'],
@@ -33,7 +33,8 @@ test('a service route, a till and a place at the table survive shallow and skewe
       for(const seat of r.seats){
         const [x,z]=roomPoint(r,seat.a,seat.b),t=diningTable({seat:{x,z}},v);
         assert.ok(t,id);
-        occupied.add(t);
+        assert.ok(tables.includes(tabletop(t)),id);
+        occupied.add(tabletop(t));
         const mark=diningPlace(r,0,t,seat,{name:'Spaghetti pomodoro'});
         assert.ok(Math.abs(mark.a-t.a)<=t.w/2-.18&&Math.abs(mark.b-t.b)<=t.d/2-.18,id);
         assert.ok(servingEdge(aisle,r,from,t,seat,mark),id+' '+seat.a+' '+seat.b);
