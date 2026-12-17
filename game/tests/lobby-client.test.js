@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 
 // The lobby client in a page with a stub document, a scripted socket and a
 // clock the test advances. Returns the pieces a test drives and inspects.
-async function page(t, {joinTicket = async () => ({ url: 'wss://lobby.test/lobby', ticket: 'ticket' }), transport, decor, combat, car = () => null } = {}) {
+async function page(t, {joinTicket = async () => ({ url: 'wss://lobby.test/lobby', ticket: 'ticket' }), transport, decor, combat, onDestination, cabInfo, car = () => null } = {}) {
   let clock = 1000;
   const elements = new Map(), sockets = [], said = [], pageEvents = new Map(), mapped = [], groups = [];
   const motion = { pose: null, ride: null, awake: true, heat: 0 };
@@ -36,11 +36,11 @@ async function page(t, {joinTicket = async () => ({ url: 'wss://lobby.test/lobby
   const account = { profile: { balance: 0 }, enter: async () => true, join: () => joinTicket(), updateBalance() {}, logout: async () => {} };
   const driven = [];
   const clocks = [];
-  const city = { disconnect() {}, release() {}, time(seconds, transit) { clocks.push([seconds, transit]); }, advance() {}, drivers(rows) { driven.length = 0; driven.push(...rows); }, capture: () => ({}), receive() {}, contact() {}, denyDrive() {}, car, transport };
+  const city = { disconnect() {}, release() {}, time(seconds, transit) { clocks.push([seconds, transit]); }, advance() {}, drivers(rows) { driven.length = 0; driven.push(...rows); }, capture: () => ({}), receive() {}, contact() {}, denyDrive() {}, car, cabInfo, transport };
   const ui = createLobbyUI({ scene: { add(group) { groups.push(group); } }, layers: [], account, city, announce: text => said.push(text), getShop: () => null,
     sample: () => ({ x: 1, y: 0, z: 2, angle: 0, mode: 'walk', space: 'street', visible: true }),
     sampleMotion: () => motion,
-    decor, combat, showOnMap: players => { mapped.length = 0; mapped.push(...players); }, travel() {}, route() {}, offline() {}, onPickup() {}, onSlice() {}, onJoined() {} });
+    decor, combat, onDestination, showOnMap: players => { mapped.length = 0; mapped.push(...players); }, travel() {}, route() {}, offline() {}, onPickup() {}, onSlice() {}, onJoined() {} });
   const settle = () => new Promise(resolve => setImmediate(resolve));
   return {
     ui, sockets, said, mapped, groups, motion, driven, clocks, settle, status: () => elements.get('lobby-status').textContent, show: name => pageEvents.get(name)(),
@@ -353,4 +353,24 @@ test('a bus chosen at a stop is asked of the lobby, and the timetable it brings 
   game.socket.receive({ type: 'city', host: 7, space: 'street', seconds: 61, transit: 'soon', motion: [] });
   game.frame();
   assert.equal(game.clocks.at(-1)[1], 0);
+});
+
+test('the lobby client shares a cab trip, transfers the same driver and routes only checked stops',async t=>{
+  const car={onlineDriver:true,chauffeured:true,id:'cab1'},offers=[],seen=[];
+  const game=await page(t,{car:id=>id===car.id?car:null,cabInfo:(...args)=>seen.push(args),onDestination:(...args)=>offers.push(args)});
+  await game.ui.open(true,true);game.welcome();await game.play(100);
+  const trip=['ride-c21-3','choosing',27,0,''];
+  game.motion.trip=trip;
+  game.frame(120);
+  assert.deepEqual(game.socket.sent.findLast(row=>row[0]==='motion').slice(10),[null,0,trip]);
+  game.socket.receive({type:'city',host:7,seconds:1,space:'street',
+    motion:[[4,null,[car.id],0,[car.id,1,-.76],null,null,0,null,0,trip]]});
+  assert.deepEqual(seen,[[car,4,trip]]);
+  assert.equal(car.onlineDriverId,4);
+  const place={x:305,z:-508,name:'Astor Place'};
+  assert.ok(game.ui.suggestDestination(trip[0],place));
+  assert.deepEqual(game.socket.sent.at(-1),['cabDestination',trip[0],[305,-508,place.name]]);
+  const offer={type:'cabDestination',key:trip[0],point:[305,-508,place.name],from:'Other rider'};
+  game.socket.receive(offer);game.socket.receive({...offer,point:['0',0,'Nowhere']});
+  assert.deepEqual(offers,[[trip[0],place,'Other rider']]);
 });

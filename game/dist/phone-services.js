@@ -1,4 +1,5 @@
 import {nearestPassengerSeat} from './car-seats.js';
+import {CAB_DRIVERS as drivers,tripRow} from './cab-share.js';
 import { availableCents, paymentMethod, payFor } from './money.js';
 import { listingBySymbol, portfolio, sharePrice, restoreHoldings } from './market.js';
 import { hasDriver } from './vehicle-damage.js';
@@ -111,12 +112,6 @@ export class PhoneBank {
   }
 }
 
-// Headshots are rendered from these same numbered members of the street cast.
-const drivers = [
-  {name:'Andre Brooks',member:27,rating:'4.96'},
-  {name:'Mina Park',member:57,rating:'4.93'},
-  {name:'Rafael Cruz',member:67,rating:'4.98'},
-];
 const gap = (a,b) => Math.hypot(a.x-b.x,a.z-b.z);
 
 
@@ -154,17 +149,28 @@ function findApproach(sim, stop) {
 export class CityRides {
   constructor(sim, {planner, paid}) {
     this.sim=sim; this.planner=planner; this.paid=paid;
-    this.trip=null; this.receipt=''; this.bookings=0;
+    this.trip=null; this.receipt=''; this.bookings=0;this.serial=0;
     // Online, every player's game books its own cabs. The tag keeps their names apart.
     this.tag=Math.random().toString(36).slice(2,8);
   }
   get choosing(){return this.trip?.phase==='choosing';}
+  report(){return tripRow(this.trip);}
+  get guest(){
+    const s=this.sim,p=s.player;
+    if(p.mode!=='passenger' || !p.onlineRide)return null;
+    const car=s.cars.find(c=>c.id===p.vehicleId);
+    return car?.onlineDriver && car.chauffeured?car.cabService:null;
+  }
+  get whereTo(){
+    const guest=this.guest;
+    return this.choosing?this.trip:guest?.phase==='choosing'?guest:null;
+  }
   nearbyCab() {
     const s=this.sim,p=s.player;
     if(p.mode!=='walk' || p.move || p.reaction || s.ending || s.seat || s.room)return null;
     if(this.canBoard())return this.trip.car;
     const car=s.getNearbyCar();
-    if(car?.type!=='taxi' || s.transport?.nearby() || s.getNearbyBike(car))return null;
+    if(car?.type!=='taxi' || car.onlineDriver || car.chauffeured || s.transport?.nearby() || s.getNearbyBike(car))return null;
     // Online, a cab in traffic that another player's game runs has no lane in this game until it is hailed.
     if(s.onlineReplica && !car._edge)return car.parked || car.onlineDriver || car.destroyed || car.driverEjected ? null : car;
     if(!hasDriver(car) || !car._edge)return null;
@@ -183,9 +189,10 @@ export class CityRides {
     }
     const driver=car.rideDriver || drivers[this.bookings++ % drivers.length];
     const pickup={x:car.x,z:car.z};
-    this.trip={phase:'choosing',car,driver,pickup,stop:{point:pickup,edge:car._edge},cruise:car._cruise,remaining:0,fare:0};
+    this.trip={phase:'choosing',key:this.tag+'-'+(++this.serial),car,driver,pickup,stop:{point:pickup,edge:car._edge},cruise:car._cruise,remaining:0,fare:0};
     this.receipt='';
     // `ownRide` marks a cab this player's game runs itself, also online while another game runs the street.
+    if(car.driverAppearance?.member!==driver.member)car.driverAppearance=null;
     Object.assign(car,{rideDriver:driver,hired:true,ownRide:true,parked:true,speed:0,velocityX:0,velocityZ:0,_turn:null,
       passengerSeat:nearestPassengerSeat(car,s.player,[],true)});
     this.seatPassenger(car);
@@ -196,12 +203,28 @@ export class CityRides {
     Object.assign(s.player,{mode:'passenger',vehicleId:car.id,standing:null,move:null,armed:false,grounded:true});
     s.updateGrounding();
   }
+  yieldCab(id){
+    const t=this.trip,s=this.sim;
+    if(!t || t.car.id!==id || !t.car.ownRide || s.player.mode!=='passenger' ||
+        s.player.vehicleId!==id || s.player.onlineRide)return false;
+    // Another rider hailed this street cab in the same snapshot. Keep
+    // sitting, relinquish the simulation, and let the lobby settle seats.
+    const car=t.car;
+    s.player.onlineRide={car:id,seat:{...car.passengerSeat}};
+    s.ridePaymentMethod=null;s.rideHoldCents=0;
+    Object.assign(car,{hired:false,ownRide:false,chauffeured:true,onlineDriver:true,
+      _edge:null,_route:[],_turn:null,rideHurry:false});
+    this.trip=null;
+    this.receipt='You joined the other rider. No fare charged.';
+    s._say(this.receipt);return true;
+  }
   releaseBooking(car) {
     if(this.trip?.car===car && this.trip.phase==='waiting'){
       car.hired=false;car.ownRide=false;this.trip=null;this.receipt='Pickup canceled. No fare charged.';
     }
   }
   async quote(destination) {
+    if(this.sim.player.onlineRide)throw new Error('Talk to the driver in this car before requesting another.');
     const streetTrip=this.choosing?this.trip:null;
     const planner=await this.planner();
     const pickup={x:this.sim.player.x,z:this.sim.player.z};
@@ -213,6 +236,7 @@ export class CityRides {
   pickupChanged(quote){return gap(this.sim.player,quote.pickup)>5;}
   request(quote) {
     const s=this.sim;
+    if(s.player.onlineRide)return 'Already riding with another player.';
     if((quote?.streetTrip || null)!==(this.choosing?this.trip:null))return 'Choose a destination for your current pickup.';
     if(this.trip && !this.choosing) return 'You already have a ride.';
     if(!quote || this.pickupChanged(quote)) return 'Updating the fare from your current location.';
@@ -231,7 +255,7 @@ export class CityRides {
     car.hired=true; car.ownRide=true; car.rideDriver=driver; car._route=approach.path.slice(1);
     s.cars.push(car); s.updateGrounding();
     this.receipt='';
-    this.trip={...quote,pickup,stop,car,driver,cruise:car._cruise,phase:'approaching',remaining:approach.distance,
+    this.trip={...quote,key:this.tag+'-'+(++this.serial),pickup,stop,car,driver,cruise:car._cruise,phase:'approaching',remaining:approach.distance,
       eta:Math.ceil(approach.distance/6),best:approach.distance,lastProgress:s.elapsed};
     return '';
   }

@@ -1,4 +1,5 @@
 import { SCENE_INTERVAL, MAX_CARS, MAX_ACTORS, MAX_BIKES, packActor, packCar, waterState, unpackActor, validCar, validActor } from './shared-scene.js';
+import { CAB_DRIVERS } from './cab-share.js';
 import { receiveFlood } from './flooded-car.js';
 import { advanceHours } from './city-clock.js';
 import { strikeVehicleGlass } from './vehicle-damage.js';
@@ -203,6 +204,17 @@ export function createOnlineCity(sim, crowd, gfx, getExtras, setDay, environment
     car(id) { return sim.cars.find(car=>String(car.id)===id) || null; },
     /** Another player ran into this one. */
     bump(vx,vz,fall) { sim.pushPlayer(vx,vz,{fall,lift:fall ? .55 : 0,rest:.5}); },
+    cabInfo(car,owner,row){
+      if(!row){car.cabService=null;return;}
+      const [key,phase,member,remaining,name]=row;
+      const driver=CAB_DRIVERS.find(d=>d.member===member);
+      if(!driver)return;
+      if(car.rideDriver!==driver || car.driverAppearance?.member!==member){
+        car.rideDriver=driver;car.driverAppearance=null;
+        if(car.onlineMotorist && car.onlineMotorist.member!==member)delete car.onlineMotorist;
+      }
+      car.cabService={key,owner,phase,driver,remaining,name};
+    },
     seatChange(asked,seat){
       const p=sim.player,car=sim.cars.find(c=>String(c.id)===asked[0]);
       if(!car || p.mode!=='passenger' || p.vehicleId!==car.id || sim.ending)return;
@@ -239,7 +251,7 @@ export function createOnlineCity(sim, crowd, gfx, getExtras, setDay, environment
         delete car.onlineDriver;delete car.onlineDriverId;delete car.net;
         if(car.controlled)continue;
         car.parked=true;car.speed=0;car.velocityX=car.velocityZ=0;car._edge=null;
-        car.chauffeured=false;
+        car.chauffeured=false;car.cabService=null;
         if(sim.player.onlineRide && sim.player.vehicleId===car.id && !sim.ending && !car.flood){
           if(cab)sim.endSharedRide(car,'The cab let you out.');
           else if(sim.freeWheel())sim._say('Driver stepped out. G to take the wheel or F to get out.',9);

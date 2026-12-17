@@ -2622,7 +2622,10 @@ export class Simulation {
     const player=this.player;
     if (car.destroyed || car.burningSince != null) { this._say(car.destroyed ? 'This car is burned out.' : 'The car is on fire.'); return false; }
     if (vehicleTravelSpeed(car) > 4) { this._say('Wait for the car to slow down.'); return false; }
-    const seat=nearestPassengerSeat(car,player,this.onlineSeats?.(car) || []);
+    const info=car.chauffeured && car.cabService;
+    if(info?.phase==='approaching'){this._say('The cab is still pulling up.');return false;}
+    const taken=this.onlineSeats?.(car) || [];
+    const seat=nearestPassengerSeat(car,player,info?.phase==='waiting'?[...taken,[1,-.76]]:taken,!!info);
     if(!seat){this._say('Every seat in this car is taken.');return false;}
     // Only the front panels have hinges. A friend at the wheel keeps both
     // control and the driver's seat while this player steps in beside them.
@@ -2652,7 +2655,8 @@ export class Simulation {
       speed:car.speed||0,velocityX:car.velocityX||0,velocityZ:car.velocityZ||0,vy:0,grounded:true,slide:0,swing:0,
       reaction:null,standing:null,move:null,armed:false});
     this.updateGrounding();
-    this._say('Riding along · F get out');
+    this._say(car.cabService?.phase==='waiting'?'Waiting for the rider who booked the cab.':
+      car.cabService?.phase==='traveling'?'Joining the ride. The destination is set.':'Riding along · F get out');
     return true;
   }
 

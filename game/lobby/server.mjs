@@ -9,6 +9,7 @@ import {WebSocketServer, WebSocket} from 'ws';
 import {LEGACY_PROTOCOL,PROTOCOL,TICK_MS,RADIUS,MAX_NEARBY,MAX_ROSTER,ROSTER_TICKS,MODES,SIGNALS,SPRINT,SPRINT_REWARD,COLOURS} from '../dist/lobby-protocol.js';
 
 import {validPhone} from '../dist/phone-pages.js';
+import { cabRowFor, visibleCab, suggestionTarget } from '../dist/cab-share.js';
 import { claimSeat } from '../dist/car-seats.js';
 import { SCENE_INTERVAL, SCENE_RADIUS, validCar, validScene, validPane, validSeat, validCraft, validAboard, validDecor, validDoor } from '../dist/shared-scene.js';
 
@@ -200,7 +201,7 @@ export function createLobby({limit=512, origins=null, accounts=null, accountOrig
           !Number.isInteger(tint) || tint<0 || tint>=COLOURS.length ||
           typeof space!=='string' || !/^[a-z0-9:,._/-]{1,80}$/i.test(space)) return ws.close(1008,'Invalid position');
         if(p.space!==space || Math.hypot(p.x-x,p.z-z)>SCENE_RADIUS){
-          p.host=0;p.scene=null;p.lastScene=0;p.ride=null;p.seat=null;p.cab=null;p.door=null;p.phone=0;
+          p.host=0;p.scene=null;p.lastScene=0;p.ride=null;p.seat=null;p.cab=null;p.cabInfo=null;p.door=null;p.phone=0;
           // What they said of a home belongs to that home, and what they were shown of one to the last one they stood in.
           if(p.space!==space){p.decor=null;p.decorSeen=0;}
         }
@@ -216,7 +217,7 @@ export function createLobby({limit=512, origins=null, accounts=null, accountOrig
         p.profile=m[1];p.profileAt=now;p.revision++;
       }else if(p.modern && m[0]==='motion'){
         // Status is 1 while wasted and 2 while busted. Earlier clients send neither it, a seat nor a craft.
-        const [,pose,ride,awake,heat,status=0,seat=null,craft=null,cab=null,armed=0,door,phone]=m;
+        const [,pose,ride,awake,heat,status=0,seat=null,craft=null,cab=null,armed=0,door,phone,trip]=m;
         if (pose!==null && !(Array.isArray(pose) && pose.length===8 &&
           pose.slice(0,7).every(n=>bounded(n,10)) && typeof pose[7]==='string' &&
           pose[7].length<=1024 && pose[7].length%4===0 && /^[A-Za-z0-9+/]+={0,2}$/.test(pose[7]))) return;
@@ -261,6 +262,10 @@ export function createLobby({limit=512, origins=null, accounts=null, accountOrig
         fly(p,ride?null:craft);
         // A cab the player has booked, on its way to them or waiting: theirs to move, though they are not in it.
         p.cab=cab!==null && !ride && validCar(cab) && Math.hypot(cab[2]-p.x,cab[4]-p.z)<=400?cab:null;
+        p.cabInfo=cabRowFor(p,trip);
+      }else if(p.modern && m[0]==='cabDestination' && m.length===3){
+        const owner=suggestionTarget(p,m[1],m[2],players,now);
+        if(owner)send(owner.ws,{type:'cabDestination',key:m[1],point:m[2],from:p.name});
       }else if(p.modern && m[0]==='decor' && m.length===2){
         // The player is in a home they hold and says how it is furnished, for the friends in it with them.
         if(m[1]===null)p.decor=null;
@@ -423,7 +428,8 @@ export function createLobby({limit=512, origins=null, accounts=null, accountOrig
         send(p.ws,{type:'city',host:p.host,space:p.space,seconds:(clock()-startedAt)/1000,transit,
           motion:visible.filter(o=>o.modern).map(o=>{
             const row=[o.id,o.pose,o.ride,o.status,o.seat,o.craft || o.aboard,o.cab,o.armed];
-            if(o.door && now-o.doorAt<500)row.push(o.door);
+            if(o.cabInfo)row.push(null,0,visibleCab(p,o));
+            else if(o.door && now-o.doorAt<500)row.push(o.door);
             else if(o.phone && now-o.phoneAt<1150)row.push(null,o.phone);
             return row;
           })});

@@ -5,6 +5,7 @@ import {createFeed} from './online-feed.js';
 import { pieModel } from './slice-rush.js';
 import { pizzaModels } from './slice-props.js';
 import { remoteCharacter } from './online-avatar.js';
+import {validCabPoint,validCabRow} from './cab-share.js';
 import {validPhone} from './phone-pages.js';
 import { SCENE_INTERVAL, validDoor, validSeat } from './shared-scene.js';
 import { remoteDoors } from './online-doors.js';
@@ -126,7 +127,7 @@ const validPeer = row => Array.isArray(row) && row.length===9 && Number.isSafeIn
   Number.isInteger(row[6]) && MODES[row[6]] && Number.isInteger(row[7]) && COLOURS[row[7]] &&
   Number.isInteger(row[8]) && row[8]>=-1 && row[8]<SIGNALS.length;
 
-export function createLobbyUI({scene,layers,sample,travel,route,showOnMap,announce,getShop,city,sampleMotion,account,offline,onPickup,pickupShirt,onSlice,onJoined,decor,combat}){
+export function createLobbyUI({scene,layers,sample,travel,route,showOnMap,announce,getShop,city,sampleMotion,account,offline,onPickup,pickupShirt,onSlice,onJoined,decor,combat,onDestination,onOccupied}){
   const el=id=>document.getElementById('lobby-'+id);
   const peers=new Map(),dialog=el('dialog');
   const doors=remoteDoors();
@@ -277,7 +278,15 @@ export function createLobbyUI({scene,layers,sample,travel,route,showOnMap,announ
         // The cars other players' games move: the one each drives or rides in, and a cab on its way to them.
         city.drivers(m.motion.flatMap(row=>[row[2],row[6]].filter(Boolean)));
         // Whose car it is, so that whoever it runs down knows who did it.
-        for(const row of m.motion){const car=row[2] && city.car(row[2][0]);if(car)car.onlineDriverId=row[0];}
+        for(const row of m.motion){
+          const ride=row[2]||row[6],car=ride && city.car(ride[0]);
+          if(!car || !car.onlineDriver)continue;
+          car.onlineDriverId=row[0];
+          if(car.chauffeured)city.cabInfo(car,row[0],validCabRow(row[10])?row[10]:null);
+        }
+      }else if(joined && m.type==='cabDestination' && typeof m.key==='string' && validCabPoint(m.point) &&
+          typeof m.from==='string' && m.from.length<=32){
+        onDestination?.(m.key,{x:m.point[0],z:m.point[1],name:m.point[2]},m.from);
       }else if(joined && m.type==='contact' && host===id && m.space===space){
         city.contact(m.event,m.source);
       }else if(joined && m.type==='decor' && m.space===space && Array.isArray(m.rows)){
@@ -293,7 +302,7 @@ export function createLobbyUI({scene,layers,sample,travel,route,showOnMap,announ
           (m.seat===null || validSeat(m.seat) && m.seat[0]===m.asked[0])){
         city.seatChange(m.asked,m.seat);
       }else if(joined && m.type==='occupied'){
-        city.denyDrive(m.car);
+        if(!onOccupied?.(m.car))city.denyDrive(m.car);
       }else if(joined && m.type==='crafts' && Array.isArray(m.rows)){
         // A craft this player just stepped out of can still carry their name for a moment.
         city.transport?.roster(m.rows.map(row=>Array.isArray(row) && row[0]===id?[0,...row.slice(1)]:row));
@@ -423,6 +432,12 @@ export function createLobbyUI({scene,layers,sample,travel,route,showOnMap,announ
       for(const state of motion.values())if(state.seat?.[0]===car)taken.push([state.seat[1],state.seat[2]]);
       return taken;
     },
+    suggestDestination(key,place){
+      if(!joined || socket?.readyState!==WebSocket.OPEN || !place)return false;
+      const point=[place.x,place.z,(place.name||'Map pin').slice(0,72)];
+      if(!validCabPoint(point))return false;
+      socket.send(JSON.stringify(['cabDestination',key,point]));return true;
+    },
     /** Tell the player who was walked into, so that their own game moves them. */
     bump(peer,vx,vz,fall){
       if(joined && socket?.readyState===WebSocket.OPEN)socket.send(JSON.stringify(['bump',peer,vx,vz,fall]));
@@ -483,7 +498,8 @@ export function createLobbyUI({scene,layers,sample,travel,route,showOnMap,announ
       if(state.status===1 && !slainSent && state.slayer)socket.send(JSON.stringify(['slain',state.slayer]));
       slainSent=state.status===1;
       const report=['motion',state.pose,state.ride,state.awake,state.heat,state.status||0,state.seat||null,state.craft||null,state.cab||null,state.armed?1:0];
-      if(state.door)report.push(state.door);
+      if(validCabRow(state.trip))report.push(null,0,state.trip);
+      else if(state.door)report.push(state.door);
       else if(validPhone(state.phone))report.push(null,state.phone);
       socket.send(JSON.stringify(report));
       if(host===id && now-publishedAt>=SCENE_INTERVAL){

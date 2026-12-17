@@ -736,3 +736,32 @@ test('a waiting cab has two guest seats and room left for the caller',async t=>{
   const frame=await a.rows(rows=>rows.every(r=>r[4]) && rows.some(r=>r[2]));
   assert.deepEqual(frame.motion.find(r=>r[0]===caller.id)[4],behind);
 });
+
+test('only a seated street cab guest can offer a stop and only the passengers see its name',async t=>{
+  const {taxi,clients:[payer,guest,outside]}=await carParty(t,3);
+  const key='trip-1',back=[taxi[0],1,-.76];
+  const send=(phase,name)=>payer.send('motion',null,taxi,true,0,0,back,null,null,0,null,0,[key,phase,57,620,name]);
+  send('choosing','');
+  await guest.rows(rows=>rows.some(r=>r[10]?.[1]==='choosing'));
+  const requests=[];
+  payer.ws.on('message',b=>{const m=JSON.parse(b);if(m.type==='cabDestination')requests.push(m);});
+  const ask=(p,name,id=key)=>p.send('cabDestination',id,[37,8,name]);
+  ask(outside,'Wrong person');
+  guest.ride([taxi[0],-1,-.76]);
+  await payer.rows(rows=>rows.some(r=>r[4]));
+  ask(guest,'Old cab','trip-0');ask(guest,'Bad\nstop');
+  const pending=wait(payer.ws,m=>m.type==='cabDestination');
+  ask(guest,'Spring Street');
+  const result=await pending;
+  assert.equal(result.key,key);assert.deepEqual(result.point,[37,8,'Spring Street']);
+  ask(guest,'Repeat');
+  send('traveling','Spring Street');
+  const inside=await guest.rows(rows=>rows.some(r=>r[10]?.[1]==='traveling'));
+  assert.equal(inside.motion.find(r=>r[0]===payer.id)[10][4],'Spring Street');
+  const street=await outside.rows(rows=>rows.some(r=>r[10]?.[1]==='traveling'));
+  assert.deepEqual(street.motion.find(r=>r[0]===payer.id)[10],[key,'traveling',57,0,'']);
+  outside.ride([taxi[0],-1,0]);
+  await payer.rows(rows=>rows.filter(r=>r[4]).length===2);
+  ask(outside,'Change an active trip');
+  await guest.rows(()=>true);assert.deepEqual(requests,[result]);
+});
