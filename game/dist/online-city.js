@@ -198,6 +198,19 @@ export function createOnlineCity(sim, crowd, gfx, getExtras, setDay, environment
     car(id) { return sim.cars.find(car=>String(car.id)===id) || null; },
     /** Another player ran into this one. */
     bump(vx,vz,fall) { sim.pushPlayer(vx,vz,{fall,lift:fall ? .55 : 0,rest:.5}); },
+    seatChange(asked,seat){
+      const p=sim.player,car=sim.cars.find(c=>String(c.id)===asked[0]);
+      if(!car || p.mode!=='passenger' || p.vehicleId!==car.id || sim.ending)return;
+      const current=p.onlineRide?.seat ?? car.passengerSeat;
+      if(!current || current.side!==asked[1] || current.along!==asked[2])return;
+      if(seat){
+        const next={side:seat[1],along:seat[2]};
+        if(p.onlineRide)p.onlineRide.seat=next;
+        car.passengerSeat=next;sim._say('That seat filled up. You moved over.');
+      }else if(p.onlineRide){
+        sim.endSharedRide(car,'No free seat on this ride.');
+      }
+    },
     denyDrive(id) {
       if(sim.player.mode==='drive' && String(sim.vehicle?.id)===id)sim.interact();
     },

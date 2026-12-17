@@ -1,4 +1,5 @@
 // Rows carry game data only. Geometry, textures and animation assets come from the installed game.
+import { passengerSeat } from './car-seats.js';
 import { seatHeight, SEAT_CLIPS } from './seating.js';
 export const SCENE_INTERVAL = 250;
 export const SCENE_RADIUS = 180;
@@ -76,7 +77,7 @@ function validHaircut(h){
 }
 // A passenger names the car and the seat: metres across from its centre line
 // (the driver's side is positive) and along it (the rear row is negative).
-export const validSeat = s => Array.isArray(s) && s.length===3 && text(s[0],96) && s[0].length>0 && finite(s[1],3) && finite(s[2],3);
+export const validSeat = s => Array.isArray(s) && s.length===3 && text(s[0],96) && s[0].length>0 && passengerSeat(s[1],s[2]);
 // A craft is one of the city's aircraft, boats, bikes, buses and guided cars, named by its
 // boarding point. Whoever has the controls says where it is: x, y, z, heading, pitch, roll,
 // speed, climb, whether it rests on the ground or the water, and how far along a guided line.

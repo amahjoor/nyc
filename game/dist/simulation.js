@@ -1,3 +1,4 @@
+import {nearestPassengerSeat,occupiedSeat} from './car-seats.js';
 import { FOOTPRINT_CELL as GRID_SIZE, indexFootprints, pointInPolygon, inFootprint } from './footprints.js';
 import {carWater,stepFloodedCar,escapeCar} from './flooded-car.js';
 import { swimStep, reachBank, climbOut } from './swimming.js';
@@ -46,8 +47,6 @@ import { availableCents, formatMoney, payFor, paymentMethod, purchaseLimit } fro
 
 // Seats a second player can take in a car another player drives, in metres from
 // its centre: across (the driver's side is positive) and along (the rear row is negative).
-const RIDER_SEATS = [{side:-1, along:0}, {side:-1, along:-.76}, {side:1, along:-.76}];
-const occupiedSeat=(seat,taken)=>taken.some(([side,along])=>Math.abs(side-seat.side)<.5 && Math.abs(along-seat.along)<.4);
 
 // Simulation units are metres and seconds. A heading of zero points along +Z.
 // This module deliberately has no renderer or browser dependencies.
@@ -1209,9 +1208,7 @@ export class Simulation {
     if (this.ferry?.ride || this.player.inPickup || this.player.mode==='walk' && this.player.water || this.player.mode === 'transport' || this.subway || this.busPassenger || this.room || this.seat) return;
     const vehicle = this.player.vehicleId && this.cars.find(car => car.id === this.player.vehicleId);
     if(!vehicle && this.player.onlineRide){
-      // The car went with its driver's game. Stand where it was.
-      Object.assign(this.player,{mode:'walk',vehicleId:null,onlineRide:null,speed:0,velocityX:0,velocityZ:0,vy:0,grounded:true});
-      this._say('Your ride ended.');
+      this.endSharedRide(null);
     }
     if(vehicle && this.player.mode==='passenger'){
       const p=this.player;
@@ -2578,19 +2575,23 @@ export class Simulation {
     return true;
   }
 
+  endSharedRide(car,message='Your ride ended.'){
+    const p=this.player,seat=p.onlineRide?.seat;
+    if(!seat || p.mode!=='passenger' || (car && car.id!==p.vehicleId))return false;
+    const out=(car && this._exitSpot(car,seat.side,seat.along,true,false)) ||
+      this._findSafePoint(p.x,p.z,PLAYER_RADIUS);
+    Object.assign(p,{mode:'walk',vehicleId:null,onlineRide:null,standing:null,x:out.x,z:out.z,
+      speed:0,velocityX:0,velocityZ:0,vy:0,grounded:true,slide:0,cabinWater:null});
+    this._say(message);return true;
+  }
+
   /** Sit beside or behind another player who is driving. Their game moves the car. */
   rideWith(car) {
     const player=this.player;
     if (car.destroyed || car.burningSince != null) { this._say(car.destroyed ? 'This car is burned out.' : 'The car is on fire.'); return false; }
     if (vehicleTravelSpeed(car) > 4) { this._say('Wait for the car to slow down.'); return false; }
-    const taken=this.onlineSeats?.(car) || [];
-    const free=RIDER_SEATS.filter(seat=>!occupiedSeat(seat,taken));
-    if(!free.length){ this._say('Every seat in this car is taken.'); return false; }
-    // The nearest free door, in the car's own frame.
-    const dx=player.x-car.x, dz=player.z-car.z;
-    const across=dx*Math.cos(car.angle)-dz*Math.sin(car.angle), along=dx*Math.sin(car.angle)+dz*Math.cos(car.angle);
-    const gap=seat=>Math.hypot(across-seat.side,along-seat.along);
-    const seat={...free.reduce((best,next)=>gap(next)<gap(best)?next:best)};
+    const seat=nearestPassengerSeat(car,player,this.onlineSeats?.(car) || []);
+    if(!seat){this._say('Every seat in this car is taken.');return false;}
     // Only the front panels have hinges. A friend at the wheel keeps both
     // control and the driver's seat while this player steps in beside them.
     if(this.moves && seat.along===0)return beginEntry(this,car,seat);

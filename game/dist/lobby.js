@@ -6,7 +6,7 @@ import { pieModel } from './slice-rush.js';
 import { pizzaModels } from './slice-props.js';
 import { remoteCharacter } from './online-avatar.js';
 import {validPhone} from './phone-pages.js';
-import { SCENE_INTERVAL, validDoor } from './shared-scene.js';
+import { SCENE_INTERVAL, validDoor, validSeat } from './shared-scene.js';
 import { remoteDoors } from './online-doors.js';
 import { buildCar, createCarMaterial, wheelGeometry, WHEEL } from './vehicle-model.js';
 import { bikeGeometry } from './bikes.js';
@@ -95,7 +95,6 @@ function showCondition(peer,condition){
   peer.layers.forEach(layer=>peer.tag.layers.enable(layer));
   peer.group.add(peer.tag);
 }
-const validRider = seat => Array.isArray(seat) && seat.length===3 && typeof seat[0]==='string' && Number.isFinite(seat[1]) && Number.isFinite(seat[2]);
 // The pilot of an aircraft, a boat or a bike sends where it is; whoever rides along sends its name alone.
 const validBerth = craft => Array.isArray(craft) && (craft.length===1 || craft.length===11) && typeof craft[0]==='string';
 // Craft whose rider sits in the open and is drawn. Everyone else is inside.
@@ -266,7 +265,7 @@ export function createLobbyUI({scene,layers,sample,travel,route,showOnMap,announ
         motion.clear();
         for(const [peer,pose,ride,status,seat,craft,,armed,door,phone] of m.motion){
           const aboard=!ride && validBerth(craft)?craft:null;
-          motion.set(peer,{pose,ride,seat:validRider(seat)?seat:null,craft:aboard,armed:armed===1,door:validDoor(door)?door:null,phone:validPhone(phone)?phone:0});
+          motion.set(peer,{pose,ride,seat:validSeat(seat)?seat:null,craft:aboard,armed:armed===1,door:validDoor(door)?door:null,phone:validPhone(phone)?phone:0});
           if(aboard?.length===11)city.transport?.pilot(peer,aboard);
           const condition=status===1 || status===2?status:0;
           if((conditions.get(peer)||0)!==condition){
@@ -290,6 +289,9 @@ export function createLobbyUI({scene,layers,sample,travel,route,showOnMap,announ
         combat?.struck(m);
       }else if(joined && m.type==='fire' && Array.isArray(m.row) && m.row.length===6 && m.row.every(Number.isFinite)){
         combat?.heard(m.from,m.row);
+      }else if(joined && m.type==='seatChange' && validSeat(m.asked) &&
+          (m.seat===null || validSeat(m.seat) && m.seat[0]===m.asked[0])){
+        city.seatChange(m.asked,m.seat);
       }else if(joined && m.type==='occupied'){
         city.denyDrive(m.car);
       }else if(joined && m.type==='crafts' && Array.isArray(m.rows)){

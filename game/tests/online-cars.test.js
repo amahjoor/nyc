@@ -267,3 +267,20 @@ test('passengers breathe independently, hold the reported depth and escape a sin
     city.drivers([closed]);assert.equal(car.flood,null);
   }
 });
+
+test('the lobby can settle concurrent doors without moving the driver or applying stale corrections',()=>{
+  const {city,sim,p,car}=street();
+  city.drivers([packCar(car)]);sim.moves=false;
+  car.onlineDriverId=3;
+  Object.assign(p,{x:car.x-1.5,z:car.z});
+  assert.ok(sim.interact(car));
+  const id=String(car.id);
+  city.seatChange([id,-1,0],[id,1,-.76]);
+  assert.deepEqual(p.onlineRide.seat,{side:1,along:-.76});
+  city.seatChange([id,-1,0],null);
+  assert.equal(p.mode,'passenger');
+  city.seatChange([id,1,-.76],null);
+  assert.equal(p.mode,'walk');
+  assert.ok(!p.onlineRide && !car.controlled && car.onlineDriver);
+  assert.ok(Math.hypot(p.x-car.x,p.z-car.z)>1.5);
+});

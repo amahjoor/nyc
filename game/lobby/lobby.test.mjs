@@ -682,3 +682,57 @@ test('a returning player replaces their own silent session while an active one r
   third.send('["state",10,3,20,0,0,"street",1]');
   assert.equal((await wait(third,m=>m.type==='snapshot')).online,1);
 });
+
+async function carParty(t,count){
+  const lobby=createLobby({limit:count+1});t.after(()=>lobby.close());
+  lobby.server.listen(0,'127.0.0.1');await once(lobby.server,'listening');
+  const url='ws://127.0.0.1:'+lobby.server.address().port+'/lobby';
+  const clients=[];
+  for(let i=0;i<count;i++){
+    const ws=new WebSocket(url,PROTOCOL);
+    const {id}=await wait(ws,m=>m.type==='welcome');
+    const send=(...parts)=>ws.send(JSON.stringify(parts));
+    const at=(x=12,space='street')=>send('state',x,3,20,0,0,space,1);
+    const ride=(seat=null,ride=null,cab=null)=>send('motion',null,ride,true,0,0,seat,null,cab);
+    const rows=match=>wait(ws,m=>m.type==='city' && match(m.motion));
+    at();clients.push({ws,id,send,at,ride,rows});
+  }
+  const car=['patrol-A','police',12,3,20,.1,0,'#ccddee','suv','Ford','Explorer',2020,'patrol',4,0,0,0,0,1,0,0,0,'','suv'];
+  const taxi=car.with(0,'cab-a').with(1,'taxi').with(12,'').with(13,33);
+  return {car,taxi,clients};
+}
+
+test('the lobby resolves a rush for one door, frees a disconnected seat and rejects a fourth passenger',async t=>{
+  const {car,clients:[driver,a,b,c,last]}=await carParty(t,5);
+  const asked=[car[0],-1,0];
+  driver.ride(null,car);await a.rows(rows=>rows.some(r=>r[2]?.[0]===car[0]));
+  // Everyone saw an empty seat in the same snapshot.
+  const replies=[b,c].map(p=>wait(p.ws,m=>m.type==='seatChange'));
+  // The first claim wins. Listen only on the other two connections.
+  a.ride(asked);await driver.rows(rows=>rows.some(r=>r[0]===a.id && r[4]));
+  b.ride(asked);c.ride(asked);
+  const seats=(await Promise.all(replies)).map(m=>m.seat);
+  assert.equal(new Set([asked,...seats].map(s=>s.join())).size,3);
+  for(const p of [b,c])p.ride(asked);
+  const frame=await driver.rows(rows=>rows.filter(r=>r[4]).length===3);
+  assert.deepEqual(frame.motion.filter(r=>r[4]).map(r=>r[4][2]).sort(),[-.76,-.76,0]);
+  const denied=wait(last.ws,m=>m.type==='seatChange');last.ride(asked);
+  assert.deepEqual((await denied).seat,null);
+  a.ws.close();await driver.rows(rows=>!rows.some(r=>r[0]===a.id));
+  last.ride(asked);
+  await driver.rows(rows=>rows.some(r=>r[0]===last.id && r[4]?.[2]===0));
+  last.ride([car[0],1,0]); // Cannot claim the wheel as a passenger.
+  await driver.rows(rows=>rows.some(r=>r[0]===last.id && r[4]?.[1]===-1));
+});
+
+test('a waiting cab has two guest seats and room left for the caller',async t=>{
+  const {taxi,clients:[caller,a,b]}=await carParty(t,3);
+  const behind=[taxi[0],1,-.76];
+  caller.ride(null,null,taxi);
+  await a.rows(rows=>rows.some(r=>r[6]));
+  const correction=wait(a.ws,m=>m.type==='seatChange');a.ride(behind);
+  assert.deepEqual((await correction).seat,[taxi[0],-1,-.76]);
+  b.ride([taxi[0],-1,0]);caller.ride(behind,taxi);
+  const frame=await a.rows(rows=>rows.every(r=>r[4]) && rows.some(r=>r[2]));
+  assert.deepEqual(frame.motion.find(r=>r[0]===caller.id)[4],behind);
+});

@@ -1,3 +1,4 @@
+import {nearestPassengerSeat} from './car-seats.js';
 import { availableCents, paymentMethod, payFor } from './money.js';
 import { listingBySymbol, portfolio, sharePrice, restoreHoldings } from './market.js';
 import { hasDriver } from './vehicle-damage.js';
@@ -118,19 +119,6 @@ const drivers = [
 ];
 const gap = (a,b) => Math.hypot(a.x-b.x,a.z-b.z);
 
-// Door positions in cab-local metres. Positive X is the driver's side.
-const passengerSeats = [
-  {side:-1, along:0},
-  {side:-1, along:-.76},
-  {side:1, along:-.76},
-];
-function nearestPassengerSeat(car, player) {
-  const dx=player.x-car.x, dz=player.z-car.z;
-  const across=dx*Math.cos(car.angle)-dz*Math.sin(car.angle);
-  const along=dx*Math.sin(car.angle)+dz*Math.cos(car.angle);
-  const distance=seat=>Math.hypot(across-seat.side,along-seat.along);
-  return passengerSeats.reduce((best,seat)=>distance(seat)<distance(best)?seat:best);
-}
 
 // Follow legal incoming lanes back from the actual pickup. The resulting
 // forward itinerary is consumed by the same driver AI as ordinary traffic.
@@ -199,7 +187,7 @@ export class CityRides {
     this.receipt='';
     // `ownRide` marks a cab this player's game runs itself, also online while another game runs the street.
     Object.assign(car,{rideDriver:driver,hired:true,ownRide:true,parked:true,speed:0,velocityX:0,velocityZ:0,_turn:null,
-      passengerSeat:{side:nearestPassengerSeat(car,s.player).side,along:-.76}});
+      passengerSeat:nearestPassengerSeat(car,s.player,[],true)});
     this.seatPassenger(car);
     return true;
   }
@@ -308,6 +296,8 @@ export class CityRides {
     const s=this.sim,car=t.car,edge=t.stop.edge;
     const tender=paymentMethod(s,t.fare);
     if(!tender)return 'Insufficient funds for this ride.';
+    const seat=car.passengerSeat || nearestPassengerSeat(car,s.player,s.onlineSeats?.(car));
+    if(!seat)return 'Every passenger seat is taken.';
     // Start where the driver actually stopped. If the route heads back along
     // this block, continue to its junction before making that turn.
     let route=t.planner.plan(car,t.destination,{startRoadId:edge.road.id});
@@ -321,7 +311,7 @@ export class CityRides {
     t.itinerary.fill(s,car);
     car._edge=backwards?edge:car._route.shift();
     if(!car._edge)return 'No route from this curb. No fare charged.';
-    Object.assign(car,{passengerSeat:car.passengerSeat || nearestPassengerSeat(car,s.player),parked:false,_cruise:t.cruise,_wait:0,_turn:null});
+    Object.assign(car,{passengerSeat:seat,parked:false,_cruise:t.cruise,_wait:0,_turn:null});
     t.fastSpeed=roadFigures(vehicleHandling(car)).topSpeed*MPS_PER_MPH;
     t.phase='traveling';t.remaining=route.distance;t.lastProgress=s.elapsed;t.best=Infinity;
     t.fareCovered=Boolean(s.infiniteMoney);

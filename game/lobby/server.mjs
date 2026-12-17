@@ -9,6 +9,7 @@ import {WebSocketServer, WebSocket} from 'ws';
 import {LEGACY_PROTOCOL,PROTOCOL,TICK_MS,RADIUS,MAX_NEARBY,MAX_ROSTER,ROSTER_TICKS,MODES,SIGNALS,SPRINT,SPRINT_REWARD,COLOURS} from '../dist/lobby-protocol.js';
 
 import {validPhone} from '../dist/phone-pages.js';
+import { claimSeat } from '../dist/car-seats.js';
 import { SCENE_INTERVAL, SCENE_RADIUS, validCar, validScene, validPane, validSeat, validCraft, validAboard, validDecor, validDoor } from '../dist/shared-scene.js';
 
 const {courts}=JSON.parse(readFileSync(new URL('../dist/courts.json',import.meta.url)));
@@ -236,7 +237,18 @@ export function createLobby({limit=512, origins=null, accounts=null, accountOrig
         // Whether the pistol is in their hand, for the others to see.
         p.armed=armed===1?1:0;
         // Someone riding in a cab they booked reports the cab and their seat in it.
-        p.status=condition;p.seat=occupied?null:seat;
+        p.status=condition;
+        const request=seat && !condition && !occupied && !craft && p.space==='street' &&
+          (!ride || ride[0]===seat[0] && ride[1]==='taxi' && (ride[13]&32))?seat:null;
+        p.seat=request?claimSeat(p,request,players,now):null;
+        if(request && (!p.seat || p.seat[1]!==request[1] || p.seat[2]!==request[2])){
+          // Bind a correction to the original car and door. A late reply
+          // must not move someone who has already left or changed seats.
+          if(now-(p.seatCorrectionAt??-Infinity)>300){
+            send(ws,{type:'seatChange',asked:request,seat:p.seat});
+            p.seatCorrectionAt=now;
+          }
+        }
         p.door=p.mode===0 && p.space==='street' && !ride && !seat && !craft && !condition && validDoor(door) ? door : null;
         if(p.door)p.doorAt=now;
         // Only the public app category can cross to a nearby avatar.
