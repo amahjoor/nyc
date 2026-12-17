@@ -24,7 +24,7 @@ const flip=qaxis(Y,Math.PI);
 // it in hand as they step off the kerb. Animation has no effect on the
 // traffic light or on which path the simulation chooses for that person.
 export function createPhoneChecks(){
-  const memory=new WeakMap();
+  const memory=new WeakMap(),seated=new WeakMap();
   return function phoneCheck(actor,look,clip,time,room,busy){
     // A report takes priority over an incidental glance or a conversation.
     // Show the dialling gesture first, then roll the glass up to the ear.
@@ -35,10 +35,25 @@ export function createPhoneChecks(){
       return {seed,time:t,lift:ease(t/.43)*ease(left/.45),typing:ease((t-.29)/.17)*ease((1.12-t)/.22),
         call:ease((t-.96)/.6)*ease((left-.15)/.4),rose:seed<.16};
     }
-    if(actor?.sitting)return !busy && sheetSeats[clip]?seatedCheck(actor,look,time):undefined;
+    const beat=actor?.conversationBeat;
+    if(actor?.sitting){
+      // Finish pocketing the handset instead of cutting to an empty palm.
+      if(beat){
+        const last=seated.get(actor);
+        if(!last || beat.elapsed>.69 || actor.reaction || actor.escape || actor.carry && !actor.tableGlass || actor.seat?.leaving){
+          seated.delete(actor);
+          return;
+        }
+        return {...last,lift:last.lift*(1-ease(beat.elapsed/.49)),
+          typing:last.typing*(1-ease(beat.elapsed/.2)),pocket:last.pocket*(1-ease((beat.elapsed-.47)/.22))};
+      }
+      const check=!busy && sheetSeats[clip]?seatedCheck(actor,look,time):undefined;
+      if(check)seated.set(actor,check);else seated.delete(actor);
+      return check;
+    }
     if(!actor?.run || room>=0 || actor.seat || actor.visit || actor.serviceOwner ||
        actor.player || actor.escape || actor.preparation || actor.suspendCarry || actor.busPassenger ||
-       actor.onPhone || actor.contactActor || actor.talkingTo || actor.reaction || busy && !report?.active ||
+       actor.onPhone || actor.contactActor || actor.talkingTo || actor.reaction || busy && !report?.active && !beat ||
        (clip!=='idle' && clip!=='walk') || !(look?.height>1.46))return;
     const state=actor.state;
     // Stopped to look at a fight or at somebody lying hurt: a good many of them have a phone up at it.
@@ -46,6 +61,7 @@ export function createPhoneChecks(){
     const calling=Boolean(actor.calling?.active);
     let m=memory.get(actor);
     const talking=calling || m?.call>.02;
+    if(beat && !talking && !(m?.lift>0))return;
     const filming=!talking && state==='cower' && actor.fear?.plan==='watch' && actor.fear.stage==='act';
     if(!talking && !filming && state!=='walk' && state!=='wait' && state!=='rest' && state!=='cross')return;
     const hash=Math.imul(Math.round(look.height*1e7)+13133*(look.member||0),0x7feb352d)>>>0;
@@ -74,10 +90,10 @@ export function createPhoneChecks(){
     m.call=(m.call||0)+Math.max(-dt/.4,Math.min(dt/.6,Number(calling)-(m.call||0)));
     const read=calling || shooting || !filming && !talking && paused && !m.skip && elapsed>.19+.61*seed && elapsed<habit.length+.37;
     const glance=!talking && state==='walk' && walking<1.39+.115*habit.length;
-    const wanted=read?1:glance?.82:0;
-    const rate=dt/(read?.742:glance?.676:.48);
+    const wanted=beat && !talking?0:read?1:glance?.82:0;
+    const rate=dt/(wanted===0?.48:read?.742:.676);
     m.lift+=Math.max(-rate,Math.min(rate,wanted-m.lift));
-    m.using+=Math.max(-dt/.263,Math.min(dt/.328,Number(read && !filming && !talking && m.lift>.84)-m.using));
+    m.using+=Math.max(-dt/.263,Math.min(dt/.328,Number(read && !filming && !talking && !beat && m.lift>.84)-m.using));
     return {seed,time:elapsed,lift:ease(m.lift),typing:ease(m.using),film:ease(m.film),call:ease(m.call),rose:hash%7<2};
   };
 }

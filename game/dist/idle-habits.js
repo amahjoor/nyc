@@ -16,7 +16,7 @@ const mix=k=>{
 // A preferred motion, a second less common one and quiet intervals. The
 // schedule is keyed to this person, never the order the figures are drawn.
 export function idleHabit(actor,look,time,distance,seated=false){
-  if(distance>=8 || !look || !actor || actor.talkingTo || actor.calling || actor.talking ||
+  if(distance>=8 || !look || !actor || actor.talkingTo || actor.calling || actor.talking || actor.conversationBeat ||
     actor.player || actor.onlinePeer || actor.haste || actor.backToSeat || actor.serviceOwner ||
     actor.visit || actor.escape || actor.fear || actor.onPhone || actor.carry || actor.treadmill ||
     actor.onTransport && !actor.busTrip || actor.dead || actor.reaction || actor.wound ||

@@ -49,6 +49,9 @@ export class HUD {
     Object.assign(voice,{look,x:sim.player.x,y:sim.player.y,z:sim.player.z});
     this.dialogue={person,turn,voice,since:sim.elapsed,controller:new AbortController()};
     if(turn.player){
+      // A short exchange leaves the simulation running. Share the listener
+      // with the gesture and attention systems without freezing the actor.
+      person.conversationBeat=this.dialogue.beat={target:sim.player,elapsed:0,answering:false};
       this.caption('You',turn.player);
       if(audio.enabled)audio.reply(voice,turn.player,undefined,this.dialogue.controller.signal);
     }
@@ -61,7 +64,9 @@ export class HUD {
   }
   stopExchange(){
     if(!this.dialogue)return;
-    this.dialogue.controller.abort();this.dialogue=null;
+    const {person,beat,controller}=this.dialogue;
+    if(beat && person.conversationBeat===beat)person.conversationBeat=null;
+    controller.abort();this.dialogue=null;
     const box=$('social-caption');
     if(box)box.hidden=true;
   }
@@ -72,6 +77,7 @@ export class HUD {
     if(!visible || person.gone || person.dead || person.out || person.reaction?.fall ||
       Math.hypot(person.x-p.x,person.z-p.z)>12){this.stopExchange();return;}
     const t=sim.elapsed-d.since;
+    if(d.beat && !d.reply)d.beat.elapsed=t;
     if(d.reply){
       if(t>Math.min(6,1.5+turn.text.length*.044) && (!audio.replyingTo(person) || t>9))this.stopExchange();
       return;
@@ -82,6 +88,7 @@ export class HUD {
     if(turn.player && (t<Math.min(2.65,.54+turn.player.length*.034) ||
       audio.enabled && audio.replyingTo(voice) && t<4.4))return;
     d.reply=true;d.since=sim.elapsed;
+    if(d.beat)d.beat.answering=true;
     this.caption(turn.name,turn.text);
     audio.reply(person,turn.text,undefined,d.controller.signal);
   }

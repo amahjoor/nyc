@@ -291,3 +291,18 @@ test('regulars can leave phones alone for an entire stay or alternate frequent a
     assert.ok(check(person,look,'idle',180,-1,false),'a witness can still report an incident');
   }
 });
+
+test('an unexpected conversation lowers the active handset and still allows an emergency call',()=>{
+  const sample=createPhoneChecks(),actor={sitting:true,seat:{weight:1},spot:{}};
+  let t=0;
+  while(t<100 && sample(actor,look,'seatChair',t,0,false)?.lift!==1)t+=.1;
+  assert.ok(t<100);
+  const beat=actor.conversationBeat={elapsed:0};
+  const check=elapsed=>{beat.elapsed=elapsed;return sample(actor,look,'seatChair',t+elapsed,0,true);};
+  assert.equal(check(0).lift,1);
+  assert.ok(check(.25).lift<.6 && check(.25).lift>.3);
+  assert.equal(check(.52).lift,0);
+  assert.equal(check(.8),undefined);
+  actor.calling={shop:true,active:true,spoken:2,talk:4};
+  assert.equal(check(2).call,1);
+});

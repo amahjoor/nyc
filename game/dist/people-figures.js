@@ -756,12 +756,13 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
       const seating=support && (seatedPlate || actor.seat.weight<1 && (!carry || vessel));
       const plant=support && distance<10 && !carry && (support.tableScale || Math.abs(support.footHeight-sheetSeats[clip].footHeight)>.006);
       const words=to.speech && actor && speechPose?.(actor);
+      const beat=actor?.conversationBeat;
       const company=clip==='walk' && distance<10?walkingCompany(actor):null;
       const turn=actor?.cafeQuestion;
       const answering=turn && (turn.reading || turn.patio && turn.reading==null);
       const social=actor && !answering && !desk && distance<10 && entry.rig && !reaction && !working && !cutting && !browsing &&
         !customer && !trial && !fitting && !exchanging && !examine && !notes && !playing && !arranging && !keying && !pressing && !seatedTask && !manicure && !hands && !soccerGrip && !actor.escape && (clip==='idle' || sheetSeats[clip] || company)?
-        conversation.cue(actor,member,room,words,speechPartner?.(actor),company):null;
+        conversation.cue(actor,member,room,words || (beat?.answering && [.24]),beat?.target || speechPartner?.(actor),company):null;
       const limp=!reaction && actor?.limp && entry.rig && distance<36 && !actor.sitting ? actor.limp : 0;
       // A wound somebody is still on their feet with: an arm held in, a hand on the thigh, folded over the belly.
       const hurt=actor?.wound && !actor.dead && !actor.out ? actor.wound : null;
@@ -1001,7 +1002,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
         const rhythm=vessel && drinkRhythm(actor,look,dailyTime,exchange||carry);
         sip=(drinking||rhythm)?.lift||0;
         if(idle)fitIdleHabit(entry.rig,pose,idle,(rest?.amount??1)*(1-(fade||0)));
-        if(free)gesture(entry.rig,pose,social,!!vessel,(1-sip)*(1-(fade||0)));
+        if(free)gesture(entry.rig,pose,social,!!vessel,(1-sip)*(1-(fade||0))*(1-(check?.lift||0)));
         if(passing)makeRoom(entry.rig,pose,passing,Boolean(vessel||check));
         if(clutch)fitWound(entry.rig,pose,clutch,{time:dailyTime,seed:member});
         if(traffic)fitTraffic(entry.rig,pose,traffic);

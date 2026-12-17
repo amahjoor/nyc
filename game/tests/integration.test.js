@@ -4816,6 +4816,12 @@ test('unarmed focus follows a conversation through a joke, a slight, an apology 
     say('KeyB');
     assert.equal(person.exchange.sharp,true);
     assert.equal(sim.heat,0);
+    const stranger={...person,x:p.x,z:p.z+1.4,s:3,wait:4,state:'rest',fear:null,exchange:null};
+    person.gone=true;
+    game.crowd.people.unshift(stranger);
+    app.frames(4);say('KeyE');
+    assert.equal(stranger.exchange,null,'losing this person does not send the reply to a stranger');
+    assert.ok(box.hidden);
     assert.deepEqual(app.errors,[]);
   }finally{app.close();}
 });

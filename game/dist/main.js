@@ -948,7 +948,7 @@ function selectLoadout(slot){
   if(streetControls())sim.equipSlot(slot);
 }
 // Whoever the player has turned to: a fight if blows have been thrown, if they have squared up, or if it is another player.
-let lastStrikeAt=-Infinity, socialRows=[], socialReadyAt=0;
+let lastStrikeAt=-Infinity, socialRows=[], socialReadyAt=0, spokeTo=null;
 const isOfficer=person=>sim.police.officers.includes(person) || sim.police.fieldOfficers.includes(person);
 function fightingFocus(person){
   return Boolean(person.onlinePeer || sim.player.swing || sim.elapsed-lastStrikeAt<4 || crowd?.hostile(person) || isOfficer(person) && sim.police.stars>=2);
@@ -974,6 +974,7 @@ function socialAct(kind,person){
   }
   if(sim.elapsed<socialReadyAt)return;
   socialReadyAt=sim.elapsed+.9;
+  spokeTo=person;
   if(isOfficer(person)){
     const {result,line}=sim.police.social(person,kind);
     if(line)hud.exchange(sim,person,{name:'Officer',text:line},audio,PLAYER_LOOK);
@@ -1012,7 +1013,7 @@ function respondToPlayer(person,kind,ctx){
 function meleeFocus(controls){
   const p=sim.player;
   if(!streetControls() || !input.focusing || p.armed || p.mode!=='walk' || p.reaction || p.move || wheelSelection!==null){
-    lockedPerson=null;return;
+    lockedPerson=null;spokeTo=null;return;
   }
   const eligible=a=>a && !a.gone && !a.dead && !(a.hp<=0 || a.health<=0 || a.absentUntil>sim.elapsed || a.downUntil>sim.elapsed)
     && !a.escape && Math.abs((a.y??p.y)-p.y)<1.4 && Math.hypot(a.x-p.x,a.z-p.z)<7 &&
@@ -1021,6 +1022,14 @@ function meleeFocus(controls){
     [...(crowd?.people||[]),...streetTargets(),...(sim.shopping.collection?[sim.shopping.collection.actor]:[]),...sim.police.officers,...sim.police.fieldOfficers,...(onlineLobby?.joined ? onlineLobby.targets.filter(rival=>!rival.seated) : [])];
   if(!actors.includes(lockedPerson) || !eligible(lockedPerson)){
     lockedPerson=null;
+    // The next button may be a reply. Don't address a different person
+    // just because the speaker walked out of earshot or behind a wall.
+    if(spokeTo){
+      if(actors.includes(spokeTo) && eligible(spokeTo))lockedPerson=spokeTo;
+      else return;
+    }
+  }
+  if(!lockedPerson){
     let best=Infinity;
     camera.getWorldDirection(cameraForward);
     const heading=Math.atan2(cameraForward.x,cameraForward.z);
@@ -1165,7 +1174,7 @@ function action(name,event) {
       socialRows.find(r=>r.action===(name==='shop'?'more':name==='intimidate'?'intimidate':null));
     if(row){socialAct(row.action,lockedPerson);return;}
   }
-  if(name==='taunt' || name==='intimidate')return;
+  if(name==='taunt' || name==='intimidate' || spokeTo && input.focusing && !lockedPerson && (name==='interact' || name==='shop'))return;
   if(name==='interact' && !interaction?.open){
     const court=pickupCourt();
     if(court){openPickup(court);return;}
