@@ -9,6 +9,7 @@ import { recipeFor } from '../dist/recipes.js';
 import { shutIn } from '../dist/service-way.js';
 import { menuFor } from '../dist/menu.js';
 import { Shopping,diningTable } from '../dist/shopping.js';
+import {clearingLoad} from '../dist/clearing.js';
 import {serviceTable,tabletop,plateSeat} from '../dist/dining-place.js';
 import {formalSetting} from '../dist/place-setting.js';
 import {floorAt} from '../dist/room-walk.js';
@@ -829,5 +830,82 @@ test('opposite guests can keep separate orders and plate meshes on one diner tab
     assert.equal(visible().length,2);
     view.group.userData.mealAt(one,false);
     assert.deepEqual(visible().map(c=>c.userData.order),['Pancakes']);
+  }finally{view.group.userData.dispose();}
+});
+
+test('a server clears two guests, two glasses and stacked china without a trip between settings',()=>{
+  const {view,seats,room}=store('american',9);
+  try{
+    const spots=seats(),far=spots.find(s=>serviceTable(room,s).sharedTop);
+    const near=spots.find(s=>serviceTable(room,s)===tabletop(serviceTable(room,far)));
+    const leave=(seat,key,drink=false)=>{
+      const table=serviceTable(room,seat),setting=plateSeat(room,table,seat);
+      const mug=drink?{...setting,b:setting.b+.12,y:table.h,temporary:true}:null;
+      const j={setting,seat,table,mug,emptyCarry:key+'@0',left:1.4};
+      view.cleanups.push(j);
+      view.claims.set(table,{});
+      return j;
+    };
+    const cup=leave(far,'mug',true),bowl=leave(far,'plate-ramen');
+    const plate=leave(near,'plate-pancakes'),wine=leave(near,'drink-red-wine',true);
+    const occupied={};view.claims.set(occupied,{});
+    const picked=[],waiters=new Set(),returning=new Set(),keys=new Set();
+    for(let i=0;i<1200 && view.cleanups.length;i++){
+      stepServiceJobs(view,i/20);
+      for(const j of view.cleanups){
+        if(!j.server)continue;
+        waiters.add(j.server);
+        if(j.trip)returning.add(j);
+        if(j.task && !keys.has(j)){
+          assert.ok(j.task.delivery?.collect || j.task.glass?.collect);
+          assert.equal(j.server.serviceOwner,j);
+          keys.add(j);picked.push(j.emptyCarry);
+        }
+      }
+    }
+    assert.deepEqual(picked,[plate,bowl,cup,wine].map(j=>j.emptyCarry));
+    assert.equal(waiters.size,1);assert.equal(returning.size,1);
+    assert.deepEqual([...view.claims.keys()],[occupied]);
+    assert.equal(view.cleanups.length,0);
+    assert.ok(view.actors.every(a=>!a.serviceOwner && !a.carry));
+  }finally{view.group.userData.dispose();}
+});
+
+test('only like tapered cups nest and excess settings wait for another trip',()=>{
+  const table={},empty=(key,drink=false)=>({table,emptyCarry:key+'@0',mug:drink?{}:null});
+  const cups=[empty('drink-beer',true),empty('drink-beer',true),empty('drink-red-wine',true)];
+  const crowded=[empty('plate-miso'),...Array.from({length:7},()=>empty('plate-steak')),...cups];
+  const first=clearingLoad(crowded,crowded[0],0);
+  assert.equal(first.entries.length,9);
+  assert.ok(first.entries[7].nested && first.entries[8].right);
+  assert.ok(!first.entries.some(p=>p.bowl));
+  for(const e of first.entries)e.job.cleared=true;
+  const second=clearingLoad(crowded,crowded[0],5);
+  assert.deepEqual(second.entries.map(e=>e.base),['plate-steak','plate-miso']);
+  for(const key of ['mug','drink-red-wine','drink-water','drink-soda']){
+    const drinks=Array.from({length:3},()=>empty(key,true));
+    assert.equal(clearingLoad(drinks,drinks[0],0).entries[1].nested,false);
+  }
+});
+
+test('an interrupted stack leaves dishes that are still on the table for another server',()=>{
+  const {view,seats,sitAt}=store('american',9);
+  try{
+    const seat=seats()[0],table=sitAt(seat),setting=plateSeat(view.plan,table,seat);
+    const first={seat,table,setting,emptyCarry:'plate-miso@0',left:1},
+      next={seat,table,mug:{...setting,y:table.h},emptyCarry:'mug@0',left:1};
+    view.cleanups.push(first,next);
+    let i=0;
+    while(!first.lifted && i<350)stepServiceJobs(view,++i/20);
+    assert.ok(first.lifted && first.batch);
+    const a=first.server;
+    a.reaction={fall:true};
+    stepServiceJobs(view,++i/20);
+    assert.ok(!a.serviceOwner && !a.carry);
+    assert.ok(!next.lifted && !next.cleared && next.server!==a);
+    assert.ok(!next.batch);
+    a.reaction=null;
+    while(view.cleanups.length && i<1000)stepServiceJobs(view,++i/20);
+    assert.ok(first.cleared && next.cleared && !view.cleanups.length);
   }finally{view.group.userData.dispose();}
 });

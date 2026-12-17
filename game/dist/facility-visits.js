@@ -1,3 +1,4 @@
+import {clearingLoad} from './clearing.js';
 import {lidProfile,lidContact} from './drink-profile.js';
 import {counterChoice} from './counter-orders.js';
 import {cafeBreak,eatCourse,holdBreak,pastryCourse,positionUtensil} from './diner-course.js';
@@ -1267,6 +1268,43 @@ function startCollection(view,job){
   clearSurface(view,job);
 }
 
+function approachSetting(view,server,job){
+  const target=job.mug?glassTarget(view,job.mug):tableTarget(view,job.table,job.setting);
+  const beside=job.batch?.index>0 && Math.hypot(target.x-server.x,target.z-server.z)<.836;
+  const side=beside?null:clearingPoint(view,server,job);
+  if(!side && !beside)return false;
+  job.server=server;server.serviceOwner=job;server.returning=null;
+  job.returnTo=server.spot;
+  if(side){
+    job.approach=walking(server,side,'clearing table',job.path);
+    job.approach.contact=target;
+  }
+  return true;
+}
+
+function unload(view,job){
+  if(!job.batch){resetStem(view,job);return;}
+  for(const entry of job.batch.entries){
+    resetStem(view,entry.job);
+    entry.job.batch=null;
+  }
+}
+
+function collectNext(view,job){
+  const batch=job.batch;
+  if(!batch)return;
+  batch.index++;
+  const next=batch.entries[batch.index];
+  if(!next)return;
+  if(!approachSetting(view,job.server,next.job)){
+    // Take what was reachable. Leave the other place settings in the
+    // queue until the furniture or people blocking the route move.
+    for(const rest of batch.entries.splice(batch.index))rest.job.batch=null;
+    return;
+  }
+  job.finished=true;
+}
+
 export function stepServiceJobs(view,time) {
   const dt=Math.max(0,Math.min(.1,time-(view.lastServiceTime??time)));view.lastServiceTime=time;
   if(!dt || !view.cleanups)return;
@@ -1275,7 +1313,7 @@ export function stepServiceJobs(view,time) {
   if(view.closed || view.handoff || gunfire){
     for(const job of view.cleanups){
       if(!job.cleared)busTable(view,job);
-      resetStem(view,job);
+      unload(view,job);
       if(job.server)release(job.server);
     }
     view.cleanups.length=0;return;
@@ -1295,9 +1333,15 @@ export function stepServiceJobs(view,time) {
       facePoint(view,actor,task.aside?.spot||{a:actor.spot.a+actor.spot.da,b:actor.spot.b+actor.spot.db});
     }
   }
-  for(const job of view.cleanups){
+  for(let job of view.cleanups){
+    if(job.finished || job.batch && !job.server)continue;
     if(!job.server){
       if(time<job.retryAt)continue;
+      const top=tabletop(job.table);
+      if(view.cleanups.some(j=>j.server && !j.finished && tabletop(j.table)===top))continue;
+      // A few beats to let the other diner put down their glass.
+      job.readyAt??=time+.86;
+      if(time<job.readyAt && !view.cleanups.some(j=>j!==job && tabletop(j.table)===top && !j.cleared))continue;
       // Let a departing guest clear a narrow aisle before sending a
       // server down the same path with an empty tray.
       if(view.visitors?.size && (job.waited||0)<9){
@@ -1309,13 +1353,25 @@ export function stepServiceJobs(view,time) {
         }
         if(passing){job.waited=(job.waited||0)+dt;continue;}
       }
-      const server=view.actors.find(a=>view.plan.staff.includes(a.spot) && !a.dj && a.spot.role!=='cook' && !a.serviceOwner && !a.requests?.length && !a.gone && !a.escape);
+      const server=view.actors.find(a=>view.plan.staff.includes(a.spot) && !a.dj && a.spot.role!=='cook' && !a.serviceOwner && !a.requests?.length && !a.gone && !a.escape && !a.reaction && !a.dead);
       if(!server)continue;
-      const side=clearingPoint(view,server,job);
-      if(!side)continue;
-      job.server=server;server.serviceOwner=job;server.returning=null;
-      job.returnTo=server.spot;job.approach=walking(server,side,'clearing table',job.path);
-      job.approach.contact=job.mug?glassTarget(view,job.mug):tableTarget(view,job.table,job.setting);
+      const batch=clearingLoad(view.cleanups,job,time);
+      if(batch)job=batch.entries[0].job;
+      if(!approachSetting(view,server,job)){job.retryAt=time+.81;continue;}
+      if(batch)for(const entry of batch.entries)entry.job.batch=batch;
+    }
+    // A change of target can put the same worker later in this loop.
+    if(job.batch){
+      if(job.batch.stepped===time)continue;
+      job.batch.stepped=time;
+    }
+    if(job.server.escape || job.server.dead || job.server.gone || job.server.reaction){
+      if(job.lifted && !job.cleared)busTable(view,job);
+      unload(view,job);
+      job.server.carry=job.server.serviceOwner=null;
+      job.finished=job.cleared;
+      job.server=job.approach=null;
+      continue;
     }
     if(job.approach){
       if(!reached({view},job.approach,dt))continue;
@@ -1325,29 +1381,33 @@ export function stepServiceJobs(view,time) {
         // Give a queue crossing the aisle a chance to move. The same
         // spot remains set, and the worker can help a waiting guest.
         job.tries=(job.tries||0)+1;
-        release(job.server);job.server=null;
+        if(!job.batch?.index){
+          unload(view,job);
+          release(job.server);job.server=null;
+        }else{
+          const side=clearingPoint(view,job.server,job);
+          if(side){
+            job.approach=walking(job.server,side,'clearing table',job.path);
+            job.approach.contact=target;
+          }
+        }
         job.retryAt=time+.81;job.path=null;
         continue;
       }
     }
     if(job.cleared){
       job.trip??=walking(job.server,job.returnTo,'returning dishes');
-      if(job.server.escape || reached({view},job.trip,dt)){
-        resetStem(view,job);
+      if(reached({view},job.trip,dt)){
+        unload(view,job);
         job.finished=true;
-        if(job.server.escape)job.server.serviceOwner=null;
-        else release(job.server);
+        release(job.server);
       }
-      continue;
-    }
-    if(job.server.escape){
-      busTable(view,job);resetStem(view,job);
-      job.server.serviceOwner=null;job.finished=true;
       continue;
     }
     if(!job.started){
       const facing=facePoint(view,job.server,job.mug||job.setting||job.table,job.emptyCarry?dt:undefined);
       if(!facing)continue;
+      if(job.batch)job.left=job.mug?1.13:1.008;
       startCollection(view,job);
       job.started=true;
     }
@@ -1358,6 +1418,7 @@ export function stepServiceJobs(view,time) {
       job.task=null;
       busTable(view,job);
       job.server.carry=job.emptyCarry||'dishes';
+      collectNext(view,job);
     }
   }
   view.cleanups=view.cleanups.filter(job=>!job.finished);
