@@ -1306,3 +1306,24 @@ test('the default can use the installed smaller model when 4B is absent', {
   assert.deepEqual(models,['qwen3.5:4b-q4_K_M','qwen3.5:2b-q4_K_M']);
   assert.equal(res.body.model,models[1]);
 });
+
+test('shop regulars and staff keep their number, cast, history and independent relationship after a reload',()=>{
+  const storage=memory(),opts={storage,state:()=>({x:0,z:0,playerAge:30,hours:12}),places:around};
+  let ui=page(),phone=createPhone({$:ui.$,...opts});
+  const person=i=>({key:'shop/-30547/8683/'+i,name:'Jules',story:['I draw.','I sketch.'],look:{member:3,variant:0,height:1.73}});
+  for(const i of [1,2,1]){
+    const a=person(i);
+    phone.exchangeNumbers(a,{rows:[],relationship:{closeness:6}},'Greene St');
+    assert.equal(phone.contactHistory(a.key).bond,'Friends');
+  }
+  phone.recordStreetTurn(person(1),{event:'hurt',text:'Hey.'},[{who:'me',text:'You’re a jerk.'}]);
+  phone.exchangeNumbers({...person(2),key:'shop/invalid/key/0'},{rows:[],relationship:{closeness:8}},'Greene St');
+  ui=page();phone=createPhone({$:ui.$,...opts});
+  assert.equal(ui.$('phone-met-contacts').children.length,2);
+  assert.equal(phone.relationshipFor(person(2).key).closeness,6);
+  assert.equal(phone.relationshipFor(person(1).key).closeness,4);
+  assert.equal(phone.contactHistory(person(1).key).mood,'Guarded');
+  phone.inviteOut(person(2).key,'meal');
+  assert.equal(phone.outing.person.profile.look.member,3);
+  assert.equal(phone.outing.person.profile.street,'Greene St');
+});

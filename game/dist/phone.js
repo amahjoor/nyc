@@ -131,7 +131,7 @@ export function createPhone({ $, marketplace, canUse = () => true, isClosed, pla
     return copy;
   }
   function streetContact(key,profile) {
-    if(!/^(resident|walker)\/.{1,100}$/.test(key) || typeof profile?.name!=='string' || !profile.name.trim())return null;
+    if(!/^(?:(?:resident|walker)\/.{1,100}|shop\/-?\d+\/-?\d+\/\d+)$/.test(key) || typeof profile?.name!=='string' || !profile.name.trim())return null;
     const name=profile.name.trim().slice(0,32);
     const background=typeof profile.background==='string'?profile.background.slice(0,240):'';
     const meeting=Array.isArray(profile.meeting)?profile.meeting.slice(-4).filter(row=>['me','them'].includes(row?.who) && typeof row.text==='string').map(({who,text})=>({who,text:text.slice(0,160)})):[];
