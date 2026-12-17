@@ -1295,9 +1295,7 @@ export class Simulation {
       if (contact.kind === 'prop' && movementDt) {
         const retained = this.streetObjects.strike(contact, previous, vx, vz, angle !== null, this.elapsed);
         if (retained !== null) {
-          const body = contact.body;
-          this.moveEvents.push({kind:'propImpact', prop:body.kind, x:body.x+(body.pose?.dx||0), z:body.z+(body.pose?.dz||0),
-            y:body.y, speed:Math.max(0, -(vx*contact.nx+vz*contact.nz)), at:this.elapsed});
+          this._propImpact(contact,vx,vz);
           const closing = Math.max(0,-(vx*contact.nx+vz*contact.nz));
           const force = closing*(1-retained);
           if(previous.board && force>2.8)previous.board.propShock=force;
@@ -1662,6 +1660,12 @@ export class Simulation {
     if (this.room) return false;
     if (player.standing && player.grounded && this.meleeVehicle({...player,roof:true})) return startKick(this);
     if (target?.state==='down' || target?.reaction?.fall) return this.kick(target);
+    const prop=player.grounded && !target && this.meleeProp(player);
+    if(prop){
+      if(!startKick(this,prop.body.height<.6 || prop.body.pose?.tilt>1))return false;
+      player.move.propId=prop.body.id;
+      return true;
+    }
     const car=this.meleeVehicle(player);
     if (car && (!target || distance(player,target)>1.03)) {
       if (!startKick(this)) return false;
@@ -2327,6 +2331,38 @@ export class Simulation {
   rockVehicle(car,dx,dz,force) {
     const sin=Math.sin(car.angle), cos=Math.cos(car.angle);
     car.bodyRock={at:this.elapsed,roll:(dx*cos-dz*sin)*force*.006,pitch:(dx*sin+dz*cos)*force*.003};
+  }
+
+  // Test the path a second time at contact. A basket can be knocked
+  // aside by passing traffic between the wind-up and the foot arriving.
+  meleeProp(event){
+    if(!this.streetObjects.grid.size)return null;
+    const dx=Math.sin(event.angle),dz=Math.cos(event.angle),y=event.y??this.player.y;
+    for(let i=1;i<=6;i++){
+      const x=event.x+dx*i*.153,z=event.z+dz*i*.153;
+      if(this._nearCar(x,z,.11,this.player.standing?.id,y))return null;
+      const hit=this._contact(x,z,.12,false,y+.135,this.player,.65);
+      if(!hit)continue;
+      const body=hit.body;
+      if(hit.kind!=='prop' || body.fixed || body.belowGrade || body.id==null ||
+          !['basket','bag','chair'].includes(body.kind))return null;
+      return dx*hit.nx+dz*hit.nz<-.12 ? hit:null;
+    }
+    return null;
+  }
+
+  strikeProp(event){
+    const hit=this.meleeProp(event);
+    if(!hit || hit.body.id!==event.propId)return false;
+    const vx=Math.sin(event.angle)*8,vz=Math.cos(event.angle)*8;
+    if(this.streetObjects.strike(hit,this.player,vx,vz,false,this.elapsed)===null)return false;
+    this._propImpact(hit,vx,vz);
+    return true;
+  }
+
+  _propImpact({body,nx,nz},vx,vz){
+    this.moveEvents.push({kind:'propImpact',prop:body.kind,x:body.x+(body.pose?.dx||0),z:body.z+(body.pose?.dz||0),
+      y:body.y,speed:Math.max(0,-(vx*nx+vz*nz)),at:this.elapsed});
   }
 
   meleeVehicle(event) {

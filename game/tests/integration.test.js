@@ -4652,3 +4652,20 @@ test('shooting a cyclist hits the rider drawn on the bicycle and leaves one inju
     assert.equal(app.errors.length,0,app.errors[0]?.stack);
   }finally{app.close();}
 });
+
+test('a loose wire basket ahead is kicked into the street once the foot arrives',async()=>{
+  const app=await bootHarness();
+  try{
+    app.click('start-button');app.click('view-button');app.frames();
+    const sim=app.simulation(),p=sim.player;
+    const basket={x:p.x+Math.sin(p.angle)*.96,z:p.z+Math.cos(p.angle)*.96,y:p.y,height:.94,radius:.3,id:'test-basket'};
+    basket.kind='basket';
+    sim.streetObjects.replace('test-baskets',[basket]);
+    app.key('KeyR');app.key('KeyR',false);
+    assert.equal(p.move?.propId,basket.id);
+    assert.ok(!sim.streetObjects.damage.has(basket.id));
+    app.frames(27);
+    const pose=sim.streetObjects.damage.get(basket.id);
+    assert.ok(pose && pose.tilt>0 && Math.hypot(pose.dx,pose.dz)>.06);
+  }finally{app.close()}
+});

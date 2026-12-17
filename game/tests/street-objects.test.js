@@ -341,3 +341,29 @@ test('a board finds a rail within skating reach across the cell boundary',()=>{
   scene.replace('park',[]);
   assert.equal(scene.grid.size,0);
 });
+
+test('foot contacts work at ground level and recheck the path at impact',()=>{
+  for(const kind of ['basket','bag','chair']){
+    const sim=game();sim.cars=[];
+    Object.assign(sim.player,{x:0,z:0,y:0,angle:0,grounded:true});
+    const body={x:.07,z:.99,y:0,radius:.27,height:kind==='bag' ? .4:.95,id:'target'};
+    sim.streetObjects.replace(kind,[body]);
+    assert.ok(sim.fight());
+    assert.equal(sim.player.move.propId,body.id);
+    assert.equal(sim.player.move.kind,kind==='bag'?'lowKick':'kick');
+    assert.equal(sim.streetObjects.damage.has(body.id),false);
+    const event={x:0,y:0,z:0,angle:0,propId:body.id};
+    for(const change of [{angle:Math.PI/2},{z:-.8},{y:1.5},{propId:'other'}])
+      assert.equal(sim.strikeProp({...event,...change}),false);
+    sim.streetObjects.replace('lamp',[{id:'post',x:0,z:.53,y:0,radius:.13,height:3}]);
+    assert.equal(sim.strikeProp(event),false,'a post intercepts the kick');
+    sim.streetObjects.replace('lamp',[]);
+    assert.ok(sim.strikeProp(event),kind);
+    const pose=sim.streetObjects.damage.get(body.id);
+    assert.ok(pose.vz>.2 && pose.vx>0,kind);
+    const sounds=sim.moveEvents.filter(e=>e.kind==='propImpact');
+    assert.equal(sounds.length,1);
+    assert.equal(sounds[0].prop,kind);
+    assert.ok(sounds[0].speed>7);
+  }
+});

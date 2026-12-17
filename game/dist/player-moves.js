@@ -303,8 +303,8 @@ export function stepMove(sim, dt) {
   const smooth = t => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
   player.speed = 0;
   if (move.kind==='kick' || move.kind==='lowKick' || move.kind==='stomp') {
-    if (passed(meleeMoves[move.clip ?? move.kind].contact)) events.push({kind:'kick',clip:move.clip,action:move.vehicleId==null ? sim._commitStrike?.(move.clip) : null,
-      low:move.kind==='lowKick', roof:move.kind==='stomp', vehicleId:move.vehicleId,
+    if (passed(meleeMoves[move.clip ?? move.kind].contact)) events.push({kind:'kick',clip:move.clip,action:move.vehicleId==null && move.propId==null ? sim._commitStrike?.(move.clip) : null,
+      low:move.kind==='lowKick', roof:move.kind==='stomp', vehicleId:move.vehicleId, propId:move.propId,
       x:player.x,y:player.y,z:player.z,angle:player.angle});
   }
   else if (move.kind==='dodge') {

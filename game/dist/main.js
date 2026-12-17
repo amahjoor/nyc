@@ -890,6 +890,10 @@ function strikeTarget(){
 function resolveMelee(event) {
   const {action,x,y,z,angle,low}=event, kick=event.kind==='kick';
   audio.effect('swing',sim.player,.32,11);
+  if(event.propId!=null){
+    sim.strikeProp(event);
+    return;
+  }
   if (event.vehicleId!=null) {
     if (sim.strikeVehicle(event,5)) audio.effect(event.roof?'roofStomp':'panelHit',event,.7,19);
     return;
