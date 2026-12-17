@@ -1,5 +1,6 @@
 // A chair is a support, not a loop. Derive the quieter moments from a
 // visitor's own clock and the food service, never from the current shot.
+import {stepDepth} from './seating.js';
 import {Vector3} from './vendor/three.module.min.js';
 import {qaxis,qmul,qslerp} from './body.js';
 import {fingerPose} from './hand-poses.js';
@@ -12,6 +13,27 @@ const ease=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
 const {sin,cos}=Math;
 const offset={bench:0,booth:.035,chair:.159,stool:.193};
 const clamp=(n,max)=>Math.min(max,Math.max(-max,n));
+
+export function fitStoolStep(rig,pose,scale,weight,support){
+  if(weight<=.55)return;
+  const chain=limbFit(rig,pose),t=Math.min(1,(weight-.55)/.45),blend=t*t*(3-2*t);
+  for(const side of ['l','r']){
+    const bone=id=>rig.index.get(id+'_'+side);
+    const foot=bone('foot'),sign=side==='l'?1:-1;
+    const ankle=chain.frame(foot),toe=chain.frame(bone('ball'));
+    // The front part of each sole sits across the rung, with room for
+    // a pair of shoes between the uprights. Keep the recorded toe-out.
+    const reach=(toe.p.z-ankle.p.z)*(sign>0?.49:.36);
+    const sole=Math.max((rig.bind||rig.world)[foot].p[1]+(rig.soleHeight||0),rig.shoeRoll?.[12]||0);
+    ankle.p.y+=(support+sole-ankle.p.y)*blend;
+    ankle.p.z+=(stepDepth/scale-reach-ankle.p.z)*blend;
+    ankle.p.x+=(sign*(sign>0?.128:.138)/scale-ankle.p.x)*blend;
+    const thigh=bone('thigh'),calf=bone('calf');
+    const hip=chain.frame(thigh).p;
+    const bend=chain.frame(calf).p.sub(hip).normalize().lerp(new Vector3(.18*sign,0,1),blend);
+    chain.solve(thigh,calf,foot,ankle.p,ankle.q,bend);
+  }
+}
 
 // Time between sitting down and the next task, including customers who
 // left the phone in their pocket. A carried drink never gets put on a lap.

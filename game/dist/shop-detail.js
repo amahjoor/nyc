@@ -1,3 +1,5 @@
+import {stepDepth,stepTop} from './seating.js';
+import {fixtureFrame} from './room-model.js';
 import {tableGlasses} from './stemware.js';
 import {pianoClock} from './piano-keys.js';
 import {venueFixture,venueDetails} from './venue-detail.js';
@@ -98,19 +100,18 @@ function chair(m,{a,b,w,d,h,y,color,face=[0,1]}) {
   back(top+.221,top+.371,.038,color,3);
 }
 
-function stool(m,{a,b,w,d,h,y,color}) {
+function stool(m,t) {
+  const {a,b,w,d,h,y,color}=t;
   const r=Math.min(w,d)/2, top=y+h;
   m.lathe(a,b,[[y+.001,r*.81],[y+.024,r*.78],[y+.06,r*.36],[y+.085,.036],[top-.125,.026],[top-.08,r*.7]],iron,5);
   m.lathe(a,b,[[top-.084,r*.88],[top-.068,r*.94]],brass,5);
   m.lathe(a,b,[[top-.068,r*.94],[top-.046,r],[top-.016,r],[top,r*.91]],color,3,16);
-  const step=y+h*.36, loop=[];
-  for(let i=0;i<=12;i++) {
-    const c=Math.cos(i*Math.PI/6),s=Math.sin(i*Math.PI/6);
-    const p=(dr,dh)=>[a+(r*.83+dr)*c,b+(r*.83+dr)*s,step+dh];
-    loop.push([p(-.009,-.006),p(.009,-.006),p(.009,.006),p(-.009,.006)]);
-    if(!(i%4))m.rod([a,b,step],p(0,0),.008,brass);
+  const step=y+stepTop(h)-.012,{rod}=fixtureFrame(m,t);
+  for(const s of [-1,1]){
+    rod([s*.018,0,step-.065],[s*.152,stepDepth,step],.009,brass,5);
+    rod([s*.202,stepDepth,step],[s*.202,stepDepth,step+.019],.014,brass,5);
   }
-  m.skin(loop,brass,5,false);
+  rod([-.205,stepDepth,step],[.205,stepDepth,step],.012,brass,5,.012,12);
 }
 
 function table(m,{a,b,w,d,h,y,color},room) {

@@ -8,7 +8,11 @@ export const SEAT_CLIPS = {
 export const seatClip = seat => SEAT_CLIPS[seat.seatKind] || SEAT_CLIPS.chair;
 export const FURNITURE_CLIPS = Object.values(SEAT_CLIPS);
 export const seatHeight = seat => seat.seatHeight ?? (.45 + (seat.lift || 0));
-export const footHeight = seat => seat.footHeight ?? (seat.seatKind === 'stool' ? seatHeight(seat) * .38 + .02 : 0);
+// Both the turned metal stool and the square wooden one have a step
+// under the instep. This is its *upper surface*, measured from the floor.
+export const stepDepth=.186;
+export const stepTop=height=>height*.36+.006;
+export const footHeight = seat => seat.footHeight ?? (seat.seatKind === 'stool' ? stepTop(seatHeight(seat)) : 0);
 
 // Pose sheets are instanced at the cushion, while the character preview and
 // the live player's skeleton are placed at floor level.
@@ -22,7 +26,7 @@ for (const [seatKind, clip] of Object.entries(SEAT_CLIPS)) {
 // A seated crowd instance is scaled around the cushion. Express the
 // actual floor (or the stool rail) in that figure's unscaled pose.
 export function seatSupport(seat,scale,atTable=false){
-  return {seatKind:seat.seatKind,seatHeight:0,tableScale:atTable?scale:0,footHeight:(footHeight(seat)-seatHeight(seat))/scale};
+  return {seatKind:seat.seatKind,seatHeight:0,seatScale:scale,tableScale:atTable?scale:0,footHeight:(footHeight(seat)-seatHeight(seat))/scale};
 }
 
 const ease = t => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };

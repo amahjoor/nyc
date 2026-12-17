@@ -6,7 +6,7 @@
 // ones nobody recorded are written out below as a few poses each, in plain
 // angles, and the frames between are worked out. An animator then decides,
 // from what a person is doing, which movements to show and how much of each.
-import {fitSeatedRest,restOnLap} from './seated-rest.js';
+import {fitSeatedRest,restOnLap,fitStoolStep} from './seated-rest.js';
 import {fitRecline} from './hotel-recline.js';
 import { qmul, qinv, qrot, qaxis, qslerp, restWorld } from './body.js';
 import { strideHands, fingerPose, gripForItem, pinchOffset } from './hand-poses.js';
@@ -206,6 +206,7 @@ export function fitPose(motion, rig, pose, out = { q: [], pelvis: [0, 0, 0] }, s
     // The first few centimetres are where a straight leg is most likely
     // to pass through the floor. Finish transferring support early.
     supportFeet(motion, rig, out, footHeight(seat) * weight, weight);
+    if(seat.seatKind==='stool')fitStoolStep(rig,out,seat.seatScale||1,weight,footHeight(seat)*weight);
     if(seat.bed)fitRecline(motion,rig,out,seat);
     if(seat.rest)fitSeatedRest(rig,out,seat.rest);
     // Keep the same hand support through a table task and its pauses.

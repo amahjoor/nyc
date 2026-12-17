@@ -1,3 +1,4 @@
+import {stepDepth,stepTop} from './seating.js';
 import {fixtureFrame} from './room-model.js';
 import {noodleTable,coldCase,sushiPrep} from './noodle-meals.js';
 import {hangingLamp} from './room-lamps.js';
@@ -99,7 +100,8 @@ function stool(m,t,p){
       rod([.153*s,.153*k,.007],[.151*s,.151*k,.106],.024,p.accent,5,.024,6);
     }
     box(.144*s,0,.029,.308,.047,.224,p.wood,1);
-    box(0,.143*s,.286,.039,.041,.224,p.wood,1);
+    const front=s===1;
+    box(0,front?stepDepth:-.143,front?.39:.286,front?.069:.039,.041,stepTop(t.h)-.041,p.wood,1);
   }
   f.rounded(0,0,.382,.362,.066,t.h-.113,.05,p.wood,1);
   f.rounded(0,0,.397,.364,.063,t.h-.063,.056,t.color,11);

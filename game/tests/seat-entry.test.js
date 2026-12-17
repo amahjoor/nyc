@@ -7,7 +7,7 @@ import {lookOf} from '../dist/human-looks.js';
 import {createMotion,fitPose,sitDown} from '../dist/body-motion.js';
 import {createRig,restWorld,qmul,qinv,qrot} from '../dist/body.js';
 import {writeMovements} from '../dist/body-moves.js';
-import {previewSeats,seatSupport,seatHeight,reserveSeatEntry,stepSeating} from '../dist/seating.js';
+import {previewSeats,seatSupport,seatHeight,stepTop,stepDepth,reserveSeatEntry,stepSeating} from '../dist/seating.js';
 
 test('a reserved booth is entered at the aisle end before sliding to the middle',()=>{
   for(const sign of [1,-1]){
@@ -92,5 +92,27 @@ test('shoe soles stay on the floor after an outfit and its wearer are scaled aro
       soles[side]=Math.min(soles[side],y);
     }
     for(const h of soles)assert.ok(h>-.006 && h<.015,shoe.id+' sole at '+h);
+  }
+});
+
+test('bar guests of different heights put both shoes on the rung and keep knees behind the recessed panels',()=>{
+  for(const height of [1.55,1.76,1.96]){
+    const rig=createRig(meta,{height});
+    for(const scale of [.94,1,1.05]){
+      for(const h of [.72,.756]){
+        const seat=seatSupport({seatKind:'stool',seatHeight:h},scale,true);
+        const pose=fitPose(motion,rig,motion.sample('seatStool',.28),undefined,seat);
+        const world=restWorld(rig.bones.map((b,j)=>({...b,q:pose.q[j],t:j===motion.pelvis?pose.pelvis:b.t})));
+        for(const side of ['l','r']){
+          const ankle=rig.index.get('foot_'+side),toe=rig.index.get('ball_'+side);
+          const sole=world[ankle].p[1]-rig.world[ankle].p[1];
+          assert.ok(Math.abs(sole*scale+h-stepTop(h))<.01,'feet stay on the rung');
+          assert.ok(Math.abs(world[ankle].p[0]*scale)<.16);
+          assert.ok(world[ankle].p[2]*scale<stepDepth && world[toe].p[2]*scale>stepDepth);
+          const knee=world[rig.index.get('calf_'+side)].p;
+          assert.ok(knee[2]*scale+.084<.757-.613/2+.144,'knee clearance');
+        }
+      }
+    }
   }
 });

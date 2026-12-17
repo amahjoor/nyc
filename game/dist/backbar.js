@@ -80,9 +80,12 @@ function backbar(m,t,p){
 
 function rail(m,t,p,g){
   const f=fixtureFrame(m,t),{box,rounded,rod,width:w,depth:d}=f;
-  const {wood,accent,top}=p,lip=d/2;
-  box(0,0,w-.078,d-.125,.16,.012,ink,4);
-  box(0,0,w-.046,d-.083,.799,.121,wood,1);
+  // Recess the whole cabinet behind the serving edge for seated knees.
+  // The trim, the glass top and the till stay at serving distance.
+  const inset=p.rail.seated?.144:0;
+  const {wood,accent,top}=p,lip=d/2-inset;
+  box(0,-inset/2,w-.078,d-.125-inset,.16,.012,ink,4);
+  box(0,-inset/2,w-.046,d-.083-inset,.799,.121,wood,1);
   const n=Math.max(1,Math.floor(w/(p.vinyl?.316:.549))),pitch=(w-.034)/n;
   for(let i=0;i<n;i++){
     const u=(i+.5-n/2)*pitch;
@@ -99,11 +102,11 @@ function rail(m,t,p,g){
     if(i%2===0)rod([u,lip-.068,.16],[u,lip+.109,.244],.019,accent,5,.026);
   }
   rod([-.5*w+.049,lip+.106,.242],[.5*w-.049,lip+.106,.242],.027,accent,5,.027,12);
-  rounded(0,0,w,d,.103,.829,.032,wood,1);
+  rounded(0,-inset/2,w,d-inset,.103,.829,.032,wood,1);
   box(0,lip+.008,w-.111,.024,.021,.863,p.dance?0xaa64ee:accent,p.dance?7:5);
   rounded(0,0,w+.044,d+.032,.045,.918,.034,accent,5);
   rounded(0,0,w+.073,d+.086,.083,.957,.041,top,p.vinyl||p.night==='cellar'?2:p.dance?11:1);
-  if(p.tall)rod([-.5*w,lip+.041,.984],[.5*w,lip+.041,.984],.048,wood,1,.048,12);
+  if(p.tall)rod([-.5*w,d/2+.041,.984],[.5*w,d/2+.041,.984],.048,wood,1,.048,12);
   // The register and taps share the centre. The pass is at the far end.
   // Leave the customer edge empty at seated rails. The bartender owns
   // the garnish tray, so keep it on the inside of the bar.
