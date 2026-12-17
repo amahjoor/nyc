@@ -1,6 +1,11 @@
 import * as THREE from './vendor/three.module.min.js';
 
 const PAINT=0, METAL=1;
+// A station can have several thousand panels. Reuse the unit topology
+// and write each transformed corner directly into the combined mesh.
+const unit=new THREE.BoxGeometry();
+const corner=unit.attributes.position.array,normal=unit.attributes.normal.array;
+const texel=unit.attributes.uv.array,triangles=unit.index.array;
 export function builder() {
   // Nested fittings become part of one indexed draw. Smooth welded surfaces
   // keep shared normals, while sharp grooves use separate edge rings.
@@ -19,10 +24,18 @@ export function builder() {
     g.dispose();
   }
   function box(x,y,z,w,h,d,c,s=PAINT,ax=0,az=0) {
-    const g=new THREE.BoxGeometry(w,h,d);
-    if(ax)g.rotateX(ax);
-    if(az)g.rotateZ(az);
-    add(g.translate(x,y,z),c,s);
+    const base=positions.length/3,cx=Math.cos(ax),sx=Math.sin(ax),cz=Math.cos(az),sz=Math.sin(az);
+    tone.set(c);
+    const r=Math.round(tone.r*255),g=Math.round(tone.g*255),b=Math.round(tone.b*255);
+    for(let i=0,k=0;i<corner.length;i+=3,k+=2){
+      const u=w*corner[i],v=h*corner[i+1],t=d*corner[i+2];
+      const yy=v*cx-t*sx;
+      positions.push(x+cz*u-sz*yy,y+sz*u+cz*yy,z+v*sx+t*cx);
+      const nx=normal[i],ny=normal[i+1]*cx-normal[i+2]*sx;
+      normals.push(cz*nx-sz*ny,sz*nx+cz*ny,normal[i+1]*sx+normal[i+2]*cx);
+      colors.push(r,g,b);finish.push(s);uv.push(texel[k],texel[k+1]);
+    }
+    for(let i=0;i<triangles.length;i++)indices.push(triangles[i]+base);
   }
   const up=new THREE.Vector3(0,1,0),rotation=new THREE.Quaternion(),dir=new THREE.Vector3();
   function rod(a,b,r,c,s=METAL,end=r,n=7,capped=false) {
