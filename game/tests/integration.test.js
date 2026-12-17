@@ -1709,7 +1709,9 @@ test('first person follows the walker at eye level and keeps their heading while
     await app.until(()=>app.window.nycGame.playerBody,'player hand skeleton');
     app.window.nycGame.phone.setOpen(true);app.frames(20);
     const phoneModel=app.renderState().scene.getObjectByName('Handheld phone');
-    assert.equal(phoneModel.parent.name,'hand_r','the third-person phone follows the right wrist');
+    const body=app.window.nycGame.playerBody;
+    assert.ok(phoneModel.parent===body.bones[body.rig.index.get('hand_l')],
+      'the left palm holds the handset while the right hand taps the screen');
     assert.equal(app.elements.get('phone').classes.has('held-in-view'),false);
     assert.equal(app.errors.length,0,app.errors[0]?.stack);
   }finally{app.close();}
