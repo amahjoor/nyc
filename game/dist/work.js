@@ -1,4 +1,4 @@
-import {focusAbout,quickTurn,spokenTurn} from './quick-talk.js';
+import {chatOptions,focusAbout,quickTurn,spokenTurn} from './quick-talk.js';
 import { streetLines } from './street-reactions.js';
 import { greetPerson, encounter, recordStreetTurn, savedConversations, streetIdentity, streetReply, talkToPerson } from './street-talk.js';
 import { hasKitchen,kitchenRole,kitchenTicket,kitchenState,kitchenActions,trayReady,advanceKitchen } from './kitchen-shift.js';
@@ -371,6 +371,7 @@ export class Work {
     this.list('Coffee cart', r.cart ? `${r.cups}/12 cups. Walk up to a pedestrian to make a sale.` : 'Start a sidewalk coffee business. Sell each cup for $5 to a different pedestrian.', rows);
   }
 
+  chatOptions(person){return chatOptions(this,person);}
   focusAbout(person){return focusAbout(this,person);}
   quickTurn(person,kind){return quickTurn(this,person,kind);}
   spokenTurn(person,text){return spokenTurn(this,person,text);}
@@ -423,7 +424,8 @@ export class Work {
       return;
     }
     if (person) {
-      const title=person.sitting ? streetIdentity(person).name : 'Passerby';
+      const about=this.focusAbout(person);
+      const title=person.sitting && !about.bond?streetIdentity(person).name:about.title;
       const ask=(name,answer)=>option(name,'',()=>{
         if(!this.canTalk(person))return this.sim._say('You can’t talk to them right now.');
         const line=answer();
@@ -436,8 +438,10 @@ export class Work {
       });
       const topic=this.tableTopic?.(person);
       if(topic)rows.push(ask(topic.name,topic.answer));
-      rows.push(ask('Say hello',()=>greetPerson(this,person)));
-      if(this.openTalk) rows.push(option('Talk for a while', '', () => this.talkWith(person)));
+      const hello=ask('Say hello',()=>greetPerson(this,person));
+      const talk=this.openTalk && option('Talk for a while','',()=>this.talkWith(person));
+      if(talk && about.bond)rows.push(talk,hello);
+      else{rows.push(hello);if(talk)rows.push(talk);}
       const action = (kind, name, note, choose) => {
         const disabled = this.streetActions[kind].has(person);
         return { ...option(name, disabled ? completedStreetAction[kind] : note, choose), disabled };

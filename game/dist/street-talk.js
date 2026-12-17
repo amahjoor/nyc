@@ -1,3 +1,4 @@
+import {readCheckIn} from './neighborhood-news.js';
 import { publicBuild } from './release-mode.js';
 import { recentContact, streetLines } from './street-reactions.js';
 import {asksForPlace,groundedTurn,placeFollowUp} from './street-intent.js';
@@ -41,6 +42,7 @@ export function savedConversations(raw) {
       .map(r=>({who:r.who,text:clip(r.text,300)})),
     playerName:clip(entry.playerName,32),followUp:clip(entry.followUp,95),pastEncounter:clip(entry.pastEncounter,120),
     turns:Number.isInteger(entry.turns) && entry.turns>=0 ? entry.turns%65536 : 0,
+    news:readCheckIn(entry.news),
     subjects:Array.isArray(entry.subjects)?entry.subjects.filter(k=>typeof k==='string' && k.length<=16).slice(-4):[],
     relationship:readRelationship(entry.relationship ?? {closeness:2}),
   }));
@@ -174,7 +176,9 @@ export function talkToPerson(work,person) {
     lastBond=state;
     const action=actions()[suggested];
     const directions=place && suggested!=='map' ? 'Any places nearby?' : null;
-    const prompts=entry.followUp ? [entry.followUp,personalQuestion,directions] : [personalQuestion,...starters,directions];
+    const local=work.chatOptions?.(person)??[];
+    const prompts=entry.followUp ? [entry.followUp,...local,personalQuestion,directions] :
+      [...local,personalQuestion,...starters,directions];
     const choices=[...new Set(prompts.filter(Boolean))]
       .map(text=>({name:text,choose:()=>send(text)}));
     if(!state.tension && state.closeness>=4 && !state.dating && !state.chemistry && romanceAllowed(character,state,work.sim.player.age))

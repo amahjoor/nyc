@@ -130,7 +130,7 @@ test('a group of strangers have different stories grounded in their role and sur
     [{kind:'eat'},{sitting:true},['sketch','table','dinner','lunch','cafe']],
     [{kind:'eat'},{spot:{role:'cook'}},['cook','sauce','kitchen']],
     [{kind:'eat'},{spot:{role:'server'}},['server','regular','shift']],
-    [{kind:'shop'},{spot:{role:'cashier'}},['counter','returns','change']],
+    [{kind:'shop'},{spot:{role:'cashier'}},['counter','returns','change','queue']],
     [{kind:'eat',style:'coffee'},{machine:{}},['foam','names','counter']],
     [{kind:'bar'},{spot:{role:'bartender'}},['bar','tab','lastCall']],
     [{kind:'shop',place:{kind:'music'}},{},['records','radio']],
@@ -146,4 +146,65 @@ test('a group of strangers have different stories grounded in their role and sur
     }
     assert.deepEqual(seen,new Set(topics));
   }
+});
+
+test('every short story supports advice, an alternative and a tease, with a distinct check-in after a reload',()=>{
+  for(const [story,words] of Object.entries(stories)){
+    const replies=new Set(),visits=new Set();
+    for(const path of [0,1,2]){
+      const w=play(),a=subject();
+      a.exchange={at:1,story,beat:2};
+      const prompts=w.chatOptions(a);
+      assert.equal(prompts.length,3);
+      assert.equal(prompts[0],words[4]);
+      assert.equal(prompts[2],words[6]);
+      assert.ok(prompts[1],story);
+      const response=w.spokenTurn(a,prompts[path]);
+      if(path===2){
+        assert.equal(response.text,words[7]);
+        assert.equal(response.event,'hurt');
+        assert.equal(w.record.conversations[0].news,undefined);
+        continue;
+      }
+      replies.add(response.text);
+      assert.equal(response.event,'connection');
+      assert.notEqual(w.focusAbout(a).positive,'Check back');
+      const loaded=play(),later=subject();
+      loaded.restore(JSON.parse(JSON.stringify(w.record)));
+      assert.equal(loaded.focusAbout(later).positive,'Check back');
+      assert.equal(loaded.focusAbout(subject(4)).positive,'Greet');
+      const check=loaded.chatOptions(later)[0];
+      const visit=path===0?loaded.quickTurn(later,'greet'):loaded.spokenTurn(later,check);
+      assert.equal(visit.player,check);
+      assert.equal(visit.change.closeness,1);
+      assert.ok(visit.text?.length>10);
+      visits.add(visit.text);
+      loaded.sim.elapsed+=80;
+      assert.equal(loaded.focusAbout(later).positive,'Catch up');
+    }
+    assert.equal(replies.size,2,story);
+    assert.equal(visits.size,2,story);
+  }
+});
+
+test('take time over a reply in the conversation menu and continue after stepping away',async()=>{
+  const w=play(),a=subject();
+  let choices,close;
+  w.openTalk=(_name,_available,onClose)=>{close=onClose;return{render:(_rows,c)=>choices=c};};
+  w.canTalk=()=>true;
+  w.talkReply=()=>assert.fail('scene dialogue must work offline');
+  const start=w.quickTurn(a,'greet');
+  talkToPerson(w,a);
+  await choices.find(c=>c.name===start.followUp).choose();
+  const second=w.chatOptions(a)[1];
+  w.sim.elapsed+=65;
+  await choices.find(c=>c.name===second).choose();
+  close();
+  assert.equal(w.record.conversations[0].news.other,true);
+  w.sim.elapsed+=34;
+  assert.equal(w.focusAbout(a).positive,'Check back');
+  const record=JSON.parse(JSON.stringify(w.record));
+  record.conversations[0].news.story='__proto__';
+  w.restore(record);
+  assert.equal(w.record.conversations[0].news,null);
 });
