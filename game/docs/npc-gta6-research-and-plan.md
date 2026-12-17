@@ -35,6 +35,8 @@ Reported while playing on 15 December, and fixed the same day:
 | People appeared out of thin air, most of all after turning round | People within 45 m have their figure built and kept even when out of the picture. In a busy street, people within 25 m who were not drawn yet fell from about 1 in 20 to under 1 in 100 | `7a0bf82` |
 | Everybody a car bore down on did the same startled gesture | It depends on the person and the moment: a step aside with eyes on the car, a start only when taken by surprise, backing off palms-out from a creeping car, a dive from a fast one, and a few who freeze. Some shout after it | `37e52a7` |
 
+Added 17 December: the player turns to somebody with the focus button and is offered Greet and Taunt, or Defuse and Provoke, in the corner of the screen, as in GTA 6. It works on officers too. See [Turning to somebody](social-focus.md).
+
 The day before the research, 14 December, the same part of the game got its foundations:
 
 | What changed in the game | Commit |

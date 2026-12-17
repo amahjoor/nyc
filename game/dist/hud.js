@@ -5,6 +5,7 @@ import { title } from './local-search.js';
 import { isAircraft } from './transport-catalog.js';
 import { createControlsCard } from './controls-card.js';
 import { MAX_STARS, STATUS, CLUES } from './wanted.js';
+import { socialPrompts } from './social-focus.js';
 
 const $ = id => document.getElementById(id);
 
@@ -24,6 +25,16 @@ export class HUD {
   toggleControls(device) { return this.controls.toggle(device); }
   text(id, text) { if(this.previous[id] !== text) { $(id).textContent = text; this.previous[id] = text; } }
   attachMap(gameMap) { this.gameMap = gameMap; }
+  /**
+   * What can be said to whoever the player has turned to (social-focus.js), listed in the corner of the screen.
+   * `about` is null when nobody is focused. Returns the prompts shown, so that the keys can be acted on.
+   */
+  social(about) {
+    const rows = about ? socialPrompts(about) : [], box = $('social-prompts');
+    const text = rows.length ? '<span class="who">' + (about.title || '') + '</span>' + rows.map(row => '<span class="row">' + row.label + ' <kbd>' + row.key + '</kbd></span>').join('') : '';
+    if (this.previous['social-prompts'] !== text) { this.previous['social-prompts'] = text; if (box) { box.innerHTML = text; box.hidden = !rows.length; } }
+    return rows;
+  }
   toggleMap() {
     if (this.gameMap) { this.gameMap.toggle();this.expanded = this.gameMap.open;return; }
     this.expanded = !this.expanded;

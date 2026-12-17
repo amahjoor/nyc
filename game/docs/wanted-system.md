@@ -14,10 +14,10 @@ The rules are in [`dist/wanted.js`](../dist/wanted.js). The police that act on t
 - [x] Heat: once a search is given up the area stays hot; a patrol there that sees the player as described starts the pursuit again, and so does any new crime there
 - [x] Six stars cannot be shaken off
 - [x] Four stars that go on with officers down become five
+- [x] An officer can be talked down at one star with the gun put away ([Turning to somebody](social-focus.md))
 
 ### Left
 
-- [ ] Talk an officer down at one star with the gun put away
 - [ ] Give up: a surrender the player can choose
 - [ ] Tasers and a restraint at two stars, in place of gunfire
 - [ ] The hot area drawn on the map, and the investigation area in blue

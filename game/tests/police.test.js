@@ -616,6 +616,29 @@ test('heat dies down in time, comes back with any new crime there, and six stars
   assert.equal(sim.stars, 6); assert.notEqual(police.state, 'clear'); assert.equal(police.hot, null);
 });
 
+test('an officer can be greeted, warns at a taunt and stops at a second, and at one star can be talked round once', () => {
+  const sim = alone(new Simulation(grid({ roads: [] }))), police = sim.police, officer = { x: sim.player.x + 2, z: sim.player.z };
+  assert.equal(police.social(officer, 'greet').result, 'greets');
+  assert.equal(police.social(officer, 'taunt').result, 'warns'); assert.equal(sim.stars, 0);
+  assert.equal(police.social(officer, 'taunt').result, 'stops'); assert.equal(sim.stars, 1);
+  const said = police.social(officer, 'defuse');
+  assert.equal(said.result, 'letsGo'); assert.ok(said.line.length > 5);
+  assert.equal(sim.stars, 0); assert.equal(police.state, 'clear'); assert.equal(police.hot, null);
+  // Inside five minutes a second stop is not talked away, and provoking the officer is resisting.
+  sim.heat = 1; police.update(.1);
+  assert.equal(police.social(officer, 'defuse').result, 'refuses'); assert.equal(sim.stars, 1);
+  assert.equal(police.social(officer, 'provoke').result, 'escalates'); assert.equal(sim.stars, 2);
+  assert.equal(police.social(officer, 'defuse').result, 'ignores', 'from two stars they are past talking');
+  // Somebody was hurt: no.
+  const violent = alone(new Simulation(grid({ roads: [] })));
+  violent.offence('assault', { seen: true });
+  assert.equal(violent.stars, 1); assert.equal(violent.police.social(officer, 'defuse').result, 'refuses');
+  // A gun in hand, or an officer who is down, and nothing is said.
+  const armed = alone(new Simulation(grid({ roads: [] }))); armed.player.armed = true;
+  assert.equal(armed.police.social(officer, 'greet').result, 'ignores');
+  assert.equal(sim.police.social({ ...officer, dead: true }, 'greet').result, 'ignores');
+});
+
 test('four stars that go on with officers down become five', () => {
   const sim = alone(new Simulation(grid({ roads: [] }))), police = sim.police;
   sim.heat = 4;

@@ -11,6 +11,7 @@ import { roomHasSight, roomLocal, roomPoint, walkRoom } from './room.js';
 import { peopleInRoom, roomWalkStep, shopAisle } from './room-walk.js';
 import { shopStairRoute } from './shop-entrance.js';
 import { streetRoomLine } from './weapon-aim.js';
+import { OFFICER_LINES } from './social-focus.js';
 import { MAX_STARS, OFFENCES, SUSTAINED, starsFor, evadeTime, heatRadius, heatTime } from './wanted.js';
 
 // The police: how wanted the player is, who is sent, how they hunt, and how it
@@ -94,6 +95,7 @@ export class Police {
     // What the police know the player by, and the area that stays hot once a search is given up.
     this.facts = { vehicle: null, outfit: null, face: null, weapon: false }; this.hot = null;
     this._describeAt = 0; this._heatLookAt = 0;
+    this.talkedDownAt = -Infinity; this.tauntedAt = -Infinity;
     this._seen = false; this._unseen = 0; this._lookAt = 0; this._dispatchAt = 0; this._stoppedFor = 0; this._saidAt = -Infinity;
     this.localResponse = false;
     this.localResponders = null;
@@ -202,6 +204,39 @@ export class Police {
   /** The most stars an offence would bring now, done with a gun in front of the police. */
   ceiling(kind) {
     return starsFor(kind, { direct: true, armed: true, victims: this.victims, fallen: this.fallen, rams: this.rammed });
+  }
+
+  /**
+   * The player has turned to an officer and said something (social-focus.js). Not wanted, a greeting gets one back
+   * and a taunt a warning, then a stop. At one star, with nobody hurt, an officer can be talked into letting it go;
+   * provoking them is resisting. Returns {result, line}: 'greets', 'warns', 'stops', 'letsGo', 'refuses', 'escalates'
+   * or 'ignores'.
+   */
+  social(officer, kind) {
+    const sim = this.sim, stars = this.stars, pick = list => list[Math.floor(this._random() * list.length) % list.length];
+    if (!officer || officer.dead || officer.reaction || stars >= 2 || sim.player.armed) return { result: 'ignores', line: '' };
+    if (stars === 1) {
+      if (kind === 'defuse') {
+        // Somebody hurt, an officer struck, or talked round once already in the last five minutes: they are not having it.
+        if (this.victims || this.killed || this.fallen || this.rammed || sim.elapsed - this.talkedDownAt < 300) return { result: 'refuses', line: pick(OFFICER_LINES.refuse) };
+        sim.heat = 0; sim.spotted = false; this.calls.length = 0;
+        this._standDown();
+        this.talkedDownAt = sim.elapsed;
+        return { result: 'letsGo', line: pick(OFFICER_LINES.letGo) };
+      }
+      if (kind === 'provoke') { sim.heat = 2; this.report(sim.player, false, true, this._ride()); return { result: 'escalates', line: pick(OFFICER_LINES.stop) }; }
+      return { result: 'ignores', line: '' };
+    }
+    if (kind === 'greet') return { result: 'greets', line: pick(OFFICER_LINES.greet) };
+    if (kind === 'taunt') {
+      // One taunt is a warning. Another inside half a minute is a stop.
+      const again = sim.elapsed - (this.tauntedAt ?? -Infinity) < 30;
+      this.tauntedAt = sim.elapsed;
+      if (!again || this.neverWanted) return { result: 'warns', line: pick(OFFICER_LINES.warn) };
+      sim.heat = 1; this.report(sim.player, false, true, this._ride());
+      return { result: 'stops', line: pick(OFFICER_LINES.stop) };
+    }
+    return { result: 'ignores', line: '' };
   }
 
   /** Where the pursuit stands (a key of STATUS in wanted.js): what the look of the stars says. */

@@ -3192,6 +3192,72 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
       return person;
     },
     roleHurt:owner=>Boolean(roleInjuries.get(owner)?.reaction),
+    /** Whether somebody has squared up to the player or is fighting them: a word may still calm them. */
+    hostile(person) { return Boolean(person && !person.dead && (person.squared > walkingTime || person.state==='fight')); },
+    /**
+     * The player has turned to somebody and said something (social-focus.js): a greeting, a taunt, a word to calm
+     * them or one to rile them. What they do about it follows their temperament, as everything else they do does.
+     * Returns 'greets', 'ignores', 'leaves', 'objects', 'squares', 'calms', 'refuses' or 'fights'.
+     */
+    social(person, kind, player) {
+      const now = walkingTime;
+      if (!person || person.dead || person.out || person.state==='down' || person.reaction || person.grappled) return 'ignores';
+      const t = temperament(person), squared = person.squared > now, fighting = person.state==='fight';
+      const face = seconds => { person.eyesOn = {x:player.x, z:player.z, y:player.y, until:now+seconds, follow:player}; };
+      // Somebody walking stops for a moment and turns to whoever spoke.
+      const stop = seconds => {
+        if (person.state==='walk') { person.state = 'rest'; person.walkSpeed = 0; }
+        if (person.state==='rest') person.wait = Math.max(person.wait||0, seconds);
+        face(seconds+2);
+      };
+      const goes = plan => {
+        person.pest = null; person.squared = 0;
+        resent(person,'pest');
+        person.fear = {kind:'pest', x:player.x, z:player.z, y:player.y, level:DANGERS.pest.level, gen:0, since:now, seen:now, jolt:now, start:now, act:now,
+          stage:'act', plan:null, pose:null, aimed:false, raised:false, hearsay:false, safe:safeDistance(person,'pest'), course:null, replan:0};
+        setPlan(person,plan);
+      };
+      if (kind==='greet') {
+        if (squared || fighting || person.fear || person.calling) return 'ignores';
+        stop(1.8);
+        return 'greets';
+      }
+      if (kind==='taunt') {
+        if (fighting || person.fear && person.fear.kind!=='pest') return 'ignores';
+        person.taunted = (person.taunted||0)+1;
+        // The timid leave. Most say something the first time and walk off the second. The few with the nerve square up.
+        if (t.nerve < .3) { goes('leave'); return 'leaves'; }
+        if (t.nerve < .72) {
+          if (person.taunted > 1) { goes(t.nerve < .5 ? 'leave' : 'backoff'); return 'leaves'; }
+          person.asking = now+1.6; stop(2.4);
+          return 'objects';
+        }
+        person.fear = null; resent(person,'pest');
+        person.squared = now+14; stop(14);
+        return 'squares';
+      }
+      if (kind==='defuse') {
+        if (!squared && !fighting) return 'ignores';
+        // The more they have been riled the less a word does. Once blows have landed it does less still.
+        const chance = Math.max(.15, .9-.25*Math.max(0,(person.taunted||1)-1)-(fighting ? .35 : 0));
+        if (random() >= chance) { person.taunted = (person.taunted||0)+1; return 'refuses'; }
+        person.squared = 0; person.taunted = 0;
+        if (fighting) {
+          person.strikeDue = null; person.attack = 0; person.once = false;
+          person.fightFrom = null; person.stomach = undefined; person.mad = 0;
+          rejoin(person);
+        } else if (person.state==='rest') person.wait = Math.min(person.wait||0, .6);
+        return 'calms';
+      }
+      if (kind==='provoke') {
+        if (fighting) return 'fights';
+        if (!squared) return 'ignores';
+        person.squared = 0; person.fear = null; person.eyesOn = null;
+        person.state = 'fight'; person.mad = 6; person.fights = true; person.fightFrom ??= {x:person.x, z:person.z};
+        return 'fights';
+      }
+      return 'ignores';
+    },
     meleeTarget(player,bystanders=[],time=0) {
       const waiting=bystanders.filter(actor=>!(actor.absentUntil>time || actor.downUntil>time));
       return inFront(player.x,player.z,player.angle,1.85,.2,player.y,people.concat(waiting),true);

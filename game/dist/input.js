@@ -30,7 +30,7 @@ export class Input {
     this.weaponControls = weaponControls;
     this.phoneButton = phoneButton;
     const actions = {
-      KeyF:'vehicle',KeyE:'interact',KeyR:'lightOrReload',KeyQ:'heavy',
+      KeyF:'vehicle',KeyE:'interact',KeyR:'lightOrReload',KeyQ:'heavy',KeyT:'taunt',
       KeyV:'nextCamera',KeyP:'pause',Escape:'pause',KeyM:'interactionMenu',ArrowUp:'phone',KeyZ:'status',
       BracketLeft:'skateMark',BracketRight:'skateRetry',KeyU:'useItem',KeyY:'tossEmpty',KeyK:'skate',KeyG:'shop',KeyI:'inventory',F6:'view',
     };

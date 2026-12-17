@@ -374,6 +374,13 @@ export class Work {
     talkToPerson(this,person);
   }
 
+  /** A greeting answered in passing, with no menu opened: what they say back. */
+  greet(person) {
+    const line=greetPerson(this,person);
+    if(line)this.speak(person,line);
+    return line;
+  }
+
   street(message='', person=this.pedestrian()) {
     const rows = [];
     if(person?.drivingBus){

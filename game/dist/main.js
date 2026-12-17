@@ -944,13 +944,44 @@ function selectWheel(slot){
 function selectLoadout(slot){
   if(streetControls())sim.equipSlot(slot);
 }
+// Whoever the player has turned to: a fight if blows have been thrown, if they have squared up, or if it is another player.
+let lastStrikeAt=-Infinity, socialRows=[], socialReadyAt=0;
+const isOfficer=person=>sim.police.officers.includes(person) || sim.police.fieldOfficers.includes(person);
+function fightingFocus(person){
+  return Boolean(person.onlinePeer || sim.player.swing || sim.elapsed-lastStrikeAt<4 || crowd?.hostile(person) || isOfficer(person) && sim.police.stars>=2);
+}
+/** The prompts for whoever is focused, drawn in the corner of the screen (hud.js). */
+function updateSocial(){
+  const person=lockedPerson, p=sim.player;
+  if(!person || person.onlinePeer || grabbedPerson || p.armed || p.mode!=='walk'){socialRows=hud.social(null);return;}
+  const officer=isOfficer(person);
+  socialRows=hud.social({officer,hostile:Boolean(crowd?.hostile(person)),stars:sim.police.stars,armed:Boolean(p.armed),
+    more:!officer && Boolean(crowd?.people.includes(person)) && canTalkTo(person),
+    title:officer ? 'OFFICER' : person.sitting ? 'SEATED' : 'PASSERBY'});
+}
+/** Say it: a greeting, a taunt, a word to calm them or one to rile them. */
+function socialAct(kind,person){
+  if(kind==='more'){work.street('',person);return;}
+  if(sim.elapsed<socialReadyAt)return;
+  socialReadyAt=sim.elapsed+.9;
+  if(isOfficer(person)){
+    const {result,line}=sim.police.social(person,kind);
+    if(line)work.speak(person,line);
+    const notice={letsGo:'The officer lets it go.',refuses:'The officer is not having it.',stops:'You are being stopped.',escalates:'That made it worse.'}[result];
+    if(notice)announce(notice);
+    return;
+  }
+  const result=crowd?.social(person,kind,sim.player);
+  if(result==='greets')work.greet(person);
+  else if(result==='refuses')announce('They are not calming down.');
+}
 function meleeFocus(controls){
   const p=sim.player;
   if(!streetControls() || !input.focusing || p.armed || p.mode!=='walk' || sim.room || sim.seat || wheelSelection!==null){
     lockedPerson=null;return;
   }
   const eligible=a=>a && !a.gone && !a.dead && !(a.hp<=0 || a.health<=0 || a.absentUntil>sim.elapsed || a.downUntil>sim.elapsed)
-    && Math.abs((a.y??p.y)-p.y)<1.4 && Math.hypot(a.x-p.x,a.z-p.z)<5.5 && sim._hasSight(p,a);
+    && Math.abs((a.y??p.y)-p.y)<1.4 && Math.hypot(a.x-p.x,a.z-p.z)<7 && sim._hasSight(p,a);
   const actors=[...(crowd?.people||[]),...streetTargets(),...sim.police.officers,...sim.police.fieldOfficers,...(onlineLobby?.joined ? onlineLobby.targets.filter(rival=>!rival.seated) : [])];
   if(!actors.includes(lockedPerson) || !eligible(lockedPerson)){
     lockedPerson=null;
@@ -959,7 +990,8 @@ function meleeFocus(controls){
     const heading=Math.atan2(cameraForward.x,cameraForward.z);
     for(const a of actors){
       const dx=a.x-p.x,dz=a.z-p.z,d=Math.hypot(dx,dz);
-      if(d>4.5 || !d)continue;
+      // Near enough to turn to and speak to (social-focus.js). A blow still needs arm's length.
+      if(d>6 || !d)continue;
       const cosine=(dx*Math.sin(heading)+dz*Math.cos(heading))/d,score=d+2*(1-cosine);
       if(cosine>.25 && score<best && eligible(a)){lockedPerson=a;best=score;}
     }
@@ -967,7 +999,8 @@ function meleeFocus(controls){
   if(lockedPerson){
     controls.aimYaw=Math.atan2(lockedPerson.x-p.x,lockedPerson.z-p.z);
     if(!p.move && !p.swing)p.angle=controls.aimYaw;
-    p.guard=Math.max(p.guard||0,.15);
+    // Fists come up for a fight. Turned to somebody to speak to them, the hands stay down.
+    if(fightingFocus(lockedPerson))p.guard=Math.max(p.guard||0,.15);
     yaw=controls.aimYaw;
   }
 }
@@ -1090,6 +1123,12 @@ function action(name,event) {
     if(name==='pause' || name==='vehicle'){pickup.leave();input.clear();snapChase=true;}
     if(name!=='nextCamera' && name!=='camera')return;
   }
+  // Turned to somebody (hold focus): the first two prompts and the longer menu.
+  if(socialRows.length && lockedPerson && streetControls() && !interaction?.open){
+    const row=name==='interact' ? socialRows[0] : name==='taunt' ? socialRows[1] : name==='shop' ? socialRows.find(r=>r.action==='more') : null;
+    if(row){socialAct(row.action,lockedPerson);return;}
+  }
+  if(name==='taunt')return;
   if(name==='interact' && !interaction?.open){
     const court=pickupCourt();
     if(court){openPickup(court);return;}
@@ -1339,6 +1378,7 @@ function action(name,event) {
     if(weaponControls() && !(sim.player.reloading>0) && !(sim.player.fireWait>0))fireRequested=true;
     return;
   }
+  if(name==='fight' || name==='light' || name==='heavy' || name==='heavyMelee') lastStrikeAt=sim.elapsed;
   if(name==='fight' || name==='light' || name==='heavy' || name==='heavyMelee' || name==='cover') {
     if(sim.doorway?.take)return;
     if(!streetControls() || sim.seat || sim.room)return;
@@ -3933,9 +3973,12 @@ function updateFirstPerson(look,vertical,dt,onPitch){
 
 function updateShoulderLook(controls,dt){
   if(paused)return;
-  const active=!firstPersonActive() && weaponControls();
+  // Turned to somebody to speak to them, the view goes over the shoulder as it does to aim: the player's own body
+  // is to one side and whoever they are speaking to is in the clear.
+  const social=Boolean(lockedPerson) && socialRows.length>0 && !firstPersonActive();
+  const active=!firstPersonActive() && (weaponControls() || social);
   if(!active){shoulderActive=false;return;}
-  const aim=focusedAim(), sensitivity=aim ? .65 : 1;
+  const aim=focusedAim() || social, sensitivity=aim ? .65 : 1;
   shoulderFocus=shoulderActive?THREE.MathUtils.damp(shoulderFocus,Number(aim),15,dt):Number(aim);
   shoulderActive=true;
   yaw+=input.lookDelta*sensitivity;
@@ -4426,6 +4469,7 @@ function frame(now) {
       input.lookDelta=input.lookVertical=0;controls={};
     }
     if(grabbedPerson){lockedPerson=grabbedPerson;controls.aimYaw=yaw=sim.player.angle;}else meleeFocus(controls);
+    updateSocial();
     if(queuedStrike){
       const p=sim.player;
       if(!streetControls() || p.armed || p.mode!=='walk' || p.reaction || sim.room || sim.seat || wheelSelection!==null || sim.elapsed>queuedStrike.expires)queuedStrike=null;

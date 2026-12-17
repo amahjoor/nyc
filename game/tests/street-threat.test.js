@@ -220,6 +220,42 @@ function block(perMetre=.16,options={}){
     }};
 }
 
+test('spoken to, people answer by temperament: a greeting stops them, a taunt sends them off, earns a word or a square-up',()=>{
+  const {crowd,player,tick}=block();
+  try{
+    tick(6);
+    const walking=crowd.people.filter(person=>person.state==='walk' && !person.fear && !person.calling);
+    assert.ok(walking.length>12);
+    const [first,...rest]=walking;
+    assert.equal(crowd.social(first,'greet',player),'greets');
+    assert.equal(first.state,'rest'); assert.equal(first.eyesOn.follow,player); assert.equal(crowd.hostile(first),false);
+    const seen=new Map();
+    for(const person of rest){
+      const nerve=temperament(person).nerve, result=crowd.social(person,'taunt',player);
+      assert.equal(result,nerve<.3 ? 'leaves' : nerve<.72 ? 'objects' : 'squares');
+      if(result==='leaves')assert.equal(person.fear.plan,'leave');
+      if(result==='objects')assert.equal(crowd.hostile(person),false);
+      if(result==='squares')assert.equal(crowd.hostile(person),true);
+      if(!seen.has(result))seen.set(result,person);
+    }
+    assert.ok(seen.has('objects') && seen.has('squares'),'the street has people of each kind: '+[...seen.keys()]);
+    // Taunted a second time, the one who only said something walks off.
+    assert.equal(crowd.social(seen.get('objects'),'taunt',player),'leaves');
+    // Squared up, a greeting is ignored. A word may calm them; another taunt starts the fight.
+    const bold=seen.get('squares');
+    assert.equal(crowd.social(bold,'greet',player),'ignores');
+    const calmed=crowd.social(bold,'defuse',player);
+    assert.ok(calmed==='calms' || calmed==='refuses');
+    assert.equal(crowd.hostile(bold),calmed==='refuses');
+    if(calmed==='calms')assert.equal(crowd.social(bold,'taunt',player),'squares');
+    assert.equal(crowd.social(bold,'provoke',player),'fights');
+    assert.equal(bold.state,'fight'); assert.equal(crowd.hostile(bold),true);
+    assert.equal(crowd.social(first,'provoke',player),'ignores','nobody fights over a hello');
+    assert.equal(crowd.social(first,'defuse',player),'ignores');
+    tick(2);
+  }finally{crowd.dispose?.();}
+});
+
 test('a gun raised on a busy sidewalk empties it outwards, and nobody closes on it at a run',()=>{
   const {crowd,player,gap,tick}=block();
   try{
