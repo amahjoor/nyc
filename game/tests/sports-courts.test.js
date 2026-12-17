@@ -187,3 +187,56 @@ test('soccer grounding samples the same sloping triangles that players see', t =
     assert.equal(view.floorAt(0,x,z),ground.elevation);
   }
 });
+
+test('surveyed playgrounds have reachable check balls and circular scoring arcs with straight corners',async()=>{
+  const {basketballLayout,behindArc}=await import('../dist/basketball.js');
+  let small=0,large=0;
+  for(const court of courts.filter(c=>c.sport==='basketball')){
+    const t=basketballLayout(court);
+    if(t.single)small++;else large++;
+    assert.ok(t.post>t.end && t.post<court.length/2);
+    assert.ok(Math.abs(t.hoop-(t.board-.381))<1e-8);
+    assert.ok(t.side<court.width/2 && t.arcWidth<t.side);
+    assert.ok(t.start<t.hoop-t.arc-.9);
+    assert.ok(behindArc(t,t.hoop-t.arc-.01,0));
+    assert.ok(!behindArc(t,t.hoop-t.arc+.01,0));
+    assert.ok(behindArc(t,t.board,t.arcWidth+.01));
+    assert.ok(!behindArc(t,t.board,t.arcWidth-.01));
+    const match=createPickupMatch(court);
+    match.join(8);match.start();
+    const handler=match.players[0];
+    assert.ok(behindArc(t,handler.u,handler.v));
+    for(const p of match.players){
+      assert.ok(p.u>t.start && p.u<t.end && Math.abs(p.v)<t.side);
+    }
+  }
+  assert.ok(small>30 && large>500);
+});
+
+test('the mesh, contact bodies and scoring plane agree on full and single-basket courts',async t=>{
+  const {basketballLayout,RIM_HEIGHT}=await import('../dist/basketball.js');
+  const previous=globalThis.document,brush=new Proxy({}, {get:()=>()=>{}});
+  globalThis.document={createElement:()=>({getContext:()=>brush})};
+  t.after(()=>{if(previous)globalThis.document=previous;else delete globalThis.document;});
+  for(const court of [courts.find(c=>c.park==='Grand Canal Court'),courts.find(c=>c.sport==='basketball' && c.length<12),
+      courts.find(c=>c.park==='Holcombe Rucker Park')]){
+    const scene=new Scene(),physics=new StreetObjects(),target=basketballLayout(court);
+    const view=createSportsCourts([court],{scene,physics,heightAt:()=>9.3});
+    view.update(court,true,1);scene.updateMatrixWorld(true);
+    const goals=scene.children[0].children.filter(m=>m.name==='Basketball goal');
+    assert.equal(goals.length,target.single?1:2);
+    for(const goal of goals){
+      const actual=goal.getWorldPosition(new Vector3());
+      const point=toCourt(court,actual.x,actual.z);
+      assert.ok(Math.abs(point.v)<.001 && Math.abs(Math.abs(point.u)-target.hoop)<.001);
+      assert.ok(Math.abs(actual.y-RIM_HEIGHT-view.surfaceAt(actual.x,actual.z).elevation)<.001);
+    }
+    const end=fromCourt(court,court.length/2-.065,2),gate=fromCourt(court,0,-court.width/2);
+    assert.ok(physics.contact(end.x,end.z,.25,9.4,null,0)?.body.fixed);
+    assert.ok(!physics.contact(gate.x,gate.z,.25,9.4,null,0));
+    view.swish(0);view.updateLife(court,.1,true);
+    assert.ok(scene.children[0].children.some(m=>m.name==='Basketball net' && m.scale.y>1));
+    view.dispose();
+    assert.equal(physics.groups.size,0);
+  }
+});

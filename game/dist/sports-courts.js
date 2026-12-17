@@ -1,4 +1,6 @@
 import * as THREE from './vendor/three.module.min.js';
+import {basketballPaint} from './court-paint.js';
+import {createCourtHardware,fitPlayground} from './court-hardware.js';
 import { courtTargets, toCourt } from './pickup-match.js';
 import { createSoccerFieldLife, soccerBench, soccerPracticeAssets } from './soccer-field-life.js';
 
@@ -15,44 +17,30 @@ export function addCourtPlaces(data, courts) {
   }
 }
 
-// Paint in reference metres. The same markings stretch to each measured footprint.
-function surfaceMaterial(basketball) {
+function soccerMaterial() {
   const canvas = document.createElement('canvas');
   canvas.width = 1024; canvas.height = 512;
   const ctx = canvas.getContext('2d');
-  const length = basketball ? 30 : 105, width = basketball ? 16 : 68;
+  const length = 105, width = 68;
   ctx.scale(canvas.width / length, canvas.height / width);
   ctx.translate(length / 2, width / 2);
-  ctx.fillStyle = basketball ? '#52726f' : '#538050';
+  ctx.fillStyle = '#538050';
   ctx.fillRect(-length / 2, -width / 2, length, width);
-  if (!basketball) {
-    ctx.fillStyle = '#598656';
-    for (let x = -length / 2; x < length / 2; x += length / 5)
-      ctx.fillRect(x, -width / 2, length / 10, width);
-  }
+  ctx.fillStyle = '#598656';
+  for (let x = -length / 2; x < length / 2; x += length / 5)
+    ctx.fillRect(x, -width / 2, length / 10, width);
   const end = length * .47, side = width * .46;
-  ctx.strokeStyle = '#f3eee1'; ctx.lineWidth = basketball ? .10 : .18;
+  ctx.strokeStyle = '#f3eee1'; ctx.lineWidth = .18;
   ctx.strokeRect(-end, -side, 2 * end, 2 * side);
   ctx.beginPath(); ctx.moveTo(0, -side); ctx.lineTo(0, side); ctx.stroke();
   const arc = (x, y, r, start, stop) => {
     ctx.beginPath(); ctx.arc(x, y, r, start, stop); ctx.stroke();
   };
-  arc(0, 0, basketball ? 1.8 : 9.15, 0, Math.PI * 2);
+  arc(0, 0, 9.15, 0, Math.PI * 2);
   for (let i = 0; i < 2; i++) {
     ctx.save(); ctx.scale(i ? -1 : 1, 1);
-    if (basketball) {
-      ctx.fillStyle = '#a46850';
-      ctx.fillRect(-end, -2.35, 5.8, 4.7);
-      ctx.strokeRect(-end, -2.35, 5.8, 4.7);
-      arc(-end + 5.8, 0, 1.8, -Math.PI / 2, Math.PI / 2);
-      arc(-end + 1.1, 0, 6.25, -Math.PI / 2, Math.PI / 2);
-      for (const sign of [-1, 1]) {
-        ctx.beginPath(); ctx.moveTo(-end, sign * 6.25); ctx.lineTo(-end + 1.1, sign * 6.25); ctx.stroke();
-      }
-    } else {
-      ctx.strokeRect(-end, -20, 16.5, 40); ctx.strokeRect(-end, -9, 5.5, 18);
-      arc(-end + 11, 0, 9.15, -.92, .92);
-    }
+    ctx.strokeRect(-end, -20, 16.5, 40); ctx.strokeRect(-end, -9, 5.5, 18);
+    arc(-end + 11, 0, 9.15, -.92, .92);
     ctx.restore();
   }
   const map = new THREE.CanvasTexture(canvas);
@@ -60,21 +48,7 @@ function surfaceMaterial(basketball) {
   return new THREE.MeshLambertMaterial({ map, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
 }
 
-function basketballNet(){
-  const points=[];
-  const knot=(row,n)=>{
-    const angle=(n+(row%2)*.5)*Math.PI/6,radius=.218-row*.022;
-    return [Math.cos(angle)*radius,-row*.104,Math.sin(angle)*radius];
-  };
-  for(let row=0;row<4;row++)for(let n=0;n<12;n++){
-    const top=knot(row,n);
-    points.push(...top,...knot(row+1,n),...top,...knot(row+1,n+(row%2?1:-1)));
-  }
-  const geometry=new THREE.BufferGeometry();
-  geometry.setAttribute('position',new THREE.Float32BufferAttribute(points,3));
-  return geometry;
-}
-function buildCourt(court, heightAt, assets) {
+function buildCourt(court, heightAt, assets, detail, reusePaint) {
   const { x, z, angle, length, width } = court;
   const targets=courtTargets(court);
   const group = new THREE.Group();
@@ -102,11 +76,13 @@ function buildCourt(court, heightAt, assets) {
     return y === null ? null : Math.max(y, heightAt(x, z));
   }
   floor.computeVertexNormals();
-  const surface = new THREE.Mesh(floor, assets[court.sport]);
+  const basketball=court.sport==='basketball';
+  const surface = new THREE.Mesh(floor, basketball?(reusePaint || basketballPaint(court,detail)):assets.soccer);
+  surface.name=basketball?'Playground paint':'Soccer field';
   surface.receiveShadow = true; group.add(surface);
 
-  const boxes = [], hoops = [], bodies = [];
-  let scoringNet=null;
+  const boxes = [], bodies = [];
+  let playground;
   const deck = (u, v) => floorAt(...world(u, v)) ?? ground(u, v);
   const bar = (u, y, v, a, b, c, color) => boxes.push({ u, y, v, a, b, c, color });
   const upright = (u, v, h, thickness, color) => {
@@ -114,23 +90,11 @@ function buildCourt(court, heightAt, assets) {
     bar(u, base + h / 2, v, thickness, h, thickness, color);
     bodies.push({ id: 'court-post:' + px + ',' + pz, x: px, z: pz, y: base, radius: thickness * .65, height: h, fixed: true });
   };
-  for (const sign of [-1, 1]) {
-    const end = sign * targets.end, white = '#ecebe0';
-    if (court.sport === 'basketball') {
-      const post = sign * length * .49, board = end - sign * .45, rim = sign * targets.hoop, y = deck(rim, 0);
-      upright(post, 0, 3.5, .13, '#64706e');
-      bar((board + post) / 2, y + 3.38, 0, Math.abs(board - post), .1, .13, '#65706d');
-      bar(board, y + 3.48, 0, .08, 1.02, 1.77, white);
-      const face = board - sign * .05;
-      for (const side of [-1, 1]) {
-        bar(face, y + 3.27, side * .29, .015, .43, .035, '#ac5034');
-        bar(face, y + 3.27 + side * .20, 0, .015, .035, .61, '#ac5034');
-      }
-      hoops.push({ u: rim, y: y + 3.05, v: 0, a: 1, b: 1, c: 1, color: '#ce552e' });
-      const net=new THREE.LineSegments(assets.net,assets.cord);
-      net.name='Basketball net';net.position.set(rim,y+3.05,0);group.add(net);
-      if(sign===1)scoringNet=net;
-    } else {
+  if (basketball) {
+    playground=fitPlayground(court,targets,group,deck,world,bodies,bar,assets.hardware??=createCourtHardware());
+  } else {
+    for (const sign of [-1, 1]) {
+      const end = sign * targets.end, white = '#ecebe0';
       const half = targets.goalWidth, top = deck(end, 0) + targets.goalHeight;
       const back = sign * Math.min(length * .495, Math.abs(end) + 1.6);
       const spot=end-sign*targets.penaltySpot;
@@ -145,8 +109,6 @@ function buildCourt(court, heightAt, assets) {
         bar(back, base + h / 2, half * (i / 8 - 1), .018, h, .018, white);
       for (let i = 0; i <= 6; i++) bar(back, base + i * h / 6, 0, .018, .018, half * 2, white);
     }
-  }
-  if (court.sport === 'soccer') {
     const bench = soccerBench(court), y = deck(bench.u, bench.v);
     for (const offset of [-.16, -.05, .06, .17])
       bar(bench.u, y + bench.height - .021, bench.v + offset, 2.1, .042, .096, '#626960');
@@ -162,20 +124,33 @@ function buildCourt(court, heightAt, assets) {
     }
   }
   const transform = new THREE.Object3D(), tone = new THREE.Color();
-  for (const [items, geometry] of [[boxes, assets.box], [hoops, assets.rim]]) {
-    if (!items.length) continue;
-    const mesh = new THREE.InstancedMesh(geometry, assets.metal, items.length);
-    items.forEach(({ u, y, v, a, b, c, color }, i) => {
+  if(boxes.length) {
+    const mesh = new THREE.InstancedMesh(assets.box, assets.metal, boxes.length);
+    boxes.forEach(({ u, y, v, a, b, c, color }, i) => {
       transform.position.set(u, y, v); transform.scale.set(a, b, c); transform.updateMatrix();
       mesh.setMatrixAt(i, transform.matrix); mesh.setColorAt(i, tone.set(color));
     });
     group.add(mesh);
   }
-  return { group, bodies, floorAt, turfAt, scoringNet, netTime:0, dispose() {
-    floor.dispose();
-    for (const child of group.children) if (child.isInstancedMesh) child.dispose();
-    group.removeFromParent();
-  } };
+  function freePaint(){
+    if(!basketball)return;
+    surface.material.map.dispose();surface.material.dispose();
+  }
+  return { group, bodies, floorAt, turfAt, scoringNet:playground?.scoringNet, netTime:0,
+    setDetail(distance){
+      if(!basketball || (detail?distance<125:distance>92))return;
+      detail=!detail;freePaint();
+      surface.material=basketballPaint(court,detail);
+    },
+    dispose(changingTerrain=false) {
+      if(!changingTerrain)freePaint();
+      playground?.dispose();
+      floor.dispose();
+      for (const child of group.children) if (child.isInstancedMesh) child.dispose();
+      group.removeFromParent();
+      if(basketball && changingTerrain)return {detail,material:surface.material};
+    }
+  };
 }
 
 export function createSportsCourts(courts, { scene, heightAt, physics, sound = () => {} }) {
@@ -194,6 +169,14 @@ export function createSportsCourts(courts, { scene, heightAt, physics, sound = (
     swish(id){const view=active.get(courts[id]);if(view?.scoringNet)view.netTime=.48;},
     floorAt(id, x, z) { return active.get(courts[id])?.floorAt(x, z) ?? heightAt(x, z) + .06; },
     turfAt(id, x, z) { return active.get(courts[id])?.turfAt(x, z) ?? null; },
+    surfaceAt(x,z){
+      for(const [court,view] of active){
+        if(Math.abs(court.x-x)+Math.abs(court.z-z)>court.length+court.width)continue;
+        const elevation=view.floorAt(x,z);
+        if(elevation!==null)return {elevation,kind:court.sport==='basketball'?'basketball-court':'soccer-field',normal:{x:0,y:1,z:0}};
+      }
+      return null;
+    },
     soccerSurfaceAt(x, z) {
       for (const [court, view] of active) {
         if (court.sport !== 'soccer' || Math.hypot(x - court.x, z - court.z) > Math.hypot(court.length, court.width) / 2) continue;
@@ -206,22 +189,24 @@ export function createSportsCourts(courts, { scene, heightAt, physics, sound = (
       if (!visible && !active.size) { lastX = Infinity; return; }
       if (visible && terrainRevision === revision && Math.hypot(focus.x - lastX, focus.z - lastZ) < 24) return;
       for (const [court, view] of active) {
-        if (!visible || Math.hypot(court.x - focus.x, court.z - focus.z) > 320) remove(court, view);
+        const distance=Math.hypot(court.x-focus.x,court.z-focus.z);
+        if (!visible || distance > 320) remove(court, view);
         else if (revision !== terrainRevision) {
-          view.dispose();
-          Object.assign(view, buildCourt(court, heightAt, assets));
+          // Street elevation can change repeatedly as a block streams in.
+          // The court artwork and texel density survive those revisions.
+          view.setDetail(distance);
+          const paint=view.dispose(true);
+          Object.assign(view,buildCourt(court,heightAt,assets,paint?.detail,paint?.material));
           mount(court, view);
           view.life?.refreshTerrain();
-        }
+        }else view.setDetail(distance);
       }
       revision = terrainRevision; lastX = visible ? focus.x : Infinity; lastZ = focus.z;
       if (!visible) return;
       for (const court of courts) {
         if (active.has(court) || Math.hypot(court.x - focus.x, court.z - focus.z) > 290) continue;
-        assets ||= { soccer: surfaceMaterial(false), basketball: surfaceMaterial(true),
-          box: new THREE.BoxGeometry(), rim: new THREE.TorusGeometry(.225, .021, 6, 24).rotateX(Math.PI / 2),
-          net:basketballNet(),cord:new THREE.LineBasicMaterial({color:0xf3eee1}),metal: new THREE.MeshLambertMaterial() };
-        const view = buildCourt(court, heightAt, assets);
+        assets ||= {soccer:soccerMaterial(),box:new THREE.BoxGeometry(),metal:new THREE.MeshLambertMaterial()};
+        const view = buildCourt(court, heightAt, assets, Math.hypot(court.x-focus.x,court.z-focus.z)<105);
         active.set(court, view);mount(court, view);
       }
     },

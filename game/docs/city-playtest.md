@@ -15,7 +15,7 @@ This checklist tracks the web and desktop game. A checked item has been exercise
 - [x] Watch an officer exit a car facing away, turn and track a moving target from a standing and kneeling position. Check the muzzle and the timing of shots.
 - [ ] Stay inside after the first patrol goes down. Listen for the siren at the car, watch for the next search team at the door and check that fallen people stay in place.
 - [ ] Follow an investigation from arrival through scene work and removal. Look for distinct medical, investigative and transport roles, including inside shops.
-- [ ] Visit a full basketball court and a small playground. Check stripes, hoop heights, net, backboard, rim and where a shot scores.
+- [x] Visit a full basketball court and a small playground. Check stripes, hoop heights, net, backboard, rim and where a shot scores.
 - [ ] Hold and release a shot while moving. Check the timing mark on your character in third person, first person and online.
 - [ ] Walk up to a court before a game. Play solo and then with two friends, identify the regulars who fill the other spots, and find the rest watching from the sideline.
 - [x] Pick up a sleeve or book, put it down or carry it to the clerk and pay once. Find it in inventory after reloading and hold it again.
