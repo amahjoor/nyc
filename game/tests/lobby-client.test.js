@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 
 // The lobby client in a page with a stub document, a scripted socket and a
 // clock the test advances. Returns the pieces a test drives and inspects.
-async function page(t, {joinTicket = async () => ({ url: 'wss://lobby.test/lobby', ticket: 'ticket' }), transport, decor, combat } = {}) {
+async function page(t, {joinTicket = async () => ({ url: 'wss://lobby.test/lobby', ticket: 'ticket' }), transport, decor, combat, car = () => null } = {}) {
   let clock = 1000;
   const elements = new Map(), sockets = [], said = [], pageEvents = new Map(), mapped = [], groups = [];
   const motion = { pose: null, ride: null, awake: true, heat: 0 };
@@ -36,7 +36,7 @@ async function page(t, {joinTicket = async () => ({ url: 'wss://lobby.test/lobby
   const account = { profile: { balance: 0 }, enter: async () => true, join: () => joinTicket(), updateBalance() {}, logout: async () => {} };
   const driven = [];
   const clocks = [];
-  const city = { disconnect() {}, release() {}, time(seconds, transit) { clocks.push([seconds, transit]); }, advance() {}, drivers(rows) { driven.length = 0; driven.push(...rows); }, capture: () => ({}), receive() {}, contact() {}, denyDrive() {}, car: () => null, transport };
+  const city = { disconnect() {}, release() {}, time(seconds, transit) { clocks.push([seconds, transit]); }, advance() {}, drivers(rows) { driven.length = 0; driven.push(...rows); }, capture: () => ({}), receive() {}, contact() {}, denyDrive() {}, car, transport };
   const ui = createLobbyUI({ scene: { add(group) { groups.push(group); } }, layers: [], account, city, announce: text => said.push(text), getShop: () => null,
     sample: () => ({ x: 1, y: 0, z: 2, angle: 0, mode: 'walk', space: 'street', visible: true }),
     sampleMotion: () => motion,
@@ -56,6 +56,37 @@ async function page(t, {joinTicket = async () => ({ url: 'wss://lobby.test/lobby
     frame(ms = 16) { clock += ms; ui.frame(clock, ms / 1000); },
   };
 }
+
+test('car doors follow the friend by the handle and close when their motion ends', async t => {
+  const car = { x: 2, y: 0, z: 2 };
+  const game = await page(t, { car: id => id === 'sedan-1' ? car : null });
+  await game.ui.open(true, true); game.welcome(); await game.play(100);
+  const door = ['sedan-1', -1, .83];
+  game.motion.door = door;
+  game.frame(120);
+  const latest = () => game.socket.sent.findLast(row => row[0] === 'motion');
+  assert.deepEqual(latest()[10], door);
+  game.motion.door = null;
+  game.frame(120);
+  assert.equal(latest().length, 10);
+
+  const peer = x => game.socket.receive({ type: 'snapshot', online: 2, space: 'street', near: [[4, 'Broadway', x, 0, 2, 0, 0, 1, -1]] });
+  const motion = (...extra) => game.socket.receive({ type: 'city', host: 7, seconds: 1, space: 'street', motion: [[4, null, null, 0, null, null, null, 0, ...extra]] });
+  peer(30); motion(door); game.frame();
+  assert.equal(car.peerDoors, undefined);
+  peer(1); motion(['sedan-1', -1, 2]); game.frame();
+  assert.equal(car.peerDoors, undefined);
+  motion(door); game.frame(60);
+  assert.ok(car.peerDoors.right > 0 && car.peerDoors.right < door[2]);
+  assert.equal(car.peerDoors.left, 0);
+  motion();
+  for (let i = 0; i < 25; i++) game.frame(16);
+  assert.equal(car.peerDoors, undefined);
+  motion(door); game.frame();
+  assert.ok(car.peerDoors.right > 0);
+  game.socket.drop(1006);
+  assert.equal(car.peerDoors, undefined);
+});
 
 test('a dropped session says why, rejoins by itself and reports the return', async t => {
   const game = await page(t);

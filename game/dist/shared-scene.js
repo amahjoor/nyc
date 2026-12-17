@@ -9,6 +9,16 @@ const finite = (n, limit = 100000) => Number.isFinite(n) && Math.abs(n) <= limit
 const text = (s, limit) => typeof s === 'string' && s.length <= limit;
 const round = (v, scale = 100) => Math.round((Number.isFinite(v) ? v : 0) * scale) / scale;
 
+export function packDoor(sim){
+  const m=sim.player.move;
+  if(!m || !(m.access || m.kind==='bail') || m.approach?.length)return null;
+  const car=sim.cars.find(c=>c.id===m.car);
+  const open=round(car?.doorOpen);
+  return open>0?[String(car.id),car.doorSide,open]:null;
+}
+export const validDoor = d=>Array.isArray(d) && d.length===3 && text(d[0],96) && d[0].length>0 &&
+  (d[1]===-1 || d[1]===1) && finite(d[2],1) && d[2]>0;
+
 export function packCar(car) {
   const id = car.identity;
   return [String(car.id), car.type, round(car.x), round(car.y), round(car.z), round(car.angle,1000),

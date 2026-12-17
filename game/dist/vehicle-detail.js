@@ -1,4 +1,4 @@
-import {DOOR_SWING} from './door-hardware.js';
+import {DOOR_SWING,visibleDoor} from './door-hardware.js';
 // The articulated and batched exteriors classify the same triangles as glazing.
 import * as THREE from './vendor/three.module.min.js';
 import { reflectGlass } from './vehicle-finish.js';
@@ -21,7 +21,7 @@ glass.onBeforeCompile = lightenInside;
 glass.name = 'Car glass';
 const char = new THREE.MeshStandardMaterial({ color: 0x292727, metalness: .23, roughness: .91, side: THREE.DoubleSide });
 export function hasAlteredGlazing(car) {
-  return Boolean(car.brokenGlass || car.shotGlass || car.glassDamage || car.missingDoors || car.doorOpen || car.destroyed ||
+  return Boolean(car.brokenGlass || car.shotGlass || car.glassDamage || car.missingDoors || car.doorOpen || car.peerDoors || car.destroyed ||
     (car.dents && Object.values(car.dents).some(depth => depth > .055)));
 }
 
@@ -281,7 +281,7 @@ export function poseExterior(detail, car) {
   const dents = car.dents || {};
   for (const [i, side] of [1,-1].entries()) {
     const door = doors[i], flag = doorPanel(side), crush = dents[flag] || 0;
-    door.rotation.y = side === car.doorSide ? -side * (car.doorOpen || 0) * DOOR_SWING : 0;
+    door.rotation.y = -side * visibleDoor(car,side) * DOOR_SWING || 0;
     const doorCrush = localCrush(car.crushZones,flag,.12,crush);
     door.rotation.z = side * .075 * doorCrush;
     door.position.x = side * (detail.width - .14 * doorCrush);

@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {drivingCity} from './fixtures/parked-cab.js';
 import {createOnlineCity} from '../dist/online-city.js';
-import {packCar,validScene,unpackActor} from '../dist/shared-scene.js';
+import {packCar,packDoor,validDoor,validScene,unpackActor} from '../dist/shared-scene.js';
+import {remoteDoors} from '../dist/online-doors.js';
 import {DOOR_SWING} from '../dist/door-hardware.js';
 import {createCar,updateCarVisuals} from '../dist/world.js';
 import {designFor} from '../dist/vehicle-designs.js';
@@ -36,6 +37,40 @@ function street(extras=[]){
 }
 
 const streetFrame=car=>({cars:[packCar(car)],actors:[],props:[],doors:[],glass:[]});
+
+test('remote door motion follows the right panel without moving or taking over the car',()=>{
+  const {sim,car,p}=street(), remote=remoteDoors();
+  const mesh=createCar({model:generateVehicle(designFor('Toyota','RAV4',2021,'suv'))});
+  const {doors:[left,right]}=mesh.userData.detail;
+  const other={...car,doorOpen:.4,doorSide:1,controlled:true};
+  const before=packCar(other);
+  Object.assign(p,{x:car.x-1.5,z:car.z});
+  assert.equal(packDoor(sim),null);
+  assert.ok(sim.interact(car));
+  for(let i=0;i<39;i++)sim.step({},1/60);
+  const pose=packDoor(sim);
+  assert.ok(validDoor(pose) && pose[1]===-1 && pose[2]>.6);
+  for(const bad of [null,[car.id,0,.5],[car.id,1,1.1],[car.id,-1,-1],['',1,1],[car.id,1,NaN]])assert.ok(!validDoor(bad));
+  remote.reach(other,{...p,x:car.x+8},pose);
+  remote.reach(other,{...p,y:car.y+6},pose);
+  assert.ok(!other.peerDoors);
+  for(let i=0;i<12;i++){
+    remote.reach(other,p,pose);
+    remote.step(1/60);
+    updateCarVisuals(mesh,other,1/60);
+    assert.equal(left.rotation.y,-.4*DOOR_SWING);
+    if(!i)assert.ok(right.rotation.y>0 && right.rotation.y<pose[2]*DOOR_SWING);
+  }
+  assert.ok(right.rotation.y>.6);
+  assert.deepEqual(packCar(other),before);
+  for(let i=0;i<24;i++)remote.step(1/60);
+  updateCarVisuals(mesh,other,1/60);
+  assert.equal(right.rotation.y,0);
+  assert.ok(!other.peerDoors);
+  remote.reach(other,p,pose);
+  remote.clear();
+  assert.ok(!other.peerDoors);
+});
 
 test('traffic carries its own driver between street reports and across a change of car order',()=>{
   const cast=[],host=street(cast),guest=street();

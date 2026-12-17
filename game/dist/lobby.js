@@ -5,7 +5,8 @@ import {createFeed} from './online-feed.js';
 import { pieModel } from './slice-rush.js';
 import { pizzaModels } from './slice-props.js';
 import { remoteCharacter } from './online-avatar.js';
-import { SCENE_INTERVAL } from './shared-scene.js';
+import { SCENE_INTERVAL, validDoor } from './shared-scene.js';
+import { remoteDoors } from './online-doors.js';
 import { buildCar, createCarMaterial, wheelGeometry, WHEEL } from './vehicle-model.js';
 import { bikeGeometry } from './bikes.js';
 import { createSkateboard } from './skateboard.js';
@@ -128,6 +129,7 @@ const validPeer = row => Array.isArray(row) && row.length===9 && Number.isSafeIn
 export function createLobbyUI({scene,layers,sample,travel,route,showOnMap,announce,getShop,city,sampleMotion,account,offline,onPickup,pickupShirt,onSlice,onJoined,decor,combat}){
   const el=id=>document.getElementById('lobby-'+id);
   const peers=new Map(),dialog=el('dialog');
+  const doors=remoteDoors();
   // Players beyond the nearby rows, or in another space: enough to place them on the map.
   const elsewhere=new Map();
   const everyone=()=>new Map([...[...elsewhere].filter(([key])=>!peers.has(key)),...peers]);
@@ -173,6 +175,7 @@ export function createLobbyUI({scene,layers,sample,travel,route,showOnMap,announ
     el('actions').hidden=!joined;el('badge').textContent=joined?online+' ONLINE':'OFFLINE';
   }
   function clearPeers(){
+    doors.clear();
     for(const p of peers.values())removePeer(p);
     peers.clear();walkers.length=0;bodies.length=0;targets.length=0;roster.clear();showOnMap([]);
   }
@@ -260,9 +263,9 @@ export function createLobbyUI({scene,layers,sample,travel,route,showOnMap,announ
         // How far the lobby has brought the bus timetable forward for everyone.
         transit=Number.isFinite(m.transit) && m.transit>=0?m.transit:0;
         motion.clear();
-        for(const [peer,pose,ride,status,seat,craft,,armed] of m.motion){
+        for(const [peer,pose,ride,status,seat,craft,,armed,door] of m.motion){
           const aboard=!ride && validBerth(craft)?craft:null;
-          motion.set(peer,{pose,ride,seat:validRider(seat)?seat:null,craft:aboard,armed:armed===1});
+          motion.set(peer,{pose,ride,seat:validRider(seat)?seat:null,craft:aboard,armed:armed===1,door:validDoor(door)?door:null});
           if(aboard?.length===11)city.transport?.pilot(peer,aboard);
           const condition=status===1 || status===2?status:0;
           if((conditions.get(peer)||0)!==condition){
@@ -476,7 +479,9 @@ export function createLobbyUI({scene,layers,sample,travel,route,showOnMap,announ
       // Wasted by another player: the lobby is told whose doing it was before it is told of the death.
       if(state.status===1 && !slainSent && state.slayer)socket.send(JSON.stringify(['slain',state.slayer]));
       slainSent=state.status===1;
-      socket.send(JSON.stringify(['motion',state.pose,state.ride,state.awake,state.heat,state.status||0,state.seat||null,state.craft||null,state.cab||null,state.armed?1:0]));
+      const report=['motion',state.pose,state.ride,state.awake,state.heat,state.status||0,state.seat||null,state.craft||null,state.cab||null,state.armed?1:0];
+      if(state.door)report.push(state.door);
+      socket.send(JSON.stringify(report));
       if(host===id && now-publishedAt>=SCENE_INTERVAL){
         publishedAt=now;socket.send(JSON.stringify(['scene',city.capture()]));
       }
@@ -489,6 +494,7 @@ export function createLobbyUI({scene,layers,sample,travel,route,showOnMap,announ
     bodies.length=0;targets.length=0;
     for(const [peerId,p] of peers){
       const pos=p.group.position, state=motion.get(peerId);
+      if(state?.door && p.mode===0)doors.reach(city.car(state.door[0]),p,state.door);
       // A driver or passenger is drawn in the car as this game shows it, never trailing behind it.
       const carId=state?.ride?.[0] ?? state?.seat?.[0], car=carId==null?null:city.car(carId);
       // The same for an aircraft, a boat or a bike, with whoever is inside one left undrawn.
@@ -539,5 +545,6 @@ export function createLobbyUI({scene,layers,sample,travel,route,showOnMap,announ
       }
       if(p.pie)p.character.placeCarry(p.pie,p.figure.rotation.y);
     }
+    doors.step(dt);
   }};
 }

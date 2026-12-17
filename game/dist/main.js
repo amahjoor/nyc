@@ -1547,7 +1547,7 @@ async function openOnlineLobby(autoJoin = false, signedIn = false) {
     const modules=await prepareLobby();
     if(!modules){announce('Multiplayer could not load · try Online lobby from the map');return;}
     if(onlineLobby)return;
-    const [{createLobbyUI},{createOnlineCity},{capturePose},{packCar}]=modules;
+    const [{createLobbyUI},{createOnlineCity},{capturePose},{packCar,packDoor}]=modules;
     onlineCity=createOnlineCity(sim,crowd,gfx,()=>sharedExtras,day=>{weekday=day;clockWas=gfx.hours;},()=>({bikes:bikeTraffic,rooms:storefronts?.rooms,fronts:storefronts,policeScene}),applyNpcShot);
     sim.streetObjects.onStrike=(hit,actor,vx,vz,vehicle)=>{
       if(onlineCity.replica && (actor===sim.player || actor===sim.vehicle))
@@ -1562,7 +1562,7 @@ async function openOnlineLobby(autoJoin = false, signedIn = false) {
       onPickup:message=>pickup?.receive(message),pickupShirt:id=>pickup?.shirtFor(id),city:onlineCity,sampleMotion:()=>({pose:capturePose(playerBody,sim.player),
         ride:sim.player.mode==='drive' && sim.vehicle?packCar(sim.vehicle):bookedCab()?packCar(bookedCab()):null,awake:!paused&&!mapOpen&&!document.hidden,heat:sim.heat,
         // Wasted and busted are named, so friends are told even if they were looking away.
-        status:sim.ending?.kind==='wasted'?1:sim.ending?.kind==='busted'?2:0,seat:riderSeat(),
+        status:sim.ending?.kind==='wasted'?1:sim.ending?.kind==='busted'?2:0,seat:riderSeat(),door:packDoor(sim),
         // Whose doing it was, if another player's, and whether the pistol is in this player's hand.
         slayer:sim.slayer||0,armed:Boolean(sim.player.armed) && sim.player.mode==='walk' && !sim.ending,
         // The aircraft, boat or bike this player has the controls of, or rides along in.

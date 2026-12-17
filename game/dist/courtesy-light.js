@@ -1,4 +1,5 @@
 import * as THREE from './vendor/three.module.min.js';
+import {visibleDoor} from './door-hardware.js';
 
 // A soft footprint of the door lamp. Using a local patch on the road
 // avoids a scene-wide light and a new shader variant on every material.
@@ -53,9 +54,10 @@ export function closeCourtesy(detail){
 
 export function updateCourtesy(detail,car,dt,display){
   if(car.destroyed || car.burningSince!=null)return closeCourtesy(detail);
-  const side=car.doorSide===-1?-1:1;
+  const left=visibleDoor(car,1),right=visibleDoor(car,-1);
+  const side=right>left?-1:1;
   const door=detail.doors[side<0?1:0];
-  const open=door.visible?car.doorOpen||0:0;
+  const open=door.visible?Math.max(left,right):0;
   if(!detail.courtesy && (!display || open<=.01))return;
   const light=detail.courtesy??=lightCabin(detail);
   const {pool,bulb,lit}=light;

@@ -87,6 +87,13 @@ test('friends share one street scene, retain it on late join and elect a new pub
   assert.deepEqual((await first).frame,scene);assert.equal((await design).design.height,1.97);
   const action=wait(a.ws,m=>m.type==='contact');
   b.send('contact',a.id,['door','shop42',1,.2,'']);assert.equal((await action).source.x,13);
+  // A player opens a door before taking a seat. This conveys no claim to drive the car.
+  const hinge=[car[0],-1,.84];
+  b.send('motion',null,null,true,0,0,null,null,null,0,hinge);
+  const entry=await wait(a.ws,m=>m.type==='city' && m.motion.some(row=>row[8]));
+  assert.deepEqual(entry.motion.find(row=>row[0]===b.id).slice(2),[null,0,null,null,null,0,hinge]);
+  b.send('motion',null,null,true,0,0,null,null,null,0,[car[0],1,1.8]);
+  await wait(a.ws,m=>m.type==='city' && m.motion.some(row=>row[0]===b.id && row.length===8));
   b.send('motion',null,car,true,0);
   const motion=await wait(a.ws,m=>m.type==='city' && m.motion.some(row=>row[2]));
   assert.deepEqual(motion.motion[0][2],car);assert.equal(motion.seconds,0);

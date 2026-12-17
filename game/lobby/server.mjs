@@ -8,7 +8,7 @@ import {pathToFileURL} from 'node:url';
 import {WebSocketServer, WebSocket} from 'ws';
 import {LEGACY_PROTOCOL,PROTOCOL,TICK_MS,RADIUS,MAX_NEARBY,MAX_ROSTER,ROSTER_TICKS,MODES,SIGNALS,SPRINT,SPRINT_REWARD,COLOURS} from '../dist/lobby-protocol.js';
 
-import { SCENE_INTERVAL, SCENE_RADIUS, validCar, validScene, validPane, validSeat, validCraft, validAboard, validDecor } from '../dist/shared-scene.js';
+import { SCENE_INTERVAL, SCENE_RADIUS, validCar, validScene, validPane, validSeat, validCraft, validAboard, validDecor, validDoor } from '../dist/shared-scene.js';
 
 const {courts}=JSON.parse(readFileSync(new URL('../dist/courts.json',import.meta.url)));
 
@@ -198,7 +198,7 @@ export function createLobby({limit=512, origins=null, accounts=null, accountOrig
           !Number.isInteger(tint) || tint<0 || tint>=COLOURS.length ||
           typeof space!=='string' || !/^[a-z0-9:,._/-]{1,80}$/i.test(space)) return ws.close(1008,'Invalid position');
         if(p.space!==space || Math.hypot(p.x-x,p.z-z)>SCENE_RADIUS){
-          p.host=0;p.scene=null;p.lastScene=0;p.ride=null;p.seat=null;p.cab=null;
+          p.host=0;p.scene=null;p.lastScene=0;p.ride=null;p.seat=null;p.cab=null;p.door=null;
           // What they said of a home belongs to that home, and what they were shown of one to the last one they stood in.
           if(p.space!==space){p.decor=null;p.decorSeen=0;}
         }
@@ -214,7 +214,7 @@ export function createLobby({limit=512, origins=null, accounts=null, accountOrig
         p.profile=m[1];p.profileAt=now;p.revision++;
       }else if(p.modern && m[0]==='motion'){
         // Status is 1 while wasted and 2 while busted. Earlier clients send neither it, a seat nor a craft.
-        const [,pose,ride,awake,heat,status=0,seat=null,craft=null,cab=null,armed=0]=m;
+        const [,pose,ride,awake,heat,status=0,seat=null,craft=null,cab=null,armed=0,door]=m;
         if (pose!==null && !(Array.isArray(pose) && pose.length===8 &&
           pose.slice(0,7).every(n=>bounded(n,10)) && typeof pose[7]==='string' &&
           pose[7].length<=1024 && pose[7].length%4===0 && /^[A-Za-z0-9+/]+={0,2}$/.test(pose[7]))) return;
@@ -236,6 +236,8 @@ export function createLobby({limit=512, origins=null, accounts=null, accountOrig
         p.armed=armed===1?1:0;
         // Someone riding in a cab they booked reports the cab and their seat in it.
         p.status=condition;p.seat=occupied?null:seat;
+        p.door=p.mode===0 && p.space==='street' && !ride && !seat && !craft && !condition && validDoor(door) ? door : null;
+        if(p.door)p.doorAt=now;
         if(p.seat && p.seat[0]!==sat){
           const driver=[...players.values()].find(other=>other!==p && other.space===p.space && other.ride?.[0]===p.seat[0]);
           if(driver)tell('with',p,driver.name);
@@ -403,7 +405,11 @@ export function createLobby({limit=512, origins=null, accounts=null, accountOrig
           send(p.ws,{type:'scene',host:host.id,space:p.space,frame:host.scene});p.lastScene=host.sceneAt;
         }
         send(p.ws,{type:'city',host:p.host,space:p.space,seconds:(clock()-startedAt)/1000,transit,
-          motion:visible.filter(o=>o.modern).map(o=>[o.id,o.pose,o.ride,o.status,o.seat,o.craft || o.aboard,o.cab,o.armed])});
+          motion:visible.filter(o=>o.modern).map(o=>{
+            const row=[o.id,o.pose,o.ride,o.status,o.seat,o.craft || o.aboard,o.cab,o.armed];
+            if(o.door && now-o.doorAt<500)row.push(o.door);
+            return row;
+          })});
       }
       p.ws.send(heading+nearby.join(',')+'],"space":'+JSON.stringify(p.space)+'}');
     }
