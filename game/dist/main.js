@@ -2551,7 +2551,7 @@ function dressPlayer() {
   }).catch(error=>{if(key===playerDesign)playerDesign='';console.warn('The player could not be drawn:',error);});
 }
 /** Put the player's body where the player is, in the pose for what they are doing. */
-let traversalPose,pickupBlendPose;
+let traversalPose,pickupBlendPose,strokePose;
 function showPlayer(dt,p,floor,eyeView,riding) {
   const mesh=playerBody.mesh;
   const lensActive=phoneCameraActive();
@@ -2659,13 +2659,29 @@ function showPlayer(dt,p,floor,eyeView,riding) {
     mesh.position.y+=.095-.33*p.board.tuck+skateStance.hips;
   }
   else if(p.water && !p.grounded && !ending){
-    const moving=Math.min(1,Math.abs(p.speed));
-    moves.sample(moving>.15?'swim':'treadWater',sim.elapsed,pose);
-    const lean=.12+moving*.94, back=.75*Math.sin(lean);
-    mesh.rotateX(lean);
-    mesh.position.y+=1.52*(1-Math.cos(lean));
-    mesh.position.x-=Math.sin(p.angle)*back;
-    mesh.position.z-=Math.cos(p.angle)*back;
+    const w=p.water;
+    if(w.exit)moves.sample('climb',w.exit.t*1.3,pose);
+    else{
+      const time=w.phase??sim.elapsed, effort=w.effort??Math.min(1,Math.abs(p.speed));
+      const pitch=w.tilt||0, moving=Math.max(effort,Math.abs(pitch));
+      const dive=THREE.MathUtils.smoothstep(w.depth||0,0,.58);
+      const lean=.11+moving*1.14+pitch*(pitch>0?1.58:1.16)+moving*dive*.18;
+      moves.sample('treadWater',time,pose);
+      if(moving>.001){
+        strokePose??=moves.newPose();
+        moves.sample('swim',time,strokePose);
+        moves.blend(pose,strokePose,moving,pose);
+        if(dive){
+          moves.sample('diveStroke',time,strokePose);
+          moves.blend(pose,strokePose,moving*dive,pose);
+        }
+      }
+      const back=.93*Math.sin(lean);
+      mesh.rotateX(lean);
+      mesh.position.y+=1.52*(1-Math.cos(lean))+.035*Math.sin(time*6.61);
+      mesh.position.x-=Math.sin(p.angle)*back;
+      mesh.position.z-=Math.cos(p.angle)*back;
+    }
   }
   else if(driving)moves.sample(p.duckAmount>.01?'driveDuck':held,p.duckAmount||sim.elapsed,pose);
   else if(traversing){

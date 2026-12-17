@@ -1,5 +1,6 @@
 import { DOOR_TIME } from './car-door.js';
 import { meleeMoves } from './melee-moves.js';
+import { writeSwimming } from './swim-motion.js';
 import { writeBasketballMoves } from './basketball-motion.js';
 import { qrot } from './body.js';
 // The movements nobody recorded, written out pose by pose (body-motion.js says how a pose is written).
@@ -142,12 +143,7 @@ export function writeMovements(motion) {
   // Soaking up the landing: folded over the knees, arms out and ahead.
   motion.define('skateAbsorb',{seconds:1,base:'skateRoll',keys:[[0,{'+spine_01':['x',18],'+spine_03':['x',6],'+Head':['x',-12],
     '+upperarm_l':['z',10,'x',-22],'+upperarm_r':['z',-8,'x',-16],'+lowerarm_l':['x',36],'+lowerarm_r':['x',30]}]]});
-  const pull={upperarm_l:['y',-94,'z',-8],lowerarm_l:['x',8],upperarm_r:['y',54,'z',-23],lowerarm_r:['x',58],
-    thigh_l:['x',-14],calf_l:['x',17],thigh_r:['x',11],calf_r:['x',29]};
-  motion.define('swim',{seconds:1.48,loop:true,base:'idle',keys:[[0,pull],[.74,mirror(pull)]]});
-  const scull={upperarm_l:['z',-44,'y',-32],upperarm_r:['z',44,'y',32],lowerarm_l:['x',55],lowerarm_r:['x',55],
-    thigh_l:['x',-29],calf_l:['x',62],thigh_r:['x',7],calf_r:['x',27]};
-  motion.define('treadWater',{seconds:1.9,loop:true,base:'idle',keys:[[0,scull],[.95,mirror(scull)]]});
+  writeSwimming(motion,mirror);
   const cycling={ '+spine_01':['x',29], '+neck_01':['x',-16], '+Head':['x',-4], upperarm_l:['z',-62,'y',-40],upperarm_r:['z',62,'y',40] };
   const crank={thigh_l:['x',-84],calf_l:['x',107],foot_l:['x',-12],
     thigh_r:['x',-31],calf_r:['x',43],foot_r:['x',-8]};
