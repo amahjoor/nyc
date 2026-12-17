@@ -62,8 +62,17 @@ export function atMeetingPlace(place, now) {
   return Math.hypot(now.x - place.x, now.z - place.z) <= 6;
 }
 
-export function outingScene(kind, character, name, place) {
-  const [setting, greeting] = {
+const dateNights=[
+  ['When did you know you wanted to see me again?', 'Tell them about the first time you made each other laugh', 'We remembered the first time we made each other laugh.', 'I was trying so hard to play it cool. Then you started laughing too.'],
+  ['If we had the whole city to ourselves for one night, where would we go?', 'Take the long way home together', 'We planned a walk with no directions.', 'Deal. No map. First one to ask where we are buys breakfast.'],
+  ['I never asked. What should we tell people about how we met?', 'Give them the unflattering version', 'We decided to tell the whole messy story.', 'You know what? That’s my favorite version. Keep the part where I forgot what I was saying.'],
+  ['I’m putting together a playlist for us. I need a first song.', 'Pick a song for a dance in the kitchen', 'We picked a song for our kitchen.', 'I’m warning you now. If it comes on, we’re dancing. I don’t care if the toast burns.'],
+  ['One thing I’d keep from tonight is how quiet it got when you sat down.', 'Put the phones away for the evening', 'We made time to be together without our phones.', 'Thank you. I’ve been waiting all day to have you to myself.'],
+  ['What do you think we’ll be doing ten years from now?', 'Save this table for the same day in ten years', 'We picked a table to come back to in ten years.', 'I’m writing this down. You’d better wear that same outfit.']
+];
+
+export function outingScene(kind, character, name, place, state) {
+  let [setting, greeting] = {
     meal:[`The menus arrive at ${place}.`, 'Two things look good. Want to split something?'],
     bar:[`A booth opens up near the back of ${place}.`, 'Oh, I know this song by heart.'],
     date:[`You and ${name} find a table at ${place}.`, 'I’m glad we called this a date.'],
@@ -73,6 +82,11 @@ export function outingScene(kind, character, name, place) {
     bar:{name:'Take the booth and talk', detail:'We took the booth at the back so we could talk.', text:character.sociability < 2 ? 'Perfect. I was hoping we’d get a chance to talk.' : 'Let’s catch up here. You have to hear the next song with me, though.', event:'connection'},
     date:{name:'Tell them you’d like a second date', detail:'We both said we wanted a second date.', text:'Me too. I like the way it feels to be here with you.', event:'mutual_flirt'},
   };
+  if(kind==='date' && state?.dates){
+    const [ask,option,detail,text]=dateNights[(state.dates-1+character.seed)%dateNights.length];
+    greeting=ask;
+    choices.date={name:option,detail,text,event:'mutual_flirt'};
+  }
   return {opening:setting+' “'+greeting+'”', greeting, choices:[
     choices[kind],
     {name:'Ask what’s happening in their life', detail:'You asked about my life. '+character.bond[0], text:character.bond[0], event:'connection',
@@ -137,13 +151,15 @@ export function createOutings({places, state, isClosed, relationships, save, mee
   }
   function visit(current) {
     const {person, kind, place} = current;
-    const scene = outingScene(kind, person.character, person.name, place.name);
+    const scene = outingScene(kind, person.character, person.name, place.name,relationships.get(person.id));
     const available = () => plan === current && arrived() && atMeetingPlace(place, state()) && !venueUnavailable();
     const choices=scene.choices.map(choice => ({
       name:choice.name, choose() {
         if (!available()) return;
-        const deed = choice.name + ' · ' + place.name;
-        const changed = advanceRelationship(bondAfterWalk(current), choice, [{who:'me',text:deed}], {inPerson:true});
+        const previous=bondAfterWalk(current);
+        const deed = (kind==='date'?'Date '+(previous.dates+1)+' · ':'')+choice.name+' · '+place.name;
+        const changed = advanceRelationship(previous, choice, [{who:'me',text:deed}], {inPerson:true});
+        if(kind==='date' && choice.event==='mutual_flirt')changed.dates++;
         const walked=current.walk?.together>=8?' We walked together beforehand.':'';
         changed.lastOuting = `We ${outings[kind].visit} at ${place.name}. ${choice.detail}${walked}`.slice(0,240);
         changed.lastPlace=place.name;

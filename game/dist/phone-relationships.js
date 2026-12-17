@@ -2,6 +2,7 @@
 export const socialEvents = ['ordinary', 'connection', 'mutual_flirt', 'hurt', 'repair', 'start_dating', 'break_up'];
 export const messageWindow = 20;
 const bounded = value => Math.max(0, Math.min(10, value));
+const dateCount = n => Number.isSafeInteger(n) && n>=0 ? n : 0;
 const score = (value, initial) => Number.isInteger(value) ? bounded(value) : initial;
 const line = (value, max) => typeof value === 'string' ? value.trim().slice(0, max) : '';
 const topic = value => line(value, 40).toLowerCase().replace(/[^a-z0-9 -]/g, '').trim();
@@ -16,6 +17,9 @@ export function readRelationship(saved) {
   return {
     closeness:score(saved?.closeness, 3), tension:score(saved?.tension, 0),
     chemistry:score(saved?.chemistry, 0), dating:saved?.dating === true,
+    engaged:saved?.dating===true && saved.engaged===true && saved.married!==true,
+    married:saved?.dating===true && saved.married===true,
+    dates:dateCount(saved?.dates),engagedAt:dateCount(saved?.engagedAt),
     conflict:line(saved?.conflict, 140), lastOuting:line(saved?.lastOuting, 240), lastPlace:line(saved?.lastPlace,100), memories,
     lastExchangeAt:Number.isSafeInteger(saved?.lastExchangeAt) && saved.lastExchangeAt > 0 ? saved.lastExchangeAt : null,
     recentSignals:Array.isArray(saved?.recentSignals) ? saved.recentSignals.slice(-6).filter(s => typeof s === 'string').map(s => line(s, 140)) : [],
@@ -23,7 +27,7 @@ export function readRelationship(saved) {
 }
 
 export function relationshipContext(state, now=Date.now()) {
-  const bond = state.dating ? 'Dating' : state.closeness <= 1 ? 'Distant' : state.closeness >= 7 ? 'Close friends' : state.closeness === 2 ? 'Acquaintances' : 'Friends';
+  const bond = state.married?'Married':state.engaged?'Engaged':state.dating ? 'Dating' : state.closeness <= 1 ? 'Distant' : state.closeness >= 7 ? 'Close friends' : state.closeness === 2 ? 'Acquaintances' : 'Friends';
   const mood = state.tension >= 5 ? 'Upset' : state.tension >= 2 ? 'Guarded' : state.tension ? 'Cooling off' : 'At ease';
   let lastTexted='';
   if (state.lastExchangeAt) {
@@ -32,6 +36,8 @@ export function relationshipContext(state, now=Date.now()) {
   }
   return {bond, mood, lastTexted, mutualInterest:state.chemistry >= 2,
     openToDating:!state.dating && state.closeness >= 6 && state.chemistry >= 2 && state.tension === 0,
+    openToProposal:state.dating && !state.engaged && !state.married && state.dates>=3 && state.closeness>=8 && state.chemistry>=4 && state.tension===0,
+    readyForVows:state.engaged && state.dates>state.engagedAt && state.closeness>=8 && state.chemistry>=4 && state.tension===0,
     unresolvedConflict:state.conflict, lastOuting:state.lastOuting, memories:state.memories};
 }
 
@@ -50,7 +56,18 @@ export function advanceRelationship(previous, answer, rows, {inPerson=false, rom
   }
   const event = answer?.event;
   const signature = wording(latest).slice(0,140);
-  if (!socialEvents.includes(event) || event === 'ordinary' || state.recentSignals.includes(signature)) return state;
+  // These two milestones come from authored, direct in-person choices.
+  // A phone message or generated reply can't set them.
+  if(inPerson && romance && answer?.commitment){
+    if(answer.commitment==='engage' && relationshipContext(state).openToProposal){
+      state.engaged=true;state.engagedAt=state.dates;
+    }
+    if(answer.commitment==='marry' && relationshipContext(state).readyForVows){
+      state.engaged=false;state.married=true;
+    }
+  }
+  if (!socialEvents.includes(event) || event === 'ordinary' ||
+      event!=='break_up' && event!=='start_dating' && state.recentSignals.includes(signature)) return state;
   // A street and neighborhood often arrive as two short texts in response to
   // one question. An address alone is ordinary conversation.
   if (event === 'connection') {
@@ -84,7 +101,11 @@ export function advanceRelationship(previous, answer, rows, {inPerson=false, rom
       if (romance && relationshipContext(state).openToDating) state.dating = true;
       break;
     case 'break_up':
-      if (state.dating) { state.dating = false; state.chemistry = 0; state.closeness = bounded(state.closeness - 2); }
+      if (state.dating) {
+        state.dating=state.engaged=state.married=false;
+        state.dates=state.engagedAt=state.chemistry=0;
+        state.closeness=bounded(state.closeness-2);
+      }
       break;
   }
   state.recentSignals = [...state.recentSignals, signature].slice(-6);

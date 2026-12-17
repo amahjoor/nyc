@@ -34,7 +34,7 @@ export class HUD {
     const rows = about ? socialPrompts(about) : [], box = $('social-prompts');
     const bond=about?.bond;
     const title=String(about?.title||'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
-    const signature=rows.length?[title,bond?.closeness,bond?.chemistry,bond?.dating,bond?.tension,about.romance,
+    const signature=rows.length?[title,bond?.closeness,bond?.chemistry,bond?.dating,bond?.engaged,bond?.married,bond?.tension,about.romance,
       about.change?.closeness,about.change?.chemistry,about.change?.tension,...rows.map(r=>r.key+r.label)].join('|'):'';
     if(this.focusSignature===signature)return rows;
     this.focusSignature=signature;

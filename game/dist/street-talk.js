@@ -1,3 +1,4 @@
+import {askAboutUs,partWays,relationshipOptions} from './partner-talk.js';
 import {reactToLine} from './dialogue-mood.js';
 import {readCheckIn} from './neighborhood-news.js';
 import { publicBuild } from './release-mode.js';
@@ -153,7 +154,7 @@ export function talkToPerson(work,person) {
     coffee:work.record.cart && work.record.cups>0 && !work.streetActions.sell.has(person) &&
       {name:'Offer a coffee · $5',choose:()=>work.pourCoffee(person,resumeAfter('Here’s your coffee.'))},
   });
-  let pending=false, suggested=null, draftTurn=null, speech=null;
+  let pending=false, suggested=null, draftTurn=null, speech=null, ending=false;
   const view=work.openTalk(identity.name,()=>work.canTalk(person),()=>{
     delete person.talkingTo;
     delete person.dialogueMood;
@@ -176,6 +177,11 @@ export function talkToPerson(work,person) {
     const state=relationship();
     view.relationship?.(state,romanceAllowed(character,state,work.sim.player.age),relationshipChange(lastBond,state));
     lastBond=state;
+    if(ending){
+      view.render(entry.rows,[{name:'Stay together',choose:()=>{ending=false;draw();}},
+        {name:'End relationship',choose:()=>{ending=false;send(partWays);}}],false,text=>{ending=false;send(text);});
+      return;
+    }
     const action=actions()[suggested];
     const directions=place && suggested!=='map' ? 'Any places nearby?' : null;
     const local=work.chatOptions?.(person)??[];
@@ -185,6 +191,12 @@ export function talkToPerson(work,person) {
       .map(text=>({name:text,choose:()=>send(text)}));
     if(!state.tension && state.closeness>=4 && !state.dating && !state.chemistry && romanceAllowed(character,state,work.sim.player.age))
       choices.push({name:interestQuestion,choose:()=>send(interestQuestion)});
+    const partner=relationshipOptions(state,romanceAllowed(character,state,work.sim.player.age));
+    for(const text of partner){
+      if(!choices.some(o=>o.name===text))choices.push({name:text,choose:()=>send(text)});
+    }
+    if(state.dating && entry.rows.at(-2)?.text===askAboutUs)
+      choices.push({name:'Talk about separating…',choose:()=>{ending=true;draw();}});
     if(suggested!=='number' && actions().number) choices.push({name:'Ask to exchange numbers',choose:()=>send('Want to exchange numbers?')});
     if(known() && phone.openPlans) choices.push({name:'Make plans',choose:()=>{view.close();phone.openPlans(identity.key);}});
     if (contact) choices.unshift({name:'Sorry I bumped into you.',choose:()=>send('Sorry I bumped into you.')});
@@ -263,7 +275,7 @@ export function talkToPerson(work,person) {
       reply={text:known() && phone.inviteOut ? phone.inviteOut(identity.key,invite) :
         availableActions.number ? 'Let’s swap numbers so we can pick a spot.' : 'Let’s get to know each other a bit first.',followUp:personalQuestion};
     } else {
-      reply=personalTurn(character,state,rows,work.sim.player.age);
+      reply=personalTurn(character,state,rows,work.sim.player.age,true);
     }
     try { reply??=await work.talkReply(identity,facts,rows,session.signal,partial=>{
       if(!session.signal.aborted && work.canTalk(person)) view.partial(partial);
@@ -274,7 +286,7 @@ export function talkToPerson(work,person) {
     recordStreetTurn(work,identity,entry,reply,rows);
     entry.rows=[...rows,{who:'them',text:reply.text}].slice(-10);
     entry.playerName=playerName;
-    entry.followUp=reply.followUp?.length>=9 && reply.followUp.endsWith('?') ? reply.followUp : 'How did you get into that?';
+    entry.followUp=reply.followUp?.length>=9 && reply.followUp.endsWith('?') ? reply.followUp : '';
     const reference=(text+' '+reply.text).toLowerCase();
     suggested=null;
     if (place && (looking || reply.text.toLowerCase().includes(place.name.toLowerCase()) ||

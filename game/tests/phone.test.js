@@ -1327,3 +1327,75 @@ test('shop regulars and staff keep their number, cast, history and independent r
   assert.equal(phone.outing.person.profile.look.member,3);
   assert.equal(phone.outing.person.profile.street,'Greene St');
 });
+
+test('from a first date to a private wedding, both partners have to agree in person and saved plans cannot score twice',async()=>{
+  const {askAboutUs,propose,vows}=await import('../dist/partner-talk.js');
+  const {Work}=await import('../dist/work.js');
+  const {talkToPerson}=await import('../dist/street-talk.js');
+  const storage=memory(),key='resident/72',look={member:3,variant:0,height:1.7};
+  const identity={key,name:'Robin',story:['I sketch.','Especially cranes.'],look};
+  const actor={look,resident:{id:72}};
+  let menu,choices,ui,phone;
+  const now={hours:18,playerAge:30,x:5,z:0,onFoot:true};
+  function reload(){
+    ui=page();phone=createPhone({$:ui.$,storage,state:()=>now,places:around,meet:(_name,message,rows)=>menu={message,rows}});
+  }
+  reload();
+  const w=new Work({sim:{player:{age:30},elapsed:0},phone:()=>phone,hours:()=>18,canTalk:()=>true,save(){},
+    openTalk:()=>({render:(_,options)=>choices=options}),talkReply:()=>assert.fail('no model needed')});
+  const choose=text=>{
+    const row=choices.find(c=>c.name===text);
+    assert.ok(row,text+' missing from '+choices.map(c=>c.name));
+    return row.choose();
+  };
+  const label=()=>phone.contactHistory(key).bond;
+  const seen=new Set();
+  function date(){
+    phone.inviteOut(key,'date');
+    assert.equal(phone.joinOuting(),true);
+    const answer=menu.rows[0];
+    assert.ok(!seen.has(answer.name));
+    seen.add(answer.name);
+    const count=phone.relationshipFor(key).dates;
+    answer.choose();answer.choose();
+    assert.equal(phone.relationshipFor(key).dates,count+1);
+  }
+  phone.exchangeNumbers(identity,{rows:[],relationship:{closeness:5,chemistry:1}},'Canal St');
+  date();assert.equal(label(),'Friends');
+  phone.openPlans(key);assert.equal(ui.$('phone-plan-feelings').textContent,'Make it official');
+  ui.click('phone-plan-feelings');phone.update(6);
+  assert.equal(label(),'Dating');
+  talkToPerson(w,actor);assert.ok(!choices.some(c=>c.name===propose));
+  date();date();reload();
+  talkToPerson(w,actor);await choose(propose);
+  assert.equal(label(),'Engaged');
+  assert.ok(!choices.some(c=>c.name===vows));
+  date();reload();
+  talkToPerson(w,actor);await choose(vows);
+  assert.equal(label(),'Married');reload();assert.equal(label(),'Married');
+  talkToPerson(w,actor);await choose(askAboutUs);await choose('Talk about separating…');
+  await choose('Stay together');assert.equal(label(),'Married');
+  await choose('Talk about separating…');await choose('End relationship');
+  assert.equal(phone.relationshipFor(key).chemistry,0);
+  assert.equal(phone.relationshipFor(key).dates,0);
+  reload();assert.equal(phone.relationshipFor(key).married,false);
+});
+
+test('no commitment from a text, conflicting feelings, a second demand or a declined advance',async()=>{
+  const {personalTurn}=await import('../dist/npc-character.js');
+  const {goingSteady,propose}=await import('../dist/partner-talk.js');
+  const adult=characterFor('resident/72',{member:3}),younger=characterFor('resident/72',{member:0});
+  function ask(character,playerAge,text,relationship,inPerson=true){
+    const rows=[{who:'me',text}];
+    const reply=personalTurn(character,readRelationship(relationship),rows,playerAge,inPerson);
+    return advanceRelationship(relationship,reply,rows,{inPerson,romance:true});
+  }
+  const ready={closeness:9,chemistry:5,dates:3};
+  assert.ok(!ask(younger,25,goingSteady,ready).dating);
+  assert.ok(!ask(adult,17,goingSteady,ready).dating);
+  assert.ok(!ask(adult,27,goingSteady,{...ready,tension:2}).dating);
+  assert.ok(!ask(adult,27,goingSteady,{...ready,chemistry:0}).dating);
+  assert.ok(!ask(adult,27,propose,{...ready,dating:true},false).engaged);
+  assert.ok(!ask(adult,27,propose,{...ready,dating:true,tension:1}).engaged);
+  assert.ok(!readRelationship({married:true}).married);
+});

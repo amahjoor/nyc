@@ -3,7 +3,7 @@
 export function reactToLine(person,turn){
   const frightened=turn.result==='leaves' || turn.intent==='intimidate' && turn.result!=='squares';
   const guarded=turn.sharp || turn.event==='hurt' || turn.result==='refuses';
-  const warm=turn.event==='mutual_flirt' || turn.event==='start_dating' || turn.event==='connection';
+  const warm=turn.commitment || turn.event==='mutual_flirt' || turn.event==='start_dating' || turn.event==='connection';
   const repair=turn.event==='repair';
   person.dialogueMood={
     ease:guarded?0:warm?1:repair?.52:0,

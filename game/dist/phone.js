@@ -12,6 +12,7 @@ import { drawPhoneMap } from './phone-map.js';
 import { searchDestinations } from './geocoder.js';
 import { formatMoney } from './money.js';
 import {drawRelationship} from './relationship-view.js';
+import {goingSteady,askAboutUs} from './partner-talk.js';
 import { advanceRelationship, messageWindow, readRelationship, relationshipContext } from './phone-relationships.js';
 import { mechanicReply, requestContactReply } from './phone-messages.js';
 import {characterFor, characterBrief, personalTurn, interestQuestion, sharesNumber, romanceAllowed} from './npc-character.js';
@@ -1028,7 +1029,10 @@ export function createPhone({ $, marketplace, canUse = () => true, isClosed, pla
     $('phone-plan-walk').hidden=Boolean(plan);
     $('phone-plan-bar').hidden=Boolean(plan) || !(contact.character.age>=21 && now.playerAge>=21);
     $('phone-plan-date').hidden=Boolean(plan) || !adults;
-    $('phone-plan-feelings').hidden=Boolean(plan) || !adults || relationships.get(contact.id).dating;
+    const bond=relationships.get(contact.id);
+    $('phone-plan-feelings').hidden=Boolean(plan) || !adults;
+    $('phone-plan-feelings').textContent=relationshipContext(bond).openToDating?'Make it official':
+      bond.dating || bond.chemistry?'Ask where you stand':'Text about how you feel';
     $('phone-plan-directions').hidden=!ours;
     $('phone-plan-cancel').hidden=!ours;
     const reason=ours && plans.unavailable();
@@ -1051,7 +1055,11 @@ export function createPhone({ $, marketplace, canUse = () => true, isClosed, pla
   });
   click('phone-plan-feelings',()=>{
     if(screen!=='plans' || !contact?.social)return;
-    openThread();$('phone-thread-draft').value=interestQuestion;sendThread();
+    const bond=relationships.get(contact.id);
+    openThread();
+    $('phone-thread-draft').value=relationshipContext(bond).openToDating?goingSteady:
+      bond.dating || bond.chemistry?askAboutUs:interestQuestion;
+    sendThread();
   });
   click('phone-plan-directions',()=>{
     if(plans.active?.person===contact){
