@@ -1265,7 +1265,8 @@ function approachSetting(view,server,job){
   const side=beside?null:clearingPoint(view,server,job);
   if(!side && !beside)return false;
   job.server=server;server.serviceOwner=job;server.returning=null;
-  job.returnTo=server.spot;
+  const wash=view.plan.kitchen?.gate?.drop;
+  job.returnTo=wash && shopAisle(view).route(floorAt(view,server),wash)?wash:server.spot;
   if(side){
     job.approach=walking(server,side,'clearing table',job.path);
     job.approach.contact=target;
