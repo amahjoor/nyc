@@ -4067,8 +4067,20 @@ test('unarmed controls put a fist and shoe on the intended pedestrian and allow 
       press(key);
       const attack=sim.meleeAction;
       assert.equal(attack.target,person);assert.equal(attack.clip,clip);
-      for(let i=0;i<40 && !attack.committed;i++) app.frames(1,ms);
-      const tip=body.bones[body.rig.index.get(bone)].getWorldPosition(new THREE.Vector3());
+      const knuckle=body.bones[body.rig.index.get(bone)];
+      for(let i=0;i<40 && !attack.committed;i++){
+        app.frames(1,ms);
+        if(clip==='jab' && !attack.committed){
+          const at=knuckle.getWorldPosition(new THREE.Vector3());
+          assert.ok(at.z<person.z-.1,'no early extension through the target during wind-up');
+        }
+      }
+      const tip=knuckle.getWorldPosition(new THREE.Vector3());
+      if(clip==='jab'){
+        const elbow=body.bones[body.rig.index.get('lowerarm_l')].getWorldPosition(new THREE.Vector3());
+        assert.ok(elbow.y<tip.y,'the elbow stays under the jab');
+        assert.ok(elbow.x>p.x,'the elbow stays outside the rib cage');
+      }
       assert.ok(attack.presented && attack.touched,'contact on '+attack.clip+' '+JSON.stringify({point:attack.point,tip:tip.toArray()}));
       const contact=new THREE.Vector3().copy(attack.point);
       if(clip==='palmPush')contact.x-=.095;

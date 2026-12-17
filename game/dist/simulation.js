@@ -4,7 +4,7 @@ import { clearDoor,canStepOut } from './door-clearance.js';
 import { busUnder,busStance,sameBus,leaveBus } from './bus-roof.js';
 import { designFor } from './vehicle-designs.js';
 import { stepDriverTrip } from './driver-work.js';
-import { meleeMoves, nextStrike, handGroup, strikeContact } from './melee-moves.js';
+import { meleeMoves, nextStrike, handGroup, strikeContact, strikeSample } from './melee-moves.js';
 import { TRICKS, startTrick, animateAir, landTrick } from './skate-tricks.js';
 import { motorist, phoneGlance } from './motorists.js';
 import { woundFrom, partForZone } from './street-wounds.js';
@@ -1745,8 +1745,8 @@ export class Simulation {
   _beginStrike(clip,target) {
     const p=this.player, profile=strikeContact(clip);
     const dx=target?.x-p.x, dz=target?.z-p.z, gap=Math.hypot(dx,dz);
-    const inReach=gap<=profile.gap+.68 && dx*Math.sin(p.angle)+dz*Math.cos(p.angle)>.25*gap;
-    this.meleeAction={clip,profile,timing:meleeMoves[clip],target:inReach?target:null,started:this.elapsed,
+    const inReach=gap<=profile.gap+profile.step+.2 && dx*Math.sin(p.angle)+dz*Math.cos(p.angle)>.25*gap;
+    this.meleeAction={clip,profile,sample:strikeSample(clip,0),timing:meleeMoves[clip],target:inReach?target:null,started:this.elapsed,
       momentum:Math.abs(p.speed),stepped:0,point:null,committed:false};
   }
 
@@ -1761,17 +1761,20 @@ export class Simulation {
       this.meleeAction=null;
       return;
     }
+    const keepContact=action.committed && action.point && !action.presented &&
+      this.elapsed-action.started<action.timing.contact+.08;
+    action.sample=strikeSample(clip,keepContact?action.timing.contact:this.elapsed-action.started);
     if (action.committed || !target) return;
     const cx=target.x+(target.shove?.[0]||0), cz=target.z+(target.shove?.[1]||0);
     const dx=cx-p.x, dz=cz-p.z, gap=Math.hypot(dx,dz);
     action.point=null;
-    if (!gap || gap>profile.gap+.68 || target.gone || target.dead || target.health<=0 ||
+    if (!gap || gap>profile.gap+profile.step+.2 || target.gone || target.dead || target.health<=0 ||
         Boolean(target.state==='down' || target.reaction?.fall)!==profile.low ||
         Math.abs((target.y??p.y)-p.y)>.55 || dx*Math.sin(p.angle)+dz*Math.cos(p.angle)<gap*.18) return;
     const nx=dx/gap,nz=dz/gap, turn=Math.atan2(dx,dz)-p.angle;
     p.angle+=clamp(Math.atan2(Math.sin(turn),Math.cos(turn)),-dt*8,dt*8);
     const phase=clamp((this.elapsed-action.started)/action.timing.contact,0,1);
-    const travel=.48*phase*phase*(3-2*phase);
+    const travel=profile.step*phase*phase*(3-2*phase);
     const step=Math.min(travel-action.stepped,dt*4.8,Math.max(0,gap-profile.gap));
     if (step>0 && p.grounded && !p.water && !p.standing) {
       const x=p.x+nx*step, z=p.z+nz*step;
@@ -1803,6 +1806,7 @@ export class Simulation {
     const action=this.meleeAction;
     if (action?.clip!==clip || action.committed) return null;
     action.committed=true;
+    action.sample=strikeSample(clip,action.timing.contact);
     return action;
   }
 

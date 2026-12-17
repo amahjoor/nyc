@@ -252,7 +252,7 @@ export function writeMovements(motion) {
 
   // Straighten each finger from the clenched guard throughout the palm swing.
   const palm=Object.fromEntries(Object.keys(fist('r')).map(joint=>[joint,[]]));
-  const open={...palm,upperarm_r:['z',6,'y',-18],lowerarm_r:['y',20],hand_r:['x',60],'+spine_02':['y',-14]};
+  const open={...palm,upperarm_r:['z',26,'y',13],lowerarm_r:['y',53],hand_r:['x',39],'+spine_02':['y',-12]};
   const across={...palm,upperarm_r:['z',4,'y',76],lowerarm_r:['y',22],hand_r:['x',65],'+spine_02':['y',15]};
   const past={...across,upperarm_r:['z',6,'y',102],'+spine_02':['y',24]};
   strike('slap',open,across,past);
@@ -273,7 +273,7 @@ export function writeMovements(motion) {
   strike('bodyHook',crouch,bodyHit,{...bodyHit,'+spine_02':['y',33]});
   strike('shovelLeft',crouch,{...bodyHit,upperarm_r:['z',19,'y',83],lowerarm_r:['x',-40,'y',70]},hookFinish,mirror);
   const elbow={...hookHit,upperarm_r:['z',4,'y',86],lowerarm_r:['y',144],'+hips':['y',18]};
-  strike('elbowTurn',{...hookLoad,lowerarm_r:['y',140]},elbow,{...elbow,'+spine_02':['y',34]});
+  strike('elbowTurn',{...hookLoad,upperarm_r:['z',33,'y',23],lowerarm_r:['y',140]},elbow,{...elbow,'+spine_02':['y',34]});
   const push={...across,...mirror(across),pelvis:[0,-.045,.09],upperarm_r:['z',23,'y',83],upperarm_l:['z',-23,'y',-83],
     lowerarm_r:['y',11],lowerarm_l:['y',-11],hand_r:['z',-45],hand_l:['z',45]};
   strike('palmPush',{...push,pelvis:[0,-.04,-.02],lowerarm_r:['y',85],lowerarm_l:['y',-85]},push,

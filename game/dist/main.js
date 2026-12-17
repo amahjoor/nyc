@@ -2493,7 +2493,7 @@ function showPlayer(dt,p,floor,eyeView,riding) {
     !held && !seat && !take && !striking && !p.slide && !armed;
   const climb=striding ? subwayVisit?.climb() : null;
   const pose = animator.update(dt, {
-    climb,walkStyle: p.walkStyle, speed: p.mode === 'walk' ? (access && !p.move.approach?.length?0:seat?.stepSpeed ?? p.speed) : 0,
+    climb,strike:striking?sim.meleeAction:null,walkStyle: p.walkStyle, speed: p.mode === 'walk' ? (access && !p.move.approach?.length?0:seat?.stepSpeed ?? p.speed) : 0,
     strideScale: playerBody.rig.stride, strideEffort: striding ? p : null,
     grounded: riding || traversing || exiting || p.grounded, vy: p.vy, sliding: (p.slide || 0) > 0, impact,
     jump:p.mode==='walk' && !held && !p.move && !p.reaction && !p.water && !seat && !striking && !armed,
@@ -2570,11 +2570,6 @@ function showPlayer(dt,p,floor,eyeView,riding) {
     pickupBlendPose??=moves.newPose();
     moves.sample('pickUp',take.clipTime,pickupBlendPose);
     moves.blend(pose,pickupBlendPose,take.reach,pose);
-  }
-  const attack=sim.meleeAction;
-  if (attack?.point && attack.committed && !attack.presented && !p.reaction) {
-    const t=attack.timing.contact, clip=attack.clip;
-    moves.sample(clip,clip==='jab' ? .12+2*t : clip==='cross' ? .16+2*t : t,pose);
   }
   if(p.stealth && striding && p.speed>=.12){
     pose.pelvis[1]-=.085;
@@ -2825,14 +2820,15 @@ function reachJointChain(shoulder,elbow,hand,offset,target,bendHint=null,bendWei
 // Fit only the delivery and first part of recovery. Keep the authored wind-up,
 // supporting foot and follow-through, including on swings that miss.
 const strikeAim=new THREE.Vector3(), strikeGoal=new THREE.Vector3(), strikeMarker=new THREE.Vector3();
-const strikeOffset=new THREE.Vector3(), receiverJoint=new THREE.Vector3();
+const strikeOffset=new THREE.Vector3(), receiverJoint=new THREE.Vector3(), strikeBend=new THREE.Vector3();
 function fitStrikeContact(body,action) {
   figures?.trackContact?.(grabbedPerson || action?.target);
   if (!action?.point || sim.player.reaction) return;
   const {profile,point,target,timing}=action;
   const age=sim.elapsed-action.started, impactFrame=action.committed && !action.presented;
-  const weight=impactFrame ? 1 : THREE.MathUtils.smoothstep(age,timing.contact*.45,timing.contact)*
-    (1-THREE.MathUtils.smoothstep(age,timing.contact+.025,timing.contact+.14));
+  const handStrike=profile.limb==='hand';
+  const weight=impactFrame ? 1 : THREE.MathUtils.smoothstep(age,timing.contact*(profile.limb==='foot' ? .45:.24),timing.contact)*
+    (1-THREE.MathUtils.smoothstep(age,timing.contact+.025,timing.contact+(handStrike ? .176:.14)));
   if (!weight) return;
   const {side,limb}=profile, foot=limb==='foot', elbow=limb==='elbow';
   strikeAim.copy(point);
@@ -2864,10 +2860,28 @@ function fitStrikeContact(body,action) {
       const spread=hand==='l' ? .095 : -.095;
       goal.x+=spread*Math.cos(sim.player.angle);goal.z-=spread*Math.sin(sim.player.angle);
     }
+    // Keep the knuckles on the approach side until contact. Otherwise
+    // the recorded fist can pass through a close face and come back out.
+    if(handStrike && !impactFrame){
+      const remaining=timing.contact-age;
+      const pull=remaining>0 ? Math.min(.32,remaining*(profile.straight?4.6:3)) :
+        .11*THREE.MathUtils.smoothstep(-remaining,.025,.16);
+      const angle=sim.player.angle;
+      const arc=remaining>0 && !profile.straight ? (hand==='l'?1:-1)*pull*.44 : 0;
+      goal.x+=Math.cos(angle)*arc-Math.sin(angle)*pull;
+      goal.z-=Math.sin(angle)*arc+Math.cos(angle)*pull;
+    }
     const actual=end.localToWorld(strikeMarker.copy(strikeOffset));
     actual.lerp(goal,weight);
     if (elbow) aimLimb(upper,lower,jointOrigin,actual);
-    else reachJointChain(upper,lower,end,strikeOffset,actual);
+    else if(foot)reachJointChain(upper,lower,end,strikeOffset,actual);
+    else {
+      // The elbow's natural bend becomes ambiguous at full extension.
+      // Keep it below and on the same side of the fist through recovery.
+      const outward=(hand==='l'?1:-1)*(profile.straight ? .32:1.2);
+      strikeBend.set(outward*Math.cos(sim.player.angle),-1,-outward*Math.sin(sim.player.angle)).normalize();
+      reachJointChain(upper,lower,end,strikeOffset,actual,strikeBend,.89*weight);
+    }
     error=Math.min(error,end.localToWorld(strikeMarker.copy(strikeOffset)).distanceTo(goal));
   }
   if (impactFrame) {
@@ -3515,9 +3529,9 @@ function syncScene(dt,controls,fieldApproach) {
   }
   if(modelled){
     if(p.mode==='walk'&&!eyeView&&!playerBody){
-      const action=sim.meleeAction, age=action && sim.elapsed-action.started;
+      const action=sim.meleeAction;
       const clip=action?.clip || (sim.doorway?.take?'pickUp':null);
-      const time=clip==='jab' ? .12+age*2 : clip==='cross' ? .16+age*2 : age ?? sim.doorway?.take?.clipTime;
+      const time=action?.sample ?? sim.doorway?.take?.clipTime;
       extras.push({x:p.x,y:playerFloor,z:p.z,heading:p.angle,phase:playerStride,stride:Math.min(1,pace/1.2),
         sitting:Boolean(sim.seat),seat:sim.seat,clip,time,carry:pizzaShift?.carry,look:PLAYER_LOOK,player:true,subway:Boolean(subwayVisit)});
     }

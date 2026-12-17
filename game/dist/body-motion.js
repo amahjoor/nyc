@@ -450,7 +450,7 @@ export function createAnimator(motion) {
       // The movement asked for, over the top; the one it took over from dies away under it.
       if (last) { lastWeight = toward(lastWeight, 0, 14, dt); if (lastWeight < .02) last = null; else { motion.sample(last.clip, last.time, b); motion.blend(pose, b, lastWeight, pose, last.mask); } }
       if (act) {
-        act.time += dt * act.rate;
+        act.time = s.strike?.clip===act.clip ? s.strike.sample : act.time+dt*act.rate;
         const left = act.seconds - act.time;
         if (left <= 0 && !act.hold) act.done = true;
         const goal = act.done ? 0 : act.hold ? 1 : Math.min(1, Math.max(0, left / (act.fadeOut * act.rate)));
