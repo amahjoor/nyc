@@ -58,7 +58,7 @@ const rowSize=bags=>Math.max(2,Math.ceil(bags/(bags>12?3:bags>5?2:1)));
  * 3 elevator apartments), and `daysAt(x, z)` its collection days.
  * @returns {{x:number, z:number, tx:number, tz:number, bags:number, days:number}[]}
  */
-export function planTrash(buildings, footprints, isStreet, { kerb, fronts, useAt = () => 2, daysAt = () => 0 } = {}) {
+export function planTrash(buildings, footprints, isStreet, { kerb, fronts, lanes, useAt = () => 2, daysAt = () => 0 } = {}) {
   const walls = wallFinder(footprints, isStreet), heaps = [];
   for (const building of buildings) {
     const ring = building.polygon;
@@ -71,12 +71,15 @@ export function planTrash(buildings, footprints, isStreet, { kerb, fronts, useAt
     // Somewhere along the front, the same place every week, and out to the kerb from there.
     const along = wall.length * (.25 + .5 * hash(cx, cz, 1)), px = wall.a[0] + wall.tx * along, pz = wall.a[1] + wall.tz * along;
     const edge = kerb?.(px + wall.nx * 2.5, pz + wall.nz * 2.5);
-    if (!edge) continue;
+    if (!edge || edge.depth<1.86) continue;
     // A house puts out two or three bags, a walk-up a handful, an apartment house a heap, more the longer it is.
     const bags = use === 1 ? 2 + Math.floor(hash(cx, cz, 2) * 2) : use === 2 ? 3 + Math.floor(hash(cx, cz, 2) * 4) : Math.min(14, 7 + Math.floor(wall.length / 6 + hash(cx, cz, 2) * 4));
-    const pile=locatePile(fronts,edge,edge.x-edge.nx*.5,edge.z-edge.nz*.5,rowSize(bags));
+    // The sidewalk can run in either survey direction. Always put the
+    // second row inland. On narrow blocks stack it above the first.
+    const stacked=edge.depth<2.64, back=bags>5 && !stacked ? .46 : 0;
+    const pile=locatePile(fronts,edge,edge.x-edge.nx*.5,edge.z-edge.nz*.5,rowSize(bags),1,lanes,back);
     if(!pile || heaps.some(other=>Math.hypot(other.x-pile.x,other.z-pile.z)<2.2))continue;
-    heaps.push({ ...pile, tx: edge.tx, tz: edge.tz, bags, days });
+    heaps.push({ ...pile, tx: edge.tx, tz: edge.tz, nx:edge.nx, nz:edge.nz, stacked, bags, days });
   }
   return heaps;
 }
@@ -87,14 +90,16 @@ export function bagsOf(heap) {
   for (let i = 0; i < heap.bags; i++) {
     const layer = Math.floor(i / perRow), slot = i % perRow, jitter = hash(heap.x + i, heap.z - i, 3), size = .26 + .1 * hash(heap.x - i, heap.z + i, 4);
     // The second lot sits behind the first, the third on top of both.
-    const along = (slot - (perRow - 1) / 2) * .52 + (jitter - .5) * .16, back = layer === 1 ? .46 : layer >= 2 ? .23 : 0, up = layer >= 2 ? .36 : 0;
-    bags.push({ x: heap.x + heap.tx * along - heap.tz * back, z: heap.z + heap.tz * along + heap.tx * back, y: up, size, turn: jitter * 6.283 });
+    const along = (slot - (perRow - 1) / 2) * .52 + (jitter - .5) * .16;
+    const back = heap.stacked ? 0 : layer === 1 ? .46 : layer >= 2 ? .23 : 0;
+    const up = heap.stacked ? layer*.36 : layer >= 2 ? .36 : 0;
+    bags.push({ x: heap.x + heap.tx * along - (heap.nx??heap.tz) * back, z: heap.z + heap.tz * along - (heap.nz??-heap.tx) * back, y: up, size, turn: jitter * 6.283 });
   }
   return bags;
 }
 
 /** Draw the bags of planTrash()'s heaps. */
-export function createTrashMesh({ scene = null, heightAt = () => 0, physics = null, capacity = 2600 } = {}) {
+export function createTrashMesh({ scene = null, heightAt = () => 0, physics = null, capacity = 2600, occupants } = {}) {
   // A bag: a slumped ball, drawn in and tied at the top.
   const body = new THREE.IcosahedronGeometry(1, 1); body.scale(1, .78, 1); body.translate(0, .74, 0);
   const position = body.attributes.position;
@@ -154,11 +159,19 @@ export function createTrashMesh({ scene = null, heightAt = () => 0, physics = nu
       const night=hours>=SET_OUT ? (day+1)%7 : hours<COLLECTED ? day : null;
       if (collectionNight!==night) clearBags();
       collectionNight=night;
-      const bodies=[]; litter.count=0;
+      const bodies=[], nearby=occupants?.(); litter.count=0;
       let n = 0;
       for (const heap of heaps) {
         if (!bagsOut(heap.days, day, hours)) continue;
-        for (const bag of bagsOf(heap)) {
+        const pile=bagsOf(heap);
+        if(!pile.length)continue;
+        // Collection time or a streaming update can add a whole overlapping
+        // cluster around a pedestrian. Leave their spot clear on set-out.
+        const placed=physics?.byId.has(propId('bag',pile[0].x,pile[0].z)+':'+pile[0].y);
+        if(!placed && nearby?.some(p=>!p.gone && Math.abs(p.x-heap.x)<3 && Math.abs(p.z-heap.z)<3 &&
+            Math.abs((p.y??0)-heightAt(heap.x,heap.z))<1.6 &&
+            pile.some(b=>Math.hypot(b.x-p.x,b.z-p.z)<b.size+.46)))continue;
+        for (const bag of pile) {
           if (n >= capacity) break;
           place.set(bag.x, heightAt(bag.x, bag.z) + bag.y, bag.z); turn.setFromAxisAngle(up, bag.turn); size.set(bag.size, bag.size * (.85 + .3 * ((bag.turn * 7) % 1)), bag.size); matrix.compose(place, turn, size);
           // Black, most of them; now and then one of the clear ones.

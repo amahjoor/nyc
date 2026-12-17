@@ -88,7 +88,7 @@ export function createStreetProps({ scene = null, heightAt = () => 0, data = nul
   let points = { baskets: indexPoints(data?.baskets), shelters: indexPoints(data?.shelters) };
   const seats = [], hydrants = [], bases=[];
   const inventory = { hydrants:null, basins:null };
-  let previousRows = null,previousTrees=null;
+  let previousRows = null,previousTrees=null,previousLanes=null;
   let source = null, kerbs = null, at = null, stale = true, standing = null;
   const matrix = new THREE.Matrix4(), place = new THREE.Vector3(), turn = new THREE.Quaternion(), one = new THREE.Vector3(1, 1, 1), up = new THREE.Vector3(0, 1, 0);
   return {
@@ -106,7 +106,8 @@ export function createStreetProps({ scene = null, heightAt = () => 0, data = nul
      * the signal and sign poles already standing ({ x, z }): a basket that
      * would share a pole's spot is slid a pace along the kerb.
      */
-    update(walks = [], focus = { x: 0, z: 0 }, poles = null, docks = null) {
+    update(walks = [], focus = { x: 0, z: 0 }, poles = null, docks = null, lanes = null) {
+      if(lanes!==previousLanes){previousLanes=lanes;stale=true;}
       const trees=physics?.groups?.get('tree');
       if(trees!==previousTrees){previousTrees=trees;stale=true;}
       if (docks !== previousRows) { previousRows = docks; stale = true; }
@@ -130,6 +131,7 @@ export function createStreetProps({ scene = null, heightAt = () => 0, data = nul
           px += kerb.tx * way * 1.3; pz += kerb.tz * way * 1.3;
           break;
         }
+        if(lanes?.overlaps(px,pz,.33))continue;
         place.set(px, heightAt(px, pz), pz); turn.setFromAxisAngle(up,Math.atan2(kerb.nx,kerb.nz)); matrix.compose(place, turn, one);
         if (physics) {
           const body = { id:propId('basket',x,z), x:px, y:place.y, z:pz, radius:.30, height:.88 };
@@ -144,6 +146,7 @@ export function createStreetProps({ scene = null, heightAt = () => 0, data = nul
         const kerb = snapToKerb(kerbs, x, z, 12);
         if (!kerb || kerb.room < 2.2) continue;
         const px = kerb.x - kerb.nx * SETBACK.shelter, pz = kerb.z - kerb.nz * SETBACK.shelter;
+        if(lanes?.overlaps(px,pz,.82,2.2,kerb.tx,kerb.tz))continue;
         place.set(px, heightAt(px, pz), pz); turn.setFromAxisAngle(up, Math.atan2(kerb.nx, kerb.nz)); matrix.compose(place, turn, one);
         stops.push({ x:px, z:pz, tx:kerb.tx, tz:kerb.tz, nx:kerb.nx, nz:kerb.nz });
         for (const along of [-1.1, -.1]) {
@@ -168,7 +171,7 @@ export function createStreetProps({ scene = null, heightAt = () => 0, data = nul
         const px=curb.x-curb.nx*.56, pz=curb.z-curb.nz*.56;
         if (pavement && (pavement(px,pz)!=='sidewalk' || pavement(curb.x+curb.nx*.54,curb.z+curb.nz*.54)!=='road')) continue;
         const close = p => Math.hypot(px-p.x,pz-p.z) < (p.radius||.16)+.58;
-        if (occupied?.(px,pz) || poles?.some(close) || bodies.some(close) || hydrants.some(close) ||
+        if (lanes?.overlaps(px,pz,.26) || occupied?.(px,pz) || poles?.some(close) || bodies.some(close) || hydrants.some(close) ||
             physics?.groups?.get('tree')?.some(close) || physics?.groups?.get('lamp')?.some(close) ||
             overlaps(px,pz,stops,2.65,1.26) || overlaps(px,pz,docks,null,1.36)) continue;
         const y=heightAt(px,pz), angle=Math.atan2(curb.nx,curb.nz);

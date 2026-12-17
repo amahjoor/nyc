@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from '../dist/vendor/three.module.min.js';
+import { indexBikeLanes } from '../dist/bike-lanes.js';
 import { indexPoints, indexKerbs, snapToKerb, createStreetProps, SETBACK } from '../dist/street-props.js';
 
 // A kerb along z = -5 from x = 0 to 100 with the roadway to its south (+Z), and one along x = 0 running north with the road to the west.
@@ -21,6 +22,20 @@ test('points are found by range, and a point is moved to the nearest kerb with t
   assert.equal(snapToKerb(kerbs, -1, -40, 9).nx, -1);
   assert.equal(snapToKerb(kerbs, 30, 30, 9), null);
   assert.equal(snapToKerb(indexKerbs([]), 0, 0, 9), null);
+});
+
+test('a late lane map clears conflicting street baskets and their collision shapes',async()=>{
+  const path=walks(), focus={x:20,z:-20}, groups=new Map();
+  const props=createStreetProps({heightAt:()=>2,data:{baskets:[30,-3,2,-60]},physics:{replace:(key,bodies)=>groups.set(key,bodies)}});
+  props.update(path,focus);
+  assert.equal(props.counts.baskets,2);
+  const lanes=await indexBikeLanes({lines:[['protected',13,0,-50,1000,-50]]});
+  assert.ok(props.update(path,focus,null,null,lanes));
+  assert.equal(props.counts.baskets,1);
+  assert.equal(groups.get('basket').length,1);
+  assert.ok(Math.abs(groups.get('basket')[0].z+60)<1e-8);
+  assert.equal(props.update(path,focus,null,null,lanes),false);
+  props.dispose();
 });
 
 test('baskets and shelters stand on the sidewalk just inside the kerb, facing the roadway', () => {

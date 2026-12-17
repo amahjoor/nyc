@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as THREE from '../dist/vendor/three.module.min.js';
 import { indexFootprints } from '../dist/places.js';
+import { indexBikeLanes } from '../dist/bike-lanes.js';
+import { locatePile } from '../dist/door-access.js';
 import { createCollection, planTrash, bagsOf, bagsOut, createTrashMesh, daysOf, DAYS, SET_OUT, COLLECTED } from '../dist/trash.js';
 
 const file = readFileSync(new URL('../dist/collection.bin', import.meta.url)), collection = createCollection(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength));
@@ -43,6 +45,39 @@ test('each building people live in puts a heap at the kerb before it: more bags 
   assert.equal(bags.length, heaps[2].bags);
   assert.ok(bags.every(bag => Math.abs(bag.x - heaps[2].x) < 3.2 && Math.abs(bag.z - 3.5) < .6 && bag.size > .2 && bag.size < .4) && bags.some(bag => bag.y > 0));
   assert.ok(bagsOf(heaps[0]).every(bag => bag.y === 0), 'two or three bags sit on the ground');
+});
+
+test('all rows clear a mapped cycle lane, even at a corner or on a backwards kerb',async()=>{
+  const tower={polygon:[[0,-10],[30,-10],[30,0],[0,0]]},fp=indexFootprints([tower]);
+  const edge={x:15,z:4,nx:0,nz:1,tx:1,tz:0,depth:3.2,before:15,after:15};
+  const plan=lanes=>planTrash([tower],fp,(x,z)=>z>0,{kerb:()=>edge,daysAt:()=>MON,useAt:()=>3,lanes});
+  const same=await indexBikeLanes({lines:[['protected',13,0,40,300,40]]});
+  assert.equal(plan(same).length,0);
+  const bridge=await indexBikeLanes({lines:[['path',17,0,40,300,40]]});
+  for(const tx of [-1,1]){
+    edge.tx=tx;
+    edge.depth=3.2;
+    const wide=bagsOf(plan(bridge)[0]);
+    assert.ok(wide.every(b=>b.z+b.size<4) && wide.some(b=>b.z<3.3));
+    edge.depth=2;
+    const narrow=bagsOf(plan(bridge)[0]);
+    assert.equal(narrow.length,wide.length);
+    assert.ok(narrow.every(b=>b.z===3.5) && narrow.some(b=>b.y>0));
+  }
+  const cross=await indexBikeLanes({lines:[['lane',13,160,0,160,100]]});
+  const shifted=locatePile([],edge,15,3.5,5,1,cross);
+  assert.ok(shifted && shifted.x<14);
+  assert.ok(!bagsOf({...shifted,bags:5,tx:edge.tx,tz:0}).some(b=>cross.overlaps(b.x,b.z,b.size)));
+});
+
+test('setting out a pile cannot trap a walker who was already there',()=>{
+  const walker={x:1,z:0,y:0};
+  const trash=createTrashMesh({heightAt:()=>0,occupants:()=>[walker]});
+  trash.setHeaps([{x:1,z:0,tx:1,tz:0,bags:10,days:MON},{x:7,z:0,tx:1,tz:0,bags:4,days:MON}]);
+  assert.equal(trash.show(6,21),4);
+  assert.equal(trash.show(0,9),0);
+  walker.y=6;
+  assert.equal(trash.show(6,21),14);
 });
 
 test('bags are drawn only while they are out', () => {

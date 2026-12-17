@@ -27,14 +27,15 @@ export function fitsFrontage(edge,body) {
 
 // Slide an entire pile together, respecting the ends of its kerb run.
 // If the block has no room for it, leave the path through to the street.
-export function locatePile(fronts,edge,x,z,row,side=1) {
-  if(!fronts?.length)return {x,z};
+export function locatePile(fronts,edge,x,z,row,side=1,lanes=null,back=0) {
   const half=(row-1)*.26;
   for(const i of [0,1,-1,2,-2,3,-3,4,-4,5,-5,6,-6]) {
     const shift=i*side*.56;
     if(edge.before+shift<half+.6 || edge.after-shift<half+.6)continue;
     const px=x+edge.tx*shift,pz=z+edge.tz*shift;
-    if(!blocksApproach(fronts,px,pz,.49,half,edge.tx,edge.tz))return {x:px,z:pz};
+    const blocked=(x,z)=>blocksApproach(fronts,x,z,.49,half,edge.tx,edge.tz) ||
+      lanes?.overlaps(x,z,.49,half,edge.tx,edge.tz);
+    if(!blocked(px,pz) && !(back && blocked(px-edge.nx*back,pz-edge.nz*back)))return {x:px,z:pz};
   }
   return null;
 }

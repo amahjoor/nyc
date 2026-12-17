@@ -4486,7 +4486,7 @@ function frame(now) {
     walks:birdsOut?streetscape?.walks()||noStreetFurniture:noStreetFurniture});
   doorDebris?.update(paused||traveling?0:dt);
   // Photographed things set out by the shop fronts: boards, planters, crates, bags at the kerb.
-  (streetScans||=createStreetScans({scene,physics:sim.streetObjects})).update(fronts,sim.player,kerbIndex,pavingHeight,started&&!cityView&&!aloft&&!subwayVisit&&!shotIsHigh());
+  (streetScans||=createStreetScans({scene,physics:sim.streetObjects})).update(fronts,sim.player,kerbIndex,pavingHeight,started&&!cityView&&!aloft&&!subwayVisit&&!shotIsHigh(),cycleRoutes);
   if(!enclosed)streetScans.submit(streetCamera,gfx.state.keyDirection,hiddenByBlock);
   // What lies in the gutters, and is blown along them by passing cars.
   containerTosses?.update(paused||traveling||cityView||mapOpen?0:dt,sim.room);
@@ -4678,7 +4678,7 @@ function frame(now) {
       if(sheds&&shedMesh)shedMesh.update(planSheds(sheds.near(lit.x,lit.z,220),footprints,(x,z)=>Boolean(streetscape?.surfaceAt(x,z))),lit);
       if(collection&&trashMesh){
         if(walks!==kerbsFor){kerbsFor=walks;kerbIndex=indexKerbs(walks);}
-        trashMesh.setHeaps(planTrash(footprints.near(lit.x,lit.z,150),footprints,isStreet,{fronts,kerb:(x,z)=>snapToKerb(kerbIndex,x,z,12),useAt:(x,z)=>lots()?.at(x,z)?.use??0,daysAt:(x,z)=>collection.daysAt(x,z)}));
+        trashMesh.setHeaps(planTrash(footprints.near(lit.x,lit.z,150),footprints,isStreet,{fronts,lanes:cycleRoutes,kerb:(x,z)=>snapToKerb(kerbIndex,x,z,12),useAt:(x,z)=>lots()?.at(x,z)?.use??0,daysAt:(x,z)=>collection.daysAt(x,z)}));
       }
       if(standMesh){
         if(walks!==kerbsFor){kerbsFor=walks;kerbIndex=indexKerbs(walks);}
@@ -4863,7 +4863,7 @@ function frame(now) {
   const flashed=sim.cameraFlash&&sim.elapsed-sim.cameraFlash.at<.11;
   if(flashed!==cameraFlashing){cameraFlashing=flashed;$('world').style.filter=flashed?'brightness(2.2)':'';}
   props.group.visible=crowd.mesh.visible&&!streetHidden;
-  if(props.group.visible&&!aloft)props.update(streetscape?.walks()||noStreetFurniture,lit,signs.poles,bikeRows);
+  if(props.group.visible&&!aloft)props.update(streetscape?.walks()||noStreetFurniture,lit,signs.poles,bikeRows,cycleRoutes);
   setVehicleLamps(gfx.state.lightsOn);
   const furnishedRooms=storefronts?.rooms;
   const privateView=hotelStays?.active||propertyLife?.active;
@@ -5542,7 +5542,8 @@ async function boot() {
   loadData('demographics.json').then(data=>{demographics=createDemographics(data);}).catch(()=>{});
   busStops=createBusStops({scene,heightAt:groundHeight,kerb:(x,z)=>kerbIndex&&snapToKerb(kerbIndex,x,z,14)});
   shedMesh=createShedMesh({scene,heightAt:groundHeight,physics:sim.streetObjects});
-  trashMesh=createTrashMesh({scene,physics:sim.streetObjects,heightAt:pavingHeight});
+  trashMesh=createTrashMesh({scene,physics:sim.streetObjects,heightAt:pavingHeight,
+    occupants:()=>[sim.player,...crowd.people,...(bikeTraffic?.riders||[]),...(sim.onlineBodies||[])]});
   fetch('./collection.bin').then(response=>response.ok?response.arrayBuffer():null).then(buffer=>{collection=createCollection(buffer);frontsFor=null;}).catch(()=>{});
   diningMesh=createDiningMesh({scene,heightAt:pavingHeight,physics:sim.streetObjects});standMesh=createStandMesh({scene,heightAt:groundHeight});
   loadData('dining.json').then(data=>{dining=createDining(data);frontsFor=null;}).catch(()=>{});
@@ -5716,7 +5717,7 @@ async function boot() {
       const rank=clamp(Math.round((level-13)/4)-1,0,Math.max(0,decks.length-1));
       return decks[rank]?.elevation ?? null;
     };
-    cycleRoutes=lanes;parkedAt=null;
+    cycleRoutes=lanes;parkedAt=null;frontsFor=null;
     bikeLanes=createLaneMarkings(scene,lanes,laneHeight);
     sim.bikeTraffic=bikeTraffic=createBikeTraffic({scene,index:lanes,heightAt:laneHeight,onBell:r=>audio.bikeBell(r),
       onCrash:(r,car)=>{

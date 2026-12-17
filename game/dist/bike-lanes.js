@@ -40,14 +40,37 @@ export async function indexBikeLanes(data) {
     }
     eachCell(bounds,key=>{if(!grid.has(key))grid.set(key,[]); grid.get(key).push(lane);});
   }
-  return {departures,within(bounds){
+  function within(bounds){
     const lanes=new Set();
     eachCell(bounds,key=>{for(const lane of grid.get(key)||[]){
       const b=lane.bounds;
       if(b.minX<=bounds.maxX && b.maxX>=bounds.minX && b.minZ<=bounds.maxZ && b.maxZ>=bounds.minZ)lanes.add(lane);
     }});
     return lanes;
-  }};
+  }
+  // Test the entire row of a pile or the long axis of a piece of
+  // furniture, including where a bike lane bends past a street corner.
+  // Project onto both axes of each track segment. Slightly conservative
+  // square ends also leave room for riders joining the next block.
+  function overlaps(x,z,radius,half=0,tx=0,tz=0){
+    const reach=half+radius+1.65;
+    for(const lane of within({minX:x-reach,maxX:x+reach,minZ:z-reach,maxZ:z+reach})){
+      if(lane.level!==13)continue;
+      const clearance=lane.halfWidth+radius;
+      for(let i=1;i<lane.points.length;i++){
+        const a=lane.points[i-1],b=lane.points[i],length=lane.cumulative[i]-lane.cumulative[i-1];
+        if(!length)continue;
+        const dx=(b[0]-a[0])/length,dz=(b[1]-a[1])/length;
+        const along=(x-a[0])*dx+(z-a[1])*dz;
+        const end=clearance+half*Math.abs(tx*dx+tz*dz);
+        if(along < -end || along > length+end)continue;
+        const across=(x-a[0])*dz-(z-a[1])*dx;
+        if(Math.abs(across)<clearance+half*Math.abs(tx*dz-tz*dx))return true;
+      }
+    }
+    return false;
+  }
+  return {departures,within,overlaps};
 }
 
 export function lanePoint(lane,along,offset=0){

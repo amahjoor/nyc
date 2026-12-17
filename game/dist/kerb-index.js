@@ -10,7 +10,7 @@ export function indexKerbs(walks = []) {
     const a = run.points[i], b = run.points[i + 1], span = Math.hypot(b[0] - a[0], b[1] - a[1]);
     // `before` and `after`: how much of the same kerb lies either side of this piece.
     const total = run.lengths?.at(-1) || run.length || run.points.slice(1).reduce((sum, point, n) => sum + Math.hypot(point[0] - run.points[n][0], point[1] - run.points[n][1]), 0);
-    const segment = { ax: a[0], az: a[1], bx: b[0], bz: b[1], nx: run.normals[i][0], nz: run.normals[i][1], before, after: total - before - span };
+    const segment = { ax: a[0], az: a[1], bx: b[0], bz: b[1], nx: run.normals[i][0], nz: run.normals[i][1], depth:run.depth, before, after: total - before - span };
     before += span;
     for (let gx = Math.floor(Math.min(a[0], b[0]) / CELL); gx <= Math.floor(Math.max(a[0], b[0]) / CELL); gx++) for (let gz = Math.floor(Math.min(a[1], b[1]) / CELL); gz <= Math.floor(Math.max(a[1], b[1]) / CELL); gz++) {
       const key = `${gx},${gz}`;
@@ -33,7 +33,7 @@ export function snapToKerb(kerbs, x, z, reach = 9, matches = null) {
       if(matches && !matches(s))continue;
       const dx = s.bx - s.ax, dz = s.bz - s.az, length2 = dx * dx + dz * dz || 1;
       const t = Math.max(0, Math.min(1, ((x - s.ax) * dx + (z - s.az) * dz) / length2)), px = s.ax + dx * t, pz = s.az + dz * t, d = Math.hypot(px - x, pz - z);
-      if (d <= reach && (!best || d < best.distance)) { const length = Math.sqrt(length2); best = { x: px, z: pz, nx: s.nx, nz: s.nz, tx: dx / length, tz: dz / length, distance: d, before:s.before+t*length, after:s.after+(1-t)*length, room: Math.min(s.before + t * length, s.after + (1 - t) * length) }; }
+      if (d <= reach && (!best || d < best.distance)) { const length = Math.sqrt(length2); best = { x: px, z: pz, nx: s.nx, nz: s.nz, tx: dx / length, tz: dz / length, depth:s.depth, distance: d, before:s.before+t*length, after:s.after+(1-t)*length, room: Math.min(s.before + t * length, s.after + (1 - t) * length) }; }
     }
   }
   return best;

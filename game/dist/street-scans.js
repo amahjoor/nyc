@@ -100,7 +100,7 @@ export function createStreetScans({ scene = null, physics = null, base = new URL
   let stale = true, laidFronts = null, laidAt = null;
   const matrix = new THREE.Matrix4(), quaternion = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), position = new THREE.Vector3(), scale = new THREE.Vector3();
   const bodies=[];
-  let edge;
+  let edge,lanes;
   function put(name, x, y, z, turn, size = 1, chalk = 0) {
     const model = models.get(name);
     if (!model || model.count >= EACH) return;
@@ -119,6 +119,7 @@ export function createStreetScans({ scene = null, physics = null, base = new URL
         x:center.x,y,z:center.z,height:extent.y,radius,half:long/2-radius,
         tx:Math.sin(along),tz:Math.cos(along),fixed:kind==='street-scan'};
       if(kind!=='bag' && !fitsFrontage(edge,body))return false;
+      if(lanes?.overlaps(body.x,body.z,radius,body.half,body.tx,body.tz))return false;
       if(blocksApproach(laidFronts,body.x,body.z,radius,body.half,body.tx,body.tz))return false;
       // Keep the whole set clear of the doorway on placement but give
       // each chair and table its own origin, momentum and persistent ID.
@@ -149,7 +150,8 @@ export function createStreetScans({ scene = null, physics = null, base = new URL
   }
   return {
     group,
-    update(fronts, focus, kerbs, heightAt, shown = true) {
+    update(fronts, focus, kerbs, heightAt, shown = true, cycleRoutes = null) {
+      if(cycleRoutes!==lanes){lanes=cycleRoutes;stale=true;}
       group.visible = Boolean(shown);
       if (!shown || !models.size || !fronts?.length) {
         group.visible=false;
@@ -200,9 +202,9 @@ export function createStreetScans({ scene = null, physics = null, base = new URL
         }
         // Bags at the kerb, as there are outside one door in five on any evening.
         if (edge && roll(id, 12) < .2) {
-          if((edge.x-x)*nx+(edge.z-z)*nz<2.06)continue;
+          if(edge.depth<2.06 || (edge.x-x)*nx+(edge.z-z)*nz<2.06)continue;
           const n=2+Math.floor(roll(id,13)*4);
-          const pile=locatePile(fronts,edge,edge.x-edge.nx*.63,edge.z-edge.nz*.63,n,side);
+          const pile=locatePile(fronts,edge,edge.x-edge.nx*.63,edge.z-edge.nz*.63,n,side,lanes);
           if(!pile)continue;
           for(let i=0;i<n;i++){
             const jitter=(roll(id,20+i)-.5)*.35,along=(i-(n-1)*.5)*.52;
