@@ -114,6 +114,7 @@ import {fitPlayerReading} from '../dist/reading-motion.js';
 import { createHumanMesh } from '../dist/human-mesh.js';
 import { createMotion, createAnimator, fitPose, gripOffsetFor } from '../dist/body-motion.js';
 import { coffeeVessel, fitDrink } from '../dist/drink-motion.js';
+import { createClubDance } from '../dist/club-dance.js';
 import { fitJump } from '../dist/jump-motion.js';
 import { beforeBrace, fitBrace } from '../dist/street-balance.js';
 import { createPlayerAttention } from '../dist/player-attention.js';
@@ -453,7 +454,7 @@ async function bootHarness({ stored = null, displayStored = null, unavailableSto
     THREE: { ...THREE, WebGLRenderer: RendererStub },
     createPatioStops, frozenGrip, fitCornerWindows, RENDEZVOUS, meetupSpot,
     Ownership,createHotelStays,createPropertyLife,createHousing,createAutoMarket,carPortrait,headlightSetting,
-    createSportsCourts, addCourtPlaces, createPickupPlay, withTeamShirt, fitBasketballHands, createPizzaShift, PICKUP_NAMES,
+    createSportsCourts, addCourtPlaces, createPickupPlay, withTeamShirt, fitBasketballHands, createClubDance, createPizzaShift, PICKUP_NAMES,
     vehicleName, facilityIndex, pizzaVenue,
     interactWithTrip,tripAction,courierBag,createCar, createParkedCars, createDistantTraffic, createPerson, updateCarVisuals, Simulation, TRAFFIC_SIGHT, Input, HUD, CityAudio, GameMap, bindMapZoom, Work, talkDestination, warmStreetModel, streetKey, createStreetIndex, createPlaceIndex, matchPresets, searchLocal, title, createPlaceLayer, createRoutePlanner,
     lotsReady:async()=>false,lots:()=>null,

@@ -34,7 +34,11 @@ export function clubSection(front,inside,neighbors,width,depth,entryStyle,seed){
   const lounge=dance?(seed%3?'listening':'cabaret'):entryStyle;
   // Some venues lead with a quiet bar. Others put the late set upstairs.
   const upstairs=entryStyle==='listening' || !dance && seed%3!==0 || dance && seed%4===1;
-  const types=upstairs?[lounge,hall]:[hall,lounge];
+  const booking=(front.place.registeredName || front.place.name || '').trim().toLowerCase();
+  const types=booking==='good room'?['dance','cabaret']:
+    booking==='elsewhere'?['loft','social']:
+    booking==='marquee'?['cabaret','dance']:
+    upstairs?[lounge,hall]:[hall,lounge];
   return {types,titles:types.map(t=>titles[t]),level:0,rise:RISE};
 }
 

@@ -13,6 +13,7 @@ import { createSportsCourts, addCourtPlaces } from './sports-courts.js';
 import { createPickupPlay } from './pickup-play.js';
 import {frozenGrip} from './frozen-servings.js';
 import {coffeeVessel,fitDrink} from './drink-motion.js';
+import {createClubDance} from './club-dance.js';
 import {fitJump} from './jump-motion.js';
 import {beforeBrace,fitBrace} from './street-balance.js';
 import { withTeamShirt } from './human-looks.js';
@@ -342,6 +343,7 @@ function woundContact(actor,name,out){
 }
 let doorDebris=null, carSmoke=null, playerGun=null, gunWatch=0, endingShown=null;
 const smoking=[], struckSeen=new WeakMap(), blastSeen=new WeakMap();
+const clubDance=createClubDance();
 const playerSeen={swing:0,move:null,grounded:true,vy:0,fired:0,reloading:0}, playerFitted={q:[],pelvis:[0,0,0]};
 let playerItems=null;
 const officerModels=new Map(), uniformBuilds=new Map();
@@ -1570,6 +1572,7 @@ function action(name,event) {
       if(beginRegisterTake(sim,work))return;
       const seat=nearestSeat();
       if(seat&&sim.sit(seat))return;
+      if(clubDance.toggle(sim))return;
       if(sim.room){
         if(sim.doorway?.door && Math.hypot(sim.room.a,sim.room.b)<1.6)sim.doorway.door.velocity=-2.8;
         else if(sim.room.place.kind==='pizza')announce(pizzaShift.guidance());
@@ -2781,6 +2784,7 @@ function showPlayer(dt,p,floor,eyeView,riding) {
   if(climb && !flight)mesh.position.y+=climb.offset;
   const shuffling=focusedStep && !animator.jump && !p.standing && !animator.playing;
   footwork(playerBody.rig,playerFitted,walking || shuffling?p:null,animator.strideCycle,dt,climb,animator.shuffle);
+  clubDance.apply(sim,playerBody.rig,playerFitted,dt,natural&&!held&&!carry&&!phoneHand?.amount&&!lockedPerson&&!interaction?.open);
   const listening=interaction?.speaker;
   const looking=walking && !p.move && !sim.ending && !fitting &&
     !phone?.open && !phoneHand?.amount && !sim.shopping.payment && !pizzaShift?.gesture &&
@@ -4542,6 +4546,7 @@ function interactionPrompt() {
   if(nearbyATM())return interact('ATM');
   if(registerAction(sim))return interact('TAKE');
   if(nearestSeat())return interact('SIT');
+  if(clubDance.available(sim))return interact(clubDance.playing?'STOP':'DANCE');
   if(sim.room)return sim.doorway?.door && Math.hypot(sim.room.a,sim.room.b)<1.6?interact('OPEN'):null;
   if(sim.transport.active || p.mode==='bike' || p.mode==='drive')return vehicle('EXIT');
   if(p.mode!=='walk')return null;
@@ -5197,6 +5202,12 @@ function frame(now) {
     shopHere=null;doorHere=null;
     if(sim.room){
       const phase=sim.doorway?.handoff?.phase;
+      if(sim.room.venue && !sim.seat && !sim.player.armed && !phase){
+        const {level,titles}=sim.room.venue;
+        const next=level?'Downstairs':'Upstairs';
+        hint=titles[level]+' · '+next+' to '+titles[1-level].toLowerCase();
+      }
+      if(clubDance.available(sim) && !nearestSeat())hint=clubDance.playing?'E · Stop dancing':'E · Dance';
       if(sim.doorway?.take)hint='Taking the cash';
       else if(sim.doorway?.closed)hint='Temporarily closed';
       else if(phase==='giving')hint='The clerk reaches across the counter';

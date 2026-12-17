@@ -11,6 +11,7 @@ import {writeMovements} from '../dist/body-moves.js';
 import {mixRecords,danceStep} from '../dist/music-motion.js';
 import {Matrix4} from '../dist/vendor/three.module.min.js';
 import {limbFit} from '../dist/limb-fit.js';
+import {createClubDance} from '../dist/club-dance.js';
 import {nightRoom} from '../dist/nightlife.js';
 
 const houses=[['pub','McSorleys','alehouse'],['bar','Sports Bar','league'],['bar','Clover','listening'],
@@ -133,4 +134,41 @@ test('regulars get individual drink positions and take turns at their own pace',
     }
   }
   assert.ok(seats>28);
+});
+
+test('the player joins the local set, follows the live beat and releases the pose on movement',()=>{
+  const room=plan('club','Disco',8,12);
+  const view={plan:room,actors:[],floor:3,occupied:new Set()};
+  populateShop(view);
+  const sim={room:{...room,a:0,b:5},player:{mode:'walk',speed:0},doorway:view,elapsed:30};
+  const dance=createClubDance(),rig=createRig(meta,{height:1.79}),pose={q:[],pelvis:[0,0,0]};
+  const hand=rig.index.get('hand_l');
+  const musician=view.actors.find(a=>a.dj);
+  function frame(){
+    fitPose(motion,rig,motion.sample('idle',0),pose);
+    dance.apply(sim,rig,pose,1/40,true);
+    assert.ok(pose.pelvis.every(Number.isFinite));
+    assert.ok(pose.q.every(q=>Math.abs(Math.hypot(...q)-1)<.001));
+    return limbFit(rig,pose).frame(hand).p.clone();
+  }
+  const idle=frame();
+  assert.ok(dance.toggle(sim));
+  for(let i=0;i<25;i++)frame();
+  musician.dj.beat=10;
+  const first=frame();
+  assert.ok(first.distanceTo(idle)>.1);
+  musician.dj.beat=11;
+  assert.ok(frame().distanceTo(first)>.08);
+  sim.player.speed=1.5;
+  for(let i=0;i<15;i++)frame();
+  assert.equal(dance.playing,false);
+  assert.ok(frame().distanceTo(idle)<.001);
+  sim.player.speed=0;
+  sim.room.b=.8;assert.equal(dance.toggle(sim),false);
+  sim.room.b=5;sim.seat={};assert.equal(dance.toggle(sim),false);
+  sim.seat=null;assert.ok(dance.toggle(sim));
+  sim.player.armed=true;frame();
+  assert.equal(dance.playing,false);
+  sim.player.armed=false;musician.escape={};
+  assert.equal(dance.toggle(sim),false);
 });

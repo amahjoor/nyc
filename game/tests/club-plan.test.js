@@ -26,6 +26,9 @@ test('a low roof, a courtyard or a tenant behind the bar rules out extra space',
   assert.ok(!planRoom({...f,building:{height:6.6}}).venue);
   assert.ok(!planRoom({...f,width:4.7}).venue);
   assert.equal(planUpstairs(planUpstairs(g)),null);
+  const otherVenue=entry('Groove Room');
+  otherVenue.place.registeredName='GOOD ROOM';
+  assert.deepEqual(planRoom(otherVenue).venue.types,['dance','cabaret']);
 });
 
 test('both rooms have distinct staff and working decks with the right elevation',()=>{
