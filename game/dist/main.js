@@ -3385,6 +3385,7 @@ function syncScene(dt,controls,fieldApproach) {
     }
     view.door.pushed=false;
     view.door.step(dt);view.group.userData.updateDoor();
+    if(view.group.visible)view.group.userData.swingKitchen?.(view,dt,sim.doorway===view?p:null);
     if(!mapOpen&&!paused&&!aerialView&&!cityView&&!viewOverride&&!traveling&&started){
       const gunfire=roomUnderFire(view,sim.elapsed);
       if(gunfire && sim.shopping.order?.view===view)sim.shopping.cancelOrder();

@@ -110,9 +110,30 @@ function segmentEntry(at, to, box, axes, padding = 0) {
 
 const sightAxes = [['a', 'w'], ['b', 'd'], ['y', 'h']];
 
+// Project into each swinging leaf's frame. The sight ports stay open
+// as the leaves move. Correct for a skewed footprint around the hinges.
+function gateEntry(room,gate,at,target){
+  const cos=Math.cos(gate.angle),sin=Math.sin(gate.angle);
+  let first=Infinity;
+  for(const side of [-1,1]){
+    const local=p=>{
+      const b=p.b-gate.b;
+      const a=gate.w/2-side*(p.a-gate.a+b*(room.skew||0));
+      return {a:a*cos+b*sin,b:b*cos-a*sin,y:p.y};
+    };
+    const p=local(at),q=local(target);
+    const hit=segmentEntry(p,q,{a:gate.w*.25,b:0,y:1.0875,w:gate.w*.5,d:.05,h:2.087},sightAxes);
+    if(!(hit<first))continue;
+    if(Math.hypot(p.a+hit*(q.a-p.a)-gate.w*.25,p.y+hit*(q.y-p.y)-1.498)<.124)continue;
+    first=hit;
+  }
+  return first;
+}
+
 function fixtureEntry(room, at, target, projectile = false) {
-  let first = Infinity;
-  const cover = projectile ? room.things.flatMap(fixtureShotCover) : room.things.filter(t=>t.solid);
+  const gate=room.kitchen?.gate;
+  let first = gate?gateEntry(room,gate,at,target):Infinity;
+  const cover = projectile ? room.things.flatMap(fixtureShotCover) : room.things.filter(t=>t.solid||t.cover);
   for (const thing of cover) {
     if (thing.h > 0) {
       first = Math.min(first, segmentEntry(at,target,{...thing,y:(thing.y || 0)+thing.h/2},sightAxes));

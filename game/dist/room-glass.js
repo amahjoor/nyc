@@ -31,6 +31,7 @@ export function fixtureGlazing(t) {
 }
 
 export function fixtureShotCover(t) {
+  if (t.cover)return [t];
   if (t.glass || t.shape==='tellerPane') return [];
   if (t.shape==='branchPartition') {
     return [...[-1,1].map(side=>({...t,a:t.a+side*(t.w/2-.019),w:.038})),

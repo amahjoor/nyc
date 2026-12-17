@@ -1,3 +1,4 @@
+import {kitchenWall} from './kitchen-panels.js';
 import {stepDepth,stepTop} from './seating.js';
 import {fixtureFrame} from './room-model.js';
 import {tableGlasses} from './stemware.js';
@@ -370,6 +371,7 @@ export function shopDetails(room,y) {
     // Return true only when this batch supplies the complete fixture. The
     // original plan remains the source of truth for interactions.
     draw(t) {
+      if(t.shape==='kitchenWall'){kitchenWall(model,t,room);return true;}
       if(fitted.has(t))return false;
       if(room.finish?.venue && venueFixture(model,t,room.finish,crystal,turns))return true;
       if(room.finish?.cabinet && cabinetFixture(model,t,room.finish,crystal))return true;

@@ -1,3 +1,5 @@
+import {kitchenLeaves} from './kitchen-panels.js';
+import {backKitchen} from './kitchen-door.js';
 import {venue} from './venues.js';
 import {furnitureStudio} from './furniture-shop.js';
 import {smallRetailer} from './stockroom.js';
@@ -263,6 +265,7 @@ export function planRoom(front, inside = () => true) {
   if(kind==='eat' || kind==='bar'){
     openServiceWay(room);
     seatLedges(room);
+    backKitchen(room);
   }
   room.shopScenes=furnishShopScenes(room);
   return room;
@@ -658,6 +661,7 @@ export function buildRoom(room, y = 0, { streetView = false, furnishings = null 
   };
   if(details.giftAt)group.userData.giftAt=details.giftAt;
   if(furniture)group.add(furniture);
+  if(furniture && room.kitchen?.gate)group.userData.swingKitchen=kitchenLeaves(group,room,y,furniture.material);
   if(details.caseReady)group.userData.caseReady=details.caseReady;
   if(details.bySlice)group.userData.sliceOrder=details.bySlice;
   if(details.spin){
@@ -799,6 +803,7 @@ export function buildRoom(room, y = 0, { streetView = false, furnishings = null 
     for(const root of [drawer,notes,takeArm?.userData.sleeve])root?.traverse(part=>{part.geometry?.dispose();part.material?.dispose();});
     groceries?.dispose();
     disposeMirrors?.();
+    for(const panel of group.userData.kitchenPanels||[])panel.geometry.dispose();
     furniture?.traverse(part=>{part.geometry.dispose();part.material.dispose();});
     if(artwork){artwork.geometry.dispose();for(const m of artwork.material)m.dispose();}
     for(const product of serviceMeshes.values())product.geometry.dispose();
