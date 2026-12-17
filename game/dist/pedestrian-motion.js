@@ -199,7 +199,7 @@ export function smoothWalkRoute(start, path, blocked, road) {
 // Try straight ahead, then increasingly wide detours. For equally open
 // alternatives both walkers keep right. A wall or a narrow queue can rule out both.
 const directions = [0,.44,-.44,.86,-.86,1.32,-1.32].map(a => [Math.cos(a), Math.sin(a)]);
-export function walkTowards(person, x, z, budget, others, allowed, obstacles = others, dt = 0) {
+export function walkTowards(person, x, z, budget, others, allowed, obstacles = others, dt = 0, forwardX = 0, forwardZ = 0) {
   const dx = x-person.x, dz = z-person.z, gap = Math.hypot(dx,dz);
   if (gap < .00001 || budget <= 0) {
     if(dt)person.steerX=person.steerZ=0;
@@ -258,10 +258,13 @@ export function walkTowards(person, x, z, budget, others, allowed, obstacles = o
   if(dt){person.steerX=bestX*travel/dt;person.steerZ=bestZ*travel/dt;}
   if (travel > 0) {
     person.x += bestX*travel; person.z += bestZ*travel;
-    const heading = Math.atan2(bestX,bestZ);
+    // In a queue feet shuffle sideways or back while the shoulders still
+    // face down the block. A tiny correction should never spin a body.
+    const heading = Math.atan2(bestX+forwardX*1.45,bestZ+forwardZ*1.45);
     if(dt && Number.isFinite(person.heading)){
       const turn=heading-person.heading, shortest=Math.atan2(Math.sin(turn),Math.cos(turn));
-      person.heading+=Math.max(-5*dt,Math.min(5*dt,shortest));
+      const limit=Math.min(5*dt,travel*6);
+      person.heading+=Math.max(-limit,Math.min(limit,shortest*(1-Math.exp(-dt*10))));
     }else person.heading=heading;
   }
   return travel;

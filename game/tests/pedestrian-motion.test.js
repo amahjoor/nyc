@@ -54,3 +54,13 @@ test('momentum cannot carry a walker in circles around a short series of tight t
     }
   }
 });
+
+test('a waiting file can shuffle to either side without spinning to face each correction',()=>{
+  const p={x:0,z:0,heading:0};
+  for(let i=0;i<240;i++){
+    const target=Math.floor(i/20)%2 ? -.25 : .25;
+    walkTowards(p,target,0,1.4/30,[],()=>true,[],1/30,0,1);
+    assert.ok(Math.abs(p.heading)<.78);
+    if(i%20===19)assert.ok(Math.abs(p.x-target)<.04);
+  }
+});

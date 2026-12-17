@@ -760,7 +760,7 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
     if(passage){
       const forward=Math.abs(passage.lane-laneDepth)>.12 ? .06 : 1.55;
       const target=along(run,passage.waitingS ?? person.s+way*forward);
-      walkTowards(person,target.x-target.nx*passage.lane,target.z-target.nz*passage.lane,comfortable*dt,others,onWalk,others,dt);
+      walkTowards(person,target.x-target.nx*passage.lane,target.z-target.nz*passage.lane,comfortable*dt,others,onWalk,others,dt,fx,fz);
       person.forwardPace=clamp(((person.x-person.tickX)*fx+(person.z-person.tickZ)*fz)/dt,0,look.pace);
       return passage.waitingS!==undefined;
     }
@@ -772,7 +772,7 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
     const sight=detour && merging ? .04 : merging ? Math.max(.015,pace) : 1.55;
     const goal=along(run,person.s+way*Math.max(sight,wanted));
     const hazards=obstacles.length===others.length ? others : obstacles;
-    walkTowards(person,goal.x-goal.nx*lane,goal.z-goal.nz*lane,wanted,others,onWalk,hazards,dt);
+    walkTowards(person,goal.x-goal.nx*lane,goal.z-goal.nz*lane,wanted,others,onWalk,hazards,dt,fx,fz);
     person.forwardPace=clamp(((person.x-person.tickX)*fx+(person.z-person.tickZ)*fz)/dt,0,look.pace);
     return Boolean(lead && pace<.12 && !detour);
   }
@@ -879,7 +879,9 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
     walkTowards(person,next.x,next.z,pace*dt,others,(x,z)=>onCurbRoute(person,x,z) &&
       (!isRoad(x,z) || roadRouteClear(person,[{x,z}],pace)),others,dt);
     const remaining=Math.hypot(next.x-person.x,next.z-person.z);
-    if(before-remaining>.12*dt)route.until=person.age+8;
+    if(remaining<(route.closest??before)-.035 || route.target!==next){
+      route.target=next;route.closest=remaining;route.until=person.age+8;
+    }
     person.s=projectRun(person.run,person.x,person.z).s;
     person.forwardPace=Math.max(0,(person.s-previousS)*person.way/dt);
     if(remaining<.08 && ++route.index===route.path.length){
@@ -944,7 +946,9 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
     const before=Math.hypot(next.x-person.x,next.z-person.z);
     walkTowards(person,next.x,next.z,person.look.pace*dt,others,(x,z)=>onSidewalk(person,x,z),others,dt);
     const gap=Math.hypot(next.x-person.x,next.z-person.z);
-    if(before-gap>.12*dt)route.until=person.age+1.25;
+    if(gap<(route.closest??before)-.035 || route.target!==next){
+      route.target=next;route.closest=gap;route.until=person.age+1.25;
+    }
     if(gap<.14){
       route.path.shift();
       if(!route.path.length)person.walkRecovery=null;
