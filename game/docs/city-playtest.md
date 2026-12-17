@@ -11,7 +11,7 @@ This checklist tracks the web and desktop game. A checked item has been exercise
 - [x] Step out in front of a rider. Listen for a warning, watch them brake and give them room to get going again. Check traffic signals and crossings too.
 - [x] Check a shop alarm followed by a serious incident. Confirm officers can see through a front or return pane and take the entrance, respond from other blocks and stay visible after falling. Listen to the siren at a stopped car.
 - [x] Watch approaching crews leave patrol cars. Check a specialist taking a knee with a long gun and standing again to move.
-- [ ] Look for visible wounds on responders and other people after a hit. Check the floor and scene cleanup.
+- [x] Look for visible wounds on responders and other people after a hit. Check the floor and scene cleanup.
 - [x] Watch an officer checking traffic. Their gaze, hands and attention should move with the work.
 - [x] Park next to a post and approach the door. Check for a restricted opening or another safe way in. Try a complete vehicle arrest, from a stop and a chance to comply through getting out and being cuffed.
 - [ ] Match a booked taxi's name and portrait to the person behind the wheel. Get in, listen for the driver's question and choose a destination, including the map pin, without reopening the phone.

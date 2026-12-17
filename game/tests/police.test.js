@@ -905,3 +905,21 @@ test('a boxed-in car or an officer losing sight of the driver cannot produce a r
   assert.equal(police.roadside,null);
   assert.equal(sim.vehicle,vehicle);
 });
+
+test('a hit in the knee interrupts pursuit and a later hit leaves two local marks',()=>{
+  const {police,car}=stoppedCrew();
+  police._dismount(car);
+  for(let i=0;i<95;i++)police._officers(1/60);
+  const o=police.officers[0];
+  assert.equal(police.hitByShot(o,'legs','knee_r',{x:0,z:-1}),false);
+  assert.ok(o.reaction.fall && !o.aiming);
+  assert.equal(o.wound.side,-1);
+  assert.equal(o.wound.region,'knee');
+  const first=o.wound.marks;
+  assert.equal(police.hitByShot(o,'torso','gut',{x:0,z:1}),false);
+  assert.equal(o.wound.marks>>5,first);
+  assert.equal(o.wounds,2);
+  assert.ok(police.hitByShot(o,'torso','chest',{x:0,z:1}));
+  assert.equal(o.wound.fatal,true);
+  assert.ok(police.downOfficers.includes(o));
+});

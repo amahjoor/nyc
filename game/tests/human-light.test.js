@@ -75,7 +75,9 @@ test('instanced meals and the diners use the same visible rooms, including off t
 test('the contact shader only compresses cloth against a floor, never against a seat',()=>{
   const skin=shaderFor('crowd').vertexShader;
   assert.match(skin,/fract\(aAnim\.w\)<\.25 && transformed\.y<\.009/);
-  assert.match(skin,/vFigure=vec2\(floor\(aAnim\.w\)/);
+  assert.match(skin,/vFigure=vec3\(vec2\(floor\(aAnim\.w\)/);
+  assert.ok(skin.includes('floor(mod(aAnim.w,.5)*4096.+.5)'));
+  assert.ok(shaderFor('crowd').fragmentShader.includes('stainMask(pos,mod(vFigure.z,32.))'));
   const jacket=shaderFor('garment').vertexShader;
   assert.ok(!jacket.includes('aAnim.w') && jacket.includes('float pinch'));
 });

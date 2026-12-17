@@ -1,3 +1,4 @@
+import {markGLSL,stainFabric,MARK_SCALE} from './wound-mark.js';
 import {screenBounce,screenSource} from './handset-light.js';
 import {shadeFabric} from './fabric-light.js';
 import {expressionGLSL} from './face-motion.js';
@@ -377,10 +378,11 @@ const figureLight=/* glsl */`
     vec3 tint=mix(vec3(.68,.81,1.),vec3(.96,.89,.76),indoor);
     outgoingLight+=tint*(.53+.47*day)*(.026*sky+.031*streak+.066*water+glint*.73);
   }
+  ${stainFabric}
 }
 `;
 
-export function lightHuman(material,kind,eyes,hasLids=false,shaded=false,fabric=0,face=null,tied=false) {
+export function lightHuman(material,kind,eyes,hasLids=false,shaded=false,fabric=0,face=null,tied=false,marks=null) {
   const crowd=kind==='crowd';
   // All player textiles share a shader. A garment without a turned
   // jersey edge supplies zero rather than another program permutation.
@@ -406,24 +408,27 @@ export function lightHuman(material,kind,eyes,hasLids=false,shaded=false,fabric=
     uniforms.figureWet=shared.uNycWet;
     uniforms.figureSun=shared.uNycSunDir;
     uniforms.figureRoom=playerRoom;
+    if(!crowd)uniforms.figureMarks=marks||{value:0};
     if(focus)uniforms.figureAction=face;
     uniforms.figureTied={value:tied};
     uniforms.figureEye={value:new THREE.Vector3(...(eyes || [0,0,0]))};
     uniforms.figureTime=shared.uNycTime;
-    const varying=(crowd?'#define SCREEN_LIGHT\nflat varying vec4 vScreen;\n':'')+'flat varying vec2 vFigure; varying vec2 vIris; varying float vOcclusion; varying vec3 vBind;\n';
+    const varying=(crowd?'#define SCREEN_LIGHT\nflat varying vec4 vScreen;\n':'')+'flat varying vec3 vFigure; varying vec2 vIris; varying float vOcclusion; varying vec3 vBind;\n';
     const shade=crowd?'cloth.y/255.':shaded?'aOcclusion':'0.';
     const pick=crowd?'vec2(floor(aAnim.w),(cloth.x==250.||cloth.x==249.)?6.:(cloth.x==255.||cloth.x==248.)?2.:(cloth.x==253.?3.:(cloth.x==252.?4.:(cloth.x==0.?1.:(cloth.x==251.?5.:0.)))))':'vec2(figureRoom,'+id+'.)';
     const motion=(hasLids?'transformed+=aLid*figureBlink();':'')
       +(focus && kind==='brows'?'if(figureAction>1.)transformed.y+=faceAct(figureAction).z*.007;':'')
       +(crowd?'if(cloth.x==253.)'+gaze:id===3?gaze:'');
-    shader.vertexShader=varying+'uniform float figureRoom;\n'+
+    const marksAt=crowd?'floor(mod(aAnim.w,.5)*'+MARK_SCALE+'.+.5)':'figureMarks';
+    shader.vertexShader=varying+'uniform float figureRoom,figureMarks;\n'+
       (focus?'#define NY_PLAYER_FACE\nuniform float figureAction;\n':'')+
       (crowd||focus?expressionGLSL:'')+expression+
       (shaded?'attribute float aOcclusion;\n':'')+(hasLids?'attribute vec3 aLid;\n':'')+
       shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvIris=vec2(.0);vBind=position;'+motion)
-        .replace('#include <project_vertex>',hem+(crowd?screenSource:'')+'vOcclusion='+shade+';vFigure='+pick+';\n#include <project_vertex>');
+        .replace('#include <project_vertex>',hem+(crowd?screenSource:'')+'vOcclusion='+shade+';vFigure=vec3('+pick+','+marksAt+');\n#include <project_vertex>');
     shader.fragmentShader=varying+`
       ${lightUniforms}
+      ${markGLSL}
       #define NYC_FIGURE
       vec3 figureSpill=vec3(0.),figureToLamp=vec3(0.,1.,0.);
       uniform float figureNight,figureWet; uniform vec3 figureSun,figureEye; uniform bool figureTied;

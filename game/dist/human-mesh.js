@@ -1,3 +1,4 @@
+import {markCode} from './wound-mark.js';
 import {hairBendGLSL,hairGuide,hairShape,swingHair} from './hair-motion.js';
 import {hipClearance} from './player-rest.js';
 import {fabricFor} from './fabric-light.js';
@@ -221,7 +222,7 @@ export function createHumanMesh(built, look = {}) {
   const anchor=guide && new THREE.Vector3(...guide.root).applyMatrix4(inverses[rig.index.get('Head')]);
   const nape=new THREE.Vector3();
   let hairTime=0,swing=null;
-  const face={value:0},mouths=[];
+  const face={value:0},marks={value:0},mouths=[];
   const accessories = fitAccessories(built,look,bones,inverses);
   for (const piece of built.pieces) {
     const geometry = new THREE.BufferGeometry();
@@ -262,7 +263,7 @@ export function createHumanMesh(built, look = {}) {
         }
       }
     }
-    const mesh = new THREE.SkinnedMesh(geometry, lightHuman(materialFor(piece,look),piece.groom==='curl'?'curl':piece.kind,built.marks.iris||built.marks.eye_l,Boolean(piece.lid),Boolean(piece.occlusion),fabricFor(piece),face,guide?.tail));
+    const mesh = new THREE.SkinnedMesh(geometry, lightHuman(materialFor(piece,look),piece.groom==='curl'?'curl':piece.kind,built.marks.iris||built.marks.eye_l,Boolean(piece.lid),Boolean(piece.occlusion),fabricFor(piece),face,guide?.tail,marks));
     if(piece.meal)mouths.push(mesh.morphTargetInfluences);
     if(guide && piece.kind==='hair')swingingHair(mesh,guide,hairMotion);
     mesh.name = piece.kind + '/' + piece.id; mesh.frustumCulled = false; const fine = piece.kind === 'lashes' || piece.kind === 'brows' || piece.kind === 'eyes' || piece.kind === 'teeth';
@@ -350,6 +351,7 @@ export function createHumanMesh(built, look = {}) {
   const pelvis = rig.index.get('pelvis');
   return {
     mesh: group, meshes, bones, rig, setFirstPerson, hairMotion,
+    setWound(wound){marks.value=markCode(wound);},
     setExpression(code){face.value=code;},
     setMouth(open=0,chew=0,sip=0){
       for(const weights of mouths){weights[0]=open;weights[1]=chew;weights[2]=sip;}

@@ -6,6 +6,7 @@ import {createWalkingPairs,walkingCompany} from './walking-pairs.js';
 import {stepCompanion} from './companion-walk.js';
 import { passPlayer } from './passing-space.js';
 import {loseBalance, stagger, unsteadyFall, varyFall, catchNeighbour, hurtLeg, favouredLeg, recoveryPace, shortStride} from './pedestrian-balance.js';
+import {addMark} from './wound-mark.js';
 import { woundFrom, partOf, partForZone, isLeg, worse } from './street-wounds.js';
 import { hurry } from './pedestrian-run.js';
 import { passingCue } from './street-balance.js';
@@ -2395,7 +2396,9 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
     wound.at = walkingTime;
     if (wound.limp && !lame) person.limp = wound.limp;
     if (wound.sinks) person.sinkAt = Math.min(person.sinkAt ?? Infinity, walkingTime+wound.sinks);
+    const marks=addMark(wound,person.wound);
     person.wound = worse(person.wound,wound);
+    person.wound.marks=marks;
     person.carry = null;
     if (!wound.falls && !lean) {
       person.hp = Math.min(person.hp ?? 3, 1); person.stun = .7;

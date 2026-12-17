@@ -1,3 +1,5 @@
+import { partOf, partForZone, isLeg } from './street-wounds.js';
+import {addMark} from './wound-mark.js';
 import { roadsideStop, stopTarget, extractionGrip } from './roadside-stop.js';
 import { crewExits, finishExit, stepCrewExit } from './patrol-exit.js';
 import { receiveImpulse, stepImpulse, followFloor } from './character-physics.js';
@@ -966,6 +968,7 @@ export class Police {
       const dx = target.x - officer.x, dz = target.z - officer.z, gap = Math.hypot(dx, dz);
       if (officer.returning && gap < (car ? 2.8 : .35)) { this._board(officer, car); continue; }
       let heading = Math.atan2(dx, dz);
+      if(officer.limpUntil>sim.elapsed)pace=Math.min(1.63,pace);
       let wanted = clamp((gap - hold) * 3, 0, pace);
       this._takeKnee(officer,dt,shooting && wanted<.1 && away>5 && away<OFFICER.range && speed<7);
       if(officer.kneel>.07)wanted=0;
@@ -1034,7 +1037,10 @@ export class Police {
     this.shots.push({at:sim.elapsed,hit,x:officer.x+Math.sin(officer.angle)*reach,y,z:officer.z+Math.cos(officer.angle)*reach,
       tx:target.x,ty:target.y,tz:target.z});
     this.shotsFired++;
-    if (hit) sim.hurt(driving ? 4 + stars : 9 + stars * 1.5, 'police');
+    if (hit){
+      sim.hurt(driving ? 4 + stars : 9 + stars * 1.5, 'police');
+      player.shotMark={part:'chest',at:sim.elapsed};
+    }
   }
 
   _vehicleImpact(officer,car) {
@@ -1103,11 +1109,26 @@ export class Police {
     return false;
   }
 
-  hitByShot(officer, zone = 'torso') {
+  hitByShot(officer, zone = 'torso',part=null,direction=null) {
     if(officer.dead || officer.health<=0)return true;
     if(this.fieldOfficers.includes(officer))officer=this._respondFromPost(officer);
     // Where it lands matters: the head ends it, a leg costs least.
     officer.health -= zone === 'head' ? 200 : zone === 'legs' ? 35 : 60;
+    part??=partForZone(zone,officer.uniform?-1:1,.7);
+    const wound={part,...partOf(part),at:this.sim.elapsed,fatal:officer.health<=0};
+    wound.marks=addMark(wound,officer.wound);
+    officer.wound=wound;
+    officer.wounds=(officer.wounds||0)+1;
+    if(direction && !officer.reaction?.fall){
+      const leg=isLeg(wound.region);
+      const fall=wound.fatal || leg && (wound.region==='knee' || officer.speed>3);
+      const force=fall?1.72:leg ? .56:.82;
+      receiveImpulse(officer,direction.x*force,direction.z*force,
+        {fall,rest:fall?1.25:.21,clip:leg?'stumble':'hitChest'});
+      officer.aiming=officer.cuffing=false;
+      officer.settle=0;
+      if(leg)officer.limpUntil=this.sim.elapsed+9;
+    }
     if (officer.health <= 0) this._down(officer, 'Officer down. Requesting backup.', 1);
     else this.offence('hitOfficer', { x: officer.x, y: officer.y, z: officer.z, message: 'You shot a police officer.' });
     return officer.health <= 0;

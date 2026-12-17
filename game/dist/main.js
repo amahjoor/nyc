@@ -84,6 +84,7 @@ import { loadPerson, savePerson } from './human-designs.js';
 import { beforeDrop } from './drop-pose.js';
 import { cabinVisit } from './car-door.js';
 import { fitDoorPose, doorwayRoot } from './car-door-pose.js';
+import {streetTraces} from './street-traces.js';
 import {updateRestraints,disposeRestraints} from './restraints.js';
 import {patrolCarbine,fitPatrol} from './patrol-pose.js';
 import { fitCarExit } from './exit-pose.js';
@@ -318,6 +319,12 @@ let playerBody=null, playerDesign='', animator=null, moves=null, figures=null, b
 let playerHairColour=null;
 let gunSeen=0, brandished=-99, carriedOpenly=-99;
 let foodHand=null;
+let traces;
+function woundContact(actor,name,out){
+  const body=officerModels.get(actor.id)?.body;
+  if(body?.mesh.visible)return body.bones[body.rig.index.get(name)]?.getWorldPosition(out);
+  return figures?.posedJoint(actor.contactActor || actor,name,out);
+}
 let doorDebris=null, carSmoke=null, playerGun=null, gunWatch=0, endingShown=null;
 const smoking=[], struckSeen=new WeakMap(), blastSeen=new WeakMap();
 const playerSeen={swing:0,move:null,grounded:true,vy:0,fired:0,reloading:0}, playerFitted={q:[],pelvis:[0,0,0]};
@@ -2142,7 +2149,7 @@ function applyNpcShot(figure, direction, zone, view, part) {
   const police=sim.police;
   if(actor.dead || actor.health<=0)return true;
   const officer=police.officers.find(o=>o===actor || o.fieldActor===actor);
-  if(officer || police.fieldOfficers.includes(actor))return police.hitByShot(officer || actor,zone);
+  if(officer || police.fieldOfficers.includes(actor))return police.hitByShot(officer || actor,zone,part,direction);
   if(police.downOfficers.some(o=>o.fieldActor===actor))return true;
   const room=view ?? actor.visit?.view ?? [...(storefronts?.rooms || [])].find(v=>v.actors?.includes(actor));
   const occupant=room && (room.actors?.includes(actor) || actor.visit?.view===room);
@@ -2300,6 +2307,7 @@ function peerStruck({from,name,kind,x,z,zone}){
   const p=sim.player;
   if(kind==='shot'){
     sim.struckBy(from,name);
+    p.shotMark={part:zone==='head'?'head':zone==='legs'?'thigh_l':'chest',at:sim.elapsed};
     sim.hurt(zone==='head'?60:zone==='legs'?15:25,'player');
     audio.effect('bodyHit',p,.55,17);
     // A round in the leg of somebody already badly hurt takes the leg from under them.
@@ -2633,6 +2641,7 @@ function showPlayer(dt,p,floor,eyeView,riding) {
   const usePhone=phoneHand?.amount && p.mode==='walk' && !take && !traversing && !p.reaction &&
     !ending && !seat?.bed && !carry && !striking && !p.move &&
     phoneHand.fit(playerBody,playerFitted,sim.elapsed,seat,phone?.screen==='camera');
+  playerBody.setWound(sim.health<100?p.shotMark:null);
   playerBody.pose(playerFitted,dt,!driving && !p.water && !sim.seat && !p.reaction?.fall);
   updateRestraints(playerBody,held==='cuffed' && (ending==='busted' || arrest>.92));
   fitStrikeContact(playerBody,sim.meleeAction);
@@ -3255,6 +3264,7 @@ function drawOfficers(dt,p,extras){
         fitPatrol(rig,fitted,gun,officer,sightTarget,sim.elapsed);
       }
     }
+    body.setWound(officer.wound);
     body.pose(fitted);
     if(!r && (officer.grip || officer.cuffing))assistDriver(body,officer);
     if(model.long)continue;
@@ -3706,6 +3716,9 @@ function syncScene(dt,controls,fieldApproach) {
   const cityActors=(onlineCity?.replica?onlineCity.actors:extras).concat(localActors.map(actor=>crowd.injuredFigure(actor,dt)));
   if(sharedDrivers)cityActors.push(...sharedDrivers);
   shotFigures=cityActors;
+  traces??=streetTraces(scene,ROOM_LAYER,woundContact);
+  traces.update(sim,!traveling && !cityView && !aloft && !subwayVisit,crowd?.people,cityActors,
+    onlineCity?.replica?null:sim.police.officers,onlineCity?.replica?null:sim.police.downOfficers);
   const bodies=onlineCity?.replica?onlineCity.actors:pedestrians;
   if(companion)pickups.push(companion);
   crowd?.setExtras(cityActors,pickups.length?bodies.concat(pickups):bodies);

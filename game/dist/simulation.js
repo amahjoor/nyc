@@ -2065,7 +2065,7 @@ export class Simulation {
     this.player.board = null;
     this.bike = null;
     this._downed = null; this.ending = null; this.attacker = null; this.slayer = 0;
-    this.player.airCarry=null;this.player.move=null;
+    this.player.airCarry=null;this.player.move=null;this.player.shotMark=null;
     this.player.armed = false; this.player.reloading = 0; this.player.standing = null;
     this.health = 100;
     this.heat = 0;

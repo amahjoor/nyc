@@ -1,3 +1,4 @@
+import {markCode,MARK_SCALE} from './wound-mark.js';
 import {packScreenLight} from './handset-light.js';
 import {figureDetail} from './figure-detail.js';
 import {hairBendGLSL,hairShape,swingHair} from './hair-motion.js';
@@ -1059,7 +1060,8 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
       // local zero, so mark this frame for the clothing shader. Lighting
       // uses the integer part, including room -1 on the street.
       const raised=sheetSeats[clip] || ride || clip==='sit' || clip==='sitTalk' || clip==='drive';
-      to.anim.setW(at,room+(raised?.5:0));
+      const marks=actor?.wound?markCode(actor.wound):actor?.wounds?1:0;
+      to.anim.setW(at,room+(raised?.5:0)+marks/MARK_SCALE);
       let attention=0,gaze=null;
       if(actor && entry.rig && distance<13 && !typing && !ride && !trial && !fitting && !bite && !customer && !working && !notes && !cutting && !reaction && !soccerGrip && !hands && (!hurrying || actor.eyesOn)){
         let aim=glances.pose(actor,member,clip,x,y,z,heading,height||entry.height,room,social,rest);
