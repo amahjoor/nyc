@@ -4680,6 +4680,7 @@ function frame(now) {
       fronts.push(...mercerShops(fronts,footprints,isStreet,lit));
       fronts.push(...neighborhoodShops(fronts,footprints,isStreet,lit));
       fitCornerWindows(fronts,footprints,isStreet,lit);
+      signs?.decorations?.update(footprints,lit);
       streetscape?.fitEntrances?.(fronts,lit,footprints);
       world?.facadeDepth?.setShopFronts(fronts);
       // Sheds stand along the street walls of the buildings permitted one.
@@ -5362,6 +5363,8 @@ function climbStartup(now){
 }
 
 async function boot() {
+  // Canvas lettering is baked once when a block streams in.
+  document.fonts?.load?.('700 56px "Canal TC"','勿街')?.catch(()=>{});
 
   const [seed,index,streets,land]=await Promise.all(['city.json','city-index.json','road-index.json','boroughs.json'].map(loadData));
   // What stands where, for dressing buildings decoded on the page itself; the background decoders fetch their own.

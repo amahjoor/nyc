@@ -8,6 +8,8 @@
 // set parallel to the street they name, and black ONE WAY arrows beneath
 // them. Which lamp is lit comes from signal-plan.js; where the hardware
 // stands is worked out here from each junction's streets.
+import {streetDecorations} from './district-lights.js';
+import { localStreetName } from './district-signs.js';
 import * as THREE from './vendor/three.module.min.js';
 import { paintStop, paintNoEntry } from './regulatory-signs.js';
 import { paintOneWay } from './one-way-sign.js';
@@ -147,7 +149,7 @@ export function layoutJunction(junction, { raised = null, crossings = [] } = {})
     }
     if (n % 2 && plan.control === 'signal') return;
     for (const [index, angle] of [[a, angleA], [b, angleB]]) {
-      const arm = arms[index], text = signText(arm.name);
+      const arm = arms[index], text = localStreetName(signText(arm.name),corner.x,corner.z);
       // A sign names the street it is parallel to, and reads from both sides.
       const mount = size => {
         const [dx, dz] = unit(angle), reach = size.width / 2 + poleInset;
@@ -217,7 +219,7 @@ function paintAtlas(canvas, names, columns, rows) {
   context.save(); context.translate(0, row);
   paintOneWay(context, width, row, false);
   context.restore();
-  context.font = `600 ${Math.round(row * .62)}px "Helvetica Neue", Arial, sans-serif`;
+  context.font = `700 ${Math.round(row * .62)}px "Canal TC", "Helvetica Neue", Arial, sans-serif`;
   names.forEach((text, n) => {
     const cell = n + 5, y = cell % rows * row;
     context.save(); context.translate(Math.floor(cell / rows) * width, 0);
@@ -462,8 +464,9 @@ export function createStreetSigns({ scene, physics = null, heightAt = () => 0, r
 
   let known = new Map(), far = new Map(), standing = [], sorted = null;
   const state = new Map();
+  const decorations=streetDecorations(group,heightAt);
   return {
-    group, meshes,
+    group, meshes, decorations,
     get junctions() { return known.size; },
     /** Where poles stand near the player, for whatever else wants a place on the sidewalk; the same array until they change. */
     get poles() { return standing; },
@@ -529,6 +532,7 @@ export function createStreetSigns({ scene, physics = null, heightAt = () => 0, r
       if (changed) glow.needsUpdate = figureCells.needsUpdate = true;
     },
     dispose() {
+      decorations.dispose();
       physics?.replace('signalPole',[]);
       for (const mesh of Object.values(meshes)) { mesh.geometry.dispose(); mesh.dispose(); }
       for (const material of [steel, housing, dark, lamp, face, stopFace, figure]) material.dispose();
