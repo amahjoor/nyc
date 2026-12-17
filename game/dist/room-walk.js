@@ -8,8 +8,12 @@ import { castGait } from './human-cast.js';
 const paceOf=actor=>walkingPace(castGait(actor.look?.member))*(actor.look?.height||1.76)/1.76;
 
 export function pathsFromDoor(room, step, radius, solids = room.things.filter(t => t.solid)) {
-  const queue = [{ a: 0, b: .5, prev: null }], seen = new Set(['0,0.5']);
-  if (solids.some(t => crossesFixture(queue[0], {a:0,b:-1.25}, t, radius))) return [];
+  // Shops open onto the sidewalk. Home guests enter at the back of
+  // the hall, a couple of steps behind the player arrival point.
+  const hall=room.style==='residence' && room.entry;
+  const root=hall?{a:Math.round(hall.a/step)*step,b:Math.floor((room.depth-.45)/step)*step}:{a:0,b:.5};
+  const queue = [{...root,prev:null}], seen = new Set([root.a+','+root.b]);
+  if (solids.some(t => crossesFixture(root,hall?root:{a:0,b:-1.25},t,radius))) return [];
   for (let i = 0; i < queue.length; i++) {
     const node = queue[i];
     for (const [da, db] of [[0,step],[step,0],[-step,0],[0,-step]]) {

@@ -4909,3 +4909,40 @@ test('a quiet escape keeps the reputation ring after the game is saved and reope
     }finally{app.close();}
   }
 });
+
+test('a friend at home rings downstairs, comes through the hall and sits before G opens the visit',async()=>{
+  const app=await bootHarness();
+  try{
+    app.click('start-button');app.click('view-button');app.frames(2);
+    await app.until(()=>app.window.nycGame.propertyMarket);
+    const g=app.window.nycGame,s=g.simulation,phone=g.phone,h=g.propertyMarket.housing.homes.find(h=>h.offer==='rent');
+    const b=g.propertyMarket.housing.buildings.find(b=>b.id===h.building);
+    s.cash=1000000;
+    Object.assign(s.player,{x:b.x+b.nx*.95,z:b.z+b.nz*.95});
+    assert.equal(g.ownership.acquire(h,'rent'),'');
+    assert.equal(g.ownership.furnishAsStaged(h,0),'');
+    Object.assign(phone.relationshipFor('maya'),{closeness:7,trust:7});
+    assert.match(phone.inviteOut('maya','home'),/downstairs/);
+    await g.propertyLife.visit(h);
+    assert.equal(phone.canJoinOuting(),false);
+    app.frames(2);
+    assert.ok(!s.doorway.companion);
+    phone.outing.wait=0;
+    app.frames(2);
+    assert.equal(phone.canJoinOuting(),true);
+    app.key('KeyG');app.key('KeyG',false);app.frames(2);
+    const guest=s.doorway.companion;
+    assert.ok(phone.outing.admitted && guest?.socialContact.name==='Maya');
+    assert.equal(phone.canJoinOuting(),false);
+    const {roomPoint}=await import('../dist/room.js');
+    const [x,z]=roomPoint(s.room,.03,1.41);
+    Object.assign(s.room,{a:.03,b:1.41});
+    Object.assign(s.player,{x,z,y:s.doorway.floor,grounded:true});
+    for(let i=0;i<160 && guest.backToSeat;i++)app.frames(1,100);
+    assert.ok(guest.sitting && phone.canJoinOuting());
+    app.key('KeyG');app.key('KeyG',false);app.frames(2);
+    assert.equal(app.elements.get('interaction-title').textContent,'Maya');
+    assert.match(app.elements.get('interaction-message').textContent,/your place/);
+    assert.equal(app.errors.length,0,app.errors[0]?.stack);
+  }finally{app.close();}
+});

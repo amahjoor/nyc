@@ -1335,6 +1335,7 @@ function action(name,event) {
     if(hotelStays.interact(name==='shop'))return;
   }
   if(name==='shop'&&sim.room?.guestRoom)return;
+  if(name==='shop' && streetControls() && phone?.outing?.kind==='home' && phone.joinOuting())return;
   if((name==='shop' || name==='interact' && sim.player.mode==='walk') && !sim.seat &&
     started && bootReady && !paused && !traveling && !cityView && !mapOpen && (propertyLife?.here || propertyLife?.active)){
     if(name==='interact' && propertyLife.active){
@@ -3442,15 +3443,16 @@ function companionAtVenue(plan, player, dt) {
   // between the goodbye line and closing the menu.
   if(!plan && meetingActor?.plan.finished && meetingActor.meetingRoom && sim.doorway===meetingActor.meetingRoom &&
      !meetingActor.dead && !subwayVisit)plan=meetingActor.plan;
+  if(plan?.kind==='home' && sim.room?.place.id!==plan.place.id)plan=null;
   if(meetingActor?.meetingRoom && (meetingActor.plan!==plan || sim.doorway!==meetingActor.meetingRoom || !sim.room ||
-      plan?.walk || !shopOpen(plan.place)))leaveMeetingSeat(meetingActor);
+      plan?.walk || plan.kind!=='home' && !shopOpen(plan.place)))leaveMeetingSeat(meetingActor);
   const departing=meetingActor?.plan.walk && !onlineCity?.replica && !subwayVisit && !sim.room &&
     Math.hypot(meetingActor.x-player.x,meetingActor.z-player.z)<75 ? meetingActor : null;
   if(!crowd?.reserveMeetingGuest(plan?.person.id ?? null,plan?.walk ?? plan?.place,departing))return null;
   if(!plan){meetingActor=null;return null;}
   const {person,place,walk}=plan, position=walk ?? place;
   if(Math.hypot(player.x-position.x,player.z-position.z)>75 || subwayVisit ||
-      (sim.room && (walk || sim.room.place.id!==place.id)) || (!walk && !shopOpen(place)))return null;
+      (sim.room && (walk || sim.room.place.id!==place.id)) || (!walk && plan.kind!=='home' && !shopOpen(place)))return null;
   if(meetingActor?.plan!==plan){
     const saved=person.profile?.look;
     const look=saved?.height?saved:dress('casual',seeded(person.character.seed),null,.3,saved?.member ?? (person.id==='maya'?16:null));
@@ -5080,11 +5082,12 @@ function frame(now) {
     if(facing && onFoot && facing.out<3.5 && roomKind(facing.front.place) && shopOpen(facing.front.place))doorHere=facing.front;
     meetingHere=Boolean(phone?.canJoinOuting());
     if(!meetingHere && sim.doorway?.companion?.backToSeat && !hint)hint=sim.doorway.companion.socialContact.name+' is finding a seat';
-    if(meetingHere)hint=phone.outing.walk?'G · Talk to '+phone.outing.person.name:'G · Meet '+phone.outing.person.name+' at '+phone.outing.place.name;
+    const buzz=meetingHere && phone.outing.kind==='home' && !phone.outing.admitted;
+    if(meetingHere)hint=buzz?'G · Buzz in '+phone.outing.person.name:phone.outing.walk || phone.outing.admitted?'G · Talk to '+phone.outing.person.name:'G · Meet '+phone.outing.person.name+' at '+phone.outing.place.name;
     const court=pickupCourt();
     if(court)hint='E · '+PICKUP_NAMES[court.court.sport];
     propertyLife?.update(fronts,started&&!paused&&!mapOpen&&!cityView&&!traveling&&!subwayVisit);
-    if(propertyLife?.hint)hint=propertyLife.hint;
+    if(!meetingHere && propertyLife?.hint)hint=propertyLife.hint;
     if(sim.room?.finish?.hotel&&hotelStays?.hint)hint=hotelStays.hint;
     const music=!meetingHere && concertHere()?.hint(sim);
     musicHere=Boolean(music);
@@ -5101,7 +5104,7 @@ function frame(now) {
   }
   const busAction=sim.busPassenger?.seatAction() || (nearbyBusDriver()?'TALK':null);
   $('touch-shop').hidden=!(busAction || propertyLife?.touch || meetingHere || sim.room || standHere || shopHere) || Boolean(interaction?.open);
-  hud.text('touch-shop',busAction || (sim.room?.place.kind==='library'&&!meetingHere?'READ':musicHere?'MUSIC':sim.room?.finish?.hotel?hotelStays.touch||'HOTEL':propertyLife?.touch || (meetingHere?(phone?.outing?.walk?'TALK':'MEET'):'SHOP')));
+  hud.text('touch-shop',busAction || (sim.room?.place.kind==='library'&&!meetingHere?'READ':musicHere?'MUSIC':sim.room?.finish?.hotel?hotelStays.touch||'HOTEL':meetingHere?(phone?.outing?.kind==='home'&&!phone.outing.admitted?'BUZZ':phone?.outing?.walk||phone?.outing?.admitted?'TALK':'MEET'):propertyLife?.touch || 'SHOP'));
   gfx.indoors=camera.layers.isEnabled(ROOM_LAYER);
   gfx.subwayInterior=Boolean(subwayVisit?.enclosed);
   gfx.indoorDepth=subwayVisit?.belowStreet?1:gfx.indoors?clamp(sim.room.b/1.8,0,1):0;
@@ -5916,6 +5919,7 @@ async function boot() {
     onPaymentPreference:method=>{phoneBank.preferredPayment=method;saveProgress();},
     onTrade:(symbol,side,shares,price)=>{const error=phoneBank.trade(sim,symbol,side,shares,price,gfx.clock);if(!error)saveProgress();return error;},
     isClosed:closedAfterIncident,places:()=>placeSource.near(sim.player.x,sim.player.z,700),
+    homePlaces:()=>propertyLife?.homesForVisits()||[],
     meetingPlaces:person=>fronts.filter(f=>!person?.id.startsWith('shop/'+Math.round(f.x*100)+'/'+Math.round(f.z*100)+'/'))
       .map(front=>({...front.place,x:front.x+front.nx*1.8+front.tx,z:front.z+front.nz*1.8+front.tz})),
     meet:(title,line,rows,available,kitchen,slip,done)=>{
@@ -5929,6 +5933,7 @@ async function boot() {
     },cornerWalk:point=>crowd.cornerWalk(point),notice:announce,
     readyToMeet:plan=>meetingInView && meetingActor?.plan===plan && Math.abs(sim.player.y-meetingActor.y)<=2 &&
       (!sim.room || !meetingActor.backToSeat && Math.hypot(sim.player.x-meetingActor.x,sim.player.z-meetingActor.z)<3.8) &&
+      (plan.kind!=='home' || sim.doorway && roomHasSight(sim.doorway,sim.player,meetingActor)) &&
       (plan.kind!=='coffee' || plan.walk || Boolean(sim.room)),
     chat:plan=>{if(meetingActor?.plan===plan)work.talkWith(meetingActor);},
     speak:(plan,line,signal)=>{if(meetingActor?.plan===plan)audio.reply(meetingActor,line,undefined,signal);},
