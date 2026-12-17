@@ -121,12 +121,19 @@ This checklist tracks the web and desktop game. A checked item has been exercise
 
 - [ ] Visit schools and other large civic buildings alongside the garage work. Check full-size entrances, corridors, distinct rooms, stairs and sightlines from the street.
 
+## City clock
+
+- [x] Run a full 67-minute cycle at several frame rates. Compare the street, sky, shop hours, hotel sleep and online weekday. Check that a bus at the curb or a subway ride leaves the cycle running.
+
 ## Conversation and movement
 
-- [ ] Knock a diner out of a chair. Check that they recover, return to it and finish their meal. Test with a blocked route, a colleague serving the table, and a genuine emergency.
-- [ ] Compare a group of solo diners, strangers on benches and subway riders. Check the length and spacing of phone breaks, people who never take one and those who put the phone away for company.
-- [ ] Bump into an idle clerk, a seated visitor and a server with full hands. Check the immediate reaction and the next exchange for incorrect assumptions about queues, props and tasks.
-- [ ] Hold focus on a person and move sideways, backwards and diagonally. Watch foot placement, body facing and direction changes at several speeds.
+- [x] Hold unarmed focus, use **E** twice and switch to **G**. Pick a reply in **Talk for a while**. Revisit the person and use **Check back**. Try different advice in another save and compare the endings.
+- [x] Compliment, insult and apologize to the same person. Compare gaze, gesture, expression and relationship changes. Keep listening long enough for the whole reply, then walk away.
+
+- [x] Knock a diner out of a chair. Check that they recover, return to it and finish their meal. Test with a blocked route, a colleague serving the table, and a genuine emergency.
+- [x] Compare a group of solo diners, strangers on benches and subway riders. Check the length and spacing of phone breaks, people who never take one and those who put the phone away for company.
+- [x] Bump into an idle clerk, a seated visitor and a server with full hands. Check the immediate reaction and the next exchange for incorrect assumptions about queues, props and tasks.
+- [x] Hold focus on a person and move sideways, backwards and diagonally. Watch foot placement, body facing and direction changes at several speeds.
 
 ## Terrain alignment
 
