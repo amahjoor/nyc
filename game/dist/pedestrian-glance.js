@@ -86,7 +86,10 @@ export function createGlances() {
         pitch=clamp(eyePitch*.66,.29)+.024*sin(t*2.1);
         if(talking){
           pitch+=.047*sin(t*7.25)*wander;
-          if(social)pitch+=.121*social.nod+.027*social.talk*social.beat;
+          if(social){
+            yaw+=social.shake||0;
+            pitch+=.121*social.nod+.027*social.talk*social.beat-.073*(social.recoil||0);
+          }
         }
         const greeting=staff && !talking?Math.max(0,time-state.since):0;
         const nod=greeting<.72?sin(2*Math.PI*greeting/.72)*sin(Math.PI*greeting/.72):0;

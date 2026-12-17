@@ -1,3 +1,4 @@
+import {reactToLine} from './dialogue-mood.js';
 import {checkIn,choiceResult,storyChoice} from './neighborhood-news.js';
 import {stories} from './sidewalk-stories.js';
 import {manner,personalLine,socialIntent} from './social-replies.js';
@@ -235,6 +236,7 @@ export function rememberExchange(work,person,ctx,turn){
   entry.followUp=turn.beat<3?turn.followUp:'';
   const after=work.phone?.()?.relationshipFor?.(identity.key) || entry.relationship;
   turn.change=relationshipChange(state,after);
+  reactToLine(person,turn);
   person.exchange={at:now,story:turn.story,beat:turn.beat,sharp:turn.sharp,change:turn.change};
   if(ctx.bump)delete person.streetContact;
   work.save();
@@ -253,7 +255,7 @@ export function quickTurn(work,person,kind,said){
   const result=work.socialReaction?.(person,kind,ctx);
   if(result==='ignores')return;
   const turn=answer(ctx,kind,result,said);
-  turn.result=result;
+  turn.result=result;turn.intent=kind;
   return rememberExchange(work,person,ctx,turn);
 }
 

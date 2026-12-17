@@ -762,7 +762,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
       const answering=turn && (turn.reading || turn.patio && turn.reading==null);
       const social=actor && !answering && !desk && distance<10 && entry.rig && !reaction && !working && !cutting && !browsing &&
         !customer && !trial && !fitting && !exchanging && !examine && !notes && !playing && !arranging && !keying && !pressing && !seatedTask && !manicure && !hands && !soccerGrip && !actor.escape && (clip==='idle' || sheetSeats[clip] || company)?
-        conversation.cue(actor,member,room,words || (beat?.answering && [.24]),beat?.target || speechPartner?.(actor),company):null;
+        conversation.cue(actor,member,room,words || (beat?.answering && !beat.mood && [.24]),beat?.target || speechPartner?.(actor),company):null;
       const limp=!reaction && actor?.limp && entry.rig && distance<36 && !actor.sitting ? actor.limp : 0;
       // A wound somebody is still on their feet with: an arm held in, a hand on the thigh, folded over the belly.
       const hurt=actor?.wound && !actor.dead && !actor.out ? actor.wound : null;
@@ -1104,6 +1104,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
         const smile=(expression?.smile||0)+replySmile;
         faceCode=expression?.code||1;
         if(bite)to.speech.setXYZW(at,.48*bite.open+.064*bite.chew,-.084*bite.open,.054*bite.chew,.068*bite.chew);
+        else if(words && social?.line)to.speech.setXYZW(at,words[0],words[1]+smile*.65,words[2],words[3]);
         else if(words)to.speech.setXYZW(at,...words);
         else if(hurt)to.speech.setXYZW(at,.16+.1*Math.sin(dailyTime*2.3+member),-.3,0,.14);
         else if(shaken)to.speech.setXYZW(at,.12,-.21,0,.11);

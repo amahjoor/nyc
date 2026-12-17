@@ -1,6 +1,7 @@
 // Match a listener in the visible crowd only. The actor still owns the
 // simulation, errands, seat and path. A voiced exchange always wins. In a
 // quiet café, a facing pair at the same table can take alternate turns.
+import {responseMotion} from './dialogue-mood.js';
 import {Vector3} from './vendor/three.module.min.js';
 import {qaxis,qmul,qinv,qslerp} from './body.js';
 import {limbFit} from './limb-fit.js';
@@ -77,6 +78,7 @@ export function createConversation(){
   }
 
   function cue(actor,member,room,spoken,partner,company){
+    partner??=actor.conversationBeat?.target;
     let state=memory.get(actor);
     const seated=!!actor.sitting;
     const candidate=!partner && available(actor) && (seated?
@@ -105,7 +107,9 @@ export function createConversation(){
     state.walking=!!strolling || (!target && !!state.walking && state.lift>.004);
     state.look=0;
     const seed=state.seed;
-    let talk=spoken?1:0,amplitude=0,nod=0,beat=0,blend=0;
+    const saying=responseMotion(state,actor,now,dt,spoken);
+    const speaking=!!(spoken || saying);
+    let talk=speaking?1:0,amplitude=0,nod=state.agree,beat=0,blend=0;
     if((paired || strolling) && !spoken){
       // Both walkers read the same clock, even when only one is in
       // view. It stops at a crossing or when they go single file.
@@ -136,13 +140,14 @@ export function createConversation(){
         state.look=Math.max(exchange,pulse(u,.06+seed*.39,1.42+seed*.59),pulse(answer,-.81,1.56));
         blend*=.68+.19*seed;
       }
-    }else if(spoken){
+    }else if(speaking){
       if(!state.wasSpeaking)state.started=now;
       const u=(now-state.started)%(2.9+.69*seed);
       blend=.17+.81*pulse(u,-.15,1.17)+.55*pulse(u,1.15,.81);
-      beat=.62*sin(u*6.52)+Math.min(1,Math.abs(spoken[0])*2.3)*.38;
+      if(!spoken)amplitude=Math.max(0,.32+sin(19.4*u)*.32+.38*sin(13.3*u)+.15*cos(34*u));
+      beat=.62*sin(u*6.52)+Math.min(1,Math.abs(spoken?.[0]??amplitude)*2.3)*.38;
     }
-    state.wasSpeaking=!!spoken;
+    state.wasSpeaking=speaking;
     // A single acknowledgement per arrival at the counter. A restocked
     // shelf, a turned head or a blink cannot retrigger it every second.
     const watching=staff && visiting(actor,room) && available(actor) && !target && !spoken;
@@ -151,10 +156,11 @@ export function createConversation(){
     const elapsed=now-state.lastGreeting;
     const hello=staff && !target && !spoken && seed<.61?pulse(elapsed,.24,1.17):0;
     const follow=(from,want,rate)=>from+(want-from)*(1-Math.exp(-dt*rate));
-    const amount=Math.min(1,hello+blend*talk);
+    const ward=state.guarded*(.23+.66*pulse(now-state.listened,.08,1.47));
+    const amount=Math.min(1,hello+blend*talk+ward);
     state.lift=follow(state.lift,amount,amount>state.lift?7.8:5.6);
     const lean=strolling ? .1+.72*state.look : target ? (talk ? .87 : .36) : 0;
-    state.lean=follow(state.lean,lean,4);
+    state.lean=follow(state.lean,lean+.19*state.warm-.48*state.guarded-.78*state.recoil,5);
     state.hello=follow(state.hello,hello,8.1);
     state.talk=follow(state.talk,talk,8);
     state.beat=follow(state.beat||0,beat,13);
@@ -196,7 +202,7 @@ export function gesture(rig,pose,cue,holding=false,weight=1){
   if(lift<.004)return;
   const upper=rig.index.get('upperarm_'+key),elbow=rig.index.get('lowerarm_'+key),hand=rig.index.get('hand_'+key);
   const original=[upper,elbow,hand].map(i=>pose.q[i]);
-  const greet=ease(cue.hello*1.42);
+  const greet=Math.max(ease(cue.hello*1.42),.68*(cue.guarded||0));
   const pinch=seed>.64;
   const outward=side*(.017+.047*accent+.087*greet+.041*wave);
   const raised=(cue.sitting?-.128:-.197)+.121*seed+.056*beat+.13*greet;

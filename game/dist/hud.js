@@ -51,7 +51,7 @@ export class HUD {
     if(turn.player){
       // A short exchange leaves the simulation running. Share the listener
       // with the gesture and attention systems without freezing the actor.
-      person.conversationBeat=this.dialogue.beat={target:sim.player,elapsed:0,answering:false,
+      person.conversationBeat=this.dialogue.beat={target:sim.player,elapsed:0,answering:false,mood:person.dialogueMood,
         listening:turn.result==='greets'||turn.result==='calms'};
       this.caption('You',turn.player);
       if(audio.enabled)audio.reply(voice,turn.player,undefined,this.dialogue.controller.signal);
@@ -66,7 +66,10 @@ export class HUD {
   stopExchange(){
     if(!this.dialogue)return;
     const {person,beat,controller}=this.dialogue;
-    if(beat && person.conversationBeat===beat)person.conversationBeat=null;
+    if(beat && person.conversationBeat===beat){
+      person.conversationBeat=null;
+      if(person.dialogueMood===beat.mood)delete person.dialogueMood;
+    }
     controller.abort();this.dialogue=null;
     const box=$('social-caption');
     if(box)box.hidden=true;

@@ -71,11 +71,12 @@ export function createExpressions(){
     const speech=.177*talk+.119*beat*(social?.talk||0)+.24*away;
     const greet=.413*hello+.17*interest;
     const base=.082*seed+.056*sin(.69*t);
-    const brow=alarm?.67:base+greet+speech+(listening?.17*nod:0)-.32*concentration;
+    const guard=social?.guarded||0,warm=social?.warm||0,recoil=social?.recoil||0;
+    const brow=alarm?.67:base+greet+speech+(listening?.17*nod:0)-.32*concentration-.73*guard+.82*recoil+.13*warm;
     state.brow=follow(state.brow,brow,alarm?19:9);
-    const smile=alarm?0:(.037+.074*seed+.023*sin(t*1.31)+.134*interest+.209*hello+.057*nod)*(1-concentration);
+    const smile=alarm?0:(.037+.074*seed+.023*sin(t*1.31)+.134*interest+.209*hello+.057*nod+.36*warm-.62*guard)*(1-concentration);
     state.smile=follow(state.smile,smile,6.18);
-    const lid=unit(.061+.045*seed+.089*effort-.46*state.y-.098*state.brow);
+    const lid=unit(.061+.045*seed+.089*effort-.46*state.y-.098*state.brow+.16*guard-.17*recoil);
     state.lids=lid+(1-lid)*shut;
     state.code=expressionCode(state.x,state.y,state.brow,state.lids);
     return state;

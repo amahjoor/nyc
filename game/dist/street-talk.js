@@ -1,3 +1,4 @@
+import {reactToLine} from './dialogue-mood.js';
 import {readCheckIn} from './neighborhood-news.js';
 import { publicBuild } from './release-mode.js';
 import { recentContact, streetLines } from './street-reactions.js';
@@ -155,6 +156,7 @@ export function talkToPerson(work,person) {
   let pending=false, suggested=null, draftTurn=null, speech=null;
   const view=work.openTalk(identity.name,()=>work.canTalk(person),()=>{
     delete person.talkingTo;
+    delete person.dialogueMood;
     session.abort();
     speech?.abort();
   },person,()=>speech?.abort());
@@ -205,6 +207,7 @@ export function talkToPerson(work,person) {
       const answer=person.streetContact?.setting
         ? contact==='repeat'?'Okay. A little more room this time, please.':person.sitting?'It’s okay. You just startled me.':'Hey, it happens. We’re fine.'
         : streetLines.choose(person,'apology');
+      reactToLine(person,{event:'repair',text:answer});
       recordStreetTurn(work,identity,entry,{event:'repair',text:answer},[...entry.rows,{who:'me',text}]);
       entry.rows=[...entry.rows,{who:'me',text},{who:'them',text:answer}].slice(-10);
       contact=null;delete person.streetContact;
@@ -267,6 +270,7 @@ export function talkToPerson(work,person) {
     },voice); }
     catch { if (session.signal.aborted) return; reply=offlineTurn(identity,facts,rows); }
     if (session.signal.aborted || !work.canTalk(person)) return;
+    reactToLine(person,reply);
     recordStreetTurn(work,identity,entry,reply,rows);
     entry.rows=[...rows,{who:'them',text:reply.text}].slice(-10);
     entry.playerName=playerName;
