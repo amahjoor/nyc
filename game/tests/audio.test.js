@@ -920,3 +920,27 @@ test('the city is audible when treading and water contacts layer without cutting
   audio.waterCue({kind:'splash'});
   assert.equal(ctx.clips.length,count+5);
 });
+
+test('Harbor Line gives one departure signal and varies the diesel and wash with the ship',async t=>{
+  const audio=useAudio(t);await audio.setEnabled(true);
+  const {ctx,environment}=audio;
+  const sim={player:{mode:'walk',x:0,z:0,y:3,speed:0},cars:[],ferry:{ride:{}}};
+  const tick=(time,remaining,speed)=>{
+    ctx.currentTime=time;
+    sim.ferry.ride.ship={index:4,at:remaining>0?{}:null,remaining,speed,x:1,z:2};
+    audio.update(sim,time,true);
+  };
+  tick(0,4,0);const idle=audio.engine.frequency.value;
+  tick(1,3,0);tick(2,2,0);tick(2.2,1.8,0);
+  const horn=audio.hornBank.buffer;
+  assert.equal(ctx.clips.filter(a=>a.buffer===horn).length,1);
+  assert.ok(horn.getChannelData(0).some(n=>Math.abs(n)>.24));
+  tick(7,0,12);
+  assert.ok(audio.engine.frequency.value>idle && environment.wash.gain.value>.08);
+  sim.ferry.ride=null;
+  ctx.currentTime=40;audio.update(sim,40,true);
+  ctx.currentTime=42;audio.update(sim,42,true);
+  ctx.currentTime=45;audio.update(sim,45,true);
+  assert.ok(!environment.wash && !environment.bowWave);
+  assert.equal(audio.engineGain.gain.value,0);
+});

@@ -152,6 +152,13 @@ export class EnvironmentAudio {
       this.air.gain.setTargetAtTime(air, now, .23);
       this.air.filter.frequency.setTargetAtTime(sheltered || immersed ? 180 : 480 + 490 * high, now, .24);
       this.road.gain.setTargetAtTime(exterior * (.32 * (this.trafficLevel || 0)) * (immersed ? .3 : 1), now, .18);
+      const ferry=sim.ferry?.ride?.ship;
+      if(ferry || this.wash || this.bowWave){
+        const speed=playing && ferry ? unit(Math.abs(ferry.speed)/15) : 0;
+        const chop=.88+.079*Math.sin(time*3.3)+.053*Math.cos(time*5.27);
+        this.weatherLayer('wash',null,speed*.174*chop,'bandpass',690+1110*speed,.17*Math.sin(time*.74),.24);
+        this.weatherLayer('bowWave',null,speed*speed*.082,'lowpass',435+speed*255,-.25,.31);
+      }
       if (rain || wet || this.rain || this.roof || this.blades || this.spray) {
         const audible = playing && !immersed && !subway;
         this.weather(sim, audible ? rain : 0, audible ? wet : 0, wiperPhase);

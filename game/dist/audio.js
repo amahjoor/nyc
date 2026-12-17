@@ -2,7 +2,7 @@ import { noteContact, pedestrianSituation, shopContact } from './street-reaction
 import { WorldSounds } from './world-sounds.js';
 import { mouthPoseAt } from './speech-motion.js';
 import { EnvironmentAudio } from './environment-audio.js';
-import {waterSound} from './water-sound.js';
+import {waterSound,ferryWhistle} from './water-sound.js';
 import { renderSceneCue } from './scene-audio.js';
 
 // A filtered noise strike gives the switch its snap. Two quickly damped
@@ -372,16 +372,17 @@ export class CityAudio {
       source.onended = () => { source.disconnect(); gain.disconnect(); };
       this.clubSource = null;
     }
-    const ride = sim.transport?.active, kind = ride?.spec.kind;
-    const motor = (sim.player.mode === 'drive' && !sim.vehicle?.flood && !sim.vehicle?.destroyed && sim.vehicle?.burningSince == null) || kind === 'plane' || ride?.home.type === 'motorcycle' || ride?.home.type === 'bus' || (kind === 'boat' && ride.home.type !== 'kayak');
+    const ferry=sim.ferry?.ride?.ship;
+    const ride = sim.transport?.active, kind = ferry?'ferry':ride?.spec.kind;
+    const motor = ferry || (sim.player.mode === 'drive' && !sim.vehicle?.flood && !sim.vehicle?.destroyed && sim.vehicle?.burningSince == null) || kind === 'plane' || ride?.home.type === 'motorcycle' || ride?.home.type === 'bus' || (kind === 'boat' && ride.home.type !== 'kayak');
     const electric = sim.vehicle?.identity?.performance?.fuel === 'E';
     const base = kind === 'plane' ? 74 : kind === 'boat' ? 25 : electric ? 70 : 34;
-    const speed = Math.abs(sim.player.speed);
+    const speed = Math.abs(ferry?.speed??sim.player.speed);
     this.engine.type = electric ? 'sine' : 'sawtooth';
-    this.engine.frequency.setTargetAtTime(base + speed*(kind === 'plane' ? .95 : electric ? 5 : 3.4), now, .1);
-    const volume = electric ? .038*Math.min(1,speed/3) : .13;
+    this.engine.frequency.setTargetAtTime(ferry?26+.83*speed:base + speed*(kind === 'plane' ? .95 : electric ? 5 : 3.4), now, .1);
+    const volume = ferry?.speed!=null ? .071+speed*.003 : electric ? .038*Math.min(1,speed/3) : .13;
     this.engineGain.gain.setTargetAtTime(playing && motor && (sim.player.mode !== 'drive' || electric) ? volume : 0, now, .12);
-    this.engineFilter.frequency.setTargetAtTime(180 + Math.abs(sim.player.speed)*13, now, .1);
+    this.engineFilter.frequency.setTargetAtTime(ferry ? 138+speed*4 : 180+speed*13, now, .1);
     const police = sim.police, helicopter = police?.helicopter;
     // The helicopter is heard before it is seen, and louder overhead.
     if (this.rotorGain) {
@@ -400,6 +401,13 @@ export class CityAudio {
     this.world.trafficLevel = this.environment.trafficLevel;
     this.world.shoreLevel = this.environment.waterLevel || 0;
     this.world.update(sim, time, playing, surroundings);
+    const vessel=playing && (ferry||surroundings?.harbor?.ship);
+    const atDock=vessel?.at && (ferry || surroundings.harbor.distance<190);
+    if(atDock && vessel.remaining<=3.1 && this.lastFerry?.index===vessel.index && this.lastFerry.remaining>3.1){
+      this.hornBank??=ferryWhistle(this.ctx);
+      this.world.play('departure',vessel,.61,188,.98+.014*(vessel.index%4),true,this.hornBank);
+    }
+    this.lastFerry=atDock?vessel:null;
   }
   explosion(distance) {
     if (!this.ctx || !this.enabled) return;

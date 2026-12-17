@@ -30,3 +30,19 @@ export function waterSound(context,kind){
   for(let i=0;i<out.length;i++)out[i]=Math.tanh(out[i])*Math.min(1,(out.length-i-1)/300);
   return buffer;
 }
+
+// Two slightly unstable reeds open under air pressure, then ring
+// across the water. A delayed, quieter reflection softens the cutoff.
+export function ferryWhistle(context){
+  const rate=24000,buffer=context.createBuffer(1,Math.floor(rate*2.54),rate);
+  const samples=buffer.getChannelData(0),tau=Math.PI*2;
+  let a=0,b=0;
+  for(let i=0;i<samples.length;i++){
+    const t=i/rate,attack=1-Math.exp(-t*15),tail=Math.exp(-Math.max(0,t-1.22)*6);
+    const pressure=1-.08*(1-attack)-.045*(1-tail)+.0019*Math.sin(t*18);
+    a+=tau*168*pressure/rate;b+=tau*221.4*pressure/rate;
+    const reeds=.36*Math.sin(a)+.27*Math.sin(b)+.13*Math.sin(2*a)+.095*Math.sin(3*b)+.072*Math.sin(4*a);
+    samples[i]=reeds*attack*tail+(i>5213?samples[i-5213]*.127:0);
+  }
+  return {buffer,regions:{departure:[0,buffer.duration]}};
+}
