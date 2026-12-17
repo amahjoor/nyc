@@ -438,12 +438,14 @@ export function wallFinder(footprints, isStreet) {
  * @returns {{place:object, building:object, x:number, z:number, tx:number, tz:number, nx:number, nz:number, width:number}[]}
  *   (x, z) the middle of the front on the wall line, (tx, tz) along the wall, (nx, nz) out toward the street
  */
-export function solveFrontages(places, footprints, isStreet, { reach = 28 } = {}) {
+export function solveFrontages(places, footprints, isStreet, { reach = 28, homes = null } = {}) {
   const claims = new Map(), primaryWalls = new Map(), streetWalls = wallFinder(footprints, isStreet);
   for (const place of places) {
     if (NO_FRONT.has(place.kind)) continue;
     let building = footprints.at(place.x, place.z), nearest = reach;
+    if (homes?.has(building)) building=null;
     if (!building) for (const candidate of footprints.near(place.x, place.z, reach)) {
+      if(homes?.has(candidate))continue;
       const ring = candidate.polygon;
       for (let i = 0; i < ring.length; i++) { const { distance } = toSegment(place.x, place.z, ring[i], ring[(i + 1) % ring.length]); if (distance < nearest) { nearest = distance; building = candidate; } }
     }

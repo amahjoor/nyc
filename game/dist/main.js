@@ -311,7 +311,7 @@ function loadPropertyMarket(){
   propertyRequest ||= Promise.all(['residential-lots.json','dealerships.json','vehicle-catalog.json','assets/homes/furniture.json'].map(marketFile))
     .then(([lots,places,cars,furniture])=>{
       propertyCatalog={housing:createHousing(lots),auto:createAutoMarket(places,cars),furniture};
-      propertyLife?.attach(propertyCatalog);return propertyCatalog;
+      propertyLife?.attach(propertyCatalog);frontsFor=null;return propertyCatalog;
     }).catch(error=>{propertyRequest=null;throw error;});
   return propertyRequest;
 }
@@ -5080,9 +5080,10 @@ function frame(now) {
     if(!frontsFor||frontsFor.places!==placeSource.version||frontsFor.footprints!==footprints||frontsFor.walks!==walks||Math.hypot(lit.x-frontsFor.x,lit.z-frontsFor.z)>30){
       frontsFor={places:placeSource.version,footprints,walks,x:lit.x,z:lit.z};
       const isStreet=(x,z)=>Boolean(streetscape?.surfaceAt(x,z));
-      fronts=solveFrontages(placeSource.near(lit.x,lit.z,250),footprints,isStreet);
-      fronts.push(...mercerShops(fronts,footprints,isStreet,lit));
-      fronts.push(...neighborhoodShops(fronts,footprints,isStreet,lit));
+      const homes=propertyLife?.houses(footprints,lit);
+      fronts=solveFrontages(placeSource.near(lit.x,lit.z,250),footprints,isStreet,{homes});
+      fronts.push(...mercerShops(fronts,footprints,isStreet,lit).filter(f=>!homes?.has(f.building)));
+      fronts.push(...neighborhoodShops(fronts,footprints,isStreet,lit,homes));
       fitCornerWindows(fronts,footprints,isStreet,lit);
       signs?.decorations?.update(footprints,lit);
       streetscape?.fitEntrances?.(fronts,lit,footprints);

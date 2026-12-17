@@ -26,6 +26,21 @@ export function createPropertyLife({sim,keys,scene,ground,vehicles,dealerFront,m
       grid.get(key).push(item);
     }
   }
+  // Reserve a surveyed one- or two-family footprint before the shop
+  // allocator fills unclaimed bays. Mixed-use buildings stay available.
+  function houses(footprints,focus){
+    const used=new Set();
+    if(!data)return used;
+    const ix=Math.floor(focus.x/160),iz=Math.floor(focus.z/160);
+    for(let i=ix-2;i<=ix+2;i++)for(let j=iz-2;j<=iz+2;j++){
+      for(const b of grid.get(i+','+j)||[]){
+        if(!b.homes?.[0].whole || gap(b,focus)>310)continue;
+        const building=footprints.at(b.x-b.nx*.48,b.z-b.nz*.48);
+        if(building)used.add(building);
+      }
+    }
+    return used;
+  }
   function doorFor(item,fronts) {
     if(item.homes)return {...item,source:item};
     const front=fronts.find(f=>f.place.kind==='dealer' && f.place.x===item.x && f.place.z===item.z) || dealerFront?.(item);
@@ -316,7 +331,7 @@ export function createPropertyLife({sim,keys,scene,ground,vehicles,dealerFront,m
     const door=doorFor(source,lastFocus?.fronts||[]);
     if(!enter(door,isDealer?{}:{home:item,garage})){directions(source);notice('Follow the pin to the entrance.');}
   }
-  return {attach,update,interact,visit,homesForVisits:()=>availableHomes(data?.housing,keys,sim.player,active),exit:finishExit,refit,showPiece,decorToShare,showDecor,get active(){return active;},get here(){return here;},
+  return {attach,houses,update,interact,visit,homesForVisits:()=>availableHomes(data?.housing,keys,sim.player,active),exit:finishExit,refit,showPiece,decorToShare,showDecor,get active(){return active;},get here(){return here;},
     get hint(){
       const car=besideDisplay();
       if(active?.plan.stairs && sim.room){

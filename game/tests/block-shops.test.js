@@ -121,3 +121,13 @@ test('a blank corner cannot take floor from its neighbour or build across a cour
     assert.deepEqual(front,saved,mode);
   }
 });
+
+test('a residential footprint is never overwritten by a storefront or a filler lease',()=>{
+  const home=block(),venue={...block(),id:'neighbor',polygon:ring(27,0,20,14)};
+  const footprints=indexFootprints([home,venue]),homes=new Set([home]);
+  const store={id:'test',name:'Test',kind:'books',group:'shop',x:20,z:2};
+  const mapped=solveFrontages([store],footprints,frontage,{homes});
+  assert.equal(mapped[0].building,venue);
+  const extras=neighborhoodShops(mapped,footprints,frontage,focus,homes);
+  assert.ok(extras.every(front=>front.building!==home));
+});

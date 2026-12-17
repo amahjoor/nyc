@@ -53,7 +53,7 @@ function lease(id,x,z,previous){
 
 // Only the set we keep is distance sorted. Decide leases for a *whole*
 // building in survey order so turning a corner can't evict its other shops.
-export function neighborhoodShops(mapped,footprints,isStreet,focus){
+export function neighborhoodShops(mapped,footprints,isStreet,focus,homes=null){
   const walls=wallFinder(footprints,isStreet);
   const claimed=new Map(),shops=[];
   for(const f of mapped){
@@ -64,7 +64,7 @@ export function neighborhoodShops(mapped,footprints,isStreet,focus){
   const radius=100;
   const distance=f=>Math.hypot(f.x-focus.x,f.z-focus.z);
   for(const building of footprints.near(focus.x,focus.z,radius)){
-    if(!building.shopBay)continue;
+    if(!building.shopBay || homes?.has(building))continue;
     const existing=claimed.get(building.id)||[];
     if(existing.some(f=>f.place.fictional))continue;
     const inside=(x,z)=>footprints.at(x,z)===building;
