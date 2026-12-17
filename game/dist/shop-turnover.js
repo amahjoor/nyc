@@ -64,7 +64,7 @@ function tradingProfile(shop){
   const change=drawerCash*.45*demand;
   const retainedShare=Math.min(1,drawerCash*.55/(customers*basket*share));
   const cumulative=[0];
-  for(let i=0;i<48;i++)cumulative.push(cumulative[i]+Number(isOpen(shop.kind,(i+.5)/2)));
+  for(let i=0;i<48;i++)cumulative.push(cumulative[i]+Number(isOpen(shop.kind,(i+.5)/2,shop)));
   const value={id:shop.id,kind:shop.kind,name:shop.name,area:shop.area,seed:h,gross:customers*ticket*demand*areaFactor,share:cashShare,change,retainedShare,cumulative};
   profileCache.set(shop,value);return value;
 }

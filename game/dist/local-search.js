@@ -212,11 +212,11 @@ export function parseQuery(text) {
  * `data` is place-names.json: { kinds, places: [[name, x, z, kind, borough]] }.
  */
 export function createPlaceIndex(data = null) {
-  const places = (data?.places || []).map(([raw,x,z,kind,borough])=>{
+  const places = (data?.places || []).map(([raw,x,z,kind,borough,listing])=>{
     const kindIndex=facilityIndex(kind,raw,data.kinds);
     const known = KINDS[kindIndex];
     const name = punMode && known?.label === data.kinds[kindIndex] ? aliasForPlace(raw,known,x,z) : raw;
-    return {name,x,z,kindIndex,kind:data.kinds[kindIndex] || '',borough:BOROUGH_NAMES[borough] || '',order:borough,words:plain(name).split(' ')};
+    return {name,x,z,kindIndex,...(listing?.id?{listing}:{}),kind:data.kinds[kindIndex] || '',borough:BOROUGH_NAMES[borough] || '',order:borough,words:plain(name).split(' ')};
   });
   const facilities = {
     hospital: places.filter(place => place.kind === 'Hospital'),
@@ -260,6 +260,7 @@ export function createPlaceIndex(data = null) {
       // A citywide map search uses spelling suggestions only when there are no direct matches.
       const matches = limit === Infinity && found[0]?.score > 1 ? found.filter(result => result.score > 1) : found;
       if(listings)return matches.slice(0,limit).map(({place})=>{
+        if(place.listing)return place.listing;
         const {id:kind,group}=KINDS[place.kindIndex],{name,x,z}=place;
         return {id:'map/'+x+'/'+z+'/'+kind,name,kind,group,x,z};
       });

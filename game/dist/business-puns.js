@@ -34,7 +34,7 @@ const chains = {
   'panda-express':'Panda Eventually', 'blue-bottle-coffee':'Blew the Budget Coffee',
   'equinox-fitness':'Equisquats', 'gregorys-coffee':'Gregrounds', 'juice-generation':'Juice Relations',
   petco:'Pet Co-Worker', 'whole-foods-market':'Whole Paycheck Market', 'trader-joe-s':'Barter Joe',
-  'nike-inc':'Sike', 'apple-store':'Core Sample', 'h-m':'Hem & Haw', zara:'Hemisphere',
+  'nike-inc':'Sike', 'apple-store':'Core', 'h-m':'Hem & Haw', zara:'Hemisphere',
   uniqlo:'Uni Sew', 'best-buy':'Second-Best Buy', 'the-home-depot':'The Gnome Depot',
   'rite-aid':'Write Aid', 'five-guys':'Five Tries', 'baskin-robbins':'Askin’ for Scoops',
   'tim-hortons':'Tim Shortens', hsbc:'Hold Some Bank Change', 'foot-locker':'Sock Locker', 'gap-inc':'The Gasp',

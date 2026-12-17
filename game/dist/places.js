@@ -274,6 +274,7 @@ export const packPlace = place => {
   return row;
 };
 export function aliasForPlace(name, kind, x, z) {
+  if(kind?.id==='phones' && name?.startsWith('Core '))return name;
   return businessPun(name, kind?.id, kind?.group, x, z, brandKey(name));
 }
 
@@ -447,7 +448,7 @@ export function wallFinder(footprints, isStreet) {
 export function solveFrontages(places, footprints, isStreet, { reach = 28, homes = null } = {}) {
   const claims = new Map(), primaryWalls = new Map(), streetWalls = wallFinder(footprints, isStreet);
   for (const place of places) {
-    if (NO_FRONT.has(place.kind)) continue;
+    if (place.core || NO_FRONT.has(place.kind)) continue;
     let building = footprints.at(place.x, place.z), nearest = reach;
     if (homes?.has(building)) building=null;
     if (!building) for (const candidate of footprints.near(place.x, place.z, reach)) {
@@ -549,8 +550,8 @@ let keepsHours = true;
 /** Say whether places keep their own opening hours (true), or never close (false). */
 export function setOpeningHours(actual) { keepsHours = Boolean(actual); }
 /** Whether a place of this kind is open at `hours` (0 to 24): always, unless places are keeping their own hours. */
-export function isOpen(kind, hours) {
-  if (!keepsHours) return true;
+export function isOpen(kind, hours, place) {
+  if (!keepsHours || place?.alwaysOpen) return true;
   const group = KIND[kind]?.group, between = (from, to) => from <= to ? hours >= from && hours < to : hours >= from || hours < to;
   if (kind === 'laundromat') return between(6, 23);
   if (kind === 'gym') return between(5, 23);

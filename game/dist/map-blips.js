@@ -109,7 +109,7 @@ export function doorBlips(fronts = [], stairs = []) {
   const blips = [];
   for (const front of fronts) {
     const place = front.place, kind = place.kind;
-    blips.push({ id: String(place.id ?? `${kind}|${Math.round(front.x)}|${Math.round(front.z)}`), x: front.x, z: front.z, sourceX: place.x, sourceZ: place.z, name: placeName(place), kind, what: KIND[kind]?.label || 'Place', icon: blipOf(kind), colour: blipColour(kind) });
+    blips.push({ id: String(place.id ?? `${kind}|${Math.round(front.x)}|${Math.round(front.z)}`), x: front.x, z: front.z, sourceX: place.x, sourceZ: place.z, ...(place.alwaysOpen?{alwaysOpen:true}:{}), name: placeName(place), kind, what: KIND[kind]?.label || 'Place', icon: blipOf(kind), colour: blipColour(kind) });
   }
   // One badge for a station however many stairs it has on the corner: the first of each cluster.
   const seen = [];
@@ -123,7 +123,7 @@ export function doorBlips(fronts = [], stairs = []) {
 }
 
 /** Whether the door behind a badge is open at `hours`: the subway never shuts. */
-export const blipOpen = (blip, hours) => blip.open ?? (blip.kind === 'subway' || (!blip.closed && isOpen(blip.kind, hours)));
+export const blipOpen = (blip, hours) => blip.open ?? (blip.kind === 'subway' || (!blip.closed && isOpen(blip.kind, hours, blip)));
 
 /**
  * Those of `blips` that can be drawn `spacing` metres apart without one

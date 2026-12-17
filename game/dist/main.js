@@ -1091,7 +1091,7 @@ function updatePerspectiveButton(){
   $('perspective-value').textContent=firstPerson?'FIRST PERSON':'THIRD PERSON';
 }
 const closedAfterIncident = place => work.isClosed(place);
-const shopOpen = place => !closedAfterIncident(place) && (pizzaShift?.state?.venue.id===place.id || isOpen(place.kind,gfx.hours));
+const shopOpen = place => !closedAfterIncident(place) && (pizzaShift?.state?.venue.id===place.id || isOpen(place.kind,gfx.hours,place));
 const cafeQuestions=createCafeQuestions();
 function atShopCounter(){
   return Boolean(sim.room)&&sim.room.staff.some(spot=>Math.hypot(spot.a-sim.room.a,spot.b-sim.room.b)<2.6);

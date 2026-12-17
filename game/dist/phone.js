@@ -43,7 +43,7 @@ export const formatDistance = metres => streetDistance(metres).toUpperCase();
 
 /** What the phone says about a place: its name, what it is, whether it is open now and any inspection grade. */
 export function describePlace(place, hours, isClosed = () => false) {
-  return { name: placeName(place), kind: (KIND[place.kind]?.label || (place.kind==='homes'?'Residential property':'Place')).toUpperCase(), status: isClosed(place) ? 'TEMPORARILY CLOSED' : isOpen(place.kind, hours) ? 'OPEN' : 'CLOSED', grade: place.grade ? `GRADE ${place.grade}` : '' };
+  return { name: placeName(place), kind: (KIND[place.kind]?.label || (place.kind==='homes'?'Residential property':'Place')).toUpperCase(), status: isClosed(place) ? 'TEMPORARILY CLOSED' : isOpen(place.kind, hours, place) ? 'OPEN' : 'CLOSED', grade: place.grade ? `GRADE ${place.grade}` : '' };
 }
 
 /**
@@ -57,7 +57,7 @@ export function listPlaces(places, { category = 'all', query = '', x = 0, z = 0,
     if (groups && !groups.includes(place.group)) continue;
     if (category === 'banks' && place.kind !== 'bank') continue;
     const about = describePlace(place, hours, isClosed);
-    if (wanted && !about.name.includes(wanted) && !about.kind.includes(wanted)) continue;
+    if (wanted && !about.name.toUpperCase().includes(wanted) && !about.kind.includes(wanted)) continue;
     const distance = Math.hypot(place.x - x, place.z - z);
     rows.push({ place, name: about.name, distance, note: [about.kind === about.name ? '' : about.kind, formatDistance(distance), about.status, about.grade].filter(Boolean).join(' · ') });
   }

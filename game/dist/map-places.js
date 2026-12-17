@@ -148,7 +148,7 @@ export function placeMarks(layer, view, categories = null, hours = 12) {
   const radius = named ? 4 : Math.max(1, 3 * markerScale(view.span));
   const marks = [];
   layer.forEachWithin(bounds, categories, (place, category) => {
-    const shut = place.door && (place.door.closed || !isOpen(place.door.kind, hours));
+    const shut = place.door && (place.door.closed || !isOpen(place.door.kind, hours, place.door));
     const mark = {
       px: (place.x - view.x) * scale + view.width / 2,
       py: (place.z - view.z) * scale + view.height / 2,

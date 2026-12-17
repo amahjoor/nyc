@@ -313,7 +313,7 @@ export function createStorefronts({ createCanvas = () => document.createElement(
       const distance=Math.sqrt(windowDistanceSq(front,focus));
       if(!visiting && !occupied){
         if(!visible || distance>WINDOW_RANGE)continue;
-        if(!isOpen(front.place.kind,hours) || isClosed(front.place)){
+        if(!isOpen(front.place.kind,hours,front.place) || isClosed(front.place)){
           // The shutters can close while the stoop still belongs to the street.
           if(groundAt && outside.size<MAX_ROOMS && entranceFor(front))outside.add(id);
           continue;
@@ -481,7 +481,7 @@ export function createStorefronts({ createCanvas = () => document.createElement(
       }
       if (quarter !== openAt) {
         openAt = quarter;
-        faces.forEach((front, i) => { tableData[(i + 1) * ROW_SIZE + 3] = isOpen(front.place.kind, hours) && !isClosed(front.place) ? 1 : 0; });
+        faces.forEach((front, i) => { tableData[(i + 1) * ROW_SIZE + 3] = isOpen(front.place.kind, hours, front.place) && !isClosed(front.place) ? 1 : 0; });
         table.needsUpdate = true;
       }
       // Build at most one new room per frame. Open its panes only once its
