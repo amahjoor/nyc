@@ -52,13 +52,16 @@ export function shellFinish(glazing=false) {
       float sky=1.-.82*uNycNight;
       float tint=clamp((vaultAt.y-11.)*.055,.0,1.);
       float weave=.9+.10*texture2D(uNycNoise,vaultAt.xz*.034).g;
-      totalEmissiveRadiance+=mix(vec3(.28,.37,.44),vec3(.76,.927,1.1),tint)*sky*weave*(sp>1.5?2.2:.53);
+      totalEmissiveRadiance+=mix(vec3(.32,.43,.69),vec3(.61,.939,1.38),tint)*sky*weave*(sp>1.5?2.2:.72);
     `:`
       #include <emissivemap_fragment>
       float heightMix=smoothstep(9.,25.,vaultAt.y);
       float warm=1.-smoothstep(.1,1.,abs(vaultAt.y-12.));
       vec3 fill=mix(vec3(.19,.185,.17),vec3(.075,.094,.13),heightMix)*(.7+.8*uNycLights);
       fill+=vec3(.46,.27,.116)*warm*uNycLights;
+      float window=1.-smoothstep(.08,.39,abs(fract(vaultAt.x/1.45139)-.5));
+      fill+=vec3(.16,.24,.38)*window*(1.-uNycNight);
+      fill+=vec3(.085,.12,.21)*heightMix*(1.-uNycNight);
       totalEmissiveRadiance+=diffuseColor.rgb*(fill+vec3(.036));
     `);
   };

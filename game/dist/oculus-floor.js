@@ -24,7 +24,7 @@ export function marble() {
       float grain=texture2D(uNycNoise,at*vec2(.27,.56)).r;
       float stone=fract(35.746*sin(dot(floor(slab),vec2(75.44,67.53))));
       float joints=mix(.79+.21*joint.x*joint.y,1.,smoothstep(.02,.1,fw.y));
-      diffuseColor.rgb*=joints*(.826+.142*stone+.066*grain+.085*vein);
+      diffuseColor.rgb*=joints*(.81+.113*stone+.083*grain+.075*vein);
       diffuseColor.rgb*=1.-.054*exp(-abs(vein-.374)*139.);
     `).replace('#include <emissivemap_fragment>',`
       #include <emissivemap_fragment>
@@ -46,10 +46,28 @@ export function marble() {
       float strips=1.-smoothstep(.03,.22,abs(fract(seen.x/4.8)-.5));
       float aperture=arcade*(1.-smoothstep(36.,49.,abs(seen.x)))*(.4+.6*strips);
       float rim=exp(-abs(seen.y-4.)*1.65)*.158;
-      vec3 marbleLit=mix(vec3(.73,.751,.774),vec3(.19,.196,.265),uNycNight);
+      vec3 marbleLit=mix(vec3(.55,.672,.83),vec3(.12,.126,.195),uNycNight);
       float skid=texture2D(uNycNoise,p*vec2(.03,.9)).b;
-      vec3 gleam=vec3(1.,.76,.47)*(aperture*.093+rim)+vec3(.43,.56,.71)*lightSlot*(1.-.82*uNycNight);
-      totalEmissiveRadiance+=stairShade*(marbleLit*diffuseColor.rgb*(.34+.44*falloff)+gleam*(.61+skid*.5));
+      vec3 gleam=vec3(1.,.76,.47)*(aperture*.185+rim*1.25)+vec3(.39,.53,.7)*lightSlot*(1.-.82*uNycNight);
+      totalEmissiveRadiance+=stairShade*(marbleLit*diffuseColor.rgb*(.18+.58*falloff)+gleam*(.61+skid*.5));
+    `).replace('#include <opaque_fragment>',`
+      // Skylight and rib shadows sweep over the marble with the solar
+      // direction. The pale central floor yields to warmer shop lights
+      // under each gallery. The vault shields the floor from city IBL.
+      vec2 sun=vec2(.9283*uNycSunDir.x+.3718*uNycSunDir.z,
+                    -.3718*uNycSunDir.x+.9283*uNycSunDir.z);
+      vec2 beam=p+sun*(16./max(.24,uNycSunDir.y));
+      float light=ground*(1.-uNycNight)*smoothstep(.1,.56,uNycSunDir.y);
+      light*=1.-smoothstep(8.6,16.4,abs(beam.y));
+      light*=1.-smoothstep(26.,44.,abs(beam.x));
+      float blade=smoothstep(.05,.32,abs(fract(beam.x/1.45)-.5));
+      float band=1.-smoothstep(.73,2.4,abs(beam.y));
+      float plinth=smoothstep(16.8,19.12,abs(p.y));
+      vec3 diffuse=outgoingLight-totalEmissiveRadiance;
+      vec3 daylight=vec3(1.,.91,.781)*(.087+.17*blade+.31*band)*light;
+      outgoingLight=totalEmissiveRadiance+stairShade*(daylight+diffuse*vec3(.55,.65,.77)*(.59+.41*falloff));
+      outgoingLight*=1.-.52*plinth;
+      #include <opaque_fragment>
     `);
   };
   mat.customProgramCacheKey=()=>'oculus-stone-v1';
