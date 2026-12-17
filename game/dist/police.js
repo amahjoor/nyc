@@ -867,6 +867,18 @@ export class Police {
     else officer.blockedFor=-.85;
   }
 
+  _takeKnee(officer,dt,holding) {
+    if(officer.unit!=='esu')return;
+    officer.ready=clamp((officer.ready||0)+(officer.aiming?dt*3.6:-dt*2.7),0,1);
+    // One partner stays up. The other needs time to plant their feet,
+    // and enough clearance to keep the same sightline over a window sill.
+    let down=holding && officer.uniform===1 && !officer.airborne && !officer.cuffing &&
+      officer.aiming && officer.sees && (officer.settle||0)>.25;
+    if(down && this.sim.room)down=!!this._windowLine({...officer,kneel:1});
+    const t=officer.kneeTime=clamp((officer.kneeTime||0)+(down?dt/.59:-dt/.39),0,1);
+    officer.kneel=t*t*(3-2*t);
+  }
+
   _officers(dt) {
     const sim = this.sim, player = sim.player, stars = this.stars, chase = this.state === 'chase', clear = this.state === 'clear';
     const driving = player.mode === 'drive', speed = this._playerSpeed();
@@ -879,12 +891,15 @@ export class Police {
       }
     }
     for (const officer of [...this.officers]) {
-      if(officer.reaction){this._stepReaction(officer,dt);continue;}
+      if(officer.reaction){
+        officer.kneeTime=officer.kneel=officer.ready=0;
+        this._stepReaction(officer,dt);continue;
+      }
       officer.cuffing=officer===arresting;
       const car = sim.cars.find(other => other.id === officer.carId) || null, away = distance(officer, player);
       // Left behind with no car to go back to.
       if (away > 150) { this._board(officer, car); continue; }
-      if (officer.room) { this._insideOfficer(officer,dt,chase,stars,speed); continue; }
+      if (officer.room) { this._insideOfficer(officer,dt,chase,stars,speed);this._takeKnee(officer,dt,false); continue; }
       const inactive = clear || !this._assigned(officer);
       if (inactive && !car && !officer.post) { this._board(officer,car); continue; }
       const responding = !inactive && this.searchRoom && distance(officer,this.searchRoom.plan)<WATCH+12;
@@ -925,7 +940,9 @@ export class Police {
       const dx = target.x - officer.x, dz = target.z - officer.z, gap = Math.hypot(dx, dz);
       if (officer.returning && gap < (car ? 2.8 : .35)) { this._board(officer, car); continue; }
       let heading = Math.atan2(dx, dz);
-      const wanted = clamp((gap - hold) * 3, 0, pace);
+      let wanted = clamp((gap - hold) * 3, 0, pace);
+      this._takeKnee(officer,dt,shooting && wanted<.1 && away>5 && away<OFFICER.range && speed<7);
+      if(officer.kneel>.07)wanted=0;
       const before = { x: officer.x, z: officer.z };
       this._streetStep(officer,target,wanted,dt);
       const moved = distance(before, officer);
@@ -986,7 +1003,9 @@ export class Police {
           x:officer.x+line.ray.x*pane.distance,y:y+line.ray.y*pane.distance,z:officer.z+line.ray.z*pane.distance,ray:line.ray});
       }
     }
-    this.shots.push({at:sim.elapsed,hit,x:officer.x+Math.sin(officer.angle)*.5,y,z:officer.z+Math.cos(officer.angle)*.5,
+    officer.firedAt=sim.elapsed;
+    const reach=officer.unit==='esu'?.84:.5;
+    this.shots.push({at:sim.elapsed,hit,x:officer.x+Math.sin(officer.angle)*reach,y,z:officer.z+Math.cos(officer.angle)*reach,
       tx:target.x,ty:target.y,tz:target.z});
     this.shotsFired++;
     if (hit) sim.hurt(driving ? 4 + stars : 9 + stars * 1.5, 'police');

@@ -47,7 +47,7 @@ export function fingertipOffset(rig,side){
   return saved.get(key);
 }
 
-function shapeDigit(rig,rotations,side,name,points){
+export function shapeDigit(rig,rotations,side,name,points){
   for(let k=0;k<points.length;k++){
     const {joints,tip}=digitChain(rig,rotations,side,name);
     const {p,parent,entry}=joints[k],end=joints[k+1]?.p||tip;

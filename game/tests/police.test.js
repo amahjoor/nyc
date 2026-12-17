@@ -748,3 +748,23 @@ test('a responder can see and break a pane while a partner takes the entrance',(
   police._shoot(guard,8,false,0);
   assert.equal(police.shotsFired,before,'fresh cover between perception ticks stops the shot');
 });
+
+test('one specialist settles to a knee in view and rises before the next stride',()=>{
+  const sim=alone(new Simulation(grid({roads:[]}))),police=sim.police,p=sim.player;
+  const car=patrolAt(sim,p.x,p.z-13);
+  car.unit='esu';sim.heat=4;police.report();police.state='chase';
+  assert.ok(police._dismount(car));
+  const [partner,officer]=police.officers;
+  for(const a of police.officers){
+    Object.assign(a,{sees:true,z:p.z-9,fire:15});
+  }
+  for(let i=0;i<25;i++)police._officers(.05);
+  assert.equal(officer.kneel,1);assert.equal(partner.kneel,0);
+  const start=officer.z;
+  p.z+=12;
+  police._officers(.05);
+  assert.ok(officer.kneel>0 && officer.kneel<1);
+  assert.equal(officer.z,start);
+  for(let i=0;i<9;i++)police._officers(.05);
+  assert.equal(officer.kneel,0);assert.ok(officer.z>start);
+});

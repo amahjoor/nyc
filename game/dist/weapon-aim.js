@@ -47,8 +47,9 @@ function actorContact(origin,ray,actor,radius,range) {
     z:lean*(forward*Math.cos(heading)-side*Math.sin(heading))};
   const base={x:actor.x+(actor.shove?.[0] || 0),y:(actor.y || 0)+(actor.rideLift || 0)+lean*radius,
     z:actor.z+(actor.shove?.[1] || 0)};
-  const hip=actor.sitting && !angle ? (actor.seat ? seatHeight(actor.seat) : .45*height/1.76) : .47*height;
-  const top=hip+.53*height, hit=cylinder(origin,ray,base,up,top,radius,range);
+  const hip=actor.sitting && !angle ? (actor.seat ? seatHeight(actor.seat) : .45*height/1.76) : .47*height-.42*(actor.kneel||0);
+  const top=hip+.53*height;
+  const hit=cylinder(origin,ray,base,up,top,radius,range);
   if(hit){
     hit.zone=hit.height>top-.14*height ? 'head' : hit.height<hip ? 'legs' : 'torso';
     // Without a posed skeleton to ask, read the part off the height, and the side off where the round came in.

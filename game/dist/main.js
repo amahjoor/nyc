@@ -84,6 +84,7 @@ import { loadPerson, savePerson } from './human-designs.js';
 import { beforeDrop } from './drop-pose.js';
 import { cabinVisit } from './car-door.js';
 import { fitDoorPose, doorwayRoot } from './car-door-pose.js';
+import {patrolCarbine,fitPatrol} from './patrol-pose.js';
 import { fitCarExit } from './exit-pose.js';
 import { fitFallPose } from './fall-pose.js';
 import { createMotion, createAnimator, fitPose, gripOffsetFor } from './body-motion.js';
@@ -3200,7 +3201,8 @@ function drawOfficers(dt,p,extras){
     if(!model && built && built!=='loading'){
       const body=createHumanMesh(built,built.look);
       body.mesh.traverse(part=>part.layers.enable(ROOM_LAYER));scene.add(body.mesh);
-      model={body,gun:createGun(body),animator:createAnimator(moves),fitted:{q:[],pelvis:[0,0,0]}};
+      const long=officer.unit==='esu';
+      model={body,long,gun:long?patrolCarbine(body):createGun(body),animator:createAnimator(moves),fitted:{q:[],pelvis:[0,0,0]}};
       officerModels.set(officer.id,model);
     }
     if(!model){
@@ -3216,6 +3218,15 @@ function drawOfficers(dt,p,extras){
     if(r) moves.sample(r.clip,r.time,pose);
     fitPose(moves,rig,pose,fitted);
     if(r?.fall)fitFallPose(rig,fitted,r,officer.angle);
+    if(model.long){
+      gun.visible=!officer.cuffing && !r && !officer.exiting;
+      if(gun.visible){
+        sightTarget.set(p.x,(p.y||0)+(sim.seat?.weight>.5?.85:1.1),p.z);
+        fitPatrol(rig,fitted,gun,officer,sightTarget,sim.elapsed);
+      }
+      body.pose(fitted);
+      continue;
+    }
     body.pose(fitted);
     if(!gun) continue;
     gun.visible=Boolean(officer.aiming && !officer.cuffing && !r);
