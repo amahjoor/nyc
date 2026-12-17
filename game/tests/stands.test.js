@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from '../dist/vendor/three.module.min.js';
+import { StreetObjects } from '../dist/street-objects.js';
 import { planStands, vendorOf, createStandMesh, STANDS } from '../dist/stands.js';
 
 const place = (kind, x, z) => ({ id: `${kind}${x}`, kind, x, z, name: '' });
@@ -35,4 +36,38 @@ test('a kiosk and a cart are drawn on the sidewalk side of the kerb, standing on
   assert.equal(small.update([...stands, ...stands]), 1);
   assert.equal(mesh.update([]), 0); assert.equal(drawn.count, 0);
   mesh.dispose(); small.dispose(); assert.equal(scene.children.length, 0);
+});
+
+test('a cart keeps its storefront approach, cycle lane and customer side clear',()=>{
+  const front={x:0,z:-3.4,nx:0,nz:1,tx:1,tz:0};
+  const options={fronts:[front],lanes:{overlaps:x=>x<0},clear:(x,z)=>z>=-2.5 && x<4.6};
+  const edge=(x,z)=>({...kerb(x,z),before:8,after:8});
+  const places=[place('fruitstand',0,-2)];
+  const [cart]=planStands(places,edge,options);
+  assert.ok(cart.x>1.8 && cart.x<4);
+  assert.deepEqual(planStands(places,edge,{...options,clear:()=>false}),[]);
+  assert.deepEqual(planStands(places,edge,{...options,lanes:{overlaps:()=>true}}),[]);
+  assert.deepEqual(planStands(places,(x,z)=>({...kerb(x,z),before:.3,after:.3})),[]);
+});
+
+test('cart, posts, produce, vendor and kiosk contact all follow the drawn stand through streaming',()=>{
+  const physics=new StreetObjects(),mesh=createStandMesh({physics,heightAt:()=>6});
+  const stands=planStands([place('fruitstand',0,-3),place('newsstand',12,-3)],kerb);
+  assert.equal(mesh.update(stands),2);
+  const at=(x,z,height=6)=>physics.contact(x,z,.27,height,{},0,.5);
+  assert.equal(at(0,-.86).body.kind,'stand');
+  assert.ok(at(1.14,-.53,7.8),'support post above counter');
+  assert.ok(!at(0,-.86,7.5));
+  assert.ok(!at(0,-1.85));
+  assert.ok(at(12,-1.6));
+  for(const stand of stands){
+    const {x,z}=vendorOf(stand);
+    assert.ok(!at(x,z),'the vendor fits on the working side');
+  }
+  assert.equal(mesh.mesh.getObjectByName('Cart bananas').count,24);
+  assert.equal(mesh.mesh.getObjectByName('Cart orchard fruit').count,117);
+  assert.equal(mesh.update([]),0);
+  assert.ok(!at(0,-.86));
+  assert.deepEqual(mesh.stands,[]);
+  mesh.dispose();assert.equal(physics.groups.size,0);
 });

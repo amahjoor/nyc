@@ -4690,13 +4690,20 @@ function frame(now) {
       }
       if(standMesh){
         if(walks!==kerbsFor){kerbsFor=walks;kerbIndex=indexKerbs(walks);}
-        const stands=planStands(placeSource.near(lit.x,lit.z,220),(x,z)=>snapToKerb(kerbIndex,x,z,16));
-        standMesh.update(stands);
+        const stands=planStands(placeSource.near(lit.x,lit.z,220),(x,z)=>snapToKerb(kerbIndex,x,z,16),{
+          fronts,lanes:cycleRoutes,clear:(x,z,r)=>{
+            if(footprints.at(x,z) || footprints.at(x-r,z) || footprints.at(x+r,z) ||
+               footprints.at(x,z-r) || footprints.at(x,z+r) || streetscape?.surfaceAt(x,z)==='road')return false;
+            const prop=sim.streetObjects.contact(x,z,r,pavingHeight(x,z),null,sim.elapsed,1.5);
+            return !prop || prop.body?.kind==='stand';
+          },
+        });
+        const drawn=standMesh.update(stands);
         const lastVendors=new Map(vendors.map(v=>[v.stand.place.id,v.absentUntil]));
-        vendors=stands.map(stand=>{
+        vendors=stands.slice(0,drawn).map(stand=>{
           const spot=vendorOf(stand),random=seeded((Math.round(stand.x*13+stand.z*29)>>>0)||1),look=dress('casual',random,demographics.tracts?demographics.tonesAt(stand.x,stand.z,.3):null);
           look.kit &= KIT.longHair|KIT.shortSleeves|KIT.woman;
-          return {x:spot.x,y:groundHeight(spot.x,spot.z),z:spot.z,heading:spot.heading,phase:0,stride:0,look,absentUntil:lastVendors.get(stand.place.id),fruit:stand.kind==='fruitstand',stand};
+          return {x:spot.x,y:pavingHeight(spot.x,spot.z),z:spot.z,heading:spot.heading,phase:0,stride:0,look,absentUntil:lastVendors.get(stand.place.id),fruit:stand.kind==='fruitstand',stand};
         });
       }
       if(bikeShare&&bikeDocks){
@@ -5553,7 +5560,7 @@ async function boot() {
   trashMesh=createTrashMesh({scene,physics:sim.streetObjects,heightAt:pavingHeight,
     occupants:()=>[sim.player,...crowd.people,...(bikeTraffic?.riders||[]),...(sim.onlineBodies||[])]});
   fetch('./collection.bin').then(response=>response.ok?response.arrayBuffer():null).then(buffer=>{collection=createCollection(buffer);frontsFor=null;}).catch(()=>{});
-  diningMesh=createDiningMesh({scene,heightAt:pavingHeight,physics:sim.streetObjects});standMesh=createStandMesh({scene,heightAt:groundHeight});
+  diningMesh=createDiningMesh({scene,heightAt:pavingHeight,physics:sim.streetObjects});standMesh=createStandMesh({scene,heightAt:pavingHeight,physics:sim.streetObjects});
   loadData('dining.json').then(data=>{dining=createDining(data);frontsFor=null;}).catch(()=>{});
   boardMesh=createSkateboard();scene.add(boardMesh);
   bikeDocks=createBikeDocks({scene,heightAt:pavingHeight});
