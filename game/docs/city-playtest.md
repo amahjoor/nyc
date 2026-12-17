@@ -40,13 +40,13 @@ This checklist tracks the web and desktop game. A checked item has been exercise
 
 ## Inside a business
 
-- [ ] Bump a cashier, a diner and a working server. Listen for different reactions that fit the room, then check that each returns to their previous activity.
+- [x] Bump a cashier, a diner and a working server. Listen for different reactions that fit the room, then check that each returns to their previous activity.
 - [ ] Check a working cook from the side. Food should sit on the cooking surface and hands and tools should reach it.
 - [ ] Order a bagel with cream cheese at a bakery. Watch the baker work above the counter, slice the bagel and spread the cheese. Pick it up by hand to eat.
-- [ ] Finish a meal at the same time as a tablemate. Watch the server gather plates under bowls and take drinks in the other hand, leaving unfinished meals alone. Overload the table and check the second trip.
+- [x] Finish a meal at the same time as a tablemate. Watch the server gather plates under bowls and take drinks in the other hand, leaving unfinished meals alone. Overload the table and check the second trip.
 - [ ] Return an empty plate after eating. Throw a plate or mug into something hard and check that it breaks.
 - [ ] Compare an open deli with a large restaurant or bar that has a separate kitchen. Follow a server through the kitchen door and check the clear space behind the counter.
-- [ ] Nudge someone behind a counter near a wall or a window. Check the body and arms during the reaction and recovery.
+- [x] Nudge someone behind a counter near a wall or a window. Check the body and arms during the reaction and recovery.
 - [ ] Sit at different tables and counters with other guests. Check hips, feet, chair height and orientation.
 - [ ] Sit near two people talking in a café. Listen for a conversation with a thread you can follow, then walk away.
 - [ ] Listen for music near a working DJ, check the sound settings and leave the venue.
