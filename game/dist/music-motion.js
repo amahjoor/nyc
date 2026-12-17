@@ -13,7 +13,7 @@ const mul=(...args)=>args.reduce(qmul);
 // The input origin and two axes are the turntable surface in world
 // space. This also handles a skew lot and a reversed shop frontage.
 export function mixRecords(rig,pose,desk,matrix,time){
-  const beat=(time+desk.start)*desk.bpm/60,t=beat*PI;
+  const beat=desk.beat??(time+desk.start)*desk.bpm/60,t=beat*PI;
   const swing=Math.sin(t*.5),dip=Math.cos(t*2-.34);
   const phrase=(beat%16+16)%16;
   const cue=ease((phrase-5.5)/1.8)*(1-ease((phrase-13.5)/1.8));
@@ -65,7 +65,7 @@ export function mixRecords(rig,pose,desk,matrix,time){
 // has a separate lead, energy, syncopation and phrase.
 export function danceStep(rig,pose,dance,time){
   const {lead,energy,style,bpm,delay}=dance;
-  const beat=(time+delay)*bpm/60,phase=beat*PI;
+  const beat=(dance.deck?.beat??time*bpm/60)+delay*bpm/60,phase=beat*PI;
   const lift=.5+.5*Math.cos(phase*2+.31);
   const sway=lead*Math.cos(phase),roll=lead*Math.sin(phase-.49);
   const swing=lead*Math.cos(phase*.5-.58);

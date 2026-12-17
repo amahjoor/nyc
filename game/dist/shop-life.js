@@ -41,7 +41,7 @@ function musicians(room,actors,floor,person,random){
     const b=limit-Math.floor(i/2)*1.731-random()*.278;
     if(Math.abs(a)<.764 || b<2.208 || !gap(a,b))continue;
     const actor=person({a,b,da:-s*(.639+.314*random()),db:i>=2?.67:-.386+random()*.334},false);
-    actor.dancing={lead:random()>.5?1:-1,style:(room.finish.seed+i)%3,bpm,energy:.684+.312*random(),
+    actor.dancing={deck:performer.dj,lead:random()>.5?1:-1,style:(room.finish.seed+i)%3,bpm,energy:.684+.312*random(),
       delay:(Math.floor(random()*8)+random()*.205)*60/bpm};
   }
 }
