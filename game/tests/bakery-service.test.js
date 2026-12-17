@@ -55,7 +55,7 @@ test('walk-ins pay the baker, take one order off the case and leave or sit for c
   for(const [i,params] of runs.entries()){
     const view=shop(...params),label=view.plan.name;
     const {guests,tick,admitted,sales,regulars,step}=customers(view,3,1/[12,20,30][i%3]);
-    const hands=new Map();
+    const hands=new Map(),pastries=new Set();
     const orders=new Map(),placed=new Map(),taken=new Map(),sitting=new Set();
     for(let j=0;j<175/step;j++){
       const time=20+j*step;
@@ -69,7 +69,14 @@ test('walk-ins pay the baker, take one order off the case and leave or sit for c
         if(v.paid)orders.set(p,v.item);
         if(v.employee?.preparation)steps.add(v.employee.preparation.station);
         const target=task?.glass||task?.delivery;
-        if(target){
+        if(target?.seated){
+          assert.equal(task.actor,p);
+          assert.ok(p.sitting && v.table && !v.employee);
+          assert.equal(p.carry,taken.get(p));
+          pastries.add(p);
+          assert.equal(view.claims.get(v.table),v);
+          assert.ok(Math.hypot(p.x-target.x,p.z-target.z)<.9,label+' seat reach');
+        }else if(target){
           const actor=task.actor,clerk=view.clerk;
           assert.equal(clerk.serviceOwner,v);
           assert.equal(passOf(view).slots[v.portion.index],v.portion);
@@ -114,7 +121,9 @@ test('walk-ins pay the baker, take one order off the case and leave or sit for c
     assert.equal(taken.size,guests.length,label);
     assert.deepEqual(sales,[...orders.values()].map(i=>i.price));
     menus.add(view.plan.finish.bakery);
-    assert.equal(guests[1].carry,takeawayServing(orders.get(guests[1])));
+    // With a free place across the table a guest who used to have
+    // to leave can sit and finish the pastry in the shop.
+    assert.equal(guests[1].carry,pastries.has(guests[1])?null:takeawayServing(orders.get(guests[1])));
     assert.equal(view.occupied.size,regulars);
     assert.equal(view.queue.length+view.claims.size+view.visitors.size+view.cleanups.length,0,label);
     assert.ok(view.pass.slots.every(Number.isInteger));

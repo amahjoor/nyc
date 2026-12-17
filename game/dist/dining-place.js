@@ -37,6 +37,37 @@ export function tableForSeat(room,seat){
   return best||null;
 }
 
+// Orders, utensils and service meshes are keyed by place, while staff
+// clear a whole physical top. Keep the original key for the first place.
+// Tiny two-tops that cannot hold two plates still have just one setting.
+const places=new WeakMap();
+export function serviceTable(room,seat){
+  if(seat.counterPlace)return seat.counterPlace;
+  let keys=places.get(room);
+  if(!keys){
+    keys=new Map();
+    const grouped=new Map();
+    for(const s of room.seats){
+      if(s.counterPlace)continue;
+      const table=tableForSeat(room,s);
+      if(!table)continue;
+      if(!grouped.has(table))grouped.set(table,[]);
+      const others=grouped.get(table);
+      const p=plateSeat(room,table,s);
+      const [x,z]=roomPoint(room,p.a,p.b);
+      let mark=others.find(m=>Math.hypot(x-m.x,z-m.z)<.335);
+      if(!mark){
+        mark={x,z,key:others.length?{...table,sharedTop:table}:table};
+        others.push(mark);
+      }
+      keys.set(s,mark.key);
+    }
+    places.set(room,keys);
+  }
+  return keys.get(seat)||null;
+}
+export const tabletop=place=>place?.sharedTop||place;
+
 const limit=(value,n)=>Math.max(-n,Math.min(n,value));
 const spoons=new Set(['miso','mushroom-soup','soup','wonton-soup','tom-yum','kimchi-jjigae',
   'bibimbap','borscht','goulash','chowder','matzo-ball','acai','ice-cream-cup','sundae','banana-split']);

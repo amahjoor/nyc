@@ -1,6 +1,6 @@
 import {withinCheckoutReach} from './checkout-model.js';
 import {readRegulars} from './regular-order.js';
-import {diningPlace,tableForSeat} from './dining-place.js';
+import {diningPlace,serviceTable} from './dining-place.js';
 import { payFor, purchaseLimit } from './money.js';
 import { servingFor,portionKey,isWrappedServing,isPastry,isSliceServing,takeawayServing } from './food-catalog.js';
 import { groceries,groceryPrice } from './grocery-stock.js';
@@ -62,7 +62,7 @@ export function diningTable(sim,view){
   const at=roomLocal(view.plan,seat.x,seat.z);
   const spot=view.plan.seats.find(s=>Math.hypot(s.a-at.a,s.b-at.b)<.14);
   if(!spot)return null;
-  return tableForSeat(view.plan,spot);
+  return serviceTable(view.plan,spot);
 }
 
 // Keep menu availability, actual collection and the abandonment timer

@@ -9,6 +9,7 @@ import { recipeFor } from '../dist/recipes.js';
 import { shutIn } from '../dist/service-way.js';
 import { menuFor } from '../dist/menu.js';
 import { Shopping,diningTable } from '../dist/shopping.js';
+import {serviceTable,tabletop,plateSeat} from '../dist/dining-place.js';
 import {formalSetting} from '../dist/place-setting.js';
 import {floorAt} from '../dist/room-walk.js';
 import { roomPoint,ShopDoor } from '../dist/room.js';
@@ -806,4 +807,27 @@ test('returning guests can repeat a paid first round after a reload, or just loo
       }finally{view.group.userData.dispose();}
     }
   }
+});
+
+test('opposite guests can keep separate orders and plate meshes on one diner table',()=>{
+  const {view,room,seats,sitAt}=store('american',9);
+  try{
+    const spots=seats();
+    const other=spots.find(s=>serviceTable(room,s).sharedTop);
+    assert.ok(other);
+    const second=serviceTable(room,other);
+    const first=spots.find(s=>serviceTable(room,s)===tabletop(second));
+    const one=sitAt(first);
+    view.claims.set(one,{});
+    assert.equal(sitAt(other),second);
+    assert.ok(!view.claims.has(second));
+    for(const [seat,name] of [[first,'Burger'],[other,'Pancakes']]){
+      const table=serviceTable(room,seat),place=plateSeat(room,table,seat);
+      view.group.userData.mealAt(table,true,{name},2,place);
+    }
+    const visible=()=>view.group.children.filter(c=>c.name==='Served plate' && c.visible);
+    assert.equal(visible().length,2);
+    view.group.userData.mealAt(one,false);
+    assert.deepEqual(visible().map(c=>c.userData.order),['Pancakes']);
+  }finally{view.group.userData.dispose();}
 });

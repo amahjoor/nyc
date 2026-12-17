@@ -14,7 +14,7 @@ import { clearTravel, hasStandingRoom, pedestrianRadius } from './pedestrian-mot
 import { servingFor,portionKey,isPastry,takeawayServing } from './food-catalog.js';
 import { prepareCheck } from './check-model.js';
 import { glassTarget, glassPlace, guestGlass } from './tableware.js';
-import { diningPlace, servingEdge, tableTarget, tableForSeat } from './dining-place.js';
+import { diningPlace, servingEdge, tableTarget, serviceTable, tabletop } from './dining-place.js';
 import { seatApproach, reserveSeatEntry } from './seating.js';
 import { cookDish, workSteps, passOf, plateUp, clearPlate, clearWare, passApproach, stepKitchenChores } from './kitchen-line.js';
 
@@ -82,8 +82,8 @@ function freeSeat(v) {
     const [fx,fz]=roomPoint(v.room,spot.a+spot.da,spot.b+spot.db);
     const seat={...spot,x,z,y:v.view.floor,heading:Math.atan2(fx-x,fz-z)};
     const fixture=spot.fixture ?? v.room.things.find(t=>t.solid && t.a===spot.a && t.b===spot.b);
-    const table=tableForSeat(v.room,spot);
-    if(v.room.finish?.bakery && (!table?.cafeSet || v.view.actors.some(a=>a.diningTable===table)))continue;
+    const table=serviceTable(v.room,spot);
+    if(v.room.finish?.bakery && (!table?.cafeSet || v.view.actors.some(a=>a.diningTable===tabletop(table))))continue;
     if(v.mode==='bar'){
       if(v.view.claims.has(table))continue;
       // Always keep a free stool for a walk-in player.
