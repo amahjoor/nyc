@@ -12,7 +12,7 @@ import { foodId,pantryItem,heldFood,diningTable,withinOrderReach,beverage } from
 import { roomPoint, roomLocal, roomUnderFire } from './room.js';
 import { floorAt, facePoint, followRoute, peopleInRoom, roomSeatStep, shopAisle, serviceAisle, walkingPose, roomPose } from './room-walk.js';
 import { clearTravel, hasStandingRoom, pedestrianRadius } from './pedestrian-motion.js';
-import { servingFor,portionKey,isPastry,takeawayServing } from './food-catalog.js';
+import { servingFor,portionKey,liftFromPlate,takeawayServing } from './food-catalog.js';
 import { prepareCheck } from './check-model.js';
 import { glassTarget, glassPlace, guestGlass } from './tableware.js';
 import { diningPlace, servingEdge, tableTarget, serviceTable, tabletop } from './dining-place.js';
@@ -348,7 +348,7 @@ function* bakery(v){
   const contact=glassTarget(view,v.pickupSpot);
   yield {...walking(v.person,customer,'waiting at pickup'),contact};
   yield* workSteps(v,clerk,item,{label:drink?'Barista':room.finish.ice?'Scoop shop':'Baker'});
-  const pastry=!drink && isPastry(servingFor(item)?.slice(6));
+  const pastry=!drink && liftFromPlate(servingFor(item)?.slice(6));
   const dineIn=(drink?v.number%6!==4:pastry && v.number%6!==5) && freeSeat(v);
   const kind=dineIn?servingFor(item,true):takeawayServing(item);
   // Pick up with the hand that will set the cup on the table.
@@ -583,7 +583,7 @@ function* restaurant(v) {
   v.recess.end=v.view.lastServiceTime+.65;
   pocketPhone(v);
   clearPortion(v);server.carry=servingFor(v.item,true);
-  const serving=servingFor(v.item,true),lifted=isPastry(serving?.slice(6));
+  const serving=servingFor(v.item,true),lifted=liftFromPlate(serving?.slice(6));
   const setting=lifted?null:diningPlace(v.room,v.view.floor,table,v.spot,v.item);
   const edge=servingEdge(shopAisle(v.view),v.room,floorAt(v.view,server),table,v.spot,setting);
   yield walking(server,edge||side,'serving table');

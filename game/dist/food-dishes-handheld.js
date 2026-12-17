@@ -198,7 +198,7 @@ function schmear(k,x,z,{R=3.5,a=2.15,color=C.cream,h=.9}={}){
 }
 function bagel(k,{style='cream',seeds=null}={}){
   W.plate(k,style==='butter'?12.5:9.5);W.leavings(k,{crumbs:[0xc9903e,C.crumb,0xf3e3b8],n:26,r:4.5});
-  if(style==='butter'){
+  if(style==='butter' && !k.inHand){
     bagelHalf(k,-5.6,.3,'bottom',{seeds,toasted:true});bagelHalf(k,5.6,-.3,'bottom',{seeds,toasted:true,yaw:1});
     for(const x of [-5.6,5.6])k.add(lathe([[1.9,0],[3.5,.06],[5.1,0]],24),{at:[x,k.top(x+3.5,x>0?-.3:.3)+.04,x>0?-.3:.3],color:0xf6dc7a,gloss:.8,whole:false,paint:mottle(.1,1.5),cast:false});
     k.biteAngle=0;k.biteAt=1;return;
@@ -208,7 +208,7 @@ function bagel(k,{style='cream',seeds=null}={}){
     k.add(puck(circle(5,14),.7,{edge:.3,dome:.2,bump:.2,freq:.6,seed:k.rand(9),n:28}),{at:[0,.02,0],drape:1,wide:.5,color:0xf3d35a,gloss:.45,whole:false,paint:[toward(C.egg,(P,N,L)=>.6*smooth(.4,.7,fbm(L.x*.6,2,L.z*.6)+.5)),mottle(.06,1)]});
     F.cheeseSlice(k,0,0,.6,{w:8.4,sag:1});F.bacon(k,0,-1.2,.25,{length:10});F.bacon(k,0,1.2,-.2,{length:10});
   }else{
-    schmear(k,0,0,{h:style==='lox'?.6:1});
+    schmear(k,0,0,style==='butter'?{color:0xf6dc7a,h:.23}:{h:style==='lox'?.6:1});
     if(style==='lox'){
       for(let i=0;i<5;i++){const a=i*TAU/5+.3,seed=k.rand(9);k.add(sheet((u,v)=>[(u-.5)*5.6,.25*Math.sin(u*7+seed)+.3,(v-.5)*3.2*(1+.2*Math.sin(u*5+seed))],12,4),{at:[Math.cos(a)*3.2,.04,Math.sin(a)*3.2],rot:[0,-a+1.4,0],drape:.8,wide:.3,color:C.salmon,gloss:.6,whole:false,paint:[toward(0xf6c9ae,(P,N,L)=>.7*smooth(.72,.95,Math.abs(Math.sin(L.x*3.4+L.z*.8)))),mottle(.06,1.4)]});}
       F.onionRings(k,0,0,2,{r:2.7});k.sprinkle('pea',9,{r:4.6,color:[0x5a6e2e,0x6b7a34],size:.5,onFood:2.2,gloss:.5});

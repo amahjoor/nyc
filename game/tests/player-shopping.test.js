@@ -534,3 +534,21 @@ test('a thrown mug costs a single collectible and never comes back on the receip
     assert.equal(sim.cash,100-2*item.price);
   }finally{view.group.userData.dispose();}
 });
+
+test('a bagel lifts free of the plate for both a table order and a wrapped order',()=>{
+  const {sim,room,view,bag,go,tick}=store('bagels',8,11);
+  try{
+    assert.ok(room.seats.find(s=>{go(s.a,s.b);sim.seat={x:sim.player.x,z:sim.player.z};return diningTable(sim,view);}));
+    for(const prefix of ['','togo-']){
+      const id=prefix+'meal-bagels-bagel-with-cream-cheese';
+      if(prefix)sim.seat=null;
+      bag.receive(id);assert.ok(bag.consume(id,view));
+      assert.equal(sim.player.carry,'plate-hand-bagel');assert.ok(bag.eating.handheld);
+      assert.ok(!bag.eating.utensil);
+      tick(1.45);assert.equal(sim.player.carry,portionKey('plate-hand-bagel',4/3));
+      tick(3);
+      if(!prefix)assert.equal(view.cleanups[0].emptyCarry,'plate-bagel@0');
+      else assert.equal(bag.held,'empty-'+id);
+    }
+  }finally{view.group.userData.dispose();}
+});

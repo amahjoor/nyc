@@ -89,6 +89,9 @@ const pastries=new Set([
   'croissant','muffin','pineapple-bun','cookie','bw-cookie','cupcake','butter-roll','pretzel','ice-cream-sandwich',
 ]);
 export const isPastry=style=>pastries.has(style);
+const bagels=new Set(['bagel','bagel-bec','bagel-everything','lox','bialy']);
+export const isBagel=style=>bagels.has(style);
+export const liftFromPlate=style=>isPastry(style)||isBagel(style);
 export const isWrappedServing=key=>key?.startsWith('plate-togo-') && isPastry(portionBase(key).slice(11));
 const sliceStyles=new Set(['pizza','pizza-pepperoni','pizza-white','pizza-sicilian','pizza-palermo','pizza-vodka','pizza-combo','small-plate']);
 export const isSliceServing=style=>sliceStyles.has(style);

@@ -42,6 +42,7 @@ export function makeServing(key){
   if(dish){
     if(!dishes[dish])throw Error('Missing dish geometry: '+dish);
     bench.takeaway=takeaway;
+    bench.inHand=base.startsWith('plate-hand-');
     dishes[dish](bench);
     // At a table the plate is a separate prop while a pastry is lifted to the mouth.
     if(base.startsWith('plate-hand-'))bench.parts=bench.parts.filter(part=>!part.ware);

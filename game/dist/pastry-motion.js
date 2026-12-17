@@ -20,6 +20,9 @@ function turn(rig,pose,chain,bone,axis,angle){
 const ring=[.044,.021,.05,-.013];
 const filled=[.044,.021,.05,-.002];
 const profiles={
+  bagel:[.051,.023,.056,-.006],lox:[.05,.031,.056,-.008],
+  'bagel-bec':[.05,.032,.056,-.008],'bagel-everything':[.05,.018,.055,-.002],
+  bialy:[.049,.017,.053,-.003],
   'doughnut-jelly':filled,'boston-cream':filled,
   cookie:[.038,.012,.043,-.005],'bw-cookie':[.044,.014,.049,-.004],
   croissant:[.031,.022,.052,-.01],pretzel:[.039,.021,.077,-.004],

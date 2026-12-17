@@ -3,7 +3,7 @@ import {withinCheckoutReach} from './checkout-model.js';
 import {readRegulars} from './regular-order.js';
 import {diningPlace,serviceTable} from './dining-place.js';
 import { payFor, purchaseLimit } from './money.js';
-import { breakableWare,servingFor,portionKey,isWrappedServing,isPastry,isSliceServing,takeawayServing } from './food-catalog.js';
+import { breakableWare,servingFor,portionKey,isWrappedServing,isPastry,isBagel,isSliceServing,takeawayServing } from './food-catalog.js';
 import { groceries,groceryPrice } from './grocery-stock.js';
 import { carriedOrder,legacyDish,menuFor,PEP,plateStyle } from './menu.js';
 import { KIND } from './places.js';
@@ -322,7 +322,7 @@ export class Shopping{
     const seatTable=diningTable(this.sim,view),table=seatTable && !item.toGo && !groceries[item.id] && !view.claims.has(seatTable)?seatTable:null,drink=beverage(item);
     const level=servingLevel(item,remaining);
     const style=plateStyle(item.preparation||item.name);
-    const lifted=!item.toGo && isPastry(style),base=lifted?'plate-hand-'+style:table && drink?servingFor(item,true):heldFood(item);
+    const lifted=isBagel(style) || !item.toGo && isPastry(style),base=lifted?'plate-hand-'+style:table && drink?servingFor(item,true):heldFood(item);
     const handheld=Boolean(lifted || isWrappedServing(base));
     if(table){
       view.claims.set(table,this);
