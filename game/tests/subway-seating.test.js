@@ -48,8 +48,8 @@ test('a fitted place has a solid seat under it, faces the aisle and stays out of
   paint.dispose();
 });
 
-function dwell(x,z){
-  const station={index:23},service={base:213540};
+function dwell(x,z,index=23,base=213540){
+  const station={index},service={base};
   const j={x,z,service,platform:{},nextPlatform:{},phase:'dwell'};
   const crowd=createSubwayRiders();
   const view={train:new THREE.Group(),station:new THREE.Group()};
@@ -74,26 +74,37 @@ test('people on both sides of a train doorway step clear if the player blocks th
   }
 });
 
-test('the same solo riders text, look up and keep their seats through a turning train',()=>{
+test('different train and platform riders text, scroll, read or leave their phones alone',()=>{
+  const modes={train:new Set(),station:new Set()};
+  // Habits belong to individuals. A platform with three people may
+  // have no texters during a single wait, or even no phones at all.
+  for(let i=0;i<12;i++){
+    const {crowd}=dwell(0,7,23+i,213540+i*230);
+    for(const a of crowd.visible.filter(person=>person.sitting)){
+      const area=modes[a.aboard?'train':'station'],used=new Set();
+      for(let tick=0;tick<720;tick++)used.add(seatedCheck(a,a.look,tick/10)?.mode??'rest');
+      if(used.size===1 && used.has('rest'))area.add('quiet');
+      for(const mode of used)area.add(mode);
+      assert.ok(used.has('rest'),'everyone has time away from the screen');
+    }
+  }
+  for(const [area,observed] of Object.entries(modes))for(const mode of ['text','scroll','read','rest','quiet']){
+    assert.ok(observed.has(mode),area+' '+mode);
+  }
+});
+
+test('solo riders keep their seats and individual habits through a turning train',()=>{
   const {j,station,view,crowd,step}=dwell(0,7);
   const seated=crowd.visible.filter(a=>a.sitting);
   const seats=new Set(seated.map(a=>a.seat));
   assert.equal(seats.size,seated.length);
   assert.equal(seated.filter(a=>!a.aboard).length,3);
   assert.ok(seated.filter(a=>a.aboard).length>=6);
-  const active=new Set();
   for(const a of seated){
-    const {seat,look}=a;
+    const {seat}=a;
     assert.equal(a.localHeading,seat.heading);
     assert.ok(!crowd.clear(seat.x+.65*Math.sign(seat.heading),seat.z,a.aboard));
     if(a.aboard)assert.ok(crowd.clear(TRAIN_X,seat.z,true));
-    for(let i=0;i<720;i++){
-      const check=seatedCheck(a,look,i/10);
-      active.add((a.aboard?'train':'station')+' '+(check?.mode??'rest'));
-    }
-  }
-  for(const area of ['train','station'])for(const mode of ['text','scroll','rest']){
-    assert.ok(active.has(area+' '+mode));
   }
   for(let i=1;i<=240;i++)step(i/30);
   assert.ok(seated.every(a=>a.seat && a.sitting && seats.has(a.seat)));
