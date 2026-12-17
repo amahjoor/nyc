@@ -29,8 +29,8 @@ This checklist tracks the web and desktop game. A checked item has been exercise
 
 ## Buildings and signs
 
-- [ ] Walk from Mott, Pell and Doyers to Mulberry Street. Look for local writing, business-specific signs, produce stalls and different street details in Chinatown and Little Italy.
-- [ ] Walk up to a fruit vendor. Read the prices, buy something and check that people walk around the cart and its umbrella supports.
+- [x] Walk from Mott, Pell and Doyers to Mulberry Street. Look for local writing, business-specific signs, produce stalls and different street details in Chinatown and Little Italy.
+- [x] Walk up to a fruit vendor. Read the prices, buy something and check that people walk around the cart and its umbrella supports.
 
 - [x] Read the smaller storefronts around Mercer Street and check the same names in search, the map and the phone. A parody should still sound like its source. Check chains, independent and multilingual names separately.
 - [ ] Turn the corner of an open shop. Follow a fixture through both windows, go inside and look out onto both streets. Check for a second display covering the same floor space.
