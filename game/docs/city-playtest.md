@@ -138,7 +138,7 @@ This checklist tracks the web and desktop game. A checked item has been exercise
 ## Terrain alignment
 
 - [ ] Check the deck at Pier 11 around x −397, z 2238. A façade extends under the edge by the tall yellow ladder. Check the building's base and the path at the top of the ladder.
-- [ ] Revisit the Brooklyn Bridge–City Hall / Chambers St subway entrance marked 4, 5, 6, J and Z, beside the two-way green bike lane. The screenshot shows only the sign band and top of the windows along Corner Market, Marlow, East Coffee and Stride above the sidewalk. Check ground, roadway and building foundations before and after terrain streams, including from each end of the block.
+- [x] Revisit the Brooklyn Bridge–City Hall / Chambers St subway entrance marked 4, 5, 6, J and Z, beside the two-way green bike lane. The screenshot shows only the sign band and top of the windows along Corner Market, Marlow, East Coffee and Stride above the sidewalk. Check ground, roadway and building foundations before and after terrain streams, including from each end of the block.
 
 ## Waterfront
 

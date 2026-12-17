@@ -1,4 +1,5 @@
 import * as THREE from './vendor/three.module.min.js';
+import { gradedPanels, gradeShell, storeGrade } from './store-grade.js';
 import { facadeFinish } from './facade-finish.js';
 import { createFoundry } from './foundry.js';
 import { buildStreetBays, frontSegments, lobbyRise, reservedSpans } from './street-bays.js';
@@ -19,7 +20,7 @@ export function collectFacadeWalls(positions, facade, style, start, end) {
       low = Math.min(low, facade[j*4+1]);
     }
     const from = facade[left*4], to = facade[right*4];
-    if (to - from < 130 || top - low < 300 || to - from > 10000) continue;
+    if (to-from < (flags & FLAG.SHOP ? 15 : 130) || top-low < 300 || to-from > (flags & FLAG.SHOP ? 32000 : 10000)) continue;
     let first = 0, second = 0;
     for (let j = i; j < i + 6; j++) {
       const o = j*4, u = facade[o], v = facade[o+1], edge = u === from ? left : right;
@@ -67,9 +68,9 @@ export function buildFacadeDepth(wall, facadeMaterial, depthMaterial, cube, fitt
   for (let f = Math.max(ground ? 0 : 1,Math.floor((bottom-ground)/storey)); ; f++) {
     const base = ground + f*storey, sill = base + sillFraction*storey, head = sill + heightFraction*storey;
     if (base + style.cornice + .78*storey > top || head > 42 || head >= top-.15) break;
-    if (sill > bottom+.14 && sill >= 3.7) floors.push({base,sill,head,f});
+    if (sill > bottom+.14 && sill >= 3.7 && base >= (wall.grade?.join ?? 0)-.01) floors.push({base,sill,head,f});
   }
-  if (!windows.length || !floors.length) return null;
+  if (!windows.length || !floors.length || wall.length>100) return null;
 
   const spans = [], span = Math.min(2,bays)*bay*.94;
   if ((flags & FLAG.ESCAPE) && wallLength > 4.5 && height*HEIGHT_UNIT > 9 && bottom < .1 && top < 42) {
@@ -101,13 +102,13 @@ export function buildFacadeDepth(wall, facadeMaterial, depthMaterial, cube, fitt
   frame.position.set(wall.x,0,wall.z);
   const scaleU = wall.length/(to-from);
   const localX = u => (from-u)*scaleU;
-  function panel(l,r,b,t,d=0,pane=false,low=b,high=t) {
+  function panel(l,r,b,t,d=0,pane=false,low=b,high=t,solid=false) {
     if (r <= l || t <= b) return;
     const start = pos.length/3;
     for (const [u,y,v] of [[l,b,low],[l,t,high],[r,t,high],[r,b,low]]) {
       pos.push(localX(u),y,d); norm.push(0,0,127,0);
       coords.push(Math.round(u*100),Math.round(v*100),Math.round(wallLength*100),Math.round(top*100));
-      styles.push(seed,type,height,wallFlags | (pane ? FLAG.INSET : 0));
+      styles.push(seed,type,height,wallFlags | (pane ? FLAG.INSET : solid ? FLAG.BLANK | FLAG.INSET : 0));
     }
     indices.push(start,start+1,start+2,start,start+2,start+3);
   }
@@ -133,7 +134,20 @@ export function buildFacadeDepth(wall, facadeMaterial, depthMaterial, cube, fitt
   }
   // Horizontal bands are clear of the mapped shop openings below. Their
   // stepped edges catch raking light even when the building is backlit.
-  if (ground && bottom < .1 && top > ground+.25) {
+  if (wall.grade) {
+    for (const {l,r,bottom:y,head} of wall.grade.offsets) {
+      const h=head-y, top=y+.757*h;
+      box(l,r,head-.12,head+.035,0,.14,enamel);
+      box(l,r,head-.055,head+.012,.14,.20,trim);
+      if (wall.customShade || r-l<1.85) continue;
+      // Kick plates, drip caps and jambs follow the display opening.
+      box(l,r,y+.09*h,y+.122*h,-.025,.092,jamb);
+      box(l,r,y+.122*h,y+.13*h,.001,.113,steel);
+      box(l,r,top-.047,top+.012,.002,.105,iron);
+      for (const u of [l+.055,r-.055]) box(u-.045,u+.045,y-.28,head-.08,.001,.075,enamel);
+    }
+  }
+  if (!wall.grade && ground && bottom < .1 && top > ground+.25) {
     box(from,to,ground-.22,ground-.14,0,.145,recessPaint);
     box(from,to,ground-.14,ground-.07,0,.29,trim);
     box(from,to,ground-.07,ground+.105,0,.19,enamel);
@@ -178,7 +192,10 @@ export function buildFacadeDepth(wall, facadeMaterial, depthMaterial, cube, fitt
     box(u-.253,u+.253,head,head+.083,0,.235,trim);
   }
   let lastY = bottom, lobby;
-  if (ground && bottom < .02 && !(flags & FLAG.SHOP)) {
+  if (wall.grade) {
+    gradedPanels(wall.grade,panel);
+    lastY = wall.grade.join;
+  } else if (ground && bottom < .02 && !(flags & FLAG.SHOP)) {
     lobby = buildStreetBays(wall,{bay,bays,ground,widthFraction,recess,panel,box,trim,jamb,enamel,recessPaint,loft});
     lastY = ground;
   }
@@ -303,7 +320,7 @@ export function buildFacadeDepth(wall, facadeMaterial, depthMaterial, cube, fitt
   shell.castShadow = shell.receiveShadow = parts.castShadow = parts.receiveShadow = true;
   frame.add(shell,parts);
   if (lobby && foundry) frame.add(foundry.pulls(lobby,localX));
-  if (loft && bottom < .02 && ground) {
+  if (!wall.grade && loft && bottom < .02 && ground) {
     const columns = foundry?.place(wall,{bay,bays,ground,shop:Boolean(flags & FLAG.SHOP),localX,enamel});
     if (columns) frame.add(columns);
   }
@@ -333,7 +350,61 @@ function showOriginal(record, first, visible) {
 export function createFacadeDepth(facadeMaterial,depthMaterial,heightAt) {
   const cube = new THREE.BoxGeometry(), fittings = facadeFinish();
   const foundry = createFoundry();
-  const active = new Map();
+  const active = new Map(), fitted = new Map();
+  // A tile can span several blocks. Refit only the stores a street
+  // camera could approach before the next scan. Terrain updates may
+  // arrive from far-away tiles while the camera stands still.
+  let revision=0, gradeX=Infinity, gradeZ=Infinity;
+  function removeGrade(record) {
+    const fit=fitted.get(record);
+    if(!fit)return;
+    if(fit.shell) {
+      for (const first of fit.shell.entries.keys()) {
+        if (!active.has(record.node.id+'/'+first)) showOriginal(record,first,true);
+      }
+      fit.shell.dispose();
+    }
+    fitted.delete(record);
+  }
+  function gradeRecord(record) {
+    const old = fitted.get(record);
+    if(old?.revision===revision)return;
+    const p=record.mesh.geometry.attributes.position.array, entries=new Map();
+    let changed=false;
+    for (const anchor of record.anchors) {
+      const list=anchor.fronts;
+      if(!list)continue;
+      for(let at=0;at<list.length;at+=STRIDE) {
+        if(!((list[at+4]>>>24)&FLAG.SHOP))continue;
+        const first=list[at], ends=list[at+1];
+        const a=(first+(ends&7))*3, b=(first+(ends>>3))*3;
+        const x=p[a]-gradeX,z=p[a+2]-gradeZ,dx=p[b]-p[a],dz=p[b+2]-p[a+2];
+        const t=Math.max(0,Math.min(1,-(x*dx+z*dz)/(dx*dx+dz*dz)));
+        if ((x+t*dx)**2+(z+t*dz)**2 > 155**2) continue;
+        const wall=describe(p,anchor,at);
+        const grade=storeGrade(wall,anchor.elevation,heightAt);
+        if(!grade)continue;
+        const prev=old?.shell?.entries.get(wall.first);
+        if (!prev || prev.base!==anchor.elevation ||
+            grade.offsets.some((row,i)=>row.bottom!==prev.grade.offsets[i].bottom)) changed=true;
+        entries.set(wall.first,{wall,grade,base:anchor.elevation});
+      }
+    }
+    if(old && !changed && entries.size===(old.shell?.entries.size??0)) {
+      old.revision=revision;
+      return;
+    }
+    for(const entry of active.values()) {
+      if(entry.record===record && (entry.wall.grade || entries.has(entry.wall.first))) release(entry);
+    }
+    removeGrade(record);
+    const shell=entries.size?gradeShell(entries,facadeMaterial,depthMaterial):null;
+    if(shell) {
+      for (const first of entries.keys()) showOriginal(record,first,false);
+      record.mesh.add(shell.mesh);
+    }
+    fitted.set(record,{revision,shell});
+  }
   let shops=[], faces=[], rooms=[];
   function customShade(wall){
     return shops.some(f=>{
@@ -344,7 +415,7 @@ export function createFacadeDepth(facadeMaterial,depthMaterial,heightAt) {
   }
   let pending = [], dirty = true, lastX = Infinity, lastZ = Infinity, enabled = false;
   function release(entry) {
-    showOriginal(entry.record,entry.wall.first,true);
+    if (!fitted.get(entry.record)?.shell?.show(entry.wall.first,true)) showOriginal(entry.record,entry.wall.first,true);
     entry.detail.dispose();
     active.delete(entry.key);
   }
@@ -376,9 +447,20 @@ export function createFacadeDepth(facadeMaterial,depthMaterial,heightAt) {
       if (!on && !enabled) return;
       if (dirty || enabled !== on || Math.hypot(lastX-eye.x,lastZ-eye.z) > 4) {
         const near = [];
+        if (Math.hypot(gradeX-eye.x,gradeZ-eye.z)>39) {
+          gradeX=eye.x; gradeZ=eye.z; revision++;
+        }
+        for(const record of fitted.keys()) {
+          const {mesh,node}=record;
+          if(!on || !mesh.visible || Math.hypot(node.x-eye.x,node.z-eye.z)>node.radius+220) removeGrade(record);
+        }
         if (on) for (const record of records.values()) {
           const {node,mesh} = record;
-          if (!mesh.visible || node.children.length || Math.hypot(node.x-eye.x,node.z-eye.z) > node.radius+48) continue;
+          if (!mesh.visible || node.children.length) continue;
+          const distance = Math.hypot(node.x-eye.x,node.z-eye.z)-node.radius;
+          if (distance>180) continue;
+          gradeRecord(record);
+          if (distance>48) continue;
           const p = mesh.geometry.attributes.position.array;
           for (const anchor of record.anchors) {
             if (!anchor.fronts) continue;
@@ -388,7 +470,8 @@ export function createFacadeDepth(facadeMaterial,depthMaterial,heightAt) {
               const dx=p[b]-p[a], dz=p[b+2]-p[a+2], x=eye.x-p[a], z=eye.z-p[a+2];
               const t = Math.max(0,Math.min(1,(x*dx+z*dz)/(dx*dx+dz*dz)));
               const distance = Math.hypot(x-t*dx,z-t*dz);
-              if (distance > 48 || x*dz-z*dx < -Math.hypot(dx,dz)*.45 || record.emptyFronts?.has(first)) continue;
+              const range=anchor.fronts[at+2];
+              if (distance > 48 || (range>>>16)-(range&65535)<130 || x*dz-z*dx < -Math.hypot(dx,dz)*.45 || record.emptyFronts?.has(first)) continue;
               const key = node.id+'/'+first;
               near.push({key,distance:distance-(active.has(key)?3:0),record,anchor,at});
             }
@@ -405,6 +488,7 @@ export function createFacadeDepth(facadeMaterial,depthMaterial,heightAt) {
       if (!next) return;
       const {key,record,anchor,at} = next;
       const wall = describe(record.mesh.geometry.attributes.position.array,anchor,at);
+      wall.grade=fitted.get(record)?.shell?.entries.get(wall.first)?.grade;
       wall.rise=lobbyRise(wall,anchor.elevation,heightAt);
       wall.customShade=customShade(wall);
       wall.reserved=reservedSpans(wall,faces,rooms);
@@ -414,13 +498,14 @@ export function createFacadeDepth(facadeMaterial,depthMaterial,heightAt) {
         dirty = true;
         return;
       }
-      showOriginal(record,wall.first,false);
+      if(!fitted.get(record)?.shell?.show(wall.first,false)) showOriginal(record,wall.first,false);
       detail.frame.position.y = anchor.elevation;
       record.mesh.add(detail.frame);
       active.set(key,{key,record,wall,anchor,detail});
     },
     reanchor(sampleStreet=heightAt) {
       heightAt = sampleStreet;
+      revision++; dirty=true;
       for (const entry of active.values()) {
         const {detail,anchor,wall} = entry;
         detail.frame.position.y = anchor.elevation;
@@ -431,12 +516,14 @@ export function createFacadeDepth(facadeMaterial,depthMaterial,heightAt) {
       }
     },
     forget(record) {
+      removeGrade(record);
       for (const entry of active.values()) if (entry.record===record) release(entry);
       pending=pending.filter(item=>item.record!==record);
       dirty=true;
     },
     dispose() {
       for (const entry of active.values()) release(entry);
+      for (const record of fitted.keys()) removeGrade(record);
       pending=[]; cube.dispose(); fittings.dispose(); foundry.dispose();
     },
   };

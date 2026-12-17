@@ -559,7 +559,8 @@ NycFacade nycFacade( vec4 facade, vec4 styleIn, vec3 wallNormal, float facing, v
 		material = NYC_MAT_STONE;
 		wallColor = vec3( 0.36, 0.345, 0.325 ) * ( 0.94 + 0.12 * fract( seed * 13.7 ) );
 		cornice = min( cornice, 0.5 ); belt = 0.0;
-	} else if ( blank && ! glassWall ) {
+	} else if ( blank && ! glassWall && ( flags & ${FLAG.INSET} ) == 0 ) {
+		// Solid infill above a stepped display keeps the street material.
 		// Lot-line walls are plain common brick whatever the street front is
 		// made of, and finish in a simple coping.
 		material = NYC_MAT_BRICK;
