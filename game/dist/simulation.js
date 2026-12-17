@@ -998,6 +998,7 @@ export class Simulation {
     this.skateMarker=this.looseBoard=null;
     this.transport?.abandon();
     this.ferry?.release();
+    this.fishing?.pack();
     this.bike = null;
     this.shopping.interrupt();
     this.room = null; this.seat = null; this.doorway = null;
@@ -2088,6 +2089,7 @@ export class Simulation {
 
   _restoreCondition() {
     this.ferry?.release();
+    this.fishing?.pack();
     this._jumpMode=null;this._footJump=null;this.player.touchdown=null;
     this.shopping.interrupt();
     this.room = null; this.seat = null; this.doorway = null;
@@ -2904,6 +2906,7 @@ export class Simulation {
 
   _walk(input, dt, jumping = false) {
     const player = this.player;
+    if(this.fishing?.active && this.fishing.step(input,dt))return;
     if(this.ferry?.ride)return this.ferry.walk(input,dt);
     if(player.water?.exit)return climbOut(player,dt);
     if(player.move?.kind==='bail')return stepCarExit(this,dt,PLAYER_RADIUS);
