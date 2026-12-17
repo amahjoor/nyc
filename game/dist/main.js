@@ -3356,8 +3356,14 @@ function syncScene(dt,controls,fieldApproach) {
   $('hud').classList.toggle('in-cabin',eyeView && (p.mode==='drive'||p.mode==='passenger'));
   const cycling=p.mode==='bike', skating=p.mode==='skate';
   if(boardMesh){
-    boardMesh.visible=skating;
-    if(skating){
+    const loose=sim.looseBoard;
+    boardMesh.visible=skating || Boolean(loose && !sim.room && !sim.subway && !cityView);
+    if(loose && !skating){
+      boardMesh.position.set(loose.x,loose.y,loose.z);
+      boardMesh.rotation.set(loose.pitch,loose.angle,loose.roll);
+      boardMesh.userData.deck.position.y=0;
+      boardMesh.userData.deck.rotation.set(0,0,0);
+    }else if(skating){
       const wheelLift=p.grounded ? .246*Math.abs(Math.sin(p.board.pop)) : 0;
       // The deck underside rides lower over a rail than the truck axles do.
       const railDrop=p.board.grind && p.board.spin ? .06 : 0;

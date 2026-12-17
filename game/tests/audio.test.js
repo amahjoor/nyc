@@ -513,6 +513,11 @@ test('board contacts follow the push animation, terrain, rail and landing', asyn
   p.grounded=false;board.trick='kickflip';tick();assert.equal(count('flipPop.0'),1);assert.equal(world.loops.has('board'),false);assert.equal(world.loops.has('shoeBrake'),false);
   board.grind={};tick();tick();assert.equal(count('railOn'),1);assert.equal(world.loops.get('board').name,'boardRail');
   board.grind=null;board.trick=null;tick();p.vy=-4;tick();p.grounded=true;tick();assert.equal(count('wheelLand.0'),1);
+  p.mode='walk';p.board=null;sim.looseBoard={x:1,y:.2,z:2,taps:0};
+  tick();assert.equal(count('wheelLand.0'),1,'silent in flight');
+  Object.assign(sim.looseBoard,{taps:1,impact:2});
+  tick();tick();assert.equal(count('wheelLand.0'),2);
+  sim.looseBoard.taps++;tick();assert.equal(count('wheelLand.0'),3);
 });
 
 test('driving separates engine load, rolling tires and braking, including passing electric traffic', async t => {

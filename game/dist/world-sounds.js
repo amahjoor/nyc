@@ -618,7 +618,13 @@ export class WorldSounds {
       this.effect('cloth',site,.074+.18*weight,8);
     }
   }
-  boardContact(p) {
+  boardContact(p,loose) {
+    if(loose && loose.taps && this.playing &&
+        (this.looseBoard!==loose || loose.taps!==this.boardTaps)){
+      this.play(this.variation('wheelLand')||'deckLand',loose,Math.min(.74,.1+.12*loose.impact),16,
+        .91+(loose.taps%3)*.08,true);
+    }
+    this.looseBoard=loose;this.boardTaps=loose?.taps;
     const board = this.playing && p.mode === 'skate' ? p.board : null;
     if (board && this.board === board) {
       const grinding = Boolean(board.grind);
@@ -638,7 +644,7 @@ export class WorldSounds {
       if (board.pushing && p.grounded && !grinding && board.phase >= .27 && (nextStroke || this.boardPhase < .27)) {
         this.play(this.variation('shoePush'),p,.27+Math.min(.08,(p.speed||0)*.01),10,.96+Math.random()*.08);
       }
-    } else if (!board && this.board && this.playing && p.reaction) {
+    } else if (!loose && !board && this.board && this.playing && p.reaction) {
       this.play(this.variation('wheelLand') || 'deckLand',p,.65,15,.89);
     }
     this.board = board;
@@ -1151,7 +1157,7 @@ export class WorldSounds {
     this.feet(sim, time, stepCount);
     if (this.heldHorn && (!playing || p.mode !== 'drive' || sim.vehicle !== this.heldHorn.car ||
         sim.vehicle?.destroyed || sim.ending)) this.releaseHorn();
-    this.boardContact(p);
+    this.boardContact(p,sim.looseBoard);
     if (playing && this.voice && this.voiceEnd > this.c.currentTime) {
       const at = this.position(this.talker, this.voiceRange, this.voiceOutside);
       this.voice.pan?.pan.setTargetAtTime(at.pan, this.c.currentTime, 0.08);

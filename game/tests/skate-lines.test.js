@@ -271,3 +271,42 @@ test('a sustained descent carries the deck beyond pushing pace with both feet ab
     assert.equal(steep.p.speed,0);
   }
 });
+
+test('rider and board separate, bounce, settle and reunite only on remount',()=>{
+  for(const speed of [3.2,9,14])for(const fps of [10,120]){
+    const sim=street(),p=sim.player;
+    sim.toggleSkateboard();
+    p.speed=speed;
+    sim.pushPlayer(0,speed*.65,{fall:true,lift:.6,rest:.42});
+    assert.equal(Boolean(p.reaction.roll),speed>6);
+    assert.ok(p.reaction.fall && !p.board && p.mode==='walk');
+    const b=sim.looseBoard;
+    assert.ok(b && b.vy>.45 && b.vz>p.reaction.vz);
+    let peak=b.y;
+    for(let i=0;i<fps*5;i++){
+      sim.step({},1/fps);
+      assert.ok(b.y>.03 && b.y<1.5);
+      peak=Math.max(peak,b.y);
+    }
+    assert.ok(peak>.14);
+    if(speed>6)assert.ok(b.taps>0);
+    assert.ok(b.settled && !p.reaction && Math.abs(b.x-p.x)>.6 && b.z-p.z>1);
+    const at=[b.x,b.y,b.z,b.roll];
+    advance(sim,.1);
+    assert.deepEqual([b.x,b.y,b.z,b.roll],at);
+    assert.ok(sim.toggleSkateboard());
+    assert.ok(p.board && !sim.looseBoard);
+  }
+});
+
+test('a loose deck can rebound off the post that threw its rider',()=>{
+  const sim=street(),p=sim.player;
+  sim.streetObjects.replace('lamp',[{id:'post',x:0,z:1.7,y:0,radius:.22,height:6}]);
+  sim.toggleSkateboard();p.speed=10;
+  advance(sim,.25);
+  const deck=sim.looseBoard;
+  assert.ok(deck && deck.taps>0 && deck.vz<0);
+  advance(sim,5);
+  assert.ok(deck.settled && deck.z<p.z && !p.reaction);
+  sim.travelTo({x:50,z:12});assert.ok(!sim.looseBoard);
+});

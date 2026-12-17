@@ -32,3 +32,89 @@ export function rollBoard(board,speed,grade,input,dt,canPush){
   board.reverse=pace<0 && gravity<-.8 && !brake && !board.pushing;
   return clamp(board.reverse?-pace:pace,0,17);
 }
+
+// The centre of the grip tape is the pivot. Match the kicked ends, the
+// wheel contact patch and the inverted rim of the mesh in skateboard.js.
+export function supportRadius(pitch,roll){
+  const end=Math.abs(Math.sin(pitch)),up=Math.abs(Math.cos(pitch));
+  const side=Math.abs(Math.sin(roll)),down=Math.cos(roll)*Math.sign(Math.cos(pitch));
+  const wheel=.246*end+up*(.093*side+.065*down+.031);
+  const wood=.418*end+up*(.078*side-.037*down+.006);
+  return Math.max(wheel,wood,.31*end+up*(.107*side+.006));
+}
+
+export function shedBoard(p){
+  const b=p.board,speed=Math.abs(p.speed);
+  const side=Math.sign(b.lean)||b.pushFoot||1;
+  const across=side*(.82+Math.min(speed,12)*.091);
+  const pitch=(b.switch?-b.pitch:b.pitch)+b.pop,roll=b.lean+b.roll;
+  const spin=side*(2.1+Math.min(10,speed*.82));
+  return {x:p.x,y:p.y+supportRadius(pitch,roll)+.31*b.tuck,z:p.z,
+    angle:p.angle+b.spin+b.shove+(b.switch?Math.PI:0),pitch,roll,side,age:0,
+    vx:Math.sin(p.angle)*speed*.74+Math.cos(p.angle)*across,
+    vz:Math.cos(p.angle)*speed*.74-Math.sin(p.angle)*across,
+    vy:clamp((p.vy||0)+.96+speed*.064,-5,3.4),
+    spin:spin*.38,tumble:spin,tip:(b.switch?-1:1)*(-1.15-.115*speed),
+    taps:0,transportId:p.transportId};
+}
+
+function tap(board,force){
+  if(force<.76 || board.age-board.lastTap<.085)return;
+  board.lastTap=board.age;
+  board.impact=force;
+  board.taps++;
+}
+
+// Only one free deck can be in play. Three probes follow the length of
+// the deck. An end hitting a wheel, post or wall also spins the deck.
+export function advanceLooseBoard(sim,dt){
+  const b=sim.looseBoard;
+  if(b.settled)return;
+  b.age+=dt;
+  b.vy-=9.81*dt;
+  b.x+=b.vx*dt;b.z+=b.vz*dt;b.y+=b.vy*dt;
+  b.angle+=b.spin*dt;b.pitch+=b.tip*dt;b.roll+=b.tumble*dt;
+  const dx=Math.sin(b.angle),dz=Math.cos(b.angle);
+  for(const end of [.275,-.275,0]){
+    const x=b.x+dx*end*Math.cos(b.pitch),z=b.z+dz*end*Math.cos(b.pitch);
+    const y=b.y-end*Math.sin(b.pitch)-.06;
+    const hit=sim._contact(x,z,.132,true,y,null,.15)||sim._nearCar(x,z,.132,null,y);
+    if(!hit)continue;
+    const {nx,nz}=hit;
+    const closing=-nx*b.vx-nz*b.vz;
+    b.x+=nx*(hit.depth+.001);b.z+=nz*(hit.depth+.001);
+    if(closing<=0)continue;
+    b.vx+=nx*closing*1.34;b.vz+=nz*closing*1.34;
+    b.spin=clamp(b.spin+end*(nx*dz-nz*dx)*closing*3.3,-10,10);
+    b.tip-=end*closing*.72;
+    tap(b,closing);
+  }
+  const ground=sim._sampleSurface?.(b.x,b.z,{referenceHeight:b.y,transportId:b.transportId,mode:'walk'});
+  const n=ground?.normal, slope=n?.y>.5 ? -(n.x*dx+n.z*dz)/n.y:0;
+  const floor=ground?.elevation??sim.groundHeight(b.x,b.z);
+  const level=-Math.atan(slope),base=floor+supportRadius(b.pitch-level,b.roll);
+  if(b.y>base+.001)return;
+  b.y=base;
+  if(b.vy>0)return;
+  const speed=-b.vy;
+  tap(b,speed);
+  b.vy=speed>.88 ? speed*.39:0;
+  const flat=Math.round(b.roll/Math.PI)*Math.PI;
+  if(b.vy>0){
+    b.tip*=-.44;
+    b.tumble*=.69;
+    b.spin+=b.side*.35*speed;
+  }else{
+    // Gravity tips the board onto its wheels or its grip side, according
+    // to the face left pointing down by the last bounce.
+    b.tip+=(180*(level-b.pitch)-24*b.tip)*dt;
+    b.tumble+=(155*(flat-b.roll)-19*b.tumble)*dt;
+  }
+  const drag=Math.exp(-dt*(Math.cos(b.roll)>0 ? 1.6:4.3));
+  b.vx*=drag;b.vz*=drag;b.spin*=drag;
+  if(!b.vy && Math.hypot(b.vx,b.vz,b.tip,b.tumble,b.spin)<.085){
+    b.settled=true;
+    b.pitch=level;b.roll=flat;b.y=floor+supportRadius(0,flat);
+    b.vx=b.vy=b.vz=b.spin=b.tip=b.tumble=0;
+  }
+}

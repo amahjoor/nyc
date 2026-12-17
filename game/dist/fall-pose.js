@@ -84,6 +84,19 @@ function fitTumble(rig,pose,r,state){
   const arc=qmul(qaxis([0,1,0],turn),qaxis([0,0,1],lean));
   const local=qmul(qinv(parentQ),qmul(arc,parentQ));
   pose.q[hip]=qmul(local,pose.q[hip]);
+  if(r.roll.fromDeck && t<.68){
+    // The back foot has just lost its support. Fold that knee first,
+    // then draw the lead knee up as the rider rolls over a shoulder.
+    for(const side of ['l','r']){
+      const first=(side==='l')===(shoulder<0);
+      const tuck=smoothstep(t,first ? .005:.12,.41)*(1-smoothstep(t,.45,.68));
+      for(const [name,flex] of [['thigh',first?-.56:-.34],['calf',first?1.24:.82]]){
+        const i=rig.index.get(name+'_'+side),rest=rig.world[rig.bones[i].parent].q;
+        const delta=qmul(qinv(rest),qmul(qaxis([1,0,0],flex*tuck),rest));
+        pose.q[i]=qmul(delta,pose.q[i]);
+      }
+    }
+  }
   const blend=smoothstep(t,.612,1);
   if(blend>0){
     const ground={pelvis:pose.pelvis.slice(),q:pose.q.map(row=>row.slice())};

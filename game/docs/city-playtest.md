@@ -21,7 +21,7 @@ This checklist tracks the web and desktop game. A checked item has been exercise
 - [ ] Aim and fire from a car while steering. Check the view, bodywork, other occupants, hits and police response.
 - [ ] Witness a crime without getting involved. Follow a report, chase, arrest or escape. Try intervening and see how the people involved respond.
 - [ ] Climb from a parked car to a fire escape. Try the stairs, landings, jumping between surfaces and dropping back to the sidewalk.
-- [ ] Coast downhill on a skateboard, then take the same stretch uphill. Watch the push rhythm and check how rider and board land after a fall.
+- [x] Coast downhill on a skateboard, then take the same stretch uphill. Watch the push rhythm and check how rider and board land after a fall.
 - [x] Throw a punch at different distances. Compare a clean hit, a miss and a follow-up. Check when the sound, contact and reaction happen.
 - [x] Strike a car panel and a litter basket. Compare their sounds and how each responds to a harder impact.
 - [x] Step, vault or jump past a hydrant in a narrow sidewalk. Walk through a doorway with a person down across the threshold, in both directions.

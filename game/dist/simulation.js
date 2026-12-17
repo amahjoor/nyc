@@ -4,7 +4,7 @@ import { clearDoor,canStepOut } from './door-clearance.js';
 import { busUnder,busStance,sameBus,leaveBus } from './bus-roof.js';
 import { designFor } from './vehicle-designs.js';
 import { stepDriverTrip } from './driver-work.js';
-import { rollBoard } from './skate-physics.js';
+import { rollBoard, shedBoard, advanceLooseBoard } from './skate-physics.js';
 import { meleeMoves, nextStrike, handGroup, strikeContact, strikeSample, followThrough } from './melee-moves.js';
 import { TRICKS, startTrick, animateAir, landTrick } from './skate-tricks.js';
 import { motorist, phoneGlance } from './motorists.js';
@@ -12,7 +12,7 @@ import { woundFrom, partForZone } from './street-wounds.js';
 import { Shopping,foodId,pantryItem } from './shopping.js';
 import { leaveMovingCar, stepCarExit } from './car-exit.js';
 import {stairSpeed} from './stair-flight.js';
-import { GRAVITY, WALK_SPEED, JOG_SPEED, RUN_SPEED, JUMP_SPEED, stepGroundStride, receiveImpulse, stepImpulse, beginDrop } from './character-physics.js';
+import { GRAVITY, WALK_SPEED, JOG_SPEED, RUN_SPEED, JUMP_SPEED, stepGroundStride, receiveImpulse, stepImpulse, beginDrop, startTumble } from './character-physics.js';
 import { carCondition, collisionLoad, impactVehicle, repairVehicle, stepVehicleFire, hasDriver, doorPanel, tearDoor } from './vehicle-damage.js';
 import { commitVelocity, resetVehicleDynamics, stepVehicleDynamics, stopVehicleRotation, vehicleTravelSpeed } from './vehicle-dynamics.js';
 import { startKick, tryVault, beginEntry, stepMove, fireGun, reloadGun, toggleGun, carTop, carUnder } from './player-moves.js';
@@ -988,7 +988,7 @@ export class Simulation {
   /** Call after destination collision/roads are loaded; active jobs survive. */
   travelTo(spawn) {
     const target = this._travelSpawn(spawn);
-    this.skateMarker=null;
+    this.skateMarker=this.looseBoard=null;
     this.transport?.abandon();
     this.bike = null;
     this.shopping.interrupt();
@@ -2074,7 +2074,7 @@ export class Simulation {
     this.shopping.interrupt();
     this.room = null; this.seat = null; this.doorway = null;
     if (this.player.mode === 'bike' || this.player.mode === 'skate') this.player.mode = 'walk';
-    this.player.board = null;
+    this.player.board = null; this.looseBoard=null;
     this.bike = null;
     this._downed = null; this.ending = null; this.attacker = null; this.slayer = 0;
     this.player.airCarry=null;this.player.move=null;this.player.shotMark=null;
@@ -2151,6 +2151,10 @@ export class Simulation {
     }
     if(this.player.mode!=='walk' || this.room || this.subway || this.busPassenger)this.player.water=null;
     this.shopping.tick();
+    if(this.looseBoard){
+      if(Math.hypot(p.x-this.looseBoard.x,p.z-this.looseBoard.z)>70)this.looseBoard=null;
+      else advanceLooseBoard(this,dt);
+    }
     if (this.streetObjects.moving.size) this.streetObjects.step(dt,
       (x,z,r,y)=>this._contact(x,z,r,false,y), (x,z)=>this.groundHeight(x,z), this.elapsed,(body,p)=>this._pressFurniture(body,p));
     this.noticeTime = Math.max(0, this.noticeTime - dt);
@@ -2596,10 +2600,24 @@ export class Simulation {
   pushPlayer(vx,vz,options) {
     const p=this.player;
     if(p.inPickup)return;
-    if (p.mode === 'skate' && !this.ending) { p.mode='walk'; p.board=null; }
+    const skating=p.mode==='skate' && p.board && !this.ending;
+    if(skating){
+      this.looseBoard=shedBoard(p);
+      p.mode='walk';p.board=null;
+    }
     if(p.mode!=='walk' || this.ending) return;
     this.seat=null; p.standing=null; p.airCarry=null; p.move=null; p.swing=0; p.armed=false;
-    receiveImpulse(p,vx,vz,options);
+    const r=receiveImpulse(p,vx,vz,options);
+    if(skating && r.fall){
+      // Tuck over the leading shoulder at speed. Slower falls have time
+      // to put out a hand before the hips touch the ground.
+      const speed=Math.hypot(r.vx,r.vz);
+      if(speed>3.35 && r.forward>.48){
+        startTumble(r,Math.max(p.speed,speed),this.looseBoard.side);
+        r.roll.fromDeck=true;
+        r.rest+=Math.min(.54,.035*speed);
+      }
+    }
   }
 
   _hitPerson(car, person, speed, bystander = false, reach = 0) {
@@ -2698,6 +2716,7 @@ export class Simulation {
       return true;
     }
     if (p.mode !== 'walk' || p.standing || p.water) return false;
+    this.looseBoard=null;
     p.board = {phase:0,pushing:false,pushFoot:1,kickWait:0,braking:false,lean:0,pitch:0,pop:0,landing:0,
       load:0,manual:0,spin:0,roll:0,shove:0,airTime:0,grab:0,tuck:0,switch:false,feedback:0};
     p.mode = 'skate';
