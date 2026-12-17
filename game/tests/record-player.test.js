@@ -84,3 +84,38 @@ test('a customer can flip through sleeves and switch songs without buying a reco
   assert.equal(sim.room.listening,null);
   assert.equal(sim.cash,50);
 });
+
+test('one DJ per floor keeps playing through the landing and both decks pause outside',()=>{
+  const {sim,c,deck}=setup(),lower=sim.doorway;
+  const records=[];
+  deck.makeAudio=()=>{
+    const player={paused:true,n:0,currentTime:3,play(){this.paused=false;this.n++;},pause(){this.paused=true;}};
+    records.push(player);return player;
+  };
+  Object.assign(lower.plan,{venue:{level:0,rise:3.4},finish:{seed:7,console:true}});
+  lower.actors=[{dj:{}}];lower.floor=17;
+  const upper=lower.upper={actors:[{dj:{}}],lobby:lower,floor:20.4,
+    plan:{venue:{level:1,rise:3.4},finish:{console:true,dance:true,seed:7}}};
+  sim.player={y:17};
+  deck.update(sim,true);
+  const a=deck.gain.gain,b=deck.upstairs.gain.gain;
+  assert.ok(a.value>b.value*20);
+  assert.notEqual(records[0].src,records[1].src);
+  const loud=a.value;
+  for(let i=0;i<=40;i++){
+    sim.player.y=17+i*3.4/40;c.currentTime+=.1;
+    if(i===20){sim.room=upper.plan;sim.doorway=upper;}
+    const prev=b.value;
+    deck.update(sim,true);
+    assert.ok(b.value>=prev && b.value-prev<loud*.04);
+    assert.ok(Math.abs(a.value+b.value-loud*1.035)<1e-5);
+  }
+  assert.ok(b.value>a.value*20);
+  assert.ok(deck.tone.frequency.value<350);
+  assert.deepEqual(records.map(r=>r.n),[1,1]);
+  records[1].onended();deck.update(sim,true);
+  assert.ok(records[1].src.endsWith('make-funk.mp3'));
+  sim.room=null;sim.doorway=lower;deck.update(sim,true);
+  assert.ok(records.every(r=>r.paused));
+  assert.ok(!upper.actors[0].dj.beat && !lower.actors[0].dj.beat);
+});

@@ -23,7 +23,7 @@ export function activeDJ(view){
   return view.actors?.find(a=>a.dj && !a.gone && !a.dead && !a.escape && !a.reaction)?.dj;
 }
 
-// Use one streamed element per listener. Full stereo tracks would take
+// Stream only the decks within earshot. Full stereo tracks would take
 // tens of megabytes each as PCM. Keep this off the startup path and let
 // ordinary dialogue duck the music along with other ambient sounds.
 export class RecordPlayer {
@@ -45,31 +45,57 @@ export class RecordPlayer {
     audio.onended=()=>{
       if(!this.source)return;
       if(this.source.track)this.source.finished=true;
-      else this.source.index=(this.source.index+1)%records.length;
+      else if(this.source.set){
+        const set=this.source.set;
+        this.source.index=set[(set.indexOf(this.source.index)+1)%set.length];
+      }else this.source.index=(this.source.index+1)%records.length;
     };
   }
   pause(){
+    this.stopDeck();
+    this.upstairs?.stopDeck();
+  }
+  stopDeck(){
     if(this.source)this.source.beat=null;
     if(this.audio && !this.audio.paused)this.audio.pause();
     this.playing=false;
   }
   update(sim,playing){
-    const {c}=this.world,now=c.currentTime;
     const view=sim.doorway,inside=!!sim.room;
-    const preview=sim.room?.listening;
+    const lobby=view?.lobby??view;
+    if(inside && sim.room.venue && lobby?.upper){
+      // Keep both playheads running. Crossing the half-landing must not
+      // restart either record, or the dancers locked to its downbeat.
+      const t=Math.max(0,Math.min(1,(sim.player.y-lobby.floor)/sim.room.venue.rise));
+      const mix=t*t*(3-2*t);
+      this.upstairs??=new RecordPlayer(this.world,this.makeAudio);
+      this.mix(lobby,playing,true,null,1-mix);
+      this.upstairs.mix(lobby.upper,playing,true,null,mix);
+    }else{
+      if(this.upstairs?.playing)this.upstairs.stopDeck();
+      this.mix(view,playing,inside,sim.room?.listening,1);
+    }
+  }
+  mix(view,playing,inside,preview,presence){
+    const {c}=this.world,now=c.currentTime;
     const door=Math.min(1,Math.abs(view?.door?.angle||0));
     const source=preview || (inside||door>.06?activeDJ(view):null);
     if(!playing || !source || source.finished || view?.closed || view?.handoff || !c.createMediaElementSource){
-      this.pause();
+      this.stopDeck();
       return;
     }
     if(source.index==null && !preview){
       const seed=view.plan.finish.seed||0;
-      source.index=view.plan.finish.dance?(seed%2?1:4):Math.abs(seed)%records.length;
+      const dancing=view.plan.finish.dance;
+      if(view.plan.venue){
+        source.set=dancing?[4,1]:[0,2,3,5];
+        source.index=source.set[seed%source.set.length];
+      }else source.index=dancing?(seed%2?1:4):Math.abs(seed)%records.length;
     }
     const song=source.track||records[source.index];
     if(source!==this.source || this.song!==song){
-      this.pause();
+      this.stopDeck();
+      this.nextMix=0;
       this.source=source;this.song=song;
       this.retry=0;
       if(!this.audio){
@@ -99,7 +125,8 @@ export class RecordPlayer {
     const at=this.world.position(source,preview?16:33);
     const volume=inside?(preview?.74:.92)*(.26+.74*at.gain):.27*at.gain*door;
     this.pan?.pan.setTargetAtTime(at.pan*(inside?.63:1),now,.05);
-    this.gain.gain.setTargetAtTime(volume,now,.081);
-    this.tone.frequency.setTargetAtTime(inside?at.cutoff:480+door*3200,now,.09);
+    this.gain.gain.setTargetAtTime(volume*(.035+.965*presence),now,.081);
+    const cutoff=presence<1?Math.min(at.cutoff,300+16400*presence*presence):at.cutoff;
+    this.tone.frequency.setTargetAtTime(inside?cutoff:480+door*3200,now,.09);
   }
 }
