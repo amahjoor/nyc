@@ -96,7 +96,8 @@ export function createOnlineCity(sim, crowd, gfx, getExtras, setDay, environment
       const local=sim.vehicle;
       const driven=new Map([...tracked].map(car=>[String(car.id),car]));
       // The player's own cars and the cab they booked are this game's to move, whoever runs the street.
-      const next=new Set(sim.cars.filter(car=>(car.personalId || car.ownRide) && car!==local));
+      const waiting=sim.freeWheel?.();
+      const next=new Set(sim.cars.filter(car=>(car.personalId || car.ownRide || car===waiting) && car!==local));
       const mine=new Set(sim.cars.filter(car=>car.ownRide).map(car=>String(car.id)));
       for(const row of frame.cars) {
         if(local && row[0]===String(local.id) || mine.has(row[0]))continue;
@@ -230,8 +231,15 @@ export function createOnlineCity(sim, crowd, gfx, getExtras, setDay, environment
         next.add(car);
       }
       for(const car of tracked.keys())if(!next.has(car)) {
-        delete car.onlineDriver;delete car.net;
+        const cab=car.chauffeured;
+        delete car.onlineDriver;delete car.onlineDriverId;delete car.net;
+        if(car.controlled)continue;
         car.parked=true;car.speed=0;car.velocityX=car.velocityZ=0;car._edge=null;
+        car.chauffeured=false;
+        if(sim.player.onlineRide && sim.player.vehicleId===car.id && !sim.ending && !car.flood){
+          if(cab)sim.endSharedRide(car,'The cab let you out.');
+          else if(sim.freeWheel())sim._say('Driver stepped out. G to take the wheel or F to get out.',9);
+        }
       }
       tracked.clear();
       for(const car of next)tracked.add(car);

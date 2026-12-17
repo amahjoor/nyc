@@ -1510,7 +1510,10 @@ function action(name,event) {
   }
   if(!started||paused||traveling||!bootReady||cityView)return;
   if(name==='driverSpeed'){
-    if(sim.player.mode==='passenger' && !sim.ending)cityRides.toggleHurry();
+    if(sim.player.mode==='passenger' && !sim.ending && !paused && !mapOpen && !traveling){
+      if(sim.takeWheel()){yaw=sim.player.angle;lookIdle=2;return;}
+      cityRides.toggleHurry();
+    }
     return;
   }
   if(name==='stealth'){
@@ -1679,6 +1682,13 @@ function summonedCab() {
   return car?.ownRide && !bookedCab() && sim.cars.includes(car) ? car : null;
 }
 // The car and seat a passenger is in, for the other players who draw them there.
+function transferSeat(p){
+  const from=p.seatTransfer;
+  if(!from)return null;
+  const away=1-THREE.MathUtils.smoothstep(sim.elapsed-from.at,0,.66);
+  return away>0?{...from,away}:null;
+}
+
 function riderSeat() {
   const p=sim.player;
   if(p.mode!=='passenger' || p.vehicleId==null)return null;
@@ -3862,7 +3872,7 @@ function syncScene(dt,controls,fieldApproach) {
     if(driver)driver.visible=false;
     const ridingHere=p.mode==='passenger' && car.id===p.vehicleId;
     if(driver && drawingPlayer && (ridingHere || !car.onlineDriver && car.controlled)){
-      const seat=ridingHere?(p.onlineRide?.seat||car.passengerSeat||{side:-1,along:0}):null;
+      const seat=ridingHere?(p.onlineRide?.seat||car.passengerSeat||{side:-1,along:0}):transferSeat(p);
       seatPlayer(playerBody,playerFitted,driver,seat,-3*(car._steering||0),p.duckAmount||0,Boolean(phoneHand?.amount));
     }
     if((!car.onlineDriver || car.chauffeured) && !car.controlled && occupied && mesh.visible){
@@ -3991,7 +4001,7 @@ function updateFirstPerson(look,vertical,dt,onPitch){
   }else if(driving){
     headTurn=clamp(headTurn+look,-2.8,2.8);
     yaw=p.angle+headTurn;
-    placeDriverCamera(camera,carModels.get(p.vehicleId),headTurn+lookBackTurn,headPitch,p.mode==='passenger' && (p.onlineRide?.seat || cityRides?.trip?.car.passengerSeat),p.duckAmount,playerBody?.rig.height);
+    placeDriverCamera(camera,carModels.get(p.vehicleId),headTurn+lookBackTurn,headPitch,p.mode==='passenger' ? (p.onlineRide?.seat || cityRides?.trip?.car.passengerSeat) : transferSeat(p),p.duckAmount,playerBody?.rig.height);
   }else if(ride){
     const [height,forward]=ride.spec.eye;
     headTurn=clamp(headTurn+look,-2.2,2.2);yaw=p.angle+headTurn;

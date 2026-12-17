@@ -284,3 +284,39 @@ test('the lobby can settle concurrent doors without moving the driver or applyin
   assert.ok(!p.onlineRide && !car.controlled && car.onlineDriver);
   assert.ok(Math.hypot(p.x-car.x,p.z-car.z)>1.5);
 });
+
+test('after a driver leaves a sedan or police car a passenger moves across before using the controls',()=>{
+  for(const type of ['sedan','police']){
+    const {city,sim,p,car}=street();
+    sim.moves=false;car.type=type;
+    city.drivers([packCar(car)]);car.onlineDriverId=2;
+    Object.assign(p,{x:car.x-1.5,z:car.z-.8});
+    assert.ok(sim.interact(car));assert.equal(p.mode,'passenger');
+    assert.equal(sim.takeWheel(),false);
+    city.drivers([]);
+    assert.equal(sim.freeWheel(),car);
+    const seat=p.onlineRide.seat;
+    const x=car.x,z=car.z;
+    assert.ok(sim.takeWheel());
+    assert.equal(p.mode,'drive');assert.equal(p.onlineRide,null);
+    assert.equal(p.seatTransfer.side,seat.side);assert.equal(p.seatTransfer.along,seat.along);
+    for(let i=0;i<40;i++)sim.step({forward:1},1/60);
+    assert.equal(car.x,x);assert.equal(car.z,z);
+    for(let i=0;i<50;i++)sim.step({forward:1},1/60);
+    assert.equal(p.seatTransfer,null);
+    assert.ok(Math.hypot(car.x-x,car.z-z)>.45);
+    assert.equal(sim.vehicle,car);
+    assert.ok(car.controlled && !car.onlineDriver);
+  }
+});
+
+test('a departed taxi ends the guest ride at a door and never hands over the wheel',()=>{
+  const {city,sim,p,car}=street();sim.moves=false;
+  city.drivers([packCar({...car,hired:true,ownRide:true})]);
+  car.onlineDriverId=3;
+  Object.assign(p,{x:car.x-1.5,z:car.z-.8});
+  assert.ok(sim.interact(car));assert.equal(p.mode,'passenger');
+  city.drivers([]);
+  assert.equal(p.mode,'walk');assert.equal(sim.freeWheel(),null);
+  assert.ok(Math.hypot(p.x-car.x,p.z-car.z)>1.7);
+});

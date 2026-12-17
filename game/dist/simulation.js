@@ -1956,16 +1956,7 @@ export class Simulation {
       if (vehicleTravelSpeed(car) > 4) { this._say('Wait for the car to slow down.'); return false; }
       // With moves on, getting in takes a moment: a door opened, a window broken or a driver hauled out (player-moves.js).
       if (this.moves && this._entering !== car) return beginEntry(this, car);
-      car.controlled = car._driven = true;
-      car.parked = true;
-      car._loose = 0;
-      car._kerb = false;
-      car._route = [];
-      car.handling = vehicleHandling(car);
-      resetVehicleDynamics(car, car.speed);
-      Object.assign(player, { mode: 'drive', vehicleId: car.id, x: car.x, z: car.z, angle: car.angle, speed: car.speed, velocityX: car.velocityX, velocityZ: car.velocityZ, vy: 0, grounded: true, slide: 0, swing: 0, reaction:null, standing:null });
-      this.updateGrounding();
-      return true;
+      return this._startDriving(car);
     }
     const car = this.cars.find(item => item.id === player.vehicleId);
     if (!car) { this.reset(); return false; }
@@ -1986,7 +1977,7 @@ export class Simulation {
     car.doorHold = bailing ? 3 : .55;
     car.controlled = false;
     car._route = [];
-    player.onlineRide = null;
+    player.onlineRide = null;player.seatTransfer=null;
     if (bailing) {
       if (car.speed!==car._dynamicsSpeed || car.angle!==car._dynamicsAngle || !Number.isFinite(car.velocityX+car.velocityZ)) {
         car.velocityX = Math.sin(car.angle) * car.speed;
@@ -2206,8 +2197,10 @@ export class Simulation {
       if(beforeSwing>contact && p.swing<=contact && !this.ending && !p.reaction)
         this.moveEvents.push({kind:'punch',clip:p.swingClip,action:this._commitStrike(p.swingClip),x:p.x,y:p.y,z:p.z,angle:p.angle});
     }
+    const transfer=p.seatTransfer;
+    if(transfer && (p.mode!=='drive' || this.elapsed-transfer.at>=.72))p.seatTransfer=null;
     if (this.player.mode === 'drive') {
-      this._drive(input, dt);
+      this._drive(p.seatTransfer?{...input,forward:0,turn:0,brake:true}:input, dt);
       const vehicle = this.cars.find(car => car.id === this.player.vehicleId);
       if (vehicle && !vehicle.flood) { this._watchSignals(vehicle); this._hitPeople(vehicle); }
     } else {
@@ -2573,6 +2566,39 @@ export class Simulation {
       car.provokedAt=this.elapsed;
     }
     return true;
+  }
+
+  _startDriving(car,from=null){
+    const player=this.player;
+    const transfer=from?{...from,at:this.elapsed}:null;
+    player.onlineRide=null;
+    player.seatTransfer=transfer;
+    car.passengerSeat=null;
+    car.controlled = car._driven = true;
+    car.parked = true;
+    car._loose = 0;
+    car._kerb = false;
+    car._route = [];
+    car.handling = vehicleHandling(car);
+    resetVehicleDynamics(car, car.speed);
+    Object.assign(player, { mode: 'drive', vehicleId: car.id, x: car.x, z: car.z, angle: car.angle, speed: car.speed, velocityX: car.velocityX, velocityZ: car.velocityZ, vy: 0, grounded: true, slide: 0, swing: 0, reaction:null, standing:null });
+    this.updateGrounding();
+    return true;
+  }
+
+  freeWheel(){
+    const p=this.player;
+    if(!p.onlineRide || p.mode!=='passenger' || p.cabinWater || this.ending)return null;
+    const car=this.cars.find(c=>c.id===p.vehicleId);
+    if(!car || car.onlineDriver || car.chauffeured || car.ownRide || car.hired || car.controlled ||
+      car.flood || car.destroyed || car.burningSince!=null || !car.parked || vehicleTravelSpeed(car)>.5)return null;
+    return car;
+  }
+
+  takeWheel(){
+    const car=this.freeWheel();
+    if(!car)return false;
+    this._say('You’re driving.');return this._startDriving(car,this.player.onlineRide.seat);
   }
 
   endSharedRide(car,message='Your ride ended.'){

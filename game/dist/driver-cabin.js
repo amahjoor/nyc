@@ -4,8 +4,10 @@ import * as THREE from './vendor/three.module.min.js';
 // The seat and upholstery already follow the model's cabin dimensions and suspension.
 export function cabinSeatPoint(driver, seat, point) {
   if (seat) {
-    if (seat.side < 0) point.x -= 2 * driver.position.x / driver.scale.x;
-    point.z += seat.along;
+    const away=seat.away??1;
+    if (seat.side < 0) point.x -= 2 * driver.position.x / driver.scale.x*away;
+    point.z += seat.along*away;
+    if(away<1)point.y-=Math.sin(away*Math.PI)*.05;
   }
   return driver.localToWorld(point);
 }
