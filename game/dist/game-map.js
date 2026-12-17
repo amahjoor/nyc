@@ -1,4 +1,4 @@
-import {reputationLevel} from './reputation.js';
+import {reputationLevel,reputationScale} from './reputation.js';
 import {streetDistance} from './street-distance.js';
 import { TransitMap } from './transit-map.js';
 import { airports } from './airport-data.js';
@@ -691,11 +691,13 @@ export class GameMap {
     this.markerScore=score;this.lastAction=rep?.last;this.goodTurns=rep?.goodTurns;
     const level=reputationLevel(score);
     this.markerColor=level.color;
+    this.markerOutline=level.outline;
     this.dirty=true;
     const name=rep?.title??level.name;
     const label=name+' · '+score+'/100';
     const key=this.byId('game-map-reputation');
     if(key){
+      key.style?.setProperty?.('--bands',reputationScale);
       key.style?.setProperty?.('--marker',level.color);
       key.style?.setProperty?.('--value',score+'%');
       this.byId('map-rep-label').textContent=label;
@@ -904,6 +906,12 @@ export class GameMap {
     context.strokeStyle='#101b24';context.lineWidth=2.4*s;
     context.beginPath();context.arc(0,0,14.7*s,0,Math.PI*2);
     context.fill();context.stroke();
+    if(this.markerOutline){
+      // Keep the darkest tier visible on night streets and on light roads.
+      context.lineWidth=1.55*s;context.strokeStyle=this.markerOutline;
+      context.beginPath();context.arc(0,0,13.1*s,0,Math.PI*2);context.stroke();
+      context.strokeStyle='#101b24';
+    }
     context.lineJoin='round';context.lineWidth=2.7*s;
     context.fillStyle='#fffdf7';context.beginPath();
     context.moveTo(0,11*s);context.lineTo(-7*s,-7*s);context.lineTo(0,-3*s);context.lineTo(7*s,-7*s);

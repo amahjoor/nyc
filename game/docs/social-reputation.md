@@ -6,7 +6,7 @@ Open the street map to see **Reputation** and its most recent cause. Focus on so
 
 Research on [disclosure and responsiveness](https://pubmed.ncbi.nlm.nih.gov/9599440/) and [sharing good news](https://pubmed.ncbi.nlm.nih.gov/15301629/) guided the emphasis on listening and remembering someone's story. A [review of apology and trust repair](https://journal.psych.ac.cn/adps/EN/10.3724/SP.J.1042.2017.01103) found that the effect varied with the violation. In the game an apology lowers immediate conflict. A person can accept one and still need time to trust you again. All thresholds, timers and points below are gameplay choices for testing. They have no clinical meaning.
 
-Rockstar calls the player system in GTA VI a [Criminal Profile](https://www.bestbuy.com/gamers/gamers-articles/pcmcat1791490206931). The white-to-red precedent comes from [GTA Online](https://www.rockstargames.com/newswire/article/4k412883838242/The-High-Life-Update-for-GTA-Online-Is-Now-Available). This game's white, amber, orange, red, pink and purple stages keep the heading arrow legible at every level.
+Rockstar calls the player system in GTA VI a [Criminal Profile](https://www.bestbuy.com/gamers/gamers-articles/pcmcat1791490206931). The white-to-red precedent comes from [GTA Online](https://www.rockstargames.com/newswire/article/4k412883838242/The-High-Life-Update-for-GTA-Online-Is-Now-Available). In this game the marker follows the six stages below. A pale inner ring keeps the final dark gray stage visible at night.
 
 ### One relationship per person
 
@@ -37,7 +37,16 @@ Scores stay between 0 and 10. Short bursts of identical replies earn no extra cr
 
 ### Player reputation
 
-The marker color follows the local player's conduct, including acts that nobody reports. Its thresholds are 0, 1, 15, 35, 65 and 85 on a 100-point scale. Three good turns at zero earn **Good neighbor**. A later offense still counts in full.
+The marker color follows the local player's conduct, including acts that nobody reports. Three good turns at zero earn **Good neighbor**. A later offense still counts in full.
+
+| Score | State | Marker |
+| --- | --- | --- |
+| 0 | Low profile or Good neighbor | White |
+| 1–14 | Noticed | Yellow |
+| 15–34 | Trouble | Orange |
+| 35–64 | Dangerous | Red |
+| 65–84 | Feared | Purple |
+| 85–100 | Notorious | Dark gray |
 
 * Threats add 2, theft adds 4 and taking a wallet adds 5. A hold-up adds 12.
 * A punch adds 5, a vehicle hit 8, a shooting 11 and a killing 20. Repeated hits on the same actor within 12 seconds count the worst outcome. Separate people count separately.

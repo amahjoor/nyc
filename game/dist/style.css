@@ -465,7 +465,7 @@ body:has(.cash-display:not([hidden])) .mission-panel { top:var(--money-clearance
 #game-map-reputation>div:first-child{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 8px;color:#cad7d9}
 #game-map-reputation strong{color:#fff;font-size:12px;font-variant-numeric:tabular-nums}
 #game-map-reputation p{margin:0;font-size:11px;color:#d1dede}
-.map-rep-scale{position:relative;height:4px;margin:10px 6px;border-radius:2px;background:linear-gradient(90deg,#fffdf7,#ffc486 8%,#ff8432 22%,#ff3541 42%,#ef3286 70%,#bc61ff 90%)}
+.map-rep-scale{position:relative;height:5px;margin:10px 6px;border-radius:3px;background:var(--bands,#fffdf7);box-shadow:0 0 0 1px #ffffff47}
 .map-rep-scale::before{content:'';position:absolute;left:var(--value);top:50%;transform:translate(-50%,-50%);height:9px;width:9px;border-radius:50%;background:var(--marker);border:2px solid #16242c;box-shadow:0 0 0 1px #fff}
 #game-map-key-toggle::after{content:'−';float:right}#game-map-key-toggle[aria-expanded=false]::after{content:'+'}
 .game-map-key:has([aria-expanded=false]){width:auto;min-width:110px}

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Reputation,reputationLevel } from '../dist/reputation.js';
+import { Reputation,reputationLevel,reputationScale } from '../dist/reputation.js';
 import { Simulation } from '../dist/simulation.js';
 
 const street=()=>new Simulation({bounds:{minX:-200,maxX:200,minZ:-200,maxZ:200},roads:[],buildings:[],spawn:{x:0,z:0},missionPoints:[]});
@@ -68,5 +68,17 @@ test('old or malformed saves cannot spoof a caption, freeze recovery or exceed t
     assert.equal(rep.band.color,'#fffdf7');assert.equal(rep.quiet,0);
   }
   assert.equal(reputationLevel(50).color,'#ff3541');
-  assert.equal(reputationLevel(1000).color,'#bc61ff');
+  assert.equal(reputationLevel(1000).color,'#424347');
+});
+
+test('white, yellow, orange, red, purple and dark gray use identical boundaries on the map and key',()=>{
+  const colors=['#fffdf7','#ffe135','#ff8432','#ff3541','#bc61ff','#424347'];
+  const thresholds=[0,1,15,35,65,85,100];
+  colors.forEach((color,i)=>{
+    const start=thresholds[i],end=thresholds[i+1];
+    assert.ok(reputationScale.includes(color+' '+start+'% '+end+'%'));
+    for(let score=start;score<end;score++)assert.equal(reputationLevel(score).color,color);
+  });
+  assert.equal(reputationLevel(100).color,colors.at(-1));
+  assert.equal(reputationLevel(85).outline,'#f4f6f6');
 });

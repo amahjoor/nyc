@@ -15,12 +15,16 @@ const QUIET_TIME=90, KINDNESS_INTERVAL=120;
 const whole=(n,limit)=>Number.isFinite(n)?Math.max(0,Math.min(limit,Math.floor(n))):0;
 export const reputationBands=[
   {min:0,name:'Low profile',color:'#fffdf7'},
-  {min:1,name:'Noticed',color:'#ffc486'},
+  {min:1,name:'Noticed',color:'#ffe135'},
   {min:15,name:'Trouble',color:'#ff8432'},
   {min:35,name:'Dangerous',color:'#ff3541'},
-  {min:65,name:'Feared',color:'#ef3286'},
-  {min:85,name:'Notorious',color:'#bc61ff'},
+  {min:65,name:'Feared',color:'#bc61ff'},
+  {min:85,name:'Notorious',color:'#424347',outline:'#f4f6f6'},
 ];
+
+// The key and the marker change at the same score, including at 85.
+export const reputationScale='linear-gradient(90deg,'+reputationBands.map((band,i)=>
+  band.color+' '+band.min+'% '+(reputationBands[i+1]?.min??100)+'%').join(',')+')';
 
 export function reputationLevel(score){
   return reputationBands.findLast(band=>band.min<=whole(score,100));
