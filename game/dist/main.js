@@ -1294,6 +1294,10 @@ function action(name,event) {
     }
     if(propertyLife.interact(name==='interact'))return;
   }
+  if((name==='shop'||name==='interact') && streetControls() && sim.shopping.outsideCheck()){
+    if(sim.shopping.payOutside())saveProgress('Restaurant check');
+    return;
+  }
   if(name==='shop' && phone?.joinOuting())return;
   if(name==='shop'&&sim.room) {
     if(sim.room.place.kind==='library' && streetControls() && interaction.openLibrary(sim,Boolean(playerBody)&&!phoneHand?.amount))return;
@@ -3560,7 +3564,7 @@ function syncScene(dt,controls,fieldApproach) {
         actor.clip = 'jog'; actor.stride = 1; actor.phase = actor.time * 7;
       }
       actor.suspendCarry=Boolean(actor===view.clerk && view.handoff);
-      if(!actor.escape && !actor.reaction)actor.y = view.floor + (actor.sitting ? 0 : actor.lift);
+      if(!actor.escape && !actor.reaction && actor!==view.collection?.actor)actor.y = view.floor + (actor.sitting ? 0 : actor.lift);
       if(behindPartition(view,actor))continue;
       extras.push(actor);pedestrians.push(actor);
     }
@@ -4349,6 +4353,7 @@ function updateCamera(dt,roomTilt) {
 function interactionPrompt() {
   const p=sim.player, trip=tripAction(sim);
   const interact=touch=>({touch}), vehicle=touch=>({key:'F',touch});
+  if(sim.shopping.outsideCheck())return interact('PAY');
   if(trip)return interact(sim.room?'COLLECT':'CONFIRM');
   const kitchen=pizzaShift?.prompt();
   if(kitchen)return interact(kitchen.touch);

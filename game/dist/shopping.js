@@ -1,3 +1,5 @@
+import {canCollect,followCheck,returnToShop,stepCollection} from './shop-collection.js';
+import {availableWitness,shopWitness} from './witness-phone.js';
 import {busTable} from './clearing.js';
 import {withinCheckoutReach} from './checkout-model.js';
 import {readRegulars} from './regular-order.js';
@@ -458,6 +460,7 @@ export class Shopping{
     this.revision++;return true;
   }
   tick(){
+    stepCollection(this);
     const sim=this.sim,b=this.basket;
     if(this.payment && sim.elapsed-this.payment.start>=.72)this.payment=null;
     const e=this.eating;
@@ -488,28 +491,57 @@ export class Shopping{
   }
   witness(view){
     const clerk=view?.clerk;
-    if(!clerk || clerk.gone || clerk.escape || view.closed)return false;
+    if(!availableWitness(clerk) || view.closed)return false;
     const room=view.plan,from=roomLocal(room,clerk.x,clerk.z),door={a:0,b:.05};
     return !room.things.some(t=>t.solid && t.h+t.y>1.55 && crossesFixture(from,door,t));
   }
   leave(view){
     this.payment=null;
-    const order=this.order;order?.walkout?.(this.basket?.shop===order.shop);
+    const due=this.order?.walkout?.();
     this.cancelOrder();
     const b=this.basket;if(!b || b.until)return;
     // Staff sometimes call after the customer first. Only an observed, reported exit reaches dispatch.
     b.at={x:view?.plan.x??this.sim.player.x,y:this.sim.player.y,z:view?.plan.z??this.sim.player.z};
-    b.report=this.witness(view) && this.sim._random()<.68;
-    if(b.report)b.roomView=view;
-    if(b.report && this.sim._random()<.55){
+    const dining=due || (view?.plan.kind==='eat' || view?.plan.kind==='bar') && b.charges?.length;
+    b.report=this.witness(view) && this.sim._random()<(dining?.85:.68);
+    if(b.report){
+      b.roomView=view;
+      b.reporter=shopWitness(view,b.at,18,null,view.clerk)||shopWitness(view,b.at,18);
+      if(!b.reporter)b.report=false;
+    }
+    if(dining && b.report){
+      b.check=this.total(view.plan.place);
+      if(followCheck(this,view,b.reporter,b.check))return;
+    }
+    if(b.report && !due && this.sim._random()<.55){
       b.until=this.sim.elapsed+9;this.sim._say('Clerk: Excuse me! Come back and pay.',6);
     }else this.closeUnpaid();
   }
+  outsideCheck(){return canCollect(this)?this.collection.amount:0;}
+  payOutside(){
+    const due=this.outsideCheck();
+    if(!due || !this.canPay(due))return false;
+    const {view,actor}=this.collection,place=view.plan.place;
+    const tender=this.pay(due,place.name);
+    if(!tender)return false;
+    this.payment={start:this.sim.elapsed,x:actor.x,z:actor.z,tender};
+    this.settleCharges(place,tender);
+    this.transfer(place.id,this.basket.units);
+    this.basket=null;this.revision++;
+    this.sim._say('That covers it. Thanks for stopping.',3);
+    returnToShop(this);
+    return true;
+  }
   closeUnpaid(){
     const b=this.basket;if(!b)return;
+    if(this.collection?.basket===b){
+      returnToShop(this);
+      if(b.reporter.serviceOwner===this.collection)b.reporter.serviceOwner=null;
+    }
     this.keepStock();
     this.transfer(b.shop,b.units);this.basket=null;
-    if(b.report)this.sim.offence('theft',{...b.at,witnessReport:true,localResponse:true,identified:false,roomView:b.roomView,message:'A store employee reported a shop theft.'});
+    if(b.report)this.sim.offence('theft',{...b.at,witnessReport:true,localResponse:true,identified:false,roomView:b.roomView,reporter:b.reporter,
+      message:b.check?'The restaurant reported an unpaid $'+b.check.toFixed(2)+' check.':'A store employee reported a shop theft.'});
     else this.sim._say(b.charges?.length?'You left without settling the bill.':'You left with the unpaid groceries.',4);
   }
   interrupt(){

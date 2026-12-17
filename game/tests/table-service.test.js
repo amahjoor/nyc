@@ -909,3 +909,45 @@ test('an interrupted stack leaves dishes that are still on the table for another
     assert.ok(first.cleared && next.cleared && !view.cleanups.length);
   }finally{view.group.userData.dispose();}
 });
+
+test('a determined server can collect on the sidewalk, turn back or call after losing the customer',()=>{
+  for(const outcome of ['pay','return','unpaid','no witness']){
+    const {sim,view,bag,room,tick,calls,sales}=store('american');
+    try{
+      const server=view.clerk;
+      server.bold=true;view.player=sim.player;
+      assert.ok(bag.charge(room.place,17.25,(_place,amount)=>sales.push(amount)));
+      if(outcome==='no witness')server.dead=true;
+      bag.leave(view);sim.room=null;
+      Object.assign(sim.player,{x:4.4,z:1.6});
+      if(outcome==='no witness'){
+        tick(20);assert.equal(calls.length,0);assert.ok(!bag.collection);
+        continue;
+      }
+      assert.equal(bag.collection.actor,server);
+      assert.equal(bag.payOutside(),false,'out of reach');
+      assert.ok(tick(12,()=>bag.outsideCheck()>0));
+      assert.ok(server.z>0 && server.x>1);
+      assert.equal(calls.length,0);
+      if(outcome==='pay'){
+        assert.equal(bag.payOutside(),true);
+        assert.equal(bag.payOutside(),false);
+        assert.equal(sim.cash,482.75);assert.deepEqual(sales,[17.25]);
+      }else if(outcome==='return'){
+        sim.room={...room};sim.player.z=-1;
+        tick(.1);
+        assert.equal(bag.charges(room.place),17.25);
+        assert.ok(bag.payCharges(room.place));
+      }else{
+        sim.player.z=30;
+        tick(1);
+        assert.equal(calls[0][1].reporter,server);
+        assert.equal(sim.cash,500);
+      }
+      tick(32);
+      assert.equal(calls.length,Number(outcome==='unpaid'));
+      assert.equal(view.collection,null);
+      assert.ok(server.z<0 && !server.serviceOwner);
+    }finally{view.group.userData.dispose();}
+  }
+});

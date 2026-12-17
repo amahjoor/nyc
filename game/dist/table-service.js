@@ -423,14 +423,13 @@ export function callServer(sim,view,{sale,hours,work,automatic=false}={}) {
     sim._say('Paid '+money(due)+(tip?' and left '+money(tip):'')+'.',4);
     return true;
   };
-  /** Leaving with the check unpaid. Staff who see it go report it. */
-  o.walkout=combine=>{
+  // Keep one check through a walkout. A person who comes back can
+  // settle it, and a counter purchase on the same trip is counted once.
+  o.walkout=()=>{
     const due=o.due();
-    if(o.paid || !due)return;
+    if(o.paid || !due || !bag.charge(place,due,o.sale))return;
     o.paid=true;
-    if(combine && bag.charge(place,due,o.sale))return;
-    if(bag.witness(view) && sim._random()<.85)sim.offence('theft',{x:room.x,y:sim.player.y,z:room.z,witnessReport:true,localResponse:true,identified:false,roomView:view,message:'The restaurant reported a walkout on a '+money(due)+' check.'});
-    else sim._say('You walked out on a '+money(due)+' check.',5);
+    return due;
   };
   o.release=()=>{
     if(o.stage!=='closed')o.stopSpeaking();

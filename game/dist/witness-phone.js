@@ -12,7 +12,7 @@ export function shopWitness(view,at,reach,victim,reporter){
   if(!view?.plan)return;
   const people=reporter?[reporter]:roomOccupants(view);
   return people.find(a=>a!==victim && availableWitness(a) && !a.calling && !a.sitting && !a.visit &&
-    !a.carry && !a.piano && !a.machine && !a.spot?.treadmill && !a.serviceOwner &&
+    !a.carry && !a.piano && !a.spot?.treadmill && !a.serviceOwner &&
     (reporter || Math.hypot(a.x-at.x,a.z-at.z)<reach && roomHasSight(view,a,at)));
 }
 

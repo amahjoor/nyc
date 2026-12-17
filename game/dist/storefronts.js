@@ -290,7 +290,7 @@ export function createStorefronts({ createCanvas = () => document.createElement(
       const id = front.place.id;
       const existing=rooms.get(id);
       const visiting = existing?.visitor?.visit || existing?.cleanups?.length || existing?.actors.some(actor=>actor.escape && !actor.gone) || (existing?.handoff && existing.clerk && !existing.clerk.gone);
-      const occupied = active?.plan.place.id === id || closingDoor?.plan.place.id === id || (existing && policeUsing(existing));
+      const occupied = existing?.collection || existing?.actors.some(a=>a.calling?.shop) || active?.plan.place.id === id || closingDoor?.plan.place.id === id || (existing && policeUsing(existing));
       const distance=Math.sqrt(windowDistanceSq(front,focus));
       if(!visiting && !occupied){
         if(!visible || distance>WINDOW_RANGE)continue;
