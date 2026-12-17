@@ -16,22 +16,44 @@ const hands=[1,-1].map(sign=>({
 // During a fitting or exchange the caller has already posed the single
 // supporting hand. Slide it under the base before freeing the other one.
 export function carryBox(rig,pose,scale=1,single=null,transfer=0){
+  return supportBox(rig,pose,scale,single,transfer,.1685,.302,1,.093);
+}
+
+// The lid overhangs the carton by 5 mm. Brace the wall below that lip,
+// keeping the near edge of the flat 46 cm box clear of the stomach.
+export function carryPizzaBox(rig,pose,scale=1,hand=null,actor=null){
+  const reach=ease(hand?.reach||0);
+  let pass;
+  if(reach && hand.target && actor){
+    const {target,receive}=hand,yaw=actor.heading??actor.angle;
+    const x=target.x-actor.x,z=target.z-actor.z,sin=Math.sin(yaw),cos=Math.cos(yaw);
+    pass={position:new Vector3(x*cos-z*sin,target.y-actor.y,z*cos+x*sin).divideScalar(scale),
+      rotation:new Quaternion().fromArray(qaxis(Y,target.angle+(receive?Math.PI:0)-yaw)),reach};
+  }
+  return supportBox(rig,pose,scale,null,0,.23,.38+.108*reach,hand?.grip??1,.138,pass);
+}
+
+function supportBox(rig,pose,scale,single,transfer,halfWidth,depth,grasp,inset,pass){
   const chain=limbFit(rig,pose),s=rig.scale;
   const joint=(name,side)=>chain.frame(rig.index.get(name+'_'+side));
   const left=joint('upperarm','l').p,right=joint('upperarm','r').p;
-  const position=left.clone().lerp(right,.5).add(new Vector3(0,-.251*s,.302*s));
+  const position=left.clone().lerp(right,.5).add(new Vector3(0,-.251*s,depth*s));
   const yaw=.34*Math.atan2(right.z-left.z,left.x-right.x);
   const rotation=new Quaternion().fromArray(qaxis(Y,yaw));
+  if(pass){
+    position.lerp(pass.position,pass.reach);
+    rotation.slerp(pass.rotation,pass.reach);
+  }
   if(single){
     position.lerp(single.position,transfer);
     rotation.slerp(single.rotation,transfer);
   }
   const grip=[];
   for(const {side,sign,q} of hands){
-    const amount=side==='r'?1-ease(transfer/.78):1;
+    const amount=side==='r'?grasp*(1-ease(transfer/.78)):grasp;
     if(!amount)continue;
     const size=rig.bones[rig.index.get('middle_01_'+side)].t[1]/.104;
-    const goal=new Vector3(sign*(.1685/scale+.027*size),-.0287*size,-.093*size)
+    const goal=new Vector3(sign*(halfWidth/scale+.027*size),-.0287*size,-inset*size)
       .applyQuaternion(rotation).add(position);
     const pole=new Vector3(sign*.596,-1,-.39);
     let orientation=qmul(rotation.toArray(),q),rotations=fingerPose(rig,'support',side);

@@ -20,7 +20,7 @@ import {phoneOnTable} from './table-phone.js';
 import {roseCase} from './seated-phone.js';
 import {createPhoneChecks,fitStreetPhone,phoneOverDrink} from './street-phone.js';
 import {shoePackage} from './shoe-carton.js';
-import {carryBox} from './box-motion.js';
+import {carryBox,carryPizzaBox} from './box-motion.js';
 import {checkFit} from './fitting-motion.js';
 import {fitTrial} from './trial-motion.js';
 import {fitWheelWork} from './wheel-motion.js';
@@ -655,7 +655,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
       const room=roomLightAt(x,y,z);
       if(carry && actor?.purchaseBag?.item===carry && !actor.visit?.slot)carry=actor.purchaseBag.key;
       const cover=wet?rainCover(actor,look,clip,from,fade,carry,reaction,room):-1;
-      const coffee=room<0 && cups.available(actor,tick) && !carry && cover<0 && !reaction && !actor?.wound &&
+      const coffee=room<0 && !actor?.acceptBox && cups.available(actor,tick) && !carry && cover<0 && !reaction && !actor?.wound &&
         sidewalkCoffee(actor,look,clip,from,fade,room);
       if(coffee)carry='cup';
       // Between sips the cup belongs to the table, leaving both hands
@@ -708,7 +708,9 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
       const exchanging=job?.parcel && !job.turning && !actor.escape && !reaction && distance<NEAR;
       const examine=job?.exhibit && job.actor===actor && !job.turning && !actor.escape && !reaction && distance<NEAR;
       const box=carry==='shoebox' && shoePackage(actor);
-      const carton=box && entry.rig && !reaction && distance<NEAR;
+      const receiving=actor?.acceptBox;
+      const pizza=carry==='pizzaBox'||receiving;
+      const carton=(box || pizza) && entry.rig && !reaction && distance<NEAR;
       const parcel=carry?.startsWith('parcel-') && entry.rig && !reaction && distance<NEAR;
       const browsing=!reaction && !carry && distance<NEAR && !actor?.escape && actor?.visit?.browse?.inspection;
       const shelf=job?.shelf && job.actor===actor && clip==='pickUp' && !actor.escape && !reaction && distance<NEAR;
@@ -1009,9 +1011,10 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
             phone.position.applyMatrix4(matrix),heading,toolFrame,null,null,phone.screen);
         }
         if(parcel || carton){
-          const held=carton?carryBox(entry.rig,pose,scale):fitParcel(entry.rig,pose);
+          const held=pizza?carryPizzaBox(entry.rig,pose,scale,receiving,actor):
+            carton?carryBox(entry.rig,pose,scale):fitParcel(entry.rig,pose);
           toolFrame.setFromAxisAngle(toolUp,heading).multiply(held.rotation);
-          props.add(box||carry,held.position.applyMatrix4(matrix),heading,toolFrame);
+          if(carry)props.add(box||carry,held.position.applyMatrix4(matrix),heading,toolFrame);
           carry=null;
         }
         if(book){

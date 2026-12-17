@@ -169,9 +169,13 @@ test('the last counter customer keeps their identity, takes the box and follows 
   assert.equal(shift.interact(),true);assert.equal(shift.active,false);
   assert.equal(shift.customer(),null);
   shift.tick(.16);
+  assert.equal(shift.release.show,true);
+  assert.ok(!guest.carry && guest.acceptBox.grip>0);
   assert.strictEqual(shift.customers()[0],guest);
   assert.deepEqual([guest.x,guest.z],[x,z]);
   shift.tick(.3);assert.equal(guest.carry,'pizzaBox');
+  assert.equal(shift.release.show,false);
+  assert.equal(guest.acceptBox.grip,1);
   assert.equal(guest.clip,'idle');
   let through=false,walking=false;
   for(let i=0;i<380 && !joined.length;i++){
@@ -185,6 +189,8 @@ test('the last counter customer keeps their identity, takes the box and follows 
   }
   assert.ok(walking && through);
   assert.strictEqual(joined[0],guest);
+  assert.equal(guest.shoppedUntil,90);
+  assert.equal(guest.acceptBox,null);assert.equal(shift.release,null);
   assert.equal(shift.customers().length,0);
   assert.equal(guest.carry,'pizzaBox');
 });

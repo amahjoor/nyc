@@ -216,6 +216,7 @@ export function createPizzaShift({sim,scene,layer,fronts,ground,blocked,joinStre
   return {start,leave,receive,interact,prompt,guidance,tick,hud,target,route,workplace,
     customer:()=>customers.customer(state),customers:()=>customers.actors(state),
     get state(){return state;},get active(){return !!state;},get record(){return suspended||record;},
+    get release(){return customers.release;},
     get carry(){const t=held();return t?pieModel(t):null;},
     simpleCarry(avatar,visible){
       const key=visible && this.carry;

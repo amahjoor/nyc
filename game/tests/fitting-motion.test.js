@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {carryBox} from '../dist/box-motion.js';
+import {carryBox,carryPizzaBox} from '../dist/box-motion.js';
 import {fitTrial} from '../dist/trial-motion.js';
 import {streetStance} from '../dist/street-stance.js';
 import {handProbe} from './hand-probe.js';
@@ -10,7 +10,7 @@ import {readFileSync} from 'node:fs';
 import {createRig} from '../dist/body.js';
 import {createMotion,fitPose,fitCarryingArm} from '../dist/body-motion.js';
 import {writeMovements} from '../dist/body-moves.js';
-import {Matrix4} from '../dist/vendor/three.module.min.js';
+import {Matrix4,Vector3} from '../dist/vendor/three.module.min.js';
 import {limbFit} from '../dist/limb-fit.js';
 import {sheetSeats} from '../dist/seating.js';
 const meta=JSON.parse(readFileSync(new URL('../dist/motion.json',import.meta.url)));
@@ -90,6 +90,34 @@ test('a walking clerk braces both ends of the carton with the actual finger pads
   }
 });
 
+test('both hands support a level pizza box on the walk home and during pickup',()=>{
+  const walk=handProbe('walk');
+  for(const [id,scale] of [[3,1],[19,.93],[64,1.07],[23064,.965]]){
+    const person=walk(id),matrix=new Matrix4().makeScale(scale,scale,scale);
+    for(const reach of [0,1])for(const t of [.06,.45,.82,1.17]){
+      let base,inverse;
+      const gap={};
+      person(t,matrix,(rig,pose)=>{
+        streetStance(rig,pose,t,1);
+        const held=carryPizzaBox(rig,pose,scale,{reach});
+        base=held.position.multiplyScalar(scale);
+        inverse=held.rotation.invert();
+        assert.equal(held.grip.length,2);
+        for(const {actual,goal} of held.grip)assert.ok(actual.distanceTo(goal)<.002,[id,t,actual.distanceTo(goal)].join(' '));
+      },(name,p)=>{
+        p.sub(base).applyQuaternion(inverse);
+        const d=Math.max(-p.y,p.y-.055,Math.abs(p.x)-.23,Math.abs(p.z)-.225);
+        assert.ok(d>-.002,[id,t,name,d].join(' '));
+        const digit=name.split('_')[0]+name.at(-1);
+        gap[digit]=Math.min(gap[digit]??Infinity,d);
+      });
+      for(const finger of ['index','pinky','thumb'])for(const side of ['l','r']){
+        assert.ok(gap[finger+side]<.002,[id,t,finger,side,gap[finger+side]].join(' '));
+      }
+    }
+  }
+});
+
 test('the thumb clears the end before the palm slides beneath a fitting or an offer',()=>{
   const person=handProbe('idle')(3);
   const actor={x:0,y:0,z:0,heading:0,look:{height:1.756}};
@@ -114,5 +142,22 @@ test('the thumb clears the end before the palm slides beneath a fitting or an of
         assert.ok(d>-.003,[bench,t,name,d].join(' '));
       });
     }
+  }
+});
+
+test('a short customer and a tall cook agree on the centre and height of a single box',()=>{
+  const idle=handProbe('idle'),angle=.62,sin=Math.sin(angle),cos=Math.cos(angle);
+  const target={x:9.8,y:1.12,z:12,angle};
+  for(const [id,scale,receive] of [[3,1.04,false],[19,.93,true]]){
+    const dir=receive?-1:1;
+    const actor={x:target.x-.48*dir*sin,z:target.z-.48*dir*cos,y:0,heading:angle+(receive?Math.PI:0)};
+    const world=new Matrix4().makeRotationY(actor.heading).scale(new Vector3(scale,scale,scale));
+    world.setPosition(actor.x,0,actor.z);
+    idle(id)(.2,world,(rig,pose)=>{
+      const {position,rotation,grip}=carryPizzaBox(rig,pose,scale,{target,reach:1,receive},actor);
+      assert.ok(position.applyMatrix4(world).distanceTo(target)<.0001);
+      assert.ok(Math.abs(rotation.w)>.999);
+      for(const {actual,goal} of grip)assert.ok(actual.distanceTo(goal)<.002);
+    },()=>{});
   }
 });

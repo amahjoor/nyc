@@ -11,6 +11,7 @@ const ready=new Set(['oven','baked','onPass','boxed','carrying']);
 // the exchange and walk them out even when it was the last pie of a shift.
 export function sliceGuests({sim,ground,blocked,joinStreet}){
   const waiting=new Map(),departures=[];
+  let release=null;
   function stand(view,site,point,ticket){
     const {floor:y,sx:x,sz:z}=point;
     const queue=[...waiting.values(),...departures].map(g=>g.actor);
@@ -68,6 +69,19 @@ export function sliceGuests({sim,ground,blocked,joinStreet}){
     const {actor}=guest;
     guest.elapsed=0;
     guest.local=local;
+    // The two rigs overlap their grips for a moment. Switch ownership of
+    // the one rendered box only once both pairs of hands are supporting it.
+    actor.acceptBox={reach:1,grip:0,receive:true};
+    if(local){
+      sim.player.angle=facing(sim.player,actor);
+      release=guest.offer={reach:0,grip:1,show:true};
+      const p=sim.player;
+      // Hands on different-height people meet at one world-space point.
+      // For a long counter pass the centre of the box travels over the wood.
+      const handover={x:p.x,y:Math.max(p.y,actor.y)+1.12,z:p.z,angle:p.angle};
+      guest.from={x:p.x,z:p.z,length:distance(p,actor)};
+      release.target=actor.acceptBox.target=handover;
+    }
     departures.push(guest);
     return actor;
   }
@@ -120,14 +134,33 @@ export function sliceGuests({sim,ground,blocked,joinStreet}){
     if(dt<=0)return;
     for(let i=departures.length-1;i>=0;i--){
       const g=departures[i],{actor}=g;
-      if(distance(actor,sim.player)>66 || actor.gone){departures.splice(i,1);continue;}
-      if(actor.dead || actor.wounded)continue;
+      if(distance(actor,sim.player)>66 || actor.gone || actor.dead || actor.wounded){
+        if(g.offer===release)release=null;
+        if(actor.gone || distance(actor,sim.player)>66)departures.splice(i,1);
+        continue;
+      }
       g.elapsed+=dt;
       if(g.elapsed<.84){
         if(g.local)turnInPlace(actor,facing(actor,sim.player),dt);
         roomPose(actor,'idle',dt);
       }
-      if(g.elapsed>=.28)actor.carry='pizzaBox';
+      const t=g.elapsed;
+      if(g.offer){
+        const {from,offer}=g,over=Math.min(.5,.54/Math.max(.01,from.length));
+        const share=over+(1-2*over)*Math.max(0,Math.min(1,(t-.16)/.28));
+        offer.target.x=from.x+(actor.x-from.x)*share;
+        offer.target.z=from.z+(actor.z-from.z)*share;
+        g.offer.reach=Math.min(1,t/.245);
+        g.offer.grip=Math.min(1,Math.max(0,(.55-t)/.22));
+        g.offer.show=t<.28;
+        if(t>=.55 && g.offer===release)release=null;
+      }
+      if(t>=.28)actor.carry='pizzaBox';
+      if(actor.acceptBox){
+        actor.acceptBox.grip=Math.min(1,t/.25);
+        actor.acceptBox.reach=Math.min(1,Math.max(0,(.76-t)/.42));
+        if(t>=.76)actor.acceptBox=null;
+      }
       if(g.elapsed<.84)continue;
       if(g.view)exitShop(g,dt);
       else if(walkOn(g,dt))departures.splice(i,1);
@@ -156,5 +189,5 @@ export function sliceGuests({sim,ground,blocked,joinStreet}){
     for(const g of departures)list.push(g.actor);
     return list;
   }
-  return {collect,step,customer,actors,clear:()=>waiting.clear()};
+  return {collect,step,customer,actors,get release(){return release;},clear:()=>waiting.clear()};
 }

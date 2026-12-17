@@ -100,6 +100,7 @@ import { carriedItems,createFoodHand,createContainerTosses } from './carried-ite
 import {fitPlayerBite} from './dining-motion.js';
 import {fitFareTap} from './fare-tap.js';
 import {fitPurchase} from './gift-motion.js';
+import {carryPizzaBox} from './box-motion.js';
 import {fitPlayerReading} from './reading-motion.js';
 import { createStreetProps } from './street-props.js';
 import { createPlaceSource, placeName, isOpen, setOpeningHours, joinPlaceSources, indexFootprints, solveFrontages, facilityIndex } from './places.js';
@@ -2554,13 +2555,15 @@ function showPlayer(dt,p,floor,eyeView,riding) {
     pose.pelvis[1]-=.085;
   }
   const stock=carry && carry===sim.shopping.stockInHand?.prop;
+  const release=!p.reaction && !held && !armed && !p.move && !carry && pizzaShift?.release;
+  const boxed=carry==='pizzaBox'||release;
   const eating=mealMotion(carry),lift=eating?.lift||0;
   const bite=eating && carry==='fork' && seat && !phoneHand?.amount && !ending &&
     sim.shopping.eating.table && sim.shopping.eating.setting && playerBody.rig.lips;
   const eatingPlate=eating && !eating.handheld && carry.startsWith('plate-');
   beforeBrace(p.reaction,playerFitted);
   beforeDrop(p.reaction,playerFitted);
-  fitPose(moves,playerBody.rig,pose,playerFitted,seat,eating?.glass||bite||stock?null:carry,eatingPlate && !phoneHand?.amount?0:lift);
+  fitPose(moves,playerBody.rig,pose,playerFitted,seat,eating?.glass||bite||stock||boxed?null:carry,eatingPlate && !phoneHand?.amount?0:lift);
   const natural=!p.stealth && !p.cover && !grabbedPerson && !(p.guard>0) && !pickup?.active && !animator.playing;
   if((striding || traversing || animator.jump) && natural){
     // Crossfade shoe corrections over the same frames as the traversal clip.
@@ -2604,6 +2607,10 @@ function showPlayer(dt,p,floor,eyeView,riding) {
     fitDoorPose(moves,playerBody.rig,playerFitted,p.move,sim.elapsed,-3*(car?._steering||0),clamp((car?.y??floor)-floor,-.2,.2));
   }
   playerItems.begin();
+  if(boxed){
+    const box=carryPizzaBox(playerBody.rig,playerFitted,1,release,p);
+    if(!release || release.show)playerItems.add('pizzaBox',box.position,0,box.rotation);
+  }
   if(stock){
     const item=fitPurchase(playerBody.rig,playerFitted,carry,sim.elapsed,Boolean(seat),playerBody.meshes);
     playerItems.add(carry,item.position,0,item.rotation);
@@ -2652,7 +2659,7 @@ function showPlayer(dt,p,floor,eyeView,riding) {
     }
   }
   const kitchenGesture=pizzaShift?.gesture;
-  if(kitchenGesture && !armed && !held && !p.move && !p.reaction){
+  if(kitchenGesture && !boxed && !armed && !held && !p.move && !p.reaction){
     const spot=kitchenGesture.spot,t=kitchenGesture.progress,sweep=Math.sin(Math.PI*t);
     if(Math.hypot(p.x-spot.x,p.z-spot.z)<1.55){
       for(const side of (kitchenGesture.op==='stretch'?['r','l']:['r'])){
@@ -2669,7 +2676,7 @@ function showPlayer(dt,p,floor,eyeView,riding) {
     const point=hand.localToWorld(gripHere.copy(gripOffset));
     playerItems.add(kitchenGesture.tool,mesh.worldToLocal(point),0);
   }
-  if(carry && !bite && !stock){
+  if(carry && !bite && !stock && !boxed){
     if(payment && (carry==='cash' || carry==='card')){
       const hand=playerBody.bones[playerBody.rig.index.get('hand_l')];
       hand.localToWorld(handStart.copy(cashPinch.fromArray(pinchOffset(playerBody.rig))));
