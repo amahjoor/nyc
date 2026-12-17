@@ -1,5 +1,6 @@
 import * as THREE from './vendor/three.module.min.js';
 import { shared, supportsFloatTargets } from './gfx-common.js';
+import {createWaterEffects} from './water-effects.js';
 import { createWaterfront } from './waterfront.js';
 import { harborLimits } from './harbor-limits.js';
 
@@ -43,6 +44,8 @@ uniform float uChop;
 uniform vec4 uWake;            // waterline centre and forward unit vector
 uniform vec3 uWakeShape;       // vessel half-beam, half-length, speed
 uniform float uSwimRipple;
+uniform vec4 uImpact;
+uniform vec4 uSwimmer;
 uniform sampler2D tContext;
 uniform vec4 uContextRect;   // min x, min z, 1 / width, 1 / depth in metres; zero when absent
 uniform vec2 uContextTexel;
@@ -126,6 +129,14 @@ void main() {
             slope+=d/max(r,.01)*sin(r*13.-t*5.)*exp(-r*1.7)*.32;
         }
     }
+    if(uImpact.z<2.9 && uImpact.w>0.){
+        vec2 delta=p-uImpact.xy;
+        float r=length(delta);
+        float arrival=r-.3-uImpact.z*(1.6+.55*uImpact.w);
+        float pulse=exp(-abs(arrival)*2.45-uImpact.z*1.32)*uImpact.w;
+        slope+=pulse*(delta/max(.05,r))*cos(17.*arrival)*.36;
+        foam+=pulse*max(0.,.34+wave.x*.6+ripple.y*.44);
+    }
 	vec3 normal = normalize( vec3( slope.x * uChop, 1.0, slope.y * uChop ) );
 	float facing = max( dot( normal, toEye ), 0.0 );
 	float fresnel = 0.02 + 0.98 * pow( 1.0 - facing, 5.0 );
@@ -148,6 +159,13 @@ void main() {
 	// Light scattered back out of the water column gives it its own colour.
 	vec3 body = uWaterTint * ( uNycAmbientSky * 0.5 + uNycKeyColor * max( uNycSunDir.y, 0.0 ) * 0.35 );
 	gl_FragColor = vec4( max(0.,foam)*uNycAmbientSky + mix( body, scene, fresnel ) + sun * ( 0.25 + 0.75 * fresnel ), 1.0 );
+    if(uSwimmer.w>0.){
+        vec2 d=p-uSwimmer.xy;
+        float close=1.-smoothstep(.45,1.75,length(d));
+        float reveal=.52*close*smoothstep(.17,.82,facing)*uSwimmer.w;
+        gl_FragColor.a=1.-reveal;
+        gl_FragColor.rgb+=vec3(.006,.032,.037)*reveal;
+    }
 	#include <fog_fragment>
 }`;
 
@@ -265,12 +283,14 @@ export function createWater({ scene, boroughs, bounds, panorama = null, stairOpe
   shared.uNycLand.value = far.texture; shared.uNycLandRect.value.set(farRect.minX, farRect.minZ, 1 / farRect.size, polygons.length ? 1 : 0);
   shared.uNycLandNear.value = near.texture; shared.uNycLandNearRect.value.set(0, 0, 0, 0);
 
+  const effects=createWaterEffects(scene);
   const mirrorMatrix = new THREE.Matrix4(), mirrorCamera = new THREE.PerspectiveCamera();
   const uniforms = { ...shared, ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), tSkyPanorama: { value: panorama }, tMirror: { value: null }, uMirror: { value: 0 },
-    uMirrorMatrix: { value: mirrorMatrix }, uWaterTint: { value: new THREE.Color(.018, .05, .056) }, uChop: { value: 1 }, uWake:{value:new THREE.Vector4()},uWakeShape:{value:new THREE.Vector3()},uSwimRipple:{value:0},
+    uMirrorMatrix: { value: mirrorMatrix }, uWaterTint: { value: new THREE.Color(.018, .05, .056) }, uChop: { value: 1 }, uWake:{value:new THREE.Vector4()},uWakeShape:{value:new THREE.Vector3()},uSwimRipple:{value:0},uImpact:{value:effects.impact},uSwimmer:{value:new THREE.Vector4()},
     tContext: { value: null }, uContextRect: { value: new THREE.Vector4(0, 0, 0, 0) }, uContextTexel: { value: new THREE.Vector2() }, uContextRelief: { value: 1 } };
   const material = new THREE.ShaderMaterial({ vertexShader: WATER_VERTEX, fragmentShader: WATER_FRAGMENT, uniforms, side: THREE.DoubleSide, fog: true, toneMapped: false });
   material.name = 'Harbor and river water';
+  material.transparent=true;material.forceSinglePass=true;
   stairOpenings?.clip(material, 'vWaterWorld');
   // A single harbor-wide quad can clip across the eye and write water depth
   // in front of nearby streets. Keep each triangle within the street camera's range.
@@ -286,7 +306,7 @@ export function createWater({ scene, boroughs, bounds, panorama = null, stairOpe
   const inLand = shorelineQuery(polygons), inCity = shorelineQuery(harborLimits);
   const coverage = mirrorCoverage(polygons, inLand);
   return {
-    mesh, material, waterfront,
+    mesh, material, waterfront, effects,
     /** True where the shoreline says dry land. */
     isLand: (x,z) => inLand(x,z) || Boolean(waterfront.deckAt(x,z)),
     isTidal: (x,z) => !inLand(x,z) && !waterfront.deckAt(x,z) && (inCity(x,z) || (waterfront.surveyedHeight(x,z) ?? Infinity)<WATER_LEVEL),
@@ -314,6 +334,8 @@ export function createWater({ scene, boroughs, bounds, panorama = null, stairOpe
       const actor=vessel||swimmer;
       uniforms.uWakeShape.value.set(0,0,0);
       uniforms.uSwimRipple.value=0;
+      uniforms.uSwimmer.value.w=0;
+      if(swimmer && !overview && !swimmer.grounded)uniforms.uSwimmer.value.set(swimmer.x,swimmer.z,0,1);
       if(actor && !overview){
         const direction=actor.speed<0?-1:1;
         uniforms.uWake.value.set(actor.x,actor.z,Math.sin(actor.angle)*direction,Math.cos(actor.angle)*direction);
@@ -384,7 +406,7 @@ export function createWater({ scene, boroughs, bounds, panorama = null, stairOpe
     dispose() {
       if (disposed) return;
       disposed = true;
-      waterfront.dispose();scene?.remove(mesh); geometry.dispose(); material.dispose(); mirrorTarget?.dispose(); far.texture.dispose(); near.texture.dispose(); uniforms.tContext.value?.dispose();
+      effects.dispose();waterfront.dispose();scene?.remove(mesh); geometry.dispose(); material.dispose(); mirrorTarget?.dispose(); far.texture.dispose(); near.texture.dispose(); uniforms.tContext.value?.dispose();
       if (shared.uNycLand.value === far.texture) { shared.uNycLand.value = null; shared.uNycLandRect.value.w = 0; shared.uNycLandNear.value = null; shared.uNycLandNearRect.value.w = 0; }
     },
   };

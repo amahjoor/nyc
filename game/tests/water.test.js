@@ -132,3 +132,23 @@ test('surface swimming uses a motion ripple and reserves the foam wake for boats
   assert.equal(uSwimRipple.value, 0);
   water.dispose();
 });
+
+test('foam and spray are local, bounded, cleared after surfacing and released with the harbor',()=>{
+  const scene=new THREE.Scene(), camera=new THREE.Vector3(4,-3,5);
+  const water=createWater({scene,boroughs:[],bounds:roads.bounds,createCanvas:canvas});
+  const fx=water.effects;
+  for(let i=0;i<30;i++)fx.emit({kind:'splash',x:4,y:0,z:5,amount:1.6,angle:1});
+  fx.update(.06,720,camera,true);
+  const spray=scene.getObjectByName('Surface spray and bubbles');
+  const fog=scene.getObjectByName('Underwater visibility limit');
+  assert.ok(fog.visible && spray.visible);
+  assert.ok(spray.geometry.drawRange.count<=512);
+  assert.ok(water.material.uniforms.uImpact.value.z<.1);
+  for(let i=0;i<64;i++)fx.update(.08,720,camera,false);
+  assert.ok(!fog.visible && !spray.visible);
+  fx.emit({kind:'stroke',x:0,y:0,z:0});
+  fx.update(.012,720,camera,false);
+  assert.ok(spray.visible && spray.geometry.drawRange.count<24);
+  water.dispose();
+  assert.ok(!scene.children.includes(spray) && !scene.children.includes(fog));
+});

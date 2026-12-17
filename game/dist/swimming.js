@@ -8,7 +8,7 @@ const ease=t=>{t=clamp(t,0,1);return t*t*(3-2*t);};
 
 function event(sim,kind,amount){
   const p=sim.player;
-  sim.moveEvents.push({kind,x:p.x,y:p.water.level,z:p.z,amount,angle:p.angle,depth:p.water.depth});
+  sim.moveEvents.push({kind,waterEffect:true,x:p.x,y:p.water.level,z:p.z,amount,angle:p.angle,depth:p.water.depth});
 }
 
 export function swimStep(sim,column,input,dt){
@@ -21,7 +21,7 @@ export function swimStep(sim,column,input,dt){
   const deep=bed<surface-.02, dive=input.lift<0 && deep, rise=input.lift>0;
   if(entry){
     p.standing=p.airCarry=p.touchdown=p.cover=null;
-    p.transportId=null;p.slide=0;
+    p.transportId=null;p.slide=0;p.airGap=null;
     sim._footJump=null;
     const impact=Math.max(0,-p.vy||0);
     p.vy=-Math.min(10,impact*.58);
@@ -46,8 +46,12 @@ export function swimStep(sim,column,input,dt){
   p.grounded=!deep && p.y<=bed+.025;
   const previous=w.depth;
   w.depth=Math.max(0,level-p.y-1.57);
-  w.effort=damp(w.effort,clamp(speed*.68,0,1),5,dt);
-  w.tilt=damp(w.tilt,w.depth>0 || dive?clamp(-p.vy*.55,-1,1):0,4,dt);
+  const vertical=dive || rise || w.age<.4 && w.plunge?Math.abs(p.vy):0;
+  w.effort=damp(w.effort,clamp(Math.hypot(speed,vertical)*.68,0,1),5,dt);
+  // Pitch follows the actual direction of travel. A forward dive is
+  // shallower than a straight descent at the same downward speed.
+  const pitch=w.depth>0 || dive?Math.atan2(-p.vy,Math.max(.08,speed))/(Math.PI*.5):0;
+  w.tilt=damp(w.tilt,pitch,4,dt);
   const phase=w.phase;
   w.phase+=dt*(.66+Math.min(2.5,speed)*.27);
   if(!p.grounded && speed>.4 && w.age>.52 && w.depth===0 && Math.floor(phase/.74)!==Math.floor(w.phase/.74))

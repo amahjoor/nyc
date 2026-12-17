@@ -2663,9 +2663,9 @@ function showPlayer(dt,p,floor,eyeView,riding) {
     if(w.exit)moves.sample('climb',w.exit.t*1.3,pose);
     else{
       const time=w.phase??sim.elapsed, effort=w.effort??Math.min(1,Math.abs(p.speed));
-      const pitch=w.tilt||0, moving=Math.max(effort,Math.abs(pitch));
+      const pitch=w.tilt||0, moving=effort;
       const dive=THREE.MathUtils.smoothstep(w.depth||0,0,.58);
-      const lean=.11+moving*1.14+pitch*(pitch>0?1.58:1.16)+moving*dive*.18;
+      const lean=.11+moving*(1.14+pitch*(pitch>0?1.58:1.37)+dive*.18);
       moves.sample('treadWater',time,pose);
       if(moving>.001){
         strokePose??=moves.newPose();
@@ -4716,7 +4716,10 @@ function frame(now) {
     :aerialView&&!overview?aerialTarget:{x:sim.player.x,y:sim.player.y||0,z:sim.player.z};
   const cameraWater=!cityView&&!subwayVisit&&!sim.room && (sim.player.water||viewOverride) ? waterColumn(camera.position.x,camera.position.z) : null;
   const immersed=cameraWater && camera.position.y<cameraWater.level;
-  water.waterfront.underwater(camera.position,Boolean(immersed&&cameraWater.tidal));
+  const nearSwimmer=sim.player.water?.tidal && !sim.player.grounded && !cityView &&
+    Math.hypot(camera.position.x-sim.player.x,camera.position.z-sim.player.z)<22;
+  water.waterfront.underwater(camera.position,Boolean(immersed&&cameraWater.tidal || nearSwimmer));
+  water.effects.update(paused||mapOpen||traveling?0:dt,renderer.domElement?.height,camera.position,immersed);
   water.waterfront.update(lit,terrainHeight,landscapeRevision,cityView&&!viewOverride);
   gfx.dimming=hotelStays?.fade||0;
   gfx.update(dt,{underwater:Boolean(immersed),focus:lit,footprints,heightAt:terrainHeight,overview:(cityView&&!viewOverride)||aloft,paused:paused||mapOpen||hotelStays?.holdClock,sharedClock:sim?.onlineClock!=null,height:viewHeight});
@@ -4831,6 +4834,11 @@ function frame(now) {
       if(hit.speed>3.5){alarmStreet(hit.person,14,.9,{kind:'crash'});sim.offence(hit.dead?'killing':'runDown',{impactTarget:hit.person,collision:true,x:hit.x,y:hit.person.y,z:hit.z,message:hit.dead?'You ran somebody over. Somebody saw.':'You ran somebody down.'});}
     }
     if(sim.moveEvents?.length)for(const event of sim.moveEvents.splice(0)){
+      if(event.waterEffect){
+        water.effects.emit(event);
+        audio.waterCue(event);
+        continue;
+      }
       if(event.kind==='bystanderHit'){
         const person=crowd.fleeOntoStreet(event.actor);
         Object.assign(person,{state:'down',x:event.x,z:event.z,vx:event.vx,vz:event.vz,liftOff:event.lift,
