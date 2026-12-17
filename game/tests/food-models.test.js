@@ -382,3 +382,32 @@ test('a takeaway cone keeps its full waffle and sleeve as the scoop disappears',
   assert.ok(rim('plate-togo-cone')>.01);
   assert.equal(rim('plate-togo-cone@0'),rim('plate-togo-cone'));
 });
+
+test('china strikes the counter, glass hits a wall, and fragments settle in only the originating room',()=>{
+  const room={x:0,z:0,nx:0,nz:-1,tx:1,tz:0,width:5,depth:5,floor:10,place:{id:'bakery'},
+    things:[{solid:true,a:0,b:3,w:2,d:1.8,h:.8}]};
+  for(const [key,material,z] of [['plate-pasta@0','ceramic',.25],['drink-red-wine@0','glass',4.4],
+    ['nyc-mug-4','ceramic',4.6],['mug@0','ceramic',4.6],['plate-pizza@0',null,4.6],['plate-togo-pasta@0',null,4.6]]){
+    const scene=new Scene(),hits=[];
+    const thrown=createContainerTosses(scene,1,()=>0,()=>false,(at,full,kind)=>hits.push({at,kind}));
+    thrown.toss(key,new Vector3(0,11.2,z),0,room);
+    for(let i=0;i<120;i++)thrown.update(1/60,room);
+    const mesh=scene.children[0];assert.ok(mesh,key);
+    if(!material){assert.equal(hits.length,0,key);assert.equal(mesh.name,'Thrown container');continue;}
+    assert.equal(hits.length,1,key);
+    assert.equal(hits[0].kind,material);
+    assert.ok(mesh.isInstancedMesh && mesh.count>=8);
+    assert.equal(mesh.name,'Broken '+material);
+    assert.ok(mesh.layers.isEnabled(1));
+    if(z<1)assert.ok(Math.abs(mesh.position.y-10.8)<.03);
+    else assert.ok(mesh.position.z<=5 && mesh.position.y>11);
+    for(let i=0;i<mesh.count;i++){
+      const m=new Matrix4();mesh.getMatrixAt(i,m);
+      const p=new Vector3().setFromMatrixPosition(m).add(mesh.position);
+      assert.ok(p.z>=0 && p.z<=5 && p.y>=10 && p.y<10.81,key);
+    }
+    thrown.update(.05,null);assert.ok(!mesh.visible);
+    thrown.update(.05,room);assert.ok(mesh.visible);
+    thrown.update(15,null);assert.equal(scene.children.length,0);
+  }
+});

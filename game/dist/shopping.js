@@ -412,14 +412,35 @@ export class Shopping{
     return true;
   }
   heldEmpty(){
+    const held=this.stockInHand;
+    if(held?.item.form==='mug' && held.prop===this.sim.player.carry && !this.eating && !this.payment &&
+       (held.unpaid?this.pendingStock(held.item):this.sim.purchases?.[held.item.sku]>0))return held.item;
     const id=this.held;
     if(!id?.startsWith('empty-') || !this.inventory[id] || this.eating || this.payment)return null;
     const item=pantryItem(id);
     return item && this.sim.player.carry===heldFood(item)?item:null;
   }
-  tossEmpty(){
+  tossEmpty(placedCount){
     const item=this.heldEmpty();
-    if(!item || !this.discard(item.id))return null;
+    if(!item)return null;
+    if(item.form==='mug'){
+      const {sku}=item,sim=this.sim;
+      if(this.stockInHand.unpaid){
+        // The charge stays on the bill. The broken item cannot be
+        // returned, displayed or collected again at checkout.
+        this.pendingStock(item).item=null;
+      }else{
+        const occupied=Math.max(placedCount?.(sku)||0,sim.favoriteGift===sku?1:0);
+        if(sim.purchases[sku]<=occupied){
+          sim._say('Take the mug off display first.',3);
+          return null;
+        }
+        if(!--sim.purchases[sku])delete sim.purchases[sku];
+      }
+      this.setHand(null);this.revision++;
+      return sku;
+    }
+    if(!this.discard(item.id))return null;
     // Only the unit in the hand is thrown when inventory contains a stack.
     this.setHand(null);
     return heldFood(item);

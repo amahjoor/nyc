@@ -1040,7 +1040,13 @@ function looseContainers(){
   return containerTosses??=createContainerTosses(scene,ROOM_LAYER,
     (x,z,y)=>streetSurface(x,z,{mode:'walk',referenceHeight:y})?.elevation??groundHeight(x,z),
     (x,y,z)=>sim.isBlocked(x,z,.04,{ignoreWater:true,baseHeight:y,height:.05}),
-    (at,full)=>{
+    (at,full,material)=>{
+      if(material){
+        const glass=material==='glass';
+        audio.effect(glass?'glassClink':'plate',at,glass?.42:.65,11,true);
+        audio.effect('glassBreak',at,glass?.54:.26,glass?20:14,true);
+        return;
+      }
       audio.effect('paper',at,.22,6,true);
       if(full)audio.effect('water',at,.18,7,true);
     });
@@ -1080,7 +1086,7 @@ function action(name,event) {
   }
   if(name==='tossEmpty'){
     if(!canUseServing() || wheelSelection!==null)return;
-    const key=sim.shopping.tossEmpty();if(!key)return;
+    const key=sim.shopping.tossEmpty(sku=>ownership?.placed().get(sku)||0);if(!key)return;
     const p=sim.player,angle=p.angle;
     const origin=new THREE.Vector3(p.x-.16*Math.cos(angle),p.y+(sim.seat ? .76 : 1.1),p.z+.16*Math.sin(angle));
     if(playerBody?.mesh.visible){

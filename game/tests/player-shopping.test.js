@@ -513,3 +513,24 @@ test('a guest can beat the server to their plate, then hand it back only at the 
     assert.ok(!bag.inventory[id]);assert.equal(bag.tossEmpty(),null);
   }finally{view.group.userData.dispose();}
 });
+
+test('a thrown mug costs a single collectible and never comes back on the receipt',()=>{
+  const {sim,view,bag}=store('gifts',8,12,'NYC souvenirs');
+  try{
+    const place=view.plan.place,item=fittingStock(place).find(i=>i.form==='mug'),{sku}=item;
+    sim.buy=item=>bag.pay(item.price,place.name);
+    assert.ok(purchaseStock(sim,place,item));
+    assert.equal(bag.heldEmpty(),item);
+    assert.equal(bag.tossEmpty(()=>1),null);
+    sim.favoriteGift=sku;assert.equal(bag.tossEmpty(),null);
+    sim.favoriteGift=undefined;assert.equal(bag.tossEmpty(),sku);
+    assert.ok(!sim.purchases[sku]);assert.equal(bag.tossEmpty(),null);
+    assert.ok(purchaseStock(sim,place,item,{unpaid:true}));
+    assert.equal(bag.tossEmpty(),sku);
+    assert.equal(bag.returnStock(place,item),false);
+    assert.equal(bag.charges(place),item.price);
+    assert.ok(bag.payCharges(place));
+    assert.ok(!sim.purchases[sku]);assert.equal(sim.player.carry,null);
+    assert.equal(sim.cash,100-2*item.price);
+  }finally{view.group.userData.dispose();}
+});

@@ -114,6 +114,9 @@ function keepsakes(ctx,back,selected=0){
       save();
       again();
     }}];
+    if(item.form==='mug')actions.unshift({name:'Hold in hand',disabled:Boolean(sim.shopping.eating || sim.shopping.order || sim.player.armed),run:()=>{
+      if(favoriteGift(sim,item.sku))sim.shopping.presentStock(item,false);
+    }});
     const current=favoriteGift(sim);
     const note=current && !active?'Replaces '+current.name+' at home and in hotel rooms.':
       'One keepsake can travel with you between your home and hotel rooms.';

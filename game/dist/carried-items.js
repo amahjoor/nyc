@@ -26,7 +26,8 @@ import { packageGeometry,packageMaterial } from './grocery-models.js';
 import { lightServing } from './human-light.js';
 import { servingMaterial } from './food-surface.js';
 import { isServing,servingGeometry } from './serving-models.js';
-import { portionBase,portionLevel } from './food-catalog.js';
+import {fragments} from './ware-fragments.js';
+import { portionBase,portionLevel,breakableWare } from './food-catalog.js';
 import {shoeCarton} from './shoe-carton.js';
 import { fittingStock } from './shop-stock.js';
 import { inspectionMesh } from './room-props.js';
@@ -258,12 +259,22 @@ export function carriedItems(capacity,foodOnly=false,centreDrinks=false,ready=nu
 // Resting containers share the held models and stop simulating after landing.
 export function createContainerTosses(scene,roomLayer,groundAt,blocked,impact){
   const throws=[],materials=new Map(),up=new THREE.Vector3(0,1,0),down=new THREE.Vector3(0,-1,0);
+  function release(t){
+    if(t.spill)t.spill.dispose();
+    else t.mesh.removeFromParent();
+    if(t.pieces)t.mesh.dispose();
+    if(t.keepsake){t.mesh.geometry.dispose();t.mesh.material.dispose();}
+  }
+  function shatter(t,wall){
+    const pieces=fragments(t.mesh,t.material,t.forward,wall);
+    release(t);
+    t.keepsake=false;t.pieces=pieces;t.mesh=pieces.mesh;
+    scene.add(t.mesh);
+    impact?.(t.mesh.position,false,t.material);
+    pieces.step(0);
+  }
   function add(item){
-    if(throws.length>=16){
-      const old=throws.shift();
-      if(old.spill)old.spill.dispose();
-      else old.mesh.removeFromParent();
-    }
+    if(throws.length>=16)release(throws.shift());
     throws.push(item);
     scene.add(item.mesh);
   }
@@ -280,27 +291,42 @@ export function createContainerTosses(scene,roomLayer,groundAt,blocked,impact){
         vx:Math.sin(angle)*3.6,vz:Math.cos(angle)*3.6,vy:2.2,empty:true},key);
       return;
     }
-    const geometry=product?packageGeometry(base,false,0):servingGeometry(key);
+    const keepsake=key.startsWith('nyc-mug-') && keptEdition(key);
+    const geometry=keepsake?null:product?packageGeometry(base,false,0):servingGeometry(key);
     const surface=base.startsWith('drink-togo-')?'sleeve':product?(product.marketTile!=null?'market':product.shape==='bottle'?'bottle':'printed'):'serving';
     if(!materials.has(surface))materials.set(surface,product?packageMaterial(false,surface==='bottle'?'grocery-water':base):servingMaterial(surface==='sleeve'));
-    const mesh=new THREE.Mesh(geometry,materials.get(surface));
+    const mesh=keepsake?keepsakeMesh(keepsake):new THREE.Mesh(geometry,materials.get(surface));
     mesh.name='Thrown container';mesh.userData.item=key;
     mesh.position.copy(origin);mesh.rotation.y=angle;mesh.layers.set(room?roomLayer:0);
-    add({mesh,roomId:room?.place.id,forward:new THREE.Vector3(Math.sin(angle),0,Math.cos(angle)),speed:3.6,vy:2.2,resting:false});
+    add({mesh,keepsake,material:breakableWare(key),roomId:room?.place.id,forward:new THREE.Vector3(Math.sin(angle),0,Math.cos(angle)),speed:3.6,vy:2.2,resting:false});
   }
   function update(dt,room){
-    for(const t of throws){
-      const {mesh,forward}=t,p=mesh.position;
+    for(let i=throws.length-1;i>=0;i--){
+      const t=throws[i],{mesh,forward}=t,p=mesh.position;
       mesh.visible=t.roomId===room?.place.id;
+      if(t.pieces){
+        if(dt && t.pieces.step(dt,room,groundAt,blocked)){release(t);throws.splice(i,1);}
+        continue;
+      }
       if(t.resting || !mesh.visible || !dt)continue;
       if(t.spill){t.resting=t.spill.update(dt);continue;}
       const step=t.speed*dt,x=p.x+forward.x*step,z=p.z+forward.z*step;
-      if(step && (room?roomRayDistance(room,p,forward,step)<step:blocked(x,p.y,z)))t.speed=0;
-      else p.set(x,p.y,z);
+      const radius=t.material?(mesh.userData.item.startsWith('plate-')?.105:.038):0;
+      const range=step+radius;
+      const along=room?roomRayDistance(room,p,forward,range):blocked(x,p.y,z)?0:range;
+      if(step && along<range){
+        if(t.material){
+          p.addScaledVector(forward,Math.max(0,along-radius));shatter(t,true);continue;
+        }
+        t.speed=0;
+      }else p.set(x,p.y,z);
       const rise=(t.vy-4.9*dt)*dt;t.vy-=9.8*dt;
       const floor=room?room.floor:groundAt(p.x,p.z,p.y);
       const travel=room?roomRayDistance(room,p,rise>0?up:down,Math.abs(rise)):Math.abs(rise);
       if(rise<0 && (travel< -rise || p.y+rise<=floor+.002)){
+        if(t.material){
+          p.y=Math.max(floor,p.y-travel)+.012;shatter(t,false);continue;
+        }
         // Bounds include the cup base or packet creases below its model origin.
         mesh.rotation.x=0;
         if(!mesh.geometry.boundingBox)mesh.geometry.computeBoundingBox();
@@ -308,7 +334,10 @@ export function createContainerTosses(scene,roomLayer,groundAt,blocked,impact){
         t.resting=true;
       }else{
         p.y+=Math.sign(rise)*travel;mesh.rotation.x+=4*dt;
-        if(travel<rise)t.vy=0;
+        if(travel<rise){
+          if(t.material){p.y-=.03;shatter(t,true);}
+          else t.vy=0;
+        }
       }
     }
   }
