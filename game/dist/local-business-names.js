@@ -6,6 +6,10 @@ const key = text => text.toUpperCase().replace(/[’‘]/g,"'").replace(/\s*&\s*
 // Read the sign as a whole where the joke crosses word boundaries or
 // a distinctive name deserves its own spelling.
 const signs = new Map([
+  ['Public Records','Public Re-Chords'], ['Jupiter Disco','Juniper Disco'], ['Petite Disco','Petit Disc’Oh'],
+  ['House of Yes','Haus of Yes'], ['Elsewhere','Elsewear'], ['Good Room','Groove Room'],
+  ['Avant Gardner','Avant Gardener'], ['Marquee','Mar-Key'],
+  ['Le Bain / Boom / The Rooftop','Le Bass / Boom / The Roof Drop'], ['Maxwell Tribeca','Max Volume Tribeca'],
   ['J.Crew','J.Sew'], ['J Crew','J.Sew'], ['DSW','D.S.Shoe'], ['COS','Cost'],
   ['Skechers','Stretchers'], ['HERM S','Hemès'], ['TREK','Treadk'],
   ['Mount Sinai Doctors','Mount Sign-Eye Doctors'], ['TEND','Tend-er'],

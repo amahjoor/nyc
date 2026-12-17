@@ -20,6 +20,12 @@ export function nightRoom(place,seed){
   const name=placeName(place),roll=(seed>>>13)%12;
   // The room the guests play (guest-cast.js) has a dance floor and decks, whatever its lot would have drawn.
   if(guestVenue(name))return 'dance';
+  if(place.kind==='club'){
+    const booking=place.registeredName || name;
+    if(/^public records$/i.test(booking))return 'listening';
+    if(/^(?:elsewhere|avant gardner|good room)$/i.test(booking))return 'loft';
+    if(/house of yes|disco|^marquee$|^le bain |night ?club/i.test(booking))return 'dance';
+  }
   if(/house of yes|disco|rave|night ?club/i.test(name))return 'dance';
   if(/record|music|listening|hi[ -]?fi|vinyl|clover|sound/i.test(name))return 'listening';
   if(/jazz|cabaret|slipper room|ballroom|burlesque|piano/i.test(name))return 'cabaret';

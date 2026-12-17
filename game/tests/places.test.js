@@ -324,3 +324,19 @@ test('a licence holder\u2019s own name is told from a trade name by its form, an
   const names = new Set(JSON.parse(readFileSync(new URL('../dist/place-names.json', import.meta.url), 'utf8')).places.map(row => row[0]));
   assert.ok(names.has('ROSA MEXICANO') && names.has('FANELLI CAFE') && names.has('LOUIS VUITTON'), 'trade names are all still there');
 });
+
+test('music rooms use the venue trade on the map and in the street even with a food permit',()=>{
+  const labels=KINDS.map(k=>k.label);
+  for(const [trade,name,alias] of [['sandwiches','PUBLIC RECORDS','Public Re-Chords'],['american','HOUSE OF YES','Haus of Yes'],
+    ['bar','HOUSE OF YES','Haus of Yes'],['bar','GOOD ROOM','Groove Room'],['american','ELSEWHERE','Elsewear']]){
+    const index=KIND[trade].index;
+    assert.equal(facilityIndex(index,name,labels),KIND.club.index);
+    const place=unpackPlace([3,-1,index,name,0,0,''],'club',true);
+    assert.equal(place.name,alias);
+    assert.equal(place.group,'bar');
+    assert.equal(frontWidth(place),9);
+    assert.equal(planRoom({x:3,z:-1,nx:0,nz:1,tx:1,tz:0,place,width:9}).style,'club');
+  }
+  for(const [name,trade] of [['ELSEWHERE ESPRESSO','coffee'],['BROOKLYN STEEL','american'],['DISCO BIRDIES','chicken'],['GOOD ROOM','salon']])
+    assert.equal(facilityIndex(KIND[trade].index,name,labels),KIND[trade].index);
+});

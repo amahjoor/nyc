@@ -56,7 +56,12 @@ export const KIND = Object.fromEntries(KINDS.map(kind => [kind.id, kind]));
 const FOOD_PERMITS = new Set(['american', 'juice', 'coffee', 'bar', 'club', 'bodega', 'grocery', 'supermarket']);
 const RESTAURANT_GROUPS = new Set(['food', 'dining', 'cafe', 'bar']);
 const PIZZERIA_NAME = /\b(?:pizzas?|pizzeri[ae])\b|^(?:little caesars|domino['’]?s|papa john['’]?s)$/i;
+// Some music venues are listed by the food sold under the same permit.
+// Match the whole registered trade so a name like "Elsewhere Espresso"
+// keeps its kitchen, even when the public sign uses a different spelling.
+const DANCE_VENUE=/^(?:public records|good room|jupiter disco|petite disco|elsewhere|house of yes|avant gardner|marquee|le bain \/ boom \/ the rooftop|bar & nightclub usult|tulum night club|tao downtown \/ tao nightclub)$/i;
 export function facilityKind(kind, name = '') {
+  if(RESTAURANT_GROUPS.has(KIND[kind]?.group) && DANCE_VENUE.test(name?.trim()))return 'club';
   if (kind !== 'pizza' && RESTAURANT_GROUPS.has(KIND[kind]?.group) && PIZZERIA_NAME.test(name)) {
     // A shared sign can list a different counter first, e.g. "Fried Chicken & Pizza".
     const primary = name.split(/\s*(?:[&/+]|\band\b)\s*/i, 1)[0];
@@ -364,6 +369,7 @@ const SQUARE_FOOT = .0929;
 export function frontWidth(place) {
   if (place.area > 0 && ['bodega', 'grocery', 'supermarket', 'pharmacy', 'variety', 'butcher', 'fishmarket', 'produce', 'bakery'].includes(place.kind)) return Math.max(7, Math.min(26, Math.sqrt(place.area * SQUARE_FOOT) * .7));
   if (place.kind === 'supermarket') return 16;
+  if (place.kind === 'club') return 9;
   if (['hotel', 'theatre', 'museum', 'hospital', 'courthouse', 'college', 'department', 'cinema'].includes(place.kind)) return 12;
   if (place.group === 'public') return 10;
   return 7;
