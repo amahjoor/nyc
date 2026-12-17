@@ -3320,6 +3320,7 @@ function syncScene(dt,controls,fieldApproach) {
     bikeTraffic.update(p,dt,{networkBikes:onlineCity?.replica?.bikes,visible:started&&!cityView&&!aloft&&!traveling,
       player:p,cars:sim.cars,people:crowd?.people,junctions:sim.junctions,hours:gfx.hours,time:sim.elapsed,
       contactCar:(x,z,y)=>sim._nearCar(x,z,.30,null,y),
+      rideable:(x,z,y,lane)=>lane.level===13 && streetscape?.surfaceAt(x,z)==='road',
       blocked:(x,z,y)=>sim.isBlocked(x,z,.35,{baseHeight:y})});
     extras.push(...bikeTraffic.figures);
     pedestrians.push(...bikeTraffic.riders.filter(r=>!r.abandoned));
@@ -5719,7 +5720,10 @@ async function boot() {
     };
     cycleRoutes=lanes;parkedAt=null;frontsFor=null;
     bikeLanes=createLaneMarkings(scene,lanes,laneHeight);
-    sim.bikeTraffic=bikeTraffic=createBikeTraffic({scene,index:lanes,heightAt:laneHeight,onBell:r=>audio.bikeBell(r),
+    sim.bikeTraffic=bikeTraffic=createBikeTraffic({scene,index:lanes,heightAt:laneHeight,onBell:(r,cutOff)=>{
+      audio.bikeBell(r);
+      if(cutOff)audio.world?.say(r,['Bike lane!','Heads up!','Hey, look first!','On your left!'][r.id%4]);
+    },
       onCrash:(r,car)=>{
         audio.vehicleContact('cyclist',car,r,Math.abs(car.speed));
         alarmStreet(r,14,.9,{kind:'crash'});

@@ -9,6 +9,7 @@ import { streetFrustum } from './street-instances.js';
 import { streetShadows } from './street-shadows.js';
 import { cycleBalance, PEDAL_PERIOD } from './cycling.js';
 import { lanePoint } from './bike-lanes.js';
+import { passingOffset, passingPoint, scanCyclePath } from './cycle-passing.js';
 import { vehicleAspect, stopDistance } from './signal-plan.js';
 
 function point(edge, distance) {
@@ -79,14 +80,24 @@ function intersectionLimit(r,context,dt) {
 
 function riderLimit(r,context,riders,dx,dz) {
   let limit=Infinity;
-  let pedestrianLimit=Infinity;
+  let pedestrianLimit=Infinity,walker=null;
   function yieldTo(other,width,spacing,pedestrian=false){
-    if(!other || other===r || Math.abs(r.y-(other.y??0))>1.8)return;
+    if(!other || other===r || other.gone || Math.abs(r.y-(other.y??0))>1.8)return;
     const x=other.x-r.x,z=other.z-r.z,along=x*dx+z*dz;
-    if(along<=0 || along>18 || Math.abs(x*dz-z*dx)>width)return;
+    if(along<=0 || along>18)return;
+    const cross=x*dz-z*dx+passingOffset(r.pass,r.d+along)-passingOffset(r.pass,r.d);
+    if(Math.abs(cross)>width){
+      if(!pedestrian || Math.abs(cross)>5 || r.speed<.6)return;
+      const vx=other.velocityX??Math.sin(other.heading||0)*(other.walkSpeed||0);
+      const vz=other.velocityZ??Math.cos(other.heading||0)*(other.walkSpeed||0);
+      const closing=r.speed-vx*dx-vz*dz;
+      if(closing<=0)return;
+      const t=along/closing;
+      if(t>1.8 || Math.abs(cross+(vx*dz-vz*dx)*t)>width)return;
+    }
     const target=Math.max(0,along-spacing)*1.15;
     limit=Math.min(limit,target);
-    if(pedestrian)pedestrianLimit=Math.min(pedestrianLimit,target);
+    if(pedestrian && target<pedestrianLimit){pedestrianLimit=target;walker=other;}
   }
   for(const other of riders)yieldTo(other,.86,2.35);
   for(const car of context.cars||[]){
@@ -102,6 +113,8 @@ function riderLimit(r,context,riders,dx,dz) {
   for(const person of context.people||[])yieldTo(person,.83,1.4,!person.gone && !person.cycling);
   yieldTo(context.player,.88,1.6,!context.player?.mode || context.player.mode==='walk' || context.player.mode==='skate');
   r.waitingForWalker=pedestrianLimit<r.cruise && pedestrianLimit<=limit;
+  if(r.walker!==walker)r.blockedTime=0;
+  r.walker=walker;
   return limit;
 }
 
@@ -189,30 +202,40 @@ export function createBikeTraffic({scene,index,heightAt,appearance,onDisplaced,o
     if(!r.bridge && endDistance<28 && (r.next===undefined || r.next===null&&!r.retryIn)){
       r.next=nextEdge(r,index,heightAt);r.retryIn=1.2;
     }
+    if(r.pass && (r.bridge || r.d>=r.pass.end))r.pass=null;
+    const trafficLimit=riderLimit(r,ctx,riders,direction.dx,direction.dz);
+    const line=intersectionLimit(r,ctx,dt);
     r.surfaceCheck=(r.surfaceCheck||0)-dt;
     if(r.surfaceCheck<=0){
-      const d=Math.min(r.edge.lane.length,r.d+Math.max(2.2,r.speed*.75));
-      const probe=r.bridge?connector(r.bridge.a,r.bridge.b,Math.min(1,r.bridge.t+.3)):point(r.edge,d);
-      const floor=heightAt(probe.x,probe.z,r.edge.lane.level);
-      r.obstructed=floor==null || Math.abs(floor-r.y)>2.5 || ctx.blocked?.(probe.x,probe.z,floor);
-      r.surfaceCheck=.3;
+      if(r.bridge){
+        const probe=connector(r.bridge.a,r.bridge.b,Math.min(1,r.bridge.t+.3));
+        const floor=heightAt(probe.x,probe.z,r.edge.lane.level);
+        r.stopAt=floor==null || Math.abs(floor-r.y)>2.5 || ctx.blocked?.(probe.x,probe.z,floor)?r.d:Infinity;
+      }else r.stopAt=scanCyclePath(r,ctx,riders,point,heightAt,line<r.cruise);
+      r.obstructed=Number.isFinite(r.stopAt);
+      r.surfaceCheck=.22+(r.id%5)*.016;
     }
-    const pathLimit=Math.min(r.obstructed?0:r.cruise,intersectionLimit(r,ctx,dt),
+    const room=Math.max(0,r.stopAt-r.d);
+    const pathLimit=Math.min(Math.sqrt(7*room),room*2.4,r.pass?.speed??r.cruise,line,
       r.next===null?Math.max(0,endDistance-.55)*1.5:Infinity);
-    const trafficLimit=riderLimit(r,ctx,riders,direction.dx,direction.dz);
     const desired=Math.min(pathLimit,trafficLimit);
     r.bellCooldown=Math.max(0,(r.bellCooldown||0)-dt);
     r.blockedTime=r.waitingForWalker && trafficLimit<pathLimit ? (r.blockedTime||0)+dt : 0;
-    if(r.blockedTime>1+(r.id%4)*.15 && !r.bellCooldown){
-      onBell?.(r);r.bellCooldown=7+r.id%5;
+    const sudden=r.blockedTime && r.blockedTime<=dt && r.speed>3.3 && trafficLimit<r.speed*.56 &&
+      (trafficLimit<.5 || Math.hypot(r.walker.velocityX||0,r.walker.velocityZ||0,r.walker.walkSpeed||0)>.6);
+    if((sudden || r.blockedTime>1+(r.id%4)*.15) && !r.bellCooldown){
+      onBell?.(r,Boolean(sudden && r.walker===ctx.player));r.bellCooldown=7+r.id%5;
     }
-    r.speed+=Math.max(-4.6*dt,Math.min(1.55*dt,desired-r.speed));
-    let travel=r.speed*dt;
+    const braking=sudden?8.5:4.6;
+    r.speed+=Math.max(-braking*dt,Math.min(1.55*dt,desired-r.speed));
+    if(r.waitingForWalker && trafficLimit<.04)r.speed=0;
+    let travel=Math.min(room,r.speed*dt);
+    if(r.pass)travel/=passingPoint(direction,r.pass,r.d).stretch;
     for(let steps=0;travel>0 && steps<4;steps++){
       if(r.bridge){
         const c=r.bridge,available=(1-c.t)*c.length,advance=Math.min(travel,available);
         c.t=Math.min(1,c.t+advance/c.length);travel-=advance;direction=connector(c.a,c.b,c.t);
-        if(advance>=available-1e-7){r.edge=c.edge;r.d=0;r.bridge=null;r.next=undefined;r.cleared=null;r.wait=0;}
+        if(advance>=available-1e-7){r.edge=c.edge;r.d=0;r.bridge=null;r.next=undefined;r.cleared=null;r.wait=0;r.surfaceCheck=0;}
         continue;
       }
       const remaining=r.edge.lane.length-r.d,advance=Math.min(travel,remaining);
@@ -221,8 +244,9 @@ export function createBikeTraffic({scene,index,heightAt,appearance,onDisplaced,o
       const edge=r.next||nextEdge(r,index,heightAt);
       if(!edge){r.next=null;r.speed=0;break;}
       const b=point(edge,0),length=Math.max(.01,Math.hypot(direction.x-b.x,direction.z-b.z)*1.12);
-      r.bridge={edge,a:direction,b,length,t:0};r.next=undefined;
+      r.bridge={edge,a:direction,b,length,t:0};r.next=undefined;r.surfaceCheck=0;
     }
+    if(r.pass)direction=passingPoint(direction,r.pass,r.d);
     const y=heightAt(direction.x,direction.z,r.edge.lane.level);
     if(y!=null){r.x=direction.x;r.z=direction.z;r.y=y;}
     if(r.speed>.04)r.heading=Math.atan2(direction.dx,direction.dz);
