@@ -119,6 +119,7 @@ export class CityAudio {
       }
       this.enabled = false;
       this.world?.releaseHorn();
+      this.world?.records.pause();
       if (this.sceneVoice) this.sceneVoice.source.stop();
       this.sceneVoice = null;
       this.master?.gain.setTargetAtTime(0, this.ctx.currentTime, .045);
@@ -312,7 +313,9 @@ export class CityAudio {
     if (!this.master) return;
     playing &&= this.enabled;
     const now = this.ctx.currentTime;
-    const inClub = playing && this.enabled && sim.room?.style === 'club';
+    // The synthesized bed is only for clubs with no working decks.
+    const inClub = playing && sim.room?.style === 'club' &&
+      (!sim.room.finish?.console || !this.ctx.createMediaElementSource || this.world.records.unavailable);
     if (inClub && !this.clubSource) {
       this.clubBuffer ||= this.makeClubLoop();
       this.clubGain = this.ctx.createGain();

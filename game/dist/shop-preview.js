@@ -2,6 +2,7 @@ import { purchaseLimit } from './money.js';
 import * as THREE from './vendor/three.module.min.js';
 import { createHumanMesh } from './human-mesh.js';
 import { showroomModel,disposeSample } from './showroom-models.js';
+import {records,listenAtDeck} from './record-player.js';
 import { fittedLook, purchaseStock, ownsWearable, ownedWearables, wearing } from './shop-stock.js';
 import { fitPose } from './body-motion.js';
 import { HAIR_COLOURS } from './human-looks.js';
@@ -315,6 +316,13 @@ export function browseShop({$,sim,interaction,title,menu,available,order,getLook
       {name:'Next '+(item.slot==='hair'?'style':'item'),action:'next'},
       {name:'Back to selection',action:'back'},
     ];
+    const track=item.model==='album' && records[item.tile%records.length];
+    const listening=track && sim.room.listening;
+    if(track){
+      const playing=listening?.track===track && !listening.finished;
+      options.splice(1,0,{name:playing?'Stop the record':'Listen at the turntable',note:track.title+' · '+track.artist,
+        action:playing?'stop':'listen'});
+    }
     if(!owned)options.push({name:'Take item and pay at checkout',note:price(item)+' due',action:'unpaid'});
     const count=sim.purchases?.[item.sku] || 0;
     const message=!affordable?'You need $'+(item.price-purchaseLimit(sim)).toFixed(2)+' more.':count && !matching?'In your collection · '+count:item.author?'By '+item.author:'';
@@ -324,6 +332,11 @@ export function browseShop({$,sim,interaction,title,menu,available,order,getLook
       if(row.action==='back')return catalog(others.indexOf(item));
       if(row.action==='next')return inspect(samples[(samples.indexOf(item)+1)%samples.length]);
       if(!available())return;
+      if(row.action==='listen' || row.action==='stop'){
+        if(row.action==='stop')sim.room.listening=null;
+        else listenAtDeck(sim,track);
+        return inspect(item);
+      }
       const result=purchaseStock(sim,shop,item,{unpaid:row.action==='unpaid',sale});
       if(!result)return;
       if(matching)applyLook(item);

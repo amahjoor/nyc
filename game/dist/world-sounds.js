@@ -1,4 +1,5 @@
 import { TableTalk } from './table-talk.js';
+import { RecordPlayer } from './record-player.js';
 import { RoomSounds } from './room-sounds.js';
 import { playPiano } from './piano-sound.js';
 import { cabinVisit } from './car-door.js';
@@ -35,6 +36,7 @@ export class WorldSounds {
     this.kitchenTasks = new WeakMap();
     this.rooms = new RoomSounds(this);
     this.tables = new TableTalk(this);
+    this.records = new RecordPlayer(this);
     this.patio = { actors:null, hasDiningSeat:true, outdoor:true };
     this.contacts = new WeakMap();
     this.speakers = new WeakMap();
@@ -1125,6 +1127,7 @@ export class WorldSounds {
       !sim.subway && sim.bystanders?.length ? sim.bystanders : null;
     const dining = this.patio.actors ? this.patio : sim.room && playing ? sim.doorway : null;
     this.tables.update(dining, tableMate, seatedTime);
+    this.records.update(sim,playing);
     this.fallContact(p);
     this.feet(sim, time, stepCount);
     if (this.heldHorn && (!playing || p.mode !== 'drive' || sim.vehicle !== this.heldHorn.car ||
