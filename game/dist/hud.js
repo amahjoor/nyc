@@ -172,7 +172,7 @@ export class HUD {
     }
     $('mission-panel').classList?.toggle('idle', !kitchen && !active && mission.phase !== 'complete' && mission.phase !== 'failed');
     this.text('mission-number',kitchen?.number||String(sim.deliveries+1).padStart(2,'0'));
-    this.drawMap(sim,kitchen?.route);
+    if(!sim.player.inPickup)this.drawMap(sim,kitchen?.route);
   }
   drawMap(sim,workTarget=null) {
     if (this.gameMap) { this.gameMap.setCity(this.city);this.gameMap.update(sim, this.radarExpanded, workTarget);return; }

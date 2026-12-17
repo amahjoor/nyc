@@ -156,6 +156,18 @@
     <div id="weapon-status" hidden></div>
     <aside id="controls-card" class="controls-card" hidden aria-label="Controls for what you are doing"><h2 id="controls-card-title"></h2><div id="controls-card-rows" class="controls-card-rows"></div><p id="controls-card-foot"></p></aside>
   </div>
+  <div id="shot-arc" hidden role="meter" aria-label="Shot timing" aria-valuemin="0" aria-valuemax="100">
+    <svg viewBox="0 0 62 194" fill="none" aria-hidden="true">
+      <defs><path id="shot-track" pathLength="100" d="M13.57 179.51 A142 142 0 0 0 13.57 14.49"/></defs>
+      <use href="#shot-track" stroke="#10181e" stroke-width="16" stroke-linecap="round"/>
+      <use href="#shot-track" stroke="#536169" stroke-width="10" stroke-linecap="round"/>
+      <use id="shot-fill" href="#shot-track" stroke-width="9" stroke-linecap="round"/>
+      <use id="shot-window" href="#shot-track" stroke="#83ffa9" stroke-width="13"/>
+      <path id="shot-mark" d="M34 97H50" stroke="#142825" stroke-width="2"/>
+      <path id="shot-tip" d="M26 94H56V100H26Z" stroke="#10181e" stroke-width="2" fill="#fffefa" stroke-linejoin="round"/>
+    </svg>
+    <span id="shot-feedback"></span>
+  </div>
   <section id="pickup-hud" aria-label="Pickup match" hidden>
     <div class="pickup-scoreboard">
       <strong id="pickup-title"></strong>
@@ -167,7 +179,7 @@
       <label for="pickup-energy"><span id="pickup-pace">Stamina</span> <progress id="pickup-energy" max="1" value="1" aria-label="Sprint stamina"></progress></label>
     </div>
     <p id="pickup-prompt" role="status"></p>
-    <div class="pickup-shot"><progress id="pickup-charge" value="0" max="1" aria-label="Shot power" hidden></progress><i id="pickup-target" hidden></i></div>
+    <div class="pickup-shot"><progress id="pickup-charge" value="0" max="1" aria-label="Shot power" hidden></progress></div>
     <div id="pickup-help" hidden><p id="pickup-key-help" class="pickup-keys"></p><p id="pickup-pad-help" class="pickup-pad"></p></div>
     <div class="pickup-touch"><button id="pickup-pass" type="button">Pass / tackle</button><button id="pickup-lob" type="button">Lob</button><button id="pickup-shoot" type="button">Shoot</button><button id="pickup-guard" type="button">Guard</button><button id="pickup-slide" type="button">Slide tackle</button></div>
     <div class="pickup-menu"><button id="pickup-controls" type="button" aria-controls="pickup-help" aria-expanded="false">Controls · Z</button><button id="pickup-restart" type="button" hidden>Play again</button><button id="pickup-leave" type="button">Leave game</button></div>

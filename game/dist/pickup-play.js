@@ -1,7 +1,8 @@
 import * as THREE from './vendor/three.module.min.js';
 import { dress, seeded } from './crowd.js';
 import { courtForPlayer, createPickupMatch, courtTargets, fromCourt, PICKUP_NAMES, pickupInput, toCourt } from './pickup-match.js';
-import { dribbleRate, jumpLift, placeBasketball, shotTiming } from './basketball.js';
+import { dribbleRate, jumpLift, placeBasketball } from './basketball.js';
+import {createShotMeter} from './shot-meter.js';
 import { basketballPose } from './basketball-motion.js';
 
 const TEAM=[0x60aeec,0xffac66];
@@ -92,7 +93,7 @@ function badgeMaterial(color,teammate){
 
 export function createPickupPlay({courts,scene,floorAt,turfAt,$,sim,notice,lobby,sound=()=>{},swish=()=>{},onTeamChange=()=>{}}) {
   const panel=$('pickup-hud'),score=$('pickup-score'),clock=$('pickup-clock'),prompt=$('pickup-prompt');
-  const meter=$('pickup-charge'), meterTarget=$('pickup-target');
+  const meter=$('pickup-charge'),shotMeter=createShotMeter($);
   const coarsePointer=globalThis.matchMedia?.('(pointer:coarse)');
   const group=new THREE.Group();group.name='Pickup match';group.visible=false;scene.add(group);
   const markers=[], badges=[], actors=[], touch=new Set();
@@ -190,7 +191,7 @@ export function createPickupPlay({courts,scene,floorAt,turfAt,$,sim,notice,lobby
       'WASD Move · Mouse Look · Shift Sprint · E Pass / steal · Q Lob · X Crossover · Space Shoot / jump · R Guard · V Camera');
     text(prompt,shared?'Joining court…':'Get ready');
     text(score,'');text(clock,'');
-    meter.hidden=meterTarget.hidden=true;$('pickup-status').hidden=true;
+    meter.hidden=true;shotMeter.clear();$('pickup-status').hidden=true;
     $('pickup-restart').hidden=true;
     const basketball=target.court.sport==='basketball';
     let map=maps.get(target.court.sport);
@@ -214,7 +215,7 @@ export function createPickupPlay({courts,scene,floorAt,turfAt,$,sim,notice,lobby
     }
     const wasAssigned=slot!=null;
     venue=match=state=display=slot=origin=null;online=false;
-    touch.clear();actors.length=0;group.visible=false;panel.hidden=true;
+    touch.clear();shotMeter.clear();actors.length=0;group.visible=false;panel.hidden=true;
     if(wasAssigned)onTeamChange();
   }
   function restart(){
@@ -252,7 +253,7 @@ export function createPickupPlay({courts,scene,floorAt,turfAt,$,sim,notice,lobby
       Number(guard),Number(pendingButtons.has('pass')),Number(pendingButtons.has('lob')),
       Number(shoot || pendingButtons.has('shoot')),Number(pendingButtons.has('skill'))];
   }
-  function draw(dt,device){
+  function draw(dt,device,shooting){
     if(!state)return;
     const {court}=venue,me=state.players[slot],p=sim.player;
     const blend=online?1-Math.exp(-dt*16):1;
@@ -377,12 +378,11 @@ export function createPickupPlay({courts,scene,floorAt,turfAt,$,sim,notice,lobby
     text(score,(me.team===0?'Blue (you) ':'Blue ')+state.score[0]+'  ·  '+state.score[1]+(me.team===1?' Orange (you)':' Orange'));
     text(clock,timecode(state.remaining)+(basket?' · Shot '+Math.ceil(Math.max(0,state.shotClock)):''));
     const owns=state.ball.owner===slot;
-    const charge=me.charge>0;
-    meter.hidden=!charge;meter.value=me.charge;
-    meterTarget.hidden=!(basket&&charge);
-    if(basket&&charge){
-      const d=Math.hypot(courtTargets(court).hoop-me.u,me.v);
-      meterTarget.style.left=(shotTiming(d)*100)+'%';
+    if(basket){
+      const range=Math.hypot(courtTargets(court).hoop-me.u,me.v);
+      shotMeter.sample(dt,me,range,shooting,online,owns && state.phase==='play');
+    }else{
+      meter.hidden=!(me.charge>0);meter.value=me.charge;
     }
     $('pickup-restart').hidden=state.phase!=='finished';
     const piece=state.setPiece, ownRestart=piece?.kicker===slot;
@@ -418,9 +418,9 @@ export function createPickupPlay({courts,scene,floorAt,turfAt,$,sim,notice,lobby
         lastSent=now;sentShoot=Boolean(row[8]);pendingButtons.clear();
       }
     }
-    draw(dt,controls.pickup);
+    draw(dt,controls.pickup,Boolean(row[8]));
   }
-  return {nearby,enter,leave,receive,tick,actors,toggleControls,shirtFor,
+  return {nearby,enter,leave,receive,tick,actors,toggleControls,shirtFor,projectMeter:shotMeter.project,
     get active(){return venue!==null;}, get state(){return state;},get online(){return online;},
     get courtId(){return venue?.id??null;},
     get soccer(){return venue?.court.sport==='soccer';},

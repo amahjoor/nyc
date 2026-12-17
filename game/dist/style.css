@@ -790,12 +790,38 @@ body.ending-wasted #hud, body.ending-wasted #mission-panel, body.ending-wasted #
 .using-pad .pickup-pad {display:block}
 .pickup-shot {position:relative;margin:0 .9rem}
 #pickup-charge {display:block;width:100%;height:.65rem;accent-color:#67b9f8}
-#pickup-target {position:absolute;top:-.1rem;height:.85rem;width:.15rem;background:#ffe097}
+#shot-arc {
+  position:fixed; top:0; left:0; z-index:6; width:62px; height:194px;
+  pointer-events:none; transform-origin:0 50%; color:#8ddafc;
+  filter:drop-shadow(0 2px 2px #0c182562);
+}
+#shot-arc svg {display:block;width:100%;height:100%}
+#shot-fill {stroke:currentColor}
+#shot-arc.timed {color:#81ffae}
+#shot-feedback:not(:empty) {
+  position:absolute;bottom:100%;left:16px;transform:translateX(-50%);
+  color:#fff; background:#10181ef5; border-bottom:3px solid currentColor; border-radius:4px;
+  padding:3px 7px; white-space:nowrap; text-transform:uppercase; letter-spacing:.055em;
+  font:800 12px/1.2 var(--ui);
+}
+#shot-arc.timed #shot-feedback {color:#81ffae}
 .pickup-menu {display:flex;align-items:center;justify-content:flex-end;gap:.45rem;padding:.15rem .7rem .35rem}
 .pickup-menu button,.pickup-touch button {background:#28353b;color:#f8f2e7;border:1px solid #fcf4df40;padding:.35rem .6rem;font:inherit}
 .pickup-menu button {font-size:.7rem;padding:.16rem .4rem}
 #pickup-controls {margin-right:auto}
 #pickup-hud [hidden] {display:none}
+body:has(#pickup-hud:not([hidden])) #map-panel {display:none}
+#pickup-hud {border-radius:.5rem;overflow:hidden}
+#pickup-hud .pickup-scoreboard {background:#10171b}
+#pickup-hud .pickup-menu button {border-radius:.25rem}
+@media(max-height:640px),(max-width:740px) {
+  #pickup-title {display:none}
+  #pickup-hud {width:min(20rem,calc(100% - 1.5rem));font-size:.76rem}
+  #pickup-hud .pickup-scoreboard {padding:.3rem .6rem}
+  #pickup-status,#pickup-hud p {margin:.25rem .6rem}
+  #pickup-status {gap:.18rem .55rem;font-size:.68rem}
+  #pickup-hud .pickup-menu {padding:.1rem .55rem .3rem}
+}
 @media(pointer:coarse) {
   #pickup-hud .pickup-keys,#pickup-hud .pickup-pad,#pickup-controls {display:none}
   .pickup-touch {display:flex;flex-wrap:wrap;gap:.4rem;padding:.35rem .7rem}

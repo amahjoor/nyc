@@ -4510,6 +4510,7 @@ function frame(now) {
   const streetCamera=phoneCameraActive()||cityView||aerialView?null:
     sim.room?(mapOpen?null:shopLens(sim.doorway,camera)):camera;
   if(streetCamera===camera)camera.updateMatrixWorld();
+  if(pickup?.active)pickup.projectMeter(paused || mapOpen || traveling ? null : streetCamera,sim.player,firstPersonActive());
   const hiddenByBlock=streetCamera && !sim.room && !sim.subway && !viewOverride && !mapOpen
     ? streetView(streetCamera.position,footprints,terrainHeight,landscapeRevision,gfx.state?.keyDirection) : null;
   // A room with no view of the street hides these groups for the
