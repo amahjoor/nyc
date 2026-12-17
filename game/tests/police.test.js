@@ -248,6 +248,48 @@ test('existing patrols search an alarmed shop anonymously and leave when the sea
   assert.equal(police.state,'clear');
 });
 
+test('a replacement patrol reaches a mid-block shop and both officers pass the threshold',()=>{
+  const sim=alone(new Simulation(grid({buildings:[box(6,45,10,10)]})));
+  const {police}=sim;
+  const plan={place:{id:'shop',kind:'bodega'},name:'Shop',x:6,z:50,nx:-1,nz:0,tx:0,tz:1,width:10,depth:10,things:[]};
+  const view=sim.doorway={plan,floor:0,door:new ShopDoor(),actors:[]};
+  sim.moves=true;
+  const car=patrolAt(sim,-2,49);
+  Object.assign(sim.player,{x:6.1,y:0,z:50});
+  assert.ok(sim.enterRoom(plan));
+  Object.assign(sim.room,{a:-2,b:6});
+  Object.assign(sim.player,{x:12,y:0,z:48});
+  sim.offence('robbery',{seen:true,identified:false});
+  assert.ok(until(sim,7,()=>police.officers.some(o=>o.room===view && o.x>8))>1);
+  for(const o of [...police.officers])police.hitByShot(o,'head');
+  assert.equal(police.downOfficers.length,2);
+  assert.equal(police.searchRoom,view);
+  const seenOutside=new Set();
+  assert.ok(until(sim,48,()=>{
+    for(const o of police.officers)if(o.x<5)seenOutside.add(o.id);
+    return police.officers.filter(o=>o.room===view && o.x>7.4).length>=2;
+  })>2);
+  assert.ok(car.siren && car.parked);
+  assert.ok(police.officers.filter(o=>o.room===view).every(o=>o.carId!==car.id && seenOutside.has(o.id)));
+  assert.equal(police.downOfficers.length,2);
+  assert.equal(police.state,'chase');
+});
+
+test('reopening the same store preserves the search and the positions of people already there',()=>{
+  const {sim,police,view,post,enter,stand}=shopFixture();
+  post(0,-4);enter();stand(3,6);
+  sim.offence('robbery',{seen:true,identified:false});
+  assert.ok(until(sim,6,()=>police.officers.some(o=>o.room===view))>.8);
+  const o=police.officers[0],point=[o.x,o.z];
+  sim.room=null;police.roomChanged();
+  const refreshed=sim.doorway={...view,plan:{...view.plan}};
+  stand(0,.1);assert.ok(sim.enterRoom(refreshed.plan));
+  assert.equal(police.searchRoom,refreshed);
+  assert.equal(o.room,refreshed);
+  assert.deepEqual([o.x,o.z],point);
+  assert.equal(police.officers.length,1);
+});
+
 test('an officer searches around shelves before opening fire at a suspect indoors', () => {
   const shelf = {a:0,b:3,w:5,d:1,y:0,h:2.1,solid:true};
   const {sim,police,view,stand,enter,post} = shopFixture([shelf]);

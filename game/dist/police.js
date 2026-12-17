@@ -193,6 +193,21 @@ export class Police {
   /** A visible suspect went through this entrance. Responders still have to find them inside. */
   roomEntered() {
     const view = this._activeRoom();
+    // Reopening a streamed shop can produce a new renderer for the same
+    // room. Keep the people and the search at their actual world positions.
+    if(view){
+      const same=old=>old && old!==view && old.plan?.place?.id===view.plan.place.id &&
+        distance(old.plan,view.plan)<.25 && Math.abs(old.floor-view.floor)<.2;
+      if(same(this.searchRoom))this.searchRoom=view;
+      for(const call of this.calls)if(same(call.view))call.view=view;
+      for(const officer of [...this.officers,...this.downOfficers]){
+        if(same(officer.room)){
+          officer.room=view;
+          officer.roomRoute=officer.roomGoal=officer.checkedRoom=null;
+        }
+        if(same(officer.entrance?.view))officer.entrance.view=view;
+      }
+    }
     if (view && this.state === 'chase' && this._seen) {
       this.searchRoom = view;
       this.lastKnown = {x:view.plan.x,z:view.plan.z};
@@ -671,7 +686,10 @@ export class Police {
   }
 
   /** A patrol's speed with its siren on. */
-  cruise() { return this.state === 'chase' ? 15 + this.stars * 2.4 : 10; }
+  cruise() {
+    if(this.state==='chase')return 15+this.stars*2.4;
+    return this.searchRoom && this.stars>=2 ? Math.min(18,12+this.stars*1.5) : 10;
+  }
   /** Whether patrol cars drive into the player's car rather than follow it. */
   get rams() { return this.state === 'chase' && this.stars >= 2 && this.sim.player.mode === 'drive' && this._stoppedFor < 1; }
 
@@ -878,9 +896,10 @@ export class Police {
     const previousPhase = officer.phase || 0;
     const others = peopleInRoom(view,officer);
     for (const person of [this.sim.player,...this.officers]) {
-      if (person !== officer && !others.includes(person)) others.push(person);
+      if (person!==officer && !canStepOver(person) && !others.includes(person))others.push(person);
     }
-    const moved = roomWalkStep(view,officer,x,z,pace*dt,others);
+    officer.heading=officer.angle;
+    const moved=roomWalkStep(view,officer,x,z,pace*dt,others,null,null,dt);
     const next = roomLocal(plan,officer.x,officer.z), skew = plan.skew || 0;
     if (Math.abs(next.b)<.85) view.door?.push(at.a+skew*at.b,at.b,next.a+skew*next.b,next.b,.3,dt);
     officer.phase = previousPhase + moved*3.3;
@@ -904,6 +923,12 @@ export class Police {
     if (roomLocal(plan,officer.x,officer.z).b>=.17) {
       officer.room = view;
       officer.entrance = null;
+      const other=this.officers.find(o=>o!==officer && o.room===view && !o.reaction);
+      const side=other?roomLocal(plan,other.x,other.z).a>=0?-1:1:officer.uniform?1:-1;
+      // Move off the threshold toward a reachable patch of floor. A partner
+      // can then come through even if the first person sees the suspect here.
+      const landing=shopAisle(view).nearest({a:side*1.35,b:2.35});
+      officer.landing=landing && {a:landing.a,b:landing.b,until:this.sim.elapsed+1.8};
       officer.footRoute=null;
       officer.blockedFor=0;
       this._lookAt = 0;
@@ -945,10 +970,12 @@ export class Police {
       route.push(stairs ? roomLocal(plan,...stairs.point(stairs.toe+.36,0)) : DOOR_APPROACH);
       officer.roomExit = route;
     }
-    const goal = exiting ? officer.roomExit[0] :
-      sees ? roomLocal(plan,player.x,player.z) : this._searchGoal(officer,view,at,aisle);
-    const hold = sees ? (shooting && !officer.cuffing ? 5 : 1.05) : 0;
-    const pace = sees ? clamp((away-hold)*3,0,5) : OFFICER.search;
+    if(officer.landing && (exiting || !shooting || officer.cuffing || sim.elapsed>officer.landing.until ||
+       Math.hypot(at.a-officer.landing.a,at.b-officer.landing.b)<.18))officer.landing=null;
+    const goal = exiting ? officer.roomExit[0] : officer.landing ||
+      (sees ? roomLocal(plan,player.x,player.z) : this._searchGoal(officer,view,at,aisle));
+    const hold = sees ? (shooting && !officer.cuffing ? 4.3 : 1.05) : 0;
+    const pace = sees && !officer.landing ? clamp((away-hold)*3,0,5) : OFFICER.search;
     let next = goal;
     if (pace>.05 && goal.b>=0 && !aisle.clear(at,goal,.18)) {
       const route = officer.roomRoute;
@@ -971,7 +998,7 @@ export class Police {
     } else {
       officer.speed = officer.stride = 0;
     }
-    if (sees) officer.angle += turnDelta(officer.angle,Math.atan2(player.x-officer.x,player.z-officer.z))*(1-Math.exp(-12*dt));
+    if (sees && officer.speed<1) officer.angle += turnDelta(officer.angle,Math.atan2(player.x-officer.x,player.z-officer.z))*(1-Math.exp(-12*dt));
     this._officerFire(officer,dt,shooting,away,false,speed);
   }
 
@@ -1038,6 +1065,15 @@ export class Police {
         if((!stop || stop.id===officer.id) && !officer.reaction && officer.sees && gap<nearest && this._canReachSuspect(officer)){arresting=officer;nearest=gap;}
       }
     }
+    // Keep a small entry team. Additional arrivals watch the approaches,
+    // leaving room on both sides of the doorway. Promote the next officer
+    // if someone is injured or the search moves on.
+    const room=this.searchRoom;
+    const team=room ? this.officers.filter(o=>!o.reaction && !o.exiting && this._assigned(o) &&
+      (o.room===room || !o.room && distance(o,room.plan)<WATCH+12)) : [];
+    const order=o=>o.room===room?-2:o.entrance?.view===room?-1:distance(o,room.plan);
+    team.sort((a,b)=>order(a)-order(b));
+    const inside=room && room.plan.width*room.plan.depth>140?3:2;
     for (const officer of [...this.officers]) {
       const car = sim.cars.find(other => other.id === officer.carId) || null;
       const escort=stop && stop.id===officer.id;
@@ -1058,14 +1094,21 @@ export class Police {
       const inactive = clear || !this._assigned(officer);
       if (inactive && !car && !officer.post) { this._board(officer,car); continue; }
       const responding = !inactive && this.searchRoom && distance(officer,this.searchRoom.plan)<WATCH+12;
-      // One partner can hold a visible opening. Keep somebody moving to
-      // the entrance, and give up the position as soon as sight breaks.
-      const cover=responding && officer.sees && chase && (stars>=3 || stars===2 && this.armed) &&
-        away>4 && away<OFFICER.range && officer.uniform===1 && officer.carId &&
-        this.officers.some(other=>other!==officer && other.carId===officer.carId && !other.reaction);
-      const doorTarget = responding && !cover ? this._approachRoom(officer,this.searchRoom,dt) : null;
+      const rank=responding?team.indexOf(officer):-1;
+      const outside=rank>=inside;
+      // A partner with a clear view through a window can cover the lead
+      // officer. Never post in the doorway itself.
+      const cover=rank>0 && officer.sees && chase && (stars>=3 || stars===2 && this.armed) &&
+        away>4 && away<OFFICER.range && !officer.entrance?.at &&
+        (distance(officer,room.plan)>3 || Math.abs(roomLocal(room.plan,officer.x,officer.z).a)>1.15);
+      let doorTarget=null;
+      if(outside && !cover){
+        const slot=rank-inside,side=slot%2?-1:1;
+        const [x,z]=roomPoint(room.plan,side*(2+Math.floor(slot/2)*1.85),-1.65);
+        doorTarget={x,z};
+      }else if(responding && !cover)doorTarget=this._approachRoom(officer,room,dt);
       if (responding && !cover && !doorTarget) { officer.aiming=false; continue; }
-      if (!responding) officer.entrance = null;
+      if (!responding || outside) officer.entrance = null;
       if (inactive || (driving && speed > 6 && away > 28) || (!chase && this.searchTime > 10 && away > 50)) officer.returning = Boolean(car || officer.post);
       else if (chase && away < 60 && (!driving || speed < 2)) officer.returning = false;
       // Guns are out at three stars, and before that only for somebody who has one out themselves.
@@ -1083,7 +1126,7 @@ export class Police {
         officer.aiming=!escort;
       }
       else if (cover) {target=player;hold=away;officer.returning=false;officer.aiming=true;}
-      else if (doorTarget) { target = doorTarget; hold = .12; officer.returning = false; }
+      else if (doorTarget) { target = doorTarget; hold = outside?.52:.12; officer.returning = false; }
       else if (officer.returning) { target = car || officer.post; hold = car ? 2.6 : .2; }
       else if (chase) {
         target = player;
