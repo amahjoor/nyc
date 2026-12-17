@@ -653,6 +653,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
       }
       if(to.mesh.count>=capacity)return false;
       const room=roomLightAt(x,y,z);
+      if(carry && actor?.purchaseBag?.item===carry && !actor.visit?.slot)carry=actor.purchaseBag.key;
       const cover=wet?rainCover(actor,look,clip,from,fade,carry,reaction,room):-1;
       const coffee=room<0 && cups.available(actor,tick) && !carry && cover<0 && !reaction && !actor?.wound &&
         sidewalkCoffee(actor,look,clip,from,fade,room);

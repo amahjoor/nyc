@@ -734,7 +734,11 @@ function* groceriesVisit(v){
   yield pause(clerk,'scanning groceries',1.2,room.register,'pickUp');
   yield* tender(v,clerk,'paying for groceries');
   yield pause(clerk,'returning purchase',.65,floorAt(view,person));
-  pay(v);person.carry=slot.id;done(v);leaveQueue(v);
+  pay(v);
+  // Keep the exact SKU for the purchase, with a handled bag for
+  // the trip home. The cashier still scans the original package.
+  person.purchaseBag={item:slot.id,key:'parcel-'+(slot.index%16)};
+  v.purchaseCarry=person.carry=slot.id;done(v);leaveQueue(v);
   view.shopping?.shopperStock(v,false);view.claims.delete(slot);v.slot=null;
 }
 function* haircut(v) {

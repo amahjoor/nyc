@@ -240,6 +240,8 @@ test('grocery shoppers browse, queue and return to the sidewalk carrying what th
     assert.equal(sales.length,3);
     for(const [i,p] of actors.entries()){
       assert.ok(p.carry.startsWith('grocery-'));
+      assert.equal(p.purchaseBag.item,p.carry);
+      assert.match(p.purchaseBag.key,/^parcel-([0-9]|1[0-5])$/);
       for(const stage of ['browsing groceries','picking from shelf','scanning groceries','returning purchase'])assert.ok(phases[i].has(stage));
     }
   }
