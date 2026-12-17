@@ -10,7 +10,7 @@ const paceOf=actor=>walkingPace(castGait(actor.look?.member))*(actor.look?.heigh
 export function pathsFromDoor(room, step, radius, solids = room.things.filter(t => t.solid)) {
   // Shops open onto the sidewalk. Home guests enter at the back of
   // the hall, a couple of steps behind the player arrival point.
-  const hall=room.style==='residence' && room.entry;
+  const hall=room.venue?.level?{a:room.stairs.portal}:room.style==='residence' && room.entry;
   const root=hall?{a:Math.round(hall.a/step)*step,b:Math.floor((room.depth-.45)/step)*step}:{a:0,b:.5};
   const queue = [{...root,prev:null}], seen = new Set([root.a+','+root.b]);
   if (solids.some(t => crossesFixture(root,hall?root:{a:0,b:-1.25},t,radius))) return [];
@@ -159,6 +159,7 @@ export function roomSeatStep(view,actor,seat,dt) {
 }
 
 function insideWalls(room,at,p,radius=.15) {
+  if(room.venue?.level && p.b<radius)return false;
   if (p.b > 0 && (Math.abs(p.a) > room.width/2-radius || p.b > room.depth-radius)) return false;
   return (at.b > 0) === (p.b > 0) || Math.abs(at.a + (p.a-at.a)*at.b/(at.b-p.b)) <= DOOR/2-radius;
 }

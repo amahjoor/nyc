@@ -134,6 +134,19 @@ export function nightlife(r,prop){
       });
     }
   }
+  // Low two-tops occupy the space between the outer booths and the
+  // aisle in wide listening lounges. Keep both ends of the bar open.
+  if(club && !dance && w>=8.42 && d>=8.4){
+    for(const sign of [-1,1]){
+      const a=sign*1.257,b=sign<0?d*.36:d*.51;
+      const table=r.add(a,b,.683,.651,.657,top,0,true,'table');
+      table.round=true;
+      for(const face of [-1,1]){
+        r.seat(a,b-face*.67,0,face,0,seat,.521,.511,.441,'lounge');
+        r.seats.at(-1).pair=table;
+      }
+    }
+  }
   // A narrow tavern has a drink shelf along the wall for standing guests.
   // It also leaves the till side clear on the smallest angled lots.
   if(!stage&&!r.seats.some(s=>s.b>1.79||s.a+.218+offset<-.65)){

@@ -10,6 +10,7 @@ export {stepRoomInjury} from './room-injury.js';
 import { pathsFromDoor, peopleInRoom, roomSeatStep, roomWalkStep, shopAisle, yieldShopDoor, shareDoorway } from './room-walk.js';
 import { walkingCompany } from './walking-pairs.js';
 import { temperament } from './street-threat.js';
+import { descendClub } from './club-plan.js';
 import { clearTravel, hasStandingRoom } from './pedestrian-motion.js';
 import {pastryRoute} from './bakery-service.js';
 import { startFacilityVisit, serviceMode, stepServiceJobs, stepBackToSeat } from './facility-visits.js';
@@ -43,7 +44,19 @@ function musicians(room,actors,floor,person,random){
   const limit=room.depth-(room.finish.galley?3.27:2.39);
   const gap=(a,b)=>room.things.every(t=>!t.solid || Math.abs(t.a-a)>t.w/2+.586 || Math.abs(t.b-b)>t.d/2+.551);
   const floorDancers=[];
-  if(room.finish.dance && room.width>=5.79 && room.depth>=6.85)for(let i=0;i<(width>7.39?5:4);i++){
+  if(room.style==='club' && !room.finish.guests && room.finish.dance && room.width>=6.3){
+    const rows=Math.max(1,Math.floor((room.depth-4.15)/1.43));
+    for(let row=0;row<rows;row++){
+      const center=room.depth-3.03-row*1.43;
+      for(const side of [-1,1]){
+        const a=side*(.901+random()*Math.min(.595,width*.5-2.93));
+        const b=center+random()*.31-.16;
+        if(!gap(a,b) || row>2 && random()<.24)continue;
+        const heading=row%3===1?-.41:.38;
+        floorDancers.push(dancer(a,b,-side*(.52+random()*.55),heading+random()*.56,Math.floor(random()*3)));
+      }
+    }
+  }else if(room.finish.dance && room.width>=5.79 && room.depth>=6.85)for(let i=0;i<(width>7.39?5:4);i++){
     const s=i%2?-1:1,a=s*(Math.min(1.253,width/2-2.418)+random()*.124);
     const b=limit-Math.floor(i/2)*1.731-random()*.278;
     if(Math.abs(a)<.764 || b<2.208 || !gap(a,b))continue;
@@ -176,10 +189,13 @@ export function populateShop(view, tones) {
   // Do not count an empty booth at the back as a free place at the rail.
   let stools=mode==='bar'?room.seats.filter(s=>s.counterPlace?.bar).length:0;
   const spare=stools>=3?2:1;
+  const pairChance=new Map();
   for (const seat of room.seats) {
     if(seat.recital || seat.reading || seat.station || seat.fixture?.spa)continue;
     // Leave at least one place for the player.
-    if (!['restaurant','barber','shoes'].includes(mode) && random() < .42 && view.occupied.size < room.seats.length - 1) {
+    if(seat.pair && !pairChance.has(seat.pair))pairChance.set(seat.pair,random()<.79);
+    const chance=seat.pair?(pairChance.get(seat.pair)?1:0):room.style==='club'?.65:.42;
+    if (!['restaurant','barber','shoes'].includes(mode) && random() < chance && view.occupied.size < room.seats.length - 1) {
       if(mode==='bar' && seat.counterPlace?.bar){
         if(stools<=spare)continue;
         stools--;
@@ -280,9 +296,20 @@ function planEscape(view, actor, blocker) {
   }
   const solids = room.things.filter(t => t.solid);
   if (blocker) solids.push(blocker);
+  // A set can still be playing downstairs. Plan around a stationary
+  // dancer as well as the tables so a route leads into the real aisle.
+  escape.floorCrowd=null;
+  if(room.finish?.dance){
+    const group=view.actors.filter(a=>a!==actor && a.dancing && !a.escape && !a.gone && !a.reaction && !a.dead);
+    if(group.length){
+      escape.floorCrowd=group.map(a=>({...roomLocal(room,a.x,a.z),solid:true,w:.99,d:.99}));
+      solids.push(...escape.floorCrowd);
+    }
+  }
+  const custom=blocker || escape.floorCrowd;
   // Prefer a landing in the aisle connected to the door. A finer grid also
   // finds narrow staff passages that lie between the quarter-metre samples.
-  const nodes = blocker ? pathsFromDoor(room,.25,BODY_RADIUS,solids) :
+  const nodes = custom ? pathsFromDoor(room,.25,BODY_RADIUS,solids) :
     (view.exits ??= pathsFromDoor(room,.25,BODY_RADIUS,solids));
   const others=peopleInRoom(view,actor);
   const canLand = node => {
@@ -306,14 +333,14 @@ function planEscape(view, actor, blocker) {
   }
   let nearest = landing(nodes);
   if (!nearest && nodes.length) {
-    const fine = blocker ? pathsFromDoor(room,.125,BODY_RADIUS,solids) :
+    const fine = custom ? pathsFromDoor(room,.125,BODY_RADIUS,solids) :
       (view.fineExits ??= pathsFromDoor(room,.125,BODY_RADIUS,solids));
     nearest = landing(fine);
   }
   if (nearest) {
     const route = [];
     for (let node = nearest; node; node = node.prev) route.push(node);
-    escape.path = [exit,...(turnPoint?[turnPoint]:[]),{a:0,b:0},...route.reverse()];
+    escape.path = room.venue?.level?route.reverse():[exit,...(turnPoint?[turnPoint]:[]),{a:0,b:0},...route.reverse()];
   } else {
     escape.retry = .8;
     view.exits = view.fineExits = null;
@@ -345,12 +372,14 @@ function planEscape(view, actor, blocker) {
 // blocked person relinquish their place if they cannot make progress.
 function thresholdBudget(view,actor,dt,budget){
   const {plan:r}=view,at=roomLocal(r,actor.x,actor.z);
-  const gap=Math.hypot(actor.x-r.x,actor.z-r.z);
+  const upper=r.venue?.level;
+  const offset=pt=>upper?Math.hypot(pt.a-r.stairs.portal,r.depth-pt.b):Math.hypot(pt.a+(r.skew||0)*pt.b,pt.b);
+  const gap=offset(at);
   if(gap>1.54 || at.b<0)return budget;
   const lead=view.exiting;
   if(lead && lead!==actor && !lead.gone && lead.escape?.path?.length &&
-      Math.hypot(lead.x-r.x,lead.z-r.z)<1.64 && roomLocal(r,lead.x,lead.z).b>-.23 && (lead.escape.stalled||0)<.38){
-    const side=Math.abs(at.a+(r.skew||0)*at.b);
+      offset(roomLocal(r,lead.x,lead.z))<1.64 && roomLocal(r,lead.x,lead.z).b>-.23 && (lead.escape.stalled||0)<.38){
+    const side=Math.abs(upper?at.a-r.stairs.portal:at.a+(r.skew||0)*at.b);
     return Math.min(budget,Math.max(0,gap-.92-Math.min(.5,side*.45)));
   }
   if(lead!==actor)actor.escape.stalled=0;
@@ -371,8 +400,9 @@ function advanceEscape(view, actor, dt, player) {
     const gun = roomLocal(room,player.x,player.z), at = roomLocal(room,actor.x,actor.z);
     // Nor does everybody make a dash past it. With whoever holds it further into the room but still between them and
     // the door, the timid get down where they are and stay down, while the rest go round and out.
-    const past = gun.b > .2 && gun.b < at.b-.5 && temperament(actor).nerve < .34;
-    if ((Math.hypot(gun.a,gun.b) < 2.1 || past) && at.b > .2 && Math.hypot(at.a,at.b) > 1.4 && Math.hypot(at.a-gun.a,at.b-gun.b) > 1.1) {
+    const past = (room.venue?.level?gun.b>at.b+.5:gun.b>.2 && gun.b<at.b-.5) && temperament(actor).nerve<.34;
+    const exitGap=room.venue?.level?Math.hypot(gun.a-room.stairs.portal,gun.b-room.depth):Math.hypot(gun.a,gun.b);
+    if ((exitGap < 2.1 || past) && at.b > .2 && Math.hypot(at.a,at.b) > 1.4 && Math.hypot(at.a-gun.a,at.b-gun.b) > 1.1) {
       if (!actor.sitting) actor.clip = 'cower';
       actor.stride = 0; escape.speed = 0; escape.path = null; escape.retry = .25; escape.pinned = true;
       return false;
@@ -414,7 +444,11 @@ function advanceEscape(view, actor, dt, player) {
   }
   const pace=actor.limp?recoveryPace(actor):escape.pace;
   escape.speed=Math.min(pace,escape.speed+10*dt);
-  const budget = thresholdBudget(view,actor,dt,escape.speed*dt);
+  if(room.venue?.level){
+    const at=roomLocal(room,actor.x,actor.z);
+    if(at.b>=room.depth-1.18 && Math.abs(at.a-room.stairs.portal)<.41)return true;
+  }
+  const budget=thresholdBudget(view,actor,dt,escape.speed*dt);
   let left = budget;
   while (left > 0 && escape.path.length) {
     // After sidestepping another witness, aim at the farthest visible point.
@@ -431,6 +465,7 @@ function advanceEscape(view, actor, dt, player) {
         if (Math.abs(crossing) > DOOR / 2 - BODY_RADIUS) continue;
       }
       if (body && crossesFixture(at,target,body,BODY_RADIUS)) continue;
+      if(escape.floorCrowd?.some(t=>crossesFixture(at,target,t,BODY_RADIUS)))continue;
       if (room.things.some(t => t.solid && crossesFixture(at,target,t,BODY_RADIUS))) continue;
       escape.path.length = i + 1;
       break;
@@ -481,6 +516,12 @@ function advanceEscape(view, actor, dt, player) {
 export function stepEscape(view, actor, dt, outside, player) {
   if (actor.gone)return false;
   const clip=actor.clip,time=actor.time;
+  const route=actor.escape;
+  if(view.lobby && route.descending){
+    descendClub(view,actor,dt,player);
+    return false;
+  }
+  if(route.downstairs)view=view.lobby;
   const arrived=advanceEscape(view,actor,dt,player);
   if(actor.clip!==clip && !actor.sitting){
     if(!actor.from || (clip && actor.fade<.5)){
@@ -490,6 +531,13 @@ export function stepEscape(view, actor, dt, outside, player) {
   }
   actor.fade=Math.max(0,(actor.fade||0)-dt*4.6);
   if (!arrived) return false;
+  if(view.plan.venue?.level){
+    // The upper door is internal. Keep the same witness until they
+    // have descended both runs and crossed the street door below.
+    route.descending=1;
+    return false;
+  }
+  if(route.downstairs)view.visitors?.delete(actor);
   actor.gone = true;
   if(view.exiting===actor)view.exiting=null;
   outside?.(actor);

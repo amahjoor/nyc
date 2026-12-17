@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {planRoom,planUpstairs,buildRoom} from '../dist/interiors.js';
-import {roomPoint,walkAisle} from '../dist/room.js';
+import {roomLocal,roomPoint,walkAisle} from '../dist/room.js';
 import {crossClubStairs} from '../dist/club-plan.js';
-import {populateShop,counterPath} from '../dist/shop-life.js';
+import {fleeShop,populateShop,counterPath,stepEscape} from '../dist/shop-life.js';
 import {activeDJ} from '../dist/record-player.js';
 
 const entry=(name='Public Records',width=9,depth=12,hand=1)=>({
@@ -85,4 +85,34 @@ test('walk to the booth, upstairs and back through either winding without a heig
       }
       assert.equal(levelChanges,2);
     }
+});
+
+test('the upper crowd funnels through the rear flight and the street door, even around an ongoing set',()=>{
+  for(const name of ['Disco','Public Records'])for(const [w,d] of [[6.4,7],[7,10],[7,12],[9,12]]){
+    const plan=planRoom(entry(name,w,d,-1)),lobby=visit(plan);
+    const upper=visit(planUpstairs(plan),lobby.floor+plan.venue.rise);
+    upper.lobby=lobby;lobby.upper=upper;
+    const seen=new Set(),outside=new Set();
+    upper.actors.forEach((actor,i)=>fleeShop(upper,actor,i*.19));
+    for(let i=0;i<1200 && outside.size<upper.actors.length;i++){
+      for(const person of upper.actors){
+        if(person.gone)continue;
+        const y=person.y;
+        stepEscape(upper,person,1/30,actor=>{
+          assert.ok(actor.escape.downstairs && seen.has(actor));
+          assert.ok(roomLocal(plan,actor.x,actor.z).b<0);
+          assert.equal(actor.y,lobby.floor);
+          outside.add(actor);
+        });
+        if(person.escape.descending)seen.add(person);
+        if(person.escape.downstairs || person.escape.descending){
+          assert.ok(Math.abs(y-person.y)<.065);
+          for(const other of upper.actors)if(other!==person && !other.gone && other.escape.descending)
+            assert.ok(Math.hypot(person.x-other.x,person.z-other.z,person.y-other.y)>.53);
+        }else assert.ok(roomLocal(plan,person.x,person.z).b>0);
+      }
+    }
+    assert.equal(outside.size,upper.actors.length,name+' '+w+' x '+d);
+    assert.equal(lobby.visitors.size,0);
+  }
 });
