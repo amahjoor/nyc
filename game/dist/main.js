@@ -3751,7 +3751,7 @@ function syncScene(dt,controls,fieldApproach) {
       if(officer.look && !sharedExtras.some(a=>a.contactActor===officer))sharedExtras.push({...officer,contactActor:officer,heading:officer.angle,clip:officer.reaction?.clip || (officer.aiming?'aim':undefined)});
     }
   }
-  sportsCourts?.updateLife(p,dt,started&&!cityView&&!aloft&&!traveling&&!subwayVisit,pickup?.courtId,fieldApproach,crowd.roleHurt);
+  sportsCourts?.updateLife(p,dt,started&&!cityView&&!aloft&&!traveling&&!subwayVisit,pickup?.courtId,fieldApproach,crowd.roleHurt,pickup?.state);
   const localActors=busDrivers.concat(transportScene.guests,pickup?.actors||[],sportsCourts?.actors||[]);
   const pickups=pizzaShift?.customers()||[];
   for(const guest of pickups){

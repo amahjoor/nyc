@@ -18,11 +18,15 @@ const lowDribble={...stance,hips:['x',16,'z',-5],upperarm_l:['z',-48,'y',-38],lo
 const actionClips={release:'pickupShot',pass:'pickupPass',lob:'basketballLob',jump:'basketballJump',
   catch:'basketballCatch',rebound:'basketballRebound',steal:'basketballSteal'};
 const paired=['Dribble','Crossover','Layup','Shuffle'];
-export const basketballClips=['pickupSet','basketballGuard','basketballShotLeft',...Object.values(actionClips),
+export const basketballClips=['basketballCelebrate','pickupSet','basketballGuard','basketballShotLeft',...Object.values(actionClips),
   ...paired.flatMap(move=>['Right','Left'].map(side=>'basketball'+move+side))];
 
 export function writeBasketballMoves(motion,mirror){
   const define=(name,seconds,keys,loop=false)=>motion.define(name,{seconds,keys,loop});
+  const up={upperarm_r:['z',-57,'y',19],lowerarm_r:['x',-28],hand_r:['z',18],
+    upperarm_l:['z',32,'y',-23],lowerarm_l:['x',-56],'+spine_02':['z',5]};
+  const pump={...up,upperarm_r:['z',-16,'y',27],lowerarm_r:['x',-77],'+spine_02':['z',-2,'x',6]};
+  define('basketballCelebrate',1.28,[[0,{}],[.22,up],[.48,pump],[.72,up],[1.28,{}]]);
   define('pickupSet',1,[[0,pocket],[.23,{...pocket,pelvis:[0,-.15,.03]}],[.60,pocketHigh],[1,pocketHigh]]);
   const jumper=[[0,pocketHigh],[.13,follow],[.28,follow],
     [.44,{...pocket,pelvis:[0,-.15,0],upperarm_r:follow.upperarm_r,hand_r:follow.hand_r}],[.59,{}]];

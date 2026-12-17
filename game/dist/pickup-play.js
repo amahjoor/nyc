@@ -5,7 +5,7 @@ import { dribbleRate, jumpLift, placeBasketball } from './basketball.js';
 import {createShotMeter} from './shot-meter.js';
 import { basketballPose } from './basketball-motion.js';
 
-const TEAM=[0x60aeec,0xffac66];
+import {courtRegulars,PICKUP_COLORS as TEAM} from './basketball-regulars.js';
 const bound=n=>Math.max(-1,Math.min(1,n));
 const timecode=seconds=>{
   const whole=Math.ceil(seconds);
@@ -336,13 +336,14 @@ export function createPickupPlay({courts,scene,floorAt,turfAt,$,sim,notice,lobby
         p.x=pos.x;p.y=y;p.z=pos.z;p.angle=visual.heading;p.grounded=true;p.vy=0;
         p.velocityX=velocity.x;p.velocityZ=velocity.z;
       }else if(q.user===null){
-        visual.look=marksLooks[i]??={...dress('athletic',seeded(venue.id*131+i*43+514)),variant:1,top:TEAM[q.team]};
+        const regular=basket?courtRegulars(court)[i]:null;
+        visual.look=regular?.look ?? (marksLooks[i]??={...dress('athletic',seeded(venue.id*131+i*43+514)),variant:1,top:TEAM[q.team]});
         const clip=pose?.clip??gait,time=pose?.time??visual.gait;
         if(clip!==visual.clip){
           visual.from=visual.clip;visual.fromTime=visual.time;visual.fade=visual.from?1:0;visual.clip=clip;
         }
         visual.fade=Math.max(0,visual.fade-dt*8.4);visual.time=time;
-        actors.push({shotOwner:visual.look,...pos,y,heading:visual.heading,look:visual.look,clip,time,pickupHands:hands,
+        actors.push({regular:regular?.id,shotOwner:regular || visual.look,...pos,y,heading:visual.heading,look:visual.look,clip,time,pickupHands:hands,
           from:pose?.weight?gait:visual.from,fromTime:pose?.weight?visual.gait:visual.fromTime,
           fade:pose?.weight?1-pose.weight:visual.fade});
       }

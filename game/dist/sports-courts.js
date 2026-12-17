@@ -1,4 +1,5 @@
 import * as THREE from './vendor/three.module.min.js';
+import {createBasketballLife,warmupAssets} from './basketball-life.js';
 import {basketballPaint} from './court-paint.js';
 import {createCourtHardware,fitPlayground} from './court-hardware.js';
 import { courtTargets, toCourt } from './pickup-match.js';
@@ -155,7 +156,7 @@ function buildCourt(court, heightAt, assets, detail, reusePaint) {
 
 export function createSportsCourts(courts, { scene, heightAt, physics, sound = () => {} }) {
   const active = new Map(), courtIds = new Map(courts.map((court, id) => [court, id])), actors = [];
-  let assets, practiceAssets, lastX = Infinity, lastZ = Infinity, revision;
+  let assets, practiceAssets, hoopAssets, lastX = Infinity, lastZ = Infinity, revision;
   function remove(court, view) {
     view.life?.ball.removeFromParent();
     view.dispose(); physics.replace('court:' + court.x + ',' + court.z, []); active.delete(court);
@@ -198,7 +199,7 @@ export function createSportsCourts(courts, { scene, heightAt, physics, sound = (
           const paint=view.dispose(true);
           Object.assign(view,buildCourt(court,heightAt,assets,paint?.detail,paint?.material));
           mount(court, view);
-          view.life?.refreshTerrain();
+          view.life?.refreshTerrain?.();
         }else view.setDetail(distance);
       }
       revision = terrainRevision; lastX = visible ? focus.x : Infinity; lastZ = focus.z;
@@ -210,7 +211,7 @@ export function createSportsCourts(courts, { scene, heightAt, physics, sound = (
         active.set(court, view);mount(court, view);
       }
     },
-    updateLife(focus, dt, visible, matchCourt = null, previous = null, injured = () => false) {
+    updateLife(focus, dt, visible, matchCourt = null, previous = null, injured = () => false, matchState = null) {
       actors.length = 0;
       const nearby = [];
       for (const [court, view] of active) {
@@ -219,15 +220,28 @@ export function createSportsCourts(courts, { scene, heightAt, physics, sound = (
           const elapsed=.48-view.netTime;
           view.scoringNet.scale.y=1+.52*Math.sin(elapsed*26)*Math.exp(-elapsed*6)*(view.netTime/.48);
         }
-        if (court.sport !== 'soccer') continue;
-        const distance = Math.hypot(focus.x - court.x, focus.z - court.z) - Math.hypot(court.length, court.width) / 2;
+        const basketball=court.sport==='basketball';
+        const distance = basketball
+          ? Math.hypot(focus.x-court.x,focus.z-court.z)-court.width*.5
+          : Math.hypot(focus.x - court.x, focus.z - court.z) - Math.hypot(court.length, court.width) / 2;
         if (distance > 115 && view.life) { view.life.ball.removeFromParent(); view.life = null; }
         if (view.life) view.life.ball.visible = false;
         if (visible && distance < (view.life ? 105 : 82))
-          nearby.push({court, view, distance});
+          nearby.push({court,view,distance:courtIds.get(court)===matchCourt?-Infinity:distance});
       }
       nearby.sort((a, b) => a.distance - b.distance);
       for (const {court, view} of nearby.slice(0, 2)) {
+        if(court.sport==='basketball'){
+          if(!view.life){
+            hoopAssets??=warmupAssets();
+            const floor=(x,z)=>view.floorAt(x,z)??heightAt(x,z);
+            view.life=createBasketballLife(court,hoopAssets,floor,sound,()=>{view.netTime=.48;});
+            scene.add(view.life.ball);
+          }
+          view.life.update(dt,courtIds.get(court)===matchCourt?matchState:null,injured);
+          actors.push(...view.life.actors);
+          continue;
+        }
         if (!view.life) {
           practiceAssets ||= soccerPracticeAssets();
           const fieldHeight = (x, z) => view.floorAt(x, z) ?? heightAt(x, z) + .06;
@@ -251,8 +265,8 @@ export function createSportsCourts(courts, { scene, heightAt, physics, sound = (
     dispose() {
       for (const [court, view] of active) remove(court, view);
       if (assets) for (const asset of Object.values(assets)) { asset.map?.dispose(); asset.dispose(); }
-      if (practiceAssets) {
-        practiceAssets.geometry.dispose(); practiceAssets.material.map.dispose(); practiceAssets.material.dispose();
+      for(const kit of [practiceAssets,hoopAssets])if(kit){
+        kit.geometry.dispose();kit.material.map.dispose();kit.material.dispose();
       }
       actors.length = 0;
     },

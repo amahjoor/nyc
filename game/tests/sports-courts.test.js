@@ -112,11 +112,11 @@ test('soccer fields stream in cast practice and warmups before pickup and keep t
   const basketball = courts.find(court => court.park === 'Grand Canal Court' && court.sport === 'basketball');
   let terrain = 8;
   const view = createSportsCourts([basketball, pitch], { scene, physics, heightAt: () => terrain,
-    sound: (sport, kind) => { assert.equal(sport, 'soccer'); sounds.add(kind); } });
+    sound: (sport, kind) => { if(sport==='soccer')sounds.add(kind); } });
   t.after(() => view.dispose());
   view.update(basketball, true, 0);
   view.updateLife(basketball, 1/60, true);
-  assert.deepEqual(view.actors, []);
+  assert.ok(view.actors.length>=6 && scene.getObjectByName('Playground basketball')?.visible);
   view.update(pitch, true, 0);
   view.updateLife(pitch, 1/60, true);
   const ball = scene.getObjectByName('Soccer practice ball');
@@ -239,4 +239,66 @@ test('the mesh, contact bodies and scoring plane agree on full and single-basket
     view.dispose();
     assert.equal(physics.groups.size,0);
   }
+});
+
+test('a court lends the same regulars to pickup and sends only the displaced players to the sideline',async t=>{
+  const {courtRegulars}=await import('../dist/basketball-regulars.js');
+  const previous=globalThis.document,brush=new Proxy({},{get:()=>()=>{}});
+  globalThis.document={createElement:()=>({getContext:()=>brush})};
+  t.after(()=>{if(previous)globalThis.document=previous;else delete globalThis.document;});
+  const court=courts.find(c=>c.park==='Grand Canal Court' && c.sport==='basketball');
+  const group=courtRegulars(court),elements=new Map();
+  assert.deepEqual(courtRegulars({...court}),group);
+  assert.equal(new Set(group.map(g=>g.look.member)).size,group.length);
+  const $=id=>{
+    if(!elements.has(id))elements.set(id,{style:{},addEventListener(){},setAttribute(){},classList:{toggle(){}}});
+    return elements.get(id);
+  };
+  const scene=new Scene(),sounds=new Set(),sim={player:{x:court.x,y:0,z:court.z,angle:0},updateGrounding(){}};
+  const view=createSportsCourts([court],{scene,physics:new StreetObjects(),heightAt:()=>0,sound:(_,name)=>sounds.add(name)});
+  t.after(()=>view.dispose());
+  view.update(court,true,0);view.updateLife(court,.05,true);
+  const warm=scene.getObjectByName('Playground basketball'),start=warm.position.clone();
+  const cast=new Map(view.actors.map(a=>[a.regular,a.look]));
+  assert.equal(cast.size,group.length);
+  assert.ok(group.length>=7 && group.length<=10);
+  assert.ok(view.actors.find(p=>p.sitting));
+  const clips=new Set();
+  for(let i=0;i<750;i++){
+    view.updateLife(court,.04,true);
+    for(const a of view.actors){
+      assert.ok(Number.isFinite(a.x+a.y+a.z+a.heading));
+      clips.add(a.clip);
+    }
+  }
+  assert.ok(warm.position.distanceTo(start)>.1);
+  assert.ok(sounds.has('bounce') && sounds.has('score'));
+  assert.ok([...clips].some(c=>c?.startsWith('basketballDribble')));
+  assert.ok([...clips].some(c=>c==='pickupShot' || c?.startsWith('basketballLayup') || c==='basketballShotLeft'));
+  const play=createPickupPlay({courts:[court],scene,floorAt:view.floorAt,turfAt:view.turfAt,$,sim,
+    lobby:()=>({sendPickup:()=>true}),notice(){}});
+  const match=createPickupMatch(court);
+  const slot=match.join(11);match.start();
+  play.enter({id:0,court},true);
+  const check=n=>{
+    play.receive({court:0,slot,state:JSON.parse(JSON.stringify(match.snapshot()))});
+    play.tick(.04,{},new Set(),101);
+    for(let i=0;i<130;i++)view.updateLife(court,.04,true,0,null,undefined,play.state);
+    assert.equal(warm.visible,false);
+    assert.equal(play.actors.length,6-n);
+    assert.equal(view.actors.length,group.length-play.actors.length);
+    const everyone=[...play.actors,...view.actors];
+    assert.equal(new Set(everyone.map(a=>a.regular)).size,cast.size);
+    for(const a of everyone)assert.equal(a.look,cast.get(a.regular));
+    for(const a of view.actors)assert.ok(Math.abs(toCourt(court,a.x,a.z).v)>court.width*.46);
+  };
+  check(1);
+  match.join(22);match.join(33);check(3);
+  match.join(44);match.join(55);match.join(66);check(6);
+  match.leave(33);check(5);
+  play.leave();view.updateLife(court,.01,true);
+  assert.ok(warm.visible);
+  view.update(court,true,1);
+  view.updateLife(court,.01,true);
+  for(const a of view.actors)assert.equal(a.look,cast.get(a.regular));
 });
