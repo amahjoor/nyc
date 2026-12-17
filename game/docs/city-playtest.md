@@ -138,3 +138,8 @@ This checklist tracks the web and desktop game. A checked item has been exercise
 - [ ] Drive into the river slowly, then at speed. Check splash, loss of traction and power, floating, sinking and getting out. Repeat as a passenger and on a pier.
 - [ ] Board a ferry, watch it cast off and travel across the harbor, move onboard and get off at the destination. Check the return trip, waiting at the dock, fares, missed sailings and arriving at Ellis Island.
 - [ ] Cast from a pier, choose where a lure lands, watch for a bite, set the hook, play a fish against line tension and land or release it. Also test a missed bite, a lost fish and leaving the water's edge.
+
+## Shared rides
+
+- [ ] Join a friend in a car or police cruiser. Drive with multiple distinct seats, switch drivers and leave from either side. Check seat contention, disconnections and passenger placement on each client.
+- [ ] Share a hailed cab and set the destination from either passenger's seat. For a ride booked on the phone, preserve the original caller’s destination and check that a second rider can join without changing it.
