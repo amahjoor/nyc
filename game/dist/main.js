@@ -891,7 +891,7 @@ function resolveMelee(event) {
   const {action,x,y,z,angle,low}=event, kick=event.kind==='kick';
   audio.effect('swing',sim.player,.32,11);
   if (event.vehicleId!=null) {
-    if (sim.strikeVehicle(event,5)) audio.effect('roofHit',event,.66,19);
+    if (sim.strikeVehicle(event,5)) audio.effect(event.roof?'roofStomp':'panelHit',event,.7,19);
     return;
   }
   const target=action?.point && action.touched!==false && !action.target?.guest ? action.target : null;
@@ -919,7 +919,7 @@ function resolveMelee(event) {
       return target;
     }
   }
-  if (!low && sim.strikeVehicle(event,kick?5:3)) audio.effect('roofHit',event,.55,19);
+  if (!low && sim.strikeVehicle(event,kick?5:3)) audio.effect('panelHit',event,kick ? .7:.55,19);
   else if (!kick) sim._say('You swing at the air.');
 }
 let grabbedPerson=null, menuGrapple=false, shoulderSide=1;
@@ -4649,8 +4649,11 @@ function frame(now) {
           down:4.5});
       }
       else if(event.kind==='propImpact' && sim.elapsed-event.at<.4){
-        const material={bag:'bagHit',basket:'tinHit',rail:'railHit',lamp:'poleHit',sapling:'timberHit',chair:'timberHit','cafe-table':'tinHit',sandwichboard:'timberHit','patio-planter':'timberHit'}[event.prop];
-        if(material)audio.effect(material,event,Math.min(.95,.23+event.speed*.047),40,true);
+        const material={bag:'bagHit',basket:'basketHit',rail:'railHit',lamp:'poleHit',sapling:'timberHit',chair:'timberHit','cafe-table':'tinHit',sandwichboard:'timberHit','patio-planter':'timberHit'}[event.prop];
+        if(material){
+          const level=event.prop==='basket' ? .34+event.speed*.055 : .23+event.speed*.047;
+          audio.effect(material,event,Math.min(.95,level),40,true);
+        }
       }
       else if(event.kind==='vault' || event.kind==='climb'){
         audio.effect('cloth',sim.player,.27,8);

@@ -853,3 +853,42 @@ test('two sidewalk guests can talk across a café table until the listener walks
   assert.equal(world.tables.pair,null);
   assert.equal(world.patio.actors,null);
 });
+
+test('material strikes keep a low panel thump and a longer wire rattle, spatial and reusable',async t=>{
+  const audio=useAudio(t);
+  await audio.setEnabled(true);
+  const {world,ctx}=audio;
+  world.buffer={};
+  world.regions=JSON.parse(readFileSync(new URL('../dist/assets/audio/regions.json',import.meta.url)));
+  const here={x:1,y:0,z:0};
+  world.listener={x:0,y:0,z:0};
+  world.playing=true;
+  const start=ctx.clips.length;
+  audio.effect('basketHit',{x:40,z:40},.81,18);
+  assert.equal(ctx.clips.length,start);
+  function hit(family,volume=.78){
+    const n=ctx.clips.length;
+    audio.effect(family,here,volume,18);
+    return ctx.clips[n].buffer;
+  }
+  const panel=hit('panelHit'),roof=hit('roofStomp'),soft=hit('basketHit',.42),bin=hit('basketHit');
+  assert.notEqual(roof,panel);
+  assert.equal(hit('panelHit'),panel);
+  assert.equal(hit('basketHit'),bin);
+  assert.ok(ctx.clips.some(c=>c.buffer===world.buffer&&c.offset===world.regions.cabinHit2[0]));
+  function energy(buffer,start,end,high=false){
+    const s=buffer.getChannelData(0);
+    assert.equal(Math.abs(s[0]),0);assert.equal(Math.abs(s.at(-1)),0);
+    assert.ok(s.every(n=>Number.isFinite(n)&&Math.abs(n)<=1));
+    let e=0;
+    for(let i=start*24;i<end*24;i++)e+=(s[i]-(high?s[i-1]:0))**2;
+    return e;
+  }
+  assert.ok(energy(panel,1,160)>20*energy(panel,270,400));
+  assert.ok(energy(bin,1,160,true)>3*energy(panel,1,160,true));
+  assert.ok(energy(bin,270,400)>8*energy(soft,270,400),'second impact when tipped');
+  world.playing=false;
+  const before=ctx.clips.length;
+  audio.effect('basketHit',here,.72,18);
+  assert.equal(ctx.clips.length,before);
+});

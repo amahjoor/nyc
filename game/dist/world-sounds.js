@@ -1,3 +1,4 @@
+import { materialImpact } from './impact-sounds.js';
 import { TableTalk } from './table-talk.js';
 import { RecordPlayer } from './record-player.js';
 import { RoomSounds } from './room-sounds.js';
@@ -214,6 +215,19 @@ export class WorldSounds {
     return clips[index] ?? fallback;
   }
   effect(family, actor, volume, range, exterior = false) {
+    if(family==='panelHit' || family==='roofStomp' || family==='basketHit'){
+      if(!this.playing || !this.listener || this.position(actor,range,exterior).gain*volume<.001)return;
+      const heavy=volume>.61, key=family+(heavy ? 'Hard':'Soft');
+      const cache=this.impactBanks??=new Map();
+      if(!cache.has(key))cache.set(key,materialImpact(this.c,family,heavy));
+      const rate=(heavy ? .92:.99)+Math.random()*.08;
+      this.play(family,actor,volume,range,rate,exterior,cache.get(key));
+      if(family!=='basketHit'){
+        // A little of the recorded in-cabin rattle behind the panel.
+        this.play(heavy?'cabinHit2':'cabinHit1',actor,volume*.41,range,rate,exterior);
+      }
+      return;
+    }
     this.play(this.variation(family), actor, volume, range, 0.97 + Math.random() * 0.06, exterior);
   }
   pickupContact(sport, kind, at, force) {
