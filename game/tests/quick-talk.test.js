@@ -290,3 +290,43 @@ test('a real grocery gift leaves the player’s hand once, raises trust and cann
   bag.setHand('grocery-apple');bag.basket={units:[]};assert.equal(w.giftFor(c),undefined);
   assert.equal(bag.inventory['grocery-apple'],1);
 });
+
+test('in-person job questions get a specific answer and stay attached to the follow-up',()=>{
+  const scenarios={cook:/hot side/,cashier:/register/,barber:/cut hair/,server:/wait tables/,dj:/playing tonight/,bartender:/bar/};
+  for(const [role,pattern] of Object.entries(scenarios)){
+    const w=play(),a={...subject(14),spot:{role}};
+    w.sim.doorway={plan:{place:{kind:'american'},kind:'eat',staff:[a.spot]},actors:[a]};
+    const first=spokenTurn(w,a,'Hey, what do you do for work?');
+    assert.match(first.text,pattern);
+    assert.equal(w.focusAbout(a).positive,'Ask more');
+    const next=w.quickTurn(a,'greet');
+    assert.equal(next.player,first.followUp);
+    assert.equal(next.change.trust,1);
+    assert.equal(w.focusAbout(a).positive,'Chat');
+  }
+});
+
+test('a person remembers their neighborhood and a disagreement without giving up private details to a stranger',()=>{
+  const w=play(),a=subject(11);
+  const first=spokenTurn(w,a,'Are you from around here?');
+  const next=spokenTurn(w,a,first.followUp);
+  assert.equal(next.event,'connection');
+  const second=play();second.restore(JSON.parse(JSON.stringify(w.record)));
+  const person=subject(11);
+  const recalled=spokenTurn(second,person,'Where did you grow up?');
+  assert.ok(recalled.text.includes(first.text));
+  second.quickTurn(person,'intimidate');
+  const why=spokenTurn(second,person,'Why are you upset with me?');
+  assert.match(why.text,/threatened/);
+  assert.equal(why.event,'ordinary');
+  assert.match(spokenTurn(second,person,'Where are you from?').text,/myself/);
+  const stranger=subject(12);
+  assert.doesNotMatch(spokenTurn(second,stranger,'Do you remember me?').text,/threatened/);
+});
+
+test('a companion knows why they came to a cafe, and a rider has somewhere to be',()=>{
+  const w=play(),a={...subject(),socialContact:{id:'maya'},plan:{kind:'coffee'},sitting:true};
+  assert.match(spokenTurn(w,a,'What are you doing here?').text,/coffee with you/);
+  const rider={...subject(6),subway:true,aboard:true,sitting:true};
+  assert.match(spokenTurn(w,rider,'What are you up to?').text,/across town/);
+});

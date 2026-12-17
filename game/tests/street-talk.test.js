@@ -256,3 +256,22 @@ test('a player can ask how far the court is and accept the same pin two turns la
   f.panel.options.find(r=>r.name==='Show Grand Canal Court on map').choose();
   assert.equal(f.pin.x,120);
 });
+
+test('the public fallback can ask for clarification without inventing a sale or starting an unrelated story',async t=>{
+  t.mock.method(globalThis,'fetch',async()=>new Response('offline',{status:503}));
+  const f=fixture(streetReply);
+  f.work.record.cart=true;f.work.record.cups=2;
+  f.open();
+  await f.panel.send('My name is Blake.');
+  assert.match(f.panel.rows.at(-1).text,/Blake/);
+  await f.panel.send('Why does the train change tracks?');
+  const reply=f.panel.rows.at(-1).text;
+  assert.match(reply,/guessing|another way|new one/);
+  assert.ok(!f.panel.options.some(row=>row.name==='Ask for spare change'));
+  await f.panel.send('Could any coffee beans fly?');
+  assert.notEqual(f.panel.rows.at(-1).text,reply);
+  assert.ok(!f.panel.options.some(row=>row.name.includes('Offer a coffee')));
+  await f.panel.send('I missed my bus.');
+  assert.match(f.panel.rows.at(-1).text,/doors/);
+  f.panel.close();
+});

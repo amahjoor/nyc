@@ -1,3 +1,4 @@
+import {neighborQuestion,neighborTurn} from './neighbor-talk.js';
 import {reactToLine} from './dialogue-mood.js';
 import {checkIn,choiceResult,storyChoice} from './neighborhood-news.js';
 import {stories} from './sidewalk-stories.js';
@@ -32,7 +33,7 @@ function sceneFor(work,person){
     const dining=room.kind==='eat'||room.kind==='bar';
     title??=staff?'Staff':person.sitting?'Guest':'Shopper';
     if(person.sitting && dining)subjects=room.kind==='bar'?['table','sketch','lunch']:cafe;
-    else if(person.machine || staff && room.style==='coffee'){
+    else if(person.machine || staff && room.style==='coffee' && (!role || ['barista','cashier','counter'].includes(role))){
       title='Barista';subjects=['foam','names','counter'];
     }else if((room.finish?.bakery || room.style==='bakery') && staff)subjects=['bakery','dough','dozen'];
     else if(room.place?.kind==='barber')subjects=staff?barber:walk;
@@ -54,7 +55,7 @@ function sceneFor(work,person){
     const h=work.hours?.()??13;
     subjects=h<5||h>=21?['late','quiet',...walk]:h<10?['morning',...walk]:walk;
   }
-  return {room,title:title||'Passerby',subjects,moment,serving:Boolean(person.serviceOwner && person.carry)};
+  return {room,title:title||'Passerby',subjects,moment,meeting:person.socialContact && person.plan?.kind,serving:Boolean(person.serviceOwner && person.carry)};
 }
 
 function topicFor(ctx){
@@ -99,6 +100,7 @@ export function contextFor(work,person){
   else if(bump)ctx.special='bump';
   else if(person.yelling || person.scare>2.45)ctx.special='nearMiss';
   else if(state.tension>0 || recent?.sharp || person.recalls)ctx.special='tension';
+  else if(recent?.topic && entry?.followUp)ctx.special='topic';
   else if(recent?.story && recent.beat<3)ctx.special='story';
   else if(!recent && entry?.news && entry.subjects?.at(-1)===entry.news.story)ctx.special='news';
   else if(!recent && state.closeness>=4)ctx.special='friend';
@@ -108,7 +110,7 @@ export function contextFor(work,person){
 const labels={
   check:['Pay check','Refuse'],calling:['Ask to stop','Insult'],hurt:['Check on them','Mock'],
   bump:['Apologize','Blame them'],nearMiss:['Check on them','Blame them'],tension:['Make amends','Double down'],
-  story:['Follow up','Insult'],news:['Check back','Insult'],friend:['Catch up','Insult']
+  topic:['Ask more','Insult'],story:['Follow up','Insult'],news:['Check back','Insult'],friend:['Catch up','Insult']
 };
 export function focusAbout(work,person){
   const ctx=contextFor(work,person),{special,entry,state}=ctx;
@@ -211,6 +213,10 @@ function answer(ctx,kind,result,said){
       'I appreciate it. Let’s take it slow.','repair');
     return spoken(ctx,line,kindReply(ctx,'apology'),'repair');
   }
+  if(special==='topic' && kind==='greet' && !said){
+    const answer=neighborTurn(ctx,ctx.entry.followUp);
+    if(answer)return {...answer,player:ctx.entry.followUp,name:ctx.identity.name};
+  }
   if(kind==='compliment')return spoken(ctx,line,kindReply(ctx,'compliment'),'connection');
   if(special==='calling')return spoken(ctx,line,'I’m already on with dispatch. Please step away.');
   if(special==='hurt')return spoken(ctx,line,'Yeah. I’m awake. Please get somebody.');
@@ -242,11 +248,11 @@ export function rememberExchange(work,person,ctx,turn){
   if(turn.checked)entry.news=null;
   if(turn.story && turn.beat===3)entry.news={story:turn.story,other:turn.other===true};
   entry.turns=((entry.turns||0)+1)%65536;
-  entry.followUp=turn.beat<3?turn.followUp:'';
+  entry.followUp=turn.beat<3 || turn.topic?turn.followUp:'';
   const after=work.phone?.()?.relationshipFor?.(identity.key) || entry.relationship;
   turn.change=relationshipChange(state,after);
   reactToLine(person,turn);
-  person.exchange={at:now,story:turn.story,beat:turn.beat,sharp:turn.sharp,change:turn.change};
+  person.exchange={at:now,topic:turn.topic,story:turn.story,beat:turn.beat,sharp:turn.sharp,change:turn.change};
   if(ctx.bump)delete person.streetContact;
   work.save();
   return turn;
@@ -276,19 +282,23 @@ export function chatOptions(work,person){
     const {story,beat}=ctx.recent;
     return beat===2?[stories[story][4],storyChoice(story),stories[story][6]]:[stories[story][2]];
   }
-  if(ctx.special)return [];
-  return [stories[topicFor(ctx)][0]];
+  const question=neighborQuestion(ctx);
+  if(ctx.special)return question?[question]:[];
+  return [stories[topicFor(ctx)][0],question].filter(Boolean);
 }
 
 export function spokenTurn(work,person,text){
   const ctx=contextFor(work,person);
   if(ctx.special==='story'){
     const {story,beat}=ctx.recent,words=stories[story];
+    if(/^(?:tell me more|really|and then|go on|how come|what happened next)[.?!]*$/i.test(text.trim()))return quickTurn(work,person,'greet',text);
     if(beat===2 && text===words[6])return quickTurn(work,person,'taunt',text);
     if(text===words[beat*2] || beat===2 && text===storyChoice(story))return quickTurn(work,person,'greet',text);
   }
   if(ctx.special==='news' && text===checkIn(ctx.entry.news).question ||
     !ctx.special && text===stories[topicFor(ctx)][0])return quickTurn(work,person,'greet',text);
+  const direct=neighborTurn(ctx,text);
+  if(direct)return rememberExchange(work,person,ctx,{...direct,player:text,name:ctx.identity.name});
   const kind=({start:'greet',compliment:'compliment',insult:'taunt',threat:'intimidate',apology:'apology'})[socialIntent(text)];
   if(!kind || kind==='greet' && work.sim.shopping?.collection?.actor===person)return;
   return quickTurn(work,person,kind,text);

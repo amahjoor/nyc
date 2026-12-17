@@ -72,16 +72,41 @@ function offlineTurn({name,story},facts,rows) {
     return {text:'Yeah, let’s keep in touch.',action:'number',followUp:'What are you up to later?'};
   if (asksForPlace(latest) && facts.nearby)
     return {text:`There’s ${facts.nearby} close by. Want me to point it out?`,action:'map',followUp:'What do you like about this block?'};
-  if (/coffee/.test(latest) && facts.actions.includes('coffee'))
+  if (/\b(?:selling|buy|have|want|spare|get|need)\b.*\bcoffee\b/.test(latest) && facts.actions.includes('coffee'))
     return {text:'Actually, I could go for a coffee. Are you selling?',action:'coffee',followUp:'How do you take yours?'};
-  if (/change|spare|dollar/.test(latest) && facts.actions.includes('change'))
+  if (/\b(?:spare (?:change|a (?:dollar|buck))|have any change|got (?:a dollar|any change))\b/.test(latest) && facts.actions.includes('change'))
     return {text:'Want me to check my pockets?',action:'change',followUp:'How’s the rest of your day going?'};
-  if (/my name|remember me/.test(latest) && facts.playerName) return {text:`You told me to call you ${facts.playerName}.`,followUp:story[2]};
-  if (/your name|who are you/.test(latest)) return {text:`I’m ${name}. ${story[0]}`,followUp:story[2]};
+  const simple=latest.replace(/[’']/g,'').replace(/[^a-z0-9]+/g,' ').trim();
+  if(/^((hey |hi )?(my name is|call me) )/.test(simple) && facts.playerName)
+    return {text:'Hey, '+facts.playerName+'. I’m '+name+'.',followUp:'What do you do for work?'};
+  if (/my name|remember me/.test(latest) && facts.playerName) return {text:'You told me to call you '+facts.playerName+'.'};
+  if (/your name|who are you/.test(latest)) return {text:'I’m '+name+'.',followUp:'What do you do for work?'};
   if (latest===story[2].toLowerCase()) return {text:story[3],followUp:personalQuestion,event:'connection'};
-  if (rows.some(row=>row.who==='them' && row.text.includes(story[0])))
-    return {text:story[1],followUp:story[2]};
-  return {text:story[0]+' '+story[1],followUp:story[2]};
+  const recent=rows.filter(r=>r.who==='them').map(r=>r.text);
+  function fresh(...lines){
+    const unused=lines.filter(line=>!recent.includes(line));
+    const pool=unused.length?unused:lines;
+    return pool[(hashOf(name)+rows.length)%pool.length];
+  }
+  if(facts.relationship?.unresolvedConflict)return {text:fresh('Can we talk about what happened first?','I’m still thinking about what you said.'),followUp:'Why are you upset with me?'};
+  if(/^(?:i )?(?:missed|lost) (?:my |the |a )?(?:train|bus|ferry)\b/.test(simple))
+    return {text:'That moment when the doors close right in front of you. Where were you headed?'};
+  if(/^(?:hey|hi|hello|hi there|yo|can we talk|got a minute|can i ask you something)$/.test(simple))
+    return {text:fresh('Hey. What’s up?','Sure, I’ve got a minute.','Hi there. What’s on your mind?')};
+  if(/\b(?:tell me about yourself|what do you do for fun|what do you like about this block|your hobbies|your free time)\b/.test(simple))
+    return {text:story[0]+' '+story[1],followUp:story[2]};
+  if(/^(?:what do you think of|do you like|whats your favorite thing about) (?:this city|new york(?: city)?|nyc|living here)$/.test(simple))
+    return {text:fresh('I love that you can have a favorite bench and somehow it feels like your own little backyard.','I can get a decent meal on the walk home at midnight. Ask me again when the rent’s due.','I like that I see the same people every morning. We’re all late together.'),followUp:'Are you from around here?'};
+  if(/^(?:lol|haha|lmao|thats funny|thats wild|no way|i know right|thats crazy)$/.test(simple))
+    return {text:fresh('I wish I’d taken a picture.','Right? I had the same reaction.','That was my face too.')};
+  if(/^(?:what|sorry what|say that again|can you repeat that|come again|what did you say)$/.test(simple) && recent.length)
+    return {text:recent.at(-1)};
+  if(/^(?:yeah|yes|yup|sure|ok|okay|no|nah|nope)$/.test(simple))
+    return {text:/^n/.test(simple)?'Fair enough. What’s on your mind?':'All right. Go on.'};
+  // Ask for clarification instead of switching to an unrelated biography.
+  const asking=latest.includes('?') || /^(?:why|where|whats?|when|who|do|how|which|can|could|is|was|are)\b/.test(simple);
+  return {text:asking?fresh('I’m not sure what you mean. Can you put it another way?','I’d be guessing. What made you ask?','That’s a new one for me. What’s the story?'):
+    fresh('Go on. What happened?','Tell me a little more about that.','How do you feel about it?'),followUp:personalQuestion};
 }
 
 export async function streetReply(identity,facts,rows,signal,onPartial,onSpeech) {
@@ -309,8 +334,9 @@ export function talkToPerson(work,person) {
     suggested=null;
     if (place && (looking || reply.text.toLowerCase().includes(place.name.toLowerCase()) ||
         (reply.action==='map' && /directions|pin|map/.test(reference)))) suggested='map';
-    if (facts.actions.includes('change') && /spare change|spare a|dollars?|my pockets/.test(reference)) suggested='change';
-    if (facts.actions.includes('coffee') && /coffee|cup/.test(reference) && !looking) suggested='coffee';
+    if (facts.actions.includes('change') && (reply.action==='change' || /\b(?:spare (?:change|a (?:dollar|buck))|my pockets)\b/.test(reference))) suggested='change';
+    if (facts.actions.includes('coffee') && !looking &&
+        (reply.action==='coffee' || /\b(?:selling|buy|want|spare|need|like) (?:you )?(?:a |some )?(?:cup of )?coffee\b/.test(reference))) suggested='coffee';
     if (facts.actions.includes('number') && asksForNumber(text)) {
       const agrees=/^(?:yeah|yes|sure|absolutely|of course)\b|here[’']?s my number/i.test(reply.text);
       const declines=/\b(?:no|nope|prefer not|rather not|can[’']t|don[’']t)\b/i.test(reply.text);
