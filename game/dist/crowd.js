@@ -35,6 +35,7 @@ import { releasePatio, stepPatio } from './patio-stops.js';
 import { PedestrianGrid, clearTravel, hasStandingRoom, limitPedestrianStep, localWalkRoute, pedestrianRadius, recoverStandingRoom, smoothWalkRoute, walkTowards } from './pedestrian-motion.js';
 import { allocateWalkers } from './walk-demand.js';
 import { createStreetPopulation } from './street-population.js';
+import {stepRoomInjury} from './room-injury.js';
 import { behindPartition,roomLocal } from './room.js';
 import { countedSidewalkDensity, plazaVisitorsPerMetre } from './times-square-crowd.js';
 import { OUTFITS, WALKING_PACE } from './citylife.js';
@@ -1896,6 +1897,12 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
       // first recoil at the contact location before carrying momentum forward.
       if (r.justStruck) { dt=0; r.justStruck=false; }
       if (r.fall && r.rest===Infinity && r.grounded && r.angle>=Math.PI/2 && person.wound?.keeps==='drag' && !person.dead && !person.out) dragAlong(person,r,dt);
+      if(person.backToSeat && person.visit && !person.escape && !person.wound && !person.fear){
+        stepRoomInjury(person.visit.view,person,dt);
+        person.vx=person.reaction?r.vx:0;person.vz=person.reaction?r.vz:0;
+        person.fade=0;person.once=false;
+        return;
+      }
       stepImpulse(person,dt,(actor,x,z)=>{
         if (!bodyBlocked(actor,x,z)) return catchNeighbour(actor,x,z,others) || {x,z};
         if (!bodyBlocked(actor,actor.x,z)) return {x:actor.x,z,hit:{nx:-Math.sign(r.vx),nz:0}};

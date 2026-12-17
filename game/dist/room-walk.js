@@ -118,6 +118,26 @@ export function peopleInRoom(view,actor) {
   return others;
 }
 
+// A collision interrupts sitting but leaves the chair claimed. A fleeing
+// or incapacitated actor relinquishes it through the usual escape path.
+export function displaceFromSeat(view,person){
+  const spot=person.visit?.spot??person.spot,room=view?.plan;
+  if(!spot || !person.sitting || !view?.occupied)return;
+  if(!room || !view.occupied.has(spot) || person.seat?.leaving || person.wound || person.escape ||
+    person.dead || view.closed || view.handoff){
+    view.occupied.delete(spot);person.backToSeat=null;
+  }else{
+    const [x,z]=roomPoint(room,spot.a,spot.b);
+    const [fx,fz]=roomPoint(room,spot.a+(spot.da||0),spot.b+(spot.db||0));
+    const original=person.backToSeat?.original || person.seat;
+    const heading=original?.heading??(fx===x && fz===z?person.heading:Math.atan2(fx-x,fz-z));
+    const fixture=spot.fixture??original?.fixture??room.things.find(t=>t.solid && t.a===spot.a && t.b===spot.b);
+    const seat={...spot,x,z,y:view.floor,heading,fixture,fromY:view.floor,weight:0,progress:0};
+    person.backToSeat={view,person,room,seat,spot,original,lift:person.backToSeat?.lift??person.lift??0,wait:.26};
+  }
+  person.sitting=false;person.seat=null;person.lift=0;
+}
+
 // A newly arrived walker can interrupt a seat animation, including a hurried exit.
 export function roomSeatStep(view,actor,seat,dt) {
   const pose={x:actor.x,z:actor.z}, progress=seat.progress, weight=seat.weight;

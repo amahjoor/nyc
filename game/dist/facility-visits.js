@@ -157,6 +157,69 @@ function openChairApproach(v,others) {
     if(path)return {node,from,path};
   }
 }
+// Keep the current itinerary suspended while recovering the original
+// chair. Do not restart the visit, take a second order or charge twice.
+export function stepBackToSeat(view,person,dt){
+  const v=person.backToSeat;
+  if(!v)return false;
+  if(person.dead || person.gone || person.wound || person.escape || person.visit?.scared ||
+    person.visit?.interrupted || view.closed || view.handoff || !view.occupied.has(v.spot)){
+    if(!person.sitting)view.occupied.delete(v.spot);
+    person.backToSeat=null;
+    return false;
+  }
+  if(person.reaction)return true;
+  const {seat}=v;
+  if(person.sitting){
+    roomSeatStep(view,person,seat,dt);
+    if(seat.progress>=1){
+      // Service generators keep references to the original seat. Hand it
+      // back with the actual exit path, including the side used this time.
+      if(v.original?.path){
+        Object.assign(v.original,seat,{clearance:null});
+        person.seat=v.original;
+      }else person.seat=v.original||v.spot;
+      person.lift=v.lift;
+      person.backToSeat=null;
+      person.clip=null;person.from=null;person.stride=0;
+    }
+    return true;
+  }
+  if(v.wait>0){
+    v.wait-=dt;
+    roomPose(person,'idle',dt);
+    return true;
+  }
+  if(v.route){
+    v.route.age+=dt;
+    if(followRoute(view,person,v.route,dt) || v.route.age>3.2){
+      v.route=null;v.wait=.09;
+    }
+    return true;
+  }
+  const others=peopleInRoom(view,person);
+  const path=Math.hypot(seat.x-person.x,seat.z-person.z)<1.35 && chairPath(v,person,others);
+  if(path){
+    setChairPath(v,person,path);
+    seat.fromAngle=person.heading;
+    const diff=seat.heading-seat.fromAngle;
+    seat.turn=Math.atan2(Math.sin(diff),Math.cos(diff));
+    person.seat=seat;person.sitting=true;person.spot=v.spot;
+    return true;
+  }
+  // A person standing in the turn can block the near approach. Try the
+  // other side, then wait before querying the aisle again.
+  const approach=openChairApproach(v,others);
+  const route=approach && shopAisle(view).route(floorAt(view,person),approach.node);
+  if(route?.length)v.route={...walking(person,approach.node,'walking to seat',route),age:0};
+  else {
+    v.wait=.52;
+    turnTo(person,seat,dt);
+    roomPose(person,'idle',dt);
+  }
+  return true;
+}
+
 function* sit(v) {
   yield walking(v.person,v.seat.node,'walking to seat',v.seat.walk);
   for(;;){
@@ -1432,6 +1495,7 @@ export function startFacilityVisit(view,person,start,sale,playerSeat,interrupt,v
   v.script=itinerary(v);
   v.bail=()=>bail(v);
   v.detach=(keepSeat=false)=>{
+    person.backToSeat=null;
     clearCheck(v);
     returnSample(v);
     v.haircut=null;
@@ -1450,6 +1514,7 @@ export function startFacilityVisit(view,person,start,sale,playerSeat,interrupt,v
     view.visitors.delete(person);view.visitor=view.visitors.values().next().value||null;
   };
   v.step=(p,dt,time,player)=>{
+    if(p.backToSeat && stepBackToSeat(view,p,dt))return;
     if(p.escape || v.scared || view.closed || view.handoff) {
       if(!v.interrupted){v.interrupted=true;v.detach(p.sitting);view.visitors.add(p);view.visitor??=p;}
       interrupt(p,dt,time,player);return;

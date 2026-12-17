@@ -5,14 +5,14 @@ import {KEY_TOP,TOUCH} from './piano-layout.js';
 import {performanceClock} from './recital.js';
 import {browseStops,browseStep,shopDisplays} from './shop-browse.js';
 import {pickupBook} from './book-motion.js';
-import { crossesFixture, DOOR, roomLocal, roomPoint, roomUnderFire, walkRoom } from './room.js';
-import { stepImpulse } from './character-physics.js';
+import { crossesFixture, DOOR, roomLocal, roomPoint, roomUnderFire } from './room.js';
+export {stepRoomInjury} from './room-injury.js';
 import { pathsFromDoor, peopleInRoom, roomSeatStep, roomWalkStep, shopAisle, yieldShopDoor, shareDoorway } from './room-walk.js';
 import { walkingCompany } from './walking-pairs.js';
 import { temperament } from './street-threat.js';
 import { clearTravel, hasStandingRoom } from './pedestrian-motion.js';
 import {pastryRoute} from './bakery-service.js';
-import { startFacilityVisit, serviceMode, stepServiceJobs } from './facility-visits.js';
+import { startFacilityVisit, serviceMode, stepServiceJobs, stepBackToSeat } from './facility-visits.js';
 import { customerApproach } from './shop-entrance.js';
 import { seatApproach, seatApproachEnd } from './seating.js';
 import { menuFor } from './menu.js';
@@ -228,11 +228,18 @@ export function counterPath(room, stations=room.staff) {
 const BODY_RADIUS = .16;
 const SIDEWALK_EXIT = -1.25;
 
+function abandonChair(view,actor){
+  if(!actor.backToSeat)return;
+  if(!actor.sitting)view.occupied.delete(actor.backToSeat.spot);
+  actor.backToSeat=null;
+}
+
 // The witness keeps this even when a fall, a blocked aisle or the doorway
 // changes who is moving them. The heading leads along the shop front.
 export function fleeShop(view, actor, delay) {
   if (actor.escape || actor.gone || actor.dead || actor.state === 'down') return;
   const room = view.plan, sign = (view.random?.() ?? .5) < .5 ? -1 : 1;
+  abandonChair(view,actor);
   actor.robbery = { x:room.x, z:room.z, heading:Math.atan2(sign*room.tx, sign*room.tz) };
   delay ??= .12 + (view.random?.() ?? .5) * .78;
   if(actor.manicure)actor.manicure.contact.stopped=true;
@@ -249,6 +256,7 @@ export function fleeShop(view, actor, delay) {
 
 /** Release a hit actor's seat and keep their injury on the room's floor. */
 export function roomOccupantHit(view, actor) {
+  abandonChair(view,actor);
   if(actor.manicure)actor.manicure.contact.stopped=true;
   if (actor.sitting) view.occupied.delete(actor.visit?.spot ?? actor.spot);
   actor.sitting = false;
@@ -256,42 +264,6 @@ export function roomOccupantHit(view, actor) {
   actor.carry = null;
   actor.lift = 0;
   if (!actor.visit && actor.dead) actor.escape = null;
-}
-
-export function stepRoomInjury(view, actor, dt) {
-  if (!actor.reaction) return false;
-  const room = view.plan, reaction = actor.reaction;
-  stepImpulse(actor,dt,(person,x,z)=>{
-    const from=roomLocal(room,person.x,person.z), to=roomLocal(room,x,z);
-    const moved=walkRoom(room,from.a,from.b,to.a-from.a,to.b-from.b,.20);
-    // Include the shoulder and the falling upper body in the wall
-    // constraint. The head can travel almost a metre beyond the pelvis.
-    const heading=person.heading||0,c=Math.cos(heading),s=Math.sin(heading);
-    const span=reaction.fall ? Math.sin(reaction.angle||0)*Math.max(0,1-(reaction.recover||0)/.9) : 0;
-    const dx=span*(s*(reaction.forward||0)+c*(reaction.side||0));
-    const dz=span*(c*(reaction.forward||0)-s*(reaction.side||0));
-    const skew=room.skew||0,db=-dx*room.nx-dz*room.nz,da=dx*room.tx+dz*room.tz-skew*db;
-    const side=room.width/2-.35*Math.hypot(1,skew);
-    const a=Math.max(-side-Math.min(0,da),Math.min(side-Math.max(0,da),moved.a));
-    const b=Math.max(.35-Math.min(0,db),Math.min(room.depth-.35-Math.max(0,db),moved.b));
-    const [wx,wz]=roomPoint(room,a,b);
-    let hit;
-    if(a!==moved.a){
-      const n=Math.sign(a-moved.a)/Math.hypot(1,skew);
-      hit={nx:n*(room.tx+skew*room.nx),nz:n*(room.tz+skew*room.nz)};
-    }else if(b!==moved.b){
-      const n=Math.sign(moved.b-b);
-      hit={nx:n*room.nx,nz:n*room.nz};
-    }
-    return {x:wx,z:wz,hit};
-  },()=>view.floor);
-  actor.clip = reaction.clip;
-  actor.time = reaction.time;
-  if (!actor.reaction && !actor.dead) {
-    actor.state = 'flee';
-    if (actor.escape) actor.escape.path = null;
-  }
-  return true;
 }
 
 function planEscape(view, actor, blocker) {
@@ -658,6 +630,7 @@ function reserveTable(person) {
 
 export function stepCustomer(person, dt, time, player) {
   const visit = person.visit, { room, view } = visit;
+  if(person.backToSeat && stepBackToSeat(view,person,dt))return;
   if (view.handoff || view.closed || visit.table && visit.scared) fleeShop(view,person);
   if (person.escape && visit.spot && !person.sitting) {
     view.occupied.delete(visit.spot);

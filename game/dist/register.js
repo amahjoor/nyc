@@ -1,6 +1,7 @@
 // Cash registers are fixtures in the generated interiors. The same local
 // coordinates place the drawer, its operator side, and the interaction.
 import { blocksShopEntry, crossesFixture, roomLocal, roomPoint, roomUnderFire, walkRoom } from './room.js';
+import { stepBackToSeat } from './facility-visits.js';
 import { fleeShop, stepEscape, stepRoomInjury } from './shop-life.js';
 import { checkoutAxes, CHECKOUT_WIDTH, CHECKOUT_DEPTH } from './checkout-model.js';
 import {counterGesture,turnInPlace} from './room-walk.js';
@@ -218,7 +219,7 @@ export function updateClerk(view, sim, yaw, pitch, dt, work, {outside, palm, fir
         actor.gone=true; view.occupied.delete(s); continue;
       }
       Object.assign(actor,{x,z,heading:Math.atan2(fx-x,fz-z),escape:null,robbery:null,gone:false,clip:null,from:null,stride:0,lift:s.lift||0,sitting,seat:sitting?s:null,
-        dead:false,hp:3,wounds:0,wounded:false,state:null,reaction:null});
+        dead:false,hp:3,wounds:0,wounded:false,state:null,reaction:null,backToSeat:null});
       if (actor.sitting) view.occupied.add(s);
     }
     view.handoff=null;
@@ -249,6 +250,7 @@ export function updateClerk(view, sim, yaw, pitch, dt, work, {outside, palm, fir
     if (stepRoomInjury(view,actor,dt)) continue;
     if (!actor.escape && (gunfire || actor!==clerk && (event || armed && canNotice(view,p,actor)))) fleeShop(view,actor);
     if (actor.escape) stepEscape(view,actor,dt,outside,p);
+    else if (actor.backToSeat && stepBackToSeat(view,actor,dt))continue;
     else if (actor.machine && !actor.serviceOwner && !actor.chore && !actor.returning && !(event && actor===clerk)) {
       const [x,z]=roomPoint(room,actor.machine.a,actor.machine.b);
       actor.heading=Math.atan2(x-actor.x,z-actor.z);

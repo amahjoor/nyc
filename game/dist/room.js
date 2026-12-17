@@ -26,13 +26,13 @@ export function cornerFront(front, {side, length}) {
  * within the walls and out of the furniture. `out` is true when they have
  * walked out through the door.
  */
-export function walkRoom(room, a, b, da, db, radius = .35) {
+export function walkRoom(room, a, b, da, db, radius = .35, support = null) {
   let na = a + da, nb = b + db;
   if (nb < radius && Math.abs(na) < DOOR / 2 && db < 0) return { a: na, b: nb, out: nb < .05 };
   const half = room.width / 2 - radius;
   na = Math.max(-half, Math.min(half, na)); nb = Math.max(radius, Math.min(room.depth - radius, nb));
   for (let pass = 0; pass < 2; pass++) for (const thing of room.things) {
-    if (!thing.solid) continue;
+    if (!thing.solid || thing===support) continue;
     const pa = thing.w / 2 + radius - Math.abs(na - thing.a), pb = thing.d / 2 + radius - Math.abs(nb - thing.b);
     if (pa <= 0 || pb <= 0) continue;
     // Out by the shorter way.

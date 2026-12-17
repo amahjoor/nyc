@@ -32,7 +32,7 @@ import { guestBill } from './guest-cast.js';
 import { canStepOver, shoulderStep } from './pedestrian-motion.js';
 import { busOccupies,carBusContact } from './bus-traffic.js';
 import { BUS_HALF_LENGTH, BUS_HALF_WIDTH } from './passenger-bus.js';
-import { clipRoomWalk } from './room-walk.js';
+import { clipRoomWalk, displaceFromSeat } from './room-walk.js';
 import { seatApproach, seatClip, stepSeating } from './seating.js';
 import { PEP, scratch,menuFor } from './menu.js';
 import { Police, MAX_STARS } from './police.js';
@@ -1391,10 +1391,7 @@ export class Simulation {
       return closing;
     }
     const impulse=Math.min(6,closing*.52), ix=-hit.nx*impulse, iz=-hit.nz*impulse;
-    const seat=person.visit?.spot ?? person.spot;
-    if(seat && person.sitting && this.doorway?.occupied){
-      this.doorway.occupied.delete(seat);person.sitting=false;person.seat=null;person.lift=0;
-    }
+    if(person.sitting && this.room)displaceFromSeat(this.doorway,person);
     if(this.bystanders.includes(person)){
       // Vendors and diners are posted scenery until displaced. Their existing
       // street handoff gives the fallen actor one owner and one rendered body.
