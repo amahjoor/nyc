@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {HALL,JOIN,passageStep} from '../dist/subway-space.js';
 import {createSubwayVisit} from '../dist/subway-visit.js';
 import {advanceTap,createSubwayJourney,GATE_CONTACT,GATE_Z} from '../dist/subway-service.js';
 
@@ -129,5 +130,18 @@ test('a confirmed fare is charged once and reads only at the pad on either side'
     assert.equal(beeps,1);assert.equal(j.tap,null);
     assert.equal(j.inside,dir>0);
     assert.equal(sim.cash,7);
+  }
+});
+
+test('a step crossing either end of a passage keeps its physical length in both directions',()=>{
+  for(const length of [3,7,23,208,905]){
+    const metres=z=>z<JOIN?z-JOIN:z>HALL?length+z-HALL:length*(z-JOIN)/(HALL-JOIN);
+    for(const pivot of [JOIN,HALL])for(const offset of [-.04,-.00001,0,.00026,.06]){
+      for(const delta of [-.12,-.036,.05,.13]){
+        const z=pivot+offset,next=z+passageStep(z,delta,length);
+        assert.ok(Math.abs(metres(next)-metres(z)-delta)<1e-10);
+        assert.ok(Math.abs(next+passageStep(next,-delta,length)-z)<1e-10);
+      }
+    }
   }
 });

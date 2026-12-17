@@ -118,3 +118,20 @@ test('commuters move around the player and their contact shadows wait for the ch
   assert.ok(cast.some(a=>!a.stride));
   assert.equal(sim.subway,v);
 });
+
+test('following a line sign reaches its actual reader without paying or hopping',t=>{
+  const stairs=hub(t);
+  for(const gate of HALL_GATES){
+    const {v,tick,interaction,sim}=visit(stairs,-gate.side);
+    v.interact();
+    interaction.choose(interaction.rows.find(row=>row.goal===gate));
+    for(let i=0;i<31000 && v.guiding;i++)tick();
+    assert.ok(!v.guiding,gate.stop);
+    assert.equal(v.journey.stop,gate.stop);
+    assert.equal(v.journey.action,'gate');
+    assert.ok(!v.journey.entryPaid);
+    assert.equal(sim.heat,0);
+    v.walkOut();tick(31000);
+    assert.ok(!sim.subway,gate.stop);
+  }
+});

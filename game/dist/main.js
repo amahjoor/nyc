@@ -4358,6 +4358,10 @@ function updateCamera(dt,roomTilt) {
   }
   if(subwayVisit){
     const floor=p.y+seatEyeOffset(sim.seat,playerBody?.rig.height??PLAYER_LOOK.height);
+    if(subwayVisit.guiding && !subwayVisit.journey.aboard && p.speed>.2){
+      const assist=clamp((lookIdle-1.1)/.65,0,1);
+      yaw+=angleDifference(p.angle,yaw)*(1-Math.exp(-dt*4.5*assist));
+    }
     const {eye,cabinEye,back,dip}=subwayVisit.follow(yaw,pitch,floor);
     const sin=Math.sin(yaw),cos=Math.cos(yaw);
     if(cabinEye)camera.position.set(cabinEye.x,cabinEye.y,cabinEye.z);

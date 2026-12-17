@@ -23,6 +23,16 @@ export function stationFrame(portal){
     portal,open};
 }
 
+// JOIN..HALL is a normalised interval, even for a passage a block
+// long. Transform both ends of a step so only the part inside the
+// passage is scaled when the player crosses a threshold.
+export function passageStep(z,dz,length){
+  if((z<=JOIN && z+dz<=JOIN) || (z>=HALL && z+dz>=HALL) || length<.001)return dz;
+  const d=z<JOIN?z-JOIN:z>HALL?length+z-HALL:(z-JOIN)*length/(HALL-JOIN);
+  const next=d+dz;
+  return (next<0?JOIN+next:next>length?HALL+next-length:JOIN+next*(HALL-JOIN)/length)-z;
+}
+
 export function platformFlight(frame,z){
   return stairFlight((z-STAIR_START)/STAIR_DEPTH-.5,STAIR_DEPTH,
     (frame.belowGrade?-1:1)*LANDING/STAIR_COUNT,STAIR_COUNT,frame.angle);
