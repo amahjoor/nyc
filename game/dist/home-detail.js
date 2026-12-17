@@ -232,16 +232,17 @@ function windowFittings(m,r,classic){
   const {wide,sill,head,bay,panes}=homeGlazing(r);
   const half=.5*r.width,trim=r.finish[5],iron=0x323a38;
   if(!wide){
-    if(r.property.year<1950)radiator(m,r);
+    if(r.property.year<1950 && !r.frontDoor)radiator(m,r);
     const rod=head+.137;
     m.rod([-half+.069,.201,rod],[half-.069,.201,rod],.018,brass,5,.018,12);
     for(const s of sides){
       const a=s*(half-.16);
       m.rod([a,.021,rod],[a,.22,rod],.021,bronze);
-      drapery(m,r,head,sill,s);
+      if(r.frontDoor?.index!==(s<0?0:panes-1))drapery(m,r,head,sill,s);
     }
-    m.box(0,.131,r.width-.21,.15,.023,sill+.058,classic?plaster:trim);
+    if(!r.frontDoor)m.box(0,.131,r.width-.21,.15,.023,sill+.058,classic?plaster:trim);
     for(let i=0;i<panes;i++){
+      if(i===r.frontDoor?.index)continue;
       const x=-half+(i+.5)*bay,y=sill+(head-sill)*.56;
       m.box(x,.088,bay-.148,.045,.046,y-.017,trim,1);
       for(const s of sides){

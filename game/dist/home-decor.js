@@ -168,6 +168,7 @@ export function placeProblem(plan, pieces, piece, index = -1, rest = {}) {
 function floorProblem(plan, pieces, piece, own, free = false) {
   const room = extent(piece);
   if (Math.abs(room.a) + room.w / 2 > plan.width / 2 - .01 || room.b - room.d / 2 < .01 || room.b + room.d / 2 > plan.depth - .01) return 'Outside the walls';
+  if(plan.frontDoor && overlaps(piece,{a:plan.frontDoor.a,b:.7,w:.86,d:1.38}))return 'Keep the front door clear';
   if(plan.stairs){
     const {portal,gap}=plan.stairs;
     const span=Math.abs(portal-plan.entry.a);

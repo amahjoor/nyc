@@ -121,7 +121,7 @@ function surfaces() {
     },
   };
 }
-function sign(text,width,height,background='#253e43',foreground='#fff4d7'){
+export function sign(text,width,height,background='#253e43',foreground='#fff4d7'){
   const canvas=document.createElement('canvas');canvas.width=640;canvas.height=128;
   const ctx=canvas.getContext('2d');ctx.fillStyle=background;ctx.fillRect(0,0,640,128);
   ctx.strokeStyle=foreground;ctx.lineWidth=3;ctx.strokeRect(8,8,624,112);
@@ -174,17 +174,36 @@ function windowWall(s,plan,wall,trim,garage) {
     return;
   }
   const {wide,sill,head,panes,bay}=homeGlazing(plan);
-  s.box(0,sill/2,0,plan.width,sill,.16,wall);
+  if(!plan.frontDoor)s.box(0,sill/2,0,plan.width,sill,.16,wall);
   s.box(0,(head+h)/2,0,plan.width,h-head,.18,wall);
   for(let i=0;i<=panes;i++){
     const x=-half+i*bay,frame=wide?.07:.16;
     s.box(x,(sill+head)/2,0,frame,head-sill,.18,trim);
+    if(plan.property?.whole && !garage && i<panes && plan.frontDoor?.index!==i){
+      for(const sgn of [-1,1])s.box(x+bay/2+sgn*bay*.4375,(sill+head)/2,0,bay*.125,head-sill,.16,wall);
+    }
+    if(plan.frontDoor && i<panes){
+      const a=x+bay*.5;
+      if(plan.frontDoor.index===i){
+        s.box(a,1.12,0,bay,2.24,.16,wall);
+        s.box(a,1.075,.064,1.18,2.15,.095,trim,1);
+        s.box(a,1.043,.10,1.03,2.086,.052,plan.finish[2],1);
+        for(const side of [-1,1]){
+          for(const y of [.49,1.54])s.box(a+side*.233,y,.133,.39,.746,.032,plan.finish[2],1);
+        }
+        s.box(a-.415,1.05,.183,.044,.15,.095,'#c1a274',5);
+        if(head>2.22)s.box(a,(head+2.22)/2,0,bay,head-2.22,.138,trim,1);
+        continue;
+      }
+      s.box(a,sill/2,0,bay,sill,.16,wall);
+      s.box(a,sill+.025,.045,bay,.07,.25,trim);
+    }
     if(!wide && i<panes){
       s.box(x+bay/2,sill+(head-sill)*.56,0,bay,.055,.10,trim);
       s.box(x+bay/2,(sill+head)/2,0,.041,head-sill,.08,trim);
     }
   }
-  s.box(0,sill+.025,.045,plan.width,.07,.25,trim);
+  if(!plan.frontDoor)s.box(0,sill+.025,.045,plan.width,.07,.25,trim);
   s.box(0,head-.025,.025,plan.width,.065,.17,trim);
 }
 function interiorShell(s,plan,lamps) {
@@ -286,7 +305,8 @@ export function buildPremises(plan,floor,pack,cars,vehicleMeshes,layer=ROOM_LAYE
   if(stairs){stairs.name='Return stair';root.add(stairs);}
   const title=plan.style==='showroom'?plan.name:plan.style==='homeGarage'?'RESIDENT PARKING':plan.property.unit?'APT '+plan.property.unit:'ENTRY';
   const plaque=sign(title,plan.style==='showroom'?4.4:1.09,plan.style==='showroom'?.72:.24);
-  plaque.rotation.y=Math.PI;plaque.position.set(0,plan.style==='showroom'?2.77:2.39,plan.depth-.09);root.add(plaque);
+  plaque.rotation.y=Math.PI;plaque.position.set(0,plan.style==='showroom'?2.77:2.39,plan.depth-.09);
+  if(!plan.streetPreview)root.add(plaque);
   // Shared room uniforms drive the ceiling lamp, including for the
   // player's clothing and any vehicles standing in the bays.
   const pendingModels=[];
@@ -304,7 +324,7 @@ export function buildPremises(plan,floor,pack,cars,vehicleMeshes,layer=ROOM_LAYE
   });
   root.traverse(o=>o.layers.set(layer));
   root.rotation.y=Math.atan2(-plan.tz,plan.tx);root.position.set(plan.x,floor,plan.z);root.name=plan.name;
-  const releaseLights=setHomeLights(material.userData.lighting,plan,lamps);
+  const releaseLights=setHomeLights(material.userData.lighting,plan,lamps,floor);
   const setKeepsake=plan.atHome?keepsakeStand(plan,root,layer):null;
   return {group:root,plan,floor,cars,setKeepsake,occupied:new Set(),privateRoom:true,premises:true,updateDisplays(){
     for(let i=pendingModels.length-1;i>=0;i--){

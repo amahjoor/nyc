@@ -40,6 +40,14 @@ export function homePlan(home,level=0,pieces=null) {
   const hallWidth=sideHall?1.08:1.25;
   const hallA=sideHall?half-hallWidth/2:layout==='corner'?-.44:layout==='gallery'?.38:0;
   const leftHall=hallA-hallWidth/2,rightHall=hallA+hallWidth/2;
+  const entry={a:mirror*(hallA+(sideHall?.11/4:0)),b:depth-2.35};
+  let frontDoor=null;
+  if(home.whole && level===0){
+    const count=Math.max(2,Math.round(width/2)),bay=width/count;
+    const index=clamp(Math.floor((entry.a+half)/bay),0,count-1);
+    const a=-half+(index+.5)*bay;
+    frontDoor={index,a,bay};
+  }
   const rear=depth-1.45;
   // The stair starts on the side opposite a narrow passage. Save its
   // footprint before placing the coat stand or bench and mirror it once.
@@ -86,6 +94,7 @@ export function homePlan(home,level=0,pieces=null) {
     const keep=(a,b,w,d)=>clear.push({a,b,w,d});
     if(r===front){
       keep(hallA,(r.front+r.back)/2,1.04,d);
+      if(frontDoor)keep(frontDoor.a*mirror,.71,1.03,1.48);
       keep(hallA/2,r.front+.68,Math.abs(hallA)+1.0,1.02);
     }else if(r.kind==='entry'){
       if(landing){
@@ -230,12 +239,11 @@ export function homePlan(home,level=0,pieces=null) {
   // shoulders for the chase camera. Mirror the hall with the room plan.
   // In a side hall only the inner partition (11 cm) projects into
   // the passage. Measure from its face to the inside of the outer wall.
-  const entry={a:mirror*(hallA+(sideHall?.11/4:0)),b:depth-2.35};
   const floorHeight=Math.min(home.rise-.15,layout==='loft'?3.55:layout==='parlor'?3.20:2.88);
   for(const w of walls)w.h=floorHeight-.10;
   const returns=home.corner?[{side:home.corner,length:Math.min(depth*.44,front.back)}]:[];
   const stairs=landing?planStairs(home,level,landing,things):null;
-  return {property:home,width,depth,rooms,things,stairs,walls,seats,returns,openings,staff:[],finish,ceiling:floorHeight,frontRoom:front.kind,panoramic:['corner','open','loft'].includes(layout)||home.floor>8,
+  return {property:home,width,depth,rooms,things,stairs,frontDoor,walls,seats,returns,openings,staff:[],finish,ceiling:floorHeight,frontRoom:front.kind,panoramic:['corner','open','loft'].includes(layout)||home.floor>8,
     style:'residence',name:home.name,entry,level,own:Boolean(pieces)};
 }
 

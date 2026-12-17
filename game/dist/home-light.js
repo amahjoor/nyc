@@ -80,6 +80,9 @@ function homeBlockers(r) {
 
 export function homeUniforms(){
   return {
+    homeBase:{value:new THREE.Vector3()},
+    streetPreview:{value:false},
+    homeAxis:{value:new THREE.Vector2()},
     homeBlinds:{value:new Float32Array(8)},
     homeLoft:{value:false},
     stairLamp:{value:new THREE.Vector4()},
@@ -89,7 +92,10 @@ export function homeUniforms(){
   };
 }
 
-export function setHomeLights(u,r,lamps){
+export function setHomeLights(u,r,lamps,y=0){
+  u.streetPreview.value=!!r.streetPreview;
+  u.homeBase.value.set(r.x??0,y,r.z??0);
+  u.homeAxis.value.set(r.tx??1,r.tz??0);
   const {sill,head,bay}=homeGlazing(r),wrap=r.returns?.[0];
   const stairs=r.stairs;
   if(stairs)u.stairLamp.value.set(stairs.mid,stairs.rise*.5+1.72,stairs.end-.24,stairs.rise);
@@ -114,6 +120,9 @@ export const HOME_SUN=/* glsl */`
 uniform vec4 homeWindows,homeLamps[${LIGHTS}];
 uniform highp sampler3D homeShade;
 uniform float homeBlinds[8];
+uniform bool streetPreview;
+uniform vec3 homeBase;
+uniform vec2 homeAxis;
 uniform bool homeLoft;
 uniform vec4 stairLamp;
 vec3 homeUVW(vec3 p){
@@ -162,8 +171,15 @@ float windowSun(vec3 p,vec3 ray){
 
 export const HOME_LIGHT=/* glsl */`
   // Eye and normals are in metres along the actual room axes.
-  vec3 deltaEye=cameraPosition-uNycRoom.xyz;
-  vec3 eyeLocal=vec3(dot(deltaEye.xz,uNycRoomEdges.xy),deltaEye.y,-dot(deltaEye.xz,uNycRoomSide.xy));
+  vec2 depthAxis=vec2(-homeAxis.y,homeAxis.x);
+  vec3 deltaEye=cameraPosition-homeBase;
+  vec3 eyeLocal=vec3(dot(deltaEye.xz,homeAxis),deltaEye.y,dot(deltaEye.xz,depthAxis));
+  if(streetPreview){
+    // The street only sees the shell through the plane of the front
+    // wall. Never show the back of a room through a gap between lots.
+    vec3 front=mix(eyeLocal,p,-eyeLocal.z/max(.001,p.z-eyeLocal.z));
+    if(eyeLocal.z>-.04 || abs(front.x)>.5*roomSize.x-.021 || front.y<.0 || front.y>roomSize.z)discard;
+  }
   vec3 V=normalize(eyeLocal-p);
   vec3 N=normalize(cross(dFdx(p),dFdy(p)));
   float sideDist=.5*roomSize.x-abs(p.x);
@@ -192,7 +208,7 @@ export const HOME_LIGHT=/* glsl */`
       vec3 edge=vec3(sign(homeWindows.w)*(.5*roomSize.x+.58),1.51,clamp(p.z,.26,abs(homeWindows.w)-.26))-p;
       light+=sky*(.21+max(0.,dot(N,normalize(edge))))/(1.+.224*dot(edge,edge));
     }
-    vec3 ray=vec3(dot(uNycSunDir.xz,uNycRoomEdges.xy),uNycSunDir.y,-dot(uNycSunDir.xz,uNycRoomSide.xy));
+    vec3 ray=vec3(dot(uNycSunDir.xz,homeAxis),uNycSunDir.y,dot(uNycSunDir.xz,depthAxis));
     float nl=dot(N,ray);
     if(nl>.001 && uNycNight<.98){
       vec3 beam=windowSun(p,ray)*uNycKeyColor*(1.-.9*uNycNight);
@@ -258,12 +274,12 @@ export const HOME_LIGHT=/* glsl */`
     outgoingLight=diffuseColor.rgb*(fill+vec3(1.,.81,.55)*energy)+highlight*.34;
   }
   if(ground && uNycContactRect.z>.0){
-    vec2 world=uNycRoom.xz+uNycRoomEdges.xy*p.x-uNycRoomSide.xy*p.z;
+    vec2 world=homeBase.xz+homeAxis*p.x+depthAxis*p.z;
     vec2 uv=(world-uNycContactRect.xy)*uNycContactRect.z;
     if(all(greaterThan(uv,vec2(0.))) && all(lessThan(uv,vec2(1.)))){
       vec2 stamp=textureLod(uNycContact,uv,.0).rg;
       float level=uNycContactRect.w+(stamp.g/max(stamp.r,.05)-.5)*24.;
-      outgoingLight*=1.-stamp.r*(1.-smoothstep(.27,.75,abs(uNycRoom.y+p.y-level)));
+      outgoingLight*=1.-stamp.r*(1.-smoothstep(.27,.75,abs(homeBase.y+p.y-level)));
     }
   }
   if(vFinish>6.5 && vFinish<7.5)outgoingLight=diffuseColor.rgb*mix(3.4,1.84,uNycNight);
