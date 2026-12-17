@@ -111,3 +111,8 @@ This checklist tracks the web and desktop game. A checked item has been exercise
 - [ ] Make a friend, meet for coffee and invite them home. Explore dating and long-term relationships between adult characters, including declined invitations.
 - [ ] Record and post a short video in the in-game phone. Check playback, followers, earnings and recognition on the street.
 - [ ] Make and release music at a studio. Compare an independent video with a paid promotion, perform live, see how the audience responds and collect the fee.
+
+## Later combat checks
+
+- [ ] Compare visible wound and bleeding feedback after hits on pedestrians, shop staff and police. Check both interior and exterior lighting, including after a fall.
+- [ ] Check follow-up hits on a fallen or dead character from several angles. Verify the hit lands on the character before the floor when the shot intersects the body, without triggering a second death or report.
