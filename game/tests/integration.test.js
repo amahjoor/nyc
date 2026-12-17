@@ -4719,3 +4719,63 @@ test('a loose wire basket ahead is kicked into the street once the foot arrives'
     assert.ok(pose && pose.tilt>0 && Math.hypot(pose.dx,pose.dz)>.06);
   }finally{app.close()}
 });
+
+test('record bins reserve the sleeve for the register and purchased editions survive putting away and reloading',async()=>{
+  const app=await bootHarness({stored:JSON.stringify({version:1,cash:100,purchases:{'folio-7':1}})});
+  const title='Night Train · Jazz LP';
+  const pick=(app,name)=>{
+    const rows=app.elements.get('interaction-options').children;
+    const row=rows.find(button=>button.children[0].textContent===name);
+    assert.ok(row,name+' missing from '+rows.map(row=>row.children[0]?.textContent).join(', '));
+    row.click();
+  };
+  let stored;
+  try{
+    app.click('start-button');app.click('view-button');app.frames();
+    const sim=app.simulation(),footprints=indexFootprints(sim.city.buildings);
+    let view,front;
+    for(const building of sim.city.buildings){
+      const [x,z]=building.polygon[0],place={id:'shop-record',group:'shop',kind:'music',name:'Downtown Records',x,z};
+      [front]=solveFrontages([place],footprints,()=>true);
+      if(!front || (planRoom(front,(a,b)=>footprints.at(a,b))?.depth||0)<7)continue;
+      view=app.window.nycGame.storefronts.prepare(front);
+      if(view?.plan.register)break;
+    }
+    assert.ok(view?.plan.register);app.setShopStreet(front);
+    const {plan}=view;
+    sim.doorway=view;assert.ok(sim.enterRoom(plan,{a:0,b:.3}));
+    const options=app.elements.get('interaction-options');
+    interactionChoice(app,'Nearby interactions');pick(app,title);
+    assert.ok(!options.children.some(b=>b.children[0].textContent==='Buy item'));
+    pick(app,'Pick up');
+    assert.equal(sim.cash,100);assert.equal(sim.player.carry,'lp-0');
+    assert.equal(sim.shopping.charges(plan.place),18);
+    assert.equal(sim.shopping.payCharges(plan.place),false);
+    const {a,b,da,db}=plan.register;
+    Object.assign(sim.room,{a:a+da*.85,b:b+db*.85});
+    [sim.player.x,sim.player.z]=roomPoint(plan,sim.room.a,sim.room.b);
+    interactionChoice(app,'Nearby interactions');
+    assert.equal(options.children[0].children[0].textContent,'Pay outstanding bill');
+    pick(app,'Pay outstanding bill');
+    assert.equal(sim.cash,82);assert.equal(sim.shopping.basket,null);
+    assert.equal(sim.purchases['lp-0'],1);
+    app.key('KeyI');app.key('KeyI',false);pick(app,'Put away held item');
+    assert.equal(sim.player.carry,null);
+    stored=app.storage.get('nyc-after-hours-v1');
+  }finally{app.close();}
+  const reopened=await bootHarness({stored});
+  try{
+    reopened.click('start-button');reopened.click('view-button');reopened.frames();
+    const sim=reopened.simulation();
+    reopened.key('KeyI');reopened.key('KeyI',false);
+    const rows=reopened.elements.get('interaction-options').children;
+    const book=rows.find(row=>row.children[1]?.textContent.startsWith('Book ·'));
+    assert.ok(book);
+    pick(reopened,title);pick(reopened,'Hold in hand');
+    assert.equal(sim.player.carry,'lp-0');
+    reopened.key('KeyI');reopened.key('KeyI',false);
+    pick(reopened,book.children[0].textContent);pick(reopened,'Hold in hand');
+    assert.equal(sim.player.carry,'folio-7');
+    assert.equal(sim.cash,82);
+  }finally{reopened.close();}
+});

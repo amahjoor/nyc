@@ -8,6 +8,7 @@ import { menuFor,plateStyle } from './menu.js';
 import { startCounterOrder } from './facility-visits.js';
 import { collectedGifts,favoriteGift } from './city-gifts.js';
 import { sharedShopPreview } from './shop-preview.js';
+import {ownedStock} from './shop-stock.js';
 import { openTableService } from './table-service.js';
 import { withinCheckoutReach } from './checkout-model.js';
 import { beginRegisterTake, registerAction } from './register.js';
@@ -29,7 +30,7 @@ export function counterInReach(sim){
   return withinCheckoutReach(sim.room?.register,sim.room);
 }
 function previewModel(item){
-  if(!item || item.model==='keepsake')return item;
+  if(!item || item.sku)return item;
   const carry=heldFood(item);
   return carry?{...item,model:'serving',carry}:null;
 }
@@ -114,7 +115,7 @@ function keepsakes(ctx,back,selected=0){
       save();
       again();
     }}];
-    if(item.form==='mug')actions.unshift({name:'Hold in hand',disabled:Boolean(sim.shopping.eating || sim.shopping.order || sim.player.armed),run:()=>{
+    actions.unshift({name:'Hold in hand',disabled:Boolean(sim.shopping.eating || sim.shopping.order || sim.player.armed),run:()=>{
       if(favoriteGift(sim,item.sku))sim.shopping.presentStock(item,false);
     }});
     const current=favoriteGift(sim);
@@ -152,6 +153,19 @@ export function openInventory(ctx){
           {name:'Back',run:list}
         ];
         interaction.openList(item.name,choices,choice=>choice.run(),{available:()=>!!bag.pendingStock(item)});
+      }});
+    }
+    // Paid stock is independent of the grocery bag and unpaid basket.
+    for(const item of ownedStock(sim)){
+      const held=bag.stockInHand?.item.sku===item.sku && !bag.stockInHand.unpaid;
+      const count=sim.purchases[item.sku];
+      const label=item.model==='album'?'Vinyl':item.model==='book'?'Book':'Owned';
+      rows.push({name:item.name,note:label+' · '+(held?'In hand':'× '+count),run:()=>{
+        const available=()=>sim.purchases[item.sku]>0 && !bag.eating && !bag.order && !sim.player.armed;
+        const actions=[{name:held?'Put away':'Hold in hand',disabled:!available(),run:()=>{
+          if(available() && (held?bag.setHand(null):bag.presentStock(item,false)))save();
+        }}];
+        inspect(ctx,item,actions,list,()=>sim.purchases[item.sku]>0,item.author?'By '+item.author:label+' · '+count+' owned');
       }});
     }
     const gifts=collectedGifts(sim);
