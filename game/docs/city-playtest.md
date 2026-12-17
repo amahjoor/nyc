@@ -36,7 +36,7 @@ This checklist tracks the web and desktop game. A checked item has been exercise
 - [ ] Turn the corner of an open shop. Follow a fixture through both windows, go inside and look out onto both streets. Check for a second display covering the same floor space.
 - [ ] Check windows in buildings without an entrance. Look for furnishings and light that belong to a particular place, with depth as the camera moves.
 - [ ] Approach, back away and return from another street. The sign, unit, window placement and visible interior should stay consistent as detail loads.
-- [ ] At night, watch the wide shot and the descent during first spawn, travel, arrest and recovery. Look for lights across the city before the local street comes into view.
+- [x] At night, watch the wide shot and the descent during first spawn, travel, arrest and recovery. Look for lights across the city before the local street comes into view.
 
 ## Inside a business
 

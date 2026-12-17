@@ -61,6 +61,7 @@ import { createPlaceLayer } from './map-places.js';
 import { createGraphics } from './gfx.js';
 import { createStreetscape } from './streetscape.js';
 import { createCityBirds } from './city-birds.js';
+import {distantLights} from './distant-lights.js';
 import { createStreetLife } from './streetlife.js';
 import { createWater, WATER_LEVEL } from './water.js';
 import { BOARDINGS, TRANSPORT, transportDestination } from './transport-catalog.js';
@@ -252,7 +253,8 @@ function buildingView(){
 }
 // What can be made out from the height the shot hangs at: the city's own shapes, its ground and its water. Everything
 // else in the scene is the size of a street's furniture: people, cars, signs, shop fronts.
-const CITY_SCALE=new Set(['Streamed official NYC survey','Measured NYC landscape reconstruction','Park trees','Surveyed waterfront','Harbor and river water',
+let streetGlow;
+const CITY_SCALE=new Set(['Distant street lights','Streamed official NYC survey','Measured NYC landscape reconstruction','Park trees','Surveyed waterfront','Harbor and river water',
   'NYC 2024 aerial imagery','Sky','Statue of Liberty','NYC mapped street surfaces','Street surfaces','NYC DOT bike lanes','City transport']);
 /** Whether the shot is too high over the street for anything of a street's size to show: a person is under three pixels. */
 const shotIsHigh=()=>switchShot.active&&viewHeight>700;
@@ -4564,7 +4566,11 @@ function frame(now) {
   // Lamps and headlights are gathered before the frame that they light.
   const streetVisible=(!overview||Boolean(viewOverride))&&!aloft&&!streetHidden;
   const signSpill=world.timesSquare.update(lit,groundHeight,sim.streetObjects,streetVisible,gfx.state.lightsOn,gfx.elapsed);
-  streetLife.update(lit,{lights:gfx.state.lightsOn,cars:sim.cars,overview:!streetVisible,
+  streetGlow??=distantLights(scene,(x,z)=>landscape?.baseHeight?.(x,z)??0);
+  const overhead=started && (switchShot.active || aerialView || cityView);
+  const closeLights=streetGlow.update(routePlanner?.streetGrid,camera,lit,overhead?viewHeight:0,
+    gfx.state.lightsOn,renderer.domElement?.height||viewportHeight);
+  streetLife.update(lit,{lights:gfx.state.lightsOn*closeLights,cars:sim.cars,overview:!streetVisible,
     rooms:storefronts?.rooms,player:sim.player,
     spots:signSpill.length ? policeScene.spots.concat(signSpill) : policeScene.spots});
   if(!enclosed)streetLife.submit(streetCamera,gfx.state.keyDirection);

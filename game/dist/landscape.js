@@ -890,6 +890,9 @@ export class Landscape {
   }
 
   sampleHeight(x, z) { return this.sampleSurface(x, z)?.elevation ?? 0; }
+  // A stable datum for distant detail, even when the detailed patches
+  // under the old and new focus are being exchanged during a flight.
+  baseHeight(x,z){return sampleGrid(this.base?.terrain,x,z,true)??0;}
   async retainTerrainRegion(id) {
     const region = this.index.regions.find(candidate => candidate.id === id);
     if (!region || this.disposed) throw new Error('Road pilot background terrain is unavailable.');

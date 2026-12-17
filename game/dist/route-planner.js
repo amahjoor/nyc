@@ -110,7 +110,13 @@ export function createRoutePlanner(data){
     if(!result)return {ok:false,reason:'unreachable',message:'No connected driving route exists in the mapped network. Tunnels and roads outside NYC are unavailable.'};
     const clean=s=>({x:s.x,z:s.z,roadId:s.roadId,name:s.name,snapDistance:s.distance});return makeRoute(result,clean(start),clean(end));
   }
-  return {roads,bounds:data.bounds,origin:data.origin,plan,snap,progress:routeProgress,stats:{roads:roads.length,nodes:nodes.length,routableRoads:roads.filter(road=>road.from!==undefined).length}};
+  // The overhead view streams the very same centre lines as navigation.
+  // Share the 500 m cell index so a trip needn't scan the whole city.
+  const streetGrid={size:CELL,roads,each(x,z,fn){
+    const indices=cells.get(`${x},${z}`);
+    if(indices)for(const index of indices)fn(roads[index]);
+  }};
+  return {roads,streetGrid,bounds:data.bounds,origin:data.origin,plan,snap,progress:routeProgress,stats:{roads:roads.length,nodes:nodes.length,routableRoads:roads.filter(road=>road.from!==undefined).length}};
 }
 
 /** Pure tracking: optional prior distance resolves loops without skipping turns. */
