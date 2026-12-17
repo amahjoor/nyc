@@ -215,3 +215,20 @@ body:has(.phone:not([hidden])) .interaction {
   }
   #street-history { max-height:29dvh; }
 }
+
+body #interaction.taxi-talk {
+  top:auto; bottom:max(26px,env(safe-area-inset-bottom)); right:max(20px,env(safe-area-inset-right));
+  max-height:min(76dvh,580px); width:min(338px,calc(100vw - 36px));
+  border-radius:4px; background:#141819eb; box-shadow:0 7px 28px #0005;
+}
+body .interaction.taxi-talk header { background:#232321; border-color:#f4bd39; padding:10px 13px; }
+body .interaction.taxi-talk h2 { font-size:22px; letter-spacing:.01em; }
+body .interaction.taxi-talk #interaction-message { color:#f5d382; }
+body .interaction.taxi-talk #interaction-options button { min-height:38px; padding:9px 13px; }
+body .interaction.taxi-talk #interaction-options button:is(:hover,:focus) {
+  background:#f6ce65; color:#1d1b16; text-shadow:none;
+}
+body .interaction.taxi-talk #interaction-options button:is(:hover,:focus) span { color:#302914; }
+@media (max-height:480px) {
+  body #interaction.taxi-talk { bottom:8px; max-height:calc(100dvh - 20px); }
+}

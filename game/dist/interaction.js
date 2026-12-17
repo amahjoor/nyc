@@ -52,6 +52,7 @@ export function createInteraction({ $, onOpenChange, checking=()=>null }) {
     controls = [];
     endOrbit();haircutView.hidden=true;
     panel.hidden = true;
+    panel.classList.remove('taxi-talk');
     $('street-talk').hidden=true;
     $('street-history').onscroll=null;
     $('street-history').replaceChildren();$('street-choices').replaceChildren();
@@ -146,13 +147,14 @@ export function createInteraction({ $, onOpenChange, checking=()=>null }) {
     controls[selected].focus();
   }
 
-  function openList(title, rows, onPick, { message = '', cash, available = () => true, index = 0, onClose, onRotate, onFocus, haircut, kitchen, slip, speaker, check } = {}) {
+  function openList(title, rows, onPick, { message = '', cash, available = () => true, index = 0, onClose, onRotate, onFocus, haircut, kitchen, slip, speaker, check, taxi = false } = {}) {
     if (!available()) { close(); return; }
     const opening = !session;
     $('street-talk').hidden=true;
     session?.mic?.close();
     session?.onClose?.();
     const current = { available, onClose, onRotate, haircut, kitchen, slip, speaker };
+    panel.classList.toggle('taxi-talk',taxi);
     panel.classList.toggle('conversation',Boolean(speaker));
     paper.hidden=!slip;paper.style.transform='';paper.classList.remove('moving');
     if(slip){

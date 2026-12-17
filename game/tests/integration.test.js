@@ -83,6 +83,7 @@ import { createWater, WATER_LEVEL } from '../dist/water.js';
 import { BOARDINGS, TRANSPORT, transportDestination } from '../dist/transport-catalog.js';
 import { TransportFleet } from '../dist/transport.js';
 import { createTransportScene } from '../dist/transport-models.js';
+import { createTaxiTalk } from '../dist/taxi-talk.js';
 import { FISHING_SPOTS, PierFishing } from '../dist/fishing.js';
 import { createFishingGear } from '../dist/fishing-gear.js';
 import { fishingCamera, rodButton, showFishing } from '../dist/fishing-view.js';
@@ -462,7 +463,7 @@ async function bootHarness({ stored = null, displayStored = null, unavailableSto
     createStreetDetail:(manifest,options)=>createStreetDetail(manifest,{...options,now:()=>timestamp}),
     renderStats, performanceName, availableCents, formatMoney, payFor, purchaseLimit, vehicleHandling, ...vehicleDetail, ...vehicleDamage, createCarSmoke, createCentralPark, GUN, carTop, setCarShell, nearestShotActor, shotObstruction, shotPose, traceShopShot, beforeDrop, fitCarExit, fitFallPose, fitPitchFeet, shared, ROOM_LAYER,
     fitPlayerBite, fitPurchase, carryPizzaBox, fitPlayerReading, fitFareTap, fingerPose, pinchOffset, setHandSource, isOpen, setOpeningHours, visitTogether,leaveMeetingSeat, roomPoint, roomLocal, behindPartition, crossesFixture, roomRayDistance, roomHasSight, roomOccupants, roomUnderFire, seatApproach, seatEyeOffset, seatHeight, beginRegisterTake, updateClerk, registerAction, fleeShop, inviteCustomer, populateShop, roomOccupantHit, createHumanShop:(meta,options)=>createHumanShop(meta,{...options,base:'./human/'}), createHumanMesh, createMotion, createAnimator, fitPose, streetStance, createFootwork, createPlayerAttention, fitJump, beforeBrace, fitBrace, coffeeVessel, fitDrink, gripOffsetFor, writeMovements, streetSight, createFigures, loadPerson, savePerson, foodPreviewOptions,openFoodCounter,openInventory,stepCounterOrder,promptTableService,browseShop, changeClothes, ownedWearables, wearing, createStreetLitter, createStreetScans, favoriteGift, fittedLook, patrolAppearance, carriedItems,createFoodHand,createContainerTosses,
-    createSkateParks, addSkatePlaces, skateArrival, createSportsCourts, addCourtPlaces, createStatueOfLiberty, STATUE, castWalkStyle, OFFICERS, Landscape, RoadPilot, AbortSignal, createGraphics, distantLights, createStreetLife, createCityBirds, createWater, WATER_LEVEL, BOARDINGS, TRANSPORT, transportDestination, TransportFleet, createTransportScene, createHarborScene, createHarborService, LANDINGS, ferryDestination, PierFishing, FISHING_SPOTS, createFishingGear, fishingCamera, rodButton, showFishing, advanceHours, setVehicleLamps, OFFICER_LOOK, createPoliceScene, createCityLife, manhattanCore, createStreetSigns, createCrowd, dress, seeded, KIT, createStreetProps, createPlaceSource, placeName, joinPlaceSources, indexFootprints, solveFrontages, createStorefronts, createInteraction, createATM, CityRides, PhoneBank, createPhoneHand, createPhone, describePlace, createFleet, createVehicleMeshLibrary, designFor, createSwitchShot, createPickerFlight, createTileStore, offersAt, shopRows, planRoom, buildRoom, roomKind, hasRoom, doorBlips, plateFor, createDemographics, characterAt, createTransitNetwork, busClock, busFare, createStreetBuses, clockTime, createBuses, createBusStops, createSheds, planSheds, createShedMesh, createDining, planDining, createDiningMesh, planStands, vendorOf, createStandMesh, createCollection, planTrash, createTrashMesh, aboveTheStreet, indexBikeLanes:trackBikeLanes, createLaneMarkings, bikeLaneParking, createBikeTraffic, cycleBalance, fitCyclist, PEDAL_PERIOD, createSkateboard, createBikeShare, planBikeDocks, createBikeDocks, menuFor, createSubway, createSubwayEntrances, SUBWAY_LAYER, FARE, indexKerbs, snapToKerb, grindCurb, formatDistance,
+    createSkateParks, addSkatePlaces, skateArrival, createSportsCourts, addCourtPlaces, createStatueOfLiberty, STATUE, castWalkStyle, OFFICERS, Landscape, RoadPilot, AbortSignal, createGraphics, distantLights, createStreetLife, createCityBirds, createWater, WATER_LEVEL, BOARDINGS, TRANSPORT, transportDestination, TransportFleet, createTransportScene, createHarborScene, createHarborService, LANDINGS, ferryDestination, createTaxiTalk, PierFishing, FISHING_SPOTS, createFishingGear, fishingCamera, rodButton, showFishing, advanceHours, setVehicleLamps, OFFICER_LOOK, createPoliceScene, createCityLife, manhattanCore, createStreetSigns, createCrowd, dress, seeded, KIT, createStreetProps, createPlaceSource, placeName, joinPlaceSources, indexFootprints, solveFrontages, createStorefronts, createInteraction, createATM, CityRides, PhoneBank, createPhoneHand, createPhone, describePlace, createFleet, createVehicleMeshLibrary, designFor, createSwitchShot, createPickerFlight, createTileStore, offersAt, shopRows, planRoom, buildRoom, roomKind, hasRoom, doorBlips, plateFor, createDemographics, characterAt, createTransitNetwork, busClock, busFare, createStreetBuses, clockTime, createBuses, createBusStops, createSheds, planSheds, createShedMesh, createDining, planDining, createDiningMesh, planStands, vendorOf, createStandMesh, createCollection, planTrash, createTrashMesh, aboveTheStreet, indexBikeLanes:trackBikeLanes, createLaneMarkings, bikeLaneParking, createBikeTraffic, cycleBalance, fitCyclist, PEDAL_PERIOD, createSkateboard, createBikeShare, planBikeDocks, createBikeDocks, menuFor, createSubway, createSubwayEntrances, SUBWAY_LAYER, FARE, indexKerbs, snapToKerb, grindCurb, formatDistance,
     // Bundled survey cells only: these tests stay offline.
     createStreetscape:options=>createStreetscape({...options,live:false,now:()=>timestamp}),
     createPhoneLens,createConversationCamera,
@@ -3689,8 +3690,9 @@ test('street cab entry distinguishes riding, canceling, and taking the driver se
     assert.equal(p.mode,'walk');
     press(true,1000);press(false,1080);
     assert.equal(p.mode,'passenger');assert.equal(p.vehicleId,cab.id);assert.ok(cab.passengerSeat.along<0);
-    assert.equal(app.elements.get('phone-title').textContent,'D Ride');
-    assert.equal(app.elements.get('phone-ride-picker').hidden,false);
+    assert.equal(app.elements.get('interaction-title').textContent,cab.rideDriver.name);
+    assert.equal(app.elements.get('phone').hidden,true);
+    assert.match(app.elements.get('interaction-message').textContent,/Where to/);
     assert.equal(sim.cash,80);
     app.key('KeyF');app.key('KeyF',false);
     assert.equal(p.mode,'walk');assert.equal(cab.hired,false);assert.equal(sim.cash,80);
@@ -3721,9 +3723,13 @@ test('Triangle boards a street cab and starts the quoted ride in that same car',
     assert.equal(sim.player.mode,'walk');
     pad.buttons[3].pressed=false;app.frames();
     assert.equal(sim.player.vehicleId,car.id);assert.equal(sim.player.mode,'passenger');
-    app.click('phone-destination-pin');await app.until(()=>!app.elements.get('phone-ride-request').hidden);
-    const amount=Number(app.elements.get('phone-ride-summary').textContent.match(/\$([0-9.]+)/)[1]);
-    assert.equal(app.elements.get('phone-ride-request').textContent,'Start ride');app.click('phone-ride-request');
+    assert.equal(app.elements.get('phone').hidden,true);
+    const first=()=>app.elements.get('interaction-options').children[0];
+    assert.match(first().children[0].textContent,/My pin/);
+    first().click();
+    await app.until(()=>/Spring Street/.test(first()?.children[0]?.textContent||''));
+    const amount=Number(app.elements.get('interaction-message').textContent.match(/\$([0-9.]+)/)[1]);
+    first().click();
     assert.equal(car.parked,false);assert.equal(sim.cash,100);assert.equal(sim.rideHoldCents,amount*100);
     app.driveUntil(()=>sim.player.mode!=='passenger',25000);
     assert.equal(sim.cash,100-amount);assert.equal(car.hired,false);

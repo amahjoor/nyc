@@ -26,7 +26,7 @@ This checklist tracks the web and desktop game. A checked item has been exercise
 - [x] Look for visible wounds on responders and other people after a hit. Check the floor and scene cleanup.
 - [x] Watch an officer checking traffic. Their gaze, hands and attention should move with the work.
 - [x] Park next to a post and approach the door. Check for a restricted opening or another safe way in. Try a complete vehicle arrest, from a stop and a chance to comply through getting out and being cuffed.
-- [ ] Match a booked taxi's name and portrait to the person behind the wheel. Get in, listen for the driver's question and choose a destination, including the map pin, without reopening the phone.
+- [x] Match a booked taxi's name and portrait to the person behind the wheel. Get in, listen for the driver's question and choose a destination, including the map pin, without reopening the phone.
 - [ ] Drive into a mapped parking garage, leave a car, return to it, settle the fee and exit. Check what happens when someone tries to leave without paying.
 - [x] Drive along a flat street, downhill, under a bridge and past traffic. Watch the camera for jolts while driving, looking around and aiming.
 - [ ] Find different convertibles in traffic. Check the open roof, glass, seated occupants, doors and camera in each.
@@ -157,8 +157,12 @@ The log saves the number caught and heaviest fish for each species on this devic
 
 ## Shared rides
 
-- [ ] Join a friend in a car or police cruiser. Drive with multiple distinct seats, switch drivers and leave from either side. Check seat contention, disconnections and passenger placement on each client.
-- [ ] Share a hailed cab and set the destination from either passenger's seat. For a ride booked on the phone, preserve the original caller’s destination and check that a second rider can join without changing it.
+- Meet at a stopped car online. With someone at the wheel, press **F** beside a door. A sedan has three passenger seats. If two people head for the same one, the lobby finds the second rider another open seat. When the driver parks and steps out, press **G** to slide over and drive. A police cruiser needs to have been vacated first.
+- Flag a slow yellow cab with **F**. The driver asks where to go. Pick a landmark, use the pin on your map or look up an address. You can close the conversation and press **G** to bring it back. Invite a friend in before agreeing to the fare. They can suggest a stop from their own map, and whoever hailed the cab confirms the fare for everyone.
+- For **D-Rite**, book in the phone. Your pickup seat stays reserved until you get in. Friends can board while the cab waits. Only riders can see the drop-off label. The caller sets the destination and pays. **F** lets a guest step out, or asks the driver to pull over if the caller wants to end the ride.
+
+- [x] Join a friend in a car or police cruiser. Drive with multiple distinct seats, switch drivers and leave from either side. Check seat contention, disconnections and passenger placement on each client.
+- [x] Share a hailed cab and set the destination from either passenger's seat. For a ride booked on the phone, preserve the original caller’s destination and check that a second rider can join without changing it.
 
 ## Homes and nightlife
 

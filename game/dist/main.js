@@ -69,6 +69,7 @@ import { BOARDINGS, TRANSPORT, transportDestination } from './transport-catalog.
 import { TransportFleet } from './transport.js';
 import { createTransportScene } from './transport-models.js';
 import { advanceHours } from './city-clock.js';
+import { createTaxiTalk } from './taxi-talk.js';
 import { FISHING_SPOTS, PierFishing } from './fishing.js';
 import { createFishingGear } from './fishing-gear.js';
 import { fishingCamera, rodButton, showFishing } from './fishing-view.js';
@@ -317,7 +318,7 @@ function marketDirections(item){
   announce('Destination set · '+item.name);
 }
 
-let cityRides=null, phoneHand=null, phoneLens=null;
+let cityRides=null,taxiTalk=null, phoneHand=null, phoneLens=null;
 const lensEye=new THREE.Vector3();
 const phonePalm=new THREE.Vector3(), phoneTarget=new THREE.Vector3();
 let atmTerminal=null, phone=null, interaction=null, work=null, roadDestinations=[], placeDestinations=[], shopHere=null;
@@ -346,7 +347,7 @@ const driverSeat=new THREE.Vector3(), driverRotation=new THREE.Quaternion();
 function driverAppearance(car){
   if(car.type==='police' && car.driverAppearance?.unit!==(car.unit || 'patrol'))
     return car.driverAppearance=patrolAppearance(car.id,0,car.unit);
-  if(car.driverAppearance) return car.driverAppearance;
+  if(car.driverAppearance && (!car.rideDriver || car.driverAppearance.member===car.rideDriver.member))return car.driverAppearance;
   let seed=17;
   for(const c of String(car.id)) seed=(Math.imul(seed,31)+c.charCodeAt(0))>>>0;
   const look=dress('office',seeded(seed));
@@ -683,6 +684,10 @@ function interfaceKey(event){
   if(account?.open)return true;
   if(homeDesigner?.open)return homeDesigner.key(event);
   if(atmTerminal?.active)return atmTerminal.key(event);
+  if(taxiTalk?.open && event.code==='KeyF'){
+    if(!event.repeat){interaction.close();action('vehicle',event);}
+    return true;
+  }
   if(interaction?.open && (event.code==='KeyM' || sim?.busPassenger && event.code==='KeyG') && event.target?.id!=='street-line'){
     if(!event.repeat)interaction.close();
     return true;
@@ -1512,6 +1517,7 @@ function action(name,event) {
   if(name==='driverSpeed'){
     if(sim.player.mode==='passenger' && !sim.ending && !paused && !mapOpen && !traveling){
       if(sim.takeWheel()){yaw=sim.player.angle;lookIdle=2;return;}
+      if(cityRides.whereTo){taxiTalk.show();return;}
       cityRides.toggleHurry();
     }
     return;
@@ -1576,7 +1582,7 @@ function action(name,event) {
       return;
     }
     if(cab && name!=='takeCab'){
-      if(cityRides.boardStreetCab(cab))phone.openRidePicker();
+      if(cityRides.boardStreetCab(cab))taxiTalk.show();
       return;
     }
     const changed=sim.interact(name==='takeCab'?cab:null);
@@ -1724,6 +1730,8 @@ async function openOnlineLobby(autoJoin = false, signedIn = false) {
       // Players hurting each other: the pistol in another player's hand, a round or a blow landing here, a shot heard, a kill of this player's.
       combat:{gun:createGun,struck:peerStruck,heard:peerFired,
         killed:(name,impactTarget)=>sim.offence('killing',{impactTarget,x:sim.player.x,y:sim.player.y,z:sim.player.z,message:'You killed '+name+'.'})},
+      onOccupied:id=>cityRides?.yieldCab(id),
+      onDestination:(key,place,from)=>taxiTalk?.receive(key,place,from),
       onPickup:message=>pickup?.receive(message),pickupShirt:id=>pickup?.shirtFor(id),city:onlineCity,sampleMotion:()=>({pose:capturePose(playerBody,sim.player),
         ride:sim.player.mode==='drive' && sim.vehicle?packCar(sim.vehicle):bookedCab()?packCar(bookedCab()):null,awake:!paused&&!mapOpen&&!document.hidden,heat:sim.heat,
         // Wasted and busted are named, so friends are told even if they were looking away.
@@ -1733,7 +1741,7 @@ async function openOnlineLobby(autoJoin = false, signedIn = false) {
         phone:phone?.open && !sim.ending ? phoneHand?.sharedPage : 0,
         // The aircraft, boat or bike this player has the controls of, or rides along in.
         craft:onlineCity.transport?.report()||null,
-        cab:summonedCab()?packCar(summonedCab()):null}),
+        trip:cityRides?.report(),cab:summonedCab()?packCar(summonedCab()):null}),
       sample:()=>{
         if(!started || !sim)return null;
         const p=sim.player,car=sim.vehicle;
@@ -4671,7 +4679,7 @@ function frame(now) {
       pizzaShift?.tick(dt);
       if(pickup?.active){if(sim.ending)pickup.leave();else tickPickup=true;}
       if(!wasPassenger && !subwayVisit && !pickup?.active)streetBuses?.streetStep(previous,!interaction?.open && !switchShot.active);
-      cityRides?.update();elapsed+=dt;
+      cityRides?.update();taxiTalk?.tick();elapsed+=dt;
     }
     atmTerminal?.check();
     showEnding();
@@ -6086,6 +6094,19 @@ async function boot() {
     ],row=>travel(row.place),{app:'maps'}),
     onWork:()=>work.board(),onDrive:()=>work.driving('driver','rides'),onMap:()=>action('map'),
     onOpenChange:open=>{$('mission-panel').classList.toggle('behind-phone',open);if(open)input.releaseLook();else if(interaction?.open)interaction.focus();else {canvas.focus();input.resumeLook();}}});
+  taxiTalk=createTaxiTalk({
+    rides:cityRides,interaction,formatDistance,pin:()=>gameMap?.pin,places:()=>roadIndex.places,
+    ready:()=>started && !paused && !traveling && !mapOpen && !cityView && !phone?.open && !account?.open,
+    map:()=>action('map'),search:()=>phone.openRidePicker(),
+    suggest:(key,place)=>onlineLobby?.suggestDestination(key,place),
+    speak:(driver,line)=>{
+      const car=sim.cars.find(c=>c.id===sim.player.vehicleId);
+      if(!car)return;
+      const actor=car.talkingDriver??={};
+      Object.assign(actor,{x:car.x,y:car.y,z:car.z,member:driver.member,look:driverAppearance(car)});
+      audio.reply(actor,line);
+    }
+  });
   window.addEventListener('pagehide',()=>{phone.saveWalk();saveProgress();});
   loadData('street-life.json').then(data=>{cityLife=createCityLife(data);props.setData(data);sim.setActiveCity({signalHints});}).catch(()=>{});
   world=createCityStream(cityIndex,{scene,onCollisionChange:applyBuildings,onStatus:updateStreaming,heightAt:terrainHeight,store:createTileStore()});

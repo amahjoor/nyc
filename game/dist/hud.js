@@ -230,8 +230,9 @@ export class HUD {
     if (evade?.style) evade.style.width = status === 'lost' && Number.isFinite(police.evadeTotal) && police.evadeTotal ? Math.round(100 * (1 - Math.max(0, police.evade) / police.evadeTotal)) + '%' : '0%';
     const trip=cityRides?.trip;
     const freeWheel=passenger && cityRides && sim.freeWheel?.();
-    $('ride-speed').hidden=!(freeWheel || passenger && trip?.phase==='traveling' && !trip.stopping && !sim.ending);
-    if (!$('ride-speed').hidden) this.text('ride-speed-label',freeWheel?'TAKE THE WHEEL':trip.car.rideHurry?'ASK FOR NORMAL SPEED':'ASK DRIVER TO HURRY');
+    const whereTo=passenger && cityRides?.whereTo;
+    $('ride-speed').hidden=!(freeWheel || whereTo || passenger && trip?.phase==='traveling' && !trip.stopping && !sim.ending);
+    if (!$('ride-speed').hidden) this.text('ride-speed-label',freeWheel?'TAKE THE WHEEL':whereTo?'TELL DRIVER WHERE TO GO':trip.car.rideHurry?'ASK FOR NORMAL SPEED':'ASK DRIVER TO HURRY');
     $('touch-equip').hidden = p.mode!=='walk' || Boolean(sim.seat || sim.subway);
     this.text('touch-equip',p.armed?'HOLSTER':'EQUIP');
     const board=p.board;
