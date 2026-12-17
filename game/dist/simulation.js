@@ -26,7 +26,7 @@ import { TrafficNeighbours } from './traffic-neighbours.js';
 import { roadLevelAt, trafficAtHeight } from './road-level.js';
 import { createFleet, drawVehicle, drawPaint, drawTaxi, WHEEL } from './fleet.js';
 import { walkRoom, roomPoint, roomLocal, roomHasSight, roomOccupants, DOOR } from './room.js';
-import { shoulderStep } from './pedestrian-motion.js';
+import { canStepOver, shoulderStep } from './pedestrian-motion.js';
 import { busOccupies,carBusContact } from './bus-traffic.js';
 import { BUS_HALF_LENGTH, BUS_HALF_WIDTH } from './passenger-bus.js';
 import { clipRoomWalk } from './room-walk.js';
@@ -1349,6 +1349,7 @@ export class Simulation {
     // The broad phase also serves NPC navigation. Filter by the visible body's
     // posture here so a board can clear a fallen person or pass on another level.
     const bodies=people.filter(p=>{
+      if(player.mode==='walk' && canStepOver(p))return false;
       const bottom=(p.y??0)+(p.rideLift||0);
       const height=p.reaction?.angle>1.2 || p.state==='down' && !p.reaction ? .4 :
         p.sitting ? 1.18 : p.look?.height || 1.72;

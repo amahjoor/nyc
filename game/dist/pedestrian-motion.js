@@ -3,6 +3,14 @@ export function pedestrianRadius(person) {
   const look = person.look;
   return Math.max(.25, Math.min(.42, .32 * (look?.build || 1) * (look?.height || 1.72) / 1.72));
 }
+// A prone person still exists for the camera, witnesses and contacts.
+// Only their standing shoulder clearance goes away. During recovery the
+// body occupies its space again once the torso comes up off the floor.
+export function canStepOver(person) {
+  const r=person.reaction;
+  if(r?.fall)return r.angle>1.2 && (r.recover||0)<.61;
+  return Boolean(person.dead || person.out || person.state==='down' || person.clip==='lying');
+}
 const bodyX = p => p.x + (p.shove?.[0] || 0);
 const bodyZ = p => p.z + (p.shove?.[1] || 0);
 // One number for a four-metre cell. Building a string for each lookup was a measurable share of every frame on a busy street.

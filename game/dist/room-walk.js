@@ -1,6 +1,6 @@
 import { crossesFixture, DOOR, roomLocal, roomPoint } from './room.js';
 import { treadHeight } from './shop-entrance.js';
-import { clearTravel, shoulderStep, pedestrianRadius, walkTowards } from './pedestrian-motion.js';
+import { canStepOver, clearTravel, shoulderStep, pedestrianRadius, walkTowards } from './pedestrian-motion.js';
 import { stepSeating } from './seating.js';
 import { walkingPace } from './body-motion.js';
 import { castGait } from './human-cast.js';
@@ -106,7 +106,7 @@ export function peopleInRoom(view,actor) {
   const player=view.player;
   if(player?.mode==='walk' && !people.includes(player))people.push(player);
   const at=floorAt(view,actor);
-  const others=people.filter(p=>p!==actor && !p.gone && Math.abs((p.y??view.floor)-(actor.y??view.floor))<1.6 &&
+  const others=people.filter(p=>p!==actor && !p.gone && !canStepOver(p) && Math.abs((p.y??view.floor)-(actor.y??view.floor))<1.6 &&
     // A shoulder in the door still occupies the pavement on the other side.
     (Math.abs(at.b)<.9 && Math.abs(at.a+(view.plan.skew||0)*at.b)<1.05 ||
       insideWalls(view.plan,at,floorAt(view,p),0)));

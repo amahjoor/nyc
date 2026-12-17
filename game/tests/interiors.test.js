@@ -274,6 +274,23 @@ test('a player cannot walk through indoor staff or use the threshold to pass thr
   assert.ok(sim.player.z>npc.z+.6,'the same body spacing applies inside');
 });
 
+test('someone lying in the only doorway can be stepped over in either direction',()=>{
+  for(const posture of [{dead:true},{state:'down'},{reaction:{fall:true,angle:1.5,grounded:true}}]){
+    const room=planRoom(front('pizza'),building(30));
+    const sim=new Simulation({bounds:{minX:-50,maxX:50,minZ:-50,maxZ:50},roads:[],buildings:[],spawn:{x:10,z:2}});
+    const npc={x:10,y:0,z:-.16,look:{height:1.76,build:1},...posture};
+    sim.doorway={plan:room,floor:0,door:new ShopDoor(),actors:[npc],visitors:new Set()};
+    sim.bystanders=[npc];
+    sim.onPedestrianBump=()=>assert.fail('no standing bump or complaint');
+    for(let i=0;i<150 && sim.player.z>-.96;i++)sim.step({moveZ:-1},1/60);
+    assert.ok(sim.room && sim.player.z<-.95);
+    for(let i=0;i<150 && sim.player.z<1.6;i++)sim.step({moveZ:1},1/60);
+    assert.ok(!sim.room && sim.player.z>1.5);
+    assert.equal(npc.z,-.16);
+    assert.equal(sim.doorway.actors[0],npc);
+  }
+});
+
 test('the player can brush a shoulder on a stoop and walk through without accelerating or crossing bodies',()=>{
   for(const [dx,skew,fps] of [[.177,.42,120],[-.177,-.4,30],[.08,0,60],[-.42,0,60]]){
     const sim=new Simulation({bounds:{minX:-50,maxX:50,minZ:-50,maxZ:50},roads:[],buildings:[],spawn:{x:10,z:2.53}});
