@@ -1,4 +1,4 @@
-import {chatOptions,focusAbout,quickTurn,spokenTurn} from './quick-talk.js';
+import {chatOptions,contextFor,focusAbout,quickTurn,rememberExchange,spokenTurn} from './quick-talk.js';
 import { streetLines } from './street-reactions.js';
 import { greetPerson, encounter, recordStreetTurn, savedConversations, streetIdentity, streetReply, talkToPerson } from './street-talk.js';
 import { hasKitchen,kitchenRole,kitchenTicket,kitchenState,kitchenActions,trayReady,advanceKitchen } from './kitchen-shift.js';
@@ -59,7 +59,8 @@ export class Work {
     this.pizzaShift=pizzaShift;this.pizzaSite=pizzaSite;
     Object.assign(this, { sim, phone, meet, fronts, hours, guide, pedestrian, counter, save, speak, openTalk, tableTopic, talkReply, talkPlace, streetName, canTalk, passengerTrip, random, now });
     this.offerSerial=Math.floor(random()*900);this.offers={};
-    this.streetActions = { ask: new WeakSet(), sell: new WeakSet(), steal: new WeakSet() };
+    this.harmed=new WeakMap();
+    this.streetActions = { give:new WeakSet(), ask: new WeakSet(), sell: new WeakSet(), steal: new WeakSet() };
     this.restore();
   }
 
@@ -376,6 +377,47 @@ export class Work {
   quickTurn(person,kind){return quickTurn(this,person,kind);}
   spokenTurn(person,text){return spokenTurn(this,person,text);}
 
+  rememberHarm(person,kind){
+    // No invented line of speech or automatic police report. Only mark
+    // a hit caused by the local player.
+    if(!person || person.dead || person.post || person.onlinePeer || person.guest)return;
+    const description={attack:'This player hit you.',shot:'This player shot you.',collision:'This player hit you with a vehicle.'}[kind];
+    if(!description)return;
+    const last=this.harmed.get(person);
+    if(last && this.sim.elapsed-last.at<12 && (kind!=='shot' || last.kind==='shot')){
+      last.at=this.sim.elapsed;
+      return;
+    }
+    this.harmed.set(person,{at:this.sim.elapsed,kind});
+    const identity=streetIdentity(person),entry=encounter(this.record.conversations,identity.key);
+    entry.pastEncounter=description;entry.news=null;entry.followUp='';
+    recordStreetTurn(this,identity,entry,{event:'hurt',cue:kind},[{who:'me',text:description}]);
+    delete person.exchange;
+  }
+
+  giftFor(person){
+    const bag=this.sim.shopping,item=bag?.shareable?.();
+    if(!item || person.carry || person.post || person.guest || person.drivingBus || person.serviceOwner ||
+       this.sim.doorway?.plan?.staff?.includes(person.spot) || this.sim.doorway?.clerk===person || this.streetActions.give.has(person))return;
+    return {name:'Offer '+item.name,note:'From your hand',choose:()=>{
+      if(!this.canTalk(person) || this.streetActions.give.has(person) || bag.shareable()?.id!==item.id)return;
+      const ctx=contextFor(this,person);
+      const declines=ctx.state.tension>0 || ctx.state.trust<2;
+      if(!declines && !bag.share(item.id,person))return;
+      this.streetActions.give.add(person);
+      if(!declines)this.sim.reputation?.help('gift');
+      const text=declines?'No, thanks. I’d rather you kept it.':
+        ctx.state.dating?'You know me too well. Thanks.':
+        (item.drink?['I was about to stop for something to drink. Thanks.','You sure? Thanks. I’ll get the next one.','Oh, good timing. I needed that.']:
+        ['I’ve been running around since breakfast. Thank you.','That’s really kind of you. Thanks.','My stomach was about to make itself heard.'])[ctx.character.seed%3];
+      const turn=rememberExchange(this,person,ctx,{event:declines?'ordinary':'connection',cue:'gift',
+        player:item.id==='grocery-water'?'Want a bottle of water?':item.drink?'Want this? I haven’t opened it.':
+          item.id==='grocery-apple'?'Want an apple?':'I’ve got a snack if you want it.',text});
+      this.speak(person,text);
+      return turn;
+    }};
+  }
+
   talkWith(person) {
     talkToPerson(this,person);
   }
@@ -446,6 +488,8 @@ export class Work {
         const disabled = this.streetActions[kind].has(person);
         return { ...option(name, disabled ? completedStreetAction[kind] : note, choose), disabled };
       };
+      const gift=this.giftFor(person);
+      if(gift)rows.push(gift);
       rows.push(action('ask', 'Ask for spare change', 'They can say no.', () => this.trade(person, 'ask')));
       if (this.record.cart) rows.push(action('sell', 'Sell a coffee', `$5 · ${this.record.cups} cups left`, () => this.pourCoffee(person)));
       rows.push(action('steal', 'Steal wallet', 'A witness may report it.', () => this.trade(person, 'steal')));

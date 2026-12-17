@@ -912,6 +912,7 @@ function resolveMelee(event) {
       audio.effect(heavy?'heavyHit':'bodyHit',target,.62,17);return target;
     }
     if(target.sceneId && onlineCity?.replica){
+      work.rememberHarm(target,'attack');
       onlineLobby.contact(['strike',target.sceneId,angle,0,'']);sim.assault(target.x,target.z,target);
       audio.effect(heavy?'heavyHit':'bodyHit',target,.62,17);return target;
     }
@@ -2200,6 +2201,7 @@ function refreshParkedCars() {
 /** Grow the player's body afresh if the saved design has changed. */
 /** A punch or a kick has landed on somebody in the crowd: those near by get away from it, and it may be called in. */
 function blowLanded(person) {
+  work.rememberHarm(person,'attack');
   alarmStreet(person,8,.75,{kind:'fight'});
   if(person.dead)sim.offence('killing',{impactTarget:person,x:person.x,y:person.y,z:person.z,message:'A death was reported.'});
   else sim.assault(person.x,person.z,person);
@@ -2396,10 +2398,12 @@ function shotFired(event) {
   }else if(result.actor?.sceneId && onlineCity?.replica){
     onlineLobby.contact(['shot',result.actor.sceneId,ray.x,ray.z,zone]);
     sim.reputation.harm('shooting',sim.elapsed,{target:result.actor});
+    work.rememberHarm(result.actor,'shot');
     hitMark.pending=result.actor;hitMark.confirmBy=sim.elapsed+1;
     hitMark.kill=false;hitMark.down=false;hitMark.until=sim.elapsed+.12;
   }else if(result.actor){
     const actor=result.actor, dead=applyNpcShot(actor,ray,zone,result.view,result.part);
+    if(!result.officer && !dead)work.rememberHarm(actor,'shot');
     if(!result.officer)sim.offence(dead?'killing':'assault',{impactTarget:actor,weapon:true,x:actor.x,y:actor.y,z:actor.z,
       message:dead?'You shot somebody dead.':'You shot somebody.'});
     if(!dead)audio.cry(actor);
@@ -4805,6 +4809,7 @@ function frame(now) {
       if(hit.speed>3.5)carSmoke?.burst(hit.x,(hit.person?.y||0)+.8,hit.z,hit.speed*.5);
       if(!hit.player)continue;
       sim.brush(hit.speed>3.5?.82:.95);
+      if(hit.speed>3.5 && !hit.dead)work.rememberHarm(hit.person,'collision');
       if(hit.speed>3.5){alarmStreet(hit.person,14,.9,{kind:'crash'});sim.offence(hit.dead?'killing':'runDown',{impactTarget:hit.person,collision:true,x:hit.x,y:hit.person.y,z:hit.z,message:hit.dead?'You ran somebody over. Somebody saw.':'You ran somebody down.'});}
     }
     if(sim.moveEvents?.length)for(const event of sim.moveEvents.splice(0)){

@@ -12,6 +12,7 @@ Rockstar calls the player system in GTA VI a [Criminal Profile](https://www.best
 
 | What happened | Friendship | Trust | Romance | Tension |
 | --- | ---: | ---: | ---: | ---: |
+| Shared food or a drink they accepted | +1 | +1 | | |
 | Made a connection | +1 | | | |
 | Listened through a story, checked back or followed a personal disclosure | +1 | +1 | | |
 | Spent time together on a walk or a visit that went well | +1 | +1 | +1 on a mutual date | |
@@ -19,6 +20,9 @@ Rockstar calls the player system in GTA VI a [Criminal Profile](https://www.best
 | Insulted them | −2 | −2 | −1 | +3 |
 | Threatened them | −2 | −3 | −1 | +3 |
 | Stole their wallet | −2 | −4 | −1 | +3 |
+| Hit them in a fight | −2 | −4 | −1 | +5 |
+| Hit them with a vehicle | −2 | −3 | −1 | +3 |
+| Shot and injured them | −2 | −7 | −1 | +8 |
 | Ignored them during a visit, if it bothered them | −2 | −1 | −1 | +3 |
 | Made an accepted apology | +1 when tension clears | | | −2 |
 
@@ -35,7 +39,7 @@ The marker color follows the local player's conduct, including acts that nobody 
 
 * Threats add 2, theft adds 4 and taking a wallet adds 5. A hold-up adds 12.
 * A punch adds 5, a vehicle hit 8, a shooting 11 and a killing 20. Repeated hits on the same actor within 12 seconds count the worst outcome. Separate people count separately.
-* A paid tip of at least 20% takes one point off. Good deeds share a two-minute cooldown. Ninety seconds of simulated time outside a pursuit and pending calls remove one point. Pausing the game or leaving it closed earns no time.
+* A paid tip of at least 20% takes one point off. Sharing an item takes two off. Good deeds share a two-minute cooldown. Ninety seconds of simulated time outside a pursuit and pending calls remove one point. Pausing the game or leaving it closed earns no time.
 * The meter is saved with this browser's progress. It cannot trigger an arrest or change a particular person's relationship by itself. The game still needs its usual witnesses and police checks.
 
 ### Check it in play
@@ -43,4 +47,5 @@ The marker color follows the local player's conduct, including acts that nobody 
 1. With empty hands, hold the focus button, greet, follow up twice and ask again later. Look for the trust change on the second meeting. Try the same with someone else. Each should remember only their own story.
 2. Threaten one person. Cool things down, reopen the game and meet them again. Compare the mood with the trust meter. Try making plans before and after rebuilding the relationship.
 3. Open the map before and after a single incident. Check the score again after a witness finishes calling, after the stars disappear and after loading the save.
-4. Make plans in Contacts, meet inside an open café and take the seat beside your friend. Try a conversation across the table. A full shop should still allow a standing conversation.
+4. Buy water at a deli and hold it. Talk to a passerby with free hands and offer it. An accepted gift leaves your inventory and appears in their hand. A refusal leaves you holding it.
+5. Make plans in Contacts, meet inside an open café and take the seat beside your friend. Try a conversation across the table. A full shop should still allow a standing conversation.

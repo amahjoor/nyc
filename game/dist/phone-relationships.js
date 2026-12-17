@@ -16,7 +16,10 @@ const reasons={
   support:'You asked about something important to them.',
   share:'You shared something personal.',
   time:'You made time for them.',
-  coffee:'You treated them to coffee.',
+  gift:'You shared something with them.',
+  attack:'You hurt them in a fight.',
+  shot:'You shot them.',
+  collision:'You hit them with a vehicle.',
   insult:'That remark hurt.',
   threat:'You threatened them.',
   steal:'You took their wallet.',
@@ -28,8 +31,8 @@ const reasons={
 };
 const validReason=value=>typeof value==='string' && Object.hasOwn(reasons,value)?value:'';
 export const relationshipReason=state=>reasons[validReason(state?.lastChange)]||'';
-const trustRewards=new Set(['listen','follow','support','time','coffee']);
-const trustLoss={insult:2,threat:3,steal:4,neglect:1};
+const trustRewards=new Set(['listen','follow','support','time','gift']);
+const trustLoss={insult:2,threat:3,steal:4,neglect:1,attack:4,shot:7,collision:3};
 
 export function readRelationship(saved) {
   const memories = [];
@@ -127,7 +130,7 @@ export function advanceRelationship(previous, answer, rows, {inPerson=false, rom
     case 'hurt':
       state.lastChange=state.breach=Object.hasOwn(trustLoss,cue)?cue:'insult';
       state.trust=bounded(state.trust-trustLoss[state.breach]);
-      state.tension = bounded(state.tension + 3);
+      state.tension=bounded(state.tension+(cue==='shot'?8:cue==='attack'?5:3));
       state.closeness = bounded(state.closeness - 2);
       state.chemistry = bounded(state.chemistry - 1);
       state.conflict = line(latest,140);

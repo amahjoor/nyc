@@ -246,3 +246,47 @@ test('separate apologies can defuse even a severe conflict without resetting tru
   assert.equal(bond.trust,0);
   assert.equal(bond.chemistry,0);
 });
+
+test('physical harm is remembered by the survivor without inventing chat or penalizing other people',()=>{
+  const w=play(),a=subject(),b=subject(89);
+  for(let i=0;i<3;i++)w.quickTurn(a,'greet');
+  const count=contextFor(w,a).entry.rows.length;
+  w.rememberHarm(a,'attack');
+  const hurt=w.focusAbout(a).bond;
+  assert.equal(hurt.trust,0);assert.equal(hurt.tension,5);
+  assert.equal(hurt.breach,'attack');assert.equal(w.focusAbout(a).positive,'Make amends');
+  w.rememberHarm(a,'attack');assert.deepEqual(w.focusAbout(a).bond,hurt);
+  assert.equal(contextFor(w,a).entry.rows.length,count);
+  w.rememberHarm(b,'shot');assert.equal(contextFor(w,b).state.breach,'shot');
+  const reload=play();reload.restore(JSON.parse(JSON.stringify(w.record)));
+  assert.match(reload.quickTurn(subject(),'greet').text,/hit me/);
+  assert.equal(contextFor(reload,subject(89)).state.tension,8);
+});
+
+test('a real grocery gift leaves the player’s hand once, raises trust and cannot bypass a refusal',async()=>{
+  const {Shopping}=await import('../dist/shopping.js');
+  const {Reputation}=await import('../dist/reputation.js');
+  const w=play(),a=subject(),b=subject(89);
+  w.canTalk=()=>true;
+  w.sim.shopping=new Shopping(w.sim);w.sim.reputation=new Reputation({score:8});
+  const bag=w.sim.shopping;
+  bag.receive('grocery-water');
+  const offer=w.giftFor(a);
+  assert.match(offer.name,/water/i);
+  assert.equal(offer.choose().change.trust,1);
+  assert.equal(a.carry,'grocery-water');assert.equal(w.sim.player.carry,null);
+  assert.equal(bag.inventory['grocery-water'],undefined);
+  assert.equal(w.sim.reputation.score,6);assert.equal(offer.choose(),undefined);
+  w.rememberHarm(b,'attack');
+  bag.receive('grocery-apple');
+  assert.match(w.giftFor(b).choose().text,/kept it/);
+  assert.equal(w.sim.player.carry,'grocery-apple');
+  assert.equal(w.sim.reputation.score,6);
+  assert.equal(contextFor(w,b).state.trust,0);
+  const c=subject(65),stale=w.giftFor(c);
+  bag.receive('grocery-flakes');
+  assert.equal(stale.choose(),undefined);assert.equal(w.giftFor(c),undefined);
+  assert.equal(bag.inventory['grocery-apple'],1);
+  bag.setHand('grocery-apple');bag.basket={units:[]};assert.equal(w.giftFor(c),undefined);
+  assert.equal(bag.inventory['grocery-apple'],1);
+});

@@ -154,6 +154,29 @@ export class Shopping{
     this.stockInHand=null;
     this.held=id;this.sim.player.carry=id?heldFood(pantryItem(id)):null;return true;
   }
+  // Only transfer the full, paid, portable item actually in the hand.
+  // A carried plate, an open drink and an unpaid shelf sample stay put.
+  shareable(){
+    const {held,sim}=this;
+    if(!held || !this.inventory[held] || this.eating || this.payment || this.basket ||
+      this.order || this.stockInHand || sim.player.armed)return null;
+    const item=pantryItem(held);
+    if(!item || item.remaining || ['pantry','empty'].includes(item.effect))return null;
+    const prop=heldFood(item);
+    if(sim.player.carry!==prop || !prop)return null;
+    const small=['bottle','can','pouch','apple','orange'].includes(item.shape);
+    const coffee=prop==='cup'||prop==='drink-togo-coffee';
+    if(!small && !coffee && !/^drink-togo-/.test(prop) && !(item.toGo && isWrappedServing(prop)))return null;
+    return {id:held,name:item.name,prop,drink:beverage(item)};
+  }
+  share(id,person){
+    const item=this.shareable();
+    if(!item || item.id!==id || !person || person.carry || person.dead || person.reaction)return false;
+    if(!--this.inventory[id])delete this.inventory[id];
+    this.setHand(null);this.revision++;
+    person.carry=item.prop;
+    return true;
+  }
   receive(id){
     this.inventory[id]=(this.inventory[id]||0)+1;
     this.setHand(id);this.revision++;

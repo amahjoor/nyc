@@ -123,6 +123,8 @@ export function greetPerson(work, person) {
   const greeting=streetGreeting(person,entry,contact);
   if (greeting==='greet') {
     const state=work.phone?.()?.relationshipFor?.(key) ?? entry?.relationship;
+    if(state?.tension && state.breach==='attack')return 'Last time I saw you, you hit me. I’m keeping my distance.';
+    if(state?.tension && state.breach==='shot')return 'Stay back. I remember what you did.';
     if (state?.tension>=2) return 'Hey. I’m still bothered by how we left things.';
     if (state?.trust<3) return state.breach==='threat'?'We can talk if we keep it calm.':'Hey. What do you need?';
     if (person.socialContact && person.plan?.person===person.socialContact) {
@@ -198,6 +200,11 @@ export function talkToPerson(work,person) {
       .map(text=>({name:text,choose:()=>send(text)}));
     if(!state.tension && state.trust>=3 && state.closeness>=4 && !state.dating && !state.chemistry && romanceAllowed(character,state,work.sim.player.age))
       choices.push({name:interestQuestion,choose:()=>send(interestQuestion)});
+    const gift=work.giftFor?.(person);
+    if(gift)choices.unshift({name:gift.name,choose:()=>{
+      if(session.signal.aborted || !work.canTalk(person))return;
+      if(gift.choose())draw();
+    }});
     const partner=relationshipOptions(state,romanceAllowed(character,state,work.sim.player.age));
     for(const text of partner){
       if(!choices.some(o=>o.name===text))choices.push({name:text,choose:()=>send(text)});

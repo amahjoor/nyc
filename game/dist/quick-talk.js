@@ -201,6 +201,10 @@ function answer(ctx,kind,result,said){
     if(special==='bump' && ctx.setting==='cook')return spoken(ctx,line,'We’re okay. Hot pans back here, though.','repair');
     if(special==='bump' && ctx.setting==='dishes')return spoken(ctx,line,'It’s okay. Mind the plates next time.','repair');
     if(special==='bump' && ctx.setting==='drinks')return spoken(ctx,line,'We’re good. Nothing spilled.','repair');
+    if(state.tension && state.breach==='shot')return spoken(ctx,line,
+      state.tension>=4?'You shot me. Don’t come any closer.':'I heard you. I need a lot more time.','repair');
+    if(state.tension && state.breach==='attack')return spoken(ctx,line,
+      state.tension>=4?'You hit me. I’m not ready to talk about it.':'I’m still sore. Let’s leave it there.','repair');
     if(state.tension>=3)return spoken(ctx,line,pick(['I hear you. Give me a little time.','Okay. That still hurt.','Thanks for saying it. I’m not over it yet.'],ctx,'them'),'repair');
     if(state.tension && state.trust<3)return spoken(ctx,line,
       state.breach==='threat'?'Okay. I heard you. No more threats.':state.breach==='steal'?'I hear you. I’m still keeping my wallet close.':
