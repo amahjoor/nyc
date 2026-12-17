@@ -1,6 +1,7 @@
 import * as THREE from './vendor/three.module.min.js';
 import { roomModel } from './room-model.js';
 import { DOOR, WINDOW_HEAD, WINDOW_SILL, WINDOW_JAMB } from './room.js';
+import { districtSign,districtLettering } from './district-signs.js';
 import { bindCitySurface } from './city-materials.js';
 
 // Signs, millwork and the shade above the entrance all belong to the
@@ -16,7 +17,13 @@ const MERCER = {
   florist: { paint:0x333f31, awning:0x45563f, piping:0xf4ead6, serif:true },
   shoes:   { paint:0x232322, flat:true },
 };
-const styleOf=room=>room.place?.fictional && room.place.storeSign && (room.place.storeSign.style ?? MERCER[room.place.kind]);
+function styleOf({place}){
+  if(!place)return null;
+  if(place.storeSign?.style?.district)return place.storeSign.style;
+  const local=districtSign(place);
+  if(local)return local.style;
+  if(place.fictional && place.storeSign)return place.storeSign.style ?? MERCER[place.kind];
+}
 const palette=[0x363839,0x273333,0x41302a,0x38413d,0x373e46,0x563b30,0x384034,0x564b3b];
 const paintFor=room=>styleOf(room)?.paint ?? palette[Math.abs(Math.floor(room.x*3+room.z*19))%palette.length];
 
@@ -25,10 +32,10 @@ const paintFor=room=>styleOf(room)?.paint ?? palette[Math.abs(Math.floor(room.x*
 function lettering(place,style) {
   if(typeof document==='undefined')return null;
   const sheet=document.createElement('canvas');
-  sheet.width=1024;sheet.height=128;
+  sheet.width=1024;sheet.height=style.district?256:128;
   const ctx=sheet.getContext('2d');
   if(!ctx)return null;
-  ctx.fillStyle='#000';ctx.fillRect(0,0,1024,128);ctx.fillStyle='#fff';
+  ctx.fillStyle='#000';ctx.fillRect(0,0,1024,sheet.height);ctx.fillStyle='#fff';
   ctx.textAlign='center';ctx.textBaseline='middle';
   function line(words,font,y,tracking,max) {
     ctx.font=font;
@@ -43,22 +50,31 @@ function lettering(place,style) {
   }
   const name=place.name, coffee=place.kind==='coffee';
   const font=coffee?'bold 78px Georgia,serif':style.serif?'bold 72px Georgia,serif':'500 72px Arial,sans-serif';
-  line(name,font,53,style.serif?6:21,864);
-  line(place.storeSign.tagline,'bold 19px Arial,sans-serif',105,4,720);
-  if(!style.flat)for(const s of [-1,1]) {
-    ctx.save();ctx.translate(512+s*419,104);ctx.fillRect(-46,-1,92,2);
-    ctx.rotate(Math.PI/4);ctx.fillRect(-5,-5,10,10);ctx.restore();
+  if(style.district){
+    const {tagline}=place.storeSign;
+    districtLettering(ctx,{name,tagline,style},0,0,1024,128);
+    if(style.district==='china'){
+      ctx.font='700 104px "Canal TC","Noto Sans CJK TC","PingFang TC",sans-serif';
+      Array.from(tagline).forEach((ch,i)=>ctx.fillText(ch,(i+.5)*1024/tagline.length,194,232));
+    }else line(tagline,'bold 91px Georgia,serif',194,14,923);
+  }else{
+    line(name,font,53,style.serif?6:21,864);
+    line(place.storeSign.tagline,'bold 19px Arial,sans-serif',105,4,720);
+    if(!style.flat)for(const s of [-1,1]) {
+      ctx.save();ctx.translate(512+s*419,104);ctx.fillRect(-46,-1,92,2);
+      ctx.rotate(Math.PI/4);ctx.fillRect(-5,-5,10,10);ctx.restore();
+    }
   }
   const map=new THREE.CanvasTexture(sheet);map.anisotropy=8;
   map.name='Lettering on '+name;return map;
 }
 
-const PAINT=0, METAL=1, BULB=2, SHADE=3, NAME=4, REED=5, SHUTTER=6;
+const PAINT=0, METAL=1, BULB=2, SHADE=3, NAME=4, REED=5, SHUTTER=6, BANNER=7, LANTERN=8;
 function frontMaterial(room,style,closed,letters) {
   const mat=new THREE.MeshStandardMaterial({
     color:0xffffff,vertexColors:true,side:THREE.DoubleSide,flatShading:true,
   });
-  mat.customProgramCacheKey=()=>style?'enamel-sign':'shop-paint';
+  mat.customProgramCacheKey=()=>style?.district?'district-sign':style?'enamel-sign':'shop-paint';
   mat.onBeforeCompile=(shader,renderer)=>{
     const common='varying vec3 shopDetail; varying vec3 atFrame;\n';
     shader.uniforms.frameOrigin={value:new THREE.Vector2(room.x,room.z)};
@@ -78,8 +94,10 @@ function frontMaterial(room,style,closed,letters) {
       sign=`
         if(shopDetail.x>=0.) {
           vec2 p=shopDetail.xy;
-          if(finish==${NAME}){
-            float ink=texture2D(wording,p).r;
+          if(finish==${NAME} || finish==${BANNER}){
+            vec2 glyph=p;
+            ${style.district?'glyph.y=.5*(glyph.y+(finish==4?1.:0.));':''}
+            float ink=texture2D(wording,glyph).r;
             vec2 extent=vec2(.5)-abs(p-.5);
             float bevel=min(extent.x*7.,extent.y*.86);
             vec3 enamel=diffuseColor.rgb*(.78+.22*smoothstep(.0,.08,bevel));
@@ -99,6 +117,7 @@ function frontMaterial(room,style,closed,letters) {
         vec3 patina=texture2D(uNycNoise,grainUV*vec2(.97,.41)).rgb;
         float soil=(1.-smoothstep(.02,.52,atFrame.y))*(.19+.28*patina.r);
         diffuseColor.rgb*=.92+.16*patina.g-soil;
+        if(finish==${LANTERN})totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.34,2.1,.52)*(.51+3.03*uNycLights);
         if(finish==${BULB})totalEmissiveRadiance+=vec3(1.,.7,.32)*(.58+3.4*uNycLights);
         if(finish==${REED}){
           float rib=sin(atFrame.x*132.);
@@ -170,6 +189,65 @@ function blade(m,half,style,paint) {
   for(const s of [-1,1])m.picture(x+s*.048,b,3.31-size,size,size,style.sign,-s);
 }
 
+// Extra work on the same shop mesh and lettering sheet. Brackets and
+// lanterns stand away from the facade, leaving doorways and glazing clear.
+function districtTrim(m,half,sign,style,closed){
+  const side=style.side*m.right,italy=style.district==='italy';
+  const x=(half-.26)*side,b=-.781;
+  if(style.projecting){
+    const w=italy?1.08:.52,h=italy ? .47:sign.tagline.length*.482;
+    const low=italy?3.21:3.06,top=low+h;
+    for(const up of [low+.082,top-.082]){
+      m.rod([x,-.09,up],[x,b,up],.032,iron,METAL);
+      m.box(x,-.078,.152,.165,.144,up-.072,iron,METAL);
+    }
+    m.rod([x,-.09,top+.353],[x,b,top-.038],.014,antique,METAL);
+    m.box(x,b,.145,w+.074,h+.082,low-.041,iron,METAL);
+    m.box(x,b,.157,w+.026,h+.032,low-.016,italy?brass:pearl,italy?METAL:PAINT);
+    for(const face of [-1,1]){
+      const r=face*m.right*(w-.017)*.5,a=x+face*.08;
+      const n=italy ? 1 : sign.tagline.length;
+      for(let i=0;i<n;i++){
+        const hi=top-h*i/n,lo=top-h*(i+1)/n;
+        m.quad([a,b+r,lo],[a,b-r,lo],[a,b-r,hi],[a,b+r,hi],sign.background,BANNER,'full',i/n,(i+1)/n);
+      }
+    }
+  }
+  if(italy){
+    // Brass sockets and individual bulbs along the hem.
+    const span=half-.57, drop=style.stripe ? .52:.44;
+    const up=3.09-drop-.23;
+    m.rod([-span,-1.17,up],[span,-1.17,up],.012,iron);
+    const count=Math.ceil(2*span/.231);
+    for(let i=0;i<count;i++){
+      const a=span*((i+.5)*2/count-1);
+      m.box(a,-1.169,.032,.032,.049,up-.049,brass,METAL);
+      m.lathe(a,-1.17,[[up-.104,.011],[up-.084,.029],[up-.064,.028],[up-.043,.012]],pearl,closed?PAINT:BULB,6);
+    }
+    const u=(-half+.32)*side;
+    m.rod([u,-.137,3.67],[u,-1.18,4.46],.022,brass,METAL);
+    for(let i=0;i<3;i++){
+      const p=-1.143+.244*i,q=4.421-.182*i;
+      m.quad([u,p,q],[u,p+.245,q-.182],[u+.113,p+.244,q-.672],[u+.113,p,q-.49],
+        [0xad221b,0xfff5d8,0x106640][i],SHADE);
+    }
+  }else if(style.lanterns){
+    for(const s of [-1,1]){
+      const a=s*(half-.539),up=2.816;
+      m.rod([a,-.08,3.034],[a,-.56,3.034],.021,iron);
+      m.rod([a,-.51,3.029],[a,-.51,up+.146],.018,brass,METAL);
+      const profile=[];
+      for(let i=0;i<=12;i++){
+        const h=(i-6)/6;
+        profile.push([up+h*.195,.196*Math.sqrt(1-.8*h*h)-(i%2 ? .008:0)]);
+      }
+      m.lathe(a,-.51,profile,0xcd241b,closed?PAINT:LANTERN,14);
+      for(const h of [up-.223,up+.19])m.lathe(a,-.51,[[h,.084],[h+.036,.086]],brass,METAL);
+      m.lathe(a,-.51,[[up-.394,.028],[up-.291,.011],[up-.277,.022],[up-.22,.009]],0xa42114);
+    }
+  }
+}
+
 function fascia(m,width,paint,place,style) {
   const half=width/2, bg=place.storeSign.background, dx=(half-.163)*m.right;
   m.box(0,-.109,width,.20,.91,3.115,bg);
@@ -213,6 +291,8 @@ function fascia(m,width,paint,place,style) {
 }
 
 export function buildShopFront(room,closed=false) {
+  const local=districtSign(room.place);
+  if(local)room={...room,place:{...room.place,storeSign:local}};
   const width=room.width,half=width*.5,style=styleOf(room),paint=paintFor(room);
   const m=roomModel({...room,skew:0},0),head=WINDOW_HEAD,sill=WINDOW_SILL;
   // The pavement follows the hill. The threshold and the shop stay level.
@@ -265,6 +345,7 @@ export function buildShopFront(room,closed=false) {
       m.rod([i*.211+.105,-.145,2.38],[i*.211-.105,-.145,2.943],.01,antique,METAL);
     }
     fascia(m,width,paint,room.place,style);
+    if(local)districtTrim(m,half,local,style,closed);
     if(!closed && (style.sign===0||style.sign===1||style.sign===2)){
       const x=(style.sign===1?-1:1)*m.right*Math.min(1.19,half-.55),size=style.sign===1?.42:.258;
       const up=style.sign===1?1.196:1.54;

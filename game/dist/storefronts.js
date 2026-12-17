@@ -25,6 +25,7 @@ import { buildRoom, roomStyle } from './interiors.js';
 import { planShopEntrance, treadHeight } from './shop-entrance.js';
 import { buildShopSteps } from './shop-steps.js';
 import { buildShopFront } from './shop-front.js';
+import { districtSign,districtLettering } from './district-signs.js';
 
 /** The map covers this many metres square, at a metre to the texel. */
 export const MAP_SPAN = 512;
@@ -84,6 +85,7 @@ export function rasterFronts(fronts, originX, originZ, data, nearest) {
 export function drawSign(context, sign, x, y, width, height) {
   context.clearRect(x, y, width, height);
   context.fillStyle = '#ffffff'; context.textAlign = 'center'; context.textBaseline = 'middle';
+  if(sign.style?.district)return districtLettering(context,sign,x,y,width,height);
   const fit = (text, size, weight, limit) => {
     context.font = `${weight} ${size}px "Arial Narrow", "Helvetica Neue", Arial, sans-serif`;
     const measured = context.measureText(text).width;
@@ -264,7 +266,7 @@ export function createStorefronts({ createCanvas = () => document.createElement(
         tableData.set(roomPoint(view.plan,face.side * view.plan.width / 2,length / 2),offset + 12);
       }
       tableData.set([face.nx, face.nz, view.floor, width], offset + 16);
-      if(face.place.fictional && face.place.storeSign && !face.side)tableData[offset+7]=-1;
+      if(!face.side && (face.place.fictional && face.place.storeSign || districtSign(face.place)))tableData[offset+7]=-1;
     }
     table.needsUpdate = true;
   }
@@ -320,7 +322,7 @@ export function createStorefronts({ createCanvas = () => document.createElement(
     for(const [id,entry] of entries){
       // Original shop signs and shades remain on the building after the
       // store closes. The interior and its actors can be released as usual.
-      if(outside.has(id) && entry.plan.place.fictional && !rooms.has(id)){
+      if(outside.has(id) && (entry.plan.place.fictional || districtSign(entry.plan.place)) && !rooms.has(id)){
         if(!entry.shutter){
           entry.shutter=buildShopFront(entry.plan,true);
           scene.add(entry.shutter);
