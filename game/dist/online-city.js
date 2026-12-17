@@ -33,7 +33,14 @@ export function createOnlineCity(sim, crowd, gfx, getExtras, setDay, environment
       parked:!!(flags&1),_kerb:!!(flags&2),siren:!!(flags&4),destroyed:!!(flags&8),driverEjected:!!(flags&16),
       // A cab another player booked: their game moves it, and it has its own driver at the wheel.
       chauffeured:!!(flags&32),
-      damage,missingDoors,doorOpen,doorSide,plates,glassDamage,shotGlass,brokenGlass,velocityX:Math.sin(angle)*speed,velocityZ:Math.cos(angle)*speed});
+      damage,missingDoors,plates,glassDamage,shotGlass,brokenGlass,velocityX:Math.sin(angle)*speed,velocityZ:Math.cos(angle)*speed});
+    // The local step through the door owns both the hinge and the angle. A
+    // street or driver report can arrive after that step, just before drawing.
+    const move=sim.player.move;
+    if(move?.car!==car.id || !(move.access || move.kind==='bail')){
+      car.doorSide=doorSide;
+      car.doorOpen=doorOpen;
+    }
     carIndex.set(id,car);
     return car;
   }
