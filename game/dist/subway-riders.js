@@ -131,15 +131,15 @@ export function createSubwayRiders(){
       }
     }
   }
-  function clear(x,z,aboard){
+  function clear(x,z,aboard,pad=0){
     return !(aboard?car:platform).some(a=>{
       const dz=Math.abs(a.localZ-z);
-      if(dz>.54)return false;
+      if(dz>.54+pad)return false;
       const dx=a.localX-x;
-      if(dx*dx+dz*dz<.54*.54)return true;
+      if(dx*dx+dz*dz<(.54+pad)**2)return true;
       if(!a.sitting)return false;
       const knees=dx+.4*Math.sign(a.localHeading);
-      return knees*knees+dz*dz<.39*.39;
+      return knees*knees+dz*dz<(.39+pad)**2;
     });
   }
   return {step,draw,visible,clear};

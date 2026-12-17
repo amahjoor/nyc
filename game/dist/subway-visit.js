@@ -5,10 +5,12 @@ import {entranceFlight,raisedFollowDistance,raisedFollowDip,RAISED_EYE} from './
 import {climbStride} from './stair-flight.js';
 import { boardingSeat } from './subway-sitting.js';
 import { takeTransitSeat, rideSeated } from './transit-seat.js';
+import {streetGuide} from './subway-exit.js';
 import { createSubwayRiders } from './subway-riders.js';
 
 export function createSubwayVisit(table,entrance,now,{$,interaction,sim,pay,exit,chime,tapped,view,resolveExit,heightAt=()=>entrance.y,stairSurface,turnCamera},tracks) {
   const j=createSubwayJourney(table,entrance,now);
+  const guide=streetGuide(j);
   function dock(stop,portal){
     const platform=table.platforms[stop];
     return platformAt(platform,portal,heightAt(platform.x,platform.z));
@@ -57,7 +59,7 @@ export function createSubwayVisit(table,entrance,now,{$,interaction,sim,pay,exit
     interaction.openList(j.station.name,rows,()=>{
       if(dir>0 ? j.inside || j.entryPaid : !j.inside || !j.exitFare)return;
       if(!payFor(sim,FARE,'Subway fare'))return;
-      if(dir>0)j.entryPaid=true;else j.hasRidden=false;
+      if(dir>0)j.entryPaid=true;else {j.hasRidden=false;guide.start();}
       j.tap={dir,reach:0,read:false,away:0,angle:platformFrame.angle};
       pay();
     },{cash:sim.cash,message:'Fare control · Jump while moving through the gate to hop it.'});
@@ -71,10 +73,12 @@ export function createSubwayVisit(table,entrance,now,{$,interaction,sim,pay,exit
         color:'#'+route.color,service};
     });
     if(j.phase==='waiting' && j.remaining>4)choices.unshift({name:'Wait for selected train',note:j.service.route.name+'  '+j.service.pattern.headsign});
+    choices.push({name:'Walk to street exit',note:'Follow the stairs through fare control',exit:true});
     interaction.openList(j.station.name+' · Departures',choices,row=>{
-      if(!row.service)j.waitForTrain();
+      if(row.exit)walkOut();
+      else if(!row.service)j.waitForTrain();
       else select(row.service);
-    },{message:choices.length?'Choose a platform and direction.':'No scheduled departures from this stop.'});
+    },{message:choices.length>1?'Choose a platform and direction.':'No scheduled departures from this stop.'});
   }
   function seatHere(){
     if(transfer || sim.seat || sim.ending || !sim.player.grounded || sim.player.reaction || sim.player.move)return;
@@ -82,11 +86,29 @@ export function createSubwayVisit(table,entrance,now,{$,interaction,sim,pay,exit
     return boardingSeat(j,sim.player.angle-frame.angle,riders.clear);
   }
   function seatAction(){
+    if(guide.active)return 'STOP';
     if(sim.seat?.subway)return 'STAND';
     if(seatHere())return 'SIT';
+    if(j.onTrack)return 'STEPS';
+    if(j.aboard || transfer?.walking || !j.action || j.action==='exit')return 'EXIT';
+  }
+  function walkOut(){
+    if(guide.active){guide.stop();return;}
+    if(sim.ending)return;
+    if(sim.seat?.subway && !sim.seat.leaving)sim.stand();
+    if(!transfer?.walking)transfer=null;
+    guide.start();
+  }
+  function steer(input,dt,jumping){
+    if(!guide.active)return input;
+    if(jumping || interaction.open){guide.stop();return input;}
+    if(j.inside && j.exitFare && !j.aboard && j.z<GATE_Z+1.7){
+      guide.stop();fare(-1);return input;
+    }
+    return guide.steer(input,dt,pose().frame.angle,transfer?.walking);
   }
   function interact(){
-    if(transfer?.walking)return;
+    if(guide.active || transfer?.walking){walkOut();return;}
     if(sim.seat?.subway){sim.stand();return;}
     const seat=seatHere();
     if(seat){takeTransitSeat(sim,j,j.aboard?carFrame:platformFrame,seat,'subway');return;}
@@ -96,9 +118,10 @@ export function createSubwayVisit(table,entrance,now,{$,interaction,sim,pay,exit
         if(!j.entryPaid && fareStation(j.station))fare(1);
         break;
       case 'leave':
-        if(j.exitFare)fare(-1);
+        if(j.exitFare)fare(-1);else walkOut();
         break;
       case 'services':chooseTrain();break;
+      default:walkOut();break;
     }
   }
   // The fixed-step walker supplies its normal acceleration, facing and jump.
@@ -181,6 +204,7 @@ export function createSubwayVisit(table,entrance,now,{$,interaction,sim,pay,exit
     // Crossing a transfer threshold reverses its local axes, not the viewer.
     const reversed=transfer && wasTransferring!==transfer.walking;
     const angleChange=turnBetween(before.frame.angle+(reversed?Math.PI:0),after.frame.angle);
+    if(reversed && guide.active && !transfer.walking)transfer=null;
     if(angleChange){
       p.angle+=angleChange;turnCamera(angleChange);
       const co=Math.cos(angleChange),si=Math.sin(angleChange),vx=p.velocityX,vz=p.velocityZ;
@@ -208,21 +232,29 @@ export function createSubwayVisit(table,entrance,now,{$,interaction,sim,pay,exit
       j.phase==='departing'?name+' · Departing':j.phase==='waiting'?name+' · '+clockTime(train.time):j.phase==='dwell'?(j.aboard?j.platform.name+' · ':name+' · ')+'Train at platform':
       j.station.routes+' · '+clockTime(j.now);
     detail.textContent=state;
+    if(guide.active){
+      const target=j.aboard?'Exit at the next open doors':j.onTrack?'Walking to the track steps':
+        transfer?.walking?'Returning to the platform':j.inside?'Walking to fare control':'Walking to the street';
+      prompt.textContent=target+' · Move or press E to stop';
+      return;
+    }
     const hints={gate:j.entryPaid?'Fare paid · Walk through':fareStation(j.station)?'E · Pay fare   /   Jump + move · Hop gate':'Walk through to the platform',
-      exit:j.leaving?'Follow the exit to the street':'Follow the passage to fare control',leave:'Walk through to exit fare control',board:'Walk through the open doors',alight:j.nextPlatform?'Walk through an open door to exit':'Last stop · Walk through an open door to exit',services:'E · Choose train or transfer'};
+      exit:j.leaving?'E · Walk to street exit':'Follow the passage to fare control',leave:'E · Walk through to exit fare control',board:'Walk through the open doors',alight:j.nextPlatform?'Walk through an open door to exit':'Last stop · Walk through an open door to exit',services:'E · Choose train or transfer'};
     if(j.action==='leave' && j.exitFare)hints.leave='E · Pay exit fare   /   Jump + move · Hop gate';
     if(j.tap && !j.tap.read){
       prompt.textContent=j.tap.reach?'Tapping pass':'Fare paid · Walk up to the reader';
       return;
     }
-    if(transfer){prompt.textContent=transfer.walking?'Follow the passage to the '+transfer.service.route.name+' platform':'Transfer to '+transfer.service.route.name+' · Walk to the stairs at the end of this platform';return;}
+    if(transfer){prompt.textContent=(transfer.walking?'Follow the passage to the '+transfer.service.route.name+' platform':'Transfer to '+transfer.service.route.name+' · Walk to the stairs at the end of this platform')+'   /   G · Street exit';return;}
     const seat=seatAction();
-    if(seat){
-      prompt.textContent=seat==='SIT'?'E · Sit down':j.aboard && !j.nextPlatform?'Last stop · E to stand':'E · Stand up';
+    if(seat && seat!=='EXIT'){
+      prompt.textContent=({SIT:'E · Sit down   /   G · Street exit',STAND:j.aboard && !j.nextPlatform?'Last stop · E to stand':'E · Stand up',
+        STEPS:'Tracks · E to walk to the steps and exit'})[seat]||'E · Walk to street exit';
       return;
     }
-    prompt.textContent=j.onTrack?'Tracks · Climb out at the steps at the platform end':j.notice||hints[j.action]||(j.aboard?'Stay aboard for the next stop':
+    const hint=j.notice||hints[j.action]||(j.aboard?'Stay aboard for the next stop':
       j.inside?'Follow the stairs to the platform':'Walk to the fare gates');
+    prompt.textContent=hint+(j.aboard?'   /   G · Get off and exit':j.action==='leave'||j.leaving?'':'   /   G · Street exit');
   }
   function cameraReach(yaw,pitch,eye){
     const {frame}=pose();
@@ -253,7 +285,8 @@ export function createSubwayVisit(table,entrance,now,{$,interaction,sim,pay,exit
     return reach;
   }
   return {
-    journey:j,actors:riders.visible,stairs,walk,draw,interact,cameraReach,seatAction,
+    journey:j,actors:riders.visible,stairs,walk,draw,interact,cameraReach,seatAction,walkOut,steer,
+    get guiding(){return guide.active;},
     climb(){
       const flight=stairs();
       return flight && climbStride(flight,sim.player);

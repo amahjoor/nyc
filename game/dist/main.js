@@ -1254,8 +1254,10 @@ function action(name,event) {
     return;
   }
   if(sim.busPassenger && !['pause','map','cash','phone','inventory'].includes(name))return;
-  if(subwayVisit && name==='interact'){
-    if(!mapOpen&&!paused&&!traveling)subwayVisit.interact();
+  if(subwayVisit && (name==='interact'||name==='shop')){
+    if(!mapOpen&&!paused&&!traveling&&!sim.ending){
+      if(name==='shop')subwayVisit.walkOut();else subwayVisit.interact();
+    }
     return;
   }
   if(subwayVisit && !['pause','map','cash','phone','inventory'].includes(name))return;

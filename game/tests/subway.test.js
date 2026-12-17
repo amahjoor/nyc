@@ -373,3 +373,36 @@ test('an elevated platform stays above the street on a drive past more than one 
   assert.equal(stairs.approach(down,false,preview),null);
   assert.equal(stairs.approach(down,true),down);
 });
+
+test('the street guide gets around people and benches, walks out of a train and returns control on movement',()=>{
+  const subway=createSubway(data),prince=subway.stations.find(s=>s.name==='Prince St');
+  for(const [station,x,z,kind,aboard] of [
+    [prince,-3.2,39,0],[prince,2.8,20,0],[prince,-1.44,2.3,0],
+    [prince,-.43,-20,0],[prince,-5.36,36,0,true],[prince,-5.15,12,0,true],
+    [subway.stations.find(s=>s.entrances.some(e=>e[2]===1 && subway.table.platforms[e[3]].structure==='Subway')),0,-12,1],
+    [subway.stations.find(s=>s.entrances.some(e=>!e[2] && subway.table.platforms[e[3]].structure==='Elevated')),1.08,33.8,0]
+  ]){
+    const [sx,sz,,stop]=station.entrances.find(e=>e[2]===kind);
+    const portal={x:sx,z:sz,y:8,station,stop,kind,angle:.61,open:subway.table.platforms[stop].structure==='Elevated'};
+    const frame=platformAt(subway.table.platforms[stop],portal,8);
+    const sim=new Simulation({roads:[],buildings:[],bounds:{minX:-60000,maxX:60000,minZ:-60000,maxZ:60000},
+      spawn:worldPoint(frame,x,0,z),sampleSurface:()=>({elevation:8})});
+    sim.cars=[];
+    const v=sim.subway=subway.visit(portal,43200,{sim,$:()=>({}),interaction:{open:false},turnCamera(){},
+      chime(){},resolveExit:()=>portal,stairSurface:()=>null,exit(){sim.subway=null;}});
+    const j=v.journey;
+    if(z>0)j.enterPaidArea();
+    Object.assign(j,{x,z});
+    if(aboard)Object.assign(j,{aboard:true,hasRidden:true,phase:'dwell',remaining:8,duration:8});
+    sim.step({},1/60);
+    v.walkOut();assert.equal(v.guiding,true);
+    sim.step({moveZ:-1},1/60);assert.equal(v.guiding,false);
+    v.walkOut();
+    for(let i=0;i<1500 && sim.subway && !sim.ending;i++)sim.step({},.1);
+    assert.ok(!sim.subway,station.name+' from '+[x,z]+' got to '+[j.x,j.z]);
+    assert.equal(j.inside,false);
+    assert.equal(sim.player.y,8);
+    assert.ok(Math.hypot(sim.player.x-sx,sim.player.z-sz)<3);
+    assert.equal(sim.heat,0);
+  }
+});

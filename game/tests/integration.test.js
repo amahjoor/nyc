@@ -3371,6 +3371,9 @@ test('subway stairs lead to a fare gate, an R train, a Union Square transfer and
     walkUntil('KeyW',()=>game.subwayJourney);
     const j=game.subwayJourney,view=scene.getObjectByName('Subway concourse and trains');
     assert.equal(j.station.name,'Prince St');assert.ok(view?.visible);
+    app.key('KeyG');app.key('KeyG',false);assert.ok(sim.subway.guiding);
+    app.key('KeyW');app.frames(1,100);app.key('KeyW',false);
+    assert.equal(sim.subway.guiding,false,'normal walking takes over from the guide');
     assert.equal(view.parent,scene);assert.equal(app.elements.get('hud').hidden,false);
     assert.equal(app.state().firstPersonView,false);
     walkUntil('KeyW',()=>j.z>=-6.86);

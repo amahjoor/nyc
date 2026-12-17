@@ -134,6 +134,11 @@ export function createSubwayJourney(table,entrance,now) {
     get onTrack(){return !this.aboard && this.z>=2 && this.x<PLATFORM_EDGE;},
     get atDoor(){return doorAt(this.z) && this.x<PLATFORM_EDGE+1.5 && !this.onTrack;},
     get doorsOpen(){return this.phase==='dwell' && this.duration-this.remaining>=.7 && this.remaining>.7;},
+    platformClear(x,z,pad=0){
+      return !BENCHES.some(bench=>Math.abs(z-bench)<1.72+pad && Math.abs(x-2.2)<.59+pad) &&
+        !(x>2.31-pad && x<3.19+pad && z>=3.55-pad && z<=40.45+pad && Math.abs((z-4)-6*Math.round((z-4)/6))<.45+pad) &&
+        (!this.clearRiders || this.clearRiders(x,z,false,pad));
+    },
     walk(dx,dz,feet=0,overGate=false){
       const open=this.doorsOpen && doorAt(this.z);
       if(this.aboard){
@@ -151,9 +156,7 @@ export function createSubwayJourney(table,entrance,now) {
       }
       // The hall meets one end of the platform. Its side walls continue around the stairs.
       const wide=this.z>=2;
-      const clear=(x,z)=>!BENCHES.some(bench=>Math.abs(z-bench)<1.72 && Math.abs(x-2.2)<.59) &&
-        !(x>2.31 && x<3.19 && z>=3.55 && z<=40.45 && Math.abs((z-4)-6*Math.round((z-4)/6))<.45) &&
-        (!this.clearRiders || this.clearRiders(x,z,false));
+      const clear=(x,z)=>this.platformClear(x,z);
       const half=this.z < -20 ? .45 : 1.4;
       let nextX=clamp(this.x+dx,wide?-6.66:-half,wide?3.1:half);
       if(wide && this.x>=PLATFORM_EDGE && dx<0 && trainSpans(this.z,platformTrainOffset(this))){

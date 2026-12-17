@@ -85,7 +85,7 @@ This checklist tracks the web and desktop game. A checked item has been exercise
 
 ## Subway and street recoveries
 
-- [ ] Turn back on the stairs, at the fare gate and from the far end of the platform. Reach the street again on foot at underground, elevated and lift entrances. Try a transfer and the final stop too.
+- [x] Turn back on the stairs, at the fare gate and from the far end of the platform. Reach the street again on foot at underground, elevated and lift entrances. Try a transfer and the final stop too.
 - [ ] Get back onto the platform from track level. Check that the hint works from either end and that a stopped train stays solid.
 - [ ] Check a train impact from each direction. Watch for contact, a fall and the player on the ground during the end screen.
 - [ ] Ride several stops. Listen for acceleration, coasting, braking and doors. Make sure each announcement finishes once and stays out of the rolling sound.

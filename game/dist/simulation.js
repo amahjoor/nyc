@@ -2950,6 +2950,7 @@ export class Simulation {
       }
     }
     if (stepMove(this, dt) || player.mode !== 'walk') return;
+    if(this.subway?.guiding)input=this.subway.steer(input,dt,jumping);
     if (jumping && !player.armed && Number.isFinite(input.aimYaw)) {
       this.dodge(input.moveX*Math.cos(player.angle)-input.moveZ*Math.sin(player.angle));
       return;
