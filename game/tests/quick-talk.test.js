@@ -100,3 +100,27 @@ test('mutual interest is offered separately from friendship only after earning t
   assert.ok(w.focusAbout(a).bond.chemistry>0);
   assert.equal(ask(),undefined);
 });
+
+test('indoor bumps describe what is visible rather than a job the actor might do later',async()=>{
+  const {shopContact,contactSetting}=await import('../dist/street-reactions.js');
+  const w=play(),server={...subject(),spot:{role:'server'}},cook={...subject(12),spot:{role:'cook'}};
+  const a={...subject(6),sitting:true,seat:{seatKind:'chair'}};
+  const staff=[server.spot,cook.spot],view=w.sim.doorway={plan:{kind:'eat',staff},actors:[server,cook,a]};
+  assert.equal(contactSetting(server,view),'idle');
+  assert.equal(contactSetting(cook,view),'idle');
+  for(const person of [a,server,cook])for(const kind of ['brush','shove','repeat']){
+    for(let i=0;i<5;i++)assert.doesNotMatch(shopContact(person,view,kind),/in line|finish|tray|drink|plates|cook|register|aisle|sidewalk/i);
+  }
+  assert.equal(contactSetting(a,view),'chair');
+  a.seat.seatKind='stool';
+  assert.equal(contactSetting(a,view),'stool');
+  a.reading={};assert.equal(contactSetting(a,view),'reading');
+  a.reading=null;a.tableGlass={};assert.equal(contactSetting(a,view),'glass');
+  server.carry='drink-cappuccino';
+  noteContact(server,2,1);shopContact(server,view,'brush');
+  assert.equal(server.streetContact.setting,'drinks');
+  server.carry=null;
+  assert.match(w.quickTurn(server,'greet').text,/spilled/);
+  server.carry='tray';assert.equal(contactSetting(server,view),'dishes');
+  assert.equal(shopContact(subject(4),null,'brush'),undefined);
+});

@@ -111,6 +111,11 @@ function streetGreeting(person, entry, contact) {
 export function greetPerson(work, person) {
   const key=streetKey(person), entry=work.record.conversations.find(row=>row.key===key);
   const contact = recentContact(person, work.sim.elapsed ?? 0);
+  if(contact && person.streetContact.setting){
+    if(contact==='repeat')return 'Is everything okay? You keep bumping into me.';
+    if(person.sitting)return 'You caught the side of my seat. What’s up?';
+    return contact==='brush'?'Oh, hi. Did you need me?':'Hey. A little room, please.';
+  }
   const greeting=streetGreeting(person,entry,contact);
   if (greeting==='greet') {
     const state=work.phone?.()?.relationshipFor?.(key) ?? entry?.relationship;
@@ -193,7 +198,9 @@ export function talkToPerson(work,person) {
     if (!text || pending || session.signal.aborted || !work.canTalk(person)) return;
     speech?.abort();
     if (contact && /^(?:sorry\b|i(?:'m| am) sorry\b|my (?:bad|apologies)\b|i apologize\b)/i.test(text)) {
-      const answer=streetLines.choose(person,'apology');
+      const answer=person.streetContact?.setting
+        ? contact==='repeat'?'Okay. A little more room this time, please.':person.sitting?'It’s okay. You just startled me.':'Hey, it happens. We’re fine.'
+        : streetLines.choose(person,'apology');
       recordStreetTurn(work,identity,entry,{event:'repair',text:answer},[...entry.rows,{who:'me',text}]);
       entry.rows=[...entry.rows,{who:'me',text},{who:'them',text:answer}].slice(-10);
       contact=null;delete person.streetContact;

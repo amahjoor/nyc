@@ -396,7 +396,10 @@ export class CityAudio {
   }
   bump(person, pace, time = this.ctx?.currentTime ?? 0, view = null) {
     const situation = noteContact(person, pace, time);
-    if (situation && this.enabled) this.world?.bump(person, pace, situation,shopContact(person,view,situation));
+    if (!situation) return;
+    // A muted encounter should leave the same memory for the next exchange.
+    const line=shopContact(person,view,situation);
+    if(this.enabled)this.world?.bump(person,pace,situation,line);
   }
   /** Somebody who has just been shot, and can still say so, cries out about it. */
   cry(person) {

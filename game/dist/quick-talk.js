@@ -1,6 +1,6 @@
 import {stories} from './sidewalk-stories.js';
 import {manner,personalLine,socialIntent} from './social-replies.js';
-import {recentContact} from './street-reactions.js';
+import {recentContact,contactSetting} from './street-reactions.js';
 import {temperament} from './street-threat.js';
 import {streetKey,characterFor,romanceAllowed} from './npc-character.js';
 import {readRelationship} from './phone-relationships.js';
@@ -76,9 +76,10 @@ export function contextFor(work,person){
   const recent=last && now>=last.at && now-last.at<32?last:null;
   const inRange=sim.shopping?.collection?.actor===person && sim.shopping.outsideCheck?.();
   const bump=recentContact(person,now);
+  const setting=bump && (person.streetContact.setting||contactSetting(person,sim.doorway));
   const change=recent && now-recent.at<4.5?recent.change:null;
   const romance=romanceAllowed(base.character,state,sim.player?.age);
-  const ctx={...base,...sceneFor(work,person),seated:person.sitting,entry,state,recent,bump,change,romance,now,inRange};
+  const ctx={...base,...sceneFor(work,person),setting,seated:bump?['stool','chair','glass','meal','table','reading'].includes(setting):person.sitting,entry,state,recent,bump,change,romance,now,inRange};
   if(inRange)ctx.special='check';
   else if(person.calling?.active)ctx.special='calling';
   else if(person.wound)ctx.special='hurt';
@@ -128,7 +129,7 @@ function playerLine(kind,ctx){
   if(kind==='taunt'){
     if(special==='story')return stories[recent.story][6];
     if(special==='check')return 'You took long enough. Consider it a discount.';
-    if(special==='bump' && ctx.seated)return 'You need the whole room for that chair?';
+    if(special==='bump' && ctx.seated)return 'You need the whole room for that seat?';
     if(special==='bump')return ctx.room?'You planning on blocking this whole place?':'You take up the whole sidewalk and that’s my fault?';
     if(special==='calling')return 'Make sure you get my good side.';
     if(special==='hurt')return 'You rehearsing for a soap opera?';
@@ -140,6 +141,7 @@ function playerLine(kind,ctx){
     if(ctx.room && ctx.title==='Chef')return 'That smells like a health inspection.';
     return pick(retorts.taunt,ctx);
   }
+  if(special==='bump' && ctx.setting==='stool')return 'Sorry, I bumped your stool. You good?';
   if(special==='bump' && ctx.seated)return 'Sorry, I caught your chair. You okay?';
   if(special==='bump')return ctx.bump==='repeat'?'That’s twice. I’m sorry. I’ll move.':'Sorry, I didn’t see you there.';
   if(special==='tension')return pick(retorts.apologize,ctx);
@@ -182,8 +184,9 @@ function answer(ctx,kind,result,said){
   if(kind==='defuse' || kind==='apology' || special==='tension' || special==='bump'){
     if(special==='bump' && ctx.bump==='repeat')return spoken(ctx,line,'Okay. I need you to actually give me some room this time.','repair');
     if(special==='bump' && ctx.seated)return spoken(ctx,line,'I’m okay. Just startled me a little.','repair');
-    if(special==='bump' && ctx.title==='Chef')return spoken(ctx,line,'We’re okay. Hot pans back here, though.','repair');
-    if(special==='bump' && ctx.title==='Server' && ctx.serving)return spoken(ctx,line,'It’s okay. Watch the tray when you come through.','repair');
+    if(special==='bump' && ctx.setting==='cook')return spoken(ctx,line,'We’re okay. Hot pans back here, though.','repair');
+    if(special==='bump' && ctx.setting==='dishes')return spoken(ctx,line,'It’s okay. Mind the plates next time.','repair');
+    if(special==='bump' && ctx.setting==='drinks')return spoken(ctx,line,'We’re good. Nothing spilled.','repair');
     if(state.tension>=3)return spoken(ctx,line,pick(['I hear you. Give me a little time.','Okay. That still hurt.','Thanks for saying it. I’m not over it yet.'],ctx,'them'),'repair');
     return spoken(ctx,line,kindReply(ctx,'apology'),'repair');
   }

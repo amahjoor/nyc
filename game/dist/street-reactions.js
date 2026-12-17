@@ -222,35 +222,98 @@ export class ReactionLines {
 
 export const streetLines = new ReactionLines();
 
-// Contact at a station has a different meaning from passing on the sidewalk.
-// These short lines are also useful as a reply when the same guest comes back.
-const inStore = {
-  cook: ["Careful, hot surface.", "Watch your hands by the stove.", "Give me some room to cook."],
-  bakery: ["Careful of the trays.", "Watch the bread, please.", "Please stay on the other side."],
-  register: ["Can you step around to the front?", "I need a little room at the register.", "Please stay in front of the counter."],
-  drink: ["Coffee coming through.", "Careful, that's hot.", "Please give me room with these drinks."],
-  server: ["Right behind you.", "Sorry, can I squeeze by?", "Please keep the aisle clear."],
-  dishes: ["Watch the plates!", "Careful, my hands are full.", "I need a clear path with these dishes."],
-  diner: ["Oh! Mind the table.", "Nearly lost my seat there.", "Could you go around our table?"],
-  worker: ["Can I get back to this?", "Just give me a second here.", "I need a little space to work."],
-  shopper: ["Oh, excuse me.", "Sorry, were you in line?", "Let me finish here, okay?"]
+// Only mention things the player could actually see at the instant of
+// contact. Each row has a brush, a shove and a second intrusion.
+const contactLines={
+  chair:[
+    ['Oh! You caught my chair.','Hey, easy with the chair!','Can you give my chair a little room?'],
+    ['Sorry, am I sticking out?','Whoa! Nearly came out of my seat.','Right here. I’m still sitting right here.']
+  ],
+  stool:[
+    ['Oops. Did I catch you with my elbow?','Hey, steady! It’s a long way down.','Mind the stool this time.'],
+    ['These stools are close, huh?','Nearly knocked me off.','Go around the stool, please.']
+  ],
+  reading:[
+    ['Oh, sorry. I was miles away.','Great, I lost my place.','I’d like to finish this page.'],
+    ['Oh! Didn’t hear you.','You made me jump.','All I want is five minutes to read.']
+  ],
+  table:[
+    ['Mind your hip on the table.','Whoa, the whole table moved!','Can we have a little room here?'],
+    ['Tight squeeze, huh?','You nearly knocked me off my chair!','Could you go around our table?']
+  ],
+  glass:[
+    ['Watch the glass there.','That was close. Nearly wore my drink.','The glass is still there, okay?'],
+    ['Careful of my drink.','Whoa, my drink!','Please stop bumping the table.']
+  ],
+  meal:[
+    ['Oh! Give me a little elbow room.','I almost dropped my food!','I’m trying to eat here.'],
+    ['Careful, please.','Whoa. Let me get my food out of the way.','Mind if I eat in peace?']
+  ],
+  behindCounter:[
+    ['Can I help you out front?','Easy. This side is for staff.','I need you back on the other side, please.'],
+    ['Hey, customers on the other side, please.','There’s not room for both of us back here.','I asked you to step around the front.']
+  ],
+  cook:[
+    ['Careful, right behind you.','Watch your hands back here!','Please give me some space to cook.'],
+    ['Excuse me. Little room here.','Careful, I’m cooking!','Can you step out of my work area?']
+  ],
+  drinks:[
+    ['Careful of the drinks.','Whoa, easy. I nearly spilled it.','Please give me room with these drinks.'],
+    ['Watch the glass, please.','Oh! Watch the drinks!','I’ve still got drinks in my hands.']
+  ],
+  dishes:[
+    ['Careful with the plates.','Whoa! Mind the dishes!','Please give me a clear path with these dishes.'],
+    ['Right behind you with the dishes.','Easy! That almost hit the floor.','Wait till I put these down, please.']
+  ],
+  moving:[
+    ['Oop, can I squeeze by?','Whoa, coming through!','Let me get by this time.'],
+    ['Sorry, I’m coming through.','Easy. Didn’t see you coming.','I need to get through here.']
+  ],
+  idle:[
+    ['Oh! Excuse me.','Hey, take it easy.','You’ve bumped me twice now.'],
+    ['Oh. You all right?','You startled me!','Is there a reason you keep doing that?'],
+    ['Sorry, little tight in here.','Whoa! What was that for?','I haven’t moved. You can see me, right?'],
+    ['Oh, hi there.','Hey, watch the elbow.','A little space, that’s all I’m asking.']
+  ]
 };
 
+export function contactSetting(person,view){
+  if(person.sitting){
+    const seat=person.seat,carry=person.carry;
+    if(person.reading)return 'reading';
+    if(person.tableGlass || /^(?:mug|drink-|coffee)/.test(carry))return 'glass';
+    if(/^(?:fork|plate-|food-|bite-)/.test(carry))return 'meal';
+    if(seat?.seatKind==='stool')return 'stool';
+    if(person.diningTable || seat?.table || seat?.station?.shape==='table')return 'table';
+    return 'chair';
+  }
+  if(!view?.plan)return;
+  const staff=person===view.clerk || view.plan.staff?.includes(person.spot) || person.serviceOwner;
+  if(staff){
+    if(/mug|drink|coffee|glass|wine/.test(person.carry))return 'drinks';
+    if(/plate|tray|bowl|dishes/.test(person.carry))return 'dishes';
+    if(person.preparation || person.cooking)return 'cook';
+    if(person===view.clerk && !person.returning && !person.serviceOwner && view.plan.register){
+      const {a,b}=view.plan.register,spot=person.spot;
+      if(spot && Math.hypot(a-spot.a,b-spot.b)<1.5)return 'behindCounter';
+    }
+  }
+  if(person.stride>.2 && (person.clip==='walk' || person.clip==='jog'))return 'moving';
+  return 'idle';
+}
+
+const lastContactLine=new WeakMap();
 export function shopContact(person,view,kind){
-  if(!view?.plan || !kind || person.escape || person.wound || person.reaction?.fall)return;
-  const {spot,carry}=person,role=spot?.role,room=view.plan;
-  const staff=spot && room.staff?.includes(spot);
-  const food=['eat','bar'].includes(room.kind);
-  let key;
-  if(spot && ['cook','prep','deliCook'].includes(role))key=room.finish?.bakery?'bakery':'cook';
-  else if(person.serviceOwner && carry)key=/mug|drink|coffee/.test(carry)?'drink':'dishes';
-  else if(person===view.clerk)key='register';
-  else if(staff && room.finish?.bakery)key='bakery';
-  else if(staff && (role==='server'||food))key='server';
-  else if(staff)key='worker';
-  else key=person.sitting && food?'diner':'shopper';
-  const row=inStore[key];
-  return row[kind==='repeat'?2:kind==='shove'?1:Math.floor(Math.random()*2)];
+  if(!kind || person.escape || person.wound || person.reaction?.fall)return;
+  const key=contactSetting(person,view);
+  if(!key)return;
+  const pool=contactLines[key],column=kind==='repeat'?2:kind==='shove'?1:0;
+  if(person.streetContact)person.streetContact.setting=key;
+  const previous=lastContactLine.get(person);
+  const pick=previous?.key===key ? (previous.pick+1)%pool.length :
+    ((Math.round((person.look?.height||1.7)*10000)+31*(person.look?.member||0))>>>0)%pool.length;
+  lastContactLine.set(person,{key,pick});
+  return pool[pick][column];
 }
 
 export function noteContact(person, speed, time) {
