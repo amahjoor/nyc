@@ -151,3 +151,38 @@ test('a nearby table goes first and the conversation moves around a busy café',
   view.actors=[a,b];
   assert.equal(talk.nearby(view,mate,world.listener).a,b);
 });
+
+test('stay by a table for a complete story, one exchange ahead, spoken in the same two voices',async()=>{
+  for(const opener of overheard){
+    const {a,b,talk,step,plays,synthesis}=fixture();
+    talk.line=()=>opener;
+    step(1.8);
+    const story=talk.pair.lines;
+    assert.deepEqual(story.slice(0,2),opener);
+    assert.ok(story.length>=4 && story.length%2===0);
+    await nextFrame();
+    for(let i=40;i<1300 && talk.pair;i++){
+      step(i/20);
+      if(synthesis.length%2)await nextFrame();
+      assert.ok(synthesis.length<=plays.length+2);
+    }
+    assert.equal(plays.length,story.length,story[0]);
+    assert.deepEqual(synthesis.map(line=>line.line),story);
+    assert.ok(plays.every((line,i)=>line.actor===(i%2?b:a)));
+    assert.ok(plays.slice(1).every((line,i)=>line.started>=plays[i].started+plays[i].length+.41));
+    assert.ok(!talk.pair);
+  }
+});
+
+test('leaving while a follow-up is rendering drops the rest of the story',async()=>{
+  const {talk,world,step,plays}=fixture();
+  step(1.8);await nextFrame();
+  let finish;
+  world.synthesis.render=()=>new Promise(done=>finish=done);
+  for(let t=2;t<22 && !finish;t+=.05)step(t);
+  assert.equal(plays.length,2);
+  world.listener.x=20;step(22);assert.ok(!talk.pair);
+  finish({pcm:new Float32Array(22050),cues:[1000,'F']});
+  await nextFrame();step(25);
+  assert.equal(plays.length,2);assert.equal(talk.voice,null);
+});
