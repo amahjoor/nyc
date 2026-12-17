@@ -11,6 +11,7 @@ import { createPlaceSheet } from './phone-place.js';
 import { drawPhoneMap } from './phone-map.js';
 import { searchDestinations } from './geocoder.js';
 import { formatMoney } from './money.js';
+import {drawRelationship} from './relationship-view.js';
 import { advanceRelationship, messageWindow, readRelationship, relationshipContext } from './phone-relationships.js';
 import { mechanicReply, requestContactReply } from './phone-messages.js';
 import {characterFor, characterBrief, personalTurn, interestQuestion, sharesNumber, romanceAllowed} from './npc-character.js';
@@ -725,6 +726,8 @@ export function createPhone({ $, marketplace, canUse = () => true, isClosed, pla
       $('phone-contact-avatar').setAttribute('class','monogram '+contact.id);
       $('phone-contact-name').textContent=contact.name;
       const social=contact.social && relationshipContext(relationships.get(contact.id));
+      const bond=social && relationships.get(contact.id);
+      drawRelationship($('phone-relationship'),bond,social && romanceAllowed(contact.character,bond,now.playerAge));
       $('phone-contact-role').textContent=social ? social.bond : contact.role;
       $('phone-contact-note').textContent=[contact.note,social && social.mood!=='At ease' && social.mood,social?.lastOuting].filter(Boolean).join(' · ');
       $('phone-contact-call').textContent='Call '+contact.name;

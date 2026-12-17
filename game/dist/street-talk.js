@@ -4,6 +4,7 @@ import {asksForPlace,groundedTurn,placeFollowUp} from './street-intent.js';
 import {chatFrames} from './chat-stream.js';
 import {hashOf} from './human-looks.js';
 import {streetKey, characterFor, characterBrief, personalQuestion, nightOutQuestion, personalTurn, sharesNumber, romanceAllowed} from './npc-character.js';
+import {relationshipChange} from './relationship-view.js';
 import {advanceRelationship, readRelationship, relationshipContext, socialEvents} from './phone-relationships.js';
 import {invitationKind, planQuestion} from './social-outings.js';
 // Each encounter uses a stable cast identity and a small, bounded conversation history.
@@ -159,7 +160,11 @@ export function talkToPerson(work,person) {
       if(work.canTalk(person)) talkToPerson(work,person);
     };
   }
+  let lastBond=relationship();
   function draw() {
+    const state=relationship();
+    view.relationship?.(state,romanceAllowed(character,state,work.sim.player.age),relationshipChange(lastBond,state));
+    lastBond=state;
     const action=actions()[suggested];
     const directions=place && suggested!=='map' ? 'Any places nearby?' : null;
     const prompts=entry.followUp ? [entry.followUp,personalQuestion,directions] : [personalQuestion,...starters,directions];

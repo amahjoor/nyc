@@ -1,4 +1,5 @@
 import { publicBuild } from './release-mode.js';
+import {drawRelationship} from './relationship-view.js';
 import { streetMicrophone } from './street-microphone.js';
 import { displayCheck } from './guest-check.js';
 import { bookInReach, readingView } from './library-shelves.js';
@@ -252,7 +253,9 @@ export function createInteraction({ $, onOpenChange, checking=()=>null }) {
       available:()=>session===current && !current.busy && available(),
       send:line=>{field.value=line;send();}});
     let partialLine=null;
-    return {close,partial(text) {
+    return {close,relationship(raw,romance,change){
+      if(session===current)drawRelationship($('street-relationship'),raw,romance,change);
+    },partial(text) {
       if(session!==current) return;
       if(!partialLine){
         partialLine=document.createElement('div');partialLine.className='street-npc';

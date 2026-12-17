@@ -539,3 +539,20 @@
 #phone-estate-status { margin:5px 0; font:600 12px/1.3 Helvetica,sans-serif; }
 .phone #phone-estate .estate-actions button { padding:6px 7px; font:600 12px/1.2 Helvetica,sans-serif; }
 .phone #phone-estate button:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
+
+/* The same compact readout fits a contact card, a conversation and street focus. */
+.bond-panel { --bond-track:#ffffff30; --friend:#7fdeb7; --romance:#f498b9; --tension:#f6b16b; display:grid; gap:6px; padding:9px 11px; font:600 12px/1.25 Arial,sans-serif; letter-spacing:0; color:#f4efe2; background:#201e23dd; border-radius:6px; }
+.bond-panel[hidden] { display:none; }
+.bond-panel .bond-status { font-size:11px; color:#e9dac4; }
+.bond-row { display:grid; gap:8px; align-items:center; grid-template-columns:68px 1fr 32px; }
+.bond-row:has(.bond-change) { grid-template-columns:68px 1fr 32px 18px; }
+.bond-track { display:block; position:relative; height:6px; min-width:55px; overflow:hidden; border-radius:2px; background:var(--bond-track); }
+.bond-track i { display:block; height:100%; background:var(--friend); }
+.romance .bond-track i { background:var(--romance); }
+.tension .bond-track i { background:var(--tension); }
+.bond-track::after { content:""; position:absolute; inset:0; background:repeating-linear-gradient(90deg,transparent 0 calc(10% - 1px),#19171d94 calc(10% - 1px) 10%); }
+.bond-value,.bond-change { font-size:11px; font-variant-numeric:tabular-nums; justify-self:end; }
+.bond-change.up,.tension .bond-change.down { color:var(--friend); }
+.bond-change.down,.tension .bond-change.up { color:var(--tension); }
+#street-relationship { background:#100e13a6; flex:none; }
+#phone-relationship { margin:4px 8px 9px; }
