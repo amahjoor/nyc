@@ -1,4 +1,5 @@
 import { SCENE_INTERVAL, MAX_CARS, MAX_ACTORS, MAX_BIKES, packActor, packCar, unpackActor, validCar, validActor } from './shared-scene.js';
+import { advanceHours } from './city-clock.js';
 import { strikeVehicleGlass } from './vehicle-damage.js';
 import { figureOf } from './crowd.js';
 import { createOnlineTransport } from './online-transport.js';
@@ -222,7 +223,7 @@ export function createOnlineCity(sim, crowd, gfx, getExtras, setDay, environment
     },
     /** The lobby's clock in seconds, and how far it has brought the bus and subway timetables forward. */
     time(seconds, transit=0) {
-      const hours=19.55+seconds/75;
+      const hours=advanceHours(19.55,seconds);
       gfx.hours=hours%24;
       sim.onlineClock=seconds;sim.onlineTransit=transit;
       setDay((2+Math.floor(hours/24))%7);

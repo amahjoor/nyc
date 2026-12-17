@@ -1,4 +1,5 @@
 import * as THREE from './vendor/three.module.min.js';
+import { advanceHours, DAY_SECONDS } from './city-clock.js';
 import { skyState, formatClock, TIME_PRESETS, DAY_HOURS, ENVIRONMENT_INTENSITY } from './atmosphere.js';
 import { shared, ROOM_LAYER, CASCADES, installShaderChunks, shareSceneUniforms, createNoiseTexture, supportsFloatTargets } from './gfx-common.js';
 import { Sky } from './sky.js';
@@ -20,8 +21,8 @@ export const QUALITY = {
   balanced: { pixelRatio: 1.15, samples: 4, shadowSizes: [2048, 2048, 1024], occlusion: true, shafts: true, bloomLevels: 5 },
   high: { pixelRatio: 1.65, samples: 4, shadowSizes: [4096, 2048, 2048], occlusion: true, shafts: true, bloomLevels: 6 },
 };
-/** Game hours that pass per real second while the clock is running. */
-export const DEFAULT_TIME_RATE = 1 / 75;
+/** Mean hours per second. Custom rates retain linear playback for tools. */
+export const DEFAULT_TIME_RATE = DAY_HOURS / DAY_SECONDS;
 
 const UP = new THREE.Vector3(0, 1, 0);
 
@@ -38,7 +39,7 @@ export class Graphics {
     // frame is then drawn straight to the canvas with a stock tone curve.
     this.accelerated = supportsFloatTargets(renderer);
     if (!this.accelerated && renderer.capabilities) { renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = .9; }
-    this.hours = hours; this.timeRate = timeRate; this.clockRunning = true;
+    this.hours = hours; this.timeRate = timeRate; this.clockRevision=0; this.clockRunning = true;
     this.elapsed = 0; this.state = null; this.stateHours = NaN;
     this.weather='clear'; this.rain=null; this.weatherTime=0;
     this.shadowsEnabled = true; this.localShadows = false; this.quality = QUALITY[quality] ? quality : 'balanced';
@@ -120,7 +121,7 @@ export class Graphics {
     return best;
   }
 
-  setHours(hours) { this.hours = ((hours % DAY_HOURS) + DAY_HOURS) % DAY_HOURS; this._refreshState(true); this._pendingJump = true; }
+  setHours(hours) { this.clockRevision++; this.hours = ((hours % DAY_HOURS) + DAY_HOURS) % DAY_HOURS; this._refreshState(true); this._pendingJump = true; }
   fadeIn(seconds) {
     this.fadeDuration=seconds;
     this.fadeRemaining=seconds;
@@ -253,13 +254,16 @@ export class Graphics {
    * @param {number} dt seconds since the last frame
    * @param {object} view focus point of the action and whether this is the whole-city overview
    */
-  update(dt, { focus, overview = false, paused = false, underwater = false, height = 0, footprints, heightAt } = {}) {
+  update(dt, { focus, overview = false, paused = false, sharedClock = false, underwater = false, height = 0, footprints, heightAt } = {}) {
     this.elapsed += dt; this.frame++;
     if(!paused)this.weatherTime+=dt;
     this.underwater=underwater;
     shared.uNycTime.value = this.elapsed;
     if(this.fadeRemaining>0)this.fadeRemaining=Math.max(0,this.fadeRemaining-dt);
-    if (this.clockRunning && !paused) this.hours = (this.hours + dt * this.timeRate) % DAY_HOURS;
+    if (this.clockRunning && !paused && !sharedClock && dt>0) {
+      const h=this.timeRate===DEFAULT_TIME_RATE?advanceHours(this.hours,dt):this.hours+dt*this.timeRate;
+      this.hours=h%DAY_HOURS;
+    }
     this._refreshState();
     if (focus) this.focus.set(focus.x, focus.y || 0, focus.z);
     this.reflections?.update(this.focus,footprints,heightAt,!overview && !underwater && !this.subwayInterior && this.quality!=='lite',this.elapsed);

@@ -354,7 +354,7 @@ const roomSightline=new THREE.Ray(),roomBounds=new THREE.Box3(),roomHit=new THRE
 let demographics=createDemographics(null);
 // The buses: their stops, those drawn nearby, and the one the player is waiting at.
 let buses=null, busStops=null, stopHere=null;
-let transitNetwork=null, transitRequest=null, busTimesRequest=null, streetBuses=null, busClockLocal=false, busRetryAt=0;
+let transitNetwork=null, transitRequest=null, busTimesRequest=null, streetBuses=null, curbTime=null, curbRevision=0, busRetryAt=0;
 const loadData=async file=>{const response=await fetch('./'+file,{signal:AbortSignal.timeout(20000)});if(!response.ok)throw new Error('The city data could not load. Reload to try again.');return response.json();};
 function loadTransitNetwork(){
   if(!transitRequest)transitRequest=loadData('transit-network.json').then(data=>{
@@ -413,21 +413,17 @@ function setTransitClock(now){
   gfx.hours=((now%86400)+86400)%86400/3600;weekday=((Math.floor(now/86400)%7)+7)%7;clockWas=gfx.hours;
 }
 // The time the bus and subway timetables are read at, in seconds of the week.
-//
-// Alone it is the city clock, which runs 48 times real time and drops to real seconds while a bus is
-// near. Online the city clock belongs to the lobby and keeps its pace for everyone, so a timetable
-// read from it would send out 48 buses for every one scheduled, and they queue across every junction.
-// Online the timetables take real seconds from the lobby instead, starting from the evening the lobby
-// opens on: every player sees the same buses, as far apart as they are scheduled to be.
-//
-// Nobody waits eight minutes at a stop for it, though. Choosing a departure online asks the lobby to bring
-// the timetable forward for everyone (lobby.js), so the bus pulls in for whoever is at the stop, friends
-// included. Someone already aboard a bus or in the subway keeps the timetable they boarded on until they
-// are back in the street, so their bus is not moved from under them.
+// Near a bus, advance its timetable in real seconds so the player has
+// time to board. This never changes how fast the sun moves. A deliberate
+// time skip reanchors the timetable, as does leaving the bus behind.
+// Online, departures share real seconds from the lobby. Advancing to a
+// chosen bus applies to everyone except people already in transit.
 const ONLINE_TRANSIT_START=2*86400+19.55*3600;
 let transitAhead=0;
-function transitNow(){
-  return sim.onlineClock!=null ? ONLINE_TRANSIT_START+sim.onlineClock+transitAhead : weekday*86400+gfx.hours*3600;
+function transitNow(bus=true){
+  if(sim.onlineClock!=null)return ONLINE_TRANSIT_START+sim.onlineClock+transitAhead;
+  if(bus && curbTime!=null && curbRevision===gfx.clockRevision)return curbTime;
+  return weekday*86400+gfx.hours*3600;
 }
 async function openBusDepartures(pole){
   const available=()=>!mapOpen&&!paused&&!traveling&&!sim.busPassenger&&!sim.room&&sim.player.mode==='walk'&&Math.hypot(sim.player.x-pole.x,sim.player.z-pole.z)<3;
@@ -449,7 +445,12 @@ async function openBusDepartures(pole){
         // The lobby's timetable is everyone's: it is brought forward to this bus for all of them.
         const ahead=fleet.due(service)-clock;
         if(ahead>0 && !onlineLobby?.skipTransit(ahead)){announce('The lobby could not be reached. Try the departure again.');return;}
-      }else setTransitClock(Math.max(clock,fleet.waitFor(service)));
+      }else{
+        curbTime=Math.max(clock,fleet.waitFor(service));
+        curbRevision=gfx.clockRevision;
+        // A bus that kept real time may be behind the watch by now.
+        if(curbTime>busClock(transitNow(false),clock))setTransitClock(curbTime);
+      }
       announce(service.pattern.line.name+' toward '+service.pattern.head+' · Wait at the front door');
     },{available,cash:sim.cash,message:rows.length?'Choose a scheduled departure to advance the wait.':'No departures from this stop.',index:rows.findIndex(r=>r.service.pattern===plan?.pattern)});
   }catch{if(available())announce('The bus timetable could not load. Press E to retry.');}
@@ -1094,7 +1095,7 @@ function startSubway(entrance){
   subwayView ||= subway.preview(scene);
   subwayView.root.visible=true;
   sim.doorway=null;
-  subwayVisit=subway.visit(entrance,transitNow(),{
+  subwayVisit=subway.visit(entrance,transitNow(false),{
     $,interaction,sim,view:subwayView,heightAt:groundHeight,
     stairSurface:(x,z)=>subwayStairs.surfaceAt(x,z),
     resolveExit(station,stop){
@@ -4553,11 +4554,10 @@ function frame(now) {
       sim.roadWetness=sim.onlineReplica?0:gfx.wetness;
       if(sim.onlineClock!=null && !sim.busPassenger && !subwayVisit)transitAhead=sim.onlineTransit||0;
       const busTime=transitNow();
-      busClockLocal=!subwayVisit && streetBuses?.update(busTime,dt,p,onlineCity?.replica?null:crowd);
+      const nearbyBus=!subwayVisit && streetBuses?.update(busTime,dt,p,onlineCity?.replica?null:crowd);
       sim.setRoadBuses(!subwayVisit?streetBuses?.roadBuses:undefined);
-      // The city normally advances 48 times faster. Near a bus use real
-      // seconds so a scheduled stop lasts long enough to actually walk aboard.
-      if(busClockLocal)setTransitClock(busTime+dt);
+      curbTime=nearbyBus && sim.onlineClock==null?busTime+dt:null;
+      curbRevision=gfx.clockRevision;
       if(!sim.busPassenger && !pickup?.active)enterSubwayOnFoot(controls);
       const wasPassenger=Boolean(sim.busPassenger);
       sim.step(pickup?.active?{}:controls,dt);
@@ -4578,8 +4578,6 @@ function frame(now) {
     sim.updateGrounding();
   }
   if(subwayVisit){
-    const now=subwayVisit.journey.now;
-    gfx.hours=(now%86400)/3600;weekday=Math.floor(now/86400)%7;clockWas=gfx.hours;
     subwayVisit.draw();subwayStairs.openings.cabinAt(subwayVisit.cabin);
   }
   if(sim.busPassenger){
@@ -4689,7 +4687,7 @@ function frame(now) {
   water.waterfront.underwater(camera.position,Boolean(immersed&&cameraWater.tidal));
   water.waterfront.update(lit,terrainHeight,landscapeRevision,cityView&&!viewOverride);
   gfx.dimming=hotelStays?.fade||0;
-  gfx.update(dt,{underwater:Boolean(immersed),focus:lit,footprints,heightAt:terrainHeight,overview:(cityView&&!viewOverride)||aloft,paused:paused||mapOpen||Boolean(subwayVisit)||Boolean(busClockLocal)||hotelStays?.holdClock,height:viewHeight});
+  gfx.update(dt,{underwater:Boolean(immersed),focus:lit,footprints,heightAt:terrainHeight,overview:(cityView&&!viewOverride)||aloft,paused:paused||mapOpen||hotelStays?.holdClock,sharedClock:sim?.onlineClock!=null,height:viewHeight});
   // The streets under an aircraft are not driven on: they are fetched again when the view comes down.
   if(bootReady&&!traveling&&!aloft)refreshRoads();
   if(bootReady&&started&&!traveling&&!cityView&&tunnelTime<=2)refreshParkedCars();
@@ -5521,7 +5519,7 @@ async function travel(place,recovery=null){
     sim.setActiveCity({roads,buildings,missionPoints:destinationsFor(roads,target)},
       {spawn:{...target,sidewalks,name:place.name,exact:Boolean(place.exact)},traffic:cityLife.traffic(target.x,target.z,gfx.hours)});
     if(sim.mission.phase==='active' && !place.busExit){sim.mission.phase='failed';announce('Travel canceled the active delivery. Your earnings are saved.');}
-    streetBuses?.reset();busClockLocal=false;
+    streetBuses?.reset();curbTime=null;
     if(subwayVisit){finishSubway();sim.updateGrounding();}
     city=sim.city;yaw=sim.player.angle;roadCell='';chaseHeight=null;chaseEyeOffset=null;
     camera.position.set(sim.player.x-Math.sin(yaw)*12,(sim.player.y||0)+9,sim.player.z-Math.cos(yaw)*12);
