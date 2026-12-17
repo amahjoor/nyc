@@ -257,6 +257,27 @@ test('players hurt each other: a round or a blow reaches whoever it landed on, a
   await pause(160);a.send('hit',b.id,'shot',1,0,'legs');await again;
 });
 
+test('choosing a bus at a stop brings the timetable forward for the whole lobby',async t=>{
+  const lobby=createLobby({clock:()=>5000});t.after(()=>lobby.close());
+  lobby.server.listen(0,'127.0.0.1');await once(lobby.server,'listening');
+  const url='ws://127.0.0.1:'+lobby.server.address().port+'/lobby';
+  async function join(){
+    const ws=new WebSocket(url,PROTOCOL);
+    await wait(ws,m=>m.type==='welcome');
+    const send=(...parts)=>ws.send(JSON.stringify(parts));
+    return {ws,send,at:(x,z,space='street')=>send('state',x,3,z,0,0,space,0)};
+  }
+  const rider=await join(), friend=await join();
+  rider.at(10,20);friend.at(4000,4000);
+  assert.equal((await wait(friend.ws,m=>m.type==='city')).transit,0);
+  rider.send('transit',431.2);
+  assert.equal((await wait(friend.ws,m=>m.type==='city' && m.transit>0)).transit,432);
+  // Not twice in a moment, not backwards, not by more than a week, and not from indoors.
+  rider.send('transit',60);friend.send('transit',-5);friend.send('transit',1e9);friend.at(4000,4000,'room/o1');friend.send('transit',60);
+  await wait(rider.ws,m=>m.type==='snapshot');await wait(rider.ws,m=>m.type==='snapshot');
+  assert.equal((await wait(rider.ws,m=>m.type==='city')).transit,432);
+});
+
 const password='sample.test.password';
 function mailbox() {
   const messages=[];

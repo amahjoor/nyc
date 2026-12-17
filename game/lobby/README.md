@@ -30,6 +30,8 @@ The server checks the registered business, rebuilds its fixtures and checks the 
 
 **Homes** are shared with whoever is in them. A friend who walks into a home you hold sees it as you furnished it, and sees you rearrange it. Only the holder can arrange.
 
+**Buses** keep one timetable for the whole lobby, in real seconds. Choosing a departure at a stop brings that timetable forward for everyone, so the bus pulls in at once for whoever is waiting, and friends at the same stop board the same bus.
+
 **D-Ride** works for every player at once. A booked cab is run by the game of the player who booked it, and a friend can get into it with them.
 
 ## Run a lobby

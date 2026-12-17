@@ -48,6 +48,8 @@ export function createLobby({limit=512, origins=null, accounts=null, accountOrig
   });
   const startedAt=clock();
   let nextId = 1, best = null, ticks = 0, decorSerial = 0;
+  // Seconds the bus and subway timetables have been brought forward, for everyone, by players picking a departure.
+  let transit = 0;
   // Each craft that has left its boarding point: where it is, and who has the controls.
   const crafts = new Map();
   function letGo(p) {
@@ -161,7 +163,7 @@ export function createLobby({limit=512, origins=null, accounts=null, accountOrig
       joinedAt:Date.now(),heardAt:Date.now(),seen:false};
     Object.assign(p,{modern:ws.protocol===PROTOCOL,host:0,scene:null,sceneAt:0,profile:null,revision:0,
       profiles:new Map(),pose:null,ride:null,seat:null,cab:null,decor:null,decorSeen:0,craft:null,aboard:null,craftRefused:null,status:0,bumpAt:0,awake:true,heat:0,lastState:0,
-      armed:0,shotAt:0,strikeAt:0,fireAt:0,slainBy:0,slainAt:0,safeUntil:0});
+      armed:0,shotAt:0,strikeAt:0,fireAt:0,slainBy:0,slainAt:0,safeUntil:0,transitAt:0});
     if (account) { const saved=accounts.profile(account); p.profile=saved.design; p.revision=saved.revision; }
     players.set(id,p);
     send(ws,{type:'welcome',id,name,capacity:limit,pickup:p.modern,pizzaShift:p.modern?2:0});
@@ -282,6 +284,10 @@ export function createLobby({limit=512, origins=null, accounts=null, accountOrig
         const heard=JSON.stringify({type:'fire',from:p.id,row});
         for(const other of players.values())if(other!==p && other.modern && other.space===p.space &&
           Math.hypot(other.x-p.x,other.z-p.z)<=HEARD && other.ws.readyState===WebSocket.OPEN)other.ws.send(heard);
+      }else if(p.modern && m[0]==='transit' && m.length===2){
+        // A player at a stop chose a departure. Nobody waits out a timetable: it comes forward for the whole lobby.
+        if(!Number.isFinite(m[1]) || m[1]<=0 || m[1]>7*86400 || now-p.transitAt<1500 || p.space!=='street')return;
+        p.transitAt=now;transit+=Math.ceil(m[1]);
       }else if(p.modern && m[0]==='slain' && m.length===2){
         // Sent just before the player says they are wasted: whose shot, blow or car it was.
         const killer=players.get(m[1]);
@@ -396,7 +402,7 @@ export function createLobby({limit=512, origins=null, accounts=null, accountOrig
         if(host?.scene && p!==host && p.space===host.space && p.lastScene!==host.sceneAt){
           send(p.ws,{type:'scene',host:host.id,space:p.space,frame:host.scene});p.lastScene=host.sceneAt;
         }
-        send(p.ws,{type:'city',host:p.host,space:p.space,seconds:(clock()-startedAt)/1000,
+        send(p.ws,{type:'city',host:p.host,space:p.space,seconds:(clock()-startedAt)/1000,transit,
           motion:visible.filter(o=>o.modern).map(o=>[o.id,o.pose,o.ride,o.status,o.seat,o.craft || o.aboard,o.cab,o.armed])});
       }
       p.ws.send(heading+nearby.join(',')+'],"space":'+JSON.stringify(p.space)+'}');

@@ -35,9 +35,12 @@ export function createStreetBuses({network,timetable,scene,kerb,heightAt,sim,pai
     get vehicles(){return buses.values();},
     get roadBuses(){return roadBuses;},
     vehicle(id){for(const bus of buses.values())if(bus.id===id)return bus;},
+    /** The moment to be at the stop for this departure: three seconds before its bus pulls in. */
+    due(service){
+      return createScheduledBus(network,service,{kerb,heightAt}).arrivals[service.k]-3;
+    },
     waitFor(service){
-      const bus=createScheduledBus(network,service,{kerb,heightAt});
-      const now=bus.arrivals[service.k]-3;
+      const now=this.due(service);
       this.reset();add(service,now,sim.player,true);scanIn=0;
       return now;
     },

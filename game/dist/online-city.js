@@ -193,10 +193,11 @@ export function createOnlineCity(sim, crowd, gfx, getExtras, setDay, environment
       tracked.clear();
       for(const car of next)tracked.add(car);
     },
-    time(seconds) {
+    /** The lobby's clock in seconds, and how far it has brought the bus and subway timetables forward. */
+    time(seconds, transit=0) {
       const hours=19.55+seconds/75;
       gfx.hours=hours%24;
-      sim.onlineClock=seconds;
+      sim.onlineClock=seconds;sim.onlineTransit=transit;
       setDay((2+Math.floor(hours/24))%7);
     },
     release(resume=false) {
@@ -212,7 +213,7 @@ export function createOnlineCity(sim, crowd, gfx, getExtras, setDay, environment
       replica=null;actors=[];replicas.clear();air=null;
     },
     disconnect() {
-      this.release();this.drivers([]);transport?.disconnect();delete sim.onlineClock;carIndex.clear();
+      this.release();this.drivers([]);transport?.disconnect();delete sim.onlineClock;delete sim.onlineTransit;carIndex.clear();
     }
   };
 }

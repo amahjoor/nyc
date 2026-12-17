@@ -35,14 +35,15 @@ async function page(t, {joinTicket = async () => ({ url: 'wss://lobby.test/lobby
   const { createLobbyUI } = await import('../dist/lobby.js');
   const account = { profile: { balance: 0 }, enter: async () => true, join: () => joinTicket(), updateBalance() {}, logout: async () => {} };
   const driven = [];
-  const city = { disconnect() {}, release() {}, time() {}, advance() {}, drivers(rows) { driven.length = 0; driven.push(...rows); }, capture: () => ({}), receive() {}, contact() {}, denyDrive() {}, car: () => null, transport };
+  const clocks = [];
+  const city = { disconnect() {}, release() {}, time(seconds, transit) { clocks.push([seconds, transit]); }, advance() {}, drivers(rows) { driven.length = 0; driven.push(...rows); }, capture: () => ({}), receive() {}, contact() {}, denyDrive() {}, car: () => null, transport };
   const ui = createLobbyUI({ scene: { add(group) { groups.push(group); } }, layers: [], account, city, announce: text => said.push(text), getShop: () => null,
     sample: () => ({ x: 1, y: 0, z: 2, angle: 0, mode: 'walk', space: 'street', visible: true }),
     sampleMotion: () => motion,
     decor, combat, showOnMap: players => { mapped.length = 0; mapped.push(...players); }, travel() {}, route() {}, offline() {}, onPickup() {}, onSlice() {}, onJoined() {} });
   const settle = () => new Promise(resolve => setImmediate(resolve));
   return {
-    ui, sockets, said, mapped, groups, motion, driven, settle, status: () => elements.get('lobby-status').textContent, show: name => pageEvents.get(name)(),
+    ui, sockets, said, mapped, groups, motion, driven, clocks, settle, status: () => elements.get('lobby-status').textContent, show: name => pageEvents.get(name)(),
     get socket() { return sockets.at(-1); },
     async pass(ms) { clock += ms; t.mock.timers.tick(ms); await settle(); },
     welcome(id = 7) { sockets.at(-1).receive({ type: 'welcome', id, name: 'Canal ' + id, capacity: 16, pickup: true, pizzaShift: 2 }); },
@@ -305,4 +306,20 @@ test('players hurting each other: what lands is sent to the lobby, what lands he
   game.socket.receive({ type: 'news', items: [['killed', 3, 'Vestry 3', 2, 'Mercer 5'], ['killed', 7, 'Canal 7', 6, 'Vestry 3'], ['killed', 3, 'Vestry 3', 2, 404]] });
   assert.deepEqual(game.ui.news.slice(-2), ['Vestry 3 killed Mercer 5', 'You killed Vestry 3']);
   assert.deepEqual(killed, ['Vestry 3']);
+});
+
+test('a bus chosen at a stop is asked of the lobby, and the timetable it brings forward reaches the game', async t => {
+  const game = await page(t);
+  assert.equal(game.ui.skipTransit(300), false, 'nobody to ask while offline');
+  await game.ui.open(true, true); game.welcome(7); await game.play(100);
+  assert.equal(game.ui.skipTransit(431.2), true);
+  assert.equal(game.ui.skipTransit(0), false);
+  assert.deepEqual(game.socket.sent.filter(m => m[0] === 'transit'), [['transit', 432]]);
+  game.socket.receive({ type: 'city', host: 7, space: 'street', seconds: 60, transit: 432, motion: [] });
+  game.frame();
+  assert.equal(game.clocks.at(-1)[1], 432);
+  // A lobby that does not say, or says nonsense, has brought nothing forward.
+  game.socket.receive({ type: 'city', host: 7, space: 'street', seconds: 61, transit: 'soon', motion: [] });
+  game.frame();
+  assert.equal(game.clocks.at(-1)[1], 0);
 });

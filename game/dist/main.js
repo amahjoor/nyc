@@ -402,9 +402,15 @@ function setTransitClock(now){
 // read from it would send out 48 buses for every one scheduled, and they queue across every junction.
 // Online the timetables take real seconds from the lobby instead, starting from the evening the lobby
 // opens on: every player sees the same buses, as far apart as they are scheduled to be.
+//
+// Nobody waits eight minutes at a stop for it, though. Choosing a departure online asks the lobby to bring
+// the timetable forward for everyone (lobby.js), so the bus pulls in for whoever is at the stop, friends
+// included. Someone already aboard a bus or in the subway keeps the timetable they boarded on until they
+// are back in the street, so their bus is not moved from under them.
 const ONLINE_TRANSIT_START=2*86400+19.55*3600;
+let transitAhead=0;
 function transitNow(){
-  return sim.onlineClock!=null ? ONLINE_TRANSIT_START+sim.onlineClock : weekday*86400+gfx.hours*3600;
+  return sim.onlineClock!=null ? ONLINE_TRANSIT_START+sim.onlineClock+transitAhead : weekday*86400+gfx.hours*3600;
 }
 async function openBusDepartures(pole){
   const available=()=>!mapOpen&&!paused&&!traveling&&!sim.busPassenger&&!sim.room&&sim.player.mode==='walk'&&Math.hypot(sim.player.x-pole.x,sim.player.z-pole.z)<3;
@@ -422,8 +428,11 @@ async function openBusDepartures(pole){
       const fleet=streetBusService(network,times);
       const clock=busClock(transitNow(),now);
       if(clock>service.time){announce('That bus has departed. Check the next departure.');return;}
-      const when=fleet.waitFor(service);
-      setTransitClock(Math.max(clock,when));
+      if(sim.onlineClock!=null){
+        // The lobby's timetable is everyone's: it is brought forward to this bus for all of them.
+        const ahead=fleet.due(service)-clock;
+        if(ahead>0 && !onlineLobby?.skipTransit(ahead)){announce('The lobby could not be reached. Try the departure again.');return;}
+      }else setTransitClock(Math.max(clock,fleet.waitFor(service)));
       announce(service.pattern.line.name+' toward '+service.pattern.head+' · Wait at the front door');
     },{available,cash:sim.cash,message:rows.length?'Choose a scheduled departure to advance the wait.':'No departures from this stop.',index:rows.findIndex(r=>r.service.pattern===plan?.pattern)});
   }catch{if(available())announce('The bus timetable could not load. Press E to retry.');}
@@ -4280,6 +4289,7 @@ function frame(now) {
       // Online weather is local to this display. Keep prediction on the
       // shared dry surface until the server supplies a common road state.
       sim.roadWetness=sim.onlineReplica?0:gfx.wetness;
+      if(sim.onlineClock!=null && !sim.busPassenger && !subwayVisit)transitAhead=sim.onlineTransit||0;
       const busTime=transitNow();
       busClockLocal=!subwayVisit && streetBuses?.update(busTime,dt,p,onlineCity?.replica?null:crowd);
       sim.setRoadBuses(!subwayVisit?streetBuses?.roadBuses:undefined);

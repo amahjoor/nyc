@@ -40,9 +40,10 @@ Done, with the commit that did it:
 - [x] Players can hurt each other, as they can anyone in the city (asked for on 2026-12-16). The pistol, a punch or a kick, and a car all land on another player. The game of whoever was hit decides what it cost; the lobby passes on that it landed after checking place, reach and rate. Another player's pistol is seen in their hand and heard when it fires. The feed says who killed whom and the wasted screen names them. Ten seconds of safety after hospital; none of it during a pickup game or a pizzeria shift. The amounts are in [the lobby guide](../lobby/README.md).
 - [x] A car that another game moves now runs down a player on foot. It never did: the player's own step moved them clear of the car before the game looked for the contact, so neither another player's car nor the traffic of a street someone else's game runs could touch them.
 
-To do:
+- [x] A bus chosen at a stop comes straight away online, as it does alone. The timetable online runs in real seconds for everyone, so the wait was real: up to several minutes. Choosing a departure now asks the lobby to bring the timetable forward for the whole lobby, and the bus pulls in for whoever is at the stop, friends included. Someone already aboard a bus or in the subway keeps the timetable they boarded on until they are back in the street.
+- [x] Planes take off on Space and descend on Shift, as their controls have always said. Only the number pad was listened to, so on a keyboard without one no plane could leave the ground.
 
-- [ ] Hailing a bus stop departure online waits in real time; alone it skips the wait.
+Nothing is left on the list. What has not been watched in a browser is at the end of the next section.
 
 ## What has been checked
 
@@ -55,7 +56,10 @@ To do:
   - both booked a D-Ride at the same moment from the same corner: both cabs arrived at separate places at the kerb, the other game showed the booked cab with its driver and saw it drive off, and the cab booked in the game that did not run the street drove 760 metres through four streets and arrived, charging its fare.
 - Two browsers again for players hurting each other (2026-12-16): a punch took 12 from the other player and named the attacker; the pistol was seen in the other player's hand, and a round to the body took 25; a car driven at 17 metres a second threw the player on foot and took 26; two more rounds ended it, the wasted screen read "Canal 1 killed you." and the other player's feed "You killed Mulberry 2".
 - Not checked for players hurting each other: a shot through a car's glass at its driver, a blow blocked or slipped, the ten seconds of safety (the lobby test covers that one), and what a third player sees and hears.
-- Not checked in a browser: planes, boats, the bus, the tram and the train as shared craft (they use the same code as the helicopter), the court menu, the feed's other lines, and flagging down a cab from passing traffic online.
+- Two browsers for each kind of craft (2026-12-16), one player at the controls and the other riding along, comparing where each game had the craft while it moved: the commuter ferry (45 m, 0.8 m apart), the city bus (34 m, 3.3 m apart), the Roosevelt Island tram (87 m along the cable and 18 m up, 3.1 m apart), the commuter train (97 m, 1.9 m apart) and the floatplane (off the water to 90 m, 16 m apart at 70 metres a second, which is the quarter second a report takes).
+- Two browsers at one bus stop: one player chose a departure, the timetable came forward 108 seconds for both, and the same bus pulled in at the same place in both games.
+- Two browsers, one player at the wheel of a parked car and the other beside it with the pistol: a round through the side window took 60 from the driver.
+- Not checked in a browser: the court menu, the feed's other lines, flagging down a cab from passing traffic online, getting out of a shared boat at a landing, and landing a shared plane.
 
 ## Decisions that are the owner's to make
 

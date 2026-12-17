@@ -156,7 +156,7 @@ export function createLobbyUI({scene,layers,sample,travel,route,showOnMap,announ
     sprint:(name,ms)=>Number.isFinite(ms) ? name+' finished the Broadway sprint in '+(ms/1000).toFixed(1)+' s' : null};
   if(city.transport)city.transport.countAboard=craft=>[...motion.values()].filter(state=>state.craft?.length===1 && state.craft[0]===craft).length;
   let doorSentAt=-Infinity, decorSent='', slainSent=false;
-  let id=0, host=0, seconds=0, serverTimeAt=0, publishedAt=-Infinity;
+  let id=0, host=0, seconds=0, transit=0, serverTimeAt=0, publishedAt=-Infinity;
   let socket=null, joined=false, me='',capacity=0,online=0,lastSent=-Infinity,gate=null,best='',space=null;
   let assignedTint=0, connecting=false, pickup=false, slices=false;
   // A dropped session rejoins on its own. The waits grow so that a lobby
@@ -257,6 +257,8 @@ export function createLobbyUI({scene,layers,sample,travel,route,showOnMap,announ
       }else if(joined && m.type==='city' && m.space===space){
         if(m.host!==host){city.release(m.host===id);host=m.host;publishedAt=-Infinity;}
         seconds=m.seconds;serverTimeAt=performance.now();
+        // How far the lobby has brought the bus timetable forward for everyone.
+        transit=Number.isFinite(m.transit) && m.transit>=0?m.transit:0;
         motion.clear();
         for(const [peer,pose,ride,status,seat,craft,,armed] of m.motion){
           const aboard=!ride && validBerth(craft)?craft:null;
@@ -402,6 +404,11 @@ export function createLobbyUI({scene,layers,sample,travel,route,showOnMap,announ
     /** Where a joint of another player's body is drawn, or nothing. */
     joint(peer,name,point){return peers.get(peer)?.character.joint(name,point) || null;},
     nameOf(peer){return peers.get(peer)?.name || elsewhere.get(peer)?.name || '';},
+    /** Ask the lobby to bring the bus timetable forward by this many seconds for everyone. Returns whether it was asked. */
+    skipTransit(ahead){
+      if(!joined || socket?.readyState!==WebSocket.OPEN || !(ahead>0))return false;
+      socket.send(JSON.stringify(['transit',Math.ceil(ahead)]));return true;
+    },
     /** The lines now in the feed above the radar. */
     get news(){return feed.lines;},get supportsPickup(){return joined&&pickup;},
     /** Seats of this car that other players have taken, as [across, along] in metres. */
@@ -457,7 +464,7 @@ export function createLobbyUI({scene,layers,sample,travel,route,showOnMap,announ
     const local=sample();
     if(!local)return;
     if(local.space!==space){clearPeers();city.release();host=0;space=local.space;}
-    if(serverTimeAt)city.time(seconds+Math.max(0,now-serverTimeAt)/1000);
+    if(serverTimeAt)city.time(seconds+Math.max(0,now-serverTimeAt)/1000,transit);
     city.advance(dt);
     if(now-lastSent>=TICK_MS && socket.readyState===WebSocket.OPEN && socket.bufferedAmount<8192){
       lastSent=now;
