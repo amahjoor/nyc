@@ -1,3 +1,4 @@
+import {playerUpdate,replySuggestions} from './life-news.js';
 import {declinesOuting, findMeetingPlace, readOuting} from './social-outings.js';
 import {formatClock} from './atmosphere.js';
 
@@ -7,7 +8,7 @@ const clean = s => typeof s==='string'?s.slice(0,240):'';
 export function readCadence(raw) {
   return {due:minute(raw?.due),sent:minute(raw?.sent),count:minute(raw?.count) ?? 0,
     awaiting:raw?.awaiting===true, checkedBack:raw?.checkedBack===true, sharedUpdate:raw?.sharedUpdate===true,
-    remembered:clean(raw?.remembered),addressed:clean(raw?.addressed)};
+    askedAbout:clean(raw?.askedAbout),remembered:clean(raw?.remembered),addressed:clean(raw?.addressed)};
 }
 
 // These intervals are in city minutes. They are pacing choices for the game.
@@ -25,6 +26,8 @@ export function reachOut(person,bond,cadence,now,places,closed) {
   }
   if (bond.closeness<3 || bond.trust<3 || bond.tension) return null;
   if (cadence.awaiting) return {outreach:'hello',text:'Hey, you crossed my mind today. Have you had a minute to yourself lately?'};
+  const update=playerUpdate(bond);
+  if(update && update.check!==cadence.askedAbout)return {outreach:'checkin',text:update.check};
   if (bond.lastOuting && cadence.remembered!==bond.lastOuting) {
     const where=bond.lastPlace?' at '+bond.lastPlace:'';
     const text=bond.lastOuting.includes('splitting the house special')?'Still thinking about that house special'+where+'. Good call sharing it.':
@@ -56,6 +59,7 @@ export function reachOut(person,bond,cadence,now,places,closed) {
 export function suggestedResponse(row,person) {
   if (!person?.social) return [];
   switch(row?.outreach) {
+    case 'checkin': return replySuggestions(row);
     case 'invite': return ['Yes, meet you there.','Another time?'];
     case 'news': return [person.character.update[1]];
     case 'visit': return ['I’m glad we got to catch up.'];
@@ -92,7 +96,7 @@ export function answerReach(row, text, person, now, invite) {
   switch(row.outreach) {
     case 'news': {
       const answer=person.character.update[2];
-      return {text:answer,event:'connection',memory:{key:'news from my life',who:'them',quote:answer}};
+      return {text:answer,event:'connection',cue:'follow',memory:{key:'news from my life',who:'them',quote:answer}};
     }
     case 'hello': return {text:'Doing all right. It’s nice to hear your voice, even on a screen.',event:'connection'};
     case 'visit': return {text:'Me too. Let’s make time for it again.'};

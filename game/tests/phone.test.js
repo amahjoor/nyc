@@ -1399,3 +1399,30 @@ test('no commitment from a text, conflicting feelings, a second demand or a decl
   assert.ok(!ask(adult,27,propose,{...ready,dating:true,tension:1}).engaged);
   assert.ok(!readRelationship({married:true}).married);
 });
+
+test('a disclosure on the street gets a private, specific check-in from that person across reloads',async()=>{
+  const {personalTurn}=await import('../dist/npc-character.js');
+  const storage=memory(),now={socialMinute:700,hours:12,x:60,z:60,playerAge:28},actor={key:'maya'};
+  const options={storage,state:()=>now,places:around,generateContact:async()=>assert.fail('offline path should know this answer')};
+  let ui=page(), phone=createPhone({$:ui.$,...options});
+  const saved=()=>JSON.parse(storage.getItem('nyc-phone-messages')).maya;
+  const rows=[{who:'me',text:'I just got a new job with Alex in Brooklyn.'}];
+  const answer=personalTurn(characterFor('maya'),phone.relationshipFor('maya'),rows,28,true);
+  phone.recordStreetTurn(actor,answer,rows);
+  assert.equal(saved().relationship.memories[0].key,'new job');
+  assert.equal(saved().rows.some(r=>r.text===rows[0].text),false);
+  now.socialMinute=saved().cadence.due;
+  ui=page();phone=createPhone({$:ui.$,...options});phone.update(1);
+  const follow=saved().rows.at(-1);
+  assert.equal(follow.outreach,'checkin');assert.match(follow.text,/new job/);
+  assert.doesNotMatch(follow.text,/Alex|Brooklyn/);
+  ui=page();phone=createPhone({$:ui.$,...options});phone.update(0);
+  phone.setOpen(true);ui.click('phone-app-messages');ui.click('phone-inbox-0');
+  assert.match(ui.$('phone-thread-answer').textContent,/hang of it/);
+  assert.match(ui.$('phone-thread-later').textContent,/out of place/);
+  ui.click('phone-thread-later');phone.update(7);
+  assert.match(saved().rows.at(-1).text,/company on your break/);
+  assert.equal(saved().cadence.askedAbout,follow.text);
+  phone.setOpen(false);now.socialMinute=saved().cadence.due;phone.update(10);
+  assert.equal(saved().rows.filter(r=>r.outreach==='checkin').length,1);
+});

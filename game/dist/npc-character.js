@@ -1,3 +1,4 @@
+import {playerNews} from './life-news.js';
 import {partnerTurn} from './partner-talk.js';
 import {hashOf, mulberry} from './human-looks.js';
 import {castAge, guestFor, MEMBERS} from './human-cast.js';
@@ -100,6 +101,8 @@ export function personalTurn(character, state, rows, playerAge, inPerson=false) 
   const text = normalize(rows.at(-1)?.text || '');
   const partner=partnerTurn(text,character,state,romanceAllowed(character,state,playerAge),inPerson);
   if(partner)return partner;
+  const news=playerNews(character,state,rows);
+  if(news)return news;
   const heard = words => rows.some(row => row.who === 'them' && row.text === words) ||
     state.memories.some(memory => memory.who === 'them' && memory.quote === words);
   const [opening, question, answer] = character.bond;

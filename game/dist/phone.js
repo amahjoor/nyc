@@ -333,6 +333,7 @@ export function createPhone({ $, marketplace, canUse = () => true, isClosed, pla
         appendMessage(candidate,{...row,who:'them',time:now.clock || '',source:'game'});
         c.checkedBack=c.awaiting;c.count++;c.sent=minute;c.awaiting=true;
         if (row.outreach==='news') c.sharedUpdate=true;
+        if (row.outreach==='checkin') c.askedAbout=row.text;
         if (row.outreach==='visit') c.remembered=bond.lastOuting;
         if (row.outreach==='space') c.addressed=bond.conflict;
       }
