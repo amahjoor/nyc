@@ -5,6 +5,7 @@ import * as THREE from '../dist/vendor/three.module.min.js';
 import { buildCell } from '../dist/streetscape.js';
 import { createStreetLife } from '../dist/streetlife.js';
 import { createStreetProps, SETBACK } from '../dist/street-props.js';
+import { tryVault,stepMove } from '../dist/player-moves.js';
 import { createSubwayEntrances } from '../dist/subway.js';
 import { StreetObjects } from '../dist/street-objects.js';
 
@@ -26,6 +27,39 @@ function driving(speed) {
   step(sim, 1);
   return { sim, car };
 }
+
+test('a low fixture can be vaulted from a standstill, with room for both takeoff and landing',()=>{
+  for(const kind of ['hydrant','basket','chair','bag'])for(const gap of [.67,1.28]){
+    const sim=game();sim.cars=[];
+    Object.assign(sim.player,{x:0,y:0,z:0,angle:0,grounded:true});
+    const height=kind==='bag' ? .43 : .955;
+    sim.streetObjects.replace(kind,[{id:kind,x:0,y:0,z:gap,radius:.23,height,fixed:true}]);
+    assert.ok(sim.isBlocked(0,gap,.38,{baseHeight:0}));
+    assert.ok(tryVault(sim),kind+' at '+gap);
+    assert.equal(sim.player.move.kind,'vault');
+    let frames=0;
+    while(stepMove(sim,1/60)){
+      const p=sim.player;
+      if(Math.abs(p.z-gap)<.60)assert.ok(p.y>=height);
+      assert.ok(frames++<100);
+    }
+    assert.ok(sim.player.grounded && sim.player.z>gap+.65);
+    assert.ok(!sim.isBlocked(0,sim.player.z,.4,{baseHeight:sim.player.y}));
+  }
+});
+
+test('a hydrant cannot launch the walker through a wall or land them on someone',()=>{
+  const sim=game();sim.cars=[];
+  Object.assign(sim.player,{x:0,y:0,z:0,angle:0,grounded:true});
+  sim.streetObjects.replace('hydrant',[{id:'h',x:0,y:0,z:.89,radius:.23,height:.955}]);
+  sim.streetObjects.replace('lamp',[{id:'p',x:0,y:0,z:1.95,radius:.2,height:4}]);
+  assert.equal(tryVault(sim),false);
+  sim.streetObjects.replace('lamp',[]);
+  sim.nearbyPeople=()=>[{x:0,y:0,z:2}];
+  assert.equal(tryVault(sim),false);
+  sim.nearbyPeople=()=>[];
+  assert.equal(tryVault(sim),true);
+});
 
 test('a slow bump leaves a lamp standing and a fast car stops at the visible trunk', () => {
   for (const [kind, speed] of [['lamp', 4], ['tree', 16]]) {

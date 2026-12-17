@@ -153,7 +153,9 @@ export class StreetObjects {
           const alongSlope=body.slope ? clamp((x-body.x)*body.tx+(z-body.z)*body.tz,-body.half,body.half)*body.slope : 0;
           const lip=base+body.height+alongSlope;
           if(body.skateEdge && (actor?.mode==='skate' || actor?.mode==='walk') && low>=lip-.035)continue;
-          const top = base + body.height * cos + alongSlope + body.radius;
+          // An upright fixture's height already includes its cap. Only
+          // the tilted part of the radius projects above that height.
+          const top = base + body.height * cos + alongSlope + body.radius*Math.abs(sin);
           if (low > top || low + height < base - body.radius) continue;
           if (body.kind==='rail' && !pose && actor?.mode==='skate' && low>=base+body.height-.015) continue;
           if (body.kind === 'rail' && pose && top < body.y + .12) continue; // Step or drive over a flattened panel.

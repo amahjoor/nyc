@@ -118,6 +118,50 @@ export function startKick(sim, low = false) {
   return true;
 }
 
+// Street fixtures have collision shapes but no walkable top surface.
+// Find both edges of a low obstruction and require a full landing spot
+// beyond it. Test the intervening space too, including the wall behind it.
+const hurdles=new Set(['hydrant','basket','bag','chair','sandwichboard','bench']);
+function vaultFixture(sim,from,dx,dz,point,surface){
+  const props=sim.streetObjects;
+  if(!props?.grid?.size)return false;
+  const p=sim.player;
+  let enter,exit,grip,top=from.y;
+  for(let i=1;i<=32;i++){
+    const d=i*.1,at=point(d);
+    const body=props.contact(at.x,at.z,RADIUS,from.y,p,sim.elapsed)?.body;
+    if(!body){
+      if(!grip && d>1.05)return false;
+      if(grip && d-exit>.34)break;
+      continue;
+    }
+    if(!hurdles.has(body.kind) || body.pose && !body.pose.settled)return false;
+    const height=body.y+body.height+(body.pose?.lift||0);
+    const along=(body.x-from.x)*dx+(body.z-from.z)*dz;
+    if(height>from.y+1.15 || along<0)return false;
+    if(!grip){enter=Math.max(0,d-.12);grip={...point(along),y:height};}
+    top=Math.max(top,height);exit=d+.12;
+  }
+  if(!grip || exit>2.75)return false;
+  const distance=exit+.48, to=point(distance), landing=surface(to,from.y);
+  to.y=landing?.elevation??from.y;
+  if(Math.abs(to.y-from.y)>.38)return false;
+  const apex=Math.max(from.y+.78,top+.24,to.y+.55);
+  const launch=Math.sqrt(2*GRAVITY*(apex-from.y));
+  const rise=launch/GRAVITY,span=Math.sqrt(2*(apex-top)/GRAVITY);
+  const T=rise+Math.sqrt(2*(apex-to.y)/GRAVITY);
+  for(let i=1;i<=20;i++){
+    const d=i*distance/20,{x,z}=point(d);
+    const baseHeight=d<enter?from.y:d>exit?to.y:top+.02;
+    if(sim.isBlocked(x,z,.4,{baseHeight}) || sim._nearCar(x,z,.4,null,from.y))return false;
+  }
+  if(sim.nearbyPeople?.(to,1)?.some(a=>!a.gone && !a.dead && Math.hypot(a.x-to.x,a.z-to.z)<.78))return false;
+  p.move={kind:'vault',t:0,T,from,to,grip,launch,transportId:landing?.transportId,
+    rise:rise-span,descent:rise+span,enter:enter/distance,exit:exit/distance};
+  p.grounded=false;p.vy=launch;
+  return true;
+}
+
 /**
  * Space, pressed facing something: a car is vaulted, and a ledge up to a little
  * over head height is climbed. Returns whether a move began (if not, it is a jump).
@@ -134,6 +178,7 @@ export function tryVault(sim) {
   const from={x:player.x,y,z:player.z};
   const point=d=>({x:from.x+dx*d,z:from.z+dz*d});
   const surface=(at,reference)=>sim._sampleSurface?.(at.x,at.z,{referenceHeight:reference,mode:'walk',transportId:player.transportId});
+  if(!vehicle && vaultFixture(sim,from,dx,dz,point,surface))return true;
   const top=at=>vehicle ? carTop(vehicle,at.x,at.z) : surface(at,y+2.5)?.elevation;
   const reachHeight=y+Math.min(2.45,(player.height??1.78)*1.29);
   // Find the first elevated surface in reach. Keep its actual edge as the handhold.
