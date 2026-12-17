@@ -27,6 +27,7 @@ import { TrafficNeighbours } from './traffic-neighbours.js';
 import { roadLevelAt, trafficAtHeight } from './road-level.js';
 import { createFleet, drawVehicle, drawPaint, drawTaxi, WHEEL } from './fleet.js';
 import { walkAisle, roomPoint, roomLocal, roomHasSight, roomOccupants, DOOR } from './room.js';
+import { guestBill } from './guest-cast.js';
 import { canStepOver, shoulderStep } from './pedestrian-motion.js';
 import { busOccupies,carBusContact } from './bus-traffic.js';
 import { BUS_HALF_LENGTH, BUS_HALF_WIDTH } from './passenger-bus.js';
@@ -639,6 +640,7 @@ export class Simulation {
     const floor=this.doorway?.floor ?? (Number.isFinite(room.floor) ? room.floor : this.player.y ?? 0);
     this.room = { ...room, floor, a: at.a, b: at.b };
     this.police.roomEntered();
+    if (room.finish?.guests) this._say(guestBill());
     return true;
   }
 

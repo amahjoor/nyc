@@ -892,7 +892,7 @@ function resolveMelee(event) {
     if (sim.strikeVehicle(event,5)) audio.effect('roofHit',event,.66,19);
     return;
   }
-  const target=action?.point && action.touched!==false ? action.target : null;
+  const target=action?.point && action.touched!==false && !action.target?.guest ? action.target : null;
   if (target && !sim.player.reaction && !sim.ending) {
     const heavy=kick || action.heavy;
     if(target.onlinePeer){

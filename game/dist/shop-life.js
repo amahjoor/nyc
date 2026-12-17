@@ -17,7 +17,8 @@ import { customerApproach } from './shop-entrance.js';
 import { seatApproach, seatApproachEnd } from './seating.js';
 import { menuFor } from './menu.js';
 import { servingFor,portionKey } from './food-catalog.js';
-import { castGait, dressStaff } from './human-cast.js';
+import { castGait, dressStaff, guestLook } from './human-cast.js';
+import { GUESTS } from './guest-cast.js';
 import { walkingPace } from './body-motion.js';
 import { recoveryPace,shortStride } from './pedestrian-balance.js';
 import { dress, KIT, seeded } from './crowd.js';
@@ -31,19 +32,34 @@ function musicians(room,actors,floor,person,random){
   performer.heading=Math.atan2(x-performer.x,z-performer.z);
   performer.dj={x,z,y:floor+unit.y,tx:room.tx,tz:room.tz,dx:u-x,dz:v-z,
     hand:Math.sign(room.tx*room.nz-room.tz*room.nx),bpm,start:random()*6};
-  if(!room.finish.dance || room.width<5.79 || room.depth<6.85)return;
+  const dancer=(a,b,da,db,style)=>{
+    const actor=person({a,b,da,db},false);
+    actor.dancing={deck:performer.dj,lead:random()>.5?1:-1,style,bpm,energy:.684+.312*random(),
+      delay:(Math.floor(random()*8)+random()*.205)*60/bpm};
+    return actor;
+  };
   // Keep both the centre aisle and the path out of the kitchen clear.
   const width=room.width;
   const limit=room.depth-(room.finish.galley?3.27:2.39);
   const gap=(a,b)=>room.things.every(t=>!t.solid || Math.abs(t.a-a)>t.w/2+.586 || Math.abs(t.b-b)>t.d/2+.551);
-  for(let i=0;i<(width>7.39?5:4);i++){
+  const floorDancers=[];
+  if(room.finish.dance && room.width>=5.79 && room.depth>=6.85)for(let i=0;i<(width>7.39?5:4);i++){
     const s=i%2?-1:1,a=s*(Math.min(1.253,width/2-2.418)+random()*.124);
     const b=limit-Math.floor(i/2)*1.731-random()*.278;
     if(Math.abs(a)<.764 || b<2.208 || !gap(a,b))continue;
-    const actor=person({a,b,da:-s*(.639+.314*random()),db:i>=2?.67:-.386+random()*.334},false);
-    actor.dancing={deck:performer.dj,lead:random()>.5?1:-1,style:(room.finish.seed+i)%3,bpm,energy:.684+.312*random(),
-      delay:(Math.floor(random()*8)+random()*.205)*60/bpm};
+    floorDancers.push(dancer(a,b,-s*(.639+.314*random()),i>=2?.67:-.386+random()*.334,(room.finish.seed+i)%3));
   }
+  if(!room.finish.guests)return;
+  // The room the guests play (guest-cast.js). One of them is at the decks. The others take the places nearest the
+  // decks, facing the room, and where the floor had fewer dancers than that they stand in a row in front of the booth.
+  const become=(actor,guest)=>{actor.look=guestLook(guest.id);actor.guest=guest.id;};
+  const onFloor=GUESTS.filter(guest=>guest.role!=='decks');
+  become(performer,GUESTS.find(guest=>guest.role==='decks'));
+  floorDancers.sort((p,q)=>q.spot.b-p.spot.b);
+  onFloor.forEach((guest,i)=>{
+    const a=unit.a+(i-(onFloor.length-1)/2)*1.02,b=unit.b-1.42-.18*(i%2);
+    become(floorDancers[i] || dancer(a,b,0,-1,(room.finish.seed+i)%3),guest);
+  });
 }
 
 export function populateShop(view, tones) {

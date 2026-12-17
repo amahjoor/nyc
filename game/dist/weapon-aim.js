@@ -107,7 +107,8 @@ export function nearestShotActor(origin, direction, range, people, officers, pos
   let hit = null, nearest = range;
   for (const [actors, officer, radius] of [[people, false, .32], [officers, true, .33]]) {
     for (const actor of actors) {
-      if (actor.player || actor.gone || actor.dead || actor.health <= 0) continue;
+      // A guest (guest-cast.js) is somebody real: a shot passes them by.
+      if (actor.player || actor.guest || actor.gone || actor.dead || actor.health <= 0) continue;
       const x=actor.x-origin.x, y=(actor.y || 0)+(actor.rideLift || 0)-origin.y, z=actor.z-origin.z;
       const along=Math.max(0,Math.min(nearest,x*direction.x+y*direction.y+z*direction.z));
       if((x-along*direction.x)**2+(y-along*direction.y)**2+(z-along*direction.z)**2>9)continue;

@@ -11,6 +11,7 @@ import { somebody, mulberry } from './human-looks.js';
 import { UNIT, UNIFORMS, unitHash } from './police-units.js';
 import { FASHION_LOOKS } from './fashion.js';
 import { ARCHIVE_LOOKS } from './archive-looks.js';
+import { GUESTS } from './guest-cast.js';
 
 export const GROUPS = ['white', 'black', 'asian', 'hispanic', 'other'];
 export const KINDS = 10;
@@ -30,7 +31,20 @@ const wardrobes = Object.keys(UNIFORMS);
 const uniformCast = patrol.map((_,slot)=>({wardrobe:'patrol',slot}));
 for (let i=1;i<wardrobes.length;i++) for (let j=0;j<2;j++)
   uniformCast.push({wardrobe:wardrobes[i],slot:(i*2+j)%patrol.length});
-export const MEMBERS = OFFICERS[0] + uniformCast.length;
+// After the uniforms come the guests: people who are themselves (guest-cast.js), each with a number of their own.
+export const GUEST_MEMBERS = GUESTS.map((_, i) => OFFICERS[0] + uniformCast.length + i);
+export const MEMBERS = OFFICERS[0] + uniformCast.length + GUESTS.length;
+const guestOf = id => id >= GUEST_MEMBERS[0] && id < MEMBERS ? GUESTS[id - GUEST_MEMBERS[0]] : null;
+/** The guest a look or a member's number stands for, or null for everybody else. */
+export const guestFor = who => guestOf(Number.isInteger(who) ? who % 1000 : who?.member ?? -1);
+/** A guest as the crowd knows people: their number, their height and the colours of what they wear. */
+export function guestLook(id) {
+  const index = GUESTS.findIndex(guest => guest.id === id), guest = GUESTS[index];
+  if (!guest) return null;
+  const tone = hex => parseInt(hex.slice(1), 16), { design, far } = guest;
+  return { outfit: 'evening', guest: guest.id, name: guest.name, member: GUEST_MEMBERS[index], variant: 0, skin: tone(design.tone), hair: tone(design.hairColour),
+    kit: /long|shaggy|hair_01|curls/.test(design.hair) ? KIT.longHair : 0, top: tone(far[0]), bottom: tone(far[1]), height: design.height, build: 1, pace: 1.3, voiceKey: 'guest/' + guest.id };
+}
 
 export function patrolLookForMember(member) {
   const {slot,wardrobe}=uniformCast[member-OFFICERS[0]], [,height,skin] = patrol[slot];
@@ -47,6 +61,7 @@ export function patrolAppearance(carId, seat = 0, unitId = 'patrol') {
 
 /** What a number says about who it is, without making them. */
 export function memberInfo(id) {
+  if (guestOf(id)) return { officer: false, guest: id - GUEST_MEMBERS[0], woman: false, child: false, old: false, group: 'other', kind: 3, line: null, outfit: 'casual' };
   if (id >= OFFICERS[0]) {
     const {slot,wardrobe}=uniformCast[id-OFFICERS[0]];
     return {officer:true,woman:Boolean(slot%2),child:false,old:false,group:patrol[slot][0],kind:3,slot,wardrobe};
@@ -258,6 +273,7 @@ function castMember(id, variant) {
   const info = memberInfo(id), face=info.officer ? OFFICERS[info.slot] : variant >= 2 ? id + variant * 131 : id;
   const random = mulberry(0x9e3779b1 ^ Math.imul(face + 1, 2654435761));
   const [youngest, span] = info.officer ? [28,18] : ageRanges[info.kind] ?? [18,32];
+  if (info.guest != null) return {info, random, age:GUESTS[info.guest].design.age};
   return {info, random, age:youngest + Math.floor(random() * span)};
 }
 
@@ -310,6 +326,8 @@ export function designOf(id, human) {
   const variant = Math.floor(id / VARIANT_STEP);
   id %= VARIANT_STEP;
   const {info, random, age} = castMember(id, variant);
+  // A guest is as they were made, whatever outfit the number asks for.
+  if (info.guest != null) return { ...GUESTS[info.guest].design, dials: { ...GUESTS[info.guest].design.dials }, walkStyle:castWalkStyle(id), gait:castGait(id) };
   if (info.officer) {
     const [,height,skin,hair] = patrol[info.slot];
     const design = somebody(random, human, { sex: Number(info.woman), shares: GROUPS.map(g => Number(g===info.group)), age });

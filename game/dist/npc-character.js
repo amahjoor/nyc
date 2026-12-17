@@ -1,5 +1,5 @@
 import {hashOf, mulberry} from './human-looks.js';
-import {castAge, MEMBERS} from './human-cast.js';
+import {castAge, guestFor, MEMBERS} from './human-cast.js';
 
 // One facet from each Big Five domain. The words cue the dialogue model and the
 // same levels drive the authored choices. Personal history is drawn separately.
@@ -74,7 +74,9 @@ export function characterFor(key, look) {
   const oldMember = /^walker\/(\d+)\/\d+$/.exec(key);
   const member = look?.member ?? (oldMember ? Number(oldMember[1]) : null);
   const age = Number.isInteger(member) && member >= 0 && member < MEMBERS ? castAge(member, look?.variant) : null;
-  return {...levels, seed, age:key === 'maya' ? 28 : age, bond, update, ideal, flaw, romantic:key === 'maya' || romantic};
+  // A guest (guest-cast.js) is somebody real. Nobody dates them or is given their number.
+  const guest = Boolean(guestFor(look));
+  return {...levels, seed, age:key === 'maya' ? 28 : age, bond, update, ideal, flaw, romantic:!guest && (key === 'maya' || romantic), guest};
 }
 
 export function characterBrief(character) {
@@ -83,11 +85,11 @@ export function characterBrief(character) {
 }
 
 export function sharesNumber(character, state) {
-  return state.closeness >= (character.warmth === 0 ? 5 : 4) && state.tension === 0;
+  return !character.guest && state.closeness >= (character.warmth === 0 ? 5 : 4) && state.tension === 0;
 }
 
 export function romanceAllowed(character, state, playerAge) {
-  return character.age >= 18 && playerAge >= 18 && (character.romantic || state.chemistry > 0 || state.dating);
+  return !character.guest && character.age >= 18 && playerAge >= 18 && (character.romantic || state.chemistry > 0 || state.dating);
 }
 
 // These are turns the player can play all the way through with or without a
