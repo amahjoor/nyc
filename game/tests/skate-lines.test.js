@@ -242,3 +242,32 @@ test('mapped kerbs grind in either direction and release at the end',async()=>{
   assert.equal(snap(2,2,0),null);
   assert.equal(snap(2,.18,0,{surfaceAt:()=>'sidewalk'}),null);
 });
+
+test('a sustained descent carries the deck beyond pushing pace with both feet aboard',()=>{
+  function hill(grade,hz){
+    const sim=street({sampleSurface:(x,z)=>({elevation:z*grade,normal:{x:0,y:1,z:-grade}})});
+    sim.toggleSkateboard();
+    const p=sim.player;
+    let strokes=0;
+    for(let i=0;i<hz*12;i++){
+      sim.step({forward:1},1/hz);
+      assert.ok(p.grounded);
+      if(p.board.pushing)strokes++;
+    }
+    return {sim,p,strokes:strokes/hz};
+  }
+  for(const hz of [10,60,120]){
+    const flat=hill(0,hz),up=hill(.08,hz),down=hill(-.08,hz),steep=hill(-.14,hz);
+    assert.ok(down.p.speed>10 && down.p.z>flat.p.z+10);
+    assert.ok(down.strokes<flat.strokes*.6 && down.strokes<up.strokes*.35);
+    assert.ok(steep.p.speed>13 && steep.p.speed<17 && steep.p.board.crouch>.8);
+    assert.equal(steep.p.board.pushing,false);
+    const initial=steep.p.speed;
+    advance(steep.sim,.4,{},hz);
+    assert.ok(steep.p.speed>initial,'gravity alone adds momentum');
+    advance(steep.sim,.3,{forward:1,pushFoot:-1},hz);
+    assert.ok(steep.p.speed>initial && !steep.p.board.pushing,'a tap never clamps a fast descent');
+    advance(steep.sim,3,{forward:-1},hz);
+    assert.equal(steep.p.speed,0);
+  }
+});

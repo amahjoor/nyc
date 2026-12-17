@@ -202,7 +202,8 @@ export function createSkateFootwork() {
       const down = state.pushing ? pushed.down : 0;
       weight.drop = approach(weight.drop, weight.push * (.045 + .085 * down) + .07 * weight.brake + .05 * weight.rest, 14, dt);
       const turn = Math.min(60, 58 * weight.push + 46 * weight.brake + 34 * weight.rest) * D * weight.way;
-      const crouch = ease(0, 1, weight.load);
+      const cruise=busy ? 0:.58*(state.crouch||0);
+      const crouch = Math.max(cruise,ease(0, 1, weight.load));
       const hips = -.20 * crouch - weight.drop + .035 * body.reach - .17 * body.tuck - .13 * body.absorb;
       return { feet: out, turn, drop: weight.drop, hips, lean: body.lean, gaze: (weight.way - 1) * 78.5 * D - turn + body.lead,
         crouch, reach: body.reach, tuck: body.tuck, absorb: body.absorb, push: weight.push, air };

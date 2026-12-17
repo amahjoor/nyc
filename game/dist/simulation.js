@@ -4,6 +4,7 @@ import { clearDoor,canStepOut } from './door-clearance.js';
 import { busUnder,busStance,sameBus,leaveBus } from './bus-roof.js';
 import { designFor } from './vehicle-designs.js';
 import { stepDriverTrip } from './driver-work.js';
+import { rollBoard } from './skate-physics.js';
 import { meleeMoves, nextStrike, handGroup, strikeContact, strikeSample, followThrough } from './melee-moves.js';
 import { TRICKS, startTrick, animateAir, landTrick } from './skate-tricks.js';
 import { motorist, phoneGlance } from './motorists.js';
@@ -2749,7 +2750,7 @@ export class Simulation {
         // so riding the same handrail uphill reverses its effect.
         const grade=clamp((nextRail.y-p.y)/(p.speed*dt),-1,1);
         const drag=railSpin ? 1.65 : 1.05;
-        p.speed=clamp(p.speed-(drag+9.81*grade/(1+grade*grade))*dt,0,12);
+        p.speed=clamp(p.speed-(drag+9.81*grade/(1+grade*grade))*dt,0,17);
         p.x=nextRail.x;p.z=nextRail.z;p.y=nextRail.y;p.angle=nextRail.angle;
         p.velocityX=Math.sin(p.angle)*p.speed;p.velocityZ=Math.cos(p.angle)*p.speed;
         board.pitch=-Math.atan(grade);
@@ -2768,15 +2769,6 @@ export class Simulation {
     }
     else if(!grounded)animateAir(board,input,dt);
     board.landing = Math.max(0, board.landing - 4*dt);
-    board.braking = grounded && !launch && (input.brake || input.forward < -.05) && p.speed > .1;
-    const wasPushing=board.pushing;
-    board.pushing = grounded && !launch && !board.manual && !board.load && input.forward > .05;
-    const foot=input.pushFoot||1;
-    if(board.pushing && (!wasPushing || foot!==board.pushFoot) && board.kickWait===0){
-      p.speed=Math.min(10,p.speed+.62);board.kickWait=.32;board.pushFoot=foot;board.phase=0;
-    }
-    if (board.pushing) board.phase = (board.phase + dt * 1.36) % 1;
-    else board.phase = 0;
     const carve = grounded ? input.turn * clamp(p.speed*.55,0,2.05)/(1+.065*p.speed) : 0;
     p.angle -= carve * dt;
     board.lean += (carve * .095 - board.lean) * (1 - Math.exp(-8 * dt));
@@ -2786,19 +2778,14 @@ export class Simulation {
       const n = surface?.normal;
       const slope = n?.y > .5 ? clamp(-(n.x*dx + n.z*dz)/n.y, -.6, .6) : 0;
       board.pitch = -Math.atan(slope);
-      const stroke = Math.max(0, Math.sin((board.phase-.16) * 2 * Math.PI));
-      const force = board.pushing ? input.forward * (1.1 + 7.8 * stroke) : 0;
-      const brake = input.brake ? 7 : Math.max(0, -input.forward) * 7;
-      const gravity=-9.81*slope, drag=.25+.37*Math.abs(board.manual)+.019*p.speed*p.speed;
-      const pace=p.speed+(force-brake-drag+gravity)*dt;
-      p.speed=clamp(pace,0,10);
-      if(pace<0 && gravity<-.8 && !brake && !board.pushing){
-        // Rolling back down a bank reverses travel, while both feet keep
-        // their stance on the deck.
+      p.speed=rollBoard(board,p.speed,slope,input,dt,!launch);
+      if(board.reverse){
         p.angle+=Math.PI;board.switch=!board.switch;dx=-dx;dz=-dz;
-        board.pitch=-board.pitch;p.speed=-pace;
+        board.pitch=-board.pitch;
       }
-
+    }else{
+      board.pushing=board.braking=false;
+      board.phase=board.crouch=0;
     }
     p.velocityX = dx*p.speed; p.velocityZ = dz*p.speed;
     const next = this._resolvePosition(p.x+p.velocityX*dt, p.z+p.velocityZ*dt, .32, null, p, true, dt);
