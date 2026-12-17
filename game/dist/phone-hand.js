@@ -1,7 +1,9 @@
 import * as THREE from './vendor/three.module.min.js';
 
 import { viewHand } from './view-hand.js';
-import { CORE_MARK, CORE_MARK_BOX, traceOutline } from './core-mark.js';
+import {createHandset,placeHandset} from './phone-preview.js';
+import {phonePage} from './phone-pages.js';
+import {fitStreetPhone} from './street-phone.js';
 
 const glassDepth=.006;
 const screenNormal=new THREE.Vector3(0,0,1), screenUp=new THREE.Vector3(0,1,0);
@@ -93,7 +95,8 @@ export function createScreenGrip(hand){
 // One handset follows the posed palm in the world. In first person the
 // interactive display supplies its face and the grip follows the screen edge.
 export function createPhoneHand(roomLayer, viewLayer, handset) {
-  const group=new THREE.Group(), phone=new THREE.Group(), hand=viewHand('r'), grip=hand.group;
+  const {phone,paint}=createHandset();
+  const group=new THREE.Group(), hand=viewHand('r'), grip=hand.group;
   group.name='Handheld phone'; group.visible=false; group.add(phone,grip);
   const overlayHand=viewHand('r'), stage=new THREE.Scene();
   stage.add(overlayHand.group);
@@ -101,24 +104,25 @@ export function createPhoneHand(roomLayer, viewLayer, handset) {
   const lens=new THREE.OrthographicCamera(-.084,.144,.100,-.200,.01,1);
   lens.position.z=.5;
   let overlay,drawn='',drawnMesh=null,shownX=0,shownY=0;
-  const rim=new THREE.MeshStandardMaterial({color:0x898e93,metalness:.65,roughness:.32});
-  const face=new THREE.MeshStandardMaterial({color:0x101215,metalness:.18,roughness:.28});
-  const display=new THREE.MeshBasicMaterial({color:0x5885a0});
-  const shell=new THREE.Mesh(new THREE.BoxGeometry(.076,.144,.009),rim);
-  const bezel=new THREE.Mesh(new THREE.BoxGeometry(.074,.142,.0095),face);
-  const glass=new THREE.Mesh(new THREE.PlaneGeometry(.067,.102),display);glass.position.z=.005;
-  const home=new THREE.Mesh(new THREE.RingGeometry(.005,.0057,20),rim);home.position.set(0,-.06,.005);
-  const speaker=new THREE.Mesh(new THREE.PlaneGeometry(.015,.0014),rim);speaker.position.set(0,.06,.005);
-  // The maker's mark, polished into the back of the case: what everyone but the holder sees.
-  const outline=traceOutline(new THREE.Shape(),CORE_MARK.body);
-  outline.holes=CORE_MARK.seeds.map(seed=>traceOutline(new THREE.Path(),seed));
-  const markShape=new THREE.ShapeGeometry([outline,traceOutline(new THREE.Shape(),CORE_MARK.stem)],8);
-  const markScale=.027/CORE_MARK_BOX.height;
-  // Half a turn in its own plane: the drawing's y runs down, and from behind the case x runs the other way.
-  markShape.translate(-CORE_MARK_BOX.x-CORE_MARK_BOX.width/2,-CORE_MARK_BOX.y-CORE_MARK_BOX.height/2,0).scale(-markScale,-markScale,1);
-  const mark=new THREE.Mesh(markShape,new THREE.MeshStandardMaterial({color:0xc3c8cc,metalness:.85,roughness:.24,side:THREE.DoubleSide}));
-  mark.name='Core mark';mark.position.set(0,.014,-.00485);
-  phone.add(shell,bezel,glass,home,speaker,mark);
+  let preview=0,sharedPage=0,now=0,first=false,pointing=0;
+  // Third person keeps the UI responsive while the index finger
+  // follows the real tap on the smaller screen in the character's hand.
+  handset?.addEventListener?.('pointerdown',event=>{
+    if(first || handset.hidden || event.button!==0)return;
+    const box=handset.getBoundingClientRect();
+    if(box.width && box.height)tap((event.clientX-box.left)/box.width,(event.clientY-box.top)/box.height);
+  });
+  function tap(x=.5,y=.5,instant=false){
+    tapX=THREE.MathUtils.clamp(x,0,1)-.5;tapY=.5-THREE.MathUtils.clamp(y,0,1);
+    const weight=THREE.MathUtils.smoothstep(bend,0,1);
+    const travel=Math.hypot(tapX*.076-THREE.MathUtils.lerp(.032,shownX*.076,weight),
+      tapY*.144-THREE.MathUtils.lerp(-.035,shownY*.144,weight));
+    reachSeconds=.085+.095*THREE.MathUtils.smoothstep(travel,.028,.11);
+    tapHold=reachSeconds+.04;
+    pointing=.88;
+    if(instant){bend=1;shownX=tapX;shownY=tapY;}
+    return instant?0:reachSeconds*1000;
+  }
   let amount=0, bend=0, tapHold=0, tapX=0, tapY=0, reachSeconds=.085, shift=0;
   const parentOrientation=new THREE.Quaternion(),bodyOrientation=new THREE.Quaternion();
   const point=new THREE.Vector3();
@@ -200,7 +204,16 @@ export function createPhoneHand(roomLayer, viewLayer, handset) {
   return {
     group, get amount(){return amount;}, get tapBend(){return bend;},
     contactPoint(out){return phone.localToWorld(out.set(tapX*.076,tapY*.144,glassDepth));},
-    advance(dt,open,pressing=false,firstPerson=false){
+    get sharedPage(){return sharedPage;},
+    advance(dt,open,pressing=false,firstPerson=false,state){
+      now+=dt;first=firstPerson;sharedPage=0;
+      pointing=Math.max(0,pointing-dt);
+      if(open){
+        const screen=state?.screen||'home';
+        preview=phonePage(screen==='photo'?'gallery':screen) ||
+          phonePage(handset?.getAttribute?.('data-app')) || phonePage('home');
+        if(!first)paint(preview,handset,screen,now);
+      }else if(!amount)preview=0;
       handset?.classList?.toggle('held-in-view',firstPerson && open);
       if(bend===0){shownX=tapX;shownY=tapY;}
       else{
@@ -219,15 +232,22 @@ export function createPhoneHand(roomLayer, viewLayer, handset) {
       }
       tapHold=Math.max(0,tapHold-dt);group.visible=false;
     },
-    tap(x=.5,y=.5,instant=false){
-      tapX=THREE.MathUtils.clamp(x,0,1)-.5;tapY=.5-THREE.MathUtils.clamp(y,0,1);
-      const weight=THREE.MathUtils.smoothstep(bend,0,1);
-      const travel=Math.hypot(tapX*.076-THREE.MathUtils.lerp(.032,shownX*.076,weight),
-        tapY*.144-THREE.MathUtils.lerp(-.035,shownY*.144,weight));
-      reachSeconds=.085+.095*THREE.MathUtils.smoothstep(travel,.028,.11);
-      tapHold=reachSeconds+.04;
-      if(instant){bend=1;shownX=tapX;shownY=tapY;}
-      return instant?0:reachSeconds*1000;
+    tap,
+    fit(body,pose,time,seat,filming){
+      if(!amount || !preview)return false;
+      const lift=THREE.MathUtils.smoothstep(amount,0,1);
+      const touch={x:-shownX*.067,y:shownY*.126,contact:bend,travel:0};
+      const typing=THREE.MathUtils.smoothstep(pointing,0,.36)*THREE.MathUtils.smoothstep(amount,.37,.91);
+      const cue={time,seed:.427,lift,pocket:THREE.MathUtils.smoothstep(amount,0,.45),
+        seated:Boolean(seat),touch,typing,film:filming?lift:0};
+      fitStreetPhone(body.rig,pose,cue,1,seat?.bar?.93:.83);
+      if(amount>.3)sharedPage=preview;
+      return true;
+    },
+    showFitted(body){
+      const palm=body.bones[body.rig.index.get('hand_l')];
+      attach(palm,0);phone.visible=true;grip.visible=false;
+      placeHandset(group,body);
     },
     tone(color){if(color){handset?.style?.setProperty?.('--phone-skin',color);}},
     hold(parent,x,y,z,withHand=true){

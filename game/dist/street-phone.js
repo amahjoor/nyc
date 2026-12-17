@@ -100,8 +100,8 @@ export function fitStreetPhone(rig,pose,cue,scale=1,rim=0,table=null){
   const {time,seed,lift,film=0,call=0,seated,pocket=1}=cue;
   const chain=limbFit(rig,pose),frame=name=>chain.frame(rig.index.get(name));
   const action=cue.screenTime??time,glance=cue.glance,up=glance?.head||0;
-  const touch=cue.reread?readReply(cue.thread):cue.mode==='text'?typeReply(action,cue.thread):
-    cue.mode==='scroll'?readerScroll(cue):swipe(time,seed);
+  const touch=cue.touch??(cue.reread?readReply(cue.thread):cue.mode==='text'?typeReply(action,cue.thread):
+    cue.mode==='scroll'?readerScroll(cue):swipe(time,seed));
   const thumb=seated && !table && cue.oneHand && cue.mode==='scroll' && !!rig.thumbPad;
   const active=cue.typing*(1-(touch.withdraw||0));
   const typing=thumb?0:active*(1-(glance?.release||0));

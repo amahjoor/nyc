@@ -1571,7 +1571,8 @@ async function openOnlineLobby(autoJoin = false, signedIn = false) {
         // Wasted and busted are named, so friends are told even if they were looking away.
         status:sim.ending?.kind==='wasted'?1:sim.ending?.kind==='busted'?2:0,seat:riderSeat(),door:packDoor(sim),
         // Whose doing it was, if another player's, and whether the pistol is in this player's hand.
-        slayer:sim.slayer||0,armed:Boolean(sim.player.armed) && sim.player.mode==='walk' && !sim.ending,
+        slayer:sim.slayer||0,armed:Boolean(sim.player.armed) && sim.player.mode==='walk' && !sim.ending && !phone?.open,
+        phone:phone?.open && !sim.ending ? phoneHand?.sharedPage : 0,
         // The aircraft, boat or bike this player has the controls of, or rides along in.
         craft:onlineCity.transport?.report()||null,
         cab:summonedCab()?packCar(summonedCab()):null}),
@@ -2620,6 +2621,9 @@ function showPlayer(dt,p,floor,eyeView,riding) {
   const reading=interaction?.reading;
   if(reading && (reading.held || seat?.reading && seat.weight>.98) && !ending && !carry && !phoneHand?.amount)
     fitPlayerReading(playerBody.rig,playerFitted,reading,seat?.reading,playerItems,dt);
+  const usePhone=phoneHand?.amount && p.mode==='walk' && !take && !traversing && !p.reaction &&
+    !ending && !seat?.bed && !carry && !striking && !p.move &&
+    phoneHand.fit(playerBody,playerFitted,sim.elapsed,seat,phone?.screen==='camera');
   playerBody.pose(playerFitted,dt,!driving && !p.water && !sim.seat && !p.reaction?.fall);
   fitStrikeContact(playerBody,sim.meleeAction);
   if(grabbedPerson){
@@ -2681,7 +2685,8 @@ function showPlayer(dt,p,floor,eyeView,riding) {
     if(eatingPlate && !phoneHand?.amount)eatFromPlate(playerBody,point,eating);
     else if(carry==='fork' && eating?.loaded)playerItems.add('morsel',point,0,null,eating.color);
   }
-  if(phoneHand?.amount && (mesh.visible || lensActive) && !take && !traversing && !p.reaction && !ending){
+  if(usePhone)phoneHand.showFitted(playerBody);
+  else if(phoneHand?.amount && (mesh.visible || lensActive) && !take && !traversing && !p.reaction && !ending){
     const {bones,rig}=playerBody, head=bones[rig.index.get('Head')], palm=bones[rig.index.get('hand_r')];
     head.rotateX((phone?.screen==='camera' && phone.facing==='selfie' ? -.2 : .14)*phoneHand.amount);
     for(const [i,q] of fingerPose(rig,'phone','r'))bones[i].quaternion.fromArray(q);
@@ -3280,7 +3285,7 @@ function syncScene(dt,controls,fieldApproach) {
   }
   const ride=sim.transport.active, type=ride?.home.type;
   const openRide=type==='scooter'||type==='motorcycle'||type==='kayak';
-  phoneHand?.advance(dt,Boolean(phone?.open && !sim.ending),phone?.pressPhase==='pressing',firstPersonActive());
+  phoneHand?.advance(dt,Boolean(phone?.open && !sim.ending),phone?.pressPhase==='pressing',firstPersonActive(),phone);
   transportScene.update(p,elapsed,started&&!cityView,eyeView);
   if(cycling)cycleBalance(bikeStance,p.angle,p.speed,dt);
   else if(bikeStance.balanceHeading!==null)Object.assign(bikeStance,{bank:0,footDown:1,balanceHeading:null});
