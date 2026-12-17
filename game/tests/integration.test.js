@@ -123,6 +123,7 @@ import { beginRegisterTake, updateClerk, registerAction } from '../dist/register
 import { fleeShop, inviteCustomer, populateShop, roomOccupantHit } from '../dist/shop-life.js';
 import { createStorefronts } from '../dist/storefronts.js';
 import { Work } from '../dist/work.js';
+import { talkDestination } from '../dist/street-intent.js';
 import { warmStreetModel } from '../dist/street-talk.js';
 import { streetKey } from '../dist/npc-character.js';
 import { createInteraction } from '../dist/interaction.js';
@@ -443,7 +444,7 @@ async function bootHarness({ stored = null, displayStored = null, unavailableSto
     Ownership,createHotelStays,createPropertyLife,createHousing,createAutoMarket,carPortrait,headlightSetting,
     createSportsCourts, addCourtPlaces, createPickupPlay, withTeamShirt, fitBasketballHands, createPizzaShift, PICKUP_NAMES,
     vehicleName, facilityIndex, pizzaVenue,
-    interactWithTrip,tripAction,courierBag,createCar, createParkedCars, createDistantTraffic, createPerson, updateCarVisuals, Simulation, TRAFFIC_SIGHT, Input, HUD, CityAudio, GameMap, bindMapZoom, Work, warmStreetModel, streetKey, createStreetIndex, createPlaceIndex, matchPresets, searchLocal, title, createPlaceLayer, createRoutePlanner,
+    interactWithTrip,tripAction,courierBag,createCar, createParkedCars, createDistantTraffic, createPerson, updateCarVisuals, Simulation, TRAFFIC_SIGHT, Input, HUD, CityAudio, GameMap, bindMapZoom, Work, talkDestination, warmStreetModel, streetKey, createStreetIndex, createPlaceIndex, matchPresets, searchLocal, title, createPlaceLayer, createRoutePlanner,
     lotsReady:async()=>false,lots:()=>null,
     createCityStream:(fullIndex,options)=>{
       assert.equal(fullIndex.stats.buildingFeatures,index.stats.buildingFeatures);

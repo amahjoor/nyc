@@ -166,7 +166,7 @@ export function createSportsCourts(courts, { scene, heightAt, physics, sound = (
     physics.replace('court:' + court.x + ',' + court.z, view.bodies);
   }
   return {
-    actors,
+    actors,courts,
     swish(id){const view=active.get(courts[id]);if(view?.scoringNet)view.netTime=.48;},
     floorAt(id, x, z) { return active.get(courts[id])?.floorAt(x, z) ?? heightAt(x, z) + .06; },
     turfAt(id, x, z) { return active.get(courts[id])?.turfAt(x, z) ?? null; },

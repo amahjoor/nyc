@@ -1,6 +1,6 @@
 import { publicBuild } from './release-mode.js';
 import { recentContact, streetLines } from './street-reactions.js';
-import {asksForPlace,groundedTurn} from './street-intent.js';
+import {asksForPlace,groundedTurn,placeFollowUp} from './street-intent.js';
 import {chatFrames} from './chat-stream.js';
 import {hashOf} from './human-looks.js';
 import {streetKey, characterFor, characterBrief, personalQuestion, nightOutQuestion, personalTurn, sharesNumber, romanceAllowed} from './npc-character.js';
@@ -195,7 +195,8 @@ export function talkToPerson(work,person) {
     pending=true;draftTurn={who:'me',text};draw();
     const introduced=text.match(/\b(?:my name is|call me)\s+([\p{L}’'-]{1,32})/iu)?.[1];
     const playerName=introduced || entry.playerName || '';
-    const looking=asksForPlace(text);
+    const followUp=suggested==='map' && placeFollowUp(place,text,person);
+    const looking=!followUp && asksForPlace(text);
     if(looking) place=work.talkPlace(person,text);
     const hour=work.hours(), minute=Math.floor((hour%1)*60);
     const availableActions=actions();
@@ -204,7 +205,7 @@ export function talkToPerson(work,person) {
       posture:person.sitting || person.drivingBus ? 'seated' : 'standing',
       personality:characterBrief(character),relationship:relationshipContext(state),romance,
       recentContact:contact ? {brush:'You and the player brushed shoulders.',shove:'The player just barged into you.',repeat:'The player has bumped into you repeatedly.'}[contact] : '',
-      street:work.streetName(),nearby:place?.name || '',pastEncounter:entry.pastEncounter,playerName,
+      street:work.streetName(),nearby:place?.name || '',placeKind:place?.kind,lines:place?.lines,pastEncounter:entry.pastEncounter,playerName,
       phoneHistory:phone?.contactHistory?.(identity.key),actions:Object.keys(availableActions).filter(id=>availableActions[id])};
     const rows=[...entry.rows,draftTurn];
     let reply, voicedText;
@@ -219,6 +220,8 @@ export function talkToPerson(work,person) {
     if (asksForNumber(text)) {
       reply=known() ? {text:'You’ve already got my number. Send me a text.'} : availableActions.number ?
         {text:'Yeah, let’s keep in touch.',action:'number'} : {text:'I’d like to get to know you a bit first.',followUp:personalQuestion};
+    } else if (followUp) {
+      reply=followUp;
     } else if (planQuestion(text) && phone?.meetingReminder) {
       reply={text:phone.meetingReminder(identity.key)};
     } else if (invite) {

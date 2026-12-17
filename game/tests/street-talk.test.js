@@ -5,6 +5,7 @@ import {Readable} from 'node:stream';
 import {EventEmitter} from 'node:events';
 import {Work} from '../dist/work.js';
 import {encounter,savedConversations,streetReply} from '../dist/street-talk.js';
+import {asksForPlace,groundedTurn,talkDestination} from '../dist/street-intent.js';
 import {chatFrames} from '../dist/chat-stream.js';
 import {characterFor, personalQuestion} from '../dist/npc-character.js';
 import {handleStreetChat} from '../scripts/street-chat.mjs';
@@ -213,4 +214,45 @@ test('free-form street dialogue sends the personality and current relationship t
   assert.equal(f.work.record.conversations[0].relationship.tension,3);
   await f.panel.send('I wanted to talk about yesterday.');
   assert.equal(scenes[1].relationship.mood,'Guarded');
+});
+
+test('directions use the right open business, sport and entrance, with no substitute when missing',()=>{
+  const local={x:1,z:3};
+  const spots=[{x:1,z:1,name:'Closed',kind:'coffee',closed:true},{x:1,z:10,name:'Cream',kind:'coffee',group:'cafe'},
+    {x:0,z:4,name:'Round',kind:'bagels',group:'cafe'},{x:0,z:8,name:'Needle',kind:'music',group:'shop'}];
+  const options={
+    courts:[{park:'Green',sport:'soccer',x:1,z:10},{park:'Park',sport:'basketball',x:5,z:20}],
+    places:{near:()=>spots},open:p=>!p.closed,nameOf:p=>p.name,
+    subway:{entrancesNear:()=>[{station:{name:'Prince Street',routes:'R W'},x:93,z:81}]}
+  };
+  for(const [request,name] of [
+    ['Where can I shoot hoops?','Park'],['Got a soccer pitch nearby?','Green'],
+    ['Where can I get bagels?','Round'],['Any cafés around here?','Cream'],['Nearest vinyl shop?','Needle'],
+    ['Where’s the nearest subway?','Prince Street']
+  ]){
+    assert.ok(asksForPlace(request),request);
+    const place=talkDestination(local,request,options);
+    assert.equal(place.name,name,request);
+    if(name==='Prince Street')assert.equal(place.x,93);
+  }
+  assert.equal(talkDestination(local,'Nearest library?',options),null);
+  assert.equal(asksForPlace('Want to grab coffee?'),false);
+  assert.match(groundedTurn({time:'0:13'},'Hey, got the time?').text,/12:13 AM/);
+  assert.match(groundedTurn({street:'Lafayette Street'},'Which street is this?').text,/Lafayette/);
+});
+
+test('a player can ask how far the court is and accept the same pin two turns later',async()=>{
+  const f=fixture(async(identity,facts,rows)=>groundedTurn(facts,rows.at(-1).text));
+  Object.assign(f.person,{x:0,z:0});
+  f.work.talkPlace=(person,request)=>request?.includes('basketball')?
+    {name:'Grand Canal Court',kind:'basketball',x:120,z:0}:{name:'Corner Slice',x:10,z:30};
+  f.open();
+  await f.panel.send('Where can I play basketball?');
+  assert.match(f.panel.rows.at(-1).text,/Grand Canal Court/);
+  await f.panel.send('How far is it?');
+  assert.match(f.panel.rows.at(-1).text,/400 feet/);
+  await f.panel.send('Show me on the map.');
+  assert.equal(f.pin,undefined);
+  f.panel.options.find(r=>r.name==='Show Grand Canal Court on map').choose();
+  assert.equal(f.pin.x,120);
 });

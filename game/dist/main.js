@@ -115,6 +115,7 @@ import { beginRegisterTake, updateClerk, registerAction } from './register.js';
 import { fleeShop, inviteCustomer, populateShop, roomOccupantHit } from './shop-life.js';
 import { createStorefronts } from './storefronts.js';
 import { createShopLens, seesStreet, renderEnclosedShop, doorwayFraming, createRoomCamera } from './shop-view.js';
+import { talkDestination } from './street-intent.js';
 import { warmStreetModel } from './street-talk.js';
 import { streetKey } from './npc-character.js';
 import { Work } from './work.js';
@@ -5675,14 +5676,9 @@ async function boot() {
   work=new Work({sim,pizzaShift,pizzaSite:nearestPizzeria,speak:(person,line,phones,signal)=>cafeQuestions.reply(audio,person,line,phones,signal),
     openTalk:(...args)=>{warmStreetModel();return interaction.openTalk(...args);},streetName:()=>$('street-name').textContent,
     canTalk:canTalkTo,tableTopic:cafeQuestions.tableTopic,
-    talkPlace:(person,request='')=>{
-      const spots=(placeSource?.near(person.x,person.z,250)||[]).filter(p=>shopOpen(p))
-        .sort((a,b)=>Math.hypot(a.x-person.x,a.z-person.z)-Math.hypot(b.x-person.x,b.z-person.z));
-      const category=/pizza|slice/i.test(request)?p=>p.kind==='pizza':/coffee|caf[eé]/i.test(request)?p=>p.group==='cafe':
-        /eat|food|restaurant|lunch|dinner|breakfast/i.test(request)?p=>['dining','food','cafe'].includes(p.group):null;
-      const spot=category?spots.find(category):spots[0];
-      return spot && {name:placeName(spot),x:spot.x,z:spot.z};
-    },phone:()=>phone,meet:(title,message,rows,available,kitchen,slip,onClose,speaker)=>{
+    talkPlace:(person,request='')=>talkDestination(person,request,{
+      courts:sportsCourts?.courts,subway,places:placeSource,open:shopOpen,nameOf:placeName
+    }),phone:()=>phone,meet:(title,message,rows,available,kitchen,slip,onClose,speaker)=>{
     interaction.openList(title,rows,row=>row.choose(),{message,available,kitchen,slip,onClose,speaker});
   },fronts:()=>fronts,hours:()=>gfx.hours,save:saveProgress,passengerTrip:()=>cityRides?.trip,
     guide:site=>{gameMap.setOpen(true);gameMap.showCity();gameMap.setPin(site);},
