@@ -15,3 +15,9 @@ The 10-foot rim, 18-inch opening, board, shooting square and free throw distance
 - Compare both sides of the line, including the straight corners. Try a layup off the board and look for contact or a moving net.
 - Check that the sidelines are open and both end screens stop movement. Walk away and back after a terrain update.
 - A shooter on the check should have an outlet on either wing. Try releasing in the middle of the window and again too early and too late.
+
+## Who has next
+
+There are seven to ten regulars per court. Six play while the others relax on the sideline. Each human joining a game takes one place, so three friends play alongside three of those six. The other three move to the sideline. A regular can take their spot back when a friend leaves.
+
+A player on the street within 45 metres watches the nearest active online game without joining. The server shares the same ball, clock and roster with those spectators. The street already draws the people playing online, so only the local regulars have to be added. An interrupted feed returns to practice after 800 ms. Practice before anyone joins is local to each client.
