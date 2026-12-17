@@ -5,6 +5,7 @@ import {nearCompanion, readWalk} from './companion-walk.js';
 
 export const outings = {
   walk:{groups:['cafe','bodega','food','dining'], visit:'took a walk'},
+  coffee:{groups:['cafe'],visit:'met for coffee'},
   meal:{groups:['food','dining','cafe'], visit:'shared a meal'},
   bar:{groups:['bar'], visit:'went out for drinks'},
   date:{groups:['cafe','dining','food'], visit:'went on a date'},
@@ -16,6 +17,7 @@ export function invitationKind(text) {
   if (!invite) return null;
   if (/\b(?:go on a date|go out with me|make it a date)\b/i.test(invite[1])) return 'date';
   if (/\b(?:(?:go for|take) a walk|walk together|walk with me)\b/i.test(invite[1])) return 'walk';
+  if (/\b(?:(?:grab|get|have|meet (?:up )?for|go (?:out )?for) (?:some |a )?coffee|meet at (?:a |the )?caf[eé])/i.test(invite[1])) return 'coffee';
   if (/\b(?:grab|get|have) (?:a drink|drinks)|\b(?:hit|go to|meet at) (?:the|a) bar\b/i.test(invite[1])) return 'bar';
   if (/\b(?:grab|get|have) (?:some |a )?(?:food|lunch|dinner|breakfast|bite|slice)|\b(?:go out to eat|eat together)\b/i.test(invite[1])) return 'meal';
   return null;
@@ -73,11 +75,13 @@ const dateNights=[
 
 export function outingScene(kind, character, name, place, state) {
   let [setting, greeting] = {
+    coffee:[`Coffee break at ${place}.`, 'I’m glad you asked. I needed a minute away from everything.'],
     meal:[`The menus arrive at ${place}.`, 'Two things look good. Want to split something?'],
     bar:[`A booth opens up near the back of ${place}.`, 'Oh, I know this song by heart.'],
     date:[`You and ${name} find a table at ${place}.`, 'I’m glad we called this a date.'],
   }[kind];
   const choices = {
+    coffee:{name:'Ask what they’d do with a free afternoon',detail:'We talked about taking an afternoon off together.',text:['I’d get a book and find a patch of sun. You could come. We wouldn’t have to talk.','We could walk down to the water and take the long way back.','I’d call up everybody who keeps saying we should get together. Starting with you.'][character.sociability],event:'connection'},
     meal:{name:'Suggest splitting the house special', detail:'You suggested splitting the house special.', text:character.curiosity ? 'Yes! Half the fun is trying something together.' : 'I usually get my regular. Want a bite of mine, too?', event:character.curiosity ? 'connection' : 'ordinary'},
     bar:{name:'Take the booth and talk', detail:'We took the booth at the back so we could talk.', text:character.sociability < 2 ? 'Perfect. I was hoping we’d get a chance to talk.' : 'Let’s catch up here. You have to hear the next song with me, though.', event:'connection'},
     date:{name:'Tell them you’d like a second date', detail:'We both said we wanted a second date.', text:'Me too. I like the way it feels to be here with you.', event:'mutual_flirt'},
@@ -128,12 +132,13 @@ export function createOutings({places, state, isClosed, relationships, save, mee
     if (plan) return plan.person === person ? `We already have plans at ${plan.place.name}.` : `You already have plans with ${plan.person.name} at ${plan.place.name}.`;
     const no = refusal(person, kind);
     if (no) return no;
-    const place = offeredPlace ?? findMeetingPlace(kind, places(), state(), isClosed);
+    const place = offeredPlace ?? findMeetingPlace(kind, places(person), state(), isClosed);
     if (offeredPlace && (!isOpen(place.kind,state().hours) || isClosed?.(place))) return 'That place has closed since I texted. Let’s pick another time.';
-    if (!place) return kind==='walk'?'I don’t know a spot to meet around here.':kind === 'bar' ? 'I don’t know an open bar around here.' : 'I don’t know an open place to eat around here.';
+    if (!place) return kind==='coffee'?'I can’t find an open café nearby. How about a walk?':kind==='walk'?'I don’t know a spot to meet around here.':kind === 'bar' ? 'I don’t know an open bar around here.' : 'I don’t know an open place to eat around here.';
     revision++;plan = {person, kind, place};
     save();
     if (kind === 'walk') return `Meet me outside ${place.name}. We can walk from there.`;
+    if (kind === 'coffee') return `Meet me inside ${place.name}. Let’s get a table.`;
     if (kind === 'date') return `It’s a date. Meet me at ${place.name}.`;
     return person.character.planning === 2 ? `I’ll get us a spot at ${place.name}. Meet you out front.` : `Sounds good. Meet me at ${place.name}.`;
   }
@@ -165,6 +170,7 @@ export function createOutings({places, state, isClosed, relationships, save, mee
         changed.lastPlace=place.name;
         relationships.set(person.id, changed);
         const ended=++revision;
+        current.finished=true;
         plan = null;onVisit?.(person);
         save();
         const stillHere=()=>!plan && revision===ended && atMeetingPlace(place,state());
@@ -174,6 +180,7 @@ export function createOutings({places, state, isClosed, relationships, save, mee
         showDialogue(current,choice.text,[walkOn],stillHere);
       },
     }));
+    if(chat && state().roomId===place.id)choices.push({name:'Talk for a while',choose:()=>{if(available())chat(current);}});
     if (!current.walk) choices.splice(1,0,{name:'Take a walk together first',choose:()=>{if (available()) startWalk(current,false);}});
     showDialogue(current,scene.greeting,choices,available,scene.opening);
   }

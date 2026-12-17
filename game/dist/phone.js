@@ -1025,6 +1025,7 @@ export function createPhone({ $, marketplace, canUse = () => true, isClosed, pla
   function renderPlans(now){
     const plan=plans.active, ours=plan?.person===contact, status=$('phone-plan-status');
     const adults=contact.character.age>=18 && now.playerAge>=18;
+    $('phone-plan-coffee').hidden=Boolean(plan);
     $('phone-plan-meal').hidden=Boolean(plan);
     $('phone-plan-walk').hidden=Boolean(plan);
     $('phone-plan-bar').hidden=Boolean(plan) || !(contact.character.age>=21 && now.playerAge>=21);

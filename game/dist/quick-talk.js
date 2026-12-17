@@ -23,7 +23,7 @@ function sceneFor(work,person){
   const {sim}=work;
   const collection=sim.shopping?.collection;
   const view=collection?.actor===person?collection.view:sim.doorway;
-  const room=view?.actors?.includes(person) || person.visit?.view && person.visit.view===view ? view.plan:null;
+  const room=view?.companion===person || view?.actors?.includes(person) || person.visit?.view && person.visit.view===view ? view.plan:null;
   const role=person.spot?.role;
   let title=roles[role];
   let subjects,moment;

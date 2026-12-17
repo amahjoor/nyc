@@ -102,6 +102,7 @@ export function turnInPlace(actor,target,dt){
 export function peopleInRoom(view,actor) {
   const people = [...(view.actors || []),...(view.visitors || [])];
   if(view.visitor && !people.includes(view.visitor))people.push(view.visitor);
+  if(view.companion && !people.includes(view.companion))people.push(view.companion);
   for(const p of view.nearbyPeople?.(actor) || [])if(!people.includes(p))people.push(p);
   const player=view.player;
   if(player?.mode==='walk' && !people.includes(player))people.push(player);

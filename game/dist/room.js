@@ -256,7 +256,7 @@ export function shopDoorShot(view, origin, ray, range) {
 /** Actors still inside this room, including visitors borrowed from the street crowd. */
 export function roomOccupants(view) {
   if (!view) return [];
-  return [...new Set([...(view.actors || []),...(view.visitors || []),view.visitor])]
+  return [...new Set([...(view.actors || []),...(view.visitors || []),view.visitor,view.companion])]
     .filter(actor=>actor && !actor.gone && roomLocal(view.plan,actor.x,actor.z).b>0);
 }
 

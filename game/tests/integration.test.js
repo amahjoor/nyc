@@ -117,6 +117,7 @@ import { streetSight } from '../dist/street-sight.js';
 import { createFigures } from '../dist/people-figures.js';
 import { createStreetProps } from '../dist/street-props.js';
 import { isOpen, setOpeningHours, createPlaceSource, placeName, joinPlaceSources, indexFootprints, solveFrontages, facilityIndex } from '../dist/places.js';
+import {visitTogether,leaveMeetingSeat} from '../dist/companion-seat.js';
 import { roomPoint, roomLocal, behindPartition, crossesFixture, roomRayDistance, roomHasSight, roomOccupants, roomUnderFire } from '../dist/room.js';
 import { pathsFromDoor } from '../dist/room-walk.js';
 import { seatApproach, seatEyeOffset, seatHeight } from '../dist/seating.js';
@@ -454,7 +455,7 @@ async function bootHarness({ stored = null, displayStored = null, unavailableSto
     chaseVehicle, updateChaseHeight, clearTraffic, createCafeQuestions, createShopLens, seesStreet, renderEnclosedShop, doorwayFraming, createRoomCamera, MERCER_STREET, mercerShops, neighborhoodShops, cabinSeatPoint, createRearView, placeDriverCamera, throughDoorCamera, seatPlayer, fitDoorPose, doorwayRoot, streetTraces, updateRestraints, disposeRestraints, patrolCarbine, fitPatrol, placePatrol, cabinVisit, createCityGround, worldToGeographic, atlasZoomFor, createRoadStream, nearestStreet, localDestinations, createCityNavigation,
     createStreetDetail:(manifest,options)=>createStreetDetail(manifest,{...options,now:()=>timestamp}),
     renderStats, performanceName, availableCents, formatMoney, payFor, purchaseLimit, vehicleHandling, ...vehicleDetail, ...vehicleDamage, createCarSmoke, createCentralPark, GUN, carTop, setCarShell, nearestShotActor, shotObstruction, shotPose, traceShopShot, beforeDrop, fitCarExit, fitFallPose, fitPitchFeet, shared, ROOM_LAYER,
-    fitPlayerBite, fitPurchase, carryPizzaBox, fitPlayerReading, fitFareTap, fingerPose, pinchOffset, setHandSource, isOpen, setOpeningHours, roomPoint, roomLocal, behindPartition, crossesFixture, roomRayDistance, roomHasSight, roomOccupants, roomUnderFire, seatApproach, seatEyeOffset, seatHeight, beginRegisterTake, updateClerk, registerAction, fleeShop, inviteCustomer, populateShop, roomOccupantHit, createHumanShop:(meta,options)=>createHumanShop(meta,{...options,base:'./human/'}), createHumanMesh, createMotion, createAnimator, fitPose, streetStance, createFootwork, createPlayerAttention, fitJump, beforeBrace, fitBrace, coffeeVessel, fitDrink, gripOffsetFor, writeMovements, streetSight, createFigures, loadPerson, savePerson, foodPreviewOptions,openFoodCounter,openInventory,stepCounterOrder,promptTableService,browseShop, changeClothes, ownedWearables, wearing, createStreetLitter, createStreetScans, favoriteGift, fittedLook, patrolAppearance, carriedItems,createFoodHand,createContainerTosses,
+    fitPlayerBite, fitPurchase, carryPizzaBox, fitPlayerReading, fitFareTap, fingerPose, pinchOffset, setHandSource, isOpen, setOpeningHours, visitTogether,leaveMeetingSeat, roomPoint, roomLocal, behindPartition, crossesFixture, roomRayDistance, roomHasSight, roomOccupants, roomUnderFire, seatApproach, seatEyeOffset, seatHeight, beginRegisterTake, updateClerk, registerAction, fleeShop, inviteCustomer, populateShop, roomOccupantHit, createHumanShop:(meta,options)=>createHumanShop(meta,{...options,base:'./human/'}), createHumanMesh, createMotion, createAnimator, fitPose, streetStance, createFootwork, createPlayerAttention, fitJump, beforeBrace, fitBrace, coffeeVessel, fitDrink, gripOffsetFor, writeMovements, streetSight, createFigures, loadPerson, savePerson, foodPreviewOptions,openFoodCounter,openInventory,stepCounterOrder,promptTableService,browseShop, changeClothes, ownedWearables, wearing, createStreetLitter, createStreetScans, favoriteGift, fittedLook, patrolAppearance, carriedItems,createFoodHand,createContainerTosses,
     createSkateParks, addSkatePlaces, skateArrival, createSportsCourts, addCourtPlaces, createStatueOfLiberty, STATUE, castWalkStyle, OFFICERS, Landscape, RoadPilot, AbortSignal, createGraphics, distantLights, createStreetLife, createCityBirds, createWater, WATER_LEVEL, BOARDINGS, TRANSPORT, transportDestination, TransportFleet, createTransportScene, setVehicleLamps, OFFICER_LOOK, createPoliceScene, createCityLife, manhattanCore, createStreetSigns, createCrowd, dress, seeded, KIT, createStreetProps, createPlaceSource, placeName, joinPlaceSources, indexFootprints, solveFrontages, createStorefronts, createInteraction, createATM, CityRides, PhoneBank, createPhoneHand, createPhone, describePlace, createFleet, createVehicleMeshLibrary, designFor, createSwitchShot, createPickerFlight, createTileStore, offersAt, shopRows, planRoom, buildRoom, roomKind, hasRoom, doorBlips, plateFor, createDemographics, characterAt, createTransitNetwork, busClock, busFare, createStreetBuses, clockTime, createBuses, createBusStops, createSheds, planSheds, createShedMesh, createDining, planDining, createDiningMesh, planStands, vendorOf, createStandMesh, createCollection, planTrash, createTrashMesh, aboveTheStreet, indexBikeLanes:trackBikeLanes, createLaneMarkings, bikeLaneParking, createBikeTraffic, cycleBalance, fitCyclist, PEDAL_PERIOD, createSkateboard, createBikeShare, planBikeDocks, createBikeDocks, menuFor, createSubway, createSubwayEntrances, SUBWAY_LAYER, FARE, indexKerbs, snapToKerb, grindCurb, formatDistance,
     // Bundled survey cells only: these tests stay offline.
     createStreetscape:options=>createStreetscape({...options,live:false,now:()=>timestamp}),
@@ -4830,5 +4831,56 @@ test('unarmed focus follows a conversation through a joke, a slight, an apology 
     assert.equal(stranger.exchange,null,'losing this person does not send the reply to a stranger');
     assert.ok(box.hidden);
     assert.deepEqual(app.errors,[]);
+  }finally{app.close();}
+});
+
+test('a coffee invitation seats the contact inside and opens the same friendship across the table',async()=>{
+  const app=await bootHarness();
+  try{
+    app.click('start-button');app.click('view-button');app.frames();
+    const sim=app.simulation(),game=app.window.nycGame,{phone}=game;
+    const footprints=indexFootprints(sim.city.buildings);
+    game.graphics.setHours(13);
+    let view;
+    for(const building of sim.city.buildings){
+      const [x,z]=building.polygon[0],place={kind:'coffee',group:'cafe',name:'Canal Coffee',id:'cafe',x,z};
+      const [front]=solveFrontages([place],footprints,()=>true);
+      if(!front)continue;
+      const next=game.storefronts.prepare(front);
+      if(next?.plan.seats.length-next?.occupied.size>=3){view=next;app.setShopStreet(front);break;}
+    }
+    assert.ok(view);
+    const {plan,floor}=view;
+    const move=(a,b)=>{
+      const [x,z]=roomPoint(plan,a,b);
+      Object.assign(sim.player,{x,z,y:floor,mode:'walk',velocityX:0,velocityZ:0,grounded:true});
+      if(sim.room)Object.assign(sim.room,{a,b});
+    };
+    move(0,-1);
+    phone.openPlans('maya');app.click('phone-plan-coffee');phone.setOpen(false);
+    assert.equal(phone.outing.place.id,plan.place.id);
+    app.frames(1,50);assert.ok(!phone.canJoinOuting());
+    sim.doorway=view;assert.ok(sim.enterRoom(plan,{a:0,b:.4}));move(-.52,.82);
+    app.frames(2,100);
+    const friend=view.companion;
+    assert.equal(friend.socialContact.id,'maya');assert.ok(view.companionPlace);
+    for(let i=0;i<180 && friend.backToSeat;i++)app.frames(1,100);
+    app.frames(2);
+    assert.ok(friend.sitting && !friend.backToSeat);
+    assert.equal(friend.carry,'drink-cappuccino');
+    const spot=view.companionPlace;
+    const [x,z]=roomPoint(plan,spot.a,spot.b),[fx,fz]=roomPoint(plan,spot.a+spot.da,spot.b+spot.db);
+    move(spot.a-Math.sign(spot.a)*.7,spot.b);
+    assert.ok(sim.sit({...spot,x,z,y:floor,heading:Math.atan2(fx-x,fz-z)}));
+    app.frames(24,100);
+    assert.equal(sim.seat.weight,1);assert.equal(phone.canJoinOuting(),true);
+    app.key('KeyG');app.key('KeyG',false);
+    assert.equal(friend.talkingTo,sim.player);
+    const buttons=app.elements.get('interaction-options').children;
+    buttons.find(b=>b.children[0].textContent==='Talk for a while').click();
+    assert.ok(!app.elements.get('street-talk').hidden);
+    const greeting=app.elements.get('street-history').children.at(-1).children[1].textContent;
+    assert.doesNotMatch(greeting,/nice to meet you/i);
+    assert.equal(app.errors.length,0,app.errors[0]?.stack);
   }finally{app.close();}
 });

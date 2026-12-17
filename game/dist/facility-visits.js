@@ -72,10 +72,11 @@ function seatLane(view,aisle,fixture,from,to){
   if(p.b<.148 || p.b>r.depth-.148 || Math.abs(p.a)>r.width*.5-.18)return false;
   return aisle.clear(floorAt(view,from),p,.10,fixture);
 }
-function freeSeat(v) {
+function freeSeat(v,spots=v.room.seats) {
   const occupied=v.playerSeat?.(), aisle=shopAisle(v.view);
   let spare=false,fromPickup;
-  for(const spot of v.room.seats) {
+  for(const spot of spots) {
+    if(spot===v.view.companionPlace && v.mode!=='companion')continue;
     if(v.mode==='bar' && !spot.counterPlace?.bar)continue;
     if(v.mode==='barber' && ['salon','barber'].includes(v.room.place.kind) && spot.fixture?.shape!=='cuttingChair')continue;
     const [x,z]=roomPoint(v.room,spot.a,spot.b);
@@ -121,6 +122,15 @@ function freeSeat(v) {
     }
   }
   return false;
+}
+// A social guest uses the same walkable aisles and chair approach as
+// a customer without requesting a meal or claiming the player's order.
+export function seatCompanion(view,person,spots,playerSeat){
+  const task={view,room:view.plan,person,mode:'companion',playerSeat};
+  if(!freeSeat(task,spots))return null;
+  person.backToSeat={...task,wait:0,lift:task.spot.lift||0};
+  person.spot=task.spot;
+  return task.spot;
 }
 // An escort or another guest can occupy the originally planned chair approach.
 // Check the actual route, then keep its short sweep clear during the animation.

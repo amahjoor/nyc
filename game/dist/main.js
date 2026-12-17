@@ -109,6 +109,7 @@ import {carryPizzaBox} from './box-motion.js';
 import {fitPlayerReading} from './reading-motion.js';
 import { createStreetProps } from './street-props.js';
 import { createPlaceSource, placeName, isOpen, setOpeningHours, joinPlaceSources, indexFootprints, solveFrontages, facilityIndex } from './places.js';
+import {visitTogether,leaveMeetingSeat} from './companion-seat.js';
 import { roomPoint, roomLocal, behindPartition, crossesFixture, roomRayDistance, roomHasSight, roomOccupants, roomUnderFire } from './room.js';
 import { seatApproach, seatEyeOffset, seatHeight } from './seating.js';
 import { beginRegisterTake, updateClerk, registerAction } from './register.js';
@@ -3430,6 +3431,12 @@ function updateShoppingDrivers() {
 let meetingActor=null, meetingInView=false;
 function companionAtVenue(plan, player, dt) {
   meetingInView=false;
+  // A finished conversation should not make a seated friend disappear
+  // between the goodbye line and closing the menu.
+  if(!plan && meetingActor?.plan.finished && meetingActor.meetingRoom && sim.doorway===meetingActor.meetingRoom &&
+     !meetingActor.dead && !subwayVisit)plan=meetingActor.plan;
+  if(meetingActor?.meetingRoom && (meetingActor.plan!==plan || sim.doorway!==meetingActor.meetingRoom || !sim.room ||
+      plan?.walk || !shopOpen(plan.place)))leaveMeetingSeat(meetingActor);
   const departing=meetingActor?.plan.walk && !onlineCity?.replica && !subwayVisit && !sim.room &&
     Math.hypot(meetingActor.x-player.x,meetingActor.z-player.z)<75 ? meetingActor : null;
   if(!crowd?.reserveMeetingGuest(plan?.person.id ?? null,plan?.walk ?? plan?.place,departing))return null;
@@ -3452,9 +3459,9 @@ function companionAtVenue(plan, player, dt) {
     if(line){announce(person.name+' · '+line);audio.reply(actor,line);}
     return actor;
   }
-  if(sim.room){
-    [actor.x,actor.z]=roomPoint(sim.room,.9,1.2);
-    actor.y=roomGroup?.userData.floorY ?? player.y;
+  if(sim.room && sim.doorway){
+    visitTogether(sim.doorway,actor,player,sim.seat,dt);
+    return actor;
   }else{actor.x=place.x;actor.z=place.z;actor.y=groundHeight(actor.x,actor.z);}
   actor.heading=Math.atan2(player.x-actor.x,player.z-actor.z);
   return actor;
@@ -5064,6 +5071,7 @@ function frame(now) {
     }
     if(facing && onFoot && facing.out<3.5 && roomKind(facing.front.place) && shopOpen(facing.front.place))doorHere=facing.front;
     meetingHere=Boolean(phone?.canJoinOuting());
+    if(!meetingHere && sim.doorway?.companion?.backToSeat && !hint)hint=sim.doorway.companion.socialContact.name+' is finding a seat';
     if(meetingHere)hint=phone.outing.walk?'G · Talk to '+phone.outing.person.name:'G · Meet '+phone.outing.person.name+' at '+phone.outing.place.name;
     const court=pickupCourt();
     if(court)hint='E · '+PICKUP_NAMES[court.court.sport];
@@ -5900,9 +5908,20 @@ async function boot() {
     onPaymentPreference:method=>{phoneBank.preferredPayment=method;saveProgress();},
     onTrade:(symbol,side,shares,price)=>{const error=phoneBank.trade(sim,symbol,side,shares,price,gfx.clock);if(!error)saveProgress();return error;},
     isClosed:closedAfterIncident,places:()=>placeSource.near(sim.player.x,sim.player.z,700),
-    meetingPlaces:()=>fronts.map(front=>({...front.place,x:front.x+front.nx*1.8+front.tx,z:front.z+front.nz*1.8+front.tz})),
-    meet:work.meet,cornerWalk:point=>crowd.cornerWalk(point),notice:announce,
-    readyToMeet:plan=>meetingInView && meetingActor?.plan===plan && Math.abs(sim.player.y-meetingActor.y)<=2,
+    meetingPlaces:person=>fronts.filter(f=>!person?.id.startsWith('shop/'+Math.round(f.x*100)+'/'+Math.round(f.z*100)+'/'))
+      .map(front=>({...front.place,x:front.x+front.nx*1.8+front.tx,z:front.z+front.nz*1.8+front.tz})),
+    meet:(title,line,rows,available,kitchen,slip,done)=>{
+      const guest=meetingActor;
+      work.meet(title,line,rows,available,kitchen,slip,()=>{
+        if(guest)delete guest.dialogueMood;
+        if(guest)delete guest.talkingTo;
+        done?.();
+      },guest);
+      if(guest && interaction.speaker===guest)guest.talkingTo=sim.player;
+    },cornerWalk:point=>crowd.cornerWalk(point),notice:announce,
+    readyToMeet:plan=>meetingInView && meetingActor?.plan===plan && Math.abs(sim.player.y-meetingActor.y)<=2 &&
+      (!sim.room || !meetingActor.backToSeat && Math.hypot(sim.player.x-meetingActor.x,sim.player.z-meetingActor.z)<3.8) &&
+      (plan.kind!=='coffee' || plan.walk || Boolean(sim.room)),
     chat:plan=>{if(meetingActor?.plan===plan)work.talkWith(meetingActor);},
     speak:(plan,line,signal)=>{if(meetingActor?.plan===plan)audio.reply(meetingActor,line,undefined,signal);},
     state:()=>({

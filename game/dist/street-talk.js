@@ -124,6 +124,12 @@ export function greetPerson(work, person) {
   if (greeting==='greet') {
     const state=work.phone?.()?.relationshipFor?.(key) ?? entry?.relationship;
     if (state?.tension>=2) return 'Hey. I’m still bothered by how we left things.';
+    if (person.socialContact && person.plan?.person===person.socialContact) {
+      if(state?.dating)return 'Hey, you. I’m glad we got some time together.';
+      if(person.plan.kind==='coffee')return 'I saved you a spot. How’ve you been?';
+      if(person.plan.walk)return 'It’s good to get out together. What’s on your mind?';
+      return 'I’m glad we could do this. How’s everything?';
+    }
     if (state?.closeness>=4) return entry?.playerName ? 'Hey, '+entry.playerName+'! Good to see you again.' : 'Hey! It’s good to see you again.';
   }
   return streetLines.choose(person,greeting);

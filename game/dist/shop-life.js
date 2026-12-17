@@ -590,7 +590,7 @@ function reserveTable(person) {
   const occupied = visit.playerSeat?.();
   for (const spot of room.seats) {
     const [x,z] = roomPoint(room,spot.a,spot.b);
-    if (view.occupied.has(spot) || occupied && Math.hypot(x-occupied.x,z-occupied.z)<.2) continue;
+    if (spot===view.companionPlace || view.occupied.has(spot) || occupied && Math.hypot(x-occupied.x,z-occupied.z)<.2) continue;
     const [fx,fz] = roomPoint(room,spot.a+spot.da,spot.b+spot.db);
     const seat = {...spot,x,z,y:view.floor,heading:Math.atan2(fx-x,fz-z)};
     const others = room.things.filter(t=>t.solid && (spot.fixture ? t!==spot.fixture : !(t.a===spot.a && t.b===spot.b)));
