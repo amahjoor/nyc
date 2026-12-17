@@ -6,6 +6,8 @@ import {Simulation} from '../dist/simulation.js';
 import {landPolygons, shorelineQuery, WATER_LEVEL} from '../dist/water.js';
 import {harborLimits} from '../dist/harbor-limits.js';
 import {BOARDINGS} from '../dist/transport-catalog.js';
+import {FISHING_SPOTS,hullAt,castLane} from '../dist/fishing.js';
+import {TransportFleet} from '../dist/transport.js';
 import {Scene} from '../dist/vendor/three.module.min.js';
 
 const read=name=>JSON.parse(readFileSync(new URL('../dist/'+name+'.json',import.meta.url)));
@@ -165,4 +167,23 @@ test('a yellow ladder on a high pier connects real open water to a dry deck and 
   assert.equal(shore.ladderAt(-.1,0),null);
   assert.equal(mesh.visible,false);
   shore.dispose();
+});
+
+test('every fishing pin clears its real pier and parked vessels, including a cast alongside Pier 11',()=>{
+  const polygons=landPolygons(read('boroughs').boroughs),dry=shorelineQuery(polygons);
+  const waterfront=createWaterfront(new Scene(),polygons,WATER_LEVEL,dry);
+  waterfront.setPiers(read('landscape/piers').piers);
+  const boats=new TransportFleet({groundHeight:()=>1},{isLand:dry,isNavigable:()=>true,waterLevel:WATER_LEVEL}).rides;
+  const waterAt=(x,z)=>dry(x,z)||waterfront.deckAt(x,z)?null:{level:WATER_LEVEL,bed:waterfront.bed(x,z)};
+  for(const pin of FISHING_SPOTS){
+    const y=waterfront.deckAt(pin.x,pin.z)?.y;
+    assert.ok(y>WATER_LEVEL,pin.name);
+    const lane=castLane({...pin,y},pin.angle,waterAt,(x,z)=>hullAt(boats,x,z));
+    assert.ok(lane?.max>30,pin.name);
+  }
+  const boat=boats.find(v=>v.home.id==='pier11');
+  assert.ok(hullAt(boats,boat.x,boat.z));
+  assert.ok(hullAt(boats,boat.x+11*Math.sin(boat.angle),boat.z+11*Math.cos(boat.angle)));
+  assert.ok(!hullAt(boats,boat.x+6*Math.cos(boat.angle),boat.z-6*Math.sin(boat.angle)));
+  waterfront.dispose();
 });

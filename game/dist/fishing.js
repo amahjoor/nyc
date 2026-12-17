@@ -49,6 +49,19 @@ function allowed(sim){
     !p.water && !p.carry && !sim.shopping?.basket && !sim.shopping?.outsideCheck?.() && p.grounded!==false && !p.reaction && !p.swing;
 }
 
+export function hullAt(boats,x,z){
+  if(!boats)return false;
+  for(const boat of boats){
+    const {spec,angle}=boat;
+    if(spec.kind!=='boat')continue;
+    const dx=x-boat.x,dz=z-boat.z;
+    if(Math.abs(dx)>spec.length || Math.abs(dz)>spec.length)continue;
+    const c=Math.cos(angle),s=Math.sin(angle);
+    if(Math.abs(dx*c-dz*s)<spec.radius+.28 && Math.abs(dx*s+dz*c)<spec.length*.5+.28)return true;
+  }
+  return false;
+}
+
 // Check the entire stretch from the bank to the target. A thin pier,
 // island or boat in the middle blocks a cast even if the endpoint is wet.
 export function castLane(origin,angle,waterAt,blocked,max=32){
@@ -77,7 +90,7 @@ export class PierFishing {
     this.sim=sim;this.random=random;this.bait=0;this.active=null;
     this.waterAt=waterAt??((x,z)=>sim.city.waterColumn?.(x,z));
     this.nearWater=nearWater??this.waterAt;
-    this.blocked=blocked;this.hour=hour??(()=>12);
+    this.blocked=blocked??((x,z)=>hullAt(sim.transport?.rides,x,z));this.hour=hour??(()=>12);
     this.log={};
   }
   restore(data){
