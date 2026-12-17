@@ -1,5 +1,7 @@
 import * as THREE from './vendor/three.module.min.js';
 
+import {pierHallDeck, pierHallSteps} from './pier11.js';
+import {pierTerminal} from './pier11-view.js';
 import {createPierLadders} from './pier-ladders.js';
 import {BOARDINGS} from './transport-catalog.js';
 
@@ -79,6 +81,8 @@ export function createWaterfront(scene, polygons, level, land=()=>false) {
       }
     }
   }
+  const terminal=pierTerminal(group);
+  let wallStreet=false;
   const ladders=createPierLadders(group,level,deckAt,land);
   function nearPiers(focus){
     const result=new Set();
@@ -101,7 +105,10 @@ export function createWaterfront(scene, polygons, level, land=()=>false) {
   }
   function setPiers(rows) {
     piers.clear();pierRevision++;ladders.invalidate();
-    for (const [id,y,rings] of rows) {
+    wallStreet=rows.some(([id])=>id===2524);
+    // Supply the deck under the waiting room. At overlapping edges
+    // the surveyed boarding platforms retain their original elevations.
+    for (const [id,y,rings] of wallStreet ? [...rows,...pierHallSteps(),pierHallDeck()] : rows) {
       const xs=rings[0].map(p=>p[0]), zs=rings[0].map(p=>p[1]);
       const p={id,y,rings, coastal:undefined, minX:Math.min(...xs),maxX:Math.max(...xs), minZ:Math.min(...zs),maxZ:Math.max(...zs)};
       for (let x=cell(p.minX); x<=cell(p.maxX); x++) for (let z=cell(p.minZ); z<=cell(p.maxZ); z++) append(piers,key(x,z),p);
@@ -181,6 +188,7 @@ export function createWaterfront(scene, polygons, level, land=()=>false) {
   function update(focus, heightAt, rev, overview) {
     if (rev!==revision) {invalidate();revision=rev;}
     group.visible=!overview;
+    if(!overview)terminal.update(focus,wallStreet);
     if(!overview)ladders.update(focus,nearPiers);
     const cx=cell(focus.x),cz=cell(focus.z), center=key(cx,cz);
     if (overview || center===last) return;
@@ -215,5 +223,5 @@ export function createWaterfront(scene, polygons, level, land=()=>false) {
     bottom.position.set(cx,0,cz);
   }
   return {deckAt,bed,ladderAt:ladders.nearest,cutCoastalDecks,get pierRevision(){return pierRevision;},surveyedHeight:(x,z)=>coastalHeight(grid,x,z),setPiers,update,underwater,setGrid(data){grid=data;bottomKey='';invalidate();},
-    dispose(){ladders.dispose();invalidate();scene?.remove(group);material.dispose();if(bottom){scene?.remove(bottom);bottom.geometry.dispose();bottom.material.dispose();}}};
+    dispose(){terminal.dispose();ladders.dispose();invalidate();scene?.remove(group);material.dispose();if(bottom){scene?.remove(bottom);bottom.geometry.dispose();bottom.material.dispose();}}};
 }

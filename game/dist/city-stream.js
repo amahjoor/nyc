@@ -13,7 +13,7 @@ import { createLots } from './lots.js';
 import { streamRanges, leadPoint } from './aloft.js';
 import { looksCoarse, inPicture } from './detail-view.js';
 import { createLandmarkBuildings } from './landmarks.js';
-import { replacedByMonument } from './monuments.js';
+import { monumentFootprints, replacedByMonument } from './monuments.js';
 
 /** City records used by the page and by each background tile decoder. */
 let lotsLoading = null, lotGrid = null, roofTankIndex = null;
@@ -281,9 +281,9 @@ export function decodeI3S(buffer, node, origin, { collisions = true, heightAt = 
       // Some source triangle soups have T-junctions. Keeping their original
       // ground triangles as separate colliders preserves the exact occupied
       // area without inventing a convex hull or filling a courtyard.
-      const shapes = groundRings(triangles) || triangles.map(polygon => ({ polygon, holes: [] }));
+      const shapes = monumentFootprints(id) || groundRings(triangles) || triangles.map(polygon => ({ polygon, holes: [] }));
       shapes.forEach((shape, part) => buildings.push({ id: `nyc:${id}:${part}`, featureId: id,
-        ...shape, height: high - low, baseElevation: low + centerHeight, heightEstimated: false, heightSource: 'nyc-oti-2014-survey' }));
+        height: high - low, baseElevation: low + centerHeight, heightEstimated: false, heightSource: 'nyc-oti-2014-survey', ...shape }));
     }
     features.push({ id, firstBuilding, buildingEnd:buildings.length, minX, maxX, minZ, maxZ, start: startFace * 3, end: (endFace + 1) * 3, x: (minX + maxX) / 2, z: (minZ + maxZ) / 2, height: high - low });
   }

@@ -1,7 +1,11 @@
+import { PIER_11, pierHallColliders } from './pier11.js';
+
 // Surveyed structures with local landmark meshes. The tile decoder keeps their
-// footprint colliders and suppresses the corresponding building triangles.
+// footprints unless an open building supplies more precise colliders.
+export const monumentFootprints = id => id===PIER_11.feature ? pierHallColliders() : null;
 export const MONUMENTS = [
   { id: 'statue-of-liberty', name: 'Statue of Liberty', x: -3627.21, z: 3809.21, reach: 30, replaces: ['339279', '339282'] },
+  {id:'pier11',name:'Pier 11 Ferry Terminal',x:-405.11,z:2233.05,reach:6,replaces:[PIER_11.feature]},
 ];
 const REPLACED = new Set(MONUMENTS.flatMap(monument => monument.replaces || []));
 
