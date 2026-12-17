@@ -396,3 +396,25 @@ test('two players can buy the same catalog offer and receive separate street veh
   a.sim.cars=[];a.keys.restore(record);a.keys.restoreNearby();
   assert.equal(a.sim.cars[0].id,original);
 });
+
+test('submerged personal cars stay out of traffic until one paid repair and recovery',()=>{
+  const {keys,sim,bank}=player(),home={...purchase,x:0,z:9};
+  assert.equal(keys.acquire(home,'buy'),'');
+  assert.equal(keys.buyCar(offer,home),'');
+  assert.equal(keys.collect(offer.id,home.id,home),'');
+  const initial=bank.checking,car=sim.cars[0];
+  assert.ok(sim.interact(car));
+  car.flood={entered:true};
+  sim.city.waterColumn=()=>({level:0,bed:-5});
+  assert.match(keys.park(home),/flooded/);
+  assert.match(keys.recover(offer.id),/Step out/);
+  const saved=JSON.parse(JSON.stringify(keys.record()));
+  sim.cars=[];Object.assign(sim.player,{mode:'walk',vehicleId:null});
+  const restored=new Ownership(sim);restored.restore(saved);
+  restored.restoreNearby();
+  assert.equal(sim.cars.length,0);
+  assert.equal(restored.recover(offer.id),'');
+  assert.match(restored.recover(offer.id),/already/);
+  assert.equal(bank.checking,initial-65000);
+  assert.equal(restored.parked('dealer')[0].destroyed,false);
+});

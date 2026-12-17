@@ -34,7 +34,7 @@ function carFinish(record) {
   for(const part of ['engine','brakes','tyres'])if(integer(record.mods?.[part]))mods[part]=Math.min(3,record.mods[part]);
   return {color:color(record.color)?record.color:'#555b62',mods,plates:integer(record.plates)?record.plates:0,
     rims:typeof record.rims==='string'?record.rims.slice(0,25):null,damage:Math.max(0,Math.min(1,Number(record.damage)||0)),
-    destroyed:Boolean(record.destroyed),brokenGlass:(record.brokenGlass||0)&63,missingDoors:(record.missingDoors||0)&15};
+    destroyed:Boolean(record.destroyed || record.flood),brokenGlass:(record.brokenGlass||0)&63,missingDoors:(record.missingDoors||0)&15};
 }
 
 // How a home is furnished, as the save file keeps it: whether it was handed over bare, and the
@@ -256,6 +256,7 @@ export class Ownership {
   park(home) {
     const live=this.sim.vehicle,record=this.cars.get(live?.personalId);
     if(!record)return 'Bring a car you own to the garage.';
+    if(live.flood)return 'Recover the flooded car from Autos first.';
     if(Math.abs(live.speed)>1 || Math.hypot(live.velocityX||0,live.velocityZ||0)>1)return 'Stop the car to park.';
     if(Math.hypot(live.x-home.x,live.z-home.z)>32)return 'Drive to the garage entrance.';
     const error=this.garageError(home);
@@ -298,6 +299,9 @@ export class Ownership {
     const p=this.sim.player;
     for(const car of this.cars.values()){
       if(car.location!=='street' || Math.hypot(p.x-car.x,p.z-car.z)>150 || this.sim.cars.some(live=>live.personalId===car.id))continue;
+      // A flooded vehicle remains listed for recovery. Loading it as
+      // a road vehicle would place a second wreck at the waterline.
+      if(car.destroyed && this.sim.city.waterColumn?.(car.x,car.z))continue;
       this.sim.addPersonalCar(car,car);
     }
   }
