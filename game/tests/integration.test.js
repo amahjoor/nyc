@@ -3061,7 +3061,10 @@ test('the street interact key works a pizza shift with the same avatar, room, ha
     };
     const use=(key='KeyE')=>{app.key(key);app.key(key,false);};
     const doWork=(key,expected)=>{
-      visit(key);assert.equal(shift.prompt()?.op,expected);use();shift.tick(.8);
+      visit(key);assert.equal(shift.prompt()?.op,expected);
+      const yaw=app.camera().yaw;
+      use();shift.tick(.8);
+      assert.equal(app.camera().yaw,yaw,expected+' preserves the player’s camera heading');
     };
     atTill(operator);assert.equal(registerAction(sim),'drawer');
     use('KeyG');assert.ok(app.elements.get('interaction-options').children.some(b=>b.children[0].textContent==='Take cash from the register'));

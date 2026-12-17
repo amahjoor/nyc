@@ -4017,15 +4017,9 @@ function updateCamera(dt,roomTilt) {
     chaseHeight=null;chaseEyeOffset=null;return;
   }
   if(indoorView){
-    const workView=pizzaShift?.cameraPose(yaw,pitch,lookIdle<1.1);
-    if(workView){
-      const {eye,look}=workView;
-      camera.position.set(eye.x,eye.y,eye.z);camera.lookAt(look.x,look.y,look.z);
-      camera.near=.035;camera.fov=61;camera.updateProjectionMatrix();
-      chaseHeight=null;chaseEyeOffset=null;snapChase=false;return;
-    }
+    const working=pizzaShift?.state?.venue.id===sim.room.place.id && !sim.seat && !p.armed;
     const lean=sim.seat?.bed?.lean||0;
-    followInRoom(camera,sim.room,p,yaw,playerCentreHeight()-.287*lean,roomTilt,dt,sim.seat);
+    followInRoom(camera,sim.room,p,yaw,playerCentreHeight()-.287*lean,roomTilt,dt,sim.seat,working);
     chaseHeight=null;chaseEyeOffset=null;snapChase=false;return;
   }
   // A manual orbit owns the view for 1.1 seconds. Ease assistance back in so
@@ -5476,7 +5470,6 @@ async function boot() {
   }});
   pizzaShift=createPizzaShift({sim,scene,layer:ROOM_LAYER,fronts:()=>fronts,ground:groundHeight,
     blocked:(x,z)=>sim.isBlocked(x,z,.35),nameOf:placeName,network:()=>onlineLobby,announce,
-    faceStation:angle=>{if(!firstPersonActive())yaw=angle;},
     sound:cue=>audio.interfaceCue(cue),paid:amount=>{sim.cash+=amount;},save:saveProgress,
     clockInIssue:()=>{
       if(!shopOpen(sim.room.place))return 'Come back when the pizzeria is open.';

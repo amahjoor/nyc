@@ -1,4 +1,4 @@
-import { roomPoint, roomRayDistance } from './room.js';
+import { roomPoint } from './room.js';
 import { pathsFromDoor } from './room-walk.js';
 
 export function pizzaVenue(room,floor,drops=[]){
@@ -50,25 +50,4 @@ export function deliveryStops(room,fronts,ground,blocked,nameOf){
     if(drops.length===3)break;
   }
   return drops;
-}
-
-// Fit the ordinary orbit camera above the cook's shoulder, inside this shop's walls.
-// A higher sightline can see across a counter when a deck oven blocks the usual boom.
-export function kitchenCameraPose(room,p,yaw,pitch,spot,manual=false){
-  const pivot={x:p.x,y:p.y+1.79,z:p.z}, rise=.44+pitch*.26;
-  let best=-Infinity,eye;
-  const range=2.15, tilt=Math.hypot(1,rise);
-  for(const offset of [-.49,.49,-.86,.86,-1.25,1.25]){
-    const angle=yaw+offset,direction={x:-Math.sin(angle)/tilt,y:rise/tilt,z:-Math.cos(angle)/tilt};
-    const reach=Math.max(0,roomRayDistance(room,pivot,direction,range)-.13);
-    const score=reach-Math.abs(offset)*(manual ? .6 : .32);
-    if(score<=best)continue;
-    best=score;eye={x:pivot.x+direction.x*reach,y:pivot.y+direction.y*reach,z:pivot.z+direction.z*reach};
-    if(reach>=range-.135)break;
-  }
-  if(Math.hypot(eye.x-p.x,eye.z-p.z)<.74)eye.y=Math.min(room.floor+2.88,Math.max(eye.y,p.y+2.6));
-  const near=spot && !manual && Math.hypot(spot.x-p.x,spot.z-p.z)<1.9;
-  const look={x:near?p.x+(spot.x-p.x)*.85:p.x+Math.sin(yaw)*.45,
-    y:near?spot.y+.18:p.y+1.25,z:near?p.z+(spot.z-p.z)*.85:p.z+Math.cos(yaw)*.45};
-  return {eye,look};
 }

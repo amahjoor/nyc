@@ -23,16 +23,19 @@ export function doorwayFraming(player,room,yaw) {
 // player without changing the camera, and controls never switch lenses.
 export function createRoomCamera(){
   const ray=new THREE.Ray(),bounds=new THREE.Box3(),hit=new THREE.Vector3();
-  let lastRoom=null,reach=0,tilt=0;
-  return function update(camera,room,p,yaw,centre,vertical,dt,seat){
+  let lastRoom=null,reach=0,tilt=0,work=0;
+  return function update(camera,room,p,yaw,centre,vertical,dt,seat,working=false){
     const changed=lastRoom!==room;
-    if(changed){lastRoom=room;tilt=0;}
+    if(changed){lastRoom=room;tilt=0;work=0;}
+    // Raise the same orbit over the worktop for the duration of a shift.
+    // Switching stations, hand poses and tickets never changes its direction.
+    work=THREE.MathUtils.damp(work,working?1:0,6,dt);
     tilt=THREE.MathUtils.clamp(tilt+(vertical||0),-.5,.65);
     const gap=Math.hypot(room.a,room.b),inside=THREE.MathUtils.smoothstep(gap,.72,1.98);
-    const floor=room.floor??p.y,focus=p.y-floor+THREE.MathUtils.lerp(1.45,centre+.14,inside);
+    const floor=room.floor??p.y,focus=p.y-floor+THREE.MathUtils.lerp(1.45,centre+.14+.51*work,inside);
     const pad=.134,b=Math.max(pad,room.b),skew=room.skew||0;
-    const sin=Math.sin(yaw),cos=Math.cos(yaw),slope=.18+tilt+(seat?.bed?.lean||0)*.405;
-    const side=.146*inside;
+    const sin=Math.sin(yaw),cos=Math.cos(yaw),slope=.18+tilt+.39*work+(seat?.bed?.lean||0)*.405;
+    const side=(.146+.143*work)*inside;
     const dx=-sin-side*cos,dz=-cos+side*sin;
     const db=-dx*room.nx-dz*room.nz,da=dx*room.tx+dz*room.tz-skew*db;
     ray.origin.set(room.a-skew*(b-room.b),focus,b);
@@ -57,10 +60,13 @@ export function createRoomCamera(){
     // Pull in before an obstruction and ease back out after passing it.
     reach=changed||back<reach?back:THREE.MathUtils.damp(reach,back,10,dt);
     const x=p.x-room.nx*(b-room.b),z=p.z-room.nz*(b-room.b);
-    camera.position.set(x+dx*reach,floor+focus+slope*reach,z+dz*reach);
+    // When the wall shortens the boom, stay above the cook's head.
+    const rise=work*(1-THREE.MathUtils.smoothstep(reach,.14,1.21))*inside;
+    const eye=focus+slope*reach+Math.max(0,2.59-focus-slope*reach)*rise;
+    camera.position.set(x+dx*reach,floor+eye,z+dz*reach);
     const lead=1.44*(1-THREE.MathUtils.smoothstep(reach,.23,1.67));
     const offset=side*reach*.82;
-    camera.lookAt(x+sin*lead-cos*offset,floor+focus-(.083+tilt)*lead,z+cos*lead+sin*offset);
+    camera.lookAt(x+sin*lead-cos*offset,floor+focus-(.083+tilt+.31*work)*lead,z+cos*lead+sin*offset);
     camera.near=.025;camera.fov=57;camera.updateProjectionMatrix();
   };
 }

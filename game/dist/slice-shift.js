@@ -1,5 +1,5 @@
 import { BAKE, OVERDONE, BURNT, ONLINE_RATE, openService, clockIn, advanceService, kitchenActions, workTicket, pieModel, liveTickets, stationFor, inReach, ovenName, bakingAge } from './slice-rush.js';
-import { pizzaVenue, deliveryStops, kitchenCameraPose } from './slice-venue.js';
+import { pizzaVenue, deliveryStops } from './slice-venue.js';
 import { kitchenDisplay, kitchenHands, pizzaModels } from './slice-props.js';
 import { withinCheckoutReach } from './checkout-model.js';
 import { roomLocal } from './room.js';
@@ -10,7 +10,7 @@ const tools={stretch:null,sauce:'prepLadle',cheese:'prepGrater',top:null,lift:nu
 const touch={stretch:'STRETCH',sauce:'SAUCE',cheese:'CHEESE',top:'TOP',lift:'LIFT',load:'BAKE',turn:'TURN',unload:'PULL',clear:'CLEAR',box:'BOX',take:'PICK UP',serve:'SERVE'};
 const localId=0;
 const cost=(p,q)=>Math.hypot(p.x-q.sx,p.z-q.sz);
-export function createPizzaShift({sim,scene,layer,fronts,ground,blocked,nameOf,clockInIssue,faceStation,network,announce,sound,save,paid}){
+export function createPizzaShift({sim,scene,layer,fronts,ground,blocked,nameOf,clockInIssue,network,announce,sound,save,paid}){
   let state=null,routeStop=null,me=localId,online=false,awaiting=false,cachedRoom=null,cachedVenue=null,record=null,suspended=null;
   let gesture=null,visual=null,hands=null,fallbackModels=null,fallbackPie=null,simClock=0,occasion=0,clockPending=0;
   const customers=new Map();
@@ -117,7 +117,6 @@ export function createPizzaShift({sim,scene,layer,fronts,ground,blocked,nameOf,c
     const duration=(a.op==='stretch'||a.op==='box') ? .72 : .46;
     gesture={op:a.op,spot:a.spot,until:simClock+duration,duration,tool:tools[a.op]};
     sim.player.angle=Math.atan2(a.spot.x-sim.player.x,a.spot.z-sim.player.z);
-    if(sim.room)faceStation?.(sim.player.angle);
     return true;
   }
   function receive(m){
@@ -221,11 +220,6 @@ export function createPizzaShift({sim,scene,layer,fronts,ground,blocked,nameOf,c
   return {start,leave,receive,interact,prompt,guidance,tick,hud,customer,target,route,workplace,
     get state(){return state;},get active(){return !!state;},get record(){return suspended||record;},
     get carry(){const t=held();return t?pieModel(t):null;},
-    cameraPose(yaw,pitch,manual){
-      if(!state || sim.room?.place.id!==state.venue.id || !free())return null;
-      const spot=gesture?.spot||nearbyWork()?.spot||target();
-      return kitchenCameraPose(sim.room,sim.player,yaw,pitch,spot,manual);
-    },
     simpleCarry(avatar,visible){
       const key=visible && this.carry;
       if(!key){if(fallbackPie)fallbackPie.visible=false;return;}

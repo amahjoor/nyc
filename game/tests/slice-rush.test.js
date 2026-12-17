@@ -1,11 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {Scene} from '../dist/vendor/three.module.min.js';
+import {createRoomCamera} from '../dist/shop-view.js';
+import {PerspectiveCamera,Scene,Vector3} from '../dist/vendor/three.module.min.js';
 import {createPizzaShift} from '../dist/slice-shift.js';
 import {planRoom} from '../dist/interiors.js';
 import {roomPoint,roomLocal,crossesFixture} from '../dist/room.js';
 import {pathsFromDoor} from '../dist/room-walk.js';
-import {pizzaVenue,deliveryStops,kitchenCameraPose} from '../dist/slice-venue.js';
+import {pizzaVenue,deliveryStops} from '../dist/slice-venue.js';
 import {openService,clockIn,clockOut,advanceService,workTicket,kitchenActions,pieModel,stationFor,inReach,BAKE,BURNT,TURN} from '../dist/slice-rush.js';
 import {counterInReach} from '../dist/food-counter.js';
 
@@ -100,12 +101,17 @@ test('deliveries use a different mapped, accessible doorway, or stay at the coun
 test('the playing camera clears the cook at the oven and stays inside the room through a full orbit',()=>{
   for(const width of [4,7]){
     const plan=floorplan(width,8),room={...plan,floor:4},oven=pizzaVenue(room,4).oven,p=stand(oven);
+    const update=createRoomCamera(),camera=new PerspectiveCamera(),aim=new Vector3();
+    Object.assign(room,roomLocal(room,p.x,p.z));
     for(let yaw=-Math.PI;yaw<Math.PI;yaw+=Math.PI/8){
-      const {eye,look}=kitchenCameraPose(room,p,yaw,.4,oven),at=roomLocal(room,eye.x,eye.z);
+      for(let i=0;i<90;i++)update(camera,room,p,yaw,.95,0,1/30,null,true);
+      const eye=camera.position,at=roomLocal(room,eye.x,eye.z);
+      camera.getWorldDirection(aim);
       assert.ok(Math.abs(at.a)<room.width/2 && at.b>0 && at.b<room.depth);
       assert.ok(eye.y>p.y+1.8 && eye.y<room.floor+3.1);
-      assert.ok(Math.hypot(eye.x-p.x,eye.z-p.z)>.7 || eye.y>p.y+2.5);
-      assert.ok(Math.hypot(look.x-oven.x,look.z-oven.z)<.2);
+      assert.ok(Math.hypot(eye.x-p.x,eye.z-p.z)>.7 || eye.y>p.y+2.18);
+      const alignment=(aim.x*Math.sin(yaw)+aim.z*Math.cos(yaw))/Math.hypot(aim.x,aim.z);
+      assert.ok(alignment>.998,'the stick or mouse controls aim throughout the orbit');
     }
   }
 });
