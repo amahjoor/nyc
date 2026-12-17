@@ -67,7 +67,7 @@ function balance(rig,pose,chain,load,bend,weight){
 
 // The fingers come to rest against the front of a hip. During the reach
 // give the cuff clearance around the waistband, then let the elbow settle.
-function hook(rig,pose,chain,side,amount,breath){
+export function hookPocket(rig,pose,chain,side,amount,breath){
   const sign=side==='l'?1:-1;
   const belt=rig.index.get('pelvis'),origin=chain.frame(belt);
   const rotation=qmul(origin.q,qinv((rig.bind||rig.world)[belt].q));
@@ -132,6 +132,6 @@ export function settlePlayer(memory,rig,pose,dt,speed,busy){
   r.pocket=free?Math.min(reach,r.pocket+dt*3.1):Math.max(0,r.pocket-dt*4.93);
   if(r.pocket>.003){
     const left=(cycle%2===0)===(r.side===1);
-    hook(rig,pose,chain,left?'l':'r',r.pocket,breath);
+    hookPocket(rig,pose,chain,left?'l':'r',r.pocket,breath);
   }
 }

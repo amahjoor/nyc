@@ -94,3 +94,63 @@ test('weight shifts vary across guests while the hips, feet and wrists stay supp
     }
   }
 });
+
+test('a guest has a favourite idle, spells of quiet and a free hand for tasks',async()=>{
+  const {idleHabit}=await import('../dist/idle-habits.js');
+  const styles=new Set(),actors=new Set();
+  for(let member=0;member<40;member++){
+    const actor={look:{member,height:1.61+.007*member}};
+    let quiet=0,active=0;
+    const signature=new Set();
+    for(let frame=0;frame<1800;frame++){
+      const t=frame/10;
+      const cue=idleHabit(actor,actor.look,t,1);
+      if(!cue){quiet++;continue;}
+      if(!active){
+        assert.deepEqual(idleHabit({...actor},actor.look,t,1),cue);
+        assert.equal(idleHabit(actor,actor.look,t,9),undefined);
+        for(const flag of ['calling','reaction','talkingTo','visit','carry','escape','wound','serviceOwner'])
+          assert.equal(idleHabit({...actor,[flag]:true},actor.look,t,1),undefined);
+      }
+      active++;styles.add(cue.style);signature.add(cue.style);
+      if(cue.style==='pocket')assert.notEqual(idleHabit(actor,actor.look,t,1,true)?.style,'pocket');
+    }
+    assert.ok(quiet>active);
+    actors.add([...signature].sort().join(' '));
+  }
+  assert.equal(styles.size,5);
+  assert.ok(actors.size>8);
+});
+
+test('a free arm reaches around the chest and leaves the feet planted on both sides',async()=>{
+  const {fitIdleHabit}=await import('../dist/idle-habits.js');
+  for(const height of [1.52,1.74,1.95]){
+    const rig=createRig(meta,{height});
+    for(const side of [-1,1])for(const style of ['pocket','sleeve','neck','shoulders','hands']){
+      let last;
+      const key=side>0?'l':'r';
+      for(let i=0;i<=96;i++){
+        const t=i/30,pose=fitPose(motion,rig,motion.sample('idle',t));
+        const chain=limbFit(rig,pose),at=k=>chain.frame(rig.index.get(k)).p;
+        const foot=at('foot_'+key);
+        const rise=d=>.5-.5*Math.cos(Math.PI*Math.min(1,d/.77));
+        const amount=rise(t)*rise(3.2-t);
+        fitIdleHabit(rig,pose,{style,side,age:t,amount,breath:Math.sin(1.54*t)});
+        const hand=at('hand_'+key);
+        assert.ok(foot.distanceTo(at('foot_'+key))<.001);
+        if(last)assert.ok(hand.distanceTo(last)<.094*rig.stride,style+' changes smoothly');
+        last=hand;
+        if(amount<.95)continue;
+        if(style==='sleeve'){
+          const other=at('upperarm_'+(side>0?'r':'l'));
+          assert.ok(hand.distanceTo(other)<.31*rig.stride);
+          assert.ok(at('lowerarm_'+key).z>at('spine_03').z+.166*rig.stride);
+        }
+        if(style==='neck'){
+          assert.ok(hand.distanceTo(at('neck_01'))<.23*rig.stride);
+          assert.ok(at('middle_03_'+key).z<at('Head').z);
+        }
+      }
+    }
+  }
+});
