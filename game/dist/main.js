@@ -4321,7 +4321,7 @@ function updateCamera(dt,roomTilt) {
     updateFirstPerson(look*sensitivity,vertical*sensitivity,dt,onPitch);return;
   }
   if(shoulderActive&&!indoorView){updateShoulderCamera(p);blendShoulderCamera(p,dt);return;}
-  yaw+=look;pitch=clamp(pitch+vertical,.035,.85);lookIdle=look||vertical?0:lookIdle+dt;
+  yaw+=look;pitch=clamp(pitch+vertical,subwayVisit?.hall?-.83:.035,.85);lookIdle=look||vertical?0:lookIdle+dt;
   if(sim.fishing?.active){
     yaw=p.angle;fishingCamera(camera,sim.fishing.active,pitch,look,dt);
     chaseHeight=null;chaseEyeOffset=null;return;
@@ -4364,9 +4364,23 @@ function updateCamera(dt,roomTilt) {
     }
     const {eye,cabinEye,back,dip}=subwayVisit.follow(yaw,pitch,floor);
     const sin=Math.sin(yaw),cos=Math.cos(yaw);
+    const last=subwayVisit.cameraBack??back;
+    const boom=subwayVisit.cameraBack=cabinEye?0:Math.min(back,THREE.MathUtils.damp(last,back,11,dt));
     if(cabinEye)camera.position.set(cabinEye.x,cabinEye.y,cabinEye.z);
-    else camera.position.set(p.x-sin*back,eye+Math.sin(pitch)*back,p.z-cos*back);
-    camera.lookAt(p.x+sin*.28,eye-dip,p.z+cos*.28);
+    else camera.position.set(p.x-sin*boom,eye+Math.sin(pitch)*boom,p.z-cos*boom);
+    // A wall can leave less room than the depth of the player's head.
+    // Rise above the shoulders in the open hall and drop back smoothly.
+    if(subwayVisit.hall && boom<1.84){
+      const t=clamp((1.84-boom)/1.18,0,1),lift=.71*t*t*(3-2*t);
+      camera.position.y+=lift;
+      camera.lookAt(p.x+sin*.28,eye+lift-.28*Math.sin(pitch),p.z+cos*.28);
+    }else if(!cabinEye && boom<.37){
+      // The passage ceiling is lower. Move the lens up to the eyes.
+      playerBody?.setFirstPerson(camera);
+      if(avatar)avatar.visible=false;
+      camera.position.set(p.x,eye+.24,p.z);
+      camera.lookAt(p.x+sin*.28,eye+.24-.28*Math.sin(pitch),p.z+cos*.28);
+    }else camera.lookAt(p.x+sin*.28,eye-dip,p.z+cos*.28);
     camera.near=.035;camera.fov=57;camera.updateProjectionMatrix();
     chaseHeight=null;chaseEyeOffset=null;return;
   }

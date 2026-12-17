@@ -60,6 +60,8 @@ export function createOculusWalk(portal,player,interaction,gates,now){
     for(let i=1;i<=52;i++){
       const d=i*.08,x=Math.abs(q.x+d*dx),z=Math.abs(q.z+d*dz),h=eye+Math.sin(pitch)*d-hall.y;
       if(x>DOOR-.19 || z>WALL-.1)break;
+      if(h<.22 || h<GALLERY+.22 && (q.deck==='gallery' || q.deck==='upper') && (x>TURN || z>RAIL))break;
+      if(q.deck==='lower' && x>LOWER && x<TURN && z<HALF && h<(x-LOWER)*GALLERY/(TURN-LOWER)+.16)break;
       if(q.deck==='floor' && (z>=RAIL || x>=TURN) && h>GALLERY-.91)break;
       if(q.deck==='floor' && z<HALF+.23 && x>LOWER && x<TURN && h<(x-LOWER)*GALLERY/(TURN-LOWER)+.39)break;
       if(h>GALLERY && x>UPPER-.29 && z>HALF-.23)break;
