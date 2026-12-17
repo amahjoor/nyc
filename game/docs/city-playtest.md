@@ -9,6 +9,9 @@ This checklist tracks the web and desktop game. A checked item has been exercise
 - [x] Follow opposing streams through a bottleneck. Watch for a queue turning in place, people stuck in a pocket and people trapped behind someone who has stopped.
 - [x] Follow several cyclists past a stationary obstruction. They should check for oncoming riders, pedestrians and moving vehicles, leave the line where there is room, and merge back.
 - [x] Step out in front of a rider. Listen for a warning, watch them brake and give them room to get going again. Check traffic signals and crossings too.
+- [x] Check a shop alarm followed by a serious incident. Confirm officers can see through a front or return pane and take the entrance, respond from other blocks and stay visible after falling. Listen to the siren at a stopped car.
+- [ ] Watch approaching crews leave patrol cars. Check a specialist taking a knee with a long gun and standing again to move.
+- [ ] Look for visible wounds on responders and other people after a hit. Check the floor and scene cleanup.
 - [ ] Watch an officer checking traffic. Their gaze, hands and attention should move with the work.
 - [ ] Park next to a post and approach the door. Check for a restricted opening or another safe way in. Try a complete vehicle arrest, from a stop and a chance to comply through getting out and being cuffed.
 - [ ] Match a booked taxi's name and portrait to the person behind the wheel. Get in, listen for the driver's question and choose a destination, including the map pin, without reopening the phone.
@@ -26,7 +29,10 @@ This checklist tracks the web and desktop game. A checked item has been exercise
 
 ## Buildings and signs
 
-- [ ] Read the smaller storefronts around Mercer Street and check the same names in search, the map and the phone. A parody should still sound like its source. Check chains, independent and multilingual names separately.
+- [ ] Walk from Mott, Pell and Doyers to Mulberry Street. Look for local writing, business-specific signs, produce stalls and different street details in Chinatown and Little Italy.
+- [ ] Walk up to a fruit vendor. Read the prices, buy something and check that people walk around the cart and its umbrella supports.
+
+- [x] Read the smaller storefronts around Mercer Street and check the same names in search, the map and the phone. A parody should still sound like its source. Check chains, independent and multilingual names separately.
 - [ ] Turn the corner of an open shop. Follow a fixture through both windows, go inside and look out onto both streets. Check for a second display covering the same floor space.
 - [ ] Check windows in buildings without an entrance. Look for furnishings and light that belong to a particular place, with depth as the camera moves.
 - [ ] Approach, back away and return from another street. The sign, unit, window placement and visible interior should stay consistent as detail loads.
@@ -37,6 +43,7 @@ This checklist tracks the web and desktop game. A checked item has been exercise
 - [ ] Bump a cashier, a diner and a working server. Listen for different reactions that fit the room, then check that each returns to their previous activity.
 - [ ] Check a working cook from the side. Food should sit on the cooking surface and hands and tools should reach it.
 - [ ] Order a bagel with cream cheese at a bakery. Watch the baker work above the counter, slice the bagel and spread the cheese. Pick it up by hand to eat.
+- [ ] Finish a meal at the same time as a tablemate. Watch the server gather plates under bowls and take drinks in the other hand, leaving unfinished meals alone. Overload the table and check the second trip.
 - [ ] Return an empty plate after eating. Throw a plate or mug into something hard and check that it breaks.
 - [ ] Compare an open deli with a large restaurant or bar that has a separate kitchen. Follow a server through the kitchen door and check the clear space behind the counter.
 - [ ] Nudge someone behind a counter near a wall or a window. Check the body and arms during the reaction and recovery.
