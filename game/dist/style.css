@@ -69,6 +69,14 @@ body:has(.cash-display:not([hidden])) .mission-panel { top:var(--money-clearance
   gap:4px;
   color:#ff94ad;
 }
+.breath-display {
+  top:max(42px,calc(env(safe-area-inset-top) + 24px));
+  color:#a0edff;
+  font:bold 12px/1.25 system-ui,sans-serif;
+  text-shadow:0 1px 3px #091b23,0 0 2px #091b23;
+  font-variant-numeric:tabular-nums;
+}
+.breath-display.low { color:#ffb473; }
 .health-track {
   position:relative;
   display:block;

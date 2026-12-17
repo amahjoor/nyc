@@ -52,3 +52,79 @@ test('a walker falls off a bank, floats, dives to the bed, resurfaces and regain
   run({lift:1},5);assert.ok(Math.abs(p.y+1.54)<.015);
   run({moveX:-1},5);assert.ok(p.x<0 && p.grounded && !p.water);assert.equal(p.y,1.8);
 });
+
+function bank({height=1.5,bed=-9,blocked=false}={}){
+  const sim=new Simulation({roads:[],buildings:[],spawn:{x:-1,z:0},
+    bounds:{minX:-50,maxX:50,minZ:-50,maxZ:50},
+    sampleSurface:x=>({elevation:x<0?height:bed}),
+    waterColumn:x=>x<0?null:{level:0,bed,tidal:true}});
+  sim.cars=[];
+  if(blocked)sim.isBlocked=(x,z)=>x<-.25;
+  const run=(input,seconds)=>{for(let i=0;i<Math.round(seconds*60);i++)sim.step(input,1/60);};
+  return {sim,p:sim.player,run};
+}
+
+test('a jump into the river keeps the fall impulse, splashes once, goes under, then floats',()=>{
+  const drops=[.8,12].map(height=>{
+    const {sim,p,run}=bank({height});
+    Object.assign(p,{x:1,y:height,grounded:false,vy:0});
+    let deepest=0;
+    for(let i=0;i<6*60;i++){
+      run({},1/60);deepest=Math.max(deepest,p.water?.depth||0);
+      assert.ok(!p.reaction && sim.health===100);
+    }
+    assert.equal(sim.moveEvents.filter(e=>e.kind==='splash').length,1);
+    assert.ok(p.water && Math.abs(p.y+1.42)<.01);
+    return {deepest,impact:sim.moveEvents.find(e=>e.kind==='splash').amount};
+  });
+  assert.ok(drops[1].deepest>drops[0].deepest+.5);
+  assert.ok(drops[1].impact>drops[0].impact);
+});
+
+test('breath drains only underwater, recovers at the surface and running out can end a dive',()=>{
+  const {sim,p,run}=bank();
+  run({moveX:1},2);run({},2);
+  assert.equal(p.water.air,1);
+  run({lift:-1},11);
+  assert.equal(p.y,-9);
+  assert.ok(p.water.air<.8 && p.water.air>.6);
+  assert.ok(sim.moveEvents.some(e=>e.kind==='bubbles'));
+  run({lift:1},9);
+  assert.ok(sim.moveEvents.some(e=>e.kind==='resurface'));
+  assert.equal(p.water.air,1);
+  sim.endingSeconds=4;
+  run({lift:-1},38);
+  assert.equal(p.water.air,0);
+  assert.ok(sim.health<100 && sim.health>0);
+  run({lift:-1},7);
+  assert.equal(sim.ending.kind,'wasted');
+  assert.equal(sim._downed,'drowning');
+});
+
+test('bank exits lift and pull the body onto clear ground without crossing a blocked or high edge',()=>{
+  for(const option of [{},{height:5},{blocked:true}]){
+    const {sim,p,run}=bank(option);
+    run({moveX:1},2.6);run({},1.8);
+    let lifting=false;
+    for(let t=0;t<360;t++){
+      const old=p.y;
+      run({moveX:-1},1/60);
+      if(p.water?.exit)lifting=true;
+      assert.ok(Math.abs(old-p.y)<.16);
+    }
+    if(option.height || option.blocked){
+      assert.ok(!lifting && p.water && p.x>=0);
+    }else{
+      assert.ok(lifting && p.x<-.5 && p.grounded && !p.water);
+      assert.equal(p.y,1.5);
+    }
+  }
+});
+
+test('shallow water supports wading and does not use air even when the dive button is held',()=>{
+  const {sim,p,run}=bank({height:.1,bed:-.26});
+  run({moveX:1},2);run({lift:-1},4);
+  assert.ok(p.grounded && p.y===-.26 && p.water.air===1);
+  run({moveX:-1},4);
+  assert.ok(!p.water && p.grounded && sim.health===100);
+});

@@ -1,4 +1,5 @@
 import { FOOTPRINT_CELL as GRID_SIZE, indexFootprints, pointInPolygon, inFootprint } from './footprints.js';
+import { swimStep, reachBank, climbOut } from './swimming.js';
 import { parkedExit } from './car-door.js';
 import { clearDoor,canStepOut } from './door-clearance.js';
 import { busUnder,busStance,sameBus,leaveBus } from './bus-roof.js';
@@ -2311,7 +2312,7 @@ export class Simulation {
       const by = this.attacker && this.elapsed - this.attacker.at < 10 ? this.attacker : null;
       // Whose doing it was, for the lobby to say (lobby.js).
       this.slayer = by?.id || 0;
-      const reason = { fire: 'Caught in a vehicle fire.', fight: 'You got knocked out.', police: 'Shot by the police.', fall: 'That fall put you down.', traffic: 'You were run down.', train: 'Struck by a subway train.', player: 'Another player killed you.' };
+      const reason = { drowning: 'You ran out of air.', fire: 'Caught in a vehicle fire.', fight: 'You got knocked out.', police: 'Shot by the police.', fall: 'That fall put you down.', traffic: 'You were run down.', train: 'Struck by a subway train.', player: 'Another player killed you.' };
       const line = by ? (by.name || this.peerName?.(by.id) || 'Another player') + ' killed you.' : cause === 'wreck' ? 'Your car was wrecked.' : reason[cause] || 'You were injured.';
       this.end('wasted', line, loss => this.recoverAt('hospital', line + ' ' + loss));
     }
@@ -2884,10 +2885,20 @@ export class Simulation {
 
   _walk(input, dt, jumping = false) {
     const player = this.player;
+    if(player.water?.exit)return climbOut(player,dt);
     if(player.move?.kind==='bail')return stepCarExit(this,dt,PLAYER_RADIUS);
     // A kick, a vault, a climb or a car door owns the player until it is done.
     if (player.reaction) {
       const reaction=player.reaction;
+      // An airborne impulse can carry a fall across the shoreline.
+      // Hand off before the ground solver plants feet on the riverbed.
+      if(!this.room && !this.busPassenger && !this.subway && !this.ending && !player.standing){
+        const column=this.city.waterColumn?.(player.x,player.z,player);
+        if(column && (player.water || player.y<=column.level+.24 && column.level-column.bed>.6)){
+          player.reaction=null;
+          return swimStep(this,column,input,dt);
+        }
+      }
       stepImpulse(player,dt,(actor,x,z)=>this._resolvePosition(x,z,PLAYER_RADIUS,null,actor,true),
         actor=>this.room ? (this.doorway?.floor ?? this.room.floor ?? 0) : Math.max(busUnder(this,actor.x,actor.z,actor.y)?.top ?? -Infinity, carUnder(this,actor.x,actor.z,actor.y)?.top ?? -Infinity, this._sampleSurface?.(actor.x,actor.z,{referenceHeight:actor.y,mode:'walk',transportId:actor.transportId})?.elevation ?? 0));
       player.velocityX=reaction.vx;player.velocityZ=reaction.vz;player.vy=reaction.vy;player.grounded=reaction.grounded;
@@ -3101,39 +3112,26 @@ export class Simulation {
     }
     const column=this.city.waterColumn?.(next.x,next.z,player);
     if (player.water && !column) {
-      const floor=this._sampleSurface?.(next.x,next.z,{mode:'walk',referenceHeight:player.y})?.elevation ?? 0;
-      if(player.y+1.6<player.water.level-.2 || floor>player.water.level+2.4){
-        player.speed=player.velocityX=player.velocityZ=0;
-        this._swim(player.water,input,dt);
-        return;
-      }
-      Object.assign(player,{water:null,y:floor,grounded:true,vy:0});
+      if(reachBank(this,next,PLAYER_RADIUS))return;
+      player.speed=player.velocityX=player.velocityZ=0;
+      return swimStep(this,player.water,input,dt);
     }
     player.x = next.x;
     player.z = next.z;
     if(column && !player.standing){
-      if(player.water || player.y<=column.level+.16){
-        this._swim(column,input,dt);
-      }else{
-        this._fall(player,dt,false,Math.max(column.bed,column.level-1.4));
-      }
+      if(player.water)return swimStep(this,column,input,dt);
+      // The water surface is a crossing, never a hard landing. Preserve
+      // the actual downward speed for the plunge and splash.
+      if(player.grounded && jumping)player.vy=JUMP_SPEED;
+      player.grounded=false;
+      player.transportId=null;
+      player.vy=Math.max(-32,(player.vy||0)-GRAVITY*dt);
+      player.y+=player.vy*dt;
+      player.airGap=Math.max(0,player.y-column.level);
+      if(player.vy<=0 && player.y<=column.level+.05)swimStep(this,column,input,dt);
       return;
     }
     this._fall(player, dt, jumping);
-  }
-
-  _swim(column,input,dt) {
-    const p=this.player, surface=column.level-1.42;
-    if(!p.water && column.bed<surface)this._say('Swim with the movement keys. Shift dives. Space surfaces.',5);
-    p.water=column;p.transportId=null;p.slide=0;
-    const vertical=input.lift<0?-1.55:input.lift>0?2.1:.65;
-    p.vy+=(vertical-p.vy)*(1-Math.exp(-5*dt));
-    const target=Math.max(column.bed,surface);
-    // Ease into the water from the bank. Float at shoulder height when idle.
-    if(p.y>target && vertical>=0)p.y=Math.max(target,p.y-dt*2.6);
-    else p.y=clamp(p.y+p.vy*dt,column.bed,Math.max(target,p.y));
-    p.grounded=column.bed>=surface && p.y<=column.bed+.02;
-    if(p.y<=column.bed || p.y===target && p.vy>0)p.vy=0;
   }
 
   /** Jump, step down a curb, or fall off a ledge. Grounded feet are seated by updateGrounding. */

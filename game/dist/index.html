@@ -133,6 +133,11 @@
       </svg>
       <span class="health-track"><meter id="health-bar" aria-label="Health" min="0" max="100" value="100"></meter></span>
     </div>
+    <div id="breath-display" class="health-display breath-display" hidden>
+      <span>AIR</span>
+      <span class="health-track"><meter id="breath-bar" aria-label="Breath remaining" min="0" max="100" value="100"></meter></span>
+      <span id="dive-depth"></span>
+    </div>
     <div id="message-preview" class="message-preview" role="status" aria-atomic="true" hidden>
       <span id="message-preview-avatar" class="monogram" aria-hidden="true"></span>
       <div><strong id="message-preview-sender"></strong><span id="message-preview-text"></span></div>
