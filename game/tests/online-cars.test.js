@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {drivingCity} from './fixtures/parked-cab.js';
 import {createOnlineCity} from '../dist/online-city.js';
-import {packCar,packDoor,validDoor,validScene,unpackActor} from '../dist/shared-scene.js';
+import {packCar,validCar,packDoor,validDoor,validScene,unpackActor} from '../dist/shared-scene.js';
 import {remoteDoors} from '../dist/online-doors.js';
 import {DOOR_SWING} from '../dist/door-hardware.js';
 import {createCar,updateCarVisuals} from '../dist/world.js';
@@ -283,6 +283,16 @@ test('the lobby can settle concurrent doors without moving the driver or applyin
   assert.equal(p.mode,'walk');
   assert.ok(!p.onlineRide && !car.controlled && car.onlineDriver);
   assert.ok(Math.hypot(p.x-car.x,p.z-car.z)>1.5);
+});
+
+test('the full crew bitfield survives validation without widening the limits on positions or civilian cars',()=>{
+  const {car}=street();
+  Object.assign(car,{type:'police',parked:true,_crewOut:true,_abandoned:true,flood:{entered:true,fill:1,dir:-1}});
+  const row=packCar(car);
+  assert.ok(row[13] > 131072 && validCar(row));
+  for(const bits of [2**18,-1,0.3,Infinity])assert.ok(!validCar(row.with(13,bits)));
+  assert.ok(!validCar(row.with(2,110000)));
+  assert.ok(!validCar(row.with(1,'sedan')));
 });
 
 test('after a driver leaves a sedan or police car a passenger moves across before using the controls',()=>{

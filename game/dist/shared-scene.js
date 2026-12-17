@@ -44,7 +44,10 @@ export function packCar(car) {
 export function validCar(r) {
   return Array.isArray(r) && r.length === 24 && text(r[0],96) && ['sedan','taxi','police'].includes(r[1]) &&
     r.slice(2,7).every(v => finite(v)) && text(r[7],7) && /^#[0-9a-f]{6}$/i.test(r[7]) && r.slice(8,11).every(v => text(v,96)) &&
-    finite(r[11],2100) && text(r[12],32) && r.slice(13,22).every(v => finite(v)) && text(r[22],24) && text(r[23],48);
+    finite(r[11],2100) && text(r[12],32) &&
+    // The two crew flags sit above the low 16 vehicle and flood bits.
+    Number.isInteger(r[13]) && r[13]>=0 && r[13]<=(r[1]==='police'?0x3ffff:0xffff) &&
+    r.slice(14,22).every(v => finite(v)) && text(r[22],24) && text(r[23],48);
 }
 
 // The low six bits describe the actor. A driver also names its car in this

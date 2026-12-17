@@ -73,7 +73,7 @@ test('friends share one street scene, retain it on late join and elect a new pub
     const {id}=await wait(ws,m=>m.type==='welcome');
     return {ws,id,send:(...parts)=>ws.send(JSON.stringify(parts))};
   }
-  const car=['patrol-A','police',12,3,20,.1,4,'#ccddee','suv','Ford','Explorer',2020,'patrol',4,0,0,0,0,1,0,0,0,'','suv'];
+  const car=['patrol-A','police',12,3,20,.1,4,'#ccddee','suv','Ford','Explorer',2020,'patrol',4|1<<16|1<<17,0,0,0,0,1,0,0,0,'','suv'];
   const actor=[10,3,21,.1,230,1.8,0,0,0,0,0,'walk',.3,.7,.8,8,'',1,0];
   const scene={cars:[car],actors:[actor],bikes:[],air:[0,60,20,.1,2,0,11,25,0],
     doors:[['shop42',.5,.2]],glass:[['shop42','door']],equipment:[['unit1','motor',10,3,20,.3]],props:[]};
