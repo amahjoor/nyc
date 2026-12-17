@@ -2356,7 +2356,10 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
       const across=(dx*Math.cos(best.heading||0)-dz*Math.sin(best.heading||0))/dist;
       const directional=strikeClip && Math.abs(across)>.38 ? (across>0?'reelRight':'reelLeft') : null;
       const clip=directional ?? meleeMoves[strikeClip]?.reaction ?? (power>1 ? 'stumble' : best.hp===1 ? 'hitChest' : 'hitHead');
-      stagger(best,dx/dist*force,dz/dist*force,clip); show(best,clip,true);
+      const sweep=meleeMoves[strikeClip]?.sweep||0;
+      const forward=Math.sqrt(1-sweep*sweep);
+      stagger(best,(dx*forward+dz*sweep)/dist*force,(dz*forward-dx*sweep)/dist*force,clip);
+      show(best,clip,true);
     }
     if (strikeClip && best.reaction && !best.reaction.fall) {
       best.reaction.justStruck=true;

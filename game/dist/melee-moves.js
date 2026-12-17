@@ -1,19 +1,19 @@
 // Seconds from the start of the game action to contact and the end of recovery.
 export const meleeMoves = {
-  bodyHook:  {contact:.22, seconds:.51, reaction:'foldBack'},
+  bodyHook:  {contact:.22, seconds:.51, sweep:.22, reaction:'foldBack'},
   elbowTurn: {contact:.24, seconds:.52, reaction:'reelLeft'},
   palmPush:  {contact:.19, seconds:.48, reaction:'foldBack'},
   stepJab:   {contact:.18, seconds:.43},
   longCross: {contact:.25, seconds:.57, reaction:'reelLeft'},
-  shovelLeft:{contact:.23, seconds:.50, reaction:'foldBack'},
+  shovelLeft:{contact:.23, seconds:.50, sweep:-.23, reaction:'foldBack'},
   roundKick: {contact:.35, seconds:.82, reaction:'reelRight'},
   pushKick:  {contact:.31, seconds:.76, reaction:'foldBack'},
   jab:       {contact:.13, seconds:.34},
   cross:     {contact:.13, seconds:.34},
-  hookRight: {contact:.24, seconds:.53},
+  hookRight: {contact:.24, seconds:.53, sweep:.31, reaction:'reelLeft'},
   slap:      {contact:.17, seconds:.42, reaction:'reelLeft'},
   uppercut:  {contact:.26, seconds:.56},
-  hookLeft:  {contact:.22, seconds:.50},
+  hookLeft:  {contact:.22, seconds:.50, sweep:-.31, reaction:'reelRight'},
   backhand:  {contact:.21, seconds:.48, reaction:'reelRight'},
   kick:      {contact:.27, seconds:.72},
   sideKick:  {contact:.34, seconds:.80},
@@ -62,6 +62,16 @@ export function handGroup(speed,gap=Infinity) {
   if (gap<1.05) return 'close';
   return Math.abs(speed)>1.2?'moving':'hand';
 }
+// Keep a quick second strike on the opposite arm. A new encounter or a
+// change of target resumes the normal set of attacks.
+export function followThrough(prior,target,now,gap){
+  if(!target || prior?.target!==target || !prior.committed || !prior.point ||
+    prior.touched===false || prior.profile.limb==='foot' || prior.clip==='palmPush' ||
+    now-prior.started>prior.timing.seconds+.085)return null;
+  if(prior.profile.side==='r')return gap>.83 ? 'jab':'shovelLeft';
+  return gap>.83 ? 'cross':'hookRight';
+}
+
 const choices={heavy:['bodyHook','uppercut','longCross'],hand:handStrikes,close:closeStrikes,moving:movingStrikes,kick:standingKicks,low:['lowKick','lowSweep'],roof:['stompRight','stompLeft']};
 
 export function nextStrike(actor,group) {

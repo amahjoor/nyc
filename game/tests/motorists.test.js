@@ -68,10 +68,14 @@ test('hand strikes each land once at their own contact frame',()=>{
   for(const [sequence,speed,gap] of [[handStrikes,0,1.5],[closeStrikes,0,.85],[movingStrikes,2.5,1.5]]) for(const clip of sequence) {
     sim.player.speed=speed;
     assert.ok(sim.fight({x:sim.player.x,z:sim.player.z+gap},'light')); assert.equal(sim.player.swingClip,clip);
-    let elapsed=0, hits=0;
+    let elapsed=0, hits=0, swing;
     while(sim.player.swing>0) {
       sim.step({},1/60); elapsed+=1/60;
-      for(const event of sim.moveEvents.splice(0)) if(event.kind==='punch') {
+      for(const event of sim.moveEvents.splice(0)) if(event.kind==='swing'){
+        assert.equal(swing,undefined);
+        swing=elapsed;
+      }else if(event.kind==='punch') {
+        assert.ok(elapsed-swing>=.05 && elapsed-swing<=.12);
         assert.equal(event.clip,clip);assert.ok(Math.abs(elapsed-meleeMoves[clip].contact)<=1/60+.0001);hits++;
       }
     }

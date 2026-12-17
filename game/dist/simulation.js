@@ -4,7 +4,7 @@ import { clearDoor,canStepOut } from './door-clearance.js';
 import { busUnder,busStance,sameBus,leaveBus } from './bus-roof.js';
 import { designFor } from './vehicle-designs.js';
 import { stepDriverTrip } from './driver-work.js';
-import { meleeMoves, nextStrike, handGroup, strikeContact, strikeSample } from './melee-moves.js';
+import { meleeMoves, nextStrike, handGroup, strikeContact, strikeSample, followThrough } from './melee-moves.js';
 import { TRICKS, startTrick, animateAir, landTrick } from './skate-tricks.js';
 import { motorist, phoneGlance } from './motorists.js';
 import { woundFrom, partForZone } from './street-wounds.js';
@@ -1675,7 +1675,8 @@ export class Simulation {
     const gap=target ? distance(player,target) : Infinity;
     const heavy=style==='heavy';
     if (player.grounded && (heavy && (!target || gap>.92) || style==='alternate' && gap>1.22 && gap<=1.54)) return this.kick(target);
-    player.swingClip=nextStrike(player,heavy?'heavy':handGroup(player.speed,gap));
+    const follow=heavy?null:followThrough(this.meleeAction,target,this.elapsed,gap);
+    player.swingClip=follow??nextStrike(player,heavy?'heavy':handGroup(player.speed,gap));
     player.swing=meleeMoves[player.swingClip].seconds;
     this._beginStrike(player.swingClip,target);
     this.meleeAction.heavy=heavy;
@@ -2175,6 +2176,9 @@ export class Simulation {
       const p=this.player, beforeSwing=p.swing;
       p.swing=Math.max(0,p.swing-dt);
       const timing=meleeMoves[p.swingClip ?? 'jab'], contact=timing.seconds-timing.contact;
+      const swing=contact+Math.min(.1,timing.contact*.6);
+      if(beforeSwing>swing && p.swing<=swing && !this.ending && !p.reaction)
+        this.moveEvents.push({kind:'swing',heavy:this.meleeAction?.heavy});
       if(beforeSwing>contact && p.swing<=contact && !this.ending && !p.reaction)
         this.moveEvents.push({kind:'punch',clip:p.swingClip,action:this._commitStrike(p.swingClip),x:p.x,y:p.y,z:p.z,angle:p.angle});
     }

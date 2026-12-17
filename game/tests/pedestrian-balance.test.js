@@ -117,3 +117,15 @@ test('a recovery ceiling cannot subtract an existing balance reserve',()=>{
   loseBalance(walker,1,30);
   assert.equal(walker.hp,2);
 });
+
+test('opposing hooks carry the first recovery step in opposite directions',()=>{
+  for(const [clip,sign] of [['hookLeft',-1],['hookRight',1],['jab',0]]){
+    const {crowd,add}=pavement();
+    const t=add(34);
+    assert.equal(crowd.strike(0,-1,0,{clip,target:t}),t);
+    assert.equal(Math.sign(t.reaction.vx),sign);
+    assert.ok(Math.abs(Math.hypot(t.reaction.vx,t.reaction.vz)-3.4)<1e-5);
+    assert.ok(!t.dead && !t.reaction.fall);
+    crowd.dispose();
+  }
+});

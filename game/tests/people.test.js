@@ -1105,7 +1105,7 @@ test('the player kicks, vaults a car, and takes a moment over a car door', () =>
     interact() { if (this._entering === car) { this.entered++; this.player.mode = 'drive'; } return true; } };
   assert.ok(startKick(sim)); assert.equal(sim.player.move.kind, 'kick'); assert.equal(startKick(sim), false, 'one at a time');
   let ticks = 0; while (stepMove(sim, .05)) ticks++;
-  assert.ok(Math.abs(ticks * .05 - MOVE.kick) < .11); assert.deepEqual(sim.moveEvents.map(event => event.kind), ['kick']); assert.ok(sim.player.guard > 3, 'squared up afterwards');
+  assert.ok(Math.abs(ticks * .05 - MOVE.kick) < .11); assert.deepEqual(sim.moveEvents.map(event => event.kind), ['swing','kick']); assert.ok(sim.player.guard > 3, 'squared up afterwards');
   // Walked up to the side of a car a pace away: up onto it.
   sim.player.z = 1; sim.moveEvents.length = 0; car.y = 0;
   assert.ok(tryVault(sim)); assert.equal(sim.player.move.kind, 'climb'); while (stepMove(sim, .05));

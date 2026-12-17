@@ -889,7 +889,6 @@ function strikeTarget(){
 }
 function resolveMelee(event) {
   const {action,x,y,z,angle,low}=event, kick=event.kind==='kick';
-  audio.effect('swing',sim.player,.32,11);
   if(event.propId!=null){
     sim.strikeProp(event);
     return;
@@ -924,7 +923,6 @@ function resolveMelee(event) {
     }
   }
   if (!low && sim.strikeVehicle(event,kick?5:3)) audio.effect('panelHit',event,kick ? .7:.55,19);
-  else if (!kick) sim._say('You swing at the air.');
 }
 let grabbedPerson=null, menuGrapple=false, shoulderSide=1;
 let lockedPerson=null, queuedStrike=null, wheelSelection=null, wheelOpened=0, wheelChanged=false;
@@ -1353,7 +1351,11 @@ function action(name,event) {
       if(sim.fight(target,style))queuedStrike=null;
       else if(sim.meleeAction && !p.reaction){
         const recovery=p.move ? p.move.T-p.move.t : p.swing;
-        if(recovery>0 && recovery<=.18)queuedStrike={style,expires:sim.elapsed+.3};
+        // Buffer one press from the delivery of the first strike. Never
+        // replay a flurry of clicks after the player regains control.
+        const prior=sim.meleeAction;
+        if(recovery>0 && recovery<=.39 && sim.elapsed-prior.started>=prior.timing.contact-.065)
+          queuedStrike={style,expires:sim.elapsed+recovery+.075};
       }
     }
     return;
@@ -3571,7 +3573,10 @@ function syncScene(dt,controls,fieldApproach) {
   // or pedestrian, including when a bystander becomes a simulated actor here.
   for (let i=0;i<sim.moveEvents.length;) {
     const event=sim.moveEvents[i];
-    if (event.kind==='punch' || event.kind==='kick') {
+    if(event.kind==='swing'){
+      sim.moveEvents.splice(i,1);
+      audio.effect('swing',sim.player,event.heavy ? .41:.3,11);
+    }else if (event.kind==='punch' || event.kind==='kick') {
       sim.moveEvents.splice(i,1);
       const hit=resolveMelee(event);
       if (hit) {
