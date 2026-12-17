@@ -9,6 +9,8 @@ import { pathsFromDoor } from '../dist/room-walk.js';
 import { createCrowd, dress, seeded } from '../dist/crowd.js';
 import { checkoutAxes, CHECKOUT_DEPTH, CHECKOUT_WIDTH } from '../dist/checkout-model.js';
 import { menuFor } from '../dist/menu.js';
+import { Simulation } from '../dist/simulation.js';
+import { CityAudio } from '../dist/audio.js';
 import { Work } from '../dist/work.js';
 
 function fixture(kind='clothes', front={}, inside) {
@@ -441,4 +443,46 @@ test('a completed cash payment opens the drawer for change and a card payment ke
     assert.ok(drawer.position.distanceTo(start)>.19);
     f.tick(1.1);assert.ok(drawer.position.distanceTo(start)<.001);
   }finally{f.view.group.userData.dispose();}
+});
+
+test('a shoulder check at work leaves the same meal and job in the server’s hands',()=>{
+  const {view,sim,tick,stand}=fixture('american');
+  stand(0,1);
+  const spot={role:'server'}, task={phase:'delivering the entree'};
+  const person={x:0,y:0,z:-2,heading:0,spot,carry:'large-plate',serviceOwner:task};
+  view.actors.push(person);view.plan.staff.push(spot);
+  Object.assign(sim.player,{velocityX:4.7,velocityZ:0});
+  Simulation.prototype._bumpPerson.call(sim,{person,nx:-1,nz:0});
+  tick(.16);
+  assert.ok(person.nearPass.amount>.65);
+  tick(.5);
+  assert.equal(person.nearPass,null);
+  assert.equal(person.carry,'large-plate');
+  assert.equal(person.serviceOwner,task);
+  assert.ok(!person.reaction && !person.escape);
+  const seat={a:.1,b:3},diner={x:.1,z:-3,seat,spot:seat,sitting:true};
+  view.actors.push(diner);view.occupied.add(seat);
+  Simulation.prototype._bumpPerson.call(sim,{person:diner,nx:-1,nz:0});
+  assert.ok(diner.sitting && view.occupied.has(seat));
+  view.gunfireAt=sim.elapsed;
+  tick(.2);
+  assert.ok(person.escape);
+});
+
+test('the same brush sounds different at the register, in an aisle and at a dining seat',()=>{
+  const calls=[],audio={enabled:true,world:{bump:(...args)=>calls.push(args)}};
+  const view={clerk:{},plan:{kind:'eat',staff:[]}};
+  const diner={sitting:true},server={spot:{role:'server'},carry:'plate',serviceOwner:{}};
+  view.plan.staff.push(server.spot);
+  for(const actor of [view.clerk,diner,server]){
+    CityAudio.prototype.bump.call(audio,actor,3,2,view);
+    CityAudio.prototype.bump.call(audio,actor,3,2.2,view);
+    CityAudio.prototype.bump.call(audio,actor,3,4,view);
+  }
+  assert.deepEqual(calls.map(c=>c[2]),['brush','repeat','brush','repeat','brush','repeat']);
+  assert.match(calls[1][3],/counter/);
+  assert.match(calls[3][3],/table/);
+  assert.match(calls[5][3],/dishes/);
+  CityAudio.prototype.bump.call(audio,server,3,9);
+  assert.equal(calls.at(-1)[3],undefined);
 });

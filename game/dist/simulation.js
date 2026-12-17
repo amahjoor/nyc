@@ -1378,8 +1378,16 @@ export class Simulation {
       return closing;
     }
     this.onPedestrianBump?.(person,closing);
-    if(this.room && closing<3)return closing;
     const fall=closing>(p.mode==='skate'?3.7:6.5);
+    // Let a working shoulder turn without taking the task manager's hands,
+    // seat or route away from it. A full collision can still knock them down.
+    if(this.room && !fall){
+      if(this.doorway?.actors?.includes(person) && !person.escape && !person.reaction){
+        const side=Math.sign(Math.cos(heading)*hit.nx-Math.sin(heading)*hit.nz)||1;
+        person.nearPass={side,amount:0,brush:this.elapsed,strength:Math.min(.87,.16+closing*.13)};
+      }
+      return closing;
+    }
     const impulse=Math.min(6,closing*.52), ix=-hit.nx*impulse, iz=-hit.nz*impulse;
     const seat=person.visit?.spot ?? person.spot;
     if(seat && person.sitting && this.doorway?.occupied){

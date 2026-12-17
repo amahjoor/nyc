@@ -240,6 +240,12 @@ export function updateClerk(view, sim, yaw, pitch, dt, work, {outside, palm, fir
     if(visitor?.visit && (gunfire || event || armed && canNotice(view,p,visitor))) fleeShop(view,visitor);
   for (const actor of view.actors) {
     if (actor.gone) continue;
+    const pass=actor.nearPass;
+    if(pass?.brush!==undefined){
+      const t=(sim.elapsed-pass.brush)/.64;
+      if(t>=1 || actor.reaction || actor.escape)actor.nearPass=null;
+      else pass.amount=pass.strength*Math.sin(Math.PI*Math.sqrt(Math.max(0,t)));
+    }
     if (stepRoomInjury(view,actor,dt)) continue;
     if (!actor.escape && (gunfire || actor!==clerk && (event || armed && canNotice(view,p,actor)))) fleeShop(view,actor);
     if (actor.escape) stepEscape(view,actor,dt,outside,p);

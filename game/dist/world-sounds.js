@@ -359,13 +359,14 @@ export class WorldSounds {
     }
     return this.voiceLoads.get(id);
   }
-  bump(actor, speed, situation) {
+  bump(actor, speed, situation, line) {
     if (!this.playing || !actor || actor.out) return;
     const now = this.c.currentTime;
     this.effect('cloth', actor, Math.min(0.3, 0.09 + speed * 0.025), 8);
     if (actor.talkingTo || now < (this.nextBump || 0) || now < this.voiceEnd || this.pendingSpeech?.deliberate) return;
     this.nextBump = now + 1.4;
-    this.react(actor, situation, true);
+    if(line)this.say(actor,line,true);
+    else this.react(actor, situation, true);
   }
   react(actor, situation, deliberate = false) {
     this.say(actor, streetLines.choose(actor, situation), deliberate, undefined, undefined, situations[situation].fallback);

@@ -1,4 +1,4 @@
-import { noteContact, pedestrianSituation } from './street-reactions.js';
+import { noteContact, pedestrianSituation, shopContact } from './street-reactions.js';
 import { WorldSounds } from './world-sounds.js';
 import { mouthPoseAt } from './speech-motion.js';
 import { EnvironmentAudio } from './environment-audio.js';
@@ -391,9 +391,9 @@ export class CityAudio {
   wingbeats(at) {
     this.effect('wings', at, .58, 20, true);
   }
-  bump(person, pace, time = this.ctx?.currentTime ?? 0) {
+  bump(person, pace, time = this.ctx?.currentTime ?? 0, view = null) {
     const situation = noteContact(person, pace, time);
-    if (situation && this.enabled) this.world?.bump(person, pace, situation);
+    if (situation && this.enabled) this.world?.bump(person, pace, situation,shopContact(person,view,situation));
   }
   /** Somebody who has just been shot, and can still say so, cries out about it. */
   cry(person) {

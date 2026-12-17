@@ -222,6 +222,37 @@ export class ReactionLines {
 
 export const streetLines = new ReactionLines();
 
+// Contact at a station has a different meaning from passing on the sidewalk.
+// These short lines are also useful as a reply when the same guest comes back.
+const inStore = {
+  cook: ["Careful, hot surface.", "Watch your hands by the stove.", "Give me some room to cook."],
+  bakery: ["Careful of the trays.", "Watch the bread, please.", "Please stay on the other side."],
+  register: ["Can you step around to the front?", "I need a little room at the register.", "Please stay in front of the counter."],
+  drink: ["Coffee coming through.", "Careful, that's hot.", "Please give me room with these drinks."],
+  server: ["Right behind you.", "Sorry, can I squeeze by?", "Please keep the aisle clear."],
+  dishes: ["Watch the plates!", "Careful, my hands are full.", "I need a clear path with these dishes."],
+  diner: ["Oh! Mind the table.", "Nearly lost my seat there.", "Could you go around our table?"],
+  worker: ["Can I get back to this?", "Just give me a second here.", "I need a little space to work."],
+  shopper: ["Oh, excuse me.", "Sorry, were you in line?", "Let me finish here, okay?"]
+};
+
+export function shopContact(person,view,kind){
+  if(!view?.plan || !kind || person.escape || person.wound || person.reaction?.fall)return;
+  const {spot,carry}=person,role=spot?.role,room=view.plan;
+  const staff=spot && room.staff?.includes(spot);
+  const food=['eat','bar'].includes(room.kind);
+  let key;
+  if(spot && ['cook','prep','deliCook'].includes(role))key=room.finish?.bakery?'bakery':'cook';
+  else if(person.serviceOwner && carry)key=/mug|drink|coffee/.test(carry)?'drink':'dishes';
+  else if(person===view.clerk)key='register';
+  else if(staff && room.finish?.bakery)key='bakery';
+  else if(staff && (role==='server'||food))key='server';
+  else if(staff)key='worker';
+  else key=person.sitting && food?'diner':'shopper';
+  const row=inStore[key];
+  return row[kind==='repeat'?2:kind==='shove'?1:Math.floor(Math.random()*2)];
+}
+
 export function noteContact(person, speed, time) {
   if (!person || person.dead || person.out || !(speed > 1.2)) return;
   const age = time - (person.streetContact?.time ?? -Infinity);

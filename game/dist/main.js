@@ -4525,7 +4525,7 @@ function frame(now) {
     }
     crowd.update(paused||mapOpen||traveling?0:dt,{replica:Boolean(onlineCity?.replica),walks:streetscape?.walks()||noStreetFurniture,focus:lit,forward:[ahead.x/flat,ahead.z/flat],hours:gfx.hours,rain:gfx.state.rain,weekday,time:sim.elapsed,junctions:sim.junctions,cars:sim.cars,player:sim.player,playerContacts:!sim.busPassenger,officers:sim.police.officers.concat(sim.police.downOfficers),enclosedSubway:subwayVisit?.enclosed && !aerialView && !cityView,localStreets:streetHidden&&!onlineCity});
     diningMesh?.placeShadows();
-    for(const bump of crowd.bumps)audio.bump(bump.person,bump.pace,sim.elapsed);
+    for(const bump of crowd.bumps)audio.bump(bump.person,bump.pace,sim.elapsed,sim.room && sim.doorway);
     if(crowd.disarmed)sim.loseGrip();
     for(const car of crowd.boarded)sim.reseatDriver(car);
     if(crowd.damage && !pickup?.active){
@@ -5391,7 +5391,7 @@ async function boot() {
     if(saved?.version===1 && gfx.setWeather(saved.weather))$('weather-value').textContent=gfx.weatherName.toUpperCase();
   }catch{}
   sim=new Simulation(city,{bank:phoneBank,bankClock:()=>gfx.clock,onVehicleContact:(kind,car,other,speed)=>audio.vehicleContact(kind,car,other,speed),
-    onPedestrianBump:(person,pace)=>audio.bump(person,pace,sim.elapsed),onTripPaid:saveProgress,
+    onPedestrianBump:(person,pace)=>audio.bump(person,pace,sim.elapsed,sim.room && sim.doorway),onTripPaid:saveProgress,
     onEndingLoss:(kind,carried)=>{
       atmTerminal?.close();
       const fee=sim.infiniteMoney?0:phoneBank.recordEndingLoss(kind,carried,gfx.clock);
