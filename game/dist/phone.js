@@ -14,7 +14,7 @@ import { formatMoney } from './money.js';
 import {drawRelationship} from './relationship-view.js';
 import {goingSteady,askAboutUs} from './partner-talk.js';
 import { advanceRelationship, messageWindow, readRelationship, relationshipContext } from './phone-relationships.js';
-import { mechanicReply, requestContactReply } from './phone-messages.js';
+import { mechanicReply, requestContactReply, textReaction } from './phone-messages.js';
 import {characterFor, characterBrief, personalTurn, interestQuestion, sharesNumber, romanceAllowed} from './npc-character.js';
 import {createOutings, invitationKind, planQuestion, outings} from './social-outings.js';
 import {answerReach, nextReach, reachOut, readCadence, suggestedResponse} from './friend-messages.js';
@@ -366,7 +366,8 @@ export function createPhone({ $, marketplace, canUse = () => true, isClosed, pla
       const latest=transcript.at(-1).text, invite=invitationKind(latest);
       const opening=transcript.findLast(row=>row.who==='them');
       const local=answerReach(opening,latest,person,now,plans.invite) ?? (planQuestion(latest) ? {text:meetingReminder(person.id)} :
-        invite ? {text:plans.invite(person,invite)} : personalTurn(person.character,bond,transcript,now.playerAge));
+        invite ? {text:plans.invite(person,invite)} : personalTurn(person.character,bond,transcript,now.playerAge) ??
+        textReaction(person.character,bond,transcript));
       const answer=local || await socialModel(transcript,context,pending.controller.signal);
       const content=typeof answer==='string'?answer:answer?.text;
       const text=typeof content==='string'?content.trim():'';

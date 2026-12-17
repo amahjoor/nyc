@@ -1426,3 +1426,21 @@ test('a disclosure on the street gets a private, specific check-in from that per
   phone.setOpen(false);now.socialMinute=saved().cadence.due;phone.update(10);
   assert.equal(saved().rows.filter(r=>r.outreach==='checkin').length,1);
 });
+
+test('a texted threat carries into the next conversation and a generic compliment cannot clear it',async()=>{
+  const storage=memory(),ui=page(),now={socialMinute:700,hours:12,x:60,z:60,playerAge:28};
+  const phone=createPhone({$:ui.$,storage,state:()=>now,places:around,generateContact:async()=>assert.fail('direct messages should work offline')});
+  phone.setOpen(true);ui.click('phone-app-contacts');ui.click('phone-contact-maya');ui.click('phone-contact-message');
+  let clock=0;
+  const send=text=>{
+    ui.$('phone-thread-draft').value=text;ui.click('phone-thread-send');phone.update(clock+=8);
+    return JSON.parse(storage.getItem('nyc-phone-messages')).maya.rows.at(-1).text;
+  };
+  send('Back off.');
+  assert.equal(phone.relationshipFor('maya').breach,'threat');
+  assert.match(send('Why are you mad at me?'),/threatened/);
+  const hurt=phone.relationshipFor('maya');
+  assert.match(send('Nice shoes!'),/happened/);
+  assert.equal(phone.relationshipFor('maya').trust,hurt.trust);
+  assert.equal(phone.relationshipFor('maya').tension,hurt.tension);
+});

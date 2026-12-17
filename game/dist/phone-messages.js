@@ -1,3 +1,5 @@
+import {disagreement} from './neighbor-talk.js';
+import {manner,personalLine,socialIntent} from './social-replies.js';
 import { publicBuild } from './release-mode.js';
 import { messageWindow } from './phone-relationships.js';
 import { CALL_OUT, DELIVERY } from './garage.js';
@@ -7,15 +9,7 @@ const oldScriptedReply = row => row.who==='them' && (row.source==='scripted' || 
   /^(wait, what do you mean\?|i think i missed something\. what are you talking about\?|where for what\?)$/i.test(row.text));
 
 export async function requestContactReply(rows,context,signal) {
-  if (publicBuild) {
-    const {latest, choose} = conversation(rows);
-    const spot = context.nearby?.find(p => latest.includes(p.kind));
-    if (spot) return {text:`I'd try ${spot.name}. It's nearby.`, source:'scripted'};
-    const text = /where|what.*doing/.test(latest)
-      ? choose("Out for a walk. It's a good day to take the long way home.", "Just wandering the neighborhood.")
-      : choose("Hey! Good to hear from you.", "I'll catch up with you around the neighborhood.", "Talk soon. I've got a train to catch.");
-    return {text, source:'scripted'};
-  }
+  if (publicBuild) return localText(rows,context);
   const response = await fetch(context.contact ? './api/phone/contact' : './api/phone/maya',{
     method:'POST',headers:{'Content-Type':'application/json'},signal,
     body:JSON.stringify({rows:rows.slice(-messageWindow).filter(row=>!oldScriptedReply(row)).map(({who,text})=>({who,text})),context}),
@@ -56,4 +50,45 @@ export function mechanicReply(rows, quote) {
     return choose("What's it doing? Won't start, or did you hit something?", 'Can you still move it, or is it stuck where it is?');
   if (/^(hi|hey|hello|yo)\b/.test(latest)) return choose("Hey. What's up with the car?", 'Hey, what are you driving?');
   return choose("Didn't catch that. What's happening with the car?", 'Send me what the car is doing when you try to drive it.');
+}
+
+// Text messages can affect trust without starting a physical encounter.
+export function textReaction(character,state,rows){
+  const message=rows.at(-1)?.text||'';
+  const s=message.toLowerCase().replace(/[’']/g,'').replace(/[^a-z0-9]+/g,' ').trim();
+  const intent=socialIntent(message);
+  const voice=manner(character,(character.seed%101)/100);
+  const answer=kind=>personalLine(voice,kind,character.seed+rows.length,rows);
+  if(intent==='threat')return {text:voice==='blunt'?'I’m saving that message. Leave me alone.':'Please don’t contact me like that again.',event:'hurt',cue:'threat'};
+  if(intent==='insult')return {text:state.dating?'That hurts coming from you. Why would you send me that?':answer('insult'),event:'hurt'};
+  if(intent==='compliment')return state.tension || state.trust<2?
+    {text:'I’d rather talk about what happened first.'}:{text:answer('compliment'),event:'connection'};
+  if(intent==='apology' && state.tension)return {text:state.tension>2?'I read your message. I’m still upset. Give me a little time.':'Thanks for owning it.',event:'repair'};
+  if(/^(?:why (?:are you|you) (?:so )?(?:upset|mad|angry|scared)(?: (?:with|at|of) me)?|what did i do(?: wrong)?|are you (?:still )?(?:mad at me|upset))$/.test(s))
+    return {text:disagreement(state)};
+  return null;
+}
+
+export function localText(rows,context){
+  const {latest,choose}=conversation(rows),bond=context.relationship||{};
+  const s=latest.replace(/[’']/g,'').replace(/[^a-z0-9]+/g,' ').trim();
+  const scripted=text=>({text,source:'scripted'});
+  if(/^(?:bye|goodnight|night|gn|good night|see you|see ya|talk later)\b/.test(s))
+    return scripted(choose('Talk later.','Take care.','Get home safe.'));
+  if(/^(?:thank you|thanks|appreciate it|ty)\b/.test(s))return scripted(choose('Of course.','You got it.','Anytime.'));
+  if(bond.unresolvedConflict)return scripted(choose('Are we going to talk about what happened?','I’m still bothered by our last conversation.'));
+  const spot=context.nearby?.find(p=>s.includes(p.kind));
+  if(spot && /\b(?:where|near|recommend|find|good|place|best|suggest)\b/.test(s))
+    return scripted(choose('I’d try '+spot.name+'. It’s close.','Have you looked at '+spot.name+'?'));
+  if(/^(?:yes|yeah|sure|ok|okay|sounds good|cool)\b/.test(s))
+    return scripted(context.plan?'We’re still on. '+context.plan:choose('Okay. Let me know what you’re thinking.','All right, I’m listening.'));
+  if(/^(?:no|nah|nope|not now|maybe later)\b/.test(s))return scripted(choose('Okay. No pressure.','Another time, then.'));
+  if(/^(?:wya|where (?:are you|you|r u)|what (?:are you|you) doing|wyd|whats up)\b/.test(s))
+    return scripted(context.plan?'We’ve got plans. '+context.plan:choose('Out for a walk. What are you up to?','Getting a minute to myself. What’s happening?','Deciding what to have for dinner. Any ideas?'));
+  if(/^(?:hi|hey|yo|hello|sup|how are you|hows it going)\b/.test(s))
+    return scripted(choose('Hey, glad you reached out. How’s your day going?','Hey! Anything good happen today?','Hi. You’ve got me for a minute. What’s up?'));
+  if(/\b(?:missed|late|stuck|canceled|delayed)\b.*\b(?:train|bus|ferry|subway)\b/.test(s))
+    return scripted('Ugh. I hope you don’t have to wait too long. Text me when you’re moving.');
+  return scripted(latest.includes('?')?choose('What made you think of that?','I don’t know enough to say. What do you think?','Can you ask me that another way?'):
+    choose('Tell me a little more.','How did that come up?','How are you feeling about that?'));
 }
