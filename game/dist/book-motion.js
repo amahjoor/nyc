@@ -13,9 +13,9 @@ const X=[1,0,0],Y=[0,1,0],Z=[0,0,1],hold=wrist([0,0,-1],[-1,0,0]);
 // first carries a book. The bind-pose measurement moves with the chest.
 const rest=new WeakMap();
 const tilt=qmul(qaxis(Y,.206),qmul(qaxis(Z,-.122),qaxis(X,-.166)));
-function againstChest(rig,positions,scale){
+function againstChest(rig,positions,scale,cover){
   const previous=rest.get(rig);
-  if(previous?.scale===scale && positions===previous.source)return previous;
+  if(previous?.scale===scale && previous.cover===cover && positions===previous.source)return previous;
   const bind=rig.bind||rig.world;
   const shoulder=s=>new Vector3(...bind[rig.index.get('upperarm_'+s)].p);
   const anchor=shoulder('l').lerp(shoulder('r'),.5);
@@ -23,15 +23,23 @@ function againstChest(rig,positions,scale){
   const inv=new Quaternion(...tilt).invert();
   const probe=new Vector3();
   let offset=.104*rig.scale;
-  if(positions)for(let i=0;i<positions.length;i+=3){
-    if(Math.abs(positions[i]-anchor.x)>.142/scale||Math.abs(positions[i+1]-anchor.y)>.18/scale)continue;
-    probe.fromArray(positions,i).sub(anchor).applyQuaternion(inv);
-    if(Math.abs(probe.x)*scale<board.w+.014 && Math.abs(probe.y)*scale<board.h+.014)
-      offset=Math.max(offset,probe.z);
+  // Crowd clothing is packed into a single buffer. The player can wear
+  // separate layers, so include the outermost point across every piece.
+  function measure(vertices){
+    if(!vertices)return;
+    for(let i=0;i<vertices.length;i+=3){
+      if(Math.abs(vertices[i]-anchor.x)>Math.max(.142,cover.w+.055)/scale||Math.abs(vertices[i+1]-anchor.y)>(cover.h+.052)/scale)continue;
+      probe.fromArray(vertices,i).sub(anchor).applyQuaternion(inv);
+      if(Math.abs(probe.x)*scale<cover.w+.014 && Math.abs(probe.y)*scale<cover.h+.014)
+        offset=Math.max(offset,probe.z);
+    }
   }
+  if(Array.isArray(positions)&&positions[0]?.geometry){
+    for(const mesh of positions)measure(mesh.geometry.attributes?.position?.array);
+  }else measure(positions);
   const spine=rig.index.get('spine_03');
-  anchor.addScaledVector(new Vector3(...qrot(tilt,Z)),offset+(board.t+.024)/scale);
-  const record={anchor:anchor.sub(new Vector3(...bind[spine].p)),spine,scale,source:positions};
+  anchor.addScaledVector(new Vector3(...qrot(tilt,Z)),offset+(cover.t+.024)/scale);
+  const record={anchor:anchor.sub(new Vector3(...bind[spine].p)),spine,scale,cover,source:positions};
   rest.set(rig,record);
   return record;
 }
@@ -60,7 +68,7 @@ export function counterCopy(props,visit){
 const ease=value=>value<=0?0:value>=1?1:value*value*(3-2*value);
 
 // Carry one book against the moving chest, leaving the right arm free to swing.
-export function fitBook(rig,pose,scale=1,positions=null,visit=null,matrix=null){
+export function fitBook(rig,pose,scale=1,positions=null,visit=null,matrix=null,cover=board){
   const chain=limbFit(rig,pose);
   const start=visit?.pickup;
   let lift=1,amount=1,at,orientation;
@@ -79,7 +87,7 @@ export function fitBook(rig,pose,scale=1,positions=null,visit=null,matrix=null){
     counterLean(rig,pose,chain,target,1,amount*(1-lift),look);
     if(!amount)return {position:at,rotation:new Quaternion(...orientation),goal:at};
   }
-  const {spine,anchor}=againstChest(rig,positions,scale);
+  const {spine,anchor}=againstChest(rig,positions,scale,cover);
   const chest=chain.frame(spine),turn=qmul(chest.q,qinv((rig.bind||rig.world)[spine].q));
   let q=qmul(turn,tilt);
   const goal=chest.p.add(new Vector3(...qrot(turn,anchor.toArray())));
@@ -88,7 +96,7 @@ export function fitBook(rig,pose,scale=1,positions=null,visit=null,matrix=null){
     goal.lerp(at,1-lift);
     goal.y+=Math.sin(Math.PI*lift)**.712*.066/scale;
   }
-  const {offset,rotations}=bookGrip(rig,scale,board.w,board.t);
+  const {offset,rotations}=bookGrip(rig,scale,cover.w,cover.t);
   const grip=reachHand(rig,pose,chain,'l','support',qmul(q,hold),goal,
     {offset,rotations,amount,pole:new Vector3(.57-.14*(1-lift),-1,.398-1.04*(1-lift)+.41*lift*(1-lift))});
   if(lift===0)return {position:goal,rotation:new Quaternion(...q),goal,grip};

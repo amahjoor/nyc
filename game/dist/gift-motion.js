@@ -1,5 +1,7 @@
 import {Vector3,Quaternion} from './vendor/three.module.min.js';
 import {qaxis,qmul,qrot,qslerp} from './body.js';
+import {fitBook} from './book-motion.js';
+import {coffeeVessel,fitDrink} from './drink-motion.js';
 import {bookGrip,cupGrip} from './hand-poses.js';
 import {wrist,reachHand} from './hand-contact.js';
 import {limbFit} from './limb-fit.js';
@@ -115,6 +117,18 @@ export function fitParcel(rig,pose){
   const chain=limbFit(rig,pose),{grip,rotation}=walkingGrip(rig,chain);
   const {actual}=bagHand(rig,pose,chain,grip);
   return {position:actual,rotation};
+}
+
+const sleeve={w:.157,h:.157,t:.0045};
+const china={...coffeeVessel('mug'),height:.099,grip:.535};
+
+// Stock uses the same geometry as the shelf. A sleeve is over 30 cm
+// across and only 9 mm thick, so the thumb has to close right down.
+export function fitPurchase(rig,pose,key,time,seated=false,positions=null){
+  if(key.startsWith('lp-') || key.startsWith('folio-'))
+    return fitBook(rig,pose,1,positions,null,null,key.startsWith('lp-')?sleeve:undefined);
+  if(key.startsWith('nyc-mug-'))return fitDrink(rig,pose,china,{time,seated});
+  return fitParcel(rig,pose);
 }
 
 // Both sides of the sale sample one world-space path. Raise the package

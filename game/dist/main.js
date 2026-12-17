@@ -99,6 +99,7 @@ import { castWalkStyle, patrolAppearance, OFFICERS } from './human-cast.js';
 import { carriedItems,createFoodHand,createContainerTosses } from './carried-items.js';
 import {fitPlayerBite} from './dining-motion.js';
 import {fitFareTap} from './fare-tap.js';
+import {fitPurchase} from './gift-motion.js';
 import {fitPlayerReading} from './reading-motion.js';
 import { createStreetProps } from './street-props.js';
 import { createPlaceSource, placeName, isOpen, setOpeningHours, joinPlaceSources, indexFootprints, solveFrontages, facilityIndex } from './places.js';
@@ -2417,7 +2418,7 @@ function showPlayer(dt,p,floor,eyeView,riding) {
   const striking=p.swing>0 || ['kick','lowKick','stomp'].includes(p.move?.kind);
   const arrest=sim.police?.arrest||0, ending=sim.ending?.kind;
   const visibleOnFoot=!p.water && !sim.seat && !sim.shopping.payment && !phoneHand?.amount &&
-    (striking || p.armed || !(pizzaShift?.carry || pizzaShift?.gesture || courierBag(sim.mission) || p.carry));
+    (striking || p.armed || p.carry && sim.shopping.stockInHand?.prop===p.carry || !(pizzaShift?.carry || pizzaShift?.gesture || courierBag(sim.mission) || p.carry));
   const dining=sim.seat && (sim.room?.kind==='eat'||sim.room?.kind==='bar') && !phoneHand?.amount;
   ownBody=eyeView && p.mode==='walk' && Boolean(ending || arrest>.2 || visibleOnFoot || sim.seat?.bed || dining || interaction?.reading);
   // Keep the seated arms, legs and the wheel grip in the driver's
@@ -2545,13 +2546,14 @@ function showPlayer(dt,p,floor,eyeView,riding) {
   if(p.stealth && striding && p.speed>=.12){
     pose.pelvis[1]-=.085;
   }
+  const stock=carry && carry===sim.shopping.stockInHand?.prop;
   const eating=mealMotion(carry),lift=eating?.lift||0;
   const bite=eating && carry==='fork' && seat && !phoneHand?.amount && !ending &&
     sim.shopping.eating.table && sim.shopping.eating.setting && playerBody.rig.lips;
   const eatingPlate=eating && !eating.handheld && carry.startsWith('plate-');
   beforeBrace(p.reaction,playerFitted);
   beforeDrop(p.reaction,playerFitted);
-  fitPose(moves,playerBody.rig,pose,playerFitted,seat,eating?.glass||bite?null:carry,eatingPlate && !phoneHand?.amount?0:lift);
+  fitPose(moves,playerBody.rig,pose,playerFitted,seat,eating?.glass||bite||stock?null:carry,eatingPlate && !phoneHand?.amount?0:lift);
   const natural=!p.stealth && !p.cover && !grabbedPerson && !(p.guard>0) && !pickup?.active && !animator.playing;
   if((striding || traversing || animator.jump) && natural){
     // Crossfade shoe corrections over the same frames as the traversal clip.
@@ -2595,6 +2597,10 @@ function showPlayer(dt,p,floor,eyeView,riding) {
     fitDoorPose(moves,playerBody.rig,playerFitted,p.move,sim.elapsed,-3*(car?._steering||0),clamp((car?.y??floor)-floor,-.2,.2));
   }
   playerItems.begin();
+  if(stock){
+    const item=fitPurchase(playerBody.rig,playerFitted,carry,sim.elapsed,Boolean(seat),playerBody.meshes);
+    playerItems.add(carry,item.position,0,item.rotation);
+  }
   if(walking && subwayVisit?.journey.tap && !phoneHand?.amount && !carry)
     fitFareTap(playerBody.rig,playerFitted,subwayVisit.journey,p,playerItems);
   let jaw;
@@ -2653,7 +2659,7 @@ function showPlayer(dt,p,floor,eyeView,riding) {
     const point=hand.localToWorld(gripHere.copy(gripOffset));
     playerItems.add(kitchenGesture.tool,mesh.worldToLocal(point),0);
   }
-  if(carry && !bite){
+  if(carry && !bite && !stock){
     if(payment && (carry==='cash' || carry==='card')){
       const hand=playerBody.bones[playerBody.rig.index.get('hand_l')];
       hand.localToWorld(handStart.copy(cashPinch.fromArray(pinchOffset(playerBody.rig))));

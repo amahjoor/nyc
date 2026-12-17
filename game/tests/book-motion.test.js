@@ -118,3 +118,22 @@ test('a copy stays on the counter until hand contact, lifts clear of it and land
     }
   }
 });
+
+test('purchases clear the outermost garment on a multi-piece player rig',async()=>{
+  const {fitPurchase}=await import('../dist/gift-motion.js');
+  const meta=JSON.parse(readFileSync(new URL('../dist/motion.json',import.meta.url)));
+  const bytes=readFileSync(new URL('../dist/motion.bin',import.meta.url));
+  const motion=writeMovements(createMotion(meta,new Int16Array(bytes.buffer,bytes.byteOffset,bytes.byteLength/2)));
+  const rig=createRig(meta,{height:1.75}),bind=rig.bind||rig.world;
+  const middle=new Vector3(...bind[rig.index.get('upperarm_l')].p)
+    .lerp(new Vector3(...bind[rig.index.get('upperarm_r')].p),.5);
+  const samples=depth=>new Float32Array([middle.x-.066,middle.y-.143,middle.z+depth]);
+  const layers=[.12,.23,.16].map(n=>({geometry:{attributes:{position:{array:samples(n)}}}}));
+  for(const sku of ['lp-1','folio-1']){
+    const hold=source=>fitPurchase(rig,fitPose(motion,rig,motion.sample('idle',.2)),sku,.2,false,source);
+    const thin=hold(samples(.12)),jacket=hold(layers),packed=hold(samples(.23));
+    assert.ok(jacket.position.distanceTo(packed.position)<.001);
+    assert.ok(jacket.position.z>thin.position.z+.08);
+    assert.ok(jacket.position.distanceTo(jacket.goal)<.002);
+  }
+});
