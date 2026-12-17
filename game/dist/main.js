@@ -109,7 +109,7 @@ import {carryPizzaBox} from './box-motion.js';
 import {fitPlayerReading} from './reading-motion.js';
 import { createStreetProps } from './street-props.js';
 import { createPlaceSource, placeName, isOpen, setOpeningHours, joinPlaceSources, indexFootprints, solveFrontages, facilityIndex } from './places.js';
-import { roomPoint, roomLocal, behindPartition, crossesFixture, roomRayDistance, roomUnderFire } from './room.js';
+import { roomPoint, roomLocal, behindPartition, crossesFixture, roomRayDistance, roomHasSight, roomOccupants, roomUnderFire } from './room.js';
 import { seatApproach, seatEyeOffset, seatHeight } from './seating.js';
 import { beginRegisterTake, updateClerk, registerAction } from './register.js';
 import { fleeShop, inviteCustomer, populateShop, roomOccupantHit } from './shop-life.js';
@@ -393,8 +393,10 @@ function canTalkTo(person) {
   const p=sim.player;
   if(person.drivingBus)return person===nearbyBusDriver();
   if(person.patioStop && (person.seat?.progress!==1 || person.seat.leaving || person.tableGlass?.toHand))return false;
-  if(p.mode!=='walk' || p.armed || sim.room || person.gone || person.dead || person.out || person.reaction ||
+  if(p.mode!=='walk' || p.armed || person.gone || person.dead || person.out || person.reaction || person.calling?.active ||
      Math.hypot(person.x-p.x,person.z-p.z,(person.y??0)-(p.y??0))>=5)return false;
+  if(sim.room)return !sim.doorway?.handoff && !person.escape && !person.serviceOwner && !person.piano &&
+    roomOccupants(sim.doorway).includes(person) && roomHasSight(sim.doorway,p,person);
   if(person===meetingActor && person.plan.walk)return phone?.outing===person.plan && phone.canJoinOuting();
   if(person.post?.unit)return !sim.heat && !subwayVisit && policeScene.isPosted(person) && sim._hasSight(p,person);
   if(seatedStreetGuest(person) && sim.bystanders.includes(person))return sim._hasSight(p,person);
@@ -954,36 +956,69 @@ function fightingFocus(person){
 /** The prompts for whoever is focused, drawn in the corner of the screen (hud.js). */
 function updateSocial(){
   const person=lockedPerson, p=sim.player;
+  hud.stepExchange(sim,audio,streetControls() && !p.armed);
+  input.socialActive=false;
   if(!person || person.onlinePeer || grabbedPerson || p.armed || p.mode!=='walk'){socialRows=hud.social(null);return;}
   const officer=isOfficer(person);
-  socialRows=hud.social({officer,hostile:Boolean(crowd?.hostile(person)),stars:sim.police.stars,armed:Boolean(p.armed),
-    more:!officer && Boolean(crowd?.people.includes(person)) && canTalkTo(person),
-    title:officer ? 'OFFICER' : person.sitting ? 'SEATED' : 'PASSERBY'});
+  socialRows=hud.social({officer,hostile:Boolean(crowd?.hostile(person)),stars:sim.police.stars,pad:input.padAim,
+    more:!officer && canTalkTo(person),...(officer?{title:'Officer'}:work.focusAbout(person))});
+  input.socialActive=socialRows.length>0;
 }
 /** Say it: a greeting, a taunt, a word to calm them or one to rile them. */
 function socialAct(kind,person){
-  if(kind==='more'){work.street('',person);return;}
+  if(kind==='more'){
+    if(!canTalkTo(person))return;
+    hud.stopExchange();
+    if(sim.room)work.talkWith(person);else work.street('',person);
+    return;
+  }
   if(sim.elapsed<socialReadyAt)return;
   socialReadyAt=sim.elapsed+.9;
   if(isOfficer(person)){
     const {result,line}=sim.police.social(person,kind);
-    if(line)work.speak(person,line);
+    if(line)hud.exchange(sim,person,{name:'Officer',text:line},audio,PLAYER_LOOK);
     const notice={letsGo:'The officer lets it go.',refuses:'The officer is not having it.',stops:'You are being stopped.',escalates:'That made it worse.'}[result];
     if(notice)announce(notice);
     return;
   }
-  const result=crowd?.social(person,kind,sim.player);
-  if(result==='greets')work.greet(person);
-  else if(result==='refuses')announce('They are not calming down.');
+  const turn=work.quickTurn(person,kind);
+  if(turn)hud.exchange(sim,person,turn,audio,PLAYER_LOOK);
+}
+function respondToPlayer(person,kind,ctx){
+  const p=sim.player,collection=sim.shopping.collection;
+  if(person.dead || person.gone || person.reaction || person.escape)return 'ignores';
+  if(person.calling?.active)return 'busy';
+  const threat=kind==='intimidate';
+  if(collection?.actor===person && collection.stage!=='back'){
+    if(threat)collection.basket.until=sim.elapsed+.65;
+    return 'objects';
+  }
+  const walker=!sim.room && !person.visit && !person.sitting && crowd?.people.includes(person);
+  if(walker){
+    const action=crowd.hostile(person) && kind==='taunt'?'provoke':kind;
+    const result=crowd.social(person,action,p);
+    if(result!=='ignores')return result;
+    if(!ctx.special)return result;
+  }
+  // Stationary guests and people at work keep their seat, station and
+  // place in a job. Only a free actor can step away or reach for a phone.
+  if(threat && ctx.room && !person.serviceOwner && !person.sitting && !person.carry &&
+     (ctx.recent?.sharp || ctx.nerve<.23)){
+    sim.offence('harassment',{x:p.x,y:p.y,z:p.z,localResponse:true,roomView:sim.doorway,
+      witnessReport:true,reporter:person,message:'Staff reported a threat.'});
+  }
+  return threat || kind==='taunt'?'objects':'greets';
 }
 function meleeFocus(controls){
   const p=sim.player;
-  if(!streetControls() || !input.focusing || p.armed || p.mode!=='walk' || sim.room || sim.seat || wheelSelection!==null){
+  if(!streetControls() || !input.focusing || p.armed || p.mode!=='walk' || p.reaction || p.move || wheelSelection!==null){
     lockedPerson=null;return;
   }
   const eligible=a=>a && !a.gone && !a.dead && !(a.hp<=0 || a.health<=0 || a.absentUntil>sim.elapsed || a.downUntil>sim.elapsed)
-    && Math.abs((a.y??p.y)-p.y)<1.4 && Math.hypot(a.x-p.x,a.z-p.z)<7 && sim._hasSight(p,a);
-  const actors=[...(crowd?.people||[]),...streetTargets(),...sim.police.officers,...sim.police.fieldOfficers,...(onlineLobby?.joined ? onlineLobby.targets.filter(rival=>!rival.seated) : [])];
+    && !a.escape && Math.abs((a.y??p.y)-p.y)<1.4 && Math.hypot(a.x-p.x,a.z-p.z)<7 &&
+    (sim.room?roomHasSight(sim.doorway,p,a):sim._hasSight(p,a));
+  const actors=sim.room?[...roomOccupants(sim.doorway),...sim.police.officers.filter(a=>a.room===sim.doorway)]:
+    [...(crowd?.people||[]),...streetTargets(),...(sim.shopping.collection?[sim.shopping.collection.actor]:[]),...sim.police.officers,...sim.police.fieldOfficers,...(onlineLobby?.joined ? onlineLobby.targets.filter(rival=>!rival.seated) : [])];
   if(!actors.includes(lockedPerson) || !eligible(lockedPerson)){
     lockedPerson=null;
     let best=Infinity;
@@ -999,7 +1034,7 @@ function meleeFocus(controls){
   }
   if(lockedPerson){
     controls.aimYaw=Math.atan2(lockedPerson.x-p.x,lockedPerson.z-p.z);
-    if(!p.move && !p.swing)p.angle=controls.aimYaw;
+    if(!sim.seat && !p.move && !p.swing)p.angle=controls.aimYaw;
     // Fists come up for a fight. Turned to somebody to speak to them, the hands stay down.
     if(fightingFocus(lockedPerson))p.guard=Math.max(p.guard||0,.15);
     yaw=controls.aimYaw;
@@ -1126,10 +1161,11 @@ function action(name,event) {
   }
   // Turned to somebody (hold focus): the first two prompts and the longer menu.
   if(socialRows.length && lockedPerson && streetControls() && !interaction?.open){
-    const row=name==='interact' ? socialRows[0] : name==='taunt' ? socialRows[1] : name==='shop' ? socialRows.find(r=>r.action==='more') : null;
+    const row=name==='interact'?socialRows[0]:name==='taunt'?socialRows[1]:
+      socialRows.find(r=>r.action===(name==='shop'?'more':name==='intimidate'?'intimidate':null));
     if(row){socialAct(row.action,lockedPerson);return;}
   }
-  if(name==='taunt')return;
+  if(name==='taunt' || name==='intimidate')return;
   if(name==='interact' && !interaction?.open){
     const court=pickupCourt();
     if(court){openPickup(court);return;}
@@ -5700,6 +5736,9 @@ async function boot() {
       return conversationCamera.speaker(p,people,canTalkTo,conversationFace);
     },
     counter:()=>registerAction(sim)?sim.room.place:null});
+  work.outsideWeather=()=>({rain:gfx.wetness});
+  work.exchangeEnded=(person,turn)=>hud.exchange(sim,person,{...turn,player:null},audio,PLAYER_LOOK);
+  work.socialReaction=respondToPlayer;
   ownership=new Ownership(sim,{day:()=>work.record.tradingDay,save:saveProgress});
   propertyLife=createPropertyLife({sim,keys:ownership,scene,ground:groundHeight,vehicles:vehicleMeshes,prepareLayer:mesh=>gfx.prepareLayer(mesh),menu:()=>interaction,notice:announce,arrange:arrangeHome,
     dealerFront:item=>solveFrontages([{...item,kind:'dealer'}],footprints,(x,z)=>Boolean(streetscape?.surfaceAt(x,z)))[0],

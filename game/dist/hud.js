@@ -5,6 +5,7 @@ import { title } from './local-search.js';
 import { isAircraft } from './transport-catalog.js';
 import { createControlsCard } from './controls-card.js';
 import { MAX_STARS, STATUS, CLUES } from './wanted.js';
+import {relationshipView} from './relationship-view.js';
 import { socialPrompts } from './social-focus.js';
 
 const $ = id => document.getElementById(id);
@@ -31,9 +32,58 @@ export class HUD {
    */
   social(about) {
     const rows = about ? socialPrompts(about) : [], box = $('social-prompts');
-    const text = rows.length ? '<span class="who">' + (about.title || '') + '</span>' + rows.map(row => '<span class="row">' + row.label + ' <kbd>' + row.key + '</kbd></span>').join('') : '';
+    const bond=about?.bond;
+    const title=String(about?.title||'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+    const signature=rows.length?[title,bond?.closeness,bond?.chemistry,bond?.dating,bond?.tension,about.romance,
+      about.change?.closeness,about.change?.chemistry,about.change?.tension,...rows.map(r=>r.key+r.label)].join('|'):'';
+    if(this.focusSignature===signature)return rows;
+    this.focusSignature=signature;
+    const meters=bond?'<div class="bond-panel">'+relationshipView(bond,about.romance,about.change)+'</div>':'';
+    const text=rows.length?'<span class="who">'+title+'</span>'+meters+rows.map(row=>'<span class="row">'+row.label+' <kbd>'+row.key+'</kbd></span>').join(''):'';
     if (this.previous['social-prompts'] !== text) { this.previous['social-prompts'] = text; if (box) { box.innerHTML = text; box.hidden = !rows.length; } }
     return rows;
+  }
+  exchange(sim,person,turn,audio,look){
+    this.stopExchange();
+    const voice=this.playerVoice??={voiceKey:'local-player'};
+    Object.assign(voice,{look,x:sim.player.x,y:sim.player.y,z:sim.player.z});
+    this.dialogue={person,turn,voice,since:sim.elapsed,controller:new AbortController()};
+    if(turn.player){
+      this.caption('You',turn.player);
+      if(audio.enabled)audio.reply(voice,turn.player,undefined,this.dialogue.controller.signal);
+    }
+  }
+  caption(speaker,line){
+    const box=$('social-caption');
+    if(!box)return;
+    $('social-speaker').textContent=speaker;
+    $('social-words').textContent=line;box.hidden=false;
+  }
+  stopExchange(){
+    if(!this.dialogue)return;
+    this.dialogue.controller.abort();this.dialogue=null;
+    const box=$('social-caption');
+    if(box)box.hidden=true;
+  }
+  stepExchange(sim,audio,visible){
+    const d=this.dialogue;
+    if(!d)return;
+    const {person,turn,voice}=d,p=sim.player;
+    if(!visible || person.gone || person.dead || person.out || person.reaction?.fall ||
+      Math.hypot(person.x-p.x,person.z-p.z)>12){this.stopExchange();return;}
+    const t=sim.elapsed-d.since;
+    if(d.reply){
+      if(t>Math.min(6,1.5+turn.text.length*.044) && (!audio.replyingTo(person) || t>9))this.stopExchange();
+      return;
+    }
+    voice.x=p.x;voice.z=p.z;voice.y=p.y;
+    // Give the player time to speak, even with the sound off. A slow
+    // speech model must never hold up the other person's answer.
+    if(turn.player && (t<Math.min(2.65,.54+turn.player.length*.034) ||
+      audio.enabled && audio.replyingTo(voice) && t<4.4))return;
+    d.reply=true;d.since=sim.elapsed;
+    this.caption(turn.name,turn.text);
+    audio.reply(person,turn.text,undefined,d.controller.signal);
   }
   toggleMap() {
     if (this.gameMap) { this.gameMap.toggle();this.expanded = this.gameMap.open;return; }

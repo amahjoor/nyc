@@ -898,3 +898,16 @@ body:has(#home-designer:not([hidden])) #touch-controls{visibility:hidden}
 @media (max-height:520px){.home-designer{top:6px;right:6px;bottom:6px;padding:8px;gap:6px;max-width:min(72vw,820px)}.designer-body{gap:8px}.designer-side{overflow-y:auto;gap:6px;padding-right:2px}#designer-comfort{margin:0;padding:5px 8px;font-size:10px}#designer-storage{flex:0 0 auto;max-height:104px}#designer-status{min-height:2.4em;font-size:11px}.designer-keys{display:none}.home-designer[data-pad=true] .designer-keys-pad{display:none}}
 /* A phone held upright: the room keeps the top of the screen and the designer takes the rest. */
 @media (max-width:760px){.home-designer{left:8px;right:8px;top:36%;bottom:8px;max-width:none;padding:10px}.designer-body{flex-direction:column;gap:8px}#designer-plan{max-width:none;height:auto;flex:1 1 46%;min-height:0;aspect-ratio:auto}.designer-side{width:auto;flex:1 1 54%;overflow-y:auto;gap:6px}#designer-storage{flex:0 0 auto;max-height:118px}#designer-comfort{margin:0;padding:5px 8px;font-size:10px}}
+
+#social-prompts { gap:5px; background:linear-gradient(100deg,#100e13c9,#100e13ed); padding:13px 14px; border-radius:8px; max-width:250px; }
+#social-prompts .who { align-self:stretch; text-transform:uppercase; font-size:12px; }
+#social-prompts .bond-panel { width:215px; margin:0 0 6px; padding:0 0 10px; background:none; border-bottom:1px solid #ffffff30; border-radius:0; }
+#social-prompts .row { font-weight:600; font-size:14px; }
+#social-prompts kbd { text-shadow:none; font:700 13px/1.2 Arial,sans-serif; }
+#social-caption { pointer-events:none; position:fixed; z-index:6; bottom:clamp(26px,8vh,102px); left:50%; transform:translateX(-50%); padding:8px 14px; width:max-content; max-width:min(580px,calc(100vw - 40px)); background:#111218e0; box-shadow:0 2px 9px #0002; font:600 clamp(14px,1.25vw,19px)/1.4 Arial,sans-serif; color:#fffaf0; border-radius:6px; text-align:center; text-shadow:0 2px 4px #000; }
+#social-speaker { color:#f4d192; margin-right:5px; }
+@media (max-height:540px) {
+  #social-prompts { padding:9px; gap:3px; bottom:88px; }
+  #social-prompts .row { font-size:12px; }
+  #social-caption { bottom:12px; max-width:min(500px,85vw); }
+}

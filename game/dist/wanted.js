@@ -19,6 +19,7 @@ export const OFFENCES = {
   collision: { minor: true, weight: .5, reach: 30, call: .25 },
   brandish: { minor: true, weight: .55, reach: 20, call: .35 },
   glass: { stars: 1, reach: 24, call: .3 },
+  harassment: { stars: 1, reach: 8, call: .25 },
   theft: { stars: 1, reach: 16, call: .45 },
   pickpocket: { stars: 1, reach: 7, call: .22, watch: 12 },
   assault: { stars: 1, victim: true, reach: 26, call: .35 },

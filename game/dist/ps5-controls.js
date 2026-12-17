@@ -37,7 +37,7 @@ export class PS5Controls {
       if(pressed && !previous){
         input.lastDevice='pad';
         if(wheel && (i===14 || i===15))send('wheelCycle');
-        else if(input.phoneButton(i)){if(i===0)this.blockCross=true;}
+        else if(input.socialButton?.(i) || input.phoneButton(i)){if(i===0)this.blockCross=true;}
         else{
           if(wheel){if(i===0)this.blockCross=true;if(i===9)send('pause');}
           else if(i===2 && walking && !armed)this.square=0;

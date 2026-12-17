@@ -1,4 +1,4 @@
-// Turning to somebody: what the player can say to whoever they have their eyes on, as GTA 6 offers it.
+// The quick choices apply to the person in focus. Normal controls resume on release.
 //
 // With nothing in hand, holding the focus button on somebody near brings up two prompts in the corner of the screen:
 // Greet and Taunt. If that person has squared up, or is an officer who has come about one star, the same two keys
@@ -16,15 +16,18 @@ export const SOCIAL_KEYS = { first: 'E', second: 'T', more: 'G' };
  *   (talk for a while, ask for change) can be opened for them.
  * @returns {{key: string, action: string, label: string}[]}
  */
-export function socialPrompts({ officer = false, hostile = false, stars = 0, armed = false, more = false } = {}) {
+export function socialPrompts({ officer=false, hostile=false, stars=0, armed=false, more=false,
+  positive='Greet',negative='Taunt',threaten=false,pad=false }={}) {
   if (armed) return [];
   // From two stars the police are past talking.
   if (officer && stars >= 2) return [];
   const tense = hostile || officer && stars === 1;
   const rows = tense
     ? [{ key: SOCIAL_KEYS.first, action: 'defuse', label: 'Defuse' }, { key: SOCIAL_KEYS.second, action: 'provoke', label: 'Provoke' }]
-    : [{ key: SOCIAL_KEYS.first, action: 'greet', label: 'Greet' }, { key: SOCIAL_KEYS.second, action: 'taunt', label: 'Taunt' }];
+    : [{ key: SOCIAL_KEYS.first, action: 'greet', label: positive }, { key: SOCIAL_KEYS.second, action: 'taunt', label: negative }];
+  if(threaten && !officer && !tense)rows.push({key:'B',action:'intimidate',label:'Intimidate'});
   if (more && !tense && !officer) rows.push({ key: SOCIAL_KEYS.more, action: 'more', label: 'More' });
+  if(pad)for(const row of rows)row.key=({E:'→',T:'←',B:'↓',G:'↑'})[row.key];
   return rows;
 }
 

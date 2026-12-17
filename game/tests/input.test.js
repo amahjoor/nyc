@@ -685,3 +685,20 @@ test('session markers use distinct button edges on both controller layouts',t=>{
     assert.deepEqual(actions.splice(0),['skateMark','skateRetry']);
   }
 });
+
+test('a focused conversation can be steered by keyboard or d-pad without taking other controls',t=>{
+  const {target,input,actions}=movementInput(t);
+  const key=repeat=>target.emit('keydown',{code:'KeyB',repeat,target:{tagName:'CANVAS'},preventDefault(){}});
+  key(false);
+  input.mouseAim=true;
+  key(false);key(true);
+  assert.deepEqual(actions.splice(0),['intimidate']);
+  input.mouseAim=false;input.padAim=true;
+  assert.equal(input.socialButton(15),false);
+  input.socialActive=true;
+  for(let i=12;i<16;i++)assert.equal(input.socialButton(i),true);
+  assert.deepEqual(actions.splice(0),['shop','intimidate','taunt','interact']);
+  input.context=()=>'drive';key(false);
+  assert.equal(input.socialButton(13),false);
+  assert.deepEqual(actions,[]);
+});

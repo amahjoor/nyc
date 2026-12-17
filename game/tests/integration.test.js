@@ -116,7 +116,7 @@ import { streetSight } from '../dist/street-sight.js';
 import { createFigures } from '../dist/people-figures.js';
 import { createStreetProps } from '../dist/street-props.js';
 import { isOpen, setOpeningHours, createPlaceSource, placeName, joinPlaceSources, indexFootprints, solveFrontages, facilityIndex } from '../dist/places.js';
-import { roomPoint, roomLocal, behindPartition, crossesFixture, roomRayDistance, roomOccupants, roomUnderFire } from '../dist/room.js';
+import { roomPoint, roomLocal, behindPartition, crossesFixture, roomRayDistance, roomHasSight, roomOccupants, roomUnderFire } from '../dist/room.js';
 import { pathsFromDoor } from '../dist/room-walk.js';
 import { seatApproach, seatEyeOffset, seatHeight } from '../dist/seating.js';
 import { beginRegisterTake, updateClerk, registerAction } from '../dist/register.js';
@@ -453,7 +453,7 @@ async function bootHarness({ stored = null, displayStored = null, unavailableSto
     chaseVehicle, updateChaseHeight, clearTraffic, createCafeQuestions, createShopLens, seesStreet, renderEnclosedShop, doorwayFraming, createRoomCamera, MERCER_STREET, mercerShops, neighborhoodShops, cabinSeatPoint, createRearView, placeDriverCamera, throughDoorCamera, seatPlayer, fitDoorPose, doorwayRoot, streetTraces, updateRestraints, disposeRestraints, patrolCarbine, fitPatrol, placePatrol, cabinVisit, createCityGround, worldToGeographic, atlasZoomFor, createRoadStream, nearestStreet, localDestinations, createCityNavigation,
     createStreetDetail:(manifest,options)=>createStreetDetail(manifest,{...options,now:()=>timestamp}),
     renderStats, performanceName, availableCents, formatMoney, payFor, purchaseLimit, vehicleHandling, ...vehicleDetail, ...vehicleDamage, createCarSmoke, createCentralPark, GUN, carTop, setCarShell, nearestShotActor, shotObstruction, shotPose, traceShopShot, beforeDrop, fitCarExit, fitFallPose, fitPitchFeet, shared, ROOM_LAYER,
-    fitPlayerBite, fitPurchase, carryPizzaBox, fitPlayerReading, fitFareTap, fingerPose, pinchOffset, setHandSource, isOpen, setOpeningHours, roomPoint, roomLocal, behindPartition, crossesFixture, roomRayDistance, roomOccupants, roomUnderFire, seatApproach, seatEyeOffset, seatHeight, beginRegisterTake, updateClerk, registerAction, fleeShop, inviteCustomer, populateShop, roomOccupantHit, createHumanShop:(meta,options)=>createHumanShop(meta,{...options,base:'./human/'}), createHumanMesh, createMotion, createAnimator, fitPose, streetStance, createFootwork, createPlayerAttention, fitJump, beforeBrace, fitBrace, coffeeVessel, fitDrink, gripOffsetFor, writeMovements, streetSight, createFigures, loadPerson, savePerson, foodPreviewOptions,openFoodCounter,openInventory,stepCounterOrder,promptTableService,browseShop, changeClothes, ownedWearables, wearing, createStreetLitter, createStreetScans, favoriteGift, fittedLook, patrolAppearance, carriedItems,createFoodHand,createContainerTosses,
+    fitPlayerBite, fitPurchase, carryPizzaBox, fitPlayerReading, fitFareTap, fingerPose, pinchOffset, setHandSource, isOpen, setOpeningHours, roomPoint, roomLocal, behindPartition, crossesFixture, roomRayDistance, roomHasSight, roomOccupants, roomUnderFire, seatApproach, seatEyeOffset, seatHeight, beginRegisterTake, updateClerk, registerAction, fleeShop, inviteCustomer, populateShop, roomOccupantHit, createHumanShop:(meta,options)=>createHumanShop(meta,{...options,base:'./human/'}), createHumanMesh, createMotion, createAnimator, fitPose, streetStance, createFootwork, createPlayerAttention, fitJump, beforeBrace, fitBrace, coffeeVessel, fitDrink, gripOffsetFor, writeMovements, streetSight, createFigures, loadPerson, savePerson, foodPreviewOptions,openFoodCounter,openInventory,stepCounterOrder,promptTableService,browseShop, changeClothes, ownedWearables, wearing, createStreetLitter, createStreetScans, favoriteGift, fittedLook, patrolAppearance, carriedItems,createFoodHand,createContainerTosses,
     createSkateParks, addSkatePlaces, skateArrival, createSportsCourts, addCourtPlaces, createStatueOfLiberty, STATUE, castWalkStyle, OFFICERS, Landscape, RoadPilot, AbortSignal, createGraphics, distantLights, createStreetLife, createCityBirds, createWater, WATER_LEVEL, BOARDINGS, TRANSPORT, transportDestination, TransportFleet, createTransportScene, setVehicleLamps, OFFICER_LOOK, createPoliceScene, createCityLife, manhattanCore, createStreetSigns, createCrowd, dress, seeded, KIT, createStreetProps, createPlaceSource, placeName, joinPlaceSources, indexFootprints, solveFrontages, createStorefronts, createInteraction, createATM, CityRides, PhoneBank, createPhoneHand, createPhone, describePlace, createFleet, createVehicleMeshLibrary, designFor, createSwitchShot, createPickerFlight, createTileStore, offersAt, shopRows, planRoom, buildRoom, roomKind, hasRoom, doorBlips, plateFor, createDemographics, characterAt, createTransitNetwork, busClock, busFare, createStreetBuses, clockTime, createBuses, createBusStops, createSheds, planSheds, createShedMesh, createDining, planDining, createDiningMesh, planStands, vendorOf, createStandMesh, createCollection, planTrash, createTrashMesh, aboveTheStreet, indexBikeLanes:trackBikeLanes, createLaneMarkings, bikeLaneParking, createBikeTraffic, cycleBalance, fitCyclist, PEDAL_PERIOD, createSkateboard, createBikeShare, planBikeDocks, createBikeDocks, menuFor, createSubway, createSubwayEntrances, SUBWAY_LAYER, FARE, indexKerbs, snapToKerb, grindCurb, formatDistance,
     // Bundled survey cells only: these tests stay offline.
     createStreetscape:options=>createStreetscape({...options,live:false,now:()=>timestamp}),
@@ -4782,4 +4782,40 @@ test('record bins reserve the sleeve for the register and purchased editions sur
     assert.equal(sim.player.carry,'folio-7');
     assert.equal(sim.cash,82);
   }finally{reopened.close();}
+});
+
+test('unarmed focus follows a conversation through a joke, a slight, an apology and a threat',async()=>{
+  const app=await bootHarness();
+  try {
+    app.click('start-button');app.click('view-button');app.frames(3);
+    const game=app.window.nycGame,sim=game.simulation,p=sim.player;
+    const press=key=>{app.key(key);app.key(key,false)};
+    const box=app.elements.get('social-prompts'),canvas=app.elements.get('world');
+    const person={x:p.x,y:p.y,z:p.z+1.45,age:0,s:3,side:0,stride:0,phase:0,run:{length:6,lengths:[0,6],points:[[p.x-3,p.z+1.45],[p.x+3,p.z+1.45]],normals:[[0,1]],width:3},state:'rest',wait:30,heading:Math.PI,look:dress('casual',seeded(414))};
+    game.crowd.people.unshift(person);
+    app.face(0);app.frames(24,100);
+    canvas.dispatch('pointerdown',{button:2,pointerId:1,clientX:60,clientY:60});
+    canvas.dispatch('mousedown',{button:2});
+    app.frames(3);
+    assert.equal(box.hidden,false);
+    assert.match(box.innerHTML,/Greet.*Insult.*Intimidate.*More/);
+    const say=key=>{press(key);app.frames(30,100);};
+    say('KeyE');
+    assert.equal(person.exchange.beat,1);
+    assert.match(box.innerHTML,/Follow up/);
+    assert.match(box.innerHTML,/bond-panel/);
+    const opening=app.elements.get('social-words').textContent;
+    assert.ok(opening);
+    say('KeyE');
+    assert.equal(person.exchange.beat,2);
+    assert.notEqual(app.elements.get('social-words').textContent,opening);
+    say('KeyT');
+    assert.ok(person.exchange.change.tension>0);
+    say('KeyE');
+    assert.ok(person.exchange.change.tension<0);
+    say('KeyB');
+    assert.equal(person.exchange.sharp,true);
+    assert.equal(sim.heat,0);
+    assert.deepEqual(app.errors,[]);
+  }finally{app.close();}
 });

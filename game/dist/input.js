@@ -82,6 +82,8 @@ export class Input {
       if(e.code==='Space' && !interfaceHandled && !e.repeat && this.context()==='walk')this.jumpPress='keyboard';
       if (!interfaceHandled && !e.repeat && e.code==='KeyH') this.pressHeadlights('keyboard',e.timeStamp);
       // X doubles as duck in a vehicle, where sample() reads the held key.
+      if(!interfaceHandled && !e.repeat && e.code==='KeyB' && this.focusing && this.context()==='walk' &&
+        !this.skating && !this.weaponControls())action('intimidate',e);
       if(!interfaceHandled && !e.repeat && e.code==='KeyX' && this.context()==='walk')action('useItem',e);
       if(!interfaceHandled && !e.repeat && e.code==='KeyJ' && this.context()==='walk' && !this.skating)action('grapple');
       if(this.skating && !interfaceHandled && !e.repeat){
@@ -231,6 +233,12 @@ export class Input {
     pad?.addEventListener('pointercancel',()=>{this.finger=null;});
   }
   get lookingBack() { return this.keys.has('KeyC') || this.padLookBack; }
+  socialButton(i){
+    if(!this.padAim || !this.socialActive || this.keyWheel || this.padWheel || this.context()!=='walk' ||
+       this.weaponControls() || i<12 || i>15)return false;
+    this.action(['shop','intimidate','taunt','interact'][i-12],{fromPad:true});
+    return true;
+  }
   get focusing() { return Boolean(this.mouseAim || this.padAim); }
   get aiming() { return this.weaponControls() && Boolean(this.mouseAim || this.padAim || this.aimToggled); }
   get dragging() { return this.dragPointer!==null; }
@@ -469,7 +477,7 @@ export class Input {
           const down=i===7 ? accelerator>.25 || pressed(i) : pressed(i);
           if(down && !this.padButtons[i]){
             if((i===14 || i===15) && this.padWheel)this.action('wheelCycle');
-            else if(!this.phoneButton(i)){
+            else if(!this.socialButton(i) && !this.phoneButton(i)){
               if(i===8)this.viewPress=0;
               else if(i===15 && driving)this.pressHeadlights('pad');
               else if(i===4 && walking)this.padWheel=this.action('weaponOpen')!==false;
