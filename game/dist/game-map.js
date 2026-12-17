@@ -1,3 +1,4 @@
+import {reputationLevel} from './reputation.js';
 import {streetDistance} from './street-distance.js';
 import { TransitMap } from './transit-map.js';
 import { airports } from './airport-data.js';
@@ -675,7 +676,36 @@ export class GameMap {
     try { const result = await this.onSpawn({ ...this.pin });if (result === true) this.setOpen(false); } catch (error) { this.setStatus(error?.message || 'That destination is unavailable.'); }
     finally { if (!this.disposed) this.setBusy(false); }
   }
-  update(sim, radarExpanded = false, workTarget = null) { if(this.workTarget!==workTarget)this.dirty=true;this.workTarget=workTarget;this.sim = sim;this.setPlayer(sim.player);this.drawMini(radarExpanded ? 600 : 300);if (this.open) { this.dimensions();if (this.dirty) this.draw(); } }
+  update(sim, radarExpanded = false, workTarget = null) {
+    if(this.workTarget!==workTarget)this.dirty=true;
+    this.workTarget=workTarget;this.sim=sim;
+    this.setPlayer(sim.player);
+    this.updateReputation(sim.reputation);
+    this.drawMini(radarExpanded ? 600 : 300);
+    if (this.open) { this.dimensions();if (this.dirty) this.draw(); }
+  }
+  updateReputation(rep){
+    const score=rep?.score??0;
+    if(this.markerScore===score && this.lastAction===rep?.last && this.goodTurns===rep?.goodTurns)return;
+    this.markerScore=score;this.lastAction=rep?.last;this.goodTurns=rep?.goodTurns;
+    const level=reputationLevel(score);
+    this.markerColor=level.color;
+    this.dirty=true;
+    const name=rep?.title??level.name;
+    const label=name+' · '+score+'/100';
+    const key=this.byId('game-map-reputation');
+    if(key){
+      key.style?.setProperty?.('--marker',level.color);
+      key.style?.setProperty?.('--value',score+'%');
+      this.byId('map-rep-label').textContent=label;
+      this.byId('map-rep-reason').textContent=rep?.description || 'Violence raises your score. Quiet play lowers it.';
+    }
+    const button=this.byId('map-button');
+    if(button){
+      button.setAttribute('aria-label','Open street map. Reputation, '+name+', '+score+' out of 100.');
+      button.title='Reputation · '+label;
+    }
+  }
   draw() {
     this.dirty = true;if (!this.open || this.disposed) return;
     const ratio = this.ratio = this.dimensions(), context = this.canvas.getContext('2d');context.setTransform(ratio, 0, 0, ratio, 0, 0);
@@ -864,7 +894,20 @@ export class GameMap {
       context.fillStyle = threat.kind === 'down' ? '#8d928a' : '#ff5d3c'; context.fillRect(x - 3, y - 3, 6, 6);
     }, false);
     if(!mini&&this.transit.marker){context.restore();return;}
-    const p = mapWorldToScreen(this.player, view);context.translate(p.x, p.y);context.rotate(-(this.player.angle || 0));context.fillStyle = '#f8f2df';context.strokeStyle = '#172127';context.lineWidth = 3;context.beginPath();context.moveTo(0, 12);context.lineTo(-8, -8);context.lineTo(0, -4);context.lineTo(8, -8);context.closePath();context.fill();context.stroke();context.restore();
+    const p=mapWorldToScreen(this.player,view);
+    context.translate(p.x,p.y);context.rotate(-(this.player.angle||0));
+    // The 440px radar is usually displayed at half resolution. Give the
+    // ring room to read at a glance while keeping the arrow independent.
+    const s=mini?1.25:.93;
+    context.fillStyle=this.markerColor||'#fffdf7';
+    context.strokeStyle='#101b24';context.lineWidth=2.4*s;
+    context.beginPath();context.arc(0,0,14.7*s,0,Math.PI*2);
+    context.fill();context.stroke();
+    context.lineJoin='round';context.lineWidth=2.7*s;
+    context.fillStyle='#fffdf7';context.beginPath();
+    context.moveTo(0,11*s);context.lineTo(-7*s,-7*s);context.lineTo(0,-3*s);context.lineTo(7*s,-7*s);
+    context.closePath();context.fill();context.stroke();
+    context.restore();
   }
   getState() { return { open: this.open, pin: this.pin && { ...this.pin }, view: { ...this.view }, busy: this.busy, route: this.route && { distance: this.route.distance, points: pointsOf(this.route).map(point => [...point]) } }; }
   dispose() { if (this.disposed) return;this.setOpen(false);this.disposed = true;for (const remove of this.listeners) remove();this.listeners = [];this.key.dispose();this.doors = [];this.doorsApart.clear();this.roadGrid.clear();this.chunks = null;this.dropSharpRoads();this.miniLandCache = null;this.drag = null; }

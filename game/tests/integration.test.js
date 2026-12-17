@@ -4884,3 +4884,28 @@ test('a coffee invitation seats the contact inside and opens the same friendship
     assert.equal(app.errors.length,0,app.errors[0]?.stack);
   }finally{app.close();}
 });
+
+test('a quiet escape keeps the reputation ring after the game is saved and reopened',async()=>{
+  let stored;
+  for(const loading of [false,true]){
+    const app=await bootHarness({stored});
+    try{
+      app.click('start-button');app.click('view-button');app.frames(2);
+      const sim=app.simulation();
+      if(!loading){
+        assert.equal(sim.reputation.score,0);
+        sim.police.neverWanted=true;
+        for(let i=0;i<3;i++)sim.offence('killing',{impactTarget:{}});
+        sim.reputation.help('tip');
+        sim.police.clear();
+      }
+      app.frames(9,100);
+      assert.equal(sim.stars,0);
+      assert.equal(sim.reputation.score,59);
+      assert.match(app.elements.get('map-rep-label').textContent,/Dangerous · 59\/100/);
+      stored=app.storage.get('nyc-after-hours-v1');
+      assert.equal(JSON.parse(stored).reputation.goodTurns,1);
+      assert.deepEqual(app.errors,[]);
+    }finally{app.close();}
+  }
+});

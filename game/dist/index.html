@@ -719,6 +719,11 @@
         <aside class="game-map-key" aria-label="Map key">
           <button id="game-map-key-toggle" type="button" aria-expanded="true" aria-controls="game-map-key-list">Map key</button>
           <div id="game-map-key-list">
+            <section id="game-map-reputation" aria-label="Your reputation">
+              <div><span>Reputation</span><strong id="map-rep-label"></strong></div>
+              <div class="map-rep-scale" aria-hidden="true"></div>
+              <p id="map-rep-reason"></p>
+            </section>
             <button type="button" id="game-map-transit" class="game-map-chip" style="--chip:#ffbd63" aria-pressed="false">Transit</button>
             <select id="transit-line" aria-label="Transit line" hidden></select>
             <button type="button" id="game-map-bike-lanes" class="game-map-chip" style="--chip:#80c4a4" aria-pressed="true">Bike lanes</button>
