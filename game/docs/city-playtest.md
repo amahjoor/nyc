@@ -116,3 +116,25 @@ This checklist tracks the web and desktop game. A checked item has been exercise
 
 - [ ] Compare visible wound and bleeding feedback after hits on pedestrians, shop staff and police. Check both interior and exterior lighting, including after a fall.
 - [ ] Check follow-up hits on a fallen or dead character from several angles. Verify the hit lands on the character before the floor when the shot intersects the body, without triggering a second death or report.
+
+## Large buildings
+
+- [ ] Visit schools and other large civic buildings alongside the garage work. Check full-size entrances, corridors, distinct rooms, stairs and sightlines from the street.
+
+## Conversation and movement
+
+- [ ] Knock a diner out of a chair. Check that they recover, return to it and finish their meal. Test with a blocked route, a colleague serving the table, and a genuine emergency.
+- [ ] Compare a group of solo diners, strangers on benches and subway riders. Check the length and spacing of phone breaks, people who never take one and those who put the phone away for company.
+- [ ] Bump into an idle clerk, a seated visitor and a server with full hands. Check the immediate reaction and the next exchange for incorrect assumptions about queues, props and tasks.
+- [ ] Hold focus on a person and move sideways, backwards and diagonally. Watch foot placement, body facing and direction changes at several speeds.
+
+## Terrain alignment
+
+- [ ] Revisit the Brooklyn Bridge–City Hall / Chambers St subway entrance marked 4, 5, 6, J and Z, beside the two-way green bike lane. The screenshot shows only the sign band and top of the windows along Corner Market, Marlow, East Coffee and Stride above the sidewalk. Check ground, roadway and building foundations before and after terrain streams, including from each end of the block.
+
+## Waterfront
+
+- [ ] Walk in, jump in and fall into the river from different heights. Try treading water, diving, swimming along the shore and climbing out at different landings. Check wakes, surface reflections, audio, breathing and the underwater camera.
+- [ ] Drive into the river slowly, then at speed. Check splash, loss of traction and power, floating, sinking and getting out. Repeat as a passenger and on a pier.
+- [ ] Board a ferry, watch it cast off and travel across the harbor, move onboard and get off at the destination. Check the return trip, waiting at the dock, fares, missed sailings and arriving at Ellis Island.
+- [ ] Cast from a pier, choose where a lure lands, watch for a bite, set the hook, play a fish against line tension and land or release it. Also test a missed bite, a lost fish and leaving the water's edge.
