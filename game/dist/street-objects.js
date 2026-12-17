@@ -119,7 +119,7 @@ export class StreetObjects {
     return nearest;
   }
 
-  contact(x, z, radius, y, actor, time, height = 1.6, stepFrom) {
+  contact(x, z, radius, y, actor, time, height = 1.6, stepFrom, carCamera=false) {
     let best = null;
     for (let i = Math.floor((x - radius) / CELL); i <= Math.floor((x + radius) / CELL); i++) {
       for (let j = Math.floor((z - radius) / CELL); j <= Math.floor((z + radius) / CELL); j++) {
@@ -134,6 +134,9 @@ export class StreetObjects {
             if(Math.abs(x-body.x)>reach || Math.abs(z-body.z)>reach)continue;
           }
           if (body.belowGrade && !Number.isFinite(y)) continue;
+          // A passing pole should cross the frame without pushing the
+          // camera into the back seat. Wide fixtures still occlude it.
+          if(carCamera && (body.half||0)+body.radius<.46)continue;
           // Static placement queries are also used by the handler to plan the
           // next patrol step. Only moving actors should hit the working animal.
           if(body.kind==='animal' && !actor)continue;

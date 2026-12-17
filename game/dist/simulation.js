@@ -1038,7 +1038,7 @@ export class Simulation {
       const road = landscape.kind === 'water' ? this._nearestEdge(x, z) : null;
       if (!road || road.distance > Math.max(1, finite(road.edge.road.width, 8) / 2 - radius)) keep(landscape);
     }
-    if (this.streetObjects.grid.size) keep(this.streetObjects.contact(x,z,radius,baseHeight,actor,this.elapsed,height,probe?.stepFrom));
+    if (this.streetObjects.grid.size) keep(this.streetObjects.contact(x,z,radius,baseHeight,actor,this.elapsed,height,probe?.stepFrom,probe?.carCamera));
     if (actor===this.player && (actor.mode==='walk' || actor.mode==='skate')) {
       const checkBike=bike=>{
         if(Math.abs(x-bike.x)>1.6 || Math.abs(z-bike.z)>1.6 || baseHeight>bike.y+1.15 || baseHeight+1.6<bike.y)return;

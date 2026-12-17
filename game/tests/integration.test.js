@@ -27,6 +27,7 @@ import { headlightSetting } from '../dist/vehicle-lights.js';
 import { renderStats, performanceName } from '../dist/vehicle-stats.js';
 import { availableCents, formatMoney, payFor, purchaseLimit } from '../dist/money.js';
 import { createShopLens, seesStreet, renderEnclosedShop, doorwayFraming, createRoomCamera } from '../dist/shop-view.js';
+import { chaseVehicle } from '../dist/car-camera.js';
 import { updateChaseHeight, clearTraffic } from '../dist/vehicle-presentation.js';
 import { neighborhoodShops } from '../dist/block-shops.js';
 import { mercerShops, MERCER_STREET } from '../dist/mercer.js';
@@ -448,7 +449,7 @@ async function bootHarness({ stored = null, displayStored = null, unavailableSto
       assert.equal(fullIndex.stats.buildingFeatures,index.stats.buildingFeatures);
       return createCityStream(geometryIndex,options);
     },
-    updateChaseHeight, clearTraffic, createCafeQuestions, createShopLens, seesStreet, renderEnclosedShop, doorwayFraming, createRoomCamera, MERCER_STREET, mercerShops, neighborhoodShops, cabinSeatPoint, createRearView, placeDriverCamera, throughDoorCamera, seatPlayer, fitDoorPose, doorwayRoot, streetTraces, updateRestraints, disposeRestraints, patrolCarbine, fitPatrol, cabinVisit, createCityGround, worldToGeographic, atlasZoomFor, createRoadStream, nearestStreet, localDestinations, createCityNavigation,
+    chaseVehicle, updateChaseHeight, clearTraffic, createCafeQuestions, createShopLens, seesStreet, renderEnclosedShop, doorwayFraming, createRoomCamera, MERCER_STREET, mercerShops, neighborhoodShops, cabinSeatPoint, createRearView, placeDriverCamera, throughDoorCamera, seatPlayer, fitDoorPose, doorwayRoot, streetTraces, updateRestraints, disposeRestraints, patrolCarbine, fitPatrol, cabinVisit, createCityGround, worldToGeographic, atlasZoomFor, createRoadStream, nearestStreet, localDestinations, createCityNavigation,
     createStreetDetail:(manifest,options)=>createStreetDetail(manifest,{...options,now:()=>timestamp}),
     renderStats, performanceName, availableCents, formatMoney, payFor, purchaseLimit, vehicleHandling, ...vehicleDetail, ...vehicleDamage, createCarSmoke, createCentralPark, GUN, carTop, setCarShell, nearestShotActor, shotObstruction, shotPose, traceShopShot, beforeDrop, fitCarExit, fitFallPose, fitPitchFeet, shared, ROOM_LAYER,
     fitPlayerBite, fitPurchase, carryPizzaBox, fitPlayerReading, fitFareTap, fingerPose, pinchOffset, setHandSource, isOpen, setOpeningHours, roomPoint, roomLocal, behindPartition, crossesFixture, roomRayDistance, roomOccupants, roomUnderFire, seatApproach, seatEyeOffset, seatHeight, beginRegisterTake, updateClerk, registerAction, fleeShop, inviteCustomer, populateShop, roomOccupantHit, createHumanShop:(meta,options)=>createHumanShop(meta,{...options,base:'./human/'}), createHumanMesh, createMotion, createAnimator, fitPose, streetStance, createFootwork, createPlayerAttention, fitJump, beforeBrace, fitBrace, coffeeVessel, fitDrink, gripOffsetFor, writeMovements, streetSight, createFigures, loadPerson, savePerson, foodPreviewOptions,openFoodCounter,openInventory,stepCounterOrder,promptTableService,browseShop, changeClothes, ownedWearables, wearing, createStreetLitter, createStreetScans, favoriteGift, fittedLook, patrolAppearance, carriedItems,createFoodHand,createContainerTosses,
@@ -1892,6 +1893,26 @@ test('chase camera tracks sustained turns promptly and previews forward travel w
     assert.ok(app.camera().quaternion.angleTo(stopped.quaternion)<.001,'stopped camera settles without oscillation');
     assert.equal(app.errors.length,0);
   }finally{app.close();}
+});
+
+test('the chase camera stays put when a basket or light pole crosses the sightline',async()=>{
+  const app=await bootHarness();
+  try{
+    const {pose}=await prepareChaseReplay(app);
+    const sim=app.simulation(),p=sim.player;
+    pose(0,16);app.frames(135);
+    const before=app.camera();
+    for(const [kind,radius,height] of [['basket',.31,.94],['lamp',.18,8.5],['bench',.6,1.1]]){
+      for(let i=0;i<16;i++){
+        sim.streetObjects.replace('fixtures',[{id:kind,kind,x:p.x+(i-8)*.155,z:p.z-2.4,y:p.y,radius,height}]);
+        app.frames();
+        const view=app.camera();
+        assert.ok(view.position.distanceTo(before.position)<.002);
+        assert.ok(view.quaternion.angleTo(before.quaternion)<.001);
+      }
+    }
+    assert.equal(app.errors.length,0);
+  }finally{app.close()}
 });
 
 test('manual driving orbit owns the view before chase assistance returns gradually',async()=>{

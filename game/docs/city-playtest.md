@@ -16,7 +16,7 @@ This checklist tracks the web and desktop game. A checked item has been exercise
 - [x] Park next to a post and approach the door. Check for a restricted opening or another safe way in. Try a complete vehicle arrest, from a stop and a chance to comply through getting out and being cuffed.
 - [ ] Match a booked taxi's name and portrait to the person behind the wheel. Get in, listen for the driver's question and choose a destination, including the map pin, without reopening the phone.
 - [ ] Drive into a mapped parking garage, leave a car, return to it, settle the fee and exit. Check what happens when someone tries to leave without paying.
-- [ ] Drive along a flat street, downhill, under a bridge and past traffic. Watch the camera for jolts while driving, looking around and aiming.
+- [x] Drive along a flat street, downhill, under a bridge and past traffic. Watch the camera for jolts while driving, looking around and aiming.
 - [ ] Find different convertibles in traffic. Check the open roof, glass, seated occupants, doors and camera in each.
 - [ ] Aim and fire from a car while steering. Check the view, bodywork, other occupants, hits and police response.
 - [ ] Witness a crime without getting involved. Follow a report, chase, arrest or escape. Try intervening and see how the people involved respond.
