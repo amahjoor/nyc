@@ -94,6 +94,12 @@ test('friends share one street scene, retain it on late join and elect a new pub
   assert.deepEqual(entry.motion.find(row=>row[0]===b.id).slice(2),[null,0,null,null,null,0,hinge]);
   b.send('motion',null,null,true,0,0,null,null,null,0,[car[0],1,1.8]);
   await wait(a.ws,m=>m.type==='city' && m.motion.some(row=>row[0]===b.id && row.length===8));
+  const pose=[0,0,0,0,0,0,0,'AA=='];
+  b.send('motion',pose,null,true,0,0,null,null,null,0,null,12);
+  const preview=await wait(a.ws,m=>m.type==='city' && m.motion.some(row=>row[9]===12));
+  assert.deepEqual(preview.motion.find(row=>row[0]===b.id).slice(8),[null,12]);
+  b.send('motion',pose,null,true,0,0,null,null,null,0,null,{text:'private'});
+  await wait(a.ws,m=>m.type==='city' && m.motion.some(row=>row[0]===b.id && row.length===8));
   b.send('motion',null,car,true,0);
   const motion=await wait(a.ws,m=>m.type==='city' && m.motion.some(row=>row[2]));
   assert.deepEqual(motion.motion[0][2],car);assert.equal(motion.seconds,0);

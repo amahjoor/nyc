@@ -5,6 +5,7 @@ import {createFeed} from './online-feed.js';
 import { pieModel } from './slice-rush.js';
 import { pizzaModels } from './slice-props.js';
 import { remoteCharacter } from './online-avatar.js';
+import {validPhone} from './phone-pages.js';
 import { SCENE_INTERVAL, validDoor } from './shared-scene.js';
 import { remoteDoors } from './online-doors.js';
 import { buildCar, createCarMaterial, wheelGeometry, WHEEL } from './vehicle-model.js';
@@ -263,9 +264,9 @@ export function createLobbyUI({scene,layers,sample,travel,route,showOnMap,announ
         // How far the lobby has brought the bus timetable forward for everyone.
         transit=Number.isFinite(m.transit) && m.transit>=0?m.transit:0;
         motion.clear();
-        for(const [peer,pose,ride,status,seat,craft,,armed,door] of m.motion){
+        for(const [peer,pose,ride,status,seat,craft,,armed,door,phone] of m.motion){
           const aboard=!ride && validBerth(craft)?craft:null;
-          motion.set(peer,{pose,ride,seat:validRider(seat)?seat:null,craft:aboard,armed:armed===1,door:validDoor(door)?door:null});
+          motion.set(peer,{pose,ride,seat:validRider(seat)?seat:null,craft:aboard,armed:armed===1,door:validDoor(door)?door:null,phone:validPhone(phone)?phone:0});
           if(aboard?.length===11)city.transport?.pilot(peer,aboard);
           const condition=status===1 || status===2?status:0;
           if((conditions.get(peer)||0)!==condition){
@@ -481,6 +482,7 @@ export function createLobbyUI({scene,layers,sample,travel,route,showOnMap,announ
       slainSent=state.status===1;
       const report=['motion',state.pose,state.ride,state.awake,state.heat,state.status||0,state.seat||null,state.craft||null,state.cab||null,state.armed?1:0];
       if(state.door)report.push(state.door);
+      else if(validPhone(state.phone))report.push(null,state.phone);
       socket.send(JSON.stringify(report));
       if(host===id && now-publishedAt>=SCENE_INTERVAL){
         publishedAt=now;socket.send(JSON.stringify(['scene',city.capture()]));
@@ -526,7 +528,7 @@ export function createLobbyUI({scene,layers,sample,travel,route,showOnMap,announ
       // The name stays readable above a craft with someone inside it, a passenger's a line above the pilot's.
       if(inside)p.tag.position.y=(craft.spec.eye?.[0]||2)+2.6+(state.craft.length===1?tagSize*distance*1.08:0);
       p.figure.visible=!(p.mode>=1 && p.mode<=3 && state?.ride);
-      p.character.frame(state?.pose,p.figure.rotation.y,f,now,pickupShirt?.(peerId),turn,inside);
+      p.character.frame(state?.pose,p.figure.rotation.y,f,now,pickupShirt?.(peerId),turn,inside,state?.phone);
       p.character.arm(Boolean(state?.armed) && !car && !craft);
       if(!inside && p.group.visible && !conditions.get(peerId)){
         // In a seat the body is wherever the car or the bike has it, and is hit only where it is drawn.

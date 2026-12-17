@@ -63,5 +63,5 @@ This checklist tracks the web and desktop game. A checked item has been exercise
 
 - [x] Join a friend in the front seat. Watch the doors from each client as you get in and out, and check that the driver keeps control.
 - [x] Drive through a complete turn and follow moving traffic. Occupants should face forward and stay with their seats between updates.
-- [ ] Sit down with the phone. Check the grip and the screen in third person while switching apps.
-- [ ] Have a friend look at the phone from nearby. Check that a small preview follows the app and goes away when the phone closes. Keep personal details private.
+- [x] Sit down with the phone. Check the grip and the screen in third person while switching apps.
+- [x] Have a friend look at the phone from nearby. Check that a small preview follows the app and goes away when the phone closes. Keep personal details private.

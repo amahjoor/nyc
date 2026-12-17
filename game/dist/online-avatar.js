@@ -1,3 +1,5 @@
+import {createHandset,placeHandset} from './phone-preview.js';
+import {validPhone} from './phone-pages.js';
 import { createHumanMesh } from './human-mesh.js';
 import { tidyPerson } from './human-designs.js';
 import { withTeamShirt } from './human-looks.js';
@@ -31,7 +33,7 @@ export function capturePose(body, player) {
 export function remoteCharacter(group, layers, getShop, makeGun = null) {
   let desired=tidyPerson(null), seen=null, body=null, pending=false, disposed=false, retry=0;
   let shirt=null,seenShirt=null;
-  let previousPose='', bytes='', target=null, gun=null;
+  let previousPose='', bytes='', target=null, gun=null, handset=null;
   function dropGun() {
     gun?.traverse(part=>{part.geometry?.dispose();part.material?.dispose();});
     gun?.removeFromParent();gun=null;
@@ -45,7 +47,7 @@ export function remoteCharacter(group, layers, getShop, makeGun = null) {
       const next=createHumanMesh(built,built.look);
       next.mesh.name='Player character';
       next.mesh.traverse(part=>layers.forEach(layer=>part.layers.enable(layer)));
-      if(body){dropGun();group.remove(body.mesh);body.dispose();}
+      if(body){dropGun();handset?.dispose();handset=null;group.remove(body.mesh);body.dispose();}
       body=next;target=next.mesh.quaternion.clone();group.add(body.mesh);seen=design;seenShirt=colour;
     }).catch(()=>{retry=performance.now()+3000;}).finally(()=>{pending=false;});
   }
@@ -53,10 +55,11 @@ export function remoteCharacter(group, layers, getShop, makeGun = null) {
     dress(design){desired=tidyPerson(design);},
     // `turn` is how far a carrying car has turned since the pose was taken in it.
     // `hidden` is for someone inside an aircraft, a boat or a bus, where nobody is drawn.
-    frame(pose,heading,f,now,teamColour=null,turn=0,hidden=false){
+    frame(pose,heading,f,now,teamColour=null,turn=0,hidden=false,phone=0){
       shirt=teamColour;
       load(now);
       if(!body)return;
+      if(handset)handset.phone.visible=false;
       body.mesh.visible=!hidden;
       if(hidden)return;
       body.mesh.rotation.y=heading+(pose?.[3]||0);
@@ -71,6 +74,16 @@ export function remoteCharacter(group, layers, getShop, makeGun = null) {
         target.set((bytes.charCodeAt(k)-128)/127,(bytes.charCodeAt(k+1)-128)/127,
           (bytes.charCodeAt(k+2)-128)/127,(bytes.charCodeAt(k+3)-128)/127).normalize();
         body.bones[i].quaternion.slerp(target,f);
+      }
+      if(validPhone(phone)){
+        if(!handset){
+          handset=createHandset();
+          handset.phone.traverse(part=>layers.forEach(layer=>part.layers.enable(layer)));
+          placeHandset(handset.phone,body);
+          body.bones[body.rig.index.get('hand_l')].add(handset.phone);
+        }
+        handset.phone.visible=true;
+        handset.paint(phone);
       }
     },
     /** Show or put away the pistol in their hand. */
@@ -91,6 +104,6 @@ export function remoteCharacter(group, layers, getShop, makeGun = null) {
       }else prop.position.set(.15*Math.cos(heading)+.28*Math.sin(heading),1.02,.28*Math.cos(heading)-.15*Math.sin(heading));
       prop.rotation.y=heading;
     },
-    dispose(){disposed=true;if(body){dropGun();group.remove(body.mesh);body.dispose();}}
+    dispose(){disposed=true;handset?.dispose();if(body){dropGun();group.remove(body.mesh);body.dispose();}}
   };
 }
