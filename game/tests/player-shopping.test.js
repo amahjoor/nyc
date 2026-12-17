@@ -440,7 +440,7 @@ test('an uncollected café cup follows a guest to their seat and clears on cance
 });
 
 test('a customer can carry two sleeves, put one back and pay only for the other',()=>{
-  const {sim,bag,view}=store('music',7,11,'Downtown Records');
+  const {sim,bag,view,checkout}=store('music',7,11,'Downtown Records');
   try{
     const place=view.plan.place,[one,two]=fittingStock(place),sales=[];
     const options={unpaid:true,sale:(_shop,n)=>sales.push(n)};
@@ -454,6 +454,8 @@ test('a customer can carry two sleeves, put one back and pay only for the other'
     assert.equal(sim.player.carry,one.sku);
     assert.equal(bag.returnStock(place,two),false);
     assert.equal(bag.charges(place),one.price);
+    assert.equal(bag.payCharges(place),false);
+    checkout();
     assert.equal(bag.payCharges(place),true);
     assert.equal(bag.payCharges(place),false);
     assert.equal(sim.player.carry,one.sku);
@@ -515,11 +517,12 @@ test('a guest can beat the server to their plate, then hand it back only at the 
 });
 
 test('a thrown mug costs a single collectible and never comes back on the receipt',()=>{
-  const {sim,view,bag}=store('gifts',8,12,'NYC souvenirs');
+  const {sim,view,bag,checkout}=store('gifts',8,12,'NYC souvenirs');
   try{
     const place=view.plan.place,item=fittingStock(place).find(i=>i.form==='mug'),{sku}=item;
-    sim.buy=item=>bag.pay(item.price,place.name);
     assert.ok(purchaseStock(sim,place,item));
+    checkout();
+    assert.ok(bag.payCharges(place));
     assert.equal(bag.heldEmpty(),item);
     assert.equal(bag.tossEmpty(()=>1),null);
     sim.favoriteGift=sku;assert.equal(bag.tossEmpty(),null);

@@ -3,7 +3,7 @@ import * as THREE from './vendor/three.module.min.js';
 import { createHumanMesh } from './human-mesh.js';
 import { showroomModel,disposeSample } from './showroom-models.js';
 import {records,listenAtDeck} from './record-player.js';
-import { fittedLook, purchaseStock, ownsWearable, ownedWearables, wearing } from './shop-stock.js';
+import { fittedLook, portableStock, purchaseStock, ownsWearable, ownedWearables, wearing } from './shop-stock.js';
 import { fitPose } from './body-motion.js';
 import { HAIR_COLOURS } from './human-looks.js';
 
@@ -243,9 +243,9 @@ export function browseShop({$,sim,interaction,title,menu,available,order,getLook
   const checkout=back=>{
     const due=sim.shopping.charges(shop),room=sim.room,reg=room?.register;
     if(!due)return [];
-    const near=!reg || Math.hypot(room.a-reg.a,room.b-reg.b)<1.65;
+    const near=sim.shopping.atRegister(shop) || (!reg && !sim.shopping.basket?.charges?.some(line=>line.item));
     return [{name:'Pay outstanding bill',note:'$'+due.toFixed(2)+(near?'':' · At the register'),disabled:!near,checkout:()=>{
-      if(sim.shopping.payCharges(shop))save();
+      if(sim.shopping.payCharges(shop)){save();return;}
       back();
     }}];
   };
@@ -299,7 +299,9 @@ export function browseShop({$,sim,interaction,title,menu,available,order,getLook
   const catalog=(selected=0)=>{
     stay();tryOn(null);fitting(null);
     const rows=others.map(item=>({name:item.name,note:price(item),item}));
-    rows.push(...checkout(()=>catalog(selected)));
+    const bill=checkout(()=>catalog(selected));
+    if(bill.length && !bill[0].disabled)rows.unshift(...bill);
+    else rows.push(...bill);
     if(shelves.length)rows.push({name:'Back to sections',back:true});
     interaction.openList(title,rows,row=>{
       if(row.checkout)return row.checkout();
@@ -310,8 +312,10 @@ export function browseShop({$,sim,interaction,title,menu,available,order,getLook
   };
   const inspect=item=>{
     const matching=fittedLook(getLook(),item), owned=ownsWearable(sim,item);
+    const carry=portableStock(item);
     const affordable=owned || purchaseLimit(sim)>=item.price;
     const options=[
+      carry?{name:'Pick up',note:price(item)+' at register',action:'unpaid'}:
       {name:owned?'Wear again':matching?(item.slot==='hair'?'Get this cut':'Buy and wear'):'Buy item',note:owned?'Owned':'$'+item.price.toFixed(2),disabled:true,action:'buy'},
       {name:'Next '+(item.slot==='hair'?'style':'item'),action:'next'},
       {name:'Back to selection',action:'back'},
@@ -323,10 +327,10 @@ export function browseShop({$,sim,interaction,title,menu,available,order,getLook
       options.splice(1,0,{name:playing?'Stop the record':'Listen at the turntable',note:track.title+' · '+track.artist,
         action:playing?'stop':'listen'});
     }
-    if(!owned)options.push({name:'Take item and pay at checkout',note:price(item)+' due',action:'unpaid'});
+    if(!owned && !carry)options.push({name:'Take item and pay at checkout',note:price(item)+' due',action:'unpaid'});
     if(sim.shopping.pendingStock?.(item))options.push({name:'Put one back',action:'return'});
     const count=sim.purchases?.[item.sku] || 0;
-    const message=!affordable?'You need $'+(item.price-purchaseLimit(sim)).toFixed(2)+' more.':count && !matching?'In your collection · '+count:item.author?'By '+item.author:'';
+    const message=carry?(count?'You own '+count+'. ':'')+'Take it to the cashier to pay.':!affordable?'You need $'+(item.price-purchaseLimit(sim)).toFixed(2)+' more.':count && !matching?'In your collection · '+count:item.author?'By '+item.author:'';
     let open=true;
     const panel=$('shop-preview'), status=$('mirror-status');
     const controls=interaction.openList(item.name,options,row=>{
@@ -366,7 +370,7 @@ export function browseShop({$,sim,interaction,title,menu,available,order,getLook
       mirror.show(item,matching,grow,moves).then(ready=>{
         if(!open || !ready)return;
         status.textContent='Drag or use ← → to rotate';
-        if(affordable)controls.enable(0);
+        if(affordable && !carry)controls.enable(0);
       }).catch(()=>{if(open)status.textContent='Preview unavailable. Choose another item or reopen the shop.';});
     } catch {
       status.textContent='3D preview unavailable on this device.';

@@ -125,11 +125,24 @@ export function ownsWearable(sim,item) {
   return ['top','bottom','shoes','bag'].includes(item.slot) && sim.purchases?.[item.sku] > 0;
 }
 
-export function purchaseStock(sim, shop, item, {unpaid=false,sale}={}) {
+export function portableStock(item) {
+  return !item.design && !item.home && ['album','book','keepsake','phone','ringSample'].includes(item.model);
+}
+
+// The save already contains counts by SKU. Rebuild the original edition,
+// including the exact cover or pressing, without needing to revisit the shop.
+let goods;
+export function ownedStock(sim) {
+  goods??=new Map([...albums,...booksForSale('books'),...phones,...jewels].map(item=>[item.sku,item]));
+  return Object.keys(sim.purchases||{}).reverse().filter(sku=>sim.purchases[sku]>0)
+    .map(sku=>goods.get(sku)).filter(Boolean);
+}
+
+export function purchaseStock(sim, shop, item, {unpaid=portableStock(item),sale}={}) {
   if (sim.room?.place !== shop || !fittingStock(shop).some(row=>row.sku===item.sku)) return null;
   if (ownsWearable(sim,item)) return {paid:0};
-  const portable=!item.design && !item.home && ['album','book','keepsake','phone','ringSample'].includes(item.model);
-  if(portable && (sim.shopping?.eating || sim.shopping?.order || sim.player?.armed))return null;
+  const portable=portableStock(item);
+  if(portable && (!unpaid || sim.shopping?.eating || sim.shopping?.order || sim.player?.armed))return null;
   if (unpaid ? !sim.shopping.charge(shop,item.price,sale,portable?item:null) : !sim.buy(item,{sale})) return null;
   if(portable)sim.shopping?.presentStock(item,unpaid);
   if (item.slot !== 'hair' && !(portable && unpaid)) {

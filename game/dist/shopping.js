@@ -217,9 +217,16 @@ export class Shopping{
   }
   charges(place){return this.basket?.shop===place.id?this.basket.charges?.reduce((sum,line)=>sum+line.price,0)||0:0;}
   total(place){return this.charges(place)+(this.basket?.shop===place.id?this.basket.units.reduce((sum,s)=>sum+groceryPrice(place,groceries[s.id]),0):0);}
+  atRegister(place){
+    const {room,doorway,player}=this.sim;
+    if(room?.place.id!==place.id || player.armed || doorway?.handoff || !withinCheckoutReach(room.register,room))return false;
+    const clerk=doorway?.clerk;
+    return !clerk || !(clerk.gone || clerk.dead || clerk.escape || clerk.reaction?.fall || clerk.hostage);
+  }
   payCharges(place){
     const due=this.charges(place);
     if(this.sim.room?.place.id!==place.id || this.eating || this.order || !due || !this.canPay(due))return false;
+    if(this.basket.charges.some(line=>line.item) && !this.atRegister(place))return false;
     const tender=this.pay(due,place.name);
     if(!tender)return false;
     this.settleCharges(place,tender);
