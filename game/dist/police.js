@@ -11,6 +11,7 @@ import { roomHasSight, roomLocal, roomPoint, walkRoom } from './room.js';
 import { peopleInRoom, roomWalkStep, shopAisle } from './room-walk.js';
 import { shopStairRoute } from './shop-entrance.js';
 import { streetRoomLine } from './weapon-aim.js';
+import { MAX_STARS, OFFENCES, SUSTAINED, starsFor, evadeTime, heatRadius, heatTime } from './wanted.js';
 
 // The police: how wanted the player is, who is sent, how they hunt, and how it
 // ends. The simulation owns the cars and moves them along the streets; this
@@ -27,41 +28,14 @@ const TAU = Math.PI * 2;
 const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const turnDelta = (from, to) => ((to - from + Math.PI) % TAU + TAU) % TAU - Math.PI;
-export const MAX_STARS = 5;
+// How wanted the player is for what, and how long the police keep looking, is the ladder in wanted.js.
+export { MAX_STARS, OFFENCES, evadeTime };
 // Patrol cars answering, by stars.
-const UNITS = [0, 1, 2, 4, 6, 8], MAX_PATROLS = 14, MAX_OFFICERS = 10;
-// What the player can be wanted for. `heat` is what one of them adds, in
-// stars, and `cap` the most stars that kind of thing brings however often it
-// is done: running red lights all night is still one star. Nothing is known
-// to the police unless one of them sees it or somebody who did calls it in:
-// `reach` is how far off a bystander notices, in metres, and `call` how
-// likely each one who does is to pick up a phone. `certain` is done to the
-// police themselves.
-export const OFFENCES = {
-  redLight: { heat: .5, cap: 1, minor: true },
-  fare: { heat: .3, cap: 1, reach: 12, call: .15, minor: true },
-  reckless: { heat: .4, cap: 1, reach: 24, call: .15, minor: true },
-  collision: { heat: .5, cap: 1, reach: 30, call: .25, minor: true },
-  glass: { heat: .5, cap: 1, reach: 24, call: .3 },
-  theft: { heat: 1, cap: 1, reach: 16, call: .45 },
-  pickpocket: { heat: 1, cap: 1, reach: 7, call: .22, watch: 12 },
-  assault: { heat: .7, cap: 2, reach: 26, call: .35 },
-  robbery: { heat: 1, cap: 2, reach: 30, call: .6 },
-  carjack: { heat: 1, cap: 2, reach: 35, call: .45 },
-  runDown: { heat: 1, cap: 2, reach: 40, call: .45 },
-  brandish: { heat: .55, cap: 1, reach: 20, call: .35, minor: true },
-  gunfire: { heat: 1, cap: 3, reach: 90, call: .5 },
-  killing: { heat: 1.5, cap: 3, reach: 45, call: .6 },
-  ramPatrol: { heat: .34, cap: 3, certain: true },
-  hitOfficer: { heat: 1, cap: 3, certain: true },
-  officerDown: { heat: 2, cap: 4, certain: true },
-};
+const UNITS = [0, 1, 2, 4, 6, 8, 10], MAX_PATROLS = 14, MAX_OFFICERS = 10;
 // How far a unit notices a crime that is not the one it is chasing.
 const WATCH = 55;
 const WARNING_WINDOW = 16, FLEE_TIME = 8;
 const DOOR_APPROACH = {a:0,b:-.75}, DOOR_INSIDE = {a:0,b:.6};
-// Seconds out of sight before the police give up, by stars.
-export const evadeTime = stars => 18 + 8 * stars;
 // How far a unit sees in a chase and in a search, how near it notices
 // whatever its heading, and the half-angle of what it watches while searching.
 export const SIGHT = { chase: 90, search: 62, changed: 24, close: 14, cone: 55 * Math.PI / 180 };
@@ -115,6 +89,11 @@ export class Police {
     this.arrest = 0; this.roadside=null; this.checkDoorAt=0; this.searchRoom = null;
     // Calls on their way in, who has died, and what the police last saw the player in.
     this.calls = []; this.killed = 0; this.fallen = 0; this.known = null; this.armed = false;
+    // How many people the police know were hurt, how often a patrol car was rammed, and how long four stars have lasted.
+    this.victims = 0; this.rammed = 0; this.heldTime = 0;
+    // What the police know the player by, and the area that stays hot once a search is given up.
+    this.facts = { vehicle: null, outfit: null, face: null, weapon: false }; this.hot = null;
+    this._describeAt = 0; this._heatLookAt = 0;
     this._seen = false; this._unseen = 0; this._lookAt = 0; this._dispatchAt = 0; this._stoppedFor = 0; this._saidAt = -Infinity;
     this.localResponse = false;
     this.localResponders = null;
@@ -220,12 +199,45 @@ export class Police {
   /** What the player is in: the police look for that, and are slower to know them in anything else. */
   _ride() { const player = this.sim.player; return player.mode === 'drive' ? player.vehicleId : player.mode; }
 
-  /** The most stars an offence can bring: more once people have died. */
+  /** The most stars an offence would bring now, done with a gun in front of the police. */
   ceiling(kind) {
-    const cap = OFFENCES[kind].cap;
-    if (kind === 'officerDown') return this.fallen >= 3 ? 5 : cap;
-    if (kind === 'killing') return this.killed >= 8 ? 5 : this.killed >= 4 ? 4 : cap;
-    return cap;
+    return starsFor(kind, { direct: true, armed: true, victims: this.victims, fallen: this.fallen, rams: this.rammed });
+  }
+
+  /** Where the pursuit stands (a key of STATUS in wanted.js): what the look of the stars says. */
+  get status() {
+    if (!this.stars) return this.hot ? 'heat' : this.calls.some(call => !OFFENCES[call.kind].minor) ? 'reported' : 'clear';
+    if (this.state === 'chase') return 'pursuit';
+    // Seen once, they are looking for somebody they know. Before that they have a description, or nothing.
+    return this.chaseTime > 0 ? 'lost' : this.known === null ? 'unknown' : 'wanted';
+  }
+
+  /** The stars to show: those of the pursuit, or those the hot area would bring back. */
+  get shownStars() { return this.stars || this.hot?.stars || 0; }
+
+  /** What the player is like now, as far as the police could tell: the car, the clothes, the look and a gun in hand. */
+  _appearance() {
+    const sim = this.sim, player = sim.player, look = sim.appearance?.() || {};
+    return { vehicle: player.mode === 'drive' ? player.vehicleId ?? null : null, outfit: look.outfit ?? 'plain', face: look.face ?? 'plain', weapon: Boolean(player.armed) };
+  }
+
+  /** The police, or a witness who could say, got a look at the player: what they were in and how they looked. */
+  _describe() {
+    const now = this._appearance(), facts = this.facts;
+    if (now.vehicle !== null) facts.vehicle = now.vehicle;
+    facts.outfit = now.outfit; facts.face = now.face;
+    if (now.weapon) facts.weapon = true;
+  }
+
+  /** Which of the things the police know the player by are true of them now (keys of CLUES in wanted.js). */
+  get clues() {
+    const facts = this.hot?.facts ?? this.facts, now = this._appearance(), out = [];
+    if (!this.shownStars) return out;
+    if (facts.vehicle !== null && facts.vehicle === now.vehicle) out.push('vehicle');
+    if (facts.outfit !== null && facts.outfit === now.outfit) out.push('outfit');
+    if (facts.face !== null && facts.face === now.face) out.push('face');
+    if (facts.weapon && now.weapon) out.push('weapon');
+    return out;
   }
 
   _windowLine(unit,view=this._activeRoom(),target=null) {
@@ -263,7 +275,7 @@ export class Police {
    * Returns how the incident was noticed, or null.
    */
   offence(kind, { x, y, z, message = '', seen = false, witnessReport = false, victim = null,
-    severity = 1, identified = true, collision = false, localResponse = Boolean(this.sim.room), roomView } = {}) {
+    severity = 1, identified = true, collision = false, weapon = null, localResponse = Boolean(this.sim.room), roomView } = {}) {
     const sim = this.sim, spec = OFFENCES[kind], player = sim.player;
     if (!spec) throw new Error(`no such offence: ${kind}`);
     if (this.neverWanted) return null;
@@ -272,7 +284,8 @@ export class Police {
     const height=Number.isFinite(y)?y:location.floor??player.y;
     if(Number.isFinite(height))at.y=height;
     const view = localResponse ? roomView ?? this._activeRoom() : null;
-    const record={kind,at,collision,belowStreet:Boolean(sim.subway?.belowStreet),message,localResponse,severity,known:identified?this._ride():null,view};
+    const record={kind,at,collision,belowStreet:Boolean(sim.subway?.belowStreet),message,localResponse,severity,known:identified?this._ride():null,view,
+      weapon:weapon ?? (kind==='robbery' && Boolean(player.armed))};
     const queued=kind==='gunfire'?this.calls.findIndex(call=>call.kind===kind&&distance(call.at,at)<25):-1;
     const seenInside = view && view === this._activeRoom() && this.officers.some(officer => officer.room === view && !officer.reaction &&
       distance(officer,at) < WATCH && roomHasSight(view,officer,sim.player));
@@ -284,7 +297,7 @@ export class Police {
     }
     if(kind==='gunfire' && (!localResponse || view) && this.watching(at,view ? 24 : 35,true)){
       if(queued!==-1)this.calls.splice(queued,1);
-      this._charge({...record,known:null});return 'heard';
+      this._charge({...record,known:null},false,true);return 'heard';
     }
     let near=0;
     if(!witnessReport){
@@ -308,24 +321,38 @@ export class Police {
     return 'called';
   }
 
-  _charge({kind,at,collision,belowStreet,message,localResponse,severity,known,view}, direct = false) {
+  _charge({kind,at,collision,belowStreet,message,localResponse,severity,known,view,weapon}, direct = false, heard = false) {
     const sim=this.sim, spec=OFFENCES[kind];
-    const amount=spec.heat*clamp(severity,0,3);
-    if(spec.minor && !this.stars){
-      if(sim.elapsed>=this.warningUntil)this.warningHeat=0;
-      this.warningHeat+=amount;
-      this.warningUntil=sim.elapsed+WARNING_WINDOW;
-      if(this.warningHeat<1-1e-9){
-        if(direct)this._say(kind==='brandish'?'Police warning. Put the weapon away.':'Patrol warning. Take it easy.');
-        return;
+    if(spec.minor){
+      // A small thing earns a warning. Enough of them close together is a star, and no more than that.
+      if(!this.stars){
+        if(sim.elapsed>=this.warningUntil)this.warningHeat=0;
+        this.warningHeat+=spec.weight*clamp(severity,0,3);
+        this.warningUntil=sim.elapsed+WARNING_WINDOW;
+        if(this.warningHeat<1-1e-9){
+          if(direct)this._say(kind==='brandish'?'Police warning. Put the weapon away.':'Patrol warning. Take it easy.');
+          return;
+        }
+        this.warningHeat=0;
+        sim.heat=1;
       }
-      this.warningHeat=0;
-      sim.heat=1;
     }else{
       if(kind==='killing')this.killed++;
       if(kind==='officerDown')this.fallen++;
-      const cap=this.ceiling(kind);
-      if(sim.heat<cap)sim.heat=Math.min(cap,sim.heat+amount);
+      if(kind==='ramPatrol')this.rammed++;
+      if(spec.victim)this.victims++;
+      // A crime brings its own level (wanted.js) and does not add to what is there.
+      let stars=starsFor(kind,{direct:direct || heard,armed:Boolean(weapon),victims:this.victims,fallen:this.fallen,rams:this.rammed});
+      // Done where the police are still looking for somebody, it brings back all they were looking for.
+      if(this.hot && distance(at,this.hot)<this.hot.radius)stars=Math.max(stars,this.hot.stars);
+      if(sim.heat<stars)sim.heat=stars;
+    }
+    // Whoever saw it can say what the player was in and how they looked.
+    if(direct || known!==null)this._describe();
+    if(sim.heat>0 && this.hot){
+      for(const key of ['vehicle','outfit','face'])this.facts[key]??=this.hot.facts[key];
+      this.facts.weapon ||= this.hot.facts.weapon;
+      this.hot=null;
     }
     // The follow-up stays at the reported location when the pursuit moves away.
     let units;
@@ -408,9 +435,13 @@ export class Police {
       sim.heat = 0; sim.spotted = false;
       if (this.state !== 'clear') this._standDown();
       this._offDuty(dt);
-      return;
+      if (this.hot) this._heat();
+      if (!(sim.heat > 0)) return;
     }
     sim.heat = Math.min(MAX_STARS, sim.heat);
+    // Four stars that go on, with officers down, become five.
+    this.heldTime = this.stars === SUSTAINED.stars && this.fallen ? this.heldTime + dt : 0;
+    if (this.heldTime >= SUSTAINED.seconds) { sim.heat = SUSTAINED.stars + 1; this.heldTime = 0; }
     if (this.state === 'clear') this.report();
     const speed = this._playerSpeed();
     if (sim.elapsed >= this._lookAt) { this._lookAt = sim.elapsed + 0.1; this._seen = this._look(); }
@@ -420,6 +451,7 @@ export class Police {
       this.searchRoom = this._activeRoom();
       this.lastKnown = { x: player.x, z: player.z };
       this.known = this._ride();
+      if (sim.elapsed >= this._describeAt) { this._describeAt = sim.elapsed + 1; this._describe(); }
       this.chaseTime += dt;
       // A sustained escape can add a second star. Moving away briefly does not.
       const fleeing=speed>(player.mode==='drive'?10:4.5);
@@ -437,9 +469,7 @@ export class Police {
         this.searchTime += dt;
         this.evade -= dt;
         if (this.evade <= 0) {
-          sim.heat = 0; sim.spotted = false;
-          this._standDown();
-          sim._say('You lost the police.', 5);
+          this._cool();
           return;
         }
       }
@@ -456,6 +486,32 @@ export class Police {
     this._officers(dt);
     this._helicopter(dt);
     if (sim.health > 0 && !sim.ending) this._arrests(dt);
+  }
+
+  /** The search is given up. The area round where the player was last seen stays hot: there they still know what to look for. */
+  _cool() {
+    const sim = this.sim, stars = this.stars, at = this.lastKnown || sim.player;
+    const hot = { x: at.x, z: at.z, radius: heatRadius(stars), stars, until: sim.elapsed + heatTime(stars), facts: { ...this.facts } };
+    sim.heat = 0; sim.spotted = false;
+    this._standDown();
+    this.hot = hot;
+    sim._say('You lost the police. They are still looking round here.', 5);
+  }
+
+  /** In a hot area any patrol that sees the player as they were described knows them again, and it is a pursuit once more. */
+  _heat() {
+    const sim = this.sim, hot = this.hot, player = sim.player;
+    if (sim.elapsed >= hot.until) { this.hot = null; sim._say('The heat has died down.', 4); return; }
+    if (sim.elapsed < this._heatLookAt) return;
+    this._heatLookAt = sim.elapsed + .25;
+    if (this.neverWanted || distance(player, hot) > hot.radius || sim.room || sim.subway?.belowStreet) return;
+    const clues = this.clues;
+    if (!clues.length || !this.watching(player, SIGHT.search)) return;
+    const what = clues.includes('vehicle') ? 'the car' : clues.includes('weapon') ? 'the gun' : clues.includes('outfit') ? 'your clothes' : 'you';
+    this.facts = { ...hot.facts }; this.hot = null;
+    sim.heat = hot.stars;
+    this.report(player, false, true, this._ride());
+    this._say('A patrol recognised ' + what + '.', 5);
   }
 
   /** Can anyone see the player? Sets `_sees` on each car, `sees` on each officer and the helicopter. */
@@ -1135,7 +1191,7 @@ export class Police {
       if(leg)officer.limpUntil=this.sim.elapsed+9;
     }
     if (officer.health <= 0) this._down(officer, 'Officer down. Requesting backup.', 1);
-    else this.offence('hitOfficer', { x: officer.x, y: officer.y, z: officer.z, message: 'You shot a police officer.' });
+    else this.offence('hitOfficer', { x: officer.x, y: officer.y, z: officer.z, weapon: true, message: 'You shot a police officer.' });
     return officer.health <= 0;
   }
 
@@ -1216,6 +1272,8 @@ export class Police {
     this.lastKnown = null;
     this.evade = 0; this.searchTime = 0; this.chaseTime = 0; this.fleeTime = 0; this.arrest = 0; this.roadside=null; this.searchRoom = null;
     this.killed = 0; this.fallen = 0; this.known = null;
+    this.victims = 0; this.rammed = 0; this.heldTime = 0;
+    this.facts = { vehicle: null, outfit: null, face: null, weapon: false };
     this.warningHeat = 0; this.warningUntil = 0;
     this.localResponse = false;
     this.localResponders = null;

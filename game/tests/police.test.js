@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Simulation } from '../dist/simulation.js';
 import { MAX_STARS, evadeTime, SIGHT, HELICOPTER, OFFENCES, hitChance } from '../dist/police.js';
+import { starsFor } from '../dist/wanted.js';
 import { roomLocal, roomPoint, ShopDoor } from '../dist/room.js';
 
 const street = (id, points, width = 10) => ({ id, name: id.toUpperCase(), points, width, oneway: false, kind: 'residential', roadwayType: 1, fromLevel: 13, toLevel: 13 });
@@ -144,13 +145,13 @@ test('an officer backs out of a dead end and approaches a suspect around the obs
   assert.ok(Math.hypot(officer.x-sim.player.x,officer.z-sim.player.z)<2,'the officer reaches the suspect');
 });
 
-test('crimes add up to five stars and no further', () => {
+test('what the police already know of adds up to six stars and no further', () => {
   const sim = alone(new Simulation(grid({ roads: [] })));
   assert.equal(sim.stars, 0);
   sim.crime(0.4); assert.equal(sim.stars, 1);
   sim.crime(1); assert.equal(sim.stars, 2);
   for (let i = 0; i < 9; i++) sim.crime(1);
-  assert.equal(sim.heat, MAX_STARS); assert.equal(sim.stars, 5);
+  assert.equal(sim.heat, MAX_STARS); assert.equal(sim.stars, 6);
   assert.deepEqual(sim.police.lastKnown, { x: sim.player.x, z: sim.player.z }, 'a report says where the player is');
   assert.equal(sim.police.state, 'search');
 });
@@ -518,18 +519,112 @@ test('a store alarm can alert a posted officer without spawning reinforcements a
   assert.ok(patrols(sim).some(car=>car._dispatched),'a separate street crime can call for reinforcements');
 });
 
-test('each kind of crime brings only so many stars however often it is done', () => {
+test('a crime brings a level of its own, and it takes many victims or the police themselves to go higher', () => {
+  const fresh = () => { const sim = alone(new Simulation(grid())); sim.cars = []; return sim; };
+  const charge = (sim, kind, times, options = {}) => { for (let i = 0; i < times; i++) sim.offence(kind, { seen: true, ...options }); return sim.stars; };
+  let sim = fresh();
+  assert.equal(charge(sim, 'redLight', 12), 1); assert.equal(charge(sim, 'collision', 12), 1);
+  assert.equal(charge(sim, 'theft', 12), 1); assert.equal(charge(sim, 'carjack', 12), 1, 'stealing all night is one star');
+  // People hurt: the fifth is a second star, the twentieth a third, and a massacre is four.
+  assert.equal(charge(sim, 'assault', 4), 1); assert.equal(charge(sim, 'assault', 1), 2);
+  assert.equal(charge(sim, 'runDown', 14), 2); assert.equal(charge(sim, 'killing', 1), 3);
+  assert.equal(charge(sim, 'killing', 19), 3); assert.equal(charge(sim, 'killing', 1), 4); assert.equal(charge(sim, 'killing', 30), 4);
+  // In front of the police a shot is two stars, and so is one death. Neither is three.
+  sim = fresh();
+  assert.equal(charge(sim, 'gunfire', 12), 2); assert.equal(charge(sim, 'killing', 1), 2);
+  // An unarmed robbery is one star and one at gunpoint two.
+  sim = fresh();
+  assert.equal(charge(sim, 'robbery', 3), 1); assert.equal(charge(sim, 'robbery', 1, { weapon: true }), 2);
+  // The police themselves: a ram, then a fourth ram; a punch, then a round; then officers down.
+  sim = fresh();
+  assert.equal(charge(sim, 'ramPatrol', 3), 1); assert.equal(charge(sim, 'ramPatrol', 1), 2); assert.equal(charge(sim, 'ramPatrol', 9), 2);
+  assert.equal(charge(sim, 'hitOfficer', 6), 2); assert.equal(charge(sim, 'hitOfficer', 1, { weapon: true }), 3);
+  sim = fresh();
+  assert.equal(charge(sim, 'officerDown', 1), 3, 'one officer down is three stars, not four');
+  assert.equal(charge(sim, 'officerDown', 2), 3); assert.equal(charge(sim, 'officerDown', 1), 4);
+  assert.equal(charge(sim, 'officerDown', 5), 4); assert.equal(charge(sim, 'officerDown', 1), 5);
+  assert.equal(charge(sim, 'officerDown', 9), 5); assert.equal(charge(sim, 'officerDown', 1), 6); assert.equal(charge(sim, 'officerDown', 5), 6);
+  for (const [kind, spec] of Object.entries(OFFENCES)) assert.ok((spec.minor ? spec.weight > 0 && spec.weight < 1 : spec.stars >= 1 && spec.stars <= 3) && (spec.certain || kind === 'redLight' || (spec.reach > 0 && spec.call > 0 && spec.call < 1)), kind);
+});
+
+test('called in, a shooting with one dead is one star; the same in front of a patrol is two', () => {
+  assert.equal(starsFor('gunfire'), 1); assert.equal(starsFor('killing', { victims: 1 }), 1);
+  assert.equal(starsFor('gunfire', { direct: true }), 2); assert.equal(starsFor('killing', { direct: true, victims: 1 }), 2);
+  assert.equal(starsFor('hitOfficer'), 2); assert.equal(starsFor('hitOfficer', { armed: true }), 3);
+  assert.equal(starsFor('officerDown', { fallen: 20 }), MAX_STARS);
+  assert.throws(() => starsFor('jaywalking'));
+  // Somebody who heard the shots calls: the police come for an unknown suspect, and the stars say so.
   const sim = alone(new Simulation(grid())); sim.cars = [];
-  const charge = (kind, times) => { for (let i = 0; i < times; i++) sim.offence(kind, { seen: true }); return sim.stars; };
-  assert.equal(charge('redLight', 12), 1); assert.equal(charge('collision', 12), 1);
-  assert.equal(charge('assault', 12), 2); assert.equal(charge('carjack', 12), 2);
-  assert.equal(charge('gunfire', 12), 3);
-  assert.equal(charge('killing', 3), 3, 'three dead is three stars');
-  assert.equal(charge('killing', 1), 4, 'a fourth brings a fourth'); assert.equal(charge('killing', 3), 4);
-  assert.equal(charge('killing', 1), 5, 'and it takes eight for five');
-  sim.heat = 0; sim.police.clear();
-  assert.equal(charge('officerDown', 2), 4); assert.equal(charge('officerDown', 1), 5);
-  for (const [kind, spec] of Object.entries(OFFENCES)) assert.ok(spec.heat > 0 && spec.cap >= 1 && spec.cap <= 4 && (spec.certain || kind === 'redLight' || (spec.reach > 0 && spec.call > 0 && spec.call < 1)), kind);
+  assert.equal(sim.police.status, 'clear');
+  assert.equal(sim.offence('gunfire', { witnessReport: true, identified: false }), 'called');
+  assert.equal(sim.stars, 0); assert.equal(sim.police.status, 'reported');
+  advance(sim, 10);
+  assert.equal(sim.stars, 1); assert.equal(sim.police.status, 'unknown');
+  assert.deepEqual(sim.police.clues, [], 'nobody saw who it was');
+});
+
+test('the stars show where a pursuit stands: wanted, in pursuit, sight lost, then heat', () => {
+  const sim = alone(new Simulation(grid({ roads: [], buildings: [box(-10, 70, 40, 10)] }))), police = sim.police;
+  sim.appearance = () => ({ outfit: 'red jacket', face: 'cap' });
+  assert.equal(sim.offence('theft', { witnessReport: true }), 'called');
+  advance(sim, 10);
+  assert.equal(sim.stars, 1); assert.equal(police.status, 'wanted', 'they have a description and have not seen the player');
+  assert.deepEqual(police.clues, ['outfit', 'face']);
+  const patrol = patrolAt(sim, 6, 20);
+  advance(sim, 0.5);
+  assert.equal(police.status, 'pursuit');
+  patrol.z = 100; police.arrest = 0;
+  advance(sim, 3.5);
+  assert.equal(police.status, 'lost');
+  // Given up: no stars to run from, but round here they still know what to look for.
+  sim.cars = sim.cars.filter(car => car !== patrol);
+  advance(sim, evadeTime(1) + 1);
+  assert.equal(sim.stars, 0); assert.equal(police.state, 'clear'); assert.equal(police.status, 'heat');
+  assert.equal(police.shownStars, 1); assert.ok(police.hot.radius > 100);
+  assert.match(sim.notice, /lost the police/i);
+  // Changed clothes and a new look leave nothing to know the player by.
+  sim.appearance = () => ({ outfit: 'grey coat', face: 'bare' });
+  assert.deepEqual(police.clues, []);
+  patrolAt(sim, 6, 20);
+  advance(sim, 2);
+  assert.equal(sim.stars, 0, 'a patrol looks straight at them and drives on');
+  // The same clothes again and the patrol knows them: the pursuit is back at the stars it had.
+  sim.appearance = () => ({ outfit: 'red jacket', face: 'bare' });
+  assert.deepEqual(police.clues, ['outfit']);
+  advance(sim, 1);
+  assert.equal(sim.stars, 1); assert.equal(police.hot, null); assert.equal(police.status, 'pursuit');
+  assert.match(sim.notice, /recognised your clothes/i);
+});
+
+test('heat dies down in time, comes back with any new crime there, and six stars are never shaken', () => {
+  const sim = alone(new Simulation(grid({ roads: [] }))), police = sim.police;
+  sim.heat = 2;
+  advance(sim, evadeTime(2) + 1);
+  assert.equal(police.status, 'heat'); assert.equal(police.shownStars, 2);
+  // A theft where they are still looking brings back both stars.
+  sim.offence('theft', { seen: true });
+  assert.equal(sim.stars, 2); assert.equal(police.hot, null);
+  advance(sim, evadeTime(2) + 1);
+  assert.equal(police.status, 'heat');
+  advance(sim, 75 + 45 * 2 + 1);
+  assert.equal(police.status, 'clear'); assert.equal(police.hot, null);
+  assert.match(sim.notice, /heat has died down/i);
+  // Six stars: the search has no end.
+  assert.equal(evadeTime(MAX_STARS), Infinity);
+  sim.heat = 6;
+  advance(sim, 150);
+  assert.equal(sim.stars, 6); assert.notEqual(police.state, 'clear'); assert.equal(police.hot, null);
+});
+
+test('four stars that go on with officers down become five', () => {
+  const sim = alone(new Simulation(grid({ roads: [] }))), police = sim.police;
+  sim.heat = 4;
+  advance(sim, 10);
+  police.fallen = 4;
+  for (let i = 0; i < 239 * 4; i++) { police.evade = 60; police.update(.25); }
+  assert.equal(sim.stars, 4);
+  for (let i = 0; i < 8; i++) { police.evade = 60; police.update(.25); }
+  assert.equal(sim.stars, 5);
 });
 
 test('a patrol that can see it needs nobody to call', () => {

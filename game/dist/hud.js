@@ -4,6 +4,7 @@ import { formatMoney } from './money.js';
 import { title } from './local-search.js';
 import { isAircraft } from './transport-catalog.js';
 import { createControlsCard } from './controls-card.js';
+import { MAX_STARS, STATUS, CLUES } from './wanted.js';
 
 const $ = id => document.getElementById(id);
 
@@ -126,16 +127,22 @@ export class HUD {
     const dock=ride?.grounded && (ride.spec.kind==='boat'||ride.spec.floats) ? sim.transport.nearestLanding(p) : null;
     const dockDistance=dock ? Math.hypot(dock.berth.x-p.x,dock.berth.z-p.z) : 0;
     this.text('street-name',dock ? dock.place+' · '+(dockDistance < 29 ? 'DOCK' : Math.round(dockDistance)+' m') : flying ? ride.spec.name : title(sim.getStreet()));
-    const police = sim.police, stars = police.stars, searching = Boolean(stars && police.state === 'search');
-    this.text('wanted-stars', '★'.repeat(stars) + '☆'.repeat(5 - stars));
-    this.text('wanted-label', police.roadside?.stage==='order' ? 'STEP OUT' : police.arrest > .15 ? 'HANDS UP' : searching ? (police.searchRoom || police.known===null ? 'POLICE INVESTIGATING' : 'STAY OUT OF SIGHT') : stars > 1 ? 'LOSE THE COPS' : 'WANTED');
-    // Stars show only while the police care. They are steady while you are seen
-    // and flash while the police are searching; the bar is how long until they give up.
-    $('wanted').classList?.toggle('calm', !stars);
-    $('wanted').classList?.toggle('spotted', Boolean(stars && sim.spotted));
-    $('wanted').classList?.toggle('searching', searching);
+    // The look of the stars says where things stand (wanted.js, STATUS): outlined while the police do not know who
+    // they are after, dim while they have a description and no sight of the player, steady in a pursuit, flashing
+    // once sight is lost, and red where the chase is over and the area is still hot. Under them is what the police
+    // know the player by that is still true: each is something to change.
+    const police = sim.police, stars = police.stars, status = police.status ?? (stars ? 'pursuit' : 'clear'), shown = police.shownStars ?? stars;
+    const searching = Boolean(stars && police.state === 'search');
+    this.text('wanted-stars', '★'.repeat(shown) + '☆'.repeat(MAX_STARS - shown));
+    this.text('wanted-label', police.roadside?.stage==='order' ? 'STEP OUT' : police.arrest > .15 ? 'HANDS UP' : searching && police.searchRoom ? 'POLICE INVESTIGATING' : STATUS[status].label);
+    this.text('wanted-clues', (police.clues || []).map(clue => CLUES[clue]).join(' · '));
+    const wanted = $('wanted');
+    wanted.classList?.toggle('calm', status === 'clear');
+    wanted.classList?.toggle('spotted', Boolean(stars && sim.spotted));
+    wanted.classList?.toggle('searching', status === 'lost');
+    for (const key of ['reported', 'unknown', 'wanted', 'heat']) wanted.classList?.toggle(key, status === key);
     const evade = $('wanted-evade');
-    if (evade?.style) evade.style.width = searching && police.evadeTotal ? Math.round(100 * (1 - Math.max(0, police.evade) / police.evadeTotal)) + '%' : '0%';
+    if (evade?.style) evade.style.width = status === 'lost' && Number.isFinite(police.evadeTotal) && police.evadeTotal ? Math.round(100 * (1 - Math.max(0, police.evade) / police.evadeTotal)) + '%' : '0%';
     const trip=cityRides?.trip;
     $('ride-speed').hidden=!(passenger && trip?.phase==='traveling' && !trip.stopping && !sim.ending);
     if (!$('ride-speed').hidden) this.text('ride-speed-label',trip.car.rideHurry?'ASK FOR NORMAL SPEED':'ASK DRIVER TO HURRY');
