@@ -16,7 +16,7 @@ export function localPoint(car,p){
 }
 
 export function parkedExit(sim,car,spot,seatSide,passenger){
-  const f=doorFrame(sim,car,car.doorSide,seatSide);
+  const f=spot.access||doorFrame(sim,car,car.doorSide,seatSide);
   f.exit=true;f.passenger=passenger;
   f.end=localPoint(car,spot);
   f.startOpen=car.doorOpen||0;
@@ -36,7 +36,7 @@ export function doorMotion(move){
   const u=Math.max(0,Math.min(1,clock/duration));
   const swap=cross?phase(duration,duration+cross,clock):1;
   const approach=exit?phase(0,.207,u):phase(0,.189,t/duration);
-  const aside=phase(.153,.282,u)*(1-phase(.327,.54,u));
+  const aside=phase(.153,.282,u)*(1-phase(.327,.54,u))*(1-.78*(f.squeeze||0));
   const slide=phase(.39,.841,u);
   const turn=phase(.243,.472,u);
   const settle=phase(.605,.878,u);
@@ -44,8 +44,9 @@ export function doorMotion(move){
   const along=f.latch+(f.hinge-f.latch)*.195;
   const initial=exit?f.end:f.start;
   const x=mix(mix(initial.x,standX,approach)+side*.032*aside,mix(side*Math.abs(seatX),seatX,swap),slide);
-  const z=mix(mix(initial.z,standZ,approach)-.192*aside,along,phase(.325,.59,u));
-  const yaw=side*((exit?.92:-1.06)*(1-turn)+.252*sway);
+  const shift=f.squeeze?phase(.478,.79,u):phase(.325,.59,u);
+  const z=mix(mix(initial.z,standZ,approach)-.192*aside,along,shift);
+  const yaw=side*((exit?.92:-1.06)*(1-turn)+(.252+.36*(f.squeeze||0))*sway);
   const facing=f.angle+delta(yaw,f.angle)*approach;
   const opened=kind==='carjack'?phase(.105,.438,t):phase(.19,.41,u);
   const open=opened*f.swing*(1-phase(.605,.928,u));

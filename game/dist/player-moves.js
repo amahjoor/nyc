@@ -1,5 +1,5 @@
-import { doorFrame } from './door-hardware.js';
-import { DOOR_TIME,carPoint,localPoint,stepDoor } from './car-door.js';
+import { entryPath } from './door-clearance.js';
+import { DOOR_TIME,localPoint,stepDoor } from './car-door.js';
 import { busTop,tryBusClimb,sameBus,stepBusClimb } from './bus-roof.js';
 import { meleeMoves, nextStrike } from './melee-moves.js';
 import { importedSupport,exteriorSupport } from './vehicle-assets.js';
@@ -239,51 +239,17 @@ export function beginEntry(sim, car, passengerSeat=null) {
   const driven = Boolean(passengerSeat) || car._driven || car.id === sim._lastVehicleId || car.id === 'player-taxi';
   const occupied = !driven && (car.hired || Boolean(car._edge) && !car.parked && !car._kerb || Boolean(car.slumped)) && car.type !== 'police';
   // Use the driver’s door to remove an occupant. For an empty car either side works.
-  const side = { x: Math.cos(car.angle), z: -Math.sin(car.angle) };
-  const forward = { x: Math.sin(car.angle), z: Math.cos(car.angle) };
-  const across = (player.x-car.x)*side.x + (player.z-car.z)*side.z;
-  const left = passengerSeat?.side ?? (!occupied && across < 0 ? -1 : 1);
+  const across=(player.x-car.x)*Math.cos(car.angle)-(player.z-car.z)*Math.sin(car.angle);
+  const preferred=passengerSeat?.side??(!occupied && across<0?-1:1);
+  const path=entryPath(sim,car,player,preferred,passengerSeat?.side,!occupied && !passengerSeat && !car.onlineDriver);
+  if(!path){
+    sim._say?.(passengerSeat?'Move closer to the passenger door.':occupied?'Move closer to the driver’s door.':'No room to open the door here.');
+    return false;
+  }
+  const {access,door,approach}=path,left=access.side;
   const panel = doorPanel(left), open = Boolean(car.missingDoors & panel) || vehiclePaneBroken(car,panel);
   const kind = occupied ? 'carjack' : !driven && !open && lockedAt(car) ? 'breakIn' : 'door';
-  const access=doorFrame(sim,car,left,passengerSeat?.side);
   access.passenger=Boolean(passengerSeat);
-  const door=carPoint(car,access.standX,access.standZ);
-  const clear = point => {
-    const neighbour = sim._nearCar(point.x,point.z,RADIUS*.6,car.id,player.y)?.car;
-    return !sim.isBlocked(point.x,point.z,RADIUS) && (!neighbour || neighbour === car);
-  };
-  if (!clear(door)) { sim._say?.('The door is blocked.'); return false; }
-  const clearPath=route=>{
-    let previous=player;
-    for(const next of route){
-      const dx=next.x-previous.x,dz=next.z-previous.z;
-      const steps=Math.ceil(Math.hypot(dx,dz)/.35);
-      for(let i=1;i<=steps;i++){
-        if(!clear({x:previous.x+dx*i/steps,z:previous.z+dz*i/steps}))return false;
-      }
-      previous=next;
-    }
-    return true;
-  };
-  let approach = null;
-  if ((occupied || passengerSeat) && across*left < -.45) {
-    // From the other side, walk around the nearest clear end of the car.
-    const along = (player.x-car.x)*forward.x + (player.z-car.z)*forward.z;
-    const end = (car.identity?.asset?.design?.L || 4.7)/2+.55;
-    for (const sign of [Math.sign(along) || 1, -(Math.sign(along) || 1)]) {
-      const route = [-left,left].map(s => ({ x: car.x+s*1.48*side.x+sign*end*forward.x,
-        z: car.z+s*1.48*side.z+sign*end*forward.z })).concat(door);
-      if(clearPath(route)){approach=route;break;}
-    }
-    if (!approach) { sim._say?.(passengerSeat?'Move closer to the passenger door.':'Move closer to the driver’s door.'); return false; }
-  }
-  if(!approach && Math.hypot(player.x-door.x,player.z-door.z)>1.43){
-    const start=localPoint(car,player);
-    approach=[];
-    if(left*start.x<access.w+.31)approach.push(carPoint(car,access.standX,start.z));
-    approach.push(door);
-    if(!clearPath(approach)){sim._say?.('Move closer to the door.');return false;}
-  }
   access.startOpen=car.doorSide===left?car.doorOpen||0:0;
   access.start=approach?{x:access.standX,z:access.standZ}:localPoint(car,player);
   access.angle=player.angle-car.angle;

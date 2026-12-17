@@ -67,7 +67,7 @@ export function fitDoorPose(motion,rig,pose,move,time,turn=0,stepHeight=0){
   // Place the shoulder under the front corner of the roof. Keeping the
   // chest ahead of the hips gives the trailing knee a path into the well.
   const hinge=at*(1-phase(.636,.927,u))+cross*.72;
-  const bow=(.374+.524*shortRoof)*tuck;
+  const bow=(.374+.524*shortRoof+.135*(f.squeeze||0))*tuck;
   const reach=exit?.13:.423;
   const bank=side*(.36*tuck+(exit?.166:-.025)*door);
   function lead(name,yaw,bend,tilt){

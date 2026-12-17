@@ -1135,7 +1135,10 @@ test('the player kicks, vaults a car, and takes a moment over a car door', () =>
   sim.player.mode = 'walk'; assert.ok(beginEntry(sim, car)); assert.equal(sim.player.move.kind, 'door', 'a car already driven is just opened');
   while (stepMove(sim, .05));
   // Somebody is driving this one.
-  const taxi = { id: 'taxi-1', x: 0, z: 3, angle: Math.PI / 2, parked: false, _edge: {}, speed: 2, type: 'taxi' }; sim.cars.push(taxi); sim.player.mode = 'walk'; sim.moveEvents.length = 0;
+  const taxi = { id: 'taxi-1', x: 0, z: 3, angle: Math.PI / 2, parked: false, _edge: {}, speed: 2, type: 'taxi' };
+  // The taxi replaces the first car at the same coordinates. Retiring the
+  // original collider leaves the panel clear on the second interaction.
+  sim.cars=[taxi];sim._nearCar=()=>null;sim.player.mode='walk';sim.moveEvents.length=0;
   sim.interact = function () { this.entered++; this.player.mode = 'drive'; return true; };
   assert.ok(beginEntry(sim, taxi)); assert.equal(sim.player.move.kind, 'carjack'); assert.equal(taxi.speed, 0); while (stepMove(sim, .05));
   assert.deepEqual(sim.moveEvents.map(event => event.kind), ['thrown', 'entered']);

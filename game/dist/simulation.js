@@ -1,5 +1,6 @@
 import { FOOTPRINT_CELL as GRID_SIZE, indexFootprints, pointInPolygon, inFootprint } from './footprints.js';
 import { parkedExit } from './car-door.js';
+import { clearDoor,canStepOut } from './door-clearance.js';
 import { busUnder,busStance,sameBus,leaveBus } from './bus-roof.js';
 import { designFor } from './vehicle-designs.js';
 import { stepDriverTrip } from './driver-work.js';
@@ -1918,6 +1919,9 @@ export class Simulation {
     const exits=[[2.2*seatSide,seatAlong],[-2.2*seatSide,seatAlong],[2.5,-1.8],[-2.5,-1.8],[0,-3.2],[0,3.2]];
     if(passenger)exits.push([-3.8,0],[-3.8,2],[-3.8,-2],[3.8,0],[3.8,2],[3.8,-2]);
     let spot = null;
+    const throughFront=this.moves && !bailing && seatAlong>=0;
+    const openings=new Map();
+    if(throughFront)exits.splice(1,0,[1.64*seatSide,-.54],[1.7*seatSide,-.98]);
     for (const [side, front] of exits) {
       const x = car.x + Math.cos(car.angle) * side + Math.sin(car.angle) * front;
       const z = car.z - Math.sin(car.angle) * side + Math.cos(car.angle) * front;
@@ -1928,7 +1932,14 @@ export class Simulation {
       const blocked = this.isBlocked(x, z, PLAYER_RADIUS) || this._nearCar(x, z, PLAYER_RADIUS, car.id, car.y);
       if (unsupported && !bailing) continue;
       if (blocked && !bailing) continue;
-      const candidate = { x, z, surface, unsupported, blocked, side };
+      let access;
+      if(throughFront){
+        const panel=Math.sign(side)||seatSide;
+        if(!openings.has(panel))openings.set(panel,clearDoor(this,car,panel,seatSide));
+        access=openings.get(panel);
+        if(!access || !side || !canStepOut(this,car,access,{x,z}))continue;
+      }
+      const candidate = { x, z, surface, unsupported, blocked, side, access };
       if (!unsupported && !blocked) { spot = candidate; break; }
       if (bailing && !spot) spot = candidate;
     }
@@ -1936,7 +1947,6 @@ export class Simulation {
     const lastSide=car.doorSide;
     car.doorSide = Math.sign(spot.side) || 1;
     // Only the front doors have animated panels.
-    const throughFront=this.moves && !bailing && seatAlong>=0;
     car.doorOpen = seatAlong < 0 || (car.missingDoors & doorPanel(car.doorSide)) ? 0 :
       throughFront ? (lastSide===car.doorSide?car.doorOpen||0:0) : 1;
     car.doorHold = bailing ? 3 : .55;
