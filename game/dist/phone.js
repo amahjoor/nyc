@@ -69,7 +69,7 @@ export function listPlaces(places, { category = 'all', query = '', x = 0, z = 0,
  * the places within reach. The live state supplies the clock, location and
  * wallet and checking balances. App actions go back to the game.
  */
-export function createPhone({ $, marketplace, canUse = () => true, isClosed, places = () => [], meetingPlaces = places, homePlaces = () => [], meet, cornerWalk, chat, speak, notice, readyToMeet, state = () => ({}), onDirections = () => {}, onTransport = () => {}, onWork = () => {}, onDrive = () => {}, onMap = () => {}, onOpenChange = () => {}, onTap = () => {}, onSound = () => {}, showTap = () => true, onMechanic = () => {}, mechanicQuote = () => null, onCab = () => {}, searchMapPlaces, worldMap, loadMapPlaces, previewScene, onCapture = () => '', onTrade = () => '', onPaymentPreference = () => {}, generateMaya, generateContact, streetMemory = () => null, rides, roads = () => [], storage, destinations = () => [], searchCity = async () => [] } = {}) {
+export function createPhone({ $, marketplace, canUse = () => true, isClosed, places = () => [], meetingPlaces = places, homePlaces = () => [], meet, cornerWalk, chat, speak, notice, readyToMeet, state = () => ({}), onDirections = () => {}, onTransport = () => {}, onFishing = () => {}, onWork = () => {}, onDrive = () => {}, onMap = () => {}, onOpenChange = () => {}, onTap = () => {}, onSound = () => {}, showTap = () => true, onMechanic = () => {}, mechanicQuote = () => null, onCab = () => {}, searchMapPlaces, worldMap, loadMapPlaces, previewScene, onCapture = () => '', onTrade = () => '', onPaymentPreference = () => {}, generateMaya, generateContact, streetMemory = () => null, rides, roads = () => [], storage, destinations = () => [], searchCity = async () => [] } = {}) {
   const titles = {home:'Home', estate:'Listings', nearby:'Nearby', place:'Place', contacts:'Contacts', contact:'Contact', plans:'Make plans', messages:'Messages', thread:'Message', call:'Call', camera:'Camera', gallery:'Gallery', photo:'Photo', bank:'Bank', market:'Stocks', order:'Stock detail', list:'Work', maps:'Maps', rides:'D Ride', settings:'Settings', wallpaper:'Wallpaper'};
   // Contacts is the address book. Calls start from a person, or from their
   // texts. Messages is the inbox. There is no keypad: these are the only numbers.
@@ -952,6 +952,7 @@ export function createPhone({ $, marketplace, canUse = () => true, isClosed, pla
   $('phone-contact-search').addEventListener('input',render);
   click('phone-app-work',()=>{mine=false;boardPage=0;jobMenu=null;sector='All sectors';jobSort='Featured';$('phone-job-search').value='';onWork();});
   click('phone-map-stops',onTransport);
+  click('phone-map-fishing',onFishing);
   click('phone-app-map',()=>{explore.enter();show('maps');loadMapPlaces?.()?.then(()=>{if(open && screen==='maps')render();});});
   click('phone-map-full',()=>{setOpen(false);onMap();});
   for (const item of CATEGORIES) click(`phone-chip-${item.id}`, () => { category = item.id; page = 0; render(); });

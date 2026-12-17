@@ -199,7 +199,7 @@
 .ride-route small:nth-of-type(2) { margin:0; } .ride-route b { font-size:12px; }
 .ride-route::before { left:12px; top:11px; bottom:12px; background:#688370; }
 #phone-rides .phone-action { background:linear-gradient(#4b565a,#283338 50%,#202b2c 51%,#324043); }
-#phone-rides #phone-ride-cancel,#phone-maps #phone-map-stops { background:linear-gradient(white,#e0e5e7); color:#30404e; border-color:#a6afb4; text-shadow:0 1px white; }
+#phone-rides #phone-ride-cancel,#phone-maps :is(#phone-map-stops,#phone-map-fishing) { background:linear-gradient(white,#e0e5e7); color:#30404e; border-color:#a6afb4; text-shadow:0 1px white; }
 @media(max-height:470px) { .phone { padding-block:27px 37px; bottom:6px; height:calc(100dvh - 12px); } .phone::after,.phone::before {top:12px} .phone .phone-home-key{bottom:3px;width:29px;height:29px;left:calc(50% - 14.5px)} .phone-home-key::after{inset:8px} }
 
 /* The handset keeps its glass and metal. App controls share a quieter surface. */

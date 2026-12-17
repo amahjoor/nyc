@@ -83,6 +83,9 @@ import { createWater, WATER_LEVEL } from '../dist/water.js';
 import { BOARDINGS, TRANSPORT, transportDestination } from '../dist/transport-catalog.js';
 import { TransportFleet } from '../dist/transport.js';
 import { createTransportScene } from '../dist/transport-models.js';
+import { FISHING_SPOTS, PierFishing } from '../dist/fishing.js';
+import { createFishingGear } from '../dist/fishing-gear.js';
+import { fishingCamera, rodButton, showFishing } from '../dist/fishing-view.js';
 import { LANDINGS, ferryDestination } from '../dist/harbor-route.js';
 import { createHarborService } from '../dist/harbor-service.js';
 import { createHarborScene } from '../dist/harbor-scene.js';
@@ -459,7 +462,7 @@ async function bootHarness({ stored = null, displayStored = null, unavailableSto
     createStreetDetail:(manifest,options)=>createStreetDetail(manifest,{...options,now:()=>timestamp}),
     renderStats, performanceName, availableCents, formatMoney, payFor, purchaseLimit, vehicleHandling, ...vehicleDetail, ...vehicleDamage, createCarSmoke, createCentralPark, GUN, carTop, setCarShell, nearestShotActor, shotObstruction, shotPose, traceShopShot, beforeDrop, fitCarExit, fitFallPose, fitPitchFeet, shared, ROOM_LAYER,
     fitPlayerBite, fitPurchase, carryPizzaBox, fitPlayerReading, fitFareTap, fingerPose, pinchOffset, setHandSource, isOpen, setOpeningHours, visitTogether,leaveMeetingSeat, roomPoint, roomLocal, behindPartition, crossesFixture, roomRayDistance, roomHasSight, roomOccupants, roomUnderFire, seatApproach, seatEyeOffset, seatHeight, beginRegisterTake, updateClerk, registerAction, fleeShop, inviteCustomer, populateShop, roomOccupantHit, createHumanShop:(meta,options)=>createHumanShop(meta,{...options,base:'./human/'}), createHumanMesh, createMotion, createAnimator, fitPose, streetStance, createFootwork, createPlayerAttention, fitJump, beforeBrace, fitBrace, coffeeVessel, fitDrink, gripOffsetFor, writeMovements, streetSight, createFigures, loadPerson, savePerson, foodPreviewOptions,openFoodCounter,openInventory,stepCounterOrder,promptTableService,browseShop, changeClothes, ownedWearables, wearing, createStreetLitter, createStreetScans, favoriteGift, fittedLook, patrolAppearance, carriedItems,createFoodHand,createContainerTosses,
-    createSkateParks, addSkatePlaces, skateArrival, createSportsCourts, addCourtPlaces, createStatueOfLiberty, STATUE, castWalkStyle, OFFICERS, Landscape, RoadPilot, AbortSignal, createGraphics, distantLights, createStreetLife, createCityBirds, createWater, WATER_LEVEL, BOARDINGS, TRANSPORT, transportDestination, TransportFleet, createTransportScene, createHarborScene, createHarborService, LANDINGS, ferryDestination, advanceHours, setVehicleLamps, OFFICER_LOOK, createPoliceScene, createCityLife, manhattanCore, createStreetSigns, createCrowd, dress, seeded, KIT, createStreetProps, createPlaceSource, placeName, joinPlaceSources, indexFootprints, solveFrontages, createStorefronts, createInteraction, createATM, CityRides, PhoneBank, createPhoneHand, createPhone, describePlace, createFleet, createVehicleMeshLibrary, designFor, createSwitchShot, createPickerFlight, createTileStore, offersAt, shopRows, planRoom, buildRoom, roomKind, hasRoom, doorBlips, plateFor, createDemographics, characterAt, createTransitNetwork, busClock, busFare, createStreetBuses, clockTime, createBuses, createBusStops, createSheds, planSheds, createShedMesh, createDining, planDining, createDiningMesh, planStands, vendorOf, createStandMesh, createCollection, planTrash, createTrashMesh, aboveTheStreet, indexBikeLanes:trackBikeLanes, createLaneMarkings, bikeLaneParking, createBikeTraffic, cycleBalance, fitCyclist, PEDAL_PERIOD, createSkateboard, createBikeShare, planBikeDocks, createBikeDocks, menuFor, createSubway, createSubwayEntrances, SUBWAY_LAYER, FARE, indexKerbs, snapToKerb, grindCurb, formatDistance,
+    createSkateParks, addSkatePlaces, skateArrival, createSportsCourts, addCourtPlaces, createStatueOfLiberty, STATUE, castWalkStyle, OFFICERS, Landscape, RoadPilot, AbortSignal, createGraphics, distantLights, createStreetLife, createCityBirds, createWater, WATER_LEVEL, BOARDINGS, TRANSPORT, transportDestination, TransportFleet, createTransportScene, createHarborScene, createHarborService, LANDINGS, ferryDestination, PierFishing, FISHING_SPOTS, createFishingGear, fishingCamera, rodButton, showFishing, advanceHours, setVehicleLamps, OFFICER_LOOK, createPoliceScene, createCityLife, manhattanCore, createStreetSigns, createCrowd, dress, seeded, KIT, createStreetProps, createPlaceSource, placeName, joinPlaceSources, indexFootprints, solveFrontages, createStorefronts, createInteraction, createATM, CityRides, PhoneBank, createPhoneHand, createPhone, describePlace, createFleet, createVehicleMeshLibrary, designFor, createSwitchShot, createPickerFlight, createTileStore, offersAt, shopRows, planRoom, buildRoom, roomKind, hasRoom, doorBlips, plateFor, createDemographics, characterAt, createTransitNetwork, busClock, busFare, createStreetBuses, clockTime, createBuses, createBusStops, createSheds, planSheds, createShedMesh, createDining, planDining, createDiningMesh, planStands, vendorOf, createStandMesh, createCollection, planTrash, createTrashMesh, aboveTheStreet, indexBikeLanes:trackBikeLanes, createLaneMarkings, bikeLaneParking, createBikeTraffic, cycleBalance, fitCyclist, PEDAL_PERIOD, createSkateboard, createBikeShare, planBikeDocks, createBikeDocks, menuFor, createSubway, createSubwayEntrances, SUBWAY_LAYER, FARE, indexKerbs, snapToKerb, grindCurb, formatDistance,
     // Bundled survey cells only: these tests stay offline.
     createStreetscape:options=>createStreetscape({...options,live:false,now:()=>timestamp}),
     createPhoneLens,createConversationCamera,
@@ -4986,4 +4989,56 @@ test('Harbor Line appears in the city picker, takes a fare and carries a seated 
     assert.equal(sim.cash,86);
     assert.equal(app.errors.length,0,app.errors[0]?.stack);
   }finally{app.close();}
+});
+
+test('Maps opens a dry fishing spot and the rod, phone log and saved record follow the same catch',async()=>{
+  const app=await bootHarness({coarsePointer:true});
+  const press=code=>{app.key(code);app.key(code,false);};
+  let saved;
+  try{
+    app.click('start-button');app.click('view-button');await finishArrival(app);
+    press('ArrowUp');app.click('phone-app-map');app.click('phone-map-fishing');
+    assert.match(app.elements.get('phone-title').textContent,/Fishing/);
+    app.click('phone-ride-0');
+    await app.until(()=>!app.state().traveling);await finishArrival(app);
+    const sim=app.simulation(),f=sim.fishing,p=sim.player;
+    assert.ok(Math.hypot(p.x-FISHING_SPOTS[0].x,p.z-FISHING_SPOTS[0].z)<.3);
+    // The harness has no pier bathymetry.
+    f.nearWater=()=>true;f.waterAt=()=>({level:p.y-1,bed:p.y-5});f.cache=null;
+    app.frames(8);
+    assert.equal(app.elements.get('touch-enter').textContent,'FISH');
+    press('KeyE');app.frames(4);
+    assert.equal(f.active.stage,'ready');
+    app.click('touch-shop');assert.equal(f.bait,1);
+    app.key('KeyE');app.frames(14,42);app.key('KeyE',false);app.frames(2);
+    const rod=app.renderState().scene.getObjectByName('Pier fishing');
+    assert.equal(rod.visible,true);
+    const r=f.active;
+    assert.equal(r.stage,'cast');
+    for(let i=0;i<400 && r.stage!=='bite';i++)sim.step({},1/30);
+    app.frames(6);assert.equal(app.elements.get('fish-title').textContent,'Strike!');
+    app.click('touch-enter');app.frames(3);
+    assert.equal(r.stage,'fight');
+    for(let i=0;i<1800 && r.stage==='fight';i++){
+      if(r.reeling===r.activeRun){f.press();f.release();}
+      sim.step({turn:r.activeRun?-r.side:0},1/30);
+    }
+    assert.equal(r.stage,'lift');
+    for(let i=0;i<50;i++)sim.step({},1/30);
+    app.frames(8);
+    assert.equal(r.stage,'landed');
+    assert.ok(app.elements.get('fish-title').textContent.includes(r.fish.species.name));
+    saved=app.storage.get('nyc-after-hours-v1');
+    const item=JSON.parse(saved).fishing[r.fish.species.id];
+    assert.equal(item.count,1);assert.equal(item.length,r.fish.length);
+    press('KeyE');assert.equal(r.stage,'release');
+    app.frames(32,50);
+    press('KeyF');app.frames(4);
+    assert.equal(f.active,null);assert.equal(rod.visible,false);
+    assert.equal(app.errors.length,0,app.errors[0]?.stack);
+  }finally{app.close();}
+  const next=await bootHarness({stored:saved});
+  try{
+    assert.ok(next.simulation().fishing.journal().some(row=>row.note.startsWith('1 landed')));
+  }finally{next.close();}
 });

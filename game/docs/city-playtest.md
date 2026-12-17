@@ -146,10 +146,14 @@ For a round trip, open **Maps** on the phone, choose **Stations, docks & runways
 
 The [National Park Service route](https://www.nps.gov/elis/planyourvisit/directions.htm) visits Liberty Island before Ellis Island. Harbor Line uses a fictional $24 round trip, 36 seconds at each dock and two minutes between boats. Island boarding is free so you can always get back to Manhattan. The sailing takes 14 real minutes for a complete loop. In multiplayer the timetable follows the lobby clock.
 
+For fishing, open **Maps → Fishing spots & log** on the phone. Pick a pier, face the water with empty hands and press **E**. Use **A / D** to aim and **G** to switch bait. Hold **E**, then release it at the distance you want. Two taps work too. Ignore small nibbles and press **E** when the float dives. Let line out during a run, lean against the fish with **A / D**, then reel with **E** when it slows. Press **E** to release a catch or **F** to pack up. On a touch screen, tap the action button twice to cast, tap to start or stop reeling and move backward to stop fishing.
+
+The log saves the number caught and heaviest fish for each species on this device. The eight species come from [Hudson River Park’s fish guide](https://hudsonriverpark.org/app/uploads/2020/03/FishPoster.pdf). Locations, lure preferences, fight timing and sizes are for gameplay.
+
 - [x] Walk in, jump in and fall into the river from different heights. Try treading water, diving, swimming along the shore and climbing out at different landings. Check wakes, surface reflections, audio, breathing and the underwater camera.
 - [x] Drive into the river slowly, then at speed. Check splash, loss of traction and power, floating, sinking and getting out. Repeat as a passenger and on a pier.
 - [x] Board a ferry, watch it cast off and travel across the harbor, move onboard and get off at the destination. Check the return trip, waiting at the dock, fares, missed sailings and arriving at Ellis Island.
-- [ ] Cast from a pier, choose where a lure lands, watch for a bite, set the hook, play a fish against line tension and land or release it. Also test a missed bite, a lost fish and leaving the water's edge.
+- [x] Cast from a pier, choose where a lure lands, watch for a bite, set the hook, play a fish against line tension and land or release it. Also test a missed bite, a lost fish and leaving the water's edge.
 
 ## Shared rides
 

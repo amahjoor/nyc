@@ -69,6 +69,9 @@ import { BOARDINGS, TRANSPORT, transportDestination } from './transport-catalog.
 import { TransportFleet } from './transport.js';
 import { createTransportScene } from './transport-models.js';
 import { advanceHours } from './city-clock.js';
+import { FISHING_SPOTS, PierFishing } from './fishing.js';
+import { createFishingGear } from './fishing-gear.js';
+import { fishingCamera, rodButton, showFishing } from './fishing-view.js';
 import { LANDINGS, ferryDestination } from './harbor-route.js';
 import { createHarborService } from './harbor-service.js';
 import { createHarborScene } from './harbor-scene.js';
@@ -287,7 +290,7 @@ let cityView=false, cityZoom=1, cityOrbit=0, cityFocus=null, roadCell='', roadEp
 let streetscape=null, streetLife=null, cityBirds=null, water=null, parkedCars=null, distantTraffic=null, signs=null, crowd=null, props=null, cityLife=createCityLife(null), lifeTimer=0;
 const noStreetFurniture=[], crowdAhead=new THREE.Vector3();
 let cameraFlashing=false;
-let transportScene,harborScene,harborPanel=false;
+let transportScene,harborScene,harborPanel=false,fishingGear;
 // What is at each address (places.js), and the street fronts of those near the player.
 const streetView=streetSight();
 let placeSource=null, storefronts=null, footprints=indexFootprints([]), fronts=[], frontsFor=null, placeTimer=0;
@@ -609,6 +612,7 @@ function cityPresets(){
     ...landmarkArrivals,
     ...BOARDINGS.map(transportDestination),
     ...LANDINGS.map(ferryDestination),
+    ...FISHING_SPOTS,
     ...parks.flatMap(region=>[{...region.view,name:region.name,borough:region.borough},...(region.presets||[])]),
     {...STATUE.arrival,name:'Statue of Liberty',borough:'Manhattan',exact:true},
     ...streets.map(region=>({...region.view,name:region.exploreName||region.name,borough:region.borough})),
@@ -720,9 +724,13 @@ const input=new Input(canvas, action, interfaceKey, weaponControls, index=>{
     return phone.handlePad(index);
   }
   if(cityView && !mapOpen && navigation?.handlePad(index))return true;
+  if(sim?.fishing?.active && !mapOpen && !paused && !interaction?.open && !phone?.open){
+    if(index===13){action('shop',{fromPad:true});return true;}
+    if(index===(input.ps5?3:15)){action('interact',{fromPad:true});return true;}
+  }
   if(!input.ps5 && index===15 && sim?.player.mode!=='skate' && streetControls() && !interactionPrompt() && (standHere || shopHere || sim?.room)){action('shop');return true;}
   return false;
-},()=>pickup?.active?'pickup':!account?.open && (streetControls() || (subwayVisit || sim?.busPassenger) && !paused && !mapOpen && !interaction?.open && !phone?.open) ? sim.player.mode : 'menu', activeHeadlightCar);
+},()=>pickup?.active?'pickup':!account?.open && (streetControls() || (subwayVisit || sim?.busPassenger || sim?.fishing?.active) && !paused && !mapOpen && !interaction?.open && !phone?.open) ? sim.player.mode : 'menu', activeHeadlightCar);
 const cameraTarget=new THREE.Vector3(), desiredCamera=new THREE.Vector3(), cameraForward=new THREE.Vector3();
 let conversationCamera;
 const conversationEye=new THREE.Vector3(),listenerEye=new THREE.Vector3();
@@ -940,7 +948,7 @@ let grabbedPerson=null, menuGrapple=false, shoulderSide=1;
 let lockedPerson=null, queuedStrike=null, wheelSelection=null, wheelOpened=0, wheelChanged=false;
 function streetControls(allowPhone=false){
   return Boolean(started && bootReady && sim && !paused && !traveling && !cityView && !aerialView && !mapOpen &&
-    !subwayVisit && !sim.busPassenger && !sim.ferry?.ride && !pickup?.active && !viewOverride && !switchShot.active && !sim.ending && !atmTerminal?.active && (allowPhone || !phone?.open) && !interaction?.open);
+    !subwayVisit && !sim.busPassenger && !sim.ferry?.ride && !sim.fishing?.active && !pickup?.active && !viewOverride && !switchShot.active && !sim.ending && !atmTerminal?.active && (allowPhone || !phone?.open) && !interaction?.open);
 }
 function activeHeadlightCar() {
   if (streetControls() && sim.player.mode==='drive' && !sim.vehicle?.destroyed) return sim.vehicle;
@@ -1172,6 +1180,13 @@ function action(name,event) {
   if(name==='hornRelease'){audio.releaseHorn();return;}
   if(!sim)return;
   if(account?.open)return;
+  if(sim.fishing?.active && !paused && !mapOpen && !traveling && !cityView && !interaction?.open && !phone?.open){
+    if(name==='interact'||name==='psInteract'){sim.fishing.press();return;}
+    if(name==='shop'){sim.fishing.changeBait();return;}
+    if(name==='vehicle'){sim.fishing.pack();return;}
+    if(name==='weaponOpen')return false;
+    if(!['pause','map','camera','cash','status','nextCamera','perspective','view'].includes(name))return;
+  }
   if(pickup?.active){
     if(name==='status'){pickup.toggleControls();return;}
     if(name==='pause' || name==='vehicle'){pickup.leave();input.clear();snapChase=true;}
@@ -1304,6 +1319,7 @@ function action(name,event) {
       return;
     }
     if(name==='shop' && sim.ferry?.ride){sim.ferry.useSeat();return;}
+    if(name==='interact' && streetControls() && !lockedPerson && sim.fishing?.start(yaw))return;
   }
   if(sim.ferry?.ride && !['pause','map','cash','phone','inventory','camera','view','perspective'].includes(name))return;
   if(sim.busPassenger && name==='interact'){
@@ -2018,7 +2034,7 @@ $('inventory-button').addEventListener('click',fromMenu(()=>action('inventory'))
 $('map-button').addEventListener('click',()=>action('map'));
 $('touch-skate')?.addEventListener('click',()=>action('skate'));
 $('ride-speed').addEventListener('click',()=>action('driverSpeed'));
-$('touch-shop').addEventListener('click',()=>action('shop'));
+$('touch-shop').addEventListener('click',()=>action(sim?.fishing?.active && sim.fishing.active.stage!=='ready'?'vehicle':'shop'));
 const touchEnter=$('touch-enter');
 let cabPointer=null, handledCabTouch=false;
 touchEnter.addEventListener('pointerdown',event=>{
@@ -2143,6 +2159,7 @@ function restoreProgress() {
     const record=JSON.parse(localStorage.getItem(SAVE_KEY)||'null');
     if(record?.version===1){
       sim.reputation.restore(record.reputation);
+      sim.fishing?.restore(record.fishing);
       work.restore(record.work);
       hotelStays.restore(record.hotels);
       pizzaShift?.restore(record.pizzaShift);
@@ -2166,7 +2183,7 @@ function saveProgress(entryName) {
   const cab=sim.ownedCab;
   phoneBank.sync(sim.cash,gfx.clock,typeof entryName==='string'?entryName:undefined);
   if(started)phoneBank.sampleBalance(sim.cash,gfx.hours);
-  const value=JSON.stringify({version:1,cash:sim.cash,reputation:sim.reputation.record(),ownership:ownership.record(),hotels:hotelStays.record(),weapons:sim.weaponSlots.slice(1),bank:phoneBank.record(),deliveries:sim.deliveries,shopping:sim.shopping.record(),purchases:sim.purchases,favoriteGift:sim.favoriteGift,work:work.record,pizzaShift:pizzaShift?.record||null,cab:cab?{mods:cab.mods||null,color:cab.resprays?cab.color:null}:null});
+  const value=JSON.stringify({version:1,cash:sim.cash,reputation:sim.reputation.record(),fishing:sim.fishing?.log,ownership:ownership.record(),hotels:hotelStays.record(),weapons:sim.weaponSlots.slice(1),bank:phoneBank.record(),deliveries:sim.deliveries,shopping:sim.shopping.record(),purchases:sim.purchases,favoriteGift:sim.favoriteGift,work:work.record,pizzaShift:pizzaShift?.record||null,cab:cab?{mods:cab.mods||null,color:cab.resprays?cab.color:null}:null});
   if(value===savedEarnings)return;
   savedEarnings=value;
   try{localStorage.setItem(SAVE_KEY,value);}catch{/* Earnings remain for the current session. */}
@@ -2797,6 +2814,9 @@ function showPlayer(dt,p,floor,eyeView,riding) {
     !ending && !seat?.bed && !carry && !striking && !p.move &&
     phoneHand.fit(playerBody,playerFitted,sim.elapsed,seat,phone?.screen==='camera');
   playerBody.setWound(sim.health<100?p.shotMark:null);
+  if(sim.fishing?.active){
+    mesh.updateMatrix();fishingGear?.fit(playerBody.rig,playerFitted,mesh.matrix);
+  }
   playerBody.pose(playerFitted,dt,!driving && !p.water && !sim.seat && !p.reaction?.fall);
   updateRestraints(playerBody,held==='cuffed' && (ending==='busted' || arrest>.92));
   fitStrikeContact(playerBody,sim.meleeAction);
@@ -3542,6 +3562,8 @@ function syncScene(dt,controls,fieldApproach) {
   phoneHand?.advance(dt,Boolean(phone?.open && !sim.ending),phone?.pressPhase==='pressing',firstPersonActive(),phone);
   transportScene.update(p,elapsed,started&&!cityView,eyeView);
   harborScene.update(p,started&&!cityView&&!subwayVisit&&!sim.room);
+  if(sim.fishing?.active)fishingGear??=createFishingGear(scene);
+  fishingGear?.update(!cityView&&!mapOpen?sim.fishing?.active:null,sim.elapsed,playerBody?.rig.height);
   if(cycling)cycleBalance(bikeStance,p.angle,p.speed,dt);
   else if(bikeStance.balanceHeading!==null)Object.assign(bikeStance,{bank:0,footDown:1,balanceHeading:null});
   if(bikeDocks){
@@ -4268,6 +4290,10 @@ function updateCamera(dt,roomTilt) {
   }
   if(shoulderActive&&!indoorView){updateShoulderCamera(p);blendShoulderCamera(p,dt);return;}
   yaw+=look;pitch=clamp(pitch+vertical,.035,.85);lookIdle=look||vertical?0:lookIdle+dt;
+  if(sim.fishing?.active){
+    yaw=p.angle;fishingCamera(camera,sim.fishing.active,pitch,look,dt);
+    chaseHeight=null;chaseEyeOffset=null;return;
+  }
   if(sim.ferry?.ride){
     const ride=sim.ferry.ride,local=ride.local,view=yaw+(input.lookingBack?Math.PI:0);
     const back=farCamera?22:sim.seat?3.45:4.68,relative=view-ride.ship.angle;
@@ -4470,6 +4496,8 @@ function interactionPrompt() {
   const interact=touch=>({touch}), vehicle=touch=>({key:'F',touch});
   const harbor=sim.ferry?.prompt();
   if(harbor)return interact(harbor.touch);
+  if(sim.fishing?.active)return interact(rodButton(sim.fishing.active));
+  if(sim.fishing?.site(yaw))return interact('FISH');
   if(sim.shopping.outsideCheck())return interact('PAY');
   if(trip)return interact(sim.room?'COLLECT':'CONFIRM');
   const kitchen=pizzaShift?.prompt();
@@ -4627,6 +4655,7 @@ function frame(now) {
       curbRevision=gfx.clockRevision;
       if(!sim.busPassenger && !pickup?.active)enterSubwayOnFoot(controls);
       const wasPassenger=Boolean(sim.busPassenger);
+      if(sim.fishing?.active?.held && !input.keys.has('KeyE') && !input.padButtons?.[input.ps5?3:15])sim.fishing.release();
       sim.step(pickup?.active?{}:controls,dt);
       if(!pickup?.active && !switchShot.active && !sim.room && !sim.seat && !sim.busPassenger && !sim.ending)fieldApproach=previous;
       pizzaShift?.tick(dt);
@@ -4781,6 +4810,10 @@ function frame(now) {
   });
   hudTime+=dt;const updateHUD=hudTime>.075;
   if(updateHUD){
+    const fishingView=started&&!paused&&!traveling&&!cityView&&!mapOpen&&!aerialView&&!viewOverride&&!switchShot.active&&
+      !interaction?.open&&!phone?.open&&!sim.ending&&!subwayVisit&&!pickup?.active&&!lockedPerson;
+    showFishing($,sim.fishing,fishingView && sim.fishing?.site(yaw),fishingView,
+      matchMedia('(pointer:coarse)').matches,input.lastDevice==='pad' && (input.ps5?'△':'→'));
     const canUse=canUseServing(), serving=canUse?sim.shopping.usableServing():null;
     $('touch-use').hidden=!serving && !(canUse && sim.shopping.eating);
     const empty=canUse && wheelSelection===null?sim.shopping.heldEmpty():null;
@@ -5174,7 +5207,7 @@ function frame(now) {
     hud.text('place-hint',hint);
     $('place-hint').hidden=!hint;
   }
-  const busAction=sim.ferry?.seatAction() || sim.busPassenger?.seatAction() || (nearbyBusDriver()?'TALK':null);
+  const busAction=(sim.fishing?.active && (sim.fishing.active.stage==='ready'?'BAIT':'PACK')) || sim.ferry?.seatAction() || sim.busPassenger?.seatAction() || (nearbyBusDriver()?'TALK':null);
   $('touch-shop').hidden=!(busAction || propertyLife?.touch || meetingHere || sim.room || standHere || shopHere) || Boolean(interaction?.open);
   hud.text('touch-shop',busAction || (sim.room?.place.kind==='library'&&!meetingHere?'READ':musicHere?'MUSIC':sim.room?.finish?.hotel?hotelStays.touch||'HOTEL':meetingHere?(phone?.outing?.kind==='home'&&!phone.outing.admitted?'BUZZ':phone?.outing?.walk||phone?.outing?.admitted?'TALK':'MEET'):propertyLife?.touch || 'SHOP'));
   gfx.indoors=camera.layers.isEnabled(ROOM_LAYER);
@@ -5801,6 +5834,10 @@ async function boot() {
     }
   });
   harborScene=createHarborScene(scene,sim.ferry);
+  sim.fishing=new PierFishing(sim,{
+    waterAt:(x,z)=>water.isTidal(x,z)?{level:WATER_LEVEL,bed:water.waterfront.bed(x,z)}:null,
+    nearWater:water.isTidal,hour:()=>gfx.hours,
+  });
   cityBirds=createCityBirds({scene,heightAt:groundHeight,openWater:water.isNavigable,onTakeoff:at=>audio.wingbeats(at),onCall:(family,at)=>audio.effect(family,at,family==='gull'?.48:.4,family==='gull'?105:31,true)});
   streetLife=createStreetLife({scene,renderer,physics:sim.streetObjects,getLamps:()=>streetscape?.lamps()||noStreetFurniture,getTrees:()=>streetscape?.trees()||noStreetFurniture});
   parkedCars=createParkedCars({capacity:PARKED_LIMIT+8,library:vehicleMeshes});scene.add(parkedCars.group);
@@ -6029,6 +6066,10 @@ async function boot() {
     }),
     onMechanic:()=>{if(sim.callMechanic())saveProgress('Roadside assistance');},mechanicQuote:()=>sim.mechanicQuote(),onCab:()=>{if(sim.summonCab())saveProgress('Cab delivery');},
     onDirections:place=>{const name=place.name||describePlace(place,gfx.hours).name;requestDirections({x:place.x,z:place.z}).then(found=>announce(found?'Directions to '+name+'. Follow the highlighted streets.':'No way to '+name+' along mapped streets.'));},
+    onFishing:()=>phone.openList('Fishing spots & log',[
+      ...FISHING_SPOTS.map(place=>({place,name:place.name,note:'Travel · '+place.borough})),
+      ...sim.fishing.journal(),
+    ],row=>{if(row.place){phone.setOpen(false);travel(row.place);}},{app:'maps',keepOpen:true}),
     onTransport:()=>phone.openList('Travel to a boarding point',[
       ...LANDINGS.map(stop=>({place:ferryDestination(stop),name:'Harbor Line · '+stop.name,note:'Passenger ferry · Liberty Island, Ellis Island, The Battery'})),
       ...BOARDINGS.map(stop=>({place:transportDestination(stop),name:TRANSPORT[stop.type].name,note:stop.place+' · '+stop.borough})),

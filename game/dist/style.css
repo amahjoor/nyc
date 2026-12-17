@@ -925,3 +925,27 @@ body:has(#home-designer:not([hidden])) #touch-controls{visibility:hidden}
   #social-prompts .row { font-size:12px; }
   #social-caption { bottom:12px; max-width:min(500px,85vw); }
 }
+
+/* Keep catch messages below the float. On touch screens the lower corners
+   belong to the virtual sticks and action buttons. */
+#fishing-status {
+  position:fixed; z-index:8; left:50%; bottom:4.4vh; transform:translateX(-50%); width:max-content;
+  max-width:85vw; min-width:min(16.5rem,85vw); text-align:center; pointer-events:none;
+  background:linear-gradient(98deg,#0c2025e3,#10272dee); color:#fcf7e8; border-top:2px solid #91cdc6;
+  border-radius:2px; padding:.65em 1.15em; box-shadow:0 3px 13px #0003;
+}
+#fishing-status:not([hidden]) { display:grid; gap:.21em; }
+#fish-title { font-size:1.18em; color:#bfede2; }
+#fish-action { font-size:.94em; }
+#fish-detail { text-transform:uppercase; font-size:.68em; letter-spacing:.1em; color:#b1c7c8; margin-top:.22em; }
+#fish-meter { position:relative; height:6px; background:#ffffff28; overflow:hidden; margin:.25em 0; border-radius:4px; }
+#fish-fill { height:100%; background:#83dbc7; transition:width 75ms linear; }
+#fishing-status:is([data-state="fight"],[data-state="danger"]) #fish-meter { background:linear-gradient(to right,#ddd3 0 91%,#ba583e 91%); }
+#fishing-status[data-state="danger"] :is(#fish-title,#fish-action) { color:#ffb095; }
+#fishing-status[data-state="danger"] #fish-fill { background:#ff7754; }
+#fishing-status:is([data-state="bite"],[data-state="landed"]) { border-color:#ffd078; }
+#fishing-status:is([data-state="bite"],[data-state="landed"]) #fish-title { color:#ffd078; }
+#fishing-status[data-state="bite"] #fish-fill { background:#ffd078; }
+@media (pointer:coarse),(max-width:650px) {
+  #fishing-status { top:4vh; bottom:auto; font-size:.84rem; }
+}

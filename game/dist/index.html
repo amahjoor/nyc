@@ -191,6 +191,11 @@
     <div class="pickup-touch"><button id="pickup-pass" type="button">Pass / tackle</button><button id="pickup-lob" type="button">Lob</button><button id="pickup-shoot" type="button">Shoot</button><button id="pickup-guard" type="button">Guard</button><button id="pickup-slide" type="button">Slide tackle</button></div>
     <div class="pickup-menu"><button id="pickup-controls" type="button" aria-controls="pickup-help" aria-expanded="false">Controls · Z</button><button id="pickup-restart" type="button" hidden>Play again</button><button id="pickup-leave" type="button">Leave game</button></div>
   </section>
+  <section id="fishing-status" hidden aria-label="Fishing">
+    <strong id="fish-title"></strong>
+    <div id="fish-meter" hidden><div id="fish-fill"></div></div>
+    <span id="fish-action"></span><small id="fish-detail"></small>
+  </section>
   <section id="subway-status" hidden aria-label="Transit journey"><strong id="subway-location"></strong><span id="subway-service"></span><span id="subway-action"></span></section>
   <div id="haircut-view" hidden aria-hidden="true"></div>
   <section id="library-reader" role="dialog" aria-modal="true" aria-label="Library reading room" hidden></section>
@@ -583,6 +588,7 @@
         <div id="map-discover"><button id="map-pick-0" class="phone-row" hidden><b id="map-pick-0-name"></b><span id="map-pick-0-note"></span></button><button id="map-pick-1" class="phone-row" hidden><b id="map-pick-1-name"></b><span id="map-pick-1-note"></span></button><button id="map-pick-2" class="phone-row" hidden><b id="map-pick-2-name"></b><span id="map-pick-2-note"></span></button></div>
         <button id="phone-map-full" class="phone-action">Open street map</button>
         <button id="phone-map-stops" class="phone-action">Stations, docks & runways</button>
+        <button id="phone-map-fishing" class="phone-action">Fishing spots & log</button>
       </div>
       <div id="phone-rides" class="phone-screen" hidden>
         <button id="phone-drive" class="phone-action">Drive with D Ride</button>
