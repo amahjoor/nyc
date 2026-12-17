@@ -43,20 +43,25 @@ function inRing(x, z, ring) {
 
 // Use the same world-space noise as the terrain. Its scale stays in metres
 // as the active shore tiles change around the player.
-function finish(material, fragment) {
+function finish(material, fragment, deck=false) {
   material.onBeforeCompile = shader => {
     shader.vertexShader = 'varying vec3 shoreWorld;\n' + shader.vertexShader.replace('#include <worldpos_vertex>',
       '#include <worldpos_vertex>\nshoreWorld=(modelMatrix*vec4(transformed,1.)).xyz;');
+    if (deck) {
+      shader.vertexShader = 'varying vec2 pierUV;\n' + shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\npierUV=uv;');
+      shader.fragmentShader = 'varying vec2 pierUV;\n' + shader.fragmentShader;
+    }
     shader.fragmentShader = 'varying vec3 shoreWorld;\n' + shader.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n' + fragment);
   };
   material.customProgramCacheKey = () => fragment;
   return material;
 }
 
-function surfaceMesh(points, colors, material) {
+function surfaceMesh(points, colors, material, uv) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv,2));
   g.computeVertexNormals();
   return new THREE.Mesh(g, material);
 }
@@ -70,7 +75,25 @@ export function createWaterfront(scene, polygons, level, land=()=>false) {
     vec2 uv=vec2(shoreWorld.x+.71*shoreWorld.z,shoreWorld.y+.23*shoreWorld.z);
     float age=texture2D(uNycNoise,uv*.16).r,grain=texture2D(uNycNoise,uv*2.4).g;
     diffuseColor.rgb *= (.73+.35*age+.20*grain)*mix(.60,1.,smoothstep(-.18,.45,shoreWorld.y+.12*age));
-  `);
+    // The plank width is in metres. Fade seams and fasteners independently
+    // as they become smaller than a pixel in an overhead view.
+    vec2 boardPixel = fwidth(pierUV);
+    if(pierUV.y > .01 && boardPixel.y<.8) {
+      float run=floor(pierUV.y), row=fract(pierUV.y);
+      float along=pierUV.x+mod(run,3.)*.33333;
+      float seed=fract(sin(dot(vec2(floor(along),run),vec2(1.714,4.165)))*172.631);
+      float grain=texture2D(uNycNoise,vec2(pierUV.x*.8,pierUV.y*.53)).r;
+      vec2 edge=.5-abs(fract(vec2(along,row))-.5);
+      vec2 px=max(boardPixel*.56,vec2(.0003));
+      vec2 seam=smoothstep(vec2(.003,.036)-px,vec2(.003,.036)+px,edge);
+      float pin=length(vec2((edge.x-.019)*16.,edge.y-.24));
+      float screw=1.-smoothstep(.034,.034+px.y,pin);
+      vec3 pine=vec3(1.,.924,.818)*(.74+.23*seed+.21*grain);
+      pine*=.54+.46*seam.x*seam.y;
+      pine*=1.-.67*screw*(1.-smoothstep(.045,.11,boardPixel.y));
+      diffuseColor.rgb*=mix(pine,vec3(1.),smoothstep(.27,.8,boardPixel.y));
+    }
+  `, true);
   for (const polygon of polygons) for (const ring of [polygon.outer, ...polygon.holes]) {
     for (let i=0; i<ring.length; i++) {
       const [x,z] = ring[i], [ex,ez] = ring[(i+1)%ring.length];
@@ -145,8 +168,8 @@ export function createWaterfront(scene, polygons, level, land=()=>false) {
     built.clear();last='';
   }
   function tile(id,heightAt) {
-    const pos=[], rgb=[];
-    function point(x,y,z,c) { pos.push(x,y,z);rgb.push(...c); }
+    const pos=[], rgb=[],uv=[];
+    function point(x,y,z,c,u=0,v=0) {pos.push(x,y,z);rgb.push(...c);uv.push(u,v);}
     const dry=[.22,.20,.17], wet=[.065,.085,.071], timber=[.24,.225,.20], side=[.13,.12,.10];
     function face(x,z, y,low, a,b, h,base, topColor,bottomColor) {
       point(x,y,z,topColor);point(x,low,z,bottomColor);point(a,h,b,topColor);
@@ -165,7 +188,16 @@ export function createWaterfront(scene, polygons, level, land=()=>false) {
       if (id!==key(cell(p.minX),cell(p.minZ))) continue;
       const loops=p.rings.map(r=>r.map(([x,z])=>new THREE.Vector2(x,z)));
       const tris=THREE.ShapeUtils.triangulateShape(loops[0],loops.slice(1)), vertices=loops.flat();
-      for (const tri of tris) for (const i of [tri[0],tri[2],tri[1]]) point(vertices[i].x,p.y+.035,vertices[i].y,timber);
+      let span=0,cos=1,sin=0;
+      const ring=p.rings[0];
+      for(let i=0;i<ring.length;i++){
+        const [a,b]=ring[i],[x,z]=ring[(i+1)%ring.length],d=Math.hypot(x-a,z-b);
+        if(d>span){span=d;cos=(x-a)/d;sin=(z-b)/d;}
+      }
+      for (const tri of tris) for (const i of [tri[0],tri[2],tri[1]]) {
+        const {x,y:z}=vertices[i],dx=x-p.minX,dz=z-p.minZ;
+        point(x,p.y+.035,z,timber,(dx*sin-dz*cos)/4.1,3+(Math.abs(cos)*(p.maxX-p.minX)+Math.abs(sin)*(p.maxZ-p.minZ)+dx*cos+dz*sin)/.234);
+      }
       for (const ring of p.rings) for (let i=0;i<ring.length;i++) {
         const [x,z]=ring[i],[a,b]=ring[(i+1)%ring.length];
         face(x,z,p.y+.035,p.y-.4,a,b,p.y+.035,p.y-.4,timber,side);
@@ -183,7 +215,7 @@ export function createWaterfront(scene, polygons, level, land=()=>false) {
         }
       }
     }
-    return surfaceMesh(pos,rgb,material);
+    return surfaceMesh(pos,rgb,material,uv);
   }
   function update(focus, heightAt, rev, overview) {
     if (rev!==revision) {invalidate();revision=rev;}
