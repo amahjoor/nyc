@@ -46,7 +46,7 @@ function allowed(sim){
   const p=sim.player;
   return p.mode==='walk' && !p.vehicleId && !sim.ending && !sim.room && !sim.subway && !sim.busPassenger &&
     !sim.ferry?.ride && !sim.seat && !sim.heat && !p.armed && !p.move && !p.inPickup && !p.standing &&
-    !p.water && p.grounded!==false && !p.reaction && !p.swing;
+    !p.water && !p.carry && !sim.shopping?.basket && !sim.shopping?.outsideCheck?.() && p.grounded!==false && !p.reaction && !p.swing;
 }
 
 // Check the entire stretch from the bank to the target. A thin pier,
@@ -294,8 +294,8 @@ export function tackleHint(r,bait){
     case 'cast':return ['Casting',feet(r.line)];
     case 'wait':return [r.nibble?'Nibble…':'Watch the float','Wait for it to go under'];
     case 'bite':return ['Strike!','E · Set the hook'];
-    case 'fight':return [r.activeRun?'Running '+(r.side>0?'right':'left'):'Reel in · '+feet(r.line),
-      r.activeRun?(r.reeling?'Ease off!':r.side>0?'A · Pull left':'D · Pull right'):r.reeling?'Reeling · E to ease':'Hold E to reel'];
+    case 'fight':return [r.activeRun?(r.run<.36?'Slowing down':'Running '+(r.side>0?'right':'left')):'Reel in · '+feet(r.line),
+      r.activeRun?(r.reeling?'Ease off!':r.side>0?'A · Pull left':'D · Pull right'):r.run<.36 && r.stamina>.065?'Another run coming':r.reeling?'Reeling · E to ease':'Hold E to reel'];
     case 'lift':return ['Landing…',r.fish.species.name];
     case 'landed':return [r.fish.species.name+(r.best?' · Personal best':''),sizeLabel(r.fish)+' · E release'];
     case 'release':return ['Back to the river',r.fish.species.name];
