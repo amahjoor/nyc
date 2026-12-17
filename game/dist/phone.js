@@ -377,7 +377,7 @@ export function createPhone({ $, marketplace, canUse = () => true, isClosed, pla
           reply.outreach='invite';reply.offer=local.offer;cadences.get(person.id).awaiting=true;
         }
         if(spot)reply.placeId=spot.id;
-        deliverReply(person,pending,reply,answer);
+        deliverReply(person,pending,reply,local || {...answer,cue:undefined,commitment:undefined});
         return;
       }
     } catch {}
@@ -730,7 +730,7 @@ export function createPhone({ $, marketplace, canUse = () => true, isClosed, pla
       const bond=social && relationships.get(contact.id);
       drawRelationship($('phone-relationship'),bond,social && romanceAllowed(contact.character,bond,now.playerAge));
       $('phone-contact-role').textContent=social ? social.bond : contact.role;
-      $('phone-contact-note').textContent=[contact.note,social && social.mood!=='At ease' && social.mood,social?.lastOuting].filter(Boolean).join(' · ');
+      $('phone-contact-note').textContent=[contact.note,social?.lastOuting].filter(Boolean).join(' · ');
       $('phone-contact-call').textContent='Call '+contact.name;
       $('phone-contact-call').hidden=!contact.call;
       $('phone-contact-message').hidden=!(contact.social || contact.reply);

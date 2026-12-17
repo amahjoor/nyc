@@ -8,14 +8,43 @@ const line = (value, max) => typeof value === 'string' ? value.trim().slice(0, m
 const topic = value => line(value, 40).toLowerCase().replace(/[^a-z0-9 -]/g, '').trim();
 const wording = value => value.toLowerCase().replace(/[’']/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
+// These explanations are fixed strings. A saved or generated line cannot
+// insert markup into the relationship panel or assign its own point value.
+const reasons={
+  listen:'You stayed for the whole story.',
+  follow:'You remembered to ask how it went.',
+  support:'You asked about something important to them.',
+  share:'You shared something personal.',
+  time:'You made time for them.',
+  coffee:'You treated them to coffee.',
+  insult:'That remark hurt.',
+  threat:'You threatened them.',
+  steal:'You took their wallet.',
+  neglect:'You spent the visit on your phone.',
+  repair:'An apology helped. Trust takes longer.',
+  interest:'You both showed interest.',
+  connection:'You found common ground.',
+  separation:'You ended the relationship.',
+};
+const validReason=value=>typeof value==='string' && Object.hasOwn(reasons,value)?value:'';
+export const relationshipReason=state=>reasons[validReason(state?.lastChange)]||'';
+const trustRewards=new Set(['listen','follow','support','time','coffee']);
+const trustLoss={insult:2,threat:3,steal:4,neglect:1};
+
 export function readRelationship(saved) {
   const memories = [];
   for (const item of Array.isArray(saved?.memories) ? saved.memories.slice(-12) : []) {
     const key = topic(item?.key), quote = line(item?.quote, 240);
     if (key && quote && ['me', 'them'].includes(item.who)) memories.push({key, who:item.who, quote});
   }
+  const closeness=score(saved?.closeness,3), tension=score(saved?.tension,0);
+  // Existing saves had no trust meter. Respect established friendships
+  // and partners, and carry over unresolved disagreements.
+  const baseline=Math.min(7,Math.max(saved?.dating===true?6:3,closeness+1));
   return {
-    closeness:score(saved?.closeness, 3), tension:score(saved?.tension, 0),
+    closeness,tension,trust:score(saved?.trust,bounded(baseline-Math.ceil(tension/2))),
+    lastChange:validReason(saved?.lastChange),
+    breach:validReason(saved?.breach),
     chemistry:score(saved?.chemistry, 0), dating:saved?.dating === true,
     engaged:saved?.dating===true && saved.engaged===true && saved.married!==true,
     married:saved?.dating===true && saved.married===true,
@@ -28,16 +57,17 @@ export function readRelationship(saved) {
 
 export function relationshipContext(state, now=Date.now()) {
   const bond = state.married?'Married':state.engaged?'Engaged':state.dating ? 'Dating' : state.closeness <= 1 ? 'Distant' : state.closeness >= 7 ? 'Close friends' : state.closeness === 2 ? 'Acquaintances' : 'Friends';
-  const mood = state.tension >= 5 ? 'Upset' : state.tension >= 2 ? 'Guarded' : state.tension ? 'Cooling off' : 'At ease';
+  const trust=state.trust??4;
+  const mood=state.tension>=5?'Upset':state.tension>=2?'Guarded':state.tension?'Cooling off':trust<3?'Wary':'At ease';
   let lastTexted='';
   if (state.lastExchangeAt) {
     const days=Math.floor(Math.max(0,now-state.lastExchangeAt)/86400000);
     lastTexted=days===0?'within the last day':days===1?'about a day ago':days+' days ago';
   }
-  return {bond, mood, lastTexted, mutualInterest:state.chemistry >= 2,
-    openToDating:!state.dating && state.closeness >= 6 && state.chemistry >= 2 && state.tension === 0,
-    openToProposal:state.dating && !state.engaged && !state.married && state.dates>=3 && state.closeness>=8 && state.chemistry>=4 && state.tension===0,
-    readyForVows:state.engaged && state.dates>state.engagedAt && state.closeness>=8 && state.chemistry>=4 && state.tension===0,
+  return {bond,mood,trust,lastTexted, lastChange:relationshipReason(state), mutualInterest:state.chemistry >= 2,
+    openToDating:trust>=4 && !state.dating && state.closeness >= 6 && state.chemistry >= 2 && state.tension === 0,
+    openToProposal:trust>=6 && state.dating && !state.engaged && !state.married && state.dates>=3 && state.closeness>=8 && state.chemistry>=4 && state.tension===0,
+    readyForVows:trust>=6 && state.engaged && state.dates>state.engagedAt && state.closeness>=8 && state.chemistry>=4 && state.tension===0,
     unresolvedConflict:state.conflict, lastOuting:state.lastOuting, memories:state.memories};
 }
 
@@ -55,7 +85,8 @@ export function advanceRelationship(previous, answer, rows, {inPerson=false, rom
     state.memories = state.memories.slice(-12);
   }
   const event = answer?.event;
-  const signature = wording(latest).slice(0,140);
+  const cue=validReason(answer?.cue);
+  const signature=(event==='repair'?'repair:':'')+wording(latest).slice(0,event==='repair'?133:140);
   // These two milestones come from authored, direct in-person choices.
   // A phone message or generated reply can't set them.
   if(inPerson && romance && answer?.commitment){
@@ -66,8 +97,13 @@ export function advanceRelationship(previous, answer, rows, {inPerson=false, rom
       state.engaged=false;state.married=true;
     }
   }
-  if (!socialEvents.includes(event) || event === 'ordinary' ||
-      event!=='break_up' && event!=='start_dating' && state.recentSignals.includes(signature)) return state;
+  if (!socialEvents.includes(event) || event === 'ordinary' || !signature) return state;
+  if(event==='hurt'){
+    // Repeating an insult after making up starts a new conflict. Distinct
+    // apologies can help again, even if they used those words last time.
+    if(state.tension && state.recentSignals.at(-1)===signature)return state;
+    state.recentSignals=state.recentSignals.filter(key=>!key.startsWith('repair:'));
+  }else if(event!=='break_up' && event!=='start_dating' && state.recentSignals.includes(signature))return state;
   // A street and neighborhood often arrive as two short texts in response to
   // one question. An address alone is ordinary conversation.
   if (event === 'connection') {
@@ -77,22 +113,28 @@ export function advanceRelationship(previous, answer, rows, {inPerson=false, rom
   }
   switch (event) {
     case 'connection':
-      state.closeness = bounded(state.closeness + 1);
-      break;
     case 'mutual_flirt':
-      if (romance && state.tension < 2) {
-        state.closeness = bounded(state.closeness + 1);
-        state.chemistry = bounded(state.chemistry + 1);
+      if(state.tension || (event==='mutual_flirt' && (!romance || state.trust<3)))return state;
+      state.closeness=bounded(state.closeness+1);
+      if(event==='mutual_flirt')state.chemistry=bounded(state.chemistry+1);
+      state.lastChange=event==='mutual_flirt'?'interest':cue==='share'?'share':'connection';
+      if(trustRewards.has(cue)){
+        state.lastChange=cue;
+        state.trust=bounded(state.trust+1);
+        if(state.trust>=4)state.breach='';
       }
       break;
     case 'hurt':
+      state.lastChange=state.breach=Object.hasOwn(trustLoss,cue)?cue:'insult';
+      state.trust=bounded(state.trust-trustLoss[state.breach]);
       state.tension = bounded(state.tension + 3);
       state.closeness = bounded(state.closeness - 2);
       state.chemistry = bounded(state.chemistry - 1);
-      state.conflict = latest;
+      state.conflict = line(latest,140);
       break;
     case 'repair':
       if (state.tension > 0) {
+        state.lastChange='repair';
         state.tension = bounded(state.tension - 2);
         if (state.tension === 0) { state.conflict = ''; state.closeness = bounded(state.closeness + 1); }
       }
@@ -102,6 +144,7 @@ export function advanceRelationship(previous, answer, rows, {inPerson=false, rom
       break;
     case 'break_up':
       if (state.dating) {
+        state.lastChange='separation';
         state.dating=state.engaged=state.married=false;
         state.dates=state.engagedAt=state.chemistry=0;
         state.closeness=bounded(state.closeness-2);

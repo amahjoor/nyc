@@ -1,4 +1,4 @@
-import {readRelationship,relationshipContext} from './phone-relationships.js';
+import {readRelationship,relationshipContext,relationshipReason} from './phone-relationships.js';
 
 // Street focus, conversation and the contact card all read the same
 // relationship. Transcript text never enters the markup for the meters.
@@ -11,11 +11,14 @@ export function relationshipView(raw,romance,change){
       '<span class="bond-track" role="meter" aria-label="'+label+'" aria-valuemin="0" aria-valuemax="10" aria-valuenow="'+value+'">'+
       '<i style="width:'+value*10+'%"></i></span><span class="bond-value">'+value+'/10</span>'+difference+'</div>';
   };
-  const title=state.tension?bond+' · '+mood:bond;
+  const title=state.tension || state.trust<3?bond+' · '+mood:bond;
+  const reason=relationshipReason(state);
   return '<div class="bond-status">'+title+'</div>'+
     bar('Friendship','friendship',state.closeness,change?.closeness)+
+    bar('Trust','trust',state.trust,change?.trust)+
     (romance?bar('Romance','romance',state.chemistry,change?.chemistry):'')+
-    (state.tension?bar('Tension','tension',state.tension,change?.tension):'');
+    (state.tension || change?.tension?bar('Tension','tension',state.tension,change?.tension):'')+
+    (reason?'<div class="bond-reason">'+reason+'</div>':'');
 }
 
 export function drawRelationship(element,raw,romance,change){
@@ -28,7 +31,7 @@ export function drawRelationship(element,raw,romance,change){
 export function relationshipChange(before,after){
   if(!before || !after)return;
   const change={};
-  for(const key of ['closeness','chemistry','tension']){
+  for(const key of ['closeness','trust','chemistry','tension']){
     if(after[key]!==before[key])change[key]=after[key]-before[key];
   }
   if(Object.keys(change).length)return change;

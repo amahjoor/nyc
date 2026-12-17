@@ -19,12 +19,12 @@ export function nextReach(person,bond,minute,count,soon=false) {
 
 export function reachOut(person,bond,cadence,now,places,closed) {
   const c=person.character;
-  if (cadence.awaiting) return {outreach:'hello',text:'Hey, you crossed my mind today. Have you had a minute to yourself lately?'};
   if (bond.tension>=2) {
     if (!bond.conflict || cadence.addressed===bond.conflict) return null;
     return {outreach:'space',text:'I’m still thinking about what happened. Can we talk about it when you have a minute?'};
   }
-  if (bond.closeness<3) return null;
+  if (bond.closeness<3 || bond.trust<3 || bond.tension) return null;
+  if (cadence.awaiting) return {outreach:'hello',text:'Hey, you crossed my mind today. Have you had a minute to yourself lately?'};
   if (bond.lastOuting && cadence.remembered!==bond.lastOuting) {
     const where=bond.lastPlace?' at '+bond.lastPlace:'';
     const text=bond.lastOuting.includes('splitting the house special')?'Still thinking about that house special'+where+'. Good call sharing it.':

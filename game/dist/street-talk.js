@@ -124,6 +124,7 @@ export function greetPerson(work, person) {
   if (greeting==='greet') {
     const state=work.phone?.()?.relationshipFor?.(key) ?? entry?.relationship;
     if (state?.tension>=2) return 'Hey. I’m still bothered by how we left things.';
+    if (state?.trust<3) return state.breach==='threat'?'We can talk if we keep it calm.':'Hey. What do you need?';
     if (person.socialContact && person.plan?.person===person.socialContact) {
       if(state?.dating)return 'Hey, you. I’m glad we got some time together.';
       if(person.plan.kind==='coffee')return 'I saved you a spot. How’ve you been?';
@@ -195,7 +196,7 @@ export function talkToPerson(work,person) {
       [...local,personalQuestion,...starters,directions];
     const choices=[...new Set(prompts.filter(Boolean))]
       .map(text=>({name:text,choose:()=>send(text)}));
-    if(!state.tension && state.closeness>=4 && !state.dating && !state.chemistry && romanceAllowed(character,state,work.sim.player.age))
+    if(!state.tension && state.trust>=3 && state.closeness>=4 && !state.dating && !state.chemistry && romanceAllowed(character,state,work.sim.player.age))
       choices.push({name:interestQuestion,choose:()=>send(interestQuestion)});
     const partner=relationshipOptions(state,romanceAllowed(character,state,work.sim.player.age));
     for(const text of partner){
@@ -207,7 +208,8 @@ export function talkToPerson(work,person) {
     if(known() && phone.openPlans) choices.push({name:'Make plans',choose:()=>{view.close();phone.openPlans(identity.key);}});
     if (contact) choices.unshift({name:'Sorry I bumped into you.',choose:()=>send('Sorry I bumped into you.')});
     else if (relationship().tension) {
-      const apology=relationship().tension>=2?'I’m sorry I hurt you.':'You deserved better from me.';
+      const apology=['You deserved better from me.','I’m sorry I hurt you.','I apologize for pushing it.',
+        'I’m sorry. I should have listened to you.','I’m sorry I took things so far.'][Math.ceil(state.tension/2)-1];
       choices.unshift({name:apology,choose:()=>send(apology)});
     }
     if (action) choices.unshift({name:action.name,choose:()=>{
@@ -283,9 +285,12 @@ export function talkToPerson(work,person) {
     } else {
       reply=personalTurn(character,state,rows,work.sim.player.age,true);
     }
-    try { reply??=await work.talkReply(identity,facts,rows,session.signal,partial=>{
+    if(!reply)try { reply=await work.talkReply(identity,facts,rows,session.signal,partial=>{
       if(!session.signal.aborted && work.canTalk(person)) view.partial(partial);
-    },voice); }
+    },voice);
+      // Only locally observed interactions can vouch for behavior.
+      if(reply)reply={...reply,cue:undefined,commitment:undefined};
+    }
     catch { if (session.signal.aborted) return; reply=offlineTurn(identity,facts,rows); }
     if (session.signal.aborted || !work.canTalk(person)) return;
     reactToLine(person,reply);

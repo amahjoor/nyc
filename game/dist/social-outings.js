@@ -31,6 +31,8 @@ export function declinesOuting(kind, character, state, playerAge) {
   if (kind === 'bar' && !(playerAge >= 21 && character.age >= 21)) return 'Let’s grab food instead.';
   if (kind === 'date' && !romanceAllowed(character, state, playerAge)) return 'I’d like to keep this a friendship.';
   if (state.tension >= 2) return 'I’m still upset about what happened. Can we talk first?';
+  if(state.trust<2 || kind==='date' && (state.trust<3 || state.tension))
+    return 'I need some time before I can make plans with you again. Let’s talk first.';
   if (state.closeness < 3) return 'Let’s get to know each other a little better first.';
   if (kind === 'date' && !state.dating && (!state.chemistry || state.tension)) return 'Could we talk about how we feel first?';
   if (kind === 'bar' && character.sociability === 0 && state.closeness < 6) return 'Could we get a bite somewhere quieter? I’d like to hear you.';
@@ -152,7 +154,7 @@ export function createOutings({places, state, isClosed, relationships, save, mee
   function bondAfterWalk({person,place,walk}) {
     const bond=relationships.get(person.id);
     if (!walk || walk.together<18 || bond.tension) return bond;
-    return advanceRelationship(bond,{event:'connection'},[{who:'me',text:'Walked together from '+place.name}],{inPerson:true});
+    return advanceRelationship(bond,{event:'connection',cue:'time'},[{who:'me',text:'Walked together from '+place.name}],{inPerson:true});
   }
   function visit(current) {
     const {person, kind, place} = current;
@@ -163,7 +165,8 @@ export function createOutings({places, state, isClosed, relationships, save, mee
         if (!available()) return;
         const previous=bondAfterWalk(current);
         const deed = (kind==='date'?'Date '+(previous.dates+1)+' · ':'')+choice.name+' · '+place.name;
-        const changed = advanceRelationship(previous, choice, [{who:'me',text:deed}], {inPerson:true});
+        const cue=choice.event==='hurt'?'neglect':'time';
+        const changed = advanceRelationship(previous, {...choice,cue}, [{who:'me',text:deed}], {inPerson:true});
         if(kind==='date' && choice.event==='mutual_flirt')changed.dates++;
         const walked=current.walk?.together>=8?' We walked together beforehand.':'';
         changed.lastOuting = `We ${outings[kind].visit} at ${place.name}. ${choice.detail}${walked}`.slice(0,240);

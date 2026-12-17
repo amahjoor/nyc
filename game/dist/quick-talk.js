@@ -123,7 +123,7 @@ const retorts={
   threaten:['Back off. I’m done asking.','Keep pushing and you’ll regret it.','Take a walk before this gets ugly.','I’m telling you once. Stay out of my way.'],
   provoke:['Go on then. Do something.','All talk, huh?','What’s the matter? Lost your nerve?'],
   defuse:['Hey. That was on me. Let’s leave it.','I went too far. We’re done.','You’re right. I’m stepping back.'],
-  apologize:['I’m sorry. I was out of line.','I shouldn’t have said that.','That was cheap. I’m sorry.'],
+  apologize:['I’m sorry. I was out of line.','I shouldn’t have said that.','That was cheap. I’m sorry.','You didn’t deserve any of that.','I made a mess of that. I apologize.','I owe you an apology.'],
   refuse:['You don’t mean that.','I hear you. I’m still mad.','You don’t get to say that and call it even.'],
   fight:['You asked for it.','We’re done talking.','Okay. Let’s go.'],
   challenge:['You want to say that again?','You got something to prove?','Last chance. Walk away.']
@@ -192,7 +192,7 @@ function answer(ctx,kind,result,said){
     else if(special==='tension' && result==='leaves')reply='I asked you to leave me alone.';
     else if(result==='leaves' && voice==='wary')reply='I’m going. Please leave it.';
     else reply=kindReply(ctx,'insult');
-    return spoken(ctx,line,reply,'hurt',{sharp:true});
+    return spoken(ctx,line,reply,'hurt',{sharp:true,cue:kind==='intimidate'?'threat':'insult'});
   }
   if(result==='refuses')return spoken(ctx,line,pick(retorts.refuse,ctx,'them'),'ordinary',{sharp:true});
   if(kind==='defuse' || kind==='apology' || special==='tension' || special==='bump'){
@@ -202,25 +202,30 @@ function answer(ctx,kind,result,said){
     if(special==='bump' && ctx.setting==='dishes')return spoken(ctx,line,'It’s okay. Mind the plates next time.','repair');
     if(special==='bump' && ctx.setting==='drinks')return spoken(ctx,line,'We’re good. Nothing spilled.','repair');
     if(state.tension>=3)return spoken(ctx,line,pick(['I hear you. Give me a little time.','Okay. That still hurt.','Thanks for saying it. I’m not over it yet.'],ctx,'them'),'repair');
+    if(state.tension && state.trust<3)return spoken(ctx,line,
+      state.breach==='threat'?'Okay. I heard you. No more threats.':state.breach==='steal'?'I hear you. I’m still keeping my wallet close.':
+      'I appreciate it. Let’s take it slow.','repair');
     return spoken(ctx,line,kindReply(ctx,'apology'),'repair');
   }
   if(kind==='compliment')return spoken(ctx,line,kindReply(ctx,'compliment'),'connection');
   if(special==='calling')return spoken(ctx,line,'I’m already on with dispatch. Please step away.');
   if(special==='hurt')return spoken(ctx,line,'Yeah. I’m awake. Please get somebody.');
   if(special==='nearMiss')return spoken(ctx,line,'I’m okay. Slow down, would you?','repair');
+  if(special==='friend' && state.trust<3 && !said)return spoken(ctx,line,
+    state.breach==='threat'?'I’m still a little on edge around you. Can we keep this light?':'Hey. Let’s just talk for a bit.');
   if(special==='friend' && !said)return spoken(ctx,line,state.dating?'Maybe a little. I was going to call you.':kindReply(ctx,'hello'));
   if(special==='news'){
     const news=checkIn(ctx.entry.news);
-    return spoken(ctx,said||news.question,news.reply,'connection',{checked:true});
+    return spoken(ctx,said||news.question,news.reply,'connection',{checked:true,cue:'follow'});
   }
   const story=special==='story'?recent.story:topicFor(ctx);
   const beat=special==='story'?recent.beat:0;
   const words=stories[story];
   if(beat===2 && said===storyChoice(story))
-    return spoken(ctx,said,choiceResult(story),'connection',{story,beat:3,other:true});
+    return spoken(ctx,said,choiceResult(story),'connection',{story,beat:3,other:true,cue:'listen'});
   const greeting=beat===0 && ctx.room==null && character.sociability===0 && voice==='reserved'?'Hey. ':'';
   return spoken(ctx,said||words[beat*2],greeting+words[beat*2+1],beat===2?'connection':'ordinary',
-    {story,beat:beat+1,followUp:words[beat*2+2]});
+    {story,beat:beat+1,cue:beat===2?'listen':undefined,followUp:words[beat*2+2]});
 }
 
 export function rememberExchange(work,person,ctx,turn){

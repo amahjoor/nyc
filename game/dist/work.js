@@ -495,7 +495,7 @@ export class Work {
     const identity=streetIdentity(person), entry=encounter(this.record.conversations,identity.key);
     entry.pastEncounter=action==='sell'?'The player sold you a coffee.':action==='steal'?'This player took your wallet.':
       amount?'You gave the player spare change.':'The player asked for change and you declined.';
-    if (action === 'steal') recordStreetTurn(this,identity,entry,{event:'hurt',text:reply},[{who:'me',text:'I took your wallet.'}]);
+    if (action === 'steal') recordStreetTurn(this,identity,entry,{event:'hurt',cue:'steal',text:reply},[{who:'me',text:'I took your wallet.'}]);
     this.speak(person, reply);
     if (action === 'ask' && amount) this.sim.moveEvents?.push({kind:'spareChange', x:person.x, y:person.y, z:person.z});
     this.sim.cash += amount; this.save(action==='sell'?'Coffee sale':undefined);

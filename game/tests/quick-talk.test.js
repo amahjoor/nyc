@@ -208,3 +208,41 @@ test('take time over a reply in the conversation menu and continue after steppin
   w.restore(record);
   assert.equal(w.record.conversations[0].news,null);
 });
+
+test('trust follows the person from a sidewalk story through a check-in, a threat, apologies and another meeting',()=>{
+  const w=play(),a=subject(32),b=subject(33);
+  w.quickTurn(b,'greet');
+  const other=w.focusAbout(b).bond;
+  for(let i=0;i<3;i++)w.quickTurn(a,'greet');
+  assert.equal(w.focusAbout(a).bond.trust,4);
+  w.sim.elapsed+=36;
+  const follow=w.quickTurn(a,'greet');
+  assert.equal(follow.cue,'follow');
+  assert.equal(follow.change.trust,1);
+  assert.equal(w.quickTurn(a,'intimidate').change.trust,-3);
+  const before=w.focusAbout(a).bond;
+  const first=w.quickTurn(a,'greet');
+  assert.equal(first.change.tension,-2);
+  const next=w.quickTurn(a,'greet');
+  assert.equal(next.change.tension,-1);
+  assert.equal(w.focusAbout(a).bond.trust,before.trust);
+  assert.equal(w.focusAbout(a).bond.breach,'threat');
+  assert.deepEqual(w.focusAbout(b).bond,other);
+  const reload=play();reload.restore(JSON.parse(JSON.stringify(w.record)));
+  const visitor=subject(32);
+  assert.equal(reload.focusAbout(visitor).bond.trust,2);
+  for(let i=0;i<3;i++)reload.quickTurn(visitor,'greet');
+  assert.equal(reload.focusAbout(visitor).bond.trust,3);
+  assert.equal(reload.focusAbout(subject(33)).bond.trust,other.trust);
+});
+
+test('separate apologies can defuse even a severe conflict without resetting trust',()=>{
+  const w=play(),a=subject(43);
+  for(let i=0;i<5;i++)w.quickTurn(a,'intimidate');
+  assert.equal(w.focusAbout(a).bond.tension,10);
+  for(let i=0;i<5;i++)w.quickTurn(a,'greet');
+  const bond=w.focusAbout(a).bond;
+  assert.equal(bond.tension,0);
+  assert.equal(bond.trust,0);
+  assert.equal(bond.chemistry,0);
+});

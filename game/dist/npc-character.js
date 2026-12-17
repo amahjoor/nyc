@@ -87,7 +87,7 @@ export function characterBrief(character) {
 }
 
 export function sharesNumber(character, state) {
-  return !character.guest && state.closeness >= (character.warmth === 0 ? 5 : 4) && state.tension === 0;
+  return !character.guest && (state.trust??3)>=3 && state.closeness >= (character.warmth === 0 ? 5 : 4) && state.tension === 0;
 }
 
 export function romanceAllowed(character, state, playerAge) {
@@ -103,7 +103,7 @@ export function personalTurn(character, state, rows, playerAge, inPerson=false) 
   const heard = words => rows.some(row => row.who === 'them' && row.text === words) ||
     state.memories.some(memory => memory.who === 'them' && memory.quote === words);
   const [opening, question, answer] = character.bond;
-  const remembered = (text, followUp, event, key) => ({text, followUp, event, memory:{key, who:'them', quote:text}});
+  const remembered = (text, followUp, event, key) => ({text, followUp, event, cue:event==='connection'?'support':undefined, memory:{key, who:'them', quote:text}});
   if (text === normalize(nightOutQuestion)) {
     const nights=['Somewhere quiet enough to hear the person across the table.', 'Dinner with a few friends. I like having time to catch up.', 'A place with a bit of noise and a lot of people to talk to.'];
     return remembered(nights[character.sociability], personalQuestion, 'ordinary', 'favorite night out');
@@ -113,18 +113,20 @@ export function personalTurn(character, state, rows, playerAge, inPerson=false) 
     return {text:state.lastOuting, event:'ordinary'};
   if (text === normalize(personalQuestion)) {
     if (state.tension >= 2) return {text:'Honestly? I’m still thinking about what happened between us.', event:'ordinary'};
+    if(state.trust<2)return {text:'I’m not ready to get into family stuff. We can talk about the neighborhood.',event:'ordinary'};
     return remembered(opening, question, 'ordinary', 'people in my life');
   }
   if (text === normalize(question) && heard(opening)) return remembered(answer, valueQuestion, 'connection', 'what we talked about');
   if (text === normalize(valueQuestion) && heard(answer)) return remembered(character.ideal, supportQuestion, 'connection', 'what matters to me');
   if (text === normalize(supportQuestion) && heard(character.ideal))
-    return {text:'Ask me how it went next time you see me. I’d like that.', followUp:flawQuestion, event:'connection'};
-  if (text === normalize(flawQuestion) && state.closeness >= 3 && state.tension < 2)
+    return {text:'Ask me how it went next time you see me. I’d like that.', followUp:flawQuestion, event:'connection', cue:'support'};
+  if (text === normalize(flawQuestion) && state.closeness >= 3 && state.tension < 2 && (state.trust??4)>=4)
     return remembered(character.flaw, personalQuestion, 'ordinary', 'something I am working on');
   if (/\b(?:i feel lonely|ive been lonely|i had a rough day|im having a hard time)\b/.test(text) && state.tension < 2)
-    return {text:character.warmth === 0 ? 'I don’t always know what to say. I can stay and listen, though.' : 'I’m glad you told me. What’s been the hardest part?', event:'connection'};
+    return {text:character.warmth === 0 ? 'I don’t always know what to say. I can stay and listen, though.' : 'I’m glad you told me. What’s been the hardest part?', event:'connection', cue:'share'};
   if (text === normalize(interestQuestion) || /^(?:i like you romantically|do you (?:feel a spark|like me back))\b/.test(text)) {
     if (!romanceAllowed(character, state, playerAge)) return {text:'I like being friends. That’s where I want to keep this.', event:'ordinary'};
+    if(state.trust<3 && !state.tension)return {text:'I need to feel comfortable with you again before we go there.',event:'ordinary'};
     if (state.tension || state.closeness < 4) return {text:state.tension ? 'I’d like to talk through what happened first.' : 'I’m still getting to know you. Give me a little time?', event:'ordinary'};
     return {text:state.chemistry ? 'Yeah, I still feel it. I’d like a date with you.' : 'I do. I was hoping you’d bring it up.', event:'mutual_flirt'};
   }
