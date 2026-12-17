@@ -1,4 +1,5 @@
 import { FOOTPRINT_CELL as GRID_SIZE, indexFootprints, pointInPolygon, inFootprint } from './footprints.js';
+import {carWater,stepFloodedCar,escapeCar} from './flooded-car.js';
 import { swimStep, reachBank, climbOut } from './swimming.js';
 import { parkedExit } from './car-door.js';
 import { clearDoor,canStepOut } from './door-clearance.js';
@@ -725,6 +726,7 @@ export class Simulation {
    */
   garage(kind, job, choice = null) {
     const car = this.vehicle, offers = offersAt(kind);
+    if(car?.flood){this._say('Recover the car on dry land first.');return false;}
     if (!car || !offers) { this._say('Drive a car into an auto shop first.'); return false; }
     if (vehicleTravelSpeed(car) > 1) { this._say('Stop the car first.'); return false; }
     const pay = (price, done) => { if (!payFor(this,price,'Auto shop · '+job)) { this._say(`That is $${price}. You have $${Math.floor(purchaseLimit(this))}.`); return false; } this._say(done); return true; };
@@ -776,6 +778,7 @@ export class Simulation {
     const quote = this.mechanicQuote();
     if (!quote) { this._say('The mechanic needs a car to come out to. Get in one first.'); return false; }
     const {car, condition, price} = quote;
+    if(car.flood){this._say('Roadside service can’t reach a submerged car.');return false;}
     if (condition >= 100) { this._say('Nothing needs mending.'); return false; }
     if (!payFor(this,price,'Roadside assistance')) { this._say(`The call-out and the repair come to $${price}. You have $${Math.floor(purchaseLimit(this))}.`); return false; }
     repairVehicle(car); this._say(`The mechanic came out and mended it. $${price}.`, 6); return true;
@@ -785,11 +788,12 @@ export class Simulation {
   summonCab() {
     const cab=this.ownedCab;
     if(cab.controlled){this._say('You are sitting in it.');return false;}
-    if(this.cars.includes(cab) && distance(cab,this.player)<30){this._say('Your cab is right here.');return false;}
+    if(!cab.flood && this.cars.includes(cab) && distance(cab,this.player)<30){this._say('Your cab is right here.');return false;}
     if(!paymentMethod(this,DELIVERY)){this._say(`Bringing it round is $${DELIVERY}.`);return false;}
     const stop=this._pinTaxiPlacement(this.player);
     if(!stop){this._say('No free curb near you. Try the next block.');return false;}
     if(!payFor(this,DELIVERY,'Cab delivery'))return false;
+    if(cab.flood)repairVehicle(cab);
     Object.assign(cab,stop.point,{y:undefined,transportId:null,angle:stop.angle,parked:true,_edge:null,_loose:0});
     if(!this.cars.includes(cab))this.cars.push(cab);
     resetVehicleDynamics(cab);this.updateGrounding();
@@ -1124,6 +1128,7 @@ export class Simulation {
     let kerbside = 0, slot = -1;
     for (const car of this.cars) {
       slot++;
+      if(car.flood)continue;
       const occupied = car.controlled || car.id === this.player.vehicleId || car.id === this.player.standing?.id;
       // Kerbside cars take turns, so streaming terrain still reaches each one.
       if (car._kerb && !occupied && Number.isFinite(car.y) && kerbside++ % KERB_GROUNDING_TURNS !== due) continue;
@@ -1169,7 +1174,10 @@ export class Simulation {
         // capture previously combined a bridge's left side with the lower
         // road on its right side, producing abrupt 40+ degree body rotations.
         const sample = this._sampleSurface?.(x, z, wheelOptions);
-        const sameLevel = !center?.transportId || sample?.transportId === center.transportId;
+        const tipped=car.controlled && center && !center.transportId &&
+          center.elevation-(sample?.elevation??center.elevation)>1 &&
+          this.city.waterColumn?.(x,z,car);
+        const sameLevel = !tipped && (!center?.transportId || sample?.transportId === center.transportId);
         supported.push(Boolean(sameLevel && Number.isFinite(sample?.elevation)));
         if (!sameLevel) {
           // A wheel just beyond a deck edge is unsupported, not resting on
@@ -1211,6 +1219,7 @@ export class Simulation {
     const options = Number.isFinite(this.player.y) ? { referenceHeight: this.player.y, mode: 'walk', transportId: this.player.transportId } : undefined;
     if (vehicle) {
       this.player.y = vehicle.y;
+      if(vehicle.flood)return;
       this.player.transportId = vehicle.transportId || null;
       this.player.vy = 0;
       this.player.grounded = true;
@@ -1235,7 +1244,8 @@ export class Simulation {
     let best = null;
     for (const offset of [-CAR_HALF_AXLE, 0, CAR_HALF_AXLE]) {
       const cx=x+Math.sin(angle)*offset, cz=z+Math.cos(angle)*offset;
-      const sample = this._contact(cx,cz,CAR_RADIUS,false,actor?.y,actor);
+      const canSplash=Boolean(actor?.controlled && !actor.transportId && this.city.waterColumn);
+      const sample = this._contact(cx,cz,CAR_RADIUS,canSplash,actor?.y,actor);
       if (!sample) continue;
       const hit = {...sample,x:cx-CAR_RADIUS*sample.nx,z:cz-CAR_RADIUS*sample.nz};
       if (best && Math.abs(hit.depth-best.depth)<.002 && hit.nx*best.nx+hit.nz*best.nz>.995 && hit.body===best.body && hit.kind===best.kind) {
@@ -1603,7 +1613,7 @@ export class Simulation {
     let nearest = null;
     let best = 5;
     for (const car of this.cars) {
-      if (car.type === 'police' && !car.onlineDriver || car.hired || car.controlled || car.destroyed || car.burningSince != null) continue;
+      if (car.flood || car.type === 'police' && !car.onlineDriver || car.hired || car.controlled || car.destroyed || car.burningSince != null) continue;
       if (!trafficAtHeight(car, this.player.y)) continue;
       const d = distance(this.player, car);
       if (d < best) { nearest = car; best = d; }
@@ -1941,6 +1951,7 @@ export class Simulation {
         return true;
       }
       if (!car) { this._say('Move closer to a taxi or parked car.'); return false; }
+      if(car.flood){this._say('The engine is flooded.');return false;}
       if (car.onlineDriver) return this.rideWith(car);
       if (car.destroyed || car.burningSince != null) { this._say(car.destroyed ? 'This car is burned out.' : 'The car is on fire.'); return false; }
       if (vehicleTravelSpeed(car) > 4) { this._say('Wait for the car to slow down.'); return false; }
@@ -1964,6 +1975,7 @@ export class Simulation {
     // Another player's game drives this car. Leaving it changes nothing about how it moves.
     const theirs=Boolean(car.onlineDriver);
     const seatSide=seat?.side ?? (passenger?-1:1), seatAlong=seat?.along ?? 0;
+    if(car.flood)return escapeCar(this,car,seatSide,seatAlong,passenger);
     const throughFront=this.moves && !bailing && seatAlong>=0;
     const spot=this._exitSpot(car,seatSide,seatAlong,passenger,bailing);
     if (!spot) { this._say('Both doors are blocked. Move the car into an open space.'); return false; }
@@ -2150,6 +2162,7 @@ export class Simulation {
     this.elapsed += dt;
     this.reputation.step(dt,!this.ending && !this.heat && !this.police.calls.length);
     const p=this.player;
+    if(p.cabinWater && !p.vehicleId)p.cabinWater=null;
     if(p.touchdown){
       p.touchdown.age+=dt;
       if(p.touchdown.age>.42 || p.mode!=='walk' || p.move || p.reaction || p.water || this.seat)p.touchdown=null;
@@ -2195,7 +2208,7 @@ export class Simulation {
     if (this.player.mode === 'drive') {
       this._drive(input, dt);
       const vehicle = this.cars.find(car => car.id === this.player.vehicleId);
-      if (vehicle) { this._watchSignals(vehicle); this._hitPeople(vehicle); }
+      if (vehicle && !vehicle.flood) { this._watchSignals(vehicle); this._hitPeople(vehicle); }
     } else {
       if (this.player.mode === 'transport') this.transport.step(input,dt);
       else if (this.player.mode === 'bike') this._cycle(input, dt);
@@ -2219,6 +2232,10 @@ export class Simulation {
         // Reach a little past the bodywork for them, where the car is coming at them.
         if (!this.room && !this.subway?.enclosed && ['walk','bike','skate'].includes(this.player.mode) &&
             vehicleTravelSpeed(car)>.02 && distance(car,this.player)<7) this._hitPerson(car,this.player,vehicleTravelSpeed(car),false,.16);
+        continue;
+      }
+      if(car.flood){
+        stepFloodedCar(this,car,dt);
         continue;
       }
       if(car.bodyRock){
@@ -3229,6 +3246,7 @@ export class Simulation {
   _drive(input, dt) {
     const car = this.cars.find(item => item.id === this.player.vehicleId);
     if (!car) { this.reset(); return; }
+    if(car.flood)return;
     const previousAngle = car.angle;
     if (car.destroyed) resetVehicleDynamics(car);
     else {
@@ -3305,6 +3323,7 @@ export class Simulation {
         commitVelocity(car);
       }
     }
+    carWater(this,car);
     Object.assign(this.player, { x: car.x, z: car.z, angle: car.angle, speed: car.speed, velocityX: car.velocityX, velocityZ: car.velocityZ, vy: 0, grounded: true });
   }
 

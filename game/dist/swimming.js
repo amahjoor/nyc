@@ -27,7 +27,10 @@ export function swimStep(sim,column,input,dt){
     const impact=Math.max(0,-p.vy||0);
     p.vy=-Math.min(10,impact*.58);
     w.plunge=deep?clamp((impact-5)/8,0,1):0;
-    event(sim,'splash',clamp(.15+impact*.053+speed*.03,.15,1.6));
+    if(p.y+.7<level){
+      w.depth=Math.max(0,level-p.y-FLOAT_DEPTH);
+      event(sim,'bubbles',.72);
+    }else event(sim,'splash',clamp(.15+impact*.053+speed*.03,.15,1.6));
     if(deep)sim._say('Swim to a low edge to climb out. Shift dives. Space surfaces.',5);
   }
   w.age+=dt;

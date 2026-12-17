@@ -1,3 +1,4 @@
+import {swimStep} from './swimming.js';
 import { startTumble } from './character-physics.js';
 
 // While the body is still on the sill the door moves with the car.
@@ -53,6 +54,14 @@ export function stepCarExit(sim,dt,radius) {
   p.velocityX+=ux*outward;p.velocityZ+=uz*outward;
   p.speed=Math.hypot(p.velocityX,p.velocityZ);
   p.vy=-.53;
+  if(m.waterExit){
+    const column=sim.city.waterColumn?.(p.x,p.z,p);
+    if(column && p.y<=column.level+.24){
+      swimStep(sim,column,{},dt);
+      p.water.air=m.waterExit.air;
+    }
+    return;
+  }
   const forward=p.velocityZ*ux-p.velocityX*uz;
   if(p.speed<6.32 && forward>0){
     // A running step and normal braking are sufficient at low speeds.

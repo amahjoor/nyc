@@ -1,7 +1,7 @@
 import { cabinVisit } from './car-door.js';
 import { rainBuffer } from './rain-sound.js';
 
-const immersedInWater=p=>p.water && (p.water.depth ?? (p.water.level-p.y-1.57))>0;
+const immersedInWater=p=>p.cabinWater?.depth>0 || p.water && (p.water.depth ?? (p.water.level-p.y-1.57))>0;
 const unit = value => Math.max(0, Math.min(1, value));
 
 // Openings in a shop or vehicle admit the same outside mix for passing

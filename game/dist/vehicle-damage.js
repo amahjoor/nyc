@@ -26,7 +26,7 @@ export function collisionLoad(car, other) {
 
 export function repairVehicle(car) {
   Object.assign(car, { damage: 0, dents: null, crushZones: null, crushRevision: 0, fractureOrigin: null, glassDamage: 0, shotGlass: 0, secondFracture:null, bodyRock:null, lastImpact:null, brokenGlass: 0, missingDoors: 0, doorOpen: 0,
-    doorHold: 0, evacuating: false, burningSince: null, destroyed: false, _wrecked: false, struckAt: null, explodedAt: null });
+    doorHold: 0, evacuating: false, flood:null, burningSince: null, destroyed: false, _wrecked: false, struckAt: null, explodedAt: null });
 }
 
 export function vehiclePaneBroken(car,panel) {

@@ -152,3 +152,14 @@ test('foam and spray are local, bounded, cleared after surfacing and released wi
   water.dispose();
   assert.ok(!scene.children.includes(spray) && !scene.children.includes(fog));
 });
+
+test('the water above the cabin reveals the roof until the car sinks below the light',()=>{
+  const water=createWater({boroughs:[],bounds:roads.bounds,createCanvas:canvas});
+  const cabin={x:12,z:9,y:-1,cabinWater:{level:0}};
+  const u=water.material.uniforms.uSwimmer.value;
+  water.update(cabin,{cabin});assert.equal(u.w,1);
+  assert.ok(u.z>2);
+  cabin.y=-2.5;water.update(cabin,{cabin});assert.ok(u.w>0 && u.w<1);
+  cabin.y=-6;water.update(cabin,{cabin});assert.equal(u.w,0);
+  water.dispose();
+});

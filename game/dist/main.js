@@ -1502,6 +1502,7 @@ function action(name,event) {
     if(!vehicleOnly && sim.dropPaper()){audio.effect('paper',sim.player,.4,9);return;}
     if(resolving && sim.player.mode!=='walk')return;
     if(sim.player.mode==='skate'){sim.toggleSkateboard();return;}
+    if(sim.player.cabinWater){sim.interact();return;}
     if(sim.player.mode==='passenger'){
       if(sim.player.onlineRide)sim.interact();else cityRides.stopEarly();
       return;
@@ -2661,7 +2662,7 @@ function showPlayer(dt,p,floor,eyeView,riding) {
   else if(p.water && !p.grounded && !ending){
     const w=p.water;
     if(w.exit?.ladder && !w.exit.pull)moves.sample('ladder',w.exit.climbTime||0,pose);
-    else if(w.exit)moves.sample('climb',w.exit.ladder?.4+w.exit.pull*.9:w.exit.t*1.3,pose);
+    else if(w.exit)moves.sample('climb',w.exit.ladder ? .4+w.exit.pull*.9 : w.exit.t*1.3,pose);
     else{
       const time=w.phase??sim.elapsed, effort=w.effort??Math.min(1,Math.abs(p.speed));
       const pitch=w.tilt||0, moving=effort;
@@ -4411,7 +4412,7 @@ function updateCamera(dt,roomTilt) {
       camera.position.x=p.x+dx*ratio;camera.position.z=p.z+dz*ratio;break;
     }
   }
-  const cameraBed=p.water?waterColumn(camera.position.x,camera.position.z)?.bed:null;
+  const cameraBed=p.water||p.cabinWater?waterColumn(camera.position.x,camera.position.z)?.bed:null;
   camera.position.y=Math.max(camera.position.y,(cameraBed??terrainHeight(camera.position.x,camera.position.z))+.35);
   const focusHeight=THREE.MathUtils.lerp(aimHeight-.347*low,1.1,fromSeat);
   cameraTarget.set(anchor.x,chaseHeight.height+focusHeight+.635*streetFrame+.35*rideFrame,anchor.z);
@@ -4715,9 +4716,9 @@ function frame(now) {
   const overview=cityView||!started;
   const lit=viewOverride?{x:viewOverride.target[0],y:viewOverride.target[1],z:viewOverride.target[2]}:!started?{x:INTRO.x,y:0,z:INTRO.z}
     :aerialView&&!overview?aerialTarget:{x:sim.player.x,y:sim.player.y||0,z:sim.player.z};
-  const cameraWater=!cityView&&!subwayVisit&&!sim.room && (sim.player.water||viewOverride) ? waterColumn(camera.position.x,camera.position.z) : null;
+  const cameraWater=!cityView&&!subwayVisit&&!sim.room && (sim.player.water||sim.player.cabinWater||viewOverride) ? waterColumn(camera.position.x,camera.position.z) : null;
   const immersed=cameraWater && camera.position.y<cameraWater.level;
-  const nearSwimmer=sim.player.water?.tidal && !sim.player.grounded && !cityView &&
+  const nearSwimmer=(sim.player.water?.tidal || sim.player.cabinWater?.tidal) && !sim.player.grounded && !cityView &&
     Math.hypot(camera.position.x-sim.player.x,camera.position.z-sim.player.z)<22;
   water.waterfront.underwater(camera.position,Boolean(immersed&&cameraWater.tidal || nearSwimmer));
   water.effects.update(paused||mapOpen||traveling?0:dt,renderer.domElement?.height,camera.position,immersed);
@@ -4762,7 +4763,9 @@ function frame(now) {
   }
   const surfaceSwimmer=sim.player.water?.tidal && sim.player.y+1.65>=WATER_LEVEL ? sim.player : null;
   const vessel=sim.transport?.active;
-  water.update(lit,{overview:cityView&&!viewOverride,swimmer:surfaceSwimmer,vessel:vessel?.spec.kind==='boat'?vessel:null});
+  water.update(lit,{overview:cityView&&!viewOverride,swimmer:surfaceSwimmer,
+    cabin:sim.player.cabinWater?.entered && sim.player.cabinWater.tidal ? sim.player : null,
+    vessel:vessel?.spec.kind==='boat'?vessel:null});
   // Lamps and headlights are gathered before the frame that they light.
   const streetVisible=(!overview||Boolean(viewOverride))&&!aloft&&!streetHidden;
   const signSpill=world.timesSquare.update(lit,groundHeight,sim.streetObjects,streetVisible,gfx.state.lightsOn,gfx.elapsed);
@@ -5113,6 +5116,7 @@ function frame(now) {
     if(court)hint='E · '+PICKUP_NAMES[court.court.sport];
     propertyLife?.update(fronts,started&&!paused&&!mapOpen&&!cityView&&!traveling&&!subwayVisit);
     if(!meetingHere && propertyLife?.hint)hint=propertyLife.hint;
+    if(sim.player.cabinWater)hint='F · Escape the car';
     if(sim.room?.finish?.hotel&&hotelStays?.hint)hint=hotelStays.hint;
     const music=!meetingHere && concertHere()?.hint(sim);
     musicHere=Boolean(music);

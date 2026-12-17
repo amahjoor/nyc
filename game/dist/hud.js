@@ -196,13 +196,13 @@ export class HUD {
     this.updateCash(sim.cash);
     if (this.lastHealth !== null && sim.health !== this.lastHealth && !sim.ending) this.showHealth(sim.health);
     this.lastHealth = sim.health;
-    const air=p.water?.air??1;
-    const submerged=Boolean(p.water?.depth>0 || air<.995);
+    const body=p.water||p.cabinWater,air=body?.air??1;
+    const submerged=Boolean(body?.depth>0 || air<.995);
     $('breath-display').hidden=Boolean(!submerged || sim.ending);
     if(submerged){
       $('breath-bar').value=Math.round(air*100);
       $('breath-display').classList.toggle('low',air<=.25);
-      this.text('dive-depth',p.water.depth>0?Math.ceil(p.water.depth*3.281)+' FT':'SURFACE');
+      this.text('dive-depth',body.depth>0?Math.ceil(body.depth*3.281)+' FT':'SURFACE');
     }
     const dock=ride?.grounded && (ride.spec.kind==='boat'||ride.spec.floats) ? sim.transport.nearestLanding(p) : null;
     const dockDistance=dock ? Math.hypot(dock.berth.x-p.x,dock.berth.z-p.z) : 0;

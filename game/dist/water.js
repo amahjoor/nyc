@@ -161,7 +161,7 @@ void main() {
 	gl_FragColor = vec4( max(0.,foam)*uNycAmbientSky + mix( body, scene, fresnel ) + sun * ( 0.25 + 0.75 * fresnel ), 1.0 );
     if(uSwimmer.w>0.){
         vec2 d=p-uSwimmer.xy;
-        float close=1.-smoothstep(.45,1.75,length(d));
+        float close=1.-smoothstep(.45,1.75,length(d)/uSwimmer.z);
         float reveal=.52*close*smoothstep(.17,.82,facing)*uSwimmer.w;
         gl_FragColor.a=1.-reveal;
         gl_FragColor.rgb+=vec3(.006,.032,.037)*reveal;
@@ -330,13 +330,20 @@ export function createWater({ scene, boroughs, bounds, panorama = null, stairOpe
       return true;
     },
     get waterNearby() { return waterNearby; },
-    update(focus, { overview = false, swimmer=null, vessel=null } = {}) {
+    update(focus, { overview = false, swimmer=null, vessel=null, cabin=null } = {}) {
       if (disposed) return;
       const actor=vessel||swimmer;
       uniforms.uWakeShape.value.set(0,0,0);
       uniforms.uSwimRipple.value=0;
       uniforms.uSwimmer.value.w=0;
-      if(swimmer && !overview && !swimmer.grounded)uniforms.uSwimmer.value.set(swimmer.x,swimmer.z,0,1);
+      if(swimmer && !overview && !swimmer.grounded)uniforms.uSwimmer.value.set(swimmer.x,swimmer.z,1,1);
+      // Show the roof just under the surface. Fade to the normal water
+      // tint as the car sinks out of reach of the daylight.
+      if(cabin && !overview){
+        const w=cabin.cabinWater;
+        const reveal=1-THREE.MathUtils.smoothstep(w.level-cabin.y,1.5,4.3);
+        uniforms.uSwimmer.value.set(cabin.x,cabin.z,2.46,reveal);
+      }
       if(actor && !overview){
         const direction=actor.speed<0?-1:1;
         uniforms.uWake.value.set(actor.x,actor.z,Math.sin(actor.angle)*direction,Math.cos(actor.angle)*direction);

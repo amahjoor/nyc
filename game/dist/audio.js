@@ -373,7 +373,7 @@ export class CityAudio {
       this.clubSource = null;
     }
     const ride = sim.transport?.active, kind = ride?.spec.kind;
-    const motor = (sim.player.mode === 'drive' && !sim.vehicle?.destroyed && sim.vehicle?.burningSince == null) || kind === 'plane' || ride?.home.type === 'motorcycle' || ride?.home.type === 'bus' || (kind === 'boat' && ride.home.type !== 'kayak');
+    const motor = (sim.player.mode === 'drive' && !sim.vehicle?.flood && !sim.vehicle?.destroyed && sim.vehicle?.burningSince == null) || kind === 'plane' || ride?.home.type === 'motorcycle' || ride?.home.type === 'bus' || (kind === 'boat' && ride.home.type !== 'kayak');
     const electric = sim.vehicle?.identity?.performance?.fuel === 'E';
     const base = kind === 'plane' ? 74 : kind === 'boat' ? 25 : electric ? 70 : 34;
     const speed = Math.abs(sim.player.speed);

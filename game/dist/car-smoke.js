@@ -132,7 +132,7 @@ export function createCarSmoke(scene) {
   return {
     points,
     collect(car,mesh,now,sources){
-      if(!(mesh.visible || car.controlled) || car.destroyed && now-car.explodedAt>=18)return;
+      if(car.flood?.entered || !(mesh.visible || car.controlled) || car.destroyed && now-car.explodedAt>=18)return;
       const frontSkid=axleSmoke(car,true),rearSkid=axleSmoke(car,false),skid=Math.max(frontSkid,rearSkid);
       const amount=Math.min(1,Math.max(0,((car.damage||0)-.45)/.5));
       if(!amount && !skid && car.burningSince==null)return;
