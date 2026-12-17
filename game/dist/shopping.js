@@ -148,6 +148,7 @@ export class Shopping{
   }
   setHand(id){
     if(this.eating)return false;
+    this.stockInHand=null;
     this.held=id;this.sim.player.carry=id?heldFood(pantryItem(id)):null;return true;
   }
   receive(id){
@@ -167,10 +168,50 @@ export class Shopping{
     bag.units.splice(i,1);if(!bag.units.length && !bag.charges?.length)this.basket=null;
     this.sim.player.carry=bag.units.at(-1)?.id || (this.held && heldFood(pantryItem(this.held)));this.revision++;return true;
   }
-  charge(place,price,sale){
+  presentStock(item,unpaid){
+    if(this.eating || this.order)return false;
+    const prop=['book','album'].includes(item.model) || item.form==='mug'?item.sku:
+      'parcel-'+(item.tile??(item.model==='phone'?10:5))%16;
+    this.held=null;
+    this.stockInHand={item,unpaid,prop};
+    this.sim.player.carry=prop;
+    this.revision++;
+    return true;
+  }
+  pendingStock(item){
+    return this.basket?.charges?.findLast(row=>row.item?.sku===item.sku);
+  }
+  returnStock(place,item){
+    const bag=this.basket,row=this.pendingStock(item);
+    if(!row || bag.shop!==place.id || this.sim.room?.place.id!==place.id || this.eating || this.order)return false;
+    bag.charges.splice(bag.charges.indexOf(row),1);
+    const held=this.stockInHand;
+    if(held?.unpaid && held.item.sku===item.sku){
+      const next=bag.charges.findLast(line=>line.item);
+      if(next)this.presentStock(next.item,true);
+      else{
+        this.stockInHand=null;
+        if(this.sim.player.carry===held.prop)this.sim.player.carry=bag.units.at(-1)?.id||null;
+      }
+    }
+    if(!bag.units.length && !bag.charges.length)this.basket=null;
+    this.revision++;
+    return true;
+  }
+  // A reserved sleeve still belongs to the shop. Only the receipt or
+  // a completed walkout moves it into the permanent collection.
+  keepStock(){
+    for(const {item} of this.basket?.charges||[]){
+      if(!item)continue;
+      const collection=this.sim.purchases??={};
+      collection[item.sku]=(collection[item.sku]||0)+1;
+    }
+    if(this.stockInHand)this.stockInHand.unpaid=false;
+  }
+  charge(place,price,sale,item=null){
     if(this.sim.room?.place.id!==place.id || this.basket && this.basket.shop!==place.id)return false;
     this.basket??={shop:place.id,units:[],reminded:false};
-    (this.basket.charges??=[]).push({price,sale});this.revision++;
+    (this.basket.charges??=[]).push({price,sale,item});this.revision++;
     return true;
   }
   charges(place){return this.basket?.shop===place.id?this.basket.charges?.reduce((sum,line)=>sum+line.price,0)||0:0;}
@@ -191,6 +232,7 @@ export class Shopping{
     return tender;
   }
   settleCharges(place,tender){
+    this.keepStock();
     for(const {price,sale} of this.basket.charges||[])sale?.(place,price,tender);
     this.basket.charges=[];
   }
@@ -403,6 +445,7 @@ export class Shopping{
   }
   closeUnpaid(){
     const b=this.basket;if(!b)return;
+    this.keepStock();
     this.transfer(b.shop,b.units);this.basket=null;
     if(b.report)this.sim.offence('theft',{...b.at,witnessReport:true,localResponse:true,identified:false,roomView:b.roomView,message:'A store employee reported a shop theft.'});
     else this.sim._say(b.charges?.length?'You left without settling the bill.':'You left with the unpaid groceries.',4);

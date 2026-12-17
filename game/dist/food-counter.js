@@ -133,11 +133,23 @@ export function openInventory(ctx){
       rows.push({name:item.name,note:'× '+count+(source.toGo?' · To go':'')+(item.remaining?' · '+item.remaining+(beverage(item)?' sips':' bites')+' left':''),item,product,icon:product?null:inventoryIcon(item,source),empty});
     }
     if(bag.eating)rows.unshift({name:bag.eating.drink?'Stop drinking':'Stop eating',run:()=>{bag.clearEating();save();}});
-    else if(bag.held)rows.push({name:'Put away held item',run:()=>{bag.setHand(null);save();}});
+    else if(bag.held || bag.stockInHand)rows.push({name:'Put away held item',run:()=>{bag.setHand(null);save();}});
     if(sim.room && bag.basket?.shop===sim.room.place.id)for(const id of new Set(bag.basket.units.map(slot=>slot.id))){
       const item=groceries[id];
       if(item.effect==='pantry')continue;
       rows.push({name:item.name,note:'Unpaid',product:item,item,unpaid:true});
+    }
+    if(sim.room && bag.basket?.shop===sim.room.place.id)for(const line of bag.basket.charges||[]){
+      const item=line.item;
+      if(!item)continue;
+      rows.push({name:item.name,note:'Unpaid · $'+line.price.toFixed(2),run:()=>{
+        const choices=[
+          {name:'Hold in hand',run:()=>bag.presentStock(item,true)},
+          {name:'Put back',run:()=>{bag.returnStock(sim.room.place,item);save();}},
+          {name:'Back',run:list}
+        ];
+        interaction.openList(item.name,choices,choice=>choice.run(),{available:()=>!!bag.pendingStock(item)});
+      }});
     }
     const gifts=collectedGifts(sim);
     if(gifts.length)rows.push({name:'Keepsakes',note:String(gifts.length),run:()=>keepsakes(ctx,list)});

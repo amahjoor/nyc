@@ -438,3 +438,47 @@ test('an uncollected café cup follows a guest to their seat and clears on cance
     }finally{view.group.userData.dispose();}
   }
 });
+
+test('a customer can carry two sleeves, put one back and pay only for the other',()=>{
+  const {sim,bag,view}=store('music',7,11,'Downtown Records');
+  try{
+    const place=view.plan.place,[one,two]=fittingStock(place),sales=[];
+    const options={unpaid:true,sale:(_shop,n)=>sales.push(n)};
+    assert.ok(purchaseStock(sim,place,one,options));
+    assert.equal(sim.player.carry,one.sku);
+    assert.ok(purchaseStock(sim,place,two,options));
+    assert.equal(sim.player.carry,two.sku);
+    assert.equal(bag.charges(place),one.price+two.price);
+    assert.equal(sim.purchases?.[two.sku],undefined);
+    assert.equal(bag.returnStock(place,two),true);
+    assert.equal(sim.player.carry,one.sku);
+    assert.equal(bag.returnStock(place,two),false);
+    assert.equal(bag.charges(place),one.price);
+    assert.equal(bag.payCharges(place),true);
+    assert.equal(bag.payCharges(place),false);
+    assert.equal(sim.player.carry,one.sku);
+    assert.equal(sim.purchases[one.sku],1);
+    assert.equal(bag.stockInHand.unpaid,false);
+    assert.deepEqual(sales,[one.price]);
+    assert.equal(bag.returnStock(place,one),false);
+    bag.setHand(null);
+    assert.equal(sim.player.carry,null);
+  }finally{view.group.userData.dispose();}
+});
+
+test('an unpaid souvenir stays reserved during a warning and changes hands once at a walkout',()=>{
+  const {sim,view,bag,tick,calls}=store('gifts',8,12,'NYC souvenirs');
+  try{
+    const place=view.plan.place,mug=fittingStock(place).find(i=>i.form==='mug');
+    assert.ok(purchaseStock(sim,place,mug,{unpaid:true}));
+    assert.equal(sim.player.carry,mug.sku);
+    bag.witness=()=>true;
+    bag.leave(view);sim.room=null;
+    assert.ok(bag.basket.until && !sim.purchases);
+    tick(12);bag.closeUnpaid();
+    assert.equal(sim.purchases[mug.sku],1);
+    assert.equal(bag.stockInHand.unpaid,false);
+    assert.equal(calls.length,1);
+    assert.equal(sim.cash,100);
+  }finally{view.group.userData.dispose();}
+});

@@ -128,13 +128,16 @@ export function ownsWearable(sim,item) {
 export function purchaseStock(sim, shop, item, {unpaid=false,sale}={}) {
   if (sim.room?.place !== shop || !fittingStock(shop).some(row=>row.sku===item.sku)) return null;
   if (ownsWearable(sim,item)) return {paid:0};
-  if (unpaid ? !sim.shopping.charge(shop,item.price,sale) : !sim.buy(item,{sale})) return null;
-  if (item.slot !== 'hair') {
+  const portable=!item.design && !item.home && ['album','book','keepsake','phone','ringSample'].includes(item.model);
+  if(portable && (sim.shopping?.eating || sim.shopping?.order || sim.player?.armed))return null;
+  if (unpaid ? !sim.shopping.charge(shop,item.price,sale,portable?item:null) : !sim.buy(item,{sale})) return null;
+  if(portable)sim.shopping?.presentStock(item,unpaid);
+  if (item.slot !== 'hair' && !(portable && unpaid)) {
     sim.purchases ??= {};
     sim.purchases[item.sku]=(sim.purchases[item.sku] || 0) + 1;
   }
-  if (item.home && !unpaid) sim._say(item.name+' · $'+item.price+' · delivered to storage. Arrange it at home with G.',7);
+  if (item.home && !unpaid) sim._say?.(item.name+' · $'+item.price+' · delivered to storage. Arrange it at home with G.',7);
   // A mug, a book, a record: anything with a place on a shelf says so once it is bought.
-  else if (!unpaid && !item.design && furnitureModel(item.sku)) sim._say(item.name+' · $'+item.price+' · yours to place at home.',6);
+  else if (!unpaid && !item.design && furnitureModel(item.sku)) sim._say?.(item.name+' · $'+item.price+' · yours to place at home.',6);
   return {paid:unpaid?0:item.price};
 }

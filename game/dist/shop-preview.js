@@ -324,6 +324,7 @@ export function browseShop({$,sim,interaction,title,menu,available,order,getLook
         action:playing?'stop':'listen'});
     }
     if(!owned)options.push({name:'Take item and pay at checkout',note:price(item)+' due',action:'unpaid'});
+    if(sim.shopping.pendingStock?.(item))options.push({name:'Put one back',action:'return'});
     const count=sim.purchases?.[item.sku] || 0;
     const message=!affordable?'You need $'+(item.price-purchaseLimit(sim)).toFixed(2)+' more.':count && !matching?'In your collection · '+count:item.author?'By '+item.author:'';
     let open=true;
@@ -332,6 +333,10 @@ export function browseShop({$,sim,interaction,title,menu,available,order,getLook
       if(row.action==='back')return catalog(others.indexOf(item));
       if(row.action==='next')return inspect(samples[(samples.indexOf(item)+1)%samples.length]);
       if(!available())return;
+      if(row.action==='return'){
+        if(sim.shopping.returnStock(shop,item))save();
+        return catalog(others.indexOf(item));
+      }
       if(row.action==='listen' || row.action==='stop'){
         if(row.action==='stop')sim.room.listening=null;
         else listenAtDeck(sim,track);
@@ -341,6 +346,10 @@ export function browseShop({$,sim,interaction,title,menu,available,order,getLook
       if(!result)return;
       if(matching)applyLook(item);
       save();
+      if(sim.shopping.stockInHand?.item===item){
+        if(row.action==='unpaid')sim._say(item.name+' · $'+item.price.toFixed(2)+' due at the register.',5);
+        return;
+      }
       catalog(others.indexOf(item));
     },{cash:sim.cash,message,available,onRotate:delta=>mirror?.rotate(delta),onClose:()=>{
       open=false;mirror?.close();panel.hidden=true;
