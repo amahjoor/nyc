@@ -1,0 +1,97 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {Simulation} from '../dist/simulation.js';
+import {createSubway,createSubwayEntrances} from '../dist/subway.js';
+import {DOOR,OCULUS,HALL_GATES} from '../dist/oculus-plan.js';
+import {JOIN,localPoint} from '../dist/subway-space.js';
+import {SUBWAY_LAYER} from '../dist/subway-light.js';
+
+const data=JSON.parse(readFileSync(new URL('../dist/transit.json',import.meta.url)));
+const heightAt=x=>6.8+.024*(x-OCULUS.x);
+const subway=createSubway(data);
+const bounds={minX:-60000,maxX:60000,minZ:-60000,maxZ:60000};
+function hub(t){
+  const stairs=createSubwayEntrances({heightAt});
+  t.after(()=>stairs.dispose());
+  stairs.update(subway,OCULUS);
+  return stairs;
+}
+
+function visit(stairs,side){
+  const door=stairs.portals.find(e=>e.oculus===side);
+  const sim=new Simulation({roads:[],buildings:[],bounds,spawn:door,sampleSurface:x=>({elevation:heightAt(x)})});
+  sim.cars=[];
+  const view={root:{visible:true}},ui={};
+  const interaction={open:false,openList(title,rows,pick){
+    this.open=true;this.rows=rows;
+    this.choose=row=>{this.open=false;pick(row);};
+  }};
+  const v=sim.subway=subway.visit(door,43200,{sim,$:id=>ui[id]??={},interaction,turnCamera(){},
+    view,heightAt,chime(){},stairSurface:()=>null,exit(){v.dispose();sim.subway=null;}});
+  const tick=(n=1,controls={})=>{
+    for(let i=0;i<n && sim.subway;i++){
+      const {x,y,z}=sim.player;
+      sim._walk({moveX:0,moveZ:0,...controls},1/60);
+      const moved=Math.hypot(sim.player.x-x,sim.player.z-z);
+      assert.ok(moved<.24 && Math.abs(sim.player.y-y)<.23,JSON.stringify({x,y,z,moved,to:sim.player.y,hall:v.hall}));
+    }
+  };
+  return {v,ui,sim,interaction,tick,view};
+}
+
+test('two moving street doors share one visit, one preloaded hall, no fares and no regular stairwell',t=>{
+  const stairs=hub(t);
+  const doors=stairs.portals.filter(e=>e.oculus);
+  assert.equal(doors.length,2);
+  assert.equal(stairs.approach(doors[0],true)?.oculus,undefined);
+  const inside=stairs.prepareHub(doors[0],subway.table);
+  assert.equal(inside.visible,false);
+  assert.equal(stairs.prepareHub(doors[1],subway.table),undefined);
+  assert.ok(inside.children.length<=6);
+  for(const piece of inside.children){
+    assert.ok(piece.layers.isEnabled(SUBWAY_LAYER));
+    assert.ok(piece.geometry.attributes.position.array.every(Number.isFinite));
+  }
+  for(const side of [-1,1]){
+    const {sim,v,interaction,ui,tick,view}=visit(stairs,side);
+    assert.equal(v.section,'oculus');assert.ok(v.enclosed);
+    assert.equal(view.root.visible,false);assert.equal(inside.visible,true);
+    v.draw();assert.match(ui['subway-location'].textContent,/Oculus/);
+    v.interact();interaction.choose(interaction.rows.find(row=>row.goal.street && row.goal.side===-side));
+    assert.equal(v.seatAction(),'STOP');tick(25);
+    tick(1,{moveX:1});assert.equal(v.guiding,false);
+    v.interact();interaction.choose(interaction.rows.find(row=>row.goal.street && row.goal.side===-side));
+    tick(7900);assert.equal(Boolean(sim.subway),false);
+    assert.equal(stairs.oculus.active,false);
+    assert.equal(inside.visible,false);
+    const q=localPoint(stairs.oculus.plan,sim.player);
+    assert.ok(-side*q.x>DOOR && Math.abs(q.z)<.5);
+    assert.equal(sim.heat,0);
+  }
+  stairs.update(subway,{x:2000,z:50});
+  assert.equal(inside.parent,null);
+});
+
+test('walk to the right passage from either street, turn back and let G lead through the hall',t=>{
+  const stairs=hub(t);
+  for(const side of [1,-1])for(const gate of HALL_GATES){
+    if(!subway.table.platforms[gate.stop])continue;
+    const {v,sim,tick,interaction,view}=visit(stairs,side);
+    v.interact();
+    interaction.choose(interaction.rows.find(row=>row.goal===gate));
+    for(let k=0;k<8000 && v.hall;k++)tick();
+    assert.equal(v.section,'passage',JSON.stringify({from:side,to:gate.stop,here:v.hall}));
+    assert.equal(v.journey.stop,gate.stop);
+    assert.equal(v.journey.inside,false);assert.equal(view.root.visible,true);
+    assert.equal(stairs.oculus.active,false);
+    const angle=OCULUS.angle+gate.side*Math.PI/2;
+    tick(40,{moveX:Math.sin(angle),moveZ:Math.cos(angle)});
+    assert.ok(v.journey.z>JOIN);
+    v.walkOut();tick(6000);
+    assert.ok(!sim.subway,JSON.stringify({from:side,to:gate.stop,here:v.hall}));
+    assert.equal(stairs.oculus.active,false);
+    const q=localPoint(stairs.oculus.plan,sim.player);
+    assert.ok(gate.side*q.x>DOOR);
+  }
+});

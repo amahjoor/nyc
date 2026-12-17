@@ -5,12 +5,24 @@ import {entranceFlight,raisedFollowDistance,raisedFollowDip,RAISED_EYE} from './
 import {climbStride} from './stair-flight.js';
 import { boardingSeat } from './subway-sitting.js';
 import { takeTransitSeat, rideSeated } from './transit-seat.js';
+import {hallPlan,hallConnection,HALL_GATES} from './oculus-plan.js';
+import {createOculusWalk} from './oculus-walk.js';
 import {streetGuide} from './subway-exit.js';
 import { createSubwayRiders } from './subway-riders.js';
 
-export function createSubwayVisit(table,entrance,now,{$,interaction,sim,pay,exit,chime,tapped,view,resolveExit,heightAt=()=>entrance.y,stairSurface,turnCamera},tracks) {
+export function createSubwayVisit(table,entrance,now,{$,interaction,sim,pay,exit,chime,tapped,view,resolveExit,hubSite=entrance.site,heightAt=()=>entrance.y,stairSurface,turnCamera},tracks) {
   const j=createSubwayJourney(table,entrance,now);
   const guide=streetGuide(j);
+  let hall=null;
+  function portalFor(station,stop){
+    // Keep ordinary entrances usable at the complex. Riders arriving by
+    // train at the WTC platforms follow the signs through the Oculus.
+    const gate=hubSite && HALL_GATES.find(g=>g.stop===stop && g.stop!=='A38');
+    if(gate && (entrance.oculus || j.hasRidden || stop!==entrance.stop)){
+      return {...hallConnection(hallPlan(heightAt),gate,station),site:hubSite};
+    }
+    return resolveExit?.(station,stop);
+  }
   function dock(stop,portal){
     const platform=table.platforms[stop];
     return platformAt(platform,portal,heightAt(platform.x,platform.z));
@@ -26,6 +38,7 @@ export function createSubwayVisit(table,entrance,now,{$,interaction,sim,pay,exit
   }
   function stairs(){
     if(j.aboard || transfer?.walking || j.onTrack || sim.seat || !sim.player.grounded)return null;
+    if(hall)return hall.stairs;
     if(j.z<JOIN)return entry.portal.kind===0 ? entranceFlight(entry.portal,j.z-JOIN) : null;
     if(j.z<HALL)return access.stairs((j.z-JOIN)*access.length/(HALL-JOIN));
     return platformFlight(platformFrame,j.z);
@@ -39,7 +52,7 @@ export function createSubwayVisit(table,entrance,now,{$,interaction,sim,pay,exit
   }
   function select(service){
     if(service.pattern.stops[service.index]!==j.stop && j.z>=2){
-      const stop=service.pattern.stops[service.index],dest=dock(stop,resolveExit(j.station,stop));
+      const stop=service.pattern.stops[service.index],dest=dock(stop,portalFor(j.station,stop));
       const start={...worldPoint(platformFrame,0,0,2),angle:platformFrame.angle+Math.PI};
       const end={...worldPoint(dest,0,0,2),angle:dest.angle};
       transfer={service,dest,source:platformFrame,path:passage(start,end),d:0,walking:false};
@@ -54,6 +67,30 @@ export function createSubwayVisit(table,entrance,now,{$,interaction,sim,pay,exit
   const riders=createSubwayRiders();j.clearRiders=riders.clear;
   const panel=$('subway-status'), title=$('subway-location'), detail=$('subway-service'), prompt=$('subway-action');
   panel.hidden=false;
+  function openHall(portal){
+    const leaving=guide.active;
+    guide.stop();
+    const gates=HALL_GATES.filter(g=>table.platforms[g.stop]);
+    hall=createOculusWalk(portal,sim.player,interaction,gates);
+    j.z=JOIN;j.x=0;
+    riders.visible.length=0;
+    if(view.root)view.root.visible=false;
+    if(leaving)hall.walkOut();
+  }
+  function closeHall(){
+    hall.dispose();hall=null;
+    riders.visible.length=0;
+    if(view.root)view.root.visible=true;
+  }
+  function enterPassage(gate){
+    const station=table.stationAt(gate.stop);
+    const portal={...hallConnection(hall.plan,gate,station),site:hubSite};
+    closeHall();
+    connect(dock(gate.stop,portal));
+    Object.assign(j,{station,stop:gate.stop,z:JOIN+.001,x:clamp(localPoint(entry,sim.player).x,-.45,.45),
+      leaving:false,notice:'',tap:null});
+  }
+  if(entrance.oculus)openHall(entrance);
   function fare(dir){
     const rows=[{name:'Tap to pay',note:'$'+FARE.toFixed(2),disabled:!paymentMethod(sim,FARE)}];
     interaction.openList(j.station.name,rows,()=>{
@@ -86,6 +123,7 @@ export function createSubwayVisit(table,entrance,now,{$,interaction,sim,pay,exit
     return boardingSeat(j,sim.player.angle-frame.angle,riders.clear);
   }
   function seatAction(){
+    if(hall)return hall.guiding?'STOP':'EXIT';
     if(guide.active)return 'STOP';
     if(sim.seat?.subway)return 'STAND';
     if(seatHere())return 'SIT';
@@ -93,6 +131,7 @@ export function createSubwayVisit(table,entrance,now,{$,interaction,sim,pay,exit
     if(j.aboard || transfer?.walking || !j.action || j.action==='exit')return 'EXIT';
   }
   function walkOut(){
+    if(hall)return hall.walkOut();
     if(guide.active){guide.stop();return;}
     if(sim.ending)return;
     if(sim.seat?.subway && !sim.seat.leaving)sim.stand();
@@ -100,6 +139,7 @@ export function createSubwayVisit(table,entrance,now,{$,interaction,sim,pay,exit
     guide.start();
   }
   function steer(input,dt,jumping){
+    if(hall)return hall.steer(input,jumping);
     if(!guide.active)return input;
     if(jumping || interaction.open){guide.stop();return input;}
     if(j.inside && j.exitFare && !j.aboard && j.z<GATE_Z+1.7){
@@ -108,6 +148,7 @@ export function createSubwayVisit(table,entrance,now,{$,interaction,sim,pay,exit
     return guide.steer(input,dt,pose().frame.angle,transfer?.walking);
   }
   function interact(){
+    if(hall)return hall.interact();
     if(guide.active || transfer?.walking){walkOut();return;}
     if(sim.seat?.subway){sim.stand();return;}
     const seat=seatHere();
@@ -127,6 +168,14 @@ export function createSubwayVisit(table,entrance,now,{$,interaction,sim,pay,exit
   // The fixed-step walker supplies its normal acceleration, facing and jump.
   // Only its supporting floor and the horizontal contact bounds change here.
   function walk(p,dt){
+    if(hall){
+      j.update(dt);
+      const {floor,out}=hall.walk(p,dt);
+      lastFloor=floor;
+      if(out?.street)exit();
+      if(out?.gate)enterPassage(out.gate);
+      return floor;
+    }
     const before=pose(),wasTransferring=Boolean(transfer?.walking);
     const warn=j.phase==='dwell' && j.remaining>1.75;
     const wasRunning=j.phase==='running';
@@ -137,7 +186,7 @@ export function createSubwayVisit(table,entrance,now,{$,interaction,sim,pay,exit
     if(j.phase==='running'){
       if(!leg){
         const pattern=j.service.pattern,next=pattern.stops[j.index+1],to=table.stationAt(next);
-        const dest=dock(next,resolveExit(to,next));
+        const dest=dock(next,portalFor(to,next));
         leg={from:platformFrame,to:dest,station:to,point:trainLeg(table,pattern,j.index,platformFrame,dest)};
       }
       const t=1-j.remaining/j.duration;
@@ -150,7 +199,7 @@ export function createSubwayVisit(table,entrance,now,{$,interaction,sim,pay,exit
     // its way. Only move the street connection, never the occupied rail car.
     if(!leg && !transfer && (j.aboard || j.z>HALL+1) && (portalCheck-=dt)<=0){
       portalCheck=1;
-      const p=resolveExit?.(j.station,j.stop),old=platformFrame.portal;
+      const p=portalFor(j.station,j.stop),old=platformFrame.portal;
       if(p && (p.x!==old.x||p.y!==old.y||p.z!==old.z||p.angle!==old.angle) && j.hasRidden){
         connect({...platformFrame,portal:p});
       }
@@ -197,6 +246,10 @@ export function createSubwayVisit(table,entrance,now,{$,interaction,sim,pay,exit
       }
     }
     if(!wasAboard && !wasTransferring && beforeZ>=2 && trackStrike(j,oldOffset,beforeX,beforeZ))sim.hurt(sim.health,'train');
+    if(portal.hallGate && !j.inside && dz<0 && j.z<JOIN){
+      openHall(portal);
+      return lastFloor=portal.hall.y;
+    }
     const after=pose();
     if(after.frame.width)j.x=clamp(j.x,-after.frame.width+.24,after.frame.width-.24);
     const pos=worldPoint(after.frame,j.x,0,after.z);
@@ -223,6 +276,7 @@ export function createSubwayVisit(table,entrance,now,{$,interaction,sim,pay,exit
     return floor;
   }
   function draw(){
+    if(hall){hall.draw(title,detail,prompt);return;}
     view.update(j,platformFrame,carFrame,lift,transfer?.walking?transfer.path:access);
     riders.draw(view,platformFrame);
     view.contacts?.(riders.visible,j,sim.player,sim.seat);
@@ -286,12 +340,14 @@ export function createSubwayVisit(table,entrance,now,{$,interaction,sim,pay,exit
   }
   return {
     journey:j,actors:riders.visible,stairs,walk,draw,interact,cameraReach,seatAction,walkOut,steer,
-    get guiding(){return guide.active;},
+    get hall(){return hall?.q;},
+    get guiding(){return hall?hall.guiding:guide.active;},
     climb(){
       const flight=stairs();
       return flight && climbStride(flight,sim.player);
     },
     follow(yaw,pitch,y){
+      if(hall)return hall.follow(yaw,pitch,y);
       // Keep the same framing over the landings between flights. Return
       // to normal height over the last few metres before the concourse.
       const raised=entry.open && entry.portal.kind===0 && !j.aboard && !transfer?.walking;
@@ -302,23 +358,25 @@ export function createSubwayVisit(table,entrance,now,{$,interaction,sim,pay,exit
       const back=cabinEye?0:cameraReach(yaw,pitch,eye);
       return {eye,cabinEye,back,dip:blend*raisedFollowDip(back)};
     },
-    get cabin(){return platformFrame.portal.kind!==0?platformFrame.portal:null;},
+    get cabin(){return !hall && platformFrame.portal.kind!==0?platformFrame.portal:null;},
     get belowStreet(){
+      if(hall)return true;
       const lower=platformFrame.belowGrade || (!j.aboard && !platformFrame.portal.open && j.z<2);
       return lower && (j.z>=JOIN || j.aboard || this.cabin && lift>.65);
     },
-    get enclosed(){return this.belowStreet && (j.aboard || transfer?.walking || j.z>=HALL || (j.z-JOIN)*access.length/(HALL-JOIN)>2 || this.cabin && lift>.85);},
+    get enclosed(){return this.belowStreet && (!!hall || !!platformFrame.portal.hallGate || j.aboard || transfer?.walking || j.z>=HALL || (j.z-JOIN)*access.length/(HALL-JOIN)>2 || this.cabin && lift>.85);},
     // A line can emerge midway to an open cut or an elevated station.
     // Only skip furnishing intermediate blocks on wholly underground legs.
     get inTunnel(){return Boolean(leg && j.aboard && !leg.from.open && !leg.to.open);},
-    get section(){return transfer?.walking?'transfer':j.aboard?'car':j.z<JOIN?'entrance':j.z<HALL?'passage':'station';},
+    get section(){return hall?'oculus':transfer?.walking?'transfer':j.aboard?'car':j.z<JOIN?'entrance':j.z<HALL?'passage':'station';},
     ceiling(floor){
+      if(hall)return hall.ceiling;
       if(j.aboard)return floor+2.6;
       if(this.cabin && j.z<JOIN)return floor+2.2;
       if(transfer?.walking || platformFrame.belowGrade && j.z>=JOIN && j.z<HALL)return floor+(pose().frame.clearance??2.52)-.04;
       if(!platformFrame.open && j.z>=HALL)return floor+(j.z<2?3.4:3.9);
       return Infinity;
     },
-    dispose(){if(sim.seat?.subway)sim.seat=null;panel.hidden=true;}
+    dispose(){if(hall)closeHall();if(sim.seat?.subway)sim.seat=null;panel.hidden=true;}
   };
 }

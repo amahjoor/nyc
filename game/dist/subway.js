@@ -1,5 +1,7 @@
 // Mapped station entrances and the timetable used inside their platforms.
 import * as THREE from './vendor/three.module.min.js';
+import {createOculusSite} from './oculus-site.js';
+import {hallPlan,oculusSide,streetDoor,HALL_GATES} from './oculus-plan.js';
 import {indexKerbs} from './kerb-index.js';
 import {elevatedLinks,elevatedIndex} from './subway-lines.js';
 import {viaductView} from './subway-viaduct.js';
@@ -151,6 +153,7 @@ export function createSubwayEntrances({ scene = null, heightAt = () => 0, facing
   const group = new THREE.Group(); group.name = 'Subway entrances'; scene?.add(group);
   const openings = createStairwellOpenings(range, capacity);
   let bridge;
+  const oculus=createOculusSite(group,physics,heightAt);
   const signs = createCanvas && createEntranceSigns(group, capacity, createCanvas);
   // The open end is at negative Z. The treads, landing and retaining walls
   // meet under a narrow stone lip that conceals the cut edge of the paving.
@@ -224,6 +227,8 @@ export function createSubwayEntrances({ scene = null, heightAt = () => 0, facing
   const matrix = new THREE.Matrix4(), frame = new THREE.Matrix4(), local = new THREE.Matrix4(), offset = new THREE.Vector3();
   let at = null, shown = [], frames = [], portals=[], raised=[];
   function resolve(e,subway){
+    const side=oculusSide(e);
+    if(side)return {...streetDoor(oculus.plan??hallPlan(heightAt),side,e),site:oculus};
     const edge=kerbAt(e.x,e.z),way=edge?[edge.tx,edge.tz]:facing(e.x,e.z);
     const platform=subway?.table?.platforms[e.stop];
     const open=raisedStation(platform?.structure);
@@ -260,17 +265,23 @@ export function createSubwayEntrances({ scene = null, heightAt = () => 0, facing
     return {...e,x,z,y:heightAt(x,z),angle,open,grade,source:e};
   }
   return {
-    group, openings, resolve,
+    group, openings, resolve,oculus,
     /** The entrances drawn, as { x, z, station }. */
     get entrances() { return shown; },
     get portals() { return portals; },
+    prepareHub(p,table){
+      if(!oculus.plan)return;
+      const x=p.x-oculus.plan.x,z=p.z-oculus.plan.z;
+      if(x*x+z*z>99*99 || !portals.some(e=>e.oculus && Math.hypot(e.x-p.x,e.z-p.z)<35))return;
+      return oculus.prepare(HALL_GATES.filter(g=>table.platforms[g.stop]));
+    },
     // A rider near the threshold gets that entrance immediately. At street
     // distances, keep the elevated stop in view even from a moving vehicle.
     // Prefer the same connector when several stairs serve this platform.
     approach(player,onFoot,previous){
       let nearest=null,best=155,held=null;
       for(const portal of portals){
-        if(!portal.open && !onFoot)continue;
+        if(portal.oculus || !portal.open && !onFoot)continue;
         const d=Math.hypot(portal.x-player.x,portal.z-player.z);
         if(onFoot && d<6)return portal;
         if(!portal.open)continue;
@@ -298,9 +309,11 @@ export function createSubwayEntrances({ scene = null, heightAt = () => 0, facing
     },
     update(subway, focus, kerbs = null, terrainRevision = 0) {
       openings.setVisible(group.visible);
+      oculus.approach(focus);
       if (at && at.subway === subway && at.kerbs === kerbs && at.terrainRevision === terrainRevision
         && Math.hypot(focus.x - at.x, focus.z - at.z) < 40) return false;
       at = { subway, kerbs, terrainRevision, x: focus.x, z: focus.z };
+      if(subway?.table?.platforms?.['138'])oculus.update(focus);
       const all=subway ? (subway.portalsNear || subway.entrancesNear)(focus.x,focus.z,range).slice(0,capacity).map(e=>resolve(e,subway)) : [];
       const spans=subway?.elevated?.nearby(focus.x,focus.z,388);
       if(spans?.length){
@@ -309,7 +322,7 @@ export function createSubwayEntrances({ scene = null, heightAt = () => 0, facing
       }else if(bridge){
         bridge.dispose();bridge=null;
       }
-      signs?.update(all,subway);
+      signs?.update(all.filter(e=>!e.oculus),subway);
       const kindOf=e=>e.kind===1?'lift':e.kind===2?'door':e.open?'up':'down';
       const nearby=all.filter(e=>kindOf(e)==='down');
       portals=[];raised=[];
@@ -317,6 +330,7 @@ export function createSubwayEntrances({ scene = null, heightAt = () => 0, facing
       for(const e of all){
         const kind=kindOf(e);
         if(kind==='down')continue;
+        if(e.oculus){portals.push(e);continue;}
         const {angle,y}=e;
         matrix.makeRotationY(angle).setPosition(e.x,y,e.z);
         for(const part of portalParts)if(part.kind===kind){
@@ -366,6 +380,6 @@ export function createSubwayEntrances({ scene = null, heightAt = () => 0, facing
       openings.update(frames); openings.setVisible(group.visible);
       return true;
     },
-    dispose() { bridge?.dispose();signs?.dispose(); for(const {mesh} of portalParts){mesh.dispose();mesh.geometry.dispose();mesh.material.dispose();} physics?.replace('rail',[]); physics?.replace('stair-wall',[]); openings.dispose(); rails.dispose(); railGeometry.dispose(); railPaint.dispose(); geometry.dispose(); globe.dispose(); paint.dispose(); glow.dispose(); stairs.dispose(); globes.dispose(); group.removeFromParent(); },
+    dispose() { oculus.dispose();bridge?.dispose();signs?.dispose(); for(const {mesh} of portalParts){mesh.dispose();mesh.geometry.dispose();mesh.material.dispose();} physics?.replace('rail',[]); physics?.replace('stair-wall',[]); openings.dispose(); rails.dispose(); railGeometry.dispose(); railPaint.dispose(); geometry.dispose(); globe.dispose(); paint.dispose(); glow.dispose(); stairs.dispose(); globes.dispose(); group.removeFromParent(); },
   };
 }

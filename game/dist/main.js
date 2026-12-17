@@ -1125,7 +1125,7 @@ function startSubway(entrance){
   subwayView.root.visible=true;
   sim.doorway=null;
   subwayVisit=subway.visit(entrance,transitNow(false),{
-    $,interaction,sim,view:subwayView,heightAt:groundHeight,
+    $,interaction,sim,view:subwayView,heightAt:groundHeight,hubSite:subwayStairs.oculus,
     stairSurface:(x,z)=>subwayStairs.surfaceAt(x,z),
     resolveExit(station,stop){
       if(station===entrance.station && stop===entrance.stop && station.exits?.some(e=>e[0]===entrance.source.x && e[1]===entrance.source.z))return entrance;
@@ -1136,7 +1136,7 @@ function startSubway(entrance){
         || subwayStairs.resolve({x,z,kind,stop:platform,station},subway);
     },
     turnCamera:delta=>{yaw+=delta;},chime:()=>audio.trainDoors(),tapped:()=>audio.fareTap(),pay:()=>saveProgress('Transit fare'),
-    exit:()=>{const name=subwayVisit.journey.station.name;finishSubway();announce(name+' · Street exit');}
+    exit:()=>{const name=subwayVisit.hall?'World Trade Center · Oculus':subwayVisit.journey.station.name;finishSubway();announce(name+' · Street exit');}
   });
   sim.subway=subwayVisit;
 }
@@ -1150,7 +1150,7 @@ function enterSubwayOnFoot(controls){
     const dx=p.x-e.x,dz=p.z-e.z;
     if(Math.abs(dx)>3||Math.abs(dz)>3||e.entry===false)continue;
     const s=Math.sin(e.angle),c=Math.cos(e.angle),along=dx*s+dz*c;
-    if(controls.moveX*s+controls.moveZ*c<.15 || Math.abs(dx*c-dz*s)>.54)continue;
+    if(controls.moveX*s+controls.moveZ*c<.15 || Math.abs(dx*c-dz*s)>(e.oculus?1.74:.54))continue;
     const stair=e.kind===0;
     if(along<(stair?-2.13:-.18)||along>(stair?2.15:.55))continue;
     const level=subwayStairs.surfaceAt(p.x,p.z)?.elevation??e.y;
@@ -1756,7 +1756,7 @@ async function openOnlineLobby(autoJoin = false, signedIn = false) {
         const p=sim.player,car=sim.vehicle;
         const mode=p.mode==='drive' ? (car?.type==='taxi'?'taxi':car?.type==='police'?'police':'sedan')
           : ['bike','skate'].includes(p.mode)?p.mode:'walk';
-        const space=traveling?'travel':subwayVisit?'subway/'+subwayVisit.journey.stop:sim.room?'room/'+sim.room.place.id:'street';
+        const space=traveling?'travel':subwayVisit?'subway/'+(subwayVisit.hall?'oculus':subwayVisit.journey.stop):sim.room?'room/'+sim.room.place.id:'street';
         return {x:p.x,y:p.y||0,z:p.z,angle:Math.atan2(Math.sin(p.angle),Math.cos(p.angle)),mode,space,
           visible:!traveling&&!cityView};
       },
@@ -5195,7 +5195,7 @@ function frame(now) {
         }
       }
     }
-    if(stairHere)hint=stairHere.station.name.toUpperCase()+' · '+stairHere.station.routes+(stairHere.entry===false?' · EXIT ONLY':'');
+    if(stairHere)hint=stairHere.oculus?'WORLD TRADE CENTER · OCULUS  /  WALK IN':stairHere.station.name.toUpperCase()+' · '+stairHere.station.routes+(stairHere.entry===false?' · EXIT ONLY':'');
     if(started && !subwayVisit && !sim.room && !facing && !stairHere && !stopHere && !standHere && !cityView && !mapOpen){
       hint=policeScene.identify(sim.player,sim.police.officers)||'';
     }
@@ -5264,6 +5264,8 @@ function frame(now) {
       const onFoot=started&&!cityView&&sim.player.mode==='walk';
       // The walk from the corner gives the driver time to link the platform,
       // passage, signs and rolling stock before we draw any of them.
+      const hall=onFoot && subwayStairs.prepareHub?.(sim.player,subway.table);
+      if(hall)gfx.prepareLayer(hall);
       if(!subwayView && onFoot && subwayStairs.portals.some(e=>Math.hypot(e.x-sim.player.x,e.z-sim.player.z)<24)){
         subwayView=subway.preview(scene);
         subwayView.root.visible=false;

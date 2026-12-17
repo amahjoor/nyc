@@ -140,7 +140,10 @@ export function hallRoute(q,dest) {
   }
   if(q.deck==='floor'){
     const z=q.z<0?-6.6:6.6;
-    if(Math.abs(q.x)>TURN+.4)point(q.x,z);
+    // Clear the jamb before turning down the arcade from a narrow gate.
+    const x=side*Math.min(Math.abs(q.x),DOOR-1.65);
+    if(x!==q.x)point(x,q.z);
+    if(Math.abs(x)>TURN+.4)point(x,z);
     if(Math.abs(q.x)>=LOWER)point(side*(LOWER-2),z);
   }
   if(up){
