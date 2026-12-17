@@ -143,3 +143,13 @@ This checklist tracks the web and desktop game. A checked item has been exercise
 
 - [ ] Join a friend in a car or police cruiser. Drive with multiple distinct seats, switch drivers and leave from either side. Check seat contention, disconnections and passenger placement on each client.
 - [ ] Share a hailed cab and set the destination from either passenger's seat. For a ride booked on the phone, preserve the original caller’s destination and check that a second rider can join without changing it.
+
+## Homes and nightlife
+
+- [ ] Tour several home types, including detached and semi-detached multi-floor houses farther from the city center, row houses, lofts and apartments. Walk between floors, then outside. Check that the windows and rooms correspond.
+- [ ] Buy a house or an apartment and come back after saving. Check ownership, prices, keys, balances, access, visitors and the existing rental option.
+- [ ] Visit small, large and upper-floor music clubs. Check entrances and stairs, DJ booths, dance floors, lounges, crowds, audible music at different distances and outside views.
+
+## Major transit hubs
+
+- [ ] Build and test the World Trade Center station complex as a landmark. Check the Oculus hall, ribbed roof, daylight, mezzanines, wayfinding, PATH and subway connections, street entrances, scale and performance during transfers. Compare other hubs with small local stations.
