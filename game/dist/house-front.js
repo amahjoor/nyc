@@ -38,6 +38,7 @@ export function houseGeometry(building,plan,threshold=.18){
     band(x,z+.062,.106,.093,y-.083,.18,lite,7);
     for(const cap of [-.104,.095])band(x,z+.062,.149,.128,y+cap,.032,iron);
   };
+  let stoop;
   function door(a){
     face(a,bay,2.14,rise-2.14);
     for(const side of ends)face(a+side*(bay+1.14)/4,(bay-1.14)/2,0,2.14);
@@ -62,8 +63,11 @@ export function houseGeometry(building,plan,threshold=.18){
     const depth=Math.max(.15,threshold);
     const steps=Math.max(1,Math.min(6,Math.round(depth/.163)));
     const step=depth/steps;
+    // The sidewalk can slope away from a level house. Share the section
+    // with movement so the steps, supports and feet always agree.
+    stoop={a,depth,steps,step,run:.272,landing:.795,posts:clapboard && rise>=3.34};
     for(let j=0;j<steps;j++){
-      const width=1.56+j*.042,d=.716+j*.272;
+      const width=1.56+j*.042,d=stoop.landing-.079+j*stoop.run;
       band(a,.079+d*.5,width,d,-depth-.18,depth+.18-j*step,stone,3);
       band(a,.074+d,width+.034,.109,-j*step-.049,.056,trim);
     }
@@ -71,12 +75,12 @@ export function houseGeometry(building,plan,threshold=.18){
       for(const sign of ends){
         const x=a+sign*.723;
         for(let j=0;j<steps;j++){
-          const z=.715+j*.272;
+          const z=.715+j*stoop.run;
           bar([x,z,-j*step],[x,z,.89-j*step],.023,iron);
           if(j+1<steps)bar([x,z+.132,-j*step],[x,z+.132,.89-(j+.5)*step],.013,iron);
         }
         bar([x,.424,.895],[x,.709,.895],.036,iron);
-        bar([x,.705,.895],[x,.715+(steps-1)*.272,.895-(steps-1)*step],.036,iron);
+        bar([x,.705,.895],[x,.715+(steps-1)*stoop.run,.895-(steps-1)*step],.036,iron);
       }
     }
     band(a,.37,1.05,.445,.012,.022,0x604331);
@@ -86,7 +90,7 @@ export function houseGeometry(building,plan,threshold=.18){
     if(awning){
       for(const side of ends){
         const x=a+side*.686;
-        if(clapboard && rise>=3.34){
+        if(stoop.posts){
           band(x,.718,.125,.125,.008,2.502,trim);
           for(const y of [.01,2.294])band(x,.718,.177,.177,y,.183,trim);
           for(const y of [.19,2.244])band(x,.718,.196,.196,y,.062,color);
@@ -209,7 +213,7 @@ export function houseGeometry(building,plan,threshold=.18){
       band(-half+.19+i*.286,.394,.151,.262,height-.39,.18,carved?iron:trim);
     band(0,.37,span+.15,.457,height+.055,.124,trim);
   }
-  return {structure:m.buildGeometry(),panes:blinds.buildGeometry(),shutterEnds};
+  return {structure:m.buildGeometry(),panes:blinds.buildGeometry(),shutterEnds,stoop};
 }
 
 export function houseMaterial(){

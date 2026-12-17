@@ -21,13 +21,33 @@ function floorPlan(b,home,level,keys){
   return Object.assign(plan,{x:b.x,z:b.z,nx:b.nx,nz:b.nz,tx:b.tx,tz:b.tz});
 }
 
-export function createHomeStreet(scene,ground,keys){
+// Fixed supports use the street's usual capsule grid. Stairs have open
+// ends so walking up them doesn't require a vault or an interaction.
+function supports(b,floor,s){
+  const bodies=[];
+  for(const side of [-1,1]){
+    function add(name,a,q,radius,half,height,slope=0){
+      const [x,z]=roomPoint(b,s.a+a*side,-q);
+      bodies.push({id:b.id+':'+name+side,kind:'stoop',x,z,tx:b.nx,tz:b.nz,
+        y:floor-s.depth,radius,half,height:s.depth+height,slope,fixed:true});
+    }
+    if(s.posts)add('column',.686,.718,.086,0,2.5);
+    if(s.steps>2){
+      const half=(s.steps-1)*s.run*.5;
+      add('rail',.723,.715+half,.039,half,.93-(s.steps-1)*s.step*.5,-s.step/s.run);
+      add('base',.723,.565,.039,.15,.93);
+    }
+  }
+  return bodies;
+}
+
+export function createHomeStreet(scene,ground,keys,objects){
   const material=houseMaterial(),houses=new Map();
   function open(b){
     const home=b.homes[0],plan=floorPlan(b,home,0,keys);
     const floor=thresholdHeight(b,plan,ground);
     const threshold=floor-ground(...roomPoint(b,plan.frontDoor.a,-.91));
-    const {structure,panes,shutterEnds}=houseGeometry(b,plan,threshold);
+    const {structure,panes,shutterEnds,stoop}=houseGeometry(b,plan,threshold);
     const group=new THREE.Group(),shutters=new THREE.Mesh(panes,material);
     const front=new THREE.Mesh(structure,material);
     front.name='House front and entry';front.receiveShadow=true;
@@ -63,8 +83,11 @@ export function createHomeStreet(scene,ground,keys){
       shutters.visible=offset<panes.index.count;
       return true;
     }
-    return {b,plan,group,home,floor,rooms,clear,furnish,revision:keys.revision,
+    const fixtures=supports(b,floor,stoop);
+    if(fixtures.length)objects?.replace(group,fixtures);
+    return {b,plan,group,home,floor,stoop,rooms,clear,furnish,revision:keys.revision,
       dispose(){
+        if(fixtures.length)objects?.replace(group,[]);
         clear();group.removeFromParent();
         structure.dispose();panes.dispose();
         number.geometry.dispose();number.material.map.dispose();number.material.dispose();
@@ -104,5 +127,27 @@ export function createHomeStreet(scene,ground,keys){
       uniforms[i+1].set(b.nx,b.nz,home.rise*(rooms.length-1)+rooms[0].plan.ceiling+.07,rooms[0].plan.rooms[0].back+.18);
     }
   }
-  return {update};
+  // Interpolate between the centers of consecutive treads, with a level
+  // landing by the door. A passing bridge keeps its own walking surface.
+  function surfaceAt(x,z,elevation){
+    if(!houses.size)return elevation;
+    for(const {b,floor,stoop:s} of houses.values()){
+      const dx=x-b.x,dz=z-b.z;
+      if(Math.abs(dx)>5 || Math.abs(dz)>5 || elevation>=floor || elevation<floor-s.depth-.8)continue;
+      const q=dx*b.nx+dz*b.nz,side=Math.abs(dx*b.tx+dz*b.tz-s.a);
+      const t=(q-s.landing)/s.run+.5;
+      if(q<.04 || t>=s.steps || side>.78+.021*Math.max(0,t))continue;
+      // Carry the whole sole onto the landing when the wall limits
+      // forward travel. Ease the final step down to the local sidewalk.
+      const run=t>=1?t:Math.max(0,(t-.4)/.6);
+      const y=run>s.steps-1
+        ? elevation+(floor-s.step*(s.steps-1)-elevation)*(s.steps-run)
+        : floor-s.step*run;
+      // Two-step stoops can also be approached from either side.
+      const edge=Math.min(1,(.82+.021*Math.max(0,t)-side)/.16);
+      elevation+=Math.max(0,y-elevation)*edge;
+    }
+    return elevation;
+  }
+  return {update,surfaceAt};
 }

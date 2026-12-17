@@ -16,7 +16,7 @@ const cell=(x,z)=>Math.floor(x/160)+','+Math.floor(z/160);
 export function createPropertyLife({sim,keys,scene,ground,vehicles,dealerFront,menu,notice,transition,ready,directions,travel,phone,prepareLayer,arrange}) {
   let finish=null;
   let active=null,near=[],data=null,lastFocus=null,doors=[],here=null;
-  const street=createHomeStreet(scene,ground,keys);
+  const street=createHomeStreet(scene,ground,keys,sim.streetObjects);
   const signs=createEntrySigns(scene,ground),grid=new Map();
   function attach(catalog) {
     data=catalog;grid.clear();lastFocus=null;
@@ -339,7 +339,7 @@ export function createPropertyLife({sim,keys,scene,ground,vehicles,dealerFront,m
     const door=doorFor(source,lastFocus?.fronts||[]);
     if(!enter(door,isDealer?{}:{home:item,garage})){directions(source);notice('Follow the pin to the entrance.');}
   }
-  return {attach,houses,update,interact,visit,homesForVisits:()=>availableHomes(data?.housing,keys,sim.player,active),exit:finishExit,refit,showPiece,decorToShare,showDecor,get active(){return active;},get here(){return here;},
+  return {attach,houses,stoopAt:street.surfaceAt,update,interact,visit,homesForVisits:()=>availableHomes(data?.housing,keys,sim.player,active),exit:finishExit,refit,showPiece,decorToShare,showDecor,get active(){return active;},get here(){return here;},
     get hint(){
       const car=besideDisplay();
       if(atFrontDoor())return 'E to step outside · G for residence options';

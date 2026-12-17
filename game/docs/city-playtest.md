@@ -166,8 +166,12 @@ The log saves the number caught and heaviest fish for each species on this devic
 
 ## Homes and nightlife
 
-- [ ] Tour several home types, including detached and semi-detached multi-floor houses farther from the city center, row houses, lofts and apartments. Walk between floors, then outside. Check that the windows and rooms correspond.
-- [ ] Buy a house or an apartment and come back after saving. Check ownership, prices, keys, balances, access, visitors and the existing rental option.
+- On the phone, choose **Homes**, then **Rent** or **Buy**. Filter by **Multiple floors** or **All houses** and select **Tour open house**. Walk down the rear hall, climb the stairs and turn at the landing. Press **G** for residence options and **E** at the ground-floor entrance to leave.
+- Compare 415 Broadway in Staten Island, 4631 Arlington Avenue in the Bronx and 4 Staple Street in Manhattan. Try the approach from the sidewalk in daylight and after dark. The steps and handrails follow the height of the front door. The two closest houses within 40 m can show up to three furnished levels through the windows.
+- Addresses and building classes come from the lot data. The designs interpret the [city’s residential building codes](https://www.nyc.gov/assets/finance/jump/hlpbldgcode.html), construction year and available space. The room plans, furnishings and prices are game designs.
+
+- [x] Tour several home types, including detached and semi-detached multi-floor houses farther from the city center, row houses, lofts and apartments. Walk between floors, then outside. Check that the windows and rooms correspond.
+- [x] Buy a house or an apartment and come back after saving. Check ownership, prices, keys, balances, access, visitors and the existing rental option.
 - [ ] Visit small, large and upper-floor music clubs. Check entrances and stairs, DJ booths, dance floors, lounges, crowds, audible music at different distances and outside views.
 
 ## Major transit hubs

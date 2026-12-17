@@ -573,6 +573,10 @@ function streetSurface(x,z,options) {
   const ground=roadPilot?.sampleSurface(x,z,{...options,kind:'ground'}) ?? groundSurface(x,z);
   const redStep=walking ? world?.timesSquare?.stepAt(x,z) : null;
   if(redStep!=null)return {elevation:redStep,normal:{x:0,y:1,z:0},kind:'plaza-step'};
+  if(walking && propertyLife && ground){
+    const stoop=propertyLife.stoopAt(x,z,ground.elevation);
+    if(stoop>ground.elevation)return {elevation:stoop,normal:{x:0,y:1,z:0},kind:'stoop'};
+  }
   const step=walking ? storefronts?.stepHeightAt(x,z,options.referenceHeight) : null;
   return step!=null && step>=(ground?.elevation??-Infinity)
     ? {elevation:step,normal:{x:0,y:1,z:0},kind:'shop-step'} : ground;
