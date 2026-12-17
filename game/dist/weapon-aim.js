@@ -130,6 +130,35 @@ const shotPoint = (origin, ray, distance) => ({
   x:origin.x+ray.x*distance,y:origin.y+ray.y*distance,z:origin.z+ray.z*distance,
 });
 
+// Trace from the pavement to a point INSIDE a room. The normal street
+// test treats the entire footprint as opaque. Only exclude the host wall
+// at the opening itself, leaving pillars and neighbouring buildings intact.
+export function streetRoomLine(view,origin,target,streetBlocked) {
+  if(!view || view.privateRoom || view.partitioned)return null;
+  const dx=target.x-origin.x,dy=target.y-origin.y,dz=target.z-origin.z;
+  const range=Math.hypot(dx,dy,dz);
+  if(!(range>.01))return null;
+  const ray={x:dx/range,y:dy/range,z:dz/range};
+  const span=roomShotSpan(view,origin,ray,range);
+  if(!span || span.wall || span.fixture<=range || !span.enter && !span.startsInside)return null;
+  const door=shopDoorShot(view,origin,ray,range);
+  if(door && !door.id)return null;
+  const wall=view.front?.building;
+  if(span.enter){
+    const near=span.start-span.enter.grace;
+    const aperture=wall?[wall]:[];
+    const blocked=(x,y,z)=>{
+      const d=(x-origin.x)*ray.x+(y-origin.y)*ray.y+(z-origin.z)*ray.z;
+      return streetBlocked(x,y,z,d>=near?aperture:[]);
+    };
+    if(shotObstruction(origin,ray,span.start,blocked,.25)<span.start)return null;
+  }
+  const panes=span.panes;
+  if(span.enter?.id)panes.push(span.enter);
+  if(door?.id)panes.push(door);
+  return {ray,panes};
+}
+
 /** Trace successive stretches of street and furnished room through window openings. */
 export function traceShopShot(origin, ray, range, {views, people, officers, streetBlocked, step, occupants = roomOccupants, poseFor}) {
   const doorHits = views.map(view=>shopDoorShot(view,origin,ray,range)).filter(Boolean);

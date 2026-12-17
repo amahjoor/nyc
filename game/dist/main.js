@@ -2172,7 +2172,7 @@ function shotFired(event) {
   });
   // The other players can be shot as anyone can.
   if(onlineLobby?.joined && !pickup?.active)people.push(...onlineLobby.targets);
-  const views=[...new Set([view,...(storefronts?.rooms || [])])].filter(Boolean);
+  const views=[...new Set([view,...(storefronts?.rooms || [])])].filter(v=>v && (v===view || !v.partitioned));
   const cars=sim.cars.filter(car=>Math.hypot(car.x-event.x,car.z-event.z)<GUN.range+8);
   const poses=new Map();
   function poseFor(actor){
@@ -4567,6 +4567,13 @@ function frame(now) {
         if(event.returns)actor.returnsTo=event.car;
       }
       else if(event.kind==='shot')shotFired(event);
+      else if(event.kind==='shopGlass'){
+        const {view,id,x,y,z,ray}=event;
+        if(storefronts?.breakGlass(view,id)){
+          carSmoke?.impact(x,y,z,ray.x,ray.y,ray.z,'glass');
+          audio.effect('glassBreak',event,.6,36);
+        }
+      }
       else if(event.kind==='glass'){
         const { car, side } = event;
         const detail = carModels.get(car.id)?.userData.detail;

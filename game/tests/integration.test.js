@@ -3452,6 +3452,19 @@ test('the player can aim and fire a pistol from both perspectives indoors',async
     assert.equal(p.rounds,GUN.rounds-2);
     assert.ok(officer.health<100);
     assert.equal(sim.police.shots.at(-1).hit,true);
+
+    // With the same active room and loaded city, a visible target outside
+    // must remain reachable through the pane, even near the muzzle.
+    const paneA=Math.min(1.2,plan.width/2-.36);
+    const [px,pz]=roomPoint(plan,paneA,-2.4);
+    const outside={id:'street-target',x:px,y:view.floor,z:pz,health:100,angle:0,speed:0,phase:0,stride:0,fire:1};
+    sim.police.officers.push(outside);
+    stand(paneA,.3);
+    p.fireWait=0;p.angle=Math.atan2(plan.nx,plan.nz);
+    assert.ok(sim.fire());
+    app.frames(1,0);
+    assert.ok(outside.health<100,'a clear line from the room through the glass reaches the street');
+    assert.equal(sim.police.shots.at(-1).hit,true);
     assert.equal(app.errors.length,0,app.errors[0]?.stack);
   } finally {app.close();}
 });

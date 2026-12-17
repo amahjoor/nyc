@@ -702,3 +702,49 @@ test('a patrol does not replace its missing partner on the next stop',()=>{
   assert.equal(police.officers.length,1);
   assert.equal(police.officers[0].uniform,survivor.uniform);
 });
+
+test('a real window admits sight both ways while a jamb, shelf and blank return conceal the player',()=>{
+  const {sim,police,view,stand,enter}=shopFixture();
+  view.front={building:sim.city.buildings[0]};
+  const car=patrolAt(sim,0,52,Math.PI/2);
+  enter();stand(2,4);
+  assert.equal(sim.offence('gunfire'),'seen');
+  assert.equal(police._look(),true);
+  assert.equal(police._windowLine(car).panes[0].id,'front:1:inner');
+  view.plan.things.push({a:2,b:2,w:1,d:.12,y:0,h:2,solid:true});
+  assert.equal(police._look(),false);
+  view.plan.things[0].glass=true;
+  assert.equal(police._look(),true);
+  view.plan.things.length=0;
+  car.z=50.63;stand(.63,4);
+  assert.equal(police._look(),false,'solid door jamb');
+  stand(2,4);car.x=10;car.z=60;
+  assert.equal(police._look(),false,'solid return');
+  view.plan.returns=[{side:1,length:6}];
+  assert.equal(police._look(),true,'corner return with glazing');
+  view.privateRoom=true;
+  assert.equal(police._look(),false);
+});
+
+test('a responder can see and break a pane while a partner takes the entrance',()=>{
+  const {sim,police,view,stand,enter}=shopFixture();
+  view.front={building:sim.city.buildings[0]};
+  const car=patrolAt(sim,-1,50,Math.PI/2);
+  enter();stand(1.7,3);
+  assert.ok(police._dismount(car));
+  sim.heat=3;police.report(view.plan,true,true,'walk',view);
+  const [partner,guard]=police.officers;
+  guard.z=51.7;partner.z=48.3;
+  guard.fire=.01;
+  assert.ok(police._look());
+  police._random=()=>.01;
+  advance(sim,1);
+  assert.ok(guard.aiming);
+  assert.ok(sim.moveEvents.some(e=>e.kind==='shopGlass' && e.view===view && e.id==='front:1:inner'));
+  assert.ok(until(sim,6,()=>partner.room===view)>=0);
+  assert.ok(!guard.room);
+  const before=police.shotsFired;
+  view.plan.things.push({a:1.7,b:1.5,w:2,d:.2,y:0,h:2.4,solid:true});
+  police._shoot(guard,8,false,0);
+  assert.equal(police.shotsFired,before,'fresh cover between perception ticks stops the shot');
+});

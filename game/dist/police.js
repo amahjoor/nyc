@@ -6,6 +6,7 @@ import { patrolAppearance } from './human-cast.js';
 import { roomHasSight, roomLocal, roomPoint, walkRoom } from './room.js';
 import { peopleInRoom, roomWalkStep, shopAisle } from './room-walk.js';
 import { shopStairRoute } from './shop-entrance.js';
+import { streetRoomLine } from './weapon-aim.js';
 
 // The police: how wanted the player is, who is sent, how they hunt, and how it
 // ends. The simulation owns the cars and moves them along the streets; this
@@ -223,17 +224,28 @@ export class Police {
     return cap;
   }
 
+  _windowLine(unit,view=this._activeRoom(),target=null) {
+    if(!view)return null;
+    const sim=this.sim,p=sim.player;
+    const eye={x:unit.x,y:(unit.y??view.floor)+1.42-.42*(unit.kneel||0),z:unit.z};
+    const aim=target || {x:p.x,y:(p.y??view.floor)+(sim.seat ? .85 : 1.16),z:p.z};
+    return streetRoomLine(view,eye,aim,(x,y,z,apertureBuildings)=>
+      sim.isBlocked(x,z,.04,{ignoreWater:true,baseHeight:y,height:0,apertureBuildings}));
+  }
+
   /** Whether a police unit is where it would see something done at this place. */
   watching(at, reach = WATCH, heard = false) {
     const sim = this.sim;
-    if (sim.room || sim.subway?.belowStreet) return false;
+    const view=this._activeRoom();
+    if ((sim.room && !view) || sim.subway?.belowStreet) return false;
     const sees = observer => {
       const dx=at.x-observer.x, dz=at.z-observer.z, gap=Math.hypot(dx,dz);
       if(gap>=reach || (Number.isFinite(at.y)&&!trafficAtHeight(observer,at.y)))return false;
       if(heard)return true;
       const heading=observer.heading??observer.angle;
       return (observer._sees || observer.sees || gap<9 || !Number.isFinite(heading) ||
-        dx*Math.sin(heading)+dz*Math.cos(heading)>=gap*CONE_COS) && sim._hasSight(observer,at);
+        dx*Math.sin(heading)+dz*Math.cos(heading)>=gap*CONE_COS) &&
+        (view ? Boolean(this._windowLine(observer,view)) : sim._hasSight(observer,at));
     };
     for (const car of sim.cars) if (car.type === 'police' && !car._abandoned && !car._crewOut && sees(car)) return true;
     for (const officer of [...this.officers,...this.fieldOfficers]) if (!officer.reaction && !(officer.absentUntil>sim.elapsed) && sees(officer)) return true;
@@ -260,11 +272,13 @@ export class Police {
     const queued=kind==='gunfire'?this.calls.findIndex(call=>call.kind===kind&&distance(call.at,at)<25):-1;
     const seenInside = view && view === this._activeRoom() && this.officers.some(officer => officer.room === view && !officer.reaction &&
       distance(officer,at) < WATCH && roomHasSight(view,officer,sim.player));
-    if (seen || spec.certain || seenInside || (!localResponse && this.watching(at,spec.watch))) {
+    const visibleFromStreet=view && view===this._activeRoom() &&
+      (kind==='gunfire' || kind==='killing' || kind==='brandish' || kind==='assault') && this.watching(player,spec.watch);
+    if (seen || spec.certain || seenInside || visibleFromStreet || (!localResponse && this.watching(at,spec.watch))) {
       if(queued!==-1)this.calls.splice(queued,1);
       this._charge(record,true);return 'seen';
     }
-    if(kind==='gunfire'&&!localResponse&&this.watching(at,35,true)){
+    if(kind==='gunfire' && (!localResponse || view) && this.watching(at,view ? 24 : 35,true)){
       if(queued!==-1)this.calls.splice(queued,1);
       this._charge({...record,known:null});return 'heard';
     }
@@ -448,13 +462,13 @@ export class Police {
     const identifiable=chase || this.known!==null || (player.armed && this.lastKnown && distance(player,this.lastKnown)<35);
     const view = this._activeRoom();
     const sees = unit => {
-      if (hidden || !identifiable || !this._assigned(unit)) return false;
+      if ((hidden && !view) || !identifiable || !this._assigned(unit)) return false;
       const dx = player.x - unit.x, dz = player.z - unit.z, d = Math.hypot(dx, dz);
       if (d > range) return false;
       if (Number.isFinite(unit.y) && Number.isFinite(player.y) && Math.abs(unit.y - player.y) > 12) return false;
       // Searching, a unit sees what is in front of it; in a chase it is looking for the player.
       if (!chase && d > close && dx * Math.sin(unit.angle) + dz * Math.cos(unit.angle) < CONE_COS * d) return false;
-      return sim._hasSight(unit, player);
+      return view ? Boolean(this._windowLine(unit,view)) : sim._hasSight(unit, player);
     };
     let seen = false;
     for (const actor of this.fieldOfficers) {
@@ -874,8 +888,13 @@ export class Police {
       const inactive = clear || !this._assigned(officer);
       if (inactive && !car && !officer.post) { this._board(officer,car); continue; }
       const responding = !inactive && this.searchRoom && distance(officer,this.searchRoom.plan)<WATCH+12;
-      const doorTarget = responding ? this._approachRoom(officer,this.searchRoom,dt) : null;
-      if (responding && !doorTarget) { officer.aiming=false; continue; }
+      // One partner can hold a visible opening. Keep somebody moving to
+      // the entrance, and give up the position as soon as sight breaks.
+      const cover=responding && officer.sees && chase && (stars>=3 || stars===2 && this.armed) &&
+        away>4 && away<OFFICER.range && officer.uniform===1 && officer.carId &&
+        this.officers.some(other=>other!==officer && other.carId===officer.carId && !other.reaction);
+      const doorTarget = responding && !cover ? this._approachRoom(officer,this.searchRoom,dt) : null;
+      if (responding && !cover && !doorTarget) { officer.aiming=false; continue; }
       if (!responding) officer.entrance = null;
       if (inactive || (driving && speed > 6 && away > 28) || (!chase && this.searchTime > 10 && away > 50)) officer.returning = Boolean(car || officer.post);
       else if (chase && away < 60 && (!driving || speed < 2)) officer.returning = false;
@@ -883,7 +902,8 @@ export class Police {
       const shooting = chase && !officer.returning && (stars >= 3 || (stars === 2 && this.armed));
       let target, pace = OFFICER.run, hold = 1.3;
       officer.aiming = false;
-      if (doorTarget) { target = doorTarget; hold = .12; officer.returning = false; }
+      if (cover) {target=player;hold=away;officer.returning=false;officer.aiming=true;}
+      else if (doorTarget) { target = doorTarget; hold = .12; officer.returning = false; }
       else if (officer.returning) { target = car || officer.post; hold = car ? 2.6 : .2; }
       else if (chase) {
         target = player;
@@ -931,7 +951,7 @@ export class Police {
       // Nobody shoots on the run. Standing with the player in sight, the gun
       // comes up, the aim settles over a couple of seconds, and it is lost
       // again whenever the officer has to move or the player goes out of sight.
-      this._officerFire(officer,dt,shooting && !sim.room,away,driving,speed);
+      this._officerFire(officer,dt,shooting && (!sim.room || cover),away,driving,speed);
     }
   }
 
@@ -955,9 +975,19 @@ export class Police {
     // A miss goes wide by more the further off it was fired from.
     const hit = this._random() < chance, spread = hit ? 0 : .5 + this._random() * (1 + away * .07), side = this._random() < 0.5 ? -1 : 1;
     const ax = (player.z - officer.z) / (away || 1), az = -(player.x - officer.x) / (away || 1);
-    this.shots.push({ at: sim.elapsed, hit,
-      x: officer.x + Math.sin(officer.angle) * 0.5, y: (officer.y || 0) + 1.42, z: officer.z + Math.cos(officer.angle) * 0.5,
-      tx: player.x + ax * spread * side, ty: (player.y || 0) + (driving ? 0.9 : 1.1), tz: player.z + az * spread * side });
+    const target={x:player.x+ax*spread*side,y:(player.y || 0)+(driving ? .9 : sim.seat ? .85 : 1.1),z:player.z+az*spread*side};
+    const y=(officer.y||0)+1.42-.42*(officer.kneel||0);
+    if(sim.room && !officer.room){
+      const line=this._windowLine(officer,this._activeRoom(),target);
+      if(!line)return;
+      for(const pane of line.panes){
+        pane.view.gunfireAt=sim.elapsed;
+        sim.moveEvents.push({kind:'shopGlass',view:pane.view,id:pane.id,
+          x:officer.x+line.ray.x*pane.distance,y:y+line.ray.y*pane.distance,z:officer.z+line.ray.z*pane.distance,ray:line.ray});
+      }
+    }
+    this.shots.push({at:sim.elapsed,hit,x:officer.x+Math.sin(officer.angle)*.5,y,z:officer.z+Math.cos(officer.angle)*.5,
+      tx:target.x,ty:target.y,tz:target.z});
     this.shotsFired++;
     if (hit) sim.hurt(driving ? 4 + stars : 9 + stars * 1.5, 'police');
   }

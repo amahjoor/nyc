@@ -225,7 +225,8 @@ export function roomHasSight(view, from, to, fromHeight = 1.42, toHeight = 1.15)
   const {plan, floor} = view;
   const at = {...roomLocal(plan,from.x,from.z), y:(from.y ?? floor) - floor + fromHeight};
   const target = {...roomLocal(plan,to.x,to.z), y:(to.y ?? floor) - floor + toHeight};
-  return !Number.isFinite(fixtureEntry(plan,at,target));
+  // Seeing through a glass guard and striking its frame use the same solids.
+  return !Number.isFinite(fixtureEntry(plan,at,target,true));
 }
 
 // A two-way hinge with a damped closer. Resolve disk contact against the
