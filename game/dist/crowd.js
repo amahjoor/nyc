@@ -31,7 +31,7 @@ import { seatClip, seatHeight } from './seating.js';
 import { crossingAspect } from './signal-plan.js';
 import { trafficAtHeight } from './road-level.js';
 import { releasePatio, stepPatio } from './patio-stops.js';
-import { PedestrianGrid, clearTravel, hasStandingRoom, limitPedestrianStep, localWalkRoute, pedestrianRadius, recoverStandingRoom, walkTowards } from './pedestrian-motion.js';
+import { PedestrianGrid, clearTravel, hasStandingRoom, limitPedestrianStep, localWalkRoute, pedestrianRadius, recoverStandingRoom, smoothWalkRoute, walkTowards } from './pedestrian-motion.js';
 import { allocateWalkers } from './walk-demand.js';
 import { createStreetPopulation } from './street-population.js';
 import { behindPartition,roomLocal } from './room.js';
@@ -823,13 +823,8 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
       const path=localWalkRoute(person,goal,blocked,.4,23), last=path.at(-1);
       if(!last || Math.hypot(last.x-goal.x,last.z-goal.z)>.4 || !path.some(p=>isRoad(p.x,p.z)))continue;
       path.push(goal);
-      // Keep the turns and transitions at the curb, skipping redundant grid steps.
       const start={x:person.x,z:person.z};
-      const turns=path.filter((p,i)=>{
-        const prev=path[i-1]||start, next=path[i+1];
-        return !next || isRoad(prev.x,prev.z)!==isRoad(next.x,next.z) ||
-          Math.abs((p.x-prev.x)*(next.z-p.z)-(p.z-prev.z)*(next.x-p.x))>.001;
-      });
+      const turns=smoothWalkRoute(start,path,blocked,isRoad);
       person.roadDetour={path:turns,start,index:0,until:person.age+8};
       person.detour=person.pass=person.walkCheck=null;
       person.steerX=person.steerZ=0;
@@ -937,7 +932,7 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
     }
     person.detour=null;person.pass=null;person.walkCheck=null;
     person.steerX=person.steerZ=0;
-    person.walkRecovery={run,path,until:person.age+(path.length?1.25:.9)};
+    person.walkRecovery={run,path:smoothWalkRoute(person,path,blocked),until:person.age+(path.length?1.25:.9)};
   }
 
   function followSidewalkRecovery(person,others,dt) {

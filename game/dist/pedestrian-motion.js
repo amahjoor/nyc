@@ -167,6 +167,35 @@ export function localWalkRoute(actor, goal, blocked, step=1.2, limit=12) {
   return path.reverse();
 }
 
+// The search grid is aligned with the world. A straight diagonal sidewalk
+// can otherwise demand a right-angle turn every 40 cm. Keep only waypoints
+// needed for clearance, including both sides of every curb crossing.
+export function smoothWalkRoute(start, path, blocked, road) {
+  if(path.length<2)return path;
+  const result=[];
+  let from=start, inRoad=road?.(from.x,from.z);
+  for(let i=0;i<path.length;){
+    let last=i;
+    while(last+1<path.length && last-i<14 && road?.(path[last].x,path[last].z)===inRoad &&
+          road?.(path[last+1].x,path[last+1].z)===inRoad)last++;
+    for(;last>i;last--){
+      const dx=path[last].x-from.x, dz=path[last].z-from.z;
+      const n=Math.ceil(Math.hypot(dx,dz)/.15);
+      if(blocked(from.x+dx*.001,from.z+dz*.001))continue;
+      let clear=true;
+      for(let j=1;j<n;j++){
+        const x=from.x+dx*j/n,z=from.z+dz*j/n;
+        if(blocked(x,z) || road?.(x,z)!==inRoad){clear=false;break;}
+      }
+      if(clear)break;
+    }
+    from=path[last];inRoad=road?.(from.x,from.z);
+    result.push(from);
+    i=last+1;
+  }
+  return result;
+}
+
 // Try straight ahead, then increasingly wide detours. For equally open
 // alternatives both walkers keep right. A wall or a narrow queue can rule out both.
 const directions = [0,.44,-.44,.86,-.86,1.32,-1.32].map(a => [Math.cos(a), Math.sin(a)]);
@@ -211,7 +240,11 @@ export function walkTowards(person, x, z, budget, others, allowed, obstacles = o
       if(speed>.00001){
         const ux=ax/speed,uz=az/speed;
         const step=clearTravel(person,ux,uz,Math.min(travel,speed*dt),others);
-        if(step>.000001 && (!allowed || allowed(person.x+ux*step,person.z+uz*step))){
+        // A close turn can be tighter than the walking speed allows.
+        // If momentum would carry us past the waypoint, plant a foot
+        // and restart along the clear direction instead of orbiting it.
+        const approaching=ux*fx+uz*fz>step/(2*gap) && ux*bestX+uz*bestZ>.45;
+        if(approaching && step>.000001 && (!allowed || allowed(person.x+ux*step,person.z+uz*step))){
           bestX=ux;bestZ=uz;travel=step;
         }else{
           // The shorter restart step can clip a corner the original
