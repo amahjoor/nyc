@@ -829,6 +829,26 @@ export class Police {
     return officer;
   }
 
+  canDrive(car){
+    if(car.type!=='police')return true;
+    return car._abandoned || car.driverEjected || car._crewOut && !car.crewDoors &&
+      !this.officers.some(o=>o.carId===car.id && o.exiting);
+  }
+
+  // The crew remain on foot at the scene. Never steer this unit back
+  // into a patrol route or try to board it while a player is driving it.
+  releaseCar(car){
+    for(const o of this.officers){
+      if(o.carId!==car.id)continue;
+      finishExit(o,car);
+      o.carId=null;o.returning=false;
+      o.post={x:o.x,y:o.y,z:o.z,unit:{activity:'patrol'}};
+    }
+    this.patrols.delete(car);
+    Object.assign(car,{_abandoned:true,_crewOut:false,_direct:false,_dispatched:false,
+      _sees:false,crewDoors:null,siren:false,_edge:null});
+  }
+
   /** Two officers out of a stopped patrol car. */
   _dismount(car) {
     const sim = this.sim;

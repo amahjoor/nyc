@@ -1199,3 +1199,28 @@ test('a witness handling a shop report dials and holds the phone to their ear be
     assert.ok(reporter.returning);
   }
 });
+
+test('only a vacated cruiser can be driven and its officers remain outside the car',()=>{
+  const sim=alone(new Simulation(grid({roads:[]})));sim.cars=[];
+  const car=patrolAt(sim,0,25),p=sim.player;
+  sim.moves=false;
+  Object.assign(p,{x:1.56,z:25,y:0,mode:'walk'});
+  assert.equal(sim.getNearbyCar(),null);
+  assert.equal(sim.interact(car),false);
+  car._lost=1;
+  assert.ok(sim.police._dismount(car));
+  const officer=sim.police.officers[0];
+  officer.exiting={};assert.equal(sim.getNearbyCar(),null);
+  officer.exiting=null;
+  assert.equal(sim.getNearbyCar(),car);
+  assert.ok(sim.interact());
+  assert.equal(sim.vehicle,car);assert.ok(car._abandoned);
+  assert.ok(sim.police.officers.includes(officer));
+  assert.equal(officer.carId,null);
+  assert.ok(!sim.police._available(car));
+  advance(sim,.4,{forward:1});
+  assert.equal(sim.vehicle,car);
+  assert.ok(car.speed>.02);
+  assert.ok(sim.interact());
+  assert.equal(sim.getNearbyCar(),car);
+});

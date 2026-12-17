@@ -1612,7 +1612,7 @@ export class Simulation {
     let nearest = null;
     let best = 5;
     for (const car of this.cars) {
-      if (car.flood || car.type === 'police' && !car.onlineDriver || car.hired || car.controlled || car.destroyed || car.burningSince != null) continue;
+      if (car.flood || car.type === 'police' && !car.onlineDriver && !this.police.canDrive(car) || car.hired || car.controlled || car.destroyed || car.burningSince != null) continue;
       if (!trafficAtHeight(car, this.player.y)) continue;
       const d = distance(this.player, car);
       if (d < best) { nearest = car; best = d; }
@@ -1952,6 +1952,7 @@ export class Simulation {
       if (!car) { this._say('Move closer to a taxi or parked car.'); return false; }
       if(car.flood){this._say('The engine is flooded.');return false;}
       if (car.onlineDriver) return this.rideWith(car);
+      if (!this.police.canDrive(car)){this._say('The crew is still in this car.');return false;}
       if (car.destroyed || car.burningSince != null) { this._say(car.destroyed ? 'This car is burned out.' : 'The car is on fire.'); return false; }
       if (vehicleTravelSpeed(car) > 4) { this._say('Wait for the car to slow down.'); return false; }
       // With moves on, getting in takes a moment: a door opened, a window broken or a driver hauled out (player-moves.js).
@@ -2571,6 +2572,11 @@ export class Simulation {
   _startDriving(car,from=null){
     const player=this.player;
     const transfer=from?{...from,at:this.elapsed}:null;
+    if(car.type==='police'){
+      const report=!from && !car._driven;
+      this.police.releaseCar(car);
+      if(report)this.offence('theft',{x:car.x,z:car.z,message:'A patrol car was taken.'});
+    }
     player.onlineRide=null;
     player.seatTransfer=transfer;
     car.passengerSeat=null;
