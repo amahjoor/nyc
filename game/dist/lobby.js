@@ -253,7 +253,7 @@ export function createLobbyUI({scene,layers,sample,travel,route,showOnMap,announ
           // What this player did is not news to them, except whom they killed.
           if(who===id && kind!=='killed')continue;
           const text=NEWS[kind](who===id?'You':name,detail);
-          if(text && who===id)combat?.killed(detail);
+          if(text && who===id)combat?.killed(detail,[...peers.values()].find(p=>p.body?.name===detail)?.body);
           if(text)feed.add(text,hex(tint));
         }
       }else if(joined && m.type==='appearance'){

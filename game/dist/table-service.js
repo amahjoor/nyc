@@ -417,6 +417,7 @@ export function callServer(sim,view,{sale,hours,work,automatic=false}={}) {
     o.tender=tender;
     bag.payment=o.exchange=o.book.exchange(tender,sim.elapsed);
     o.paid=true;o.tip=tip;o.talk=null;
+    if(tip>0 && rate>=.2)sim.reputation?.help('tip');
     rememberRound(bag,o);
     o.sale?.(place,due,tender);
     o.phase='Paid '+money(due+tip)+' by '+(tender==='card'?'card':'cash');

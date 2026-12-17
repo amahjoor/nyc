@@ -335,10 +335,13 @@ export class Police {
    * gets through, a few seconds on; seen by nobody it never happened.
    * Returns how the incident was noticed, or null.
    */
-  offence(kind, { x, y, z, message = '', seen = false, witnessReport = false, reporter = null, victim = null,
+  offence(kind, { x, y, z, message = '', seen = false, witnessReport = false, reporter = null, victim = null, impactTarget = victim, unpaidCheck = false,
     severity = 1, identified = true, collision = false, weapon = null, localResponse = Boolean(this.sim.room), roomView } = {}) {
     const sim = this.sim, spec = OFFENCES[kind], player = sim.player;
     if (!spec) throw new Error(`no such offence: ${kind}`);
+    // Score the action once, before witnesses, calls, charges or cheats.
+    // Keep the impact target separate from the set of potential callers.
+    sim.reputation?.harm(unpaidCheck?'check':kind,sim.elapsed,{target:impactTarget,weapon});
     if (this.neverWanted) return null;
     const location = localResponse && sim.room ? sim.room : player;
     const at = { x: Number.isFinite(x) ? x : location.x ?? player.x, z: Number.isFinite(z) ? z : location.z ?? player.z };
@@ -1244,7 +1247,7 @@ export class Police {
     officer.health-=speed*7;
     receiveImpulse(officer,vx*.65,vz*.65,{fall:true,lift:Math.min(4.5,speed*.21),rest:officer.health<=0 ? Infinity : .65});
     if(officer.health<=0) this._down(officer, 'You ran down an officer.', car.controlled ? 1.5 : 0, true);
-    else if(car.controlled) this.offence('hitOfficer',{x:officer.x,z:officer.z,message:'You hit an officer with the car.'});
+    else if(car.controlled) this.offence('hitOfficer',{impactTarget:officer,x:officer.x,z:officer.z,message:'You hit an officer with the car.'});
   }
 
   _down(officer, message, heat, collision = false) {
@@ -1269,7 +1272,7 @@ export class Police {
         else { car._crewOut = false; this._rebind(car); }
       }
     }
-    if (heat) this.offence('officerDown', { x: officer.x, y:officer.y, z: officer.z, message, collision });
+    if (heat) this.offence('officerDown', { impactTarget:officer, x: officer.x, y:officer.y, z: officer.z, message, collision });
   }
 
   meleeTarget(x,z,angle,y=this.sim.player.y) {
@@ -1295,7 +1298,7 @@ export class Police {
         {fall,rest:officer.health<=0 ? Infinity : .35,clip,lift:fall ? .5 : 0});
       if (target && !reaction.fall) reaction.time=reaction.poseLead=.045;
       if (officer.health <= 0) this._down(officer, 'Officer down. Requesting backup.', 1);
-      else this.offence('hitOfficer', { x: officer.x, z: officer.z, message: 'You hit a police officer.' });
+      else this.offence('hitOfficer', { impactTarget:officer, x: officer.x, z: officer.z, message: 'You hit a police officer.' });
       return true;
     }
     return false;
@@ -1322,7 +1325,7 @@ export class Police {
       if(leg)officer.limpUntil=this.sim.elapsed+9;
     }
     if (officer.health <= 0) this._down(officer, 'Officer down. Requesting backup.', 1);
-    else this.offence('hitOfficer', { x: officer.x, y: officer.y, z: officer.z, weapon: true, message: 'You shot a police officer.' });
+    else this.offence('hitOfficer', { impactTarget:officer, x: officer.x, y: officer.y, z: officer.z, weapon: true, message: 'You shot a police officer.' });
     return officer.health <= 0;
   }
 

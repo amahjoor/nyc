@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { Reputation } from '../dist/reputation.js';
 import assert from 'node:assert/strict';
 import { planRoom,buildRoom } from '../dist/interiors.js';
 import { populateShop } from '../dist/shop-life.js';
@@ -105,6 +106,7 @@ test('unpaid exits can go unnoticed, prompt a return, or generate exactly one wi
   for(const outcome of ['unnoticed','warning','reported']){
     const {sim,bag,view,atShelf,calls}=store('bodega');
     try{
+      sim.reputation=new Reputation();
       const slot=atShelf('grocery-chips');bag.take(sim.room,slot);let i=0;
       sim._random=()=>outcome==='unnoticed'?1:outcome==='warning'?0:[0,1][i++%2];
       bag.leave(view);sim.room=null;
@@ -112,6 +114,7 @@ test('unpaid exits can go unnoticed, prompt a return, or generate exactly one wi
       else assert.equal(bag.inventory[slot.id],1);
       sim.elapsed+=20;bag.tick();assert.equal(calls.length,outcome==='reported'?1:0);
       if(calls.length)assert.ok(calls[0][1].witnessReport);
+      else assert.equal(sim.reputation.score,outcome==='unnoticed'?4:0);
     }finally{view.group.userData.dispose();}
   }
 });

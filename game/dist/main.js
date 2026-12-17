@@ -992,6 +992,7 @@ function respondToPlayer(person,kind,ctx){
   if(person.dead || person.gone || person.reaction || person.escape)return 'ignores';
   if(person.calling?.active)return 'busy';
   const threat=kind==='intimidate';
+  if(threat)sim.reputation.harm('threat',sim.elapsed);
   if(collection?.actor===person && collection.stage!=='back'){
     if(threat)collection.basket.until=sim.elapsed+.65;
     return 'objects';
@@ -1678,7 +1679,7 @@ async function openOnlineLobby(autoJoin = false, signedIn = false) {
       decor:{mine:()=>propertyLife?.decorToShare(),show:rows=>propertyLife?.showDecor(rows)},
       // Players hurting each other: the pistol in another player's hand, a round or a blow landing here, a shot heard, a kill of this player's.
       combat:{gun:createGun,struck:peerStruck,heard:peerFired,
-        killed:name=>sim.offence('killing',{x:sim.player.x,y:sim.player.y,z:sim.player.z,message:'You killed '+name+'.'})},
+        killed:(name,impactTarget)=>sim.offence('killing',{impactTarget,x:sim.player.x,y:sim.player.y,z:sim.player.z,message:'You killed '+name+'.'})},
       onPickup:message=>pickup?.receive(message),pickupShirt:id=>pickup?.shirtFor(id),city:onlineCity,sampleMotion:()=>({pose:capturePose(playerBody,sim.player),
         ride:sim.player.mode==='drive' && sim.vehicle?packCar(sim.vehicle):bookedCab()?packCar(bookedCab()):null,awake:!paused&&!mapOpen&&!document.hidden,heat:sim.heat,
         // Wasted and busted are named, so friends are told even if they were looking away.
@@ -2123,6 +2124,7 @@ function restoreProgress() {
   try {
     const record=JSON.parse(localStorage.getItem(SAVE_KEY)||'null');
     if(record?.version===1){
+      sim.reputation.restore(record.reputation);
       work.restore(record.work);
       hotelStays.restore(record.hotels);
       pizzaShift?.restore(record.pizzaShift);
@@ -2146,7 +2148,7 @@ function saveProgress(entryName) {
   const cab=sim.ownedCab;
   phoneBank.sync(sim.cash,gfx.clock,typeof entryName==='string'?entryName:undefined);
   if(started)phoneBank.sampleBalance(sim.cash,gfx.hours);
-  const value=JSON.stringify({version:1,cash:sim.cash,ownership:ownership.record(),hotels:hotelStays.record(),weapons:sim.weaponSlots.slice(1),bank:phoneBank.record(),deliveries:sim.deliveries,shopping:sim.shopping.record(),purchases:sim.purchases,favoriteGift:sim.favoriteGift,work:work.record,pizzaShift:pizzaShift?.record||null,cab:cab?{mods:cab.mods||null,color:cab.resprays?cab.color:null}:null});
+  const value=JSON.stringify({version:1,cash:sim.cash,reputation:sim.reputation.record(),ownership:ownership.record(),hotels:hotelStays.record(),weapons:sim.weaponSlots.slice(1),bank:phoneBank.record(),deliveries:sim.deliveries,shopping:sim.shopping.record(),purchases:sim.purchases,favoriteGift:sim.favoriteGift,work:work.record,pizzaShift:pizzaShift?.record||null,cab:cab?{mods:cab.mods||null,color:cab.resprays?cab.color:null}:null});
   if(value===savedEarnings)return;
   savedEarnings=value;
   try{localStorage.setItem(SAVE_KEY,value);}catch{/* Earnings remain for the current session. */}
@@ -2199,7 +2201,7 @@ function refreshParkedCars() {
 /** A punch or a kick has landed on somebody in the crowd: those near by get away from it, and it may be called in. */
 function blowLanded(person) {
   alarmStreet(person,8,.75,{kind:'fight'});
-  if(person.dead)sim.offence('killing',{x:person.x,y:person.y,z:person.z,message:'A death was reported.'});
+  if(person.dead)sim.offence('killing',{impactTarget:person,x:person.x,y:person.y,z:person.z,message:'A death was reported.'});
   else sim.assault(person.x,person.z,person);
 }
 function streetSightBlocked(x,y,z,apertureBuildings){
@@ -2390,14 +2392,15 @@ function shotFired(event) {
     const rival=result.actor;
     onlineLobby.hit(rival.onlinePeer,'shot',Math.round(ray.x*1000)/1000,Math.round(ray.z*1000)/1000,zone);
     hitMark.pending=null;hitMark.kill=false;hitMark.down=false;hitMark.until=sim.elapsed+.12;
-    sim.offence('assault',{x:rival.x,y:rival.y,z:rival.z,message:'You shot '+(rival.name || 'somebody')+'.'});
+    sim.offence('assault',{impactTarget:rival,weapon:true,x:rival.x,y:rival.y,z:rival.z,message:'You shot '+(rival.name || 'somebody')+'.'});
   }else if(result.actor?.sceneId && onlineCity?.replica){
     onlineLobby.contact(['shot',result.actor.sceneId,ray.x,ray.z,zone]);
+    sim.reputation.harm('shooting',sim.elapsed,{target:result.actor});
     hitMark.pending=result.actor;hitMark.confirmBy=sim.elapsed+1;
     hitMark.kill=false;hitMark.down=false;hitMark.until=sim.elapsed+.12;
   }else if(result.actor){
     const actor=result.actor, dead=applyNpcShot(actor,ray,zone,result.view,result.part);
-    if(!result.officer)sim.offence(dead?'killing':'assault',{x:actor.x,y:actor.y,z:actor.z,
+    if(!result.officer)sim.offence(dead?'killing':'assault',{impactTarget:actor,weapon:true,x:actor.x,y:actor.y,z:actor.z,
       message:dead?'You shot somebody dead.':'You shot somebody.'});
     if(!dead)audio.cry(actor);
     // Hit, put out of the fight, or killed: the reticle says which.
@@ -2497,7 +2500,7 @@ function updateWeaponHUD(){
   $('aim-dot').style?.setProperty?.('--reticle-size',Math.round(Math.max(14,8+gunSpread()*1600))+'px');
   if(hitMark.pending){
     if(sim.elapsed>hitMark.confirmBy || !onlineCity?.replica)hitMark.pending=null;
-    else if(hitMark.pending.dead){hitMark.kill=true;hitMark.until=sim.elapsed+.32;hitMark.pending=null;}
+    else if(hitMark.pending.dead){sim.reputation.harm('killing',sim.elapsed,{target:hitMark.pending});hitMark.kill=true;hitMark.until=sim.elapsed+.32;hitMark.pending=null;}
   }
   $('aim-dot').classList.toggle('hit',sim.elapsed<hitMark.until);
   $('aim-dot').classList.toggle('kill',sim.elapsed<hitMark.until&&hitMark.kill);
@@ -4802,7 +4805,7 @@ function frame(now) {
       if(hit.speed>3.5)carSmoke?.burst(hit.x,(hit.person?.y||0)+.8,hit.z,hit.speed*.5);
       if(!hit.player)continue;
       sim.brush(hit.speed>3.5?.82:.95);
-      if(hit.speed>3.5){alarmStreet(hit.person,14,.9,{kind:'crash'});sim.offence(hit.dead?'killing':'runDown',{collision:true,x:hit.x,y:hit.person.y,z:hit.z,message:hit.dead?'You ran somebody over. Somebody saw.':'You ran somebody down.'});}
+      if(hit.speed>3.5){alarmStreet(hit.person,14,.9,{kind:'crash'});sim.offence(hit.dead?'killing':'runDown',{impactTarget:hit.person,collision:true,x:hit.x,y:hit.person.y,z:hit.z,message:hit.dead?'You ran somebody over. Somebody saw.':'You ran somebody down.'});}
     }
     if(sim.moveEvents?.length)for(const event of sim.moveEvents.splice(0)){
       if(event.kind==='bystanderHit'){
@@ -6021,7 +6024,7 @@ async function boot() {
       onCrash:(r,car)=>{
         audio.vehicleContact('cyclist',car,r,Math.abs(car.speed));
         alarmStreet(r,14,.9,{kind:'crash'});
-        if(car.controlled)sim.offence('runDown',{x:r.x,y:r.y,z:r.z,message:'You knocked a cyclist down.'});
+        if(car.controlled)sim.offence('runDown',{impactTarget:r,x:r.x,y:r.y,z:r.z,message:'You knocked a cyclist down.'});
       },
       onDisplaced:r=>{
         const person=crowd.fleeOntoStreet(r);

@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { Reputation } from '../dist/reputation.js';
 import assert from 'node:assert/strict';
 import { planRoom,buildRoom,roomKind } from '../dist/interiors.js';
 import { populateShop } from '../dist/shop-life.js';
@@ -156,7 +157,9 @@ test('a sitting: the server is waved over, asks, takes the order, the kitchen co
       assert.ok(openTableService(ctx));
       assert.equal(ui.last.opts.check,check);
       assert.equal(ticket.book.mesh,mesh);
+      sim.reputation=new Reputation({score:20});
       ui.pick('Pay with a 20% tip');
+      assert.equal(sim.reputation.score,19);assert.equal(sim.reputation.goodTurns,1);
       assert.ok(Math.hypot(bag.payment.x-target.x,bag.payment.z-target.z)<.065);
       assert.equal(ticket.pay(.2),false,'a paid check cannot be paid twice');
       assert.ok(Math.abs(sim.cash-(500-due*1.2))<.011);assert.deepEqual(sales,[due]);

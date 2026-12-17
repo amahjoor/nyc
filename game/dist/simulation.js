@@ -35,6 +35,7 @@ import { BUS_HALF_LENGTH, BUS_HALF_WIDTH } from './passenger-bus.js';
 import { clipRoomWalk, displaceFromSeat } from './room-walk.js';
 import { seatApproach, seatClip, stepSeating } from './seating.js';
 import { PEP, scratch,menuFor } from './menu.js';
+import { Reputation } from './reputation.js';
 import { Police, MAX_STARS } from './police.js';
 import { vehicleHandling, repairCost, offersAt, PARTS, RESPRAY_PRICE, RESPRAYS, CALL_OUT, DELIVERY, WHEELS, WHEELS_PRICE, PLATES_PRICE } from './garage.js';
 import { plateFor } from './license-plates.js';
@@ -331,6 +332,7 @@ export class Simulation {
     this._fleet = starterFleet;
     this.ownedCab = this._makeCar('player-taxi','taxi',city.spawn,city.spawn.angle || 0);
     this.rideHoldCents = 0;
+    this.reputation=new Reputation();
     this.heat = 0;
     this.health = 100;
     this.infiniteMoney = false;
@@ -2145,6 +2147,7 @@ export class Simulation {
 
   _tick(input, dt) {
     this.elapsed += dt;
+    this.reputation.step(dt,!this.ending && !this.heat && !this.police.calls.length);
     const p=this.player;
     if(p.touchdown){
       p.touchdown.age+=dt;
@@ -2662,7 +2665,7 @@ export class Simulation {
       } else {
         person.state = hard ? 'down' : 'flee'; person.down = hard ? 3 : 0; person.mad = 2;
       }
-      if (hard && first && car.controlled) this.offence('runDown', { x: person.x, y: person.y, z: person.z, message: 'Pedestrian collision reported.' });
+      if (hard && first && car.controlled) this.offence('runDown', { impactTarget:person, x: person.x, y: person.y, z: person.z, message: 'Pedestrian collision reported.' });
     }
     if ((first && hard) || next.hit) {
       const trapped = next.hit && carContact(car, person.x, person.z, PLAYER_RADIUS, person.y);

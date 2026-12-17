@@ -540,7 +540,9 @@ export class Shopping{
     }
     this.keepStock();
     this.transfer(b.shop,b.units);this.basket=null;
-    if(b.report)this.sim.offence('theft',{...b.at,witnessReport:true,localResponse:true,identified:false,roomView:b.roomView,reporter:b.reporter,
+    const unpaidCheck=Boolean(b.check || b.charges?.length);
+    if(!b.report)this.sim.reputation?.harm(unpaidCheck?'check':'theft',this.sim.elapsed);
+    if(b.report)this.sim.offence('theft',{...b.at,unpaidCheck,witnessReport:true,localResponse:true,identified:false,roomView:b.roomView,reporter:b.reporter,
       message:b.check?'The restaurant reported an unpaid $'+b.check.toFixed(2)+' check.':'A store employee reported a shop theft.'});
     else this.sim._say(b.charges?.length?'You left without settling the bill.':'You left with the unpaid groceries.',4);
   }
