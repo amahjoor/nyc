@@ -603,6 +603,39 @@ for(const sport of ['soccer','basketball'])test('two real clients share pickup '
   assert.deepEqual(after.state.score,[0,0]);
 });
 
+test('three friends play with three regulars while a fourth watches without a slot',async t=>{
+  const {courts}=JSON.parse(readFileSync(new URL('../dist/courts.json',import.meta.url)));
+  const id=courts.findIndex(c=>c.sport==='basketball'),court=courts[id];
+  const lobby=createLobby({limit:5});t.after(()=>lobby.close());
+  lobby.server.listen(0,'127.0.0.1');await once(lobby.server,'listening');
+  const url='ws://127.0.0.1:'+lobby.server.address().port+'/lobby';
+  const clients=Array.from({length:5},()=>new WebSocket(url,PROTOCOL));
+  const who=await Promise.all(clients.map(ws=>wait(ws,m=>m.type==='welcome')));
+  const [one,two,three,four,far]=clients,send=(ws,...row)=>ws.send(JSON.stringify(row));
+  let distant=0;
+  far.on('message',bytes=>{if(JSON.parse(bytes).watch)distant++;});
+  for(const ws of clients)send(ws,'state',court.x+(ws===far?100:0),0,court.z,0,0,'street',0);
+  for(const ws of [one,two,three]){
+    const ready=wait(ws,m=>m.court===id && m.slot!=null);
+    send(ws,'pickup','join',id);
+    await ready;
+  }
+  const full=m=>m.court===id && m.state.players.filter(q=>q.user!=null).length===3;
+  const [play,watch]=await Promise.all([wait(one,full),wait(four,full)]);
+  assert.equal(watch.watch,true);
+  assert.equal(watch.slot,undefined);
+  assert.deepEqual(watch.state,play.state);
+  assert.deepEqual(new Set(watch.state.players.map(q=>q.user)),new Set([null,...who.slice(0,3).map(p=>p.id)]));
+  const joined=wait(four,m=>m.court===id && m.slot!=null);
+  send(four,'pickup','join',id);
+  const next=await joined;
+  assert.equal(next.state.players[next.slot].user,who[3].id);
+  assert.equal(next.watch,undefined);
+  send(four,'pickup','leave');
+  assert.ok((await wait(four,m=>m.watch)).state.players.every(q=>q.user!==who[3].id));
+  assert.equal(distant,0);
+});
+
 test('a backlog delivered at once is absorbed and only a sustained flood ends the session',async t=>{
   const lobby=createLobby({limit:2});t.after(()=>lobby.close());
   lobby.server.listen(0,'127.0.0.1');await once(lobby.server,'listening');

@@ -12,6 +12,37 @@ const timecode=seconds=>{
   return Math.floor(whole/60)+':'+String(whole%60).padStart(2,'0');
 };
 
+// Share the same bounce, hand changes and interpolation on both sides of the
+// sideline. Visual positions live separately from the authoritative snapshot.
+export function pickupFrame(display,state,dt,basket,latency=null){
+  const blend=latency===null?1:1-Math.exp(-dt*16);
+  if(!display || state.phase==='restart' && display.phase!=='restart'){
+    display={players:state.players.map(q=>({u:q.u,v:q.v})),ball:{...state.ball}};
+  }
+  display.phase=state.phase;
+  const smooth=(present,next,keys)=>{
+    for(const key of keys)present[key]+=(next[key]-present[key])*blend;
+  };
+  smooth(display.ball,state.ball,['u','v','y']);
+  display.ball.du=state.ball.du;display.ball.dv=state.ball.dv;
+  for(const q of state.players)smooth(display.players[q.id],q,['u','v']);
+  const owner=state.players[state.ball.owner];
+  display.handler=owner;
+  if(latency!==null && basket && owner?.dribbleHand){
+    // Averaging ball heights across the floor contact would leave a floating dribble.
+    const ahead=Math.min(latency,.12),visual=display.players[owner.id];
+    const handler=display.handler={...owner,u:visual.u,v:visual.v,jump:Math.max(0,owner.jump-ahead),
+      actionTime:Math.max(0,owner.actionTime-ahead)};
+    if(!owner.gather && !owner.delivery && !owner.catchPoint){
+      const phase=owner.dribblePhase+dribbleRate(owner)*ahead;
+      if(phase>=1){handler.dribbleFrom=owner.dribbleHand;handler.dribbleHand=owner.nextHand;}
+      handler.dribblePhase=phase%1;
+    }
+    placeBasketball(handler,display.ball);
+  }
+  return display;
+}
+
 export function ballTexture(basketball) {
   const canvas=document.createElement('canvas');canvas.width=512;canvas.height=256;
   const ctx=canvas.getContext('2d');
@@ -113,8 +144,13 @@ export function createPickupPlay({courts,scene,floorAt,turfAt,$,sim,notice,lobby
   const actionSounds=[];
   const text=(el,value)=>{if(el.textContent!==value)el.textContent=value;};
 
+  let courtside=null;
+  function watching(now=performance.now()){
+    if(venue || !courtside || now-courtside.received>800)return null;
+    return courtside;
+  }
   function shirtFor(user){
-    const player=user===undefined?state?.players[slot]:online && state?.players.find(q=>q.user===user);
+    const player=user===undefined?state?.players[slot]:(online?state:watching()?.state)?.players.find(q=>q.user===user);
     return player?TEAM[player.team]:null;
   }
 
@@ -175,7 +211,7 @@ export function createPickupPlay({courts,scene,floorAt,turfAt,$,sim,notice,lobby
   }
   function enter(target,shared) {
     if(venue)return;
-    venue=target;online=shared;origin={x:sim.player.x,y:sim.player.y,z:sim.player.z,angle:sim.player.angle};
+    courtside=null;venue=target;online=shared;origin={x:sim.player.x,y:sim.player.y,z:sim.player.z,angle:sim.player.angle};
     Object.assign(sim.player,{inPickup:true,speed:0,velocityX:0,velocityZ:0,vy:0,slide:0,standing:null,cover:null,stealth:false,guard:0});
     state=null;display=null;slot=null;marksLooks=[];actionSounds.length=0;lastImpact=-1;waiting=0;lastSent=0;
     heldButtons.clear();pendingButtons.clear();sentShoot=false;
@@ -223,6 +259,12 @@ export function createPickupPlay({courts,scene,floorAt,turfAt,$,sim,notice,lobby
     else match?.start();
   }
   function receive(message){
+    if(message.watch){
+      if(!venue && message.state?.players && courts[message.court]?.sport==='basketball')
+        courtside={id:message.court,state:message.state,received:performance.now()};
+      return;
+    }
+    if(message.court===null) courtside=null;
     if(!online || !venue)return;
     if(message.error){leave(false);notice(message.error);return;}
     if(message.court===null){leave(false);return;}
@@ -256,31 +298,9 @@ export function createPickupPlay({courts,scene,floorAt,turfAt,$,sim,notice,lobby
   function draw(dt,device,shooting){
     if(!state)return;
     const {court}=venue,me=state.players[slot],p=sim.player;
-    const blend=online?1-Math.exp(-dt*16):1;
-    const fresh=!display || state.phase==='restart' && display.phase!=='restart';
-    if(fresh)display={players:state.players.map(q=>({...q})),ball:{...state.ball}};
-    display.phase=state.phase;
-    const smooth=(present,next,keys)=>{
-      for(const key of keys)present[key]+=(next[key]-present[key])*blend;
-    };
-    smooth(display.ball,state.ball,['u','v','y']);
-    Object.assign(display.ball,{du:state.ball.du,dv:state.ball.dv});
     const basket=court.sport==='basketball',owner=state.players[state.ball.owner];
-    for(const q of state.players)smooth(display.players[q.id],q,['u','v']);
-    let handler=owner;
-    if(online && basket && owner?.dribbleHand){
-      // Sample the same bounce as the server between packets. Averaging ball
-      // heights across the floor contact would leave the dribble floating.
-      const ahead=Math.min(waiting,.12),visual=display.players[owner.id];
-      handler={...owner,u:visual.u,v:visual.v,jump:Math.max(0,owner.jump-ahead),
-        actionTime:Math.max(0,owner.actionTime-ahead)};
-      if(!owner.gather && !owner.delivery && !owner.catchPoint){
-        const phase=owner.dribblePhase+dribbleRate(owner)*ahead;
-        if(phase>=1){handler.dribbleFrom=owner.dribbleHand;handler.dribbleHand=owner.nextHand;}
-        handler.dribblePhase=phase%1;
-      }
-      placeBasketball(handler,display.ball);
-    }
+    display=pickupFrame(display,state,dt,basket,online?waiting:null);
+    const {handler}=display;
     const b=display.ball, ballPos=fromCourt(court,b.u,b.v);
     ball.position.set(ballPos.x,floorAt(venue.id,ballPos.x,ballPos.z)+b.y,ballPos.z);
     actors.length=0;group.visible=true;
@@ -421,7 +441,7 @@ export function createPickupPlay({courts,scene,floorAt,turfAt,$,sim,notice,lobby
     }
     draw(dt,controls.pickup,Boolean(row[8]));
   }
-  return {nearby,enter,leave,receive,tick,actors,toggleControls,shirtFor,projectMeter:shotMeter.project,
+  return {nearby,enter,leave,receive,tick,actors,toggleControls,shirtFor,watching,projectMeter:shotMeter.project,
     get active(){return venue!==null;}, get state(){return state;},get online(){return online;},
     get courtId(){return venue?.id??null;},
     get soccer(){return venue?.court.sport==='soccer';},

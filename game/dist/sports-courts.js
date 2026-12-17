@@ -211,7 +211,7 @@ export function createSportsCourts(courts, { scene, heightAt, physics, sound = (
         active.set(court, view);mount(court, view);
       }
     },
-    updateLife(focus, dt, visible, matchCourt = null, previous = null, injured = () => false, matchState = null) {
+    updateLife(focus, dt, visible, matchCourt = null, previous = null, injured = () => false, matchState = null, watching = null) {
       actors.length = 0;
       const nearby = [];
       for (const [court, view] of active) {
@@ -227,7 +227,7 @@ export function createSportsCourts(courts, { scene, heightAt, physics, sound = (
         if (distance > 115 && view.life) { view.life.ball.removeFromParent(); view.life = null; }
         if (view.life) view.life.ball.visible = false;
         if (visible && distance < (view.life ? 105 : 82))
-          nearby.push({court,view,distance:courtIds.get(court)===matchCourt?-Infinity:distance});
+          nearby.push({court,view,distance:courtIds.get(court)===(matchCourt??watching?.id)?-Infinity:distance});
       }
       nearby.sort((a, b) => a.distance - b.distance);
       for (const {court, view} of nearby.slice(0, 2)) {
@@ -238,7 +238,8 @@ export function createSportsCourts(courts, { scene, heightAt, physics, sound = (
             view.life=createBasketballLife(court,hoopAssets,floor,sound,()=>{view.netTime=.48;});
             scene.add(view.life.ball);
           }
-          view.life.update(dt,courtIds.get(court)===matchCourt?matchState:null,injured);
+          const id=courtIds.get(court);
+          view.life.update(dt,id===matchCourt?matchState:null,injured,id===watching?.id?watching:null);
           actors.push(...view.life.actors);
           continue;
         }

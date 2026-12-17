@@ -59,11 +59,26 @@ export function createPickupSessions(courts,send,onJoin=()=>{}) {
         session.match.advance(seconds);
       }
     },
-    broadcast() {
+    broadcast(players=[],now=Date.now()) {
+      const games=[];
       for(const session of sessions.values()){
         const state=session.match.snapshot();
+        if(session.match.court.sport==='basketball')games.push({court:session.id,location:session.match.court,state});
         for(const [player,slot] of session.members)if(player.ws.readyState===1 && player.ws.bufferedAmount<65536)
           send(player.ws,{type:'pickup',court:session.id,slot,state});
+      }
+      // A passer-by watches one nearby game without taking a seat, starting
+      // the clock or gaining controls. Keep spectators out of the input path.
+      if(!games.length)return;
+      for(const p of players){
+        if(!p.modern || !p.seen || p.pickup || p.sliceRoom || p.space!=='street' ||
+          now-p.lastState>2000 || p.ws.readyState!==1 || p.ws.bufferedAmount>=65536)continue;
+        let nearest=null,range=45*45;
+        for(const game of games){
+          const d=(p.x-game.location.x)**2+(p.z-game.location.z)**2;
+          if(d<range){nearest=game;range=d;}
+        }
+        if(nearest)send(p.ws,{type:'pickup',watch:true,court:nearest.court,state:nearest.state});
       }
     }
   };

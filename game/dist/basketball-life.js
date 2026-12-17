@@ -4,7 +4,7 @@ import {basketballPose} from './basketball-motion.js';
 import {courtRegulars} from './basketball-regulars.js';
 import {courtBench} from './court-hardware.js';
 import {createPickupMatch,fromCourt} from './pickup-match.js';
-import {ballTexture,pickupHeading} from './pickup-play.js';
+import {ballTexture,pickupFrame,pickupHeading} from './pickup-play.js';
 
 export function warmupAssets(){
   return {geometry:new THREE.SphereGeometry(.12,20,12),
@@ -79,8 +79,8 @@ export function createBasketballLife(court,assets,floor,sound,swish){
     actor.y=actor.sitting?floor(benchCenter.x,benchCenter.z):floor(actor.x,actor.z);
     actors.push(actor);
   }
-  function active(actor,p,b,dt){
-    const at=fromCourt(court,p.u,p.v),height=floor(at.x,at.z);
+  function active(actor,p,b,dt,visual=p){
+    const at=fromCourt(court,visual.u,visual.v),height=floor(at.x,at.z);
     const speed=Math.hypot(p.du,p.dv),owns=p.id===b.owner;
     if(actor.x==null)actor.heading=pickupHeading(court,p);
     Object.assign(actor,at);actor.y=height+jumpLift(p);
@@ -99,22 +99,25 @@ export function createBasketballLife(court,assets,floor,sound,swish){
     }
     actors.push(actor);
   }
+  let frame=null;
   return {
     actors,ball,locals,
-    update(dt,pickup,injured){
+    update(dt,pickup,injured,watch){
       actors.length=0;
       clock+=dt;
-      const stopped=people.some(a=>injured(a.shotOwner));
-      if(!pickup && !stopped){
+      const stopped=!watch && people.some(a=>injured(a.shotOwner));
+      if(!pickup && !watch && !stopped){
         if(practice.phase==='finished')practice.start();
         practice.advance(dt);
       }
-      const state=pickup || practice,b=state.ball;
-      const at=fromCourt(court,b.u,b.v);
+      const state=pickup || watch?.state || practice,b=state.ball;
+      frame=watch?pickupFrame(frame,state,dt,true,(performance.now()-watch.received)/1000):null;
+      const position=frame?.ball??b,at=fromCourt(court,position.u,position.v);
       ball.visible=!pickup;
-      if(Boolean(pickup)!==Boolean(match)){lastImpact=lastAction=-1;match=!!pickup;}
+      const mode=pickup?1:watch?2:0;
+      if(mode!==match){lastImpact=lastAction=-1;match=mode;}
       if(!pickup){
-        ball.position.set(at.x,floor(at.x,at.z)+b.y,at.z);
+        ball.position.set(at.x,floor(at.x,at.z)+position.y,at.z);
         const speed=Math.hypot(b.du,b.dv);
         if(speed>.02 && !stopped){
           const dx=b.du*Math.cos(court.angle)-b.dv*Math.sin(court.angle);
@@ -137,7 +140,7 @@ export function createBasketballLife(court,assets,floor,sound,swish){
       for(const [i,a] of people.entries()){
         const player=state.players[i];
         if(player?.user===null){
-          if(!pickup)active(a,player,b,stopped?0:dt);
+          if(!pickup)active(a,frame?.handler?.id===i?frame.handler:player,b,stopped?0:dt,frame?.players[i]);
           else Object.assign(a,fromCourt(court,player.u,player.v),{heading:pickupHeading(court,player)});
         }else sideline(a,i,at,dt);
       }

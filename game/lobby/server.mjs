@@ -330,7 +330,7 @@ export function createLobby({limit=512, origins=null, accounts=null, accountOrig
   });
   const tick=setInterval(()=>{
     const stamp=clock();slices.advance(Math.max(0,stamp-sliceClock)/1000,Date.now());sliceClock=stamp;
-    pickup.broadcast();
+    pickup.broadcast(players.values());
     const grid=new Map(), localLists=new Map(), now=Date.now();
     // Nearby rows carry the detail. The map also places friends who are across the city or indoors.
     const roster=++ticks%ROSTER_TICKS ? null : JSON.stringify({type:'roster',players:[...players.values()]
