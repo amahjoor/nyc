@@ -655,6 +655,10 @@ test('PS5 adapter override, disconnect during loadout and transport axes on a sh
   assert.equal(sample('plane').forward,.8);assert.ok(sample('plane').lift<-.4);
   pad.buttons[7].value=0;pad.axes[1]=0;input.keys.add('KeyW');input.keys.add('Numpad8');
   assert.equal(sample('rotor').lift,1);assert.equal(sample('rotor').forward,1);
+  // A plane climbs on Space and descends on Shift, as its controls say, and on the number pad's stick.
+  input.keys.clear();input.keys.add('Space');assert.equal(sample('plane').lift,1);
+  input.keys.clear();input.keys.add('ShiftLeft');assert.equal(sample('plane').lift,-1);
+  input.keys.clear();input.keys.add('Numpad5');assert.equal(sample('plane').lift,1);
   input.keys.clear();input.context=()=>'bike';pad.buttons[7].value=.7;pad.buttons[0].pressed=true;
   assert.equal(sample('bike').forward,.7);assert.ok(sample('bike').run);
   pad.buttons[7].value=0;pad.buttons[0].pressed=false;pad.buttons[6].value=.7;

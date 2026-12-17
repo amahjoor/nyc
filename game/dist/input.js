@@ -352,7 +352,8 @@ export class Input {
     let run=(cycling?has('CapsLock'):has('ShiftLeft','ShiftRight')) || this.touch.has('run');
     let climb=this.touch.has('climb'), descend=this.touch.has('descend');
     if(activity==='rotor'){climb ||= has('KeyW');descend ||= has('KeyS');}
-    else if(activity==='plane'){climb ||= pitchInput>0;descend ||= pitchInput<0;}
+    // A plane's stick is on the number pad, and on Space and Shift for a keyboard that has none, as its controls say.
+    else if(activity==='plane'){climb ||= pitchInput>0 || has('Space');descend ||= pitchInput<0 || run;}
     else {climb ||= has('Space');descend ||= run;}
     const pads=Array.from(navigator.getGamepads?.() || []).filter(Boolean);
     let pad=pads[0];
