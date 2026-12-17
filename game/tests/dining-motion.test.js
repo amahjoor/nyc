@@ -21,6 +21,8 @@ import {cupPlace,sugarPlace,marbleHeight} from '../dist/cafe-furniture.js';
 import {seatSupport,sheetSeats} from '../dist/seating.js';
 import {restOnLap} from '../dist/seated-rest.js';
 import {fitStreetPhone} from '../dist/street-phone.js';
+import {fitClearing} from '../dist/clearing-motion.js';
+import {clearingLoad} from '../dist/clearing.js';
 import {fitDiner,fitDelivery,supportPlate,fitCheck,fitPlayerBite,fitGuestPayment} from '../dist/dining-motion.js';
 import {qrot,qinv} from '../dist/body.js';
 import {pinchOffset,chopstickGrip} from '../dist/hand-poses.js';
@@ -877,6 +879,62 @@ test('the dish follows the fitted palm through the entire sit and the first fram
         const task={delivery:{x:.146,y:.74,z:.457,heading:Math.PI/2,seated:true,duration:1.85},time:1.85};
         const seated=fitPose(motion,rig,motion.sample('seatChair',.85),undefined,support,'plate-bw-cookie');
         assert.ok(fitDelivery(rig,seated,task,matrix,.085).point.distanceTo(plate)<.001);
+      }
+    }
+  }
+});
+
+test('a plate and bowl transfer to the supported stack and a mug travels in the opposite hand',()=>{
+  const table={};
+  const jobs=['mug','plate-miso','plate-pancakes'].map(key=>({emptyCarry:key+'@0',table,mug:key==='mug'?{}:null}));
+  const batch=clearingLoad(jobs,jobs[0],1);
+  for(const height of [1.56,1.73,1.93]){
+    const rig=human.build({height},{detail:'far'}).rig;
+    const matrix=new Matrix4().makeRotationY(1.57).setPosition(-65,4,93);
+    const target={x:-64.45,y:4.76,z:93,heading:.25,duration:1};
+    let previous=[];
+    for(let i=0;i<3;i++){
+      batch.index=i;
+      for(let f=0;f<=32;f++){
+        const pose=fitPose(motion,rig,motion.sample('idle',f/32),undefined,null,'tray');
+        const props=[];
+        fitClearing(rig,pose,batch,{delivery:target,time:1-f/32},matrix,{add:(key,p)=>props.push({key,p})});
+        assert.equal(props.length,i+1);
+        assert.equal(props[i].key,batch.entries[i].key);
+        if(!f)assert.ok(props[i].p.distanceTo(new Vector3(target.x,target.y,target.z))<.047);
+        if(f)for(let j=0;j<props.length;j++)assert.ok(props[j].p.distanceTo(previous[j].p)<.117);
+        if(i===2){
+          const d=props[1].p.clone().sub(props[0].p);
+          assert.ok(Math.abs(d.y-.022)<1e-6 && Math.abs(d.x)+Math.abs(d.z)<1e-6);
+          if(f===32){
+            const chain=limbFit(rig,pose);
+            for(const [side,index] of [['l',0],['r',2]]){
+              assert.ok(chain.frame(rig.index.get('hand_'+side)).p.applyMatrix4(matrix).distanceTo(props[index].p)<.223);
+            }
+            assert.ok(props[2].p.distanceTo(props[0].p)>.27);
+          }
+        }
+        previous=props;
+      }
+    }
+  }
+});
+
+test('a server keeps the supporting forearm below the tray when leaning over a full setting',()=>{
+  const table={},jobs=['plate-pancakes','plate-miso','mug','drink-red-wine'].map((key,i)=>({emptyCarry:key+'@0',table,mug:i>=2?{}:null}));
+  const batch=clearingLoad(jobs,jobs[0],2);batch.index=1;
+  for(const height of [1.58,1.78,1.94]){
+    const rig=human.build({height},{detail:'far'}).rig;
+    for(const z of [.56,.74,.88])for(let f=0;f<=20;f++){
+      const pose=fitPose(motion,rig,motion.sample('idle',f/20),undefined,null,'tray');
+      let tray;
+      fitClearing(rig,pose,batch,{delivery:{x:0,y:.76,z,heading:0,duration:1},time:1-f/20},new Matrix4(),
+        {add:(key,p)=>{if(key==='serviceTray')tray=p;}});
+      const chain=limbFit(rig,pose),elbow=chain.frame(rig.index.get('lowerarm_l')).p;
+      const hand=chain.frame(rig.index.get('hand_l')).p;
+      for(let a=0;a<=10;a++){
+        const at=hand.clone().lerp(elbow,a/10);
+        assert.ok(Math.hypot(at.x-tray.x,at.z-tray.z)>.232 || at.y<tray.y-.018);
       }
     }
   }

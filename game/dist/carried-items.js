@@ -41,6 +41,8 @@ const cylinder=(r1,r2,h,x,y,z,colour)=>[new THREE.CylinderGeometry(r1,r2,h,20).t
 const ring=(r,t,x,y,z,colour)=>[new THREE.TorusGeometry(r,t,8,20).translate(x,y,z),colour];
 function pieces(foodOnly){
   const food={
+    serviceTray:[cylinder(.231,.224,.013,0,.0065,0,0x2d3132),
+      [new THREE.TorusGeometry(.228,.004,6,40).rotateX(Math.PI/2).translate(0,.014,0),0x626767]],
     dishes:[cylinder(.14,.125,.018,0,.009,0,0xe5ddcc)],
     tray:[cylinder(.157,.146,.018,0,.009,0,0x915d40),cylinder(.106,.089,.018,0,.026,0,0xf0e9dc),
       cylinder(.054,.058,.033,0,.049,0,0xcb854b)],

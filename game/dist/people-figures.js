@@ -36,6 +36,7 @@ import {walkingCompany} from './walking-pairs.js';
 import {createConversation,gesture} from './conversation-motion.js';
 import {fitBrace,makeRoom} from './street-balance.js';
 import {frozenGrip} from './frozen-servings.js';
+import {fitClearing} from './clearing-motion.js';
 import {coffeeVessel,drinkRhythm,fitDrink,tableSip,fitTableSip,fitGlassDelivery,sidewalkCoffee,streetCups} from './drink-motion.js';
 // Instanced textured people. Each cast member owns a fitted skeleton, a pose
 // sheet and two meshes over the same atlas. Only the outfit and pose vary per instance.
@@ -695,6 +696,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
       const ride=!reaction && (clip==='drive' || clip==='sit') && actor?.vehicleSeat;
       const soccerGrip=actor?.soccerGrip, hands=actor?.pickupHands;
       const job=actor?.visit?.task || actor?.serviceOwner?.task;
+      const clearing=!reaction && !actor?.escape && distance<NEAR && actor?.serviceOwner?.batch;
       const notes=job?.notes && job.actor===actor && !reaction && !actor.escape && distance<NEAR;
       const paying=job?.payment && job.actor===actor && actor.sitting && sheetSeats[clip] && !reaction && !actor.escape && distance<NEAR;
       const receipt=job?.receipt && job.actor===actor && !reaction && !actor.escape && distance<NEAR;
@@ -784,14 +786,14 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
         seatedRest(actor,dailyTime,distance,check,social);
       if(rest)support.rest=rest;
       let deviceGaze=null,replySmile=0,hatOffset=null,sip=0,drink=null,gripPose=null,bite=null,lightXZ=0,lightY=0;
-      if((ride || reaction?.fall || reaction?.brace || working || trial || fitting || playing || repair || arranging || keying || pressing || browsing || shelf || examine || exchanging || cutting || customer || seatedTask || eating || paying || delivery || notes || receipt || wine || manicure || soccerGrip || hands) && entry.rig && fallCount<capacity){
+      if((ride || reaction?.fall || reaction?.brace || clearing || working || trial || fitting || playing || repair || arranging || keying || pressing || browsing || shelf || examine || exchanging || cutting || customer || seatedTask || eating || paying || delivery || notes || receipt || wine || manicure || soccerGrip || hands) && entry.rig && fallCount<capacity){
         const base=motion.sample(reaction?.fall?reaction.clip:reaction?.brace || working && prep.stage!=='carry' || trial || browsing || shelf || examine || exchanging || cutting || delivery && !job.delivery.seated || (wine || receipt) && !job.point?'idle':clip,reaction?.fall?reaction.time:time,fallSample);
         if(working && prep.stage==='carry' && from && fade>0){
           motion.blend(base,motion.sample(from==='walk'?'walk':'idle',fromTime,transition),fade,base);
         }
         if((soccerGrip || hands) && from && fade>0)motion.blend(base,motion.sample(from,fromTime,transition),fade,base);
         const pose=fitPose(motion,entry.rig,base,fitted,customer||seatedTask||eating||paying||manicure||fitting||delivery && job.delivery.seated?support||sheetSeats[clip]:null,
-          delivery || fitting || trial && job.demo.model==='shoebox'?carry:null);
+          clearing?'tray':delivery || fitting || trial && job.demo.model==='shoebox'?carry:null);
         if(ride){
           const scale=(height||entry.height)/entry.height;
           const drop=fitCabinPose(entry.rig,pose,ride.profile,{
@@ -814,6 +816,10 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
           const {from,at}=reaction.brace;
           const enter=reaction.age<.124 && gaits.has(from)?stridePose(entry,from,at,transition,previous):null;
           fitBrace(entry.rig,pose,reaction,heading,enter);
+        }
+        else if(clearing){
+          fitClearing(entry.rig,pose,clearing,job,matrix,props);
+          carry=null;
         }
         else if(working)for(const part of fitPrepHands(entry.rig,pose,prep,matrix)){
           // Kitchen work is authored about a cup's foot. The crowd batch
