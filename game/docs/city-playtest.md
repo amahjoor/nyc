@@ -77,3 +77,8 @@ This checklist tracks the web and desktop game. A checked item has been exercise
 - [x] Drive through a complete turn and follow moving traffic. Occupants should face forward and stay with their seats between updates.
 - [x] Sit down with the phone. Check the grip and the screen in third person while switching apps.
 - [x] Have a friend look at the phone from nearby. Check that a small preview follows the app and goes away when the phone closes. Keep personal details private.
+
+## Talking to people
+
+- [x] Ask about a basketball court, ask how far it is and confirm that the same place gets pinned. Check café, record shop and subway requests too.
+- [ ] With a real microphone, try a line through **G** and **Talk for a while** on a browser with local US English recognition. Check the voice setup, pause to send, interrupt a reply, cancel and return to typing. Try a phone too.
