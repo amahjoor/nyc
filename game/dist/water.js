@@ -266,7 +266,8 @@ function mirrorCoverage(polygons, inLand) {
  */
 export function createWater({ scene, boroughs, bounds, panorama = null, stairOpenings = null, createCanvas = () => document.createElement('canvas') } = {}) {
   const polygons = landPolygons(boroughs);
-  const waterfront = createWaterfront(scene, polygons, WATER_LEVEL);
+  const inLand=shorelineQuery(polygons);
+  const waterfront = createWaterfront(scene, polygons, WATER_LEVEL,inLand);
   const centerX = (bounds.minX + bounds.maxX) / 2, centerZ = (bounds.minZ + bounds.maxZ) / 2;
   const farRect = { size: Math.max(bounds.maxX - bounds.minX, bounds.maxZ - bounds.minZ) + 2400 };
   farRect.minX = centerX - farRect.size / 2; farRect.minZ = centerZ - farRect.size / 2;
@@ -303,7 +304,7 @@ export function createWater({ scene, boroughs, bounds, panorama = null, stairOpe
   const point = new THREE.Vector3(), eye = new THREE.Vector3(), look = new THREE.Vector3(), rotation = new THREE.Matrix4(), up = new THREE.Vector3(), size = new THREE.Vector2();
   const normal = new THREE.Vector3(0, 1, 0), plane = new THREE.Vector3(0, WATER_LEVEL, 0);
   const reflectedPlane = new THREE.Plane(), clip = new THREE.Vector4(), corner = new THREE.Vector4();
-  const inLand = shorelineQuery(polygons), inCity = shorelineQuery(harborLimits);
+  const inCity = shorelineQuery(harborLimits);
   const coverage = mirrorCoverage(polygons, inLand);
   return {
     mesh, material, waterfront, effects,

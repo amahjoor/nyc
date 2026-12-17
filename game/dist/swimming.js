@@ -8,7 +8,8 @@ const ease=t=>{t=clamp(t,0,1);return t*t*(3-2*t);};
 
 function event(sim,kind,amount){
   const p=sim.player;
-  sim.moveEvents.push({kind,waterEffect:true,x:p.x,y:p.water.level,z:p.z,amount,angle:p.angle,depth:p.water.depth});
+  const water=p.water||p.cabinWater;
+  sim.moveEvents.push({kind,waterEffect:true,x:p.x,y:water.level,z:p.z,amount,angle:p.angle,depth:water.depth});
 }
 
 export function swimStep(sim,column,input,dt){
@@ -56,13 +57,17 @@ export function swimStep(sim,column,input,dt){
   w.phase+=dt*(.66+Math.min(2.5,speed)*.27);
   if(!p.grounded && speed>.4 && w.age>.52 && w.depth===0 && Math.floor(phase/.74)!==Math.floor(w.phase/.74))
     event(sim,'stroke',w.effort);
+  breathe(sim,w,previous,dt);
+}
+
+export function breathe(sim,w,previous,dt){
   if(w.depth>0){
     const held=w.held;
     w.held+=dt;
     if(!previous && w.age>.5)event(sim,'duckUnder',.48);
     w.air=Math.max(0,w.air-dt*(1+.23*w.effort)/36);
     if(Math.floor(held/1.42)!==Math.floor(w.held/1.42))event(sim,'bubbles',1-w.air);
-    if(w.air<=.25 && !w.warned){sim._say('Low on air. Swim up to breathe.',3);w.warned=true;}
+    if(w.air<=.25 && !w.warned){sim._say(sim.player.cabinWater?'Low on air. Exit the car and swim up.':'Low on air. Swim up to breathe.',3);w.warned=true;}
     if(!w.air && !sim.ending){
       sim.health=Math.max(0,sim.health-dt*13);
       if(!sim.health)sim._downed='drowning';
@@ -82,24 +87,41 @@ export function reachBank(sim,next,radius){
   const dx=next.x-p.x,dz=next.z-p.z,d=Math.hypot(dx,dz);
   const floorAt=(x,z)=>sim._sampleSurface?.(x,z,{mode:'walk',referenceHeight:w.level+.5});
   const edge=floorAt(next.x,next.z);
-  const height=edge?.elevation??0;
-  if(w.depth>.05 || !d || height<w.level-.32 || !Number.isFinite(height))return false;
+  if(w.depth>.05 || !d)return false;
+  // The borough coastline and the separate deck survey sometimes
+  // disagree by a few decimeters. Probe a forearm's reach inland too.
+  const ladder=sim.city.ladderAt?.(next.x,next.z) ??
+    sim.city.ladderAt?.(next.x+dx/d*.62,next.z+dz/d*.62);
+  const gap=ladder?Math.hypot(ladder.x-next.x,ladder.z-next.z):Infinity;
+  const grab=gap<.89 && (ladder.nx*dx+ladder.nz*dz)<0;
+  const height=grab?ladder.top:edge?.elevation??0,rise=height-w.level;
+  if(height<w.level-.32 || !Number.isFinite(height))return false;
   if(height-p.y<.48){
     Object.assign(p,{x:next.x,z:next.z,water:null,y:height,grounded:true,vy:0});
     return true;
   }
-  if(height>w.level+2.4){
+  if(rise>2.4 && !grab){
     if(!w.hint || w.age>w.hint+5){
-      sim._say('Too high. Look for a lower edge or a pier ladder.',3);w.hint=w.age;
+      const direction=ladder && (ladder.x-next.x)*dz-(ladder.z-next.z)*dx>0?'left':'right';
+      const cue=gap<32?'Yellow ladder · '+Math.ceil(gap*3.281)+' ft to your '+direction+'.':'Too high. Look for a lower edge or a yellow pier ladder.';
+      sim._say(cue,3);w.hint=w.age;
     }
     return false;
   }
-  const x=next.x+dx/d*.64,z=next.z+dz/d*.64;
+  const x=grab?ladder.x-ladder.nx*.72:next.x+dx/d*.64;
+  const z=grab?ladder.z-ladder.nz*.72:next.z+dz/d*.64;
   const top=floorAt(x,z)?.elevation??height;
   if(!Number.isFinite(top) || Math.abs(top-height)>.4 || sim.city.waterColumn(x,z,p) ||
      sim.isBlocked(x,z,radius,{baseHeight:top,ignoreWater:true}) || sim._nearCar(x,z,radius,null,top))return false;
   w.exit={t:0,start:{x:p.x,y:p.y,z:p.z},x,z,y:top,duration:.75+Math.max(0,top-w.level)*.32};
-  p.angle=Math.atan2(dx,dz);p.speed=p.velocityX=p.velocityZ=p.vy=0;
+  if(grab){
+    const c=w.exit;
+    c.rungs=Math.max(2,Math.round((top-p.y-1.14)/.29));
+    c.duration=.96+c.rungs*.245;
+    c.ladder=ladder;
+  }
+  p.angle=grab?Math.atan2(-ladder.nx,-ladder.nz):Math.atan2(dx,dz);
+  p.speed=p.velocityX=p.velocityZ=p.vy=0;
   event(sim,'stroke',.8);
   return true;
 }
@@ -107,6 +129,19 @@ export function reachBank(sim,next,radius){
 export function climbOut(p,dt){
   const c=p.water.exit;
   c.t=Math.min(1,c.t+dt/c.duration);
+  if(c.ladder){
+    const t=c.t*c.duration,l=c.ladder,steps=Math.min(c.rungs,t/.245);
+    const lift=(steps-.065*Math.sin(steps*2*Math.PI))/c.rungs;
+    c.climbTime=steps*.245;
+    c.pull=Math.max(0,(t-c.rungs*.245)/.96);
+    const align=ease(t/.31),over=ease((c.pull-.21)/.73);
+    const wallX=l.x+l.nx*.46,wallZ=l.z+l.nz*.46;
+    p.x=c.start.x+(wallX-c.start.x)*align+(c.x-wallX)*over;
+    p.z=c.start.z+(wallZ-c.start.z)*align+(c.z-wallZ)*over;
+    p.y=c.start.y+(c.y-1.14-c.start.y)*lift+1.14*ease(c.pull/.86);
+    if(c.t===1){p.water=null;p.grounded=true;}
+    return;
+  }
   const forward=ease((c.t-.4)/.53),up=ease((c.t-.04)/.78);
   p.x=c.start.x+(c.x-c.start.x)*forward;p.z=c.start.z+(c.z-c.start.z)*forward;
   p.y=c.start.y+(c.y-c.start.y)*up;

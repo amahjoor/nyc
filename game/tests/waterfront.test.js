@@ -140,3 +140,29 @@ test('a coarse coastal grid cannot put the player on foot under a ferry',()=>{
   assert.equal(shore.bed(berth.x+110,berth.z),WATER_LEVEL-.35);
   shore.dispose();
 });
+
+test('a yellow ladder on a high pier connects real open water to a dry deck and is removed with the pier',()=>{
+  const scene=new Scene(),shore=createWaterfront(scene,[],0);
+  shore.setPiers([[3,3.1,[[[-6,-5],[0,-5],[0,5],[-6,5]]]]]);
+  const ladder=shore.ladderAt(-.01,0);
+  assert.deepEqual([ladder.x,ladder.z,ladder.nx],[0,0,1]);
+  shore.update({x:-1,z:0},()=>3,1,false);
+  const mesh=scene.getObjectByName('Pier access ladders');
+  assert.ok(mesh?.visible && mesh.count>12 && mesh.count<=mesh.instanceMatrix.count);
+  const {sim,p,run}=bank({height:ladder.top});
+  sim.city.ladderAt=shore.ladderAt;
+  sim._sampleSurface=x=>x<0?{kind:'pier',elevation:ladder.top}:{elevation:-9};
+  Object.assign(p,{x:1.4,y:-1.42,grounded:false});
+  run({moveX:-1},1.4);
+  assert.equal(p.water?.exit?.ladder,ladder);
+  const y=p.y;
+  run({},.5);
+  assert.ok(p.y>y && p.x>0);
+  run({},4);
+  assert.ok(!p.water && p.grounded && p.x<-.5 && p.y===ladder.top);
+  shore.setPiers([]);
+  shore.update({x:-1,z:0},()=>3,1,false);
+  assert.equal(shore.ladderAt(-.1,0),null);
+  assert.equal(mesh.visible,false);
+  shore.dispose();
+});

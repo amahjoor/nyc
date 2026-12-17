@@ -2,6 +2,10 @@
 // entry through catch, pull and recovery, and the legs kick three times
 // per side. The torso is rotated about the waterline in the renderer.
 export function writeSwimming(motion,mirror){
+  const step={upperarm_l:['z',32,'y',-50],lowerarm_l:['z',54],upperarm_r:['z',24,'y',47],
+    lowerarm_r:['z',-83],thigh_l:['x',-53],calf_l:['x',83],thigh_r:['x',-9],calf_r:['x',19],
+    '+spine_02':['x',9,'y',7],'+Head':['x',-24]};
+  motion.define('ladder',{seconds:.49,loop:true,keys:[[0,step],[.245,mirror(step)]]});
   const arm=[
     [82,23,10], [73,37,29], [62,64,50], [66,100,39],
     [78,144,15], [57,188,51], [41,251,86], [69,306,64],

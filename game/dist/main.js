@@ -2660,7 +2660,8 @@ function showPlayer(dt,p,floor,eyeView,riding) {
   }
   else if(p.water && !p.grounded && !ending){
     const w=p.water;
-    if(w.exit)moves.sample('climb',w.exit.t*1.3,pose);
+    if(w.exit?.ladder && !w.exit.pull)moves.sample('ladder',w.exit.climbTime||0,pose);
+    else if(w.exit)moves.sample('climb',w.exit.ladder?.4+w.exit.pull*.9:w.exit.t*1.3,pose);
     else{
       const time=w.phase??sim.elapsed, effort=w.effort??Math.min(1,Math.abs(p.speed));
       const pitch=w.tilt||0, moving=effort;
@@ -5676,7 +5677,7 @@ async function boot() {
   roadStream=createRoadStream(roadIndex,{onRetry(){
     if(!bootReady)$('startup-stage').textContent='Retrying street data…';
   }});
-  city={...seed,bounds:roadIndex.bounds,buildings:[],roads:[],boroughs,missionPoints:[],sampleSurface:streetSurface,waterColumn,
+  city={...seed,bounds:roadIndex.bounds,buildings:[],roads:[],boroughs,missionPoints:[],sampleSurface:streetSurface,waterColumn,ladderAt:(x,z)=>water?.waterfront.ladderAt(x,z),
     skateCurb:(x,y,z,angle)=>grindCurb(kerbIndex,streetscape,groundHeight,x,y,z,angle),landscapeContact:(x,z,radius)=>landscape?.contactAt(x,z,radius)};
   startupPhase(.1,'Preparing the city renderer…',.3);
   // The frame is antialiased in its own multisampled target, not the canvas.

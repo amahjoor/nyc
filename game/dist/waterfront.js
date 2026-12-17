@@ -1,5 +1,6 @@
 import * as THREE from './vendor/three.module.min.js';
 
+import {createPierLadders} from './pier-ladders.js';
 import {BOARDINGS} from './transport-catalog.js';
 
 // The 48 m coastal grid mixes the tops of piers into the water below
@@ -58,7 +59,7 @@ function surfaceMesh(points, colors, material) {
   return new THREE.Mesh(g, material);
 }
 
-export function createWaterfront(scene, polygons, level) {
+export function createWaterfront(scene, polygons, level, land=()=>false) {
   const edges = new Map(), piers = new Map(), built = new Map();
   const group = new THREE.Group();
   group.name = 'Surveyed waterfront';
@@ -78,6 +79,13 @@ export function createWaterfront(scene, polygons, level) {
       }
     }
   }
+  const ladders=createPierLadders(group,level,deckAt,land);
+  function nearPiers(focus){
+    const result=new Set();
+    for(let x=cell(focus.x-200);x<=cell(focus.x+200);x++)for(let z=cell(focus.z-200);z<=cell(focus.z+200);z++)
+      for(const p of piers.get(key(x,z))||[])result.add(p);
+    return result;
+  }
   let grid, last = '', revision = -1, pierRevision = 0;
   let bottom = null, bottomKey = '';
   function bed(x,z){
@@ -92,7 +100,7 @@ export function createWaterfront(scene, polygons, level) {
     return y;
   }
   function setPiers(rows) {
-    piers.clear();pierRevision++;
+    piers.clear();pierRevision++;ladders.invalidate();
     for (const [id,y,rings] of rows) {
       const xs=rings[0].map(p=>p[0]), zs=rings[0].map(p=>p[1]);
       const p={id,y,rings, coastal:undefined, minX:Math.min(...xs),maxX:Math.max(...xs), minZ:Math.min(...zs),maxZ:Math.max(...zs)};
@@ -173,6 +181,7 @@ export function createWaterfront(scene, polygons, level) {
   function update(focus, heightAt, rev, overview) {
     if (rev!==revision) {invalidate();revision=rev;}
     group.visible=!overview;
+    if(!overview)ladders.update(focus,nearPiers);
     const cx=cell(focus.x),cz=cell(focus.z), center=key(cx,cz);
     if (overview || center===last) return;
     last=center;
@@ -205,6 +214,6 @@ export function createWaterfront(scene, polygons, level) {
     pts.needsUpdate=true;g.computeVertexNormals();g.computeBoundingSphere();
     bottom.position.set(cx,0,cz);
   }
-  return {deckAt,bed,cutCoastalDecks,get pierRevision(){return pierRevision;},surveyedHeight:(x,z)=>coastalHeight(grid,x,z),setPiers,update,underwater,setGrid(data){grid=data;bottomKey='';invalidate();},
-    dispose(){invalidate();scene?.remove(group);material.dispose();if(bottom){scene?.remove(bottom);bottom.geometry.dispose();bottom.material.dispose();}}};
+  return {deckAt,bed,ladderAt:ladders.nearest,cutCoastalDecks,get pierRevision(){return pierRevision;},surveyedHeight:(x,z)=>coastalHeight(grid,x,z),setPiers,update,underwater,setGrid(data){grid=data;bottomKey='';invalidate();},
+    dispose(){ladders.dispose();invalidate();scene?.remove(group);material.dispose();if(bottom){scene?.remove(bottom);bottom.geometry.dispose();bottom.material.dispose();}}};
 }
