@@ -997,6 +997,7 @@ export class Simulation {
     const target = this._travelSpawn(spawn);
     this.skateMarker=this.looseBoard=null;
     this.transport?.abandon();
+    this.ferry?.release();
     this.bike = null;
     this.shopping.interrupt();
     this.room = null; this.seat = null; this.doorway = null;
@@ -1204,7 +1205,7 @@ export class Simulation {
         patch.edge = car._edge; patch.identity = car.identity;
       }
     }
-    if (this.player.inPickup || this.player.mode==='walk' && this.player.water || this.player.mode === 'transport' || this.subway || this.busPassenger || this.room || this.seat) return;
+    if (this.ferry?.ride || this.player.inPickup || this.player.mode==='walk' && this.player.water || this.player.mode === 'transport' || this.subway || this.busPassenger || this.room || this.seat) return;
     const vehicle = this.player.vehicleId && this.cars.find(car => car.id === this.player.vehicleId);
     if(!vehicle && this.player.onlineRide){
       // The car went with its driver's game. Stand where it was.
@@ -2086,6 +2087,7 @@ export class Simulation {
   }
 
   _restoreCondition() {
+    this.ferry?.release();
     this._jumpMode=null;this._footJump=null;this.player.touchdown=null;
     this.shopping.interrupt();
     this.room = null; this.seat = null; this.doorway = null;
@@ -2217,7 +2219,7 @@ export class Simulation {
       else if(this.player.mode==='walk' && !this.player.inPickup)this._walk(input, dt, jumping);
       this._insideJunction = null;
     }
-    this.distanceTravelled += distance(before, this.player);
+    if(!this.ferry?.ride)this.distanceTravelled += distance(before, this.player);
     this._trafficTimer = (this._trafficTimer || 0) - dt;
     if (!this.onlineReplica && this._trafficTimer <= 0) { this._trafficTimer = .5; this._balanceTraffic(); }
     // In the standalone simulation, cars can move walkers within the
@@ -2902,6 +2904,7 @@ export class Simulation {
 
   _walk(input, dt, jumping = false) {
     const player = this.player;
+    if(this.ferry?.ride)return this.ferry.walk(input,dt);
     if(player.water?.exit)return climbOut(player,dt);
     if(player.move?.kind==='bail')return stepCarExit(this,dt,PLAYER_RADIUS);
     // A kick, a vault, a climb or a car door owns the player until it is done.
