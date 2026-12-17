@@ -7,6 +7,23 @@ import {DOOR_SWING} from '../dist/door-hardware.js';
 import {createCar,updateCarVisuals} from '../dist/world.js';
 import {designFor} from '../dist/vehicle-designs.js';
 import {generateVehicle} from '../dist/vehicle-generator.js';
+import {capturePose} from '../dist/online-avatar.js';
+import {Bone,Euler,Group} from '../dist/vendor/three.module.min.js';
+
+test('the same seated pose faces forward around a full turn, even on a slope',()=>{
+  const mesh=new Group(),pelvis=new Bone();
+  const body={mesh,bones:[pelvis],rig:{index:new Map([['pelvis',0]])}};
+  const pose=new Euler(0,0,0,'YXZ');
+  for(let deg=-180;deg<=180;deg+=10){
+    const angle=deg*Math.PI/180;
+    for(const turn of [0,-.28,.15]){
+      // seatPlayer copies a world quaternion, which changes all three Euler angles.
+      mesh.quaternion.setFromEuler(pose.set(.08,angle+turn,-.05));
+      const row=capturePose(body,{x:0,y:0,z:0,angle});
+      assert.ok(Math.abs(row[3]-turn)<1e-6,`heading ${deg}°, sent offset ${row[3]}`);
+    }
+  }
+});
 
 function street(){
   const sim=drivingCity({bounds:{minX:-500,maxX:500,minZ:-500,maxZ:500},

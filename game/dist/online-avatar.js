@@ -1,6 +1,9 @@
 import { createHumanMesh } from './human-mesh.js';
 import { tidyPerson } from './human-designs.js';
 import { withTeamShirt } from './human-looks.js';
+import { Vector3 } from './vendor/three.module.min.js';
+
+const facing = new Vector3();
 
 // Transmit the final local skeleton, after clothing fit, locomotion and IK. Every
 // client builds its own mesh using the same design and installed garment assets.
@@ -13,8 +16,12 @@ export function capturePose(body, player) {
   const hip=body.bones[body.rig.index.get('pelvis')].position;
   const pos=body.mesh.position;
   const offset=(a,b)=>Math.max(-4,Math.min(4,a-b));
+  // A seated body inherits the chassis quaternion. Its XYZ Euler Y folds
+  // back after a quarter turn, so send the heading of its forward axis.
+  facing.set(0,0,1).applyQuaternion(body.mesh.quaternion);
+  const yaw=Math.atan2(facing.x,facing.z)-player.angle;
   return [offset(pos.x,player.x),offset(pos.y,player.y||0),offset(pos.z,player.z),
-    Math.atan2(Math.sin(body.mesh.rotation.y-player.angle), Math.cos(body.mesh.rotation.y-player.angle)),hip.x,hip.y,hip.z,btoa(String.fromCharCode(...packed))];
+    Math.atan2(Math.sin(yaw),Math.cos(yaw)),hip.x,hip.y,hip.z,btoa(String.fromCharCode(...packed))];
 }
 
 /**
