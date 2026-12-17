@@ -124,3 +124,26 @@ test('indoor bumps describe what is visible rather than a job the actor might do
   server.carry='tray';assert.equal(contactSetting(server,view),'dishes');
   assert.equal(shopContact(subject(4),null,'brush'),undefined);
 });
+
+test('a group of strangers have different stories grounded in their role and surroundings',()=>{
+  for(const [plan,body,topics] of [
+    [{kind:'eat'},{sitting:true},['sketch','table','dinner','lunch','cafe']],
+    [{kind:'eat'},{spot:{role:'cook'}},['cook','sauce','kitchen']],
+    [{kind:'eat'},{spot:{role:'server'}},['server','regular','shift']],
+    [{kind:'shop'},{spot:{role:'cashier'}},['counter','returns','change']],
+    [{kind:'eat',style:'coffee'},{machine:{}},['foam','names','counter']],
+    [{kind:'bar'},{spot:{role:'bartender'}},['bar','tab','lastCall']],
+    [{kind:'shop',place:{kind:'music'}},{},['records','radio']],
+    [{kind:'bar'},{spot:{role:'dj'}},['booth','sound']],
+  ]){
+    const seen=new Set();
+    for(let i=0;i<70;i++){
+      const w=play(),a={...subject(i),...body,shopIdentity:'shop/'+(119*i)+'/2/5'};
+      w.sim.doorway={plan,actors:[a]};
+      const first=w.quickTurn(a,'greet');
+      seen.add(first.story);
+      assert.notEqual(w.quickTurn(a,'taunt').player,stories[first.story][6],'do not spoil a detail they have yet to share');
+    }
+    assert.deepEqual(seen,new Set(topics));
+  }
+});

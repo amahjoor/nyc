@@ -7,8 +7,14 @@ import {readRelationship} from './phone-relationships.js';
 import {relationshipChange} from './relationship-view.js';
 import {encounter,recordStreetTurn,streetIdentity} from './street-talk.js';
 
-const walk=['pigeons','moving','soup','rent','movie'];
-const roleTopics={cook:'cook',deliCook:'cook',cashier:'counter',server:'server',bartender:'bar',barber:'barber'};
+const walk=['pigeons','moving','soup','rent','movie','encore','keys','cake','shoes','pigeonPost','flatmates','neon','double'];
+const cafe=['sketch','table','dinner','lunch','cafe'];
+const shop=['window','list','sketch'];
+const till=['counter','returns','change'];
+const kitchen=['cook','sauce','kitchen'];
+const barber=['barber','cut','chair'];
+const roleTopics={cook:kitchen,deliCook:kitchen,cashier:till,server:['server','regular','shift'],bartender:['bar','tab','lastCall'],barber,dj:['booth','sound']};
+const bench=['bench',...walk];
 const roles={cook:'Chef',deliCook:'Cook',cashier:'Cashier',server:'Server',bartender:'Bartender',barber:'Barber',dj:'DJ'};
 
 function sceneFor(work,person){
@@ -18,32 +24,35 @@ function sceneFor(work,person){
   const room=view?.actors?.includes(person) || person.visit?.view && person.visit.view===view ? view.plan:null;
   const role=person.spot?.role;
   let title=roles[role];
-  let subjects;
+  let subjects,moment;
   if(room){
     const staff=room.staff?.includes(person.spot) || person===view.clerk;
     const dining=room.kind==='eat'||room.kind==='bar';
     title??=staff?'Staff':person.sitting?'Guest':'Shopper';
-    if(person.sitting && dining)subjects=['cafe','sketch','dinner'];
-    else if(room.finish?.bakery && staff)subjects=['bakery','queue','counter'];
-    else if(room.place?.kind==='barber')subjects=staff?['barber','queue']:walk;
-    else if(room.place?.kind==='gym')subjects=['gym',...walk];
-    else if(roleTopics[role] && !person.sitting)subjects=[roleTopics[role],staff?'queue':'counter'];
-    else if(staff)subjects=['counter','queue'];
+    if(person.sitting && dining)subjects=room.kind==='bar'?['table','sketch','lunch']:cafe;
+    else if(person.machine || staff && room.style==='coffee'){
+      title='Barista';subjects=['foam','names','counter'];
+    }else if((room.finish?.bakery || room.style==='bakery') && staff)subjects=['bakery','dough','dozen'];
+    else if(room.place?.kind==='barber')subjects=staff?barber:walk;
+    else if(room.place?.kind==='gym'){subjects=['gym',...walk];moment='gym';}
+    else if(roleTopics[role] && !person.sitting)subjects=roleTopics[role];
+    else if(staff)subjects=room.kind==='bar'?roleTopics.bartender:till;
     else if(room.place?.kind==='library' || room.place?.kind==='books' || person.reading)subjects=['pages','sketch'];
-    else if(room.place?.kind==='records' || room.place?.kind==='vinyl')subjects=['records','radio'];
+    else if(['music','records','vinyl'].includes(room.place?.kind))subjects=['records','radio'];
+    else if(!dining && !person.sitting && room.kind==='shop')subjects=shop;
   }else if(person.subway){
-    title='Rider';subjects=person.aboard?['rider','bench']:['train','bench'];
+    title='Rider';subjects=person.aboard?['rider','shoes','double']:['train','bench','shoes'];
   }else if(person.sitting){
     title=person.patioStop || person.tableGlass?'Guest':'Neighbor';
-    subjects=title==='Guest'?['cafe','sketch','dinner']:['bench',...walk];
-  }else if(person.carry?.includes?.('coffee'))subjects=['coffee',...walk];
-  else if(person.pickupHands || person.hoops)subjects=['court','gym'];
-  else if(work.outsideWeather?.().rain>.26)subjects=['rain',...walk];
+    subjects=title==='Guest'?cafe:bench;
+  }else if(person.carry?.includes?.('coffee')){subjects=['coffee',...walk];moment='coffee';}
+  else if(person.pickupHands || person.hoops){subjects=['court','gym'];moment='court';}
+  else if(work.outsideWeather?.().rain>.26){subjects=['rain',...walk];moment='rain';}
   if(!subjects){
     const h=work.hours?.()??13;
     subjects=h<5||h>=21?['late','quiet',...walk]:h<10?['morning',...walk]:walk;
   }
-  return {room,title:title||'Passerby',subjects,serving:Boolean(person.serviceOwner && person.carry)};
+  return {room,title:title||'Passerby',subjects,moment,serving:Boolean(person.serviceOwner && person.carry)};
 }
 
 function topicFor(ctx){
@@ -52,8 +61,10 @@ function topicFor(ctx){
   const available=subjects===walk && (character.bond[0].includes('radio') || identity.key==='maya')?['radio',...walk]:subjects;
   const fresh=available.filter(k=>!recent.includes(k) && !lines.some(row=>row.text===stories[k][1]));
   const choices=fresh.length?fresh:walk.filter(k=>!recent.includes(k));
-  const pick=subjects!==walk && !recent.length ? 0 : character.seed%choices.length;
-  return choices[pick]||subjects[0];
+  // Everyday openers rotate by person. When something specific is happening
+  // (a rainstorm, a coffee, a game), notice it on the first turn.
+  if(!recent.length && ctx.moment && character.seed%3!==0)return ctx.moment;
+  return choices[(character.seed+(entry?.turns??0))%choices.length]||subjects[0];
 }
 
 const profileCache=new WeakMap();
@@ -94,13 +105,13 @@ export function contextFor(work,person){
 const labels={
   check:['Pay check','Refuse'],calling:['Ask to stop','Insult'],hurt:['Check on them','Mock'],
   bump:['Apologize','Blame them'],nearMiss:['Check on them','Blame them'],tension:['Make amends','Double down'],
-  story:['Follow up','Take a shot'],friend:['Catch up','Insult']
+  story:['Follow up','Insult'],friend:['Catch up','Insult']
 };
 export function focusAbout(work,person){
   const ctx=contextFor(work,person),{special,entry,state}=ctx;
   const known=entry?.rows.length || person.socialContact;
   const [positive,negative]=labels[special]||[ctx.recent?'Chat':'Greet','Insult'];
-  return {title:known?ctx.identity.name:ctx.title,positive,negative,threaten:!['calling','hurt'].includes(special),
+  return {title:known?ctx.identity.name:ctx.title,positive,negative:special==='story' && ctx.recent.beat>=2?'Take a shot':negative,threaten:!['calling','hurt'].includes(special),
     bond:known?state:null,romance:ctx.romance,change:ctx.change};
 }
 
@@ -127,7 +138,7 @@ function playerLine(kind,ctx){
   if(kind==='defuse')return pick(retorts.defuse,ctx);
   if(kind==='provoke')return pick(retorts.provoke,ctx);
   if(kind==='taunt'){
-    if(special==='story')return stories[recent.story][6];
+    if(special==='story' && recent.beat>=2)return stories[recent.story][6];
     if(special==='check')return 'You took long enough. Consider it a discount.';
     if(special==='bump' && ctx.seated)return 'You need the whole room for that seat?';
     if(special==='bump')return ctx.room?'You planning on blocking this whole place?':'You take up the whole sidewalk and that’s my fault?';
@@ -170,7 +181,7 @@ function answer(ctx,kind,result,said){
     else if(special==='check')reply=kind==='intimidate'?'Okay. I’m stepping back. I’m calling this in.':'That’s a walkout. I’ve got the check right here.';
     else if(special==='calling')reply='I’m still on the line. They’re right here.';
     else if(kind==='intimidate')reply=kindReply(ctx,'threat');
-    else if(special==='story' && !said && result!=='leaves')reply=stories[recent.story][7];
+    else if(special==='story' && recent.beat>=2 && !said && result!=='leaves')reply=stories[recent.story][7];
     else if(state.dating)reply='You know me better than that. Why would you say that to me?';
     else if(special==='friend')reply='I thought we were friends. What’s going on with you?';
     else if(special==='bump')reply=ctx.room?'You walked straight into me. Look where you’re going.':'You hit me. You want an apology from me too?';
