@@ -7,12 +7,22 @@ This checklist tracks the web and desktop game. A checked item has been exercise
 - [x] Walk a diagonal block at several frame rates. People should take a straight line through a clear stretch and slow down for a tight turn without orbiting it.
 - [x] Watch collection night begin on a narrow sidewalk. Nobody should be buried in bags. Look for heaps and litter baskets across the cycle lane, including where the lane map loads after the block.
 - [x] Follow opposing streams through a bottleneck. Watch for a queue turning in place, people stuck in a pocket and people trapped behind someone who has stopped.
-- [ ] Follow several cyclists past a stationary obstruction. They should check for oncoming riders, pedestrians and moving vehicles, leave the line where there is room, and merge back.
-- [ ] Step out in front of a rider. Listen for a warning, watch them brake and give them room to get going again. Check traffic signals and crossings too.
+- [x] Follow several cyclists past a stationary obstruction. They should check for oncoming riders, pedestrians and moving vehicles, leave the line where there is room, and merge back.
+- [x] Step out in front of a rider. Listen for a warning, watch them brake and give them room to get going again. Check traffic signals and crossings too.
 - [ ] Watch an officer checking traffic. Their gaze, hands and attention should move with the work.
+- [ ] Park next to a post and approach the door. Check for a restricted opening or another safe way in. Try a complete vehicle arrest, from a stop and a chance to comply through getting out and being cuffed.
+- [ ] Match a booked taxi's name and portrait to the person behind the wheel. Get in, listen for the driver's question and choose a destination, including the map pin, without reopening the phone.
+- [ ] Drive into a mapped parking garage, leave a car, return to it, settle the fee and exit. Check what happens when someone tries to leave without paying.
+- [ ] Drive along a flat street, downhill, under a bridge and past traffic. Watch the camera for jolts while driving, looking around and aiming.
+- [ ] Find different convertibles in traffic. Check the open roof, glass, seated occupants, doors and camera in each.
+- [ ] Aim and fire from a car while steering. Check the view, bodywork, other occupants, hits and police response.
+- [ ] Witness a crime without getting involved. Follow a report, chase, arrest or escape. Try intervening and see how the people involved respond.
 - [ ] Climb from a parked car to a fire escape. Try the stairs, landings, jumping between surfaces and dropping back to the sidewalk.
 - [ ] Coast downhill on a skateboard, then take the same stretch uphill. Watch the push rhythm and check how rider and board land after a fall.
 - [ ] Throw a punch at different distances. Compare a clean hit, a miss and a follow-up. Check when the sound, contact and reaction happen.
+- [ ] Strike a car panel and a litter basket. Compare their sounds and how each responds to a harder impact.
+- [x] Step, vault or jump past a hydrant in a narrow sidewalk. Walk through a doorway with a person down across the threshold, in both directions.
+- [ ] Test a clear hit and an obstructed shot at a bird. Nearby birds should scatter at the report even when the shot misses.
 
 ## Buildings and signs
 
@@ -20,18 +30,27 @@ This checklist tracks the web and desktop game. A checked item has been exercise
 - [ ] Turn the corner of an open shop. Follow a fixture through both windows, go inside and look out onto both streets. Check for a second display covering the same floor space.
 - [ ] Check windows in buildings without an entrance. Look for furnishings and light that belong to a particular place, with depth as the camera moves.
 - [ ] Approach, back away and return from another street. The sign, unit, window placement and visible interior should stay consistent as detail loads.
+- [ ] At night, watch the wide shot and the descent during first spawn, travel, arrest and recovery. Look for lights across the city before the local street comes into view.
 
 ## Inside a business
 
 - [ ] Bump a cashier, a diner and a working server. Listen for different reactions that fit the room, then check that each returns to their previous activity.
 - [ ] Check a working cook from the side. Food should sit on the cooking surface and hands and tools should reach it.
 - [ ] Order a bagel with cream cheese at a bakery. Watch the baker work above the counter, slice the bagel and spread the cheese. Pick it up by hand to eat.
+- [ ] Return an empty plate after eating. Throw a plate or mug into something hard and check that it breaks.
+- [ ] Compare an open deli with a large restaurant or bar that has a separate kitchen. Follow a server through the kitchen door and check the clear space behind the counter.
 - [ ] Nudge someone behind a counter near a wall or a window. Check the body and arms during the reaction and recovery.
 - [ ] Sit at different tables and counters with other guests. Check hips, feet, chair height and orientation.
 - [ ] Sit near two people talking in a café. Listen for a conversation with a thread you can follow, then walk away.
 - [ ] Listen for music near a working DJ, check the sound settings and leave the venue.
 - [ ] Choose a vinyl record at a listening station. Change records and walk away. Check each recording against its published license and credits.
 - [ ] Pick up a sleeve or another shop item. Watch what stays in your hand when you browse, put something back, pay or leave without paying.
+- [ ] Follow a shopper out with a boxed purchase. Check the grip, arm swing and shopping bag as they walk home.
+
+## Slice Rush
+
+- [ ] Turn the camera and complete each station action without losing the view. Check the frame timing during prep, pickup and delivery.
+- [ ] Hand a pizza to a customer and keep watching them. The exchange should finish before they leave with the box.
 
 ## Playing together
 
