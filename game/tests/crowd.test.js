@@ -1284,3 +1284,26 @@ test('underground travellers keep every pose while the hidden sidewalk shares st
   step();
   assert.ok(positions.includes(-25));
 });
+
+test('a customer joins a nearby walk without changing clothes, dropping their order or jumping lanes',()=>{
+  const walks=corner(),crowd=createCrowd({life:life(0),range:120,isRoad});
+  const context={walks,focus:{x:12,y:0,z:-19},junctions:[],cars:[],hours:12,time:0};
+  const look=dress('casual',seeded(19)),person={look,heading:0,x:10,y:0,z:-20,phase:0,clip:'idle',time:.3,carry:'pizzaBox'};
+  try{
+    assert.equal(crowd.joinSidewalk(person),false);
+    crowd.update(0,context);
+    assert.equal(crowd.joinSidewalk(person),true);
+    assert.equal(crowd.joinSidewalk(person),false);
+    assert.deepEqual([person.x,person.y,person.z],[10,0,-20]);
+    assert.equal(crowd.people.filter(p=>p===person).length,1);
+    for(let i=0;i<55;i++){
+      const {x,z}=person;
+      context.time+=.05;crowd.update(.05,context);
+      assert.ok(Math.hypot(person.x-x,person.z-z)<.19);
+      assert.ok(!isRoad(person.x,person.z));
+    }
+    assert.equal(person.carry,'pizzaBox');
+    assert.equal(person.look,look);
+    assert.ok(person.z> -18);
+  }finally{crowd.dispose();}
+});

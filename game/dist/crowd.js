@@ -3114,6 +3114,15 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
     releaseBusRider(person) {
       if(person.resident)ridingResidents.delete(person.resident.id);
     },
+    joinSidewalk(person) {
+      if(!person.look || people.includes(person) || !resumePavement(person))return false;
+      // The customer already has a body, a walk cycle and a position on
+      // the paving. Don't snap them to the centre of a lane on arrival.
+      Object.assign(person,{wait:0,bold:false,once:false,sample:0,age:0,shove:[0,0],
+        supportY:person.y,steerX:0,steerZ:0,gaitSpeed:0,drawn:-1});
+      people.push(person);neighbours.put(person);
+      return true;
+    },
     leaveBus(person, point, heading) {
       this.releaseBusRider(person);
       if(!source?.includes(point.run))point=busSidewalk(point,heading);
