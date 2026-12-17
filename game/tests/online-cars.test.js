@@ -79,6 +79,59 @@ test('traffic carries its own driver between street reports and across a change 
   assert.equal(host.city.capture().actors.length,1);
 });
 
+test('a friend opens the front passenger door and settles into the seat without taking the wheel',()=>{
+  const mesh=createCar({model:generateVehicle(designFor('Honda','Civic',2016,'sedan'))});
+  const detail=mesh.userData.detail;
+  for(const fps of [15,60,120]){
+    const {city,sim,p,car}=street();
+    sim.carDetail=()=>detail;
+    const row=packCar(car);
+    city.drivers([row]);
+    Object.assign(p,{x:car.x-1.55,z:car.z});
+    assert.ok(sim.interact(car));
+    assert.equal(p.mode,'walk');
+    assert.equal(p.move.kind,'door');
+    assert.equal(p.move.access.passenger,true);
+    assert.equal(sim.interact(),false);
+    const {access}=p.move;
+    let peak=0;
+    for(let i=0;p.move && i<fps*2;i++){
+      sim.step({},1/fps);
+      if(i%Math.round(fps/10)===0)city.drivers([row]);
+      peak=Math.max(peak,car.doorOpen);
+      assert.ok(!car.controlled && !car._jacked && car.onlineDriver);
+    }
+    assert.ok(peak>.65);
+    assert.ok(Math.abs(access.motion.x+detail.driver.position.x)<.012);
+    assert.ok(Math.abs(access.motion.z-detail.driver.position.z)<.012);
+    assert.equal(car.doorOpen,0);
+    assert.equal(p.mode,'passenger');
+    assert.deepEqual(p.onlineRide.seat,{side:-1,along:0});
+    assert.equal(sim.vehicle,null);
+    assert.ok(!car._driven);
+  }
+});
+
+test('missing a ride or losing a seat leaves a walker free on the street',()=>{
+  for(const reason of ['departed','disconnected','taken','changed driver']){
+    const {city,sim,car,p}=street();
+    city.drivers([packCar(car)]);
+    car.onlineDriverId=2;
+    Object.assign(p,{x:car.x-1.55,z:car.z});
+    assert.ok(sim.interact(car));
+    for(let n=0;n<32;n++)sim.step({},1/60);
+    assert.ok(car.doorOpen>.6);
+    if(reason==='departed')car.x+=1.1;
+    if(reason==='disconnected')city.drivers([]);
+    if(reason==='taken')sim.onlineSeats=()=>[[-1,0]];
+    if(reason==='changed driver')car.onlineDriverId=3;
+    sim.step({},1/60);
+    assert.equal(p.move,null);
+    assert.equal(p.mode,'walk');
+    assert.ok(!p.onlineRide && !car.controlled && !car.doorOpen);
+  }
+});
+
 test('a passenger keeps the open door as the driver reports new positions',()=>{
   for(const speed of [0,12]){
     const {city,sim,p,car}=street();

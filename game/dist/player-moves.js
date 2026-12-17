@@ -187,19 +187,21 @@ export function tryVault(sim) {
  * left locked at the kerb, and for one with somebody at the wheel, the driver
  * hauled out. Returns whether the move began; the car is entered when it ends.
  */
-export function beginEntry(sim, car) {
+export function beginEntry(sim, car, passengerSeat=null) {
   const player = sim.player;
   if (player.move) return true;
   player.armed = false;
-  const driven = car._driven || car.id === sim._lastVehicleId || car.id === 'player-taxi', occupied = !driven && (car.hired || Boolean(car._edge) && !car.parked && !car._kerb || Boolean(car.slumped)) && car.type !== 'police';
+  const driven = Boolean(passengerSeat) || car._driven || car.id === sim._lastVehicleId || car.id === 'player-taxi';
+  const occupied = !driven && (car.hired || Boolean(car._edge) && !car.parked && !car._kerb || Boolean(car.slumped)) && car.type !== 'police';
   // Use the driver’s door to remove an occupant. For an empty car either side works.
   const side = { x: Math.cos(car.angle), z: -Math.sin(car.angle) };
   const forward = { x: Math.sin(car.angle), z: Math.cos(car.angle) };
   const across = (player.x-car.x)*side.x + (player.z-car.z)*side.z;
-  const left = !occupied && across < 0 ? -1 : 1;
+  const left = passengerSeat?.side ?? (!occupied && across < 0 ? -1 : 1);
   const panel = doorPanel(left), open = Boolean(car.missingDoors & panel) || vehiclePaneBroken(car,panel);
   const kind = occupied ? 'carjack' : !driven && !open && lockedAt(car) ? 'breakIn' : 'door';
-  const access=doorFrame(sim,car,left);
+  const access=doorFrame(sim,car,left,passengerSeat?.side);
+  access.passenger=Boolean(passengerSeat);
   const door=carPoint(car,access.standX,access.standZ);
   const clear = point => {
     const neighbour = sim._nearCar(point.x,point.z,RADIUS*.6,car.id,player.y)?.car;
@@ -219,16 +221,16 @@ export function beginEntry(sim, car) {
     return true;
   };
   let approach = null;
-  if (occupied && across < -.45) {
-    // From the passenger side, walk around the nearest clear end of the car.
+  if ((occupied || passengerSeat) && across*left < -.45) {
+    // From the other side, walk around the nearest clear end of the car.
     const along = (player.x-car.x)*forward.x + (player.z-car.z)*forward.z;
     const end = (car.identity?.asset?.design?.L || 4.7)/2+.55;
     for (const sign of [Math.sign(along) || 1, -(Math.sign(along) || 1)]) {
-      const route = [-1,1].map(s => ({ x: car.x+s*1.48*side.x+sign*end*forward.x,
+      const route = [-left,left].map(s => ({ x: car.x+s*1.48*side.x+sign*end*forward.x,
         z: car.z+s*1.48*side.z+sign*end*forward.z })).concat(door);
       if(clearPath(route)){approach=route;break;}
     }
-    if (!approach) { sim._say?.('Move closer to the driver’s door.'); return false; }
+    if (!approach) { sim._say?.(passengerSeat?'Move closer to the passenger door.':'Move closer to the driver’s door.'); return false; }
   }
   if(!approach && Math.hypot(player.x-door.x,player.z-door.z)>1.43){
     const start=localPoint(car,player);
@@ -242,6 +244,7 @@ export function beginEntry(sim, car) {
   access.angle=player.angle-car.angle;
   car.doorSide = left;
   player.move={kind,t:0,T:MOVE[kind]+access.cross,car:car.id,access,to:door,left,approach};
+  if(passengerSeat)player.move.ride={seat:passengerSeat,driver:car.onlineDriverId,x:car.x,z:car.z};
   player.velocityX = player.velocityZ = 0; player.speed = 0;
   if (occupied) { car.parked = true; car._route = []; car.speed = 0; car.velocityX = car.velocityZ = 0; car._jacked = true; }
   return true;
@@ -264,6 +267,12 @@ export function stepMove(sim, dt) {
   if (player.reloading > 0) { player.reloading = Math.max(0, player.reloading - dt); if (!player.reloading) player.rounds = GUN.rounds; }
   if (!move) return null;
   if (player.mode !== 'walk') { player.move = null; return null; }
+  if(move.ride && !sim._canBoard(move)){
+    player.move=null;
+    player.speed=0;
+    if(move.access.motion?.slide>0)Object.assign(player,sim._findSafePoint(move.to.x,move.to.z,RADIUS));
+    return null;
+  }
   if (move.approach?.length) {
     const next = move.approach[0], dx = next.x-player.x, dz = next.z-player.z, distance = Math.hypot(dx,dz);
     player.speed=dt>0?Math.min(3,distance/dt):0;
@@ -373,6 +382,10 @@ export function stepMove(sim, dt) {
   if (move.kind === 'door' || move.kind === 'breakIn' || move.kind === 'carjack') {
     const car = sim.cars.find(item => item.id === move.car);
     if (car) {
+      if(move.ride){
+        sim._takeSeat(car,move.ride.seat);
+        return null;
+      }
       car.doorHold = .5; car._jacked = false; sim._entering = car;
       try {
         if (sim.interact()) { car._driven = true; events.push({ kind: 'entered', how: move.kind, car }); }

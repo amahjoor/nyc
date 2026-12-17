@@ -41,6 +41,7 @@ import { availableCents, formatMoney, payFor, paymentMethod, purchaseLimit } fro
 // Seats a second player can take in a car another player drives, in metres from
 // its centre: across (the driver's side is positive) and along (the rear row is negative).
 const RIDER_SEATS = [{side:-1, along:0}, {side:-1, along:-.76}, {side:1, along:-.76}];
+const occupiedSeat=(seat,taken)=>taken.some(([side,along])=>Math.abs(side-seat.side)<.5 && Math.abs(along-seat.along)<.4);
 
 // Simulation units are metres and seconds. A heading of zero points along +Z.
 // This module deliberately has no renderer or browser dependencies.
@@ -2480,13 +2481,35 @@ export class Simulation {
     if (car.destroyed || car.burningSince != null) { this._say(car.destroyed ? 'This car is burned out.' : 'The car is on fire.'); return false; }
     if (vehicleTravelSpeed(car) > 4) { this._say('Wait for the car to slow down.'); return false; }
     const taken=this.onlineSeats?.(car) || [];
-    const free=RIDER_SEATS.filter(seat=>!taken.some(([side,along])=>Math.abs(side-seat.side)<.5 && Math.abs(along-seat.along)<.4));
+    const free=RIDER_SEATS.filter(seat=>!occupiedSeat(seat,taken));
     if(!free.length){ this._say('Every seat in this car is taken.'); return false; }
     // The nearest free door, in the car's own frame.
     const dx=player.x-car.x, dz=player.z-car.z;
     const across=dx*Math.cos(car.angle)-dz*Math.sin(car.angle), along=dx*Math.sin(car.angle)+dz*Math.cos(car.angle);
     const gap=seat=>Math.hypot(across-seat.side,along-seat.along);
     const seat={...free.reduce((best,next)=>gap(next)<gap(best)?next:best)};
+    // Only the front panels have hinges. A friend at the wheel keeps both
+    // control and the driver's seat while this player steps in beside them.
+    if(this.moves && seat.along===0)return beginEntry(this,car,seat);
+    return this._takeSeat(car,seat);
+  }
+
+  _canBoard(move){
+    const car=this.cars.find(c=>c.id===move.car);
+    const {driver,seat,x,z}=move.ride;
+    const inside=move.access.motion?.slide>=.5;
+    const gone=!car?.onlineDriver || car.onlineDriverId!==driver || car.destroyed || car.burningSince!=null;
+    if(gone || !inside && Math.hypot(car.x-x,car.z-z)>.85){
+      this._say(gone?'Your ride ended.':'The car pulled away.');
+    }else if(occupiedSeat(seat,this.onlineSeats?.(car) || [])){
+      this._say('Someone else took that seat.');
+    }else return true;
+    if(car)car.doorOpen=0;
+    return false;
+  }
+
+  _takeSeat(car,seat){
+    const player=this.player;
     car.passengerSeat=seat;
     this.seat=null;
     Object.assign(player,{mode:'passenger',vehicleId:car.id,onlineRide:{car:car.id,seat},x:car.x,z:car.z,angle:car.angle,
@@ -2508,7 +2531,7 @@ export class Simulation {
 
   _hitPerson(car, person, speed, bystander = false, reach = 0) {
     if(person===this.player && person.inPickup)return;
-    if(person.move?.kind==='bail' && person.move.car===car.id)return;
+    if(person.move && person.move.car===car.id && (person.move.kind==='bail' || person.move.access))return;
     if(person.standing?.id===car.id || person.move?.support?.id===car.id || person.absentUntil>this.elapsed) return;
     const hit = carContact(car, person.x, person.z, PLAYER_RADIUS + reach, person.y);
     if (!hit || feetClearCar(hit,person.x,person.y,person.z)) return;
