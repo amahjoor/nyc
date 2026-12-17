@@ -1,5 +1,6 @@
 import { materialImpact } from './impact-sounds.js';
 import { TableTalk } from './table-talk.js';
+import { TrainSound } from './rail-acoustics.js';
 import { RecordPlayer } from './record-player.js';
 import { RoomSounds } from './room-sounds.js';
 import { playPiano } from './piano-sound.js';
@@ -38,6 +39,7 @@ export class WorldSounds {
     this.rooms = new RoomSounds(this);
     this.tables = new TableTalk(this);
     this.records = new RecordPlayer(this);
+    this.trains = new TrainSound(this);
     this.patio = { actors:null, hasDiningSeat:true, outdoor:true };
     this.contacts = new WeakMap();
     this.speakers = new WeakMap();
@@ -1168,6 +1170,7 @@ export class WorldSounds {
     if (playing && this.nextMix > this.c.currentTime) return;
     this.nextMix = playing ? this.c.currentTime + 0.065 : 0;
     for (const voice of this.loops.values()) voice.used = false;
+    this.trains.update(playing ? sim.subway : null);
     const duck =
       playing && this.c.currentTime < this.impactUntil
         ? 0.43
@@ -1187,8 +1190,6 @@ export class WorldSounds {
       }
       const water = p.water || sim.transport?.active?.spec.kind === 'boat' ? 1 : this.shoreLevel;
       if (!enclosed && water > 0) this.loop('shore', 'shore', null, 0.34 * water, 1);
-      const journey = sim.subway?.journey;
-      if (journey?.aboard && journey.phase === 'running') this.loop('train', 'subway', null, 0.48, 1);
       if (!enclosed && !underwater) this.streetLife(sim, {hours, daylight, altitude});
       this.streetVoices(sim, people, enclosed);
       if (!enclosed) this.pedestrianSteps(people, this.c.currentTime);

@@ -46,6 +46,10 @@ NPC dialogue uses 904 speakers from Piper's English LibriTTS-R medium voice mode
 The bundled model exposes its phoneme durations for lip animation. Recorded mouth cues were aligned with PocketSphinx.
 The common greeting is rendered with Piper, trimmed, level-matched and packed as MP3.
 The eight original recordings use model speakers 12, 45, 76, 101, 207, 311, 530 and 745.
+Station calls in stations.bin use the same model with speakers 12 and 530.
+Station names follow the transit data. The calls have been trimmed, filtered,
+levelled and given short reflections. See scripts/build-station-audio.mjs.
+The train ambience and door mechanism use nonverbal excerpts of e.zeta's ride.
 Training corpus by Heiga Zen and collaborators, restored by Younggun Lee and collaborators.
 LibriTTS-R is distributed under CC BY 4.0. Reader labels come from LibriSpeech.
 https://www.openslr.org/141/

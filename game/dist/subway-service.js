@@ -119,7 +119,7 @@ export function createSubwayJourney(table,entrance,now) {
   const journey={
     origin:entrance,station:entrance.station,stop:entrance.stop||entrance.station.stops[0],now,
     x:0,z:-10.5,inside:false,aboard:false,service:null,index:0,
-    phase:'station',remaining:0,duration:0,notice:'',
+    phase:'station',remaining:0,duration:0,metres:0,notice:'',
     get platform(){return table.platforms[this.stop];},
     get nextPlatform(){return this.service && table.platforms[this.service.pattern.stops[this.index+1]];},
     options(){return table.departures(this.station,this.now);},
@@ -260,6 +260,7 @@ export function createSubwayJourney(table,entrance,now) {
       if(this.aboard && this.index+1<service.pattern.stops.length){
         const seconds=Math.max(1,service.base+service.offsets[(this.index+1)*2]-this.now);
         const metres=table.trackLengths[service.pattern.tracks[this.index]];
+        this.metres=metres;
         this.phase='running';this.remaining=this.duration=rideSeconds(metres,seconds);this.legRate=seconds/this.duration;
       }else{
         this.phase='departing';this.remaining=this.duration=4;

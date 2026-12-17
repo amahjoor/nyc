@@ -205,7 +205,7 @@ export function createSubwayVisit(table,entrance,now,{$,interaction,sim,pay,exit
     const oldOffset=platformTrainOffset(j),wasAboard=j.aboard;
     j.update(dt);
     if(advanceTap(j,dt,p))tapped?.();
-    if(warn && j.remaining<=1.75)chime();
+    if(warn && j.remaining<=1.75 && j.nextPlatform && !transfer?.walking && j.z>HALL)chime();
     if(j.phase==='running'){
       if(!leg){
         const pattern=j.service.pattern,next=pattern.stops[j.index+1],to=table.stationAt(next);
@@ -372,6 +372,7 @@ export function createSubwayVisit(table,entrance,now,{$,interaction,sim,pay,exit
     return reach;
   }
   return {
+    get trackAngle(){return platformFrame.angle;},
     journey:j,get actors(){return hall?hall.actors:riders.visible;},stairs,walk,draw,interact,cameraReach,seatAction,walkOut,steer,
     get hall(){return hall?.q;},
     get guiding(){return hall?hall.guiding:towardFare||guide.active;},
