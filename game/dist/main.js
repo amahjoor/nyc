@@ -5080,14 +5080,14 @@ function frame(now) {
     if(!frontsFor||frontsFor.places!==placeSource.version||frontsFor.footprints!==footprints||frontsFor.walks!==walks||Math.hypot(lit.x-frontsFor.x,lit.z-frontsFor.z)>30){
       frontsFor={places:placeSource.version,footprints,walks,x:lit.x,z:lit.z};
       const isStreet=(x,z)=>Boolean(streetscape?.surfaceAt(x,z));
-      const homes=propertyLife?.houses(footprints,lit);
+      const {used:homes,walls:houses}=propertyLife?.houses(footprints,lit)??{walls:[]};
       fronts=solveFrontages(placeSource.near(lit.x,lit.z,250),footprints,isStreet,{homes});
       fronts.push(...mercerShops(fronts,footprints,isStreet,lit).filter(f=>!homes?.has(f.building)));
       fronts.push(...neighborhoodShops(fronts,footprints,isStreet,lit,homes));
       fitCornerWindows(fronts,footprints,isStreet,lit);
       signs?.decorations?.update(footprints,lit);
       streetscape?.fitEntrances?.(fronts,lit,footprints);
-      world?.facadeDepth?.setShopFronts(fronts);
+      world?.facadeDepth?.setShopFronts(houses.length?fronts.concat(houses):fronts);
       // Sheds stand along the street walls of the buildings permitted one.
       if(sheds&&shedMesh)shedMesh.update(planSheds(sheds.near(lit.x,lit.z,220),footprints,(x,z)=>Boolean(streetscape?.surfaceAt(x,z))),lit);
       if(collection&&trashMesh){

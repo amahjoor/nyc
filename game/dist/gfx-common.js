@@ -55,6 +55,10 @@ export const shared = {
   uNycRoomSide: { value: new THREE.Vector4(0, 1, 0, 0) },
   uNycRoomEdges: { value: new THREE.Vector4() },
   uNycShopDepth: { value: 0 },
+  // Two street-facing residential interiors. xyz, half-width, then
+  // outward normal, visible height, and maximum depth behind the glass.
+  uNycHouses: { value: Array.from({length:4},()=>new THREE.Vector4()) },
+  uNycHouseCount: { value:0 },
 };
 
 export const CASCADES = 3;

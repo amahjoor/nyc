@@ -365,7 +365,7 @@ export function createFacadeDepth(facadeMaterial,depthMaterial,heightAt) {
     // generated awning. Handle both possible arrival orders of the tiles.
     setShopFronts(fronts) {
       faces = frontSegments(fronts);
-      shops = faces.filter(f => f.place?.fictional && f.place.storeSign);
+      shops = faces.filter(f => f.residential || f.place?.fictional && f.place.storeSign);
       refreshFittings();
     },
     setFurnishedRooms(plans) {

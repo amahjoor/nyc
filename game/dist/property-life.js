@@ -1,3 +1,4 @@
+import { createHomeStreet, thresholdHeight } from './home-street.js';
 import { stairCrossing, stairOffset } from './home-stairs.js';
 import { ROOM_LAYER } from './gfx-common.js';
 import { favoriteGift } from './city-gifts.js';
@@ -15,6 +16,7 @@ const cell=(x,z)=>Math.floor(x/160)+','+Math.floor(z/160);
 export function createPropertyLife({sim,keys,scene,ground,vehicles,dealerFront,menu,notice,transition,ready,directions,travel,phone,prepareLayer,arrange}) {
   let finish=null;
   let active=null,near=[],data=null,lastFocus=null,doors=[],here=null;
+  const street=createHomeStreet(scene,ground,keys);
   const signs=createEntrySigns(scene,ground),grid=new Map();
   function attach(catalog) {
     data=catalog;grid.clear();lastFocus=null;
@@ -29,17 +31,18 @@ export function createPropertyLife({sim,keys,scene,ground,vehicles,dealerFront,m
   // Reserve a surveyed one- or two-family footprint before the shop
   // allocator fills unclaimed bays. Mixed-use buildings stay available.
   function houses(footprints,focus){
-    const used=new Set();
-    if(!data)return used;
+    const used=new Set(),walls=[];
+    if(!data)return {used,walls};
     const ix=Math.floor(focus.x/160),iz=Math.floor(focus.z/160);
     for(let i=ix-2;i<=ix+2;i++)for(let j=iz-2;j<=iz+2;j++){
       for(const b of grid.get(i+','+j)||[]){
         if(!b.homes?.[0].whole || gap(b,focus)>310)continue;
         const building=footprints.at(b.x-b.nx*.48,b.z-b.nz*.48);
         if(building)used.add(building);
+        walls.push({x:b.x,z:b.z,nx:b.nx,nz:b.nz,tx:b.tx,tz:b.tz,width:b.wall,residential:true});
       }
     }
-    return used;
+    return {used,walls};
   }
   function doorFor(item,fronts) {
     if(item.homes)return {...item,source:item};
@@ -118,7 +121,7 @@ export function createPropertyLife({sim,keys,scene,ground,vehicles,dealerFront,m
       const ease=active.comfort ??= keys.comfort(active.home);
       sim.health=Math.min(100,sim.health+(.25+1.75*ease.score/ease.of)*dt);
     }
-    if(!playing || !data){if(doors.length)signs.update([]);doors=[];here=null;lastFocus=null;return;}
+    if(!playing || !data){if(doors.length){signs.update([]);street.update([]);}doors=[];here=null;lastFocus=null;return;}
     const p=sim.player;
     if(!lastFocus || gap(lastFocus,p)>10 || lastFocus.fronts!==fronts){
       lastFocus={x:p.x,z:p.z,fronts};near=[];
@@ -129,7 +132,8 @@ export function createPropertyLife({sim,keys,scene,ground,vehicles,dealerFront,m
       if(doors.length && !finish && prepareLayer)finish=premisesFinish(prepareLayer);
       keys.restoreNearby();
     }
-    signs.update(active?[]:doors.filter(d=>gap(d,p)<100));
+    street.update(doors,p,active,data.furniture);
+    signs.update(active?[]:doors.filter(d=>!d.homes?.[0].whole && gap(d,p)<100));
     here=null;
     if(sim.room || sim.seat || sim.ending || p.water || sim.subway || sim.busPassenger)return;
     for(const door of doors){
@@ -168,19 +172,19 @@ export function createPropertyLife({sim,keys,scene,ground,vehicles,dealerFront,m
     const offset=home && !garage?home.frontOffset:0;
     Object.assign(plan,{x:door.x-door.nz*offset,z:door.z+door.nx*offset,nx:door.nx,nz:door.nz,tx:-door.nz,tz:door.nx,
       place:{id,name:plan.name,kind:home?'residence':'dealer'}});
-    // A level floor spans the sloping lot behind the street door. Include the
-    // sidewalk and rear corners so the exterior pavement stays beneath it.
-    let base=ground(door.x+door.nx,door.z+door.nz);
-    for(const a of [-plan.width/2,0,plan.width/2])for(const b of [0,plan.depth/2,plan.depth]){
-      base=Math.max(base,ground(...roomPoint(plan,a,b)));
-    }
-    const floor=base+.18+rise;
+    const floor=thresholdHeight(door,plan,ground)+rise;
     if(previous && !finishExit())return false;
     plan.atHome=Boolean(home && !garage && !level && keys.homes.has(home.id));
     const view=buildPremises(plan,floor,data.furniture,cars,vehicles,ROOM_LAYER,finish);
     view.setKeepsake?.(favoriteGift(sim));
     Object.assign(view,{source:door.source,entryDoor:door,streetExit:exit,home,level,garage});
     if(plan.stairs)view.walkFloor=walkFloor;
+    if(plan.frontDoor && !previous){
+      const a=plan.entry.a,b=2.06;
+      // Keep old saves usable if the player furnished the vestibule.
+      if(!plan.things.some(t=>t.solid && Math.abs(a-t.a)<t.w/2+.37 && Math.abs(b-t.b)<t.d/2+.37))
+        view.arrival={a,b,angle:Math.atan2(-plan.nx,-plan.nz)};
+    }
     if(!sim.enterPremises(view)){view.dispose();return false;}
     scene.add(view.group);active=view;here=null;transition();
     notice(garage?'Residents’ garage':home?(keys.homes.has(home.id)?'Home · ':'Open house · ')+home.name:door.name);
@@ -292,7 +296,11 @@ export function createPropertyLife({sim,keys,scene,ground,vehicles,dealerFront,m
     choices(view.plan.name,rows,garage?keys.parked(home.id).length+' of '+home.spaces+' spaces occupied':home?home.label+' · Floor '+(home.floor+level):'Vehicle sales and pickup',valid);
     return true;
   }
+  function atFrontDoor(){
+    return active?.plan.frontDoor && sim.room && sim.room.b<1.5 && Math.abs(sim.room.a-active.plan.frontDoor.a)<1.19;
+  }
   function interact(inspect=false) {
+    if(inspect && atFrontDoor())return finishExit();
     const display=inspect && besideDisplay();
     if(display){reviewCar(active.entryDoor,display,()=>dealerInventory(active.entryDoor));return true;}
     if(active)return insideMenu();
@@ -334,6 +342,7 @@ export function createPropertyLife({sim,keys,scene,ground,vehicles,dealerFront,m
   return {attach,houses,update,interact,visit,homesForVisits:()=>availableHomes(data?.housing,keys,sim.player,active),exit:finishExit,refit,showPiece,decorToShare,showDecor,get active(){return active;},get here(){return here;},
     get hint(){
       const car=besideDisplay();
+      if(atFrontDoor())return 'E to step outside · G for residence options';
       if(active?.plan.stairs && sim.room){
         const {level,home,plan}=active;
         const place='Floor '+(level+1)+' of '+home.stories;
@@ -343,5 +352,5 @@ export function createPropertyLife({sim,keys,scene,ground,vehicles,dealerFront,m
       if(car)return car.name+' · '+formatMoney(car.price)+' · E to inspect';
       return active?active.plan.name+' · G for '+(active.home?'residence options':'vehicle sales'):here?(here.name+' · '+(sim.player.mode==='drive'?'G to park':'E to enter')):'';
     },
-    get touch(){return active?'OPTIONS':here?(sim.player.mode==='drive'?'PARK':here.dealer?'SHOWROOM':'HOMES'):null;}};
+    get touch(){return atFrontDoor()?'EXIT':active?'OPTIONS':here?(sim.player.mode==='drive'?'PARK':here.dealer?'SHOWROOM':'HOMES'):null;}};
 }

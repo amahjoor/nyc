@@ -340,7 +340,23 @@ float nycShopOpening( vec3 point, vec3 normal ) {
 `;
 // The surveyed wall and its projecting ironwork are separate draws.
 // Both must leave the same opening for an occupied upper floor.
+export const HOUSE_OPENING_GLSL = /* glsl */`
+uniform int uNycHouseCount;
+uniform vec4 uNycHouses[4];
+bool nycFrontRoom(vec3 world){
+	for(int i=0;i<2;i++){
+		if(i>=uNycHouseCount)break;
+		vec4 centre=uNycHouses[i*2],axis=uNycHouses[i*2+1];
+		vec3 v=world-centre.xyz;
+		float depth=-dot(v.xz,axis.xy);
+		if(v.y>-.087 && v.y<axis.z && depth>-.75 && depth<axis.w &&
+			abs(dot(v.xz,vec2(-axis.y,axis.x)))<centre.w)return true;
+	}
+	return false;
+}
+`;
 export const OCCUPIED_ROOM_GLSL = /* glsl */`
+${HOUSE_OPENING_GLSL}
 vec3 nycOccupiedShopLocal( vec3 world ) {
 	vec3 delta = world - uNycRoom.xyz;
 	float depth = -dot( delta.xz, uNycRoomSide.xy );
@@ -1084,6 +1100,7 @@ NycFacade nycFacade( vec4 facade, vec4 styleIn, vec3 wallNormal, float facing, v
 `;
 
 export const FACADE_FRAGMENT = /* glsl */`
+if ( uNycHouseCount > 0 && nycFrontRoom( cameraPosition - vViewPosition * mat3( viewMatrix ) ) ) discard;
 if ( uNycRoom.w > 0.5 && nycOccupiedShopOpening( cameraPosition - vViewPosition * mat3( viewMatrix ) ) ) discard;
 if ( vFacadeWall.x > 0.004 ) {
 	vec3 nycWallNormal = inverseTransformDirection( vNormal, viewMatrix );

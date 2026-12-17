@@ -8,7 +8,7 @@ import * as THREE from './vendor/three.module.min.js';
 import { mercatorCoefficients, atlasProjectionGLSL } from './imagery-projection.js';
 import { windowSolids } from './window-models.js';
 import { bindCitySurface } from './city-materials.js';
-import { chooseStyle, featureRandom, writeFacade, createFacadeScratch, applyFacadeShader, FACADE_VERTEX_PARS, FACADE_VERTEX, SHOP_OPENING_GLSL, FLAG, HEIGHT_UNIT, STYLES, setLots, setLandmarks } from './facade.js';
+import { chooseStyle, featureRandom, writeFacade, createFacadeScratch, applyFacadeShader, FACADE_VERTEX_PARS, FACADE_VERTEX, SHOP_OPENING_GLSL, HOUSE_OPENING_GLSL, FLAG, HEIGHT_UNIT, STYLES, setLots, setLandmarks } from './facade.js';
 import { createLots } from './lots.js';
 import { streamRanges, leadPoint } from './aloft.js';
 import { looksCoarse, inPicture } from './detail-view.js';
@@ -453,9 +453,10 @@ class CityStream {
         + shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\n${FACADE_VERTEX}\nvFirstWorld = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz; vFirstNormal = normal;`);
       this.roomCutaways.apply(shader);
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <clipping_planes_pars_fragment>', `#include <clipping_planes_pars_fragment>\nvarying vec2 vFacade;\nflat varying vec2 vFacadeWall;\nvarying vec3 vFirstWorld;\nvarying vec3 vFirstNormal;\n${SHOP_OPENING_GLSL}`)
+        .replace('#include <clipping_planes_pars_fragment>', `#include <clipping_planes_pars_fragment>\nvarying vec2 vFacade;\nflat varying vec2 vFacadeWall;\nvarying vec3 vFirstWorld;\nvarying vec3 vFirstNormal;\n${SHOP_OPENING_GLSL}\n${HOUSE_OPENING_GLSL}`)
         .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
           if ( uNycRoom.w > 0.5 ) discard;
+          if ( uNycHouseCount > 0 && nycFrontRoom( vFirstWorld ) ) discard;
           if ( vFacadeWall.x > 0.004 && vFacade.y < 8.0 && nycShopOpening( vFirstWorld, normalize( vFirstNormal ) ) > -0.06 ) discard;`);
     };
     this.material.name = 'Official citywide measured surfaces';

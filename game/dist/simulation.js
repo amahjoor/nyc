@@ -653,9 +653,9 @@ export class Simulation {
     if (this.room || this.seat || this.ending || this.player.mode !== 'walk' || !view?.privateRoom) return false;
     this.doorway = view;
     if (!this.enterRoom(view.plan, {a:0,b:.5})) { this.doorway = null; return false; }
-    const {a,b} = view.plan.entry, [x,z] = roomPoint(view.plan,a,b);
+    const {a,b} = view.arrival ?? view.plan.entry, [x,z] = roomPoint(view.plan,a,b);
     Object.assign(this.room,{a,b});
-    Object.assign(this.player,{x,z,y:view.floor,angle:Math.atan2(view.plan.nx,view.plan.nz),
+    Object.assign(this.player,{x,z,y:view.floor,angle:view.arrival?.angle??Math.atan2(view.plan.nx,view.plan.nz),
       speed:0,velocityX:0,velocityZ:0,vy:0,grounded:true,water:null,standing:null,transportId:null});
     return true;
   }
