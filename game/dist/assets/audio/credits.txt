@@ -1,5 +1,7 @@
 Concrete Jungle — sound credits
 
+The record shop and DJ music is by HoliznaCC0. See records/credits.md for the six tracks, individual source links, edits and CC0 dedication.
+
 The field recordings below were mixed to mono, trimmed, level-matched and resampled.
 Loops have short crossfades. Individual recordings retain the licenses listed here.
 
