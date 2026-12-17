@@ -128,7 +128,7 @@ export class HUD {
     this.text('street-name',dock ? dock.place+' · '+(dockDistance < 29 ? 'DOCK' : Math.round(dockDistance)+' m') : flying ? ride.spec.name : title(sim.getStreet()));
     const police = sim.police, stars = police.stars, searching = Boolean(stars && police.state === 'search');
     this.text('wanted-stars', '★'.repeat(stars) + '☆'.repeat(5 - stars));
-    this.text('wanted-label', police.arrest > .15 ? 'HANDS UP' : searching ? (police.searchRoom || police.known===null ? 'POLICE INVESTIGATING' : 'STAY OUT OF SIGHT') : stars > 1 ? 'LOSE THE COPS' : 'WANTED');
+    this.text('wanted-label', police.roadside?.stage==='order' ? 'STEP OUT' : police.arrest > .15 ? 'HANDS UP' : searching ? (police.searchRoom || police.known===null ? 'POLICE INVESTIGATING' : 'STAY OUT OF SIGHT') : stars > 1 ? 'LOSE THE COPS' : 'WANTED');
     // Stars show only while the police care. They are steady while you are seen
     // and flash while the police are searching; the bar is how long until they give up.
     $('wanted').classList?.toggle('calm', !stars);

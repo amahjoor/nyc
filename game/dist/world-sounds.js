@@ -803,8 +803,13 @@ export class WorldSounds {
       this.witnessSite = null;
     }
     for (const officer of sim.police?.officers || []) {
-      const d = distance(officer,p);
-      if (!enclosed && sim.police.state === 'chase' && officer.sees && !officer.returning &&
+      const d = distance(officer,p),stop=sim.police.roadside;
+      if(stop?.id===officer.id && stop.stage==='order' && !enclosed && stop!==this.spokenStop){
+        this.spokenStop=stop;
+        this.say(officer,'Driver, step out of the car. Keep your hands where I can see them.',true,undefined,undefined,[8]);
+        continue;
+      }
+      if (!enclosed && !stop && !officer.exiting && sim.police.state === 'chase' && officer.sees && !officer.returning &&
           !officer.reaction && !officer.dead && d < 23 && now - this.speakerFor(officer).last >= 17)
         offer(officer, officer.cuffing || officer.aiming ? 'arrest' : 'chase', 5, d);
     }

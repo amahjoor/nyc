@@ -831,3 +831,77 @@ test('removing a responder or clearing the scene cannot leave an animated panel 
   police.clear();
   assert.ok(!car.crewDoors);
 });
+
+function roadsideScenario(dx=0,dz=-10,angle=0) {
+  const sim=alone(drivingCity(grid({roads:[]}))),police=sim.police;
+  assert.ok(sim.interact());
+  const vehicle=sim.vehicle;
+  sim.moves=true;sim.endingSeconds=4;
+  vehicle.angle=angle;sim.player.angle=angle;
+  const patrol=patrolAt(sim,vehicle.x+dx,vehicle.z+dz);
+  sim.heat=2;police.report();
+  assert.ok(police._dismount(patrol));
+  return {sim,police,vehicle,patrol};
+}
+
+test('a vehicle stop requires an officer at an actual door and finishes on foot, never in the seat',()=>{
+  const {sim,police,vehicle}=roadsideScenario();
+  const p=sim.player;
+  assert.ok(until(sim,7,()=>police.roadside?.stage==='order')>0);
+  assert.equal(p.mode,'drive');
+  assert.match(sim.notice,/Step out/);
+  assert.ok(until(sim,3,()=>police.officers.some(o=>o.grip?.handle>.78))>1.9);
+  assert.equal(sim.vehicle,vehicle);
+  assert.ok(until(sim,1,()=>p.move?.assisted)>0);
+  assert.equal(p.mode,'walk');assert.ok(!sim.ending);assert.equal(police.arrest,0);
+  let contact=false,clearance=Infinity;
+  for(let i=0;i<120 && p.move;i++){
+    const lead=police.officers.find(o=>o.id===police.roadside?.id);
+    if(lead?.grip?.support>.65)contact=true;
+    if(lead && p.move.access.motion?.slide<.5)clearance=Math.min(clearance,Math.hypot(lead.x-p.x,lead.z-p.z));
+    assert.equal(police.arrest,0);
+    sim.step({},1/60);
+  }
+  assert.ok(contact);
+  assert.ok(clearance>.58);
+  assert.ok(!vehicle.controlled && vehicle.parked);
+  assert.ok(until(sim,4,()=>sim.ending)>1.65);
+  assert.equal(sim.ending.kind,'busted');
+  const officer=police.officers.find(o=>o.cuffing);
+  assert.ok(officer && Math.hypot(officer.x-p.x,officer.z-p.z)<1.04);
+  assert.ok((p.x-officer.x)*Math.sin(p.angle)+(p.z-officer.z)*Math.cos(p.angle)>.55);
+});
+
+test('an order is interrupted by driving away and a voluntary exit keeps its own animation',()=>{
+  for(const leave of [true,false]){
+    const {sim,police}=roadsideScenario(-9,-5,-.9);
+    assert.ok(until(sim,9,()=>police.roadside?.stage==='order')>0);
+    if(leave){
+      advance(sim,2.9,{forward:1});
+      assert.equal(police.roadside,null);assert.equal(sim.player.mode,'drive');
+      assert.equal(police.arrest,0);assert.ok(!sim.ending);
+    }else{
+      assert.ok(sim.interact());
+      advance(sim,.32);
+      assert.equal(police.roadside?.stage,'exit');
+      assert.ok(sim.player.move?.access && !sim.player.move.assisted);
+      assert.ok(!police.officers.some(o=>o.grip));
+      assert.ok(until(sim,5,()=>sim.ending)>1);
+    }
+  }
+});
+
+test('a boxed-in car or an officer losing sight of the driver cannot produce a remote arrest',()=>{
+  const {sim,police,vehicle,patrol}=roadsideScenario();
+  for(const o of police.officers)o.sees=false;
+  patrol._sees=true;patrol.z=vehicle.z-6;
+  for(let i=0;i<80;i++)police._arrests(.1);
+  assert.equal(police.arrest,0);
+  assert.ok(!sim.ending);
+  patrol.z-=4;
+  assert.ok(until(sim,7,()=>police.roadside?.stage==='order')>0);
+  sim._hasSight=()=>false;
+  advance(sim,.25);
+  assert.equal(police.roadside,null);
+  assert.equal(sim.vehicle,vehicle);
+});

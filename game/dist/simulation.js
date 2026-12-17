@@ -1869,6 +1869,38 @@ export class Simulation {
     this.attacker = {id, name, at:this.elapsed};
   }
 
+  // The approaching officer needs the same safe opening the driver will use.
+  _exitSpot(car,seatSide,seatAlong,passenger,bailing){
+    const exits=[[2.2*seatSide,seatAlong],[-2.2*seatSide,seatAlong],[2.5,-1.8],[-2.5,-1.8],[0,-3.2],[0,3.2]];
+    if(passenger)exits.push([-3.8,0],[-3.8,2],[-3.8,-2],[3.8,0],[3.8,2],[3.8,-2]);
+    let spot = null;
+    const throughFront=this.moves && !bailing && seatAlong>=0;
+    const openings=new Map();
+    if(throughFront)exits.splice(1,0,[1.64*seatSide,-.54],[1.7*seatSide,-.98]);
+    for (const [side, front] of exits) {
+      const x = car.x + Math.cos(car.angle) * side + Math.sin(car.angle) * front;
+      const z = car.z - Math.sin(car.angle) * side + Math.cos(car.angle) * front;
+      const surface = this._sampleSurface?.(x, z, { referenceHeight: car.y, mode: 'walk', transportId: car.transportId });
+      // A stopped exit still needs a real surface beside the door. Bailing out
+      // of a moving car can leave the deck; the fall that follows is the landing.
+      const unsupported = Number.isFinite(car.y) && Math.abs(finite(surface?.elevation) - car.y) > 1.5;
+      const blocked = this.isBlocked(x, z, PLAYER_RADIUS) || this._nearCar(x, z, PLAYER_RADIUS, car.id, car.y);
+      if (unsupported && !bailing) continue;
+      if (blocked && !bailing) continue;
+      let access;
+      if(throughFront){
+        const panel=Math.sign(side)||seatSide;
+        if(!openings.has(panel))openings.set(panel,clearDoor(this,car,panel,seatSide));
+        access=openings.get(panel);
+        if(!access || !side || !canStepOut(this,car,access,{x,z}))continue;
+      }
+      const candidate = { x, z, surface, unsupported, blocked, side, access };
+      if (!unsupported && !blocked) { spot = candidate; break; }
+      if (bailing && !spot) spot = candidate;
+    }
+    return spot;
+  }
+
   interact(targetCar=null) {
     const player = this.player;
     if (this.ending || player.reaction || player.move?.access || player.move?.kind==='bail') return false;
@@ -1916,33 +1948,8 @@ export class Simulation {
     // Another player's game drives this car. Leaving it changes nothing about how it moves.
     const theirs=Boolean(car.onlineDriver);
     const seatSide=seat?.side ?? (passenger?-1:1), seatAlong=seat?.along ?? 0;
-    const exits=[[2.2*seatSide,seatAlong],[-2.2*seatSide,seatAlong],[2.5,-1.8],[-2.5,-1.8],[0,-3.2],[0,3.2]];
-    if(passenger)exits.push([-3.8,0],[-3.8,2],[-3.8,-2],[3.8,0],[3.8,2],[3.8,-2]);
-    let spot = null;
     const throughFront=this.moves && !bailing && seatAlong>=0;
-    const openings=new Map();
-    if(throughFront)exits.splice(1,0,[1.64*seatSide,-.54],[1.7*seatSide,-.98]);
-    for (const [side, front] of exits) {
-      const x = car.x + Math.cos(car.angle) * side + Math.sin(car.angle) * front;
-      const z = car.z - Math.sin(car.angle) * side + Math.cos(car.angle) * front;
-      const surface = this._sampleSurface?.(x, z, { referenceHeight: car.y, mode: 'walk', transportId: car.transportId });
-      // A stopped exit still needs a real surface beside the door. Bailing out
-      // of a moving car can leave the deck; the fall that follows is the landing.
-      const unsupported = Number.isFinite(car.y) && Math.abs(finite(surface?.elevation) - car.y) > 1.5;
-      const blocked = this.isBlocked(x, z, PLAYER_RADIUS) || this._nearCar(x, z, PLAYER_RADIUS, car.id, car.y);
-      if (unsupported && !bailing) continue;
-      if (blocked && !bailing) continue;
-      let access;
-      if(throughFront){
-        const panel=Math.sign(side)||seatSide;
-        if(!openings.has(panel))openings.set(panel,clearDoor(this,car,panel,seatSide));
-        access=openings.get(panel);
-        if(!access || !side || !canStepOut(this,car,access,{x,z}))continue;
-      }
-      const candidate = { x, z, surface, unsupported, blocked, side, access };
-      if (!unsupported && !blocked) { spot = candidate; break; }
-      if (bailing && !spot) spot = candidate;
-    }
+    const spot=this._exitSpot(car,seatSide,seatAlong,passenger,bailing);
     if (!spot) { this._say('Both doors are blocked. Move the car into an open space.'); return false; }
     const lastSide=car.doorSide;
     car.doorSide = Math.sign(spot.side) || 1;
