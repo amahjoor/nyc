@@ -11,6 +11,7 @@ This checklist tracks the web and desktop game. A checked item has been exercise
 - [ ] Step out in front of a rider. Listen for a warning, watch them brake and give them room to get going again. Check traffic signals and crossings too.
 - [ ] Watch an officer checking traffic. Their gaze, hands and attention should move with the work.
 - [ ] Climb from a parked car to a fire escape. Try the stairs, landings, jumping between surfaces and dropping back to the sidewalk.
+- [ ] Coast downhill on a skateboard, then take the same stretch uphill. Watch the push rhythm and check how rider and board land after a fall.
 - [ ] Throw a punch at different distances. Compare a clean hit, a miss and a follow-up. Check when the sound, contact and reaction happen.
 
 ## Buildings and signs
@@ -24,11 +25,13 @@ This checklist tracks the web and desktop game. A checked item has been exercise
 
 - [ ] Bump a cashier, a diner and a working server. Listen for different reactions that fit the room, then check that each returns to their previous activity.
 - [ ] Check a working cook from the side. Food should sit on the cooking surface and hands and tools should reach it.
+- [ ] Order a bagel with cream cheese at a bakery. Watch the baker work above the counter, slice the bagel and spread the cheese. Pick it up by hand to eat.
 - [ ] Nudge someone behind a counter near a wall or a window. Check the body and arms during the reaction and recovery.
 - [ ] Sit at different tables and counters with other guests. Check hips, feet, chair height and orientation.
 - [ ] Sit near two people talking in a café. Listen for a conversation with a thread you can follow, then walk away.
 - [ ] Listen for music near a working DJ, check the sound settings and leave the venue.
 - [ ] Choose a vinyl record at a listening station. Change records and walk away. Check each recording against its published license and credits.
+- [ ] Pick up a sleeve or another shop item. Watch what stays in your hand when you browse, put something back, pay or leave without paying.
 
 ## Playing together
 
