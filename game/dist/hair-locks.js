@@ -362,7 +362,7 @@ export function surfaceLocks(cut,marks,opacity) {
       .addScaledVector(b.fromArray(values,ib*3),v).addScaledVector(c.fromArray(values,ic*3),w);
     sample(root,position);
     const h=(root.y-eyeY)/scale,x=root.x/scale,z=(root.z-cz)/scale;
-    if(h<(crop?-.003:-.096) || (Math.abs(x)<.074 && h<.047 && root.z>eyeZ-.036*scale))continue;
+    if(h<(cut.full?-.11:crop?-.003:-.096) || (Math.abs(x)<.074 && h<.047 && root.z>eyeZ-.036*scale))continue;
     sample(N,normal).normalize();
     if(N.lengthSq()<.8)continue;
     a.set(x,Math.max(-.012,h-.023),z).normalize();
@@ -389,21 +389,22 @@ export function surfaceLocks(cut,marks,opacity) {
     }
     if(cut.groom==='swept' && front>.24)T.set(x>.025?.66:-.51,.44,-.65);
     if(curls)T.set(jitter(),jitter(),jitter());
-    if(cut.groom && (h<.031 || (cut.groom==='crop' && h<.067)))continue;
+    // A full head of curls has ringlets all the way down. The shop's other cuts keep them to the top.
+    if(cut.groom && !cut.full && (h<.031 || (cut.groom==='crop' && h<.067)))continue;
     T.addScaledVector(N,-T.dot(N));
     if(T.lengthSq()<.0036)continue;
     T.normalize();
     B.crossVectors(T,N).normalize();
-    const length=scale*(curls?.015:tied?.022:braid?.020:crop?.029:.041)*(.91+.31*jitter());
-    const height=scale*(curls?.011:tied?.0049:braid?.0055:.0062)*(.98+.41*jitter());
-    const width=scale*(curls?.0019:tied?.00035:loose?.00057:.00105)*(.94+.31*jitter());
+    const length=scale*(cut.full?.027:curls?.015:tied?.022:braid?.020:crop?.029:.041)*(.91+.31*jitter());
+    const height=scale*(cut.full?.016:curls?.011:tied?.0049:braid?.0055:.0062)*(.98+.41*jitter());
+    const width=scale*(cut.full?.0068:curls?.0019:tied?.00035:loose?.00057:.00105)*(.94+.31*jitter());
     const phase=random()*PI*2,spin=jitter(),start=out.length/3;
     if(surface){
       if(!surface.covered(root.x,root.y,root.z))continue;
       p.copy(root).addScaledVector(T,length*.78);
       if(!surface.covered(p.x,p.y,p.z))continue;
     }
-    const coil=curls && cut.groom ? scale*(.0042+.00125*jitter()) : 0;
+    const coil=curls && cut.groom ? scale*(cut.full?.0105+.003*jitter():.0042+.00125*jitter()) : 0;
     const from=(u>v&&u>w)?ia:v>w?ib:ic;
     for(let k=0;k<=steps;k++){
       const t=k/steps,d=t*length,curve=sin(t*PI);

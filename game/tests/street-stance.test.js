@@ -1004,9 +1004,10 @@ test('a fitted fringe clears the eyes and hair wisps stay bound to the same bone
       const edge=[false,false,false,false];
       for(const from of card.roots){
         const u=cut.uv[from*2],v=cut.uv[from*2+1];
-        if(v<.198)edge[Math.min(3,Math.floor(u*4))]=true;
+        // Loose curls are not tapered. Their picture stays thick to the ends, and ringlets hang from the lowest fifth.
+        if(v<(cut.full?.5:.198))edge[Math.min(3,Math.floor(u*4))]=true;
       }
-      assert.ok(edge.every(Boolean),hair+' has tapered strands at the nape and temples');
+      assert.ok(edge.every(Boolean),hair+(cut.full?' has ringlets down to its ends all the way round':' has tapered strands at the nape and temples'));
     }
     const [,eyeY,eyeZ]=marks.eye_l;
     if(hair==='bob01')for(let i=0;i<p.length;i+=3){

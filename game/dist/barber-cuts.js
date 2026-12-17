@@ -1,13 +1,16 @@
 import { underBrim } from './hair-fit.js';
 
-// Four shop cuts grown on the individual head, in the same bind pose
+// Five shop cuts grown on the individual head, in the same bind pose
 // as the original collection. Keep name, price and geometry together.
+// The last is a full head of loose curls: a fringe to the brows, over the
+// ears, down to the collar behind.
 export const barberCuts=[
   ['Low taper','low-taper',32,'crop'],
   ['Parted wave','parted-wave',38,'swept'],
   ['Twist top','tight-coils',46,'curl'],
-  ['Rounded twist-out','round-twist',54,'curl']
-].map(([name,id,price,finish])=>({name,id,price,kind:'hair',groom:finish,
+  ['Rounded twist-out','round-twist',54,'curl'],
+  ['Loose curls','loose-curls',58,'curl']
+].map(([name,id,price,finish])=>({name,id,price,kind:'hair',groom:finish,full:id==='loose-curls',
   map:'barber/'+finish+'.webp',clear:true,twoSided:true,shade:.207}));
 
 const {sin,cos,PI,max,min}=Math;
@@ -70,6 +73,11 @@ function scalp(at,skin,marks,head){
 
 function hairline(th,style,age,flow){
   const a=Math.abs(th);
+  if(style==='loose-curls'){
+    // Nothing is cut short: the edge is ragged, low over the forehead, lower over the ears and lowest behind.
+    const ragged=.05*sin(th*9*flow+.4)+.035*cos(th*17)+.02*sin(th*29*flow);
+    return 1.39+ragged+.8*smooth(.55,1.15,a)+.34*smooth(1.5,2.7,a);
+  }
   const fade=style==='low-taper',coils=style==='tight-coils'||style==='round-twist',classic=style==='parted-wave';
   const front=style==='round-twist'?1.226:coils?1.078:fade?1.064:classic?1.042:1.087;
   const templeCut=(classic?.159:fade?.146:0)*smooth(32,72,age);
@@ -89,7 +97,7 @@ export function sculptCut(part,at,skin,marks,rig,brim,normalsOf,age=30){
   const head=rig.index.get('Head'),neck=rig.index.get('neck_01');
   const {section,y,z,unit,sy}=scalp(at,skin,marks,head);
   const top=section(0)(.00001);
-  const crop=part.groom==='crop',curl=part.groom==='curl',round=part.id==='round-twist';
+  const crop=part.groom==='crop',curl=part.groom==='curl',round=part.id==='round-twist',full=Boolean(part.full);
   const count=56,rows=18,row=rows+1,n=(count+1)*row;
   const position=new Float32Array(n*3),uv=new Float32Array(n*2),corners=new Uint16Array(n);
   const skinIndex=new Uint8Array(n*4),skinWeight=new Float32Array(n*4);
@@ -106,9 +114,16 @@ export function sculptCut(part,at,skin,marks,rig,brim,normalsOf,age=30){
       const h=cos(phi),r=sin(phi),side=r*dx,forward=r*dz;
       const crown=smooth(.02,.725,h);
       const base=.0015+.00085*sin(29*side+16*forward)*cos(22*forward);
-      const rise=smooth(0,curl?.291:.185,1-t);
+      const rise=smooth(0,full?.15:curl?.291:.185,1-t);
       let lift,drag=0;
-      if(curl){
+      if(full){
+        // Thick all the way round and fullest beside the ears. The fringe stays close to the forehead.
+        const low=1-smooth(.15,.75,h);
+        const clumps=.011*sin(11*side+5*h)*cos(13*forward+4*side)+.008*sin(8*side+12*forward-9*h)
+          +.005*cos(19*side-7*forward+15*h)+.006*sin(31*side+17*h)*cos(29*forward-13*side);
+        // Every longitude meets at the crown: the clumps flatten out there so that it does not come to a point.
+        lift=(.047+.013*(1-front)*low-.026*front*low+clumps*smooth(0,.3,r))*rise;
+      }else if(curl){
         const knots=.0056*sin(24*side+9*h)*cos(32*forward+11*side)
           +.004*sin(18*side+27*forward-20*h)+.0047*cos(33*side-11*forward+24*h);
         const comb=round?smooth(-.18,.51,h):smooth(.28,.76,h);
@@ -143,7 +158,8 @@ export function sculptCut(part,at,skin,marks,rig,brim,normalsOf,age=30){
       position[3*k+2]=z+forward*d;
       const comb=crop?flowSign*.043*(1-angle*angle/(PI*PI))*smooth(.08,.96,h):0;
       uv[2*k]=i/count+comb;
-      uv[2*k+1]=1-t;
+      // The picture thins towards a tapered hairline. Loose curls are as thick at the ends as on top.
+      uv[2*k+1]=full?1-.62*t:1-t;
       const bind=Math.min(1,Math.max(0,pull));
       skinIndex[4*k]=head;skinWeight[4*k]=bind;
       skinIndex[4*k+1]=neck;skinWeight[4*k+1]=1-bind;
