@@ -4384,7 +4384,7 @@ function updateCamera(dt,roomTilt) {
   }
   // Frame the street at eye level, with room above the shoulders for signs
   // and the skyline. Return to the torso for a short boom or a tight doorway.
-  const streetFrame=walking&&!sim.seat&&!p.water?onFoot*THREE.MathUtils.smoothstep(safeDistance,1.3,3.8):0;
+  const streetFrame=walking&&!sim.seat&&!p.water&&!p.move?.waterExit?onFoot*THREE.MathUtils.smoothstep(safeDistance,1.3,3.8):0;
   const rideFrame=cycling?THREE.MathUtils.smoothstep(safeDistance,1.3,3.8):0;
   const boomPitch=pitch-.235*streetFrame-.18*rideFrame;
   const walkingEye=THREE.MathUtils.lerp(aimHeight+.10,1.55,fromSeat);
@@ -4412,7 +4412,7 @@ function updateCamera(dt,roomTilt) {
       camera.position.x=p.x+dx*ratio;camera.position.z=p.z+dz*ratio;break;
     }
   }
-  const cameraBed=p.water||p.cabinWater?waterColumn(camera.position.x,camera.position.z)?.bed:null;
+  const cameraBed=p.water||p.cabinWater||p.move?.waterExit?waterColumn(camera.position.x,camera.position.z)?.bed:null;
   camera.position.y=Math.max(camera.position.y,(cameraBed??terrainHeight(camera.position.x,camera.position.z))+.35);
   const focusHeight=THREE.MathUtils.lerp(aimHeight-.347*low,1.1,fromSeat);
   cameraTarget.set(anchor.x,chaseHeight.height+focusHeight+.635*streetFrame+.35*rideFrame,anchor.z);
@@ -4716,7 +4716,7 @@ function frame(now) {
   const overview=cityView||!started;
   const lit=viewOverride?{x:viewOverride.target[0],y:viewOverride.target[1],z:viewOverride.target[2]}:!started?{x:INTRO.x,y:0,z:INTRO.z}
     :aerialView&&!overview?aerialTarget:{x:sim.player.x,y:sim.player.y||0,z:sim.player.z};
-  const cameraWater=!cityView&&!subwayVisit&&!sim.room && (sim.player.water||sim.player.cabinWater||viewOverride) ? waterColumn(camera.position.x,camera.position.z) : null;
+  const cameraWater=!cityView&&!subwayVisit&&!sim.room && (sim.player.water||sim.player.cabinWater||sim.player.move?.waterExit||viewOverride) ? waterColumn(camera.position.x,camera.position.z) : null;
   const immersed=cameraWater && camera.position.y<cameraWater.level;
   const nearSwimmer=(sim.player.water?.tidal || sim.player.cabinWater?.tidal) && !sim.player.grounded && !cityView &&
     Math.hypot(camera.position.x-sim.player.x,camera.position.z-sim.player.z)<22;

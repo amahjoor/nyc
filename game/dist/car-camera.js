@@ -28,7 +28,12 @@ export function chaseVehicle(eye,anchor,car,sim,decks,terrain,angle,pitch,distan
   state.pitch+=(pitch-state.pitch)*response;
   const sx=Math.sin(state.angle),sz=Math.cos(state.angle);
   const ramp=Math.sin(state.pitch);
-  const headroom=1.55+distance*ramp;
+  // As the cabin goes under, bring the lens through the surface before
+  // reflections completely hide the roof. Preserve the normal land boom.
+  const w=car?.flood;
+  const sinking=w?.entered ? Math.max(0,Math.min(1,(w.level-height-.74)/1.35)) : 0;
+  const roadHeadroom=1.55+distance*ramp;
+  const headroom=roadHeadroom+(1.73+.53*ramp-roadHeadroom)*sinking;
   let limit=headroom, entering=headroom;
   if(decks?.surfacesAt){
     const vx=car?.velocityX||0,vz=car?.velocityZ||0;
@@ -81,6 +86,7 @@ export function chaseVehicle(eye,anchor,car,sim,decks,terrain,angle,pitch,distan
   eye.z=z-sz*reach;
   const close=Math.max(0,1-reach/3.1);
   const lift=Math.min(state.ceiling,1.55+reach*ramp+close*1.16);
-  eye.y=Math.max(height+lift,terrain(eye.x,eye.z)+.35);
+  const bed=w?.entered ? sim.city.waterColumn?.(eye.x,eye.z)?.bed : null;
+  eye.y=Math.max(height+lift,(bed??terrain(eye.x,eye.z))+.35);
   return lift;
 }

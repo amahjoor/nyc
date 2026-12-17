@@ -69,3 +69,18 @@ test('a steady descent and passing traffic cannot pump the boom at changing fram
     assert.ok(Math.abs(eye.y-anchor.height-(1.55+Math.sin(.38)*9.3))<1e-6);
   }
 });
+
+test('the chase camera crosses the surface with the cabin and respects the bottom and dry bank',()=>{
+  const eye={},anchor={x:0,z:0,height:1.8},car={flood:{entered:true,level:0}};
+  let bed=-7;
+  const sim={isBlocked:()=>false,city:{waterColumn:()=>bed?{bed}:null}};
+  const update=()=>chaseVehicle(eye,anchor,car,sim,null,()=>.3,0,.46,9,1/60,false);
+  update();assert.ok(eye.y>3);
+  for(let i=0;i<300;i++){
+    anchor.height-=.02;update();
+    if(i===200)assert.ok(eye.y<-.04);
+  }
+  assert.ok(eye.y<-2);
+  bed=-1;update();assert.ok(eye.y>=-.65);
+  bed=null;update();assert.ok(eye.y>.64);
+});
