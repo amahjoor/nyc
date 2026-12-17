@@ -16,6 +16,7 @@ async function save(name, header, rows) {
   } else await writeFile(file, csv);
   console.log(name, rows.length);
 }
+const letters = text => text.normalize('NFD').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
 for (const [source, prefix] of [['places', ''], ['shops', 'o']]) {
   const index = await json(source + '-index.json'), rows = [];
   for (const cell of Object.keys(index.cells).sort()) {
@@ -23,7 +24,9 @@ for (const [source, prefix] of [['places', ''], ['shops', 'o']]) {
     for (const [i, row] of tile.places.entries()) {
       const p = unpackPlace(row, prefix + cell + ':' + i, true);
       if (p.group === 'public') continue;
-      if (!p.name || p.name === p.registeredName) throw Error('Missing alias for ' + p.id);
+      if (!p.name || letters(p.name) === letters(p.registeredName)) {
+        throw Error('Missing distinct alias for ' + p.id + ' (' + p.registeredName + ')');
+      }
       rows.push([p.id, p.kind, p.registeredName, p.name, p.x, p.z]);
     }
   }

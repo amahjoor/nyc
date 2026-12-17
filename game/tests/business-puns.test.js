@@ -22,6 +22,28 @@ test('storefronts, map names and saved branch identities agree in both editions'
   assert.deepEqual(unpackPlace(row,'L',true),unpackPlace(row,'L',false));
   assert.ok(unpackPlace([1,2,KIND.pizza.index,''],'A',true).name);
 });
+test('independent place names follow the source at every address, including the Mercer corner',()=>{
+  for(const [kind,source,sign] of [
+    ['mediterranean','ANTIQUE GARAGE','Antique Garbanzo'],
+    ['parking','RL MERCER STREET','RL Merger Street'],
+    ['american','ODD SISTER','Odd Sizzter'],
+    ['mexican','La Esquina','La Esquinoa'],
+    ['chinese','Wo Hop','Wok Hop'],
+    ['italian','Rubirosa','Rubirosauce'],
+    ['bakery','Tous Les Jours','Tous Les Fours'],
+    ['pizza',"Joe's Pizza",'Joe’s Piece-a'],
+  ]){
+    assert.equal(aliasForPlace(source,KIND[kind],18,224),sign);
+    assert.equal(aliasForPlace(source.toLowerCase(),KIND[kind],7300,-105),sign);
+  }
+  for(const name of ['Oliva Mercato','La Panadería del Sol','永樂麵家','Ҡояш','지수','小店','A.B.','123']){
+    const at=(x,z)=>aliasForPlace(name,KIND.bakery,x,z);
+    assert.equal(at(15,17),at(212,-3));
+    assert.notEqual(at(15,17),name);
+    assert.doesNotMatch(at(15,17),/ on [A-Z]/);
+  }
+});
+
 test('every wardrobe house has a fictional label and every replaced print is local',()=>{
   assert.equal(parodyLabel('Raf Simons × Rick Owens × Nike'),'Rough Simmons × Brick Owns × Sike');
   for(const piece of ARCHIVE)assert.notEqual(archiveName(piece,true),archiveName(piece,false),piece.id);

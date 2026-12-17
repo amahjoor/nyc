@@ -1,5 +1,6 @@
 // The local development server serves a second copy of the module graph under this
 // prefix. Workers and previews therefore use the same mode as the page that made them.
+import { independentName } from './local-business-names.js';
 import { publicBuild } from './release-mode.js';
 export const punMode = publicBuild || new URL(import.meta.url).pathname.startsWith('/__puns/');
 
@@ -26,7 +27,7 @@ const chains = {
   'chick-fil-a':'Chick Delay', 'flagstar-bank':'Flagship Interest', 'le-pain-quotidien':'No Pain No Grain',
   ihop:'I Flop', 'pizza-hut':'Pizza Hovel', 'blink-fitness':'Wink Fitness', chopt:'Chop Fiction',
   'playa-bowls':'Bowl Player', 'kung-fu-tea':'Brew Jitsu', 'luckin-coffee':'Lucky Sip',
-  'panera-bread':'Pan Era', 'staples-inc':'Paper Jam', 'blank-street-coffee':'Blank Stare Coffee',
+  'panera-bread':'Pan Air-a', 'staples-inc':'Paper Jam', 'blank-street-coffee':'Blank Stare Coffee',
   'dollar-general':'Major Change', sephora:'Sephorum', 'xi-an-famous-foods':'Fame and Noodles',
   'cricket-wireless':'Chirp Wireless', marshalls:'Marsh Aisles', 'white-castle':'Off-White Fortress',
   'insomnia-cookies':'Still Awake Cookies', 'orangetheory-fitness':'Citrus Hypothesis',
@@ -90,11 +91,11 @@ const trades = {
   pharmacy:'Pill of Rights|Refill Harmonic', gas:'Pump Fiction|Tank You',
   butcher:'Meat Cute|Prime Suspect', fishmarket:'Cod Squad|Reel Deal', liquor:'Pour Decisions|Bottle Service',
   electronics:'Current Affairs|Ohm Sweet Ohm', pawn:'Pawn Arrival|Loan Ranger', storage:'Space Case|Box Office',
-  nails:'Nailed It|Polished Argument', salon:'Fringe Benefits|Shear Luck', barber:'Close Shave|Cut to the Chase',
-  repair:'Brake Time|Spare Me', bodyshop:'Dent Intent|Fender Bender Mender', carwash:'Suds Appeal|Wax Poetic',
-  parking:'Lot to Offer|Parallel Universe', hotel:'Suite Dreams|Room for Improvement',
+  nails:'Nailed It|Polished Argument', salon:'Fringe Benefits|Shear Luck|Headquarters|The Mane Event|Shear Genius|Curl Up|Bangs & Co.|Cut Above|Top Knot', barber:'Close Shave|Cut to the Chase|The Fade Away|The Short Cut|Razor’s Edge|Barber of the Block|High & Tight',
+  repair:'Brake Time|Spare Me|Good as New|Open Hood|Prime Mover|All Torque|Sparks Fly|Right on Time', bodyshop:'Dent Intent|Fender Bender Mender', carwash:'Suds Appeal|Wax Poetic',
+  parking:'Meter Made|Park Here|Space Bar|In Neutral', hotel:'Suite Dreams|Room for Improvement',
   clothes:'Seams Legit|Hem and Haw', shoes:'Sole Searching|Lace Case', bank:'Common Cents|Vault of Confidence',
-  laundromat:'Spin Cycle Drama|Loads of Fun', cleaners:'Press Release|Wrinkle in Time', books:'Shelf Awareness|Spine Time',
+  laundromat:'Spin Cycle|Loads of Fun|A Clean Break|The Daily Fold|In a Spin|Easy Breezy|Lost Sock|The Press Room', cleaners:'Press Release|Wrinkle in Time', books:'Shelf Awareness|Spine Time',
   hardware:'Screw Loose|Nailed the Brief', florist:'Petal Pusher|Stem Cellar', optician:'Frame of Mind|Specs Appeal',
   phones:'Call Waiting Room|Ring Leader', jewelry:'Karats and Sticks|Setting Example', gym:'Weight for It|Reps Pending',
   bikes:'Spoke Too Soon|Chain Reaction', pets:'Paws for Thought|Fur Closure', furniture:'Sofa So Good|Chair Apparent',
@@ -106,11 +107,11 @@ const trades = {
   housewares:'Pot Luck|Pan Handling', cinema:'Reel Time|Plot Thickens', vet:'Pet Project|Paws and Effect',
   dentist:'Tooth Be Told|Crown Control', clinic:'Patient Pending|Practice Makes Perfect',
   theatre:'Stage Fright|Play It Again', dealer:'Wheel Deal|Shift Happens', tow:'Tow the Line|Hooked on Arrival',
-  fruitstand:'Pear Pressure|Ripe Timing', newsstand:'Extra Credit|Print Condition', produce:'Lettuce Begin|Pear Pressure',
+  fruitstand:'Pear Pressure|Ripe Timing|Daily Rind|The Fruit Loop|Apricot Stop|The Grape Escape|Fresh Pick|Peel Good|The Main Squeeze|Mango Tango|Juicy Gossip|Top Banana|Berry Local|Just Peachy|The Apple Cart|Plum Deal', newsstand:'Extra Credit|Print Condition|Late Edition|Fine Print|The Daily Grind|Morning Edition|Press Pass|Page Turner|Corner Copy|Ink Spot', produce:'Lettuce Begin|Pear Pressure',
   gift:'Present Company|Wrap Session', gifts:'Present Company|Wrap Session', secondhand:'Buygones|Twice as Nice',
 };
 const groupNames = {
-  food:'Dish It Out|Plate Expectations', dining:'Table of Contents|Course Correction', cafe:'Steep Learning Curve|Mug Shot',
+  food:'Take Five|Second Helping|Night Shift|Order Up', dining:'The Last Course|Side Plate|The Long Table|Silver Spoon', cafe:'Steep Learning Curve|Mug Shot',
   market:'Aisle Be Back|Till We Meet Again', bar:'Bar None|Raising the Bar', shop:'Shopportunity|Counter Argument',
   stand:'Stand and Deliver|Outstanding', auto:'Wheel Intentions|Gear Here',
 };
@@ -119,21 +120,19 @@ function hash(text) {
   for(const ch of text) h = Math.imul(h ^ ch.charCodeAt(0),16777619);
   return h >>> 0;
 }
-const streets = 'Amber Apple Ash Aspen Aster Bay Beech Birch Brass Briar Brick Cedar Cherry Chestnut Clay Clover Copper Coral Cotton Cypress Elm Fern Field Finch Flint Fox Fulton Garnet Grove Hazel Heron Hickory Holly Iris Ivy Jasper Juniper Laurel Linden Maple Marble Mercer Moss Myrtle Oak Olive Opal Orchard Palmer Park Pearl Pine Plum Poplar Reed River Rose Rowan Sage Spruce Stone Walnut Willow Wren'.split(' ');
-const corners = 'Alley Arcade Avenue Bank Bend Boulevard Bridge Circle Close Corner Court Cove Crescent Crossing Drive Gardens Gate Green Grove Heights Hill Lane Landing Loop Mews Park Passage Path Pier Place Plaza Point Rise Road Row Square Steps Street Terrace Trail Walk Way Wharf Yard'.split(' ');
 export function businessPun(name, kind, group, x, z, brand) {
   if(group==='public' || !group) return name;
   if(Object.hasOwn(chains,brand)) return chains[brand];
   const edited = parodyLabel(name);
   if(edited !== name) return edited;
+  if(name.trim()){
+    const label=independentName(name,kind,group,hash(fold(name).replace(/[^a-z0-9]/g,'')));
+    if(label)return label;
+  }
+  // No trade name survived the source register. Give an unnamed stall
+  // a short sign of its own without inventing a second street address.
   const options=(trades[kind] || groupNames[group] || groupNames.shop).split('|');
-  const seed=hash(name ? fold(name.trim()) : x+','+z);
-  const hook=options[seed % options.length];
-  // The register seeds the sign without putting an individual's or an
-  // unreviewed company's name back on a fictional business.
-  const street = streets[(seed >>> 9) % streets.length];
-  const corner = corners[(seed >>> 17) % corners.length];
-  return hook + ' on ' + street + ' ' + corner;
+  return options[hash(x+','+z)%options.length];
 }
 
 // Never sample an archive print or its embossed normal map in the parody build.
