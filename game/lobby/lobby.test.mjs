@@ -188,7 +188,7 @@ test('a home is shown to the friends standing in it as the player who holds it f
     const send=(...parts)=>ws.send(JSON.stringify(parts));
     return {ws,id,send,into:space=>send('state',10,3,20,0,0,space,0)};
   }
-  const home='room/home-1004840026-12-0', rows=[['loungeSofa',1,2,2.08,.86,.86,0,0,-1],['good:nyc-mug-0',1,2,.12,.08,.1,0,.86,0]];
+  const home='room/home-1004840026-12-0', rows=[['loungeSofa',1,2,2.08,.86,.86,0,0,-1],['good:nyc-mug-0',1,2,.12,.08,.1,0,.86,0],['good:nyc-frame-0',-4.326,1.5,.04,.45,.51,3,1.25,-2]];
   const owner=await join(), guest=await join(), neighbour=await join();
   owner.into(home);guest.into(home);neighbour.into('room/home-1004840026-13-0');
   const shown=wait(guest.ws,m=>m.type==='decor');

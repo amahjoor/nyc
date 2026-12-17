@@ -395,7 +395,7 @@ test('a mug, a book, a record and a framed print bought in the city go in the ho
   assert.equal(room.plan.things.find(t => t.piece === mugAt).solid, false);
   assert.deepEqual(room.storage().find(row => row.model === 'good:nyc-mug-0').count, 1);
   // The framed print may stand on the floor against the wall.
-  assert.ok(room.take('good:nyc-frame-0'));
+  assert.ok(room.take('good:nyc-frame-0')); assert.ok(room.stand());
   let leaning = false;
   for (let b = .8; b < room.plan.depth - 1.5 && !leaning; b += .25) { room.point(-home.width / 2 + .1, b); if (room.ghost.ok && room.ghost.y === 0) leaning = room.drop(); }
   assert.ok(leaning, 'the print leans on the floor by the wall');
@@ -455,7 +455,7 @@ import { waresForSale, wareFor } from '../dist/home-wares.js';
 test('florists, housewares shops and electronics shops sell things for the home, and they count toward comfort', () => {
   const { sim, keys } = player(), home = housing.homes.find(h => h.offer === 'buy' && h.stories === 1 && h.beds === 1 && h.layout !== 'railroad');
   // Each trade sells its own line and the pieces of the furniture set that belong to it.
-  for (const [kind, piece, ware, count] of [['florist', 'home-pottedplant', 'ware-fig', 10], ['housewares', 'home-kitchencoffeemachine', 'ware-kettle', 13], ['electronics', 'home-televisionmodern', 'ware-turntable', 10]]) {
+  for (const [kind, piece, ware, count] of [['florist', 'home-pottedplant', 'ware-fig', 11], ['housewares', 'home-kitchencoffeemachine', 'ware-kettle', 16], ['electronics', 'home-televisionmodern', 'ware-turntable', 11]]) {
     const shop = { id: kind + '-1', kind, name: 'Shop' }, stock = fittingStock(shop);
     assert.equal(stock.length, count, kind);
     assert.ok(stock.some(item => item.sku === piece) && stock.some(item => item.sku === ware), kind);
@@ -494,4 +494,108 @@ test('florists, housewares shops and electronics shops sell things for the home,
   // A postcard is three centimetres deep. A floor it stands on is still read back from the save.
   const thin = [['loungeSofa', 1, 2, 2.08, .86, .86, 0, 0, -1], ['good:nyc-card-0', 1, 2, .13, .03, .14, 0, .86, 0]];
   assert.equal(readPieces(thin).length, 2);
+});
+
+import { wallFaces, hangSpot, hangPiece, isHung } from '../dist/home-decor.js';
+
+test('a print, a clock and a shelf hang on the walls, where there is wall to hang them on', () => {
+  const { sim, keys } = player(), home = housing.homes.find(h => h.offer === 'buy' && h.stories === 1 && h.beds === 1 && h.layout !== 'railroad');
+  const half = home.width / 2, bare = homePlan(home, 0, []);
+  // The side walls, the rear wall either side of the door, and both faces of every partition. Never the street windows.
+  const faces = wallFaces(bare);
+  assert.ok(faces.some(f => f.run === 'b' && f.at === -half && f.out === 1 && f.from === 0 && f.to === home.depth));
+  assert.ok(faces.filter(f => f.run === 'a' && f.at === home.depth).every(f => f.to <= bare.entry.a - .6 || f.from >= bare.entry.a + .6), 'the door is not wall');
+  assert.ok(!faces.some(f => f.run === 'a' && f.at < .5), 'the street side is windows');
+  assert.equal(faces.length, 4 + bare.walls.length * 2);
+  const corner = housing.homes.find(h => h.corner && h.stories === 1), turned = homePlan(corner, 0, []);
+  assert.ok(wallFaces(turned).find(f => f.run === 'b' && f.at === corner.corner * corner.width / 2).from >= turned.returns[0].length, 'nor is the glazed return of a corner home');
+  // A framed print let go near the side wall hangs flat against it at eye height, facing the room.
+  const print = 'good:nyc-frame-0', hung = goodKind('nyc-frame-0').hung, spot = hangSpot(bare, [], print, -half + .3, 1.5);
+  assert.equal(spot.problem, '');
+  const r2 = v => Math.round(v * 100) / 100, r3 = v => Math.round(v * 1000) / 1000;
+  assert.deepEqual(spot.piece, { model: print, a: r3(-half + hung.d / 2 + .004), b: 1.5, w: hung.d, d: hung.w, h: hung.h, turn: 3, y: r2(1.5 - hung.h / 2), on: -2 });
+  assert.ok(isHung(spot.piece) && hung.d < .06 && goodKind('nyc-frame-0').d > hung.d, 'upright on the wall it is thinner than leaning');
+  assert.equal(hangSpot(bare, [], print, half - .2, 1.5).piece.turn, 1); assert.equal(hangSpot(bare, [], print, 2.5, home.depth - .2).piece.turn, 0);
+  assert.equal(hangSpot(bare, [], print, 0, 1.5), null, 'no wall within reach in the middle of the room');
+  assert.equal(hangSpot(bare, [], print, 0, .1), null, 'nor at the windows');
+  assert.equal(hangSpot(bare, [], 'good:nyc-mug-0', -half + .3, 1.5), null, 'a mug does not hang');
+  // Asked higher it goes higher, and stops under the ceiling.
+  assert.equal(hangSpot(bare, [], print, -half + .3, 1.5, -1, 1.9).piece.y, 1.9);
+  assert.equal(hangSpot(bare, [], print, -half + .3, 1.5, -1, 9).piece.y, r2(bare.ceiling - .08 - hung.h));
+  // Two things do not hang over each other, nothing hangs behind the refrigerator, and a tall bookcase does not go in front of a print.
+  const one = hangPiece(bare, [], -1, print, -half + .3, 1.5);
+  assert.equal(one.length, 1);
+  // Let go over the print at the same height, the clock goes along the wall to the nearest place that has room.
+  const beside = hangPiece(bare, one, -1, 'good:ware-clock', -half + .3, 1.6, 1.3)[1], clock = goodKind('ware-clock').hung;
+  assert.ok(isHung(beside) && Math.abs(beside.b - 1.5) >= (hung.w + clock.w) / 2 - .012 && Math.abs(beside.b - 1.5) < (hung.w + clock.w) / 2 + .06);
+  // Where there is none within reach it says what is in the way.
+  const row = [1.5, 2.0, 2.5, 3.0, 1.0, .5].reduce((list, b) => { const next = hangPiece(bare, list, -1, print, -half + .3, b, 1.2); return Array.isArray(next) ? next : list; }, []);
+  assert.ok(row.length >= 5);
+  assert.match(hangSpot(bare, row, 'good:ware-clock', -half + .3, 1.75, -1, 1.3).problem, /^Overlaps the framed print/);
+  assert.equal(hangPiece(bare, one, -1, 'good:ware-clock', -half + .3, 1.5).length, 2, 'a clock hangs higher than a print and clears it');
+  const fridge = bare.things.find(t => t.model === 'kitchenFridge'), at = Math.abs(fridge.a) > half - 1 ? [Math.sign(fridge.a) * (half - .2), fridge.b] : [fridge.a, fridge.b - Math.sign(fridge.b - 5) * .1];
+  assert.match(hangSpot(bare, [], print, ...at)?.problem || 'no wall', /^In the way of the refrigerator|no wall/);
+  assert.equal(placeProblem(bare, one, newPiece('bookcaseOpen', -half + .3, 1.5, 3)), 'Covers the framed print · hailing on broadway');
+  assert.equal(placeProblem(bare, one, newPiece('benchCushionLow', -half + .3, 1.5, 3)), '', 'a bench goes under it');
+  assert.match(hangPiece(bare, [newPiece('bookcaseOpen', -half + .25, 1.5, 3)], -1, print, -half + .3, 1.5), /^Behind the tall bookcase/);
+  assert.equal(placeProblem(bare, [], newPiece('good:ware-clock', 0, 2)), 'Hang it on a wall');
+
+  // In the designer: held near a wall it hangs, [ and ] move it, and it is drawn upright with its back to the wall.
+  assert.equal(keys.acquire(home, 'buy'), '');
+  Object.assign(sim.purchases, { 'nyc-frame-0': 1, 'ware-clock': 1, 'ware-shelf': 1, 'nyc-mug-0': 1, 'guitar-honey': 1 });
+  const room = createDesigner({ home, keys, say: () => {} });
+  assert.ok(room.furnish());
+  assert.deepEqual(room.storage().filter(row => row.model.startsWith('good:')).map(row => row.sort), ['top', 'top', 'top', 'wall', 'wall']);
+  const free = b => !room.pieces.some(p => !(p.y > 0) && p.a - p.w / 2 < -half + .5 && Math.abs(p.b - b) < p.d / 2 + .5 && p.h > 1);
+  const wallB = [1.2, 1.6, 2, 2.4, 2.8, 3.2, .8].find(free);
+  assert.ok(room.take(print)); room.point(-half + .25, wallB);
+  assert.ok(room.ghost.hung && room.ghost.ok, room.ghost.problem);
+  assert.ok(room.shelf(1)); assert.equal(room.ghost.y, r2(r2(1.5 - hung.h / 2) + .1));
+  assert.ok(room.drop());
+  const up = room.pieces.findIndex(p => p.model === print), thing = room.plan.things.find(t => t.good === 'nyc-frame-0');
+  assert.ok(isHung(room.pieces[up]) && thing.hung && !thing.solid);
+  const box = new Box3().setFromObject(goodObject(thing));
+  assert.ok(Math.abs(box.min.x - (-half + .004)) < .006 && box.max.x - box.min.x < .06 && Math.abs(box.min.y - thing.y) < .002 && Math.abs(box.max.z - box.min.z - hung.w) < .02, 'flat against the wall');
+  // It does not turn where it hangs. Pointed at from within a hand of the wall, it is picked up again.
+  room.point(-half + .1, wallB); assert.equal(room.hover, up); assert.equal(room.turn(1), false);
+  // Taken down and held by the coffee table it leans there, at the size it has leaning.
+  const table = room.pieces.find(p => p.model.startsWith('tableCoffee'));
+  assert.ok(room.grab()); room.point(table.a, table.b);
+  if (!room.ghost.ok) room.point(table.a + (table.w > table.d ? .3 : 0), table.b + (table.d > table.w ? .3 : 0));
+  if (room.ghost.ok && !room.ghost.hung) {
+    assert.ok(room.drop());
+    const down = room.pieces.find(p => p.model === print);
+    assert.ok(!isHung(down) && down.h === goodKind('nyc-frame-0').h && Math.min(down.w, down.d) === goodKind('nyc-frame-0').d, 'leaning again, on the table or the floor beside it');
+    room.point(down.a, down.b); assert.ok(room.grab()); room.point(-half + .25, wallB); assert.ok(room.drop(), 'and back up on the wall');
+  } else assert.ok(room.cancel());
+  // Asked to stand, the guitar leans on the floor by the wall instead of hanging there.
+  assert.ok(room.take('good:guitar-honey')); room.point(-half + .25, wallB + .7);
+  assert.ok(room.ghost.hung); assert.ok(room.stand());
+  assert.ok(!room.ghost.hung); assert.ok(room.stand()); assert.ok(room.ghost.hung); assert.ok(room.cancel());
+  // A clock only hangs.
+  assert.ok(room.take('good:ware-clock')); room.point(0, 1.8);
+  assert.deepEqual([room.ghost.ok, room.ghost.problem], [false, 'Hang it on a wall']); assert.equal(room.stand(), false);
+  room.point(half - .2, 1.5);
+  if (room.ghost.ok) assert.ok(room.drop()); else assert.ok(room.cancel());
+  // A wall shelf takes a mug, carries it along the wall, and goes to storage with it.
+  const rear = wallFaces(room.plan).filter(f => f.run === 'a' && f.at === home.depth).sort((p, q) => (q.to - q.from) - (p.to - p.from))[0], mid = (rear.from + rear.to) / 2;
+  assert.ok(room.take('good:ware-shelf')); room.point(mid, home.depth - .2);
+  assert.ok(room.ghost.hung && room.ghost.ok, room.ghost.problem); assert.ok(room.drop());
+  const shelf = room.pieces.findIndex(p => p.model === 'good:ware-shelf'), board = room.pieces[shelf];
+  assert.ok(room.take('good:nyc-mug-0')); room.point(board.a + .2, board.b);
+  assert.ok(room.ghost.ok, room.ghost.problem); assert.ok(room.drop());
+  let mug = room.pieces.find(p => p.model === 'good:nyc-mug-0');
+  assert.equal(mug.on, shelf); assert.equal(mug.y, r2(board.y + board.h));
+  room.point(board.a - .3, board.b); assert.equal(room.hover, shelf); assert.ok(room.grab());
+  room.point(board.a + .3, home.depth - .2); assert.ok(room.ghost.ok, room.ghost.problem); assert.ok(room.drop());
+  const moved = room.pieces[room.pieces.findIndex(p => p.model === 'good:ware-shelf')];
+  mug = room.pieces.find(p => p.model === 'good:nyc-mug-0');
+  assert.ok(Math.abs(moved.a - board.a - .3) < .011 && Math.abs(mug.a - moved.a - .2) < .011 && mug.on === room.pieces.indexOf(moved));
+  // Saved and read back, hung things and all.
+  const again = player(); again.sim.purchases = { ...sim.purchases }; again.keys.restore(JSON.parse(JSON.stringify(keys.record())));
+  assert.deepEqual(again.keys.layout(home), keys.layout(home));
+  room.point(moved.a - .3, moved.b); assert.ok(room.store());
+  assert.deepEqual(room.storage().filter(row => /mug|shelf/i.test(row.name)).map(row => row.count), [1, 1]);
+  // The seller's prints come down with the staging: a floor the player furnishes has walls of its own.
+  assert.equal(homePlan(home, 0).own, false); assert.equal(room.plan.own, true);
 });

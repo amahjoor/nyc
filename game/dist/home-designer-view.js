@@ -7,7 +7,8 @@ import { kindOf } from './home-catalog.js';
 import { createDesigner } from './home-designer.js';
 import { roomPoint } from './room.js';
 
-const TINT = { seat: '#b98a63', table: '#8f6a4a', bed: '#6f8fae', store: '#7c6a58', light: '#d9b65c', plant: '#6f9a6a', other: '#8b8f8c', top: '#e6dcc4' };
+const TINT = { seat: '#b98a63', table: '#8f6a4a', bed: '#6f8fae', store: '#7c6a58', light: '#d9b65c', plant: '#6f9a6a', other: '#8b8f8c', top: '#e6dcc4', wall: '#e9b44c' };
+const hung = piece => piece.on === -2;
 function tintOf(model) {
   const kind = kindOf(model);
   if (kind.sort === 'top') return kind.plant ? TINT.plant : kind.light ? TINT.light : TINT.top;
@@ -42,8 +43,10 @@ export function drawPlan(context, width, height, room, { pieces, hover = -1, hel
   for (const index of order) {
     const piece = pieces[index], lifted = held?.from === index;
     context.globalAlpha = lifted ? .28 : 1;
-    context.fillStyle = tintOf(piece.model); context.fillRect(...rect(piece));
-    context.strokeStyle = index === hover ? '#ffffff' : '#1b1f22'; context.lineWidth = index === hover ? 2.5 : 1; context.strokeRect(...rect(piece, index === hover ? 1 : 0));
+    // What hangs on a wall is drawn as a bar along it, thick enough to see and to point at.
+    const bar = hung(piece) ? Math.max(0, 2.5 - Math.min(piece.w, piece.d) * scale / 2) : 0;
+    context.fillStyle = bar || hung(piece) ? TINT.wall : tintOf(piece.model); context.fillRect(...rect(piece, bar));
+    context.strokeStyle = index === hover ? '#ffffff' : '#1b1f22'; context.lineWidth = index === hover ? 2.5 : 1; context.strokeRect(...rect(piece, bar + (index === hover ? 1 : 0)));
     // Which way it faces: a line along its back.
     if (kindOf(piece.model).seat || kindOf(piece.model).bed) {
       const [da, db] = [[0, -1], [-1, 0], [0, 1], [1, 0]][piece.turn];
@@ -54,8 +57,9 @@ export function drawPlan(context, width, height, room, { pieces, hover = -1, hel
     context.globalAlpha = 1;
   }
   if (ghost) {
-    context.globalAlpha = .62; context.fillStyle = ghost.ok ? '#6fd08c' : '#e0584a'; context.fillRect(...rect(ghost));
-    context.globalAlpha = 1; context.strokeStyle = ghost.ok ? '#eafff0' : '#ffd9d3'; context.lineWidth = 2; context.strokeRect(...rect(ghost));
+    const bar = ghost.hung ? Math.max(0, 2.5 - Math.min(ghost.w, ghost.d) * scale / 2) : 0;
+    context.globalAlpha = .62; context.fillStyle = ghost.ok ? '#6fd08c' : '#e0584a'; context.fillRect(...rect(ghost, bar));
+    context.globalAlpha = 1; context.strokeStyle = ghost.ok ? '#eafff0' : '#ffd9d3'; context.lineWidth = 2; context.strokeRect(...rect(ghost, bar));
   }
   if (player) { context.fillStyle = '#ffffff'; context.beginPath(); context.arc(x(player.a), y(player.b), 3.5, 0, Math.PI * 2); context.fill(); }
   return { toFloor: (px, py) => ({ a: (px - left) / scale, b: (py - top) / scale }), scale };
@@ -102,8 +106,8 @@ export function createDesignerView({ $, sim, keys, life, setView, notice, onOpen
     $('designer-count').textContent = room.count + ' / ' + room.limit;
     const ease = room.comfort();
     $('designer-comfort').textContent = ease.level + ' · comfort ' + ease.score + ' of ' + ease.of + (ease.missing.length ? ' · still to come: ' + ease.missing.slice(0, 3).join(', ') : ' · everything a home needs');
-    if (held) say(kindOf(held.model).name + (ghost?.ok ? ' · click to set down' : ' · ' + (ghost?.problem || 'point at the floor')));
-    else if (room.hover >= 0) say(kindOf(room.pieces[room.hover].model).name + ' · click to pick up · R turn · X store');
+    if (held) say(kindOf(held.model).name + (ghost?.ok ? (ghost.hung ? ' · click to hang · [ ] lower or higher' + (kindOf(held.model).sort === 'wall' ? '' : ' · H stand it instead') : ' · click to set down' + (held.stood ? ' · H hang it instead' : '')) : ' · ' + (ghost?.problem || 'point at the floor')));
+    else if (room.hover >= 0) say(kindOf(room.pieces[room.hover].model).name + (hung(room.pieces[room.hover]) ? ' · click to take down · X store' : ' · click to pick up · R turn · X store'));
     else if (!status.textContent || /click to|point at/.test(status.textContent)) say('Point at a piece, or choose one from storage.');
   }
   const act = { drop: () => room.drop(), grab: () => room.grab(), turn: step => room.turn(step), store: () => room.store(), cancel: () => room.cancel() };
@@ -122,7 +126,8 @@ export function createDesignerView({ $, sim, keys, life, setView, notice, onOpen
     if (event.button === 2) act.turn(1); else press();
   });
   canvas.addEventListener('contextmenu', event => event.preventDefault());
-  canvas.addEventListener('wheel', event => { if (room) { event.preventDefault(); act.turn(event.deltaY > 0 ? 1 : -1); dirty = true; } }, { passive: false });
+  // The wheel turns a piece. For one held against a wall it moves it up and down the wall.
+  canvas.addEventListener('wheel', event => { if (room) { event.preventDefault(); if (room.ghost?.hung) room.shelf(event.deltaY > 0 ? -1 : 1); else act.turn(event.deltaY > 0 ? 1 : -1); dirty = true; } }, { passive: false });
   list.addEventListener('click', event => {
     const button = event.target.closest?.('button');
     if (room && button?.dataset.model) { room.take(button.dataset.model); room.point(pointer.a, pointer.b); dirty = true; canvas.focus(); }
@@ -158,6 +163,7 @@ export function createDesignerView({ $, sim, keys, life, setView, notice, onOpen
       else if (event.key === 'Enter' || event.code === 'Space') press();
       else if (event.key === 'Escape' || event.code === 'KeyG') { if (!act.cancel()) close(); }
       else if (event.code === 'BracketLeft' || event.code === 'BracketRight') room.shelf(event.code === 'BracketRight' ? 1 : -1);
+      else if (event.code === 'KeyH') room.stand();
       else return true;
       event.preventDefault?.(); dirty = true;
       return true;

@@ -231,23 +231,60 @@ const MOULDS = {
     m.ring(BLACK, .078, .008, [0, .185, 0], [0, 0, 0], Math.PI);
     for (const side of [-1, 1]) { m.cyl(SLATE, .04, .04, .03, [side * .063, .16, 0], [0, 0, -side * Math.PI / 2], 16); m.cyl(BLACK, .034, .034, .012, [side * .051, .16, 0], [0, 0, -side * Math.PI / 2], 16); }
   },
+  // For the wall. Each is modelled with its back on the plane z = 0.
+  clock(m) {
+    m.cyl(CHINA, .15, .15, .018, [0, .165, 0], [Math.PI / 2, 0, 0], 32); m.ring(BLACK, .152, .012, [0, .165, .012]);
+    for (let i = 0; i < 12; i++) { const t = i * Math.PI / 6; m.box(BLACK, i % 3 ? .005 : .009, i % 3 ? .018 : .028, .003, [.108 * Math.sin(t), .165 + .108 * Math.cos(t), .018], [0, 0, -t]); }
+    m.box(BLACK, .011, .075, .004, [0, .165, .02], [0, 0, 1.05]); m.box(BLACK, .008, .112, .004, [0, .165, .023], [0, 0, -1.05]); m.ball('#b63a2b', .011, [0, .165, .026], [1, 1, .5]);
+  },
+  mirror(m) {
+    m.cyl('#c3d0d6', .29, .29, .01, [0, .32, 0], [Math.PI / 2, 0, 0], 40); m.ring(OAK, .3, .02, [0, .32, .012]);
+    m.box('#e4ecee', .03, .3, .002, [-.06, .2, .011], [0, 0, -.6]); m.box('#e4ecee', .012, .2, .002, [0, .17, .011], [0, 0, -.6]);
+  },
+  wallTv(m) {
+    m.box(SLATE, .3, .2, .03, [0, .21, .015]); m.box(BLACK, 1.1, .63, .03, [0, 0, .045]);
+    m.box('#0f1820', 1.07, .6, .003, [0, .015, .0615]); m.box('#1b2733', .5, .6, .001, [-.2, .015, .0635], [0, 0, 0]);
+  },
+  pothos(m) {
+    m.box(SLATE, .03, .17, .012, [0, .6, .006]); m.cyl(CHINA, .09, .07, .13, [0, .61, .1], undefined, 14); m.cyl(SOIL, .082, .082, .006, [0, .733, .1]);
+    // Each vine comes over the rim and hangs, with a leaf every hand's breadth down it.
+    for (let i = 0; i < 9; i++) {
+      const heading = -1.3 + 2.6 * ((i * 4) % 9) / 8, at = [.05 * Math.sin(heading), .735, .1 + .05 * Math.cos(heading)], length = .28 + .34 * ((i * 5) % 7) / 7;
+      m.blade('#5d7d47', .13, .012, 2.3, stalk, at, [.6, heading, 0], 5);
+      const over = tip(at, .6, heading, .13, 2.3).at, sway = .12 + .1 * (i % 3) / 3;
+      m.blade('#5d7d47', length, .01, 0, stalk, over, [Math.PI - sway, heading, 0], 2);
+      for (let k = 0; k * .085 < length; k++) {
+        const down = k * .085, point = [over[0] + down * Math.sin(sway) * Math.sin(heading), over[1] - down * Math.cos(sway), over[2] + down * Math.sin(sway) * Math.cos(heading)];
+        m.blade(LEAF[(i + k) % 4], .075, .06, .5, oval, point, [1.9, heading + (k % 2 ? 1 : -1) * 1.1, 0], 4);
+      }
+    }
+    for (let i = 0; i < 6; i++) m.blade(LEAF[(i + 1) % 4], .1, .07, .6, oval, [0, .735, .1], [.8, -1.3 + i * .52, 0], 4);
+  },
+  shelf(m) {
+    m.box(OAK, .8, .03, .2, [0, .1, .1]);
+    for (const side of [-1, 1]) { m.box(SLATE, .02, .1, .012, [side * .3, 0, .006]); m.rod(SLATE, [side * .3, .012, .012], [side * .3, .1, .17], .008); }
+  },
 };
 
-// `foot` is the room a plant needs to stand in: its pot. Its leaves reach past that.
+// `foot` is the room a plant needs to stand in: its pot. Its leaves reach past that. `stand` is 'floor' for what stands
+// on the floor like furniture and 'wall' for what only hangs; `hangAt` is the height its middle usually hangs at.
 const ware = (form, name, price, extra = {}) => ({ sku: 'ware-' + form, name, price, model: 'ware', form, home: true, ...extra });
 const WARES = {
   florist: [
     ware('snake', 'Snake plant', 38, { plant: true }), ware('monstera', 'Monstera', 64, { plant: true, foot: .34 }), ware('fig', 'Fiddle-leaf fig', 140, { plant: true, stand: 'floor', foot: .44 }),
     ware('fern', 'Boston fern', 32, { plant: true, foot: .28 }), ware('orchid', 'Orchid', 45, { plant: true, foot: .16 }), ware('tulips', 'Tulips in a vase', 28, { plant: true, foot: .15 }),
     ware('cactus', 'Cactus', 12, { plant: true }), ware('herbs', 'Kitchen herbs', 24, { plant: true }),
+    ware('pothos', 'Trailing pothos for the wall', 48, { plant: true, stand: 'wall', hangAt: 1.75 }),
   ],
   housewares: [
     ware('kettle', 'Kettle', 35, { brew: true }), ware('press', 'French press', 30, { brew: true }), ware('toaster', 'Toaster', 40), ware('dutch', 'Cast-iron pot', 85),
     ware('plates', 'Plates and bowls', 42), ware('knives', 'Knife block', 60), ware('fruit', 'Fruit bowl', 28), ware('vase', 'Stoneware vase', 30), ware('candles', 'Candles on a tray', 18),
+    ware('clock', 'Wall clock', 45, { stand: 'wall', hangAt: 2 }), ware('mirror', 'Round mirror', 120, { stand: 'wall' }), ware('shelf', 'Wall shelf', 55, { stand: 'wall', shelf: true, hangAt: 1.35 }),
   ],
   electronics: [
     ware('turntable', 'Turntable', 180, { media: true }), ware('speaker', 'Bookshelf speaker', 120), ware('laptop', 'Laptop computer', 320, { media: true }),
     ware('console', 'Game console', 250, { media: true }), ware('headphones', 'Headphones on a stand', 95), ware('smart', 'Smart speaker', 50, { media: true }), ware('fan', 'Desk fan', 45),
+    ware('wallTv', 'Wall-mounted television', 650, { media: true, stand: 'wall', hangAt: 1.3 }),
   ],
 };
 // The pieces of the furniture set each trade also sells.

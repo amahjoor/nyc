@@ -245,7 +245,8 @@ export function buildPremises(plan,floor,pack,cars,vehicleMeshes,layer=ROOM_LAYE
   const root=new THREE.Group(),s=surfaces();
   const lamps=homeFixtures(plan);
   interiorShell(s,plan,lamps);
-  const print=plan.style==='residence'?hangPrint(root,s,plan):null;
+  // The photograph on the wall is the seller's, like the furniture. A floor the player furnishes has bare walls to hang things on.
+  const print=plan.style==='residence' && !plan.own?hangPrint(root,s,plan):null;
   const finish=plan.finish||['','#dfded5','#95775d','#a9917b','#69818a','#445966'];
   const palette={wood:finish[2],woodDark:finish[5],carpet:finish[4],carpetDarker:finish[5],carpetBlue:finish[4],carpetWhite:'#e4dfce',plant:'#518568'};
   // What the player bought elsewhere is not in the furniture set. Each such thing is its shop's own model, added below.

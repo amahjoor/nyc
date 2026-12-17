@@ -228,7 +228,7 @@ export function homePlan(home,level=0,pieces=null) {
   for(const w of walls)w.h=floorHeight-.10;
   const returns=home.corner?[{side:home.corner,length:Math.min(depth*.44,front.back)}]:[];
   return {property:home,width,depth,rooms,things,walls,seats,returns,openings,staff:[],finish,ceiling:floorHeight,frontRoom:front.kind,panoramic:['corner','open','loft'].includes(layout)||home.floor>8,
-    style:'residence',name:home.name,entry,level};
+    style:'residence',name:home.name,entry,level,own:Boolean(pieces)};
 }
 
 export function garagePlan(spaces) {

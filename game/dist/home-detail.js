@@ -296,10 +296,13 @@ function wallHangings(m,r,classic,wood){
       }
       continue;
     }
+    // The prints are staging. Once the floor is the player's own, its walls are for what they hang there.
+    if(r.own)continue;
     const count=wall.w>4.73?3:wall.w>2.94?2:1;
     const size=Math.min(wall.entry?.58:.94,(wall.w*.563)/count-.085,h-1.44);
     for(let i=0;i<count;i++)print(f,(i+.5-count*.5)*(size+.069),.001,cy,size,pick(index+i),wood);
   }
+  if(r.own)return;
   if(Math.abs(r.entry.a)>half-1){
     const side=Math.sign(r.entry.a),start=r.rooms[0].back,span=r.depth-start-1.35;
     const count=Math.max(1,Math.floor(span/1.77));

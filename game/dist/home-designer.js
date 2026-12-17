@@ -4,10 +4,11 @@
 // up, turned where it stands or sent to storage. With a piece in hand, from the room or from
 // storage, a ghost of it follows the pointer and shows where it would stand; it is set down
 // there, turned, or put away. A piece that does not quite fit slides to the nearest place that
-// does, so it sits flush against a wall or beside the sofa without fine aiming. Each change is
-// saved as it is made and reported, so that the room can be drawn again.
+// does, so it sits flush against a wall or beside the sofa without fine aiming. A print, a clock
+// or a shelf held near a wall goes on the wall, at the height such things hang, or higher and
+// lower as asked. Each change is saved as it is made and reported, so that the room can be drawn again.
 import { kindOf, furnitureSku, furnitureModel, footprint } from './home-catalog.js';
-import { placeProblem, movePiece, takePiece, addPiece, pieceAt, carried, MAX_PIECES } from './home-decor.js';
+import { placeProblem, movePiece, takePiece, addPiece, pieceAt, carried, hangSpot, hangPiece, isHung, MAX_PIECES } from './home-decor.js';
 import { homePlan } from './home-plans.js';
 
 // How far a piece slides to find room, and the steps it tries, nearest first.
@@ -19,7 +20,7 @@ for (let i = -Math.round(REACH / STEP); i <= Math.round(REACH / STEP); i++) for 
 }
 SLIDES.sort((p, q) => p[2] - q[2]);
 const cm = value => Math.round(value * 100) / 100 || 0;
-const sorts = { floor: 0, top: 1 };
+const sorts = { floor: 0, top: 1, wall: 2 };
 
 export function createDesigner({ home, level = 0, keys, onChange = () => {}, say = () => {} }) {
   let pieces = keys.arrange(home, level), plan = homePlan(home, level, pieces);
@@ -41,10 +42,21 @@ export function createDesigner({ home, level = 0, keys, onChange = () => {}, say
   // Where the piece in hand would stand if it were set down now.
   function aim() {
     if (!held) { ghost = null; return; }
-    const from = held.from >= 0 ? pieces[held.from] : null;
+    const kind = kindOf(held.model);
+    // A piece keeps the size it has in this home. One coming off a wall rests at the size the catalogue gives it.
+    const from = held.from >= 0 && !isHung(pieces[held.from]) ? pieces[held.from] : null;
     const swap = from ? ((held.turn - from.turn) % 4 + 4) % 2 : 0;
-    const size = from ? { w: swap ? from.d : from.w, d: swap ? from.w : from.d, h: from.h } : { ...footprint(held.model, held.turn), h: kindOf(held.model).h };
+    const size = from ? { w: swap ? from.d : from.w, d: swap ? from.w : from.d, h: from.h } : { ...footprint(held.model, held.turn), h: kind.h };
     const base = { model: held.model, turn: held.turn, ...size, y: 0, on: -1 };
+    if (kind.hang && !held.stood) {
+      // Over a table or a shelf that will take it, it is set down there. Otherwise, near a wall, it hangs.
+      const rest = { shelf: held.shelf }, here = { ...base, a: cm(pointer.a), b: cm(pointer.b) };
+      if (kind.sort === 'wall' || placeProblem(plan, pieces, here, held.from, rest) || !(rest.y > 0)) {
+        const spot = hangSpot(plan, pieces, held.model, pointer.a, pointer.b, held.from, held.bottom);
+        if (spot) { ghost = { ...spot.piece, hung: true, ok: !spot.problem, problem: spot.problem }; return; }
+        if (kind.sort === 'wall') { ghost = { ...here, y: kind.hangAt - kind.h / 2, hung: true, ok: false, problem: 'Hang it on a wall' }; return; }
+      }
+    }
     let found = null, reason = '';
     for (const [da, db] of SLIDES) {
       const trial = { ...base, a: cm(pointer.a + da), b: cm(pointer.b + db) }, rest = { shelf: held.shelf };
@@ -81,7 +93,8 @@ export function createDesigner({ home, level = 0, keys, onChange = () => {}, say
     /** Pick up the piece under the pointer. It stays where it is until it is set down somewhere else. */
     grab() {
       if (held || hover < 0) return false;
-      held = { model: pieces[hover].model, turn: pieces[hover].turn, from: hover, shelf: undefined };
+      // Something taken off a wall goes back up at the height it hung.
+      held = { model: pieces[hover].model, turn: pieces[hover].turn, from: hover, shelf: undefined, bottom: isHung(pieces[hover]) ? pieces[hover].y : undefined };
       hover = -1; aim();
       return true;
     },
@@ -97,21 +110,35 @@ export function createDesigner({ home, level = 0, keys, onChange = () => {}, say
     turn(step = 1) {
       if (held) { held.turn = ((held.turn + step) % 4 + 4) % 4; aim(); return true; }
       if (hover < 0) return false;
+      if (isHung(pieces[hover])) { say('It hangs flat against the wall'); return false; }
       const piece = pieces[hover], turned = movePiece(plan, pieces, hover, piece.a, piece.b, piece.turn + step);
       if (typeof turned === 'string') { say(turned); return false; }
       return commit(turned);
     },
-    /** Try the next shelf up or down for a small thing in hand. */
+    /** Try the next shelf up or down for a small thing in hand, or hang what is against a wall a hand higher or lower. */
     shelf(step = 1) {
-      if (!held || kindOf(held.model).sort !== 'top') return false;
+      if (!held) return false;
+      if (ghost?.hung) { held.bottom = cm((held.bottom ?? ghost.y) + step * .1); aim(); if (ghost?.hung) held.bottom = ghost.y; return true; }
+      if (kindOf(held.model).sort !== 'top') return false;
       held.shelf = Math.max(0, (held.shelf ?? ghost?.shelf ?? 0) + step); aim();
+      return true;
+    },
+    /** A print in hand near a wall hangs on it. Asked to stand instead, it leans on the floor or a table there; asked again, it hangs. */
+    stand(stood = !held?.stood) {
+      if (!held || !kindOf(held.model).hang || kindOf(held.model).sort === 'wall') return false;
+      held.stood = stood; aim();
       return true;
     },
     /** Set the piece in hand down where its ghost shows. */
     drop() {
       if (!held) return false;
       if (!ghost?.ok) { say(ghost?.problem || 'It cannot go there'); return false; }
-      const next = held.from >= 0 ? movePiece(plan, pieces, held.from, ghost.a, ghost.b, held.turn, ghost.shelf)
+      let next;
+      if (ghost.hung) next = hangPiece(plan, pieces, held.from, held.model, pointer.a, pointer.b, held.bottom);
+      else if (held.from >= 0 && isHung(pieces[held.from])) {
+        // Off the wall and onto a table or the floor: it comes down as a thing newly set there.
+        next = addPiece(plan, takePiece(pieces, held.from).pieces, held.model, ghost.a, ghost.b, held.turn, ghost.shelf);
+      } else next = held.from >= 0 ? movePiece(plan, pieces, held.from, ghost.a, ghost.b, held.turn, ghost.shelf)
         : addPiece(plan, pieces, held.model, ghost.a, ghost.b, held.turn, ghost.shelf);
       if (typeof next === 'string') { say(next); return false; }
       return commit(next);

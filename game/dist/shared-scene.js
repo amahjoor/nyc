@@ -63,7 +63,7 @@ export const validCraft = r => Array.isArray(r) && r.length===11 && craftName(r[
 // pieces, each a model, where it stands, its size, quarter turns, height and what it rests on.
 export const validDecor = rows => Array.isArray(rows) && rows.length<=160 && rows.every(r=>Array.isArray(r) && r.length===9 &&
   typeof r[0]==='string' && /^[\w:.-]{1,64}$/.test(r[0]) && r.slice(1,6).every(v=>finite(v,100)) && [0,1,2,3].includes(r[6]) &&
-  finite(r[7],10) && Number.isInteger(r[8]) && r[8]>=-1 && r[8]<160);
+  finite(r[7],10) && Number.isInteger(r[8]) && r[8]>=-2 && r[8]<160);
 /** Whoever rides along names the craft alone. */
 export const validAboard = r => Array.isArray(r) && r.length===1 && craftName(r[0]);
 export const packCraft = ride => [ride.home.id,round(ride.x),round(ride.y),round(ride.z),
