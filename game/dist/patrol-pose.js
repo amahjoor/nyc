@@ -9,6 +9,13 @@ import {turn} from './standing-reach.js';
 const X=[1,0,0],Y=[0,1,0];
 const smooth=t=>t<0?0:t>1?1:t*t*(3-2*t);
 
+// A door animation blends the root quaternion with the chassis. Reset
+// every axis on foot, including the half-turn aliases of a reverse yaw.
+export function placePatrol(mesh,officer){
+  mesh.position.set(officer.x,officer.y||0,officer.z);
+  mesh.rotation.set(0,officer.angle,0,'YXZ');
+}
+
 // A single draw for the stock, receiver, optic and ribbed fore-end.
 // It shares the avatar's frame so the shoulder and both grips can
 // drive one rigid prop independently of a particular animation clip.
@@ -90,13 +97,16 @@ export function fitPatrol(rig,pose,gun,officer,target,now){
   if(officer.kneel)kneel(rig,pose,chain,officer.kneel);
   const shoulder=chain.frame(rig.index.get('upperarm_r')).p;
   const lift=smooth(officer.ready??0),kick=officer.firedAt==null?0:Math.exp(-17*Math.max(0,now-officer.firedAt));
-  const dx=target.x-officer.x,dz=target.z-officer.z;
-  const yaw=Math.atan2(dx,dz)-officer.angle;
-  const across=Math.max(-.62,Math.min(.62,Math.atan2(Math.sin(yaw),Math.cos(yaw))));
-  const pitch=Math.atan2(shoulder.y+officer.y-target.y,Math.max(.75,Math.hypot(dx,dz)));
+  // Aim from the planted stock in the pose's local frame. Its offset
+  // from the root changes as the torso lowers or leans into the shot.
+  gun.position.copy(shoulder).add(new Vector3(.072,.041-.077*(1-lift),.025));
+  const wx=target.x-officer.x,wz=target.z-officer.z;
+  const c=Math.cos(officer.angle),s=Math.sin(officer.angle);
+  const dx=wx*c-wz*s-gun.position.x,dz=wx*s+wz*c-gun.position.z;
+  const across=Math.max(-.62,Math.min(.62,Math.atan2(dx,dz)));
+  const pitch=Math.atan2(gun.position.y+(officer.y||0)-target.y,Math.max(.1,Math.hypot(dx,dz)));
   const q=qmul(qaxis(Y,across*lift+.51*(1-lift)),qaxis(X,.54*(1-lift)+pitch*lift-kick*.036));
   gun.quaternion.fromArray(q);
-  gun.position.copy(shoulder).add(new Vector3(.072,.041-.077*(1-lift),.025));
   gun.position.add(new Vector3(...qrot(q,[0,0,.265-kick*.026])));
   const hold=(side,offset,style,orientation)=>{
     const goal=new Vector3(...offset).applyQuaternion(gun.quaternion).add(gun.position);

@@ -36,7 +36,7 @@ import { cabinVisit } from '../dist/car-door.js';
 import { fitDoorPose, doorwayRoot } from '../dist/car-door-pose.js';
 import {streetTraces} from '../dist/street-traces.js';
 import {updateRestraints,disposeRestraints} from '../dist/restraints.js';
-import {patrolCarbine,fitPatrol} from '../dist/patrol-pose.js';
+import {patrolCarbine,fitPatrol,placePatrol} from '../dist/patrol-pose.js';
 import { cabinSeatPoint, placeDriverCamera, throughDoorCamera, seatPlayer } from '../dist/driver-cabin.js';
 import test, { afterEach } from 'node:test';
 import assert from 'node:assert/strict';
@@ -449,7 +449,7 @@ async function bootHarness({ stored = null, displayStored = null, unavailableSto
       assert.equal(fullIndex.stats.buildingFeatures,index.stats.buildingFeatures);
       return createCityStream(geometryIndex,options);
     },
-    chaseVehicle, updateChaseHeight, clearTraffic, createCafeQuestions, createShopLens, seesStreet, renderEnclosedShop, doorwayFraming, createRoomCamera, MERCER_STREET, mercerShops, neighborhoodShops, cabinSeatPoint, createRearView, placeDriverCamera, throughDoorCamera, seatPlayer, fitDoorPose, doorwayRoot, streetTraces, updateRestraints, disposeRestraints, patrolCarbine, fitPatrol, cabinVisit, createCityGround, worldToGeographic, atlasZoomFor, createRoadStream, nearestStreet, localDestinations, createCityNavigation,
+    chaseVehicle, updateChaseHeight, clearTraffic, createCafeQuestions, createShopLens, seesStreet, renderEnclosedShop, doorwayFraming, createRoomCamera, MERCER_STREET, mercerShops, neighborhoodShops, cabinSeatPoint, createRearView, placeDriverCamera, throughDoorCamera, seatPlayer, fitDoorPose, doorwayRoot, streetTraces, updateRestraints, disposeRestraints, patrolCarbine, fitPatrol, placePatrol, cabinVisit, createCityGround, worldToGeographic, atlasZoomFor, createRoadStream, nearestStreet, localDestinations, createCityNavigation,
     createStreetDetail:(manifest,options)=>createStreetDetail(manifest,{...options,now:()=>timestamp}),
     renderStats, performanceName, availableCents, formatMoney, payFor, purchaseLimit, vehicleHandling, ...vehicleDetail, ...vehicleDamage, createCarSmoke, createCentralPark, GUN, carTop, setCarShell, nearestShotActor, shotObstruction, shotPose, traceShopShot, beforeDrop, fitCarExit, fitFallPose, fitPitchFeet, shared, ROOM_LAYER,
     fitPlayerBite, fitPurchase, carryPizzaBox, fitPlayerReading, fitFareTap, fingerPose, pinchOffset, setHandSource, isOpen, setOpeningHours, roomPoint, roomLocal, behindPartition, crossesFixture, roomRayDistance, roomOccupants, roomUnderFire, seatApproach, seatEyeOffset, seatHeight, beginRegisterTake, updateClerk, registerAction, fleeShop, inviteCustomer, populateShop, roomOccupantHit, createHumanShop:(meta,options)=>createHumanShop(meta,{...options,base:'./human/'}), createHumanMesh, createMotion, createAnimator, fitPose, streetStance, createFootwork, createPlayerAttention, fitJump, beforeBrace, fitBrace, coffeeVessel, fitDrink, gripOffsetFor, writeMovements, streetSight, createFigures, loadPerson, savePerson, foodPreviewOptions,openFoodCounter,openInventory,stepCounterOrder,promptTableService,browseShop, changeClothes, ownedWearables, wearing, createStreetLitter, createStreetScans, favoriteGift, fittedLook, patrolAppearance, carriedItems,createFoodHand,createContainerTosses,

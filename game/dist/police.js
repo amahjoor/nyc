@@ -1002,7 +1002,12 @@ export class Police {
   }
 
   _officerFire(officer, dt, shooting, away, driving, speed) {
-    const steady = shooting && !officer.cuffing && officer.sees && away<OFFICER.range && officer.speed<1 && !this.sim.ending;
+    // Retain the turn toward a moving target, but don't fire during a
+    // pivot, a doorway transition or while the weapon is still down.
+    const p=this.sim.player,heading=Math.atan2(p.x-officer.x,p.z-officer.z);
+    const aligned=officer.aiming && Math.abs(turnDelta(officer.angle,heading))<.32 &&
+      (officer.unit!=='esu' || officer.ready>=.98);
+    const steady = shooting && aligned && !officer.cuffing && officer.sees && away<OFFICER.range && officer.speed<1 && !this.sim.ending;
     officer.settle = steady ? Math.min(AIM.settle,(officer.settle || 0)+dt) : Math.max(0,(officer.settle || 0)-dt*3);
     if (!steady) officer.burst=0;
     if (!steady || officer.settle<AIM.raise) return;
@@ -1034,7 +1039,7 @@ export class Police {
     }
     officer.firedAt=sim.elapsed;
     const reach=officer.unit==='esu'?.84:.5;
-    this.shots.push({at:sim.elapsed,hit,x:officer.x+Math.sin(officer.angle)*reach,y,z:officer.z+Math.cos(officer.angle)*reach,
+    this.shots.push({at:sim.elapsed,by:officer.id,hit,x:officer.x+Math.sin(officer.angle)*reach,y,z:officer.z+Math.cos(officer.angle)*reach,
       tx:target.x,ty:target.y,tz:target.z});
     this.shotsFired++;
     if (hit){

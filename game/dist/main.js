@@ -88,7 +88,7 @@ import { cabinVisit } from './car-door.js';
 import { fitDoorPose, doorwayRoot } from './car-door-pose.js';
 import {streetTraces} from './street-traces.js';
 import {updateRestraints,disposeRestraints} from './restraints.js';
-import {patrolCarbine,fitPatrol} from './patrol-pose.js';
+import {patrolCarbine,fitPatrol,placePatrol} from './patrol-pose.js';
 import { fitCarExit } from './exit-pose.js';
 import { fitFallPose } from './fall-pose.js';
 import { createMotion, createAnimator, fitPose, gripOffsetFor } from './body-motion.js';
@@ -3280,7 +3280,7 @@ function drawOfficers(dt,p,extras){
     const {body,gun,animator,fitted}=model, {mesh,rig}=body;
     mesh.visible=Boolean(crowd?.mesh.visible);
     if(!mesh.visible) continue;
-    mesh.position.set(officer.x,officer.y||0,officer.z);mesh.rotation.y=officer.angle;
+    placePatrol(mesh,officer);
     const pose=animator.update(dt,{walkStyle:castWalkStyle(member),speed:officer.speed,strideScale:rig.stride,grounded:!officer.airborne,vy:officer.vy,aim:officer.aiming,held:officer.cuffing?'cuffing':null});
     if(r) moves.sample(r.clip,r.time,pose);
     fitPose(moves,rig,pose,fitted);
@@ -3292,8 +3292,17 @@ function drawOfficers(dt,p,extras){
     if(model.long){
       gun.visible=!officer.cuffing && !r && !officer.exiting && sim.police.roadside?.id!==officer.id;
       if(gun.visible){
-        sightTarget.set(p.x,(p.y||0)+(sim.seat?.weight>.5?.85:1.1),p.z);
+        sightTarget.set(p.x,(p.y||0)+(p.mode==='drive'?.9:sim.seat?.85:1.1),p.z);
         fitPatrol(rig,fitted,gun,officer,sightTarget,sim.elapsed);
+        // Sample the posed muzzle once. A flash should stay where it
+        // happened if the character turns during the next few frames.
+        if(sim.elapsed-officer.firedAt<.06){
+          const shot=sim.police.shots.find(s=>s.by===officer.id && s.at===officer.firedAt);
+          if(shot && !shot.placed){
+            const muzzle=gun.localToWorld(sightTarget.set(0,0,.53));
+            shot.x=muzzle.x;shot.y=muzzle.y;shot.z=muzzle.z;shot.placed=true;
+          }
+        }
       }
     }
     body.setWound(officer.wound);

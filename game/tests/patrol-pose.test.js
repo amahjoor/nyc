@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Group,Matrix4,Vector3} from '../dist/vendor/three.module.min.js';
-import {fitPatrol,patrolCarbine} from '../dist/patrol-pose.js';
+import {fitPatrol,patrolCarbine,placePatrol} from '../dist/patrol-pose.js';
 import {limbFit} from '../dist/limb-fit.js';
 import {handProbe} from './hand-probe.js';
 import {nearestShotActor} from '../dist/weapon-aim.js';
@@ -43,4 +43,23 @@ test('the fallback contact volume drops with a lowered officer',()=>{
   actor.kneel=1;
   assert.ok(!cast(1.6));
   assert.equal(cast(1.2).zone,'head');
+});
+
+test('after leaving a tilted reverse-facing car the sights track a moving target at different heights',()=>{
+  const sample=handProbe('aim')(3),mesh=new Group(),gun=patrolCarbine({mesh});
+  for(const angle of [Math.PI-.57,-2.85,Math.PI*2+.6,-1.78,1.2]){
+    for(const [yaw,rise,kneel] of [[-.28,1,0],[.31,-1.2,.48],[-.20,1.4,1],[.12,0,1]]){
+      const actor={x:145,y:7.36,z:-81,angle,ready:1,kneel};
+      const target=new Vector3(actor.x+6*Math.sin(angle+yaw),actor.y+1.1+rise,actor.z+6*Math.cos(angle+yaw));
+      mesh.rotation.set(.055,angle,-.04,'XYZ');
+      mesh.quaternion.normalize();
+      placePatrol(mesh,actor);
+      sample(.33,new Matrix4(),(rig,pose)=>{
+        fitPatrol(rig,pose,gun,actor,target,2);
+        const tip=gun.localToWorld(new Vector3(0,0,.53)),axis=gun.getWorldDirection(new Vector3());
+        assert.ok(target.clone().sub(tip).normalize().dot(axis)>.999999);
+        assert.ok(new Vector3(0,1,0).applyQuaternion(mesh.quaternion).y>.999999);
+      },()=>{});
+    }
+  }
 });

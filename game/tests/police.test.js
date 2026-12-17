@@ -923,3 +923,22 @@ test('a hit in the knee interrupts pursuit and a later hit leaves two local mark
   assert.equal(o.wound.fatal,true);
   assert.ok(police.downOfficers.includes(o));
 });
+
+test('officers cannot fire while looking away or before a two-handed weapon is up',()=>{
+  const sim=new Simulation(grid()),p=sim.player,c=sim.police;
+  const officer={x:p.x,y:0,z:p.z-6,angle:Math.PI,unit:'esu',ready:1,speed:0,sees:true,
+    aiming:true,fire:0,settle:2,burst:1,id:'turn'};
+  const tick=()=>c._officerFire(officer,.02,true,6,false,0);
+  tick();
+  assert.equal(c.shots.length,0);
+  officer.angle=0;officer.ready=.7;
+  tick();
+  assert.equal(c.shots.length,0);
+  officer.ready=1;officer.aiming=false;
+  tick();
+  assert.equal(c.shots.length,0);
+  officer.aiming=true;
+  tick();
+  assert.equal(c.shots.length,1);
+  assert.equal(c.shots[0].by,officer.id);
+});
