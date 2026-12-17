@@ -11,6 +11,11 @@ This checklist tracks the web and desktop game. A checked item has been exercise
 - [x] Step out in front of a rider. Listen for a warning, watch them brake and give them room to get going again. Check traffic signals and crossings too.
 - [x] Check a shop alarm followed by a serious incident. Confirm officers can see through a front or return pane and take the entrance, respond from other blocks and stay visible after falling. Listen to the siren at a stopped car.
 - [x] Watch approaching crews leave patrol cars. Check a specialist taking a knee with a long gun and standing again to move.
+- [ ] Follow a call from the first patrol to later backup. Watch where each vehicle came from and how long it takes to reach the block.
+- [x] Watch an officer exit a car facing away, turn and track a moving target from a standing and kneeling position. Check the muzzle and the timing of shots.
+- [ ] Stay inside after the first patrol goes down. Listen for the siren at the car, watch for the next search team at the door and check that fallen people stay in place.
+- [ ] Follow an investigation from arrival through scene work and removal. Look for distinct medical, investigative and transport roles, including inside shops.
+- [ ] Visit a full basketball court and a small playground. Check stripes, hoop heights, net, backboard, rim and where a shot scores.
 - [x] Look for visible wounds on responders and other people after a hit. Check the floor and scene cleanup.
 - [x] Watch an officer checking traffic. Their gaze, hands and attention should move with the work.
 - [x] Park next to a post and approach the door. Check for a restricted opening or another safe way in. Try a complete vehicle arrest, from a stop and a chance to comply through getting out and being cuffed.
