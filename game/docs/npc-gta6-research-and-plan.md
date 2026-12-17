@@ -2,7 +2,7 @@
 
 Researched 14 December 2026. Progress last updated 15 December 2026.
 
-This file is the local copy of the Claude doc of the same name: https://claude.ai/artifact/RDTo7C4nPVxeYitqoFF6dQ. Keep the two in step: when one changes, change the other. The raw research notes, with every source link and a confidence label on each claim, are in `research_notes/What makes GTA 6 NPCs lifelike/` at the top of the repository on the machine the research was done on. They are not committed.
+This file is the local copy of the [Claude doc of the same name](https://claude.ai/artifact/RDTo7C4nPVxeYitqoFF6dQ). Keep the two in step when either changes. The [six research files](../../research_notes/What%20makes%20GTA%206%20NPCs%20lifelike/) include the sources and a confidence label for each claim.
 
 ## Progress
 
