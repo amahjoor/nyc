@@ -16,6 +16,9 @@ This checklist tracks the web and desktop game. A checked item has been exercise
 - [ ] Stay inside after the first patrol goes down. Listen for the siren at the car, watch for the next search team at the door and check that fallen people stay in place.
 - [ ] Follow an investigation from arrival through scene work and removal. Look for distinct medical, investigative and transport roles, including inside shops.
 - [ ] Visit a full basketball court and a small playground. Check stripes, hoop heights, net, backboard, rim and where a shot scores.
+- [ ] Hold and release a shot while moving. Check the timing mark on your character in third person, first person and online.
+- [ ] Walk up to a court before a game. Play solo and then with two friends, identify the regulars who fill the other spots, and find the rest watching from the sideline.
+- [ ] Knock a loaded tray loose. Watch what breaks, what spills, how the server reacts and clears it, and how the original order is replaced.
 - [x] Look for visible wounds on responders and other people after a hit. Check the floor and scene cleanup.
 - [x] Watch an officer checking traffic. Their gaze, hands and attention should move with the work.
 - [x] Park next to a post and approach the door. Check for a restricted opening or another safe way in. Try a complete vehicle arrest, from a stop and a chance to comply through getting out and being cuffed.
