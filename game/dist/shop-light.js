@@ -376,6 +376,17 @@ export const SHOP_LIGHT = /* glsl */`
     light*=1.-.21*shade;
     spec*=1.-.51*shade;
   }
+  // The rear stair is outside the bar's light probes. Warm wall
+  // washers on the flights and a cooler strip at the turn remain
+  // visible from both levels, even at closing time.
+  if(venue>0. && p.z>d+.075) {
+    float run=p.z-d;
+    float washer=.5+.5*cos((run-2.1)*6.98);
+    float rail=smoothstep(2.8,5.5,run);
+    vec3 stairLamp=mix(vec3(1.32,.79,.48),vec3(.54,.73,1.21),rail);
+    corner=.86;
+    light=stairLamp*(.91+.36*washer+.54*max(N.y,0.)+.24*max(-N.z,0.));
+  }
   outgoingLight=(pigment*light*corner+spec)*mix(1.,.75,uNycNight);
   if (floorSurface && uNycContactRect.z>0.) {
     vec3 toPoint=p-roomEye;

@@ -218,6 +218,15 @@ export function nightDetails(m,room,turns){
   const {width:w,depth:d,finish:p}=room;
   const {wood,accent,night}=p;
   serviceWindow(m,room);
+  if(room.style==='club' && room.board && p.console){
+    const {a,lo:b}=p.rail;
+    const width=Math.min(1.67,w*.33);
+    m.box(a,b+.109,width+.064,.067,.59,2.056,wood,1);
+    for(const side of [-1,1]){
+      m.box(a,b+.063,width+.083,.016,.022,2.339+side*.276,accent,5);
+      m.rod([a+side*width*.39,b+.11,2.62],[a+side*width*.39,b+.11,3.069],.019,accent,5);
+    }
+  }
   if(room.venue)clubStairHall(m,room);
   if(p.tall)tin(m,w,d);
   if(p.vinyl||night==='social'){

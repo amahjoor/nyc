@@ -85,7 +85,9 @@ export function buildMenu(room,y,blend){
   }
   const width=Math.round(w*scale);
   const columns=Math.max(1,Math.floor(width/207)),cell=Math.floor(width/columns);
-  canvas.height=height+Math.ceil(slots.size/columns)*92;
+  const club=room.style==='club' && room.finish.console;
+  const clubPage=height+Math.ceil(slots.size/columns)*92;
+  canvas.height=clubPage+(club?height+6:0);
   // One square beside the price cards holds every copy of the house
   // blend, from the framed wall print to the stock on both shelves.
   const print=blend?.labels.length?Math.min(384,canvas.height):0;
@@ -108,7 +110,30 @@ export function buildMenu(room,y,blend){
       uv.push((u+du*s)/canvas.width,1-(v+dv*(1-t))/canvas.height);
     }
   }
-  quad(a,b,up,0,1,w,h,0,0,width,height);
+  if(club){
+    // The drinks card hangs by the taps. The illuminated board over
+    // the DJ carries the room name, sharing one texture and draw.
+    const f=room.finish,rail=f.rail;
+    const menuWidth=Math.min(1.67,room.width*.33);
+    quad(rail.a,rail.lo+.066,2.085,0,1,menuWidth,.53,0,0,width,height);
+    const top=clubPage+4;
+    const ink=f.night==='dance'?'#f1adee':f.dance?'#9ae7ef':'#f9dfa2';
+    ctx.fillStyle=f.dance?'#140f25':'#251512';ctx.fillRect(0,top,width,height);
+    ctx.lineWidth=height*.009;ctx.strokeStyle=ink;
+    ctx.strokeRect(width*.012,top+.043*height,width*.976,height*.914);
+    ctx.textBaseline='middle';ctx.textAlign='center';
+    ctx.font=(f.dance?'900 ':'italic 700 ')+Math.round(.422*height)+'px '+(f.dance?'sans-serif':'Georgia,serif');
+    ctx.fillStyle='#fff5e3';
+    ctx.fillText(f.dance?room.name.toUpperCase():room.name,width/2,top+height*.394,width*.895);
+    ctx.font='700 '+Math.round(.124*height)+'px sans-serif';
+    ctx.fillStyle=ink;
+    const venue=room.venue;
+    const line=venue?['01','02'][venue.level]+'    /    '+venue.titles[venue.level].toUpperCase()
+      :f.dance?'DANCE FLOOR':'LIVE AT THE DECKS';
+    ctx.fillText(line,width*.5,top+height*.77,width*.693);
+    for(const x of [.165,.835])ctx.fillRect(width*(x-.063),top+.761*height,width*.126,height*.014);
+    quad(a,b,up,0,1,w,h,0,top,width,height);
+  }else quad(a,b,up,0,1,w,h,0,0,width,height);
   if(print){
     drawRoastPrint(ctx,blend.edition,width+4,0,print);
     for(const p of blend.labels){
