@@ -11,6 +11,12 @@ test('every kind of place is shown under one category, and the commonest have th
   for (const entry of KINDS) assert.ok(MAP_CATEGORIES.some(category => category.id === categoryOf(entry.id)), entry.id);
   assert.deepEqual(['pizza', 'american', 'coffee', 'bodega', 'bar', 'barber', 'salon', 'nails', 'clothes', 'bank', 'laundromat', 'pharmacy', 'repair', 'hotel', 'school', 'electronics'].map(categoryOf),
     ['eat', 'eat', 'coffee', 'grocery', 'drinks', 'barber', 'beauty', 'beauty', 'clothes', 'bank', 'laundry', 'health', 'cars', 'stay', 'public', 'shops']);
+  assert.equal(categoryOf('club'),'clubs');
+  assert.equal(categoryOf('pub'),'drinks');
+  const nightlife=createPlaceLayer({kinds:KINDS.map(k=>k.label),
+    places:[['HOUSE OF YES',6574,1841,kind('american'),3],['ELSEWHERE ESPRESSO',40,55,kind('coffee'),1]]});
+  assert.equal(nightlife.totals.clubs,1);
+  assert.equal(nightlife.totals.coffee,1);
   assert.equal(categoryOf('nonsense'), null);
   // Landmarks are not a kind of business: they come in by name, as a kind of their own.
   const withLandmarks = createPlaceLayer({ kinds: [...KINDS.map(entry => entry.label), 'Landmark'], places: [['Flatiron Building', 998, -1945, KINDS.length, 0], ['A', 1000, -1900, kind('pizza'), 1]] });

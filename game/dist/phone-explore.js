@@ -17,7 +17,7 @@ export function createPhoneExplore({$,click,worldMap,locations,openPlace,summary
     frame=requestAnimationFrame(()=>{frame=0;if(!canvas.closest?.('[hidden]'))paint(last);});
   };
   let filter='all',keyOpen=false;
-  const icons={all:null,eat:'american',coffee:'coffee',grocery:'supermarket',drinks:'bar',barber:'barber',beauty:'salon',clothes:'clothes',bank:'bank',laundry:'laundromat',health:'pharmacy',homes:'homes',dealers:'dealer',cars:'repair',stay:'hotel',public:'school',shops:'hardware'};
+  const icons={all:null,eat:'american',coffee:'coffee',grocery:'supermarket',clubs:'club',drinks:'bar',barber:'barber',beauty:'salon',clothes:'clothes',bank:'bank',laundry:'laundromat',health:'pharmacy',homes:'homes',dealers:'dealer',cars:'repair',stay:'hotel',public:'school',shops:'hardware'};
   const setKey=open=>{
     keyOpen=open;$('map-key-options').hidden=!open;$('map-key-toggle').setAttribute('aria-expanded',String(open));
   };

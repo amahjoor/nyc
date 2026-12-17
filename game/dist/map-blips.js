@@ -83,7 +83,7 @@ export const BLIP = Object.fromEntries(BLIPS.map(blip => [blip.id, blip]));
 const PICTURE = {
   homes: 'house', dealers: 'car', courts: 'gym', landmark: 'civic',
   pizza: 'pizza', chinese: 'noodles', japanese: 'noodles', korean: 'noodles', thai: 'noodles', asian: 'noodles', coffee: 'coffee', juice: 'coffee', bakery: 'bakery', donuts: 'bakery', bagels: 'bakery', icecream: 'icecream',
-  burgers: 'burger', chicken: 'burger', sandwiches: 'burger', bbq: 'burger', seafood: 'fish', pub: 'bar', bar: 'bar', club: 'bar',
+  burgers: 'burger', chicken: 'burger', sandwiches: 'burger', bbq: 'burger', seafood: 'fish', pub: 'bar', bar: 'bar', club: 'note',
   mexican: 'eat', latin: 'eat', caribbean: 'eat', italian: 'eat', american: 'eat', kosher: 'eat', indian: 'eat', mediterranean: 'eat', french: 'eat', steakhouse: 'eat', european: 'eat', african: 'eat',
   bodega: 'bodega', grocery: 'market', supermarket: 'market', produce: 'market', butcher: 'butcher', fishmarket: 'fish', liquor: 'liquor',
   pharmacy: 'pharmacy', clinic: 'clinic', dentist: 'clinic', hospital: 'clinic', vet: 'paw', pets: 'paw', variety: 'tag', secondhand: 'tag', pawn: 'pawn', electronics: 'tv', phones: 'phone',

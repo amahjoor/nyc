@@ -9,6 +9,7 @@ export const MAP_CATEGORIES = [
   { id: 'eat', label: 'RESTAURANTS', colour: '#ff794f', groups: ['food', 'dining'] },
   { id: 'coffee', label: 'COFFEE & BAKERIES', colour: '#c89b6a', groups: ['cafe'] },
   { id: 'grocery', label: 'DELIS & GROCERIES', colour: '#f2c230', groups: ['bodega', 'market'] },
+  { id: 'clubs', label: 'MUSIC CLUBS', colour: '#ff81df', kinds: ['club'] },
   { id: 'drinks', label: 'BARS & LIQUOR', colour: '#b070ff', groups: ['bar', 'liquor'] },
   { id: 'barber', label: 'BARBERS', colour: '#4fd0ff', kinds: ['barber'] },
   { id: 'beauty', label: 'HAIR & NAILS', colour: '#ff6fb5', groups: ['beauty'] },
