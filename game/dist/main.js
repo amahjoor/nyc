@@ -3727,7 +3727,7 @@ function syncScene(dt,controls,fieldApproach) {
       carSmoke?.burst(impact.x,(car.y||0)+.55,impact.z,impact.speed,impact);
     }
     const lightClock=sim.onlineClock ?? elapsed;
-    const policeHeat=onlineCity?.replica ? Number(car.siren) : sim.heat;
+    const policeHeat=car.siren?(onlineCity?.replica?1:Math.max(1,sim.heat)):0;
     if(mesh.userData.update)mesh.userData.update(lightClock,car,policeHeat);
     const driver=mesh.userData.detail?.driver;
     const occupied = driver?.visible;

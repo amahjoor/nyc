@@ -266,6 +266,42 @@ test('an officer searches around shelves before opening fire at a suspect indoor
   assert.ok(Math.abs(local.a)>2.5 || local.b>3.5,'the officer goes around the shelf');
 });
 
+test('a radio call directs an existing patrol and a repeated call cannot pull cars into view',()=>{
+  const sim=new Simulation(grid()),police=sim.police;
+  const initial=new Set(patrols(sim)),point=sim.player;
+  const range=car=>Math.hypot(car.x-point.x,car.z-point.z);
+  const nearest=[...initial].sort((a,b)=>range(a)-range(b))[0];
+  sim.crime(1);
+  advance(sim,.2);
+  assert.deepEqual(patrols(sim).filter(car=>car.siren),[nearest]);
+  sim.heat=5;
+  const known=new Set(initial);
+  let previous=0;
+  for(let i=0;i<900;i++){
+    if(i%10===0)police.report(point);
+    sim.step({},1/60);
+    for(const car of patrols(sim))if(!known.has(car)){
+      assert.ok(range(car)>219,'the first visible sample is on an inbound lane, far from the street corner');
+      assert.ok(car._edge);
+      assert.ok(sim.elapsed-previous>2);
+      previous=sim.elapsed;known.add(car);
+    }
+  }
+  assert.ok(known.size>initial.size);
+  assert.equal(patrols(sim).filter(c=>c.unit==='esu').length,1);
+});
+
+test('a block without cars waits for an inbound unit, even if the crime is repeated',()=>{
+  const sim=alone(new Simulation(grid()));sim.cars=[];
+  sim.crime(3);
+  advance(sim,1);sim.crime(3);advance(sim,1.35);
+  assert.equal(patrols(sim).length,0);
+  advance(sim,.3);
+  assert.equal(patrols(sim).length,1);
+  assert.ok(patrols(sim)[0].siren);
+  assert.equal(sim.police.officers.length,0);
+});
+
 test('more stars bring more patrol cars, and they go home when it is over', () => {
   const sim = new Simulation(grid());
   const before = patrols(sim).length;
@@ -273,8 +309,15 @@ test('more stars bring more patrol cars, and they go home when it is over', () =
   sim.room = {};
   // Hidden indoors, so that nothing ends the chase early; walking is the room's business.
   sim._walk = () => {};
-  advance(sim, 12);
-  assert.ok(patrols(sim).length >= 8, `eight cars answer five stars: ${patrols(sim).length}`);
+  const original=[...patrols(sim)];
+  advance(sim, 2);
+  assert.equal(patrols(sim).filter(c=>c.siren).length,1,'the nearest patrol answers first');
+  assert.ok(original.includes(patrols(sim).find(c=>c.siren)));
+  assert.equal(patrols(sim).length,before);
+  advance(sim,10);
+  assert.ok(patrols(sim).length<8,'backup is still arriving after twelve seconds');
+  advance(sim,7);
+  assert.equal(patrols(sim).filter(c=>c.siren).length,8,'eight cars eventually answer five stars');
   assert.ok(patrols(sim).length > before);
   assert.ok(patrols(sim).every(car => car.siren || car.parked));
   sim.heat = 0;

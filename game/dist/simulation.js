@@ -859,13 +859,13 @@ export class Simulation {
    * Put a car on a street a few blocks from the player, heading in toward
    * them, where its arrival will not be seen. False if no such place is clear.
    */
-  _joinTraffic(car) {
+  _joinTraffic(car,minDistance=0) {
     const focus = this._trafficFocus(), found = [];
     let total = 0;
     for (const edge of this._graph.edges) {
       if (edge.length < 16 || this.elapsed - edge._blockedAt < BLOCK_MEMORY) continue;
       const point = this._lanePoint(edge, clamp(9 / edge.length, 0.15, 0.75)), reach = distance(point, focus);
-      if (reach > TRAFFIC_REACH || distance(point, this.player) < this._joinDistance(point)+focus.buffer) continue;
+      if (reach > TRAFFIC_REACH || distance(point, this.player) < Math.max(minDistance,this._joinDistance(point))+focus.buffer) continue;
       // Inbound: the street leads toward the player, not away.
       const dx = focus.x - point.x, dz = focus.z - point.z, sin = Math.sin(edge.angle), cos = Math.cos(edge.angle);
       if (dx * sin + dz * cos <= .35 * reach) continue;
@@ -3413,6 +3413,8 @@ export class Simulation {
   }
 
   _recycleTraffic(car) {
+    if(car._crewOut || car._abandoned || car.type==='police' &&
+       (car.siren || this.police.responding(car)) && distance(car,this.player)<this._joinDistance(car))return false;
     if (distance(car, this.player) < 95) return false;
     // Once the game has said how much traffic there should be, it is kept near the player.
     if (this._trafficMix) return distance(car,this.player)>=this._joinDistance(car)+this._trafficFocus().buffer && this._joinTraffic(car);

@@ -99,6 +99,7 @@ export class Police {
     this._seen = false; this._unseen = 0; this._lookAt = 0; this._dispatchAt = 0; this._stoppedFor = 0; this._saidAt = -Infinity;
     this.localResponse = false;
     this.localResponders = null;
+    this.patrols = new Set();
     this.warningHeat = 0; this.warningUntil = 0;
     for (const car of this.sim.cars || []) if (car.type === 'police') { car.crewDoors=null; car._crewOut = false; car._direct = false; car._sees = false; }
   }
@@ -131,6 +132,7 @@ export class Police {
   /** A crime has been called in: the police know where it happened (or, told nothing else, where the player is now). */
   report(at = null, localResponse = false, escalate = true, known = this._ride(), view = null) {
     const sim = this.sim, player = sim.player;
+    const first=this.state==='clear', escalateRadio=this.localResponse && !localResponse && escalate;
     if (this.state !== 'chase') {
       this.lastKnown = at ? { x: at.x, z: at.z } : { x: player.x, z: player.z };
       this.searchRoom = view;
@@ -154,6 +156,12 @@ export class Police {
       }
       if (this.state === 'search' && known !== null) this.known = known;
     }
+    // A witness can call an existing patrol immediately. More reports on
+    // the same call update its location without restarting the backup clock.
+    if(first || escalateRadio){
+      this._dispatch(true);
+      this._dispatchAt=sim.elapsed+2.5;
+    }
     // Dispatch the officers already posted at the scene of this report.
     let entrance = at;
     if (view) {
@@ -171,6 +179,7 @@ export class Police {
   }
 
   _assigned(unit) {
+    if(unit.type==='police')return this.patrols.has(unit);
     return !this.localResponders || this.localResponders.has(unit.id) || this.localResponders.has(unit.carId);
   }
 
@@ -512,7 +521,10 @@ export class Police {
     }
     sim.spotted = this.state === 'chase';
     this._stoppedFor = speed < 2 ? this._stoppedFor + dt : 0;
-    if (sim.elapsed >= this._dispatchAt) { this._dispatchAt = sim.elapsed + 1; this._dispatch(); }
+    if (sim.elapsed >= this._dispatchAt) {
+      this._dispatchAt=sim.elapsed+(this.stars>=4?2.55:3.2);
+      this._dispatch();
+    }
     if (this.searchRoom) {
       for (const car of sim.cars) {
         if (car.parked && !car._crewOut && this._atRoomScene(car) && this._dismount(car)) car.siren = true;
@@ -558,8 +570,8 @@ export class Police {
     const range = chase ? SIGHT.chase : changed ? SIGHT.changed : SIGHT.search, close = changed ? SIGHT.close * .5 : SIGHT.close;
     const identifiable=chase || this.known!==null || (player.armed && this.lastKnown && distance(player,this.lastKnown)<35);
     const view = this._activeRoom();
-    const sees = unit => {
-      if ((hidden && !view) || !identifiable || !this._assigned(unit)) return false;
+    const sees = (unit,passing=false) => {
+      if ((hidden && !view) || !identifiable || !passing && !this._assigned(unit)) return false;
       const dx = player.x - unit.x, dz = player.z - unit.z, d = Math.hypot(dx, dz);
       if (d > range) return false;
       if (Number.isFinite(unit.y) && Number.isFinite(player.y) && Math.abs(unit.y - player.y) > 12) return false;
@@ -576,8 +588,13 @@ export class Police {
     }
     for (const car of sim.cars) {
       if (car.type !== 'police') continue;
-      car._sees = !car._crewOut && !car._abandoned && sees(car);
-      if (car._sees) seen = true;
+      // A passing patrol can identify someone from a broadcast description
+      // even before it is assigned. An anonymous store alarm stays local.
+      car._sees = !car._crewOut && this._available(car) && sees(car,!this.localResponse);
+      if(car._sees){
+        seen=true;
+        if(!this.patrols.size)this.patrols.add(car);
+      }
     }
     for (const officer of this.officers) {
       officer.sees = !officer.reaction && this._assigned(officer) && (officer.room ?
@@ -602,30 +619,55 @@ export class Police {
   }
 
   /** Send as many cars as the stars call for, and bring back any that have been left behind. */
-  _dispatch() {
-    const sim = this.sim, player = sim.player, edges = sim._graph.edges;
-    if (this.localResponse || !edges.length) return;
-    let answering = 0, patrols = 0, stray = null, hasESU = false;
-    for (const car of sim.cars) {
-      if (car.type !== 'police') continue;
-      // An empty cruiser still belongs on this street, but cannot
-      // answer a second call or fill a slot in the response.
-      if (car._abandoned || car.destroyed || car.controlled || car.burningSince!=null || (car.parked && !car._crewOut)) continue;
-      patrols++;
-      const away = distance(car, player);
-      if (car.unit==='esu') hasESU=true;
-      if (away < 480) answering++;
-      else if (!car._crewOut && !stray) stray = car;
+  _available(car) {
+    return car.type==='police' && !car.controlled && !car._abandoned && !car.destroyed &&
+      !car._streamParked && !car.onlineDriver && !car._kerb && car.burningSince==null;
+  }
+
+  // The offscreen end of a beat is a real inbound lane. It is never the
+  // shop, the current street corner, or an arbitrary point beside the player.
+  _addPatrol(specialist,extra) {
+    const sim=this.sim,edge=sim._graph.edges[0];
+    if(!edge)return null;
+    const car=sim._makeCar('police-r'+ ++this._serial,'police',{x:sim.player.x+1e6,z:sim.player.z},0,edge);
+    car.unit=specialist?'esu':'patrol';
+    if(specialist){car.shape='van';sim._serviceIdentity(car);}
+    car._dispatched=extra;
+    if(!sim._joinTraffic(car,220))return null;
+    sim.cars.push(car);
+    return car;
+  }
+
+  _dispatch(existingOnly=false) {
+    const sim=this.sim,site=this.searchRoom?.plan || this.lastKnown || sim.player;
+    for(const car of this.patrols){
+      if(!sim.cars.includes(car) || !this._available(car) || (!car._crewOut && distance(car,sim.player)>510)){
+        this.patrols.delete(car);
+        if(!car._abandoned)car.siren=false;
+      }
     }
-    if (stray && sim._joinTraffic(stray)) { stray._direct = false; stray._routeAt = 0; answering++; }
-    const specialist = this.stars>=4 && !hasESU;
-    if ((answering < UNITS[this.stars] || specialist) && patrols < MAX_PATROLS) {
-      const car = sim._makeCar(`police-r${++this._serial}`, 'police', { x: player.x + 1e6, z: player.z }, 0, edges[0]);
-      car.unit = specialist ? 'esu' : 'patrol';
-      if(specialist){car.shape='van';sim._serviceIdentity(car);}
-      car._dispatched = true;
-      if (sim._joinTraffic(car)) sim.cars.push(car);
+    const wanted=UNITS[this.stars];
+    if(!wanted || this.patrols.size>=wanted)return;
+    const specialist=!existingOnly && this.stars>=4 && this.patrols.size>=2 &&
+      !Array.from(this.patrols).some(car=>car.unit==='esu');
+    let closest=null,range=480,total=0;
+    for(const car of sim.cars){
+      if(!this._available(car))continue;
+      total++;
+      if(this.patrols.has(car) || this.localResponders && !this.localResponders.has(car.id))continue;
+      if(specialist ? car.unit!=='esu' : car.unit==='esu' && this.stars<4)continue;
+      const d=distance(car,site);
+      // A cruiser already at the address, including its crew on foot,
+      // takes priority over one on a bridge or another road level.
+      const cost=d+(Number.isFinite(site.y) && !trafficAtHeight(car,site.y)?140:0);
+      if(cost<range){closest=car;range=cost;}
     }
+    if(!closest && !existingOnly && !this.localResponse && total<MAX_PATROLS)
+      closest=this._addPatrol(specialist,true);
+    if(!closest)return;
+    this.patrols.add(closest);
+    closest._routeAt=0;closest._goal=null;
+    closest._answeredAt=sim.elapsed;closest._approachStall=0;
   }
 
   /** A patrol's speed with its siren on. */
@@ -665,7 +707,10 @@ export class Police {
       return false;
     }
     const player = sim.player, away = distance(car, player), afoot = player.mode !== 'drive';
-    if (this._atRoomScene(car)) {
+    const approaching=this.searchRoom && distance(this.searchRoom.plan,car)<55 &&
+      Math.abs((car.y??this.searchRoom.floor)-this.searchRoom.floor)<4;
+    car._approachStall=approaching && Math.abs(car.speed)<.65 ? (car._approachStall||0)+dt : 0;
+    if (this._atRoomScene(car) || car._approachStall>1.8) {
       car.siren = true;
       car.speed *= Math.exp(-5*dt);
       if (Math.abs(car.speed)<2) this._dismount(car);
@@ -1313,6 +1358,7 @@ export class Police {
     this.warningHeat = 0; this.warningUntil = 0;
     this.localResponse = false;
     this.localResponders = null;
+    this.patrols.clear();
     this._seen = false;
     for (const car of this.sim.cars) if (car.type === 'police') {
       car._sees = false; car._goal = null;
@@ -1328,7 +1374,12 @@ export class Police {
     if (this.officers.length) this._officers(dt);
     if (this.helicopter) this._helicopter(dt);
     if (sim.elapsed < this._dispatchAt) return;
-    this._dispatchAt = sim.elapsed + 1;
+    this._dispatchAt = sim.elapsed + 2.8;
+    // Keep an ordinary patrol presence while the city is streaming, before
+    // anyone reports a crime. Do not reseed in the middle of a pending call.
+    if(sim._trafficMix && !this.calls.length && sim.elapsed>3 &&
+       sim.cars.filter(car=>this._available(car) && !car._dispatched && !car.parked).length<5)
+      this._addPatrol(false,false);
     for (let i = sim.cars.length - 1; i >= 0; i--) {
       const car = sim.cars[i];
       if (car.type !== 'police' || !car._dispatched || car._crewOut) continue;
