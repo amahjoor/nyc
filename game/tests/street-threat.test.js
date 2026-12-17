@@ -1052,3 +1052,26 @@ test('somebody running from a gun does not turn to mind a scuffle, and a shot is
     assert.ok(Math.hypot(person.fear.x-player.x,person.fear.z-player.z)<.1,'the gun still in sight keeps them told where');
   }finally{crowd.dispose();}
 });
+
+test('a threat can clear the way or invite a challenge without forcing a fight',()=>{
+  const {crowd,player,tick}=block();
+  try{
+    tick(6);
+    const seen=new Set();
+    for(const person of crowd.people.filter(a=>a.state==='walk' && !a.fear && !a.calling)){
+      const result=crowd.social(person,'intimidate',player);
+      seen.add(result);
+      assert.equal(result,temperament(person).nerve>.67?'squares':'leaves');
+      assert.notEqual(person.state,'fight');
+      if(result==='leaves'){
+        assert.equal(person.fear.kind,'pest');
+        assert.equal(crowd.social(person,'apology',player),'calms');
+        assert.equal(person.fear,null);
+        assert.equal(person.taunted,0);
+      }else{
+        assert.equal(crowd.social(person,'provoke',player),'fights');
+      }
+    }
+    assert.equal(seen.size,2);
+  }finally{crowd.dispose();}
+});

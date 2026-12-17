@@ -3217,9 +3217,35 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
           stage:'act', plan:null, pose:null, aimed:false, raised:false, hearsay:false, safe:safeDistance(person,'pest'), course:null, replan:0};
         setPlan(person,plan);
       };
-      if (kind==='greet') {
+      if(kind==='apology'){
+        if(squared || fighting)kind='defuse';
+        else{
+          if(person.calling || person.fear && person.fear.kind!=='pest')return 'refuses';
+          // An apology can end a verbal dispute. It can't erase an assault.
+          if(person.fear?.kind==='pest'){
+            person.fear=null;person.held=false;rejoin(person);
+          }
+          const id=person.resident?.id;
+          if(grudges.get(id)?.what==='pest')grudges.delete(id);
+          person.asking=0;person.taunted=0;person.pest=null;
+          stop(1.7);return 'calms';
+        }
+      }
+      if (kind==='intimidate'){
+        if(person.calling || fighting || person.fear && person.fear.kind!=='pest')return 'refuses';
+        person.taunted=(person.taunted||0)+1;
+        // Standing your ground is different from throwing the first punch.
+        if(t.nerve>.67){
+          person.fear=null;resent(person,'threatened');
+          person.squared=now+11;stop(11);return 'squares';
+        }
+        goes(t.nerve<.23?'bolt':t.nerve<.48?'leave':'backoff');
+        resent(person,'threatened');
+        return 'leaves';
+      }
+      if (kind==='greet' || kind==='compliment') {
         if (squared || fighting || person.fear || person.calling) return 'ignores';
-        stop(1.8);
+        stop(3.5);
         return 'greets';
       }
       if (kind==='taunt') {
