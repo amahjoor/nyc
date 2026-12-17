@@ -767,6 +767,11 @@ test('road crossings become junctions and directed police routes obey one-way st
   assert.equal(police._route[0].road.id, 'north');
   assert.equal(police._route.at(-1).to.z, 80);
   assert.equal(sim.getStreet(), 'Broadway');
+  // The south end of the block is closer to the call. Stopping the route
+  // there used to leave the next turn to random traffic.
+  sim._routePolice(police,{x:4,z:31});
+  assert.equal(police._route.length,1);
+  assert.equal(police._route[0].road.id,'north');
 });
 
 test('polygons with either winding and boundary points block placement', () => {

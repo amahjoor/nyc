@@ -3857,9 +3857,17 @@ export class Simulation {
   _routePolice(car, target = this.player) {
     const nearest = this._nearestEdge(target.x, target.z);
     if (!nearest || !car._edge) return;
-    const destination = nearest.t < 0.5 ? nearest.edge.from : nearest.edge.to;
-    const start = car._edge.to;
-    if (start === destination) { car._route = []; return; }
+    // A mid-block door can be fifty metres from either intersection. Route
+    // onto the block in a legal direction, including the final approach.
+    const street=nearest.edge,reverse=street.to.edges.find(e=>e.to===street.from);
+    const approaches=reverse?[street,reverse]:[street];
+    if(approaches.includes(car._edge) &&
+       (target.x-car.x)*Math.sin(car._edge.angle)+(target.z-car.z)*Math.cos(car._edge.angle)>0){
+      car._route=[];
+      return;
+    }
+    const start=car._edge.to;
+    let arrival=null,best=Infinity;
     const cost = new Map([[start.id, 0]]), previous = new Map(), visited = new Set();
     // A binary heap of [cost, node]: a chase can have a dozen cars asking for routes.
     const heap = [[0, start]];
@@ -3886,8 +3894,12 @@ export class Simulation {
     while (heap.length) {
       const [reached, node] = pop();
       if (visited.has(node.id)) continue;
-      if (node === destination) break;
+      if (reached>=best)break;
       visited.add(node.id);
+      for (const edge of approaches)if(node===edge.from){
+        const score=reached+edge.length*(edge===street?nearest.t:1-nearest.t);
+        if(score<best){best=score;arrival=edge;}
+      }
       for (const edge of node.edges) {
         const candidate = reached + edge.length;
         if (candidate >= (cost.get(edge.to.id) ?? Infinity)) continue;
@@ -3896,8 +3908,9 @@ export class Simulation {
         push([candidate, edge.to]);
       }
     }
-    const route = [];
-    let cursor = destination;
+    if(!arrival){car._route=[];return;}
+    const route=[arrival];
+    let cursor=arrival.from;
     while (cursor !== start && previous.has(cursor.id)) {
       const edge = previous.get(cursor.id);
       route.unshift(edge);
