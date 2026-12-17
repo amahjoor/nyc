@@ -20,6 +20,7 @@ import {phoneOnTable} from './table-phone.js';
 import {roseCase} from './seated-phone.js';
 import {createPhoneChecks,fitStreetPhone,phoneOverDrink} from './street-phone.js';
 import {shoePackage} from './shoe-carton.js';
+import {fitTraffic} from './signal-gesture.js';
 import {carryBox,carryPizzaBox} from './box-motion.js';
 import {checkFit} from './fitting-motion.js';
 import {fitTrial} from './trial-motion.js';
@@ -769,9 +770,10 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
       const release=actor && entry.rig && cups.recovering(actor,dailyTime);
       const free=social && !book && cover<0 && (!carry || vessel);
       const passing=entry.rig && !book && !reaction && distance<12 && cover<0 && (!carry || vessel) && actor?.nearPass;
-      const check=entry.rig && !browsing && !book && distance<NEAR && !reaction && !carry && !hurt && cover<0 && fallCount<capacity &&
+      const traffic=actor?.traffic && entry.rig && distance<NEAR && !reaction && !hurt && !carry && actor.traffic;
+      const check=traffic?.device || (entry.rig && !browsing && !book && distance<NEAR && !reaction && !carry && !hurt && cover<0 && fallCount<capacity &&
         phoneCheck(actor,look,clip,dailyTime,room,free || actor?.escape || seating || seatedTask || manicure || fitting || paying ||
-          customer || words && !answering || from && fade>0 && !gaits.has(from));
+          customer || words && !answering || from && fade>0 && !gaits.has(from)));
       const onTable=placed && actor.tablePhone && distance<NEAR &&
         phoneOnTable(actor.tablePhone,x,y,z,heading,(height||entry.height)/entry.height);
       if(onTable){
@@ -957,7 +959,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
         writeSkinRow(entry.rig,pose,kept,world,pixels,fallCount*stride);
         const row=-(++fallCount);
         to.anim.setXYZ(at,row,row,0);
-      }else if((typing || book || parcel || carton || vessel || free || passing || check || seating || rest || plant || limp || clutch) && fallCount<capacity && (clip==='idle' || clip==='walk' || sheetSeats[clip])){
+      }else if((traffic || typing || book || parcel || carton || vessel || free || passing || check || seating || rest || plant || limp || clutch) && fallCount<capacity && (clip==='idle' || clip==='walk' || sheetSeats[clip])){
         const seated=Boolean(sheetSeats[clip]),scale=(height||entry.height)/entry.height;
         // Fit both contacts before blending, including when the free arm
         // waves or the other hand is following a cup.
@@ -996,6 +998,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
         if(free)gesture(entry.rig,pose,social,!!vessel,(1-sip)*(1-(fade||0)));
         if(passing)makeRoom(entry.rig,pose,passing,Boolean(vessel||check));
         if(clutch)fitWound(entry.rig,pose,clutch,{time:dailyTime,seed:member});
+        if(traffic)fitTraffic(entry.rig,pose,traffic);
         if(check?.seated)readers.notice(actor,check,x,y,z,heading,height||entry.height,room);
         const phone=check && fitStreetPhone(entry.rig,pose,check,scale,
           phoneOverDrink(mark,placed,x,y,z,heading),onTable);

@@ -89,12 +89,23 @@ test('parking and junction staff need street activity, and the signal officer us
   const director=scene.details.actors.find(a=>a.unit==='traffic-ops');
   assert.ok(director);
   const ctx={ground:()=>0,blocked:()=>false};
-  scene.details.step(.1,{...ctx,time:8});
-  assert.equal(director.clip,'reach');
+  let wave=0;
+  for(let i=0;i<=80;i++){
+    const angle=director.heading;
+    scene.details.step(.1,{...ctx,time:i*.1});
+    wave=Math.max(wave,director.traffic.wave);
+    assert.equal(director.clip,'idle');
+    assert.ok(Math.abs(director.heading-angle)<.24);
+  }
+  assert.ok(wave>.9);
   scene.details.step(.1,{...ctx,time:12});
   assert.equal(director.clip,'idle');
+  assert.equal(director.traffic.wave,0);
+  assert.ok(director.traffic.stop>.9);
   scene.details.step(.1,{...ctx,time:18});
-  assert.equal(director.heading,Math.PI/2);
+  assert.equal(director.traffic.stop,0);
+  for(let i=0;i<24;i++)scene.details.step(.05,{...ctx,time:18+i*.05});
+  assert.ok(Math.abs(Math.cos(director.heading))<.18);
   scene.plan({...input,cars:[],time:26});
   assert.ok(scene.details.actors.includes(director));
   scene.plan({...input,cars:[],time:60});
@@ -155,4 +166,29 @@ test('a curbside worker leaves the approach and landing of a shop clear',()=>{
     assert.ok(post);
     for(const side of [-1,0,1])assert.ok(Math.abs(x-post.x-side*post.tx*post.reach)>1.24);
   }
+});
+
+test('parking checks follow the car, lift a handheld device and pause for a conversation',()=>{
+  const duty=createPoliceDetails(),target={x:1,z:4,y:0,angle:Math.PI/2,parked:true};
+  duty.set([{...crewPost('traffic-agents',1),target}]);
+  const worker=duty.actors[0],ctx={ground:()=>0,blocked:()=>false,time:0};
+  let scanned=false,observed=false,walked=false;
+  for(let i=0;i<130;i++){
+    ctx.time+=.05;duty.step(.05,ctx);
+    assert.notEqual(worker.clip,'reach');
+    if(worker.traffic?.device?.typing>.96)scanned=true;
+    if(worker.traffic?.dip>.16)observed=true;
+    if(worker.clip==='walk'){
+      assert.ok(!worker.traffic);
+      walked=true;
+    }
+  }
+  assert.ok(scanned && observed && walked);
+  worker.talkingTo={x:1,z:4};
+  duty.step(.05,ctx);
+  assert.equal(worker.traffic,null);
+  assert.equal(worker.clip,'talk');
+  worker.talkingTo=null;worker.pause=6;target.parked=false;
+  duty.step(.05,ctx);
+  assert.equal(worker.traffic,null);
 });

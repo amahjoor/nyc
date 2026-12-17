@@ -2,14 +2,14 @@ import { UNIT, POLICE_UNITS, unitHash } from './police-units.js';
 import { patrolAppearance } from './human-cast.js';
 import { snapToKerb } from './street-props.js';
 import { walkTowards } from './pedestrian-motion.js';
-import { phaseAt } from './signal-plan.js';
+import { directTraffic, inspectParking } from './traffic-detail.js';
 
 const byPost=POLICE_UNITS.reduce((groups,u)=>{(groups[u.post] ||= []).push(u);return groups;},{});
 const rank={case:0,water:1,air:1,junction:2,park:2,precinct:2,school:3,waterfront:3,subway:4,housing:5,community:6,parking:7,road:7,street:8};
 const routines={
   patrol:['idle','talk'], talk:['talk','idle'], brief:['talk','idle'], inspect:['crouch','reach'],
-  interview:['talk','reach'], direct:['reach','idle'], dog:['idle','idle'], horse:['horseRide'],
-  motor:['motorRide'], boat:['idle','idle'], flight:['idle','idle'], parking:['reach','idle'],
+  interview:['talk','reach'], direct:['idle'], dog:['idle','idle'], horse:['horseRide'],
+  motor:['motorRide'], boat:['idle','idle'], flight:['idle','idle'], parking:['idle'],
 };
 
 /** Pick accessible posts on the streamed map. Nothing here is a real deployment schedule. */
@@ -65,7 +65,7 @@ export function planPolicePosts({focus,fronts=[],entrances=[],walks=[],boardings
     if(j.plan.control!=='signal' || Math.hypot(j.x-focus.x,j.z-focus.z)>144)continue;
     const traffic=localCars.filter(car=>!car.parked && Math.hypot(car.x-j.x,car.z-j.z)<28);
     const until=traffic.length>=3 ? time+45 : previousJunction?.junction.id===j.id ? previousJunction.until : 0;
-    if(until>time)land('junction-'+j.id,'junction',j.x,j.z,'traffic-ops',{junction:j,until});
+    if(until>time)land('junction-'+j.id,'junction',j.x,j.z,'traffic-ops',{junction:j,until,approaches:traffic});
   }
   for(const car of localCars){
     if(car.parked && car._kerb && !car.controlled && unitHash(car.id)%8===0)
@@ -152,7 +152,7 @@ export function createPoliceDetails(){
         const look=patrolAppearance(post.id,0,post.unit.id), ride=ridingPose(post.unit.activity,look.height);
         return {id:post.id,unit:post.unit.id,post,x:post.x,z:post.z,y:0,heading:Math.atan2(post.tx,post.tz),
           look,ride,rideLift:ride?.lift || 0,clip:ride?.clip || 'idle',time:0,phase:0,stride:0,direction:1,
-          pause:2+post.hash%5,visits:0};
+          pause:post.unit.activity==='parking'?4+post.hash%3:2+post.hash%5,visits:0};
       });
     },
     step(dt,{ground,blocked,people=[],player,waterLevel=0,incident=null,time},deployedIds){
@@ -163,6 +163,8 @@ export function createPoliceDetails(){
         const rider=mounted||motor, staticPost=marine||job==='flight'||motor||job==='direct'||p.reach<.8;
         if(dt<=0)continue;
         let clip;
+        const previous=a.traffic;
+        a.traffic=null;
         if(incident && Math.hypot(incident.x-a.x,incident.z-a.z)<28){
           clip=p.unit.sworn?'talk':'cower';
           if(!rider)a.heading=Math.atan2(incident.x-a.x,incident.z-a.z);
@@ -170,14 +172,18 @@ export function createPoliceDetails(){
           a.heading=Math.atan2(a.talkingTo.x-a.x,a.talkingTo.z-a.z);
           clip='talk';
         } else if(p.junction){
-          const {plan}=p.junction, phase=phaseAt(plan,time).name;
-          a.heading=plan.axis+(phase.endsWith('1')?Math.PI/2:0);
-          clip=phase.startsWith('green')?'reach':'idle';
+          a.traffic=previous;
+          directTraffic(a,time,dt);
+          clip='idle';
         } else if(a.pause>0 || staticPost){
           a.pause-=dt;
-          if(staticPost && a.pause<=0){a.visits++;a.pause=4;}
+          const repeat=staticPost && a.pause<=0;
+          if(repeat){a.visits++;a.pause=4;}
           clip=clips[a.visits%clips.length];
-          if(p.target)a.heading=Math.atan2(p.target.x-a.x,p.target.z-a.z);
+          if(job==='parking' && p.target?.parked){
+            if(!repeat)a.traffic=previous;
+            inspectParking(a,dt);
+          }else if(p.target)a.heading=Math.atan2(p.target.x-a.x,p.target.z-a.z);
           if(job==='talk'||job==='interview'){
             const listener=people.find(o=>Math.abs(o.y-a.y)<1.5 && Math.hypot(o.x-a.x,o.z-a.z)<3);
             if(listener)a.heading=Math.atan2(listener.x-a.x,listener.z-a.z);
@@ -185,11 +191,19 @@ export function createPoliceDetails(){
         } else {
           const x=p.x+p.tx*p.reach*a.direction,z=p.z+p.tz*p.reach*a.direction;
           const px=a.x,pz=a.z, nearby=[...actors,player,...people].filter(o=>o && o!==a && Math.abs(o.y-a.y)<1.5 && Math.hypot(o.x-px,o.z-pz)<2.8);
+          const prior=a.heading;
           const moved=walkTowards(a,x,z,dt*(mounted?1.35:1.05),nearby,(x,z)=>!blocked(x,z),nearby,dt);
-          if(moved>.001){a.heading=Math.atan2(a.x-px,a.z-pz);a.phase+=moved*4;}
+          if(moved>.001){
+            const heading=Math.atan2(a.x-px,a.z-pz);
+            if(job==='parking'){
+              const arc=Math.atan2(Math.sin(heading-prior),Math.cos(heading-prior));
+              a.heading=prior+Math.max(-5.5*dt,Math.min(5.5*dt,arc));
+            }else a.heading=heading;
+            a.phase+=moved*4;
+          }
           clip=moved>.001?'walk':'idle';
           if(Math.hypot(x-a.x,z-a.z)<.25 || (dt>0 && moved<.001)){
-            a.direction*=-1;a.visits++;a.pause=3+p.hash%4;
+            a.direction*=-1;a.visits++;a.pause=(job==='parking'?4:3)+p.hash%4;
           }
         }
         a.stride=clip==='walk'?1:0;
