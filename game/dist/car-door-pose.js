@@ -113,7 +113,7 @@ export function fitDoorPose(motion,rig,pose,move,time,turn=0,stepHeight=0){
     const wheel=outer?phase(.681,.998,u):phase(.468,.817,u);
     let target=rim.p,q=rim.q,weight=wheel;
     let pulling=0;
-    if((u<.45 && exit?!outer:outer) && !f.missing){
+    if((u<.45 && exit?!outer:outer) && !f.missing && !move.assisted){
       const out=move.kind==='carjack'?0:phase(.012,exit?.204:.189,u)*(1-phase(exit?.263:.226,.38,u));
       const inner=phase(.438,.552,u)*(1-phase(.655,.772,u));
       pulling=Math.max(out,inner);

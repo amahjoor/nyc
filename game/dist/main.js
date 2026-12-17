@@ -84,6 +84,7 @@ import { loadPerson, savePerson } from './human-designs.js';
 import { beforeDrop } from './drop-pose.js';
 import { cabinVisit } from './car-door.js';
 import { fitDoorPose, doorwayRoot } from './car-door-pose.js';
+import {updateRestraints,disposeRestraints} from './restraints.js';
 import {patrolCarbine,fitPatrol} from './patrol-pose.js';
 import { fitCarExit } from './exit-pose.js';
 import { fitFallPose } from './fall-pose.js';
@@ -2408,7 +2409,7 @@ function dressPlayer() {
     if(key!==playerDesign)return;
     built.look.hair=playerHairColour;built.look.brows=design.browColour || playerHairColour;
     if(playerBody){
-      scene.remove(playerBody.mesh);playerBody.dispose();
+      scene.remove(playerBody.mesh);disposeRestraints(playerBody);playerBody.dispose();
       playerGun?.traverse(part=>{part.geometry?.dispose();part.material?.dispose();});
     }
     playerBody=createHumanMesh(built,built.look);playerBody.mesh.traverse(object=>{object.layers.enable(ROOM_LAYER);object.layers.enable(SUBWAY_LAYER);});scene.add(playerBody.mesh);
@@ -2454,7 +2455,7 @@ function showPlayer(dt,p,floor,eyeView,riding) {
   playerSeen.touchdown=p.touchdown;
   const impact=contact?.impact ?? (playerSeen.grounded===false&&p.grounded!==false?-playerSeen.vy:0);
   playerSeen.grounded=p.grounded!==false;if(p.grounded===false)playerSeen.vy=p.vy||0;
-  const held=p.mode==='passenger'?'sit':riding||driving?'drive':ending==='wasted'||sim.health<=0?'death':ending==='busted'?'cuffed':arrest>.6?'kneel':arrest>.2?'handsUp':null;
+  const held=p.mode==='passenger'?'sit':riding||driving?'drive':ending==='wasted'||sim.health<=0?'death':ending==='busted'||sim.police.roadside && arrest>.72?'cuffed':arrest>.6?'kneel':arrest>.2?'handsUp':null;
   // The fall plays from the start of Wasted and can settle before recovery.
   const heldTime=ending==='wasted' && held==='death'
     ? moves.clip(held).seconds*sim.ending.t/(sim.ending.T*.9) : undefined;
@@ -2633,6 +2634,7 @@ function showPlayer(dt,p,floor,eyeView,riding) {
     !ending && !seat?.bed && !carry && !striking && !p.move &&
     phoneHand.fit(playerBody,playerFitted,sim.elapsed,seat,phone?.screen==='camera');
   playerBody.pose(playerFitted,dt,!driving && !p.water && !sim.seat && !p.reaction?.fall);
+  updateRestraints(playerBody,held==='cuffed' && (ending==='busted' || arrest>.92));
   fitStrikeContact(playerBody,sim.meleeAction);
   if(grabbedPerson){
     const sin=Math.sin(p.angle),cos=Math.cos(p.angle);
@@ -3186,6 +3188,30 @@ async function loadUniform(member,preview=false){
   uniformBuilds.set(member,built);
   if(preview)gfx.prepareStreetOutfit(createHumanMesh(built,built.look));
 }
+function assistDriver(body,officer){
+  if(officer.grip){
+    const {x,y,z,side,handle,support}=officer.grip;
+    const hand=side>0?'l':'r';
+    const bone=body.bones[body.rig.index.get('hand_'+hand)];
+    bone.localToWorld(supportPalm.copy(gripOffset));
+    if(handle)supportPalm.lerp(handGoal.set(x,y,z),handle);
+    if(support && playerBody){
+      const arm=playerBody.bones[playerBody.rig.index.get('lowerarm_'+hand)];
+      arm.getWorldPosition(handGoal);
+      supportPalm.lerp(handGoal,support);
+    }
+    reachWithHand(body,hand,gripOffset,supportPalm);
+  }
+  if(!officer.cuffing || !playerBody || sim.police.roadside?.id!==officer.id)return;
+  const weight=THREE.MathUtils.smoothstep(sim.police.arrest,.7,.89);
+  if(!weight)return;
+  for(const side of ['l','r']){
+    playerBody.bones[playerBody.rig.index.get('hand_'+side)].getWorldPosition(handGoal);
+    const hand=body.bones[body.rig.index.get('hand_'+side)];
+    hand.localToWorld(supportPalm.copy(gripOffset));
+    reachWithHand(body,side,gripOffset,supportPalm.lerp(handGoal,weight));
+  }
+}
 function drawOfficers(dt,p,extras){
   const officers=sim.police.officers.concat(sim.police.downOfficers);
   for(const [id,model] of officerModels){
@@ -3223,15 +3249,15 @@ function drawOfficers(dt,p,extras){
       doorwayRoot(mesh,officer.exiting,car?.userData.detail);
     }else if(r?.fall)fitFallPose(rig,fitted,r,officer.angle);
     if(model.long){
-      gun.visible=!officer.cuffing && !r && !officer.exiting;
+      gun.visible=!officer.cuffing && !r && !officer.exiting && sim.police.roadside?.id!==officer.id;
       if(gun.visible){
         sightTarget.set(p.x,(p.y||0)+(sim.seat?.weight>.5?.85:1.1),p.z);
         fitPatrol(rig,fitted,gun,officer,sightTarget,sim.elapsed);
       }
-      body.pose(fitted);
-      continue;
     }
     body.pose(fitted);
+    if(!r && (officer.grip || officer.cuffing))assistDriver(body,officer);
+    if(model.long)continue;
     if(!gun) continue;
     gun.visible=Boolean(officer.aiming && !officer.cuffing && !r);
     if(!gun.visible) continue;
