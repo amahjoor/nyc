@@ -133,14 +133,17 @@ export class HUD {
     // know the player by that is still true: each is something to change.
     const police = sim.police, stars = police.stars, status = police.status ?? (stars ? 'pursuit' : 'clear'), shown = police.shownStars ?? stars;
     const searching = Boolean(stars && police.state === 'search');
-    this.text('wanted-stars', '★'.repeat(shown) + '☆'.repeat(MAX_STARS - shown));
+    // Stars earned and stars not: outlines while the police do not know who they are after.
+    const outlined = status === 'reported' || status === 'unknown';
+    const starRow = '<span class="on">' + (outlined ? '☆' : '★').repeat(shown) + '</span><span class="off">' + '☆'.repeat(MAX_STARS - shown) + '</span>';
+    if (this.previous['wanted-stars'] !== starRow) { $('wanted-stars').innerHTML = starRow; this.previous['wanted-stars'] = starRow; }
     this.text('wanted-label', police.roadside?.stage==='order' ? 'STEP OUT' : police.arrest > .15 ? 'HANDS UP' : searching && police.searchRoom ? 'POLICE INVESTIGATING' : STATUS[status].label);
     this.text('wanted-clues', (police.clues || []).map(clue => CLUES[clue]).join(' · '));
     const wanted = $('wanted');
     wanted.classList?.toggle('calm', status === 'clear');
     wanted.classList?.toggle('spotted', Boolean(stars && sim.spotted));
     wanted.classList?.toggle('searching', status === 'lost');
-    for (const key of ['reported', 'unknown', 'wanted', 'heat']) wanted.classList?.toggle(key, status === key);
+    for (const key of ['reported', 'unknown', 'wanted', 'heat']) wanted.classList?.toggle('is-' + key, status === key);
     const evade = $('wanted-evade');
     if (evade?.style) evade.style.width = status === 'lost' && Number.isFinite(police.evadeTotal) && police.evadeTotal ? Math.round(100 * (1 - Math.max(0, police.evade) / police.evadeTotal)) + '%' : '0%';
     const trip=cityRides?.trip;
