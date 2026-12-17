@@ -58,6 +58,22 @@ function makePhoneClick(context, shutter) {
   return buffer;
 }
 
+function makeIntercom(context) {
+  const rate=24000, buffer=context.createBuffer(1,rate*.86,rate);
+  const samples=buffer.getChannelData(0);
+  for(let i=0;i<samples.length;i++){
+    const t=i/rate;
+    for(const [delay,hz] of [[0,659],[.24,523]]){
+      const age=t-delay;
+      if(age<0)continue;
+      const p=2*Math.PI*hz*age;
+      samples[i]+=Math.min(1,age/.005,(samples.length-i-1)/(rate*.02))*Math.exp(-6*age)*
+        (.12*Math.sin(p)+.042*Math.sin(2.02*p)+.018*Math.sin(3*p));
+    }
+  }
+  return buffer;
+}
+
 function makeOvenBell(context) {
   const rate=24000, buffer=context.createBuffer(1,Math.round(rate*.42),rate);
   const samples=buffer.getChannelData(0);
@@ -191,6 +207,7 @@ export class CityAudio {
     this.lastInterfaceCue = now;
     const click = c.createBufferSource();
     if (cue === 'cash') click.buffer = this.cashCue ||= makeCashCue(c);
+    else if (cue === 'intercom') click.buffer = this.intercom ||= makeIntercom(c);
     else if (cue === 'ovenBell') click.buffer = this.ovenBell ||= makeOvenBell(c);
     else if (cue === 'phoneTap') click.buffer = this.phoneTap ||= makePhoneClick(c, false);
     else if (cue === 'phoneShutter') click.buffer = this.phoneShutter ||= makePhoneClick(c, true);

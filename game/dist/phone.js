@@ -16,6 +16,7 @@ import {goingSteady,askAboutUs} from './partner-talk.js';
 import { advanceRelationship, messageWindow, readRelationship, relationshipContext } from './phone-relationships.js';
 import { mechanicReply, requestContactReply, textReaction } from './phone-messages.js';
 import {characterFor, characterBrief, personalTurn, interestQuestion, sharesNumber, romanceAllowed} from './npc-character.js';
+import {homeReminder} from './home-visits.js';
 import {createOutings, invitationKind, planQuestion, outings} from './social-outings.js';
 import {answerReach, nextReach, reachOut, readCadence, suggestedResponse} from './friend-messages.js';
 import {MEMBERS, outfitCount} from './human-cast.js';
@@ -68,7 +69,7 @@ export function listPlaces(places, { category = 'all', query = '', x = 0, z = 0,
  * the places within reach. The live state supplies the clock, location and
  * wallet and checking balances. App actions go back to the game.
  */
-export function createPhone({ $, marketplace, canUse = () => true, isClosed, places = () => [], meetingPlaces = places, meet, cornerWalk, chat, speak, notice, readyToMeet, state = () => ({}), onDirections = () => {}, onTransport = () => {}, onWork = () => {}, onDrive = () => {}, onMap = () => {}, onOpenChange = () => {}, onTap = () => {}, onSound = () => {}, showTap = () => true, onMechanic = () => {}, mechanicQuote = () => null, onCab = () => {}, searchMapPlaces, worldMap, loadMapPlaces, previewScene, onCapture = () => '', onTrade = () => '', onPaymentPreference = () => {}, generateMaya, generateContact, streetMemory = () => null, rides, roads = () => [], storage, destinations = () => [], searchCity = async () => [] } = {}) {
+export function createPhone({ $, marketplace, canUse = () => true, isClosed, places = () => [], meetingPlaces = places, homePlaces = () => [], meet, cornerWalk, chat, speak, notice, readyToMeet, state = () => ({}), onDirections = () => {}, onTransport = () => {}, onWork = () => {}, onDrive = () => {}, onMap = () => {}, onOpenChange = () => {}, onTap = () => {}, onSound = () => {}, showTap = () => true, onMechanic = () => {}, mechanicQuote = () => null, onCab = () => {}, searchMapPlaces, worldMap, loadMapPlaces, previewScene, onCapture = () => '', onTrade = () => '', onPaymentPreference = () => {}, generateMaya, generateContact, streetMemory = () => null, rides, roads = () => [], storage, destinations = () => [], searchCity = async () => [] } = {}) {
   const titles = {home:'Home', estate:'Listings', nearby:'Nearby', place:'Place', contacts:'Contacts', contact:'Contact', plans:'Make plans', messages:'Messages', thread:'Message', call:'Call', camera:'Camera', gallery:'Gallery', photo:'Photo', bank:'Bank', market:'Stocks', order:'Stock detail', list:'Work', maps:'Maps', rides:'D Ride', settings:'Settings', wallpaper:'Wallpaper'};
   // Contacts is the address book. Calls start from a person, or from their
   // texts. Messages is the inbox. There is no keypad: these are the only numbers.
@@ -82,7 +83,7 @@ export function createPhone({ $, marketplace, canUse = () => true, isClosed, pla
   const messagesKey='nyc-phone-messages', photosKey='nyc-phone-photos', SHOTS=8;
   const relationships=new Map(), threads=new Map(), seen=new Map(), replies=new Map(), activity=new Map(), inbox=[];
   const cadences=new Map();
-  const plans=createOutings({places:meetingPlaces,state,isClosed,relationships,save:saveThreads,meet,cornerWalk,chat,speak,notice,readyToMeet,onVisit:person=>afterContact(person,true)});
+  const plans=createOutings({places:meetingPlaces,homes:homePlaces,ring:()=>onSound('intercom'),state,isClosed,relationships,save:saveThreads,meet,cornerWalk,chat,speak,notice,readyToMeet,onVisit:person=>afterContact(person,true)});
   let planNote='';
   let messageClock=0, messageSerial=0, nextSocialCheck=0, lastWalkSave=null;
   const preview=$('message-preview'), previewQueue=[];
@@ -175,7 +176,7 @@ export function createPhone({ $, marketplace, canUse = () => true, isClosed, pla
       data[person.id]={profile:person.profile,seen:seen.get(person.id)||0,rows:threads.get(person.id)||[],pending:Boolean(pending),
         relationship:relationships.get(person.id),cadence:cadences.get(person.id),failed:pending?.failed===true,activity:activity.get(person.id)};
       const plan=plans.active;
-      if(plan?.person===person)data[person.id].outing={kind:plan.kind,place:plan.place,walk:plan.walk};
+      if(plan?.person===person)data[person.id].outing={kind:plan.kind,place:plan.place,walk:plan.walk,wait:plan.wait};
     }
     try{storage?.setItem(messagesKey,JSON.stringify(data));}catch{}
   }
@@ -1009,10 +1010,11 @@ export function createPhone({ $, marketplace, canUse = () => true, isClosed, pla
   function planDescription(plan) {
     return plan.walk?'out walking together from '+plan.place.name:plan.kind+' at '+plan.place.name;
   }
+  let selectedHome;
   function inviteOut(key,kind){
     const person=contacts.find(item=>item.id===key);
     if(!person?.social || !Object.hasOwn(outings,kind))return '';
-    return plans.invite(person,kind);
+    return plans.invite(person,kind,kind==='home' && selectedHome?{id:selectedHome}:undefined);
   }
   function meetingReminder(key) {
     const plan=plans.active;
@@ -1022,7 +1024,7 @@ export function createPhone({ $, marketplace, canUse = () => true, isClosed, pla
   function openPlans(key){
     const person=contacts.find(item=>item.id===key);
     if(!person?.social || !setOpen(true))return;
-    contact=person;planNote='';show('plans');
+    contact=person;planNote='';selectedHome=null;show('plans');
   }
   function renderPlans(now){
     const plan=plans.active, ours=plan?.person===contact, status=$('phone-plan-status');
@@ -1032,6 +1034,12 @@ export function createPhone({ $, marketplace, canUse = () => true, isClosed, pla
     $('phone-plan-walk').hidden=Boolean(plan);
     $('phone-plan-bar').hidden=Boolean(plan) || !(contact.character.age>=21 && now.playerAge>=21);
     $('phone-plan-date').hidden=Boolean(plan) || !adults;
+    const homes=!plan && adults?homePlaces():[];
+    const unit=homes.find(p=>p.id===selectedHome) || homes[0];
+    selectedHome=unit?.id;
+    $('phone-plan-address').hidden=homes.length<2;
+    $('phone-plan-home').hidden=Boolean(plan) || !adults;
+    $('phone-plan-home').textContent=unit?'Invite over · '+unit.name:'Invite home';
     const bond=relationships.get(contact.id);
     $('phone-plan-feelings').hidden=Boolean(plan) || !adults;
     $('phone-plan-feelings').textContent=relationshipContext(bond).openToDating?'Make it official':
@@ -1040,12 +1048,14 @@ export function createPhone({ $, marketplace, canUse = () => true, isClosed, pla
     $('phone-plan-cancel').hidden=!ours;
     const reason=ours && plans.unavailable();
     $('phone-plan-join').hidden=!ours || !plans.arrived() || Boolean(reason);
-    $('phone-plan-join').textContent=ours && plan.walk?'Talk to '+contact.name:'Join them';
+    $('phone-plan-join').textContent=ours && plan.kind==='home' && !plan.admitted?'Buzz them in':
+      ours && (plan.walk || plan.admitted)?'Talk to '+contact.name:'Join them';
     $('phone-plan-cancel').textContent=ours && plan.walk?'End hangout':'Cancel plans';
     let description=planNote;
     if(ours){
       const point=plan.walk ?? plan.place, distance=formatDistance(Math.hypot(point.x-now.x,point.z-now.z));
-      if (plan.walk) {
+      if(plan.kind==='home')description=reason || homeReminder(plan,now);
+      else if (plan.walk) {
         const status=plan.walk.mode==='guide'?'Showing you the way to the corner.':plan.walk.mode==='wait'?'Waiting here for you.':'Walking with you.';
         description=plans.arrived()?status:contact.name+' is outside, '+distance+' away. Get directions to meet back up.';
       } else description=[planNote || 'Meet at '+plan.place.name+'.', reason || (plans.arrived()?'You’re here.':distance+' away.')].join(' ');
@@ -1055,6 +1065,12 @@ export function createPhone({ $, marketplace, canUse = () => true, isClosed, pla
   const joinOuting=()=>plans.join(()=>setOpen(false));
   for(const kind of Object.keys(outings))click('phone-plan-'+kind,()=>{
     if(screen==='plans' && contact?.social){planNote=inviteOut(contact.id,kind);render();}
+  });
+  click('phone-plan-address',()=>{
+    const homes=homePlaces();
+    if(homes.length<2)return;
+    selectedHome=homes[(homes.findIndex(p=>p.id===selectedHome)+1)%homes.length].id;
+    planNote='';render();
   });
   click('phone-plan-feelings',()=>{
     if(screen!=='plans' || !contact?.social)return;
@@ -1127,7 +1143,7 @@ export function createPhone({ $, marketplace, canUse = () => true, isClosed, pla
     get facing() { return facing; },
     get outing(){return plans.active;},
     get companion(){return plans.companion;},
-    saveWalk(){if(plans.active?.walk)saveThreads();},
+    saveWalk(){if(plans.active?.walk || plans.active?.kind==='home')saveThreads();},
     canJoinOuting:()=>plans.arrived() && !plans.unavailable(),
     joinOuting,openPlans,inviteOut,meetingReminder,recognizeContact,recordStreetTurn,relationshipFor:key=>relationships.get(key),
     exchangeNumbers, contactHistory, setOpen, openRidePicker, handleKey, handlePad, focus:()=>focusScreen(true), toggle: navigation => setOpen(!open,navigation),
@@ -1141,6 +1157,7 @@ export function createPhone({ $, marketplace, canUse = () => true, isClosed, pla
     },
     /** Keep the clock, the cash and the distances current while the phone is out. `time` is in seconds. */
     update(time = 0) {
+      if(plans.active?.kind==='home')plans.tick(time-messageClock);
       receiveReplies(time);
       if(!preview.hidden && time>=previewUntil)nextPreview();
       if(time>=nextSocialCheck){

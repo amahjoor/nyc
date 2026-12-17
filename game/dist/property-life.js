@@ -2,6 +2,7 @@ import { ROOM_LAYER } from './gfx-common.js';
 import { favoriteGift } from './city-gifts.js';
 import { roomLocal, roomPoint } from './room.js';
 import { nearestStreet } from './road-stream.js';
+import { availableHomes } from './home-visits.js';
 import { homePlan, garagePlan, showroomPlan } from './home-plans.js';
 import { buildPremises, createEntrySigns, premisesFinish, pieceGhost } from './home-interiors.js';
 import { formatMoney } from './money.js';
@@ -260,7 +261,7 @@ export function createPropertyLife({sim,keys,scene,ground,vehicles,dealerFront,m
     const door=doorFor(source,lastFocus?.fronts||[]);
     if(!enter(door,isDealer?{}:{home:item,garage})){directions(source);notice('Follow the pin to the entrance.');}
   }
-  return {attach,update,interact,visit,exit:finishExit,refit,showPiece,decorToShare,showDecor,get active(){return active;},get here(){return here;},
+  return {attach,update,interact,visit,homesForVisits:()=>availableHomes(data?.housing,keys,sim.player,active),exit:finishExit,refit,showPiece,decorToShare,showDecor,get active(){return active;},get here(){return here;},
     get hint(){
       const car=besideDisplay();
       if(car)return car.name+' · '+formatMoney(car.price)+' · E to inspect';

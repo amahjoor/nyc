@@ -1444,3 +1444,78 @@ test('a texted threat carries into the next conversation and a generic complimen
   assert.equal(phone.relationshipFor('maya').trust,hurt.trust);
   assert.equal(phone.relationshipFor('maya').tension,hurt.tension);
 });
+
+test('home plans wait for admission in the right unit and remember the visit without saving permission',()=>{
+  const storage=memory(), sounds=[], notices=[];
+  const homes=[{name:'Canal · 2D',kind:'residence',id:'home-27-2-0',x:3,z:5},
+    {name:'Canal · 3B',kind:'residence',id:'home-27-3-0',x:3,z:5}];
+  const now={hours:22,playerAge:24,x:3,z:5,onFoot:true};
+  let ui,phone,menu,ready=false;
+  function load(){
+    ui=page();
+    phone=createPhone({$:ui.$,state:()=>now,places:around,homePlaces:()=>homes,storage,
+      onSound:id=>sounds.push(id),notice:text=>notices.push(text),readyToMeet:()=>ready,
+      meet:(_who,line,rows)=>menu={line,rows}});
+  }
+  load();
+  const bond=phone.relationshipFor('maya');
+  Object.assign(bond,{closeness:2,trust:9});
+  assert.match(phone.inviteOut('maya','home'),/coffee first/);
+  Object.assign(bond,{closeness:8,trust:4});
+  assert.match(phone.inviteOut('maya','home'),/coffee first/);
+  bond.trust=7;now.playerAge=17;
+  assert.match(phone.inviteOut('maya','home'),/public/);
+  now.playerAge=24;
+  phone.openPlans('maya');
+  assert.match(ui.$('phone-plan-home').textContent,/2D/);
+  ui.click('phone-plan-address');
+  assert.match(ui.$('phone-plan-home').textContent,/3B/);
+  ui.click('phone-plan-home');
+  assert.equal(phone.outing.place.id,homes[1].id);
+  assert.equal(phone.companion,null);
+  assert.ok(phone.outing.wait>0);
+  now.roomId=homes[0].id;
+  for(let i=1;i<32;i++)phone.update(i);
+  assert.equal(phone.joinOuting(),false);
+  assert.equal(sounds.includes('intercom'),false);
+  now.roomId='home-27-3-1';phone.update(32);
+  assert.equal(phone.joinOuting(),false);
+  now.roomId=homes[1].id;
+  for(let i=33;i<41;i++)phone.update(i);
+  assert.equal(sounds.filter(s=>s==='intercom').length,1);
+  assert.match(notices.at(-1),/downstairs/);
+  assert.equal(phone.companion,null);
+  ui.click('phone-plan-join');
+  assert.equal(phone.companion.person.id,'maya');
+  assert.equal(phone.joinOuting(),false);
+  phone.saveWalk();load();
+  assert.equal(phone.companion,null);
+  assert.equal(phone.outing.wait,0);
+  assert.equal(phone.joinOuting(),true);
+  ready=true;
+  assert.equal(phone.joinOuting(),true);
+  assert.match(menu.line,/3B/);
+  assert.ok(!menu.rows.some(o=>o.name.includes('walk')));
+  menu.rows[0].choose();
+  assert.match(phone.relationshipFor('maya').lastOuting,/first apartments/);
+  assert.equal(phone.outing,null);
+  load();
+  assert.equal(phone.outing,null);
+  assert.match(phone.relationshipFor('maya').lastOuting,/3B/);
+});
+
+test('losing access to the home prevents a previously invited guest from entering',()=>{
+  const ui=page(),now={playerAge:23,hours:1,roomId:'home-333-2-0'};
+  const units=[];
+  const phone=createPhone({$:ui.$,state:()=>now,storage:memory(),homePlaces:()=>units,meet(){}});
+  Object.assign(phone.relationshipFor('maya'),{closeness:8,trust:7});
+  assert.match(phone.inviteOut('maya','home'),/Rent or buy/);
+  assert.equal(phone.outing,null);
+  units.push({name:'Market St',id:now.roomId,x:5,z:5});
+  phone.inviteOut('maya','home');
+  for(let t=1;t<=32;t++)phone.update(t);
+  assert.ok(phone.canJoinOuting());
+  units.pop();phone.update(33);
+  assert.equal(phone.joinOuting(),false);
+  assert.equal(phone.companion,null);
+});

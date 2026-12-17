@@ -1,9 +1,11 @@
+import {restoreHomeVisit} from './home-visits.js';
 import {KIND, isOpen, placeName} from './places.js';
 import {personalQuestion, personalTurn, romanceAllowed} from './npc-character.js';
 import {advanceRelationship} from './phone-relationships.js';
 import {nearCompanion, readWalk} from './companion-walk.js';
 
 export const outings = {
+  home:{groups:[],visit:'spent time together'},
   walk:{groups:['cafe','bodega','food','dining'], visit:'took a walk'},
   coffee:{groups:['cafe'],visit:'met for coffee'},
   meal:{groups:['food','dining','cafe'], visit:'shared a meal'},
@@ -15,6 +17,7 @@ export function invitationKind(text) {
   // Mentioning yesterday's lunch or asking for directions is not an invitation.
   const invite = /^(?:hey[, ]+)?(?:wanna|want to|would you like to|do you want to|let['’]?s|can we|how about we|will you)\s+(.+?)[?.!]*$/i.exec(text.trim());
   if (!invite) return null;
+  if (/^(?:come (?:over|to (?:my place|my apartment|my house))|hang out at (?:my place|mine)|visit me at home)(?: tonight| today| later)?$/i.test(invite[1])) return 'home';
   if (/\b(?:go on a date|go out with me|make it a date)\b/i.test(invite[1])) return 'date';
   if (/\b(?:(?:go for|take) a walk|walk together|walk with me)\b/i.test(invite[1])) return 'walk';
   if (/\b(?:(?:grab|get|have|meet (?:up )?for|go (?:out )?for) (?:some |a )?coffee|meet at (?:a |the )?caf[eé])/i.test(invite[1])) return 'coffee';
@@ -28,6 +31,10 @@ export function planQuestion(text) {
 }
 
 export function declinesOuting(kind, character, state, playerAge) {
+  if(kind==='home'){
+    if(character.guest || !(playerAge>=18 && character.age>=18))return 'Let’s meet somewhere public.';
+    if(state.tension || !(state.trust>=5 && state.closeness>=5))return 'I’d like to know you better before I come over. How about coffee first?';
+  }
   if (kind === 'bar' && !(playerAge >= 21 && character.age >= 21)) return 'Let’s grab food instead.';
   if (kind === 'date' && !romanceAllowed(character, state, playerAge)) return 'I’d like to keep this a friendship.';
   if (state.tension >= 2) return 'I’m still upset about what happened. Can we talk first?';
@@ -50,6 +57,7 @@ export function findMeetingPlace(kind, places, now, closed) {
 }
 
 export function readOuting(saved) {
+  if(saved?.kind==='home')return restoreHomeVisit(saved);
   const place = saved?.place;
   if (!Object.hasOwn(outings, saved?.kind) || !outings[saved.kind].groups.includes(KIND[place?.kind]?.group) ||
       !(typeof place.id === 'string' || Number.isSafeInteger(place.id)) || typeof place.name !== 'string' ||
@@ -62,6 +70,7 @@ export function readOuting(saved) {
 
 export function atMeetingPlace(place, now) {
   if (now.onFoot === false) return false;
+  if(place.kind==='residence')return now.roomId===place.id;
   if (now.roomId != null) return now.roomId === place.id;
   return Math.hypot(now.x - place.x, now.z - place.z) <= 6;
 }
@@ -77,12 +86,18 @@ const dateNights=[
 
 export function outingScene(kind, character, name, place, state) {
   let [setting, greeting] = {
+    home:[`At your place · ${place}`, state?.dating?'I like having a little time with you away from everything.':'Thanks for having me over. What’s the plan?'],
     coffee:[`Coffee break at ${place}.`, 'I’m glad you asked. I needed a minute away from everything.'],
     meal:[`The menus arrive at ${place}.`, 'Two things look good. Want to split something?'],
     bar:[`A booth opens up near the back of ${place}.`, 'Oh, I know this song by heart.'],
     date:[`You and ${name} find a table at ${place}.`, 'I’m glad we called this a date.'],
   }[kind];
   const choices = {
+    home:{name:'Trade stories about your first apartments',detail:'We traded stories about our first apartments.',
+      text:['My first place had a stove with one good burner. I learned to make a whole dinner in one pot.',
+        'I put a chair by the window before I even got a bed. I could sit there all night.',
+        'I threw a housewarming before I had furniture. We had six people on the floor and my mother on a suitcase.'][character.sociability],
+      event:'connection'},
     coffee:{name:'Ask what they’d do with a free afternoon',detail:'We talked about taking an afternoon off together.',text:['I’d get a book and find a patch of sun. You could come. We wouldn’t have to talk.','We could walk down to the water and take the long way back.','I’d call up everybody who keeps saying we should get together. Starting with you.'][character.sociability],event:'connection'},
     meal:{name:'Suggest splitting the house special', detail:'You suggested splitting the house special.', text:character.curiosity ? 'Yes! Half the fun is trying something together.' : 'I usually get my regular. Want a bite of mine, too?', event:character.curiosity ? 'connection' : 'ordinary'},
     bar:{name:'Take the booth and talk', detail:'We took the booth at the back so we could talk.', text:character.sociability < 2 ? 'Perfect. I was hoping we’d get a chance to talk.' : 'Let’s catch up here. You have to hear the next song with me, though.', event:'connection'},
@@ -103,7 +118,7 @@ export function outingScene(kind, character, name, place, state) {
 
 // The address book owns one outstanding invitation. Both the handset and the
 // person at the venue refer to this object, including after loading a save.
-export function createOutings({places, state, isClosed, relationships, save, meet, cornerWalk, chat, speak, notice, onVisit, readyToMeet}) {
+export function createOutings({places,homes=()=>[],ring, state, isClosed, relationships, save, meet, cornerWalk, chat, speak, notice, onVisit, readyToMeet}) {
   let plan = null, visiting = null, revision=0;
   function showDialogue(current,line,choices,available,message=line) {
     if(!available())return;
@@ -121,12 +136,14 @@ export function createOutings({places, state, isClosed, relationships, save, mee
   function venueUnavailable() {
     const boundary = refusal(plan.person, plan.kind);
     if (boundary) return boundary;
+    if(plan.kind==='home')return homes().some(p=>p.id===plan.place.id)?'':'That home is unavailable. Choose another place to meet.';
     return !isOpen(plan.place.kind, state().hours) || isClosed?.(plan.place) ? 'The place is closed. Come back when it opens or cancel the plan.' : '';
   }
   const unavailable=()=>plan && !plan.walk ? venueUnavailable() : '';
   function arrived() {
     if (!plan) return false;
     const now=state();
+    if(plan.kind==='home' && !plan.admitted)return !plan.wait && atMeetingPlace(plan.place,now);
     const near=plan.walk?nearCompanion(plan.walk,now):(plan.kind!=='walk' || now.roomId==null) && atMeetingPlace(plan.place,now);
     return near && (!readyToMeet || readyToMeet(plan));
   }
@@ -134,6 +151,14 @@ export function createOutings({places, state, isClosed, relationships, save, mee
     if (plan) return plan.person === person ? `We already have plans at ${plan.place.name}.` : `You already have plans with ${plan.person.name} at ${plan.place.name}.`;
     const no = refusal(person, kind);
     if (no) return no;
+    if(kind==='home'){
+      const available=homes();
+      const home=offeredPlace?available.find(p=>p.id===offeredPlace.id):available[0];
+      if(!home)return 'Rent or buy a home in Listings to host a visit.';
+      const {name,id,x,z}=home;
+      revision++;plan={person,kind,place:{name,id,x,z,kind:'residence'},wait:12+(person.character.seed>>>0)%16};
+      save();return 'I’ll head over to '+name+'. I’ll buzz when I’m downstairs.';
+    }
     const place = offeredPlace ?? findMeetingPlace(kind, places(person), state(), isClosed);
     if (offeredPlace && (!isOpen(place.kind,state().hours) || isClosed?.(place))) return 'That place has closed since I texted. Let’s pick another time.';
     if (!place) return kind==='coffee'?'I can’t find an open café nearby. How about a walk?':kind==='walk'?'I don’t know a spot to meet around here.':kind === 'bar' ? 'I don’t know an open bar around here.' : 'I don’t know an open place to eat around here.';
@@ -180,11 +205,11 @@ export function createOutings({places, state, isClosed, relationships, save, mee
         const walkOn={name:'Keep hanging out · Take a walk',choose:()=>{
           if (stillHere()) {revision++;startWalk({person,kind,place},true);}
         }};
-        showDialogue(current,choice.text,[walkOn],stillHere);
+        showDialogue(current,choice.text,kind==='home'?[]:[walkOn],stillHere);
       },
     }));
     if(chat && state().roomId===place.id)choices.push({name:'Talk for a while',choose:()=>{if(available())chat(current);}});
-    if (!current.walk) choices.splice(1,0,{name:'Take a walk together first',choose:()=>{if (available()) startWalk(current,false);}});
+    if (!current.walk && kind!=='home') choices.splice(1,0,{name:'Take a walk together first',choose:()=>{if (available()) startWalk(current,false);}});
     showDialogue(current,scene.greeting,choices,available,scene.opening);
   }
   function walkMenu(current) {
@@ -232,6 +257,11 @@ export function createOutings({places, state, isClosed, relationships, save, mee
   function join(closePhone) {
     if (!plan || !meet || !arrived() || unavailable()) return false;
     closePhone();
+    if(plan.kind==='home' && !plan.admitted){
+      plan.admitted=true;
+      notice?.('You buzzed '+plan.person.name+' in. Give them a little room by the door.');
+      return true;
+    }
     if (plan.walk) walkMenu(plan);
     else if (plan.kind==='walk') startWalk(plan,false);
     else visit(plan);
@@ -239,7 +269,25 @@ export function createOutings({places, state, isClosed, relationships, save, mee
   }
   return {
     get active() { return plan; }, invite, join, unavailable,
-    get companion() { return plan ?? visiting; },
+    get companion() {
+      const current=plan??visiting;
+      return current?.kind==='home' && !current.admitted?null:current;
+    },
+    tick(dt){
+      if(plan?.kind!=='home')return;
+      const here=state().roomId===plan.place.id;
+      if(plan.admitted && (!here || venueUnavailable()))plan.admitted=false;
+      if(!here)plan.knocked=false;
+      if(plan.admitted)return;
+      if(plan.wait>0 && dt>0){
+        plan.wait=Math.max(0,plan.wait-Math.min(dt,1));
+        if(!plan.wait)save();
+      }
+      if(!plan.wait && here && !plan.knocked && !venueUnavailable()){
+        plan.knocked=true;ring?.();
+        notice?.(plan.person.name+' is downstairs. Press G to buzz them in.');
+      }
+    },
     arrived,
     cancel(person) {
       if (plan?.person !== person) return;
