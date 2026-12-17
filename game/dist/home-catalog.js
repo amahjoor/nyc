@@ -81,10 +81,10 @@ export const kindOf = model => PIECES[model] || (typeof model === 'string' && mo
 /** Whether the player may pick this model up or put it in storage. */
 export const movable = model => { const kind = kindOf(model); return Boolean(kind) && kind.sort !== 'fixed'; };
 
-/** The room a turned piece takes up along the home's own two axes. Turns are quarter turns. */
+/** The room a piece takes up along the home's own two axes at its last whole quarter turn. A turn may be part of a quarter. */
 export function footprint(model, turn = 0) {
   const { w, d } = kindOf(model);
-  return turn % 2 ? { w: d, d: w } : { w, d };
+  return Math.floor(turn) % 2 ? { w: d, d: w } : { w, d };
 }
 
 /** The SKU a piece is owned under. Furniture SKUs are the model name behind `home-`; anything else keeps the one it was sold with. */

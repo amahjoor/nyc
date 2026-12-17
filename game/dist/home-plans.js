@@ -211,13 +211,16 @@ export function homePlan(home,level=0,pieces=null) {
   }
   for(const t of things){
     if(!t.model || !/^(lounge|chair|bench)/.test(t.model) || t.y>0)continue;
-    const da=[0,-1,0,1][t.turn],db=[-1,0,1,0][t.turn];
+    let da=[0,-1,0,1][t.turn],db=[-1,0,1,0][t.turn];
     const seatKind=t.model.startsWith('lounge')?'lounge':t.model.startsWith('bench')?'bench':'chair';
     // The lounge pose sits back in the cushion. Its knees need to clear
     // the front edge on both a short armchair and a deep sofa.
-    const depth=da?t.w:t.d,forward=seatKind==='lounge'?Math.max(0,depth*.5-.22):0;
+    const [wide,deep]=t.size||[t.w,t.d];
+    const depth=da?wide:deep,width=da?deep:wide,forward=seatKind==='lounge'?Math.max(0,depth*.5-.22):0;
+    // A seat placed off the square faces the way it was turned.
+    if(t.spin){const c=Math.cos(t.spin),s=Math.sin(t.spin);[da,db]=[da*c+db*s,-da*s+db*c];}
     seats.push({a:t.a+da*forward,b:t.b+db*forward,da,db,seatKind,seatHeight:seatKind==='lounge'?.43:.45,
-      seatWidth:da?t.d:t.w,seatDepth:depth-2*forward,fixture:t});
+      seatWidth:width,seatDepth:depth-2*forward,fixture:t});
   }
   // Arrive facing down the actual hall, with enough space behind the
   // shoulders for the chase camera. Mirror the hall with the room plan.

@@ -840,7 +840,7 @@ body.ending-wasted #hud, body.ending-wasted #mission-panel, body.ending-wasted #
 .designer-side{display:flex;flex-direction:column;gap:8px;width:216px;min-height:0}
 #designer-storage{flex:1;min-height:60px;margin:0;padding:0;list-style:none;overflow:auto;display:flex;flex-direction:column;gap:4px}
 #designer-storage button{display:flex;justify-content:space-between;gap:8px;width:100%;text-align:left}
-#designer-storage button[aria-pressed=true]{background:#3c5a45;border-color:#6fd08c}
+#designer-storage button[aria-pressed=true],#designer-free[aria-pressed=true]{background:#3c5a45;border-color:#6fd08c}
 #designer-storage b{font-weight:400;color:var(--muted)}
 #designer-empty{margin:0;font-size:11px;line-height:1.5;color:var(--muted)}
 #designer-comfort{margin:0 0 4px;padding:8px 10px;font-size:11px;line-height:1.5;background:#1d2a23;border-left:3px solid #6fd08c}

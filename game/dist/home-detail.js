@@ -366,6 +366,17 @@ function chandelier(m,light,h,classic,loft){
   }
 }
 
+/**
+ * One piece of furniture by itself, as the home would draw it, standing square at the origin of its own frame. The
+ * home draws a piece placed off the square this way and then turns it. Nothing when `stock` drew it instead.
+ */
+export function pieceDetail(r,thing,stock){
+  const m=roomModel(local,0);
+  furnishHome(m,{...r,things:[thing]},stock);
+  const geometry=m.buildGeometry();
+  return geometry.attributes.position?.count?geometry:null;
+}
+
 export function homeDetail(r,lamps,stock){
   const m=roomModel(local,0);
   const {layout,year}=r.property,half=.5*r.width,h=r.ceiling;

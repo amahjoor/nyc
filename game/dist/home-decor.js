@@ -5,6 +5,9 @@
 // rear hall, in metres, with the room it takes up along those two axes (`w`, `d`), its height,
 // its quarter turns, the height it rests at (`y`, zero on the floor) and the piece it rests on
 // (`on`, an index into the same list, or -1). What rests on a piece goes where the piece goes.
+// A turn need not be a whole quarter. A piece placed freely may stand a sixth of a quarter (15
+// degrees) or more off the square: `w` and `d` are then what it takes up at its last whole
+// quarter turn, and it is turned on from there about its middle.
 // A piece that hangs on a wall has -2 there: `y` is its lower edge, it lies flat against the
 // wall face behind it, and it faces the way its turn says. (-1 with a height is something set
 // on a counter that is part of the home.)
@@ -17,18 +20,38 @@ export const MAX_PIECES = 160;
 const cm = value => Math.round(value * 100) / 100 || 0;
 const sortOf = piece => kindOf(piece.model).sort;
 const nameOf = model => kindOf(model).name.toLowerCase();
+// How far past its last whole quarter turn a piece stands, as a part of a quarter.
+const offSquare = piece => ((piece.turn || 0) % 1 + 1) % 1;
+// Turns in sixths of a quarter, from 0 up to 4.
+const turned = turn => Math.round((((turn % 4) + 4) % 4) * 6) / 6 % 4;
+// A point given from the middle of a piece, in that piece's own frame once it is turned off the square.
+function intoFrame(piece, da, db) {
+  const angle = offSquare(piece) * Math.PI / 2, c = Math.cos(angle), s = Math.sin(angle);
+  return [da * c - db * s, da * s + db * c];
+}
+/** The room a piece takes up along the home's two axes. Off the square, that is the square round its turned outline. */
+export function extent(piece) {
+  const part = offSquare(piece);
+  if (!part) return piece;
+  const angle = part * Math.PI / 2, c = Math.cos(angle), s = Math.sin(angle);
+  return { ...piece, w: piece.w * c + piece.d * s, d: piece.w * s + piece.d * c };
+}
 // Two rectangles sharing more than a sliver of floor.
-const overlaps = (p, q, slack = .012) => Math.abs(p.a - q.a) < (p.w + q.w) / 2 - slack && Math.abs(p.b - q.b) < (p.d + q.d) / 2 - slack;
+const overlaps = (p, q, slack = .012) => { p = extent(p); q = extent(q); return Math.abs(p.a - q.a) < (p.w + q.w) / 2 - slack && Math.abs(p.b - q.b) < (p.d + q.d) / 2 - slack; };
 /** What `on` says of a piece that hangs on a wall. */
 export const HUNG = -2;
 /** Whether a piece hangs on a wall. */
 export const isHung = piece => piece.on === HUNG;
-const within = (p, q, margin = 0) => Math.abs(p.a - q.a) <= q.w / 2 - margin - p.w / 2 + .006 && Math.abs(p.b - q.b) <= q.d / 2 - margin - p.d / 2 + .006;
+// A small thing wholly on a top. A table turned off the square is measured in its own frame.
+function within(p, q, margin = 0) {
+  const [da, db] = offSquare(q) ? intoFrame(q, p.a - q.a, p.b - q.b) : [p.a - q.a, p.b - q.b];
+  return Math.abs(da) <= q.w / 2 - margin - p.w / 2 + .006 && Math.abs(db) <= q.d / 2 - margin - p.d / 2 + .006;
+}
 
 /** A new piece of this model at a place, at its catalogue size. */
 export function newPiece(model, a = 0, b = 0, turn = 0) {
   const { w, d } = footprint(model, turn);
-  return { model, a: cm(a), b: cm(b), w, d, h: kindOf(model).h, turn, y: 0, on: -1 };
+  return { model, a: cm(a), b: cm(b), w, d, h: kindOf(model).h, turn: turned(turn), y: 0, on: -1 };
 }
 
 /** The furniture an open house is staged with, as pieces a player can own. */
@@ -70,8 +93,10 @@ export function starterPieces(plan, withBed = true) {
 
 /** Pieces as the things a home plan is built, walked and drawn from. */
 export function thingsFor(pieces) {
-  return pieces.map((piece, index) => ({ kind: 'model', model: piece.model, a: piece.a, b: piece.b, w: piece.w, d: piece.d, h: piece.h,
-    turn: piece.turn, y: piece.y, solid: sortOf(piece) === 'floor' && !(piece.y > 0), piece: index,
+  return pieces.map((piece, index) => ({ kind: 'model', model: piece.model, a: piece.a, b: piece.b, w: extent(piece).w, d: extent(piece).d, h: piece.h,
+    turn: Math.floor(piece.turn), y: piece.y, solid: sortOf(piece) === 'floor' && !(piece.y > 0), piece: index,
+    // Off the square: walked round as the square about it, drawn at its own size and turned on by `spin`.
+    ...(offSquare(piece) ? { spin: offSquare(piece) * Math.PI / 2, size: [piece.w, piece.d] } : {}),
     // Something bought elsewhere is drawn from the shop's own model of it, not from the furniture set.
     ...(kindOf(piece.model).good ? { good: furnitureSku(piece.model) } : {}),
     ...(isHung(piece) ? { hung: true } : {}),
@@ -86,7 +111,7 @@ function surfaces(plan, pieces, skip) {
     // A table offers its top where it stands, a wall shelf where it hangs. Nothing is set on what is itself set on something.
     if (!kind?.top || thing.y > 0 && !(kind.hang && on >= 0 && isHung(thing))) return;
     const scale = thing.h / kind.h;
-    kind.top.forEach((height, shelf) => found.push({ a: thing.a, b: thing.b, w: thing.w, d: thing.d, y: cm((thing.y || 0) + height * scale), on, shelf,
+    kind.top.forEach((height, shelf) => found.push({ a: thing.a, b: thing.b, w: thing.w, d: thing.d, turn: on >= 0 ? thing.turn : 0, y: cm((thing.y || 0) + height * scale), on, shelf,
       inset: kind.inset || 0, clearance: kind.top[shelf + 1] !== undefined ? (kind.top[shelf + 1] - height) * scale - .03 : Infinity, model: thing.model }));
   };
   pieces.forEach((piece, index) => { if (!skip.has(index)) offer(piece, index); });
@@ -109,7 +134,9 @@ export function carried(pieces, index) {
  * Where a piece may go. `piece` has the place being tried; `index` is its place in the list when
  * it is already in the home, so that it is not in its own way. Returns a short reason it cannot
  * go there, or nothing. For something that sits on a surface, `rest` receives the height and
- * the piece it would rest on.
+ * the piece it would rest on. With `rest.free` the piece is being placed freely: it may stand
+ * over other furniture, the fittings and the partitions, and has only to be inside the home, on
+ * something if it is small, and out of the way in.
  */
 export function placeProblem(plan, pieces, piece, index = -1, rest = {}) {
   const kind = kindOf(piece.model);
@@ -122,24 +149,27 @@ export function placeProblem(plan, pieces, piece, index = -1, rest = {}) {
     if (!spots.length) {
       // A framed print, a record or a guitar can stand on the floor against the wall or the sofa.
       if (!kind.floor) return 'Set it on a table, a shelf or a counter';
-      const problem = floorProblem(plan, pieces, piece, own);
+      const problem = floorProblem(plan, pieces, piece, own, rest.free);
       if (!problem) Object.assign(rest, { y: 0, on: -1, shelf: undefined });
       return problem;
     }
     for (const spot of spots) {
-      const taken = pieces.some((other, at) => !own.has(at) && other.y > 0 && !isHung(other) && Math.abs(other.y - spot.y) < .02 && overlaps(piece, other));
+      const taken = !rest.free && pieces.some((other, at) => !own.has(at) && other.y > 0 && !isHung(other) && Math.abs(other.y - spot.y) < .02 && overlaps(piece, other));
       if (!taken) { Object.assign(rest, { y: spot.y, on: spot.on, shelf: spot.shelf }); return ''; }
     }
     return 'No room on this surface';
   }
-  const problem = floorProblem(plan, pieces, piece, own);
+  const problem = floorProblem(plan, pieces, piece, own, rest.free);
   if (!problem) Object.assign(rest, { y: 0, on: -1 });
   return problem;
 }
 
 // Why something cannot stand on the floor here, or nothing.
-function floorProblem(plan, pieces, piece, own) {
-  if (Math.abs(piece.a) + piece.w / 2 > plan.width / 2 - .01 || piece.b - piece.d / 2 < .01 || piece.b + piece.d / 2 > plan.depth - .01) return 'Outside the walls';
+function floorProblem(plan, pieces, piece, own, free = false) {
+  const room = extent(piece);
+  if (Math.abs(room.a) + room.w / 2 > plan.width / 2 - .01 || room.b - room.d / 2 < .01 || room.b + room.d / 2 > plan.depth - .01) return 'Outside the walls';
+  // Placed freely, a piece may stand anywhere inside the home but in the way in.
+  if (free) return overlaps(piece, { a: plan.entry.a, b: plan.entry.b, w: .9, d: .9 }) || overlaps(piece, { a: plan.entry.a, b: plan.depth - .5, w: 1, d: 1 }) ? 'Keep the way in clear' : '';
   for (const thing of plan.things) {
     // Furniture is judged from the list of pieces, whether or not this plan was built from it.
     if (thing.piece !== undefined || thing.kind === 'model' && movable(thing.model) || !thing.solid || !overlaps(piece, thing)) continue;
@@ -236,13 +266,13 @@ function hangProblem(plan, pieces, piece, index) {
 
 // The list with one piece moved and everything on it carried along: round with it when it turns, up and down with it.
 function carry(pieces, index, moved) {
-  const from = pieces[index], quarter = ((moved.turn - from.turn) % 4 + 4) % 4, swap = quarter % 2, lift = moved.y - from.y, riders = carried(pieces, index);
-  const spin = (da, db) => quarter === 1 ? [db, -da] : quarter === 2 ? [-da, -db] : quarter === 3 ? [-db, da] : [da, db];
+  const from = pieces[index], delta = moved.turn - from.turn, lift = moved.y - from.y, riders = carried(pieces, index);
+  const angle = delta * Math.PI / 2, c = Math.cos(angle), s = Math.sin(angle);
   return pieces.map((piece, at) => {
     if (at === index) return moved;
     if (!riders.has(at)) return piece;
-    const [da, db] = spin(piece.a - from.a, piece.b - from.b);
-    return { ...piece, a: cm(moved.a + da), b: cm(moved.b + db), y: cm(piece.y + lift), turn: (piece.turn + quarter) % 4,
+    const da = piece.a - from.a, db = piece.b - from.b, turn = turned(piece.turn + delta), swap = ((Math.floor(turn) - Math.floor(piece.turn)) % 2 + 2) % 2;
+    return { ...piece, a: cm(moved.a + da * c + db * s), b: cm(moved.b - da * s + db * c), y: cm(piece.y + lift), turn,
       w: swap ? piece.d : piece.w, d: swap ? piece.w : piece.d };
   });
 }
@@ -259,11 +289,11 @@ export function hangPiece(plan, pieces, index, model, a, b, bottom) {
   return index < 0 ? [...pieces, spot.piece] : carry(pieces, index, spot.piece);
 }
 
-/** Put a piece somewhere else, turned or not, with everything on it. Returns the new list, or the reason it cannot go there. */
-export function movePiece(plan, pieces, index, a, b, turn = pieces[index].turn, shelf) {
-  const from = pieces[index], swap = ((turn - from.turn) % 4 + 4) % 2;
-  const moved = { ...from, a: cm(a), b: cm(b), turn: ((turn % 4) + 4) % 4, w: swap ? from.d : from.w, d: swap ? from.w : from.d };
-  const rest = { shelf };
+/** Put a piece somewhere else, turned or not, with everything on it; freely, if asked. Returns the new list, or the reason it cannot go there. */
+export function movePiece(plan, pieces, index, a, b, turn = pieces[index].turn, shelf, free = false) {
+  const from = pieces[index], to = turned(turn), swap = ((Math.floor(to) - Math.floor(from.turn)) % 2 + 2) % 2;
+  const moved = { ...from, a: cm(a), b: cm(b), turn: to, w: swap ? from.d : from.w, d: swap ? from.w : from.d };
+  const rest = { shelf, free };
   const problem = placeProblem(plan, pieces, moved, index, rest);
   if (problem) return problem;
   return carry(pieces, index, Object.assign(moved, { y: rest.y, on: rest.on }));
@@ -278,9 +308,9 @@ export function takePiece(pieces, index) {
 }
 
 /** Bring a piece into the home at a place. Returns the new list, or the reason it cannot go there. */
-export function addPiece(plan, pieces, model, a, b, turn = 0, shelf) {
+export function addPiece(plan, pieces, model, a, b, turn = 0, shelf, free = false) {
   if (pieces.length >= MAX_PIECES) return 'This floor is full';
-  const piece = newPiece(model, a, b, turn), rest = { shelf };
+  const piece = newPiece(model, a, b, turn), rest = { shelf, free };
   const problem = placeProblem(plan, pieces, piece, -1, rest);
   if (problem) return problem;
   return [...pieces, Object.assign(piece, { y: rest.y, on: rest.on })];
@@ -291,8 +321,8 @@ export function pieceAt(pieces, a, b) {
   let found = -1;
   pieces.forEach((piece, at) => {
     // What hangs on a wall is a few centimetres deep on the plan. Anywhere within a hand of it will do.
-    const reach = isHung(piece) ? .13 : 0;
-    if (Math.abs(a - piece.a) > piece.w / 2 + reach || Math.abs(b - piece.b) > piece.d / 2 + reach) return;
+    const reach = isHung(piece) ? .13 : 0, [da, db] = intoFrame(piece, a - piece.a, b - piece.b);
+    if (Math.abs(da) > piece.w / 2 + reach || Math.abs(db) > piece.d / 2 + reach) return;
     if (found < 0 || piece.y > pieces[found].y || piece.y === pieces[found].y && piece.w * piece.d < pieces[found].w * pieces[found].d) found = at;
   });
   return found;
@@ -331,7 +361,7 @@ export function readPieces(rows) {
     if (!Array.isArray(row) || row.length !== 9) return null;
     const [model, a, b, w, d, h, turn, y, on] = row;
     if (!movable(model) || ![a, b, w, d, h, y].every(Number.isFinite) || Math.abs(a) > 60 || b < 0 || b > 90 || w < .02 || w > 5 || d < .02 || d > 5 ||
-      h < .02 || h > 4 || y < 0 || y > 4 || ![0, 1, 2, 3].includes(turn) || !Number.isInteger(on) || on < HUNG) return null;
+      h < .02 || h > 4 || y < 0 || y > 4 || !(turn >= 0 && turn < 4) || !Number.isInteger(on) || on < HUNG) return null;
     pieces.push({ model, a, b, w, d, h, turn, y, on });
   }
   // A piece rests on something else in the list that stands on the floor or hangs on a wall.

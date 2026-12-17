@@ -1,7 +1,7 @@
 import { citySheet } from './keepsake-models.js';
 import { bindServiceArt } from './service-art.js';
 import { RUG_GLSL } from './home-rug.js';
-import { homeDetail } from './home-detail.js';
+import { homeDetail, pieceDetail } from './home-detail.js';
 import { HOME_LIGHT, HOME_SUN, homeFixtures, homeGlazing, homeUniforms, setHomeLights } from './home-light.js';
 import { bindFloorContacts } from './street-contact.js';
 import { ROOM_LAYER } from './gfx-common.js';
@@ -250,11 +250,22 @@ export function buildPremises(plan,floor,pack,cars,vehicleMeshes,layer=ROOM_LAYE
   const finish=plan.finish||['','#dfded5','#95775d','#a9917b','#69818a','#445966'];
   const palette={wood:finish[2],woodDark:finish[5],carpet:finish[4],carpetDarker:finish[5],carpetBlue:finish[4],carpetWhite:'#e4dfce',plant:'#518568'};
   // What the player bought elsewhere is not in the furniture set. Each such thing is its shop's own model, added below.
-  const stock=t=>{if(!t.good)s.model(t,pack,palette);};
+  const stock=t=>{if(!t.good && !t.spin)s.model(t,pack,palette);};
   const details=plan.style==='residence'?homeDetail(plan,lamps,stock):null;
   if(!details)for(const t of plan.things)if(t.kind==='model')stock(t);
   const goods=plan.things.filter(t=>t.good).map(goodObject).filter(Boolean);
   for(const good of goods)root.add(good);
+  const material=prepared||premisesFinish();
+  // A piece placed off the square is built standing square at the origin, at its own size, then turned about its
+  // middle and set in place. The turn is in the geometry, not the mesh: the room's light is worked out from where
+  // each point of it is in the room.
+  const turnedPieces=plan.things.filter(t=>t.spin && !t.good && t.kind==='model').map(t=>{
+    const apart=surfaces(),square={...t,a:0,b:0,w:t.size[0],d:t.size[1],spin:0};
+    const piece=apart.mesh(material,pieceDetail(plan,square,one=>apart.model(one,pack,palette)));
+    piece.geometry.rotateY(t.spin).translate(t.a,0,t.b);
+    piece.geometry.computeBoundingSphere();piece.name='Turned piece';root.add(piece);
+    return piece;
+  });
   const placards=[];
   if(plan.style==='showroom')for(let i=0;i<cars.length;i++){
     const bay=plan.bays[i],car=cars[i],x=bay.a+1.22,z=bay.b+2.13;
@@ -262,7 +273,6 @@ export function buildPremises(plan,floor,pack,cars,vehicleMeshes,layer=ROOM_LAYE
     const card=sign(car.name+'   '+formatMoney(car.price),1.06,.25,'#f1efdf','#203941');
     card.position.set(x,.84,z);root.add(card);placards.push(card);
   }
-  const material=prepared||premisesFinish();
   material.userData.roomSize.set(plan.width,plan.depth,plan.ceiling);
   const mesh=s.mesh(material,details);root.add(mesh);
   const title=plan.style==='showroom'?plan.name:plan.style==='homeGarage'?'RESIDENT PARKING':plan.property.unit?'APT '+plan.property.unit:'ENTRY';
@@ -295,6 +305,7 @@ export function buildPremises(plan,floor,pack,cars,vehicleMeshes,layer=ROOM_LAYE
   },dispose(){
     setKeepsake?.();releaseLights();
     for(const good of goods)disposeGood(good);
+    for(const piece of turnedPieces)piece.geometry.dispose();
     root.removeFromParent();mesh.geometry.dispose();
     if(!prepared)material.dispose();
     plaque.geometry.dispose();plaque.material.map.dispose();plaque.material.dispose();
@@ -316,12 +327,14 @@ export function pieceGhost(pack,layer=ROOM_LAYER) {
     show(thing,ok=true,filled=true) {
       group.visible=Boolean(thing);
       if(!thing)return;
-      const key=[thing.model,thing.w,thing.d,thing.h,thing.turn].join(' ');
+      // A whole quarter turn is in the shape. What is over is a turn of the whole ghost about its middle.
+      const quarter=Math.floor(thing.turn||0),key=[thing.model,thing.w,thing.d,thing.h,quarter].join(' ');
+      group.rotation.y=((thing.turn||0)-quarter)*Math.PI/2;
       if(key!==shown){
         shown=key;
         body.geometry.dispose();
         if(pack.models[thing.model]){
-          const [points,faces]=pack.models[thing.model],angle=(thing.turn||0)*Math.PI/2,sn=Math.sin(angle),cs=Math.cos(angle),positions=[];
+          const [points,faces]=pack.models[thing.model],angle=quarter*Math.PI/2,sn=Math.sin(angle),cs=Math.cos(angle),positions=[];
           for(const indices of Object.values(faces))for(const i of indices){
             const u=points[i*3]/1000-.5,v=points[i*3+2]/1000-.5;
             positions.push((cs*u+sn*v)*thing.w,points[i*3+1]/1000*thing.h,(cs*v-sn*u)*thing.d);

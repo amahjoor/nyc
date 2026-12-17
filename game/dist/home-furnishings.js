@@ -169,7 +169,8 @@ function rubberPlant(m,f,seed){
 
 export function furnishHome(m,r,stock){
   for(const t of r.things){
-    if(t.kind!=='model')continue;
+    // A piece placed off the square is drawn by itself and turned (home-interiors.js).
+    if(t.kind!=='model' || t.spin)continue;
     const f=fixtureFrame(m,{...t,face:faces[t.turn||0]});
     if(t.model.startsWith('lounge'))lounge(m,f,t,r);
     else if(t.model.startsWith('tableCoffee'))coffeeTable(f,t,r.finish);

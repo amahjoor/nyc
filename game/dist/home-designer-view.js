@@ -8,11 +8,14 @@
 import * as THREE from './vendor/three.module.min.js';
 import { kindOf } from './home-catalog.js';
 import { createDesigner } from './home-designer.js';
-import { wallFaces } from './home-decor.js';
+import { wallFaces, extent } from './home-decor.js';
 import { roomPoint, roomLocal } from './room.js';
 
 const TINT = { seat: '#b98a63', table: '#8f6a4a', bed: '#6f8fae', store: '#7c6a58', light: '#d9b65c', plant: '#6f9a6a', other: '#8b8f8c', top: '#e6dcc4', wall: '#e9b44c' };
 const hung = piece => piece.on === -2;
+// How far a piece stands off the square, in radians, and the way it faces after each whole quarter turn.
+const offSquare = piece => (((piece.turn || 0) % 1 + 1) % 1) * Math.PI / 2;
+const FACING = [[0, -1], [-1, 0], [0, 1], [1, 0]];
 function tintOf(model) {
   const kind = kindOf(model);
   if (kind.sort === 'top') return kind.plant ? TINT.plant : kind.light ? TINT.light : TINT.top;
@@ -42,29 +45,36 @@ export function drawPlan(context, width, height, room, { pieces, hover = -1, hel
     else if (thing.kind === 'landing') { context.fillStyle = '#5b5148'; context.fillRect(...rect(thing)); }
     else if (thing.kind === 'model' && thing.solid) { context.fillStyle = '#566068'; context.fillRect(...rect(thing)); context.strokeStyle = '#2a3136'; context.lineWidth = 1; context.strokeRect(...rect(thing)); }
   }
-  // What stands on the floor first, then what sits on it.
+  // What stands on the floor first, then what sits on it. Each is drawn in its own frame, so that one placed off the
+  // square shows turned.
+  const outline = (t, draw) => {
+    context.save(); context.translate(x(t.a), y(t.b)); context.rotate(-offSquare(t));
+    // What hangs on a wall is drawn as a bar along it, thick enough to see and to point at.
+    const bar = t.hung || hung(t) ? Math.max(0, 2.5 - Math.min(t.w, t.d) * scale / 2) : 0;
+    draw(t.w * scale, t.d * scale, bar);
+    context.restore();
+  };
   const order = pieces.map((piece, index) => index).sort((p, q) => pieces[p].y - pieces[q].y);
   for (const index of order) {
-    const piece = pieces[index], lifted = held?.from === index;
+    const piece = pieces[index], lifted = held?.from === index, kind = kindOf(piece.model);
     context.globalAlpha = lifted ? .28 : 1;
-    // What hangs on a wall is drawn as a bar along it, thick enough to see and to point at.
-    const bar = hung(piece) ? Math.max(0, 2.5 - Math.min(piece.w, piece.d) * scale / 2) : 0;
-    context.fillStyle = bar || hung(piece) ? TINT.wall : tintOf(piece.model); context.fillRect(...rect(piece, bar));
-    context.strokeStyle = index === hover ? '#ffffff' : '#1b1f22'; context.lineWidth = index === hover ? 2.5 : 1; context.strokeRect(...rect(piece, bar + (index === hover ? 1 : 0)));
-    // Which way it faces: a line along its back.
-    if (kindOf(piece.model).seat || kindOf(piece.model).bed) {
-      const [da, db] = [[0, -1], [-1, 0], [0, 1], [1, 0]][piece.turn];
-      context.strokeStyle = '#00000059'; context.lineWidth = 3; context.beginPath();
-      context.moveTo(x(piece.a - da * piece.w / 2 - db * piece.w / 2), y(piece.b - db * piece.d / 2 - da * piece.d / 2));
-      context.lineTo(x(piece.a - da * piece.w / 2 + db * piece.w / 2), y(piece.b - db * piece.d / 2 + da * piece.d / 2)); context.stroke();
-    }
+    outline(piece, (w, d, bar) => {
+      context.fillStyle = hung(piece) ? TINT.wall : tintOf(piece.model); context.fillRect(-w / 2 - bar, -d / 2 - bar, w + bar * 2, d + bar * 2);
+      const edge = bar + (index === hover ? 1 : 0);
+      context.strokeStyle = index === hover ? '#ffffff' : '#1b1f22'; context.lineWidth = index === hover ? 2.5 : 1; context.strokeRect(-w / 2 - edge, -d / 2 - edge, w + edge * 2, d + edge * 2);
+      // Which way it faces: a line along its back.
+      if (kind.seat || kind.bed) {
+        const [da, db] = FACING[Math.floor(piece.turn)];
+        context.strokeStyle = '#00000059'; context.lineWidth = 3; context.beginPath();
+        context.moveTo(-da * w / 2 - db * w / 2, -db * d / 2 - da * d / 2); context.lineTo(-da * w / 2 + db * w / 2, -db * d / 2 + da * d / 2); context.stroke();
+      }
+    });
     context.globalAlpha = 1;
   }
-  if (ghost) {
-    const bar = ghost.hung ? Math.max(0, 2.5 - Math.min(ghost.w, ghost.d) * scale / 2) : 0;
-    context.globalAlpha = .62; context.fillStyle = ghost.ok ? '#6fd08c' : '#e0584a'; context.fillRect(...rect(ghost, bar));
-    context.globalAlpha = 1; context.strokeStyle = ghost.ok ? '#eafff0' : '#ffd9d3'; context.lineWidth = 2; context.strokeRect(...rect(ghost, bar));
-  }
+  if (ghost) outline(ghost, (w, d, bar) => {
+    context.globalAlpha = .62; context.fillStyle = ghost.ok ? '#6fd08c' : '#e0584a'; context.fillRect(-w / 2 - bar, -d / 2 - bar, w + bar * 2, d + bar * 2);
+    context.globalAlpha = 1; context.strokeStyle = ghost.ok ? '#eafff0' : '#ffd9d3'; context.lineWidth = 2; context.strokeRect(-w / 2 - bar, -d / 2 - bar, w + bar * 2, d + bar * 2);
+  });
   if (player) { context.fillStyle = '#ffffff'; context.beginPath(); context.arc(x(player.a), y(player.b), 3.5, 0, Math.PI * 2); context.fill(); }
   return { toFloor: (px, py) => ({ a: (px - left) / scale, b: (py - top) / scale }), scale };
 }
@@ -109,7 +119,9 @@ export function roomTarget(plan, pieces, model, from, dir, skip = -1) {
       if (!offered?.top || on === skip || thing.y > 0 && !(on >= 0 && hung(thing))) return;
       offered.top.forEach((height, shelf) => {
         const y = (thing.y || 0) + height * thing.h / offered.h, t = (y - from[1]) / dir[1], hit = at(t);
-        if (Math.abs(hit[0] - thing.a) <= thing.w / 2 && Math.abs(hit[2] - thing.b) <= thing.d / 2) offer(t, { a: hit[0], b: hit[2], shelf });
+        // In the table's own frame, for one placed off the square.
+        const angle = on >= 0 ? offSquare(thing) : 0, da = hit[0] - thing.a, db = hit[2] - thing.b, c = Math.cos(angle), sn = Math.sin(angle);
+        if (Math.abs(da * c - db * sn) <= thing.w / 2 && Math.abs(da * sn + db * c) <= thing.d / 2) offer(t, { a: hit[0], b: hit[2], shelf });
       });
     };
     pieces.forEach(tops);
@@ -127,7 +139,7 @@ export function roomTarget(plan, pieces, model, from, dir, skip = -1) {
 export function roomPick(plan, pieces, from, dir) {
   let found = -1, nearest = Math.min(Infinity, ...plan.walls.map(wall => boxHit(from, dir, wall) ?? Infinity));
   pieces.forEach((piece, index) => {
-    const t = boxHit(from, dir, piece, hung(piece) ? .03 : .01);
+    const t = boxHit(from, dir, extent(piece), hung(piece) ? .03 : .01);
     if (t !== null && t < nearest) { nearest = t; found = index; }
   });
   return found;
@@ -174,8 +186,9 @@ export function createDesignerView({ $, sim, keys, life, setView, notice, stage 
     $('designer-count').textContent = room.count + ' / ' + room.limit;
     const ease = room.comfort();
     $('designer-comfort').textContent = ease.level + ' · comfort ' + ease.score + ' of ' + ease.of + (ease.missing.length ? ' · still to come: ' + ease.missing.slice(0, 3).join(', ') : ' · everything a home needs');
-    if (held) say(kindOf(held.model).name + (ghost?.ok ? (ghost.hung ? ' · click to hang · [ ] lower or higher' + (kindOf(held.model).sort === 'wall' ? '' : ' · H stand it instead') : ' · click to set down' + (held.stood ? ' · H hang it instead' : '')) : ' · ' + (ghost?.problem || 'point at the floor')));
-    else if (room.hover >= 0) say(kindOf(room.pieces[room.hover].model).name + (hung(room.pieces[room.hover]) ? ' · click to take down · X store' : ' · click to pick up · R turn · X store'));
+    $('designer-free').setAttribute('aria-pressed', String(room.free));
+    if (held) say(kindOf(held.model).name + (room.free ? ' · placed freely' : '') + (ghost?.ok ? (ghost.hung ? ' · click to hang · [ ] lower or higher' + (kindOf(held.model).sort === 'wall' ? '' : ' · H stand it instead') : ' · click to set down' + (held.stood ? ' · H hang it instead' : '')) : ' · ' + (ghost?.problem || 'point at the floor')));
+    else if (room.hover >= 0) say(kindOf(room.pieces[room.hover].model).name + (hung(room.pieces[room.hover]) ? ' · click to take down · X store' : ' · click to pick up · R turn' + (room.free ? ' 15°' : '') + ' · X store'));
     else if (!status.textContent || /click to|point at/.test(status.textContent)) say('Point at a piece, or choose one from storage.');
   }
   const act = { drop: () => room.drop(), grab: () => room.grab(), turn: step => room.turn(step), store: () => room.store(), cancel: () => room.cancel() };
@@ -241,6 +254,7 @@ export function createDesignerView({ $, sim, keys, life, setView, notice, stage 
   $('designer-done').addEventListener('click', close);
   $('designer-clear').addEventListener('click', () => { if (room) { room.clear(); dirty = true; } });
   $('designer-stage').addEventListener('click', () => { if (room) { room.furnish(); dirty = true; } });
+  $('designer-free').addEventListener('click', () => { if (room) { room.setFree(); dirty = true; canvas.focus(); } });
 
   return {
     get open() { return Boolean(room); },
@@ -281,6 +295,7 @@ export function createDesignerView({ $, sim, keys, life, setView, notice, stage 
       else if (event.key === 'Escape' || event.code === 'KeyG') { if (!act.cancel()) close(); }
       else if (event.code === 'BracketLeft' || event.code === 'BracketRight') room.shelf(event.code === 'BracketRight' ? 1 : -1);
       else if (event.code === 'KeyH') room.stand();
+      else if (event.code === 'KeyF') { room.setFree(); say(room.free ? 'Placing freely: a piece goes exactly where you point, turns 15° at a time, and may stand over other things.' : 'Pieces slide into place and turn a quarter at a time.'); }
       else return true;
       event.preventDefault?.(); dirty = true;
       return true;

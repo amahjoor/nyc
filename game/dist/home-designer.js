@@ -7,24 +7,36 @@
 // does, so it sits flush against a wall or beside the sofa without fine aiming. A print, a clock
 // or a shelf held near a wall goes on the wall, at the height such things hang, or higher and
 // lower as asked. Each change is saved as it is made and reported, so that the room can be drawn again.
+//
+// Placing freely is the other way of working, for those who want it. Nothing slides: a piece
+// goes exactly where it is pointed. It turns a sixth of a quarter at a time, 15 degrees, and it
+// may stand over other furniture and the fittings. It still has to be inside the home, on a
+// surface if it is small, and out of the way in.
 import { kindOf, furnitureSku, furnitureModel, footprint } from './home-catalog.js';
 import { placeProblem, movePiece, takePiece, addPiece, pieceAt, carried, hangSpot, hangPiece, isHung, MAX_PIECES } from './home-decor.js';
 import { homePlan } from './home-plans.js';
 
 // How far a piece slides to find room, and the steps it tries, nearest first.
-const REACH = .42, STEP = .03;
+const REACH = .42, SLIDE = .03;
 const SLIDES = [];
-for (let i = -Math.round(REACH / STEP); i <= Math.round(REACH / STEP); i++) for (let j = -Math.round(REACH / STEP); j <= Math.round(REACH / STEP); j++) {
-  const da = i * STEP, db = j * STEP, far = Math.hypot(da, db);
+for (let i = -Math.round(REACH / SLIDE); i <= Math.round(REACH / SLIDE); i++) for (let j = -Math.round(REACH / SLIDE); j <= Math.round(REACH / SLIDE); j++) {
+  const da = i * SLIDE, db = j * SLIDE, far = Math.hypot(da, db);
   if (far <= REACH + 1e-9) SLIDES.push([da, db, far + (i && j ? .004 : 0)]);
 }
 SLIDES.sort((p, q) => p[2] - q[2]);
 const cm = value => Math.round(value * 100) / 100 || 0;
 const sorts = { floor: 0, top: 1, wall: 2 };
+// Placed freely a piece turns a sixth of a quarter at a time. Otherwise a turn takes it to the next whole quarter.
+const STEP = 1 / 6;
+const whole = turn => Math.abs(turn - Math.round(turn)) < 1e-6;
+const nextTurn = (turn, step, free) => {
+  const to = free ? turn + step * STEP : whole(turn) ? Math.round(turn) + step : step > 0 ? Math.ceil(turn) : Math.floor(turn);
+  return Math.round((((to % 4) + 4) % 4) * 6) / 6 % 4;
+};
 
 export function createDesigner({ home, level = 0, keys, onChange = () => {}, say = () => {} }) {
   let pieces = keys.arrange(home, level), plan = homePlan(home, level, pieces);
-  let held = null, hover = -1, ghost = null, ease = keys.comfort(home);
+  let held = null, hover = -1, ghost = null, ease = keys.comfort(home), free = false;
   const pointer = { a: 0, b: plan.depth / 2 };
 
   function commit(next, message) {
@@ -45,7 +57,7 @@ export function createDesigner({ home, level = 0, keys, onChange = () => {}, say
     const kind = kindOf(held.model);
     // A piece keeps the size it has in this home. One coming off a wall rests at the size the catalogue gives it.
     const from = held.from >= 0 && !isHung(pieces[held.from]) ? pieces[held.from] : null;
-    const swap = from ? ((held.turn - from.turn) % 4 + 4) % 2 : 0;
+    const swap = from ? ((Math.floor(held.turn) - Math.floor(from.turn)) % 2 + 2) % 2 : 0;
     const size = from ? { w: swap ? from.d : from.w, d: swap ? from.w : from.d, h: from.h } : { ...footprint(held.model, held.turn), h: kind.h };
     const base = { model: held.model, turn: held.turn, ...size, y: 0, on: -1 };
     if (kind.hang && !held.stood) {
@@ -58,8 +70,9 @@ export function createDesigner({ home, level = 0, keys, onChange = () => {}, say
       }
     }
     let found = null, reason = '';
-    for (const [da, db] of SLIDES) {
-      const trial = { ...base, a: cm(pointer.a + da), b: cm(pointer.b + db) }, rest = { shelf: held.shelf };
+    // Placed freely it goes where it is pointed, or nowhere.
+    for (const [da, db] of free ? SLIDES.slice(0, 1) : SLIDES) {
+      const trial = { ...base, a: cm(pointer.a + da), b: cm(pointer.b + db) }, rest = { shelf: held.shelf, free };
       const problem = placeProblem(plan, pieces, trial, held.from, rest);
       if (!problem) { found = { ...trial, y: rest.y, on: rest.on, shelf: rest.shelf }; break; }
       reason ||= problem;
@@ -118,12 +131,15 @@ export function createDesigner({ home, level = 0, keys, onChange = () => {}, say
       hover = -1; aim();
       return true;
     },
-    /** A quarter turn: of the piece in hand, or of the piece under the pointer where it stands. */
+    /** Whether pieces are being placed freely: exactly where pointed, turned 15 degrees at a time, over other things if need be. */
+    get free() { return free; },
+    setFree(on = !free) { free = Boolean(on); aim(); return free; },
+    /** A turn of the piece in hand, or of the piece under the pointer where it stands: a quarter, or 15 degrees when placing freely. */
     turn(step = 1) {
-      if (held) { held.turn = ((held.turn + step) % 4 + 4) % 4; aim(); return true; }
+      if (held) { held.turn = nextTurn(held.turn, step, free); aim(); return true; }
       if (hover < 0) return false;
       if (isHung(pieces[hover])) { say('It hangs flat against the wall'); return false; }
-      const piece = pieces[hover], turned = movePiece(plan, pieces, hover, piece.a, piece.b, piece.turn + step);
+      const piece = pieces[hover], turned = movePiece(plan, pieces, hover, piece.a, piece.b, nextTurn(piece.turn, step, free), undefined, free);
       if (typeof turned === 'string') { say(turned); return false; }
       return commit(turned);
     },
@@ -149,9 +165,9 @@ export function createDesigner({ home, level = 0, keys, onChange = () => {}, say
       if (ghost.hung) next = hangPiece(plan, pieces, held.from, held.model, pointer.a, pointer.b, held.bottom);
       else if (held.from >= 0 && isHung(pieces[held.from])) {
         // Off the wall and onto a table or the floor: it comes down as a thing newly set there.
-        next = addPiece(plan, takePiece(pieces, held.from).pieces, held.model, ghost.a, ghost.b, held.turn, ghost.shelf);
-      } else next = held.from >= 0 ? movePiece(plan, pieces, held.from, ghost.a, ghost.b, held.turn, ghost.shelf)
-        : addPiece(plan, pieces, held.model, ghost.a, ghost.b, held.turn, ghost.shelf);
+        next = addPiece(plan, takePiece(pieces, held.from).pieces, held.model, ghost.a, ghost.b, held.turn, ghost.shelf, free);
+      } else next = held.from >= 0 ? movePiece(plan, pieces, held.from, ghost.a, ghost.b, held.turn, ghost.shelf, free)
+        : addPiece(plan, pieces, held.model, ghost.a, ghost.b, held.turn, ghost.shelf, free);
       if (typeof next === 'string') { say(next); return false; }
       return commit(next);
     },

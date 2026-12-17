@@ -652,3 +652,76 @@ test('pointing at the room itself picks the piece, the table top, the shelf or t
   const past = roomTarget(room.plan, room.pieces, 'loungeSofa', look, toward(look, [-half - 3, 0, free]));
   assert.ok(past.a >= -half && past.a < -half + .2);
 });
+
+import { extent } from '../dist/home-decor.js';
+import { validDecor } from '../dist/shared-scene.js';
+
+test('placed freely a piece goes exactly where pointed, turns 15 degrees at a time and may stand over other things', () => {
+  const { sim, keys } = player(), home = housing.homes.find(h => h.offer === 'buy' && h.stories === 1 && h.beds === 1 && h.layout !== 'railroad');
+  assert.equal(keys.acquire(home, 'buy'), '');
+  const room = createDesigner({ home, keys, say: () => {} }), half = home.width / 2, near = (p, q) => Math.abs(p - q) < 1e-9;
+  assert.ok(room.furnish());
+  sim.purchases['nyc-mug-0'] = 1; sim.purchases['home-loungechairrelax'] = (sim.purchases['home-loungechairrelax'] || 0) + 1;
+  const at = model => room.pieces.findIndex(p => p.model === model || p.model.startsWith(model));
+  // The armchair this test brings in is the last one on the floor, whatever the staging stood there.
+  const chairAt = () => room.pieces.findLastIndex(p => p.model === 'loungeChairRelax');
+  const table = room.pieces[at('tableCoffee')], sofa = room.pieces[at('lounge')];
+  // As things were: an armchair pointed at the coffee table slides off it, and turns a quarter at a time.
+  assert.equal(room.free, false);
+  assert.ok(room.take('loungeChairRelax')); room.point(table.a, table.b);
+  assert.ok(!room.ghost.ok || Math.hypot(room.ghost.a - table.a, room.ghost.b - table.b) > .3, 'it does not stand on the table');
+  assert.ok(room.turn(1)); assert.equal(room.held.turn, 1);
+  // Placed freely it stands exactly there, over the table.
+  assert.equal(room.setFree(), true); assert.equal(room.free, true);
+  assert.deepEqual([room.ghost.ok, room.ghost.a, room.ghost.b], [true, table.a, table.b]);
+  // It turns 15 degrees at a time; six turns make the quarter, and its two sides change places.
+  const square = { w: room.ghost.w, d: room.ghost.d };
+  assert.ok(room.turn(1)); assert.ok(near(room.held.turn, 1 + 1 / 6)); assert.deepEqual([room.ghost.w, room.ghost.d], [square.w, square.d]);
+  for (let i = 0; i < 5; i++) room.turn(1);
+  assert.ok(near(room.held.turn, 2)); assert.deepEqual([room.ghost.w, room.ghost.d], [square.d, square.w]);
+  for (let i = 0; i < 3; i++) room.turn(-1);
+  assert.ok(near(room.held.turn, 1.5));
+  // Clear of the table, in the open floor, it is set down at 45 degrees.
+  const open = [[0, 1.3], [.8, 1.3], [-.8, 1.3], [0, 2], [1.4, 1.6]].find(([a, b]) => { room.point(a, b); return room.ghost.ok; });
+  assert.ok(room.drop());
+  const chair = room.pieces[chairAt()];
+  assert.ok(near(chair.turn, 1.5) && chair.a === open[0] && chair.b === open[1]);
+  // It is walked round as the square about its turned outline, drawn at its own size, and its seat faces the way it was turned.
+  const drawn = room.plan.things.find(t => t.piece === chairAt()), wide = (chair.w + chair.d) * Math.SQRT1_2;
+  assert.ok(Math.abs(extent(chair).w - wide) < 1e-9 && Math.abs(drawn.w - wide) < 1e-9 && Math.abs(drawn.d - wide) < 1e-9);
+  assert.deepEqual([drawn.turn, drawn.size, Math.round(drawn.spin * 1e6)], [1, [chair.w, chair.d], Math.round(Math.PI / 4 * 1e6)]);
+  const seat = room.plan.seats.find(s => s.fixture === drawn);
+  assert.ok(Math.abs(seat.da + Math.SQRT1_2) < 1e-9 && Math.abs(seat.db - Math.SQRT1_2) < 1e-9, 'half way between facing -a and facing +b');
+  // Pointed at inside its turned outline it is the piece under the pointer; in the corner of the square about it, it is not.
+  room.point(chair.a, chair.b); assert.equal(room.hover, chairAt());
+  room.point(chair.a + wide / 2 - .03, chair.b + wide / 2 - .03); assert.notEqual(room.hover, chairAt());
+  // Where it stands it turns on by 15 degrees while placing freely, and back to the square when not.
+  room.point(chair.a, chair.b); assert.ok(room.turn(1)); assert.ok(near(room.pieces[chairAt()].turn, 1.5 + 1 / 6));
+  room.setFree(false); room.point(chair.a, chair.b);
+  const squared = room.turn(1);
+  if (squared) assert.equal(room.pieces[chairAt()].turn, 2);
+  // A table turned 30 degrees carries its books round with it, and takes a mug only on its own top.
+  room.setFree(true);
+  const booksAt = room.pieces.findIndex(p => p.on === at('tableCoffee')), before = room.pieces[booksAt], offset = [before.a - table.a, before.b - table.b];
+  room.point(table.a, table.b); assert.equal(room.hover >= 0, true);
+  room.pick(at('tableCoffee')); assert.ok(room.turn(1)); room.pick(at('tableCoffee')); assert.ok(room.turn(1));
+  const turnedTable = room.pieces[at('tableCoffee')], books = room.pieces.find(p => p.on === at('tableCoffee') && p.model === before.model), c = Math.cos(Math.PI / 6), s = Math.sin(Math.PI / 6);
+  assert.ok(near(turnedTable.turn, table.turn + 2 / 6) && near(books.turn, before.turn + 2 / 6));
+  assert.ok(Math.abs(books.a - (table.a + offset[0] * c + offset[1] * s)) < .006 && Math.abs(books.b - (table.b - offset[0] * s + offset[1] * c)) < .006);
+  const corner = [turnedTable.a + turnedTable.w / 2 - .09, turnedTable.b + turnedTable.d / 2 - .07];
+  assert.ok(room.take('good:nyc-mug-0')); room.point(...corner);
+  assert.ok(!(room.ghost.ok && room.ghost.on === at('tableCoffee')), 'the corner of the square it was is no longer table');
+  assert.ok(room.cancel());
+  // It still has to be inside the home and out of the way in.
+  assert.equal(placeProblem(room.plan, room.pieces, { ...newPiece('loungeSofa', half - .3, 1.5, .5) }, -1, { free: true }), 'Outside the walls');
+  assert.equal(placeProblem(room.plan, room.pieces, newPiece('loungeChairRelax', room.plan.entry.a, room.plan.entry.b, .5), -1, { free: true }), 'Keep the way in clear');
+  assert.equal(placeProblem(room.plan, room.pieces, newPiece('loungeChairRelax', sofa.a, sofa.b, 0), -1, { free: true }), '', 'over the sofa, if that is what is wanted');
+  assert.match(placeProblem(room.plan, room.pieces, newPiece('loungeChairRelax', sofa.a, sofa.b, 0)), /^Overlaps/);
+  // Saved, read back and sent to a visitor with its turn.
+  const again = player(); again.sim.purchases = { ...sim.purchases }; again.keys.restore(JSON.parse(JSON.stringify(keys.record())));
+  assert.deepEqual(again.keys.layout(home), keys.layout(home));
+  const rows = packPieces(room.pieces);
+  assert.ok(validDecor(JSON.parse(JSON.stringify(rows))));
+  assert.equal(readPieces([['loungeSofa', 1, 2, 2.08, .86, .86, 4, 0, -1]]), null); assert.equal(readPieces([['loungeSofa', 1, 2, 2.08, .86, .86, -.5, 0, -1]]), null);
+  assert.equal(validDecor([['loungeSofa', 1, 2, 2.08, .86, .86, 4, 0, -1]]), false); assert.equal(validDecor([['loungeSofa', 1, 2, 2.08, .86, .86, 1.5, 0, -1]]), true);
+});

@@ -78,7 +78,7 @@ export function goodObject(thing) {
   const item = goodFor(thing.good);
   if (!item) return null;
   const { group } = rest(item, Boolean(thing.hung));
-  group.rotation.y = (thing.turn || 0) * Math.PI / 2;
+  group.rotation.y = (thing.turn || 0) * Math.PI / 2 + (thing.spin || 0);
   group.position.set(thing.a, thing.y || 0, thing.b);
   group.name = item.name;
   return group;
