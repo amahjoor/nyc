@@ -2587,12 +2587,15 @@ function showPlayer(dt,p,floor,eyeView,riding) {
   if(armed&&(p.reloading||0)>playerSeen.reloading+.5)animator.play('reload',{rate:1.25,upperOnly:true,fadeIn:.1,fadeOut:.2});
   playerSeen.fired=p.firedAt||0;playerSeen.reloading=p.reloading||0;
   if(playerGun)playerGun.visible=armed && (!eyeView || ownBody && !striking);
-  const striding = p.mode === 'walk' && p.grounded && (!p.move || access && (access.motion?.u??0)<.21) && !p.reaction && !p.water &&
-    !held && !seat && !take && !striking && !p.slide && !armed;
+  const onFoot = p.mode === 'walk' && p.grounded && (!p.move || access && (access.motion?.u??0)<.21) && !p.reaction && !p.water &&
+    !held && !seat && !take && !striking && !p.slide;
+  const striding=onFoot && !armed;
+  const focusedStep=onFoot && !p.move && !p.cover && !p.stealth && !grabbedPerson && !pickup?.active &&
+    Boolean(armed?gunRaised():lockedPerson);
   const climb=striding ? subwayVisit?.climb() : null;
   const pose = animator.update(dt, {
     climb,strike:striking?sim.meleeAction:null,walkStyle: p.walkStyle, speed: p.mode === 'walk' ? (access && !p.move.approach?.length?0:seat?.stepSpeed ?? p.speed) : 0,
-    strideScale: playerBody.rig.stride, strideEffort: striding ? p : null,
+    strideScale: playerBody.rig.stride, strideEffort: striding || focusedStep ? p : null, focused:focusedStep,
     grounded: riding || traversing || exiting || p.grounded, vy: p.vy, sliding: (p.slide || 0) > 0, impact,
     jump:p.mode==='walk' && !held && !p.move && !p.reaction && !p.water && !seat && !striking && !armed,
     clearance:p.grounded?0:p.airGap,landingAge:contact?.age,
@@ -2691,7 +2694,8 @@ function showPlayer(dt,p,floor,eyeView,riding) {
   }
   const walking=natural && striding && !animator.jump && !p.standing;
   if(climb)mesh.position.y+=climb.offset;
-  footwork(playerBody.rig,playerFitted,walking?p:null,animator.strideCycle,dt,climb);
+  const shuffling=focusedStep && !animator.jump && !p.standing && !animator.playing;
+  footwork(playerBody.rig,playerFitted,walking || shuffling?p:null,animator.strideCycle,dt,climb,animator.shuffle);
   const listening=interaction?.speaker;
   const looking=walking && !p.move && !sim.ending && !fitting &&
     !phone?.open && !phoneHand?.amount && !sim.shopping.payment && !pizzaShift?.gesture &&
@@ -2703,7 +2707,7 @@ function showPlayer(dt,p,floor,eyeView,riding) {
       (sim.nearbyPeople?.(p,3.5)||[]).filter(o=>!o.visit && !o.vehicleSeat);
   }
   const attention=attend(dt,looking?p:null,playerBody.rig,playerFitted,nearby,
-    listening,angleDifference(yaw,p.angle),Boolean(carry),eyeView);
+    listening || lockedPerson,angleDifference(yaw,p.angle),Boolean(carry),eyeView);
   playerBody.setExpression(attention?.expression||0);
   if(pickup?.active && p.grounded && !ending){
     const sin=Math.sin(p.angle),cos=Math.cos(p.angle);

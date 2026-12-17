@@ -335,6 +335,7 @@ export function createAnimator(motion) {
   let act = null, last = null, lastWeight = 0;
   let bank = 0, pitch = 0, gaze = 0;
   let jump=null, departing=false, swing=0;
+  const shuffle={weight:0,side:0,forward:1,span:1,duty:.547};
   const waist = motion.index.get('spine_01'), neck = motion.index.get('neck_01');
   const turnJoint = (joint, delta) => {
     const parent = motion.rest[motion.bones[joint].parent].q;
@@ -345,6 +346,7 @@ export function createAnimator(motion) {
   const gaits = [['walk', 2.05], ['jog', JOG_PACE], ['sprint', SPRINT_PACE]];
   const animator = {
     get strideCycle() { return stride; },
+    get shuffle() { return shuffle; },
     get jump() { return jump; },
     /** Run a movement over the top once. `rate` is how fast, `from` where in it to start, `upperOnly` leaves the legs to walk, `hold` keeps its last pose until stop(). */
     play(clip, { rate = 1, from = 0, upperOnly = false, hold = false, fadeIn = .1, fadeOut = .16 } = {}) {
@@ -375,12 +377,38 @@ export function createAnimator(motion) {
       // by the blended duration makes a longer step during acceleration.
       const pace=low[0]==='walk'?WALK_CLIP_SPEED*strideFactor(s.walkStyle):low[1];
       const distance=pace*lowLength*(1-t)+high[1]*highLength*t;
-      const cadence=speed/(distance*(s.strideScale || 1));
+      // In focus the body stays square to the other person. Resolve actual
+      // travel in that frame, including the brakes on a change of direction.
+      const effort=s.strideEffort,scale=s.strideScale||1;
+      const movingInFocus=s.focused && effort && speed>PIVOT_SPEED && !jump && !s.climb?.weight;
+      let target=0;
+      if(movingInFocus){
+        const {angle,velocityX:vx,velocityZ:vz}=effort,c=Math.cos(angle),sn=Math.sin(angle);
+        const magnitude=Math.hypot(vx,vz);
+        if(magnitude>.01){
+          const side=(c*vx-sn*vz)/magnitude,forward=(sn*vx+c*vz)/magnitude;
+          if(departing || shuffle.weight<.005){shuffle.side=side;shuffle.forward=forward;}
+          else {
+            shuffle.side=toward(shuffle.side,side,25,dt);
+            shuffle.forward=toward(shuffle.forward,forward,25,dt);
+          }
+          // Keep a natural forward walk down a shallow arc.
+          target=smooth(clamp((.994-forward)/.287,0,1));
+        }
+      }
+      shuffle.weight=toward(shuffle.weight,target,target>shuffle.weight?23:13,dt);
+      if(!effort || shuffle.weight<.001)shuffle.weight=0;
+      const lateral=Math.abs(shuffle.side);
+      shuffle.braced=Boolean(s.focused && (s.aim || s.guard));
+      shuffle.duty=.512-.131*lateral;
+      shuffle.span=(1.087-.30*lateral)*scale;
+      const cadence=speed/(distance*scale+(shuffle.span-distance*scale)*shuffle.weight);
       // Leave a stand on the middle of the supporting foot. Starting at
       // heel strike would force both shoes apart before taking a step.
       if(departing && speed>PIVOT_SPEED && s.strideEffort && !jump){
         const half=(s.strideEffort.strideTurn||0)>.28 ? .5 : 0;
-        const start=half+.244;
+        const start=movingInFocus && Math.abs(shuffle.side)>.46 ?
+          (shuffle.side>0?.5:0) : half+.244;
         stride=Math.ceil(stride-start)+start;
       }
       departing=!!s.strideEffort && speed<=PIVOT_SPEED && !jump;
@@ -410,13 +438,14 @@ export function createAnimator(motion) {
       stance = toward(stance, wantStance ? 1 : 0, 9, dt);
       motion.sample('idle', clock, b);
       if (stance > .01) { motion.sample(stanceClip, clock, c); motion.blend(b, c, stance, b); motion.blend(a, c, stance, a, upper); }
-      motion.blend(b, a, moving, pose);
+      // Reduce the captured arm pump on short side steps. The shoulder
+      // stance for aiming or guarding remains on top of the gait.
+      motion.blend(b, a, moving*(1-.81*shuffle.weight), pose);
       // Bank over the loaded leg, brace on a stop, and let the gaze lead
       // the shoulders around a bend. The legs retain their sampled contacts.
-      const effort = s.strideEffort;
       bank = toward(bank, clamp(-(effort?.strideSide || 0) * .022, -.30, .30), 10, dt);
       pitch = toward(pitch, clamp((effort?.strideForward || 0) * .014, -.18, .20), 12, dt);
-      gaze = toward(gaze, (effort?.strideTurn || 0) * .55, 12, dt);
+      gaze = toward(gaze, s.focused?0:(effort?.strideTurn || 0) * .55, 12, dt);
       if (Math.abs(bank) + Math.abs(pitch) + Math.abs(gaze) > .001) {
         turnJoint(waist, qmul(qaxis(AXES.y, gaze * .45), qmul(qaxis(AXES.z, bank), qaxis(AXES.x, pitch))));
         turnJoint(neck, qmul(qaxis(AXES.y, gaze * .55), qmul(qaxis(AXES.z, -.45 * bank), qaxis(AXES.x, -.40 * pitch))));

@@ -1481,3 +1481,66 @@ test('a seated texter keeps the free wrist outside the fitted coat between taps 
     assert.ok(checked>=9);
   }
 });
+
+function focusTrace(rig,bearing,heading,dt,n,stance=''){
+ const p={x:12,y:0,z:2,angle:heading,velocityX:0,velocityZ:0};
+ const animator=createAnimator(motion),feet=createFootwork(),trace=[];
+ for(let i=-3;i<n;i++){
+   const [speed,theta]=i<0?[0,0]:typeof bearing==='function'?bearing(i*dt):[1.85,bearing];
+   stepGroundStride(p,speed*Math.sin(heading+theta),speed*Math.cos(heading+theta),dt,heading);
+   p.x+=p.velocityX*dt;p.z+=p.velocityZ*dt;p.speed=Math.hypot(p.velocityX,p.velocityZ);
+   const frame=animator.update(dt,{focused:true,speed:p.speed,guard:stance==='guard',aim:stance==='aim',strideScale:rig.stride,strideEffort:p,grounded:true});
+   const pose=fitPose(motion,rig,frame);
+   if(!stance)streetStance(rig,pose,i*dt,p.speed);
+   feet(rig,pose,p,animator.strideCycle,dt,null,animator.shuffle);
+   const fit=limbFit(rig,pose),pos=k=>fit.frame(rig.index.get(k)).p;
+   const offsetX=(p.x-12)*Math.cos(heading)-(p.z-2)*Math.sin(heading);
+   const offsetZ=(p.x-12)*Math.sin(heading)+(p.z-2)*Math.cos(heading);
+   const legs=['l','r'].map((side,j)=>{
+     const phase=(animator.strideCycle+j*.5)%1;
+     const local=pos('foot_'+side);
+     const world=local.clone();world.x+=offsetX;world.z+=offsetZ;
+     return {local,world,phase,duty:animator.shuffle.duty};
+   });
+   trace.push({time:i*dt,angle:p.angle,legs,hip:pos('pelvis'),head:pos('Head'),blend:animator.shuffle.weight,cycle:animator.strideCycle});
+ }
+ return trace;
+}
+
+test('focused steps lead with the correct foot and keep the support anchored across directions, frame rates and guards',()=>{
+  for(const height of [1.52,1.77,1.95])for(const [i,stance] of ['','aim','guard'].entries()){
+    const rig=human.build({height},{detail:'far'}).rig;
+    const fps=[24,30,60][i],dt=1/fps,heading=.81;
+    for(const angle of [Math.PI/2,-Math.PI/2,Math.PI,.83,-2.47]){
+      const rows=focusTrace(rig,t=>[t<2.41?1.85:0,t<1.48?angle:angle+Math.PI],heading,dt,fps*3,stance);
+      const steady=rows.filter(r=>r.time>.75 && r.time<1.46);
+      const range=v=>Math.max(...v)-Math.min(...v);
+      const left=Math.sin(angle)>0?0:1;
+      const first=rows.find(r=>r.time>0 && r.legs.some(l=>l.local.y>.114*rig.stride));
+      assert.ok(rows.every(r=>r.angle===heading && r.legs[0].local.x>0 && r.legs[1].local.x<0));
+      assert.ok(range(steady.map(r=>r.head.y))<.08);
+      let contacts=0;
+      for(let j=0;j<2;j++){
+        const x=range(steady.map(r=>r.legs[j].local.x)),z=range(steady.map(r=>r.legs[j].local.z));
+        if(angle===Math.PI)assert.ok(z>.4 && x<.04);
+        else if(Math.abs(angle)===Math.PI/2){
+          assert.ok(x>.23 && z<.065);
+          assert.ok(first.legs[left].local.y>first.legs[1-left].local.y);
+        }else assert.ok(x>.17 && z>.19);
+        for(let n=1;n<steady.length;n++){
+          const a=steady[n-1].legs[j],b=steady[n].legs[j];
+          if(b.phase>a.phase && b.phase<b.duty-.015){
+            assert.ok(b.world.distanceTo(a.world)<.025);
+            contacts++;
+          }
+        }
+        for(let n=1;n<rows.length;n++){
+          const gap=rows[n].legs[j].world.distanceTo(rows[n-1].legs[j].world);
+          assert.ok(gap<9.4*dt,'no one-frame switch to a new stance');
+        }
+      }
+      assert.ok(contacts>4);
+      assert.ok(rows.at(-1).blend<.01);
+    }
+  }
+});

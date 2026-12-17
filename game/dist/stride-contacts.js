@@ -30,7 +30,7 @@ function leg(rig,sign){
 // All marks travel in world coordinates. Store the projected point of the
 // flat sole, so rolling onto a toe doesn't translate the shoe down the road.
 function mark(leg,p){
-  return {...facing(p,leg.x,leg.z),yaw:p.angle,pitch:0,y:p.y,lift:0};
+  return {...facing(p,leg.stance?.x??leg.x,leg.stance?.z??leg.z),yaw:p.angle,pitch:0,y:p.y,lift:0};
 }
 
 function move(a,b,t){
@@ -44,21 +44,40 @@ function roll(rig,pitch){
 
 // Preserve the motion capture's flight and leg recovery. During contact
 // the heel and toe are constrained by the fitted boot and actual paving.
-function strideTarget(rig,p,fit,l,cycle,floorAt){
+function strideTarget(rig,p,fit,l,cycle,floorAt,shuffle){
   const {speed}=p;
-  const duty=speed<JOG_PACE?mix(.547,.303,clip((speed-2.05)/(JOG_PACE-2.05),0,1)):
+  let duty=speed<JOG_PACE?mix(.547,.303,clip((speed-2.05)/(JOG_PACE-2.05),0,1)):
     mix(.303,.206,clip((speed-JOG_PACE)/(SPRINT_PACE-JOG_PACE),0,1));
   const k=cycle+(l.sign<0?.5:0),phase=k%1,serial=Math.floor(k);
   const ankle=fit.frame(l.foot),axis=qrot(qmul(ankle.q,qinv(l.rest.q)),[0,0,1]);
-  const pitch=Math.asin(clip(-axis[1],-.67,.999));
+  let pitch=Math.asin(clip(-axis[1],-.67,.999));
   const flat=facing(p,ankle.p.x,ankle.p.z-roll(rig,pitch));
-  const raw={...flat,y:p.y,yaw:p.angle,pitch,lift:Math.max(0,ankle.p.y-shoeHeight(rig,pitch))};
+  let raw={...flat,y:p.y,yaw:p.angle,pitch,lift:Math.max(0,ankle.p.y-shoeHeight(rig,pitch))};
+  if(shuffle?.weight){
+    const {weight,forward,side,span}=shuffle;
+    duty=mix(duty,shuffle.duty,weight);
+    const t=clip((phase-duty)/(1-duty),0,1),rise=Math.sin(t*Math.PI)**2;
+    // The contact foot travels backwards relative to the pelvis at the
+    // exact ground speed. Return it in an arc while the other leg loads.
+    const step=duty*.5-phase+ease(t);
+    const spread=(.142+.087*Math.abs(side))*rig.stride;
+    const reach=.17*rig.stride/Math.max(.001,Math.abs(side));
+    const advance=clip(step*span,-reach,reach);
+    const x=l.sign*spread+side*advance;
+    const z=(-.036+.025*l.sign)*rig.stride+forward*advance;
+    const yaw=p.angle+.12*l.sign*Math.abs(side)+side*.064;
+    const tilt=.172*Math.sin(t*Math.PI*2)*rise;
+    raw=move(raw,{...facing(p,x,z),y:p.y,yaw,pitch:tilt,lift:.092*rig.stride*rise},weight);
+    pitch=raw.pitch;
+  }
   if(phase<duty && l.released!==serial){
     l.start=null;
     if(!l.anchor || l.serial!==serial){
       l.serial=serial;
       l.anchor={...raw,lift:0};
-      const tip=facing(p,ankle.p.x,ankle.p.z+.121*rig.stride);
+      const tip=shuffle?.weight ?
+        {x:raw.x+Math.sin(raw.yaw)*.121*rig.stride,z:raw.z+Math.cos(raw.yaw)*.121*rig.stride}:
+        facing(p,ankle.p.x,ankle.p.z+.121*rig.stride);
       l.anchor.y=floorAt?.(tip.x,tip.z,p)??p.y;
     }
     const a=l.anchor;
@@ -84,7 +103,7 @@ function strideTarget(rig,p,fit,l,cycle,floorAt){
     if(l.age<.094 && l.anchor.lift>.002){
       held=move(l.anchor,held,ease(l.age/.094));
     }
-    l.delta={x:held.x-raw.x,z:held.z-raw.z,y:held.y-p.y,yaw:angle(held.yaw-p.angle)};
+    l.delta={x:held.x-raw.x,z:held.z-raw.z,y:held.y-p.y,yaw:angle(held.yaw-raw.yaw)};
     return held;
   }
   l.released=serial;
@@ -221,7 +240,7 @@ function fitSteps(rig,pose,fit,legs,p,shift,climb,walking){
 // nor the movement clock is altered by fitting to a particular sidewalk.
 export function createFootwork(floorAt){
   let body,legs,previous,elapsed=0,first=null,walking=0;
-  return function step(rig,pose,p,cycle,dt,climb){
+  return function step(rig,pose,p,cycle,dt,climb,shuffle){
     if(!p || rig!==body || dt>.18 || (previous && distance(previous,p)>1.51)){
       body=rig;previous=null;legs=null;first=null;walking=0;
     }
@@ -230,6 +249,14 @@ export function createFootwork(floorAt){
     const last=previous,still=p.speed<=PIVOT_SPEED;
     walking=last?clip(walking+(still?-1:1)*dt*5.5,0,1):still?0:1;
     previous={x:p.x,z:p.z,y:p.y,angle:p.angle,speed:p.speed};
+    // The guard and aimed stance have staggered feet. Start and end the
+    // first step at those contacts instead of snapping to the idle stance.
+    if(shuffle?.braced && still){
+      const fit=limbFit(rig,pose);
+      for(const l of legs)l.stance=fit.frame(l.foot).p;
+    }else if(!shuffle?.braced){
+      for(const l of legs)l.stance=null;
+    }
     if(!last || (still && last.speed<=PIVOT_SPEED && first===null)){
       for(const l of legs)l.last=mark(l,p);
       if(climb)fitSteps(rig,pose,limbFit(rig,pose),legs,p,0,climb,walking);
@@ -245,8 +272,9 @@ export function createFootwork(floorAt){
         l.serial=Math.floor(k);l.released=null;
         l.anchor=l.delta=l.start=null;
         l.age=0;
-        if(phase<.547)l.anchor=l.last;
-        else {l.start=l.last;l.since=(phase-.547)/.453;}
+        const duty=shuffle?.weight?mix(.547,shuffle.duty,shuffle.weight):.547;
+        if(phase<duty)l.anchor=l.last;
+        else {l.start=l.last;l.since=(phase-duty)/(1-duty);}
       }
     }
     if(first===null && last.speed>PIVOT_SPEED && p.speed<2.32 &&
@@ -255,10 +283,10 @@ export function createFootwork(floorAt){
     }
     if(first!==null)elapsed+=dt;
     const fit=limbFit(rig,pose);
-    let shift=0;
+    let shift=shuffle?.weight ? .033*shuffle.weight*Math.cos(2*Math.PI*(cycle-shuffle.duty*.5))*rig.stride:0;
     for(const l of legs){
       l.age=(l.age||0)+dt;
-      l.last=first===null?strideTarget(rig,p,fit,l,cycle,floorAt):finish(l,p,elapsed,first);
+      l.last=first===null?strideTarget(rig,p,fit,l,cycle,floorAt,shuffle):finish(l,p,elapsed,first);
       if(first!==null){
         const u=clip((elapsed-(l.delay?first:0))/l.span,0,1);
         shift-=l.sign*.024*Math.sin(Math.PI*u)*rig.stride;
