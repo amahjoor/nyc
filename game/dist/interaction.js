@@ -46,12 +46,14 @@ export function createInteraction({ $, onOpenChange, checking=()=>null }) {
   function close() {
     if (!session) return;
     session.mic?.close();
+    session.chatSize?.disconnect();
     session.onClose?.();
     session = null;
     controls = [];
     endOrbit();haircutView.hidden=true;
     panel.hidden = true;
     $('street-talk').hidden=true;
+    $('street-history').onscroll=null;
     $('street-history').replaceChildren();$('street-choices').replaceChildren();
     $('street-compose').onsubmit=null;
     $('kitchen-worktop').hidden=true;
@@ -252,6 +254,14 @@ export function createInteraction({ $, onOpenChange, checking=()=>null }) {
     if(publicBuild)current.mic=streetMicrophone({button,field,status:$('street-mic-status'),onListen,
       available:()=>session===current && !current.busy && available(),
       send:line=>{field.value=line;send();}});
+    if(typeof ResizeObserver!=='undefined'){
+      let pinned=true;
+      history.onscroll=()=>{pinned=history.scrollHeight-history.clientHeight-history.scrollTop<6;};
+      current.chatSize=new ResizeObserver(()=>{
+        if(session===current && pinned)history.scrollTop=history.scrollHeight;
+      });
+      current.chatSize.observe(history);
+    }
     let partialLine=null;
     return {close,relationship(raw,romance,change){
       if(session===current)drawRelationship($('street-relationship'),raw,romance,change);
@@ -277,7 +287,6 @@ export function createInteraction({ $, onOpenChange, checking=()=>null }) {
         const words=document.createElement('span');words.textContent=row.text;
         line.append(speaker,words);return line;
       }));
-      history.scrollTop=history.scrollHeight;
       status.textContent=pending?name+' is thinking…':'';
       current.busy=pending; sendButton.disabled=pending;
       current.mic?.cancel();
@@ -289,6 +298,9 @@ export function createInteraction({ $, onOpenChange, checking=()=>null }) {
         return button;
       });
       choices.replaceChildren(...buttons);
+      choices.scrollTop=0;
+      // The new reply options change the room left for the transcript.
+      history.scrollTop=history.scrollHeight;
       controls=[...buttons,field,...(pending?[]:current.mic?[button,sendButton]:[sendButton]),leave];
       for (const control of controls) control.onfocus=()=>{selected=controls.indexOf(control);};
       if(hadFocus || document.activeElement===leave) {

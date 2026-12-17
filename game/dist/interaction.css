@@ -186,3 +186,32 @@ body:has(.phone:not([hidden])) .interaction {
   .interaction:has(.guest-check) { overflow-y: auto; }
   .interaction:has(.guest-check) > :is(#interaction-options,.guest-check) { flex: none; }
 }
+/* Keep the last line, reply choices and input together when the phone
+   rotates or the on-screen keyboard changes the available height. */
+#street-choices { max-height:min(215px,28dvh); overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin; padding:2px; }
+#street-compose { flex:none; }
+@media (max-width:720px) and (orientation:portrait) {
+  #interaction.conversation:has(#street-talk:not([hidden])) { max-height:min(65dvh,520px); }
+}
+@media (max-height:630px),(max-width:720px) {
+  #street-talk { padding:7px 10px; gap:5px; font-size:14px; }
+  #street-history { min-height:63px; }
+  #street-history>div { line-height:1.25; padding-bottom:6px; }
+  #street-choices { max-height:min(104px,22dvh); flex:none; gap:4px; }
+  #street-choices button { font-size:13px; padding:6px 7px; }
+  #street-relationship { padding:6px 8px; gap:4px 10px; grid-template-columns:repeat(2,minmax(0,1fr)); }
+  #street-relationship :is(.bond-status,.bond-reason) { grid-column:1/-1; max-width:none; }
+  #street-relationship .bond-row { grid-template-columns:auto 1fr 26px; font-size:10px; gap:3px; }
+  #street-relationship .bond-row:has(.bond-change) { grid-template-columns:auto 1fr 26px 13px; }
+  #street-relationship .bond-track { min-width:10px; }
+  #street-relationship :is(.bond-change,.bond-value) { font-size:10px; }
+  #interaction.conversation:has(#street-talk:not([hidden])) header { padding:7px 11px; }
+  #interaction.conversation:has(#street-talk:not([hidden])) footer { padding:3px 10px; }
+}
+@media (max-height:630px) and (orientation:landscape) {
+  #interaction.conversation:has(#street-talk:not([hidden])) {
+    top:max(7px,env(safe-area-inset-top)); bottom:auto; left:auto; right:max(7px,env(safe-area-inset-right));
+    width:clamp(307px,50vw,364px); max-height:calc(100dvh - 16px);
+  }
+  #street-history { max-height:29dvh; }
+}
