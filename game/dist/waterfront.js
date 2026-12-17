@@ -124,7 +124,7 @@ export function createWaterfront(scene, polygons, level, land=()=>false) {
         seen.add(pier);
         pier.coastal??=pier.rings[0].some(([a,b])=>!inLand(a+1,b)||!inLand(a-1,b)||!inLand(a,b+1)||!inLand(a,b-1));
         if(!pier.coastal || pier.y<=level)continue;
-        ctx.fillStyle='#000';ctx.beginPath();
+        ctx.fillStyle='#0f0';ctx.beginPath();
         for(const ring of pier.rings) {
           ring.forEach(([a,b],i)=>{const px=(a-rect.minX)*scale,py=(b-rect.minZ)*scale;if(i)ctx.lineTo(px,py);else ctx.moveTo(px,py);});
           ctx.closePath();

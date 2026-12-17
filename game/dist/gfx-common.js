@@ -110,14 +110,18 @@ uniform vec4 uNycRoom;
 uniform vec4 uNycRoomSide;
 uniform vec4 uNycRoomEdges;
 uniform float uNycShopDepth;
-// 1 on dry land, 0 over open water. Everything is land until a shoreline is supplied.
-float nycLand( vec2 xz ) {
-	if ( uNycLandRect.w < 0.5 ) return 1.0;
+// Red marks dry land. Green also covers navigable water within the
+// mapped harbor, where the low-resolution horizon must not draw land.
+vec2 nycShore( vec2 xz ) {
+	if ( uNycLandRect.w < 0.5 ) return vec2(1.0);
 	vec2 close = ( xz - uNycLandNearRect.xy ) * uNycLandNearRect.z;
-	if ( uNycLandNearRect.w > 0.5 && close.x > 0.004 && close.x < 0.996 && close.y > 0.004 && close.y < 0.996 ) return textureLod( uNycLandNear, close, 0.0 ).r;
+	if ( uNycLandNearRect.w > 0.5 && close.x > 0.004 && close.x < 0.996 && close.y > 0.004 && close.y < 0.996 ) return textureLod( uNycLandNear, close, 0.0 ).rg;
 	vec2 wide = ( xz - uNycLandRect.xy ) * uNycLandRect.z;
-	if ( wide.x < 0.0 || wide.x > 1.0 || wide.y < 0.0 || wide.y > 1.0 ) return 0.0;
-	return textureLod( uNycLand, wide, 0.0 ).r;
+	if ( wide.x < 0.0 || wide.x > 1.0 || wide.y < 0.0 || wide.y > 1.0 ) return vec2(0.0);
+	return textureLod( uNycLand, wide, 0.0 ).rg;
+}
+float nycLand( vec2 xz ) {
+	return nycShore(xz).r;
 }
 #define NYC_CSM ${CASCADES}
 // Surfaces with relief of their own (window reveals, cornices) set this to

@@ -163,3 +163,14 @@ test('the water above the cabin reveals the roof until the car sinks below the l
   cabin.y=-6;water.update(cabin,{cabin});assert.equal(u.w,0);
   water.dispose();
 });
+
+test('the shoreline rejects coarse horizon land in the harbor without treating open water as dry',()=>{
+  const rect={minX:-50,minZ:-50,size:200};
+  const region=width=>landPolygons([{polygons:[{outer:[[0,0],[width,0],[width,width],[0,width]]}]}]);
+  const surface=canvas();
+  assert.equal(drawLandMask(surface.getContext(),200,region(10),rect,region(80)),1);
+  assert.deepEqual(surface.calls.filter(a=>a[0]==='fill').map(a=>a[1]),['#0f0','#fff']);
+  const water=createWater({boroughs:[],bounds:roads.bounds,createCanvas:canvas});
+  assert.match(water.material.fragmentShader,/shore\.g < 0\.5/);
+  water.dispose();
+});

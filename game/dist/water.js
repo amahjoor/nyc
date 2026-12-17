@@ -60,7 +60,8 @@ void main() {
 	float range = length( toEye );
 	toEye /= range;
 	// Clip to the same surveyed edge as the terrain and its exposed bank.
-	float city = nycLand( vWaterWorld.xz );
+	vec2 shore = nycShore( vWaterWorld.xz );
+    float city = shore.r;
     if (uNycLandRect.w > 0.5 && city >= 0.5) discard;
     if (!gl_FrontFacing) {
         float shimmer = texture2D(uNycNoise, vWaterWorld.xz*.08 + uNycTime*.015).r;
@@ -71,7 +72,7 @@ void main() {
 	// Beyond the city line the same sheet is the surrounding country: New
 	// Jersey, Long Island, Westchester, as a plain lit silhouette.
 	vec2 around = ( vWaterWorld.xz - uContextRect.xy ) * uContextRect.zw;
-	if ( uContextRect.z > 0.0 && city < 0.5 && around.x > 0.0 && around.x < 1.0 && around.y > 0.0 && around.y < 1.0 ) {
+	if ( uContextRect.z > 0.0 && shore.g < 0.5 && city < 0.5 && around.x > 0.0 && around.x < 1.0 && around.y > 0.0 && around.y < 1.0 ) {
 		float level = texture2D( tContext, around ).r;
 		if ( level > 0.0022 ) {
 			float metres = ( level * 255.0 - 1.0 ) / 0.6;
@@ -170,11 +171,16 @@ void main() {
 }`;
 
 /** Fill shoreline polygons into a canvas covering `rect` ({ minX, minZ, size }). */
-export function drawLandMask(context, pixels, polygons, rect) {
-  const scale = pixels / rect.size;
+export function drawLandMask(context, pixels, polygons, rect, harbor) {
   context.setTransform(1, 0, 0, 1, 0, 0);
   context.fillStyle = '#000'; context.fillRect(0, 0, pixels, pixels);
-  context.fillStyle = '#fff';
+  if(harbor)fillShore(context,pixels,harbor,rect,'#0f0');
+  return fillShore(context,pixels,polygons,rect,'#fff');
+}
+
+function fillShore(context,pixels,polygons,rect,color){
+  const scale=pixels/rect.size;
+  context.fillStyle=color;
   let drawn = 0;
   for (const { outer, holes, bounds } of polygons) {
     if (bounds.maxX < rect.minX || bounds.minX > rect.minX + rect.size || bounds.maxZ < rect.minZ || bounds.minZ > rect.minZ + rect.size) continue;
@@ -266,6 +272,7 @@ function mirrorCoverage(polygons, inLand) {
  */
 export function createWater({ scene, boroughs, bounds, panorama = null, stairOpenings = null, createCanvas = () => document.createElement('canvas') } = {}) {
   const polygons = landPolygons(boroughs);
+  const harbor=landPolygons([{polygons:harborLimits}]);
   const inLand=shorelineQuery(polygons);
   const waterfront = createWaterfront(scene, polygons, WATER_LEVEL,inLand);
   const centerX = (bounds.minX + bounds.maxX) / 2, centerZ = (bounds.minZ + bounds.maxZ) / 2;
@@ -280,7 +287,7 @@ export function createWater({ scene, boroughs, bounds, panorama = null, stairOpe
     return { canvas, context: canvas.getContext('2d'), texture };
   };
   const far = mask(FAR_SIZE, 'Shoreline, citywide'), near = mask(NEAR_SIZE, 'Shoreline, local');
-  drawLandMask(far.context, FAR_SIZE, polygons, farRect); far.texture.needsUpdate = true;
+  drawLandMask(far.context, FAR_SIZE, polygons, farRect, harbor); far.texture.needsUpdate = true;
   shared.uNycLand.value = far.texture; shared.uNycLandRect.value.set(farRect.minX, farRect.minZ, 1 / farRect.size, polygons.length ? 1 : 0);
   shared.uNycLandNear.value = near.texture; shared.uNycLandNearRect.value.set(0, 0, 0, 0);
 
@@ -356,7 +363,7 @@ export function createWater({ scene, boroughs, bounds, panorama = null, stairOpe
       nearKey = key;
       if (overview) { shared.uNycLandNearRect.value.w = 0; waterNearby = false; return; }
       const rect = { minX: cx - NEAR_SPAN / 2, minZ: cz - NEAR_SPAN / 2, size: NEAR_SPAN };
-      drawLandMask(near.context, NEAR_SIZE, polygons, rect);
+      drawLandMask(near.context, NEAR_SIZE, polygons, rect, harbor);
       waterfront.cutCoastalDecks(near.context,NEAR_SIZE,rect,inLand);near.texture.needsUpdate = true;
       shared.uNycLandNearRect.value.set(rect.minX, rect.minZ, 1 / NEAR_SPAN, 1);
       // Mirroring the city costs a second pass; only pay for it near open water.
