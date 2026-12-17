@@ -370,7 +370,8 @@ export class GameMap {
     this.dirty = true;if (this.open) this.draw();
   }
   setSubwayStations(stations) {
-    const places = stations.map(station => {
+    const places = stations.filter(s=>!s.transferOnly).map(station => {
+      if(station.mapPin)return [station.name,...station.mapPin,0];
       const distance = ([x, z]) => (x - station.x) ** 2 + (z - station.z) ** 2;
       const [x, z] = station.entrances.reduce((nearest, entry) => !nearest || distance(entry) < distance(nearest) ? entry : nearest, null) ?? [station.x, station.z];
       return [station.name, x, z, 0];

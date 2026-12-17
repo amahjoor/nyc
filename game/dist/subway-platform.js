@@ -147,13 +147,18 @@ export function createPlatformView(scene,platformLines=new Map(),platforms,raise
   box(hall,0xa4a499,0,3.5,-9,3.85,.2,10);
   const turnstile=fareControl(gates,fittings);
   const streetSign=plaque(hall,0,2.40,-13.88,2.3,.43,0);
-  streetSign('↑ Street',{exit:true});
   const exitArrow=plaque(station,1.22,2.98,3.04,2.1,.43,0);
-  exitArrow('↑ Street',{exit:true});
   const trainArrow=plaque(station,1.22,2.98,2.96,2.1,.43,Math.PI);trainArrow('↑ Trains');
   box(station,black,1.22,2.98,3,2.12,.45,.065);
   const gateSign=plaque(hall,0,2.68,GATE_Z-.038,3.3,.48,Math.PI);
-  plaque(hall,0,2.68,GATE_Z+.038,3.3,.48,0)('↑ Street',{exit:true});
+  const gateExit=plaque(hall,0,2.68,GATE_Z+.038,3.3,.48,0);
+  const closure=new THREE.Group();
+  closure.name='Transfer only · street closed';closure.visible=false;hall.add(closure);
+  // A closed roll-down gate terminates the paid hall outside the street map.
+  box(closure,steel,0,1.7,GATE_Z-.14,3.61,3.42,.18);
+  for(let i=0;i<29;i++)box(closure,iron,0,.116*i,GATE_Z-.038,3.61,.017,.04);
+  for(const side of [-1,1])box(closure,black,side*1.7,1.7,GATE_Z,.112,3.42,.17);
+  plaque(closure,0,1.6,GATE_Z+.035,2.12,.58,0)('Manhattan trains',{detail:'Return to the platform'});
   const stationLabels=plaque(station,3.40,2.05,7,3.35,.54,-Math.PI/2,[[3.40,2.05,22,-Math.PI/2],[3.40,2.05,37,-Math.PI/2]]);
   for(const z of [7,22,37]){
     box(station,black,3.445,2.05,z,.07,.56,3.37);
@@ -246,7 +251,7 @@ export function createPlatformView(scene,platformLines=new Map(),platforms,raise
     passageMesh.geometry.dispose();passageMesh.geometry=geometry;
   }
   flush();
-  let lastStation='',lastTrain='',outsideStation=false;
+  let lastStation='',lastTrain='',lastExit='',outsideStation=false;
   function place(group,frame,offset=0){
     const p=worldPoint(frame,0,0,offset);
     group.position.set(p.x,p.y,p.z);group.rotation.y=frame.angle;
@@ -279,6 +284,15 @@ export function createPlatformView(scene,platformLines=new Map(),platforms,raise
       stairDown.visible=stationFrame.belowGrade;stairUp.visible=!stationFrame.belowGrade;gates.visible=fareStation(stationFrame.portal.station);
       hall.position.y=gates.position.y=stationFrame.belowGrade?landing:-landing;
     }
+    const transferOnly=Boolean(display.transferOnly);
+    const way=transferOnly?'Transfers only':stationFrame.portal.hallGate?'↑ Oculus · Street':'↑ Street';
+    if(way!==lastExit){
+      const options={exit:!transferOnly};
+      streetSign(way,options);exitArrow(way,options);gateExit(way,options);
+      lastExit=way;
+    }
+    closure.visible=transferOnly;
+    if(transferOnly)gates.visible=false;
     if(gates.visible)turnstile.update(j);
     const next=j.nextPlatform?.name;
     const direction=service && (service.pattern.direction===0?display.north:display.south);

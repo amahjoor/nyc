@@ -163,6 +163,14 @@ function readerFaces(parent){
   g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.setIndex(indices);
   const screen=new THREE.Mesh(g,new THREE.MeshBasicMaterial({map}));
   screen.name='Fare reader displays';parent.add(screen);
+  let price=FARE;
+  screen.userData.setPrice=next=>{
+    if(price===next)return;
+    price=next;
+    fill(12,194,172,46,'#0f263d');
+    words(98,216,29,white,'$'+price.toFixed(2));
+    map.needsUpdate=true;
+  };
   return screen;
 }
 
@@ -178,6 +186,7 @@ export function fareControl(parent,material){
   const map=screen.material.map;
   return {
     update(j){
+      screen.userData.setPrice(j.station?.fare??FARE);
       const contact=(j.z-GATE_Z)/GATE_CONTACT;
       const angle=!j.hopping && Math.abs(contact)<1?(contact+1)*.5*pitch:0;
       rotor.quaternion.setFromAxisAngle(spindle,angle);
