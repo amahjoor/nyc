@@ -599,3 +599,56 @@ test('a print, a clock and a shelf hang on the walls, where there is wall to han
   // The seller's prints come down with the staging: a floor the player furnishes has walls of its own.
   assert.equal(homePlan(home, 0).own, false); assert.equal(room.plan.own, true);
 });
+
+import { roomTarget, roomPick } from '../dist/home-designer-view.js';
+
+test('pointing at the room itself picks the piece, the table top, the shelf or the height on the wall', () => {
+  const { sim, keys } = player(), home = housing.homes.find(h => h.offer === 'buy' && h.stories === 1 && h.beds === 1 && h.layout !== 'railroad');
+  assert.equal(keys.acquire(home, 'buy'), '');
+  Object.assign(sim.purchases, { 'nyc-mug-0': 2, 'nyc-frame-0': 1, 'home-bookcaseopen': 1 });
+  const room = createDesigner({ home, keys, say: () => {} }), half = home.width / 2;
+  assert.ok(room.furnish());
+  const down = [0, -1, 0], sofa = room.pieces.findIndex(p => /Sofa/.test(p.model)), table = room.pieces.findIndex(p => p.model.startsWith('tableCoffee')), books = room.pieces.findIndex(p => p.on === table);
+  const over = (piece, da = 0, db = 0) => [piece.a + da, 2.6, piece.b + db];
+  // Straight down: the sofa under the pointer, and the books before the table they lie on.
+  assert.equal(roomPick(room.plan, room.pieces, over(room.pieces[sofa]), down), sofa);
+  assert.equal(roomPick(room.plan, room.pieces, over(room.pieces[books]), down), books);
+  assert.equal(roomPick(room.plan, room.pieces, [0, 2.6, 1.2], down), -1, 'bare floor');
+  assert.ok(room.pick(sofa)); assert.equal(room.hover, sofa); assert.equal(room.pick(-1), false); assert.equal(room.hover, -1);
+  // From across the room, the piece the eye meets first; and nothing through a partition.
+  const eye = [0, 1.6, 1], toward = (from, to) => { const run = to.map((v, i) => v - from[i]), length = Math.hypot(...run); return run.map(v => v / length); };
+  const seat = room.pieces[sofa];
+  assert.equal(roomPick(room.plan, room.pieces, eye, toward(eye, [seat.a, .5, seat.b])), sofa);
+  const hidden = room.pieces.findIndex(p => p.b > room.plan.rooms[0].back + .4 && Math.abs(p.a) > 1.2 && !(p.y > 0)), behind = room.pieces[hidden];
+  const wall = room.plan.walls.find(w => w.w > w.d && Math.abs(w.b - room.plan.rooms[0].back) < .2 && Math.abs(w.a - behind.a) < w.w / 2);
+  if (wall) assert.notEqual(roomPick(room.plan, room.pieces, [behind.a, 1.6, 1], toward([behind.a, 1.6, 1], [behind.a, behind.h / 2, behind.b])), hidden, 'a piece behind a wall');
+  // A mug in hand: the coffee table's top where the ray comes down on it, the floor beside it otherwise.
+  const top = room.pieces[table], onTable = roomTarget(room.plan, room.pieces, 'good:nyc-mug-0', over(top, top.w / 2 - .1, top.d / 2 - .1), down);
+  assert.deepEqual([Math.round(onTable.t * 100) / 100, onTable.shelf], [Math.round((2.6 - top.h) * 100) / 100, 0]);
+  assert.equal(roomTarget(room.plan, room.pieces, 'good:nyc-mug-0', [0, 2.6, 1.2], down).shelf, undefined);
+  assert.ok(room.take('good:nyc-mug-0')); room.point(onTable.a, onTable.b, onTable);
+  assert.ok(room.ghost.ok && room.ghost.on === table, room.ghost.problem); assert.ok(room.drop());
+  // Into a tall bookcase from the front: the shelf the eye lands on.
+  assert.ok(room.take('bookcaseOpen'));
+  const spot = [[0, 1.5], [.8, 1.5], [-.8, 1.5], [0, 2.2], [1.5, 1.2], [-1.5, 1.2]].find(([a, b]) => { room.point(a, b); return room.ghost.ok; });
+  assert.ok(spot); assert.ok(room.drop());
+  const caseAt = room.pieces.findIndex(p => p.model === 'bookcaseOpen'), shelves = room.pieces[caseAt], heights = [.13, .54, .97, 1.38];
+  const front = [shelves.a, 0, shelves.b - shelves.d / 2 - 1.2];
+  for (const [shelf, height] of heights.entries()) {
+    const from = [front[0], height + .5, front[2]], target = roomTarget(room.plan, room.pieces, 'good:nyc-mug-0', from, toward(from, [shelves.a, height, shelves.b]));
+    assert.equal(target.shelf, shelf, 'shelf ' + shelf);
+    if (shelf === 2) { assert.ok(room.take('good:nyc-mug-0')); room.point(target.a, target.b, target); assert.ok(room.ghost.ok, room.ghost.problem); assert.equal(room.ghost.y, height); assert.ok(room.cancel()); }
+  }
+  // A print in hand, pointed at the side wall at two metres, hangs with its middle there. Pointed at the floor it does not go up the wall.
+  const print = 'good:nyc-frame-0', hung = goodKind('nyc-frame-0').hung, free = [1.2, 1.6, 2, 2.4, 2.8, 3.2, .8].find(b => !room.pieces.some(p => !(p.y > 0) && p.a - p.w / 2 < -half + .6 && Math.abs(p.b - b) < p.d / 2 + .5 && p.h > 1));
+  const look = [0, 1.6, free], onWall = roomTarget(room.plan, room.pieces, print, look, toward(look, [-half, 2, free]));
+  assert.ok(Math.abs(onWall.a - (-half + .05)) < .001 && Math.abs(onWall.b - free) < .001 && Math.abs(onWall.bottom - (2 - hung.h / 2)) <= .026);
+  assert.ok(room.take(print)); room.point(onWall.a, onWall.b, onWall);
+  assert.ok(room.ghost.hung && room.ghost.ok, room.ghost.problem); assert.ok(Math.abs(room.ghost.y + hung.h / 2 - 2) <= .03);
+  const onFloor = roomTarget(room.plan, room.pieces, print, look, toward(look, [-1, 0, free]));
+  assert.equal(onFloor.bottom, undefined); assert.ok(Math.abs(onFloor.a + 1) < .001);
+  assert.ok(room.cancel());
+  // A sofa pointed past the wall stands inside it.
+  const past = roomTarget(room.plan, room.pieces, 'loungeSofa', look, toward(look, [-half - 3, 0, free]));
+  assert.ok(past.a >= -half && past.a < -half + .2);
+});

@@ -2,10 +2,14 @@
 // room itself shown from a high corner with a ghost of the piece in hand.
 //
 // The plan is drawn with the street windows at the top and the door at the bottom. Mouse, keys
-// and a gamepad all move one pointer over it. home-designer.js decides what each action does.
+// and a gamepad all move one pointer over it. The room view takes the same pointer: point at a
+// piece there to pick it up, at the floor, a table top or a shelf to set one down, at a wall to
+// hang one at that height. home-designer.js decides what each action does.
+import * as THREE from './vendor/three.module.min.js';
 import { kindOf } from './home-catalog.js';
 import { createDesigner } from './home-designer.js';
-import { roomPoint } from './room.js';
+import { wallFaces } from './home-decor.js';
+import { roomPoint, roomLocal } from './room.js';
 
 const TINT = { seat: '#b98a63', table: '#8f6a4a', bed: '#6f8fae', store: '#7c6a58', light: '#d9b65c', plant: '#6f9a6a', other: '#8b8f8c', top: '#e6dcc4', wall: '#e9b44c' };
 const hung = piece => piece.on === -2;
@@ -65,10 +69,74 @@ export function drawPlan(context, width, height, room, { pieces, hover = -1, hel
   return { toFloor: (px, py) => ({ a: (px - left) / scale, b: (py - top) / scale }), scale };
 }
 
-export function createDesignerView({ $, sim, keys, life, setView, notice, onOpenChange = () => {} }) {
+// Where a ray meets the box of a thing, as the distance along it, or nothing. The ray and the box are in the home's
+// own frame: [a, up, b].
+function boxHit(from, dir, thing, grow = 0) {
+  let near = 0, far = Infinity;
+  const spans = [[thing.a - thing.w / 2 - grow, thing.a + thing.w / 2 + grow], [(thing.y || 0) - grow, (thing.y || 0) + thing.h + grow], [thing.b - thing.d / 2 - grow, thing.b + thing.d / 2 + grow]];
+  for (let axis = 0; axis < 3; axis++) {
+    const [low, high] = spans[axis];
+    if (Math.abs(dir[axis]) < 1e-9) { if (from[axis] < low || from[axis] > high) return null; continue; }
+    const t0 = (low - from[axis]) / dir[axis], t1 = (high - from[axis]) / dir[axis];
+    near = Math.max(near, Math.min(t0, t1)); far = Math.min(far, Math.max(t0, t1));
+    if (near > far) return null;
+  }
+  return near;
+}
+/**
+ * What a ray into the room is pointing at, for a piece in hand of this model: a place on the floor plan, and with it
+ * the shelf, or the height on a wall. `from` and `dir` are in the home's own frame: [a, up, b].
+ */
+export function roomTarget(plan, pieces, model, from, dir, skip = -1) {
+  const kind = kindOf(model), at = t => [from[0] + dir[0] * t, from[1] + dir[1] * t, from[2] + dir[2] * t];
+  let best = null;
+  // Nothing is pointed at through a partition.
+  const stop = Math.min(Infinity, ...plan.walls.map(wall => boxHit(from, dir, wall) ?? Infinity));
+  const offer = (t, target) => { if (t > .05 && t <= stop + .02 && (!best || t < best.t)) best = { t, ...target }; };
+  // Something that hangs: the wall face the ray reaches first, at the height it reaches it.
+  if (kind.hang) for (const face of wallFaces(plan)) {
+    const across = face.run === 'a' ? 2 : 0, along = 2 - across;
+    if (dir[across] * face.out >= 0) continue;
+    const t = (face.at - from[across]) / dir[across], hit = at(t);
+    if (hit[along] < face.from || hit[along] > face.to || hit[1] < 0 || hit[1] > plan.ceiling) continue;
+    const size = kind.hung;
+    offer(t, { a: face.run === 'a' ? hit[0] : face.at + face.out * .05, b: face.run === 'a' ? face.at + face.out * .05 : hit[2], bottom: Math.round((hit[1] - size.h / 2) * 20) / 20 });
+  }
+  // Something small: the table top, counter or shelf the ray reaches first.
+  if (kind.sort === 'top' && dir[1] < 0) {
+    const tops = (thing, on) => {
+      const offered = kindOf(thing.model);
+      if (!offered?.top || on === skip || thing.y > 0 && !(on >= 0 && hung(thing))) return;
+      offered.top.forEach((height, shelf) => {
+        const y = (thing.y || 0) + height * thing.h / offered.h, t = (y - from[1]) / dir[1], hit = at(t);
+        if (Math.abs(hit[0] - thing.a) <= thing.w / 2 && Math.abs(hit[2] - thing.b) <= thing.d / 2) offer(t, { a: hit[0], b: hit[2], shelf });
+      });
+    };
+    pieces.forEach(tops);
+    for (const thing of plan.things) if (thing.piece === undefined && thing.kind === 'model' && thing.solid) tops(thing, -2);
+  }
+  // Otherwise the floor where the ray comes down, or the foot of the wall it meets first, kept inside the home so that
+  // a piece pointed past a wall stands against it.
+  if (dir[1] < 0) {
+    const t = Math.min(-from[1] / dir[1], stop), hit = at(t), half = plan.width / 2;
+    if (!best || t < best.t) best = { t, a: Math.max(-half + .05, Math.min(half - .05, hit[0])), b: Math.max(.05, Math.min(plan.depth - .05, hit[2])) };
+  }
+  return best;
+}
+/** The piece a ray into the room meets first, or -1. A partition hides what is behind it. */
+export function roomPick(plan, pieces, from, dir) {
+  let found = -1, nearest = Math.min(Infinity, ...plan.walls.map(wall => boxHit(from, dir, wall) ?? Infinity));
+  pieces.forEach((piece, index) => {
+    const t = boxHit(from, dir, piece, hung(piece) ? .03 : .01);
+    if (t !== null && t < nearest) { nearest = t; found = index; }
+  });
+  return found;
+}
+
+export function createDesignerView({ $, sim, keys, life, setView, notice, stage = null, onOpenChange = () => {} }) {
   const panel = $('home-designer'), canvas = $('designer-plan'), list = $('designer-storage'), status = $('designer-status');
   const context = canvas.getContext('2d');
-  let room = null, map = null, dirty = true, eye = null, shownStorage = '';
+  let room = null, map = null, dirty = true, eye = null, goal = null, shownStorage = '', steady = false, lastInRoom = null;
   const pointer = { a: 0, b: 1 };
   const say = text => { status.textContent = text; };
   const close = () => {
@@ -112,7 +180,45 @@ export function createDesignerView({ $, sim, keys, life, setView, notice, onOpen
   }
   const act = { drop: () => room.drop(), grab: () => room.grab(), turn: step => room.turn(step), store: () => room.store(), cancel: () => room.cancel() };
   function press() { if (room.held) act.drop(); else act.grab(); dirty = true; }
-  function point(a, b) { pointer.a = a; pointer.b = b; room.point(a, b); dirty = true; }
+  function point(a, b) { pointer.a = a; pointer.b = b; room.point(a, b); dirty = true; steady = false; }
+  // The room view. A ray from the eye through the pointer, in the home's own frame, picks a piece or a place.
+  const near = new THREE.Vector3(), far = new THREE.Vector3();
+  function aimInto(event) {
+    const view = life.active, box = stage.canvas.getBoundingClientRect();
+    if (!view?.plan || !box.width) return false;
+    const nx = (event.clientX - box.left) / box.width * 2 - 1, ny = 1 - (event.clientY - box.top) / box.height * 2;
+    stage.camera().updateMatrixWorld();
+    near.set(nx, ny, -1).unproject(stage.camera()); far.set(nx, ny, 1).unproject(stage.camera());
+    const local = p => { const { a, b } = roomLocal(view.plan, p.x, p.z); return [a, p.y - view.floor, b]; };
+    const from = local(near), to = local(far), run = [to[0] - from[0], to[1] - from[1], to[2] - from[2]], length = Math.hypot(...run);
+    const dir = run.map(value => value / length);
+    // While the pointer is in the room the camera stays where it is headed, or the room would slide out from under it.
+    steady = true; dirty = true; lastInRoom = { clientX: event.clientX, clientY: event.clientY };
+    if (room.held) {
+      const target = roomTarget(room.plan, room.pieces, room.held.model, from, dir, room.held.from);
+      if (!target) return false;
+      pointer.a = target.a; pointer.b = target.b; room.point(target.a, target.b, target);
+      return true;
+    }
+    const index = roomPick(room.plan, room.pieces, from, dir);
+    room.pick(index);
+    if (index >= 0) { pointer.a = room.pieces[index].a; pointer.b = room.pieces[index].b; }
+    return index >= 0;
+  }
+  if (stage?.canvas) {
+    // Ahead of the game's own handlers, which would take a click here for a punch or for mouse look.
+    const inRoom = handler => event => { if (!room) return; event.stopImmediatePropagation(); handler(event); };
+    stage.canvas.addEventListener('pointermove', inRoom(event => { aimInto(event); }), true);
+    stage.canvas.addEventListener('pointerdown', inRoom(event => {
+      event.preventDefault();
+      aimInto(event);
+      if (event.button === 2) act.turn(1); else press();
+      aimInto(event);
+    }), true);
+    stage.canvas.addEventListener('pointerup', inRoom(() => {}), true);
+    stage.canvas.addEventListener('contextmenu', event => { if (room) event.preventDefault(); }, true);
+    stage.canvas.addEventListener('wheel', inRoom(event => { event.preventDefault(); if (room.ghost?.hung) room.shelf(event.deltaY > 0 ? -1 : 1); else act.turn(event.deltaY > 0 ? 1 : -1); dirty = true; }), { capture: true, passive: false });
+  }
   canvas.addEventListener('pointermove', event => {
     if (!room || !map) return;
     const box = canvas.getBoundingClientRect(), at = map.toFloor(event.clientX - box.left, event.clientY - box.top);
@@ -145,7 +251,7 @@ export function createDesignerView({ $, sim, keys, life, setView, notice, onOpen
       // The floor is built from the player's own pieces from here on.
       life.refit(room.pieces);
       $('designer-title').textContent = view.home.name + (view.home.stories > 1 ? ' · Floor ' + (view.home.floor + view.level) : '');
-      panel.hidden = false; shownStorage = ''; status.textContent = ''; eye = null;
+      panel.hidden = false; shownStorage = ''; status.textContent = ''; eye = null; goal = null; steady = false; lastInRoom = null;
       // The plan keeps the proportions of the floor: most homes are long and narrow.
       canvas.style.setProperty('--plan-ratio', String(Math.max(.34, Math.min(1.5, room.plan.width / room.plan.depth))));
       point(sim.room?.a ?? 0, sim.room?.b ?? 1);
@@ -153,6 +259,17 @@ export function createDesignerView({ $, sim, keys, life, setView, notice, onOpen
       return true;
     },
     close,
+    /** What the pointer is on: the place on the plan, the piece under it, the piece in hand and where it would go. */
+    get pointing() { return room ? { ...pointer, hover: room.hover, held: room.held && { ...room.held }, ghost: room.ghost && { ...room.ghost } } : null; },
+    /** Where a point of the home is on the screen, in CSS pixels, or nothing while it is behind the eye. */
+    screenOf(a, up, b) {
+      const view = life.active;
+      if (!room || !view?.plan || !stage?.canvas) return null;
+      const [x, z] = roomPoint(view.plan, a, b), box = stage.canvas.getBoundingClientRect();
+      stage.camera().updateMatrixWorld();
+      near.set(x, view.floor + up, z).project(stage.camera());
+      return near.z > 1 ? null : { x: box.left + (near.x + 1) / 2 * box.width, y: box.top + (1 - near.y) / 2 * box.height };
+    },
     /** A key while the designer is open. Returns whether it was used. */
     key(event) {
       if (!room || event.type !== 'keydown') return Boolean(room);
@@ -198,16 +315,22 @@ export function createDesignerView({ $, sim, keys, life, setView, notice, onOpen
       // Look across the room from the corner furthest from what is being pointed at.
       const plan = room.plan, focus = ghost || under || pointer;
       const zone = plan.rooms.find(r => focus.a >= r.left && focus.a <= r.right && focus.b >= r.front && focus.b <= r.back) || { left: -plan.width / 2, right: plan.width / 2, front: 0, back: plan.depth };
-      let corner = null, far = -1;
-      for (const a of [zone.left + .25, zone.right - .25]) for (const b of [zone.front + .25, zone.back - .25]) {
-        const gap = Math.hypot(a - focus.a, b - focus.b) + (eye && Math.hypot(a - eye.ca, b - eye.cb) < .01 ? .9 : 0);
-        if (gap > far) { far = gap; corner = { a, b }; }
+      // While the pointer is in the room view the eye keeps the place it was last sent to, and goes on settling there.
+      if (!goal || !steady) {
+        let corner = null, most = -1;
+        for (const a of [zone.left + .25, zone.right - .25]) for (const b of [zone.front + .25, zone.back - .25]) {
+          const gap = Math.hypot(a - focus.a, b - focus.b) + (eye && Math.hypot(a - eye.ca, b - eye.cb) < .01 ? .9 : 0);
+          if (gap > most) { most = gap; corner = { a, b }; }
+        }
+        goal = { a: corner.a, b: corner.b, ta: (focus.a + (zone.left + zone.right) / 2) / 2, tb: (focus.b + (zone.front + zone.back) / 2) / 2 };
       }
-      const goal = { a: corner.a, b: corner.b, ta: (focus.a + (zone.left + zone.right) / 2) / 2, tb: (focus.b + (zone.front + zone.back) / 2) / 2 };
       const ease = eye ? 1 - Math.exp(-dt * 4) : 1;
       eye ??= { ...goal };
-      for (const k of ['a', 'b', 'ta', 'tb']) eye[k] += (goal[k] - eye[k]) * ease;
-      eye.ca = corner.a; eye.cb = corner.b;
+      let settling = 0;
+      for (const k of ['a', 'b', 'ta', 'tb']) { settling = Math.max(settling, Math.abs(goal[k] - eye[k])); eye[k] += (goal[k] - eye[k]) * ease; }
+      eye.ca = goal.a; eye.cb = goal.b;
+      // The room is still moving under a pointer that is not: what it points at changes with it.
+      if (steady && lastInRoom && settling > .004) aimInto(lastInRoom);
       // The designer's plan has the rooms. The built floor knows where the home stands in the city.
       const [px, pz] = roomPoint(view.plan, eye.a, eye.b), [tx, tz] = roomPoint(view.plan, eye.ta, eye.tb);
       // The panel covers the right of the screen. Frame the room in what is left of it.

@@ -85,10 +85,22 @@ export function createDesigner({ home, level = 0, keys, onChange = () => {}, say
         .map(row => ({ ...row, name: kindOf(row.model).name, sort: kindOf(row.model).sort }))
         .sort((p, q) => sorts[p.sort] - sorts[q.sort] || p.name.localeCompare(q.name));
     },
-    /** The pointer is over this place on the floor. */
-    point(a, b) {
+    /**
+     * The pointer is over this place on the floor. Pointing at the room itself says more: `shelf` is the shelf being
+     * pointed at and `bottom` the height on a wall, for the piece in hand.
+     */
+    point(a, b, { shelf, bottom } = {}) {
       pointer.a = a; pointer.b = b;
+      if (held && shelf !== undefined) held.shelf = shelf;
+      if (held && bottom !== undefined) held.bottom = bottom;
       if (held) aim(); else hover = pieceAt(pieces, a, b);
+    },
+    /** The pointer is on this piece of the room, whatever stands over or under it on the plan. -1 for none. */
+    pick(index) {
+      if (held) return false;
+      hover = index >= 0 && index < pieces.length ? index : -1;
+      if (hover >= 0) { pointer.a = pieces[hover].a; pointer.b = pieces[hover].b; }
+      return hover >= 0;
     },
     /** Pick up the piece under the pointer. It stays where it is until it is set down somewhere else. */
     grab() {

@@ -1487,7 +1487,7 @@ async function arrangeHome(view) {
     let made;
     try{made=(await import('./home-designer-view.js')).createDesignerView;}
     catch{announce('The designer could not load. Try again.');return;}
-    homeDesigner ??= made({$,sim,keys:ownership,life:propertyLife,setView:view=>{viewOverride=view;},notice:announce,
+    homeDesigner ??= made({$,sim,keys:ownership,life:propertyLife,setView:view=>{viewOverride=view;},notice:announce,stage:{canvas,camera:()=>camera},
       onOpenChange:open=>{if(open)document.exitPointerLock?.();else{snapChase=true;canvas.focus?.();}}});
   }
   if(propertyLife.active===view)homeDesigner.start(view);
