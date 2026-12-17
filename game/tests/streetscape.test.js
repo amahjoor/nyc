@@ -310,7 +310,11 @@ test('a broken median fence is rebuilt in its fallen pose when its cell is evict
 
 test('the streetscape streams cells around the player and reports what it is standing on', async () => {
   const scene = new THREE.Scene(), requests = [];
-  const fetcher = async url => { requests.push(String(url)); return { ok: true, json: async () => read(String(url).replace('./', '')) }; };
+  const fetcher = async url => {
+    requests.push(String(url));
+    if(url.endsWith('.bin'))return {ok:true,arrayBuffer:async()=>Uint8Array.from(readFileSync(new URL('../dist/'+url,import.meta.url))).buffer};
+    return {ok:true,json:async()=>read(url.replace('./',''))};
+  };
   const roads = Object.entries(roadIndex.cells).filter(([key]) => key === '0,-1' || key === '0,0').flatMap(([, cell]) => read(cell.url.replace('./', '')).roads);
   let changes = 0;
   const streets = createStreetscape({ scene, index, fetcher, cacheStorage: null, live: false, heightAt: () => 3, roadsFor: async () => roads, onChange: () => changes++ });
@@ -318,7 +322,7 @@ test('the streetscape streams cells around the player and reports what it is sta
   assert.equal(await streets.prepareAt(spawn, 20000), true);
   const status = streets.getStatus();
   assert.ok(status.cells >= 4 && status.surfaces > 200 && status.lamps > 50 && status.trees > 20 && status.failures === 0, JSON.stringify(status));
-  assert.equal(status.censusTrees, false, 'offline, trees are assumed, and said to be');
+  assert.equal(status.censusTrees, true, 'offline streets use the bundled census');
   assert.ok(changes >= status.cells);
   // The spawn point is on Greene Street's carriageway.
   assert.equal(streets.surfaceAt(spawn.x, spawn.z), 'road'); assert.equal(streets.offsetAt(spawn.x, spawn.z), ROAD_LIFT);

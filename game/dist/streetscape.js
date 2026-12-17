@@ -1,5 +1,6 @@
 import * as THREE from './vendor/three.module.min.js';
 import { CITY_ORIGIN, worldToGeographic } from './city-ground.js';
+import { treeCensus } from './tree-census.js';
 import { fitPlanting } from './kerb-index.js';
 import { sidewalkArrivals } from './sidewalk-arrival.js';
 import { propInstance } from './prop-instance.js';
@@ -170,7 +171,9 @@ export function createStreetSource({ index = null, origin = CITY_ORIGIN, fetcher
   const districtFiles = new Map();
   const districts = new Map([['2,-8', 'times-square'], ['2,-9', 'times-square'],
     ['35,10', 'baisley-pond'], ['36,10', 'baisley-pond']]);
-  const inDistrict = key => size === 500 && origin.lat === CITY_ORIGIN.lat && origin.lon === CITY_ORIGIN.lon && districts.has(key);
+  const localGrid = size === 500 && origin.lat === CITY_ORIGIN.lat && origin.lon === CITY_ORIGIN.lon;
+  const census = localGrid && treeCensus(fetcher);
+  const inDistrict = key => localGrid && districts.has(key);
   function districtFile(key,signal) {
     if (!districtFiles.has(key)) {
       const url = './' + districts.get(key) + '/' + key.replace(',', '_') + '.json';
@@ -208,6 +211,12 @@ export function createStreetSource({ index = null, origin = CITY_ORIGIN, fetcher
     async trees(key, signal) {
       if (inDistrict(key)) {
         try { return (await districtFile(key,signal)).trees; } catch (error) { if (signal?.aborted) throw error; }
+      }
+      if (census) {
+        try {
+          const trees=await census(key,signal);
+          if(trees)return trees;
+        } catch(error) { if(signal?.aborted)throw error; }
       }
       if (!live) return null;
       try { return convertTrees(await rows('trees', cellBounds(key, size), signal), origin); } catch { return null; }
