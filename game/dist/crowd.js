@@ -1486,7 +1486,7 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
   function ring(person, dt) {
     const call = person.calling, now = walkingTime;
     if (call.done || call.dropped) { call.active = false; if (now > (call.ended ??= now)+1.2) person.calling = null; return; }
-    if (person.dead || person.out || person.state==='down' || person.reaction) { call.dropped = true; return; }
+    if (person.dead || person.out || person.state==='down' || person.state==='fight' || person.reaction) { call.dropped = true; return; }
     const fear = person.fear;
     if (fear?.raised && fear.aimed && now-fear.seen<.6 && Math.hypot(fear.x-person.x,fear.z-person.z)<16) { call.dropped = true; return; }
     // Nobody dials at a run, with their hands up or on the ground.
@@ -1883,7 +1883,7 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
     if (person.mad <= 0) settle(person);
   }
 
-  function combat(person, dt, player, others) {
+  function combat(person, dt, player, others, officers) {
     person.stun = Math.max(0, (person.stun || 0) - dt);
     if (!person.shove) person.shove = [0, 0];
     if (person.state === 'down' && !person.reaction) {
@@ -1961,6 +1961,15 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
     }
     const dx = player.x - person.x, dz = player.z - person.z, gap = Math.hypot(dx, dz) || 1;
     turnTo(person,Math.atan2(dx,dz),dt,9);
+    // No follow-up through a fall. A uniform stepping between the two
+    // people also ends the retaliation, even during the wind-up.
+    if (player.reaction?.fall || player.cuffed || officers?.some(o=>!o.dead && !o.reaction && !o.exiting &&
+        Math.abs((o.y||0)-(person.y||0))<1.75 && Math.hypot(o.x-person.x,o.z-person.z)<4.5 && eyeLine(person,o))) {
+      person.strikeDue=null;person.attack=0;person.once=false;
+      person.fightFrom=null;person.stomach=undefined;person.mad=0;
+      rejoin(person);
+      return;
+    }
     if (person.strikeDue!=null) {
       person.strikeDue-=dt;
       if (person.strikeDue<=0 || person.clip!==person.attackClip) {
@@ -2917,7 +2926,7 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
           if (!person.visit && !person.run && !person.robbery && !person.driverCar) { if (nearestRun(person.x, person.z)) rejoin(person); else person.gone = true; }
         }
         else if (fighting) {
-          if(person.state!=='flee' || !stepTrafficDodge(person,dt,others))combat(person, dt, player, others);
+          if(person.state!=='flee' || !stepTrafficDodge(person,dt,others))combat(person, dt, player, others, context.officers);
           if (person.state === 'fight' || person.state === 'down') threats.push({ x: person.x, z: person.z, kind: person.state === 'down' ? 'down' : 'fight' });
         } else {
           if (stepTrafficDodge(person,dt,others)) {
@@ -3289,7 +3298,7 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
     callIn(x, z, reach, {y, exclude = null} = {}) {
       let best = null, top = -Infinity;
       for (const person of people) {
-        if (person===exclude || person.calling || person.dead || person.out || person.gone || person.state==='down' || person.reaction ||
+        if (person===exclude || person.calling || person.dead || person.out || person.gone || person.state==='down' || person.state==='fight' || person.reaction ||
             person.visit || person.robbery || person.grappled || person.talkingTo || (person.look.height||1.7)<1.5) continue;
         const dx = x-person.x, dz = z-person.z, d = Math.hypot(dx,dz);
         if (d > reach || d < 2.5 || Number.isFinite(y) && !trafficAtHeight(person,y)) continue;

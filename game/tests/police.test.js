@@ -1037,3 +1037,30 @@ test('officers cannot fire while looking away or before a two-handed weapon is u
   assert.equal(c.shots.length,1);
   assert.equal(c.shots[0].by,officer.id);
 });
+
+test('a private fight needs a genuine witness and a fighter is never their own caller',()=>{
+  const sim=alone(new Simulation(grid({roads:[]}))), p=sim.player;
+  const target={state:'fight',x:p.x,y:0,z:p.z+1,heading:Math.PI};
+  const hit=()=>sim.assault(target.x,target.z,target);
+  sim.police._random=()=>0;
+  sim.setWalkers([target],[target,{contactActor:target,x:target.x,z:target.z}]);
+  assert.equal(hit(),null);
+  advance(sim,10);
+  assert.equal(sim.heat,0);
+  const bystander={state:'walk',x:p.x,y:0,z:p.z+7,heading:Math.PI};
+  sim.setWalkers([],[target,bystander]);
+  sim.callIn=(_at,_reach,exclude)=>{
+    assert.equal(exclude,target);
+    bystander.calling={active:true,done:false};
+    return bystander;
+  };
+  assert.equal(hit(),'called');
+  assert.equal(sim.police.calls[0].caller,bystander);
+  assert.equal(sim.heat,0);
+  bystander.calling.done=true;sim.police.update(.1);
+  assert.ok(sim.stars>0);
+  const seen=alone(new Simulation(grid({roads:[]})));
+  patrolAt(seen,p.x,p.z+7,Math.PI);
+  assert.equal(seen.assault(target.x,target.z,target),'seen');
+  assert.equal(seen.police.calls.length,0);
+});

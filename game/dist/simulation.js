@@ -1813,8 +1813,8 @@ export class Simulation {
   }
 
   /** Punching someone is a crime. Heat climbs the same way a collision with a patrol does. */
-  assault(x, z) {
-    return this.offence('assault', { x, z, message: 'Somebody called that in.' });
+  assault(x, z, victim = null) {
+    return this.offence('assault', { x, z, y:victim?.y, victim, message: 'Somebody called that in.' });
   }
 
   /**
@@ -1832,7 +1832,11 @@ export class Simulation {
     if(indoors && !room)return 0;
     const at={x,y,z}, witnesses=new Set();
     const notice = (actor, driving = false) => {
-      if(actor===exclude || actor.abandoned || actor.gone || actor.dead || actor.reaction?.fall || actor.state==='down' ||
+      // A fighter is a participant, including when the crowd supplies a
+      // render proxy for them in the nearby people list.
+      if(actor===exclude || (exclude && (actor.contactActor===exclude || exclude.contactActor===actor)) ||
+        actor.state==='fight' || actor.grappled || actor.out || actor.driverEjected || actor.slumped ||
+        actor.abandoned || actor.gone || actor.dead || actor.reaction?.fall || actor.state==='down' ||
         actor.downUntil>this.elapsed || actor.absentUntil>this.elapsed || witnesses.has(actor))return;
       const dx=x-actor.x, dz=z-actor.z, gap=Math.hypot(dx,dz);
       if(!(gap<reach*(driving?.65:1)) || (Number.isFinite(y)&&!trafficAtHeight(actor,y)))return;

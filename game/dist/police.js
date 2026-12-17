@@ -302,7 +302,8 @@ export class Police {
     let near=0;
     if(!witnessReport){
       near=spec.reach>0?sim.witnesses(at.x,at.z,spec.reach,at.y,{exclude:victim,indoors:localResponse}):0;
-      const victimChance=victim && !victim.dead && victim.state!=='down' ? .5 : 0;
+      const victimChance=victim && !victim.dead && !victim.out && !victim.grappled && !victim.reaction?.fall &&
+        victim.state!=='down' && victim.state!=='fight' && !victim.onlinePeer && !victim.sceneId ? .5 : 0;
       const chance=1-(1-victimChance)*(1-(spec.call||0))**near;
       if(!(chance>0 && this._random()<chance)){
         if(kind!=='gunfire' || !sim.witnesses(at.x,at.z,42,at.y,{heard:true,indoors:localResponse}) || this._random()>=.55)return null;

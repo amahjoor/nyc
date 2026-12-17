@@ -1307,3 +1307,22 @@ test('a customer joins a nearby walk without changing clothes, dropping their or
     assert.ok(person.z> -18);
   }finally{crowd.dispose();}
 });
+
+test('a retaliation ends immediately on a knockdown or when an officer steps in',()=>{
+  for(const reason of ['down','officer']){
+    const crowd=createCrowd({life:life(0),capacity:8,range:40,random:seeded(4)});
+    const walks=corner(),player={x:0,z:0,mode:'walk'};
+    const person={run:walks[0],s:10,way:1,lane:1,look:dress('casual',seeded(3)),state:'fight',
+      hop:null,wait:0,bold:true,fights:true,phase:0,y:0,sample:1,age:5,shove:[0,0],x:.1,z:1,
+      heading:Math.PI,attack:1,attackClip:'jab',clip:'jab',strikeDue:.01,mad:6};
+    crowd.people.push(person);
+    assert.equal(crowd.callIn(0,6,20),null);
+    if(reason==='down')player.reaction={fall:true};
+    const officers=reason==='officer'?[{x:2,z:0,y:0}]:[];
+    crowd.update(.05,{walks,focus:player,hours:12,time:0,junctions:[],cars:[],player,officers});
+    assert.notEqual(person.state,'fight');
+    assert.equal(person.strikeDue,null);
+    assert.equal(crowd.damage,0);
+    crowd.dispose();
+  }
+});

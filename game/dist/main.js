@@ -903,11 +903,11 @@ function resolveMelee(event) {
     const heavy=kick || action.heavy;
     if(target.onlinePeer){
       // Another player takes the blow in their own game (lobby.js).
-      onlineLobby.hit(target.onlinePeer,'strike',Math.round(angle*100)/100,heavy?1:0,'');sim.assault(target.x,target.z);
+      onlineLobby.hit(target.onlinePeer,'strike',Math.round(angle*100)/100,heavy?1:0,'');sim.assault(target.x,target.z,target);
       audio.effect(heavy?'heavyHit':'bodyHit',target,.62,17);return target;
     }
     if(target.sceneId && onlineCity?.replica){
-      onlineLobby.contact(['strike',target.sceneId,angle,0,'']);sim.assault(target.x,target.z);
+      onlineLobby.contact(['strike',target.sceneId,angle,0,'']);sim.assault(target.x,target.z,target);
       audio.effect(heavy?'heavyHit':'bodyHit',target,.62,17);return target;
     }
     if (sim.police.strike(x,z,angle,heavy?1.5:1,y,low,target,action.timing.reaction)) {
@@ -1328,7 +1328,7 @@ function action(name,event) {
        !sim.clearStrikePath({limb:'hand'},{x:target.x,y:(target.y??p.y)+1.25,z:target.z}))return;
     menuGrapple=Boolean(event?.fromMenu);grabbedPerson=target;target.grappled=true;target.strikeDue=null;target.once=false;
     p.cover=null;p.velocityX=p.velocityZ=p.speed=0;
-    sim.assault(target.x,target.z);
+    sim.assault(target.x,target.z,target);
     return;
   }
   if(name==='interact' && grabbedPerson && menuGrapple){
@@ -2106,7 +2106,7 @@ function refreshParkedCars() {
 function blowLanded(person) {
   alarmStreet(person,8,.75,{kind:'fight'});
   if(person.dead)sim.offence('killing',{x:person.x,y:person.y,z:person.z,message:'A death was reported.'});
-  else sim.assault(person.x,person.z);
+  else sim.assault(person.x,person.z,person);
 }
 function streetSightBlocked(x,y,z,apertureBuildings){
   return y<=groundHeight(x,z) || sim.isBlocked(x,z,.04,{ignoreWater:true,baseHeight:y,height:0,apertureBuildings});

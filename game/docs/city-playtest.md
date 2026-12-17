@@ -21,7 +21,7 @@ This checklist tracks the web and desktop game. A checked item has been exercise
 - [x] Pick up a sleeve or book, put it down or carry it to the clerk and pay once. Find it in inventory after reloading and hold it again.
 - [ ] Return to a restaurant immediately after leaving a bill. Check for a real entrance and a local witness before anyone pursues.
 - [ ] Watch a bagel reach the mouth from two angles, including the bite and return to the plate.
-- [ ] Compare a private fight, a witness calling and one in front of an officer. Check the response to continued attacks after someone falls.
+- [x] Compare a private fight, a witness calling and one in front of an officer. Check the response to continued attacks after someone falls.
 - [ ] Knock a loaded tray loose. Watch what breaks, what spills, how the server reacts and clears it, and how the original order is replaced.
 - [x] Look for visible wounds on responders and other people after a hit. Check the floor and scene cleanup.
 - [x] Watch an officer checking traffic. Their gaze, hands and attention should move with the work.
