@@ -4,6 +4,26 @@ const clamp=(value,min,max)=>Math.max(min,Math.min(max,value));
 const ease=value=>{const t=clamp(value,0,1);return t*t*(3-2*t);};
 const mix=(a,b,t)=>a+(b-a)*t;
 
+// US outdoor courts vary in footprint. Keep the hoop, board and lane in
+// actual metres. Short playgrounds have room for a single basket. On a
+// narrow painted surface the round arc meets straight corner lines.
+export const RIM_HEIGHT=3.048, RIM_INSIDE=.2286, RIM_STEEL=.0095;
+export const BOARD_HALF=.9144, BOARD_BOTTOM=2.8956, BOARD_TOP=3.9624;
+export function basketballLayout(court){
+  const single=court.length<18;
+  const end=Math.min(14.3256,court.length*.5-clamp(court.length*.03,.44,.84));
+  const side=Math.min(7.62,court.width*.5-clamp(court.width*.035,.34,.55));
+  const board=end-1.2192,hoop=board-.381,start=single?-end:0;
+  const pro=court.width>=15.2 && court.length>=27.5;
+  const arc=Math.min(pro?7.239:6.0198,hoop-start-.98);
+  const arcWidth=Math.min(arc,side-(pro?.9144:.61));
+  return {single,end,side,board,hoop,start,arc,arcWidth,arcCenter:hoop,
+    post:Math.min(court.length*.5-.13,end+.49),lane:pro?2.4384:1.8288,free:board-4.572};
+}
+export function behindArc(target,u,v){
+  return Math.abs(v)>=target.arcWidth || Math.hypot(Math.max(0,target.hoop-u),v)>=target.arc;
+}
+
 export const hoopActions={
   release:{duration:.59,release:.13}, layup:{duration:.62,release:.19},
   pass:{duration:.36,release:.12}, lob:{duration:.45,release:.18},
@@ -83,11 +103,11 @@ export function shootBasketball(p,ball,target,power,kind,players,dt){
   const miss=error*(layup?.72:1.0+distance*.18);
   const aimU=target.hoop+miss*.76-(contest*.24+rush+(1-p.energy)*.045);
   const aimV=miss*.79+side*(contest*.20+rush*.5);
-  const board=target.end-.45-.12;
+  const board=target.board-.12;
   const bank=layup && Math.abs(p.v)>.65 && ball.u<board-.20;
   const unfolded=bank?board+(board-aimU)/.64:aimU;
   const time=layup?.54+distance*.038:clamp(.69+distance*.031,.73,1.13);
   const travel=-Math.expm1(-.16*time)/.16;
   ball.du=(unfolded-ball.u)/travel;ball.dv=(aimV-ball.v)/travel;
-  ball.dy=(3.05-ball.y+4.905*time*(time+dt))/time;
+  ball.dy=(RIM_HEIGHT-ball.y+4.905*time*(time+dt))/time;
 }

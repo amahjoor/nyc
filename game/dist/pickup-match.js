@@ -1,6 +1,6 @@
 // The browser and the lobby run the same fixed-step match in court-local metres.
 // U follows the length of the court; V follows its width; Y is above the surface.
-import { ballInHands, carriedBasketball, dribbleRate, hoopActions, jumpDuration, jumpLift, placeBasketball, shootBasketball, shotTiming } from './basketball.js';
+import { basketballLayout, behindArc, RIM_HEIGHT, RIM_INSIDE, RIM_STEEL, BOARD_BOTTOM, BOARD_TOP, BOARD_HALF, ballInHands, carriedBasketball, dribbleRate, hoopActions, jumpDuration, jumpLift, placeBasketball, shootBasketball, shotTiming } from './basketball.js';
 export const PICKUP_STEP = 1 / 60;
 export const PICKUP_NAMES = { basketball: 'Pickup basketball', soccer: 'Pickup soccer' };
 const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
@@ -17,9 +17,9 @@ export function fromCourt(court, u, v) {
   return {x:court.x+u*c-v*s,z:court.z+u*s+v*c};
 }
 export function courtTargets(court) {
+  if(court.sport==='basketball')return basketballLayout(court);
   const end=court.length*.47;
-  return {end,side:court.width*.46,hoop:end-.745,
-    arc:6.25*court.length/30,arcWidth:6.25*court.width/16,arcCenter:end-1.1*court.length/30,goalWidth:Math.min(3.66,court.width*.19),goalHeight:2.44,
+  return {end,side:court.width*.46,goalWidth:Math.min(3.66,court.width*.19),goalHeight:2.44,
     penaltyDepth:16.5*court.length/105,penaltyWidth:20*court.width/68,penaltySpot:clamp(11*court.length/105,5.5,8.5)};
 }
 export function pickupCourtSize(court) {
@@ -73,7 +73,7 @@ function createMatch(court,practice) {
 
   function at(id){return id===null?null:players[id];}
   function attack(team){return basketball || team===0?1:-1;}
-  function beyondArc(p){return Math.hypot(Math.max(0,target.arcCenter-p.u)/target.arc,p.v/target.arcWidth)>=1;}
+  function beyondArc(p){return behindArc(target,p.u,p.v);}
   function restartPlayer(team){return players.find(p=>p.team===team && p.user!==null) || players[team*count];}
 
   function take(p,catchKind=null){
@@ -94,10 +94,11 @@ function createMatch(court,practice) {
     if(!basketball)p.carryUntil=0;
   }
   function placePlayers(team) {
+    const handler=basketball?restartPlayer(team).slot:0;
     for(const p of players){
-      const slot=p.slot, sign=attack(p.team);
+      const slot=(p.slot-handler+count)%count,sign=basketball && p.team!==team?-1:attack(p.team);
       if(basketball){
-        p.u=clamp(target.hoop-target.arc-(p.team===team?1.5:-1.5)+(slot?1.35:0),.55,target.end-.7);
+        p.u=clamp(target.hoop-target.arc-(p.team===team?1.5:-1.5)+(slot?1.35:0),target.start+.55,target.end-.7);
         p.v=slot?Math.sign(slot-1.5)*target.side*.58:0;
         const hand=slot===2?-1:1;
         Object.assign(p,{dribbleHand:hand,dribbleFrom:hand,nextHand:hand,catchPoint:null,gather:null,delivery:null,
@@ -124,9 +125,9 @@ function createMatch(court,practice) {
   function kickoff(team){
     placePlayers(team);
     const p=restartPlayer(team);
-    p.u=basketball?Math.max(.65,target.hoop-target.arc-1.1):-.5*attack(team);
+    p.u=basketball?Math.max(target.start+.65,target.hoop-target.arc-1.1):-.5*attack(team);
     p.v=0;
-    if(basketball)Object.assign(players[p.id<count?count:0],{u:p.u+1.85,v:0});
+    if(basketball)Object.assign(players[opposite(team)*count+p.slot],{u:p.u+1.85,v:0});
     return p;
   }
   function resume(){
@@ -197,7 +198,7 @@ function createMatch(court,practice) {
         if(best){
           const lead=basketball?clamp(gap(best,p)/(aerial?10:14),.22,aerial?.94:.66):aerial?.5:.19;
           const leadU=best.u+best.du*lead,leadV=best.v+best.dv*lead;
-          const dx=(basketball?clamp(leadU,.35,target.end-.35):leadU)-ball.u;
+          const dx=(basketball?clamp(leadU,target.start+.35,target.end-.35):leadU)-ball.u;
           const dz=(basketball?clamp(leadV,-target.side+.30,target.side-.30):leadV)-ball.v;
           const length=Math.hypot(dx,dz)||1;u=dx/length;v=dz/length;
           if(basketball){
@@ -579,7 +580,7 @@ function createMatch(court,practice) {
       if(p.delivery || p.jump>0)return controls;
       if(p.call!==null)return passBasketball(p,players[p.call]);
       if(!match.cleared){
-        return chase(p,{u:Math.max(.55,target.hoop-target.arc-1.4),v:Math.sign(p.v)*target.side*.43},true);
+        return chase(p,{u:Math.max(target.start+.55,target.hoop-target.arc-1.4),v:Math.sign(p.v)*target.side*.43},true);
       }
       const marker=players.filter(q=>q.team!==p.team).reduce((a,b)=>gap(p,a)<gap(p,b)?a:b);
       const space=gap(p,marker), distance=gap(p,goal);
@@ -601,15 +602,16 @@ function createMatch(court,practice) {
     }
     if(!holder){
       const lead=clamp((ball.dy+Math.sqrt(ball.dy**2+19.62*Math.max(0,ball.y-1.8)))/9.81,.09,.65);
-      const landing={u:clamp(ball.u+ball.du*lead,.5,target.end-.5),v:clamp(ball.v+ball.dv*lead,-target.side+.4,target.side-.4)};
+      const landing={u:clamp(ball.u+ball.du*lead,target.start+.5,target.end-.5),v:clamp(ball.v+ball.dv*lead,-target.side+.4,target.side-.4)};
       const c=face(chase(p,landing,gap(p,landing)>2.3),p,ball);
       c.shoot=ball.dy<0 && ball.y>1.65 && ball.y<3.15 && gap(p,landing)<1.1;
       return c;
     }
     if(own){
-      const wing=(p.slot-holder.slot+count)%count===1?1:-1;
+      // Keep the starting wings apart instead of crossing through the shooter.
+      const wing=(p.slot-holder.slot+count)%count===1?-1:1;
       const cut=Math.floor(match.tick/140+holder.id)%2===Number(wing>0) && Math.abs(holder.v)>1.4 && holder.v*wing<0;
-      const point={u:cut?target.hoop-1.6:clamp(holder.u+1.2,.8,target.hoop-2.5),v:wing*(cut?1.4:target.side*.76)};
+      const point={u:cut?target.hoop-1.6:clamp(holder.u+1.2,target.start+.8,target.hoop-2.5),v:wing*(cut?1.4:target.side*.76)};
       return face(chase(p,point,cut && gap(p,point)>2.7),p,holder);
     }
     const mark=players[opposite(p.team)*count+p.slot], onBall=mark===holder;
@@ -730,7 +732,7 @@ function createMatch(court,practice) {
     p.du+=dvU*mix;p.dv+=dvV*mix;
     const end=practice?court.length*.5-.14:target.end-.35;
     const side=practice?court.width*.5-.14:target.side-.30;
-    p.u=clamp(p.u+p.du*dt,basketball?.35:-end,end);
+    p.u=clamp(p.u+p.du*dt,basketball?target.start+.35:-end,end);
     p.v=clamp(p.v+p.dv*dt,-side,side);
     if(p.handBall>0){
       const sign=attack(p.team);
@@ -799,7 +801,7 @@ function createMatch(court,practice) {
       const split=(spacing-d)*.5;
       const closing=basketball?0:Math.max(0,-((a.du-b.du)*nx+(a.dv-b.dv)*nz))*.5;
       for(const [p,k] of [[a,1],[b,-1]]){
-        p.u=clamp(p.u+nx*split*k,basketball?.35:-target.end+.35,target.end-.35);
+        p.u=clamp(p.u+nx*split*k,basketball?target.start+.35:-target.end+.35,target.end-.35);
         p.v=clamp(p.v+nz*split*k,-target.side+.30,target.side-.30);
         p.du+=nx*closing*k;p.dv+=nz*closing*k;
       }
@@ -860,25 +862,26 @@ function createMatch(court,practice) {
           return;
         }
       }
-      if(old.y>=3.05 && ball.y<3.05 && ball.shot && last){
-        const a=(old.y-3.05)/(old.y-ball.y), u=old.u+(ball.u-old.u)*a,v=old.v+(ball.v-old.v)*a;
+      if(old.y>=RIM_HEIGHT && ball.y<RIM_HEIGHT && ball.shot && last){
+        const a=(old.y-RIM_HEIGHT)/(old.y-ball.y), u=old.u+(ball.u-old.u)*a,v=old.v+(ball.v-old.v)*a;
         const ring=Math.hypot(u-target.hoop,v);
-        if(ring<.225-radius*.84){score(last.team,ball.shot);return;}
-        if(ring<.225+radius){
-          const radial=clamp((ring-.225)/radius,-.9,.9), ny=Math.sqrt(1-radial*radial);
+        if(ring<RIM_INSIDE-radius){score(last.team,ball.shot);return;}
+        const contact=radius+RIM_STEEL;
+        if(ring<RIM_INSIDE+RIM_STEEL+contact){
+          const radial=clamp((ring-RIM_INSIDE-RIM_STEEL)/contact,-.9,.9), ny=Math.sqrt(1-radial*radial);
           const nu=radial*(u-target.hoop)/ring,nv=radial*v/ring;
           const impulse=Math.max(0,-1.56*(ball.du*nu+ball.dv*nv+ball.dy*ny));
           ball.du=ball.du*.73+impulse*nu;ball.dv=ball.dv*.73+impulse*nv;
-          ball.y=3.05+radius*ny;ball.dy=Math.max(.6,ball.dy+impulse*ny);
+          ball.y=RIM_HEIGHT-RIM_STEEL+contact*ny;ball.dy=Math.max(.6,ball.dy+impulse*ny);
           ball.impact={kind:'rim',force:.8,tick:match.tick};match.shotClock=12;
         }
       }
-      const board=target.end-.45-radius;
-      if(old.u<board && ball.u>=board && ball.y>2.97 && ball.y<4.0 && Math.abs(ball.v)<.89+radius){
+      const board=target.board-radius;
+      if(old.u<board && ball.u>=board && ball.y>BOARD_BOTTOM-radius && ball.y<BOARD_TOP+radius && Math.abs(ball.v)<BOARD_HALF+radius){
         ball.u=board-(ball.u-board)*.64;ball.du*=-.64;
         ball.impact={kind:'board',force:.76,tick:match.tick};
       }
-      if(ball.u<-.12 || ball.u>target.end+radius || Math.abs(ball.v)>target.side+radius){
+      if(ball.u<target.start-radius || ball.u>target.end+radius || Math.abs(ball.v)>target.side+radius){
         check(opposite(last?.team??match.possession),'Out of bounds');return;
       }
     }else{

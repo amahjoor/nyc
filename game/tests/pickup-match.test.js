@@ -315,3 +315,24 @@ test('soccer charges, plants before contact, and produces distinct driven and li
   assert.ok(shots[1].speed>shots[0].speed+7);
   assert.ok(shots[1].lift>shots[0].lift+2);
 });
+
+test('off-ball players keep their wings on a check even after a new ball handler takes over',()=>{
+  const court={sport:'basketball',x:0,z:0,angle:0,length:25.06,width:13.13};
+  for(const swap of [false,true]){
+    const match=createPickupMatch(court);
+    match.join(11);
+    if(swap){match.join(12);match.join(13);match.leave(11);}
+    match.start();
+    for(let i=0;i<60;i++)match.advance(PICKUP_STEP);
+    const holder=match.players[match.ball.owner];
+    assert.equal(holder.user,swap?13:11);
+    const wing=match.players.filter(p=>p.team===holder.team && p!==holder);
+    assert.ok(wing[0].v*wing[1].v<0);
+    const side=wing.map(p=>Math.sign(p.v));
+    match.input(holder.id,pickupInput([...idle.slice(0,8),1]));
+    for(let i=0;i<60;i++){
+      match.advance(PICKUP_STEP);
+      assert.ok(wing.every((p,k)=>p.v*side[k]>2.5));
+    }
+  }
+});
