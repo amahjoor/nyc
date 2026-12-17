@@ -172,7 +172,10 @@ The log saves the number caught and heaviest fish for each species on this devic
 
 - [x] Tour several home types, including detached and semi-detached multi-floor houses farther from the city center, row houses, lofts and apartments. Walk between floors, then outside. Check that the windows and rooms correspond.
 - [x] Buy a house or an apartment and come back after saving. Check ownership, prices, keys, balances, access, visitors and the existing rental option.
-- [ ] Visit small, large and upper-floor music clubs. Check entrances and stairs, DJ booths, dance floors, lounges, crowds, audible music at different distances and outside views.
+- Select **Music clubs** in the map key or the phone. Try Juniper Disco for a single room, Public Re-Chords for a listening bar and a brick loft, or Groove Room for a dance floor and an upstairs lounge. At night, follow the lit doorway beside the DJ up both flights. Walk back down and listen for the first set to pick up where it should. With empty hands near the middle of either dance floor, press **E** to dance. Press it again or move to stop.
+- The club interiors take cues from [Public Records](https://publicrecords.nyc/event-location/upstairs/), [Good Room](https://goodroombk.com/about/) and [Elsewhere](https://web.elsewhere.club/pages/private-events). Each layout fits the entrance, depth and available height in the game.
+
+- [x] Visit small, large and upper-floor music clubs. Check entrances and stairs, DJ booths, dance floors, lounges, crowds, audible music at different distances and outside views.
 
 ## Major transit hubs
 
