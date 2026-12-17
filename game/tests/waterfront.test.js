@@ -128,3 +128,15 @@ test('shallow water supports wading and does not use air even when the dive butt
   run({moveX:-1},4);
   assert.ok(!p.water && p.grounded && sim.health===100);
 });
+
+test('a coarse coastal grid cannot put the player on foot under a ferry',()=>{
+  const shore=createWaterfront(new Scene(),[],WATER_LEVEL);
+  const {berth}=BOARDINGS.find(b=>b.id==='pier11');
+  const grid={x:berth.x-200,z:berth.z-200,step:400,cols:2,rows:2,noData:-1,values:[2,2,2,2],scale:1};
+  shore.setGrid(grid);
+  assert.equal(shore.surveyedHeight(berth.x,berth.z),2);
+  assert.ok(shore.bed(berth.x+10,berth.z)<-4);
+  assert.ok(shore.bed(berth.x+60,berth.z)<-2);
+  assert.equal(shore.bed(berth.x+110,berth.z),WATER_LEVEL-.35);
+  shore.dispose();
+});

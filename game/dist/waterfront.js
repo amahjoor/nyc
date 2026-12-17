@@ -1,5 +1,11 @@
 import * as THREE from './vendor/three.module.min.js';
 
+import {BOARDINGS} from './transport-catalog.js';
+
+// The 48 m coastal grid mixes the tops of piers into the water below
+// them. Keep maneuvering room under the hull at the game's active berths.
+// This is a local gameplay allowance. surveyedHeight retains the raw data.
+const channels=BOARDINGS.filter(b=>['ferry','waterTaxi','yacht'].includes(b.type)).map(b=>b.berth);
 const TILE = 512;
 const cell = n => Math.floor(n / TILE);
 const key = (x, z) => x + ',' + z;
@@ -74,7 +80,17 @@ export function createWaterfront(scene, polygons, level) {
   }
   let grid, last = '', revision = -1, pierRevision = 0;
   let bottom = null, bottomKey = '';
-  const bed = (x,z) => Math.min(level-.35, coastalHeight(grid,x,z) ?? level-3);
+  function bed(x,z){
+    let y=Math.min(level-.35,coastalHeight(grid,x,z)??level-3);
+    if(y<=level-4.5)return y;
+    for(const dock of channels){
+      const d2=(dock.x-x)**2+(dock.z-z)**2;
+      if(d2>=96*96)continue;
+      const t=Math.max(0,(Math.sqrt(d2)-24)/72);
+      y=Math.min(y,level-4.5+4.15*t*t*(3-2*t));
+    }
+    return y;
+  }
   function setPiers(rows) {
     piers.clear();pierRevision++;
     for (const [id,y,rings] of rows) {
