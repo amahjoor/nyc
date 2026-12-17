@@ -1,4 +1,11 @@
 @font-face {
+  font-family: "Canal TC";
+  src: url("./assets/fonts/canal-tc.woff2") format("woff2");
+  font-weight: 700;
+  font-display: swap;
+  unicode-range: U+4E00-9FFF;
+}
+@font-face {
   font-family: "Jost";
   src: url("./assets/fonts/jost.woff2") format("woff2");
   font-weight: 100 900;
