@@ -654,3 +654,51 @@ test('a harbor crew keeps the player in sight from aboard its launch',()=>{
   assert.ok(police.fieldOfficers.includes(crew));
   assert.ok(!police.officers.some(o=>o.id===crew.id));
 });
+
+test('a local store alarm escalates at the same entrance and the cruiser does not lose power with its crew',()=>{
+  const {sim,police,view,stand,enter}=shopFixture();
+  const car=patrolAt(sim,-2,49),backup=patrolAt(sim,-81,50);
+  enter();stand(1,6);
+  sim.offence('robbery',{seen:true,identified:false});
+  assert.ok(!police.responding(backup));
+  advance(sim,.1);
+  const [first,second]=police.officers;
+  assert.equal(first.carId,car.id);
+  assert.ok(car.siren);
+  police.hitByShot(first,'head');
+  assert.ok(police.responding(backup));
+  assert.equal(police.searchRoom,view);
+  assert.equal(police._goal(backup),view.plan);
+  police.hitByShot(first,'head');
+  assert.deepEqual(police.officers,[second]);
+  police.hitByShot(second,'head');
+  assert.equal(car._abandoned,true);
+  assert.ok(car.siren && car.parked && !car._crewOut);
+  assert.equal(police.fallen,2);
+  backup.x=-3;backup.z=56;
+  advance(sim,.35);
+  assert.ok(police.officers.some(o=>o.carId===backup.id));
+  sim.heat=0;
+  advance(sim,14);
+  assert.equal(police.downOfficers.length,2);
+  assert.ok(police.downOfficers.every(o=>o.dead && o.reaction.clip==='lying'));
+  assert.equal(car.siren,false);
+  sim.elapsed+=70;
+  police.update(.05);
+  assert.equal(police.downOfficers.length,2);
+  sim.player.x+=130;
+  police.update(.05);
+  assert.equal(police.downOfficers.length,0);
+});
+
+test('a patrol does not replace its missing partner on the next stop',()=>{
+  const sim=alone(new Simulation(grid({roads:[]}))),police=sim.police;
+  const car=patrolAt(sim,0,45);
+  assert.ok(police._dismount(car));
+  const [first,survivor]=police.officers;
+  police.hitByShot(first,'head');
+  police._board(survivor,car);
+  assert.ok(police._dismount(car));
+  assert.equal(police.officers.length,1);
+  assert.equal(police.officers[0].uniform,survivor.uniform);
+});

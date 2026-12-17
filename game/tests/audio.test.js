@@ -139,6 +139,8 @@ test('recorded sounds follow individual cars, actors and surface contacts', asyn
   assert.ok(world.loops.get('siren1').pan.pan.value<0);
   tick(.3,true,Math.PI);
   assert.ok(world.loops.get('siren1').pan.pan.value>0);
+  car._abandoned=true;tick(.4);
+  assert.ok(world.loops.has('siren1'),'the powered siren stays at the parked car when its crew is gone');
   car.siren=false;car.doorOpen=1;tick(.5);
   assert.ok(!world.loops.has('siren1'));
   assert.equal(last(),world.regions.unlatch[0]);

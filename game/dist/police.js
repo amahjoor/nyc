@@ -1,6 +1,6 @@
 import { receiveImpulse, stepImpulse, followFloor } from './character-physics.js';
 import { trafficAtHeight } from './road-level.js';
-import { hasStandingRoom, limitPedestrianStep, localWalkRoute, walkTowards } from './pedestrian-motion.js';
+import { canStepOver, hasStandingRoom, limitPedestrianStep, localWalkRoute, walkTowards } from './pedestrian-motion.js';
 import { resetVehicleDynamics } from './vehicle-dynamics.js';
 import { patrolAppearance } from './human-cast.js';
 import { roomHasSight, roomLocal, roomPoint, walkRoom } from './room.js';
@@ -174,7 +174,7 @@ export class Police {
       const [x,z] = roomPoint(view.plan,DOOR_APPROACH.a,DOOR_APPROACH.b);
       entrance = {x,z,y:view.floor};
     }
-    if(entrance && (localResponse || !this.sim.room) && !this.sim.subway?.belowStreet){
+    if(entrance && (view || localResponse || !this.sim.room) && !this.sim.subway?.belowStreet){
       for(const actor of this.fieldOfficers){
         if(!this._assigned(actor) || (actor.post?.unit.activity==='boat' || actor.post?.post==='case') || distance(actor,entrance)>WATCH ||
            (Number.isFinite(entrance.y) && !trafficAtHeight(actor,entrance.y)) || !this.sim._hasSight(actor,entrance))continue;
@@ -324,7 +324,15 @@ export class Police {
       }
     }
     sim._timeSinceCrime = 0;
-    this.report(at,localResponse,!spec.minor,known,view);
+    // A shop alarm by itself calls local patrols. Confirmed violence
+    // escalates the same call while keeping the actual entrance as its goal.
+    const urgent = kind==='hitOfficer' || kind==='officerDown' || kind==='killing' || kind==='gunfire';
+    this.report(at,localResponse && !urgent,!spec.minor,known,view);
+    if(urgent && view){
+      this.lastKnown={x:view.plan.x,z:view.plan.z};
+      this.searchTime=0;
+      this._lookAt=0;
+    }
     if (message) sim._say(message);
   }
 
@@ -371,8 +379,10 @@ export class Police {
     while (this.shots.length && sim.elapsed - this.shots[0].at > 0.3) this.shots.shift();
     for(let i=this.downOfficers.length-1;i>=0;i--){
       const officer=this.downOfficers[i];
-      if(sim.elapsed-officer.downAt>12) this.downOfficers.splice(i,1);
-      else this._stepReaction(officer,dt);
+      // Keep the same body while anyone is still close to the scene.
+      const age=sim.elapsed-officer.downAt;
+      if(age>45 && distance(officer,sim.player)>100)this.downOfficers.splice(i,1);
+      else if(age<6 || !canStepOver(officer))this._stepReaction(officer,dt);
     }
     if (this.cases.some(c=>sim.elapsed-c.reported>240)) this.cases=this.cases.filter(c=>sim.elapsed-c.reported<=240);
     if (this.calls.length) this._answer();
@@ -487,8 +497,10 @@ export class Police {
     let answering = 0, patrols = 0, stray = null, hasESU = false;
     for (const car of sim.cars) {
       if (car.type !== 'police') continue;
+      // An empty cruiser still belongs on this street, but cannot
+      // answer a second call or fill a slot in the response.
+      if (car._abandoned || car.destroyed || car.controlled || car.burningSince!=null || (car.parked && !car._crewOut)) continue;
       patrols++;
-      if (car._abandoned || (car.parked && !car._crewOut)) continue;
       const away = distance(car, player);
       if (car.unit==='esu') hasESU=true;
       if (away < 480) answering++;
@@ -620,7 +632,7 @@ export class Police {
     const sim=this.sim;
     const people=[...this.officers,...this.downOfficers,...(sim._people || []),...sim.bystanders];
     if(sim.player.mode==='walk' || sim.player.mode==='skate')people.push(sim.player);
-    return people.filter(p=>p!==actor && !p.gone && !(p.absentUntil>sim.elapsed) &&
+    return people.filter(p=>p!==actor && !p.gone && !canStepOver(p) && !(p.absentUntil>sim.elapsed) &&
       Math.abs(p.x-actor.x)<reach && Math.abs(p.z-actor.z)<reach);
   }
 
@@ -636,9 +648,10 @@ export class Police {
   /** Two officers out of a stopped patrol car. */
   _dismount(car) {
     const sim = this.sim;
-    if (this.officers.length + 2 > MAX_OFFICERS) return false;
+    const crew=car._lost===1 ? [car._remainingSide ?? 1] : [-1,1];
+    if (car._crewOut || car._abandoned || car.destroyed || this.officers.length + crew.length > MAX_OFFICERS) return false;
     const occupants=this._nearbyPeople(car,5), exits=[];
-    for(const side of [-1,1]){
+    for(const side of crew){
       const x=car.x-Math.cos(car.angle)*side*1.7,z=car.z+Math.sin(car.angle)*side*1.7;
       let exit;
       for(const along of [0,.85,-.85,1.7,-1.7]){
@@ -963,18 +976,22 @@ export class Police {
 
   _down(officer, message, heat, collision = false) {
     const car = this.sim.cars.find(other => other.id === officer.carId) || null;
-    this.officers.splice(this.officers.indexOf(officer), 1);
+    const index=this.officers.indexOf(officer);
+    if(index<0)return;
+    this.officers.splice(index,1);
     if(officer.reaction?.fall){officer.reaction.rest=Infinity;officer.reaction.recover=0;}
     else receiveImpulse(officer,0,0,{fall:true,rest:Infinity});
     officer.aiming=officer.cuffing=false;
     officer.downAt=this.sim.elapsed;
+    officer.dead=true;officer.health=0;officer.speed=officer.stride=0;
     this.downOfficers.push(officer);
     if(officer.fieldActor)officer.fieldActor.absentUntil=this.sim.elapsed+90;
     if (car) {
       car._lost = (car._lost || 0) + 1;
+      car._remainingSide = officer.uniform ? -1 : 1;
       // A car with nobody left to drive it stays where it stopped.
       if (!this.officers.some(other => other.carId === car.id)) {
-        if (car._lost >= 2) { car._abandoned = true; car._crewOut = false; car.parked = true; car.siren = false; car._edge = null; }
+        if (car._lost >= 2) { car._abandoned = true; car._crewOut = false; car.parked = true; car._edge = null; }
         else { car._crewOut = false; this._rebind(car); }
       }
     }
@@ -1003,7 +1020,7 @@ export class Police {
       const reaction=receiveImpulse(officer,Math.sin(heading)*3.4*power,Math.cos(heading)*3.4*power,
         {fall,rest:officer.health<=0 ? Infinity : .35,clip,lift:fall ? .5 : 0});
       if (target && !reaction.fall) reaction.time=reaction.poseLead=.045;
-      if (officer.health <= 0) this._down(officer, 'Officer down. Every unit is coming.', 1);
+      if (officer.health <= 0) this._down(officer, 'Officer down. Requesting backup.', 1);
       else this.offence('hitOfficer', { x: officer.x, z: officer.z, message: 'You hit a police officer.' });
       return true;
     }
@@ -1011,10 +1028,11 @@ export class Police {
   }
 
   hitByShot(officer, zone = 'torso') {
+    if(officer.dead || officer.health<=0)return true;
     if(this.fieldOfficers.includes(officer))officer=this._respondFromPost(officer);
     // Where it lands matters: the head ends it, a leg costs least.
     officer.health -= zone === 'head' ? 200 : zone === 'legs' ? 35 : 60;
-    if (officer.health <= 0) this._down(officer, 'Officer down. Every unit is coming.', 1);
+    if (officer.health <= 0) this._down(officer, 'Officer down. Requesting backup.', 1);
     else this.offence('hitOfficer', { x: officer.x, y: officer.y, z: officer.z, message: 'You shot a police officer.' });
     return officer.health <= 0;
   }

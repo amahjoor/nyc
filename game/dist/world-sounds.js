@@ -938,7 +938,7 @@ export class WorldSounds {
       const d = distance(car, p);
       if (d > 450) continue;
       const speed = Math.abs(car.speed || 0);
-      if (car.type === 'police' && car.siren && !car.destroyed && !car._abandoned)
+      if (car.type === 'police' && car.siren && !car.destroyed)
         this.patrolSiren(sim, car);
       if (d > 65) continue;
       const observed = this.cars.get(car);
