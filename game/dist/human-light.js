@@ -390,7 +390,7 @@ export function lightHuman(material,kind,eyes,hasLids=false,shaded=false,fabric=
   // on their fitted contacts. The floor is in actor space after skinning.
   const soft=crowd || kind==='garment' || kind==='suit' || kind==='uniform' || kind==='hair' || kind==='hat';
   const hem=soft?`
-    if(transformed.y<.009 && position.y>.145){
+    if(${crowd?'fract(aAnim.w)<.25 && ':''}transformed.y<.009 && position.y>.145){
       float pinch=.009-transformed.y;
       transformed.y=.001+.008/(1.+125.*pinch);
     }
@@ -412,7 +412,7 @@ export function lightHuman(material,kind,eyes,hasLids=false,shaded=false,fabric=
     uniforms.figureTime=shared.uNycTime;
     const varying=(crowd?'#define SCREEN_LIGHT\nflat varying vec4 vScreen;\n':'')+'flat varying vec2 vFigure; varying vec2 vIris; varying float vOcclusion; varying vec3 vBind;\n';
     const shade=crowd?'cloth.y/255.':shaded?'aOcclusion':'0.';
-    const pick=crowd?'vec2(aAnim.w,(cloth.x==250.||cloth.x==249.)?6.:(cloth.x==255.||cloth.x==248.)?2.:(cloth.x==253.?3.:(cloth.x==252.?4.:(cloth.x==0.?1.:(cloth.x==251.?5.:0.)))))':'vec2(figureRoom,'+id+'.)';
+    const pick=crowd?'vec2(floor(aAnim.w),(cloth.x==250.||cloth.x==249.)?6.:(cloth.x==255.||cloth.x==248.)?2.:(cloth.x==253.?3.:(cloth.x==252.?4.:(cloth.x==0.?1.:(cloth.x==251.?5.:0.)))))':'vec2(figureRoom,'+id+'.)';
     const motion=(hasLids?'transformed+=aLid*figureBlink();':'')
       +(focus && kind==='brows'?'if(figureAction>1.)transformed.y+=faceAct(figureAction).z*.007;':'')
       +(crowd?'if(cloth.x==253.)'+gaze:id===3?gaze:'');

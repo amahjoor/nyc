@@ -892,6 +892,9 @@ test('street LODs share the textured cast, colours, fitted pose frames and the g
       figures.end();
       const to=dist>30?type.far:type.near, matrix=new Matrix4();
       assert.equal(to.mesh.count,1);to.mesh.getMatrixAt(0,matrix);
+      const lighting=to.anim.getW(0);
+      assert.equal(Math.floor(lighting),-1);
+      assert.equal(lighting-Math.floor(lighting),clip==='seatChair'?.5:0,'the hem can hang below the cushion');
       const prop=figures.group.getObjectByName(rain?'Rain umbrellas':carry), placed=new Matrix4();
       assert.equal(prop.count,1);prop.getMatrixAt(0,placed);
       const offset=gripOffsetFor(rig,rain?'cup':carry), hand=rig.index.get('hand_l');

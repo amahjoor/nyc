@@ -1049,7 +1049,11 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
         const second=sample[2]>0 && sample[1]!==sample[0] ? samplePose(entry,sample[1]) : first;
         to.anim.setXYZ(at,first,second,sample[2]);
       }
-      to.anim.setW(at,room);
+      // A chair instance starts at the cushion. Its legs extend below
+      // local zero, so mark this frame for the clothing shader. Lighting
+      // uses the integer part, including room -1 on the street.
+      const raised=sheetSeats[clip] || ride || clip==='sit' || clip==='sitTalk' || clip==='drive';
+      to.anim.setW(at,room+(raised?.5:0));
       let attention=0,gaze=null;
       if(actor && entry.rig && distance<13 && !typing && !ride && !trial && !fitting && !bite && !customer && !working && !notes && !cutting && !reaction && !soccerGrip && !hands && (!hurrying || actor.eyesOn)){
         let aim=glances.pose(actor,member,clip,x,y,z,heading,height||entry.height,room,social,rest);
