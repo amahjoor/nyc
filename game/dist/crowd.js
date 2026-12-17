@@ -1092,6 +1092,15 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
     const onWalk = sidewalkBounds(person,at);
     recoverStandingRoom(person,others,person.state==='cross' ? (x,z)=>!bodyBlocked(person,x,z) : onWalk);
     if(person.state==='rest'){
+      // Keep a willing listener for their whole reply, including a slow
+      // voice start. A driver, danger or the player leaving takes priority.
+      if(inConversation(person,context.player)){
+        const target=context.player;
+        person.wait=Math.max(.48,person.wait-dt);
+        turnTo(person,Math.atan2(target.x-person.x,target.z-person.z),dt,4.5);
+        if(person.eyesOn?.follow===target)person.eyesOn.until=Math.max(person.eyesOn.until,walkingTime+.6);
+        return;
+      }
       person.wait-=dt;
       if(person.wait<=0)person.state='walk';
       return;
@@ -1432,6 +1441,12 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
     setPlan(person,'leave');
     person.mad = Math.max(person.mad, 6);
   }
+  function inConversation(person,player){
+    const beat=person.conversationBeat;
+    return beat?.listening && beat.target===player && player?.mode==='walk' && !player.armed &&
+      !person.fear && !person.calling && !person.reaction && !person.driverCar && !person.visit &&
+      Math.hypot(player.x-person.x,player.z-person.z)<4.4 && trafficAtHeight(player,person.y);
+  }
   // Somebody on foot standing in their face, staring at them from a few paces, or keeping step right behind them.
   // Nobody ignores that for long, and nobody runs from it either. First a look. Then, each in their own time: the
   // timid take themselves off, most ask what is wanted, and if it goes on the steady ones leave too and somebody
@@ -1447,7 +1462,7 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
     }
     const note = person.pest;
     let pressing = false;
-    if (on && d < 3.8 && d > .05 && !person.fear && !person.visit && !person.talkingTo && !person.reaction && !person.trafficDodge &&
+    if (on && d < 3.8 && d > .05 && !person.fear && !person.visit && !person.talkingTo && !inConversation(person,player) && !person.reaction && !person.trafficDodge &&
         !person.calling && !person.grappled && (person.state==='walk' || person.state==='wait' || person.state==='rest')) {
       const still = person.state!=='walk', heading = person.heading||0, pace = Math.hypot(player.velocityX||0,player.velocityZ||0);
       // Turned on them, whichever way they are turned themselves.
@@ -3252,6 +3267,8 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
       }
       if (kind==='greet' || kind==='compliment') {
         if (squared || fighting || person.fear || person.calling) return 'ignores';
+        // Looking at someone who agreed to chat isn't pestering them.
+        person.pest=null;
         stop(3.5);
         return 'greets';
       }

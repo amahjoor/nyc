@@ -1075,3 +1075,29 @@ test('a threat can clear the way or invite a challenge without forcing a fight',
     assert.equal(seen.size,2);
   }finally{crowd.dispose();}
 });
+
+test('willing listeners face the player for a long exchange and leave without interpreting attention as a threat',()=>{
+  for(const release of ['finished','walk away','danger']){
+    const {crowd,player,tick,gap}=block(.035);
+    try{
+      tick(5);
+      const first=crowd.people.find(a=>a.state==='walk' && !a.fear && !a.calling && !a.partner);
+      assert.ok(first);
+      player.x=first.x;player.z=first.z+1.8;
+      first.heading=Math.PI;
+      assert.equal(crowd.social(first,'greet',player),'greets');
+      first.conversationBeat={target:player,listening:true};
+      tick(7);
+      assert.equal(first.state,'rest');
+      assert.ok(Math.cos(first.heading)>.95);
+      assert.ok(gap(first)<2.2);
+      assert.ok(!first.pest && !first.fear);
+      if(release==='finished')first.conversationBeat=null;
+      else if(release==='walk away')player.z+=10;
+      else player.armed=true;
+      tick(1.35);
+      if(release==='danger')assert.ok(first.fear || first.state!=='rest');
+      else assert.equal(first.state,'walk');
+    }finally{crowd.dispose?.();}
+  }
+});

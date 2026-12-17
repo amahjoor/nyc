@@ -51,7 +51,8 @@ export class HUD {
     if(turn.player){
       // A short exchange leaves the simulation running. Share the listener
       // with the gesture and attention systems without freezing the actor.
-      person.conversationBeat=this.dialogue.beat={target:sim.player,elapsed:0,answering:false};
+      person.conversationBeat=this.dialogue.beat={target:sim.player,elapsed:0,answering:false,
+        listening:turn.result==='greets'||turn.result==='calms'};
       this.caption('You',turn.player);
       if(audio.enabled)audio.reply(voice,turn.player,undefined,this.dialogue.controller.signal);
     }
