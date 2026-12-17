@@ -68,6 +68,10 @@ import { createWater, WATER_LEVEL } from './water.js';
 import { BOARDINGS, TRANSPORT, transportDestination } from './transport-catalog.js';
 import { TransportFleet } from './transport.js';
 import { createTransportScene } from './transport-models.js';
+import { advanceHours } from './city-clock.js';
+import { LANDINGS, ferryDestination } from './harbor-route.js';
+import { createHarborService } from './harbor-service.js';
+import { createHarborScene } from './harbor-scene.js';
 import { createCityLife, manhattanCore, characterAt } from './citylife.js';
 import { createStreetSigns } from './street-signs.js';
 import { createCrowd, dress, seeded, KIT } from './crowd.js';
@@ -283,7 +287,7 @@ let cityView=false, cityZoom=1, cityOrbit=0, cityFocus=null, roadCell='', roadEp
 let streetscape=null, streetLife=null, cityBirds=null, water=null, parkedCars=null, distantTraffic=null, signs=null, crowd=null, props=null, cityLife=createCityLife(null), lifeTimer=0;
 const noStreetFurniture=[], crowdAhead=new THREE.Vector3();
 let cameraFlashing=false;
-let transportScene;
+let transportScene,harborScene,harborPanel=false;
 // What is at each address (places.js), and the street fronts of those near the player.
 const streetView=streetSight();
 let placeSource=null, storefronts=null, footprints=indexFootprints([]), fronts=[], frontsFor=null, placeTimer=0;
@@ -604,6 +608,7 @@ function cityPresets(){
     ...roadIndex.places,
     ...landmarkArrivals,
     ...BOARDINGS.map(transportDestination),
+    ...LANDINGS.map(ferryDestination),
     ...parks.flatMap(region=>[{...region.view,name:region.name,borough:region.borough},...(region.presets||[])]),
     {...STATUE.arrival,name:'Statue of Liberty',borough:'Manhattan',exact:true},
     ...streets.map(region=>({...region.view,name:region.exploreName||region.name,borough:region.borough})),
@@ -935,7 +940,7 @@ let grabbedPerson=null, menuGrapple=false, shoulderSide=1;
 let lockedPerson=null, queuedStrike=null, wheelSelection=null, wheelOpened=0, wheelChanged=false;
 function streetControls(allowPhone=false){
   return Boolean(started && bootReady && sim && !paused && !traveling && !cityView && !aerialView && !mapOpen &&
-    !subwayVisit && !sim.busPassenger && !pickup?.active && !viewOverride && !switchShot.active && !sim.ending && !atmTerminal?.active && (allowPhone || !phone?.open) && !interaction?.open);
+    !subwayVisit && !sim.busPassenger && !sim.ferry?.ride && !pickup?.active && !viewOverride && !switchShot.active && !sim.ending && !atmTerminal?.active && (allowPhone || !phone?.open) && !interaction?.open);
 }
 function activeHeadlightCar() {
   if (streetControls() && sim.player.mode==='drive' && !sim.vehicle?.destroyed) return sim.vehicle;
@@ -1291,6 +1296,16 @@ function action(name,event) {
     if(name==='map')interaction.close();
     else if(name!=='phone')return;
   }
+  if(!mapOpen && !paused && !traveling && !switchShot.active && !sim.ending && !cityView){
+    if(name==='interact' && (sim.ferry?.ride || sim.ferry?.near())){
+      const before=sim.ferry.ride;
+      sim.ferry.use();
+      if(!before && sim.ferry.ride){yaw=sim.ferry.ride.ship.angle;pitch=.22;}
+      return;
+    }
+    if(name==='shop' && sim.ferry?.ride){sim.ferry.useSeat();return;}
+  }
+  if(sim.ferry?.ride && !['pause','map','cash','phone','inventory','camera','view','perspective'].includes(name))return;
   if(sim.busPassenger && name==='interact'){
     if(!mapOpen&&!paused&&!traveling)sim.busPassenger.interact();
     return;
@@ -3526,6 +3541,7 @@ function syncScene(dt,controls,fieldApproach) {
   const openRide=type==='scooter'||type==='motorcycle'||type==='kayak';
   phoneHand?.advance(dt,Boolean(phone?.open && !sim.ending),phone?.pressPhase==='pressing',firstPersonActive(),phone);
   transportScene.update(p,elapsed,started&&!cityView,eyeView);
+  harborScene.update(p,started&&!cityView&&!subwayVisit&&!sim.room);
   if(cycling)cycleBalance(bikeStance,p.angle,p.speed,dt);
   else if(bikeStance.balanceHeading!==null)Object.assign(bikeStance,{bank:0,footDown:1,balanceHeading:null});
   if(bikeDocks){
@@ -3883,7 +3899,7 @@ function syncScene(dt,controls,fieldApproach) {
     }
   }
   sportsCourts?.updateLife(p,dt,started&&!cityView&&!aloft&&!traveling&&!subwayVisit,pickup?.courtId,fieldApproach,crowd.roleHurt,pickup?.state,pickup?.watching());
-  const localActors=busDrivers.concat(transportScene.guests,pickup?.actors||[],sportsCourts?.actors||[]);
+  const localActors=busDrivers.concat(transportScene.guests,harborScene.actors,pickup?.actors||[],sportsCourts?.actors||[]);
   const pickups=pizzaShift?.customers()||[];
   for(const guest of pickups){
     guest.look??=driverAppearance({id:'pizza-'+guest.name});
@@ -4252,6 +4268,21 @@ function updateCamera(dt,roomTilt) {
   }
   if(shoulderActive&&!indoorView){updateShoulderCamera(p);blendShoulderCamera(p,dt);return;}
   yaw+=look;pitch=clamp(pitch+vertical,.035,.85);lookIdle=look||vertical?0:lookIdle+dt;
+  if(sim.ferry?.ride){
+    const ride=sim.ferry.ride,local=ride.local,view=yaw+(input.lookingBack?Math.PI:0);
+    const back=farCamera?22:sim.seat?3.45:4.68,relative=view-ride.ship.angle;
+    const along=local.z-back*Math.cos(relative),across=local.x-back*Math.sin(relative);
+    const base=p.y+1.33+seatEyeOffset(sim.seat,playerBody?.rig.height??PLAYER_LOOK.height);
+    const cabin=THREE.MathUtils.smoothstep(along,.8,2.5)*(1-THREE.MathUtils.smoothstep(Math.abs(across),2.42,3.5));
+    const clear=ride.ship.y+3.97+1.96*cabin;
+    const rise=base+.56+back*Math.sin(pitch);
+    const lift=THREE.MathUtils.smoothstep(along,-11,-8.8);
+    const y=THREE.MathUtils.lerp(rise,Math.max(clear,rise),lift);
+    camera.position.set(p.x-Math.sin(view)*back,y,p.z-Math.cos(view)*back);
+    camera.lookAt(p.x+Math.sin(view)*.53,base,p.z+Math.cos(view)*.53);
+    camera.near=.045;camera.fov=farCamera?64:56;camera.updateProjectionMatrix();
+    chaseHeight=null;chaseEyeOffset=null;return;
+  }
   if(sim.busPassenger){
     const seat=sim.busPassenger,angle=yaw-seat.bus.frame.angle;
     const dx=-Math.sin(angle),dz=-Math.cos(angle);
@@ -4437,6 +4468,8 @@ function updateCamera(dt,roomTilt) {
 function interactionPrompt() {
   const p=sim.player, trip=tripAction(sim);
   const interact=touch=>({touch}), vehicle=touch=>({key:'F',touch});
+  const harbor=sim.ferry?.prompt();
+  if(harbor)return interact(harbor.touch);
   if(sim.shopping.outsideCheck())return interact('PAY');
   if(trip)return interact(sim.room?'COLLECT':'CONFIRM');
   const kitchen=pizzaShift?.prompt();
@@ -4627,6 +4660,16 @@ function frame(now) {
       nearbyBusDriver()?'Talk to driver':null;
     setTransitText('subway-action',prompt+(action?' · G · '+action:''));
   }
+  const crossing=!subwayVisit && !sim.busPassenger && !sim.ending && !traveling && !mapOpen && !cityView && sim.ferry?.prompt();
+  if(crossing){
+    $('subway-status').hidden=false;harborPanel=true;
+    setTransitText('subway-location',crossing.location);
+    setTransitText('subway-service',crossing.service);
+    setTransitText('subway-action',crossing.action);
+  }else if(harborPanel){
+    if(!subwayVisit && !sim.busPassenger)$('subway-status').hidden=true;
+    harborPanel=false;
+  }
   const flash = input.headlightFlash;
   if (flash!==flashingHeadlightCar) {
     if (flashingHeadlightCar) flashingHeadlightCar.highBeamFlash = false;
@@ -4731,7 +4774,7 @@ function frame(now) {
   camera.getWorldDirection(trafficAhead);
   if(!paused&&!mapOpen)cafeQuestions.advance(sim,figures,work,audio,interaction?.speaker);
   audio.update(sim,elapsed,started&&!paused&&!traveling&&!cityView&&!mapOpen&&!switchShot.active,{
-    reading:interaction?.reading,tableMate:figures?.tableMate,seatedTime:figures?.seatedTime,
+    reading:interaction?.reading,tableMate:figures?.tableMate,seatedTime:figures?.seatedTime,harbor:harborScene?.nearest,
     rain:gfx.state.rain,wet:gfx.wetness,wiperPhase:carModels.get(cabinVisit(sim.player)?.id)?.userData.detail.wipers?.phase,
     altitude:playerAltitude,hours:gfx.hours,daylight:gfx.state.sunElevation>-2,throttle:controls.forward||0,braking:Boolean(controls.brake||controls.handbrake),pedaling:controls.forward>.05 && !controls.brake && !controls.handbrake,
     yaw:Math.atan2(trafficAhead.x,trafficAhead.z),pitch:Math.asin(clamp(trafficAhead.y,-1,1)),people:crowd?.people,stepCount:playerBody && animator ? Math.floor(animator.strideCycle * 2) : undefined,shore:audibleShore,footing:audibleFooting,boardSurface:audibleBoardSurface,
@@ -4762,7 +4805,7 @@ function frame(now) {
     updateJobDirections();updateDirections();saveProgress();updateLocation();updateTimeButton();hudTime=0;
   }
   const surfaceSwimmer=sim.player.water?.tidal && sim.player.y+1.65>=WATER_LEVEL ? sim.player : null;
-  const vessel=sim.transport?.active;
+  const vessel=sim.transport?.active||(!surfaceSwimmer && !sim.player.cabinWater?harborScene?.wake():null);
   water.update(lit,{overview:cityView&&!viewOverride,swimmer:surfaceSwimmer,
     cabin:sim.player.cabinWater?.entered && sim.player.cabinWater.tidal ? sim.player : null,
     vessel:vessel?.spec.kind==='boat'?vessel:null});
@@ -5131,7 +5174,7 @@ function frame(now) {
     hud.text('place-hint',hint);
     $('place-hint').hidden=!hint;
   }
-  const busAction=sim.busPassenger?.seatAction() || (nearbyBusDriver()?'TALK':null);
+  const busAction=sim.ferry?.seatAction() || sim.busPassenger?.seatAction() || (nearbyBusDriver()?'TALK':null);
   $('touch-shop').hidden=!(busAction || propertyLife?.touch || meetingHere || sim.room || standHere || shopHere) || Boolean(interaction?.open);
   hud.text('touch-shop',busAction || (sim.room?.place.kind==='library'&&!meetingHere?'READ':musicHere?'MUSIC':sim.room?.finish?.hotel?hotelStays.touch||'HOTEL':meetingHere?(phone?.outing?.kind==='home'&&!phone.outing.admitted?'BUZZ':phone?.outing?.walk||phone?.outing?.admitted?'TALK':'MEET'):propertyLife?.touch || 'SHOP'));
   gfx.indoors=camera.layers.isEnabled(ROOM_LAYER);
@@ -5748,6 +5791,16 @@ async function boot() {
   sim.peopleReact=true;sim.endingSeconds=2;
   sim.transport=new TransportFleet(sim,{isLand:(x,z)=>water.isLand(x,z)&&!landscape?.waterAt(x,z),isNavigable:water.isNavigable,waterLevel:WATER_LEVEL});
   transportScene=createTransportScene(scene,sim.transport);
+  sim.ferry=createHarborService(sim,{
+    waterLevel:WATER_LEVEL,
+    heightAt:(x,z,stop)=>streetSurface(stop.board.x,stop.board.z,{mode:'walk'})?.elevation,
+    turnCamera:angle=>{yaw+=angle;},
+    wait:seconds=>{
+      const time=advanceHours(gfx.hours,seconds);
+      weekday=(weekday+Math.floor(time/24))%7;gfx.setHours(time);clockWas=gfx.hours;
+    }
+  });
+  harborScene=createHarborScene(scene,sim.ferry);
   cityBirds=createCityBirds({scene,heightAt:groundHeight,openWater:water.isNavigable,onTakeoff:at=>audio.wingbeats(at),onCall:(family,at)=>audio.effect(family,at,family==='gull'?.48:.4,family==='gull'?105:31,true)});
   streetLife=createStreetLife({scene,renderer,physics:sim.streetObjects,getLamps:()=>streetscape?.lamps()||noStreetFurniture,getTrees:()=>streetscape?.trees()||noStreetFurniture});
   parkedCars=createParkedCars({capacity:PARKED_LIMIT+8,library:vehicleMeshes});scene.add(parkedCars.group);
@@ -5976,7 +6029,10 @@ async function boot() {
     }),
     onMechanic:()=>{if(sim.callMechanic())saveProgress('Roadside assistance');},mechanicQuote:()=>sim.mechanicQuote(),onCab:()=>{if(sim.summonCab())saveProgress('Cab delivery');},
     onDirections:place=>{const name=place.name||describePlace(place,gfx.hours).name;requestDirections({x:place.x,z:place.z}).then(found=>announce(found?'Directions to '+name+'. Follow the highlighted streets.':'No way to '+name+' along mapped streets.'));},
-    onTransport:()=>phone.openList('Travel to a boarding point',BOARDINGS.map(stop=>({stop,name:TRANSPORT[stop.type].name,note:stop.place+' · '+stop.borough})),row=>travel(transportDestination(row.stop)),{app:'maps'}),
+    onTransport:()=>phone.openList('Travel to a boarding point',[
+      ...LANDINGS.map(stop=>({place:ferryDestination(stop),name:'Harbor Line · '+stop.name,note:'Passenger ferry · Liberty Island, Ellis Island, The Battery'})),
+      ...BOARDINGS.map(stop=>({place:transportDestination(stop),name:TRANSPORT[stop.type].name,note:stop.place+' · '+stop.borough})),
+    ],row=>travel(row.place),{app:'maps'}),
     onWork:()=>work.board(),onDrive:()=>work.driving('driver','rides'),onMap:()=>action('map'),
     onOpenChange:open=>{$('mission-panel').classList.toggle('behind-phone',open);if(open)input.releaseLook();else if(interaction?.open)interaction.focus();else {canvas.focus();input.resumeLook();}}});
   window.addEventListener('pagehide',()=>{phone.saveWalk();saveProgress();});

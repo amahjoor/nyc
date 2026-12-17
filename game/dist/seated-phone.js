@@ -73,7 +73,7 @@ export function pocketPhone(visit){
 export function seatedCheck(actor,look,time){
   const {seat,visit,tableGlass:mark,busTrip}=actor;
   if(!seat || seat.leaving || (seat.weight??1)<.999 || actor.rising || actor.player ||
-    (actor.onTransport || actor.contactActor) && !busTrip || actor.busPassenger || actor.onPhone ||
+    (actor.onTransport || actor.contactActor) && !busTrip && !actor.ferryPassenger || actor.busPassenger || actor.onPhone ||
     actor.suspendCarry || actor.escape || actor.gone || actor.talkingTo && !actor.cafeQuestion?.patio || actor.reaction ||
     actor.serviceOwner || actor.piano || actor.laptop || actor.reading || actor.manicure || !(look?.height>1.46))return;
   const habit=phoneHabit(look),{key,period}=habit;
@@ -126,7 +126,7 @@ export function seatedCheck(actor,look,time){
     if(hash%100>=chance)return;
     left=Math.min(left,checkLength(habit,hash)-age);
   }else{
-    if(!actor.subway && (!actor.spot || actor.spot.treadmill || actor.spot.station || actor.spot.fixture?.spa))return;
+    if(!actor.subway && !actor.ferryPassenger && (!actor.spot || actor.spot.treadmill || actor.spot.station || actor.spot.fixture?.spa))return;
     const phase=time/period+(key%343)/343;
     cycle=Math.floor(phase);
     hash=mix(key+cycle);

@@ -83,6 +83,9 @@ import { createWater, WATER_LEVEL } from '../dist/water.js';
 import { BOARDINGS, TRANSPORT, transportDestination } from '../dist/transport-catalog.js';
 import { TransportFleet } from '../dist/transport.js';
 import { createTransportScene } from '../dist/transport-models.js';
+import { LANDINGS, ferryDestination } from '../dist/harbor-route.js';
+import { createHarborService } from '../dist/harbor-service.js';
+import { createHarborScene } from '../dist/harbor-scene.js';
 import { createCityLife, manhattanCore, characterAt } from '../dist/citylife.js';
 import { createStreetSigns } from '../dist/street-signs.js';
 import { createCrowd, dress, seeded, KIT } from '../dist/crowd.js';
@@ -134,7 +137,7 @@ import { CityRides, PhoneBank } from '../dist/phone-services.js';
 import { fingerPose, pinchOffset } from '../dist/hand-poses.js';
 import { setHandSource } from '../dist/view-hand.js';
 import { createPhoneHand } from '../dist/phone-hand.js';
-import { createPhone, describePlace } from '../dist/phone.js';
+import { createPhone, describePlace, ROWS as PHONE_ROWS } from '../dist/phone.js';
 import { createConversationCamera } from '../dist/conversation-camera.js';
 import { createPhoneLens } from '../dist/phone-camera.js';
 import { createFleet, vehicleName } from '../dist/fleet.js';
@@ -456,7 +459,7 @@ async function bootHarness({ stored = null, displayStored = null, unavailableSto
     createStreetDetail:(manifest,options)=>createStreetDetail(manifest,{...options,now:()=>timestamp}),
     renderStats, performanceName, availableCents, formatMoney, payFor, purchaseLimit, vehicleHandling, ...vehicleDetail, ...vehicleDamage, createCarSmoke, createCentralPark, GUN, carTop, setCarShell, nearestShotActor, shotObstruction, shotPose, traceShopShot, beforeDrop, fitCarExit, fitFallPose, fitPitchFeet, shared, ROOM_LAYER,
     fitPlayerBite, fitPurchase, carryPizzaBox, fitPlayerReading, fitFareTap, fingerPose, pinchOffset, setHandSource, isOpen, setOpeningHours, visitTogether,leaveMeetingSeat, roomPoint, roomLocal, behindPartition, crossesFixture, roomRayDistance, roomHasSight, roomOccupants, roomUnderFire, seatApproach, seatEyeOffset, seatHeight, beginRegisterTake, updateClerk, registerAction, fleeShop, inviteCustomer, populateShop, roomOccupantHit, createHumanShop:(meta,options)=>createHumanShop(meta,{...options,base:'./human/'}), createHumanMesh, createMotion, createAnimator, fitPose, streetStance, createFootwork, createPlayerAttention, fitJump, beforeBrace, fitBrace, coffeeVessel, fitDrink, gripOffsetFor, writeMovements, streetSight, createFigures, loadPerson, savePerson, foodPreviewOptions,openFoodCounter,openInventory,stepCounterOrder,promptTableService,browseShop, changeClothes, ownedWearables, wearing, createStreetLitter, createStreetScans, favoriteGift, fittedLook, patrolAppearance, carriedItems,createFoodHand,createContainerTosses,
-    createSkateParks, addSkatePlaces, skateArrival, createSportsCourts, addCourtPlaces, createStatueOfLiberty, STATUE, castWalkStyle, OFFICERS, Landscape, RoadPilot, AbortSignal, createGraphics, distantLights, createStreetLife, createCityBirds, createWater, WATER_LEVEL, BOARDINGS, TRANSPORT, transportDestination, TransportFleet, createTransportScene, setVehicleLamps, OFFICER_LOOK, createPoliceScene, createCityLife, manhattanCore, createStreetSigns, createCrowd, dress, seeded, KIT, createStreetProps, createPlaceSource, placeName, joinPlaceSources, indexFootprints, solveFrontages, createStorefronts, createInteraction, createATM, CityRides, PhoneBank, createPhoneHand, createPhone, describePlace, createFleet, createVehicleMeshLibrary, designFor, createSwitchShot, createPickerFlight, createTileStore, offersAt, shopRows, planRoom, buildRoom, roomKind, hasRoom, doorBlips, plateFor, createDemographics, characterAt, createTransitNetwork, busClock, busFare, createStreetBuses, clockTime, createBuses, createBusStops, createSheds, planSheds, createShedMesh, createDining, planDining, createDiningMesh, planStands, vendorOf, createStandMesh, createCollection, planTrash, createTrashMesh, aboveTheStreet, indexBikeLanes:trackBikeLanes, createLaneMarkings, bikeLaneParking, createBikeTraffic, cycleBalance, fitCyclist, PEDAL_PERIOD, createSkateboard, createBikeShare, planBikeDocks, createBikeDocks, menuFor, createSubway, createSubwayEntrances, SUBWAY_LAYER, FARE, indexKerbs, snapToKerb, grindCurb, formatDistance,
+    createSkateParks, addSkatePlaces, skateArrival, createSportsCourts, addCourtPlaces, createStatueOfLiberty, STATUE, castWalkStyle, OFFICERS, Landscape, RoadPilot, AbortSignal, createGraphics, distantLights, createStreetLife, createCityBirds, createWater, WATER_LEVEL, BOARDINGS, TRANSPORT, transportDestination, TransportFleet, createTransportScene, createHarborScene, createHarborService, LANDINGS, ferryDestination, advanceHours, setVehicleLamps, OFFICER_LOOK, createPoliceScene, createCityLife, manhattanCore, createStreetSigns, createCrowd, dress, seeded, KIT, createStreetProps, createPlaceSource, placeName, joinPlaceSources, indexFootprints, solveFrontages, createStorefronts, createInteraction, createATM, CityRides, PhoneBank, createPhoneHand, createPhone, describePlace, createFleet, createVehicleMeshLibrary, designFor, createSwitchShot, createPickerFlight, createTileStore, offersAt, shopRows, planRoom, buildRoom, roomKind, hasRoom, doorBlips, plateFor, createDemographics, characterAt, createTransitNetwork, busClock, busFare, createStreetBuses, clockTime, createBuses, createBusStops, createSheds, planSheds, createShedMesh, createDining, planDining, createDiningMesh, planStands, vendorOf, createStandMesh, createCollection, planTrash, createTrashMesh, aboveTheStreet, indexBikeLanes:trackBikeLanes, createLaneMarkings, bikeLaneParking, createBikeTraffic, cycleBalance, fitCyclist, PEDAL_PERIOD, createSkateboard, createBikeShare, planBikeDocks, createBikeDocks, menuFor, createSubway, createSubwayEntrances, SUBWAY_LAYER, FARE, indexKerbs, snapToKerb, grindCurb, formatDistance,
     // Bundled survey cells only: these tests stay offline.
     createStreetscape:options=>createStreetscape({...options,live:false,now:()=>timestamp}),
     createPhoneLens,createConversationCamera,
@@ -3323,7 +3326,10 @@ test('the destination picker, touch flight controls, camera and phone all use th
     app.key('KeyF');app.key('KeyF',false);assert.equal(sim.player.mode,'transport');
     app.key('ArrowUp');app.key('ArrowUp',false);app.click('phone-app-map');app.click('phone-map-stops');
     assert.match(app.elements.get('phone-title').textContent,/boarding point/i);
-    app.click('phone-ride-4');await app.until(()=>!app.state().traveling);
+    const pierIndex=LANDINGS.length+BOARDINGS.findIndex(stop=>stop.id==='pier11');
+    for(let i=0;i<Math.floor(pierIndex/PHONE_ROWS);i++)app.click('phone-ride-next');
+    app.click('phone-ride-'+(pierIndex%PHONE_ROWS));
+    await app.until(()=>!app.state().traveling);
     assert.equal(sim.player.mode,'walk');assert.equal(sim.transport.active,null);
     await finishArrival(app);
     app.key('KeyF');app.key('KeyF',false);app.frames(8);assert.equal(sim.transport.active.home.id,'pier11');
@@ -4943,6 +4949,41 @@ test('a friend at home rings downstairs, comes through the hall and sits before 
     app.key('KeyG');app.key('KeyG',false);app.frames(2);
     assert.equal(app.elements.get('interaction-title').textContent,'Maya');
     assert.match(app.elements.get('interaction-message').textContent,/your place/);
+    assert.equal(app.errors.length,0,app.errors[0]?.stack);
+  }finally{app.close();}
+});
+
+test('Harbor Line appears in the city picker, takes a fare and carries a seated player ashore',async()=>{
+  const app=await bootHarness({coarsePointer:true});
+  const press=code=>{app.key(code);app.key(code,false);};
+  try{
+    app.click('start-button');
+    spawnAtPreset(app,ferryDestination(LANDINGS[0]).name);
+    await app.until(()=>!app.state().traveling);await finishArrival(app);
+    const sim=app.simulation(),service=sim.ferry;
+    sim.cash=110;
+    app.frames(3);
+    assert.equal(service.near(),LANDINGS[0]);
+    if(service.departure(LANDINGS[0]).wait)press('KeyE');
+    assert.match(service.prompt().action,/Board/);
+    press('KeyE');app.frames(4);
+    assert.ok(service.ride);
+    for(let i=0;i<28;i++)sim.step({},.25);
+    app.frames(4);
+    assert.ok(app.elements.get('subway-service').textContent.includes('The Battery'));
+    assert.equal(app.elements.get('touch-shop').textContent,'SIT');
+    press('KeyG');
+    for(let i=0;i<170;i++)sim.step({},.25);
+    app.frames();
+    assert.equal(sim.seat.weight,1);
+    assert.match(app.elements.get('subway-service').textContent,/Liberty Island/);
+    press('KeyE');
+    assert.ok(service.ride.request);
+    while(service.ride && sim.elapsed<500)sim.step({},.25);
+    app.frames(5);
+    assert.equal(service.ride,null);
+    assert.equal(service.near(),LANDINGS[1]);
+    assert.equal(sim.cash,86);
     assert.equal(app.errors.length,0,app.errors[0]?.stack);
   }finally{app.close();}
 });

@@ -98,3 +98,23 @@ test('a missed boat, low balance, or the live lobby clock never duplicates or sk
   sim.travelTo({...LANDINGS[2].board,angle:0,exact:true});
   assert.equal(f.ride,null);assert.equal(p.mode,'walk');
 });
+
+test('the docked ramp, moving wake and passengers share the sailing and seat anchors',async()=>{
+  const {Scene}=await import('../dist/vendor/three.module.min.js');
+  const {createHarborScene}=await import('../dist/harbor-scene.js');
+  const {f,run,p}=trip();
+  const view=createHarborScene(new Scene(),f);
+  view.update(p,true);
+  assert.ok(view.group.getObjectByName('Retractable gangway').visible);
+  assert.ok(view.actors.length>=3);
+  const rider=view.actors[0];
+  assert.ok(rider.sitting && !rider.clip && rider.seat.weight===1);
+  assert.equal(view.wake(),null);
+  f.use();run(49);
+  view.update(p,true);
+  assert.ok(view.wake().speed>1 && view.wake().spec.kind==='boat');
+  assert.ok(!view.group.getObjectByName('Retractable gangway').visible);
+  assert.ok(view.actors.includes(rider));
+  assert.ok(gap(rider,deckPoint(f.ride.ship,rider.seat.x,rider.seat.z))<.001);
+  view.update(p,false);assert.equal(view.actors.length,0);
+});

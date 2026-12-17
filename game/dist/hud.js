@@ -206,7 +206,9 @@ export class HUD {
     }
     const dock=ride?.grounded && (ride.spec.kind==='boat'||ride.spec.floats) ? sim.transport.nearestLanding(p) : null;
     const dockDistance=dock ? Math.hypot(dock.berth.x-p.x,dock.berth.z-p.z) : 0;
-    this.text('street-name',dock ? dock.place+' · '+(dockDistance < 29 ? 'DOCK' : Math.round(dockDistance)+' m') : flying ? ride.spec.name : title(sim.getStreet()));
+    const sailing=sim.ferry?.ride?.ship;
+    const port=sailing?.at || sim.ferry?.near();
+    this.text('street-name',port?port.name:sailing?'New York Harbor':dock ? dock.place+' · '+(dockDistance < 29 ? 'DOCK' : Math.round(dockDistance)+' m') : flying ? ride.spec.name : title(sim.getStreet()));
     // The look of the stars says where things stand (wanted.js, STATUS): outlined while the police do not know who
     // they are after, dim while they have a description and no sight of the player, steady in a pursuit, flashing
     // once sight is lost, and red where the chase is over and the area is still hot. Under them is what the police
