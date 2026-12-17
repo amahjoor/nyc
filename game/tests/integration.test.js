@@ -271,6 +271,14 @@ class Element extends EventTarget {
   showModal() { this.open = true; }
   close() { this.open = false; this.dispatch('close'); }
   querySelector(selector) {
+    if(this.id==='phone'){
+      if(selector==='#phone-photo img, .photo-tile:not([hidden]) img')return this.ownerDocument.getElementById('phone-photo-image');
+      if(/^#phone-[a-z-]+$/.test(selector)){
+        const element=this.ownerDocument.getElementById(selector.slice(1));
+        assert.ok(element,'missing handset preview source '+selector);
+        return element;
+      }
+    }
     assert.ok(selector === 'span' || selector === 'kbd' || selector === '.thumb-hand', 'the DOM stub should not silently accept an unimplemented selector');
     return this[selector] ||= new Element(selector);
   }
