@@ -5,10 +5,11 @@ import * as THREE from '../dist/vendor/three.module.min.js';
 import { KIND } from '../dist/places.js';
 import { planRoom, buildRoom, roomKind, roomStyle, STYLE_OF, CEILING } from '../dist/interiors.js';
 import { KINDS } from '../dist/places.js';
-import { blocksShopEntry, walkRoom, roomPoint, DOOR, ShopDoor } from '../dist/room.js';
+import { blocksShopEntry, walkRoom, walkAisle, roomPoint, DOOR, ShopDoor } from '../dist/room.js';
 import { shoulderStep } from '../dist/pedestrian-motion.js';
 import { followRoute, roomSeatStep } from '../dist/room-walk.js';
-import { fleeShop, inviteCustomer, populateShop, stepEscape } from '../dist/shop-life.js';
+import { receiveImpulse } from '../dist/character-physics.js';
+import { fleeShop, inviteCustomer, populateShop, stepEscape, stepRoomInjury } from '../dist/shop-life.js';
 import { Simulation } from '../dist/simulation.js';
 
 const place = (kind, name = 'X') => ({ id: name, kind, group: KIND[kind].group, name, x: 0, z: 0, bin: 0, area: 0, grade: '' });
@@ -521,5 +522,33 @@ test('staff and waiting customers can share the exit of a bank or reception room
     }
     assert.equal(street.size, view.actors.length, kind);
     for (const actor of street) assert.ok(actor.z > 1 && actor.robbery, kind);
+  }
+});
+
+test('a sideways walk can round a service counter without passing through a narrow slot',()=>{
+  for(const fps of [12,30,60,120])for(const gap of [.48,.6,.75,1]){
+    const room={width:6,depth:8,things:[{a:gap/2,b:4,w:6-gap,d:.8,solid:true}]};
+    let at={a:-3+gap/2,b:1};
+    for(let i=0;i<fps*3;i++)at=walkAisle(room,at.a,at.b,0,2/fps);
+    if(gap<.54)assert.ok(at.b<3.6);
+    else assert.ok(at.b>6.9);
+    const blocked=walkAisle(room,0,2,0,6);
+    assert.ok(blocked.b<3.6 && blocked.b>3.3);
+    assert.ok(walkAisle(room,-2.7,5,-1,0).a>=-2.73);
+  }
+});
+
+test('the shoulders of a displaced clerk stop at the glass on front and return walls',()=>{
+  for(const skew of [-.45,0,.45])for(const [a,b,vx,vz] of [[-2,.52,0,4],[3.9,2,6,0],[-3.9,2,-6,0]]){
+    const plan={...front('coffee',9),depth:7,things:[],skew};
+    const [x,z]=roomPoint(plan,a,b);
+    const actor={x,z,y:0,heading:0},view={plan,floor:0};
+    receiveImpulse(actor,vx,vz,{fall:true,lift:.22});
+    for(let i=0;i<100;i++){
+      stepRoomInjury(view,actor,.02);
+      const depth=-actor.z;
+      assert.ok(depth>=.3499);
+      assert.ok(Math.abs(actor.x-plan.x-skew*depth)<=4.151);
+    }
   }
 });

@@ -25,7 +25,7 @@ import { closingRoom,crossingLimit,followingSpeed,trafficSpeed } from './traffic
 import { TrafficNeighbours } from './traffic-neighbours.js';
 import { roadLevelAt, trafficAtHeight } from './road-level.js';
 import { createFleet, drawVehicle, drawPaint, drawTaxi, WHEEL } from './fleet.js';
-import { walkRoom, roomPoint, roomLocal, roomHasSight, roomOccupants, DOOR } from './room.js';
+import { walkAisle, roomPoint, roomLocal, roomHasSight, roomOccupants, DOOR } from './room.js';
 import { canStepOver, shoulderStep } from './pedestrian-motion.js';
 import { busOccupies,carBusContact } from './bus-traffic.js';
 import { BUS_HALF_LENGTH, BUS_HALF_WIDTH } from './passenger-bus.js';
@@ -2942,7 +2942,7 @@ export class Simulation {
       const approaching=!this.room && db>0 && inward>magnitude*.8 && b<0 && Math.abs(across)<DOOR/2+.19;
       const passage = crossing && !view?.privateRoom && (approaching || Math.abs(across) <= DOOR / 2 - .10) && at.b >= -1.1 && b > -1.1 && b < .65;
       if (this.room || passage && player.grounded !== false && Math.abs(player.y - view.floor) < .34) {
-        let moved = passage ? { a, b } : walkRoom(room, at.a, at.b, da, db, PLAYER_RADIUS);
+        let moved = passage ? { a, b } : walkAisle(room,at.a,at.b,da,db);
         if (view?.privateRoom) moved.b=Math.max(PLAYER_RADIUS,moved.b);
         if (!this.room && view?.closed) moved.b=Math.min(moved.b,-.01);
         // A brush can leave the shoulder just outside the handle.

@@ -41,6 +41,30 @@ export function walkRoom(room, a, b, da, db, radius = .35) {
   return { a: na, b: nb, out: false };
 }
 
+// A sideways step fits between a counter and a wall with less room than
+// a full stride. Sweep each component up to the first edge. Resolving by
+// the nearest face after penetration can push someone through the far wall.
+export const AISLE_RADIUS=.27;
+export function walkAisle(room,a,b,da,db){
+  const r=AISLE_RADIUS,side=r*Math.hypot(1,room.skew||0);
+  let lo=-room.width/2+side,hi=-lo;
+  for(const t of room.things){
+    if(!t.solid || Math.abs(t.b-b)>=t.d/2+r-1e-7)continue;
+    if(a<=t.a)hi=Math.min(hi,t.a-t.w/2-side);
+    else lo=Math.max(lo,t.a+t.w/2+side);
+  }
+  // If a seat or a door released us just inside the margin we can
+  // retreat, but cannot slip farther in or snap to the other side.
+  const na=a+Math.max(Math.min(0,lo-a),Math.min(Math.max(0,hi-a),da));
+  lo=r;hi=room.depth-r;
+  for(const t of room.things){
+    if(!t.solid || Math.abs(t.a-na)>=t.w/2+side-1e-7)continue;
+    if(b<=t.b)hi=Math.min(hi,t.b-t.d/2-r);
+    else lo=Math.max(lo,t.b+t.d/2+r);
+  }
+  return {a:na,b:b+Math.max(Math.min(0,lo-b),Math.min(Math.max(0,hi-b),db))};
+}
+
 export function roomLocal(room, x, z) {
   const dx = x - room.x, dz = z - room.z;
   const b = -dx * room.nx - dz * room.nz;

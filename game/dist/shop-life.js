@@ -245,8 +245,26 @@ export function stepRoomInjury(view, actor, dt) {
   stepImpulse(actor,dt,(person,x,z)=>{
     const from=roomLocal(room,person.x,person.z), to=roomLocal(room,x,z);
     const moved=walkRoom(room,from.a,from.b,to.a-from.a,to.b-from.b,.20);
-    const [wx,wz]=roomPoint(room,moved.a,Math.max(.08,moved.b));
-    return {x:wx,z:wz};
+    // Include the shoulder and the falling upper body in the wall
+    // constraint. The head can travel almost a metre beyond the pelvis.
+    const heading=person.heading||0,c=Math.cos(heading),s=Math.sin(heading);
+    const span=reaction.fall ? Math.sin(reaction.angle||0)*Math.max(0,1-(reaction.recover||0)/.9) : 0;
+    const dx=span*(s*(reaction.forward||0)+c*(reaction.side||0));
+    const dz=span*(c*(reaction.forward||0)-s*(reaction.side||0));
+    const skew=room.skew||0,db=-dx*room.nx-dz*room.nz,da=dx*room.tx+dz*room.tz-skew*db;
+    const side=room.width/2-.35*Math.hypot(1,skew);
+    const a=Math.max(-side-Math.min(0,da),Math.min(side-Math.max(0,da),moved.a));
+    const b=Math.max(.35-Math.min(0,db),Math.min(room.depth-.35-Math.max(0,db),moved.b));
+    const [wx,wz]=roomPoint(room,a,b);
+    let hit;
+    if(a!==moved.a){
+      const n=Math.sign(a-moved.a)/Math.hypot(1,skew);
+      hit={nx:n*(room.tx+skew*room.nx),nz:n*(room.tz+skew*room.nz)};
+    }else if(b!==moved.b){
+      const n=Math.sign(moved.b-b);
+      hit={nx:n*room.nx,nz:n*room.nz};
+    }
+    return {x:wx,z:wz,hit};
   },()=>view.floor);
   actor.clip = reaction.clip;
   actor.time = reaction.time;
