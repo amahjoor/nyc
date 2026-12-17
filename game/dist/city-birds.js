@@ -1,4 +1,5 @@
 import * as THREE from './vendor/three.module.min.js';
+import {birdContacts,settleBird,strikeBird} from './bird-impact.js';
 import { along } from './crowd.js';
 
 const TAU = Math.PI * 2;
@@ -71,8 +72,9 @@ function createFlock(group, gull, count, material) {
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     group.add(mesh); meshes[part] = mesh;
   }
+  const contacts=birdContacts(meshes,count,material,gull);
   return {
-    count,
+    ...contacts,count,
     visible(show) { for (const mesh of Object.values(meshes)) mesh.visible = show; },
     pose(i, x, y, z, yaw, bank, flight, flap, peck) {
       base.position.set(x, y, z);
@@ -124,14 +126,56 @@ export function createCityBirds({scene, heightAt, openWater, onTakeoff, onCall})
   let time = 0, nextSearch = 0, source = null, walk = null, shore = null;
   let from = 0, to = 0, flightStart = -Infinity, duration = 1;
   let nextCoo = 3, nextGull = 7;
+  const heard=new WeakSet();
+  let panic=-Infinity,gullPanic=-Infinity;
+
+  function report(shot){
+    if(!shot || heard.has(shot))return;
+    heard.add(shot);
+    if(walk && time-panic>1.25 && pigeons.poses.some(p=>p.ready && !p.fall &&
+       Math.hypot(p.x-shot.x,p.y-shot.y,p.z-shot.z)<83)){
+      panic=time;
+      nextCoo=time+14;
+      if(time>flightStart+duration)takeOff(shot,true);
+    }
+    if(shore && time-gullPanic>4 && gulls.poses.some(p=>p.ready && !p.fall &&
+       Math.hypot(p.x-shot.x,p.y-shot.y,p.z-shot.z)<96)){
+      gullPanic=time;nextGull=time+7;
+    }
+  }
+  function takeOff(origin,alarm=false){
+    const at=along(walk,to);
+    onTakeoff?.({x:at.x-at.nx,z:at.z-at.nz,y:heightAt(at.x,at.z)+.2});
+    from=to;
+    const side=(at.x-origin.x)*at.tx+(at.z-origin.z)*at.tz>=0?1:-1;
+    const span=alarm?29:18;
+    to=clamp(from+side*span,3,walk.length-3);
+    if(Math.abs(to-from)<6)to=clamp(from-side*span,3,walk.length-3);
+    duration=Math.max(alarm?2.3:1,Math.abs(to-from)/(alarm?8:6));
+    flightStart=time;
+  }
+  function fallen(flock,i,dt){
+    const p=flock.poses[i];
+    if(!p.fall)return false;
+    settleBird(p,dt,heightAt,openWater);
+    flock.pose(i,p.x,p.y,p.z,p.yaw,p.bank,p.flight,-.18,1);
+    return true;
+  }
   let searchX = Infinity, searchZ = Infinity;
 
   return {
     group,
-    update(dt, {focus, forward, walks, visible}) {
+    cast(from,direction,reach){
+      if(!group.visible)return null;
+      const near=pigeons.cast(from,direction,reach);
+      return gulls.cast(from,direction,near?.distance??reach) || near;
+    },
+    strike:strikeBird,
+    update(dt, {focus, forward, walks, visible,reports}) {
       group.visible = visible;
       if (!visible) { nextSearch = 0; return; }
       time += dt;
+      if(reports)for(const shot of reports)report(shot);
       const moved = Math.hypot(focus.x - searchX, focus.z - searchZ);
       if (moved > 48 || source !== walks || (moved > 7 && time >= nextSearch) || !nextSearch) {
         nextSearch = time + 1.5; searchX = focus.x; searchZ = focus.z;
@@ -140,7 +184,7 @@ export function createCityBirds({scene, heightAt, openWater, onTakeoff, onCall})
             Math.hypot(perch.x-focus.x, perch.z-focus.z) > 56) {
           const site = findWalk(walks, focus, forward);
           walk = site?.run;
-          if (walk) { from = to = site.distance; flightStart = -Infinity; }
+          if (walk) { pigeons.reset(focus.x,focus.z);from = to = site.distance; flightStart = -Infinity; }
         }
         source = walks;
         if (!shore || Math.hypot(shore.x-focus.x, shore.z-focus.z) > 100) {
@@ -148,7 +192,7 @@ export function createCityBirds({scene, heightAt, openWater, onTakeoff, onCall})
           for (let i = 0; i < 8; i++) {
             const x = focus.x + 52 * Math.cos(i * TAU / 8), z = focus.z + 52 * Math.sin(i * TAU / 8);
             if (openWater(x,z) && openWater(x-18,z) && openWater(x+18,z) && openWater(x,z-12) && openWater(x,z+12)) {
-              shore = {x,z}; break;
+              shore = {x,z}; gulls.reset(focus.x,focus.z);break;
             }
           }
         }
@@ -158,29 +202,27 @@ export function createCityBirds({scene, heightAt, openWater, onTakeoff, onCall})
         const at = along(walk, to);
         if (dt > 0 && time > flightStart + duration + 1.3 && Math.hypot(at.x-focus.x,at.z-focus.z) < 5 &&
             Math.abs(heightAt(at.x,at.z) - focus.y) < 3) {
-          onTakeoff?.({x:at.x-at.nx, z:at.z-at.nz, y:heightAt(at.x,at.z)+.2});
-          from = to;
-          const side = (at.x-focus.x)*at.tx + (at.z-focus.z)*at.tz >= 0 ? 1 : -1;
-          to = clamp(from + side * 18, 3, walk.length - 3);
-          if (Math.abs(to - from) < 6) to = clamp(from - side * 18, 3, walk.length - 3);
-          duration = Math.abs(to - from) / 6;
-          flightStart = time;
+          if(pigeons.poses.some(p=>!p.fall))takeOff(focus);
         }
+        const frightened=flightStart>=panic-.1 && time-panic<5;
         for (let i = 0; i < pigeons.count; i++) {
+          if(fallen(pigeons,i,dt))continue;
           const phase = time * (1.3 + .07*i) + i * 2.17;
           const t = clamp((time - flightStart - .085*i) / duration, 0, 1);
           const arc = Math.sin(t * Math.PI), flight = Math.min(1, arc * 5);
           const ease = t*t*(3-2*t);
           const at = along(walk, from + (to-from)*ease + (i-2)*.72 + .36*Math.sin(phase*.4));
-          const offset = Math.min(walk.depth ?? 1.2, .64 + .48 * ((i*3)%5)/4);
+          const offset = Math.min(walk.depth ?? 1.2, .64 + .48 * ((i*3)%5)/4) + (frightened ? arc*(i-2)*.37 : 0);
           const x = at.x - offset*at.nx, z = at.z - offset*at.nz;
           const yaw = Math.atan2(at.tx,at.tz) + (to<from ? Math.PI : 0) + (1-flight)*1.5*Math.sin(phase*.4);
-          const y = heightAt(x,z)+.1+arc*(2.6+.18*i);
+          const y = heightAt(x,z)+.1+arc*(2.6+.18*i+(frightened?1.2+.39*i:0));
           if (i === 2 && dt > 0 && time >= nextCoo && time > flightStart + duration + 1.5) {
             onCall?.('pigeon', {x,y,z});
             nextCoo = time + 9 + Math.random()*17;
           }
-          pigeons.pose(i,x,y,z,yaw,0,flight,
+          const bank=frightened ? .105*arc*(i-2):0;
+          pigeons.track(i,dt,x,y,z,yaw,bank,flight);
+          pigeons.pose(i,x,y,z,yaw,bank,flight,
             .94*Math.sin(phase+time*23), (1-flight)*Math.pow(Math.max(0,Math.sin(phase*2)),4));
         }
         pigeons.flush();
@@ -188,15 +230,18 @@ export function createCityBirds({scene, heightAt, openWater, onTakeoff, onCall})
       gulls.visible(Boolean(shore));
       if (shore) {
         for (let i = 0; i < gulls.count; i++) {
+          if(fallen(gulls,i,dt))continue;
+          const scare=clamp((time-gullPanic-i*.08)/6,0,1),rise=Math.sin(Math.PI*scare);
           const a = time*(.23+.013*i) + i*2.24, rx = 14+1.5*i, rz = 9+i;
-          const beating = Math.max(0,Math.sin(time*.7+i));
-          const x = shore.x+rx*Math.cos(a), y = 9+i*2+.9*Math.sin(a*2), z = shore.z+rz*Math.sin(a);
+          const beating = Math.max(rise,Math.sin(time*.7+i));
+          const x = shore.x+rx*Math.cos(a), y = 9+i*2+.9*Math.sin(a*2)+rise*(4.6+.6*i), z = shore.z+rz*Math.sin(a);
           if (i === 1 && dt > 0 && time >= nextGull) {
             onCall?.('gull', {x,y,z});
             nextGull = time + 15 + Math.random()*22;
           }
-          gulls.pose(i,x,y,z,
-            Math.atan2(-rx*Math.sin(a),rz*Math.cos(a)), -.22,1,.1+beating*.64*Math.sin(time*8+i),0);
+          const yaw=Math.atan2(-rx*Math.sin(a),rz*Math.cos(a)),bank=-.22-.14*rise;
+          gulls.track(i,dt,x,y,z,yaw,bank,1);
+          gulls.pose(i,x,y,z,yaw,bank,1,.1+beating*.64*Math.sin(time*8+i),0);
         }
         gulls.flush();
       }

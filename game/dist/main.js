@@ -2232,6 +2232,11 @@ function shotFired(event) {
     const metal=trace.distance===vehicleStop || !trace.actor && trace.solid &&
       bodyAt(start.x+ray.x*(trace.distance+.06),start.y+ray.y*(trace.distance+.06),start.z+ray.z*(trace.distance+.06));
     trace.panes.push(...panes.filter(pane=>pane.distance<=trace.distance));
+    // Test the eight posed birds only in the unobstructed part of the
+    // segment. The sight and muzzle queries are probes, never impacts.
+    const bird=cityBirds?.cast?.(start,ray,trace.distance);
+    if(bird)return {bird,distance:bird.distance,solid:true,
+      panes:trace.panes.filter(p=>p.distance<=bird.distance)};
     return {...trace,metal,solid:trace.solid || metal};
   };
   const sight=event.sight?.origin ?? anchor;
@@ -2262,7 +2267,7 @@ function shotFired(event) {
   if(result!==barrel)breakPanes(barrel.panes,anchor,exit);
   breakPanes(result.panes,start,ray);
   const impact=start.clone().addScaledVector(ray,result.distance);
-  police.shots.push({at:sim.elapsed,hit:Boolean(result.actor),x:start.x,y:start.y,z:start.z,tx:impact.x,ty:impact.y,tz:impact.z});
+  police.shots.push({at:sim.elapsed,hit:Boolean(result.actor || result.bird),x:start.x,y:start.y,z:start.z,tx:impact.x,ty:impact.y,tz:impact.z});
   police.shotsFired++;police.armed=true;gunWatch=20;
   if(onlineLobby?.joined){
     // Where another game runs the street the police are not drawn from here, and the flash is shown apart from theirs.
@@ -2270,7 +2275,11 @@ function shotFired(event) {
     onlineLobby.fired([start.x,start.y,start.z,impact.x,impact.y,impact.z].map(value=>Math.round(value*100)/100));
   }
   const zone=result.zone;
-  if(result.actor){
+  if(result.bird){
+    if(cityBirds.strike(result.bird,ray)){
+      hitMark.pending=null;hitMark.kill=false;hitMark.down=true;hitMark.until=sim.elapsed+.19;
+    }
+  }else if(result.actor){
     carSmoke?.impact(impact.x,impact.y,impact.z,ray.x,ray.y,ray.z,'body');
   }else if(result.distance<GUN.range-.01){
     carSmoke?.impact(impact.x,impact.y,impact.z,ray.x,ray.y,ray.z,result.metal?'metal':'wall');
@@ -4576,6 +4585,7 @@ function frame(now) {
   if(!enclosed)streetLife.submit(streetCamera,gfx.state.keyDirection);
   const birdsOut=started&&!cityView&&!aloft&&!traveling&&!switchShot.active&&!sim.room&&!subwayVisit&&!immersed&&gfx.state.sunElevation>-2;
   cityBirds.update(paused||mapOpen?0:dt,{focus:sim.player,forward:trafficAhead,visible:birdsOut,
+    reports:onlineCity?.replica?peerShots:sim.police.shots,
     walks:birdsOut?streetscape?.walks()||noStreetFurniture:noStreetFurniture});
   doorDebris?.update(paused||traveling?0:dt);
   // Photographed things set out by the shop fronts: boards, planters, crates, bags at the kerb.

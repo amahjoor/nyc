@@ -25,7 +25,7 @@ This checklist tracks the web and desktop game. A checked item has been exercise
 - [ ] Throw a punch at different distances. Compare a clean hit, a miss and a follow-up. Check when the sound, contact and reaction happen.
 - [ ] Strike a car panel and a litter basket. Compare their sounds and how each responds to a harder impact.
 - [x] Step, vault or jump past a hydrant in a narrow sidewalk. Walk through a doorway with a person down across the threshold, in both directions.
-- [ ] Test a clear hit and an obstructed shot at a bird. Nearby birds should scatter at the report even when the shot misses.
+- [x] Test a clear hit and an obstructed shot at a bird. Nearby birds should scatter at the report even when the shot misses.
 
 ## Buildings and signs
 
