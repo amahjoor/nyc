@@ -2,6 +2,8 @@
 
 [Linux release and lobby](linux.md) · [Windows agent handoff](windows.md) · [Mac agent handoff](macos.md) · [Steamworks submission packet](submission.md)
 
+[A Day in New York — full gameplay trailer](concrete-jungle-trailer.mp4) · [Capture notes and music credits](trailer-credits.md) · [Original Linux gameplay clip](gameplay-trailer.mp4)
+
 ## Build and play
 
 From the repository root, use Python 3.11+ and an internet connection for the first build.
