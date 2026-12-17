@@ -3,7 +3,7 @@ import { recentContact, streetLines } from './street-reactions.js';
 import {asksForPlace,groundedTurn,placeFollowUp} from './street-intent.js';
 import {chatFrames} from './chat-stream.js';
 import {hashOf} from './human-looks.js';
-import {streetKey, characterFor, characterBrief, personalQuestion, nightOutQuestion, personalTurn, sharesNumber, romanceAllowed} from './npc-character.js';
+import {streetKey, characterFor, characterBrief, personalQuestion, interestQuestion, nightOutQuestion, personalTurn, sharesNumber, romanceAllowed} from './npc-character.js';
 import {relationshipChange} from './relationship-view.js';
 import {advanceRelationship, readRelationship, relationshipContext, socialEvents} from './phone-relationships.js';
 import {invitationKind, planQuestion} from './social-outings.js';
@@ -40,6 +40,8 @@ export function savedConversations(raw) {
     key:entry.key.slice(0,100), rows:entry.rows.slice(-10).filter(r=>['me','them'].includes(r?.who) && clip(r.text,300))
       .map(r=>({who:r.who,text:clip(r.text,300)})),
     playerName:clip(entry.playerName,32),followUp:clip(entry.followUp,95),pastEncounter:clip(entry.pastEncounter,120),
+    turns:Number.isInteger(entry.turns) && entry.turns>=0 ? entry.turns%65536 : 0,
+    subjects:Array.isArray(entry.subjects)?entry.subjects.filter(k=>typeof k==='string' && k.length<=16).slice(-4):[],
     relationship:readRelationship(entry.relationship ?? {closeness:2}),
   }));
 }
@@ -170,6 +172,8 @@ export function talkToPerson(work,person) {
     const prompts=entry.followUp ? [entry.followUp,personalQuestion,directions] : [personalQuestion,...starters,directions];
     const choices=[...new Set(prompts.filter(Boolean))]
       .map(text=>({name:text,choose:()=>send(text)}));
+    if(!state.tension && state.closeness>=4 && !state.dating && !state.chemistry && romanceAllowed(character,state,work.sim.player.age))
+      choices.push({name:interestQuestion,choose:()=>send(interestQuestion)});
     if(suggested!=='number' && actions().number) choices.push({name:'Ask to exchange numbers',choose:()=>send('Want to exchange numbers?')});
     if(known() && phone.openPlans) choices.push({name:'Make plans',choose:()=>{view.close();phone.openPlans(identity.key);}});
     if (contact) choices.unshift({name:'Sorry I bumped into you.',choose:()=>send('Sorry I bumped into you.')});
@@ -195,6 +199,18 @@ export function talkToPerson(work,person) {
       contact=null;delete person.streetContact;
       entry.followUp='';suggested=null;draw();work.save();
       speech=new AbortController();work.speak(person,answer,undefined,speech.signal);
+      return;
+    }
+    const direct=work.spokenTurn?.(person,text);
+    if(direct){
+      suggested=null;
+      if(!work.canTalk(person)){
+        view.close();
+        work.exchangeEnded?.(person,direct);
+      }else{
+        draw();
+        speech=new AbortController();work.speak(person,direct.text,undefined,speech.signal);
+      }
       return;
     }
     pending=true;draftTurn={who:'me',text};draw();

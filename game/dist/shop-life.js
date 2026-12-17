@@ -93,7 +93,10 @@ export function populateShop(view, tones) {
     look.kit &= KIT.longHair | KIT.shortSleeves | KIT.woman | (spot.treadmill ? KIT.shorts : 0);
     if(staff)dressStaff(look,room,spot.role);
     const carry=sitting && servings.length?servings[view.actors.length%servings.length]:null;
-    view.actors.push({ x, z, y: view.floor, carry, lift: spot.lift || 0, sitting, spot, seat: sitting ? spot : null, look,
+    // This cast and their looks are seeded by the room. Preserve the same
+    // person's memories when a streamed room is built again.
+    const shopIdentity='shop/'+Math.round(room.x*100)+'/'+Math.round(room.z*100)+'/'+view.actors.length;
+    view.actors.push({ x, z, y: view.floor, carry, shopIdentity, lift: spot.lift || 0, sitting, spot, seat: sitting ? spot : null, look,
       heading: Math.atan2(fx-x,fz-z) });
     return view.actors.at(-1);
   };

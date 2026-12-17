@@ -57,6 +57,7 @@ const ephemeralIds=new WeakMap();
 export function streetKey(person) {
   if (person.socialContact) return person.socialContact.id;
   if (person.resident?.id != null) return 'resident/'+person.resident.id;
+  if (person.shopIdentity) return person.shopIdentity;
   let walker=person.id ?? person.look?.voiceKey ?? person.voiceKey;
   if (walker == null) {
     if(!ephemeralIds.has(person)) ephemeralIds.set(person,globalThis.crypto?.randomUUID?.() ?? Math.random().toString(36).slice(2));

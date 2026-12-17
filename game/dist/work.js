@@ -1,3 +1,4 @@
+import {focusAbout,quickTurn,spokenTurn} from './quick-talk.js';
 import { streetLines } from './street-reactions.js';
 import { greetPerson, encounter, recordStreetTurn, savedConversations, streetIdentity, streetReply, talkToPerson } from './street-talk.js';
 import { hasKitchen,kitchenRole,kitchenTicket,kitchenState,kitchenActions,trayReady,advanceKitchen } from './kitchen-shift.js';
@@ -369,6 +370,10 @@ export class Work {
     if (r.cart) rows.push(option('Offer coffee nearby', '$5 a cup', () => this.street()));
     this.list('Coffee cart', r.cart ? `${r.cups}/12 cups. Walk up to a pedestrian to make a sale.` : 'Start a sidewalk coffee business. Sell each cup for $5 to a different pedestrian.', rows);
   }
+
+  focusAbout(person){return focusAbout(this,person);}
+  quickTurn(person,kind){return quickTurn(this,person,kind);}
+  spokenTurn(person,text){return spokenTurn(this,person,text);}
 
   talkWith(person) {
     talkToPerson(this,person);

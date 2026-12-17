@@ -1,0 +1,102 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {noteContact} from '../dist/street-reactions.js';
+import {interestQuestion} from '../dist/npc-character.js';
+import {talkToPerson} from '../dist/street-talk.js';
+import {Work} from '../dist/work.js';
+import {contextFor,spokenTurn} from '../dist/quick-talk.js';
+import {stories} from '../dist/sidewalk-stories.js';
+import {socialIntent} from '../dist/social-replies.js';
+
+const subject=(id=2)=>({id,look:{height:1.77,member:8}});
+const play=()=>new Work({sim:{elapsed:1,player:{mode:'walk',age:27}},phone:()=>null,hours:()=>13,save:()=>{}});
+
+test('the third reply rewards listening to a particular person and the next chat has a new subject',()=>{
+  const w=play(),a=subject(),b=subject(3);
+  assert.equal(w.focusAbout(a).bond,null);
+  const first=w.quickTurn(a,'greet'),lines=stories[first.story];
+  assert.equal(w.focusAbout(a).positive,'Follow up');
+  assert.equal(w.focusAbout(a).bond.closeness,2);
+  const second=spokenTurn(w,a,first.followUp);
+  assert.equal(second.text,lines[3]);
+  assert.equal(second.event,'ordinary');
+  assert.equal(w.quickTurn(a,'greet').change.closeness,1);
+  assert.equal(w.focusAbout(b).bond,null);
+  assert.notEqual(w.quickTurn(a,'greet').story,first.story);
+  assert.equal(w.focusAbout(a).bond.chemistry,0);
+  w.sim.elapsed+=33;
+  assert.equal(w.focusAbout(a).positive,'Greet');
+  const loaded=play();loaded.restore(JSON.parse(JSON.stringify(w.record)));
+  assert.equal(loaded.focusAbout(subject()).bond.closeness,3);
+  assert.equal(loaded.focusAbout(subject(3)).bond,null);
+  assert.notEqual(loaded.quickTurn(subject(),'greet').story,first.story);
+});
+
+test('an insult can twist what was just said and an apology cannot erase all of it',()=>{
+  const w=play(),a=subject();
+  const opening=w.quickTurn(a,'greet'),lines=stories[opening.story];
+  w.quickTurn(a,'greet');
+  const insult=w.quickTurn(a,'taunt');
+  assert.deepEqual([insult.player,insult.text],lines.slice(6));
+  assert.equal(w.focusAbout(a).positive,'Make amends');
+  assert.ok(insult.change.tension>0);
+  const repair=w.quickTurn(a,'greet');
+  assert.equal(repair.event,'repair');
+  assert.ok(w.focusAbout(a).bond.tension>0);
+  assert.ok(repair.change.tension<0);
+  assert.ok(w.quickTurn(a,'greet').text!==repair.text);
+  assert.equal(w.focusAbout(a).bond.tension,0);
+  assert.ok(Object.values(stories).every(lines=>lines.length===8 && lines.every(line=>line.trim())));
+});
+
+test('a chair, the work station and a sidewalk have different greetings even when the room reloads',()=>{
+  const w=play(),a={...subject(),sitting:true,shopIdentity:'shop/1/7/2'};
+  const chef={...subject(),spot:{role:'cook'},shopIdentity:'shop/1/7/1'};
+  w.sim.doorway={plan:{kind:'eat',place:{kind:'restaurant'},staff:[chef.spot]},actors:[a,chef]};
+  assert.equal(w.quickTurn(a,'greet').story,'cafe');
+  assert.equal(w.quickTurn(chef,'greet').story,'cook');
+  noteContact(a,5,w.sim.elapsed);
+  assert.equal(w.focusAbout(a).positive,'Apologize');
+  assert.match(w.quickTurn(a,'greet').player,/chair/);
+  assert.equal(a.streetContact,undefined);
+  const rebuilt={...a,exchange:null};
+  w.sim.doorway.actors=[rebuilt,chef];
+  assert.equal(w.focusAbout(rebuilt).title,w.focusAbout(a).title);
+  assert.notEqual(w.quickTurn(rebuilt,'greet').story,'cafe');
+  assert.equal(w.focusAbout(subject()).bond,null);
+  assert.equal(w.record.conversations.length,2);
+});
+
+test('direct insults, intimidation, compliments and small talk share the same reactions as buttons',()=>{
+  const w=play(),a=subject(),events=[];
+  w.socialReaction=(_,k)=>{events.push(k);};
+  for(const text of ['Hey, how’s it going?', 'Nice shoes!', 'You’re an idiot!', 'Back off.', 'I’m sorry.']){
+    assert.equal(spokenTurn(w,a,text).player,text);
+  }
+  assert.deepEqual(events,['greet','compliment','taunt','intimidate','apology']);
+  for(const text of ['My friend is a jerk.','What if someone says back off?', 'Your friend threatened me.','Nice weather.'])
+    assert.equal(socialIntent(text),null);
+  w.socialReaction=()=>'ignores';
+  assert.equal(w.quickTurn(a,'taunt'),undefined);
+  assert.equal(w.record.conversations[0].turns,5);
+});
+
+test('mutual interest is offered separately from friendship only after earning trust and respecting boundaries',async()=>{
+  const w=play(),a=Array.from({length:40},(_,i)=>subject(i)).find(p=>contextFor(w,p).romance);
+  let choices;
+  w.canTalk=()=>true;
+  w.openTalk=()=>({render:(_,c)=>choices=c});
+  const ask=()=>choices.find(o=>o.name===interestQuestion);
+  w.quickTurn(a,'greet');
+  talkToPerson(w,a);assert.equal(ask(),undefined);
+  const state=contextFor(w,a).entry.relationship;
+  state.closeness=5;
+  state.tension=2;
+  talkToPerson(w,a);assert.equal(ask(),undefined);
+  state.tension=0;
+  w.sim.player.age=17;talkToPerson(w,a);assert.equal(ask(),undefined);
+  w.sim.player.age=25;talkToPerson(w,a);assert.ok(ask());
+  await ask().choose();
+  assert.ok(w.focusAbout(a).bond.chemistry>0);
+  assert.equal(ask(),undefined);
+});
