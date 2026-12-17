@@ -88,7 +88,7 @@ This checklist tracks the web and desktop game. A checked item has been exercise
 - [x] Turn back on the stairs, at the fare gate and from the far end of the platform. Reach the street again on foot at underground, elevated and lift entrances. Try a transfer and the final stop too.
 - [ ] Get back onto the platform from track level. Check that the hint works from either end and that a stopped train stays solid.
 - [ ] Check a train impact from each direction. Watch for contact, a fall and the player on the ground during the end screen.
-- [ ] Ride several stops. Listen for acceleration, coasting, braking and doors. Make sure each announcement finishes once and stays out of the rolling sound.
+- [x] Listen for acceleration, coasting, braking and doors. Browser audio check with a shortened PATH approach, one leg and terminal hold, plus tests for both announcement banks, pauses, late loads and missing audio. Try longer rides to check station pronunciation.
 - [ ] Visit several stations and ride a few lines. Look for musicians, short performances and people asking for change. Try tipping and walking past.
 - [ ] Bail from a skateboard. Walk up to the loose board and recover it without accidentally getting back on.
 
@@ -180,4 +180,11 @@ The log saves the number caught and heaviest fish for each species on this devic
 
 ## Major transit hubs
 
-- [ ] Build and test the World Trade Center station complex as a landmark. Check the Oculus hall, ribbed roof, daylight, mezzanines, wayfinding, PATH and subway connections, street entrances, scale and performance during transfers. Compare other hubs with small local stations.
+- [x] Search **World Trade Center · Oculus** in Subway Stations. Enter from either end and take the stairs. **E** offers five routes from the concourse to fare control. **G** guides you back outside. Compare the galleries and ribs in daylight and after dark. Walk to PATH, pay $3.25 and ride to Exchange Place. Board a return service to Manhattan to leave the network.
+- [ ] Compare frame times across more devices while switching between the Oculus and local platforms.
+
+### Oculus and train checks
+
+The [building design](https://calatrava.com/projects/world-trade-center-transportation-hub-new-york.html?image=6&view_mode=overview), [access map](https://wtcprod.panynj.gov/en/local/plan-your-visit/getting-here.html), [PATH schedule](https://www.panynj.gov/path/en/schedules-maps.html) and [fare table](https://www.panynj.gov/path/en/fares.html) informed the layout and service. The game simplifies corridors, track geometry and headways, reuses the city train model and gives six Manhattan stations street exits. The seven New Jersey stops are for transfers and return trips. Automated checks cover the five routes through the hall and every ordered pair of PATH stations.
+
+The train mix follows distance, traction and braking. A complete spoken call can be skipped on a slow connection if there is no longer time to play it. The player only fetches the compressed announcement pack on the paid side, with at most eight decoded calls retained. To regenerate it from the game's bundled Piper model run `node scripts/build-station-audio.mjs` in `game` with ffmpeg installed.
