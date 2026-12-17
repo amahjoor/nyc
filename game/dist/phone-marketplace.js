@@ -14,13 +14,22 @@ function floorDrawing(canvas,h,level){
   const ctx=canvas.getContext?.('2d');if(!ctx)return;
   const plan=homePlan(h,level),W=canvas.width,H=canvas.height;
   ctx.fillStyle='#e7e5d9';ctx.fillRect(0,0,W,H);
-  const scale=Math.min((W-68)/plan.width,(H-36)/plan.depth);
+  const scale=Math.min((W-68)/plan.width,(H-36)/(plan.stairs?.end??plan.depth));
   ctx.save();ctx.translate(W/2,18);ctx.scale(scale,scale);
   const colors={living:'#c7cbb8',studio:'#c7cbb8',bed:'#d6c3ab',bath:'#bacbc6',kitchen:'#d5cdad',dining:'#d9cda9',study:'#cbd1c3',entry:'#e1dacc'};
   for(const r of plan.rooms){ctx.fillStyle=colors[r.kind]||'#ddd6c0';ctx.fillRect(r.left,r.front,r.right-r.left,r.back-r.front);}
   ctx.fillStyle='#b3ab94';for(const t of plan.things)if(t.kind==='model' && !t.y)ctx.fillRect(t.a-t.w/2,t.b-t.d/2,t.w,t.d);
   ctx.fillStyle='#414c47';for(const t of plan.walls)ctx.fillRect(t.a-t.w/2,t.b-t.d/2,Math.max(t.w,.12),Math.max(t.d,.12));
   ctx.lineWidth=.13;ctx.strokeStyle='#414c47';ctx.strokeRect(-plan.width/2,0,plan.width,plan.depth);
+  if(plan.stairs){
+    const {mid,lane,portal,gap,start,run,end,count}=plan.stairs;
+    ctx.fillStyle='#cebea3';ctx.fillRect(mid-lane,plan.depth,lane*2,end-plan.depth);
+    ctx.strokeRect(mid-lane,plan.depth,lane*2,end-plan.depth);
+    ctx.fillStyle=colors.entry;ctx.fillRect(portal-gap/2,plan.depth-.11,gap,.22);
+    ctx.fillStyle='#61513c';
+    for(let i=0;i<=count;i++)ctx.fillRect(mid-lane,start+i*run/count,lane*2,.065);
+    ctx.fillRect(mid-.06,start,.12,run);
+  }
   ctx.fillStyle='#458083';ctx.fillRect(-plan.width/2+.22,-.09,plan.width-.44,.18);ctx.restore();
   ctx.fillStyle='#394843';ctx.font='600 14px sans-serif';ctx.textAlign='left';ctx.fillText('STREET',8,16);
   ctx.textAlign='right';ctx.fillText('FLOOR '+(h.floor+level),W-8,H-7);
@@ -82,11 +91,11 @@ export function createPhoneMarketplace({$,service,show,activate,close}) {
     let rows=[];
     if(housing){
       rows=catalog.housing.homes.filter(h=>(mine?keys.homes.has(h.id):h.offer===tab.toLowerCase()&&!keys.homes.has(h.id)) &&
-        (!garageOnly || h.spaces>0) && (!design || h.design===design) &&
-        matches([h.name,h.area,h.borough,h.zip,h.label,beds(h),parking(h),'floor '+h.floor].join(' ')))
+        (!garageOnly || h.spaces>0) && (!design || (design==='houses'?h.whole:design==='multi'?h.stories>1:h.design===design)) &&
+        matches([h.name,h.area,h.borough,h.zip,h.label,h.whole?'house '+h.stories+'-story':'apartment',beds(h),parking(h),'floor '+h.floor].join(' ')))
         .map(h=>{
           const value=h.offer==='rent'?(keys.homes.get(h.id)?.rent??h.rent):h.price;
-          return {type:'home',id:h.id,name:h.name,note:[h.area,h.label,beds(h),h.spaces?'Garage':''].filter(Boolean).join(' · '),
+          return {type:'home',id:h.id,name:h.name,note:[h.area,h.label,h.stories>1?h.stories+' floors':'',beds(h),h.spaces?'Garage':''].filter(Boolean).join(' · '),
             price:money(value)+(h.offer==='rent'?'/mo':''),value,distance:ranged(h)};
         });
     }else if(isDealers){
@@ -110,7 +119,7 @@ export function createPhoneMarketplace({$,service,show,activate,close}) {
     node('home-options').hidden=!housing;
     if(housing){
       if(!designOptionsReady){
-        const choices=[['','All designs'],...Object.entries(DESIGNS).map(([id,[name]])=>[id,name]).sort((a,b)=>a[1].localeCompare(b[1]))];
+        const choices=[['','All designs'],['houses','All houses'],['multi','Multiple floors'],...Object.entries(DESIGNS).map(([id,[name]])=>[id,name]).sort((a,b)=>a[1].localeCompare(b[1]))];
         for(const [value,name] of choices){const option=document.createElement('option');option.value=value;option.textContent=name;node('design').append(option);}
         designOptionsReady=true;
       }

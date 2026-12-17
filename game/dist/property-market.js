@@ -23,6 +23,11 @@ export const DESIGNS = {
   rowhouse:  ['Brick row house',       6.2, 11.4, 2, 'parlor'],
   brownstone:['Brownstone townhouse',  6.8, 13.6, 3, 'parlor'],
   detached:  ['Detached house',        9.0, 10.2, 3, 'garden'],
+  townhouse: ['Townhouse',             9.0, 10.2, 3, 'garden'],
+  semidetached:['Semi-detached house', 6.2, 11.4, 2, 'parlor'],
+  frame:     ['Frame two-family',      7.7, 10.4, 2, 'hall'],
+  converted: ['Converted two-family',  7.7, 10.4, 2, 'hall'],
+  victorian: ['Victorian house',       9.0, 10.2, 3, 'garden'],
   bungalow:  ['Bungalow',              8.1, 9.2,  2, 'garden'],
   duplex:    ['Two-family duplex',     7.7, 10.4, 2, 'hall'],
 };
@@ -36,6 +41,13 @@ function floorPlans(house, floor, seed) {
   const {family, klass, year, floors, area} = house;
   if ('AB'.includes(family)) {
     if (floors === 1) return ['bungalow'];
+    // Keep the dimensions, furniture coordinates and title of existing
+    // homes while distinguishing NYC's one- and two-family lot classes.
+    if(klass==='B2')return ['frame'];
+    if(klass==='B3')return ['converted'];
+    if(klass==='A7')return ['townhouse'];
+    if(klass==='A5' && house.clearance>=2.2 && year>=1920)return ['semidetached'];
+    if((klass==='A1'||klass==='A3') && year>0 && year<=1915)return ['victorian'];
     if (family === 'B') return klass==='B1'?['duplex','rowhouse']:['duplex'];
     if (['A1','A3','A7'].includes(klass)) return ['detached'];
     return year < 1920 ? ['brownstone','rowhouse'] : ['rowhouse'];
@@ -75,7 +87,7 @@ export function createHousing(data) {
     const seed = stableNumber(bbl), family = klass[0], length = Math.hypot(rawX,rawZ);
     const nx = rawX/length, nz = rawZ/length;
     const floors = Math.max(1,recordedFloors);
-    const house = {id:bbl,area,address,name:address,borough:BOROUGH_NAMES[+bbl[0]],family,klass,year,wall,floors,x,z,nx,nz,tx:-nz,tz:nx,homes:[]};
+    const house = {id:bbl,area,address,name:address,borough:BOROUGH_NAMES[+bbl[0]],family,klass,year,wall,floors,clearance,roof,x,z,nx,nz,tx:-nz,tz:nx,homes:[]};
     const whole = 'AB'.includes(family);
     const levels = whole ? [1] : [...new Set([1+seed%Math.min(floors,4), ...(units>2 && floors>=4?[floors]:[]), ...(units>8 && floors>=9?[Math.ceil(floors*.55)]:[])])];
     for (const [index,floor] of levels.entries()) {
@@ -96,7 +108,7 @@ export function createHousing(data) {
       const offer = whole ? (seed%5===0?'rent':'buy') : ((family==='R' || variant%4===0) && index!==2?'buy':'rent');
       const measuredRise=roof/floors;
       const rise=measuredRise>=2.4 && measuredRise<=5.5?measuredRise:(year<1930?3.45:3.03);
-      const home = {id,building:bbl,area,address,borough:house.borough,x,z,nx,nz,tx:-nz,tz:nx,design,label,layout,stories,
+      const home = {id,building:bbl,area,address,borough:house.borough,x,z,nx,nz,tx:-nz,tz:nx,design,label,layout,stories,klass,whole,
         width,depth,corner,frontOffset:corner*(wall-width)/2,beds,areaFt,unit,floor,floors,rise,year,zip,spaces,rent,price,offer,variant,name:unit?address+' · '+unit:address};
       house.homes.push(home);homes.push(home);byId.set(id,home);
     }
