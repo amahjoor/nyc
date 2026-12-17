@@ -95,6 +95,8 @@ const tools={
   prepMilkFlow:()=>[cylinder(.003,.003,1,0,0,0,0xe6dfc9)],
   prepWineFlow:()=>[cylinder(.003,.003,1,0,0,0,0x762c36)],
   prepPourFlow:()=>[cylinder(.003,.003,1,0,0,0,0xc5b78b)],
+  prepBreadKnife:()=>[grip(),box(.032,.003,.148,0,-.008,.135,steel)],
+  prepSchmear:()=>[grip(),oval(0,-.035,.103,.017,.003,.062,steel),oval(0,-.04,.112,.015,.007,.031,0xfff6de)],
   prepKnife:()=>[grip(),box(.006,.043,.116,0,-.01,.121,steel)],
   prepFork:()=>[pin(.007,.108),...[-1,0,1].map(i=>cylinder(.0025,.001,.057,i*.007,-.097,0,steel))],
   prepTongs:()=>[-1,1].flatMap(s=>[[new BoxGeometry(.009,.009,.145).rotateY(s*.095).translate(s*.012,-.005,.045),steel],oval(s*.019,-.012,.118,.009,.009,.027,steel)]),

@@ -7,6 +7,7 @@ import {createSteam,warmth} from './cup-steam.js';
 import {prepareBite} from './serving-models.js';
 import {placeFlatware} from './served-flatware.js';
 import {platePosition,seatLedges} from './dining-place.js';
+import {bagelBoard} from './bagel-board.js';
 import {rollingBoard} from './makisu.js';
 import {furnishHall} from './civic-rooms.js';
 import {wineMerchant} from './wine-merchants.js';
@@ -525,6 +526,11 @@ export function buildRoom(room, y = 0, { streetView = false, furnishings = null 
     const old=serviceMeshes.get(spot);
     if(old){old.removeFromParent();old.geometry.dispose();serviceMeshes.delete(spot);}
     if(!ware)return;
+    if(inUse?.at==='board' && inUse.style==='bagel'){
+      const board=bagelBoard(room,y,spot,inUse,furniture.material);
+      serviceMeshes.set(spot,board);group.add(board);
+      return board;
+    }
     if(room.finish?.noodle && inUse?.at==='sushi' && ['sushi','kimbap'].includes(inUse.style)){
       const mat=rollingBoard(room,y,spot,inUse.style,inUse.action,furniture.material);
       serviceMeshes.set(spot,mat);group.add(mat);

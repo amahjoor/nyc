@@ -119,6 +119,14 @@ function workPoint(station,action,actor,view){
     y=thing.y+(action==='seal'?.059:0);
   }else if(thing.shape==='teaWhisk'){
     u=0;v=.152;y=thing.y;
+  }else if(thing.counter==='pastry' && station.kind==='board'){
+    // Leave enough room for the cutting board on the staff side of the case.
+    v=side*(depth/2-.167);
+  }else if(thing.shape==='flatTop'){
+    // The last 115 mm are the grease trough and knobs. Centre the
+    // cooking footprint on the iron, including on the narrow grill.
+    v=side*Math.max(0,depth/2-.268);
+    y=thing.y+thing.h+(thing.more?.char?.001:.003);
   }else if(thing.shape==='sushiStation'){
     v=.031*side;
   }else if(thing.shape==='draftTaps'){
@@ -188,7 +196,7 @@ function startWork(v,worker,station,step,action,duration,phase,item,level=[0,1])
     work.mesh=v.view.group?.userData.cookAt?.(spot,'filmPress',foodTone(item));
   }else if(ware && (!preparingDrink || ['pot','bowl'].includes(ware)) && !(ware==='cup' && work.pack)){
     v.ware=spot;
-    work.mesh=v.view.group?.userData.cookAt?.(spot,ware,step.tone??foodTone(item),{action,item,at:step.at,style:dishStyle(item?.preparation||item?.name)});
+    work.mesh=v.view.group?.userData.cookAt?.(spot,ware,step.tone??foodTone(item),{action,item,at:step.at,style:dishStyle(item?.preparation||item?.name),closing:step.actions?.includes('place')});
   }
   return task;
 }
@@ -242,15 +250,16 @@ export function* workSteps(v,worker,item,{kinds=null,label=voice(worker)}={}) {
         // the handle when the blade extends through the oven opening.
         const chute=station.thing.more?.chute;
         const cold=chute || station.thing.shape==='gelatoWell' && action==='scoop';
-        const reach=chute ? .424-(action==='juice'?0:chute.pour):cold?.51:
+        const surface=station.thing.shape==='flatTop'||station.thing.counter==='pastry' && step.at==='board';
+        const reach=surface?(station.thing.shape==='flatTop'?.579:.492):chute ? .424-(action==='juice'?0:chute.pour):cold?.51:
           v.pie && step.at==='oven'?.59:v.pie && step.at==='case'?.666:.39;
         const desired={a:spot.a+fa*reach,b:spot.b+fb*reach};
-        if(cold)desired.a-=fb*(v.room.skew||0)*reach;
+        if(cold||surface)desired.a-=fb*(v.room.skew||0)*reach;
         const aisle=shopAisle(v.view),node=aisle.nearest(desired);
-        const mark=(v.pie||cold) && aisle.clear(desired,desired,cold?.24:.28)?desired:node;
+        const mark=(v.pie||cold||surface) && aisle.clear(desired,desired,cold?.24:.28)?desired:node;
         const stand=mark && gap(mark,desired)<.32 && aisle.route(floorAt(v.view,worker),mark)?mark:standAt(v.view,station,worker);
-        if(stand && gap(floorAt(v.view,worker),stand)>(cold?.035:.16)){
-          yield walking(worker,v.pie||cold?{...stand,reach:true}:stand,phase);
+        if(stand && gap(floorAt(v.view,worker),stand)>(cold||surface?.035:.16)){
+          yield walking(worker,v.pie||cold||surface?{...stand,reach:true}:stand,phase);
         }
         last=station;
       }

@@ -373,7 +373,7 @@ function bakeKitchen(r,prop) {
   const board=Math.min(pass,equipmentEnd+.399);
   const top=counter.h;
   station(r,'case',counter,{...mark(board),top:top+.012});
-  station(r,'board',counter,{...mark(board),top:top+.012});
+  station(r,'board',counter,{...mark(board,0),top:top+.001});
   station(r,'pass',counter,{...mark(pass,.026),top:top+.002});
   const left=pass-equipmentEnd;
   r.kitchen.pickup=[mark(pass,.026)];

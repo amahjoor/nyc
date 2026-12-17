@@ -266,3 +266,73 @@ test('the fingers guide a loose lid down the straw and let go on the sealed fram
     }
   }
 });
+
+test('the baker splits the bagel, sets the top aside, spreads, closes and cuts over the board',async()=>{
+  const {buildRoom}=await import('../dist/interiors.js');
+  const {stationOf}=await import('../dist/kitchen-line.js');
+  for(const [hand,width,skew] of [[1,9,.42],[-1,4.8,-.27],[1,5,0]]){
+    const x=12,z=-17,plan=planRoom({x,z,width,tx:hand,tz:0,nx:0,nz:1,skew,
+      place:{kind:'bagels',name:'Black Seed',x,z,id:'shop'}},(_,b)=>b<z && b>z-11.42);
+    const view={plan,group:buildRoom(plan),floor:0};
+    try{
+      const spot=plan.staff.find(a=>a.role==='cook'),[px,pz]=roomPoint(plan,spot.a,spot.b);
+      const actor={x:px,z:pz,y:0,spot},visit={room:plan,view},station=stationOf(view,'board');
+      const rig=createRig(meta,{height:hand<0?1.58:1.84});
+      const seen=[];
+      for(const task of workSteps(visit,actor,{name:'Bagel with cream cheese'})){
+        if(task.point){[actor.x,actor.z]=roomPoint(plan,task.point.a,task.point.b);continue;}
+        const w=actor.preparation,{mesh,duration}=w;
+        assert.equal(mesh.userData.ware,'board');
+        const yaw=Math.atan2(w.x-actor.x,w.z-actor.z);
+        const frame=new Matrix4().makeRotationY(yaw).setPosition(actor.x,0,actor.z);
+        const trace=mesh.userData.bagel;
+        const early=trace(.01,yaw),late=trace(.97,yaw);
+        if(!seen.length)assert.ok(late.topX>early.topX+.12);
+        if(w.action==='spread')assert.ok(late.made===1 && early.made===0);
+        if(w.action==='place')assert.ok(late.topX<early.topX-.12);
+        if(seen.length===3)assert.ok(late.half>.005);
+        task.time=.54*duration;
+        const pose=fitPose(motion,rig,motion.sample('idle',.31));
+        const props=fitPrepHands(rig,pose,w,frame),held=props[0];
+        if(held){
+          assert.ok(prepTool(held.tool));
+          assert.ok(held.point.y>station.thing.h+.012 && held.point.y<station.thing.h+.19);
+        }
+        seen.push(held?.tool||w.action);
+        mesh.geometry.computeBoundingBox();
+        const bounds=mesh.geometry.boundingBox;
+        assert.ok(Math.abs(bounds.min.y-station.thing.h)<.003);
+        assert.ok(bounds.max.y>station.thing.h+.063);
+      }
+      assert.deepEqual(seen,['prepBreadKnife','prepSchmear','place','prepKnife']);
+      assert.ok(!view.group.children.some(c=>c.userData.bagel));
+    }finally{view.group.userData.dispose();}
+  }
+});
+
+test('food stays inside the iron plate of a flat top, clear of the drain and front fascia',async()=>{
+  const {stationOf}=await import('../dist/kitchen-line.js');
+  const {roomLocal}=await import('../dist/room.js');
+  for(const [kind,tx,skew] of [['american',1,0],['burgers',-1,.3],['pub',-1,.1]]){
+    const x=12,z=-17;
+    const plan=planRoom({x,z,width:10,tx,tz:0,nx:0,nz:1,skew,place:{kind,name:'Diner',x,z,id:kind}},(_,b)=>b<z && b>z-13.5);
+    const view={plan,floor:1.7},spot=plan.staff.find(a=>a.role==='cook')||plan.staff[0];
+    const [px,pz]=roomPoint(plan,spot.a,spot.b),actor={x:px,z:pz,y:view.floor,spot};
+    const {thing,face:[da,db],depth}=stationOf(view,'flat');
+    assert.equal(thing.shape,'flatTop');
+    let seen=false;
+    for(const task of workSteps({room:plan,view},actor,{name:'Cheeseburger'})){
+      if(task.point){[actor.x,actor.z]=roomPoint(plan,task.point.a,task.point.b);continue;}
+      const w=actor.preparation;
+      if(w?.ware!=='griddle')continue;
+      const {a,b}=roomLocal(plan,w.x,w.z);
+      const offset=(a-thing.a)*da+(b-thing.b)*db;
+      assert.ok(Math.abs(w.y-view.floor-thing.h)<.005);
+      assert.ok(offset+.122<depth/2-.115);
+      assert.ok(offset-.122>-.5*depth+.045);
+      assert.ok(Math.hypot(w.x-actor.x,w.z-actor.z)<.71);
+      seen=true;
+    }
+    assert.ok(seen,kind);
+  }
+});

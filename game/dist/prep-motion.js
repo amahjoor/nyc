@@ -194,9 +194,10 @@ export function fitPrepHands(rig,pose,work,matrix){
   let source,receiving;
   const [before,after]=work.level||[0,1];
   const level=Math.round(8*(before+(after-before)*smooth(p)))/4;
-  const mat=work.mesh?.userData?.makisu;
+  const mat=work.mesh?.userData?.makisu,bagel=work.mesh?.userData?.bagel;
   let engage=mat?(work.action==='spread'?smooth(p*work.duration/.304):
     work.action==='slice'?smooth((1-p)*work.duration/.263):1):smooth(Math.min(p,1-p)*work.duration/.14);
+  if(bagel)engage=1;
   if(ice)engage=smooth(Math.min(ice.phase,1-ice.phase)*(work.scoopTime?.duration??work.duration)/.181);
   const serving=work.stage==='pass' && work.slice;
   if(work.slice){
@@ -252,7 +253,29 @@ export function fitPrepHands(rig,pose,work,matrix){
     const i=rig.index.get(name),basis=frame(rig.bones[i].parent).q;
     pose.q[i]=qmul(qmul(qmul(qinv(basis),qaxis([1,0,0],down*weight)),basis),pose.q[i]);
   }
-  if(mat){
+  if(bagel){
+    const {topX,topY,made,split,seal}=bagel(p,Math.atan2(matrix.elements[8],matrix.elements[10]));
+    const steady=(x,y)=>({...hand(x,y,0,'support'),press:true});
+    const sawing=Math.sin(p*Math.PI*10);
+    if(split){
+      // Cut along the equator, slide the blade clear, then lift the cap.
+      const pass=smooth((p-.092)/.412),pull=smooth((p-.515)/.175);
+      const blade=hand(-.106+.148*pass-.15*pull,.043+.063*pull,-.132+.016*sawing-.062*pull,'wrap',p<.708?'prepBreadKnife':null);
+      hands=pair(steady(topX+.028,topY+.002),blade);
+    }else if(work.action==='spread'){
+      // Dip into the crock, then wipe the cream cheese across the exposed crumb.
+      const dip=smooth(p/.136),take=smooth((p-.135)/.201),clear=smooth((p-.793)/.197);
+      const x=-.143+.068*take+.108*made-.158*clear;
+      const y=.081+.016+.063*(1-dip)+.066*Math.sin(take*Math.PI)-.015*take+.063*clear;
+      const blade=hand(x,y,-.093+.016*sawing,'wrap',p>.144&&p<.66?'prepSchmear':'prepSpreader');
+      hands=pair(steady(topX+.012,topY+.007),blade);
+    }else if(seal){
+      hands=pair(steady(topX+.018,topY+.002),hand(-.14,.127,-.142,'support'));
+    }else{
+      const depth=smooth((p-.16)/.436)*(1-smooth((p-.701)/.263));
+      hands=pair(steady(.024,topY+.007),hand(-.021,.154-.106*depth,-.122+.025*sawing,'wrap','prepKnife'));
+    }
+  }else if(mat){
     const heading=Math.atan2(matrix.elements[8],matrix.elements[10]);
     const {at,top,lift,shift,arrive,made}=mat(p,heading);
     const press=(x,y,z)=>({...hand(x,y,z,'support'),press:true});

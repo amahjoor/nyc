@@ -196,7 +196,7 @@ export const DISHES = {
   'boston-cream': [['case', 'Lifting a Boston cream from the tray, minding the glaze', 2, 'tongs']],
   'doughnut-box': [['case', 'Unfolding a box and filling it with six from the racks', 3.5, 'fold/tongs'], ['case', 'Closing the lid and taping it shut', 2, 'fold']],
   // bagel shops
-  bagel: [['board', 'Slicing a bagel through the middle with the long knife', 2.5, 'slice'], ['board', 'Scraping on a thick schmear of cream cheese', 2.5, 'spread'], ['board', 'Closing it, cutting it in half and wrapping it in paper', 2, 'slice/fold']],
+  bagel: [['board', 'Slicing a bagel through the middle with the long knife', 2.5, 'slice'], ['board', 'Scraping on a thick schmear of cream cheese', 2.5, 'spread'], ['board', 'Putting the top back on and cutting the bagel in half', 2.4, 'place/slice']],
   lox: [['board', 'Slicing a bagel and spreading it with cream cheese', 3, 'slice/spread'], ['board', 'Hand-slicing nova paper-thin off the side of salmon', 3.5, 'slice'], ['board', 'Draping the lox, adding tomato, red onion and capers', 3, 'place'], ['pass', 'Halving it and wrapping it in wax paper', 2, 'slice/fold']],
   'bagel-everything': [['board', 'Slicing an everything bagel in two', 2, 'slice'], ['oven', 'Running the halves through the conveyor toaster', 2.5, 'tray'], ['board', 'Buttering both halves hot, closing and wrapping it', 2.5, 'spread/fold']],
   'bagel-bec': [['flat', 'Frying bacon and two eggs on the griddle', 4, 'tongs/crack'], ['flat', 'Folding the eggs, cheese on top to melt', 2.5, 'turn'], ['board', 'Slicing a bagel and loading it with egg, cheese and bacon', 3, 'slice/place'], ['pass', 'Wrapping it in foil', 1.5, 'fold']],
