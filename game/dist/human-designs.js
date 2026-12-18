@@ -1,4 +1,4 @@
-import {pugPins} from './street-goods.js';
+import {vendorWear} from './street-goods.js';
 // The player's own design, as kept in this browser. What a design may say is in human-looks.js.
 import { tidy as tidyLegacy, EYE_TONES } from './body-designs.js';
 import { heightOf, BEARDS, GLASSES, BAGS } from './body.js';
@@ -19,7 +19,7 @@ export function tidyPerson(design) {
   for (const [key, [low, high]] of Object.entries(NUMBERS)) if (Number.isFinite(design[key])) made[key] = Math.max(low, Math.min(high, design[key]));
   if(['relaxed','purposeful'].includes(design.walkStyle)) made.walkStyle=design.walkStyle;
   for (const key of TEXTS) if (typeof design[key] === 'string' && /^[\w-]{1,48}$/.test(design[key])) made[key] = design[key];
-  for(const [key,choices] of Object.entries({beard:BEARDS,glasses:GLASSES,bag:[...BAGS,...ARCHIVE_BAGS,...pugPins.map(pin=>pin.design.bag)]}))made[key]=choices.includes(design[key])?design[key]:'none';
+  for(const [key,choices] of Object.entries({beard:BEARDS,glasses:GLASSES,bag:[...BAGS,...ARCHIVE_BAGS,...vendorWear.map(piece=>piece.design.bag).filter(Boolean)]}))made[key]=choices.includes(design[key])?design[key]:'none';
   for (const key of COLOURS) if (design[key] === null || /^#[0-9a-f]{6}$/i.test(design[key] || '')) made[key] = design[key];
   if (design.dials && typeof design.dials === 'object') for (const [id, value] of Object.entries(design.dials)) if (Number.isFinite(value) && /^[\w-]{1,64}$/.test(id) && Math.abs(value) > .005) made.dials[id] = Math.max(-1, Math.min(1, value));
   return made;

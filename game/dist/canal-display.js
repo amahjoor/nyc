@@ -1,6 +1,6 @@
 import * as T from './vendor/three.module.min.js';
 import {MarketShape} from './market-geometry.js';
-import {blanketStock} from './street-goods.js';
+import {blanketStock,canalStock} from './street-goods.js';
 
 const gold=0xdca859,steel=0xcdc9bb;
 const colors=[0x503121,0x202327,0xc1a47f,0xe53c29,0xea9867,0xe6dcd0,0x7b2535,0x185a63,0x211c22,0xb8c566,0x405c7e,0xfcb637];
@@ -30,6 +30,18 @@ function bag(cloth,metal,x,z,w,h,c,angle,i){
       metal.oval(...point(end*w*.256,h*.89,f+.012),.008,.009,.007,bright,0,0,0,6);
     }
   }
+  // Piping turns around the ends of the bag. The rear zip pocket is
+  // particularly visible once the player slings it over their shoulder.
+  for(const end of [-1,1]){
+    const a=end*w*.447;
+    cloth.wire([point(a*.935,h*.931,-d*.35),point(a,h*.52,-d*.49),
+      point(a*.983,h*.112,-d*.428),point(a,h*.064,0),point(a,h*.09,d*.409),
+      point(a,h*.51,d*.48),point(a*.916,h*.93,d*.368)],.0033,trim,12,4);
+    metal.box(...point(end*w*.493,h*.727,.006),.006,.022,.021,bright,angle);
+  }
+  cloth.box(...point(0,h*.679,-d*.49),w*.747,.027,.014,trim,angle);
+  metal.rod(point(-w*.34,h*.68,-d*.543),point(w*.34,h*.68,-d*.543),.0027,bright,.0027,4);
+  metal.box(...point(w*.279,h*.608,-d*.552),.011,.034,.007,bright,angle,0,.153);
   const plane=d*.54;
   if(i%3===0){
     for(let r=-2;r<=2;r++){
@@ -52,6 +64,12 @@ function bag(cloth,metal,x,z,w,h,c,angle,i){
   }
   metal.box(...point(0,h*.734,plane),.064,.026,.009,bright,angle);
   cloth.box(...point(0,h*.734,plane+.006),.041,.009,.003,trim,angle);
+}
+
+function merchandise(product,cloth,metal,x,z,yaw){
+  const w=product.shape==='crossbody'?.293:.344,h=product.shape==='crossbody'?.207:.289;
+  bag(cloth,metal,x,z,w,h,product.color,yaw,product.pattern);
+  return {w,h};
 }
 
 function shades(base,frames,x,z,c){
@@ -89,9 +107,9 @@ export function canalBlanket(style){
   }
   const palette=blanketStock(style).filter(item=>item.design.bag);
   for(let i=0;i<7;i++){
-    const product=palette[i],w=i%3?.372:.344,h=product?.design.bag==='crossbody'?.221:.289+i%2*.033;
-    bag(cloth,metal,-.968+i*.393,-.351+.037*Math.cos(i*2+style),w,h,
-      product?.color??colors[(2*i+3*style)%colors.length],Math.sin(i*4.47+style)*.146,i+style);
+    const product=palette[i],x=-.968+i*.393,z=-.351+.037*Math.cos(i*2+style),angle=Math.sin(i*4.47+style)*.146;
+    if(product)merchandise(product,cloth,metal,x,z,angle);
+    else bag(cloth,metal,x,z,i%3?.372:.344,.289+i%2*.033,colors[(2*i+3*style)%colors.length],angle,i+style);
   }
   for(let row=0;row<3;row++)for(let i=0;i<9;i++){
     const x=-1.076+i*.122,z=.008+.188*row,col=colors[(row*3+i*5+style*2)%colors.length];
@@ -115,4 +133,61 @@ export function canalBlanket(style){
   cloth.build(group,'Canal Street wares');
   metal.build(group,'Trim, bezels and frames',{roughness:.31,metalness:.51});
   return group;
+}
+
+// The seller's sample and the paid item share the pattern, proportions,
+// zipper and hardware. Rig only the straps to the wearer's dimensions.
+export function wearCanalBag(sku,built,at,attach){
+  const item=canalStock.find(piece=>piece.design.bag===sku);
+  if(!item)return;
+  const hip=at('pelvis'),shoulder=at('spine_03'),left=at('upperarm_l'),right=at('upperarm_r');
+  const s=built.rig.height/1.76,half=left.distanceTo(right)/2;
+  let back=shoulder.z,front=shoulder.z;
+  for(const part of built.pieces){
+    if(part.kind!=='skin' && part.kind!=='garment')continue;
+    const v=part.position;
+    for(let i=0;i<v.length;i+=3){
+      if(Math.abs(v[i]-shoulder.x)>half*.77 || Math.abs(v[i+1]-shoulder.y)>.158*s)continue;
+      back=Math.min(back,v[i+2]);front=Math.max(front,v[i+2]);
+    }
+  }
+  const pack=item.shape==='nylon backpack',cross=item.shape==='crossbody';
+  const side=cross?-1:1;
+  const cloth=new MarketShape(),trim=new MarketShape();
+  const {h}=merchandise(item,cloth,trim,0,0,0);
+  const body=cloth.geometry(),zip=trim.geometry(),straps=new MarketShape();
+  const centre=pack?shoulder.clone():hip.clone();
+  centre.x+=pack?0:side*(half+.064*s);
+  centre.y+=pack?-.059*s:cross?.142*s:.067*s;
+  centre.z=pack?back-.078*s:hip.z-.106*s;
+  const angle=pack?Math.PI:side*2.1;
+  const strap=item.pattern%3===1?item.color:0x382823;
+  const saddle=point=>point.toArray();
+  for(const dir of pack?[-1,1]:[1]){
+    const start=centre.clone(),end=centre.clone();
+    if(pack){
+      start.x+=dir*.092;start.y+=h*.4;end.x+=dir*.138;end.y-=h*.375;
+    }else{
+      start.z-=.122;end.z+=.122;start.y+=h*.36;end.y+=h*.36;
+      start.x-=side*.045;end.x+=side*.033;
+    }
+    const top=left.clone().lerp(right,dir===1?.126:.874);
+    top.y+=.065*s;
+    const rear=top.clone(),bib=top.clone();
+    rear.z=back-.011;rear.y-=.123*s;
+    bib.z=front+.017;bib.y-=.134*s;
+    const anchor=centre.clone();
+    anchor.x=pack?shoulder.x+dir*(half+.015):end.x;
+    anchor.y=pack?shoulder.y-.173:end.y+.069;
+    anchor.z=front-.034*s;
+    straps.wire([start,rear,top,bib,anchor,end].map(saddle),pack?.014*s:.009*s,strap,20,6);
+  }
+  for(const g of [body,zip]){
+    g.translate(0,-.045-.5*h,0);
+    g.rotateY(angle);
+    g.translate(centre.x,centre.y,centre.z);
+  }
+  attach('spine_03','Canal bag',body,{vertexColors:true,roughness:.62});
+  attach('spine_03','Canal hardware',zip,{vertexColors:true,metalness:.57,roughness:.29});
+  attach('spine_03','Canal shoulder strap',straps.geometry(),{vertexColors:true,roughness:.8});
 }

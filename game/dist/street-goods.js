@@ -59,8 +59,8 @@ export const canalStock=[
   ['Night bus shades','shades','#222128',14],
   ['Lemon drop mini','crossbody','#eab63b',29],
   ['Canal canvas tote','tote','#e7ddbe',31],
-].map(([name,bag,color,price],i)=>({name,price,sku:'canal-'+i,slot:'bag',color,
-  design:i===5||i===6?{glasses:bag}:{bag,trimColour:color}}));
+].map(([name,shape,color,price],i)=>({name,price,sku:'canal-'+i,slot:'bag',color,shape,pattern:i,
+  design:i===5||i===6?{glasses:shape}:{bag:'canal-'+i,trimColour:color}}));
 export const vendorWear=[...pugPins,pugTee,...canalStock];
 export function blanketStock(style){
   return [[0,1,2,5],[3,7,8,6],[6,5,8,2],[4,0,3,1]][style].map(index=>canalStock[index]);

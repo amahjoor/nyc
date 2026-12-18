@@ -1,3 +1,4 @@
+import {wearCanalBag} from './canal-display.js';
 import {dressPin} from './pug-pin.js';
 import {beardCoverage} from './face-hair.js';
 import * as THREE from './vendor/three.module.min.js';
@@ -103,6 +104,10 @@ export function fitAccessories(built,look,bones,inverses){
   const badge=look.bag?.startsWith('pug-');
   if(look.pugTee)dressPin(built,look,at,attach,true);
   if(badge){dressPin(built,look,at,attach);return meshes;}
+  if(look.bag?.startsWith('canal-')){
+    wearCanalBag(look.bag,built,at,attach);
+    return meshes;
+  }
   if(look.bag==='nylon backpack'){
     // A small black nylon rucksack: a soft body gathered under a flap, two buckled pockets, and a triangle of enamel on the flap.
     const chest=at('spine_03'),lh=at('upperarm_l'),rh=at('upperarm_r'),s=rig.height/1.76,half=lh.distanceTo(rh)/2;

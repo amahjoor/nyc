@@ -67,13 +67,17 @@ export class MarketShape{
     const spline=new T.CatmullRomCurve3(points.map(v=>new T.Vector3(...v)));
     this.add(new T.TubeGeometry(spline,segments,r,sides,false),0,0,0,1,1,1,color);
   }
-  build(parent,name,options={}){
+  geometry(){
     const geometry=new T.BufferGeometry();
     for(const [key,values] of [['position',this.p],['normal',this.n],['color',this.c]]){
       geometry.setAttribute(key,new T.Float32BufferAttribute(values,3));
     }
     geometry.setIndex(this.i);
     geometry.computeBoundingSphere();
+    return geometry;
+  }
+  build(parent,name,options={}){
+    const geometry=this.geometry();
     const material=new T.MeshStandardMaterial({vertexColors:true,roughness:.64,...options});
     const mesh=new T.Mesh(geometry,material);
     mesh.name=name;
