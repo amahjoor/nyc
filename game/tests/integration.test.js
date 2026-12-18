@@ -2671,7 +2671,10 @@ test('interactive map opens from city view, zooms, pans, and pauses driving with
     clickGameMapPoint(app,app.state().map.pin);
     const map=app.gameMap();
     await app.until(()=>map.key.rows.get('place/subway').places?.length);
-    assert.equal(map.key.rows.get('place/subway').places.length,app.window.nycGame.subway.stations.length);
+    const streetStations=app.window.nycGame.subway.stations.filter(s=>!s.transferOnly);
+    const names=stations=>Array.from(stations,s=>s.name).sort();
+    assert.deepEqual(names(map.key.rows.get('place/subway').places),names(streetStations),
+      'transfer-only stops have no street destination');
     assert.equal(map.key.rows.has('door/subway'),false);
     app.elements.get('game-map-address').value='Mcdonalds';
     app.elements.get('game-map-search').dispatch('submit');
