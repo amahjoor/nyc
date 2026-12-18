@@ -1,3 +1,4 @@
+import { openCabin } from './car-seats.js';
 import { designWheels } from './vehicle-generator.js';
 
 // Which car is which.
@@ -303,7 +304,7 @@ const ROWS = [
   ['Mazda', 'CX-7', 'suv', [[2007, 2012, 4680, 1870, 1645, 2750, FAST]]],
   ['Mazda', 'Mazda3', 'sedan', [[2004, 2009, 4540, 1755, 1465, 2640], [2010, 2013, 4590, 1755, 1470, 2640], [2014, 2018, 4580, 1795, 1455, 2700, { cowlAft: .6 }], [2019, 2030, 4660, 1795, 1445, 2725, { cowlAft: .62 }]]],
   ['Mazda', 'Mazda6', 'sedan', [[2003, 2008, 4745, 1780, 1440, 2675], [2009, 2013, 4920, 1840, 1470, 2790], [2014, 2021, 4865, 1840, 1450, 2830, { cowlAft: .62 }]]],
-  ['Mazda', 'MX-5 Miata', 'coupe', [[1999, 2030, 3915, 1735, 1235, 2310, { cowlAft: .65, rearHeader: .85, deck: .45 }]]],
+  ['Mazda', 'MX-5 Miata', 'coupe', [[1990, 1997, 3948, 1676, 1224, 2266, { cowlAft: .61, screen: .55, hoodK: .48, noseR: .49, face: { lamp:'round', lampR:.062, grille:'none' }, rear: { lamp:'round' } }], [1999, 2030, 3915, 1735, 1235, 2310, { cowlAft: .65, rearHeader: .85, deck: .45 }]]],
   ['Mazda', 'Mazda5', 'minivan', [[2006, 2015, 4585, 1750, 1615, 2750]]],
   ['Mitsubishi', 'Outlander', 'suv', [[2003, 2006, 4550, 1750, 1685, 2625], [2007, 2013, 4640, 1800, 1680, 2670], [2014, 2021, 4695, 1810, 1710, 2670], [2022, 2030, 4710, 1860, 1745, 2705, { face: { lamp: 'split' } }]]],
   ['Mitsubishi', 'Outlander Sport', 'suv', [[2011, 2024, 4295, 1770, 1630, 2670]]],
@@ -386,6 +387,7 @@ const ROWS = [
   ['Mercedes-Benz', 'CLA-Class', 'sedan', [[2014, 2030, 4690, 1830, 1440, 2730, FASTBACK]]],
   ['Mercedes-Benz', 'A-Class', 'sedan', [[2019, 2022, 4550, 1795, 1445, 2730]]],
   ['Mercedes-Benz', 'CLE', 'coupe', [[2024, 2030, 4850, 1860, 1420, 2865]]],
+  ['Mercedes-Benz', 'SL-Class', 'coupe', [[2003, 2012, 4535, 1815, 1295, 2560, { cowlAft: .73, screen: .67, face: ROUND, tailR:.34 }]]],
   ['Mercedes-Benz', 'CLK-Class', 'coupe', [[1998, 2009, 4650, 1740, 1410, 2715, { face: ROUND }]]],
   ['Mercedes-Benz', 'CLS-Class', 'sedan', [[2006, 2023, 4990, 1890, 1435, 2940, FASTBACK]]],
   ['Mercedes-Benz', 'Sprinter', 'van', [[2007, 2030, 5930, 2020, 2440, 3665, { hoodK: .46, cowlK: .52, screen: .7 }]]],
@@ -549,7 +551,7 @@ function period(year, shape, make) {
 
 // The register spells a model as its maker's paperwork did: "COROLLA CROSS", "Fortwo", "Golf GTI".
 const plain = text => text.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-const ALIAS = { 'dodge/ram': 'ram/1500', 'subaru/xv crosstrek': 'subaru/crosstrek', 'volkswagen/golf gti': 'volkswagen/gti', 'mini/cooper': 'mini/hardtop', 'mini/cooper convertible': 'mini/hardtop', 'dodge/caravan grand caravan': 'dodge/grand caravan',
+const ALIAS = { 'mazda/mx 5':'mazda/mx 5 miata', 'dodge/ram': 'ram/1500', 'subaru/xv crosstrek': 'subaru/crosstrek', 'volkswagen/golf gti': 'volkswagen/gti', 'mini/cooper': 'mini/hardtop', 'mini/cooper convertible': 'mini/hardtop', 'dodge/caravan grand caravan': 'dodge/grand caravan',
   'toyota/corolla matrix': 'toyota/matrix', 'ford/police interceptor utility': 'ford/explorer', 'dodge/sprinter': 'mercedes benz/sprinter', 'freightliner/sprinter': 'mercedes benz/sprinter', 'chevrolet/city express': 'nissan/nv200', 'ford/f 350': 'ford/f 250', 'ford/f 450': 'ford/f 250', 'ram/3500': 'ram/2500', 'chevrolet/silverado 2500': 'chevrolet/silverado', 'gmc/sierra 2500': 'gmc/sierra', 'ram/promaster 2500': 'ram/promaster', 'ram/promaster 1500': 'ram/promaster', 'ram/promaster 3500': 'ram/promaster', 'mercury/mountaineer': 'ford/explorer', 'toyota/prius': 'toyota/prius',
   'chevrolet/silverado 1500': 'chevrolet/silverado', 'gmc/sierra 1500': 'gmc/sierra', 'mercury/mariner': 'ford/escape', 'mercury/milan': 'ford/fusion', 'mercury/sable': 'ford/taurus', 'saturn/outlook': 'gmc/acadia', 'pontiac/g6': 'chevrolet/malibu' };
 const models = new Map();
@@ -598,12 +600,19 @@ export function designFor(make, model, year, shape, livery = null) {
     size = [t[0] * (1 + big * .08), t[1] * (1 + big * .04), t[2] * (1 + (((h >>> 11) % 100) / 100 - .5) * .05), t[3] * (1 + big * .07)].map(Math.round);
     own = { screen: undefined };
   }
-  const drawn = own.shape || shape, id = `${make}-${model}-${span[0]}-${drawn}`.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+  // Open cars carry the trim in their model badge, so saved cars, shared
+  // cars and vehicles drawn before the catalog loads use the same body.
+  const open=openCabin(make,model,shape);
+  const drawn = open?'coupe':own.shape || shape, id = `${make}-${model}-${span[0]}-${drawn}`.toLowerCase().replace(/[^a-z0-9]+/g, '-');
   if (cache.has(id)) return cache.get(id);
   const mid = Math.min(Math.max(year, span[0]), span[1]), look = brandLook(make, known ? Math.min(span[0] + 1, span[1]) : mid, drawn), { face: ownFace, rear: ownRear, shape: _, ...body } = own;
   for (const key of Object.keys(body)) if (body[key] === undefined || body[key] === null) delete body[key];
   const design = { ...period(known ? span[0] + 1 : mid, drawn, make), ...body, shape: drawn, L: size[0] / 1000, W: size[1] / 1000, H: size[2] / 1000, WB: size[3] / 1000,
     face: { ...look.face, ...ownFace }, rear: { ...look.rear, ...ownRear } };
+  if(open){
+    Object.assign(design,{openTop:open,
+      doors:2,rails:false,blackRoof:false,sunroof:0,screen:Math.min(.72,design.screen??.68)});
+  }
   const spec = { id, make, model, shape, years: span, generated: true, known, design, wheels: designWheels(design) };
   cache.set(id, spec);
   return spec;

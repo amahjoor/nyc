@@ -378,7 +378,7 @@ test('a drawn exterior is built off the frame, then shared by the kerb, the traf
   parked.dispose();
 });
 
-test('every drawn exterior has a windscreen widest at its foot and a window in its tail, however upright', () => {
+test('every drawn exterior has a flared windscreen and only closed cars have a rear window', () => {
   const specs = new Map();
   for (const [make, model, year, shape] of data.variants) { const spec = designFor(make, model, year, shape); specs.set(spec.id, spec); }
   const sample = [...specs.values()].filter((spec, i) => i % 7 === 0 || /wrangler|g-class|transit|sienna|express|soul|defender/.test(spec.id));
@@ -397,6 +397,10 @@ test('every drawn exterior has a windscreen widest at its foot and a window in i
     const low = Math.min(...ahead.map(p => p[1])), high = Math.max(...ahead.map(p => p[1])), widest = (list, from, to) => Math.max(...list.filter(p => p[1] >= from && p[1] <= to).map(p => p[0]));
     const foot = widest(ahead, low, low + (high - low) * .25), head = widest(ahead, high - (high - low) * .25, high);
     assert.ok(high - low > .3 && foot >= head - .005 && foot > spec.design.W / 2 * .68, `${spec.id}: its windscreen is ${foot.toFixed(2)} m to a side at the foot and ${head.toFixed(2)} at the roof`);
+    if(spec.design.openTop){
+      assert.equal(behind.length,0,spec.id);
+      continue;
+    }
     assert.ok(behind.length >= 4, `${spec.id} has a rear window`);
     const span = Math.max(...behind.map(p => p[1])) - Math.min(...behind.map(p => p[1]));
     assert.ok(span > .12 && Math.max(...behind.map(p => p[0])) > spec.design.W / 2 * (spec.design.cargo ? .4 : .5), `${spec.id}: its rear window is ${span.toFixed(2)} m tall`);

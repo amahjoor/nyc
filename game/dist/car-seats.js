@@ -7,6 +7,12 @@ export function twoSeat(make,model){
   return make==='Mazda' && (model==='MX-5' || model==='MX-5 Miata') ||
     make==='Mercedes-Benz' && model==='SL-Class Roadster';
 }
+export function openCabin(make,model,shape){
+  if(shape!=='coupe')return null;
+  if(twoSeat(make,model))return 'roadster';
+  if(!/ (Convertible|Cabriolet)$/.test(model))return null;
+  return make==='MINI'||make==='Volkswagen'?'canvas':'tonneau';
+}
 const frontOnly=[RIDER_SEATS[0]];
 const seatsFor=(make,model)=>twoSeat(make,model)?frontOnly:RIDER_SEATS;
 export const occupiedSeat=(seat,taken)=>taken.some(([side,along])=>Math.abs(side-seat.side)<.5 && Math.abs(along-seat.along)<.4);

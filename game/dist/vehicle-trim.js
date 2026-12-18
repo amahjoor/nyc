@@ -171,3 +171,90 @@ export function frontWipers(emit,shell) {
     quad(emit,at(lo+.14,.01,.015),at(mid,h-width,.018),at(mid,h+width,.018),at(lo+.14,.04,.015),'gloss',[0,1,1]);
   }
 }
+
+// Complete the open loft at the rim of the cockpit. Follow the actual sheet
+// metal, including the station where a moving door splits from the quarter.
+export function cockpitTrim(emit,d,{rings,stations,glass,cuts},onDoor){
+  const at=x=>stations.findIndex(s=>Math.abs(s-x)<.0016);
+  const foot=at(glass.screen[0]),rail=at(d.header+.028),rear=at(d.rearD);
+  const down=[0,-1,0],up=[0,1,0],back=[0,0,-1],forward=[0,0,1];
+  const shift=([x,y,z],dx,dy,dz)=>[x+dx,y+dy,z+dz];
+  for(const side of [-1,1]){
+    const p=(i,j)=>rings[i][side===1?j:rings[i].length-j];
+    const inside=[-side,0,0],outside=[side,0,0];
+    // Lined A-pillars. Their undersides and the trailing header remain
+    // fixed when the door, its polished top edge and the mirror swing.
+    for(let i=foot;i<rail;i++){
+      const a=p(i,10),b=p(i+1,10),c=p(i+1,12),e=p(i,12);
+      const f=shift(a,-side*.025,-.012,-.011),g=shift(b,-side*.025,-.012,-.011);
+      quad(emit,a,b,g,f,'gloss',outside);
+      quad(emit,f,g,c,e,'trim',back);
+    }
+    for(let j=10;j<16;j++){
+      const a=p(rail,j),b=p(rail,j+1),e=shift(a,0,-.039,-.014),c=shift(b,0,-.039,-.014);
+      quad(emit,a,b,c,e,'gloss',back);
+      quad(emit,e,c,p(rail-1,j+1),p(rail-1,j),'trim',down);
+    }
+    const sill=i=>{
+      const a=p(i,9),[x,y,z]=a;
+      return [a,[x-side*.026,y+.011,z],[x-side*.046,y+.012,z],
+        [x-side*.061,y+.009,z],[x-side*.104,y+.004,z],
+        [x-side*.12,y-.017,z],[x-side*.102,d.clear+.22,z]];
+    };
+    for(let i=foot;i<rear;i++){
+      const a=sill(i),b=sill(i+1);
+      const line=()=>{
+        for(const [j,kind] of ['paint','silver','dark','trim','trim','trim'].entries())
+          quad(emit,a[j],b[j],b[j+1],a[j+1],kind,j>=4?inside:up);
+      };
+      const x=(stations[i]+stations[i+1])/2;
+      if(x>cuts[0] && x<cuts[1])onDoor(side,line);
+      else line();
+    }
+    // Bulkhead behind the final pair of headrests and the shallow ledge
+    // under the wipers. Both end at the cabin floor, even at low detail.
+    for(const end of [foot,rear]){
+      const near=end===foot;
+      for(let j=near?10:9;j<16;j++){
+        const a=p(end,j),b=p(end,j+1);
+        const floor=([x,,z])=>[x,d.clear+.11,z];
+        quad(emit,a,b,floor(b),floor(a),'trim',near?back:forward);
+      }
+    }
+  }
+
+  // The folded top has three fabric folds on a MINI and a low sculpted
+  // tonneau on a larger car. A narrow brake lens sits in its trailing lip.
+  const canvas=d.openTop==='canvas',tall=canvas?.135:.048;
+  const origin=d.L/2-d.rearD,span=Math.min(.365,d.deck*.54),width=d.W*.412;
+  function point(t,depth,h){
+    const edge=Math.abs(t),round=Math.sqrt(1-edge**8);
+    return [width*t,d.deckY-.017*edge*edge+h*round,
+      origin-span*(.48+(depth-.48)*(.65+.35*round))-.046*edge*edge];
+  }
+  const skin=canvas?'canvas':d.openTop==='roadster'?'gloss':'paint';
+  const profile=[[0,-.055],[0,.018],[.05,tall*.83],[.12,tall]];
+  if(canvas)for(const k of [.28,.52,.76])
+    profile.push([k,tall*.83],[k+.02,tall*.72],[k+.038,tall*.98]);
+  profile.push([.9,tall*.72],[1,.019],[1,-.05]);
+  for(let i=-10;i<10;i++){
+    const left=i/10,right=left+.1;
+    for(let j=0;j<profile.length-1;j++){
+      const a=profile[j],b=profile[j+1];
+      const kind=canvas && b[1]<a[1] && b[1]===tall*.72?'dark':
+        j===0?'trim':j===1?'silver':skin;
+      quad(emit,point(left,...a),point(right,...a),point(right,...b),point(left,...b),
+        kind,[left,1,j===0?1:j===profile.length-2?-1:0]);
+    }
+  }
+  for(const s of [-1,1]){
+    const x=s*width,z=origin-span*.5-.046;
+    quad(emit,[x,d.deckY-.06,z+.16],[x,d.deckY-.06,z-.16],
+      [x,d.deckY-.017,z-.16],[x,d.deckY-.017,z+.16],'trim',[s,0,0]);
+  }
+  const led=(t,z,h)=>point(t,z,h);
+  for(let i=-3;i<3;i++){
+    const a=.087*i,b=a+.087;
+    quad(emit,led(a,1.008,.001),led(b,1.008,.001),led(b,.971,.032),led(a,.971,.032),'stop',back);
+  }
+}

@@ -139,7 +139,7 @@ export function fitExterior(chassis, built, paint) {
   }
   chassis.add(combined);
   return { chassis, doors, rearDoors, rearLatch:layout.rearLatch, rearPull:layout.rearPull, hood, pieces, combined, articulated, paint, width, height, bounds: built.body.boundingBox,
-    hinge, latch, sill:layout.sill, pull:layout.pull };
+    openTop:layout.openTop, seatZ:layout.seatZ, hinge, latch, sill:layout.sill, pull:layout.pull };
 }
 
 const glassPanels = {

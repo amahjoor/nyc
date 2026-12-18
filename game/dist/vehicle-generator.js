@@ -1,5 +1,5 @@
 import * as THREE from './vendor/three.module.min.js';
-import { doorPull, mirrorHousing, frontWipers, highStop, hoodSeams, roofLip } from './vehicle-trim.js';
+import { doorPull, mirrorHousing, frontWipers, highStop, hoodSeams, roofLip, cockpitTrim } from './vehicle-trim.js';
 import { cabTop, cabDoor } from './cab-markings.js';
 
 // Car exteriors, generated from a design.
@@ -14,10 +14,10 @@ import { cabTop, cabDoor } from './cab-markings.js';
 // Everything is in metres, faces +Z, sits on y = 0 and is centred on its
 // length. The result has the form of an imported exterior (vehicle-assets.js).
 
-const FINISH = { paint: [.34, .22, 1], glass: [.06, .9, 1], gloss: [.1, .35, 1], trim: [.64, .09, 0], chrome: [.22, 1, 0], dark: [.9, 0, 0], plate: [.5, .1, 0],
+const FINISH = { canvas: [.86, .02, 0], paint: [.34, .22, 1], glass: [.06, .9, 1], gloss: [.1, .35, 1], trim: [.64, .09, 0], chrome: [.22, 1, 0], dark: [.9, 0, 0], plate: [.5, .1, 0],
   lens: [.07, .85, 1], reflector: [.2, .95, 1], redlens: [.1, .3, 1], silver: [.4, .7, 0], amberlens: [.1, .3, 1],
   check: [.3, .1, 1], stripe: [.3, .2, 1], blue: [.15, .2, 1], red: [.15, .2, 1] };
-const TONE = { paint: [1, 1, 1], glass: [.1, .135, .155], gloss: [.02, .022, .025], trim: [.04, .042, .046], chrome: [.66, .68, .7], dark: [.012, .012, .014], plate: [.8, .78, .6],
+const TONE = { canvas: [.026, .027, .032], paint: [1, 1, 1], glass: [.1, .135, .155], gloss: [.02, .022, .025], trim: [.04, .042, .046], chrome: [.66, .68, .7], dark: [.012, .012, .014], plate: [.8, .78, .6],
   silver: [.42, .44, .46], lens: [.05, .056, .064], reflector: [.5, .52, .55], redlens: [.17, .008, .007], reverse: [.39, .44, .48], stop: [.42, .009, .007], amberlens: [.62, .19, .012],
   head: [1, .76, .37], day: [.9, .93, 1], tail: [.7, .032, .016], amber: [1, .35, .03],
   cab: [1, .78, .42], check: [.02, .02, .022], stripe: [.018, .06, .165], blue: [.03, .14, .85], red: [.75, .04, .03] };
@@ -116,6 +116,14 @@ export function resolveDesign(design) {
   d.rearD = L - d.rearHeader;
   // Leave distinct roof and sill stations even on a nearly vertical tailgate.
   if (d.twoBox) d.rearD = Math.min(d.rearD, L - d.tailRun - .1);
+  if(d.openTop){
+    // Keep the head behind the windshield rail. The deck starts at the
+    // back of the last row of upholstery, including the shorter roadster.
+    d.seatD=Math.max(d.cowl+.92,d.header+.35);
+    d.rearD=d.seatD+(d.openTop==='roadster'?.39:1.06);
+    d.deck=L-d.rearD;
+    d.deckY=Math.max(d.deckY,d.beltR+.062);
+  }
   d.peakD = clamp(d.peak * L, d.header + .2, d.rearD - .15);
   return d;
 }
@@ -125,7 +133,11 @@ function profiles(d) {
   const { L, H } = d;
   const up = [[0, d.nose], [d.faceRun, d.hoodF, .06], [lerp(d.faceRun, d.cowl, .42), lerp(d.hoodF, d.cowlY, .64), .3], [d.cowl, d.cowlY, .05],
     [d.header, H - .04, .16], [d.peakD, H, .5], [d.rearD, H - d.rearDrop, d.shape === 'pickup' ? .06 : .14]];
-  if (d.shape === 'pickup') up.push([d.cabEnd, d.bedY, .02], [L - .05, d.bedY - .01, .03], [L, d.rearBumper + .22]);
+  if(d.openTop){
+    up.splice(4,3,[d.header,H,.04],[d.header+.028,H],[d.rearD,d.deckY],
+      [L-d.tailRun,d.deckY-.035,.05],[L,d.rearBumper]);
+  }
+  else if (d.shape === 'pickup') up.push([d.cabEnd, d.bedY, .02], [L - .05, d.bedY - .01, .03], [L, d.rearBumper + .22]);
   else if (d.twoBox) up.push([Math.min(d.rearD + d.glassRun, L - d.tailRun - .02), d.tailY, .06], [L - d.tailRun, lerp(d.rearBumper, d.tailY, .3), .05], [L, d.rearBumper]);
   else up.push([L - d.deck, d.deckY, .1], [L - d.tailRun, d.deckY - .035, .05], [L, d.rearBumper]);
   const low = [[0, d.noseLow], [.1, d.clear + .04, .05], [.26, d.clear, .08], [L - .3, d.clear, .08], [L - .08, d.rearLow - .06, .04], [L, d.rearLow]];
@@ -144,6 +156,11 @@ export function vehicleTop(design,along,across,margin=0){
   if(Math.abs(along)>end+margin) return null;
   const station=clamp(end-along,0,d.L);
   const roof=sample(up,station), belt=lerp(d.beltF,d.beltR,clamp((station-d.cowl)/(d.rearD-d.cowl)));
+  if(d.openTop && station>d.header+.028 && station<d.rearD){
+    if(Math.abs(across)>d.W*.48+margin)return null;
+    // Nothing to stand on at roof height between the screen and the boot.
+    return Math.abs(across)>d.W*.4 ? belt : d.H*(station>d.rearD-.24?.70:.52);
+  }
   const glass=clamp((roof-belt)/Math.max(.1,d.H-belt));
   const width=d.W*.5*lerp(.96,d.tumble,glass);
   if(Math.abs(across)>width+margin) return null;
@@ -186,6 +203,7 @@ function loft(d) {
   const doorA = Math.min(d.FO + Ra + .12, d.cowl + .1), doorC = d.FO + d.WB - Ra - .03;
   const doorB = d.doors === 2 ? null : lerp(doorA, doorC, .53) + .02;
   const cuts = d.doors === 2 ? [doorA, Math.min(doorA + 1.25, doorC)] : [doorA, doorB, doorC];
+  if(d.openTop)cuts[1]=Math.min(doorC,Math.max(cuts[1],d.seatD+.29));
   if (d.shape === 'pickup' && d.doors === 4) cuts[2] = Math.min(doorC, d.cabEnd - .1), cuts[1] = lerp(cuts[0], cuts[2], .53);
   for (const c of cuts) hard.push(c - .006, c + .006);
   const pillarB = d.doors === 2 ? [cuts[1] - .02, cuts[1] + .06] : [cuts[1] - .05, cuts[1] + .05];
@@ -198,6 +216,11 @@ function loft(d) {
     const run = foot - d.rearD;
     glass.rear = [d.rearD + .12 * run, foot - (d.cargo ? .32 : .12) * run];
     hard.push(d.rearD, foot);
+  }
+  if(d.openTop){
+    glass.rear=[d.rearD,d.rearD];
+    glass.dlo=[glass.screen[0],d.rearD];
+    hard.push(d.header+.028);
   }
   const pillars = [pillarB];
   if (d.doors === 4 && d.twoBox && !d.cargo) pillars.push([cuts[2] - .01, cuts[2] + .08]);
@@ -243,7 +266,7 @@ function loft(d) {
     } else {
       // The cabin stands on the body from the windscreen's foot to the rear window's. Its pillars lean
       // in from the belt to the roof, so each window is widest at its foot.
-      const g = smooth(d.cowl - .03, d.cowl + .03, x) * (1 - smooth(foot - .03, foot + .03, x));
+      const g = d.openTop && x>d.header+.03 ? 0 : smooth(d.cowl - .03, d.cowl + .03, x) * (1 - smooth(foot - .03, foot + .03, x));
       const rise = clamp(x < d.peakD ? (yTop - d.cowlY) / Math.max(.1, H - .04 - d.cowlY) : (yTop - footY) / Math.max(.1, H - d.rearDrop - footY));
       // The A-pillar has to read both face-on and at a shallow angle
       // from the driver's eye. Bring the two panes around the corner
@@ -272,7 +295,7 @@ function loft(d) {
     // Glass is curved across the car. Everything above the belt bows with it, the hood ahead of the
     // windscreen and the deck behind the rear window included, so the panels stay in one sheet.
     const sweep = bedZone(x) ? 0 : d.screenBow * smooth(d.cowl - .5, d.cowl, x) * (1 - smooth(d.cowl, d.header + .15, x))
-      - (d.twoBox || d.shape === 'pickup' ? 0 : d.rearBow * smooth(d.rearD - .15, foot, x) * (1 - smooth(foot, foot + .3, x)));
+      - (d.openTop || d.twoBox || d.shape === 'pickup' ? 0 : d.rearBow * smooth(d.rearD - .15, foot, x) * (1 - smooth(foot, foot + .3, x)));
     const edge = half[11][0] || 1;
     const z = L / 2 - x, point = ([px, py], s, j) => [s * px, py, z - bow * (px / hw) ** 2 + (j > 10 ? sweep * Math.max(0, 1 - (px / edge) ** 2) : 0)];
     return [...half.map((p, j) => point(p, 1, j)), ...half.slice(1, -1).map((p, j) => point(p, -1, j + 1)).reverse()];
@@ -347,6 +370,10 @@ function skin(d, shell, body) {
   const { rings, stations } = shell, count = rings[0].length, last = rings.length - 1;
   const at = (i, j) => rings[i][(j + count) % count];
   const faces = rings.slice(0, -1).map((_, i) => rings[0].map((__, j) => {
+    if(d.openTop){
+      const section=Math.min(j,count-1-j),x=(stations[i]+stations[i+1])*.5;
+      if(x<d.rearD && (section===9 && x>shell.glass.screen[0] || section>9 && x>d.header+.028))return {n:null};
+    }
     const n = cross(sub(at(i + 1, j + 1), at(i, j)), sub(at(i, j + 1), at(i + 1, j)));
     const area = Math.hypot(...n);
     return { n: area > 1e-9 ? n.map(v => v / area) : null, area };
@@ -371,7 +398,7 @@ function skin(d, shell, body) {
       };
       const quad = [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]].map(([a, b]) => ({ p: at(a, b), n: corner(a, b) }));
       const side = quad[0].p[0] > 0 ? 'left' : 'right';
-      const door = x >= shell.cuts[0] && x <= shell.cuts[1] && section >= 5 && section <= 10;
+      const door = x >= shell.cuts[0] && x <= shell.cuts[1] && section >= 5 && section <= (d.openTop?8:10);
       let part = 'body';
       if (kind === 'glass') {
         // The whole pane ahead of the B-pillar moves with the front door.
@@ -831,7 +858,15 @@ export function buildVehicle(design) {
     if(kind==='stop')lamps.vertex(p,n,TONE.stop);
     else trim(p,n,kind);
   };
-  if(d.lip && d.twoBox)roofLip(emitStop,d,shell);
+  if(d.openTop){
+    cockpitTrim(emitStop,d,shell,(side,draw)=>{
+      const start=body.index.length/3;
+      draw();
+      const part=EXTERIOR_PARTS.indexOf(side>0?'left':'right');
+      for(let i=start;i<body.index.length/3;i++)body.panels[i]=part;
+    });
+  }
+  else if(d.lip && d.twoBox)roofLip(emitStop,d,shell);
   else highStop(emitStop,shell);
   const bonnet=body.index.length/3;
   hoodSeams(trim,d,shell);
@@ -864,6 +899,7 @@ export function buildVehicle(design) {
     const mirrorStart = body.index.length/3, door = EXTERIOR_PARTS.indexOf(side > 0 ? 'left' : 'right');
     mirrorHousing(trim,side,mirror.x,mirror.y,mirror.z,d.mirrorKind ?? 'paint');
     solid(body, new THREE.BoxGeometry(.1, .025, .05), 'gloss', place(side * (width(mx) + .0), my - .03, z(mx), 1, 1, 1));
+    if(d.openTop)solid(body, new THREE.BoxGeometry(.054,.082,.075), 'gloss', place(side*(width(mx)-.041),my-.058,z(mx),1,1,1));
     for (let i=mirrorStart; i<body.index.length/3; i++) body.panels[i] = door;
     // A handle on each door, just under the belt line.
     const doors = d.doors === 2 ? [shell.cuts[1]] : [shell.cuts[1], shell.cuts[2]];
@@ -899,7 +935,7 @@ export function buildVehicle(design) {
     solid(body, new THREE.CylinderGeometry(.022, .026, .02, 10), 'dark', park.clone().multiply(new THREE.Matrix4().makeTranslation(-.18, -.004, .0)));
   }
   // Where a patrol car's light bar sits, and anything else that stands on the roof amidships.
-  const barAt = d.L / 2 + .2, roof = top(barAt);
+  const barAt = d.L / 2 + .2, roof = d.openTop?d.H:top(barAt);
   if (d.livery === 'taxi') {
     const at=Math.min(d.header+.32,d.rearD-.2);
     const finishes={steel:'silver',rubber:'dark',ink:'dark',trim:'trim',paint:'paint'};
@@ -946,7 +982,9 @@ export function generateVehicle(spec) {
   const sill=built.shell.top(screen[0]+band(screen));
   return { id: spec.id, body: geometry, lamps: built.lamps.geometry(), wheels: spec.wheels || designWheels(built.design), roof: built.roof, plates: built.plates,
     layout: { sill, width: built.design.W/2, height: built.design.H, mirror: built.mirror, pull: built.pull,
-      singleCab: built.design.shape === 'pickup' && built.design.doors === 2,
+      openTop: built.design.openTop,
+      seatZ: built.design.openTop ? built.design.L/2-built.design.seatD : undefined,
+      singleCab: built.design.openTop==='roadster' || built.design.shape === 'pickup' && built.design.doors === 2,
       belt: Math.min(built.shell.belt(built.shell.cuts[0]),built.shell.belt(built.shell.cuts[1])),
       hinge: built.design.L/2-built.shell.cuts[0],
       rearPull: built.rearPull, rearLatch: built.rearPull ? built.design.L/2-built.shell.cuts[2] : null,

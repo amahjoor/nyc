@@ -38,13 +38,20 @@ function roofStrip(geometry,x,centre,H){
   return z=>strip[Math.round((z-start)/step)]||H*.92;
 }
 
-export function measureCabin(geometry,{width,height,hinge,latch,sill}){
+export function measureCabin(geometry,{width,height,hinge,latch,sill,openTop,seatZ}){
   if(profiles.has(geometry))return profiles.get(geometry);
   // Much of an SUV's extra height is beneath the floor. Raise the
   // seat and floor together instead of stretching the wheel, dash and
   // doors until the driver's eyes barely reach the windshield sill.
   const bodyScale=height/1.44,sy=Math.min(bodyScale,1.04);
   const span=hinge-latch,sx=width/.93;
+  if(openTop && Number.isFinite(seatZ)){
+    // There is no roof to measure above a roadster. A vertical sample
+    // would see the rear deck instead and drag the driver under the dash.
+    const profile={sx,sy,sz:1,z:seatZ,y:.56*sy,front:height+.055,rear:height+.085};
+    profiles.set(geometry,profile);
+    return profile;
+  }
   const z0=latch+.36*span,sz=Math.min(1.16,span/1.2);
   const top=roofStrip(geometry,.39*sx+.108,z0,height);
   // The forward samples leave room to look down towards the dashboard.

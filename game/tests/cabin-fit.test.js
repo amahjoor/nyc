@@ -20,9 +20,9 @@ const motion=writeMovements(createMotion(meta,new Int16Array(binary('motion.bin'
 const human=createHuman(JSON.parse(read('human/human.json')),binary('human/body.bin'),
  binary('human/parts.bin'),meta,name=>binary('human/'+name+'.bin'));
 import {designFor} from '../dist/vehicle-designs.js';
-import {generateVehicle} from '../dist/vehicle-generator.js';
+import {generateVehicle,EXTERIOR_PARTS} from '../dist/vehicle-generator.js';
 import {exteriorSupport} from '../dist/vehicle-assets.js';
-const roster=[['Chevrolet','Corvette',2024,'coupe'],['Ford','Mustang',2023,'coupe'],['Honda','Civic',2020,'sedan'],['Toyota','Camry',2019,'sedan'],['Toyota','RAV4',2018,'suv'],['Ford','F-150',2022,'pickup'],['Nissan','NV200',2018,'minivan'],['Mercedes-Benz','Sprinter',2018,'van'],['Porsche','911',2022,'coupe'],['Mazda','MX-5',2016,'coupe'],['MINI','Cooper',2016,'hatchback'],['Ford','F-250',1999,'pickup'],['Hummer','H2',2003,'suv'],['Land Rover','Defender',1990,'suv']];
+const roster=[['Chevrolet','Corvette',2024,'coupe'],['Ford','Mustang',2023,'coupe'],['Honda','Civic',2020,'sedan'],['Toyota','Camry',2019,'sedan'],['Toyota','RAV4',2018,'suv'],['Ford','F-150',2022,'pickup'],['Nissan','NV200',2018,'minivan'],['Mercedes-Benz','Sprinter',2018,'van'],['Porsche','911',2022,'coupe'],['Mazda','MX-5',2016,'coupe'],['Mazda','MX-5',1990,'coupe'],['Ford','Mustang Convertible',2021,'coupe'],['MINI','Cooper Convertible',2019,'coupe'],['Porsche','911 Cabriolet',2020,'coupe'],['MINI','Cooper',2016,'hatchback'],['Ford','F-250',1999,'pickup'],['Hummer','H2',2003,'suv'],['Land Rover','Defender',1990,'suv']];
 
 // Measure the posed skin against the same triangles that form the roof
 // and glass, including the rounding in the crowd shader's half-float rows.
@@ -44,7 +44,17 @@ function clearance(body,pose,profile,drop,passenger,rear,shell){
         b+=W[k]*(m[o+4]*p[i]+m[o+5]*p[i+1]+m[o+6]*p[i+2]+m[o+7]);
         c+=W[k]*(m[o+8]*p[i]+m[o+9]*p[i+1]+m[o+10]*p[i+2]+m[o+11]);
       }
-      gap=Math.min(gap,(shell.top(a,c)??0)-b);n++;
+      // The roof test shoots straight down. In an open car that ray
+      // reaches the underbody. Check head space to the frame and deck
+      // in the direction of travel instead.
+      if(shell.aperture){
+        const {front,back,width}=shell.aperture;
+        // Ducking can carry the crown under the sloped windshield, but
+        // it must remain below the actual triangles and the header lip.
+        const under=(shell.top(a,c+.024)??0)-b-.05;
+        gap=Math.min(gap,Math.max(front-c,under),c-back,width-Math.abs(a));
+      }else gap=Math.min(gap,(shell.top(a,c)??0)-b);
+      n++;
     }
   }
   assert.ok(n>300);
@@ -54,12 +64,22 @@ function clearance(body,pose,profile,drop,passenger,rear,shell){
 test('the roof and sloping glass clear short and tall drivers, leaning drivers and both passenger rows',()=>{
   const bodies=[1.55,1.76,2.02,2.15].map(height=>human.build({height},{detail:'near'}));
   for(const model of roster){
-    const car=generateVehicle(designFor(...model)),shell=exteriorSupport(car.body);
+    const spec=designFor(...model),car=generateVehicle(spec),shell=exteriorSupport(car.body);
+    if(car.layout.openTop){
+      const {seatZ,singleCab,width}=car.layout;
+      const position=car.body.attributes.position,panels=car.body.userData.panels;
+      let edge=Infinity;
+      for(let i=0;i<panels.length;i++)if(EXTERIOR_PARTS[panels[i]]==='windshield')
+        for(let j=0;j<3;j++)edge=Math.min(edge,position.getZ(car.body.index.getX(3*i+j)));
+      assert.ok(Number.isFinite(edge));
+      shell.aperture={front:edge-.073,back:seatZ-(singleCab?.39:1.06),width:width-.12};
+    }
     const profile=measureCabin(car.body,car.layout);
     assert.equal(measureCabin(car.body,car.layout),profile);
     for(const body of bodies){
       const {rig}=body;
       for(const [clip,t,rear] of [['drive',.1,false],['sit',.4,false],['sit',.4,true],['driveDuck',.56,false],['driveDuck',1,false]]){
+        if(rear && car.layout.singleCab)continue;
         const passenger=clip==='sit',duck=clip==='driveDuck'?t:0;
         const pose=fitPose(motion,rig,motion.sample(clip,t));
         const drop=fitCabinPose(rig,pose,profile,{passenger,rear,duck});
