@@ -104,7 +104,7 @@ function trainingBays(r,prop,design,club,zone){
   if(lounge)r.seat(left,1.3,0,1,0,'#b19571',1.41,.61);
   else station('treadmill',right,1.54);
   if(loft)station('spinBike',left,1.32);
-  for(let i=0,b=3.96;b<end-.98;i++,b+=2.72){
+  for(let i=0,b=4.22;b<end-.98;i++,b+=2.72){
     if(lounge){
       station(i%2?'treadmill':'spinBike',left,b);
       station(i%2?'exerciseMat':'reformer',right,b);
@@ -192,7 +192,8 @@ export function gym(r, prop) {
   };
   if (club === 'strength') {
     prop('barbellRack', windowA, 1.34, Math.min(1.6,r.width/2-.52), 1.2, 2.12, design.frame, { accent:design.accent });
-    prop('dumbbells', desk, r.depth-.40, 1.46,.60,.94,design.frame);
+    if(r.depth<4)prop('dumbbells',-r.half+.42,r.depth-.625,.65,1.09,.94,design.frame,{face:[1,0]});
+    else prop('dumbbells', desk, r.depth-.40, 1.46,.60,.94,design.frame);
     for (let b=3.7; b<r.depth-.9; b+=2.35) {
       prop('weightBench',windowA,b,.46,1.42,.67,'#67463c');
       if (b<r.depth-2.4) prop('dumbbells',desk,b,1.44,.62,.94,design.frame);
@@ -227,21 +228,21 @@ export function gym(r, prop) {
     }
   } else if (dark) {
     for (let b = 4.15; b <= r.depth - 1.05; b += 2.35) {
-      if (b < r.depth - 2) {
+      if (b < r.depth - 2.87) {
         prop('dumbbells', -r.half + .42, b, .69, 1.78, .99, design.frame, { face: [1, 0] });
-        if (r.width >= 6) prop('weightBench', -r.half + 1.62, b, .43, 1.38, .66, '#373b3b');
+        if (r.width >= 6) prop('weightBench', -r.half + 2.16, b, .43, 1.38, .66, '#373b3b');
       }
       machine('treadmill', windowA, b);
     }
-    prop('cableStation', -r.half + .95, r.depth - .58, Math.min(1.68,r.width-2.68), .94, 2.15, design.frame, { accent: design.accent });
+    if (r.depth>=4) prop('cableStation', -r.half + .95, r.depth - .58, Math.min(1.68,r.width-2.68), .94, 2.15, design.frame, { accent: design.accent });
   } else {
     // Cardio in paired lanes at Planet Fitness, a single lane at smaller clubs.
-    for (let b = 3.79; b < r.depth - 1.05; b += 2.34) {
+    for (let b = 4.22; b < r.depth - 1.05; b += 2.72) {
       machine('treadmill', windowA, b);
       if (club === 'planet' && r.width >= 6.8) machine('treadmill', windowA - 1.18, b);
     }
-    prop('cableStation', -r.half + .95, r.depth - .57, Math.min(1.64,r.width-2.68), .94, 2.18, design.frame, { accent: design.accent });
-    for (let b = 3.65; b < r.depth - 2.0; b += 2.25)
+    if (r.depth>=4) prop('cableStation', -r.half + .95, r.depth - .57, Math.min(1.64,r.width-2.68), .94, 2.18, design.frame, { accent: design.accent });
+    for (let b = 3.65; b < r.depth - 2.82; b += 2.25)
       prop('dumbbells', -r.half + .44, b, .70, 1.7, 1.02, design.frame, { face: [1, 0] });
   }
 }
