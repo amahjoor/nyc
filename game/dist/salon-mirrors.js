@@ -1,3 +1,4 @@
+import {trainingMirror} from './fitness-detail.js';
 import {ROOM_LAYER} from './gfx-common.js';
 import {fittingGlass} from './display-stock.js';
 import {stationOpening} from './salon-detail.js';
@@ -7,6 +8,9 @@ import {roomPoint,roomLocal,CEILING} from './room.js';
 // One pass per visible wall covers all the reflecting openings on that
 // plane, including a full-length rear mirror in a fitted boutique.
 export function buildShopMirrors(room,y,group,clip){
+  const mirror=trainingMirror(room);
+  if(mirror)return buildRoomMirror(room,y,group,{clip,shop:true,side:-mirror.side,
+    name:'Training mirrors',sections:mirror.sections});
   if(room.finish?.footwear){
     const bench=room.things.find(t=>t.tryOn && t.mirror);
     if(!bench)return null;

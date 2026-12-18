@@ -96,3 +96,22 @@ test('the large clubs include a staffed lobby and draw the complete stairwell',(
     }
   }
 });
+
+test('a gym has at most one reflecting wall and keeps its corner glass clear',()=>{
+  for(const name of ['Strength Lab','Equinox','Club Pilates','UFC GYM','SoulCycle']){
+    const front=gym(name,9,20);
+    front.returns=[{side:-1,length:4.5},{side:1,length:4.1}];
+    const room=planRoom(front),built=buildRoom(room);
+    try{
+      const glass=built.getObjectsByProperty('name','Training mirrors');
+      assert.equal(glass.length,name==='UFC GYM'?0:1);
+      for(const pane of glass){
+        const points=pane.geometry.attributes.position;
+        for(let j=0;j<points.count;j++){
+          assert.ok(-points.getZ(j)>=(points.getX(j)<0 ? 4.5 : 4.1));
+          assert.ok(-points.getZ(j)<room.depth);
+        }
+      }
+    }finally{built.userData.dispose();}
+  }
+});

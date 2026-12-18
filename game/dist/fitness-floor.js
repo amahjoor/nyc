@@ -145,7 +145,7 @@ export function gym(r, prop) {
     ceiling: dark || club === 'cycling' ? '#383b3b' : '#dedcd4', strip: lounge || club === 'pilates' ? '#fff0ce' : '#fff9ed' };
   r.finish = { floor: studio && club !== 'cycling' ? 'wood' : 'rubber', entry: design.entry, entryDepth: lounge ? 3.2 : 2.3,
     feature: design.feature, ink: design.ink, accent: design.accent, title: r.place.registeredName !== undefined ? name : design.title || name, line: design.line,
-    slats: lounge || club === 'pilates', mirror: dark || studio,
+    slats: lounge || club === 'pilates', mirror: false,
     zones: club === 'strength' ? ['FREE WEIGHTS', 'LIFTING PLATFORMS'] : lounge ? ['CYCLE', 'PILATES'] : studio ? ['CHECK-IN', design.line] : ['STRENGTH', 'CARDIO'] };
 
   const types=levels[club]||['cardio','strength'];

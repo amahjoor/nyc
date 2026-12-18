@@ -1,3 +1,4 @@
+import {trainingFinish} from './fitness-detail.js';
 import {kitchenWall} from './kitchen-panels.js';
 import {stepDepth,stepTop} from './seating.js';
 import {fixtureFrame} from './room-model.js';
@@ -329,7 +330,10 @@ export function shopDetails(room,y) {
   const cafe=room.finish?.cafe;
   const blend=houseBlend(room);
   const newBar=cafe && cafe!=='roast';
-  if(room.venue?.fitness)clubStairHall(model,room);
+  if(room.finish?.fitness){
+    if(room.venue)clubStairHall(model,room);
+    trainingFinish(model,room);
+  }
   else if(room.finish?.venue)venueDetails(model,room);
   else if(room.finish?.showroom)layRugs(model,room.finish.rugs);
   else if(room.finish?.mail==='hall')postalHall(model,room);

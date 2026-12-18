@@ -1,3 +1,4 @@
+import {trainingFloor,trainingWall} from './fitness-detail.js';
 import {flashWall} from './flash-wall.js';
 import {keepsakeFloor,keepsakeWall,giftShadow} from './keepsake-walls.js';
 import {footwearWall,footwearFloor} from './footwear-walls.js';
@@ -145,6 +146,7 @@ function paintFloor(ctx, room, right, random) {
   if(finish.pizza)sliceFloor(ctx,room,random);
   if(finish.dealer)dealerFloor(ctx,room,random);
   if(finish.garage)garageFloor(ctx,room,right,random);
+  if(finish.fitness)trainingFloor(ctx,room,right,random);
   if(finish.grocer)marketFloor(ctx,room,random);
   if(finish.hall)hallFloor(ctx,room,random);
   if(finish.merchant)merchantFloor(ctx,room,random);
@@ -453,13 +455,14 @@ function paintSide(ctx, room, side, span) {
     ctx.fillStyle='#dccbb3';ctx.fillRect(0,2.87,span,.23);
     return;
   }
-  const f = room.finish, gym = room.style === 'gym', laundry = room.style === 'laundromat';
+  if(room.finish.fitness)return trainingWall(ctx,room,side,span,inscription);
+  const f = room.finish, laundry = room.style === 'laundromat';
   ctx.fillStyle = room.wall; ctx.fillRect(0, 0, span, CEILING);
   const wash = ctx.createLinearGradient(0, 0, 0, CEILING);
   wash.addColorStop(0, 'rgba(38,38,35,.21)'); wash.addColorStop(.21, 'rgba(255,244,219,.05)');
   wash.addColorStop(1, 'rgba(31,32,32,.28)');
   ctx.fillStyle = wash; ctx.fillRect(0, 0, span, CEILING);
-  const dado = gym ? 2.26 : 1.95;
+  const dado = 1.95;
   ctx.fillStyle = f.feature; ctx.fillRect(0, dado, span, CEILING - dado);
   ctx.fillStyle = f.accent; ctx.fillRect(0, dado - .047, span, .032);
   ctx.fillStyle = 'rgba(25,26,25,.44)'; ctx.fillRect(0, CEILING - .12, span, .12);
@@ -494,26 +497,15 @@ function paintSide(ctx, room, side, span) {
   const zone = f.zones[side < 0 ? 0 : 1];
   // One band above each bank of equipment. Keep it above the stacked
   // dryers and PO boxes so it can be read from the opposite aisle.
-  const up = f.beauty ? .105 : gym ? .78 : .27, high = f.beauty ? .401 : gym ? .92 : .64;
+  const up = f.beauty ? .105 : .27, high = f.beauty ? .401 : .64;
   ctx.fillStyle = 'rgba(35,33,31,.18)'; ctx.fillRect(x + .035, up + .038, w, high);
   ctx.fillStyle = f.feature; ctx.fillRect(x, up, w, high);
   ctx.fillStyle = f.accent; ctx.fillRect(x, up, .055, high);
   ctx.save(); ctx.scale(.01, .01);
   ctx.fillStyle = f.ink; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-  ctx.font = gym ? '600 26px Arial, sans-serif' : '700 23px Arial, sans-serif';
+  ctx.font = '700 23px Arial, sans-serif';
   ctx.fillText(zone, (x + .17) * 100, (up + high / 2) * 100, (w - .36) * 100);
   ctx.restore();
-  if (span < 6.5 || !gym) return;
-  // Vertical timber strips or acoustic panels break up the lengths of
-  // painted plaster on either side of the sign.
-  for (const center of [x / 2, span - x / 2]) {
-    const wide = Math.min(x - .35, 1.65);
-    ctx.fillStyle = f.slats ? '#947456' : f.feature;
-    ctx.fillRect(center - wide / 2, .37, wide, dado - .37);
-    for (let i = .045; i < wide; i += .085) {
-      ctx.fillStyle = 'rgba(30,26,24,.33)'; ctx.fillRect(center - wide / 2 + i, .37, .018, dado - .37);
-    }
-  }
 }
 
 export function buildRoomFinish(room, y) {
