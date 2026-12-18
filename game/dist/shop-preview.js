@@ -76,7 +76,10 @@ export function createShopPreview(canvas) {
       for(const map of still.maps)revision+=map.version;
       if(still.settle<=0 && still.width===width && still.height===height && still.turn===turn && still.tilt===tilt &&
           still.zoom===magnification && still.revision===revision)return;
-      still.settle--;
+      // A cold atlas can arrive after the first shadow pass. Present
+      // the textured sample for the same interval as a warm one.
+      if(still.revision!==revision)still.settle=3;
+      else still.settle--;
       Object.assign(still,{width,height,turn,tilt,zoom:magnification,revision});
     }
     const ratio=renderer.getPixelRatio();
