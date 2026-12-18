@@ -35,6 +35,7 @@ export function createPhoneChecks(){
       return {seed,time:t,lift:ease(t/.43)*ease(left/.45),typing:ease((t-.29)/.17)*ease((1.12-t)/.22),
         call:ease((t-.96)/.6)*ease((left-.15)/.4),rose:seed<.16};
     }
+    if(actor?.streetRole && !actor.reaction && !actor.trafficDodge)return actor.streetRole.phone;
     const beat=actor?.conversationBeat;
     if(actor?.sitting){
       // Finish pocketing the handset instead of cutting to an empty palm.
@@ -193,6 +194,7 @@ export function fitStreetPhone(rig,pose,cue,scale=1,rim=0,table=null){
       goal.z-=s*.068*arc;
     }else goal.z+=s*.087*arc;
     goal.x+=s*.032*arc;
+    if(cue.goal)goal.lerp(new Vector3(...cue.goal).multiplyScalar(1/scale),cue.grasp);
     if(call>0){
       const skull=frame('Head').p;
       goal.lerp(new Vector3(skull.x+.088*s,skull.y+.055*s,skull.z+.04*s),call);

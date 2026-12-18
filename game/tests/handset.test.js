@@ -16,6 +16,17 @@ import {handProbe} from './hand-probe.js';
 
 const glass=.00756;
 
+test('a handset passes between a tall and a short pedestrian at one shared world position',()=>{
+  const build=handProbe('idle');
+  for(const [member,height] of [[8,1.61],[18,1.86],[35,1.75]]){
+    build(member)(.52,new Matrix4(),(rig,pose)=>{
+      const point=[.012,1.17,.406],scale=height/rig.height;
+      const held=fitStreetPhone(rig,pose,{seed:.33,time:.52,lift:.72,typing:0,grasp:1,goal:point},scale);
+      assert.ok(held.position.clone().multiplyScalar(scale).distanceTo(new Vector3(...point))<.022);
+    },()=>{});
+  }
+});
+
 function probeScreen(probe,scale,cue,check){
   let device,rotation;
   probe(cue.time,new Matrix4(),(rig,pose)=>{

@@ -785,6 +785,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
       const check=traffic?.device || (!responder && entry.rig && !browsing && !book && distance<NEAR && !reaction && !carry && !hurt && cover<0 && fallCount<capacity &&
         phoneCheck(actor,look,clip,dailyTime,room,free || actor?.escape || seating || seatedTask || manicure || fitting || paying ||
           customer || words && !answering || from && fade>0 && !gaits.has(from)));
+      const escorted=actor?.streetRole?.escort && entry.rig && !reaction && distance<NEAR && gaits.has(clip);
       const onTable=placed && actor.tablePhone && distance<NEAR &&
         phoneOnTable(actor.tablePhone,x,y,z,heading,(height||entry.height)/entry.height);
       if(onTable){
@@ -977,7 +978,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
         writeSkinRow(entry.rig,pose,kept,world,pixels,fallCount*stride);
         const row=-(++fallCount);
         to.anim.setXYZ(at,row,row,0);
-      }else if((idle || traffic || typing || book || parcel || carton || vessel || free || passing || check || seating || rest || plant || limp || clutch) && fallCount<capacity && (clip==='idle' || clip==='walk' || sheetSeats[clip])){
+      }else if((escorted || idle || traffic || typing || book || parcel || carton || vessel || free || passing || check || seating || rest || plant || limp || clutch) && fallCount<capacity && (clip==='idle' || clip==='walk' || sheetSeats[clip] || check && actor.streetRole)){
         const seated=Boolean(sheetSeats[clip]),scale=(height||entry.height)/entry.height;
         // Fit both contacts before blending, including when the free arm
         // waves or the other hand is following a cup.
@@ -1003,7 +1004,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
             props.add(carry,point.applyMatrix4(matrix),heading);
             carry=null;
           }
-        }else if(!seated && (!from || !fade || gaits.has(from))){
+        }else if(!seated && gaits.has(clip) && (!from || !fade || gaits.has(from))){
           pose=transitionPose(entry,clip,time,from,fromTime,fade,baseCarry,!!check,limp);
         }else{
           const base=motion.sample(clip==='walk'?walkClip(entry.walkStyle):clip,time,fallSample);
@@ -1018,10 +1019,18 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
         if(passing)makeRoom(entry.rig,pose,passing,Boolean(vessel||check));
         if(clutch)fitWound(entry.rig,pose,clutch,{time:dailyTime,seed:member});
         if(traffic)fitTraffic(entry.rig,pose,traffic);
+        if(escorted){
+          // Keep the wrists behind the back while the legs follow the
+          // actual length and phase of each step to the car.
+          const arms=fitPose(motion,entry.rig,motion.sample('cuffed',time,transition),previous);
+          for(const [name,i] of entry.rig.index){
+            if(/^(?:upperarm|lowerarm|hand|thumb|index|middle|ring|pinky)_/.test(name))pose.q[i]=arms.q[i].slice();
+          }
+        }
         if(check?.seated)readers.notice(actor,check,x,y,z,heading,height||entry.height,room);
         const phone=check && fitStreetPhone(entry.rig,pose,check,scale,
           phoneOverDrink(mark,placed,x,y,z,heading),onTable);
-        if(phone){
+        if(phone && !check.empty){
           deviceGaze=phone.eyes;
           replySmile=phone.smile;
           toolFrame.setFromAxisAngle(toolUp,heading).multiply(phone.rotation);
