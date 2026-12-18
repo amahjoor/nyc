@@ -572,11 +572,11 @@ export function createPhone({ $, marketplace, canUse = () => true, isClosed, pla
     gesture=null;
   },{passive:false});
   handset.addEventListener('touchcancel',()=>{gesture=null;});
-  let mapMatches=[],mapQuery='',mapTimer,mapRevision=0;
+  let mapMatches=[],mapQuery='',mapTimer,mapRevision=0,cluster=null;
   function searchMap(){
     clearTimeout(mapTimer);const revision=++mapRevision;
     mapMatches=[];mapQuery=$('phone-search').value.trim();
-    if(mapQuery.length<2 || !searchMapPlaces)return;
+    if(cluster || mapQuery.length<2 || !searchMapPlaces)return;
     mapTimer=setTimeout(async()=>{
       try{
         const found=await searchMapPlaces(mapQuery);
@@ -586,7 +586,7 @@ export function createPhone({ $, marketplace, canUse = () => true, isClosed, pla
   }
   function list() {
     const now = state();
-    rows = listPlaces(places(), { category, query: $('phone-search').value, x: now.x, z: now.z, hours: now.hours, isClosed });
+    rows = listPlaces(cluster||places(), { category, query: $('phone-search').value, x: now.x, z: now.z, hours: now.hours, isClosed });
     if(mapMatches.length && mapQuery===$('phone-search').value.trim()){
       const seen=new Set(rows.map(({place:p})=>JSON.stringify([p.name,p.x,p.z])));
       const distant=mapMatches.filter(p=>!seen.has(JSON.stringify([p.name,p.x,p.z])));
@@ -700,6 +700,8 @@ export function createPhone({ $, marketplace, canUse = () => true, isClosed, pla
     if(screen==='wallpaper')for(const id of papers)$('phone-wall-'+id).setAttribute('aria-pressed',String(paper===id));
     if (screen === 'nearby') {
       list();
+      if(cluster)$('phone-title').textContent=cluster.length+' places here';
+      $('phone-search').placeholder=cluster?'Search these places':'Search places';
       for (const item of CATEGORIES) $(`phone-chip-${item.id}`).setAttribute('aria-pressed', String(item.id === category));
       for (let i = 0; i < ROWS; i++) {
         const row = rows[page * ROWS + i];
@@ -910,8 +912,14 @@ export function createPhone({ $, marketplace, canUse = () => true, isClosed, pla
     placeParent=screen;chosen=place;show('place');placeSheet.open(place);
     $('phone-place').scrollTop=0;
   }
-  const explore=createPhoneExplore({$,click,worldMap,locations:places,openPlace,summary:(p,now)=>listPlaces([p],{...now,isClosed})[0]});
-  click('phone-map-nearby', () => { nearbyParent='maps';category='all';page = 0; $('phone-search').value='';show('nearby'); }); click('phone-app-contacts', () => { $('phone-contact-search').value='';show('contacts'); });
+  function openNearby(items=null,parent='maps'){
+    cluster=items;nearbyParent=parent;category=parent==='bank'?'banks':'all';
+    page=0;$('phone-search').value='';$('phone-nearby').scrollTop=0;
+    show('nearby');
+  }
+  const explore=createPhoneExplore({$,click,worldMap,locations:places,openPlace,openGroup:openNearby,summary:(p,now)=>listPlaces([p],{...now,isClosed})[0]});
+  click('phone-map-nearby',()=>openNearby());
+  click('phone-app-contacts', () => { $('phone-contact-search').value='';show('contacts'); });
   click('phone-app-bank', () => show('bank'));
   const renderStocks=createStockScreens({$,click,activate,show,render,onTrade});
   click('phone-bank-payment',()=>{
@@ -921,7 +929,7 @@ export function createPhone({ $, marketplace, canUse = () => true, isClosed, pla
   click('phone-bank-invest',()=>{marketParent='bank';show('market');});
   click('phone-app-stocks',()=>{marketParent='home';show('market');});
   click('phone-bank-locate',()=>{
-    nearbyParent='bank';category='banks';page=0;$('phone-search').value='';show('nearby');
+    openNearby(null,'bank');
   });
   function openRidePicker(){setOpen(true);quote=null;rideMessage='';$('phone-ride-search').value='';show('rides');findDestination();}
   click('phone-app-rides',openRidePicker);

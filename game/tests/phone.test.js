@@ -1519,3 +1519,44 @@ test('losing access to the home prevents a previously invited guest from enterin
   assert.equal(phone.joinOuting(),false);
   assert.equal(phone.companion,null);
 });
+
+test('busy phone maps leave room for street labels, the player and the navigation controls',()=>{
+  const ui=page(),shops=Array.from({length:1800},(_,i)=>place('Deli '+i,'bodega',(i%50-25)*10,(Math.floor(i/50)-18)*10));
+  const phone=createPhone({$:ui.$,places:()=>shops,state:()=>({x:0,z:0,hours:12})});
+  phone.toggle();ui.click('phone-app-map');
+  const points=ui.$('phone-map-pins').children.map(p=>({x:parseFloat(p.style.left)*3,y:parseFloat(p.style.top)*2.3}));
+  assert.ok(points.length>9 && points.length<30,points.length);
+  for(const p of points){
+    assert.ok(Math.hypot(p.x-150,p.y-115)>=25.99);
+    assert.ok(p.x<243 || p.y<92);
+    for(const other of points)if(other!==p)assert.ok(Math.hypot(other.x-p.x,other.y-p.y)>32.99);
+  }
+});
+
+test('a shared storefront pin opens every tenant at street zoom, with a scoped search and a route back out',()=>{
+  const ui=page(),shops=Array.from({length:13},(_,i)=>place('Suite '+i,'coffee',18,16));
+  shops.push(place('Uptown','bakery',220,165));
+  const phone=createPhone({$:ui.$,places:()=>shops,state:()=>({x:0,z:0,hours:12})});
+  phone.toggle();ui.click('phone-app-map');
+  const group=()=>ui.$('phone-map-pins').children.find(p=>p.className==='map-pin-group');
+  for(let i=0;i<3;i++){
+    assert.equal(group().textContent,'13');
+    group().click({});
+  }
+  assert.match(group().attributes['aria-label'],/Browse 13/);
+  group().click({});
+  assert.equal(phone.screen,'nearby');
+  assert.equal(ui.$('phone-title').textContent,'13 places here');
+  assert.equal(ui.$('phone-page').textContent,'1 / 3');
+  const input=ui.$('phone-search');
+  input.value='UpTown';input.fire('input');
+  assert.equal(ui.$('phone-empty').hidden,false);
+  input.value='Suite 12';input.fire('input');
+  ui.click('phone-row-0');
+  assert.equal(ui.$('phone-place-name').textContent,'Suite 12');
+  ui.click('phone-back');ui.click('phone-back');
+  assert.equal(phone.screen,'maps');
+  ui.click('phone-map-nearby');
+  input.value='Uptown';input.fire('input');
+  assert.equal(ui.$('phone-row-0-name').textContent,'Uptown');
+});

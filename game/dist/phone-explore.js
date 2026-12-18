@@ -7,7 +7,7 @@ import { bindMapZoom, mapWorldToScreen } from './game-map.js';
 const clamp=(v,min,max)=>Math.max(min,Math.min(max,v));
 const min=geographicToWorld(NYC_BBOX[0],NYC_BBOX[3]),max=geographicToWorld(NYC_BBOX[2],NYC_BBOX[1]);
 const placeKey=p=>JSON.stringify([placeName(p),p.kind,p.x,p.z]);
-export function createPhoneExplore({$,click,worldMap,locations,openPlace,summary}){
+export function createPhoneExplore({$,click,worldMap,locations,openPlace,openGroup,summary}){
   const canvas=$('phone-map-preview'),surface=$('map-touch'),playerMarker=$('phone-map-player'),pointers=new Map();
   const pinLayer=$('phone-map-pins'),pins=new Map();
   let player=null,center=null,span=520,nearby=[],last,local=[],frame=0,dragged=false,gesture=null;
@@ -78,28 +78,57 @@ export function createPhoneExplore({$,click,worldMap,locations,openPlace,summary
   // Two touch pointers already zoom around their midpoint.
   bindMapZoom(surface,zoom,undefined,()=>pointers.size<2);
   function updatePins(places,view,cellSize){
-    const visible=new Map(),groups=new Map();
+    const {width,height}=view,groups=new Map();
+    // Keep small, already readable sets of places separate.
+    const sparse=places.size<=32 && span<=850;
     for(const [key,place] of places){
-      if(!cellSize){visible.set(key,place);continue;}
       const gx=Math.floor(place.x/cellSize),gz=Math.floor(place.z/cellSize);
-      const id=`group/${cellSize}/${gx}/${gz}`;
-      const group=groups.get(id);
-      if(group){group.count++;group.x+=place.x;group.z+=place.z;}
-      else groups.set(id,{key,place,count:1,x:place.x,z:place.z});
+      const id=sparse?key:`group/${cellSize}/${gx}/${gz}`;
+      let group=groups.get(id);
+      if(!group){
+        group={key,id,x:0,z:0,items:[]};
+        groups.set(id,group);
+      }
+      group.x+=place.x;group.z+=place.z;group.items.push(place);
     }
-    for(const [id,group] of groups){
-      if(group.count===1)visible.set(group.key,group.place);
-      else visible.set(id,{count:group.count,x:group.x/group.count,z:group.z/group.count});
+    const ordered=[],visible=new Set();
+    const playerPoint=mapWorldToScreen(player,view);
+    for(const group of groups.values()){
+      const {items}=group;
+      group.x/=items.length;group.z/=items.length;
+      let {x,y}=mapWorldToScreen(group,view);
+      if(x<0 || y<0 || x>width || y>height)continue;
+      // Leave the player's arrow unobscured in the dense overview. The
+      // true centre stays on the pin for zooming and nearest-place lookup.
+      if(items.length>1){
+        const dx=x-playerPoint.x,dy=y-playerPoint.y,d=Math.hypot(dx,dy);
+        if(d<26){
+          x=playerPoint.x+(d?dx/d:1)*26;
+          y=playerPoint.y+(d?dy/d:0)*26;
+        }
+        x=clamp(x,14,width-14);y=clamp(y,14,height-14);
+        if(x>width-58 && y>height-139)x=width-58;
+        if(x<46 && y<40)y=40;
+        if(x<69 && y>height-42)y=height-42;
+      }
+      ordered.push({group,x,y});
     }
-    // Stable geographic ordering keeps overlapping pins in the same stacking order.
-    const ordered=[];
-    for(const [key,place] of visible){
-      const {x,y}=mapWorldToScreen(place,view);
-      if(x < -17 || y < -17 || x > view.width+17 || y > view.height+17){visible.delete(key);continue;}
-      ordered.push({key,place,x,y});
+    // Nearby addresses can fall on opposite sides of a grid boundary.
+    // Prefer the larger group, leaving its anchor stable as the street pans.
+    ordered.sort((a,b)=>b.group.items.length-a.group.items.length || a.group.z-b.group.z || a.group.x-b.group.x);
+    const placed=[];
+    for(const entry of ordered){
+      const {group,x,y}=entry;
+      const cover=placed.find(p=>(x-p.x)**2+(y-p.y)**2 < (sparse?26:33)**2);
+      if(cover)cover.group.items.push(...group.items);
+      else placed.push(entry);
     }
-    ordered.sort((a,b)=>a.y-b.y || a.x-b.x || a.key.localeCompare(b.key));
-    for(const [order,{key,place,x,y}] of ordered.entries()){
+    placed.sort((a,b)=>a.y-b.y || a.x-b.x);
+    for(const [order,{group,x,y}] of placed.entries()){
+      const {items}=group;
+      const key=items.length===1?group.key:'cluster/'+group.id;
+      const place=items.length===1?items[0]:{x:group.x,z:group.z,count:items.length,items};
+      visible.add(key);
       let pin=pins.get(key);
       if(!pin){
         const button=pinLayer.ownerDocument.createElement('button');
@@ -113,16 +142,19 @@ export function createPhoneExplore({$,click,worldMap,locations,openPlace,summary
         click(button,()=>{
           if(pins.get(key)!==pin)return;
           if(!pin.place.count){openPlace(pin.place);return;}
+          if(span<=125 && openGroup){openGroup(pin.place.items);return;}
           center={x:pin.place.x,z:pin.place.z};zoom(.5);
         });
         pinLayer.append(button);
       }
       pin.place=place;
       const button=pin.button;
-      if(place.count && button.textContent!==String(place.count)){
-        button.textContent=String(place.count);button.setAttribute('aria-label',`Zoom in on ${place.count} places`);
+      if(place.count){
+        const action=span<=125?'Browse':'Zoom in on';
+        button.textContent=String(place.count);
+        button.setAttribute('aria-label',`${action} ${place.count} places`);
       }
-      button.style.left=x/view.width*100+'%';button.style.top=y/view.height*100+'%';
+      button.style.left=x/width*100+'%';button.style.top=y/height*100+'%';
       button.style.zIndex=String(order);
     }
     for(const [key,pin] of pins)if(!visible.has(key)){pin.button.remove();pins.delete(key);}
@@ -146,10 +178,10 @@ export function createPhoneExplore({$,click,worldMap,locations,openPlace,summary
     }
     const bounds={minX:c.x-span/2,maxX:c.x+span/2,minZ:c.z-span*height/width/2,maxZ:c.z+span*height/width/2};
     // Query entire edge cells so panning cannot change a group's membership.
-    // Use fixed world-grid sizes for each zoom band. At street detail every
-    // business has its own icon, even in a building with several tenants.
-    const cellSize=span<=200?0:2**Math.floor(Math.log2(28*span/width));
-    const step=cellSize||1,margin=17*span/width;
+    // Use the display size of the pins at each zoom, even when the
+    // window is narrow. Finer cells reveal individual doors on approach.
+    const cellSize=Math.max(1,Math.round((span<=200?37:56)*span/width));
+    const step=cellSize,margin=17*span/width;
     const query={minX:Math.floor((bounds.minX-margin)/step)*step,maxX:Math.ceil((bounds.maxX+margin)/step)*step,
       minZ:Math.floor((bounds.minZ-margin)/step)*step,maxZ:Math.ceil((bounds.maxZ+margin)/step)*step};
     const candidates=new Map();
@@ -160,10 +192,24 @@ export function createPhoneExplore({$,click,worldMap,locations,openPlace,summary
       place.id='map/'+place.x+'/'+place.z+'/'+kind.id;
       candidates.set(placeKey(place),place);
     });
-    for(const p of local)if(filter==='all' || categoryOf(p.kind)===filter)candidates.set(placeKey(p),p);
+    for(const p of local){
+      if(p.x<query.minX || p.x>query.maxX || p.z<query.minZ || p.z>query.maxZ)continue;
+      if(filter==='all' || categoryOf(p.kind)===filter)candidates.set(placeKey(p),p);
+    }
     const inView=p=>p.x>=bounds.minX && p.x<=bounds.maxX && p.z>=bounds.minZ && p.z<=bounds.maxZ;
-    nearby=[...candidates.values()].filter(p=>!center || inView(p))
-      .sort((a,b)=>(a.x-c.x)**2+(a.z-c.z)**2-((b.x-c.x)**2+(b.z-c.z)**2)).slice(0,3);
+    const distance=p=>(p.x-c.x)**2+(p.z-c.z)**2;
+    nearby=[];
+    function consider(p){
+      const d=distance(p);
+      if(nearby.length===3 && d>=distance(nearby[2]))return;
+      let i=nearby.length;
+      while(i>0 && d<distance(nearby[i-1]))i--;
+      nearby.splice(i,0,p);nearby.length=Math.min(nearby.length,3);
+    }
+    for(const p of candidates.values())if(!center || inView(p))consider(p);
+    if(!center && nearby.length<3)for(const p of local){
+      if(!candidates.has(placeKey(p)) && (filter==='all'||categoryOf(p.kind)===filter))consider(p);
+    }
     updatePins(candidates,view,cellSize);
     for(let i=0;i<3;i++){
       const p=nearby[i];$('map-pick-'+i).hidden=!p;
