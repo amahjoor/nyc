@@ -4102,13 +4102,14 @@ function syncScene(dt,controls,fieldApproach) {
 
 function updateFirstPerson(look,vertical,dt,onPitch){
   const p=sim.player, ending=sim.ending, driving=p.mode==='drive'||p.mode==='passenger';
-  const ride=sim.transport.active, anchor=ride??(driving?p.vehicleId:p.mode==='bike'?sim.bike:p.mode==='skate'?p.board:sim.seat??null);
+  const ride=sim.transport.active, anchor=ride??(driving?p.vehicleId:p.mode==='bike'?sim.bike:p.mode==='skate'?p.board:sim.seat??sim.workout.active??null);
   const door=p.move?.access,pass=door?.motion;
   const entering=driving && doorLook?.car===p.vehicleId;
   if(headAnchor!==anchor){
     // Carry the walking eye height into the seat blend, including on a high stool.
     seatedEyeStart=sim.seat && headAnchor===null ? camera.position.y-sim.seat.fromY : null;
     if(pass || entering)headTurn=clamp(angleDifference(yaw,p.angle),-2.8,2.8);
+    else if(sim.workout.active){headTurn=0;headPitch=.072;}
     else if(sim.seat?.bed || sim.seat?.subway || sim.seat?.bus){headTurn=0;headPitch=0;}
     else if(sim.seat||headAnchor?.seatKind){headTurn=clamp(angleDifference(yaw,p.angle),-1.95,1.95);}
     else{yaw=p.angle;headTurn=0;headPitch=p.mode==='bike'?.17:0;}
@@ -4149,7 +4150,7 @@ function updateFirstPerson(look,vertical,dt,onPitch){
     camera.position.set(p.x+Math.sin(p.angle)*forward,p.y+height,p.z+Math.cos(p.angle)*forward);
     camera.rotation.set(-headPitch-ride.pitch,Math.PI+yaw+lookBackTurn,-ride.roll*.5,'YXZ');
   }else{
-    if(p.mode==='bike'||p.mode==='skate'||sim.seat){headTurn=clamp(headTurn+look,-1.95,1.95);yaw=p.angle+headTurn;}
+    if(p.mode==='bike'||p.mode==='skate'||sim.seat||sim.workout.active){headTurn=clamp(headTurn+look,-1.95,1.95);yaw=p.angle+headTurn;}
     else if(!interaction?.reading?.held){yaw+=look;if(!p.inPickup && !p.reaction && !p.move && !(p.swing>0 && sim.meleeAction?.target) && !ending)p.angle=yaw;}
     const floor=(p.y??roomGroup?.userData.floorY??0)+(subwayVisit?.stairs()?.offset??sim.fireFlight()?.offset??0);
     const height=playerBody?.rig.height??PLAYER_LOOK.height;
@@ -4169,10 +4170,10 @@ function updateFirstPerson(look,vertical,dt,onPitch){
       const mesh=playerBody.mesh;
       playerBody.eyePosition(eyeGoal);
       // Lean over the collar as the gaze lowers toward the hands and feet.
-      const lean=interaction?.reading?.held?0:(sim.seat?.018:.08)*height*Math.sin(Math.max(0,headPitch))*(1-(playerBody.inspect?.weight||0));
+      const lean=interaction?.reading?.held || sim.workout.active ? 0 : (sim.seat?.018:.08)*height*Math.sin(Math.max(0,headPitch))*(1-(playerBody.inspect?.weight||0));
       eyeGoal.x+=lean*Math.sin(yaw);eyeGoal.z+=lean*Math.cos(yaw);
       const dx=eyeGoal.x-p.x, dz=eyeGoal.z-p.z, reach=Math.hypot(dx,dz);
-      if(reach>.24 && !sim.seat?.bed && (sim.room || subwayVisit || sim.isBlocked(eyeGoal.x,eyeGoal.z,.2))){
+      if(reach>.24 && !sim.workout.active && !sim.seat?.bed && (sim.room || subwayVisit || sim.isBlocked(eyeGoal.x,eyeGoal.z,.2))){
         // At a wall keep the leaning body and its eye together inside the
         // player's collision footprint. showPlayer sets the root anew each frame.
         const excess=(reach-.24)/reach;
@@ -4209,6 +4210,12 @@ function updateFirstPerson(look,vertical,dt,onPitch){
       if(r?.fall) fall=Math.sin(r.angle)*(1-Math.min(1,r.recover/1.5));
     }
     let sightPitch=headPitch;
+    const set=sim.workout.active;
+    if(set){
+      const tilt=['reformer','weightBench'].includes(set.machine.shape)?-1.036:
+        ['push','climber'].includes(set.drill.id) ? 1.06 : set.drill.id==='pull' ? -.48 : .19;
+      sightPitch=clamp(headPitch+set.blend*tilt,-1.48,1.4);
+    }
     if(sim.seat?.bed)sightPitch=clamp(headPitch-.47*sim.seat.bed.lean,-1.48,1.4);
     if(p.mode==='walk' && !sim.seat && !p.reaction && !phoneHand?.amount){
       const move=p.move;
@@ -4544,7 +4551,7 @@ function updateCamera(dt,roomTilt) {
   if(indoorView){
     const working=pizzaShift?.state?.venue.id===sim.room.place.id && !sim.seat && !p.armed;
     const lean=sim.seat?.bed?.lean||0;
-    followInRoom(camera,sim.room,p,yaw,playerCentreHeight()-.287*lean,roomTilt,dt,sim.seat,working);
+    followInRoom(camera,sim.room,p,yaw,playerCentreHeight()-.287*lean,roomTilt,dt,sim.seat,working,sim.workout.active);
     chaseHeight=null;chaseEyeOffset=null;snapChase=false;return;
   }
   // A manual orbit owns the view for 1.1 seconds. Ease assistance back in so

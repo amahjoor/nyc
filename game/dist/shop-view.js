@@ -24,7 +24,7 @@ export function doorwayFraming(player,room,yaw) {
 export function createRoomCamera(){
   const ray=new THREE.Ray(),bounds=new THREE.Box3(),hit=new THREE.Vector3();
   let lastRoom=null,reach=0,tilt=0,work=0;
-  return function update(camera,room,p,yaw,centre,vertical,dt,seat,working=false){
+  return function update(camera,room,p,yaw,centre,vertical,dt,seat,working=false,workout=null){
     const stairs=room.stairs;
     const sameStairs=stairs && (room.venue?lastRoom?.place===room.place:lastRoom?.property===room.property);
     const changed=lastRoom!==room && !sameStairs;
@@ -35,10 +35,16 @@ export function createRoomCamera(){
     work=THREE.MathUtils.damp(work,working?1:0,6,dt);
     tilt=THREE.MathUtils.clamp(tilt+(vertical||0),-.5,.65);
     const gap=Math.hypot(room.a,room.b),inside=THREE.MathUtils.smoothstep(gap,.72,1.98);
+    // A bench, mat or reformer moves the subject below the standing
+    // axis. Lower the target smoothly without taking away the orbit.
+    const bench=workout && ['weightBench','reformer'].includes(workout.machine.shape);
+    const mat=workout && ['push','climber'].includes(workout.drill.id);
+    const floorWork=(bench || mat)?workout.blend:0;
+    centre=THREE.MathUtils.lerp(centre,mat ? .265 : .532,floorWork);
     const floor=room.floor??p.y,focus=p.y-floor+THREE.MathUtils.lerp(1.45,centre+.14+.51*work,inside);
     const pad=.134,b=Math.max(pad,room.b),skew=room.skew||0;
     const sin=Math.sin(yaw),cos=Math.cos(yaw);
-    let slope=.18+tilt+.39*work+(seat?.bed?.lean||0)*.405;
+    let slope=.18+tilt+.39*work+.322*floorWork+(seat?.bed?.lean||0)*.405;
     const side=(.146+.143*work)*inside;
     const dx=-sin-side*cos,dz=-cos+side*sin;
     const db=-dx*room.nx-dz*room.nz,da=dx*room.tx+dz*room.tz-skew*db;
@@ -68,7 +74,7 @@ export function createRoomCamera(){
     if(gallery && !room.onFlight && slope>0)
       back=Math.min(back,Math.max(0,(((room.deck||0)+1)*gallery.rise-.37-focus)/slope));
     for(const t of stairs?.solids??(room.core&&room.deck?room.core.upper:room.things)){
-      if(!t.solid || t===seat?.fixture)continue;
+      if(!t.solid || t===seat?.fixture || t===workout?.machine)continue;
       const low=t.y||0;
       if(low+t.h+pad<focus+Math.min(0,slope*back)||low-pad>focus+Math.max(0,slope*back))continue;
       bounds.min.set(t.a-t.w/2-pad,low-pad,t.b-t.d/2-pad);

@@ -284,3 +284,21 @@ test('street compaction leaves the original lens intact and skips auxiliary view
   camera.position.z=.12;
   assert.equal(lens(view,camera),null);
 });
+
+test('the room camera clears the mounted machine and respects a second machine behind it',()=>{
+  const bike={a:0,b:4,w:.56,d:1.14,h:1.17,shape:'spinBike',solid:true};
+  const others={...bike,b:2.3,shape:'treadmill',h:1.65};
+  const room={x:5,z:-11,floor:4,width:7,depth:9,tx:1,tz:0,nx:0,nz:1,a:0,b:4,things:[bike,others]};
+  const [x,z]=roomPoint(room,0,4),p={x,z,y:4,angle:Math.PI};
+  const camera=new THREE.PerspectiveCamera(),follow=createRoomCamera();
+  const set={machine:bike,blend:1,drill:{id:'ride'}};
+  follow(camera,room,p,Math.PI,.94,0,1/60,null,false,set);
+  assert.ok(camera.position.z-z>.84 && camera.position.z-z<1.2);
+  const before=camera.position.y;
+  set.machine.shape='weightBench';
+  follow(camera,room,p,Math.PI,.94,0,1/60,null,false,set);
+  assert.ok(camera.position.y<before);
+  room.things.pop();
+  for(let i=0;i<60;i++)follow(camera,room,p,Math.PI,.94,0,1/60,null,false,set);
+  assert.ok(camera.position.z-z>2.63);
+});

@@ -70,7 +70,8 @@ export function trainingSpot(r,t){
     barbellRack:.075,heavyBag:1.02,cableStation:t.d*.5+.414,
     dumbbells:(fa?t.w:t.d)*.5+.528,
   }[t.shape];
-  const da=-fa,db=-fb;
+  const reverse=t.shape==='weightBench' || t.shape==='reformer';
+  const da=reverse?fa:-fa,db=reverse?fb:-fb;
   const [x,z]=roomPoint(r,t.a,t.b),[xx,zz]=roomPoint(r,t.a+da,t.b+db);
   return {a:t.a+fa*offset,b:t.b+fb*offset,angle:Math.atan2(xx-x,zz-z),
     up:t.shape==='treadmill' ? .264 : t.shape==='barbellRack' ? .066 : t.shape==='exerciseMat' ? .054 : 0};
