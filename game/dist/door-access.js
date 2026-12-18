@@ -6,11 +6,13 @@ export function blocksApproach(fronts,x,z,radius,half=0,tx=0,tz=0) {
   const reach=4+radius+half;
   for(const f of fronts) {
     const dx=x-f.x,dz=z-f.z;
-    if(Math.abs(dx)>reach || Math.abs(dz)>reach)continue;
+    const driveway=f.place?.kind==='parking',space=driveway?reach+6:reach;
+    if(Math.abs(dx)>space || Math.abs(dz)>space)continue;
     const along=dx*f.tx+dz*f.tz;
-    if(Math.abs(along)>.62+radius+half*Math.abs(tx*f.tx+tz*f.tz))continue;
+    const halfWidth=driveway?Math.min(4.8,(f.width??7)*.5)+.23:f.place?.kind==='school'?1.76:.62;
+    if(Math.abs(along)>halfWidth+radius+half*Math.abs(tx*f.tx+tz*f.tz))continue;
     const out=dx*f.nx+dz*f.nz,extent=radius+half*Math.abs(tx*f.nx+tz*f.nz);
-    if(out>=-extent && out<3.55+extent)return true;
+    if(out>=-extent && out<(driveway?8:3.55)+extent)return true;
   }
   return false;
 }

@@ -117,7 +117,7 @@ void main() {
 /**
  * @param {object} options scene to add furniture to; renderer for the light map; getLamps returns lamp records.
  */
-export function createStreetLife({ scene, renderer = null, getLamps = () => [], getTrees = () => [], physics = null } = {}) {
+export function createStreetLife({ scene, renderer = null, getLamps = () => [], getTrees = () => [], physics = null, kerbHeight = null } = {}) {
   const accelerated = supportsFloatTargets(renderer);
   const group = new THREE.Group(); group.name = 'Street furniture'; scene?.add(group);
   const sight=streetFrustum();
@@ -167,11 +167,12 @@ export function createStreetLife({ scene, renderer = null, getLamps = () => [], 
   if (target) { target.texture.name = 'City light map'; shared.uNycLightMap.value = target.texture; }
 
   const dummy = new THREE.Object3D(), clearColor = new THREE.Color(), tint = new THREE.Color();
+  let approaches,clearTrees=[];
   let lamps = [], lampBodies = [], lampSource = null, treeSource = null, treeCount = 0, treeFocus = null, disposed = false;
   const branches = renderer?.isWebGLRenderer && typeof Image !== 'undefined'
     ? createStreetBranches(group,branchMaterial,()=>{treeFocus=null;}) : null;
   function placeTrees(list, focus) {
-    treeSource = list; treeFocus = { x: focus.x, z: focus.z };
+    treeFocus = { x: focus.x, z: focus.z };
     // Nearest first, so a crowded district thins from the edge and not at random.
     const near = [];
     for (const tree of list) { const distance = Math.hypot(tree.x - focus.x, tree.z - focus.z); if (distance < TREE_RANGE) near.push([distance, tree]); }
@@ -224,8 +225,32 @@ export function createStreetLife({ scene, renderer = null, getLamps = () => [], 
     branches?.finish(branchCount);
     physics?.replace('tree', stems);
   }
-  function placeLamps(list) {
-    lamps = list.slice(0, MAX_LAMPS); lampSource = list;
+  function placeLamps(list,sites) {
+    lampSource=list;
+    lamps=[];
+    for(const original of list){
+      if(lamps.length>=MAX_LAMPS)break;
+      if(!sites?.spaces.length || !sites.driveway(original,.63)){
+        lamps.push(original);
+        continue;
+      }
+      // The entrance is newer than the kerb survey. Move the whole
+      // fixture, including the pool of light and the solid base, to
+      // the nearest walkable strip along this same kerb.
+      if(!kerbHeight)continue;
+      let replacement;
+      for(let d=.75;d<=7.5 && !replacement;d+=.75)for(const side of [1,-1]){
+        const {x,z,nx,nz}=original;
+        const lamp={...original,x:x+side*nz*d,z:z-side*nx*d};
+        if(sites.driveway(lamp,.63))continue;
+        const y=kerbHeight(lamp.x,lamp.z);
+        if(!Number.isFinite(y) || Math.abs(y-original.y)>.62)continue;
+        const near=t=>(t.x-lamp.x)**2+(t.z-lamp.z)**2<2.25;
+        if(clearTrees.some(near) || list.some(t=>t!==original && near(t)) || lamps.some(near))continue;
+        replacement={...lamp,y};break;
+      }
+      if(replacement)lamps.push(replacement);
+    }
     lampBodies = [];
     lamps.forEach((lamp, i) => {
       dummy.position.set(lamp.x, lamp.y, lamp.z);
@@ -261,21 +286,25 @@ export function createStreetLife({ scene, renderer = null, getLamps = () => [], 
       if(roomOnly){
         contacts.update(focus,{enabled,player,body,posedJoint,
           rooms:roomOnly.actors?[roomOnly]:[],people:roomOnly.visitors||[]});
-      }else contacts.update(focus,{...actors, lamps, trees:treeSource || []});
+      }else contacts.update(focus,{...actors, lamps, trees:clearTrees});
     },
     /**
      * @param {{x:number,z:number}} focus centre of the light map
      * @param {object} frame lights 0..1 (lamps on), cars with x, z, y, angle and parked, spots for any other light from above
      */
-    update(focus, { lights = 0, cars = [], overview = false, spots = [], rooms = [], player=null } = {}) {
+    update(focus, { lights = 0, cars = [], overview = false, spots = [], rooms = [], player=null, sites=null } = {}) {
       if (disposed) return;
       const shops=overview?[]:Array.from(rooms).filter(view=>!view.partitioned);
       updateHumanLights(shops,player);
       group.visible = !overview;
-      const list = getLamps();
-      if (list !== lampSource) placeLamps(list);
-      const trees = getTrees();
-      if (trees !== treeSource || !treeFocus || Math.hypot(focus.x - treeFocus.x, focus.z - treeFocus.z) > 17) placeTrees(trees, focus);
+      const list=getLamps(),trees=getTrees(),changed=approaches!==sites?.spaces;
+      approaches=sites?.spaces;
+      if(changed || trees!==treeSource){
+        treeSource=trees;treeFocus=null;
+        clearTrees=approaches?.length?trees.filter(t=>!sites.driveway(t,(t.girth??.2)/2+.35)):trees;
+      }
+      if (changed || list!==lampSource) placeLamps(list,sites);
+      if (!treeFocus || Math.hypot(focus.x - treeFocus.x, focus.z - treeFocus.z) > 17) placeTrees(clearTrees,focus);
       // A lens is far brighter than the wall beside it; let it bloom.
       lensMaterial.color.setRGB(1, .86, .62).multiplyScalar(5.5 * lights);
       if (!target) return;

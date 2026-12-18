@@ -34,3 +34,16 @@ test('the ends of long benches count, and a bench clear of the door is retained'
   assert.ok(!blocksApproach(fronts,0,4,.25));
   assert.ok(!blocksApproach(fronts,0,-2,.25));
 });
+
+test('a tyre path, the ticket walk and a school double door stay clear of kerb furniture',()=>{
+  const f={x:0,z:0,tx:-1,tz:0,nx:0,nz:1,width:7,place:{kind:'parking'}};
+  assert.equal(blocksApproach([f],3.82,7.1,.25),true);
+  assert.equal(blocksApproach([f],4,4,.13),false);
+  assert.equal(blocksApproach([f],4,4,.13,1.2,-1,0),true);
+  assert.equal(blocksApproach([f],1.3,9,.25),false);
+  f.place.kind='school';
+  assert.equal(blocksApproach([f],1.7,2.2,.3),true);
+  assert.equal(blocksApproach([f],2.2,2.2,.3),false);
+  f.place.kind='bakery';
+  assert.equal(blocksApproach([f],1.7,2.2,.3),false);
+});
