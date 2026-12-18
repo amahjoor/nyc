@@ -84,14 +84,15 @@ export function packActor(p, member, key, pedestrian=false, driverIndex=-1) {
 const hairStages=['settling into the chair','combing sections','cutting hair','styling hair','checking the mirror'];
 const hairId=id=>typeof id==='string' && /^[a-z\d_-]{1,64}$/.test(id);
 const responseTasks=['','carry','notes','evidence','photograph','check','survey','treat','interview'];
-const equipmentTypes=['camera','pad','marker','medicalKit','stretcher','transfer','sling','coveredSling','chair','coveredChair'];
+const equipmentTypes=['camera','pad','marker','medicalKit','stretcher','transfer','chair','coveredChair'];
 function validResponse(h){
   return Array.isArray(h) && h.length===7 && (h[0]==='' || hairId(h[0])) && responseTasks.includes(h[1]) &&
     h.slice(2,4).every(n=>finite(n,.35) && n>=0) && finite(h[4],1.2) && h[4]>=0 &&
     finite(h[5],1) && h[5]>=0 && finite(h[6],1.58);
 }
 export function validResponseGear(rows){
-  return Array.isArray(rows) && rows.length<=8 && rows.every(r=>Array.isArray(r) && r.length===7 &&
+  return Array.isArray(rows) && rows.length<=8 && rows.every(r=>Array.isArray(r) &&
+    (r.length===7 || r.length===8 && (r[1]==='chair' || r[1]==='coveredChair') && finite(r[7],.26) && r[7]>=0) &&
     text(r[0],96) && equipmentTypes.includes(r[1]) && r.slice(2,6).every(x=>finite(x)) && finite(r[6],1.58));
 }
 function validHaircut(h){

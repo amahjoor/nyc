@@ -1,5 +1,5 @@
 import {Parts} from './transport-models.js';
-import {HALF,COMPACT_HALF,NARROW_HALF,frameGrip,litterHeight} from './stretcher.js';
+import {HALF,NARROW_HALF,frameGrip,litterHeight} from './stretcher.js';
 import {responseGrip} from './response-pose.js';
 import {carPoint} from './car-door.js';
 
@@ -43,13 +43,19 @@ function litter(p,half,covered){
     p.oval([0,.058,-.707],[.184,.057,.166],white);
     p.box([0,.055,.33],[.401,.042,.587],0xb9ced5);
   }
-  for(const s of [-1,1]){
-    p.rod([s*side,0,-handle],[s*side,0,handle],.019,yellow);
-    for(const z of [-handle,handle]){
-      p.rod([s*side,0,z-.071],[s*side,0,z+.071],.022,rubber);
-      p.rod([s*side,0,z-.072],[s*side,0,z-.086],.024,black);
-      p.rod([s*side,0,z+.072],[s*side,0,z+.086],.024,black);
-    }
+  for(const s of [-1,1])p.rod([s*side,0,-handle],[s*side,0,handle],.019,yellow);
+  for(const end of [-1,1]){
+    const build=g=>{
+      const z=end*handle;
+      for(const s of [-1,1]){
+        if(compact)g.rod([s*side,0,z-end*.327],[s*side,0,z],.014,silver);
+        g.rod([s*side,0,z-.071],[s*side,0,z+.071],.022,rubber);
+        g.rod([s*side,0,z-.072],[s*side,0,z-.086],.024,black);
+        g.rod([s*side,0,z+.072],[s*side,0,z+.086],.024,black);
+      }
+    };
+    if(compact)p.pivot('rail'+end,[0,0,0],build);
+    else build(p);
   }
   if(!covered)return;
   // A fitted opaque cover has its own outline, seam and retention straps.
@@ -119,7 +125,6 @@ function marker(p){
 const builders={
   camera,pad,medicalKit,marker,
   stretcher:p=>litter(p,HALF,false),transfer:p=>litter(p,HALF,true),
-  sling:p=>litter(p,COMPACT_HALF,false),coveredSling:p=>litter(p,COMPACT_HALF,true),
   chair:p=>litter(p,NARROW_HALF,false),coveredChair:p=>litter(p,NARROW_HALF,true)
 };
 export function gearFor(key){
@@ -136,8 +141,7 @@ function litterRow({frame,car,patient,unit,time},extras){
   if(frame.load>=1)return null;
   const covered=frame.loaded && unit==='recovery';
   const large=frame.half>=1;
-  const type=large ? (covered?'transfer':'stretcher') :
-    frame.half===COMPACT_HALF ? (covered?'coveredSling':'sling') : (covered?'coveredChair':'chair');
+  const type=large ? (covered?'transfer':'stretcher') : (covered?'coveredChair':'chair');
   // Align both ends to the two people's feet on stairs. Align to the van
   // during loading, keeping the same patient and stretcher together.
   const load=frame.load || 0, t=load*load*(3-2*load);
@@ -155,7 +159,12 @@ function litterRow({frame,car,patient,unit,time},extras){
       time,frameTilt:pitch,carry:null});
     extras.push(frame.figure);
   }
-  return [car.id+'-lift',type,x,y,z,angle,pitch];
+  const row=[car.id+'-lift',type,x,y,z,angle,pitch];
+  if(!large){
+    const grip=frameGrip({...frame,tilt:0});
+    row.push(Math.max(0,frame.half-grip.forward-(NARROW_HALF-.157)));
+  }
+  return row;
 }
 
 export function gearRows(teams,player,extras) {
@@ -189,13 +198,17 @@ export function gearDisplay(field){
   return function update(rows=[]){
     if(!rows.length && !models.size)return;
     const keep=new Set();
-    for(const [id,type,x,y,z,angle,pitch] of rows){
+    for(const [id,type,x,y,z,angle,pitch,slide=0] of rows){
       const key=id+'/'+type;
       let group=models.get(key);
       if(!group){
         group=gearFor(type);
         if(!group)continue;
         field.add(group);models.set(key,group);
+      }
+      if(type==='chair' || type==='coveredChair'){
+        group.getObjectByName('rail1').position.z=slide;
+        group.getObjectByName('rail-1').position.z=-slide;
       }
       group.position.set(x,y,z);
       group.rotation.set(pitch,angle,0,'YXZ');

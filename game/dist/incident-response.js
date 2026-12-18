@@ -105,7 +105,7 @@ function beginWork(police,team,patient){
     a.goal=workPosition(police,a,a.witness||site,view,first);
     if(!a.goal)return false;
     first??=a.goal;
-    a.ready=false;a.footRoute=a.roomRoute=null;
+    a.ready=false;a.footRoute=a.roomRoute=a.checkedApproach=null;
   }
   orderEntry(team,police.sim);
   stage(team,'approaching');
@@ -119,10 +119,11 @@ function travel(police,team,dt){
     if(result.done){
       team.planning=null;
       if(result.value){
-        team.path=team.aisle ? team.aisle.concat(result.value.slice(1)) : result.value;
+        team.path=team.aisle ? team.aisle.concat(result.value) : result.value;
         const spots=handles(team.path[0],file.view,(x,z)=>police.sim.groundHeight(x,z));
         for(let i=0;i<people.length;i++){
           people[i].goal=spots[i];
+          people[i].roomRoute=null;
           people[i].ready=false;
         }
         orderEntry(team,police.sim);
@@ -142,6 +143,19 @@ function travel(police,team,dt){
     if(a.witness && a.room===file.view && gap(a,a.witness)<1.63 &&
        shopAisle(file.view).clear(roomLocal(file.view.plan,a.x,a.z),roomLocal(file.view.plan,a.witness.x,a.witness.z),.08)){
       a.ready=true;pose(a,'idle',dt,a.witness);continue;
+    }
+    // Pick a free side of the counter at the threshold. Waiting for a
+    // collision to reroute can trap a carrier in a single-file aisle once
+    // their partner is at the opposite end.
+    if(file.view && a.room===file.view && a.checkedApproach!==a.goal){
+      a.checkedApproach=a.goal;
+      const {sim}=police,player=sim.player;
+      if(!a.witness && Math.abs(player.y-file.view.floor)<1.5){
+        const at=roomLocal(file.view.plan,a.x,a.z);
+        const open=aroundPeople(file.view,[player],at);
+        const path=shopAisle(file.view).route(at,a.goal,open);
+        if(path)a.roomRoute={goal:a.goal,open,path,until:sim.elapsed+18};
+      }
     }
     const reach=team.path?.length ? .17 : .3;
     a.ready=reachPosition(police,a,a.goal,file.view,pace,dt,reach);

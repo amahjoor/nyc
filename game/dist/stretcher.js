@@ -6,10 +6,10 @@ import {treadHeight} from './shop-entrance.js';
 const TURN=Math.PI/8;
 export const HALF=1.08;
 export const COMPACT_HALF=.49;
-export const NARROW_HALF=.42;
-export const litterHeight=frame=>.24+.68*frame.lift;
+export const NARROW_HALF=.42,STREET_HALF=.785;
+export const litterHeight=frame=>frame.half<1?.666+.254*frame.lift:.24+.68*frame.lift;
 export function frameGrip(frame){
-  const compact=frame.half<1,forward=compact?.157:.239,tilt=frame.tilt||0;
+  const compact=frame.half<1,forward=compact?.157+Math.max(0,frame.half-COMPACT_HALF)*.46:.239,tilt=frame.tilt||0;
   return {side:compact?.165:.227,forward:forward*Math.cos(tilt),y:litterHeight(frame),rise:forward*Math.sin(tilt)};
 }
 const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
@@ -112,10 +112,11 @@ export function stepLitter(frame,path,dt){
   while(path.length && budget>0){
     const next=path[0];
     const arc=wrap(next.angle-frame.angle);
-    const distance=Math.max(gap(frame,next),HALF*Math.abs(arc));
+    const change=(next.half??HALF)-(frame.half??HALF);
+    const distance=Math.max(gap(frame,next),HALF*Math.abs(arc),Math.abs(change)*2.4);
     const t=distance>budget?budget/distance:1;
     frame.x=mix(frame.x,next.x,t);frame.z=mix(frame.z,next.z,t);
-    frame.angle+=arc*t;
+    frame.angle+=arc*t;frame.half=(frame.half??HALF)+change*t;
     budget-=distance;
     if(t===1)path.shift();
   }
@@ -126,9 +127,20 @@ const streets=[[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]];
 // Price the approach to the rear doors while both people are still walking
 // to the patient. Do only a bounded number of collision tests each frame.
 export function* carryStreet(sim,car,target,fromDoor=false){
+  const half=fromDoor?target.half??HALF:HALF;
+  // Extend the telescoping handles after clearing the doorway. Include
+  // the extra room in collision queries before either carrier steps out.
+  if(half<1){
+    const open=yield* planStreet(sim,car,target,fromDoor,STREET_HALF);
+    if(open)return open;
+  }
+  return yield* planStreet(sim,car,target,fromDoor,half);
+}
+
+function* planStreet(sim,car,target,fromDoor,half){
   const goal=carPoint(car,0,-4.3);
   const start=fromDoor?target:goal, end=fromDoor?goal:target;
-  const heading=fromDoor?start.angle:car.angle,half=fromDoor?start.half??HALF:HALF;
+  const heading=fromDoor?start.angle:car.angle;
   const step=.4,cache=new Map(),seen=new Map(),fringe=new Heap();
   const floor=sim.groundHeight(start.x,start.z);
   function clear(x,z){

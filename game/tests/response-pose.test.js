@@ -10,7 +10,7 @@ import {createHuman} from '../dist/human.js';
 import {designOf,responseAppearance} from '../dist/human-cast.js';
 import {limbFit} from '../dist/limb-fit.js';
 import {fitResponseHands,responseGrip} from '../dist/response-pose.js';
-import {HALF,COMPACT_HALF,NARROW_HALF,frameGrip} from '../dist/stretcher.js';
+import {HALF,COMPACT_HALF,NARROW_HALF,STREET_HALF,frameGrip} from '../dist/stretcher.js';
 import {stepPace} from '../dist/incident-walk.js';
 
 const file=name=>readFileSync(new URL('../dist/'+name,import.meta.url));
@@ -38,7 +38,7 @@ function checkHands(rig,pose,grip,accuracy){
 test('the carriers keep both grips through the lift and when travelling in either direction',()=>{
   for(const role of ['medical','recovery','examiner'])for(const i of [0,1]){
     const {rig}=person(role,i);
-    for(const half of [HALF,COMPACT_HALF,NARROW_HALF]){
+    for(const half of [HALF,COMPACT_HALF,NARROW_HALF,STREET_HALF]){
       const base=motion.sample('crouch',.31),stand=motion.sample('idle',.45);
       for(let j=0;j<=8;j++){
         const lift=j/8,cue=motion.blend(base,stand,lift*lift*(3-2*lift),motion.newPose());
@@ -46,8 +46,12 @@ test('the carriers keep both grips through the lift and when travelling in eithe
         checkHands(rig,fitPose(motion,rig,cue),responseGrip({task:'carry',contact}),.027);
       }
       for(let k=-6;k<6;k++){
-        const grip={...frameGrip({half,lift:1}),engage:1};
-        checkHands(rig,fitPose(motion,rig,motion.sample('walk',k/6)),grip,.005);
+        const contact={...frameGrip({half,lift:1}),engage:1},grip=responseGrip({task:'carry',contact});
+        for(const clip of ['walk','soccerShuffleLeft','soccerShuffleRight']){
+          const pose=fitPose(motion,rig,motion.sample(clip,k/6));
+          checkHands(rig,pose,grip,.005);
+          if(half<1)assert.ok(limbFit(rig,pose).frame(rig.index.get('Head')).p.z<.09);
+        }
       }
     }
   }

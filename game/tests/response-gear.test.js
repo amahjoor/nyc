@@ -2,7 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Group,Box3} from '../dist/vendor/three.module.min.js';
 import {gearDisplay,gearFor,gearRows} from '../dist/response-gear.js';
-import {HALF,COMPACT_HALF,NARROW_HALF} from '../dist/stretcher.js';
+import {HALF,COMPACT_HALF,NARROW_HALF,STREET_HALF,litterHeight,stepLitter,frameGrip} from '../dist/stretcher.js';
+import {validResponseGear} from '../dist/shared-scene.js';
+
 const player={x:1,z:1},patient={look:{member:6,height:1.74}};
 const transport=(half,unit)=>({
   people:[],unit,time:1.23,phase:'carrying',car:{id:'van',x:0,y:5,z:10,angle:0},patient,
@@ -58,4 +60,28 @@ test('the same field equipment tracks the task, leaves with its owner and never 
   teams[0].phase='returning';showTeam();
   assert.equal(field.children.length,0);
   assert.equal(gearFor('__proto__'),null);
+});
+
+test('the stair chair stays above the floor and extends its rails smoothly on the pavement',()=>{
+  const team=transport(NARROW_HALF,'medical'),f=team.frame,field=new Group(),draw=gearDisplay(field);
+  f.lift=0;f.tilt=0;
+  const base=gearFor('chair'),box=new Box3().setFromObject(base);
+  assert.ok(box.min.y+litterHeight(f)>0);
+  f.lift=1;
+  const path=[{...f,half:STREET_HALF}];
+  let previous=0;
+  for(let i=0;i<60 && path.length;i++){
+    stepLitter(f,path,1/60);
+    const rows=gearRows([team],player,[]);
+    assert.ok(validResponseGear(rows));
+    draw(rows);
+    const dz=field.getObjectByName('rail1').position.z;
+    assert.equal(field.getObjectByName('rail-1').position.z,-dz);
+    assert.ok(dz>previous && dz-previous<.011);
+    assert.ok(Math.abs(NARROW_HALF-.157+dz-f.half+frameGrip(f).forward)<1e-5);
+    previous=dz;
+  }
+  assert.ok(previous>.2);
+  assert.equal(f.half,STREET_HALF);
+  assert.equal(path.length,0);
 });
