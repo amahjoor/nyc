@@ -456,7 +456,7 @@ class CityStream {
         .replace('#include <clipping_planes_pars_fragment>', `#include <clipping_planes_pars_fragment>\nvarying vec2 vFacade;\nflat varying vec2 vFacadeWall;\nvarying vec3 vFirstWorld;\nvarying vec3 vFirstNormal;\n${SHOP_OPENING_GLSL}\n${HOUSE_OPENING_GLSL}`)
         .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
           if ( uNycRoom.w > 0.5 ) discard;
-          if ( uNycHouseCount > 0 && nycFrontRoom( vFirstWorld ) ) discard;
+          if ( (uNycHouseCount > 0 || uNycLandmark.w > 0.0) && nycFrontRoom( vFirstWorld ) ) discard;
           if ( vFacadeWall.x > 0.004 && vFacade.y < 8.0 && nycShopOpening( vFirstWorld, normalize( vFirstNormal ) ) > -0.06 ) discard;`);
     };
     this.material.name = 'Official citywide measured surfaces';

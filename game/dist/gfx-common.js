@@ -59,6 +59,8 @@ export const shared = {
   // outward normal, visible height, and maximum depth behind the glass.
   uNycHouses: { value: Array.from({length:4},()=>new THREE.Vector4()) },
   uNycHouseCount: { value:0 },
+  uNycLandmark: { value:new THREE.Vector4(0,0,0,0) },
+  uNycLandmarkSize: { value:new THREE.Vector4() },
 };
 
 export const CASCADES = 3;

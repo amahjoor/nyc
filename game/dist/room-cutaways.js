@@ -35,7 +35,7 @@ export function createRoomCutaways(onRooms) {
     bounds.makeEmpty();
     previous.forEach(({plan, floor}, i) => {
       const rise=plan.stairs?.rise??0,depth=plan.stairs?.end??plan.depth;
-      const low=floor-rise,high=floor+rise+(plan.ceiling||CEILING);
+      const low=floor-rise+Math.min(0,plan.core?.entryY||0),high=floor+rise+(plan.ceiling||CEILING);
       texture.image.data.set([plan.x, plan.z, low, high, plan.tx, plan.tz, plan.nx, plan.nz,
         plan.width / 2, depth, plan.skew || 0, 0], 12 * i);
       for (const a of [-plan.width / 2, plan.width / 2]) for (const b of [0, depth]) {

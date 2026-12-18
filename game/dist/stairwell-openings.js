@@ -19,7 +19,8 @@ export function createStairwellOpenings(range, capacity) {
   const bounds = new THREE.Vector4();
   const enabled = { value: false };
   const cabin=new THREE.Vector4(0,0,0,0),cabinDir=new THREE.Vector2();
-  const uniforms = { stairCabin:{value:cabin},stairCabinDir:{value:cabinDir},stairGrid: { value: texture }, stairBounds: { value: bounds }, stairOpen: enabled };
+  const shop=new THREE.Vector4(),shopDir=new THREE.Vector4();
+  const uniforms = { shopOpening:{value:shop}, shopAxis:{value:shopDir}, stairCabin:{value:cabin},stairCabinDir:{value:cabinDir},stairGrid: { value: texture }, stairBounds: { value: bounds }, stairOpen: enabled };
   let count = 0;
 
   const fragment = /* glsl */`
@@ -28,7 +29,16 @@ export function createStairwellOpenings(range, capacity) {
     uniform bool stairOpen;
     uniform vec4 stairCabin;
     uniform vec2 stairCabinDir;
+    uniform vec4 shopOpening;
+    uniform vec4 shopAxis;
     bool insideStairwell(vec3 world) {
+      // A sloped street can otherwise fill a landmark's lower floor.
+      if(shopOpening.w>0. && abs(world.y-shopOpening.y)<2.9){
+        vec2 d=world.xz-shopOpening.xz;
+        float depth=-dot(d,shopAxis.xy);
+        if(depth>=0. && depth<shopAxis.z &&
+           abs(dot(d,vec2(shopAxis.y,-shopAxis.x)))<shopOpening.w)return true;
+      }
       if(stairCabin.w>.5 && abs(world.y-stairCabin.y)<1.){
         vec2 d=world.xz-stairCabin.xz;
         if(abs(dot(d,stairCabinDir))<.78 && abs(dot(d,vec2(stairCabinDir.y,-stairCabinDir.x)))<.78)return true;
@@ -50,6 +60,12 @@ export function createStairwellOpenings(range, capacity) {
   `;
 
   return {
+    landmark(view) {
+      if(!view){shop.w=0;return;}
+      const r=view.plan;
+      shop.set(r.x,view.floor+r.core.entryY,r.z,r.core.span*.5-.011);
+      shopDir.set(r.nx,r.nz,r.core.design==='cube'?r.core.span:r.depth-.011,0);
+    },
     cabinAt(portal) {
       if(!portal){cabin.w=0;return;}
       cabin.set(portal.x,portal.y,portal.z,1);
