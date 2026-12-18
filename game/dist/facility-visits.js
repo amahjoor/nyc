@@ -671,7 +671,7 @@ function* restaurant(v) {
   v.recess={start:v.view.lastServiceTime,end:Infinity};
   v.phoneBreak=phoneBreak(v);
   const serving=servingFor(v.item,true),lifted=liftFromPlate(serving?.slice(6));
-  const setting=lifted?null:diningPlace(v.room,v.view.floor,table,v.spot,v.item);
+  const setting=diningPlace(v.room,v.view.floor,table,v.spot,v.item);
   function* toTable(){
     const edge=servingEdge(shopAisle(v.view),v.room,floorAt(v.view,server),table,v.spot,setting);
     yield walking(server,edge||side,'serving table');
@@ -696,9 +696,12 @@ function* restaurant(v) {
   }
   v.recess=null;
   v.phoneBreak=null;
-  v.view.group?.userData.mealAt?.(table,true,v.item,lifted?0:2,setting);
   done(v);
-  yield* eatCourse(v,setting,lifted?'plate-hand-'+serving.slice(6):null);
+  if(lifted)yield* pastryCourse(v,setting,tableTarget(v.view,table,setting),serving);
+  else{
+    v.view.group?.userData.mealAt?.(table,true,v.item,2,setting);
+    yield* eatCourse(v,setting);
+  }
   yield* settle(v,setting);
   yield* stand(v);
   // The table remains reserved until a free server buses the plate.

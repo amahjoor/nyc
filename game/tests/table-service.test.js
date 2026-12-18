@@ -1041,3 +1041,37 @@ test('a dropped counter drink is made again before pickup can become available',
     assert.equal(sim.cash,500);
   }finally{view.group.userData.dispose();}
 });
+
+test('a café guest puts a partially eaten bagel back on its own plate without ordering or paying twice',()=>{
+  const {view,sim,bag,tick,sitAt,seats,ui,ctx}=store('coffee',7,12,'Starborks');
+  try{
+    const spot=seats().find(z=>!z.counterPlace);
+    const table=sitAt(spot);
+    openTableService(ctx);
+    const ticket=bag.order;
+    assert.ok(tick(90,()=>ui.open));
+    ui.pick('I am ready to order');
+    ui.pick('Bagel with cream cheese');
+    if(ui.open)ui.pick('Nothing');
+    assert.ok(tick(120,()=>ticket.stage==='dining'),ticket.phase);
+    const serving=ticket.items[0],due=ticket.due();
+    const current=()=>view.group.children.find(p=>p.name==='Served plate' && p.visible);
+    assert.equal(current().userData.level,2);
+    assert.ok(!serving.setting.flatware && !serving.setting.utensil);
+    assert.equal(serving.setting.style,'pastry');
+    assert.ok(ticket.consume(serving,false));
+    assert.equal(current().userData.level,0);
+    assert.equal(sim.player.carry,'plate-hand-bagel');
+    assert.ok(tick(5,()=>!bag.eating));
+    assert.equal(sim.player.carry,null);
+    assert.equal(ticket.due(),due);
+    assert.equal(current().userData.level,4/3);
+    assert.equal(view.claims.get(table),ticket);
+    assert.ok(ticket.consume(serving,true));
+    assert.ok(tick(6,()=>!bag.eating));
+    assert.equal(ticket.due(),due);
+    assert.equal(serving.state,'eaten');
+    assert.equal(view.cleanups.find(j=>j.table===table)?.emptyCarry,'plate-bagel@0');
+    assert.equal(current().userData.level,0);
+  }finally{view.group.userData.dispose();}
+});

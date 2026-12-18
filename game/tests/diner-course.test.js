@@ -26,7 +26,7 @@ test('a pause between bites leaves one utensil on the half-finished plate and no
     if(early)before++;
     assert.ok(!early || !late);
     let paused=false;
-    for(const task of eatCourse(v,setting,null)){
+    for(const task of eatCourse(v,setting)){
       v.task=task;
       if(task.phase==='checking messages'){
         assert.equal(held,false);assert.equal(level,1);assert.equal(person.carry,null);

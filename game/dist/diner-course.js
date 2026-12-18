@@ -23,15 +23,14 @@ function transfer(person,setting,utensil,returning){
   return task;
 }
 
-export function* eatCourse(v,setting,handheld){
+export function* eatCourse(v,setting){
   const {view,person,table}=v;
   const utensil=v.utensil=setting && view.group?.userData.utensilAt?.(table,setting);
   const duration=8+view.random()*5;
   person.carry='fork';
   if(utensil)yield transfer(person,setting,utensil,false);
   for(const level of [2,1,0]){
-    if(handheld)person.carry=level?portionKey(handheld,level):null;
-    else if(level<2)view.group?.userData.mealRemaining?.(table,v.item,level,setting);
+    if(level<2)view.group?.userData.mealRemaining?.(table,v.item,level,setting);
     if(utensil && level===1){
       const check=phoneBreak(v,true);
       if(check){

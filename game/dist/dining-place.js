@@ -3,7 +3,7 @@
 // barbecue free and leaving space for the cutlery at the near edge.
 import {roomPoint,roomLocal} from './room.js';
 import {formalSetting} from './place-setting.js';
-import {dishStyle} from './food-catalog.js';
+import {dishStyle,liftFromPlate} from './food-catalog.js';
 
 // A wall ledge can be one collision surface but several independent
 // places. Assign them after clipping the room to the building footprint.
@@ -141,6 +141,9 @@ export function diningPlace(room,floor=0,table,seat,item){
   // tips at the guest and put the handle across the far rim.
   const da=seat.a-table.a,db=seat.b-table.b;
   const face=Math.abs(da)>Math.abs(db)?[Math.sign(da),0]:[0,Math.sign(db)||-1];
+  // The cut runs across local +X. Present that edge to the diner,
+  // with no loose utensil where their hand needs to reach the crust.
+  if(liftFromPlate(food))return {a,b,x,z,floor,surface,face:[-face[1],face[0]],y:floor+surface,food,style:'pastry'};
   return {a,b,x,z,floor,surface,face,flatware:flatwarePlace(room,table,seat,{a,b}),y:floor+surface+up,food,style,
     utensil:spoon?'spoon':chop?'sticks':'fork'};
 }
