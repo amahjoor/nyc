@@ -1560,3 +1560,13 @@ test('a shared storefront pin opens every tenant at street zoom, with a scoped s
   input.value='Uptown';input.fire('input');
   assert.equal(ui.$('phone-row-0-name').textContent,'Uptown');
 });
+
+test('a street portrait goes straight into the same roll without opening the handset',()=>{
+  const {$,click}=page(),sounds=[],phone=createPhone({$,onSound:cue=>sounds.push(cue)});
+  assert.equal(phone.storePhoto(''),false);
+  assert.equal(phone.storePhoto('data:image/jpeg,pug'),true);
+  assert.equal(phone.open,false);
+  assert.deepEqual(sounds,['phoneShutter']);
+  phone.setOpen(true);click('phone-app-camera');click('phone-camera-roll');
+  assert.equal($('phone-shot-0-image').getAttribute('src'),'data:image/jpeg,pug');
+});

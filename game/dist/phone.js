@@ -1123,13 +1123,18 @@ export function createPhone({ $, marketplace, canUse = () => true, isClosed, pla
     $('phone-camera-status').textContent=facing==='selfie'?'Front camera':'Rear camera';
     render();
   });
+  function storePhoto(image,lens='rear'){
+    if(!image)return false;
+    photos.unshift({id:++photoSerial,facing:lens,time:state().clock||'',image});
+    photos.splice(SHOTS);
+    savePhotos();
+    onSound('phoneShutter');
+    return true;
+  }
   click('phone-shutter',()=>{
     const image=onCapture(facing)||'';
     if(!image){$('phone-camera-status').textContent='The lens is still opening.';return;}
-    onSound('phoneShutter');
-    photos.unshift({id:++photoSerial,facing,time:state().clock||'',image});
-    photos.splice(SHOTS);
-    savePhotos();
+    storePhoto(image,facing);
     $('phone-camera-status').textContent='Saved.';
     render();
   });
@@ -1145,6 +1150,7 @@ export function createPhone({ $, marketplace, canUse = () => true, isClosed, pla
   click('phone-home-key',home);
   click('phone-close', () => setOpen(false));
   return {
+    storePhoto,
     openMarket(app,id){if(setOpen(true))estate.open(app,id);},
     get open() { return open; },
     get pressPhase() { return touch.phase; },
