@@ -5113,6 +5113,10 @@ function frame(now) {
     const rideControls=paused || traveling || mapOpen || interaction?.open ? null : cityRides;
     hud.city=sim.city;
     hud.update(sim,focusedAim(),rideControls,pizzaShift?.hud(),matchMedia('(pointer:coarse)').matches?'touch':input.lastDevice);
+    if(fishingView && sim.room && sim.seat && !sim.player.armed && !hud.dialogue && !sim.heat){
+      const hello=work.welcomeAtTable();
+      if(hello)hud.exchange(sim,hello.person,hello.turn,audio,PLAYER_LOOK);
+    }
     const artist=sim.creator;
     if(artist.followers>=10 && artist.clock>=artist.nextScan && artist.clock>=artist.nextGreeting &&
        fishingView && !sim.room && sim.player.mode==='walk' && !sim.player.armed && !sim.player.reaction &&

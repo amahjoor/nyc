@@ -1,3 +1,5 @@
+import {arrivalLine,arrivingAtTable,atTable} from './table-company.js';
+import {tableOptions,tableReply} from './table-conversation.js';
 import {neighborQuestion,neighborTurn} from './neighbor-talk.js';
 import {reactToLine} from './dialogue-mood.js';
 import {checkIn,choiceResult,storyChoice} from './neighborhood-news.js';
@@ -94,6 +96,7 @@ export function contextFor(work,person){
   const change=recent && now-recent.at<4.5?recent.change:null;
   const romance=romanceAllowed(base.character,state,sim.player?.age);
   const ctx={...base,...sceneFor(work,person),setting,seated:bump?['stool','chair','glass','meal','table','reading'].includes(setting):person.sitting,entry,state,recent,bump,change,romance,now,inRange};
+  ctx.table=atTable(work,person,ctx);
   if(inRange)ctx.special='check';
   else if(person.calling?.active)ctx.special='calling';
   else if(person.wound)ctx.special='hurt';
@@ -116,8 +119,9 @@ const labels={
 export function focusAbout(work,person){
   const ctx=contextFor(work,person),{special,entry,state}=ctx;
   const known=entry?.rows.length || person.socialContact;
+  const options=tableOptions(work,ctx);
   const [positive,negative]=labels[special]||[ctx.recent?'Chat':'Greet','Insult'];
-  return {title:known?ctx.identity.name:ctx.title,positive,negative:special==='story' && ctx.recent.beat>=2?'Take a shot':negative,threaten:!['calling','hurt'].includes(special),
+  return {title:known?ctx.identity.name:ctx.title,positive:options?.first?.label??positive,negative:options?.negative.label??(special==='story' && ctx.recent.beat>=2?'Take a shot':negative),threaten:!['calling','hurt'].includes(special),
     bond:known?state:null,romance:ctx.romance,change:ctx.change};
 }
 
@@ -249,8 +253,8 @@ function answer(ctx,kind,result,said){
 export function rememberExchange(work,person,ctx,turn){
   const {identity,now,state}=ctx;
   const entry=encounter(work.record.conversations,identity.key);
-  const rows=[...entry.rows,{who:'me',text:turn.player}];
-  recordStreetTurn(work,identity,entry,turn,rows);
+  const rows=turn.player?[...entry.rows,{who:'me',text:turn.player}]:entry.rows;
+  if(turn.player)recordStreetTurn(work,identity,entry,turn,rows);
   entry.rows=[...rows,{who:'them',text:turn.text}].slice(-10);
   if(turn.story)entry.subjects=[...(entry.subjects||[]).filter(k=>k!==turn.story),turn.story].slice(-4);
   if(turn.checked)entry.news=null;
@@ -266,6 +270,16 @@ export function rememberExchange(work,person,ctx,turn){
   return turn;
 }
 
+export function welcomeAtTable(work){
+  const person=arrivingAtTable(work.sim);
+  if(!person)return;
+  const ctx=contextFor(work,person);
+  if(ctx.bump || ctx.special==='calling' || ctx.special==='hurt')return;
+  const turn=arrivalLine(ctx);
+  if(!turn)return;
+  return {person,turn:rememberExchange(work,person,ctx,turn)};
+}
+
 // The dialogue menu, direct speech and focus buttons all arrive here.
 // Only the simulation decides whether a particular threat starts a fight.
 export function quickTurn(work,person,kind,said){
@@ -274,6 +288,8 @@ export function quickTurn(work,person,kind,said){
     if(!work.sim.shopping.payOutside())return;
     return rememberExchange(work,person,ctx,spoken(ctx,'Sorry. Here, that covers it.','All settled. Thanks for stopping.','repair'));
   }
+  const table=tableReply(work,person,ctx,kind,said);
+  if(table)return rememberExchange(work,person,ctx,table);
   if(kind==='greet' && ['tension','bump'].includes(ctx.special))kind='apology';
   const result=work.socialReaction?.(person,kind,ctx);
   if(result==='ignores')return;
@@ -287,6 +303,8 @@ export function quickTurn(work,person,kind,said){
 // Keep the extended conversation attached to the same beat as street focus.
 export function chatOptions(work,person){
   const ctx=contextFor(work,person);
+  const options=tableOptions(work,ctx);
+  if(options?.first)return options.all.map(o=>o.line);
   if(ctx.special==='news')return [checkIn(ctx.entry.news).question];
   if(ctx.special==='story'){
     const {story,beat}=ctx.recent;
@@ -299,6 +317,8 @@ export function chatOptions(work,person){
 
 export function spokenTurn(work,person,text){
   const ctx=contextFor(work,person);
+  const table=tableReply(work,person,ctx,null,text);
+  if(table)return rememberExchange(work,person,ctx,table);
   if(ctx.special==='story'){
     const {story,beat}=ctx.recent,words=stories[story];
     if(/^(?:tell me more|really|and then|go on|how come|what happened next)[.?!]*$/i.test(text.trim()))return quickTurn(work,person,'greet',text);

@@ -93,6 +93,9 @@ function freeSeat(v,spots=v.room.seats) {
   let spare=false,fromPickup;
   for(const spot of spots) {
     if(spot===v.view.companionPlace && v.mode!=='companion')continue;
+    const invitation=v.view.invitation;
+    if(spot===invitation?.spot && invitation.guest.sitting && !invitation.guest.gone &&
+        invitation.until>v.view.lastServiceTime)continue;
     if(v.mode==='bar' && !spot.counterPlace?.bar)continue;
     if(v.mode==='barber' && ['salon','barber'].includes(v.room.place.kind) && spot.fixture?.shape!=='cuttingChair')continue;
     const [x,z]=roomPoint(v.room,spot.a,spot.b);

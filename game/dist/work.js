@@ -1,4 +1,4 @@
-import {chatOptions,contextFor,focusAbout,quickTurn,rememberExchange,spokenTurn} from './quick-talk.js';
+import {chatOptions,contextFor,focusAbout,quickTurn,rememberExchange,spokenTurn,welcomeAtTable} from './quick-talk.js';
 import { streetLines } from './street-reactions.js';
 import { greetPerson, encounter, recordStreetTurn, savedConversations, streetIdentity, streetReply, talkToPerson } from './street-talk.js';
 import { hasKitchen,kitchenRole,kitchenTicket,kitchenState,kitchenActions,trayReady,advanceKitchen } from './kitchen-shift.js';
@@ -375,6 +375,7 @@ export class Work {
   chatOptions(person){return chatOptions(this,person);}
   focusAbout(person){return focusAbout(this,person);}
   quickTurn(person,kind){return quickTurn(this,person,kind);}
+  welcomeAtTable(){return welcomeAtTable(this);}
   fanGreeting(person){
     const ctx=contextFor(this,person);
     if(ctx.special || ctx.recent || ctx.room || ctx.entry?.pastEncounter)return;
