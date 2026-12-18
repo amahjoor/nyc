@@ -65,12 +65,27 @@ const apologize=choice('space','Give them space','I’m sorry. I’ll give you s
 const friendly=choice('friendly','Introduce yourself','I don’t think we’ve met. I’m just looking for a little company.');
 const regular=choice('regular','Ask if they’re a regular','Do you come here often?');
 const leave=choice('leave','Offer to move','I can move if you’d like the table to yourself.');
-const insults={
-  seat:choice('insult','Dismiss them','I don’t see your name on the chair.'),
-  counter:choice('insult','Crowd them','Why don’t you slide down a few seats?'),
-  order:choice('insult','Mock their order','Of all the things on the menu, you picked that?'),
-  guest:choice('insult','Insult','You’re a real treat to sit next to.'),
-};
+function jab(ctx,limited){
+  const t=ctx.table,m=t.m;
+  const reply=(label,lines)=>choice('insult',label,fresh(ctx,lines,'barb'));
+  if(m.used.has('insult'))return reply('Double down',[
+    'Oh, did I hit a nerve?','Go ahead. Tell me what you really think.',
+    'You heard me the first time.','You planning to do something about it?',
+    'All that attitude and nowhere to put it.']);
+  if(limited && t.counter)return reply('Crowd them',['Why don’t you slide down a few seats?','You taking up the whole counter today?']);
+  if(limited && t.together)return reply('Dismiss them',[
+    'I don’t see your name on the chair.','Should’ve put up a little velvet rope.',
+    'I didn’t realize you owned the place.']);
+  if(m.used.has(key(t)) && t.item)return reply('Mock their order',[
+    'Of all the things on the menu, you picked that?','Well, now I know what to avoid.',
+    'Is that the best your taste buds can do?']);
+  if(t.person.laptop)return reply('Needle them',[
+    'Is this your office? Does the boss know you’re here?','How much rent do they charge for that desk?']);
+  if(!t.together && !t.counter)return reply('Insult',[
+    'I can see why that seat’s empty.','You always this friendly to strangers?']);
+  return reply('Insult',['You’re a real treat to sit next to.','Let me guess. Everybody else had plans?',
+    'I can see why people move tables.']);
+}
 function another(view,t){
   const original=t.item;
   if(!original)return;
@@ -111,8 +126,7 @@ export function tableOptions(work,ctx){
     if(!m.used.has('regular'))add(regular);
     if(t.together && m.mood==='wary')add(leave);
   }
-  const negative=limited && t.counter?insults.counter:limited && t.together?insults.seat:
-    m.used.has(key(t)) && t.item?insults.order:insults.guest;
+  const negative=jab(ctx,limited);
   return {first:options[0],negative,all:[...options,negative]};
 }
 
