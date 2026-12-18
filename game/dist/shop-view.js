@@ -1,5 +1,5 @@
 import * as THREE from './vendor/three.module.min.js';
-import { roomPoint, roomLocal, DOOR, WINDOW_SILL, WINDOW_HEAD, WINDOW_JAMB } from './room.js';
+import { roomPoint, roomLocal, roomRayDistance, DOOR, WINDOW_SILL, WINDOW_HEAD, WINDOW_JAMB } from './room.js';
 
 const frustum=new THREE.Frustum(), matrix=new THREE.Matrix4();
 
@@ -70,11 +70,12 @@ export function createRoomCamera(){
   const ray=new THREE.Ray(),bounds=new THREE.Box3(),hit=new THREE.Vector3();
   let lastRoom=null,reach=0,tilt=0,work=0;
   let training=null,requested=0,assist=0,correction=0;
-  return function update(camera,room,p,yaw,centre,vertical,dt,seat,working=false,workout=null){
+  let chair,shoulder=1,company=0;
+  return function update(camera,room,p,yaw,centre,vertical,dt,seat,working=false,workout=null,listener=null){
     const stairs=room.stairs;
     const sameStairs=stairs && (room.venue?lastRoom?.place===room.place:lastRoom?.property===room.property);
     const changed=lastRoom!==room && !sameStairs;
-    if(changed){tilt=0;work=0;}
+    if(changed){tilt=0;work=0;company=0;chair=null;}
     lastRoom=room;
     // Raise the same orbit over the worktop for the duration of a shift.
     // Switching stations, hand poses and tickets never changes its direction.
@@ -103,7 +104,23 @@ export function createRoomCamera(){
       yaw+=correction*mounted;
     }else training=null;
     const sin=Math.sin(yaw),cos=Math.cos(yaw);
-    const side=(.146+.143*work)*inside*(1-mounted);
+    // A centred view hides the face opposite the player. Pick the open
+    // shoulder once per chair, then ease out of it when looking away.
+    let facing=0;
+    if(listener && seat){
+      const x=listener.x-p.x,z=listener.z-p.z,d=Math.max(.1,Math.hypot(x,z));
+      facing=THREE.MathUtils.smoothstep((x*sin+z*cos)/d,.65,.98)*(seat.weight??1);
+      if(chair!==seat && facing>.01){
+        chair=seat;
+        const origin={x:p.x,y:p.y+1.19,z:p.z};
+        const space=side=>roomRayDistance(room,origin,
+          ray.direction.set(-sin-side*cos*.68,.28,-cos+side*sin*.68).normalize(),2.46);
+        shoulder=space(1)+.09>=space(-1)?1:-1;
+      }
+    }else if(!seat)chair=null;
+    company=THREE.MathUtils.damp(company,facing,8,dt);
+    slope+=company*.118;
+    const side=THREE.MathUtils.lerp((.146+.143*work)*inside*(1-mounted),.68*shoulder,company);
     const dx=-sin-side*cos,dz=-cos+side*sin;
     const db=-dx*room.nx-dz*room.nz,da=dx*room.tx+dz*room.tz-skew*db;
     const onStair=stairs && b>room.depth;
@@ -127,6 +144,7 @@ export function createRoomCamera(){
     bounds.min.set(-half+pad,Math.min(lift,room.core?.entryY??lift)+pad,Math.min(b,front));
     bounds.max.set(half-pad,lift+(room.ceiling||3.1)-pad,(upper?room.core.span:stairs?.end??room.depth)-pad);
     let back=ray.intersectBox(bounds,hit)?Math.min(2.72,hit.distanceTo(ray.origin)/scale,Math.max(.025,gap*1.4)):0;
+    if(company)back=Math.min(back,2.72-company*.77);
     if(room.arc!=null)back=Math.min(back,1.69);
     if(room.downstairs && slope>0)back=Math.min(back,Math.max(0,(room.core.entryY-.46-focus)/slope));
     if(gallery && !room.onFlight && slope>0)
@@ -160,7 +178,7 @@ export function createRoomCamera(){
     const eye=focus+slope*reach+Math.max(0,2.59-focus-slope*reach)*rise;
     camera.position.set(x+dx*reach,floor+eye,z+dz*reach);
     const lead=1.44*(1-THREE.MathUtils.smoothstep(reach,.23,1.67))*(1-mounted);
-    const offset=side*reach*.82;
+    const offset=side*reach*(.82-.62*company);
     camera.lookAt(x+sin*lead-cos*offset,floor+focus-(.083+tilt+.31*work)*lead,z+cos*lead+sin*offset);
     camera.near=.025;camera.fov=57+15*close;camera.updateProjectionMatrix();
   };

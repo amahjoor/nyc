@@ -136,6 +136,7 @@ import { seatApproach, seatEyeOffset, seatHeight } from './seating.js';
 import { beginRegisterTake, updateClerk, registerAction } from './register.js';
 import { fleeShop, inviteCustomer, populateShop, roomOccupantHit } from './shop-life.js';
 import { createStorefronts } from './storefronts.js';
+import { seatedListener } from './table-company.js';
 import { createShopLens, seesStreet, renderEnclosedShop, doorwayFraming, createRoomCamera } from './shop-view.js';
 import { talkDestination } from './street-intent.js';
 import { warmStreetModel } from './street-talk.js';
@@ -4381,7 +4382,7 @@ function updateCamera(dt,roomTilt) {
   const streetViewActive=started && !aerialView && !cityView && !mapOpen && !traveling && !viewOverride && !switchShot.active &&
     !fitting && !sim.ending && !phone?.open;
   const partner=streetViewActive && interaction?.speaker;
-  if (!partner) conversationCamera?.release(p,streetViewActive && !interaction?.open && !sim.room &&
+  if (!partner) conversationCamera?.release(p,streetViewActive && !interaction?.open && (!sim.room || !!sim.seat) &&
     p.mode==='walk' && !subwayVisit && !sim.busPassenger && !p.move);
   const indoorView=started&&sim.room&&!aerialView&&!cityView;
   const turf=started && p.mode==='walk' && !sim.room && !sim.seat && !subwayVisit && !p.move && !p.reaction && !sim.ending
@@ -4581,7 +4582,8 @@ function updateCamera(dt,roomTilt) {
   if(indoorView){
     const working=pizzaShift?.state?.venue.id===sim.room.place.id && !sim.seat && !p.armed;
     const lean=sim.seat?.bed?.lean||0;
-    followInRoom(camera,sim.room,p,yaw,playerCentreHeight()-.287*lean,roomTilt,dt,sim.seat,working,sim.workout.active);
+    const listener=seatedListener(sim.seat,lockedPerson||hud.dialogue?.person);
+    followInRoom(camera,sim.room,p,yaw,playerCentreHeight()-.287*lean,roomTilt,dt,sim.seat,working,sim.workout.active,listener);
     chaseHeight=null;chaseEyeOffset=null;snapChase=false;return;
   }
   // A manual orbit owns the view for 1.1 seconds. Ease assistance back in so

@@ -323,3 +323,18 @@ test('mounted camera uses the open aisle and keeps that choice when a person wal
   for(let i=0;i<90;i++)next(camera,room,p,Math.PI/2,.94,0,1/60,null,false,null);
   assert.ok(Math.abs(camera.position.z-p.z)<.21);
 });
+
+test('seated conversation eases onto the open shoulder and keeps both faces separate',()=>{
+  for(const side of [-1,1]){
+    const camera=new THREE.PerspectiveCamera(60,1.6,.025,6500),update=createRoomCamera();
+    const room={x:0,z:0,a:side*2.5,b:3.1,width:6,depth:7,things:[],floor:0,nx:0,nz:-1,tx:1,tz:0};
+    const p={x:room.a,z:room.b,y:0},guest={x:p.x,z:p.z+1.56},seat={weight:1};
+    for(let i=0;i<80;i++)update(camera,room,p,0,.84,0,1/60,seat,false,null,guest);
+    camera.updateMatrixWorld();
+    const face=actor=>new THREE.Vector3(actor.x,1.22,actor.z).project(camera);
+    assert.ok(side*(p.x-camera.position.x)>.6);
+    assert.ok(Math.abs(face(guest).x)<.65 && Math.abs(face(guest).x-face(p).x)>.21);
+    for(let i=0;i<80;i++)update(camera,room,p,0,.84,0,1/60,seat);
+    assert.ok(Math.abs(camera.position.x-p.x)<.42);
+  }
+});

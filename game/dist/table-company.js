@@ -91,7 +91,7 @@ export function arrivingAtTable(sim){
       const d=gap(spot,p.spot)-(sessions.get(p)?.permission?4:0);
       if(d<best){first=p;best=d;}
     }
-    arrival={first,by:sim.elapsed+6,spot};
+    arrival={first,peer:first,by:sim.elapsed+6,spot};
     arrivals.set(seat,arrival);
   }
   if(!arrival.first || arrival.by<sim.elapsed || (seat.weight??seat.progress??0)<.86)return;
@@ -100,6 +100,12 @@ export function arrivingAtTable(sim){
   if(p.talkingTo || p.conversationBeat || p.visit?.task?.sip || p.visit?.task?.seating)return;
   arrival.first=null;
   return p;
+}
+
+export function seatedListener(seat,focused){
+  if(!seat || seat.leaving)return;
+  const peer=focused || arrivals.get(seat)?.peer;
+  if(peer && present(peer))return peer;
 }
 
 function welcome(ctx,asked){
