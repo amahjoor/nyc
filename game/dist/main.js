@@ -958,7 +958,7 @@ function resolveMelee(event) {
       onlineLobby.contact(['strike',target.sceneId,angle,0,'']);sim.assault(target.x,target.z,target);
       audio.effect(heavy?'heavyHit':'bodyHit',target,.62,17);return target;
     }
-    if (sim.police.strike(x,z,angle,heavy?1.5:1,y,low,target,action.timing.reaction)) {
+    if (sim.police.strike(x,z,angle,heavy?1.5:1,y,low,target,action.timing.reaction,action)) {
       audio.effect(heavy?'heavyHit':'bodyHit',target,.62,17);
       alarmStreet(event,8,.75,{kind:'fight'});
       return target;
@@ -971,8 +971,8 @@ function resolveMelee(event) {
       }
       return;
     }
-    const hit=crowd.strike(x,z,angle,{target,power:heavy?2:1,impact:sim.fitness.impact,low,clip:event.clip,y,
-      momentum:action.momentum,bystanders:streetTargets(),time:sim.elapsed});
+    const hit=crowd.strike(x,z,angle,{target,power:heavy?2:1,impact:sim.fitness.impact*(action.transfer??1),low,clip:event.clip,y,
+      momentum:Math.max(0,action.momentum),bystanders:streetTargets(),time:sim.elapsed});
     if (hit) {
       audio.effect(heavy?'heavyHit':'bodyHit',hit,.62,17);
       blowLanded(hit);
@@ -3113,9 +3113,11 @@ const strikeAim=new THREE.Vector3(), strikeGoal=new THREE.Vector3(), strikeMarke
 const strikeOffset=new THREE.Vector3(), receiverJoint=new THREE.Vector3(), strikeBend=new THREE.Vector3();
 function fitStrikeContact(body,action) {
   figures?.trackContact?.(grabbedPerson || action?.target);
-  if (!action?.point || sim.player.reaction) return;
-  const {profile,point,target,timing}=action;
-  const age=sim.elapsed-action.started, impactFrame=action.committed && !action.presented;
+  if(!action || sim.player.reaction)return;
+  const point=action.committed?action.point:action.aim;
+  if(!point)return;
+  const {profile,target,timing}=action;
+  const age=action.age??sim.elapsed-action.started, impactFrame=action.committed && !action.presented;
   const handStrike=profile.limb==='hand';
   const weight=impactFrame ? 1 : THREE.MathUtils.smoothstep(age,timing.contact*(profile.limb==='foot' ? .45:.24),timing.contact)*
     (1-THREE.MathUtils.smoothstep(age,timing.contact+.025,timing.contact+(handStrike ? .176:.14)));
@@ -3609,6 +3611,7 @@ function drawOfficers(dt,p,extras){
       fitDoorPose(moves,rig,fitted,officer.exiting,sim.elapsed,0,clamp((car?.position.y??officer.y)-officer.y,-.2,.2));
       doorwayRoot(mesh,officer.exiting,car?.userData.detail);
     }else if(r?.fall)fitFallPose(rig,fitted,r,officer.angle);
+    else if(r?.brace)fitBrace(rig,fitted,r,officer.angle);
     if(model.long){
       gun.visible=!officer.cuffing && !r && !officer.exiting && sim.police.roadside?.id!==officer.id;
       if(gun.visible){
@@ -3955,6 +3958,7 @@ function syncScene(dt,controls,fieldApproach) {
       sim.moveEvents.splice(i,1);
       const hit=resolveMelee(event);
       if (hit) {
+        if(event.action)event.action.landed=true;
         const slot=extras.findIndex(extra=>(extra.contactActor || extra)===hit);
         if (slot>=0) extras.splice(slot,1);
       }

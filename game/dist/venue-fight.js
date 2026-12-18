@@ -101,8 +101,8 @@ export function stepInside(d,sim,dt){
 // shares the existing room injury solver with ordinary falls.
 export function recoil(a,p,action,now,impact=1){
   const move=action.timing,dx=a.x-p.x,dz=a.z-p.z,r=Math.hypot(dx,dz)||1;
-  const power=(action.heavy || action.profile.limb==='foot'?2:1)*impact;
-  const force=3.4*power+.65*(action.momentum||0);
+  const power=(action.heavy || action.profile.limb==='foot'?2:1)*impact*(action.transfer??1);
+  const force=3.4*power+.65*Math.max(0,action.momentum||0);
   const sweep=move.sweep||0,forward=Math.sqrt(1-sweep*sweep);
   const x=(dx*forward+dz*sweep)*force/r,z=(dz*forward-dx*sweep)*force/r;
   loseBalance(a,power,now);

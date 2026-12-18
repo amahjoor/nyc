@@ -1437,19 +1437,23 @@ export class Police {
     return best;
   }
 
-  strike(x, z, angle, power = 1, y=this.sim.player.y, low=false, target, clip='hitChest') {
+  strike(x, z, angle, power = 1, y=this.sim.player.y, low=false, target, clip='hitChest', action) {
     let officer=target===undefined ? this.meleeTarget(x,z,angle,y)
       : (this.officers.includes(target) || this.fieldOfficers.includes(target)) && !(target.health<=0)
         ? target : this.officers.find(o=>o.fieldActor && o.fieldActor===target && o.health>0);
     if (officer && (!low || officer.reaction?.fall)) {
       if(this.fieldOfficers.includes(officer))officer=this._respondFromPost(officer);
-      const force=power*(this.sim.fitness?.impact??1);
+      const force=power*(this.sim.fitness?.impact??1)*(action?.transfer??1);
       officer.health -= 40 * force;
       const fall=officer.health<=0 || power>1;
-      const heading=Math.atan2(officer.x-x,officer.z-z);
-      const reaction=receiveImpulse(officer,Math.sin(heading)*3.4*force,Math.cos(heading)*3.4*force,
-        {fall,rest:officer.health<=0 ? Infinity : .35,clip,lift:fall ? .5 : 0});
-      if (target && !reaction.fall) reaction.time=reaction.poseLead=.045;
+      const heading=Math.atan2(officer.x-x,officer.z-z)+Math.asin(action?.timing.sweep||0);
+      const speed=3.4*force+.65*Math.max(0,action?.momentum||0);
+      const reaction=receiveImpulse(officer,Math.sin(heading)*speed,Math.cos(heading)*speed,
+        {fall,brace:true,rest:officer.health<=0 ? Infinity : .35,clip,lift:fall ? .5 : 0});
+      if (target && !reaction.fall) {
+        reaction.time=reaction.poseLead=.045;
+        reaction.brace.twist=Math.min(1.12,.86*force);
+      }
       if (officer.health <= 0) this._down(officer, 'Officer down. Requesting backup.', 1);
       else this.offence('hitOfficer', { impactTarget:officer, x: officer.x, z: officer.z, message: 'Officer requesting backup.' });
       return true;

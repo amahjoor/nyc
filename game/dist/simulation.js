@@ -12,7 +12,7 @@ import { busUnder,busStance,sameBus,leaveBus } from './bus-roof.js';
 import { designFor } from './vehicle-designs.js';
 import { stepDriverTrip } from './driver-work.js';
 import { rollBoard, shedBoard, advanceLooseBoard, recoverBoard } from './skate-physics.js';
-import { meleeMoves, nextStrike, handGroup, strikeContact, strikeSample, followThrough } from './melee-moves.js';
+import { meleeMoves, nextStrike, handGroup, strikeContact, strikeSample, followThrough, closingSpeed, transfer, recoveryAge } from './melee-moves.js';
 import { TRICKS, startTrick, animateAir, landTrick } from './skate-tricks.js';
 import { motorist, phoneGlance } from './motorists.js';
 import { addMark } from './wound-mark.js';
@@ -1885,7 +1885,7 @@ export class Simulation {
     const dx=target?.x-p.x, dz=target?.z-p.z, gap=Math.hypot(dx,dz);
     const inReach=gap<=profile.gap+profile.step+.2 && dx*Math.sin(p.angle)+dz*Math.cos(p.angle)>.25*gap;
     this.meleeAction={clip,profile,sample:strikeSample(clip,0),timing:meleeMoves[clip],target:inReach?target:null,started:this.elapsed,
-      momentum:Math.abs(p.speed),stepped:0,point:null,committed:false};
+      momentum:closingSpeed(p,target),stepped:0,point:null,aim:null,committed:false};
   }
 
   // A short planted step belongs to the wind-up. Once the limb extends the
@@ -1901,11 +1901,12 @@ export class Simulation {
     }
     const keepContact=action.committed && action.point && !action.presented &&
       this.elapsed-action.started<action.timing.contact+.08;
-    action.sample=strikeSample(clip,keepContact?action.timing.contact:this.elapsed-action.started);
+    action.age=recoveryAge(action,this.elapsed-action.started);
+    action.sample=strikeSample(clip,keepContact?action.timing.contact:action.age);
     if (action.committed || !target) return;
     const cx=target.x+(target.shove?.[0]||0), cz=target.z+(target.shove?.[1]||0);
     const dx=cx-p.x, dz=cz-p.z, gap=Math.hypot(dx,dz);
-    action.point=null;
+    action.point=null;action.aim=null;
     if (!gap || gap>profile.gap+profile.step+.2 || target.gone || target.dead || target.health<=0 ||
         Boolean(target.state==='down' || target.reaction?.fall)!==profile.low ||
         Math.abs((target.y??p.y)-p.y)>.55 || dx*Math.sin(p.angle)+dz*Math.cos(p.angle)<gap*.18) return;
@@ -1930,7 +1931,13 @@ export class Simulation {
     const depth=Math.min(radius,gap*.6);
     const point={x:cx-nx*depth,z:cz-nz*depth,
       y:(target.y??p.y)+height*profile.height-(target.sitting && !profile.low ? .38 : 0)};
-    if (Math.hypot(point.x-p.x,point.z-p.z)<=profile.gap+.04 && this.clearStrikePath(profile,point)) action.point=point;
+    // Start guiding the elbow during the step. Only a fist already
+    // within reach can commit a hit.
+    const distance=Math.hypot(point.x-p.x,point.z-p.z);
+    if(distance<=profile.gap+.04+Math.max(0,profile.step-action.stepped) && this.clearStrikePath(profile,point)){
+      action.aim=point;
+      if(distance<=profile.gap+.04)action.point=point;
+    }
   }
 
   clearStrikePath(profile,point) {
@@ -1949,6 +1956,7 @@ export class Simulation {
     const action=this.meleeAction;
     if (action?.clip!==clip || action.committed) return null;
     action.committed=true;
+    if(action.point)action.transfer=transfer(action,action.target);
     action.sample=strikeSample(clip,action.timing.contact);
     return action;
   }

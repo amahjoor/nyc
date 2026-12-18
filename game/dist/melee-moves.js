@@ -80,3 +80,39 @@ export function nextStrike(actor,group) {
   counts[group]=(index+1)%options.length;
   return options[index];
 }
+
+// Only motion into the strike contributes to its drive. A sprint away
+// or sideways used to be worth the same as running into the receiver.
+export function closingSpeed(p,target){
+  const dx=target?.x-p.x,dz=target?.z-p.z,gap=Math.hypot(dx,dz);
+  if(!gap)return 0;
+  return Math.min(8,((p.velocityX||0)*dx+(p.velocityZ||0)*dz)/gap);
+}
+
+const weight={
+  jab:.78,stepJab:.94,cross:1.09,longCross:1.13,bodyHook:1.02,
+  hookLeft:1.06,hookRight:1.12,shovelLeft:1.03,uppercut:1.09,
+  backhand:.76,slap:.58,palmPush:.88,elbowTurn:1.12
+};
+// Relative to a planted, straight punch at a stationary adult. The
+// distance actually covered during the plant matters at long range.
+// Avoid amplifying a heavy strike twice.
+export function transfer(action,target){
+  if(!action?.clip)return 1;
+  const profile=action.profile;
+  const plant=profile?.step?Math.min(1,(action.stepped||0)/profile.step):0;
+  const load=1+.13*plant+.055*Math.max(-3,Math.min(1.5,action.momentum||0));
+  const bulk=Math.max(.8,Math.min(1.25,(target.look?.height||1.76)/1.76*(target.look?.build||1)));
+  const intent=action.heavy?1:weight[action.clip]??1;
+  return intent*load/Math.sqrt(bulk);
+}
+
+// Compress at contact for a fraction of a second, locally on this rig.
+// Recover on the original clock. No global slow motion or input delay.
+export function recoveryAge(action,age){
+  const {timing}=action,t=age-timing.contact;
+  if(!action.landed || t<=0 || t>=timing.seconds-timing.contact)return age;
+  const rest=timing.seconds-timing.contact;
+  const press=action.heavy || action.profile.limb==='foot'?.052:.032;
+  return timing.contact+Math.max(0,t-press)*rest/(rest-press);
+}

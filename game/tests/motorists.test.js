@@ -433,3 +433,30 @@ test('run into by the player, the quick-tempered pull up and get out, and afterw
     assert.equal(out,null);assert.ok(Math.hypot(car.x-from.x,car.z-from.z)>15);
   }
 });
+
+test('only a planted strike carries forward speed, weight transfer and a local contact hold',async()=>{
+  const {closingSpeed,transfer,recoveryAge}=await import('../dist/melee-moves.js');
+  const a={x:2,z:1,speed:6,velocityX:6,velocityZ:0},b={x:2,z:2};
+  assert.equal(closingSpeed(a,b),0);
+  a.velocityZ=-6;
+  assert.ok(closingSpeed(a,b)<0);
+  a.velocityZ=6;
+  assert.equal(closingSpeed(a,b),6);
+  const hit={clip:'jab',profile:{step:.355,limb:'hand'},timing:meleeMoves.jab};
+  const weight=transfer(hit,b);
+  hit.stepped=.355;
+  assert.ok(transfer(hit,b)>weight);
+  const heavy={...hit,clip:'cross',heavy:true};
+  assert.ok(transfer(heavy,b)>weight);
+  assert.ok(transfer(heavy,{look:{height:1.92,build:1.1}})<transfer(heavy,b));
+  assert.equal(recoveryAge(hit,.155),.155);
+  hit.landed=true;
+  assert.equal(recoveryAge(hit,.155),meleeMoves.jab.contact);
+  assert.equal(recoveryAge(hit,.34),.34);
+  let previous=0;
+  for(let i=0;i<=340;i++){
+    const t=recoveryAge(hit,i/1000);
+    assert.ok(t>=previous && t<=i/1000+.00001);
+    previous=t;
+  }
+});
