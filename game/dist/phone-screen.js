@@ -184,8 +184,9 @@ function copyGlass(ui,glass,css){
 // Bound refresh work even if a stock ticker, scroll gesture or camera is
 // changing every frame. At most one decode runs per active handset.
 export function localScreen(ui,context,upload){
+  if(!globalThis.MutationObserver || !globalThis.XMLSerializer)return;
   const glass=ui?.querySelector?.('.phone-glass');
-  if(!glass?.ownerDocument || !globalThis.MutationObserver || !globalThis.XMLSerializer)return;
+  if(!glass?.ownerDocument)return;
   let dirty=true,busy=false,closed=false,failed=false,screen='',revision=0,next=0,frame=null;
   const mark=()=>{dirty=true;};
   const observer=new MutationObserver(mark);
