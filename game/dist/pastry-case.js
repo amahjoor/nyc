@@ -1,6 +1,7 @@
 // Bakery and coffee displays share the case dimensions with the glass
 // panes and walkable floor plan. Units are metres. The local +v axis
 // points out of the case toward the customer.
+import {miniByName} from './pastry-specials.js';
 import { dressCounter } from './pastry-top.js';
 import { fixtureFrame } from './room-model.js';
 
@@ -179,7 +180,47 @@ function sundae(m,at,name){
   }
 }
 
+function icedCake(m,at,{cake,icing,top},s=1){
+  const disk=(h,r)=>ring(9,a=>at(s*r*Math.cos(a),s*r*Math.sin(a),s*h));
+  m.skin([disk(0,.014),disk(.021,.021),disk(.025,.018)],cake,crumb);
+  m.skin([disk(.023,.019),disk(.032,.017),disk(.036,.011),disk(.041,.006)],icing,glaze);
+  m.skin([disk(.04,.005),disk(.045,.0035)],top,glaze);
+}
+
+function bun(m,at,name){
+  const chocolate=/chocolate/i.test(name),pineapple=/pineapple/i.test(name);
+  const coat=pineapple?0xeeb552:chocolate?0x663221:0xf9a29d;
+  const arc=(h,r)=>ring(14,a=>at(r*Math.cos(a),r*Math.sin(a),h));
+  m.skin([arc(.001,.039),arc(.012,.051),arc(.026,.048)],0xc67d34,crumb);
+  // Bands of sugar crust broken by shallow scores on the curved top.
+  for(let i=0;i<7;i++){
+    const strip=a=>Array.from({length:8},(_,j)=>{
+      const f=Math.PI*j/7;
+      return at(.049*Math.sin(a)*Math.sin(f),-.048*Math.cos(f),.026+.024*Math.cos(a)*Math.sin(f));
+    });
+    const a=(i/7-.5)*Math.PI;
+    m.skin([strip(a+.028),strip(a+Math.PI/14),strip(a+Math.PI/7-.028)],coat,crumb,false);
+  }
+  if(pineapple)for(let i=1;i<5;i++){
+    const a=i*Math.PI/5,x=.049*Math.sin(a),z=-.048*Math.cos(a);
+    m.skin([0,.0016].map(d=>ring(8,t=>at(x*Math.sin(t),z+d,.026+.0244*Math.sin(a)*Math.cos(t)))),0xae6325,crumb,false);
+  }
+}
+
 export function pastry(m,at,name){
+  const mini=miniByName.get(name);
+  if(mini)return icedCake(m,at,mini);
+  if(/cupcake/i.test(name))return icedCake(m,at,{cake:0xe4a75d,icing:0xed889f,top:0xc9344a},1.71);
+  if(/concha|pineapple bun/i.test(name))return bun(m,at,name);
+  if(/egg tart/i.test(name)){
+    const flutes=(h,r)=>ring(18,a=>at(r*Math.cos(a),r*Math.sin(a),h));
+    m.skin([flutes(.001,.024),flutes(.022,.04),flutes(.026,.038),flutes(.023,.032)],0xd29032,crumb,false);
+    return m.skin([flutes(.022,.034),flutes(.024,.031)],0xffc73d,glaze);
+  }
+  if(/roast pork bun/i.test(name)){
+    const edge=(h,r)=>ring(12,a=>at(r*Math.cos(a),r*Math.sin(a),h));
+    return m.skin([edge(0,.036),edge(.024,.054),edge(.047,.043),edge(.058,.022)],ivory,crumb);
+  }
   if(/jelly doughnut|boston cream/i.test(name))return filled(m,at,name);
   if(/bagel/i.test(name)&&/lox|cream cheese|egg/i.test(name))return spread(m,at,name);
   if(/sundae|cone|soft serve|scoops|banana split|italian ice/i.test(name))return sundae(m,at,name);
@@ -193,7 +234,7 @@ export function pastry(m,at,name){
   if(/cookie/i.test(name))return cookie(m,at,/black/i.test(name));
   if(/bagel|bialy/i.test(name))return torus(m,at,null,/everything/i.test(name));
   if(/doughnut|half dozen/i.test(name))return torus(m,at,/chocolate/i.test(name)?0x532916:/sprinkle/i.test(name)?0xea8e91:ivory,/sprinkle/i.test(name));
-  if(/cheesecake|muffin|cupcake/i.test(name))return cake(m,at,/muffin|cupcake/i.test(name));
+  if(/cheesecake|muffin/i.test(name))return cake(m,at,/muffin/i.test(name));
   if(/cannoli/i.test(name)){
     m.rod(at(-.061,0,.028),at(.061,0,.028),.028,0xbf7234,crumb,.028,10);
     for(const s of [-1,1]){
@@ -211,9 +252,9 @@ export function pastry(m,at,name){
 export function pastryTrays(room,t) {
   const [da,db]=t.face,w=da?t.d:t.w,d=da?t.w:t.d;
   const goods=(room.board?.lines||[]).filter(([name])=>
-    /roll|loaf|cookie|croissant|cheesecake|cannoli|babka|rugelach|pastry|doughnut|muffin|bagel|bialy|sundae|italian ice|scoops|cone|banana split|ice cream sandwich|soft serve|challah|cupcake|boston cream|half dozen/i.test(name));
+    / mini$|egg tart|concha|pineapple bun|pork bun|roll|loaf|cookie|croissant|cheesecake|cannoli|babka|rugelach|pastry|doughnut|muffin|bagel|bialy|sundae|italian ice|scoops|cone|banana split|ice cream sandwich|soft serve|challah|cupcake|boston cream|half dozen/i.test(name));
   if(!goods.length)goods.push(['Pastry']);
-  const favorite={viennoiserie:/croissant|pastry/i,pasticceria:/cannoli|cheesecake/i,bread:/rye|challah/i,cookies:/cookie|cupcake/i,appetizing:/lox/i}[room.finish?.bakery];
+  const favorite={cupcakes:/mini/i,buns:/egg tart|bun/i,dulce:/concha/i,viennoiserie:/croissant|pastry/i,pasticceria:/cannoli|cheesecake/i,bread:/rye|challah/i,cookies:/cookie|cupcake/i,appetizing:/lox/i}[room.finish?.bakery];
   if(favorite)goods.sort((a,b)=>Number(favorite.test(b[0]))-Number(favorite.test(a[0])));
   const n=w<1.45?Math.max(1,Math.floor(w/.309)):Math.round(w/.66), pitch=(w-.044)/n;
   const base=t.y+(t.more?.deck??Math.max(.045,t.h-.34));
@@ -262,18 +303,19 @@ function pastryCase(m,t,room){
     box(u,front-.035,.176,.01,.079,up-.002,walnut,1);
     box(u,front-.028,.17,.004,.073,up+.001,brass,5);
     // A second row behind the front one. A few of the pastries have sold.
-    const count=Math.max(1,Math.floor(width/(name.includes('Loaf')?.191:.146)));
+    const mini=miniByName.has(name);
+    const count=Math.max(1,Math.floor(width/(mini?.072:name.includes('Loaf')?.191:.146)));
     for(let row=0;row<(depth>=.25?2:1);row++)for(let j=0;j<count;j++){
       if(row===0 && j===0 && i%3===2 && count>1)continue;
       const x=u+(j-(count-1)/2)*(width-.008)/count;
       const z=v+(depth>=.25?(row-.5)*depth*.416:0);
       const rot=.17*Math.sin(.5+i*1.704+j*5.74+row*.8);
-      const scale=Math.min(1,width/count/.184,depth/.24)*(.953+.045*Math.sin(j*3+i*4.1+row));
+      const scale=Math.min(1,width/count/(mini?.061:.184),depth/.24)*(.953+.045*Math.sin(j*3+i*4.1+row));
       const c=Math.cos(rot)*scale,s=Math.sin(rot)*scale;
       const at=(a,b,h)=>point(x+c*a+s*b,z+c*b-s*a,up+.018+scale*h*(1+.061*Math.cos(123*b+26*a+j*3+i)));
       // Soft contact baked into the parchment, under each item.
       const stain=(r,h)=>ring(8,a=>at(r*Math.sin(a),r*.64*Math.cos(a),h));
-      m.skin([stain(.07,.0006),stain(.044,.0007)],0xab7f53,0);
+      m.skin([stain(mini?.025:.07,.0006),stain(mini?.017:.044,.0007)],0xab7f53,0);
       pastry(m,at,name);
     }
   }

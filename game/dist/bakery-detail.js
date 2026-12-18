@@ -48,7 +48,23 @@ function breadWall(m,t,f){
     box(0,0,w,.372,.039,y-.039,f.wood,1);
     box(0,.183,w,.015,.016,y-.026,trim,5);
     box(0,.112,w-.074,.031,.008,y+.287,0xffdf8a,7);
-    if(f.ice||row===3&&!f.bagels){
+    if(f.bakery==='cupcakes'){
+      // Ready-to-gift boxes on the back bar. Leave a gap between
+      // stacks so an employee could lift out one complete box.
+      const n=Math.max(1,Math.floor((w-.084)/.284)),pitch=(w-.084)/n;
+      for(let j=0;j<n;j++){
+        const x=(j+.5-n/2)*pitch;
+        const wrap=[0xe59f47,0xd56576,0x68abb0,0x875179][(bay+j+row)%4];
+        const width=Math.min(.306,pitch-.021);
+        for(let i=0;i<2+((row+j+bay)%2);i++){
+          const base=y+.086*i;
+          box(x,.025,width,.218,.082,base,i===0?0xffe2da:0xfaf3e1);
+          box(x,.025,width+.006,.223,.024,base+.058,wrap);
+          box(x,.025,.04,.225,.086,base,0xffefe2);
+          box(x,.14,.024,.004,.035,base+.028,wrap);
+        }
+      }
+    }else if(f.ice||row===3&&!f.bagels){
       const cols=Math.max(3,Math.floor((w-.124)/.222)),pitch=(w-.114)/cols;
       for(let i=0;i<cols;i++){
         const x=(i+.5-cols/2)*pitch;
@@ -70,7 +86,7 @@ function breadWall(m,t,f){
           }
         }
       }
-    }else if(!f.rings&&!f.bagels&&row===1){
+    }else if(!f.rings&&!f.bagels&&row===1 && !['buns','dulce','cookies'].includes(f.bakery)){
       const count=Math.floor((w-.049)/.099);
       for(let j=0;j<count;j++){
         const x=(j+.5-count*.5)*.099,h=.252+.034*Math.sin(2.7*j);
@@ -85,7 +101,9 @@ function breadWall(m,t,f){
       box(0,.015,w-.085,.307,.028,y,chrome,5);
       const count=Math.max(2,Math.floor((w-.109)/.222));
       const type=f.rings?['Sprinkle doughnut','Glazed doughnut','Chocolate frosted doughnut'][row%3]:
-        f.bagels?(row%2?'Everything bagel':'Bagel'):f.bakery==='cookies'?'cookie':row?'Loaf':'croissant';
+        f.bagels?(row%2?'Everything bagel':'Bagel'):f.bakery==='cookies'?'cookie':
+        f.bakery==='buns'?['Pineapple bun','Egg tart','Roast pork bun'][row]:
+        f.bakery==='dulce'?(row===1?'Chocolate concha':'Concha'):row?'Loaf':'croissant';
       for(let j=0;j<count;j++){
         if(row===0 && bay%2 && j===0)continue;
         const x=(j+.5-count*.5)*(w-.108)/count;

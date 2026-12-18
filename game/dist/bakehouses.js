@@ -2,6 +2,7 @@
 // frontage can turn through ninety degrees and keep the same case, kitchen
 // and hand-off marks as the wider version of the shop.
 import {tenantName} from './places.js';
+import {pastrySpecialty} from './bakery-trades.js';
 import {bays,displayUnit} from './retail-plan.js';
 
 const shops={
@@ -9,6 +10,9 @@ const shops={
   viennoiserie:['#dfc7a8','#5e402d','#efe2ca','#7d382d','#374f42','#b38f54',[2,0,11,14]],
   pasticceria:['#e0bb91','#5d2e1f','#fff0da','#903830','#763626','#bb9358',[1,11,2,13]],
   bread:['#c4b194','#8b552b','#d9a868','#506845','#32473d','#794526',[0,8,14,11]],
+  cupcakes:['#fbe3e3','#fff4e9','#faf3e5','#593d50','#72405d','#e4a265',[12,3,14,5]],
+  buns:['#f0e3bf','#872c25','#f3e1bd','#5a2924','#87241a','#e2b34b',[2,3,8,5]],
+  dulce:['#f1c796','#a45536','#ffe6b6','#1a7475','#19646b','#dfa746',[5,11,12,1]],
   cookies:['#e6cdab','#85523d','#f7e0c5','#793638','#482c3a','#d89357',[3,12,5,2]],
   counter:['#e6d2ab','#6b3520','#ecdfc8','#902922','#64251c','#af8849',[4,11,5,3]],
   commuter:['#efdfcb','#7f4d39','#d8b899','#bb4d1b','#6f2344','#f89140',[4,5,3,15]],
@@ -42,6 +46,8 @@ export function bakeryStyle(place,seed){
     if(/kettle|ess[- ]a[- ]bagel|h[ &]+h/i.test(name))return 'kettle';
     return choose(['kettle','hearth','appetizing','kettle']);
   }
+  const specialty=pastrySpecialty(name);
+  if(specialty)return specialty;
   if(/ital|veniero|ferrara|pastic|cannol|biscott/i.test(name))return 'pasticceria';
   if(/cookie|crumbl|cupcake|cake|levain|brownie/i.test(name))return 'cookies';
   if(/bread|boulange|sourdough|rye|baguette|loaf/i.test(name))return 'bread';
@@ -55,7 +61,7 @@ export function bakehouse(r){
   const [wall,wood,top,seat,feature,accent,tiles]=shops[bakery];
   const ice=kind==='icecream',bagels=kind==='bagels',rings=kind==='donuts';
   const copper=bakery==='pasticceria'||bakery==='viennoiserie'||bakery==='fountain';
-  const modern=['commuter','glaze','swirl','cookies'].includes(bakery);
+  const modern=['commuter','glaze','swirl','cookies','cupcakes'].includes(bakery);
   const fountain=bakery==='counter'||bakery==='fountain';
   const woodFloor=bakery==='bread'||bakery==='hearth'||bakery==='cookies';
   const variant=(seed>>>12)%4;

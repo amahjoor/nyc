@@ -1,5 +1,6 @@
 import {lunchBoards} from './market-lunch.js';
 import {spiceHouse} from './spice-house.js';
+import {pastryBoards} from './pastry-specials.js';
 import {bakeryStyle} from './bakehouses.js';
 import {placeSeed} from './places.js';
 
@@ -35,6 +36,10 @@ function extended(rows,options){
 }
 
 export function houseMenu(place,original){
+  if(place.kind==='bakery'){
+    if(place.id==null&&!place.name&&!place.registeredName)return extended(original,Object.values(pastryBoards));
+    return pastryBoards[bakeryStyle(place,placeSeed(place))]||original;
+  }
   if(place.kind==='icecream'){
     if(place.id==null&&!place.name&&!place.registeredName)return extended(original,Object.values(parlours));
     const drinks=parlours[bakeryStyle(place,placeSeed(place))];

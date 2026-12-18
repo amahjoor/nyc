@@ -16,6 +16,8 @@ import {shutIn} from '../dist/service-way.js';
 import {counterPath} from '../dist/shop-life.js';
 
 const examples=[
+  ['bakery','Baked by Melissa','cupcakes'],['bakery','Tai Pan Bakery','buns'],
+  ['bakery','Don Paco López Panadería','dulce'],
   ['bakery','Maison Pâtisserie','viennoiserie'],['bakery','Pasticceria','pasticceria'],['bakery','Bread Co','bread'],
   ['bakery','Cookies','cookies'],['donuts','Donut Pub','counter'],['donuts','Glaze','glaze'],['donuts','Dunkin','commuter'],
   ['bagels','Kettle Bagels','kettle'],['bagels','Black Seed','hearth'],['bagels','Lox & Bagels','appetizing'],
@@ -91,6 +93,30 @@ test('bakeries, bagel shops, doughnut counters and parlours keep accessible case
     }
   }
   assert.equal(axes.size,2);
+});
+
+test('specialty pastries in the glass are orderable at the displayed price in a shallow shop',()=>{
+  for(const [house,names] of [
+    ['Baked by Melissa',['Red velvet mini','Cocoa mini','Berry mini','Lemon mini']],
+    ['Chinatown Tai Pan Bakery',['Egg tart','Pineapple bun','Roast pork bun']],
+    ['Don Paco López Panadería',['Concha','Chocolate concha']],
+    ['Chip City',['Chocolate chip cookie','Black and white cookie']],
+  ]){
+    const r=shop('bakery',house,7,4);
+    const menu=menuFor(r.place);
+    assert.equal(r.depth,3.6);
+    const trays=pastryTrays(r,r.things.find(t=>t.shape==='showcase'));
+    for(const name of names){
+      const item=menu.find(t=>t.name===name),tray=trays.find(t=>t.name===name);
+      assert.ok(item&&tray,house+' '+name);
+      assert.equal(tray.price,item.price);
+      assert.ok(servingFor(item,true)?.startsWith('plate-'));
+    }
+    assert.equal(new Set(names.map(name=>servingFor(name,true))).size,names.length);
+    assert.deepEqual(menu,menuFor({...r.place,name:'Alias',registeredName:house}));
+  }
+  assert.equal(legacyDish('bakery','0').name,'Roll with butter');
+  assert.equal(legacyDish('bakery','7').name,'Cupcake');
 });
 
 test('parlour drinks match the fitted machines, from narrow corners to a long side counter',()=>{

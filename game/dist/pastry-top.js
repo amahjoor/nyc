@@ -155,6 +155,7 @@ function toppings(frame,h,seed){
 }
 
 const specials={
+  cupcakes:['Berry mini','Cocoa mini'],buns:['Pineapple bun','Egg tart'],dulce:['Concha','Chocolate concha'],
   cookies:['Chocolate cookie','Black and white cookie'],pasticceria:['Cannoli','Cheesecake'],
   hearth:['Everything bagel','Bialy'],kettle:['Everything bagel','Bagel'],appetizing:['Bialy','Bagel'],
   bread:['Challah','Croissant'],viennoiserie:['Croissant','Muffin']

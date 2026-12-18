@@ -6,6 +6,13 @@ import {seatedCheck} from './seated-phone.js';
 // Regulars know the drink in front of them. A second question can
 // pick up the exchange, then leave the guest to finish in peace.
 const opinions={
+  'mini-velvet':['My kid calls these the red ones. I owe her two.','See that little crumb on top? That’s how you tell them apart.'],
+  'mini-cocoa':['One bite and I’ve got chocolate on my cuff.','I was going to split one. That was optimistic.'],
+  'mini-berry':['I came back for this one after trying the whole box.','That little spot of jam in the middle sold me.'],
+  'mini-lemon':['This one tastes like the lemon bars my aunt used to mail us.','I wish they’d do a box with just the yellow ones.'],
+  concha:['My grandma always dipped hers in coffee.','See the shell on top? That’s the first part I eat.'],
+  'concha-cocoa':['Want my advice? Save the loose chocolate bits for the last bite.','I get a chocolate one here every Friday before work.'],
+  'egg-tart':['Wait a minute before you bite into it. The middle stays hot.','They pull a fresh tray out and there goes my train.'],
   'bw-cookie':['I go straight down the middle. Both kinds of icing.','I save the chocolate side for last.'],
   'butter-roll':['The butter’s melting right through. Grab a napkin.','My dad brought me one of these every Saturday.'],
   croissant:['Worth the crumbs. Look at those layers.','I got here just as the tray came out.'],
