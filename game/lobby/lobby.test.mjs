@@ -10,6 +10,7 @@ import {DatabaseSync} from 'node:sqlite';
 import {openAccounts} from './accounts.mjs';
 import {accountMailer} from './account-mail.mjs';
 import {createLobby} from './server.mjs';
+import {packActor,packCar} from '../dist/shared-scene.js';
 import {planRoom} from '../dist/interiors.js';
 import {pizzaVenue} from '../dist/slice-venue.js';
 import {roomPoint} from '../dist/room.js';
@@ -75,7 +76,12 @@ test('friends share one street scene, retain it on late join and elect a new pub
   }
   const car=['patrol-A','police',12,3,20,.1,4,'#ccddee','suv','Ford','Explorer',2020,'patrol',4|1<<16|1<<17,0,0,0,0,1,0,0,0,'','suv'];
   const actor=[10,3,21,.1,230,1.8,0,0,0,0,0,'walk',.3,.7,.8,8,'',1,0];
-  const scene={cars:[car],actors:[actor],bikes:[],air:[0,60,20,.1,2,0,11,25,0],
+  const van=packCar({id:'service-A',type:'sedan',unit:'medical',color:'#eeeeee',shape:'van',x:17,y:3,z:25,
+    _crewOut:true,rearAccess:.84,parked:true});
+  const carrier=packActor({x:17,y:3,z:21,look:{height:1.74},responseRole:'medical',task:'carry',clip:'walk',
+    contact:{side:.165,forward:.28,y:.92,engage:1}},152,2);
+  const scene={cars:[car,van],actors:[actor,carrier],bikes:[],air:[0,60,20,.1,2,0,11,25,0],
+    aid:[['service-A-lift','chair',17,3.92,21.75,0,.02,.23]],
     doors:[['shop42',.5,.2]],glass:[['shop42','door']],equipment:[['unit1','motor',10,3,20,.3]],props:[]};
   const a=await join();a.send('state',10,3,20,0,0,'street',0);
   await wait(a.ws,m=>m.type==='city' && m.host===a.id);
