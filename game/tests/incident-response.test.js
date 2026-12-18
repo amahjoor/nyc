@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Simulation} from '../dist/simulation.js';
 import {sendResponseCar,atResponseStop,parkResponseCar,leaveResponseStop} from '../dist/incident-vehicles.js';
+import {workPosition,reachPosition} from '../dist/incident-walk.js';
+import {ShopDoor} from '../dist/room.js';
 import {hasDriver} from '../dist/vehicle-damage.js';
 import {needsTransport} from '../dist/incident-reports.js';
 
@@ -115,4 +117,34 @@ test('a blocked crew walks the last part but a bridge above the stop does not tr
   car.y-=8;car.z+=34;
   assert.equal(atResponseStop(car,1),false);
   assert.equal(atResponseStop(car,2),true);
+});
+
+function shopOnBlock(s){
+  const view=shop('diner',9);
+  Object.assign(view.plan,{nx:-1,nz:0,tx:0,tz:1,width:9,depth:9,
+    things:[{a:0,b:3,w:5,d:1,y:0,h:2.1,solid:true}]});
+  view.door=new ShopDoor();
+  s.doorway=view;
+  return view;
+}
+
+test('working positions reach opposite sides of a patient behind a long counter and lead back to the street',()=>{
+  const sim=longBlock(),v=shopOnBlock(sim),at=patient(15,5);
+  const lead={x:5,z:12,y:0,heading:0,angle:0,phase:0,speed:0};
+  const one=workPosition(sim.police,lead,at,v);
+  const two=workPosition(sim.police,lead,at,v,one);
+  assert.ok(Math.hypot(one.x-two.x,one.z-two.z)>1.6);
+  for(const [dest,room] of [[one,v],[{x:6,z:12},null]]){
+    let detour=false;
+    for(let t=0;t<1000;t++){
+      sim.elapsed+=1/45;
+      if(reachPosition(sim.police,lead,dest,room,1.6,1/45))break;
+      if(Math.abs(lead.x-12)<.4){
+        assert.ok(Math.abs(lead.z-5)>2.6);detour=true;
+      }
+    }
+    assert.ok(detour);
+    assert.ok(Math.hypot(lead.x-dest.x,lead.z-dest.z)<.21);
+    assert.equal(lead.room,room);
+  }
 });
