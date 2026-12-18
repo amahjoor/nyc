@@ -4,6 +4,8 @@ This checklist tracks the web and desktop game. A checked item has been exercise
 
 ## Getting around
 
+- [x] Open **Spawn**, type **350 Fifth Avenue**, then **103 Prince Street**, then **Core Fifth Avenue**. Each pin can land inside a building. Check that Spawn finds a clear approach facing the destination and that the character can walk from it.
+
 - [x] Walk a diagonal block at several frame rates. People should take a straight line through a clear stretch and slow down for a tight turn without orbiting it.
 - [x] Watch collection night begin on a narrow sidewalk. Nobody should be buried in bags. Look for heaps and litter baskets across the cycle lane, including where the lane map loads after the block.
 - [x] Follow opposing streams through a bottleneck. Watch for a queue turning in place, people stuck in a pocket and people trapped behind someone who has stopped.
@@ -11,7 +13,7 @@ This checklist tracks the web and desktop game. A checked item has been exercise
 - [x] Step out in front of a rider. Listen for a warning, watch them brake and give them room to get going again. Check traffic signals and crossings too.
 - [x] Check a shop alarm followed by a serious incident. Confirm officers can see through a front or return pane and take the entrance, respond from other blocks and stay visible after falling. Listen to the siren at a stopped car.
 - [x] Watch approaching crews leave patrol cars. Check a specialist taking a knee with a long gun and standing again to move.
-- [ ] Follow a call from the first patrol to later backup. Watch where each vehicle came from and how long it takes to reach the block.
+- [x] Follow a call from the first patrol to later backup. Watch where each vehicle came from and how long it takes to reach the block.
 - [x] Watch an officer exit a car facing away, turn and track a moving target from a standing and kneeling position. Check the muzzle and the timing of shots.
 - [ ] Stay inside after the first patrol goes down. Listen for the siren at the car, watch for the next search team at the door and check that fallen people stay in place.
 - [ ] Follow an investigation from arrival through scene work and removal. Look for distinct medical, investigative and transport roles, including inside shops.
@@ -122,10 +124,10 @@ The retail designs draw on [Wonderwall’s New York project](https://wonder-wall
 - [ ] Record and post a short video in the in-game phone. Check playback, followers, earnings and recognition on the street.
 - [ ] Make and release music at a studio. Compare an independent video with a paid promotion, perform live, see how the audience responds and collect the fee.
 
-## Later combat checks
+## Combat checks
 
-- [ ] Compare visible wound and bleeding feedback after hits on pedestrians, shop staff and police. Check both interior and exterior lighting, including after a fall.
-- [ ] Check follow-up hits on a fallen or dead character from several angles. Verify the hit lands on the character before the floor when the shot intersects the body, without triggering a second death or report.
+- [x] Compare visible wound and bleeding feedback after hits on pedestrians, shop staff and police. Check both interior and exterior lighting, including after a fall.
+- [x] Check follow-up hits on a fallen or dead character from several angles. Verify the hit lands on the character before the floor when the shot intersects the body, without triggering a second death or report.
 
 ## Large buildings
 
