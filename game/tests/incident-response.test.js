@@ -272,3 +272,40 @@ test('a solo investigator enters a tight store, takes notes and leaves without a
   assert.equal(actions.length,5);
   assert.ok(actions.every(a=>a.startsWith('investigation/')));
 });
+
+// Counter and display dimensions measured in the Spring Street bakery.
+function atBakery(){
+ const s=longBlock();
+ const v=shop('cupcakes',9);
+ Object.assign(v.plan,{nx:-1,nz:0,tx:0,tz:1,width:7,depth:3.6,skew:-.19665162,
+   things:[[.395,2.047,4.65,.817],...[-2.7131,-1.3553,.0025,1.3603,2.7181].map(a=>[a,3.382,1.3438,.389])].map(([a,b,w,d])=>({a,b,w,d,solid:true}))});
+ v.door=new ShopDoor();s.doorway=v;
+ const p=patient(9+2.72,5+2.07+v.plan.skew*2.72);
+ p.dead=true;p.reaction.angle=Math.PI/2;p.reaction.grounded=true;v.actors=[p];
+ s.player.x=8;s.player.z=-5;
+ s.offence('killing',{x:p.x,y:0,z:p.z,impactTarget:p,roomView:v,seen:true});
+ s.heat=0;s.police.clear();
+ return {s,v,p}
+};
+
+test('a folded sling can get behind the Spring Street bakery counter in single file',()=>{
+  const {s,v,p}=atBakery();
+  const path=carryAisle(v,p);
+  assert.ok(path[0].half<HALF);
+  const frame=path.shift();
+  while(path.length){
+    stepLitter(frame,path,.025);
+    const [a,b]=handles(frame,v);
+    for(const t of v.plan.things)assert.ok(!crossesFixture(a,b,t,.245));
+  }
+  const phases=new Set();
+  for(let i=0;i<3600;i++){
+    s.step({},.05);
+    const team=s.police.responders.teams[0];
+    if(team)phases.add(team.unit+'-'+team.phase);
+    else if(p.transported)break;
+  }
+  assert.ok(phases.has('investigation-examining') && phases.has('recovery-loading'));
+  assert.ok(p.transported);
+  assert.equal(s.police.responders.teams.length,0);
+});

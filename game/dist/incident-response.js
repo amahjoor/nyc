@@ -5,6 +5,7 @@ import {pose,reachPosition,stepPace,workPosition} from './incident-walk.js';
 import {carryAisle,carryStreet,handles,stepLitter} from './stretcher.js';
 import {crewExits,stepCrewExit,finishExit} from './patrol-exit.js';
 import {roomLocal} from './room.js';
+import {shopAisle} from './room-walk.js';
 import {carPoint} from './car-door.js';
 
 const gap=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
@@ -57,6 +58,20 @@ function doorMotion(team,a,dt){
   if(!a.exiting && move.returning)a.boarded=true;
 }
 
+function orderEntry(team){
+  const {people,file:{view}}=team;
+  team.first=people[0];
+  if(!view || people.length<2)return;
+  const aisle=shopAisle(view);
+  function distanceFromDoor(a){
+    let p={a:0,b:.5},d=0;
+    const path=aisle.route(p,a.goal);
+    for(const q of path||[]){d+=Math.hypot(p.a-q.a,p.b-q.b);p=q;}
+    return d;
+  }
+  if(distanceFromDoor(people[1])>distanceFromDoor(people[0]))team.first=people[1];
+}
+
 function beginWork(police,team,patient){
   const {file,people,unit,car}=team;
   const view=file.view,site=patient || file.point;
@@ -77,6 +92,7 @@ function beginWork(police,team,patient){
     first??=a.goal;
     a.ready=false;a.footRoute=a.roomRoute=null;
   }
+  orderEntry(team);
   stage(team,'approaching');
   return true;
 }
@@ -94,6 +110,7 @@ function travel(police,team,dt){
           people[i].goal=spots[i];
           people[i].ready=false;
         }
+        orderEntry(team);
       }
     }
   }
@@ -102,8 +119,11 @@ function travel(police,team,dt){
   if(both && !team.planning){
     stage(team,'examining');return;
   }
-  for(const [i,a] of people.entries()){
-    if(a.ready || team.time<i*.78){pose(a,'idle',dt,patient||at);continue;}
+  for(const a of people){
+    // On a single-file approach the second position can block the first.
+    // Let the person going furthest in clear the doorway before following.
+    const wait=a!==team.first && (file.view?!team.first.room && team.time<18:team.time<.78);
+    if(a.ready || wait){pose(a,'idle',dt,patient||at);continue;}
     const reach=team.path?.length ? .17 : .3;
     a.ready=reachPosition(police,a,a.goal,file.view,pace,dt,reach);
   }
