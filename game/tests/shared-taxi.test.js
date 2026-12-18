@@ -24,7 +24,7 @@ function streetGame(pin=destination){
   };
   const game={interaction,rides,city,sim,charged:0,
     send(key,place){game.suggestion=[key,place];return true;}};
-  game.talk=createTaxiTalk({rides,interaction,pin:()=>pin,places:()=>[destination],speak(){},ready:()=>true,
+  game.talk=createTaxiTalk({rides,interaction,pin:()=>pin,places:()=>[destination],speak(driver,line){game.spoken={driver,line};},ready:()=>true,
     formatDistance:n=>n+' m',suggest:(...args)=>game.send(...args)});
   return game;
 }
@@ -252,4 +252,39 @@ test('a simultaneous street hail yields to one payer and releases a pending fare
   share(a,b);assert.equal(b.rides.guest.key,a.rides.trip.key);
   assert.equal(b.rides.trip,null);
   assert.equal(b.rides.yieldCab(car.id),false);
+});
+
+test('gunfire from this fare ends the ride once after braking, and an incapacitated driver cannot rejoin traffic',async()=>{
+  for(const hurt of [false,true]){
+    const g=streetGame(),car=hail(g),{sim,rides,interaction,talk}=g;
+    interaction.choose(0);await turn();interaction.choose(0);
+    const frame=()=>{sim.step({},.05);rides.update();};
+    for(let i=0;i<60;i++)frame();
+    assert.ok(car.speed>1 && sim.rideHoldCents>0);
+    talk.passengerFired('another-cab');
+    assert.ok(!rides.trip.stopping);
+    const before=car.x;
+    if(hurt)assert.equal(sim.shootDriver(car,'head'),'dead');
+    g.spoken=null;
+    talk.passengerFired(car.id);
+    if(hurt)assert.equal(g.spoken,null);
+    else{
+      assert.equal(g.spoken.driver,rides.trip.driver);
+      assert.equal(rides.trip.stopping,true);
+      assert.equal(rides.passengerFired(car.id),null);
+      rides.toggleHurry();assert.ok(!car.rideHurry);
+    }
+    frame();
+    assert.equal(sim.player.mode,'passenger','the ride does not stop instantly');
+    for(let i=0;i<225 && rides.trip;i++)frame();
+    assert.ok(car.x>before+.2 && car.x<destination.x-50);
+    assert.equal(sim.player.mode,'walk');
+    assert.equal(rides.trip,null);assert.equal(g.charged,0);
+    assert.equal(sim.rideHoldCents,0);assert.equal(sim.cash,65);
+    assert.equal(car.hired,false);
+    if(hurt){
+      assert.equal(car._edge,null);
+      assert.ok(car.parked && car.slumped.dead);
+    }else assert.ok(car._edge);
+  }
 });

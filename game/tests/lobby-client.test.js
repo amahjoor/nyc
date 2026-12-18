@@ -342,10 +342,14 @@ test('players hurting each other: what lands is sent to the lobby, what lands he
   assert.equal(game.ui.nameOf(3), 'Vestry 3');
   game.ui.hit(3, 'shot', .6, .8, 'torso'); game.ui.fired([1, 1.4, 2, 4, 1.2, 4]);
   assert.deepEqual(game.socket.sent.filter(m => m[0] === 'hit' || m[0] === 'fire'), [['hit', 3, 'shot', .6, .8, 'torso'], ['fire', [1, 1.4, 2, 4, 1.2, 4]]]);
+  assert.equal(game.ui.passengerVehicle(3),undefined);
+  game.socket.receive({type:'city',host:7,space:'street',seconds:1,motion:[[3,null,null,0,['cab-3',-1,0],null,null,1]]});
+  assert.equal(game.ui.passengerVehicle(3),'cab-3');
   // Wasted or busted, they are no longer a target.
   game.socket.receive({ type: 'city', host: 7, space: 'street', seconds: 1, motion: [[3, null, null, 1, null, null, null, 0]] });
   game.frame();
   assert.deepEqual(game.ui.targets, []);
+  assert.equal(game.ui.passengerVehicle(3),undefined);
   // What lands on this player, and what is fired near them, is the game's to act on. What is malformed is dropped.
   game.socket.receive({ type: 'hit', from: 3, name: 'Vestry 3', kind: 'shot', x: -.6, z: -.8, zone: 'head' });
   game.socket.receive({ type: 'hit', from: 3, name: 'Vestry 3', kind: 'spell', x: 0, z: 0, zone: '' });

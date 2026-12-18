@@ -5214,3 +5214,44 @@ test('a moving driver can aim out a side window without rotating the car, and du
     assert.equal(app.errors.length,0,app.errors[0]?.stack);
   }finally{app.close();}
 });
+
+test('a passenger firing through a rear window interrupts the correct taxi and drops its fare hold',async()=>{
+  const app=await bootHarness();
+  try{
+    app.click('start-button');app.click('view-button');app.frames(2);
+    const s=app.simulation(),p=s.player,stop=s._pinTaxiPlacement(p);
+    const cab=s._makeCar('ride-shot','taxi',stop.point,stop.angle,stop.edge);
+    s.cars=[cab];s.bikeTraffic=null;s.dockedBikes=[];s.cash=100;
+    s.updateGrounding();
+    Object.assign(p,{x:cab.x+1.6*Math.cos(cab.angle),z:cab.z-1.6*Math.sin(cab.angle),y:cab.y});
+    app.gameMap().setPin({...geographicToWorld(-74.00026,40.72377),name:'Spring Street'});
+    const tap=code=>{app.key(code);app.key(code,false);};
+    tap('KeyF');app.frames();
+    assert.equal(p.mode,'passenger');
+    const first=()=>app.elements.get('interaction-options').children[0];
+    first().click();
+    await app.until(()=>/Spring Street/.test(first()?.children[0]?.textContent||''));
+    first().click();
+    await app.until(()=>app.window.nycGame.playerBody);
+    app.driveUntil(()=>cab.speed>1,360);
+    assert.ok(s.rideHoldCents>0);
+    const driver=cab.rideDriver;
+    app.click('first-person-button');app.frames(3);
+    tap('Digit1');
+    const canvas=app.elements.get('world');
+    canvas.dispatch('pointerdown',{button:2,pointerId:1,clientX:500,clientY:200});
+    canvas.dispatch('mousedown',{button:2});
+    canvas.dispatch('pointermove',{pointerId:1,clientX:500-482*cab.passengerSeat.side,clientY:200});
+    app.frames(20);
+    const gun=app.window.nycGame.playerBody.mesh.getObjectByName('Held pistol');
+    assert.ok(gun.visible && !app.elements.get('aim-dot').hidden);
+    canvas.dispatch('mousedown',{button:0});app.frames();
+    assert.equal(p.rounds,GUN.rounds-1);
+    assert.ok(cab.shotGlass>0,'shoot through the actual rear door window');
+    assert.ok(s.notice.includes(driver.name),s.notice);
+    app.driveUntil(()=>p.mode==='walk',200);
+    assert.equal(cab.hired,false);assert.equal(s.cash,100);assert.equal(s.rideHoldCents,0);
+    assert.equal(p.armed,false);
+    assert.equal(app.errors.length,0,app.errors[0]?.stack);
+  }finally{app.close();}
+});

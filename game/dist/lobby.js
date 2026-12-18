@@ -425,6 +425,7 @@ export function createLobbyUI({scene,layers,sample,travel,route,showOnMap,announ
     },
     /** The lines now in the feed above the radar. */
     get news(){return feed.lines;},get supportsPickup(){return joined&&pickup;},
+    passengerVehicle(peer){return motion.get(peer)?.seat?.[0];},
     /** Seats of this car that other players have taken, as [across, along] in metres. */
     seatsTaken(car){
       const taken=[];

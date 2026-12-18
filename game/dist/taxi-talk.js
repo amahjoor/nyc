@@ -102,5 +102,13 @@ export function createTaxiTalk({rides,interaction,pin,places,map,search,suggest,
       }
     }else if(heard!==trip.key)show();
   }
-  return {show,tick,receive,get open(){return owned;}};
+  function passengerFired(id){
+    const driver=rides.passengerFired(id);
+    if(!driver)return;
+    const line=driver.member===27?'Hey! I’ve got kids. I’m stopping right here.':
+      driver.member===57?'No. Put that away. Everybody out.':'What are you doing? Get out of my cab!';
+    sim._say(driver.name+' · '+line,4);
+    speak(driver,line);
+  }
+  return {show,tick,receive,passengerFired,get open(){return owned;}};
 }

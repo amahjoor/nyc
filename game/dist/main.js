@@ -2520,6 +2520,7 @@ function shotFired(event) {
   alarmStreet({...event,y:sim.player.y},80,.85,{kind:'shot',line:flat>.5 ? {x:ray.x/flat,z:ray.z/flat,reach:result.distance*flat,hit:result.actor} : null});
   if(!sim.room)sim.noteGunfire(event.x,event.z,sim.player.y);
   sim.offence('gunfire',{x:event.x,y:sim.player.y,z:event.z,message:'Gunfire was reported.'});
+  if(event.vehicle!=null)taxiTalk?.passengerFired(event.vehicle);
 }
 // Shots fired by other players, for the flash at the muzzle, while another game runs the street.
 const peerShots=[];
@@ -2553,6 +2554,7 @@ function peerStruck({from,name,kind,x,z,zone}){
 /** Another player fired: the shot is heard, its flash is seen, and the street takes fright as it does at anyone's gun. */
 function peerFired(from,[x,y,z,tx,ty,tz]){
   if(!started || !sim || traveling)return;
+  if(cityRides?.trip)taxiTalk?.passengerFired(onlineLobby?.passengerVehicle(from));
   const shot={at:sim.elapsed,hit:false,x,y,z,tx,ty,tz};
   if(onlineCity?.replica)peerShots.push(shot);else sim.police.shots.push(shot);
   const gap=Math.hypot(x-sim.player.x,z-sim.player.z);

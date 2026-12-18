@@ -9,6 +9,7 @@ import { vehicleTravelSpeed, resetVehicleDynamics } from './vehicle-dynamics.js'
 import { RideRoute, avoidBlockedTurn } from './ride-route.js';
 import { vehicleHandling } from './garage.js';
 import { roadFigures, MPS_PER_MPH } from './vehicle-performance.js';
+const interruptedCab=car=>Boolean(car.slumped || car.driverEjected || car.destroyed || car.burningSince!=null);
 const cents = value => Math.round(value * 100);
 export const BANK_HISTORY_MINUTES = 360;
 
@@ -175,7 +176,7 @@ export class CityRides {
     const car=s.getNearbyCar();
     if(car?.type!=='taxi' || car.onlineDriver || car.chauffeured || s.transport?.nearby() || s.getNearbyBike(car))return null;
     // Online, a cab in traffic that another player's game runs has no lane in this game until it is hailed.
-    if(s.onlineReplica && !car._edge)return car.parked || car.onlineDriver || car.destroyed || car.driverEjected ? null : car;
+    if(s.onlineReplica && !car._edge)return car.parked || car.onlineDriver || interruptedCab(car) ? null : car;
     if(!hasDriver(car) || !car._edge)return null;
     return car;
   }
@@ -291,7 +292,7 @@ export class CityRides {
     if(!t)return;
     if(t.phase==='traveling' || this.choosing){this.updatePassenger(t);return;}
     const {car,stop}=t;
-    if(s.ending || gap(s.player,t.pickup)>220 || !s.cars.includes(car) || car.destroyed || car.burningSince!=null || car.driverEjected){
+    if(s.ending || gap(s.player,t.pickup)>220 || !s.cars.includes(car) || interruptedCab(car)){
       this.cancel('Pickup canceled. No fare charged.'); return;
     }
     if(t.boarding){
@@ -344,14 +345,14 @@ export class CityRides {
     const s=this.sim,t=this.trip;
     const early=t?.phase==='approaching' && !t.flagged && t.car._edge && !t.car.transportId &&
       vehicleTravelSpeed(t.car)<=5 && !t.car._bypass;
-    return (t?.phase==='waiting' || !!early) && !t.boarding && s.cars.includes(t.car) && !t.car.destroyed && !t.car.driverEjected && t.car.burningSince==null && s.player.mode==='walk' && !s.player.move && !s.player.reaction && !s.ending && !s.seat && !s.room &&
+    return (t?.phase==='waiting' || !!early) && !t.boarding && s.cars.includes(t.car) && !interruptedCab(t.car) && s.player.mode==='walk' && !s.player.move && !s.player.reaction && !s.ending && !s.seat && !s.room &&
       Math.hypot(s.player.x-t.car.x,s.player.z-t.car.z)<6 && Math.abs((s.player.y||0)-(t.car.y||0))<3;
   }
   cancel(message='Ride canceled. No fare charged.') {
     if(!this.trip || this.trip.phase==='traveling' || this.choosing) return;
     const t=this.trip,car=t.car;
-    if(t.phase==='waiting' && this.sim.cars.includes(car)){
-      const edge=!car.destroyed && car.burningSince==null && !car.driverEjected?t.stop.edge:null;
+    if((t.phase==='waiting' || interruptedCab(car)) && this.sim.cars.includes(car)){
+      const edge=interruptedCab(car)?null:t.stop.edge;
       Object.assign(car,{hired:false,ownRide:false,pickupKey:null,cabBay:null,indicator:0,_edge:edge,_cruise:t.cruise,_wait:1.75,parked:!edge});
     }else this.removeCar();
     this.trip=null;this.receipt=message;
@@ -446,6 +447,17 @@ export class CityRides {
     this.sim._say(t.car.rideHurry?'Your driver is hurrying.':'Your driver is back to normal speed.');
   }
 
+  // Only the game running this cab ends its fare. A report of a shot
+  // from the street or a different cab must leave the ride alone.
+  passengerFired(id){
+    const t=this.trip;
+    if(!t || id==null || String(id)!==String(t.car.id) || t.alarmed ||
+        !(this.choosing || t.phase==='traveling') || interruptedCab(t.car))return null;
+    t.alarmed=true;t.stopping=true;t.requestedStop=false;
+    t.car.rideHurry=false;t.car._cruise=0;
+    return t.driver;
+  }
+
   stopEarly() {
     if(this.choosing){this.trip.stopping=true;this.updatePassenger(this.trip);return;}
     if(this.trip?.phase==='traveling' && !this.trip.stopping){
@@ -457,7 +469,7 @@ export class CityRides {
   updatePassenger(t) {
     const s=this.sim,car=t.car;
     const aboard=s.player.mode==='passenger' && s.player.vehicleId===car.id;
-    const interrupted=!aboard || (!this.choosing && !car._edge) || !s.cars.includes(car) || s.ending || car.destroyed || car.burningSince!=null || car.driverEjected;
+    const interrupted=!aboard || (!this.choosing && !car._edge) || !s.cars.includes(car) || s.ending || interruptedCab(car);
     if(this.choosing && !interrupted && !t.stopping)return;
     if(!this.choosing && !interrupted){
       t.itinerary.fill(s,car);
@@ -476,6 +488,9 @@ export class CityRides {
       if(car.speed>.65)return;
     }
     if(aboard){
+      // With nobody at the wheel the physics step owns momentum. Keep
+      // the passenger in their seat until it coasts down or they bail.
+      if(car.slumped && car._loose>0 && vehicleTravelSpeed(car)>.65 && !s.ending && s.cars.includes(car))return;
       car.speed=0;
       if(s.cars.includes(car) && !s.ending){
         if(!s.interact())return;
@@ -495,7 +510,7 @@ export class CityRides {
     }
     // Return the driver to local traffic once the passenger is clear of the door.
     const nearby=s._nearestEdge(car.x,car.z,car.angle);
-    const next=!car.destroyed && car.burningSince==null && !car.driverEjected && nearby?.distance<12 ? nearby.edge : null;
+    const next=!interruptedCab(car) && nearby?.distance<12 ? nearby.edge : null;
     Object.assign(car,{hired:false,ownRide:false,cabBay:null,indicator:0,passengerSeat:null,rideHurry:false,_ridePlan:null,_cruise:t.cruise,_edge:next,_route:[],_turn:null,_wait:2,parked:!next});
     if(!s.ending)s._say(this.receipt,6);
   }
