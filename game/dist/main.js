@@ -2226,6 +2226,7 @@ function restoreProgress() {
       sim.reputation.restore(record.reputation);
       sim.fishing?.restore(record.fishing);
       work.restore(record.work);
+      sim.fitness.restore(record.fitness);
       hotelStays.restore(record.hotels);
       pizzaShift?.restore(record.pizzaShift);
       ownership.restore(record.ownership);
@@ -2249,7 +2250,7 @@ function saveProgress(entryName) {
   const cab=sim.ownedCab;
   phoneBank.sync(sim.cash,gfx.clock,typeof entryName==='string'?entryName:undefined);
   if(started)phoneBank.sampleBalance(sim.cash,gfx.hours);
-  const value=JSON.stringify({version:1,cash:sim.cash,reputation:sim.reputation.record(),fishing:sim.fishing?.log,ownership:ownership.record(),hotels:hotelStays.record(),weapons:sim.weaponSlots.slice(1),bank:phoneBank.record(),deliveries:sim.deliveries,shopping:sim.shopping.record(),purchases:sim.purchases,activePhone:sim.activePhone,favoriteGift:sim.favoriteGift,work:work.record,pizzaShift:pizzaShift?.record||null,cab:cab?{mods:cab.mods||null,color:cab.resprays?cab.color:null}:null});
+  const value=JSON.stringify({version:1,cash:sim.cash,reputation:sim.reputation.record(),fitness:sim.fitness.record(),fishing:sim.fishing?.log,ownership:ownership.record(),hotels:hotelStays.record(),weapons:sim.weaponSlots.slice(1),bank:phoneBank.record(),deliveries:sim.deliveries,shopping:sim.shopping.record(),purchases:sim.purchases,activePhone:sim.activePhone,favoriteGift:sim.favoriteGift,work:work.record,pizzaShift:pizzaShift?.record||null,cab:cab?{mods:cab.mods||null,color:cab.resprays?cab.color:null}:null});
   if(value===savedEarnings)return;
   savedEarnings=value;
   try{localStorage.setItem(SAVE_KEY,value);}catch{/* Earnings remain for the current session. */}

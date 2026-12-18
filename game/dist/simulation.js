@@ -17,6 +17,7 @@ import { TRICKS, startTrick, animateAir, landTrick } from './skate-tricks.js';
 import { motorist, phoneGlance } from './motorists.js';
 import { addMark } from './wound-mark.js';
 import { woundFrom, partForZone } from './street-wounds.js';
+import { Fitness } from './fitness.js';
 import { Shopping,foodId,pantryItem } from './shopping.js';
 import { leaveMovingCar, stepCarExit } from './car-exit.js';
 import {coreLevel,coreStreetLevel,walkCore} from './core-walk.js';
@@ -366,6 +367,7 @@ export class Simulation {
     this.infiniteMoney = false;
     this.cash = 0;
     this.shopping=new Shopping(this);
+    this.fitness=new Fitness(this);
     this.deliveries = 0;
     this.mission = emptyMission();
     this.notice = 'Welcome to SoHo. Open your phone to find work or request a ride.';
@@ -650,10 +652,19 @@ export class Simulation {
     // Over a counter indoors, or at a stand on the sidewalk on foot.
     // Hotel nights reserve a specific floor through hotel-stay.js.
     if (!item || item.effect==='room' || !(this.room || (street && this.player.mode === 'walk'))) return false;
+    if(item.effect==='dayPass'){
+      if(street || this.room?.place!==place || !this.fitness.canIssue(place))return false;
+      if(this.fitness.remaining(place)){this._say('Your day pass is still valid here.');return false;}
+    }
     const tender=payFor(this,item.price,place?.name || item.name);
     if (!tender) { this._say(`${item.name} is $${item.price.toFixed(2)}. You have $${Math.floor(purchaseLimit(this))}.`); return false; }
     sale?.(place,item.price,tender);
     this.spent = (this.spent || 0) + item.price;
+    if(item.effect==='dayPass'){
+      this.fitness.issue(place);
+      this._say('Day pass · $'+item.price.toFixed(2)+' · 24 hours at '+place.name+'.');
+      return true;
+    }
     if(street && !place)place=[{kind:'fruitstand'},{kind:'newsstand'}].find(stand=>menuFor(stand).some(row=>row.name===item.name));
     const id=place && foodId(place,item);
     if(id && pantryItem(id)){
