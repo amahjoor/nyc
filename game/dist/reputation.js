@@ -9,6 +9,7 @@ const harms={
   killing:[20,'Killed someone'], officerDown:[20,'Killed a police officer'],
 };
 const benefits={
+  intervene:[3,'Stopped a street theft'],
   tip:[1,'Left a generous tip'], gift:[2,'Shared a meal or drink'], aid:[3,'Helped a neighbor'],
 };
 const QUIET_TIME=90, KINDNESS_INTERVAL=120;
