@@ -8,42 +8,9 @@ import { MAX_BIKES } from './shared-scene.js';
 import { streetFrustum } from './street-instances.js';
 import { streetShadows } from './street-shadows.js';
 import { cycleBalance, PEDAL_PERIOD } from './cycling.js';
-import { lanePoint } from './bike-lanes.js';
+import {cyclePoint as point,cycleExit,onCycleLink} from './cycle-links.js';
 import { passingOffset, passingPoint, scanCyclePath } from './cycle-passing.js';
 import { vehicleAspect, stopDistance } from './signal-plan.js';
-
-function point(edge, distance) {
-  const {lane,reverse}=edge, sign=reverse?-1:1;
-  const p=lanePoint(lane,reverse?lane.length-distance:distance,lane.both?sign*lane.halfWidth*.52:0);
-  return {...p,dx:p.dx*sign,dz:p.dz*sign};
-}
-
-function connector(a,b,t) {
-  const u=1-t, arm=Math.hypot(b.x-a.x,b.z-a.z)*.43;
-  const x1=a.x+a.dx*arm,z1=a.z+a.dz*arm,x2=b.x-b.dx*arm,z2=b.z-b.dz*arm;
-  const x=u*u*u*a.x+3*u*u*t*x1+3*u*t*t*x2+t*t*t*b.x;
-  const z=u*u*u*a.z+3*u*u*t*z1+3*u*t*t*z2+t*t*t*b.z;
-  const dx=u*u*(x1-a.x)+2*u*t*(x2-x1)+t*t*(b.x-x2);
-  const dz=u*u*(z1-a.z)+2*u*t*(z2-z1)+t*t*(b.z-z2), norm=Math.hypot(dx,dz)||1;
-  return {x,z,dx:dx/norm,dz:dz/norm};
-}
-
-function nextEdge(r,index,heightAt) {
-  const edge=r.edge, a=point(edge,edge.lane.length);
-  let best=null,score=-Infinity,reverse=null;
-  for(const option of index.departures.get(edge.end)||[]) {
-    if(option===edge)continue;
-    const b=point(option,0),level=heightAt(b.x,b.z,option.lane.level);
-    if(level==null || Math.abs(level-r.y)>1.6 || Math.hypot(b.x-a.x,b.z-a.z)>26)continue;
-    if(option.lane===edge.lane){reverse=option;continue;}
-    const alignment=a.dx*b.dx+a.dz*b.dz;
-    if(alignment<-.8)continue;
-    const preference=alignment+(edge.lane.street && option.lane.street===edge.lane.street? .45:0)
-      +.35*Math.sin(r.id*7+option.lane.id*13);
-    if(preference>score){score=preference;best=option;}
-  }
-  return best||reverse;
-}
 
 // Only consult the intersection at the approaching end of this block. An
 // overpass never inherits the signal belonging to the road beneath it.
@@ -80,7 +47,7 @@ function intersectionLimit(r,context,dt) {
 
 function riderLimit(r,context,riders,dx,dz) {
   let limit=Infinity;
-  let pedestrianLimit=Infinity,walker=null;
+  let pedestrianLimit=Infinity,walker=null,leader=null;
   function yieldTo(other,width,spacing,pedestrian=false){
     if(!other || other===r || other.gone || Math.abs(r.y-(other.y??0))>1.8)return;
     const x=other.x-r.x,z=other.z-r.z,along=x*dx+z*dz;
@@ -96,12 +63,15 @@ function riderLimit(r,context,riders,dx,dz) {
       if(t>1.8 || Math.abs(cross+(vx*dz-vz*dx)*t)>width)return;
     }
     const target=Math.max(0,along-spacing)*1.15;
-    limit=Math.min(limit,target);
+    if(target<limit){limit=target;leader=other;}
     if(pedestrian && target<pedestrianLimit){pedestrianLimit=target;walker=other;}
   }
   for(const other of riders)yieldTo(other,.86,2.35);
   for(const car of context.cars||[]){
-    yieldTo(car,1.30,3.65);
+    // Stop far enough back to steer round a door or the rear bumper.
+    // At a wheel's length even a fully clear adjacent lane is useless.
+    const stationary=Math.abs(car.speed||0)<.3;
+    yieldTo(car,1.39,stationary?5.62:3.65);
     if(Math.abs(car.speed||0)<1 || Math.abs(r.y-(car.y??0))>1.8)continue;
     const x=car.x-r.x,z=car.z-r.z,gap=x*dx+z*dz,cross=x*dz-z*dx;
     if(gap<2||gap>16||Math.abs(cross)>18)continue;
@@ -111,7 +81,10 @@ function riderLimit(r,context,riders,dx,dz) {
     if(t>0 && t<2.2 && at>0 && Math.abs(at-r.speed*t)<3.8)limit=Math.min(limit,Math.max(0,at-3.4)*.62);
   }
   for(const person of context.people||[])yieldTo(person,.83,1.4,!person.gone && !person.cycling);
-  yieldTo(context.player,.88,1.6,!context.player?.mode || context.player.mode==='walk' || context.player.mode==='skate');
+  if(context.player?.mode!=='drive' && context.player?.mode!=='passenger')
+    yieldTo(context.player,.88,1.6,!context.player?.mode || context.player.mode==='walk' || context.player.mode==='skate');
+  if(r.leader!==leader)r.queued=0;
+  r.leader=leader;
   r.waitingForWalker=pedestrianLimit<r.cruise && pedestrianLimit<=limit;
   if(r.walker!==walker)r.blockedTime=0;
   r.walker=walker;
@@ -196,19 +169,21 @@ export function createBikeTraffic({scene,index,heightAt,appearance,onDisplaced,o
         r.speed=0;afterImpact(r,dt,ctx);return;
       }
     }
-    let direction=r.bridge?connector(r.bridge.a,r.bridge.b,r.bridge.t):point(r.edge,r.d);
+    let direction=r.bridge?onCycleLink(r.bridge,r.bridge.d):point(r.edge,r.d);
     const endDistance=r.edge.lane.length-r.d;
     r.retryIn=Math.max(0,(r.retryIn||0)-dt);
     if(!r.bridge && endDistance<28 && (r.next===undefined || r.next===null&&!r.retryIn)){
-      r.next=nextEdge(r,index,heightAt);r.retryIn=1.2;
+      r.next=cycleExit(r,index,ctx,heightAt);r.retryIn=1.2;
     }
     if(r.pass && (r.bridge || r.d>=r.pass.end))r.pass=null;
     const trafficLimit=riderLimit(r,ctx,riders,direction.dx,direction.dz);
     const line=intersectionLimit(r,ctx,dt);
+    r.queued=r.leader && line>=r.cruise && trafficLimit<.75 && Math.abs(r.leader.speed||0)<.3?
+      (r.queued||0)+dt:0;
     r.surfaceCheck=(r.surfaceCheck||0)-dt;
     if(r.surfaceCheck<=0){
       if(r.bridge){
-        const probe=connector(r.bridge.a,r.bridge.b,Math.min(1,r.bridge.t+.3));
+        const probe=onCycleLink(r.bridge,r.bridge.d+1.17);
         const floor=heightAt(probe.x,probe.z,r.edge.lane.level);
         r.stopAt=floor==null || Math.abs(floor-r.y)>2.5 || ctx.blocked?.(probe.x,probe.z,floor)?r.d:Infinity;
       }else r.stopAt=scanCyclePath(r,ctx,riders,point,heightAt,line<r.cruise);
@@ -216,7 +191,8 @@ export function createBikeTraffic({scene,index,heightAt,appearance,onDisplaced,o
       r.surfaceCheck=.22+(r.id%5)*.016;
     }
     const room=Math.max(0,r.stopAt-r.d);
-    const pathLimit=Math.min(Math.sqrt(7*room),room*2.4,r.pass?.speed??r.cruise,line,
+    const bend=r.bridge?.speed??(r.next?Math.sqrt(r.next.speed**2+5*Math.max(0,r.next.start-r.d)):Infinity);
+    const pathLimit=Math.min(Math.sqrt(7*room),room*2.4,r.pass?.speed??r.cruise,line,bend,
       r.next===null?Math.max(0,endDistance-.55)*1.5:Infinity);
     const desired=Math.min(pathLimit,trafficLimit);
     r.bellCooldown=Math.max(0,(r.bellCooldown||0)-dt);
@@ -233,18 +209,20 @@ export function createBikeTraffic({scene,index,heightAt,appearance,onDisplaced,o
     if(r.pass)travel/=passingPoint(direction,r.pass,r.d).stretch;
     for(let steps=0;travel>0 && steps<4;steps++){
       if(r.bridge){
-        const c=r.bridge,available=(1-c.t)*c.length,advance=Math.min(travel,available);
-        c.t=Math.min(1,c.t+advance/c.length);travel-=advance;direction=connector(c.a,c.b,c.t);
-        if(advance>=available-1e-7){r.edge=c.edge;r.d=0;r.bridge=null;r.next=undefined;r.cleared=null;r.wait=0;r.surfaceCheck=0;}
+        const c=r.bridge,available=c.length-c.d,advance=Math.min(travel,available);
+        c.d+=advance;travel-=advance;direction=onCycleLink(c,c.d);
+        if(advance>=available-1e-7){
+          r.edge=c.edge;r.d=c.arrive;r.bridge=null;r.next=undefined;r.cleared=null;r.wait=0;
+          r.surfaceCheck=0;r.stopAt=Infinity;
+        }
         continue;
       }
-      const remaining=r.edge.lane.length-r.d,advance=Math.min(travel,remaining);
+      const remaining=Math.max(0,(r.next?.start??r.edge.lane.length)-r.d),advance=Math.min(travel,remaining);
       r.d+=advance;travel-=advance;direction=point(r.edge,r.d);
       if(remaining-advance>.00001)break;
-      const edge=r.next||nextEdge(r,index,heightAt);
-      if(!edge){r.next=null;r.speed=0;break;}
-      const b=point(edge,0),length=Math.max(.01,Math.hypot(direction.x-b.x,direction.z-b.z)*1.12);
-      r.bridge={edge,a:direction,b,length,t:0};r.next=undefined;r.surfaceCheck=0;
+      const link=r.next||cycleExit(r,index,ctx,heightAt);
+      if(!link){r.next=null;r.speed=0;break;}
+      r.bridge=link;r.next=undefined;r.surfaceCheck=0;r.pass=null;
     }
     if(r.pass)direction=passingPoint(direction,r.pass,r.d);
     const y=heightAt(direction.x,direction.z,r.edge.lane.level);

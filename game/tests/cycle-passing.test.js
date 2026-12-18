@@ -80,3 +80,14 @@ test('a rider can give a parked car full width when there is room',async()=>{
   });
   assert.ok(riders[0].z>61 && riders[0].x===0);
 });
+
+test('a cyclist yields before passing a stationary vehicle that is still occupied',async()=>{
+  const car={x:0,z:54,y:0,angle:0,parked:false,speed:0};
+  const {run,riders}=await street(1,{blocked:()=>false,cars:[car]});
+  run(2);
+  assert.ok(riders[0].speed<.55 && !riders[0].pass);
+  run(16,30,r=>{
+    if(Math.abs(r.z-54)<2.65)assert.ok(Math.abs(r.x)>1.5);
+  });
+  assert.ok(riders[0].z>63 && riders[0].x===0);
+});

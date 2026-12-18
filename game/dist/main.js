@@ -3648,8 +3648,9 @@ function syncScene(dt,controls,fieldApproach) {
   const sharedDrivers=onlineCity?.replica ? [] : null;
   if(bikeTraffic){
     bikeTraffic.update(p,dt,{networkBikes:onlineCity?.replica?.bikes,visible:started&&!cityView&&!aloft&&!traveling,
-      player:p,cars:sim.cars,people:crowd?.people,junctions:sim.junctions,hours:gfx.hours,time:sim.elapsed,
+      player:p,cars:sim.cars,people:crowd?.people,roadGraph:sim._graph,junctions:sim.junctions,hours:gfx.hours,time:sim.elapsed,
       contactCar:(x,z,y)=>sim._nearCar(x,z,.30,null,y),
+      surfaceAt:streetscape?.surfaceAt,onTrack:(x,z)=>cycleRoutes?.overlaps(x,z,0),
       rideable:(x,z,y,lane)=>lane.level===13 && streetscape?.surfaceAt(x,z)==='road',
       blocked:(x,z,y)=>sim.isBlocked(x,z,.35,{baseHeight:y})});
     extras.push(...bikeTraffic.figures);

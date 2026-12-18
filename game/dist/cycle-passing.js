@@ -66,7 +66,7 @@ function clearPass(r,pass,ctx,riders,point,heightAt){
 // A single sample at a speed-dependent lookahead can miss a narrow post,
 // or repeatedly start and stop as that sample moves back and forth.
 export function scanCyclePath(r,ctx,riders,point,heightAt,red) {
-  const lane=r.edge.lane,end=lane.length;
+  const lane=r.edge.lane,end=r.next?.start??lane.length;
   let first=Infinity,last=0;
   const inspect=d=>{
     const base=point(r.edge,d);
@@ -104,12 +104,21 @@ export function scanCyclePath(r,ctx,riders,point,heightAt,red) {
   if(ctx.rideable && r.blockedTime>1.6 && r.walker && Math.hypot(r.walker.velocityX||0,r.walker.velocityZ||0,r.walker.walkSpeed||0)<.35)
     consider(r.walker,.93,.24);
   for(const p of riders)if(p.crash||p.abandoned)consider(p,.95,.8);
-  for(const c of ctx.cars||[])if(c.parked||c.destroyed)consider(c,1.38,2.5);
+  for(const c of ctx.cars||[]){
+    if(!c.parked && !c.destroyed && !(r.queued>2.7 && r.leader===c))continue;
+    // A car stopped across the stripe has a much wider profile than
+    // one parked parallel to it. Leave room for the corners in a turn.
+    const heading=(c.angle??r.heading)-Math.atan2(base.dx,base.dz);
+    const f=Math.abs(Math.cos(heading)),s=Math.abs(Math.sin(heading));
+    const half=(c.identity?.asset?.design?.L??4.75)*.5;
+    const width=(c.identity?.asset?.design?.W??1.93)*.5;
+    consider(c,width*f+half*s+.48,half*f+width*s+.16);
+  }
   if(!Number.isFinite(first))return Infinity;
   const room=first-r.d,stop=first-1.32;
   if(room<.8 || last>end-2.8 || red || r.crash)return stop;
   const prefer=lane.both?-1:lane.trafficSide;
-  for(const width of [1.12,1.62,2.1]){
+  for(const width of (r.queued>2.7 && ctx.cars?.includes(r.leader)?[1.12,1.62,2.1,2.64,3.13]:[1.12,1.62,2.1])){
     const out=Math.min(4.6,room-.37),back=Math.min(4.4,end-last-.9);
     if(back<1.7)break;
     for(const side of [prefer,-prefer]){
