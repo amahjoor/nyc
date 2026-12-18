@@ -1,6 +1,7 @@
 // A bench for looking at people: one or a row of them, from a design given in the address.
 //   ?d=<json design>[&d=...]  designs (a row if several)   &view=body|face|bust   &clip=idle|walk|modelled   &t=seconds   &yaw=radians
 import * as THREE from './vendor/three.module.min.js';
+import { GUESTS } from './guest-cast.js';
 import { loadHuman } from './human.js';
 import { createHumanMesh } from './human-mesh.js';
 import { createMotion, fitPose } from './body-motion.js';
@@ -22,6 +23,11 @@ const meta = await (await fetch('./motion.json')).json();
 const moves = writeMovements(createMotion(meta, new Int16Array(await (await fetch('./motion.bin')).arrayBuffer())));
 const human = await loadHuman(meta);
 const designs = query.getAll('d').map(text => JSON.parse(text));
+// ?guest=che&clip=modelled&view=bust or repeat guest for a comparison.
+for (const id of query.getAll('guest')) {
+  const guest = GUESTS.find(entry => entry.id === id);
+  if (guest) designs.push(guest.design);
+}
 // &n=8&seed=3&shares=313,208,145,284,49: that many people nobody designed, from a block with that mix.
 if (query.get('n')) { const random = mulberry(Number(query.get('seed') || 1)), shares = (query.get('shares') || '313,208,145,284,49').split(',').map(Number); for (let i = 0; i < Number(query.get('n')); i++) designs.push(somebody(random, human, { shares })); }
 if (!designs.length) designs.push({ sex: 0, age: 30, european: 1, wear: ['suit/male_casualsuit02', 'shoes/shoes02', 'hair/short02', 'eyes/high-poly', 'brows/eyebrow001', 'lashes/eyelashes01', 'teeth/teeth_base'], look: { skin: 'young_lightskinned_male_diffuse.webp' } });
