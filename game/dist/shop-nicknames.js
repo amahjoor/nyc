@@ -39,7 +39,7 @@ const groupNames = {
 
 // A trade alone on a permit ("STORE", "DENTAL OFFICE") is not evidence
 // of a chain. Treat those signs just like a stall with an empty register.
-const generic=/^(?:N\s*\/\s*A|STORE|GROCERY|DENTAL(?: OFFICE)?|LAUNDR[OY]MAT|LAUNDRY|SALON|BAR|CAFE|PIZZA|WINE[S]? & LIQUOR[S]?|LIQUORS|SMOKE SHOP|SUSHI|NEWSSTAND)$/i;
+const generic=/^(?:N\s*\/\s*A|STORE|GROCERY|DENTAL(?: OFFICE)?|LAUNDR[OY]MAT|LAUNDRY|SALON|BARBER ?SHOP|BAR|CAFE|PIZZA|WINES?\s*&\s*LIQUORS?|LIQUORS|SMOKE SHOP|SUSHI|NEWSSTAND)$/i;
 export const needsNickname=name=>!name.trim()||generic.test(name.trim());
 
 const booths={

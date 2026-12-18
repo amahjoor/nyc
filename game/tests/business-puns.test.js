@@ -107,6 +107,8 @@ test('local chains share authored names across punctuation, accents and licensin
     [['Wing Stop','Wingstop'],'WingPitstop'],
     [['Barnes & Noble','BARNES&NOBLE'],'Barnes & Novels'],
     [['Chick Fil A','CHICK-FIL-A'],'Chick Delay'],
+    [["Lev’s Auto Repair","LEVS AUTO REPAIR"],'Lev’s Auto-Matic Repair'],
+    [['Pies ’n’ Thighs','PIES N THIGHS'],'Pies ’n’ Highs'],
     [['Qahwah House','QAHWAH HOUSE'],'Qahwah Haus'],
   ]){
     assert.equal(aliasForPlace(names[0],KIND.coffee,35,9),sign);
@@ -115,7 +117,7 @@ test('local chains share authored names across punctuation, accents and licensin
 });
 
 test('trade-only permits get local signs while named tenants keep their names at any address',()=>{
-  for(const [kind,raw] of [['fruitstand',''],['pharmacy','STORE'],['salon','Salon'],['laundromat','LAUNDROMAT'],['bar','N/A']]){
+  for(const [kind,raw] of [['fruitstand',''],['pharmacy','STORE'],['salon','Salon'],['laundromat','LAUNDROMAT'],['bar','N/A'],['barber','Barber Shop'],['liquor','Wine&Liquors']]){
     const names=new Set();
     for(let i=1;i<=60;i++){
       const row=[i*11-340,i*3,KIND[kind].index,raw,0,0,''];

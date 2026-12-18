@@ -16,7 +16,7 @@ The branch review ranks names from the two place catalogs and the separate car d
 
 `dist/shop-nicknames.js` supplies short signs for those unnamed sites. The names are fictional and vary by trade and location. A check catches duplicate nicknames within 400 metres of one another. Two records at the same point can share a sign.
 
-The catalog build flags a new frequent name that needs a written sign, an inconsistent spelling across branches or a sign identical to its source. Add whole names to `dist/borough-signs.js`. Recurring brands can also have original lettering and two-color emblems in `dist/chain-signs.js`.
+The catalog build flags a new frequent name that needs a written sign, a spelling mismatch between any two permits (including the dealer directory) or a sign identical to its source. Add whole names to `dist/borough-signs.js`. Recurring brands can also have original lettering and two-color emblems in `dist/chain-signs.js`.
 
 Run `node game/scripts/build-business-puns.mjs` to refresh the tables or add `--check` to detect drift. For an in-game comparison, run `npm --prefix game run dev`, enter the city and open **Pause → Settings → City → Business and fashion names**. Switching reloads the city on the same origin. Public desktop and web packages select fictional names automatically.
 

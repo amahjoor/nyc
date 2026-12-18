@@ -25,8 +25,8 @@ async function save(name, header, rows) {
 // concessions in a shared building can have the same coordinates.
 const trades=new Map(),nicknames=new Map();
 function addBranch({registeredName:raw,name,kind,x,z}){
-  const key=signKey(raw);
-  if(!name || signKey(name)===key)throw Error('Missing distinct alias for '+raw+' at '+x+', '+z);
+  const identity=signKey(raw);
+  if(!name || signKey(name)===identity)throw Error('Missing distinct alias for '+raw+' at '+x+', '+z);
   if(needsNickname(raw)){
     const other=nicknames.get(name)??[];
     if(other.some(([a,b])=>(x!==a||z!==b)&&(x-a)**2+(z-b)**2<=400**2)){
@@ -36,6 +36,9 @@ function addBranch({registeredName:raw,name,kind,x,z}){
     nicknames.set(name,other);
     return;
   }
+  // Unrelated tenants can share a name. The liquor license belongs to
+  // a different shop from the electronics chain using these two words.
+  const key=identity==='BESTBUY' && kind==='liquor'?'BESTBUY:liquor':identity;
   if(!trades.has(key))trades.set(key,{variants:new Map(),names:new Set(),locations:[],missing:new Set()});
   const {variants,names,locations,missing}=trades.get(key);
   variants.set(raw,(variants.get(raw)??0)+1);
@@ -47,6 +50,8 @@ function addBranch({registeredName:raw,name,kind,x,z}){
 async function branchList(){
   const rows=[];
   for(const {variants,names,locations,missing} of trades.values()){
+    // Even a single storefront can have permits with different spellings.
+    if(names.size!==1)throw Error('Conflicting signs for '+[...variants.keys()].join(' / ')+': '+[...names].join(' / '));
     if(locations.length<4)continue;
     const sites=[];
     for(const [x,z] of locations.sort(([a,b],[c,d])=>a-c||b-d)){
@@ -55,7 +60,6 @@ async function branchList(){
     if(sites.length<4)continue;
     const [common,...others]=[...variants.keys()].sort((a,b)=>variants.get(b)-variants.get(a)||compare(a,b));
     if(missing.size)throw Error('Write a sign for '+[...missing].join(' / ')+' ('+sites.length+' sites)');
-    if(names.size!==1)throw Error('Conflicting signs for '+common+': '+[...names].join(' / '));
     rows.push([common,[...names][0],sites.length,locations.length,others.join(' | ')]);
   }
   rows.sort((a,b)=>b[2]-a[2]||compare(a[0],b[0]));
