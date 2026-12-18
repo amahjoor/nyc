@@ -122,7 +122,22 @@ export function startKick(sim, low = false) {
 // Street fixtures have collision shapes but no walkable top surface.
 // Find both edges of a low obstruction and require a full landing spot
 // beyond it. Test the intervening space too, including the wall behind it.
-const hurdles=new Set(['hydrant','basket','bag','chair','sandwichboard','bench']);
+const hurdles=new Set(['hydrant','basket','bag','chair','sandwichboard','bench',
+  'rail','cafe-table','patio-planter','plaza furniture','skate-wall','street-scan','stand']);
+
+// A fence can be many metres long. Project the hand onto its actual span,
+// respecting slopes, the ends of a rail and furniture that has slid.
+function gripOn(body,at,dx,dz){
+  const pose=body.pose,half=body.half||0,tx=body.tx||0,tz=body.tz||0;
+  const x=body.x+(pose?.dx||0),z=body.z+(pose?.dz||0);
+  const along=(at.x-x)*tx+(at.z-z)*tz;
+  const across=(at.x-x)*tz-(at.z-z)*tx,rate=dx*tz-dz*tx;
+  const reach=half>0 && Math.abs(rate)>.05?Math.max(0,Math.min(1,-across/rate)):0;
+  const u=Math.max(-half,Math.min(half,along+reach*(dx*tx+dz*tz)));
+  const tilt=pose?.tilt||0;
+  return {x:x+u*tx,z:z+u*tz,y:body.y+(pose?.lift||0)+body.height*Math.cos(tilt)+
+    body.radius*Math.abs(Math.sin(tilt))+(body.slope||0)*u};
+}
 function vaultFixture(sim,from,dx,dz,point,surface){
   const props=sim.streetObjects;
   if(!props?.grid?.size)return false;
@@ -136,14 +151,14 @@ function vaultFixture(sim,from,dx,dz,point,surface){
       if(grip && d-exit>.34)break;
       continue;
     }
-    if(!hurdles.has(body.kind) || body.pose && !body.pose.settled)return false;
-    const height=body.y+body.height+(body.pose?.lift||0);
-    const along=(body.x-from.x)*dx+(body.z-from.z)*dz;
-    if(height>from.y+1.15 || along<0)return false;
-    if(!grip){enter=Math.max(0,d-.12);grip={...point(along),y:height};}
-    top=Math.max(top,height);exit=d+.12;
+    if(!hurdles.has(body.kind) || body.pose && (!body.pose.settled || body.pose.tilt>.23))return false;
+    const hold=gripOn(body,at,dx,dz);
+    const along=(hold.x-from.x)*dx+(hold.z-from.z)*dz;
+    if(hold.y>from.y+1.24 || along<0)return false;
+    if(!grip){enter=Math.max(0,d-.12);grip=hold;}
+    top=Math.max(top,hold.y);exit=d+.12;
   }
-  if(!grip || exit>2.75)return false;
+  if(!grip || exit>2.75 || Math.hypot(grip.x-from.x,grip.z-from.z)>1.62)return false;
   const distance=exit+.48, to=point(distance), landing=surface(to,from.y);
   to.y=landing?.elevation??from.y;
   if(Math.abs(to.y-from.y)>.38)return false;
@@ -156,7 +171,8 @@ function vaultFixture(sim,from,dx,dz,point,surface){
     const baseHeight=d<enter?from.y:d>exit?to.y:top+.02;
     if(sim.isBlocked(x,z,.4,{baseHeight}) || sim._nearCar(x,z,.4,null,from.y))return false;
   }
-  if(sim.nearbyPeople?.(to,1)?.some(a=>!a.gone && !a.dead && Math.hypot(a.x-to.x,a.z-to.z)<.78))return false;
+  if((sim.nearbyPeople?.(to,1)??sim.bystanders)?.some(a=>!a.gone && !a.dead &&
+    Math.abs((a.y??to.y)-to.y)<1.65 && Math.hypot(a.x-to.x,a.z-to.z)<.78))return false;
   p.move={kind:'vault',t:0,T,from,to,grip,launch,transportId:landing?.transportId,
     rise:rise-span,descent:rise+span,enter:enter/distance,exit:exit/distance};
   p.grounded=false;p.vy=launch;
