@@ -8,12 +8,14 @@ export function remoteDoors(){
         Math.hypot(car.x-person.x,car.z-person.z)>3.6)return;
       let pair=active.get(car);
       if(!pair){
-        pair={left:0,right:0,toLeft:0,toRight:0};
+        pair={left:0,right:0,toLeft:0,toRight:0,rearLeft:0,rearRight:0,toRearLeft:0,toRearRight:0};
         car.peerDoors=pair;
         active.set(car,pair);
       }
       if(side===1)pair.toLeft=Math.max(pair.toLeft,open);
-      else pair.toRight=Math.max(pair.toRight,open);
+      else if(side===-1)pair.toRight=Math.max(pair.toRight,open);
+      else if(side===2)pair.toRearLeft=Math.max(pair.toRearLeft,open);
+      else if(side===-2)pair.toRearRight=Math.max(pair.toRearRight,open);
     },
     // A missing report, a player who has finished boarding or a disconnect
     // must always allow the panel to close and the batched body to return.
@@ -23,11 +25,14 @@ export function remoteDoors(){
       for(const [car,pair] of active){
         pair.left+=(pair.toLeft-pair.left)*f;
         pair.right+=(pair.toRight-pair.right)*f;
-        if(!pair.toLeft && !pair.toRight && Math.max(pair.left,pair.right)<.002){
+        pair.rearLeft+=(pair.toRearLeft-pair.rearLeft)*f;
+        pair.rearRight+=(pair.toRearRight-pair.rearRight)*f;
+        if(!pair.toLeft && !pair.toRight && !pair.toRearLeft && !pair.toRearRight &&
+            Math.max(pair.left,pair.right,pair.rearLeft,pair.rearRight)<.002){
           delete car.peerDoors;
           active.delete(car);
         }
-        pair.toLeft=pair.toRight=0;
+        pair.toRearLeft=pair.toRearRight=pair.toLeft=pair.toRight=0;
       }
     },
     clear(){

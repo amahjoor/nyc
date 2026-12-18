@@ -10,15 +10,17 @@ const finite = (n, limit = 100000) => Number.isFinite(n) && Math.abs(n) <= limit
 const text = (s, limit) => typeof s === 'string' && s.length <= limit;
 const round = (v, scale = 100) => Math.round((Number.isFinite(v) ? v : 0) * scale) / scale;
 
+// Signed door number. Front doors retain the original ±1 reports.
+const doorNumber=car=>(car.doorSide||0)*(car.doorRear?2:1);
 export function packDoor(sim){
   const m=sim.player.move;
   if(!m || !(m.access || m.kind==='bail') || m.approach?.length)return null;
   const car=sim.cars.find(c=>c.id===m.car);
   const open=round(car?.doorOpen);
-  return open>0?[String(car.id),car.doorSide,open]:null;
+  return open>0?[String(car.id),doorNumber(car),open]:null;
 }
 export const validDoor = d=>Array.isArray(d) && d.length===3 && text(d[0],96) && d[0].length>0 &&
-  (d[1]===-1 || d[1]===1) && finite(d[2],1) && d[2]>0;
+  (d[1]===-1 || d[1]===1 || d[1]===-2 || d[1]===2) && finite(d[2],1) && d[2]>0;
 
 // A flood travels with the driver's normal report. The receiving player
 // owns their own breath and their own exit, even during a driver handoff.
@@ -39,7 +41,7 @@ export function packCar(car) {
     Number(!!car.destroyed)<<3 | Number(!!car.driverEjected)<<4 | Number(!!(car.ownRide && car.hired))<<5 | waterFlags(car.flood) |
     Number(!!(car.type==='police' && car._crewOut && !car.crewDoors))<<16 |
     Number(!!(car.type==='police' && car._abandoned))<<17, round(car.damage), car.missingDoors || 0,
-    round(car.doorOpen), car.doorSide || 0, car.plates || 0, round(car.glassDamage), car.shotGlass || 0, car.brokenGlass || 0, car.rims || '', id?.shape || ''];
+    round(car.doorOpen), doorNumber(car), car.plates || 0, round(car.glassDamage), car.shotGlass || 0, car.brokenGlass || 0, car.rims || '', id?.shape || ''];
 }
 export function validCar(r) {
   return Array.isArray(r) && r.length === 24 && text(r[0],96) && ['sedan','taxi','police'].includes(r[1]) &&

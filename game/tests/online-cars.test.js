@@ -72,6 +72,32 @@ test('remote door motion follows the right panel without moving or taking over t
   assert.ok(!other.peerDoors);
 });
 
+test('the passenger and the host agree which rear door opens, including two hands on the same side',()=>{
+  const {sim,car,p}=street(), remote=remoteDoors(),guest=street();
+  const mesh=createCar({model:generateVehicle(designFor('Toyota','Camry',2023,'sedan'))});
+  const {doors,rearDoors}=mesh.userData.detail;
+  Object.assign(car,{doorSide:-1,doorRear:true,doorOpen:.75});
+  Object.assign(p,{move:{car:car.id,access:{}},x:car.x-1.5,z:car.z-.84});
+  const pose=packDoor(sim);
+  assert.ok(validDoor(pose) && pose[1]===-2);
+  assert.ok(!validDoor([car.id,-3,.7]));
+  guest.city.drivers([packCar(car)]);
+  assert.equal(guest.car.doorSide,-1);
+  assert.ok(guest.car.doorRear);
+  Object.assign(guest.car,{doorRear:false,doorSide:-1,doorOpen:.38});
+  remote.reach(guest.car,p,pose);
+  remote.step(.25);
+  updateCarVisuals(mesh,guest.car,.25);
+  assert.equal(doors[1].rotation.y,.38*DOOR_SWING);
+  assert.ok(rearDoors[1].rotation.y>.73*DOOR_SWING);
+  assert.equal(rearDoors[0].rotation.y,0);
+  remote.step(.5);
+  updateCarVisuals(mesh,guest.car,.5);
+  assert.ok(!guest.car.peerDoors);
+  assert.equal(rearDoors[1].rotation.y,0);
+  assert.equal(doors[1].rotation.y,.38*DOOR_SWING);
+});
+
 test('traffic carries its own driver between street reports and across a change of car order',()=>{
   const cast=[],host=street(cast),guest=street();
   const motorist={x:0,y:0,z:3.8,look:{height:1.76},member:14,clip:'drive',sitting:true,driverCar:host.car,wounds:2};

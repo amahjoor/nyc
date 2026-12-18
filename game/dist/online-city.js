@@ -54,7 +54,8 @@ export function createOnlineCity(sim, crowd, gfx, getExtras, setDay, environment
     // street or driver report can arrive after that step, just before drawing.
     const move=sim.player.move;
     if(move?.car!==car.id || !(move.access || move.kind==='bail')){
-      car.doorSide=doorSide;
+      car.doorSide=Math.sign(doorSide);
+      car.doorRear=Math.abs(doorSide)===2;
       car.doorOpen=doorOpen;
     }
     carIndex.set(id,car);
