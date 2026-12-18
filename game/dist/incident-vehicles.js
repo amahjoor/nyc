@@ -38,8 +38,9 @@ export function atResponseStop(car,dt) {
   if(!trip || car._bypass)return false;
   const d=Math.hypot(car.x-trip.stop.x,car.z-trip.stop.z);
   const level=Math.abs((car.y??trip.curbY)-trip.curbY)<3;
-  trip.stall=level && d<48 && Math.abs(car.speed)<.6 ? trip.stall+dt : 0;
-  if(level && (d<12 || trip.stall>2.8))trip.brake=true;
+  const investigate=car.unit==='investigation';
+  trip.stall=level && d<(investigate?100:48) && Math.abs(car.speed)<.6 ? trip.stall+dt : 0;
+  if(level && (d<12 || trip.stall>(d<48?2.8:6.5)))trip.brake=true;
   trip.limit=trip.brake?0:level?Math.sqrt(Math.max(0,d-10)*5.1):Infinity;
   return Boolean(trip.brake && Math.abs(car.speed)<.25);
 }

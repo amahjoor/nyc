@@ -2,7 +2,8 @@ import {shopWitness,startReport,stepReport,releaseReport} from './witness-phone.
 import { partOf, partForZone, isLeg } from './street-wounds.js';
 import {addMark} from './wound-mark.js';
 import { roadsideStop, stopTarget, extractionGrip } from './roadside-stop.js';
-import { recordIncident } from './incident-reports.js';
+import { IncidentResponse } from './incident-response.js';
+import { recordIncident,needsTransport } from './incident-reports.js';
 import { crewExits, finishExit, stepCrewExit } from './patrol-exit.js';
 import { receiveImpulse, stepImpulse, followFloor } from './character-physics.js';
 import { trafficAtHeight } from './road-level.js';
@@ -77,6 +78,7 @@ export class Police {
     this.shotsFired = 0;
     this.neverWanted = false;
     this.cases = [];
+    this.responders=new IncidentResponse(this);
     this.clear();
   }
 
@@ -494,8 +496,13 @@ export class Police {
       if(age>45 && distance(officer,sim.player)>100)this.downOfficers.splice(i,1);
       else if(age<6 || !canStepOver(officer))this._stepReaction(officer,dt);
     }
-    if (this.cases.some(c=>sim.elapsed-c.reported>240)) this.cases=this.cases.filter(c=>sim.elapsed-c.reported<=240);
+    if(this.cases.some(c=>sim.elapsed-c.reported>240)){
+      this.cases=this.cases.filter(c=>sim.elapsed-c.reported<=240 ||
+        this.responders.teams.some(t=>t.file===c) ||
+        (sim.elapsed-c.reported<=720 && distance(c,sim.player)<145 && c.patients.some(needsTransport)));
+    }
     if (this.calls.length) this._answer();
+    if(this.cases.length || this.responders.teams.length)this.responders.step(dt);
     if (!(sim.heat > 0)) {
       sim.heat = 0; sim.spotted = false;
       if (this.state !== 'clear') this._standDown();
@@ -845,6 +852,7 @@ export class Police {
   _nearbyPeople(actor,reach) {
     const sim=this.sim;
     const people=[...this.officers,...this.downOfficers,...(sim._people || []),...sim.bystanders];
+    for(const a of this.responders.people)if(!sim.bystanders.includes(a))people.push(a);
     if(sim.player.mode==='walk' || sim.player.mode==='skate')people.push(sim.player);
     return people.filter(p=>p!==actor && !p.gone && !canStepOver(p) && !(p.absentUntil>sim.elapsed) &&
       Math.abs(p.x-actor.x)<reach && Math.abs(p.z-actor.z)<reach);
@@ -955,7 +963,7 @@ export class Police {
     const [x,z] = roomPoint(plan,goal.a,goal.b);
     const previousPhase = officer.phase || 0;
     const others = peopleInRoom(view,officer);
-    for (const person of [this.sim.player,...this.officers]) {
+    for (const person of [this.sim.player,...this.officers,...this.responders.people]) {
       if (person!==officer && !canStepOver(person) && !others.includes(person))others.push(person);
     }
     officer.heading=officer.angle;
@@ -979,7 +987,13 @@ export class Police {
     const entry = officer.entrance, next = entry.path[entry.at];
     const [x,z] = roomPoint(plan,next.a,next.b);
     if (!entry.at && next !== DOOR_INSIDE && distance(officer,{x,z})>.27) return {x,z};
-    if (this._roomStep(officer,view,next,pace,dt)) entry.at++;
+    // Don't turn back into the partner behind us once we have already
+    // passed the approach point and are lined up with the door.
+    if(next===DOOR_APPROACH){
+      const pos=roomLocal(plan,officer.x,officer.z);
+      if(pos.b>=next.b && Math.abs(pos.a+(plan.skew||0)*pos.b)<.21)entry.at++;
+    }
+    if (this._roomStep(officer,view,entry.path[entry.at],pace,dt)) entry.at++;
     if (roomLocal(plan,officer.x,officer.z).b>=.17) {
       officer.room = view;
       officer.entrance = null;
@@ -1058,7 +1072,9 @@ export class Police {
         officer.roomRoute = {goal,until:sim.elapsed+.5,path:aisle.route(at,goal)};
       }
       const path = officer.roomRoute.path;
-      while (path?.length>1 && Math.hypot(at.a-path[0].a,at.b-path[0].b)<.18) path.shift();
+      // The last few centimetres around a shelf can be essential.
+      while(path?.length>1 && Math.hypot(at.a-path[0].a,at.b-path[0].b)<.18 &&
+            aisle.clear(at,path[1],.15))path.shift();
       next = path?.[0];
     } else officer.roomRoute = null;
     if (next && pace>.05) {

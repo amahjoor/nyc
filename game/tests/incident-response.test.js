@@ -203,3 +203,72 @@ test('the van receives both a street pickup and a carry around a stationary car 
     }
   }
 });
+
+function watchCall(kind,{inside=true,dt=.05}={}){
+  const s=longBlock(), police=s.police, v=inside?shopOnBlock(s):null;
+  const p=patient(inside?15:5,inside?5:2);
+  if(kind==='killing')p.dead=true;
+  s.player.x=8;s.player.z=-5;
+  s.offence(kind,{x:p.x,y:0,z:p.z,impactTarget:kind==='carjack'?null:p,roomView:v,seen:true});
+  s.heat=0;police.clear();
+  const r=police.responders,file=police.cases[0],actions=[],tasks=new Set(),cars=new Set();
+  let last,walkedIn=false,crossed=false;
+  for(let i=0;i<200/dt;i++){
+    s.step({},dt);
+    const crew=r.teams[0];
+    if(!crew){
+      assert.equal(r.people.length,0);
+      if(p.transported || (kind==='carjack' && file.surveyed))break;
+      continue;
+    }
+    const {unit,phase,car,people,frame}=crew;
+    if(last!==unit+'/'+phase){
+      actions.push(unit+'/'+phase);last=actions.at(-1);
+      if(phase==='driving'){
+        assert.ok(!people.length && Math.hypot(car.x-s.player.x,car.z-s.player.z)>155);
+        cars.add(car);
+      }
+      if(phase==='exiting'){
+        assert.ok(car.parked && !car.speed && !hasDriver(car));
+        assert.equal(people[0].look,car.driverAppearance);
+        if(people[1])assert.equal(people[1].look,car.partner);
+      }
+      if(phase==='examining'){
+        assert.ok(people.every(a=>Math.hypot(a.x-p.x,a.z-p.z)<1.6));
+        if(inside)assert.ok(people.every(a=>a.room===v));
+        assert.ok(!p.gone,'the workers see the original person');
+      }
+    }
+    if(people.some(a=>a.room===v && a.x>12))walkedIn=true;
+    for(const a of people)if(a.task)tasks.add(a.task);
+    if(frame?.loaded){
+      assert.ok(p.gone && frame.patient===p);
+      if(frame.x<8 && people.every(a=>!a.room))crossed=true;
+    }
+  }
+  assert.equal(r.teams.length,0,actions.join(' '));
+  if(inside)assert.ok(walkedIn);
+  assert.ok([...cars].every(c=>!c._crewOut && !c.crewDoors && !c.parked && !c._response));
+  if(kind!=='carjack')assert.ok(crossed && p.transported);
+  return {actions,tasks};
+}
+test('investigators photograph a reported death, then the examiner and transport crew come by van',()=>{
+  const {actions,tasks}=watchCall('killing');
+  assert.deepEqual(actions,['investigation/driving','investigation/exiting','investigation/approaching',
+    'investigation/examining','investigation/returning','recovery/driving','recovery/exiting',
+    'recovery/approaching','recovery/examining','recovery/lifting','recovery/carrying','recovery/loading','recovery/returning']);
+  for(const task of ['photograph','evidence','notes','check','carry'])assert.ok(tasks.has(task));
+});
+test('both medics enter the shop, reach a patient around the shelf and take them out together',()=>{
+  for(const options of [{inside:false},{dt:1/60}]){
+    const {actions,tasks}=watchCall('assault',options);
+    assert.ok(tasks.has('treat') && actions.includes('medical/loading'));
+    assert.ok(actions.every(a=>a.startsWith('medical/')));
+  }
+});
+test('a solo investigator enters a tight store, takes notes and leaves without a fictitious casualty',()=>{
+  const {actions,tasks}=watchCall('carjack');
+  assert.ok(tasks.has('notes'));
+  assert.equal(actions.length,5);
+  assert.ok(actions.every(a=>a.startsWith('investigation/')));
+});

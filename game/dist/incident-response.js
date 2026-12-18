@@ -1,0 +1,299 @@
+import {responseAppearance} from './human-cast.js';
+import {needsTransport} from './incident-reports.js';
+import {sendResponseCar,atResponseStop,parkResponseCar,leaveResponseStop} from './incident-vehicles.js';
+import {pose,reachPosition,stepPace,workPosition} from './incident-walk.js';
+import {carryAisle,carryStreet,handles,stepLitter} from './stretcher.js';
+import {crewExits,stepCrewExit,finishExit} from './patrol-exit.js';
+import {roomLocal} from './room.js';
+import {carPoint} from './car-door.js';
+
+const gap=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
+const clamp=v=>Math.max(0,Math.min(v,1));
+const roles=(file,unit)=>unit==='investigation' ? file.units :
+  unit==='medical'?['medical','medical']:['examiner','recovery'];
+
+function stage(team,phase){
+  team.phase=phase;team.time=0;
+}
+
+function danger(police,file){
+  return police.stars && gap(police.lastKnown || police.sim.player,file)<65;
+}
+
+function dispatch(police,file,unit,patient) {
+  const sim=police.sim,car=sendResponseCar(sim,file,unit);
+  if(!car)return null;
+  const looks=roles(file,unit).map((role,i)=>responseAppearance(car.id,i,role));
+  car.driverAppearance=looks[0];car.partner=looks[1];
+  return {file,unit,car,looks,phase:'driving',time:0,patient,people:[],started:sim.elapsed};
+}
+
+function getOut(police,team){
+  const {sim}=police,{car,looks}=team;
+  if(team.nextTry>sim.elapsed)return;
+  const exits=crewExits(sim,car,looks.length===1?[-1]:[-1,1],police._nearbyPeople(car,5));
+  if(!exits){
+    team.nextTry=sim.elapsed+.6;
+    return;
+  }
+  parkResponseCar(car);
+  team.walkTime=36+gap(car,team.file)/1.45;
+  for(const {x,y,z,side,exiting} of exits){
+    const index=side>0?1:0,look=looks[index];
+    team.people[index]={id:car.id+'-'+index,carId:car.id,x,y,z,exiting,board:exiting,
+      look,heading:car.angle,angle:car.angle,speed:0,stride:0,phase:0,clip:'sit',time:0,
+      unit:look.unit,responseRole:look.unit,health:100};
+  }
+  stage(team,'exiting');
+}
+
+function doorMotion(team,a,dt){
+  const move=a.exiting;
+  stepCrewExit(a,team.car,dt);
+  a.heading=a.angle;
+  const sitting=move.access.motion.slide>.4;
+  pose(a,sitting?'sit':'reach',dt);
+  a.sitting=sitting;
+  if(!a.exiting && move.returning)a.boarded=true;
+}
+
+function beginWork(police,team,patient){
+  const {file,people,unit,car}=team;
+  const view=file.view,site=patient || file.point;
+  team.patient=patient;
+  team.at={x:site.x,y:site.y,z:site.z};
+  team.planning=null;team.path=null;
+  const transport=unit!=='investigation';
+  if(transport){
+    const aisle=view && carryAisle(view,site);
+    if(view && !aisle)return false;
+    team.aisle=aisle;
+    team.planning=carryStreet(police.sim,car,view?aisle.at(-1):site,!!view);
+  }
+  let first;
+  for(const a of people){
+    a.goal=workPosition(police,a,site,view,first);
+    if(!a.goal)return false;
+    first??=a.goal;
+    a.ready=false;a.footRoute=a.roomRoute=null;
+  }
+  stage(team,'approaching');
+  return true;
+}
+
+function travel(police,team,dt){
+  const {file,people,patient,unit,at}=team;
+  if(team.planning){
+    const result=team.planning.next();
+    if(result.done){
+      team.planning=null;
+      if(result.value){
+        team.path=team.aisle ? team.aisle.concat(result.value.slice(1)) : result.value;
+        const spots=handles(team.path[0],file.view,(x,z)=>police.sim.groundHeight(x,z));
+        for(let i=0;i<people.length;i++){
+          people[i].goal=spots[i];
+          people[i].ready=false;
+        }
+      }
+    }
+  }
+  const pace=unit==='medical'?2.72:1.62;
+  const both=people.every(a=>a.ready);
+  if(both && !team.planning){
+    stage(team,'examining');return;
+  }
+  for(const [i,a] of people.entries()){
+    if(a.ready || team.time<i*.78){pose(a,'idle',dt,patient||at);continue;}
+    const reach=team.path?.length ? .17 : .3;
+    a.ready=reachPosition(police,a,a.goal,file.view,pace,dt,reach);
+  }
+}
+
+function returnToCar(team){
+  for(const a of team.people){
+    a.ready=false;a.footRoute=a.roomRoute=null;
+    a.task=null;
+  }
+  stage(team,'returning');
+}
+
+function examine(police,team,dt) {
+  const {file,unit,people,time,patient,at}=team;
+  for(const [i,a] of people.entries()){
+    const notes=unit==='investigation' && (file.units[i]!=='scene' && file.units[i]!=='collision');
+    if(notes){
+      a.task=time<2?'survey':time<5?'interview':'notes';
+      pose(a,time<2?'idle':time<5?'talk':'reach',dt,patient||at);
+    }else{
+      const camera=unit==='investigation' && (time<2 || time>6);
+      a.task=camera?'photograph':unit==='investigation'?'evidence':unit==='medical'?'treat':'check';
+      pose(a,camera?'reach':'crouch',dt,patient||at);
+    }
+  }
+  if(time<(unit==='medical'?6.8:unit==='recovery'?4.8:8.3))return;
+  if(unit==='investigation'){
+    if(patient)(file.reviewed??=new Set()).add(patient);
+    const more=file.patients.find(p=>needsTransport(p) && !file.reviewed?.has(p));
+    if(more && beginWork(police,team,more))return;
+    file.surveyed=police.sim.elapsed;
+    returnToCar(team);return;
+  }
+  // If a narrow aisle will not take the full frame, leave the person
+  // attended in place. Never remove someone on a failed route.
+  if(!team.path || !needsTransport(patient) || gap(at,patient)>1.5){
+    file.retry=police.sim.elapsed+45;
+    returnToCar(team);return;
+  }
+  team.frame={...team.path.shift(),y:patient.y,lift:0,patient};
+  stage(team,'lifting');
+}
+
+function takePatient(police,team) {
+  const {patient,frame}=team;
+  patient.transported=patient.gone=true;
+  const i=police.downOfficers.indexOf(patient);
+  if(i>=0)police.downOfficers.splice(i,1);
+  frame.loaded=true;
+}
+
+function stepCarry(police,team,dt) {
+  const {frame,people,patient,car,file,time}=team;
+  let arrived=false;
+  if(team.phase==='lifting'){
+    if(!frame.loaded && !needsTransport(patient)){
+      team.frame=null;returnToCar(team);return;
+    }
+    frame.lift=clamp((time-.52)/1.37);
+    if(!frame.loaded && time>=.52)takePatient(police,team);
+    if(frame.lift===1)stage(team,'carrying');
+  }else if(team.phase==='carrying'){
+    arrived=stepLitter(frame,team.path,dt);
+  }else{
+    frame.load=clamp((time-.64)/1.96);
+    if(time>3.25){
+      team.frame=null;team.delivered=true;
+      returnToCar(team);return;
+    }
+  }
+  const {sim}=police;
+  const spots=handles(frame,file.view,(x,z)=>sim.groundHeight(x,z));
+  frame.y=(spots[0].y+spots[1].y)/2;
+  frame.tilt=Math.atan2(spots[0].y-spots[1].y,gap(spots[0],spots[1]));
+  for(const [i,a] of people.entries()){
+    const prev={x:a.x,z:a.z},spot=spots[i],prior=file.view && roomLocal(file.view.plan,a.x,a.z);
+    const k=team.phase==='lifting'?clamp(time/.36):1;
+    a.x+=(spot.x-a.x)*k;a.z+=(spot.z-a.z)*k;a.y=spot.y;
+    if(file.view){
+      const view=file.view,skew=view.plan.skew||0;
+      if(Math.abs(spot.b)<1.14)view.door?.push(prior.a+skew*prior.b,prior.b,spot.a+skew*spot.b,spot.b,.32,dt);
+      if(spot.b<-.3)a.room=null;
+    }
+    a.task='carry';
+    if(team.phase==='carrying')stepPace(a,prev,dt,frame);
+    else pose(a,frame.lift<.54?'crouch':'reach',dt,team.phase==='loading'?car:frame);
+  }
+  if(arrived)stage(team,'loading');
+}
+
+function board(police,team,dt) {
+  for(const a of team.people){
+    if(a.boarded)continue;
+    if(a.exiting){doorMotion(team,a,dt);continue;}
+    // If both seats share one usable door the far occupant slides
+    // across the bench first, in the reverse order of the exits.
+    if(!a.board.access.cross && team.people.some(other=>other.board.access.cross && !other.boarded)){
+      pose(a,'idle',dt,team.car);continue;
+    }
+    const door=carPoint(team.car,a.board.access.end.x,a.board.access.end.z);
+    if(reachPosition(police,a,door,null,1.78,dt,.25)){
+      a.exiting=a.board;
+      a.exiting.returning=true;a.exiting.delay=0;
+    }
+  }
+  if(team.people.every(a=>a.boarded)){
+    leaveResponseStop(team.car);
+    team.finished=true;
+  }
+}
+
+// One examination car and one transport at a time. A second casualty
+// stays at the scene until another actual van gets there.
+export class IncidentResponse {
+  constructor(police){
+    this.police=police;
+    this.people=[];
+    this.teams=[];
+    this.next=0;
+  }
+
+  schedule(){
+    const police=this.police,{sim}=police, now=sim.elapsed;
+    this.next=now+.75;
+    if(this.teams.length>=2 || sim.onlineReplica || sim.subway?.belowStreet)return;
+    for(const file of police.cases){
+      if(now<file.retry || gap(sim.player,file)>145 || danger(police,file) ||
+          this.teams.some(team=>team.file===file))continue;
+      const patients=file.patients.filter(needsTransport);
+      const alive=patients.find(p=>!p.dead);
+      const review=file.units.length && !(file.surveyed>=file.reported);
+      if(!alive && !review && !patients.length)continue;
+      const unit=alive?'medical':review?'investigation':'recovery';
+      if(now-file.reported<(alive?6:16) || this.teams.some(t=>(t.unit==='investigation')===(unit==='investigation')))continue;
+      const patient=alive || patients[0];
+      const team=dispatch(police,file,unit,patient);
+      if(!team){file.retry=now+5;continue;}
+      this.teams.push(team);this.next=now+4;
+      return;
+    }
+  }
+
+  stop(team){
+    const {sim}=this.police,{car,file,people}=team;
+    if(!team.finished && !car.controlled)car.siren=false;
+    for(const a of people)finishExit(a,car);
+    if(car._response){
+      if(car._crewOut && !car.destroyed && !car.controlled && !car._driven && !car.slumped && !car.driverEjected && car._edge)
+        leaveResponseStop(car);
+      else {car._response=null;car._crewOut=false;}
+    }
+    if(!team.finished)file.retry=sim.elapsed+18;
+    this.teams.splice(this.teams.indexOf(team),1);
+  }
+
+  step(dt){
+    if(!(dt>0))return;
+    const police=this.police,{sim}=police,now=sim.elapsed;
+    if(now>=this.next && police.cases.length)this.schedule();
+    if(!this.teams.length)return;
+    for(let i=this.teams.length-1;i>=0;i--){
+      const team=this.teams[i],{file,car,people,patient}=team;
+      const far=gap(car,sim.player)>155 && gap(file,sim.player)>155;
+      if(far || !sim.cars.includes(car) || car.destroyed || car.controlled || car.onlineDriver || car._driven ||
+         car.slumped || car.driverEjected || car.burningSince!=null || car._loose>0 ||
+         people.some(a=>a.absentUntil>now || a.dead || a.downUntil>now)){
+        this.stop(team);continue;
+      }
+      team.time+=dt;
+      const unsafe=danger(police,file);
+      if(team.phase==='driving'){
+        if(team.time>130 || !car._edge){this.stop(team);continue;}
+        if(atResponseStop(car,dt) && !unsafe)getOut(police,team);
+      }else if(team.phase==='exiting'){
+        for(const a of people)if(a.exiting)doorMotion(team,a,dt);
+        if(!people.some(a=>a.exiting) && !beginWork(police,team,patient)){
+          file.retry=now+45;returnToCar(team);
+        }
+      }else if(team.phase==='returning'){
+        board(police,team,dt);
+        if(team.finished || (team.time>65 && gap(car,sim.player)>65))this.stop(team);
+      }else if(team.frame)stepCarry(police,team,dt);
+      else if(unsafe || team.time>team.walkTime || (patient && !needsTransport(patient)) ||
+        (team.unit==='medical' && patient?.dead)){
+        file.retry=now+10;returnToCar(team);
+      }else if(team.phase==='approaching')travel(police,team,dt);
+      else examine(police,team,dt);
+    }
+    this.people.length=0;
+    for(const team of this.teams)for(const a of team.people)if(!a.boarded)this.people.push(a);
+  }
+}

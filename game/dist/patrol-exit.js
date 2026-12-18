@@ -70,7 +70,7 @@ export function stepCrewExit(officer,car,dt){
     dt-=wait;
     if(!dt)return;
   }
-  move.t=Math.min(move.T,move.t+dt);
+  move.t=move.returning?Math.max(0,move.t-dt):Math.min(move.T,move.t+dt);
   const frame=move.access,m=frame.motion=doorMotion(move);
   const p=carPoint(car,m.x,m.z);
   officer.x=p.x;
@@ -79,5 +79,5 @@ export function stepCrewExit(officer,car,dt){
   officer.angle=car.angle+m.yaw;
   frame.missing=Boolean(car.missingDoors & doorPanel(frame.side));
   setAngle(car,frame.side,frame.missing?0:m.open);
-  if(move.t>=move.T)finishExit(officer,car);
+  if(move.returning?move.t<=0:move.t>=move.T)finishExit(officer,car);
 }
