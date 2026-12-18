@@ -6,6 +6,7 @@ import {buildCowl,buildDashboard,buildWheel,buildDoorLiner,cabinMaterial,fitCowl
 import {measureCabin,cabinTransform} from './cabin-fit.js';
 import { batchExterior, fitExterior, poseExterior, releaseCrumple } from './vehicle-detail.js';
 import { hasDriver, driverSeated } from './vehicle-damage.js';
+import { serviceTrim } from './response-livery.js';
 import { Parts } from './transport-models.js';
 import { OFFICERS, patrolAppearance, patrolLookForMember } from './human-cast.js';
 import { updateRide, updateBodyLean } from './vehicle-presentation.js';
@@ -865,6 +866,8 @@ export function createCar({ unit = 'patrol', type = 'sedan', color: tint = 0xbcc
   const lamps = detail.lamps = new THREE.Mesh(built.lamps, carGlow); lamps.name = 'Car lamps';
   chassis.add(lamps); group.add(chassis); group.userData.chassis = chassis; group.userData.shape = shape;
   group.userData.lights = [];
+  const service=serviceTrim(unit,detail,built.roof);
+  if(service){chassis.add(service.root);group.userData.update=service.update;}
   if (police) {
     if(unit==='esu'){
       const rack=new Parts();

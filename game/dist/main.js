@@ -23,6 +23,7 @@ import { PICKUP_NAMES } from './pickup-match.js';
 import { interactWithTrip, tripAction, courierBag } from './driver-work.js';
 import { renderStats, performanceName } from './vehicle-stats.js';
 import { availableCents, formatMoney, payFor, purchaseLimit } from './money.js';
+import {isServiceUnit} from './incident-vehicles.js';
 import { createDoorDebris, doorGlassCenter, hasAlteredGlazing, vehicleShotContacts } from './vehicle-detail.js';
 import { PANEL, strikeVehicleGlass } from './vehicle-damage.js';
 import { headlightSetting } from './vehicle-lights.js';
@@ -3686,8 +3687,8 @@ function syncScene(dt,controls,fieldApproach) {
   const activeCars=new Set(), batchedParked=[];distantCars.length=0;
   for(const car of sim.cars){
     const away=Math.hypot(car.x-p.x,car.z-p.z);
-    // The batches show intact, closed windows. Keep cracked, missing and open panes on the articulated car.
-    if(away<CAR_SIGHT && hasAlteredGlazing(car)){
+    // The batches lack articulated windows and emergency vehicle trim.
+    if(away<CAR_SIGHT && (hasAlteredGlazing(car) || isServiceUnit(car.unit))){
       activeCars.add(car.id);continue;
     }
     if(car._kerb && away > (carModels.has(car.id) ? 14 : 10) && !(car.damage && away < MODEL_RANGE)){
