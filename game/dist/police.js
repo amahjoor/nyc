@@ -2,6 +2,7 @@ import {shopWitness,startReport,stepReport,releaseReport} from './witness-phone.
 import { partOf, partForZone, isLeg } from './street-wounds.js';
 import {addMark} from './wound-mark.js';
 import { roadsideStop, stopTarget, extractionGrip } from './roadside-stop.js';
+import { recordIncident } from './incident-reports.js';
 import { crewExits, finishExit, stepCrewExit } from './patrol-exit.js';
 import { receiveImpulse, stepImpulse, followFloor } from './character-physics.js';
 import { trafficAtHeight } from './road-level.js';
@@ -202,7 +203,11 @@ export class Police {
       const same=old=>old && old!==view && old.plan?.place?.id===view.plan.place.id &&
         distance(old.plan,view.plan)<.25 && Math.abs(old.floor-view.floor)<.2;
       if(same(this.searchRoom))this.searchRoom=view;
-      for(const call of this.calls)if(same(call.view))call.view=view;
+      for(const call of this.calls){
+        if(same(call.view))call.view=view;
+        if(same(call.siteView))call.siteView=view;
+      }
+      for(const file of this.cases)if(same(file.view))file.view=view;
       for(const officer of [...this.officers,...this.downOfficers]){
         if(same(officer.room)){
           officer.room=view;
@@ -350,6 +355,7 @@ export class Police {
     if(Number.isFinite(height))at.y=height;
     const view = localResponse ? roomView ?? this._activeRoom() : null;
     const record={kind,at,collision,belowStreet:Boolean(sim.subway?.belowStreet),message,localResponse,severity,known:identified?this._ride():null,view,
+      impactTarget,siteView:roomView ?? impactTarget?.room ?? view,
       weapon:weapon ?? (kind==='robbery' && Boolean(player.armed))};
     const queued=kind==='gunfire'?this.calls.findIndex(call=>call.kind===kind&&distance(call.at,at)<25):-1;
     const seenInside = view && view === this._activeRoom() && this.officers.some(officer => officer.room === view && !officer.reaction &&
@@ -389,7 +395,8 @@ export class Police {
     return 'called';
   }
 
-  _charge({kind,at,collision,belowStreet,message,localResponse,severity,known,view,weapon}, direct = false, heard = false) {
+  _charge(record, direct = false, heard = false) {
+    const {kind,at,message,localResponse,severity,known,view,weapon}=record;
     const sim=this.sim, spec=OFFENCES[kind];
     if(spec.minor){
       // A small thing earns a warning. Enough of them close together is a star, and no more than that.
@@ -422,20 +429,7 @@ export class Police {
       this.facts.weapon ||= this.hot.facts.weapon;
       this.hot=null;
     }
-    // The follow-up stays at the reported location when the pursuit moves away.
-    let units;
-    if (kind==='killing' || kind==='officerDown') units=collision ? ['collision'] : ['scene','homicide'];
-    if (kind==='robbery') units=[view?.plan?.place?.kind==='bank' ? 'major' : 'robbery'];
-    if (kind==='carjack') units=['auto'];
-    if (units && !belowStreet) {
-      const site=view?.plan || at;
-      const previous=this.cases.find(c=>c.units[0]===units[0] && distance(c,site)<16);
-      if (previous) previous.reported=sim.elapsed;
-      else {
-        if (this.cases.length>=12) this.cases.shift();
-        this.cases.push({id:'case-'+ ++this._serial,x:site.x,z:site.z,y:view?.floor ?? at.y,units,reported:sim.elapsed});
-      }
-    }
+    recordIncident(this,record);
     sim._timeSinceCrime = 0;
     // A shop alarm by itself calls local patrols. Confirmed violence
     // escalates the same call while keeping the actual entrance as its goal.

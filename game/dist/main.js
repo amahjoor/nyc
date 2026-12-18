@@ -2480,7 +2480,7 @@ function shotFired(event) {
   }else if(result.actor){
     const actor=result.actor, dead=applyNpcShot(actor,ray,zone,result.view,result.part);
     if(!result.officer && !dead)work.rememberHarm(actor,'shot');
-    if(!result.officer)sim.offence(dead?'killing':'assault',{impactTarget:actor,weapon:true,x:actor.x,y:actor.y,z:actor.z,
+    if(!result.officer)sim.offence(dead?'killing':'assault',{impactTarget:actor,roomView:result.view,weapon:true,x:actor.x,y:actor.y,z:actor.z,
       message:dead?'You shot somebody dead.':'You shot somebody.'});
     if(!dead)audio.cry(actor);
     // Hit, put out of the fight, or killed: the reticle says which.

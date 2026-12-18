@@ -1,0 +1,54 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {Simulation} from '../dist/simulation.js';
+import {needsTransport} from '../dist/incident-reports.js';
+
+const city=()=>({bounds:{minX:-600,maxX:600,minZ:-600,maxZ:600},roads:[],buildings:[],spawn:{x:5,z:5}});
+const patient=(x=2,z=3)=>({x,z,y:0,reaction:{fall:true,rest:Infinity},state:'down'});
+const shop=(id,x=1,y=0)=>({plan:{place:{id},x,z:5},floor:y,actors:[]});
+
+test('a received report keeps the actual person and shop while a pursuit moves away',()=>{
+  const s=new Simulation(city()), v=shop('bakery'), p=patient();
+  s.offence('assault',{x:p.x,z:p.z,weapon:true,witnessReport:true,impactTarget:p,roomView:v});
+  assert.equal(s.police.cases.length,0);
+  s.elapsed=10;s.police.update(.01);
+  const file=s.police.cases[0];
+  assert.deepEqual(file.units,[]);
+  assert.equal(file.patients[0],p);
+  assert.equal(file.view,v);
+  assert.equal(s.police.searchRoom,null,'the suspect is still outside');
+  assert.equal(file.x,v.plan.x);
+  assert.equal(file.point.x,p.x);
+  s.police.clear();
+  const next=s.doorway=shop('bakery');s.room={place:next.plan.place};s.police.roomEntered();
+  assert.equal(file.view,next);
+  p.x=6;
+  assert.equal(file.patients[0].x,6);
+});
+
+test('duplicate calls, a later fatality, two doors and another floor resolve independently',()=>{
+  const s=new Simulation(city()), a=shop('a'), b=shop('b',6), upstairs=shop('a',1,4);
+  const call=(kind,person,roomView)=>s.offence(kind,{x:person.x,z:person.z,impactTarget:person,roomView,seen:true});
+  const p=patient();call('assault',p,a);call('assault',p,a);
+  const list=s.police.cases;
+  assert.equal(list[0].patients.length,1);
+  p.dead=true;call('killing',p,a);
+  assert.equal(list[0].patients.length,0);
+  call('killing',p,a);
+  assert.equal(list[1].patients.length,1);
+  call('killing',{...patient(),dead:true},a);
+  assert.equal(list[1].patients.length,2);
+  call('killing',{...patient(),dead:true},b);
+  call('killing',{...patient(),dead:true},upstairs);
+  assert.deepEqual(list.map(c=>c.view),[a,a,b,upstairs]);
+});
+
+test('a temporary stumble or recovering patient, a remote player and a seated driver are left alone',()=>{
+  const p=patient();
+  for(const change of [{reaction:null},{reaction:{fall:true,rest:2}},{transported:true},{gone:true},{onlinePeer:'peer'},{driverCar:{}}]){
+    assert.equal(needsTransport({...p,...change}),false);
+  }
+  const s=new Simulation(city());
+  s.offence('assault',{seen:true,impactTarget:{...p,reaction:{fall:true,rest:1}}});
+  assert.equal(s.police.cases.length,0);
+});
