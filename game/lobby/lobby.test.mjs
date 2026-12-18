@@ -100,6 +100,14 @@ test('friends share one street scene, retain it on late join and elect a new pub
   assert.deepEqual(preview.motion.find(row=>row[0]===b.id).slice(8),[null,12]);
   b.send('motion',pose,null,true,0,0,null,null,null,0,null,{text:'private'});
   await wait(a.ws,m=>m.type==='city' && m.motion.some(row=>row[0]===b.id && row.length===8));
+  const spin=[-.08,.05,.74,1.04,3.14,52.2,-3.1,1];
+  b.send('state',13,3,20,0,4,'street',0);
+  b.send('motion',pose,null,true,0,0,null,null,null,0,null,0,null,spin);
+  const riding=await wait(a.ws,m=>m.type==='city' && m.motion.some(row=>row[11]));
+  assert.deepEqual(riding.motion.find(row=>row[0]===b.id).slice(8),[null,0,null,spin]);
+  b.send('motion',pose,null,true,0,0,null,null,null,0,null,0,null,[...spin,99]);
+  await wait(a.ws,m=>m.type==='city' && m.motion.some(row=>row[0]===b.id && row.length===8));
+  b.send('state',13,3,20,0,0,'street',0);
   b.send('motion',null,car,true,0);
   const motion=await wait(a.ws,m=>m.type==='city' && m.motion.some(row=>row[2]));
   assert.deepEqual(motion.motion[0][2],car);assert.equal(motion.seconds,0);

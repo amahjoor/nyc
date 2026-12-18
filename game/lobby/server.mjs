@@ -6,7 +6,7 @@ import {createPickupSessions} from './pickup-sessions.mjs';
 import {createSliceSessions} from './slice-sessions.mjs';
 import {pathToFileURL} from 'node:url';
 import {WebSocketServer, WebSocket} from 'ws';
-import {LEGACY_PROTOCOL,PROTOCOL,TICK_MS,RADIUS,MAX_NEARBY,MAX_ROSTER,ROSTER_TICKS,MODES,SIGNALS,SPRINT,SPRINT_REWARD,COLOURS} from '../dist/lobby-protocol.js';
+import {validBicycle,LEGACY_PROTOCOL,PROTOCOL,TICK_MS,RADIUS,MAX_NEARBY,MAX_ROSTER,ROSTER_TICKS,MODES,SIGNALS,SPRINT,SPRINT_REWARD,COLOURS} from '../dist/lobby-protocol.js';
 
 import {validPhone} from '../dist/phone-pages.js';
 import { cabRowFor, visibleCab, suggestionTarget } from '../dist/cab-share.js';
@@ -217,7 +217,7 @@ export function createLobby({limit=512, origins=null, accounts=null, accountOrig
         p.profile=m[1];p.profileAt=now;p.revision++;
       }else if(p.modern && m[0]==='motion'){
         // Status is 1 while wasted and 2 while busted. Earlier clients send neither it, a seat nor a craft.
-        const [,pose,ride,awake,heat,status=0,seat=null,craft=null,cab=null,armed=0,door,phone,trip]=m;
+        const [,pose,ride,awake,heat,status=0,seat=null,craft=null,cab=null,armed=0,door,phone,trip,bicycle]=m;
         if (pose!==null && !(Array.isArray(pose) && pose.length===8 &&
           pose.slice(0,7).every(n=>bounded(n,10)) && typeof pose[7]==='string' &&
           pose[7].length<=1024 && pose[7].length%4===0 && /^[A-Za-z0-9+/]+={0,2}$/.test(pose[7]))) return;
@@ -255,6 +255,8 @@ export function createLobby({limit=512, origins=null, accounts=null, accountOrig
         // Only the public app category can cross to a nearby avatar.
         p.phone=p.mode===0 && pose && !condition && !p.door && !p.armed && !ride && !seat && !craft && validPhone(phone)?phone:0;
         if(p.phone)p.phoneAt=now;
+        p.bicycle=p.mode===4 && p.space==='street' && !condition && !ride && !seat && !craft &&
+          validBicycle(bicycle)?bicycle:null;
         if(p.seat && p.seat[0]!==sat){
           const driver=[...players.values()].find(other=>other!==p && other.space===p.space && other.ride?.[0]===p.seat[0]);
           if(driver)tell('with',p,driver.name);
@@ -428,7 +430,8 @@ export function createLobby({limit=512, origins=null, accounts=null, accountOrig
         send(p.ws,{type:'city',host:p.host,space:p.space,seconds:(clock()-startedAt)/1000,transit,
           motion:visible.filter(o=>o.modern).map(o=>{
             const row=[o.id,o.pose,o.ride,o.status,o.seat,o.craft || o.aboard,o.cab,o.armed];
-            if(o.cabInfo)row.push(null,0,visibleCab(p,o));
+            if(o.bicycle && o.mode===4)row.push(null,0,null,o.bicycle);
+            else if(o.cabInfo)row.push(null,0,visibleCab(p,o));
             else if(o.door && now-o.doorAt<500)row.push(o.door);
             else if(o.phone && now-o.phoneAt<1150)row.push(null,o.phone);
             return row;
