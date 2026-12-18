@@ -113,3 +113,21 @@ test('local chains share authored names across punctuation, accents and licensin
     assert.equal(aliasForPlace(names[1],KIND.american,-1780,65),sign);
   }
 });
+
+test('trade-only permits get local signs while named tenants keep their names at any address',()=>{
+  for(const [kind,raw] of [['fruitstand',''],['pharmacy','STORE'],['salon','Salon'],['laundromat','LAUNDROMAT'],['bar','N/A']]){
+    const names=new Set();
+    for(let i=1;i<=60;i++){
+      const row=[i*11-340,i*3,KIND[kind].index,raw,0,0,''];
+      const sign=unpackPlace(row,'p'+i,true);
+      assert.equal(sign.name,aliasForPlace(raw,KIND[kind],row[0],row[1]));
+      assert.deepEqual(packPlace(sign),row);
+      assert.doesNotMatch(sign.name,/N\/A| on .* (Avenue|Street|Hill|Rise)$/i);
+      names.add(sign.name);
+    }
+    assert.ok(names.size>30,kind+' '+names.size);
+  }
+  for(const [kind,name] of [['laundromat','Lucky Laundromat'],['bar','Crooked Bar'],['salon','Cut Above Salon']]){
+    assert.equal(aliasForPlace(name,KIND[kind],4,18),aliasForPlace(name,KIND[kind],200,406),name);
+  }
+});

@@ -1,6 +1,7 @@
 // The local development server serves a second copy of the module graph under this
 // prefix. Workers and previews therefore use the same mode as the page that made them.
 import { independentName, wholeSign, signKey } from './local-business-names.js';
+import { needsNickname, nickname } from './shop-nicknames.js';
 import { publicBuild } from './release-mode.js';
 export const punMode = publicBuild || new URL(import.meta.url).pathname.startsWith('/__puns/');
 
@@ -78,43 +79,6 @@ const escape = text => text.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
 const pattern = new RegExp('(?<![a-z0-9])('+houses.map(([name])=>escape(name)).join('|')+')(?![a-z0-9])','gi');
 export const parodyLabel = text => text.replace(pattern, name=>houseNames.get(fold(name)));
 
-const trades = {
-  pizza:'Slice of the Action|Pie Another Day', chinese:'Wok This Way|Wok Around the Block',
-  coffee:'Grounds for Appeal|Bean There', bakery:'Upper Crust|Flour Power',
-  donuts:'Hole in One|Glazed and Confused', juice:'Squeeze Play|Pulp Fictional',
-  mexican:'Wrap Sheet|Taco the Town', seafood:'Off the Hook|Catch Phrase', sushi:'Roll Call|Roll Models',
-  japanese:'Roll Call|Roll Models', italian:'Pasta Bedtime|Penne for Your Thoughts',
-  chicken:'Fowl Play|Pecking Order', burgers:'Patty Pending|Bun Voyage',
-  sandwiches:'Bread Letter Day|Sub Plot', bagels:'Hole Story|On a Roll', icecream:'Scoop of the Day|Cone Artist',
-  steakhouse:'High Steaks|Grill Seeker', bbq:'Joint Custody BBQ|Smoke Signals',
-  bodega:'Deli Dalliance|Deli Departed', grocery:'Aisle Be There|Checkout Line Dancing',
-  pharmacy:'Pill of Rights|Refill Harmonic', gas:'Pump Fiction|Tank You',
-  butcher:'Meat Cute|Prime Suspect', fishmarket:'Cod Squad|Reel Deal', liquor:'Pour Decisions|Bottle Service',
-  electronics:'Current Affairs|Ohm Sweet Ohm', pawn:'Pawn Arrival|Loan Ranger', storage:'Space Case|Box Office',
-  nails:'Nailed It|Polished Argument', salon:'Fringe Benefits|Shear Luck|Headquarters|The Mane Event|Shear Genius|Curl Up|Bangs & Co.|Cut Above|Top Knot', barber:'Close Shave|Cut to the Chase|The Fade Away|The Short Cut|Razor’s Edge|Barber of the Block|High & Tight',
-  repair:'Brake Time|Spare Me|Good as New|Open Hood|Prime Mover|All Torque|Sparks Fly|Right on Time', bodyshop:'Dent Intent|Fender Bender Mender', carwash:'Suds Appeal|Wax Poetic',
-  parking:'Meter Made|Park Here|Space Bar|In Neutral', hotel:'Suite Dreams|Room for Improvement',
-  clothes:'Seams Legit|Hem and Haw', shoes:'Sole Searching|Lace Case', bank:'Common Cents|Vault of Confidence',
-  laundromat:'Spin Cycle|Loads of Fun|A Clean Break|The Daily Fold|In a Spin|Easy Breezy|Lost Sock|The Press Room', cleaners:'Press Release|Wrinkle in Time', books:'Shelf Awareness|Spine Time',
-  hardware:'Screw Loose|Nailed the Brief', florist:'Petal Pusher|Stem Cellar', optician:'Frame of Mind|Specs Appeal',
-  phones:'Call Waiting Room|Ring Leader', jewelry:'Karats and Sticks|Setting Example', gym:'Weight for It|Reps Pending',
-  bikes:'Spoke Too Soon|Chain Reaction', pets:'Paws for Thought|Fur Closure', furniture:'Sofa So Good|Chair Apparent',
-  tattoo:'Ink Twice|Needle to Say', smoke:'Puff Piece|Up in Smoke', dispensary:'Joint Venture|Higher Education',
-  cosmetics:'Makeup Exam|Blush Hour', toys:'Play on Words|Game Face', department:'Floor It|Up the Escalator',
-  sports:'Sporting Chance|Court Order', stationery:'Write Angle|Paper Trail', music:'Sound Investment|Beat the Rush',
-  art:'Brush Hour|Draw a Crowd', bags:'Case Study|Handle With Flair', copyshop:'Fine Print|Copy That',
-  tailor:'Sew It Goes|Alter Ego', travel:'Fare Enough|Depart Mental', massage:'Knead a Minute|Pressing Matters',
-  housewares:'Pot Luck|Pan Handling', cinema:'Reel Time|Plot Thickens', vet:'Pet Project|Paws and Effect',
-  dentist:'Tooth Be Told|Crown Control', clinic:'Patient Pending|Practice Makes Perfect',
-  theatre:'Stage Fright|Play It Again', dealer:'Wheel Deal|Shift Happens', tow:'Tow the Line|Hooked on Arrival',
-  fruitstand:'Pear Pressure|Ripe Timing|Daily Rind|The Fruit Loop|Apricot Stop|The Grape Escape|Fresh Pick|Peel Good|The Main Squeeze|Mango Tango|Juicy Gossip|Top Banana|Berry Local|Just Peachy|The Apple Cart|Plum Deal', newsstand:'Extra Credit|Print Condition|Late Edition|Fine Print|The Daily Grind|Morning Edition|Press Pass|Page Turner|Corner Copy|Ink Spot', produce:'Lettuce Begin|Pear Pressure',
-  gift:'Present Company|Wrap Session', gifts:'Present Company|Wrap Session', secondhand:'Buygones|Twice as Nice',
-};
-const groupNames = {
-  food:'Take Five|Second Helping|Night Shift|Order Up', dining:'The Last Course|Side Plate|The Long Table|Silver Spoon', cafe:'Steep Learning Curve|Mug Shot',
-  market:'Aisle Be Back|Till We Meet Again', bar:'Bar None|Raising the Bar', shop:'Shopportunity|Counter Argument',
-  stand:'Stand and Deliver|Outstanding', auto:'Wheel Intentions|Gear Here',
-};
 function hash(text) {
   let h = 2166136261;
   for(const ch of text) h = Math.imul(h ^ ch.charCodeAt(0),16777619);
@@ -150,7 +114,7 @@ export function authoredSign(name,kind,brand){
 }
 export function businessPun(name, kind, group, x, z, brand) {
   if(group==='public' || !group) return name;
-  if(name.trim()){
+  if(!needsNickname(name)){
     const sign=authoredSign(name,kind,brand);
     if(sign)return sign;
     const label=independentName(name,kind,group,hash(signKey(name).toLowerCase()));
@@ -158,8 +122,7 @@ export function businessPun(name, kind, group, x, z, brand) {
   }
   // No trade name survived the source register. Give an unnamed stall
   // a short sign of its own without inventing a second street address.
-  const options=(trades[kind] || groupNames[group] || groupNames.shop).split('|');
-  return options[hash(x+','+z)%options.length];
+  return nickname(kind,group,hash(kind+'|'+x+','+z));
 }
 
 // Never sample an archive print or its embossed normal map in the parody build.
