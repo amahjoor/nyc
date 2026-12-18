@@ -1,6 +1,6 @@
 import {trainImpact,stepTrainImpact,impactView} from './subway-impact.js';
 import { payFor, paymentMethod } from './money.js';
-import { FARE, advanceTap, GATE_Z, PLATFORM_EDGE, TRACK_FLOOR, platformTrainOffset, trainSpans, trackContact, clockTime, createSubwayJourney, fareStation } from './subway-service.js';
+import { FARE, advanceTap, GATE_Z, PLATFORM_EDGE, TRACK_FLOOR, TRAIN_X, platformTrainOffset, trainSpans, trackContact, clockTime, createSubwayJourney, fareStation } from './subway-service.js';
 import { JOIN, HALL, LIFT_TRAVEL, localFloor, localPoint, worldPoint, stationFrame, platformFlight, passageStep, platformAt, streetPassage, passage, cabinCamera, trainLeg, turnBetween, clamp } from './subway-space.js';
 import {entranceFlight,raisedFollowDistance,raisedFollowDip,RAISED_EYE} from './subway-entrance.js';
 import {climbStride} from './stair-flight.js';
@@ -319,6 +319,13 @@ export function createSubwayVisit(table,entrance,now,{$,interaction,sim,pay,exit
     if(j.notice && (dx||dz))j.notice='';
     return floor;
   }
+  function railBand(out){
+    if(hall || transfer?.walking || !j.aboard && j.z<2)return;
+    const frame=j.aboard?carFrame:platformFrame;
+    const tx=Math.cos(frame.angle),tz=-Math.sin(frame.angle);
+    const x=j.aboard?TRAIN_X:-.36;
+    out.set(tx,tz,frame.y+(j.aboard?2.49:3.37),frame.x*tx+frame.z*tz+x);
+  }
   function draw(figures){
     if(hall){hall.draw(title,detail,prompt,figures);return;}
     view.update(j,platformFrame,carFrame,lift,transfer?.walking?transfer.path:access);
@@ -406,7 +413,7 @@ export function createSubwayVisit(table,entrance,now,{$,interaction,sim,pay,exit
     get trackAngle(){return platformFrame.angle;},
     stepImpact(p,dt){stepTrainImpact(p,j,platformFrame,dt);},
     impactView(p){return impactView(p,j,platformFrame);},
-    journey:j,get actors(){return hall?hall.actors:riders.visible;},stairs,walk,draw,interact,cameraReach,seatAction,walkOut,steer,
+    railBand,journey:j,get actors(){return hall?hall.actors:riders.visible;},stairs,walk,draw,interact,cameraReach,seatAction,walkOut,steer,
     returnToHall(a){hall?.returnToHall(a);},
     get hall(){return hall?.q;},
     get guiding(){return hall?hall.guiding:towardFare||guide.active;},

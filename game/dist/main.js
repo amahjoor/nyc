@@ -5428,6 +5428,8 @@ function frame(now) {
   hud.text('touch-shop',busAction || (sim.room?.place.kind==='library'&&!meetingHere?'READ':musicHere?'MUSIC':sim.room?.finish?.hotel?hotelStays.touch||'HOTEL':meetingHere?(phone?.outing?.kind==='home'&&!phone.outing.admitted?'BUZZ':phone?.outing?.walk||phone?.outing?.admitted?'TALK':'MEET'):propertyLife?.touch || 'SHOP'));
   gfx.indoors=camera.layers.isEnabled(ROOM_LAYER);
   gfx.subwayInterior=Boolean(subwayVisit?.enclosed);
+  shared.uNycRailBand.value.set(0,0,0,0);
+  if(gfx.subwayInterior && !sim.room)subwayVisit.railBand(shared.uNycRailBand.value);
   gfx.indoorDepth=subwayVisit?.belowStreet?1:gfx.indoors?clamp(sim.room.b/1.8,0,1):0;
   if(gfx.indoors && !firstPersonActive() && !viewOverride && !fitting && !phoneCameraActive())
     roomGroup?.userData.clearDoorSightline?.(camera.position,sim.player);

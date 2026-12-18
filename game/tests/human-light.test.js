@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {MeshStandardMaterial,ShaderLib} from '../dist/vendor/three.module.min.js';
+import {shared} from '../dist/gfx-common.js';
 import {lightHuman,roomLightAt,updateHumanLights} from '../dist/human-light.js';
 
 function shaderFor(kind){
@@ -11,6 +12,14 @@ function shaderFor(kind){
   material.dispose();
   return shader;
 }
+
+test('the player and crowd share one movable fluorescent strip with the street state off',()=>{
+  for(const kind of ['crowd','skin','hair']){
+    const s=shaderFor(kind);
+    assert.equal(s.uniforms.figureRail,shared.uNycRailBand);
+    assert.match(s.fragmentShader,/dot\(figureRail.xy,P.xz\)/);
+  }
+});
 
 const room={x:0,z:0,nx:0,nz:1,tx:1,tz:0,width:6,depth:9,skew:.21,
   wall:'#eee9dc',light:{power:62},returns:[{side:-1,length:3.71},{side:1,length:6.88}]};

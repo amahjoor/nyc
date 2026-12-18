@@ -13,6 +13,8 @@ export const shared = {
   uNycAmbientSky: { value: new THREE.Color(.5, .6, .8) },
   uNycAmbientGround: { value: new THREE.Color(.1, .1, .1) },
   uNycBounce: { value: new THREE.Color(0, 0, 0) },
+  // Transverse unit vector, lamp elevation and track offset for character shading.
+  uNycRailBand: { value: new THREE.Vector4(0, 0, 0, 0) },
   // xyz is the nearest engine fire or explosion, w its current light intensity.
   uNycFire: { value: new THREE.Vector4(0,0,0,0) },
   uNycNight: { value: 0 },

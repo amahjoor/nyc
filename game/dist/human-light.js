@@ -237,13 +237,28 @@ const figureLight=/* glsl */`
   outgoingLight*=.76+.24*smoothstep(-.67,.61,N.y);
   float skyEdge=edge*smoothstep(-.42,.47,N.y);
   vec3 albedo=max(vec3(.0),diffuseColor.rgb);
-  float day=1.-figureNight;
+  bool byStrip=dot(figureRail.xy,figureRail.xy)>.5;
+  float day=byStrip?.61:1.-figureNight;
   vec3 skyRim=vec3(.71,.85,1.)*(.052+.11*day);
   vec3 sheen=skyRim*skyEdge*(.14+.3*hair+.34*textile+.22*skin);
   sheen*=.35+sqrt(albedo);
   float backScatter=max(0.,dot(-V,figureSun));
   outgoingLight+=albedo*vec3(.35,.095,.052)*skin*edge*backScatter*backScatter*day;
   outgoingLight+=sheen;
+  if(byStrip){
+    // Resolve the nearest point on the long fluorescent strip for each
+    // fragment. A moving train carries the same light through a turn.
+    float across=figureRail.w-dot(figureRail.xy,P.xz);
+    vec3 ray=vec3(across*figureRail.x,max(.24,figureRail.z-P.y),across*figureRail.y);
+    float reach=1./(1.+.076*dot(ray,ray));
+    vec3 L=normalize(ray);
+    float diffuse=max(.0,dot(L,N)*.72+.28);
+    vec3 h=L+V;
+    float glint=pow(clamp(dot(h,N)*inversesqrt(max(.0001,dot(h,h))),0.,1.),23.);
+    vec3 porcelain=vec3(1.,.917,.803);
+    outgoingLight+=porcelain*reach*(albedo*(.236+.624*diffuse)
+      +(.012+.066*skin+.052*hair)*glint+.054*edge*diffuse);
+  }
   // A storefront or headlight should pick out folds as they turn past it.
   // Reuse the street-light direction recovered for diffuse shading. There's
   // no extra texture lookup or light loop on a crowd.
@@ -406,6 +421,7 @@ export function lightHuman(material,kind,eyes,hasLids=false,shaded=false,fabric=
     const uniforms=shader.uniforms;
     bindShopLights(uniforms);
     uniforms.figureWet=shared.uNycWet;
+    uniforms.figureRail=shared.uNycRailBand;
     uniforms.figureSun=shared.uNycSunDir;
     uniforms.figureRoom=playerRoom;
     if(!crowd)uniforms.figureMarks=marks||{value:0};
@@ -431,6 +447,7 @@ export function lightHuman(material,kind,eyes,hasLids=false,shaded=false,fabric=
       ${markGLSL}
       #define NYC_FIGURE
       vec3 figureSpill=vec3(0.),figureToLamp=vec3(0.,1.,0.);
+      uniform vec4 figureRail;
       uniform float figureNight,figureWet; uniform vec3 figureSun,figureEye; uniform bool figureTied;
       `+shader.fragmentShader.replace('#include <opaque_fragment>',figureLight+'\n#include <opaque_fragment>');
     shadeFabric(shader,fabric);
