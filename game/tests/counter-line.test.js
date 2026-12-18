@@ -13,7 +13,7 @@ function rush(kind,x,width,depth,skew,dt){
   populateShop(view);
   const people=Array.from({length:4},(_,i)=>({state:'walk',run:{},age:5,look:{pace:1.46+i*.083,height:1.57+i*.08},
     x:-.53+i*.32,z:2+i*.26,y:2,phase:0}));
-  let sales=0,waiting=0,changed=false;
+  let sales=0,waiting=0,changed=false,longestExit=0;
   const retries=new Set(),cleared=new Set();
   const arrived=new Set();
   for(let time=20;time<420;time+=dt){
@@ -26,6 +26,7 @@ function rush(kind,x,width,depth,skew,dt){
       const old=v.task;
       const moved=old?.queueIndex>0 && old.queueIndex!==view.queue.indexOf(v);
       v.step(p,dt,time);
+      if(old?.phase==='leaving')longestExit=Math.max(longestExit,old.spent||0);
       if(v.bailed)retries.add(p);
       if(moved){changed=true;assert.notEqual(v.task,old);}
     }
@@ -54,7 +55,7 @@ function rush(kind,x,width,depth,skew,dt){
   assert.equal(view.cleanups.length,0);
   assert.equal(view.claims.size,0);
   assert.ok(view.actors.every(a=>!a.serviceOwner && !a.requests?.length));
-  return {waiting,changed,retries:retries.size,cleared:cleared.size};
+  return {waiting,changed,longestExit,retries:retries.size,cleared:cleared.size};
 }
 
 test('a customer changes course when the line advances before they reach their old place',()=>{
@@ -92,6 +93,15 @@ test('a departing party rounds an occupied booth before dishes travel the other 
   for(const x of [1,4])assert.equal(rush('italian',x,5,8,-.59,.05).retries,0);
   assert.equal(rush('chinese',4,6.1,9.2,0,.05).retries,0);
   assert.equal(rush('coffee',2,4,4,0,.05).retries,0);
+});
+
+test('a departing guest chooses the connected side of a booth before standing',()=>{
+  for(const [x,skew,dt] of [[1,-.59,1/60],[4,.59,1/15],[1,.59,1/60],[4,-.59,1/15]]){
+    const result=rush('italian',x,5,8,skew,dt);
+    assert.equal(result.cleared,4);
+    assert.equal(result.retries,0);
+    assert.ok(result.longestExit<10,'the party avoids the pocket between the booth and wine cabinet');
+  }
 });
 
 test('the cook can cross between two stations without returning to the front of the restaurant',()=>{

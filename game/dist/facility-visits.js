@@ -170,11 +170,14 @@ function setChairPath(v,from,path) {
     prev=next;
   }
 }
-function openChairApproach(v,others) {
+function openChairApproach(v,others,connected=null) {
   const {view,person,seat}=v;
   const at=person.sitting && seat.walk?roomLocal(v.room,seat.fromX,seat.fromZ):floorAt(view,person);
   const nodes=shopAisle(view).nodes.filter(n=>dist(n,v.spot)<1.1);
-  nodes.sort((a,b)=>dist(a,at)-dist(b,at));
+  nodes.sort((a,b)=>{
+    if(connected && connected.has(a)!==connected.has(b))return connected.has(a)?-1:1;
+    return dist(a,at)-dist(b,at);
+  });
   for(const node of nodes){
     const [x,z]=roomPoint(v.room,node.a,node.b),from={x,z};
     const path=chairPath(v,from,others);
@@ -295,10 +298,15 @@ function* stand(v) {
   const entry=v.seat.walk && {x:v.seat.fromX,z:v.seat.fromZ};
   for(;;){
     const others=peopleInRoom(v.view,v.person);
+    // The nearest standing point can be a pocket between the wall,
+    // a cabinet and the next diner. Search back from the entrance
+    // before committing to either side of the chair.
+    const connected=others.some(p=>p.sitting)?new Set(serviceAisle(v.view,v.person,entrance).nodes):null;
     const back=entry && chairPath(v,entry,others);
-    if(back){setChairPath(v,entry,back);break;}
-    const approach=openChairApproach(v,others);
+    if(back && (!connected || connected.has(v.seat.node))){setChairPath(v,entry,back);break;}
+    const approach=openChairApproach(v,others,connected);
     if(approach){setChairPath(v,approach.from,approach.path);break;}
+    if(back){setChairPath(v,entry,back);break;}
     clearChair(v,others);
     yield pause(v.person,'standing up',.35,null,'idle');
   }
@@ -1153,7 +1161,11 @@ function move(v,task,dt) {
     // at the package itself, where an extra half-cell can put it out of reach.
     const p=task.point;
     const end=p.reach && aisle.clear(p,p) && aisle.nearest(p,true)?p:aisle.nearest(p);
-    task.path=end && aisle.route(floorAt(v.view,actor),end);
+    // Seated diners will still occupy the booth by the time the
+    // departing guest reaches it. Plan beyond the first turn before
+    // committing to a narrow lane along the outside of a table.
+    const start=floorAt(v.view,actor);
+    task.path=end && ((task.phase==='leaving' && serviceAisle(v.view,actor).route(start,end)) || aisle.route(start,end));
     if(!task.path)return false;
   }
   if(actor===v.person){v.path=task.path;v.at=task.at;v.wait=0;}

@@ -356,8 +356,8 @@ export function yieldShopDoor(view,actor,dt){
 
 // If someone stops in a narrow aisle, search the connected floor around them.
 // Leave occupied service marks within reach and keep through traffic on the floor.
-function roomSearch(view,actor,others) {
-  const aisle=shopAisle(view), room=view.plan, start=floorAt(view,actor);
+function roomSearch(view,actor,others,start=floorAt(view,actor)) {
+  const aisle=shopAisle(view), room=view.plan;
   const clear=(a,b)=>{
     if(!insideWalls(room,a,b) || !aisle.clear(a,b,.15))return false;
     const [x,z]=roomPoint(room,a.a,a.b), [ex,ez]=roomPoint(room,b.a,b.b);
@@ -405,11 +405,11 @@ function roomDetour(view, actor, goal, others, exact=false) {
 // Use the part of the floor this server can reach, including the
 // occupied chairs. An empty gap behind a booth can be sealed on both
 // ends by other guests. Reuse the search for the check and the walk.
-export function serviceAisle(view,actor){
+export function serviceAisle(view,actor,origin){
   const aisle=shopAisle(view),others=peopleInRoom(view,actor).filter(p=>
     p.sitting || p.reservedSpace || p.visit && !p.visit.task?.point);
   if(!others.length)return aisle;
-  const {queue,clear,expand,pathTo,start}=roomSearch(view,actor,others);
+  const {queue,clear,expand,pathTo,start}=roomSearch(view,actor,others,origin);
   for(let i=0;i<queue.length;i++)expand(queue[i]);
   function route(_,end){
     if(clear(start,end))return [end];
