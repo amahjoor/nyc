@@ -6,7 +6,7 @@ import { hasDriver } from './vehicle-damage.js';
 import { pickupBay } from './taxi-curb.js';
 import { beginEntry } from './player-moves.js';
 import { vehicleTravelSpeed, resetVehicleDynamics } from './vehicle-dynamics.js';
-import { RideRoute } from './ride-route.js';
+import { RideRoute, avoidBlockedTurn } from './ride-route.js';
 import { vehicleHandling } from './garage.js';
 import { roadFigures, MPS_PER_MPH } from './vehicle-performance.js';
 const cents = value => Math.round(value * 100);
@@ -313,6 +313,7 @@ export class CityRides {
       }
       return;
     }
+    avoidBlockedTurn(s,t);
     const atStop=gap(car,stop.point);
     if(car._edge===stop.edge && atStop<35 && atStop>12 && !t.checkedBay && !car._bypass){
       t.checkedBay=true;
@@ -460,6 +461,7 @@ export class CityRides {
     if(this.choosing && !interrupted && !t.stopping)return;
     if(!this.choosing && !interrupted){
       t.itinerary.fill(s,car);
+      if(!t.stopping)avoidBlockedTurn(s,t);
       const end=s._lanePoint(car._edge,1,car._lane||0);
       const final=t.itinerary.next===t.itinerary.legs.length && !car._route.length;
       t.remaining=Math.max(0,t.itinerary.unloaded)+car._route.reduce((n,e)=>n+e.length,0)+gap(car,end);
