@@ -167,10 +167,10 @@ function litterRow({frame,car,patient,unit,time},extras){
   return row;
 }
 
-export function gearRows(teams,player,extras) {
+export function gearRows(teams,player,extras,cases) {
   const rows=[];
   for(const team of teams||[]){
-    if(team.frame && Math.hypot(team.frame.x-player.x,team.frame.z-player.z)<155){
+    if(team.frame && (!team.file?.handoff || team.frame.loaded) && Math.hypot(team.frame.x-player.x,team.frame.z-player.z)<155){
       const row=litterRow(team,extras);
       if(row)rows.push(row);
     }
@@ -187,6 +187,11 @@ export function gearRows(teams,player,extras) {
       if(a.task==='treat' && a===team.people[0])
         rows.push([a.id+'-kit','medicalKit',a.x+.22*dx-.45*dz,a.y,a.z+.22*dz+.45*dx,angle,0]);
     }
+  }
+  for(const file of cases||[]){
+    const hold=file.handoff;
+    if(hold && !hold.patient.gone && Math.hypot(hold.frame.x-player.x,hold.frame.z-player.z)<155)
+      rows.push(litterRow(hold,extras));
   }
   return rows;
 }

@@ -91,7 +91,7 @@ export function createPoliceScene(scene, heightAt = () => 0) {
       }
       return rows;
     },
-    captureResponse(){return aid.length?{aid}:null;},
+    captureResponse(){return aid.length?{aid:aid.slice(0,8)}:null;},
     drawSharedEquipment(rows,shown,sharedAid){
       showSharedGear(sharedAid);
       sharedField.visible=Boolean(rows && shown);
@@ -165,7 +165,7 @@ export function createPoliceScene(scene, heightAt = () => 0) {
         if(actor.exiting)continue;
         visibleActors.push(actor);pedestrians.push(actor);context.bystanders?.push(actor);
       }
-      aid=gearRows(police.responders?.teams,context.player,extras);
+      aid=gearRows(police.responders?.teams,context.player,extras,police.cases);
       showGear(aid);
       context.physics?.replace('working-animals',animals);
     },

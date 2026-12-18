@@ -5059,6 +5059,10 @@ function frame(now) {
         audio.waterCue(event);
         continue;
       }
+      if(event.kind==='responseExit'){
+        crowd?.fleeOntoStreet(event.actor);
+        continue;
+      }
       if(event.kind==='bystanderHit'){
         const person=crowd.fleeOntoStreet(event.actor);
         Object.assign(person,{state:'down',x:event.x,z:event.z,vx:event.vx,vz:event.vz,liftOff:event.lift,

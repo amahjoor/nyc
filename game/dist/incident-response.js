@@ -206,6 +206,10 @@ function takePatient(police,team) {
   patient.transported=patient.gone=true;
   const i=police.downOfficers.indexOf(patient);
   if(i>=0)police.downOfficers.splice(i,1);
+  if(team.file.handoff?.patient===patient){
+    frame.figure=team.file.handoff.frame.figure;
+    team.file.handoff=null;
+  }
   frame.loaded=true;
 }
 
@@ -289,6 +293,44 @@ function board(police,team,dt) {
   }
 }
 
+// An interrupted transfer stays exactly where the carriers set it down.
+// The original crowd slot may already have been reused, so keep its look
+// and the physical litter in a new dispatch record, without another crime.
+function leaveLitter(police,team){
+  const {frame,file,unit,patient}=team;
+  if(!frame?.loaded || frame.load>=1)return;
+  const now=police.sim.elapsed,{x,y,z,angle}=frame;
+  const point={x,y,z},plan=file.view?.plan;
+  const local=plan && roomLocal(plan,x,z);
+  const view=local && local.b>=0 && local.b<=plan.depth && Math.abs(local.a)<plan.width*.5?file.view:null;
+  const waiting={...point,look:patient.look,dead:patient.dead,reaction:patient.reaction};
+  const id='transfer-'+ ++police._serial;
+  const held={...frame,patient:waiting,lift:0,load:0};
+  const handoff={frame:held,car:{id,x,y,z,angle},patient:waiting,unit,time:0,people:[]};
+  if(police.cases.length>=12)police.cases.shift();
+  police.cases.push({id,x:view?plan.x:x,z:view?plan.z:z,y,roomId:view?.plan.place.id,view,
+    point,patients:[waiting],handoff,units:[],reported:now,opened:now,retry:now+10});
+  team.frame=null;
+}
+
+function withdraw(police,team,dt){
+  const {sim}=police;
+  for(const a of team.people){
+    if(a.boarded)continue;
+    if(a.dead || a.absentUntil>sim.elapsed || a.downUntil>sim.elapsed){
+      a.boarded=true;continue;
+    }
+    if(a.room){
+      const {plan}=a.room;
+      reachPosition(police,a,plan,null,2.9,dt);
+      continue;
+    }
+    a.boarded=true;
+    sim.moveEvents.push({kind:'responseExit',actor:a});
+  }
+  return team.people.every(a=>a.boarded);
+}
+
 // One examination car and one transport at a time. A second casualty
 // stays at the scene until another actual van gets there.
 export class IncidentResponse {
@@ -342,9 +384,26 @@ export class IncidentResponse {
     for(let i=this.teams.length-1;i>=0;i--){
       const team=this.teams[i],{file,car,people,patient}=team;
       const far=gap(car,sim.player)>155 && gap(file,sim.player)>155;
+      if(team.phase==='withdraw'){
+        if(far || withdraw(police,team,dt))this.stop(team);
+        continue;
+      }
       if(far || !sim.cars.includes(car) || car.destroyed || car.controlled || car.onlineDriver || car._driven ||
          car.slumped || car.driverEjected || car.burningSince!=null || car._loose>0 ||
          people.some(a=>a.absentUntil>now || a.dead || a.downUntil>now)){
+        if(!far && people.length){
+          leaveLitter(police,team);
+          for(const a of people){
+            finishExit(a,car);a.task=a.contact=a.footRoute=a.roomRoute=null;
+          }
+          // A van without its driver cannot resume normal traffic.
+          car._response=null;car.rearAccess=0;
+          if(!car.controlled && !car.onlineDriver && !car._driven){
+            car.siren=false;car.driverEjected=true;
+          }
+          stage(team,'withdraw');
+          continue;
+        }
         this.stop(team);continue;
       }
       team.time+=dt;

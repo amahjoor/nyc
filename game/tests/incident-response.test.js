@@ -393,3 +393,46 @@ test('a pair that turns down a side street follows the pavement after leaving th
     assert.equal(p.y,downhill(p.x,p.z));
   }
 });
+
+test('losing a van during a transfer leaves one patient and a new pickup at the actual position',()=>{
+  for(const indoors of [false,true]){
+    const {s,p,v}=atBakery(.29);
+    p.look={height:1.74,member:5};
+    let hold,firstVan,handedOff=false,cleared=false;
+    const r=s.police.responders;
+    for(let i=0;i<6100;i++){
+      s.step({},.05);
+      const team=r.teams[0];
+      if(!team)continue;
+      if(!hold && team.frame?.loaded && !!team.people[0].room===indoors && !!team.people[1].room===indoors){
+        firstVan=team.car;
+        const {x,z}=team.frame;
+        firstVan.controlled=true;
+        r.step(.05);
+        assert.equal(team.phase,'withdraw');
+        const replacement=s.police.cases.find(c=>c.handoff);
+        hold=replacement.handoff;
+        assert.equal(replacement.view,indoors?v:null);
+        assert.deepEqual([hold.frame.x,hold.frame.z],[x,z]);
+        assert.equal(hold.frame.lift,0);
+        assert.equal(hold.patient.look,p.look);
+        assert.equal(hold.patient.dead,true);
+        assert.equal(replacement.patients[0],hold.patient);
+        assert.equal(s.police.cases.flatMap(c=>c.patients.filter(needsTransport)).length,1);
+        assert.ok(!team.frame && !firstVan._response);
+        s.cars=s.cars.filter(c=>c!==firstVan);
+      }
+      if(hold && team.car!==firstVan){
+        assert.equal(team.unit,'recovery');
+        assert.equal(team.patient,hold.patient);
+        assert.notEqual(team.car.id,firstVan.id);
+        if(team.frame?.loaded)handedOff=true;
+        if(team.phase==='loading'){cleared=true;break;}
+      }
+    }
+    assert.ok(hold && handedOff && cleared);
+    assert.equal(needsTransport(hold.patient),false);
+    assert.equal(s.moveEvents.filter(e=>e.kind==='responseExit').length,2);
+    assert.equal(s.police.cases.some(c=>c.handoff),false);
+  }
+});
