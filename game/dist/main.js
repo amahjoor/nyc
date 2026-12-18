@@ -5489,12 +5489,13 @@ function frame(now) {
     if(site && !tripAction(sim) && (!site.school || !nearestSeat()))hint=site.hint;
     const escape=sim.escapePrompt();
     if(escape){
-      hint='E · '+escape;
-      if(!sim.escapeGuide && sim.climbPrompt()==='Roof ladder')hint+='    Space · Roof ladder';
+      const ladder=!sim.escapeGuide && sim.climbPrompt()==='Roof ladder';
+      hint=sim.escapeGuide?'E · '+escape:ladder?'Walk toward the roof ladder    E · '+escape:
+        escape==='Follow stairs up'?'Walk up the steps    E · Auto-climb':'E · '+escape;
     }
     else if(!hint && onFoot && started && !mapOpen && !cityView){
       const grab=sim.climbPrompt();
-      if(grab)hint='Space · '+grab;
+      if(grab)hint=grab==='Grab ladder'?'Walk toward the ladder    Space · Grab early':'Space · '+grab;
     }
     const incident=sim.police.encounters?.prompt(yaw);
     if(sim.room?.finish?.fitness && !meetingHere && !nearestSeat())hint=gym.hint(hint);

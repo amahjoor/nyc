@@ -153,3 +153,25 @@ test('a jump toward the street from an outer flight can still clear its guard',(
   walk(0,1,.6,true);
   assert.ok(!p.grounded && p.z<d.z-d.b && p.y>d.y+f.from+k*f.rise+.95);
 });
+
+test('a direct walk onto reachable rungs starts a climb without E or jump, then feeds into the first flight',()=>{
+  for(const angle of [-2.3,0,.64,2.3]){
+    const {d,p,walk}=escapeStreet(angle);
+    walk(0,-1,.4);
+    assert.equal(p.move?.kind,'climb');
+    walk(0,0,5);
+    assert.ok(p.grounded && !p.move && p.y===d.y);
+    walk(1,0,6);
+    assert.equal(p.y,d.y+d.landings[1]);
+  }
+});
+
+test('walking across, beside or away from the ladder is safe and a blocked landing stays blocked',()=>{
+  for(const [a,b,u,v,blocked] of [[0,.38,1,0],[.52,.46,0,-1],[0,.47,0,1],[0,.53,0,-1,true]]){
+    const {d,p,walk,sim}=escapeStreet(.44);
+    Object.assign(p,onPlatform(d,d.ladder+a,d.b+b,-d.y));
+    if(blocked)sim.bystanders.push(onPlatform(d,d.ladder,-.34));
+    walk(u,v,.54);
+    assert.ok(!p.move && p.grounded && p.y===0);
+  }
+});

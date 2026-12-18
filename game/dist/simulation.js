@@ -30,7 +30,7 @@ import {stairSpeed} from './stair-flight.js';
 import { GRAVITY, WALK_SPEED, JOG_SPEED, RUN_SPEED, JUMP_SPEED, stepGroundStride, receiveImpulse, stepImpulse, beginDrop, startTumble } from './character-physics.js';
 import { carCondition, collisionLoad, impactVehicle, repairVehicle, stepVehicleFire, hasDriver, doorPanel, tearDoor } from './vehicle-damage.js';
 import { commitVelocity, resetVehicleDynamics, stepVehicleDynamics, stopVehicleRotation, vehicleTravelSpeed } from './vehicle-dynamics.js';
-import { startKick, tryVault, platformGrip, catchRoof, beginEntry, stepMove, fireGun, reloadGun, toggleGun, gunAvailable, stepGun, carTop, carUnder } from './player-moves.js';
+import { startKick, tryVault, platformGrip, walkOntoLadder, catchRoof, beginEntry, stepMove, fireGun, reloadGun, toggleGun, gunAvailable, stepGun, carTop, carUnder } from './player-moves.js';
 import { planJunction, junctionArms, vehicleAspect } from './signal-plan.js';
 import { laneLayout } from './lanes.js';
 import { fitTrafficLanes, fittedOffset } from './traffic-lanes.js';
@@ -3206,6 +3206,7 @@ export class Simulation {
     }
     if(this.moves && !player.water && !this.subway && !this.busPassenger){
       if(jumping && tryVault(this))return;
+      if(!jumping && player.grounded && !this.room && !this.escapeGuide && walkOntoLadder(this,input))return;
       if(input.handbrake && !player.grounded && player.vy>-5.5 && !this.room && !this.ending &&
           !player.reaction && !player.move && !Number.isFinite(input.aimYaw) &&
           input.moveX*Math.sin(player.angle)+input.moveZ*Math.cos(player.angle)>.3 && catchRoof(this))return;

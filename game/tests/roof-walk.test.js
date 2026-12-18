@@ -118,7 +118,8 @@ test('take a parked car, ladder and switchbacks to the roof and climb both ladde
     tick(5250);
     assert.ok(p.grounded && p.y===levels.at(-1));
     assert.equal(s.climbPrompt(),'Roof ladder');
-    tick(1,{handbrake:true});
+    if(floors===3)tick(1,{handbrake:true});
+    else tick(45,{moveZ:1});
     assert.equal(p.move?.steps,d.exit.steps);
     tick(920);
     assert.ok(p.grounded && p.y===height && p.z>.6);

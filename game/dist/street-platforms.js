@@ -84,7 +84,7 @@ export class StreetPlatforms {
 
   // From the pavement or a parked car, grab the first accessible lip.
   // Only outside faces catch the hands. Jumping under a canopy stays below.
-  handhold(p,reach,clear){
+  handhold(p,reach,clear,approach){
     const decks=this.near(p.x,p.z);
     if(!decks)return null;
     const dx=Math.sin(p.angle),dz=Math.cos(p.angle);
@@ -92,6 +92,14 @@ export class StreetPlatforms {
     for(const deck of decks){
       const a=along(deck,p.x,p.z),b=across(deck,p.x,p.z);
       const da=dx*deck.tx+dz*deck.tz,db=dx*deck.tz-dz*deck.tx;
+      if(approach){
+        if(deck.kind!=='escape' || db>-.79)continue;
+        const toward=approach.moveZ*deck.tx-approach.moveX*deck.tz;
+        if(toward<.84*Math.hypot(approach.moveX,approach.moveZ))continue;
+        const upper=deck.exit && Math.abs(p.y-deck.y-deck.landings.at(-1))<.1;
+        const gap=b-(upper?deck.exit.lip-deck.b:deck.b+.065);
+        if(gap<-.035 || gap>.48 || Math.abs(a-(upper?deck.exit.a:deck.ladder))>.32)continue;
+      }
       if(deck.exit && Math.abs(p.y-deck.y-deck.landings.at(-1))<.1){
         const {exit}=deck;
         if(db>.22 || Math.abs(a-exit.a)>.76 || b<.3-deck.b || b>deck.b)continue;

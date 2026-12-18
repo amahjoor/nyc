@@ -241,7 +241,17 @@ export function catchRoof(sim){
   return hold && beginHighClimb(sim.player,hold);
 }
 
-export function platformGrip(sim){
+// Deliberately walking into the rungs needs no interaction key. Keep
+// Space for reaching early or catching a ladder from off to the side.
+export function walkOntoLadder(sim,input){
+  const p=sim.player;
+  if(!sim.streetObjects.platforms.near(p.x,p.z) || p.armed || p.swing>0 || p.slide>0 ||
+      p.stealth || Number.isFinite(input.aimYaw) || Math.hypot(input.moveX,input.moveZ)<.42)return false;
+  const hold=platformGrip(sim,input);
+  return !!hold && beginHighClimb(p,hold);
+}
+
+export function platformGrip(sim,approach){
   const player=sim.player,platforms=sim.streetObjects?.platforms;
   if(!platforms || Math.abs(player.standing?.speed||0)>2.5 || player.mode!=='walk' || !player.grounded ||
       sim.room || sim.subway || sim.busPassenger || player.reaction || player.move || player.water || sim.seat || sim.ending)return;
@@ -256,7 +266,7 @@ export function platformGrip(sim){
     }
     return !(sim.nearbyPeople?.(to,1)??sim.bystanders)?.some(a=>!a.gone &&
       Math.abs((a.y??to.y)-to.y)<1.65 && Math.hypot(a.x-to.x,a.z-to.z)<.78);
-  });
+  },approach);
 }
 
 /**
