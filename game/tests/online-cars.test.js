@@ -356,3 +356,17 @@ test('a departed taxi ends the guest ride at a door and never hands over the whe
   assert.equal(p.mode,'walk');assert.equal(sim.freeWheel(),null);
   assert.ok(Math.hypot(p.x-car.x,p.z-car.z)>1.7);
 });
+
+test('traffic streaming cannot replace a claimed vehicle with an older street pose',()=>{
+  const {city,sim,car}=street();
+  const streetPose=streetFrame(car);
+  const x=car.x+=15;
+  car.parkingTicket={site:'lot',entered:10,valet:'parked'};
+  city.receive(streetPose);
+  city.receive({...streetPose,cars:[]});
+  assert.deepEqual(sim.cars,[car]);
+  assert.equal(car.x,x);
+  city.drivers(streetPose.cars);
+  assert.equal(car.parkingTicket,undefined);
+  assert.ok(car.onlineDriver);
+});

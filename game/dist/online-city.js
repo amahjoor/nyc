@@ -107,8 +107,18 @@ export function createOnlineCity(sim, crowd, gfx, getExtras, setDay, environment
       const driven=new Map([...tracked].map(car=>[String(car.id),car]));
       // The player's own cars and the cab they booked are this game's to move, whoever runs the street.
       const waiting=sim.freeWheel?.();
-      const next=new Set(sim.cars.filter(car=>(car.personalId || car.ownRide || car===waiting) && car!==local));
-      const mine=new Set(sim.cars.filter(car=>car.ownRide).map(car=>String(car.id)));
+      // A local garage keeps its ticketed cars even when their street
+      // block drops out of the host's traffic feed. A real remote driver
+      // still takes precedence over a stale local parking claim.
+      const mine=new Set();
+      const next=new Set();
+      for(const car of sim.cars){
+        if(car===local)continue;
+        if(car.ownRide || car.personalId || car.parkingTicket && !car.onlineDriver){
+          mine.add(String(car.id));
+          next.add(car);
+        }else if(car===waiting)next.add(car);
+      }
       for(const row of frame.cars) {
         if(local && row[0]===String(local.id) || mine.has(row[0]))continue;
         // A player's car follows that player's own reports, which are fresher than the host's copy of it.
@@ -248,6 +258,7 @@ export function createOnlineCity(sim, crowd, gfx, getExtras, setDay, environment
         car.net={x:car.x,z:car.z,angle:car.angle};
         // Keep the drawn position unless the car was moved somewhere else entirely.
         if(shown && Math.hypot(shown[0]-car.x,shown[1]-car.z)<12)[car.x,car.z,car.angle]=shown;
+        if(car.parkingTicket)delete car.parkingTicket;
         car.onlineDriver=true;
         if(!exists)sim.cars.push(car);
         next.add(car);
