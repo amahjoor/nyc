@@ -28,7 +28,7 @@ import {stairSpeed} from './stair-flight.js';
 import { GRAVITY, WALK_SPEED, JOG_SPEED, RUN_SPEED, JUMP_SPEED, stepGroundStride, receiveImpulse, stepImpulse, beginDrop, startTumble } from './character-physics.js';
 import { carCondition, collisionLoad, impactVehicle, repairVehicle, stepVehicleFire, hasDriver, doorPanel, tearDoor } from './vehicle-damage.js';
 import { commitVelocity, resetVehicleDynamics, stepVehicleDynamics, stopVehicleRotation, vehicleTravelSpeed } from './vehicle-dynamics.js';
-import { startKick, tryVault, platformGrip, catchRoof, beginEntry, stepMove, fireGun, reloadGun, toggleGun, carTop, carUnder } from './player-moves.js';
+import { startKick, tryVault, platformGrip, catchRoof, beginEntry, stepMove, fireGun, reloadGun, toggleGun, gunAvailable, stepGun, carTop, carUnder } from './player-moves.js';
 import { planJunction, junctionArms, vehicleAspect } from './signal-plan.js';
 import { laneLayout } from './lanes.js';
 import { fitTrafficLanes, fittedOffset } from './traffic-lanes.js';
@@ -1818,11 +1818,12 @@ export class Simulation {
     const owned=this.weaponSlots.indexOf(id);
     return owned>=0?owned:this.weaponSlots.push(id)-1;
   }
+  get weaponReady() { return gunAvailable(this); }
   get equippedSlot() { return this.player.armed?this.lastWeaponSlot:0; }
   equipSlot(slot) {
     if(!Number.isInteger(slot) || !this.weaponSlots[slot])return false;
     const p=this.player;
-    if(p.mode!=='walk' || p.reaction || this.seat || this.ending || p.move)return false;
+    if(!this.weaponReady)return false;
     if(Boolean(slot)!==Boolean(p.armed) && !this.draw())return false;
     if(slot)this.lastWeaponSlot=slot;
     return true;
@@ -2079,6 +2080,7 @@ export class Simulation {
     const throughDoor=this.moves && !bailing;
     const spot=this._exitSpot(car,seatSide,seatAlong,passenger,bailing);
     if (!spot) { this._say('Both doors are blocked. Move the car into an open space.'); return false; }
+    player.armed=false;player.reloading=0;
     const lastSide=car.doorSide,wasRear=!!car.doorRear;
     car.doorSide=Math.sign(spot.side)||1;
     car.doorRear=spot.access?.rear??(seatAlong<0);
@@ -2305,6 +2307,10 @@ export class Simulation {
         this.moveEvents.push({kind:'punch',clip:p.swingClip,action:this._commitStrike(p.swingClip),x:p.x,y:p.y,z:p.z,angle:p.angle});
     }
     const transfer=p.seatTransfer;
+    if(p.mode==='drive' || p.mode==='passenger'){
+      stepGun(p,dt);
+      if(p.armed && !this.weaponReady){p.armed=false;p.reloading=0;}
+    }
     this.sites.step(dt);
     if(transfer && (p.mode!=='drive' || this.elapsed-transfer.at>=.72))p.seatTransfer=null;
     if (this.player.mode === 'drive') {

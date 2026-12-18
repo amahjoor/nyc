@@ -75,10 +75,30 @@ export function carUnder(sim, x, z, y) {
   return best;
 }
 
+// A passenger has a vehicleId but no controlled vehicle. Don't grant a
+// shot during a seat transfer, a forced exit or a submerged escape.
+export function gunAvailable(sim){
+  const p=sim.player;
+  if(p.reaction || sim.seat || sim.ending || p.move)return false;
+  if(p.mode==='walk')return true;
+  if((p.mode!=='drive' && p.mode!=='passenger') || p.seatTransfer || p.cabinWater || sim.busPassenger ||
+      sim.police?.arrest>.2 || sim.police?.roadside?.stage==='exit')return false;
+  const car=sim.cars?.find(c=>c.id===p.vehicleId);
+  return Boolean(car && !car.destroyed && !car.flood?.entered);
+}
+
+export function stepGun(player,dt){
+  if(player.fireWait>0)player.fireWait=Math.max(0,player.fireWait-dt);
+  if(player.reloading>0){
+    player.reloading=Math.max(0,player.reloading-dt);
+    if(!player.reloading)player.rounds=GUN.rounds;
+  }
+}
+
 /** Take the pistol out, or put it away. */
 export function toggleGun(sim) {
   const player = sim.player;
-  if (player.mode !== 'walk' || player.reaction || sim.seat || sim.ending || player.move) return false;
+  if (!gunAvailable(sim)) return false;
   player.armed = !player.armed;
   if (player.armed) {
     player.rounds ??= GUN.rounds;
@@ -90,7 +110,7 @@ export function toggleGun(sim) {
 
 export function reloadGun(sim) {
   const p=sim.player;
-  if (!p.armed || p.mode!=='walk' || p.reaction || sim.seat || sim.ending || p.move || p.reloading>0 || !(p.rounds<GUN.rounds)) return false;
+  if (!p.armed || !gunAvailable(sim) || p.reloading>0 || !(p.rounds<GUN.rounds)) return false;
   p.reloading=GUN.reload;
   return true;
 }
@@ -98,12 +118,16 @@ export function reloadGun(sim) {
 /** Pull the trigger. Returns whether a shot went off; whoever asked works out what it hit, from the 'shot' event. */
 export function fireGun(sim, sight) {
   const player = sim.player;
-  if (!player.armed || player.mode !== 'walk' || player.reaction || sim.seat || player.move || (player.fireWait || 0) > 0 || (player.reloading || 0) > 0) return false;
+  if (!player.armed || !gunAvailable(sim) || (player.fireWait || 0) > 0 || (player.reloading || 0) > 0) return false;
+  const seated=player.mode!=='walk';
+  if(seated && (player.duckAmount>.25 || !sight?.shoulder || !sight.muzzle || sight.blocked))return false;
   if (player.rounds===0) { reloadGun(sim); return false; }
   player.rounds = (player.rounds ?? GUN.rounds) - 1;
   player.fireWait = GUN.gap; player.firedAt = sim.elapsed;
   if (player.rounds <= 0) player.reloading = GUN.reload;
-  (sim.moveEvents || (sim.moveEvents = [])).push({ kind: 'shot', x: player.x, y: (Number.isFinite(player.y) ? player.y : 0) + 1.4, z: player.z, angle: player.angle, sight });
+  const anchor=seated ? sight.shoulder : {x:player.x,y:(player.y||0)+1.4,z:player.z};
+  (sim.moveEvents ||= []).push({kind:'shot',x:anchor.x,y:anchor.y,z:anchor.z,angle:player.angle,sight,
+    vehicle:seated?player.vehicleId:null});
   return true;
 }
 
@@ -361,8 +385,7 @@ export function lockedAt(car) {
 export function stepMove(sim, dt) {
   const player = sim.player, move = player.move;
   if (player.guard > 0) player.guard = Math.max(0, player.guard - dt);
-  if (player.fireWait > 0) player.fireWait = Math.max(0, player.fireWait - dt);
-  if (player.reloading > 0) { player.reloading = Math.max(0, player.reloading - dt); if (!player.reloading) player.rounds = GUN.rounds; }
+  stepGun(player,dt);
   if (!move) return null;
   if (player.mode !== 'walk') { player.move = null; return null; }
   if(move.ride && !sim._canBoard(move)){
