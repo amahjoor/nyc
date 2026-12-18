@@ -1,3 +1,4 @@
+import {carPoint} from './car-door.js';
 import {Heap} from './route-heap.js';
 import {DOOR,crossesFixture,roomLocal} from './room.js';
 import {treadHeight} from './shop-entrance.js';
@@ -102,4 +103,57 @@ export function stepLitter(frame,path,dt){
     if(t===1)path.shift();
   }
   return !path.length;
+}
+
+const streets=[[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]];
+// Price the approach to the rear doors while both people are still walking
+// to the patient. Do only a bounded number of collision tests each frame.
+export function* carryStreet(sim,car,target,fromDoor=false){
+  const goal=carPoint(car,0,-4.3);
+  const start=fromDoor?target:goal, end=fromDoor?goal:target;
+  const heading=fromDoor?start.angle:car.angle;
+  const step=.4,cache=new Map(),seen=new Map(),fringe=new Heap();
+  const floor=sim.groundHeight(start.x,start.z);
+  function clear(x,z){
+    const i=Math.round(x*5),j=Math.round(z*5),key=i*4096+j;
+    if(cache.has(key))return cache.get(key);
+    x=start.x+i/5;z=start.z+j/5;
+    const y=sim.groundHeight(x,z),hit=sim._nearCar(x,z,.415,null,y);
+    const ok=Math.abs(y-floor)<5 && (!hit || Math.abs(hit.car.speed)>1) && !sim.isBlocked(x,z,.415,{baseHeight:y});
+    cache.set(key,ok);
+    return ok;
+  }
+  const key=(i,j,k)=>(i*2048+j)*16+(k%16+16)%16;
+  function visit(i,j,k,cost,prev){
+    const id=key(i,j,k);
+    if((seen.get(id)??Infinity)<=cost)return;
+    const u=i*step,b=j*step,x=start.x+u,z=start.z+b,angle=heading+k*TURN;
+    const dx=sin(angle)*HALF/3,dz=cos(angle)*HALF/3;
+    for(let n=-3;n<=3;n++){
+      if(!clear(u+dx*n,b+dz*n)){seen.set(id,-1);return;}
+    }
+    seen.set(id,cost);
+    const d=Math.hypot(x-end.x,z-end.z)+(fromDoor?Math.abs(wrap(angle-car.angle))*.68:0);
+    fringe.push({i,j,k,x,z,angle,cost,prev,d,f:cost+1.55*d});
+  }
+  let best=null;
+  // A parked car directly behind the van may leave only a side approach.
+  visit(0,0,0,0,null);
+  if(!fromDoor && !fringe.values.length)for(const sign of [-1,1]){
+    visit(Math.round(4.5*sign*cos(heading)),Math.round(-4.5*sign*sin(heading)),0,0,null);
+  }
+  for(let n=0;n<4000 && fringe.values.length;n++){
+    if(n && n%25===0)yield;
+    const node=fringe.pop(),{i,j,k,cost}=node;
+    if(cost!==seen.get(key(i,j,k)))continue;
+    if(!best || node.d<best.d)best=node;
+    if(node.d<.37)break;
+    for(const [di,dj] of streets)visit(i+di,j+dj,k,cost+(di && dj ? .566 : step),node);
+    visit(i,j,k+1,cost+.43,node);
+    visit(i,j,k-1,cost+.43,node);
+  }
+  if(!best || best.d>(fromDoor?2.45:1.4))return null;
+  const path=[];
+  for(let p=best;p;p=p.prev)path.push({x:p.x,z:p.z,angle:p.angle});
+  return fromDoor?path.reverse():path;
 }

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {Simulation} from '../dist/simulation.js';
 import {sendResponseCar,atResponseStop,parkResponseCar,leaveResponseStop} from '../dist/incident-vehicles.js';
 import {workPosition,reachPosition} from '../dist/incident-walk.js';
-import {carryAisle,handles,stepLitter,HALF} from '../dist/stretcher.js';
+import {carryAisle,carryStreet,handles,stepLitter,HALF} from '../dist/stretcher.js';
 import {ShopDoor,crossesFixture,DOOR} from '../dist/room.js';
 import {hasDriver} from '../dist/vehicle-damage.js';
 import {needsTransport} from '../dist/incident-reports.js';
@@ -175,4 +175,31 @@ test('the entire stretcher clears a tight turn, the counter and the jamb in both
   }
   v.plan.things[0].w=16;
   assert.equal(carryAisle(v,{x:15,z:5}),null,'no teleport through a sealed wall');
+});
+
+function planStreet(...args){
+  const planner=carryStreet(...args);
+  for(let i=0;i<170;i++){
+    const step=planner.next();
+    if(step.done)return step.value;
+  }
+  assert.fail('street search must be bounded');
+}
+
+test('the van receives both a street pickup and a carry around a stationary car from the entrance',()=>{
+  const s=longBlock(),van=sendResponseCar(s,s.player,'recovery');
+  Object.assign(van,{x:1,z:18,speed:0,angle:Math.PI});
+  const obstacle=s._makeCar('parked','sedan',{x:5,z:16},Math.PI);
+  s.cars.push(obstacle);
+  for(const fromDoor of [false,true]){
+    const path=planStreet(s,van,{x:10,z:11,angle:-Math.PI/2},fromDoor);
+    assert.ok(path.length);
+    assert.ok(Math.hypot(path[0].x-10,path[0].z-11)<.5);
+    assert.ok(Math.hypot(path.at(-1).x-1,path.at(-1).z-22.3)<.5);
+    const frame=path.shift();
+    while(path.length){
+      stepLitter(frame,path,1/30);
+      for(const p of handles(frame))assert.equal(s._nearCar(p.x,p.z,.26),null);
+    }
+  }
 });
