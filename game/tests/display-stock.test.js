@@ -5,7 +5,7 @@ import { planRoom } from '../dist/interiors.js';
 import { shopDetails } from '../dist/shop-detail.js';
 import {counterPath} from '../dist/shop-life.js';
 import {fittingStock} from '../dist/shop-stock.js';
-import { rails, boots, forms, collectionRails, footwear, fittingGlass, fashionBays } from '../dist/display-stock.js';
+import { rails, boots, forms, displayLooks, collectionRails, footwear, fittingGlass, fashionBays } from '../dist/display-stock.js';
 import { furnishShopScenes } from '../dist/shop-scenes.js';
 
 const shop=(tx,kind='clothes')=>planRoom({
@@ -102,4 +102,13 @@ test('each clothing house fits its own stock and leaves a way to the cashier',()
     }
   }
   assert.equal(new Set(plans.values()).size,4);
+});
+
+test('the look on each dressed figure is assembled from one piece per slot',()=>{
+  const stock=fittingStock('clothes');
+  for(const [id,skus] of Object.entries(displayLooks)){
+    assert.ok(forms[id],id);
+    const slots=skus.map(sku=>stock.find(p=>p.sku===sku)?.slot);
+    assert.deepEqual(slots,skus.length===3?['top','bottom','shoes']:['top','bottom'],id);
+  }
 });

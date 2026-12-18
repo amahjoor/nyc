@@ -6,7 +6,7 @@ import { writeFileSync,readFileSync } from 'node:fs';
 import {convert,dyeTile,leftShoe} from './display-surfaces.mjs';
 import { fileURLToPath } from 'node:url';
 import { contactForClothes } from '../dist/body-occlusion.js';
-import { rails,footwear,collectionRails } from '../dist/display-stock.js';
+import { rails,footwear,collectionRails,displayLooks } from '../dist/display-stock.js';
 import { fittingStock } from '../dist/shop-stock.js';
 import { BufferGeometry, Float32BufferAttribute, Uint16BufferAttribute } from '../dist/vendor/three.module.min.js';
 import { qinv,qmul,qrot,restWorld } from '../dist/body.js';
@@ -173,16 +173,21 @@ function display(id,pieces,picture,centre=true) {
   console.log(id,size.map(m=>m.toFixed(3)).join(' × ')+' m, '+I.length/3+' triangles');
 }
 
+// Accept display IDs to rebuild just the affected pieces.
+const selected=new Set(process.argv.slice(2).filter(s=>!s.startsWith('--')));
+const requested=id=>!selected.size || selected.has(id);
 const stock=fittingStock('clothes');
 const outfit=(...items)=>Object.assign({},...items.map(id=>stock.find(o=>o.sku===id).design));
 for(const [id,look,t,dye] of [
   ['mercer-form',{},.27],
   ['dress-form',{sex:1,top:'male_casualsuit03-top',bottom:'broadcloth-trousers',shoes:'shoes04'},1.16],
-  ['studio-form',{sex:1,...outfit('shirt-indigo','repair-cutoffs','foldover-boots')},3.41,true],
-  ['showroom-form',{sex:1,...outfit('bias-halter','bias-full-skirt','piped-flats')},1.76,true],
-  ['pinstripe-form',{sex:0,...outfit('chalkline-jacket','knife-stripe-trousers','welt-ankle-boots')},2.64,true],
-  ['track-form',{sex:0,...outfit('hoodie-clay','switchback-cargos'),shoes:'shoes02'},.57,true],
+  ...[
+    ['studio-form',1,3.41],['showroom-form',1,1.76],['pinstripe-form',0,2.64],
+    ['track-form',0,.57],['everyday-form',0,1.81],['field-form',0,4.03],
+    ['weekend-form',1,.65],['canvas-form',1,2.74],['basement-form',1,1.14],['relay-form',0,3.22],
+  ].map(([id,sex,t])=>[id,{sex,shoes:'shoes02',...outfit(...displayLooks[id])},t,true])
 ]){
+  if(!requested(id))continue;
   const design={...DEFAULT_PERSON,...look,hair:'none',beard:'none',brows:'none'};
   const fitted=lookOf(design,human);
   design.wear=fitted.wear;
@@ -242,6 +247,7 @@ function singleBoot(piece,slot){
 }
 
 for(const [id,...items] of [...rails,...collectionRails,...Object.values(footwear)]) {
+  if(!requested(id))continue;
   const pieces=[];
   for(const [n,sku] of items.entries()){
     const item=stock.find(s=>s.sku===sku);

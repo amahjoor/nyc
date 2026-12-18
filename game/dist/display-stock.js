@@ -19,14 +19,35 @@ export const footwear={
   track:['track-shoes','runner-graphite','low-chalk']
 };
 
+// The exporter dresses the window figure from these same product IDs.
+// A shopper at the plinth can try the actual featured piece.
+export const displayLooks={
+  'studio-form':['shirt-indigo','repair-cutoffs','foldover-boots'],
+  'showroom-form':['bias-halter','bias-full-skirt','piped-flats'],
+  'pinstripe-form':['chalkline-jacket','knife-stripe-trousers','welt-ankle-boots'],
+  'track-form':['hoodie-clay','switchback-cargos'],
+  'everyday-form':['knit-sage','broadcloth-trousers','low-chalk'],
+  'field-form':['mercer-flight','switchback-cargos','foldover-boots'],
+  'weekend-form':['tucked-ringer','wrap-mini','low-chalk'],
+  'canvas-form':['breakwater-crew','balloon-trousers','piped-flats'],
+  'basement-form':['auditorium-tee','basement-tier-skirt','welt-ankle-boots'],
+  'relay-form':['relay-polo','repair-cutoffs','high-oxblood'],
+};
+
 // Rest measurements of the posed exports, in metres.
 export const forms={
-  'mercer-form':[.663,1.783,.393],
-  'dress-form':[.602,1.767,.383],
-  'studio-form':[.585,1.781,.393],
+  'mercer-form':[.683,1.783,.393],
+  'dress-form':[.640,1.767,.383],
+  'studio-form':[.626,1.781,.393],
   'showroom-form':[.708,1.776,.591],
-  'pinstripe-form':[.669,1.778,.415],
-  'track-form':[.664,1.779,.425]
+  'pinstripe-form':[.688,1.778,.415],
+  'track-form':[.695,1.779,.425],
+  'everyday-form':[.630,1.780,.405],
+  'field-form':[.680,1.773,.435],
+  'weekend-form':[.595,1.781,.371],
+  'canvas-form':[.627,1.778,.408],
+  'basement-form':[.714,1.783,.422],
+  'relay-form':[.641,1.776,.393]
 };
 
 // The detailed models are already laid out in metres. Keep the positions
