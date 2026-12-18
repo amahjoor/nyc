@@ -124,8 +124,9 @@ The retail designs draw on [Wonderwall’s New York project](https://wonder-wall
 
 ## Working out
 
-- [ ] Visit gyms with room to move between machines. Try different exercises, reps, rest, cancellation and leaving mid-set.
-- [ ] Train over multiple visits, save and come back. Check changes in build, striking power and resisting arrest, including the limits at high strength.
+- [x] Try a free set at a club. Face a machine and press **E**, choose an exercise, then tap once per rep in the gold band. Move to stop early. **G** shows the training log or opens check-in at the front desk. A $25 receipt covers both floors at that branch for 24 game hours.
+- [x] Check all 20 drills, hands and feet on their supports, weight travel, recovery, cancellation and release on leaving mid-set. Check the view in a mirror, in first person and beside an occupied machine.
+- [x] Train over multiple visits, save and come back. Check changes in build, striking power and resisting arrest, including the limits at high strength. Check that training while standing confers no extra resistance once down.
 
 ## Staff, neighbors and creative work
 
