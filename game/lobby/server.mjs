@@ -337,7 +337,16 @@ export function createLobby({limit=512, origins=null, accounts=null, accountOrig
           kind==='door'?typeof key==='string' && key.length<=96 && bounded(x,2) && bounded(z,12) && zone==='':
           Number.isSafeInteger(key) && key>0 && (kind==='shot' && ['head','torso','legs'].includes(zone) && bounded(x,1) && bounded(z,1) ||
           kind==='strike' && bounded(x,100) && z===0 && zone==='');
-        if(ok){p.contactAt=now;send(h.ws,{type:'contact',event:e,space:p.space,source:{x:p.x,y:p.y,z:p.z}});}
+        if(kind==='intervene'){
+          // The room owner rechecks this against the moving pedestrian.
+          // Position and identity come from the lobby, never the action.
+          if(p.space!=='street' || p.mode!==0 || p.status || p.armed || p.ride || p.seat || p.door || p.craft ||
+            now-p.lastState>1700 || now-(p.interveneAt??-Infinity)<220 || !Number.isSafeInteger(key) || key<1 ||
+            !bounded(x,1) || !bounded(z,1) || Math.abs(Math.hypot(x,z)-1)>.02 ||
+            (zone!=='SHOUT' && zone!=='STOP'))return;
+          p.interveneAt=now;
+          send(h.ws,{type:'contact',event:e,space:p.space,source:{id:p.id,x:p.x,y:p.y,z:p.z}});
+        }else if(ok){p.contactAt=now;send(h.ws,{type:'contact',event:e,space:p.space,source:{x:p.x,y:p.y,z:p.z}});}
       }else if(m[0]==='signal' && Number.isInteger(m[1]) && SIGNALS[m[1]] && now-p.signalAt>1500){
         p.signal=m[1];p.signalAt=now;
       }else if(m[0]==='sprint' && p.gate===null && !p.sliceRoom){

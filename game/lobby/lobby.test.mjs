@@ -93,6 +93,14 @@ test('friends share one street scene, retain it on late join and elect a new pub
   assert.deepEqual((await first).frame,scene);assert.equal((await design).design.height,1.97);
   const action=wait(a.ws,m=>m.type==='contact');
   b.send('contact',a.id,['door','shop42',1,.2,'']);assert.equal((await action).source.x,13);
+  // Street intervention uses the lobby identity, on foot and within the
+  // same neighborhood. An invalid vector cannot take up the valid slot.
+  const help=wait(a.ws,m=>m.type==='contact' && m.event[0]==='intervene');
+  b.send('contact',a.id,['intervene',2,0,0,'STOP']);
+  b.send('contact',a.id,['intervene',2,0,1,'SHOUT']);
+  const report=await help;
+  assert.deepEqual(report.source,{x:13,y:3,z:20,id:b.id});
+  assert.deepEqual(report.event,['intervene',2,0,1,'SHOUT']);
   // A player opens a door before taking a seat. This conveys no claim to drive the car.
   const hinge=[car[0],-1,.84];
   b.send('motion',null,null,true,0,0,null,null,null,0,hinge);
