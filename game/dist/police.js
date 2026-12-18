@@ -84,7 +84,7 @@ export class Police {
     this.state = 'clear';
     this.fieldOfficers = [];
     this.lastKnown = null;
-    this.evade = 0; this.evadeTotal = 0;
+    this.evade = 0; this.evadeTotal = 0; this._travelCredit=0;
     this.searchTime = 0; this.chaseTime = 0; this.fleeTime = 0;
     this.officers = []; this.downOfficers=[]; this.shots = [];
     this.helicopter = null;
@@ -178,6 +178,7 @@ export class Police {
       }
     }
     this.evadeTotal = this.evade = evadeTime(this.stars);
+    this._travelCredit=0;
   }
 
   _assigned(unit) {
@@ -517,7 +518,7 @@ export class Police {
     if (sim.elapsed >= this._lookAt) { this._lookAt = sim.elapsed + 0.1; this._seen = this._look(); }
     if (this._seen) {
       if (this.state !== 'chase') this._say(this.stars > 1 ? 'The police have you in sight.' : 'A patrol has spotted you.');
-      this.state = 'chase'; this._unseen = 0; this.searchTime = 0;
+      this.state = 'chase'; this._unseen = 0; this.searchTime = 0;this._travelCredit=0;
       this.searchRoom = this._activeRoom();
       this.lastKnown = { x: player.x, z: player.z };
       this.known = this._ride();
@@ -537,7 +538,15 @@ export class Police {
       }
       if (this.state === 'search') {
         this.searchTime += dt;
-        this.evade -= dt;
+        // Searching a reported interior starts at its door. Allow the first
+        // radio car time to get across a congested neighborhood. Local alarms
+        // keep their normal timer and leaving the reported shop ends the grace.
+        const pending=this.searchRoom && this._activeRoom()===this.searchRoom && !this.localResponse &&
+          this.patrols.size && this.stars>=2 && this._travelCredit<32 &&
+          !this.officers.some(o=>!o.reaction && o.room===this.searchRoom);
+        const travel=pending ? Math.min(.7*dt,32-this._travelCredit) : 0;
+        this._travelCredit+=travel;
+        this.evade -= dt-travel;
         if (this.evade <= 0) {
           this._cool();
           return;
@@ -1460,7 +1469,7 @@ export class Police {
   _standDown() {
     this.state = 'clear';
     this.lastKnown = null;
-    this.evade = 0; this.searchTime = 0; this.chaseTime = 0; this.fleeTime = 0; this.arrest = 0; this.roadside=null; this.searchRoom = null;
+    this.evade = 0; this._travelCredit=0; this.searchTime = 0; this.chaseTime = 0; this.fleeTime = 0; this.arrest = 0; this.roadside=null; this.searchRoom = null;
     this.killed = 0; this.fallen = 0; this.known = null;
     this.victims = 0; this.rammed = 0; this.heldTime = 0;
     this.facts = { vehicle: null, outfit: null, face: null, weapon: false };

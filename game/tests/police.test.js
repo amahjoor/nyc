@@ -1287,3 +1287,37 @@ test('a late first crew still drives to an anonymous report, brakes, gets out an
   assert.equal(police.arrest,0);
   assert.equal(car.siren,true);
 });
+
+test('travel to a reported shop is bounded and never extends a local alarm or an outdoor escape',()=>{
+  for(const kind of ['inside','local','outside','no crew','petty']){
+    const {sim,police,view,enter,stand}=shopFixture();
+    if(kind!=='no crew')patrolAt(sim,kind==='local'?-31:-155,50);
+    enter();stand(2,6);
+    if(kind==='outside'){sim.room=null;sim.doorway=null;stand(-2,-89);}
+    sim.heat=kind==='petty'?1:2;
+    const usual=evadeTime(sim.heat);
+    police.report(view.plan,kind==='local',true,null,view);
+    const ended=until(sim,usual+34,()=>police.state==='clear');
+    assert.ok(ended>=usual-.05 && ended<=usual+32.05,kind+' terminates');
+    if(kind==='inside')assert.ok(ended>usual+15);
+    else assert.ok(ended<usual+.1,kind+' keeps normal search time');
+  }
+});
+
+test('a patrol delayed at a light still uses the shop door and leaving ends the extra travel allowance',()=>{
+  const {sim,police,view,enter,stand}=shopFixture(),car=patrolAt(sim,-121,50);
+  enter();stand(2,6);
+  sim.heat=2;police.report(view.plan,false,true,null,view);
+  advance(sim,evadeTime(2)+1);
+  assert.equal(police.state,'search');
+  assert.equal(police.officers.length,0);
+  car.x=-2;car.z=49;
+  assert.ok(until(sim,9,()=>police.officers.some(o=>o.room===view))>0);
+  const remaining=police.evade;
+  advance(sim,1);
+  assert.ok(Math.abs(police.evade-remaining+1)<.03);
+  sim.room=null;sim.doorway=null;stand(-3,-89);
+  const stopped=police.evade;
+  advance(sim,1);
+  assert.ok(Math.abs(police.evade-stopped+1)<.03);
+});
