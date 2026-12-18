@@ -3,6 +3,7 @@ import { WorldSounds } from './world-sounds.js';
 import { mouthPoseAt } from './speech-motion.js';
 import { EnvironmentAudio } from './environment-audio.js';
 import {waterSound,ferryWhistle,tackleSound} from './water-sound.js';
+import { soundWorkout } from './training-audio.js';
 import { renderSceneCue } from './scene-audio.js';
 
 // A filtered noise strike gives the switch its snap. Two quickly damped
@@ -420,6 +421,7 @@ export class CityAudio {
     this.world.trafficLevel = this.environment.trafficLevel;
     this.world.shoreLevel = this.environment.waterLevel || 0;
     this.world.update(sim, time, playing, surroundings);
+    if(sim.workout?.active || this.training)soundWorkout(this,sim.workout?.active,playing && this.enabled);
     if(sim.fishing?.active || this.lastReel)this.reelCue(playing && sim.fishing?.active);
     const vessel=playing && (ferry||surroundings?.harbor?.ship);
     const atDock=vessel?.at && (ferry || surroundings.harbor.distance<190);

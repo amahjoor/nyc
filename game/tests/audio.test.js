@@ -993,3 +993,32 @@ test('fallen tableware sounds at contact and a nearby cleaner warns once, with n
     assert.deepEqual(hits,expected);
   }
 });
+
+test('training cues follow contacts, avoid repeats on pause and stay distinct by material',async t=>{
+  const audio=useAudio(t);await audio.setEnabled(true);
+  const a={stage:'set',machine:{shape:'heavyBag'},drill:{id:'jab'},phase:0,round:0};
+  const sim={player:{mode:'walk',x:0,y:2,z:0,speed:0},cars:[],workout:{active:a}};
+  const tick=(phase,playing=true)=>{
+    a.phase=phase;audio.ctx.currentTime+=.03;
+    audio.update(sim,audio.ctx.currentTime,playing,{});
+    return audio.ctx.clips.filter(v=>[...audio.sceneBuffers].some(([key,b])=>key.startsWith('gym-') && v.buffer===b)).length;
+  };
+  assert.equal(tick(.16),0);
+  assert.equal(tick(.24),1);
+  assert.equal(tick(.3),1);
+  assert.equal(tick(.56),2);
+  tick(.79);tick(.99);a.round++;
+  tick(.11);tick(.23,false);
+  assert.equal(tick(.24),2);
+  for(const shape of ['treadmill','spinBike','dumbbells','cableStation','exerciseMat']){
+    a.machine.shape=shape;a.drill.id='test';a.round++;
+    for(let i=0;i<50;i++)tick(i*.02);
+  }
+  for(const sound of ['deck','pad','leather','collar','chain','guide','stack']){
+    const samples=audio.sceneBuffers.get('gym-'+sound).getChannelData(0);
+    assert.ok(samples.every(n=>Math.abs(n)<1) && samples.some(n=>n>.045),sound);
+  }
+  sim.workout.active=null;
+  tick(0);
+  assert.equal(audio.training,null);
+});
