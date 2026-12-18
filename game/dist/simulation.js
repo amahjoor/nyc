@@ -3213,7 +3213,7 @@ export class Simulation {
     const aiming = Number.isFinite(input.aimYaw);
     const running = input.run && !aiming;
     if(input.run || jumping || player.water || player.swing>0)player.stealth=false;
-    const topSpeed = player.water ? (running ? 2.45 : 1.75) : player.stealth ? WALK_SPEED*.62 : (aiming ? WALK_SPEED : running ? RUN_SPEED : input.jog ? JOG_SPEED : WALK_SPEED) * (this.pep > 0 ? 1.15 : 1);
+    const topSpeed = player.water ? (running ? 2.45 : 1.75) : player.stealth ? WALK_SPEED*.62 : (aiming ? WALK_SPEED : running ? RUN_SPEED*this.fitness.stride : input.jog ? JOG_SPEED : WALK_SPEED) * (this.pep > 0 ? 1.15 : 1);
     const pace = stairSpeed(this.subway?.stairs() ?? homeFlight(this.room) ?? this.fireFlight(),topSpeed);
     const desiredX = input.moveX / divisor * pace + (player.airCarry?.x||0);
     const desiredZ = input.moveZ / divisor * pace + (player.airCarry?.z||0);

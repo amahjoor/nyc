@@ -1403,10 +1403,11 @@ export class Police {
       : (this.officers.includes(target) || this.fieldOfficers.includes(target)) && !(target.health<=0) ? target : null;
     if (officer && (!low || officer.reaction?.fall)) {
       if(this.fieldOfficers.includes(officer))officer=this._respondFromPost(officer);
-      officer.health -= 40 * power;
+      const force=power*(this.sim.fitness?.impact??1);
+      officer.health -= 40 * force;
       const fall=officer.health<=0 || power>1;
       const heading=Math.atan2(officer.x-x,officer.z-z);
-      const reaction=receiveImpulse(officer,Math.sin(heading)*3.4*power,Math.cos(heading)*3.4*power,
+      const reaction=receiveImpulse(officer,Math.sin(heading)*3.4*force,Math.cos(heading)*3.4*force,
         {fall,rest:officer.health<=0 ? Infinity : .35,clip,lift:fall ? .5 : 0});
       if (target && !reaction.fall) reaction.time=reaction.poseLead=.045;
       if (officer.health <= 0) this._down(officer, 'Officer down. Requesting backup.', 1);
@@ -1506,7 +1507,11 @@ export class Police {
       }
       if (!sim.moves && !sim.room && !rate && speed < 1.2) for (const car of sim.cars) if (car.type === 'police' && car._sees && distance(car, player) < 8) rate = 0.45;
     }
-    this.arrest = rate ? this.arrest + dt * rate / BUST : Math.max(0, this.arrest - dt);
+    // Training buys a little time to pull clear while still on your
+    // feet. It cannot break a hold once down or change a vehicle stop.
+    const resistance=player.mode==='walk' && !player.reaction && !player.move && !sim.seat
+      ? sim.fitness?.resistance??1 : 1;
+    this.arrest = rate ? this.arrest + dt * rate / (BUST*resistance) : Math.max(0, this.arrest - dt);
     if (this.arrest < 1) return;
     const stars = this.stars;
     sim.end('busted', stars > 2 ? 'They got you.' : 'You are under arrest.',

@@ -955,7 +955,7 @@ function resolveMelee(event) {
       alarmStreet(event,8,.75,{kind:'fight'});
       return target;
     }
-    const hit=crowd.strike(x,z,angle,{target,power:heavy?2:1,low,clip:event.clip,y,
+    const hit=crowd.strike(x,z,angle,{target,power:heavy?2:1,impact:sim.fitness.impact,low,clip:event.clip,y,
       momentum:action.momentum,bystanders:streetTargets(),time:sim.elapsed});
     if (hit) {
       audio.effect(heavy?'heavyHit':'bodyHit',hit,.62,17);
@@ -2612,7 +2612,7 @@ function updateWeaponHUD(){
 }
 function dressPlayer() {
   if(!bodyShop)return;
-  const design=withTeamShirt(tryOnLook || sessionAppearance || loadPerson(),pickup?.shirtFor());
+  const design=sim.fitness.build(withTeamShirt(tryOnLook || sessionAppearance || loadPerson(),pickup?.shirtFor()));
   // What the police can know the player by (police.js): the clothes, and the look above the collar.
   sim.appearance=()=>({outfit:[design.top,design.bottom,design.shoes,design.topColour,design.bottomColour].join('|'),
     face:[design.hair,design.hairColour,design.hat,design.glasses,design.beard].join('|')});

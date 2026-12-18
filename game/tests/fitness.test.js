@@ -55,3 +55,55 @@ test('malformed, expired and impossible gym passes are discarded',()=>{
   sim.fitness.restore({passes:[null,{},['',2000],[key,NaN],[key,1e9],[key,Infinity],[key,870]]});
   assert.equal(sim.fitness.remaining(),0);
 });
+
+test('progress survives a save, rests between repeated sets and never rewrites the character preset',()=>{
+  const sim=club(),f=sim.fitness,base={muscle:.04,dials:{'nose-scale':.28,'torso-vshape-decr-incr':.94}};
+  const push={stat:'strength',reps:6},bike={stat:'cardio',reps:8};
+  assert.equal(f.build(base),base);
+  assert.ok(f.free);
+  assert.equal(f.status(push.stat),'ready');
+  assert.deepEqual(f.finish(push,6,false),{stat:'strength',gain:7,value:7,grew:true});
+  assert.equal(f.status(bike.stat),'pass');
+  assert.ok(!f.free);
+  sim.cash=30;
+  assert.ok(sim.buy(pass));
+  assert.equal(f.status(push.stat),'rest');
+  assert.equal(f.status(bike.stat),'ready');
+  sim.minute+=3;
+  assert.equal(f.status(push.stat),'ready');
+  f.finish(bike,4,false);
+  assert.ok(f.stride>1 && f.impact>1 && f.resistance>1);
+  const saved=JSON.parse(JSON.stringify(f.record())),other=club().fitness;
+  other.sim.minute=sim.minute;
+  other.restore(saved);
+  assert.equal(other.done,2);assert.equal(other.reps,14);
+  assert.deepEqual(other.build(base),f.build(base));
+  assert.ok(other.build(base).muscle>base.muscle);
+  assert.equal(other.build(base).dials['nose-scale'],.28);
+  assert.equal(other.build(base).dials['torso-vshape-decr-incr'],1);
+  assert.deepEqual(base,{muscle:.04,dials:{'nose-scale':.28,'torso-vshape-decr-incr':.94}});
+  for(let n=0;n<4;n++){sim.minute+=4;f.finish(push,6,true);}
+  assert.equal(f.status(bike.stat),'tomorrow');
+  assert.equal(f.finish(bike,8,false),undefined);
+  sim.minute+=1440;
+  assert.equal(f.done,0);assert.ok(f.free);
+  assert.equal(f.status(push.stat),'ready');
+  assert.equal(f.sets,6);
+});
+
+test('a trained player runs faster, has capped bonuses and gains no benefit from invalid numbers',()=>{
+  const run=stats=>{
+    const sim=club();
+    sim.room=null;sim.doorway=null;
+    sim.fitness.restore({stats});
+    for(let i=0;i<60;i++)sim.step({moveZ:1,run:true},1/60);
+    return sim;
+  };
+  const base=run({strength:NaN,boxing:'100',cardio:-50}),strong=run({strength:9999,boxing:100,cardio:100});
+  assert.deepEqual(base.fitness.stats,{strength:0,cardio:0,boxing:0});
+  assert.ok(strong.player.speed>base.player.speed);
+  assert.ok(strong.player.speed/base.player.speed<=1.091);
+  assert.equal(strong.fitness.impact,1.5);
+  assert.ok(Math.abs(strong.fitness.resistance-1.45)<1e-6);
+  assert.equal(strong.fitness.build({muscle:.88}).muscle,1);
+});

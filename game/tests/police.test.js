@@ -1415,3 +1415,25 @@ test('re-entering a diner does not create an officer at the unpaid table',()=>{
     assert.ok(time>1,'the posted officer must walk to the doorway');
   }
 });
+
+test('fitness increases the time to cuff a standing suspect without granting immunity or forcing a fall on every jab',()=>{
+  function grapple(level,down=false){
+    const sim=alone(new Simulation(grid({roads:[]}))),police=sim.police,p=sim.player;
+    sim.heat=1;
+    sim.fitness.restore({stats:{strength:level,cardio:level,boxing:level}});
+    assert.ok(police._dismount(patrolAt(sim,2,47)));
+    const officer=police.officers[0];
+    Object.assign(officer,{x:p.x+1,z:p.z,sees:true,y:p.y,health:100});
+    police.report();police.state='chase';
+    if(down)p.reaction={fall:true};
+    police._arrests(.25);
+    const progress=police.arrest;
+    assert.ok(progress>0);
+    police.strike(p.x,p.z,p.angle,1,p.y,false,officer);
+    assert.ok(!officer.reaction.fall);
+    return {progress,health:officer.health};
+  }
+  const base=grapple(0),trained=grapple(100),down=grapple(100,true);
+  assert.equal(base.progress,down.progress);
+  assert.ok(trained.progress<base.progress && trained.health<base.health);
+});

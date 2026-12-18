@@ -2286,7 +2286,7 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
   }
 
   /** A close contact can cost a step or put a walker off balance. */
-  function strike(x, z, angle, {reach=1.85,power=1,momentum=0,y,bystanders=[],time=0,low=false,clip,target:locked}={}) {
+  function strike(x, z, angle, {reach=1.85,power=1,impact=1,momentum=0,y,bystanders=[],time=0,low=false,clip,target:locked}={}) {
     const waiting=bystanders.filter(actor=>!(actor.absentUntil>time || actor.downUntil>time));
     const candidates=waiting.length ? people.concat(waiting) : people;
     let target=locked===undefined ? inFront(x,z,angle,reach,.2,y,candidates,low)
@@ -2297,7 +2297,7 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
       target.absentUntil=time+60;
       target=streetWitness(target);
     }
-    return land(target,x,z,power,momentum,clip);
+    return land(target,x,z,power,momentum,clip,impact);
   }
   /** Find the nearest eligible person in reach and in front of the attacker. */
   function inFront(x, z, angle, reach, cone, y, candidates=people, includeDown=false) {
@@ -2314,17 +2314,17 @@ export function createCrowd({ scene = null, life, boroughs = [], heightAt = () =
   }
   // Falling during a scuffle is recoverable. A stumble carries the
   // incoming motion into the first step until a wall or person stops it.
-  function land(best, x, z, power, momentum, strikeClip) {
+  function land(best, x, z, power, momentum, strikeClip, impact) {
     if (!best) return null;
     resent(best,'struck');
     if (!best.shove) best.shove = [0, 0];
-    loseBalance(best,power,walkingTime);
+    loseBalance(best,power*impact,walkingTime);
     best.stun = 0.45;
     best.strikeDue=null;
     best.x+=best.shove[0]; best.z+=best.shove[1]; best.shove=[0,0];
     const dx = best.x - x, dz = best.z - z, dist = Math.hypot(dx, dz) || 1;
     best.sitting=false;
-    const force=3.4*power+.65*momentum;
+    const force=3.4*power*impact+.65*momentum;
     if (best.state === 'down' || best.reaction?.fall) {
       const lying=!best.reaction || best.reaction.angle>=Math.PI/2;
       const reaction=receiveImpulse(best,dx/dist*2,dz/dist*2,{fall:true,rest:Math.max(1,best.reaction?.rest || 0)});
