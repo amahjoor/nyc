@@ -1,3 +1,5 @@
+import {roomLocal} from './room.js';
+
 // Each row is one situation. Openers stand alone, and every follow-up in its row
 // can follow any opener. Keep both short enough to hear while walking past.
 const scene = (fallback, open, follow) => ({fallback, open:open.split('|'), follow:follow.split('|')});
@@ -294,7 +296,9 @@ export function contactSetting(person,view){
     if(/plate|tray|bowl|dishes/.test(person.carry))return 'dishes';
     if(person.preparation || person.cooking)return 'cook';
     if(person===view.clerk && !person.returning && !person.serviceOwner && view.plan.register){
-      const {a,b}=view.plan.register,spot=person.spot;
+      const {a,b}=view.plan.register;
+      const spot=Number.isFinite(person.x) && Number.isFinite(person.z) && Number.isFinite(view.plan.tx)
+        ? roomLocal(view.plan,person.x,person.z) : person.spot;
       if(spot && Math.hypot(a-spot.a,b-spot.b)<1.5)return 'behindCounter';
     }
   }

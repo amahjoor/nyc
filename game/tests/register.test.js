@@ -471,8 +471,9 @@ test('a shoulder check at work leaves the same meal and job in the server’s ha
 
 test('the same brush sounds different at the register, in an aisle and at a dining seat',()=>{
   const calls=[],audio={enabled:true,world:{bump:(...args)=>calls.push(args)}};
-  const view={clerk:{},plan:{kind:'eat',staff:[]}};
-  const diner={sitting:true},server={spot:{role:'server'},carry:'plate',serviceOwner:{}};
+  const view={clerk:{spot:{a:0,b:4},x:0,z:-4},plan:{kind:'eat',staff:[],
+    x:0,z:0,tx:1,tz:0,nx:0,nz:1,register:{a:0,b:3.2}}};
+  const diner={sitting:true,seat:{station:{shape:'table'}}},server={spot:{role:'server'},carry:'plate',serviceOwner:{}};
   view.plan.staff.push(server.spot);
   for(const actor of [view.clerk,diner,server]){
     CityAudio.prototype.bump.call(audio,actor,3,2,view);
@@ -480,9 +481,13 @@ test('the same brush sounds different at the register, in an aisle and at a dini
     CityAudio.prototype.bump.call(audio,actor,3,4,view);
   }
   assert.deepEqual(calls.map(c=>c[2]),['brush','repeat','brush','repeat','brush','repeat']);
-  assert.match(calls[1][3],/counter/);
-  assert.match(calls[3][3],/table/);
-  assert.match(calls[5][3],/dishes/);
+  assert.deepEqual([view.clerk,diner,server].map(p=>p.streetContact.setting),['behindCounter','table','dishes']);
+  assert.match(calls[1][3],/front|other side/);
+  assert.match(calls[3][3],/table|room here/);
+  assert.match(calls[5][3],/dishes|put these down/);
+  view.clerk.z=-.4;
+  CityAudio.prototype.bump.call(audio,view.clerk,3,9,view);
+  assert.equal(view.clerk.streetContact.setting,'idle','an employee away from the register should not defend the counter');
   CityAudio.prototype.bump.call(audio,server,3,9);
   assert.equal(calls.at(-1)[3],undefined);
 });
