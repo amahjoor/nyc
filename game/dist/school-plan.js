@@ -125,7 +125,17 @@ function planLevel(f,k){
   return floor;
 }
 
-export function schoolPlan(front,neighbors=[],ground=()=>0){
+export function* schoolLevels(f){
+  const floors=[];
+  for(let i=0;i<f.levels;i++){
+    const level=planLevel(f,i);
+    schoolLayout(f,level);floors.push(level);
+    yield;
+  }
+  f.floors=floors;
+}
+
+export function schoolPlan(front,neighbors=[],ground=()=>0,fitOnly=false){
   if(front.place.kind!=='school' || front.building?.height<4.4)return;
   const f=fitSite(front,neighbors,{minWidth:12,maxWidth:52,minDepth:13.5,maxDepth:34,opening:4.55});
   if(!f)return;
@@ -150,7 +160,6 @@ export function schoolPlan(front,neighbors=[],ground=()=>0){
   Object.assign(f,halls(f));
   f.ramp=Math.min(4.85,f.lobby.end-.42);
   if(floor-street>f.ramp*.31 || f.stair.end>f.depth-.03)return;
-  f.floors=Array.from({length:levels},(_,i)=>planLevel(f,i));
-  for(const floor of f.floors)schoolLayout(f,floor);
+  if(!fitOnly)for(const _ of schoolLevels(f)){}
   return f;
 }

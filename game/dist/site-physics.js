@@ -107,6 +107,12 @@ export class SitePhysics {
       if(inSite(f,a,b))return {site,a,b};
     }
   }
+  forFront(front){
+    const {building,place}=front;
+    if(!building || place.kind!=='school' && place.kind!=='parking')return;
+    const f=this.active.get(building.id??building)?.plan;
+    if(f?.id===place.id || f?.campus?.some(p=>p.id===place.id))return f;
+  }
   flight(p){
     if(!this.active.size)return;
     const pos=this.at(p.x,p.z,p.y);

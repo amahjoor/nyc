@@ -7,12 +7,18 @@ export function schoolFrame(a,b,face=0){
   return {cos,sin,point:(u,v)=>[a+cos*u+sin*v,b-sin*u+cos*v]};
 }
 
-function roomFrame(r){
+export function roomFrame(r){
+  // Teach across the daylight in street-facing classrooms. Leave the
+  // window wall clear for the view from the pavement.
+  if(r.start===0 && r.end>5.46 && !['cafe','office','lounge','library','commons'].includes(r.type)){
+    const side=r.center>0?1:-1,face=side*Math.PI/2;
+    return {...schoolFrame(side>0?r.l:r.r,r.end*.5,face),width:r.end,depth:r.span,face,turned:true};
+  }
   const side=Math.abs(r.face)===Math.PI/2;
   const width=side?r.end-r.start:r.span,depth=side?r.span:r.end-r.start;
   const a=side?(r.face>0?r.l:r.r):r.center;
   const b=side?r.door:r.face===0?r.start:r.end;
-  return {...schoolFrame(a,b,r.face),width,depth};
+  return {...schoolFrame(a,b,r.face),width,depth,face:r.face};
 }
 
 export function schoolLayout(f,floor){
@@ -93,9 +99,9 @@ export function schoolLayout(f,floor){
     if(start>0)wall(l,right,start,false,face===0&&open?r:null,face===0?solid:start===H.end?'corridor':'partition');
     if(end<depth)wall(l,right,end,false,face===Math.PI&&open?r:null,face===Math.PI?solid:'partition',Math.PI);
     if(!open)continue;
-    const {point,width:w,depth:d}=roomFrame(r);
+    const {point,width:w,depth:d,face:direction,turned}=roomFrame(r);
     function item(type,u,v,wd,dp,h,turn=0,tone=0){
-      furnish(type,...point(u,v),wd,dp,h,face+turn,r,tone);
+      furnish(type,...point(u,v),wd,dp,h,direction+turn,r,tone);
     }
     // An uninterrupted strip just inside every door leads into a
     // centre aisle. A teacher's board or counter occupies the far end.
@@ -120,6 +126,13 @@ export function schoolLayout(f,floor){
       item('reception',-.42,Math.min(2.34,d*.42),Math.min(4.62,w-2.5),.87,1.11,Math.PI);
       if(d>6.4)item('chair',-.56,Math.min(2.34,d*.42)+1.07,.56,.58,.88,Math.PI);
       item('files',w*.5-.48,d-1.1,1.64,.57,1.31,-Math.PI/2);
+      if(w>6 && d>6.4){
+        for(const sign of [-1,1]){
+          item('teacher',sign*w*.276,d-1.9,1.74,.74,.943,Math.PI);
+          item('chair',sign*w*.276,d-.956,.56,.58,.88,Math.PI);
+        }
+        item('files',-w*.5+.48,d-1.45,1.92,.57,1.31,Math.PI/2);
+      }
       if(w>5.4)item('bench',-w*.5+.62,1.96,2.42,.48,.47,Math.PI/2);
       continue;
     }
@@ -131,10 +144,10 @@ export function schoolLayout(f,floor){
     }else if(cafe)item('service',0,d-.87,w-.98,.98,1.41,Math.PI);
     else if(r.type==='music'){
       item('piano',0,d-.98,1.81,.79,1.33,Math.PI);
-      if(w>6.2)item('cabinet',-w*.5+.56,d-1.12,1.52,.58,1.82,Math.PI/2);
+      if(w>6.2 && (!turned||d>6.2))item('cabinet',-w*.5+.56,d-1.12,1.52,.58,1.82,Math.PI/2);
     }else if(d>5.3){
       item(r.type==='science'?'sink':'teacher',-w*.21,d-1.38,Math.min(1.83,w*.4),.73,.89,Math.PI);
-      if(w>5.8)item('cabinet',w*.5-.54,d-1.25,1.52,.54,1.58,-Math.PI/2);
+      if(w>5.8&&!turned)item('cabinet',w*.5-.54,d-1.25,1.52,.54,1.58,-Math.PI/2);
     }
     const kind=cafe||r.type==='lounge'?'canteen':
       r.type==='lab'||r.type==='studio'?'terminal':r.type==='music'?'chair':
@@ -142,12 +155,14 @@ export function schoolLayout(f,floor){
     const double=kind==='workbench'||kind==='canteen';
     const wd=double?1.63:kind==='chair'?.49:kind==='terminal'?1.08:.78;
     const dp=kind==='canteen'?1.78:kind==='chair'?.49:1.22;
-    const span=w/2-(library?1.65:1.15);
+    const span=w/2-(turned?2.34:library?1.65:1.15);
     const cols=Math.min(3,Math.floor((span+.08)/(wd+.29)));
     const usable=d-(cafe?3.62:d>5.3?3.73:2.42);
     const rows=Math.min(6,Math.max(0,Math.floor((usable+.61)/(dp+.61))));
+    if(!cols && w>4.24)for(let j=0;j<rows;j++)
+      item(kind,0,(turned?1.33:1.79)+dp/2+j*usable/rows,wd,dp,.926,0,j);
     for(let i=0;i<cols;i++)for(let j=0;j<rows;j++)for(const s of [-1,1]){
-      const u=s*(.78+(i+.5)*span/cols),v=1.34+dp/2+j*usable/rows;
+      const u=s*((turned?.65:.78)+(i+.5)*span/cols),v=1.34+dp/2+j*usable/rows;
       item(kind,u,v,wd,dp,kind==='terminal'?1.3:primary?.78:.91,0,i+j);
     }
   }
@@ -162,7 +177,7 @@ export function schoolLayout(f,floor){
       const count=Math.floor(len/.345);
       const tone=Math.round((a+53)*37+k*5);
       furnish(tone%6?'lockers':'case',(a+b)/2,z+side*.304,count*.345,.423,
-        f.program==='primary'?1.38:1.88,side===1?Math.PI:0,null,tone);
+        f.program==='primary'?1.38:1.88,side===1?0:Math.PI,null,tone);
     }
   }
   if(k && L.r-L.l>=5.6){

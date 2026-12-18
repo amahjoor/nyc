@@ -1,3 +1,4 @@
+import {isOpen} from './places.js';
 import {roomLocal} from './room.js';
 import {roomContact} from './site-physics.js';
 import {stairFlight} from './stair-flight.js';
@@ -51,13 +52,21 @@ export function schoolSurface(f,a,b,feet=f.floor){
 export function schoolSite(plan){
   const f=plan;
   const solids=f.floors.map(level=>indexFloor(f,level));
-  return {plan,
+  return {plan,open:true,
+    schedule(sim,hours){
+      // Respect the existing hours setting. A closing campus never
+      // locks the player inside or catches them between the leaves.
+      const p=sim.player,{a,b}=roomLocal(f,p.x,p.z);
+      this.leaving=(b>=0 || this.leaving && b>=-1.12 && Math.abs(a)<1.8) && b<=f.depth &&
+        a>=f.lo && a<=f.hi && p.y<f.floor+f.ceiling && p.y>=f.street-1;
+      this.open=isOpen('school',hours,f.place)||Boolean(this.leaving);
+    },
     floorAt:(a,b,y)=>schoolSurface(f,a,b,y),
     contact(a,b,r,y,h,actor){
       const level=floorFor(f,y);
       const walls=solids[level.k](a,b,r);
       // Vehicles cannot follow a pedestrian through the pivot doors.
-      if(actor?.controlled && b<r+.38 && Math.abs(a)<2)
+      if((actor?.controlled || !this.open) && b<r+.38 && Math.abs(a)<2)
         return {nx:f.nx,nz:f.nz,depth:r+.38-b};
       return roomContact(f,walls,a,b,r,y+.0001,h);
     },
@@ -82,6 +91,7 @@ export function schoolSite(plan){
       if(p.mode!=='walk' || sim.room || p.move || sim.seat || p.y<f.street-1 || p.y>f.floor+f.ceiling)return;
       const {a,b}=roomLocal(f,p.x,p.z);
       if(b< -2.7 || b>=f.depth || a<=f.lo || a>=f.hi || b<0 && Math.abs(a)>2.6)return;
+      if(!this.open)return {hint:f.place.name+'    ·    Closed',school:true};
       const level=floorFor(f,p.y-f.floor);
       const room=level.rooms.find(t=>t.l<a&&t.r>a&&t.start<b&&t.end>b);
       const label=room&&!room.atrium&&room.type!=='gallery'?room.id+'   '+room.name:
