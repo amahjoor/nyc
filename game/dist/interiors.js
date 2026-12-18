@@ -40,7 +40,7 @@ import { buildShopScenes } from './shop-scene-models.js';
 // street is seen through the doorway and the two windows in that wall.
 import * as THREE from './vendor/three.module.min.js';
 import { roomKind, placeName, placeSeed } from './places.js';
-import { clubSection,finishClub } from './club-plan.js';
+import { clubSection,fitnessSection,finishClub } from './club-plan.js';
 import { nightRoom } from './nightlife.js';
 import { roomDepth,builtDepth } from './room-fit.js';
 export {roomDepth,roomKind};
@@ -180,8 +180,9 @@ export function planRoom(front, inside = () => true, neighbors = []) {
   if (depth < 4) return null;
   depth = builtDepth(depth);
   const width = Math.min(9, front.width), seed = placeSeed(place);
-  const venue=place.kind==='club' && clubSection(front,inside,neighbors,width,depth,nightRoom(place,seed),seed);
-  return furnishPlan(front,width,depth,seed,kind,venue);
+  const venue=place.kind==='gym'?fitnessSection(front,width,depth):
+    place.kind==='club' && clubSection(front,inside,neighbors,width,depth,nightRoom(place,seed),seed);
+  return furnishPlan(front,width,venue?.depth??depth,seed,kind,venue);
 }
 
 export function planUpstairs(plan){
@@ -237,7 +238,9 @@ function furnishPlan(front,width,depth,seed,kind,venue){
   // A tapered hotel entrance can lose its lounge. Replacing a working
   // reception desk with a generic counter would block the lift doors.
   const reception=things.some(t=>t.counter==='checkIn');
-  if (!staff.length || !reception && (things.length < 3 || things.filter(thing => thing.solid).length < 2)) {
+  // An upper exercise studio shares reception with the street floor.
+  const studio=venue?.fitness && venue.level;
+  if (!studio && (!staff.length || !reception && (things.length < 3 || things.filter(thing => thing.solid).length < 2))) {
     const counter = { a: 0, b: depth - 1.35, w: width - 1.8, d: .6, h: 1.05, y: 0, color: WOOD, solid: true };
     things = things.filter(thing => !thing.solid || (!within({ a: 0, b: depth - .6 }, thing, .3) && (thing.b + thing.d / 2 < counter.b - counter.d / 2 - .9 || Math.abs(thing.a) - thing.w / 2 > counter.w / 2)));
     things.push(counter, { a: 0, b: depth - .2, w: width - .6, d: .3, h: 1.9, y: 0, color: STEEL, solid: true }, { a: 0, b: depth - .37, w: width - .9, d: .05, h: .3, y: 1.2, color: GOODS[seed % GOODS.length], solid: false });
@@ -278,7 +281,7 @@ function furnishPlan(front,width,depth,seed,kind,venue){
     title:'', line:'', zones:[], ...r.finish, seed };
   if(r.grocerySlots){room.grocerySlots=r.grocerySlots;room.groceryTickets=r.groceryTickets;}
   if(r.kitchen)room.kitchen={...r.kitchen,stations:r.kitchen.stations.filter(s=>things.includes(s.thing))};
-  room.register = planRegister(room);
+  room.register = studio ? null : planRegister(room);
   if(room.register?.podium)room.things.push(room.register.podium);
   if(room.register?.attendant)room.staff.push(room.register.attendant);
   if(kind==='eat' || kind==='bar'){

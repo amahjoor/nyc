@@ -2,11 +2,11 @@
 // They stay lit and visible through the openings from either side.
 const black=0x19171c,bronze=0xba8145,ivory=0xffebb8;
 export function clubStairHall(m,r){
-  const {level,types}=r.venue,s=r.stairs,d=r.depth;
+  const {level,types,fitness}=r.venue,s=r.stairs,d=r.depth;
   const {lane,mid,portal,gap,start,run,turn,end,rise,count,up,down}=s;
-  const {wood,accent,seat,dance}=r.finish;
+  const {wood=r.finish.feature,accent,seat,dance}=r.finish;
   const next=types[1-level];
-  const lamp=next==='dance'?0xf181db:next==='loft'?0x82e8ed:ivory;
+  const lamp=fitness?0xe4f2eb:next==='dance'?0xf181db:next==='loft'?0x82e8ed:ivory;
   const b=d-.066;
   for(const sign of [-1,1]){
     const a=portal+sign*(gap/2+.037);
@@ -23,8 +23,23 @@ export function clubStairHall(m,r){
     for(const side of [-1,1])
       m.rod([x+side*.071,b-.08,2.585+arrow*.019],[x,b-.08,2.585+arrow*.09],.014,lamp,7);
   }
-  // A tiny illuminated equalizer either side of the access door.
-  for(let i=-5;i<=5;i++){
+  if(fitness){
+    // A barbell over the portal, read from either end of the floor.
+    m.rod([portal-.371,b-.081,2.584],[portal+.371,b-.081,2.584],.018,lamp,7);
+    for(const side of [-1,1])for(let j=0;j<2;j++){
+      const h=.173-j*.062;
+      m.box(portal+side*(.23+j*.062),b-.081,.046,.028,h,2.584-h/2,lamp,7);
+    }
+    if(level){
+      for(const side of [-1,1]){
+        const span=r.width/2-.58;
+        m.box(side*(.58+span/2),.11,span,.166,.075,.62,wood);
+        m.box(side*(.58+span/2),.11,span,.17,.14,2.3,accent);
+      }
+      for(let j=-5;j<=5;j++)m.box(j*.096,.137,.05,.08,2.69,.06,wood);
+      return;
+    }
+  }else for(let i=-5;i<=5;i++){
     const h=.046+.159*Math.cos(i*1.742)**2;
     m.box(portal+i*.076,b-.078,.041,.022,h,2.584-h/2,lamp,7);
   }
@@ -51,8 +66,8 @@ export function clubStairHall(m,r){
   }
 
   const wall=0x343038,span=end-d-.055,center=end-span/2;
-  const brick=dance?0x644053:0x73483e;
-  const light=dance?0xf88cd9:0xffc979;
+  const brick=fitness?0x687171:dance?0x644053:0x73483e;
+  const light=fitness?0xedf9fd:dance?0xf88cd9:0xffc979;
   const deck=2*lane,high=rise+3.1;
   m.box(mid,center,deck+.15,span,.105,high-.03,black);
   m.box(mid,end+.046,deck+.157,.092,high,0,wall,1);
@@ -67,7 +82,9 @@ export function clubStairHall(m,r){
       const y=rise/2+1.131+side*rise/2*((i+.5)/3-1);
       const a=x-side*.045;
       m.box(a,z,.035,.606,.874,y,black,5);
-      m.picture(a-side*.022,z,y+.041,.527,.79,r.finish.tiles[(i+(side>0?1:0))%4],side);
+      if(fitness){
+        for(let j=-1;j<=1;j++)m.box(a-side*.023,z+j*.127,.016,.066,.25+j*.144,y+.16,accent);
+      }else m.picture(a-side*.022,z,y+.041,.527,.79,r.finish.tiles[(i+(side>0?1:0))%4],side);
     }
   }
   const landing=start-d-.051;
@@ -106,7 +123,11 @@ export function clubStairHall(m,r){
   for(let i=-1;i<=1;i++){
     const x=mid+i*.82;
     m.box(x,end-.078,.59,.119,1.193,rise/2+1.12,black,5);
-    m.picture(x,end-.146,rise/2+1.176,.514,1.069,r.finish.tiles[i+1]);
+    if(fitness){
+      const y=rise/2+1.189;
+      for(const side of [-1,1])m.rod([x+side*.19,end-.148,y+.42],[x,end-.148,y+.61],.022,accent);
+      m.box(x,end-.148,.05,.02,.424,y+.18,accent);
+    }else m.picture(x,end-.146,rise/2+1.176,.514,1.069,r.finish.tiles[i+1]);
     m.box(x,end-.182,.63,.186,.033,rise/2+2.386,bronze,5);
     m.box(x,end-.178,.56,.079,.015,rise/2+2.375,ivory,7);
   }

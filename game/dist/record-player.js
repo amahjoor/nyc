@@ -63,7 +63,7 @@ export class RecordPlayer {
   update(sim,playing){
     const view=sim.doorway,inside=!!sim.room;
     const lobby=view?.lobby??view;
-    if(inside && sim.room.venue && lobby?.upper){
+    if(inside && sim.room.venue && !sim.room.venue.fitness && lobby?.upper){
       // Keep both playheads running. Crossing the half-landing must not
       // restart either record, or the dancers locked to its downbeat.
       const t=Math.max(0,Math.min(1,(sim.player.y-lobby.floor)/sim.room.venue.rise));

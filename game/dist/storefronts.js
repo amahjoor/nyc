@@ -278,9 +278,9 @@ export function createStorefronts({ createCanvas = () => document.createElement(
     populate?.(view); rooms.set(front.place.id, view);
     return view;
   }
-  // Only a visitor entering a two-storey club pays to draw its second
-  // room. Keep it with the ground floor until the venue streams out.
-  function openClub(view){
+  // Build the upper floor only on entry. Keep it with its lobby until
+  // the venue streams out, including its athletes or dancers.
+  function openUpstairs(view){
     if(!view.upper){
       const plan=planUpstairs(view.plan);
       const group=buildRoom(plan),floor=view.floor+plan.venue.rise;
@@ -442,7 +442,7 @@ export function createStorefronts({ createCanvas = () => document.createElement(
       closingDoor = !view && pendingClose ? active : null;
       if(active?.upper && active!==view)active.upper.group.visible=false;
       active = view;
-      if(active?.plan.venue)openClub(active);
+      if(active?.plan.venue)openUpstairs(active);
       for(const room of rooms.values())partition(room);
       if (active) { active.group.userData.indoors.value = 1; active.detail=true;active.group.userData.setSceneDetail(true); active.group.name = 'Inside ' + active.plan.name; }
       if (!windowsVisible) floorRevision = -1;

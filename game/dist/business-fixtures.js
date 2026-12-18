@@ -76,6 +76,43 @@ export const BUSINESS_FIXTURES = {
     for (const up of [.045, h - .088]) t.can(0, .015, w * .32, .043, up, brass);
   },
 
+  gymLockers(t,w,d,h,frame,{accent}){
+    t.box(0,0,w,d-.045,h-.07,.07,alloy);
+    const bw=(w-.04)/4,bh=(h-.11)/2;
+    for(let k=0;k<4;k++)for(let j=0;j<2;j++){
+      const u=bw*(k-1.5),y=.09+bh*j;
+      t.box(u,d/2-.025,bw-.013,.04,bh-.016,y,frame);
+      for(let n=0;n<3;n++)t.box(u,d/2,.14,.012,.008,y+bh-.18+n*.025,alloy);
+      t.box(u-.122,d/2,.031,.048,.086,y+.41,steel);
+      t.plate(u-.122,d/2+.025,.016,.011,y+.47,(k+j)%3?accent:'#8bd7c0',true);
+      t.box(u,d/2,.078,.014,.028,y+bh-.088,chrome);
+    }
+  },
+
+  gymFiller(t,w,d,h,frame,{accent}){
+    t.box(0,-.09,w-.06,d-.2,h,.012,frame);
+    t.box(0,.071,w-.21,.027,.64,.81,alloy);
+    t.box(0,.13,w,.24,.18,.71,steel);
+    t.basin(0,.13,.41,.206,.035,.89,chrome);
+    t.box(0,.14,.32,.224,.1,1.31,steel);
+    t.post(0,.17,.019,.074,1.247,chrome);
+    t.plate(0,.087,.25,.06,1.47,accent,true);
+    for(let i=0;i<5;i++)t.box(0,.066,.33,.017,.012,.19+.036*i,rubber);
+  },
+
+  heavyBag(t,w,d,h,frame,{accent}){
+    t.disc(0,0,.137,.06,h-.06,alloy);
+    t.post(0,0,.019,.29,h-.34,steel);
+    t.ring(0,0,.065,h-.356,chrome);
+    for(const v of [-.14,.14])t.slope(0,v,2.008,v*.05,h-.37,.039,.024,alloy);
+    t.disc(0,0,.204,1.31,.69,rubber);
+    t.ball(0,0,.203,.097,.203,.697,rubber);
+    t.ball(0,0,.202,.085,.202,1.992,rubber);
+    for(const up of [.74,.787,1.61,1.91])t.disc(0,0,.208,up===1.61?.107:.025,up,accent);
+    t.plate(0,.208,.11,.105,1.337,'#e5e2d5');
+    t.plate(0,.21,.072,.057,1.361,frame);
+  },
+
   barbellRack(t,w,d,h,frame,{accent}) {
     for (const side of [-1,1]) {
       const u=side*w*.34;

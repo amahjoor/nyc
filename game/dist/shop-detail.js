@@ -35,6 +35,7 @@ import {bakeryFixture,pastryLights} from './bakery-detail.js';
 import {garmentDetails,garmentFixture} from './garment-detail.js';
 import {laundryMotion} from './laundry-motion.js';
 import {noodleDetails,noodleFixture} from './noodle-detail.js';
+import {clubStairHall} from './club-hall.js';
 import {nightFixture,nightDetails} from './nightlife-detail.js';
 import {serveHot} from './lunch-line.js';
 import {comedorDetails,comedorFixture} from './comedor-detail.js';
@@ -328,7 +329,8 @@ export function shopDetails(room,y) {
   const cafe=room.finish?.cafe;
   const blend=houseBlend(room);
   const newBar=cafe && cafe!=='roast';
-  if(room.finish?.venue)venueDetails(model,room);
+  if(room.venue?.fitness)clubStairHall(model,room);
+  else if(room.finish?.venue)venueDetails(model,room);
   else if(room.finish?.showroom)layRugs(model,room.finish.rugs);
   else if(room.finish?.mail==='hall')postalHall(model,room);
   else if(room.finish?.quick)grillDetails(model,room);

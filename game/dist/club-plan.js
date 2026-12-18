@@ -42,6 +42,15 @@ export function clubSection(front,inside,neighbors,width,depth,entryStyle,seed){
   return {types,titles:types.map(t=>titles[t]),level:0,rise:RISE};
 }
 
+// A gym can spend part of its larger surveyed lease on the stair bay.
+// Both floors and the whole return stay inside that same allocation.
+export function fitnessSection(front,width,depth){
+  if(!(front.building?.height>=RISE+3.45) || depth<15 || width<5.2 || Math.abs(front.skew||0)>.08)return;
+  const bay=stairs(width,depth,0,[]).end-depth;
+  const floorDepth=Math.floor((depth-bay-.12)*10)/10;
+  return {fitness:true,depth:floorDepth,level:0,rise:RISE};
+}
+
 export function finishClub(room,venue){
   room.venue=venue;
   room.ceiling=3.1;
