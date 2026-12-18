@@ -128,7 +128,7 @@ export function droppedSetting(plan,spill,roomY=0){
   function simple(parts){
     const prop=new T.Group();
     for(const [g,c] of parts){
-      const m=new T.MeshStandardMaterial({color:c,roughness:.49});
+      const m=new T.MeshStandardMaterial({color:c,vertexColors:!!g.attributes.color,roughness:.64,...g.userData.finish});
       prop.add(new T.Mesh(g,m));owned.push(g,m);
     }
     return prop;
@@ -138,8 +138,8 @@ export function droppedSetting(plan,spill,roomY=0){
     const geometry=readyServing(item.key),record=item.key==='serviceTray';
     const bottle=item.key.startsWith('prep');
     const prop=geometry?new T.Mesh(geometry,finish(item.key.startsWith('drink-togo-'))):
-      simple(bottle?prepTool(item.key):[[new T.CylinderGeometry(
-        ...(record?[.231,.224,.013]:item.drink?[.043,.034,.101]:[.138,.119,.02]),24),record?0x293433:0xe3dfd4]]);
+      simple(bottle || record?prepTool(item.key):[[new T.CylinderGeometry(
+        ...(item.drink?[.043,.034,.101]:[.138,.119,.02]),24),0xe3dfd4]]);
     group.add(prop);prop.name=item.key;
     const g=item.origin,theta=g?.heading??source.heading;
     const rotation=g?.rotation||new T.Quaternion().setFromAxisAngle(up,theta);
@@ -149,7 +149,7 @@ export function droppedSetting(plan,spill,roomY=0){
     const direction=theta+Math.PI*.48+i*2.4;
     const spot=spread(plan,spill,direction,i===0?.05:.085+.057*unit(seed));
     const radius=record?.232:item.drink?.043:.105;
-    const end=new T.Vector3(spot.x,spill.y+.009+(item.drink?radius:0),spot.z);
+    const end=new T.Vector3(spot.x,spill.y+(record?.002:.009)+(item.drink?radius:0),spot.z);
     const fall=Math.sqrt(Math.max(.14,from.y-end.y)/4.905);
     spill.impact=Math.min(spill.impact,fall);
     const chips=item.material?scatter(plan,spill,item,false,seed):null;

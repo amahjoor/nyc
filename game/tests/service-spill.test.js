@@ -32,6 +32,7 @@ test('a dropped tray sheds food, liquid and shards independently and frees every
     const tray=part('serviceTray');
     assert.deepEqual(tray.getWorldPosition(new Vector3()).toArray(),[3.18,12.05,3.74]);
     assert.ok(tray.visible && part('plate-ramen').visible);
+    assert.deepEqual(tray.children.map(m=>m.geometry.type),['CylinderGeometry','TorusGeometry']);
     assert.ok(!part('Spilled food').visible && !part('Broken crockery').visible);
     assert.ok(spill.impact>.35 && spill.impact<.55);
     spill.age=.31;art.update();

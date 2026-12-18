@@ -45,6 +45,10 @@ const wineBottle=(glass,foil)=>[
 // Short upright grips leave the business end at floor level while
 // the employee reaches across the spill with the free hand.
 const tools={
+  serviceTray:()=>[
+    [new CylinderGeometry(.231,.224,.013,20).translate(0,.0065,0),0x2d3132],
+    [new TorusGeometry(.228,.004,6,40).rotateX(Math.PI/2).translate(0,.014,0),0x626767]
+  ],
   prepBrush:()=>[
     box(.051,.019,.162,0,-.138,0,wood),cylinder(.019,.014,.19,0,-.049,0,0x376355),
     ...[-1,0,1].map(i=>box(.013,.038,.159,.016*i,-.166,0,i?0xb68252:0x895437))],
