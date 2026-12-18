@@ -47,10 +47,12 @@ This checklist tracks the web and desktop game. A checked item has been exercise
 - [x] Walk up to a fruit vendor. Read the prices, buy something and check that people walk around the cart and its umbrella supports.
 
 - [x] Read the smaller storefronts around Mercer Street and check the same names in search, the map and the phone. A parody should still sound like its source. Check chains, independent and multilingual names separately.
-- [ ] Turn the corner of an open shop. Follow a fixture through both windows, go inside and look out onto both streets. Check for a second display covering the same floor space.
-- [ ] Check windows in buildings without an entrance. Look for furnishings and light that belong to a particular place, with depth as the camera moves.
-- [ ] Approach, back away and return from another street. The sign, unit, window placement and visible interior should stay consistent as detail loads.
+- [x] Turn the corner of an open shop. Follow a fixture through both windows, go inside and look out onto both streets. Check for a second display covering the same floor space.
+- [x] Check windows in buildings without an entrance. Look for furnishings and light that belong to a particular place, with depth as the camera moves.
+- [x] Approach, back away and return from another street. The sign, unit, window placement and visible interior should stay consistent as detail loads.
 - [x] At night, watch the wide shot and the descent during first spawn, travel, arrest and recovery. Look for lights across the city before the local street comes into view.
+
+Try Blank Stare Coffee and Baked by Melissah near Spring Street, then the brasserie near Crosby. At street distance both panes look into one simplified 3D display. Close to the door, the full room adds individual goods, service and people. Check where the bar and the pastry case sit through that transition. The 46 display models share 432 KiB and the tests compare 2,400 sight lines per room against every solid from the front and sides.
 
 ## Inside a business
 
@@ -95,6 +97,12 @@ This checklist tracks the web and desktop game. A checked item has been exercise
 - [ ] Bail from a skateboard. Walk up to the loose board and recover it without accidentally getting back on.
 
 ## Shopping and phones
+
+- [x] In SoHo, compare the folded stacks at Uni Sew, denim, outdoor gear, sportswear, vintage and the two dressier shops. Switch sign modes and check that each shop keeps its look.
+- [x] Face a shirt and browse with **E** or **G**. Check the sky-blue crew, take it over to the register and choose **Pay outstanding bill**. The $22 charge should land once on confirmation. Also check a wallet that runs short before confirmation.
+- [x] Try a Red Velvet Mini on Spring Street. Watch the clerk finish the last order, take yours and bring it to the pickup end. Collect it and check the $1.75 sale in inventory. Compare egg tarts, conchas and bakery cases in other neighborhoods.
+
+The retail designs draw on [Wonderwall’s New York project](https://wonder-wall.com/project/25/) and the [denim shop at 495 Broadway](https://locations.levi.com/en-us/ny/newyork/denim_new-york_ny_185.html). The pastry menus take inspiration from [Baked by Melissa’s SoHo origins](https://www.bakedbymelissa.com/pages/our-story), [Tai Pan’s bread counter](https://www.taipanbakery.com/menu-bread.html) and [Don Paco López](https://donpacolopez.com/).
 
 - [ ] Lift and inspect a framed print, return it, then take one to the cashier. Check the hand model, inventory and when the bag appears.
 - [ ] Flip through a book before buying it, put it back, buy it at the register and open it again from inventory.
