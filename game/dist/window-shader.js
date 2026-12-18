@@ -45,19 +45,27 @@ vec3 nycWindowInterior(int row,vec2 uv,vec2 slope,float px,float variation){
     int node=0, first=int(header.w);
     for(int count=0;count<104;count++){
         if(node>=int(header.z))break;
-        ivec2 at=nycWindowAddress(first+2*node);
-        vec4 lo=texelFetch(uWindowSolids,at,0);
-        vec4 hi=texelFetch(uWindowSolids,at+ivec2(1,0),0);
+        vec4 lo=texelFetch(uWindowSolids,nycWindowAddress(first+node),0);
+        vec4 hi;
+        bool branch=lo.w<0.;
+        if(branch){
+            ivec3 bound=ivec3(lo.xyz);
+            lo.xyz=vec3(bound&ivec3(4095))/4095.;
+            hi=vec4(vec3(bound>>12)/4095.,0.);
+        }else{
+            // Surface texels may straddle the end of a texture row.
+            hi=texelFetch(uWindowSolids,nycWindowAddress(first+node+1),0);
+        }
         vec3 p0=(lo.xyz-o)*inv, p1=(hi.xyz-o)*inv;
         vec3 enter=min(p0,p1),leave=max(p0,p1);
         float nearT=max(enter.x,max(enter.y,enter.z));
         float farT=min(leave.x,min(leave.y,leave.z));
         if(nearT>=t || farT<max(0.,nearT)){
-            node=lo.w<0.?int(-lo.w):node+1;
+            node=branch?int(-lo.w):node+2;
             continue;
         }
-        node++;
-        if(lo.w<0.)continue;
+        if(branch){node++;continue;}
+        node+=2;
         int surface=int(hi.w);
         vec3 n=-s*step(vec3(nearT),enter);
         if(surface>=8){
@@ -121,7 +129,7 @@ vec3 nycWindowInterior(int row,vec2 uv,vec2 slope,float px,float variation){
                 float grout=nycPulse(tiles.x,.026,.948,px*18.)*nycPulse(tiles.y,.026,.948,px*16.);
                 base=mix(vec3(.219),nycModelColor(-header.y)*mix(.19,1.,x+y-2.*x*y),grout);
             }
-            blocked=nycDisplayShade(first+int(header.z)*2,p.xz);
+            blocked=nycDisplayShade(first+int(header.z),p.xz);
             // Soft highlights below the ceiling spots, occluded by stock.
             vec2 pools=fract(p.xz*lamps)-.5;
             emission+=bulb*.078*pow(max(0.,1.-dot(pools,pools)*2.5),3.);

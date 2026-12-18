@@ -11,16 +11,17 @@ function rayTrace(id,o,ray,skip=true){
  let budget=0;
  for(let i=0;i<count;){
    budget++;
-   const p=row+i*8;
+   const p=row+i*4,m=data[p+3];
    let enter=0,leave=t;
    for(let j=0;j<3;j++){
-     const a=inv[j]*(data[p+j]-o[j]),b=inv[j]*(data[p+4+j]-o[j]);
+     const x=data[p+j];
+     const lo=m<0?(x&4095)/4095:x,hi=m<0?(x>>12)/4095:data[p+4+j];
+     const a=inv[j]*(lo-o[j]),b=inv[j]*(hi-o[j]);
      enter=Math.max(enter,Math.min(a,b));
      leave=Math.min(leave,Math.max(a,b));
    }
-   const m=data[p+3];
    if(m<0){i=skip&&leave<enter?-m:i+1;continue;}
-   i++;
+   i+=2;
    if(leave<enter||enter>=t)continue;
    if(data[p+7]>=8){
      const ratio=(data[p+7]>>4)/64;
@@ -39,7 +40,7 @@ function rayTrace(id,o,ray,skip=true){
        if(enter>=t || enter>leave)continue;
      }
    }
-   t=enter;leaf=i-1;
+   t=enter;leaf=i-2;
  }
  return {t,leaf,budget};
 }
@@ -55,10 +56,9 @@ test('window displays use bounded 3D furniture with distinct depths and no proje
   for(let i=0;i<WINDOW_MODEL_COUNT;i++){
     const {parts}=windowModel(i);
     const row=i*4,count=data[row+2],base=data[row+3];
-    assert.equal(count,parts.length*2-1);
+    assert.equal(count,parts.length*3-1);
     assert.equal(base,next);
-    assert.equal(base%2,0);
-    const start=(base+2*count)*4;
+    const start=(base+count)*4;
     next=start/4+16*16;
     assert.ok(next<=width*height);
     const field=data.subarray(start,start+4*16*16);
@@ -79,6 +79,36 @@ test('window displays use bounded 3D furniture with distinct depths and no proje
     }
     assert.ok(depths.size>=4);
   }
+});
+
+test('one texel holds each branch, conservatively enclosing both children even at row boundaries',()=>{
+  let splitSurface=false;
+  for(let id=0;id<WINDOW_MODEL_COUNT;id++){
+    const start=data[id*4+3],end=data[id*4+2];
+    let i=0;
+    function next(){
+      const p=(start+i++)*4,m=data[p+3],lo=[],hi=[];
+      if(m>=0){
+        if((start+i)%width===0)splitSurface=true;
+        i++;
+        return {lo:data.slice(p,p+3),hi:data.slice(p+4,p+7)};
+      }
+      for(let k=0;k<3;k++){
+        const q=data[p+k];
+        assert.ok(Number.isInteger(q)&&q>=0&&q<=0xffffff);
+        lo.push(Math.fround((q&4095)/4095));
+        hi.push(Math.fround((q>>12)/4095));
+      }
+      for(const part of [next(),next()])for(let k=0;k<3;k++){
+        assert.ok(lo[k]<=part.lo[k]&&hi[k]>=part.hi[k],id+' axis '+k);
+      }
+      assert.equal(i,-m);
+      return {lo,hi};
+    }
+    next();
+    assert.equal(i,end);
+  }
+  assert.ok(splitSurface);
 });
 
 test('hierarchy traversal agrees with every solid from both directions and stays within the shader budget',()=>{

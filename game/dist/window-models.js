@@ -374,11 +374,15 @@ function splitParts(parts){
 function pack(nodes,parts){
   if(parts.length===1){
     const {lo,hi,color,finish}=parts[0];
-    nodes.push([...lo,color,...hi,finish]);
+    nodes.push([...lo,color],[...hi,finish]);
     return;
   }
   const {lo,hi}=bounds(parts);
-  const node=[...lo,0,...hi,0];
+  // An internal branch only rejects rays. Round the bounds outwards
+  // to 12 bits per endpoint and store both in one exact float per axis.
+  // Actual surfaces retain full precision and their separate finish.
+  const node=[0,0,0,0];
+  for(let k=0;k<3;k++)node[k]=Math.floor(lo[k]*4095)+4096*Math.ceil(hi[k]*4095);
   nodes.push(node);
   const split=splitParts(parts);
   pack(nodes,parts.slice(0,split));pack(nodes,parts.slice(split));
@@ -439,15 +443,14 @@ export function windowSolids(){
     const {wall,floor,parts}=windowModel(id),nodes=[];
     pack(nodes,parts);
     const base=next;
-    next+=2*nodes.length+FLOOR_TEXELS;
+    next+=nodes.length+FLOOR_TEXELS;
     return {wall,floor,nodes,base,field:shadowField(parts)};
   });
   const height=Math.ceil(next/width),data=new Float32Array(width*4*height);
   windows.forEach(({wall,floor,nodes,base,field},id)=>{
     data.set([wall,floor,nodes.length,base],4*id);
-    // Pairs of texels start at an even address and never straddle rows.
-    nodes.forEach((values,i)=>data.set(values,base*4+i*8));
-    packFloor(data,(base+2*nodes.length)*4,field);
+    nodes.forEach((values,i)=>data.set(values,(base+i)*4));
+    packFloor(data,(base+nodes.length)*4,field);
   });
   const model=new THREE.DataTexture(data,width,height,THREE.RGBAFormat,THREE.FloatType);
   model.name='Window solids · furniture and fittings';
