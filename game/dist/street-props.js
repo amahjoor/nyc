@@ -90,10 +90,12 @@ export function createStreetProps({ scene = null, heightAt = () => 0, data = nul
   const seats = [], hydrants = [], bases=[];
   const inventory = { hydrants:null, basins:null };
   let previousRows = null,previousTrees=null,previousLanes=null,previousSites=null;
+  let sheltersAt=[];
   let source = null, kerbs = null, at = null, stale = true, standing = null;
   const matrix = new THREE.Matrix4(), place = new THREE.Vector3(), turn = new THREE.Quaternion(), one = new THREE.Vector3(1, 1, 1), up = new THREE.Vector3(0, 1, 0);
   return {
     group, meshes, seats, hydrants, bases,
+    get shelters(){return sheltersAt;},
     setInventory(name,buffer) {
       if (Object.hasOwn(inventory,name) && buffer?.byteLength && buffer.byteLength%4===0) {
         inventory[name] = new Int16Array(buffer);
@@ -212,6 +214,7 @@ export function createStreetProps({ scene = null, heightAt = () => 0, data = nul
       meshes.adverts.instanceColor.needsUpdate = true;
       bases.length=0;
       bases.push(...bodies);
+      sheltersAt=stops;
       physics?.replace('basket', bodies);
       physics?.platforms?.replace('shelters',roofs);
       return true;

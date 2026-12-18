@@ -90,10 +90,17 @@ export function marketSeller(stand){
   return {...marketPoint(stand,x,z),heading:Math.atan2(-stand.nx,-stand.nz)+(stand.kind==='canal'?.59:0)};
 }
 
-function freeSite(stand,existing,{lanes,fronts,clear}){
+function freeSite(stand,existing,{lanes,fronts,clear,shelters,stops}){
   const {x,z,tx,tz,kind}=stand,{half,radius}=layouts[kind];
   const length=half-radius;
   if(existing.some(s=>Math.hypot(s.x-x,s.z-z)<4.45))return false;
+  // Allow passengers to wait at the front and to board at the pole.
+  if(stops?.some(p=>Math.hypot(x-p.x,z-p.z)<half+2.6))return false;
+  if(shelters?.some(p=>{
+    const dx=x-p.x,dz=z-p.z;
+    return Math.abs(dx*p.tx+dz*p.tz)<2.26+half+1.7 &&
+      Math.abs(dx*p.nx+dz*p.nz)<.82+radius+1.2;
+  }))return false;
   if(blocksApproach(fronts,x,z,radius+.18,length,tx,tz) ||
       lanes?.overlaps(x,z,radius+.24,length,tx,tz))return false;
   if(!clear)return true;

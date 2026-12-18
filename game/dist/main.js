@@ -5430,8 +5430,9 @@ function frame(now) {
     if(frontsFor && frontsFor.footprints!==footprints && footprints.unchanged(frontsFor.footprints,frontsFor.x,frontsFor.z,360))
       frontsFor.footprints=footprints;
     const marketHours=Number(selling('canal',gfx.hours))+Number(selling('pugbooth',gfx.hours));
-    if(!frontsFor||frontsFor.marketHours!==marketHours||frontsFor.subway!==subway||frontsFor.places!==placeSource.version||frontsFor.footprints!==footprints||frontsFor.walks!==walks||Math.hypot(lit.x-frontsFor.x,lit.z-frontsFor.z)>30){
-      frontsFor={marketHours,subway,places:placeSource.version,footprints,walks,x:lit.x,z:lit.z};
+    const shelters=props?.shelters,stops=busStops?.stops;
+    if(!frontsFor||frontsFor.shelterCount!==shelters?.length||frontsFor.stops!==stops||frontsFor.marketHours!==marketHours||frontsFor.subway!==subway||frontsFor.places!==placeSource.version||frontsFor.footprints!==footprints||frontsFor.walks!==walks||Math.hypot(lit.x-frontsFor.x,lit.z-frontsFor.z)>30){
+      frontsFor={marketHours,shelterCount:shelters?.length,stops,subway,places:placeSource.version,footprints,walks,x:lit.x,z:lit.z};
       const isStreet=(x,z)=>Boolean(streetscape?.surfaceAt(x,z));
       const {used:homes,walls:houses}=propertyLife?.houses(footprints,lit)??{walls:[]};
       fronts=solveFrontages(placeSource.near(lit.x,lit.z,250),footprints,isStreet,{homes});
@@ -5452,7 +5453,7 @@ function frame(now) {
       if(standMesh){
         if(walks!==kerbsFor){kerbsFor=walks;kerbIndex=indexKerbs(walks);}
         const checks={
-          fronts,lanes:cycleRoutes,clear:(x,z,r)=>{
+          fronts,shelters,stops,lanes:cycleRoutes,clear:(x,z,r)=>{
             if(footprints.at(x,z) || footprints.at(x-r,z) || footprints.at(x+r,z) ||
                footprints.at(x,z-r) || footprints.at(x,z+r) || streetscape?.surfaceAt(x,z)==='road')return false;
             const prop=sim.streetObjects.contact(x,z,r,pavingHeight(x,z),null,sim.elapsed,1.5);

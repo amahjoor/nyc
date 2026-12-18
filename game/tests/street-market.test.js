@@ -54,3 +54,10 @@ test('a blocked median in Brooklyn sends the cart to the next clear curb within 
   assert.ok(s && s.z>p.z+9 && s.z<p.z+10);
   assert.equal(planMarkets(p,[p],kerbs,[],{clear:(x,z)=>z-p.z>30}).length,0);
 });
+
+test('bus boarding, benches and the path out of the shelter take priority over a previous cart',()=>{
+  const p=mainCarts[11],kerbs=edge(p),old=planMarkets(p,[p],kerbs,[]);
+  const shelter={x:p.x,z:p.z-1.25,tx:1,tz:0,nx:0,nz:1};
+  const [s]=planMarkets(p,[p],kerbs,[],{shelters:[shelter],stops:[{x:p.x+6,z:p.z}]},4,old);
+  assert.ok(s.x<p.x-5.6);
+});
