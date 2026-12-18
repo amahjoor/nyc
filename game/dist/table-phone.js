@@ -7,13 +7,16 @@ const X=[1,0,0],Y=[0,1,0],Z=[0,0,1];
 const palm=wrist(Y,Z),flip=qaxis(Y,Math.PI);
 const ease=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
 
-// The camera ring props up the far end. This pitch seats both the
-// lower rim and the lens housing of the showroom model on the wood.
-const flat=qaxis(X,Math.PI*.5-.04911);
+// Support points of the baked street handset, measured in metres along
+// the case and behind the screen. The curved lens stands proud of its rim.
+const heel={y:-.0745,depth:.0013},lens={y:.041706,depth:.007159};
+const slope=Math.atan2(lens.depth-heel.depth,lens.y-heel.y);
+const flat=qaxis(X,Math.PI*.5-slope);
+const clearance=heel.depth*Math.cos(slope)-heel.y*Math.sin(slope)+.00001;
 
 export function phoneOnTable(spot,x,y,z,heading,scale){
   const s=Math.sin(heading),c=Math.cos(heading),dx=spot.x-x,dz=spot.z-z;
-  const position=new Vector3(dx*c-dz*s,spot.y+.005-y,dx*s+dz*c).multiplyScalar(1/scale);
+  const position=new Vector3(dx*c-dz*s,spot.y+clearance-y,dx*s+dz*c).multiplyScalar(1/scale);
   const q=qmul(qaxis(Y,spot.heading-heading),flat);
   return {position,q,rotation:new Quaternion().fromArray(qmul(q,flip))};
 }
