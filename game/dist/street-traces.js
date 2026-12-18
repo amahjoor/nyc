@@ -46,35 +46,63 @@ function joint(wound){
   }
 }
 
-// A settled wound leaves a mark at the contact point, independent of
-// what happens to the actor later. Allocate only on the first contact.
+// Traces stay at the point where they touched the pavement. Reserve at
+// least half the instance budget for people on the ground on a busy block.
 export function streetTraces(scene,roomLayer,contact){
   const traces=[],sources=new Map(),anchor=new Vector3(),normal=new Vector3(),pose=new Object3D();
   let mesh,next=0,clock=0,world=null;
-  function add(actor,sim,floor,now){
-    const wound=actor.wound;
-    const point=contact(actor,joint(wound),anchor);
-    const x=point?anchor.x:actor.x,z=point?anchor.z:actor.z;
-    if(!Number.isFinite(x+z+floor) || point && Math.abs(anchor.y-floor)>.69)return;
-    const key=actor.sceneId || actor.shotOwner || actor.contactActor || actor;
-    const last=sources.get(key);
-    if(last){
-      last.seen=now;
-      if(now-last.at<1.7 || Math.hypot(x-last.x,z-last.z)<.55 || last.count>=4)return;
-    }
+  function record(actor,sim,floor,now,x,z,size,drop){
+    if(!Number.isFinite(x+z+floor))return;
     const indoors=actor.room || actor.visit?.view || actor.floor!=null && !actor.pedestrian;
     const sample=(a,b)=>sim._sampleSurface?.(a,b,{referenceHeight:floor,mode:'walk'})?.elevation ?? floor;
     const ground=indoors?floor:sample(x,z);
-    if(Math.abs(ground-floor)>.21)return;
+    if(!Number.isFinite(ground) || Math.abs(ground-floor)>.21)return;
     const height=(a,b)=>Math.max(-.035,Math.min(.035,ground-sample(a,b)));
-    if(indoors)normal.copy(up);
-    else normal.set(height(x+.18,z),.18,height(x,z+.18)).normalize();
+    if(indoors || drop)normal.copy(up);
+    else normal.set(height(x+.18,z)-height(x-.18,z),.36,height(x,z+.18)-height(x,z-.18)).normalize();
     const seed=Math.abs(Math.sin(8*x+5*z+now));
-    const size=(actor.dead ? .29 : actor.wounds>1 ? .21 : .15)*(.87+.26*seed);
-    const trace={x,y:ground+.012,z,at:now,seen:now,normal:normal.clone(),angle:seed*6.28,size,count:(last?.count||0)+1};
-    sources.set(key,trace);
+    const trace={x,y:ground+.012,z,at:now,seen:now,normal:normal.clone(),angle:seed*6.28,size:size*(.87+.26*seed),drop};
+    if(traces.length>=TRACE_LIMIT || drop && traces.filter(t=>t.drop).length>=TRACE_LIMIT/2){
+      const firstDrop=traces.findIndex(t=>t.drop);
+      if(firstDrop<0 && drop)return;
+      traces.splice(Math.max(0,firstDrop),1);
+    }
     traces.push(trace);
-    if(traces.length>TRACE_LIMIT)traces.shift();
+    return trace;
+  }
+  function settled(actor,sim,floor,now,source){
+    const last=source.pool;
+    if(last){
+      last.seen=now;
+      if(source.count>=4 || now-last.at<1.7)return;
+    }
+    const point=contact(actor,joint(actor.wound),anchor);
+    const x=point?anchor.x:actor.x,z=point?anchor.z:actor.z;
+    if(point && Math.abs(anchor.y-floor)>.69 || last && Math.hypot(x-last.x,z-last.z)<.55)return;
+    const trace=record(actor,sim,floor,now,x,z,actor.dead?.31:actor.wounds>1?.24:.185,false);
+    if(trace){source.pool=trace;source.count++;}
+  }
+  function moving(actor,sim,floor,now,source){
+    const wound=actor.wound;
+    if(!wound || actor.dead || actor.airborne || actor.exiting || actor.state==='down' ||
+       actor.reaction?.fall || actor.clip==='lying' || actor.grounded===false)return;
+    // The crowd and the police keep different clocks. Use the wound's
+    // local age when supplied, and never restart on a camera change.
+    if(source.hits!==actor.wounds || source.since===undefined){
+      source.hits=actor.wounds;
+      source.since=now-Math.max(0,wound.age??(now-(wound.at??now)));
+      source.last=now;source.x=actor.x;source.z=actor.z;source.drops=0;
+    }
+    const age=now-source.since;
+    if(source.drops>=6 || age>9 || now-source.last<.39+age*.066)return;
+    const distance=Math.hypot(actor.x-source.x,actor.z-source.z);
+    if(distance<.57)return;
+    source.x=actor.x;source.z=actor.z;source.last=now;
+    if(distance>6)return;
+    const point=contact(actor,joint(wound),anchor);
+    const useJoint=point && Math.hypot(anchor.x-actor.x,anchor.z-actor.z)<.75;
+    const trace=record(actor,sim,floor,now,useJoint?anchor.x:actor.x,useJoint?anchor.z:actor.z,.055-.003*age,true);
+    if(trace)source.drops++;
   }
   function update(sim,visible,people,extras,officers,down){
     const now=sim.elapsed;
@@ -87,12 +115,20 @@ export function streetTraces(scene,roomLayer,contact){
     if(now>=next){
       next=now+.21;
       for(const group of [people,extras,officers,down])for(const actor of group||[]){
-        if(!actor || !(actor.wound || actor.wounds) || actor.gone || actor.vehicleSeat || actor.sitting)continue;
-        const fall=actor.reaction;
-        if(fall ? !fall.fall || !fall.grounded || fall.angle<1.46 || fall.recover>.05 :
-          !(actor.dead || actor.clip==='lying'))continue;
+        if(!actor || !(actor.wound || actor.wounds) || actor.gone || actor.vehicleSeat || actor.sitting ||
+           actor.driverCar || actor.subway || actor.onTransport || actor.anchor)continue;
         if(Math.abs(actor.x-sim.player.x)>44 || Math.abs(actor.z-sim.player.z)>44)continue;
-        add(actor,sim,actor.room?.floor??actor.visit?.view?.floor??actor.floor??actor.y,now);
+        const key=actor.sceneId || actor.shotOwner || actor.contactActor || actor;
+        let source=sources.get(key);
+        if(!source){source={count:0};sources.set(key,source);}
+        if(source.seen===now)continue;
+        source.seen=now;
+        const floor=actor.room?.floor??actor.visit?.view?.floor??actor.floor??actor.y;
+        const fall=actor.reaction;
+        const resting=fall ? fall.fall && fall.grounded && fall.angle>=1.46 && !(fall.recover>.05) :
+          actor.dead || actor.clip==='lying';
+        if(resting)settled(actor,sim,floor,now,source);
+        else moving(actor,sim,floor,now,source);
       }
       for(const [key,t] of sources)if(now-t.seen>5)sources.delete(key);
     }
@@ -112,7 +148,7 @@ export function streetTraces(scene,roomLayer,contact){
       const t=traces[i],age=now-t.at,distance=Math.hypot(t.x-sim.player.x,t.z-sim.player.z);
       if(now-t.seen>52 || distance>115){traces.splice(i,1);continue;}
       if(distance>49)continue;
-      const s=t.size*Math.min(1,.24+Math.sqrt(age*.24))*Math.min(1,(52-now+t.seen)/7);
+      const s=t.size*(t.drop?1:Math.min(1,.32+Math.sqrt(age*.24)))*Math.min(1,(52-now+t.seen)/7);
       pose.position.set(t.x,t.y,t.z);
       pose.quaternion.setFromUnitVectors(up,t.normal);
       pose.rotateY(t.angle);pose.scale.set(s,1,s);pose.updateMatrix();

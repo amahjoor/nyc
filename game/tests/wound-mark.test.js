@@ -62,3 +62,67 @@ test('even a crowded street uses one bounded mesh and travel clears the collecti
   traces.update(sim,true,[]);
   assert.equal(mesh.count,0);
 });
+
+test('a fresh injury leaves occasional drops on this floor only while moving, then a separate contact mark',()=>{
+  const scene=new Group(),sim={elapsed:17,player:{x:0,z:0},_sampleSurface:()=>({elevation:-3})};
+  const actor={x:0,y:8,z:2,wound:{...partOf('arm_l'),age:0},wounds:1,room:{floor:8}};
+  const traces=streetTraces(scene,2,(a,name,out)=>{
+    assert.equal(name,'lowerarm_l');
+    return out.set(a.x+.28,a.reaction?8.15:9.1,a.z);
+  });
+  const step=(dx=0)=>{
+    actor.x+=dx;sim.elapsed+=.25;actor.wound.age+=.25;
+    traces.update(sim,true,[actor],[{...actor,contactActor:actor}]);
+  };
+  for(let i=0;i<5;i++)step();
+  assert.equal(scene.children.length,0);
+  step(1);
+  const mesh=scene.children[0],m=new Matrix4(),at=()=>{mesh.getMatrixAt(0,m);return new Vector3().setFromMatrixPosition(m)};
+  assert.equal(mesh.count,1);
+  assert.ok(at().distanceTo(new Vector3(1.28,8.012,2))<.001);
+  for(let i=0;i<42;i++)step(.28);
+  assert.equal(mesh.count,6);
+  const last=at();
+  actor.reaction={fall:true,grounded:false,angle:1.56};
+  step(1.2);assert.deepEqual(at(),last);
+  actor.reaction.grounded=true;
+  step();
+  assert.equal(mesh.count,7);
+  assert.ok(at().distanceTo(new Vector3(actor.x+.28,8.012,2))<.001);
+});
+
+test('no moving trails under passengers, seated or airborne people, old injuries or teleports',()=>{
+  for(const extra of [{onTransport:true},{vehicleSeat:{}},{sitting:true},{airborne:true},
+    {reaction:{fall:true,grounded:false}},{driverCar:{}},{wound:{at:2,part:'hand_l'}},{}]){
+    const scene=new Group(),sim={elapsed:50,player:{x:0,z:0}};
+    const actor={x:0,y:0,z:2,wound:{at:50,part:'arm_l'},wounds:1,...extra};
+    const traces=streetTraces(scene,2,()=>false);
+    traces.update(sim,true,[actor]);
+    actor.x=Object.keys(extra).length?2:27;sim.elapsed++;
+    traces.update(sim,true,[actor]);
+    assert.equal(scene.children.length,0);
+  }
+});
+
+test('moving trails share one bounded draw and leave room for settled contacts',()=>{
+  const scene=new Group(),sim={elapsed:0,player:{x:0,z:0}};
+  const traces=streetTraces(scene,2,()=>false);
+  const people=Array.from({length:45},(_,i)=>({x:i%10,z:i/10,y:0,wound:{at:0,part:'hand_l'},wounds:1}));
+  traces.update(sim,true,people);
+  for(const a of people)a.z+=1;
+  sim.elapsed=1;traces.update(sim,true,people);
+  const mesh=scene.children[0];
+  assert.equal(mesh.count,TRACE_LIMIT/2);
+  for(const a of people.slice(0,27))a.dead=true;
+  sim.elapsed++;traces.update(sim,true,people);
+  sim.elapsed+=3;traces.update(sim,true,people);
+  const m=new Matrix4();
+  let settled=0;
+  for(let i=0;i<mesh.count;i++){
+    mesh.getMatrixAt(i,m);
+    if(new Vector3().setFromMatrixScale(m).x>.15)settled++;
+  }
+  assert.equal(mesh.count,TRACE_LIMIT);
+  assert.equal(settled,27);
+  assert.equal(scene.children.length,1);
+});
