@@ -586,21 +586,27 @@ test('the street map steps through the online players and keeps its pin on the o
   assert.equal(map.stepPlayer(1),false);
 });
 
-test('the same reputation ring and heading update in place on radar, full map and phone',t=>{
+test('the arrow itself carries reputation and heading without a ring on radar, full map and phone',t=>{
   const {map,byId,canvas}=fixture(t),mini=byId('minimap');
   const rep=new Reputation(),sim={player:{x:10,z:12,angle:.35},reputation:rep};
-  const ring=(canvas,color)=>canvas.calls.some(call=>call.key==='arc' && call.args[0]===0 && call.args[1]===0 && call.fillStyle===color);
+  const arrow=(canvas,color)=>{
+    const marks=canvas.calls.slice(canvas.calls.findLastIndex(c=>c.key==='rotate'));
+    assert.ok(!marks.some(c=>c.key==='arc'));
+    assert.equal(marks.filter(c=>c.key==='lineTo').length,3);
+    assert.ok(marks.some(c=>c.key==='fill' && c.fillStyle===color));
+    if(rep.band.outline)assert.ok(marks.some(c=>c.key==='stroke' && c.strokeStyle===rep.band.outline));
+  };
   map.update(sim);
-  assert.ok(ring(mini,'#fffdf7'));
+  arrow(mini,'#fffdf7');
   map.setOpen(true);
   for(let i=0;i<5;i++){
     rep.harm('killing',i);map.update(sim);
-    assert.ok(ring(mini,rep.band.color));assert.ok(ring(canvas,rep.band.color));
+    arrow(mini,rep.band.color);arrow(canvas,rep.band.color);
   }
   assert.match(byId('map-rep-label').textContent,/Notorious · 100\/100/);
   assert.match(byId('map-rep-reason').textContent,/Killed/);
   assert.match(byId('map-button').attributes.get('aria-label'),/100 out of 100/);
   assert.equal(mini.calls.findLast(call=>call.key==='rotate').args[0],-.35);
   const preview=new Element(byId('minimap').document);
-  map.drawPreview(preview);assert.ok(ring(preview,rep.band.color));
+  map.drawPreview(preview);arrow(preview,rep.band.color);
 });

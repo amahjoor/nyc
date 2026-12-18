@@ -899,23 +899,21 @@ export class GameMap {
     if(!mini&&this.transit.marker){context.restore();return;}
     const p=mapWorldToScreen(this.player,view);
     context.translate(p.x,p.y);context.rotate(-(this.player.angle||0));
-    // The 440px radar is usually displayed at half resolution. Give the
-    // ring room to read at a glance while keeping the arrow independent.
+    // The arrow carries both the player's heading and their reputation.
+    // Keep a light edge inside the keyline for the darkest band at night.
     const s=mini?1.25:.93;
-    context.fillStyle=this.markerColor||'#fffdf7';
-    context.strokeStyle='#101b24';context.lineWidth=2.4*s;
-    context.beginPath();context.arc(0,0,14.7*s,0,Math.PI*2);
-    context.fill();context.stroke();
+    context.lineJoin='round';
+    context.beginPath();
+    context.moveTo(0,13*s);context.lineTo(-9.5*s,-10*s);context.lineTo(0,-5.8*s);context.lineTo(9.5*s,-10*s);
+    context.closePath();
+    context.strokeStyle='#101b24';context.lineWidth=(this.markerOutline?6.4:4.4)*s;
+    context.stroke();
     if(this.markerOutline){
-      // Keep the darkest tier visible on night streets and on light roads.
-      context.lineWidth=1.55*s;context.strokeStyle=this.markerOutline;
-      context.beginPath();context.arc(0,0,13.1*s,0,Math.PI*2);context.stroke();
-      context.strokeStyle='#101b24';
+      context.lineWidth=3.5*s;context.strokeStyle=this.markerOutline;
+      context.stroke();
     }
-    context.lineJoin='round';context.lineWidth=2.7*s;
-    context.fillStyle='#fffdf7';context.beginPath();
-    context.moveTo(0,11*s);context.lineTo(-7*s,-7*s);context.lineTo(0,-3*s);context.lineTo(7*s,-7*s);
-    context.closePath();context.fill();context.stroke();
+    context.fillStyle=this.markerColor||'#fffdf7';
+    context.fill();
     context.restore();
   }
   getState() { return { open: this.open, pin: this.pin && { ...this.pin }, view: { ...this.view }, busy: this.busy, route: this.route && { distance: this.route.distance, points: pointsOf(this.route).map(point => [...point]) } }; }
