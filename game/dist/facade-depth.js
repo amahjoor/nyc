@@ -1,4 +1,5 @@
 import * as THREE from './vendor/three.module.min.js';
+import { districtSign } from './district-signs.js';
 import { gradedPanels, gradeShell, storeGrade } from './store-grade.js';
 import { facadeFinish } from './facade-finish.js';
 import { roofAt } from './roof-walk.js';
@@ -134,13 +135,24 @@ export function buildFacadeDepth(wall, facadeMaterial, depthMaterial, cube, fitt
     pose.scale.set(width,dir.length(),width); pose.quaternion.setFromUnitVectors(up,dir.normalize());
     fit(color);
   }
-  // Horizontal bands are clear of the mapped shop openings below. Their
-  // stepped edges catch raking light even when the building is backlit.
+  // A projecting step in the masonry can sit in front of the shop's own
+  // enamel fascia. Retain the ledge on both sides of each fitted panel.
+  function ledge(l,r,b,t,back,front,color){
+    if(wall.fascias&&b<4.4){
+      for(const [a,end] of wall.fascias){
+        if(a>=r)break;
+        if(a-l>.01)box(l,a,b,t,back,front,color);
+        l=Math.max(l,end);
+        if(l>=r)return;
+      }
+    }
+    if(r-l>.01)box(l,r,b,t,back,front,color);
+  }
   if (wall.grade) {
     for (const {l,r,bottom:y,head} of wall.grade.offsets) {
       const h=head-y, top=y+.757*h;
-      box(l,r,head-.12,head+.035,0,.14,enamel);
-      box(l,r,head-.055,head+.012,.14,.20,trim);
+      ledge(l,r,head-.12,head+.035,0,.14,enamel);
+      ledge(l,r,head-.055,head+.012,.14,.20,trim);
       if (wall.customShade || r-l<1.85) continue;
       // Kick plates, drip caps and jambs follow the display opening.
       box(l,r,y+.09*h,y+.122*h,-.025,.092,jamb);
@@ -150,14 +162,14 @@ export function buildFacadeDepth(wall, facadeMaterial, depthMaterial, cube, fitt
     }
   }
   if (!wall.grade && ground && bottom < .1 && top > ground+.25) {
-    box(from,to,ground-.22,ground-.14,0,.145,recessPaint);
-    box(from,to,ground-.14,ground-.07,0,.29,trim);
-    box(from,to,ground-.07,ground+.105,0,.19,enamel);
+    ledge(from,to,ground-.22,ground-.14,0,.145,recessPaint);
+    ledge(from,to,ground-.14,ground-.07,0,.29,trim);
+    ledge(from,to,ground-.07,ground+.105,0,.19,enamel);
     if (loft) {
-      box(from,to,ground+.105,ground+.17,0,.32,trim);
+      ledge(from,to,ground+.105,ground+.17,0,.32,trim);
       if (flags & FLAG.SHOP) {
-        box(from,to,ground*.745,ground*.762,0,.155,iron);
-        box(from,to,ground*.762,ground*.768,0,.19,steel);
+        ledge(from,to,ground*.745,ground*.762,0,.155,iron);
+        ledge(from,to,ground*.762,ground*.768,0,.19,steel);
       }
     }
     // Canvas shades end above the tallest opening. Keep a little room at
@@ -389,6 +401,8 @@ export function createFacadeDepth(facadeMaterial,depthMaterial,heightAt) {
     fitted.set(record,{revision,shell});
   }
   let shops=[], faces=[], rooms=[];
+  const changed=(prev,next)=>prev.length!==next.length||next.some(([a,b],i)=>
+    Math.abs(prev[i][0]-a)>.005 || Math.abs(prev[i][1]-b)>.005);
   function customShade(wall){
     return shops.some(f=>{
       const x=f.x-wall.x,z=f.z-wall.z,u=x*wall.tx+z*wall.tz;
@@ -406,8 +420,8 @@ export function createFacadeDepth(facadeMaterial,depthMaterial,heightAt) {
     for (const entry of active.values()) {
       const {wall} = entry;
       const next = reservedSpans(wall, faces, rooms);
-      if (wall.customShade !== customShade(wall) || next.length !== wall.reserved.length ||
-          next.some(([a,b],i) => Math.abs(wall.reserved[i][0]-a) > .005 || Math.abs(wall.reserved[i][1]-b) > .005)) {
+      if (wall.customShade !== customShade(wall) || changed(wall.reserved,next) ||
+          changed(wall.fascias,reservedSpans(wall,shops))) {
         release(entry);
         dirty = true;
       }
@@ -425,7 +439,7 @@ export function createFacadeDepth(facadeMaterial,depthMaterial,heightAt) {
     // generated awning. Handle both possible arrival orders of the tiles.
     setShopFronts(fronts) {
       faces = frontSegments(fronts);
-      shops = faces.filter(f => f.residential || f.place?.fictional && f.place.storeSign);
+      shops = faces.filter(f => f.residential || f.place?.fictional && f.place.storeSign || districtSign(f.place));
       refreshFittings();
     },
     setFurnishedRooms(plans) {
@@ -495,6 +509,7 @@ export function createFacadeDepth(facadeMaterial,depthMaterial,heightAt) {
       }
       wall.grade=fitted.get(record)?.shell?.entries.get(wall.first)?.grade;
       wall.rise=lobbyRise(wall,anchor.elevation,heightAt);
+      wall.fascias=reservedSpans(wall,shops);
       wall.customShade=customShade(wall);
       wall.reserved=reservedSpans(wall,faces,rooms);
       const detail = buildFacadeDepth(wall,facadeMaterial,depthMaterial,cube,fittings,foundry);

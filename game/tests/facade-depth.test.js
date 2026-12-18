@@ -103,3 +103,19 @@ test('street view swaps the actual SoHo triangles, follows the ground and restor
   assert.equal(record.mesh.getObjectByName('Modeled facade'),undefined);
   assert.ok(index.every((v,i)=>v===i));
 });
+
+test('ground-floor trim stops at both sign boxes and resumes on the pier between them',()=>{
+  const wall={from:0,to:15,length:15,bottom:0,top:23,wallLength:15,x:5,z:9,
+    tx:1,tz:0,seed:41,type:STYLE_INDEX.tenement,height:10,flags:FLAG.SHOP,
+    fascias:[[2,7],[11,13]],customShade:true};
+  const mat=new THREE.MeshStandardMaterial(),cube=new THREE.BoxGeometry();
+  const detail=buildFacadeDepth(wall,mat,mat,cube,mat);
+  const [,iron]=detail.frame.children,matrix=new THREE.Matrix4(),spans=[];
+  for(let i=0;i<iron.count;i++){
+    iron.getMatrixAt(i,matrix);
+    const m=matrix.elements;
+    if(Math.abs(m[13]-3.795)<.001 && Math.abs(m[10]-.29)<.001)spans.push([-m[12]-m[0]/2,-m[12]+m[0]/2]);
+  }
+  assert.deepEqual(spans,[[0,2],[7,11],[13,15]]);
+  detail.dispose();cube.dispose();mat.dispose();
+});
