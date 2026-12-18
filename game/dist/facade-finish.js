@@ -40,7 +40,7 @@ export function facadeFinish(casting=false) {
       .replace('#include <clipping_planes_pars_fragment>', '#include <clipping_planes_pars_fragment>\n'+OCCUPIED_ROOM_GLSL)
       .replace('#include <clipping_planes_fragment>', /* glsl */`
         #include <clipping_planes_fragment>
-        if((uNycHouseCount>0 || uNycLandmark.w>0.) && nycFrontRoom(cameraPosition-vViewPosition*mat3(viewMatrix)))discard;
+        if((uNycHouseCount>0 || uNycSiteCount>0 || uNycLandmark.w>0.) && nycFrontRoom(cameraPosition-vViewPosition*mat3(viewMatrix)))discard;
         if(uNycRoom.w>1.5 && nycInsidePrivateRoom(nycOccupiedShopLocal(cameraPosition-vViewPosition*mat3(viewMatrix))))discard;
       `);
     shader.fragmentShader = MASONRY_SAMPLE + `

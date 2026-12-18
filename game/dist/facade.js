@@ -342,10 +342,22 @@ float nycShopOpening( vec3 point, vec3 normal ) {
 // Both must leave the same opening for an occupied upper floor.
 export const HOUSE_OPENING_GLSL = /* glsl */`
 uniform int uNycHouseCount;
+uniform int uNycSiteCount;
+uniform vec4 uNycSiteBounds;
+uniform vec4 uNycSites[16];
 uniform vec4 uNycHouses[4];
 uniform vec4 uNycLandmark;
 uniform vec4 uNycLandmarkSize;
 bool nycFrontRoom(vec3 world){
+	if(uNycSiteCount>0 && all(greaterThanEqual(world.xz,uNycSiteBounds.xy)) && all(lessThanEqual(world.xz,uNycSiteBounds.zw))){
+		for(int i=0;i<8;i++){
+			if(i>=uNycSiteCount)break;
+			vec4 centre=uNycSites[i*2],axis=uNycSites[i*2+1];
+			vec3 p=world-centre.xyz;
+			float b=-dot(p.xz,axis.xy);
+			if(p.y>0. && p.y<axis.z && b>-.4 && b<axis.w && abs(dot(p.xz,vec2(-axis.y,axis.x)))<centre.w)return true;
+		}
+	}
 	if(uNycLandmark.w>0.0){
 		vec3 p=world-uNycLandmark.xyz;
 		vec4 a=uNycLandmarkSize;
@@ -1110,7 +1122,7 @@ NycFacade nycFacade( vec4 facade, vec4 styleIn, vec3 wallNormal, float facing, v
 `;
 
 export const FACADE_FRAGMENT = /* glsl */`
-if ( (uNycHouseCount > 0 || uNycLandmark.w > 0.0) && nycFrontRoom( cameraPosition - vViewPosition * mat3( viewMatrix ) ) ) discard;
+if ( (uNycHouseCount > 0 || uNycSiteCount > 0 || uNycLandmark.w > 0.0) && nycFrontRoom( cameraPosition - vViewPosition * mat3( viewMatrix ) ) ) discard;
 if ( uNycRoom.w > 0.5 && nycOccupiedShopOpening( cameraPosition - vViewPosition * mat3( viewMatrix ) ) ) discard;
 if ( vFacadeWall.x > 0.004 ) {
 	vec3 nycWallNormal = inverseTransformDirection( vNormal, viewMatrix );
