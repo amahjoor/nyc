@@ -550,9 +550,13 @@ export class Police {
       this._dispatchAt=sim.elapsed+(this.stars>=4?2.55:3.2);
       this._dispatch();
     }
-    if (this.searchRoom) {
-      for (const car of sim.cars) {
-        if (car.parked && !car._crewOut && this._atRoomScene(car) && this._dismount(car)) car.siren = true;
+    for(const car of this.patrols){
+      if(!car.parked || car._crewOut)continue;
+      const check=this._checkingAddress(car) && distance(car,this.lastKnown)<32 &&
+        trafficAtHeight(car,sim.groundHeight(this.lastKnown.x,this.lastKnown.z));
+      if((check || this._atRoomScene(car)) && this._dismount(car)){
+        car.siren=true;
+        if(check)car._visited=this.lastKnown;
       }
     }
     this.roadside=roadsideStop(this,dt,speed);
@@ -699,7 +703,7 @@ export class Police {
     if(!closest)return;
     this.patrols.add(closest);
     closest._routeAt=0;closest._goal=null;
-    closest._answeredAt=sim.elapsed;closest._approachStall=0;
+    closest._answeredAt=sim.elapsed;closest._approachStall=0;closest._visited=null;
   }
 
   /** A patrol's speed with its siren on. */
@@ -716,11 +720,18 @@ export class Police {
       car.burningSince == null && distance(car,view.plan)<24 && Math.abs((car.y ?? view.floor)-view.floor)<4;
   }
 
+  _checkingAddress(car) {
+    return this.state==='search' && !this.searchRoom && this.lastKnown && car._visited!==this.lastKnown &&
+      this.patrols.values().next().value===car;
+  }
+
   /** Where a patrol is heading: the player in a chase, somewhere in the search area otherwise. */
   _goal(car) {
     if (this.searchRoom) return this.searchRoom.plan;
     if (this.state === 'chase' || !this.lastKnown) return this.sim.player;
-    if (this.searchTime < 4) return this.lastKnown;
+    // Keep the first crew on the address until they reach the block.
+    // Secondary patrols can fan out to cover other approaches.
+    if (this.searchTime < 4 || this._checkingAddress(car)) return this.lastKnown;
     if (!car._goal || this.sim.elapsed > car._goalUntil || distance(car, car._goal) < 22) {
       const angle = this._random() * TAU, reach = Math.sqrt(this._random()) * this.searchRadius;
       car._goal = { x: this.lastKnown.x + Math.sin(angle) * reach, z: this.lastKnown.z + Math.cos(angle) * reach };
@@ -736,19 +747,28 @@ export class Police {
    */
   drive(car, dt) {
     const sim = this.sim;
+    car._sceneBrake=false;
     if (car._crewOut) { car.speed = 0; car.siren = this.responding(car); return true; }
     if (this.state === 'clear' || !this._assigned(car)) {
       if (car._direct) this._rebind(car);
       return false;
     }
     const player = sim.player, away = distance(car, player), afoot = player.mode !== 'drive';
-    const approaching=this.searchRoom && distance(this.searchRoom.plan,car)<55 &&
-      Math.abs((car.y??this.searchRoom.floor)-this.searchRoom.floor)<4;
-    car._approachStall=approaching && Math.abs(car.speed)<.65 ? (car._approachStall||0)+dt : 0;
-    if (this._atRoomScene(car) || car._approachStall>1.8) {
+    const check=this._checkingAddress(car);
+    const site=this.searchRoom?.plan || (check ? this.lastKnown : null);
+    const gap=site ? distance(car,site) : Infinity;
+    const grade=gap<55 && Math.abs((car.y??0)-(this.searchRoom?.floor??site.y??sim.groundHeight(site.x,site.z)))<4;
+    car._approachStall=grade && Math.abs(car.speed)<.65 ? (car._approachStall||0)+dt : 0;
+    if (this._atRoomScene(car) || (check && grade && gap<18) || car._approachStall>1.8) {
       car.siren = true;
-      car.speed *= Math.exp(-5*dt);
-      if (Math.abs(car.speed)<2) this._dismount(car);
+      if(Math.abs(car.speed)>.48 && car._edge){
+        // Brake through the normal traffic step so the car still rolls
+        // while its wheels are turning and following drivers see the lamps.
+        car._sceneBrake=true;
+        return false;
+      }
+      car.speed=0;
+      if (this._dismount(car) && check)car._visited=this.lastKnown;
       return true;
     }
     const level = !Number.isFinite(car.y) || !Number.isFinite(player.y) || Math.abs(car.y - player.y) < 3;
@@ -1146,7 +1166,16 @@ export class Police {
       }else if(responding && !cover)doorTarget=this._approachRoom(officer,room,dt);
       if (responding && !cover && !doorTarget) { officer.aiming=false; continue; }
       if (!responding || outside) officer.entrance = null;
-      if (inactive || (driving && speed > 6 && away > 28) || (!chase && this.searchTime > 10 && away > 50)) officer.returning = Boolean(car || officer.post);
+      // A late arrival still checks the actual report. Start the sweep
+      // only after reaching it, or trying long enough at a blocked site.
+      const report=!inactive && !chase && !this.searchRoom && this.lastKnown;
+      if(report && officer.checking!==report){
+        officer.checking=report;officer.checkUntil=sim.elapsed+9;
+        officer.returning=false;officer.goal=null;
+      }
+      if(report && distance(officer,report)<2.6)officer.checkUntil=0;
+      const checking=report && officer.checkUntil>sim.elapsed;
+      if (inactive || !checking && ((driving && speed > 6 && away > 28) || (!chase && this.searchTime > 10 && away > 50))) officer.returning = Boolean(car || officer.post);
       else if (chase && away < 60 && (!driving || speed < 2)) officer.returning = false;
       // Guns are out at three stars, and before that only for somebody who has one out themselves.
       const shooting = !stop && chase && !officer.returning && (stars >= 3 || (stars === 2 && this.armed));
@@ -1172,7 +1201,7 @@ export class Police {
         if(!officer.cuffing && officer.sees && !driving && speed<3.2 && away<8) officer.aiming=true;
         if(officer.cuffing){hold=1;officer.aiming=false;}
         else if(!officer.sees && !driving)hold=.65;
-      } else if (this.searchTime < 3) { target = this.lastKnown; hold = 1.5; }
+      } else if (checking || this.searchTime < 3) { target = this.lastKnown; hold = 1.5; }
       else {
         // Looking around on foot, near where the player was last seen.
         if (!officer.goal || sim.elapsed > officer.goalUntil || distance(officer, officer.goal) < 2) {

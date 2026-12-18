@@ -1259,3 +1259,31 @@ test('dispatch compares the full one-way loop with a direct patrol on the report
   assert.ok(roads.plan(straight).meters>300);
   assert.notEqual(roads,sim._patrolRoutes({...site,z:site.z-16}));
 });
+
+test('a late first crew still drives to an anonymous report, brakes, gets out and checks the site',()=>{
+  const sim=alone(new Simulation(grid())),police=sim.police;
+  const edge=sim._graph.edges.find(e=>e.road.id==='ns0' && e.from.z===-100 && e.to.z===0);
+  const car=sim._makeCar('unit','police',sim._lanePoint(edge,.35),edge.angle,edge);
+  sim.cars=[car];sim.moves=true;
+  const report={x:5,z:50};
+  sim.heat=1;
+  police.report(report,false,true,null);
+  const away=a=>Math.hypot(a.x-report.x,a.z-report.z);
+  let braking=0,arrived,checked;
+  for(let i=0;i<25*60;i++){
+    const before=away(car);
+    sim.step({},1/60);
+    if(sim.elapsed>5 && !car._crewOut && away(car)>19)assert.equal(police._goal(car),police.lastKnown);
+    if(car.braking && car._sceneBrake && away(car)<before)braking++;
+    if(car._crewOut)arrived??=sim.elapsed;
+    if(police.officers.some(o=>away(o)<2.7)){checked=sim.elapsed;break;}
+  }
+  assert.equal(police.state,'search');
+  assert.ok(arrived>8 && arrived<17,'drives from the next block');
+  assert.ok(braking>10,'continues to move under braking');
+  assert.ok(checked>arrived && checked<22,'walks to the report before searching nearby');
+  assert.equal(police.officers.length,2);
+  assert.equal(sim.spotted,false);
+  assert.equal(police.arrest,0);
+  assert.equal(car.siren,true);
+});

@@ -3804,7 +3804,7 @@ export class Simulation {
     }
     if(guided)desiredSpeed*=1-wet*(.155-.042*pace);
     desiredSpeed=Math.min(desiredSpeed,parkingSpeed,rideLimit,treeLimit);
-    if (car._wait > 0) desiredSpeed = 0;
+    if (car._wait > 0 || car.siren && car._sceneBrake) desiredSpeed = 0;
     // Signals and stop signs. A patrol answering a call goes through.
     const glance = car.type === 'police' || car.hired || car.errand ? -1 : phoneGlance(car,this.elapsed);
     car.onPhone = glance >= 0;
