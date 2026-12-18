@@ -33,7 +33,7 @@ const TRADE_QUERIES = new Map(Object.entries({
   'Auto Repair': ['AUTO REPAIR', 'REPAIR SHOP'], 'Auto Body': ['AUTO BODY', 'BODY SHOP'],
 }).flatMap(([kind, queries]) => queries.map(query => [query, kind])));
 
-const plain = text => String(text ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/['’`]/g, '').replace(/[^A-Z0-9&@/+]+/g, ' ').replace(/\s+/g, ' ').trim();
+const plain = text => String(text ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').normalize('NFC').toUpperCase().replace(/['’`]/g, '').replace(/[^\p{L}\p{M}\p{N}&@/+]+/gu, ' ').replace(/\s+/g, ' ').trim();
 
 /** Match the city's named arrival points, preserving their coordinates and travel options. */
 export function matchPresets(query, presets, { exact = false } = {}) {

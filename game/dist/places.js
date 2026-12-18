@@ -159,6 +159,9 @@ export function storeKind(name, area) {
   return 'bodega';
 }
 
+// Compare accented and unaccented spellings when screening licensees,
+// but keep the trade's actual lettering for the storefront.
+const unaccent=text=>text.normalize('NFD').replace(/[\u0300-\u036f]/g,'').normalize('NFC');
 const COMPANY = /\b(INC|INCORPORATED|CORP|CORPORATION|LLC|L\.L\.C|LTD|LIMITED|CO|COMPANY|LP|LLP|PLLC|PC|ENTERPRISES?|ASSOCIATES?|GROUP|HOLDINGS?)\b\.?/;
 const TRADE = /\b(DELI|GROCER(Y|IES)|MARKET|MART|FOODS?|STORE|SHOP|SHOPPE|SALON|NAILS?|SPA|BARBERS?|BARBERSHOP|HAIR|BEAUTY|CUTS?|STUDIO|AUTO|MOTORS?|TIRES?|COLLISION|REPAIRS?|BODY|GARAGE|PARKING|SERVICE|CAFE|COFFEE|PIZZA|PIZZERIA|RESTAURANT|BAR|GRILL|KITCHEN|LOUNGE|TAVERN|PUB|WINES?|LIQUORS?|SPIRITS|HOTEL|INN|SUITES|CLUB|THEAT(ER|RE)|PHARMACY|CLEANERS?|LAUNDRY|LAUNDROMAT|ELECTRONICS|WIRELESS|JEWELRY|PAWN|EXCHANGE|TRADING|WASH|TOWING|NEWS|CANDY|BODEGA|SUPERMARKET|BAKERY|GOURMET|CONVENIENCE|EXPRESS|DISCOUNT|CENTER|CENTRE|PLAZA|WORLD|HOUSE|PALACE|CITY|NEW YORK|NYC|BROTHERS|BROS|SONS|\d+(ST|ND|RD|TH)?)\b|[&#]|'S\b/;
 
@@ -169,22 +172,25 @@ const TRADE = /\b(DELI|GROCER(Y|IES)|MARKET|MART|FOODS?|STORE|SHOP|SHOPPE|SALON|
  * nothing: the sign then carries the plain name of the kind of place.
  */
 export function tradeName(raw, { owner = '', trading = false } = {}) {
-  let name = String(raw || '').toUpperCase().replace(/\s+/g, ' ').trim();
+  let name = String(raw || '').normalize('NFC').toUpperCase().replace(/[’‘]/g,"'").replace(/\s+/g, ' ').trim();
   if (!name) return '';
   // "SOMEONE INC D/B/A THE CORNER DELI": what follows is the trade name.
   const alias = name.match(/\b(?:D\/?B\/?A|DOING BUSINESS AS|T\/A)\b[:.]?\s*(.+)$/);
   if (alias) { name = alias[1].trim(); trading = true; }
   const company = COMPANY.test(name);
-  const same = text => String(text || '').toUpperCase().replace(/[^A-Z]/g, '');
+  const same = text => unaccent(String(text || '').toUpperCase()).replace(/[^\p{L}]/gu, '');
   // A register of trade names is taken at its word. Elsewhere a name with no
   // company form and no word of trade in it is most likely the licensee.
   if (owner && same(owner) === same(name)) return '';
-  if (!trading && !company && !TRADE.test(name)) return '';
+  if (!trading && !company && !TRADE.test(unaccent(name))) return '';
   name = name.replace(/\s*[,.]?\s*\b(INC|INCORPORATED|CORP|CORPORATION|LLC|L\.L\.C|LTD|LIMITED|LP|LLP|PLLC)\b\.?/g, '').replace(/\s*#\s*[A-Z0-9\-]+/g, '').replace(/\s+[A-Z]?-?\d{3,}[A-Z]?$/, '').replace(/\s+(CO|COMPANY)\.?$/, '');
-  name = name.replace(/[^A-Z0-9 &'\-./!+]/g, ' ').replace(/\s+/g, ' ').replace(/^[\s,.\-]+|[\s,.\-]+$/g, '');
+  name = name.replace(/[^\p{L}\p{M}\p{N} &'\-./!+]/gu, ' ').replace(/\s+/g, ' ').replace(/^[\s,.\-]+|[\s,.\-]+$/g, '');
   if (name.length < 2) return '';
   // A sign has room for a few words.
-  if (name.length > 34) { const cut = name.slice(0, 34); name = cut.slice(0, Math.max(cut.lastIndexOf(' '), 18)); }
+  if (name.length > 34) {
+    const cut = Array.from(name).slice(0,34);
+    name = cut.slice(0, cut.lastIndexOf(' ')>=18?cut.lastIndexOf(' '):cut.length).join('');
+  }
   return name.replace(/[\s,.\-&/+]+$/, '');
 }
 
@@ -202,11 +208,11 @@ const GIVEN = new Set(`JAMES JOHN ROBERT MICHAEL WILLIAM DAVID RICHARD JOSEPH TH
  */
 export function personalNames(places, rare = 2) {
   const fromMap = new Set(Object.values(OSM_KINDS)), inNames = new Map(), times = new Map();
-  for (const { name } of places) { if (!name) continue; times.set(name, (times.get(name) || 0) + 1); for (const word of new Set(name.split(/[^A-Z]+/).filter(Boolean))) inNames.set(word, (inNames.get(word) || 0) + 1); }
+  for (const { name } of places) { if (!name) continue; times.set(name, (times.get(name) || 0) + 1); for (const word of new Set(unaccent(name).split(/[^A-Z]+/).filter(Boolean))) inNames.set(word, (inNames.get(word) || 0) + 1); }
   const found = new Set();
   for (const { name, kind } of places) {
     if (!name || fromMap.has(kind) || times.get(name) > 1) continue;
-    const words = name.split(' ');
+    const words = unaccent(name).split(' ');
     if (words.length < 2 || words.length > 3 || !words.every(word => /^[A-Z]+\.?$/.test(word)) || !GIVEN.has(words[0])) continue;
     // A middle name or initial, if there is one.
     if (words.length === 3 && words[1].replace('.', '').length > 1 && !GIVEN.has(words[1])) continue;

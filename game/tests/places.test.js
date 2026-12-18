@@ -340,3 +340,15 @@ test('music rooms use the venue trade on the map and in the street even with a f
   for(const [name,trade] of [['ELSEWHERE ESPRESSO','coffee'],['BROOKLYN STEEL','american'],['DISCO BIRDIES','chicken'],['GOOD ROOM','salon']])
     assert.equal(facilityIndex(KIND[trade].index,name,labels),KIND[trade].index);
 });
+
+test('map imports keep native lettering while still filtering licensee names',()=>{
+  for(const name of ['La Panadería del Sol','L’Épicerie','永樂麵家','지수식당','Книжная лавка','مخبز الورد']){
+    const expected=name.toUpperCase().replace('’',"'");
+    assert.equal(tradeName(name.normalize('NFD'),{trading:true}),expected);
+  }
+  assert.equal(tradeName('Café Très Bon'),'CAFÉ TRÈS BON');
+  assert.equal(tradeName('MARÍA GARCÍA',{trading:true,owner:'Maria Garcia'}),'');
+  assert.equal(tradeName('王小明',{owner:'王小明',trading:true}),'');
+  assert.equal(tradeName('永樂麵家',{owner:'王小明',trading:true}),'永樂麵家');
+  assert.ok(personalNames([{kind:'repair',name:'JOHN JIMÉNEZ'}]).has('JOHN JIMÉNEZ'));
+});

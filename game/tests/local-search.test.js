@@ -87,3 +87,12 @@ test('the public lobby and each sprint pin name the crossing under the player', 
     assert.ok(corner && Math.hypot(corner.x - point.x, corner.z - point.z) < .5, point.name);
   }
 });
+
+test('the local place index can find signs in their own script and with omitted accents',()=>{
+  const names=['永樂麵家','서울식당','La Panadería del Sol','Пекарня','مخبز الورد'];
+  const data={kinds:['Bakery'],places:names.map((name,i)=>[name,i,33,0,1])};
+  const index=createPlaceIndex(data);
+  for(const [i,query] of ['永樂','서울','panaderia','Пека','مخبز'].entries()){
+    assert.equal(index.search(query)[0]?.name,names[i],query);
+  }
+});
