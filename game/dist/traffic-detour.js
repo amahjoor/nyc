@@ -259,3 +259,25 @@ export function driveDetour(sim,car,dt){
   }
   return true;
 }
+
+// Two stopped vehicles at a crossing: if the car's front corner is in
+// the bus's way, let it make room. Check the entire retreat and room for
+// a pedestrian or bike coming up the back on every step.
+export function backFromBus(sim,car,bus,gap,dt){
+  const distance=Math.min(1.12,.71-gap);
+  if(distance<=0 || car.speed>.15 || car._loose || car._bypass || car._crewOut ||
+     car.parked || car.threat || car.errand || car.cabBay || car._response?.brake)return false;
+  const sin=Math.sin(car.angle),cos=Math.cos(car.angle);
+  const objects=movingObjects(sim,car,10).filter(o=>o.actor!==bus);
+  const p={angle:car.angle};
+  for(const amount of [.38,.75,1]){
+    p.x=car.x-sin*distance*amount;p.z=car.z-cos*distance*amount;
+    if(!clearGround(sim,car,p) || overlaps(p,objects,distance*amount/.81))return false;
+  }
+  car.speed=-Math.min(.93,distance/dt,Math.max(0,-car.speed)+dt*1.84);
+  car.braking=false;car.reversing=true;
+  car._steering=car.yawRate=car.lateralAcceleration=car.longitudinalAcceleration=0;
+  car._jam=car._wait=car._launchDelay=0;
+  car.x+=sin*car.speed*dt;car.z+=cos*car.speed*dt;
+  return true;
+}

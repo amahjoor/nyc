@@ -216,3 +216,47 @@ test('on wet pavement a bus lifts earlier behind the same queue and stops at the
     assert.ok(Math.abs(dry.stop-rain.stop)<.04);
   }
 });
+
+function blockedCorner(fps,start,blocked){
+  const s=new Simulation({bounds:{minX:-550,maxX:550,minZ:-550,maxZ:550},roads:[
+    {id:1,name:'Spring',width:9,points:[[-350,0],[350,0]]}],buildings:[],spawn:{x:15,z:18},missionPoints:[]});
+  const edge=s._graph.edges[0],lane=s._lanePoint(edge,.5);
+  const c=s._makeCar('one','sedan',{x:start,z:lane.z},Math.PI/2,edge);
+  Object.assign(c,{_pace:.7,_cruise:9,y:0,speed:0,identity:{asset:{design:{L:4.6,W:1.84}}}});
+  const queue=s._makeCar('queue','sedan',{x:start-7,z:lane.z},Math.PI/2,edge);
+  s.cars=[c,queue];
+  const walker={x:start-3.24,z:lane.z,y:0,angle:0,speed:0};
+  if(blocked)s.setWalkers([walker]);
+  const bus={clock:0,sample(t){return {frame:{x:0,z:lane.z-7.12+t*4.4,angle:0,y:0}};},
+    update(t){this.clock=t;this.frame=this.sample(t).frame;}};
+  bus.update(0);bus.streetTime=0;
+  const gap=()=>roadGap(busBody(bus.frame),carBody(c));
+  let smallest=gap(),reversed=0,behind=Infinity;
+  for(let i=1;i<=fps*20;i++){
+    if(i===fps*6)s.setWalkers([]);
+    advanceStreetBus(bus,i/fps,1/fps,false,s.cars,[]);
+    s.setRoadBuses([bus.frame]);
+    s.step({},1/fps);
+    smallest=Math.min(smallest,gap(),roadGap(busBody(bus.frame),carBody(queue)),roadGap(carBody(c),carBody(queue)));
+    behind=Math.min(behind,c.x);
+    if(c.speed<0&&!reversed)reversed=i/fps;
+  }
+  return {reversed,smallest,behind,busZ:bus.frame.z,frontX:c.x,queueX:queue.x};
+}
+
+test('a nose intruding into a bus crossing backs off only when the pedestrian behind leaves',()=>{
+  for(const fps of [10,30,60]){
+    const {reversed,smallest,behind,busZ,frontX,queueX}=blockedCorner(fps,-3.19,true);
+    assert.ok(smallest>0);
+    assert.ok(reversed>=6 && reversed<7);
+    assert.ok(behind<-3.6 && behind>-4.4);
+    assert.ok(busZ>20 && frontX>30 && queueX>15);
+  }
+});
+
+test('a free approach reserves a crossing bus before the first car can block its front corner',()=>{
+  const {reversed,smallest,busZ,frontX,queueX}=blockedCorner(30,-10,false);
+  assert.ok(smallest>1);
+  assert.equal(reversed,0);
+  assert.ok(busZ>20 && frontX>30 && queueX>15);
+});

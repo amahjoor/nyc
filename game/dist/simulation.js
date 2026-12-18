@@ -1,4 +1,4 @@
-import {noteBlockage,driveDetour} from './traffic-detour.js';
+import {noteBlockage,driveDetour,backFromBus} from './traffic-detour.js';
 import {patrolRoutes} from './patrol-routing.js';
 import {addressArrival} from './address-arrival.js';
 import {nearestPassengerSeat,occupiedSeat} from './car-seats.js';
@@ -43,7 +43,7 @@ import { createFleet, drawVehicle, drawPaint, drawTaxi, WHEEL } from './fleet.js
 import { walkAisle, roomPoint, roomLocal, roomHasSight, roomOccupants, DOOR } from './room.js';
 import { guestBill } from './guest-cast.js';
 import { canStepOver, shoulderStep } from './pedestrian-motion.js';
-import { busOccupies,carBusContact } from './bus-traffic.js';
+import { busOccupies,carBusContact,crossingBus } from './bus-traffic.js';
 import { BUS_HALF_LENGTH, BUS_HALF_WIDTH } from './passenger-bus.js';
 import { clipRoomWalk, displaceFromSeat } from './room-walk.js';
 import { seatApproach, seatClip, stepSeating } from './seating.js';
@@ -3932,9 +3932,18 @@ export class Simulation {
         }
       }
     }
+    let crossing=null,closest=Infinity;
+    const halfWidth=(car.identity?.asset?.design?.W??1.92)*.5;
     for(const bus of this._roadBuses || []){
       const dx=bus.x-car.x,dz=bus.z-car.z;
       if(Math.abs(dx)>reach+BUS_HALF_LENGTH || Math.abs(dz)>reach+BUS_HALF_LENGTH || (level && !trafficAtHeight(bus,car.y)))continue;
+      const conflict=crossingBus(car,bus,halfLength,halfWidth);
+      if(conflict && conflict.gap<closest){
+        closest=conflict.gap;crossing=bus;
+        const room=Math.max(0,closest-1.1);
+        desiredSpeed=Math.min(desiredSpeed,Math.sqrt(4.6*room+1)-1,room*1.6);
+        yieldRoom=Math.min(yieldRoom,room);
+      }
       const along=dx*sin+dz*cos,across=Math.abs(dx*cos-dz*sin),turn=bus.angle-car.angle;
       const forward=Math.abs(Math.cos(turn)),side=Math.abs(Math.sin(turn));
       const bumper=along-halfLength-BUS_HALF_LENGTH*forward-BUS_HALF_WIDTH*side;
@@ -3943,6 +3952,13 @@ export class Simulation {
       const limit=followingSpeed(bumper,lead,stoppedGap,headway,decel);
       yieldRoom=Math.min(yieldRoom,closingRoom(car.speed,lead,bumper));
       if(limit<desiredSpeed){desiredSpeed=limit;leader=bus;}
+    }
+    if(crossing && closest<.68 && Math.abs(crossing.speed||0)<.18 && car.speed<.16){
+      car._crossWait=(car._crossWait||0)+dt;
+      if(car._crossWait>1.24 && backFromBus(this,car,crossing,closest,dt))return;
+    }else car._crossWait=0;
+    if(car.reversing && car.speed<0){
+      car.speed=0;car._launchDelay=.44;
     }
     // Sample the whole traffic scene on each look up, including an empty
     // lane. A cut-in between looks can leave too little room to brake.
@@ -3959,7 +3975,6 @@ export class Simulation {
       if (car._queued > 0.7 && !(car._passing > 0)) { car._passing = 4; car._queued = 0; }
       if (car._passing > 0) desiredSpeed = Math.min(desiredSpeed, 9);
     }
-    const halfWidth=(car.identity?.asset?.design?.W??1.92)*.5;
     const range=Math.min(53,halfLength+7+car.speed*(.79+car.speed/4.22));
     let afoot=false;
     if(this.player.mode!=='drive' && this.player.mode!=='passenger' && !this.room && trafficAtHeight(car,this.player.y)){
@@ -4024,7 +4039,7 @@ export class Simulation {
         desiredSpeed=Math.min(desiredSpeed,wait.limit);
       }
     }
-    noteBlockage(this,car,leader,blockingWalker,control,dt);
+    noteBlockage(this,car,leader,blockingWalker,crossing?0:control,dt);
     // A driver committed to backing up and passing may leave before
     // their normal queue timer expires. Warn the stationary pedestrian
     // once, still respecting temperament and the per-driver cooldown.

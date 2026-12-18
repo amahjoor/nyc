@@ -201,3 +201,26 @@ export function carBusContact(car,buses){
   }
   return null;
 }
+
+// The route of a crossing bus is wider than its centre line. A car which
+// brakes only once the bus overlaps its lane can already have parked its
+// nose in the path of the bus's front corner. Reserve that strip as soon
+// as the bus commits to the intersection. Distances are from the bumpers.
+export function crossingBus(car,bus,halfLength,halfWidth){
+  const side=Math.sin(car.angle-bus.angle),across=Math.abs(side);
+  if(across<.62)return null;
+  const dx=bus.x-car.x,dz=bus.z-car.z;
+  const sin=Math.sin(bus.angle),cos=Math.cos(bus.angle);
+  const along=(dx*cos-dz*sin)/side;
+  if(along<=0)return null;
+  const align=Math.cos(car.angle-bus.angle);
+  const buffer=halfWidth+halfLength*Math.abs(align);
+  const meet=along*align-dx*sin-dz*cos;
+  const gap=along-halfLength-(BUS_HALF_WIDTH+halfWidth*Math.abs(align))/across;
+  const front=meet-BUS_HALF_LENGTH-buffer/across;
+  // Keep the striped stop line available to traffic on green when a
+  // cross-street bus is itself waiting for a light.
+  if(meet<-BUS_HALF_LENGTH-buffer/across || front>Math.min(7,Math.max(.33,(bus.speed||0)*1.38)))return null;
+  if(gap<-.65 && front>.05)return null; // already crossing in front
+  return {gap,front};
+}
