@@ -9,6 +9,7 @@ import {elevatedWalkway,sameWalkway} from './subway-walkway.js';
 import {openPlatform} from './subway-outside.js';
 import {concourse} from './subway-concourse.js';
 import {fareControl} from './subway-turnstile.js';
+import {fitCabs} from './subway-cab.js';
 import {fitCars,openDoors} from './subway-car.js';
 import {fitSubwaySeats} from './subway-furniture.js';
 import { paintSubwaySign } from './subway-signs.js';
@@ -179,6 +180,7 @@ export function createPlatformView(scene,platformLines=new Map(),platforms,raise
   glazing.forceSinglePass=true;
   const setCanopy=openPlatform(outside,stairUp,fittings,glazing);
   fitCars(train,leaves,fittings,glazing);
+  const cabs=fitCabs(train,fittings,plaque);
   const printed=carPrints(train,platforms);
   // Close the tunnel beyond the lit station so an underground sightline ends in darkness.
   // Leave the track bore open at both ends as the cars pass through.
@@ -308,6 +310,7 @@ export function createPlatformView(scene,platformLines=new Map(),platforms,raise
     }
     printed.update(j);
     const sign=service?.pattern.direction===1?-1:1;
+    cabs.update(service?.route,sign);
 
     station.visible=!running || Math.hypot(trainFrame.x-stationFrame.x,trainFrame.z-stationFrame.z)<105;
     place(station,stationFrame);
@@ -344,7 +347,7 @@ export function createPlatformView(scene,platformLines=new Map(),platforms,raise
       object.dispose();
     });
     for(const geometry of shared)geometry.dispose();
-    turnstile.dispose();ceramic.dispose();printed.dispose();contacts.dispose();fittings.dispose();glazing.dispose();
+    turnstile.dispose();ceramic.dispose();cabs.dispose();printed.dispose();contacts.dispose();fittings.dispose();glazing.dispose();
     passageMesh.geometry.dispose();
     cube.dispose();for(const mat of materials.values())mat.dispose();
     for(const mesh of labels){mesh.geometry.dispose();mesh.material.map.dispose();mesh.material.dispose();}

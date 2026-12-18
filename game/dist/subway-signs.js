@@ -17,10 +17,14 @@ export function routeBullet(ctx, route, x, y, diameter) {
   ctx.fillText(express ? route.name[0] : route.name, x, y + diameter * .035, diameter * .85);
 }
 
-export function paintSubwaySign(ctx, width, height, text, { routes = [], detail = '', exit = false, mosaic = false } = {}) {
+export function paintSubwaySign(ctx, width, height, text, { routes = [], detail = '', exit = false, mosaic = false, cab = false } = {}) {
   ctx.fillStyle = mosaic ? '#314958' : '#111416';
   ctx.fillRect(0, 0, width, height);
   ctx.textBaseline = 'middle';
+  if (cab) {
+    if (routes[0]) routeBullet(ctx, routes[0], width / 2, height / 2, Math.min(width, height) * .94);
+    return;
+  }
   if (mosaic) {
     for (const [inset, color, thickness] of [[.014, '#c6c2a0', .04], [.07, '#55948c', .075], [.16, '#aab897', .026]]) {
       ctx.strokeStyle = color; ctx.lineWidth = thickness * height;

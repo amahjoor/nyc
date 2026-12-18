@@ -57,6 +57,23 @@ test('the Union Square L platform uses its own route bullet and changes its depa
   assert.match(boards[0].material.map.image.words.at(-1), /3 min/);
   view.update({ ...journey, remaining: 3 }, frame, frame);
   assert.match(boards[0].material.map.image.words.at(-1), /Arriving/);
+  const cabs=view.train.getObjectByName('Train cab frames'),lamps=view.train.getObjectByName('Directional train lamps');
+  assert.equal(cabs.count,2);
+  assert.equal(lamps.count,4);
+  const faces=view.train.children.filter(m=>m.position.y===2.302 && m.material?.map?.image.words);
+  assert.equal(faces.length,2);
+  assert.equal(faces[0].material.map,faces[1].material.map);
+  assert.deepEqual(faces[0].material.map.image.words,['L']);
+  assert.ok(faces[0].position.z>41.9 && faces[1].position.z<-17.9);
+  for(const direction of [0,1]){
+    const service2={...service,pattern:{...service.pattern,direction}};
+    view.update({...journey,remaining:3,service:service2},frame,frame);
+    for(let i=0;i<4;i++){
+      const tone=new THREE.Color();
+      lamps.getColorAt(i,tone);
+      assert.equal(tone.g>.5,(i<2)===(direction===1),'only the leading car has white lamps');
+    }
+  }
   const newer = subway.table.platforms.Q04;
   const newPortal = { ...portal, stop: 'Q04', station: subway.table.stationAt('Q04') };
   view.preview(newPortal, newer, () => 0);

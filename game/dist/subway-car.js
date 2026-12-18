@@ -154,6 +154,25 @@ function carEnd(){
 function carInterior(){
   const m=builder(),length=19.57;
   m.box(0,CAR_FLOOR-.076,0,2.865,.152,19.79,0x454445,5);
+  // Trucks share the car batch. The wheel treads meet the railheads at -.97.
+  m.box(0,-.329,0,2.63,.38,18.86,gap);
+  for(const x of [-.93,.93])for(const z of [-3.53,0,3.53]){
+    m.box(x,-.45,z,.72,.443,3.4,0x41474b);
+    m.box(x,-.466,z,.757,.048,3.33,seal);
+  }
+  for(const end of [-7.15,7.15]){
+    m.box(0,-.433,end,1.6,.24,3.7,seal);
+    for(const z of [end-1.03,end+1.03]){
+      m.rod([-1.03,-.6,z],[1.03,-.6,z],.091,seal,0);
+      for(const side of [-1,1]){
+        const axle=[side,0,0],origin=[side*.748,-.6,z];
+        m.turn([[0,.0],[.316,-.055],[.378,-.055],[.37,-.04],[.37,.061],[.284,.061],[.229,.018],[.127,.049],[0,.049]],0x525559,0,16,origin,axle);
+        m.rod([side*.875,-.604,z],[side*1.137,-.604,z],.151,gap,0,.146,10,true);
+        m.box(side*.98,-.466,z,.184,.266,.45,0x3f4445);
+      }
+    }
+    for(const side of [-1,1])m.box(side*.922,-.463,end,.182,.227,2.37,0x383b3c);
+  }
   m.box(0,2.706,0,2.99,.182,19.747,cream,4);
   m.box(0,2.575,0,1.104,.085,length,0xd7d6ce);
   for(const side of [-1,1]){
