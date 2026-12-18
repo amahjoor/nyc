@@ -1,6 +1,7 @@
 import * as THREE from './vendor/three.module.min.js';
 import { gradedPanels, gradeShell, storeGrade } from './store-grade.js';
 import { facadeFinish } from './facade-finish.js';
+import { fireEscape, fitEscape } from './fire-escape.js';
 import { createFoundry } from './foundry.js';
 import { buildStreetBays, frontSegments, lobbyRise, reservedSpans } from './street-bays.js';
 import { FLAG, HEIGHT_UNIT, MATERIAL, STYLES } from './facade.js';
@@ -261,41 +262,9 @@ export function buildFacadeDepth(wall, facadeMaterial, depthMaterial, cube, fitt
       }
     }
   }
-  // A landing has a grated outside walkway, short returns at each end and an
-  // open stairwell between them. Flights reverse on alternate floors.
-  for (const l of spans) {
-    const r = l+span, depth = 1.05;
-    const levels = floors.map(row => row.base + (sillFraction-.09)*storey);
-    for (let i = 0; i < levels.length; i++) {
-      const y = levels[i];
-      for (let k = 0; k < 7; k++) {
-        const z = .68+k*.055;
-        box(l,r,y-.07,y,z,z+.033,iron);
-      }
-      for (const edge of [l,r-.58]) box(edge,edge+.58,y-.07,y,.02,.68,iron);
-      box(l,r,y-.12,y-.018,depth-.045,depth+.025,iron);
-      for (const h of [.48,.98]) box(l,r,y+h,y+h+.035,depth-.018,depth+.018,iron);
-      const posts = Math.ceil(span/.18);
-      for (let k = 0; k <= posts; k++) {
-        const u = l+span*k/posts;
-        box(u-.012,u+.012,y,y+.98,depth-.012,depth+.012,iron);
-      }
-      for (const u of [l,r]) {
-        box(u-.026,u+.026,y+.96,y+1.015,.015,depth+.02,iron);
-        for (let k = 1; k <= 5; k++) box(u-.014,u+.014,y,y+.98,k*.17-.014,k*.17+.014,iron);
-        beam(u,y-.72,0,u,y-.1,depth,.054,iron);
-      }
-      if (i+1 === levels.length) continue;
-      const a = i%2 ? r-.3 : l+.3, b = i%2 ? l+.3 : r-.3, next = levels[i+1];
-      for (const z of [.12,.63]) beam(a,y,z,b,next,z,.057,iron);
-      beam(a,y+.77,.63,b,next+.77,.63,.04,iron);
-      const steps = Math.ceil((next-y)/.22);
-      for (let k=1; k<steps; k++) {
-        const u = a+(b-a)*k/steps, h = y+(next-y)*k/steps, half = Math.abs(b-a)/steps*.55;
-        box(u-half,u+half,h-.04,h,.1,.65,iron);
-      }
-    }
-  }
+  const levels=floors.map(row=>row.base+(sillFraction-.09)*storey);
+  const escapes=spans.map(left=>fireEscape(wall,left,span,levels));
+  for(const escape of escapes)fitEscape(escape,box,beam,iron);
   const g = new THREE.BufferGeometry();
   g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
   g.setAttribute('normal',new THREE.Int8BufferAttribute(norm,4,true));
@@ -324,7 +293,7 @@ export function buildFacadeDepth(wall, facadeMaterial, depthMaterial, cube, fitt
     const columns = foundry?.place(wall,{bay,bays,ground,shop:Boolean(flags & FLAG.SHOP),localX,enamel});
     if (columns) frame.add(columns);
   }
-  return {frame, dispose() {
+  return {frame, escapes, dispose() {
     frame.removeFromParent();
     g.dispose();
     for (const child of frame.children) if (child.isInstancedMesh) child.dispose();
@@ -355,6 +324,19 @@ export function createFacadeDepth(facadeMaterial,depthMaterial,heightAt) {
   // camera could approach before the next scan. Terrain updates may
   // arrive from far-away tiles while the camera stands still.
   let revision=0, gradeX=Infinity, gradeZ=Infinity;
+  let platforms=null;
+  const escapes=new Map();
+  function mount(entry){
+    const {detail,anchor,key}=entry;
+    if(!detail.escapes.length || !platforms)return;
+    for(const deck of detail.escapes)deck.y=anchor.elevation+deck.rise;
+    platforms.replace(key,detail.escapes);
+    escapes.set(key,detail.escapes);
+  }
+  function unmount(key){
+    platforms?.replace(key,[]);
+    escapes.delete(key);
+  }
   function removeGrade(record) {
     const fit=fitted.get(record);
     if(!fit)return;
@@ -431,6 +413,12 @@ export function createFacadeDepth(facadeMaterial,depthMaterial,heightAt) {
     }
   }
   return {
+    setPlatforms(next){
+      if(platforms===next)return;
+      for(const key of escapes.keys())unmount(key);
+      platforms=next;
+      for(const entry of active.values())mount(entry);
+    },
     invalidate() { dirty = true; },
     // A projecting sign or fitted canopy occupies the same space as a
     // generated awning. Handle both possible arrival orders of the tiles.
@@ -443,7 +431,11 @@ export function createFacadeDepth(facadeMaterial,depthMaterial,heightAt) {
       rooms = plans;
       refreshFittings();
     },
-    update(records,eye,on) {
+    update(records,eye,on,focus=eye) {
+      // Losing sight of the wall (or opening the map) must not remove
+      // the steps under the player. Retain only nearby off-screen sets.
+      for(const [key,list] of escapes)if(!active.has(key) &&
+          list.every(d=>Math.hypot(d.x-focus.x,d.z-focus.z)>d.a+8))unmount(key);
       if (!on && !enabled) return;
       if (dirty || enabled !== on || Math.hypot(lastX-eye.x,lastZ-eye.z) > 4) {
         const near = [];
@@ -471,9 +463,16 @@ export function createFacadeDepth(facadeMaterial,depthMaterial,heightAt) {
               const t = Math.max(0,Math.min(1,(x*dx+z*dz)/(dx*dx+dz*dz)));
               const distance = Math.hypot(x-t*dx,z-t*dz);
               const range=anchor.fronts[at+2];
-              if (distance > 48 || (range>>>16)-(range&65535)<130 || x*dz-z*dx < -Math.hypot(dx,dz)*.45 || record.emptyFronts?.has(first)) continue;
+              if ((range>>>16)-(range&65535)<130 || record.emptyFronts?.has(first))continue;
+              let occupied=false;
+              if((anchor.fronts[at+4]>>>24)&FLAG.ESCAPE){
+                const sx=focus.x-p[a],sz=focus.z-p[a+2];
+                const u=Math.max(0,Math.min(1,(sx*dx+sz*dz)/(dx*dx+dz*dz)));
+                occupied=(sx-u*dx)**2+(sz-u*dz)**2<4.5**2 && sx*dz-sz*dx>=-.3;
+              }
+              if(!occupied && (distance>48 || x*dz-z*dx < -Math.hypot(dx,dz)*.45))continue;
               const key = node.id+'/'+first;
-              near.push({key,distance:distance-(active.has(key)?3:0),record,anchor,at});
+              near.push({key,distance:(occupied?-10:distance)-(active.has(key)?3:0),record,anchor,at});
             }
           }
         }
@@ -501,7 +500,8 @@ export function createFacadeDepth(facadeMaterial,depthMaterial,heightAt) {
       if(!fitted.get(record)?.shell?.show(wall.first,false)) showOriginal(record,wall.first,false);
       detail.frame.position.y = anchor.elevation;
       record.mesh.add(detail.frame);
-      active.set(key,{key,record,wall,anchor,detail});
+      const entry={key,record,wall,anchor,detail};
+      active.set(key,entry);mount(entry);
     },
     reanchor(sampleStreet=heightAt) {
       heightAt = sampleStreet;
@@ -509,6 +509,7 @@ export function createFacadeDepth(facadeMaterial,depthMaterial,heightAt) {
       for (const entry of active.values()) {
         const {detail,anchor,wall} = entry;
         detail.frame.position.y = anchor.elevation;
+        for(const d of detail.escapes)d.y=anchor.elevation+d.rise;
         if (Math.abs(wall.rise-lobbyRise(wall,anchor.elevation,heightAt)) > .024) {
           release(entry);
           dirty = true;
@@ -524,6 +525,7 @@ export function createFacadeDepth(facadeMaterial,depthMaterial,heightAt) {
     dispose() {
       for (const entry of active.values()) release(entry);
       for (const record of fitted.keys()) removeGrade(record);
+      for(const key of escapes.keys())unmount(key);
       pending=[]; cube.dispose(); fittings.dispose(); foundry.dispose();
     },
   };

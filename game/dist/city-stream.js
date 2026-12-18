@@ -705,7 +705,7 @@ class CityStream {
     if (this.disposed) return;
     if(this.readyArea && (Math.abs(focus.x-this.readyArea.x)>80 || Math.abs(focus.z-this.readyArea.z)>80))this.readyArea=null;
     this.focus = { x: focus.x, z: focus.z };
-    this.facadeDepth.update(this.cache,camera?.position || focus,!overview && altitude < 75);
+    this.facadeDepth.update(this.cache,camera?.position || focus,!overview && altitude < 75,focus);
     const now = Date.now();
     // A change in what is wanted in detail is acted on at once; otherwise three selections a second are enough.
     // A view from above changes what it wants as it moves a fifth of its own height, or that far across the ground.

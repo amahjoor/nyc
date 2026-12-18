@@ -18,11 +18,12 @@ import { Shopping,foodId,pantryItem } from './shopping.js';
 import { leaveMovingCar, stepCarExit } from './car-exit.js';
 import {coreLevel,coreStreetLevel,walkCore} from './core-walk.js';
 import {homeFlight} from './home-stairs.js';
+import {escapePrompt,followEscape,toggleEscape} from './escape-walk.js';
 import {stairSpeed} from './stair-flight.js';
 import { GRAVITY, WALK_SPEED, JOG_SPEED, RUN_SPEED, JUMP_SPEED, stepGroundStride, receiveImpulse, stepImpulse, beginDrop, startTumble } from './character-physics.js';
 import { carCondition, collisionLoad, impactVehicle, repairVehicle, stepVehicleFire, hasDriver, doorPanel, tearDoor } from './vehicle-damage.js';
 import { commitVelocity, resetVehicleDynamics, stepVehicleDynamics, stopVehicleRotation, vehicleTravelSpeed } from './vehicle-dynamics.js';
-import { startKick, tryVault, beginEntry, stepMove, fireGun, reloadGun, toggleGun, carTop, carUnder } from './player-moves.js';
+import { startKick, tryVault, platformGrip, beginEntry, stepMove, fireGun, reloadGun, toggleGun, carTop, carUnder } from './player-moves.js';
 import { planJunction, junctionArms, vehicleAspect } from './signal-plan.js';
 import { laneLayout } from './lanes.js';
 import { fitTrafficLanes, fittedOffset } from './traffic-lanes.js';
@@ -366,7 +367,7 @@ export class Simulation {
     this.elapsed = 0;
     this.roadWetness = 0;
     this._accumulator = 0;
-    this._jumpMode=null;this._footJump=null;
+    this._jumpMode=null;this._footJump=null;this.escapeGuide=null;
     this._impactCooldown = 0;
     this._timeSinceCrime = 100;
     this._lastTarget = null;
@@ -1041,7 +1042,7 @@ export class Simulation {
     Object.assign(this.player, { x: safe.x, z: safe.z });
     this.updateGrounding();
     this._accumulator = 0;
-    this._jumpMode=null;this._footJump=null;this.player.touchdown=null;
+    this._jumpMode=null;this._footJump=null;this.escapeGuide=null;this.player.touchdown=null;
     this._say(target.nearby?`Arrived near ${target.name||'your pin'} on clear ground.`:`Arrived${target.name ? ` at ${target.name}` : ''}.`);
     return { x: this.player.x, z: this.player.z, angle: this.player.angle };
   }
@@ -1134,6 +1135,19 @@ export class Simulation {
     // A camera above the surface can look across a pond. Actors still use
     // shoreline collision; water must not become an infinitely tall wall.
     return Boolean(this._contact(x, z, Math.max(0.01, radius), ignoreWater, baseHeight, undefined, height, apertureBuildings, probe));
+  }
+
+  climbPrompt(){
+    if(!this.moves)return;
+    const hold=platformGrip(this);
+    if(hold)return hold.deck.kind==='escape'?'Grab ladder':'Climb';
+  }
+  escapePrompt(){return escapePrompt(this);}
+  toggleEscape(){return toggleEscape(this);}
+  fireFlight(){
+    const p=this.player;
+    if(!p.grounded || p.mode!=='walk' || this.room || this.subway || p.standing)return null;
+    return this.streetObjects.platforms.floor(p.x,p.z,p.y)?.flight??null;
   }
 
   _footSurface(x,z,options){
@@ -2111,7 +2125,7 @@ export class Simulation {
   _restoreCondition() {
     this.ferry?.release();
     this.fishing?.pack();
-    this._jumpMode=null;this._footJump=null;this.player.touchdown=null;
+    this._jumpMode=null;this._footJump=null;this.escapeGuide=null;this.player.touchdown=null;
     this.shopping.interrupt();
     this.room = null; this.seat = null; this.doorway = null;
     if (this.player.mode === 'bike' || this.player.mode === 'skate') this.player.mode = 'walk';
@@ -2131,7 +2145,7 @@ export class Simulation {
 
   recoverAt(facility, message) {
     this._accumulator = 0;
-    this._jumpMode=null;this._footJump=null;
+    this._jumpMode=null;this._footJump=null;this.escapeGuide=null;
     if (this.onRecovery) this._restoreCondition();
     else this.reset();
     this._say(this.onRecovery ? `${message} Heading to the ${facility}…` : message, 7);
@@ -2999,6 +3013,7 @@ export class Simulation {
 
   _walk(input, dt, jumping = false) {
     const player = this.player;
+    if(this.escapeGuide)input=followEscape(this,input,jumping,dt);
     if(this.fishing?.active && this.fishing.step(input,dt))return;
     if(this.ferry?.ride)return this.ferry.walk(input,dt);
     if(player.water?.exit)return climbOut(player,dt);
@@ -3100,7 +3115,7 @@ export class Simulation {
     const running = input.run && !aiming;
     if(input.run || jumping || player.water || player.swing>0)player.stealth=false;
     const topSpeed = player.water ? (running ? 2.45 : 1.75) : player.stealth ? WALK_SPEED*.62 : (aiming ? WALK_SPEED : running ? RUN_SPEED : input.jog ? JOG_SPEED : WALK_SPEED) * (this.pep > 0 ? 1.15 : 1);
-    const pace = stairSpeed(this.subway?.stairs() ?? homeFlight(this.room),topSpeed);
+    const pace = stairSpeed(this.subway?.stairs() ?? homeFlight(this.room) ?? this.fireFlight(),topSpeed);
     const desiredX = input.moveX / divisor * pace + (player.airCarry?.x||0);
     const desiredZ = input.moveZ / divisor * pace + (player.airCarry?.z||0);
     const air = player.grounded === false;
@@ -3198,8 +3213,9 @@ export class Simulation {
     }
     let next = this._resolvePosition(player.x + player.velocityX * dt, player.z + player.velocityZ * dt, PLAYER_RADIUS, null, player, true, dt);
     if(!jumping && player.grounded && !supportCar){
-      const deck=this.streetObjects.platforms.floor(player.x,player.z,player.y)?.deck;
-      if(deck?.guard && Math.abs(deck.y-player.y)<.12)this.streetObjects.platforms.limit(deck,next,player);
+      const support=this.streetObjects.platforms.floor(player.x,player.z,player.y);
+      const deck=support?.deck;
+      if(deck?.guard && Math.abs(support.elevation-player.y)<.24)this.streetObjects.platforms.limit(deck,next,player);
     }
     // On a vehicle, follow the shell beneath the feet. Its side collider spans
     // the entire cabin and would push a walker on the windshield out to the road.

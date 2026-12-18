@@ -68,15 +68,15 @@ export function tryBusClimb(sim){
   return beginHighClimb(p,nearest,busStance(nearest.frame));
 }
 
-export function beginHighClimb(p,{to,grip,angle,cost},support=null){
-  const from={x:p.x,y:p.y,z:p.z};
-  const reach=(p.height||1.76)*1.097;
-  const rise=Math.max(.19,grip.y-p.y-reach);
+export function beginHighClimb(p,{to,grip,angle,cost,steps=0,ground},support=null){
+  const from=ground||{x:p.x,y:p.y,z:p.z};
+  const reach=(p.height||1.76)*(steps?1.015:1.097);
+  const rise=Math.max(.19,grip.y-from.y-reach-steps*.285);
   const leap=Math.sqrt(2*rise/GRAVITY);
   const align=Math.atan2(Math.sin(angle-p.angle),Math.cos(angle-p.angle));
-  const T=.14+leap+1.39+Math.max(0,cost-.47)*.22;
-  p.move={kind:'climb',bus:!!support?.bus,high:true,t:0,T,from,to,grip,phase:0,support,
-    leap,rise,align,turned:0,transportId:support?p.transportId:null};
+  const T=.14+leap+steps*.245+1.39+Math.max(0,cost-.47)*.22;
+  p.move={kind:'climb',bus:!!support?.bus,high:true,descending:!!ground,t:0,T,from,to,grip,phase:0,support,
+    leap,rise,align,steps,turned:0,transportId:support?p.transportId:null};
   if(!support){p.standing=null;p.airCarry=null;}
   p.velocityX=p.velocityZ=p.vy=p.speed=0;
   p.grounded=false;
@@ -88,19 +88,37 @@ const ease=n=>{const x=clamp(n,0,1);return x*x*(3-2*x);};
 // and then bring the trailing foot onto the roof. The normalised phase
 // also drives the palm and foot targets and the authored climb pose.
 export function stepHighClimb(player,move){
-  const {t,T,from,to,grip,leap,rise}=move;
-  const catchAt=.14+leap,overAt=catchAt+.109;
+  const {T,from,to,grip,leap,rise}=move;
+  const t=move.descending?Math.max(0,T-move.t):move.t;
+  const catchAt=.14+leap,topAt=catchAt+move.steps*.245,overAt=topAt+.109;
+  let lift=0;
+  if(move.steps){
+    const step=clamp((t-catchAt)/.245,0,move.steps);
+    move.ladderTime=step*.245;
+    // One hand keeps its grip while the other reaches past it. Pause
+    // at each real rung, and bring both hands together at the lip.
+    const target=side=>{
+      const start=2*Math.floor((step-side)/2)+side;
+      const first=clamp(start-1,0,move.steps),last=clamp(start+1,0,move.steps);
+      const release=ease((step-start-.09)/.82);
+      const at=first+(last-first)*release;
+      return move.steps-at-(move.steps-at)*ease((step-move.steps+.23)/.23);
+    };
+    move.leftRung=target(0);move.rightRung=target(1);
+    lift=.285*(step-.064*Math.sin(step*2*Math.PI));
+    move.ladderWeight=ease((t-catchAt+.09)/.23)*ease((topAt-t+.14)/.28);
+  }
   const airborne=clamp((t-.14)/leap,0,1);
   const pull=clamp((t-overAt)/(T-overAt),0,1);
-  move.phase=t<=catchAt ? .191*clamp(t/catchAt,0,1):.191+.809*clamp((t-catchAt)/(T-catchAt),0,1);
+  move.phase=t<=topAt ? .191*clamp(t/catchAt,0,1):.191+.809*clamp((t-topAt)/(T-topAt),0,1);
   const approach=ease(t/catchAt),over=ease((pull-.331)/.584);
-  const turn=move.align*ease(t/.264);
+  const turn=move.align*ease(move.t/.264);
   player.angle+=turn-move.turned;move.turned=turn;
   const bx=grip.x-.34*Math.sin(player.angle),bz=grip.z-.34*Math.cos(player.angle);
   player.x=from.x+(bx-from.x)*approach+(to.x-bx)*over;
   player.z=from.z+(bz-from.z)*approach+(to.z-bz)*over;
   const load=.084*ease((t-catchAt)/.109);
-  const atEdge=from.y+rise*airborne*(2-airborne)-load;
+  const atEdge=from.y+rise*airborne*(2-airborne)-load+lift;
   // A parapet stands above the platform. Clear it with the trailing
   // foot before dropping to the planks on the inside.
   const overRim=to.y<grip.y-.05;

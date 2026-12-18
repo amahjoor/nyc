@@ -1,3 +1,5 @@
+import {fireFloor,guardEscape} from './fire-escape.js';
+
 // Elevated, walkable parts of street fixtures. Store these separately from
 // the posts that support them: the pavement underneath is still walkable.
 const cellSize=12;
@@ -46,6 +48,11 @@ export class StreetPlatforms {
     if(!decks)return null;
     let best=null;
     for(const deck of decks){
+      if(deck.kind==='escape'){
+        const hit=fireFloor(deck,along(deck,x,z),across(deck,x,z),y);
+        if(hit && (!best || hit.elevation>best.elevation))best=hit;
+        continue;
+      }
       if(deck.y>y+.13 || deck.y<=(best?.elevation??-Infinity))continue;
       if(Math.abs(along(deck,x,z))>deck.a+.025 || Math.abs(across(deck,x,z))>deck.b+.025)continue;
       best={elevation:deck.y,normal,kind:'platform',deck};
@@ -71,9 +78,24 @@ export class StreetPlatforms {
     const dx=Math.sin(p.angle),dz=Math.cos(p.angle);
     let best=null;
     for(const deck of decks){
-      if(deck.y-p.y<.45 || deck.y+deck.guard>p.y+reach)continue;
+      if(deck.y-p.y<.45)continue;
       const a=along(deck,p.x,p.z),b=across(deck,p.x,p.z);
       const da=dx*deck.tx+dz*deck.tz,db=dx*deck.tz-dz*deck.tx;
+      if(deck.kind==='escape'){
+        // The ladder can be caught from the kerb or a parked vehicle.
+        // Catch the highest reachable rung, not necessarily the first one.
+        const gap=b-deck.b-.06,offset=a-deck.ladder;
+        if(db>-.46 || gap<-.16 || gap>1.35 || Math.abs(offset-da*gap/db)>.78)continue;
+        const grip=onPlatform(deck,deck.ladder,deck.b+.065),cost=Math.hypot(grip.x-p.x,grip.z-p.z);
+        if(cost>1.47 || cost>=(best?.cost??Infinity))continue;
+        const steps=Math.max(0,Math.ceil((grip.y-p.y-reach)/.285));
+        if(steps>deck.rungs)continue;
+        const to=onPlatform(deck,deck.ladder,-.34);
+        if(!clear(grip,to))continue;
+        best={deck,grip,to,cost,angle:Math.atan2(-deck.tz,deck.tx),steps};
+        continue;
+      }
+      if(deck.y+deck.guard>p.y+reach)continue;
       for(const end of [true,false]){
         const sign=Math.sign(end?a:b);
         const half=end?deck.a:deck.b,edge=end?deck.b:deck.a;
@@ -99,7 +121,9 @@ export class StreetPlatforms {
   // A deliberate jump releases the guard and preserves takeoff velocity.
   limit(deck,next,p){
     const a=along(deck,next.x,next.z),b=across(deck,next.x,next.z);
-    const u=clamp(a,.235-deck.a,deck.a-.235),v=clamp(b,.235-deck.b,deck.b-.235);
+    const safe=deck.kind==='escape'?guardEscape(deck,a,b,p):null;
+    const u=safe?.a??clamp(a,.235-deck.a,deck.a-.235);
+    const v=safe?.b??clamp(b,.235-deck.b,deck.b-.235);
     if(u===a && v===b)return;
     const at=onPlatform(deck,u,v);
     next.x=at.x;next.z=at.z;

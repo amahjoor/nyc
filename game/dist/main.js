@@ -1550,6 +1550,7 @@ function action(name,event) {
     const vehicleOnly=name!=='interact', resolving=name==='boardCab' || name==='takeCab';
     if(vehicleOnly && (sim.room || sim.seat))return;
     currentInteractPrompt=null;
+    if(!vehicleOnly && sim.toggleEscape())return;
     if(!vehicleOnly && interactWithTrip(sim))return;
     if(!vehicleOnly && sim.dropPaper()){audio.effect('paper',sim.player,.4,9);return;}
     if(resolving && sim.player.mode!=='walk')return;
@@ -2618,7 +2619,7 @@ function dressPlayer() {
   }).catch(error=>{if(key===playerDesign)playerDesign='';console.warn('The player could not be drawn:',error);});
 }
 /** Put the player's body where the player is, in the pose for what they are doing. */
-let traversalPose,pickupBlendPose,strokePose;
+let traversalPose,pickupBlendPose,strokePose,ladderPose;
 function showPlayer(dt,p,floor,eyeView,riding) {
   const mesh=playerBody.mesh;
   const lensActive=phoneCameraActive();
@@ -2670,7 +2671,8 @@ function showPlayer(dt,p,floor,eyeView,riding) {
   const focusedStep=onFoot && !p.move && !p.cover && !p.stealth && !grabbedPerson && !pickup?.active &&
     Boolean(armed?gunRaised():lockedPerson);
   const flight=striding && homeFlight(sim.room);
-  const climb=flight?climbStride(flight,p):striding?subwayVisit?.climb():null;
+  const outsideFlight=striding && !sim.room && !subwayVisit && sim.fireFlight();
+  const climb=flight || outsideFlight ? climbStride(flight||outsideFlight,p):striding?subwayVisit?.climb():null;
   const pose = animator.update(dt, {
     climb,strike:striking?sim.meleeAction:null,walkStyle: p.walkStyle, speed: p.mode === 'walk' ? (access && !p.move.approach?.length?0:seat?.stepSpeed ?? p.speed) : 0,
     strideScale: playerBody.rig.stride, strideEffort: striding || focusedStep ? p : null, focused:focusedStep,
@@ -2759,6 +2761,11 @@ function showPlayer(dt,p,floor,eyeView,riding) {
     // settle into the pose the player will actually use after the landing.
     traversalPose??=moves.newPose();
     moves.sample(move,phase*moves.clip(move).seconds,traversalPose);
+    if(p.move.ladderWeight>0){
+      ladderPose??=moves.newPose();
+      moves.sample('ladder',p.move.ladderTime,ladderPose);
+      moves.blend(traversalPose,ladderPose,p.move.ladderWeight,traversalPose);
+    }
     const weight=THREE.MathUtils.smoothstep(phase,0,.10)*(1-THREE.MathUtils.smoothstep(phase,.83,1));
     moves.blend(pose,traversalPose,weight,pose);
   }
@@ -2936,14 +2943,19 @@ function showPlayer(dt,p,floor,eyeView,riding) {
     }
   }else if(traversing && !p.move.support){
     const t=p.move.phase??p.move.t/p.move.T,grip=p.move.grip;
-    const w=Math.max(0,Math.min(1,t/.15,(.72-t)/.18));
+    const w=Math.max(0,Math.min(1,t/.17,(.72-t)/.18));
     const {bones,rig}=playerBody;
     for(const side of (move==='climb'?['l','r']:['l'])){
       const hand=bones[rig.index.get('hand_'+side)],offset=side==='l'?.20:-.20;
-      const edge=cashTarget.set(grip.x+Math.cos(p.angle)*offset,grip.y+.025,grip.z-Math.sin(p.angle)*offset);
+      const rung=(side==='l'?p.move.leftRung:p.move.rightRung)??0;
+      const release=Math.sin(Math.PI*(rung%1))*.062;
+      const edge=cashTarget.set(grip.x+Math.cos(p.angle)*offset-Math.sin(p.angle)*release,grip.y+.025-rung*.285,grip.z-Math.sin(p.angle)*offset-Math.cos(p.angle)*release);
       edge.lerp(hand.localToWorld(handStart.copy(gripOffset)),1-w);
       reachWithHand(playerBody,side,gripOffset,edge);
+      const hold=(p.move.ladderWeight||0)*(1-release/.062);
+      if(hold>0)for(const [i,q] of fingerPose(rig,'support',side))bones[i].quaternion.slerp(handTurn.fromArray(q),hold);
     }
+    if(p.move.ladderWeight>0)plantLadderFeet(playerBody,p);
   } else if(p.standing && p.grounded){
     const car=p.standing.bus?streetBuses?.vehicle(p.standing.id)?.frame:sim.cars.find(c=>c.id===p.standing.id);
     if(car)fitVehicleFeet(playerBody,p,car);
@@ -3273,6 +3285,30 @@ const skateEuler = new THREE.Euler();
 // During the mantle each foot rises on the approach side before swinging onto
 // its landing spot. Both soles continue sampling the local roof as the gait resumes.
 const vehicleFoot=new THREE.Vector3(), animatedFoot=new THREE.Vector3(), kneeOut=new THREE.Vector3(), toeAt=new THREE.Vector3();
+function plantLadderFeet(body,p){
+  const {rig,bones}=body,{grip,leftRung,rightRung,steps,ladderWeight}=p.move;
+  const dx=Math.sin(p.angle),dz=Math.cos(p.angle);
+  for(const side of ['l','r']){
+    // The opposite hand moves with a foot. Below the last rung the leg
+    // hangs loose until a bent knee can bring the toe onto the ladder.
+    const index=rig.index.get('foot_'+side),ankle=bones[index];
+    const sign=side==='l'?1:-1;
+    const rung=(side==='l'?rightRung:leftRung)+Math.round(rig.height*.86/.285);
+    const weight=ladderWeight*(1-THREE.MathUtils.smoothstep(rung-steps,.05,.75));
+    if(weight<=0)continue;
+    const swing=Math.sin(Math.PI*(rung%1));
+    const back=.152+.113*swing;
+    ankle.getWorldPosition(animatedFoot);
+    vehicleFoot.set(grip.x+sign*.135*dz-back*dx,grip.y-rung*.285+rig.world[index].p[1]+.013,
+      grip.z-sign*.135*dx-back*dz).lerp(animatedFoot,1-weight);
+    kneeOut.set(sign*dz+.48*dx,.1,-sign*dx+.48*dz).normalize();
+    reachJointChain(bones[rig.index.get('thigh_'+side)],bones[rig.index.get('calf_'+side)],
+      ankle,jointOrigin,vehicleFoot,kneeOut,weight);
+    body.mesh.getWorldQuaternion(skateRotation).multiply(skateParent.fromArray(rig.world[index].q));
+    ankle.parent.getWorldQuaternion(skateParent);
+    ankle.quaternion.slerp(skateParent.invert().multiply(skateRotation),weight*(1-.49*swing));
+  }
+}
 function fitVehicleFeet(body,p,car){
   const {rig,bones}=body, move=p.move, sx=Math.sin(p.angle), sz=Math.cos(p.angle);
   for(const side of ['l','r']){
@@ -4050,7 +4086,7 @@ function updateFirstPerson(look,vertical,dt,onPitch){
   }else{
     if(p.mode==='bike'||p.mode==='skate'||sim.seat){headTurn=clamp(headTurn+look,-1.95,1.95);yaw=p.angle+headTurn;}
     else if(!interaction?.reading?.held){yaw+=look;if(!p.inPickup && !p.reaction && !p.move && !(p.swing>0 && sim.meleeAction?.target) && !ending)p.angle=yaw;}
-    const floor=(p.y??roomGroup?.userData.floorY??0)+(subwayVisit?.stairs()?.offset??0);
+    const floor=(p.y??roomGroup?.userData.floorY??0)+(subwayVisit?.stairs()?.offset??sim.fireFlight()?.offset??0);
     const height=playerBody?.rig.height??PLAYER_LOOK.height;
     let eyeHeight=height-.12+seatEyeOffset(sim.seat,height);
     if(sim.seat && seatedEyeStart!==null)eyeHeight+=(seatedEyeStart-(height-.12))*(1-sim.seat.weight);
@@ -4568,6 +4604,8 @@ function updateCamera(dt,roomTilt) {
 function interactionPrompt() {
   const p=sim.player, trip=tripAction(sim);
   const interact=touch=>({touch}), vehicle=touch=>({key:'F',touch});
+  const route=sim.escapePrompt();
+  if(route)return interact(sim.escapeGuide?'STOP':route==='Climb down'?'DOWN':'UP');
   const harbor=sim.ferry?.prompt();
   if(harbor)return interact(harbor.touch);
   if(sim.fishing?.active)return interact(rodButton(sim.fishing.active));
@@ -4833,6 +4871,7 @@ function frame(now) {
   const playerAltitude=(sim.player.y||0)-groundHeight(sim.player.x,sim.player.z);
   viewHeight=Math.max(0,camera.position.y-groundHeight(camera.position.x,camera.position.z),playerAltitude);
   aloft=started&&!cityView&&!switchShot.active&&aboveTheStreet(viewHeight,aloft);
+  world.facadeDepth?.setPlatforms?.(sim.streetObjects.platforms);
   if(!traveling)world.update(sim.player,camera,{overview:cityView||!started,altitude:started&&!cityView?viewHeight:0,collisionAltitude:Math.max(0,playerAltitude-35),view:started?buildingView():null});
   world.tankModels.look(streetCamera);
   // Under the shot the ground is painted for the place and the height in the picture; otherwise for the street the player is on.
@@ -5297,6 +5336,12 @@ function frame(now) {
     }
     const kitchen=pizzaShift?.prompt();
     if(kitchen && !tripAction(sim))hint='E · '+kitchen.label+(kitchen.op==='clock'?'   G · Order food':'');
+    const escape=sim.escapePrompt();
+    if(escape)hint='E · '+escape;
+    else if(!hint && onFoot && started && !mapOpen && !cityView){
+      const grab=sim.climbPrompt();
+      if(grab)hint='Space · '+grab;
+    }
     hud.text('place-hint',hint);
     $('place-hint').hidden=!hint;
   }
@@ -5497,6 +5542,10 @@ function markDoors(){
 // Door contact is sampled every movement frame, independent of the slower sign/HUD lookup.
 function selectDoorway(){
   if(sim.room||!storefronts)return;
+  const p=sim.player;
+  if(p.standing || p.move?.high || sim.streetObjects.platforms.floor(p.x,p.z,p.y)){
+    sim.doorway=null;return;
+  }
   let nearest=null, best=5;
   if(sim.player.mode==='walk')for(const view of storefronts.rooms){
     const distance=Math.hypot(sim.player.x-view.plan.x,sim.player.z-view.plan.z);
@@ -5507,6 +5556,8 @@ function selectDoorway(){
 }
 function canOpenDoor(front){
   if(!front||sim.player.mode!=='walk'||sim.room||!shopOpen(front.place))return false;
+  const p=sim.player;
+  if(p.standing || p.move?.high || sim.streetObjects.platforms.floor(p.x,p.z,p.y))return false;
   const at=roomLocal(front,sim.player.x,sim.player.z);
   return Math.abs(at.a)<=1.1&&at.b<=0&&at.b>=-1.65;
 }
