@@ -169,6 +169,7 @@ import { aboveTheStreet } from './aloft.js';
 import { cycleBalance, fitCyclist, placeCycle, PEDAL_PERIOD } from './cycling.js';
 import { indexBikeLanes, createLaneMarkings, bikeLaneParking } from './bike-lanes.js';
 import { createBikeTraffic } from './bike-traffic.js';
+import {fitBoardRecovery} from './skate-recovery.js';
 import { createSkateboard } from './skateboard.js';
 import { createBikeShare, planBikeDocks, createBikeDocks } from './bikes.js';
 import { menuFor } from './menu.js';
@@ -2834,6 +2835,8 @@ function showPlayer(dt,p,floor,eyeView,riding) {
     const sin=Math.sin(p.angle),cos=Math.cos(p.angle);
     fitPitchFeet(playerBody.rig,playerFitted,(x,z)=>sportsCourts.floorAt(pickup.courtId,p.x+x*cos+z*sin,p.z-x*sin+z*cos)-p.y);
   }
+  if(sim.looseBoard?.pickup && boardMesh?.visible && !held && !p.reaction && !p.move)
+    fitBoardRecovery(playerBody.rig,playerFitted,p,sim.looseBoard,boardMesh);
   if(p.pickupHands)fitBasketballHands(playerBody.rig,playerFitted,p.pickupHands);
   if(p.mode==='bike')fitCyclist(playerBody.rig,playerFitted,bikePedal*2*Math.PI/PEDAL_PERIOD,bikeStance.footDown,sim.bike.motion);
   if(p.reaction?.fall && (!ending || p.reaction.train))fitFallPose(playerBody.rig,playerFitted,p.reaction,p.angle);
