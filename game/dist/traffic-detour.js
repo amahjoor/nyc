@@ -163,7 +163,7 @@ export function noteBlockage(sim,car,leader,walker,signal,dt){
   // curb isn't evidence of an obstruction.
   const fixed=car._stuckTime>.24 || car._contactUntil>sim.elapsed;
   if(car.speed>.51 || car.siren || car.errand || car.cabBay || car.threat || car.parked || !car._edge ||
-     car._cruise<.5 || car._merge?.committed && !fixed || signal<.6){
+     car._cruise<.5 || signal<.6){
     car._jam=0;return;
   }
   const stopped=leader && Math.abs(leader.speed||0)<.42 && (leader.parked || leader.destroyed ||
@@ -174,6 +174,9 @@ export function noteBlockage(sim,car,leader,walker,signal,dt){
   if(car._jam>(car.hired?1:3))car._edge._blockedAt=sim.elapsed;
   // An unmeasured road has no guarantee that a second car can fit.
   if(!sim.trafficSurface && !car.hired && !waiting && !fixed)return;
+  // Let a lane change start normally. If a pedestrian has stopped
+  // in front of the original lane the merge can itself need a reverse.
+  if(car._merge?.committed && !fixed && sim.elapsed-car._merge.since<3)return;
   if(car._jam<(car.rideHurry?.75:car.hired?1.9:fixed?1.2:3.3) || car._retryPass>sim.elapsed)return;
   car._retryPass=sim.elapsed+1.12+(car._pace??.5)*.6;
   const plan=choose(sim,car);

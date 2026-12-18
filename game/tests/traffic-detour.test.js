@@ -2,9 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Simulation} from '../dist/simulation.js';
 
-function street({queue=1,width=10,at=12,bike=false,hired=false,hurry=false}={}){
+function street({queue=1,width=10,at=12,avenue=false,bike=false,hired=false,hurry=false}={}){
   const sim=new Simulation({bounds:{minX:-550,maxX:550,minZ:-550,maxZ:550},
-    roads:[{id:1,name:'Canal St',width,points:[[0,-350],[0,350]]}],buildings:[],spawn:{x:18,z:10,angle:0},missionPoints:[]});
+    roads:[{id:1,name:'Canal St',width,...(avenue?{oneway:'yes',kind:'residential',roadwayType:1,fromLevel:13,toLevel:13}:{}),points:[[0,-350],[0,350]]}],buildings:[],spawn:{x:18,z:10,angle:0},missionPoints:[]});
   const [edge,opposing]=sim._graph.edges;
   const lane=z=>sim._lanePoint(edge,(350+z)/700);
   const cars=Array.from({length:queue},(_,i)=>sim._makeCar('driver'+i,hired?'taxi':'sedan',lane(-i*8),0,edge));
@@ -48,6 +48,26 @@ test('a driver angled towards a parked car completes a clear sweeping turn witho
   }
 });
 
+test('turning off Elizabeth, roll through the junction past a car at the far kerb',()=>{
+  const both={oneway:'yes',kind:'residential',roadwayType:1,fromLevel:13,toLevel:13};
+  const sim=new Simulation({bounds:{minX:-550,maxX:550,minZ:-550,maxZ:550},
+    roads:[{...both,id:1,name:'Elizabeth',width:7.32,points:[[0,-350],[0,0]]},
+      {...both,id:2,name:'Bleecker',width:9.83,points:[[0,0],[350,0]]}],
+    buildings:[],spawn:{x:18,z:24,angle:0},missionPoints:[]});
+  const [approach,exit]=sim._graph.edges;
+  const far=sim._lanePoint(exit,0),bend=sim._lanePoint(approach,1);
+  const car=sim._makeCar('turning','sedan',sim._lanePoint(approach,.94),0,approach);
+  const parked=sim._makeCar('kerb','sedan',{x:bend.x+6,z:far.z+3.03},exit.angle);
+  sim.cars=[car,parked];sim.fitRoads(()=>'road',1);
+  Object.assign(car,{speed:3,_cruise:5,_lane:0});
+  for(let i=0;i<16*30;i++){
+    sim.step({},1/30);
+    assert.equal(sim._vehicleHit(car),null);
+  }
+  assert.equal(car._edge,exit);
+  assert.ok(car.x>24);
+});
+
 test('a file of ordinary drivers passes a stranded cyclist or empty car and rejoins its block',()=>{
   for(const bike of [true,false]){
     const {cars,step,x,edge}=street({queue:3,bike});
@@ -58,6 +78,16 @@ test('a file of ordinary drivers passes a stranded cyclist or empty car and rejo
       assert.ok(car.z>25 && Math.abs(car.x-x)<.2);
     }
   }
+});
+
+test('a stopped pedestrian at the start of a merge still leaves the driver a way round',()=>{
+  const {sim,step,lead,edge,actor,x}=street({width:10.97,avenue:true});
+  sim.cars.splice(sim.cars.indexOf(actor),1);
+  Object.assign(lead,{speed:0,_lane:1,_merge:{edge,to:1,side:1,committed:true,since:0}});
+  Object.assign(sim.player,{x,z:4.9});
+  step(3,c=>assert.ok(c.z<1.2 && !c._bypass));
+  step(16,()=>assert.equal(sim._nearCar(x,4.9,.5),null));
+  assert.ok(lead.z>28 && lead._lane===1 && Math.abs(lead.x-sim._lanePoint(edge,.5,1).x)<.15);
 });
 
 test('a cab boxed in at the nose checks behind, backs up and keeps its itinerary',()=>{

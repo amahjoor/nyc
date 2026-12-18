@@ -3786,7 +3786,7 @@ export class Simulation {
         }
       }
       if (along > 0 && along < sight && across < 1.95) {
-        if(guided && other.parked && car.speed<3.1 && clearsKerb(car,other,edge.angle,curvature)){
+        if(guided && other.parked && car.speed<3.1 && clearsKerb(car,other,arc && station>0?Math.atan2(arc.vx,arc.vz):edge.angle,curvature)){
           desiredSpeed=Math.min(desiredSpeed,2.6);
           continue;
         }
