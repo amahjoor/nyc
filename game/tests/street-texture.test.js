@@ -42,3 +42,22 @@ test('near and distant wearers share an upgrade, with safe release while decodin
     else delete globalThis.createImageBitmap;
   }
 });
+
+test('the fit has dyed fabric and flat normals while textures arrive',async t=>{
+  t.mock.method(globalThis,'fetch',async url=>({ok:true,blob:async()=>url}));
+  const make=globalThis.createImageBitmap,original=globalThis.ImageData;
+  globalThis.ImageData=class{constructor(data,w,h){Object.assign(this,{data,width:w,height:h});}};
+  globalThis.createImageBitmap=async(_file,{resizeWidth})=>({width:resizeWidth});
+  try{
+    const fabric=picture('swatch.webp',{maxEdge:384,swatch:0xeaa480});
+    const normal=picture('flat.webp',{maxEdge:192,colour:false});
+    assert.deepEqual([...fabric.image.data],[234,164,128,255]);
+    assert.deepEqual([...normal.image.data],[128,128,255,255]);
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.equal(fabric.image.width,384);assert.equal(normal.image.width,192);
+    releasePicture(normal);releasePicture(fabric);
+  }finally{
+    if(original)globalThis.ImageData=original;else delete globalThis.ImageData;
+    if(make)globalThis.createImageBitmap=make;else delete globalThis.createImageBitmap;
+  }
+});

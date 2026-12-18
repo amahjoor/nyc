@@ -113,7 +113,9 @@ function wardrobeMaps(layers,distant=false) {
     const fixed=new THREE.Color(layer.colour ?? 0xffffff), base=new THREE.Color(layer.dyeBase ?? 0xffffff);
     dyes.push(new THREE.Vector4(fixed.r,fixed.g,fixed.b,{top:1,bottom:2,fixed:3}[layer.tint] || 0));
     bases.push(new THREE.Vector4(layer.dyeBase ? base.r : -1,base.g,base.b,1/Math.max(.02,layer.shade ?? .2)));
-    return {map:sampler(maps,picture(layer.map,{maxEdge:512,distant})),
+    const swatch=layer.dyeBase!=null?base.getHex():layer.tint?
+      new THREE.Color().setScalar(layer.shade??.2).getHex():undefined;
+    return {map:sampler(maps,picture(layer.map,{maxEdge:512,distant,swatch})),
       normal:sampler(normals,picture(layer.normalMap,{colour:false,maxEdge:320,distant})),roughness:layer.roughness};
   });
   return {maps,normals,dyes,bases,surfaces,fabric:layers.map(p=>p.fabric||0),hatLayer:layers.findIndex(layer=>layer.hat)+1};
@@ -574,6 +576,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
     carryingCoffee(actor){return cups.ready(actor,tick);},
     group,types,rows,ask,seconds:clip=>rowFor(clip).seconds,
     ready:id=>Boolean(types.get(id)?.near),
+    prepare:id=>ask(id,21,tick),
     get anyReady(){for(const entry of types.values()) if(entry?.near)return true; return false;},
     begin(dt=0,player=null,rain=false){
       wet=Boolean(rain);

@@ -32,13 +32,14 @@ function loadStreetPicture(texture,record,edge){
       texture.dispose();
       prior.close?.();
     }
+    record.swatch=null;
     texture.image=image;
     texture.flipY=flipY;
     texture.needsUpdate=true;
   };
   decodeWardrobe(record.url,edge).then(image=>{
     if(image)show(image,false);
-    else if(users.get(texture)===record && !texture.image && record.edge===edge){
+    else if(users.get(texture)===record && (!texture.image || texture.image===record.swatch) && record.edge===edge){
       crowdLoader.load(record.url,source=>show(source,true));
     }
   });
@@ -50,7 +51,7 @@ export function refinePicture(texture){
 }
 
 /** A picture from dist/human/tex, loaded once however many people wear it. */
-export function picture(name, { colour = true, base = './human/tex/', maxEdge=0, distant=false, guestStyle='' } = {}) {
+export function picture(name, { colour = true, base = './human/tex/', maxEdge=0, distant=false, guestStyle='', swatch=0x7c7977 } = {}) {
   if (!name) return null;
   const url = new URL(name, new URL(base, import.meta.url)).href;
   const key = maxEdge + (colour ? '/colour/' : '/data/') + guestStyle + url;
@@ -61,6 +62,14 @@ export function picture(name, { colour = true, base = './human/tex/', maxEdge=0,
       texture.name='Crowd '+name.slice(name.lastIndexOf('/')+1);
       texture.anisotropy=4;
       const record={key,count:0,url,limit:maxEdge};
+      // A character can be fitted before the image decoder returns.
+      // Start with the garment's dye base and a flat tangent normal so
+      // that a pending sampler cannot turn the entire outfit black.
+      if(typeof ImageData==='function'){
+        const rgb=colour?swatch:0x8080ff;
+        texture.image=record.swatch=new ImageData(new Uint8ClampedArray([rgb>>16&255,rgb>>8&255,rgb&255,255]),1,1);
+        texture.needsUpdate=true;
+      }
       users.set(texture,record);
       loadStreetPicture(texture,record,distant?Math.min(maxEdge,colour?192:112):maxEdge);
     }
