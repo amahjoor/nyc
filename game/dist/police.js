@@ -84,6 +84,7 @@ export class Police {
 
   /** Everything forgotten at once: the player was arrested, put in hospital, or has travelled. */
   clear() {
+    this.encounters?.finish();
     this.state = 'clear';
     this.fieldOfficers = [];
     this.lastKnown = null;
@@ -189,7 +190,7 @@ export class Police {
     return !this.localResponders || this.localResponders.has(unit.id) || this.localResponders.has(unit.carId);
   }
 
-  responding(car) { return this.stars>0 && this._assigned(car); }
+  responding(car) { return this.stars>0 ? this._assigned(car) : !!this.encounters?.responding(car); }
 
   _activeRoom() {
     const {room,doorway} = this.sim;
@@ -759,6 +760,7 @@ export class Police {
     const sim = this.sim;
     car._sceneBrake=false;
     if (car._crewOut) { car.speed = 0; car.siren = this.responding(car); return true; }
+    if (!this.stars && this.encounters?.responding(car))return this.encounters.drive(car,dt);
     if (this.state === 'clear' || !this._assigned(car)) {
       if (car._direct) this._rebind(car);
       return false;
@@ -1197,6 +1199,7 @@ export class Police {
       // Left behind with no car to go back to.
       if (away > 150) { this._board(officer, car); continue; }
       if (officer.room) { this._insideOfficer(officer,dt,chase,stars,speed);this._takeKnee(officer,dt,false); continue; }
+      const street=clear && this.encounters?.duty(officer);
       const inactive = clear || !this._assigned(officer);
       if (inactive && !car && !officer.post) { this._board(officer,car); continue; }
       const responding = !inactive && this.searchRoom && distance(officer,this.searchRoom.plan)<WATCH+12;
@@ -1230,7 +1233,11 @@ export class Police {
       const shooting = !stop && chase && !officer.returning && (stars >= 3 || (stars === 2 && this.armed));
       let target, pace = OFFICER.run, hold = 1.3;
       officer.aiming = false;
-      if(escort && stop.stage!=='cuff'){
+      if(street){
+        target=street.target;hold=street.hold;pace=street.pace;
+        officer.cuffing=!!street.cuff;officer.returning=false;
+      }
+      else if(escort && stop.stage!=='cuff'){
         target=stopTarget(stop,player.move);hold=.03;
         pace=stop.stage==='exit'?3.4:Math.min(5,1.1+distance(officer,target));
         officer.returning=false;
@@ -1287,7 +1294,7 @@ export class Police {
           continue;
         }
       }
-      const facing = (escort && (gap<1.48 || stop.stage==='exit')) || officer.aiming || (!doorTarget && moved < 1e-4) ? Math.atan2(player.x - officer.x, player.z - officer.z) : heading;
+      const facing = street ? heading : (escort && (gap<1.48 || stop.stage==='exit')) || officer.aiming || (!doorTarget && moved < 1e-4) ? Math.atan2(player.x - officer.x, player.z - officer.z) : heading;
       officer.angle += turnDelta(officer.angle, facing) * (1 - Math.exp(-12 * dt));
       // Nobody shoots on the run. Standing with the player in sight, the gun
       // comes up, the aim settles over a couple of seconds, and it is lost
