@@ -152,4 +152,96 @@ export function terminal(kit,room){
     }
   }
   celestialVault(kit,top);
+  fortySecond(kit,y);
+}
+
+// Three deep arched openings, fluted paired columns, the projecting
+// cornice and a clock mark the public 42nd Street entrance.
+function fortySecond(kit,y){
+  const {m,lights,screens}=kit;
+  const front=1.157,r=6.23,head=y+16.42,base=y+7.27,stone=0xdcc8aa;
+  function cornice(h,d){
+    m.box(0,h-.25,front,62.31,.56,d-.2,stone,LIMESTONE);
+    m.box(0,h+.089,front,62.46,.144,d,cap);
+    for(let i=-48;i<=48;i++)m.box(i*.63,h-.578,front+d*.36,.224,.262,.415,marble);
+  }
+  for(const x of [-16.16,0,16.16]){
+    fanlight(m,x,head,front,r,y+24.822,stone,LIMESTONE,cap);
+    for(let j=-12;j<=12;j++){
+      const dx=j*r/12,top=head+Math.sqrt(r*r-dx*dx);
+      const h=top-base;
+      m.box(x+dx,base+h/2,.878,.533,h,.21,0x465253);
+      m.box(x+dx,base+h/2,1.049,j%4?.057:.206,h,.174,0x30312e);
+      if(j%4===0){
+        m.box(x+dx,base+.544,1.078,.486,1.149,.306,brass,ALLOY);
+        m.box(x+dx,top-.651,1.085,.381,1.148,.284,brass,ALLOY);
+      }
+    }
+    for(let j=0;j<14;j++){
+      const h=j*1.067;
+      const t=h+base-head;
+      m.box(x,base+h,1.016,t>0?2*Math.sqrt(r*r-t*t):2*r,j%5?.056:.148,.215,bronze);
+    }
+    for(const s of [-1,1]){
+      m.box(x+s*7.154,y+15.723,.951,1.866,18.2,.421,stone,LIMESTONE);
+      m.box(x+s*7.59,y+3.745,.872,1.54,7.4,.821,marble,LIMESTONE);
+    }
+    if(x){
+      for(const j of [-1,0,1]){
+        m.box(x+j*4.403,y+2.462,.939,3.688,4.431,.174,bronze);
+        for(let k=-1;k<=1;k++){
+          m.box(x+j*4.403+k*1.128,y+2.151,1.036,1.012,3.462,.038,0x3d4643);
+          m.box(x+j*4.403+k*1.128,y+3.844,1.079,1.002,.041,.06,brass,ALLOY);
+        }
+        lights.box(x+j*4.403,y+4.377,1.071,3.149,.27,.071,0xffebc1);
+      }
+    }else{
+      for(const s of [-1,1]){
+        for(let i=0;i<3;i++){
+          const a=s*(2.357+i*1.778);
+          m.box(a,y+1.787,1.012,1.726,3.579,.104,bronze);
+          m.box(a,y+2.118,1.097,1.535,2.426,.074,0x364140);
+          m.box(a,y+1.81,1.161,.039,3.45,.046,brass,ALLOY);
+        }
+      }
+      screens.caption('GRAND CENTRAL TERMINAL','#4d402f','#e0ceb2')(0,y+5.296,1.473,12.642,1.563);
+      m.box(0,y+3.526,.928,13.46,.173,1.751,bronze);
+      for(let i=-6;i<=6;i++)lights.box(i*.982,y+3.416,1.655,.58,.046,.11,0xffddb5);
+    }
+    m.box(x,y+5.646,.889,14.711,2.184,1.057,stone,LIMESTONE);
+  }
+  for(const s of [-1,1]){
+    const u=27.575*s;
+    m.box(u,y+12.381,.784,6.914,24.768,.77,stone,LIMESTONE);
+    for(const row of [0,1,2])for(const col of [-1,1]){
+      const x=u+col*1.434,v=y+4.648+row*7.48;
+      m.box(x,v,1.212,2.256,4.365,.142,0x353833);
+      for(let i=-1;i<=1;i++)m.box(x+.502*i,v,1.351,.091,4.351,.115,bronze);
+      for(let i=-2;i<=2;i++)m.box(x,v+i*.701,1.36,2.251,.082,.115,bronze);
+      m.box(x,v-2.188,1.307,2.584,.216,.576,marble,LIMESTONE);
+    }
+    for(const at of [8.085,24.203])for(const offset of [-.777,.777]){
+      const x=s*at+offset,origin=[x,base,1.464];
+      m.turn([[.782,0],[.782,.383],[.692,.44],[.589,.676],[.55,15.582],[.69,15.837],[.779,16.391]],marble,LIMESTONE,20,origin);
+      for(let k=-4;k<=4;k++){
+        const a=k*.348;
+        m.rod([x+Math.sin(a)*.575,base+.852,1.464+Math.cos(a)*.575],
+          [x+Math.sin(a)*.541,base+15.541,1.464+Math.cos(a)*.541],.045,cap,0,.042,5);
+      }
+      m.box(x,y+23.727,1.402,1.821,.399,1.498,cap);
+    }
+  }
+  cornice(y+7.221,2.231);cornice(y+24.768,2.72);
+  m.box(0,y+26.312,.92,62,2.977,.776,plaster,LIMESTONE);
+  cornice(y+27.832,1.781);
+  for(let i=-41;i<=41;i++)m.box(i*.738,y+28.651,1.312,.285,1.639,.364,marble);
+  m.box(0,y+29.537,1.308,62,.272,.613,cap);
+  for(const s of [-1,1]){
+    for(let i=0;i<8;i++){
+      const x=s*(3.196+i*.412),v=y+28.36+(7-i)*.282;
+      m.box(x,v,1.901,.594,(8-i)*.701,.97,cap,LIMESTONE,0,-s*.193);
+    }
+  }
+  m.turn([[2.53,.077],[2.694,.355],[2.911,.42],[3.03,.142]],marble,LIMESTONE,56,[0,y+29.15,2.134],[0,0,1]);
+  clockFace(kit,0,y+29.15,2.623,2.457);
 }

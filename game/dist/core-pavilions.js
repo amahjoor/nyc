@@ -56,7 +56,7 @@ function canopy(kit,room){
   for(let i=0;i<=6;i++){
     const u=(i/6-.5)*w,v=(i+1)/6*w-w/2;
     m.box(u,h/2,.035,.056,h,.05,seam);
-    if(i!==6)m.rod([u,i%2?.04:h,.26],[v,i%2?h:.04,.26],.216,chalk,0,.218,12,true);
+    if(i!==6)m.rod([u,i%2?h:.04,.26],[v,i%2?.04:h,.26],.216,chalk,0,.218,12,true);
   }
   for(const s of [-1,1]){
     const x=s*w*.5;
