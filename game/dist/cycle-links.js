@@ -9,8 +9,8 @@ export function cyclePoint(edge,d){
 
 // Wheel travel, braking and steering all measure the same curve. Using
 // the raw cubic parameter as distance makes the rider lurch in a turn.
-function cubic({a,b,arm},t){
-  const u=1-t, x1=a.x+a.dx*arm,z1=a.z+a.dz*arm,x2=b.x-b.dx*arm,z2=b.z-b.dz*arm;
+function cubic({a,b,arm,lead=arm},t){
+  const u=1-t, x1=a.x+a.dx*lead,z1=a.z+a.dz*lead,x2=b.x-b.dx*arm,z2=b.z-b.dz*arm;
   const x=u*u*u*a.x+3*u*u*t*x1+3*u*t*t*x2+t*t*t*b.x;
   const z=u*u*u*a.z+3*u*u*t*z1+3*u*t*t*z2+t*t*t*b.z;
   const dx=u*u*(x1-a.x)+2*u*t*(x2-x1)+t*t*(b.x-x2);
@@ -30,18 +30,19 @@ export function onCycleLink(link,d){
   return cubic(link,(lo+(d-lengths[lo])/(lengths[hi]-lengths[lo]))/(lengths.length-1));
 }
 
-function join(a,edge,r,ctx,heightAt,requireRoad=false,arrive=0){
+function join(a,edge,r,ctx,heightAt,requireRoad=false,arrive=0,lead,clear){
   const b=cyclePoint(edge,arrive),gap=Math.hypot(b.x-a.x,b.z-a.z);
   const dot=a.dx*b.dx+a.dz*b.dz;
   const arm=gap*(dot<-.94?.66:.42);
-  const lengths=[0],link={a,b,arm,lengths,d:0,edge,arrive,start:r.edge.lane.length};
+  const lengths=[0],link={a,b,arm,lead,lengths,d:0,edge,arrive,start:r.edge.lane.length};
   let prev=a,length=0,unknown=0;
-  const n=Math.max(12,Math.ceil(gap/.39));
+  const n=Math.max(12,Math.ceil(clear?(gap+lead)/.27:gap/.39));
   for(let i=1;i<=n;i++){
     const p=cubic(link,i/n);
     const y=heightAt(p.x,p.z,edge.lane.level);
     if(y==null || Math.abs(y-r.y)>2.5 || ctx.blocked?.(p.x,p.z,y))return null;
     const step=Math.hypot(p.x-prev.x,p.z-prev.z);
+    if(clear && (!clear(p,length+step) || p.dx*prev.dx+p.dz*prev.dz<.94))return null;
     if(requireRoad && !ctx.rideable?.(p.x,p.z,y,edge.lane) && !ctx.onTrack?.(p.x,p.z)){
       // An unlabelled seam between two pavement polygons is different
       // from a mapped sidewalk. Bound its actual run along the curve.
@@ -55,6 +56,30 @@ function join(a,edge,r,ctx,heightAt,requireRoad=false,arrive=0){
   link.length=length;
   link.speed=dot>.88?r.cruise:Math.max(1.45,Math.min(r.cruise,Math.sqrt(2.5*length/Math.acos(Math.max(-1,dot)))));
   return link;
+}
+
+// A stopped rider can turn the bars and push off away from a bumper.
+// Aim back at the same wheel track, carrying on across a short junction
+// only along the exit that was already chosen.
+export function cyclePullout(r,ctx,heightAt,clear){
+  const next=r.bridge || (r.edge.lane.length-r.d<7.6 && r.next);
+  const edge=next?next.edge:r.edge;
+  if(edge.lane.level!==r.edge.lane.level)return null;
+  const arrive=Math.min(edge.lane.length-.5,next?next.arrive+7.6:r.d+9.6);
+  const b=cyclePoint(edge,arrive),gap=Math.hypot(b.x-r.x,b.z-r.z);
+  if(gap<5.8 || gap>16)return null;
+  const yaw=Math.atan2(b.x-r.x,b.z-r.z),prefer=edge.lane.trafficSide||1;
+  for(const width of [0,1.22,1.86,2.5,3.1]){
+    for(const side of (width?[prefer,-prefer]:[1])){
+      const offset=side*width*2.25,forward=gap*(width?.22:.42);
+      const angle=yaw+Math.atan2(offset,forward);
+      if(Math.cos(angle-r.heading)<.18)continue;
+      const a={x:r.x,z:r.z,dx:Math.sin(angle),dz:Math.cos(angle)};
+      const link=join(a,edge,r,ctx,heightAt,true,arrive,Math.hypot(forward,offset),clear);
+      if(link)return link;
+    }
+  }
+  return null;
 }
 
 // Use the directed road graph beyond a marked lane. Keep to the right

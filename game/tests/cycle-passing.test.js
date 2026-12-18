@@ -73,6 +73,28 @@ test('a blocked curb gives no permission to bypass through the sidewalk or on a 
   assert.ok(riders[0].z>58);
 });
 
+test('a rider boxed in at the Bowery can push off around a stopped bumper without snapping',async()=>{
+  // Rotate the measured positions to our north/south test lane.
+  const sin=Math.sin(1.07125),cos=Math.cos(1.07125);
+  for(const sign of [-1,1]){
+    const car={x:sign*(1.194*cos-2.17*sin),z:46+1.194*sin+2.17*cos,angle:sign*(2.88-1.07125),speed:0};
+    const {run,riders,ctx}=await street(1,{blocked:()=>false,cars:[car],rideable:()=>false});
+    const [r]=riders;
+    r.speed=0;
+    run(5);
+    assert.equal(r.z,46);
+    ctx.rideable=x=>sign*x>=0;
+    let swung=false;
+    run(12,30,r=>{
+      const u=r.x-car.x,v=r.z-car.z,dx=Math.sin(car.angle),dz=Math.cos(car.angle);
+      const f=Math.max(-1.41,Math.min(1.41,u*dx+v*dz));
+      assert.ok(Math.hypot(u-f*dx,v-f*dz)>1.48);
+      if(sign*r.x>1)swung=true;
+    });
+    assert.ok(swung && r.z>62 && r.x===0);
+  }
+});
+
 test('a rider can give a parked car full width when there is room',async()=>{
   const {run,riders}=await street(1,{blocked:()=>false,cars:[{x:0,z:54,y:0,angle:0,parked:true}]});
   run(11,30,r=>{

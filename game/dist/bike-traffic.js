@@ -9,7 +9,7 @@ import { streetFrustum } from './street-instances.js';
 import { streetShadows } from './street-shadows.js';
 import { cycleBalance, PEDAL_PERIOD } from './cycling.js';
 import {cyclePoint as point,cycleExit,onCycleLink} from './cycle-links.js';
-import { passingOffset, passingPoint, scanCyclePath } from './cycle-passing.js';
+import { passingOffset, passingPoint, rideAroundCar, scanCyclePath } from './cycle-passing.js';
 import { vehicleAspect, stopDistance } from './signal-plan.js';
 
 // Only consult the intersection at the approaching end of this block. An
@@ -71,6 +71,11 @@ function riderLimit(r,context,riders,dx,dz) {
     // Stop far enough back to steer round a door or the rear bumper.
     // At a wheel's length even a fully clear adjacent lane is useless.
     const stationary=Math.abs(car.speed||0)<.3;
+    // The tangent to a tight bend can point through a bumper while
+    // the wheels clear it. Resume normal yielding as soon as it moves.
+    const prev=r.bridge?.still?.get(car);
+    if(prev && Math.abs(car.speed||0)<.14 && car.angle===prev.angle &&
+       (prev.x-car.x)**2+(prev.z-car.z)**2<.01)continue;
     yieldTo(car,1.39,stationary?5.62:3.65);
     if(Math.abs(car.speed||0)<1 || Math.abs(r.y-(car.y??0))>1.8)continue;
     const x=car.x-r.x,z=car.z-r.z,gap=x*dx+z*dz,cross=x*dz-z*dx;
@@ -180,6 +185,16 @@ export function createBikeTraffic({scene,index,heightAt,appearance,onDisplaced,o
     const line=intersectionLimit(r,ctx,dt);
     r.queued=r.leader && line>=r.cruise && trafficLimit<.75 && Math.abs(r.leader.speed||0)<.3?
       (r.queued||0)+dt:0;
+    if(r.queued>2.8 && line===Infinity && r.speed<.2 && !r.pass && !r.bridge?.still &&
+       r.queued>=(r.retryAt??0) && ctx.rideable && ctx.cars?.includes(r.leader)){
+      r.retryAt=r.queued+.9+r.id%4*.1;
+      const link=rideAroundCar(r,ctx,riders,heightAt);
+      if(link){
+        r.bridge=link;r.next=undefined;r.queued=0;r.surfaceCheck=0;
+        direction=link.a;
+      }
+    }
+    if(!r.queued)r.retryAt=0;
     r.surfaceCheck=(r.surfaceCheck||0)-dt;
     if(r.surfaceCheck<=0){
       if(r.bridge){
@@ -201,6 +216,15 @@ export function createBikeTraffic({scene,index,heightAt,appearance,onDisplaced,o
       (trafficLimit<.5 || Math.hypot(r.walker.velocityX||0,r.walker.velocityZ||0,r.walker.walkSpeed||0)>.6);
     if((sudden || r.blockedTime>1+(r.id%4)*.15) && !r.bellCooldown){
       onBell?.(r,Boolean(sudden && r.walker===ctx.player));r.bellCooldown=7+r.id%5;
+    }
+    if(r.bridge?.still && r.bridge.d===0){
+      const yaw=Math.atan2(direction.dx,direction.dz)-r.heading;
+      const turn=Math.atan2(Math.sin(yaw),Math.cos(yaw)),step=dt*2.8;
+      if(Math.abs(turn)>step){
+        r.speed=0;r.heading+=Math.sign(turn)*step;
+        cycleBalance(r,r.heading,0,dt);
+        return;
+      }
     }
     const braking=sudden?8.5:4.6;
     r.speed+=Math.max(-braking*dt,Math.min(1.55*dt,desired-r.speed));
