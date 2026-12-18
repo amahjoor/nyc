@@ -707,7 +707,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
       const working=prep && (prep.slice || prep.task.time>=0) && !actor.escape && !actor.reaction && !actor.suspendCarry && (clip===prep.task.clip || prep.slice);
       const ride=!reaction && (clip==='drive' || clip==='sit') && actor?.vehicleSeat;
       const soccerGrip=actor?.soccerGrip, hands=actor?.pickupHands;
-      const job=actor?.visit?.task || actor?.serviceOwner?.task;
+      const job=actor?.stockSale || actor?.visit?.task || actor?.serviceOwner?.task;
       const cleanup=!reaction && actor?.cleaning && actor.cleaning.stage!=='approach' && !actor.escape && distance<NEAR && actor.cleaning;
       const clearing=!reaction && !actor?.escape && distance<NEAR && actor?.serviceOwner?.batch;
       const notes=job?.notes && job.actor===actor && !reaction && !actor.escape && distance<NEAR;
@@ -735,8 +735,8 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
         !actor.escape && !reaction && distance<NEAR && clip==='idle';
       const arranging=actor?.florist && !actor.serviceOwner && !actor.returning && !actor.escape && !reaction && distance<NEAR &&
         clip==='idle' && Math.hypot(actor.florist.x-x,actor.florist.z-z)<.725;
-      const keying=actor?.keying && !actor.serviceOwner && !actor.returning && !reaction && !carry && !actor.escape && distance<NEAR && clip==='idle';
-      const pressing=actor?.pressing && !actor.serviceOwner && !actor.returning && !actor.escape && !reaction && distance<NEAR &&
+      const keying=actor?.keying && !exchanging && !actor.serviceOwner && !actor.returning && !reaction && !carry && !actor.escape && distance<NEAR && clip==='idle';
+      const pressing=actor?.pressing && !exchanging && !actor.serviceOwner && !actor.returning && !actor.escape && !reaction && distance<NEAR &&
         clip==='idle' && Math.hypot(actor.pressing.x-x,actor.pressing.z-z)<.81;
       const repair=actor?.wheel && !actor.serviceOwner && !actor.returning && !actor.escape && !reaction && distance<NEAR &&
         clip==='idle' && Math.hypot(actor.wheel.x-x,actor.wheel.z-z)<.82;
@@ -908,7 +908,7 @@ export function createFigures({motion, grow, capacity=320, scene=null, layer=0, 
             toolFrame.setFromAxisAngle(toolUp,heading).multiply(pass.rotation);
             const point=pass.position.applyMatrix4(matrix);
             props.add(job.parcel.id,point,heading,toolFrame);
-            counterShade(room,point.clone().addScaledVector(toolUp,-.337),.104);
+            counterShade(room,point.clone().addScaledVector(toolUp,.028-(job.parcel.height??.365)),.104);
           }
           carry=null;
         }

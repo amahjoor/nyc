@@ -544,7 +544,8 @@ test('a customer can carry two sleeves, put one back and pay only for the other'
     checkout();
     assert.equal(bag.payCharges(place),true);
     assert.equal(bag.payCharges(place),false);
-    assert.equal(sim.player.carry,one.sku);
+    assert.equal(sim.player.carry,'parcel-wide-'+one.tile);
+    assert.ok(bag.payment && bag.stockInHand.wrapped);
     assert.equal(sim.purchases[one.sku],1);
     assert.equal(bag.stockInHand.unpaid,false);
     assert.deepEqual(sales,[one.price]);
@@ -603,12 +604,16 @@ test('a guest can beat the server to their plate, then hand it back only at the 
 });
 
 test('a thrown mug costs a single collectible and never comes back on the receipt',()=>{
-  const {sim,view,bag,checkout}=store('gifts',8,12,'NYC souvenirs');
+  const {sim,view,bag,checkout,tick}=store('gifts',8,12,'NYC souvenirs');
   try{
     const place=view.plan.place,item=fittingStock(place).find(i=>i.form==='mug'),{sku}=item;
     assert.ok(purchaseStock(sim,place,item));
     checkout();
     assert.ok(bag.payCharges(place));
+    assert.equal(bag.heldEmpty(),null,'a wrapped mug cannot be thrown through the bag');
+    tick(1);
+    assert.equal(bag.heldEmpty(),null);
+    assert.ok(bag.presentStock(item,false));
     assert.equal(bag.heldEmpty(),item);
     assert.equal(bag.tossEmpty(()=>1),null);
     sim.favoriteGift=sku;assert.equal(bag.tossEmpty(),null);
@@ -639,5 +644,33 @@ test('a bagel lifts free of the plate for both a table order and a wrapped order
       if(!prefix)assert.equal(view.cleanups[0].emptyCarry,'plate-bagel@0');
       else assert.equal(bag.held,'empty-'+id);
     }
+  }finally{view.group.userData.dispose();}
+});
+
+test('a packaged print passes from the clerk once and walking off frees the clerk without reversing payment',()=>{
+  const {sim,room,view,bag,checkout,tick}=store('art',7.4,12,'Gallery');
+  try{
+    const place=room.place,item=fittingStock(place).find(t=>t.form==='frame');
+    assert.ok(item && purchaseStock(sim,place,item));
+    assert.equal(sim.player.carry,item.sku);
+    assert.ok(!bag.payCharges(place));
+    checkout();
+    sim.player.angle=Math.PI;
+    assert.ok(bag.payCharges(place));
+    assert.ok(bag.handover);
+    assert.equal(sim.purchases[item.sku],1);
+    assert.equal(sim.player.carry,'parcel-tall-'+item.tile);
+    tick(.6);
+    const desk=view.clerk.stockSale;
+    assert.ok(desk?.parcel.height>.55);
+    assert.equal(desk,bag.handover.task);
+    sim.player.x+=.48;
+    tick(.15);
+    assert.ok(!bag.handover && !view.clerk.stockSale);
+    assert.ok(!bag.payCharges(place));
+    assert.equal(sim.purchases[item.sku],1);
+    assert.equal(sim.cash,100-item.price);
+    assert.ok(bag.presentStock(item,false));
+    assert.equal(sim.player.carry,item.sku);
   }finally{view.group.userData.dispose();}
 });

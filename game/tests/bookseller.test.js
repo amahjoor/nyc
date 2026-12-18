@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { Shopping } from '../dist/shopping.js';
 import { menuFor } from '../dist/menu.js';
 import { bookseller, frontTable } from '../dist/bookseller.js';
 import { purchaseStock, fittingStock } from '../dist/shop-stock.js';
@@ -23,10 +24,18 @@ test('the covers by the door are the local selection and can be bought again',()
       assert.deepEqual(item,all[item.jacket+2]);
       seen.add(item.sku);
     }
-    const sim={room:{place},cash:80,buy({price}){this.cash-=price;return true;}};
+    const sim={room:{place,x:0,z:0,tx:1,tz:0,nx:0,nz:1,a:0,b:1,register:{a:0,b:4}},
+      elapsed:0,cash:80,player:{mode:'walk',y:0},_say(){}};
+    const bag=sim.shopping=new Shopping(sim);
     assert.equal(purchaseStock(sim,place,all.slice(2).find(row=>!list.some(i=>i.sku===row.sku))),null);
     const item=list[0];
-    for(let i=0;i<2;i++)assert.deepEqual(purchaseStock(sim,place,item),{paid:item.price});
+    for(let i=0;i<2;i++)assert.deepEqual(purchaseStock(sim,place,item),{paid:0});
+    assert.equal(sim.cash,80);
+    assert.equal(sim.player.carry,item.sku);
+    assert.equal(bag.payCharges(place),false);
+    sim.room.b=3;
+    assert.ok(bag.payCharges(place));
+    assert.match(sim.player.carry,/^parcel-/);
     assert.equal(sim.cash,80-2*item.price);
     assert.equal(sim.purchases[item.sku],2);
   }

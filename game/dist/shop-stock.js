@@ -168,7 +168,8 @@ export function purchaseStock(sim, shop, item, {unpaid=portableStock(item),sale}
   if (sim.room?.place !== shop || !fittingStock(shop).some(row=>row.sku===item.sku)) return null;
   if (ownsWearable(sim,item)) return {paid:0};
   const portable=portableStock(item);
-  if(portable && (!unpaid || sim.shopping?.eating || sim.shopping?.order || sim.player?.armed))return null;
+  if(unpaid && !sim.shopping)return null;
+  if(portable && (!unpaid || sim.shopping.eating || sim.shopping.order || sim.shopping.payment || sim.player?.armed))return null;
   if (unpaid ? !sim.shopping.charge(shop,item.price,sale,portable?item:null) : !sim.buy(item,{sale})) return null;
   if(portable)sim.shopping?.presentStock(item,unpaid);
   if (item.slot !== 'hair' && !(portable && unpaid)) {

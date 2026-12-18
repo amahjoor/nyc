@@ -158,7 +158,7 @@ export function openInventory(ctx){
     }
     // Paid stock is independent of the grocery bag and unpaid basket.
     for(const item of ownedStock(sim)){
-      const held=bag.stockInHand?.item.sku===item.sku && !bag.stockInHand.unpaid;
+      const held=bag.stockInHand?.item.sku===item.sku && !bag.stockInHand.unpaid && !bag.stockInHand.wrapped;
       const count=sim.purchases[item.sku];
       const label=sim.activePhone===item.sku?'In use':item.model==='album'?'Vinyl':item.model==='book'?'Book':'Owned';
       rows.push({name:item.name,note:label+' · '+(held?'In hand':'× '+count),run:()=>{
@@ -171,7 +171,7 @@ export function openInventory(ctx){
           run:()=>{
             if(!available() || !ownedPhone(sim,item.sku))return;
             sim.activePhone=sim.activePhone===item.sku?undefined:item.sku;
-            if(held)bag.setHand(null);
+            if(held || bag.stockInHand?.wrapped && bag.stockInHand.item.sku===item.sku)bag.setHand(null);
             save();
             sim._say('Now using '+(sim.activePhone?item.name:'your original phone')+'.',3);
           }

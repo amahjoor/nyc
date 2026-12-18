@@ -123,7 +123,7 @@ import { carriedItems,createFoodHand,createContainerTosses } from './carried-ite
 import {fitPlayerBite} from './dining-motion.js';
 import {fitSubwayTip} from './subway-tip.js';
 import {fitFareTap} from './fare-tap.js';
-import {fitPurchase} from './gift-motion.js';
+import {fitPurchase,fitExchange} from './gift-motion.js';
 import {carryPizzaBox} from './box-motion.js';
 import {fitPlayerReading} from './reading-motion.js';
 import { createStreetProps } from './street-props.js';
@@ -2860,8 +2860,12 @@ function showPlayer(dt,p,floor,eyeView,riding) {
     const box=carryPizzaBox(playerBody.rig,playerFitted,1,release,p);
     if(!release || release.show)playerItems.add('pizzaBox',box.position,0,box.rotation);
   }
-  if(stock){
-    const item=fitPurchase(playerBody.rig,playerFitted,carry,sim.elapsed,Boolean(seat),playerBody.meshes);
+  if(stock && sim.shopping.handover){
+    mesh.updateMatrix();
+    const pass=fitExchange(playerBody.rig,playerFitted,sim.shopping.handover.task,mesh.matrix,p.angle,false);
+    if(pass.visible)playerItems.add(carry,pass.position,0,pass.rotation);
+  }else if(stock){
+    const item=fitPurchase(playerBody.rig,playerFitted,carry,sim.elapsed,Boolean(seat),playerBody.meshes,null,sim.shopping.stockInHand?.side);
     playerItems.add(carry,item.position,0,item.rotation);
   }
   if(walking && subwayVisit && !phoneHand?.amount && !carry){

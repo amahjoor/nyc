@@ -1,4 +1,4 @@
-import {corePhone} from './core-products.js';
+import {stockProp,wrappedStock,counterParcel} from './stock-hand.js';
 import {canCollect,followCheck,returnToShop,stepCollection} from './shop-collection.js';
 import {availableWitness,shopWitness} from './witness-phone.js';
 import {busTable} from './clearing.js';
@@ -197,9 +197,7 @@ export class Shopping{
   }
   presentStock(item,unpaid){
     if(this.eating || this.order)return false;
-    const prop=corePhone(item.sku)?'sample-'+item.sku:
-      ['book','album'].includes(item.model) || item.form==='mug'?item.sku:
-      'parcel-'+(item.tile??(item.model==='phone'?10:5))%16;
+    const prop=stockProp(item);
     this.held=null;
     this.stockInHand={item,unpaid,prop};
     this.sim.player.carry=prop;
@@ -212,6 +210,7 @@ export class Shopping{
   returnStock(place,item){
     const bag=this.basket,row=this.pendingStock(item);
     if(!row || bag.shop!==place.id || this.sim.room?.place.id!==place.id || this.eating || this.order)return false;
+    row.restoreDisplay?.();
     bag.charges.splice(bag.charges.indexOf(row),1);
     const held=this.stockInHand;
     if(held?.unpaid && held.item.sku===item.sku){
@@ -228,7 +227,14 @@ export class Shopping{
   }
   // A reserved sleeve still belongs to the shop. Only the receipt or
   // a completed walkout moves it into the permanent collection.
+  clearDisplays(){
+    for(const row of this.basket?.charges||[]){
+      row.restoreDisplay?.();
+      row.restoreDisplay=null;
+    }
+  }
   keepStock(){
+    this.clearDisplays();
     for(const {item} of this.basket?.charges||[]){
       if(!item)continue;
       const collection=this.sim.purchases??={};
@@ -257,7 +263,24 @@ export class Shopping{
     if((till || this.basket.charges.some(line=>line.item)) && !this.atRegister(place))return false;
     const tender=this.pay(due,place.name);
     if(!tender)return false;
+    const parcel=wrappedStock(this.basket.charges);
     this.settleCharges(place,tender);
+    if(parcel){
+      const {room,player,elapsed}=this.sim,till=room.register;
+      const [x,z]=roomPoint(room,till.a,till.b);
+      const floor=Number.isFinite(room.floor)?room.floor:player.y;
+      this.payment={start:elapsed,x,y:floor+(till.up??.94)+.21,z,tender};
+      const clerk=this.sim.doorway?.clerk;
+      const station=counterParcel(room,player,clerk,parcel,x,floor,z);
+      if(station){
+        parcel.side=station.side;
+        const task={parcel:station,time:station.duration};
+        this.handover={clerk,task,parcel,at:elapsed+.321,x:player.x,z:player.z};
+      }
+      this.held=null;
+      this.stockInHand=parcel;
+      player.carry=parcel.prop;
+    }
     if(!this.basket.units.length)this.basket=null;
     this.revision++;this.sim._say('Paid $'+due.toFixed(2)+'.',4);return true;
   }
@@ -448,7 +471,7 @@ export class Shopping{
   }
   heldEmpty(){
     const held=this.stockInHand;
-    if(held?.item.form==='mug' && held.prop===this.sim.player.carry && !this.eating && !this.payment &&
+    if(held?.item.form==='mug' && !held.wrapped && held.prop===this.sim.player.carry && !this.eating && !this.payment &&
        (held.unpaid?this.pendingStock(held.item):this.sim.purchases?.[held.item.sku]>0))return held.item;
     const id=this.held;
     if(!id?.startsWith('empty-') || !this.inventory[id] || this.eating || this.payment)return null;
@@ -485,10 +508,24 @@ export class Shopping{
     if(--this.inventory[id]===0){delete this.inventory[id];if(this.held===id)this.setHand(null);}
     this.revision++;return true;
   }
+  endHandover(){
+    const pass=this.handover;
+    if(pass && pass.clerk.stockSale===pass.task)pass.clerk.stockSale=null;
+    this.handover=null;
+  }
   tick(){
     stepCollection(this);
     const sim=this.sim,b=this.basket;
     if(this.payment && sim.elapsed-this.payment.start>=.72)this.payment=null;
+    if(this.handover){
+      const {clerk,task,at,x,z,parcel}=this.handover,p=sim.player;
+      task.time=task.parcel.duration-Math.max(0,sim.elapsed-at);
+      if(task.time<=0 || sim.doorway?.clerk!==clerk || clerk.escape || clerk.reaction || clerk.gone ||
+          clerk.serviceOwner || clerk.returning || clerk.preparation || clerk.carry ||
+          p.armed || p.swing || p.move || p.reaction || this.stockInHand!==parcel || p.carry!==parcel.prop ||
+          Math.hypot(p.x-x,p.z-z)>.36)this.endHandover();
+      else if(sim.elapsed>=at)clerk.stockSale=task;
+    }
     const e=this.eating;
     if(e){
       if(e.table && (e.seat!==sim.seat || sim.seat?.leaving || sim.room?.place.id!==e.view.plan.place.id)){
@@ -522,6 +559,8 @@ export class Shopping{
     return !room.things.some(t=>t.solid && t.h+t.y>1.55 && crossesFixture(from,door,t));
   }
   leave(view){
+    this.endHandover();
+    this.clearDisplays();
     this.payment=null;
     const due=this.order?.walkout?.();
     this.cancelOrder();
@@ -573,6 +612,8 @@ export class Shopping{
     else this.sim._say(b.charges?.length?'You left without settling the bill.':'You left with the unpaid groceries.',4);
   }
   interrupt(){
+    this.endHandover();
+    this.clearDisplays();
     this.payment=null;this.cancelOrder();this.clearEating();
     if(this.basket?.until)this.closeUnpaid();
     else if(this.basket){this.basket=null;this.setHand(this.held);this.revision++;}
