@@ -675,16 +675,23 @@ export class Police {
     if(!wanted || this.patrols.size>=wanted)return;
     const specialist=!existingOnly && this.stars>=4 && this.patrols.size>=2 &&
       !Array.from(this.patrols).some(car=>car.unit==='esu');
-    let closest=null,range=480,total=0;
+    let closest=null,range=Infinity,total=0,roads;
     for(const car of sim.cars){
       if(!this._available(car))continue;
       total++;
       if(this.patrols.has(car) || this.localResponders && !this.localResponders.has(car.id))continue;
       if(specialist ? car.unit!=='esu' : car.unit==='esu' && this.stars<4)continue;
       const d=distance(car,site);
-      // A cruiser already at the address, including its crew on foot,
-      // takes priority over one on a bridge or another road level.
-      const cost=d+(Number.isFinite(site.y) && !trafficAtHeight(car,site.y)?140:0);
+      if(d>=480)continue;
+      // The closest car as the crow flies can be on the wrong end of a
+      // one-way street. Count the remaining drive, including the last block.
+      let cost=d;
+      if(d>22 && car._edge && !car._crewOut){
+        roads??=sim._patrolRoutes(site);
+        const route=roads.plan(car);
+        cost=route ? Math.max(d,route.meters) : d+1000;
+      }
+      if(Number.isFinite(site.y) && !trafficAtHeight(car,site.y))cost+=140;
       if(cost<range){closest=car;range=cost;}
     }
     if(!closest && !existingOnly && !this.localResponse && total<MAX_PATROLS)

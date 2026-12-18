@@ -1224,3 +1224,38 @@ test('only a vacated cruiser can be driven and its officers remain outside the c
   assert.ok(sim.interact());
   assert.equal(sim.getNearbyCar(),car);
 });
+
+test('dispatch compares the full one-way loop with a direct patrol on the reported block',()=>{
+  // Greene runs north. A car just past the call on Prince would have to
+  // circle the block while the other can drive straight up to the door.
+  const one=(id,points)=>({...street(id,points),oneway:true});
+  const sim=alone(new Simulation(grid({roads:[
+    one('greene',[[0,120],[0,80],[0,-55]]),one('prince',[[70,-55],[0,-55],[-86,-55]]),
+    one('wooster',[[-86,-55],[-86,80]]),one('spring',[[-86,80],[0,80]])
+  ],spawn:{x:5,z:0}})));
+  sim.cars=[];
+  const put=(id,t)=>{
+    const edge=sim._graph.edges.find(e=>e.road.id===id);
+    const car=sim._makeCar(id,'police',sim._lanePoint(edge,t),edge.angle,edge);
+    sim.cars.push(car);
+    return car;
+  };
+  const cross=put('prince',.89),straight=put('greene',.7);
+  const site=sim.player,roads=sim._patrolRoutes(site);
+  assert.ok(Math.hypot(cross.x-site.x,cross.z-site.z)<Math.hypot(straight.x-site.x,straight.z-site.z));
+  assert.ok(roads.plan(cross).meters>380);
+  assert.ok(Math.abs(roads.plan(straight).meters-92)<.01);
+  assert.deepEqual(roads.route(cross).map(e=>e.road.id),['prince','wooster','spring','greene']);
+  sim.crime(1);
+  assert.ok(sim.police.patrols.has(straight));
+  assert.ok(!sim.police.patrols.has(cross));
+  assert.equal(roads,sim._patrolRoutes(site));
+  sim._routePolice(straight);
+  assert.deepEqual(straight._route.map(e=>e.road.id),['greene']);
+  const onBlock=straight._route[0];
+  Object.assign(straight,sim._lanePoint(onBlock,.3),{_edge:onBlock});
+  assert.deepEqual(roads.route(straight),[]);
+  Object.assign(straight,sim._lanePoint(onBlock,.83));
+  assert.ok(roads.plan(straight).meters>300);
+  assert.notEqual(roads,sim._patrolRoutes({...site,z:site.z-16}));
+});

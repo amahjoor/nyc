@@ -1,4 +1,5 @@
 import {noteBlockage,driveDetour} from './traffic-detour.js';
+import {patrolRoutes} from './patrol-routing.js';
 import {addressArrival} from './address-arrival.js';
 import {nearestPassengerSeat,occupiedSeat} from './car-seats.js';
 import { FOOTPRINT_CELL as GRID_SIZE, indexFootprints, pointInPolygon, inFootprint } from './footprints.js';
@@ -280,7 +281,7 @@ function buildRoadGraph(roads) {
     const key = `${Math.round(x * 2)},${Math.round(z * 2)},${junctionLevel(segment,t)}`;
     if (!nodeKeys.has(key)) {
       nodeKeys.set(key, nodes.length);
-      nodes.push({ id: nodes.length, x, z, edges: [] });
+      nodes.push({ id: nodes.length, x, z, edges: [], incoming: [] });
     }
     return nodes[nodeKeys.get(key)];
   };
@@ -299,6 +300,7 @@ function buildRoadGraph(roads) {
     edge.step = edge.lanes > 1 ? layout.step : 0;
     edges.push(edge);
     from.edges.push(edge);
+    to.incoming.push(edge);
   };
   for (const segment of segments) {
     const cuts = [...new Set(segment.cuts.map(cut => Math.round(cut * 100000) / 100000))].sort((a, b) => a - b);
@@ -402,6 +404,7 @@ export class Simulation {
     this.footprints = footprints;
     const roadsChanged = graph !== this._graph;
     this._graph = graph;
+    if(roadsChanged)this._responseRoutes=null;
     if (typeof this.city.signalHints === 'function') this._signalHints = this.city.signalHints;
     if (roadsChanged || city.signalHints !== undefined) this._planJunctions();
     if (spawn) {
@@ -4046,70 +4049,14 @@ export class Simulation {
     else car._stuckTime = Math.max(0, car._stuckTime - dt);
   }
 
-  /** Give a patrol the shortest legal way along the streets to `target`: the player unless told otherwise. */
-  _routePolice(car, target = this.player) {
-    const nearest = this._nearestEdge(target.x, target.z);
-    if (!nearest || !car._edge) return;
-    // A mid-block door can be fifty metres from either intersection. Route
-    // onto the block in a legal direction, including the final approach.
-    const street=nearest.edge,reverse=street.to.edges.find(e=>e.to===street.from);
-    const approaches=reverse?[street,reverse]:[street];
-    if(approaches.includes(car._edge) &&
-       (target.x-car.x)*Math.sin(car._edge.angle)+(target.z-car.z)*Math.cos(car._edge.angle)>0){
-      car._route=[];
-      return;
-    }
-    const start=car._edge.to;
-    let arrival=null,best=Infinity;
-    const cost = new Map([[start.id, 0]]), previous = new Map(), visited = new Set();
-    // A binary heap of [cost, node]: a chase can have a dozen cars asking for routes.
-    const heap = [[0, start]];
-    const push = item => {
-      let i = heap.push(item) - 1;
-      while (i > 0) { const up = (i - 1) >> 1; if (heap[up][0] <= item[0]) break; heap[i] = heap[up]; i = up; }
-      heap[i] = item;
-    };
-    const pop = () => {
-      const top = heap[0], last = heap.pop();
-      if (heap.length) {
-        let i = 0;
-        for (;;) {
-          let child = i * 2 + 1;
-          if (child >= heap.length) break;
-          if (child + 1 < heap.length && heap[child + 1][0] < heap[child][0]) child++;
-          if (heap[child][0] >= last[0]) break;
-          heap[i] = heap[child]; i = child;
-        }
-        heap[i] = last;
-      }
-      return top;
-    };
-    while (heap.length) {
-      const [reached, node] = pop();
-      if (visited.has(node.id)) continue;
-      if (reached>=best)break;
-      visited.add(node.id);
-      for (const edge of approaches)if(node===edge.from){
-        const score=reached+edge.length*(edge===street?nearest.t:1-nearest.t);
-        if(score<best){best=score;arrival=edge;}
-      }
-      for (const edge of node.edges) {
-        const candidate = reached + edge.length;
-        if (candidate >= (cost.get(edge.to.id) ?? Infinity)) continue;
-        cost.set(edge.to.id, candidate);
-        previous.set(edge.to.id, edge);
-        push([candidate, edge.to]);
-      }
-    }
-    if(!arrival){car._route=[];return;}
-    const route=[arrival];
-    let cursor=arrival.from;
-    while (cursor !== start && previous.has(cursor.id)) {
-      const edge = previous.get(cursor.id);
-      route.unshift(edge);
-      cursor = edge.from;
-    }
-    car._route = cursor === start ? route : [];
+  _patrolRoutes(target) {
+    const cached=this._responseRoutes;
+    if(cached?.graph===this._graph && cached.x===target.x && cached.z===target.z)return cached;
+    return this._responseRoutes=patrolRoutes(this._graph,target,this._nearestEdge(target.x,target.z));
+  }
+
+  _routePolice(car,target=this.player) {
+    car._route=this._patrolRoutes(target).route(car);
   }
 
   _hasSight(a, b) {

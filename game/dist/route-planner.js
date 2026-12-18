@@ -1,3 +1,4 @@
+import {Heap} from './route-heap.js';
 import {isTunnelRoad} from './road-level.js';
 
 const EPS=1e-7,CELL=500;
@@ -13,11 +14,6 @@ function projection(point,a,b){const dx=b[0]-a[0],dz=b[1]-a[1],length2=dx*dx+dz*
 function stations(points){const result=new Float64Array(points.length);for(let i=1;i<points.length;i++)result[i]=result[i-1]+distance(points[i-1],points[i]);return result;}
 function pointAt(road,station){station=clamp(station,0,road.length);let i=1;while(i<road.points.length-1&&road.stations[i]<station)i++;const a=road.points[i-1],b=road.points[i],length=road.stations[i]-road.stations[i-1],t=length?(station-road.stations[i-1])/length:0;return [a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];}
 function roadSlice(road,from,to){const low=Math.min(from,to),high=Math.max(from,to),points=[pointAt(road,low)];for(let i=1;i<road.points.length-1;i++)if(road.stations[i]>low+EPS&&road.stations[i]<high-EPS)points.push([...road.points[i]]);const last=pointAt(road,high);if(distance(points.at(-1),last)>EPS)points.push(last);return to<from?points.reverse():points;}
-class Heap{
-  values=[];
-  push(value){const a=this.values;let i=a.length;a.push(value);while(i){const p=(i-1)>>1;if(a[p].f<=value.f)break;a[i]=a[p];i=p;}a[i]=value;}
-  pop(){const a=this.values,result=a[0],last=a.pop();if(a.length){let i=0;while(i*2+1<a.length){let child=i*2+1;if(child+1<a.length&&a[child+1].f<a[child].f)child++;if(a[child].f>=last.f)break;a[i]=a[child];i=child;}a[i]=last;}return result;}
-}
 function routeLeg(road,from,to){return {roadId:road.id,name:road.name,kind:road.kind,fromStation:from,toStation:to,distance:Math.abs(to-from),points:roadSlice(road,from,to)};}
 function makeRoute(legs,start,end){
   legs=legs.filter(leg=>leg.distance>EPS);const points=[],instructions=[];let total=0,previous=null;
