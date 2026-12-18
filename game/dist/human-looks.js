@@ -1,3 +1,4 @@
+import {pugTee} from './street-goods.js';
 // Who somebody is, as a design (human.js makes the body), and what a design
 // puts on: which skin, hair, brows, eyes and clothes, and in what colours.
 //
@@ -87,7 +88,7 @@ export function lookOf(design, human) {
   if (design.hair && design.hair !== 'none') wear.push('hair/' + design.hair);
   wear.push('eyes/low-poly', 'brows/' + (design.brows || 'eyebrow001'), 'lashes/' + ((design.sex ?? 0) > .5 ? 'eyelashes02' : 'eyelashes01'), 'teeth/teeth_base');
   const skin = skinFor(design, human.skins), hair = design.hairColour || HAIR_COLOURS.darkBrown;
-  return { wear: wear.filter(key => human.has(key)), look: { guestStyle:design.guestStyle, skin: skin.map, tone: skin.tone, scalp: design.tone || toneOf(design), hair, brows: design.browColour || hair, iris: (design.eyes || 'brown') + '_eye.webp', colours,
+  return { wear: wear.filter(key => human.has(key)), look: { pugTee:design.top===pugTee.design.top && design.topColour===pugTee.design.topColour, guestStyle:design.guestStyle, skin: skin.map, tone: skin.tone, scalp: design.tone || toneOf(design), hair, brows: design.browColour || hair, iris: (design.eyes || 'brown') + '_eye.webp', colours,
     beard:design.beard, beardColour:design.beardColour, fineBeard:design.fineBeard, glasses:design.glasses, earring:design.earring, bag:design.bag, trimColour:design.trimColour } };
 }
 

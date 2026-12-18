@@ -1,3 +1,4 @@
+import {vendorWear} from './street-goods.js';
 import {apparelLine} from './apparel-identity.js';
 import {corePhones} from './core-products.js';
 import { giftsForSale } from './city-gifts.js';
@@ -96,7 +97,7 @@ const denim=[
 
 // Everything the shops' own lines have to wear, by its number: a changing room has to know a piece its shop does not sell.
 const wearables=new Map();
-for(const item of [...shirts,...sneakers,...dressShoes,...archive,...oldNavy,...tjMaxx,...cotton,...denim])if(item.design && item.slot!=='hair')wearables.set(item.sku,item);
+for(const item of [...vendorWear,...shirts,...sneakers,...dressShoes,...archive,...oldNavy,...tjMaxx,...cotton,...denim])if(item.design && item.slot!=='hair')wearables.set(item.sku,item);
 /** A piece that can be worn, by its number, wherever it is sold; null for anything else. */
 export function wearable(sku){
   if(wearables.has(sku))return wearables.get(sku);
