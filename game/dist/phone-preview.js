@@ -1,3 +1,4 @@
+import {localScreen} from './phone-screen.js';
 import {corePhone,cameraPositions} from './core-products.js';
 import * as THREE from './vendor/three.module.min.js';
 import {CORE_MARK,CORE_MARK_BOX,traceOutline} from './core-mark.js';
@@ -156,9 +157,13 @@ export function createHandset(){
       cameras.forEach((lens,i)=>lens.visible=i<(device?.lenses??0));
     }
   }
-  let last=0,context,next=0,seen='';
+  let last=0,context,next=0,seen='',surface;
+  function pause(){
+    surface?.close();
+    surface=undefined;last=0;
+  }
   function paint(id,ui=null,screen='',now=0){
-    if(!validPhone(id) || (last===id && seen===screen && (!ui || now<next)))return;
+    if(!validPhone(id))return;
     if(!context){
       const canvas=globalThis.document?.createElement?.('canvas');
       if(!canvas?.getContext)return;
@@ -168,16 +173,22 @@ export function createHandset(){
       display.map.colorSpace=THREE.SRGBColorSpace;
       display.needsUpdate=true;
     }
+    const changed=last!==id || seen!==screen;
+    if(ui){
+      surface??=localScreen(ui,context,()=>{display.map.needsUpdate=true;});
+      if(surface?.update(screen,now) && !changed)return;
+    }
+    if(!changed && (!ui || now<next))return;
     drawPreview(context,id,ui);
     display.map.needsUpdate=true;
     last=id;seen=screen;next=now+(screen==='camera'?.18:.6);
     phone.userData.app=pages[id];
   }
   function dispose(){
-    phone.removeFromParent();display.map?.dispose();
+    pause();phone.removeFromParent();display.map?.dispose();
     const mats=new Set();
     phone.traverse(part=>{if(part.geometry){part.geometry.dispose();mats.add(part.material);}});
     for(const m of mats)m.dispose();
   }
-  return {phone,paint,dispose,equip};
+  return {phone,paint,pause,dispose,equip};
 }

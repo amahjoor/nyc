@@ -141,10 +141,52 @@ async function checkScreenLight(){
   renderer.dispose();
 }
 
+// Exercise the local glass separately from the remote renderer. Layout,
+// canvas content and a scroll offset all deliberately share one page ID.
+async function checkLocalScreen(){
+  const {createHandset}=await import('/phone-preview.js');
+  const {phonePage}=await import('/phone-pages.js');
+  const ui=document.createElement('section');
+  ui.className='phone';ui.dataset.app='maps';ui.dataset.wallpaper='earth';
+  ui.innerHTML='<div class="phone-glass"><div class="phone-screen" style="padding:0;overflow:auto"><div style="height:620px;background:#21df43"></div><canvas width="160" height="440" style="display:block;width:100%;height:620px"></canvas></div></div>';
+  document.body.append(ui);
+  const list=ui.querySelector('.phone-screen'),canvas=ui.querySelector('canvas').getContext('2d');
+  const local=createHandset(),remote=createHandset(),page=phonePage('maps');
+  const face=handset=>handset.phone.getObjectByName('App preview').material.map;
+  const sample=handset=>{
+    const image=face(handset).image;
+    return image.getContext('2d').getImageData(image.width>>1,image.height>>1,1,1).data;
+  };
+  async function paint(time,channel){
+    const previous=face(local)?.version||0;
+    local.paint(page,ui,'maps',time);
+    for(let i=0;i<60;i++){
+      await new Promise(resolve=>setTimeout(resolve,16));
+      if(face(local).version>previous&&sample(local)[channel]>210&&sample(local)[(channel+1)%3]<100)return;
+    }
+    throw Error('Incorrect local phone color '+time+' '+sample(local));
+  }
+  canvas.fillStyle='#2115ff';canvas.fillRect(0,0,160,440);
+  await paint(1,1);
+  list.scrollTop=620;
+  list.dispatchEvent(new Event('scroll'));
+  await paint(2,2);
+  canvas.fillStyle='#f42d09';canvas.fillRect(0,0,160,440);
+  await paint(3,0);
+  remote.paint(page);
+  if(sample(remote)[0]>210 && sample(remote)[1]<100)throw Error('Local pixels in remote preview');
+  local.paint(page,ui,'maps',4);
+  local.pause();
+  const revision=face(local).version;
+  await new Promise(resolve=>setTimeout(resolve,70));
+  if(face(local).version!==revision)throw Error('Stale decode after putting the phone away');
+  local.dispose();remote.dispose();ui.remove();
+}
+
 test('the rendered phone keeps thumb contact, the correct page and light on the glass side',async t=>{
   try{await run('chromium',['--version']);}catch(error){if(error.code==='ENOENT')return t.skip('Chromium unavailable');throw error;}
   const page=`<link rel="stylesheet" href="/phone.css"><div id="phone" class="phone" style="transition:none"><canvas id="phone-thumb"></canvas></div>
-    <output>pending</output><script type="module">(${checkPixels})().then(${checkPanels}).then(${checkScreenLight}).then(()=>document.querySelector('output').textContent='passed',
+    <output>pending</output><script type="module">(${checkPixels})().then(${checkPanels}).then(${checkScreenLight}).then(${checkLocalScreen}).then(()=>document.querySelector('output').textContent='passed',
     e=>document.querySelector('output').textContent=String(e));</script>`;
   const dist=new URL('../dist/',import.meta.url);
   const server=createServer(async(req,res)=>{

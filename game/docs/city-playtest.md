@@ -120,7 +120,7 @@ The retail designs draw on [Wonderwall’s New York project](https://wonder-wall
 - [x] At Ink & Think on Greene Street, face the framed print and press **G**. Turn it with the arrow keys, cancel, or choose **Take to register**. Check the unpaid print under **I**, put it back or pay at the counter. Verify that the artwork returns to the display, that the bag appears only after payment and that the print stays in Keepsakes.
 - [x] Flip through a book before buying it, put it back, buy it at the register and open it again from inventory.
 - Face a title on the front table, shelves or cart and press **G**. Pick **Read a few pages**. **←** and **→** turn pages, **C** opens contents and **R** shows the paper in your hands when there’s room. **Esc** returns to the same book. Choose **Take to register**, then use **I** to read the copy or put it back. The cashier charges once. The eight full editions share bookmarks with the library in this browser. The other 48 are original chapbooks, including twelve with illustrated opening pages.
-- [ ] Compare the phone in the player's hand with the open app, wallpaper, map, camera and scrolled content in third person. Check that private text stays on the device.
+- [x] In Chromium, compare the player’s phone texture with Home, the wallpapers, Maps, a scrolled bank panel, Messages and both camera lenses. Check that putting it away stops updates. Peers get only the app ID for a simplified preview. Restricted WebViews can also fall back to that preview.
 
 ## Working out
 

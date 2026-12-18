@@ -95,7 +95,7 @@ export function createScreenGrip(hand){
 // One handset follows the posed palm in the world. In first person the
 // interactive display supplies its face and the grip follows the screen edge.
 export function createPhoneHand(roomLayer, viewLayer, handset) {
-  const {phone,paint,equip}=createHandset();
+  const {phone,paint,pause,equip}=createHandset();
   const group=new THREE.Group(), hand=viewHand('r'), grip=hand.group;
   group.name='Handheld phone'; group.visible=false; group.add(phone,grip);
   const overlayHand=viewHand('r'), stage=new THREE.Scene();
@@ -208,6 +208,7 @@ export function createPhoneHand(roomLayer, viewLayer, handset) {
     advance(dt,open,pressing=false,firstPerson=false,state){
       now+=dt;first=firstPerson;sharedPage=0;
       pointing=Math.max(0,pointing-dt);
+      if(first || !open)pause();
       if(open){
         const screen=state?.screen||'home';
         preview=phonePage(screen==='photo'?'gallery':screen) ||
