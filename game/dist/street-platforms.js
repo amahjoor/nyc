@@ -140,11 +140,38 @@ export class StreetPlatforms {
     return best;
   }
 
+  // A hop on an iron stair still has side rails. Only an outward launch
+  // from the outside lane, or a jump directly over an end rail from a
+  // landing, asks to leave the structure.
+  stayOnEscape(hit,p,input){
+    const d=hit.deck;
+    const a=along(d,p.x,p.z),b=across(d,p.x,p.z);
+    const da=input.moveX*d.tx+input.moveZ*d.tz,db=input.moveX*d.tz-input.moveZ*d.tx;
+    if(b>.18 && db>.66 && db>Math.abs(da))return false;
+    if(Math.abs(a)>d.run+.1 && da*Math.sign(a)>.72 && Math.abs(da)>Math.abs(db))return false;
+    return true;
+  }
+
+  // Track the stair directly below the arc. Looking up the highest step
+  // below the airborne feet can switch floors at a return, or lose the
+  // flight entirely as soon as a rising tread passes the player's soles.
+  jumpStep(hit,next,p){
+    const d=hit.deck;
+    if(!this.near(p.x,p.z)?.has(d))return null;
+    this.limit(d,next,p,hit.elevation);
+    const step=fireFloor(d,along(d,next.x,next.z),across(d,next.x,next.z),hit.elevation);
+    if(!step || step.elevation>p.y+.225){
+      next.x=p.x;next.z=p.z;
+      return hit;
+    }
+    return step;
+  }
+
   // The green parapet is high enough to stop an ordinary walking step.
   // A deliberate jump releases the guard and preserves takeoff velocity.
-  limit(deck,next,p){
+  limit(deck,next,p,feet=p.y){
     const a=along(deck,next.x,next.z),b=across(deck,next.x,next.z);
-    const safe=deck.kind==='escape'?guardEscape(deck,a,b,p):null;
+    const safe=deck.kind==='escape'?guardEscape(deck,a,b,p,feet):null;
     const u=safe?.a??clamp(a,.235-deck.a,deck.a-.235);
     const v=safe?.b??clamp(b,.235-deck.b,deck.b-.235);
     if(u===a && v===b)return;

@@ -147,7 +147,7 @@ export function fireFloor(d,a,b,feet){
   if((n%2 ? b:-b)>=0)accept(d.landings[n],null,n);
   for(let i=0;i<n;i++){
     const f=d.flights[i];
-    if(Math.abs(b-f.b)>.46 || level<f.from-.25 || level>f.to+2.1)continue;
+    if((!end && b*f.b<0) || Math.abs(b-f.b)>.46 || level<f.from-.25 || level>f.to+2.1)continue;
     const u=(a*f.sign+d.run)/f.run;
     const flight=stairFlight(u,f.run,f.rise,f.count,f.angle);
     if(flight)accept(f.from+flight.index*f.rise,flight,i);
@@ -157,11 +157,11 @@ export function fireFloor(d,a,b,feet){
 
 // Walk the flat return to change flights. Where the rails divide the
 // stairs, retain the existing lane until both feet can reach the next tread.
-export function guardEscape(d,a,b,p){
+export function guardEscape(d,a,b,p,feet=p.y){
   const oldA=(p.x-d.x)*d.tx+(p.z-d.z)*d.tz,oldB=(p.x-d.x)*d.tz-(p.z-d.z)*d.tx;
   a=clamp(a,.215-d.a,d.a-.215);
   b=clamp(b,.41-d.b,d.b-.215);
-  const safe=(u,v)=>Math.abs((fireFloor(d,u,v,p.y)?.elevation??-Infinity)-p.y)<.26;
+  const safe=(u,v)=>Math.abs((fireFloor(d,u,v,feet)?.elevation??-Infinity)-feet)<.26;
   if(Math.abs(a)<d.run-.025 && oldB*b<0 && Math.abs(oldA)<d.run-.025)b=Math.sign(oldB)*.085;
   if(!safe(a,b)){
     if(safe(a,oldB))b=oldB;

@@ -378,7 +378,7 @@ export class Simulation {
     this.elapsed = 0;
     this.roadWetness = 0;
     this._accumulator = 0;
-    this._jumpMode=null;this._footJump=null;this.escapeGuide=null;
+    this._jumpMode=null;this._footJump=null;this._escapeJump=null;this.escapeGuide=null;
     this._impactCooldown = 0;
     this._timeSinceCrime = 100;
     this._lastTarget = null;
@@ -1097,7 +1097,7 @@ export class Simulation {
     Object.assign(this.player, { x: safe.x, z: safe.z });
     this.updateGrounding();
     this._accumulator = 0;
-    this._jumpMode=null;this._footJump=null;this.escapeGuide=null;this.player.touchdown=null;
+    this._jumpMode=null;this._footJump=null;this._escapeJump=null;this.escapeGuide=null;this.player.touchdown=null;
     this._say(target.nearby?`Arrived near ${target.name||'your pin'} on clear ground.`:`Arrived${target.name ? ` at ${target.name}` : ''}.`);
     return { x: this.player.x, z: this.player.z, angle: this.player.angle };
   }
@@ -2201,7 +2201,7 @@ export class Simulation {
     this.ferry?.release();
     this.fishing?.pack();
     this.workout.release(false);
-    this._jumpMode=null;this._footJump=null;this.escapeGuide=null;this.player.touchdown=null;
+    this._jumpMode=null;this._footJump=null;this._escapeJump=null;this.escapeGuide=null;this.player.touchdown=null;
     this.shopping.interrupt();
     this.room = null; this.seat = null; this.doorway = null;
     if (this.player.mode === 'bike' || this.player.mode === 'skate') this.player.mode = 'walk';
@@ -2221,7 +2221,7 @@ export class Simulation {
 
   recoverAt(facility, message) {
     this._accumulator = 0;
-    this._jumpMode=null;this._footJump=null;this.escapeGuide=null;
+    this._jumpMode=null;this._footJump=null;this._escapeJump=null;this.escapeGuide=null;
     if (this.onRecovery) this._restoreCondition();
     else this.reset();
     this._say(this.onRecovery ? `${message} Heading to the ${facility}…` : message, 7);
@@ -2303,6 +2303,8 @@ export class Simulation {
       input = STILL;
     }
     const jumping=this._jumpMode===this.player.mode && !this.ending;
+    if(this._escapeJump && (this.player.mode!=='walk' || this.player.reaction || this.player.move ||
+        this.player.inPickup || this.busPassenger || this.seat || this.ending))this._escapeJump=null;
     if(this._footJump && (this._footJump.expires<this.elapsed || this.player.mode!=='walk' ||
         this.ending || this.player.inPickup || this.player.reaction || this.player.move || this.seat ||
         this.busPassenger || this.player.water || Number.isFinite(input.aimYaw)))this._footJump=null;
@@ -3220,7 +3222,9 @@ export class Simulation {
     const running = input.run && !aiming;
     if(input.run || jumping || player.water || player.swing>0)player.stealth=false;
     const topSpeed = player.water ? (running ? 2.45 : 1.75) : player.stealth ? WALK_SPEED*.62 : (aiming ? WALK_SPEED : running ? RUN_SPEED*this.fitness.stride : input.jog ? JOG_SPEED : WALK_SPEED) * (this.pep > 0 ? 1.15 : 1);
-    const pace = stairSpeed(this.subway?.stairs() ?? homeFlight(this.room) ?? this.fireFlight(),topSpeed);
+    if(player.grounded || player.water || this.room || this.subway || player.standing)this._escapeJump=null;
+    const stairs=this.subway?.stairs() ?? homeFlight(this.room) ?? this._escapeJump?.flight ?? this.fireFlight();
+    const pace=stairSpeed(stairs,this._escapeJump?Math.min(WALK_SPEED,topSpeed):topSpeed);
     const desiredX = input.moveX / divisor * pace + (player.airCarry?.x||0);
     const desiredZ = input.moveZ / divisor * pace + (player.airCarry?.z||0);
     const air = player.grounded === false;
@@ -3318,11 +3322,17 @@ export class Simulation {
       }
     }
     let next = this._resolvePosition(player.x + player.velocityX * dt, player.z + player.velocityZ * dt, PLAYER_RADIUS, null, player, true, dt);
-    if(!jumping && player.grounded && !supportCar){
-      const support=this.streetObjects.platforms.floor(player.x,player.z,player.y);
+    const platforms=this.streetObjects.platforms;
+    const takingOff=jumping || this._footJump?.takeoff<=this.elapsed+1e-10;
+    if(player.grounded && !supportCar){
+      const support=platforms.floor(player.x,player.z,player.y);
       const deck=support?.deck;
-      if(deck?.guard && Math.abs(support.elevation-player.y)<.24)this.streetObjects.platforms.limit(deck,next,player);
+      if(deck?.guard && Math.abs(support.elevation-player.y)<.24){
+        if(!takingOff)platforms.limit(deck,next,player);
+        else if(deck.kind==='escape' && platforms.stayOnEscape(support,player,input))this._escapeJump=support;
+      }
     }
+    if(this._escapeJump)this._escapeJump=platforms.jumpStep(this._escapeJump,next,player);
     // On a vehicle, follow the shell beneath the feet. Its side collider spans
     // the entire cabin and would push a walker on the windshield out to the road.
     if (supportCar) {
@@ -3380,6 +3390,7 @@ export class Simulation {
       return;
     }
     this._fall(player, dt, jumping);
+    if(player.grounded || player.reaction)this._escapeJump=null;
     if(player.vy>0 && player.grounded===false){
       const limit=this.streetObjects.platforms.ceiling(player.x,player.z,player.y)-(player.height||1.76);
       if(player.y>limit && limit>=player.y-player.vy*dt-.04){
@@ -3416,7 +3427,7 @@ export class Simulation {
       }
       if (jumping) {
         if(stood?.bus)leaveBus(player,stood);
-        const rail=surface?.deck?.guard && ground===surface.elevation ? surface.deck.guard:0;
+        const rail=!this._escapeJump && surface?.deck?.guard && ground===surface.elevation ? surface.deck.guard:0;
         player.vy = player.mode === 'skate' ? (player.board.takeoff||3.25) :
           rail ? Math.max(JUMP_SPEED,Math.sqrt(2*GRAVITY*(rail+.15))) : JUMP_SPEED;
         player.grounded = false;

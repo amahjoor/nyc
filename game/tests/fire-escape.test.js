@@ -116,3 +116,40 @@ test('all switchbacks can be walked up and down without dropping or skipping a l
     }
   }
 });
+
+test('sprinting through a hop keeps the takeoff lane and lands on a real tread in either direction',()=>{
+  for(const [angle,width,rise] of [[.7,3.93,4.22],[-2.2,5.63,2.85]]){
+    for(const i of [0,1,2])for(const dir of [-1,0,1])for(const drift of [0,.28,-.32]){
+      const {sim,p,d,walk}=escapeStreet(angle,width,rise,5);
+      const f=d.flights[i],k=Math.round(f.count*.5);
+      Object.assign(p,onPlatform(d,f.sign*(k*f.run-d.run),f.b,f.from+k*f.rise),{angle:f.angle});
+      walk(dir*f.sign,drift,.19,true);
+      const input={moveX:dir*f.sign*d.tx+drift*d.tz,moveZ:dir*f.sign*d.tz-drift*d.tx,run:true};
+      const start=p.y;
+      sim.step({...input,handbrake:true},1/120);
+      assert.ok(!p.grounded && p.vy>0);
+      let apex=p.y;
+      for(let j=0;j<200 && !p.grounded;j++){
+        sim.step(input,1/120);
+        apex=Math.max(apex,p.y);
+      }
+      assert.ok(apex>start+.4);
+      assert.ok(p.grounded && !p.reaction && !p.move && sim.health===100);
+      const under=sim.streetObjects.platforms.floor(p.x,p.z,p.y);
+      assert.equal(under?.deck,d);
+      assert.equal(under.elevation,p.y);
+      assert.ok(p.y>=d.y+f.from && p.y<=d.y+f.to);
+      assert.ok(dir===0?start===p.y:(p.y-start)*dir>0);
+      assert.ok(!sim._escapeJump);
+    }
+  }
+});
+
+test('a jump toward the street from an outer flight can still clear its guard',()=>{
+  const {sim,p,d,walk}=escapeStreet();
+  const f=d.flights[1],k=6;
+  Object.assign(p,onPlatform(d,f.sign*(k*f.run-d.run),f.b,f.from+k*f.rise),{angle:Math.PI});
+  sim.step({handbrake:true,moveZ:-1,run:true},1/120);
+  walk(0,1,.6,true);
+  assert.ok(!p.grounded && p.z<d.z-d.b && p.y>d.y+f.from+k*f.rise+.95);
+});
