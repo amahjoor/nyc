@@ -422,3 +422,19 @@ test('submerged personal cars stay out of traffic until one paid repair and reco
   assert.equal(bank.checking,initial-65000);
   assert.equal(restored.parked('dealer')[0].destroyed,false);
 });
+
+test('convertible offers stay open through purchase, street pickup and a reload',()=>{
+  const offers=[...fleet.offers.values()];
+  for(const badge of ['Cooper Convertible','Mustang Convertible','911 Cabriolet','SL-Class Roadster']){
+    const sale=offers.find(c=>c.model===badge);
+    assert.ok(sale,badge);
+    const {sim,keys}=player();
+    assert.equal(keys.buyCar(sale),'');
+    assert.equal(keys.collect(sale.id,'dealer',{x:0,z:9}),'');
+    const asset=sim.cars[0].identity.asset;
+    assert.ok(asset.design.openTop);
+    const record=JSON.parse(JSON.stringify(keys.record()));
+    sim.cars=[];keys.restore(record);keys.restoreNearby();
+    assert.equal(sim.cars[0].identity.asset,asset);
+  }
+});

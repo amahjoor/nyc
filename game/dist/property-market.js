@@ -1,7 +1,7 @@
 import { BOROUGH_NAMES } from './local-search.js';
 import { aliasForPlace, KIND } from './places.js';
 import { punMode } from './business-puns.js';
-import { PAINTS } from './fleet.js';
+import { PAINTS, convertibleOption } from './fleet.js';
 
 // Dimensions in metres. The plan builder fits the frontage to the measured wall.
 export const DESIGNS = {
@@ -153,7 +153,10 @@ export function createAutoMarket(dealerData, catalog) {
       let index=seed%choices.length;
       while(selected.has(choices[index]))index=(index+1)%choices.length;
       const variant=choices[index];selected.add(variant);
-      const [make,model,year,shape]=variant, age=Math.max(0,marketYear-year);
+      const [make,badge,year,shape]=variant;
+      const option=convertibleOption(...variant);
+      const roof=option && stableNumber(dealer.id+'/roof/'+i)/0x100000000<option.share;
+      const model=roof?option.model:badge, age=Math.max(0,marketYear-year);
       const basePrice={sedan:30500,hatch:24500,wagon:35400,suv:39700,coupe:40500,minivan:39100,pickup:46400,van:39500}[shape]||31000;
       const premium=/^(Porsche|Mercedes-Benz|BMW|Audi|Lexus|Land Rover|Cadillac|Bentley|Maserati|Ferrari|Lamborghini|Rolls-Royce)$/i.test(make);
       const miles=factoryNew?4+seed%42:Math.max(800,Math.round((age*(6400+seed%6100)+seed%5200)/100)*100);

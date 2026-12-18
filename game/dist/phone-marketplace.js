@@ -1,6 +1,7 @@
 import { formatMoney } from './money.js';
 import { homePlan, finishesFor } from './home-plans.js';
 import { dateLabel, leaseSummary } from './ownership.js';
+import { openCabin } from './car-seats.js';
 import { DESIGNS } from './property-market.js';
 
 const perPage=5, money=formatMoney;
@@ -107,7 +108,9 @@ export function createPhoneMarketplace({$,service,show,activate,close}) {
       const cars=mine?keys.cars.values():scope?(catalog.auto.inventory.get(scope)||[]):catalog.auto.offers.values();
       for(const c of cars){
         const dealer=catalog.auto.byId.get(c.dealer);
-        if(!mine && keys.cars.has(c.id) || !matches([c.name,c.shape,c.factoryNew?'new':'used pre-owned',dealer?.name,dealer?.borough].join(' ')))continue;
+        const roof=openCabin(c.make,c.model,c.shape);
+        const style=roof?(roof==='roadster'?'convertible roadster':'convertible cabriolet'):'';
+        if(!mine && keys.cars.has(c.id) || !matches([c.name,c.shape,style,c.factoryNew?'new':'used pre-owned',dealer?.name,dealer?.borough].join(' ')))continue;
         rows.push({type:'car',id:c.id,name:c.name,note:(mine?carLocation(c,catalog):mileage(c)+' · '+(dealer?.name||'Dealer')),
           price:mine?'':money(c.price),value:c.price,distance:ranges.get(c.dealer)??Infinity});
       }
@@ -189,7 +192,8 @@ export function createPhoneMarketplace({$,service,show,activate,close}) {
       const fee=c.destroyed?650:125;fact('Return to',dealer?.name||'Selling dealer');fact('Recovery charge',money(fee));
       add('actions','Confirm recovery · '+money(fee),()=>result(keys.recover(c.id),'Car returned to the dealership.'),{className:'estate-primary'});return;
     }
-    gallery(null,c);fact('Condition at sale',c.factoryNew?'New':'Pre-owned');fact('Body',c.shape);fact('Odometer at sale',mileage(c));fact('Dealership',dealer?.name||'Local dealer');
+    const roof=openCabin(c.make,c.model,c.shape);
+    gallery(null,c);fact('Condition at sale',c.factoryNew?'New':'Pre-owned');fact('Body',roof?(roof==='roadster'?'Roadster · 2 seats':'Convertible · 4 seats'):c.shape);fact('Odometer at sale',mileage(c));fact('Dealership',dealer?.name||'Local dealer');
     if(mine){
       fact('Location',carLocation(c,catalog));
       if(c.location==='street'){
