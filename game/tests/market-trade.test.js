@@ -112,3 +112,19 @@ test('the last bid always improves on the offer in hand',()=>{
     if(final)assert.ok(price(final)>opening && price(final)<price(counter.rows[0]));
   }
 });
+
+test('pressing through an early pickup keeps the order and the cancellation menu expires when called',()=>{
+  const {open,choose,tick,events,trade}=at(mainCarts[1]);
+  open();choose('gyro');
+  const early=open();
+  assert.match(early.rows[0].name,/Wait/);
+  early.pick(early.rows[0]);
+  const again=open();
+  assert.ok(again.options.available());
+  tick(180);
+  assert.equal(again.options.available(),false);
+  again.pick(again.rows.at(-1));
+  assert.ok(trade.ready);
+  open();choose('Pay and pick up');
+  assert.equal(events.cash.length,1);
+});

@@ -23,9 +23,10 @@ export function marketTrade({sim,interaction,standing,save,wear,say,photo}){
     if(say)say(stand,{text,player,name:stand.place.name});
     else sim._say(text);
   }
-  function menu(s,title,message,rows){
-    interaction.openList(title,rows,choice=>{if(here(s))choice.run();},
-      {cash:sim.cash,message,available:()=>here(s)});
+  function menu(s,title,message,rows,valid=()=>true){
+    const available=()=>here(s) && valid();
+    interaction.openList(title,rows,choice=>{if(available())choice.run();},
+      {cash:sim.cash,message,available});
   }
   function charge(s,item){
     if(!here(s))return false;
@@ -71,15 +72,18 @@ export function marketTrade({sim,interaction,standing,save,wear,say,photo}){
     if(order){
       if(order.stand.place.id!==place.id){
         menu(s,place.name,'You ordered at '+order.stand.place.name+'. Nothing paid yet.',[
+          row('Keep my order',order.stand.place.name,()=>{}),
           row('Cancel the other order','Order here instead',()=>{order=null;cart(s);})]);
         return;
       }
-      const current=order,{no,item}=current,picks=[];
-      if(!cooking(place))picks.push(row('Pay and pick up',price(item),()=>{
+      const current=order,{no,item}=current,picks=[],waiting=cooking(place);
+      if(waiting)picks.push(row('Wait at the window','I’ll call your number',()=>{}));
+      else picks.push(row('Pay and pick up',price(item),()=>{
         if(order===current && buy(s,item))order=null;
       }));
       picks.push(row('Cancel order','No charge',()=>{if(order===current)order=null;}));
-      menu(s,ticketNumber(no)+' · '+place.name,item.name+' · '+(cooking(place)?'Still cooking':'Ready at the window'),picks);
+      menu(s,ticketNumber(no)+' · '+place.name,item.name+' · '+(waiting?'Still cooking':'Ready at the window'),
+        picks,()=>current===order && cooking(place)===waiting);
       return;
     }
     const dishes=cartMenu(place).map(item=>row(item.name,price(item),()=>{
@@ -96,7 +100,7 @@ export function marketTrade({sim,interaction,standing,save,wear,say,photo}){
     if(!deal){
       // A price floor per seller and SKU. Reopening the menu remembers
       // their counteroffer instead of rolling another random deal.
-      const n=Number(s.place.id.split('-').pop())*7+Number(item.sku.slice(6))*3;
+      const n=Number(s.place.id.split('-').pop())*5+Number(item.sku.slice(6))*3;
       deal={floor:Math.round(item.price*(.66+(n%7)*.032)),quote:item.price};
       deals.set(key,deal);
     }
@@ -169,7 +173,9 @@ export function marketTrade({sim,interaction,standing,save,wear,say,photo}){
       const {stand,ready,no}=order;
       if(now>ready+85 || distance(p,stand)>40 || sim.ending)order=null;
       else if(now>=ready && !order.called && here(stand)){
-        order.called=true;speech(stand,ticketNumber(no)+'! Order up. Right here, boss.');
+        order.called=true;
+        const calls=['Right here, boss.', 'Watch the bottom, it’s hot!', 'Got you some extra napkins.', 'Enjoy it, my friend.'];
+        speech(stand,ticketNumber(no)+'! Order up. '+calls[(no+stand.place.style)%4]);
       }
     }
     if(ticket){
@@ -177,7 +183,9 @@ export function marketTrade({sim,interaction,standing,save,wear,say,photo}){
       if(distance(p,stand)>10 || sim.ending || sim.room || p.mode!=='walk'){ticket=null;pet=null;}
       else if(!ticket.called && now>=ready && here(stand)){
         ticket.called=true;
-        speech(stand,'Number '+no+'! Come on over. He’s been waiting for you.');
+        const calls=['Come on over. He’s been waiting for you.', 'The little guy in the wagon is ready for you.',
+          'Come say hi. He likes a scratch behind the ears.', 'Mind the pencil. There’s a good spot by the wagon.'];
+        speech(stand,'Number '+no+'! '+calls[no%calls.length]);
       }
     }
     if(!pet)return;
