@@ -95,7 +95,7 @@ export function createScreenGrip(hand){
 // One handset follows the posed palm in the world. In first person the
 // interactive display supplies its face and the grip follows the screen edge.
 export function createPhoneHand(roomLayer, viewLayer, handset) {
-  const {phone,paint}=createHandset();
+  const {phone,paint,equip}=createHandset();
   const group=new THREE.Group(), hand=viewHand('r'), grip=hand.group;
   group.name='Handheld phone'; group.visible=false; group.add(phone,grip);
   const overlayHand=viewHand('r'), stage=new THREE.Scene();
@@ -202,7 +202,7 @@ export function createPhoneHand(roomLayer, viewLayer, handset) {
     group.visible=true;
   }
   return {
-    group, get amount(){return amount;}, get tapBend(){return bend;},
+    group,equip, get amount(){return amount;}, get tapBend(){return bend;},
     contactPoint(out){return phone.localToWorld(out.set(tapX*.076,tapY*.144,glassDepth));},
     get sharedPage(){return sharedPage;},
     advance(dt,open,pressing=false,firstPerson=false,state){

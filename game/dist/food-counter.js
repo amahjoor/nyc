@@ -1,3 +1,4 @@
+import {corePhone,ownedPhone} from './core-products.js';
 import { groceries,groceryPrice } from './grocery-stock.js';
 import { pantryItem,withinOrderReach,diningTable,beverage,preparedFood,heldFood } from './shopping.js';
 import { isWrappedServing,isSliceServing } from './food-catalog.js';
@@ -159,12 +160,22 @@ export function openInventory(ctx){
     for(const item of ownedStock(sim)){
       const held=bag.stockInHand?.item.sku===item.sku && !bag.stockInHand.unpaid;
       const count=sim.purchases[item.sku];
-      const label=item.model==='album'?'Vinyl':item.model==='book'?'Book':'Owned';
+      const label=sim.activePhone===item.sku?'In use':item.model==='album'?'Vinyl':item.model==='book'?'Book':'Owned';
       rows.push({name:item.name,note:label+' · '+(held?'In hand':'× '+count),run:()=>{
         const available=()=>sim.purchases[item.sku]>0 && !bag.eating && !bag.order && !sim.player.armed;
         const actions=[{name:held?'Put away':'Hold in hand',disabled:!available(),run:()=>{
           if(available() && (held?bag.setHand(null):bag.presentStock(item,false)))save();
         }}];
+        if(corePhone(item.sku))actions.unshift({
+          name:sim.activePhone===item.sku?'Use original phone':'Use this phone',disabled:!available(),
+          run:()=>{
+            if(!available() || !ownedPhone(sim,item.sku))return;
+            sim.activePhone=sim.activePhone===item.sku?undefined:item.sku;
+            if(held)bag.setHand(null);
+            save();
+            sim._say('Now using '+(sim.activePhone?item.name:'your original phone')+'.',3);
+          }
+        });
         inspect(ctx,item,actions,list,()=>sim.purchases[item.sku]>0,item.author?'By '+item.author:label+' · '+count+' owned');
       }});
     }

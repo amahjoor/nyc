@@ -1,3 +1,4 @@
+import {corePhone,cameraPositions} from './core-products.js';
 import * as THREE from './vendor/three.module.min.js';
 import {CORE_MARK,CORE_MARK_BOX,traceOutline} from './core-mark.js';
 import {pages,validPhone} from './phone-pages.js';
@@ -130,6 +131,31 @@ export function createHandset(){
   const mark=new THREE.Mesh(markShape,new THREE.MeshStandardMaterial({color:0xc3c8cc,metalness:.85,roughness:.24,side:THREE.DoubleSide}));
   mark.name='Core mark';mark.position.set(0,.014,-.00485);
   phone.add(shell,bezel,glass,home,speaker,mark);
+  // Player-owned finishes only. Most handsets belong to pedestrians and
+  // remote players, so keep the extra geometry out of the default model.
+  let back,cameras;
+  function equip(sku){
+    if(sku===phone.userData.sku)return;
+    const device=corePhone(sku);
+    phone.userData.sku=device?.sku;
+    rim.color.set(device?.color??0x898e93);
+    if(device && !back){
+      back=new THREE.Mesh(new THREE.BoxGeometry(.074,.142,.0002),rim);
+      back.position.z=-.00488;
+      mark.position.z=-.0051;
+      phone.add(back);
+      cameras=cameraPositions.map(([x,y])=>{
+        const camera=new THREE.Mesh(new THREE.CylinderGeometry(.0066,.0066,.0021,16).rotateX(Math.PI/2),face);
+        camera.position.set(x,y,-.00597);camera.name='Rear camera';
+        phone.add(camera);
+        return camera;
+      });
+    }
+    if(back){
+      back.visible=!!device;
+      cameras.forEach((lens,i)=>lens.visible=i<(device?.lenses??0));
+    }
+  }
   let last=0,context,next=0,seen='';
   function paint(id,ui=null,screen='',now=0){
     if(!validPhone(id) || (last===id && seen===screen && (!ui || now<next)))return;
@@ -153,5 +179,5 @@ export function createHandset(){
     phone.traverse(part=>{if(part.geometry){part.geometry.dispose();mats.add(part.material);}});
     for(const m of mats)m.dispose();
   }
-  return {phone,paint,dispose};
+  return {phone,paint,dispose,equip};
 }
