@@ -32,6 +32,7 @@ import { updateChaseHeight, clearTraffic } from './vehicle-presentation.js';
 import { fitCornerWindows, neighborhoodShops } from './block-shops.js';
 import { mercerShops, MERCER_STREET } from './mercer.js';
 import { createRearView } from './rear-view.js';
+import { createGun } from './sidearm.js';
 import { cabinSeatPoint, placeDriverCamera, throughDoorCamera, seatPlayer } from './driver-cabin.js';
 import { createSwitchShot, LEVELS, levelsFor, ceilingFor, groundReach, SHOT_FOV, DRIFT } from './switch-shot.js';
 import { detailView, viewFromAbove } from './detail-view.js';
@@ -2536,29 +2537,6 @@ function peerFired(from,[x,y,z,tx,ty,tz]){
   const dx=tx-x,dz=tz-z,flat=Math.hypot(dx,dz);
   alarmStreet({x,y,z},80,.85,{kind:'shot',line:flat>.5 ? {x:dx/flat,z:dz/flat,reach:flat,hit:null} : null});
   if(!sim.room)sim.noteGunfire(x,z,y);
-}
-/** The pistol in the player's hand: a few boxes, held by the bone of the right hand. */
-function pistolMesh() {
-  const gun=new THREE.Group(),steel=new THREE.MeshBasicMaterial({color:0x515962});
-  const slide=new THREE.Mesh(new THREE.BoxGeometry(.034,.05,.22),steel);slide.position.set(0,.025,.075);
-  const grip=new THREE.Mesh(new THREE.BoxGeometry(.028,.11,.045),new THREE.MeshBasicMaterial({color:0x262a30}));grip.position.set(0,-.045,-.005);grip.rotation.x=.22;
-  gun.add(slide,grip);
-  return gun;
-}
-function createGun(body) {
-  const hand=body.bones.find(bone=>bone.name==='hand_r');
-  if(!hand)return null;
-  const gun=pistolMesh();
-  gun.name='Held pistol';
-  // In the hand's own space the fingers run along +Y and the back of the hand faces -X: the barrel
-  // goes the way the fingers do, the grip down through the palm (measured in the aiming pose).
-  const forward=new THREE.Vector3(.03,.982,-.184).normalize(),up=new THREE.Vector3(-.042,.185,.982).normalize(),side=new THREE.Vector3().crossVectors(up,forward).normalize();
-  up.crossVectors(forward,side);
-  gun.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(side,up,forward));
-  gun.position.copy(forward).multiplyScalar(.1).addScaledVector(up,.075);
-  gun.traverse(object=>{object.layers.mask=hand.layers.mask;});
-  gun.visible=false;hand.add(gun);
-  return gun;
 }
 const meleeMarkerPosition=new THREE.Vector3();
 function updateWeaponHUD(){
