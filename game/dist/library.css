@@ -150,6 +150,7 @@ body:has(#library-reader:not([hidden])) #hud { visibility:hidden; }
   --leaves:linear-gradient(90deg,#e7d5b033,#fcf6e4 9%,#faf1d9 41%,#ede0c3 48.5%,#a5977670 50%,#e0d3b6 50.6%,#fdf5e3 56%,#f7edd7 93%,#e9ddbf70);
   width:min(100%,1080px);
   height:min(100%,840px);
+  min-height:0;
   display:grid;
   grid-template-rows:auto minmax(0,1fr) auto;
   gap:clamp(5px,1.9vh,16px);
@@ -188,6 +189,10 @@ body:has(#library-reader:not([hidden])) #hud { visibility:hidden; }
   widows:2;
 }
 .lib-prose p { margin:0; }
+.lib-prose .lib-plate {
+  display:block; width:94%; height:auto; max-height:28dvh; object-fit:contain;
+  margin:.4em auto .8em; break-inside:avoid;
+}
 .lib-prose p.lib-paragraph + p.lib-paragraph { text-indent:1.25em; }
 .lib-prose :is(.lib-heading,.lib-subhead,.lib-part) { text-align:center; text-wrap:balance; break-after:avoid; }
 .lib-prose .lib-heading { font:500 1.35em/1.2 Bitter,serif; margin:.4em 0 1em; }

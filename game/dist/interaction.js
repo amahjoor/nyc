@@ -327,6 +327,27 @@ export function createInteraction({ $, onOpenChange, checking=()=>null }) {
     return true;
   }
 
+  // A copy in a shop or bag opens directly on its own bookmark. Only an
+  // explicit exit goes back to that copy. Walking away, being hit, etc.
+  // closes the session without resurrecting a stale menu.
+  function openBook(sim,item,back,valid) {
+    const {room,seat,player}=sim;
+    const available=()=>sim.room===room && sim.seat===seat && !sim.ending &&
+      player.mode==='walk' && !player.reaction && !player.armed && !player.move &&
+      !sim.shopping?.payment && !sim.shopping?.order && !sim.shopping?.eating && valid();
+    if(session || !item.edition || !available())return false;
+    const exit=()=>{
+      if(session?.library!==library)return;
+      close();
+      if(available())back();
+    };
+    const view=readingView(sim,true);
+    const library=openReadingRoom($('library-reader'),item.name,view,exit,item.edition,true);
+    session={library,available,onClose:library.close};
+    onOpenChange(true);
+    return true;
+  }
+
   function handleKey(event) {
     if (!session) return false;
     if (session.library) { session.library.handleKey(event);return true; }
@@ -354,6 +375,6 @@ export function createInteraction({ $, onOpenChange, checking=()=>null }) {
     return true;
   }
   return { get open() { return Boolean(session); }, get speaker() { return session?.speaker; }, get browse(){return session?.browse;},
-    get reading() { return session?.library?.reading; }, bookInReach, openLibrary, openList, openTalk, close, update, handleKey,
+    get reading() { return session?.library?.reading; }, bookInReach, openLibrary, openBook, openList, openTalk, close, update, handleKey,
     focus:()=>{if(session?.library)session.library.focus();else if(session)focus(selected);} };
 }

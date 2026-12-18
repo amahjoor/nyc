@@ -1,8 +1,9 @@
+import {booklet,openBooklet} from './shop-reading.js';
 import {binding} from './library-covers.js';
 import {bookIndex,chapterName,typeset} from './library-pages.js';
 
 const memory=new Map();
-const keyFor=entry=>'nyc.reader.'+entry.id+'.'+entry.sha256;
+const keyFor=entry=>'nyc.reader.'+entry.id+'.'+(entry.sha256??entry.revision);
 function recall(key){
   if(memory.has(key))return memory.get(key);
   try{return JSON.parse(localStorage.getItem(key));}catch{return null;}
@@ -49,7 +50,7 @@ const markup=`
   <button data-lib="next" aria-label="Next page">→</button>
 </footer>`;
 
-export function openReadingRoom(root,branch,view,exit,featured){
+export function openReadingRoom(root,branch,view,exit,featured,single=false){
   root.innerHTML=markup;
   const el=Object.fromEntries([...root.querySelectorAll('[data-lib]')].map(n=>[n.dataset.lib,n]));
   const settings='nyc.reader.settings';
@@ -69,11 +70,11 @@ export function openReadingRoom(root,branch,view,exit,featured){
     for(const key of ['message','shelf','spread','toc'])el[key].hidden=key!==name;
     el.spread.inert=desk;
     root.classList.toggle('lib-desk',desk);
-    el.desk.hidden=!view;
+    el.desk.hidden=!view||name!=='spread';
     el.desk.title=view==='held'?'Toggle book in hands (R)':'Toggle desk view (R)';
     text(el.desk,desk?'Read':view==='held'?'Hold':'Desk');
-    el.back.hidden=name==='shelf'||(name==='message'&&!entries);
-    text(el.back,name==='toc'?'‹ Read':'‹ Books');
+    el.back.hidden=name==='shelf'||(!single&&name==='message'&&!entries);
+    text(el.back,name==='toc'?'‹ Read':single?'‹ Back':'‹ Books');
     text(el.title,name==='shelf'||!entry?'':entry.title);
   }
   function preferences(){
@@ -95,9 +96,13 @@ export function openReadingRoom(root,branch,view,exit,featured){
     focus(root);
     try{
       const id=entry?.id??'catalog';
-      const response=await fetch('./assets/library/'+id+'.json',{signal:own.signal});
-      if(!response.ok)throw Error('Book unavailable');
-      const data=await response.json();
+      let data;
+      if(entry?.section!=null)data=await openBooklet(entry);
+      else{
+        const response=await fetch('./assets/library/'+id+'.json',{signal:own.signal});
+        if(!response.ok)throw Error('Book unavailable');
+        data=await response.json();
+      }
       if(own.signal.aborted)return;
       if(!entry){
         if(!data.editions?.length)throw Error('Empty catalog');
@@ -107,10 +112,11 @@ export function openReadingRoom(root,branch,view,exit,featured){
           selected=i;
           return load(entries[i]);
         }
+        if(single)throw Error('Edition unavailable');
         shelf();
         return;
       }
-      if(data.id!==id||data.chapters?.length!==entry.chapters)throw Error('Wrong edition');
+      if(data.id!==id||!data.chapters?.length||(entry.chapters!=null&&data.chapters.length!==entry.chapters))throw Error('Wrong edition');
       book=data;
       index=bookIndex(book);
       const saved=recall(keyFor(entry));
@@ -141,6 +147,7 @@ export function openReadingRoom(root,branch,view,exit,featured){
     text(el.selection,e.title+'   ·   '+e.author+'   ·   '+e.words.toLocaleString('en-US')+' words');
   }
   function shelf(){
+    if(single)return exit();
     request?.abort();
     desk=false;
     book=entry=index=layout=reading=sheet=null;
@@ -200,7 +207,7 @@ export function openReadingRoom(root,branch,view,exit,featured){
       if(sheet!==id){
         sheet=id;
         reading.turn=0;
-        reading.page={title:entry.title,section,number:first+1,
+        reading.page={title:entry.title,section,number:first+1,plate:!first?layout.plate:null,
           left:layout.excerpt(first)||section,right:layout.excerpt(first+1)};
       }
     }
@@ -233,7 +240,7 @@ export function openReadingRoom(root,branch,view,exit,featured){
     desk=false;
     modeOf('toc');
     text(el.heading,entry.title);
-    text(el.credit,entry.author+'   ·   Text via Standard Ebooks');
+    text(el.credit,entry.author+(entry.section!=null?'   ·   City chapbooks':'   ·   Text via Standard Ebooks'));
     el.chapters.replaceChildren();
     book.chapters.forEach((chapter,i)=>{
       const button=document.createElement('button');
@@ -320,7 +327,7 @@ export function openReadingRoom(root,branch,view,exit,featured){
   observer.observe(el.frame);
   document.fonts.ready.then(()=>{if(!closed)reflow();});
   preferences();
-  load(null);
+  load(single?booklet(featured):null);
   return {
     handleKey,
     get reading(){return mode==='spread'?reading:null;},

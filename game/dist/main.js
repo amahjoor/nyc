@@ -2715,7 +2715,7 @@ function showPlayer(dt,p,floor,eyeView,riding) {
   if(!mesh.visible && !lensActive && !onlineLobby?.joined && !(eyeView && (p.reaction || traversing)))return;
   mesh.position.set(p.x,floor+(p.lift||0)+(riding?.25:0),p.z);mesh.rotation.set(0,p.angle,0);
   const payment=sim.shopping.payment;
-  const carry=!p.reaction && p.mode==='walk' && !held && !take && !armed && !p.move && !p.swing ? (payment?payment.tender || 'cash':sample?.prop || pizzaShift?.carry || courierBag(sim.mission) || p.carry) : null;
+  const carry=!interaction?.reading && !p.reaction && p.mode==='walk' && !held && !take && !armed && !p.move && !p.swing ? (payment?payment.tender || 'cash':sample?.prop || pizzaShift?.carry || courierBag(sim.mission) || p.carry) : null;
   if(grabbedPerson && !p.reaction)moves.sample('clinch',sim.elapsed,pose);
   else if((p.cover || p.stealth && p.speed<.12) && !p.move && !p.reaction && !(p.swing>0) && !gunRaised())moves.sample('crouch',sim.elapsed,pose);
   else if(exiting)moves.sample(p.move.passenger?'sit':'drive',sim.elapsed,pose);

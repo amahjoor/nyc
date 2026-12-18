@@ -42,6 +42,16 @@ export function typeset(text,chapter){
   text.replaceChildren();
   if(chapter.part)put('div','part',chapter.part);
   put('h2','heading',chapterName(chapter));
+  // The plate is printed once. Its pixels also go to the small book
+  // texture, while bookmarks stay anchored to the text that follows it.
+  let plate;
+  if(chapter.illustrate){
+    plate=put('canvas','plate','');
+    plate.width=900;plate.height=360;
+    plate.setAttribute('role','img');
+    plate.setAttribute('aria-label',chapter.caption);
+    chapter.illustrate(plate.getContext('2d'));
+  }
   const lines=chapter.blocks.map(([role,line])=>role==='break'?put('p','break','⁂'):
     put(role==='subhead'?'h3':'p',role,line));
   const range=document.createRange();
@@ -96,5 +106,5 @@ export function typeset(text,chapter){
       return line.textContent.slice(j===0?start.offset:0,i===stop.block?stop.offset:undefined);
     }).join(' ').trim();
   }
-  return {measure,spread,anchor,show,excerpt,get columns(){return columns;},get pages(){return pages;}};
+  return {measure,spread,anchor,show,excerpt,plate,get columns(){return columns;},get pages(){return pages;}};
 }

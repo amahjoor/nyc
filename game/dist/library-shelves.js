@@ -45,9 +45,10 @@ export function bookInReach({room,seat,player}){
 
 // Leave enough room for the open cover, both hands and the moving page.
 // The typeset reader remains available against a wall or with a full hand.
-export function readingView({room,player:p,seat}){
-  if(p.carry||p.move||p.reaction||p.armed)return null;
+export function readingView({room,player:p,seat},copy=false){
+  if((p.carry&&!copy)||p.move||p.reaction||p.armed)return null;
   if(seat)return seat.reading?'desk':null;
+  if(!room)return 'held';
   const x=Math.sin(p.angle),z=Math.cos(p.angle);
   for(const side of [-.2,0,.2]){
     const at={x:p.x+side*z,y:room.floor+1.1,z:p.z-side*x};

@@ -366,6 +366,7 @@ export function browseShop({$,sim,interaction,title,menu,available,order,getLook
       {name:'Next '+(item.slot==='hair'?'style':'item'),action:'next'},
       {name:'Back to selection',action:'back'},
     ];
+    if(item.edition)options.splice(1,0,{name:'Read a few pages',note:item.author,disabled:!canHandle,action:'read'});
     const track=item.model==='album' && records[item.tile%records.length];
     const listening=track && sim.room.listening;
     if(track){
@@ -384,6 +385,7 @@ export function browseShop({$,sim,interaction,title,menu,available,order,getLook
       if(row.action==='back')return catalog(others.indexOf(item));
       if(row.action==='next')return inspect(samples[(samples.indexOf(item)+1)%samples.length]);
       if(!available())return;
+      if(row.action==='read')return interaction.openBook(sim,item,()=>inspect(item),available);
       if(row.action==='return'){
         if(sim.shopping.returnStock(shop,item))save();
         return catalog(others.indexOf(item));

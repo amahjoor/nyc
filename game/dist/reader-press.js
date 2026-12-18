@@ -113,7 +113,7 @@ export function readerPress(){
 
 // The reader's book gets its own ink. Reprint just the newly exposed
 // spread so the moving paper keeps the previous page on the reverse.
-export function printSpread(texture,slot,{title,section,left,right,number}){
+export function printSpread(texture,slot,{title,section,left,right,number,plate}){
   if(!texture)return;
   const g=texture.image.getContext('2d');
   g.save();
@@ -141,11 +141,13 @@ export function printSpread(texture,slot,{title,section,left,right,number}){
       if(line)lines.push(line);
       return lines;
     };
+    const inset=plate&&!side?114:0,spaceLeft=345-inset;
+    if(inset)g.drawImage(plate,x,53,258,103);
     let size=17,lines=wrap(size);
-    while(size>4&&lines.length*size*1.21>345)lines=wrap(--size);
-    const lead=Math.min(1.21*size,345/lines.length);
+    while(size>4&&lines.length*size*1.21>spaceLeft)lines=wrap(--size);
+    const lead=Math.min(1.21*size,spaceLeft/lines.length);
     g.font=size+'px Georgia,serif';
-    lines.forEach((line,n)=>g.fillText(line,x,53+size+n*lead,258));
+    lines.forEach((line,n)=>g.fillText(line,x,53+inset+size+n*lead,258));
   }
   g.restore();
   texture.needsUpdate=true;
