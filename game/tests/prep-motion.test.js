@@ -336,3 +336,26 @@ test('food stays inside the iron plate of a flat top, clear of the drain and fro
     assert.ok(seen,kind);
   }
 });
+
+test('cart sauces reach the platter from the actual squeeze tip across cook heights',()=>{
+  const yaw=1.036;
+  const matrix=new Matrix4().makeRotationY(yaw).setPosition(-42,11.247,45);
+  const surface=new Vector3(.169,.869,.524).applyMatrix4(matrix);
+  const work={...surface,action:'drizzle',duration:5.45,station:'griddle',task:{clip:'idle'}};
+  for(const height of [1.52,1.57,1.69,1.85])for(const tool of ['prepWhiteSauce','prepGreenSauce','prepHotSauce']){
+    const rig=createRig(meta,{height});
+    for(const t of [.15,.25,.4,.55,.69,.8]){
+      work.task.time=1.68-t;
+      work.dressing={tool,progress:t};
+      const pose=fitPose(motion,rig,motion.sample('idle',t));
+      const props=fitPrepHands(rig,pose,work,matrix);
+      const bottle=props.find(p=>p.tool===tool);
+      const flow=props.find(p=>p.tool===tool+'Flow');
+      assert.ok(bottle && flow);
+      const tip=new Vector3(0,-.154,0).applyQuaternion(bottle.rotation).add(bottle.point);
+      assert.ok(tip.distanceTo(new Vector3(0,flow.size.y/2,0).add(flow.point))<.0001);
+      assert.ok(Math.hypot(tip.x-work.x,tip.z-work.z)<.071);
+      assert.ok(Math.abs(flow.point.y-flow.size.y/2-work.y-.061)<.0001);
+    }
+  }
+});

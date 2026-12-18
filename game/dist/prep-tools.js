@@ -44,7 +44,20 @@ const wineBottle=(glass,foil)=>[
 ];
 // Short upright grips leave the business end at floor level while
 // the employee reaches across the spill with the free hand.
+// Gripped around the centre and held nozzle-down over a platter.
+const condiment=(colour,cap)=>[
+  cylinder(.033,.032,.154,0,0,0,colour),
+  cylinder(.032,.021,.023,0,-.087,0,colour),
+  cylinder(.023,.022,.013,0,-.104,0,cap),
+  cylinder(.011,.003,.044,0,-.132,0,cap)
+];
 const tools={
+  prepWhiteSauce:()=>condiment(0xf0e7c7,0xc92717),
+  prepHotSauce:()=>condiment(0xc33012,0xc92717),
+  prepGreenSauce:()=>condiment(0x648624,0xfdf2cd),
+  prepWhiteSauceFlow:()=>[cylinder(.0036,.004,1,0,0,0,0xf9edce)],
+  prepHotSauceFlow:()=>[cylinder(.0036,.004,1,0,0,0,0xd53810)],
+  prepGreenSauceFlow:()=>[cylinder(.0036,.004,1,0,0,0,0x668d29)],
   serviceTray:()=>[
     [new CylinderGeometry(.231,.224,.013,20).translate(0,.0065,0),0x2d3132],
     [new TorusGeometry(.228,.004,6,40).rotateX(Math.PI/2).translate(0,.014,0),0x626767]

@@ -172,6 +172,11 @@ function lidHands(work,p,yaw){
 
 export function prepHands(work,yaw){
   const p=clamp(1-work.task.time/work.duration),angle=2*Math.PI*(work.duration-work.task.time)*({whisk:4,shake:3,slice:1.55,chop:2.7}[work.action]||1.3);
+  if(work.dressing){
+    const {tool,progress:t}=work.dressing;
+    const motion=Math.cos(t*Math.PI*5),lift=1-smooth(Math.min(t,1-t)*6);
+    return pair(rim(.024),hand(.062*motion,.254+.053*lift,.104*(t-.5),'wrap',tool,.016*motion,.084));
+  }
   if(work.lid)return lidHands(work,p,yaw);
   if(work.frozen)return iceHands(work,p).hands;
   const arch=Math.sin(Math.PI*p);
@@ -372,6 +377,26 @@ export function fitPrepHands(rig,pose,work,matrix){
         atWork.add(offset);
         if(tool!==work.pack){
           tool=portionKey(tool,level);
+        }
+      }
+      if(work.dressing && side==='r'){
+        const t=work.dressing.progress;
+        // The mesh's neck tapers toward local -Y. Keep the stream attached
+        // to its actual tip even when a short reach limits the stroke.
+        const offset=new Vector3(.056*Math.cos(t*5*Math.PI),0,.071*(t-.5)).applyQuaternion(yaw);
+        offset.x+=work.x-atWork.x;offset.z+=work.z-atWork.z;
+        offset.clampLength(0,.109);
+        const down=new Vector3(0,-1,0);
+        offset.y=-Math.sqrt(.154**2-offset.lengthSq());
+        rotation.setFromUnitVectors(down,offset.normalize()).multiply(yaw);
+        if(t>.135 && t<.864){
+          const lip=new Vector3(0,-.154,0).applyQuaternion(rotation).add(atWork);
+          const flow=lip.y-work.y-.061;
+          const landing=Math.hypot(lip.x-work.x,lip.z-work.z);
+          if(flow>.003 && landing<.105){
+            lip.y-=flow*.5;
+            props.push({tool:tool+'Flow',point:lip,rotation:new Quaternion(),size:new Vector3(1,flow,1)});
+          }
         }
       }
       props.push({tool,point:atWork,rotation});
