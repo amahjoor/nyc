@@ -109,7 +109,15 @@ export function roomProps(room, y, position, color, servingUV=null, service=null
     }
   };
   // The prop's own frame: u across it, v out of its front, heights from its foot.
+  const moving=[];
+  let fixture;
   const t = {
+    hand:mirrored?1:-1,
+    part(name,draw,side=0){
+      const start=position.length;
+      draw();
+      moving.push({name,fixture,side,start,end:position.length});
+    },
     serving(key){
       const dish=servingGeometry(key);
       put(dish,[1,1,1],[0,0,0],null);
@@ -157,10 +165,12 @@ export function roomProps(room, y, position, color, servingUV=null, service=null
     arch: (u, v, wu, h, wv, up, hex, glow) => put(U.arch, [wu, h * 2, wv], [u, up, v], hex, glow),
   };
   return {
+    moving,
     draw(thing) {
       const make = PROPS[thing.shape];
       if (!make) return false;
       const [fa, fb] = thing.face || [0, -1];
+      fixture=thing;
       checkout = thing.shape==='register' ? checkoutAxes(room,fa,fb) : null;
       A = thing.a; B = thing.b; cos = fb; sin = fa; floor = thing.y || 0;
       // Width is across the prop and depth out of its front, whichever way round it stands in the room.

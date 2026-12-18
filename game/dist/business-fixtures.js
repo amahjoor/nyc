@@ -104,13 +104,15 @@ export const BUSINESS_FIXTURES = {
     t.disc(0,0,.137,.06,h-.06,alloy);
     t.post(0,0,.019,.29,h-.34,steel);
     t.ring(0,0,.065,h-.356,chrome);
-    for(const v of [-.14,.14])t.slope(0,v,2.008,v*.05,h-.37,.039,.024,alloy);
-    t.disc(0,0,.204,1.31,.69,rubber);
-    t.ball(0,0,.203,.097,.203,.697,rubber);
-    t.ball(0,0,.202,.085,.202,1.992,rubber);
-    for(const up of [.74,.787,1.61,1.91])t.disc(0,0,.208,up===1.61?.107:.025,up,accent);
-    t.plate(0,.208,.11,.105,1.337,'#e5e2d5');
-    t.plate(0,.21,.072,.057,1.361,frame);
+    t.part('bag',()=>{
+      for(const v of [-.14,.14])t.slope(0,v,2.008,v*.05,h-.37,.039,.024,alloy);
+      t.disc(0,0,.204,1.31,.69,rubber);
+      t.ball(0,0,.203,.097,.203,.697,rubber);
+      t.ball(0,0,.202,.085,.202,1.992,rubber);
+      for(const up of [.74,.787,1.61,1.91])t.disc(0,0,.208,up===1.61?.107:.025,up,accent);
+      t.plate(0,.208,.11,.105,1.337,'#e5e2d5');
+      t.plate(0,.21,.072,.057,1.361,frame);
+    });
   },
 
   barbellRack(t,w,d,h,frame,{accent}) {
@@ -120,10 +122,16 @@ export const BUSINESS_FIXTURES = {
       t.box(u,-.21,.072,.084,h-.13,.10,frame);
       t.box(u,-.14,.084,.14,.055,1.33,chrome);
       for(let i=0;i<9;i++) t.plate(u,-.165,.019,.021,.65+i*.095,rubber);
-      for(let i=0;i<2;i++) t.rodU(side*(w*.39+i*.045),-.12,.039,.18-i*.024,1.41,i ? rubber : accent);
+      t.box(u,.059,.073,.64,.064,h-.15,frame);
+      t.rodU(u,.328,.088,.061,h-.121,alloy);
     }
     t.box(0,-.21,w*.73,.07,.063,h-.11,frame);
-    t.rodU(0,-.12,w*.97,.017,1.41,chrome);
+    t.rodU(0,.328,w*.73,.019,h-.121,steel);
+    t.part('bar',()=>{
+      for(const side of [-1,1])for(let i=0;i<2;i++)
+        t.rodU(side*(w*.39+i*.045),-.12,.039,.18-i*.024,1.41,i ? rubber : accent);
+      t.rodU(0,-.12,w*.97,.017,1.41,chrome);
+    });
     t.box(0,.09,w*.80,d*.74,.032,.033,'#a88969');
   },
 
@@ -131,6 +139,12 @@ export const BUSINESS_FIXTURES = {
     const motor = -d * .34;
     t.box(0, .02, w, d - .06, .14, .09, frame);
     t.box(0, d * .09, w - .16, d * .73, .035, .23, rubber);
+    for(let i=0;i<4;i++){
+      const v=(i-1.5)*d*.15+d*.124;
+      t.part('belt',()=>{
+        for(const s of [-1,1])t.box(s*(w/2-.109),v,.043,.014,.003,.265,steel);
+      },i);
+    }
     for (const side of [-1, 1]) {
       const u = side * (w / 2 - .045);
       t.box(u, .02, .078, d - .04, .055, .23, alloy);
@@ -176,7 +190,11 @@ export const BUSINESS_FIXTURES = {
       const u = side * w * .39;
       t.box(u, 0, .18, d, .09, .02, frame);
       t.box(u, -d * .26, .18, .27, h - .16, .1, frame);
-      for (let i = 0; i < 8; i++) t.box(u, -.04, .26, .2, .057, .15 + i * .068, rubber);
+      for (let i = 0; i < 5; i++) t.box(u, -.04, .26, .2, .057, .15 + i * .068, rubber);
+      t.part('stack',()=>{
+        for(let i=5;i<8;i++)t.box(u,-.04,.26,.2,.057,.15+i*.068,rubber);
+        t.box(u,.07,.052,.025,.027,.499,accent);
+      });
       for (const edge of [-1, 1]) t.post(u + edge * .08, -.04, .014, h - .78, .69, chrome);
       t.post(u, d * .13, .012, .65, h - .84, alloy);
       t.ring(u, d * .13, .07, h - .86, rubber);
@@ -193,14 +211,24 @@ export const BUSINESS_FIXTURES = {
     t.slope(0, -d * .28, .11, d * .15, .83, .10, .09, frame);
     t.slope(0, d * .3, .1, -d * .25, .78, .09, .09, frame);
     t.slope(0, d * .12, .70, d * .21, .96, .045, .045, steel);
-    t.box(0, d * .2, .22, .26, .065, .94, rubber);
+    t.part('saddle',()=>{
+      t.post(0,d*.2,.021,.2,.74,steel);
+      t.box(0,d*.2,.22,.26,.065,.94,rubber);
+    });
     t.slope(0, -d * .25, .70, -d * .32, h - .07, .05, .05, steel);
-    t.rodU(0, -d * .32, .42, .031, h - .07, rubber);
-    for (const side of [-1, 1]) {
-      t.rodV(side * .18, -d * .32 + .06, .21, .027, h - .07, rubber);
-      t.box(side * .14, .12 + side * .08, .12, .09, .035, .32 + side * .09, rubber);
+    t.part('stem',()=>{
+      t.rodU(0,-d*.32,.42,.031,h-.07,rubber);
+      for(const side of [-1,1])t.rodV(side*.18,-d*.32+.06,.21,.027,h-.07,rubber);
+    });
+    for(const side of [-1,1]){
+      const direction=side*t.hand;
+      t.part('pedal',()=>t.box(side*.144,.12,.104,.125,.035,.355-.0175+.15*direction,rubber),side);
+      t.part('crank',()=>{
+        t.box(side*.101,.12,.025,.032,.15,direction===1 ? .355:.205,chrome);
+        t.rodU(side*.117,.12,.065,.016,.355+.15*direction,alloy);
+      },side);
     }
-    t.rodU(0, .12, .20, .092, .36, accent);
+    t.rodU(0,.12,.20,.092,.355,accent);
   },
 
   reformer(t, w, d, h, wood) {
@@ -210,10 +238,12 @@ export const BUSINESS_FIXTURES = {
       t.box(u, 0, .085, d, .16, .24, wood);
       t.box(u - side * .04, 0, .02, d - .12, .026, .38, chrome);
       t.slope(u, d * .30, .37, d * .4, h - .045, .04, .04, steel);
-      t.box(side * .16, -d * .28, .09, .13, .11, .49, rubber);
+      t.part('carriage',()=>t.box(side*.16,-d*.28,.09,.13,.11,.49,rubber));
     }
-    t.box(0, -d * .10, w - .18, d * .54, .105, .39, rubber);
-    t.box(0, -d * .4, w - .14, d * .14, .075, .39, rubber);
+    t.part('carriage',()=>{
+      t.box(0,.025,w-.18,d*.47,.105,.39,rubber);
+      t.box(0,-d*.253,w-.14,d*.14,.075,.39,rubber);
+    });
     t.box(0, d * .42, w - .12, .24, .10, .28, wood);
     t.rodU(0, d * .40, w - .05, .033, h - .045, rubber);
     for (let i = -1; i <= 1; i++) t.rodV(i * .07, d * .26, d * .24, .014, .33, steel);

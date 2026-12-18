@@ -47,6 +47,7 @@ export {roomDepth,roomKind};
 import { blocksShopEntry, CEILING, roomPoint, DOOR, ShopDoor, shopWindowPanes, WINDOW_SILL, WINDOW_HEAD, WINDOW_JAMB } from './room.js';
 import { roomFixturePanes } from './room-glass.js';
 import { reflectShop } from './street-reflections.js';
+import { trainingMachines } from './training-machines.js';
 import { roomProps, furnishRoom, OWN_STYLE_OF } from './room-props.js';
 import { planRegister } from './register.js';
 import { SHOP_GLASS_OPACITY, SHOP_GLASS_TINT, SHOP_WINDOW_GLSL } from './shop-window.js';
@@ -451,6 +452,7 @@ export function buildRoom(room, y = 0, { streetView = false, furnishings = null 
   const tiles=new Uint8Array(position.length/3);
   surfaces.forEach(([start,id],i)=>tiles.fill(id,start,surfaces[i+1]?.[0]??tiles.length));
   geometry.setAttribute('surfaceTile',new THREE.BufferAttribute(tiles,1));
+  if(props.moving.length)group.userData.train=trainingMachines(room,geometry,y,props.moving);
   const material = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false }); material.name = 'Room';
   const mesh = new THREE.Mesh(geometry, material); mesh.frustumCulled = streetView; group.add(mesh);
   // Merchandise used during service has its own visibility. Bake it in the
