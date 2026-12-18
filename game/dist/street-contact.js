@@ -94,7 +94,7 @@ export class StreetContacts {
     return true;
   }
 
-  update(focus,{player,body,cars=[],buses=[],people=[],posedJoint,lamps=[],trees=[],rooms=[],rental,cycles=[],docked=[],hydrants=[],baskets=[],patio=[],debris=[],enabled=true}={}) {
+  update(focus,{player,body,cars=[],pendingModels,buses=[],people=[],posedJoint,lamps=[],trees=[],rooms=[],rental,cycles=[],docked=[],hydrants=[],baskets=[],patio=[],debris=[],enabled=true}={}) {
     const rect=uniforms.uNycContactRect.value;
     if(!enabled) { rect.z=0; return; }
     // Snap the origin to texels, so parked objects remain perfectly still.
@@ -102,7 +102,7 @@ export class StreetContacts {
     rect.set(Math.round((focus.x-SPAN/2)*SCALE)/SCALE,Math.round((focus.z-SPAN/2)*SCALE)/SCALE,1/SPAN,Math.round(center));
     this.pixels.fill(0);
     for(const car of cars) {
-      if(car.hidden || car.airborne || Math.abs(car.x-focus.x)>36 || Math.abs(car.z-focus.z)>36) continue;
+      if(car.hidden || car.airborne || pendingModels?.has(car) || Math.abs(car.x-focus.x)>36 || Math.abs(car.z-focus.z)>36) continue;
       const angle=car.angle||0, axle=car.identity?.asset?.wheels ?? WHEEL;
       const reach=Math.max(Math.abs(axle.front),Math.abs(axle.rear));
       this.stamp(car.x,car.y,car.z,angle,axle.x+.5,reach+1.49,.86,true);

@@ -501,3 +501,19 @@ test('a car down the street is drawn with plain wheels and no upholstery, and ch
   assert.deepEqual(counts(), [12, 12, 4, 4, 3]);
   assert.equal(parked.update(cars, null, { x: 33, z: 0 }), false, 'and going back the same few metres does not change it again');
 });
+
+test('a parked vehicle casts no tyre shadows before its model is loaded',async()=>{
+  const {StreetContacts}=await import('../dist/street-contact.js');
+  const lot=createParkedCars({capacity:3,library:{forCar:()=>null}});
+  const car={id:'garage',type:'sedan',_kerb:true,x:0,y:0,z:0,angle:0};
+  lot.update([car]);
+  assert.ok(lot.pendingModels.has(car));
+  const contacts=new StreetContacts();
+  contacts.update(car,{cars:[car],pendingModels:lot.pendingModels});
+  assert.ok(!contacts.pixels.some(p=>p));
+  contacts.update(car,{cars:[car]});
+  assert.ok(contacts.pixels.some(p=>p));
+  lot.update([]);
+  assert.equal(lot.pendingModels.size,0);
+  contacts.dispose();lot.dispose?.();
+});

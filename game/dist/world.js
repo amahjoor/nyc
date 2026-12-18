@@ -532,6 +532,7 @@ function createCarSet({ name, label, capacity, lit, select, library }) {
   const visibleCars = [], ids = [], looks = [], colors = [], worn = [], shod = [], wheelScale = new THREE.Vector3();
   const sight=streetFrustum();
   const culled=new Uint8Array(capacity);
+  const pendingModels=new Set();
   let dirty=false;
   let count = -1;
   const styleOf = car => {
@@ -548,6 +549,7 @@ function createCarSet({ name, label, capacity, lit, select, library }) {
   };
   return {
     group,
+    pendingModels,
     get count() { return Math.max(0, count); },
     /**
      * A stationary row needs no new uploads until its appearance or occupancy changes. `eye` (`{x, z}`) is where the
@@ -555,6 +557,7 @@ function createCarSet({ name, label, capacity, lit, select, library }) {
      * it every car is drawn as if it were close.
      */
     update(cars = [], drawDriver = null, eye = null, defer = false) {
+      pendingModels.clear();
       let n = 0, changed = false;
       for (const car of cars) {
         if (!select(car) || n >= capacity) continue;
@@ -568,7 +571,7 @@ function createCarSet({ name, label, capacity, lit, select, library }) {
         const far = eye ? Math.hypot(car.x - eye.x, car.z - eye.z) > FAR_WHEELS + (wasFar.get(car) ? -4 : 4) : false;
         wasFar.set(car, far); pose[12] = far ? 1 : 0;
         const look = styleOf(car);
-        if (!look) continue;
+        if (!look) { pendingModels.add(car);continue; }
         visibleCars[n] = car;
         if (drawDriver && pose[10] >= 0) {
           quaternion.setFromEuler(euler.set(pose[4], pose[3], pose[5], 'YXZ'));
@@ -601,7 +604,9 @@ function createCarSet({ name, label, capacity, lit, select, library }) {
       for(let i=0;i<count;i++){
         const j=i*FIELDS;
         position.set(seen[j],seen[j+1]+1,seen[j+2]);
-        const hidden=sight.visible(position,4.5,height,hiddenByBlock)?0:1;
+        // A parked car behind an open garage entrance is inside what
+        // the coarse street occluder still considers a solid building.
+        const hidden=sight.visible(position,4.5,height,visibleCars[i]._kerbSpace?.garage?null:hiddenByBlock)?0:1;
         if(culled[i]!==hidden){dirty=true;culled[i]=hidden;}
         skipped+=hidden;
       }
