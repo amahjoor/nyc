@@ -23,9 +23,11 @@ export function patrolRoutes(graph,target,nearest){
     const reverse=edge.to.edges.find(other=>other.to===edge.from);
     if(reverse)approach(reverse,1-t);
   }
-  function reach(node){
+  function reach(node,limit){
     if(costs.get(node)?.settled)return costs.get(node);
-    while(frontier.values.length){
+    // An unreachable service lane must not cause a scan of the city.
+    // Leave the frontier intact for callers with a longer travel budget.
+    while(frontier.values.length && frontier.values[0].f<=limit){
       const step=frontier.pop(),from=step.edge.from;
       if(costs.get(from)!==step)continue;
       step.settled=true;
@@ -34,15 +36,16 @@ export function patrolRoutes(graph,target,nearest){
     }
     return null;
   }
-  function plan(car){
+  function plan(car,maxMeters=Infinity){
     const edge=car._edge;
     if(!edge || !nearest)return null;
     const along=Math.max(0,Math.min(edge.length,
       (car.x-edge.from.x)*Math.sin(edge.angle)+(car.z-edge.from.z)*Math.cos(edge.angle)));
     const stop=approaches.get(edge);
-    if(stop!=null && stop>=along)return {meters:stop-along,first:null};
-    const first=reach(edge.to);
-    return first ? {meters:edge.length-along+first.f,first} : null;
+    if(stop!=null && stop>=along)return stop-along<=maxMeters ? {meters:stop-along,first:null} : null;
+    const remaining=maxMeters-(edge.length-along);
+    const first=remaining>=0 && reach(edge.to,remaining);
+    return first && first.f<=remaining ? {meters:edge.length-along+first.f,first} : null;
   }
   function route(car){
     const edges=[];

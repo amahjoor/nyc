@@ -658,14 +658,14 @@ export class Police {
 
   // The offscreen end of a beat is a real inbound lane. It is never the
   // shop, the current street corner, or an arbitrary point beside the player.
-  _addPatrol(specialist,extra) {
+  _addPatrol(specialist,extra,site=null) {
     const sim=this.sim,edge=sim._graph.edges[0];
     if(!edge)return null;
     const car=sim._makeCar('police-r'+ ++this._serial,'police',{x:sim.player.x+1e6,z:sim.player.z},0,edge);
     car.unit=specialist?'esu':'patrol';
     if(specialist){car.shape='van';sim._serviceIdentity(car);}
     car._dispatched=extra;
-    if(!sim._joinTraffic(car,220))return null;
+    if(!sim._joinTraffic(car,220,site))return null;
     sim.cars.push(car);
     return car;
   }
@@ -695,14 +695,14 @@ export class Police {
       let cost=d;
       if(d>22 && car._edge && !car._crewOut){
         roads??=sim._patrolRoutes(site);
-        const route=roads.plan(car);
+        const route=roads.plan(car,850);
         cost=route ? Math.max(d,route.meters) : d+1000;
       }
       if(Number.isFinite(site.y) && !trafficAtHeight(car,site.y))cost+=140;
       if(cost<range){closest=car;range=cost;}
     }
     if(!closest && !existingOnly && !this.localResponse && total<MAX_PATROLS)
-      closest=this._addPatrol(specialist,true);
+      closest=this._addPatrol(specialist,true,site);
     if(!closest)return;
     this.patrols.add(closest);
     closest._routeAt=0;closest._goal=null;

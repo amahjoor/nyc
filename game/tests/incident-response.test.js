@@ -52,3 +52,26 @@ test('a temporary stumble or recovering patient, a remote player and a seated dr
   s.offence('assault',{seen:true,impactTarget:{...p,reaction:{fall:true,rest:1}}});
   assert.equal(s.police.cases.length,0);
 });
+
+const street=(id,points,oneway=false)=>({id,name:id,points,width:10,oneway,kind:'residential',roadwayType:1,fromLevel:13,toLevel:13});
+function longBlock(){
+  const road=street('through',Array.from({length:21},(_,i)=>[0,500-i*50]),true);
+  const ramps=[150,200,250,300,350].map(z=>street('island'+z,[[8,z+30],[8,z]],true));
+  const sim=new Simulation({...city(),roads:[road,...ramps]});
+  sim.cars=[];sim.setLookout(0,-1);
+  return sim;
+}
+test('a new unit starts on a connected upstream lane out of view, never on the disconnected ramps',()=>{
+  const s=longBlock();
+  for(let i=0;i<5;i++){
+    const car=s.police._addPatrol(false,true,s.player);
+    assert.ok(car);
+    assert.equal(car._edge.road.id,'through');
+    assert.ok(car.z-s.player.z>220);
+    assert.ok(s._patrolRoutes(s.player).plan(car,720));
+    s.cars.pop();
+  }
+  s.setLookout(0,1);
+  const car=s.police._addPatrol(false,true,s.player);
+  assert.ok(car.z-s.player.z>330);
+});

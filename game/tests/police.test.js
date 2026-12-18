@@ -1243,7 +1243,9 @@ test('dispatch compares the full one-way loop with a direct patrol on the report
   const cross=put('prince',.89),straight=put('greene',.7);
   const site=sim.player,roads=sim._patrolRoutes(site);
   assert.ok(Math.hypot(cross.x-site.x,cross.z-site.z)<Math.hypot(straight.x-site.x,straight.z-site.z));
+  assert.equal(roads.plan(cross,300),null,'limited searches leave the frontier intact');
   assert.ok(roads.plan(cross).meters>380);
+  assert.equal(roads.plan(cross,300),null,'a cached longer trip still respects a caller budget');
   assert.ok(Math.abs(roads.plan(straight).meters-92)<.01);
   assert.deepEqual(roads.route(cross).map(e=>e.road.id),['prince','wooster','spring','greene']);
   sim.crime(1);
