@@ -1,5 +1,6 @@
 import { materialImpact } from './impact-sounds.js';
 import { TableTalk } from './table-talk.js';
+import { PlatformMusic } from './subway-music.js';
 import { TrainSound } from './rail-acoustics.js';
 import { RecordPlayer } from './record-player.js';
 import { RoomSounds } from './room-sounds.js';
@@ -40,6 +41,7 @@ export class WorldSounds {
     this.tables = new TableTalk(this);
     this.records = new RecordPlayer(this);
     this.trains = new TrainSound(this);
+    this.platformMusic = new PlatformMusic(this);
     this.patio = { actors:null, hasDiningSeat:true, outdoor:true };
     this.contacts = new WeakMap();
     this.speakers = new WeakMap();
@@ -1171,6 +1173,7 @@ export class WorldSounds {
     this.nextMix = playing ? this.c.currentTime + 0.065 : 0;
     for (const voice of this.loops.values()) voice.used = false;
     this.trains.update(playing ? sim.subway : null);
+    this.platformMusic.update(playing ? sim.subway?.musician : null);
     const duck =
       playing && this.c.currentTime < this.impactUntil
         ? 0.43
